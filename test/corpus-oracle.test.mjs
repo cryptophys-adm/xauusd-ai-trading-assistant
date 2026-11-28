@@ -200,3 +200,8 @@ test("phase 2: the broker shadow lane's agreement per 15m bar and engine, summar
   assert.equal(status.feeds_local_lane, false);
   assert.deepEqual(status.shadow.engines.prophet.bars, 2);
 });
+
+test("TV-exit #5: the MQL5 unit enum number reads as % for percent and no unit otherwise", async () => {
+  const { mt5UnitLabel } = await import("../src/corpus-oracle.mjs");
+  assert.deepEqual(["1", "0", "4", "", null, "K"].map(mt5UnitLabel), ["%", null, null, null, null, "K"]);
+});

@@ -2,7 +2,9 @@
 // horizon dan update analytic setelah news release beserta data releasenya?"). The ForexFactory export
 // (src/econ-calendar.mjs) has the forecast and the previous value but never the actual. This module
 // adds the released value and what it did to gold:
-//   1. Releases: TradingView's economic calendar (through the news-ingestion Worker's TvGateway, the
+//   1. Releases: since TV-exit #5 (2026-11-28, CALENDAR_SOURCE "mt5") the broker terminal's MQL5 calendar (the
+//      bridge's sync, D1 mt5_calendar) gives the released values; before it, and with "tradingview", TradingView's
+//      economic calendar (through the news-ingestion Worker's TvGateway, the
 //      same OAuth grant and quota cooldown) gives actual, forecast and previous for the high-importance
 //      USD events. The sweep pulls the day of an event released in the last 3 hours that has no actual
 //      yet, and back-fills about 400 days of history, one 14-day window an hour.
@@ -361,13 +363,44 @@ export async function applyMt5Actuals(db, events, { now = Date.now() } = {}) {
   for (const e of events || []) {
     if (!isNum(e?.actual) || !e?.title || !Number.isFinite(Date.parse(e.time))) continue;
     const t = Date.parse(e.time);
-    const rows = ((await db.prepare("SELECT title, forecast, previous FROM econ_releases WHERE time >= ? AND time <= ? AND actual IS NULL").bind(new Date(t - 60_000).toISOString(), new Date(t + 60_000).toISOString()).all()).results || []);
-    const match = rows.find((r) => mt5RowMatches(e, r)) || null;
-    const title = match ? match.title : /mql5$/i.test(e.title) ? e.title : `${e.title}${MT5_TITLE_SUFFIX}`;
+    const rows = ((await db.prepare("SELECT title, forecast, previous, actual FROM econ_releases WHERE time >= ? AND time <= ?").bind(new Date(t - 60_000).toISOString(), new Date(t + 60_000).toISOString()).all()).results || []);
+    // TV-exit #5 (2026-11-28): a value already stored for this series at this minute is never replaced (the catch-up
+    // reads a week of the MQL5 calendar every hour, and TradingView's values stay as they are).
+    if (rows.some((r) => isNum(r.actual) && (mt5RowMatches(e, r) || r.title === e.title || r.title === `${e.title}${MT5_TITLE_SUFFIX}`))) continue;
+    const match = rows.find((r) => !isNum(r.actual) && mt5RowMatches(e, r)) || null;
+    // No row waits at this minute (with the calendar off TradingView nobody stores the day's events beforehand): the
+    // series' own name from its history, so its surprises keep counting against its past ones.
+    const hist = match ? null : await historicTitle(db, e, t);
+    const title = match ? match.title : hist ? hist : /mql5$/i.test(e.title) ? e.title : `${e.title}${MT5_TITLE_SUFFIX}`;
     n += await upsertReleases(db, [{ ...e, title, time: new Date(t).toISOString() }], { now });
   }
   return n;
 }
+
+/** TV-exit #5: the stored title (not an MQL5 one) of the same series as `e`, from its latest releases before `t`, or null. */
+async function historicTitle(db, e, t) {
+  const kind = ruleOf(e.title).kind;
+  if (kind === "other") return null;
+  const rows = ((await db.prepare("SELECT title, forecast, previous FROM econ_releases WHERE kind = ? AND time < ? AND title NOT LIKE '% MQL5' ORDER BY time DESC LIMIT 60").bind(kind, new Date(t - 60_000).toISOString()).all()).results || []);
+  const seen = new Set();
+  for (const r of rows) {
+    if (seen.has(r.title)) continue;
+    seen.add(r.title);
+    if (mt5RowMatches(e, r)) return r.title;
+  }
+  return null;
+}
+
+/**
+ * TV-exit #5 (owner 2026-11-28, "lanjutkan migrasi semua, lepas dari tradingview"): where the released values come from.
+ * "mt5" (shipped): the broker terminal's MQL5 calendar (the bridge's sync, D1 mt5_calendar), no TradingView call;
+ * "tradingview": TradingView's calendar through the news Worker's gateway, the MQL5 values when it fails.
+ */
+export function calendarSource(env) {
+  return String(env?.CALENDAR_SOURCE ?? "tradingview").trim().toLowerCase() === "mt5" ? "mt5" : "tradingview";
+}
+/** TV-exit #5: the MQL5 calendar's window the hourly catch-up reads (the EA writes 7 days back). */
+export const MT5_CATCHUP_DAYS = 7;
 
 const dayRange = (ms) => { const d = new Date(ms).toISOString().slice(0, 10); return { date_from: `${d}T00:00:00Z`, date_to: `${d}T23:59:59Z` }; };
 
@@ -418,7 +451,8 @@ export const goldHistoryForTests = goldHistory;
 export async function refreshEconReleases(env, { now = Date.now(), gatedEvents = [], readMt5 = null } = {}) {
   const db = env?.DB, kv = env?.SIGNAL_CACHE;
   if (!db) return { status: "unavailable" };
-  const out = { status: "ok", live: null, backfill: null, reactions: 0 };
+  const mt5Primary = calendarSource(env) === "mt5";
+  const out = { status: "ok", source: calendarSource(env), live: null, backfill: null, reactions: 0 };
   try {
     await ensureEconSchema(db);
     // (1) Live: the released value of an event that has just come out.
@@ -430,8 +464,13 @@ export async function refreshEconReleases(env, { now = Date.now(), gatedEvents =
       const last = Date.parse((await kv?.get?.(LIVE_MARKER(day))) || "");
       if (!Number(have?.n) && !(Number.isFinite(last) && now - last < 10 * 60_000)) {
         await kv?.put?.(LIVE_MARKER(day), new Date(now).toISOString(), { expirationTtl: 2 * DAY });
-        const r = await callCalendar(env, dayRange(t));
-        if (r.ok) out.live = { day, events: await upsertReleases(db, r.events, { now }) };
+        const r = mt5Primary ? null : await callCalendar(env, dayRange(t));
+        if (mt5Primary) {
+          // TV-exit #5: the MQL5 calendar is the source; no TradingView call. Asked again 10 minutes later while empty.
+          const range = dayRange(t);
+          const mt5 = typeof readMt5 === "function" ? await readMt5(env, { fromMs: Date.parse(range.date_from), toMs: Date.parse(range.date_to) }) : [];
+          out.live = mt5.length ? { day, source: "mt5", events: await applyMt5Actuals(db, mt5, { now }) } : { day, source: "mt5", error: "no_mt5_values" };
+        } else if (r.ok) out.live = { day, events: await upsertReleases(db, r.events, { now }) };
         else {
           // TradingView's calendar is down: the broker terminal's (MQL5) released values, when the bridge sent them.
           const range = dayRange(t);
@@ -449,8 +488,14 @@ export async function refreshEconReleases(env, { now = Date.now(), gatedEvents =
       // pre_json cleared: its consensus was measured without the rule, so it is measured again (step 4).
       await db.prepare("UPDATE econ_releases SET kind = ?, gold_direction = COALESCE(?, gold_direction), pre_json = NULL, updated_at = ? WHERE release_key = ?").bind(rule.kind, dir, new Date(now).toISOString(), r.release_key).run();
     }
-    // (2) Back-fill, one window an hour.
-    if (new Date(now).getUTCMinutes() < 25) {
+    // (2) TV-exit #5, mt5: once an hour the MQL5 calendar's last week, so a release the live step missed (a bridge
+    // outage longer than its 3 hours) still gets its value; a stored value is never replaced (applyMt5Actuals).
+    if (mt5Primary && new Date(now).getUTCMinutes() < 25 && typeof readMt5 === "function") {
+      const mt5 = await readMt5(env, { fromMs: now - MT5_CATCHUP_DAYS * DAY, toMs: now });
+      out.catchup = { read: mt5.length, events: mt5.length ? await applyMt5Actuals(db, mt5, { now }) : 0 };
+    }
+    // (2) tradingview: back-fill, one window an hour (history from 2025-10-01 is stored; TV-exit #5 stops it under mt5).
+    if (!mt5Primary && new Date(now).getUTCMinutes() < 25) {
       const cursor = Date.parse((await kv?.get?.(CURSOR_KEY)) || "") || now;
       if (cursor > now - BACKFILL_DAYS * DAY) {
         const from = cursor - BACKFILL_WINDOW_DAYS * DAY;

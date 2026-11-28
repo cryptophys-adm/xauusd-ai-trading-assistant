@@ -164,6 +164,9 @@
     // The Calendar Agent's contrarian pre-release drift (owner 2026-11-12: "ya buatkan opsi kontrarian untuk
     // survei"): a kind whose gold drifted against the consensus significantly leans the other way. "off" holds it at 0.
     "CALENDAR_CONTRARIAN": "on",
+    // TV-exit #5 (owner 2026-11-28 "lanjutkan migrasi semua, lepas dari tradingview"): the released values come from the
+    // broker terminal's MQL5 calendar (src/econ-releases.mjs calendarSource), no TradingView call. "tradingview" restores it.
+    "CALENDAR_SOURCE": "mt5",
     // The Projection Agent's chart patterns (src/chart-patterns.mjs, owner 2026-11-12): "on" | "off".
     "CHART_PATTERNS_MODE": "on",
     // TP1 at the nearest key zone, at least 1R (TP1-KZ, owner 2026-11-23; src/strategy-engine.mjs TP1_MIN_R): "on" | "off".
