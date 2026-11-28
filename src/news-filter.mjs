@@ -63,6 +63,9 @@ function articleIdentity(article, publishedAt) {
  * Fail-closed news gate: only timestamped articles published in the preceding
  * hour are retained, and duplicates are removed before they reach Workers AI.
  * Missing or unparseable publication timestamps are not treated as fresh.
+ * TV-exit #4 (2026-11-28): an article from the publishers' feeds carries `first_seen_at`, the time the news Worker
+ * first saw it. The feeds publish 43 to 99 minutes late (median), so for those the hour is counted from first-seen;
+ * the news Worker already left out what was published more than a day before (news-sources.mjs rssArticles).
  */
 export function filterRecentUniqueArticles(articles, now = Date.now(), maxAgeMs = NEWS_LOOKBACK_MS) {
   if (!Array.isArray(articles)) return [];
@@ -71,7 +74,9 @@ export function filterRecentUniqueArticles(articles, now = Date.now(), maxAgeMs 
   for (const article of articles) {
     if (!article || typeof article !== "object" || Array.isArray(article)) continue;
     const publishedAt = parsePublishedAt(article);
-    if (publishedAt === null || publishedAt > now || now - publishedAt > maxAgeMs) continue;
+    const firstSeen = typeof article.first_seen_at === "string" ? Date.parse(article.first_seen_at) : NaN;
+    const windowAt = Number.isFinite(firstSeen) ? firstSeen : publishedAt;
+    if (publishedAt === null || windowAt > now || now - windowAt > maxAgeMs) continue;
     const identity = articleIdentity(article, publishedAt);
     if (seen.has(identity)) continue;
     seen.add(identity);

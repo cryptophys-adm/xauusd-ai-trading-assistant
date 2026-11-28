@@ -25,7 +25,7 @@ The AI Worker receives **three distinct inputs** before the Analyst → Counselo
 |---|---|---|---|
 | `tradingview_webhook` | TradingView: the installed Pine indicators, sent by alert webhook | `source_payloads` | `prophet_r38`, `prophet_r37_ssot`, `gmi_v12_70` |
 | `local_computation` | local Mizan/Prophet/GMI engines from raw TradingView OHLCV (TradingView MCP via the news-Worker gateway) | `local_calculation_evidence` | `mizan`, `prophet`, `gmi` |
-| `fundamental_news` | news ingestion (TradingView MCP news) and completed fundamental news analysis | `fundamental_news_analysis` | one fresh, valid analysis |
+| `fundamental_news` | news ingestion (the publishers' RSS feeds and GDELT since TV-exit #4, 2026-11-28; TradingView MCP news before) and completed fundamental news analysis | `fundamental_news_analysis` | one fresh, valid analysis |
 
 Each lane reports its own present/missing members and a `complete` flag. Missing members in one lane are never filled from another lane.
 

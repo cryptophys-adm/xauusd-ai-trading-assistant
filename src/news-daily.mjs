@@ -2,7 +2,7 @@
 // rolling analysis of the last 24 hours instead of the hourly batch alone.
 //
 //   1. Articles: the union of every hourly news analysis of the last 24 hours (the hourly
-//      pull keeps its own one-hour window; nothing extra is pulled from TradingView).
+//      pull keeps its own one-hour window, counted from first-seen for the feeds' articles; nothing extra is pulled).
 //   2. Context: how gold, the dollar index, WTI oil and the USDT market cap moved over the
 //      same 24 hours, from the cached closed bars.
 //   3. Each article gets a gold bias, BULLISH, BEARISH or NEUTRAL, with one plain sentence

@@ -104,7 +104,9 @@ export async function runNewsShadowCompare(env, { now = Date.now(), call = callB
       return routed.value;
     };
     const tv = await read(tvSet, "tv");
-    const shadow = await read(shadowSet, "free");
+    // TV-exit #4 (2026-11-28): with no TradingView side (news from the feeds, NEWS_SOURCE "rss") there is nothing to
+    // compare the free set with, so it is not read either: no model call for a comparison that cannot be made.
+    const shadow = tvSet.length ? await read(shadowSet, "free") : null;
     const a = agreement(tv, shadow);
     const bit = (v) => (v == null ? null : v ? 1 : 0);
     const status = tv && shadow ? "compared" : !tvSet.length ? "no_tv_headlines" : !shadowSet.length ? "no_shadow_headlines" : "reading_failed";

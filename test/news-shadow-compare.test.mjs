@@ -69,7 +69,7 @@ test("NB3. gated: the variable, the shadow switch, and a side without headlines"
   const noTv = env({ NEWS_INGESTION: { shadowItems: async () => ({ tv: [], shadow: items.shadow }) } });
   const r = await runNewsShadowCompare(noTv, { now: NIGHT, call });
   assert.equal(r.status, "no_tv_headlines", "TradingView's pull was held back all day: said, not guessed");
-  assert.equal(answer.calls.length, 1, "only the side with headlines is read");
+  assert.equal(answer.calls.length, 0, "TV-exit #4: with no TradingView side nothing is compared, so neither side is read");
 });
 
 test("NB-budget. it runs while the shadow spend leaves its small reserve, not only under 80% (2026-11-17: 24,200 of 25,000 used by 21:00)", async () => {

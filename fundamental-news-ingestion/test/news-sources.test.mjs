@@ -1,7 +1,7 @@
 // News without TradingView, in shadow (owner 2026-11-14; docs/RFC_CONTENT_AGENT.md P0).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseFeed, parseGdelt, symbolsOf, similarity, compareWithTradingView, runNewsShadow, readNewsShadow, inBackoff, NEWS_SOURCES, BACKOFF_AFTER_FAILURES, ITEMS_PREFIX, readShadowDays, shadowReport, shadowItemsSince, timeMs } from "../src/news-sources.mjs";
+import { rssArticles, newsSource, shadowStore, carryOverShadow, readRssPull, SHADOW_PREFIX, CARRY_OVER_MARKER, RSS_LAST_KEY, RSS_SEEN_KEY, FIRST_SEEN_MAX_AGE_MS, parseFeed, parseGdelt, symbolsOf, similarity, compareWithTradingView, runNewsShadow, readNewsShadow, inBackoff, NEWS_SOURCES, BACKOFF_AFTER_FAILURES, ITEMS_PREFIX, readShadowDays, shadowReport, shadowItemsSince, timeMs } from "../src/news-sources.mjs";
 
 class MemoryKV { constructor() { this.map = new Map(); } async get(k) { return this.map.has(k) ? this.map.get(k) : null; } async put(k, v) { this.map.set(k, v); } }
 const NOW = Date.parse("2026-11-16T14:05:00Z");
@@ -92,7 +92,8 @@ test("GDELT: its own time limit, a 429 named as rate limited, and a backoff afte
   const gdelt = NEWS_SOURCES.find((x) => x.id === "gdelt");
   assert.equal(gdelt.timeoutMs, 20_000, "production 2026-11-14: 17 of 17 runs past the 6-second limit");
   assert.equal(gdelt.backoff, true);
-  assert.ok(NEWS_SOURCES.filter((x) => x.id !== "gdelt").every((x) => !x.backoff && x.timeoutMs == null), "the feeds keep the 6-second limit");
+  assert.ok(NEWS_SOURCES.filter((x) => x.id !== "gdelt").every((x) => x.timeoutMs == null), "the feeds keep the 6-second limit");
+  assert.deepEqual(NEWS_SOURCES.filter((x) => x.backoff).map((x) => x.id), ["fxstreet", "gdelt"], "TV-exit #4: fxstreet backs off too (87 of 163 runs failed)");
   const at = (h) => Date.UTC(2026, 10, 16, h, 5);
   assert.equal(inBackoff(gdelt, BACKOFF_AFTER_FAILURES - 1, at(1)), false);
   assert.equal(inBackoff(gdelt, BACKOFF_AFTER_FAILURES, at(1)), true);
@@ -216,4 +217,96 @@ test("the report (2026-11-25 fix): TradingView's epoch-second publication times 
   const ms = Date.parse("2026-11-16T14:50:00Z");
   assert.deepEqual([timeMs(ms / 1000), timeMs(ms), timeMs(String(ms / 1000)), timeMs(" 2026-11-16T14:50:00Z ")], [ms, ms, ms, ms]);
   assert.ok([null, undefined, "", "soon", 0, -5, NaN, {}].every((v) => Number.isNaN(timeMs(v))));
+});
+
+
+// ---------------------------------------------------------------- TV-exit #4 (2026-11-28): RSS as the news source
+test("TV-exit #4: the hour's news by first-seen time; published 90 minutes before the run but first seen in it is in, the same address next run is out", () => {
+  const item = (id, minAgo, extra = {}) => ({ id, title: `Gold story ${id}`, url: `https://x.example/${id}`, source: "a", symbols: ["OANDA:XAUUSD"], published_at: new Date(NOW - minAgo * 60_000).toISOString(), ...extra });
+  const seen0 = { old: NOW - 2 * 3_600_000 };
+  const run1 = rssArticles([item("late", 90), item("old", 30), item("stale", 25 * 60), item("future", -30)], seen0, NOW);
+  assert.deepEqual(run1.articles.map((a) => a.id), ["late"], "already seen, older than a day and from the future are not the hour's news");
+  assert.equal(run1.articles[0].first_seen_at, new Date(NOW).toISOString());
+  assert.equal(run1.articles[0].published_at, new Date(NOW - 90 * 60_000).toISOString(), "the publication time stays as metadata");
+  assert.equal(25 * 60 * 60_000 > FIRST_SEEN_MAX_AGE_MS, true);
+  const run2 = rssArticles([item("late", 150), item("new", 5)], run1.seen, NOW + 3_600_000);
+  assert.deepEqual(run2.articles.map((a) => a.id), ["new"], "the same address in the next run is not news again");
+  // Seen entries are kept 72 hours.
+  const later = rssArticles([], run2.seen, NOW + 80 * 3_600_000);
+  assert.deepEqual(Object.keys(later.seen), []);
+});
+
+test("TV-exit #4: the very first run marks what the feeds hold and passes only the last hour", () => {
+  const items = [
+    { id: "recent", title: "Gold recent", url: "https://x.example/r", source: "a", symbols: ["OANDA:XAUUSD"], published_at: new Date(NOW - 20 * 60_000).toISOString() },
+    { id: "earlier", title: "Gold earlier", url: "https://x.example/e", source: "a", symbols: ["OANDA:XAUUSD"], published_at: new Date(NOW - 5 * 3_600_000).toISOString() },
+    { id: "undated", title: "Gold undated", url: "https://x.example/u", source: "a", symbols: ["OANDA:XAUUSD"], published_at: null }
+  ];
+  const first = rssArticles(items, null, NOW);
+  assert.deepEqual(first.articles.map((a) => a.id), ["recent"]);
+  assert.deepEqual(Object.keys(first.seen).sort(), ["earlier", "recent", "undated"]);
+});
+
+test("TV-exit #4: the switch and the store; an rss run stores the hour's articles under the shadow's prefix only", async () => {
+  assert.equal(newsSource({}), "tradingview");
+  assert.equal(newsSource({ NEWS_SOURCE: " RSS " }), "rss");
+  const own = new MemoryKV(), oauth = new MemoryKV();
+  assert.equal(shadowStore({ OAUTH_STORE: oauth }), oauth);
+  assert.equal(shadowStore({ OAUTH_STORE: oauth, NEWS_SHADOW: own }), own);
+  const sources = [{ id: "a", kind: "rss", url: "https://a.example/rss" }];
+  const env = { OAUTH_STORE: oauth, NEWS_SOURCE: "rss", NEWS_SHADOW_MODE: "off" };
+  const r = await runNewsShadow(env, { now: NOW, fetcher: async () => new Response(RSS), sources });
+  assert.equal(r.status, "ok", "in rss mode the shadow switch does not turn the news off");
+  assert.deepEqual([r.rss.status, r.rss.count, r.rss.first_run], ["ok", 1, true], "first run: only the gold story of the last hour");
+  assert.ok([...oauth.map.keys()].every((k) => k.startsWith(SHADOW_PREFIX)), "no key outside news:shadow:");
+  const last = await readRssPull(env);
+  assert.deepEqual(last.articles.map((a) => a.title), ["Gold climbs as the dollar & yields slip"]);
+  assert.ok(await oauth.get(RSS_SEEN_KEY));
+  assert.equal(RSS_LAST_KEY.startsWith(SHADOW_PREFIX) && RSS_SEEN_KEY.startsWith(SHADOW_PREFIX), true);
+  // The next hour: the same feed, nothing new.
+  const r2 = await runNewsShadow(env, { now: NOW + 3_600_000, fetcher: async () => new Response(RSS), sources });
+  assert.equal(r2.rss.count, 0);
+  // TradingView mode writes no rss keys.
+  const tvKv = new MemoryKV();
+  const r3 = await runNewsShadow({ OAUTH_STORE: tvKv }, { now: NOW, fetcher: async () => new Response(RSS), sources });
+  assert.equal(r3.rss, undefined);
+  assert.equal(await tvKv.get(RSS_LAST_KEY), null);
+});
+
+test("TV-exit #4: the carry-over lists OAUTH_STORE with the shadow's prefix only, copies once, keeps expiry, never reads another key", async () => {
+  const listed = [], read = [];
+  const oauth = {
+    map: new Map([["news:shadow:last", "L"], ["news:shadow:day:2026-11-27", "D"], ["news:shadow:items:2026-11-27", "I"], ["tv_mcp:other", "X"]]),
+    async get(k) { read.push(k); return this.map.get(k) ?? null; },
+    async put() { throw new Error("the carry-over never writes OAUTH_STORE"); },
+    async list(opts) {
+      listed.push(opts);
+      const keys = [...this.map.keys()].filter((k) => k.startsWith(opts.prefix)).map((name) => ({ name, ...(name.includes("day") ? { expiration: Math.floor(NOW / 1000) + 86_400 } : {}) }));
+      // A page that also (wrongly) carried a key outside the prefix must not be read.
+      return { keys: [...keys, { name: "tv_mcp:other" }], list_complete: true };
+    }
+  };
+  const puts = [];
+  const own = { map: new Map(), async get(k) { return this.map.get(k) ?? null; }, async put(k, v, o) { puts.push([k, o]); this.map.set(k, v); } };
+  assert.deepEqual(await carryOverShadow({ OAUTH_STORE: oauth }), { status: "no_binding" });
+  const r = await carryOverShadow({ OAUTH_STORE: oauth, NEWS_SHADOW: own }, NOW);
+  assert.deepEqual(r, { status: "copied", copied: 3 });
+  assert.deepEqual(listed, [{ prefix: "news:shadow:" }]);
+  assert.equal(SHADOW_PREFIX, "news:shadow:");
+  assert.ok(read.every((k) => k.startsWith("news:shadow:")), "only keys under the prefix are read");
+  assert.deepEqual(puts.find(([k]) => k === "news:shadow:day:2026-11-27")[1], { expiration: Math.floor(NOW / 1000) + 86_400 });
+  assert.deepEqual(puts.find(([k]) => k === "news:shadow:last")[1], { expirationTtl: 14 * 86_400 });
+  assert.ok(own.map.get(CARRY_OVER_MARKER));
+  assert.deepEqual(await carryOverShadow({ OAUTH_STORE: oauth, NEWS_SHADOW: own }, NOW), { status: "done_before" });
+  assert.equal(listed.length, 1, "once");
+});
+
+test("TV-exit #4: the new sources, their topics, and a feed item's description as the summary", () => {
+  const ids = NEWS_SOURCES.map((s) => s.id);
+  assert.ok(ids.includes("ecb_press") && ids.includes("mining_gold"));
+  assert.deepEqual(symbolsOf("Monetary policy decisions", "ecb"), ["TVC:DXY"]);
+  assert.deepEqual(symbolsOf("Barrick reports third quarter results", null), [], "mining.com: the headline filter decides");
+  assert.equal(NEWS_SOURCES.find((s) => s.id === "mining_gold").topic, undefined);
+  const items = parseFeed(`<rss><channel><item><title>Gold steady</title><link>https://x.example/1</link><description><![CDATA[<p>Gold held near $4,000 as traders awaited data.</p>]]></description></item></channel></rss>`);
+  assert.equal(items[0].summary, "Gold held near $4,000 as traders awaited data.");
 });

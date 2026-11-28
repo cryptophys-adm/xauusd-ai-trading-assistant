@@ -1,5 +1,5 @@
 import { countingFetch, readUsage, recordUsage, usageTally, chartReserve, readToday, PROVIDER_DAILY_LIMIT, admitCalls, budgetConfig, budgetHeadroom } from "./provider-usage.mjs";
-import { runNewsShadow, readNewsShadow, readShadowDays, shadowReport } from "./news-sources.mjs";
+import { runNewsShadow, readNewsShadow, readShadowDays, shadowReport, newsSource, shadowStore, readRssPull, carryOverShadow, RSS_PROVIDER, RSS_CONSUMED_KEY } from "./news-sources.mjs";
 import { runOhlcvRequests, runEconomicCalendar } from "./tv-gateway.mjs";
 
 const JSON_HEADERS = {
@@ -615,13 +615,15 @@ function filterRecentArticles(articles, now = Date.now(), windowMs = 60 * 60 * 1
   });
 }
 
-async function filterPreviouslySeenArticles(env, articles, now = Date.now()) {
+// `store`/`key`: where the emitted fingerprints live. TradingView news: OAUTH_STORE's SEEN_ARTICLES_KEY; RSS news
+// (TV-exit #4): the shadow's own store and key (news:shadow:rss:consumed), not the TradingView path's.
+async function filterPreviouslySeenArticles(env, articles, now = Date.now(), { store = env.OAUTH_STORE, key = SEEN_ARTICLES_KEY } = {}) {
   const uniqueArticles = dedupeArticles(articles);
-  if (!env.OAUTH_STORE || uniqueArticles.length === 0) return uniqueArticles;
+  if (!store || uniqueArticles.length === 0) return uniqueArticles;
 
   let storedRecords = [];
   try {
-    const raw = await env.OAUTH_STORE.get(SEEN_ARTICLES_KEY);
+    const raw = await store.get(key);
     const parsed = raw ? JSON.parse(raw) : null;
     if (Array.isArray(parsed?.records)) storedRecords = parsed.records;
   } catch {
@@ -648,8 +650,8 @@ async function filterPreviouslySeenArticles(env, articles, now = Date.now()) {
   }
 
   try {
-    await env.OAUTH_STORE.put(
-      SEEN_ARTICLES_KEY,
+    await store.put(
+      key,
       JSON.stringify({ records }),
       { expirationTtl: Math.ceil(SEEN_ARTICLES_TTL_MS / 1000) }
     );
@@ -1179,7 +1181,11 @@ async function buildHealth(env) {
       news: { transport: "http+cron", endpoints: ["POST /pull"], cron: "4 * * * *" },
       ohlcv: { transport: "rpc", entrypoint: "TvGateway", consumers: ["xauusd-tradingview-pull-adapter"] }
     },
-    provider: PROVIDER,
+    // TV-exit #4: the news comes from the publishers' feeds (rss) or TradingView MCP; the gateway's other
+    // services (OHLCV, calendar) still use the TradingView grant until TV-exit #7.
+    provider: newsSource(env) === "rss" ? RSS_PROVIDER : PROVIDER,
+    news_source: newsSource(env),
+    news_store: env.NEWS_SHADOW ? "news_shadow" : "oauth_store",
     symbols,
     ingest_auth_configured: Boolean(asString(env.INGEST_SECRET)),
     oauth_configured: hasOAuthConfig(env),
@@ -1207,6 +1213,33 @@ async function buildHealth(env) {
   };
 }
 
+/** The rss run older than this is not the hour's news (a missed cron): the pull answers with no articles. */
+const RSS_PULL_MAX_AGE_MS = 2 * 60 * 60 * 1000;
+async function handleRssPull(env, options = {}) {
+  const symbols = parseCsv(env.TV_MCP_SYMBOLS, DEFAULT_SYMBOLS);
+  const last = await readRssPull(env);
+  const atMs = Date.parse(asString(last?.at));
+  const fresh = Number.isFinite(atMs) && Date.now() - atMs <= RSS_PULL_MAX_AGE_MS;
+  const runArticles = fresh && Array.isArray(last?.articles) ? last.articles : [];
+  const articles = options.skipSeenTracking === true
+    ? runArticles
+    : await filterPreviouslySeenArticles(env, runArticles, Date.now(), { store: shadowStore(env), key: RSS_CONSUMED_KEY });
+  return json({
+    worker: WORKER_NAME,
+    provider: RSS_PROVIDER,
+    news_source: "rss",
+    fetched_at: new Date().toISOString(),
+    run_at: last?.at ?? null,
+    symbols,
+    count: articles.length,
+    available: true,
+    articles,
+    cache: "rss",
+    ...(fresh ? {} : { reason: last ? "rss_run_stale" : "rss_run_missing" }),
+    ...(articles.length === 0 && runArticles.length > 0 ? { duplicate_count: runArticles.length } : {})
+  });
+}
+
 async function handlePull(request, env, ctx, options = {}) {
   if (!asString(env.INGEST_SECRET)) {
     return unavailableResponse(503, "INGEST_SECRET is not configured");
@@ -1215,6 +1248,10 @@ async function handlePull(request, env, ctx, options = {}) {
   if (getBearer(request) !== env.INGEST_SECRET) {
     return json({ error: "Unauthorized" }, 401);
   }
+
+  // TV-exit #4 (2026-11-28): with NEWS_SOURCE "rss" the hour's news is what the last scheduled run first saw in
+  // the publishers' feeds and GDELT (src/news-sources.mjs rssArticles). No TradingView call, no OAuth, no quota.
+  if (newsSource(env) === "rss") return handleRssPull(env, options);
 
   if (!hasOAuthConfig(env)) {
     return unavailableResponse(503, "TradingView MCP OAuth is not configured", {
@@ -1483,6 +1520,26 @@ export default {
 
   async scheduled(_controller, env, ctx) {
     const checkedAt = new Date().toISOString();
+    // The shadow's own namespace, once bound: its keys are copied out of OAUTH_STORE once (prefix news:shadow: only).
+    if (env.NEWS_SHADOW) {
+      const carried = await carryOverShadow(env);
+      if (carried.status !== "done_before") console.log("news_shadow_carry_over", JSON.stringify({ status: carried.status, copied: carried.copied ?? 0, ...(carried.error ? { error: sanitizeText(carried.error, 80) } : {}) }));
+    }
+    // TV-exit #4 (2026-11-28): with NEWS_SOURCE "rss" this hour's news is the feeds' run, awaited here so the AI
+    // Worker's pull at :06 finds it. TradingView is not asked (0 calls for news); the run has no TradingView side.
+    if (newsSource(env) === "rss") {
+      try {
+        const r = await runNewsShadow(env, { tvArticles: [], tvStatus: "not_pulled" });
+        const count = Number(r?.rss?.count) || 0;
+        const status = r?.rss?.status === "ok" ? (count > 0 ? "ok" : "empty") : "error";
+        const summary = { status, checked_at: checkedAt, fetched_at: r?.at ?? null, article_count: count, provider: RSS_PROVIDER, news_source: "rss", sources_ok: r?.rss?.sources_ok ?? null, first_run: r?.rss?.first_run ?? null, symbols: parseCsv(env.TV_MCP_SYMBOLS, DEFAULT_SYMBOLS), http_status: null, pull_attempts: 0, failure_reason: status === "error" ? (asString(r?.rss?.error) || asString(r?.status) || "error") : null };
+        if (env.OAUTH_STORE) await env.OAUTH_STORE.put(LAST_SCHEDULED_PULL_KEY, JSON.stringify(summary), { expirationTtl: 60 * 60 * 24 * 7 });
+        console.log("news_rss_run", JSON.stringify({ status, article_count: count, sources_ok: summary.sources_ok, shadow_recent: r?.shadow_recent ?? null }));
+      } catch (error) {
+        console.error("news_rss_run_failed", JSON.stringify({ error: error instanceof Error ? sanitizeText(error.message, 200) : "Unknown error" }));
+      }
+      return;
+    }
     try {
       const request = new Request("https://news.cryptophys.work/pull", {
         method: "POST",
