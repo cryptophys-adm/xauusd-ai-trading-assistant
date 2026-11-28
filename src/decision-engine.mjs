@@ -41,6 +41,7 @@ import { loadStrategyInputs, buildStrategy, planForDirection, zoneLevels, riskCh
 import { buildGlobalConclusion } from "./global-conclusion.mjs";
 import { readMacroRoom } from "./macro-room.mjs";
 import { readCorrelations } from "./correlations.mjs";
+import { us10yFresh } from "./us10y-daily.mjs";
 import { loadRegimeMap, regimeAtClose } from "./market-regime.mjs";
 import { eventRisk, cachedCalendar } from "./econ-calendar.mjs";
 import { calendarOutlook, surpriseStrength, surprisePull } from "./calendar-agent.mjs";
@@ -552,6 +553,10 @@ export function trendTfLean({ d1Bars = [], h4Bars = [], h1Bars = [] } = {}) {
  * 24-hour change of the last News Daily kept counting for hours. A value whose age is unknown counts as
  * stale: it cannot be vouched for.
  */
+//
+// TV-exit #13: while the 10-year row is daily (FRED DGS10 and the Treasury's par curve, correlations' `timeframe` "1D"),
+// its 1-day change is the change between the last two business-day prints, and it counts by its own rule (us10yFresh:
+// the latest business day whose print is due at 23:00Z, with 4 hours' grace for a late posting), not this 8-hour one.
 export const MACRO_DRIVERS_MAX_AGE_MS = 8 * 3_600_000;
 export function macroInputFresh(iso, now = Date.now()) {
   const t = Date.parse(String(iso ?? ""));
@@ -571,8 +576,10 @@ export function macroDriversLean({ newsContext = null, correlations = null, now 
   const bpRaw = isNum(us10?.change?.["1d"]) ? us10.change["1d"] : null;
   if (dxyRaw == null && bpRaw == null) return null;
   const dxy = dxyRaw != null && macroInputFresh(dollar?.as_of, now) ? dxyRaw : null;
-  const bp = bpRaw != null && macroInputFresh(us10?.last_close_time, now) ? bpRaw : null;
-  const staleText = [dxyRaw != null && dxy == null ? `DXY last bar ${dollar?.as_of ?? "of unknown age"}` : null, bpRaw != null && bp == null ? `US 10-year last bar ${us10?.last_close_time ?? "of unknown age"}` : null].filter(Boolean);
+  const daily = us10?.timeframe === "1D";
+  const bp = bpRaw != null && (daily ? us10yFresh(us10?.date, now) : macroInputFresh(us10?.last_close_time, now)) ? bpRaw : null;
+  const us10Stale = daily ? `US 10-year last print ${us10?.date ?? "of unknown date"}` : `US 10-year last bar ${us10?.last_close_time ?? "of unknown age"}`;
+  const staleText = [dxyRaw != null && dxy == null ? `DXY last bar ${dollar?.as_of ?? "of unknown age"}` : null, bpRaw != null && bp == null ? us10Stale : null].filter(Boolean);
   if (dxy == null && bp == null) return { lean: null, stale: true, summary: `stale: ${staleText.join(", ")}` };
   const parts = [dxy != null ? [-dxy / 0.5, 0.6] : null, bp != null ? [-bp / 10, 0.4] : null].filter(Boolean);
   const w = parts.reduce((t, p) => t + p[1], 0);
