@@ -1,4 +1,5 @@
 import { Activity, Database, Gauge, Newspaper } from "lucide-react";
+import ModelRouterCard from "../components/ModelRouterCard";
 import PriorityQueue from "../components/PriorityQueue";
 import { Badge, Dot, Panel, PollError, Skeleton, phaseOf } from "../components/ui";
 import { useSystemHealth, marketClosed } from "../lib/health";
@@ -165,11 +166,16 @@ function NewsShadow() {
   );
 }
 
-/** System status (owner request 2026-11-08): the Worker status, the Priority Queue, the pull adapter, the TradingView budget and the news shadow in detail. */
+/**
+ * System status (owner request 2026-11-08): the Worker status, the Model router (MR1, owner 2026-11-28: GET
+ * /api/model-router from CL1 PR2, "no data yet" until the AI Worker serves it), the Priority Queue, the pull adapter, the
+ * TradingView budget and the news shadow in detail.
+ */
 export default function Status() {
   return (
     <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">
       <Overview />
+      <ModelRouterCard />
       <PriorityQueue />
       <PullAdapter />
       <TvQuota />

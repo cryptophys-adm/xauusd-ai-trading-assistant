@@ -1,0 +1,77 @@
+{
+  "status": "ok",
+  "version": "provider-router-v1",
+  "switches": {
+    "ROUTER_DECISION": "on",
+    "ROUTER_TEXT": "on"
+  },
+  "groups": {
+    "decision": [
+      "decision_council",
+      "war_room_conclusion",
+      "tf_room_conclusion",
+      "macro_room_conclusion"
+    ],
+    "text": [
+      "news_daily_tldr",
+      "plain_decision"
+    ]
+  },
+  "chain": [
+    "beam",
+    "claude",
+    "workers_ai"
+  ],
+  "limits": {
+    "beam": {
+      "tokens_in_day": 6000000,
+      "tokens_out_day": 600000,
+      "rpm": 30
+    },
+    "claude_usd_per_day": 1,
+    "claude_rpm_per_role": 4,
+    "timeouts_ms": {
+      "beam": 20000,
+      "claude": 20000
+    },
+    "workers_ai_reserve_ms": 35000
+  },
+  "rollback_rule": {
+    "window_ms": 86400000,
+    "min_calls": 20,
+    "min_validity": 0.95,
+    "max_timeout_share": 0.02
+  },
+  "days": 1,
+  "by_role": [],
+  "today": {
+    "day": "2026-11-28",
+    "resets_at": "2026-11-29T00:00:00.000Z",
+    "claude": {
+      "usd": 0,
+      "cap_usd": 1
+    },
+    "beam": {
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "limit_in": 6000000,
+      "limit_out": 600000,
+      "exhausted_at": null
+    }
+  },
+  "breaker": null,
+  "rollbacks": [],
+  "council": {
+    "switch_on_at": "2026-11-28T00:05:00.000Z",
+    "today": {
+      "BUY": 8,
+      "SELL": 6,
+      "WAIT": 17
+    },
+    "before_switch_7d": {
+      "BUY": 198,
+      "SELL": 154,
+      "WAIT": 288
+    }
+  }
+}
