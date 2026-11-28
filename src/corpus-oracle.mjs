@@ -689,11 +689,21 @@ export async function ingestMt5Calendar(env, payload, { executor = null, now = D
 }
 
 /** The MQL5 calendar's USD events in a window, in the gateway's normalized shape. Never throws. */
+/**
+ * TV-exit #5 (2026-11-28): the EA writes the MQL5 unit as its enum number (ENUM_CALENDAR_EVENT_UNIT); a reader shows
+ * "%" for CALENDAR_UNIT_PERCENT (1) and no unit for the other numbers. A text unit passes as it is.
+ */
+export function mt5UnitLabel(unit) {
+  const u = String(unit ?? "").trim();
+  if (!u) return null;
+  if (/^\d+$/.test(u)) return u === "1" ? "%" : null;
+  return u;
+}
 export async function readMt5Calendar(env, { fromMs, toMs } = {}) {
   try {
     await env.DB.prepare(CALENDAR_SCHEMA).run();
     const rows = (await env.DB.prepare("SELECT * FROM mt5_calendar WHERE time >= ? AND time <= ? ORDER BY time").bind(new Date(fromMs).toISOString(), new Date(toMs).toISOString()).all())?.results || [];
-    return rows.map((r) => ({ id: r.value_id, title: r.title, time: r.time, country: "US", currency: "USD", importance: r.importance, actual: r.actual, forecast: r.forecast, previous: r.previous, unit: r.unit, source: "mt5" }));
+    return rows.map((r) => ({ id: r.value_id, title: r.title, time: r.time, country: "US", currency: "USD", importance: r.importance, actual: r.actual, forecast: r.forecast, previous: r.previous, unit: mt5UnitLabel(r.unit), source: "mt5" }));
   } catch {
     return [];
   }
