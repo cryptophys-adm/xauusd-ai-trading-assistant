@@ -22,7 +22,7 @@
 // Switch: the owner's switch in the War Room (KV FEED_FALLBACK_KEY, written by the AI Worker through Omega;
 // owner 2026-11-11), else FEED_FALLBACK_MODE = "auto" (replace while TradingView is down) | "off".
 
-import { SERIES, readSeries, writeSeries, mergeCandles, marketClosed } from "./tradingview-source.mjs";
+import { SERIES, readSeries, writeSeries, mergeCandles, marketClosed, MT5_PRIMARY_KEYS } from "./tradingview-source.mjs";
 import { aggregateCandles } from "./derived-series.mjs";
 
 export const FALLBACK_STALE_S = 10 * 60;
@@ -35,6 +35,75 @@ const REBUILT = Object.freeze([`${SYMBOL}|5m`, `${SYMBOL}|15m`, `${SYMBOL}|1h`, 
 /** The owner's switch in the War Room, in the KV namespace shared with the AI Worker (src/feed.mjs there). */
 export const FEED_FALLBACK_KEY = "market-data:v2:feed-fallback-mode";
 const finite = (x) => typeof x === "number" && Number.isFinite(x);
+
+// ---------------------------------------------------------------- TV-exit #2: MT5 as the primary feed (2026-11-28)
+// The owner 2026-11-28 ("lanjutkan migrasi semua, lepas dari tradingview"; the orchestrator approved the plan as written).
+// FEED_PRIMARY = "tradingview" (default, unchanged) | "mt5". Under "mt5" the fallback path above is the normal path:
+// the broker's minutes feed the 1m series on every run (the feed bridge first), 5m, 15m and 1H derive from them, 4H and
+// D1 aggregate from them on their series' own grid, W1 aggregates from D1, and the macro series come from the corpus;
+// the series in MT5_PRIMARY_KEYS are never asked of TradingView (no pull, no heal). USDT and US10Y stay on TradingView
+// until TV-exit #3. The owner's fallback switch still wins: "off" stops the broker bars as before.
+// "shadow" publishes as "tradingview" and measures: every PRIMARY_SHADOW_EVERY_MIN minutes the TradingView 1m bars that
+// still arrive are compared with the corpus's (the feed bridge first) at the same minutes (recordPrimaryShadow).
+export const FEED_PRIMARY_MODES = Object.freeze(["tradingview", "shadow", "mt5"]);
+export function feedPrimary(env) {
+  const m = String(env?.FEED_PRIMARY ?? "tradingview").trim().toLowerCase();
+  return FEED_PRIMARY_MODES.includes(m) ? m : "tradingview";
+}
+export const PRIMARY_SHADOW_KEY = "market-data:v2:primary-shadow";
+export const PRIMARY_SHADOW_EVERY_MIN = 15;
+const SHADOW_DAYS = 7;
+
+/** Pure: one day's tally updated with the closes of matched TradingView and corpus minutes (diff = corpus - TradingView). */
+export function tallyPrimaryShadow(day, pairs, holes) {
+  const t = { compared: 0, holes: 0, sum: 0, sumsq: 0, max_abs: 0, over_0_15: 0, over_1: 0, ...(day || {}) };
+  for (const { diff } of pairs) {
+    const a = Math.abs(diff);
+    t.compared += 1; t.sum += diff; t.sumsq += diff * diff; t.max_abs = Math.max(t.max_abs, a);
+    if (a > 0.15) t.over_0_15 += 1;
+    if (a > 1) t.over_1 += 1;
+  }
+  t.holes += holes;
+  return t;
+}
+
+/**
+ * TV-exit #2, FEED_PRIMARY "shadow": the TradingView 1m bars of the last hour not compared yet, against the corpus's at
+ * the same minutes (the feed bridge first, as MT5-primary would read). Counts per UTC day in PRIMARY_SHADOW_KEY (the
+ * last SHADOW_DAYS days): compared, holes (a TradingView minute the corpus lacks), mean and SD of the close difference
+ * (from sum and sumsq), the largest, and the minutes over 0.15 and over 1.0. Publishes nothing. Never throws.
+ */
+export async function recordPrimaryShadow(env, { now = Date.now() } = {}) {
+  if (feedPrimary(env) !== "shadow") return { status: "off" };
+  const kv = env?.MARKET_DATA_CACHE;
+  if (!kv || typeof env?.AI_WORKER?.corpusBars !== "function") return { status: "unavailable" };
+  const nowSec = Math.floor(now / 1000);
+  if (Math.floor(nowSec / 60) % PRIMARY_SHADOW_EVERY_MIN !== 3) return { status: "not_due" };
+  if (marketClosed(SYMBOL, nowSec)) return { status: "market_closed" };
+  try {
+    let state = null;
+    try { state = JSON.parse((await kv.get(PRIMARY_SHADOW_KEY)) || "null"); } catch { state = null; }
+    const cursor = Number(state?.cursor_sec) || 0;
+    const m1 = await readSeries(kv, SERIES.find((x) => x.key === SOURCE_KEY));
+    const tv = (m1?.candles || []).filter((c) => !c.src && finite(c.time) && c.time > cursor && c.time >= nowSec - 3600 && finite(c.close));
+    if (!tv.length) return { status: "no_tradingview_minutes" };
+    const corpus = await env.AI_WORKER.corpusBars({ since_ms: (tv[0].time - 60) * 1000, limit: 120, prefer_feed: true });
+    const broker = new Map(brokerCandles(corpus?.bars, nowSec).map((c) => [c.time, c]));
+    const pairs = [];
+    let holes = 0;
+    for (const c of tv) { const b = broker.get(c.time); if (b) pairs.push({ diff: b.close - c.close }); else holes += 1; }
+    const dayKey = new Date(now).toISOString().slice(0, 10);
+    const days = { ...(state?.days || {}) };
+    days[dayKey] = { ...tallyPrimaryShadow(days[dayKey], pairs, holes), source: corpus?.source ?? null, feed: corpus?.feed === true };
+    const kept = Object.fromEntries(Object.entries(days).sort((a, b) => a[0].localeCompare(b[0])).slice(-SHADOW_DAYS));
+    await kv.put(PRIMARY_SHADOW_KEY, JSON.stringify({ cursor_sec: tv.at(-1).time, updated_at: new Date(now).toISOString(), days: kept }));
+    return { status: "recorded", compared: pairs.length, holes };
+  } catch (error) {
+    return { status: "failed", error: String(error?.message ?? error).slice(0, 120) };
+  }
+}
+/** The series MT5 stands in for when it is the primary feed: never pulled from TradingView then (tradingview-source.mjs). */
+export { MT5_PRIMARY_KEYS };
 
 export function fallbackMode(env) {
   return String(env?.FEED_FALLBACK_MODE ?? "off").trim().toLowerCase() === "auto" ? "auto" : "off";
@@ -83,14 +152,18 @@ export async function applyMt5Fallback(env, pullStatus, { now = Date.now() } = {
   try {
     const sourceSpec = SERIES.find((s) => s.key === SOURCE_KEY);
     const m1 = await readSeries(kv, sourceSpec);
-    if (!gatewayDown(pullStatus, m1, nowSec)) return { status: m1?.fallback ? "healing" : "inactive" };
+    const primary = feedPrimary(env);
+    if (primary !== "mt5" && !gatewayDown(pullStatus, m1, nowSec)) return { status: m1?.fallback ? "healing" : "inactive" };
     const lastSec = m1?.candles?.at(-1)?.time ?? nowSec - 24 * 3600;
     // F1: a fresh feed bridge's bars first (another broker than the executor's), else the executor's own.
     const corpus = await env.AI_WORKER.corpusBars({ since_ms: lastSec * 1000, limit: 1500, prefer_feed: true });
     const incoming = brokerCandles(corpus?.bars, nowSec).filter((c) => c.time > lastSec);
     if (!incoming.length) return { status: "no_broker_bars", source: corpus?.source ?? null, pull_status: pullStatus ?? null };
     const since = Math.min(m1?.fallback?.since_sec ?? Infinity, incoming[0].time);
-    const fallback = { since_sec: since, source: corpus?.source ?? null, started_at: m1?.fallback?.started_at ?? new Date(now).toISOString() };
+    // TV-exit #2: under MT5 as the primary feed the mark says so, and whether the feed bridge (the usual venue) serves
+    // or the executor's own broker does (the AI Worker's feed labels "mt5" and "mt5_executor", src/feed.mjs there).
+    const fallback = { since_sec: since, source: corpus?.source ?? null, started_at: m1?.fallback?.started_at ?? new Date(now).toISOString(),
+      ...(primary === "mt5" ? { primary: "mt5", feed: corpus?.feed === true } : {}) };
     const candles = mergeCandles(m1?.candles, incoming, sourceSpec.retain);
     await writeSeries(kv, sourceSpec, { ...(m1 || {}), series: sourceSpec.key, symbol: sourceSpec.symbol, interval: sourceSpec.interval, timeframe: sourceSpec.timeframe, fetched_at: new Date(now).toISOString(), candle_count: candles.length, volume_available: candles.every((c) => c.volume !== null), fallback, candles });
     // 5m, 15m and 1H from the broker's minutes (complete buckets only), each marked for healing.
@@ -113,10 +186,41 @@ export async function applyMt5Fallback(env, pullStatus, { now = Date.now() } = {
     }
     // Stage 2 (2026-11-11): the macro series from the broker's macro symbols, while the gateway is down.
     const macro = await applyMacroFallback(env, { now });
-    return { status: "active", source: fallback.source, since: new Date(since * 1000).toISOString(), m1_bars: incoming.length, rebuilt, macro, pull_status: pullStatus ?? null };
+    // TV-exit #2: the weekly bar from the broker-built daily bars (only while MT5 is the primary feed).
+    if (primary === "mt5") { const w = await rebuildWeekly(kv, { nowSec, now, fallback }); if (w) rebuilt.push(w); }
+    return { status: "active", primary, source: fallback.source, since: new Date(since * 1000).toISOString(), m1_bars: incoming.length, rebuilt, macro, pull_status: pullStatus ?? null };
   } catch (error) {
     return { status: "failed", error: String(error?.message ?? error).slice(0, 160) };
   }
+}
+
+/**
+ * Pure (TV-exit #2): the weekly bars that the daily bars complete after `after`, on the grid of the series' last weekly
+ * bar (OANDA's week opens at the session start). A week is built once it has ended (`nowSec`) and the daily series holds
+ * its last trading day (a daily bar closing at most two days before the week's end: Friday's), so a late daily bar never
+ * leaves a short week behind.
+ */
+export function weeklyFromDaily(daily, { after, anchor, nowSec }) {
+  const d = (Array.isArray(daily) ? daily : []).filter((c) => finite(c?.time)).sort((a, b) => a.time - b.time);
+  if (!d.length) return [];
+  const lastDayEnd = d.at(-1).time + 86_400;
+  return aggregateCandles(d, { seconds: 604_800, sourceSeconds: 86_400, nowSec, fetchedAtSec: nowSec + 86_400, after, anchor })
+    .filter((w) => lastDayEnd >= w.time + 604_800 - 2 * 86_400 && w.time >= d[0].time)
+    .map((w) => ({ ...w, src: "mt5" }));
+}
+
+/** TV-exit #2: appends the weekly bars the broker-built daily series completes. Returns { series, bars } or null. */
+async function rebuildWeekly(kv, { nowSec, now, fallback }) {
+  const wSpec = SERIES.find((s) => s.key === `${SYMBOL}|1W`), dSpec = SERIES.find((s) => s.key === `${SYMBOL}|1D`);
+  if (!wSpec || !dSpec) return null;
+  const [weekly, daily] = await Promise.all([readSeries(kv, wSpec), readSeries(kv, dSpec)]);
+  const after = weekly?.candles?.at(-1)?.time;
+  if (!finite(after)) return null; // no native weekly bar to take the grid from
+  const bars = weeklyFromDaily(daily?.candles, { after, anchor: after, nowSec });
+  if (!bars.length) return null;
+  const merged = mergeCandles(weekly.candles, bars, wSpec.retain);
+  await writeSeries(kv, wSpec, { ...weekly, series: wSpec.key, symbol: wSpec.symbol, interval: wSpec.interval, timeframe: wSpec.timeframe, fetched_at: new Date(now).toISOString(), candle_count: merged.length, volume_available: merged.every((c) => c.volume !== null), fallback: { ...fallback, since_sec: Math.min(weekly?.fallback?.since_sec ?? Infinity, bars[0].time) }, candles: merged });
+  return { series: wSpec.key, bars: bars.length };
 }
 
 // ---------------------------------------------------------------- stage 2: the macro series (2026-11-11)
@@ -146,16 +250,40 @@ export const MACRO_TARGETS = Object.freeze([
 export const BROKER_TARGETS = Object.freeze([]);
 const COVER_LOOKBACK_S = 6 * 3600;
 
-/** Pure: the ICE dollar index from the six pairs' rows by minute; only minutes where all six have a bar. */
-export function syntheticDxy(rowsByBase) {
-  const maps = Object.keys(DXY_WEIGHTS).map((b) => new Map((rowsByBase[b] || []).map((r) => [r.t, r])));
+/**
+ * Pure: the ICE dollar index from the six pairs' rows by minute; only minutes where all of them have a bar. TV-exit #2:
+ * with `sekFactor` the index is built from the five pairs without USDSEK (not on the feed bridge's server) and
+ * multiplied by it (USDSEK^0.042, anchored on the last native bar, dxySekAnchor) until a USDSEK source exists (TV-exit #8).
+ */
+export function syntheticDxy(rowsByBase, { sekFactor = null } = {}) {
+  const bases = Object.keys(DXY_WEIGHTS).filter((b) => sekFactor == null || b !== "USDSEK");
+  const maps = bases.map((b) => new Map((rowsByBase[b] || []).map((r) => [r.t, r])));
   const times = [...maps[0].keys()].filter((t) => maps.every((m) => m.has(t))).sort((a, b) => a - b);
   const r3 = (x) => Math.round(x * 1000) / 1000;
   return times.map((t) => {
-    const idx = (field) => DXY_CONSTANT * Object.keys(DXY_WEIGHTS).reduce((p, b, i) => p * Math.pow(maps[i].get(t)[field], DXY_WEIGHTS[b]), 1);
+    const idx = (field) => DXY_CONSTANT * (sekFactor ?? 1) * bases.reduce((p, b, i) => p * Math.pow(maps[i].get(t)[field], DXY_WEIGHTS[b]), 1);
     const o = idx("o"), c = idx("c");
     return { t, o: r3(o), h: r3(Math.max(o, c)), l: r3(Math.min(o, c)), c: r3(c), v: null };
   }).filter((r) => [r.o, r.c].every(finite) && r.o > 0 && r.c > 0);
+}
+
+/**
+ * Pure (TV-exit #2): the USDSEK factor of the five-pair dollar index, anchored on the series' last native (TradingView)
+ * 4H bar: k = its close / the five-pair index at its last minute ("overlap"), else / the five-pair index's open at the
+ * first minute after it ("seam"). A kept anchor stands until a newer native bar exists. Null without a native bar or
+ * minutes to anchor on.
+ */
+export function dxySekAnchor(own, rowsByBase, { previous = null } = {}) {
+  const native = (own?.candles || []).filter((c) => finite(c?.time) && c.src !== "mt5" && finite(c.close)).at(-1);
+  if (!native) return previous ?? null;
+  if (previous && finite(previous.k) && Number(previous.native_time) >= native.time) return previous;
+  const five = syntheticDxy(rowsByBase, { sekFactor: 1 });
+  const closeMs = (native.time + 14_400) * 1000;
+  const last = five.find((r) => r.t === closeMs - 60_000);
+  if (last) return { k: native.close / last.c, native_time: native.time, method: "overlap" };
+  const next = five.find((r) => r.t >= closeMs);
+  if (next) return { k: native.close / next.o, native_time: native.time, method: "seam" };
+  return previous ?? null;
 }
 
 /**
@@ -173,7 +301,7 @@ export async function rebuildFromBroker(env, kv, target, { now, mark }) {
   // Without the fallback (every run): ask the broker only once the next bucket can have closed.
   if (!mark && !specs.some((spec, i) => (owns[i]?.candles?.at(-1)?.time ?? -Infinity) + 2 * spec.seconds <= nowSec)) return [{ base: target.base, status: "not_due" }];
   const sinceMs = (nextStart - COVER_LOOKBACK_S) * 1000;
-  let rows, source;
+  let rows, source, sekAnchor = null;
   if (target.synthetic) {
     const byBase = {};
     let sources = [];
@@ -184,6 +312,15 @@ export async function rebuildFromBroker(env, kv, target, { now, mark }) {
     }
     rows = syntheticDxy(byBase);
     source = sources.length === 6 ? `${sources[0].split(":").slice(0, 2).join(":")}:DXY(6 pairs)` : null;
+    // TV-exit #2: no USDSEK minute (the feed bridge's server has none) but the five other pairs: the five-pair index
+    // times the anchored USDSEK factor.
+    if (!rows.length && !(byBase.USDSEK || []).length && Object.keys(DXY_WEIGHTS).every((b) => b === "USDSEK" || (byBase[b] || []).length)) {
+      sekAnchor = dxySekAnchor(owns[0], byBase, { previous: owns[0]?.sek_anchor ?? null });
+      if (sekAnchor) {
+        rows = syntheticDxy(byBase, { sekFactor: sekAnchor.k });
+        source = `${sources[0].split(":").slice(0, 2).join(":")}:DXY(5 pairs, USDSEK anchored)`;
+      }
+    }
   } else {
     const r = await env.AI_WORKER.corpusBars({ base: target.base, since_ms: sinceMs, limit: 1500 });
     rows = r?.bars || [];
@@ -202,7 +339,7 @@ export async function rebuildFromBroker(env, kv, target, { now, mark }) {
     if (!bars.length) continue;
     const merged = mergeCandles(own?.candles, bars, spec.retain);
     const { fallback: ownFallback, ...rest } = own || {};
-    const record = { ...rest, series: spec.key, symbol: spec.symbol, interval: spec.interval, timeframe: spec.timeframe, fetched_at: new Date(now).toISOString(), candle_count: merged.length, volume_available: merged.every((c) => c.volume !== null), candles: merged };
+    const record = { ...rest, series: spec.key, symbol: spec.symbol, interval: spec.interval, timeframe: spec.timeframe, fetched_at: new Date(now).toISOString(), candle_count: merged.length, volume_available: merged.every((c) => c.volume !== null), ...(sekAnchor ? { sek_anchor: sekAnchor } : {}), candles: merged };
     if (mark) record.fallback = { since_sec: Math.min(ownFallback?.since_sec ?? Infinity, bars[0].time), source, started_at: ownFallback?.started_at ?? new Date(now).toISOString() };
     else record.source = source;
     await writeSeries(kv, spec, record);

@@ -1,6 +1,9 @@
 export function keyCloseOf(candleKey: unknown): number | null;
 export function fallbackSinceMs(env: unknown): Promise<number | null>;
-export function feedAt(env: unknown, closeMs: number): Promise<"mt5_fallback" | "tradingview">;
+export type FeedLabel = "tradingview" | "mt5_fallback" | "mt5" | "mt5_executor";
+export const FEED_LABELS: readonly FeedLabel[];
+export function feedLabel(x: unknown): FeedLabel;
+export function feedAt(env: unknown, closeMs: number): Promise<FeedLabel>;
 export const FEED_FALLBACK_KEY: string;
 export const FEED_FALLBACK_MODES: readonly string[];
 export function readFeedFallback(env: unknown, options?: { now?: number }): Promise<Record<string, any>>;

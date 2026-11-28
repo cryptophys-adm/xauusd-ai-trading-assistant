@@ -23,6 +23,7 @@ import { aetherSyncStatus, syncAlerts } from "./aether-sync.mjs";
 import { executionReportIssue } from "./aether-push.mjs";
 import { auditNotifyIssue } from "./change-notify.mjs";
 import { goldCheckOf, goldSymbolText } from "./gold-symbol.mjs";
+import { goldPausedMsBetween } from "./market-hours.mjs";
 import { readFallbackCause, fallbackSourceLabel, fallbackLastBar } from "./feed.mjs";
 
 export const HEALTH_AGENT_ID = "xauusd-risk-manager";
@@ -153,6 +154,30 @@ export async function marketDataFallbackIssue(env, now = Date.now()) {
     key: "market_data_fallback", kind: "market_data_fallback",
     subject: `Market data from the broker's MT5 bars${label ? ` (${label})` : ""} since ${iso(since * 1000).slice(0, 16).replace("T", " ")} UTC: ${cause.text}${back}. Rooms and decisions run on the broker's price (silver, oil and the dollar index too when the broker sends them); news, the 10-year yield and the USDT market cap wait.`,
     detail: { since: iso(since * 1000), source, cause: cause.code, back_at: cause.back_at }
+  };
+}
+
+/**
+ * TV-exit #2 (the orchestrator, 2026-11-28): the dollar index built from the feed bridge's five pairs carries a USDSEK
+ * factor anchored on the last native (TradingView) 4H bar (market-data-ingestion src/mt5-fallback.mjs dxySekAnchor).
+ * Without a USDSEK source (TV-exit #8) the factor freezes; once it has stood more than DXY_ANCHOR_STALE_DAYS trading
+ * days while the index is built from it, this says so, so it never drifts silently.
+ */
+export const DXY_ANCHOR_STALE_DAYS = 5;
+export async function dxyAnchorIssue(env, now = Date.now()) {
+  let rec = null;
+  try { rec = JSON.parse((await env.SIGNAL_CACHE?.get?.("market-data:v2:series:TVC:DXY|4h")) || "null"); } catch { rec = null; }
+  const a = rec?.sek_anchor;
+  const last = Array.isArray(rec?.candles) ? rec.candles.at(-1) : null;
+  if (!a || !Number.isFinite(Number(a.native_time)) || last?.src !== "mt5") return null;
+  const fromMs = (Number(a.native_time) + 4 * 3600) * 1000;
+  if (!(now > fromMs)) return null;
+  const tradingDays = (now - fromMs - goldPausedMsBetween(fromMs, now)) / 86_400_000;
+  if (tradingDays <= DXY_ANCHOR_STALE_DAYS) return null;
+  return {
+    key: "dxy_anchor_stale", kind: "dxy_anchor_stale",
+    subject: `The dollar index is built from five currency pairs with its Swedish krona factor frozen for ${Math.floor(tradingDays)} trading days (since ${iso(fromMs).slice(0, 16).replace("T", " ")} UTC): no USDSEK source yet, so its level may drift from the real index.`,
+    detail: { anchored_on: iso(fromMs), method: a.method ?? null, trading_days: Math.round(tradingDays * 10) / 10 }
   };
 }
 
@@ -288,6 +313,11 @@ export async function detectHealthIssues(env, now = Date.now()) {
     if (issue) out.push(issue);
     const fallback = await marketDataFallbackIssue(env, now);
     if (fallback) out.push(fallback);
+  } catch { /* never fatal */ }
+  // 10b. TV-exit #2: the five-pair dollar index's USDSEK factor frozen too long (dxyAnchorIssue).
+  try {
+    const issue = await dxyAnchorIssue(env, now);
+    if (issue) out.push(issue);
   } catch { /* never fatal */ }
 
   // 11. The terminal's trade symbol is not verified USD gold (owner 2026-11-17, PR #405): no new entries, said.

@@ -83,7 +83,8 @@ export async function runBrokerShadow(env, { bundle, tvRecords, candleKey, now =
   if (brokerShadowMode(env) === "off") return { status: "off" };
   if (typeof env?.AI_WORKER?.corpusBars !== "function" || typeof env?.AI_WORKER?.recordBrokerShadow !== "function") return { status: "unavailable" };
   if (!bundle || !Array.isArray(tvRecords) || !tvRecords.length) return { status: "no_tradingview_records" };
-  if (bundle.feed === "mt5_fallback") return { status: "fallback_running" };
+  // On the broker's bars already (the fallback, or TV-exit #2's MT5 primary feed): nothing to compare TradingView against.
+  if (bundle.feed && bundle.feed !== "tradingview") return { status: "fallback_running" };
   try {
     const broker = await brokerM15(env, { now });
     const tvLast = bundle.timeframes?.M15?.candles?.at(-1);

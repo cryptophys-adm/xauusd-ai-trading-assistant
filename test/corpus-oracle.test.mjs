@@ -135,6 +135,9 @@ test("the MT5 fallback reads the active source's bars after a time; the feed of 
   assert.equal(await feedAt(marked, T0), "tradingview", "a candle that closed before the fallback");
   assert.equal(await feedAt(marked, T0 + 5 * M), "mt5_fallback");
   assert.equal(await feedAt({}, T0 + 5 * M), "tradingview");
+  // TV-exit #2: MT5 as the primary feed, the feed bridge serving or the executor's broker (the degraded case).
+  assert.equal(await feedAt(kv({ fallback: { since_sec: T0 / 1000, primary: "mt5", feed: true }, candles: [] }), T0 + 5 * M), "mt5");
+  assert.equal(await feedAt(kv({ fallback: { since_sec: T0 / 1000, primary: "mt5", feed: false }, candles: [] }), T0 + 5 * M), "mt5_executor");
 });
 
 test("stage 2: the macro symbols' bars and the MQL5 calendar, only from Omega's active broker; the pair's source is never a macro one", async () => {

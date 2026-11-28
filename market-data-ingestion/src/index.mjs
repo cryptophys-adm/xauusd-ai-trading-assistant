@@ -1,5 +1,5 @@
 import { buildLocalEngineInput } from "./engine-inputs.mjs";
-import { applyMt5Fallback, applyBrokerSeries, fillHoles } from "./mt5-fallback.mjs";
+import { applyMt5Fallback, applyBrokerSeries, fillHoles, recordPrimaryShadow } from "./mt5-fallback.mjs";
 import { runBrokerShadow } from "./broker-shadow.mjs";
 import { runBrokerTrigger } from "./broker-trigger.mjs";
 import { calculateProphetR38Core } from "../../local-engines/prophet-r38/src/core.mjs";
@@ -324,6 +324,11 @@ const worker = {
       } catch (error) {
         console.error(JSON.stringify({ worker: WORKER_NAME, event: "fill_holes_failed", code: asString(error?.code) || "fill_holes_failed" }));
       }
+      // TV-exit #2, FEED_PRIMARY "shadow": TradingView's minutes against the corpus's, counted (publishes nothing).
+      try {
+        const shadow = await recordPrimaryShadow(env);
+        if (["recorded", "failed"].includes(shadow.status)) console.log(JSON.stringify({ worker: WORKER_NAME, event: "primary_shadow", ...shadow }));
+      } catch { /* never fatal */ }
       // QB1 O3: the broker-built series (silver 4H, context only) from the broker's bars, whatever TradingView's state;
       // the broker is asked only once a new bucket can have closed. Never in the engines' bundle (role "context").
       try {

@@ -243,3 +243,17 @@ test("a TradingView alert that went silent while the others on its chart arrive 
   assert.equal(w?.key, "webhook_silent:prophet_r38:60");
   assert.match(w.subject, /Prophet R38 1H has sent nothing since 2026-11-10 07:00 UTC/);
 });
+
+test("TV-exit #2: dxy_anchor_stale once the five-pair dollar index's USDSEK factor has stood more than 5 trading days", async () => {
+  const { dxyAnchorIssue, DXY_ANCHOR_STALE_DAYS } = await import("../src/health-alerts.mjs");
+  assert.equal(DXY_ANCHOR_STALE_DAYS, 5);
+  const native = Date.parse("2027-01-11T02:00:00Z") / 1000; // Monday's 02:00 bar, close 06:00
+  const rec = (extra) => ({ SIGNAL_CACHE: { get: async (k) => (k === "market-data:v2:series:TVC:DXY|4h" ? JSON.stringify({ sek_anchor: { k: 1.1, native_time: native, method: "overlap" }, candles: [{ time: native + 4 * 3600, src: "mt5" }], ...extra }) : null) } });
+  assert.equal(await dxyAnchorIssue(rec({}), Date.parse("2027-01-15T12:00:00Z")), null, "4.25 trading days: not yet");
+  const issue = await dxyAnchorIssue(rec({}), Date.parse("2027-01-19T12:00:00Z")); // the next Tuesday: the weekend and daily breaks are not counted
+  assert.equal(issue.key, "dxy_anchor_stale");
+  assert.ok(issue.detail.trading_days > 5 && issue.detail.trading_days < 7, JSON.stringify(issue.detail));
+  assert.doesNotMatch(issue.subject, /\d\.\d{2,}/, "no factor or price in the subject");
+  assert.equal(await dxyAnchorIssue(rec({ candles: [{ time: native, src: undefined }] }), Date.parse("2027-01-25T12:00:00Z")), null, "not while the index is native");
+  assert.equal(await dxyAnchorIssue(rec({ sek_anchor: null }), Date.parse("2027-01-25T12:00:00Z")), null);
+});
