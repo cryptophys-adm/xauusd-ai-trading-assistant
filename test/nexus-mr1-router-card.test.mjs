@@ -236,3 +236,32 @@ test("MR1-13 the error states: the 5xx box and the payload's own error, each rol
   assert.ok(pe.includes("/api/model-router unavailable") && pe.includes(">read failed<") && pe.includes("ROUTER_DECISION"));
   assert.doesNotMatch(pe, />standby<|>first<|USD/, "no chain states and no spend without the rows");
 });
+
+test("MR1-14 the deploy smoke step: /api/model-router under the CI token, provider-router-v1, both switches on|off, no email, no price", () => {
+  const wf = read(".github/workflows/deploy-nexus-dashboard.yml");
+  const at = wf.indexOf("- name: Smoke test the Model router card's route");
+  assert.ok(at > wf.indexOf("- name: Smoke test the Call for Councils archive"), "after the other smoke steps");
+  const step = wf.slice(at, wf.indexOf("NODE\n", wf.indexOf("node --input-type=module", at)) + 5);
+  assert.match(step, /https:\/\/nexus\.cryptophys\.work\/api\/model-router\?days=1/);
+  assert.match(step, /isAccessLogin\(bare\)/, "the Access redirect without the token");
+  assert.match(step, /headers: token\.headers/, "under the CI token");
+  assert.match(step, /r\.status !== 200/);
+  assert.match(step, /\\bjson\\b/);
+  assert.match(step, /no-store/);
+  assert.match(step, /body\?\.version !== "provider-router-v1"/);
+  assert.match(step, /if \(body\?\.error\)/, "a read error fails the smoke");
+  assert.match(step, /for \(const name of \["ROUTER_DECISION", "ROUTER_TEXT"\]\)/);
+  assert.match(step, /sw\[name\] !== "on" && sw\[name\] !== "off"/, "logged, not pinned: the owner flips them");
+  assert.match(step, /Array\.isArray\(body\?\.by_role\)/);
+  // The smoke's own patterns never trip on what the real readModelRouter answers (the seeded fixtures).
+  const EMAIL = new RegExp(step.match(/const EMAIL = \/(.+)\/;/)[1]);
+  const PRICE = new RegExp(step.match(/const PRICE = \/(.+)\/;/)[1]);
+  const dir = new URL("./fixtures/nexus-mr1/", import.meta.url);
+  const files = readdirSync(dir).filter((f) => f.endsWith(".json"));
+  assert.ok(files.length >= 5);
+  for (const f of files) {
+    const text = readFileSync(new URL(f, dir), "utf8");
+    assert.doesNotMatch(text, EMAIL, f);
+    assert.doesNotMatch(text, PRICE, f);
+  }
+});
