@@ -1,11 +1,19 @@
 // News without TradingView, in shadow (owner 2026-11-14: "cari opsi pengganti news dari provider API free
 // lainnya", then the content roadmap's P0, docs/RFC_CONTENT_AGENT.md). Every hour, beside the TradingView
 // news pull, the publishers' RSS feeds and GDELT are read, and what they bring is compared with TradingView's
-// headlines: how many of the last hour, how many TradingView also had, which came earlier. Nothing reads the
-// shadow headlines yet: the rooms, News Daily and the council still read TradingView's. No key, no quota.
+// headlines: how many of the last hour, how many TradingView also had, which came earlier. No key, no quota.
 // The feed addresses are measured here first (a feed that moved or blocks Workers shows as failing).
+// TV-exit #4 (2026-11-28, NEWS_SOURCE "rss"): these feeds are the news. Each hour's run keeps the headlines it is the
+// first to see (rssArticles), and POST /pull serves them to the AI Worker, whose News Daily reads them; TradingView is
+// not asked for news at all.
 
 export const NEWS_SHADOW_VERSION = "cryptophys.news-shadow.v1";
+/**
+ * Every key this module writes starts with this prefix (TV-exit #4, 2026-11-28). Until the news Worker has its own
+ * namespace (binding NEWS_SHADOW), the keys live in OAUTH_STORE beside the gateway's `tv_mcp:*` keys; this module
+ * never reads, writes or lists a key outside the prefix.
+ */
+export const SHADOW_PREFIX = "news:shadow:";
 export const NEWS_SHADOW_LAST_KEY = "news:shadow:last";
 const DAY_PREFIX = "news:shadow:day:";
 const FETCH_TIMEOUT_MS = 6000;
@@ -18,12 +26,17 @@ const GDELT_QUERY = '(gold OR bullion OR XAUUSD OR "Federal Reserve" OR "Treasur
 
 /** The sources, by id. A change is a reviewed PR. */
 export const NEWS_SOURCES = Object.freeze([
-  Object.freeze({ id: "fxstreet", kind: "rss", url: "https://www.fxstreet.com/rss/news" }),
+  // fxstreet failed 87 of 163 runs in the week to 2026-11-28 (the shadow report): it backs off like GDELT (TV-exit #4).
+  Object.freeze({ id: "fxstreet", kind: "rss", backoff: true, url: "https://www.fxstreet.com/rss/news" }),
   Object.freeze({ id: "investinglive", kind: "rss", url: "https://investinglive.com/feed/" }),
   Object.freeze({ id: "investing_commodities", kind: "rss", url: "https://www.investing.com/rss/news_11.rss" }),
   Object.freeze({ id: "investing_forex", kind: "rss", url: "https://www.investing.com/rss/news_1.rss" }),
   Object.freeze({ id: "fed_press", kind: "rss", url: "https://www.federalreserve.gov/feeds/press_all.xml", topic: "fed" }),
   Object.freeze({ id: "fed_speeches", kind: "rss", url: "https://www.federalreserve.gov/feeds/speeches.xml", topic: "fed" }),
+  // TV-exit #4 (2026-11-28): the ECB's press releases (a central bank's own feed is about the dollar, as the Fed's: the
+  // euro is most of the dollar index) and mining.com's gold feed (the headline filter decides, as for the publishers).
+  Object.freeze({ id: "ecb_press", kind: "rss", url: "https://www.ecb.europa.eu/rss/press.html", topic: "ecb" }),
+  Object.freeze({ id: "mining_gold", kind: "rss", url: "https://www.mining.com/commodity/gold/feed/" }),
   // GDELT's DOC API answers slowly (production 2026-11-14: 17 of 17 runs past the 6-second limit; from outside,
   // a 429 "rate limited" after about 10 seconds). It gets its own limit and backs off when it keeps failing.
   Object.freeze({ id: "gdelt", kind: "gdelt", timeoutMs: 20_000, backoff: true, url: `https://api.gdeltproject.org/api/v2/doc/doc?query=${encodeURIComponent(GDELT_QUERY + " sourcelang:english")}&mode=ArtList&format=json&timespan=1h&maxrecords=75&sort=DateDesc` })
@@ -54,6 +67,9 @@ function fnv(text) {
   return h.toString(16).padStart(8, "0");
 }
 
+// The item's description, when the feed has one (TV-exit #4: the article's summary for News Daily), clipped.
+const summaryOf = (block) => { const text = (tag(block, "description") || tag(block, "summary")).slice(0, 400); return text ? { summary: text } : {}; };
+
 /** Pure: the items of an RSS or Atom document: [{ title, url, published_at }]. */
 export function parseFeed(xml) {
   const text = String(xml ?? "");
@@ -63,7 +79,8 @@ export function parseFeed(xml) {
     return {
       title: tag(b, "title"),
       url: decode(href ?? tag(b, "link")) || tag(b, "guid"),
-      published_at: parseDate(tag(b, "pubDate") || tag(b, "published") || tag(b, "updated") || tag(b, "dc:date"))
+      published_at: parseDate(tag(b, "pubDate") || tag(b, "published") || tag(b, "updated") || tag(b, "dc:date")),
+      ...summaryOf(b)
     };
   }).filter((i) => i.title);
 }
@@ -79,10 +96,13 @@ const SYMBOL_WORDS = Object.freeze([
   ["TVC:USOIL", /\b(oil|crude|wti|brent|opec)\b/i],
   ["TVC:DXY", /\b(dollar|usd|dxy|fed|fomc|federal reserve|powell|treasur(y|ies)|yields?|cpi|inflation|payrolls?|nfp|jobless|pce|gdp)\b/i]
 ]);
+// A source's topic: the symbol its every item is about (the Fed's and the ECB's own feeds are about the dollar).
+const TOPIC_SYMBOL = Object.freeze({ fed: "TVC:DXY", ecb: "TVC:DXY" });
 /** Pure: the system's symbols a headline is about (the Fed's own feeds are about the dollar). */
 export function symbolsOf(title, topic = null) {
   const out = SYMBOL_WORDS.filter(([, re]) => re.test(title)).map(([s]) => s);
-  if (topic === "fed" && !out.includes("TVC:DXY")) out.push("TVC:DXY");
+  const own = TOPIC_SYMBOL[topic];
+  if (own && !out.includes(own)) out.push(own);
   return out;
 }
 
@@ -145,8 +165,10 @@ async function fetchSource(source, fetcher) {
  * news:shadow:last and the day's totals). Never throws; never touches what the rooms read.
  */
 export async function runNewsShadow(env, { tvArticles = [], tvStatus = null, now = Date.now(), fetcher = (...a) => fetch(...a), sources = NEWS_SOURCES } = {}) {
-  if (String(env?.NEWS_SHADOW_MODE ?? "on").trim().toLowerCase() === "off") return { status: "off" };
-  const kv = env?.OAUTH_STORE;
+  const primary = newsSource(env) === "rss";
+  // The switch turns the shadow off only while TradingView is the source: in rss mode this run is the news.
+  if (!primary && String(env?.NEWS_SHADOW_MODE ?? "on").trim().toLowerCase() === "off") return { status: "off" };
+  const kv = shadowStore(env);
   // Failures in a row per source, from the last run; a backing-off source that keeps failing is not asked every hour.
   let previous = {};
   try { previous = (kv ? JSON.parse((await kv.get(NEWS_SHADOW_LAST_KEY)) || "null")?.sources : null) || {}; } catch { previous = {}; }
@@ -200,7 +222,109 @@ export async function runNewsShadow(env, { tvArticles = [], tvStatus = null, now
       await recordItems(kv, { items, tv, tvStatus, now });
     } catch { /* the shadow is diagnostics only */ }
   }
-  return { status: "ok", ...summary };
+  // TV-exit #4: in rss mode the headlines first seen in this run are the hour's news (POST /pull serves them).
+  let rss = null;
+  if (primary && kv) {
+    try { rss = await recordRssPull(kv, { items, results, now }); }
+    catch (error) { rss = { status: "failed", error: String(error?.message ?? error).slice(0, 80) }; }
+  }
+  return { status: "ok", ...summary, ...(rss ? { rss } : {}) };
+}
+
+// ---------------------------------------------------------------- TV-exit #4 (2026-11-28): RSS as the news source
+/** The news source: "rss" (the publishers' feeds and GDELT, this module) or "tradingview" (TradingView MCP news). */
+export function newsSource(env) {
+  return String(env?.NEWS_SOURCE ?? "tradingview").trim().toLowerCase() === "rss" ? "rss" : "tradingview";
+}
+/** The namespace the shadow's keys live in: its own (NEWS_SHADOW) once bound, OAUTH_STORE until then. */
+export function shadowStore(env) {
+  return env?.NEWS_SHADOW ?? env?.OAUTH_STORE ?? null;
+}
+export const RSS_LAST_KEY = "news:shadow:rss:last";
+export const RSS_SEEN_KEY = "news:shadow:rss:seen";
+export const RSS_CONSUMED_KEY = "news:shadow:rss:consumed";
+export const RSS_PROVIDER = "RSS/GDELT";
+/** An item first seen now but published longer ago than this is a feed re-surfacing an old story: not news. */
+export const FIRST_SEEN_MAX_AGE_MS = 24 * HOUR_MS;
+const SEEN_KEEP_MS = 72 * HOUR_MS;
+
+/**
+ * Pure: the articles of one run, by first-seen time (orchestrator 2026-11-28): the feeds publish 43 to 99 minutes
+ * late (median), so a one-hour window on the publication time would drop most of them. An item is the hour's news
+ * when this run is the first to see its address (`seen`, id -> first-seen ms, kept 72 hours) and it was published
+ * within FIRST_SEEN_MAX_AGE_MS. The very first run (`seen` null) only marks what the feeds hold and passes the items of
+ * the last hour, so the start does not flood a day of old stories. Returns { articles, seen }.
+ */
+export function rssArticles(items, seen, now = Date.now()) {
+  const first = seen == null;
+  const next = Object.fromEntries(Object.entries(seen ?? {}).filter(([, t]) => Number(t) >= now - SEEN_KEEP_MS));
+  const articles = [];
+  for (const i of Array.isArray(items) ? items : []) {
+    if (!i?.id || next[i.id]) continue;
+    next[i.id] = now;
+    const published = timeMs(i.published_at);
+    if (Number.isFinite(published) && published > now + 5 * 60_000) continue;
+    const age = Number.isFinite(published) ? now - published : null;
+    if (age !== null && age > (first ? HOUR_MS : FIRST_SEEN_MAX_AGE_MS)) continue;
+    if (first && age === null) continue;
+    articles.push({
+      id: i.id, title: i.title, summary: i.summary ?? "", url: i.url ?? "", source: i.source,
+      published_at: i.published_at ?? null, first_seen_at: new Date(now).toISOString(), symbols: i.symbols ?? []
+    });
+  }
+  return { articles, seen: next };
+}
+
+async function recordRssPull(kv, { items, results, now }) {
+  let seen = null;
+  try { seen = JSON.parse((await kv.get(RSS_SEEN_KEY)) || "null"); } catch { seen = null; }
+  const { articles, seen: next } = rssArticles(items, seen && typeof seen === "object" ? seen : null, now);
+  const at = new Date(now).toISOString();
+  const okSources = results.filter((r) => r.ok).length;
+  await kv.put(RSS_SEEN_KEY, JSON.stringify(next), { expirationTtl: 4 * 86_400 });
+  await kv.put(RSS_LAST_KEY, JSON.stringify({ version: NEWS_SHADOW_VERSION, at, provider: RSS_PROVIDER, sources_ok: okSources, sources: results.length, count: articles.length, articles }), { expirationTtl: 3 * 3600 });
+  return { status: "ok", count: articles.length, sources_ok: okSources, first_run: seen == null };
+}
+
+/** The last rss run's articles ({ at, articles, ... }) or null. Never throws. */
+export async function readRssPull(env) {
+  const kv = shadowStore(env);
+  if (!kv) return null;
+  try { return JSON.parse((await kv.get(RSS_LAST_KEY)) || "null"); } catch { return null; }
+}
+
+export const CARRY_OVER_MARKER = "news:shadow:carried_over";
+const CARRY_OVER_MAX_KEYS = 200;
+/**
+ * Once the news Worker has its own namespace (binding NEWS_SHADOW), copies the shadow's keys out of OAUTH_STORE, once.
+ * It lists OAUTH_STORE with the shadow's prefix only (never another prefix: the namespace also holds the gateway's
+ * OAuth keys), keeps each key's expiry, and marks the copy done in NEWS_SHADOW. The old keys stay until they expire
+ * (14 days at most). Never throws.
+ */
+export async function carryOverShadow(env, now = Date.now()) {
+  const from = env?.OAUTH_STORE, to = env?.NEWS_SHADOW;
+  if (!from || !to || typeof from.list !== "function") return { status: "no_binding" };
+  try {
+    if (await to.get(CARRY_OVER_MARKER)) return { status: "done_before" };
+    let cursor, copied = 0;
+    do {
+      const page = await from.list({ prefix: SHADOW_PREFIX, ...(cursor ? { cursor } : {}) });
+      for (const k of page?.keys ?? []) {
+        if (typeof k?.name !== "string" || !k.name.startsWith(SHADOW_PREFIX) || copied >= CARRY_OVER_MAX_KEYS) continue;
+        if (await to.get(k.name)) continue; // the new namespace already has a newer copy
+        const value = await from.get(k.name);
+        if (value == null) continue;
+        const expiration = Number(k.expiration);
+        await to.put(k.name, value, Number.isFinite(expiration) && expiration * 1000 > now + 60_000 ? { expiration } : { expirationTtl: 14 * 86_400 });
+        copied++;
+      }
+      cursor = page?.list_complete === false ? page.cursor : undefined;
+    } while (cursor && copied < CARRY_OVER_MAX_KEYS);
+    await to.put(CARRY_OVER_MARKER, JSON.stringify({ at: new Date(now).toISOString(), copied }));
+    return { status: "copied", copied };
+  } catch (error) {
+    return { status: "failed", error: String(error?.message ?? error).slice(0, 80) };
+  }
 }
 
 // ---------------------------------------------------------------- measurement phase A (2026-11-17)
@@ -340,7 +464,7 @@ export function shadowReport(days, { threshold = 0.8, now = Date.now() } = {}) {
  * Never throws.
  */
 export async function shadowItemsSince(env, hours = 24, now = Date.now()) {
-  const kv = env?.OAUTH_STORE;
+  const kv = shadowStore(env);
   if (!kv) return { shadow: [], tv: [] };
   const h = Math.max(1, Math.min(48, Number(hours) || 24));
   const since = now - h * HOUR_MS;
@@ -358,7 +482,7 @@ export async function shadowItemsSince(env, hours = 24, now = Date.now()) {
 
 /** The last `n` UTC days (1 to 14) of shadow items and totals, oldest first. Never throws. */
 export async function readShadowDays(env, n = 7, now = Date.now()) {
-  const kv = env?.OAUTH_STORE;
+  const kv = shadowStore(env);
   if (!kv) return [];
   const count = Math.max(1, Math.min(14, Math.floor(Number(n) || 7)));
   const dates = Array.from({ length: count }, (_, k) => new Date(now - (count - 1 - k) * 86_400_000).toISOString().slice(0, 10));
@@ -372,7 +496,7 @@ export async function readShadowDays(env, n = 7, now = Date.now()) {
 
 /** The last shadow run (without its headlines) and today's totals, for /health. Never throws. */
 export async function readNewsShadow(env, now = Date.now()) {
-  const kv = env?.OAUTH_STORE;
+  const kv = shadowStore(env);
   if (!kv) return null;
   try {
     const [last, day] = await Promise.all([kv.get(NEWS_SHADOW_LAST_KEY), kv.get(DAY_PREFIX + new Date(now).toISOString().slice(0, 10))]);

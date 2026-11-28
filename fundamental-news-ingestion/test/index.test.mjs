@@ -1080,3 +1080,56 @@ test("GET /health reads KV at most once a minute per isolate, and the provider c
   await worker.fetch(new Request("https://news.example.com/health"), fresh, createCtx());
   assert.ok(gets.length > 0);
 });
+
+// ---------------------------------------------------------------- TV-exit #4 (2026-11-28): NEWS_SOURCE "rss"
+test("TV-exit #4: in rss mode the cron reads the feeds, makes no TradingView call, and POST /pull serves the hour's first-seen articles once", async () => {
+  const env = createEnv({ NEWS_SOURCE: "rss" });
+  const now = Date.now();
+  const late = new Date(now - 90 * 60_000).toUTCString();
+  const rss = `<rss><channel><item><title>Gold rises as Treasury yields ease</title><link>https://feed.example/gold-1</link><pubDate>${new Date(now - 20 * 60_000).toUTCString()}</pubDate><description>Bullion gained.</description></item><item><title>Dollar slips before payrolls</title><link>https://feed.example/usd-1</link><pubDate>${late}</pubDate></item></channel></rss>`;
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    asked.push(String(url));
+    if (/tradingview|mcp\.example/.test(String(url))) throw new Error("no TradingView call in rss mode");
+    if (String(url).includes("gdeltproject")) return jsonResponse({ articles: [] });
+    return new Response(rss);
+  };
+  // First run: the feeds' current items are marked; the last hour's pass.
+  await worker.scheduled({ scheduledTime: now, cron: "4 * * * *" }, env, createCtx());
+  assert.ok(asked.length > 0 && asked.every((u) => !/tradingview|mcp\.example/.test(u)));
+  const summary = JSON.parse(await env.OAUTH_STORE.get("tv_mcp:last_scheduled_pull"));
+  assert.deepEqual([summary.status, summary.news_source, summary.provider, summary.pull_attempts], ["ok", "rss", "RSS/GDELT", 0]);
+  assert.equal(summary.article_count, 1, "the first run passes only the gold story of the last hour");
+
+  const pull = () => worker.fetch(new Request("https://news.example.com/pull", { method: "POST", headers: { authorization: "Bearer ingest-secret" } }), env, createCtx());
+  let body = await (await pull()).json();
+  assert.deepEqual([body.provider, body.news_source, body.count, body.available], ["RSS/GDELT", "rss", 1, true]);
+  assert.equal(body.articles[0].title, "Gold rises as Treasury yields ease");
+  assert.equal(body.articles[0].summary, "Bullion gained.");
+  assert.ok(body.articles[0].first_seen_at && body.articles[0].published_at);
+  body = await (await pull()).json();
+  assert.deepEqual([body.count, body.duplicate_count], [0, 1], "a consumer gets each article once");
+  // The consumer's fingerprints live under the shadow's prefix, not in the TradingView path's key.
+  assert.equal(await env.OAUTH_STORE.get("tv_mcp:seen_articles_v1"), null);
+  assert.ok(await env.OAUTH_STORE.get("news:shadow:rss:consumed"));
+  const writtenTv = [...env.OAUTH_STORE.map.keys()].filter((k) => k.startsWith("tv_mcp:"));
+  assert.deepEqual(writtenTv, ["tv_mcp:last_scheduled_pull"], "the rss path writes no other tv_mcp key");
+});
+
+test("TV-exit #4: an rss pull with no recent run answers available with no articles, never TradingView", async () => {
+  const env = createEnv({ NEWS_SOURCE: "rss", TV_MCP_CLIENT_ID: "" });
+  globalThis.fetch = async () => { throw new Error("no fetch"); };
+  const res = await worker.fetch(new Request("https://news.example.com/pull", { method: "POST", headers: { authorization: "Bearer ingest-secret" } }), env, createCtx());
+  const body = await res.json();
+  assert.deepEqual([res.status, body.available, body.count, body.reason], [200, true, 0, "rss_run_missing"]);
+  const unauthorized = await worker.fetch(new Request("https://news.example.com/pull", { method: "POST", headers: { authorization: "Bearer wrong" } }), env, createCtx());
+  assert.equal(unauthorized.status, 401);
+});
+
+test("TV-exit #4: /health names the news source and the store", async () => {
+  const env = createEnv({ NEWS_SOURCE: "rss", TV_HEALTH_CACHE_SECONDS: "0" });
+  const body = await (await worker.fetch(new Request("https://news.example.com/health"), env, createCtx())).json();
+  assert.deepEqual([body.provider, body.news_source, body.news_store], ["RSS/GDELT", "rss", "oauth_store"]);
+  const own = await (await worker.fetch(new Request("https://news.example.com/health"), { ...env, NEWS_SHADOW: new MemoryKV() }, createCtx())).json();
+  assert.equal(own.news_store, "news_shadow");
+});

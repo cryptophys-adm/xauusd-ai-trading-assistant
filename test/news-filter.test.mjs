@@ -43,3 +43,12 @@ test("returns no articles for non-array input and ignores non-object entries", (
   assert.deepEqual(filterRecentUniqueArticles(null, NOW), []);
   assert.deepEqual(filterRecentUniqueArticles(["headline", null, 4], NOW), []);
 });
+
+test("TV-exit #4: an article from the feeds counts its hour from first_seen_at, not from its late publication time", () => {
+  const result = filterRecentUniqueArticles([
+    { id: "rss-late", title: "Gold slips as yields rise", published_at: new Date(NOW - 90 * 60 * 1000).toISOString(), first_seen_at: new Date(NOW - 2 * 60 * 1000).toISOString() },
+    { id: "rss-old-seen", title: "Fed minutes", published_at: new Date(NOW - 150 * 60 * 1000).toISOString(), first_seen_at: new Date(NOW - 70 * 60 * 1000).toISOString() },
+    { id: "tv-late", title: "Oil steadies", published_at: new Date(NOW - 90 * 60 * 1000).toISOString() }
+  ], NOW);
+  assert.deepEqual(result.map((a) => a.id), ["rss-late"]);
+});

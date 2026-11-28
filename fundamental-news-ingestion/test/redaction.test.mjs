@@ -26,7 +26,9 @@ test("RD-2 the stored upstream diagnostic is redacted: a failing pull's summary 
   assert.match(src, /function redactDiagnosticText\(value\) \{\s*return sanitizeText\(value, 240\);/);
   assert.match(src, /error: error instanceof Error \? sanitizeText\(error\.message, 200\)/, "the scheduled catch logs a sanitized message");
   const consoleLines = src.split("\n").filter((l) => /console\.(log|warn|error|info|debug)\(/.test(l));
-  assert.equal(consoleLines.length, 9, "the Worker's console lines, each reviewed in the PR");
+  // TV-exit #4 (2026-11-28) added three: news_shadow_carry_over (status, count, a sanitized error), news_rss_run
+  // (counts) and news_rss_run_failed (a sanitized message).
+  assert.equal(consoleLines.length, 12, "the Worker's console lines, each reviewed in the PR");
 });
 
 test("RD-3 the public /health carries no free-text diagnostic: codes only, whatever the stored summary holds", async () => {

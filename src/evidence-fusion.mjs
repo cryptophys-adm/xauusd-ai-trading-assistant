@@ -322,7 +322,7 @@ export function buildEvidenceFusion(input, now = Date.now()) {
     },
     fundamental_news: {
       lane_id: "fundamental_news",
-      computed_by: "News ingestion (TradingView MCP news) and completed fundamental news analysis",
+      computed_by: "News ingestion (the publishers' RSS feeds and GDELT since TV-exit #4) and completed fundamental news analysis",
       present: newsValidation.valid,
       analyzed_at: newsValidation.valid ? newsAnalysis.analyzed_at ?? null : null,
       complete: newsValidation.valid

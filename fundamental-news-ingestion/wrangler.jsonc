@@ -18,7 +18,10 @@
     "TV_MCP_METADATA_URL": "https://www.tradingview.com/.well-known/oauth-authorization-server",
     "TV_MCP_REDIRECT_URI": "https://news.cryptophys.work/oauth/callback",
     "TV_MCP_SCOPE": "mcp:read mcp:tools",
-    "TV_MCP_TOKEN_AUTH_METHOD": "none"
+    "TV_MCP_TOKEN_AUTH_METHOD": "none",
+    // TV-exit #4 (owner 2026-11-28 "lanjutkan migrasi semua, lepas dari tradingview"): the news comes from the
+    // publishers' RSS feeds and GDELT (src/news-sources.mjs), not TradingView MCP. "tradingview" restores the old path.
+    "NEWS_SOURCE": "rss"
   },
   // Operational verification: require one fresh scheduled ingestion result after deployment.
   // Verify the next scheduled pull after deploying safe upstream diagnostics.
@@ -34,7 +37,8 @@
       "TV_MCP_METADATA_URL": "https://www.tradingview.com/.well-known/oauth-authorization-server",
       "TV_MCP_REDIRECT_URI": "https://preview.invalid/oauth/callback",
       "TV_MCP_SCOPE": "mcp:read mcp:tools",
-      "TV_MCP_TOKEN_AUTH_METHOD": "none"
+      "TV_MCP_TOKEN_AUTH_METHOD": "none",
+      "NEWS_SOURCE": "rss"
     },
     "kv_namespaces": [
       {
