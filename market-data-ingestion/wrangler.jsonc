@@ -35,6 +35,10 @@
     // (KV market-data:v2:primary-shadow); "mt5" makes the broker's bars the primary feed. Shipped in "shadow"
     // (orchestrator): "mt5" by a one-line PR after the reopen numbers, with the orchestrator's OK.
     "FEED_PRIMARY": "shadow",
+    // TV-exit #3 (src/cmc-usdt-series.mjs): "cmc" builds CRYPTOCAP:USDT|4h from CoinMarketCap's hourly samples (the AI
+    // Worker's src/cmc-usdt-shadow.mjs, CoinGecko when CoinMarketCap fails) and never asks TradingView for it;
+    // "tradingview" as before. Live on merge (orchestrator 2026-11-28).
+    "USDT_SOURCE": "cmc",
     // C1 (cost brief 2026-11-27): the broker 5m trigger runs only Prophet R38 with the HTF series trimmed (identical
     // outputs); "shadow" also runs the full 5m producer, counts matches in KV and logs a mismatch; "off" runs the full
     // producer as before. Shipped in "shadow" (orchestrator): "on" after 24 trading hours with 0 mismatches.
