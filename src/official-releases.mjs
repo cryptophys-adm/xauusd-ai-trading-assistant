@@ -14,30 +14,34 @@ const round = (v, dp) => (isNum(v) ? Math.round(v * 10 ** dp) / 10 ** dp : null)
  * The map. `ff` matches the ForexFactory title, `title` is the stored series, `src` bls or fred, `id` the official series,
  * `tf` the transform (level, diff, mom, yoy), `scale` to the stored units, `dp` the decimals the stored series keeps,
  * `lag` the reference period in months before the release month (q: quarterly, the quarter before the release's), `tol`
- * the cross-check tolerance in the stored units. A change is a reviewed PR.
+ * the cross-check tolerance in the stored units (orchestrator 2026-11-28): a percentage this module derives from index
+ * levels (mom, yoy) agrees within 0.1 pp, since the agency rounds from unrounded indexes; a value the agency publishes
+ * directly (levels, the payrolls change, the GDP rate, the Fed target) must match exactly after scaling. A change is a reviewed PR.
  */
 export const OFFICIAL_SERIES = Object.freeze([
-  { key: "nfp", ff: /^non-?farm (employment change|payrolls)$/i, title: "Non Farm Payrolls", src: "bls", id: "CES0000000001", tf: "diff", scale: 1000, dp: 0, lag: 1, tol: 1000 },
-  { key: "unemployment", ff: /^unemployment rate$/i, title: "Unemployment Rate", src: "bls", id: "LNS14000000", tf: "level", scale: 1, dp: 1, lag: 1, tol: 0.05 },
-  { key: "cpi_mm", ff: /^cpi m\/m$/i, title: "Inflation Rate MoM", src: "bls", id: "CUSR0000SA0", tf: "mom", scale: 1, dp: 1, lag: 1, tol: 0.05 },
-  { key: "cpi_yy", ff: /^cpi y\/y$/i, title: "Inflation Rate YoY", src: "bls", id: "CUUR0000SA0", tf: "yoy", scale: 1, dp: 1, lag: 1, tol: 0.05 },
-  { key: "core_cpi_mm", ff: /^core cpi m\/m$/i, title: "Core Inflation Rate MoM", src: "bls", id: "CUSR0000SA0L1E", tf: "mom", scale: 1, dp: 1, lag: 1, tol: 0.05 },
-  { key: "core_cpi_yy", ff: /^core cpi y\/y$/i, title: "Core Inflation Rate YoY", src: "bls", id: "CUUR0000SA0L1E", tf: "yoy", scale: 1, dp: 1, lag: 1, tol: 0.05 },
-  { key: "ppi_mm", ff: /^ppi m\/m$/i, title: "PPI MoM", src: "bls", id: "WPSFD4", tf: "mom", scale: 1, dp: 1, lag: 1, tol: 0.05 },
-  { key: "jolts", ff: /^jolts job openings$/i, title: "JOLTs Job Openings", src: "bls", id: "JTS000000000000000JOL", tf: "level", scale: 1000, dp: 0, lag: 2, tol: 1000 },
-  { key: "retail_mm", ff: /^retail sales m\/m$/i, title: "Retail Sales MoM", src: "fred", id: "RSAFS", tf: "mom", scale: 1, dp: 1, lag: 1, tol: 0.05 },
-  { key: "core_pce_mm", ff: /^core pce price index m\/m$/i, title: "Core PCE Price Index MoM", src: "fred", id: "PCEPILFE", tf: "mom", scale: 1, dp: 1, lag: 1, tol: 0.05 },
-  { key: "personal_income", ff: /^personal income m\/m$/i, title: "Personal Income MoM", src: "fred", id: "PI", tf: "mom", scale: 1, dp: 1, lag: 1, tol: 0.05 },
-  { key: "personal_spending", ff: /^personal spending m\/m$/i, title: "Personal Spending MoM", src: "fred", id: "PCE", tf: "mom", scale: 1, dp: 1, lag: 1, tol: 0.05 },
-  { key: "gdp", ff: /^(advance |prelim |final )?gdp q\/q$/i, title: null, src: "fred", id: "A191RL1Q225SBEA", tf: "level", scale: 1, dp: 1, lag: "q", tol: 0.05 },
-  { key: "durables", ff: /^durable goods orders m\/m$/i, title: "Durable Goods Orders MoM", src: "fred", id: "DGORDER", tf: "mom", scale: 1, dp: 1, lag: 1, tol: 0.05 },
-  { key: "housing_starts", ff: /^housing starts$/i, title: "Housing Starts", src: "fred", id: "HOUST", tf: "level", scale: 1000, dp: 0, lag: 1, tol: 1000 },
-  { key: "building_permits", ff: /^building permits$/i, title: "Building Permits Prel", src: "fred", id: "PERMIT", tf: "level", scale: 1000, dp: 0, lag: 1, tol: 1000 },
-  { key: "fed_rate", ff: /^federal funds rate$/i, title: "Interest Rate", src: "fred", id: "DFEDTARU", tf: "level", scale: 1, dp: 2, lag: 0, tol: 0.001 }
+  { key: "nfp", ff: /^non-?farm (employment change|payrolls)$/i, title: "Non Farm Payrolls", src: "bls", id: "CES0000000001", tf: "diff", scale: 1000, dp: 0, lag: 1, tol: 0 },
+  { key: "unemployment", ff: /^unemployment rate$/i, title: "Unemployment Rate", src: "bls", id: "LNS14000000", tf: "level", scale: 1, dp: 1, lag: 1, tol: 0 },
+  { key: "cpi_mm", ff: /^cpi m\/m$/i, title: "Inflation Rate MoM", src: "bls", id: "CUSR0000SA0", tf: "mom", scale: 1, dp: 1, lag: 1, tol: 0.1 },
+  { key: "cpi_yy", ff: /^cpi y\/y$/i, title: "Inflation Rate YoY", src: "bls", id: "CUUR0000SA0", tf: "yoy", scale: 1, dp: 1, lag: 1, tol: 0.1 },
+  { key: "core_cpi_mm", ff: /^core cpi m\/m$/i, title: "Core Inflation Rate MoM", src: "bls", id: "CUSR0000SA0L1E", tf: "mom", scale: 1, dp: 1, lag: 1, tol: 0.1 },
+  { key: "core_cpi_yy", ff: /^core cpi y\/y$/i, title: "Core Inflation Rate YoY", src: "bls", id: "CUUR0000SA0L1E", tf: "yoy", scale: 1, dp: 1, lag: 1, tol: 0.1 },
+  { key: "ppi_mm", ff: /^ppi m\/m$/i, title: "PPI MoM", src: "bls", id: "WPSFD4", tf: "mom", scale: 1, dp: 1, lag: 1, tol: 0.1 },
+  { key: "jolts", ff: /^jolts job openings$/i, title: "JOLTs Job Openings", src: "bls", id: "JTS000000000000000JOL", tf: "level", scale: 1000, dp: 0, lag: 2, tol: 0 },
+  { key: "retail_mm", ff: /^retail sales m\/m$/i, title: "Retail Sales MoM", src: "fred", id: "RSAFS", tf: "mom", scale: 1, dp: 1, lag: 1, tol: 0.1 },
+  { key: "core_pce_mm", ff: /^core pce price index m\/m$/i, title: "Core PCE Price Index MoM", src: "fred", id: "PCEPILFE", tf: "mom", scale: 1, dp: 1, lag: 1, tol: 0.1 },
+  { key: "personal_income", ff: /^personal income m\/m$/i, title: "Personal Income MoM", src: "fred", id: "PI", tf: "mom", scale: 1, dp: 1, lag: 1, tol: 0.1 },
+  { key: "personal_spending", ff: /^personal spending m\/m$/i, title: "Personal Spending MoM", src: "fred", id: "PCE", tf: "mom", scale: 1, dp: 1, lag: 1, tol: 0.1 },
+  { key: "gdp", ff: /^(advance |prelim |final )?gdp q\/q$/i, title: null, src: "fred", id: "A191RL1Q225SBEA", tf: "level", scale: 1, dp: 1, lag: "q", tol: 0 },
+  { key: "durables", ff: /^durable goods orders m\/m$/i, title: "Durable Goods Orders MoM", src: "fred", id: "DGORDER", tf: "mom", scale: 1, dp: 1, lag: 1, tol: 0.1 },
+  { key: "housing_starts", ff: /^housing starts$/i, title: "Housing Starts", src: "fred", id: "HOUST", tf: "level", scale: 1000, dp: 0, lag: 1, tol: 0 },
+  { key: "building_permits", ff: /^building permits$/i, title: "Building Permits Prel", src: "fred", id: "PERMIT", tf: "level", scale: 1000, dp: 0, lag: 1, tol: 0 },
+  { key: "fed_rate", ff: /^federal funds rate$/i, title: "Interest Rate", src: "fred", id: "DFEDTARU", tf: "level", scale: 1, dp: 2, lag: 0, tol: 0 }
 ]);
 
 /** High USD events no free official source carries (ISM and the Conference Board are proprietary, NAR left FRED). */
-export const CALENDAR_KNOWN_GAPS = Object.freeze([/^ism (manufacturing|services) pmi$/i, /^cb consumer confidence$/i, /^existing home sales$/i]);
+// Michigan's sentiment (orchestrator 2026-11-28): FRED's series lags the preliminary reading; the MQL5 calendar's values
+// still attach (the list only silences the missing-value alert).
+export const CALENDAR_KNOWN_GAPS = Object.freeze([/^ism (manufacturing|services) pmi$/i, /^cb consumer confidence$/i, /^existing home sales$/i, /^(prelim |revised )?uom consumer sentiment$/i]);
 export const knownGap = (title) => CALENDAR_KNOWN_GAPS.some((re) => re.test(String(title ?? "").trim()));
 
 /** Pure: the map entry of a ForexFactory event title, or null. */

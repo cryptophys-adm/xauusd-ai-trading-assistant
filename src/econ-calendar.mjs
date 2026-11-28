@@ -90,7 +90,7 @@ export async function readCalendar(env, { now = Date.now() } = {}) {
     events: events.map((e) => { const p = projectEvent(e, now, { release: matchRelease(e, intel?.releases), stat: intel?.stats?.[ruleOf(e.title).kind] ?? null }); return p ? { ...e, projection: p } : e; }),
     risk: eventRisk(events, now), outlook: calendarOutlook(events, now, { intel }),
     // TV-exit #9: the week's high-impact USD events no free official source carries (their value may not come).
-    known_gaps: [...new Set(events.filter((e) => e.currency === "USD" && e.impact === "High" && knownGap(e.title)).map((e) => e.title))],
+    no_free_source: [...new Set(events.filter((e) => e.currency === "USD" && e.impact === "High" && knownGap(e.title)).map((e) => e.title))],
     releases: intel ? { history: intel.history ?? null, horizons: intel.stats ?? {} } : null
   };
 }

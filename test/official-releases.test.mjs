@@ -30,6 +30,9 @@ test("OR-1 the map: each ForexFactory title to its stored series; the known gaps
   assert.equal(officialFor("ISM Manufacturing PMI"), null);
   assert.equal(knownGap("ISM Manufacturing PMI") && knownGap("ISM Services PMI") && knownGap("CB Consumer Confidence") && knownGap("Existing Home Sales"), true);
   assert.equal(knownGap("JOLTS Job Openings"), false, "JOLTs is covered now");
+  assert.equal(knownGap("Prelim UoM Consumer Sentiment") && knownGap("Revised UoM Consumer Sentiment"), true, "Michigan (orchestrator 2026-11-28)");
+  // Tolerances: derived percentages 0.1 pp, direct values exact.
+  for (const e of OFFICIAL_SERIES) assert.equal(e.tol, ["mom", "yoy"].includes(e.tf) ? 0.1 : 0, e.key);
   assert.equal(new Set(OFFICIAL_SERIES.map((s) => s.key)).size, OFFICIAL_SERIES.length);
   assert.ok(OFFICIAL_SERIES.every((s) => ["bls", "fred"].includes(s.src) && ["level", "diff", "mom", "yoy"].includes(s.tf)));
 });
@@ -135,4 +138,61 @@ test("OR-6 not released yet: asked again 10 minutes later, nothing stored; the e
   await refreshEconReleases(env, { now: now + 11 * 60_000, gatedEvents: events, readMt5: async () => [], fetcher });
   assert.equal(asked, 2);
   assert.equal(db.raw.prepare("SELECT COUNT(*) AS n FROM econ_releases WHERE actual IS NOT NULL").get().n, 0);
+});
+
+test("OR-7 the cross-check rule: a derived % within 0.1 pp keeps the published headline; beyond it, and any direct value off, the official wins", async () => {
+  resetEconSchemaCacheForTests();
+  const db = fakeD1();
+  const T = "2026-12-10T13:30:00.000Z";
+  // Stored from the MQL5 calendar: CPI m/m 0.3 (official derives 0.4: within 0.1), core 0.1 (official 0.4: beyond), PPI none.
+  await upsertReleases(db, [
+    { title: "Inflation Rate MoM", time: T, currency: "USD", actual: 0.3, forecast: 0.3 },
+    { title: "Core Inflation Rate MoM", time: T, currency: "USD", actual: 0.1, forecast: 0.2 }
+  ]);
+  const levels = { CUSR0000SA0: [300, 301.2], CUSR0000SA0L1E: [300, 301.2], WPSFD4: [100, 100.2] };
+  const fetcher = async (_u, init) => { const id = JSON.parse(init.body).seriesid[0]; return json({ status: "REQUEST_SUCCEEDED", Results: { series: [{ data: levels[id].map((v, i) => ({ year: "2026", period: `M${10 + i}`, value: String(v) })) }] } }); };
+  const events = ["CPI m/m", "Core CPI m/m", "PPI m/m"].map((title) => ({ title, currency: "USD", impact: "High", time: T }));
+  const r = await applyOfficialReleases({ DB: db, SIGNAL_CACHE: kv(), BLS_API_KEY: "k" }, { now: Date.parse(T) + 20 * 60_000, gatedEvents: events, fetcher });
+  assert.deepEqual([r.agreed, r.replaced, r.stored], [1, 1, 1]);
+  const row = (title) => db.raw.prepare("SELECT actual FROM econ_releases WHERE title = ? AND time = ?").get(title, T).actual;
+  assert.equal(row("Inflation Rate MoM"), 0.3, "within 0.1 pp: the published headline stays");
+  assert.equal(row("Core Inflation Rate MoM"), 0.4, "0.3 pp off: the official wins");
+  assert.equal(row("PPI MoM"), 0.2);
+  // A direct value 0.1 off is a mismatch (the unemployment rate is published as is).
+  resetEconSchemaCacheForTests();
+  const db2 = fakeD1();
+  await upsertReleases(db2, [{ title: "Unemployment Rate", time: T, currency: "USD", actual: 4.2 }]);
+  const r2 = await applyOfficialReleases({ DB: db2, SIGNAL_CACHE: kv(), BLS_API_KEY: "k" }, { now: Date.parse(T) + 20 * 60_000, gatedEvents: [{ title: "Unemployment Rate", currency: "USD", impact: "High", time: T }], fetcher: async () => json({ status: "REQUEST_SUCCEEDED", Results: { series: [{ data: [{ year: "2026", period: "M11", value: "4.3" }] }] } }) });
+  assert.equal(r2.replaced, 1);
+  assert.equal(db2.raw.prepare("SELECT agrees FROM econ_official_checks").get().agrees, 0);
+});
+
+test("OR-8 only a first print may replace: a stale or revised official series never overwrites a stored value", async () => {
+  resetEconSchemaCacheForTests();
+  const db = fakeD1();
+  const T = "2026-12-04T13:30:00.000Z";
+  await upsertReleases(db, [{ title: "Non Farm Payrolls", time: T, currency: "USD", actual: 64000 }]);
+  // BLS still ends in October (the November print not out): not the expected period, nothing replaced, nothing recorded.
+  const fetcher = async () => json({ status: "REQUEST_SUCCEEDED", Results: { series: [{ data: [{ year: "2026", period: "M09", value: "100000" }, { year: "2026", period: "M10", value: "100500" }] }] } });
+  const r = await applyOfficialReleases({ DB: db, SIGNAL_CACHE: kv(), BLS_API_KEY: "k" }, { now: Date.parse(T) + 20 * 60_000, gatedEvents: [{ title: "Non-Farm Employment Change", currency: "USD", impact: "High", time: T }], fetcher });
+  assert.deepEqual([r.waiting, r.replaced, r.checked], [1, 0, 0]);
+  assert.equal(db.raw.prepare("SELECT actual FROM econ_releases WHERE title = 'Non Farm Payrolls'").get().actual, 64000);
+  assert.equal(db.raw.prepare("SELECT COUNT(*) AS n FROM econ_official_checks").get().n, 0);
+  // FRED not updated since before the release: no value, however its numbers look.
+  const fred = async (url) => (String(url).includes("/fred/series?") ? json({ seriess: [{ last_updated: "2026-11-01 07:31:00-06" }] }) : json({ observations: [{ date: "2026-11-01", value: "9" }, { date: "2026-10-01", value: "1" }] }));
+  assert.deepEqual(await fetchOfficial({ FRED_API_KEY: "k" }, officialFor("Retail Sales m/m"), Date.parse("2026-12-16T13:30:00Z"), { fetcher: fred }), { error: "not_updated" });
+});
+
+test("OR-9 no key in anything returned or recorded, even when the request fails with the URL in its message", async () => {
+  const key = ["fred", "key", String(Date.now())].join("-");
+  const thrower = async (url) => { throw new Error(`request to ${url} failed`); };
+  const out = await fetchOfficial({ FRED_API_KEY: key, BLS_API_KEY: key }, officialFor("Retail Sales m/m"), Date.now(), { fetcher: thrower });
+  assert.deepEqual(out, { error: "fetch_failed" });
+  const http = async () => new Response("denied", { status: 403 });
+  const out2 = await fetchOfficial({ FRED_API_KEY: key }, officialFor("Retail Sales m/m"), Date.now(), { fetcher: http });
+  assert.deepEqual(out2, { error: "http_403" });
+  assert.ok(!JSON.stringify([out, out2]).includes(key));
+  // The module logs nothing (no console line carries a URL with api_key).
+  const src = (await import("node:fs")).readFileSync(new URL("../src/official-releases.mjs", import.meta.url), "utf8");
+  assert.equal(/console\.(log|warn|error|info|debug)\(/.test(src), false);
 });

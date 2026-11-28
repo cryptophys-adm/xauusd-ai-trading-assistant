@@ -536,7 +536,8 @@ export async function applyOfficialReleases(env, { now = Date.now(), gatedEvents
     const title = entry.title ?? (await seriesFor(db, { title: "GDP q/q", previous: val.value, forecast: val.value, actual: val.value }, t))?.title ?? "GDP Growth Rate QoQ";
     const row = await db.prepare("SELECT actual, forecast, previous FROM econ_releases WHERE time >= ? AND time <= ? AND title = ?").bind(new Date(t - 60_000).toISOString(), new Date(t + 60_000).toISOString(), title).first();
     const forecast = isNum(row?.forecast) ? row.forecast : ffNumber(e.forecast), previous = isNum(row?.previous) ? row.previous : ffNumber(e.previous);
-    const agrees = isNum(row?.actual) ? Math.abs(row.actual - val.value) <= entry.tol : null;
+    // Derived percentages agree within 0.1 pp (the stored headline kept), direct values exactly (floating noise aside).
+    const agrees = isNum(row?.actual) ? Math.abs(row.actual - val.value) <= entry.tol + 1e-9 : null;
     if (!isNum(row?.actual)) { await upsertReleases(db, [{ title, time: iso, currency: "USD", actual: val.value, forecast, previous }], { now }); out.stored++; }
     else if (agrees) out.agreed++;
     else { await upsertReleases(db, [{ title, time: iso, currency: "USD", actual: val.value, forecast, previous }], { now }); out.replaced++; }
