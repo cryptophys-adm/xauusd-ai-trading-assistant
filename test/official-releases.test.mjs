@@ -30,9 +30,11 @@ test("OR-1 the map: each ForexFactory title to its stored series; the known gaps
   assert.equal(officialFor("ISM Manufacturing PMI"), null);
   assert.equal(knownGap("ISM Manufacturing PMI") && knownGap("ISM Services PMI") && knownGap("CB Consumer Confidence") && knownGap("Existing Home Sales"), true);
   assert.equal(knownGap("JOLTS Job Openings"), false, "JOLTs is covered now");
-  assert.equal(knownGap("Prelim UoM Consumer Sentiment") && knownGap("Revised UoM Consumer Sentiment"), true, "Michigan (orchestrator 2026-11-28)");
-  // Tolerances: derived percentages 0.1 pp, direct values exact.
-  for (const e of OFFICIAL_SERIES) assert.equal(e.tol, ["mom", "yoy"].includes(e.tf) ? 0.1 : 0, e.key);
+  assert.equal(knownGap("Prelim UoM Consumer Sentiment"), false, "Michigan: the MQL5 calendar carries it");
+  // Tolerances (orchestrator 2026-11-28): derived percentages 0.1 pp; published values below their own step.
+  const tolOf = Object.fromEntries(OFFICIAL_SERIES.map((e) => [e.key, e.tol]));
+  for (const e of OFFICIAL_SERIES) if (["mom", "yoy"].includes(e.tf)) assert.equal(e.tol, 0.1, e.key);
+  assert.deepEqual([tolOf.unemployment, tolOf.gdp, tolOf.nfp, tolOf.jolts, tolOf.housing_starts, tolOf.building_permits, tolOf.fed_rate], [0.05, 0.05, 1000, 1000, 1000, 1000, 0.001]);
   assert.equal(new Set(OFFICIAL_SERIES.map((s) => s.key)).size, OFFICIAL_SERIES.length);
   assert.ok(OFFICIAL_SERIES.every((s) => ["bls", "fred"].includes(s.src) && ["level", "diff", "mom", "yoy"].includes(s.tf)));
 });
@@ -144,19 +146,21 @@ test("OR-7 the cross-check rule: a derived % within 0.1 pp keeps the published h
   resetEconSchemaCacheForTests();
   const db = fakeD1();
   const T = "2026-12-10T13:30:00.000Z";
-  // Stored from the MQL5 calendar: CPI m/m 0.3 (official derives 0.4: within 0.1), core 0.1 (official 0.4: beyond), PPI none.
+  // Stored from the MQL5 calendar: CPI m/m 0.3 (official derives 0.4: within 0.1, inclusive), core 0.3 (official 0.5:
+  // beyond), PPI none.
   await upsertReleases(db, [
     { title: "Inflation Rate MoM", time: T, currency: "USD", actual: 0.3, forecast: 0.3 },
-    { title: "Core Inflation Rate MoM", time: T, currency: "USD", actual: 0.1, forecast: 0.2 }
+    { title: "Core Inflation Rate MoM", time: T, currency: "USD", actual: 0.3, forecast: 0.2 }
   ]);
-  const levels = { CUSR0000SA0: [300, 301.2], CUSR0000SA0L1E: [300, 301.2], WPSFD4: [100, 100.2] };
+  const levels = { CUSR0000SA0: [300, 301.2], CUSR0000SA0L1E: [300, 301.5], WPSFD4: [100, 100.2] };
   const fetcher = async (_u, init) => { const id = JSON.parse(init.body).seriesid[0]; return json({ status: "REQUEST_SUCCEEDED", Results: { series: [{ data: levels[id].map((v, i) => ({ year: "2026", period: `M${10 + i}`, value: String(v) })) }] } }); };
   const events = ["CPI m/m", "Core CPI m/m", "PPI m/m"].map((title) => ({ title, currency: "USD", impact: "High", time: T }));
   const r = await applyOfficialReleases({ DB: db, SIGNAL_CACHE: kv(), BLS_API_KEY: "k" }, { now: Date.parse(T) + 20 * 60_000, gatedEvents: events, fetcher });
   assert.deepEqual([r.agreed, r.replaced, r.stored], [1, 1, 1]);
   const row = (title) => db.raw.prepare("SELECT actual FROM econ_releases WHERE title = ? AND time = ?").get(title, T).actual;
   assert.equal(row("Inflation Rate MoM"), 0.3, "within 0.1 pp: the published headline stays");
-  assert.equal(row("Core Inflation Rate MoM"), 0.4, "0.3 pp off: the official wins");
+  assert.equal(row("Core Inflation Rate MoM"), 0.5, "0.2 pp off: the official wins");
+  assert.deepEqual(db.raw.prepare("SELECT series_key, agrees FROM econ_official_checks ORDER BY series_key").all().map((x) => [x.series_key, x.agrees]), [["core_cpi_mm", 0], ["cpi_mm", 1], ["ppi_mm", 1]], "only the beyond-tolerance one alerts");
   assert.equal(row("PPI MoM"), 0.2);
   // A direct value 0.1 off is a mismatch (the unemployment rate is published as is).
   resetEconSchemaCacheForTests();
