@@ -304,6 +304,7 @@ test("TV-exit #6: calendar_value_missing for a high-impact USD release without i
   const T1 = "2026-12-01T15:00:00.000Z", T2 = "2026-12-01T13:30:00.000Z";
   await upsertReleases(e.DB, [{ title: "Inflation Rate MoM", time: T2, currency: "USD", actual: 0.3, forecast: 0.3 }]);
   const events = [
+    { title: "JOLTS Job Openings", currency: "USD", impact: "High", time: T1 },
     { title: "ISM Manufacturing PMI", currency: "USD", impact: "High", time: T1 },
     { title: "CPI m/m", currency: "USD", impact: "High", time: T2 },
     { title: "Building Permits", currency: "USD", impact: "Medium", time: T1 },
@@ -311,9 +312,23 @@ test("TV-exit #6: calendar_value_missing for a high-impact USD release without i
   ];
   const now = Date.parse("2026-12-01T18:30:00Z");
   const out = await calendarValueIssues(e, events, now);
-  assert.deepEqual(out.map((x) => x.detail.title), ["ISM Manufacturing PMI"], "CPI has its value; medium and non-USD are not watched");
+  assert.deepEqual(out.map((x) => x.detail.title), ["JOLTS Job Openings"], "CPI has its value; ISM is a known gap (TV-exit #9); medium and non-USD are not watched");
   assert.equal(out[0].one_shot, true);
-  assert.match(out[0].key, /^calendar_value_missing:2026-12-01T15:00:ism-manufacturing-pmi$/);
+  assert.match(out[0].key, /^calendar_value_missing:2026-12-01T15:00:jolts-job-openings$/);
   assert.deepEqual(await calendarValueIssues(e, events, Date.parse("2026-12-01T17:30:00Z")), [], "within 3 hours: not yet");
   assert.deepEqual(await calendarValueIssues(e, events, Date.parse("2026-12-02T16:00:00Z")), [], "older than a day: no longer watched");
+});
+
+test("TV-exit #9: calendar_value_mismatch for an official first print that disagreed with the stored value, once per release", async () => {
+  const { calendarMismatchIssues } = await import("../src/health-alerts.mjs");
+  const { ECON_SCHEMA_SQL } = await import("../src/econ-releases.mjs");
+  const e = env({});
+  for (const sql of ECON_SCHEMA_SQL) await e.DB.prepare(sql).run();
+  await e.DB.prepare("INSERT INTO econ_official_checks (release_time, series_key, title, stored, official, period, agrees, checked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind("2026-12-04T13:30:00.000Z", "nfp", "Non Farm Payrolls", 64000, 119000, "2026-11", 0, "2026-12-04T13:50:00.000Z").run();
+  await e.DB.prepare("INSERT INTO econ_official_checks (release_time, series_key, title, stored, official, period, agrees, checked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind("2026-12-04T13:30:00.000Z", "unemployment", "Unemployment Rate", 4.2, 4.2, "2026-11", 1, "2026-12-04T13:50:00.000Z").run();
+  const out = await calendarMismatchIssues(e, Date.parse("2026-12-04T15:00:00Z"));
+  assert.deepEqual(out.map((x) => x.key), ["calendar_value_mismatch:2026-12-04T13:30:nfp"]);
+  assert.equal(out[0].one_shot, true);
+  assert.doesNotMatch(out[0].subject, /64000|119000/, "no value in the subject");
+  assert.deepEqual(await calendarMismatchIssues(e, Date.parse("2026-12-06T15:00:00Z")), [], "older than a day");
 });

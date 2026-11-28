@@ -6,6 +6,7 @@
 
 import { calendarOutlook, projectEvent, matchRelease, ruleOf } from "./calendar-agent.mjs";
 import { calendarIntel, calendarSource } from "./econ-releases.mjs";
+import { knownGap } from "./official-releases.mjs";
 
 export const CALENDAR_URL = "https://nfs.faireconomy.media/ff_calendar_thisweek.json";
 export const CALENDAR_KEY = "calendar:ff:thisweek:v1";
@@ -88,6 +89,8 @@ export async function readCalendar(env, { now = Date.now() } = {}) {
     version: CALENDAR_VERSION, source: calendarSource(env) === "mt5" ? "ForexFactory weekly export; released values from the broker terminal's MQL5 calendar" : "ForexFactory weekly export; released values from TradingView's economic calendar", actual_source: calendarSource(env), fetched_at: cal?.fetched_at ?? null,
     events: events.map((e) => { const p = projectEvent(e, now, { release: matchRelease(e, intel?.releases), stat: intel?.stats?.[ruleOf(e.title).kind] ?? null }); return p ? { ...e, projection: p } : e; }),
     risk: eventRisk(events, now), outlook: calendarOutlook(events, now, { intel }),
+    // TV-exit #9: the week's high-impact USD events no free official source carries (their value may not come).
+    known_gaps: [...new Set(events.filter((e) => e.currency === "USD" && e.impact === "High" && knownGap(e.title)).map((e) => e.title))],
     releases: intel ? { history: intel.history ?? null, horizons: intel.stats ?? {} } : null
   };
 }
