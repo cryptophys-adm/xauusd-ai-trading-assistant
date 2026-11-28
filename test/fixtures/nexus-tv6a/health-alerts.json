@@ -19,19 +19,10 @@
       "reported": null
     },
     {
-      "alert_key": "calendar_value_missing:2026-12-01T15:00:ism-manufacturing-pmi",
-      "kind": "calendar_value_missing",
-      "status": "open",
-      "subject": "No released value for ISM Manufacturing PMI (USD, high impact, 2026-12-01 15:00 UTC) after 4 hours: the MQL5 calendar did not carry it (the executor's bridge or broker, or an event outside the MQL5 calendar); the Calendar Agent and the CALENDAR witness read no surprise for it.",
-      "opened_at": "2026-12-01T19:00:00.000Z",
-      "resolved_at": null,
-      "reported": null
-    },
-    {
       "alert_key": "calendar_value_missing:2026-12-01T15:00:jolts-job-openings",
       "kind": "calendar_value_missing",
       "status": "open",
-      "subject": "No released value for JOLTS Job Openings (USD, high impact, 2026-12-01 15:00 UTC) after 4 hours: the MQL5 calendar did not carry it (the executor's bridge or broker, or an event outside the MQL5 calendar); the Calendar Agent and the CALENDAR witness read no surprise for it.",
+      "subject": "No released value for JOLTS Job Openings (USD, high impact, 2026-12-01 15:00 UTC) after 4 hours: neither the MQL5 calendar nor the official sources (BLS, FRED) gave it; the Calendar Agent and the CALENDAR witness read no surprise for it.",
       "opened_at": "2026-12-01T19:00:00.000Z",
       "resolved_at": null,
       "reported": null

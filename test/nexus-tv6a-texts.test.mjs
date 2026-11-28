@@ -51,7 +51,7 @@ test("TV6A-1 the fixtures are the seed's answers over the real code on this bran
   assert.equal(F.status.ingestion_worker.news_shadow.last.tv_recent, 0, "the feeds' run has no TradingView side");
   assert.equal(F.calendar.actual_source, "mt5");
   assert.equal(F.calendar.source, "ForexFactory weekly export; released values from the broker terminal's MQL5 calendar");
-  assert.deepEqual(F.alerts.open.map((a) => a.kind).sort(), ["calendar_value_missing", "calendar_value_missing", "usdt_series_stale", "war_room_stale"]);
+  assert.deepEqual(F.alerts.open.map((a) => a.kind).sort(), ["calendar_value_missing", "usdt_series_stale", "war_room_stale"]);
 });
 
 test("TV6A-2 the News Worker row names the provider from /health as it is, and \"—\" when /health has none", { skip: NO_UI_DEPS }, async () => {
@@ -95,8 +95,8 @@ test("TV6A-4 usdt_series_stale and calendar_value_missing are late amber, never 
   assert.equal(alertLabel("calendar_value_missing"), "Calendar value missing");
   assert.equal(alertLabel("war_room_stale"), null);
   assert.equal(alertLabel("toString"), null);
-  // Many: a calendar_value_missing per event from #696's own calendarValueIssues (ISM, JOLTs and Personal Income on
-  // every release until TV-exit #9), plus the stale USDT series, over a week of releases.
+  // Many: a calendar_value_missing per event from #696's own calendarValueIssues (JOLTs and Personal Income with no stored
+  // value; ISM is a known gap since #9 and is skipped), plus the stale USDT series, over a week of releases.
   const { calendarValueIssues } = await import("../src/health-alerts.mjs");
   const { d1 } = await import("./fixtures/mode-shadow.mjs");
   const { resetEconSchemaCacheForTests, upsertReleases } = await import("../src/econ-releases.mjs");
@@ -117,7 +117,7 @@ test("TV6A-4 usdt_series_stale and calendar_value_missing are late amber, never 
   const q = render(({ d }) => PriorityQueueView({ data: d }), F.alerts);
   assert.match(q, /data-kind="war_room_stale" data-tone="fault"/);
   assert.match(q, /data-kind="usdt_series_stale" data-tone="late"/);
-  assert.equal([...q.matchAll(/data-kind="calendar_value_missing" data-tone="late"/g)].length, 2);
+  assert.equal([...q.matchAll(/data-kind="calendar_value_missing" data-tone="late"/g)].length, 1); // JOLTs; ISM is a known gap since #9 (CALENDAR_KNOWN_GAPS)
   assert.match(text(q), /Resolved in the last 24 hours \(1\)/);
   // Null-safe: rows without kind, subject or key.
   clean(render(({ d }) => PriorityQueueView({ data: d }), { open: [null, {}, { kind: 3 }], resolved_24h: [null] }));

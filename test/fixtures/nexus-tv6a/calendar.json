@@ -397,6 +397,10 @@
     "consensus_lean": 0,
     "summary": "2 high-impact USD events in the next 24 hours; the consensus does not lean either way. The surprise against the forecast decides the move."
   },
+  "no_free_source": [
+    "ISM Manufacturing PMI",
+    "ISM Services PMI"
+  ],
   "releases": {
     "history": {
       "releases": 1,
