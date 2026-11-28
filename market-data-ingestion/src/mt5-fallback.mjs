@@ -43,9 +43,64 @@ const finite = (x) => typeof x === "number" && Number.isFinite(x);
 // D1 aggregate from them on their series' own grid, W1 aggregates from D1, and the macro series come from the corpus;
 // the series in MT5_PRIMARY_KEYS are never asked of TradingView (no pull, no heal). USDT and US10Y stay on TradingView
 // until TV-exit #3. The owner's fallback switch still wins: "off" stops the broker bars as before.
-export const FEED_PRIMARY_MODES = Object.freeze(["tradingview", "mt5"]);
+// "shadow" publishes as "tradingview" and measures: every PRIMARY_SHADOW_EVERY_MIN minutes the TradingView 1m bars that
+// still arrive are compared with the corpus's (the feed bridge first) at the same minutes (recordPrimaryShadow).
+export const FEED_PRIMARY_MODES = Object.freeze(["tradingview", "shadow", "mt5"]);
 export function feedPrimary(env) {
-  return String(env?.FEED_PRIMARY ?? "tradingview").trim().toLowerCase() === "mt5" ? "mt5" : "tradingview";
+  const m = String(env?.FEED_PRIMARY ?? "tradingview").trim().toLowerCase();
+  return FEED_PRIMARY_MODES.includes(m) ? m : "tradingview";
+}
+export const PRIMARY_SHADOW_KEY = "market-data:v2:primary-shadow";
+export const PRIMARY_SHADOW_EVERY_MIN = 15;
+const SHADOW_DAYS = 7;
+
+/** Pure: one day's tally updated with the closes of matched TradingView and corpus minutes (diff = corpus - TradingView). */
+export function tallyPrimaryShadow(day, pairs, holes) {
+  const t = { compared: 0, holes: 0, sum: 0, sumsq: 0, max_abs: 0, over_0_15: 0, over_1: 0, ...(day || {}) };
+  for (const { diff } of pairs) {
+    const a = Math.abs(diff);
+    t.compared += 1; t.sum += diff; t.sumsq += diff * diff; t.max_abs = Math.max(t.max_abs, a);
+    if (a > 0.15) t.over_0_15 += 1;
+    if (a > 1) t.over_1 += 1;
+  }
+  t.holes += holes;
+  return t;
+}
+
+/**
+ * TV-exit #2, FEED_PRIMARY "shadow": the TradingView 1m bars of the last hour not compared yet, against the corpus's at
+ * the same minutes (the feed bridge first, as MT5-primary would read). Counts per UTC day in PRIMARY_SHADOW_KEY (the
+ * last SHADOW_DAYS days): compared, holes (a TradingView minute the corpus lacks), mean and SD of the close difference
+ * (from sum and sumsq), the largest, and the minutes over 0.15 and over 1.0. Publishes nothing. Never throws.
+ */
+export async function recordPrimaryShadow(env, { now = Date.now() } = {}) {
+  if (feedPrimary(env) !== "shadow") return { status: "off" };
+  const kv = env?.MARKET_DATA_CACHE;
+  if (!kv || typeof env?.AI_WORKER?.corpusBars !== "function") return { status: "unavailable" };
+  const nowSec = Math.floor(now / 1000);
+  if (Math.floor(nowSec / 60) % PRIMARY_SHADOW_EVERY_MIN !== 3) return { status: "not_due" };
+  if (marketClosed(SYMBOL, nowSec)) return { status: "market_closed" };
+  try {
+    let state = null;
+    try { state = JSON.parse((await kv.get(PRIMARY_SHADOW_KEY)) || "null"); } catch { state = null; }
+    const cursor = Number(state?.cursor_sec) || 0;
+    const m1 = await readSeries(kv, SERIES.find((x) => x.key === SOURCE_KEY));
+    const tv = (m1?.candles || []).filter((c) => !c.src && finite(c.time) && c.time > cursor && c.time >= nowSec - 3600 && finite(c.close));
+    if (!tv.length) return { status: "no_tradingview_minutes" };
+    const corpus = await env.AI_WORKER.corpusBars({ since_ms: (tv[0].time - 60) * 1000, limit: 120, prefer_feed: true });
+    const broker = new Map(brokerCandles(corpus?.bars, nowSec).map((c) => [c.time, c]));
+    const pairs = [];
+    let holes = 0;
+    for (const c of tv) { const b = broker.get(c.time); if (b) pairs.push({ diff: b.close - c.close }); else holes += 1; }
+    const dayKey = new Date(now).toISOString().slice(0, 10);
+    const days = { ...(state?.days || {}) };
+    days[dayKey] = { ...tallyPrimaryShadow(days[dayKey], pairs, holes), source: corpus?.source ?? null, feed: corpus?.feed === true };
+    const kept = Object.fromEntries(Object.entries(days).sort((a, b) => a[0].localeCompare(b[0])).slice(-SHADOW_DAYS));
+    await kv.put(PRIMARY_SHADOW_KEY, JSON.stringify({ cursor_sec: tv.at(-1).time, updated_at: new Date(now).toISOString(), days: kept }));
+    return { status: "recorded", compared: pairs.length, holes };
+  } catch (error) {
+    return { status: "failed", error: String(error?.message ?? error).slice(0, 120) };
+  }
 }
 /** The series MT5 stands in for when it is the primary feed: never pulled from TradingView then (tradingview-source.mjs). */
 export { MT5_PRIMARY_KEYS };

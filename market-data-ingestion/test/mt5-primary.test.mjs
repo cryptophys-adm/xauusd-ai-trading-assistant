@@ -2,7 +2,7 @@
 // (src/mt5-fallback.mjs feedPrimary, MT5_PRIMARY_KEYS). No network: an in-memory KV and a stub gateway.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyMt5Fallback, applyMacroFallback, feedPrimary, weeklyFromDaily, dxySekAnchor, syntheticDxy, MT5_PRIMARY_KEYS } from "../src/mt5-fallback.mjs";
+import { applyMt5Fallback, applyMacroFallback, recordPrimaryShadow, tallyPrimaryShadow, PRIMARY_SHADOW_KEY, feedPrimary, weeklyFromDaily, dxySekAnchor, syntheticDxy, MT5_PRIMARY_KEYS } from "../src/mt5-fallback.mjs";
 import { SERIES, SERIES_INTERNALS, readSeries, refreshSeries, buildBundle, feedOfRecord } from "../src/tradingview-source.mjs";
 
 class MemoryKV {
@@ -22,7 +22,8 @@ const gateway = (calls) => ({ async ohlcv(requests) {
 test("P1. the switch: tradingview by default, mt5 only when set so; the series MT5 stands in for", () => {
   assert.equal(feedPrimary({}), "tradingview");
   assert.equal(feedPrimary({ FEED_PRIMARY: "MT5 " }), "mt5");
-  assert.equal(feedPrimary({ FEED_PRIMARY: "shadow" }), "tradingview", "an unknown value is the default");
+  assert.equal(feedPrimary({ FEED_PRIMARY: "shadow" }), "shadow");
+  assert.equal(feedPrimary({ FEED_PRIMARY: "oanda" }), "tradingview", "an unknown value is the default");
   assert.deepEqual(SERIES.filter((s) => !MT5_PRIMARY_KEYS.has(s.key)).map((s) => s.key), ["CRYPTOCAP:USDT|4h", "TVC:US10Y|4h"], "only USDT and US10Y stay on TradingView");
 });
 
@@ -118,4 +119,29 @@ test("P6. the dollar index from the feed's five pairs: USDSEK anchored on the la
   assert.deepEqual(built.map((c) => [c.open_time, c.close]), [["2027-01-15T06:00:00.000Z", 99.2]], "the constant pairs give the native close back");
   assert.equal(dxy.fallback.source, "mt5macro:feedbroker-demo:DXY(5 pairs, USDSEK anchored)");
   assert.equal(dxy.sek_anchor.method, "overlap");
+});
+
+test("P7. shadow: TradingView's minutes against the corpus's, counted per day; nothing published; each minute once", async () => {
+  const kv = new MemoryKV();
+  const T0 = Date.parse("2027-01-13T12:00:00Z") / 1000;
+  const m1 = [];
+  for (let t = T0 - 1800; t < T0; t += 60) m1.push(bar(t, 60, 4040, 4041, 4039, 4040.5));
+  await put(kv, "OANDA:XAUUSD|1m", { fetched_at: new Date(T0 * 1000).toISOString(), candles: m1 });
+  const before = await kv.get(SERIES_INTERNALS.SERIES_KEY_PREFIX + "OANDA:XAUUSD|1m");
+  // The corpus: every minute but two, the feed 0.05 above TradingView, one minute 1.2 above.
+  const rows = m1.filter((_, i) => i !== 3 && i !== 4).map((c, i) => ({ t: c.time * 1000, o: 4040, h: 4042, l: 4039, c: c.close + (i === 10 ? 1.2 : 0.05), v: 1 }));
+  const ai = { calls: 0, async corpusBars(req) { this.calls += 1; return { source: "mt5:feedbroker-demo:XAUUSD", feed: true, bars: rows.filter((r) => r.t > req.since_ms) }; } };
+  const env = { MARKET_DATA_CACHE: kv, AI_WORKER: ai, FEED_PRIMARY: "shadow" };
+  const due = (T0 + 3 * 60 + 10) * 1000; // minute 3 of the quarter
+  assert.equal((await recordPrimaryShadow({ ...env, FEED_PRIMARY: "tradingview" }, { now: due })).status, "off");
+  assert.equal((await recordPrimaryShadow(env, { now: due - 60_000 })).status, "not_due");
+  const r = await recordPrimaryShadow(env, { now: due });
+  assert.deepEqual([r.status, r.compared, r.holes], ["recorded", 28, 2]);
+  const day = JSON.parse(await kv.get(PRIMARY_SHADOW_KEY)).days["2027-01-13"];
+  assert.deepEqual([day.compared, day.holes, day.over_0_15, day.over_1, day.feed], [28, 2, 1, 1, true]);
+  assert.ok(Math.abs(day.max_abs - 1.2) < 1e-9);
+  assert.equal(await kv.get(SERIES_INTERNALS.SERIES_KEY_PREFIX + "OANDA:XAUUSD|1m"), before, "the series is untouched");
+  assert.equal((await recordPrimaryShadow(env, { now: due + 15 * 60_000 })).status, "no_tradingview_minutes", "the same minutes are not counted twice");
+  const t = tallyPrimaryShadow(null, [{ diff: 0.1 }, { diff: -0.3 }], 1);
+  assert.deepEqual([t.compared, t.holes, t.over_0_15, Math.round(t.sum * 100) / 100], [2, 1, 1, -0.2]);
 });
