@@ -52,3 +52,11 @@ test("TV-exit #4: an article from the feeds counts its hour from first_seen_at, 
   ], NOW);
   assert.deepEqual(result.map((a) => a.id), ["rss-late"]);
 });
+
+test("TX-fix1: News Daily's 24-hour window counts by publication time, so an item first seen late does not linger", () => {
+  const DAY = 24 * 3_600_000;
+  const late = { id: "fx-late", title: "USD/CHF Price Forecast", published_at: new Date(NOW - DAY - 30 * 60_000).toISOString(), first_seen_at: new Date(NOW - 60 * 60_000).toISOString() };
+  const fresh = { id: "fresh", title: "Gold firms", published_at: new Date(NOW - 3_600_000).toISOString(), first_seen_at: new Date(NOW - 50 * 60_000).toISOString() };
+  assert.deepEqual(filterRecentUniqueArticles([late, fresh], NOW, DAY).map((a) => a.id), ["fx-late", "fresh"], "by first-seen (the hourly gate) a day-old item seen an hour ago passes");
+  assert.deepEqual(filterRecentUniqueArticles([late, fresh], NOW, DAY, { by: "published" }).map((a) => a.id), ["fresh"], "by publication time it is past the day");
+});

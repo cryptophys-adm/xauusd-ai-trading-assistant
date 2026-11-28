@@ -1,7 +1,7 @@
 // TV-exit #3: the USDT market cap 4h series from CoinMarketCap's hourly samples (src/cmc-usdt-series.mjs). No network.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyCmcUsdt, cmcCandles, usdtSource, USDT_SERIES_KEY } from "../src/cmc-usdt-series.mjs";
+import { applyCmcUsdt, cmcCandles, usdtSource, barSource, USDT_SERIES_KEY } from "../src/cmc-usdt-series.mjs";
 import { SERIES, SERIES_INTERNALS, readSeries, refreshSeries } from "../src/tradingview-source.mjs";
 import { CMC_SHADOW_KEY } from "../../src/cmc-usdt-shadow.mjs";
 
@@ -43,4 +43,18 @@ test("U2. under cmc the bars are appended after the TradingView history; Trading
   await refreshSeries({ MARKET_DATA_CACHE: new MemoryKV(), TV_GATEWAY: gateway, TV_DAILY_CALL_BUDGET: "800", TV_MAX_CALLS_PER_RUN: "12", USDT_SOURCE: "cmc" }, { now: Date.parse("2027-01-13T12:00:30Z") });
   assert.ok(!calls.some((q) => q.symbol === "CRYPTOCAP:USDT"), "no USDT pull under cmc");
   assert.ok(calls.some((q) => q.symbol === "OANDA:XAUUSD"), "the rest as before");
+});
+
+test("TX-fix1: a bar's src follows its samples: cmc, coingecko when all are CoinGecko's, mixed when some are", () => {
+  const cg = (h, mcap) => ({ ...sample(h, mcap), src: "coingecko" });
+  const nowSec = T + 13 * HOUR;
+  const samples = [
+    ...Array.from({ length: 4 }, (_, i) => sample(T + i * HOUR, 1e11)),            // hours 0-3 CoinMarketCap
+    ...Array.from({ length: 5 }, (_, i) => cg(T + (4 + i) * HOUR, 1e11)),           // hours 4-8 CoinGecko: bar 2 all CoinGecko
+    sample(T + 9 * HOUR, 1e11), cg(T + 10 * HOUR, 1e11), sample(T + 11 * HOUR, 1e11), sample(T + 12 * HOUR, 1e11)  // bar 3 mixed
+  ];
+  const bars = cmcCandles(samples, { after: -Infinity, nowSec });
+  assert.deepEqual(bars.map((b) => [b.time, b.src]), [[T, "mixed"], [T + 4 * HOUR, "coingecko"], [T + 8 * HOUR, "mixed"]]);
+  assert.equal(barSource([sample(T, 1), sample(T + 4 * HOUR, 1)], T), "cmc");
+  assert.equal(barSource([], T), "cmc", "no samples: the sampler's default");
 });

@@ -65,9 +65,11 @@ function articleIdentity(article, publishedAt) {
  * Missing or unparseable publication timestamps are not treated as fresh.
  * TV-exit #4 (2026-11-28): an article from the publishers' feeds carries `first_seen_at`, the time the news Worker
  * first saw it. The feeds publish 43 to 99 minutes late (median), so for those the hour is counted from first-seen;
- * the news Worker already left out what was published more than a day before (news-sources.mjs rssArticles).
+ * the news Worker already left out what was published more than 6 hours before its first sighting (news-sources.mjs
+ * rssArticles). `by: "published"` (TX-fix1, News Daily's 24-hour window) counts every article by its publication time,
+ * so an item first seen late does not stay in the day's window for about 48 hours after it was published.
  */
-export function filterRecentUniqueArticles(articles, now = Date.now(), maxAgeMs = NEWS_LOOKBACK_MS) {
+export function filterRecentUniqueArticles(articles, now = Date.now(), maxAgeMs = NEWS_LOOKBACK_MS, { by = "first_seen" } = {}) {
   if (!Array.isArray(articles)) return [];
   const seen = new Set();
   const result = [];
@@ -75,7 +77,7 @@ export function filterRecentUniqueArticles(articles, now = Date.now(), maxAgeMs 
     if (!article || typeof article !== "object" || Array.isArray(article)) continue;
     const publishedAt = parsePublishedAt(article);
     const firstSeen = typeof article.first_seen_at === "string" ? Date.parse(article.first_seen_at) : NaN;
-    const windowAt = Number.isFinite(firstSeen) ? firstSeen : publishedAt;
+    const windowAt = by !== "published" && Number.isFinite(firstSeen) ? firstSeen : publishedAt;
     if (publishedAt === null || windowAt > now || now - windowAt > maxAgeMs) continue;
     const identity = articleIdentity(article, publishedAt);
     if (seen.has(identity)) continue;

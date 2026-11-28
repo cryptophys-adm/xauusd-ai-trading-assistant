@@ -105,7 +105,8 @@ export async function collectDailyArticles(db, now = Date.now()) {
     const articles = parseJson(row.evidence_json, {})?.articles;
     if (Array.isArray(articles)) all.push(...articles);
   }
-  return filterRecentUniqueArticles(all, now, NEWS_DAILY_WINDOW_MS)
+  // TX-fix1: the day's window by publication time (an RSS item's first sighting can be hours after it).
+  return filterRecentUniqueArticles(all, now, NEWS_DAILY_WINDOW_MS, { by: "published" })
     .map((a) => ({ id: articleId(a), title: clip(a.title, 240), url: typeof a.url === "string" ? a.url : null, published_at: new Date(publishedMs(a)).toISOString(), symbols: Array.isArray(a.symbols) ? a.symbols.slice(0, 4) : [] }))
     .sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at))
     .slice(0, NEWS_DAILY_MAX_ITEMS);
