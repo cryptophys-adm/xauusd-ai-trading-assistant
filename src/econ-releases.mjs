@@ -363,6 +363,8 @@ export async function applyMt5Actuals(db, events, { now = Date.now(), schedule =
   for (const e of events || []) {
     if (!isNum(e?.actual) || !e?.title || !Number.isFinite(Date.parse(e.time))) continue;
     const t = snapToSchedule(Date.parse(e.time), schedule);
+    // TV-exit #6 (orchestrator 2026-11-28): every snap logged, auditable (title and both times, no value).
+    if (t !== Date.parse(e.time)) console.log("econ_mt5_snapped", JSON.stringify({ title: String(e.title).slice(0, 80), from: new Date(Date.parse(e.time)).toISOString(), to: new Date(t).toISOString() }));
     const rows = ((await db.prepare("SELECT title, forecast, previous, actual FROM econ_releases WHERE time >= ? AND time <= ?").bind(new Date(t - 60_000).toISOString(), new Date(t + 60_000).toISOString()).all()).results || []);
     // TV-exit #5 (2026-11-28): a value already stored for this series at this minute is never replaced (the catch-up
     // reads a week of the MQL5 calendar every hour, and TradingView's values stay as they are).

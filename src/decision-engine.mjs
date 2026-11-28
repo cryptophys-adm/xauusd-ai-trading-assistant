@@ -118,7 +118,9 @@ export const COUNCIL_DEADLINE_MS = 90_000;
 export const SWEEP_AFTER_MS = 4 * 60_000;
 export const DECISION_LATEST_KEY = "decision-engine:latest";
 /** The caution of a decision made on the MT5 fallback feed (docs/RFC_MT5_FALLBACK.md). */
-export const MT5_FALLBACK_CAUTION = "Market data comes from the broker's MT5 bars because TradingView sends no bars (its quota used up, a pause or an outage); the dollar index is computed from the broker's currency pairs, and news, the 10-year yield and the USDT market cap are stale.";
+// TV-exit #6 (2026-11-28): news (#4, the publishers' feeds) and the USDT market cap (#3, CoinMarketCap) no longer come from
+// TradingView, so only the 10-year yield waits while the broker's bars stand in.
+export const MT5_FALLBACK_CAUTION = "Market data comes from the broker's MT5 bars because TradingView sends no bars (its quota used up, a pause or an outage); the dollar index is computed from the broker's currency pairs, and the 10-year yield is stale.";
 /**
  * TV-exit #2 (the orchestrator, 2026-11-28): the caution of a decision made while MT5 is the primary feed but the feed
  * bridge is stale, so the executor's own broker serves (another venue; its basis to the feed was about -0.17).
