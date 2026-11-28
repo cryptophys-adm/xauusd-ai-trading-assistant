@@ -253,7 +253,7 @@ export async function handle(request, env, { fetchImpl = fetch, now } = {}) {
       let body;
       try { body = JSON.parse(text); } catch { return json({ error: "invalid_json" }, 400); }
       if (!body || typeof body !== "object" || Array.isArray(body)) return json({ error: "body must be a JSON object" }, 400);
-      return rpc(() => env.OMEGA.feedSync({ bridgeId: body.bridge_id, state: body.state ?? null, publicKey: body.public_key, kid: body.kid, bridgeVersion: body.bridge_version, corpus: body.corpus ?? null }), "feed_sync_failed");
+      return rpc(() => env.OMEGA.feedSync({ bridgeId: body.bridge_id, state: body.state ?? null, publicKey: body.public_key, kid: body.kid, bridgeVersion: body.bridge_version, corpus: body.corpus ?? null, corpusMacro: body.corpus_macro ?? null }), "feed_sync_failed");
     }
 
     // CF2a (2026-11-28): can_control and is_owner are both the owner check (OWNER_ACCESS_SUB); a viewer gets false.

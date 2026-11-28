@@ -6,7 +6,7 @@
 // feed in corpus_feeds), which the MT5 fallback prefers while fresh: the gold reference (MX1) then comes from another
 // broker than the executor's. Inert without a feed bridge: nothing here runs until one syncs.
 import { envelopeError, SERVER_RE, KID_RE, B64_RE, ENVELOPE_MAX_BYTES } from "./omega-broker.mjs";
-import { ingestFeedCorpus, repairShiftedBatchOnce } from "./corpus-oracle.mjs";
+import { ingestFeedCorpus, ingestFeedCorpusMacro, repairShiftedBatchOnce } from "./corpus-oracle.mjs";
 import { feedContentStale, newStaleEpisode, staleDetail } from "./feed-stale.mjs";
 
 /** A feed's id: lower-case letters, digits and dashes, 1-24 (the bridge unit's instance name, e.g. "oanda"). */
@@ -61,10 +61,12 @@ async function feedConnection(db, bridgeId) {
 
 /**
  * One feed bridge sync (POST /api/bridge/feed-sync, the feed's own Access service token). Stores the bridge's key and
- * its state (feedStateFrom), ingests its gold M1 bars as the feed's corpus source, and returns its sealed login when it
- * has one. The answer never has an `intents` key: a feed cannot be told to trade.
+ * its state (feedStateFrom), ingests its gold M1 bars as the feed's corpus source and (TV-exit #1) its macro M1 bars as
+ * its macro sources, and returns its sealed login when it has one. The answer never has an `intents` key: a feed cannot
+ * be told to trade. `corpus_macro_cursors` is answered whenever the feed may send macro bars (the bridge sends none
+ * until it is).
  */
-export async function feedSync(env, { bridgeId, state, publicKey, kid, bridgeVersion, corpus = null } = {}, { now = Date.now() } = {}) {
+export async function feedSync(env, { bridgeId, state, publicKey, kid, bridgeVersion, corpus = null, corpusMacro = null } = {}, { now = Date.now() } = {}) {
   const db = env.DB;
   const id = typeof bridgeId === "string" ? bridgeId.trim().toLowerCase() : "";
   if (!FEED_ID_RE.test(id)) return { ok: false, error: "bridge_id must be 1-24 lower-case letters, digits or dashes" };
@@ -84,16 +86,20 @@ export async function feedSync(env, { bridgeId, state, publicKey, kid, bridgeVer
   if (corpus) {
     try { const r = await ingestFeedCorpus(env, corpus, { bridgeId: id, connection: conn, state: st, now }); corpusCursor = r.cursor_ms ?? null; corpusError = r.error ?? null; corpusBackfill = r.backfill_from_ms ?? null; } catch { corpusCursor = null; }
   }
+  let macro = null;
+  try { macro = await ingestFeedCorpusMacro(env, corpusMacro && typeof corpusMacro === "object" ? corpusMacro : null, { bridgeId: id, connection: conn, state: st, now }); } catch { macro = null; }
   await checkFeedStale(db, { bridgeId: id, now });
-  return { ok: true, role: "feed", bridge_id: id, connection, connection_version: conn.version, connection_status: conn.status, corpus_cursor_ms: corpusCursor, corpus_backfill_from_ms: corpusBackfill, ...(corpusError ? { corpus_error: corpusError } : {}) };
+  return { ok: true, role: "feed", bridge_id: id, connection, connection_version: conn.version, connection_status: conn.status, corpus_cursor_ms: corpusCursor, corpus_backfill_from_ms: corpusBackfill, ...(corpusError ? { corpus_error: corpusError } : {}),
+    ...(macro?.cursors ? { corpus_macro_cursors: macro.cursors } : {}), ...(macro?.error ? { corpus_macro_error: macro.error } : {}) };
 }
 
 // Feed content staleness (src/feed-stale.mjs): checked at most once a minute per bridge and isolate. Never throws.
 const STALE_CHECKED = new Map();
 const STALE_CHECK_MS = 60_000;
+// The feed's gold source only (mt5:%): its macro sources (mt5macro:%, TV-exit #1) never hide a stalled gold feed.
 async function lastFeedBarMs(db, bridgeId) {
   try {
-    const r = await db.prepare("SELECT MAX(s.last_minute_ms) AS ms FROM corpus_sources s JOIN corpus_feeds f ON f.source = s.source WHERE f.bridge_id = ?").bind(bridgeId).first();
+    const r = await db.prepare("SELECT MAX(s.last_minute_ms) AS ms FROM corpus_sources s JOIN corpus_feeds f ON f.source = s.source WHERE f.bridge_id = ? AND s.source LIKE 'mt5:%'").bind(bridgeId).first();
     return Number.isFinite(Number(r?.ms)) && Number(r?.ms) > 0 ? Number(r.ms) : null;
   } catch { return null; }
 }

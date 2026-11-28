@@ -26,6 +26,8 @@ import { goldPausedAt } from "./market-hours.mjs";
 export const CORPUS_TIMEFRAME = "M1";
 export const CORPUS_MAX_BARS_PER_SYNC = 240;
 export const CORPUS_KEEP_MS = 14 * 86_400_000;
+/** TV-exit #1: a feed bridge's sources (gold and macro) are kept 30 days, for the offline replay (plan #11). */
+export const FEED_KEEP_MS = 30 * 86_400_000;
 const MINUTE = 60_000;
 const SERIES_KEY = "market-data:v2:series:OANDA:XAUUSD|15m";
 
@@ -325,7 +327,8 @@ export async function ingestCorpus(env, corpus, { executor = null, now = Date.no
   await db.prepare(`INSERT INTO corpus_sources (source, server, symbol, connection_version, last_minute_ms, stored, refused, last_error, updated_ms) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)
     ON CONFLICT(source) DO UPDATE SET connection_version = excluded.connection_version, last_minute_ms = excluded.last_minute_ms, stored = stored + excluded.stored, refused = refused + excluded.refused, last_error = NULL, updated_ms = excluded.updated_ms`)
     .bind(v.source, v.server, v.symbol, v.connection_version, last?.t ?? null, stored, v.refused, now).run();
-  if (stored && new Date(now).getUTCMinutes() === 0) await db.prepare("DELETE FROM corpus_bars WHERE minute_ms < ?").bind(now - CORPUS_KEEP_MS).run();
+  // A feed's sources (gold and macro) are kept FEED_KEEP_MS and pruned by the feed's own ingest (TV-exit #1).
+  if (stored && new Date(now).getUTCMinutes() === 0) await db.prepare("DELETE FROM corpus_bars WHERE minute_ms < ? AND source NOT IN (SELECT source FROM corpus_feeds)").bind(now - CORPUS_KEEP_MS).run();
   const backfill = await backfillCursor(db, v.source, { prev: prevRow, batch: v.bars, now });
   return { mode: "shadow", source: v.source, stored, refused: v.refused, cursor_ms: last?.t ?? null, backfill_from_ms: backfill };
 }
@@ -381,6 +384,8 @@ export async function ingestFeedCorpus(env, corpus, { bridgeId, connection = nul
   await db.prepare(`INSERT INTO corpus_sources (source, server, symbol, connection_version, last_minute_ms, stored, refused, last_error, updated_ms) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)
     ON CONFLICT(source) DO UPDATE SET connection_version = excluded.connection_version, last_minute_ms = excluded.last_minute_ms, stored = stored + excluded.stored, refused = refused + excluded.refused, last_error = NULL, updated_ms = excluded.updated_ms`)
     .bind(v.source, v.server, v.symbol, v.connection_version, last?.t ?? null, stored, v.refused, now).run();
+  // TV-exit #1: every feed source (gold and macro) is kept 30 days (the offline replay, plan #11), pruned here hourly.
+  if (stored && new Date(now).getUTCMinutes() === 0) await db.prepare("DELETE FROM corpus_bars WHERE source IN (SELECT source FROM corpus_feeds) AND minute_ms < ?").bind(now - FEED_KEEP_MS).run();
   const backfill = await backfillCursor(db, v.source, { prev: prevRow, batch: v.bars, now });
   return { mode: "shadow", source: v.source, stored, refused: v.refused, cursor_ms: last?.t ?? null, backfill_from_ms: backfill };
 }
@@ -475,6 +480,11 @@ export function validateCorpusMacro(payload, { executor = null, connection = nul
   if (!server) return { ok: false, error: "server_required" };
   if (server !== clean(connection.server)) return { ok: false, error: "broker_mismatch" };
   if (!executor || clean(executor.server) !== server) return { ok: false, error: "executor_broker_mismatch" };
+  return { ok: true, server, connection_version: Number(connection.version), ...macroSeries(payload, server, now) };
+}
+
+/** Pure: the listed bases of a macro payload, each once, its bars validated as the pair's. */
+function macroSeries(payload, server, now) {
   const series = [];
   let refusedSeries = 0;
   for (const s of payload.series.slice(0, 16)) {
@@ -483,7 +493,7 @@ export function validateCorpusMacro(payload, { executor = null, connection = nul
     const { bars, refused } = validBars(s.bars, now);
     series.push({ base, symbol: clean(s?.symbol, 32), source: macroSource(server, base), bars, refused });
   }
-  return { ok: true, server, connection_version: Number(connection.version), series, refused_series: refusedSeries };
+  return { series, refused_series: refusedSeries };
 }
 
 /** Bridge sync step: stores the macro bars; returns each base's cursor. Never throws; off with the corpus. */
@@ -517,20 +527,94 @@ export async function ingestCorpusMacro(env, payload, { executor = null, now = D
   }
 }
 
-/** The active broker's M1 bars of one macro base after a time, oldest first. Never throws. */
-export async function readMacroBars(env, { base, sinceMs = 0, limit = CORPUS_READ_MAX } = {}) {
+/**
+ * One macro base's M1 bars after a time, oldest first. TV-exit #1: a fresh feed bridge's source first (its newest bar at
+ * most FEED_FRESH_MS old); else the source updated last (a feed's or the executor's), as before. Never throws.
+ */
+export async function readMacroBars(env, { base, sinceMs = 0, limit = CORPUS_READ_MAX, now = Date.now() } = {}) {
   const db = env?.DB;
   const b = baseOf(base);
   if (corpusMode(env) === "off" || !db || !MACRO_BASES.includes(b)) return { source: null, bars: [] };
   try {
     await ensureSchema(db);
-    const src = await db.prepare("SELECT source, server, symbol FROM corpus_sources WHERE last_minute_ms IS NOT NULL AND source LIKE ? ORDER BY updated_ms DESC LIMIT 1").bind(`mt5macro:%:${b}`).first();
+    let src = await db.prepare("SELECT s.source, s.server, s.symbol FROM corpus_sources s JOIN corpus_feeds f ON f.source = s.source WHERE s.last_minute_ms IS NOT NULL AND s.last_minute_ms >= ? AND s.source LIKE ? ORDER BY s.last_minute_ms DESC, s.updated_ms DESC LIMIT 1").bind(now - FEED_FRESH_MS, `mt5macro:%:${b}`).first();
+    if (!src) src = await db.prepare("SELECT source, server, symbol FROM corpus_sources WHERE last_minute_ms IS NOT NULL AND source LIKE ? ORDER BY updated_ms DESC LIMIT 1").bind(`mt5macro:%:${b}`).first();
     if (!src) return { source: null, bars: [] };
     const n = Math.max(1, Math.min(CORPUS_READ_MAX, Number(limit) || CORPUS_READ_MAX));
     const rows = ((await db.prepare("SELECT minute_ms AS t, o, h, l, c, tick_volume AS v FROM corpus_bars WHERE source = ? AND minute_ms > ? ORDER BY minute_ms LIMIT ?").bind(src.source, finite(Number(sinceMs)) ? Number(sinceMs) : 0, n).all()).results) || [];
-    return { source: src.source, server: src.server, symbol: src.symbol, base: b, bars: rows.map((r) => ({ t: Number(r.t), o: Number(r.o), h: Number(r.h), l: Number(r.l), c: Number(r.c), v: r.v == null ? null : Number(r.v) })) };
+    const feed = Boolean(await db.prepare("SELECT 1 AS x FROM corpus_feeds WHERE source = ?").bind(src.source).first());
+    return { source: src.source, server: src.server, symbol: src.symbol, base: b, feed, bars: rows.map((r) => ({ t: Number(r.t), o: Number(r.o), h: Number(r.h), l: Number(r.l), c: Number(r.c), v: r.v == null ? null : Number(r.v) })) };
   } catch {
     return { source: null, bars: [] };
+  }
+}
+
+// ---------------------------------------------------------------- TV-exit #1: the feed bridge's macro bars
+// The owner 2026-11-28 ("lanjutkan migrasi semua, lepas dari tradingview"), the orchestrator's plan #1: the feed
+// bridge's corpus_macro.json (OmegaFeed 1.01+, bridge 1.8.1+) is stored as the feed's own macro sources. Checked
+// against the feed's own stored connection and terminal (never the executor's broker, as validateFeedCorpus), marked a
+// feed in corpus_feeds; a source the executor already owns, or another feed's, is skipped. The feed sends its macro
+// bars only once the server answers `corpus_macro_cursors`, so the cursors are answered on every sync of an eligible
+// feed, with or without bars.
+
+/** Pure: a feed bridge's macro corpus, checked against the feed's own connection and terminal state. */
+export function validateFeedCorpusMacro(payload, { connection = null, state = null, now = Date.now() } = {}) {
+  if (!payload || typeof payload !== "object" || !Array.isArray(payload.series)) return { ok: false, error: "no_corpus_macro" };
+  if (!connection || connection.status !== "stored" || !finite(Number(connection.version))) return { ok: false, error: "no_feed_connection" };
+  const server = clean(payload.server);
+  if (!server) return { ok: false, error: "server_required" };
+  if (server !== clean(connection.server)) return { ok: false, error: "broker_mismatch" };
+  if (!state || clean(state.server) !== server) return { ok: false, error: "feed_broker_mismatch" };
+  return { ok: true, server, connection_version: Number(connection.version), ...macroSeries(payload, server, now) };
+}
+
+/** This feed's macro cursors on its connection's server: { BASE: newest minute_ms } of the sources marked its own. */
+async function feedMacroCursors(db, { bridgeId, server }) {
+  const rows = ((await db.prepare("SELECT s.source, s.last_minute_ms FROM corpus_sources s JOIN corpus_feeds f ON f.source = s.source WHERE f.bridge_id = ? AND s.source LIKE ? AND s.last_minute_ms IS NOT NULL")
+    .bind(bridgeId, `mt5macro:${clean(server).toLowerCase()}:%`).all()).results) || [];
+  const out = {};
+  for (const r of rows) { const base = String(r.source).split(":").pop(); if (MACRO_BASES.includes(base) && finite(Number(r.last_minute_ms))) out[base] = Number(r.last_minute_ms); }
+  return out;
+}
+
+/**
+ * Feed sync step: a feed's macro bars (or none) → { mode, cursors, stored?, error? }. `cursors` is null when the feed
+ * may not send macro bars (the corpus off, no stored login, its terminal on another server than its login, or on the
+ * executor's broker); an object otherwise, empty before the first bar. Never throws.
+ */
+export async function ingestFeedCorpusMacro(env, payload, { bridgeId, connection = null, state = null, now = Date.now() } = {}) {
+  if (corpusMode(env) === "off") return { mode: "off", cursors: null };
+  try {
+    const db = env.DB;
+    await ensureSchema(db);
+    const server = clean(connection?.server);
+    if (!connection || connection.status !== "stored" || !server || !state || clean(state.server) !== server) return { mode: "shadow", cursors: null, ...(payload ? { error: "no_feed_connection" } : {}) };
+    const exec = await db.prepare("SELECT server FROM omega_connection WHERE id = 1").first().catch(() => null);
+    if (exec?.server && (clean(exec.server) === server || sameBroker(exec.server, server))) return { mode: "shadow", cursors: null, ...(payload ? { error: "feed_on_executor_server" } : {}) };
+    if (!payload) return { mode: "shadow", cursors: await feedMacroCursors(db, { bridgeId, server }) };
+    const v = validateFeedCorpusMacro(payload, { connection, state, now });
+    if (!v.ok) return { mode: "shadow", error: v.error, cursors: await feedMacroCursors(db, { bridgeId, server }) };
+    let stored = 0, skipped = 0;
+    for (const s of v.series) {
+      const mark = await db.prepare("SELECT bridge_id FROM corpus_feeds WHERE source = ?").bind(s.source).first();
+      if (mark ? mark.bridge_id !== bridgeId : await db.prepare("SELECT 1 AS x FROM corpus_sources WHERE source = ?").bind(s.source).first()) { skipped += 1; continue; }
+      // The mark once per source (corpus_sources.updated_ms carries the freshness): one write less per base and minute.
+      if (!mark) await db.prepare("INSERT INTO corpus_feeds (source, bridge_id, updated_ms) VALUES (?, ?, ?) ON CONFLICT(source) DO NOTHING").bind(s.source, bridgeId, now).run();
+      let n = 0;
+      for (const b of s.bars) {
+        const r = await db.prepare("INSERT OR IGNORE INTO corpus_bars (source, minute_ms, o, h, l, c, tick_volume, spread_points, connection_version, received_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+          .bind(s.source, b.t, b.o, b.h, b.l, b.c, b.v, b.s, v.connection_version, now).run();
+        if (Number(r?.meta?.changes)) n += 1;
+      }
+      const last = await db.prepare("SELECT MAX(minute_ms) AS t FROM corpus_bars WHERE source = ?").bind(s.source).first();
+      await db.prepare(`INSERT INTO corpus_sources (source, server, symbol, connection_version, last_minute_ms, stored, refused, last_error, updated_ms) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)
+        ON CONFLICT(source) DO UPDATE SET symbol = excluded.symbol, connection_version = excluded.connection_version, last_minute_ms = excluded.last_minute_ms, stored = stored + excluded.stored, refused = refused + excluded.refused, last_error = NULL, updated_ms = excluded.updated_ms`)
+        .bind(s.source, v.server, s.symbol || s.base, v.connection_version, last?.t ?? null, n, s.refused, now).run();
+      stored += n;
+    }
+    return { mode: "shadow", stored, skipped_series: skipped + v.refused_series, cursors: await feedMacroCursors(db, { bridgeId, server }) };
+  } catch (error) {
+    return { mode: "shadow", error: String(error?.message ?? error).slice(0, 120), cursors: null };
   }
 }
 
