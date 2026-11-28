@@ -287,7 +287,8 @@ test("PS18 item 4: a failed read never reads as \"nothing yet\"", () => {
 
 test("PS19 item 5: the stale/live tag on Status, Shadow, Councils, Calendar and the War Room's tabs and decision", () => {
   const st = src("pages/Status.tsx");
-  for (const p of ["poll={poll} live right=", "poll={lanePoll} right="]) assert.ok(st.includes(p), p);
+  // TV6a: the pull adapter panel is a pure view (PullAdapterView) handed the lane's poll.
+  for (const p of ["poll={poll} live right=", "<PullAdapterView lane={lane} poll={lanePoll} />", "<Database className=\"h-3.5 w-3.5 text-cyan-300\" />} poll={poll} right="]) assert.ok(st.includes(p), p);
   assert.ok(src("pages/Shadow.tsx").includes("poll={poll} live"), "Shadow");
   const co = src("pages/Councils.tsx");
   // CF2: each tab's view carries its read's stale tag (PollStrip), the Archive's 404 and 5xx their own boxes.

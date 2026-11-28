@@ -1,8 +1,8 @@
 import { Activity, Database, Gauge, Newspaper } from "lucide-react";
 import ModelRouterCard from "../components/ModelRouterCard";
 import PriorityQueue from "../components/PriorityQueue";
-import { Badge, Dot, Panel, PollError, Skeleton, phaseOf } from "../components/ui";
-import { useSystemHealth, marketClosed } from "../lib/health";
+import { Badge, Dot, Hint, Panel, PollError, Skeleton, phaseOf } from "../components/ui";
+import { useSystemHealth, marketClosed, type HealthItem } from "../lib/health";
 import { overviewBadge } from "../lib/healthBadge";
 import { ago } from "../lib/format";
 import { WORKERS } from "../lib/names";
@@ -28,28 +28,46 @@ function Overview() {
       poll={poll} live right={<Badge tone={badge.tone}>{badge.text}</Badge>}>
       {statusPhase === "error" ? <div className="mb-2"><PollError poll={poll} /></div> : null}
       {lanePhase === "error" ? <div className="mb-2"><PollError poll={lanePoll} /></div> : null}
-      {!items.length ? (statusPhase === "loading" || lanePhase === "loading" ? <Skeleton rows={3} /> : null) : (
-        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-          {items.map((i) => (
-            <div key={i.key} className={`glass-inner px-3 py-2 ${old(i.key) ? "opacity-60" : ""}`} title={old(i.key) ? "Stale: from the last good read" : undefined}>
-              <div className="flex items-center gap-2 text-[12px] text-slate-100"><Dot tone={i.tone} pulse={i.tone === "fault" || i.tone === "late"} />{i.label}</div>
-              {i.worker ? <div className="mono text-[10px] text-slate-500">{i.worker}</div> : null}
-              <div className="mt-0.5 text-[11px] text-slate-400">{i.detail}</div>
-            </div>
-          ))}
-        </div>
-      )}
+      {!items.length ? (statusPhase === "loading" || lanePhase === "loading" ? <Skeleton rows={3} /> : null) : <HealthTiles items={items} old={old} />}
     </Panel>
   );
 }
 
+/** Pure: the lanes' tiles (lib/health.ts healthItems), each dimmed when `old` says it is from the last good read. */
+export function HealthTiles({ items, old = () => false }: { items: HealthItem[]; old?: (key: string) => boolean }) {
+  return (
+    <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+      {items.map((i) => (
+        <div key={i.key} className={`glass-inner px-3 py-2 ${old(i.key) ? "opacity-60" : ""}`} title={old(i.key) ? "Stale: from the last good read" : undefined} data-row={i.key}>
+          <div className="flex items-center gap-2 text-[12px] text-slate-100"><Dot tone={i.tone} pulse={i.tone === "fault" || i.tone === "late"} />{i.label}</div>
+          {i.worker ? <div className="mono text-[10px] text-slate-500">{i.worker}</div> : null}
+          <div className="mt-0.5 text-[11px] text-slate-400">{i.detail}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * TV-exit #3: the USDT market cap's 4h series is built from CoinMarketCap's hourly samples (CoinGecko for an hour
+ * CoinMarketCap fails; each bar's `src`), appended after TradingView's older 500 bars. /api/local-lane carries no
+ * source per series, so its row says CoinMarketCap in words, never TradingView.
+ */
+export const USDT_SERIES = "CRYPTOCAP:USDT|4h";
+export const USDT_SOURCE_HINT = "4h bars built from the hourly CoinMarketCap samples (CoinGecko for an hour CoinMarketCap fails), appended after the older bars kept as history.";
+
 function PullAdapter() {
   const { lane, lanePoll } = useSystemHealth();
+  return <PullAdapterView lane={lane} poll={lanePoll} />;
+}
+
+/** Pure and null-safe: the pull adapter panel over one /api/local-lane body. */
+export function PullAdapterView({ lane, poll }: { lane: any; poll?: Parameters<typeof Panel>[0]["poll"] }) {
   if (!lane) return null;
   const used = Number(lane.budget?.used) || 0, dailyRaw = Number(lane.budget?.daily);
   const daily = Number.isFinite(dailyRaw) && dailyRaw > 0 ? dailyRaw : null;
   return (
-    <Panel title={`Pull adapter · ${WORKERS.pull.name}`} icon={<Database className="h-3.5 w-3.5 text-cyan-300" />} poll={lanePoll} right={<Badge tone={daily != null && used >= 0.9 * daily ? "late" : "ok"}>{daily != null ? `${used}/${daily} calls today` : `${used} calls today`}</Badge>}>
+    <Panel title={`Pull adapter · ${WORKERS.pull.name}`} icon={<Database className="h-3.5 w-3.5 text-cyan-300" />} poll={poll} right={<Badge tone={daily != null && used >= 0.9 * daily ? "late" : "ok"}>{daily != null ? `${used}/${daily} calls today` : `${used} calls today`}</Badge>}>
       <div className="mb-2 h-1.5 overflow-hidden rounded-sm bg-white/5"><div className="h-full bg-cyan-400/60" style={{ width: daily != null ? `${Math.min(100, (used / daily) * 100)}%` : "0%" }} /></div>
       <p className="mb-2 text-[11.5px] text-slate-400">
         Last refresh: <b className="text-slate-200">{lane.last_refresh?.status ?? "none"}</b> {ago(lane.last_refresh?.checked_at)}
@@ -60,12 +78,12 @@ function PullAdapter() {
         <table className="tbl">
           <thead><tr><th>Series</th><th>Role</th><th>Pull</th><th>Last close</th><th>Bars</th></tr></thead>
           <tbody>
-            {(lane.series ?? []).map((s: any) => (
-              <tr key={s.series}>
-                <td className="mono">{s.series}</td><td className="text-slate-400">{s.role}</td>
-                <td className="text-slate-400">{s.derived_from ? `built from ${s.derived_from}` : s.cadence_seconds ? `every ${s.cadence_seconds / 60} min` : "each new bar"}</td>
-                <td className="mono">{when(s.latest_close_time)} <span className="text-slate-500">{ago(s.latest_close_time)}</span></td>
-                <td className="mono">{s.candle_count}</td>
+            {(Array.isArray(lane.series) ? lane.series : []).map((s: any, k: number) => (
+              <tr key={s?.series ?? k}>
+                <td className="mono">{s?.series}</td><td className="text-slate-400">{s?.role}</td>
+                <td className="text-slate-400">{s?.series === USDT_SERIES ? <span className="inline-flex items-center gap-1.5">from CoinMarketCap<Hint text={USDT_SOURCE_HINT} /></span> : s?.derived_from ? `built from ${s?.derived_from}` : s?.cadence_seconds ? `every ${s?.cadence_seconds / 60} min` : "each new bar"}</td>
+                <td className="mono">{when(s?.latest_close_time)} <span className="text-slate-500">{ago(s?.latest_close_time)}</span></td>
+                <td className="mono">{s?.candle_count}</td>
               </tr>
             ))}
           </tbody>
@@ -80,12 +98,20 @@ const CALLER: Record<string, string> = { pull_adapter: "Pull adapter (chart)", n
 /**
  * The TradingView quota (owner 2026-11-14): the account refuses the 501st call of the UTC day; on
  * 2026-11-12 and 11-13 it ran out at about 20:00 UTC and the gold chart stood still. Measured counts from
- * the gateway (news worker /health via /api/status), per caller and UTC hour, and whether a news pull
- * is held back for the chart right now.
+ * the gateway (news worker /health via /api/status), per caller and UTC hour. TV6a: news (TV-exit #4) and the
+ * calendar (#5) no longer call TradingView, so the calls are the chart bars (until MT5 is the primary feed, #2) and
+ * the 10-year yield; the news reserve's words show only while the news Worker still names TradingView as its source.
+ * Kept until TV6b.
  */
+export const TV_QUOTA_HINT = "Calls this system made to TradingView today (UTC), from the gateway's own count: the chart bars and the 10-year yield. News and the calendar no longer call it. Calls from outside this system on the same account are not counted.";
+
 function TvQuota() {
   const { status, poll } = useSystemHealth();
-  const ing = status?.ingestion_worker ?? null;
+  return <TvQuotaView ing={status?.ingestion_worker ?? null} poll={poll} />;
+}
+
+/** Pure and null-safe: the quota panel over the news Worker's /health (ingestion_worker of /api/status). */
+export function TvQuotaView({ ing, poll, nowHour = new Date().getUTCHours() }: { ing: any; poll?: Parameters<typeof Panel>[0]["poll"]; nowHour?: number }) {
   const today = ing?.provider_calls?.today ?? null, yesterday = ing?.provider_calls?.yesterday ?? null;
   if (!ing || !today) return null;
   const limit = Number(ing.provider_daily_limit) > 0 ? Number(ing.provider_daily_limit) : null;
@@ -95,16 +121,16 @@ function TvQuota() {
   const tone = ing.provider_cooldown_until ? "fault" : share != null && share >= 0.9 ? "late" : "ok";
   const hours: number[] = Array.isArray(today.by_hour) ? today.by_hour.map((n: any) => Number(n) || 0) : [];
   const peak = Math.max(1, ...hours);
-  const nowHour = new Date().getUTCHours();
+  const newsOnTv = ing?.news_source != null && ing.news_source !== "rss";
   const callers = [...new Set([...Object.keys(today.by_caller ?? {}), ...Object.keys(yesterday?.by_caller ?? {})])];
   const calls = (day: any, k: string) => (day?.by_caller?.[k] ? Number(day.by_caller[k].calls ?? day.by_caller[k]) || 0 : null);
   return (
-    <Panel title="TradingView quota" icon={<Gauge className="h-3.5 w-3.5 text-cyan-300" />} poll={poll} hint="Calls this system made to TradingView today (UTC), from the gateway's own count. Calls from outside this system on the same account are not counted." right={<Badge tone={tone}>{limit ? `${used} / ${limit}` : `${used} calls`}</Badge>}>
+    <Panel title="TradingView quota" icon={<Gauge className="h-3.5 w-3.5 text-cyan-300" />} poll={poll} hint={TV_QUOTA_HINT} right={<Badge tone={tone}>{limit ? `${used} / ${limit}` : `${used} calls`}</Badge>}>
       <div className="mb-2 h-1.5 overflow-hidden rounded-sm bg-white/5"><div className={`h-full ${tone === "fault" ? "bg-fault-fill/70" : tone === "late" ? "bg-late-fill/70" : "bg-ok-fill/60"}`} style={{ width: share != null ? `${Math.min(100, share * 100)}%` : "0%" }} /></div>
       <p className="mb-2 text-[11.5px] text-slate-400">
         {ing.provider_cooldown_until ? <><b className="text-fault">Paused until {when(ing.provider_cooldown_until)}</b> ({ing.provider_cooldown_reason ?? "provider"}) · </> : null}
         {today.quota_exceeded_at ? <>quota ran out {when(today.quota_exceeded_at)} · </> : null}
-        {reserve ? <>chart needs about <b className="text-slate-200">{reserve.chart_need}</b> more today ({reserve.chart_per_hour} an hour){reserve.enabled === false ? " · news reserve off" : reserve.blocked ? <> · <b className="text-late">news held back for the chart</b></> : " · news runs"}</> : "—"}
+        {reserve ? <>chart needs about <b className="text-slate-200">{reserve.chart_need ?? "—"}</b> more today ({reserve.chart_per_hour ?? "—"} an hour){!newsOnTv ? null : reserve.enabled === false ? " · news reserve off" : reserve.blocked ? <> · <b className="text-late">news held back for the chart</b></> : " · news runs"}</> : "—"}
         {yesterday?.total ? <> · yesterday <b className="text-slate-200">{yesterday.total}</b>{yesterday.quota_exceeded_at ? `, ran out ${when(yesterday.quota_exceeded_at)}` : ""}</> : null}
       </p>
       <div className="mb-3 flex h-10 items-end gap-[2px]" aria-label="Calls per UTC hour today">
@@ -129,23 +155,29 @@ function TvQuota() {
 }
 
 /**
- * News without TradingView, in shadow (owner 2026-11-14; docs/RFC_CONTENT_AGENT.md P0): every hour the
- * publishers' RSS feeds and GDELT beside TradingView's news. Nothing reads them yet; this shows whether they
- * work, how much they bring and how they compare. Measured values only (news worker /health via /api/status).
+ * The news sources (owner 2026-11-14 in shadow; the news since TV-exit #4, 2026-11-28): every hour the publishers'
+ * RSS feeds and GDELT are read, and their headlines about gold, oil or the dollar are the hour's news. TV6a: no
+ * TradingView side any more (the run has none, and /api/news/shadow-compare reads no_tv_headlines), so the panel shows
+ * the sources alone. Measured values only (news worker /health `news_shadow` via /api/status).
  */
-function NewsShadow() {
+export const NEWS_SOURCES_HINT = "Publisher RSS feeds and GDELT, read every hour. Their headlines about gold, oil or the dollar are the hour's news.";
+
+function NewsSources() {
   const { status, poll } = useSystemHealth();
-  const shadow = status?.ingestion_worker?.news_shadow ?? null;
+  return <NewsSourcesView shadow={status?.ingestion_worker?.news_shadow ?? null} poll={poll} />;
+}
+
+/** Pure and null-safe: the sources panel over news_shadow { last, today }; nothing before the first run. */
+export function NewsSourcesView({ shadow, poll }: { shadow: any; poll?: Parameters<typeof Panel>[0]["poll"] }) {
   const last = shadow?.last ?? null, today = shadow?.today ?? null;
   if (!last) return null;
   const sources = Object.entries(last.sources ?? {}) as [string, any][];
-  const ok = sources.filter(([, s]) => s.ok).length;
+  const ok = sources.filter(([, s]) => s?.ok).length;
   return (
-    <Panel title="News sources (shadow)" icon={<Newspaper className="h-3.5 w-3.5 text-cyan-300" />} poll={poll} hint="Publisher RSS feeds and GDELT, read every hour beside TradingView's news and compared with it. Nothing reads them yet." right={<Badge tone={ok === sources.length ? "ok" : ok ? "late" : "fault"}>{ok} / {sources.length} working</Badge>}>
+    <Panel title="News sources" icon={<Newspaper className="h-3.5 w-3.5 text-cyan-300" />} poll={poll} hint={NEWS_SOURCES_HINT} right={<Badge tone={ok === sources.length ? "ok" : ok ? "late" : "fault"}>{ok} / {sources.length} working</Badge>}>
       <p className="mb-2 text-[11.5px] text-slate-400">
-        Last hour ({when(last.at)}): <b className="text-slate-200">{last.shadow_recent}</b> headlines here, <b className="text-slate-200">{last.tv_recent}</b> on TradingView, <b className="text-slate-200">{last.overlap}</b> the same story
-        {last.lead_minutes != null ? <> · {last.lead_minutes >= 0 ? `${last.lead_minutes} min earlier here` : `${-last.lead_minutes} min later here`}</> : null}
-        {today ? <> · today {today.runs} runs: {today.shadow_recent} here, {today.tv_recent} on TradingView, {today.overlap} shared</> : null}
+        Last hour ({when(last.at)}): <b className="text-slate-200">{last.shadow_recent ?? "—"}</b> headlines about gold, oil or the dollar
+        {today ? <> · today {today.runs ?? "—"} runs, {today.shadow_recent ?? "—"} headlines</> : null}
       </p>
       <div className="table-wrap">
         <table className="tbl">
@@ -154,9 +186,9 @@ function NewsShadow() {
             {sources.map(([id, s]) => (
               <tr key={id}>
                 <td className="mono">{id}</td>
-                <td className={s.ok ? "text-ok" : s.skipped ? "text-late" : "text-fault"} title={s.consecutive_failures ? `${s.consecutive_failures} runs failed in a row` : undefined}>{s.ok ? "ok" : s.skipped === "backoff" ? "backing off (asked every 6th hour)" : s.error === "rate_limited" ? "rate limited (HTTP 429)" : s.error ?? (s.status ? `HTTP ${s.status}` : "failed")}</td>
-                <td className="mono">{s.items}</td><td className="mono">{s.relevant}</td><td className="mono">{s.last_hour}</td>
-                <td className="mono">{today?.sources?.[id] ? `${today.sources[id].ok_runs} / ${today.sources[id].failed_runs} / ${today.sources[id].skipped_runs ?? 0}` : "—"}</td>
+                <td className={s?.ok ? "text-ok" : s?.skipped ? "text-late" : "text-fault"} title={s?.consecutive_failures ? `${s.consecutive_failures} runs failed in a row` : undefined}>{s?.ok ? "ok" : s?.skipped === "backoff" ? "backing off (asked every 6th hour)" : s?.error === "rate_limited" ? "rate limited (HTTP 429)" : s?.error ?? (s?.status ? `HTTP ${s.status}` : "failed")}</td>
+                <td className="mono">{s?.items ?? "—"}</td><td className="mono">{s?.relevant ?? "—"}</td><td className="mono">{s?.last_hour ?? "—"}</td>
+                <td className="mono">{today?.sources?.[id] ? `${today.sources[id].ok_runs ?? 0} / ${today.sources[id].failed_runs ?? 0} / ${today.sources[id].skipped_runs ?? 0}` : "—"}</td>
               </tr>
             ))}
           </tbody>
@@ -169,7 +201,8 @@ function NewsShadow() {
 /**
  * System status (owner request 2026-11-08): the Worker status, the Model router (MR1, owner 2026-11-28: GET
  * /api/model-router from CL1 PR2, "no data yet" until the AI Worker serves it), the Priority Queue, the pull adapter, the
- * TradingView budget and the news shadow in detail.
+ * quota of the TradingView account (the chart bars and the 10-year yield),
+ * and the sources of the news in detail.
  */
 export default function Status() {
   return (
@@ -179,7 +212,7 @@ export default function Status() {
       <PriorityQueue />
       <PullAdapter />
       <TvQuota />
-      <NewsShadow />
+      <NewsSources />
     </div>
   );
 }
