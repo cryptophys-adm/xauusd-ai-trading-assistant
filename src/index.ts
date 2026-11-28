@@ -325,7 +325,7 @@ import { ownerModeAction, relayModeChanges, modeStatus, modeEvidenceStatus, rang
 import { notifyOwner } from "./owner-notify.mjs";
 import { feedSync, setFeedConnection, clearFeedConnection, feedOverview } from "./feed-bridge.mjs";
 import { corpusStatus, readCorpusBars, readMacroBars, readMt5Calendar, recordBrokerShadow } from "./corpus-oracle.mjs";
-import { feedAt, keyCloseOf, readFeedFallback, setFeedFallback } from "./feed.mjs";
+import { feedAt, feedLabel, keyCloseOf, readFeedFallback, setFeedFallback } from "./feed.mjs";
 import { storeBrokerTrigger } from "./broker-trigger.mjs";
 import { readWeightingReplay } from "./weighting-replay.mjs";
 import { runPendingTimeframeThreads, runTimeframeThread, runShadowJob, readTimeframeThread, tfThreadsEnabled, tfAgentName } from "./timeframe-threads.mjs";
@@ -1265,7 +1265,8 @@ async function ingestLocalCalculation(env: Env, payload: unknown): Promise<{ sta
     values: record.values,
     provenance: record.provenance,
     // The MT5 fallback (docs/RFC_MT5_FALLBACK.md): built on the broker's bars while TradingView was down.
-    ...(record.feed === "mt5_fallback" || (await feedAt(env, keyCloseOf(key) ?? NaN)) === "mt5_fallback" ? { feed: "mt5_fallback" } : {}),
+    // TV-exit #2: or on MT5 as the primary feed ("mt5", "mt5_executor"); src/feed.mjs FEED_LABELS.
+    ...(await (async () => { const own = feedLabel(record.feed); const f = own !== "tradingview" ? own : await feedAt(env, keyCloseOf(key) ?? NaN); return f !== "tradingview" ? { feed: f } : {}; })()),
     received_at: new Date().toISOString()
   };
   // Persist the observed output and identity before queueing reconciliation.
@@ -1537,7 +1538,8 @@ async function ingestM5Context(env: Env, payload: unknown, waitUntil?: (p: Promi
     recentConfirmations.push({ buy_confirmed: p.buy_confirmed === true, sell_confirmed: p.sell_confirmed === true, candle_time: String(p.candle_time) });
   }
   // The MT5 fallback (docs/RFC_MT5_FALLBACK.md): a 5m bar built on the broker's bars says so.
-  const feed = (await feedAt(env, Date.parse(String(p.candle_time)))) === "mt5_fallback" ? "mt5_fallback" : (p.feed === "mt5_fallback" ? "mt5_fallback" : "tradingview");
+  const atFeed = await feedAt(env, Date.parse(String(p.candle_time)));
+  const feed = atFeed !== "tradingview" ? atFeed : feedLabel(p.feed);
   const stored = { ...p, feed, recent_confirmations: recentConfirmations, received_at: new Date().toISOString() };
   await kv.put("context:m5:latest", JSON.stringify(stored), { expirationTtl: 900 });
   // Owner decision 2026-11-08: the 5m trigger is checked at every closed 5m bar, beside the reply.

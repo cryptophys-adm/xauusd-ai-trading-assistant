@@ -35,6 +35,7 @@
 // switch: DECISION_ENGINE = "off" restores the H1 decision for the EA, Telegram and the ledger.
 // The server never sizes a position; prices come only from the key-level plan.
 
+import { feedLabel } from "./feed.mjs";
 import { goldClosedAt, nextGoldChange, SESSIONS, nyHour } from "./market-hours.mjs";
 import { loadStrategyInputs, buildStrategy, planForDirection, zoneLevels, riskChecks, triggerOf, squeezeOf, roomAtrOf, SQUEEZE_RULE, STRATEGY_PARAMS, atr, TP1_MIN_R, tp1KeyZoneMode, entryZoneMode } from "./strategy-engine.mjs";
 import { buildGlobalConclusion } from "./global-conclusion.mjs";
@@ -118,6 +119,11 @@ export const SWEEP_AFTER_MS = 4 * 60_000;
 export const DECISION_LATEST_KEY = "decision-engine:latest";
 /** The caution of a decision made on the MT5 fallback feed (docs/RFC_MT5_FALLBACK.md). */
 export const MT5_FALLBACK_CAUTION = "Market data comes from the broker's MT5 bars because TradingView sends no bars (its quota used up, a pause or an outage); the dollar index is computed from the broker's currency pairs, and news, the 10-year yield and the USDT market cap are stale.";
+/**
+ * TV-exit #2 (the orchestrator, 2026-11-28): the caution of a decision made while MT5 is the primary feed but the feed
+ * bridge is stale, so the executor's own broker serves (another venue; its basis to the feed was about -0.17).
+ */
+export const MT5_EXECUTOR_CAUTION = "Market data comes from the executor's own broker because the feed bridge's bars are stale; that broker is another venue, so its prices sit a little apart from the usual feed, and levels built on them may be off by that gap.";
 export const TRADING_MODE_KEY = "trading:mode";
 /** Runtime trading mode: env first, then KV (UI selector), default intraday. */
 export async function tradingMode(env) {
@@ -1300,7 +1306,9 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   const guards = { long: guardrailsFor(1, { cards, quorum, strategy, inputs: withMarket, macro, now, env: effectiveEnv, roomCorridors }), short: guardrailsFor(-1, { cards, quorum, strategy, inputs: withMarket, macro, now, env: effectiveEnv, roomCorridors }) };
   // MT5 fallback (owner 2026-11-11: trade as usual): the decision stands on the broker's bars while
   // TradingView is down; news and the macro series are stale, which the council should weigh.
-  if (inputs?.m5Feed === "mt5_fallback") for (const g of [guards.long, guards.short]) g.cautions = [...g.cautions, MT5_FALLBACK_CAUTION];
+  // TV-exit #2: no caution on "mt5" (the feed bridge serves, the usual venue); the degraded "mt5_executor" says so.
+  const feedCaution = inputs?.m5Feed === "mt5_fallback" ? MT5_FALLBACK_CAUTION : inputs?.m5Feed === "mt5_executor" ? MT5_EXECUTOR_CAUTION : null;
+  if (feedCaution) for (const g of [guards.long, guards.short]) g.cautions = [...g.cautions, feedCaution];
   // Z2b: the execution copies, made here after the consensus, the agents' confidence inputs and the quorum (they read
   // `plans` as they are); the guardrails' own plan was aimed in guardrailsFor. Inert: the plans themselves.
   const aimed = (dir, g) => aimedAgentPlans(dir > 0 ? plans.long : plans.short, dir, { strategy, aim: g.zone_aim ?? null, keyZone, passes });
@@ -1653,7 +1661,7 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     // nothing reads it for a decision. Absent when it cannot be measured (fewer than 16 closed 15m bars).
     ...(atrRangeRatio(inputs.m15Bars, barClose) != null ? { atr_range_ratio: atrRangeRatio(inputs.m15Bars, barClose) } : {}),
     // The price feed the decision stood on: TradingView, or the broker's bars (MT5 fallback).
-    feed: inputs?.m5Feed === "mt5_fallback" ? "mt5_fallback" : "tradingview",
+    feed: feedLabel(inputs?.m5Feed),
     // EZ1b: the entry zone's switch at this decision ("edge": Omega may rest a limit at the zone's near edge), only
     // when the zone is on; the signal carries it to Omega and v4 replays it from here.
     ...(entryZoneMode(env) === "edge" && isNum(d.trade?.entry_low) ? { entry_zone_mode: "edge" } : {}),
@@ -1829,7 +1837,7 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
       barClose: closeIso, witnesses: assessment.cards, quorum: assessment.quorum,
       guardrails: { long: { allowed: assessment.guards.long.allowed, checks: assessment.guards.long.checks, entry_trigger: assessment.guards.long.entry_trigger ?? null }, short: { allowed: assessment.guards.short.allowed, checks: assessment.guards.short.checks, entry_trigger: assessment.guards.short.entry_trigger ?? null } },
       structure: marketStructure({ h4Bars: inputs.h4Bars ?? [], h1Bars: inputs.h1Bars ?? [], m15Bars: inputs.m15Bars ?? [] }),
-      context, feed: inputs.m5Feed === "mt5_fallback" ? "mt5_fallback" : "tradingview", tradingMode: modeThresholds(env?.TRADING_MODE, env?.COUNCIL_KNOBS).mode
+      context, feed: feedLabel(inputs.m5Feed), tradingMode: modeThresholds(env?.TRADING_MODE, env?.COUNCIL_KNOBS).mode
     });
     if (advice) context.model = advice;
     // B15: the council reads lens B's LIQUIDITY card beside the witnesses (counts: false); every gate keeps assessment.cards.

@@ -64,6 +64,15 @@ export const SERIES = Object.freeze([
   { key: "OANDA:XAGUSD|4h", symbol: "OANDA:XAGUSD", interval: "4h", timeframe: "H4", seconds: 14400, retain: 500, role: "context" }
 ]);
 
+/**
+ * TV-exit #2 (src/mt5-fallback.mjs feedPrimary): the series the broker stands in for when FEED_PRIMARY is "mt5"; they
+ * are never asked of TradingView then (no pull, no heal). USDT and US10Y stay on TradingView.
+ */
+export const MT5_PRIMARY_KEYS = Object.freeze(new Set([
+  "OANDA:XAUUSD|1m", "OANDA:XAUUSD|5m", "OANDA:XAUUSD|15m", "OANDA:XAUUSD|1h", "OANDA:XAUUSD|4h", "OANDA:XAUUSD|1D", "OANDA:XAUUSD|1W",
+  "TVC:USOIL|5m", "TVC:USOIL|15m", "TVC:USOIL|1h", "TVC:DXY|4h", "OANDA:XAGUSD|4h"
+]));
+
 const asString = (value) => (typeof value === "string" ? value : "");
 const finite = (x) => typeof x === "number" && Number.isFinite(x);
 
@@ -395,11 +404,13 @@ async function refreshCycle(env, { now, force }) {
     budgetPeek = { used, daily: dailyBudget(env, now) };
   }
   const sourceIndex = (spec) => SERIES.findIndex((s) => s.key === spec.derived_from);
+  const mt5Primary = String(env?.FEED_PRIMARY ?? "").trim().toLowerCase() === "mt5" ? MT5_PRIMARY_KEYS : new Set();
   const planned = [];
   SERIES.forEach((spec, index) => {
     let plan;
-    // QB1 O3: a broker-built series is never asked of TradingView.
-    if (spec.broker) return;
+    // QB1 O3: a broker-built series is never asked of TradingView; TV-exit #2: nor, under FEED_PRIMARY "mt5", the
+    // series MT5 stands in for (src/mt5-fallback.mjs MT5_PRIMARY_KEYS).
+    if (spec.broker || mt5Primary.has(spec.key)) return;
     if (spec.derived_from) {
       // Derived locally unless its cache is empty or the cached source no longer reaches
       // back to its first missing bar: then one native pull bootstraps or fills the gap.
@@ -542,6 +553,14 @@ function frame(record, spec) {
  * Assembles the engine input bundle from the per-series caches, or from `known` (the records a
  * refresh just left, in SERIES order) without reading KV again.
  */
+/** Pure: the bundle's feed label from the 1m record's mark (the AI Worker's src/feed.mjs FEED_LABELS). */
+export function feedOfRecord(m1) {
+  const f = m1?.fallback;
+  if (!f) return "tradingview";
+  if (f.primary === "mt5") return f.feed === true ? "mt5" : "mt5_executor";
+  return "mt5_fallback";
+}
+
 export async function buildBundle(env, now = Date.now(), known = null) {
   const kv = env.MARKET_DATA_CACHE;
   const records = Array.isArray(known) && known.length === SERIES.length ? known : await Promise.all(SERIES.map((spec) => readSeries(kv, spec)));
@@ -567,7 +586,8 @@ export async function buildBundle(env, now = Date.now(), known = null) {
     fetched_at: fetchedTimes.length ? new Date(Math.max(...fetchedTimes)).toISOString() : null,
     assembled_at: new Date(now).toISOString(),
     // The MT5 fallback (src/mt5-fallback.mjs): the chart source holds the broker's bars while TradingView is down.
-    feed: records[SERIES.findIndex((s) => s.key === `${CANONICAL_SYMBOL}|1m`)]?.fallback ? "mt5_fallback" : "tradingview",
+    // TV-exit #2: "mt5" while MT5 is the primary feed and the feed bridge serves, "mt5_executor" when the executor's broker does.
+    feed: feedOfRecord(records[SERIES.findIndex((s) => s.key === `${CANONICAL_SYMBOL}|1m`)]),
     latest_closed_m5_close_time: m5.at(-1)?.close_time || null,
     volume_available: m5.length > 0 && m5.every((c) => c.volume !== null),
     timeframes,

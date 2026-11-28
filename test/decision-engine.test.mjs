@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import {
   witnessCards, quorumOf, guardrailsFor, tradeFor, validateCouncil, decide, assess, buildDecisionRecord, councilEvidence, councilMessages,
   runDecisionEngine, runPendingDecision, readLatestDecision, readDecisions, decisionKeyFor, keyCloseMs, notifyDecision, decisionMessage,
-  resetDecisionSchemaCacheForTests, decisionEngineEnabled, WITNESS_WEIGHTS, DECISION_LATEST_KEY, askCouncil, COUNCIL_MAX_TOKENS, heartbeatMinutes, MT5_FALLBACK_CAUTION
+  resetDecisionSchemaCacheForTests, decisionEngineEnabled, WITNESS_WEIGHTS, DECISION_LATEST_KEY, askCouncil, COUNCIL_MAX_TOKENS, heartbeatMinutes, MT5_FALLBACK_CAUTION, MT5_EXECUTOR_CAUTION
 } from "../src/decision-engine.mjs";
 import { sessionAt, regimeOf, macroDriversOf, sentimentOf, contextCautions, marketContextOf } from "../src/decision-engine.mjs";
 import { eaSignalFromDecision } from "../src/ea-signal.mjs";
@@ -466,6 +466,22 @@ test("the MT5 fallback (owner 2026-11-11: trade as usual): the same guardrails, 
   assert.equal(r.feed, "mt5_fallback");
   assert.equal(r.cautions.filter((c) => c === MT5_FALLBACK_CAUTION).length, 1);
   assert.doesNotMatch(MT5_FALLBACK_CAUTION, /\d{3,}|\d\.\d/, "no price in the caution");
+});
+
+test("TV-exit #2: MT5 as the primary feed: no caution while the feed bridge serves, a truthful one when the executor's broker does", () => {
+  for (const [feed, caution] of [["mt5", null], ["mt5_executor", MT5_EXECUTOR_CAUTION]]) {
+    const loaded = loadedOf({ loaded: { inputs: { calendar: { events: [] }, m5Feed: feed } } });
+    const a = assess(loaded, { now: NOW });
+    assert.equal(a.guards.long.allowed, true, `${feed}: no extra gate`);
+    for (const g of [a.guards.long, a.guards.short]) {
+      assert.ok(!g.cautions.includes(MT5_FALLBACK_CAUTION), `${feed}: never the "TradingView sends no bars" caution`);
+      assert.equal(g.cautions.includes(MT5_EXECUTOR_CAUTION), caution !== null, feed);
+    }
+    const r = buildDecisionRecord({ key: "k", barClose: CLOSE, loaded, assessment: a, now: NOW });
+    assert.equal(r.feed, feed, "the record keeps the feed label");
+  }
+  assert.doesNotMatch(MT5_EXECUTOR_CAUTION, /\d/, "no number in the caution");
+  assert.equal(buildDecisionRecord({ key: "k", barClose: CLOSE, loaded: loadedOf({ loaded: { inputs: { calendar: { events: [] }, m5Feed: "made-up" } } }), now: NOW }).feed, "tradingview");
 });
 
 test("setTradingMode: a person sets the stored mode; a server-pinned mode refuses rather than silently ignoring (owner 2026-11-13)", async () => {

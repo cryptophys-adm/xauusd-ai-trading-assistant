@@ -41,10 +41,26 @@ export async function fallbackLastBar(env) {
   } catch { return null; }
 }
 
-/** "mt5_fallback" when a candle closing at `closeMs` was built on the broker's bars, else "tradingview". */
+/**
+ * The feed labels (TV-exit #2): "tradingview"; "mt5_fallback" (the broker's bars while TradingView is down); "mt5" (MT5 is
+ * the primary feed, FEED_PRIMARY "mt5" in the pull adapter, and the feed bridge's bars serve); "mt5_executor" (MT5 is the
+ * primary feed but the feed bridge is stale, so the executor's own broker serves, another venue: the degraded case).
+ */
+export const FEED_LABELS = Object.freeze(["tradingview", "mt5_fallback", "mt5", "mt5_executor"]);
+/** Pure: a known feed label, else "tradingview". */
+export function feedLabel(x) {
+  return FEED_LABELS.includes(x) ? x : "tradingview";
+}
+
+/** The feed a candle closing at `closeMs` was built on: see FEED_LABELS. Never throws. */
 export async function feedAt(env, closeMs) {
-  const since = await fallbackSinceMs(env);
-  return since !== null && Number.isFinite(closeMs) && closeMs > since ? "mt5_fallback" : "tradingview";
+  try {
+    const r = JSON.parse((await env?.SIGNAL_CACHE?.get?.(M1_KEY)) || "null");
+    const since = Number(r?.fallback?.since_sec) * 1000;
+    if (!Number.isFinite(since) || !Number.isFinite(closeMs) || closeMs <= since) return "tradingview";
+    if (r.fallback.primary === "mt5") return r.fallback.feed === true ? "mt5" : "mt5_executor";
+    return "mt5_fallback";
+  } catch { return "tradingview"; }
 }
 
 // ---------------------------------------------------------------- the owner's switch (2026-11-11)

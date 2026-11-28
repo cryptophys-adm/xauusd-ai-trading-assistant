@@ -18,6 +18,7 @@
 // Advisory only: no orders, no position size, no broker. The H1 chain stays one input (its
 // decision is the 1H Desk's view inside the 1H room) and is reported beside the engine's decision.
 import { readTimeframeThread } from "./timeframe-threads.mjs";
+import { feedLabel } from "./feed.mjs";
 import { readWarRoom } from "./war-room.mjs";
 import { readNewsDaily } from "./news-daily.mjs";
 import { loadHudSnapshot } from "./hud-store.mjs";
@@ -566,7 +567,7 @@ export async function liveM5Inputs(env, { now = Date.now(), context = null } = {
     price: isNum(last?.c) ? last.c : null,
     order_imbalance: orderImbalance(ctx),
     // The MT5 fallback (docs/RFC_MT5_FALLBACK.md): this 5m bar came from the broker while TradingView was down.
-    feed: ctx.feed === "mt5_fallback" ? "mt5_fallback" : "tradingview"
+    feed: feedLabel(ctx.feed)
   };
 }
 
