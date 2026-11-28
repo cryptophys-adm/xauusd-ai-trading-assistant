@@ -1,0 +1,42 @@
+{
+  "open": [
+    {
+      "alert_key": "war_room_stale",
+      "kind": "war_room_stale",
+      "status": "open",
+      "subject": "The Live War Room 15m has not met since it was enabled while 5m bars keep closing",
+      "opened_at": "2026-12-01T19:00:00.000Z",
+      "resolved_at": null,
+      "reported": null
+    },
+    {
+      "alert_key": "usdt_series_stale",
+      "kind": "usdt_series_stale",
+      "status": "open",
+      "subject": "The USDT market cap's 4h series stopped: its last bar (CoinMarketCap) closed 08:00 UTC. The macro kinematics, News Daily's context and the drivers card read an old value; check the CoinMarketCap sampler and the pull adapter's append.",
+      "opened_at": "2026-12-01T19:00:00.000Z",
+      "resolved_at": null,
+      "reported": null
+    },
+    {
+      "alert_key": "calendar_value_missing:2026-12-01T15:00:jolts-job-openings",
+      "kind": "calendar_value_missing",
+      "status": "open",
+      "subject": "No released value for JOLTS Job Openings (USD, high impact, 2026-12-01 15:00 UTC) after 4 hours: neither the MQL5 calendar nor the official sources (BLS, FRED) gave it; the Calendar Agent and the CALENDAR witness read no surprise for it.",
+      "opened_at": "2026-12-01T19:00:00.000Z",
+      "resolved_at": null,
+      "reported": null
+    }
+  ],
+  "resolved_24h": [
+    {
+      "alert_key": "market_data_fallback",
+      "kind": "market_data_fallback",
+      "status": "resolved",
+      "subject": "Market data from the broker's MT5 bars (anybroker-demo XAUUSD.M) since 2026-12-01 17:00 UTC: TradingView sends no new bars. Rooms and decisions run on the broker's price (silver, oil and the dollar index too when the broker sends them); the 10-year yield waits.",
+      "opened_at": "2026-12-01T18:00:00.000Z",
+      "resolved_at": "2026-12-01T19:00:00.000Z",
+      "reported": null
+    }
+  ]
+}

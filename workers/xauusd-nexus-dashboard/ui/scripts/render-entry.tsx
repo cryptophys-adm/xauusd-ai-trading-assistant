@@ -5,7 +5,9 @@
 // (Track C) adds its view and its test/fixtures/nexus-intel/*.json here (C2: the Liquidity page's LiquidityView; C3: the
 // Chart patterns page's PatternsView; ZN1: the Zones page's ZonesView over test/fixtures/nexus-zones/*.json; C4: the
 // Opening range page's OrbView over orb*.json; MR1: System status's Model router card over test/fixtures/nexus-mr1/*.json,
-// the seed's answers from CL1 PR2's real readModelRouter: test/support/nexus-mr1-seed.mjs).
+// the seed's answers from CL1 PR2's real readModelRouter: test/support/nexus-mr1-seed.mjs; TV6a: System status's lane
+// tiles, pull adapter, quota and news sources, the Calendar and the Priority Queue over test/fixtures/nexus-tv6a/*.json,
+// the answers of test/support/nexus-tv6a-seed.mjs over the real code after TV-exit #3..#6).
 import { createElement, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import lens from "../../../../test/fixtures/nexus-intel/lens.json";
@@ -133,6 +135,14 @@ import mr1Bad from "../../../../test/fixtures/nexus-mr1/http-502.json";
 import { ModelRouterPanel } from "../src/components/ModelRouterCard";
 import { routerStateOf, type GroupKey } from "../src/lib/modelRouter";
 import { localNow } from "../src/lib/pollState";
+import tv6aStatus from "../../../../test/fixtures/nexus-tv6a/status.json";
+import tv6aCalendar from "../../../../test/fixtures/nexus-tv6a/calendar.json";
+import tv6aLane from "../../../../test/fixtures/nexus-tv6a/local-lane.json";
+import tv6aAlerts from "../../../../test/fixtures/nexus-tv6a/health-alerts.json";
+import { HealthTiles, NEWS_SOURCES_HINT, NewsSourcesView, PullAdapterView, TV_QUOTA_HINT, TvQuotaView, USDT_SOURCE_HINT } from "../src/pages/Status";
+import { CalendarView, MT5_ACTUAL_HINT, NO_VALUE_HINT } from "../src/pages/Calendar";
+import { PriorityQueueView } from "../src/components/PriorityQueue";
+import { healthItems } from "../src/lib/health";
 import { councilOpinionTarget, councilOptionsTarget, emptyDraft, engineTarget, errorOf, gateOf, replyOf, roomConclusionTarget, roomMessageTarget, strategyVerdictTarget, type Draft, type Target } from "../src/lib/corrections";
 
 export type Entry = {
@@ -740,6 +750,42 @@ export const MR1_VIEWS: Entry[] = [
   { name: "Mr1Loading", View: () => <ModelRouterPanel state={routerStateOf({ answer: null, error: null })} poll={mr1Poll({ data: null, loading: true, lastOk: null })} />, fixture: mr1Healthy, shows: ["animate-pulse"], hides: ["no data yet"] }
 ];
 
+/**
+ * TV6a (TV-exit texts, 2026-11-28): the panels whose words changed after TV-exit #3..#6, over the seed's answers
+ * (test/support/nexus-tv6a-seed.mjs). The clock is the seed's (Tuesday 2026-12-01 19:00 UTC, gold trading). Their shows
+ * and hides pin the new words: the news provider from /health ("—" without it), no TradingView side on the news sources,
+ * the quota's calls as the chart bars and the 10-year yield, the calendar's actual_source chip, CoinMarketCap for USDT and
+ * the two new alert kinds.
+ */
+export const TV6A_NOW = Date.parse("2026-12-01T19:00:00Z");
+const tv6aPoll = (data: unknown): Poll => mr1Poll({ data, intervalMs: 300_000 });
+const NO_PROVIDER = merged(tv6aStatus, { ingestion_worker: { provider: null } });
+const NEWS_ON_TV = merged(tv6aStatus, { ingestion_worker: { news_source: "tradingview", chart_reserve: { blocked: true } } });
+export const TV6A_VIEWS: Entry[] = [
+  { name: "Tv6aHealthTiles", View: ({ d }) => <HealthTiles items={healthItems(d, tv6aLane, TV6A_NOW)} />, fixture: tv6aStatus,
+    shows: ["provider RSS/GDELT · last hourly pull ok", "authorized: the chart bars and the 10-year yield", "189 of 480 calls today (UTC): the chart bars and the 10-year yield"],
+    hides: ["the news and the bars stop", "provider —"] },
+  { name: "Tv6aHealthTilesNoProvider", View: ({ d }) => <HealthTiles items={healthItems(d, null, TV6A_NOW)} />, fixture: NO_PROVIDER, shows: ["provider — · last hourly pull ok"], hides: ["RSS/GDELT", "TradingView MCP ·"] },
+  { name: "Tv6aNewsSources", View: ({ d }) => <NewsSourcesView shadow={d?.ingestion_worker?.news_shadow} />, fixture: tv6aStatus,
+    shows: [">News sources<", esc(NEWS_SOURCES_HINT), "<b class=\"text-slate-200\">5</b> headlines about gold, oil or the dollar", "today 1 runs, 5 headlines", "7 / 9 working", "rate limited (HTTP 429)", "HTTP 503"],
+    hides: ["TradingView", "(shadow)", "the same story", "headlines here", "shared"] },
+  { name: "Tv6aTvQuota", View: ({ d }) => <TvQuotaView ing={d?.ingestion_worker} nowHour={19} />, fixture: tv6aStatus,
+    shows: ["TradingView quota", esc(TV_QUOTA_HINT), "189 / 500", "chart needs about <b class=\"text-slate-200\">50</b> more today (10 an hour)", "Pull adapter (chart)", "News, scheduled"],
+    hides: ["news runs", "news held back", "news reserve off"] },
+  { name: "Tv6aTvQuotaNewsOnTv", View: ({ d }) => <TvQuotaView ing={d?.ingestion_worker} nowHour={19} />, fixture: NEWS_ON_TV, shows: ["news held back for the chart"] },
+  { name: "Tv6aPullAdapter", View: ({ d }) => <PullAdapterView lane={d} />, fixture: tv6aLane,
+    shows: ["CRYPTOCAP:USDT|4h", "from CoinMarketCap", esc(USDT_SOURCE_HINT), "TVC:US10Y|4h", "189/480 calls today"], hides: ["TradingView"] },
+  { name: "Tv6aCalendar", View: ({ d }) => <CalendarView v={d} poll={tv6aPoll(d)} now={TV6A_NOW} />, fixture: tv6aCalendar,
+    shows: [">mt5<", esc(MT5_ACTUAL_HINT), esc(NO_VALUE_HINT), "Core PCE Price Index m/m", "ISM Manufacturing PMI", "JOLTS Job Openings", "Personal Income m/m", "actual 0.3"],
+    hides: ["TradingView"] },
+  { name: "Tv6aCalendarAll", View: ({ d }) => <CalendarView v={d} poll={tv6aPoll(d)} now={TV6A_NOW} all />, fixture: tv6aCalendar, shows: ["German Prelim CPI m/m", "Building Permits", ">mt5<"] },
+  { name: "Tv6aCalendarNoSource", View: ({ d }) => <CalendarView v={d} poll={tv6aPoll(d)} now={TV6A_NOW} />, fixture: merged(tv6aCalendar, { actual_source: null }), hides: [">mt5<", esc(MT5_ACTUAL_HINT)] },
+  { name: "Tv6aPriorityQueue", View: ({ d }) => <PriorityQueueView data={d} />, fixture: tv6aAlerts,
+    shows: [">USDT series stale<", ">Calendar value missing<", 'data-kind="usdt_series_stale" data-tone="late"', 'data-kind="calendar_value_missing" data-tone="late"', 'data-kind="war_room_stale" data-tone="fault"', "Resolved in the last 24 hours (1)"],
+    hides: ['data-kind="calendar_value_missing" data-tone="fault"', 'data-kind="usdt_series_stale" data-tone="fault"'] },
+  { name: "Tv6aPriorityQueueEmpty", View: ({ d }) => <PriorityQueueView data={d} />, fixture: { open: [], resolved_24h: [] }, shows: ["No open items. The system is nominal."] }
+];
+
 export const VIEWS: Entry[] = [
   {
     name: "ZonesHeld", View: ({ d }) => <ZonesView d={d} switches={zonesSwitches} />, fixture: zonesHeld,
@@ -969,7 +1015,8 @@ export const VIEWS: Entry[] = [
   ...OS1_VIEWS,
   ...H3F_VIEWS,
   ...CF2_VIEWS,
-  ...MR1_VIEWS
+  ...MR1_VIEWS,
+  ...TV6A_VIEWS
 ];
 
 /**

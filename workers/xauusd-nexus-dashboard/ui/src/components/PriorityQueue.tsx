@@ -3,16 +3,23 @@ import { Dot, Skeleton } from "./ui";
 import { get } from "../lib/api";
 import { usePoll } from "../lib/usePoll";
 import { ago } from "../lib/format";
+import { alertLabel, alertTone } from "../lib/healthAlerts";
 
 /**
  * Priority Queue (same panel as the Cerebrum Console): the open health alerts of the XAUUSD system
- * (input bar mismatch, missing local record, room without conclusion, rate limit,
- * stale News Daily or War Room), and those resolved in the last 24 hours.
+ * (input bar mismatch, missing local record, room without conclusion, rate limit, stale News Daily or War Room,
+ * and since TV-exit #6 a stopped USDT series or a release without its value), and those resolved in the last 24 hours.
+ * Tones from lib/healthAlerts.ts: a stopped War Room is a fault, every other alert late.
  */
 export default function PriorityQueue() {
   const { data, loading, error } = usePoll(() => get("/api/health/alerts"), 60_000);
-  const open: any[] = (data as any)?.open ?? [];
-  const resolved: any[] = (data as any)?.resolved_24h ?? [];
+  return <PriorityQueueView data={data} loading={loading} error={error} />;
+}
+
+/** Pure and null-safe: the queue over one /api/health/alerts body (scripts/render-entry.tsx renders it). */
+export function PriorityQueueView({ data, loading = false, error = null }: { data: any; loading?: boolean; error?: string | null }) {
+  const open: any[] = Array.isArray(data?.open) ? data.open : [];
+  const resolved: any[] = Array.isArray(data?.resolved_24h) ? data.resolved_24h : [];
   return (
     <div className="glass p-4">
       <div className="panel-title mb-3 flex items-center justify-between">
@@ -25,16 +32,23 @@ export default function PriorityQueue() {
         <div className="space-y-2 text-[12.5px]">
           {open.length === 0 ? (
             <div className="glass-inner flex items-start gap-2.5 px-3 py-2 text-slate-300"><span className="mt-1.5"><Dot tone="ok" /></span><span>No open items. The system is nominal.</span></div>
-          ) : open.map((a) => (
-            <div key={a.alert_key} className="glass-inner flex items-start gap-2.5 px-3 py-2 text-slate-200">
-              <span className="mt-1.5"><Dot tone={a.kind === "war_room_stale" ? "fault" : "late"} pulse /></span>
-              <span className="flex-1">{a.subject}<span className="mt-0.5 block text-[10px] text-slate-500">since {ago(a.opened_at)}{a.reported ? ` · reported (${a.reported})` : ""}</span></span>
-            </div>
-          ))}
+          ) : open.map((a, i) => {
+            const label = alertLabel(a?.kind);
+            return (
+              <div key={a?.alert_key ?? i} className="glass-inner flex items-start gap-2.5 px-3 py-2 text-slate-200" data-kind={typeof a?.kind === "string" ? a.kind : ""} data-tone={alertTone(a?.kind)}>
+                <span className="mt-1.5"><Dot tone={alertTone(a?.kind)} pulse /></span>
+                <span className="min-w-0 flex-1">
+                  {label ? <span className="mb-0.5 block text-[10.5px] text-late">{label}</span> : null}
+                  {a?.subject ?? "—"}
+                  <span className="mt-0.5 block text-[10px] text-slate-500">since {ago(a?.opened_at)}{a?.reported ? ` · reported (${a.reported})` : ""}</span>
+                </span>
+              </div>
+            );
+          })}
           {!!resolved.length && (
             <details className="text-[11px] text-slate-500">
               <summary className="cursor-pointer select-none">Resolved in the last 24 hours ({resolved.length})</summary>
-              <div className="mt-1.5 space-y-1">{resolved.map((a) => <div key={a.alert_key} className="flex gap-2"><Dot tone="off" /><span>{a.subject} · {ago(a.resolved_at)}</span></div>)}</div>
+              <div className="mt-1.5 space-y-1">{resolved.map((a, i) => <div key={a?.alert_key ?? i} className="flex gap-2"><Dot tone="off" /><span>{a?.subject ?? "—"} · {ago(a?.resolved_at)}</span></div>)}</div>
             </details>
           )}
         </div>
