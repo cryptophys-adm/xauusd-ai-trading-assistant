@@ -462,5 +462,5 @@ test("F1: the feed sync takes only the feed's own service token, never the execu
   assert.equal((await feed({ common_name: FEED_ID }, env, "/api/bridge/sync")).status, 403, "the feed's token never reaches the executor's sync");
   const ok = await feed({ common_name: FEED_ID }, env);
   assert.equal(ok.status, 200);
-  assert.deepEqual(calls.at(-1), { bridgeId: "oanda", state: { connected: true }, publicKey: "AAAA", kid: "0123456789abcdef", bridgeVersion: "1.8.0", corpus: null }, "only these fields are forwarded (no intents, no results)");
+  assert.deepEqual(calls.at(-1), { bridgeId: "oanda", state: { connected: true }, publicKey: "AAAA", kid: "0123456789abcdef", bridgeVersion: "1.8.0", corpus: null, corpusMacro: null }, "only these fields are forwarded (no intents, no results)");
 });
