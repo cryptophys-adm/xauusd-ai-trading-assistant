@@ -7,25 +7,30 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { generateKeyPairSync, createHash } from "node:crypto";
 import { feedSync, setFeedConnection, feedOverview, resetFeedSchemaForTests } from "../src/feed-bridge.mjs";
-import { readMacroBars, readCorpusBars, ingestCorpus, ingestFeedCorpusMacro, validateFeedCorpusMacro, resetCorpusSchemaCacheForTests, FEED_FRESH_MS, FEED_KEEP_MS, CORPUS_KEEP_MS } from "../src/corpus-oracle.mjs";
+import { readMacroBars, readCorpusBars, ingestCorpus, ingestFeedCorpusMacro, validateFeedCorpusMacro, capMacroSeries, resetCorpusSchemaCacheForTests, FEED_FRESH_MS, FEED_KEEP_MS, CORPUS_KEEP_MS, FEED_MACRO_BARS_PER_SYNC, CORPUS_MAX_BARS_PER_SYNC } from "../src/corpus-oracle.mjs";
 import { resetOmegaBrokerSchemaForTests } from "../src/omega-broker.mjs";
 import { buildEnvelope } from "../workers/xauusd-omega/public/omega-crypto.js";
 
+// `queries` counts what D1 counts against its per-invocation limit: each run/first/all, and a batch as one.
 function d1() {
   const db = new DatabaseSync(":memory:");
-  return {
+  const api = {
     raw: db,
+    queries: 0,
     prepare(sql) {
       let params = [];
       const stmt = {
         bind(...args) { params = args.map((v) => (v === undefined ? null : v)); return stmt; },
-        async run() { const r = db.prepare(sql).run(...params); return { meta: { changes: Number(r.changes) } }; },
-        async first() { return db.prepare(sql).get(...params) ?? null; },
-        async all() { return { results: db.prepare(sql).all(...params) }; }
+        exec() { const r = db.prepare(sql).run(...params); return { meta: { changes: Number(r.changes) } }; },
+        async run() { api.queries += 1; return stmt.exec(); },
+        async first() { api.queries += 1; return db.prepare(sql).get(...params) ?? null; },
+        async all() { api.queries += 1; return { results: db.prepare(sql).all(...params) }; }
       };
       return stmt;
-    }
+    },
+    async batch(stmts) { api.queries += 1; return stmts.map((st) => st.exec()); }
   };
+  return api;
 }
 function env() { resetFeedSchemaForTests(); resetCorpusSchemaCacheForTests(); resetOmegaBrokerSchemaForTests(); return { DB: d1(), CORPUS_ORACLE_MODE: "shadow", OMEGA_ENGINE_ENABLED: "true" }; }
 
@@ -156,4 +161,30 @@ test("FM-5. retention: a feed's sources are kept 30 days (pruned by the feed's o
   assert.equal(count("mt5:feedbroker-demo:XAUUSD"), 1, "the feed's gold: the 31-day bar pruned, the 20-day bar kept");
   assert.equal(count("mt5macro:feedbroker-demo:XAGUSD"), 1, "the feed's macro: the same");
   assert.deepEqual(await ingestFeedCorpusMacro({ ...e, CORPUS_ORACLE_MODE: "off" }, null, { bridgeId: "oanda" }), { mode: "off", cursors: null });
+});
+
+test("FM-6. one sync's D1 queries stay bounded: 7 full macro series plus a full gold corpus, capped round-robin, one batch per series", async () => {
+  assert.equal(FEED_MACRO_BARS_PER_SYNC, 600);
+  const capped = capMacroSeries([{ bars: [1, 2, 3, 4, 5] }, { bars: [1] }, { bars: [1, 2, 3] }], 6);
+  assert.deepEqual(capped.map((x) => [x.bars, x.deferred]), [[[1, 2, 3], 2], [[1], 0], [[1, 2], 1]], "round-robin, each series' oldest bars first");
+  const e = env();
+  await connected(e);
+  await sync(e); // the schemas and the first cursors, before the measured sync
+  const n = CORPUS_MAX_BARS_PER_SYNC;
+  const from = NOW - n * MIN;
+  const bases = ["XAGUSD", "USOIL", "EURUSD", "GBPUSD", "USDJPY", "USDCAD", "USDCHF"];
+  const before = e.DB.queries;
+  const r = await sync(e, { corpus: gold(from, n), corpusMacro: macroOf(SERVER, bases.map((b, i) => series(b, from, n, 1 + i))) });
+  const used = e.DB.queries - before;
+  // Pinned ceiling: the gold corpus's per-bar inserts (240) plus a fixed handful per macro series. D1 allows 1,000.
+  assert.ok(used <= 320, `one sync used ${used} D1 queries`);
+  assert.equal(r.corpus_cursor_ms, from + (n - 1) * MIN, "the gold corpus is stored whole");
+  const per = Math.floor(FEED_MACRO_BARS_PER_SYNC / bases.length); // 85, and 5 bases one more
+  assert.equal(rows(e, "SELECT COUNT(*) AS n FROM corpus_bars WHERE source LIKE 'mt5macro:%'")[0].n, FEED_MACRO_BARS_PER_SYNC);
+  for (const [i, b] of bases.entries()) assert.equal(r.corpus_macro_cursors[b], from + (per + (i < FEED_MACRO_BARS_PER_SYNC % bases.length ? 1 : 0) - 1) * MIN, `${b} advanced`);
+  // The bridge sends the rest after the cursors: the next sync stores the next round.
+  const rest = bases.map((b, i) => ({ ...series(b, from, n, 1 + i), bars: series(b, from, n, 1 + i).bars.filter((x) => x[0] > r.corpus_macro_cursors[b]) }));
+  const r2 = await sync(e, { corpusMacro: macroOf(SERVER, rest) }, NOW + 1000);
+  assert.equal(rows(e, "SELECT COUNT(*) AS n FROM corpus_bars WHERE source LIKE 'mt5macro:%'")[0].n, 2 * FEED_MACRO_BARS_PER_SYNC);
+  assert.ok(bases.every((b) => r2.corpus_macro_cursors[b] > r.corpus_macro_cursors[b]));
 });

@@ -17,6 +17,8 @@ export const MACRO_BASES: readonly string[];
 export function macroSource(server: unknown, base: string): string;
 export function validateCorpusMacro(payload: any, options?: { executor?: any; connection?: any; now?: number }): Record<string, any>;
 export function validateFeedCorpusMacro(payload: any, options?: { connection?: any; state?: any; now?: number }): Record<string, any>;
+export const FEED_MACRO_BARS_PER_SYNC: number;
+export function capMacroSeries(series: any[], max?: number): any[];
 export function ingestFeedCorpusMacro(env: any, payload: any, options?: { bridgeId?: string; connection?: any; state?: any; now?: number }): Promise<Record<string, any>>;
 export function ingestCorpusMacro(env: any, payload: any, options?: { executor?: any; now?: number }): Promise<Record<string, any>>;
 export function readMacroBars(env: any, options?: { base?: string; sinceMs?: number; limit?: number; now?: number }): Promise<{ source: string | null; server?: string; symbol?: string; base?: string; feed?: boolean; bars: Array<{ t: number; o: number; h: number; l: number; c: number; v: number | null }> }>;

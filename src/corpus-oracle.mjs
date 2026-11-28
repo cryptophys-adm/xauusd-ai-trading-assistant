@@ -568,6 +568,24 @@ export function validateFeedCorpusMacro(payload, { connection = null, state = nu
   return { ok: true, server, connection_version: Number(connection.version), ...macroSeries(payload, server, now) };
 }
 
+/**
+ * The most macro bars one feed sync stores, across its series (the orchestrator's review of TV-exit #1: D1 counts at
+ * most 1,000 queries per Worker invocation, and the first syncs after a reopen carry every base's full file). Taken
+ * round-robin, each series' oldest bars first, so every base's cursor advances; the bridge sends the rest after them.
+ */
+export const FEED_MACRO_BARS_PER_SYNC = 600;
+
+/** Pure: the series with at most `max` bars in total, round-robin, each keeping its oldest bars. */
+export function capMacroSeries(series, max = FEED_MACRO_BARS_PER_SYNC) {
+  const take = series.map(() => 0);
+  let left = Math.max(0, Math.floor(max)), moved = true;
+  while (left > 0 && moved) {
+    moved = false;
+    for (let i = 0; i < series.length && left > 0; i += 1) if (take[i] < series[i].bars.length) { take[i] += 1; left -= 1; moved = true; }
+  }
+  return series.map((s, i) => ({ ...s, bars: s.bars.slice(0, take[i]), deferred: s.bars.length - take[i] }));
+}
+
 /** This feed's macro cursors on its connection's server: { BASE: newest minute_ms } of the sources marked its own. */
 async function feedMacroCursors(db, { bridgeId, server }) {
   const rows = ((await db.prepare("SELECT s.source, s.last_minute_ms FROM corpus_sources s JOIN corpus_feeds f ON f.source = s.source WHERE f.bridge_id = ? AND s.source LIKE ? AND s.last_minute_ms IS NOT NULL")
@@ -594,25 +612,25 @@ export async function ingestFeedCorpusMacro(env, payload, { bridgeId, connection
     if (!payload) return { mode: "shadow", cursors: await feedMacroCursors(db, { bridgeId, server }) };
     const v = validateFeedCorpusMacro(payload, { connection, state, now });
     if (!v.ok) return { mode: "shadow", error: v.error, cursors: await feedMacroCursors(db, { bridgeId, server }) };
-    let stored = 0, skipped = 0;
-    for (const s of v.series) {
+    let stored = 0, skipped = 0, deferred = 0;
+    for (const s of capMacroSeries(v.series)) {
+      deferred += s.deferred;
       const mark = await db.prepare("SELECT bridge_id FROM corpus_feeds WHERE source = ?").bind(s.source).first();
       if (mark ? mark.bridge_id !== bridgeId : await db.prepare("SELECT 1 AS x FROM corpus_sources WHERE source = ?").bind(s.source).first()) { skipped += 1; continue; }
       // The mark once per source (corpus_sources.updated_ms carries the freshness): one write less per base and minute.
       if (!mark) await db.prepare("INSERT INTO corpus_feeds (source, bridge_id, updated_ms) VALUES (?, ?, ?) ON CONFLICT(source) DO NOTHING").bind(s.source, bridgeId, now).run();
-      let n = 0;
-      for (const b of s.bars) {
-        const r = await db.prepare("INSERT OR IGNORE INTO corpus_bars (source, minute_ms, o, h, l, c, tick_volume, spread_points, connection_version, received_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-          .bind(s.source, b.t, b.o, b.h, b.l, b.c, b.v, b.s, v.connection_version, now).run();
-        if (Number(r?.meta?.changes)) n += 1;
-      }
+      // One D1 batch per series (a batch counts as one query against the per-invocation limit).
+      const inserts = s.bars.map((b) => db.prepare("INSERT OR IGNORE INTO corpus_bars (source, minute_ms, o, h, l, c, tick_volume, spread_points, connection_version, received_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .bind(s.source, b.t, b.o, b.h, b.l, b.c, b.v, b.s, v.connection_version, now));
+      const results = inserts.length ? await db.batch(inserts) : [];
+      const n = results.reduce((k, r) => k + (Number(r?.meta?.changes) ? 1 : 0), 0);
       const last = await db.prepare("SELECT MAX(minute_ms) AS t FROM corpus_bars WHERE source = ?").bind(s.source).first();
       await db.prepare(`INSERT INTO corpus_sources (source, server, symbol, connection_version, last_minute_ms, stored, refused, last_error, updated_ms) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)
         ON CONFLICT(source) DO UPDATE SET symbol = excluded.symbol, connection_version = excluded.connection_version, last_minute_ms = excluded.last_minute_ms, stored = stored + excluded.stored, refused = refused + excluded.refused, last_error = NULL, updated_ms = excluded.updated_ms`)
         .bind(s.source, v.server, s.symbol || s.base, v.connection_version, last?.t ?? null, n, s.refused, now).run();
       stored += n;
     }
-    return { mode: "shadow", stored, skipped_series: skipped + v.refused_series, cursors: await feedMacroCursors(db, { bridgeId, server }) };
+    return { mode: "shadow", stored, deferred, skipped_series: skipped + v.refused_series, cursors: await feedMacroCursors(db, { bridgeId, server }) };
   } catch (error) {
     return { mode: "shadow", error: String(error?.message ?? error).slice(0, 120), cursors: null };
   }
