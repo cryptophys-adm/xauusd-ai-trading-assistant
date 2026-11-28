@@ -25,6 +25,7 @@ import { auditNotifyIssue } from "./change-notify.mjs";
 import { goldCheckOf, goldSymbolText } from "./gold-symbol.mjs";
 import { goldPausedMsBetween } from "./market-hours.mjs";
 import { readFallbackCause, fallbackSourceLabel, fallbackLastBar } from "./feed.mjs";
+import { gatedEvents } from "./econ-calendar.mjs";
 
 export const HEALTH_AGENT_ID = "xauusd-risk-manager";
 export const HEALTH_REPORTS_PER_HOUR = 3;
@@ -106,8 +107,11 @@ export async function marketDataIssue(env, now = Date.now()) {
   const lastMs = Date.parse(last?.close_time ?? "");
   // No 5m series at all is no market-data lane (a preview, a test): nothing to watch.
   if (!Number.isFinite(lastMs) || now - lastMs <= MARKET_DATA_STALE_MS) return null;
+  // TV-exit #6: with MT5 as the primary feed the TradingView gateway is not why the bars stopped (the broker's are).
+  let mt5Primary = false;
+  try { mt5Primary = JSON.parse((await env.SIGNAL_CACHE?.get?.("market-data:v2:series:OANDA:XAUUSD|1m")) || "null")?.fallback?.primary === "mt5"; } catch { mt5Primary = false; }
   let gw = null;
-  try { gw = typeof env?.NEWS_INGESTION?.gatewayStatus === "function" ? await env.NEWS_INGESTION.gatewayStatus() : null; } catch { gw = null; }
+  try { gw = !mt5Primary && typeof env?.NEWS_INGESTION?.gatewayStatus === "function" ? await env.NEWS_INGESTION.gatewayStatus() : null; } catch { gw = null; }
   const until = Date.parse(gw?.cooldown_until ?? "");
   const cause = Number.isFinite(until) && until > now
     ? `; the TradingView gateway is paused until ${iso(until).slice(0, 16).replace("T", " ")} UTC (${gw.cooldown_reason === "provider_quota_exceeded" ? "the provider's quota is used up" : String(gw.cooldown_reason || "cooldown").replace(/_/g, " ")})`
@@ -119,7 +123,9 @@ export async function marketDataIssue(env, now = Date.now()) {
     const fb = await fallbackLastBar(env);
     if (fb && Number.isFinite(fb.last_ms) && now - fb.last_ms > MARKET_DATA_STALE_MS) {
       const label = fallbackSourceLabel(fb.source);
-      broker = ` The MT5 fallback has no new broker bars either: the last${label ? ` ${label}` : ""} bar opened ${whenUtc(fb.last_ms, now)}.`;
+      broker = mt5Primary
+        ? ` The broker feed (MT5, the primary) has no new bars: the last${label ? ` ${label}` : ""} bar opened ${whenUtc(fb.last_ms, now)}; check the feed bridge and its terminal.`
+        : ` The MT5 fallback has no new broker bars either: the last${label ? ` ${label}` : ""} bar opened ${whenUtc(fb.last_ms, now)}.`;
     }
   } catch { broker = ""; }
   // The gateway's own count of today's TradingView calls per caller (2026-11-11: nothing said who had spent
@@ -146,13 +152,16 @@ export async function marketDataFallbackIssue(env, now = Date.now()) {
   try { rec = JSON.parse((await env.SIGNAL_CACHE?.get?.("market-data:v2:series:OANDA:XAUUSD|1m")) || "null"); } catch { rec = null; }
   const since = Number(rec?.fallback?.since_sec);
   if (!Number.isFinite(since)) return null;
+  // TV-exit #6: with MT5 as the primary feed (FEED_PRIMARY "mt5", the mark's `primary`) the broker's bars are the normal
+  // path, not a fallback: no alert (a stopped feed is market_data_stale's).
+  if (rec.fallback.primary === "mt5") return null;
   const source = typeof rec.fallback.source === "string" ? rec.fallback.source : null;
   const cause = await readFallbackCause(env, { now });
   const label = fallbackSourceLabel(source);
   const back = cause.back_at ? `; TradingView expected back at ${hhmm(Date.parse(cause.back_at))}` : "";
   return {
     key: "market_data_fallback", kind: "market_data_fallback",
-    subject: `Market data from the broker's MT5 bars${label ? ` (${label})` : ""} since ${iso(since * 1000).slice(0, 16).replace("T", " ")} UTC: ${cause.text}${back}. Rooms and decisions run on the broker's price (silver, oil and the dollar index too when the broker sends them); news, the 10-year yield and the USDT market cap wait.`,
+    subject: `Market data from the broker's MT5 bars${label ? ` (${label})` : ""} since ${iso(since * 1000).slice(0, 16).replace("T", " ")} UTC: ${cause.text}${back}. Rooms and decisions run on the broker's price (silver, oil and the dollar index too when the broker sends them); the 10-year yield waits.`,
     detail: { since: iso(since * 1000), source, cause: cause.code, back_at: cause.back_at }
   };
 }
@@ -179,6 +188,54 @@ export async function dxyAnchorIssue(env, now = Date.now()) {
     subject: `The dollar index is built from five currency pairs with its Swedish krona factor frozen for ${Math.floor(tradingDays)} trading days (since ${iso(fromMs).slice(0, 16).replace("T", " ")} UTC): no USDSEK source yet, so its level may drift from the real index.`,
     detail: { anchored_on: iso(fromMs), method: a.method ?? null, trading_days: Math.round(tradingDays * 10) / 10 }
   };
+}
+
+/**
+ * TV-exit #6 (2026-11-28): the USDT market cap's 4h series is built from CoinMarketCap since TV-exit #3 (the pull adapter
+ * appends the bars the hourly samples complete). Its last bar's close more than USDT_STALE_MS behind while gold trades (the
+ * pull adapter idles on a closed market) means the sampler or the append stopped: said, with the last bar's source.
+ */
+export const USDT_STALE_MS = 9 * HOUR;
+export async function usdtSeriesIssue(env, now = Date.now()) {
+  if (!feedExpected(now) || !feedExpected(now - USDT_STALE_MS)) return null;
+  let rec = null;
+  try { rec = JSON.parse((await env.SIGNAL_CACHE?.get?.("market-data:v2:series:CRYPTOCAP:USDT|4h")) || "null"); } catch { rec = null; }
+  const last = Array.isArray(rec?.candles) ? rec.candles.at(-1) : null;
+  const closeMs = Number(last?.time) > 0 ? (Number(last.time) + 4 * 3600) * 1000 : NaN;
+  if (!Number.isFinite(closeMs) || now - closeMs <= USDT_STALE_MS) return null;
+  const src = last?.src === "cmc" ? "CoinMarketCap" : last?.src === "coingecko" ? "CoinGecko" : "TradingView";
+  return {
+    key: "usdt_series_stale", kind: "usdt_series_stale",
+    subject: `The USDT market cap's 4h series stopped: its last bar (${src}) closed ${whenUtc(closeMs, now)}. The macro kinematics, News Daily's context and the drivers card read an old value; check the CoinMarketCap sampler and the pull adapter's append.`,
+    detail: { last_close: iso(closeMs), source: last?.src ?? null }
+  };
+}
+
+/**
+ * TV-exit #6 (2026-11-28): a High USD release (ForexFactory) more than CALENDAR_VALUE_GRACE_MS ago, within the last day,
+ * with no released value stored at its minute (econ_releases, any title). Since TV-exit #5 the values come from the
+ * executor terminal's MQL5 calendar only, so this says when one did not arrive (a bridge or broker outage, or an event the
+ * MQL5 calendar does not carry: ISM, JOLTs and Personal Income until TV-exit #9). One alert per event.
+ */
+export const CALENDAR_VALUE_GRACE_MS = 3 * HOUR;
+export async function calendarValueIssues(env, events = [], now = Date.now()) {
+  const db = env?.DB;
+  if (!db) return [];
+  const due = (events || []).filter((e) => e?.currency === "USD" && e?.impact === "High" && Number.isFinite(Date.parse(e.time)) && now - Date.parse(e.time) > CALENDAR_VALUE_GRACE_MS && now - Date.parse(e.time) <= 24 * HOUR);
+  const out = [];
+  for (const e of due) {
+    const t = Date.parse(e.time);
+    let have = null;
+    try { have = await db.prepare("SELECT COUNT(*) AS n FROM econ_releases WHERE time >= ? AND time <= ? AND actual IS NOT NULL").bind(iso(t - 60_000), iso(t + 60_000)).first(); } catch { return []; }
+    if (Number(have?.n) > 0) continue;
+    const title = String(e.title ?? "").replace(/[^\w %/().&-]/g, "").slice(0, 80);
+    out.push({
+      key: `calendar_value_missing:${iso(t).slice(0, 16)}:${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, kind: "calendar_value_missing", one_shot: true,
+      subject: `No released value for ${title} (USD, high impact, ${iso(t).slice(0, 16).replace("T", " ")} UTC) after ${Math.round((now - t) / 3_600_000)} hours: the MQL5 calendar did not carry it (the executor's bridge or broker, or an event outside the MQL5 calendar); the Calendar Agent and the CALENDAR witness read no surprise for it.`,
+      detail: { title, time: iso(t) }
+    });
+  }
+  return out;
 }
 
 /**
@@ -318,6 +375,14 @@ export async function detectHealthIssues(env, now = Date.now()) {
   try {
     const issue = await dxyAnchorIssue(env, now);
     if (issue) out.push(issue);
+  } catch { /* never fatal */ }
+  // 10c. TV-exit #6: the USDT market cap series (CoinMarketCap) stopped; a high-impact USD release without its value.
+  try {
+    const issue = await usdtSeriesIssue(env, now);
+    if (issue) out.push(issue);
+  } catch { /* never fatal */ }
+  try {
+    out.push(...await calendarValueIssues(env, await gatedEvents(env, { now }), now));
   } catch { /* never fatal */ }
 
   // 11. The terminal's trade symbol is not verified USD gold (owner 2026-11-17, PR #405): no new entries, said.

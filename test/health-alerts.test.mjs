@@ -257,3 +257,63 @@ test("TV-exit #2: dxy_anchor_stale once the five-pair dollar index's USDSEK fact
   assert.equal(await dxyAnchorIssue(rec({ candles: [{ time: native, src: undefined }] }), Date.parse("2027-01-25T12:00:00Z")), null, "not while the index is native");
   assert.equal(await dxyAnchorIssue(rec({ sek_anchor: null }), Date.parse("2027-01-25T12:00:00Z")), null);
 });
+
+// ---------------------------------------------------------------- TV-exit #6 (2026-11-28)
+test("TV-exit #6: with MT5 the primary feed, the broker bars are no fallback alert; the stale alert names the broker feed, not TradingView", async () => {
+  const since = Date.parse("2026-11-11T13:01:00.000Z") / 1000;
+  const primary = JSON.stringify({ candles: [], fallback: { since_sec: since, source: "mt5:anybroker-demo:XAUUSD.M", primary: "mt5", feed: true } });
+  let asked = 0;
+  const e = env({ SIGNAL_CACHE: kv({ "market-data:v2:series:OANDA:XAUUSD|1m": primary }), NEWS_INGESTION: { gatewayStatus: async () => { asked++; return { cooldown_until: "2026-11-12T00:00:00.000Z", cooldown_reason: "provider_quota_exceeded" }; } } });
+  assert.equal(await marketDataFallbackIssue(e), null, "the normal path under FEED_PRIMARY mt5");
+  // The shadow/tradingview mark still alerts, without news or the USDT market cap waiting any more.
+  const fb = await marketDataFallbackIssue(env({ SIGNAL_CACHE: kv({ "market-data:v2:series:OANDA:XAUUSD|1m": JSON.stringify({ candles: [], fallback: { since_sec: since, source: "mt5:anybroker-demo:XAUUSD.M" } }) }) }));
+  assert.match(fb.subject, /the 10-year yield waits\.$/);
+  assert.doesNotMatch(fb.subject, /news|USDT/);
+  // Market data stale under mt5: the TradingView gateway is not asked, not named.
+  const stale = env({ SIGNAL_CACHE: kv({ "market-data:v2:series:OANDA:XAUUSD|1m": primary, "market-data:v2:series:OANDA:XAUUSD|5m": JSON.stringify({ candles: [{ close_time: "2026-11-11T12:00:00.000Z" }] }) }), NEWS_INGESTION: e.NEWS_INGESTION });
+  const issue = await marketDataIssue(stale, Date.parse("2026-11-11T14:30:00.000Z"));
+  assert.equal(issue.kind, "market_data_stale");
+  assert.doesNotMatch(issue.subject, /TradingView/);
+  assert.equal(asked, 0);
+});
+
+test("TV-exit #6: the caution while the broker's bars stand in names only the 10-year yield as stale", async () => {
+  const { MT5_FALLBACK_CAUTION } = await import("../src/decision-engine.mjs");
+  assert.match(MT5_FALLBACK_CAUTION, /the 10-year yield is stale\.$/);
+  assert.doesNotMatch(MT5_FALLBACK_CAUTION, /news|USDT/);
+});
+
+test("TV-exit #6: usdt_series_stale when the CoinMarketCap-built 4h series stops while gold trades", async () => {
+  const { usdtSeriesIssue, USDT_STALE_MS } = await import("../src/health-alerts.mjs");
+  const now = Date.parse("2026-12-02T14:00:00Z"); // a Wednesday
+  const series = (closeMs, src) => env({ SIGNAL_CACHE: kv({ "market-data:v2:series:CRYPTOCAP:USDT|4h": JSON.stringify({ candles: [{ time: closeMs / 1000 - 4 * 3600, close: 1, src }] }) }) });
+  assert.equal(await usdtSeriesIssue(series(now - 5 * 3600_000, "cmc"), now), null, "one bar behind: fine");
+  const issue = await usdtSeriesIssue(series(now - USDT_STALE_MS - 60_000, "cmc"), now);
+  assert.equal(issue.kind, "usdt_series_stale");
+  assert.match(issue.subject, /\(CoinMarketCap\)/);
+  assert.doesNotMatch(issue.subject, /\d\.\d{3,}|\d{6,}/, "no market cap value");
+  assert.equal(await usdtSeriesIssue(series(Date.parse("2026-12-05T20:00:00Z"), "cmc"), Date.parse("2026-12-06T12:00:00Z")), null, "not while gold is closed");
+  assert.equal(await usdtSeriesIssue(env({ SIGNAL_CACHE: kv({}) }), now), null, "no series: nothing to watch");
+});
+
+test("TV-exit #6: calendar_value_missing for a high-impact USD release without its value after 3 hours, once per event", async () => {
+  const { calendarValueIssues } = await import("../src/health-alerts.mjs");
+  const { upsertReleases, resetEconSchemaCacheForTests } = await import("../src/econ-releases.mjs");
+  resetEconSchemaCacheForTests();
+  const e = env({});
+  const T1 = "2026-12-01T15:00:00.000Z", T2 = "2026-12-01T13:30:00.000Z";
+  await upsertReleases(e.DB, [{ title: "Inflation Rate MoM", time: T2, currency: "USD", actual: 0.3, forecast: 0.3 }]);
+  const events = [
+    { title: "ISM Manufacturing PMI", currency: "USD", impact: "High", time: T1 },
+    { title: "CPI m/m", currency: "USD", impact: "High", time: T2 },
+    { title: "Building Permits", currency: "USD", impact: "Medium", time: T1 },
+    { title: "German ifo", currency: "EUR", impact: "High", time: T1 }
+  ];
+  const now = Date.parse("2026-12-01T18:30:00Z");
+  const out = await calendarValueIssues(e, events, now);
+  assert.deepEqual(out.map((x) => x.detail.title), ["ISM Manufacturing PMI"], "CPI has its value; medium and non-USD are not watched");
+  assert.equal(out[0].one_shot, true);
+  assert.match(out[0].key, /^calendar_value_missing:2026-12-01T15:00:ism-manufacturing-pmi$/);
+  assert.deepEqual(await calendarValueIssues(e, events, Date.parse("2026-12-01T17:30:00Z")), [], "within 3 hours: not yet");
+  assert.deepEqual(await calendarValueIssues(e, events, Date.parse("2026-12-02T16:00:00Z")), [], "older than a day: no longer watched");
+});
