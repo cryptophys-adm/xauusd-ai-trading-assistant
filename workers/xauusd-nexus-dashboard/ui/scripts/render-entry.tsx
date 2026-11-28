@@ -4,7 +4,8 @@
 // emptied, and fails on a throw, "NaN", "undefined" or "[object Object]" in the markup. A page that joins Intelligence
 // (Track C) adds its view and its test/fixtures/nexus-intel/*.json here (C2: the Liquidity page's LiquidityView; C3: the
 // Chart patterns page's PatternsView; ZN1: the Zones page's ZonesView over test/fixtures/nexus-zones/*.json; C4: the
-// Opening range page's OrbView over orb*.json).
+// Opening range page's OrbView over orb*.json; MR1: System status's Model router card over test/fixtures/nexus-mr1/*.json,
+// the seed's answers from CL1 PR2's real readModelRouter: test/support/nexus-mr1-seed.mjs).
 import { createElement, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import lens from "../../../../test/fixtures/nexus-intel/lens.json";
@@ -119,6 +120,19 @@ import cf2ArchiveOff from "../../../../test/fixtures/nexus-cf2/archive-off.json"
 import cf2Replies from "../../../../test/fixtures/nexus-cf2/decide-replies.json";
 import { ArchiveUnread, ArchiveView, CouncilHeader, SessionDetailView, SessionsView, SuggestionCard, SuggestionsView, Tabs } from "../src/pages/Councils";
 import { archiveOf, chainFor, decideResult, detailOf, sessionsOf, suggestionsOf, type Decision } from "../src/lib/councilArchive";
+import mr1Healthy from "../../../../test/fixtures/nexus-mr1/healthy.json";
+import mr1Rollback from "../../../../test/fixtures/nexus-mr1/breaker-rollback.json";
+import mr1HaikuNear from "../../../../test/fixtures/nexus-mr1/haiku-near-cap.json";
+import mr1HaikuCap from "../../../../test/fixtures/nexus-mr1/haiku-at-cap.json";
+import mr1BeamOut from "../../../../test/fixtures/nexus-mr1/beam-exhausted.json";
+import mr1Off from "../../../../test/fixtures/nexus-mr1/router-off.json";
+import mr1Empty from "../../../../test/fixtures/nexus-mr1/empty.json";
+import mr1PayloadError from "../../../../test/fixtures/nexus-mr1/payload-error.json";
+import mr1NotFound from "../../../../test/fixtures/nexus-mr1/http-404-today.json";
+import mr1Bad from "../../../../test/fixtures/nexus-mr1/http-502.json";
+import { ModelRouterPanel } from "../src/components/ModelRouterCard";
+import { routerStateOf, type GroupKey } from "../src/lib/modelRouter";
+import { localNow } from "../src/lib/pollState";
 import { councilOpinionTarget, councilOptionsTarget, emptyDraft, engineTarget, errorOf, gateOf, replyOf, roomConclusionTarget, roomMessageTarget, strategyVerdictTarget, type Draft, type Target } from "../src/lib/corrections";
 
 export type Entry = {
@@ -684,6 +698,48 @@ export const CF2_VIEWS: Entry[] = [
   { name: "Cf2ConfirmVeto", View: ({ d }) => <ConfirmDialog options={{ title: "Veto the council's task?", body: <span>{d?.title ?? "—"}</span>, confirmLabel: "Veto", tone: "fault" }} onDone={() => {}} />, fixture: { title: "Place the entry limit 0.1 ATR inside the zone" }, shows: ["Veto the council&#x27;s task?", "border-fault-fill/40", ">Veto<"] }
 ];
 
+// MR1, the Model router card (test/fixtures/nexus-mr1/*.json: test/support/nexus-mr1-seed.mjs over CL1 PR2's readModelRouter).
+/** A poll of the card's read: live (a good read just now) unless `over` says otherwise. */
+export const mr1Poll = (over: Partial<Poll> = {}): Poll => ({ data: {}, error: null, loading: false, refresh: () => {}, lastOk: localNow(), lastFail: null, failures: 0, stale: false, intervalMs: 60_000, ...over });
+export const mr1View = (http = 200, opts: { open?: string; group?: GroupKey } = {}) => ({ d }: { d: any }) =>
+  <ModelRouterPanel state={routerStateOf({ answer: { http, body: d }, error: null })} poll={mr1Poll()} initialOpen={opts.open ?? null} initialGroup={opts.group ?? null} />;
+export const MR1_ERROR = "/api/model-router 502 proxy_failed";
+export const mr1ErrorView = ({ d }: { d: any }) => {
+  const error = `/api/model-router 502${typeof d?.error === "string" ? ` ${d.error}` : ""}`;
+  return <ModelRouterPanel state={routerStateOf({ answer: null, error })} poll={mr1Poll({ data: null, error, lastOk: null, lastFail: 1, failures: 1 })} />;
+};
+const MR1_NO_DATA = ["no data yet"];
+const MR1_NO_GREEN = ["text-bull", "fill-bull-fill", "bg-bull-fill"];
+export const MR1_VIEWS: Entry[] = [
+  { name: "Mr1NotServed404", View: mr1View(404), fixture: mr1NotFound, shows: [...MR1_NO_DATA, "No router data yet", "GET /api/model-router"], hides: ["Beam", "USD", "rollback"] },
+  { name: "Mr1Empty", View: mr1View(), fixture: mr1Empty, shows: [...MR1_NO_DATA, "No routed calls yet", "Fills with the first call after ROUTER_DECISION or ROUTER_TEXT turns on."], hides: ["Beam", "USD"] },
+  { name: "Mr1Healthy", View: mr1View(), fixture: mr1Healthy,
+    shows: ["Model router", "routing · 2 of 2 groups", "Route order: Beam, then Claude Haiku 5.5, then Workers AI", ">first<", ">standby<", "Role groups · last 24 h", "Decision roles", "Text roles",
+      "decision_council, war_room_conclusion, tf_room_conclusion, macro_room_conclusion", "news_daily_tldr, plain_decision", ">240<", ">120<", ">96.2%<", ">53<", "Spend today", "USD 0.28",
+      "amber from 0.80 · resets 00:00 UTC · 07:00 GMT+7", "2.41M", "6.00M", "296k", "600k", "Beam 30 rpm · Haiku 4 a minute per role", "Breaker and rollback, per role", ">closed<", ">armed<",
+      "00:05 UTC · 07:05 GMT+7", "▲</span> BUY 26%", "▼</span> SELL 19%", "WAIT 55%", "n 31", "n 640", "7 days before the switch · 21 Nov 00:05 – 28 Nov 00:05 UTC",
+      "switch time: ROUTER_DECISION on 28 Nov 00:05 UTC · 07:05 GMT+7", "BUY −5 pts", "WAIT +10 pts", "ROUTER_DECISION", "ROUTER_TEXT", "last turned on 28 Nov 00:05 UTC · 07:05 GMT+7", 'href="/#/switches"'],
+    hides: ["rolled back for", "Re-arms", "no data yet", "news_analyst", "CLAUDE_SHADOW", "caps: spec"] },
+  { name: "Mr1GroupOpen", View: mr1View(200, { group: "decision" }), fixture: mr1Healthy, shows: ['aria-expanded="true"', "Hide the roles of Decision roles", ">96.8%<", ">93.8%<"] },
+  { name: "Mr1BreakerRollback", View: mr1View(), fixture: mr1Rollback,
+    shows: ["2 rollbacks", "off for 1 role", "breaker · until 08:52", "taking Haiku", ">open<", "rate limited · since 07:52 UTC · 14:52 GMT+7, until 08:52 UTC · 15:52 GMT+7", "Haiku rolled back", "Beam rolled back",
+      "Haiku rolled back for decision_council: validity 93.1% over 24 h, under 95%", "Beam rolled back for war_room_conclusion: timeouts 2.6% over 24 h, over 2%",
+      "Beam re-armed after its rollback at 27 Nov 21:40 UTC · 04:40 GMT+7", "sent 07:52", "sent 06:15", "Re-arms when the owner turns ROUTER_DECISION off and on again."],
+    hides: ["Validity under 95%", "Why calls fell through"] },
+  { name: "Mr1Detail", View: mr1View(200, { open: "decision_council" }), fixture: mr1Rollback,
+    shows: ["Hide decision_council detail", "by provider · last 24 h", "Output / call", ">68<", ">64%<", ">95.3%<", ">93.1%<", "5.0 s / 6.8 s", ">1038<", "the remainder", ">8%<",
+      "Why calls fell through", "limit_rpm 28 · http_503 3 · schema 3 · timeout 1", "rolled_back 6 · schema 2", "Rollback rule · Haiku on decision_council, over 24 h",
+      "Validity under 95%", "93.1% · fired", "Timeouts over 2%", "0% · not fired", "rolled back 07:52 UTC · 14:52 GMT+7 · 29 calls"],
+    hides: ["Shadow comparison"] },
+  { name: "Mr1HaikuNear", View: mr1View(), fixture: mr1HaikuNear, shows: ["Haiku near cap", ">near cap<", "USD 0.85", "text-late"] },
+  { name: "Mr1HaikuCap", View: mr1View(), fixture: mr1HaikuCap, shows: ["Haiku at cap", ">at cap<", "taking Haiku", "USD 1.00", "cap reached · skipped until 00:00 UTC · 07:00 GMT+7"] },
+  { name: "Mr1BeamExhausted", View: mr1View(), fixture: mr1BeamOut, shows: ["Beam out of quota", "used up at 05:20", "taking Beam", "used up at 05:20 UTC · 12:20 GMT+7", "512k", "Workers AI 31%"], hides: ["Haiku at cap"] },
+  { name: "Mr1Off", View: mr1View(), fixture: mr1Off, shows: ["router off", ">all calls<", "router off now · every call is Workers AI", 'href="/#/switches"'], hides: [...MR1_NO_GREEN, "stance", "rolled back for", "border-ok-fill/30"] },
+  { name: "Mr1PayloadError", View: mr1View(), fixture: mr1PayloadError, shows: ["/api/model-router unavailable", 'role="alert"', "read failed", "Retry now", "ROUTER_DECISION"], hides: ["no data yet", "standby", ">first<"] },
+  { name: "Mr1Error", View: mr1ErrorView, fixture: mr1Bad, shows: [MR1_ERROR, 'role="alert"', "Retry now", ">error<"], hides: ["no data yet", "Beam"] },
+  { name: "Mr1Loading", View: () => <ModelRouterPanel state={routerStateOf({ answer: null, error: null })} poll={mr1Poll({ data: null, loading: true, lastOk: null })} />, fixture: mr1Healthy, shows: ["animate-pulse"], hides: ["no data yet"] }
+];
+
 export const VIEWS: Entry[] = [
   {
     name: "ZonesHeld", View: ({ d }) => <ZonesView d={d} switches={zonesSwitches} />, fixture: zonesHeld,
@@ -912,7 +968,8 @@ export const VIEWS: Entry[] = [
   ...F4_VIEWS,
   ...OS1_VIEWS,
   ...H3F_VIEWS,
-  ...CF2_VIEWS
+  ...CF2_VIEWS,
+  ...MR1_VIEWS
 ];
 
 /**

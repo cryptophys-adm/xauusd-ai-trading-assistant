@@ -1,0 +1,414 @@
+{
+  "status": "ok",
+  "version": "provider-router-v1",
+  "switches": {
+    "ROUTER_DECISION": "on",
+    "ROUTER_TEXT": "on"
+  },
+  "groups": {
+    "decision": [
+      "decision_council",
+      "war_room_conclusion",
+      "tf_room_conclusion",
+      "macro_room_conclusion"
+    ],
+    "text": [
+      "news_daily_tldr",
+      "plain_decision"
+    ]
+  },
+  "chain": [
+    "beam",
+    "claude",
+    "workers_ai"
+  ],
+  "limits": {
+    "beam": {
+      "tokens_in_day": 6000000,
+      "tokens_out_day": 600000,
+      "rpm": 30
+    },
+    "claude_usd_per_day": 1,
+    "claude_rpm_per_role": 4,
+    "timeouts_ms": {
+      "beam": 20000,
+      "claude": 20000
+    },
+    "workers_ai_reserve_ms": 35000
+  },
+  "rollback_rule": {
+    "window_ms": 86400000,
+    "min_calls": 20,
+    "min_validity": 0.95,
+    "max_timeout_share": 0.02
+  },
+  "days": 1,
+  "by_role": [
+    {
+      "role": "decision_council",
+      "provider": "beam",
+      "attempts": 96,
+      "calls": 68,
+      "ok": 61,
+      "invalid": 3,
+      "timeouts": 1,
+      "failed": 3,
+      "skipped": 28,
+      "tokens_in": 573132,
+      "tokens_out": 70588,
+      "usd_micros": 0,
+      "reasons": {
+        "limit_rpm": 28,
+        "http_503": 3,
+        "timeout": 1,
+        "schema": 3
+      },
+      "share_of_routed": 0.693,
+      "validity_rate": 0.953,
+      "fallbacks": 7,
+      "p50_latency_ms": 5000,
+      "p95_latency_ms": 6800,
+      "usd": 0,
+      "output_per_call": 1038
+    },
+    {
+      "role": "decision_council",
+      "provider": "claude",
+      "attempts": 35,
+      "calls": 29,
+      "ok": 27,
+      "invalid": 2,
+      "timeouts": 0,
+      "failed": 0,
+      "skipped": 6,
+      "tokens_in": 167400,
+      "tokens_out": 10260,
+      "usd_micros": 131068,
+      "reasons": {
+        "schema": 2,
+        "rolled_back": 6
+      },
+      "share_of_routed": 0.307,
+      "validity_rate": 0.931,
+      "fallbacks": 2,
+      "p50_latency_ms": 3360,
+      "p95_latency_ms": 4620,
+      "usd": 0.131068,
+      "output_per_call": 354
+    },
+    {
+      "role": "macro_room_conclusion",
+      "provider": "beam",
+      "attempts": 16,
+      "calls": 16,
+      "ok": 13,
+      "invalid": 1,
+      "timeouts": 0,
+      "failed": 2,
+      "skipped": 0,
+      "tokens_in": 134816,
+      "tokens_out": 16544,
+      "usd_micros": 0,
+      "reasons": {
+        "http_503": 2,
+        "schema": 1
+      },
+      "share_of_routed": 0.867,
+      "validity_rate": 0.929,
+      "fallbacks": 3,
+      "p50_latency_ms": 5000,
+      "p95_latency_ms": 6350,
+      "usd": 0,
+      "output_per_call": 1034
+    },
+    {
+      "role": "macro_room_conclusion",
+      "provider": "claude",
+      "attempts": 3,
+      "calls": 2,
+      "ok": 2,
+      "invalid": 0,
+      "timeouts": 0,
+      "failed": 0,
+      "skipped": 1,
+      "tokens_in": 12400,
+      "tokens_out": 760,
+      "usd_micros": 9704,
+      "reasons": {
+        "limit_rpm": 1
+      },
+      "share_of_routed": 0.133,
+      "validity_rate": 1,
+      "fallbacks": 0,
+      "p50_latency_ms": 4620,
+      "p95_latency_ms": 4620,
+      "usd": 0.009704,
+      "output_per_call": 380
+    },
+    {
+      "role": "news_daily_tldr",
+      "provider": "beam",
+      "attempts": 24,
+      "calls": 23,
+      "ok": 22,
+      "invalid": 1,
+      "timeouts": 0,
+      "failed": 0,
+      "skipped": 1,
+      "tokens_in": 193798,
+      "tokens_out": 23782,
+      "usd_micros": 0,
+      "reasons": {
+        "no_time": 1,
+        "schema": 1
+      },
+      "share_of_routed": 0.957,
+      "validity_rate": 0.957,
+      "fallbacks": 1,
+      "p50_latency_ms": 2600,
+      "p95_latency_ms": 3500,
+      "usd": 0,
+      "output_per_call": 1034
+    },
+    {
+      "role": "news_daily_tldr",
+      "provider": "claude",
+      "attempts": 2,
+      "calls": 1,
+      "ok": 1,
+      "invalid": 0,
+      "timeouts": 0,
+      "failed": 0,
+      "skipped": 1,
+      "tokens_in": 6200,
+      "tokens_out": 380,
+      "usd_micros": 4852,
+      "reasons": {
+        "limit_rpm": 1
+      },
+      "share_of_routed": 0.043,
+      "validity_rate": 1,
+      "fallbacks": 0,
+      "p50_latency_ms": 3700,
+      "p95_latency_ms": 3700,
+      "usd": 0.004852,
+      "output_per_call": 380
+    },
+    {
+      "role": "plain_decision",
+      "provider": "beam",
+      "attempts": 96,
+      "calls": 91,
+      "ok": 88,
+      "invalid": 1,
+      "timeouts": 2,
+      "failed": 0,
+      "skipped": 5,
+      "tokens_in": 766766,
+      "tokens_out": 94094,
+      "usd_micros": 0,
+      "reasons": {
+        "limit_rpm": 5,
+        "timeout": 2,
+        "schema": 1
+      },
+      "share_of_routed": 0.957,
+      "validity_rate": 0.989,
+      "fallbacks": 3,
+      "p50_latency_ms": 2600,
+      "p95_latency_ms": 3500,
+      "usd": 0,
+      "output_per_call": 1034
+    },
+    {
+      "role": "plain_decision",
+      "provider": "claude",
+      "attempts": 8,
+      "calls": 4,
+      "ok": 4,
+      "invalid": 0,
+      "timeouts": 0,
+      "failed": 0,
+      "skipped": 4,
+      "tokens_in": 24800,
+      "tokens_out": 1520,
+      "usd_micros": 19408,
+      "reasons": {
+        "limit_rpm": 4
+      },
+      "share_of_routed": 0.043,
+      "validity_rate": 1,
+      "fallbacks": 0,
+      "p50_latency_ms": 3320,
+      "p95_latency_ms": 3320,
+      "usd": 0.019408,
+      "output_per_call": 380
+    },
+    {
+      "role": "tf_room_conclusion",
+      "provider": "beam",
+      "attempts": 32,
+      "calls": 26,
+      "ok": 25,
+      "invalid": 1,
+      "timeouts": 0,
+      "failed": 0,
+      "skipped": 6,
+      "tokens_in": 219076,
+      "tokens_out": 26884,
+      "usd_micros": 0,
+      "reasons": {
+        "limit_rpm": 6,
+        "schema": 1
+      },
+      "share_of_routed": 0.806,
+      "validity_rate": 0.962,
+      "fallbacks": 1,
+      "p50_latency_ms": 4550,
+      "p95_latency_ms": 6800,
+      "usd": 0,
+      "output_per_call": 1034
+    },
+    {
+      "role": "tf_room_conclusion",
+      "provider": "claude",
+      "attempts": 7,
+      "calls": 6,
+      "ok": 6,
+      "invalid": 0,
+      "timeouts": 0,
+      "failed": 0,
+      "skipped": 1,
+      "tokens_in": 37200,
+      "tokens_out": 2280,
+      "usd_micros": 29112,
+      "reasons": {
+        "limit_rpm": 1
+      },
+      "share_of_routed": 0.194,
+      "validity_rate": 1,
+      "fallbacks": 0,
+      "p50_latency_ms": 3360,
+      "p95_latency_ms": 4200,
+      "usd": 0.029112,
+      "output_per_call": 380
+    },
+    {
+      "role": "war_room_conclusion",
+      "provider": "beam",
+      "attempts": 96,
+      "calls": 62,
+      "ok": 58,
+      "invalid": 2,
+      "timeouts": 2,
+      "failed": 0,
+      "skipped": 34,
+      "tokens_in": 522412,
+      "tokens_out": 64108,
+      "usd_micros": 0,
+      "reasons": {
+        "rolled_back": 20,
+        "limit_rpm": 14,
+        "timeout": 2,
+        "schema": 2
+      },
+      "share_of_routed": 0.674,
+      "validity_rate": 0.967,
+      "fallbacks": 4,
+      "p50_latency_ms": 5000,
+      "p95_latency_ms": 6800,
+      "usd": 0,
+      "output_per_call": 1034
+    },
+    {
+      "role": "war_room_conclusion",
+      "provider": "claude",
+      "attempts": 38,
+      "calls": 29,
+      "ok": 28,
+      "invalid": 1,
+      "timeouts": 0,
+      "failed": 0,
+      "skipped": 9,
+      "tokens_in": 173600,
+      "tokens_out": 10640,
+      "usd_micros": 135856,
+      "reasons": {
+        "breaker_rate_limited": 9,
+        "schema": 1
+      },
+      "share_of_routed": 0.326,
+      "validity_rate": 0.966,
+      "fallbacks": 1,
+      "p50_latency_ms": 3360,
+      "p95_latency_ms": 4620,
+      "usd": 0.135856,
+      "output_per_call": 367
+    }
+  ],
+  "today": {
+    "day": "2026-11-28",
+    "resets_at": "2026-11-29T00:00:00.000Z",
+    "claude": {
+      "usd": 0.33,
+      "cap_usd": 1
+    },
+    "beam": {
+      "tokens_in": 2410000,
+      "tokens_out": 296000,
+      "limit_in": 6000000,
+      "limit_out": 600000,
+      "exhausted_at": null
+    }
+  },
+  "breaker": {
+    "reason": "rate_limited",
+    "until": "2026-11-28T08:52:00.000Z",
+    "since": "2026-11-28T07:52:00.000Z"
+  },
+  "rollbacks": [
+    {
+      "role": "decision_council",
+      "provider": "claude",
+      "rolled_back_at": "2026-11-28T07:52:00.000Z",
+      "validity": 0.931,
+      "timeout_share": 0,
+      "calls": 29,
+      "telegram_sent_at": "2026-11-28T07:52:00.000Z",
+      "cleared": false
+    },
+    {
+      "role": "war_room_conclusion",
+      "provider": "beam",
+      "rolled_back_at": "2026-11-28T06:15:00.000Z",
+      "validity": 0.967,
+      "timeout_share": 0.026,
+      "calls": 76,
+      "telegram_sent_at": "2026-11-28T06:15:00.000Z",
+      "cleared": false
+    },
+    {
+      "role": "tf_room_conclusion",
+      "provider": "beam",
+      "rolled_back_at": "2026-11-27T21:40:00.000Z",
+      "validity": 0.94,
+      "timeout_share": 0,
+      "calls": 31,
+      "telegram_sent_at": "2026-11-27T21:40:00.000Z",
+      "cleared": true
+    }
+  ],
+  "council": {
+    "switch_on_at": "2026-11-28T00:05:00.000Z",
+    "today": {
+      "BUY": 8,
+      "SELL": 6,
+      "WAIT": 17
+    },
+    "before_switch_7d": {
+      "BUY": 198,
+      "SELL": 154,
+      "WAIT": 288
+    }
+  }
+}
