@@ -1,5 +1,6 @@
 import { buildLocalEngineInput } from "./engine-inputs.mjs";
 import { applyMt5Fallback, applyBrokerSeries, fillHoles, recordPrimaryShadow } from "./mt5-fallback.mjs";
+import { applyCmcUsdt } from "./cmc-usdt-series.mjs";
 import { runBrokerShadow } from "./broker-shadow.mjs";
 import { runBrokerTrigger } from "./broker-trigger.mjs";
 import { calculateProphetR38Core } from "../../local-engines/prophet-r38/src/core.mjs";
@@ -328,6 +329,11 @@ const worker = {
       try {
         const shadow = await recordPrimaryShadow(env);
         if (["recorded", "failed"].includes(shadow.status)) console.log(JSON.stringify({ worker: WORKER_NAME, event: "primary_shadow", ...shadow }));
+      } catch { /* never fatal */ }
+      // TV-exit #3, USDT_SOURCE "cmc": the USDT market cap 4h bars from CoinMarketCap's hourly samples.
+      try {
+        const usdt = await applyCmcUsdt(env);
+        if (["appended", "failed"].includes(usdt.status)) { if (usdt.status === "appended") records.length = 0; console.log(JSON.stringify({ worker: WORKER_NAME, event: "cmc_usdt_series", ...usdt })); }
       } catch { /* never fatal */ }
       // QB1 O3: the broker-built series (silver 4H, context only) from the broker's bars, whatever TradingView's state;
       // the broker is asked only once a new bucket can have closed. Never in the engines' bundle (role "context").

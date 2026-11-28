@@ -22,7 +22,7 @@ function fakeFetch(responses) {
   const calls = [];
   const fn = async (url, init) => {
     calls.push({ url, init });
-    const r = url.includes("global-metrics") ? responses.global : responses.quote;
+    const r = url.includes("coingecko") ? (responses.coingecko ?? { status: 503, body: "" }) : url.includes("global-metrics") ? responses.global : responses.quote;
     if (r instanceof Error) throw r;
     return { ok: r.status === 200, status: r.status, async text() { return typeof r.body === "string" ? r.body : JSON.stringify(r.body); } };
   };
@@ -93,7 +93,7 @@ test("CMC-5: HTTP errors and timeouts are recorded once per hour and not retried
   const r = await runCmcUsdtStep(env, { now: T0, fetchImpl: bad });
   assert.equal(r.status, "http_error"); assert.deepEqual(r.http, { quote: 401, global: 401 }); assert.equal(r.fails, 1);
   assert.deepEqual(await runCmcUsdtStep(env, { now: T0 + 15 * 60_000, fetchImpl: bad }), { status: "not_due" });
-  assert.equal(bad.calls.length, 2);
+  assert.equal(bad.calls.length, 3, "CoinMarketCap's two calls and one CoinGecko try (which failed too)");
   const timeout = Object.assign(new Error("timed out"), { name: "TimeoutError" });
   const slow = fakeFetch({ quote: timeout, global: timeout });
   const r2 = await runCmcUsdtStep(env, { now: T0 + HOUR, fetchImpl: slow });
@@ -148,4 +148,25 @@ test("CMC-9: the sweep calls the step in the trading and the closed-market branc
   const src = readFileSync(new URL("../src/index.ts", import.meta.url), "utf8");
   assert.equal((src.match(/logCmcUsdt\(await runCmcUsdtStep\(env, \{ now: event\.scheduledTime \|\| Date\.now\(\) \}\)\)/g) || []).length, 2);
   assert.match(src, /r\.status !== "not_due" && r\.status !== "off" && r\.status !== "no_key"/);
+});
+
+test("CMC-10 (TV-exit #3): an hour CoinMarketCap fails is sampled from CoinGecko instead, marked so; the 4h bars have no hole", async () => {
+  const { parseCoingecko, coingeckoUrl } = await import("../src/cmc-usdt-shadow.mjs");
+  assert.match(coingeckoUrl(), /^https:\/\/api\.coingecko\.com\/api\/v3\/simple\/price\?ids=tether&vs_currencies=usd&include_market_cap=true/);
+  assert.deepEqual(parseCoingecko({ tether: { usd_market_cap: 1.2e11, last_updated_at: 1800000000 } }), { mcap: 1.2e11, at: 1800000000000 });
+  assert.equal(parseCoingecko({ tether: {} }), null);
+  const kv = memoryKv();
+  const env = { SIGNAL_CACHE: kv, CMC_API_KEY: fakeKey() };
+  const down = fakeFetch({ quote: { status: 500, body: "" }, global: { status: 500, body: "" }, coingecko: { status: 200, body: { tether: { usd_market_cap: 1.23e11, last_updated_at: 1800000000 } } } });
+  const r = await runCmcUsdtStep(env, { now: T0, fetchImpl: down });
+  assert.deepEqual([r.status, r.reason, r.fails], ["sampled_coingecko", "http_500", 1]);
+  const cg = down.calls.find((c) => c.url.includes("coingecko"));
+  assert.equal(cg.init.headers["X-CMC_PRO_API_KEY"], undefined, "the CoinMarketCap key never goes to CoinGecko");
+  assert.equal(cg.init.headers["x-cg-demo-api-key"], undefined, "keyless without COINGECKO_API_KEY");
+  const state = JSON.parse(kv.m.get(CMC_SHADOW_KEY));
+  assert.deepEqual([state.samples.length, state.samples[0].src, state.samples[0].mcap, state.coingecko_hours], [1, "coingecko", 1.23e11, 1]);
+  assert.deepEqual(await runCmcUsdtStep(env, { now: T0 + 20 * 60_000, fetchImpl: down }), { status: "not_due" }, "the hour is sampled: not again");
+  const keyed = fakeFetch({ quote: { status: 500, body: "" }, global: { status: 500, body: "" }, coingecko: { status: 200, body: { tether: { usd_market_cap: 1.24e11 } } } });
+  await runCmcUsdtStep({ ...env, COINGECKO_API_KEY: "cg-" + "test" }, { now: T0 + HOUR, fetchImpl: keyed });
+  assert.equal(keyed.calls.find((c) => c.url.includes("coingecko")).init.headers["x-cg-demo-api-key"], "cg-test");
 });
