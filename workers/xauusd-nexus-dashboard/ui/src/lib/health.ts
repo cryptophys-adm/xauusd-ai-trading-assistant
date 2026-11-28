@@ -16,6 +16,12 @@ export function marketClosed(now = Date.now()): boolean {
 const age = (iso?: string | null) => { const t = Date.parse(String(iso ?? "")); return Number.isFinite(t) ? Date.now() - t : null; };
 const mins = (ms: number | null) => (ms == null ? "never" : ms < 120_000 ? `${Math.round(ms / 1000)}s ago` : ms < 7_200_000 ? `${Math.round(ms / 60_000)} min ago` : `${Math.round(ms / 3_600_000)} h ago`);
 
+/** The news provider the news Worker's /health names (`provider`, e.g. "RSS/GDELT"), as it is; "—" when absent. */
+export function newsProvider(ing: any): string {
+  const p = ing?.provider;
+  return typeof p === "string" && p.trim() ? p.trim() : "—";
+}
+
 /** Pure: the health of every lane from /api/status and the pull adapter diagnostics (/api/local-lane). */
 export function healthItems(status: any, lane: any, now = Date.now()): HealthItem[] {
   const ai = status?.ai_worker ?? {}, ing = status?.ingestion_worker ?? {};
@@ -25,8 +31,10 @@ export function healthItems(status: any, lane: any, now = Date.now()): HealthIte
     items.push({ key: "ai", label: "AI Worker", worker: WORKERS.ai.name, tone: ai.status === "ok" ? "ok" : "fault", detail: ai.status === "ok" ? "answering" : "not answering" });
     const pull = ing.last_scheduled_ingest ?? null;
     const pullBad = pull && !["ok", "empty"].includes(pull.status);
-    items.push({ key: "news", label: "News Worker", worker: WORKERS.news.name, tone: ing.status !== "ok" ? "fault" : pullBad ? "late" : "ok", detail: ing.status !== "ok" ? "not answering" : `last hourly pull ${pull?.status ?? "none"} ${mins(age(pull?.checked_at ?? null))}` });
-    items.push({ key: "oauth", label: "TradingView MCP OAuth", worker: WORKERS.news.name, tone: ing.oauth_authorized ? "ok" : "fault", detail: ing.oauth_authorized ? "authorized" : "not authorized: the news and the bars stop" });
+    // TV6a (TV-exit #4): the news provider as the news Worker's /health names it ("RSS/GDELT"), raw; "—" when absent.
+    items.push({ key: "news", label: "News Worker", worker: WORKERS.news.name, tone: ing.status !== "ok" ? "fault" : pullBad ? "late" : "ok", detail: ing.status !== "ok" ? "not answering" : `provider ${newsProvider(ing)} · last hourly pull ${pull?.status ?? "none"} ${mins(age(pull?.checked_at ?? null))}` });
+    // News (TV-exit #4) and the calendar (#5) no longer use the TradingView grant: only the chart bars and the 10-year yield.
+    items.push({ key: "oauth", label: "TradingView MCP OAuth", worker: WORKERS.news.name, tone: ing.oauth_authorized ? "ok" : "fault", detail: ing.oauth_authorized ? "authorized: the chart bars and the 10-year yield" : "not authorized: the chart bars and the 10-year yield stop" });
     // S5 (parity removal): /api/status keeps only local_lane.fresh (local 1H records exist for a recent closed candle);
     // the parity rows and texts are gone.
     items.push({
@@ -44,7 +52,7 @@ export function healthItems(status: any, lane: any, now = Date.now()): HealthIte
     });
     const used = Number(lane.budget?.used) || 0, daily = Number(lane.budget?.daily);
     const known = Number.isFinite(daily) && daily > 0;
-    items.push({ key: "budget", label: "TradingView MCP budget", worker: WORKERS.news.name, tone: !known ? "off" : used >= daily ? "fault" : used >= 0.9 * daily ? "late" : "ok", detail: known ? `${used} of ${daily} calls today (UTC)` : `${used} calls today (UTC), limit not reported` });
+    items.push({ key: "budget", label: "TradingView MCP budget", worker: WORKERS.news.name, tone: !known ? "off" : used >= daily ? "fault" : used >= 0.9 * daily ? "late" : "ok", detail: known ? `${used} of ${daily} calls today (UTC): the chart bars and the 10-year yield` : `${used} calls today (UTC), limit not reported` });
     const m1 = (lane.series ?? []).find((s: any) => s.series === "OANDA:XAUUSD|1m");
     const a = age(m1?.latest_close_time);
     items.push({ key: "bars", label: "OANDA:XAUUSD bars", worker: WORKERS.pull.name, tone: closed ? "off" : a != null && a <= 15 * 60_000 ? "ok" : a != null && a <= 60 * 60_000 ? "late" : "fault", detail: closed ? "market closed" : `last 1m close ${mins(a)}` });

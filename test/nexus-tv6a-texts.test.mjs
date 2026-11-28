@@ -1,0 +1,205 @@
+// TV6a (the owner 2026-11-28: "lanjutkan migrasi semua, lepas dari tradingview"; the orchestrator's TV6a/TV6b split): the
+// Nexus texts and panels after TV-exit #3 (USDT from CoinMarketCap), #4 (news from the publishers' feeds and GDELT), #5
+// (calendar values from the MQL5 calendar) and #6 (#696, the alerts after the TV exit). UI only. The fixtures are the seed's
+// answers over the real code (test/support/nexus-tv6a-seed.mjs; regenerate: node test/support/nexus-tv6a-seed.mjs --write).
+// The chart and the 10-year yield still come from TradingView until TV-exit #2 flips (TV6b): their words stay.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { FILES, NOW, WEEK, seedAll } from "./support/nexus-tv6a-seed.mjs";
+
+const UI = fileURLToPath(new URL("../workers/xauusd-nexus-dashboard/ui/", import.meta.url));
+const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+const src = (p) => read(`workers/xauusd-nexus-dashboard/ui/src/${p}`);
+const F = Object.fromEntries(Object.entries(FILES).map(([f, k]) => [k, JSON.parse(read(`test/fixtures/nexus-tv6a/${f}`))]));
+const NO_UI_DEPS = ["esbuild", "react", "react-dom"].some((p) => !existsSync(`${UI}node_modules/${p}/package.json`))
+  && "the Nexus UI packages are not installed (npm ci in workers/xauusd-nexus-dashboard/ui)";
+
+let bundled = null;
+async function ui() {
+  if (bundled) return bundled;
+  const req = createRequire(`${UI}package.json`);
+  const { build } = req("esbuild");
+  const out = await build({
+    absWorkingDir: UI, bundle: true, platform: "node", format: "cjs", target: ["node20"], jsx: "automatic", write: false, logLevel: "silent",
+    stdin: {
+      contents: 'export { healthItems, newsProvider } from "./src/lib/health"; export * from "./src/lib/healthAlerts"; export * from "./src/pages/Status"; export { CalendarView, MT5_ACTUAL_HINT, NO_VALUE_HINT } from "./src/pages/Calendar"; export { PriorityQueueView } from "./src/components/PriorityQueue"; export { render, mr1Poll, TV6A_VIEWS, TV6A_NOW } from "./scripts/render-entry";',
+      resolveDir: UI, loader: "tsx"
+    },
+    alias: { "lightweight-charts": "./scripts/lw-stub.mjs" }, loader: { ".css": "empty" }, define: { "process.env.NODE_ENV": '"production"' }
+  });
+  const m = { exports: {} };
+  new Function("module", "exports", "require", out.outputFiles[0].text)(m, m.exports, req);
+  bundled = m.exports;
+  return bundled;
+}
+const text = (h) => h.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ").trim();
+const clean = (h) => assert.doesNotMatch(h, /\bNaN\b|\bundefined\b|\[object Object\]/);
+
+test("TV6A-1 the fixtures are the seed's answers over the real code on this branch, byte for byte", async () => {
+  const log = console.log; console.log = () => {};
+  let seed;
+  try { seed = await seedAll(); } finally { console.log = log; }
+  for (const [file, key] of Object.entries(FILES)) assert.deepEqual(F[key], JSON.parse(JSON.stringify(seed[key])), `${file}: regenerate with \`node test/support/nexus-tv6a-seed.mjs --write\``);
+  // What the brief's facts rest on, as the code gives them.
+  assert.equal(F.status.ingestion_worker.provider, "RSS/GDELT");
+  assert.equal(F.status.ingestion_worker.news_source, "rss");
+  assert.equal(F.status.ingestion_worker.news_store, "oauth_store");
+  assert.equal(F.status.ingestion_worker.news_shadow.last.tv_recent, 0, "the feeds' run has no TradingView side");
+  assert.equal(F.calendar.actual_source, "mt5");
+  assert.equal(F.calendar.source, "ForexFactory weekly export; released values from the broker terminal's MQL5 calendar");
+  assert.deepEqual(F.alerts.open.map((a) => a.kind).sort(), ["calendar_value_missing", "calendar_value_missing", "usdt_series_stale", "war_room_stale"]);
+});
+
+test("TV6A-2 the News Worker row names the provider from /health as it is, and \"—\" when /health has none", { skip: NO_UI_DEPS }, async () => {
+  const { healthItems, newsProvider } = await ui();
+  const row = (status) => healthItems(status, null, NOW).find((i) => i.key === "news");
+  assert.match(row(F.status).detail, /^provider RSS\/GDELT · last hourly pull ok /);
+  const without = { ...F.status, ingestion_worker: { ...F.status.ingestion_worker } };
+  delete without.ingestion_worker.provider;
+  assert.match(row(without).detail, /^provider — · last hourly pull ok /);
+  for (const p of [null, "", "  ", 42, { name: "x" }]) assert.equal(newsProvider({ provider: p }), "—", JSON.stringify(p));
+  assert.equal(newsProvider({ provider: "TradingView MCP" }), "TradingView MCP", "an older news Worker: shown as it names itself");
+  assert.equal(newsProvider(null), "—");
+  // The row keeps its key and place (S5b pins): ai, news, oauth, lane.
+  assert.deepEqual(healthItems(F.status, null, NOW).map((i) => i.key), ["ai", "news", "oauth", "lane"]);
+  assert.ok(!/TradingView MCP/.test(src("lib/health.ts").match(/key: "news"[^\n]*/)[0]), "no hard-coded provider on the news row");
+});
+
+test("TV6A-3 the news sources panel has no TradingView side: title, hint, counts and columns", { skip: NO_UI_DEPS }, async () => {
+  const { NewsSourcesView, NEWS_SOURCES_HINT, render } = await ui();
+  const h = render(({ d }) => NewsSourcesView({ shadow: d }), F.status.ingestion_worker.news_shadow);
+  clean(h);
+  const t = text(h);
+  assert.match(t, /^News sources /);
+  assert.ok(h.includes(NEWS_SOURCES_HINT.replace(/'/g, "&#x27;")));
+  assert.match(t, /Last hour \(12-01 18:04 UTC\): 5 headlines about gold, oil or the dollar · today 1 runs, 5 headlines/);
+  assert.doesNotMatch(h, /TradingView|\(shadow\)|the same story|headlines here|shared|earlier here|later here/);
+  const head = h.match(/<thead>(.*?)<\/thead>/)[1];
+  assert.deepEqual([...head.matchAll(/<th>(.*?)<\/th>/g)].map((m) => m[1]), ["Source", "Status", "Items", "About gold, oil or the dollar", "Last hour", "Today ok / failed / skipped"]);
+  const status = src("pages/Status.tsx");
+  for (const k of ["tv_recent", "overlap", "lead_minutes", "News sources (shadow)", "beside TradingView"]) assert.ok(!status.includes(k), k);
+  assert.equal(render(({ d }) => NewsSourcesView({ shadow: d }), null), "", "nothing before the first run");
+});
+
+test("TV6A-4 usdt_series_stale and calendar_value_missing are late amber, never fault, however many; war_room_stale stays fault", { skip: NO_UI_DEPS }, async () => {
+  const { alertTone, alertLabel, PriorityQueueView, render } = await ui();
+  assert.equal(alertTone("usdt_series_stale"), "late");
+  assert.equal(alertTone("calendar_value_missing"), "late");
+  assert.equal(alertTone("war_room_stale"), "fault");
+  for (const k of ["market_data_stale", "limit_fail_closed", "market_data_fallback", "dxy_anchor_stale", "input_mismatch", null, undefined, 7]) assert.equal(alertTone(k), "late", String(k));
+  assert.equal(alertLabel("usdt_series_stale"), "USDT series stale");
+  assert.equal(alertLabel("calendar_value_missing"), "Calendar value missing");
+  assert.equal(alertLabel("war_room_stale"), null);
+  assert.equal(alertLabel("toString"), null);
+  // Many: a calendar_value_missing per event from #696's own calendarValueIssues (ISM, JOLTs and Personal Income on
+  // every release until TV-exit #9), plus the stale USDT series, over a week of releases.
+  const { calendarValueIssues } = await import("../src/health-alerts.mjs");
+  const { d1 } = await import("./fixtures/mode-shadow.mjs");
+  const { resetEconSchemaCacheForTests, upsertReleases } = await import("../src/econ-releases.mjs");
+  resetEconSchemaCacheForTests();
+  const db = d1();
+  await upsertReleases(db, [{ title: "CPI m/m", time: "2026-11-01T00:00:00.000Z", currency: "USD", actual: 0.2 }]);
+  const events = Array.from({ length: 30 }, (_, i) => ({ title: ["ISM Manufacturing PMI", "JOLTS Job Openings", "Personal Income m/m"][i % 3], currency: "USD", impact: "High", time: new Date(NOW - (4 + i * 0.5) * 3_600_000).toISOString() }));
+  const issues = await calendarValueIssues({ DB: db }, events, NOW);
+  assert.ok(issues.length >= 20, `${issues.length} alerts`);
+  const open = [...F.alerts.open.filter((a) => a.kind === "usdt_series_stale"), ...issues.map((x) => ({ alert_key: x.key, kind: x.kind, status: "open", subject: x.subject, opened_at: new Date(NOW).toISOString(), resolved_at: null, reported: null }))];
+  const h = render(({ d }) => PriorityQueueView({ data: d }), { open, resolved_24h: [] });
+  clean(h);
+  assert.equal([...h.matchAll(/data-tone="late"/g)].length, open.length);
+  assert.ok(!h.includes('data-tone="fault"'), "no fault among them");
+  assert.ok(!h.includes("bg-fault"), "no red dot");
+  assert.equal([...h.matchAll(/>Calendar value missing</g)].length, issues.length);
+  // The seed's queue: the War Room's fault beside them.
+  const q = render(({ d }) => PriorityQueueView({ data: d }), F.alerts);
+  assert.match(q, /data-kind="war_room_stale" data-tone="fault"/);
+  assert.match(q, /data-kind="usdt_series_stale" data-tone="late"/);
+  assert.equal([...q.matchAll(/data-kind="calendar_value_missing" data-tone="late"/g)].length, 2);
+  assert.match(text(q), /Resolved in the last 24 hours \(1\)/);
+  // Null-safe: rows without kind, subject or key.
+  clean(render(({ d }) => PriorityQueueView({ data: d }), { open: [null, {}, { kind: 3 }], resolved_24h: [null] }));
+});
+
+test("TV6A-5 the calendar names the released values' source in a quiet mono chip with its ⓘ, and a missing value stays empty", { skip: NO_UI_DEPS }, async () => {
+  const { CalendarView, MT5_ACTUAL_HINT, NO_VALUE_HINT, mr1Poll, render } = await ui();
+  const cal = (v) => render(({ d }) => CalendarView({ v: d, poll: mr1Poll({ data: d }), now: NOW }), v);
+  const h = cal(F.calendar);
+  clean(h);
+  assert.ok(h.includes('<span class="mono rounded-sm border border-white/10 px-1 text-[10px] leading-4 text-slate-400">mt5</span>'));
+  assert.ok(h.includes(`title="${MT5_ACTUAL_HINT.replace(/'/g, "&#x27;")}"`));
+  assert.equal(MT5_ACTUAL_HINT, "Released value from the broker terminal's MQL5 calendar.");
+  assert.doesNotMatch(h, /TradingView|TV-exit|#9/);
+  // The table: Core PCE's MQL5 value; ISM, JOLTs and Personal Income released without one (the neutral ⓘ only).
+  const rows = [...h.matchAll(/<tr[^>]*>(.*?)<\/tr>/g)].map((m) => m[1]).filter((r) => r.includes("<td"));
+  const cell = (title) => { const r = rows.find((x) => x.includes(`<td>${title}</td>`)); return r.split("<td")[6]; };
+  assert.match(cell("Core PCE Price Index m/m"), /^ class="mono">0\.3<\/td>/);
+  for (const t of ["ISM Manufacturing PMI", "JOLTS Job Openings", "Personal Income m/m"]) assert.ok(cell(t).includes(`title="${NO_VALUE_HINT}"`), t);
+  assert.match(cell("ADP Non-Farm Employment Change"), /^ class="mono"><\/td>/, "upcoming: empty, no ⓘ");
+  // Another source shows as the route names it, its ⓘ the route's own text; none: no chip.
+  const other = cal({ ...F.calendar, actual_source: "tradingview", source: "ForexFactory weekly export; released values from elsewhere" });
+  assert.ok(other.includes(">tradingview</span>") && other.includes('title="ForexFactory weekly export; released values from elsewhere"'));
+  const none = cal({ ...F.calendar, actual_source: undefined });
+  assert.ok(!none.includes(MT5_ACTUAL_HINT.replace(/'/g, "&#x27;")) && !none.includes(">mt5<"));
+  // Titles as the route gives them (an MQL5-only series keeps its " MQL5" suffix).
+  const mql5 = cal({ ...F.calendar, events: [{ ...WEEK[1], title: "Core PCE Price Index m/m MQL5" }] });
+  assert.ok(mql5.includes("<td>Core PCE Price Index m/m MQL5</td>"));
+});
+
+test("TV6A-6 the USDT series is labelled CoinMarketCap, never TradingView; its bars carry volume null", { skip: NO_UI_DEPS }, async () => {
+  const { PullAdapterView, USDT_SOURCE_HINT, render } = await ui();
+  const h = render(({ d }) => PullAdapterView({ lane: d }), F.lane);
+  clean(h);
+  const row = [...h.matchAll(/<tr>(.*?)<\/tr>/g)].map((m) => m[1]).find((r) => r.includes("CRYPTOCAP:USDT|4h"));
+  assert.match(text(row), /^CRYPTOCAP:USDT\|4h external from CoinMarketCap i /);
+  assert.ok(row.includes(`title="${USDT_SOURCE_HINT}"`));
+  assert.doesNotMatch(h, /TradingView/);
+  const us10y = [...h.matchAll(/<tr>(.*?)<\/tr>/g)].map((m) => m[1]).find((r) => r.includes("TVC:US10Y|4h"));
+  assert.match(text(us10y), /each new bar/, "the 10-year yield is still pulled (TV6b)");
+  // No Nexus view renders a USDT bar's volume: the series' volume stays null and is never read as 0.
+  for (const f of walk(join(UI, "src"))) assert.doesNotMatch(readFileSync(f, "utf8"), /USDT[^\n]*volume|volume[^\n]*USDT/i, f);
+});
+
+function walk(dir) {
+  return readdirSync(dir).flatMap((n) => { const p = join(dir, n); return statSync(p).isDirectory() ? walk(p) : /\.(tsx?|mjs)$/.test(n) ? [p] : []; });
+}
+
+test("TV6A-7 the wording sweep: no Nexus text says news, the calendar or USDT come from TradingView; the chart, the 10-year yield and the attribution keep theirs", () => {
+  const lines = walk(join(UI, "src")).flatMap((f) => readFileSync(f, "utf8").split("\n").map((l, i) => ({ f: f.slice(UI.length), i: i + 1, l }))).filter((x) => /TradingView/.test(x.l));
+  // A line that names TradingView beside news, the calendar or USDT must say they no longer use it.
+  // Identifiers (WORKERS.news, news_source, /api/news/…) are not words.
+  const words = (l) => l.replace(/\w+\.news\b|\bnews_\w+|\/api\/news\S*/g, "");
+  const wrong = lines.filter((x) => /\bnews\b|calendar|USDT|CRYPTOCAP/i.test(words(x.l)) && !/no longer|not TradingView|never TradingView|no TradingView side|names TradingView as its source/i.test(x.l));
+  assert.deepEqual(wrong.map((x) => `${x.f}:${x.i}`), []);
+  for (const gone of ["the news and the bars stop", "News sources (shadow)", "beside TradingView's news", "on TradingView, "]) assert.ok(!lines.some((x) => x.l.includes(gone)), gone);
+  // What stays true until TV6b: the chart's source, the OAuth and budget rows, the quota panel, and the attribution.
+  assert.ok(src("components/ui.tsx").includes(">Charts by TradingView</a>"));
+  assert.match(src("components/PriceChart.tsx"), /TradingView closed bars · \$\{head\.basis/);
+  assert.match(src("components/FeedFallbackCard.tsx"), /"TradingView \(OANDA\)"/);
+  assert.match(src("lib/health.ts"), /label: "TradingView MCP OAuth"[^\n]*"not authorized: the chart bars and the 10-year yield stop"/);
+  assert.match(src("lib/health.ts"), /label: "TradingView MCP budget"/);
+  assert.match(src("pages/Status.tsx"), /<Panel title="TradingView quota"/);
+  assert.match(src("pages/Status.tsx"), /export const TV_QUOTA_HINT = "Calls this system made to TradingView today \(UTC\), from the gateway's own count: the chart bars and the 10-year yield\. News and the calendar no longer call it\./);
+  // Data keys and series ids are untouched.
+  assert.ok(src("lib/health.ts").includes('s.series === "OANDA:XAUUSD|1m"'));
+  assert.ok(src("lib/names.ts").includes('"xauusd-tradingview-pull-adapter"'));
+});
+
+test("TV6A-8 the quota panel's news reserve words show only while the news Worker names TradingView as its source", { skip: NO_UI_DEPS }, async () => {
+  const { TvQuotaView, render } = await ui();
+  const q = (ing) => text(render(({ d }) => TvQuotaView({ ing: d, nowHour: 19 }), ing));
+  const ing = F.status.ingestion_worker;
+  assert.match(q(ing), /chart needs about 50 more today \(10 an hour\)( ·|$| )/);
+  assert.doesNotMatch(q(ing), /news runs|news held back|news reserve off/);
+  assert.match(q({ ...ing, news_source: "tradingview" }), /· news runs/);
+  assert.match(q({ ...ing, news_source: "tradingview", chart_reserve: { ...ing.chart_reserve, blocked: true } }), /· news held back for the chart/);
+  clean(render(({ d }) => TvQuotaView({ ing: d, nowHour: 19 }), { ...ing, chart_reserve: { blocked: false } }));
+});
+
+test("TV6A-9 the render check registers a view for each changed panel", () => {
+  const entry = read("workers/xauusd-nexus-dashboard/ui/scripts/render-entry.tsx");
+  for (const n of ["Tv6aHealthTiles", "Tv6aHealthTilesNoProvider", "Tv6aNewsSources", "Tv6aTvQuota", "Tv6aTvQuotaNewsOnTv", "Tv6aPullAdapter", "Tv6aCalendar", "Tv6aCalendarAll", "Tv6aCalendarNoSource", "Tv6aPriorityQueue", "Tv6aPriorityQueueEmpty"]) assert.ok(entry.includes(`name: "${n}"`), n);
+  assert.match(entry, /\.\.\.MR1_VIEWS,\n  \.\.\.TV6A_VIEWS\n\];/);
+});
