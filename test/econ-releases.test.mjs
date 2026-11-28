@@ -318,3 +318,50 @@ test("CAL5-3 (TV-exit #5): tradingview keeps today's path (the gateway, the back
   assert.equal(tvCalls, 1, "one back-fill window");
   assert.equal(r.catchup, undefined);
 });
+
+test("CAL5-4 (TV-exit #5, orchestrator 2026-11-28): an FF CPI event and an MQL5 CPI value attach to the stored CPI series, no new series; NFP's scale, GDP's edition, Michigan's final reading, an off-hour time", async () => {
+  const { seriesFor, mt5ScaleFactor, snapToSchedule } = await import("../src/econ-releases.mjs");
+  resetEconSchemaCacheForTests();
+  const db = fakeD1();
+  // The stored history, TradingView's names and units (production titles).
+  await upsertReleases(db, [
+    { title: "Inflation Rate MoM", time: "2026-11-10T13:30:00.000Z", currency: "USD", actual: 0.4, forecast: 0.3, previous: 0.6 },
+    { title: "Core Inflation Rate MoM", time: "2026-11-10T13:30:00.000Z", currency: "USD", actual: 0.3, forecast: 0.2, previous: 0.3 },
+    { title: "Non Farm Payrolls", time: "2026-11-06T13:30:00.000Z", currency: "USD", actual: 165000, forecast: 65000, previous: 60000 },
+    { title: "GDP Growth Rate QoQ Adv", time: "2026-10-29T12:30:00.000Z", currency: "USD", actual: 3.4, forecast: 3.2, previous: 1.5 },
+    { title: "GDP Growth Rate QoQ 2nd Est", time: "2026-08-26T12:30:00.000Z", currency: "USD", actual: 1.5, forecast: 1.5, previous: 1.6 },
+    { title: "GDP Growth Rate QoQ Final", time: "2026-09-30T12:30:00.000Z", currency: "USD", actual: 2.2, forecast: 1.5, previous: 2.1 },
+    { title: "Michigan Consumer Sentiment Prel", time: "2026-11-06T15:00:00.000Z", currency: "USD", actual: 51, forecast: 48, previous: 46.3 }
+  ]);
+  const series = () => db.raw.prepare("SELECT DISTINCT series FROM econ_releases").all().length;
+  const before = series();
+  const CPI_T = "2026-12-10T13:30:00.000Z";
+  const schedule = [
+    { title: "CPI m/m", currency: "USD", impact: "High", time: CPI_T },
+    { title: "Non-Farm Employment Change", currency: "USD", impact: "High", time: "2026-12-04T13:30:00.000Z" }
+  ];
+  const n = await applyMt5Actuals(db, [
+    { title: "CPI m/m", time: CPI_T, currency: "USD", actual: 0.2, forecast: 0.3, previous: 0.4 },
+    { title: "Core CPI m/m", time: CPI_T, currency: "USD", actual: 0.3, forecast: 0.3, previous: 0.3 },
+    // MQL5 dates NFP two hours early and gives it in thousands.
+    { title: "Nonfarm Payrolls", time: "2026-12-04T11:30:00.000Z", currency: "USD", actual: 64, forecast: 50, previous: 165 },
+    { title: "GDP q/q", time: "2026-11-25T13:30:00.000Z", currency: "USD", actual: 4.3, forecast: 3.4, previous: 3.4 },
+    { title: "Michigan Consumer Sentiment", time: "2026-11-20T15:00:00.000Z", currency: "USD", actual: 51.5, forecast: 51, previous: 51 }
+  ], { schedule });
+  assert.equal(n, 5);
+  const row = (title, time) => db.raw.prepare("SELECT title, actual, forecast FROM econ_releases WHERE title = ? AND time = ?").get(title, time);
+  assert.deepEqual({ ...row("Inflation Rate MoM", CPI_T) }, { title: "Inflation Rate MoM", actual: 0.2, forecast: 0.3 }, "CPI m/m into TradingView's CPI series");
+  assert.equal(row("Core Inflation Rate MoM", CPI_T).actual, 0.3, "Core CPI stays Core CPI");
+  assert.deepEqual({ ...row("Non Farm Payrolls", "2026-12-04T13:30:00.000Z") }, { title: "Non Farm Payrolls", actual: 64000, forecast: 50000 }, "on the series' scale and at its scheduled minute");
+  assert.equal(row("GDP Growth Rate QoQ 2nd Est", "2026-11-25T13:30:00.000Z").actual, 4.3, "the edition after the latest stored (Adv)");
+  assert.equal(row("Michigan Consumer Sentiment MQL5", "2026-11-20T15:00:00.000Z").actual, 51.5, "the final reading is not the preliminary series");
+  assert.equal(series(), before + 1, "only Michigan's final reading starts a series of its own");
+  // The pieces.
+  assert.equal(mt5ScaleFactor({ previous: 1.221 }, { actual: 1309000 }), 1e6, "Housing Starts in millions");
+  assert.equal(mt5ScaleFactor({ previous: 0.6 }, { actual: 0.4 }), 1);
+  assert.equal(mt5ScaleFactor({ previous: 30 }, { actual: 165000 }), null, "no power of a thousand within 3x: not attached");
+  assert.equal(snapToSchedule(Date.parse("2026-12-04T11:30:00Z"), schedule), Date.parse("2026-12-04T13:30:00Z"));
+  assert.equal(snapToSchedule(Date.parse("2026-12-04T12:15:00Z"), schedule), Date.parse("2026-12-04T12:15:00Z"), "another minute: stays");
+  assert.equal(snapToSchedule(Date.parse("2026-12-04T11:30:00Z"), []), Date.parse("2026-12-04T11:30:00Z"), "no schedule: stays");
+  assert.equal(await seriesFor(db, { title: "Philadelphia Fed Manufacturing Index", previous: 20.9 }, Date.parse("2026-12-18T13:30:00Z")), null, "a series never stored: its own MQL5 series");
+});

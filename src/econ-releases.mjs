@@ -316,7 +316,7 @@ export function sameScale(a, b) {
  * index" are "cpi"), then the period and edition words and filler are dropped. QUALIFIERS make another series of the
  * same indicator (Core CPI is not CPI, U6 is not the unemployment rate, private payrolls are not payrolls).
  */
-const TITLE_FILLER = new Set(["m", "mom", "y", "yoy", "q", "qoq", "prel", "preliminary", "final", "flash", "advance", "1st", "2nd", "3rd", "est", "growth", "rate", "index", "change", "the", "of", "s", "a", "sa", "us", "usd"]);
+const TITLE_FILLER = new Set(["m", "mom", "y", "yoy", "q", "qoq", "prel", "preliminary", "final", "flash", "advance", "adv", "1st", "2nd", "3rd", "est", "growth", "rate", "index", "change", "the", "of", "s", "a", "sa", "us", "usd"]);
 export const TITLE_QUALIFIERS = Object.freeze(["core", "private", "u6", "real", "excl", "ex", "control", "nsa", "import", "export"]);
 export function titleWords(title) {
   const t = String(title || "").toLowerCase().replace(/non[\s-]*farm/g, "nonfarm").replace(/n\.s\.a\.?/g, "nsa").replace(/inflation rate|consumer price index/g, "cpi").replace(/[^a-z0-9]+/g, " ");
@@ -357,38 +357,89 @@ export const MT5_TITLE_SUFFIX = " MQL5";
  * of one indicator at the same minute, so a value goes to a row only when its name, period and scale agree (mt5RowMatches);
  * otherwise it is stored under its own title with the MQL5 suffix, its own forecast and its own series history.
  */
-export async function applyMt5Actuals(db, events, { now = Date.now() } = {}) {
+export async function applyMt5Actuals(db, events, { now = Date.now(), schedule = [] } = {}) {
   await ensureEconSchema(db);
   let n = 0;
   for (const e of events || []) {
     if (!isNum(e?.actual) || !e?.title || !Number.isFinite(Date.parse(e.time))) continue;
-    const t = Date.parse(e.time);
+    const t = snapToSchedule(Date.parse(e.time), schedule);
     const rows = ((await db.prepare("SELECT title, forecast, previous, actual FROM econ_releases WHERE time >= ? AND time <= ?").bind(new Date(t - 60_000).toISOString(), new Date(t + 60_000).toISOString()).all()).results || []);
     // TV-exit #5 (2026-11-28): a value already stored for this series at this minute is never replaced (the catch-up
     // reads a week of the MQL5 calendar every hour, and TradingView's values stay as they are).
     if (rows.some((r) => isNum(r.actual) && (mt5RowMatches(e, r) || r.title === e.title || r.title === `${e.title}${MT5_TITLE_SUFFIX}`))) continue;
     const match = rows.find((r) => !isNum(r.actual) && mt5RowMatches(e, r)) || null;
     // No row waits at this minute (with the calendar off TradingView nobody stores the day's events beforehand): the
-    // series' own name from its history, so its surprises keep counting against its past ones.
-    const hist = match ? null : await historicTitle(db, e, t);
-    const title = match ? match.title : hist ? hist : /mql5$/i.test(e.title) ? e.title : `${e.title}${MT5_TITLE_SUFFIX}`;
-    n += await upsertReleases(db, [{ ...e, title, time: new Date(t).toISOString() }], { now });
+    // series' own name and scale from its history, so its surprises keep counting against its past ones.
+    const hist = match ? null : await seriesFor(db, e, t);
+    if (hist && rows.some((r) => isNum(r.actual) && r.title === hist.title)) continue;
+    const title = match ? match.title : hist ? hist.title : /mql5$/i.test(e.title) ? e.title : `${e.title}${MT5_TITLE_SUFFIX}`;
+    const scaled = hist && hist.factor !== 1 ? scaleEvent(e, hist.factor) : e;
+    if (!match && !hist) console.log("econ_mt5_unmapped", JSON.stringify({ title: String(e.title).slice(0, 80), time: new Date(t).toISOString() }));
+    n += await upsertReleases(db, [{ ...scaled, title, time: new Date(t).toISOString() }], { now });
   }
   return n;
 }
 
-/** TV-exit #5: the stored title (not an MQL5 one) of the same series as `e`, from its latest releases before `t`, or null. */
-async function historicTitle(db, e, t) {
-  const kind = ruleOf(e.title).kind;
-  if (kind === "other") return null;
-  const rows = ((await db.prepare("SELECT title, forecast, previous FROM econ_releases WHERE kind = ? AND time < ? AND title NOT LIKE '% MQL5' ORDER BY time DESC LIMIT 60").bind(kind, new Date(t - 60_000).toISOString()).all()).results || []);
-  const seen = new Set();
-  for (const r of rows) {
-    if (seen.has(r.title)) continue;
-    seen.add(r.title);
-    if (mt5RowMatches(e, r)) return r.title;
-  }
+/**
+ * TV-exit #5: the MQL5 calendar dates a few releases whole hours off (production 2026-11-06 and 11-10: Nonfarm Payrolls,
+ * CPI and Core CPI n.s.a. at 11:30 UTC, their release at 13:30 beside them). A time with no scheduled High USD event
+ * (ForexFactory, `schedule`) at its minute moves to the one scheduled event 1 or 2 hours away on the same day at the same
+ * minute of the hour; otherwise it stays.
+ */
+export function snapToSchedule(t, schedule = []) {
+  const times = [...new Set((schedule || []).filter((x) => x?.currency === "USD" && x?.impact === "High").map((x) => Date.parse(x.time)).filter(Number.isFinite))];
+  if (!times.length || times.some((x) => Math.abs(x - t) <= 60_000)) return t;
+  const day = new Date(t).toISOString().slice(0, 10);
+  const near = times.filter((x) => new Date(x).toISOString().slice(0, 10) === day && [1, 2].includes(Math.abs(x - t) / HOUR));
+  return near.length === 1 ? near[0] : t;
+}
+
+/**
+ * TV-exit #5: MQL5 gives some series in thousands or millions where the stored series (TradingView's) has units
+ * (Nonfarm Payrolls 165 for 165000, Housing Starts 1.309 for 1309000, JOLTs 7.5 for 7523000). The factor, 1, 1e3 or 1e6,
+ * that puts the MQL5 value on the series' scale: the power of a thousand nearest the ratio of the series' last actual to
+ * the MQL5 previous (else forecast), when that ratio is within 3x of it; else null.
+ */
+export const MT5_SCALE_FACTORS = Object.freeze([1, 1e3, 1e6]);
+export function mt5ScaleFactor(e, row) {
+  const ref = isNum(row?.actual) ? row.actual : isNum(row?.forecast) ? row.forecast : row?.previous;
+  const mine = isNum(e?.previous) ? e.previous : isNum(e?.forecast) ? e.forecast : e?.actual;
+  if (!isNum(ref) || !isNum(mine) || ref === 0 || mine === 0) return null;
+  const x = Math.abs(ref), y = Math.abs(mine);
+  if (x < 1 && y < 1) return 1;
+  const ratio = x / y;
+  for (const f of MT5_SCALE_FACTORS) if (ratio >= f / 3 && ratio <= f * 3) return f;
   return null;
+}
+const scaleEvent = (e, f) => ({ ...e, actual: isNum(e.actual) ? Math.round(e.actual * f * 1e6) / 1e6 : e.actual, forecast: isNum(e.forecast) ? Math.round(e.forecast * f * 1e6) / 1e6 : e.forecast, previous: isNum(e.previous) ? Math.round(e.previous * f * 1e6) / 1e6 : e.previous });
+/** TV-exit #5: GDP's editions are separate series (Adv, 2nd Est, Final): a release goes to the edition after the latest stored one. */
+const EDITION_CYCLE = Object.freeze(["adv", "2nd est", "final"]);
+const editionOf = (title) => { const t = String(title).toLowerCase(); return EDITION_CYCLE.findIndex((x) => t.endsWith(x)); };
+
+/**
+ * TV-exit #5 (orchestrator 2026-11-28: one series, one name): the stored series (not an MQL5 one) an MQL5 event belongs to,
+ * from the series' releases before `t`: { title, factor } or null. The same rules as a waiting row (CG1 titlesAgree and
+ * periodOf), the scale through mt5ScaleFactor; Michigan's "Prel" series takes only a release in the first half of the month
+ * (the final reading is a later release under the same MQL5 name); of GDP's editions the one after the latest stored.
+ */
+export async function seriesFor(db, e, t) {
+  const kind = ruleOf(e.title).kind;
+  const rows = ((await db.prepare("SELECT title, time, actual, forecast, previous FROM econ_releases WHERE time < ? AND title NOT LIKE '% MQL5' AND actual IS NOT NULL" + (kind === "other" ? "" : " AND kind = ?") + " ORDER BY time DESC LIMIT 400").bind(...[new Date(t - 60_000).toISOString(), ...(kind === "other" ? [] : [kind])]).all()).results || []);
+  const latest = new Map();
+  for (const r of rows) if (!latest.has(r.title)) latest.set(r.title, r);
+  const day = new Date(t).getUTCDate();
+  // Michigan's sentiment comes twice a month under one MQL5 name; the stored series is the preliminary one.
+  const candidates = [...latest.values()].filter((r) => titlesAgree(e.title, r.title) && periodOf(e.title) === periodOf(r.title) && !(/michigan/i.test(r.title) && /\bprel\b/i.test(r.title) && day > 15));
+  if (!candidates.length) return null;
+  let pick = candidates[0];
+  const editions = candidates.filter((r) => editionOf(r.title) >= 0);
+  if (editions.length > 1) {
+    const newest = editions.reduce((a, b) => (Date.parse(b.time) > Date.parse(a.time) ? b : a));
+    const next = EDITION_CYCLE[(editionOf(newest.title) + 1) % EDITION_CYCLE.length];
+    pick = editions.find((r) => editionOf(r.title) === EDITION_CYCLE.indexOf(next)) || newest;
+  }
+  const factor = mt5ScaleFactor(e, pick);
+  return factor == null ? null : { title: pick.title, factor };
 }
 
 /**
@@ -469,7 +520,7 @@ export async function refreshEconReleases(env, { now = Date.now(), gatedEvents =
           // TV-exit #5: the MQL5 calendar is the source; no TradingView call. Asked again 10 minutes later while empty.
           const range = dayRange(t);
           const mt5 = typeof readMt5 === "function" ? await readMt5(env, { fromMs: Date.parse(range.date_from), toMs: Date.parse(range.date_to) }) : [];
-          out.live = mt5.length ? { day, source: "mt5", events: await applyMt5Actuals(db, mt5, { now }) } : { day, source: "mt5", error: "no_mt5_values" };
+          out.live = mt5.length ? { day, source: "mt5", events: await applyMt5Actuals(db, mt5, { now, schedule: gatedEvents }) } : { day, source: "mt5", error: "no_mt5_values" };
         } else if (r.ok) out.live = { day, events: await upsertReleases(db, r.events, { now }) };
         else {
           // TradingView's calendar is down: the broker terminal's (MQL5) released values, when the bridge sent them.
@@ -492,7 +543,7 @@ export async function refreshEconReleases(env, { now = Date.now(), gatedEvents =
     // outage longer than its 3 hours) still gets its value; a stored value is never replaced (applyMt5Actuals).
     if (mt5Primary && new Date(now).getUTCMinutes() < 25 && typeof readMt5 === "function") {
       const mt5 = await readMt5(env, { fromMs: now - MT5_CATCHUP_DAYS * DAY, toMs: now });
-      out.catchup = { read: mt5.length, events: mt5.length ? await applyMt5Actuals(db, mt5, { now }) : 0 };
+      out.catchup = { read: mt5.length, events: mt5.length ? await applyMt5Actuals(db, mt5, { now, schedule: gatedEvents }) : 0 };
     }
     // (2) tradingview: back-fill, one window an hour (history from 2025-10-01 is stored; TV-exit #5 stops it under mt5).
     if (!mt5Primary && new Date(now).getUTCMinutes() < 25) {
