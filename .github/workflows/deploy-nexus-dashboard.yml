@@ -386,3 +386,56 @@ jobs:
           if (who?.can_control !== false || who?.is_owner !== false) { console.error(`/omega/api/whoami: the CI service token is not a viewer (can_control ${who?.can_control}, is_owner ${who?.is_owner})`); process.exit(1); }
           console.log(JSON.stringify({ whoami_ci: { type: who.type ?? null, can_control: who.can_control, is_owner: who.is_owner } }));
           NODE
+
+      - name: Smoke test the Model router card's route
+        # MR1 (the Model router card on System status, #689): GET /api/model-router (CL1 PR2, #687) through the Nexus proxy
+        # answers 200 JSON with no-store under the CI service token: status "ok", version provider-router-v1, no read
+        # error, both group switches read "on" or "off" (logged, not pinned: the owner flips them), by_role an array, the
+        # Claude cap a number, and no email address and no price-like number in the body. Without the token: the Access
+        # login redirect.
+        env:
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { accessToken, isAccessLogin } from "./scripts/access-token.mjs";
+          const URL_ = "https://nexus.cryptophys.work/api/model-router?days=1";
+          const token = accessToken();
+          if (token.problems.length || !token.headers) { console.error(`CF_ACCESS_CLIENT_ID/SECRET: ${token.problems.join("; ") || "not set"} (${token.shape})`); process.exit(1); }
+          // Without the token: Cloudflare Access answers with its login redirect, never the router read.
+          const bare = await fetch(URL_, { redirect: "manual", signal: AbortSignal.timeout(20000) });
+          if (!isAccessLogin(bare)) { console.error(`/api/model-router without the token: expected the Access login redirect, got ${bare.status}`); process.exit(1); }
+          console.log(`/api/model-router without the token: Access login redirect (${bare.status})`);
+          const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/;
+          const PRICE = /\b[1-9]\d{3}\.\d{1,3}\b/;
+          // With the token: 200 JSON, no-store (the AI Worker may still be deploying: retry for up to 5 minutes).
+          let r = null, text = "", body = null;
+          for (let i = 0; i < 30; i++) {
+            try {
+              r = await fetch(URL_, { redirect: "manual", headers: token.headers, signal: AbortSignal.timeout(20000) });
+              text = await r.text();
+              try { body = JSON.parse(text); } catch { body = null; }
+              if (r.status === 200 && body?.version === "provider-router-v1" && !body?.error) break;
+              console.log("model router not ready:", r.status, text.slice(0, 200));
+            } catch (e) { console.log("model router error:", e?.name); }
+            await new Promise((res) => setTimeout(res, 10000));
+          }
+          if (!r || r.status !== 200) { console.error(`/api/model-router: HTTP ${r?.status ?? "no answer"} ${text.slice(0, 200)}`); process.exit(1); }
+          if (!/\bjson\b/i.test(r.headers.get("content-type") ?? "")) { console.error(`/api/model-router: not JSON (${r.headers.get("content-type")})`); process.exit(1); }
+          if (!/no-store/i.test(r.headers.get("cache-control") ?? "")) { console.error(`/api/model-router: cache-control ${r.headers.get("cache-control")}, expected no-store`); process.exit(1); }
+          if (body?.status !== "ok") { console.error(`/api/model-router: status ${body?.status}`); process.exit(1); }
+          if (body?.version !== "provider-router-v1") { console.error(`/api/model-router: version ${body?.version}, expected provider-router-v1`); process.exit(1); }
+          if (body?.error) { console.error(`/api/model-router: read error ${String(body.error).slice(0, 200)}`); process.exit(1); }
+          const sw = body?.switches ?? {};
+          for (const name of ["ROUTER_DECISION", "ROUTER_TEXT"]) {
+            if (sw[name] !== "on" && sw[name] !== "off") { console.error(`/api/model-router: switches.${name} is ${sw[name]}, expected on or off`); process.exit(1); }
+          }
+          if (!Array.isArray(body?.by_role)) { console.error("/api/model-router: by_role is not an array"); process.exit(1); }
+          if (typeof body?.limits?.claude_usd_per_day !== "number") { console.error("/api/model-router: limits.claude_usd_per_day is not a number"); process.exit(1); }
+          const email = text.match(EMAIL);
+          if (email) { console.error(`/api/model-router: an email address in the body (${email[0].replace(/^[^@]*/, "…")})`); process.exit(1); }
+          const price = text.match(PRICE);
+          if (price) { console.error(`/api/model-router: a price-like number in the body (${price[0]})`); process.exit(1); }
+          const calls = body.by_role.reduce((n, x) => n + (Number(x?.calls) || 0), 0);
+          console.log(JSON.stringify({ model_router: { version: body.version, switches: { ROUTER_DECISION: sw.ROUTER_DECISION, ROUTER_TEXT: sw.ROUTER_TEXT }, rows: body.by_role.length, calls, rollbacks: Array.isArray(body.rollbacks) ? body.rollbacks.length : null, breaker: body.breaker ? "open" : null, claude_cap_usd: body.limits.claude_usd_per_day } }));
+          NODE
