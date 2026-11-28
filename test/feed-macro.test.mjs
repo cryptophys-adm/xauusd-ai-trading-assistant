@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { generateKeyPairSync, createHash } from "node:crypto";
 import { feedSync, setFeedConnection, feedOverview, resetFeedSchemaForTests } from "../src/feed-bridge.mjs";
-import { readMacroBars, readCorpusBars, ingestCorpus, ingestFeedCorpusMacro, validateFeedCorpusMacro, capMacroSeries, resetCorpusSchemaCacheForTests, FEED_FRESH_MS, FEED_KEEP_MS, CORPUS_KEEP_MS, FEED_MACRO_BARS_PER_SYNC, CORPUS_MAX_BARS_PER_SYNC } from "../src/corpus-oracle.mjs";
+import { readMacroBars, readCorpusBars, ingestCorpus, ingestFeedCorpusMacro, validateFeedCorpusMacro, validateCorpusMacro, capMacroSeries, resetCorpusSchemaCacheForTests, FEED_FRESH_MS, FEED_KEEP_MS, CORPUS_KEEP_MS, FEED_MACRO_BARS_PER_SYNC, CORPUS_MAX_BARS_PER_SYNC } from "../src/corpus-oracle.mjs";
 import { resetOmegaBrokerSchemaForTests } from "../src/omega-broker.mjs";
 import { buildEnvelope } from "../workers/xauusd-omega/public/omega-crypto.js";
 
@@ -187,4 +187,33 @@ test("FM-6. one sync's D1 queries stay bounded: 7 full macro series plus a full 
   const r2 = await sync(e, { corpusMacro: macroOf(SERVER, rest) }, NOW + 1000);
   assert.equal(rows(e, "SELECT COUNT(*) AS n FROM corpus_bars WHERE source LIKE 'mt5macro:%'")[0].n, 2 * FEED_MACRO_BARS_PER_SYNC);
   assert.ok(bases.every((b) => r2.corpus_macro_cursors[b] > r.corpus_macro_cursors[b]));
+});
+
+test("FM-7. a macro file longer than one sync: the oldest bars go first, so repeated syncs after the cursor store all of it without a gap", async () => {
+  const e = env();
+  await connected(e);
+  const now = Date.parse("2026-11-27T17:00:00Z");
+  const total = 1000;
+  const from = now - total * MIN; // 00:20Z to 16:59Z on a Friday: no gold pause inside
+  const file = series("XAGUSD", from, total, 50);
+  let cursor = null, syncs = 0;
+  const firstCursors = [];
+  while (syncs < 10) {
+    const rest = { ...file, bars: file.bars.filter((b) => cursor == null || b[0] > cursor) };
+    if (!rest.bars.length) break;
+    const r = await sync(e, { corpusMacro: macroOf(SERVER, [rest]) }, now + syncs * 1000);
+    cursor = r.corpus_macro_cursors.XAGUSD;
+    firstCursors.push(cursor);
+    syncs += 1;
+  }
+  assert.equal(firstCursors[0], from + (CORPUS_MAX_BARS_PER_SYNC - 1) * MIN, "the first sync stores bars 1-240, not the newest 240");
+  assert.equal(syncs, Math.ceil(total / CORPUS_MAX_BARS_PER_SYNC));
+  const stored = rows(e, "SELECT minute_ms AS t FROM corpus_bars WHERE source = 'mt5macro:feedbroker-demo:XAGUSD' ORDER BY minute_ms").map((x) => x.t);
+  assert.equal(stored.length, total, "every bar of the file stored");
+  assert.ok(stored.every((t, i) => t === from + i * MIN), "no gap");
+  assert.equal(cursor, from + (total - 1) * MIN);
+  // The executor's macro path keeps its newest-240 rule (unchanged).
+  const exec = validateCorpusMacro({ server: "Exec-Live", series: [series("XAGUSD", from, 300, 50)] }, { executor: { server: "Exec-Live" }, connection: { version: 1, status: "stored", server: "Exec-Live" }, now });
+  assert.equal(exec.series[0].bars[0].t, from + 60 * MIN, "the executor's: the newest 240 of 300");
+  assert.equal(validateFeedCorpusMacro(macroOf(SERVER, [series("XAGUSD", from, 300, 50)]), { connection: { version: 1, status: "stored", server: SERVER }, state: STATE, now }).series[0].bars[0].t, from, "the feed's: the oldest 240 of 300");
 });

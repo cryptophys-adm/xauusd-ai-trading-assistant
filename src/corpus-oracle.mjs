@@ -62,8 +62,15 @@ export function validateCorpus(corpus, { executor = null, connection = null, now
  * Pure: closed, aligned, ordered, consistent M1 bars of the last 14 days; the others are counted. CG2 (2026-11-28): a bar
  * on a minute gold does not trade (the weekend and the daily break, goldPausedAt) is refused as well.
  */
-function validBars(rowsIn, now) {
-  const rows = Array.isArray(rowsIn) ? rowsIn.slice(-CORPUS_MAX_BARS_PER_SYNC) : [];
+function validBars(rowsIn, now, { keep = "newest" } = {}) {
+  // keep "oldest" (the feed's macro bars, TV-exit #1): every bar is checked in time order and the oldest
+  // CORPUS_MAX_BARS_PER_SYNC valid ones are kept, so a cursor walks forward through a longer file. "newest" as before.
+  if (keep === "oldest") {
+    const sorted = (Array.isArray(rowsIn) ? rowsIn : []).slice(0, 10_000).filter(Array.isArray).sort((a, b) => Number(a[0]) - Number(b[0]));
+    const all = validBars(sorted, now, { keep: "all" });
+    return { bars: all.bars.slice(0, CORPUS_MAX_BARS_PER_SYNC), refused: all.refused };
+  }
+  const rows = Array.isArray(rowsIn) ? (keep === "all" ? rowsIn : rowsIn.slice(-CORPUS_MAX_BARS_PER_SYNC)) : [];
   const bars = [];
   let refused = 0, last = -Infinity;
   for (const b of rows) {
@@ -483,14 +490,14 @@ export function validateCorpusMacro(payload, { executor = null, connection = nul
   return { ok: true, server, connection_version: Number(connection.version), ...macroSeries(payload, server, now) };
 }
 
-/** Pure: the listed bases of a macro payload, each once, its bars validated as the pair's. */
-function macroSeries(payload, server, now) {
+/** Pure: the listed bases of a macro payload, each once, its bars validated as the pair's (`keep`: see validBars). */
+function macroSeries(payload, server, now, { keep = "newest" } = {}) {
   const series = [];
   let refusedSeries = 0;
   for (const s of payload.series.slice(0, 16)) {
     const base = baseOf(s?.base);
     if (!MACRO_BASES.includes(base) || series.some((x) => x.base === base)) { refusedSeries += 1; continue; }
-    const { bars, refused } = validBars(s.bars, now);
+    const { bars, refused } = validBars(s.bars, now, { keep });
     series.push({ base, symbol: clean(s?.symbol, 32), source: macroSource(server, base), bars, refused });
   }
   return { series, refused_series: refusedSeries };
@@ -565,7 +572,7 @@ export function validateFeedCorpusMacro(payload, { connection = null, state = nu
   if (!server) return { ok: false, error: "server_required" };
   if (server !== clean(connection.server)) return { ok: false, error: "broker_mismatch" };
   if (!state || clean(state.server) !== server) return { ok: false, error: "feed_broker_mismatch" };
-  return { ok: true, server, connection_version: Number(connection.version), ...macroSeries(payload, server, now) };
+  return { ok: true, server, connection_version: Number(connection.version), ...macroSeries(payload, server, now, { keep: "oldest" }) };
 }
 
 /**
