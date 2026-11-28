@@ -26,6 +26,7 @@ import { goldCheckOf, goldSymbolText } from "./gold-symbol.mjs";
 import { goldPausedMsBetween } from "./market-hours.mjs";
 import { readFallbackCause, fallbackSourceLabel, fallbackLastBar } from "./feed.mjs";
 import { gatedEvents } from "./econ-calendar.mjs";
+import { knownGap } from "./official-releases.mjs";
 
 export const HEALTH_AGENT_ID = "xauusd-risk-manager";
 export const HEALTH_REPORTS_PER_HOUR = 3;
@@ -221,7 +222,8 @@ export const CALENDAR_VALUE_GRACE_MS = 3 * HOUR;
 export async function calendarValueIssues(env, events = [], now = Date.now()) {
   const db = env?.DB;
   if (!db) return [];
-  const due = (events || []).filter((e) => e?.currency === "USD" && e?.impact === "High" && Number.isFinite(Date.parse(e.time)) && now - Date.parse(e.time) > CALENDAR_VALUE_GRACE_MS && now - Date.parse(e.time) <= 24 * HOUR);
+  // TV-exit #9: an event no free official source carries (ISM, the Conference Board, NAR) is a known gap, not an alert.
+  const due = (events || []).filter((e) => e?.currency === "USD" && e?.impact === "High" && !knownGap(e.title) && Number.isFinite(Date.parse(e.time)) && now - Date.parse(e.time) > CALENDAR_VALUE_GRACE_MS && now - Date.parse(e.time) <= 24 * HOUR);
   const out = [];
   for (const e of due) {
     const t = Date.parse(e.time);
@@ -231,11 +233,25 @@ export async function calendarValueIssues(env, events = [], now = Date.now()) {
     const title = String(e.title ?? "").replace(/[^\w %/().&-]/g, "").slice(0, 80);
     out.push({
       key: `calendar_value_missing:${iso(t).slice(0, 16)}:${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, kind: "calendar_value_missing", one_shot: true,
-      subject: `No released value for ${title} (USD, high impact, ${iso(t).slice(0, 16).replace("T", " ")} UTC) after ${Math.round((now - t) / 3_600_000)} hours: the MQL5 calendar did not carry it (the executor's bridge or broker, or an event outside the MQL5 calendar); the Calendar Agent and the CALENDAR witness read no surprise for it.`,
+      subject: `No released value for ${title} (USD, high impact, ${iso(t).slice(0, 16).replace("T", " ")} UTC) after ${Math.round((now - t) / 3_600_000)} hours: neither the MQL5 calendar nor the official sources (BLS, FRED) gave it; the Calendar Agent and the CALENDAR witness read no surprise for it.`,
       detail: { title, time: iso(t) }
     });
   }
   return out;
+}
+
+/**
+ * TV-exit #9 (2026-11-28): an official first print (BLS, FRED) that disagreed with the stored value (the MQL5 calendar's)
+ * in the last day, beyond the series' tolerance; the official value replaced it (econ_official_checks). One per release.
+ */
+export async function calendarMismatchIssues(env, now = Date.now()) {
+  let rows = [];
+  try { rows = (await env.DB.prepare("SELECT release_time, series_key, title FROM econ_official_checks WHERE agrees = 0 AND release_time >= ?").bind(iso(now - 24 * HOUR)).all()).results || []; } catch { return []; }
+  return rows.map((r) => ({
+    key: `calendar_value_mismatch:${String(r.release_time).slice(0, 16)}:${String(r.series_key).replace(/[^a-z0-9_]/gi, "")}`, kind: "calendar_value_mismatch", one_shot: true,
+    subject: `The MQL5 calendar's value for ${String(r.title).replace(/[^\w %/().&-]/g, "").slice(0, 80)} (${String(r.release_time).slice(0, 16).replace("T", " ")} UTC) disagreed with the official first print; the official value is stored and the surprise recomputed.`,
+    detail: { title: r.title, time: r.release_time, series: r.series_key }
+  }));
 }
 
 /**
@@ -383,6 +399,7 @@ export async function detectHealthIssues(env, now = Date.now()) {
   } catch { /* never fatal */ }
   try {
     out.push(...await calendarValueIssues(env, await gatedEvents(env, { now }), now));
+    out.push(...await calendarMismatchIssues(env, now));
   } catch { /* never fatal */ }
 
   // 11. The terminal's trade symbol is not verified USD gold (owner 2026-11-17, PR #405): no new entries, said.

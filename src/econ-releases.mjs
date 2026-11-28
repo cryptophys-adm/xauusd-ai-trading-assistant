@@ -20,6 +20,7 @@
 // Macro War Room read it.
 
 import { ruleOf } from "./calendar-agent.mjs";
+import { officialFor, officialValue, fetchOfficial, ffNumber, OFFICIAL_CHECK_SCHEMA } from "./official-releases.mjs";
 
 export const ECON_RELEASES_VERSION = "cryptophys.econ-releases.v1";
 export const REACTION_HOURS = Object.freeze([1, 2, 4, 8, 24]);
@@ -63,7 +64,9 @@ export const ECON_SCHEMA_SQL = [
     updated_at TEXT NOT NULL
   )`,
   "CREATE INDEX IF NOT EXISTS idx_econ_releases_time ON econ_releases(time)",
-  "CREATE INDEX IF NOT EXISTS idx_econ_releases_series ON econ_releases(series, time)"
+  "CREATE INDEX IF NOT EXISTS idx_econ_releases_series ON econ_releases(series, time)",
+  // TV-exit #9: the official first prints checked against the stored values (src/official-releases.mjs).
+  OFFICIAL_CHECK_SCHEMA
 ];
 let schemaReady = false;
 export function resetEconSchemaCacheForTests() { schemaReady = false; }
@@ -501,7 +504,50 @@ export const goldHistoryForTests = goldHistory;
  * whose 24 hours have passed, from gold's 1H history; (4) the pre-release drift of every release whose
  * hour has begun, history included.
  */
-export async function refreshEconReleases(env, { now = Date.now(), gatedEvents = [], readMt5 = null } = {}) {
+/**
+ * TV-exit #9 (2026-11-28): the official first prints (BLS v2, FRED; src/official-releases.mjs) for the High USD events of the
+ * last 3 hours from OFFICIAL_AFTER_MS after their release, at most every 10 minutes per event. No stored value at the
+ * minute: the official one is stored under the series' title, with ForexFactory's forecast and previous (second source).
+ * A stored value (the MQL5 calendar's): compared; beyond the entry's tolerance the official value replaces it (the source
+ * of record) and the disagreement is kept in econ_official_checks (the calendar_value_mismatch alert reads it).
+ * Never throws; OFFICIAL_RELEASES "off" stops it.
+ */
+export const OFFICIAL_AFTER_MS = 15 * 60_000;
+const OFFICIAL_MARKER = (iso, key) => `econ:official:${iso.slice(0, 16)}:${key}`;
+export async function applyOfficialReleases(env, { now = Date.now(), gatedEvents = [], fetcher } = {}) {
+  if (String(env?.OFFICIAL_RELEASES ?? "on").trim().toLowerCase() === "off") return { status: "off" };
+  const db = env?.DB, kv = env?.SIGNAL_CACHE;
+  if (!db) return { status: "unavailable" };
+  await ensureEconSchema(db);
+  const out = { status: "ok", checked: 0, stored: 0, agreed: 0, replaced: 0, waiting: 0 };
+  const due = (gatedEvents || []).filter((e) => e?.currency === "USD" && e?.impact === "High" && officialFor(e.title)).filter((e) => { const t = Date.parse(e.time); return Number.isFinite(t) && now - t >= OFFICIAL_AFTER_MS && now - t <= LIVE_LOOKBACK_MS; });
+  for (const e of due) {
+    const entry = officialFor(e.title), t = Date.parse(e.time), iso = new Date(t).toISOString();
+    const done = await db.prepare("SELECT agrees FROM econ_official_checks WHERE release_time = ? AND series_key = ?").bind(iso, entry.key).first();
+    if (done) continue;
+    const marker = OFFICIAL_MARKER(iso, entry.key);
+    const last = Date.parse((await kv?.get?.(marker)) || "");
+    if (Number.isFinite(last) && now - last < 10 * 60_000) continue;
+    await kv?.put?.(marker, new Date(now).toISOString(), { expirationTtl: DAY });
+    const got = await fetchOfficial(env, entry, t, fetcher ? { fetcher } : {});
+    const val = got.observations ? officialValue(entry, got.observations, t) : null;
+    if (!val) { out.waiting++; continue; }
+    out.checked++;
+    const title = entry.title ?? (await seriesFor(db, { title: "GDP q/q", previous: val.value, forecast: val.value, actual: val.value }, t))?.title ?? "GDP Growth Rate QoQ";
+    const row = await db.prepare("SELECT actual, forecast, previous FROM econ_releases WHERE time >= ? AND time <= ? AND title = ?").bind(new Date(t - 60_000).toISOString(), new Date(t + 60_000).toISOString(), title).first();
+    const forecast = isNum(row?.forecast) ? row.forecast : ffNumber(e.forecast), previous = isNum(row?.previous) ? row.previous : ffNumber(e.previous);
+    // Derived percentages agree within 0.1 pp (the stored headline kept), direct values exactly (floating noise aside).
+    const agrees = isNum(row?.actual) ? Math.abs(row.actual - val.value) <= entry.tol + 1e-9 : null;
+    if (!isNum(row?.actual)) { await upsertReleases(db, [{ title, time: iso, currency: "USD", actual: val.value, forecast, previous }], { now }); out.stored++; }
+    else if (agrees) out.agreed++;
+    else { await upsertReleases(db, [{ title, time: iso, currency: "USD", actual: val.value, forecast, previous }], { now }); out.replaced++; }
+    await db.prepare("INSERT OR REPLACE INTO econ_official_checks (release_time, series_key, title, stored, official, period, agrees, checked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(iso, entry.key, title, isNum(row?.actual) ? row.actual : null, val.value, val.period, agrees === false ? 0 : 1, new Date(now).toISOString()).run();
+  }
+  return out;
+}
+
+export async function refreshEconReleases(env, { now = Date.now(), gatedEvents = [], readMt5 = null, fetcher = undefined } = {}) {
   const db = env?.DB, kv = env?.SIGNAL_CACHE;
   if (!db) return { status: "unavailable" };
   const mt5Primary = calendarSource(env) === "mt5";
@@ -532,6 +578,8 @@ export async function refreshEconReleases(env, { now = Date.now(), gatedEvents =
         }
       }
     }
+    // (1b) TV-exit #9: the official first prints, second source and cross-check (applyOfficialReleases).
+    try { out.official = await applyOfficialReleases(env, { now, gatedEvents, fetcher }); } catch (error) { out.official = { status: "failed", error: String(error?.message ?? error).slice(0, 80) }; }
     // Rows stored before a rule learned their title (production 2026-11-10: "Non Farm Payrolls" read as
     // "other"): re-classified, with the rule's effect on gold.
     for (const r of ((await db.prepare("SELECT release_key, title, surprise FROM econ_releases WHERE kind = 'other' LIMIT 50").all()).results || [])) {
