@@ -27,6 +27,27 @@ export function cmcShadowMode(env) {
   return String(env?.CMC_USDT_SHADOW ?? "on").trim().toLowerCase() === "off" ? "off" : "on";
 }
 
+// TV-exit #3: CoinGecko stands in for an hour CoinMarketCap fails (timeout, HTTP error, bad shape). Keyless, or with the
+// optional COINGECKO_API_KEY (the demo key's header); the sample is marked src "coingecko". Only the market cap.
+export const COINGECKO_HOST = "api.coingecko.com";
+export function coingeckoUrl() {
+  return `https://${COINGECKO_HOST}/api/v3/simple/price?ids=tether&vs_currencies=usd&include_market_cap=true&include_last_updated_at=true`;
+}
+/** The CoinGecko answer: Tether's market cap (USD) and its time (ms). Null when the shape is wrong. */
+export function parseCoingecko(j) {
+  const mcap = num(j?.tether?.usd_market_cap);
+  if (mcap == null || mcap <= 0) return null;
+  const at = num(j?.tether?.last_updated_at);
+  return { mcap, at: at != null ? at * 1000 : null };
+}
+async function coingeckoSample(fetchImpl, env) {
+  try {
+    const key = typeof env?.COINGECKO_API_KEY === "string" ? env.COINGECKO_API_KEY.trim() : "";
+    const res = await fetchImpl(coingeckoUrl(), { headers: { accept: "application/json", ...(key ? { "x-cg-demo-api-key": key } : {}) }, signal: AbortSignal.timeout(CMC_TIMEOUT_MS) });
+    return res.ok ? parseCoingecko(safeParse(await res.text())) : null;
+  } catch { return null; }
+}
+
 export function cmcUrls() {
   return {
     quote: `https://${CMC_HOST}/v2/cryptocurrency/quotes/latest?id=${CMC_USDT_ID}&convert=USD`,
@@ -123,17 +144,27 @@ export async function runCmcUsdtStep(env, { now = Date.now(), fetchImpl = global
   try {
     [q, g] = await Promise.all([getJson(fetchImpl, urls.quote, key), getJson(fetchImpl, urls.global, key)]);
   } catch (e) {
-    const fails = (Number(state.fails) || 0) + 1;
-    await kv.put(CMC_SHADOW_KEY, JSON.stringify({ ...state, samples, credits, fail_hour: hour, fails, last_error: e?.name === "TimeoutError" ? "timeout" : "fetch_failed" }));
-    return { status: "fetch_failed", reason: e?.name === "TimeoutError" ? "timeout" : "fetch_failed", fails };
+    q = { status: 0, body: null, error: e?.name === "TimeoutError" ? "timeout" : "fetch_failed" };
+    g = { status: 0, body: null };
   }
   const quote = q.status === 200 ? parseQuote(q.body) : null;
   const global = g.status === 200 ? parseGlobal(g.body) : null;
   credits.n += (quote?.credit ?? 0) + (global?.credit ?? 0);
   if (!quote) {
     const fails = (Number(state.fails) || 0) + 1;
-    await kv.put(CMC_SHADOW_KEY, JSON.stringify({ ...state, samples, credits, fail_hour: hour, fails, last_error: q.status === 200 ? "bad_shape" : `http_${q.status}` }));
-    return { status: q.status === 200 ? "bad_shape" : "http_error", http: { quote: q.status, global: g.status }, fails };
+    const lastError = q.error ?? (q.status === 200 ? "bad_shape" : `http_${q.status}`);
+    // TV-exit #3: the hour from CoinGecko instead, so the USDT series (market-data-ingestion src/cmc-usdt-series.mjs) has no hole.
+    const cg = await coingeckoSample(fetchImpl, env);
+    if (cg) {
+      const sample = { h: hour, at: now, q_at: cg.at, mcap: cg.mcap, cmc_dom: null, total: null, dom: null, src: "coingecko" };
+      const kept = [...samples.filter((s) => s?.h !== hour), sample].sort((a, b) => a.h - b.h).slice(-CMC_KEEP_HOURS);
+      const tv = safeParse(await kv.get(TV_USDT_SERIES_KEY));
+      const compare = compareWithTv(bars4hFromSamples(kept), tv?.candles);
+      await kv.put(CMC_SHADOW_KEY, JSON.stringify({ v: 1, samples: kept, credits, fails, fail_hour: null, last_error: lastError, last_ok: now, compare, coingecko_hours: (Number(state.coingecko_hours) || 0) + 1 }));
+      return { status: "sampled_coingecko", reason: lastError, samples: kept.length, fails };
+    }
+    await kv.put(CMC_SHADOW_KEY, JSON.stringify({ ...state, samples, credits, fail_hour: hour, fails, last_error: lastError }));
+    return { status: q.error ? "fetch_failed" : q.status === 200 ? "bad_shape" : "http_error", ...(q.error ? { reason: q.error } : { http: { quote: q.status, global: g.status } }), fails };
   }
   const sample = {
     h: hour, at: now, q_at: quote.at, mcap: quote.mcap, cmc_dom: quote.dom,
@@ -142,7 +173,7 @@ export async function runCmcUsdtStep(env, { now = Date.now(), fetchImpl = global
   const kept = [...samples.filter((s) => s?.h !== hour), sample].sort((a, b) => a.h - b.h).slice(-CMC_KEEP_HOURS);
   const tv = safeParse(await kv.get(TV_USDT_SERIES_KEY));
   const compare = compareWithTv(bars4hFromSamples(kept), tv?.candles);
-  await kv.put(CMC_SHADOW_KEY, JSON.stringify({ v: 1, samples: kept, credits, fails: 0, fail_hour: null, last_ok: now, compare }));
+  await kv.put(CMC_SHADOW_KEY, JSON.stringify({ v: 1, samples: kept, credits, fails: 0, fail_hour: null, last_ok: now, compare, coingecko_hours: Number(state.coingecko_hours) || 0 }));
   return { status: "sampled", samples: kept.length, http: { quote: q.status, global: g.status }, global: global ? "ok" : "missing", credits_today: credits.n, compare };
 }
 
@@ -154,6 +185,6 @@ export async function cmcUsdtShadowSummary(env) {
   return {
     status: "ok", samples: samples.length, first_hour: samples[0] ? new Date(samples[0].h).toISOString() : null,
     last_hour: samples.length ? new Date(samples[samples.length - 1].h).toISOString() : null, bars_4h: bars4hFromSamples(samples).length,
-    credits: state.credits ?? null, fails: Number(state.fails) || 0, compare: state.compare ?? null
+    credits: state.credits ?? null, fails: Number(state.fails) || 0, coingecko_hours: Number(state.coingecko_hours) || 0, compare: state.compare ?? null
   };
 }

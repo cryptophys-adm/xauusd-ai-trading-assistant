@@ -404,7 +404,9 @@ async function refreshCycle(env, { now, force }) {
     budgetPeek = { used, daily: dailyBudget(env, now) };
   }
   const sourceIndex = (spec) => SERIES.findIndex((s) => s.key === spec.derived_from);
-  const mt5Primary = String(env?.FEED_PRIMARY ?? "").trim().toLowerCase() === "mt5" ? MT5_PRIMARY_KEYS : new Set();
+  const mt5Primary = new Set([...(String(env?.FEED_PRIMARY ?? "").trim().toLowerCase() === "mt5" ? MT5_PRIMARY_KEYS : []),
+    // TV-exit #3: under USDT_SOURCE "cmc" the USDT series is built from CoinMarketCap (src/cmc-usdt-series.mjs).
+    ...(String(env?.USDT_SOURCE ?? "").trim().toLowerCase() === "cmc" ? ["CRYPTOCAP:USDT|4h"] : [])]);
   const planned = [];
   SERIES.forEach((spec, index) => {
     let plan;
