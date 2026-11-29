@@ -204,3 +204,21 @@ test("TV6A-9 the render check registers a view for each changed panel", () => {
   for (const n of ["Tv6aHealthTiles", "Tv6aHealthTilesNoProvider", "Tv6aNewsSources", "Tv6aTvQuota", "Tv6aTvQuotaNewsOnTv", "Tv6aPullAdapter", "Tv6aCalendar", "Tv6aCalendarAll", "Tv6aCalendarNoSource", "Tv6aPriorityQueue", "Tv6aPriorityQueueEmpty"]) assert.ok(entry.includes(`name: "${n}"`), n);
   assert.match(entry, /\.\.\.MR1_VIEWS,\n  \.\.\.TV6A_VIEWS\n\];/);
 });
+
+test("TV6A-10 the deploy smoke step: every /api/health/alerts row carries the server's severity (TX-fix1, #700)", async () => {
+  const wf = read(".github/workflows/deploy-nexus-dashboard.yml");
+  const at = wf.indexOf("- name: Smoke test the health alerts' severity");
+  assert.ok(at > wf.indexOf("- name: Smoke test the Model router card's route"), "after the other smoke steps");
+  const step = wf.slice(at, wf.indexOf("NODE\n", wf.indexOf("node --input-type=module", at)) + 5);
+  assert.match(step, /https:\/\/nexus\.cryptophys\.work\/api\/health\/alerts/);
+  assert.match(step, /isAccessLogin\(bare\)/, "the Access redirect without the token");
+  assert.match(step, /headers: token\.headers/, "under the CI token");
+  assert.match(step, /no-store/);
+  assert.match(step, /\[\.\.\.body\.open, \.\.\.body\.resolved_24h\]/, "open and resolved rows");
+  assert.match(step, /row\?\.severity !== want/);
+  assert.doesNotMatch(step, /row\??\.subject/, "never logs a subject");
+  // The step's fault list is the server's own.
+  const { FAULT_ALERT_KINDS } = await import("../src/health-alerts.mjs");
+  const listed = JSON.parse(step.match(/const FAULT_KINDS = (\[[^\]]*\]);/)[1]);
+  assert.deepEqual([...listed].sort(), [...FAULT_ALERT_KINDS].sort());
+});

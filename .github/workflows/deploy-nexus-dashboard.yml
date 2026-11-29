@@ -439,3 +439,49 @@ jobs:
           const calls = body.by_role.reduce((n, x) => n + (Number(x?.calls) || 0), 0);
           console.log(JSON.stringify({ model_router: { version: body.version, switches: { ROUTER_DECISION: sw.ROUTER_DECISION, ROUTER_TEXT: sw.ROUTER_TEXT }, rows: body.by_role.length, calls, rollbacks: Array.isArray(body.rollbacks) ? body.rollbacks.length : null, breaker: body.breaker ? "open" : null, claude_cap_usd: body.limits.claude_usd_per_day } }));
           NODE
+
+      - name: Smoke test the health alerts' severity
+        # TX-fix1 (#700): every row of GET /api/health/alerts (open and resolved in the last 24 hours) carries
+        # severity "fault" or "late", and it matches the server's FAULT_ALERT_KINDS (src/health-alerts.mjs; the list below
+        # is pinned equal to it by TV6A-10). The Nexus Priority Queue reads it. Under the CI token: 200 JSON with no-store,
+        # status ok, open and resolved_24h arrays. Logs kind and severity counts only, never a subject. Without the token:
+        # the Access login redirect.
+        env:
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { accessToken, isAccessLogin } from "./scripts/access-token.mjs";
+          const URL_ = "https://nexus.cryptophys.work/api/health/alerts";
+          const FAULT_KINDS = ["war_room_stale", "limit_fail_closed", "omega_symbol", "market_data_stale"];
+          const token = accessToken();
+          if (token.problems.length || !token.headers) { console.error(`CF_ACCESS_CLIENT_ID/SECRET: ${token.problems.join("; ") || "not set"} (${token.shape})`); process.exit(1); }
+          const bare = await fetch(URL_, { redirect: "manual", signal: AbortSignal.timeout(20000) });
+          if (!isAccessLogin(bare)) { console.error(`/api/health/alerts without the token: expected the Access login redirect, got ${bare.status}`); process.exit(1); }
+          console.log(`/api/health/alerts without the token: Access login redirect (${bare.status})`);
+          // With the token: 200 JSON, no-store (the AI Worker may still be deploying: retry for up to 5 minutes).
+          let r = null, body = null;
+          for (let i = 0; i < 30; i++) {
+            try {
+              r = await fetch(URL_, { redirect: "manual", headers: token.headers, signal: AbortSignal.timeout(20000) });
+              body = await r.json().catch(() => null);
+              if (r.status === 200 && Array.isArray(body?.open)) break;
+              console.log("health alerts not ready:", r.status, typeof body?.open);
+            } catch (e) { console.log("health alerts error:", e?.name); }
+            await new Promise((res) => setTimeout(res, 10000));
+          }
+          if (!r || r.status !== 200) { console.error(`/api/health/alerts: HTTP ${r?.status ?? "no answer"}`); process.exit(1); }
+          if (!/\bjson\b/i.test(r.headers.get("content-type") ?? "")) { console.error(`/api/health/alerts: not JSON (${r.headers.get("content-type")})`); process.exit(1); }
+          if (!/no-store/i.test(r.headers.get("cache-control") ?? "")) { console.error(`/api/health/alerts: cache-control ${r.headers.get("cache-control")}, expected no-store`); process.exit(1); }
+          if (body?.status !== "ok") { console.error(`/api/health/alerts: status ${body?.status}`); process.exit(1); }
+          if (!Array.isArray(body?.open) || !Array.isArray(body?.resolved_24h)) { console.error("/api/health/alerts: open or resolved_24h is not an array"); process.exit(1); }
+          const rows = [...body.open, ...body.resolved_24h];
+          const counts = {};
+          for (const row of rows) {
+            const want = FAULT_KINDS.includes(String(row?.kind ?? "")) ? "fault" : "late";
+            if (row?.severity !== want) { console.error(`/api/health/alerts: kind ${row?.kind} has severity ${row?.severity}, expected ${want}`); process.exit(1); }
+            const k = `${row.kind}:${row.severity}`;
+            counts[k] = (counts[k] ?? 0) + 1;
+          }
+          console.log(JSON.stringify({ health_alerts: { open: body.open.length, resolved_24h: body.resolved_24h.length, by_kind_severity: counts } }));
+          NODE
