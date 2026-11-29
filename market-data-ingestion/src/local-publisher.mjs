@@ -6,6 +6,7 @@ import { buildBundle } from "./tradingview-source.mjs";
 import { buildH1LocalCalculations, CHART_TICKERID, webhookCandleKey } from "../../local-engines/producer/src/h1-producer.mjs";
 import { buildM5LocalCalculations, m5WebhookCandleKey } from "../../local-engines/producer/src/m5-local-producer.mjs";
 import { buildM15LocalCalculations, m15WebhookCandleKey } from "../../local-engines/producer/src/m15-local-producer.mjs";
+import { buildMizanProbeM15 } from "../../local-engines/producer/src/mizan-probe-producer.mjs";
 import { buildHtfLocalCalculations, HTF_CHARTS, htfWebhookCandleKey } from "../../local-engines/producer/src/htf-local-producer.mjs";
 import { m5ContextFromRecords } from "../../local-engines/producer/src/m5-context.mjs";
 import { buildHudSnapshot } from "../../local-engines/producer/src/hud-snapshot.mjs";
@@ -261,15 +262,25 @@ export async function publishM15LocalComputation(env, { now = Date.now(), force 
   if (!force && (await isPublished(kv, markerKey))) return { status: "already_published", candle_key: built.candle_key };
   // The Prophet setup state on the 15m chart (backlog item 16, 2026-11-09), for the 15m Thread.
   const prophetSetup = attachProphetSetup(built, resolvedBundle, { chart: "M15", mintick: Number(env.CHART_MINTICK) || 0.001 });
+  const recordsToPost = [...built.records];
+  let mizanProbeError = null;
+  if (String(env.MIZAN_PROBE_PUBLISH || "").toLowerCase() === "true") {
+    try {
+      const probe = buildMizanProbeM15(resolvedBundle, { now, mintick: Number(env.CHART_MINTICK) || 0.001 });
+      if (probe?.record) recordsToPost.push(probe.record);
+    } catch (error) {
+      mizanProbeError = asString(error?.code) || "mizan_probe_failed";
+    }
+  }
   const results = [];
-  for (const record of built.records) {
+  for (const record of recordsToPost) {
     try {
       results.push(await postRecord(env, record));
     } catch (error) {
       results.push({ engine: record.engine, http_status: null, error: asString(error?.name) || "post_failed" });
     }
   }
-  const ok = results.every((r) => r.http_status && r.http_status < 300);
+  const ok = results.filter((r) => r.engine !== "probe_mizan").every((r) => r.http_status && r.http_status < 300);
   const summary = {
     status: ok ? "published" : "partial_failure",
     timeframe: "15",
@@ -279,6 +290,7 @@ export async function publishM15LocalComputation(env, { now = Date.now(), force 
     engines: results,
     not_produced: built.records.some((r) => r.engine === "gmi") ? [] : ["gmi"],
     gmi_error: built.gmi_error || null,
+    ...(mizanProbeError ? { mizan_probe_error: mizanProbeError } : {}),
     prophet_setup: prophetSetup
   };
   if (ok) { await kv.put(markerKey, JSON.stringify(summary), { expirationTtl: 60 * 60 * 24 }); remember(kv, markerKey); }

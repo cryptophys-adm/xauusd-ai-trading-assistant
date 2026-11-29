@@ -11,7 +11,9 @@ export const ENGINE_NAMES = Object.freeze({
   prophet_hud: "Prophet HUD",
   // B11b/c's planned GMI adoption record (the v2 alert "· R12 ADOPTION HUD"); not ingested. S4 (2026-11-28) retired
   // gmi_hud and prophet_adopt: their old registry ids now show by the bare id.
-  gmi_adopt: "GMI Adoption"
+  gmi_adopt: "GMI Adoption",
+  // B26/MZ1: the local port of Cryptophys Mizan Probe v1 (15m witness, never an action label).
+  probe_mizan: "Mizan Probe"
 });
 
 const SUFFIX = /_(m5|m15|h4|d1)$/;

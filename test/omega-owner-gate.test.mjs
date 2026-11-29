@@ -47,6 +47,7 @@ const MUTATING = [
   ["POST", "/api/strategy-arm/unpin", { strategy_id: "zone_pullback" }],
   ["POST", "/api/correction", { input: { text: "t" } }],
   ["POST", "/api/feature-switches", { key: "CFC_MODE", value: "on" }],
+  ["POST", "/api/doctrine/owner-amendment", { fact: "parity.mizan_before_parity", value: true }],
   ["POST", "/api/position/modify", { ticket: 1, sl: null, tp: null }],
   ["POST", "/api/position/delegate", { ticket: 1, on: true }],
   ["POST", "/api/delegate-mode", { on: false }],

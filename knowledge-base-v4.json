@@ -651,6 +651,10 @@
       "prophet_d1": {
         "source_hash": "696544c53144af1c1888f3f38b8c8084bcbb78dea3c4c0d571e0fffb224f1ce6",
         "implementation_hash": "8ddfee0378b7abe3dc933e53ee5c967398cde31f660e5177714166dba4d969e6"
+      },
+      "probe_mizan": {
+        "source_hash": "9bb614c889d44ed2e4e6f1bc4ca97d22a494a2ddf8c57e38083c94755d0b5ca5",
+        "implementation_hash": "856605795fba4cb75215c6da288d61518a8f391d27b7316d2dd2465bee095e60"
       }
     },
     "reference_count": 59,

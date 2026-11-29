@@ -8,7 +8,7 @@ import {
   groupCompareOptions, parityGroupProblems, identityOf, registerIdentity, ensureSchema, isTrusted, resetSchemaCacheForTests
 } from "../src/parity-registry.mjs";
 import { reconcileLocalComputation } from "../src/parity-sweep.mjs";
-import { INGEST_ENGINES } from "../src/evidence-fusion.mjs";
+import { INGEST_ENGINES, LOCAL_ENGINES } from "../src/evidence-fusion.mjs";
 import { validateHudSnapshot, storeHudSnapshot, loadHudSnapshot, hudReadings, approvedComparable, HUD_SNAPSHOT_VERSION } from "../src/hud-store.mjs";
 import { runParityScenario } from "./support/parity-scenario.mjs";
 import { COMPARE_CASES } from "./support/parity-compare-cases.mjs";
@@ -132,17 +132,17 @@ test("B7-5 nullEqual counts null === null as equal for a HUD group only; a field
   assert.deepEqual(diff.values, { s: { local: { x: 2 }, webhook: { x_hook: 3 } } });
 });
 
-test("B7-6 no ingested engine declares groups (S4: the adoption records are retired); the HUD store reads prophet and gmi only", async () => {
-  for (const engine of INGEST_ENGINES) assert.deepEqual(groupsFor(engine), [], engine);
-  assert.deepEqual([...INGEST_ENGINES], ["mizan", "prophet", "gmi"]);
+test("B7-6 B26 registers probe_mizan on 15m; LOCAL_ENGINES declare no groups; the H1 HUD store reads prophet and gmi only", async () => {
+  for (const engine of LOCAL_ENGINES) assert.deepEqual(groupsFor(engine), [], engine);
+  assert.deepEqual([...INGEST_ENGINES], ["mizan", "prophet", "gmi", "probe_mizan"]);
   assert.deepEqual(groupsFor("prophet_adopt"), [], "S4 retired the prophet_adopt groups");
-  assert.equal(INGEST_ENGINES.includes(PARITY_GROUPS.probe_mizan_witness.engine), false);
-  assert.equal(BASE_ENGINES.includes("probe_mizan"), false);
+  assert.equal(INGEST_ENGINES.includes(PARITY_GROUPS.probe_mizan_witness.engine), true);
+  assert.equal(BASE_ENGINES.includes("probe_mizan"), true);
   const probeRecord = { engine: "probe_mizan", timeframe: "15", provenance: { source_hash: "a".repeat(64), implementation_hash: "b".repeat(64) } };
-  assert.equal(groupIdentityOf(probeRecord, "probe_mizan_witness"), null, "no probe_mizan identity until B26 registers the engine");
+  assert.equal(groupIdentityOf(probeRecord, "probe_mizan_witness")?.engine, "probe_mizan_witness_m15", "B26 registers the probe_mizan identity");
   const env = { WEBHOOK_BUFFER: kv() };
   assert.equal(await approvedComparable(env, "OANDA:XAUUSD:60:1"), null);
-  assert.equal(env.WEBHOOK_BUFFER.gets(), 2, "prophet and gmi only (gmi_hud's copy is no longer read since S4)");
+  assert.equal(env.WEBHOOK_BUFFER.gets(), 2, "H1 reads prophet and gmi only (15m probe_mizan groups stay scoped to :15:)");
 });
 
 // A test registry: groups on synthetic gmi records (the decision engine; before S4 these were the gmi_hud records).
