@@ -96,3 +96,26 @@ test("CD5 platform PR-A: queued_external and expired are states, close_code is a
     { proposal_id: "cp_one", state: "expired", reason: "no answer in 14 days", refs: { intent_id: "int_1", close_code: "ttl_expired" }, at: "2026-11-28T04:00:00.000Z" });
   assert.equal(cleanUpdate({ proposal_id: "cp_one", state: "queued_externally", at: "2026-11-28T04:00:00Z" }), null, "an unknown state is still dropped");
 });
+
+test("CD6 audit #327: assignee and expires_at refs are kept, unknown/price keys stripped, and omega_intents is never touched", async () => {
+  const cleaned = cleanUpdate({
+    proposal_id: "cp_one", state: "in_progress", reason: "in_progress", at: "2026-11-28T12:27:00Z",
+    refs: { intent_id: "int_1", assignee: "xauusd-worker", expires_at: "2026-12-05T12:27:00Z", price: "4123.45", unknown_key: "drop" }
+  });
+  assert.deepEqual(cleaned, {
+    proposal_id: "cp_one", state: "in_progress", reason: "in_progress",
+    refs: { intent_id: "int_1", assignee: "xauusd-worker", expires_at: "2026-12-05T12:27:00Z" },
+    at: "2026-11-28T12:27:00.000Z"
+  });
+  const k = kernel({
+    start: { updates: [{ schema: "typed_proposal.v1", proposal_id: "cp_one", state: "in_progress", reason: "in_progress", at: "2026-11-28T12:27:00Z", refs: { intent_id: "int_1", assignee: "xauusd-worker", expires_at: "2026-12-05T12:27:00Z" } }], next_cursor: "c1" },
+    c1: { updates: [], next_cursor: null }
+  });
+  const env = await setup({ COUNCIL_DECISIONS_POLL: "on", AGENTS: k.AGENTS });
+  const r = await pollCouncilDecisions(env, { now: NOW });
+  assert.equal(r.stored, 1);
+  const states = await platformStates(env, ["cp_one"]);
+  assert.deepEqual(states.cp_one.refs, { intent_id: "int_1", assignee: "xauusd-worker", expires_at: "2026-12-05T12:27:00Z" });
+  const omegaCount = env.DB.db.prepare("SELECT COUNT(*) AS n FROM omega_intents").get().n;
+  assert.equal(omegaCount, 0, "council decision polling never inserts or modifies omega_intents");
+});

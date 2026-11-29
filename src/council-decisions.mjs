@@ -45,7 +45,8 @@ export const decisionsPollOn = (env) => String(env?.COUNCIL_DECISIONS_POLL ?? "o
 
 const clip = (s, n) => String(s ?? "").slice(0, n);
 // close_code (platform PR-A): why a proposal reached a terminal state (closed, refused, expired, ...), a short code.
-const REF_KEYS = ["intent_id", "evolution_id", "cr_id", "merge_sha", "deploy_ref", "close_code"];
+// assignee & expires_at (audit #327): who owns the external intent and when its active window expires.
+const REF_KEYS = ["intent_id", "evolution_id", "cr_id", "merge_sha", "deploy_ref", "close_code", "assignee", "expires_at"];
 
 /** One update as the platform sends it → a stored row, or null when it is not one of ours or not well formed. */
 export function cleanUpdate(u) {
