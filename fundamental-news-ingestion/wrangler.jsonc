@@ -11,6 +11,12 @@
     {
       "binding": "OAUTH_STORE",
       "id": "a1c0f1055bd1434192d681a45866614d"
+    },
+    // TV-exit #4: the news shadow's own namespace (xauusd-news-shadow, created by the platform with the owner's approval).
+    // Production only: the previews' block below keeps its own namespaces, so a preview stays on OAUTH_STORE.
+    {
+      "binding": "NEWS_SHADOW",
+      "id": "cd8df396d48f4d3a923b5b68aad0271a"
     }
   ],
   "vars": {
