@@ -252,6 +252,7 @@ import { readChartPatternsView } from "./chart-patterns-view.mjs";
 import { readOrbView } from "./orb-view.mjs";
 import { runCotStep } from "./positioning-lens.mjs";
 import { runCmcUsdtStep } from "./cmc-usdt-shadow.mjs";
+import { runUs10yStep } from "./us10y-daily.mjs";
 import { loadDecisionCards } from "./decision-cards.mjs";
 import { marketIdleAt, idleHeartbeatDue } from "./market-idle.mjs";
 import { readNeuronAllocation } from "./neuron-allocation.mjs";
@@ -3061,6 +3062,10 @@ async function runLedgerStep(env: Env): Promise<void> {
 function logCmcUsdt(r: Record<string, unknown>): void {
   if (r.status !== "not_due" && r.status !== "off" && r.status !== "no_key") console.log("cmc_usdt_shadow", JSON.stringify(r));
 }
+// TV-exit #13 US10Y samples log: status codes, counts and dates only (no key, no value).
+function logUs10y(r: Record<string, unknown>): void {
+  if (r.status !== "not_due" && r.status !== "already_pulled" && r.status !== "no_key") console.log("us10y_daily", JSON.stringify(r));
+}
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -3324,6 +3329,8 @@ export default {
           } catch (e) { console.error("cot_reports_failed", e instanceof Error ? e.message : String(e)); }
           // CMC USDT shadow (src/cmc-usdt-shadow.mjs): crypto trades on the weekend too, so the hourly sample runs here.
           try { logCmcUsdt(await runCmcUsdtStep(env, { now: event.scheduledTime || Date.now() })); } catch (e) { console.error("cmc_usdt_shadow_failed", e instanceof Error ? e.message : String(e)); }
+          // TV-exit #13 (src/us10y-daily.mjs): the 10-year yield's FRED and Treasury prints, only while one is due.
+          try { logUs10y(await runUs10yStep(env, { now: event.scheduledTime || Date.now() })); } catch (e) { console.error("us10y_daily_failed", e instanceof Error ? e.message : String(e)); }
           // The Knowledge Council's facts (src/doctrine-facts.mjs), hourly while the market is closed too: on 2026-11-21 the
           // council of 03:52 UTC read an old build's facts (91 → 21) and amended the doctrine; the next council needs this
           // build's facts, fresh (under 3 hours), before the Sunday reopen.
@@ -3530,6 +3537,8 @@ export default {
           if (cot.status !== "fresh" && cot.status !== "not_due") console.log("cot_reports", JSON.stringify(cot));
           // CMC USDT shadow (src/cmc-usdt-shadow.mjs): at most one sample per UTC hour; feeds nothing live.
           try { logCmcUsdt(await runCmcUsdtStep(env, { now: event.scheduledTime || Date.now() })); } catch (e) { console.error("cmc_usdt_shadow_failed", e instanceof Error ? e.message : String(e)); }
+          // TV-exit #13 (src/us10y-daily.mjs): the 10-year yield's FRED and Treasury prints, only while one is due.
+          try { logUs10y(await runUs10yStep(env, { now: event.scheduledTime || Date.now() })); } catch (e) { console.error("us10y_daily_failed", e instanceof Error ? e.message : String(e)); }
           // The released values, surprises and gold's reactions (src/econ-releases.mjs, owner 2026-11-10).
           const releases = await refreshEconReleases(env, { gatedEvents: await gatedEvents(env), readMt5: readMt5Calendar });
           if (releases.live || releases.backfill || releases.reactions || releases.status !== "ok") console.log("econ_releases", JSON.stringify(releases));

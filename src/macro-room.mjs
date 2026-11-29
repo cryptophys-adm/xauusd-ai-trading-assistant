@@ -114,12 +114,19 @@ export function calendarBiasRule(outlook) {
   return side(outlook.consensus_lean);
 }
 
-const assetData = (row, rule) => row ? {
+// TV-exit #13: the 10-year row is daily (src/correlations.mjs dailyYieldRow): no 4-hour change, its correlation windows
+// are about a month and a quarter of business days, and a print older than its freshness rule is named as stale.
+const assetData = (row, rule) => row ? (row.timeframe === "1D" ? {
+  market: row.name, available: row.available, basis: "daily official prints (business days)", as_of_date: row.date ?? null, fresh: row.fresh === true,
+  change: { last_day: row.change?.["1d"] ?? null, last_5_days: row.change?.["5d"] ?? null, unit: row.unit === "bp" ? "basis points" : "percent" },
+  correlation_with_gold: { month: row.correlation?.short ?? null, quarter: row.correlation?.long ?? null },
+  rule
+} : {
   market: row.name, available: row.available,
   change: { last_4_hours: row.change?.["4h"] ?? null, last_day: row.change?.["1d"] ?? null, last_5_days: row.change?.["5d"] ?? null, unit: row.unit === "bp" ? "basis points" : "percent" },
   correlation_with_gold: { week: row.correlation?.short ?? null, month: row.correlation?.long ?? null },
   rule
-} : { available: false };
+}) : { available: false };
 
 /** Words of the news headlines that carry oil supply or geopolitical risk. */
 export const GEOPOLITICAL = /\b(oil|crude|brent|wti|opec|energy|gas|pipeline|refiner\w*|sanction\w*|embargo|tariff\w*|war|conflict|attack\w*|strike\w*|missile\w*|drone\w*|ceasefire|geopolit\w*|iran\w*|israel\w*|gaza|hezbollah|houthi\w*|red sea|hormuz|russia\w*|ukrain\w*|middle east|saudi|venezuela\w*|china|taiwan)\b/i;
@@ -182,7 +189,7 @@ export async function macroEvidence(env, { now = Date.now(), at = null } = {}) {
         const d = assetData(asset("oil"), "Oil is the geopolitical and inflation channel. A supply shock or conflict that lifts oil raises inflation expectations and safe-haven demand, which usually supports gold; if the same rise pushes yields and Fed expectations higher, that weighs on gold. Falling oil eases inflation pressure.");
         return d.available === false ? d : { ...d, geopolitical_headlines: geopoliticalHeadlines(daily) };
       })(),
-      correlation: corr ? { gold_change: { last_4_hours: corr.gold?.change?.["4h"] ?? null, last_day: corr.gold?.change?.["1d"] ?? null, last_5_days: corr.gold?.change?.["5d"] ?? null }, links: (corr.assets || []).map((a) => ({ market: a.name, week: a.correlation?.short ?? null, month: a.correlation?.long ?? null })), note: "Gold usually moves against the dollar and yields and with silver; oil links to gold through inflation and geopolitical risk; a week that differs from the month means the link is changing." } : { available: false }
+      correlation: corr ? { gold_change: { last_4_hours: corr.gold?.change?.["4h"] ?? null, last_day: corr.gold?.change?.["1d"] ?? null, last_5_days: corr.gold?.change?.["5d"] ?? null }, links: (corr.assets || []).map((a) => (a.timeframe === "1D" ? { market: a.name, month: a.correlation?.short ?? null, quarter: a.correlation?.long ?? null } : { market: a.name, week: a.correlation?.short ?? null, month: a.correlation?.long ?? null })), note: "Gold usually moves against the dollar and yields and with silver; oil links to gold through inflation and geopolitical risk; a week that differs from the month means the link is changing." } : { available: false }
     }
   };
 }
