@@ -28,6 +28,7 @@ import { readFallbackCause, fallbackSourceLabel, fallbackLastBar } from "./feed.
 import { gatedEvents } from "./econ-calendar.mjs";
 import { knownGap, officialFor } from "./official-releases.mjs";
 import { titlesAgree } from "./econ-releases.mjs";
+import { US10Y_DAILY_KEY, US10Y_TOLERANCE_PP, us10yFresh } from "./us10y-daily.mjs";
 
 export const HEALTH_AGENT_ID = "xauusd-risk-manager";
 export const HEALTH_REPORTS_PER_HOUR = 3;
@@ -211,6 +212,41 @@ export async function usdtSeriesIssue(env, now = Date.now()) {
     subject: `The USDT market cap's 4h series stopped: its last bar (${src}) closed ${whenUtc(closeMs, now)}. The macro kinematics, News Daily's context and the drivers card read an old value; check the CoinMarketCap sampler and the pull adapter's append.`,
     detail: { last_close: iso(closeMs), source: last?.src ?? null }
   };
+}
+
+/**
+ * TV-exit #13 (2026-11-28): the daily 10-year yield (`US10Y|1D`, FRED DGS10 with the Treasury's par curve, written by the
+ * pull adapter under US10Y_SOURCE "fred"). Two alerts, only while the record says mode "fred":
+ *   - `us10y_series_stale`: gold trades and the newest print fails the daily freshness rule (us10yFresh), so the macro
+ *     drivers leave the 10-year out; resolves with the next print.
+ *   - `us10y_source_mismatch`: a date on which FRED and the Treasury differ by more than US10Y_TOLERANCE_PP (FRED's value
+ *     is kept); one per date, the difference only (no levels).
+ */
+export async function us10yIssues(env, now = Date.now()) {
+  let rec = null;
+  try { rec = JSON.parse((await env.SIGNAL_CACHE?.get?.(`market-data:v2:series:${US10Y_DAILY_KEY}`)) || "null"); } catch { rec = null; }
+  if (rec?.mode !== "fred") return [];
+  const out = [];
+  const last = Array.isArray(rec.candles) ? rec.candles.at(-1) : null;
+  if (feedExpected(now) && !us10yFresh(last?.date, now)) {
+    const src = last?.src === "treasury" ? "the Treasury" : last?.src === "fred" ? "FRED" : "no source";
+    out.push({
+      key: "us10y_series_stale", kind: "us10y_series_stale",
+      subject: `The US 10-year yield has no current print: the last is ${last?.date ?? "missing"} (${src}). The macro drivers leave the 10-year out and the macro room reads an old level; check the AI Worker's FRED and Treasury pulls (us10y_daily) and the pull adapter's us10y_series step.`,
+      detail: { last_date: last?.date ?? null, source: last?.src ?? null }
+    });
+  }
+  const from = new Date(now - 7 * 86_400_000).toISOString().slice(0, 10);
+  for (const m of Array.isArray(rec.mismatches) ? rec.mismatches : []) {
+    if (!(String(m?.date ?? "") >= from) || !Number.isFinite(m?.fred) || !Number.isFinite(m?.treasury)) continue;
+    const diff = Math.round(Math.abs(m.fred - m.treasury) * 1000) / 1000;
+    out.push({
+      key: `us10y_source_mismatch:${m.date}`, kind: "us10y_source_mismatch", one_shot: true,
+      subject: `FRED and the Treasury disagree on the 10-year yield of ${m.date} by ${diff} percentage points (more than ${US10Y_TOLERANCE_PP}); FRED's print is kept.`,
+      detail: { date: m.date, difference_pp: diff }
+    });
+  }
+  return out;
 }
 
 /**
@@ -410,6 +446,8 @@ export async function detectHealthIssues(env, now = Date.now()) {
     const issue = await usdtSeriesIssue(env, now);
     if (issue) out.push(issue);
   } catch { /* never fatal */ }
+  // 10d. TV-exit #13: the daily 10-year yield stale, or FRED and the Treasury disagreeing.
+  try { out.push(...await us10yIssues(env, now)); } catch { /* never fatal */ }
   try {
     out.push(...await calendarValueIssues(env, await gatedEvents(env, { now }), now));
     out.push(...await calendarMismatchIssues(env, now));

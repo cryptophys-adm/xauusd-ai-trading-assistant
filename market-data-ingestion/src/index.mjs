@@ -1,6 +1,7 @@
 import { buildLocalEngineInput } from "./engine-inputs.mjs";
 import { applyMt5Fallback, applyBrokerSeries, fillHoles, recordPrimaryShadow } from "./mt5-fallback.mjs";
 import { applyCmcUsdt } from "./cmc-usdt-series.mjs";
+import { applyUs10y } from "./us10y-series.mjs";
 import { runBrokerShadow } from "./broker-shadow.mjs";
 import { runBrokerTrigger } from "./broker-trigger.mjs";
 import { calculateProphetR38Core } from "../../local-engines/prophet-r38/src/core.mjs";
@@ -334,6 +335,11 @@ const worker = {
       try {
         const usdt = await applyCmcUsdt(env);
         if (["appended", "failed"].includes(usdt.status)) { if (usdt.status === "appended") records.length = 0; console.log(JSON.stringify({ worker: WORKER_NAME, event: "cmc_usdt_series", ...usdt })); }
+      } catch { /* never fatal */ }
+      // TV-exit #13, US10Y_SOURCE "fred": the daily 10-year yield from the AI Worker's FRED and Treasury samples.
+      try {
+        const us10y = await applyUs10y(env);
+        if (["written", "marked_tradingview", "failed"].includes(us10y.status)) console.log(JSON.stringify({ worker: WORKER_NAME, event: "us10y_series", ...us10y }));
       } catch { /* never fatal */ }
       // QB1 O3: the broker-built series (silver 4H, context only) from the broker's bars, whatever TradingView's state;
       // the broker is asked only once a new bucket can have closed. Never in the engines' bundle (role "context").

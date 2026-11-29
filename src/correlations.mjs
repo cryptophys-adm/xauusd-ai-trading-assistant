@@ -1,10 +1,16 @@
 // Nexus correlations panel (backlog 11.3, owner request 2026-11-07 "Nexus vs KIRA"): DXY, the US
 // 10-year yield, silver and WTI crude oil (2026-11-08) beside gold, with their change and the rolling correlation of their 4h
 // returns with gold's. Deterministic, read-only, from the pull adapter's cached 4h series
-// (SIGNAL_CACHE). Context only: it never reaches a room, a prompt or a decision.
+// (SIGNAL_CACHE). Read by the panel, the macro room and the Decision Engine's macro drivers.
 //
 // Alignment is as-of: each asset's close is the last one at or before each gold 4h close, and no
 // older than one bar, so series whose 4h bars start at different hours still line up.
+//
+// TV-exit #13: while the pull adapter's daily `US10Y|1D` says mode "fred" (US10Y_SOURCE, FRED DGS10 and the Treasury's
+// par curve, src/us10y-daily.mjs), the 10-year row is DAILY: its level, its 1- and 5-business-day change, and the
+// correlation of its daily changes with gold's daily returns (DAILY_WINDOWS), never a forward-filled 4h bar.
+
+import { US10Y_DAILY_KEY, us10yFresh } from "./us10y-daily.mjs";
 
 export const CORRELATIONS_VERSION = "cryptophys.correlations.v1";
 const KEY = (k) => "market-data:v2:series:" + k;
@@ -22,6 +28,9 @@ export const ASSETS = Object.freeze([
 ]);
 /** Rolling windows in 4h bars: about one trading week and about one trading month. */
 export const WINDOWS = Object.freeze({ short: 30, long: 120 });
+/** TV-exit #13: the daily 10-year row's windows in business days, about one month and one quarter. */
+export const DAILY_WINDOWS = Object.freeze({ short: 20, long: 60 });
+export const GOLD_DAILY_KEY = "OANDA:XAUUSD|1D";
 
 const finite = (x) => typeof x === "number" && Number.isFinite(x);
 const r = (x, d = 3) => (finite(x) ? Math.round(x * 10 ** d) / 10 ** d : null);
@@ -88,11 +97,57 @@ export function buildCorrelations({ gold, assets }) {
   };
 }
 
-/** GET /api/correlations: from the cached 4h series (oil from its 1h series, sampled at gold's 4h closes). */
+/**
+ * Pure (TV-exit #13): the 10-year row from its daily prints ({ t: close time, date, close }, oldest first) and gold's
+ * daily closes. Each print pairs with gold's last daily close at or before the print's day ends (gold's D1 bar of that
+ * UTC day); the change is in basis points over 1 and 5 prints; `fresh` is the daily rule (us10yFresh).
+ */
+export function dailyYieldRow(spec, prints, goldDaily, now = Date.now()) {
+  const dayEnd = prints.map((p) => Date.parse(`${p.date}T23:59:59.999Z`));
+  const goldAt = asOf(goldDaily, dayEnd, 2 * 86_400_000);
+  const yields = prints.map((p) => p.close);
+  const yieldChg = yields.map((v, i) => (i ? ret("bp")(yields[i - 1], v) : null));
+  const goldRet = goldAt.map((v, i) => (i && goldAt[i - 1] != null && v != null && goldAt[i - 1] !== v ? ret("pct")(goldAt[i - 1], v) : null));
+  const corr = (w) => pearson(goldRet.slice(-w), yieldChg.slice(-w));
+  const short = corr(DAILY_WINDOWS.short), long = corr(DAILY_WINDOWS.long);
+  const chg = (n) => (yields.length > n && finite(yields.at(-1)) && finite(yields.at(-1 - n)) ? r((yields.at(-1) - yields.at(-1 - n)) * 100, 1) : null);
+  const last = prints.at(-1) ?? null;
+  return {
+    id: spec.id, name: spec.name, symbol: "US10Y", unit: spec.unit, timeframe: "1D", source: last?.src ?? null,
+    last: last?.close ?? null, last_close_time: last ? new Date(last.t).toISOString() : null, date: last?.date ?? null, fresh: us10yFresh(last?.date, now),
+    change: { "4h": null, "1d": chg(1), "5d": chg(5) },
+    correlation: { short: short.r, short_n: short.n, long: long.r, long_n: long.n }, windows: DAILY_WINDOWS,
+    available: prints.length > 0
+  };
+}
+
+/** Pure: the daily record's prints for the reader, closed by `now`. */
+export function dailyPrints(record, now = Date.now()) {
+  const candles = Array.isArray(record?.candles) ? record.candles : [];
+  return candles.filter((c) => finite(c.close) && /^\d{4}-\d{2}-\d{2}$/.test(String(c.date ?? "")) && Date.parse(c.close_time) <= now)
+    .map((c) => ({ t: Date.parse(c.close_time), date: c.date, close: c.close, src: c.src ?? null })).sort((a, b) => a.t - b.t);
+}
+
+/**
+ * GET /api/correlations: from the cached 4h series (oil from its 1h series, sampled at gold's 4h closes). TV-exit #13:
+ * the 10-year row is daily while `US10Y|1D` says mode "fred" (the 4h series is then not read).
+ */
 export async function readCorrelations(env, { now = Date.now() } = {}) {
   const get = async (key) => { try { return JSON.parse((await env.SIGNAL_CACHE?.get?.(KEY(key))) || "null"); } catch { return null; } };
   const gold = closes(await get(GOLD.key), now);
+  const daily = await get(US10Y_DAILY_KEY);
+  const useDaily = daily?.mode === "fred" && Array.isArray(daily.candles) && daily.candles.length > 0;
   const assets = [];
-  for (const spec of ASSETS) assets.push({ spec, series: closes(await get(spec.key), now) });
-  return buildCorrelations({ gold, assets });
+  for (const spec of ASSETS) {
+    if (useDaily && spec.id === "us10y") continue;
+    assets.push({ spec, series: closes(await get(spec.key), now) });
+  }
+  const out = buildCorrelations({ gold, assets });
+  if (!useDaily) return out;
+  const spec = ASSETS.find((a) => a.id === "us10y");
+  const row = dailyYieldRow(spec, dailyPrints(daily, now), closes(await get(GOLD_DAILY_KEY), now), now);
+  const at = ASSETS.findIndex((a) => a.id === "us10y");
+  out.assets.splice(at, 0, row);
+  out.note = `${out.note} The US 10-year yield is daily (FRED DGS10, the Treasury's par curve): its changes in basis points over 1 and 5 business days and the correlation of its daily changes with gold's daily returns (${DAILY_WINDOWS.short} and ${DAILY_WINDOWS.long} business days).`;
+  return out;
 }

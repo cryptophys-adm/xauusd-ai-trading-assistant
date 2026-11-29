@@ -406,7 +406,10 @@ async function refreshCycle(env, { now, force }) {
   const sourceIndex = (spec) => SERIES.findIndex((s) => s.key === spec.derived_from);
   const mt5Primary = new Set([...(String(env?.FEED_PRIMARY ?? "").trim().toLowerCase() === "mt5" ? MT5_PRIMARY_KEYS : []),
     // TV-exit #3: under USDT_SOURCE "cmc" the USDT series is built from CoinMarketCap (src/cmc-usdt-series.mjs).
-    ...(String(env?.USDT_SOURCE ?? "").trim().toLowerCase() === "cmc" ? ["CRYPTOCAP:USDT|4h"] : [])]);
+    ...(String(env?.USDT_SOURCE ?? "").trim().toLowerCase() === "cmc" ? ["CRYPTOCAP:USDT|4h"] : []),
+    // TV-exit #13: under US10Y_SOURCE "fred" the 10-year yield is the daily `US10Y|1D` (src/us10y-series.mjs); the 4h
+    // series is frozen history.
+    ...(String(env?.US10Y_SOURCE ?? "").trim().toLowerCase() === "fred" ? ["TVC:US10Y|4h"] : [])]);
   const planned = [];
   SERIES.forEach((spec, index) => {
     let plan;
