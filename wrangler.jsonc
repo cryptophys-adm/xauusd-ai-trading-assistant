@@ -246,6 +246,9 @@
     // "off" stops both. No trading behaviour changes either way.
     "LENS_LEVEL_READINGS": "on",
     "MACRO_ROOM_ENABLED": "true",
+    // AU1 (c) macro cadence (src/macro-room.mjs): run routine 1h quiet sessions every 3 hours (00Z/03Z/06Z/...),
+    // saving ~67% of routine macro calls while keeping market reopen and all High-impact USD event triggers immediate.
+    "MACRO_CADENCE_HOURS": "3",
     "MACRO_ROOM_MAX_CALLS_PER_HOUR": "30",
     // News Daily (owner decision 2026-11-06): the last 24 hours, each headline tagged once.
     "NEWS_DAILY_ENABLED": "true",

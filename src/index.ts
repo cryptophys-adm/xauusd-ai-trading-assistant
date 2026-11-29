@@ -126,6 +126,7 @@ export interface Env {
   TF_THREADS_ENABLED?: string;
   TF_THREADS_MAX_CALLS_PER_HOUR?: string;
   MACRO_ROOM_ENABLED?: string;
+  MACRO_CADENCE_HOURS?: string;
   MACRO_ROOM_MAX_CALLS_PER_HOUR?: string;
   NEWS_DAILY_ENABLED?: string;
   NEWS_DAILY_MAX_CALLS_PER_HOUR?: string;
