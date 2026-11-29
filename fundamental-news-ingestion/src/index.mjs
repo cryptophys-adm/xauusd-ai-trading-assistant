@@ -5,7 +5,6 @@ import {
   shadowReport,
   shadowStore,
   readRssPull,
-  carryOverShadow,
   RSS_PROVIDER,
   RSS_CONSUMED_KEY
 } from "./news-sources.mjs";
@@ -17,7 +16,6 @@ const JSON_HEADERS = {
 
 const WORKER_NAME = "xauusd-fundamental-news-ingestion";
 export const NEWS_LAST_PULL_KEY = "news:shadow:last_scheduled_pull";
-const LEGACY_LAST_PULL_KEY = "tv_mcp:last_scheduled_pull";
 const SEEN_ARTICLES_TTL_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_SYMBOLS = ["OANDA:XAUUSD", "TVC:USOIL", "TVC:DXY"];
 const RSS_PULL_MAX_AGE_MS = 2 * 60 * 60 * 1000;
@@ -248,7 +246,6 @@ async function readLastScheduledPull(env) {
   let raw = null;
   try {
     if (store) raw = await store.get(NEWS_LAST_PULL_KEY);
-    if (!raw && env?.OAUTH_STORE) raw = await env.OAUTH_STORE.get(LEGACY_LAST_PULL_KEY);
     if (!raw) return null;
     const value = asObject(JSON.parse(raw));
     if (!value) return null;
@@ -408,16 +405,6 @@ export default {
 
   async scheduled(_controller, env, _ctx) {
     const checkedAt = new Date().toISOString();
-    if (env?.NEWS_SHADOW && env?.OAUTH_STORE) {
-      const carried = await carryOverShadow(env);
-      if (carried.status !== "done_before") {
-        console.log("news_shadow_carry_over", JSON.stringify({
-          status: carried.status,
-          copied: carried.copied ?? 0,
-          ...(carried.error ? { error: sanitizeText(carried.error, 80) } : {})
-        }));
-      }
-    }
     try {
       const r = await runNewsShadow({ ...env, NEWS_SOURCE: "rss" }, { tvArticles: [], tvStatus: "not_pulled" });
       const count = Number(r?.rss?.count) || 0;

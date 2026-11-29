@@ -25,8 +25,8 @@ test("RD-2 logs and error diagnostics carry no raw secret", async () => {
   assert.doesNotMatch(src, /\\\\s/, "no doubled escapes left in a regex literal");
   assert.match(src, /error: error instanceof Error \? sanitizeText\(error\.message, 200\)/, "the scheduled catch logs a sanitized message");
   const consoleLines = src.split("\n").filter((l) => /console\.(log|warn|error|info|debug)\(/.test(l));
-  // TV-exit #7: retired TradingView gateway logs removed; only news_dedupe_state_write_failed, news_shadow_carry_over, news_rss_run, news_rss_run_failed remain.
-  assert.equal(consoleLines.length, 4, "the Worker's console lines, each reviewed in the PR");
+  // TV-exit #7: retired TradingView gateway and OAUTH_STORE carry-over logs removed; only news_dedupe_state_write_failed, news_rss_run, news_rss_run_failed remain.
+  assert.equal(consoleLines.length, 3, "the Worker's console lines, each reviewed in the PR");
 });
 
 test("RD-3 the public /health carries no free-text diagnostic: codes only, whatever the stored summary holds", async () => {
