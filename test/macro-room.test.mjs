@@ -162,3 +162,51 @@ test("a rebuttal may name an agent by any spelling of its name (production 2026-
   assert.deepEqual(validateMacroRebuttal(o, "dollar", ["dollar", "news", "calendar"]).errors, []);
   assert.deepEqual(o.rebuts, ["news", "calendar"]);
 });
+
+
+test("AU1C-1..4 macroCadenceHours gates off-cadence quiet 1h sessions while preserving reopen and event triggers", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { macroCadenceHours } = await import("../src/macro-room.mjs");
+  assert.equal(macroCadenceHours({}), 1);
+  assert.equal(macroCadenceHours({ MACRO_CADENCE_HOURS: "3" }), 3);
+  assert.equal(macroCadenceHours({ MACRO_CADENCE_HOURS: "9" }), 6, "clamped to max 6");
+  assert.equal(macroCadenceHours({ MACRO_CADENCE_HOURS: "bad" }), 1);
+
+  const c09 = "2026-11-10T09:00:00.000Z";
+  const c10 = "2026-11-10T10:00:00.000Z";
+  const n09 = Date.parse("2026-11-10T09:25:00.000Z");
+  const n10 = Date.parse("2026-11-10T10:25:00.000Z");
+  const ev = [{ title: "CPI m/m", currency: "USD", impact: "High", time: "2026-11-10T09:30:00.000Z" }];
+  // Cadence hour (09Z % 3 === 0): runs even with recent conclusion.
+  assert.deepEqual(dueSessions({ goldLastClose: c09, now: n09, cadenceHours: 3, lastConclusionMs: Date.parse("2026-11-10T08:20:00Z") }).map((s) => s.kind), ["1h"]);
+  // Off-cadence hour (10Z % 3 !== 0) with fresh conclusion at 09:20Z: skipped.
+  assert.deepEqual(dueSessions({ goldLastClose: c10, now: n10, cadenceHours: 3, lastConclusionMs: Date.parse("2026-11-10T09:20:00Z") }), []);
+  // Off-cadence hour still triggers immediately if a High-impact USD event is due.
+  assert.deepEqual(dueSessions({ goldLastClose: c10, events: ev, now: n10, cadenceHours: 3, lastConclusionMs: Date.parse("2026-11-10T09:20:00Z") }).map((s) => s.kind), ["event"]);
+  // Off-cadence hour runs when no recent conclusion exists (null or >= 3h stale, e.g. Sunday reopen).
+  assert.deepEqual(dueSessions({ goldLastClose: c10, now: n10, cadenceHours: 3, lastConclusionMs: null }).map((s) => s.kind), ["1h"]);
+  assert.deepEqual(dueSessions({ goldLastClose: c10, now: n10, cadenceHours: 3, lastConclusionMs: Date.parse("2026-11-10T06:20:00Z") }).map((s) => s.kind), ["1h"]);
+
+  // Integration with runPendingMacroRooms on fake D1: 09:00Z concludes, 10:00Z is idle under MACRO_CADENCE_HOURS="3".
+  resetThreadSchemaCacheForTests();
+  const baseEnv = makeEnv();
+  const h9 = "2026-11-10T09:00:00.000Z";
+  const h10 = "2026-11-10T10:00:00.000Z";
+  const series2 = (endIso) => {
+    const end = Date.parse(endIso);
+    return JSON.stringify({ candles: Array.from({ length: 40 }, (_, i) => {
+      const open = end - (40 - i) * H, c = 4060 + i * 0.5;
+      return { open_time: new Date(open).toISOString(), close_time: new Date(open + H).toISOString(), open: c, high: c + 1, low: c - 1, close: c };
+    }) });
+  };
+  await baseEnv.SIGNAL_CACHE.put("market-data:v2:series:OANDA:XAUUSD|1h", series2(h9));
+  const env3 = { ...baseEnv, MACRO_CADENCE_HOURS: "3" };
+  const r9 = await runPendingMacroRooms(env3, { now: Date.parse("2026-11-10T09:25:00Z"), clock: () => Date.parse("2026-11-10T09:25:00Z") });
+  assert.equal(r9.status, "complete");
+  await env3.SIGNAL_CACHE.put("market-data:v2:series:OANDA:XAUUSD|1h", series2(h10));
+  const r10 = await runPendingMacroRooms(env3, { now: Date.parse("2026-11-10T10:25:00Z"), clock: () => Date.parse("2026-11-10T10:25:00Z") });
+  assert.equal(r10.status, "idle", "off-cadence 10Z skipped after fresh 09Z conclusion");
+
+  const cfg = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
+  assert.match(cfg, /"MACRO_CADENCE_HOURS": "3"/);
+});
