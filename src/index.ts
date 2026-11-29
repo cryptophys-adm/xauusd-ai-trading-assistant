@@ -3338,6 +3338,12 @@ export default {
             const facts = await pushDoctrineFacts(env);
             if (facts.status !== "ok" && facts.status !== "disabled") console.log("doctrine_facts", JSON.stringify(facts));
           } catch (e) { console.error("doctrine_facts_failed", e instanceof Error ? e.message : String(e)); }
+          // Audit #327: poll platform council proposal updates (read-only RPC) on weekend hourly heartbeats too so
+          // Saturday/Sunday status changes reach Nexus without waiting up to 48 hours for Sunday reopen.
+          try {
+            const polled = await pollCouncilDecisions(env, { now: event.scheduledTime || Date.now() });
+            if (polled.status !== "off" && (polled.status !== "ok" || polled.stored)) console.log("council_decisions_poll", JSON.stringify(polled));
+          } catch (e) { console.error("council_decisions_poll_failed", e instanceof Error ? e.message : String(e)); }
           await runHealthStep(env);
           console.log("sweep_idle", JSON.stringify({ at: new Date(event.scheduledTime || Date.now()).toISOString(), heartbeat: true }));
         })());

@@ -248,3 +248,28 @@ test("L10 GET /api/council/archive: chains topic -> session -> proposal, newest 
   const p2 = await readCouncilArchive(env, { cursor: p1.next_cursor, limit: 2, now: NOW });
   assert.deepEqual([p2.items.length, p2.next_cursor, p2.items[0].chain_id], [2, null, a.items[2].chain_id]);
 });
+
+test("L11 audit #327: archive surfaces platform assignee and expires_at refs, and weekend idle heartbeat polls council decisions", async () => {
+  const { readFileSync } = await import("node:fs");
+  const env = await setup();
+  await ensureSessionSchema(env.DB);
+  const db = env.DB.db;
+  db.prepare("INSERT INTO council_sessions (id, topic_key, topic_text, type, question, state, participants, calls, options, reason, created_by, created_ms, updated_ms) VALUES ('cfc_ext_1', 'free:ext-task', 'Ext task', 'free', 'q', 'decided', '[\"risk\"]', 0, NULL, NULL, 'owner', ?, ?)").run(NOW - 2 * H, NOW - H);
+  db.prepare("INSERT INTO council_proposals (id, session_id, option_id, kind, title, option_json, state, accepted_by, accepted_ms, updated_ms) VALUES ('cp_ext', 'cfc_ext_1', 'x', 'repository_task', 'Do ext', '{}', 'handed_off', 'owner', ?, ?)").run(NOW - H, NOW - H);
+  db.prepare("CREATE TABLE IF NOT EXISTS council_proposal_updates (proposal_id TEXT NOT NULL, state TEXT NOT NULL, reason TEXT, refs TEXT, at TEXT NOT NULL, received_ms INTEGER NOT NULL, PRIMARY KEY (proposal_id, at, state))").run();
+  db.prepare("INSERT INTO council_proposal_updates VALUES ('cp_ext', 'in_progress', 'in_progress', ?, ?, ?)").run(
+    JSON.stringify({ intent_id: "int_ext", assignee: "xauusd-worker", expires_at: "2026-12-05T12:27:00Z" }),
+    iso(NOW - 30 * 60_000), NOW
+  );
+  const archive = await readCouncilArchive(env, { limit: 10, now: NOW });
+  const item = archive.items.find((x) => x.chain_id === "session:cfc_ext_1");
+  assert.ok(item, "chain found");
+  assert.equal(item.proposal.platform.assignee, "xauusd-worker");
+  assert.equal(item.proposal.platform.expires_at, "2026-12-05T12:27:00Z");
+
+  const idx = readFileSync(new URL("../src/index.ts", import.meta.url), "utf8");
+  const idleStart = idx.indexOf("if (idleHeartbeatDue(event.scheduledTime))");
+  const idleEnd = idx.indexOf("console.log(\"sweep_idle\"", idleStart);
+  assert.ok(idleStart > 0 && idleEnd > idleStart, "idle heartbeat block found");
+  assert.match(idx.slice(idleStart, idleEnd), /pollCouncilDecisions\(env,/, "idle heartbeat polls council decisions");
+});
