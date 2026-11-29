@@ -62,6 +62,7 @@ test("TI-2 byte-identity: for every identity the producers emit, the frozen tabl
   for (const t of TRUSTED_IDENTITIES) insert(t.engine, t, "approved");
   insert("prophet_d1", ENGINE_PROVENANCE.prophet_d1, "candidate");
   insert("gmi_d1", ENGINE_PROVENANCE.gmi_d1, "candidate");
+  insert("probe_mizan", ENGINE_PROVENANCE.probe_mizan, "candidate");
   for (const s of ["", "_m5", "_m15", "_h4", "_d1"]) insert("mizan" + s, MIZAN, "candidate");
   const stale = { source_hash: ENGINE_PROVENANCE.gmi.source_hash, implementation_hash: "d".repeat(64) };
   insert("gmi", stale, "approved");
@@ -69,7 +70,7 @@ test("TI-2 byte-identity: for every identity the producers emit, the frozen tabl
   const emitted = [];
   for (const [engine, p] of Object.entries(ENGINE_PROVENANCE)) if (engine !== "mizan") emitted.push(idOf(engine, p));
   for (const tf of ["60", "5", "15", "240", "1D"]) emitted.push(idOf(scopedEngine("mizan", tf), MIZAN));
-  assert.equal(emitted.length, 15, "10 engines and Mizan on five charts");
+  assert.equal(emitted.length, 16, "11 engines and Mizan on five charts");
   for (const id of emitted) assert.equal(await isTrusted(db, id), await registryApproved(db, id), id.engine);
   assert.deepEqual((await Promise.all(emitted.map((id) => isTrusted(db, id)))).filter(Boolean).length, 12, "8 engines and Mizan on 1H, 5m, 15m and 4H");
   assert.equal(await isTrusted(db, idOf("mizan_d1", MIZAN)), false, "no D1 pair vouches for Mizan on D1");

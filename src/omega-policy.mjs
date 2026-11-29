@@ -5,6 +5,7 @@
 // owner's switch is on. Nothing here changes a setting.
 import { OMEGA_POLICY_KEY } from "./omega-broker.mjs";
 import { storeLensPolicy } from "./lens-policy.mjs";
+import { storeMizanPolicy } from "./mizan-witness.mjs";
 
 const PULL_EVERY_MS = 55 * 60_000;
 const LAST_PULL_KEY = "omega:policy:pulled_at";
@@ -36,6 +37,12 @@ export async function pullOmegaPolicy(env, { now = Date.now() } = {}) {
     const lensPack = typeof env.AETHER.lensPolicy === "function" ? await env.AETHER.lensPolicy() : pack;
     lens = await storeLensPolicy(env, lensPack, { now });
   } catch { lens = null; }
+  // MZ1 / B26: also pull the Mizan Oracle witness knobs and parity.mizan_before_parity boolean from Aether's effective doctrine.
+  try {
+    if (typeof env?.AETHER_READER?.overview === "function") {
+      await storeMizanPolicy(env, await env.AETHER_READER.overview(), { now });
+    }
+  } catch { /* non-fatal */ }
   const policy = policyFromPack(pack);
   if (!policy) return { status: "empty", ...(lens ? { lens_doctrine_sha: lens.doctrine_sha } : {}) };
   await kv.put(OMEGA_POLICY_KEY, JSON.stringify({ ...policy, pulled_at: new Date(now).toISOString() }));

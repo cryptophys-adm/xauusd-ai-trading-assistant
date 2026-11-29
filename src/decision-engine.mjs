@@ -74,6 +74,7 @@ import { readArmState, strategyArmMode } from "./strategy-arm.mjs";
 import { publishToPlatform } from "./platform-reports.mjs";
 import { positioningCard, positioningNow, POSITIONING_PROMPT } from "./positioning-lens.mjs";
 import { lensKnobs, readLensState } from "./lens-policy.mjs";
+import { mizanCard, mizanNow, mizanKnobs, readMizanState, mizanParityState, recordMizanReading, MIZAN_PROMPT } from "./mizan-witness.mjs";
 import { readLiquidityState, sweepFor, LIQUIDITY_STATE_FRESH_MS, SWEEP_WITH_MAX_AGE_MIN } from "./liquidity-lens.mjs";
 import { RANGE_GATED_AGENTS, isRanging } from "./htf-cells.mjs";
 import { modeShadowEvidence, writeShadowPlans } from "./mode-shadow.mjs";
@@ -883,6 +884,7 @@ export function councilMessages(evidence, { learned = null } = {}) {
     "Never invent a price: the levels come only from the plans in the evidence. Never mention position size. Write summary, reasons and risks in plain sentences a trader would write: no field names, no words joined by underscores or dots, no key=value. The summary starts with the stance and the bias, for example \"Decision WAIT, bias bullish: ...\". Give one to four reasons and up to three risks. In weighed, list the witness keys you relied on most.",
     ...(evidence?.long?.strategies || evidence?.short?.strategies ? ["A side may list strategies: the strategy agents that see their own setup on the chart now, each with what it is made for (made_for), the setup it sees and its own plan. price_action, when present, is the Projection Agent's reading of the charts: the chart patterns it sees on the 15m, 1H and 4H charts, whether each has broken and which way (upward or downward), and how often that pattern reached its target on gold. Choose the strategy whose made_for matches that price action and what the witnesses describe (the regime, the structure, how price came to the level) and return its id in strategy; the trade then takes that agent's entry, stop and targets. Each strategy's record is what it earned on this system's own past setups, in R per setup, overall and in the present market condition: weigh it with the number of setups behind it, and treat a strategy without a record as untested. Without a clear match keep the first one. The side and the guardrails are decided as before; a strategy only changes where the trade enters, stops and targets."] : []),
     ...((evidence?.witnesses || []).some((w) => w.key === "POSITIONING") ? [POSITIONING_PROMPT] : []),
+    ...((evidence?.witnesses || []).some((w) => w.key === "MIZAN") ? [MIZAN_PROMPT] : []),
     ...((evidence?.witnesses || []).some((w) => w.key === "LIQUIDITY") ? [LIQUIDITY_PROMPT] : []),
     ...(evidence?.long?.liquidity || evidence?.short?.liquidity ? ["A side may carry liquidity: the broker's own tick volume shows a reclaimed sweep on a volume spike in the last 15 minutes, sweep_with (the reversal is for that side) or sweep_against, with the lens weight to weigh it at. It confirms a pullback the strategy agents already plan; it never creates a plan or a side on its own."] : []),
     ...(zonePriorityIn(evidence) ? [ZONE_PRIORITY_PROMPT] : []),
@@ -1308,7 +1310,7 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   // POSITIONING (docs/RFC_POSITIONING_LIQUIDITY.md §3.4): lens A's witness at its per-mode weight (Aether moves it within
   // its bound; the owner's switch turns it off), outside the witness tuner: the set in force scales by 1 - w.
   // MS2 (shadowModeDecisions): another mode's deterministic pass keeps the live decision's witnesses, quorum and market.
-  const cards = witnesses?.cards ?? withPositioning(witnessCards({ global, strategy, context, env: effectiveEnv }), loaded?.positioning ?? null);
+  const cards = witnesses?.cards ?? withMizanWitness(withPositioning(witnessCards({ global, strategy, context, env: effectiveEnv }), loaded?.positioning ?? null), loaded?.mizan ?? null);
   const quorum = witnesses?.quorum ?? quorumOf(cards, { now, analytics });
   const market = witnesses?.market ?? marketContextOf(loaded, quorum, now);
   const withMarket = { ...inputs, market };
@@ -1343,6 +1345,7 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   const liq = liquidityEvidence(loaded?.liquidity ?? null, now);
   if (liq) { guards.long.liquidity = { sweep: liq.sweepFor("BUY"), lens_weight: liq.weight }; guards.short.liquidity = { sweep: liq.sweepFor("SELL"), lens_weight: liq.weight }; }
   const pos = cards.find((c) => c.key === "POSITIONING") ?? null;
+  const miz = cards.find((c) => c.key === "MIZAN") ?? null;
   // B15: lens B's LIQUIDITY card, for the council's view only. It joins neither `cards` (the quorum, the guardrails, the
   // power, pickStrategy, decision.witnesses) nor the witness weights; quorum_with_liquidity is what the quorum would read
   // with it, informational only. LIQUIDITY_WITNESS = "off": no card and no `liquidity` here.
@@ -1352,6 +1355,7 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   return { cards, quorum, guards, market, witness_weights: { ...activeWitnessWeights(effectiveEnv) }, witness_weights_source: source, witness_weights_id: tuned?.id ?? null,
     ...(sessionRange ? { session_range: sessionRange } : {}),
     ...(pos ? { positioning: { weight: pos.weight, source: loaded.positioning.knobs?.weight_source ?? null, mode: loaded.positioning.knobs?.mode ?? null, lean: pos.lean, stale: pos.stale } } : {}),
+    ...(miz ? { mizan: { weight: miz.weight, source: loaded.mizan.knobs?.weight_source ?? null, mode: loaded.mizan.knobs?.mode ?? null, lean: miz.lean, stale: miz.stale } } : {}),
     ...(liqCard ? { liquidity: { card: liqCard, quorum_with_liquidity: liquidityQuorum(cards, liqCard, { now, analytics, env: effectiveEnv }) } } : {}) };
 }
 
@@ -1500,6 +1504,17 @@ export function withPositioning(cards, positioning) {
   const w = Number(k?.weight);
   if (!positioning?.facts || k?.enabled !== true || !(w > 0 && w < 1)) return cards;
   const card = positioningCard(positioning.facts, { weight: w, knobs: k });
+  return [...cards.map((c) => ({ ...c, weight: isNum(c.weight) ? r4(c.weight * (1 - w)) : c.weight })), card];
+}
+/**
+ * Pure (MZ1 / B26): adds the MIZAN witness card at `mizan.knobs.weight`, scaling every other witness by `1 - w`.
+ * Absent while `mizan.knobs.active` is false (e.g. awaiting parity or floored).
+ */
+export function withMizanWitness(cards, mizan) {
+  const k = mizan?.knobs;
+  const w = Number(k?.weight);
+  if (!mizan?.reading || k?.active !== true || !(w > 0 && w < 1)) return cards;
+  const card = mizanCard(mizan.reading, { weight: w, knobs: k });
   return [...cards.map((c) => ({ ...c, weight: isNum(c.weight) ? r4(c.weight * (1 - w)) : c.weight })), card];
 }
 const r4 = (v) => Math.round(v * 10000) / 10000;
@@ -1676,7 +1691,7 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     // EZ1b: the entry zone's switch at this decision ("edge": Omega may rest a limit at the zone's near edge), only
     // when the zone is on; the signal carries it to Omega and v4 replays it from here.
     ...(entryZoneMode(env) === "edge" && isNum(d.trade?.entry_low) ? { entry_zone_mode: "edge" } : {}),
-    trading_mode: MODE, weighted: decisionWeightedEnabled(env), weights: (assessment?.witness_weights ?? { ...activeWitnessWeights(env) }), witness_weights_source: (assessment?.witness_weights_source ?? (decisionWeightedEnabled(env) ? "default" : "base")), witness_weights_id: assessment?.witness_weights_id ?? null, ...(assessment?.positioning ? { positioning: assessment.positioning } : {}),
+    trading_mode: MODE, weighted: decisionWeightedEnabled(env), weights: (assessment?.witness_weights ?? { ...activeWitnessWeights(env) }), witness_weights_source: (assessment?.witness_weights_source ?? (decisionWeightedEnabled(env) ? "default" : "base")), witness_weights_id: assessment?.witness_weights_id ?? null, ...(assessment?.positioning ? { positioning: assessment.positioning } : {}), ...(assessment?.mizan ? { mizan: assessment.mizan } : {}),
     // B15: lens B's council-only card and the quorum it would give (informational); absent with the card off or none.
     ...(assessment?.liquidity ? { liquidity: assessment.liquidity } : {}), rules: { quorum_min: MODE_QUORUM_MIN, min_rrr: MODE_MIN_RRR, min_confidence: minConfidenceOf(env), lean: MODE_LEAN, quorum_lean_band: LEAN },
     advisory: "The server places no order and gives no position size; the EA sizes each trade from the owner's risk input.",
@@ -1826,6 +1841,14 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
         }
       } catch { data.positioning ??= null; data.liquidity ??= null; }
     }
+    if (data.mizan === undefined) {
+      try {
+        const mState = await readMizanState(env, { now });
+        const parity = await mizanParityState(env.DB);
+        const mk = mizanKnobs(env.TRADING_MODE, { policy: mState.policy, floor: mState.floor, parityApproved: parity.approved, parityFrozen: parity.frozen });
+        data.mizan = { knobs: mk, reading: mk.active ? await mizanNow(env, { now }) : null };
+      } catch { data.mizan = null; }
+    }
     let witnessWeights = null;
     try { witnessWeights = await activeWitnessTuning(env, { now }); } catch { witnessWeights = null; }
     // The strategy agents' measured records (the plan learner's state): the breaker and the council read them.
@@ -1871,6 +1894,9 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
     // Z5: the owner's rule version at this decision's time, in its own table (zone_decision_rules; never the record), for
     // the readings and counterfactuals written hours later. ZONE_READINGS "off": nothing. A hold never changes it.
     await recordDecisionRule(ownerEnv, { decisionKey: key, barClose: closeIso, now });
+    if (assessment?.mizan && isNum(assessment.mizan.lean) && Math.abs(assessment.mizan.lean) >= 0.15) {
+      try { await recordMizanReading(env.DB, { closeMs: keyCloseMs(key), lean: assessment.mizan.lean, mode: MODE }, { now }); } catch { /* non-fatal */ }
+    }
     try { await env.SIGNAL_CACHE?.put?.(DECISION_LATEST_KEY, JSON.stringify(record), { expirationTtl: 2 * 86_400 }); } catch { /* D1 has it */ }
     // MS2 (src/mode-shadow.mjs): the deterministic part of this decision for each mode not in force, with the same
     // witnesses and council answer; a mode that would trade writes its plans to mode_shadow_plans, after the live record

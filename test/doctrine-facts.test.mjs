@@ -33,6 +33,11 @@ test("the facts report: both seats, the Decision Engine's thresholds per trading
   assert.equal(n["positioning.de_weight_swing"], 0.05);
   assert.equal(n["liquidity.council_weight_scalp"], 0.4);
   assert.ok(Object.keys(n).filter((k) => k.startsWith("liquidity.")).length >= 34 && Object.keys(n).filter((k) => k.startsWith("positioning.")).length >= 14);
+  assert.deepEqual(
+    [n["mizan.de_weight_scalp"], n["mizan.de_weight_intraday"], n["mizan.de_weight_swing"], n["mizan.de_weight_range"], n["mizan.score_floor"], n["mizan.score_window"], n["mizan.min_readings"], n["parity.mizan_before_parity"]],
+    [0.02, 0.02, 0.02, 0.02, 0.45, 100, 40, false],
+    "MZ1: eight Mizan facts on the Nexus seat"
+  );
   assert.deepEqual([o["omega.risk_pct"], o["omega.max_spread_points"], o["omega.max_signal_age_min"], o["omega.rollover_quarantine_utc"]], [0.5, 60, 10, "21:55-23:15"]);
   // The quarantine fact follows US daylight time (owner 2026-11-28): the summer window in UTC.
   assert.equal((await doctrineFacts({}, { now: Date.parse("2026-07-14T03:00:00Z") })).seats.omega.facts["omega.rollover_quarantine_utc"], "20:55-22:15");

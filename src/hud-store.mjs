@@ -87,9 +87,9 @@ export async function approvedComparable(env, candleKey, { groups = PARITY_GROUP
     if (!isRecord(comparable)) { Object.assign(out, comparable); return; }
     for (const [source, fields] of Object.entries(comparable)) out[source] = isRecord(out[source]) && isRecord(fields) ? { ...out[source], ...fields } : fields;
   };
-  // Only groups of an ingested engine (the decision lane since S4, 2026-11-28, which retired the gmi_hud copy and
-  // the adoption records); no group is declared for one today.
-  const groupIds = Object.keys(groups || {}).filter((id) => INGEST_ENGINES.includes(groups[id]?.engine));
+  // Only groups applicable to this chart's candle key: `probe_mizan` groups run on 15m only, so H1/4H/1D keep 2 KV reads.
+  const isM15 = String(candleKey ?? "").includes(":15:");
+  const groupIds = Object.keys(groups || {}).filter((id) => INGEST_ENGINES.includes(groups[id]?.engine) && (groups[id]?.engine !== "probe_mizan" || isM15));
   for (const key of ["prophet", "gmi", ...groupIds]) {
     const raw = await env.WEBHOOK_BUFFER?.get?.("localcalc:" + candleKey + ":" + key);
     if (!raw) continue;

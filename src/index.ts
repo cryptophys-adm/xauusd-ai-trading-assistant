@@ -91,11 +91,14 @@ export interface Env {
     ingestDoctrineFacts?(facts: unknown): Promise<Record<string, unknown>>;
     // The Signal Ledger's execution report: the plan and the Omega policy per trading mode, in R.
     ingestExecutionReport?(report: unknown): Promise<Record<string, unknown>>;
+    // MZ1 / AE2: owner-requested constitutional amendment for OWNER_RAISED_FACTS only (stops at pending_owner).
+    requestOwnerAmendment?(input: unknown): Promise<Record<string, unknown>>;
   };
   // The deployed version (wrangler version_metadata); the doctrine facts carry its id.
   CF_VERSION_METADATA?: { id: string; tag?: string; timestamp?: string };
   // Aether's read-only sync checks (hardening 2026-11-09, src/aether-sync.mjs). Production only.
   AETHER_READER?: {
+    overview?(): Promise<Record<string, unknown>>;
     sync(): Promise<Record<string, unknown>>;
   };
   XAUUSD_EVENTS: Queue<QueueTask>;
@@ -1903,6 +1906,29 @@ export class OmegaGateway extends WorkerEntrypoint<Env> {
   async setPmLine(input: { line?: unknown; enabled?: unknown; actor?: string }): Promise<JsonObject> {
     await this.fs();
     return setPmLine(this.env, { line: input?.line, enabled: input?.enabled, actor: String(input?.actor ?? "owner"), send: (t: string) => sendOmegaTelegram(this.env, t) }) as Promise<JsonObject>;
+  }
+  /** MZ1 / AE2: owner-requested constitutional amendment for OWNER_RAISED_FACTS (e.g. parity.mizan_before_parity); stops at pending_owner and audits both steps. */
+  async requestOwnerAmendment(input: { fact?: unknown; value?: unknown; reason?: unknown; actor?: string; actor_sub?: string | null }): Promise<JsonObject> {
+    await this.fs();
+    if (ownerCheck(this.env, input?.actor_sub ?? null) !== "owner") return { ok: false, error: "owner_only" } as JsonObject;
+    const fact = typeof input?.fact === "string" ? input.fact.trim() : "";
+    if (fact !== "parity.mizan_before_parity" || typeof input?.value !== "boolean") return { ok: false, error: "invalid_owner_amendment_request" } as JsonObject;
+    if (typeof this.env?.AETHER?.requestOwnerAmendment !== "function") return { ok: false, error: "aether_unavailable" } as JsonObject;
+    const actor = String(input?.actor ?? "").trim().slice(0, 120);
+    const actorSub = String(input?.actor_sub ?? "").trim().slice(0, 128);
+    if (!actor || !actorSub) return { ok: false, error: "owner_identity_required" } as JsonObject;
+    const reason = typeof input?.reason === "string" && input.reason.trim() ? input.reason.trim().slice(0, 200) : null;
+    const now = Date.now();
+    try {
+      await this.env.DB.prepare("INSERT INTO omega_events (ms, actor, action, detail) VALUES (?, ?, ?, ?)")
+        .bind(now, actor, "owner_amendment_requested", JSON.stringify({ fact, value: input.value, ...(reason ? { reason } : {}) })).run();
+    } catch { /* non-fatal audit */ }
+    const res = await this.env.AETHER.requestOwnerAmendment({ fact, value: input.value, reason, actor, actorSub }) as JsonObject;
+    try {
+      await this.env.DB.prepare("INSERT INTO omega_events (ms, actor, action, detail) VALUES (?, ?, ?, ?)")
+        .bind(Date.now(), actor, "owner_amendment_proposed", JSON.stringify({ fact, value: input.value, status: res?.status ?? null, proposal_id: res?.proposal_id ?? null })).run();
+    } catch { /* non-fatal audit */ }
+    return res;
   }
 
   async setAccountProfile(input: { account_ref?: string; action?: string; value?: string | null; actor?: string; actor_sub?: string | null }): Promise<JsonObject> {

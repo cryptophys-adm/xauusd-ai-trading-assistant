@@ -597,6 +597,20 @@ export async function handle(request, env, { fetchImpl = fetch, now } = {}) {
       const value = reset ? null : Array.isArray(r.body.value) ? r.body.value.map((x) => x.slice(0, 40)) : r.body.value.slice(0, 200);
       return rpc(() => env.OMEGA.setFeatureSwitch({ key, value, reset, actor: identity.subject, actor_sub: identity.sub ?? null }), "feature_switch_failed");
     }
+    // MZ1 / AE2: owner-requested constitutional amendment for OWNER_RAISED_FACTS (parity.mizan_before_parity); stops at pending_owner.
+    if (route === "POST /api/doctrine/owner-amendment") {
+      const r = await personJson(request, url, identity, 1024);
+      if (r.response) return r.response;
+      if (request.headers.get("sec-fetch-site") && request.headers.get("sec-fetch-site") !== "same-origin") return json({ error: "same_origin_only" }, 403);
+      const ownerSub = String(env.OWNER_ACCESS_SUB ?? "").trim();
+      if (!ownerSub || identity.sub !== ownerSub) return json({ error: "owner_only" }, 403);
+      const fact = typeof r.body?.fact === "string" ? r.body.fact.trim() : "";
+      const value = r.body?.value;
+      const reason = typeof r.body?.reason === "string" ? r.body.reason.trim().slice(0, 200) : null;
+      if (!fact || typeof value !== "boolean") return json({ ok: false, error: "invalid_owner_amendment_request" }, 400);
+      if (typeof env.OMEGA.requestOwnerAmendment !== "function") return json({ error: "owner_amendment_unavailable" }, 503);
+      return rpc(() => env.OMEGA.requestOwnerAmendment({ fact, value, reason, actor: identity.subject, actor_sub: identity.sub ?? null }), "owner_amendment_failed");
+    }
     // Human-AI interaction on the Trade tab (owner 2026-11-19): the owner's edit of a position or a pending order, and
     // delegation of manual positions to Omega. The owner alone, same origin; the AI Worker checks the live price again.
     if (route === "POST /api/position/modify" || route === "POST /api/position/delegate" || route === "POST /api/delegate-mode") {
@@ -632,7 +646,7 @@ export async function handle(request, env, { fetchImpl = fetch, now } = {}) {
       if (!Number.isFinite(ticket) || ticket <= 0) return json({ error: "invalid_ticket" }, 400);
       return rpc(() => env.OMEGA.closePosition({ ticket, reason: r.body?.reason, actor: identity.subject }), "close_position_failed");
     }
-    if (["/api/control", "/api/settings", "/api/connection", "/api/bridge/key", "/api/overview", "/api/stream", "/api/deals", "/api/whoami", "/api/position/close", "/api/position/modify", "/api/position/delegate", "/api/delegate-mode", "/api/feed-fallback", "/api/trading-mode", "/api/strategy-arm", "/api/strategy-council", "/api/strategy-arm/unpin", "/api/council", "/api/shadow-mode", "/api/push", "/api/status", "/api/account-profile", "/api/probation", "/api/pm-lines", "/api/feature-switches", "/api/correction"].includes(path)) return json({ error: "method_not_allowed" }, 405);
+    if (["/api/control", "/api/settings", "/api/connection", "/api/bridge/key", "/api/overview", "/api/stream", "/api/deals", "/api/whoami", "/api/position/close", "/api/position/modify", "/api/position/delegate", "/api/delegate-mode", "/api/feed-fallback", "/api/trading-mode", "/api/strategy-arm", "/api/strategy-council", "/api/strategy-arm/unpin", "/api/council", "/api/shadow-mode", "/api/push", "/api/status", "/api/account-profile", "/api/probation", "/api/pm-lines", "/api/feature-switches", "/api/doctrine/owner-amendment", "/api/correction"].includes(path)) return json({ error: "method_not_allowed" }, 405);
     return json({ error: "not_found" }, 404);
   }
 
