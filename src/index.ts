@@ -122,6 +122,7 @@ export interface Env {
   LIVE_ROOM_ENABLED?: string;
   LIVE_ROOM_MAX_CALLS_PER_HOUR?: string;
   WAR_ROOM_ENABLED?: string;
+  WAR_ROOM_MAX_REBUTTALS?: string;
   WAR_ROOM_MAX_CALLS_PER_HOUR?: string;
   TF_THREADS_ENABLED?: string;
   TF_THREADS_MAX_CALLS_PER_HOUR?: string;
