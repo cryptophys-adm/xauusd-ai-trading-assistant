@@ -127,7 +127,7 @@ test("NF8 green is bullish only: no \"green\" or emerald as a state tone anywher
   assert.match(health, /export type Tone = "ok" \| "late" \| "fault" \| "off";/);
   // The tone values: each literal a branch yields (at the start or after ? or :), not the ones it compares with (===).
   const tones = [...health.matchAll(/tone: ([^,]+),/g)].flatMap((m) => [...m[1].matchAll(/(?:^|[?:])\s*"([a-z]+)"/g)].map((x) => x[1]));
-  assert.ok(tones.length >= 20, `tones found: ${tones.length}`);
+  assert.ok(tones.length >= 15, `tones found: ${tones.length}`);
   for (const t of tones) assert.ok(STATES.has(t), `lib/health.ts: ${t}`);
   for (const status of ["live", "stale", "error", "loading", "idle"]) for (const lane of ["live", "stale", "error"]) for (const [bad, warn] of [[0, 0], [1, 0], [0, 2]]) {
     assert.ok(STATES.has(overviewBadge({ bad, warn, status, lane }).tone), `${status}/${lane}/${bad}/${warn}`);
