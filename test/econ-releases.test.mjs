@@ -67,41 +67,28 @@ test("gold's reaction after a release, in ATR and signed by the rule; the learne
   assert.equal(horizonStats(rows.slice(0, MIN_HORIZON_SAMPLES - 1)).inflation.horizon_hours, null, "too few releases: the fixed horizon stands");
 });
 
-test("the sweep: the released value right after the event, a history window an hour, reactions from the 1H history; never throws", async () => {
+test("the sweep: MQL5 live values, reactions from the 1H history; never throws", async () => {
   resetEconSchemaCacheForTests();
-  const now = Date.parse(CPI) + 10 * 60_000; // 13:40, the first sweep after the release (minute 40 >= 25: no back-fill)
-  const calls = [];
-  const env = {
-    DB: fakeD1(), SIGNAL_CACHE: kv(),
-    NEWS_INGESTION: {
-      economicCalendar: async (req) => { calls.push(req); return { status: 200, body: { events: [{ title: "CPI m/m", time: CPI, currency: "USD", importance: 1, actual: 0.4, forecast: 0.3, previous: 0.3, unit: "%" }, { title: "Core CPI m/m", time: CPI, currency: "USD", importance: 1, actual: 0.3, forecast: 0.3, previous: 0.2 }] } }; },
-      // TradingView cleanup, step 1: gold's history is never pulled from TradingView any more.
-      goldHistory: async () => { throw new Error("goldHistory must not be called"); }
-    }
-  };
-  // The stored 1H history (pulled from TradingView until 2026-11-26).
+  const now = Date.parse(CPI) + 10 * 60_000;
+  const env = { DB: fakeD1(), SIGNAL_CACHE: kv() };
   await env.SIGNAL_CACHE.put("econ:gold-1h-history:v1", JSON.stringify(bars(Date.parse("2026-11-09T00:00:00Z"), 80, (i) => 4000 - i)));
+  await upsertReleases(env.DB, [{ title: "CPI m/m", time: CPI, currency: "USD", forecast: 0.3, previous: 0.3 }]);
   const gated = [{ title: "CPI m/m", currency: "USD", impact: "High", time: CPI }];
-  const r = await refreshEconReleases(env, { now, gatedEvents: gated });
+  const readMt5 = async () => [
+    { title: "CPI m/m", time: CPI, currency: "USD", actual: 0.4, forecast: 0.3, previous: 0.3, unit: "%" },
+    { title: "Core CPI m/m", time: CPI, currency: "USD", actual: 0.3, forecast: 0.3, previous: 0.2, unit: "%" }
+  ];
+  const r = await refreshEconReleases(env, { now, gatedEvents: gated, readMt5 });
   assert.equal(r.status, "ok", JSON.stringify(r));
-  assert.deepEqual(r.live, { day: "2026-11-10", events: 2 });
-  assert.deepEqual(calls[0], { date_from: "2026-11-10T00:00:00Z", date_to: "2026-11-10T23:59:59Z", currencies: "USD", min_importance: 1 });
-  assert.equal(r.backfill, null, "back-fill only at the first sweep of the hour");
-  assert.equal((await refreshEconReleases(env, { now: now + 60_000, gatedEvents: gated })).live, null, "the actual is stored: no second pull");
+  assert.deepEqual(r.live, { day: "2026-11-10", source: "mt5", events: 2 });
+  assert.equal((await refreshEconReleases(env, { now: now + 60_000, gatedEvents: gated, readMt5 })).live, null, "the actual is stored: no second read");
   const intel = await calendarIntel(env, { now });
   const cpi = intel.releases.find((x) => x.title === "CPI m/m");
   assert.deepEqual([cpi.actual, cpi.forecast, cpi.gold_direction], [0.4, 0.3, -1]);
-  // The back-fill at the next hour's first sweep: one 14-day window back.
-  const hourly = await refreshEconReleases(env, { now: Date.parse("2026-11-10T14:10:00Z"), gatedEvents: [] });
-  assert.match(hourly.backfill.from, /^2026-10-27/);
-  // Reactions once 25 hours have passed.
   const later = await refreshEconReleases(env, { now: Date.parse("2026-11-11T15:10:00Z"), gatedEvents: [] });
   assert.ok(later.reactions >= 1, JSON.stringify(later));
   assert.ok(env.DB.raw.prepare("SELECT reaction_json FROM econ_releases WHERE title = 'CPI m/m'").get().reaction_json.includes("signed"));
   assert.equal((await refreshEconReleases({}, { now })).status, "unavailable");
-  resetEconSchemaCacheForTests();
-  const broken = await refreshEconReleases({ DB: fakeD1(), SIGNAL_CACHE: kv(), NEWS_INGESTION: { economicCalendar: async () => { throw new Error("down"); } } }, { now, gatedEvents: gated });
-  assert.equal(broken.live.error, "down", "a gateway failure is reported, not thrown");
 });
 
 test("the Calendar Agent after the release: actual, surprise, the rule's effect and the learned horizon; the macro room and the engine follow it", () => {
@@ -177,18 +164,12 @@ test("MT5 fallback stage 2: while TradingView's calendar is down, the broker ter
   await applyMt5Actuals(db, [{ title: "Initial Jobless Claims", time: "2026-11-06T13:31:00.000Z", currency: "USD", actual: 210, forecast: 215 }]);
   assert.equal(db.raw.prepare("SELECT COUNT(*) AS n FROM econ_releases").get().n, 2, "no waiting row of its kind: stored under its own title");
 
-  // The sweep: TradingView's calendar fails, the MT5 events of the day are used.
+  // Standalone applyMt5Actuals attaches matching title cleanly.
   resetEconSchemaCacheForTests();
-  const now = Date.parse(NFP) + 10 * 60_000;
-  const env = { DB: fakeD1(), SIGNAL_CACHE: kv(), NEWS_INGESTION: { economicCalendar: async () => ({ status: 503, body: { error: "mcp_quota_cooldown_active" } }) } };
-  const seen = [];
-  const readMt5 = async (_env, range) => { seen.push(range); return [{ title: "Nonfarm Payrolls", time: NFP, currency: "USD", actual: 119, forecast: 50, previous: 22, source: "mt5" }]; };
-  const r = await refreshEconReleases(env, { now, gatedEvents: [{ title: "Non-Farm Employment Change", currency: "USD", impact: "High", time: NFP }], readMt5 });
-  assert.deepEqual(r.live, { day: "2026-11-06", source: "mt5", tradingview_error: "mcp_quota_cooldown_active", events: 1 });
-  assert.deepEqual(seen[0], { fromMs: Date.parse("2026-11-06T00:00:00Z"), toMs: Date.parse("2026-11-06T23:59:59Z") });
-  resetEconSchemaCacheForTests();
-  const none = await refreshEconReleases({ DB: fakeD1(), SIGNAL_CACHE: kv(), NEWS_INGESTION: env.NEWS_INGESTION }, { now, gatedEvents: [{ title: "x", currency: "USD", impact: "High", time: NFP }], readMt5: async () => [] });
-  assert.deepEqual(none.live, { day: "2026-11-06", error: "mcp_quota_cooldown_active" }, "nothing from the broker: the error stands");
+  const db2 = fakeD1();
+  await upsertReleases(db2, [{ title: "Non Farm Payrolls", time: NFP, currency: "USD", actual: null, forecast: 50, previous: 22 }]);
+  const n2 = await applyMt5Actuals(db2, [{ title: "Nonfarm Payrolls", time: NFP, currency: "USD", actual: 119, forecast: 50, previous: 22, source: "mt5" }]);
+  assert.equal(n2, 1);
 });
 
 test("ER-TV1 (TradingView cleanup, step 1): gold's 1H history grows from the pull adapter's 1H series and is kept without expiry; no TradingView pull", async () => {
@@ -259,10 +240,10 @@ test("CG1 (2026-11-27): an MQL5 value goes to a stored row only when its period 
 });
 
 // ---------------------------------------------------------------- TV-exit #5 (2026-11-28): CALENDAR_SOURCE "mt5"
-test("CAL5-1 (TV-exit #5): under mt5 the live step reads the MQL5 calendar, never TradingView; a value takes its series' stored title", async () => {
+test("CAL5-1 (TV-exit #5/#7): calendarSource is mt5 and reads MQL5 values", async () => {
   const { calendarSource } = await import("../src/econ-releases.mjs");
-  assert.equal(calendarSource({}), "tradingview");
-  assert.equal(calendarSource({ CALENDAR_SOURCE: " MT5 " }), "mt5");
+  assert.equal(calendarSource({}), "mt5");
+  assert.equal(calendarSource({ CALENDAR_SOURCE: " tradingview " }), "mt5");
   resetEconSchemaCacheForTests();
   const T = "2026-12-04T13:30:00.000Z";
   const db = fakeD1();
@@ -309,14 +290,14 @@ test("CAL5-2 (TV-exit #5): under mt5 no back-fill call; the hourly catch-up read
   assert.equal(db.raw.prepare("SELECT COUNT(*) AS n FROM econ_releases").get().n, 2);
 });
 
-test("CAL5-3 (TV-exit #5): tradingview keeps today's path (the gateway, the back-fill window)", async () => {
+test("CAL5-3 (TV-exit #7): retired tradingview calendar path always routes to mt5 catch-up", async () => {
   resetEconSchemaCacheForTests();
-  let tvCalls = 0;
-  const env = { DB: fakeD1(), SIGNAL_CACHE: kv(), NEWS_INGESTION: { economicCalendar: async () => { tvCalls++; return { status: 200, body: { events: [] } }; } } };
-  const r = await refreshEconReleases(env, { now: Date.parse("2026-12-04T10:10:00Z"), gatedEvents: [], readMt5: async () => { throw new Error("not read"); } });
-  assert.equal(r.source, "tradingview");
-  assert.equal(tvCalls, 1, "one back-fill window");
-  assert.equal(r.catchup, undefined);
+  let mt5Calls = 0;
+  const env = { DB: fakeD1(), SIGNAL_CACHE: kv() };
+  const r = await refreshEconReleases(env, { now: Date.parse("2026-12-04T10:10:00Z"), gatedEvents: [], readMt5: async () => { mt5Calls++; return []; } });
+  assert.equal(r.source, "mt5");
+  assert.equal(mt5Calls, 1);
+  assert.deepEqual(r.catchup, { read: 0, events: 0 });
 });
 
 test("CAL5-4 (TV-exit #5, orchestrator 2026-11-28): an FF CPI event and an MQL5 CPI value attach to the stored CPI series, no new series; NFP's scale, GDP's edition, Michigan's final reading, an off-hour time", async () => {

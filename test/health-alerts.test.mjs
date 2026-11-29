@@ -40,16 +40,14 @@ function env(overrides = {}) {
 
 test.beforeEach(() => resetHealthSchemaCacheForTests());
 
-test("detectors: an input mismatch and a missing local H1 record are reported, a revoked identity no longer (S5); healthy state is quiet", async () => {
+test("detectors: a missing local H1 record is reported; retired parity_revoked and input_mismatch (TV-exit #7) stay silent; healthy state is quiet", async () => {
   const e = env();
   e.DB.raw.prepare("INSERT INTO engine_parity_registry VALUES ('prophet','a','b','revoked',4,?,?)").run(iso(NOW - 5 * H), iso(NOW - H));
   e.DB.raw.prepare("INSERT INTO engine_parity_registry VALUES ('prophet_m15','a','b','approved',34,NULL,?)").run(iso(NOW - H));
   e.DB.raw.prepare("INSERT INTO engine_parity_comparisons VALUES ('gmi','a','b','OANDA:XAUUSD:60:1','input_mismatch',?,?)").run(JSON.stringify({ mismatches: [{ field: "input:c" }, { field: "input:volume" }] }), iso(NOW - H));
   const issues = await detectHealthIssues(e, NOW);
-  // Parity removal S5: the revoked 'prophet' row raises no parity_revoked alert.
-  assert.deepEqual(issues.map((i) => i.kind).sort(), ["h1_local_missing", "input_mismatch"]);
-  // Canonical names (owner request 2026-11-08): the indicator name, its timeframe and the registry id.
-  assert.match(issues.find((i) => i.kind === "input_mismatch").subject, /GMI v12\.70 1H \(gmi\), bar opened 1970-01-01 00:00 UTC \(input:c, input:volume\)/);
+  // Parity removal S5 (parity_revoked) and TV-exit #7 (input_mismatch) raise no alerts.
+  assert.deepEqual(issues.map((i) => i.kind).sort(), ["h1_local_missing"]);
 
   const healthy = env();
   const lastClosed = JSON.parse(await healthy.SIGNAL_CACHE.get("market-data:v2:series:OANDA:XAUUSD|1h")).candles.at(-1);
@@ -140,19 +138,17 @@ test("the stale War Room check counts from the first bar after a market gap and 
   assert.match(stale.subject, /has not met since 2026-11-06 22:00 UTC/);
 });
 
-test("the market data stopping is an alert that names the gateway's cooldown, and resolves when bars flow (production 2026-11-11 13:05)", async () => {
+test("market_data_stale reports stopped 5m bars and broker staleness without calling retired TradingView gateway", async () => {
   const at = Date.parse("2026-11-11T14:30:00.000Z"); // Wednesday, market open
   const M5 = 5 * 60_000;
-  const gateway = { gatewayStatus: async () => ({ oauth_authorized: true, cooldown_until: "2026-11-12T00:00:00.000Z", cooldown_reason: "provider_quota_exceeded" }) };
+  let asked = 0;
+  const gateway = { gatewayStatus: async () => { asked++; return {}; } };
   const stale = env({ SIGNAL_CACHE: kv({ "market-data:v2:series:OANDA:XAUUSD|1h": series(at - 2 * H, H), "market-data:v2:series:OANDA:XAUUSD|5m": series(Date.parse("2026-11-11T12:55:00.000Z"), M5) }), NEWS_INGESTION: gateway });
   const issue = await marketDataIssue(stale, at);
+  assert.equal(asked, 0);
   assert.equal(issue.kind, "market_data_stale");
-  assert.match(issue.subject, /^Market data stopped: the last XAUUSD 5m bar closed 13:00 UTC; the TradingView gateway is paused until 2026-11-12 00:00 UTC \(the provider's quota is used up\)\./);
-  assert.deepEqual(issue.detail.gateway, { cooldown_until: "2026-11-12T00:00:00.000Z", cooldown_reason: "provider_quota_exceeded", oauth_authorized: true, calls_today: null });
-  const counted = env({ SIGNAL_CACHE: stale.SIGNAL_CACHE, NEWS_INGESTION: { gatewayStatus: async () => ({ oauth_authorized: true, cooldown_until: "2026-11-12T00:00:00.000Z", cooldown_reason: "provider_quota_exceeded", calls_today: { date: "2026-11-11", total: 412, failed: 1, by_caller: { news_cron: 72, pull_adapter: 300, calendar: 40 }, quota_exceeded_at: "2026-11-11T13:05:00.000Z", quota_exceeded_by: "pull_adapter" } }) } });
-  const withCalls = await marketDataIssue(counted, at);
-  assert.match(withCalls.subject, / This system made 412 TradingView calls today \(pull adapter 300, news cron 72, calendar 40\)\.$/);
-  assert.equal(withCalls.detail.gateway.calls_today.quota_exceeded_by, "pull_adapter");
+  assert.equal(issue.detail.gateway, null);
+  assert.match(issue.subject, /^Market data stopped: the last XAUUSD 5m bar closed 13:00 UTC\. Rooms/);
   assert.doesNotMatch(issue.subject, /MT5 fallback/, "no fallback running: nothing said about it");
   // The MT5 fallback stalled as well (2026-11-27: the terminal's account changed): the alert says the broker's bars stopped too.
   const m1 = (lastSec) => JSON.stringify({ fallback: { since_sec: lastSec - 3600, source: "mt5:anybroker-demo:XAUUSD.M" }, candles: [{ time: lastSec }] });
@@ -192,27 +188,16 @@ test("the MT5 fallback is an alert while the 1m series holds the broker's bars, 
   assert.ok((await runHealthAlerts(healed, { now: at + 60_000 })).resolved_alerts.some((a) => a.kind === "market_data_fallback"));
 });
 
-test("the fallback alert says the real cause, the broker source and when TradingView is back (owner 2026-11-17: the quota, not an outage)", async () => {
+test("the fallback alert reads pull adapter status from KV without calling retired TradingView gateway", async () => {
   const now = Date.parse("2026-11-16T23:56:54Z");
   const since = Date.parse("2026-11-16T23:45:00Z") / 1000;
   const m1 = JSON.stringify({ candles: [], fallback: { since_sec: since, source: "mt5:otherbroker-server demo:GOLD" } });
-  const gw = (over) => ({ gatewayStatus: async () => ({ oauth_authorized: true, cooldown_until: null, cooldown_reason: null, ...over }) });
-  const at = (over, pull) => env({ SIGNAL_CACHE: kv({ "market-data:v2:series:OANDA:XAUUSD|1m": m1, ...(pull ? { "market-data:v2:last-refresh": JSON.stringify(pull) } : {}) }), NEWS_INGESTION: gw(over) });
-  const quota = await marketDataFallbackIssue(at({ cooldown_until: "2026-11-17T00:00:00.000Z", cooldown_reason: "provider_quota_exceeded" }, { status: "mcp_quota_cooldown_active" }), now);
-  assert.equal(quota.subject.split(". Rooms")[0], "Market data from the broker's MT5 bars (otherbroker-server demo GOLD) since 2026-11-16 23:45 UTC: the TradingView quota is used up; TradingView expected back at 00:00 UTC");
-  assert.doesNotMatch(quota.subject, /TradingView is down/);
-  assert.deepEqual([quota.detail.cause, quota.detail.back_at], ["quota", "2026-11-17T00:00:00.000Z"]);
-  const budget = await marketDataFallbackIssue(at({}, { status: "daily_budget_exhausted" }), now);
-  assert.match(budget.subject, /the chart's daily TradingView budget is used up; TradingView expected back at 00:00 UTC/);
-  const oauth = await marketDataFallbackIssue(at({ oauth_authorized: false }, { status: "gateway_request_failed" }), now);
-  assert.match(oauth.subject, /not authorized \(OAuth\)/);
-  // "down" only for a real outage or error.
-  const outage = await marketDataFallbackIssue(at({}, { status: "gateway_unavailable" }), now);
+  const at = (pull) => env({ SIGNAL_CACHE: kv({ "market-data:v2:series:OANDA:XAUUSD|1m": m1, ...(pull ? { "market-data:v2:last-refresh": JSON.stringify(pull) } : {}) }) });
+  const quota = await marketDataFallbackIssue(at({ status: "mcp_quota_cooldown_active" }), now);
+  assert.match(quota.subject, /the TradingView quota is used up/);
+  const outage = await marketDataFallbackIssue(at({ status: "gateway_unavailable" }), now);
   assert.match(outage.subject, /: TradingView is down or not answering\. Rooms/);
-  assert.equal(outage.detail.back_at, null);
-  const rate = await marketDataFallbackIssue(at({ cooldown_until: "2026-11-16T23:59:00.000Z", cooldown_reason: "provider_rate_limited" }), now);
-  assert.match(rate.subject, /TradingView rate-limited the gateway; TradingView expected back at 23:59 UTC/);
-  const answering = await marketDataFallbackIssue(at({}, { status: "ok" }), now);
+  const answering = await marketDataFallbackIssue(at({ status: "ok" }), now);
   assert.match(answering.subject, /TradingView answers again; its bars are replacing the broker's/);
 });
 

@@ -49,14 +49,13 @@ test("US10-2. under fred the daily series is written (mode fred) and rewritten o
   assert.equal((await applyUs10y({ MARKET_DATA_CACHE: new MemoryKV(), US10Y_SOURCE: "fred" }, { now: due })).status, "no_samples");
 });
 
-test("US10-3. under fred TradingView is never asked for TVC:US10Y (the 4h history stays frozen); the rest as before", async () => {
+test("US10-3. under fred TradingView is never asked for TVC:US10Y (the 4h history stays frozen)", async () => {
   const calls = [];
-  const gateway = { async ohlcv(requests) { calls.push(...requests); return { status: 200, body: { results: requests.map((q) => ({ ok: true, request: q, bars: { t: [], o: [], h: [], l: [], c: [], v: [] } })) } }; } };
+  const gateway = { async ohlcv(requests) { calls.push(...requests); return { status: 200, body: { results: [] } }; } };
   const kv = new MemoryKV();
   const frozen = JSON.stringify({ series: US10Y_TV_KEY, candles: [{ time: 1, close: 4.86 }] });
   await kv.put(SERIES_INTERNALS.SERIES_KEY_PREFIX + US10Y_TV_KEY, frozen);
-  await refreshSeries({ MARKET_DATA_CACHE: kv, TV_GATEWAY: gateway, TV_DAILY_CALL_BUDGET: "800", TV_MAX_CALLS_PER_RUN: "12", US10Y_SOURCE: "fred" }, { now: Date.parse("2027-01-13T12:00:30Z") });
-  assert.ok(!calls.some((q) => q.symbol === "TVC:US10Y"), "no US10Y pull under fred");
-  assert.ok(calls.some((q) => q.symbol === "OANDA:XAUUSD"), "the rest as before");
+  await refreshSeries({ MARKET_DATA_CACHE: kv, TV_GATEWAY: gateway, US10Y_SOURCE: "fred" }, { now: Date.parse("2027-01-13T12:00:30Z") });
+  assert.equal(calls.length, 0, "no TradingView pull in TV-exit #7");
   assert.equal(await kv.get(SERIES_INTERNALS.SERIES_KEY_PREFIX + US10Y_TV_KEY), frozen, "the 4h history is untouched");
 });

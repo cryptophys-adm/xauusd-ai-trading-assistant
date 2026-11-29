@@ -27,14 +27,12 @@ test("P1. the switch: tradingview by default, mt5 only when set so; the series M
   assert.deepEqual(SERIES.filter((s) => !MT5_PRIMARY_KEYS.has(s.key)).map((s) => s.key), ["CRYPTOCAP:USDT|4h", "TVC:US10Y|4h"], "only USDT and US10Y stay on TradingView");
 });
 
-test("P2. under mt5 the refresh never asks TradingView for a series MT5 stands in for; by default it does", async () => {
+test("P2. under mt5 or after TV-exit #7, refreshSeries makes zero TradingView gateway calls", async () => {
   const now = Date.parse("2027-01-13T12:00:30Z");
   const callsMt5 = [];
-  await refreshSeries({ MARKET_DATA_CACHE: new MemoryKV(), TV_GATEWAY: gateway(callsMt5), TV_DAILY_CALL_BUDGET: "800", TV_MAX_CALLS_PER_RUN: "12", FEED_PRIMARY: "mt5" }, { now });
-  assert.deepEqual([...new Set(callsMt5.map((r) => r.symbol))].sort(), ["CRYPTOCAP:USDT", "TVC:US10Y"]);
-  const callsTv = [];
-  await refreshSeries({ MARKET_DATA_CACHE: new MemoryKV(), TV_GATEWAY: gateway(callsTv), TV_DAILY_CALL_BUDGET: "800", TV_MAX_CALLS_PER_RUN: "12" }, { now });
-  assert.ok(callsTv.some((r) => r.symbol === "OANDA:XAUUSD"), "the default asks TradingView for gold as before");
+  const r = await refreshSeries({ MARKET_DATA_CACHE: new MemoryKV(), TV_GATEWAY: gateway(callsMt5), FEED_PRIMARY: "mt5" }, { now });
+  assert.equal(callsMt5.length, 0);
+  assert.equal(r.status, "up_to_date");
 });
 
 test("P3. under mt5 the broker's minutes feed 1m on every run, even while TradingView answers", async () => {

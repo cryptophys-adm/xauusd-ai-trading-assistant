@@ -452,22 +452,13 @@ export async function seriesFor(db, e, t) {
  * "mt5" (shipped): the broker terminal's MQL5 calendar (the bridge's sync, D1 mt5_calendar), no TradingView call;
  * "tradingview": TradingView's calendar through the news Worker's gateway, the MQL5 values when it fails.
  */
-export function calendarSource(env) {
-  return String(env?.CALENDAR_SOURCE ?? "tradingview").trim().toLowerCase() === "mt5" ? "mt5" : "tradingview";
+export function calendarSource(_env) {
+  return "mt5";
 }
 /** TV-exit #5: the MQL5 calendar's window the hourly catch-up reads (the EA writes 7 days back). */
 export const MT5_CATCHUP_DAYS = 7;
 
 const dayRange = (ms) => { const d = new Date(ms).toISOString().slice(0, 10); return { date_from: `${d}T00:00:00Z`, date_to: `${d}T23:59:59Z` }; };
-
-async function callCalendar(env, request) {
-  const svc = env?.NEWS_INGESTION;
-  if (typeof svc?.economicCalendar !== "function") return { ok: false, error: "no_gateway" };
-  try {
-    const r = await svc.economicCalendar({ ...request, currencies: "USD", min_importance: 1 });
-    return r?.status === 200 ? { ok: true, events: r.body?.events || [] } : { ok: false, error: r?.body?.error || `status_${r?.status}` };
-  } catch (e) { return { ok: false, error: String(e?.message ?? e).slice(0, 120) }; }
-}
 
 /**
  * Gold's 1H history as columns, or null. TradingView cleanup, step 1 (2026-11-27): no TradingView call. The stored
@@ -550,11 +541,10 @@ export async function applyOfficialReleases(env, { now = Date.now(), gatedEvents
 export async function refreshEconReleases(env, { now = Date.now(), gatedEvents = [], readMt5 = null, fetcher = undefined } = {}) {
   const db = env?.DB, kv = env?.SIGNAL_CACHE;
   if (!db) return { status: "unavailable" };
-  const mt5Primary = calendarSource(env) === "mt5";
-  const out = { status: "ok", source: calendarSource(env), live: null, backfill: null, reactions: 0 };
+  const out = { status: "ok", source: "mt5", live: null, backfill: null, reactions: 0 };
   try {
     await ensureEconSchema(db);
-    // (1) Live: the released value of an event that has just come out.
+    // (1) Live: the released value of an event that has just come out (MQL5 calendar; TV-exit #7 retired TradingView calendar).
     const due = (gatedEvents || []).filter((e) => e.currency === "USD" && e.impact === "High").map((e) => Date.parse(e.time)).filter((t) => Number.isFinite(t) && now - t >= 2 * 60_000 && now - t <= LIVE_LOOKBACK_MS);
     if (due.length) {
       const t = Math.max(...due);
@@ -563,19 +553,9 @@ export async function refreshEconReleases(env, { now = Date.now(), gatedEvents =
       const last = Date.parse((await kv?.get?.(LIVE_MARKER(day))) || "");
       if (!Number(have?.n) && !(Number.isFinite(last) && now - last < 10 * 60_000)) {
         await kv?.put?.(LIVE_MARKER(day), new Date(now).toISOString(), { expirationTtl: 2 * DAY });
-        const r = mt5Primary ? null : await callCalendar(env, dayRange(t));
-        if (mt5Primary) {
-          // TV-exit #5: the MQL5 calendar is the source; no TradingView call. Asked again 10 minutes later while empty.
-          const range = dayRange(t);
-          const mt5 = typeof readMt5 === "function" ? await readMt5(env, { fromMs: Date.parse(range.date_from), toMs: Date.parse(range.date_to) }) : [];
-          out.live = mt5.length ? { day, source: "mt5", events: await applyMt5Actuals(db, mt5, { now, schedule: gatedEvents }) } : { day, source: "mt5", error: "no_mt5_values" };
-        } else if (r.ok) out.live = { day, events: await upsertReleases(db, r.events, { now }) };
-        else {
-          // TradingView's calendar is down: the broker terminal's (MQL5) released values, when the bridge sent them.
-          const range = dayRange(t);
-          const mt5 = typeof readMt5 === "function" ? await readMt5(env, { fromMs: Date.parse(range.date_from), toMs: Date.parse(range.date_to) }) : [];
-          out.live = mt5.length ? { day, source: "mt5", tradingview_error: r.error, events: await applyMt5Actuals(db, mt5, { now }) } : { day, error: r.error };
-        }
+        const range = dayRange(t);
+        const mt5 = typeof readMt5 === "function" ? await readMt5(env, { fromMs: Date.parse(range.date_from), toMs: Date.parse(range.date_to) }) : [];
+        out.live = mt5.length ? { day, source: "mt5", events: await applyMt5Actuals(db, mt5, { now, schedule: gatedEvents }) } : { day, source: "mt5", error: "no_mt5_values" };
       }
     }
     // (1b) TV-exit #9: the official first prints, second source and cross-check (applyOfficialReleases).
@@ -589,21 +569,11 @@ export async function refreshEconReleases(env, { now = Date.now(), gatedEvents =
       // pre_json cleared: its consensus was measured without the rule, so it is measured again (step 4).
       await db.prepare("UPDATE econ_releases SET kind = ?, gold_direction = COALESCE(?, gold_direction), pre_json = NULL, updated_at = ? WHERE release_key = ?").bind(rule.kind, dir, new Date(now).toISOString(), r.release_key).run();
     }
-    // (2) TV-exit #5, mt5: once an hour the MQL5 calendar's last week, so a release the live step missed (a bridge
+    // (2) TV-exit #5/#7: once an hour the MQL5 calendar's last week, so a release the live step missed (a bridge
     // outage longer than its 3 hours) still gets its value; a stored value is never replaced (applyMt5Actuals).
-    if (mt5Primary && new Date(now).getUTCMinutes() < 25 && typeof readMt5 === "function") {
+    if (new Date(now).getUTCMinutes() < 25 && typeof readMt5 === "function") {
       const mt5 = await readMt5(env, { fromMs: now - MT5_CATCHUP_DAYS * DAY, toMs: now });
       out.catchup = { read: mt5.length, events: mt5.length ? await applyMt5Actuals(db, mt5, { now, schedule: gatedEvents }) : 0 };
-    }
-    // (2) tradingview: back-fill, one window an hour (history from 2025-10-01 is stored; TV-exit #5 stops it under mt5).
-    if (!mt5Primary && new Date(now).getUTCMinutes() < 25) {
-      const cursor = Date.parse((await kv?.get?.(CURSOR_KEY)) || "") || now;
-      if (cursor > now - BACKFILL_DAYS * DAY) {
-        const from = cursor - BACKFILL_WINDOW_DAYS * DAY;
-        const r = await callCalendar(env, { date_from: new Date(from).toISOString().slice(0, 19) + "Z", date_to: new Date(cursor).toISOString().slice(0, 19) + "Z" });
-        if (r.ok) { await kv?.put?.(CURSOR_KEY, new Date(from).toISOString()); out.backfill = { from: new Date(from).toISOString(), events: await upsertReleases(db, r.events, { now }) }; }
-        else out.backfill = { error: r.error };
-      }
     }
     // (3) Reactions: releases with an actual whose 24 hours have passed and no reaction yet.
     const pending = ((await db.prepare("SELECT * FROM econ_releases WHERE actual IS NOT NULL AND reaction_json IS NULL AND time <= ? ORDER BY time DESC LIMIT 400").bind(new Date(now - 25 * HOUR).toISOString()).all()).results || []);

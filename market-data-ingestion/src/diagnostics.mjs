@@ -1,11 +1,8 @@
 // Read-only operational diagnostics for the local_computation lane.
 //
-// The lane's state lives in KV (series caches, quota budget, last refresh and
-// last publish summaries) and is not observable from D1. The Nexus dashboard
-// reaches this through the MarketDataReader RPC entrypoint, so an operator can
-// see whether the TradingView gateway is refreshed and whether H1 engine
-// outputs are being published, without any secret.
-import { SERIES, LAST_REFRESH_KEY, readSeries, SERIES_INTERNALS } from "./tradingview-source.mjs";
+// The lane's state lives in KV (series caches, last refresh and last publish summaries).
+// The Nexus dashboard reaches this through the MarketDataReader RPC entrypoint.
+import { SERIES, LAST_REFRESH_KEY, readSeries } from "./tradingview-source.mjs";
 import { LAST_PUBLISH_KEY } from "./local-publisher.mjs";
 
 async function readJson(kv, key) {
@@ -22,17 +19,12 @@ export async function readDiagnostics(env, { now = Date.now() } = {}) {
     readJson(kv, LAST_PUBLISH_KEY),
     Promise.all(SERIES.map((spec) => readSeries(kv, spec)))
   ]);
-  const today = new Date(now).toISOString().slice(0, 10);
-  const budgetUsed = Number.parseInt((await kv.get(SERIES_INTERNALS.BUDGET_KEY_PREFIX + today)) || "0", 10) || 0;
-  const budgetDaily = SERIES_INTERNALS.dailyBudget(env, now);
   return {
     status: 200,
     body: {
       worker: "xauusd-tradingview-pull-adapter",
       checked_at: new Date(now).toISOString(),
-      gateway_configured: typeof env.TV_GATEWAY?.ohlcv === "function",
       publisher_configured: typeof env.AI_WORKER?.submit === "function",
-      budget: { date: today, used: budgetUsed, daily: budgetDaily },
       last_refresh: lastRefresh,
       last_publish: lastPublish,
       series: SERIES.map((spec, index) => {

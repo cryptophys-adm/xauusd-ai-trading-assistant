@@ -59,12 +59,7 @@ export interface Env {
   SHADOW_MODEL_ROUTER?: string;
   NEWS_INGESTION?: {
     pull(options?: { forceRefresh?: boolean; origin?: string }): Promise<Record<string, unknown>>;
-    // Economic releases (owner 2026-11-10): TradingView's calendar with actuals, and gold's 1H history.
-    economicCalendar?(request: Record<string, unknown>): Promise<{ status: number; body: Record<string, unknown> }>;
-    goldHistory?(count?: number): Promise<{ status: number; body: Record<string, unknown> }>;
     shadowItems?(options?: { hours?: number }): Promise<{ shadow: unknown[]; tv: unknown[] }>;
-    // The gateway's quota cooldown and OAuth state (read-only), for the market-data health alert.
-    gatewayStatus?(): Promise<Record<string, unknown>>;
   };
   // Cryptophys Platform AI Kernel (RFC_INDICATOR_AGENT_PLATFORM P4). Production only; the
   // caller identity is pinned in the binding props, there is no secret.
@@ -273,7 +268,6 @@ import { readPublicTrackRecord } from "./public-track-record.mjs";
 import { ownerModify, setDelegation, setDelegateMode, ensureHitlSchema } from "./omega-hitl.mjs";
 import { readShadowMode, setShadowMode, shadowModeMessage, checkShadowBudget } from "./shadow-switch.mjs";
 import { publishSnapshot, hubSubscribers } from "./push-hub.mjs";
-import { reserveTvCalls, releaseTvCalls } from "./tv-budget.mjs";
 import { reconcileLocalComputation, reconcileRecentCandles, backfillRecentAnalyses, closedH1CandleKeys, decisionLocalRecords, OBSERVED_PREFIX, LOCAL_TTL, PARITY_SWEEP_CRON } from "./parity-sweep.mjs";
 import { loadWebhookPayloadsFromD1 } from "./webhook-payloads.mjs";
 import { webhookIngestMode, retiredWebhookResponse } from "./webhook-retirement.mjs";
@@ -1573,13 +1567,6 @@ export class LocalComputationIngress extends WorkerEntrypoint<Env> {
   async submit(record: unknown): Promise<{ status: number; body: JsonObject }> {
     await this.fs();
     return ingestLocalCalculation(this.env, record);
-  }
-  /** The pull adapter's daily TradingView call budget, reserved atomically in D1 (src/tv-budget.mjs). */
-  async reserveTvCalls(input: { day: string; wanted: number; daily: number }): Promise<JsonObject> {
-    return reserveTvCalls(this.env.DB, { day: String(input?.day ?? ""), wanted: Number(input?.wanted), daily: Number(input?.daily) }) as Promise<JsonObject>;
-  }
-  async releaseTvCalls(input: { day: string; count: number }): Promise<JsonObject> {
-    return releaseTvCalls(this.env.DB, { day: String(input?.day ?? ""), count: Number(input?.count) }) as Promise<JsonObject>;
   }
   async submitContext(record: unknown): Promise<{ status: number; body: JsonObject }> {
     await this.fs();

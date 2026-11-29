@@ -47,7 +47,7 @@ test("TV6A-1 the fixtures are the seed's answers over the real code on this bran
   // What the brief's facts rest on, as the code gives them.
   assert.equal(F.status.ingestion_worker.provider, "RSS/GDELT");
   assert.equal(F.status.ingestion_worker.news_source, "rss");
-  assert.equal(F.status.ingestion_worker.news_store, "oauth_store");
+  assert.equal(F.status.ingestion_worker.news_store, "news_shadow");
   assert.equal(F.status.ingestion_worker.news_shadow.last.tv_recent, 0, "the feeds' run has no TradingView side");
   assert.equal(F.calendar.actual_source, "mt5");
   assert.equal(F.calendar.source, "ForexFactory weekly export; released values from the broker terminal's MQL5 calendar");

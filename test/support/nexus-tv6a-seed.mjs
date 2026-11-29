@@ -59,20 +59,11 @@ class MemoryCache { constructor() { this.m = new Map(); } async match(r) { const
 
 export async function seedStatus() {
   const { default: worker } = await import("../../fundamental-news-ingestion/src/index.mjs");
-  const { recordUsage } = await import("../../fundamental-news-ingestion/src/provider-usage.mjs");
   const store = kv();
   store.delete = async (k) => { store.m.delete(k); };
   const env = {
-    INGEST_SECRET: "ingest-secret", OAUTH_STORE: store, NEWS_SOURCE: "rss",
-    TV_MCP_CLIENT_ID: "client-id", TV_MCP_REDIRECT_URI: "https://news.example.com/oauth/callback",
-    TV_MCP_METADATA_URL: "https://mcp.example.com/.well-known/oauth-authorization-server", TV_MCP_ENDPOINT: "https://mcp.example.com/mcp",
-    TV_MCP_SYMBOLS: "OANDA:XAUUSD,TVC:USOIL,TVC:DXY"
+    INGEST_SECRET: "ingest-secret", NEWS_SHADOW: store, NEWS_SOURCE: "rss"
   };
-  await store.put("tv_mcp:oauth_token", JSON.stringify({ access_token: "seed", refresh_token: "seed", expires_at: String(Math.floor(NOW / 1000) + 3600) }));
-  // The pull adapter's TradingView calls today (the chart bars and the 10-year yield) and yesterday's, when news still called it.
-  for (let h = 0; h <= 18; h++) await recordUsage(env, { caller: "pull_adapter", calls: 9 + (h % 3), failed: 0, quota_exceeded: false }, Date.parse(`2026-12-01T${String(h).padStart(2, "0")}:10:00Z`));
-  for (let h = 0; h < 24; h++) await recordUsage(env, { caller: "pull_adapter", calls: 10, failed: 0, quota_exceeded: false }, Date.parse(`2026-11-30T${String(h).padStart(2, "0")}:10:00Z`));
-  await recordUsage(env, { caller: "news_cron", calls: 12, failed: 0, quota_exceeded: false }, Date.parse("2026-11-30T09:04:00Z"));
   const realFetch = globalThis.fetch, realCaches = globalThis.caches;
   globalThis.fetch = feeds;
   globalThis.caches = { default: new MemoryCache() };
@@ -120,7 +111,7 @@ export async function seedCalendar() {
 
 // ---------------------------------------------------------------- GET /api/local-lane
 export async function seedLane() {
-  const { SERIES, writeSeries, LAST_REFRESH_KEY, SERIES_INTERNALS } = await import("../../market-data-ingestion/src/tradingview-source.mjs");
+  const { SERIES, writeSeries, LAST_REFRESH_KEY } = await import("../../market-data-ingestion/src/tradingview-source.mjs");
   const { readDiagnostics } = await import("../../market-data-ingestion/src/diagnostics.mjs");
   const { cmcCandles } = await import("../../market-data-ingestion/src/cmc-usdt-series.mjs");
   const cache = kv();
@@ -133,9 +124,8 @@ export async function seedLane() {
   const cmc = cmcCandles(samples, { after: Date.parse("2026-12-01T04:00:00Z") / 1000, nowSec: NOW / 1000 });
   const tv = bars(Date.parse("2026-12-01T04:00:00Z"), 4 * HOUR, 2);
   await writeSeries(cache, spec("CRYPTOCAP:USDT|4h"), { series: "CRYPTOCAP:USDT|4h", candle_count: tv.length + cmc.length, volume_available: false, source: "cmc", candles: [...tv, ...cmc] });
-  await cache.put(SERIES_INTERNALS.BUDGET_KEY_PREFIX + "2026-12-01", "189");
   await cache.put(LAST_REFRESH_KEY, JSON.stringify({ status: "ok", checked_at: iso(NOW - MIN) }));
-  const r = await readDiagnostics({ MARKET_DATA_CACHE: cache, TV_DAILY_CALL_BUDGET: "480" }, { now: NOW });
+  const r = await readDiagnostics({ MARKET_DATA_CACHE: cache }, { now: NOW });
   return r.body;
 }
 

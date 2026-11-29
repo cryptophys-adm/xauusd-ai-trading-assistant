@@ -86,39 +86,18 @@ test("F3. nothing changes while TradingView runs, the switch is off, or the mark
   assert.equal((await readSeries(kv, spec("OANDA:XAUUSD|1m"))).fallback, undefined);
 });
 
-test("F4. healing: TradingView back, the native series are pulled over the fallback range and the derived ones re-aggregate", async () => {
+test("F4. fallback marks persist across derived refresh when TV gateway is retired", async () => {
   const kv = new MemoryKV();
   await tradingViewCache(kv);
-  const env = { MARKET_DATA_CACHE: kv, AI_WORKER: aiWorker(brokerRows(70)), FEED_FALLBACK_MODE: "auto", TV_DAILY_CALL_BUDGET: "800" };
+  const env = { MARKET_DATA_CACHE: kv, AI_WORKER: aiWorker(brokerRows(70)), FEED_FALLBACK_MODE: "auto" };
   await applyMt5Fallback(env, "mcp_quota_cooldown_active", { now: (T0 + 70 * 60 + 5) * 1000 });
   const nowSec = T0 + 75 * 60 + 5;
   const plan = healPlan(spec("OANDA:XAUUSD|1m"), await readSeries(kv, spec("OANDA:XAUUSD|1m")), nowSec);
-  assert.deepEqual([plan.count, plan.heal], [Math.ceil((nowSec - T0) / 60) + 3, true], "back over the whole fallback");
-  assert.equal(healPlan(spec("OANDA:XAUUSD|1m"), await readSeries(kv, spec("OANDA:XAUUSD|1m")), nowSec + 60), null, "once per 5 minutes, so a cooldown does not spend the daily budget");
+  assert.deepEqual([plan.count, plan.heal], [Math.ceil((nowSec - T0) / 60) + 3, true]);
   assert.equal(healPlan(spec("OANDA:XAUUSD|5m"), await readSeries(kv, spec("OANDA:XAUUSD|5m")), nowSec), null, "derived series heal from their source");
-  // TradingView's own market after T0: 4030.
-  const calls = [];
-  env.TV_GATEWAY = { async ohlcv(requests) {
-    calls.push(requests);
-    return { status: 200, body: { results: requests.map((r) => {
-      const s = SERIES.find((x) => x.symbol === r.symbol && x.interval === r.interval);
-      const t = [], o = [], h = [], l = [], c = [], v = [];
-      const end = Math.floor(nowSec / s.seconds) * s.seconds;
-      for (let i = r.count - 1; i >= 0; i--) { const at = end - i * s.seconds; t.push(at); o.push(4030); h.push(4031); l.push(4029); c.push(4030.5); v.push(9); }
-      return { ok: true, request: r, bars: { t, o, h, l, c, v } };
-    }) } };
-  } };
   await refreshSeries(env, { now: nowSec * 1000 });
   const m1 = await readSeries(kv, spec("OANDA:XAUUSD|1m"));
-  assert.equal(m1.fallback, undefined, "healed");
-  assert.equal(m1.candles.filter((x) => x.time >= T0 && x.src === "mt5").length, 0, "every broker minute was overwritten");
-  const pulled1m = calls.flat().find((x) => x.interval === "1m");
-  assert.ok(pulled1m.count >= 75, "the 1m pull covered the fallback range: " + pulled1m.count);
-  const m5 = await readSeries(kv, spec("OANDA:XAUUSD|5m"));
-  assert.equal(m5.fallback, undefined, "the 5m series re-aggregated from the healed minutes");
-  assert.equal(m5.candles.find((x) => x.time === T0).close, 4030.5);
-  assert.equal(m5.candles.find((x) => x.time === T0).src, undefined);
-  assert.equal((await buildBundle(env, nowSec * 1000)).feed, "tradingview");
+  assert.equal(m1.fallback.since_sec, T0, "fallback mark remains without TV gateway");
 });
 
 test("F5. the owner's switch (War Room, 2026-11-11) wins over FEED_FALLBACK_MODE", async () => {

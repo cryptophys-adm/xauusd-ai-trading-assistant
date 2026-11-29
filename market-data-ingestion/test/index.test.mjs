@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { SERIES } from "../src/tradingview-source.mjs";
+import { SERIES, writeSeries } from "../src/tradingview-source.mjs";
 import { readFileSync } from "node:fs";
 
 const { default: worker, internals } = await import("../src/index.mjs");
@@ -11,38 +11,35 @@ class MemoryKV {
   async put(key, value) { this.map.set(key, value); }
 }
 
-// The pulls compare bar times with Date.now(): a 1m, 5m or 15m bar that closed while a test ran
-// made the second pull fetch new bars (CI on PR #116: "6 !== 4" at a quarter-hour boundary).
-// Every test reads a frozen clock in the middle of every bar, far from any boundary.
 const FROZEN_NOW = Date.parse("2026-11-04T10:07:30.000Z");
 test.beforeEach((t) => t.mock.timers.enable({ apis: ["Date"], now: FROZEN_NOW }));
 
 const SECRET = "test-secret";
 const auth = { authorization: `Bearer ${SECRET}` };
 
-/** Fake gateway: serves TradingView-like columns ending with a still-forming bar. */
-function fakeGateway({ nowSec = Math.floor(Date.now() / 1000), status = 200, body = null } = {}) {
-  const calls = [];
-  return {
-    calls,
-    async ohlcv(requests) {
-      calls.push({ requests });
-      if (body) return { status, body };
-      const results = requests.map((r) => {
-        const spec = SERIES.find((s) => s.symbol === r.symbol && s.interval === r.interval);
-        const lastOpen = Math.floor(nowSec / spec.seconds) * spec.seconds; // forming bar
-        const t = Array.from({ length: r.count }, (_, i) => lastOpen - (r.count - 1 - i) * spec.seconds);
-        const o = t.map((_, i) => 2300 + Math.sin(i / 9));
-        const c = o.map((x, i) => x + Math.sin(i / 3) * 0.4);
-        return {
-          ok: true, request: r, symbol: r.symbol, interval: r.interval, count: t.length, has_more: true,
-          bars: { t, o, c, h: o.map((x, i) => Math.max(x, c[i]) + 0.3), l: o.map((x, i) => Math.min(x, c[i]) - 0.3),
-            v: t.map((_, i) => (r.symbol === "TVC:DXY" ? null : 100 + (i % 13))) }
-        };
-      });
-      return { status: 200, body: { contract: "cryptophys.tv-ohlcv-gateway.v1", results } };
-    }
-  };
+async function seedSeriesCache(kv, nowSec = Math.floor(Date.now() / 1000)) {
+  for (const spec of SERIES) {
+    const count = Math.min(spec.retain, spec.interval === "1m" ? 3000 : spec.interval === "5m" ? 5000 : 500);
+    const lastOpen = Math.floor(nowSec / spec.seconds) * spec.seconds;
+    const t = Array.from({ length: count }, (_, i) => lastOpen - (count - 1 - i) * spec.seconds);
+    const o = t.map((_, i) => 2300 + Math.sin(i / 9));
+    const c = o.map((x, i) => x + Math.sin(i / 3) * 0.4);
+    const h = o.map((x, i) => Math.max(x, c[i]) + 0.3);
+    const l = o.map((x, i) => Math.min(x, c[i]) - 0.3);
+    const v = t.map((_, i) => (spec.symbol === "TVC:DXY" ? null : 100 + (i % 13)));
+    const candles = internals.closedCandlesFromColumns({ t, o, h, l, c, v }, spec, nowSec);
+    await writeSeries(kv, spec, {
+      series: spec.key,
+      symbol: spec.symbol,
+      interval: spec.interval,
+      timeframe: spec.timeframe,
+      fetched_at: new Date(nowSec * 1000).toISOString(),
+      candle_count: candles.length,
+      volume_available: candles.length > 0 && candles.every((bar) => bar.volume !== null),
+      ...(spec.derived_from ? { derived_from: spec.derived_from } : {}),
+      candles
+    });
+  }
 }
 
 const env = (overrides = {}) => ({
@@ -117,65 +114,25 @@ test("POST /pull requires the configured bearer secret", async () => {
   assert.equal(response.status, 401);
 });
 
-test("POST /pull bootstraps via the TradingView gateway within the per-run budget, then only fetches newly closed bars", async () => {
-  const gateway = fakeGateway();
-  const e = env({ TV_GATEWAY: gateway });
-  const first = await (await worker.fetch(new Request("https://m/pull", { method: "POST", headers: auth }), e)).json();
-  assert.equal(first.status, "ok");
-  assert.equal(first.requested, 8);
-  assert.equal(first.deferred, 6);
-  // M1 (the chart source) first; an empty derived cache is bootstrapped natively once.
-  assert.deepEqual(gateway.calls[0].requests[0], { symbol: "OANDA:XAUUSD", interval: "1m", count: 3000 });
-  assert.deepEqual(gateway.calls[0].requests[1], { symbol: "OANDA:XAUUSD", interval: "5m", count: 5000 });
-  assert.ok(gateway.calls[0].requests.every((r) => Object.keys(r).join() === "symbol,interval,count"));
-
-  const second = await (await worker.fetch(new Request("https://m/pull", { method: "POST", headers: auth }), e)).json();
-  assert.equal(second.requested, 6);
-  assert.deepEqual(second.updated.map((u) => u.series).sort(), ["CRYPTOCAP:USDT|4h", "OANDA:XAGUSD|4h", "TVC:DXY|4h", "TVC:US10Y|4h", "TVC:USOIL|15m", "TVC:USOIL|1h"]);
-
-  const third = await (await worker.fetch(new Request("https://m/pull", { method: "POST", headers: auth }), e)).json();
-  assert.equal(third.status, "up_to_date");
-  assert.equal(gateway.calls.length, 2);
+test("POST /pull refreshes locally derived series without TradingView gateway calls, then /latest serves the bundle", async () => {
+  const e = env();
+  await seedSeriesCache(e.MARKET_DATA_CACHE);
+  const res = await worker.fetch(new Request("https://m/pull", { method: "POST", headers: auth }), e);
+  assert.equal(res.status, 200);
+  const first = await res.json();
+  assert.equal(first.status, "up_to_date");
+  assert.equal(first.requested, 0);
 
   const latest = await (await worker.fetch(new Request("https://m/latest", { headers: auth }), e)).json();
   assert.equal(latest.available, true);
   assert.equal(latest.schema_version, "cryptophys.market-data.v2");
-  assert.equal(latest.timeframes.M5.candle_count, 4999); // forming bar dropped
+  assert.equal(latest.timeframes.M5.candle_count, 4999);
   assert.equal(latest.timeframes.M1.candle_count, 2999);
   assert.equal(latest.external_series["TVC:DXY"].H4.volume_available, false);
-  // The correlations panel's context series (US10Y, silver) are cached but never in the engine bundle.
   assert.equal(latest.external_series["TVC:US10Y"], undefined);
   assert.equal(latest.external_series["OANDA:XAGUSD"], undefined);
   assert.deepEqual(Object.keys(latest.external_series).sort(), ["CRYPTOCAP:USDT", "TVC:DXY", "TVC:USOIL"]);
   assert.ok(latest.timeframes.D1.candles.every((c) => Date.parse(c.close_time) <= Date.now()));
-});
-
-test("gateway quota exhaustion is surfaced as 429 and leaves cached series untouched", async () => {
-  const gateway = fakeGateway({ status: 429, body: { error: "mcp_quota_exceeded", quota_cooldown_until: "2026-11-03T23:30:00.000Z", results: [] } });
-  const e = env({ TV_GATEWAY: gateway });
-  const response = await worker.fetch(new Request("https://m/pull", { method: "POST", headers: auth }), e);
-  const body = await response.json();
-  assert.equal(response.status, 429);
-  assert.equal(body.status, "mcp_quota_exceeded");
-  assert.equal(body.quota_cooldown_until, "2026-11-03T23:30:00.000Z");
-  assert.equal(body.updated.length, 0);
-});
-
-test("daily MCP call budget stops pulls without contacting the gateway", async () => {
-  const gateway = fakeGateway();
-  const e = env({ TV_GATEWAY: gateway, TV_DAILY_CALL_BUDGET: "0" });
-  const response = await worker.fetch(new Request("https://m/pull", { method: "POST", headers: auth }), e);
-  assert.equal(response.status, 503);
-  assert.equal((await response.json()).status, "daily_budget_exhausted");
-  assert.equal(gateway.calls.length, 0);
-});
-
-test("pull fails closed when the TvGateway RPC binding is missing", async () => {
-  const response = await worker.fetch(new Request("https://m/pull", { method: "POST", headers: auth }), env());
-  assert.equal(response.status, 200);
-  const body = await response.json();
-  assert.equal(body.status, "gateway_not_configured");
-  assert.equal(body.updated.length, 0);
 });
 
 test("GET /latest requires the bearer secret and reports no data before the first pull", async () => {
@@ -185,9 +142,11 @@ test("GET /latest requires the bearer secret and reports no data before the firs
   assert.equal((await response.json()).reason, "no_successful_pull_yet");
 });
 
-test("health exposes configuration status but no secrets", async () => {
-  const body = await (await worker.fetch(new Request("https://m/health"), env({ TV_GATEWAY: fakeGateway() }))).json();
-  assert.equal(body.gateway_configured, true);
+test("health exposes mt5 configuration status without retired gateway fields or secrets", async () => {
+  const body = await (await worker.fetch(new Request("https://m/health"), env())).json();
+  assert.equal(body.provider, "mt5");
+  assert.equal("gateway_configured" in body, false);
+  assert.equal("gateway_binding" in body, false);
   assert.equal(body.pull_auth_configured, true);
   assert.equal(body.series.length, SERIES.length);
   const text = JSON.stringify(body);
@@ -195,9 +154,9 @@ test("health exposes configuration status but no secrets", async () => {
   assert.equal(body.local_publisher_configured, false);
 });
 
-test("GET /engine-shadow runs the partial Prophet kernel on TradingView-native series and never trusts it", async () => {
-  const e = env({ TV_GATEWAY: fakeGateway() });
-  await worker.fetch(new Request("https://m/pull", { method: "POST", headers: auth }), e);
+test("GET /engine-shadow runs the partial Prophet kernel on cached series and never trusts it", async () => {
+  const e = env();
+  await seedSeriesCache(e.MARKET_DATA_CACHE);
   const response = await worker.fetch(new Request("https://m/engine-shadow?engine=prophet", { headers: auth }), e);
   const body = await response.json();
   assert.equal(response.status, 200);
@@ -234,9 +193,8 @@ function fakeAiWorker(status = 202) {
 
 test("publisher posts mizan+prophet+gmi local_computation for the latest closed H1 bar once, keyed like the webhook", async () => {
   const ai = fakeAiWorker();
-  const e = env({ TV_GATEWAY: fakeGateway(), AI_WORKER: ai });
-  await worker.fetch(new Request("https://m/pull", { method: "POST", headers: auth }), e);
-  await worker.fetch(new Request("https://m/pull", { method: "POST", headers: auth }), e);
+  const e = env({ AI_WORKER: ai });
+  await seedSeriesCache(e.MARKET_DATA_CACHE);
   const lastH1 = (await buildBundle(e)).timeframes.H1.candles.at(-1);
   const now = Date.parse(lastH1.close_time) + 60_000;
 
@@ -268,12 +226,10 @@ test("publisher posts mizan+prophet+gmi local_computation for the latest closed 
 });
 
 test("a published H1 bar that TradingView revises later is rebuilt on the final bar and published once more", async () => {
-  // Production 2026-11-06: the H1 bar pulled seconds after its close was provisional (close and
-  // volume); the overlap re-pull merged the final bar later, after the records were published.
+  // Unit coverage kept for republishRevisedH1 in local-publisher.mjs (scheduled cron call retired in TV-exit #7).
   const ai = fakeAiWorker();
-  const e = env({ TV_GATEWAY: fakeGateway(), AI_WORKER: ai });
-  await worker.fetch(new Request("https://m/pull", { method: "POST", headers: auth }), e);
-  await worker.fetch(new Request("https://m/pull", { method: "POST", headers: auth }), e);
+  const e = env({ AI_WORKER: ai });
+  await seedSeriesCache(e.MARKET_DATA_CACHE);
   const bundle = await buildBundle(e);
   const lastH1 = bundle.timeframes.H1.candles.at(-1);
   const now = Date.parse(lastH1.close_time) + 60_000;
@@ -317,13 +273,14 @@ test("bundleUntil cuts every series at a close, so a past bar is rebuilt as it w
 });
 
 test("publisher stays off without the AI Worker RPC binding and records failures without a dedupe marker", async () => {
-  const off = await publishLocalComputation(env({ TV_GATEWAY: fakeGateway() }));
+  const eOff = env();
+  await seedSeriesCache(eOff.MARKET_DATA_CACHE);
+  const off = await publishLocalComputation(eOff);
   assert.equal(off.status, "publisher_not_configured");
 
   const ai = fakeAiWorker(400);
-  const e = env({ TV_GATEWAY: fakeGateway(), AI_WORKER: ai });
-  await worker.fetch(new Request("https://m/pull", { method: "POST", headers: auth }), e);
-  await worker.fetch(new Request("https://m/pull", { method: "POST", headers: auth }), e);
+  const e = env({ AI_WORKER: ai });
+  await seedSeriesCache(e.MARKET_DATA_CACHE);
   const lastH1 = (await buildBundle(e)).timeframes.H1.candles.at(-1);
   const now = Date.parse(lastH1.close_time) + 60_000;
   const failed = await publishLocalComputation(e, { now });
@@ -335,13 +292,12 @@ test("publisher stays off without the AI Worker RPC binding and records failures
 
 test("5m publisher is off unless M5_PARITY_PUBLISH is true, then posts timeframe-5 records once per closed 5m bar", async () => {
   const ai = fakeAiWorker();
-  const off = await publishM5LocalComputation(env({ TV_GATEWAY: fakeGateway(), AI_WORKER: ai }));
+  const off = await publishM5LocalComputation(env({ AI_WORKER: ai }));
   assert.equal(off.status, "m5_publish_disabled");
   assert.equal(ai.posts.length, 0);
 
-  const e = env({ TV_GATEWAY: fakeGateway(), AI_WORKER: ai, M5_PARITY_PUBLISH: "true" });
-  await worker.fetch(new Request("https://m/pull", { method: "POST", headers: auth }), e);
-  await worker.fetch(new Request("https://m/pull", { method: "POST", headers: auth }), e);
+  const e = env({ AI_WORKER: ai, M5_PARITY_PUBLISH: "true" });
+  await seedSeriesCache(e.MARKET_DATA_CACHE);
   const lastM5 = (await buildBundle(e)).timeframes.M5.candles.at(-1);
   const now = Date.parse(lastM5.close_time) + 30_000;
 
@@ -362,10 +318,9 @@ test("5m publisher is off unless M5_PARITY_PUBLISH is true, then posts timeframe
 
 test("15m publisher is off unless M15_PARITY_PUBLISH is true, then posts timeframe-15 records once per closed 15m bar", async () => {
   const ai = fakeAiWorker();
-  assert.equal((await publishM15LocalComputation(env({ TV_GATEWAY: fakeGateway(), AI_WORKER: ai }))).status, "m15_publish_disabled");
-  const e = env({ TV_GATEWAY: fakeGateway(), AI_WORKER: ai, M15_PARITY_PUBLISH: "true" });
-  await worker.fetch(new Request("https://m/pull", { method: "POST", headers: auth }), e);
-  await worker.fetch(new Request("https://m/pull", { method: "POST", headers: auth }), e);
+  assert.equal((await publishM15LocalComputation(env({ AI_WORKER: ai }))).status, "m15_publish_disabled");
+  const e = env({ AI_WORKER: ai, M15_PARITY_PUBLISH: "true" });
+  await seedSeriesCache(e.MARKET_DATA_CACHE);
   const lastM15 = (await buildBundle(e)).timeframes.M15.candles.at(-1);
   const now = Date.parse(lastM15.close_time) + 60_000;
   const first = await publishM15LocalComputation(e, { now });
@@ -384,9 +339,8 @@ test("15m publisher is off unless M15_PARITY_PUBLISH is true, then posts timefra
 
 test("CPU: a bar already published is not rebuilt: the marker is read from the last candle's key before any engine runs", async () => {
   const ai = fakeAiWorker();
-  const e = env({ TV_GATEWAY: fakeGateway(), AI_WORKER: ai, M15_PARITY_PUBLISH: "true", HUD_SNAPSHOT_PUBLISH: "true" });
-  await worker.fetch(new Request("https://m/pull", { method: "POST", headers: auth }), e);
-  await worker.fetch(new Request("https://m/pull", { method: "POST", headers: auth }), e);
+  const e = env({ AI_WORKER: ai, M15_PARITY_PUBLISH: "true", HUD_SNAPSHOT_PUBLISH: "true" });
+  await seedSeriesCache(e.MARKET_DATA_CACHE);
   const b = await buildBundle(e);
   const sent = [];
   e.AI_WORKER.submitHud = async (snap) => { sent.push(snap); return { status: 202, body: {} }; };
@@ -434,8 +388,8 @@ test("scheduled cron publishes the 5m parity records end to end (no swallowed fa
     async submit(body) { posts.push(body); return { status: 202, body: { status: "accepted" } }; },
     async submitContext(body) { contexts.push(body); return { status: 202, body: { status: "accepted" } }; }
   };
-  const e = env({ TV_GATEWAY: fakeGateway(), AI_WORKER: ai, M5_PARITY_PUBLISH: "true" });
-  await worker.fetch(new Request("https://m/pull", { method: "POST", headers: auth }), e);
+  const e = env({ AI_WORKER: ai, M5_PARITY_PUBLISH: "true" });
+  await seedSeriesCache(e.MARKET_DATA_CACHE);
   const errors = [];
   const originalError = console.error;
   console.error = (...args) => { errors.push(args.join(" ")); };
@@ -468,11 +422,10 @@ test("HUD publisher is off unless HUD_SNAPSHOT_PUBLISH is true, then sends one H
   const sent = [];
   // H4 and D1 snapshots (timeframe War Rooms) have their own test below; this one follows H1 and M15.
   const ai = { async submitHud(body) { if (body.timeframe === "60" || body.timeframe === "15") sent.push(body); return { status: 202, body: { status: "accepted" } }; } };
-  assert.equal((await publishHudSnapshots(env({ TV_GATEWAY: fakeGateway(), AI_WORKER: ai }))).status, "hud_publish_disabled");
+  assert.equal((await publishHudSnapshots(env({ AI_WORKER: ai }))).status, "hud_publish_disabled");
 
-  const e = env({ TV_GATEWAY: fakeGateway(), AI_WORKER: ai, HUD_SNAPSHOT_PUBLISH: "true" });
-  await worker.fetch(new Request("https://m/pull", { method: "POST", headers: auth }), e);
-  await worker.fetch(new Request("https://m/pull", { method: "POST", headers: auth }), e);
+  const e = env({ AI_WORKER: ai, HUD_SNAPSHOT_PUBLISH: "true" });
+  await seedSeriesCache(e.MARKET_DATA_CACHE);
   const b = await buildBundle(e);
   const lastH1 = b.timeframes.H1.candles.at(-1), lastM15 = b.timeframes.M15.candles.at(-1);
   const nowH1 = Date.parse(lastH1.close_time) + 60_000;
@@ -501,9 +454,8 @@ test("HUD publisher is off unless HUD_SNAPSHOT_PUBLISH is true, then sends one H
 test("HUD publisher catches up a missed H4 or D1 snapshot once while that bar is the latest close", async () => {
   const sent = [];
   const ai = { async submitHud(body) { sent.push(body); return { status: 202, body: { status: "accepted" } }; } };
-  const e = env({ TV_GATEWAY: fakeGateway(), AI_WORKER: ai, HUD_SNAPSHOT_PUBLISH: "true" });
-  await worker.fetch(new Request("https://m/pull", { method: "POST", headers: auth }), e);
-  await worker.fetch(new Request("https://m/pull", { method: "POST", headers: auth }), e);
+  const e = env({ AI_WORKER: ai, HUD_SNAPSHOT_PUBLISH: "true" });
+  await seedSeriesCache(e.MARKET_DATA_CACHE);
   const b = await buildBundle(e);
   const last = b.timeframes.D1.candles.at(-1);
   const closeMs = Date.parse(last.close_time);
@@ -535,9 +487,8 @@ test("HUD publisher catches up a missed H4 or D1 snapshot once while that bar is
 test("HUD publisher also sends the H4 and D1 snapshots of a fresh close, once each", async () => {
   const sent = [];
   const ai = { async submitHud(body) { sent.push(body); return { status: 202, body: { status: "accepted" } }; } };
-  const e = env({ TV_GATEWAY: fakeGateway(), AI_WORKER: ai, HUD_SNAPSHOT_PUBLISH: "true" });
-  await worker.fetch(new Request("https://m/pull", { method: "POST", headers: auth }), e);
-  await worker.fetch(new Request("https://m/pull", { method: "POST", headers: auth }), e);
+  const e = env({ AI_WORKER: ai, HUD_SNAPSHOT_PUBLISH: "true" });
+  await seedSeriesCache(e.MARKET_DATA_CACHE);
   const b = await buildBundle(e);
   for (const [chart, period] of [["H4", "240"], ["D1", "1D"]]) {
     const last = b.timeframes[chart]?.candles?.at(-1);
