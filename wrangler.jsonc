@@ -159,6 +159,9 @@
     // bounds a runaway: a room still makes the same calls.
     // 2026-11-12: 185 with the Projection Agent in the room (one more opening and rebuttal per room).
     "WAR_ROOM_MAX_CALLS_PER_HOUR": "185",
+    // AU1 (b) rebuttals cap (src/war-room.mjs): top 2 dissenters + strongest defender + Risk Manager per 15m bar,
+    // saving ~45–50% of 15m rebuttal neurons while preserving consensus debate; "8" restores full 8.
+    "WAR_ROOM_MAX_REBUTTALS": "4",
     // Timeframe War Rooms (owner decision 2026-11-06): the 1H, 4H and D1 Threads are War Rooms of
     // all agents, one per closed bar (about 29 calls each since 2026-11-07; at most three rooms in
     // one hour).

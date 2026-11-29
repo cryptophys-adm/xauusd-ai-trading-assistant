@@ -66,6 +66,12 @@ const ARGUMENT_MAX = 420;
 export function warRoomEnabled(env) {
   return String(env?.WAR_ROOM_ENABLED ?? "false").trim().toLowerCase() === "true";
 }
+/** AU1 (b) rebuttals cap: max rebuttals per 15m War Room (0..8, default 8). */
+export function warRoomMaxRebuttals(env) {
+  if (env?.WAR_ROOM_MAX_REBUTTALS == null || String(env.WAR_ROOM_MAX_REBUTTALS).trim() === "") return WAR_ROOM_MAX_REBUTTALS;
+  const n = Number(env.WAR_ROOM_MAX_REBUTTALS);
+  return Number.isFinite(n) ? Math.max(0, Math.min(WAR_ROOM_MAX_REBUTTALS, Math.floor(n))) : WAR_ROOM_MAX_REBUTTALS;
+}
 
 /**
  * Desk agents (one role each); the HUD agents follow, one per computed 15m HUD. Owner decision
@@ -738,7 +744,8 @@ export async function runWarRoomBar(env, task, { clock = () => Date.now() } = {}
   // Phase 2: the Consensus Discussion inside this timeframe, open for at most 3 minutes.
   const majority = majorityStance(answered, "WAIT");
   const roomBias = majorityBias(answered);
-  const rebutters = selectRebutters(answered, majority, WAR_ROOM_MAX_REBUTTALS, { bias: roomBias });
+  const maxRebuttals = warRoomMaxRebuttals(env);
+  const rebutters = maxRebuttals > 0 ? selectRebutters(answered, majority, maxRebuttals, { bias: roomBias }) : [];
   const unanimous = answered.every(m => m.stance === majority);
   const biasSplit = unanimous && rebutters.some(a => a !== "risk") ? roomBias : null;
   const debateStep = phase(WAR_ROOM_DEBATE_MS);
