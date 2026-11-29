@@ -51,7 +51,8 @@ test("TV6A-1 the fixtures are the seed's answers over the real code on this bran
   assert.equal(F.status.ingestion_worker.news_shadow.last.tv_recent, 0, "the feeds' run has no TradingView side");
   assert.equal(F.calendar.actual_source, "mt5");
   assert.equal(F.calendar.source, "ForexFactory weekly export; released values from the broker terminal's MQL5 calendar");
-  assert.deepEqual(F.alerts.open.map((a) => a.kind).sort(), ["calendar_value_missing", "usdt_series_stale", "war_room_stale"]);
+  // TX-fix1: Personal Income alerts too (Core PCE's value at the same 13:30 minute no longer counts as its own).
+  assert.deepEqual(F.alerts.open.map((a) => a.kind).sort(), ["calendar_value_missing", "calendar_value_missing", "usdt_series_stale", "war_room_stale"]);
 });
 
 test("TV6A-2 the News Worker row names the provider from /health as it is, and \"—\" when /health has none", { skip: NO_UI_DEPS }, async () => {
@@ -117,7 +118,7 @@ test("TV6A-4 usdt_series_stale and calendar_value_missing are late amber, never 
   const q = render(({ d }) => PriorityQueueView({ data: d }), F.alerts);
   assert.match(q, /data-kind="war_room_stale" data-tone="fault"/);
   assert.match(q, /data-kind="usdt_series_stale" data-tone="late"/);
-  assert.equal([...q.matchAll(/data-kind="calendar_value_missing" data-tone="late"/g)].length, 1); // JOLTs; ISM is a known gap since #9 (CALENDAR_KNOWN_GAPS)
+  assert.equal([...q.matchAll(/data-kind="calendar_value_missing" data-tone="late"/g)].length, 2); // JOLTs and Personal Income (TX-fix1: its own value only); ISM is a known gap since #9 (CALENDAR_KNOWN_GAPS)
   assert.match(text(q), /Resolved in the last 24 hours \(1\)/);
   // Null-safe: rows without kind, subject or key.
   clean(render(({ d }) => PriorityQueueView({ data: d }), { open: [null, {}, { kind: 3 }], resolved_24h: [null] }));

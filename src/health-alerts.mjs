@@ -26,7 +26,9 @@ import { goldCheckOf, goldSymbolText } from "./gold-symbol.mjs";
 import { goldPausedMsBetween } from "./market-hours.mjs";
 import { readFallbackCause, fallbackSourceLabel, fallbackLastBar } from "./feed.mjs";
 import { gatedEvents } from "./econ-calendar.mjs";
-import { knownGap } from "./official-releases.mjs";
+import { knownGap, officialFor } from "./official-releases.mjs";
+import { titlesAgree } from "./econ-releases.mjs";
+import { US10Y_DAILY_KEY, US10Y_TOLERANCE_PP, us10yFresh } from "./us10y-daily.mjs";
 
 export const HEALTH_AGENT_ID = "xauusd-risk-manager";
 export const HEALTH_REPORTS_PER_HOUR = 3;
@@ -204,12 +206,47 @@ export async function usdtSeriesIssue(env, now = Date.now()) {
   const last = Array.isArray(rec?.candles) ? rec.candles.at(-1) : null;
   const closeMs = Number(last?.time) > 0 ? (Number(last.time) + 4 * 3600) * 1000 : NaN;
   if (!Number.isFinite(closeMs) || now - closeMs <= USDT_STALE_MS) return null;
-  const src = last?.src === "cmc" ? "CoinMarketCap" : last?.src === "coingecko" ? "CoinGecko" : "TradingView";
+  const src = last?.src === "cmc" ? "CoinMarketCap" : last?.src === "coingecko" ? "CoinGecko" : last?.src === "mixed" ? "CoinMarketCap and CoinGecko" : "TradingView";
   return {
     key: "usdt_series_stale", kind: "usdt_series_stale",
     subject: `The USDT market cap's 4h series stopped: its last bar (${src}) closed ${whenUtc(closeMs, now)}. The macro kinematics, News Daily's context and the drivers card read an old value; check the CoinMarketCap sampler and the pull adapter's append.`,
     detail: { last_close: iso(closeMs), source: last?.src ?? null }
   };
+}
+
+/**
+ * TV-exit #13 (2026-11-28): the daily 10-year yield (`US10Y|1D`, FRED DGS10 with the Treasury's par curve, written by the
+ * pull adapter under US10Y_SOURCE "fred"). Two alerts, only while the record says mode "fred":
+ *   - `us10y_series_stale`: gold trades and the newest print fails the daily freshness rule (us10yFresh), so the macro
+ *     drivers leave the 10-year out; resolves with the next print.
+ *   - `us10y_source_mismatch`: a date on which FRED and the Treasury differ by more than US10Y_TOLERANCE_PP (FRED's value
+ *     is kept); one per date, the difference only (no levels).
+ */
+export async function us10yIssues(env, now = Date.now()) {
+  let rec = null;
+  try { rec = JSON.parse((await env.SIGNAL_CACHE?.get?.(`market-data:v2:series:${US10Y_DAILY_KEY}`)) || "null"); } catch { rec = null; }
+  if (rec?.mode !== "fred") return [];
+  const out = [];
+  const last = Array.isArray(rec.candles) ? rec.candles.at(-1) : null;
+  if (feedExpected(now) && !us10yFresh(last?.date, now)) {
+    const src = last?.src === "treasury" ? "the Treasury" : last?.src === "fred" ? "FRED" : "no source";
+    out.push({
+      key: "us10y_series_stale", kind: "us10y_series_stale",
+      subject: `The US 10-year yield has no current print: the last is ${last?.date ?? "missing"} (${src}). The macro drivers leave the 10-year out and the macro room reads an old level; check the AI Worker's FRED and Treasury pulls (us10y_daily) and the pull adapter's us10y_series step.`,
+      detail: { last_date: last?.date ?? null, source: last?.src ?? null }
+    });
+  }
+  const from = new Date(now - 7 * 86_400_000).toISOString().slice(0, 10);
+  for (const m of Array.isArray(rec.mismatches) ? rec.mismatches : []) {
+    if (!(String(m?.date ?? "") >= from) || !Number.isFinite(m?.fred) || !Number.isFinite(m?.treasury)) continue;
+    const diff = Math.round(Math.abs(m.fred - m.treasury) * 1000) / 1000;
+    out.push({
+      key: `us10y_source_mismatch:${m.date}`, kind: "us10y_source_mismatch", one_shot: true,
+      subject: `FRED and the Treasury disagree on the 10-year yield of ${m.date} by ${diff} percentage points (more than ${US10Y_TOLERANCE_PP}); FRED's print is kept.`,
+      detail: { date: m.date, difference_pp: diff }
+    });
+  }
+  return out;
 }
 
 /**
@@ -219,6 +256,18 @@ export async function usdtSeriesIssue(env, now = Date.now()) {
  * MQL5 calendar does not carry: ISM, JOLTs and Personal Income until TV-exit #9). One alert per event.
  */
 export const CALENDAR_VALUE_GRACE_MS = 3 * HOUR;
+/**
+ * Pure (TX-fix1, found by the frontend session): does one of the stored rows at the event's minute carry the event's OWN
+ * value? Before, any value at that minute counted, so Personal Income at 13:30 never alerted once Core PCE (same minute)
+ * had its value. The event's series: the same name (titlesAgree, which keeps core and headline apart), or the stored
+ * title of its official series (officialFor: "Non-Farm Employment Change" is "Non Farm Payrolls"; GDP any edition).
+ */
+export function ownReleasePresent(e, rows = []) {
+  const off = officialFor(e?.title);
+  return (rows || []).some((r) => r?.actual != null && (titlesAgree(e?.title, r.title)
+    || (off?.title && off.title === r.title)
+    || (off?.key === "gdp" && /^GDP Growth Rate QoQ/i.test(String(r.title ?? "")))));
+}
 export async function calendarValueIssues(env, events = [], now = Date.now()) {
   const db = env?.DB;
   if (!db) return [];
@@ -227,9 +276,9 @@ export async function calendarValueIssues(env, events = [], now = Date.now()) {
   const out = [];
   for (const e of due) {
     const t = Date.parse(e.time);
-    let have = null;
-    try { have = await db.prepare("SELECT COUNT(*) AS n FROM econ_releases WHERE time >= ? AND time <= ? AND actual IS NOT NULL").bind(iso(t - 60_000), iso(t + 60_000)).first(); } catch { return []; }
-    if (Number(have?.n) > 0) continue;
+    let rows = [];
+    try { rows = (await db.prepare("SELECT title, actual FROM econ_releases WHERE time >= ? AND time <= ? AND actual IS NOT NULL").bind(iso(t - 60_000), iso(t + 60_000)).all()).results || []; } catch { return []; }
+    if (ownReleasePresent(e, rows)) continue;
     const title = String(e.title ?? "").replace(/[^\w %/().&-]/g, "").slice(0, 80);
     out.push({
       key: `calendar_value_missing:${iso(t).slice(0, 16)}:${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, kind: "calendar_value_missing", one_shot: true,
@@ -397,6 +446,8 @@ export async function detectHealthIssues(env, now = Date.now()) {
     const issue = await usdtSeriesIssue(env, now);
     if (issue) out.push(issue);
   } catch { /* never fatal */ }
+  // 10d. TV-exit #13: the daily 10-year yield stale, or FRED and the Treasury disagreeing.
+  try { out.push(...await us10yIssues(env, now)); } catch { /* never fatal */ }
   try {
     out.push(...await calendarValueIssues(env, await gatedEvents(env, { now }), now));
     out.push(...await calendarMismatchIssues(env, now));
@@ -516,9 +567,21 @@ export async function runHealthAlerts(env, { now = Date.now(), detect = detectHe
 }
 
 /** Open alerts and those resolved in the last 24 hours, for the Nexus Priority Queue. */
+/**
+ * TX-fix1 (the frontend session asked, via the orchestrator): each alert's severity, for the Nexus Priority Queue to read
+ * instead of keeping its own list. "fault": something is broken and blocks a path until it is fixed or the owner acts (the
+ * Live War Room stopped; Omega fail-closed on a limit fault, no new entry; the terminal's trade symbol not verified gold,
+ * no new entry; market data stopped while gold trades, so decisions run on stale bars: the orchestrator 2026-11-28). "late": every other kind, data or a step behind (stale or missing inputs, a fallback, a mismatch kept as
+ * a record); repetition never raises it.
+ */
+export const FAULT_ALERT_KINDS = Object.freeze(new Set(["war_room_stale", "limit_fail_closed", "omega_symbol", "market_data_stale"]));
+export function alertSeverity(kind) {
+  return FAULT_ALERT_KINDS.has(String(kind ?? "")) ? "fault" : "late";
+}
+
 export async function readHealthAlerts(db, { now = Date.now() } = {}) {
   await ensureSchema(db);
-  const parse = (r) => ({ alert_key: r.alert_key, kind: r.kind, status: r.status, subject: r.subject, opened_at: r.opened_at, resolved_at: r.resolved_at, reported: r.reported_open_at ? (r.report_outcome || "reported") : null });
+  const parse = (r) => ({ alert_key: r.alert_key, kind: r.kind, severity: alertSeverity(r.kind), status: r.status, subject: r.subject, opened_at: r.opened_at, resolved_at: r.resolved_at, reported: r.reported_open_at ? (r.report_outcome || "reported") : null });
   const open = (await rows(db, "SELECT * FROM health_alerts WHERE status = 'open' ORDER BY opened_at DESC")).map(parse);
   const resolved = (await rows(db, "SELECT * FROM health_alerts WHERE status = 'resolved' AND resolved_at >= ? ORDER BY resolved_at DESC LIMIT 20", iso(now - 24 * HOUR))).map(parse);
   return { open, resolved_24h: resolved };

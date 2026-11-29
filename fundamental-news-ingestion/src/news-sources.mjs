@@ -244,15 +244,20 @@ export const RSS_LAST_KEY = "news:shadow:rss:last";
 export const RSS_SEEN_KEY = "news:shadow:rss:seen";
 export const RSS_CONSUMED_KEY = "news:shadow:rss:consumed";
 export const RSS_PROVIDER = "RSS/GDELT";
-/** An item first seen now but published longer ago than this is a feed re-surfacing an old story: not news. */
-export const FIRST_SEEN_MAX_AGE_MS = 24 * HOUR_MS;
+/**
+ * An item first seen now but published longer ago than this is not the hour's news: a feed re-surfacing an old story, or
+ * one a source's backoff kept back (TX-fix1, 2026-11-28: two fxstreet items published 2026-11-27 20:08Z and 20:35Z were
+ * first seen at 20:04Z the next day and stored as that hour's). It is still remembered as seen (SEEN_KEEP_MS), so it never
+ * comes back. Was 24 hours (TV-exit #4).
+ */
+export const FIRST_SEEN_MAX_AGE_MS = 6 * HOUR_MS;
 const SEEN_KEEP_MS = 72 * HOUR_MS;
 
 /**
  * Pure: the articles of one run, by first-seen time (orchestrator 2026-11-28): the feeds publish 43 to 99 minutes
  * late (median), so a one-hour window on the publication time would drop most of them. An item is the hour's news
  * when this run is the first to see its address (`seen`, id -> first-seen ms, kept 72 hours) and it was published
- * within FIRST_SEEN_MAX_AGE_MS. The very first run (`seen` null) only marks what the feeds hold and passes the items of
+ * within FIRST_SEEN_MAX_AGE_MS (6 hours). The very first run (`seen` null) only marks what the feeds hold and passes the items of
  * the last hour, so the start does not flood a day of old stories. Returns { articles, seen }.
  */
 export function rssArticles(items, seen, now = Date.now()) {

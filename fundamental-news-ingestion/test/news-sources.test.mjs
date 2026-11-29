@@ -236,6 +236,16 @@ test("TV-exit #4: the hour's news by first-seen time; published 90 minutes befor
   assert.deepEqual(Object.keys(later.seen), []);
 });
 
+test("TX-fix1: an item published more than 6 hours before its first sighting is remembered, not stored as the hour's (the fxstreet case)", () => {
+  const NOW = Date.parse("2026-11-28T20:04:21Z");
+  const item = (id, hoursAgo) => ({ id, title: `USD story ${id}`, url: `https://x.example/${id}`, source: "fxstreet", symbols: ["TVC:DXY"], published_at: new Date(NOW - hoursAgo * 3_600_000).toISOString() });
+  const run = rssArticles([item("backoff-late", 23.5), item("five-hours", 5), item("seven-hours", 7)], { other: NOW - 3_600_000 }, NOW);
+  assert.deepEqual(run.articles.map((a) => a.id), ["five-hours"], "23.5 and 7 hours before the first sighting: not the hour's news");
+  assert.equal(FIRST_SEEN_MAX_AGE_MS, 6 * 3_600_000);
+  assert.ok(run.seen["backoff-late"] && run.seen["seven-hours"], "both remembered as seen, so they never come back as news");
+  assert.deepEqual(rssArticles([item("backoff-late", 22.5)], run.seen, NOW + 3_600_000).articles, []);
+});
+
 test("TV-exit #4: the very first run marks what the feeds hold and passes only the last hour", () => {
   const items = [
     { id: "recent", title: "Gold recent", url: "https://x.example/r", source: "a", symbols: ["OANDA:XAUUSD"], published_at: new Date(NOW - 20 * 60_000).toISOString() },
