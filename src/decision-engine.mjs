@@ -115,6 +115,8 @@ export const MIN_CONFIDENCE = STRATEGY_PARAMS.min_confidence;
 /** The council's confidence wording: "v2" defines it as its own judgement of the stance (owner 2026-11-17, fix b). */
 export const COUNCIL_CONFIDENCE_PROMPT = "v2";
 export const COUNCIL_DEADLINE_MS = 90_000;
+export const COUNCIL_SKIP_REASON = "skipped_both_sides_blocked";
+export function councilSkipBlockedEnabled(env) { return String(env?.COUNCIL_SKIP_BLOCKED ?? "off").trim().toLowerCase() === "on"; }
 /** The sweep decides a bar whose 15m room did not trigger the engine this long after its close. */
 export const SWEEP_AFTER_MS = 4 * 60_000;
 export const DECISION_LATEST_KEY = "decision-engine:latest";
@@ -1852,7 +1854,10 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
     // B15: the council reads lens B's LIQUIDITY card beside the witnesses (counts: false); every gate keeps assessment.cards.
     const evidence = councilEvidence({ barClose: closeIso, cards: withLiquidity(assessment.cards, assessment.liquidity?.card ?? null), quorum: assessment.quorum, guards: assessment.guards, context, agentRecords, condition: contextOf({ mode: modeThresholds(env?.TRADING_MODE, env?.COUNCIL_KNOBS).mode, regime: data.regime }), sessionRange: assessment.session_range ?? null });
     const councilStarted = clock();
-    const council = await askCouncil(env, evidence, { clock });
+    const skipCouncil = councilSkipBlockedEnabled(env) && !assessment.guards.long.allowed && !assessment.guards.short.allowed;
+    const council = skipCouncil
+      ? { answer: null, reason: COUNCIL_SKIP_REASON, errors: [], skipped: true }
+      : await askCouncil(env, evidence, { clock });
     const councilMs = clock() - councilStarted;
     if (advice) council.model_advice = advice;
     const record = buildDecisionRecord({ key, barClose: closeIso, loaded: data, assessment, council, previous, now, decidedAt: new Date(clock()).toISOString(), env });
@@ -1890,7 +1895,7 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
     // Aether A7 for the council (owner 2026-11-13, "1-3"): a learned note addressed to the council is tested
     // by one extra council call with the note, put through the same guardrails, against the stance that was
     // decided.
-    if (shadowKnowledgeEnabled(env)) {
+    if (!council?.skipped && shadowKnowledgeEnabled(env)) {
       jobs.push(["knowledge", async () => {
           const plan = planShadowCalls({ items: await shadowItems(env), roster: [COUNCIL_AGENT], openings: [{ agent: COUNCIL_AGENT, status: "ok", stance: record.stance }], chart: "M15" });
           if (!plan.length) return { status: "nothing_to_do" };
@@ -1905,7 +1910,7 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
     }
     // AI Neuron B (owner 2026-11-14, src/model-arena.mjs): on a sample of bars the council's messages go to the
     // challenger model once, and its answer through the same guardrails, beside the stance that was decided.
-    if (arenaEnabled(env) && isArenaBar(closeIso, arenaEvery(env))) {
+    if (!council?.skipped && arenaEnabled(env) && isArenaBar(closeIso, arenaEvery(env))) {
       jobs.push(["arena", () => runArenaCall(env, {
         role: "decision_council", candleKey: key, statementClose: closeIso, clock, schema: COUNCIL_JSON_SCHEMA, schemaName: "decision_council", maxTokens: COUNCIL_MAX_TOKENS,
         messages: council.messages ?? councilMessages(evidence),
@@ -1916,7 +1921,7 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
     }
     // CL1 (src/claude-shadow.mjs): the council's messages go once to Claude Haiku 5.5 after the decision is stored, its
     // answer through the same guardrails, beside the stance that was decided. Off unless the owner's CLAUDE_SHADOW is on.
-    if (claudeShadowEnabled(env)) {
+    if (!council?.skipped && claudeShadowEnabled(env)) {
       jobs.push(["claude", () => runClaudeShadow(env, {
         role: "decision_council", candleKey: key, statementClose: closeIso, clock, schema: COUNCIL_JSON_SCHEMA,
         messages: council.messages ?? councilMessages(evidence),

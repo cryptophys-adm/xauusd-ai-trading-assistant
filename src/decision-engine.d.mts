@@ -6,6 +6,8 @@ export const LEAN: number;
 export const MIN_RRR: number;
 export const MIN_CONFIDENCE: number;
 export const COUNCIL_DEADLINE_MS: number;
+export const COUNCIL_SKIP_REASON: string;
+export function councilSkipBlockedEnabled(env: unknown): boolean;
 export const COUNCIL_MAX_TOKENS: number;
 export const COUNCIL_RETRY_MIN_MS: number;
 export const SWEEP_AFTER_MS: number;

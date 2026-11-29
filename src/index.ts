@@ -30,6 +30,8 @@ export interface Env {
   ANTHROPIC_API_KEY?: string;
   /** "off" turns the Decision Engine off: the EA, Telegram and the ledger follow the H1 decision again. */
   DECISION_ENGINE?: string;
+  /** AU1 (d) council skip: "on" skips the decision_council call when both sides fail guardrails. */
+  COUNCIL_SKIP_BLOCKED?: string;
   /** Runtime trading mode override (scalp|intraday|swing); KV-backed selector takes precedence. */
   TRADING_MODE?: string;
   DECISION_TELEGRAM_MODE?: string;
