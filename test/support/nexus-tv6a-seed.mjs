@@ -11,7 +11,7 @@
 //                       10-year yield and the USDT series, whose newest bars are CoinMarketCap's (src "cmc", volume null)
 //                       after TradingView's history (TV-exit #3, market-data-ingestion/src/cmc-usdt-series.mjs cmcCandles);
 //   health-alerts.json  GET /api/health/alerts (src/health-alerts.mjs runHealthAlerts, then readHealthAlerts): the real
-//                       usdt_series_stale, calendar_value_missing for the releases above (JOLTs; ISM is a known gap since #9) and war_room_stale; a
+//                       usdt_series_stale, calendar_value_missing for the releases above (JOLTs and, since TX-fix1, Personal Income; ISM is a known gap since #9) and war_room_stale; a
 //                       market_data_fallback of an hour earlier is resolved.
 // test/nexus-tv6a-texts.test.mjs checks each file against this seed, byte for byte. Regenerate:
 //   node test/support/nexus-tv6a-seed.mjs --write

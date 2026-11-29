@@ -319,6 +319,36 @@ test("TV-exit #6: calendar_value_missing for a high-impact USD release without i
   assert.deepEqual(await calendarValueIssues(e, events, Date.parse("2026-12-02T16:00:00Z")), [], "older than a day: no longer watched");
 });
 
+test("TX-fix1: calendar_value_missing reads the event's own series: Core PCE's value at 13:30 does not cover Personal Income", async () => {
+  const { calendarValueIssues, ownReleasePresent } = await import("../src/health-alerts.mjs");
+  const { upsertReleases, resetEconSchemaCacheForTests } = await import("../src/econ-releases.mjs");
+  resetEconSchemaCacheForTests();
+  const e = env({});
+  const T = "2026-12-04T13:30:00.000Z";
+  await upsertReleases(e.DB, [{ title: "Core PCE Price Index MoM", time: T, currency: "USD", actual: 0.2, forecast: 0.2 }]);
+  const events = [
+    { title: "Core PCE Price Index m/m", currency: "USD", impact: "High", time: T },
+    { title: "Personal Income m/m", currency: "USD", impact: "High", time: T }
+  ];
+  const now = Date.parse("2026-12-04T17:00:00Z");
+  assert.deepEqual((await calendarValueIssues(e, events, now)).map((x) => x.detail.title), ["Personal Income m/m"], "the value at the minute is Core PCE's, not Personal Income's");
+  await upsertReleases(e.DB, [{ title: "Personal Income MoM", time: T, currency: "USD", actual: 0.3, forecast: 0.3 }]);
+  assert.deepEqual(await calendarValueIssues(e, events, now), [], "with its own value stored: no alert");
+  // The official series' stored title also counts (ForexFactory "Non-Farm Employment Change" is "Non Farm Payrolls").
+  assert.equal(ownReleasePresent({ title: "Non-Farm Employment Change" }, [{ title: "Non Farm Payrolls", actual: 150000 }]), true);
+  assert.equal(ownReleasePresent({ title: "Prelim GDP q/q" }, [{ title: "GDP Growth Rate QoQ 2nd Est", actual: 2.1 }]), true);
+  assert.equal(ownReleasePresent({ title: "Core CPI m/m" }, [{ title: "Inflation Rate MoM", actual: 0.3 }]), false, "core and headline stay apart");
+  assert.equal(ownReleasePresent({ title: "Personal Income m/m" }, [{ title: "Personal Income MoM", actual: null }]), false, "a row without a value is not a value");
+});
+
+test("TX-fix1: each served alert carries its severity: fault for a stopped room, a fail-closed Omega, an unverified symbol or stopped market data, late otherwise", async () => {
+  const { alertSeverity, FAULT_ALERT_KINDS } = await import("../src/health-alerts.mjs");
+  assert.deepEqual([...FAULT_ALERT_KINDS].sort(), ["limit_fail_closed", "market_data_stale", "omega_symbol", "war_room_stale"]);
+  assert.equal(alertSeverity("market_data_stale"), "fault");
+  assert.equal(alertSeverity("limit_fail_closed"), "fault");
+  for (const k of ["usdt_series_stale", "calendar_value_missing", "calendar_value_mismatch", "market_data_fallback", "dxy_anchor_stale", "anything_new", null]) assert.equal(alertSeverity(k), "late", String(k));
+});
+
 test("TV-exit #9: calendar_value_mismatch for an official first print that disagreed with the stored value, once per release", async () => {
   const { calendarMismatchIssues } = await import("../src/health-alerts.mjs");
   const { ECON_SCHEMA_SQL } = await import("../src/econ-releases.mjs");
