@@ -429,5 +429,51 @@ export const ENGINE_PROVENANCE = Object.freeze({
         }
       ]
     }
+  },
+  "probe_mizan": {
+    "source_hash": "9bb614c889d44ed2e4e6f1bc4ca97d22a494a2ddf8c57e38083c94755d0b5ca5",
+    "implementation_hash": "856605795fba4cb75215c6da288d61518a8f391d27b7316d2dd2465bee095e60",
+    "files": {
+      "sources": [
+        {
+          "path": "pinescript/candidates/Cryptophys-Mizan-Probe.v1.txt",
+          "sha256": "9578fac23f0bc45bc1a5d6167406d11c09656092b2ec4a42d00395e8741202cc"
+        },
+        {
+          "path": "pinescript/ssot/CryptophysMizanLib-uploaded.txt",
+          "sha256": "755ab68cb0ed9bd536c4e83eb71b09f804424cc1027b811f486906a3625aba59"
+        }
+      ],
+      "implementation": [
+        {
+          "path": "local-engines/mizan-probe/src/mizan-probe.mjs",
+          "sha256": "5131341fe06dd9f5d357588e64df5e508f1ae9154f3f1dc5e17798c00a89a760"
+        },
+        {
+          "path": "local-engines/gmi/src/pine.mjs",
+          "sha256": "c2387b392a07df4cc0a7cca1c736275db8c824c396974414dad190dfab384111"
+        },
+        {
+          "path": "local-engines/gmi/src/mizan.mjs",
+          "sha256": "7c07c5574d28d7cd4c2d4e496e42d6df55232a51ad5ca1bf2c8c87e0faa61393"
+        },
+        {
+          "path": "local-engines/producer/src/macro-aether.mjs",
+          "sha256": "f5f33824d5e73c9d19809e1767ba21b6d7d4d68a1770da96364675c7c46b2079"
+        },
+        {
+          "path": "src/prophet-r37-kernel.mjs",
+          "sha256": "d2d55ae4986d37b6e9274bbbf2ef30eca9c658fefa2de1fcf0d8d6525b7c2c4c"
+        },
+        {
+          "path": "src/prophet-r37-oscillator.mjs",
+          "sha256": "ac3b7099138b99a21d942d5acaf3412c832952fea928d15abbe406344b530f6e"
+        },
+        {
+          "path": "local-engines/producer/src/mizan-probe-producer.mjs",
+          "sha256": "a21bfb9c7ae1f04dcf28d739426c9866169116c66341429f2bb0ae7d84ab42f9"
+        }
+      ]
+    }
   }
 });

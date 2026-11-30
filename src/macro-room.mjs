@@ -56,6 +56,11 @@ const CLAIM_MAX = 320, ARGUMENT_MAX = 420;
 export function macroRoomEnabled(env) {
   return String(env?.MACRO_ROOM_ENABLED || "").toLowerCase() === "true";
 }
+/** AU1 (c) macro cadence: quiet-hour session interval in UTC hours (1..6, default 1). */
+export function macroCadenceHours(env) {
+  const n = Number(env?.MACRO_CADENCE_HOURS);
+  return Number.isFinite(n) && n >= 1 ? Math.min(6, Math.floor(n)) : 1;
+}
 export const macroAgentName = (id) => MACRO_AGENTS[id]?.name ?? String(id);
 const side = (x) => (x > 0.1 ? "BULLISH" : x < -0.1 ? "BEARISH" : "NEUTRAL");
 // The same phase limits as the other rooms (src/war-room.mjs; not imported, because the rooms import
@@ -74,10 +79,18 @@ export function macroMajorityBias(openings) {
  * until the next close) and every High-impact USD event released 30 minutes to 3 hours ago. Events at
  * the same minute share one session. `done` holds the run ids already concluded.
  */
-export function dueSessions({ goldLastClose = null, events = [], now = Date.now(), done = new Set() } = {}) {
+export function dueSessions({ goldLastClose = null, events = [], now = Date.now(), done = new Set(), cadenceHours = 1, lastConclusionMs = null } = {}) {
   const out = [];
   const t1 = Date.parse(goldLastClose ?? "");
-  if (Number.isFinite(t1) && now >= t1 + AFTER_1H_CLOSE_MS && now <= t1 + HOURLY_SESSION_WINDOW_MS) out.push({ run_id: `1h:${new Date(t1).toISOString()}`, kind: "1h", at: new Date(t1).toISOString() });
+  const cadence = Number.isFinite(cadenceHours) && cadenceHours >= 1 ? Math.min(6, Math.floor(cadenceHours)) : 1;
+  const hourlyDue = cadence <= 1 || (Number.isFinite(t1) && (
+    new Date(t1).getUTCHours() % cadence === 0 ||
+    !Number.isFinite(lastConclusionMs) ||
+    t1 - lastConclusionMs >= cadence * HOURLY_SESSION_WINDOW_MS
+  ));
+  if (hourlyDue && Number.isFinite(t1) && now >= t1 + AFTER_1H_CLOSE_MS && now <= t1 + HOURLY_SESSION_WINDOW_MS) {
+    out.push({ run_id: `1h:${new Date(t1).toISOString()}`, kind: "1h", at: new Date(t1).toISOString() });
+  }
   const times = new Set();
   for (const e of events || []) {
     if (e?.currency !== "USD" || e?.impact !== "High") continue;
@@ -378,8 +391,10 @@ export async function runPendingMacroRooms(env, { now = Date.now(), clock = () =
     await ensureThreadSchema(env.DB);
     const goldLastClose = await goldLastHourClose(env, now);
     const events = (await cachedCalendar(env))?.events || [];
-    const rows = (await env.DB.prepare("SELECT DISTINCT run_id FROM agent_thread_messages WHERE thread_id = ? AND step = 'conclusion' AND status = 'ok' AND ts >= ?").bind(MACRO_THREAD, new Date(now - 2 * 86_400_000).toISOString()).all()).results || [];
-    const due = dueSessions({ goldLastClose, events, now, done: new Set(rows.map((r) => r.run_id)) });
+    const rows = (await env.DB.prepare("SELECT run_id, ts FROM agent_thread_messages WHERE thread_id = ? AND step = 'conclusion' AND status = 'ok' AND ts >= ? ORDER BY ts DESC").bind(MACRO_THREAD, new Date(now - 2 * 86_400_000).toISOString()).all()).results || [];
+    const lastMs = rows.length ? Date.parse(rows[0].ts) : NaN;
+    const lastConclusionMs = Number.isFinite(lastMs) ? lastMs : null;
+    const due = dueSessions({ goldLastClose, events, now, done: new Set(rows.map((r) => r.run_id)), cadenceHours: macroCadenceHours(env), lastConclusionMs });
     if (!due.length) return { status: "idle" };
     const session = due[0];
     return { session: session.run_id, ...(await runMacroRoom(env, session, { clock, now })) };

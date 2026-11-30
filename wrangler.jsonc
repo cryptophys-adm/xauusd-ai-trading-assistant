@@ -81,6 +81,9 @@
     "ROOM_BREAKOUT_WAIVE": "on",
     "FRESH_PATTERN_MODE": "on",
     "COUNCIL_CONF_RETRY": "on",
+    // AU1 (d) council skip (src/decision-engine.mjs): skip decision_council when both long and short fail guardrails
+    // (100% deterministic WAIT on 427/952 D1 bars, saving ~44.9% of council calls); "off" restores calling every bar.
+    "COUNCIL_SKIP_BLOCKED": "on",
     "EVENT_TRIGGER_MODE": "record",
     // The council auto-arm ceiling (platform ADR-0020 Amendment 2, merged 2026-11-17, platform main 6df9a34): "allowed"
     // lets the owner's Nexus toggle act; the toggle itself stays off until the owner turns it on. "off" keeps the
@@ -156,6 +159,9 @@
     // bounds a runaway: a room still makes the same calls.
     // 2026-11-12: 185 with the Projection Agent in the room (one more opening and rebuttal per room).
     "WAR_ROOM_MAX_CALLS_PER_HOUR": "185",
+    // AU1 (b) rebuttals cap (src/war-room.mjs): top 2 dissenters + strongest defender + Risk Manager per 15m bar,
+    // saving ~45–50% of 15m rebuttal neurons while preserving consensus debate; "8" restores full 8.
+    "WAR_ROOM_MAX_REBUTTALS": "4",
     // Timeframe War Rooms (owner decision 2026-11-06): the 1H, 4H and D1 Threads are War Rooms of
     // all agents, one per closed bar (about 29 calls each since 2026-11-07; at most three rooms in
     // one hour).
@@ -243,6 +249,9 @@
     // "off" stops both. No trading behaviour changes either way.
     "LENS_LEVEL_READINGS": "on",
     "MACRO_ROOM_ENABLED": "true",
+    // AU1 (c) macro cadence (src/macro-room.mjs): run routine 1h quiet sessions every 3 hours (00Z/03Z/06Z/...),
+    // saving ~67% of routine macro calls while keeping market reopen and all High-impact USD event triggers immediate.
+    "MACRO_CADENCE_HOURS": "3",
     "MACRO_ROOM_MAX_CALLS_PER_HOUR": "30",
     // News Daily (owner decision 2026-11-06): the last 24 hours, each headline tagged once.
     "NEWS_DAILY_ENABLED": "true",
@@ -286,6 +295,9 @@
     // shadow-knowledge, for Aether's curator (src/knowledge-verdicts.mjs). Code default "off"; it also needs
     // SHADOW_KNOWLEDGE_ENABLED. Until the platform registers the agent, each hourly run stops at the first refusal.
     "KNOWLEDGE_VERDICT_POSTS": "on",
+    // AU1 (e) shadow arms: the metric opening arm already beat its control (sign test 238 vs 170, Holm p 0.003);
+    // stopping it saves ~4,034 calls (~38k neurons) per 7d with zero live impact. Remove or set "on" to restore.
+    "METRIC_SHADOW": "off",
     "METRIC_REBUTTAL": "off",
     "MODEL_ARENA": "off",
     "LEARNED_KNOWLEDGE_ENABLED": "true"

@@ -15,7 +15,8 @@ export const ENGINES: Record<string, string> = Object.freeze({
   prophet_hud: "Prophet HUD",
   gmi_hud: "GMI HUD",
   gmi_adopt: "GMI Adoption",
-  prophet_adopt: "Prophet Adoption"
+  prophet_adopt: "Prophet Adoption",
+  probe_mizan: "Mizan Probe"
 });
 export const engineName = (base?: string | null) => (base && ENGINES[base]) || String(base ?? "");
 

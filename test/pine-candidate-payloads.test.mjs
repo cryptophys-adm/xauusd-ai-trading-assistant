@@ -20,7 +20,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { loadWorker, webhookEnv, webhookOutcome, postRaw } from "./support/webhook-harness.mjs";
 import { PARITY_GROUPS, BASE_ENGINES, groupsFor, groupIdentityOf, parityGroupProblems } from "../src/parity-registry.mjs";
-import { INGEST_ENGINES, isHudSource } from "../src/evidence-fusion.mjs";
+import { INGEST_ENGINES, LOCAL_ENGINES, isHudSource } from "../src/evidence-fusion.mjs";
 import { reconcileLocalComputation } from "../src/parity-sweep.mjs";
 import { approvedComparable } from "../src/hud-store.mjs";
 
@@ -246,18 +246,18 @@ test("B10 groups: declared, sound, none starts with mizan, each on its source; p
   assert.ok(groupFields("probe_mizan_hud").includes("prior_edge"));
 });
 
-test("B10, B11 then S4: no adoption engine is ingested; gmi_adopt keeps its groups as a base engine (B11b/c), prophet_adopt is retired; probe_mizan stays inert until B26", async () => {
-  // S4 (2026-11-28): the prophet_adopt records and the adoption intake (ADOPT_ENGINES, ADOPT_INGEST) are retired.
-  assert.deepEqual([...INGEST_ENGINES], ["mizan", "prophet", "gmi"]);
+test("B10, B11, S4 then B26: gmi_adopt keeps groups un-ingested, prophet_adopt retired, probe_mizan registered for 15m witness", async () => {
+  // S4 retired prophet_adopt; B26 registers probe_mizan alongside LOCAL_ENGINES.
+  assert.deepEqual([...INGEST_ENGINES], ["mizan", "prophet", "gmi", "probe_mizan"]);
   assert.equal(BASE_ENGINES.includes("gmi_adopt"), true);
   assert.equal(BASE_ENGINES.includes("prophet_adopt"), false);
   const gmiAdopt = { engine: "gmi_adopt", timeframe: "15", provenance: { source_hash: "a".repeat(64), implementation_hash: "b".repeat(64) } };
   for (const id of groupsFor("gmi_adopt")) assert.equal(groupIdentityOf(gmiAdopt, id)?.engine, id + "_m15", id);
-  assert.equal(INGEST_ENGINES.includes("probe_mizan"), false);
-  assert.equal(BASE_ENGINES.includes("probe_mizan"), false);
+  assert.equal(INGEST_ENGINES.includes("probe_mizan"), true);
+  assert.equal(BASE_ENGINES.includes("probe_mizan"), true);
   const probe = { engine: "probe_mizan", timeframe: "15", provenance: { source_hash: "a".repeat(64), implementation_hash: "b".repeat(64) } };
-  for (const id of groupsFor("probe_mizan")) assert.equal(groupIdentityOf(probe, id), null, id);
-  for (const engine of INGEST_ENGINES) assert.deepEqual(groupsFor(engine), [], engine);
+  for (const id of groupsFor("probe_mizan")) assert.equal(groupIdentityOf(probe, id)?.engine, id + "_m15", id);
+  for (const engine of LOCAL_ENGINES) assert.deepEqual(groupsFor(engine), [], engine);
   for (const source of ["gmi_v12_70_adopt_hud", "prophet_r38_adopt_hud", "probe_mizan_hud"]) assert.equal(isHudSource(source), true);
 });
 
@@ -284,9 +284,11 @@ test("B10 registration: the three new sources are accepted and stored for parity
     assert.equal(stored.secret, undefined, "the secret is never stored");
     assert.equal(env.DB.db.prepare("SELECT COUNT(*) AS n FROM webhook_sources WHERE source = ?").get(source).n, 1);
     assert.equal(sent.length, 0, "never the AI chain");
-    // Its local counterpart is refused at ingest, and the parity sweep compares and trusts nothing.
-    const local = await postRaw(worker, env, "/evidence/local-calculation", JSON.stringify({ schema_version: "cryptophys.local-calculation.v1", engine: { gmi_v12_70_adopt_hud: "gmi_adopt", prophet_r38_adopt_hud: "prophet_adopt", probe_mizan_hud: "probe_mizan" }[source], symbol: "OANDA:XAUUSD", timeframe: "15", candle_time: new Date(1794178800000).toISOString(), candle_key: key, computed_at: new Date().toISOString(), values: {}, provenance: {} }), { "content-type": "application/json", "x-webhook-secret": SECRET });
-    assert.notEqual(local.status, 202, "no local record for a B10 engine until B11/B26: " + local.text);
+    // Adoption engines are refused at ingest; probe_mizan requires valid payload/provenance (tested in mizan-witness.test.mjs).
+    if (source !== "probe_mizan_hud") {
+      const local = await postRaw(worker, env, "/evidence/local-calculation", JSON.stringify({ schema_version: "cryptophys.local-calculation.v1", engine: { gmi_v12_70_adopt_hud: "gmi_adopt", prophet_r38_adopt_hud: "prophet_adopt" }[source], symbol: "OANDA:XAUUSD", timeframe: "15", candle_time: new Date(1794178800000).toISOString(), candle_key: key, computed_at: new Date().toISOString(), values: {}, provenance: {} }), { "content-type": "application/json", "x-webhook-secret": SECRET });
+      assert.notEqual(local.status, 202, "no local record for un-ingested B10 engine: " + local.text);
+    }
     assert.deepEqual(await reconcileLocalComputation(env, key), { comparisons: {}, trust: {} });
     assert.equal(await approvedComparable(env, key), null);
     assert.deepEqual([...env.WEBHOOK_BUFFER.map.keys()].filter((k) => k.startsWith("localcalc")), []);
