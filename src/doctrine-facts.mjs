@@ -19,6 +19,7 @@ import { readSettings, connectedAccount } from "./omega-broker.mjs";
 import { PROFILES, PROFILE_IDS, effectiveLimits, readAccounts } from "./account-spec.mjs";
 import { activeWitnessTuning, tuningFrozen } from "./witness-tuning.mjs";
 import { activeRoom, roomTuningFrozen, ROOM_MIN, ROOM_MAX, ROOM_MODES } from "./room-tuning.mjs";
+import { mizanDoctrineFacts } from "./mizan-witness.mjs";
 
 export const DOCTRINE_FACTS_SCHEMA = "cryptophys.doctrine-facts.v1";
 
@@ -99,7 +100,9 @@ export async function nexusFacts(env) {
     // this seat: Aether's validator keeps the Omega seat to omega.* facts and refuses the whole report otherwise
     // (2026-11-20, from #505 on every facts push was refused until this fix).
     ...(await lensFacts(env, "positioning")),
-    ...(await lensFacts(env, "liquidity"))
+    ...(await lensFacts(env, "liquidity")),
+    // MZ1 / B26: Mizan Oracle witness knobs (mizan.*) and parity.mizan_before_parity (false until amended).
+    ...(await mizanDoctrineFacts(env))
   };
 }
 

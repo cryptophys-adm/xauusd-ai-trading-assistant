@@ -6,6 +6,8 @@ export const LEAN: number;
 export const MIN_RRR: number;
 export const MIN_CONFIDENCE: number;
 export const COUNCIL_DEADLINE_MS: number;
+export const COUNCIL_SKIP_REASON: string;
+export function councilSkipBlockedEnabled(env: unknown): boolean;
 export const COUNCIL_MAX_TOKENS: number;
 export const COUNCIL_RETRY_MIN_MS: number;
 export const SWEEP_AFTER_MS: number;
@@ -68,6 +70,7 @@ export function sentimentOf(input?: { quorum?: any; news?: any; macro?: any }): 
 export function contextCautions(dir: number, market?: any): string[];
 export function marketContextOf(loaded: any, quorum?: any, now?: number): Record<string, any>;
 export function activeWitnessWeights(env: unknown): Readonly<Record<string, number>>;
+export function withMizanWitness(cards: Record<string, any>[], mizan?: { knobs?: Record<string, any>; reading?: Record<string, any> | null } | null): Record<string, any>[];
 export function keyLevelsLean(input?: { price?: number | null; zones?: any[]; atrH1?: number | null }): { lean: number; summary: string } | null;
 export function regimeLean(input?: { h1Bars?: any[]; regime?: any; n?: number }): { lean: number; summary: string } | null;
 export function trendTfLean(input?: { d1Bars?: any[]; h4Bars?: any[]; h1Bars?: any[] }): { lean: number; summary: string } | null;

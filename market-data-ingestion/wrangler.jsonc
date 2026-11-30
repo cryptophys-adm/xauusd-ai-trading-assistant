@@ -37,7 +37,9 @@
     // H4/D1 lane (owner decision 2026-11-05): local records for parity on the H4 and D1 charts.
     "HTF_PARITY_PUBLISH": "true",
     // Phase C2: HUD snapshots (H1 and 15m) for the HUD agents; never decision evidence.
-    "HUD_SNAPSHOT_PUBLISH": "true"
+    "HUD_SNAPSHOT_PUBLISH": "true",
+    // B26 / MZ1: publish 15m Mizan Probe local records for witness reading and parity group tracking.
+    "MIZAN_PROBE_PUBLISH": "true"
     // S4 (2026-11-28): PROPHET_ADOPT_PUBLISH is gone with the Prophet adoption records; nothing read them.
   },
   "triggers": {

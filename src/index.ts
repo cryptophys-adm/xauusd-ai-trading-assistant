@@ -30,6 +30,8 @@ export interface Env {
   ANTHROPIC_API_KEY?: string;
   /** "off" turns the Decision Engine off: the EA, Telegram and the ledger follow the H1 decision again. */
   DECISION_ENGINE?: string;
+  /** AU1 (d) council skip: "on" skips the decision_council call when both sides fail guardrails. */
+  COUNCIL_SKIP_BLOCKED?: string;
   /** Runtime trading mode override (scalp|intraday|swing); KV-backed selector takes precedence. */
   TRADING_MODE?: string;
   DECISION_TELEGRAM_MODE?: string;
@@ -84,11 +86,14 @@ export interface Env {
     ingestDoctrineFacts?(facts: unknown): Promise<Record<string, unknown>>;
     // The Signal Ledger's execution report: the plan and the Omega policy per trading mode, in R.
     ingestExecutionReport?(report: unknown): Promise<Record<string, unknown>>;
+    // MZ1 / AE2: owner-requested constitutional amendment for OWNER_RAISED_FACTS only (stops at pending_owner).
+    requestOwnerAmendment?(input: unknown): Promise<Record<string, unknown>>;
   };
   // The deployed version (wrangler version_metadata); the doctrine facts carry its id.
   CF_VERSION_METADATA?: { id: string; tag?: string; timestamp?: string };
   // Aether's read-only sync checks (hardening 2026-11-09, src/aether-sync.mjs). Production only.
   AETHER_READER?: {
+    overview?(): Promise<Record<string, unknown>>;
     sync(): Promise<Record<string, unknown>>;
   };
   XAUUSD_EVENTS: Queue<QueueTask>;
@@ -115,10 +120,12 @@ export interface Env {
   LIVE_ROOM_ENABLED?: string;
   LIVE_ROOM_MAX_CALLS_PER_HOUR?: string;
   WAR_ROOM_ENABLED?: string;
+  WAR_ROOM_MAX_REBUTTALS?: string;
   WAR_ROOM_MAX_CALLS_PER_HOUR?: string;
   TF_THREADS_ENABLED?: string;
   TF_THREADS_MAX_CALLS_PER_HOUR?: string;
   MACRO_ROOM_ENABLED?: string;
+  MACRO_CADENCE_HOURS?: string;
   MACRO_ROOM_MAX_CALLS_PER_HOUR?: string;
   NEWS_DAILY_ENABLED?: string;
   NEWS_DAILY_MAX_CALLS_PER_HOUR?: string;
@@ -1887,6 +1894,29 @@ export class OmegaGateway extends WorkerEntrypoint<Env> {
     await this.fs();
     return setPmLine(this.env, { line: input?.line, enabled: input?.enabled, actor: String(input?.actor ?? "owner"), send: (t: string) => sendOmegaTelegram(this.env, t) }) as Promise<JsonObject>;
   }
+  /** MZ1 / AE2: owner-requested constitutional amendment for OWNER_RAISED_FACTS (e.g. parity.mizan_before_parity); stops at pending_owner and audits both steps. */
+  async requestOwnerAmendment(input: { fact?: unknown; value?: unknown; reason?: unknown; actor?: string; actor_sub?: string | null }): Promise<JsonObject> {
+    await this.fs();
+    if (ownerCheck(this.env, input?.actor_sub ?? null) !== "owner") return { ok: false, error: "owner_only" } as JsonObject;
+    const fact = typeof input?.fact === "string" ? input.fact.trim() : "";
+    if (fact !== "parity.mizan_before_parity" || typeof input?.value !== "boolean") return { ok: false, error: "invalid_owner_amendment_request" } as JsonObject;
+    if (typeof this.env?.AETHER?.requestOwnerAmendment !== "function") return { ok: false, error: "aether_unavailable" } as JsonObject;
+    const actor = String(input?.actor ?? "").trim().slice(0, 120);
+    const actorSub = String(input?.actor_sub ?? "").trim().slice(0, 128);
+    if (!actor || !actorSub) return { ok: false, error: "owner_identity_required" } as JsonObject;
+    const reason = typeof input?.reason === "string" && input.reason.trim() ? input.reason.trim().slice(0, 200) : null;
+    const now = Date.now();
+    try {
+      await this.env.DB.prepare("INSERT INTO omega_events (ms, actor, action, detail) VALUES (?, ?, ?, ?)")
+        .bind(now, actor, "owner_amendment_requested", JSON.stringify({ fact, value: input.value, ...(reason ? { reason } : {}) })).run();
+    } catch { /* non-fatal audit */ }
+    const res = await this.env.AETHER.requestOwnerAmendment({ fact, value: input.value, reason, actor, actorSub }) as JsonObject;
+    try {
+      await this.env.DB.prepare("INSERT INTO omega_events (ms, actor, action, detail) VALUES (?, ?, ?, ?)")
+        .bind(Date.now(), actor, "owner_amendment_proposed", JSON.stringify({ fact, value: input.value, status: res?.status ?? null, proposal_id: res?.proposal_id ?? null })).run();
+    } catch { /* non-fatal audit */ }
+    return res;
+  }
 
   async setAccountProfile(input: { account_ref?: string; action?: string; value?: string | null; actor?: string; actor_sub?: string | null }): Promise<JsonObject> {
     await this.fs();
@@ -3325,6 +3355,12 @@ export default {
             const facts = await pushDoctrineFacts(env);
             if (facts.status !== "ok" && facts.status !== "disabled") console.log("doctrine_facts", JSON.stringify(facts));
           } catch (e) { console.error("doctrine_facts_failed", e instanceof Error ? e.message : String(e)); }
+          // Audit #327: poll platform council proposal updates (read-only RPC) on weekend hourly heartbeats too so
+          // Saturday/Sunday status changes reach Nexus without waiting up to 48 hours for Sunday reopen.
+          try {
+            const polled = await pollCouncilDecisions(env, { now: event.scheduledTime || Date.now() });
+            if (polled.status !== "off" && (polled.status !== "ok" || polled.stored)) console.log("council_decisions_poll", JSON.stringify(polled));
+          } catch (e) { console.error("council_decisions_poll_failed", e instanceof Error ? e.message : String(e)); }
           await runHealthStep(env);
           console.log("sweep_idle", JSON.stringify({ at: new Date(event.scheduledTime || Date.now()).toISOString(), heartbeat: true }));
         })());

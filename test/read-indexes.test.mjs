@@ -57,7 +57,7 @@ test("the latest-run lookups walk an index backwards with no sort", async () => 
   const db = await database();
   for (const sql of LATEST) {
     const detail = plan(db, sql, []);
-    assert.match(detail, /SEARCH agent_thread_messages USING (COVERING )?INDEX sqlite_autoindex_agent_thread_messages_1 \(thread_id>\? AND thread_id<\?\)/, detail);
+    assert.match(detail, /SEARCH agent_thread_messages USING (COVERING )?INDEX (sqlite_autoindex_agent_thread_messages_1|idx_agent_thread_messages_thread_run_id) \(thread_id>\? AND thread_id<\?\)/, detail);
     assert.doesNotMatch(detail, /TEMP B-TREE/, detail);
   }
 });

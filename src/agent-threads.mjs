@@ -60,7 +60,11 @@ export const THREAD_SCHEMA_SQL = [
   "CREATE INDEX IF NOT EXISTS idx_agent_thread_messages_ts ON agent_thread_messages(ts)",
   // Owner 2026-11-15 (RFC_ROOM_CELLS §6, interim option): a room's messages by bar, so scoring and the weighting
   // replay read only their window (migration 0021; also made here, production applies no migration).
-  "CREATE INDEX IF NOT EXISTS idx_agent_thread_messages_thread_bar ON agent_thread_messages(thread_id, bar_time)"
+  "CREATE INDEX IF NOT EXISTS idx_agent_thread_messages_thread_bar ON agent_thread_messages(thread_id, bar_time)",
+  // Audit #328 (2026-11-29): narrow per-run reads (thread_id, run_id, id) and compliance fallback window
+  // (status, bar_time, thread_id, agent) (migration 0030; also made here, production applies no migration).
+  "CREATE INDEX IF NOT EXISTS idx_agent_thread_messages_thread_run_id ON agent_thread_messages(thread_id, run_id, id)",
+  "CREATE INDEX IF NOT EXISTS idx_agent_thread_messages_status_bar ON agent_thread_messages(status, bar_time, thread_id, agent)"
 ];
 
 

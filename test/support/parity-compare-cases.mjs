@@ -28,7 +28,7 @@ export const COMPARE_CASES = [
   ["gmi nan", rec("gmi", { gmi_v12_70: { ...GMI, gate: Number.NaN } }), hooks({ gmi_v12_70: { gate: Number.NaN } })],
   ["gmi absent source", rec("gmi", { gmi_v12_70: GMI }), (() => { const h = hooks(); delete h.gmi_v12_70; return h; })()],
   ["mizan no counterpart", rec("mizan", {}), hooks()],
-  ["unknown engine", rec("probe_mizan", { probe_mizan_hud: { net_witness: 1, prior_edge: 0.2 } }), hooks()],
+  ["unknown engine", rec("unknown_engine", { probe_mizan_hud: { net_witness: 1, prior_edge: 0.2 } }), hooks()],
   ["no candle", { engine: "gmi", values: { comparable: { gmi_v12_70: GMI } } }, hooks()],
   ["no record", null, hooks()],
   ["gmi string vs number", rec("gmi", { gmi_v12_70: { ...GMI, gate: "2" } }), hooks()]

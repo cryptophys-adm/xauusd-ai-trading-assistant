@@ -65,6 +65,7 @@ export function normaliseDoctrineRules(rawRules) {
     rule: String(r.rule || ""),
     canon_rule: r.canon_rule ? String(r.canon_rule) : undefined,
     since: r.since ? String(r.since) : undefined,
+    ...(Array.isArray(r.anchors) ? { anchors: r.anchors.map((a) => ({ fact: String(a.fact), format: a.format ? String(a.format) : "num", value: a.value })) } : {}),
     amended: r.amended && typeof r.amended === "object" ? {
       amendment_id: String(r.amended.amendment_id),
       action: String(r.amended.action),

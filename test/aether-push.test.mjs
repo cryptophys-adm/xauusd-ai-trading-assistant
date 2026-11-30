@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync, readdirSync } from "node:fs";
-import { pushDecisionCards, aetherPushStatus, resetAetherPushSchemaCacheForTests, AETHER_PUSH_LIMITS, AETHER_MAX_CARDS_PER_CALL } from "../src/aether-push.mjs";
+import { pushDecisionCards, pushWeightingReport, aetherPushStatus, resetAetherPushSchemaCacheForTests, AETHER_PUSH_LIMITS, AETHER_MAX_CARDS_PER_CALL } from "../src/aether-push.mjs";
 
 function d1() {
   const db = new DatabaseSync(":memory:");
@@ -103,4 +103,41 @@ test("a large backlog is sent in calls of at most 50 cards", async () => {
   const res = await pushDecisionCards({ DB: d1(), AETHER: target }, { now: NOW, load: async (_e, { chart }) => (chart === "60" ? many : []) });
   assert.equal(res.accepted, 60);
   assert.deepEqual(target.calls.map((c) => c.length), [AETHER_MAX_CARDS_PER_CALL, 10]);
+});
+
+test("pushWeightingReport embeds nexus_analytics inside ingestWeightingReport and never calls ingestNexusAnalytics", async () => {
+  const reports = [];
+  let legacyCalls = 0;
+  const db = d1();
+  const env = {
+    DB: db,
+    AETHER: {
+      async ingestWeightingReport(report) {
+        reports.push(report);
+        return { accepted: true };
+      },
+      async ingestNexusAnalytics() {
+        legacyCalls += 1;
+        throw new Error("should not be called");
+      }
+    }
+  };
+  const replay = {
+    timeframe: "60",
+    rooms: 120,
+    agents: [],
+    candidates: [],
+    history: []
+  };
+  const analytics = { version: "test", generated_at: new Date(NOW).toISOString(), quorum_weighting_input: { recommended_quorum_min: 0.55 } };
+  const first = await pushWeightingReport(env, replay, { now: NOW, nexusAnalytics: analytics });
+  assert.equal(first.status, "accepted");
+  assert.equal(legacyCalls, 0);
+  assert.equal(reports.length, 1);
+  assert.deepEqual(reports[0].nexus_analytics, analytics);
+
+  const again = await pushWeightingReport(env, replay, { now: NOW + 3_600_000, nexusAnalytics: analytics });
+  assert.equal(again.status, "unchanged");
+  assert.equal(legacyCalls, 0);
+  assert.equal(reports.length, 1);
 });

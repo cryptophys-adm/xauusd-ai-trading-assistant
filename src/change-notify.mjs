@@ -51,7 +51,9 @@ export const TOLD_ELSEWHERE = Object.freeze([
   // MS2: the mode probation passed (src/mode-selector.mjs tells it in one line; its failure is a mode_changed).
   "mode_probation_passed",
   // FS1: an owner feature-switch change (src/feature-switch-store.mjs tells it in one line next to its audit row).
-  "feature_switch"
+  "feature_switch",
+  // MZ1: the Mizan witness auto-floor (src/mizan-witness.mjs tells it once to Telegram next to its audit row).
+  "mizan_weight_floor"
 ]);
 /** Not a change of what Omega trades with: a state, a reading or a refused attempt (health alerts carry the problems). */
 export const NOT_A_CHANGE = Object.freeze([

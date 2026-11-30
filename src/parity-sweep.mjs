@@ -12,6 +12,7 @@ import { LOCAL_ENGINES } from "./evidence-fusion.mjs";
 import {
   identityOf, ensureSchema, isTrusted, policyFromEnv, reclassifyInputOnlyMismatches, repairApprovedAt
 } from "./parity-registry.mjs";
+import { reconcileMizanProbeParity } from "./mizan-witness.mjs";
 
 export const OBSERVED_PREFIX = "localcalc-observed:";
 const TRUSTED_PREFIX = "localcalc:";
@@ -83,6 +84,9 @@ export async function reconcileLocalComputation(env, candleKey) {
     // deleting its trusted copy here would undo a reconcile that saw it.
     if (record && trust[engine]) await env.WEBHOOK_BUFFER.put(trustedKey, JSON.stringify({ ...record, trust_status: "approved_by_parity" }), LOCAL_TTL);
     else if (record) await env.WEBHOOK_BUFFER.delete(trustedKey);
+  }
+  if (typeof candleKey === "string" && candleKey.includes(":15:")) {
+    try { await reconcileMizanProbeParity(env, candleKey); } catch { /* non-fatal */ }
   }
   return { comparisons: {}, trust };
 }
