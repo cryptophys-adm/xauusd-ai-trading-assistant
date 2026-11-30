@@ -421,7 +421,7 @@ export default function PriceChart() {
         {planHidden ? <div className="mono pointer-events-none absolute left-2 top-2 z-10 rounded-md border border-late-fill/35 bg-late-fill/10 px-2 py-0.5 text-[11px] text-late" title={staleTitle}>{mark.note}</div> : null}
       </div>
       <div className="mt-2 flex flex-wrap justify-between gap-2 text-[11px] text-muted">
-        <span>{head.error ? <span className="text-fault">Chart data unavailable: {head.error}</span> : `TradingView closed bars · ${head.basis ?? "…"} · feed scale`}</span>
+        <span>{head.error ? <span className="text-fault">Chart data unavailable: {head.error}</span> : `MT5 closed bars · ${head.basis ?? "…"} · feed scale`}</span>
         <span className="normal-case tracking-normal">{plane ? `GMI levels from the ${PLANE_LABEL[planeTf]} snapshot` : "GMI levels: waiting for the chart plane"}</span>
         {head.closed && <span className="mono normal-case tracking-normal">last closed bar {new Date(head.closed).toISOString().replace("T", " ").slice(0, 16)} UTC · {gmt7ClockOf(Date.parse(head.closed))} GMT+7</span>}
         <ChartCredit />

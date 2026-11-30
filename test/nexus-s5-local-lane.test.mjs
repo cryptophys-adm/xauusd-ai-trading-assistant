@@ -36,7 +36,7 @@ const withLane = (local_lane) => ({ ...POST_S5, ai_worker: { ...POST_S5.ai_worke
 test("S5b-1 the post-S5 /api/status: Local lane from fresh only, no Calibration row", { skip: NO_UI_DEPS }, async () => {
   const { healthItems } = await lib();
   const items = healthItems(POST_S5, null, OPEN);
-  assert.deepEqual(items.map((i) => i.key), ["ai", "news", "oauth", "lane"]);
+  assert.deepEqual(items.map((i) => i.key), ["ai", "news", "lane"]);
   assert.deepEqual(laneRow(items), { key: "lane", label: "Local lane", worker: laneRow(items).worker, tone: "ok", detail: "local 1H records for the latest bars" });
   const stale = withLane({ ...POST_S5.ai_worker.local_lane, fresh: false });
   assert.deepEqual([laneRow(healthItems(stale, null, OPEN)).tone, laneRow(healthItems(stale, null, OPEN)).detail], ["fault", "no local 1H record for the last two bars"]);
@@ -56,5 +56,5 @@ test("S5b-2 a pre-S5 payload (registry, calibration.due) shows no parity wording
 test("S5b-3 no Nexus UI source reads the dropped local_lane keys or lists a calibration row", () => {
   const health = read("workers/xauusd-nexus-dashboard/ui/src/lib/health.ts");
   for (const k of ["registry", "calibration", "consecutive_matches", "promote_after", "last_parity_comparison_at", "recent_comparisons", "parity_sweep_cron"]) assert.ok(!health.includes(k), k);
-  assert.match(read("workers/xauusd-nexus-dashboard/ui/src/pages/Status.tsx"), /const STATUS_ROWS = new Set\(\["ai", "news", "oauth", "lane"\]\);/);
+  assert.match(read("workers/xauusd-nexus-dashboard/ui/src/pages/Status.tsx"), /const STATUS_ROWS = new Set\(\["ai", "news", "lane"\]\);/);
 });

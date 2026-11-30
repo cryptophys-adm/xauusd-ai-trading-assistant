@@ -65,8 +65,8 @@ test("TV6A-2 the News Worker row names the provider from /health as it is, and \
   for (const p of [null, "", "  ", 42, { name: "x" }]) assert.equal(newsProvider({ provider: p }), "—", JSON.stringify(p));
   assert.equal(newsProvider({ provider: "TradingView MCP" }), "TradingView MCP", "an older news Worker: shown as it names itself");
   assert.equal(newsProvider(null), "—");
-  // The row keeps its key and place (S5b pins): ai, news, oauth, lane.
-  assert.deepEqual(healthItems(F.status, null, NOW).map((i) => i.key), ["ai", "news", "oauth", "lane"]);
+  // TV6b: the retired OAuth row is removed; status rows are ai, news, lane.
+  assert.deepEqual(healthItems(F.status, null, NOW).map((i) => i.key), ["ai", "news", "lane"]);
   assert.ok(!/TradingView MCP/.test(src("lib/health.ts").match(/key: "news"[^\n]*/)[0]), "no hard-coded provider on the news row");
 });
 
@@ -149,16 +149,18 @@ test("TV6A-5 the calendar names the released values' source in a quiet mono chip
   assert.ok(mql5.includes("<td>Core PCE Price Index m/m MQL5</td>"));
 });
 
-test("TV6A-6 the USDT series is labelled CoinMarketCap, never TradingView; its bars carry volume null", { skip: NO_UI_DEPS }, async () => {
-  const { PullAdapterView, USDT_SOURCE_HINT, render } = await ui();
-  const h = render(({ d }) => PullAdapterView({ lane: d }), F.lane);
+test("TV6A-6 the USDT series is labelled CoinMarketCap and US10Y|1D FRED / Treasury, never TradingView; USDT bars carry volume null", { skip: NO_UI_DEPS }, async () => {
+  const { PullAdapterView, USDT_SOURCE_HINT, US10Y_SOURCE_HINT, render } = await ui();
+  const lane = { ...F.lane, series: [...F.lane.series, { series: "US10Y|1D", role: "external", latest_close_time: "2026-12-01T00:00:00Z", candle_count: 30 }] };
+  const h = render(({ d }) => PullAdapterView({ lane: d }), lane);
   clean(h);
   const row = [...h.matchAll(/<tr>(.*?)<\/tr>/g)].map((m) => m[1]).find((r) => r.includes("CRYPTOCAP:USDT|4h"));
   assert.match(text(row), /^CRYPTOCAP:USDT\|4h external from CoinMarketCap i /);
   assert.ok(row.includes(`title="${USDT_SOURCE_HINT}"`));
   assert.doesNotMatch(h, /TradingView/);
-  const us10y = [...h.matchAll(/<tr>(.*?)<\/tr>/g)].map((m) => m[1]).find((r) => r.includes("TVC:US10Y|4h"));
-  assert.match(text(us10y), /each new bar/, "the 10-year yield is still pulled (TV6b)");
+  const us10y = [...h.matchAll(/<tr>(.*?)<\/tr>/g)].map((m) => m[1]).find((r) => r.includes("US10Y|1D"));
+  assert.match(text(us10y), /^US10Y\|1D external from FRED \/ Treasury i /);
+  assert.ok(us10y.includes(`title="${US10Y_SOURCE_HINT}"`));
   // No Nexus view renders a USDT bar's volume: the series' volume stays null and is never read as 0.
   for (const f of walk(join(UI, "src"))) assert.doesNotMatch(readFileSync(f, "utf8"), /USDT[^\n]*volume|volume[^\n]*USDT/i, f);
 });
@@ -167,41 +169,34 @@ function walk(dir) {
   return readdirSync(dir).flatMap((n) => { const p = join(dir, n); return statSync(p).isDirectory() ? walk(p) : /\.(tsx?|mjs)$/.test(n) ? [p] : []; });
 }
 
-test("TV6A-7 the wording sweep: no Nexus text says news, the calendar or USDT come from TradingView; the chart, the 10-year yield and the attribution keep theirs", () => {
+test("TV6A-7 the TV6b wording sweep: no Nexus UI text claims TradingView as a live data source; library attribution and canonical ids stay", () => {
   const lines = walk(join(UI, "src")).flatMap((f) => readFileSync(f, "utf8").split("\n").map((l, i) => ({ f: f.slice(UI.length), i: i + 1, l }))).filter((x) => /TradingView/.test(x.l));
-  // A line that names TradingView beside news, the calendar or USDT must say they no longer use it.
-  // Identifiers (WORKERS.news, news_source, /api/news/…) are not words.
   const words = (l) => l.replace(/\w+\.news\b|\bnews_\w+|\/api\/news\S*/g, "");
   const wrong = lines.filter((x) => /\bnews\b|calendar|USDT|CRYPTOCAP/i.test(words(x.l)) && !/no longer|not TradingView|never TradingView|no TradingView side|names TradingView as its source/i.test(x.l));
   assert.deepEqual(wrong.map((x) => `${x.f}:${x.i}`), []);
-  for (const gone of ["the news and the bars stop", "News sources (shadow)", "beside TradingView's news", "on TradingView, "]) assert.ok(!lines.some((x) => x.l.includes(gone)), gone);
-  // What stays true until TV6b: the chart's source, the OAuth and budget rows, the quota panel, and the attribution.
+  for (const gone of ["the news and the bars stop", "News sources (shadow)", "beside TradingView's news", "on TradingView, ", "TradingView MCP OAuth", "TradingView MCP budget", "TradingView quota", "TradingView closed bars", "TradingView (OANDA)", "TradingView expected back"]) {
+    assert.ok(!lines.some((x) => x.l.includes(gone)), gone);
+  }
+  // Library attribution (Lightweight Charts Apache 2.0) and canonical data/Worker ids stay untouched.
   assert.ok(src("components/ui.tsx").includes(">Charts by TradingView</a>"));
-  assert.match(src("components/PriceChart.tsx"), /TradingView closed bars · \$\{head\.basis/);
-  assert.match(src("components/FeedFallbackCard.tsx"), /"TradingView \(OANDA\)"/);
-  assert.match(src("lib/health.ts"), /label: "TradingView MCP OAuth"[^\n]*"not authorized: the chart bars and the 10-year yield stop"/);
-  assert.match(src("lib/health.ts"), /label: "TradingView MCP budget"/);
-  assert.match(src("pages/Status.tsx"), /<Panel title="TradingView quota"/);
-  assert.match(src("pages/Status.tsx"), /export const TV_QUOTA_HINT = "Calls this system made to TradingView today \(UTC\), from the gateway's own count: the chart bars and the 10-year yield\. News and the calendar no longer call it\./);
-  // Data keys and series ids are untouched.
+  assert.match(src("components/PriceChart.tsx"), /MT5 closed bars · \$\{head\.basis/);
+  assert.match(src("components/FeedFallbackCard.tsx"), /"Broker MT5 \(primary\)"/);
   assert.ok(src("lib/health.ts").includes('s.series === "OANDA:XAUUSD|1m"'));
   assert.ok(src("lib/names.ts").includes('"xauusd-tradingview-pull-adapter"'));
 });
 
-test("TV6A-8 the quota panel's news reserve words show only while the news Worker names TradingView as its source", { skip: NO_UI_DEPS }, async () => {
-  const { TvQuotaView, render } = await ui();
-  const q = (ing) => text(render(({ d }) => TvQuotaView({ ing: d, nowHour: 19 }), ing));
-  const ing = F.status.ingestion_worker;
-  assert.match(q(ing), /chart needs about 50 more today \(10 an hour\)( ·|$| )/);
-  assert.doesNotMatch(q(ing), /news runs|news held back|news reserve off/);
-  assert.match(q({ ...ing, news_source: "tradingview" }), /· news runs/);
-  assert.match(q({ ...ing, news_source: "tradingview", chart_reserve: { ...ing.chart_reserve, blocked: true } }), /· news held back for the chart/);
-  clean(render(({ d }) => TvQuotaView({ ing: d, nowHour: 19 }), { ...ing, chart_reserve: { blocked: false } }));
+test("TV6B-8 the retired TradingView quota panel is removed and US10Y|1D FRED/Treasury hint is exported", () => {
+  const status = src("pages/Status.tsx");
+  assert.ok(!status.includes("TvQuota"), "TvQuota removed");
+  assert.ok(!status.includes("TV_QUOTA_HINT"), "TV_QUOTA_HINT removed");
+  assert.match(status, /export const US10Y_SERIES = "US10Y\|1D";/);
+  assert.match(status, /export const US10Y_SOURCE_HINT = "Daily US 10-year yield from FRED \(DGS10\) and the US Treasury par curve\.";/);
 });
 
 test("TV6A-9 the render check registers a view for each changed panel", () => {
   const entry = read("workers/xauusd-nexus-dashboard/ui/scripts/render-entry.tsx");
-  for (const n of ["Tv6aHealthTiles", "Tv6aHealthTilesNoProvider", "Tv6aNewsSources", "Tv6aTvQuota", "Tv6aTvQuotaNewsOnTv", "Tv6aPullAdapter", "Tv6aCalendar", "Tv6aCalendarAll", "Tv6aCalendarNoSource", "Tv6aPriorityQueue", "Tv6aPriorityQueueEmpty"]) assert.ok(entry.includes(`name: "${n}"`), n);
+  for (const n of ["Tv6aHealthTiles", "Tv6aHealthTilesNoProvider", "Tv6aNewsSources", "Tv6aPullAdapter", "Tv6aCalendar", "Tv6aCalendarAll", "Tv6aCalendarNoSource", "Tv6aPriorityQueue", "Tv6aPriorityQueueEmpty"]) assert.ok(entry.includes(`name: "${n}"`), n);
+  assert.ok(!entry.includes('name: "Tv6aTvQuota"'), "Tv6aTvQuota removed in TV6b");
   assert.match(entry, /\.\.\.MR1_VIEWS,\n  \.\.\.TV6A_VIEWS\n\];/);
 });
 

@@ -68,11 +68,11 @@ export default function FeedFallbackCard() {
         <div className="space-y-1.5 text-[11.5px]">
           <div className="flex items-center gap-2">
             <Dot tone={state.active ? "late" : "ok"} pulse={Boolean(state.active)} />
-            <span className="text-slate-100">{state.active ? `Broker MT5 bars since ${hhmm(state.active_since)}` : "TradingView (OANDA)"}</span>
+            <span className="text-slate-100">{state.active ? `Broker MT5 bars since ${hhmm(state.active_since)}` : "Broker MT5 (primary)"}</span>
           </div>
           {state.active && state.cause ? (
             <div className="text-amber-200/90" aria-label="Why the fallback runs">
-              Why: {state.cause.text}{state.cause.back_at ? ` · TradingView expected back ${hhmm(state.cause.back_at)}` : ""}
+              Why: {state.cause.text}{state.cause.back_at ? ` · primary expected back ${hhmm(state.cause.back_at)}` : ""}
             </div>
           ) : null}
           <div className="text-slate-400">

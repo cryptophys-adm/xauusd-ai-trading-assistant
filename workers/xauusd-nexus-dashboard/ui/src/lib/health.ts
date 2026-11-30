@@ -33,10 +33,8 @@ export function healthItems(status: any, lane: any, now = Date.now()): HealthIte
     const pullBad = pull && !["ok", "empty"].includes(pull.status);
     // TV6a (TV-exit #4): the news provider as the news Worker's /health names it ("RSS/GDELT"), raw; "—" when absent.
     items.push({ key: "news", label: "News Worker", worker: WORKERS.news.name, tone: ing.status !== "ok" ? "fault" : pullBad ? "late" : "ok", detail: ing.status !== "ok" ? "not answering" : `provider ${newsProvider(ing)} · last hourly pull ${pull?.status ?? "none"} ${mins(age(pull?.checked_at ?? null))}` });
-    // News (TV-exit #4) and the calendar (#5) no longer use the TradingView grant: only the chart bars and the 10-year yield.
-    items.push({ key: "oauth", label: "TradingView MCP OAuth", worker: WORKERS.news.name, tone: ing.oauth_authorized ? "ok" : "fault", detail: ing.oauth_authorized ? "authorized: the chart bars and the 10-year yield" : "not authorized: the chart bars and the 10-year yield stop" });
     // S5 (parity removal): /api/status keeps only local_lane.fresh (local 1H records exist for a recent closed candle);
-    // the parity rows and texts are gone.
+    // the parity rows and texts are gone. TV6b removes the retired TradingView OAuth row.
     items.push({
       key: "lane", label: "Local lane", worker: WORKERS.pull.name,
       tone: ai.local_lane?.fresh ? "ok" : closed ? "off" : "fault",
@@ -50,9 +48,7 @@ export function healthItems(status: any, lane: any, now = Date.now()): HealthIte
       key: "pull", label: "Pull adapter", worker: WORKERS.pull.name, tone: okStatus ? "ok" : r.status === "partial" ? "late" : closed && r.status === "daily_budget_exhausted" ? "off" : r.status ? "fault" : "late",
       detail: `${r.status ?? "no refresh yet"} · ${mins(age(r.checked_at))}`
     });
-    const used = Number(lane.budget?.used) || 0, daily = Number(lane.budget?.daily);
-    const known = Number.isFinite(daily) && daily > 0;
-    items.push({ key: "budget", label: "TradingView MCP budget", worker: WORKERS.news.name, tone: !known ? "off" : used >= daily ? "fault" : used >= 0.9 * daily ? "late" : "ok", detail: known ? `${used} of ${daily} calls today (UTC): the chart bars and the 10-year yield` : `${used} calls today (UTC), limit not reported` });
+    // TV6b removes the retired TradingView budget row; series id OANDA:XAUUSD|1m stays as the canonical key.
     const m1 = (lane.series ?? []).find((s: any) => s.series === "OANDA:XAUUSD|1m");
     const a = age(m1?.latest_close_time);
     items.push({ key: "bars", label: "OANDA:XAUUSD bars", worker: WORKERS.pull.name, tone: closed ? "off" : a != null && a <= 15 * 60_000 ? "ok" : a != null && a <= 60 * 60_000 ? "late" : "fault", detail: closed ? "market closed" : `last 1m close ${mins(a)}` });
