@@ -20,14 +20,22 @@ The repository is public (RFC section 2): this script prints aggregate scores on
 feature value or a tree. Deterministic: fixed seeds, LightGBM's deterministic mode.
 """
 import argparse
+import hashlib
 import json
 import math
 import re
 import sys
 from datetime import datetime, timezone
 
-import lightgbm as lgb
-import numpy as np
+try:
+    import lightgbm as lgb
+except ImportError:
+    lgb = None
+
+try:
+    import numpy as np
+except ImportError:
+    np = None
 
 VERSION = "cryptophys.model-gbm.v1"
 DECISION_OUTPUTS = re.compile(r"^(stance|bias|confidence|plan_)")
@@ -174,9 +182,54 @@ def judge(booster, x, y, r, base):
     }
 
 
+def validate_no_decision_leakage(features):
+    """Raises ValueError if any selected feature leaks post-council decision outputs."""
+    leaked = [k for k in features if DECISION_OUTPUTS.match(str(k))]
+    if leaked:
+        raise ValueError(f"decision output features leaked: {leaked}")
+    return True
+
+
+def dataset_sha256(rows):
+    """Order-invariant SHA-256 digest over `(bar_close, sorted features)` rows for experiment provenance."""
+    canonical = sorted(
+        json.dumps(
+            {
+                "bar_close": row.get("bar_close"),
+                "features": dict(sorted((row.get("features") or {}).items())),
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        for row in rows
+    )
+    return hashlib.sha256("\n".join(canonical).encode("utf-8")).hexdigest()
+
+
+def purged_split_indices(timestamps_ms, train_share=0.7, purge_ms=0, embargo_ms=0):
+    """Returns `(train_indices, test_indices, purged_count)` enforcing strict purge before test start and optional post-test embargo."""
+    n = len(timestamps_ms)
+    cut = int(n * train_share)
+    if n == 0 or cut <= 0 or cut >= n:
+        return [], list(range(cut, n)), 0
+    test_start = timestamps_ms[cut]
+    test_end = timestamps_ms[-1]
+    if test_start is None:
+        return list(range(cut)), list(range(cut, n)), 0
+    train_idx = [
+        i for i in range(cut)
+        if not ((timestamps_ms[i] or 0) > test_start - purge_ms and (timestamps_ms[i] or 0) <= (test_end or test_start) + embargo_ms)
+    ]
+    return train_idx, list(range(cut, n)), cut - len(train_idx)
+
+
 def train(rows, now):
+    if lgb is None or np is None:
+        raise RuntimeError("lightgbm and numpy are required for train()")
     rows = sorted(rows, key=lambda row: row.get("bar_close") or "")
     features = select_features(rows)
+    validate_no_decision_leakage(features)
+    data_hash = dataset_sha256(rows)
     models, checks = {}, {}
     for label_set in LABEL_SETS:
         for side in SIDES:
@@ -190,15 +243,15 @@ def train(rows, now):
             y = np.array([lab[0] for _, lab in data], dtype=np.float64)
             r = np.array([lab[1] for _, lab in data], dtype=np.float64)
             # MA1 purge: training rows whose label window reaches the test period's first close leave the check.
-            test_from = close_ms(data[cut][0])
             purge = RULES["purge_hours"][label_set] * 3_600_000
-            keep = cut if test_from is None else sum(1 for row, _ in data[:cut] if not ((close_ms(row) or 0) > test_from - purge))
-            if keep < RULES["min_test"]:
+            timestamps = [close_ms(row) for row, _ in data]
+            train_idx, test_idx, purged_count = purged_split_indices(timestamps, RULES["train_share"], purge_ms=purge, embargo_ms=0)
+            if len(train_idx) < RULES["min_test"]:
                 checks[mid] = {"status": "not_enough_rows", "rows": len(data), "needed": RULES["min_rows"]}
                 continue
-            base_train = float(np.clip(np.mean(y[:keep]), 0.01, 0.99))
-            check = judge(fit(x[:keep], y[:keep]), x[cut:], y[cut:], r[cut:], base_train)
-            checks[mid] = {"status": "ok", "train": keep, "purged": cut - keep, **check}
+            base_train = float(np.clip(np.mean(y[train_idx]), 0.01, 0.99))
+            check = judge(fit(x[train_idx], y[train_idx]), x[test_idx], y[test_idx], r[test_idx], base_train)
+            checks[mid] = {"status": "ok", "train": len(train_idx), "purged": purged_count, **check}
             booster = fit(x, y)
             trees = [compact(t["tree_structure"]) for t in booster.dump_model()["tree_info"]]
             # The export must score exactly as LightGBM does, or nothing is written.
@@ -210,6 +263,7 @@ def train(rows, now):
             models[mid] = {"base_rate": round(float(np.clip(np.mean(y), 0.01, 0.99)), 4), "n": int(len(y)), "trees": trees, "top_features": [{"feature": f, "gain": g} for f, g in top]}
     return {
         "version": VERSION, "model_id": f"gbm@{now.strftime('%Y-%m-%dT%H:%M')}Z", "trained_at": now.isoformat().replace("+00:00", "Z"),
+        "dataset_sha256": data_hash,
         "rows": len(rows), "features": features, "params": {**PARAMS, "rounds": ROUNDS}, "rules": RULES,
         "models": models, "checks": checks, "status": "ok" if models else "not_enough_rows",
     }
