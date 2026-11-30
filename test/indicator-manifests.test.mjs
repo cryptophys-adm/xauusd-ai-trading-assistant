@@ -56,4 +56,9 @@ test("the registry: lifecycle from the H1 parity identity; parity, scorecards, s
   assert.deepEqual(fabio.scorecards.agent.map((a) => [a.room, a.decisive]), [["M15", 28], ["H1", 0]]);
   assert.equal(registryEntry({ ...manifestOf("grid_bot_protocol"), computed: false }, {}).lifecycle, "not_computed");
   assert.equal(lifecycleOf(manifestOf("risk"), []), "active");
+  assert.equal(manifestOf("htf").dismantled?.on, "2026-11-09");
+  assert.deepEqual(manifestOf("htf").rooms, []);
+  assert.equal(lifecycleOf(manifestOf("htf"), []), "dismantled");
+  assert.equal(lifecycleOf(manifestOf("r37_funnel"), []), "dismantled");
+  assert.equal(lifecycleOf(manifestOf("grid_bot_protocol"), []), "dismantled");
 });
