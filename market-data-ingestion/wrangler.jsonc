@@ -10,14 +10,8 @@
       "id": "4ada6196de5a4000a28a047bf6b30ff3"
     }
   ],
-  // RPC Service Bindings (no shared secrets). TradingView OHLCV comes only through the news-ingestion Worker, which owns
-  // the TradingView MCP OAuth grant and the account-wide quota cooldown.
+  // RPC Service Binding (no shared secrets; TV_GATEWAY retired in TV-exit #7).
   "services": [
-    {
-      "binding": "TV_GATEWAY",
-      "service": "xauusd-fundamental-news-ingestion",
-      "entrypoint": "TvGateway"
-    },
     // local_computation lane -> AI Worker LocalComputationIngress.submit()
     {
       "binding": "AI_WORKER",
@@ -26,34 +20,15 @@
     }
   ],
   "vars": {
-    "TV_MAX_CALLS_PER_RUN": "8",
-    // The MT5 fallback (docs/RFC_MT5_FALLBACK.md; owner 2026-11-11: trade as usual, the broker's raw price):
-    // "auto" replaces the 1m chart source with the broker's bars while TradingView is down; "off" never.
+    // The MT5 fallback (docs/RFC_MT5_FALLBACK.md): "auto" allows broker bars when primary stops; "off" never.
     "FEED_FALLBACK_MODE": "auto",
-    // TV-exit #2 (owner 2026-11-28 "lanjutkan migrasi semua, lepas dari tradingview"; src/mt5-fallback.mjs feedPrimary):
-    // "tradingview" as before; "shadow" publishes as before and counts TradingView's minutes against the corpus's
-    // (KV market-data:v2:primary-shadow); "mt5" makes the broker's bars the primary feed. Shipped in "shadow"
-    // (orchestrator); "mt5" by this one-line PR after the reopen numbers, with the orchestrator's OK.
+    // TV-exit #2 / #7: MT5 broker bars are the primary feed.
     "FEED_PRIMARY": "mt5",
-    // TV-exit #3 (src/cmc-usdt-series.mjs): "cmc" builds CRYPTOCAP:USDT|4h from CoinMarketCap's hourly samples (the AI
-    // Worker's src/cmc-usdt-shadow.mjs, CoinGecko when CoinMarketCap fails) and never asks TradingView for it;
-    // "tradingview" as before. Live on merge (orchestrator 2026-11-28).
+    // TV-exit #3 (src/cmc-usdt-series.mjs): "cmc" builds CRYPTOCAP:USDT|4h from CoinMarketCap's hourly samples.
     "USDT_SOURCE": "cmc",
     "US10Y_SOURCE": "fred",
-    // C1 (cost brief 2026-11-27): the broker 5m trigger runs only Prophet R38 with the HTF series trimmed (identical
-    // outputs); "shadow" also runs the full 5m producer, counts matches in KV and logs a mismatch; "off" runs the full
-    // producer as before. Shipped in "shadow" (orchestrator): "on" after 24 trading hours with 0 mismatches.
+    // C1 (cost brief 2026-11-27): "shadow" runs R38-only beside full 5m producer.
     "BROKER_TRIGGER_R38_ONLY": "shadow",
-    // Owner 2026-11-14 ("sesuaikan batas dengan kuota TV agar sama"): the same number as the account's
-    // TradingView provider quota (fundamental-news-ingestion PROVIDER_DAILY_LIMIT, 500 a day, which the news
-    // Worker's chart reserve also uses); test/tv-quota-alignment.test.mjs keeps the two equal. Was 800
-    // (2026-11-05), above the quota, so it never held: on 2026-11-12/13 the provider refused at the 501st call
-    // of the day while this budget still read room. The quota is the account's, shared with the news pulls,
-    // which yield to the chart near the limit (the chart reserve).
-    // 2026-11-17 (owner: "setuju perbaikan alert dan kuota"): the account cap, the quota less the gateway's
-    // safety margin (fundamental-news-ingestion ACCOUNT_SAFETY_MARGIN 20); the gateway admits every caller
-    // against one count, chart first, so this budget and the gateway's cap are one number.
-    "TV_DAILY_CALL_BUDGET": "480",
     "CHART_MINTICK": "0.001",
     // C0 verified 5m lane: publish 5m local records for parity (timeframe-scoped ids).
     "M5_PARITY_PUBLISH": "true",

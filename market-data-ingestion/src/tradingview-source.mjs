@@ -13,15 +13,7 @@ export const MARKET_DATA_SCHEMA = "cryptophys.market-data.v2";
 export const PROVIDER = "TradingView MCP (mcp-tv-get-ohlcv via xauusd-fundamental-news-ingestion gateway)";
 export const CANONICAL_SYMBOL = "OANDA:XAUUSD";
 const SERIES_KEY_PREFIX = "market-data:v2:series:";
-const BUDGET_KEY_PREFIX = "market-data:v2:mcp-calls:";
-// The gateway's quota cooldown as last reported to this adapter. 2026-11-11: after the provider quota ran
-// out at 13:05 UTC, every minute's run still reserved its calls from the daily budget although the gateway
-// refused them without calling TradingView; by evening the budget read exhausted, which would have blocked
-// the pulls had the cooldown ended before midnight. While it holds, no call is planned against the budget.
-const GATEWAY_COOLDOWN_KEY = "market-data:v2:gateway-cooldown";
-/** Gateway answers that never reached TradingView: their reservation goes back to the budget. */
-const NO_PROVIDER_CALL = new Set(["mcp_quota_cooldown_active", "gateway_not_configured", "account_budget_exhausted"]);
-/** KV key of the last refresh summary, written by every pull cycle. */
+/** KV key of the last refresh summary, written by every cycle. */
 export const LAST_REFRESH_KEY = "market-data:v2:last-refresh";
 const MAX_GATEWAY_COUNT = 8000;
 const HEAL_EVERY_MIN = 5;
@@ -294,212 +286,25 @@ export async function writeSeries(kv, spec, record) {
 }
 
 /**
- * The daily call budget for the UTC date of `now`: TV_DAILY_CALL_BUDGET, unless
- * TV_DAILY_CALL_BUDGET_OVERRIDE ("YYYY-MM-DD:<calls>") names that date. The override is an owner
- * decision for one day and lapses at the next UTC midnight by itself (2026-11-08: the weekend
- * pulls before #165 spent the day's 800 calls, and the market reopens at 22:00 UTC).
+ * TV-exit #7: TradingView OHLCV pulls, gateway cooldowns, and daily TV call budgets are retired.
+ * Refreshes locally derived series (M5/M15/H1 from M1, USOIL M15/H1 from M5) from KV and
+ * optionally populates `keep` with all SERIES records so the caller reads KV only once.
  */
-export function dailyBudget(env, now = Date.now()) {
-  // The default is the account cap: the provider quota less the gateway's safety margin (owner 2026-11-14: the
-  // same number; was 800; 2026-11-17: 480, the gateway admits every caller against one cap, chart first).
-  const parsed = Number.parseInt(asString(env?.TV_DAILY_CALL_BUDGET) || "480", 10);
-  const base = Number.isFinite(parsed) ? parsed : 480;
-  const m = asString(env?.TV_DAILY_CALL_BUDGET_OVERRIDE).match(/^(\d{4}-\d{2}-\d{2}):(\d+)$/);
-  return m && m[1] === new Date(now).toISOString().slice(0, 10) ? Number(m[2]) : base;
-}
-
-/**
- * Reserves calls of the day's budget. The count lives in the AI Worker's D1 (src/tv-budget.mjs), reached over
- * the LocalComputationIngress binding: one statement grants and adds, so two runs close together cannot both
- * pass the cap (a KV read-modify-write could, ADR-0015 phase 4 narrow, 2026-11-14). The KV key keeps a copy for
- * the diagnostics page. When the binding cannot answer, the KV count is used as before.
- */
-async function reserveBudget(kv, env, wanted, now) {
-  const daily = dailyBudget(env, now);
-  const day = new Date(now).toISOString().slice(0, 10);
-  const key = BUDGET_KEY_PREFIX + day;
-  if (typeof env?.AI_WORKER?.reserveTvCalls === "function") {
-    try {
-      const r = await env.AI_WORKER.reserveTvCalls({ day, wanted, daily });
-      if (Number.isFinite(Number(r?.allowed)) && Number.isFinite(Number(r?.used))) {
-        await kv.put(key, String(Number(r.used)), { expirationTtl: 60 * 60 * 48 });
-        return { allowed: Number(r.allowed), used: Number(r.used), daily, counter: "d1" };
-      }
-    } catch { /* the KV count below */ }
-  }
-  const used = Number.parseInt((await kv.get(key)) || "0", 10) || 0;
-  const allowed = Math.max(0, Math.min(wanted, daily - used));
-  if (allowed > 0) await kv.put(key, String(used + allowed), { expirationTtl: 60 * 60 * 48 });
-  return { allowed, used: used + allowed, daily, counter: "kv" };
-}
-
-/** Gives back calls reserved for a run the gateway refused before calling TradingView. */
-async function releaseBudget(kv, count, now, env = null) {
-  if (!(count > 0)) return;
-  const day = new Date(now).toISOString().slice(0, 10);
-  const key = BUDGET_KEY_PREFIX + day;
-  if (typeof env?.AI_WORKER?.releaseTvCalls === "function") {
-    try {
-      const r = await env.AI_WORKER.releaseTvCalls({ day, count });
-      if (Number.isFinite(Number(r?.used))) { await kv.put(key, String(Number(r.used)), { expirationTtl: 60 * 60 * 48 }); return; }
-    } catch { /* the KV count below */ }
-  }
-  const used = Number.parseInt((await kv.get(key)) || "0", 10) || 0;
-  await kv.put(key, String(Math.max(0, used - count)), { expirationTtl: 60 * 60 * 48 });
-}
-
-/** The gateway's quota cooldown end (ms) while it holds, else null. */
-async function knownCooldownUntil(kv, now) {
-  let rec = null;
-  try { rec = JSON.parse((await kv.get(GATEWAY_COOLDOWN_KEY)) || "null"); } catch { rec = null; }
-  const until = Date.parse(rec?.until || "");
-  return Number.isFinite(until) && until > now ? until : null;
-}
-
-async function callGateway(env, requests) {
-  // RPC Service Binding (entrypoint "TvGateway" on the news Worker): not
-  // reachable over public HTTP, so no shared secret is involved.
-  if (typeof env.TV_GATEWAY?.ohlcv !== "function") {
-    throw Object.assign(new Error("TV_GATEWAY RPC binding is not configured"), { code: "gateway_not_configured" });
-  }
-  const { status, body } = await env.TV_GATEWAY.ohlcv(requests.map(({ symbol, interval, count }) => ({ symbol, interval, count })));
-  if (status === 429 || status === 503) {
-    throw Object.assign(new Error("TradingView MCP gateway unavailable"), {
-      code: asString(body?.error) || "gateway_unavailable", http_status: status,
-      quota_cooldown_until: asString(body?.quota_cooldown_until) || null, partial: body?.results || []
-    });
-  }
-  if (status !== 200 || !Array.isArray(body?.results)) {
-    throw Object.assign(new Error("TradingView MCP gateway request failed"), { code: asString(body?.error) || "gateway_request_failed", http_status: status });
-  }
-  return body.results;
-}
-
-/**
- * One quota-aware refresh cycle. Only series with a newly closed bar are
- * requested, chart first, bounded per run and per UTC day.
- *
- * `keep` (an array) receives the series records as this run left them, in SERIES order, so the cron
- * builds its bundle from them instead of reading every series from KV a second time (2026-11-14,
- * resource audit: 15 KV reads a minute). The summary itself never carries them: it is stored in KV.
- */
-export async function refreshSeries(env, { now = Date.now(), force = false, keep = null } = {}) {
-  const { summary, records } = await refreshCycle(env, { now, force });
+export async function refreshSeries(env, { now = Date.now(), keep = null } = {}) {
+  const { summary, records } = await refreshCycle(env, { now });
   if (Array.isArray(keep)) keep.splice(0, keep.length, ...records);
   return { ...summary, due: pendingWork(records) };
 }
 
-async function refreshCycle(env, { now, force }) {
-  const out = (summary, records) => ({ summary, records });
+async function refreshCycle(env, { now }) {
   const kv = env.MARKET_DATA_CACHE;
   if (!kv) throw Object.assign(new Error("MARKET_DATA_CACHE binding is missing"), { code: "cache_not_configured" });
-  const nowSec = Math.floor(now / 1000);
-  const perRun = Math.min(12, Number.parseInt(asString(env.TV_MAX_CALLS_PER_RUN) || "8", 10) || 8);
-
   const cached = await Promise.all(SERIES.map((spec) => readSeries(kv, spec)));
-  // BF1 (d): the day's calls so far, read only when a native series holds corpus-filled ranges (healPlan's budget margin).
-  let budgetPeek = null;
-  if (SERIES.some((spec, i) => !spec.derived_from && !spec.broker && Number.isFinite(fillsFrom(cached[i])))) {
-    const used = Number.parseInt((await kv.get(BUDGET_KEY_PREFIX + new Date(now).toISOString().slice(0, 10))) || "0", 10) || 0;
-    budgetPeek = { used, daily: dailyBudget(env, now) };
-  }
-  const sourceIndex = (spec) => SERIES.findIndex((s) => s.key === spec.derived_from);
-  const mt5Primary = new Set([...(String(env?.FEED_PRIMARY ?? "").trim().toLowerCase() === "mt5" ? MT5_PRIMARY_KEYS : []),
-    // TV-exit #3: under USDT_SOURCE "cmc" the USDT series is built from CoinMarketCap (src/cmc-usdt-series.mjs).
-    ...(String(env?.USDT_SOURCE ?? "").trim().toLowerCase() === "cmc" ? ["CRYPTOCAP:USDT|4h"] : []),
-    // TV-exit #13: under US10Y_SOURCE "fred" the 10-year yield is the daily `US10Y|1D` (src/us10y-series.mjs); the 4h
-    // series is frozen history.
-    ...(String(env?.US10Y_SOURCE ?? "").trim().toLowerCase() === "fred" ? ["TVC:US10Y|4h"] : [])]);
-  const planned = [];
-  SERIES.forEach((spec, index) => {
-    let plan;
-    // QB1 O3: a broker-built series is never asked of TradingView; TV-exit #2: nor, under FEED_PRIMARY "mt5", the
-    // series MT5 stands in for (src/mt5-fallback.mjs MT5_PRIMARY_KEYS).
-    if (spec.broker || mt5Primary.has(spec.key)) return;
-    if (spec.derived_from) {
-      // Derived locally unless its cache is empty or the cached source no longer reaches
-      // back to its first missing bar: then one native pull bootstraps or fills the gap.
-      const own = cached[index]?.candles || [];
-      const source = cached[sourceIndex(spec)]?.candles || [];
-      if (own.length && sourceCovers(own.at(-1), source, spec.seconds)) plan = null;
-      else plan = planRequest(spec, cached[index], nowSec);
-    } else {
-      plan = healPlan(spec, cached[index], nowSec, { budget: budgetPeek }) ?? (force && cached[index]?.candles?.length
-        ? { symbol: spec.symbol, interval: spec.interval, count: 5, bootstrap: false }
-        : planRequest(spec, cached[index], nowSec));
-    }
-    if (plan) planned.push({ spec, index, plan });
-  });
-  if (planned.length === 0) {
-    const derived = await deriveSeries(kv, cached, now, new Set());
-    return out({ status: "up_to_date", requested: 0, updated: [], derived }, cached);
-  }
-
-  // The gateway's quota cooldown holds: nothing is reserved or asked; the derived series still extend.
-  const cooldownUntil = await knownCooldownUntil(kv, now);
-  if (cooldownUntil) {
-    const derived = await deriveSeries(kv, cached, now, new Set());
-    return out({ status: "mcp_quota_cooldown_active", quota_cooldown_until: new Date(cooldownUntil).toISOString(), requested: 0, deferred: planned.length, updated: [], failed: [], derived }, cached);
-  }
-
-  const budget = await reserveBudget(kv, env, Math.min(perRun, planned.length), now);
-  const batch = planned.slice(0, budget.allowed);
-  if (batch.length === 0) return out({ status: "daily_budget_exhausted", requested: 0, updated: [], budget }, cached);
-
-  let results, gatewayError = null;
-  try {
-    results = await callGateway(env, batch.map((item) => item.plan));
-  } catch (error) {
-    gatewayError = error;
-    results = Array.isArray(error.partial) ? error.partial : [];
-  }
-  if (gatewayError) {
-    const code = asString(gatewayError.code);
-    const until = Date.parse(asString(gatewayError.quota_cooldown_until));
-    // Remember the cooldown until it ends, so the next runs neither reserve nor call.
-    if (Number.isFinite(until) && until > now) {
-      await kv.put(GATEWAY_COOLDOWN_KEY, JSON.stringify({ until: new Date(until).toISOString(), code, seen_at: new Date(now).toISOString() }), { expirationTtl: Math.max(60, Math.ceil((until - now) / 1000)) });
-    }
-    if (NO_PROVIDER_CALL.has(code) && results.length === 0) {
-      await releaseBudget(kv, batch.length, now, env);
-      budget.used = Math.max(0, budget.used - batch.length);
-      budget.released = batch.length;
-    }
-  }
-
-  const updated = [], failed = [];
-  for (const [i, item] of batch.entries()) {
-    const result = results[i];
-    const previous = cached[item.index];
-    if (!result?.ok) {
-      failed.push({ series: item.spec.key, error: asString(result?.error) || asString(gatewayError?.code) || "not_attempted" });
-      continue;
-    }
-    try {
-      const incoming = closedCandlesFromColumns(result.bars, item.spec, nowSec);
-      const candles = item.plan.bootstrap ? mergeCandles([], incoming, item.spec.retain) : mergeCandles(previous?.candles, incoming, item.spec.retain);
-      const fills = item.plan.bootstrap ? null : fillsAfterPull(previous, item.plan, item.spec, nowSec);
-      await writeSeries(kv, item.spec, {
-        series: item.spec.key, symbol: item.spec.symbol, interval: item.spec.interval, timeframe: item.spec.timeframe,
-        fetched_at: new Date(now).toISOString(), candle_count: candles.length,
-        volume_available: candles.length > 0 && candles.every((c) => c.volume !== null),
-        ...(fills ? { fills } : {}),
-        candles
-      });
-      updated.push({ series: item.spec.key, received: incoming.length, stored: candles.length, bootstrap: item.plan.bootstrap });
-    } catch (error) {
-      failed.push({ series: item.spec.key, error: asString(error?.code) || "invalid_ohlcv_payload" });
-    }
-  }
-  // Derived series are built after the native writes, from the refreshed sources. A
-  // series pulled natively in this run is not derived again in the same run.
-  const fresh = await Promise.all(SERIES.map((spec) => readSeries(kv, spec)));
-  const derived = await deriveSeries(kv, fresh, now, new Set(updated.map((u) => u.series)));
-  return out({
-    status: gatewayError ? asString(gatewayError.code) || "gateway_error" : failed.length ? "partial" : "ok",
-    quota_cooldown_until: gatewayError?.quota_cooldown_until || null,
-    requested: batch.length, deferred: planned.length - batch.length, updated, failed, derived, budget
-  }, fresh);
+  const derived = await deriveSeries(kv, cached, now, new Set());
+  return {
+    summary: { status: "up_to_date", requested: 0, updated: [], derived },
+    records: cached
+  };
 }
 
 /** Extends every derived series from its cached source; `records` takes the new records. Never calls the gateway. */
@@ -602,4 +407,4 @@ export async function buildBundle(env, now = Date.now(), known = null) {
   };
 }
 
-export const SERIES_INTERNALS = { SERIES_KEY_PREFIX, BUDGET_KEY_PREFIX, GATEWAY_COOLDOWN_KEY, dailyBudget };
+export const SERIES_INTERNALS = { SERIES_KEY_PREFIX, LAST_REFRESH_KEY };

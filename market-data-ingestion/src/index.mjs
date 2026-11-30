@@ -5,8 +5,8 @@ import { applyUs10y } from "./us10y-series.mjs";
 import { runBrokerShadow } from "./broker-shadow.mjs";
 import { runBrokerTrigger } from "./broker-trigger.mjs";
 import { calculateProphetR38Core } from "../../local-engines/prophet-r38/src/core.mjs";
-import { publishLocalComputation, publishM5LocalComputation, publishM15LocalComputation, publishHtfLocalComputation, publishHudSnapshots, republishRevisedH1, LAST_PUBLISH_KEY, LAST_HUD_PUBLISH_KEY } from "./local-publisher.mjs";
-import { SERIES, PROVIDER, LAST_REFRESH_KEY, refreshSeries, buildBundle, closedCandlesFromColumns, mergeCandles, planRequest, marketClosed, closureId, settleSeconds, SETTLE_SECONDS } from "./tradingview-source.mjs";
+import { publishLocalComputation, publishM5LocalComputation, publishM15LocalComputation, publishHtfLocalComputation, publishHudSnapshots, LAST_PUBLISH_KEY, LAST_HUD_PUBLISH_KEY } from "./local-publisher.mjs";
+import { SERIES, LAST_REFRESH_KEY, refreshSeries, buildBundle, closedCandlesFromColumns, mergeCandles, planRequest, marketClosed, closureId, settleSeconds, SETTLE_SECONDS } from "./tradingview-source.mjs";
 
 const JSON_HEADERS = {
   "content-type": "application/json; charset=utf-8",
@@ -145,9 +145,7 @@ const worker = {
         // Version provenance (owner 2026-11-15, P5): injected by the deploy workflow.
         commit: String(env.DEPLOY_COMMIT ?? "").slice(0, 12) || null,
         deployed_at: env.DEPLOYED_AT ?? null,
-        provider: PROVIDER,
-        gateway_configured: typeof env.TV_GATEWAY?.ohlcv === "function",
-        gateway_binding: Boolean(env.TV_GATEWAY),
+        provider: "mt5",
         pull_auth_configured: Boolean(asString(env.MARKET_DATA_INGEST_SECRET)),
         local_publisher_configured: typeof env.AI_WORKER?.submit === "function",
         cache_configured: Boolean(env.MARKET_DATA_CACHE),
@@ -379,14 +377,7 @@ const worker = {
       } catch (error) {
         console.error(JSON.stringify({ worker: WORKER_NAME, event: "local_computation_publish_failed", code: asString(error?.code) || "publish_failed" }));
       }
-      // A published H1 bar that TradingView revised later is rebuilt and published once more,
-      // so its parity comparison runs on the final bar (gap 1, owner decision 2026-11-06).
-      try {
-        const revised = await republishRevisedH1(env, { bundle: latestBundle });
-        if (revised.status === "revised") console.log(JSON.stringify({ worker: WORKER_NAME, event: "local_computation_republish_h1", candles: revised.candles.map((c) => ({ candle_key: c.candle_key, status: c.status, previous_bar: c.previous_bar, bar: c.bar })) }));
-      } catch (error) {
-        console.error(JSON.stringify({ worker: WORKER_NAME, event: "local_computation_republish_h1_failed", code: asString(error?.code) || "republish_failed" }));
-      }
+      // TV-exit #7: republishRevisedH1 (TradingView provisional H1 re-pull) retired.
       // C0 verified 5m lane: publish the 5m local records for parity (flag-gated).
       let m5Context = null;
       try {

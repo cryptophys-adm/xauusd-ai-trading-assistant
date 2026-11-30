@@ -110,17 +110,9 @@ export async function marketDataIssue(env, now = Date.now()) {
   const lastMs = Date.parse(last?.close_time ?? "");
   // No 5m series at all is no market-data lane (a preview, a test): nothing to watch.
   if (!Number.isFinite(lastMs) || now - lastMs <= MARKET_DATA_STALE_MS) return null;
-  // TV-exit #6: with MT5 as the primary feed the TradingView gateway is not why the bars stopped (the broker's are).
+  // TV-exit #7: TradingView gateway is retired; report broker feed staleness directly.
   let mt5Primary = false;
   try { mt5Primary = JSON.parse((await env.SIGNAL_CACHE?.get?.("market-data:v2:series:OANDA:XAUUSD|1m")) || "null")?.fallback?.primary === "mt5"; } catch { mt5Primary = false; }
-  let gw = null;
-  try { gw = !mt5Primary && typeof env?.NEWS_INGESTION?.gatewayStatus === "function" ? await env.NEWS_INGESTION.gatewayStatus() : null; } catch { gw = null; }
-  const until = Date.parse(gw?.cooldown_until ?? "");
-  const cause = Number.isFinite(until) && until > now
-    ? `; the TradingView gateway is paused until ${iso(until).slice(0, 16).replace("T", " ")} UTC (${gw.cooldown_reason === "provider_quota_exceeded" ? "the provider's quota is used up" : String(gw.cooldown_reason || "cooldown").replace(/_/g, " ")})`
-    : gw && gw.oauth_authorized === false ? "; the TradingView gateway is not authorized (OAuth)" : "";
-  // The MT5 fallback stalled too (2026-11-27): its broker's bars stopped (the terminal's account changed, the terminal is
-  // down), so it cannot cover the outage. Said only while the fallback runs and its last broker bar is itself stale.
   let broker = "";
   try {
     const fb = await fallbackLastBar(env);
@@ -131,16 +123,10 @@ export async function marketDataIssue(env, now = Date.now()) {
         : ` The MT5 fallback has no new broker bars either: the last${label ? ` ${label}` : ""} bar opened ${whenUtc(fb.last_ms, now)}.`;
     }
   } catch { broker = ""; }
-  // The gateway's own count of today's TradingView calls per caller (2026-11-11: nothing said who had spent
-  // the quota). Calls made outside this system on the same account are not in it.
-  const calls = gw?.calls_today && Number(gw.calls_today.total) > 0 ? gw.calls_today : null;
-  const spent = calls
-    ? ` This system made ${calls.total} TradingView calls today (${Object.entries(calls.by_caller || {}).sort((x, y) => y[1] - x[1]).map(([k, n]) => `${k.replace(/_/g, " ")} ${n}`).join(", ")}).`
-    : "";
   return {
     key: "market_data_stale", kind: "market_data_stale",
-    subject: `Market data stopped: the last XAUUSD 5m bar closed ${whenUtc(lastMs, now)}${cause}. Rooms, news and parity wait; the Decision Engine holds WAIT while its rooms are stale.${broker}${spent}`,
-    detail: { last_m5_close: iso(lastMs), gateway: gw ? { cooldown_until: gw.cooldown_until ?? null, cooldown_reason: gw.cooldown_reason ?? null, oauth_authorized: gw.oauth_authorized ?? null, calls_today: calls } : null }
+    subject: `Market data stopped: the last XAUUSD 5m bar closed ${whenUtc(lastMs, now)}. Rooms, news and parity wait; the Decision Engine holds WAIT while its rooms are stale.${broker}`,
+    detail: { last_m5_close: iso(lastMs), gateway: null }
   };
 }
 
@@ -347,15 +333,8 @@ export async function detectHealthIssues(env, now = Date.now()) {
   const db = env.DB;
   const out = [];
 
-  // 1. Retired in parity removal S5: the parity_revoked alert (trust is the frozen identity table since S2). An alert
-  // still open resolves at the next pass.
-
-  // 2. Local input bars that differ from TradingView's final bar (one alert per candle).
-  for (const r of await rows(db, "SELECT engine, candle_key, detail, compared_at FROM engine_parity_comparisons WHERE result = 'input_mismatch' AND compared_at >= ?", iso(now - 3 * HOUR))) {
-    let fields = [];
-    try { fields = [...new Set((JSON.parse(r.detail)?.mismatches || []).map((m) => m.field))]; } catch { fields = []; }
-    out.push({ key: `input_mismatch:${r.engine}:${r.candle_key}`, kind: "input_mismatch", one_shot: true, subject: `Local input bar differs from TradingView: ${engineLabel(r.engine)}, ${barOf(r.candle_key)} (${fields.join(", ") || "bar"}); waiting for the republish`, detail: { engine: r.engine, candle_key: r.candle_key, fields } });
-  }
+  // 1. Retired in parity removal S5: parity_revoked alert.
+  // 2. Retired in TV-exit #7: input_mismatch alert (TradingView input bar comparisons retired).
 
   // 3. The latest closed H1 bar is cached but has no local record (pipeline stalled).
   const h1 = (await seriesCandles(env, "OANDA:XAUUSD|1h")).filter((c) => Date.parse(c.close_time) <= now - 25 * 60_000).at(-1);

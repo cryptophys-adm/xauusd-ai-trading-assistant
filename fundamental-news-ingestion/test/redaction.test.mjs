@@ -20,25 +20,23 @@ test("RD-1 a bearer token, credential pairs, an email and a URL with its query n
   assert.equal(sanitizeRefusalText(text), sanitizeText(text, 300), "the O5 refusal log uses the same rules");
 });
 
-test("RD-2 the stored upstream diagnostic is redacted: a failing pull's summary carries no token", async () => {
+test("RD-2 logs and error diagnostics carry no raw secret", async () => {
   const src = (await import("node:fs")).readFileSync(new URL("../src/index.mjs", import.meta.url), "utf8");
   assert.doesNotMatch(src, /\\\\s/, "no doubled escapes left in a regex literal");
-  assert.match(src, /function redactDiagnosticText\(value\) \{\s*return sanitizeText\(value, 240\);/);
   assert.match(src, /error: error instanceof Error \? sanitizeText\(error\.message, 200\)/, "the scheduled catch logs a sanitized message");
   const consoleLines = src.split("\n").filter((l) => /console\.(log|warn|error|info|debug)\(/.test(l));
-  // TV-exit #4 (2026-11-28) added three: news_shadow_carry_over (status, count, a sanitized error), news_rss_run
-  // (counts) and news_rss_run_failed (a sanitized message).
-  assert.equal(consoleLines.length, 12, "the Worker's console lines, each reviewed in the PR");
+  // TV-exit #7: retired TradingView gateway and OAUTH_STORE carry-over logs removed; only news_dedupe_state_write_failed, news_rss_run, news_rss_run_failed remain.
+  assert.equal(consoleLines.length, 3, "the Worker's console lines, each reviewed in the PR");
 });
 
 test("RD-3 the public /health carries no free-text diagnostic: codes only, whatever the stored summary holds", async () => {
-  const { default: worker, publicLastPull } = mod;
+  const { default: worker, publicLastPull, NEWS_LAST_PULL_KEY } = mod;
   const map = new Map();
   const kv = { get: async (k) => map.get(k) ?? null, put: async (k, v) => { map.set(k, String(v)); }, delete: async (k) => { map.delete(k); }, list: async () => ({ keys: [] }) };
   const upstream = `upstream says: token=${fake("tk")} see https://mcp.example/x?y=1 owner@example.com`;
-  await kv.put("tv_mcp:last_scheduled_pull", JSON.stringify({ status: "error", checked_at: "2026-11-27T00:00:00.000Z", article_count: 0, symbols: ["OANDA:XAUUSD"], http_status: 502, failure_reason: "TradingView MCP get_news failed",
+  await kv.put(NEWS_LAST_PULL_KEY, JSON.stringify({ status: "error", checked_at: "2026-11-27T00:00:00.000Z", article_count: 0, symbols: ["OANDA:XAUUSD"], http_status: 502, failure_reason: "RSS pull failed",
     failure_diagnostic: { code: "upstream_error", upstream_error_code: -32000, upstream_error_message: upstream, response_shape: ["error"] } }));
-  const res = await worker.fetch(new Request("https://news.example.com/health"), { OAUTH_STORE: kv, TV_HEALTH_CACHE_SECONDS: "0" }, { waitUntil() {} });
+  const res = await worker.fetch(new Request("https://news.example.com/health"), { NEWS_SHADOW: kv, TV_HEALTH_CACHE_SECONDS: "0" }, { waitUntil() {} });
   const text = await res.text();
   const body = JSON.parse(text);
   assert.equal(body.last_scheduled_ingest.status, "error");
@@ -50,16 +48,15 @@ test("RD-3 the public /health carries no free-text diagnostic: codes only, whate
   assert.equal(publicLastPull({ status: "ok", failure_diagnostic: { code: "has a space" } }).failure_code, null, "a non-code value is dropped, not served");
 });
 
-test("RD-4 the gateway keeps its console logs but no invocation logs (they record /oauth/callback?code=...); error bodies are sanitized", async () => {
+test("RD-4 the worker keeps its console logs on for audit summaries with invocation logs off", async () => {
   const fs = await import("node:fs");
   const raw = fs.readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
   const config = JSON.parse(raw.replace(/^\s*\/\/.*$/gm, "").replace(/,(\s*[}\]])/g, "$1"));
   assert.equal(config.observability?.enabled, true);
   assert.equal(config.observability?.logs?.enabled, true);
   assert.equal(config.observability?.logs?.persist, true);
-  assert.equal(config.observability?.logs?.invocation_logs, false, "invocation logs would store request URLs, OAuth codes included");
+  assert.equal(config.observability?.logs?.invocation_logs, false);
   assert.deepEqual(config.triggers?.crons, ["4 * * * *"], "the cron is unchanged");
   const src = fs.readFileSync(new URL("../src/index.mjs", import.meta.url), "utf8");
   assert.doesNotMatch(src, /detail: error instanceof Error \? error\.message/, "every error body's detail goes through sanitizeText");
-  assert.equal([...src.matchAll(/detail: error instanceof Error \? sanitizeText\(error\.message, 300\)/g)].length, 7);
 });

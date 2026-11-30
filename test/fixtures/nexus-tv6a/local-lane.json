@@ -1,13 +1,7 @@
 {
   "worker": "xauusd-tradingview-pull-adapter",
   "checked_at": "2026-12-01T19:00:00.000Z",
-  "gateway_configured": false,
   "publisher_configured": false,
-  "budget": {
-    "date": "2026-12-01",
-    "used": 189,
-    "daily": 480
-  },
   "last_refresh": {
     "status": "ok",
     "checked_at": "2026-12-01T18:59:00.000Z"

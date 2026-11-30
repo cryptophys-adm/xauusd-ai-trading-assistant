@@ -13,7 +13,7 @@
   "ingestion_worker": {
     "worker": "xauusd-fundamental-news-ingestion",
     "status": "ok",
-    "role": "tradingview-mcp-gateway",
+    "role": "news-ingestion",
     "services": {
       "news": {
         "transport": "http+cron",
@@ -21,32 +21,17 @@
           "POST /pull"
         ],
         "cron": "4 * * * *"
-      },
-      "ohlcv": {
-        "transport": "rpc",
-        "entrypoint": "TvGateway",
-        "consumers": [
-          "xauusd-tradingview-pull-adapter"
-        ]
       }
     },
     "provider": "RSS/GDELT",
     "news_source": "rss",
-    "news_store": "oauth_store",
+    "news_store": "news_shadow",
     "symbols": [
       "OANDA:XAUUSD",
       "TVC:USOIL",
       "TVC:DXY"
     ],
     "ingest_auth_configured": true,
-    "oauth_configured": true,
-    "oauth_authorized": true,
-    "oauth_redirect_uri_configured": true,
-    "oauth_client_id_configured": true,
-    "oauth_store_configured": true,
-    "ohlcv_gateway": "rpc:TvGateway",
-    "provider_cooldown_until": null,
-    "provider_cooldown_reason": null,
     "last_scheduled_ingest": {
       "status": "ok",
       "checked_at": "2026-12-01T18:04:00.000Z",
@@ -66,175 +51,6 @@
       "failure_code": null,
       "upstream_error_code": null
     },
-    "provider_calls": {
-      "today": {
-        "date": "2026-12-01",
-        "total": 189,
-        "failed": 0,
-        "by_caller": {
-          "pull_adapter": {
-            "calls": 189,
-            "failed": 0,
-            "first_call_at": "2026-12-01T00:10:00.000Z",
-            "last_call_at": "2026-12-01T18:10:00.000Z",
-            "by_hour": [
-              9,
-              10,
-              11,
-              9,
-              10,
-              11,
-              9,
-              10,
-              11,
-              9,
-              10,
-              11,
-              9,
-              10,
-              11,
-              9,
-              10,
-              11,
-              9,
-              0,
-              0,
-              0,
-              0,
-              0
-            ]
-          }
-        },
-        "by_hour": [
-          9,
-          10,
-          11,
-          9,
-          10,
-          11,
-          9,
-          10,
-          11,
-          9,
-          10,
-          11,
-          9,
-          10,
-          11,
-          9,
-          10,
-          11,
-          9,
-          0,
-          0,
-          0,
-          0,
-          0
-        ],
-        "quota_exceeded_at": null,
-        "quota_exceeded_by": null
-      },
-      "yesterday": {
-        "date": "2026-11-30",
-        "total": 252,
-        "failed": 0,
-        "by_caller": {
-          "pull_adapter": {
-            "calls": 240,
-            "failed": 0,
-            "first_call_at": "2026-11-30T00:10:00.000Z",
-            "last_call_at": "2026-11-30T23:10:00.000Z",
-            "by_hour": [
-              10,
-              10,
-              10,
-              10,
-              10,
-              10,
-              10,
-              10,
-              10,
-              10,
-              10,
-              10,
-              10,
-              10,
-              10,
-              10,
-              10,
-              10,
-              10,
-              10,
-              10,
-              10,
-              10,
-              10
-            ]
-          },
-          "news_cron": {
-            "calls": 12,
-            "failed": 0,
-            "first_call_at": "2026-11-30T09:04:00.000Z",
-            "last_call_at": "2026-11-30T09:04:00.000Z",
-            "by_hour": [
-              0,
-              0,
-              0,
-              0,
-              0,
-              0,
-              0,
-              0,
-              0,
-              12,
-              0,
-              0,
-              0,
-              0,
-              0,
-              0,
-              0,
-              0,
-              0,
-              0,
-              0,
-              0,
-              0,
-              0
-            ]
-          }
-        },
-        "by_hour": [
-          10,
-          10,
-          10,
-          10,
-          10,
-          10,
-          10,
-          10,
-          10,
-          22,
-          10,
-          10,
-          10,
-          10,
-          10,
-          10,
-          10,
-          10,
-          10,
-          10,
-          10,
-          10,
-          10,
-          10
-        ],
-        "quota_exceeded_at": null,
-        "quota_exceeded_by": null
-      }
-    },
-    "provider_daily_limit": 500,
     "news_shadow": {
       "last": {
         "version": "cryptophys.news-shadow.v1",
@@ -399,32 +215,6 @@
         },
         "dupes": 0
       }
-    },
-    "chart_reserve": {
-      "blocked": false,
-      "total": 189,
-      "limit": 480,
-      "chart_per_hour": 10,
-      "chart_hours_left": 5,
-      "chart_need": 50,
-      "reserved": 0,
-      "wanted": 3,
-      "enabled": true
-    },
-    "account_budget": {
-      "limit": 500,
-      "margin": 20,
-      "cap": 480,
-      "total": 189,
-      "chart_today": 189,
-      "chart_per_hour": 10,
-      "chart_need": 50,
-      "calendar_left": 30,
-      "news_used": 0,
-      "news_cap": 60,
-      "news_room": 60,
-      "headroom": 211,
-      "enabled": true
     },
     "commit": null,
     "deployed_at": null

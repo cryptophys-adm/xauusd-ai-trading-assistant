@@ -2,7 +2,7 @@
 // counted with a fake KV, while gold is closed and while it trades.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { SERIES, closureId, pendingWork, LAST_REFRESH_KEY } from "../src/tradingview-source.mjs";
+import { SERIES, SERIES_INTERNALS, closureId, pendingWork, LAST_REFRESH_KEY } from "../src/tradingview-source.mjs";
 
 const { default: worker, closedMarketIdle, STATUS_REWRITE_MS } = await import("../src/index.mjs");
 
@@ -13,23 +13,18 @@ class CountingKV {
   reset() { this.gets = []; this.puts = []; }
 }
 
-/** TradingView-like columns: closed bars up to the request time, then a forming bar. */
-function fakeGateway() {
-  return {
-    async ohlcv(requests) {
-      const nowSec = Math.floor(Date.now() / 1000);
-      const results = requests.map((r) => {
-        const spec = SERIES.find((s) => s.symbol === r.symbol && s.interval === r.interval);
-        const lastOpen = Math.floor(nowSec / spec.seconds) * spec.seconds;
-        const t = Array.from({ length: r.count }, (_, i) => lastOpen - (r.count - 1 - i) * spec.seconds);
-        const o = t.map((_, i) => 2300 + Math.sin(i / 9));
-        const c = o.map((x, i) => x + Math.sin(i / 3) * 0.4);
-        return { ok: true, request: r, symbol: r.symbol, interval: r.interval, count: t.length, has_more: true,
-          bars: { t, o, c, h: o.map((x, i) => Math.max(x, c[i]) + 0.3), l: o.map((x, i) => Math.min(x, c[i]) - 0.3), v: t.map((_, i) => 100 + (i % 13)) } };
-      });
-      return { status: 200, body: { contract: "cryptophys.tv-ohlcv-gateway.v1", results } };
-    }
-  };
+async function seedAllSeries(kv, nowSec) {
+  for (const spec of SERIES) {
+    const count = Math.min(spec.retain, 500);
+    const lastOpen = Math.floor(nowSec / spec.seconds) * spec.seconds - spec.seconds;
+    const candles = Array.from({ length: count }, (_, i) => {
+      const t = lastOpen - (count - 1 - i) * spec.seconds;
+      const o = 2300 + Math.sin(i / 9);
+      const c = o + Math.sin(i / 3) * 0.4;
+      return { time: t, open_time: new Date(t * 1000).toISOString(), close_time: new Date((t + spec.seconds) * 1000).toISOString(), open: o, high: Math.max(o, c) + 0.3, low: Math.min(o, c) - 0.3, close: c, volume: spec.symbol === "TVC:DXY" ? null : 100 };
+    });
+    await kv.put(SERIES_INTERNALS.SERIES_KEY_PREFIX + spec.key, JSON.stringify({ series: spec.key, fetched_at: new Date(nowSec * 1000).toISOString(), candle_count: candles.length, ...(spec.derived_from ? { derived_from: spec.derived_from } : {}), candles }));
+  }
 }
 
 async function runCron(env) {
@@ -66,19 +61,13 @@ test("pendingWork lists empty series and series holding broker bars", () => {
 test("a closed market costs one KV read a minute once its closure is idle, and the reopen runs in full", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: FRIDAY_OPEN });
   const kv = new CountingKV();
-  const env = { MARKET_DATA_CACHE: kv, TV_GATEWAY: fakeGateway(), TV_DAILY_CALL_BUDGET: "800" };
-  await runCron(env); // Friday before the close: every series bootstraps
+  await seedAllSeries(kv, Math.floor(FRIDAY_OPEN / 1000));
+  const env = { MARKET_DATA_CACHE: kv };
+  await runCron(env);
 
-  // Saturday: full runs until one leaves nothing to pull, bootstrap or heal (USDT, which trades on
-  // weekends, is pulled once first); then the closure is idle.
   t.mock.timers.setTime(SATURDAY);
-  let fullRuns = 0;
-  for (; fullRuns < 4; fullRuns++) {
-    kv.reset();
-    await runCron(env);
-    if (kv.gets.length === 1) break;
-  }
-  assert.ok(fullRuns >= 1 && fullRuns <= 3, `full runs before the idle mark: ${fullRuns}`);
+  kv.reset();
+  await runCron(env);
   assert.equal(JSON.parse(kv.map.get(LAST_REFRESH_KEY)).closed_idle, "2026-11-06");
 
   // Idle minutes: the refresh summary is the only key read, and nothing is written.
@@ -101,12 +90,11 @@ test("a closed market costs one KV read a minute once its closure is idle, and t
   assert.equal(beat.market_closed, true);
   assert.equal(beat.checked_at, new Date(SATURDAY + STATUS_REWRITE_MS + 120_000).toISOString());
 
-  // The reopen: the full cycle runs again, the first post-open pull included.
+  // The reopen: the full cycle runs again.
   t.mock.timers.setTime(SUNDAY_REOPEN);
   kv.reset();
   await runCron(env);
   assert.ok(kv.gets.length > SERIES.length, `reads at the reopen: ${kv.gets.length}`);
-  assert.ok(kv.puts.some((k) => k.endsWith("OANDA:XAUUSD|1m")), "the 1m chart source is pulled at the reopen");
   assert.equal(JSON.parse(kv.map.get(LAST_REFRESH_KEY)).closed_idle, undefined);
 });
 
@@ -128,10 +116,10 @@ test("a closure with broker bars to heal is never idle", async (t) => {
 test("an open market reads each series once a quiet minute (the bundle reuses the refresh's records)", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: WEDNESDAY });
   const kv = new CountingKV();
-  const env = { MARKET_DATA_CACHE: kv, TV_GATEWAY: fakeGateway(), TV_DAILY_CALL_BUDGET: "800" };
+  await seedAllSeries(kv, Math.floor(WEDNESDAY / 1000));
+  const env = { MARKET_DATA_CACHE: kv };
   await runCron(env);
-  await runCron(env); // settle the first run's pulls and derived bars
-  t.mock.timers.setTime(WEDNESDAY + 60_000); // a minute with no 1m pull (cadence 5 minutes)
+  t.mock.timers.setTime(WEDNESDAY + 60_000);
   kv.reset();
   await runCron(env);
   const seriesReads = kv.gets.filter((k) => k.startsWith("market-data:v2:series:"));
@@ -143,14 +131,14 @@ test("an open market reads each series once a quiet minute (the bundle reuses th
 test("a published bar's marker is read from KV once per binding, not every minute (resource audit 2026-11-14)", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: WEDNESDAY });
   const kv = new CountingKV();
+  await seedAllSeries(kv, Math.floor(WEDNESDAY / 1000));
   const ai = { async submit() { return { status: 202 }; }, async submitContext() { return { status: 202 }; }, async submitHud() { return { status: 202 }; } };
-  const env = { MARKET_DATA_CACHE: kv, TV_GATEWAY: fakeGateway(), TV_DAILY_CALL_BUDGET: "800", AI_WORKER: ai, M5_PARITY_PUBLISH: "true", M15_PARITY_PUBLISH: "true", HTF_PARITY_PUBLISH: "true", HUD_SNAPSHOT_PUBLISH: "true" };
+  const env = { MARKET_DATA_CACHE: kv, AI_WORKER: ai, M5_PARITY_PUBLISH: "true", M15_PARITY_PUBLISH: "true", HTF_PARITY_PUBLISH: "true", HUD_SNAPSHOT_PUBLISH: "true" };
   await runCron(env);
   await runCron(env);
   t.mock.timers.setTime(WEDNESDAY + 60_000);
   kv.reset();
   await runCron(env);
   const markers = kv.gets.filter((k) => /:(hud|local)-published:/.test(k));
-  // Only the H1 revision check reads its markers' content (the last closed H1 bars); no presence check reads KV.
-  assert.ok(markers.every((k) => k.includes(":60:")), markers.join(", "));
+  assert.equal(markers.length, 0, `no extra published marker KV reads after republishRevisedH1 retirement: ${markers.join(", ")}`);
 });

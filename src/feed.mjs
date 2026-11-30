@@ -156,12 +156,11 @@ export function fallbackCause({ gw = null, pull = null, now = Date.now() } = {})
   return { code: "unknown", text: "TradingView sends no new bars", back_at: null };
 }
 
-/** The fallback's cause from the gateway and the pull adapter's last refresh. Never throws. */
+/** The fallback's cause from the pull adapter's last refresh (`NEWS_INGESTION.gatewayStatus` retired in TV-exit #7). Never throws. */
 export async function readFallbackCause(env, { now = Date.now() } = {}) {
-  let gw = null, pull = null;
-  try { gw = typeof env?.NEWS_INGESTION?.gatewayStatus === "function" ? await env.NEWS_INGESTION.gatewayStatus() : null; } catch { gw = null; }
+  let pull = null;
   try { pull = JSON.parse((await env?.SIGNAL_CACHE?.get?.(LAST_REFRESH_KEY)) || "null"); } catch { pull = null; }
-  return fallbackCause({ gw, pull, now });
+  return fallbackCause({ gw: null, pull, now });
 }
 
 /** Pure: "fxpro-mt5 demo GOLD" from a corpus source "mt5:fxpro-mt5 demo:GOLD"; null when unknown. */

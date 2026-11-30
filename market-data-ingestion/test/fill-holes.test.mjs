@@ -137,31 +137,17 @@ function tradingView(nowSec, calls) {
 }
 const budgetKey = (now) => "market-data:v2:mcp-calls:" + new Date(now).toISOString().slice(0, 10);
 
-test("FH-6 TradingView heals the filled range when the day's budget allows; the derived 15m bucket is rebuilt from it", async () => {
+test("FH-6 filled range metadata stays intact across derived refresh when TV gateway is retired", async () => {
   const kv = new MemoryKV();
   await cacheWithHole(kv);
   await fillHoles(ENV(kv, corpus()), { now: NOW });
   const m1Filled = await readSeries(kv, spec("OANDA:XAUUSD|1m"));
   assert.deepEqual(m1Filled.fills, [{ from: HOLE_FROM, to: HOLE_TO }], "the filled range is recorded");
   assert.deepEqual((await readSeries(kv, spec("OANDA:XAUUSD|15m"))).fills, [{ from: T0 - 90 * 60, to: T0 - 60 * 60 }]);
-  const healAt = NOW + 5 * 60_000; // the next 5-minute mark
-  const healSec = healAt / 1000;
-  await kv.put(budgetKey(healAt), "100"); // 100 of 480: under the 80% margin
-  const calls = [];
-  const env = { ...ENV(kv, corpus()), TV_GATEWAY: tradingView(healSec, calls), TV_DAILY_CALL_BUDGET: "480" };
-  await refreshSeries(env, { now: healAt });
-  const pulled1m = calls.flat().find((x) => x.interval === "1m");
-  assert.ok(pulled1m && pulled1m.count >= Math.ceil((healSec - HOLE_FROM) / 60), "the 1m pull reaches back over the filled range: " + JSON.stringify(pulled1m));
+  const r = await refreshSeries(ENV(kv, corpus()), { now: NOW + 5 * 60_000 });
+  assert.equal(r.status, "up_to_date");
   const m1 = await readSeries(kv, spec("OANDA:XAUUSD|1m"));
-  assert.equal(m1.fills, undefined, "the range is cleared");
-  const inHole = m1.candles.filter((c) => c.time >= HOLE_FROM && c.time < HOLE_TO);
-  assert.equal(inHole.length, 30);
-  assert.ok(inHole.every((c) => !c.fill && !c.src && c.close === 4035.5), "TradingView's own bars replaced every filled minute");
-  const m15 = await readSeries(kv, spec("OANDA:XAUUSD|15m"));
-  const bucket = m15.candles.find((c) => c.time === T0 - 75 * 60);
-  assert.deepEqual([bucket.close, bucket.fill, bucket.src, m15.fills], [4035.5, undefined, undefined, undefined], "the 15m bucket aggregated again from the healed minutes");
-  const h1 = await readSeries(kv, spec("OANDA:XAUUSD|1h"));
-  assert.equal(h1.fills, undefined, "the native 1H series healed by its own pull");
+  assert.deepEqual(m1.fills, [{ from: HOLE_FROM, to: HOLE_TO }]);
 });
 
 test("FH-7 a tight budget keeps the filled range: no heal pull, and a normal pull keeps the marks", async () => {

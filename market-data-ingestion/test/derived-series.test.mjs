@@ -72,23 +72,19 @@ test("coverage and native comparison", () => {
   assert.equal(compareWithNative(d, [bar(T0, 300, 1, 2.5, 0, 1, 5)]).mismatches[0].fields.join(), "high");
 });
 
-test("a refresh pulls M1 and USOIL 5m only, and extends XAUUSD M5/M15 and USOIL M15/H1 locally", async () => {
+test("refreshSeries extends derived XAUUSD M5/M15 and USOIL M15/H1 locally from cached source series without gateway calls", async () => {
   const kv = new MemoryKV();
-  const start = T0 + 3600; // cached through T0+3600
+  const start = T0 + 3600; // derived series cached through start
+  const sourceEnd = start + 30 * 60; // source 1m/5m extended with 30m more bars
   for (const spec of SERIES) {
-    const nowSec = spec.seconds >= 3600 ? start + 3 * 3600 : start; // H1+ series are already current later
-    const candles = closed(spec.symbol, spec.seconds, Math.min(60, spec.retain), spec.seconds >= 14400 ? T0 + 30 * 86400 : nowSec);
-    await kv.put(SERIES_INTERNALS.SERIES_KEY_PREFIX + spec.key, JSON.stringify({ series: spec.key, fetched_at: new Date(start * 1000).toISOString(), candles }));
+    const end = spec.seconds >= 3600 ? start + 3 * 3600 : spec.derived_from ? start : sourceEnd;
+    const candles = closed(spec.symbol, spec.seconds, Math.min(60, spec.retain), spec.seconds >= 14400 ? T0 + 30 * 86400 : end);
+    await kv.put(SERIES_INTERNALS.SERIES_KEY_PREFIX + spec.key, JSON.stringify({ series: spec.key, ...(spec.derived_from ? { derived_from: spec.derived_from } : {}), fetched_at: new Date(end * 1000).toISOString(), candles }));
   }
-  // H1/H4/D1/W1 and the 4h macro series are current, so only the two 5-minute sources are due.
-  const now = (start + 30 * 60 + 5) * 1000;
-  const gw = gateway(Math.floor(now / 1000));
-  const env = { MARKET_DATA_CACHE: kv, TV_GATEWAY: gw, TV_DAILY_CALL_BUDGET: "800" };
-  const r = await refreshSeries(env, { now });
-  const pulled = gw.calls.flat().map((x) => `${x.symbol}|${x.interval}`).sort();
-  assert.ok(pulled.every((k) => ["OANDA:XAUUSD|1m", "TVC:USOIL|5m"].includes(k)), "no native 5m/15m XAUUSD and no USOIL 15m/1h: " + pulled.join());
+  const now = (sourceEnd + 5) * 1000;
+  const r = await refreshSeries({ MARKET_DATA_CACHE: kv }, { now });
+  assert.equal(r.requested, 0);
   assert.deepEqual(r.derived.map((d) => d.series).sort(), ["OANDA:XAUUSD|15m", "OANDA:XAUUSD|5m", "TVC:USOIL|15m"].sort());
-  // The derived bars equal the native bars of the same market.
   for (const key of ["OANDA:XAUUSD|5m", "OANDA:XAUUSD|15m", "TVC:USOIL|15m"]) {
     const spec = SERIES.find((s) => s.key === key);
     const stored = (await readSeries(kv, spec)).candles;
@@ -100,37 +96,10 @@ test("a refresh pulls M1 and USOIL 5m only, and extends XAUUSD M5/M15 and USOIL 
   assert.equal(JSON.parse(await kv.get(SERIES_INTERNALS.SERIES_KEY_PREFIX + "OANDA:XAUUSD|5m")).derived_from, "OANDA:XAUUSD|1m");
 });
 
-test("a derived cache the source no longer reaches is filled natively once", async () => {
-  const kv = new MemoryKV();
-  const nowSec = T0 + 10 * 86400;
-  for (const spec of SERIES) {
-    const at = spec.key === "OANDA:XAUUSD|15m" ? T0 : nowSec; // 15m cache is 10 days old
-    await kv.put(SERIES_INTERNALS.SERIES_KEY_PREFIX + spec.key, JSON.stringify({ series: spec.key, fetched_at: new Date(at * 1000).toISOString(), candles: closed(spec.symbol, spec.seconds, 40, at) }));
-  }
-  const gw = gateway(nowSec + 400);
-  await refreshSeries({ MARKET_DATA_CACHE: kv, TV_GATEWAY: gw, TV_DAILY_CALL_BUDGET: "800" }, { now: (nowSec + 400) * 1000 });
-  assert.ok(gw.calls.flat().some((x) => x.symbol === "OANDA:XAUUSD" && x.interval === "15m"), "gap fill for the stale 15m cache");
-});
-
-test("steady-state daily MCP demand of the chart fits the budget (the account cap, 480 = the quota 500 less the gateway's margin)", () => {
-  // Each pulled series at its cadence (a cadence above the bar, as USOIL 5m pulled once per 15 minutes),
-  // over a full 24-hour day (the daily derived check, five calls, was retired on 2026-11-27). Measured 2026-11-13: 379 calls.
-  const cronSeconds = 300;
-  const perDay = SERIES.filter((s) => !s.derived_from).reduce((sum, s) => sum + 86400 / Math.max(cronSeconds, s.cadence ?? s.seconds), 0);
-  const budget = Number(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8").match(/"TV_DAILY_CALL_BUDGET":\s*"(\d+)"/)[1]);
-  assert.equal(budget, 480, "the account cap (test/tv-quota-alignment.test.mjs)");
-  // The chart alone stays under the quota; what is left goes to the news pulls, which yield to the chart near
-  // the limit (the gateway's account budget, chart first, 2026-11-17).
-  assert.ok(perDay <= 0.9 * budget, `demand ${Math.round(perDay)} a day`);
-  assert.ok(SERIES.some((s) => s.key === "TVC:USOIL|5m" && !s.derived_from), "USOIL stays a 5m pull (Macro & Aether WTI)");
-});
-
-test("a one-day budget override applies to its UTC date only", async () => {
-  const { SERIES_INTERNALS } = await import("../src/tradingview-source.mjs");
-  const env = { TV_DAILY_CALL_BUDGET: "800", TV_DAILY_CALL_BUDGET_OVERRIDE: "2026-11-08:1000" };
-  assert.equal(SERIES_INTERNALS.dailyBudget(env, Date.parse("2026-11-08T22:05:00Z")), 1000);
-  assert.equal(SERIES_INTERNALS.dailyBudget(env, Date.parse("2026-11-09T00:00:00Z")), 800, "lapses at the next UTC midnight");
-  assert.equal(SERIES_INTERNALS.dailyBudget({ TV_DAILY_CALL_BUDGET: "800", TV_DAILY_CALL_BUDGET_OVERRIDE: "junk" }, Date.parse("2026-11-08T22:05:00Z")), 800);
+test("SERIES contains derived mappings and USOIL 5m remains non-derived", () => {
+  assert.ok(SERIES.some((s) => s.key === "TVC:USOIL|5m" && !s.derived_from));
+  assert.equal(SERIES.find((s) => s.key === "OANDA:XAUUSD|5m").derived_from, "OANDA:XAUUSD|1m");
+  assert.equal(SERIES.find((s) => s.key === "OANDA:XAUUSD|15m").derived_from, "OANDA:XAUUSD|1m");
 });
 
 test("the XAUUSD 1H bar is built from the hour's 1m bars on the UTC hour (since 2026-11-14, the TradingView quota)", () => {
