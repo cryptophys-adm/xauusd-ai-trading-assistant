@@ -33,8 +33,8 @@
     // TV-exit #2 (owner 2026-11-28 "lanjutkan migrasi semua, lepas dari tradingview"; src/mt5-fallback.mjs feedPrimary):
     // "tradingview" as before; "shadow" publishes as before and counts TradingView's minutes against the corpus's
     // (KV market-data:v2:primary-shadow); "mt5" makes the broker's bars the primary feed. Shipped in "shadow"
-    // (orchestrator): "mt5" by a one-line PR after the reopen numbers, with the orchestrator's OK.
-    "FEED_PRIMARY": "shadow",
+    // (orchestrator); "mt5" by this one-line PR after the reopen numbers, with the orchestrator's OK.
+    "FEED_PRIMARY": "mt5",
     // TV-exit #3 (src/cmc-usdt-series.mjs): "cmc" builds CRYPTOCAP:USDT|4h from CoinMarketCap's hourly samples (the AI
     // Worker's src/cmc-usdt-shadow.mjs, CoinGecko when CoinMarketCap fails) and never asks TradingView for it;
     // "tradingview" as before. Live on merge (orchestrator 2026-11-28).
