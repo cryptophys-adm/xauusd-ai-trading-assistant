@@ -176,9 +176,6 @@ export async function pushWeightingReport(env, replay, { now = Date.now(), nexus
   if (!analytics && env?.DB) {
     try { analytics = await collectNexusAnalytics(env, { now }); } catch {}
   }
-  if (analytics && typeof env?.AETHER?.ingestNexusAnalytics === "function") {
-    try { await env.AETHER.ingestNexusAnalytics(analytics); } catch {}
-  }
 
   const report = weightingReport(replay, { now, nexusAnalytics: analytics });
   const { generated_at: _g, ...content } = report;
