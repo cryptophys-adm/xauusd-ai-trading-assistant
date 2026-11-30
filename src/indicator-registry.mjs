@@ -21,11 +21,13 @@ function scopeOf(engine, base) {
 /**
  * Lifecycle of one manifest:
  *   not_computed  the data is not computed locally;
+ *   dismantled    the agent was retired or dismantled (rooms: []);
  *   active        an engine (or library) approved by parity on H1, or a room agent that speaks;
  *   candidate     an engine whose H1 identity is not (or no longer) approved;
  */
 export function lifecycleOf(manifest, parity) {
   if (!manifest.computed) return "not_computed";
+  if (manifest.dismantled) return "dismantled";
   if (manifest.kind === "engine" || manifest.kind === "library") {
     return parity.some((p) => p.chart === "H1" && p.status === "approved") ? "active" : "candidate";
   }

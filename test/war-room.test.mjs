@@ -619,3 +619,41 @@ test("an agent promoted to the metric opening (owner 2026-11-19, Order Blocks) o
   await runWarRoomBar(e2, task());
   assert.ok(!ai2.calls.some((c) => /Answer with metric readings only/.test(c.request.messages[0].content)));
 });
+
+
+test("AU1B-1..4 warRoomMaxRebuttals bounds [0..8] and caps 15m rebuttals cleanly", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { warRoomMaxRebuttals } = await import("../src/war-room.mjs");
+  assert.equal(warRoomMaxRebuttals({}), 8);
+  assert.equal(warRoomMaxRebuttals({ WAR_ROOM_MAX_REBUTTALS: "4" }), 4);
+  assert.equal(warRoomMaxRebuttals({ WAR_ROOM_MAX_REBUTTALS: "0" }), 0);
+  assert.equal(warRoomMaxRebuttals({ WAR_ROOM_MAX_REBUTTALS: "12" }), 8, "clamped to max 8");
+  assert.equal(warRoomMaxRebuttals({ WAR_ROOM_MAX_REBUTTALS: "-2" }), 0, "clamped to min 0");
+  assert.equal(warRoomMaxRebuttals({ WAR_ROOM_MAX_REBUTTALS: "bad" }), 8);
+
+  const openings = [
+    { agent: "a", stance: "BUY", bias: "BULLISH", confidence: 0.9 },
+    { agent: "b", stance: "BUY", bias: "BULLISH", confidence: 0.7 },
+    { agent: "c", stance: "BUY", bias: "BULLISH", confidence: 0.5 },
+    { agent: "d", stance: "WAIT", bias: "BEARISH", confidence: 0.85 },
+    { agent: "e", stance: "WAIT", bias: "BEARISH", confidence: 0.6 },
+    { agent: "risk", stance: "WAIT", bias: "BEARISH", confidence: 0.8 }
+  ];
+  assert.deepEqual(selectRebutters(openings, "WAIT", 4, { bias: "BEARISH" }), ["a", "b", "d", "risk"], "top 2 dissenters + strongest defender + risk");
+
+  resetThreadSchemaCacheForTests();
+  const twoDissents = { stances: { kinetic_engine: "SELL", technical: "SELL" } };
+  const r8 = await runWarRoomBar(env(fakeAI(twoDissents)), task());
+  assert.equal(r8.rebuttals, 3, "default uncapped runs both dissenters + risk (3)");
+  resetThreadSchemaCacheForTests();
+  const r2 = await runWarRoomBar(env(fakeAI(twoDissents), { WAR_ROOM_MAX_REBUTTALS: "2" }), task());
+  assert.equal(r2.rebuttals, 2, "WAR_ROOM_MAX_REBUTTALS=2 caps runWarRoomBar rebuttals to 2");
+
+  resetThreadSchemaCacheForTests();
+  const e0 = env(fakeAI(twoDissents), { WAR_ROOM_MAX_REBUTTALS: "0" });
+  const r0 = await runWarRoomBar(e0, task());
+  assert.equal(r0.rebuttals, 0);
+
+  const cfg = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
+  assert.match(cfg, /"WAR_ROOM_MAX_REBUTTALS": "4"/);
+});

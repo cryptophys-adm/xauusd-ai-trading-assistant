@@ -46,7 +46,13 @@ export const TRUSTED_IDENTITIES = Object.freeze([
 export const UNTRUSTED_IDENTITIES = Object.freeze([
   Object.freeze({ engine: "mizan", source_hash: MIZAN.source_hash, implementation_hash: MIZAN.implementation_hash, reason: "trusted only through a trusted Prophet and GMI pair on the same chart" }),
   Object.freeze({ engine: "prophet_d1", source_hash: PROPHET_SOURCE, implementation_hash: "8ddfee0378b7abe3dc933e53ee5c967398cde31f660e5177714166dba4d969e6", reason: "candidate at the freeze" }),
-  Object.freeze({ engine: "gmi_d1", source_hash: GMI_SOURCE, implementation_hash: "9c7bcf5e582b4c1dcfd5d8b4abe72c1f189edad719190120184590f43fb77433", reason: "candidate at the freeze" })
+  Object.freeze({ engine: "gmi_d1", source_hash: GMI_SOURCE, implementation_hash: "9c7bcf5e582b4c1dcfd5d8b4abe72c1f189edad719190120184590f43fb77433", reason: "candidate at the freeze" }),
+  Object.freeze({
+    engine: "probe_mizan",
+    source_hash: "9bb614c889d44ed2e4e6f1bc4ca97d22a494a2ddf8c57e38083c94755d0b5ca5",
+    implementation_hash: "856605795fba4cb75215c6da288d61518a8f391d27b7316d2dd2465bee095e60",
+    reason: "B26/MZ1 candidate; witness votes before parity only while parity.mizan_before_parity is amended on"
+  })
   // S4 (2026-11-28) retired gmi_hud ("revoked at the freeze") and prophet_adopt ("parity groups only"): no producer
   // emits them any more.
 ]);

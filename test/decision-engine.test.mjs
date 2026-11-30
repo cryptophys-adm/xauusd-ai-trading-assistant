@@ -510,3 +510,47 @@ test("council confidence (owner 2026-11-17, fixes b and c): defined as its own j
   assert.match(decisionMessage({ stance: "SELL", bias: "BEARISH", confidence: 0.78, source: "council", bar_close: "2026-11-17T06:30:00.000Z", summary: "s" }), /council confidence 78%/);
   assert.equal(COUNCIL_CONFIDENCE_PROMPT, "v2", "recorded on each decision for the 7-day comparison");
 });
+
+
+test("AU1D-1..5 councilSkipBlockedEnabled skips decision_council cleanly only when both sides fail guardrails", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { councilSkipBlockedEnabled, COUNCIL_SKIP_REASON } = await import("../src/decision-engine.mjs");
+  assert.equal(councilSkipBlockedEnabled({}), false, "off by default");
+  assert.equal(councilSkipBlockedEnabled({ COUNCIL_SKIP_BLOCKED: "off" }), false);
+  assert.equal(councilSkipBlockedEnabled({ COUNCIL_SKIP_BLOCKED: "on" }), true);
+
+  // Loaded inputs with H1 and M15 stale so neither long nor short can pass guardrails (`fresh` fails).
+  const blockedLoaded = loadedOf({ global: { H1: { stale: true }, M15: { stale: true } } });
+  const aBlocked = assess(blockedLoaded, { now: NOW });
+  assert.deepEqual([aBlocked.guards.long.allowed, aBlocked.guards.short.allowed], [false, false]);
+
+  // AU1D-2: With COUNCIL_SKIP_BLOCKED="on" and neither side allowed -> 0 AI calls, WAIT, fallback_reason recorded.
+  resetDecisionSchemaCacheForTests();
+  const envOn = { DB: fakeD1(), SIGNAL_CACHE: kv(), AI: aiAnswering(BUY_ANSWER), COUNCIL_SKIP_BLOCKED: "on", MODEL_RATE_LIMIT_RETRY_MS: "0" };
+  const rSkip = await runDecisionEngine(envOn, { barClose: CLOSE, now: NOW, clock: () => NOW, loaded: blockedLoaded });
+  assert.equal(rSkip.status, "decided");
+  assert.equal(rSkip.stance, "WAIT");
+  assert.equal(envOn.AI.calls.length, 0, "0 AI calls when both sides blocked");
+  const storedSkip = await readLatestDecision(envOn);
+  assert.equal(storedSkip.stance, "WAIT");
+  assert.equal(storedSkip.trade, null);
+  assert.equal(storedSkip.fallback_reason, COUNCIL_SKIP_REASON);
+  assert.equal(rSkip.shadow_job, undefined, "no council shadow_job on skipped bars");
+
+  // AU1D-3: With COUNCIL_SKIP_BLOCKED="on" and long allowed -> calls council normally.
+  resetDecisionSchemaCacheForTests();
+  const envAllowed = { DB: fakeD1(), SIGNAL_CACHE: kv(), AI: aiAnswering(BUY_ANSWER), COUNCIL_SKIP_BLOCKED: "on", MODEL_RATE_LIMIT_RETRY_MS: "0" };
+  const rAllowed = await runDecisionEngine(envAllowed, { barClose: CLOSE, now: NOW, clock: () => NOW, loaded: loadedOf() });
+  assert.equal(rAllowed.stance, "BUY");
+  assert.equal(envAllowed.AI.calls.length, 1, "still calls council when a side is allowed");
+
+  // AU1D-4: With COUNCIL_SKIP_BLOCKED="off" and neither side allowed -> still calls council as before.
+  resetDecisionSchemaCacheForTests();
+  const envOff = { DB: fakeD1(), SIGNAL_CACHE: kv(), AI: aiAnswering({ ...BUY_ANSWER, stance: "WAIT", bias: "NEUTRAL", summary: "Decision WAIT, bias neutral." }), COUNCIL_SKIP_BLOCKED: "off", MODEL_RATE_LIMIT_RETRY_MS: "0" };
+  await runDecisionEngine(envOff, { barClose: CLOSE, now: NOW, clock: () => NOW, loaded: blockedLoaded });
+  assert.equal(envOff.AI.calls.length, 1);
+
+  // AU1D-5: wrangler.jsonc enables COUNCIL_SKIP_BLOCKED="on".
+  const cfg = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
+  assert.match(cfg, /"COUNCIL_SKIP_BLOCKED": "on"/);
+});

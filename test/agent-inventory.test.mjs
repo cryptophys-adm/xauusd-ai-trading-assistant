@@ -11,6 +11,8 @@ import { MACRO_AGENTS } from "../src/macro-room.mjs";
 import { hudAgentsIn } from "../src/hud-reading.mjs";
 import { HUD_PLATFORM_IDS } from "../src/platform-reports.mjs";
 import { organismDna } from "../src/organism.mjs";
+import { MANIFESTS } from "../src/indicator-manifests.mjs";
+import { STRATEGY_AGENTS } from "../src/strategy-agents.mjs";
 
 const DNA = JSON.parse(readFileSync(new URL("../organism.json", import.meta.url), "utf8"));
 const ai = DNA.organs.find((o) => o.service === "xauusd-ai-trading-assistant");
@@ -60,6 +62,19 @@ test("the inventory reads each agent's last message; the matrix sums live and sh
   const env = { DB: db, WAR_ROOM_ENABLED: "true", TF_THREADS_ENABLED: "true", MACRO_ROOM_ENABLED: "true", NEWS_THREADS_ENABLED: "true", NEWS_DAILY_ENABLED: "true" };
   const inv = await agentInventory(env, { now });
   assert.equal(inv.schema, INVENTORY_SCHEMA);
+  assert.equal(inv.count, 28);
+  assert.equal(inv.layers.room_seats.count, inv.agents.length);
+  assert.equal(inv.layers.manifests.count, MANIFESTS.length);
+  assert.equal(inv.layers.manifests.dismantled, 5);
+  assert.equal(inv.layers.manifests.active, MANIFESTS.length - 5);
+  for (const id of ["htf", "r37_funnel", "gabfx_price_action", "playbook_execution", "grid_bot_protocol"]) {
+    assert.equal(inv.layers.manifests.items.find((x) => x.id === id)?.status, "dismantled", id);
+  }
+  assert.equal(inv.layers.strategy_agents.count, STRATEGY_AGENTS.length);
+  assert.equal(inv.layers.strategy_agents.mode, "on");
+  for (const a of inv.layers.strategy_agents.items) {
+    assert.ok(["live", "shadow", "off"].includes(a.status), a.id);
+  }
   const by = Object.fromEntries(inv.agents.map((a) => [a.id, a]));
   assert.deepEqual([by.prophet.state, by.prophet.messages_7d, by.prophet.last_message_at], ["active", 1, "2026-11-13T20:00:00Z"]);
   assert.deepEqual([by.d1.state, by.d1.last_message_at], ["dormant", "2026-11-01T00:00:00Z"], "older than 7 days");

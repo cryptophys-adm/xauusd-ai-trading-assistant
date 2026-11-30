@@ -58,7 +58,7 @@ export function normalizeHash(value) {
   return HASH.test(hash) ? hash : null;
 }
 
-export const BASE_ENGINES = Object.freeze(["mizan", "prophet", "gmi", "prophet_hud", "gmi_adopt"]);
+export const BASE_ENGINES = Object.freeze(["mizan", "prophet", "gmi", "prophet_hud", "gmi_adopt", "probe_mizan"]);
 
 /** A HUD field group whose local and webhook fields share their names (null === null is equal). */
 function hudGroup(engine, source, fields) {
@@ -76,10 +76,10 @@ function hudGroup(engine, source, fields) {
  *   - kind "hud": a HUD group; only a HUD group may set nullEqual (null === null counts as equal).
  *   - kind "witness": requireFinite, a candle matches only when every field is a finite number on
  *     both sides; null (or any non-finite value) on both sides is incomplete, never a match.
- * A group is compared only for an engine whose records are ingested and observed (evidence-fusion
- * INGEST_ENGINES). None is today: S4 (2026-11-28) retired B11a's prophet_adopt records and their groups,
- * and gmi_adopt (B11b/c) is a base engine that is not ingested. probe_mizan is neither ingested nor a
- * base engine yet (B26), so its group has no identity (groupIdentityOf null).
+ * A group is compared for an engine whose records are ingested and observed (evidence-fusion
+ * INGEST_ENGINES). S4 (2026-11-28) retired B11a's prophet_adopt records and their groups, and
+ * gmi_adopt (B11b/c) is a base engine that is not ingested. probe_mizan (B26/MZ1) is registered
+ * and ingested on 15m so probe_mizan_witness can track 24-candle parity alongside.
  */
 export const PARITY_GROUPS = Object.freeze({
   // MZ1, the Mizan witness (owner 2026-11-23). Carried by the Mizan Probe's records (engine

@@ -15,6 +15,8 @@ import { MACRO_AGENTS } from "./macro-room.mjs";
 import { roleModels } from "./model-call.mjs";
 import { HUD_NAMES, hudAgentsIn } from "./hud-reading.mjs";
 import { HUD_PLATFORM_IDS } from "./platform-reports.mjs";
+import { MANIFESTS } from "./indicator-manifests.mjs";
+import { STRATEGY_AGENTS, agentStatuses, strategyAgentsMode } from "./strategy-agents.mjs";
 
 export const INVENTORY_SCHEMA = "xauusd-agents-inventory.v1";
 export const AI_LOGIC_SCHEMA = "xauusd-ai-logic.v1";
@@ -89,9 +91,36 @@ export function agentRoster(env = {}) {
   });
 }
 
+/** Pure: non-additive summary of the three distinct agent layers (room seats, indicator manifests, strategy agents). */
+export function inventoryLayers(env = {}, { roomSeatCount = null } = {}) {
+  const statuses = agentStatuses(env);
+  const manifests = MANIFESTS.map((x) => ({
+    id: x.id,
+    name: x.name,
+    kind: x.kind,
+    rooms: x.rooms,
+    status: x.dismantled ? "dismantled" : x.computed ? "active" : "not_computed",
+    ...(x.dismantled ? { dismantled_on: x.dismantled.on } : {})
+  }));
+  const dismantled = manifests.filter((x) => x.status === "dismantled").length;
+  const strategyAgents = STRATEGY_AGENTS.map((a) => ({
+    id: a.id,
+    label: a.label,
+    version: a.version,
+    status: statuses[a.id] ?? "shadow"
+  }));
+  return {
+    note: "These layers are distinct and non-additive (room seats, indicator/desk manifests, and deterministic strategy agents).",
+    room_seats: { count: roomSeatCount ?? agentRoster(env).length },
+    manifests: { count: manifests.length, active: manifests.length - dismantled, dismantled, items: manifests },
+    strategy_agents: { count: strategyAgents.length, mode: strategyAgentsMode(env), items: strategyAgents }
+  };
+}
+
 /** The inventory: the roster plus each agent's last message and 7-day count (one indexed read). */
 export async function agentInventory(env, { now = Date.now() } = {}) {
   const roster = agentRoster(env);
+  const layers = inventoryLayers(env, { roomSeatCount: roster.length });
   const since = new Date(now - DORMANT_AFTER_DAYS * DAY_MS).toISOString();
   let seen = new Map(), lastAny = new Map(), error = null;
   try {
@@ -109,7 +138,7 @@ export async function agentInventory(env, { now = Date.now() } = {}) {
     const last = r?.last ?? lastAny.get(a.id) ?? null;
     return { ...a, messages_7d: Number(r?.n ?? 0), last_message_at: last, state: !enabled ? "flag_off" : r ? "active" : "dormant" };
   });
-  return { schema: INVENTORY_SCHEMA, generated_at: new Date(now).toISOString(), count: agents.length, dormant_after_days: DORMANT_AFTER_DAYS, ...(error ? { error } : {}), agents };
+  return { schema: INVENTORY_SCHEMA, generated_at: new Date(now).toISOString(), count: agents.length, dormant_after_days: DORMANT_AFTER_DAYS, ...(error ? { error } : {}), layers, agents };
 }
 
 // ---------------------------------------------------------------- the AI logic matrix

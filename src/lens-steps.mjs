@@ -9,6 +9,7 @@ import {
   LENS_MODES, LENS_NAME, LENS_SWITCHES, lensKnobs, lensWeights, readLensState, recordLensReading, ensureLensReadingsSchema, lensReadingStatements, lensScore, lensFloorStep, lensReport, lensReportDraft, forbiddenReportKeys, floorHolds, LENS_FLOOR_KEY
 } from "./lens-policy.mjs";
 import { positioningNow, scorePositioning, cotFreshness, positioningLine, positioningLean, positioningPackFact } from "./positioning-lens.mjs";
+import { scoreMizanReadings, mizanFloorStep } from "./mizan-witness.mjs";
 import {
   LIQUIDITY_BASELINE_WEEKS, LIQUIDITY_STATE_KEY, LIQUIDITY_SPIKE_KEY, baselineKey, baselineIdentity, buildBaseline, finishBaseline, hourBaseline, eligibleMinutes,
   nyHourOfWeek, readBrokerBars, backfillBrokerBars, markBackfillRebuilt, SWEEP_SCORE_BARS_15M, liquidityFacts, detectSweeps, scoreSweep, atr15, readLiquidityState, ensureLiquiditySchema, BASELINE_MIN_BARS, liquidityLine,
@@ -352,9 +353,11 @@ export async function runLensStep(env, { now = Date.now(), notify = null } = {})
         try { out.hold_readings = await lensHoldStep(env, { now, mode }); } catch (e) { out.hold_readings = { status: "failed", error: String(e?.message ?? e).slice(0, 120) }; }
       }
       out.ledger_readings = await scoreLedgerReadings(env, { now, skip: levelReadings });
+      try { out.mizan_scoring = await scoreMizanReadings(env, { now }); } catch (e) { out.mizan_scoring = { status: "failed", error: String(e?.message ?? e).slice(0, 120) }; }
     }
   } catch (e) { out.positioning = { status: "failed", error: String(e?.message ?? e).slice(0, 160) }; }
   out.floor = await lensFloorStep(env, { now, notify, log: (action, detail) => omegaEvent(env.DB, now, action, detail) });
+  try { out.mizan_floor = await mizanFloorStep(env, { now, notify, log: (action, detail) => omegaEvent(env.DB, now, action, detail) }); } catch (e) { out.mizan_floor = { status: "failed", error: String(e?.message ?? e).slice(0, 120) }; }
   return out;
 }
 

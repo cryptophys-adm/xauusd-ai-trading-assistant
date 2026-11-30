@@ -5,11 +5,10 @@ export const WEBHOOK_EVIDENCE_CONTRACT_VERSION = "cryptophys.webhook-evidence.v1
 export const NEWS_ANALYSIS_CONTRACT_VERSION = "cryptophys.completed-news-analysis.v1";
 export const LOCAL_ENGINES = Object.freeze(["mizan", "prophet", "gmi"]);
 /**
- * The engines accepted at local_computation ingest: the decision lane only. S4 (2026-11-28) retired the
- * parity-only identities (the gmi_hud comparator and the B11 adoption records, HUD_ENGINES and ADOPT_ENGINES);
- * nothing read them, and a record of either is now refused (unsupported_engine).
+ * The engines accepted at local_computation ingest: the decision lane plus `probe_mizan` (B26/MZ1, 15m witness
+ * & parity group tracking). S4 (2026-11-28) retired the old `gmi_hud` and B11 adoption records.
  */
-export const INGEST_ENGINES = Object.freeze([...LOCAL_ENGINES]);
+export const INGEST_ENGINES = Object.freeze([...LOCAL_ENGINES, "probe_mizan"]);
 export const NEWS_MAX_AGE_MS = 75 * 60 * 1000;
 export const LOCAL_CALC_MAX_AGE_MS = 30 * 60 * 1000;
 // Provisional acceptance policy: must be reviewed against the deployed candle-time semantics before production.

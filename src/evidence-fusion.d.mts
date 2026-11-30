@@ -1,7 +1,8 @@
 export type LocalCalculationEngine = "mizan" | "prophet" | "gmi";
+export type IngestEngine = LocalCalculationEngine | "probe_mizan";
 export interface LocalCalculationPayload {
   schema_version: "cryptophys.local-calculation.v1";
-  engine: LocalCalculationEngine;
+  engine: IngestEngine;
   symbol: string;
   timeframe: string;
   candle_time: string;

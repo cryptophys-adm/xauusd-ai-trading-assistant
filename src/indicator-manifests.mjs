@@ -62,7 +62,7 @@ export const MANIFESTS = Object.freeze([
   m({ id: "h1", kind: "desk", name: "1H Desk", family: "timeframe desk", source: { indicator: "Prophet R38, Prophet R37, GMI v12.70 (1H records)" }, reference: "pine_ssot", identity: "prophet", rooms: ["H1"] }),
   m({ id: "h4", kind: "desk", name: "4H Desk", family: "timeframe desk", source: { indicator: "Prophet R38, Prophet R37, GMI v12.70 (4H records)" }, reference: "pine_ssot", identity: "prophet", rooms: ["H4"] }),
   m({ id: "d1", kind: "desk", name: "D1 Desk", family: "timeframe desk", source: { indicator: "Prophet R38, Prophet R37, GMI v12.70 (D1 records)" }, reference: "pine_ssot", identity: "prophet", rooms: ["D1"] }),
-  m({ id: "htf", kind: "desk", name: "Higher-Timeframe Desk", family: "higher timeframe", source: { indicator: "the next higher room's conclusion" }, rooms: ["M15", "H1", "H4"] }),
+  m({ id: "htf", kind: "desk", name: "Higher-Timeframe Desk", family: "higher timeframe", source: { indicator: "the next higher room's conclusion" }, dismantled: { on: "2026-11-09", why: "retired when M15, H1, H4 and D1 became independent rooms; kept only to name stored messages" }, rooms: [] }),
   m({ id: "news", kind: "desk", name: "News Analyst", family: "fundamentals", source: { indicator: "News Daily" }, rooms: ALL_ROOMS }),
   m({ id: "technical", kind: "desk", name: "Technical Analyst", family: "price action", source: { indicator: "closed candles of the room's chart" }, rooms: ALL_ROOMS }),
   m({ id: "risk", kind: "desk", name: "Risk Manager", family: "risk", source: { indicator: "volatility, confirmations, conflicts" }, rooms: ALL_ROOMS }),

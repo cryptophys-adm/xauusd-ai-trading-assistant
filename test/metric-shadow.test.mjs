@@ -166,14 +166,14 @@ test("retired 2026-11-19: METRIC_REBUTTAL off stops the rebuttals only; the open
   assert.equal((await runMetricRebuttals({ METRIC_REBUTTAL: "off" }, { rebutters: [{ agent: "risk", stance: "WAIT" }] })).status, "disabled");
 });
 
-test("production config (owner 2026-11-19; the note arm reopened 2026-11-24, KA1): the rebuttals and the arena are off; the note arm and the metric opening shadow are on", async () => {
+test("production config (AU1 e): the metric opening shadow, rebuttals and arena are off; the note arm and live order_blocks stay on", async () => {
   const { readFileSync } = await import("node:fs");
   const cfg = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
   assert.match(cfg, /"SHADOW_KNOWLEDGE_ENABLED": "true"/);
   assert.match(cfg, /biarkan system menilai dirinya sendiri/);
+  assert.match(cfg, /"METRIC_SHADOW": "off"/);
   assert.match(cfg, /"METRIC_REBUTTAL": "off"/);
   assert.match(cfg, /"MODEL_ARENA": "off"/);
-  assert.doesNotMatch(cfg, /"METRIC_SHADOW": "off"/);
 });
 
 test("promotion (owner 2026-11-19): Order Blocks opens live in metric form; the answer becomes a plain room opening", async () => {

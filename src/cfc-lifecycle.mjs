@@ -181,7 +181,7 @@ const proposalView = (p, ps) => p && ({
   decided_by: String(p.accepted_by ?? "").startsWith("council") ? "council" : "owner", decided_at: msIso(p.accepted_ms), updated_at: msIso(p.updated_ms), note: maskActor(p.note ?? null),
   // CFC-A2: the council's own pick, its rationale and the seat tally (null for the owner's pick).
   council_decision: parse(p.decision_json, null),
-  platform: ps ? { state: ps.state, at: ps.at ?? null, reason: ps.reason ?? null, close_code: ps.refs?.close_code ?? null, history: ps.history ?? [] } : null
+  platform: ps ? { state: ps.state, at: ps.at ?? null, reason: ps.reason ?? null, close_code: ps.refs?.close_code ?? null, ...(ps.refs?.assignee ? { assignee: ps.refs.assignee } : {}), ...(ps.refs?.expires_at ? { expires_at: ps.refs.expires_at } : {}), history: ps.history ?? [] } : null
 });
 
 /**
