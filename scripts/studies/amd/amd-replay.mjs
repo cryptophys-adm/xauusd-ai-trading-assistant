@@ -336,15 +336,18 @@ export async function evaluateAmdStudy({
       const cm = classifierMetrics(res);
       const trades = simulateCounterfactualTrades(isBars, res).map((t) => applyExecutionCosts(t, costModel));
       const tm = summarizeTradeR(trades);
+      // VAL1 (F, #729 review P1): summarizeTradeR's field is `expectancy_r`; `tm.expectancy` was undefined, so every
+      // objective was NaN, no value beat -Infinity and every "calibrated" parameter was its default. A non-finite
+      // objective now stops the study instead of passing silently.
       const objective = (cm.complete_amd_cycles * cm.mss_reach_rate) + (tm.expectancy_r * tm.count * 0.2) - (cm.false_sweep_rate * 2);
+      if (!Number.isFinite(objective)) throw new Error(`amd calibration: non-finite objective for ${key}=${val}`);
       if (objective > bestObjective) {
         bestObjective = objective;
         chosen = val;
       }
     }
     bestParams[key] = chosen;
-    // The best in-sample objective, kept so a non-finite score (the #729 review: `expectancy` for `expectancy_r`) shows.
-    paramLog.push({ param: key, default: AMD_DEFAULTS[key], calibrated: chosen, changed: chosen !== AMD_DEFAULTS[key], objective: r4(bestObjective) });
+    paramLog.push({ param: key, default: AMD_DEFAULTS[key], calibrated: chosen, changed: chosen !== AMD_DEFAULTS[key], best_objective: Math.round(bestObjective * 10000) / 10000 });
   }
 
   const evalSplit = async (splitBars, params, strategyId) => {

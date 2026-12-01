@@ -1920,7 +1920,9 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
     // MS2 (src/mode-shadow.mjs): the deterministic part of this decision for each mode not in force, with the same
     // witnesses and council answer; a mode that would trade writes its plans to mode_shadow_plans, after the live record
     // (which stays as it is). The mode selector's evidence only. MODE_SHADOW_EVIDENCE "off": nothing is computed or written.
-    if (modeShadowEvidence(env) === "on") {
+    // VAL1 (C): a skipped council (AU1 d, both live sides blocked) asked nothing, so there is no answer to replay in
+    // another mode; its bar writes no shadow rows (they would read as the council's silence, not its answer).
+    if (modeShadowEvidence(env) === "on" && !council?.skipped) {
       try {
         const rooms = {};
         for (const m of TRADING_MODES_LIST) {
