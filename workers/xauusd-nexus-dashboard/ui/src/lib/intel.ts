@@ -65,6 +65,18 @@ export const ORB_READS = {
 } as const;
 export type OrbRead = keyof typeof ORB_READS;
 
+/**
+ * xauusd-707 PR 4: AMD Structure page reads (GET only): /api/amd (60 s), /api/strategy-agents (120 s),
+ * /api/engine/decision (60 s), and the feed's 15m candles (CHART_READ, 60 s).
+ */
+export const AMD_READS = {
+  amd: { path: "/api/amd", everyMs: 60_000, chart: false },
+  agents: { path: "/api/strategy-agents", everyMs: 120_000, chart: false },
+  decision: { path: "/api/engine/decision", everyMs: 60_000, chart: false },
+  candles: { path: "/api/ohlcv?timeframe=M15&limit=160", everyMs: 60_000, chart: true }
+} as const;
+export type AmdRead = keyof typeof AMD_READS;
+
 /** The allow-list's paths. */
 export const allowedPaths = (reads: Record<string, { path: string }>): string[] => Object.values(reads).map((r) => r.path);
 

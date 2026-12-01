@@ -1,0 +1,132 @@
+{
+  "status": "ok",
+  "schema": "cryptophys.amd-view.v1",
+  "mode": "record",
+  "scale": {
+    "prices": "feed",
+    "symbol": "OANDA:XAUUSD"
+  },
+  "provenance": {
+    "bars": "feed_m15_closed",
+    "corroboration": "lens_b_non_pricing"
+  },
+  "price": 2653.6,
+  "atr_h1": 8,
+  "atr_m15": 4,
+  "bar_close": "2026-11-16T10:45:00.000Z",
+  "bars_window": {
+    "acc_start_ms": 1794808800000,
+    "acc_end_ms": 1794843900000,
+    "sweep_ms": 1794844800000,
+    "mss_ms": 1794845700000,
+    "fvg_ms": 1794846600000,
+    "last_bar_ms": 1794846600000
+  },
+  "analysis": {
+    "schema": "cryptophys.amd-phase.v1",
+    "state": "DISTRIBUTION",
+    "direction": 1,
+    "score": 0.85,
+    "accumulation": {
+      "start_idx": 0,
+      "end_idx": 39,
+      "acc_high": 2652.3,
+      "acc_low": 2647.7,
+      "acc_mid": 2650,
+      "range_width_atr": 0.575,
+      "compression_er": 0.04,
+      "touches_top": 19,
+      "touches_bottom": 19
+    },
+    "manipulation": {
+      "extreme_price": 2645.5,
+      "sweep_idx": 40,
+      "reclaim_idx": 40,
+      "sweep_depth_atr": 0.55,
+      "reclaimed": true
+    },
+    "distribution": {
+      "mss_confirmed": true,
+      "mss_idx": 41,
+      "mss_level": 2652.3,
+      "displacement_atr": 0.95,
+      "fvg_box": {
+        "low": 2649.2,
+        "high": 2650.5,
+        "height_atr": 0.325,
+        "idx": 42
+      },
+      "draw_target": 2652.3
+    },
+    "pillars": {
+      "accumulation": 0.2,
+      "manipulation": 0.2,
+      "displacement_fvg": 0.2,
+      "mss": 0.2,
+      "htf_corroboration": 0.05
+    }
+  },
+  "reading": {
+    "schema": "cryptophys.amd-phase.v1",
+    "state": "DISTRIBUTION",
+    "direction": 1,
+    "direction_label": "BULLISH",
+    "score": 0.85,
+    "range_width_atr": 0.575,
+    "compression_er": 0.04,
+    "sweep_depth_atr": 0.55,
+    "reclaimed": true,
+    "mss_confirmed": true,
+    "displacement_atr": 0.95,
+    "fvg_height_atr": 0.325,
+    "pillars": {
+      "accumulation": 0.2,
+      "manipulation": 0.2,
+      "displacement_fvg": 0.2,
+      "mss": 0.2,
+      "htf_corroboration": 0.05
+    }
+  },
+  "decision": {
+    "decision_key": "OANDA:XAUUSD:15:1794846600000",
+    "bar_close": "2026-11-16T10:45:00.000Z",
+    "amd": {
+      "schema": "cryptophys.amd-phase.v1",
+      "state": "DISTRIBUTION",
+      "direction": 1,
+      "direction_label": "BULLISH",
+      "score": 0.85
+    }
+  },
+  "plans": {
+    "long": {
+      "entry": 2649.85,
+      "stop": 2644.7,
+      "tp1": 2662.3,
+      "tp2": 2667.45,
+      "rrr": 2.42,
+      "entry_type": "limit",
+      "role": "shadow",
+      "picked": false
+    },
+    "short": null
+  },
+  "record": {
+    "setups": 12,
+    "mean_r": 0.42,
+    "fill_rate": 0.75,
+    "target_rate": 0.5
+  },
+  "recent": [
+    {
+      "side": "long",
+      "opened_at": "2026-11-16T10:45:00.000Z",
+      "entry_type": "limit",
+      "status": "resolved",
+      "exit": "tp1",
+      "r": 1.6,
+      "filled": true,
+      "arm": "control"
+    }
+  ]
+}

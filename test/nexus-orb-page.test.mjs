@@ -55,7 +55,7 @@ test("OR1 NAV and PAGES: Opening range at /#/orb, key orb, icon Sunrise; the fin
   const shell = src("components/AppShell.tsx");
   const intel = shell.slice(shell.indexOf('{ title: "Intelligence"'), shell.indexOf('{ title: "Settings"'));
   assert.deepEqual([...intel.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]),
-    ["Aether", "Model & Learning", "Strategy agents", "Opening range", "Chart patterns", "Liquidity", "Zones", "Neuron allocation", "Decision audit", "Alerts"]);
+    ["Aether", "Model & Learning", "Strategy agents", "Opening range", "Chart patterns", "Liquidity", "Zones", "AMD structure", "Neuron allocation", "Decision audit", "Alerts"]);
   assert.match(intel, /\{ label: "Opening range", href: "\/#\/orb", key: "orb", icon: Sunrise \}/);
   assert.match(shell, /import \{[^}]*\bSunrise\b[^}]*\} from "lucide-react";/);
   const app = src("App.tsx");
