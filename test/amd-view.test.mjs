@@ -156,3 +156,25 @@ test("AMD engine path (#732 follow-up): assess() scores the HTF & corroboration 
   const view = await readAmdView({ AMD_MODE: "record", DB: d1(), SIGNAL_CACHE: store }, { now: at, strategy: { price: 2653.6, atr_h1: 8, direction: "LONG" } });
   assert.equal(view.analysis.pillars.htf_corroboration, withSweep.pillars.htf_corroboration);
 });
+
+test("AMD engine path (#732 follow-up): the AMD pillar now scoring changes no guard, plan, entry, stop or target", async () => {
+  const de = await import("../src/decision-engine.mjs");
+  const candles = buildDistributionSeries();
+  const at = Date.parse(candles.at(-1).close_time) + 1_000;
+  const zones = [{ low: 2640, high: 2642, price: 2641, candidate: true, label: "S1" }, { low: 2670, high: 2674, price: 2672, candidate: true, label: "R1" }];
+  const loaded = (liquidityState) => ({
+    inputs: { calendar: { events: [] }, amdBars: candles, m15Bars: candles },
+    strategy: { decision: "WAIT", state: "SETUP_READY", direction: "LONG", confidence: 0.6, alignment: 0.5, price: 2653.6, atr_h1: 8, key_levels: { zones }, plan: { at_level: true } },
+    global: { timeframes: [] }, correlations: null, regime: "normal-trending",
+    liquidity: { state: liquidityState, knobs: { enabled: false } }
+  });
+  const fresh = { at_ms: at - 60_000, facts: { sweep: { side: "sell", age_min: 5, vol_pctl: 95, reclaimed: true } } };
+  // amd_distribution is a shadow agent (not in STRATEGY_AGENTS_LIVE): its plan is recorded, never picked
+  const strip = (a) => JSON.parse(JSON.stringify(a.guards, (k, v) => (k === "amd_distribution" ? undefined : v)));
+  const scored = de.assess(loaded(fresh), { now: at, env: { AMD_MODE: "record" } });
+  const unscored = de.assess(loaded(null), { now: at, env: { AMD_MODE: "record" } });
+  const off = de.assess(loaded(fresh), { now: at, env: { AMD_MODE: "off" } });
+  assert.ok(scored.amd.pillars.htf_corroboration > unscored.amd.pillars.htf_corroboration);
+  assert.deepEqual(strip(scored), strip(unscored), "the same guards, plans, entries, stops and targets");
+  assert.deepEqual(strip(scored), strip(off), "and the same as with AMD off");
+});
