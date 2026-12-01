@@ -108,6 +108,12 @@ test("AMD View (#732 review, P2): the analyzer gets the HTF bias and Lens B / GM
   assert.equal(amdInputsOf({ liquidityState: { ...fresh, at_ms: now - 16 * 60_000 }, now }).corroboration.lens_b_sweep, false, "a stale lens state");
   assert.equal(amdInputsOf({ liquidityState: { ...fresh, facts: { sweep: { ...fresh.facts.sweep, age_min: 16 } } }, now }).corroboration.lens_b_sweep, false, "a sweep older than 15 minutes");
   assert.equal(amdInputsOf({ liquidityState: { ...fresh, facts: { sweep: { ...fresh.facts.sweep, reclaimed: false } } }, now }).corroboration.lens_b_sweep, false, "not reclaimed");
+  // the sweep's age at read time is its stored age plus the state's age (the orchestrator's review of #745)
+  const aged = (stateMin, sweepMin) => amdInputsOf({ liquidityState: { at_ms: now - stateMin * 60_000, facts: { sweep: { side: "sell", age_min: sweepMin, reclaimed: true } } }, now }).corroboration.lens_b_sweep;
+  assert.equal(aged(14, 14), false, "a 14-minute sweep in a 14-minute-old state is 28 minutes old");
+  assert.equal(aged(1, 10), true, "11 minutes old");
+  assert.equal(aged(5, 10), true, "15 minutes: still in");
+  assert.equal(aged(6, 10), false, "16 minutes: out");
 
   // the view: the same bars, with and without the stored inputs; the pillar moves only with them
   const viewWith = async (extra) => {

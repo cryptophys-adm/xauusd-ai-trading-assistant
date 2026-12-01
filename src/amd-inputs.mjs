@@ -10,7 +10,7 @@ const finite = (v) => typeof v === "number" && Number.isFinite(v);
  * 0; the engine read `loaded.liquidity.sweeps`, a key the stored state never has, so its lens_b_sweep was always false).
  * The bias is the strategy's direction ("LONG" / "SHORT", or a signed number). The corroboration is read from the stored state:
  * - `lens_b_sweep`: lens B's state (KV liquidity:state:v1) is fresh and holds a reclaimed sweep at most
- *   SWEEP_WITH_MAX_AGE_MIN old;
+ *   SWEEP_WITH_MAX_AGE_MIN old at read time (its stored age plus the time since the state was written);
  * - `gmi_absorption`: the latest 15m HUD's kinetic_engine fp_status reads ABSORPTION, SQUEEZE or WALL, as the engine.
  * Pure. No price.
  */
@@ -23,7 +23,10 @@ export function amdInputsOf({ strategy = null, liquidityState = null, m15Snapsho
   const at = Number(liquidityState?.at_ms);
   const sweep = liquidityState?.facts?.sweep ?? null;
   const lensFresh = Number.isFinite(at) && now - at >= 0 && now - at <= LIQUIDITY_STATE_FRESH_MS;
-  const lens_b_sweep = Boolean(lensFresh && sweep?.reclaimed === true && finite(sweep.age_min) && sweep.age_min <= SWEEP_WITH_MAX_AGE_MIN);
+  // The sweep's age now: `age_min` is its age when lens B wrote the state (`at_ms`), so the time since is added, the
+  // same reading as liquidityFields' liquidity_sweep_age_min (src/liquidity-lens.mjs).
+  const ageNow = finite(sweep?.age_min) && Number.isFinite(at) ? sweep.age_min + Math.round((now - at) / 60_000) : null;
+  const lens_b_sweep = Boolean(lensFresh && sweep?.reclaimed === true && ageNow != null && ageNow <= SWEEP_WITH_MAX_AGE_MIN);
   const gmi_absorption = /ABSORPTION|SQUEEZE|WALL/i.test(String(m15Snapshot?.huds?.kinetic_engine?.fields?.fp_status ?? ""));
   return { htfBias, corroboration: { lens_b_sweep, gmi_absorption } };
 }
