@@ -35,8 +35,8 @@ export function PriorityQueueView({ data, loading = false, error = null }: { dat
           ) : open.map((a, i) => {
             const label = alertLabel(a?.kind);
             return (
-              <div key={a?.alert_key ?? i} className="glass-inner flex items-start gap-2.5 px-3 py-2 text-slate-200" data-kind={typeof a?.kind === "string" ? a.kind : ""} data-tone={alertTone(a?.kind)}>
-                <span className="mt-1.5"><Dot tone={alertTone(a?.kind)} pulse /></span>
+              <div key={a?.alert_key ?? i} className="glass-inner flex items-start gap-2.5 px-3 py-2 text-slate-200" data-kind={typeof a?.kind === "string" ? a.kind : ""} data-tone={alertTone(a?.kind, a?.severity)}>
+                <span className="mt-1.5"><Dot tone={alertTone(a?.kind, a?.severity)} pulse /></span>
                 <span className="min-w-0 flex-1">
                   {label ? <span className="mb-0.5 block text-[10.5px] text-late">{label}</span> : null}
                   {a?.subject ?? "—"}
