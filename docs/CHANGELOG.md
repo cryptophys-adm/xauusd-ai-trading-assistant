@@ -6,13 +6,17 @@ what changed and when, by merge commit and PR.
 
 ## 2026-12-01
 - fix(study): the AMD calibration study scores each in-sample candidate with `summarizeTradeR`'s `expectancy_r`, not the missing `expectancy` (the #729 review, P1). Before, the objective was NaN, no candidate ever beat it, and every parameter stayed at its default. The parameter log now carries each parameter's best objective, and `test/amd-study.test.mjs` asserts it is finite. Offline only: nothing in `src/` and no AMD default changes; `AMD_MODE` stays `record`.
-  - **Rerun on real bars**, read-only: the AI Worker's `ledger_bars_1m` (D1 SELECT, 2026-11-17 to 2026-12-01), aggregated to 859 M15 and 214 H1 bars; IS 515, OOS 344.
-  - **Chosen on IS** (changed from the defaults): `accMinBars` 6, `accMaxBars` 24, `rangeWidthMinAtr` 0.25, `sweepMinAtr` 0.10, `reclaimMaxBars` 8, `displacementBodyAtr` 0.55, `fvgMinAtr` 0.10.
-  - **OOS:**
-    - calibrated: 8 trades, +1.06R, expectancy +0.13R, PF 1.45 (+0.92R at 2x costs);
-    - defaults: 5 trades, -0.04R;
-    - the `sweep_reversal` benchmark: 22 trades, +9.98R, expectancy +0.45R, PF 2.06.
-  - **Not enough evidence to change `AMD_DEFAULTS`:** the sample is about two weeks and 8 OOS trades. `complete_amd_cycles` and `accumulation_rate` are 0 in every split, so the objective's cycle term never contributes.
+  - **Rerun on real bars**, read-only, on two data sets.
+    - **Set A, the main one.** The pull adapter's M15 series in KV (`market-data:v2:series:OANDA:XAUUSD|15m` and `|1h`, GETs): 2000 M15 bars from 2026-10-30 to 2026-12-01 and 1000 H1 bars. IS 1200, OOS 800.
+      - Chosen on IS: `accMinBars` 6, `accMaxBars` 24, `rangeWidthMinAtr` 0.25, `rangeWidthMaxAtr` 1.50, `maxCompressionEr` 0.30, `sweepMinAtr` 0.10, `reclaimMaxBars` 8, `displacementBodyAtr` 0.55, `fvgMinAtr` 0.10.
+      - IS: 37 trades, +7.04R, expectancy +0.19R, PF 1.52.
+      - OOS, calibrated: 22 trades, -1.94R, expectancy -0.09R, PF 0.80 (-2.27R at 2x costs).
+      - OOS, defaults: 16 trades, -0.94R, PF 0.84.
+      - OOS, the `sweep_reversal` benchmark: 66 trades, +7.86R, PF 1.20.
+    - **Set B.** The AI Worker's `ledger_bars_1m` (D1 SELECT, 2026-11-17 to 2026-12-01), aggregated to 859 M15 and 214 H1 bars.
+      - OOS: calibrated 8 trades, +1.06R; defaults 5 trades, -0.04R; `sweep_reversal` 22 trades, +9.98R.
+  - **`AMD_DEFAULTS` stay.** The calibration overfits: it wins in-sample and does worse than the defaults out of sample on the larger set. AMD trails `sweep_reversal` out of sample on both sets.
+  - `complete_amd_cycles` and `accumulation_rate` are 0 in every split, so the objective's cycle term never contributes. That is the analyzer's question, not this fix's.
 
 ## 2026-11-28
 - ci(nexus): the deploy smoke also checks the health alerts' severity (TX-fix1 follow-up): under the CI token every `GET /api/health/alerts` row, open or resolved in 24 h, carries `severity` fault or late matching the server's `FAULT_ALERT_KINDS` (pinned equal by TV6A-10); it logs kind and severity counts only; without the token, the Access login redirect.
