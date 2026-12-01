@@ -89,8 +89,12 @@ async function latestExecutor(db) {
 const shortNow = (now) => Math.floor(now / 1000).toString(36);
 const audit = (db, now, actor, action, detail) =>
   db.prepare("INSERT INTO omega_events (ms, actor, action, detail) VALUES (?, ?, ?, ?)").bind(now, String(actor || "owner").slice(0, 120), action, JSON.stringify(detail)).run();
-const queue = (db, now, intent) =>
-  db.prepare("INSERT OR IGNORE INTO omega_intents (id, kind, payload, status, created_ms, updated_ms) VALUES (?, ?, ?, 'pending', ?, ?)").bind(intent.id, intent.kind, JSON.stringify(intent), now, now).run();
+const queue = (db, now, intent) => {
+  if (intent?.kind === "open" || intent?.kind === "place_limit") {
+    throw new Error(`HITL cannot queue entry intent directly (${intent.kind}): Plan-First validation applies`);
+  }
+  return db.prepare("INSERT OR IGNORE INTO omega_intents (id, kind, payload, status, created_ms, updated_ms) VALUES (?, ?, ?, 'pending', ?, ?)").bind(intent.id, intent.kind, JSON.stringify(intent), now, now).run();
+};
 
 /** The owner's edit of a position's stop and target, or of a pending order: one "manual:" intent, audited. */
 export async function ownerModify(env, { target = "position", ticket, sl = null, tp = null, price = null, actor = "owner" } = {}, { now = Date.now(), executor: exIn } = {}) {
