@@ -118,3 +118,22 @@ test("amd_distribution_15r (owner 2026-12-01): amd_distribution's plan only when
   assert.equal(p(v, mid), null, "the variant needs 1.5R");
   assert.equal(p(v, ctxFor(null)), null, "no draw target: no plan");
 });
+
+test("amd_distribution_15r: recorded under strategy_plans and never picked; its resolved setups make its own learning record", async () => {
+  const de = await import("../src/decision-engine.mjs");
+  const { agentRecords, CONTROL_ARM } = await import("../src/plan-learning.mjs");
+  const statuses = agentStatuses({ AMD_MODE: "record" });
+  assert.equal(statuses.amd_distribution_15r, "shadow", "the default env");
+  const accBars = buildAccumulationBars(40, 2650);
+  const distBars = [...accBars, bar(40, 2649.0, 2649.2, 2645.5, 2648.8), bar(41, 2649.0, 2653.0, 2649.0, 2652.8), bar(42, 2652.8, 2654.0, 2650.5, 2653.6)];
+  const amd = analyzeAmd(distBars, { atr15: 4.0, atr1h: 8.0, htfBias: "BULLISH", corroboration: { gmi_absorption: true } });
+  const ctx = agentContext({ strategy: { price: 2651.0, atr_h1: 8.0, key_levels: { zones: [{ low: 2670, high: 2674, label: "R2", major: true }] } }, bars: distBars, amd: { ...amd, distribution: { ...amd.distribution, draw_target: 2700 } } });
+  const guards = { long: { plans: agentPlans(1, ctx, statuses) }, short: { plans: {} } };
+  const recorded = de.strategyPlansOf(guards);
+  assert.equal(recorded.long.amd_distribution_15r.status, "shadow", "recorded under strategy_plans");
+  assert.ok(!de.liveAgentPlans(guards.long).some(([id]) => id === "amd_distribution_15r"), "never a live plan, so never the trade");
+  // learning: a resolved setup of each AMD agent lands in its own record
+  const setup = (agent, r, s) => ({ agent, context: "trend", results: { [CONTROL_ARM]: { r, f: 1, s } } });
+  const recs = agentRecords([setup("amd_distribution_15r", 1.5, "target"), setup("amd_distribution", -1, "stop"), setup("amd_distribution_15r", -1, "stop")]);
+  assert.deepEqual(recs.map((a) => [a.agent, a.setups, a.mean_r]), [["amd_distribution", 1, -1], ["amd_distribution_15r", 2, 0.25]]);
+});
