@@ -75,6 +75,7 @@ test("after 50 Omega trades a losing policy is rolled back and its doctrine vers
   assert.equal((await readSettings(env)).settings.risk_pct, 0.5, "the previous risk is back");
   assert.equal((await readSettings(env)).updated_by, "aether-rollback");
   assert.match(sent[0], /Omega policy rolled back/);
+  assert.match(sent[0], /these risk settings will not be applied again \(under any doctrine version\)\.$/, "A1: the owner reads what is enforced");
   assert.equal((await applyOmegaPolicy(env, { now: NOW + 7_300_000 })).status, "rejected_sha", "the same doctrine version is never applied again");
 });
 

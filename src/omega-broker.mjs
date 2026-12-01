@@ -2187,7 +2187,7 @@ export async function applyOmegaPolicy(env, { now = Date.now(), notify = null } 
         // A1: the rolled-back values themselves, so a new doctrine sha carrying the same values is not applied again.
         if (applied.to && typeof applied.to === "object") record.rejected_values = [...new Set([...(await rejectedValueHashes(applied)), await omegaPolicyValuesHash(applied.to)])];
         await kv?.put?.(OMEGA_POLICY_APPLIED_KEY, JSON.stringify(record));
-        if (typeof notify === "function") await notify(`XAUUSD SYSTEM · Omega policy rolled back: after ${after.trades} trades its profit factor was ${after.profit_factor} (before: ${before?.profit_factor ?? "—"}). The previous risk settings are back; this doctrine version will not be applied again.`).catch(() => {});
+        if (typeof notify === "function") await notify(`XAUUSD SYSTEM · Omega policy rolled back: after ${after.trades} trades its profit factor was ${after.profit_factor} (before: ${before?.profit_factor ?? "—"}). The previous risk settings are back; these risk settings will not be applied again (under any doctrine version).`).catch(() => {});
         return { status: "rolled_back", after, before };
       }
       await kv?.put?.(OMEGA_POLICY_APPLIED_KEY, JSON.stringify(record));
