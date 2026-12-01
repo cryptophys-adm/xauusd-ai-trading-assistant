@@ -190,13 +190,19 @@ def validate_no_decision_leakage(features):
     return True
 
 
+LABEL_FIELDS = ("long_outcome", "long_r", "short_outcome", "short_r", "wide")
+
+
 def dataset_sha256(rows):
-    """Order-invariant SHA-256 digest over `(bar_close, sorted features)` rows for experiment provenance."""
+    """Order-invariant SHA-256 digest over `(bar_close, sorted features, labels)` rows for experiment provenance. The
+    label fields `label()` reads (the tight outcomes and R, the wide set) are part of it, so a corrected outcome or R
+    changes the digest even when the features do not (the #725 review, P2)."""
     canonical = sorted(
         json.dumps(
             {
                 "bar_close": row.get("bar_close"),
                 "features": dict(sorted((row.get("features") or {}).items())),
+                "labels": {k: row.get(k) for k in LABEL_FIELDS},
             },
             sort_keys=True,
             separators=(",", ":"),

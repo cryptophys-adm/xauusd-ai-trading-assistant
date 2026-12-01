@@ -39,6 +39,15 @@ class TrainGbmHardeningTests(unittest.TestCase):
         ]
         self.assertEqual(train_gbm.dataset_sha256(rows), train_gbm.dataset_sha256(list(reversed(rows))))
 
+    def test_dataset_sha256_moves_with_the_labels(self):
+        # the #725 review (P2): a corrected outcome or R with the same features is different training data
+        row = {"bar_close": "2026-11-16T01:00:00Z", "features": {"a": 1}, "long_outcome": "target", "long_r": 1.5, "short_outcome": "stop", "short_r": -1.0}
+        base = train_gbm.dataset_sha256([row])
+        self.assertNotEqual(base, train_gbm.dataset_sha256([dict(row, long_outcome="stop")]))
+        self.assertNotEqual(base, train_gbm.dataset_sha256([dict(row, long_r=1.2)]))
+        self.assertNotEqual(base, train_gbm.dataset_sha256([dict(row, wide={"long": {"outcome": "target", "r": 2.0}})]))
+        self.assertEqual(base, train_gbm.dataset_sha256([dict(row, unrelated="x")]), "only the fields label() reads")
+
     def test_purged_split_indices_removes_overlapping_label_windows(self):
         ts = [i * 3_600_000 for i in range(20)]  # cut = 14 -> test_start = 14h
         tr, te, purged = train_gbm.purged_split_indices(ts, train_share=0.7, purge_ms=4 * 3_600_000)

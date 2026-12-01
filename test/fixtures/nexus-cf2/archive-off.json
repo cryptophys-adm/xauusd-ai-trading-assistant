@@ -355,6 +355,8 @@
           "at": "2026-11-27T07:42:00.000Z",
           "reason": "building",
           "close_code": null,
+          "assignee": "xauusd-worker",
+          "expires_at": "2026-12-04T07:42:00Z",
           "history": [
             {
               "state": "in_progress",
