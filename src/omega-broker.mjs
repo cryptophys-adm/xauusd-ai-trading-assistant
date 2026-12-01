@@ -2120,6 +2120,24 @@ export const OMEGA_POLICY_ROLLBACK_TRADES = 50;
 const POLICY_FIELDS = Object.keys(OMEGA_POLICY_BOUNDS);
 const pick = (o) => Object.fromEntries(POLICY_FIELDS.filter((k) => o?.[k] != null).map((k) => [k, o[k]]));
 
+/**
+ * The identity of a set of applied policy values (sha256 over the policy fields in a fixed order). A rollback rejects
+ * these values, not only the doctrine sha they came with: Aether's doctrine_sha (effectiveSha) moves with every
+ * executed amendment, so an unrelated amendment would otherwise re-apply the very values that were rolled back.
+ */
+export async function omegaPolicyValuesHash(values) {
+  const canon = POLICY_FIELDS.map((k) => [k, values?.[k] == null ? null : Number(values[k])]);
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(canon)));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** The rejected value hashes in force: the stored list, plus (migration) the values of a record rolled back before the list existed. */
+async function rejectedValueHashes(applied) {
+  const out = new Set(Array.isArray(applied?.rejected_values) ? applied.rejected_values : []);
+  if (applied?.rolled_back === true && applied?.to && typeof applied.to === "object") out.add(await omegaPolicyValuesHash(applied.to));
+  return [...out];
+}
+
 async function omegaTradeStats(env, { sinceMs = null, beforeMs = null, limit = OMEGA_POLICY_ROLLBACK_TRADES } = {}) {
   try {
     // One row per deal (FIRST_OF_DEAL): the policy's rollback check counts each Omega trade once.
@@ -2166,8 +2184,10 @@ export async function applyOmegaPolicy(env, { now = Date.now(), notify = null } 
         const r = await writeSettings(env, { body: back, actor: "aether-rollback" }, { now });
         record.rolled_back = r.ok === true;
         record.rejected_shas = [...new Set([...(applied.rejected_shas || []), applied.sha])];
+        // A1: the rolled-back values themselves, so a new doctrine sha carrying the same values is not applied again.
+        if (applied.to && typeof applied.to === "object") record.rejected_values = [...new Set([...(await rejectedValueHashes(applied)), await omegaPolicyValuesHash(applied.to)])];
         await kv?.put?.(OMEGA_POLICY_APPLIED_KEY, JSON.stringify(record));
-        if (typeof notify === "function") await notify(`XAUUSD SYSTEM · Omega policy rolled back: after ${after.trades} trades its profit factor was ${after.profit_factor} (before: ${before?.profit_factor ?? "—"}). The previous risk settings are back; this doctrine version will not be applied again.`).catch(() => {});
+        if (typeof notify === "function") await notify(`XAUUSD SYSTEM · Omega policy rolled back: after ${after.trades} trades its profit factor was ${after.profit_factor} (before: ${before?.profit_factor ?? "—"}). The previous risk settings are back; these risk settings will not be applied again (under any doctrine version).`).catch(() => {});
         return { status: "rolled_back", after, before };
       }
       await kv?.put?.(OMEGA_POLICY_APPLIED_KEY, JSON.stringify(record));
@@ -2202,10 +2222,12 @@ export async function applyOmegaPolicy(env, { now = Date.now(), notify = null } 
   }
   const from = pick(current.settings), to = pick(body);
   if (POLICY_FIELDS.every((k) => from[k] === to[k])) return { status: "unchanged" };
+  const rejectedValues = await rejectedValueHashes(applied);
+  if (rejectedValues.includes(await omegaPolicyValuesHash(to))) return { status: "rejected_values" };
   const r = await writeSettings(env, { body, actor: "aether" }, { now });
   if (!r.ok) return { status: "failed", error: r.error };
   const baseline = await omegaTradeStats(env, { beforeMs: now });
-  await kv?.put?.(OMEGA_POLICY_APPLIED_KEY, JSON.stringify({ sha: policy.doctrine_sha ?? null, at: new Date(now).toISOString(), from, to, baseline, evaluated: false, rejected_shas: applied?.rejected_shas || [] }));
+  await kv?.put?.(OMEGA_POLICY_APPLIED_KEY, JSON.stringify({ sha: policy.doctrine_sha ?? null, at: new Date(now).toISOString(), from, to, baseline, evaluated: false, rejected_shas: applied?.rejected_shas || [], rejected_values: rejectedValues }));
   if (typeof notify === "function") {
     const changes = POLICY_FIELDS.filter((k) => from[k] !== to[k]).map((k) => `${k.replace(/_/g, " ")} ${from[k] ?? "—"} → ${to[k]}`).join(", ");
     await notify(`XAUUSD SYSTEM · Omega policy applied from Aether's doctrine: ${changes}. It is checked after ${OMEGA_POLICY_ROLLBACK_TRADES} Omega trades and rolled back if it loses.`).catch(() => {});
