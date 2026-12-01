@@ -253,6 +253,7 @@ import { intelViewsOn, readStrategyMemo } from "./intel-memo.mjs";
 import { readLiquidityView } from "./liquidity-view.mjs";
 import { readChartPatternsView } from "./chart-patterns-view.mjs";
 import { readOrbView } from "./orb-view.mjs";
+import { readAmdView } from "./amd-view.mjs";
 import { runCotStep } from "./positioning-lens.mjs";
 import { runCmcUsdtStep } from "./cmc-usdt-shadow.mjs";
 import { runUs10yStep } from "./us10y-daily.mjs";
@@ -2049,7 +2050,7 @@ function parseJsonText(value: unknown, fallback: unknown): unknown {
 const LOCAL_LANE_FRESH_MS = 2 * 60 * 60 * 1000;
 
 /** The Nexus Intelligence views (Track B) behind INTEL_VIEWS: B8 GET /api/liquidity, B9 GET /api/chart-patterns. */
-const INTEL_VIEW_PATHS: readonly string[] = ["/api/liquidity", "/api/chart-patterns", "/api/orb"];
+const INTEL_VIEW_PATHS: readonly string[] = ["/api/liquidity", "/api/chart-patterns", "/api/orb", "/api/amd"];
 
 /**
  * Read-only API for the Nexus dashboard (nexus.cryptophys.work proxies /api/*).
@@ -2742,6 +2743,10 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
       // B14: the London and New York opening ranges and the orb_breakout agent (src/orb-view.mjs; the feed's prices only).
       try { return dashboardJson({ status: "ok", ...(await readOrbView(env, { strategy })) }); }
       catch (error) { console.error("orb_view_failed", error instanceof Error ? error.message : String(error)); return dashboardJson({ status: "error", error: "orb_unavailable" }, 500); }
+    }
+    if (url.pathname === "/api/amd") {
+      try { return dashboardJson({ status: "ok", ...(await readAmdView(env, { strategy })) }); }
+      catch (error) { console.error("amd_view_failed", error instanceof Error ? error.message : String(error)); return dashboardJson({ status: "error", error: "amd_unavailable" }, 500); }
     }
   }
   if (url.pathname === "/api/corpus/status") {

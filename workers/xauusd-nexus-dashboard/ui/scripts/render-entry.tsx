@@ -70,6 +70,8 @@ import orbOverlapDecision from "../../../../test/fixtures/nexus-intel/orb-overla
 import orbOverlapAgents from "../../../../test/fixtures/nexus-intel/orb-overlap-agents.json";
 import orbMismatch from "../../../../test/fixtures/nexus-intel/orb-mismatch.json";
 import { OrbUnread, OrbView } from "../src/pages/Orb";
+import amdFixture from "../../../../test/fixtures/nexus-intel/amd.json";
+import { AmdUnread, AmdView } from "../src/pages/Amd";
 import pmOn from "../../../../test/fixtures/nexus-pm-lines/lines-on.json";
 import pmOff from "../../../../test/fixtures/nexus-pm-lines/lines-off.json";
 import pmHandOff from "../../../../test/fixtures/nexus-pm-lines/lines-hand-off.json";
@@ -305,6 +307,8 @@ const orbView = (props: Record<string, unknown> = {}) => ({ d }: { d: any }) => 
 const overlapView = (props: Record<string, unknown> = {}) => ({ d }: { d: any }) => <OrbView d={d} agents={orbOverlapAgents} decision={orbOverlapDecision} candles={orbOverlapCandles} {...props} />;
 const ORB_PANELS = ["Sessions", "Ranges on the chart", "Records per session", "Recent sessions", "Where it counted"];
 const orbUnread = (code: string): Poll => ({ data: null, error: code, loading: false, refresh: () => {}, lastOk: null, lastFail: 1, failures: 1, stale: false, intervalMs: 60_000 });
+const amdView = (props: Record<string, unknown> = {}) => ({ d }: { d: any }) => <AmdView d={d} agents={orbAgents} candles={orbCandles} {...props} />;
+const AMD_OFF = merged(amdFixture, { mode: "off" });
 
 const PANELS = ["Positioning &amp; Liquidity analyst", "Score against the floor", "Levels on the chart", "Facts, last 24 hours", "Sweeps and outcomes", "Baseline per New York hour of the week", "What it changed in Omega", "In the latest decision"];
 const HINT = "Liquidity never opens, sizes or prices an entry.";
@@ -1005,6 +1009,10 @@ export const VIEWS: Entry[] = [
   { name: "OrbViewIntelOff", View: orbView(), fixture: NOT_FOUND, shows: ["intel_views_off", "The Intelligence views are off on the AI Worker."] },
   { name: "OrbUnread500", View: ({ d }) => <OrbUnread poll={orbUnread(`/api/orb 500 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: { status: "error", error: "orb_unavailable" }, shows: ["/api/orb 500 orb_unavailable", "Retry now"] },
   { name: "OrbUnread404", View: ({ d }) => <OrbUnread poll={orbUnread(`/api/orb 404 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: { error: "Not found" }, shows: ["/api/orb 404 Not found"] },
+  { name: "AmdView", View: amdView(), fixture: amdFixture, shows: ["AMD structure", "DISTRIBUTION", "BULLISH", "amd_distribution", "feed scale · OANDA:XAUUSD", "Shadow strategy (amd_distribution)", "Recent shadow setups"], hides: ["undefined", "NaN"], missing: [NOT_FOUND] },
+  { name: "AmdViewModeOff", View: amdView(), fixture: AMD_OFF, shows: ["AMD off", "AMD structure off", "Switched off by the owner: AMD_MODE is off on the AI Worker."] },
+  { name: "AmdViewIntelOff", View: amdView(), fixture: NOT_FOUND, shows: ["intel_views_off", "The Intelligence views are off on the AI Worker."] },
+  { name: "AmdUnread500", View: ({ d }) => <AmdUnread poll={orbUnread(`/api/amd 500 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: { status: "error", error: "amd_unavailable" }, shows: ["/api/amd 500 amd_unavailable", "Retry now"] },
   { name: "LiquidityViewDecision", View: ({ d }) => <LiquidityView d={LIQUIDITY_FULL} lens={lens} decision={d} now={LIQUIDITY_NOW} />, fixture: decision, shows: ["Quorum", "WAIT"] },
   ...PM_VIEWS,
   ...F4_VIEWS,
