@@ -5,6 +5,10 @@ import { analyzeAmd, amdReading, amdMode } from "./amd-analyzer.mjs";
 import { DECISION_LATEST_KEY } from "./decision-engine.mjs";
 import { CONTROL_ARM, PLAN_LEARNING_KEY } from "./plan-learning.mjs";
 import { atr } from "./strategy-engine.mjs";
+import { readLiquidityState } from "./liquidity-lens.mjs";
+import { readLensState } from "./lens-policy.mjs";
+import { amdInputsOf } from "./amd-inputs.mjs";
+export { amdInputsOf };
 
 export const AMD_VIEW_SCHEMA = "cryptophys.amd-view.v1";
 export const AMD_VIEW_BARS = 120;
@@ -57,7 +61,12 @@ export async function readAmdView(env, { now = Date.now(), strategy = null } = {
   const price = finite(strategy?.price) ? r2(strategy.price) : r2(bars.at(-1)?.close ?? null);
   const atrH1 = finite(strategy?.atr_h1) ? strategy.atr_h1 : null;
   const atrM15 = r2(atr(bars.slice(-15)));
-  const analysis = analyzeAmd(bars, { atr15: atrM15, atr1h: atrH1 });
+  // Lens B's state only while the owner's lens B switch is on, as runDecisionEngine loads it (the #745 review, P2): with
+  // the switch off the engine sees no state, so the view sees none either.
+  let liquidityState = null;
+  try { liquidityState = (await readLensState(env, { now })).switches.liquidity ? await readLiquidityState(env) : null; } catch { liquidityState = null; }
+  const inputs = amdInputsOf({ strategy, liquidityState, m15Snapshot: await kvJson(kv, "hud:15:latest"), now });
+  const analysis = analyzeAmd(bars, { atr15: atrM15, atr1h: atrH1, htfBias: inputs.htfBias, corroboration: inputs.corroboration });
   const reading = amdReading(analysis);
 
   let record = await kvJson(kv, DECISION_LATEST_KEY);
@@ -106,6 +115,7 @@ export async function readAmdView(env, { now = Date.now(), strategy = null } = {
     mode: amdMode(env),
     scale: { prices: "feed", symbol: SYMBOL },
     provenance: { bars: "feed_m15_closed", corroboration: "lens_b_non_pricing" },
+    inputs: { htf_bias: inputs.htfBias, corroboration: inputs.corroboration },
     price,
     atr_h1: r2(atrH1),
     atr_m15: atrM15,
