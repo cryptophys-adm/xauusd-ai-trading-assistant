@@ -82,6 +82,9 @@ test("AMD View (PR 4): returns distribution analysis, feed provenance, shadow pl
   assert.equal(view.record.setups, 12);
   assert.equal(view.recent.length, 1);
   assert.equal(view.recent[0].r, 1.6);
+  // the shadow variant is listed next to amd_distribution (owner 2026-12-01), with its own plans and record
+  assert.deepEqual(Object.keys(view.variants), ["amd_distribution_15r"]);
+  assert.deepEqual(view.variants.amd_distribution_15r, { plans: { long: null, short: null }, record: { setups: 0, mean_r: null, fill_rate: null, target_rate: null } });
   assert.doesNotMatch(JSON.stringify(view.reading), /"extreme_price"|"acc_high"|"acc_low"|"draw_target"|"fvg_box"/);
   assert.ok(seenSql.every((s) => /^\s*SELECT\b/i.test(s)));
   assert.equal(store.puts.length, putsBefore);

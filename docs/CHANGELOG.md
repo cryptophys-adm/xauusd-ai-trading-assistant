@@ -6,6 +6,17 @@ what changed and when, by merge commit and PR.
 
 ## 2026-12-01
 - fix(nexus): VAL1b (the owner 2026-12-01). (1) The War Room Decision card no longer throws when `/api/conclusion/global` answers `global: null` with an `engine` that has no summary (`GlobalDecision.tsx` reads `g?.summary`, and the Bias cell `g?.bias` with "—"), nor when the engine's `witnesses` is null (`biasSplit`; found by the new render-check view's variants). (2) The Priority Queue reads each row's `severity` (TX-fix1, #700): "fault" red, "late" amber; `FAULT_KINDS` is only the fallback and equals the server's `FAULT_ALERT_KINDS`, so FB1's feed_bridge_disconnected and macro_feed_stale, market_data_stale, limit_fail_closed and omega_symbol show red (they showed amber). `MarketContext` is exported for the test and the render check. Tests VAL1B-1..5 (VAL1B-1 failed on the old code with "Cannot read properties of null (reading 'summary')"); render-check views `VAL1B_VIEWS`; TV6A-4 and HC9 updated.
+- feat(agents): `amd_distribution_15r`, a shadow AMD agent (owner 2026-12-01: "setuju, buat varian shadow AMD leg B ≥1.5R").
+  - It takes `amd_distribution`'s plan only when the AMD draw target is at least `AGENT_RULES.amd.shadow_min_draw_r` (1.5) times the plan's risk from its entry. Otherwise it has no plan.
+  - It is not in `STRATEGY_AGENTS_LIVE`, so it is shadow: its plans are recorded (`strategy_plans`, `plan_setups`) to gather live samples and are never picked.
+  - **Why:** in the AMD legs study on the stored M15 series (2000 bars, AMD_DEFAULTS, net of costs), leg B with a draw target ≥1.5R was the only cut with a positive mean in both IS and OOS (+0.17R on 12 trades). Leg A (the sweep entry) and a market entry at the MSS close both lost.
+  - `amd_distribution` is unchanged.
+  - **Surfaces:**
+    - `/api/amd` lists it next to `amd_distribution` as `variants.amd_distribution_15r`, with `{ plans: { long, short }, record }`. That is the field for the frontend; this PR makes no UI change.
+    - The agent inventory (`agentCatalog`) lists it as a shadow agent.
+  - **Replay on the stored 2000-bar M15 series:** of 74 qualifying AMD distribution readings, `amd_distribution` would plan 38 (20 filled within 24 bars) and `amd_distribution_15r` 21 (12 filled).
+  - No `wrangler.jsonc` change. ENGINE hashes unchanged (`strategy-agents.mjs` is outside `ENGINE_CODE`).
+  - Tests: `test/amd-shadow-agent.test.mjs`; the registry snapshots and the ORB Nexus fixtures updated.
 - fix(quant): the P2 findings of the reviews of #720, #721, #722, #723 and #725 on the offline research tools. Each has a test that fails on the old code. Offline only, except #722, which changes recorded AMD readings (AMD_MODE `record`).
   - **#720, `src/quant-dataset.mjs` and `src/quant-cost-model.mjs`:**
     - (1) A bar is settled at its own `close_time`, not at open + timeframe.
