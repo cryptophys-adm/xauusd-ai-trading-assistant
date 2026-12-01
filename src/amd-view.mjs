@@ -5,7 +5,9 @@ import { analyzeAmd, amdReading, amdMode } from "./amd-analyzer.mjs";
 import { DECISION_LATEST_KEY } from "./decision-engine.mjs";
 import { CONTROL_ARM, PLAN_LEARNING_KEY } from "./plan-learning.mjs";
 import { atr } from "./strategy-engine.mjs";
-import { readLiquidityState, LIQUIDITY_STATE_FRESH_MS, SWEEP_WITH_MAX_AGE_MIN } from "./liquidity-lens.mjs";
+import { readLiquidityState } from "./liquidity-lens.mjs";
+import { amdInputsOf } from "./amd-inputs.mjs";
+export { amdInputsOf };
 
 export const AMD_VIEW_SCHEMA = "cryptophys.amd-view.v1";
 export const AMD_VIEW_BARS = 120;
@@ -44,26 +46,6 @@ function planOf(record, side) {
 function openMsAt(bars, idx) {
   if (!Number.isInteger(idx) || idx < 0 || idx >= bars.length) return null;
   return isoMs(bars[idx]?.open_time ?? bars[idx]?.close_time);
-}
-
-/**
- * The analyzer's HTF bias and Lens B corroboration for the view (the #732 review, P2: the view called analyzeAmd
- * without them, so its HTF & corroboration pillar always read 0). The bias is the decision engine's rule (the strategy's
- * direction). The corroboration is read from what is stored:
- * - `lens_b_sweep`: lens B's state (KV liquidity:state:v1) is fresh and holds a reclaimed sweep at most
- *   SWEEP_WITH_MAX_AGE_MIN old;
- * - `gmi_absorption`: the latest 15m HUD's kinetic_engine fp_status reads ABSORPTION, SQUEEZE or WALL, as the engine.
- * Pure. No price.
- */
-export function amdInputsOf({ strategy = null, liquidityState = null, m15Snapshot = null, now = Date.now() } = {}) {
-  const dir = strategy?.direction;
-  const htfBias = dir > 0 ? "BULLISH" : dir < 0 ? "BEARISH" : "NEUTRAL";
-  const at = Number(liquidityState?.at_ms);
-  const sweep = liquidityState?.facts?.sweep ?? null;
-  const lensFresh = Number.isFinite(at) && now - at >= 0 && now - at <= LIQUIDITY_STATE_FRESH_MS;
-  const lens_b_sweep = Boolean(lensFresh && sweep?.reclaimed === true && finite(sweep.age_min) && sweep.age_min <= SWEEP_WITH_MAX_AGE_MIN);
-  const gmi_absorption = /ABSORPTION|SQUEEZE|WALL/i.test(String(m15Snapshot?.huds?.kinetic_engine?.fields?.fp_status ?? ""));
-  return { htfBias, corroboration: { lens_b_sweep, gmi_absorption } };
 }
 
 /** Read-only AMD structure view payload (`cryptophys.amd-view.v1`). */

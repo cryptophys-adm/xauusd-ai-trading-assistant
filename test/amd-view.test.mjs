@@ -104,6 +104,7 @@ test("AMD View (#732 review, P2): the analyzer gets the HTF bias and Lens B / GM
     { htfBias: "BULLISH", corroboration: { lens_b_sweep: true, gmi_absorption: true } });
   assert.deepEqual(amdInputsOf({ now }), { htfBias: "NEUTRAL", corroboration: { lens_b_sweep: false, gmi_absorption: false } }, "nothing stored: neutral, no corroboration");
   assert.equal(amdInputsOf({ strategy: { direction: -1 }, now }).htfBias, "BEARISH");
+  assert.deepEqual(["LONG", "SHORT", "NONE"].map((direction) => amdInputsOf({ strategy: { direction }, now }).htfBias), ["BULLISH", "BEARISH", "NEUTRAL"], "buildStrategy's own strings");
   assert.equal(amdInputsOf({ liquidityState: { ...fresh, at_ms: now - 16 * 60_000 }, now }).corroboration.lens_b_sweep, false, "a stale lens state");
   assert.equal(amdInputsOf({ liquidityState: { ...fresh, facts: { sweep: { ...fresh.facts.sweep, age_min: 16 } } }, now }).corroboration.lens_b_sweep, false, "a sweep older than 15 minutes");
   assert.equal(amdInputsOf({ liquidityState: { ...fresh, facts: { sweep: { ...fresh.facts.sweep, reclaimed: false } } }, now }).corroboration.lens_b_sweep, false, "not reclaimed");
@@ -126,4 +127,32 @@ test("AMD View (#732 review, P2): the analyzer gets the HTF bias and Lens B / GM
   assert.equal(bare.analysis.pillars.htf_corroboration, 0);
   assert.ok(full.analysis.pillars.htf_corroboration > 0, JSON.stringify(full.analysis.pillars));
   assert.ok(full.analysis.score > bare.analysis.score);
+});
+
+test("AMD engine path (#732 follow-up): assess() scores the HTF & corroboration pillar from the same stored inputs as the view", async () => {
+  const de = await import("../src/decision-engine.mjs");
+  const candles = buildDistributionSeries();
+  const at = Date.parse(candles.at(-1).close_time) + 1_000;
+  const zones = [{ low: 2640, high: 2642, price: 2641, candidate: true, label: "S1" }, { low: 2670, high: 2674, price: 2672, candidate: true, label: "R1" }];
+  const loadedOf = (liquidityState, direction = "LONG") => ({
+    inputs: { calendar: { events: [] }, amdBars: candles, m15Bars: candles },
+    strategy: { decision: "WAIT", state: "SETUP_READY", direction, confidence: 0.6, alignment: 0.5, price: 2653.6, atr_h1: 8, key_levels: { zones }, plan: { at_level: true } },
+    global: { timeframes: [] }, correlations: null, regime: "normal-trending",
+    liquidity: { state: liquidityState, knobs: { enabled: false } }
+  });
+  const env = { AMD_MODE: "record" };
+  const fresh = { at_ms: at - 60_000, facts: { sweep: { side: "sell", age_min: 5, vol_pctl: 95, reclaimed: true } } };
+  const withSweep = de.assess(loadedOf(fresh), { now: at, env }).amd;
+  const stale = de.assess(loadedOf({ ...fresh, at_ms: at - 20 * 60_000 }), { now: at, env }).amd;
+  const none = de.assess(loadedOf(null, "NONE"), { now: at, env }).amd;
+  assert.equal(withSweep.state, "DISTRIBUTION");
+  assert.ok(withSweep.pillars.htf_corroboration > stale.pillars.htf_corroboration, `a fresh reclaimed sweep adds Lens B corroboration: ${JSON.stringify([withSweep.pillars, stale.pillars])}`);
+  assert.ok(stale.pillars.htf_corroboration > 0, "LONG reads BULLISH: the bias part scores even without a sweep");
+  assert.equal(none.pillars.htf_corroboration, 0, "no direction and no stored state: nothing");
+  // the view on the same stored inputs gives the same pillar
+  const store = kv();
+  await store.put("market-data:v2:series:OANDA:XAUUSD|15m", JSON.stringify({ candles }));
+  await store.put("liquidity:state:v1", JSON.stringify(fresh));
+  const view = await readAmdView({ AMD_MODE: "record", DB: d1(), SIGNAL_CACHE: store }, { now: at, strategy: { price: 2653.6, atr_h1: 8, direction: "LONG" } });
+  assert.equal(view.analysis.pillars.htf_corroboration, withSweep.pillars.htf_corroboration);
 });
