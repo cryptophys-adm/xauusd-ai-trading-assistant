@@ -4,6 +4,16 @@ This file is the single source of truth for repository changes. Topology and
 deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
+## 2026-12-01
+- fix(study): the AMD calibration study scores each in-sample candidate with `summarizeTradeR`'s `expectancy_r`, not the missing `expectancy` (the #729 review, P1). Before, the objective was NaN, no candidate ever beat it, and every parameter stayed at its default. The parameter log now carries each parameter's best objective, and `test/amd-study.test.mjs` asserts it is finite. Offline only: nothing in `src/` and no AMD default changes; `AMD_MODE` stays `record`.
+  - **Rerun on real bars**, read-only: the AI Worker's `ledger_bars_1m` (D1 SELECT, 2026-11-17 to 2026-12-01), aggregated to 859 M15 and 214 H1 bars; IS 515, OOS 344.
+  - **Chosen on IS** (changed from the defaults): `accMinBars` 6, `accMaxBars` 24, `rangeWidthMinAtr` 0.25, `sweepMinAtr` 0.10, `reclaimMaxBars` 8, `displacementBodyAtr` 0.55, `fvgMinAtr` 0.10.
+  - **OOS:**
+    - calibrated: 8 trades, +1.06R, expectancy +0.13R, PF 1.45 (+0.92R at 2x costs);
+    - defaults: 5 trades, -0.04R;
+    - the `sweep_reversal` benchmark: 22 trades, +9.98R, expectancy +0.45R, PF 2.06.
+  - **Not enough evidence to change `AMD_DEFAULTS`:** the sample is about two weeks and 8 OOS trades. `complete_amd_cycles` and `accumulation_rate` are 0 in every split, so the objective's cycle term never contributes.
+
 ## 2026-11-28
 - ci(nexus): the deploy smoke also checks the health alerts' severity (TX-fix1 follow-up): under the CI token every `GET /api/health/alerts` row, open or resolved in 24 h, carries `severity` fault or late matching the server's `FAULT_ALERT_KINDS` (pinned equal by TV6A-10); it logs kind and severity counts only; without the token, the Access login redirect.
 - chore(news): the news shadow's own KV namespace bound (TV-exit #4 follow-up; the platform created `xauusd-news-shadow`, empty, with the owner's approval). `fundamental-news-ingestion/wrangler.jsonc` binds `NEWS_SHADOW` to it in production only (the previews keep their own `kv_namespaces`, so a preview stays on OAUTH_STORE). The next scheduled run copies the `news:shadow:` keys once (`carryOverShadow`, prefix-scoped, expiry kept, marker `news:shadow:carried_over`) before the hour's feeds, then every shadow and rss key is read and written there; `/health` says `news_store: "news_shadow"`. No code change; OAUTH_STORE's old shadow keys expire by themselves.

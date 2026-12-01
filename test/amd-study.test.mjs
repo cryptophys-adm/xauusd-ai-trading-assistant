@@ -25,4 +25,8 @@ test("AMD Study (PR 2): deterministic smoke study preserves chronological IS/OOS
   assert.equal(report.out_of_sample.stress_ladder.length, 3);
   assert.ok("sweep_reversal_oos_benchmark" in report);
   assert.ok(Number.isFinite(report.out_of_sample.summary.net_r));
+  // #729 review (P1): the in-sample objective read `expectancy` (undefined) for `expectancy_r`, so it was NaN and no
+  // candidate was ever chosen. Every parameter's best objective is now a finite number.
+  assert.equal(report.parameter_calibration.length, 2);
+  for (const p of report.parameter_calibration) assert.ok(Number.isFinite(p.objective), `${p.param}: objective ${p.objective}`);
 });
