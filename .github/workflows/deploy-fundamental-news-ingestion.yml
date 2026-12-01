@@ -50,20 +50,20 @@ jobs:
           response="$(curl --fail --silent --show-error --max-time 20 https://news.cryptophys.work/health)"
           printf '%s' "$response" | node -e '
             const h = JSON.parse(require("fs").readFileSync(0, "utf8"));
+            // VAL1 (TV-exit #7, #714): the RSS health shape; the TradingView OAuth fields are gone.
             const valid = h.status === "ok"
               && h.worker === "xauusd-fundamental-news-ingestion"
               && h.ingest_auth_configured === true
-              && h.oauth_configured === true
-              && h.oauth_authorized === true
-              && h.oauth_store_configured === true;
+              && h.provider === "RSS/GDELT"
+              && h.news_source === "rss"
+              && h.news_store === "news_shadow";
             const summary = {
               worker: h.worker,
               status: h.status,
               provider: h.provider,
+              news_source: h.news_source,
+              news_store: h.news_store,
               ingest_auth_configured: h.ingest_auth_configured,
-              oauth_configured: h.oauth_configured,
-              oauth_authorized: h.oauth_authorized,
-              oauth_store_configured: h.oauth_store_configured,
               last_scheduled_ingest: h.last_scheduled_ingest || null
             };
             console.log(JSON.stringify(summary));

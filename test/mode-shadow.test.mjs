@@ -537,3 +537,16 @@ test("MSH-19 the retention: a shadow row older than 90 days is dropped, a newer 
   const index = readFileSync(new URL("../src/index.ts", import.meta.url), "utf8");
   assert.match(index, /await pruneShadowKnowledge\(env\); await pruneModelArena\(env\); await pruneModeShadowPlans\(env\);/);
 });
+
+test("MSH-VAL1 (C) a skipped council (both live sides blocked, AU1 d) writes no mode-shadow rows; with the council asked the rows stay", async () => {
+  // Swing blocks both sides of this bar, while scalp, intraday and range would trade it.
+  const skipped = await decisionEnv({ COUNCIL_SKIP_BLOCKED: "on" }, "swing");
+  const out = await decideBar(skipped);
+  assert.equal(out.stance, "WAIT");
+  assert.equal(skipped.AI.calls?.length ?? 0, 0, "the council was not asked");
+  assert.deepEqual(shadowRows(skipped), [], "no shadow rows from a council that was never asked");
+  // The same bar with the council asked (skip off): the shadow rows are written as before.
+  const asked = await decisionEnv({ COUNCIL_SKIP_BLOCKED: "off" }, "swing");
+  await decideBar(asked);
+  assert.deepEqual(shadowRows(asked).map((r) => [r.mode, r.side]), [["intraday", "BUY"], ["range", "BUY"], ["scalp", "BUY"]]);
+});

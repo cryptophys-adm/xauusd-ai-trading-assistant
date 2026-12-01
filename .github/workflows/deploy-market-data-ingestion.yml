@@ -100,9 +100,11 @@ jobs:
             await new Promise(r => setTimeout(r, 3000));
           }
           if (health.status !== 200 || health.body?.status !== "ok") fail("health failed", health);
-          for (const k of ["gateway_configured", "gateway_binding", "cache_configured", "local_publisher_configured"]) {
+          // VAL1 (TV-exit #7, #714): the MT5 health shape; the TradingView gateway fields are gone.
+          for (const k of ["cache_configured", "local_publisher_configured"]) {
             if (health.body[k] !== true) fail(`health: ${k} is not true`, health.body);
           }
+          if (health.body.provider !== "mt5") fail("health: provider is not mt5", health.body);
           for (const path of ["/latest", "/engine-shadow?engine=prophet", "/local-computation/latest"]) {
             const r = await get(path);
             if (r.status !== 401) fail(`${path} must reject unauthenticated access`, r);
