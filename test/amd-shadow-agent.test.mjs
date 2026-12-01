@@ -136,4 +136,10 @@ test("amd_distribution_15r: recorded under strategy_plans and never picked; its 
   const setup = (agent, r, s) => ({ agent, context: "trend", results: { [CONTROL_ARM]: { r, f: 1, s } } });
   const recs = agentRecords([setup("amd_distribution_15r", 1.5, "target"), setup("amd_distribution", -1, "stop"), setup("amd_distribution_15r", -1, "stop")]);
   assert.deepEqual(recs.map((a) => [a.agent, a.setups, a.mean_r]), [["amd_distribution", 1, -1], ["amd_distribution_15r", 2, 0.25]]);
+  // a strong positive record never promotes it: only STRATEGY_AGENTS_LIVE does
+  const strong = agentRecords(Array.from({ length: 40 }, () => setup("amd_distribution_15r", 2, "target")));
+  assert.equal(strong[0].mean_r, 2);
+  assert.equal(agentStatuses({ AMD_MODE: "record" }, { records: strong }).amd_distribution_15r, "shadow", "a positive record leaves it shadow");
+  const withRecord = { long: { plans: agentPlans(1, ctx, agentStatuses({ AMD_MODE: "record" }, { records: strong })) }, short: { plans: {} } };
+  assert.ok(!de.liveAgentPlans(withRecord.long).some(([id]) => id === "amd_distribution_15r"), "still never picked");
 });
