@@ -499,7 +499,8 @@ const amdDistribution15r = Object.freeze({
   plan(dir, ctx) {
     const p = amdDistribution.plan.call(this, dir, ctx);
     if (!p) return null;
-    const draw = ctx.amd?.distribution?.draw_target, risk = Math.abs(p.entry - p.stop);
+    // The plan's own risk (finishPlan's, the stop already floored at min_risk_atr x ATR), the R its rrr is measured in.
+    const draw = ctx.amd?.distribution?.draw_target, risk = isNum(p.risk) ? p.risk : Math.abs(p.entry - p.stop);
     if (!isNum(draw) || !(risk > 0) || dir * (draw - p.entry) < AGENT_RULES.amd.shadow_min_draw_r * risk) return null;
     return p;
   }

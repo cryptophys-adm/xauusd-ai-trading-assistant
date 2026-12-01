@@ -117,6 +117,10 @@ test("amd_distribution_15r (owner 2026-12-01): amd_distribution's plan only when
   assert.ok(p(base, mid), "amd_distribution still plans at 1.2R");
   assert.equal(p(v, mid), null, "the variant needs 1.5R");
   assert.equal(p(v, ctxFor(null)), null, "no draw target: no plan");
+  // 1.5R is measured in the plan's own R (its floored risk, the R of its rrr)
+  assert.ok(Math.abs(bp.risk - Math.abs(bp.entry - bp.stop)) < 0.02, "the returned stop already carries the floor");
+  assert.equal(p(v, ctxFor(bp.entry + 1.49 * bp.risk)), null);
+  assert.ok(p(v, ctxFor(bp.entry + 1.51 * bp.risk)));
 });
 
 test("amd_distribution_15r: recorded under strategy_plans and never picked; its resolved setups make its own learning record", async () => {
