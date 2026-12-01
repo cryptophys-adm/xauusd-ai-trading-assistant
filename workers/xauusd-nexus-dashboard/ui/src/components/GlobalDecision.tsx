@@ -174,8 +174,9 @@ const STATUS_NOTE: Record<WitnessStatus, string | null> = {
  */
 const TECH = new Set(["D1", "H4", "H1", "M15", "STRATEGY", "STRATEGY_AGENTS", "KEY_LEVELS", "REGIME", "TREND_TF"]);
 const FUND = new Set(["NEWS", "MACRO", "MACRO_DRIVERS", "CALENDAR"]);
-function biasSplit(witnesses: any[] = []) {
-  const counted = witnesses.filter((w) => { const st = witnessStatus(w); return (st === "counts" || st === "neutral") && w.weight > 0; });
+function biasSplit(witnesses: any[] | null = []) {
+  // VAL1b: a null list (not only a missing one) is no witnesses; the default parameter covers undefined only.
+  const counted = (witnesses ?? []).filter((w) => { const st = witnessStatus(w); return (st === "counts" || st === "neutral") && w.weight > 0; });
   const total = counted.reduce((t, w) => t + w.weight, 0);
   const side = (set: Set<string>) => {
     const ws = counted.filter((w) => set.has(w.key));
@@ -326,7 +327,7 @@ export default function GlobalDecision() {
                 )}
                 <div className="flex flex-col gap-1 pb-1">
                   <span className="eyebrow" title="The weighted lean of every room and the news">Bias</span>
-                  <span className={`mono whitespace-nowrap text-[13px] font-semibold ${stanceColor(g.bias)}`}>{g.bias}{g.score != null ? ` ${g.score > 0 ? "+" : ""}${Math.round(g.score * 100)}` : ""}</span>
+                  <span className={`mono whitespace-nowrap text-[13px] font-semibold ${stanceColor(g?.bias)}`}>{g?.bias ?? "—"}{g?.score != null ? ` ${g.score > 0 ? "+" : ""}${Math.round(g.score * 100)}` : ""}</span>
                 </div>
                 <EntryZoneCell zone={band.zone} suffix={zoneSuffix} />
               </>
@@ -370,7 +371,7 @@ export default function GlobalDecision() {
               {modeError && <span className="text-fault">not changed: {modeError}</span>}
             </div>
           )}
-          <p className="glass-inner mt-3 px-3 py-2.5 text-[12px] leading-relaxed text-fg">{e?.summary ?? s?.headline ?? g.summary}</p>
+          <p className="glass-inner mt-3 px-3 py-2.5 text-[12px] leading-relaxed text-fg">{e?.summary ?? s?.headline ?? g?.summary}</p>
           {e && !!(e.reasons?.length || e.risks?.length) && (
             <ul className="mt-2 space-y-1 text-[11px]">
               {(e.reasons ?? []).map((r: string, i: number) => <li key={"r" + i} className="flex gap-1.5 text-fg"><Check className="mt-0.5 h-3 w-3 shrink-0 text-ok" aria-label="reason" />{r}</li>)}

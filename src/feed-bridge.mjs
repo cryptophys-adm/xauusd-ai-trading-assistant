@@ -6,7 +6,7 @@
 // feed in corpus_feeds), which the MT5 fallback prefers while fresh: the gold reference (MX1) then comes from another
 // broker than the executor's. Inert without a feed bridge: nothing here runs until one syncs.
 import { envelopeError, SERVER_RE, KID_RE, B64_RE, ENVELOPE_MAX_BYTES } from "./omega-broker.mjs";
-import { ingestFeedCorpus, ingestFeedCorpusMacro, repairShiftedBatchOnce } from "./corpus-oracle.mjs";
+import { ingestFeedCorpus, ingestFeedCorpusMacro, repairShiftedBatchOnce, feedBackfillCursor } from "./corpus-oracle.mjs";
 import { feedContentStale, newStaleEpisode, staleDetail } from "./feed-stale.mjs";
 
 /** A feed's id: lower-case letters, digits and dashes, 1-24 (the bridge unit's instance name, e.g. "oanda"). */
@@ -84,8 +84,15 @@ export async function feedSync(env, { bridgeId, state, publicKey, kid, bridgeVer
   // CG2: the one-time repair of the 2026-11-28 10:25:58Z shifted batch, once per isolate (idempotent), before any ingest.
   await repairShiftedBatchOnce(env);
   if (corpus) {
-    try { const r = await ingestFeedCorpus(env, corpus, { bridgeId: id, connection: conn, state: st, now }); corpusCursor = r.cursor_ms ?? null; corpusError = r.error ?? null; corpusBackfill = r.backfill_from_ms ?? null; } catch { corpusCursor = null; }
+    try { const r = await ingestFeedCorpus(env, corpus, { bridgeId: id, connection: conn, state: st, now }); corpusCursor = r.cursor_ms ?? null; corpusError = r.error ?? null; corpusBackfill = r.backfill_from_ms ?? null; }
+    catch (error) {
+      // FB4-hotfix: an ingest failure is said (its message only: never a bar, a server or a login), not swallowed.
+      corpusCursor = null;
+      console.error("feed_corpus_ingest_failed", JSON.stringify({ bridge_id: id, error: String(error instanceof Error ? error.message : error).slice(0, 160) }));
+    }
   }
+  // FB4-hotfix: a sync that stored no gold bar still answers the open hole, or the bridge drops its walk and its request.
+  if (corpusBackfill == null && (!corpus || corpusError || corpusCursor == null)) corpusBackfill = await feedBackfillCursor(env, id, { now });
   let macro = null;
   try { macro = await ingestFeedCorpusMacro(env, corpusMacro && typeof corpusMacro === "object" ? corpusMacro : null, { bridgeId: id, connection: conn, state: st, now }); } catch { macro = null; }
   await checkFeedStale(db, { bridgeId: id, now });

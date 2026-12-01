@@ -146,3 +146,28 @@ test("FB-5. the executor's bridge sync is unchanged by a feed's rows", async () 
   assert.equal(b.kid, KID);
   assert.equal(e.DB.raw.prepare("SELECT COUNT(*) AS n FROM omega_feed_bridges").get().n, 1, "the feed row stays its own");
 });
+
+test("FB4-hotfix: a sync without new bars still answers the open hole; an ingest failure is logged, never swallowed", async () => {
+  const { backfillFloor } = await import("../src/corpus-oracle.mjs");
+  const e = env();
+  const envl = await buildEnvelope(SPKI, KID, { server: "FeedBroker-Demo", login: "1", password: "x" });
+  await feedSync(e, { bridgeId: "oanda", state: FEED_STATE, publicKey: SPKI, kid: KID }, { now: NOW });
+  await setFeedConnection(e, { bridgeId: "oanda", envelope: envl, server: "FeedBroker-Demo", actor: "owner" }, { now: NOW });
+  const T0 = NOW + 2 * MIN;
+  const base = { bridgeId: "oanda", state: FEED_STATE, publicKey: SPKI, kid: KID };
+  await feedSync(e, { ...base, corpus: corpusOf("FeedBroker-Demo", "XAUUSD", T0 - 12 * 3_600_000, 5) }, { now: T0 });
+  const opened = await feedSync(e, { ...base, corpus: corpusOf("FeedBroker-Demo", "XAUUSD", T0 - 5 * MIN, 5) }, { now: T0 });
+  assert.equal(opened.corpus_backfill_from_ms, backfillFloor(T0), "the outage opened a hole at the floor");
+  const between = await feedSync(e, base, { now: T0 + 30_000 });
+  assert.equal(between.corpus_backfill_from_ms, opened.corpus_backfill_from_ms, "no corpus this sync: the same hole, not null (the bridge keeps its walk)");
+  // An ingest that throws is logged with its message (no bar, server or login) and still answers the hole.
+  const errors = [];
+  const orig = console.error;
+  console.error = (...a) => errors.push(a.join(" "));
+  const broken = { ...e, DB: { ...e.DB, prepare: (sql) => (/INSERT OR IGNORE INTO corpus_bars/.test(sql) ? { bind: () => ({ run: async () => { throw new Error("D1 limit"); } }) } : e.DB.prepare(sql)) } };
+  let failed;
+  try { failed = await feedSync(broken, { ...base, corpus: corpusOf("FeedBroker-Demo", "XAUUSD", T0, 1) }, { now: T0 + 60_000 }); } finally { console.error = orig; }
+  assert.ok(errors.some((x) => x.startsWith("feed_corpus_ingest_failed") && x.includes("D1 limit")), errors.join("|"));
+  assert.doesNotMatch(errors.join("|"), /FeedBroker|password|"login"/i);
+  assert.equal(failed.corpus_backfill_from_ms, opened.corpus_backfill_from_ms);
+});
