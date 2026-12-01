@@ -391,6 +391,14 @@ test("FB1: feed_bridge_disconnected and macro_feed_stale (faults) while gold tra
   const twoSources = make({ feed: true, macroLast: now - 2 * M });
   twoSources.DB.raw.prepare("INSERT INTO corpus_sources VALUES (?, ?, ?)").run("mt5macro:older-server:XAGUSD", now - 10 * H, now - 2 * H);
   assert.deepEqual((await feedBridgeIssues(twoSources, now)).map((a) => a.kind), [], "the fresh XAGUSD source is the one read");
+  // A refreshed source row with no bars (last_minute_ms NULL) is never the one read; the fresh source stands.
+  twoSources.DB.raw.prepare("INSERT INTO corpus_sources VALUES (?, ?, ?)").run("mt5macro:empty-server:USOIL", null, now);
+  assert.deepEqual((await feedBridgeIssues(twoSources, now)).map((a) => a.kind), [], "an empty newer row does not hide the fresh USOIL source");
+  // A base whose only rows have no bars is reported missing.
+  const onlyEmpty = make({ feed: true, macroLast: now - 2 * M });
+  onlyEmpty.DB.raw.prepare("INSERT INTO corpus_sources VALUES (?, ?, ?)").run("mt5macro:feed-server:USDCHF", null, now - M);
+  const missing = (await feedBridgeIssues(onlyEmpty, now)).find((a) => a.kind === "macro_feed_stale");
+  assert.deepEqual(missing.detail.stale, [{ base: "USDCHF", last_close: null }]);
   // detectHealthIssues carries them.
   const kinds = (await detectHealthIssues(make(), now)).map((a) => a.kind);
   assert.ok(kinds.includes("feed_bridge_disconnected") && kinds.includes("macro_feed_stale"));

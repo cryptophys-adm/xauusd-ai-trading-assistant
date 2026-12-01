@@ -223,7 +223,7 @@ export async function feedBridgeIssues(env, now = Date.now()) {
   }
   try {
     // #741 review: a base can have several sources (one per server); judge the one readMacroBars (src/corpus-oracle.mjs)
-    // would read: the freshest feed source within FEED_FRESH_MS, else the most recently updated source.
+    // would read: the freshest feed source within FEED_FRESH_MS, else the most recently updated source that has bars.
     const rows = ((await db.prepare("SELECT cs.source, cs.last_minute_ms, cs.updated_ms, (f.source IS NOT NULL) AS is_feed FROM corpus_sources cs LEFT JOIN corpus_feeds f ON f.source = cs.source WHERE cs.source LIKE 'mt5macro:%' AND cs.updated_ms >= ?").bind(now - MACRO_SEEN_MS).all())?.results) || [];
     const byBase = new Map();
     for (const r of rows) {
@@ -232,8 +232,9 @@ export async function feedBridgeIssues(env, now = Date.now()) {
     }
     const bases = [...byBase].map(([base, list]) => {
       const fresh = list.filter((x) => x.feed && x.last !== null && x.last >= now - FEED_FRESH_MS).sort((a, b) => b.last - a.last || b.updated - a.updated);
-      const pick = fresh[0] ?? [...list].sort((a, b) => b.updated - a.updated)[0];
-      return { base, close: pick.last === null ? null : pick.last + 60_000 };
+      // The reader's fallback skips a source with no bars (last_minute_ms NULL); a base with none left is reported missing.
+      const pick = fresh[0] ?? list.filter((x) => x.last !== null).sort((a, b) => b.updated - a.updated)[0];
+      return { base, close: pick ? pick.last + 60_000 : null };
     });
     const stale = bases.filter((b) => b.close === null || now - b.close > FEED_BRIDGE_STALE_MS).sort((a, b) => a.base.localeCompare(b.base));
     if (stale.length) {
