@@ -27,7 +27,7 @@ export async function readChartCandles(env, { timeframe = "H1", limit = 300 } = 
       timeframe: tf,
       interval_seconds: spec.seconds,
       provider: PROVIDER,
-      basis: "TradingView native closed bars (forming bar excluded)",
+      basis: "MT5 broker closed bars (forming bar excluded)",
       fetched_at: typeof record?.fetched_at === "string" ? record.fetched_at : null,
       latest_close_time: new Date((last.time + spec.seconds) * 1000).toISOString(),
       count: candles.length,

@@ -10,7 +10,8 @@
 
 import { aggregateCandles, sourceCovers } from "./derived-series.mjs";
 export const MARKET_DATA_SCHEMA = "cryptophys.market-data.v2";
-export const PROVIDER = "TradingView MCP (mcp-tv-get-ohlcv via xauusd-fundamental-news-ingestion gateway)";
+// VAL1 (TV-exit #7, #714 review): the bundle's provenance names the sources in force since TradingView was retired.
+export const PROVIDER = "MT5 broker bars (feed bridge; executor broker as fallback), CoinMarketCap (CRYPTOCAP:USDT), FRED and US Treasury (US10Y)";
 export const CANONICAL_SYMBOL = "OANDA:XAUUSD";
 const SERIES_KEY_PREFIX = "market-data:v2:series:";
 /** KV key of the last refresh summary, written by every cycle. */
@@ -389,9 +390,9 @@ export async function buildBundle(env, now = Date.now(), known = null) {
       provider: PROVIDER,
       canonical_symbol: CANONICAL_SYMBOL,
       provider_symbol: CANONICAL_SYMBOL,
-      tool: "mcp-tv-get-ohlcv",
-      candle_basis: "TradingView native bars for M1, H1, H4, D1, W1 and the 4h macro series; M5 and M15 aggregated locally from M1, USOIL M15 and H1 from USOIL M5 (epoch-aligned buckets, complete buckets only); closed bars only",
-      notice: "Bars are served under the TradingView account's plan/exchange entitlements (realtime or delayed)."
+      tool: "mt5-feed-bridge",
+      candle_basis: "MT5 broker bars for M1 and the native higher frames and macro series; M5, M15 and H1 aggregated locally from M1, USOIL M15 and H1 from USOIL M5 (epoch-aligned buckets, complete buckets only); CRYPTOCAP:USDT 4h from CoinMarketCap's hourly samples; closed bars only",
+      notice: "TradingView is retired (TV-exit #7); `feed` names the bars' source (mt5, or mt5_executor when the executor's broker serves)."
     },
     fetched_at: fetchedTimes.length ? new Date(Math.max(...fetchedTimes)).toISOString() : null,
     assembled_at: new Date(now).toISOString(),

@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { FEED_FALLBACK_KEY, readFeedFallback, setFeedFallback } from "../src/feed.mjs";
+import { FEED_FALLBACK_KEY, readFeedFallback, setFeedFallback, fallbackCause } from "../src/feed.mjs";
 
 function d1() {
   const db = new DatabaseSync(":memory:");
@@ -48,4 +48,19 @@ test("unset, the switch reads the default; a person sets it with a reason, audit
   assert.equal(state.events.length, 2);
   assert.deepEqual([state.events[1].mode, state.events[1].previous_mode, state.events[1].reason], ["off", "auto", "trade only on TradingView"]);
   assert.doesNotMatch(JSON.stringify(state), /\d{4}\.\d/, "no price");
+});
+
+test("VAL1 (TV-exit #7) under MT5 primary the cause is the feed bridge's, never \"TradingView answers again\"", async () => {
+  // The pull adapter's refresh reads up_to_date with no TradingView call under mt5: it says nothing about TradingView.
+  assert.equal(fallbackCause({ pull: { status: "up_to_date" }, primary: "mt5", feed: true }).code, "mt5_primary");
+  assert.equal(fallbackCause({ pull: { status: "up_to_date" }, primary: "mt5", feed: false }).code, "mt5_executor");
+  assert.equal(fallbackCause({ pull: { status: "up_to_date" } }).code, "answering", "the TradingView-primary reading is as before");
+  const env = { DB: d1(), SIGNAL_CACHE: kv() };
+  env.SIGNAL_CACHE.m.set("market-data:v2:last-refresh", JSON.stringify({ status: "up_to_date" }));
+  env.SIGNAL_CACHE.m.set("market-data:v2:series:OANDA:XAUUSD|1m", JSON.stringify({ fallback: { since_sec: Date.parse("2026-11-11T14:16:00Z") / 1000, primary: "mt5", feed: true } }));
+  const served = await readFeedFallback(env, { now: NOW });
+  assert.deepEqual([served.cause.code, served.cause.back_at], ["mt5_primary", null]);
+  assert.doesNotMatch(served.cause.text, /TradingView/);
+  env.SIGNAL_CACHE.m.set("market-data:v2:series:OANDA:XAUUSD|1m", JSON.stringify({ fallback: { since_sec: Date.parse("2026-11-11T14:16:00Z") / 1000, primary: "mt5", feed: false } }));
+  assert.equal((await readFeedFallback(env, { now: NOW })).cause.code, "mt5_executor");
 });

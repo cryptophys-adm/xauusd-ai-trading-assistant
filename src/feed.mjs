@@ -136,9 +136,18 @@ const OUTAGE_STATUSES = new Set(["gateway_unavailable", "gateway_request_failed"
 /**
  * Pure: { code, text, back_at } for the gateway's status `gw` (NEWS_INGESTION.gatewayStatus) and the pull
  * adapter's last refresh `pull` ({ status, quota_cooldown_until }). code is quota | rate_limited | paused |
- * chart_budget | oauth | outage | answering | unknown; back_at an ISO time or null.
+ * chart_budget | oauth | outage | answering | unknown, or (MT5 primary) mt5_primary | mt5_executor; back_at an ISO time
+ * or null.
  */
-export function fallbackCause({ gw = null, pull = null, now = Date.now() } = {}) {
+export function fallbackCause({ gw = null, pull = null, now = Date.now(), primary = null, feed = null } = {}) {
+  // VAL1 (TV-exit #7, #714 review): with MT5 as the primary feed (the mark's `primary` "mt5") TradingView is never asked,
+  // so its states say nothing; the cause is the feed bridge's: serving (mt5_primary) or stale, with the executor's own
+  // broker serving instead (mt5_executor).
+  if (primary === "mt5") {
+    return feed === true
+      ? { code: "mt5_primary", text: "MT5 is the primary feed; the feed bridge's bars serve", back_at: null }
+      : { code: "mt5_executor", text: "the feed bridge is stale; the executor's broker serves the bars", back_at: null };
+  }
   const until = Date.parse(gw?.cooldown_until ?? pull?.quota_cooldown_until ?? "");
   const iso = (ms) => new Date(ms).toISOString();
   if (Number.isFinite(until) && until > now) {
@@ -156,11 +165,15 @@ export function fallbackCause({ gw = null, pull = null, now = Date.now() } = {})
   return { code: "unknown", text: "TradingView sends no new bars", back_at: null };
 }
 
-/** The fallback's cause from the pull adapter's last refresh (`NEWS_INGESTION.gatewayStatus` retired in TV-exit #7). Never throws. */
+/**
+ * The fallback's cause from the 1m series' mark (MT5 primary, VAL1) and the pull adapter's last refresh
+ * (`NEWS_INGESTION.gatewayStatus` retired in TV-exit #7). Never throws.
+ */
 export async function readFallbackCause(env, { now = Date.now() } = {}) {
-  let pull = null;
+  let pull = null, mark = null;
   try { pull = JSON.parse((await env?.SIGNAL_CACHE?.get?.(LAST_REFRESH_KEY)) || "null"); } catch { pull = null; }
-  return fallbackCause({ gw: null, pull, now });
+  try { mark = JSON.parse((await env?.SIGNAL_CACHE?.get?.(M1_KEY)) || "null")?.fallback ?? null; } catch { mark = null; }
+  return fallbackCause({ gw: null, pull, now, primary: mark?.primary ?? null, feed: mark?.feed ?? null });
 }
 
 /** Pure: "fxpro-mt5 demo GOLD" from a corpus source "mt5:fxpro-mt5 demo:GOLD"; null when unknown. */

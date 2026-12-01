@@ -16,6 +16,23 @@ const roundTo = (v, digits = 2) => {
   return Math.round(v * f) / f;
 };
 
+/**
+ * Pure: a 1m re-entry intent (RE1, src/reentry-1m.mjs): its rule, its stop source, or its `re:<ms>:<ticket>` id. Its plan
+ * is the original trade's, so its decision reference is the original trade's (VAL1 D), never the newer signal's.
+ */
+export function isReentryIntent(intent) {
+  return intent?.reason === "pm_reentry" || intent?.reason === "reentry_1m" || intent?.stop_source === "reentry_1m" || /^re:\d+:\d+$/.test(String(intent?.id || ""));
+}
+
+/**
+ * Pure: the decision an entry intent is stamped with (omega-broker bridgeSync, #735): a re-entry's from its own
+ * signal_issued_ms (the original trade's), any other entry's the signal in force, else from its signal_issued_ms.
+ */
+export function entryDecisionKey(intent, signal = null) {
+  if (isReentryIntent(intent)) return decisionKeyFromIssuedMs(intent?.signal_issued_ms);
+  return (typeof signal?.signal_id === "string" && signal.signal_id) || decisionKeyFromIssuedMs(intent?.signal_issued_ms);
+}
+
 function parseLot(intent) {
   if (intent?.kind === "place_limit") {
     const rawVol = typeof intent.volume === "string" ? intent.volume.split("@")[0] : intent.lot ?? intent.volume;
@@ -38,7 +55,7 @@ export function validateEntryPlanBoundary({ intent, signal = null, executor = nu
 
   const side = String(intent.side || "").toUpperCase();
   const buy = side === "BUY";
-  const isReentry = intent.reason === "pm_reentry" || intent.reason === "reentry_1m" || intent.stop_source === "reentry_1m" || /^re:\d+:\d+$/.test(String(intent.id || ""));
+  const isReentry = isReentryIntent(intent);
   const resolvedDecisionKey = (typeof intent.decision_key === "string" && intent.decision_key)
     || (!isReentry && typeof signal?.signal_id === "string" && signal.signal_id ? signal.signal_id : null)
     || decisionKeyFromIssuedMs(intent.signal_issued_ms);
@@ -117,8 +134,14 @@ export function validateEntryPlanBoundary({ intent, signal = null, executor = nu
   }
 
   // Validate current executable price against the Trade Plan's entry zone (do not chase out-of-zone market orders).
+  // VAL1 (B): the zone is on the broker's scale only through a known feed basis. With `feed_basis_known` false the
+  // signal carries basis 0 (src/ea-signal.mjs), and a zone built from it would hold feed-scale prices against the
+  // broker's bid/ask, so the zone checks are skipped (price_vs_zone "basis_unknown"); the other checks still run.
   let priceVsZone = "no_zone";
-  if (!isReentry) {
+  const basisKnown = signal?.feed_basis_known === true && finite(signal?.feed_basis);
+  if (!isReentry && !basisKnown) {
+    priceVsZone = "basis_unknown";
+  } else if (!isReentry) {
     const zone = signalEntryZone(signal, digits);
     if (zone) {
       if (intent.kind === "open") {

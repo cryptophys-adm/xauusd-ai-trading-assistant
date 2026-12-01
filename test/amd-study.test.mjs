@@ -26,3 +26,11 @@ test("AMD Study (PR 2): deterministic smoke study preserves chronological IS/OOS
   assert.ok("sweep_reversal_oos_benchmark" in report);
   assert.ok(Number.isFinite(report.out_of_sample.summary.net_r));
 });
+
+test("AMD Study VAL1 (F): the IS objective reads expectancy_r, so every grid step has a finite best objective", async () => {
+  const bars = generateSeededAmdSmokeBars(4, "2026-10-05T00:00:00Z");
+  const asOfMs = Date.parse(bars.at(-1).close_time) + 120_000;
+  const report = await evaluateAmdStudy({ bars, isRatio: 0.60, paramsGrid: { sweepMinAtr: [0.15, 0.25], displacementBodyAtr: [0.65, 0.70] }, asOfMs, dataSource: "synthetic_smoke" });
+  assert.equal(report.parameter_calibration.length, 2);
+  for (const p of report.parameter_calibration) assert.ok(Number.isFinite(p.best_objective), `${p.param}: finite objective`);
+});

@@ -44,7 +44,7 @@ import { cdGateOn, readCdGateLive, recordCdEvents } from "./cd-gate.mjs";
 import { limitFirstWords } from "./limit-first.mjs";
 import { serverCheck, nearMatch, loggedInOn } from "./server-check.mjs";
 import { decisionKeyFromIssuedMs } from "./decision-key.mjs";
-import { validateEntryPlanBoundary, PLAN_GUARD_BLOCKED_ACTION } from "./omega-plan-guard.mjs";
+import { validateEntryPlanBoundary, entryDecisionKey, PLAN_GUARD_BLOCKED_ACTION } from "./omega-plan-guard.mjs";
 import { recoveryHold, heldDetail, holdRecovery, shouldRearm, RECOVERY_RESTART_CAP, REARM_FRESH_MS } from "./recovery-hold.mjs";
 // Recovery backoff: per database binding, when this isolate last checked for a re-arm (src/recovery-hold.mjs).
 const REARM_CHECKED = new WeakMap();
@@ -1457,8 +1457,10 @@ export async function bridgeSync(env, { state, results, publicKey, kid, bridgeVe
     const attempt = await withAttempt(db, planned);
     if (!attempt) continue;
     // Stamp canonical decision_key on every entry intent (`open` / `place_limit`) for deterministic D1 lineage joins.
+    // VAL1 (D): a 1m re-entry keeps the original trade's decision (its signal_issued_ms is the original's), never the
+    // newer signal in force at the trigger.
     if ((attempt.kind === "open" || attempt.kind === "place_limit") && !attempt.decision_key) {
-      const dk = (typeof signal?.signal_id === "string" && signal.signal_id) || decisionKeyFromIssuedMs(attempt.signal_issued_ms);
+      const dk = entryDecisionKey(attempt, signal);
       if (dk) attempt.decision_key = dk;
     }
     // Plan-First Entry Validation (#730): fail-closed execution boundary guard before persistence.
