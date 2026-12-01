@@ -5,6 +5,7 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-01
+- feat(quant): wire `deflated_sharpe_ratio` and `stationary_block_bootstrap` into `experiment_gate_report` with opt-in ADR-0021 gates, and add default `embargo_hours`, ECE calibration, and `purged_kfold_indices` to `train_gbm` (#728).
 - fix(amd): read `gmi_absorption` from `fabio_amt.fields.footprint_status ?? aegis_footprint.fields.footprint_status` instead of missing `kinetic_engine.fields.fp_status` (#737).
 - fix(omega): reconcile dropped `modify_sltp` ACKs in `reconcileModifies` and emit audit-only `sl_external_change` / `sl_missing` `omega_events` when an Omega-owned or delegated position's SL changes outside `omega_intents` (#734).
 - feat(agents): `amd_distribution_15r`, a shadow AMD agent (owner 2026-12-01: "setuju, buat varian shadow AMD leg B ≥1.5R").
