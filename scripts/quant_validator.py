@@ -417,6 +417,14 @@ def evaluate_adr0021_gates(
         reasons.append("regime_stability failed")
     if forbidden:
         reasons.append(f"forbidden_keys_present: {','.join(forbidden)}")
+    if b.get("min_dsr") is not None:
+        dsr_val = report.get("deflated_sharpe")
+        if dsr_val is None or float(dsr_val) < float(b["min_dsr"]):
+            reasons.append(f"min_dsr failed: {dsr_val} < {b['min_dsr']}")
+    if bool(b.get("require_bootstrap_positive", False)):
+        ci_low = (report.get("bootstrap") or {}).get("ci_low")
+        if ci_low is None or not math.isfinite(float(ci_low)) or float(ci_low) <= 0.0:
+            reasons.append(f"bootstrap_ci_low failed: {ci_low} <= 0")
 
     verdict = "PASS" if not reasons else "FAIL"
     out = {
@@ -464,6 +472,12 @@ def experiment_gate_report(exp: Dict[str, Any], oos_ratio: float = 0.4) -> Dict[
     wf = walk_forward_windows(r_vals, n_windows=ADR0021_DEFAULTS["wf_windows"])
     oos = held_out_trades(trades, oos_ratio)
     oos_r = [float(t["net_r"]) for t in oos]
+    oos_strat = strategy_metrics(oos_r)
+    oos_sharpe = float(oos_strat["sharpe"])
+    n_trials = max(1, int(exp.get("n_trials") or (exp.get("meta") or {}).get("n_trials") or 1))
+    bootstrap_seed = int(exp.get("bootstrap_seed", 7))
+    dsr = deflated_sharpe_ratio(oos_sharpe, n_obs=len(oos_r), n_trials=n_trials) if len(oos_r) >= 3 else 0.0
+    boot = stationary_block_bootstrap(oos_r, seed=bootstrap_seed, n_boot=500)
     sens = exp.get("parameter_sensitivity") or {}
     perturbed = [float(x) for x in (sens.get("perturbed_expectancies") or [])]
     sensitivity_pass = parameter_sensitivity_check(float(sens.get("base_expectancy") or 0.0), perturbed) if perturbed else False
@@ -473,6 +487,10 @@ def experiment_gate_report(exp: Dict[str, Any], oos_ratio: float = 0.4) -> Dict[
         "min_mode_samples": min(mode_counts.values()) if mode_counts else 0,
         "oos_profit_factor": _pf(oos_r) if oos_r else 0.0,
         "oos_trades": len(oos_r),
+        "oos_sharpe": round(oos_sharpe, 4),
+        "n_trials": n_trials,
+        "deflated_sharpe": dsr,
+        "bootstrap": boot,
         "walk_forward": wf,
         "sensitivity_pass": sensitivity_pass,
         "sensitivity_source": "parameter_perturbation" if perturbed else "missing",

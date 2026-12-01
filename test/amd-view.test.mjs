@@ -125,7 +125,7 @@ test("AMD View (#732 review, P2): the analyzer gets the HTF bias and Lens B / GM
     await store.put("market-data:v2:series:OANDA:XAUUSD|15m", JSON.stringify({ candles }));
     if (extra) {
       await store.put("liquidity:state:v1", JSON.stringify({ ...fresh, at_ms: at - 60_000 }));
-      await store.put("hud:15:latest", JSON.stringify({ huds: { fabio_amt: { fields: { footprint_status: "BUY WALL LIMIT" } } } }));
+      await store.put("hud:15:latest", JSON.stringify({ huds: { aegis_footprint: { fields: { footprint_status: "BUY WALL LIMIT" } } } }));
     }
     return readAmdView({ AMD_MODE: "record", DB: d1(), SIGNAL_CACHE: store }, { now: at, strategy: { price: 2653.6, atr_h1: 8, direction: extra ? 1 : 0 } });
   };
@@ -205,4 +205,51 @@ test("AMD view (#745 review): with the owner's lens B switch off the view reads 
   assert.equal((await run(true)).inputs.corroboration.lens_b_sweep, 1);
   assert.equal((await run(false)).inputs.corroboration.lens_b_sweep, 0, "switch off: no lens B corroboration");
   resetLensStateMemoForTests();
+});
+
+test("AMD inputs (#737, #760; signed since AMD3): gmi_absorption reads real buildHudSnapshot fabio_amt/aegis_footprint fields, never dead kinetic_engine.fp_status", async () => {
+  const { buildHudSnapshot } = await import("../local-engines/producer/src/hud-snapshot.mjs");
+  const series = (count, minutes, endOpenMs) => {
+    const step = minutes * 60_000;
+    return Array.from({ length: count }, (_, i) => {
+      const openMs = endOpenMs - (count - 1 - i) * step;
+      const open = 3900 + Math.sin(i / 9) * 15 + i * 0.02;
+      const close = open + Math.sin(i / 3) * 3;
+      return { time: openMs / 1000, open_time: new Date(openMs).toISOString(), close_time: new Date(openMs + step).toISOString(), open, high: Math.max(open, close) + 1.5, low: Math.min(open, close) - 1.2, close, volume: 1000 + (i % 17) * 40 };
+    });
+  };
+  const last = Date.parse("2026-11-03T09:00:00Z");
+  const now = Date.parse("2026-11-03T10:03:00Z");
+  const bundle = {
+    timeframes: {
+      H1: { candles: series(400, 60, last) },
+      M15: { candles: series(400, 15, last + 45 * 60_000) },
+      M1: { candles: series(400, 1, last + 59 * 60_000) },
+      H4: { candles: series(360, 240, Date.parse("2026-11-03T04:00:00Z")) },
+      D1: { candles: series(360, 1440, Date.parse("2026-11-01T22:00:00Z")) },
+      W1: { candles: series(220, 10080, Date.parse("2026-10-25T21:00:00Z")) }
+    }
+  };
+  const realSnap = buildHudSnapshot(bundle, { chart: "M15", now });
+  assert.equal(realSnap.huds.kinetic_engine.fields.fp_status, undefined, "producer never writes kinetic_engine.fp_status");
+  assert.ok("footprint_status" in realSnap.huds.fabio_amt.fields);
+  assert.ok("footprint_status" in realSnap.huds.aegis_footprint.fields);
+
+  // Dead path alone must stay false
+  assert.equal(amdInputsOf({ m15Snapshot: { huds: { kinetic_engine: { fields: { fp_status: "BULL ABSORPTION" } } } }, now }).corroboration.gmi_absorption, 0);
+
+  // Real snapshot fields drive gmi_absorption, signed by the verdict's side (AMD3): gmi-core's own strings
+  const withAbs = structuredClone(realSnap);
+  withAbs.huds.fabio_amt.fields.footprint_status = "BULL ABSORPTION";
+  assert.equal(amdInputsOf({ m15Snapshot: withAbs, now }).corroboration.gmi_absorption, 1);
+
+  const fallbackAegis = structuredClone(realSnap);
+  fallbackAegis.huds.fabio_amt.fields.footprint_status = null;
+  fallbackAegis.huds.aegis_footprint.fields.footprint_status = "BEAR SQUEEZE";
+  assert.equal(amdInputsOf({ m15Snapshot: fallbackAegis, now }).corroboration.gmi_absorption, -1);
+
+  const quiet = structuredClone(realSnap);
+  quiet.huds.fabio_amt.fields.footprint_status = "NEUTRAL";
+  quiet.huds.aegis_footprint.fields.footprint_status = "NEUTRAL";
+  assert.equal(amdInputsOf({ m15Snapshot: quiet, now }).corroboration.gmi_absorption, 0);
 });
