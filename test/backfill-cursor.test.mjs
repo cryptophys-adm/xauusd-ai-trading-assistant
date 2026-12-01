@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { BACKFILL_WINDOW_MS, firstTradingMinute, ingestFeedCorpus, ingestCorpus, readCorpusBars, resetCorpusSchemaCacheForTests } from "../src/corpus-oracle.mjs";
+import { BACKFILL_WINDOW_MS, BACKFILL_ASK_MS, backfillFloor, feedBackfillCursor, firstTradingMinute, ingestFeedCorpus, ingestCorpus, readCorpusBars, resetCorpusSchemaCacheForTests } from "../src/corpus-oracle.mjs";
 
 function d1() {
   const db = new DatabaseSync(":memory:");
@@ -73,11 +73,53 @@ test("BF-3 a reconnect opens a hole; the oldest-first chunk closes it", async ()
   assert.equal(lagReads(e), quiet, "no query once the hole is closed");
 });
 
-test("BF-4 bounded to the last 10 hours", async () => {
+test("BF-4 bounded to the floor: 9 h 30 min back, rounded up to a quarter-hour (FB4-hotfix)", async () => {
   const e = env();
   await sync(e, NOW - 12 * 3_600_000, 5, NOW);
   const r = await sync(e, NOW - 5 * M, 5, NOW);
-  assert.equal(r.backfill_from_ms, Math.floor((NOW - BACKFILL_WINDOW_MS) / M) * M, "the window's start, never older");
+  assert.equal(BACKFILL_ASK_MS, 9.5 * 3_600_000);
+  assert.equal(r.backfill_from_ms, backfillFloor(NOW), "the floor, never older");
+  assert.equal(backfillFloor(NOW), at("2026-11-26T18:30:00Z"));
+  assert.ok(NOW - r.backfill_from_ms <= BACKFILL_ASK_MS && NOW - r.backfill_from_ms > BACKFILL_ASK_MS - 15 * M);
+});
+
+test("FB4-hotfix: the floor holds for a quarter-hour, so the bridge's walk is not restarted every minute", async () => {
+  const e = env();
+  await sync(e, NOW - 12 * 3_600_000, 5, NOW);
+  const answers = [];
+  const T0 = NOW + M;                                      // 04:01: the floor rounds up to 18:45
+  for (let k = 0; k < 14; k++) answers.push((await sync(e, T0 - 5 * M + k * M, 1, T0 + k * M)).backfill_from_ms);
+  assert.deepEqual([...new Set(answers)], [backfillFloor(T0)], "the same answer for 14 minutes running (04:01-04:14)");
+  assert.equal(backfillFloor(T0), at("2026-11-26T18:45:00Z"));
+  assert.equal(backfillFloor(T0 + 15 * M), backfillFloor(T0) + 15 * M, "then one quarter-hour later");
+});
+
+test("FB4-hotfix: a chunk older than the cursor (the EA's answer) is stored and the cursor walks forward", async () => {
+  const e = env();
+  await sync(e, NOW - 12 * 3_600_000, 5, NOW);           // the last bar before an outage of 12 h
+  await sync(e, NOW - 40 * M, 40, NOW);                   // the reconnect: the last 40 minutes
+  const F = backfillFloor(NOW);
+  // The bridge's walk: 200 bars from F (older than the cursor) plus the newest after it.
+  const r = await ingestFeedCorpus(e, { timeframe: "M1", server: "FeedBroker-Demo", symbol: "XAUUSD", bars: [...bars(F, 200), ...bars(NOW - M, 1)] }, { bridgeId: "oanda", connection: CONN, state: STATE, now: NOW });
+  assert.equal(r.refused, 0);
+  assert.equal(e.DB.raw.prepare("SELECT COUNT(*) AS n FROM corpus_bars WHERE minute_ms >= ? AND minute_ms < ?").get(F, F + 200 * M).n, 200, "the chunk is stored");
+  assert.equal(r.backfill_from_ms, F + 200 * M, "the cursor moves past the chunk");
+});
+
+test("FB4-hotfix: a sync without a corpus answers the cached cursor (recomputed once it falls below the floor)", async () => {
+  const e = env();
+  await sync(e, NOW - 12 * 3_600_000, 5, NOW);
+  const T0 = NOW + 2 * M;
+  const opened = await sync(e, T0 - 5 * M, 5, T0);
+  assert.equal(await feedBackfillCursor(e, "oanda", { now: T0 + 30_000 }), opened.backfill_from_ms, "between bars: the same hole");
+  const later = T0 + 20 * M;
+  assert.equal(await feedBackfillCursor(e, "oanda", { now: later }), backfillFloor(later), "the cached one is below the floor: recomputed");
+  assert.equal(cached(e), backfillFloor(later), "and re-cached");
+  assert.equal(await feedBackfillCursor(e, "another-feed", { now: later }), null, "another bridge's source is not answered");
+  const quiet = env();
+  await sync(quiet, NOW - 10 * M, 5, NOW);
+  assert.equal(await feedBackfillCursor(quiet, "oanda", { now: NOW }), null, "no hole: null");
+  assert.equal(await feedBackfillCursor({ DB: quiet.DB }, "oanda", { now: NOW }), null, "corpus off: null");
 });
 
 test("BF-5 the daily break and the weekend are not holes", async () => {
@@ -115,4 +157,31 @@ test("BF-7 the executor's path answers the same; off answers nothing new", async
   await ingestCorpus(e, corpus(NOW - 120 * M, 10), { executor: EXECUTOR, now: NOW });
   const r = await ingestCorpus(e, corpus(NOW - 30 * M, 10), { executor: EXECUTOR, now: NOW });
   assert.equal(r.backfill_from_ms, Math.floor((NOW - 110 * M) / M) * M);
+});
+
+test("FB4-hotfix: the bridge's walk (planFeedCorpus) and the Worker together close a 9-hour hole chunk by chunk, F rising monotonically, no restart loop", async () => {
+  const { planFeedCorpus } = await import("../bridge/omega-bridge/src/feed-daemon.mjs");
+  const e = env();
+  let now = at("2026-12-01T17:12:00Z");
+  await sync(e, at("2026-12-01T00:31:00Z"), 1, now);                    // the last bar before the outage
+  const first = await sync(e, now - 120 * M, 120, now);                  // the reconnect: the terminal's last 120 bars
+  let F = first.backfill_from_ms;
+  assert.equal(F, backfillFloor(now), "the hole starts at the floor");
+  let walk = null, cursor = now - M;
+  const seen = [F];
+  for (let i = 0; i < 20 && F != null; i++) {
+    now += M;
+    // OmegaFeed's answer to a request from F: the newest 600 closed bars from F to the last closed one, oldest first.
+    const fileBars = bars(F, Math.min(600, Math.round((now - M - F) / M) + 1)).slice(-600);
+    const plan = planFeedCorpus({ bars: fileBars, cursorMs: cursor, backfillFromMs: F, walk, fileFromMs: F, now });
+    walk = plan.walk;
+    const r = await ingestFeedCorpus(e, { timeframe: "M1", server: "FeedBroker-Demo", symbol: "XAUUSD", bars: plan.bars }, { bridgeId: "oanda", connection: CONN, state: STATE, now });
+    cursor = r.cursor_ms ?? cursor;
+    F = r.backfill_from_ms;
+    if (F != null) { assert.ok(F > seen.at(-1), `F advances (${new Date(F).toISOString()})`); seen.push(F); }
+  }
+  assert.equal(F, null, "the hole is closed");
+  assert.ok(seen.length <= 4, `closed in ${seen.length} chunks of up to 200 bars, never restarted`);
+  const floor = seen[0];
+  assert.equal(e.DB.raw.prepare("SELECT COUNT(*) AS n FROM corpus_bars WHERE minute_ms >= ? AND minute_ms < ?").get(floor, at("2026-12-01T15:12:00Z")).n, Math.round((at("2026-12-01T15:12:00Z") - floor) / M), "every minute from the floor stored");
 });

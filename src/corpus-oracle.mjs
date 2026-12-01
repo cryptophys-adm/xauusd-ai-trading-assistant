@@ -172,6 +172,19 @@ async function ensureSchema(db) {
 // the minutes since the series last had data are asked for. The value is cached on the source's row
 // (backfill_from_ms): a sync that opens no hole while none is open reads nothing more.
 export const BACKFILL_WINDOW_MS = 10 * 3_600_000;
+/**
+ * FB4-hotfix (2026-12-01, the feed's 00:32-17:08Z outage): a hole older than the window was answered with the window's
+ * start, now - 10 h, a new minute every minute. The bridge restarts its walk whenever the answer changes, and OmegaFeed's
+ * answer to a request (the newest 600 closed bars, exactly 10 hours) began a minute after it, so no chunk was ever sent.
+ * The floor is now 9 h 30 min back, rounded up to a quarter-hour, so it holds for up to 15 minutes and lies inside the
+ * EA's 600 bars.
+ */
+export const BACKFILL_ASK_MS = BACKFILL_WINDOW_MS - 30 * MINUTE;
+export const BACKFILL_FLOOR_STEP_MS = 15 * MINUTE;
+/** Pure: the oldest minute a backfill may ask for at `now` (FB4-hotfix): steady within a quarter-hour. */
+export function backfillFloor(now) {
+  return Math.ceil((now - BACKFILL_ASK_MS) / BACKFILL_FLOOR_STEP_MS) * BACKFILL_FLOOR_STEP_MS;
+}
 
 /** Pure: the first minute in [fromMs, toMs) at which gold trades, or null (BACKFILL_WINDOW_MS bounds the walk). */
 export function firstTradingMinute(fromMs, toMs) {
@@ -183,7 +196,7 @@ export function firstTradingMinute(fromMs, toMs) {
 
 /** The first missing trading minute of `source` inside the window ending at `now` (`floorMs`: the stored minute before its first bar), or null. */
 export async function earliestHole(db, source, { floorMs = null, now = Date.now() } = {}) {
-  const from = Math.floor((now - BACKFILL_WINDOW_MS) / MINUTE) * MINUTE;
+  const from = backfillFloor(now);
   let before = finite(floorMs) ? floorMs : null;
   if (before == null) {
     const t = (await db.prepare("SELECT MAX(minute_ms) AS t FROM corpus_bars WHERE source = ? AND minute_ms < ?").bind(source, from).first())?.t;
@@ -210,7 +223,7 @@ async function backfillCursor(db, source, { prev, batch, now }) {
     const cached = prev?.backfill_from_ms != null && finite(Number(prev.backfill_from_ms)) ? Number(prev.backfill_from_ms) : null;
     const first = batch.length ? Math.min(...batch.map((b) => b.t)) : null;
     const isNew = prevLast == null;
-    const opened = prevLast != null && first != null && first - prevLast > MINUTE && firstTradingMinute(Math.max(prevLast + MINUTE, now - BACKFILL_WINDOW_MS), first) != null;
+    const opened = prevLast != null && first != null && first - prevLast > MINUTE && firstTradingMinute(Math.max(prevLast + MINUTE, backfillFloor(now)), first) != null;
     if (cached == null && !isNew && !opened) return null;
     let floorMs = null;
     if (isNew) {
@@ -220,6 +233,25 @@ async function backfillCursor(db, source, { prev, batch, now }) {
     }
     const hole = await earliestHole(db, source, { floorMs, now });
     if (hole !== cached) await db.prepare("UPDATE corpus_sources SET backfill_from_ms = ? WHERE source = ?").bind(hole, source).run();
+    return hole;
+  } catch { return null; }
+}
+
+/**
+ * FB4-hotfix: a feed's backfill cursor for a sync that stored no gold bar (no new closed minute yet, or a refused corpus).
+ * The answer used to be null then, and the bridge dropped its walk and its request to the EA every other minute. The
+ * cached value stands while it is inside the floor; an older one is recomputed (and re-cached). Never throws (null).
+ */
+export async function feedBackfillCursor(env, bridgeId, { now = Date.now() } = {}) {
+  try {
+    const db = env?.DB;
+    if (!db || corpusMode(env) === "off") return null;
+    const row = await db.prepare("SELECT s.source, s.backfill_from_ms AS b FROM corpus_sources s JOIN corpus_feeds f ON f.source = s.source WHERE f.bridge_id = ? AND s.source LIKE 'mt5:%' ORDER BY s.updated_ms DESC LIMIT 1").bind(bridgeId).first();
+    if (!row || row.b == null || !finite(Number(row.b))) return null;
+    const cached = Number(row.b);
+    if (cached >= backfillFloor(now)) return cached;
+    const hole = await earliestHole(db, row.source, { now });
+    if (hole !== cached) await db.prepare("UPDATE corpus_sources SET backfill_from_ms = ? WHERE source = ?").bind(hole, row.source).run();
     return hole;
   } catch { return null; }
 }

@@ -5,6 +5,11 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-01
+- fix(corpus): FB4-hotfix, the feed's backfill walk could never run (the feed terminal was disconnected 00:32-17:08Z; after the reconnect, 0 bars of 07:00-15:09Z were stored and the VPS showed the bridge asking OmegaFeed 1.03 every minute while the server's answer moved or went null).
+  - A feed sync that stores no gold bar still answers the open hole (`feedBackfillCursor`); it had answered null, so the bridge dropped its walk and its request every other minute.
+  - The hole floor is `backfillFloor(now)`: 9 h 30 min back, rounded up to a quarter-hour. It had been now - 10 h, a new minute every minute, a minute older than the EA's newest-600-bar answer, so the walk restarted every minute and never sent a chunk.
+  - An ingest exception is logged (`feed_corpus_ingest_failed`) instead of swallowed.
+  - What is beyond 9 h 30 min of a long outage cannot be asked for until OmegaFeed answers oldest-first (an EA change, the owner's go; FB4).
 - feat(quant): wire `deflated_sharpe_ratio` and `stationary_block_bootstrap` into `experiment_gate_report` with opt-in ADR-0021 gates, and add default `embargo_hours`, ECE calibration, and `purged_kfold_indices` to `train_gbm` (#728).
 - fix(amd): read `gmi_absorption` from `fabio_amt.fields.footprint_status ?? aegis_footprint.fields.footprint_status` instead of missing `kinetic_engine.fields.fp_status` (#737).
 - fix(omega): reconcile dropped `modify_sltp` ACKs in `reconcileModifies` and emit audit-only `sl_external_change` / `sl_missing` `omega_events` when an Omega-owned or delegated position's SL changes outside `omega_intents` (#734).
