@@ -559,7 +559,9 @@ export function agentData(agent, evidence, hud, confirmations, desk15, projectio
     case "projection": return projection ?? { available: false };
     case "m15": return { timeframe: "15 minutes", reading: desk15.reading, approved_by_parity: desk15.approved_by_parity };
     case "news": return evidence.news ? { window: evidence.news.window ?? "the latest hourly batch", consensus: evidence.news.consensus, confidence: evidence.news.confidence, summary: evidence.news.summary, reasons: evidence.news.reasons, counts: evidence.news.counts, headlines: evidence.news.headlines } : { available: false, note: "no news consensus yet" };
-    case "technical": return { candles_15m: evidence.m15.candles, ...(evidence.session_range ? { session_opening_range: evidence.session_range } : {}) };
+    // evidence.amd is set only while AMD_MODE is "on" (the room's builder), so the AMD summary reaches the Technical
+    // Analyst then and never otherwise (the #731 review, P2).
+    case "technical": return { candles_15m: evidence.m15.candles, ...(evidence.session_range ? { session_opening_range: evidence.session_range } : {}), ...(evidence.amd ? { amd: evidence.amd } : {}) };
     case "risk": {
       const c = evidence.m15.candles;
       const ranges = c.map(x => Math.round((x.h - x.l) * 100) / 100);
