@@ -147,7 +147,7 @@ function trade(env, { at, r, tagged = true, status = "closed", kind = "open", ru
   const issued = 1_790_000_000_000 + (seq += 1) * 900_000;
   const tag = tagged ? { rule, old_detail: "the strategy agents lean against the decision (+22)" } : null;
   env.DB.raw.prepare("INSERT INTO omega_intents VALUES (?, ?, ?, 'done', ?, ?)").run(`${kind}:${issued}:S`, kind, JSON.stringify({ signal_issued_ms: issued, ...(tag ? { veto_softened: tag } : {}) }), at, at);
-  env.DB.raw.prepare("INSERT INTO signal_ledger VALUES (?, ?, ?, ?)").run(`OANDA:XAUUSD:15:${issued}`, status, r, tag ? JSON.stringify(tag) : null);
+  env.DB.raw.prepare("INSERT INTO signal_ledger VALUES (?, ?, ?, ?)").run(`OANDA:XAUUSD:15:${issued - 900_000}`, status, r, tag ? JSON.stringify(tag) : null);
 }
 const DAY = 86_400_000;
 const T0 = Date.parse("2026-11-25T12:00:00Z");
@@ -245,8 +245,8 @@ test("AV8 the trade carries the tag: the entry intent from its decision, the Sig
   const env = revertEnv();
   const tag = { rule: "A7", old_detail: "an armed strategy sees its setup on the other side (zone_pullback)" };
   const issued = 1795165200000;
-  env.DB.raw.prepare("INSERT INTO engine_decisions VALUES (?, ?)").run(`OANDA:XAUUSD:15:${issued}`, JSON.stringify({ stance: "SELL", veto_softened: tag }));
-  env.DB.raw.prepare("INSERT INTO engine_decisions VALUES (?, ?)").run(`OANDA:XAUUSD:15:${issued + 900_000}`, JSON.stringify({ stance: "SELL" }));
+  env.DB.raw.prepare("INSERT INTO engine_decisions VALUES (?, ?)").run(`OANDA:XAUUSD:15:${issued - 900_000}`, JSON.stringify({ stance: "SELL", veto_softened: tag }));
+  env.DB.raw.prepare("INSERT INTO engine_decisions VALUES (?, ?)").run(`OANDA:XAUUSD:15:${issued}`, JSON.stringify({ stance: "SELL" }));
   resetVetoTagMemoForTests();
   assert.deepEqual(await vetoSoftenedTag(env.DB, { kind: "open", signal_issued_ms: issued }), tag);
   assert.deepEqual(await vetoSoftenedTag(env.DB, { kind: "place_limit", signal_issued_ms: issued }), tag);

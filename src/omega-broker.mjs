@@ -43,6 +43,7 @@ import { limitSupersedeOn, supersedeDeletes, SUPERSEDE_REASON, SUPERSEDE_READ_MS
 import { cdGateOn, readCdGateLive, recordCdEvents } from "./cd-gate.mjs";
 import { limitFirstWords } from "./limit-first.mjs";
 import { serverCheck, nearMatch, loggedInOn } from "./server-check.mjs";
+import { decisionKeyFromIssuedMs } from "./decision-key.mjs";
 import { recoveryHold, heldDetail, holdRecovery, shouldRearm, RECOVERY_RESTART_CAP, REARM_FRESH_MS } from "./recovery-hold.mjs";
 // Recovery backoff: per database binding, when this isolate last checked for a re-arm (src/recovery-hold.mjs).
 const REARM_CHECKED = new WeakMap();
@@ -1454,6 +1455,11 @@ export async function bridgeSync(env, { state, results, publicKey, kid, bridgeVe
   for (const planned of plan.intents) {
     const attempt = await withAttempt(db, planned);
     if (!attempt) continue;
+    // Stamp canonical decision_key on every entry intent (`open` / `place_limit`) for deterministic D1 lineage joins.
+    if ((attempt.kind === "open" || attempt.kind === "place_limit") && !attempt.decision_key) {
+      const dk = (typeof signal?.signal_id === "string" && signal.signal_id) || decisionKeyFromIssuedMs(attempt.signal_issued_ms);
+      if (dk) attempt.decision_key = dk;
+    }
     // SV1b (src/agent-veto.mjs): an entry of a decision that traded only because A6 or A7 lifted a veto carries the
     // decision's veto_softened, so its Omega R is tracked per trade (the automatic revert's evidence). Others unchanged.
     const softened = await vetoSoftenedTag(db, attempt);
@@ -1468,7 +1474,21 @@ export async function bridgeSync(env, { state, results, publicKey, kid, bridgeVe
   const lastNotes = await db.prepare("SELECT detail FROM omega_events WHERE action = 'plan' ORDER BY id DESC LIMIT 1").first();
   // A note's reason in numbers (phase 2: the minimum lot, the open risk) rides along, as it stood when the codes changed.
   const noteDetails = Object.fromEntries(plan.notes.filter((x) => typeof x.detail === "string").map((x) => [x.code, x.detail.slice(0, 200)]));
-  if ((parse(lastNotes?.detail, {})?.notes ?? null) !== notesKey) await event(db, now, "engine", "plan", Object.keys(noteDetails).length ? { notes: notesKey, details: noteDetails } : { notes: notesKey });
+  const planDecisionKey = (typeof signal?.signal_id === "string" && signal.signal_id) || (typeof signal?.awaiting_signal_id === "string" && signal.awaiting_signal_id) || null;
+  const planAwaitingReason = typeof signal?.awaiting_reason === "string" && signal.awaiting_reason ? signal.awaiting_reason.slice(0, 160) : null;
+  const planAwaitingSide = signal?.awaiting_side === "BUY" || signal?.awaiting_side === "SELL" ? signal.awaiting_side : null;
+  const prevPlan = parse(lastNotes?.detail, {});
+  const planChanged = (prevPlan?.notes ?? null) !== notesKey || (prevPlan?.decision_key ?? null) !== planDecisionKey || (prevPlan?.awaiting_reason ?? null) !== planAwaitingReason;
+  if (planChanged) {
+    const detail = {
+      notes: notesKey,
+      ...(Object.keys(noteDetails).length ? { details: noteDetails } : {}),
+      ...(planDecisionKey ? { decision_key: planDecisionKey } : {}),
+      ...(planAwaitingReason ? { awaiting_reason: planAwaitingReason } : {}),
+      ...(planAwaitingSide ? { awaiting_side: planAwaitingSide } : {})
+    };
+    await event(db, now, "engine", "plan", detail);
+  }
 
   const open = await db.prepare("SELECT id, payload FROM omega_intents WHERE status IN ('pending', 'sent') ORDER BY created_ms, id").all();
   const intents = (open.results ?? []).map((r) => parse(r.payload)).filter(Boolean);

@@ -14,6 +14,7 @@
 // max_positions and the Position Manager apply as to any entry, and the open intent records stop_source
 // "grid:<cell>". GRID_ADAPT_MODE "off" (code default) leaves the plan; "live" acts. Never throws.
 import { CONTROL_ARM, ENTRY_SHIFTS, STOP_SCALES, armId, DEFAULT_PLAN_AGENT, ensurePlanLearningSchema } from "./plan-learning.mjs";
+import { entryDecisionKeySql } from "./decision-key.mjs";
 
 export const GRID_ADAPT_KEY = "grid-adapt:v1";
 export const GATE = Object.freeze({
@@ -146,7 +147,7 @@ export async function runGridAdapt(env, { now = Date.now(), send = null, force =
     // The live check of the slices in use: their last closed grid trades in Omega's own R.
     const live = {};
     try {
-      const trades = (await db.prepare("SELECT json_extract(i.payload, '$.grid_slice') AS slice, l.r_omega AS r FROM omega_intents i JOIN signal_ledger l ON l.candle_key = 'OANDA:XAUUSD:15:' || CAST(json_extract(i.payload, '$.signal_issued_ms') AS INTEGER) WHERE i.kind = 'open' AND json_extract(i.payload, '$.grid_slice') IS NOT NULL AND l.omega_status = 'closed' ORDER BY i.created_ms DESC LIMIT 500").all()).results ?? [];
+      const trades = (await db.prepare(`SELECT json_extract(i.payload, '$.grid_slice') AS slice, l.r_omega AS r FROM omega_intents i JOIN signal_ledger l ON l.candle_key = ${entryDecisionKeySql("i.payload")} WHERE i.kind = 'open' AND json_extract(i.payload, '$.grid_slice') IS NOT NULL AND l.omega_status = 'closed' ORDER BY i.created_ms DESC LIMIT 500`).all()).results ?? [];
       for (const t of trades) { const a = (live[t.slice] ??= []); if (a.length < GATE.revert_trades && finite(Number(t.r))) a.push(Number(t.r)); }
     } catch { /* no live record yet */ }
     const held = { ...(prev.held ?? {}) };

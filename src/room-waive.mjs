@@ -28,6 +28,7 @@
 
 import { overriddenKeys } from "./feature-switches.mjs";
 import { revertVerdict } from "./agent-veto.mjs";
+import { decisionKeyFromIssuedMs, entryDecisionKeySql } from "./decision-key.mjs";
 
 export const ROOM_WAIVE_SWITCH = "ROOM_BREAKOUT_WAIVE";
 export const ROOM_WAIVE_AUTO_KEY = "room-waive:auto:v1";
@@ -162,7 +163,7 @@ export async function resolveRoomBreakoutWaive(env, { now = Date.now() } = {}) {
  */
 export async function roomWaivedTrades(db, { sinceMs = 0, limit = 500 } = {}) {
   try {
-    const rows = (await db.prepare("SELECT l.candle_key AS k, l.r_omega AS r, MAX(i.created_ms) AS at FROM omega_intents i JOIN signal_ledger l ON l.candle_key = 'OANDA:XAUUSD:15:' || CAST(json_extract(i.payload, '$.signal_issued_ms') AS INTEGER) WHERE i.kind IN ('open', 'place_limit') AND json_extract(i.payload, '$.room_waived') IS NOT NULL AND l.omega_status = 'closed' AND i.created_ms >= ? GROUP BY l.candle_key ORDER BY at DESC LIMIT ?")
+    const rows = (await db.prepare(`SELECT l.candle_key AS k, l.r_omega AS r, MAX(i.created_ms) AS at FROM omega_intents i JOIN signal_ledger l ON l.candle_key = ${entryDecisionKeySql("i.payload")} WHERE i.kind IN ('open', 'place_limit') AND json_extract(i.payload, '$.room_waived') IS NOT NULL AND l.omega_status = 'closed' AND i.created_ms >= ? GROUP BY l.candle_key ORDER BY at DESC LIMIT ?`)
       .bind(finite(sinceMs) ? sinceMs : 0, limit).all()).results ?? [];
     return rows.map((x) => ({ key: x.k, r: Number(x.r), at: Number(x.at) })).filter((x) => finite(x.r));
   } catch { return []; }
@@ -255,7 +256,8 @@ let tagMemo = { key: null, db: null, tag: null };
 export function resetRoomWaivedTagMemoForTests() { tagMemo = { key: null, db: null, tag: null }; }
 export async function roomWaivedTag(db, intent) {
   if (!db || !(intent?.kind === "open" || intent?.kind === "place_limit") || !finite(intent.signal_issued_ms)) return null;
-  const key = `OANDA:XAUUSD:15:${intent.signal_issued_ms}`;
+  const key = (typeof intent.decision_key === "string" && intent.decision_key) || decisionKeyFromIssuedMs(intent.signal_issued_ms);
+  if (!key) return null;
   if (tagMemo.key === key && tagMemo.db === db) return tagMemo.tag;
   let tag = null;
   try {
