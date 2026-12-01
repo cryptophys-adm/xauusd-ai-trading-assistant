@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { analyzeAmd, amdMode, amdReading } from "../src/amd-analyzer.mjs";
 import { STRATEGY_AGENTS, agentContext, agentPlans, agentStatuses } from "../src/strategy-agents.mjs";
+import { agentData } from "../src/war-room.mjs";
 
 const M15_MS = 15 * 60_000;
 const bar = (idx, o, h, l, c) => ({
@@ -71,4 +72,25 @@ test("amd_distribution agent stays shadow under wrangler config and builds plans
 
   const summary = amdReading(amdDist);
   assert.doesNotMatch(JSON.stringify(summary), /"extreme_price"|"acc_high"|"acc_low"|"draw_target"|"fvg_box"/);
+
+  // AMD_MODE "off" (the #731 review, P2): the decision engine hands no AMD state (amdState null), so the agent, still a
+  // shadow agent, has no plan to record even on the same distribution bars.
+  const offCtx = agentContext({
+    strategy: { price: 2651.0, atr_h1: 8.0, key_levels: { zones: [{ low: 2670, high: 2674, label: "R2", major: true }] } },
+    bars: distBars
+  });
+  assert.equal("amd" in offCtx, false);
+  assert.equal(agentPlans(1, offCtx, statuses).amd_distribution, undefined, "no AMD plan without an AMD state");
+  assert.match(readFileSync(new URL("../src/decision-engine.mjs", import.meta.url), "utf8"), /const amdState = amdMode\(env\) !== "off"/, "the engine reads AMD only when the mode is not off");
+});
+
+test("the AMD summary reaches the Technical Analyst only when the room has one (AMD_MODE on; the #731 review, P2)", () => {
+  const evidence = { m15: { candles: [{ t: 1 }] } };
+  const summary = { state: "DISTRIBUTION", direction: 1, score: 0.7 };
+  const desk = { available: false, reading: [] };
+  assert.deepEqual(agentData("technical", { ...evidence, amd: summary }, null, null, desk).amd, summary);
+  assert.equal("amd" in agentData("technical", evidence, null, null, desk), false, "off or record: the room never sets evidence.amd");
+  assert.equal("amd" in agentData("risk", { ...evidence, amd: summary }, null, null, desk), false, "the Technical Analyst only");
+  const room = readFileSync(new URL("../src/war-room.mjs", import.meta.url), "utf8");
+  assert.match(room, /if \(amdMode\(env\) === "on"\) \{[\s\S]{0,200}evidence\.amd = amd;/, "evidence.amd is set only under AMD_MODE on");
 });
