@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
-import { agentRoster, agentInventory, aiLogic, ENGINE_LOGIC, ROOMS, INVENTORY_SCHEMA, INVENTORY_HREF, AI_LOGIC_SCHEMA, meterLabels } from "../src/agent-inventory.mjs";
+import { agentRoster, agentInventory, aiLogic, inventoryLayers, ENGINE_LOGIC, ROOMS, INVENTORY_SCHEMA, INVENTORY_HREF, AI_LOGIC_SCHEMA, meterLabels } from "../src/agent-inventory.mjs";
 import { DESK_AGENTS } from "../src/war-room.mjs";
 import { TF_DESKS } from "../src/timeframe-threads.mjs";
 import { MACRO_AGENTS } from "../src/macro-room.mjs";
@@ -12,7 +12,8 @@ import { hudAgentsIn } from "../src/hud-reading.mjs";
 import { HUD_PLATFORM_IDS } from "../src/platform-reports.mjs";
 import { organismDna } from "../src/organism.mjs";
 import { MANIFESTS } from "../src/indicator-manifests.mjs";
-import { STRATEGY_AGENTS } from "../src/strategy-agents.mjs";
+import { STRATEGY_AGENTS, AGENT_BREAKER, DEFAULT_AGENT } from "../src/strategy-agents.mjs";
+import { PLAN_LEARNING_KEY } from "../src/plan-learning.mjs";
 
 const DNA = JSON.parse(readFileSync(new URL("../organism.json", import.meta.url), "utf8"));
 const ai = DNA.organs.find((o) => o.service === "xauusd-ai-trading-assistant");
@@ -92,4 +93,47 @@ test("the inventory reads each agent's last message; the matrix sums live and sh
   assert.deepEqual([e.metric_opening.usage.shadow, e.metric_opening.verdict], [3, "active"], "metric shadow is metered under shadow:metric_opening");
   assert.equal(e.metric_rebuttal.verdict, "declared_only");
   assert.equal((await aiLogic({ DB: db }, { now })).engines.find((x) => x.engine === "macro_room_opening").verdict, "dormant_flagged");
+});
+
+// #718 review (P2): the inventory's strategy-agent status is the runtime one, breaker included, as the decision path's.
+test("BRK-1. a live-by-config agent the breaker holds reads shadow, with why; the switches alone would say live", () => {
+  const id = STRATEGY_AGENTS.map((a) => a.id).find((x) => x !== DEFAULT_AGENT);
+  const env = { STRATEGY_AGENTS_LIVE: id };
+  const held = [{ agent: id, setups: AGENT_BREAKER.min_setups, mean_r: -0.21 }];
+  const item = (layers) => layers.strategy_agents.items.find((a) => a.id === id);
+  const on = inventoryLayers(env, { roomSeatCount: 0, records: held });
+  assert.deepEqual(item(on), { ...item(on), status: "shadow", suspended: { by: "breaker", configured: "live", setups: AGENT_BREAKER.min_setups, mean_r: -0.21 } });
+  assert.deepEqual(on.strategy_agents.breaker, { min_setups: AGENT_BREAKER.min_setups, read: true, suspended: 1 });
+  // Below the minimum, or a non-negative record: live, no suspension.
+  for (const records of [[{ agent: id, setups: AGENT_BREAKER.min_setups - 1, mean_r: -0.5 }], [{ agent: id, setups: 40, mean_r: 0 }], []]) {
+    const l = inventoryLayers(env, { roomSeatCount: 0, records });
+    assert.equal(item(l).status, "live", JSON.stringify(records));
+    assert.equal("suspended" in item(l), false);
+    assert.equal(l.strategy_agents.breaker.suspended, 0);
+  }
+  // Without records (KV unreadable): the switches' status, and the layer says the breaker was not read.
+  const none = inventoryLayers(env, { roomSeatCount: 0 });
+  assert.equal(item(none).status, "live");
+  assert.equal(none.strategy_agents.breaker.read, false);
+  // A shadow-by-config agent with a negative record is not "suspended": the breaker moved nothing.
+  const shadowId = STRATEGY_AGENTS.map((a) => a.id).find((x) => x !== DEFAULT_AGENT && x !== id);
+  const s2 = inventoryLayers(env, { roomSeatCount: 0, records: [{ agent: shadowId, setups: 50, mean_r: -1 }] });
+  assert.equal(s2.strategy_agents.items.find((a) => a.id === shadowId).status, "shadow");
+  assert.equal("suspended" in s2.strategy_agents.items.find((a) => a.id === shadowId), false);
+  // The default agent is never suspended.
+  const d = inventoryLayers({}, { roomSeatCount: 0, records: [{ agent: DEFAULT_AGENT, setups: 99, mean_r: -1 }] });
+  assert.equal(d.strategy_agents.items.find((a) => a.id === DEFAULT_AGENT).status, "live");
+});
+
+test("BRK-2. GET /api/agents/inventory reads the plan learner's records from SIGNAL_CACHE, as the decision path does", async () => {
+  const id = STRATEGY_AGENTS.map((a) => a.id).find((x) => x !== DEFAULT_AGENT);
+  const state = { agents: [{ agent: id, setups: 31, mean_r: -0.4 }] };
+  const kv = { get: async (k) => (k === PLAN_LEARNING_KEY ? JSON.stringify(state) : null) };
+  const inv = await agentInventory({ DB: d1(), SIGNAL_CACHE: kv, STRATEGY_AGENTS_LIVE: id }, { now: Date.parse("2026-12-01T00:00:00Z") });
+  const a = inv.layers.strategy_agents.items.find((x) => x.id === id);
+  assert.deepEqual([a.status, a.suspended?.by, a.suspended?.setups], ["shadow", "breaker", 31]);
+  assert.equal(inv.layers.strategy_agents.breaker.read, true);
+  const broken = await agentInventory({ DB: d1(), SIGNAL_CACHE: { get: async () => { throw new Error("kv down"); } }, STRATEGY_AGENTS_LIVE: id }, { now: Date.parse("2026-12-01T00:00:00Z") });
+  assert.equal(broken.layers.strategy_agents.items.find((x) => x.id === id).status, "live", "unreadable KV: the switches' status");
+  assert.equal(broken.layers.strategy_agents.breaker.read, false);
 });
