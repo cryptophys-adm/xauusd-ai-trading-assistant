@@ -11,7 +11,7 @@ import { firstCouncilLine, FIRST_COUNCIL_KEY } from "../src/limit-council.mjs";
 import { lensHealthIssues, LENS_REPORT_LAST_KEY } from "../src/lens-steps.mjs";
 import { detectHealthIssues } from "../src/health-alerts.mjs";
 import { resetLensStateMemoForTests } from "../src/lens-policy.mjs";
-import { driftProblems, declaredCrons } from "../scripts/deploy-drift-check.mjs";
+import { driftProblems, declaredCrons, fetchJsonWithRetry } from "../scripts/deploy-drift-check.mjs";
 
 const T0 = Date.parse("2026-11-20T11:45:47Z"), S = 1000;
 const kv = () => { const m = new Map(); return { m, get: async (k) => (m.has(k) ? m.get(k) : null), put: async (k, v) => { m.set(k, String(v)); } }; };
@@ -160,6 +160,36 @@ test("CA7 the deploy drift guard: no commit, an old commit, a missing cron", () 
   assert.match(driftProblems({ health: ok, liveCrons: crons, expectedCrons: crons, onMain: () => false })[0], /not on main/);
   assert.match(driftProblems({ health: ok, liveCrons: crons, expectedCrons: crons, deployMessage: null })[0], /not made by deploy-worker\.yml/, "the VPS uploads had no message");
   assert.deepEqual(driftProblems({ health: ok, liveCrons: crons, expectedCrons: crons, deployMessage: `commit ${"7051492e".padEnd(40, "0")}` }), []);
+});
+
+test("CA7b deploy drift check retries transient non-JSON / 5xx responses and surfaces HTTP context on persistent failure", async () => {
+  let calls = 0;
+  const recovered = await fetchJsonWithRetry("https://api.cloudflare.com/client/v4/accounts", {}, {
+    retries: 3,
+    sleep: async () => {},
+    fetchImpl: async () => {
+      calls++;
+      if (calls === 1) return new Response("upstream connect error or disconnect/reset before headers", { status: 503 });
+      return new Response(JSON.stringify({ success: true, result: [{ id: "acc" }] }), { status: 200 });
+    }
+  });
+  assert.equal(calls, 2);
+  assert.equal(recovered.ok, true);
+  assert.deepEqual(recovered.body.result, [{ id: "acc" }]);
+
+  let failCalls = 0;
+  await assert.rejects(
+    () => fetchJsonWithRetry("https://api.cloudflare.com/client/v4/accounts", {}, {
+      retries: 2,
+      sleep: async () => {},
+      fetchImpl: async () => {
+        failCalls++;
+        return new Response("upstream connect error or disconnect/reset before headers", { status: 503 });
+      }
+    }),
+    (err) => err instanceof Error && !(err instanceof SyntaxError) && /HTTP 503/.test(err.message) && /non-JSON/.test(err.message)
+  );
+  assert.equal(failCalls, 2);
 });
 
 test("CA8 every Omega setting is told (no key hidden by a pattern: ladder_lock_pips was, review of #511)", () => {

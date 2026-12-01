@@ -38,17 +38,53 @@ export function driftProblems({ health, liveCrons = [], expectedCrons = [], onMa
 
 const git = (...args) => { try { execFileSync("git", args, { stdio: "ignore" }); return true; } catch { return false; } };
 
+/**
+ * Fetch a JSON endpoint with bounded exponential-linear backoff for transient network resets,
+ * 429/5xx responses, or non-JSON upstream error banners (e.g. Cloudflare/Envoy connect resets).
+ */
+export async function fetchJsonWithRetry(
+  url,
+  init = {},
+  { fetchImpl = fetch, retries = 3, delayMs = 2000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}
+) {
+  let lastErr = null;
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    try {
+      const r = await fetchImpl(url, { signal: AbortSignal.timeout(20_000), ...init });
+      const text = await r.text();
+      let body = null;
+      let parsedOk = false;
+      try {
+        body = JSON.parse(text);
+        parsedOk = true;
+      } catch {
+        parsedOk = false;
+      }
+      const retryable = r.status === 429 || r.status >= 500 || !parsedOk;
+      if (!retryable) return { status: r.status, ok: r.ok, body };
+      lastErr = new Error(`${url}: HTTP ${r.status}${parsedOk ? "" : " (non-JSON)"}: ${text.slice(0, 120)}`);
+    } catch (err) {
+      lastErr = err instanceof Error ? err : new Error(String(err));
+    }
+    if (attempt < retries) await sleep(delayMs * attempt);
+  }
+  throw lastErr ?? new Error(`${url}: request failed`);
+}
+
 async function main() {
   const DEPLOY_PATHS = ["src", "wrangler.jsonc", "package.json", "tsconfig.json", "migrations", "schema.sql"];
   const last = execFileSync("git", ["log", "-1", "--format=%H", "origin/main", "--", ...DEPLOY_PATHS]).toString().trim();
-  const health = await (await fetch("https://ai.cryptophys.work/health", { signal: AbortSignal.timeout(20_000) })).json();
+  const healthRes = await fetchJsonWithRetry("https://ai.cryptophys.work/health");
+  if (!healthRes.ok || !healthRes.body) throw new Error(`/health: HTTP ${healthRes.status}`);
+  const health = healthRes.body;
   const token = process.env.CLOUDFLARE_API_TOKEN;
   if (!token) throw new Error("CLOUDFLARE_API_TOKEN is not configured");
   const cf = async (path) => {
-    const r = await fetch(`https://api.cloudflare.com/client/v4${path}`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20_000) });
-    const body = await r.json();
-    if (!r.ok || body.success === false) throw new Error(`Cloudflare API ${path}: HTTP ${r.status}`);
-    return body.result;
+    const res = await fetchJsonWithRetry(`https://api.cloudflare.com/client/v4${path}`, {
+      headers: { authorization: `Bearer ${token}` }
+    });
+    if (!res.ok || res.body?.success === false) throw new Error(`Cloudflare API ${path}: HTTP ${res.status}`);
+    return res.body.result;
   };
   const accounts = await cf("/accounts");
   const account = (accounts ?? [])[0]?.id;
