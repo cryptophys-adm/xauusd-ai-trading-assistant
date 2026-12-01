@@ -150,7 +150,8 @@ function detectUnfilledFvg(bars, fromIdx, toIdx, dir, atr15, params) {
   return null;
 }
 
-function evaluateBox(bars, acc, a15, htfBias, corroboration, cfg) {
+/** One box's AMD evaluation (exported for its tests; analyzeAmd is the entry point). */
+export function evaluateBox(bars, acc, a15, htfBias, corroboration, cfg) {
   const n = bars.length;
   const lastIdx = n - 1;
   const emptyPillars = { accumulation: 0, manipulation: 0, displacement_fvg: 0, mss: 0, htf_corroboration: 0 };
@@ -182,7 +183,9 @@ function evaluateBox(bars, acc, a15, htfBias, corroboration, cfg) {
         sweepDepthAtr = (extreme - acc.acc_high) / a15;
       }
     }
-    if (dir !== 0 && i - acc.end_idx > cfg.maxBoxWaitBars && sweepIdx === -1) break;
+    // The box waits maxBoxWaitBars for its sweep: a sweep that comes later is not this box's (the #722 review, P2;
+    // before, this guard could never fire, so a stale box revived as MANIPULATION or DISTRIBUTION instead of EXPIRED).
+    if (sweepIdx === -1 && i - acc.end_idx >= cfg.maxBoxWaitBars) break;
   }
 
   if (sweepIdx === -1) {
@@ -269,7 +272,9 @@ function evaluateBox(bars, acc, a15, htfBias, corroboration, cfg) {
       dispOk = true;
     }
   }
-  const fvg = detectUnfilledFvg(bars, Math.max(acc.end_idx, sweepIdx - 1), lastIdx, dir, a15, cfg);
+  // The distribution FVG belongs to the reclaim leg: its displacement bar (the middle one) is the reclaim bar or later,
+  // never a gap formed while price was still outside the box (the #722 review, P2).
+  const fvg = detectUnfilledFvg(bars, Math.max(acc.end_idx, reclaimIdx - 1), lastIdx, dir, a15, cfg);
   const drawTarget = dir > 0 ? acc.acc_high : acc.acc_low;
 
   const pDisp = r4(Math.min(0.20, (dispOk ? 0.12 : 0) + (fvg ? 0.08 : 0)));
