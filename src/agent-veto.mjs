@@ -28,6 +28,7 @@
 // back and only the trades opened after the hold count. Every KV key is written only by this Worker at run time.
 
 import { FEATURE_SWITCH_OVERRIDE_KEY, FEATURE_SWITCH_VETO_MIGRATION_KEY, parseOverrides, validOverride, switchByKey, roleWord } from "./feature-switches.mjs";
+import { decisionKeyFromIssuedMs, entryDecisionKeySql } from "./decision-key.mjs";
 
 export const AGENT_VETO_RULES = Object.freeze(["two_sided", "classic"]);
 export const AGENT_VETO_AUTO_KEY = "agent-veto:auto:v1";
@@ -141,7 +142,7 @@ export function revertVerdict(rs, { minTrades = AGENT_VETO_REVERT.min_trades, be
  */
 export async function softenedTrades(db, { sinceMs = 0, limit = 500 } = {}) {
   try {
-    const rows = (await db.prepare("SELECT l.candle_key AS k, l.r_omega AS r, MAX(i.created_ms) AS at FROM omega_intents i JOIN signal_ledger l ON l.candle_key = 'OANDA:XAUUSD:15:' || CAST(json_extract(i.payload, '$.signal_issued_ms') AS INTEGER) WHERE i.kind IN ('open', 'place_limit') AND json_extract(i.payload, '$.veto_softened') IS NOT NULL AND l.omega_status = 'closed' AND i.created_ms >= ? GROUP BY l.candle_key ORDER BY at DESC LIMIT ?")
+    const rows = (await db.prepare(`SELECT l.candle_key AS k, l.r_omega AS r, MAX(i.created_ms) AS at FROM omega_intents i JOIN signal_ledger l ON l.candle_key = ${entryDecisionKeySql("i.payload")} WHERE i.kind IN ('open', 'place_limit') AND json_extract(i.payload, '$.veto_softened') IS NOT NULL AND l.omega_status = 'closed' AND i.created_ms >= ? GROUP BY l.candle_key ORDER BY at DESC LIMIT ?`)
       .bind(finite(sinceMs) ? sinceMs : 0, limit).all()).results ?? [];
     return rows.map((x) => ({ key: x.k, r: Number(x.r), at: Number(x.at) })).filter((x) => finite(x.r));
   } catch { return []; }
@@ -246,7 +247,8 @@ let tagMemo = { key: null, db: null, tag: null };
 export function resetVetoTagMemoForTests() { tagMemo = { key: null, db: null, tag: null }; }
 export async function vetoSoftenedTag(db, intent) {
   if (!db || !(intent?.kind === "open" || intent?.kind === "place_limit") || !finite(intent.signal_issued_ms)) return null;
-  const key = `OANDA:XAUUSD:15:${intent.signal_issued_ms}`;
+  const key = (typeof intent.decision_key === "string" && intent.decision_key) || decisionKeyFromIssuedMs(intent.signal_issued_ms);
+  if (!key) return null;
   if (tagMemo.key === key && tagMemo.db === db) return tagMemo.tag;
   let tag = null;
   try {

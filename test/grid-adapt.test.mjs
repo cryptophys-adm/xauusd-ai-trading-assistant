@@ -79,7 +79,7 @@ test("GA4. once a UTC day into KV; an adopted slice whose live grid trades lose 
   for (let i = 0; i < 10; i += 1) {
     const issued = t0 + i * 900_000;
     db.prepare("INSERT INTO omega_intents VALUES (?, 'open', ?, 'done', '{}', ?, ?)").run(`open:${issued}:B`, JSON.stringify({ signal_issued_ms: issued, grid_cell: "e0@s1.25", grid_slice: "sweep_reversal|high-trending" }), issued, issued);
-    db.prepare("INSERT INTO signal_ledger VALUES (?, 'closed', -0.4)").run(`OANDA:XAUUSD:15:${issued}`);
+    db.prepare("INSERT INTO signal_ledger VALUES (?, 'closed', -0.4)").run(`OANDA:XAUUSD:15:${issued - 900_000}`);
   }
   const r2 = await runGridAdapt(env, { now: t0 + 86_400_000, send: async (t) => sent.push(t) });
   assert.deepEqual([r2.adopted, r2.reverted], [[], ["sweep_reversal|high-trending:e0@s1.25"]]);
