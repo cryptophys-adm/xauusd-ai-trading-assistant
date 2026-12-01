@@ -75,7 +75,10 @@ test("VAL1B-4 the Priority Queue reads each row's severity; the kind list is onl
   assert.equal(ha.alertTone("aether_sync", "critical"), "late");
   assert.equal(ha.alertTone(undefined, undefined), "late");
   const pq = read("workers/xauusd-nexus-dashboard/ui/src/components/PriorityQueue.tsx");
-  assert.equal((pq.match(/alertTone\(a\?\.kind, a\?\.severity\)/g) ?? []).length, 2, "the row and its dot both pass the severity");
+  // TV6b: one tone per row (the severity passed), used by the row, its dot and its label.
+  assert.equal((pq.match(/alertTone\(a\?\.kind, a\?\.severity\)/g) ?? []).length, 1, "the severity is passed");
+  assert.match(pq, /data-tone=\{tone\}/);
+  assert.match(pq, /<Dot tone=\{tone\} pulse \/>/);
 });
 
 test("VAL1B-5 the render check registers both states", () => {

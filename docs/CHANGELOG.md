@@ -11,7 +11,7 @@ what changed and when, by merge commit and PR.
   - The hole floor is `backfillFloor(now)`: 9 h 30 min back, rounded up to a quarter-hour. It had been now - 10 h, a new minute every minute, a minute older than the EA's newest-600-bar answer, so the walk restarted every minute and never sent a chunk.
   - An ingest exception is logged (`feed_corpus_ingest_failed`) instead of swallowed.
   - What is beyond 9 h 30 min of a long outage cannot be asked for until OmegaFeed answers oldest-first (an EA change, the owner's go; FB4).
-- feat(nexus): TV6b (#758; the owner: "lanjutkan migrasi semua, lepas dari tradingview"), the Nexus part of retiring TradingView. UI only.
+- feat(nexus): TV6b (#758; the owner: "lanjutkan migrasi semua, lepas dari tradingview"), the Nexus part of retiring TradingView. UI only. The Priority Queue's kind label takes the row's own tone (a fault row's label is red, not amber; TV6A-11).
   - The TradingView quota panel and the OAuth and budget rows were already gone (#706); their reads carry none of those fields on main (the news Worker's `/health` and `/api/local-lane` since TV-exit #7). The pull adapter panel's "calls today" badge and bar, which read the retired `budget`, are removed.
   - The War Room chart caption reads "Broker feed (MT5) closed bars · <timeframe>" and counts the older TradingView bars kept as history from `/api/ohlcv` `sources`; "Charts by TradingView" (the lightweight-charts licence) stays.
   - The War Room card is titled "Data source" (it was "Data source · MT5 fallback"); VAL1's states are unchanged.
