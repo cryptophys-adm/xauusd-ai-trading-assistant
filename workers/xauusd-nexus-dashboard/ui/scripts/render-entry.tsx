@@ -797,7 +797,7 @@ export const TV6A_VIEWS: Entry[] = [
 
 // VAL1 (the orchestrator 2026-12-01, from validating #705, #706 and #732): the data source card by the decision's feed label,
 // the 10-year yield rows by US10Y_SOURCE (from /api/correlations), the platform's assignee and expiry in the Archive, and the
-// AMD pillar that is not computed yet. Fixtures: test/support/nexus-val1-seed.mjs and nexus-cf2-seed.mjs over the real code.
+// AMD pillar as a reading since #745 passes its inputs. Fixtures: test/support/nexus-val1-seed.mjs and nexus-cf2-seed.mjs over the real code.
 const val1Feed = ({ d }: { d: any }) => <FeedFallbackView state={d?.fallback ?? null} feed={d?.engine?.feed ?? null} />;
 const VAL1_LANE = { ...tv6aLane, series: [...(tv6aLane.series ?? []), { series: "US10Y|1D", symbol: "US10Y", interval: "1D", timeframe: "D1", role: "context", derived_from: null, cadence_seconds: null, candle_count: 22, fetched_at: "2026-12-01T18:56:00.000Z", latest_open_time: "2026-11-30T00:00:00.000Z", latest_close_time: "2026-11-30T21:00:00.000Z" }] };
 const val1Lane = (corr: unknown) => ({ d }: { d: any }) => <PullAdapterView lane={d} us10y={us10yModeOf(corr)} />;
@@ -818,8 +818,8 @@ export const VAL1_VIEWS: Entry[] = [
   { name: "Val1ArchiveRefs", View: cf2Active(), fixture: cf2ArchiveActive,
     shows: ['data-refs="platform"', "assignee xauusd-worker · expires 4 Dec 07:42 UTC · 14:42 GMT+7", esc(PLATFORM_REFS_HINT), "in_progress"], hides: ["example.com"] },
   { name: "Val1ArchiveRefsMasked", View: cf2Active(), fixture: VAL1_EMAIL, shows: ["assignee owner · expires 4 Dec 07:42 UTC · 14:42 GMT+7"], hides: ["example.com", "dev.lead"] },
-  { name: "Val1AmdHtfNotComputed", View: amdView(), fixture: amdFixture,
-    shows: ['data-pillar="htf_corroboration"', "HTF &amp; Corrob", "not computed yet", esc(AMD_HTF_NOT_COMPUTED_HINT), "bars: feed 15m · HTF &amp; corrob: not computed yet"], hides: ["NEUTRAL", "corrob: Lens B non-pricing", ">0.05<"] }
+  { name: "Val1AmdHtfComputed", View: amdView(), fixture: amdFixture,
+    shows: ["HTF &amp; Corrob", "bars: feed 15m · corrob: Lens B non-pricing"], hides: ["not computed yet", 'data-pillar="htf_corroboration"'] }
 ];
 
 export const VIEWS: Entry[] = [

@@ -3,7 +3,8 @@
 //      "mt5_executor" degraded, late; anything else #706's card), never "fallback" words or the old back_at under mt5;
 //   2. #706 the Status page's 10-year yield rows by US10Y_SOURCE, read from /api/correlations (the lane names no mode);
 //   3. #705 the platform's assignee and expiry of a handed-off task, through chainOf into the Archive (masked);
-//   4. #732 the AMD panel's HTF & corroboration pillar: "not computed yet" while /api/amd passes no inputs.
+//   4. #732 the AMD panel's HTF & corroboration pillar: "not computed yet" while /api/amd passes no inputs; a reading
+//      since #745 passes them (AMD_HTF_INPUTS_PASSED true).
 // Fixtures: test/support/nexus-val1-seed.mjs (the data source card, /api/correlations) and nexus-cf2-seed.mjs (the archive)
 // over the real code; the AMD fixture is #732's own (test/fixtures/nexus-intel/amd.json).
 import test from "node:test";
@@ -171,37 +172,30 @@ test("VAL1-4 #705's assignee and expiry go through chainOf to the Archive and th
   assert.ok(hd.includes("assignee xauusd-worker · expires 4 Dec 07:42 UTC · 14:42 GMT+7"));
 });
 
-test("VAL1-5 the AMD panel labels the HTF & corroboration pillar \"not computed yet\" while /api/amd passes no inputs, never a neutral reading", { skip: NO_UI_DEPS }, async () => {
+test("VAL1-5 the AMD panel's HTF & corroboration pillar: a reading since #745 passes the inputs; \"not computed yet\" only if the gate is off", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
-  // The inputs are absent in the real view (the backend fix belongs to src/amd-view.mjs) and the payload carries no flag.
+  // #745: readAmdView passes htfBias and corroboration through amdInputsOf (one helper for the engine and /api/amd).
   const view = read("src/amd-view.mjs");
-  assert.match(view, /analyzeAmd\(bars, \{ atr15: atrM15, atr1h: atrH1 \}\)/, "readAmdView passes neither htfBias nor corroboration");
-  assert.equal(u.AMD_HTF_INPUTS_PASSED, false);
+  assert.match(view, /analyzeAmd\(bars, \{ atr15: atrM15, atr1h: atrH1, htfBias: inputs\.htfBias, corroboration: inputs\.corroboration \}\)/);
+  assert.equal(u.AMD_HTF_INPUTS_PASSED, true);
   assert.equal(u.AMD_HTF_PILLAR, "htf_corroboration");
-  assert.match(src("lib/intel.ts"), /src\/amd-view\.mjs[\s\S]*export const AMD_HTF_INPUTS_PASSED = false;/, "the gate names the backend fix");
-  assert.equal(u.amdPillarComputed("htf_corroboration"), false);
-  assert.equal(u.amdPillarComputed("htf_corroboration", true), true, "one line to remove");
+  assert.match(src("lib/intel.ts"), /PR 745[\s\S]*export const AMD_HTF_INPUTS_PASSED = true;/, "the gate names the backend fix");
+  assert.equal(u.amdPillarComputed("htf_corroboration"), true);
+  assert.equal(u.amdPillarComputed("htf_corroboration", false), false, "the gate still works if it ever regresses");
   assert.equal(u.amdPillarComputed("mss"), true);
+  assert.match(u.AMD_HTF_NOT_COMPUTED_HINT, /higher-timeframe bias and the corroboration .* not passed to the AMD analyzer yet/);
   const h = u.render(({ d }) => u.AmdView({ d }), AMD);
   clean(h);
-  const pillar = h.match(/<div data-pillar="htf_corroboration"[\s\S]*?<\/div><div class="h-1\.5[^"]*"><\/div><\/div>/)?.[0];
-  assert.ok(pillar, "the pillar's own box");
-  assert.match(text(pillar), /^HTF & Corrob i not computed yet$/);
-  assert.ok(pillar.includes('class="text-off"') && pillar.includes("bg-off-fill/15"), "off grey");
-  assert.ok(pillar.includes(`title="${u.AMD_HTF_NOT_COMPUTED_HINT}"`));
-  assert.ok(!/neutral|0\.05|0\.00/i.test(text(pillar)), "no reading");
-  assert.match(u.AMD_HTF_NOT_COMPUTED_HINT, /higher-timeframe bias and the corroboration .* not passed to the AMD analyzer yet/);
-  assert.ok(text(h).includes("bars: feed 15m · HTF & corrob: not computed yet"));
-  assert.ok(!h.includes("corrob: Lens B non-pricing"));
-  // The other four pillars are readings as before.
-  assert.equal((h.match(/data-pillar=/g) ?? []).length, 1);
-  assert.equal((h.match(/>0\.20</g) ?? []).length, 4);
+  assert.ok(!h.includes("not computed yet"), "a reading, not the gate's words");
+  assert.ok(!h.includes('data-pillar="htf_corroboration"'));
+  assert.ok(text(h).includes("bars: feed 15m · corrob: Lens B non-pricing"));
+  assert.equal((h.match(/class="mono text-slate-300">0\.\d\d</g) ?? []).length, 5, "five pillar readings");
 });
 
 test("VAL1-6 the render check registers a view for each new state; no email and no price in them", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
   const names = u.VAL1_VIEWS.map((v) => v.name);
-  assert.deepEqual(names, ["Val1FeedMt5Primary", "Val1FeedMt5Executor", "Val1FeedTradingview", "Val1PullAdapterFred", "Val1PullAdapterTradingview", "Val1PullAdapterNoMode", "Val1ArchiveRefs", "Val1ArchiveRefsMasked", "Val1AmdHtfNotComputed"]);
+  assert.deepEqual(names, ["Val1FeedMt5Primary", "Val1FeedMt5Executor", "Val1FeedTradingview", "Val1PullAdapterFred", "Val1PullAdapterTradingview", "Val1PullAdapterNoMode", "Val1ArchiveRefs", "Val1ArchiveRefsMasked", "Val1AmdHtfComputed"]);
   for (const e of u.VAL1_VIEWS) {
     assert.ok(u.VIEWS.includes(e), `${e.name} in the registry`);
     const h = u.render(e.View, e.fixture);
