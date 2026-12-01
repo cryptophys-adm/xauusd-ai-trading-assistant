@@ -444,7 +444,7 @@ test("FB2: macro_feed_stale counts a bridge down for over 7 days, needs two base
   assert.ok(errors.some((x) => x.startsWith("feed_bridge_macro_query_failed")), errors.join("|"));
 });
 
-test("FB2 (f): calendar_stale (fault) when the copy is last week's from Sunday 22:00Z; calendar_refresh_failing (late) after 12 hours on a weekday; quiet otherwise", async () => {
+test("FB2 (f): calendar_stale (fault) when the copy is last week's from Sunday 22:00Z; calendar_refresh_failing (late) after 24 trading hours; quiet otherwise", async () => {
   const { calendarIssues, alertSeverity } = await import("../src/health-alerts.mjs");
   const { CALENDAR_KEY, CALENDAR_BACKOFF_KEY } = await import("../src/econ-calendar.mjs");
   const copy = (fetchedAt, times) => JSON.stringify({ fetched_at: fetchedAt, events: times.map((time) => ({ title: "x", currency: "USD", impact: "High", time })) });
@@ -455,13 +455,14 @@ test("FB2 (f): calendar_stale (fault) when the copy is last week's from Sunday 2
   const tue = Date.parse("2026-12-01T15:45:00Z");
   // A copy 10 hours old of this week: quiet (normal under the export's refusals).
   assert.deepEqual(await at({ [CALENDAR_KEY]: copy("2026-12-01T05:12:20.179Z", thisWeek), [CALENDAR_BACKOFF_KEY]: marker }, tue), []);
-  // Over 12 hours on a weekday, the week covered: calendar_refresh_failing (late); the subject names ForexFactory and
-  // the last success only, the failures stay in the detail.
-  const [failing] = await at({ [CALENDAR_KEY]: copy("2026-12-01T03:00:00.000Z", thisWeek), [CALENDAR_BACKOFF_KEY]: marker }, tue);
+  // 20 hours (19 of trading time): quiet. Over 24 hours of gold's trading time, the week covered:
+  // calendar_refresh_failing (late); the subject names ForexFactory and the last success only, the failures stay in the detail.
+  assert.deepEqual(await at({ [CALENDAR_KEY]: copy("2026-11-30T19:45:00.000Z", thisWeek), [CALENDAR_BACKOFF_KEY]: marker }, tue), []);
+  const [failing] = await at({ [CALENDAR_KEY]: copy("2026-11-30T12:00:00.000Z", thisWeek), [CALENDAR_BACKOFF_KEY]: marker }, tue);
   assert.equal(failing.kind, "calendar_refresh_failing");
   assert.equal(alertSeverity(failing.kind), "late");
-  assert.equal(failing.subject, "Economic calendar refresh failing: the ForexFactory weekly export was last fetched 2026-12-01 03:00 UTC. This week's events are in; a changed rating, time or forecast since then is not.");
-  assert.deepEqual(failing.detail, { last_success: "2026-12-01T03:00:00.000Z", failures: 7, last_error: "http_429", next_try: "2026-12-01T16:00:00.000Z", covers_week: true });
+  assert.equal(failing.subject, "Economic calendar refresh failing: the ForexFactory weekly export was last fetched 2026-11-30 12:00 UTC. This week's events are in; a changed rating, time or forecast since then is not.");
+  assert.deepEqual(failing.detail, { last_success: "2026-11-30T12:00:00.000Z", failures: 7, last_error: "http_429", next_try: "2026-12-01T16:00:00.000Z", covers_week: true });
   // The Sunday rollover failed: calendar_stale (fault) from 22:00Z, before gold reopens.
   const roll = (now) => at({ [CALENDAR_KEY]: copy("2026-12-05T20:00:00.000Z", lastWeek), [CALENDAR_BACKOFF_KEY]: marker }, now);
   assert.deepEqual(await roll(Date.parse("2026-12-06T21:59:00Z")), [], "Sunday before 22:00Z: quiet");

@@ -270,11 +270,11 @@ export async function feedBridgeIssues(env, now = Date.now()) {
  * uses the KV copy). Its fetch is refused often (HTTP 429), so a copy hours old is normal.
  *   - calendar_stale (fault): from the Sunday 22:00 UTC reopen window to Friday's close, the copy holds no event of the
  *     current week (the rollover failed), or no copy is left while fetches fail: the gate and the rooms read last week.
- *   - calendar_refresh_failing (late): on a weekday while gold trades, the week is covered but the last success is more
- *     than CALENDAR_REFRESH_FAILING_MS old.
+ *   - calendar_refresh_failing (late): while gold trades, the week is covered but the last success is more than
+ *     CALENDAR_REFRESH_FAILING_MS of gold's trading time old (its daily break and the weekend left out).
  * Subjects name ForexFactory and the last success only; the failures and the last error code stay in the detail. Never a URL.
  */
-export const CALENDAR_REFRESH_FAILING_MS = 12 * HOUR;
+export const CALENDAR_REFRESH_FAILING_MS = 24 * HOUR;
 const CALENDAR_WEEK_FROM_HOUR = 22;
 export async function calendarIssues(env, now = Date.now()) {
   if (!env?.SIGNAL_CACHE?.get) return [];
@@ -297,8 +297,8 @@ export async function calendarIssues(env, now = Date.now()) {
       detail: { ...detail, covers_week: false }
     }];
   }
-  const weekday = d.getUTCDay() >= 1 && d.getUTCDay() <= 5;
-  if (weekday && feedExpected(now) && !(now - fetched <= CALENDAR_REFRESH_FAILING_MS)) {
+  const tradingAge = Number.isFinite(fetched) ? Math.max(0, now - fetched - goldPausedMsBetween(fetched, now)) : Infinity;
+  if (feedExpected(now) && tradingAge > CALENDAR_REFRESH_FAILING_MS) {
     return [{
       key: "calendar_refresh_failing", kind: "calendar_refresh_failing",
       subject: `Economic calendar refresh failing: the ForexFactory weekly export was last fetched ${last ?? "at an unknown time"}. This week's events are in; a changed rating, time or forecast since then is not.`,
