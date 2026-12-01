@@ -3,6 +3,8 @@ from scripts.quant_validator import (
     classifier_metrics,
     deflated_sharpe_ratio,
     evaluate_adr0021_gates,
+    experiment_gate_report,
+    held_out_trades,
     parameter_sensitivity_check,
     pbo_from_splits,
     purged_kfold_splits,
@@ -84,6 +86,26 @@ class QuantValidatorTests(unittest.TestCase):
         )
         self.assertEqual(leaked_price["verdict"], "FAIL")
 
+
+    def test_cli_report_oos_pf_from_held_out_trades_and_sensitivity_from_perturbations(self):
+        # 10 winning in-sample trades, then 5 losing held-out trades (the #721 review, P2)
+        trades = [{"net_r": 1.0, "close_ms": i} for i in range(10)] + [{"net_r": -1.0, "close_ms": 100 + i} for i in range(5)]
+        exp = {"trades": trades, "stress_ladder": [{"summary": {"net_r": 5.0}}]}
+        rep = experiment_gate_report(exp, oos_ratio=1 / 3)
+        self.assertEqual(rep["oos_trades"], 5)
+        self.assertEqual(rep["oos_profit_factor"], 0.0, "the held-out losers, not the whole series' PF")
+        self.assertGreater(rep["metrics"]["profit_factor"], 1.2)
+        self.assertFalse(rep["sensitivity_pass"], "no perturbations: fails closed, whatever the cost ladder says")
+        self.assertEqual(rep["sensitivity_source"], "missing")
+        self.assertTrue(rep["cost_stress_pass"])
+        # an explicit split wins over the ratio
+        marked = [dict(t, split="is") for t in trades[:10]] + [dict(t, split="oos") for t in trades[10:]]
+        self.assertEqual(len(held_out_trades(marked, 0.9)), 5)
+        # perturbations decide the gate: a collapse fails it, a stable set passes, with or without cost stress
+        collapse = dict(exp, parameter_sensitivity={"base_expectancy": 0.4, "perturbed_expectancies": [0.35, -0.1]})
+        stable = dict(exp, stress_ladder=[{"summary": {"net_r": -1.0}}], parameter_sensitivity={"base_expectancy": 0.4, "perturbed_expectancies": [0.35, 0.3]})
+        self.assertFalse(experiment_gate_report(collapse)["sensitivity_pass"])
+        self.assertTrue(experiment_gate_report(stable)["sensitivity_pass"])
 
 if __name__ == "__main__":
     unittest.main()

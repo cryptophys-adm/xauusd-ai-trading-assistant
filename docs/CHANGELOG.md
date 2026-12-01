@@ -6,6 +6,23 @@ what changed and when, by merge commit and PR.
 
 ## 2026-12-01
 - fix(nexus): VAL1b (the owner 2026-12-01). (1) The War Room Decision card no longer throws when `/api/conclusion/global` answers `global: null` with an `engine` that has no summary (`GlobalDecision.tsx` reads `g?.summary`, and the Bias cell `g?.bias` with "—"), nor when the engine's `witnesses` is null (`biasSplit`; found by the new render-check view's variants). (2) The Priority Queue reads each row's `severity` (TX-fix1, #700): "fault" red, "late" amber; `FAULT_KINDS` is only the fallback and equals the server's `FAULT_ALERT_KINDS`, so FB1's feed_bridge_disconnected and macro_feed_stale, market_data_stale, limit_fail_closed and omega_symbol show red (they showed amber). `MarketContext` is exported for the test and the render check. Tests VAL1B-1..5 (VAL1B-1 failed on the old code with "Cannot read properties of null (reading 'summary')"); render-check views `VAL1B_VIEWS`; TV6A-4 and HC9 updated.
+- fix(quant): the P2 findings of the reviews of #720, #721, #722, #723 and #725 on the offline research tools. Each has a test that fails on the old code. Offline only, except #722, which changes recorded AMD readings (AMD_MODE `record`).
+  - **#720, `src/quant-dataset.mjs` and `src/quant-cost-model.mjs`:**
+    - (1) A bar is settled at its own `close_time`, not at open + timeframe.
+    - (2) A gap is judged on its trading time (`goldPausedMsBetween` subtracted). A gap that crosses a pause and also misses trading hours is a hole.
+    - (3) Swaps count business-day rollovers only. The triple Wednesday carries the weekend, so Monday to Monday is 7 events.
+  - **#721, `scripts/quant_validator.py` and `scripts/quant-replay-cli.mjs`:**
+    - (1) The CLI's `oos_profit_factor` comes from the held-out trades: `split: "oos"`, else the chronologically last 40%.
+    - (2) `sensitivity_pass` comes from the artifact's parameter perturbations (`parameter_sensitivity`) and fails closed without them. The cost ladder is reported separately as `cost_stress_pass`.
+    - (3) `experiment_id` hashes the evaluated trades and the effective cost settings.
+  - **#722, `src/amd-analyzer.mjs`:**
+    - (1) A box waits `maxBoxWaitBars` for its sweep. Before, the guard could never fire, so a later sweep revived a stale box.
+    - (2) The distribution FVG is searched from the reclaim leg only.
+    - `evaluateBox` is exported for its tests.
+    - Effect on the stored 2000-bar M15 series (1961 readings, defaults; before → after): MANIPULATION 722 → 721, INVALIDATED 436 → 437, DISTRIBUTION 802 → 802, ACCUMULATION 1 → 1, EXPIRED 0 → 0; complete cycles by box 153 → 152; readings with an FVG 719 → 712.
+  - **#723, `src/harmonic-patterns.mjs` (offline; no `src` importer):** the PRZ is the AD/XA band plus the BC/ABCD projections within the larger of 0.5 ATR and 5% of XA. The gap between separated projections is never PRZ. New field: `confluent_projections`.
+  - **#725, `scripts/train_gbm.py`:** `dataset_sha256` includes the label fields `label()` reads.
+  - ENGINE hashes unchanged: 0caa6260 / d0c07f02.
 - feat(alerts): FB1, the feed bridge's own alerts (the orchestrator 2026-12-01, after the current-state check found the feed terminal disconnected from ~00:31Z for ~14 hours with no alert: the executor kept gold fresh, so `market_data_stale` stayed quiet, and `market_data_fallback` is off under MT5 primary). `feed_bridge_disconnected` (the 1m mark reads the executor and the feed's newest gold bar is over 30 minutes old while gold trades) and `macro_feed_stale` (an `mt5macro` base over 30 minutes old), both faults (`FAULT_ALERT_KINDS`, the Nexus deploy smoke's list), both to Telegram once on open and once on resolve; no server, login or account in the text.
 - fix(amd): the AMD analyzer's HTF bias and corroboration now come from one rule, `amdInputsOf` in `src/amd-inputs.mjs`, used by the decision engine (`assess`) and `/api/amd` alike (the #732 review, P2, and two engine bugs found with it). Record mode only; nothing trades on AMD.
   - **The view** (`src/amd-view.mjs`) called `analyzeAmd` with neither input, so its HTF & corroboration pillar always read 0. It now passes them and returns them as `inputs`, reading lens B's state only while the owner's lens B switch is on, as `runDecisionEngine` loads it.
