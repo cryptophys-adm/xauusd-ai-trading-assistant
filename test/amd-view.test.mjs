@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readAmdView, AMD_VIEW_SCHEMA } from "../src/amd-view.mjs";
+import { readAmdView, amdInputsOf, AMD_VIEW_SCHEMA } from "../src/amd-view.mjs";
 import { DECISION_LATEST_KEY } from "../src/decision-engine.mjs";
 import { CONTROL_ARM, PLAN_LEARNING_KEY } from "../src/plan-learning.mjs";
 import { d1, kv } from "./support/liquidity-view-seed.mjs";
@@ -95,4 +95,35 @@ test("AMD View (PR 4): handles cold D1 with missing tables gracefully", async ()
   assert.deepEqual(cold.recent, []);
   assert.equal(cold.plans.long, null);
   assert.equal(cold.plans.short, null);
+});
+
+test("AMD View (#732 review, P2): the analyzer gets the HTF bias and Lens B / GMI corroboration, so its pillar can score", async () => {
+  const now = Date.parse("2026-12-01T12:00:00Z");
+  const fresh = { at_ms: now - 60_000, facts: { sweep: { side: "sell", age_min: 6, vol_pctl: 92, reclaimed: true } } };
+  assert.deepEqual(amdInputsOf({ strategy: { direction: 1 }, liquidityState: fresh, m15Snapshot: { huds: { kinetic_engine: { fields: { fp_status: "ABSORPTION BID" } } } }, now }),
+    { htfBias: "BULLISH", corroboration: { lens_b_sweep: true, gmi_absorption: true } });
+  assert.deepEqual(amdInputsOf({ now }), { htfBias: "NEUTRAL", corroboration: { lens_b_sweep: false, gmi_absorption: false } }, "nothing stored: neutral, no corroboration");
+  assert.equal(amdInputsOf({ strategy: { direction: -1 }, now }).htfBias, "BEARISH");
+  assert.equal(amdInputsOf({ liquidityState: { ...fresh, at_ms: now - 16 * 60_000 }, now }).corroboration.lens_b_sweep, false, "a stale lens state");
+  assert.equal(amdInputsOf({ liquidityState: { ...fresh, facts: { sweep: { ...fresh.facts.sweep, age_min: 16 } } }, now }).corroboration.lens_b_sweep, false, "a sweep older than 15 minutes");
+  assert.equal(amdInputsOf({ liquidityState: { ...fresh, facts: { sweep: { ...fresh.facts.sweep, reclaimed: false } } }, now }).corroboration.lens_b_sweep, false, "not reclaimed");
+
+  // the view: the same bars, with and without the stored inputs; the pillar moves only with them
+  const viewWith = async (extra) => {
+    const store = kv(), candles = buildDistributionSeries();
+    const at = Date.parse(candles.at(-1).close_time) + 1_000;
+    await store.put("market-data:v2:series:OANDA:XAUUSD|15m", JSON.stringify({ candles }));
+    if (extra) {
+      await store.put("liquidity:state:v1", JSON.stringify({ ...fresh, at_ms: at - 60_000 }));
+      await store.put("hud:15:latest", JSON.stringify({ huds: { kinetic_engine: { fields: { fp_status: "WALL" } } } }));
+    }
+    return readAmdView({ AMD_MODE: "record", DB: d1(), SIGNAL_CACHE: store }, { now: at, strategy: { price: 2653.6, atr_h1: 8, direction: extra ? 1 : 0 } });
+  };
+  const bare = await viewWith(false), full = await viewWith(true);
+  assert.deepEqual(full.inputs, { htf_bias: "BULLISH", corroboration: { lens_b_sweep: true, gmi_absorption: true } });
+  assert.deepEqual(bare.inputs, { htf_bias: "NEUTRAL", corroboration: { lens_b_sweep: false, gmi_absorption: false } });
+  assert.equal(full.analysis.state, "DISTRIBUTION");
+  assert.equal(bare.analysis.pillars.htf_corroboration, 0);
+  assert.ok(full.analysis.pillars.htf_corroboration > 0, JSON.stringify(full.analysis.pillars));
+  assert.ok(full.analysis.score > bare.analysis.score);
 });
