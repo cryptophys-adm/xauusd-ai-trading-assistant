@@ -75,3 +75,10 @@ test("Q2: countSwapNights weights Wednesday rollover 3x and stressCostModels deg
   assert.equal(stressed[0].breakdown.swap_nights, 4);
   assert.ok(stressed[0].breakdown.swap_usd < 0);
 });
+
+test("Q2b (#720 review): a trade held over the weekend is charged business-day rollovers only (the triple day carries the weekend)", () => {
+  // Monday 10:00 to the next Monday 10:00: Mon, Tue, Wed (x3), Thu, Fri = 7 events; Saturday and Sunday add none
+  assert.equal(countSwapNights(Date.parse("2026-11-16T10:00:00Z"), Date.parse("2026-11-23T10:00:00Z")), 7);
+  // Friday 10:00 to Monday 10:00: Friday's rollover only
+  assert.equal(countSwapNights(Date.parse("2026-11-20T10:00:00Z"), Date.parse("2026-11-23T10:00:00Z")), 1);
+});
