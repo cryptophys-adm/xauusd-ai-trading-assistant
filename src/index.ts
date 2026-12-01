@@ -279,7 +279,7 @@ import { readShadowMode, setShadowMode, shadowModeMessage, checkShadowBudget } f
 import { publishSnapshot, hubSubscribers } from "./push-hub.mjs";
 import { reconcileLocalComputation, reconcileRecentCandles, backfillRecentAnalyses, closedH1CandleKeys, decisionLocalRecords, OBSERVED_PREFIX, LOCAL_TTL, PARITY_SWEEP_CRON } from "./parity-sweep.mjs";
 import { loadWebhookPayloadsFromD1 } from "./webhook-payloads.mjs";
-import { webhookIngestMode, retiredWebhookResponse } from "./webhook-retirement.mjs";
+import { webhookIngestMode, retiredWebhookResponse, indicatorSourceModeOf } from "./webhook-retirement.mjs";
 import { liveRoomEnabled, isFifteenMinuteClose, buildLiveRoomTask, listThreads, readThread, readLive, listH1Threads, readH1Thread, m15KeyForClose } from "./agent-threads.mjs";
 import { warRoomEnabled, runWarRoomBar, runMissedWarRoom, readWarRoom, readTldr, agentName } from "./war-room.mjs";
 import { reputationOf, familyOf, REPUTATION_VERSION, REPUTATION_PRIOR, WEIGHT_RANGE } from "./reputation.mjs";
@@ -696,9 +696,18 @@ async function setAnalysisRunStatus(env: Env, candleKey: string, status: string,
 /** How long a local_calculation_reconcile task retries while the other approved records become visible. */
 const LOCAL_TRIGGER_RETRY_MS = 4 * 60 * 1000;
 
-/** "local" (default): parity-approved local records drive the chain; "webhook": legacy webhook-driven chain. */
+/**
+ * "local" (default): parity-approved local records drive the chain; "webhook": legacy webhook-driven chain, honoured
+ * only while WEBHOOK_INGEST is "on" (C2: otherwise no webhook can arrive and the chain would stall silently).
+ */
+let indicatorSourceRefusalLogged = false;
 function indicatorSourceMode(env: Env): "local" | "webhook" {
-  return asText(env.INDICATOR_SOURCE).toLowerCase() === "webhook" ? "webhook" : "local";
+  const r = indicatorSourceModeOf(env);
+  if (r.refused && !indicatorSourceRefusalLogged) {
+    indicatorSourceRefusalLogged = true;
+    console.warn(JSON.stringify({ event: "indicator_source_refused", asked: String(env.INDICATOR_SOURCE ?? "").slice(0, 40), used: r.mode }));
+  }
+  return r.mode;
 }
 
 /** ISO bar open time from a "<symbol>:<timeframe>:<open ms>" candle key, or "". */
@@ -1796,7 +1805,7 @@ export class OmegaGateway extends WorkerEntrypoint<Env> {
   /** Call for Councils P2 (owner 2026-11-17): start a session, write to its seats, or switch sessions on or off. Owner only. */
   async council(input: { action?: string; topic_key?: string; text?: string; seats?: string[]; session_id?: string; option_id?: string; to?: string[]; on?: boolean; actor?: string; actor_sub?: string | null; suggestion_id?: number | null; decision?: string; idempotency_key?: string | null }): Promise<JsonObject> {
     await this.fs();
-    if (ownerCheck(this.env, input?.actor_sub ?? null) === "not_owner") return { ok: false, error: "owner_only" } as JsonObject;
+    if (ownerCheck(this.env, input?.actor_sub ?? null) !== "owner") return { ok: false, error: "owner_only" } as JsonObject;
     const actor = String(input?.actor ?? "owner");
     const enqueue = (t: unknown) => sendQueueTask(this.env.XAUUSD_EVENTS, t as QueueTask);
     if (input?.action === "switch") return setSessionsSwitch(this.env, { on: input?.on === true, actor }) as Promise<JsonObject>;
@@ -1812,7 +1821,7 @@ export class OmegaGateway extends WorkerEntrypoint<Env> {
   /** The owner's "Council auto-arm" toggle (owner 2026-11-17; refused while the code ceiling is off). */
   async setCouncilAuto(input: { on?: boolean; actor?: string; actor_sub?: string | null }): Promise<JsonObject> {
     await this.fs();
-    if (ownerCheck(this.env, input?.actor_sub ?? null) === "not_owner") return { ok: false, error: "owner_only" } as JsonObject;
+    if (ownerCheck(this.env, input?.actor_sub ?? null) !== "owner") return { ok: false, error: "owner_only" } as JsonObject;
     return setCouncilAuto(this.env, { on: input?.on === true, actor: String(input?.actor ?? "owner"), actor_sub: input?.actor_sub ?? null }) as Promise<JsonObject>;
   }
   /**
@@ -1866,7 +1875,7 @@ export class OmegaGateway extends WorkerEntrypoint<Env> {
   /** The owner's manual arm or disarm pins a strategy against the council until the owner unpins it. */
   async unpinStrategy(input: { strategy_id?: string; actor_sub?: string | null }): Promise<JsonObject> {
     await this.fs();
-    if (ownerCheck(this.env, input?.actor_sub ?? null) === "not_owner") return { ok: false, error: "owner_only" } as JsonObject;
+    if (ownerCheck(this.env, input?.actor_sub ?? null) !== "owner") return { ok: false, error: "owner_only" } as JsonObject;
     if (typeof input?.strategy_id !== "string" || !/^[a-z0-9_]{2,40}$/.test(input.strategy_id)) return { ok: false, error: "unknown strategy" } as JsonObject;
     return unpinStrategy(this.env, { strategy_id: input.strategy_id }) as Promise<JsonObject>;
   }

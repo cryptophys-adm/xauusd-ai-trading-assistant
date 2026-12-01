@@ -17,6 +17,7 @@ import {
 import { ensureLensReadingsSchema, lensReadingStatements, lensScore } from "./lens-policy.mjs";
 import { scoreStance } from "./outcome-scoring.mjs";
 import { UNTRUSTED_IDENTITIES } from "./trusted-identities.mjs";
+import { webhookIngestMode } from "./webhook-retirement.mjs";
 
 export const MIZAN_MODES = Object.freeze(["scalp", "intraday", "swing", "range"]);
 export const MIZAN_POLICY_KEY = "mizan:policy:v1";
@@ -263,7 +264,7 @@ export async function mizanParityState(db, { now = Date.now() } = {}) {
   const none = { approved: false, frozen: false, running: false, consecutive_matches: 0, total_mismatches: 0, updated_at: null };
   if (!db?.prepare) return none;
   try {
-    await ensureParitySchema(db);
+    // F6: a plain read on every decision, no DDL; a missing table (nothing ever compared) reads as no row.
     const row = await db.prepare(
       "SELECT status, consecutive_matches, total_mismatches, updated_at FROM engine_parity_registry WHERE engine = ? ORDER BY updated_at DESC LIMIT 1"
     ).bind("probe_mizan_witness_m15").first();
@@ -314,11 +315,15 @@ export async function reconcileMizanProbeParity(env, candleKey, { now = Date.now
       computed_at: record.computed_at ?? new Date(now).toISOString()
     };
     const prev = parse(await env.SIGNAL_CACHE.get(MIZAN_LATEST_KEY).catch(() => null), null);
-    if (!prev || !finite(prev.close_ms) || closeMs >= prev.close_ms) {
+    // F6: write only a newer close (the sweep revisits recent candles every pass; an equal close is already stored).
+    if (!prev || !finite(prev.close_ms) || closeMs > prev.close_ms) {
       await env.SIGNAL_CACHE.put(MIZAN_LATEST_KEY, JSON.stringify(reading), { expirationTtl: 60 * 60 * 24 * 7 });
     }
   }
 
+  // F6: the Probe's TradingView alert can only arrive while webhooks are ingested (WEBHOOK_INGEST "on", S3's rollback);
+  // otherwise the read is skipped (nothing writes the key since S3).
+  if (webhookIngestMode(env) !== "on") return { stored: Boolean(comparable), compared: false };
   const hook = parse(await buf.get(`candle:${candleKey}:probe_mizan_hud`), null);
   const id = groupIdentityOf(record, "probe_mizan_witness");
   if (!hook || !id || !env?.DB?.prepare) return { stored: Boolean(comparable), compared: false };
@@ -401,7 +406,13 @@ export async function recordMizanReading(db, { closeMs, lean, mode = null }, { n
   }
 }
 
-/** Scores pending Mizan witness readings against 15m closes in `lens_readings`. Never throws. */
+/**
+ * Scores pending Mizan witness readings against 15m closes in `lens_readings`. Never throws.
+ * F7: only readings the cached series can still score are selected (closed at or before its last bar), so readings
+ * that can never be scored do not hold the 100-row batch. A reading the series cannot score at all (older than the
+ * series, a missing bar, a market gap, no ATR) is marked `void`: it leaves the queue and never counts in the floor
+ * (which reads hit and miss only). A reading still inside its horizon stays pending.
+ */
 export async function scoreMizanReadings(env, { now = Date.now() } = {}) {
   const db = env?.DB, kv = env?.SIGNAL_CACHE;
   if (!db?.prepare || !kv?.get) return { status: "unavailable" };
@@ -410,21 +421,29 @@ export async function scoreMizanReadings(env, { now = Date.now() } = {}) {
     const series = parse(await kv.get("market-data:v2:series:OANDA:XAUUSD|15m"), null);
     const bars = Array.isArray(series?.candles) ? series.candles : [];
     if (bars.length < 30) return { status: "no_bars" };
+    const firstClose = Date.parse(bars[0]?.close_time ?? "");
+    const lastClose = Date.parse(bars[bars.length - 1]?.close_time ?? "");
+    if (!Number.isFinite(firstClose) || !Number.isFinite(lastClose)) return { status: "no_bars" };
     const pending = (await db.prepare(
-      "SELECT id, at_ms, side FROM lens_readings WHERE lens = 'mizan' AND outcome IS NULL ORDER BY at_ms ASC LIMIT 100"
-    ).all()).results ?? [];
-    let scored = 0;
+      "SELECT id, at_ms, side FROM lens_readings WHERE lens = 'mizan' AND outcome IS NULL AND at_ms <= ? ORDER BY at_ms ASC LIMIT 100"
+    ).bind(lastClose).all()).results ?? [];
+    let scored = 0, voided = 0;
     for (const row of pending) {
-      const stance = Number(row.side) > 0 ? "BUY" : "SELL";
-      const s = scoreStance({ stance, bars, closeMs: Number(row.at_ms), horizon: MIZAN_SCORE_HORIZON });
-      const outcome = s.result === "hit" || s.result === "miss" || s.result === "neutral" ? s.result : null;
+      const atMs = Number(row.at_ms);
+      let outcome = null;
+      if (atMs < firstClose) outcome = "void";
+      else {
+        const stance = Number(row.side) > 0 ? "BUY" : "SELL";
+        const s = scoreStance({ stance, bars, closeMs: atMs, horizon: MIZAN_SCORE_HORIZON });
+        outcome = s.result === "hit" || s.result === "miss" || s.result === "neutral" ? s.result : s.result === "no_data" ? "void" : null;
+      }
       if (!outcome) continue;
       const u = await db.prepare("UPDATE lens_readings SET outcome = ?, scored_ms = ? WHERE id = ? AND outcome IS NULL").bind(outcome, now, row.id).run();
-      if (Number(u?.meta?.changes) > 0) scored += 1;
+      if (Number(u?.meta?.changes) > 0) { if (outcome === "void") voided += 1; else scored += 1; }
     }
     const cutoff = now - MIZAN_READINGS_KEEP_DAYS * 86_400_000;
     await db.prepare("DELETE FROM lens_readings WHERE lens = 'mizan' AND at_ms < ?").bind(cutoff).run();
-    return { status: "ok", pending: pending.length, scored };
+    return { status: "ok", pending: pending.length, scored, voided };
   } catch (e) {
     return { status: "failed", error: String(e?.message ?? e).slice(0, 160) };
   }
