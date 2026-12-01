@@ -328,7 +328,7 @@ test("TX-fix1: calendar_value_missing reads the event's own series: Core PCE's v
 
 test("TX-fix1: each served alert carries its severity: fault for a stopped room, a fail-closed Omega, an unverified symbol or stopped market data, late otherwise", async () => {
   const { alertSeverity, FAULT_ALERT_KINDS } = await import("../src/health-alerts.mjs");
-  assert.deepEqual([...FAULT_ALERT_KINDS].sort(), ["feed_bridge_disconnected", "limit_fail_closed", "macro_feed_stale", "market_data_stale", "omega_symbol", "war_room_stale"]);
+  assert.deepEqual([...FAULT_ALERT_KINDS].sort(), ["calendar_stale", "feed_bridge_disconnected", "limit_fail_closed", "macro_feed_stale", "market_data_stale", "omega_symbol", "war_room_stale"]);
   assert.equal(alertSeverity("market_data_stale"), "fault");
   assert.equal(alertSeverity("limit_fail_closed"), "fault");
   for (const k of ["usdt_series_stale", "calendar_value_missing", "calendar_value_mismatch", "market_data_fallback", "dxy_anchor_stale", "anything_new", null]) assert.equal(alertSeverity(k), "late", String(k));
@@ -444,30 +444,38 @@ test("FB2: macro_feed_stale counts a bridge down for over 7 days, needs two base
   assert.ok(errors.some((x) => x.startsWith("feed_bridge_macro_query_failed")), errors.join("|"));
 });
 
-test("FB2 (f): calendar_stale (late) when the ForexFactory copy is last week's or over 24 trading hours old, with the failures; quiet otherwise", async () => {
-  const { calendarStaleIssue, alertSeverity } = await import("../src/health-alerts.mjs");
+test("FB2 (f): calendar_stale (fault) when the copy is last week's from Sunday 22:00Z; calendar_refresh_failing (late) after 12 hours on a weekday; quiet otherwise", async () => {
+  const { calendarIssues, alertSeverity } = await import("../src/health-alerts.mjs");
   const { CALENDAR_KEY, CALENDAR_BACKOFF_KEY } = await import("../src/econ-calendar.mjs");
   const copy = (fetchedAt, times) => JSON.stringify({ fetched_at: fetchedAt, events: times.map((time) => ({ title: "x", currency: "USD", impact: "High", time })) });
   const thisWeek = ["2026-11-30T13:30:00.000Z", "2026-12-04T13:30:00.000Z"];
   const lastWeek = ["2026-11-24T13:30:00.000Z", "2026-11-27T13:30:00.000Z"];
   const marker = JSON.stringify({ until: "2026-12-01T16:00:00.000Z", failures: 7, since: "2026-12-01T05:30:00.000Z", last_error: "http_429" });
-  const at = (cache, now) => calendarStaleIssue(env({ SIGNAL_CACHE: kv(cache) }), now);
+  const at = (cache, now) => calendarIssues(env({ SIGNAL_CACHE: kv(cache) }), now);
   const tue = Date.parse("2026-12-01T15:45:00Z");
   // A copy 10 hours old of this week: quiet (normal under the export's refusals).
-  assert.equal(await at({ [CALENDAR_KEY]: copy("2026-12-01T05:12:20.179Z", thisWeek), [CALENDAR_BACKOFF_KEY]: marker }, tue), null);
-  // Over 24 hours of gold's trading time: open, with the failures and the last error code.
-  const old = await at({ [CALENDAR_KEY]: copy("2026-11-30T12:00:00.000Z", thisWeek), [CALENDAR_BACKOFF_KEY]: marker }, Date.parse("2026-12-01T15:45:00Z"));
-  assert.equal(old.kind, "calendar_stale");
-  assert.equal(alertSeverity(old.kind), "late");
-  assert.equal(old.subject, "Economic calendar stale: ForexFactory's weekly export was last fetched 2026-11-30 12:00 UTC; the last 7 fetches failed (http_429). The event-risk gate, the Calendar Agent, the macro room and the official release checks read that copy.");
-  assert.deepEqual(old.detail, { fetched_at: "2026-11-30T12:00:00.000Z", covers_week: true, failures: 7, last_error: "http_429", next_try: "2026-12-01T16:00:00.000Z" });
-  assert.doesNotMatch(old.subject + JSON.stringify(old.detail), /https?:|faireconomy/i, "no URL");
-  // The Sunday rollover failed: last week's copy, even a few hours old, opens it.
-  const sun = Date.parse("2026-12-06T23:30:00Z");
-  const roll = await at({ [CALENDAR_KEY]: copy("2026-12-05T20:00:00.000Z", lastWeek) }, sun);
-  assert.match(roll.subject, /holds no event of this week\. .* read last week's events\.$/);
-  // Closed market (Saturday): quiet. No copy and no failure on record: quiet; no copy while fetches fail: "missing".
-  assert.equal(await at({ [CALENDAR_KEY]: copy("2026-11-27T12:00:00.000Z", lastWeek) }, Date.parse("2026-12-05T12:00:00Z")), null);
-  assert.equal(await at({}, tue), null);
-  assert.match((await at({ [CALENDAR_BACKOFF_KEY]: marker }, tue)).subject, /^Economic calendar missing: no copy of ForexFactory's weekly export is stored; the last 7 fetches failed \(http_429\)\./);
+  assert.deepEqual(await at({ [CALENDAR_KEY]: copy("2026-12-01T05:12:20.179Z", thisWeek), [CALENDAR_BACKOFF_KEY]: marker }, tue), []);
+  // Over 12 hours on a weekday, the week covered: calendar_refresh_failing (late); the subject names ForexFactory and
+  // the last success only, the failures stay in the detail.
+  const [failing] = await at({ [CALENDAR_KEY]: copy("2026-12-01T03:00:00.000Z", thisWeek), [CALENDAR_BACKOFF_KEY]: marker }, tue);
+  assert.equal(failing.kind, "calendar_refresh_failing");
+  assert.equal(alertSeverity(failing.kind), "late");
+  assert.equal(failing.subject, "Economic calendar refresh failing: the ForexFactory weekly export was last fetched 2026-12-01 03:00 UTC. This week's events are in; a changed rating, time or forecast since then is not.");
+  assert.deepEqual(failing.detail, { last_success: "2026-12-01T03:00:00.000Z", failures: 7, last_error: "http_429", next_try: "2026-12-01T16:00:00.000Z", covers_week: true });
+  // The Sunday rollover failed: calendar_stale (fault) from 22:00Z, before gold reopens.
+  const roll = (now) => at({ [CALENDAR_KEY]: copy("2026-12-05T20:00:00.000Z", lastWeek), [CALENDAR_BACKOFF_KEY]: marker }, now);
+  assert.deepEqual(await roll(Date.parse("2026-12-06T21:59:00Z")), [], "Sunday before 22:00Z: quiet");
+  const [stale] = await roll(Date.parse("2026-12-06T22:00:00Z"));
+  assert.equal(stale.kind, "calendar_stale");
+  assert.equal(alertSeverity(stale.kind), "fault");
+  assert.equal(stale.subject, "Economic calendar stale: the ForexFactory weekly export holds no event of this week (last fetched 2026-12-05 20:00 UTC). The event-risk gate, the Calendar Agent, the macro room and the official release checks read last week's events.");
+  assert.equal((await roll(Date.parse("2026-12-07T09:00:00Z")))[0].kind, "calendar_stale", "Monday too");
+  for (const a of [failing, stale]) assert.doesNotMatch(a.subject + JSON.stringify(a.detail), /https?:|faireconomy/i, "no URL");
+  assert.doesNotMatch(failing.subject + stale.subject, /429|fetches failed/, "no error code in the subjects");
+  // Saturday: quiet. No copy and no failure on record: quiet. No copy while fetches fail: calendar_stale "missing".
+  assert.deepEqual(await at({ [CALENDAR_KEY]: copy("2026-11-27T12:00:00.000Z", lastWeek) }, Date.parse("2026-12-05T12:00:00Z")), []);
+  assert.deepEqual(await at({}, tue), []);
+  const [missing] = await at({ [CALENDAR_BACKOFF_KEY]: marker }, tue);
+  assert.equal(missing.kind, "calendar_stale");
+  assert.match(missing.subject, /^Economic calendar missing: no copy of the ForexFactory weekly export is stored\./);
 });

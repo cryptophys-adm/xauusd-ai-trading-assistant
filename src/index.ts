@@ -2852,11 +2852,14 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
  * critical). Non-fatal by design. Also the closed market's hourly heartbeat (src/market-idle.mjs).
  */
 // FB1 (2026-12-01): the feed bridge's two alerts join the market-data ones on Telegram, once on open and once on resolve.
-const MARKET_DATA_TELEGRAM_KINDS = new Set(["market_data_stale", "market_data_fallback", "feed_bridge_disconnected", "macro_feed_stale"]);
+const MARKET_DATA_TELEGRAM_KINDS = new Set(["market_data_stale", "market_data_fallback", "feed_bridge_disconnected", "macro_feed_stale", "calendar_stale", "calendar_refresh_failing"]);
 const MARKET_DATA_BACK_TEXT: Record<string, string> = {
   market_data_fallback: "XAUUSD SYSTEM · TradingView is back; the broker's bars were replaced and the MT5 fallback ended.",
   feed_bridge_disconnected: "XAUUSD SYSTEM · The feed bridge is back; its bars serve the gold 1m series again.",
-  macro_feed_stale: "XAUUSD SYSTEM · The MT5 macro symbols are flowing again; the dollar index, silver and oil series resume."
+  macro_feed_stale: "XAUUSD SYSTEM · The MT5 macro symbols are flowing again; the dollar index, silver and oil series resume.",
+  // FB2 (f): the ForexFactory calendar, once on open and once on resolve.
+  calendar_stale: "XAUUSD SYSTEM · The economic calendar holds this week's events again; the event-risk gate and the rooms read them.",
+  calendar_refresh_failing: "XAUUSD SYSTEM · The ForexFactory calendar refreshed again."
 };
 async function runHealthStep(env: Env): Promise<void> {
   await runEaHeartbeatRelay(env);

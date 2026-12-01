@@ -265,34 +265,47 @@ export async function feedBridgeIssues(env, now = Date.now()) {
 }
 
 /**
- * FB2 (f), 2026-12-01: the ForexFactory weekly export behind the event-risk gate, the Calendar Agent, the macro room and
- * the official release checks (src/econ-calendar.mjs). Its fetch is refused often (HTTP 429), so a copy hours old is
- * normal; calendar_stale (late) opens while gold trades when the copy holds no event of the current week (the Sunday
- * rollover failed) or was fetched more than CALENDAR_STALE_MS of gold's trading time ago, or no copy is stored while
- * fetches fail (the copy's 8-day TTL ran out). It
- * names the failures in a row and the last error code from the backoff marker; never a URL.
+ * FB2 (f), 2026-12-01 (the orchestrator's split): the ForexFactory weekly export behind the event-risk gate, the Calendar
+ * Agent, the macro room and the official release checks (src/econ-calendar.mjs, the one path that fetches it; every reader
+ * uses the KV copy). Its fetch is refused often (HTTP 429), so a copy hours old is normal.
+ *   - calendar_stale (fault): from the Sunday 22:00 UTC reopen window to Friday's close, the copy holds no event of the
+ *     current week (the rollover failed), or no copy is left while fetches fail: the gate and the rooms read last week.
+ *   - calendar_refresh_failing (late): on a weekday while gold trades, the week is covered but the last success is more
+ *     than CALENDAR_REFRESH_FAILING_MS old.
+ * Subjects name ForexFactory and the last success only; the failures and the last error code stay in the detail. Never a URL.
  */
-export const CALENDAR_STALE_MS = 24 * HOUR;
-export async function calendarStaleIssue(env, now = Date.now()) {
-  if (!feedExpected(now) || !env?.SIGNAL_CACHE?.get) return null;
+export const CALENDAR_REFRESH_FAILING_MS = 12 * HOUR;
+const CALENDAR_WEEK_FROM_HOUR = 22;
+export async function calendarIssues(env, now = Date.now()) {
+  if (!env?.SIGNAL_CACHE?.get) return [];
+  const d = new Date(now);
+  const reopening = d.getUTCDay() === 0 && d.getUTCHours() >= CALENDAR_WEEK_FROM_HOUR;
+  if (!feedExpected(now) && !reopening) return [];
   const cal = await cachedCalendar(env);
-  const fetched = Date.parse(cal?.fetched_at || "");
-  const covers = calendarCoversWeek(cal, now);
-  const age = Number.isFinite(fetched) ? Math.max(0, now - fetched - goldPausedMsBetween(fetched, now)) : Infinity;
-  if (covers && age <= CALENDAR_STALE_MS) return null;
   const b = await calendarBackoff(env);
   // No copy at all and no failed fetch on record: the calendar never ran here (a fresh namespace), nothing to say yet.
-  if (!cal && !b) return null;
-  const failures = Number(b?.failures) > 0 ? Number(b.failures) : 0;
-  const lastError = typeof b?.last_error === "string" ? b.last_error.replace(/[^\w.-]/g, "").slice(0, 24) : null;
-  const why = failures ? `; the last ${failures} fetch${failures === 1 ? "" : "es"} failed (${lastError ?? "error"})` : "";
-  const subject = !cal
-    ? `Economic calendar missing: no copy of ForexFactory's weekly export is stored${why}. The event-risk gate, the Calendar Agent, the macro room and the official release checks see no event.`
-    : `Economic calendar stale: ForexFactory's weekly export was last fetched ${Number.isFinite(fetched) ? whenUtc(fetched, now) : "at an unknown time"}${covers ? "" : " and holds no event of this week"}${why}. The event-risk gate, the Calendar Agent, the macro room and the official release checks read ${covers ? "that copy" : "last week's events"}.`;
-  return {
-    key: "calendar_stale", kind: "calendar_stale", subject,
-    detail: { fetched_at: Number.isFinite(fetched) ? iso(fetched) : null, covers_week: covers, failures, last_error: lastError, next_try: typeof b?.until === "string" ? b.until : null }
-  };
+  if (!cal && !b) return [];
+  const fetched = Date.parse(cal?.fetched_at || "");
+  const last = Number.isFinite(fetched) ? whenUtc(fetched, now) : null;
+  const detail = { last_success: Number.isFinite(fetched) ? iso(fetched) : null, failures: Number(b?.failures) > 0 ? Number(b.failures) : 0, last_error: typeof b?.last_error === "string" ? b.last_error.replace(/[^\w.-]/g, "").slice(0, 24) : null, next_try: typeof b?.until === "string" ? b.until : null };
+  if (!calendarCoversWeek(cal, now)) {
+    return [{
+      key: "calendar_stale", kind: "calendar_stale",
+      subject: cal
+        ? `Economic calendar stale: the ForexFactory weekly export holds no event of this week (last fetched ${last ?? "at an unknown time"}). The event-risk gate, the Calendar Agent, the macro room and the official release checks read last week's events.`
+        : "Economic calendar missing: no copy of the ForexFactory weekly export is stored. The event-risk gate, the Calendar Agent, the macro room and the official release checks see no event.",
+      detail: { ...detail, covers_week: false }
+    }];
+  }
+  const weekday = d.getUTCDay() >= 1 && d.getUTCDay() <= 5;
+  if (weekday && feedExpected(now) && !(now - fetched <= CALENDAR_REFRESH_FAILING_MS)) {
+    return [{
+      key: "calendar_refresh_failing", kind: "calendar_refresh_failing",
+      subject: `Economic calendar refresh failing: the ForexFactory weekly export was last fetched ${last ?? "at an unknown time"}. This week's events are in; a changed rating, time or forecast since then is not.`,
+      detail: { ...detail, covers_week: true }
+    }];
+  }
+  return [];
 }
 
 /**
@@ -545,11 +558,8 @@ export async function detectHealthIssues(env, now = Date.now()) {
   } catch { /* never fatal */ }
   // 10d. TV-exit #13: the daily 10-year yield stale, or FRED and the Treasury disagreeing.
   try { out.push(...await us10yIssues(env, now)); } catch { /* never fatal */ }
-  // 10e. FB2 (f): the ForexFactory calendar's copy too old, or last week's.
-  try {
-    const issue = await calendarStaleIssue(env, now);
-    if (issue) out.push(issue);
-  } catch { /* never fatal */ }
+  // 10e. FB2 (f): the ForexFactory calendar's copy last week's (fault), or its refresh failing for over 12 hours (late).
+  try { out.push(...await calendarIssues(env, now)); } catch { /* never fatal */ }
   try {
     out.push(...await calendarValueIssues(env, await gatedEvents(env, { now }), now));
     out.push(...await calendarMismatchIssues(env, now));
@@ -674,10 +684,10 @@ export async function runHealthAlerts(env, { now = Date.now(), detect = detectHe
  * instead of keeping its own list. "fault": something is broken and blocks a path until it is fixed or the owner acts (the
  * Live War Room stopped; Omega fail-closed on a limit fault, no new entry; the terminal's trade symbol not verified gold,
  * no new entry; market data stopped while gold trades, so decisions run on stale bars: the orchestrator 2026-11-28; FB1
- * 2026-12-01: the feed bridge disconnected or its macro symbols stale). "late": every other kind, data or a step behind (stale or missing inputs, a fallback, a mismatch kept as
+ * 2026-12-01: the feed bridge disconnected or its macro symbols stale; FB2 2026-12-01: the calendar's copy last week's). "late": every other kind, data or a step behind (stale or missing inputs, a fallback, a mismatch kept as
  * a record); repetition never raises it.
  */
-export const FAULT_ALERT_KINDS = Object.freeze(new Set(["war_room_stale", "limit_fail_closed", "omega_symbol", "market_data_stale", "feed_bridge_disconnected", "macro_feed_stale"]));
+export const FAULT_ALERT_KINDS = Object.freeze(new Set(["war_room_stale", "limit_fail_closed", "omega_symbol", "market_data_stale", "feed_bridge_disconnected", "macro_feed_stale", "calendar_stale"]));
 export function alertSeverity(kind) {
   return FAULT_ALERT_KINDS.has(String(kind ?? "")) ? "fault" : "late";
 }
