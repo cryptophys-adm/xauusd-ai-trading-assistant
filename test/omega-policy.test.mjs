@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { applyOmegaPolicy, readSettings, resetOmegaBrokerSchemaForTests, OMEGA_POLICY_KEY, OMEGA_POLICY_APPLIED_KEY } from "../src/omega-broker.mjs";
+import { applyOmegaPolicy, readSettings, resetOmegaBrokerSchemaForTests, omegaPolicyValuesHash, OMEGA_POLICY_KEY, OMEGA_POLICY_APPLIED_KEY } from "../src/omega-broker.mjs";
 import { storeDeal, resetEaExecutionSchemaForTests } from "../src/ea-execution.mjs";
 import { policyFromPack, pullOmegaPolicy } from "../src/omega-policy.mjs";
 
@@ -75,5 +75,49 @@ test("after 50 Omega trades a losing policy is rolled back and its doctrine vers
   assert.equal((await readSettings(env)).settings.risk_pct, 0.5, "the previous risk is back");
   assert.equal((await readSettings(env)).updated_by, "aether-rollback");
   assert.match(sent[0], /Omega policy rolled back/);
+  assert.match(sent[0], /these risk settings will not be applied again \(under any doctrine version\)\.$/, "A1: the owner reads what is enforced");
   assert.equal((await applyOmegaPolicy(env, { now: NOW + 7_300_000 })).status, "rejected_sha", "the same doctrine version is never applied again");
+});
+
+test("A1: rolled-back values are not re-applied when an unrelated amendment moves the doctrine sha; other values still apply", async () => {
+  resetOmegaBrokerSchemaForTests(); resetEaExecutionSchemaForTests();
+  const env = { DB: d1(), SIGNAL_CACHE: kv(), OMEGA_POLICY_AUTO: "true" };
+  for (let i = 0; i < 50; i++) await storeDeal(env, deal(i, i % 3 === 0 ? -1 : 1, { at: NOW - (100 - i) * 60_000 }), { now: NOW });
+  await env.SIGNAL_CACHE.put(OMEGA_POLICY_KEY, JSON.stringify(policyFromPack(PACK)));
+  assert.equal((await applyOmegaPolicy(env, { now: NOW })).status, "applied");
+  for (let i = 0; i < 50; i++) await storeDeal(env, deal(100 + i, i % 2 === 0 ? -1 : 0.5), { now: NOW });
+  assert.equal((await applyOmegaPolicy(env, { now: NOW + 7_200_000 })).status, "rolled_back");
+  const rec = JSON.parse(env.SIGNAL_CACHE.map.get(OMEGA_POLICY_APPLIED_KEY));
+  assert.equal(rec.rejected_values.length, 1);
+  assert.equal(rec.rejected_values[0], await omegaPolicyValuesHash(rec.to));
+
+  // The council executes an unrelated amendment: Aether's effective sha moves, the omega values do not.
+  await env.SIGNAL_CACHE.put(OMEGA_POLICY_KEY, JSON.stringify(policyFromPack({ ...PACK, doctrine_sha: "b".repeat(64) })));
+  assert.equal((await applyOmegaPolicy(env, { now: NOW + 7_300_000 })).status, "rejected_values", "the losing values are not re-applied under a new sha");
+  assert.equal((await readSettings(env)).settings.risk_pct, 0.5, "the previous risk stays");
+  // The old sha check still holds.
+  await env.SIGNAL_CACHE.put(OMEGA_POLICY_KEY, JSON.stringify(policyFromPack(PACK)));
+  assert.equal((await applyOmegaPolicy(env, { now: NOW + 7_400_000 })).status, "rejected_sha");
+  // Different values under a new sha do apply, and carry both lists forward.
+  await env.SIGNAL_CACHE.put(OMEGA_POLICY_KEY, JSON.stringify(policyFromPack({ ...PACK, doctrine_sha: "c".repeat(64), values: { ...PACK.values, risk_pct: 0.3 } })));
+  assert.equal((await applyOmegaPolicy(env, { now: NOW + 7_500_000 })).status, "applied");
+  const next = JSON.parse(env.SIGNAL_CACHE.map.get(OMEGA_POLICY_APPLIED_KEY));
+  assert.deepEqual(next.rejected_shas, ["a".repeat(64)]);
+  assert.deepEqual(next.rejected_values, rec.rejected_values);
+});
+
+test("A1 migration: a record rolled back before rejected_values existed still blocks its values under a new sha", async () => {
+  resetOmegaBrokerSchemaForTests(); resetEaExecutionSchemaForTests();
+  const env = { DB: d1(), SIGNAL_CACHE: kv(), OMEGA_POLICY_AUTO: "true" };
+  for (let i = 0; i < 50; i++) await storeDeal(env, deal(i, i % 3 === 0 ? -1 : 1, { at: NOW - (100 - i) * 60_000 }), { now: NOW });
+  await env.SIGNAL_CACHE.put(OMEGA_POLICY_KEY, JSON.stringify(policyFromPack(PACK)));
+  assert.equal((await applyOmegaPolicy(env, { now: NOW })).status, "applied");
+  for (let i = 0; i < 50; i++) await storeDeal(env, deal(100 + i, i % 2 === 0 ? -1 : 0.5), { now: NOW });
+  assert.equal((await applyOmegaPolicy(env, { now: NOW + 7_200_000 })).status, "rolled_back");
+  // The record as applyOmegaPolicy wrote it before A1: rolled back, rejected_shas only.
+  const { rejected_values: _drop, ...old } = JSON.parse(env.SIGNAL_CACHE.map.get(OMEGA_POLICY_APPLIED_KEY));
+  await env.SIGNAL_CACHE.put(OMEGA_POLICY_APPLIED_KEY, JSON.stringify(old));
+  await env.SIGNAL_CACHE.put(OMEGA_POLICY_KEY, JSON.stringify(policyFromPack({ ...PACK, doctrine_sha: "b".repeat(64) })));
+  assert.equal((await applyOmegaPolicy(env, { now: NOW + 7_300_000 })).status, "rejected_values");
+  assert.equal((await readSettings(env)).settings.risk_pct, 0.5);
 });
