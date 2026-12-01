@@ -1,9 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { AMD_SCHEMA, analyzeAmd, amdReading } from "../src/amd-analyzer.mjs";
+import { AMD_SCHEMA, analyzeAmd, amdReading, amdBiasFromStrategyDirection } from "../src/amd-analyzer.mjs";
 import { verifyNoLookahead } from "../src/quant-dataset.mjs";
 
 const M15_MS = 15 * 60_000;
+
+test("AMD HTF bias maps Strategy Engine LONG/SHORT/NONE values correctly", () => {
+  assert.equal(amdBiasFromStrategyDirection("LONG"), "BULLISH");
+  assert.equal(amdBiasFromStrategyDirection("SHORT"), "BEARISH");
+  assert.equal(amdBiasFromStrategyDirection("NONE"), "NEUTRAL");
+  assert.equal(amdBiasFromStrategyDirection(1), "BULLISH");
+  assert.equal(amdBiasFromStrategyDirection(-1), "BEARISH");
+  assert.equal(amdBiasFromStrategyDirection(0), "NEUTRAL");
+  assert.equal(amdBiasFromStrategyDirection(undefined), "NEUTRAL");
+});
 const bar = (idx, o, h, l, c) => ({
   open_time: new Date(Date.parse("2026-11-16T00:00:00Z") + idx * M15_MS).toISOString(),
   open: o, high: h, low: l, close: c
