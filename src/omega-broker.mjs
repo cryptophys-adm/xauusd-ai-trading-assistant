@@ -44,6 +44,7 @@ import { cdGateOn, readCdGateLive, recordCdEvents } from "./cd-gate.mjs";
 import { limitFirstWords } from "./limit-first.mjs";
 import { serverCheck, nearMatch, loggedInOn } from "./server-check.mjs";
 import { decisionKeyFromIssuedMs } from "./decision-key.mjs";
+import { validateEntryPlanBoundary, PLAN_GUARD_BLOCKED_ACTION } from "./omega-plan-guard.mjs";
 import { recoveryHold, heldDetail, holdRecovery, shouldRearm, RECOVERY_RESTART_CAP, REARM_FRESH_MS } from "./recovery-hold.mjs";
 // Recovery backoff: per database binding, when this isolate last checked for a re-arm (src/recovery-hold.mjs).
 const REARM_CHECKED = new WeakMap();
@@ -1459,6 +1460,22 @@ export async function bridgeSync(env, { state, results, publicKey, kid, bridgeVe
     if ((attempt.kind === "open" || attempt.kind === "place_limit") && !attempt.decision_key) {
       const dk = (typeof signal?.signal_id === "string" && signal.signal_id) || decisionKeyFromIssuedMs(attempt.signal_issued_ms);
       if (dk) attempt.decision_key = dk;
+    }
+    // Plan-First Entry Validation (#730): fail-closed execution boundary guard before persistence.
+    if (attempt.kind === "open" || attempt.kind === "place_limit") {
+      const closingTickets = new Set(plan.intents.filter((x) => x.kind === "close" && Number.isFinite(Number(x.ticket))).map((x) => Number(x.ticket)));
+      const guardExec = {
+        ...dlg.executor,
+        positions: (dlg.executor?.positions ?? []).filter((p) => !closingTickets.has(p.ticket))
+      };
+      const pendingDeletes = new Set(plan.intents.filter((x) => x.kind === "delete_order" && Number.isFinite(Number(x.ticket))).map((x) => Number(x.ticket)));
+      const guardPending = omegaPendingOrders(dlg.executor ?? {}).filter((o) => !pendingDeletes.has(o.ticket));
+      const guard = validateEntryPlanBoundary({ intent: attempt, signal, executor: guardExec, settings, now, pendingOrders: guardPending });
+      if (!guard.ok) {
+        await event(db, now, "engine", PLAN_GUARD_BLOCKED_ACTION, { reason: guard.reason, detail: guard.detail, ...guard.facts });
+        continue;
+      }
+      if (guard.validation) attempt.plan_validation = guard.validation;
     }
     // SV1b (src/agent-veto.mjs): an entry of a decision that traded only because A6 or A7 lifted a veto carries the
     // decision's veto_softened, so its Omega R is tracked per trade (the automatic revert's evidence). Others unchanged.
