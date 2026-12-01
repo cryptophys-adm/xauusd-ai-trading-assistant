@@ -107,5 +107,40 @@ class QuantValidatorTests(unittest.TestCase):
         self.assertFalse(experiment_gate_report(collapse)["sensitivity_pass"])
         self.assertTrue(experiment_gate_report(stable)["sensitivity_pass"])
 
+    def test_experiment_gate_report_emits_dsr_bootstrap_and_optional_gates(self):
+        # Healthy positive held-out series vs high-trial snooping penalty
+        oos = [{"net_r": 0.55 if i % 4 != 0 else -1.15, "close_ms": 1000 + i} for i in range(180)]
+        is_part = [{"net_r": 1.0, "close_ms": i} for i in range(180)]
+        trades = is_part + oos
+        rep1 = experiment_gate_report({"trades": trades, "n_trials": 1, "parameter_sensitivity": {"base_expectancy": 0.4, "perturbed_expectancies": [0.35, 0.3]}})
+        rep200 = experiment_gate_report({"trades": trades, "n_trials": 200, "parameter_sensitivity": {"base_expectancy": 0.4, "perturbed_expectancies": [0.35, 0.3]}})
+        self.assertEqual(rep1["n_trials"], 1)
+        self.assertEqual(rep200["n_trials"], 200)
+        self.assertGreater(rep1["oos_sharpe"], 0.0)
+        self.assertGreater(rep1["deflated_sharpe"], rep200["deflated_sharpe"])
+        self.assertGreater(rep1["bootstrap"]["ci_low"], 0.0)
+
+        # Default ADR-0021 bounds stay unchanged and ignore opt-in gates when unset
+        base_report = {
+            "metrics": {"n_trades": 140, "profit_factor": 1.45, "net_r": 22.0},
+            "min_mode_samples": 60,
+            "oos_profit_factor": 1.45,
+            "walk_forward": {"positive_windows": 4},
+            "sensitivity_pass": True,
+            "regime_no_severe_loss": True,
+            "deflated_sharpe": 0.25,
+            "bootstrap": {"ci_low": -0.05, "ci_high": 0.8},
+        }
+        self.assertEqual(evaluate_adr0021_gates(base_report, proposer_id="research-a")["verdict"], "PASS")
+        strict = evaluate_adr0021_gates(
+            base_report,
+            proposer_id="research-a",
+            bounds={"min_dsr": 0.9, "require_bootstrap_positive": True},
+        )
+        self.assertEqual(strict["verdict"], "FAIL")
+        self.assertTrue(any("min_dsr failed" in r for r in strict["reasons"]))
+        self.assertTrue(any("bootstrap_ci_low failed" in r for r in strict["reasons"]))
+
+
 if __name__ == "__main__":
     unittest.main()
