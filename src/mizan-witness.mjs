@@ -16,6 +16,7 @@ import {
 } from "./parity-registry.mjs";
 import { ensureLensReadingsSchema, lensReadingStatements, lensScore } from "./lens-policy.mjs";
 import { scoreStance } from "./outcome-scoring.mjs";
+import { UNTRUSTED_IDENTITIES } from "./trusted-identities.mjs";
 
 export const MIZAN_MODES = Object.freeze(["scalp", "intraday", "swing", "range"]);
 export const MIZAN_POLICY_KEY = "mizan:policy:v1";
@@ -25,6 +26,8 @@ export const MIZAN_STALE_MS = 45 * 60_000;
 export const MIZAN_SCORE_HORIZON = 6;
 export const MIZAN_SCORE_MIN_N = 40;
 export const MIZAN_READINGS_KEEP_DAYS = 90;
+/** The parity group "runs alongside" (canon parity_trust_only) only while its registry row was updated this recently. */
+export const MIZAN_PARITY_RUNNING_MS = 2 * 60 * 60_000;
 
 export const MIZAN_BOUNDS = Object.freeze({
   "mizan.de_weight_scalp": Object.freeze({ kind: "number", min: 0, max: 0.04 }),
@@ -54,6 +57,9 @@ const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 const r3 = (v) => (finite(v) ? Math.round(v * 1000) / 1000 : null);
 const modeOf = (m) => (MIZAN_MODES.includes(m) ? m : "intraday");
 const parse = (s, d = null) => { try { return typeof s === "string" ? JSON.parse(s) : (s ?? d); } catch { return d; } };
+
+const HEX64 = /^[0-9a-f]{64}$/;
+const isSha = (v) => typeof v === "string" && HEX64.test(v);
 
 let memo = { at: 0, kv: null, value: null };
 export function resetMizanStateMemoForTests() { memo = { at: 0, kv: null, value: null }; }
@@ -88,14 +94,35 @@ export function mizanPolicyFromRules(rules = [], doctrineSha = null) {
   return { values, doctrine_sha: typeof doctrineSha === "string" ? doctrineSha : null };
 }
 
-/** Stores Aether's Mizan witness knobs & parity exception boolean into KV `mizan:policy:v1`. */
-export async function storeMizanPolicy(env, overviewOrDoctrine, { now = Date.now() } = {}) {
+/**
+ * Stores Aether's Mizan witness knobs & parity exception boolean into KV `mizan:policy:v1`.
+ *
+ * `doctrineSha` is Aether's effective doctrine sha (the `doctrine_sha` of its omega/lens policy pack, which moves with
+ * every executed amendment). It is what the auto-floor compares, so a newer doctrine lifts the floor (canon rule
+ * mizan_witness). The overview's `doctrine.version` is the canon's fixed version string, which never moves with an
+ * amendment, so it is only a fallback.
+ *
+ * A floor recorded against a value that is not an effective sha (the fixed version string before this fix, or none)
+ * is re-anchored to the effective sha on the first pull that has one, so it keeps holding until the doctrine really
+ * changes rather than lifting at once.
+ */
+export async function storeMizanPolicy(env, overviewOrDoctrine, { now = Date.now(), doctrineSha = null } = {}) {
   const kv = env?.SIGNAL_CACHE;
   if (!kv?.put || !overviewOrDoctrine) return null;
   const rules = overviewOrDoctrine?.doctrine?.rules ?? overviewOrDoctrine?.rules ?? overviewOrDoctrine?.canon?.doctrine ?? [];
-  const sha = overviewOrDoctrine?.doctrine?.version ?? overviewOrDoctrine?.canon?.content_sha256 ?? overviewOrDoctrine?.doctrine_sha ?? null;
+  const sha = isSha(doctrineSha)
+    ? doctrineSha
+    : overviewOrDoctrine?.doctrine_sha ?? overviewOrDoctrine?.doctrine?.version ?? overviewOrDoctrine?.canon?.content_sha256 ?? null;
   const policy = mizanPolicyFromRules(rules, sha);
   if (!policy) return null;
+  if (isSha(sha)) {
+    try {
+      const floor = parse(await kv.get(MIZAN_FLOOR_KEY), null);
+      if (floor && typeof floor === "object" && finite(floor.at_ms) && !isSha(floor.doctrine_sha)) {
+        await kv.put(MIZAN_FLOOR_KEY, JSON.stringify({ ...floor, doctrine_sha: sha, reanchored_from: floor.doctrine_sha ?? null, reanchored_at: new Date(now).toISOString() }));
+      }
+    } catch { /* the floor stays as it was: it holds (fail safe) */ }
+  }
   const rec = { ...policy, pulled_at: new Date(now).toISOString() };
   await kv.put(MIZAN_POLICY_KEY, JSON.stringify(rec));
   resetMizanStateMemoForTests();
@@ -122,11 +149,34 @@ export function mizanFloorHolds({ policy = null, floor = null } = {}) {
   return !newer;
 }
 
+/** The pinned `probe_mizan` identity: the reviewed hashes in the frozen identity table (src/trusted-identities.mjs). */
+export const MIZAN_PINNED_IDENTITY = UNTRUSTED_IDENTITIES.find((t) => t.engine === "probe_mizan") ?? null;
+
+/**
+ * Pure: whether a Mizan reading was computed by the pinned Probe port (`source_hash` and `implementation_hash` equal
+ * the reviewed identity). False for a reading without hashes. This is the check that runs today: TradingView webhooks
+ * are retired (parity removal S3), so the `probe_mizan_witness` parity group never compares and its mismatch freeze
+ * cannot fire. Any change to the Probe port moves its hashes, which freezes the witness at 0 until a reviewed PR
+ * re-pins the identity (test/trusted-identities.test.mjs fails until it does).
+ */
+export function mizanIdentityPinned(reading, pinned = MIZAN_PINNED_IDENTITY) {
+  if (!pinned || !reading) return false;
+  const same = (a, b) => typeof a === "string" && typeof b === "string" && a.toLowerCase() === b.toLowerCase();
+  return same(reading.source_hash, pinned.source_hash) && same(reading.implementation_hash, pinned.implementation_hash);
+}
+
 /**
  * Pure: resolves Mizan witness knobs in force for `mode`, enforcing MIZAN_BOUNDS, auto-floor rollback (0),
- * `parity.mizan_before_parity` gate (off by default), and parity mismatch freeze until 24 consecutive matches.
+ * `parity.mizan_before_parity` gate (off by default), the parity mismatch freeze until 24 consecutive matches, and
+ * the identity pin: a reading from an unpinned Probe port (`identityPinned` false) holds the weight at 0 in every
+ * case, parity approval included (fail closed: callers that do not check the identity get weight 0).
+ *
+ * Before parity, the canon exception (parity_trust_only) lets the witness vote only "while its parity group runs
+ * alongside": `parityRunning` (the `probe_mizan_witness_m15` row updated within MIZAN_PARITY_RUNNING_MS). Without it
+ * the weight is 0 (`parity_not_running`). Since S3 retired the TradingView webhooks the group cannot run, so the
+ * exception gives no weight until the owner amends the canon; the identity pin does not stand in for it.
  */
-export function mizanKnobs(mode = "intraday", { policy = null, floor = null, parityApproved = false, parityFrozen = false } = {}) {
+export function mizanKnobs(mode = "intraday", { policy = null, floor = null, parityApproved = false, parityFrozen = false, parityRunning = false, identityPinned = false } = {}) {
   const m = modeOf(mode);
   const vals = policy?.values ?? {};
   const weightFact = `mizan.de_weight_${m}`;
@@ -144,10 +194,16 @@ export function mizanKnobs(mode = "intraday", { policy = null, floor = null, par
   if (floored) {
     weight = 0;
     weightSource = "floor_rollback";
+  } else if (!parityApproved && !beforeParity) {
+    weight = 0;
+    weightSource = "awaiting_parity";
+  } else if (!identityPinned) {
+    weight = 0;
+    weightSource = "identity_unpinned";
   } else if (!parityApproved) {
-    if (!beforeParity) {
+    if (!parityRunning) {
       weight = 0;
-      weightSource = "awaiting_parity";
+      weightSource = "parity_not_running";
     } else if (parityFrozen) {
       weight = 0;
       weightSource = "parity_mismatch_freeze";
@@ -166,6 +222,8 @@ export function mizanKnobs(mode = "intraday", { policy = null, floor = null, par
     before_parity: beforeParity,
     parity_approved: Boolean(parityApproved),
     parity_frozen: Boolean(parityFrozen),
+    parity_running: Boolean(parityRunning),
+    identity_pinned: Boolean(identityPinned),
     score_floor: scoreFloor,
     score_window: scoreWindow,
     min_readings: minReadings
@@ -197,27 +255,32 @@ export async function mizanDoctrineFacts(env, { now = Date.now() } = {}) {
 
 /**
  * Queries `engine_parity_registry` for `probe_mizan_witness_m15`.
- * Returns `{ approved, frozen, consecutive_matches, total_mismatches }`.
- * A mismatch freezes weight at 0 until 24 consecutive matches earn `approved`.
+ * Returns `{ approved, frozen, running, consecutive_matches, total_mismatches, updated_at }`.
+ * A mismatch freezes weight at 0 until 24 consecutive matches earn `approved`. `running`: the row was updated within
+ * MIZAN_PARITY_RUNNING_MS of `now` (the group compares alongside); never true while no comparison is written.
  */
-export async function mizanParityState(db) {
-  if (!db?.prepare) return { approved: false, frozen: false, consecutive_matches: 0, total_mismatches: 0 };
+export async function mizanParityState(db, { now = Date.now() } = {}) {
+  const none = { approved: false, frozen: false, running: false, consecutive_matches: 0, total_mismatches: 0, updated_at: null };
+  if (!db?.prepare) return none;
   try {
     await ensureParitySchema(db);
     const row = await db.prepare(
-      "SELECT status, consecutive_matches, total_mismatches FROM engine_parity_registry WHERE engine = ? ORDER BY updated_at DESC LIMIT 1"
+      "SELECT status, consecutive_matches, total_mismatches, updated_at FROM engine_parity_registry WHERE engine = ? ORDER BY updated_at DESC LIMIT 1"
     ).bind("probe_mizan_witness_m15").first();
-    if (!row) return { approved: false, frozen: false, consecutive_matches: 0, total_mismatches: 0 };
+    if (!row) return none;
     const status = String(row.status ?? "candidate");
     const mismatches = Number(row.total_mismatches) || 0;
+    const updatedMs = Date.parse(String(row.updated_at ?? ""));
     return {
       approved: status === "approved",
       frozen: mismatches > 0 && status !== "approved",
+      running: Number.isFinite(updatedMs) && updatedMs <= now + 60_000 && now - updatedMs <= MIZAN_PARITY_RUNNING_MS,
       consecutive_matches: Number(row.consecutive_matches) || 0,
-      total_mismatches: mismatches
+      total_mismatches: mismatches,
+      updated_at: row.updated_at ?? null
     };
   } catch {
-    return { approved: false, frozen: false, consecutive_matches: 0, total_mismatches: 0 };
+    return none;
   }
 }
 
@@ -245,6 +308,9 @@ export async function reconcileMizanProbeParity(env, candleKey, { now = Date.now
       close_ms: closeMs,
       net_witness: comparable.net_witness,
       prior_edge: comparable.prior_edge,
+      // The Probe port's identity, for the pin check (mizanIdentityPinned); hashes only, never values or prices.
+      source_hash: typeof record?.provenance?.source_hash === "string" ? record.provenance.source_hash : null,
+      implementation_hash: typeof record?.provenance?.implementation_hash === "string" ? record.provenance.implementation_hash : null,
       computed_at: record.computed_at ?? new Date(now).toISOString()
     };
     const prev = parse(await env.SIGNAL_CACHE.get(MIZAN_LATEST_KEY).catch(() => null), null);
