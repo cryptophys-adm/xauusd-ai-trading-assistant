@@ -21,7 +21,8 @@
 //   session-decided.json  GET /api/council/session of the session the council decided (the knob change, in shadow);
 //   session-reopened.json GET /api/council/session of the owner's free-text session that was re-opened (its reason
 //                         names the owner's email: the page must mask it);
-//   archive.json          GET /api/council/archive?limit=50: every chain (one page), with the counts;
+//   archive.json          GET /api/council/archive?limit=50: every chain (one page), with the counts (VAL1: the task the platform
+//                         is building carries #705's assignee and expires_at, its update kept by the real cleanUpdate);
 //   archive-active.json   ?scope=active&limit=50: the chains someone still acts on;
 //   archive-ended.json    ?scope=archive&limit=50: the ended ones; archive-ended-expired.json the same with status=expired;
 //   archive-ended-page1.json, archive-ended-page2.json   ?scope=archive&limit=4 and &cursor=4: the Load more pages;
@@ -42,7 +43,7 @@ import { seedEnv, seedTrades } from "./cfc-fixtures.mjs";
 import { ensureCfcSchema, readSuggestions, resetCfcSchemaCacheForTests, suggestionExpiry } from "../../src/cfc-triggers.mjs";
 import { cleanSeat, ensureSessionSchema, listSessions, readSession, resetSessionSchemaForTests, retryProposalHandoffs, runSessionStep, VETO_WINDOW_MS } from "../../src/cfc-session.mjs";
 import { readCouncilArchive } from "../../src/cfc-lifecycle.mjs";
-import { resetDecisionsSchemaForTests } from "../../src/council-decisions.mjs";
+import { cleanUpdate, resetDecisionsSchemaForTests } from "../../src/council-decisions.mjs";
 import { resetAiUsageSchemaCacheForTests } from "../../src/ai-usage.mjs";
 import { resetFeatureSwitchMemoForTests } from "../../src/feature-switch-store.mjs";
 import { resetKnobCache } from "../../src/council-knobs.mjs";
@@ -220,12 +221,18 @@ export async function seedCf2() {
       if (!r.sent) throw new Error(`hand-off: ${JSON.stringify(r)}`);
       const pAt = decidedMs + 3 * H;
       db.prepare("CREATE TABLE IF NOT EXISTS council_proposal_updates (proposal_id TEXT NOT NULL, state TEXT NOT NULL, reason TEXT, refs TEXT, at TEXT NOT NULL, received_ms INTEGER NOT NULL, PRIMARY KEY (proposal_id, at, state))").run();
-      db.prepare("INSERT INTO council_proposal_updates (proposal_id, state, reason, refs, at, received_ms) VALUES (?, ?, ?, ?, ?, ?)").run(proposalId, platform.state, platform.reason, JSON.stringify(platform.refs ?? {}), iso(pAt), pAt);
+      // The platform's update as the hourly poll keeps it (the real cleanUpdate: #705's assignee and expires_at among the refs).
+      const refs = typeof platform.refs === "function" ? platform.refs(pAt) : platform.refs ?? {};
+      const u = cleanUpdate({ schema: "typed_proposal.v1", proposal_id: proposalId, state: platform.state, reason: platform.reason, refs, at: iso(pAt) });
+      if (!u) throw new Error(`platform update: ${JSON.stringify(platform)}`);
+      db.prepare("INSERT INTO council_proposal_updates (proposal_id, state, reason, refs, at, received_ms) VALUES (?, ?, ?, ?, ?, ?)").run(proposalId, u.state, u.reason, JSON.stringify(u.refs), u.at, pAt);
       db.prepare("UPDATE council_proposals SET updated_ms = ? WHERE id = ?").run(pAt, proposalId);
     };
     // The owner's veto: Close on the decided session inside the window (the real route).
     const veto = async (session, _p, decidedMs) => { at(decidedMs + 25 * M); extra.veto = await council({ action: "close", session_id: session }); ok(extra.veto, "veto"); };
-    await task("execution:rejected_intents", "failed_intents", "11 failed Omega intents in 24 hours.", Date.parse("2026-11-27T03:00:00Z"), "Retry a failed intent once, then hand to the EA", handOff({ state: "in_progress", reason: "building" }));
+    await task("execution:rejected_intents", "failed_intents", "11 failed Omega intents in 24 hours.", Date.parse("2026-11-27T03:00:00Z"), "Retry a failed intent once, then hand to the EA", handOff({ state: "in_progress", reason: "building",
+      // #705 (audit #327): the platform names who owns the task and when its active window (7 days) ends.
+      refs: (pAt) => ({ intent_id: "int_cf2_retry", assignee: "xauusd-worker", expires_at: iso(pAt + 7 * DAY).replace(".000Z", "Z") }) }));
     await task("risk:london", "session_negative", "-0.31R per trade over 18 trades in the London session.", Date.parse("2026-11-27T06:00:00Z"), "Skip the first London hour after a range night", handOff({ state: "refused", reason: "outside the platform's scope", refs: { close_code: "out_of_scope" } }));
     await task("risk:normal-trending", "regime_negative", "-0.25R per trade over 20 trades in the normal-trending regime.", Date.parse("2026-11-27T12:00:00Z"), "Halve the size in a normal-trending regime after two losses", veto);
 

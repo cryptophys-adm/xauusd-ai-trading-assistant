@@ -91,7 +91,10 @@ test("TV6A-4 usdt_series_stale and calendar_value_missing are late amber, never 
   assert.equal(alertTone("usdt_series_stale"), "late");
   assert.equal(alertTone("calendar_value_missing"), "late");
   assert.equal(alertTone("war_room_stale"), "fault");
-  for (const k of ["market_data_stale", "limit_fail_closed", "market_data_fallback", "dxy_anchor_stale", "input_mismatch", null, undefined, 7]) assert.equal(alertTone(k), "late", String(k));
+  // VAL1b: without a severity field the fallback is the server's FAULT_ALERT_KINDS (pinned by VAL1B-4), so
+  // market_data_stale and limit_fail_closed are faults; every other kind stays late.
+  for (const k of ["market_data_stale", "limit_fail_closed"]) assert.equal(alertTone(k), "fault", k);
+  for (const k of ["market_data_fallback", "dxy_anchor_stale", "input_mismatch", null, undefined, 7]) assert.equal(alertTone(k), "late", String(k));
   assert.equal(alertLabel("usdt_series_stale"), "USDT series stale");
   assert.equal(alertLabel("calendar_value_missing"), "Calendar value missing");
   assert.equal(alertLabel("war_room_stale"), null);
@@ -180,7 +183,8 @@ test("TV6A-7 the TV6b wording sweep: no Nexus UI text claims TradingView as a li
   // Library attribution (Lightweight Charts Apache 2.0) and canonical data/Worker ids stay untouched.
   assert.ok(src("components/ui.tsx").includes(">Charts by TradingView</a>"));
   assert.match(src("components/PriceChart.tsx"), /MT5 closed bars · \$\{head\.basis/);
-  assert.match(src("components/FeedFallbackCard.tsx"), /"Broker MT5 \(primary\)"/);
+  // VAL1: the card's words moved to lib/feedMode.ts (feedCardOf), by the decision's feed label.
+  assert.match(src("lib/feedMode.ts"), /: "Broker MT5 \(primary\)",/);
   assert.ok(src("lib/health.ts").includes('s.series === "OANDA:XAUUSD|1m"'));
   assert.ok(src("lib/names.ts").includes('"xauusd-tradingview-pull-adapter"'));
 });
@@ -197,7 +201,7 @@ test("TV6A-9 the render check registers a view for each changed panel", () => {
   const entry = read("workers/xauusd-nexus-dashboard/ui/scripts/render-entry.tsx");
   for (const n of ["Tv6aHealthTiles", "Tv6aHealthTilesNoProvider", "Tv6aNewsSources", "Tv6aPullAdapter", "Tv6aCalendar", "Tv6aCalendarAll", "Tv6aCalendarNoSource", "Tv6aPriorityQueue", "Tv6aPriorityQueueEmpty"]) assert.ok(entry.includes(`name: "${n}"`), n);
   assert.ok(!entry.includes('name: "Tv6aTvQuota"'), "Tv6aTvQuota removed in TV6b");
-  assert.match(entry, /\.\.\.MR1_VIEWS,\n  \.\.\.TV6A_VIEWS\n\];/);
+  assert.match(entry, /\.\.\.MR1_VIEWS,\n  \.\.\.TV6A_VIEWS,\n/);
 });
 
 test("TV6A-10 the deploy smoke step: every /api/health/alerts row carries the server's severity (TX-fix1, #700)", async () => {

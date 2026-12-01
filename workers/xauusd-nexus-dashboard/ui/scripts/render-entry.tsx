@@ -141,9 +141,20 @@ import tv6aStatus from "../../../../test/fixtures/nexus-tv6a/status.json";
 import tv6aCalendar from "../../../../test/fixtures/nexus-tv6a/calendar.json";
 import tv6aLane from "../../../../test/fixtures/nexus-tv6a/local-lane.json";
 import tv6aAlerts from "../../../../test/fixtures/nexus-tv6a/health-alerts.json";
-import { HealthTiles, NEWS_SOURCES_HINT, NewsSourcesView, PullAdapterView, US10Y_SOURCE_HINT, USDT_SOURCE_HINT } from "../src/pages/Status";
+import { HealthTiles, NEWS_SOURCES_HINT, NewsSourcesView, PullAdapterView, US10Y_HISTORY_HINT, US10Y_PAUSED_HINT, US10Y_SOURCE_HINT, US10Y_TV_HINT, USDT_SOURCE_HINT, us10yModeOf } from "../src/pages/Status";
+import val1FeedTv from "../../../../test/fixtures/nexus-val1/feed-tradingview.json";
+import val1FeedMt5 from "../../../../test/fixtures/nexus-val1/feed-mt5.json";
+import val1FeedExec from "../../../../test/fixtures/nexus-val1/feed-mt5-executor.json";
+import val1CorrFred from "../../../../test/fixtures/nexus-val1/correlations-fred.json";
+import val1CorrTv from "../../../../test/fixtures/nexus-val1/correlations-tradingview.json";
+import { FeedFallbackView } from "../src/components/FeedFallbackCard";
+import { MT5_EXECUTOR_HINT, MT5_EXECUTOR_WHY, MT5_PRIMARY_HINT } from "../src/lib/feedMode";
+import { PLATFORM_REFS_HINT } from "../src/lib/councilArchive";
+import { AMD_HTF_NOT_COMPUTED_HINT } from "../src/lib/intel";
 import { CalendarView, MT5_ACTUAL_HINT, NO_VALUE_HINT } from "../src/pages/Calendar";
 import { PriorityQueueView } from "../src/components/PriorityQueue";
+import GlobalDecision from "../src/components/GlobalDecision";
+import { MarketContext } from "../src/lib/market";
 import { healthItems } from "../src/lib/health";
 import { councilOpinionTarget, councilOptionsTarget, emptyDraft, engineTarget, errorOf, gateOf, replyOf, roomConclusionTarget, roomMessageTarget, strategyVerdictTarget, type Draft, type Target } from "../src/lib/corrections";
 
@@ -786,6 +797,52 @@ export const TV6A_VIEWS: Entry[] = [
   { name: "Tv6aPriorityQueueEmpty", View: ({ d }) => <PriorityQueueView data={d} />, fixture: { open: [], resolved_24h: [] }, shows: ["No open items. The system is nominal."] }
 ];
 
+// VAL1 (the orchestrator 2026-12-01, from validating #705, #706 and #732): the data source card by the decision's feed label,
+// the 10-year yield rows by US10Y_SOURCE (from /api/correlations), the platform's assignee and expiry in the Archive, and the
+// AMD pillar as a reading since #745 passes its inputs. Fixtures: test/support/nexus-val1-seed.mjs and nexus-cf2-seed.mjs over the real code.
+const val1Feed = ({ d }: { d: any }) => <FeedFallbackView state={d?.fallback ?? null} feed={d?.engine?.feed ?? null} />;
+const VAL1_LANE = { ...tv6aLane, series: [...(tv6aLane.series ?? []), { series: "US10Y|1D", symbol: "US10Y", interval: "1D", timeframe: "D1", role: "context", derived_from: null, cadence_seconds: null, candle_count: 22, fetched_at: "2026-12-01T18:56:00.000Z", latest_open_time: "2026-11-30T00:00:00.000Z", latest_close_time: "2026-11-30T21:00:00.000Z" }] };
+const val1Lane = (corr: unknown) => ({ d }: { d: any }) => <PullAdapterView lane={d} us10y={us10yModeOf(corr)} />;
+const laneRow = (series: string, cell: string) => `<td class="mono">${series}</td><td class="text-slate-400">context</td><td class="text-slate-400"><span class="inline-flex items-center gap-1.5">${cell}`;
+const VAL1_EMAIL = (() => { const a = JSON.parse(JSON.stringify(cf2ArchiveActive)); for (const it of a.items ?? []) if (it?.proposal?.platform?.assignee) it.proposal.platform.assignee = "dev.lead@example.com"; return a; })();
+export const VAL1_VIEWS: Entry[] = [
+  { name: "Val1FeedMt5Primary", View: val1Feed, fixture: val1FeedMt5, shows: ['data-feed-mode="primary"', ">Broker MT5 (primary)<", esc(MT5_PRIMARY_HINT), "Fallback switch:", "Broker corpus: last bar 60s ago"],
+    hides: ["Broker MT5 bars since", "Why:", "expected back", "Why the fallback runs", "animate-"] },
+  { name: "Val1FeedMt5Executor", View: val1Feed, fixture: val1FeedExec, shows: ['data-feed-mode="degraded"', "Broker MT5 (executor&#x27;s broker)", esc(MT5_EXECUTOR_HINT), esc(MT5_EXECUTOR_WHY), "Why the feed is degraded", "bg-late-fill"],
+    hides: ["Broker MT5 bars since", "expected back", "TradingView"] },
+  { name: "Val1FeedTradingview", View: val1Feed, fixture: val1FeedTv, shows: ['data-feed-mode="legacy"', "Broker MT5 bars since 17:01 UTC", "Why: the TradingView quota is used up · primary expected back 00:00 UTC", "Why the fallback runs"],
+    hides: [esc(MT5_PRIMARY_HINT), "executor"] },
+  { name: "Val1PullAdapterFred", View: val1Lane(val1CorrFred), fixture: VAL1_LANE,
+    shows: [laneRow("US10Y|1D", "from FRED / Treasury"), esc(US10Y_SOURCE_HINT), laneRow("TVC:US10Y|4h", "history, no new bars"), esc(US10Y_HISTORY_HINT)], hides: ["from TradingView", "not updated"] },
+  { name: "Val1PullAdapterTradingview", View: val1Lane(val1CorrTv), fixture: VAL1_LANE,
+    shows: [laneRow("TVC:US10Y|4h", "from TradingView"), esc(US10Y_TV_HINT), laneRow("US10Y|1D", "not updated"), esc(US10Y_PAUSED_HINT)], hides: ["FRED", "Treasury", "history, no new bars"] },
+  { name: "Val1PullAdapterNoMode", View: val1Lane(null), fixture: VAL1_LANE, shows: [laneRow("US10Y|1D", "from FRED / Treasury")], hides: ["from TradingView", "history, no new bars", "not updated"] },
+  { name: "Val1ArchiveRefs", View: cf2Active(), fixture: cf2ArchiveActive,
+    shows: ['data-refs="platform"', "assignee xauusd-worker · expires 4 Dec 07:42 UTC · 14:42 GMT+7", esc(PLATFORM_REFS_HINT), "in_progress"], hides: ["example.com"] },
+  { name: "Val1ArchiveRefsMasked", View: cf2Active(), fixture: VAL1_EMAIL, shows: ["assignee owner · expires 4 Dec 07:42 UTC · 14:42 GMT+7"], hides: ["example.com", "dev.lead"] },
+  { name: "Val1AmdHtfComputed", View: amdView(), fixture: amdFixture,
+    shows: ["HTF &amp; Corrob", "bars: feed 15m · corrob: Lens B non-pricing"], hides: ["not computed yet", 'data-pillar="htf_corroboration"'] }
+];
+
+/**
+ * VAL1b (the owner 2026-12-01): the War Room's Decision card with /api/conclusion/global's `global` null while its
+ * `engine` is set (it threw on `g.summary` when the engine had no summary), and the Priority Queue reading each row's
+ * `severity` (TX-fix1, #700), with the kind list only as the fallback.
+ */
+const val1bPoll = (data: unknown): Poll => mr1Poll({ data, intervalMs: 60_000 });
+const val1bMarket = (d: any) => ({ threads: {}, news: null, m5: null, global: d?.global ?? null, strategy: null, engine: d?.engine ?? null, setups: [], loading: false, error: null, failed: {}, okAt: {}, intervalOf: () => 60_000, pollOf: () => val1bPoll(d), busy: false, retry: async () => {} });
+const VAL1B_GLOBAL_NULL = { status: "ok", global: null, engine: { ...(ez1Global as any).engine, summary: undefined } };
+const VAL1B_ALERTS = { open: [
+  { alert_key: "feed_bridge_disconnected", kind: "feed_bridge_disconnected", severity: "fault", status: "open", subject: "The MT5 feed bridge stopped sending bars.", opened_at: "2026-12-01T15:00:00.000Z", resolved_at: null, reported: null },
+  { alert_key: "market_data_stale:old", kind: "market_data_stale", status: "open", subject: "Prices stopped (an older server: no severity field).", opened_at: "2026-12-01T15:05:00.000Z", resolved_at: null, reported: null },
+  { alert_key: "calendar_value_missing:x", kind: "calendar_value_missing", severity: "late", status: "open", subject: "No released value for JOLTS Job Openings.", opened_at: "2026-12-01T15:10:00.000Z", resolved_at: null, reported: null }
+], resolved_24h: [] };
+export const VAL1B_VIEWS: Entry[] = [
+  { name: "Val1bDecisionGlobalNull", View: ({ d }) => <MarketContext.Provider value={val1bMarket(d) as any}><GlobalDecision /></MarketContext.Provider>, fixture: VAL1B_GLOBAL_NULL },
+  { name: "Val1bQueueSeverity", View: ({ d }) => <PriorityQueueView data={d} />, fixture: VAL1B_ALERTS,
+    shows: ['data-kind="feed_bridge_disconnected" data-tone="fault"', 'data-kind="market_data_stale" data-tone="fault"', 'data-kind="calendar_value_missing" data-tone="late"'] }
+];
+
 export const VIEWS: Entry[] = [
   {
     name: "ZonesHeld", View: ({ d }) => <ZonesView d={d} switches={zonesSwitches} />, fixture: zonesHeld,
@@ -1020,7 +1077,9 @@ export const VIEWS: Entry[] = [
   ...H3F_VIEWS,
   ...CF2_VIEWS,
   ...MR1_VIEWS,
-  ...TV6A_VIEWS
+  ...TV6A_VIEWS,
+  ...VAL1_VIEWS,
+  ...VAL1B_VIEWS
 ];
 
 /**

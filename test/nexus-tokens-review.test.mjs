@@ -93,7 +93,12 @@ test("NR5 status on the War Room cards is ok / late / fault / off, not the bull 
   assert.match(src("components/PlanLadder.tsx"), /r\.rr >= minRrr \? "text-ok" : "text-late"/, "the R check is pass/fail (the plan ladder, moved from GlobalDecision.tsx with EZ1)");
   assert.match(src("components/OrganismCard.tsx"), /market === "open" \? "text-ok" : "text-off"/, "CLOSED is grey, like its dot");
   assert.match(src("components/AssistantPanel.tsx"), /<Badge tone=\{open \? "ok" : "off"\}>\{open \? "market open" : "market closed"\}<\/Badge>/);
-  assert.match(src("components/FeedFallbackCard.tsx"), /<Dot tone=\{state\.active \? "late" : "ok"\}/);
+  // VAL1: the card's tone comes from lib/feedMode.ts feedCardOf: MT5 primary ok, the executor's broker late, a running fallback late.
+  assert.match(src("components/FeedFallbackCard.tsx"), /<Dot tone=\{card\.tone\} pulse=\{card\.pulse\} \/>/);
+  const feedMode = src("lib/feedMode.ts");
+  assert.match(feedMode, /feed === "mt5"\) return \{ mode: "primary", tone: "ok"/);
+  assert.match(feedMode, /feed === "mt5_executor"\) return \{ mode: "degraded", tone: "late"/);
+  assert.match(feedMode, /mode: "legacy", tone: active \? "late" : "ok"/);
   // Follow-up of #518: OFF by the owner is off (grey, still); only the cost breaker's stop is a fault.
   assert.match(src("components/ShadowSwitchCard.tsx"), /const tone = !known \? "off" : !state\?\.allowed \? \(breaker \? "fault" : "off"\) : share >= 0\.8 \? "late" : "ok";/);
   assert.match(src("components/Roster.tsx"), /verified \? "text-ok"/);

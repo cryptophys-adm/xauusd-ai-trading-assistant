@@ -31,8 +31,11 @@ async function kvJson(kv, key) {
   try { return parse(await kv?.get?.(key), null); } catch { return null; }
 }
 
-function planOf(record, side) {
-  const p = record?.strategy_plans?.[side]?.amd_distribution;
+/** The shadow AMD variants listed next to amd_distribution (`variants` in the payload; owner 2026-12-01). */
+export const AMD_VARIANT_AGENTS = Object.freeze(["amd_distribution_15r"]);
+
+function planOf(record, side, agent = "amd_distribution") {
+  const p = record?.strategy_plans?.[side]?.[agent];
   if (!p) return null;
   const trade = record?.trade, dir = side === "long" ? "BUY" : "SELL";
   return {
@@ -40,7 +43,7 @@ function planOf(record, side) {
     rrr: finite(p.rrr?.tp1) ? p.rrr.tp1 : null,
     entry_type: p.at_level ? "at_level" : "limit",
     role: str(p.status),
-    picked: trade?.strategy === "amd_distribution" && trade?.side === dir
+    picked: trade?.strategy === agent && trade?.side === dir
   };
 }
 
@@ -48,6 +51,13 @@ function openMsAt(bars, idx) {
   if (!Number.isInteger(idx) || idx < 0 || idx >= bars.length) return null;
   return isoMs(bars[idx]?.open_time ?? bars[idx]?.close_time);
 }
+
+const recordOf = (a) => ({
+  setups: a?.setups ?? 0,
+  mean_r: finite(a?.mean_r) ? a.mean_r : null,
+  fill_rate: finite(a?.fill_rate) ? a.fill_rate : null,
+  target_rate: finite(a?.target_rate) ? a.target_rate : null
+});
 
 /** Read-only AMD structure view payload (`cryptophys.amd-view.v1`). */
 export async function readAmdView(env, { now = Date.now(), strategy = null } = {}) {
@@ -132,12 +142,13 @@ export async function readAmdView(env, { now = Date.now(), strategy = null } = {
       long: planOf(record, "long"),
       short: planOf(record, "short")
     },
-    record: {
-      setups: mine?.setups ?? 0,
-      mean_r: finite(mine?.mean_r) ? mine.mean_r : null,
-      fill_rate: finite(mine?.fill_rate) ? mine.fill_rate : null,
-      target_rate: finite(mine?.target_rate) ? mine.target_rate : null
-    },
+    record: recordOf(mine),
+    // The shadow variants (amd_distribution_15r: the same plan, only with the draw target at least 1.5R): each one's
+    // plans on the latest decision and its own learning record.
+    variants: Object.fromEntries(AMD_VARIANT_AGENTS.map((id) => [id, {
+      plans: { long: planOf(record, "long", id), short: planOf(record, "short", id) },
+      record: recordOf(agents.find((a) => a?.agent === id) ?? null)
+    }])),
     recent
   };
 }

@@ -48,7 +48,8 @@ type Ctx = {
   retry: () => Promise<void>;
 };
 const idlePoll: Poll = { data: null, error: null, loading: true, refresh: () => {}, lastOk: null, lastFail: null, failures: 0, stale: false, intervalMs: 0 };
-const MarketContext = createContext<Ctx>({ threads: {}, news: null, m5: null, global: null, strategy: null, engine: null, setups: [], loading: true, error: null, failed: {}, okAt: {}, intervalOf: () => 0, pollOf: () => idlePoll, busy: false, retry: async () => {} });
+/** Exported for tests and the render check, which render a panel inside a given market value (VAL1b). */
+export const MarketContext = createContext<Ctx>({ threads: {}, news: null, m5: null, global: null, strategy: null, engine: null, setups: [], loading: true, error: null, failed: {}, okAt: {}, intervalOf: () => 0, pollOf: () => idlePoll, busy: false, retry: async () => {} });
 
 /** The paths of the reads, so a tab names the one it shows. */
 export const NEWS_PATH = "/api/news/daily";
