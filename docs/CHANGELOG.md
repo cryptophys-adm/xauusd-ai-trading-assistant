@@ -5,6 +5,11 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-01
+- fix(corpus): FB4-hotfix, the feed's backfill walk could never run (the feed terminal was disconnected 00:32-17:08Z; after the reconnect, 0 bars of 07:00-15:09Z were stored and the VPS showed the bridge asking OmegaFeed 1.03 every minute while the server's answer moved or went null).
+  - A feed sync that stores no gold bar still answers the open hole (`feedBackfillCursor`); it had answered null, so the bridge dropped its walk and its request every other minute.
+  - The hole floor is `backfillFloor(now)`: 9 h 30 min back, rounded up to a quarter-hour. It had been now - 10 h, a new minute every minute, a minute older than the EA's newest-600-bar answer, so the walk restarted every minute and never sent a chunk.
+  - An ingest exception is logged (`feed_corpus_ingest_failed`) instead of swallowed.
+  - What is beyond 9 h 30 min of a long outage cannot be asked for until OmegaFeed answers oldest-first (an EA change, the owner's go; FB4).
 - feat(agents): `amd_distribution_15r`, a shadow AMD agent (owner 2026-12-01: "setuju, buat varian shadow AMD leg B ≥1.5R").
   - It takes `amd_distribution`'s plan only when the AMD draw target is at least `AGENT_RULES.amd.shadow_min_draw_r` (1.5) times the plan's risk from its entry. Otherwise it has no plan.
   - It is not in `STRATEGY_AGENTS_LIVE`, so it is shadow: its plans are recorded (`strategy_plans`, `plan_setups`) to gather live samples and are never picked.
