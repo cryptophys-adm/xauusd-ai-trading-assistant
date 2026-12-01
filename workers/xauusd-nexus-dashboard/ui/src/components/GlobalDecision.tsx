@@ -174,8 +174,9 @@ const STATUS_NOTE: Record<WitnessStatus, string | null> = {
  */
 const TECH = new Set(["D1", "H4", "H1", "M15", "STRATEGY", "STRATEGY_AGENTS", "KEY_LEVELS", "REGIME", "TREND_TF"]);
 const FUND = new Set(["NEWS", "MACRO", "MACRO_DRIVERS", "CALENDAR"]);
-function biasSplit(witnesses: any[] = []) {
-  const counted = witnesses.filter((w) => { const st = witnessStatus(w); return (st === "counts" || st === "neutral") && w.weight > 0; });
+function biasSplit(witnesses: any[] | null = []) {
+  // VAL1b: a null list (not only a missing one) is no witnesses; the default parameter covers undefined only.
+  const counted = (witnesses ?? []).filter((w) => { const st = witnessStatus(w); return (st === "counts" || st === "neutral") && w.weight > 0; });
   const total = counted.reduce((t, w) => t + w.weight, 0);
   const side = (set: Set<string>) => {
     const ws = counted.filter((w) => set.has(w.key));

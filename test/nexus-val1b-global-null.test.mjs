@@ -58,3 +58,30 @@ test("VAL1B-3 the source reads `global` null-safe wherever the engine path can r
   assert.match(gd, /stanceColor\(g\?\.bias\)\}`\}>\{g\?\.bias \?\? "—"\}/);
   assert.doesNotMatch(gd, /[^?]\bg\.(bias|summary)\b/, "no bare g.bias or g.summary");
 });
+
+test("VAL1B-4 the Priority Queue reads each row's severity; the kind list is only the fallback and equals the server's FAULT_ALERT_KINDS", async () => {
+  const { FAULT_ALERT_KINDS } = await import("../src/health-alerts.mjs");
+  const ha = await import("../workers/xauusd-nexus-dashboard/ui/src/lib/healthAlerts.ts");
+  assert.deepEqual([...ha.FAULT_KINDS].sort(), [...FAULT_ALERT_KINDS].sort(), "the fallback is the server's own list");
+  // The row's severity wins, both ways.
+  assert.equal(ha.alertTone("feed_bridge_disconnected", "fault"), "fault");
+  assert.equal(ha.alertTone("calendar_value_missing", "fault"), "fault", "a server fault is red whatever the kind");
+  assert.equal(ha.alertTone("market_data_stale", "late"), "late", "a server late is amber whatever the kind");
+  // Without the field (an older server), the kind decides.
+  for (const k of FAULT_ALERT_KINDS) assert.equal(ha.alertTone(k), "fault", k);
+  for (const k of ["usdt_series_stale", "calendar_value_missing", "lens_at_floor", "room_unconcluded"]) assert.equal(ha.alertTone(k), "late", k);
+  // An unknown severity is ignored, never a tone of its own.
+  assert.equal(ha.alertTone("war_room_stale", "critical"), "fault");
+  assert.equal(ha.alertTone("aether_sync", "critical"), "late");
+  assert.equal(ha.alertTone(undefined, undefined), "late");
+  const pq = read("workers/xauusd-nexus-dashboard/ui/src/components/PriorityQueue.tsx");
+  assert.equal((pq.match(/alertTone\(a\?\.kind, a\?\.severity\)/g) ?? []).length, 2, "the row and its dot both pass the severity");
+});
+
+test("VAL1B-5 the render check registers both states", () => {
+  const entry = read("workers/xauusd-nexus-dashboard/ui/scripts/render-entry.tsx");
+  for (const n of ["Val1bDecisionGlobalNull", "Val1bQueueSeverity"]) assert.ok(entry.includes(`name: "${n}"`), n);
+  assert.match(entry, /\.\.\.VAL1_VIEWS,\n  \.\.\.VAL1B_VIEWS\n\];/);
+  // The decision card's null witnesses: the render check's variant engine.witnesses = null found it (VAL1b).
+  assert.match(read("workers/xauusd-nexus-dashboard/ui/src/components/GlobalDecision.tsx"), /const counted = \(witnesses \?\? \[\]\)\.filter\(/);
+});

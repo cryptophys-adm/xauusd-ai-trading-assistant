@@ -91,7 +91,10 @@ test("TV6A-4 usdt_series_stale and calendar_value_missing are late amber, never 
   assert.equal(alertTone("usdt_series_stale"), "late");
   assert.equal(alertTone("calendar_value_missing"), "late");
   assert.equal(alertTone("war_room_stale"), "fault");
-  for (const k of ["market_data_stale", "limit_fail_closed", "market_data_fallback", "dxy_anchor_stale", "input_mismatch", null, undefined, 7]) assert.equal(alertTone(k), "late", String(k));
+  // VAL1b: without a severity field the fallback is the server's FAULT_ALERT_KINDS (pinned by VAL1B-4), so
+  // market_data_stale and limit_fail_closed are faults; every other kind stays late.
+  for (const k of ["market_data_stale", "limit_fail_closed"]) assert.equal(alertTone(k), "fault", k);
+  for (const k of ["market_data_fallback", "dxy_anchor_stale", "input_mismatch", null, undefined, 7]) assert.equal(alertTone(k), "late", String(k));
   assert.equal(alertLabel("usdt_series_stale"), "USDT series stale");
   assert.equal(alertLabel("calendar_value_missing"), "Calendar value missing");
   assert.equal(alertLabel("war_room_stale"), null);
