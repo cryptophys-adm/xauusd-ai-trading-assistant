@@ -80,7 +80,8 @@ test("VAL1-2 the data source card: mt5 primary is quiet ok with no fallback word
   assert.deepEqual([primary.mode, primary.tone, primary.pulse, primary.line, primary.why], ["primary", "ok", false, "Broker MT5 (primary)", null]);
   const h1 = card("feedMt5");
   clean(h1);
-  assert.match(text(h1), /^Data source · MT5 fallback Broker MT5 \(primary\) i Fallback switch: ON · default Broker corpus: last bar 60s ago Switch fallback OFF…$/);
+  // TV6b (#758): the title is "Data source" (MT5 is the primary feed, not only the fallback); the states are VAL1's.
+  assert.match(text(h1), /^Data source Broker MT5 \(primary\) i Fallback switch: ON · default Broker corpus: last bar 60s ago Switch fallback OFF…$/);
   for (const t of ["since", "Why", "expected back", "recovering", "quota", "animate-"]) assert.ok(!h1.includes(t), `mt5 primary: no "${t}"`);
   assert.ok(h1.includes("bg-ok-fill"), "ok cyan");
   // mt5_executor: degraded, late amber, says why; never the old back_at.
@@ -111,7 +112,7 @@ test("VAL1-2 the data source card: mt5 primary is quiet ok with no fallback word
   assert.match(comp, /feed=\{engine\?\.feed \?\? null\}/);
 });
 
-test("VAL1-3 the 10-year yield's rows follow US10Y_SOURCE: TradingView in the rollback mode, FRED / Treasury under fred, generic without a mode", { skip: NO_UI_DEPS }, async () => {
+test("VAL1-3 the 10-year yield's rows follow US10Y_SOURCE: no new bars in the rollback mode (TV6b: its TradingView pull is retired), FRED / Treasury under fred, generic without a mode", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
   assert.equal(u.us10yModeOf(F.corrFred), "fred");
   assert.equal(u.us10yModeOf(F.corrTradingview), "tradingview");
@@ -123,7 +124,9 @@ test("VAL1-3 the 10-year yield's rows follow US10Y_SOURCE: TradingView in the ro
     return Object.fromEntries([...h.matchAll(/<tr>(.*?)<\/tr>/g)].map((m) => text(m[1])).filter((r) => /US10Y/.test(r)).map((r) => [r.split(" ")[0], r]));
   };
   const tv = rows(u.us10yModeOf(F.corrTradingview));
-  assert.match(tv["TVC:US10Y|4h"], /^TVC:US10Y\|4h context from TradingView i /);
+  // TV6b (#758): TV-exit #7 retired the TradingView pull, so the rollback mode writes no 10-year yield: no row says "from TradingView".
+  assert.match(tv["TVC:US10Y|4h"], /^TVC:US10Y\|4h context no new bars i /);
+  assert.ok(!Object.values(tv).some((r) => /from TradingView/.test(r)), "no live TradingView claim");
   assert.match(tv["US10Y|1D"], /^US10Y\|1D context not updated i /);
   assert.ok(!Object.values(tv).some((r) => /FRED|Treasury/.test(r)), "no FRED / Treasury under tradingview");
   const fred = rows(u.us10yModeOf(F.corrFred));
@@ -132,8 +135,9 @@ test("VAL1-3 the 10-year yield's rows follow US10Y_SOURCE: TradingView in the ro
   const none = rows(null);
   assert.match(none["US10Y|1D"], /from FRED \/ Treasury/, "the daily series is built only from FRED and the Treasury");
   assert.match(none["TVC:US10Y|4h"], /^TVC:US10Y\|4h context each new bar /, "no mode: no source claimed");
-  // The hints: the rollback mode names TradingView's 4h series, never FRED.
-  assert.match(u.US10Y_TV_HINT, /TVC:US10Y/);
+  // The hints: the rollback mode names TradingView's 4h series as history (no new bars), never FRED.
+  assert.match(u.US10Y_TV_HINT, /TVC:US10Y, kept as history/);
+  assert.match(u.US10Y_TV_HINT, /no new bars arrive/);
   assert.doesNotMatch(u.US10Y_TV_HINT + u.US10Y_PAUSED_HINT, /FRED|Treasury/);
   // Not hard-coded: the Status page reads the mode from /api/correlations.
   assert.match(src("pages/Status.tsx"), /const corr = usePoll\(\(\) => get\("\/api\/correlations"\), 300_000\);/);

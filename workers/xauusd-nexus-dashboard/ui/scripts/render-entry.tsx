@@ -155,6 +155,14 @@ import { CalendarView, MT5_ACTUAL_HINT, NO_VALUE_HINT } from "../src/pages/Calen
 import { PriorityQueueView } from "../src/components/PriorityQueue";
 import { healthItems } from "../src/lib/health";
 import { councilOpinionTarget, councilOptionsTarget, emptyDraft, engineTarget, errorOf, gateOf, replyOf, roomConclusionTarget, roomMessageTarget, strategyVerdictTarget, type Draft, type Target } from "../src/lib/corrections";
+import tv6bOhlcvMt5 from "../../../../test/fixtures/nexus-tv6b/ohlcv-mt5.json";
+import tv6bOhlcvMixed from "../../../../test/fixtures/nexus-tv6b/ohlcv-mixed.json";
+import tv6bOhlcvRetained from "../../../../test/fixtures/nexus-tv6b/ohlcv-retained.json";
+import tv6bCorrStale from "../../../../test/fixtures/nexus-tv6b/correlations-stale.json";
+import { ChartCredit } from "../src/components/ui";
+import { CHART_FEED_LABEL, chartFeedCaption } from "../src/lib/chartFeed";
+import { dailyHint } from "../src/lib/correlations";
+import { CorrelationsView } from "../src/pages/Correlations";
 
 export type Entry = {
   /** The view's name, as the check prints it. */
@@ -795,6 +803,32 @@ export const TV6A_VIEWS: Entry[] = [
   { name: "Tv6aPriorityQueueEmpty", View: ({ d }) => <PriorityQueueView data={d} />, fixture: { open: [], resolved_24h: [] }, shows: ["No open items. The system is nominal."] }
 ];
 
+/**
+ * TV6b (#758, TradingView retired): the panels whose words or rows changed, over real-code fixtures (test/support/
+ * nexus-tv6a-seed.mjs, nexus-val1-seed.mjs and nexus-tv6b-seed.mjs). System status keeps no TradingView quota, OAuth or
+ * budget, and the pull adapter no calls badge (/api/local-lane has no `budget` since TV-exit #7); the War Room chart's
+ * caption names the broker feed and counts the older TradingView bars it still holds, with the library's attribution;
+ * the data source card is titled "Data source"; the Correlations table labels the daily 10-year row "daily · FRED" and
+ * calls it stale only on the server's `fresh` false.
+ */
+const tv6bCaption = ({ d }: { d: any }) => <div><span>{`${chartFeedCaption(d)} · feed scale`}</span> <ChartCredit /></div>;
+const TV6B_US10Y_HINT = esc(dailyHint((val1CorrFred as any).assets.find((a: any) => a.id === "us10y")));
+export const TV6B_VIEWS: Entry[] = [
+  { name: "Tv6bStatusTiles", View: ({ d }) => <HealthTiles items={healthItems(d, tv6aLane, TV6A_NOW)} />, fixture: tv6aStatus,
+    shows: ['data-row="ai"', 'data-row="news"', 'data-row="lane"', 'data-row="pull"', 'data-row="bars"'], hides: ['data-row="oauth"', 'data-row="budget"', "TradingView", "OAuth", "calls today"] },
+  { name: "Tv6bPullAdapterNoBudget", View: ({ d }) => <PullAdapterView lane={d} />, fixture: tv6aLane,
+    shows: ["Pull adapter · xauusd-tradingview-pull-adapter", "Last refresh:"], hides: ["calls today", "TradingView quota", "bg-cyan-400/60"] },
+  { name: "Tv6bChartCaptionMt5", View: tv6bCaption, fixture: tv6bOhlcvMt5, shows: [`${CHART_FEED_LABEL} · H1 · feed scale`, ">Charts by TradingView</a>"], hides: ["older TradingView bars", "TradingView closed bars"] },
+  { name: "Tv6bChartCaptionMixed", View: tv6bCaption, fixture: tv6bOhlcvMixed, shows: [`${CHART_FEED_LABEL} · H1 · 8 older TradingView bars kept as history · feed scale`, ">Charts by TradingView</a>"] },
+  { name: "Tv6bChartCaptionRetained", View: tv6bCaption, fixture: tv6bOhlcvRetained, shows: ["12 older TradingView bars kept as history · H1 · no broker feed (MT5) bar yet · feed scale"], hides: [`${CHART_FEED_LABEL} ·`] },
+  { name: "Tv6bDataSource", View: ({ d }) => <FeedFallbackView state={d?.fallback ?? null} feed={d?.engine?.feed ?? null} />, fixture: val1FeedMt5,
+    shows: ["Data source</div>", ">Broker MT5 (primary)<", "Fallback switch:"], hides: ["MT5 fallback</div>", "TradingView"] },
+  { name: "Tv6bCorrelationsDaily", View: ({ d }) => <CorrelationsView v={d} />, fixture: val1CorrFred,
+    shows: ['data-cadence="daily"', "daily · FRED", TV6B_US10Y_HINT, ">11-30<", 'title="A daily series has no 4h change"', 'title="12 business days"'], hides: [">stale<", "daily · Treasury"] },
+  { name: "Tv6bCorrelationsStale", View: ({ d }) => <CorrelationsView v={d} />, fixture: tv6bCorrStale, shows: ["daily · Treasury", ">stale<", "text-late"] },
+  { name: "Tv6bCorrelations4h", View: ({ d }) => <CorrelationsView v={d} />, fixture: val1CorrTv, hides: ["daily ·", 'data-cadence="daily"', ">stale<", "business days"] }
+];
+
 // VAL1 (the orchestrator 2026-12-01, from validating #705, #706 and #732): the data source card by the decision's feed label,
 // the 10-year yield rows by US10Y_SOURCE (from /api/correlations), the platform's assignee and expiry in the Archive, and the
 // AMD pillar as a reading since #745 passes its inputs. Fixtures: test/support/nexus-val1-seed.mjs and nexus-cf2-seed.mjs over the real code.
@@ -813,7 +847,7 @@ export const VAL1_VIEWS: Entry[] = [
   { name: "Val1PullAdapterFred", View: val1Lane(val1CorrFred), fixture: VAL1_LANE,
     shows: [laneRow("US10Y|1D", "from FRED / Treasury"), esc(US10Y_SOURCE_HINT), laneRow("TVC:US10Y|4h", "history, no new bars"), esc(US10Y_HISTORY_HINT)], hides: ["from TradingView", "not updated"] },
   { name: "Val1PullAdapterTradingview", View: val1Lane(val1CorrTv), fixture: VAL1_LANE,
-    shows: [laneRow("TVC:US10Y|4h", "from TradingView"), esc(US10Y_TV_HINT), laneRow("US10Y|1D", "not updated"), esc(US10Y_PAUSED_HINT)], hides: ["FRED", "Treasury", "history, no new bars"] },
+    shows: [laneRow("TVC:US10Y|4h", "no new bars"), esc(US10Y_TV_HINT), laneRow("US10Y|1D", "not updated"), esc(US10Y_PAUSED_HINT)], hides: ["FRED", "Treasury", "history, no new bars", "from TradingView"] },
   { name: "Val1PullAdapterNoMode", View: val1Lane(null), fixture: VAL1_LANE, shows: [laneRow("US10Y|1D", "from FRED / Treasury")], hides: ["from TradingView", "history, no new bars", "not updated"] },
   { name: "Val1ArchiveRefs", View: cf2Active(), fixture: cf2ArchiveActive,
     shows: ['data-refs="platform"', "assignee xauusd-worker · expires 4 Dec 07:42 UTC · 14:42 GMT+7", esc(PLATFORM_REFS_HINT), "in_progress"], hides: ["example.com"] },
@@ -1051,6 +1085,7 @@ export const VIEWS: Entry[] = [
   { name: "AmdUnread500", View: ({ d }) => <AmdUnread poll={orbUnread(`/api/amd 500 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: { status: "error", error: "amd_unavailable" }, shows: ["/api/amd 500 amd_unavailable", "Retry now"] },
   { name: "LiquidityViewDecision", View: ({ d }) => <LiquidityView d={LIQUIDITY_FULL} lens={lens} decision={d} now={LIQUIDITY_NOW} />, fixture: decision, shows: ["Quorum", "WAIT"] },
   ...PM_VIEWS,
+  ...TV6B_VIEWS,
   ...F4_VIEWS,
   ...OS1_VIEWS,
   ...H3F_VIEWS,

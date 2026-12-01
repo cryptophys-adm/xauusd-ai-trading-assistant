@@ -70,9 +70,12 @@ export const US10Y_SOURCE_HINT = "Daily US 10-year yield from FRED (DGS10) and t
  */
 export type Us10yMode = "fred" | "tradingview" | null;
 export const US10Y_TV_SERIES = "TVC:US10Y|4h";
-export const US10Y_TV_HINT = "4h bars of TVC:US10Y from TradingView: US10Y_SOURCE is tradingview, the rollback mode.";
+// TV6b (#758): TV-exit #7 (#714) retired every TradingView pull (market-data-ingestion/src/tradingview-source.mjs
+// refreshCycle only derives series), so under US10Y_SOURCE "tradingview" no source writes the 10-year yield: the 4h row
+// is history that no longer grows, and `US10Y|1D` is kept but not updated, with no live TradingView source.
+export const US10Y_TV_HINT = "TradingView's older 4h bars of TVC:US10Y, kept as history: US10Y_SOURCE is tradingview, but its TradingView pull is retired, so no new bars arrive. Set US10Y_SOURCE to fred for the daily yield.";
 export const US10Y_HISTORY_HINT = "TradingView's older 4h bars, kept as history. The 10-year yield is daily from FRED (DGS10) and the US Treasury par curve (US10Y_SOURCE fred).";
-export const US10Y_PAUSED_HINT = "Kept, not updated: US10Y_SOURCE is tradingview, so the 10-year yield comes from the 4h bars of TVC:US10Y.";
+export const US10Y_PAUSED_HINT = "Kept, not updated: US10Y_SOURCE is tradingview, so this daily series is not written. Its TradingView 4h series gets no new bars either.";
 /** Pure: the 10-year yield's mode from a GET /api/correlations body, or null when it does not say. */
 export function us10yModeOf(corr: any): Us10yMode {
   const row = (Array.isArray(corr?.assets) ? corr.assets : []).find((a: any) => a?.id === "us10y");
@@ -84,7 +87,7 @@ const sourceCell = (words: string, hint: string) => <span className="inline-flex
 /** Pure: the Pull cell of a 10-year row in the mode, or null for any other row (or no mode for the 4h row). */
 export function us10yCell(series: unknown, mode: Us10yMode) {
   if (series === US10Y_SERIES) return mode === "tradingview" ? sourceCell("not updated", US10Y_PAUSED_HINT) : sourceCell("from FRED / Treasury", US10Y_SOURCE_HINT);
-  if (series === US10Y_TV_SERIES) return mode === "tradingview" ? sourceCell("from TradingView", US10Y_TV_HINT) : mode === "fred" ? sourceCell("history, no new bars", US10Y_HISTORY_HINT) : null;
+  if (series === US10Y_TV_SERIES) return mode === "tradingview" ? sourceCell("no new bars", US10Y_TV_HINT) : mode === "fred" ? sourceCell("history, no new bars", US10Y_HISTORY_HINT) : null;
   return null;
 }
 
@@ -94,14 +97,16 @@ function PullAdapter() {
   return <PullAdapterView lane={lane} poll={lanePoll} us10y={us10yModeOf(corr.data)} />;
 }
 
-/** Pure and null-safe: the pull adapter panel over one /api/local-lane body (and the 10-year yield's mode, VAL1). */
+/**
+ * Pure and null-safe: the pull adapter panel over one /api/local-lane body (and the 10-year yield's mode, VAL1).
+ * TV6b (#758): no calls badge or budget bar. They read `budget` { used, daily }, the retired TradingView call budget, which
+ * /api/local-lane no longer sends since TV-exit #7 (#714, market-data-ingestion/src/diagnostics.mjs), so they showed zero
+ * calls for ever.
+ */
 export function PullAdapterView({ lane, poll, us10y = null }: { lane: any; poll?: Parameters<typeof Panel>[0]["poll"]; us10y?: Us10yMode }) {
   if (!lane) return null;
-  const used = Number(lane.budget?.used) || 0, dailyRaw = Number(lane.budget?.daily);
-  const daily = Number.isFinite(dailyRaw) && dailyRaw > 0 ? dailyRaw : null;
   return (
-    <Panel title={`Pull adapter · ${WORKERS.pull.name}`} icon={<Database className="h-3.5 w-3.5 text-cyan-300" />} poll={poll} right={<Badge tone={daily != null && used >= 0.9 * daily ? "late" : "ok"}>{daily != null ? `${used}/${daily} calls today` : `${used} calls today`}</Badge>}>
-      <div className="mb-2 h-1.5 overflow-hidden rounded-sm bg-white/5"><div className="h-full bg-cyan-400/60" style={{ width: daily != null ? `${Math.min(100, (used / daily) * 100)}%` : "0%" }} /></div>
+    <Panel title={`Pull adapter · ${WORKERS.pull.name}`} icon={<Database className="h-3.5 w-3.5 text-cyan-300" />} poll={poll}>
       <p className="mb-2 text-[11.5px] text-slate-400">
         Last refresh: <b className="text-slate-200">{lane.last_refresh?.status ?? "none"}</b> {ago(lane.last_refresh?.checked_at)}
         {lane.last_publish?.status ? <> · last H1 publish: <b className="text-slate-200">{lane.last_publish.status}</b> {ago(lane.last_publish.published_at)}</> : null}

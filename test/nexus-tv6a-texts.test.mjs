@@ -179,7 +179,8 @@ test("TV6A-7 the TV6b wording sweep: no Nexus UI text claims TradingView as a li
   }
   // Library attribution (Lightweight Charts Apache 2.0) and canonical data/Worker ids stay untouched.
   assert.ok(src("components/ui.tsx").includes(">Charts by TradingView</a>"));
-  assert.match(src("components/PriceChart.tsx"), /MT5 closed bars · \$\{head\.basis/);
+  // TV6b (#758): the caption names the broker feed (lib/chartFeed.ts CHART_FEED_LABEL).
+  assert.match(src("components/PriceChart.tsx"), /\$\{head\.basis \?\? `\$\{CHART_FEED_LABEL\} · …`\} · feed scale/);
   // VAL1: the card's words moved to lib/feedMode.ts (feedCardOf), by the decision's feed label.
   assert.match(src("lib/feedMode.ts"), /: "Broker MT5 \(primary\)",/);
   assert.ok(src("lib/health.ts").includes('s.series === "OANDA:XAUUSD|1m"'));

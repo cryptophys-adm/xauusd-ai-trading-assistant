@@ -1,0 +1,124 @@
+{
+  "symbol": "OANDA:XAUUSD",
+  "timeframe": "H1",
+  "interval_seconds": 3600,
+  "provider": "MT5 broker bars (feed bridge; executor broker as fallback), CoinMarketCap (CRYPTOCAP:USDT), FRED and US Treasury (US10Y)",
+  "basis": "MT5 broker closed bars (forming bar excluded)",
+  "sources": {
+    "mt5": 12,
+    "tradingview": 0
+  },
+  "fetched_at": "2026-12-01T18:59:00.000Z",
+  "latest_close_time": "2026-12-01T19:00:00.000Z",
+  "count": 12,
+  "candles": [
+    {
+      "time": 1796108400,
+      "open": 4039.8,
+      "high": 4040.6,
+      "low": 4039.3,
+      "close": 4040,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796112000,
+      "open": 4040.3,
+      "high": 4041.1,
+      "low": 4039.8,
+      "close": 4040.5,
+      "volume": 101,
+      "src": "mt5"
+    },
+    {
+      "time": 1796115600,
+      "open": 4040.8,
+      "high": 4041.6,
+      "low": 4040.3,
+      "close": 4041,
+      "volume": 102,
+      "src": "mt5"
+    },
+    {
+      "time": 1796119200,
+      "open": 4041.3,
+      "high": 4042.1,
+      "low": 4040.8,
+      "close": 4041.5,
+      "volume": 103,
+      "src": "mt5"
+    },
+    {
+      "time": 1796122800,
+      "open": 4041.8,
+      "high": 4042.6,
+      "low": 4041.3,
+      "close": 4042,
+      "volume": 104,
+      "src": "mt5"
+    },
+    {
+      "time": 1796126400,
+      "open": 4042.3,
+      "high": 4043.1,
+      "low": 4041.8,
+      "close": 4042.5,
+      "volume": 105,
+      "src": "mt5"
+    },
+    {
+      "time": 1796130000,
+      "open": 4042.8,
+      "high": 4043.6,
+      "low": 4042.3,
+      "close": 4043,
+      "volume": 106,
+      "src": "mt5"
+    },
+    {
+      "time": 1796133600,
+      "open": 4043.3,
+      "high": 4044.1,
+      "low": 4042.8,
+      "close": 4043.5,
+      "volume": 107,
+      "src": "mt5"
+    },
+    {
+      "time": 1796137200,
+      "open": 4043.8,
+      "high": 4044.6,
+      "low": 4043.3,
+      "close": 4044,
+      "volume": 108,
+      "src": "mt5"
+    },
+    {
+      "time": 1796140800,
+      "open": 4044.3,
+      "high": 4045.1,
+      "low": 4043.8,
+      "close": 4044.5,
+      "volume": 109,
+      "src": "mt5"
+    },
+    {
+      "time": 1796144400,
+      "open": 4044.8,
+      "high": 4045.6,
+      "low": 4044.3,
+      "close": 4045,
+      "volume": 110,
+      "src": "mt5"
+    },
+    {
+      "time": 1796148000,
+      "open": 4045.3,
+      "high": 4046.1,
+      "low": 4044.8,
+      "close": 4045.5,
+      "volume": 111,
+      "src": "mt5"
+    }
+  ]
+}
