@@ -26,6 +26,8 @@ export const MIZAN_STALE_MS = 45 * 60_000;
 export const MIZAN_SCORE_HORIZON = 6;
 export const MIZAN_SCORE_MIN_N = 40;
 export const MIZAN_READINGS_KEEP_DAYS = 90;
+/** The parity group "runs alongside" (canon parity_trust_only) only while its registry row was updated this recently. */
+export const MIZAN_PARITY_RUNNING_MS = 2 * 60 * 60_000;
 
 export const MIZAN_BOUNDS = Object.freeze({
   "mizan.de_weight_scalp": Object.freeze({ kind: "number", min: 0, max: 0.04 }),
@@ -168,8 +170,13 @@ export function mizanIdentityPinned(reading, pinned = MIZAN_PINNED_IDENTITY) {
  * `parity.mizan_before_parity` gate (off by default), the parity mismatch freeze until 24 consecutive matches, and
  * the identity pin: a reading from an unpinned Probe port (`identityPinned` false) holds the weight at 0 in every
  * case, parity approval included (fail closed: callers that do not check the identity get weight 0).
+ *
+ * Before parity, the canon exception (parity_trust_only) lets the witness vote only "while its parity group runs
+ * alongside": `parityRunning` (the `probe_mizan_witness_m15` row updated within MIZAN_PARITY_RUNNING_MS). Without it
+ * the weight is 0 (`parity_not_running`). Since S3 retired the TradingView webhooks the group cannot run, so the
+ * exception gives no weight until the owner amends the canon; the identity pin does not stand in for it.
  */
-export function mizanKnobs(mode = "intraday", { policy = null, floor = null, parityApproved = false, parityFrozen = false, identityPinned = false } = {}) {
+export function mizanKnobs(mode = "intraday", { policy = null, floor = null, parityApproved = false, parityFrozen = false, parityRunning = false, identityPinned = false } = {}) {
   const m = modeOf(mode);
   const vals = policy?.values ?? {};
   const weightFact = `mizan.de_weight_${m}`;
@@ -194,7 +201,10 @@ export function mizanKnobs(mode = "intraday", { policy = null, floor = null, par
     weight = 0;
     weightSource = "identity_unpinned";
   } else if (!parityApproved) {
-    if (parityFrozen) {
+    if (!parityRunning) {
+      weight = 0;
+      weightSource = "parity_not_running";
+    } else if (parityFrozen) {
       weight = 0;
       weightSource = "parity_mismatch_freeze";
     } else {
@@ -212,6 +222,7 @@ export function mizanKnobs(mode = "intraday", { policy = null, floor = null, par
     before_parity: beforeParity,
     parity_approved: Boolean(parityApproved),
     parity_frozen: Boolean(parityFrozen),
+    parity_running: Boolean(parityRunning),
     identity_pinned: Boolean(identityPinned),
     score_floor: scoreFloor,
     score_window: scoreWindow,
@@ -244,27 +255,32 @@ export async function mizanDoctrineFacts(env, { now = Date.now() } = {}) {
 
 /**
  * Queries `engine_parity_registry` for `probe_mizan_witness_m15`.
- * Returns `{ approved, frozen, consecutive_matches, total_mismatches }`.
- * A mismatch freezes weight at 0 until 24 consecutive matches earn `approved`.
+ * Returns `{ approved, frozen, running, consecutive_matches, total_mismatches, updated_at }`.
+ * A mismatch freezes weight at 0 until 24 consecutive matches earn `approved`. `running`: the row was updated within
+ * MIZAN_PARITY_RUNNING_MS of `now` (the group compares alongside); never true while no comparison is written.
  */
-export async function mizanParityState(db) {
-  if (!db?.prepare) return { approved: false, frozen: false, consecutive_matches: 0, total_mismatches: 0 };
+export async function mizanParityState(db, { now = Date.now() } = {}) {
+  const none = { approved: false, frozen: false, running: false, consecutive_matches: 0, total_mismatches: 0, updated_at: null };
+  if (!db?.prepare) return none;
   try {
     await ensureParitySchema(db);
     const row = await db.prepare(
-      "SELECT status, consecutive_matches, total_mismatches FROM engine_parity_registry WHERE engine = ? ORDER BY updated_at DESC LIMIT 1"
+      "SELECT status, consecutive_matches, total_mismatches, updated_at FROM engine_parity_registry WHERE engine = ? ORDER BY updated_at DESC LIMIT 1"
     ).bind("probe_mizan_witness_m15").first();
-    if (!row) return { approved: false, frozen: false, consecutive_matches: 0, total_mismatches: 0 };
+    if (!row) return none;
     const status = String(row.status ?? "candidate");
     const mismatches = Number(row.total_mismatches) || 0;
+    const updatedMs = Date.parse(String(row.updated_at ?? ""));
     return {
       approved: status === "approved",
       frozen: mismatches > 0 && status !== "approved",
+      running: Number.isFinite(updatedMs) && updatedMs <= now + 60_000 && now - updatedMs <= MIZAN_PARITY_RUNNING_MS,
       consecutive_matches: Number(row.consecutive_matches) || 0,
-      total_mismatches: mismatches
+      total_mismatches: mismatches,
+      updated_at: row.updated_at ?? null
     };
   } catch {
-    return { approved: false, frozen: false, consecutive_matches: 0, total_mismatches: 0 };
+    return none;
   }
 }
 

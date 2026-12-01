@@ -25,7 +25,7 @@ import {
 } from "../src/mizan-witness.mjs";
 import { pullOmegaPolicy } from "../src/omega-policy.mjs";
 import { withMizanWitness, witnessCards, activeWitnessWeights } from "../src/decision-engine.mjs";
-import { groupCompareOptions, DEFAULT_POLICY, compareWithWebhooks } from "../src/parity-registry.mjs";
+import { groupCompareOptions, DEFAULT_POLICY, compareWithWebhooks, resetSchemaCacheForTests as resetParitySchemaForTests } from "../src/parity-registry.mjs";
 import { ensureLensReadingsSchema, resetLensReadingsSchemaForTests } from "../src/lens-policy.mjs";
 
 function d1() {
@@ -173,13 +173,13 @@ test("MZ1-2 policy bounds, parity.mizan_before_parity gate, and 24-match mismatc
   assert.equal(liveFacts["parity.mizan_before_parity"], true);
 
   // Active before parity when parity.mizan_before_parity === true and not frozen.
-  const kLive = mizanKnobs("scalp", { policy: stored, parityApproved: false, parityFrozen: false, identityPinned: true });
+  const kLive = mizanKnobs("scalp", { policy: stored, parityApproved: false, parityFrozen: false, parityRunning: true, identityPinned: true });
   assert.equal(kLive.weight, 0.03);
   assert.equal(kLive.active, true);
   assert.equal(kLive.weight_source, "aether_before_parity");
 
   // Mismatch freezes weight at 0 until 24 consecutive matches earn approval.
-  const kFrozen = mizanKnobs("scalp", { policy: stored, parityApproved: false, parityFrozen: true, identityPinned: true });
+  const kFrozen = mizanKnobs("scalp", { policy: stored, parityApproved: false, parityFrozen: true, parityRunning: true, identityPinned: true });
   assert.equal(kFrozen.weight, 0);
   assert.equal(kFrozen.active, false);
   assert.equal(kFrozen.weight_source, "parity_mismatch_freeze");
@@ -383,8 +383,16 @@ test("MZ1-F1 the identity pin holds the weight at 0 for an unpinned or unknown P
   assert.equal(mizanKnobs("intraday", { policy, parityApproved: true, identityPinned: false }).weight, 0);
   // Default (a caller that does not check the identity) is closed.
   assert.equal(mizanKnobs("intraday", { policy }).weight, 0);
-  // Pinned: it votes as before.
-  const on = mizanKnobs("intraday", { policy, identityPinned: true });
+  // Pinned but the parity group is not running (the state since S3): the canon exception gives no weight.
+  const notRunning = mizanKnobs("intraday", { policy, identityPinned: true });
+  assert.equal(notRunning.weight, 0);
+  assert.equal(notRunning.weight_source, "parity_not_running");
+  assert.equal(notRunning.parity_running, false);
+  assert.equal(notRunning.identity_pinned, true);
+  // Running but unpinned: still 0 (the pin is an extra fail-closed layer).
+  assert.equal(mizanKnobs("intraday", { policy, parityRunning: true, identityPinned: false }).weight_source, "identity_unpinned");
+  // Pinned and the group runs alongside: it votes before parity.
+  const on = mizanKnobs("intraday", { policy, parityRunning: true, identityPinned: true });
   assert.equal(on.weight, 0.02);
   assert.equal(on.weight_source, "aether_before_parity");
   assert.equal(on.identity_pinned, true);
@@ -456,4 +464,53 @@ test("MZ1-F2b the hourly pull passes the pack's effective sha to the Mizan polic
   assert.equal(r.status, "pulled");
   const policy = JSON.parse(await store.get(MIZAN_POLICY_KEY));
   assert.equal(policy.doctrine_sha, SHA_A, "not the overview's fixed doctrine.version");
+});
+
+test("MZ1-F1b the parity group runs alongside only while its registry row was updated within 2 hours", async () => {
+  resetParitySchemaForTests();
+  const db = d1();
+  const none = await mizanParityState(db, { now: CLOSE_MS });
+  assert.equal(none.running, false, "no row: not running (the state since S3)");
+  const insert = (updatedIso) => db.prepare("INSERT OR REPLACE INTO engine_parity_registry (engine, source_hash, implementation_hash, status, consecutive_matches, total_mismatches, first_seen_at, updated_at) VALUES ('probe_mizan_witness_m15', 'a', 'b', 'candidate', 3, 0, ?, ?)").bind(updatedIso, updatedIso).run();
+  await insert(new Date(CLOSE_MS - 30 * 60_000).toISOString());
+  const fresh = await mizanParityState(db, { now: CLOSE_MS });
+  assert.equal(fresh.running, true);
+  assert.equal(fresh.approved, false);
+  await insert(new Date(CLOSE_MS - 3 * 3_600_000).toISOString());
+  const stale = await mizanParityState(db, { now: CLOSE_MS });
+  assert.equal(stale.running, false, "a row not updated for 3 hours is not running alongside");
+  // A row from the future (clock skew beyond a minute) does not count.
+  await insert(new Date(CLOSE_MS + 10 * 60_000).toISOString());
+  assert.equal((await mizanParityState(db, { now: CLOSE_MS })).running, false);
+});
+
+test("MZ1-F1c assess(): before parity with the group not running, no MIZAN card, and the assessment says why", async () => {
+  const { assess } = await import("../src/decision-engine.mjs");
+  const CLOSE = "2026-11-09T13:15:00.000Z";
+  const NOW = Date.parse(CLOSE) + 70_000;
+  const row = (key, lean, action = "WAIT") => ({ key, label: key, role: key, available: true, lean, action, confidence: 0.6, summary: `${key} reads the chart.`, at: CLOSE, stale: false });
+  const base = {
+    inputs: { calendar: { events: [] } },
+    strategy: { decision: "WAIT", state: "SETUP_READY", direction: "LONG", confidence: 0.6, alignment: 0.5, headline: "The long setup is ready.", price: 4000, atr_h1: 10, key_levels: { zones: [] }, plan: { at_level: true } },
+    global: { timeframes: [row("D1", 0.5), row("H4", 0.4), row("H1", 0.3), row("M15", 0.35, "BUY"), row("NEWS", 0.2), row("MACRO", 0.1)] },
+    correlations: null, regime: "normal-trending", positioning: null, liquidity: null
+  };
+  const env = { GLOBAL_DECISION_WEIGHTED: "true", TRADING_MODE: "intraday", COUNCIL_KNOBS: {}, ROOM_CORRIDOR_ATR: 1 };
+  const policy = { values: { "mizan.de_weight_intraday": 0.02, "parity.mizan_before_parity": true }, doctrine_sha: SHA_A, pulled_at: CLOSE };
+  const reading = { close_ms: NOW - 60_000, close_time: CLOSE, net_witness: 0.5, prior_edge: 0.4, stale: false };
+
+  const blocked = assess({ ...base, mizan: { knobs: mizanKnobs("intraday", { policy, identityPinned: true }), reading: null } }, { now: NOW, env });
+  assert.ok(!blocked.cards.some((c) => c.key === "MIZAN"));
+  assert.deepEqual(blocked.mizan, { weight: 0, source: "parity_not_running", mode: "intraday", lean: null, stale: null, identity_pinned: true, parity_running: false });
+
+  // Awaiting parity (the default): nothing added, as before this change.
+  const awaiting = assess({ ...base, mizan: { knobs: mizanKnobs("intraday", {}), reading: null } }, { now: NOW, env });
+  assert.equal(awaiting.mizan, undefined);
+
+  // Running and pinned: the card votes and the assessment carries both flags.
+  const voting = assess({ ...base, mizan: { knobs: mizanKnobs("intraday", { policy, parityRunning: true, identityPinned: true }), reading } }, { now: NOW, env });
+  assert.ok(voting.cards.some((c) => c.key === "MIZAN"));
+  assert.equal(voting.mizan.weight, 0.02);
+  assert.equal(voting.mizan.identity_pinned, true);
+  assert.equal(voting.mizan.parity_running, true);
 });
