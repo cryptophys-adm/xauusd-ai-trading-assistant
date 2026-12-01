@@ -39,7 +39,7 @@ test("AMD View (PR 4): returns distribution analysis, feed provenance, shadow pl
   await store.put(DECISION_LATEST_KEY, JSON.stringify({
     decision_key: "OANDA:XAUUSD:15:1794846600000",
     bar_close: candles.at(-1).close_time,
-    amd: { schema: "cryptophys.amd-phase.v1", state: "DISTRIBUTION", direction: 1, direction_label: "BULLISH", score: 0.85 },
+    amd: { schema: "cryptophys.amd-phase.v1", state: "DISTRIBUTION", direction: 1, direction_label: "BULLISH", score: 0.85, pillars: { accumulation: 0.12, manipulation: 0.2, displacement_fvg: 0.2, mss: 0.2, htf_corroboration: 0.13 } },
     strategy_plans: {
       long: {
         amd_distribution: { status: "shadow", entry: 2649.85, stop: 2644.7, tp1: 2662.3, tp2: 2667.45, at_level: false, rrr: { tp1: 2.42 } }
@@ -76,6 +76,8 @@ test("AMD View (PR 4): returns distribution analysis, feed provenance, shadow pl
   assert.deepEqual(view.provenance, { bars: "feed_m15_closed", corroboration: "lens_b_non_pricing" });
   assert.equal(view.analysis.state, "DISTRIBUTION");
   assert.equal(view.analysis.direction, 1);
+  assert.equal(view.analysis.score, 0.85);
+  assert.equal(view.analysis.pillars.htf_corroboration, 0.13);
   assert.ok(view.plans.long);
   assert.equal(view.plans.long.role, "shadow");
   assert.equal(view.plans.short, null);
