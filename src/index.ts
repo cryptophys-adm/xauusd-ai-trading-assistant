@@ -3349,7 +3349,7 @@ export default {
         ctx.waitUntil((async () => {
           try {
             const calendar = await refreshCalendar(env);
-            if (calendar.status !== "fresh") console.log("econ_calendar", JSON.stringify(calendar));
+            if (calendar.status !== "fresh" && calendar.status !== "backoff") console.log("econ_calendar", JSON.stringify(calendar));
           } catch (e) { console.error("econ_calendar_failed", e instanceof Error ? e.message : String(e)); }
           // Lens A (docs/RFC_POSITIONING_LIQUIDITY.md §3.1): a report published after the idle starts is still read; the
           // one-time backfill waits for a trading sweep, so the idle sweep stays light.
@@ -3566,7 +3566,7 @@ export default {
           const replayed = await replayStrategyCaptures(env);
           // Backlog 11.1: the economic calendar, refreshed at most once an hour (non-fatal).
           const calendar = await refreshCalendar(env);
-          if (calendar.status !== "fresh") console.log("econ_calendar", JSON.stringify(calendar));
+          if (calendar.status !== "fresh" && calendar.status !== "backoff") console.log("econ_calendar", JSON.stringify(calendar));
           // Lens A of the Positioning & Liquidity analyst (docs/RFC_POSITIONING_LIQUIDITY.md §3.1): the CFTC report,
           // backfilled once, then fetched only while a new week's report is due (at most one request per series an hour).
           const cot = await runCotStep(env);
@@ -3577,7 +3577,10 @@ export default {
           try { logUs10y(await runUs10yStep(env, { now: event.scheduledTime || Date.now() })); } catch (e) { console.error("us10y_daily_failed", e instanceof Error ? e.message : String(e)); }
           // The released values, surprises and gold's reactions (src/econ-releases.mjs, owner 2026-11-10).
           const releases = await refreshEconReleases(env, { gatedEvents: await gatedEvents(env), readMt5: readMt5Calendar });
-          if (releases.live || releases.backfill || releases.reactions || releases.status !== "ok") console.log("econ_releases", JSON.stringify(releases));
+          // FB2 (e): the official first prints' outcome too (checked, waiting with its reason, failed); "off" stays quiet.
+          const official = releases.official;
+          const officialNews = Boolean(official && (Number(official.checked) || Number(official.waiting) || !["ok", "off"].includes(String(official.status))));
+          if (releases.live || releases.backfill || releases.reactions || releases.status !== "ok" || officialNews) console.log("econ_releases", JSON.stringify(releases));
           // The metric-format shadow arm (src/metric-shadow.mjs): its stances and their live controls, scored.
           const metricScored = await scoreMetricShadow(env);
           if (Number(metricScored.scored)) console.log("metric_shadow_scored", JSON.stringify(metricScored));

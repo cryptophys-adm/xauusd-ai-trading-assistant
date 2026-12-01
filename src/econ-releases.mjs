@@ -510,7 +510,7 @@ export async function applyOfficialReleases(env, { now = Date.now(), gatedEvents
   const db = env?.DB, kv = env?.SIGNAL_CACHE;
   if (!db) return { status: "unavailable" };
   await ensureEconSchema(db);
-  const out = { status: "ok", checked: 0, stored: 0, agreed: 0, replaced: 0, waiting: 0 };
+  const out = { status: "ok", checked: 0, stored: 0, agreed: 0, replaced: 0, waiting: 0, waiting_on: [] };
   const due = (gatedEvents || []).filter((e) => e?.currency === "USD" && e?.impact === "High" && officialFor(e.title)).filter((e) => { const t = Date.parse(e.time); return Number.isFinite(t) && now - t >= OFFICIAL_AFTER_MS && now - t <= LIVE_LOOKBACK_MS; });
   for (const e of due) {
     const entry = officialFor(e.title), t = Date.parse(e.time), iso = new Date(t).toISOString();
@@ -522,7 +522,8 @@ export async function applyOfficialReleases(env, { now = Date.now(), gatedEvents
     await kv?.put?.(marker, new Date(now).toISOString(), { expirationTtl: DAY });
     const got = await fetchOfficial(env, entry, t, fetcher ? { fetcher } : {});
     const val = got.observations ? officialValue(entry, got.observations, t) : null;
-    if (!val) { out.waiting++; continue; }
+    // FB2 (e): why a check waits, for the sweep's log line: the fetch's error code, or not_released (no new print yet).
+    if (!val) { out.waiting++; out.waiting_on.push(`${entry.key}:${got.error || "not_released"}`); continue; }
     out.checked++;
     const title = entry.title ?? (await seriesFor(db, { title: "GDP q/q", previous: val.value, forecast: val.value, actual: val.value }, t))?.title ?? "GDP Growth Rate QoQ";
     const row = await db.prepare("SELECT actual, forecast, previous FROM econ_releases WHERE time >= ? AND time <= ? AND title = ?").bind(new Date(t - 60_000).toISOString(), new Date(t + 60_000).toISOString(), title).first();

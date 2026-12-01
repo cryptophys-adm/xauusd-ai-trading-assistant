@@ -25,7 +25,7 @@ import { auditNotifyIssue } from "./change-notify.mjs";
 import { goldCheckOf, goldSymbolText } from "./gold-symbol.mjs";
 import { goldPausedMsBetween } from "./market-hours.mjs";
 import { readFallbackCause, fallbackSourceLabel, fallbackLastBar } from "./feed.mjs";
-import { gatedEvents } from "./econ-calendar.mjs";
+import { gatedEvents, cachedCalendar, calendarBackoff, calendarCoversWeek } from "./econ-calendar.mjs";
 import { knownGap, officialFor } from "./official-releases.mjs";
 import { titlesAgree } from "./econ-releases.mjs";
 import { US10Y_DAILY_KEY, US10Y_TOLERANCE_PP, us10yFresh } from "./us10y-daily.mjs";
@@ -188,11 +188,14 @@ export async function dxyAnchorIssue(env, now = Date.now()) {
  *   - feed_bridge_disconnected (fault): the mark reads the executor (feed false) and the feed bridge's newest gold bar
  *     (corpus_sources of a corpus_feeds source) closed more than FEED_BRIDGE_STALE_MS ago, while gold trades.
  *   - macro_feed_stale (fault): an mt5macro base (the feed bridge's EURUSD, GBPUSD, USDCAD, USDCHF, USDJPY, USOIL,
- *     XAGUSD, the dollar index's and the macro rooms' inputs) has no bar for more than FEED_BRIDGE_STALE_MS while gold
- *     trades. Only bases seen in the last 7 days count.
+ *     XAGUSD, the dollar index's and the macro rooms' inputs) has no bar while gold trades: two or more bases past
+ *     FEED_BRIDGE_STALE_MS, or one alone past MACRO_SINGLE_STALE_MS, in gold's trading time (FB2). A base counts while
+ *     the reader has a source with bars for it, whatever its age, or one of its sources was seen in the last 7 days.
  * Subjects and details carry times, counts and symbol names only: never a server, a login or an account.
  */
 export const FEED_BRIDGE_STALE_MS = 30 * 60_000;
+/** FB2 (b): a single stale macro base alone opens macro_feed_stale only past this much of gold's trading time. */
+export const MACRO_SINGLE_STALE_MS = 3 * HOUR;
 const MACRO_SEEN_MS = 7 * 24 * HOUR;
 export async function feedBridgeIssues(env, now = Date.now()) {
   if (!feedExpected(now) || !feedExpected(now - FEED_BRIDGE_STALE_MS)) return [];
@@ -223,30 +226,73 @@ export async function feedBridgeIssues(env, now = Date.now()) {
   }
   try {
     // #741 review: a base can have several sources (one per server); judge the one readMacroBars (src/corpus-oracle.mjs)
-    // would read: the freshest feed source within FEED_FRESH_MS, else the most recently updated source that has bars.
-    const rows = ((await db.prepare("SELECT cs.source, cs.last_minute_ms, cs.updated_ms, (f.source IS NOT NULL) AS is_feed FROM corpus_sources cs LEFT JOIN corpus_feeds f ON f.source = cs.source WHERE cs.source LIKE 'mt5macro:%' AND cs.updated_ms >= ?").bind(now - MACRO_SEEN_MS).all())?.results) || [];
+    // would read: the freshest feed source within FEED_FRESH_MS, else the most recently updated source that has bars,
+    // whatever its age (FB2 a: a bridge down for over 7 days still alerts, as the reader still reads that source). The
+    // 7-day window only decides whether a base whose sources have no bar at all still counts (reported missing).
+    const rows = ((await db.prepare("SELECT cs.source, cs.last_minute_ms, cs.updated_ms, (f.source IS NOT NULL) AS is_feed FROM corpus_sources cs LEFT JOIN corpus_feeds f ON f.source = cs.source WHERE cs.source LIKE 'mt5macro:%'").all())?.results) || [];
     const byBase = new Map();
     for (const r of rows) {
       const base = String(r.source).split(":").at(-1), last = Number(r.last_minute_ms) > 0 ? Number(r.last_minute_ms) : null;
       (byBase.get(base) || byBase.set(base, []).get(base)).push({ last, updated: Number(r.updated_ms) || 0, feed: Number(r.is_feed) === 1 });
     }
-    const bases = [...byBase].map(([base, list]) => {
+    const bases = [];
+    for (const [base, list] of byBase) {
       const fresh = list.filter((x) => x.feed && x.last !== null && x.last >= now - FEED_FRESH_MS).sort((a, b) => b.last - a.last || b.updated - a.updated);
       // The reader's fallback skips a source with no bars (last_minute_ms NULL); a base with none left is reported missing.
       const pick = fresh[0] ?? list.filter((x) => x.last !== null).sort((a, b) => b.updated - a.updated)[0];
-      return { base, close: pick ? pick.last + 60_000 : null };
-    });
-    const stale = bases.filter((b) => b.close === null || now - b.close > FEED_BRIDGE_STALE_MS).sort((a, b) => a.base.localeCompare(b.base));
+      if (!pick && !list.some((x) => x.updated >= now - MACRO_SEEN_MS)) continue;
+      const close = pick ? pick.last + 60_000 : null;
+      // FB2 b: the age in gold's trading time (its daily break and the weekend left out), as dxyAnchorIssue counts days.
+      bases.push({ base, close, age: close === null ? Infinity : Math.max(0, now - close - goldPausedMsBetween(close, now)) });
+    }
+    // FB2 b: one symbol's own session (oil's longer daily break at some brokers) is not the feed: two or more bases stale
+    // past FEED_BRIDGE_STALE_MS, or a single one past MACRO_SINGLE_STALE_MS, open the alert.
+    const late = bases.filter((b) => b.age > FEED_BRIDGE_STALE_MS);
+    const stale = (late.length >= 2 ? late : late.filter((b) => b.age > MACRO_SINGLE_STALE_MS)).sort((a, b) => a.base.localeCompare(b.base));
     if (stale.length) {
       const newest = Math.max(...stale.map((b) => b.close ?? 0));
       out.push({
         key: "macro_feed_stale", kind: "macro_feed_stale",
-        subject: `Macro feed stale: ${stale.length} of ${bases.length} MT5 macro symbols (${stale.map((b) => b.base).join(", ")}) have no bar for over ${FEED_BRIDGE_STALE_MS / 60_000} minutes${newest > 0 ? ` (the newest closed ${whenUtc(newest, now)})` : ""}. The dollar index, silver and oil series and the macro rooms read old values; check the feed bridge and its terminal.`,
+        subject: `Macro feed stale: ${stale.length} of ${bases.length} MT5 macro symbols (${stale.map((b) => b.base).join(", ")}) have no bar for over ${(stale.length >= 2 ? FEED_BRIDGE_STALE_MS : MACRO_SINGLE_STALE_MS) / 60_000} minutes of gold's trading time${newest > 0 ? ` (the newest closed ${whenUtc(newest, now)})` : ""}. The dollar index, silver and oil series and the macro rooms read old values; check the feed bridge and its terminal.`,
         detail: { stale: stale.map((b) => ({ base: b.base, last_close: b.close === null ? null : iso(b.close) })), bases: bases.length }
       });
     }
-  } catch { /* no corpus table: nothing to watch */ }
+  } catch (error) {
+    // FB2 c: a failed query is said in the logs (a missing corpus table too), never thrown into the sweep.
+    console.error("feed_bridge_macro_query_failed", error instanceof Error ? error.message : String(error));
+  }
   return out;
+}
+
+/**
+ * FB2 (f), 2026-12-01: the ForexFactory weekly export behind the event-risk gate, the Calendar Agent, the macro room and
+ * the official release checks (src/econ-calendar.mjs). Its fetch is refused often (HTTP 429), so a copy hours old is
+ * normal; calendar_stale (late) opens while gold trades when the copy holds no event of the current week (the Sunday
+ * rollover failed) or was fetched more than CALENDAR_STALE_MS of gold's trading time ago, or no copy is stored while
+ * fetches fail (the copy's 8-day TTL ran out). It
+ * names the failures in a row and the last error code from the backoff marker; never a URL.
+ */
+export const CALENDAR_STALE_MS = 24 * HOUR;
+export async function calendarStaleIssue(env, now = Date.now()) {
+  if (!feedExpected(now) || !env?.SIGNAL_CACHE?.get) return null;
+  const cal = await cachedCalendar(env);
+  const fetched = Date.parse(cal?.fetched_at || "");
+  const covers = calendarCoversWeek(cal, now);
+  const age = Number.isFinite(fetched) ? Math.max(0, now - fetched - goldPausedMsBetween(fetched, now)) : Infinity;
+  if (covers && age <= CALENDAR_STALE_MS) return null;
+  const b = await calendarBackoff(env);
+  // No copy at all and no failed fetch on record: the calendar never ran here (a fresh namespace), nothing to say yet.
+  if (!cal && !b) return null;
+  const failures = Number(b?.failures) > 0 ? Number(b.failures) : 0;
+  const lastError = typeof b?.last_error === "string" ? b.last_error.replace(/[^\w.-]/g, "").slice(0, 24) : null;
+  const why = failures ? `; the last ${failures} fetch${failures === 1 ? "" : "es"} failed (${lastError ?? "error"})` : "";
+  const subject = !cal
+    ? `Economic calendar missing: no copy of ForexFactory's weekly export is stored${why}. The event-risk gate, the Calendar Agent, the macro room and the official release checks see no event.`
+    : `Economic calendar stale: ForexFactory's weekly export was last fetched ${Number.isFinite(fetched) ? whenUtc(fetched, now) : "at an unknown time"}${covers ? "" : " and holds no event of this week"}${why}. The event-risk gate, the Calendar Agent, the macro room and the official release checks read ${covers ? "that copy" : "last week's events"}.`;
+  return {
+    key: "calendar_stale", kind: "calendar_stale", subject,
+    detail: { fetched_at: Number.isFinite(fetched) ? iso(fetched) : null, covers_week: covers, failures, last_error: lastError, next_try: typeof b?.until === "string" ? b.until : null }
+  };
 }
 
 /**
@@ -499,6 +545,11 @@ export async function detectHealthIssues(env, now = Date.now()) {
   } catch { /* never fatal */ }
   // 10d. TV-exit #13: the daily 10-year yield stale, or FRED and the Treasury disagreeing.
   try { out.push(...await us10yIssues(env, now)); } catch { /* never fatal */ }
+  // 10e. FB2 (f): the ForexFactory calendar's copy too old, or last week's.
+  try {
+    const issue = await calendarStaleIssue(env, now);
+    if (issue) out.push(issue);
+  } catch { /* never fatal */ }
   try {
     out.push(...await calendarValueIssues(env, await gatedEvents(env, { now }), now));
     out.push(...await calendarMismatchIssues(env, now));

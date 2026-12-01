@@ -5,6 +5,13 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-01
+- fix(alerts): FB2, the FB1 follow-ups (the orchestrator 2026-12-01, after the first sweep opened both FB1 faults at 15:41Z).
+  - (a) `macro_feed_stale` judges each base on the source `readMacroBars` reads whatever its age, so a feed bridge down for over 7 days still alerts; the 7-day window only keeps a base whose sources have no bar.
+  - (b) Two or more stale bases at 30 minutes, or one alone past 3 hours (`MACRO_SINGLE_STALE_MS`), in gold's trading time.
+  - (c) A failed macro query logs `feed_bridge_macro_query_failed` instead of passing silently.
+  - (e) The sweep's `econ_releases` log line carries the official first prints' outcome (`checked`, `waiting` with `waiting_on`, a failure); JOLTs on 2026-12-01 was rated Medium by ForexFactory, so no check was due, and nothing in the logs said so.
+  - (f) The ForexFactory calendar fetch backs off after a failure (`Retry-After`, else 15 minutes doubling to an hour; KV `calendar:ff:backoff:v1`): it was refused 81 of 85 times in 24 hours (HTTP 429), the copy up to ~10.5 hours old. New `calendar_stale` (late) when the copy is last week's or over 24 trading hours old.
+  - (g) Average Hourly Earnings m/m in the official map (BLS `CES0500000003`); first live check 2026-12-04 13:30Z.
 - feat(alerts): FB1, the feed bridge's own alerts (the orchestrator 2026-12-01, after the current-state check found the feed terminal disconnected from ~00:31Z for ~14 hours with no alert: the executor kept gold fresh, so `market_data_stale` stayed quiet, and `market_data_fallback` is off under MT5 primary). `feed_bridge_disconnected` (the 1m mark reads the executor and the feed's newest gold bar is over 30 minutes old while gold trades) and `macro_feed_stale` (an `mt5macro` base over 30 minutes old), both faults (`FAULT_ALERT_KINDS`, the Nexus deploy smoke's list), both to Telegram once on open and once on resolve; no server, login or account in the text.
 - fix(amd): the AMD analyzer's HTF bias and corroboration now come from one rule, `amdInputsOf` in `src/amd-inputs.mjs`, used by the decision engine (`assess`) and `/api/amd` alike (the #732 review, P2, and two engine bugs found with it). Record mode only; nothing trades on AMD.
   - **The view** (`src/amd-view.mjs`) called `analyzeAmd` with neither input, so its HTF & corroboration pillar always read 0. It now passes them and returns them as `inputs`, reading lens B's state only while the owner's lens B switch is on, as `runDecisionEngine` loads it.

@@ -27,6 +27,7 @@ export const OFFICIAL_SERIES = Object.freeze([
   { key: "core_cpi_mm", ff: /^core cpi m\/m$/i, title: "Core Inflation Rate MoM", src: "bls", id: "CUSR0000SA0L1E", tf: "mom", scale: 1, dp: 1, lag: 1, tol: 0.1 },
   { key: "core_cpi_yy", ff: /^core cpi y\/y$/i, title: "Core Inflation Rate YoY", src: "bls", id: "CUUR0000SA0L1E", tf: "yoy", scale: 1, dp: 1, lag: 1, tol: 0.1 },
   { key: "ppi_mm", ff: /^ppi m\/m$/i, title: "PPI MoM", src: "bls", id: "WPSFD4", tf: "mom", scale: 1, dp: 1, lag: 1, tol: 0.1 },
+  { key: "ahe_mm", ff: /^average hourly earnings m\/m$/i, title: "Average Hourly Earnings MoM", src: "bls", id: "CES0500000003", tf: "mom", scale: 1, dp: 1, lag: 1, tol: 0.1 },
   { key: "jolts", ff: /^jolts job openings$/i, title: "JOLTs Job Openings", src: "bls", id: "JTS000000000000000JOL", tf: "level", scale: 1000, dp: 0, lag: 2, tol: 1000 },
   { key: "retail_mm", ff: /^retail sales m\/m$/i, title: "Retail Sales MoM", src: "fred", id: "RSAFS", tf: "mom", scale: 1, dp: 1, lag: 1, tol: 0.1 },
   { key: "core_pce_mm", ff: /^core pce price index m\/m$/i, title: "Core PCE Price Index MoM", src: "fred", id: "PCEPILFE", tf: "mom", scale: 1, dp: 1, lag: 1, tol: 0.1 },

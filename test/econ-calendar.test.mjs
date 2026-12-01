@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseCalendar, eventRisk, eventCaution, refreshCalendar, readCalendar, gatedEvents, CALENDAR_KEY, EVENT_GATE } from "../src/econ-calendar.mjs";
+import { parseCalendar, eventRisk, eventCaution, refreshCalendar, readCalendar, gatedEvents, CALENDAR_KEY, EVENT_GATE, CALENDAR_BACKOFF_KEY, calendarBackoffMs, calendarCoversWeek } from "../src/econ-calendar.mjs";
 import { buildStrategy } from "../src/strategy-engine.mjs";
 import { slimInputs } from "../src/strategy-inputs.mjs";
 
@@ -83,4 +83,43 @@ test("the calendar is fetched at most once an hour, keeps the cache on a failure
   const view = await readCalendar(env, { now: Date.parse("2026-11-12T18:00:00Z") });
   assert.equal(view.events.length, 4);
   assert.equal(view.risk.active[0].title, "Fed Chair Speaks");
+});
+
+test("FB2 (f): a refused fetch waits (Retry-After, else 15 minutes doubling to an hour), a success clears the wait, and the week coverage", async () => {
+  const M = 60_000;
+  const store = new Map();
+  const kv = { async get(k) { return store.get(k) ?? null; }, async put(k, v) { store.set(k, v); }, async delete(k) { store.delete(k); } };
+  let calls = 0;
+  const refused = (retryAfter = null) => async () => { calls += 1; return { ok: false, status: 429, headers: { get: (h) => (h === "retry-after" ? retryAfter : null) } }; };
+  const ok = async () => { calls += 1; return { ok: true, status: 200, async json() { return ROWS; } }; };
+  const t0 = Date.parse("2026-11-12T10:00:00Z");
+  const env = { SIGNAL_CACHE: kv };
+  // First refusal: 15 minutes; the sweeps inside it do not fetch.
+  assert.deepEqual(await refreshCalendar(env, { now: t0, fetchImpl: refused() }), { status: "fetch_failed", http: 429, failures: 1, until: new Date(t0 + 15 * M).toISOString() });
+  assert.deepEqual(await refreshCalendar(env, { now: t0 + 10 * M, fetchImpl: refused() }), { status: "backoff", until: new Date(t0 + 15 * M).toISOString(), failures: 1 });
+  assert.equal(calls, 1);
+  // Second: 30 minutes; third: 60; then capped at REFRESH_MS (an hour).
+  assert.equal((await refreshCalendar(env, { now: t0 + 15 * M, fetchImpl: refused() })).until, new Date(t0 + 45 * M).toISOString());
+  assert.equal((await refreshCalendar(env, { now: t0 + 45 * M, fetchImpl: refused() })).until, new Date(t0 + 105 * M).toISOString());
+  assert.equal((await refreshCalendar(env, { now: t0 + 105 * M, fetchImpl: refused() })).until, new Date(t0 + 165 * M).toISOString());
+  const marker = JSON.parse(store.get(CALENDAR_BACKOFF_KEY));
+  assert.deepEqual([marker.failures, marker.since, marker.last_error], [4, new Date(t0).toISOString(), "http_429"]);
+  // A success stores the copy and clears the wait.
+  assert.deepEqual(await refreshCalendar(env, { now: t0 + 165 * M, fetchImpl: ok }), { status: "ok", events: 4, after_failures: 4 });
+  assert.equal(store.has(CALENDAR_BACKOFF_KEY), false);
+  // The export's Retry-After (seconds or a date) when longer, at most 6 hours; a thrown fetch is a failure too.
+  assert.equal(calendarBackoffMs(1, "7200"), 2 * 60 * M);
+  assert.equal(calendarBackoffMs(1, "86400"), 6 * 60 * M);
+  assert.equal(calendarBackoffMs(3, "30"), 60 * M, "a shorter Retry-After never shortens the own wait");
+  assert.equal(calendarBackoffMs(1, new Date(t0 + 90 * M).toUTCString(), t0), 90 * M);
+  assert.equal(calendarBackoffMs(9), 60 * M);
+  store.delete(CALENDAR_KEY);
+  const thrown = await refreshCalendar(env, { now: t0 + 400 * M, fetchImpl: async () => { throw new Error("down"); } });
+  assert.deepEqual([thrown.status, thrown.failures], ["fetch_failed", 1]);
+  assert.equal(JSON.parse(store.get(CALENDAR_BACKOFF_KEY)).last_error, "fetch_failed");
+  // The week: an event at or after the Sunday 00:00 UTC that starts it.
+  const week = { events: [{ time: "2026-11-30T13:30:00.000Z" }, { time: "2026-12-04T13:30:00.000Z" }] };
+  assert.equal(calendarCoversWeek(week, Date.parse("2026-12-01T15:00:00Z")), true);
+  assert.equal(calendarCoversWeek(week, Date.parse("2026-12-06T23:30:00Z")), false, "Sunday of the next week: last week's copy");
+  assert.equal(calendarCoversWeek(null, Date.parse("2026-12-01T15:00:00Z")), false);
 });
