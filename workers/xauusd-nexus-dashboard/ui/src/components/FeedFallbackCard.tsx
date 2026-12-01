@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { RadioTower } from "lucide-react";
-import { Dot } from "./ui";
+import { Dot, Hint } from "./ui";
+import { useMarket } from "../lib/market";
+import { feedCardOf, type FeedFallback } from "../lib/feedMode";
 
 /**
  * The MT5 fallback switch (owner 2026-11-11: "possible kita sediakan menu toggle data source di war room";
@@ -8,21 +10,9 @@ import { Dot } from "./ui";
  * XAUUSD bars come from the broker's MT5 terminal (1m to D1) and decisions trade on them. Read and changed
  * through Omega's API (Cloudflare Access; a person, same origin, a reason); every change is audited and
  * sent to Telegram. Shows only what the server reports ("—" when it is not known).
+ * VAL1: the first lines follow the latest decision's feed label (lib/feedMode.ts): "mt5" is MT5 as the primary feed
+ * (ok, no fallback words), "mt5_executor" the degraded case (late); any other label keeps #706's card.
  */
-type FeedFallback = {
-  mode?: "auto" | "off";
-  mode_source?: "owner" | "default";
-  set_at?: string | null;
-  set_by?: string | null;
-  reason?: string | null;
-  active?: boolean;
-  active_since?: string | null;
-  cause?: { code: string; text: string; back_at: string | null } | null;
-  corpus?: { source: string; last_bar_close: string; age_s: number } | null;
-  can_control?: boolean;
-  events?: Array<{ at: string; mode: string; previous_mode: string | null; reason: string; actor: string }>;
-};
-
 async function call(path: string, method = "GET", body?: unknown): Promise<FeedFallback & { ok?: boolean; error?: string }> {
   const res = await fetch(path, {
     method,
@@ -35,15 +25,13 @@ async function call(path: string, method = "GET", body?: unknown): Promise<FeedF
   return data;
 }
 
-const hhmm = (iso?: string | null) => (iso ? new Date(iso).toISOString().slice(11, 16) + " UTC" : "—");
+const hhmm = (iso?: string | null) => (iso && Number.isFinite(Date.parse(iso)) ? new Date(iso).toISOString().slice(11, 16) + " UTC" : "—");
 const age = (s?: number) => (typeof s === "number" ? (s < 120 ? `${s}s` : s < 7200 ? `${Math.round(s / 60)}m` : `${Math.round(s / 3600)}h`) : "—");
 
 export default function FeedFallbackCard() {
+  const { engine } = useMarket();
   const [state, setState] = useState<FeedFallback | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [editing, setEditing] = useState(false);
-  const [reason, setReason] = useState("");
-  const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     try { setState(await call("/omega/api/feed-fallback")); setError(null); }
@@ -51,13 +39,26 @@ export default function FeedFallbackCard() {
   }, []);
   useEffect(() => { load(); const t = setInterval(load, 60_000); return () => clearInterval(t); }, [load]);
 
+  const submit = async (mode: "auto" | "off", reason: string): Promise<boolean> => {
+    try { await call("/omega/api/feed-fallback", "POST", { mode, reason }); await load(); return true; }
+    catch (e) { setError(e instanceof Error ? e.message : String(e)); return false; }
+  };
+  return <FeedFallbackView state={state} error={error} feed={engine?.feed ?? null} onSubmit={submit} />;
+}
+
+/** Pure but for the switch's form: the card over one fallback state and the latest decision's feed label. */
+export function FeedFallbackView({ state, error = null, feed = null, onSubmit }: { state: FeedFallback | null; error?: string | null; feed?: unknown; onSubmit?: (mode: "auto" | "off", reason: string) => Promise<boolean> }) {
+  const [editing, setEditing] = useState(false);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+
   const on = state?.mode === "auto";
   const next = on ? "off" : "auto";
+  const card = feedCardOf(state, feed);
   const submit = async () => {
-    if (!reason.trim()) return;
+    if (!reason.trim() || !onSubmit) return;
     setBusy(true);
-    try { await call("/omega/api/feed-fallback", "POST", { mode: next, reason: reason.trim() }); setEditing(false); setReason(""); await load(); }
-    catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    try { if (await onSubmit(next, reason.trim())) { setEditing(false); setReason(""); } }
     finally { setBusy(false); }
   };
 
@@ -65,14 +66,15 @@ export default function FeedFallbackCard() {
     <div className="glass p-4">
       <div className="panel-title mb-2 flex items-center gap-2"><RadioTower className="h-3 w-3 text-cyan-300" />Data source · MT5 fallback</div>
       {state ? (
-        <div className="space-y-1.5 text-[11.5px]">
+        <div className="space-y-1.5 text-[11.5px]" data-feed-mode={card.mode}>
           <div className="flex items-center gap-2">
-            <Dot tone={state.active ? "late" : "ok"} pulse={Boolean(state.active)} />
-            <span className="text-slate-100">{state.active ? `Broker MT5 bars since ${hhmm(state.active_since)}` : "Broker MT5 (primary)"}</span>
+            <Dot tone={card.tone} pulse={card.pulse} />
+            <span className="text-slate-100">{card.line}</span>
+            {card.hint ? <Hint text={card.hint} /> : null}
           </div>
-          {state.active && state.cause ? (
-            <div className="text-amber-200/90" aria-label="Why the fallback runs">
-              Why: {state.cause.text}{state.cause.back_at ? ` · primary expected back ${hhmm(state.cause.back_at)}` : ""}
+          {card.why ? (
+            <div className="text-amber-200/90" aria-label={card.mode === "degraded" ? "Why the feed is degraded" : "Why the fallback runs"}>
+              {card.why}
             </div>
           ) : null}
           <div className="text-slate-400">

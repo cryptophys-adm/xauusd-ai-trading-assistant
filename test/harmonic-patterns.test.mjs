@@ -127,3 +127,16 @@ test("Harmonic: Bearish Bat geometry, 3-projection PRZ, and INVALIDATED on X bre
   const batInv = detectHarmonicPatterns(inv, { timeframe: "H1", atr: 8, scales: [2] }).patterns.find((p) => p.pattern === "bat" && p.direction === -1);
   assert.equal(batInv.state, "INVALIDATED");
 });
+
+test("Harmonic (#723 review): separated D projections never make their gap a PRZ", () => {
+  // the Bearish Bat above: AD/XA band 2683.6-2693.6, BC projection 2678.5, ABCD 2660 (both beyond the tolerance of 5)
+  const prz = computePrz(2700, 2600, 2645, 2615, -1, HARMONIC_PROFILES.bat, 8);
+  assert.deepEqual([prz.prz_low, prz.prz_high], [2683.6, 2693.6]);
+  assert.equal(prz.confluent_projections, 0);
+  assert.equal(prz.disjoint_projections, true);
+  assert.ok(!(2670 >= prz.prz_low && 2670 <= prz.prz_high), "a candle in the old 2660-2683.6 gap is not in the PRZ");
+  // a projection within the tolerance widens the band and counts as confluence
+  const tight = computePrz(2700, 2600, 2645, 2612, -1, HARMONIC_PROFILES.bat, 8);
+  assert.ok(tight.confluent_projections >= 1, JSON.stringify(tight));
+  assert.ok(tight.prz_low <= Math.min(2683.6, tight.projections.d_bc) + 1e-9);
+});

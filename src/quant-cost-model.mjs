@@ -68,7 +68,9 @@ export function effectiveSpread(ms, model = DEFAULT_REALISTIC_COST_MODEL, { news
 
 /**
  * Counts weighted overnight swap events between `openMs` and `closeMs`, advancing by daily UTC `rolloverUtcHour`
- * boundaries and weighting `tripleSwapDow` (Wednesday = 3 by default) at 3x.
+ * boundaries and weighting `tripleSwapDow` (Wednesday = 3 by default) at 3x. Only business-day rollovers (Monday to
+ * Friday, UTC) count: the triple day already carries the weekend, so a Saturday or Sunday boundary adds nothing
+ * (the #720 review, P2: a trade held over a weekend was charged 2 extra nights).
  */
 export function countSwapNights(openMs, closeMs, { rolloverUtcHour = 22, tripleSwapDow = 3 } = {}) {
   if (![openMs, closeMs].every(isNum) || !(closeMs > openMs)) return 0;
@@ -78,6 +80,7 @@ export function countSwapNights(openMs, closeMs, { rolloverUtcHour = 22, tripleS
   let nights = 0;
   for (; cursor <= closeMs; cursor += DAY_MS) {
     const dow = new Date(cursor).getUTCDay();
+    if (dow === 0 || dow === 6) continue;
     nights += dow === tripleSwapDow ? 3 : 1;
   }
   return nights;

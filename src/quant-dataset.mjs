@@ -1,7 +1,7 @@
 // Canonical offline research dataset validation, SHA-256 provenance, and no-lookahead verification
 // (`xauusd#716` Workstream 3.1 / Q1). Reuses closed-market and rollover clock helpers from src/market-hours.mjs.
 
-import { barAfterPause, rolloverQuarantineAt } from "./market-hours.mjs";
+import { goldPausedMsBetween, rolloverQuarantineAt } from "./market-hours.mjs";
 
 export const QUANT_DATASET_SCHEMA = "cryptophys.quant-dataset.v1";
 export const DEFAULT_SETTLE_SECONDS = 60;
@@ -68,7 +68,9 @@ export function validateQuantBars(bars = [], { timeframe = "M1", asOfMs = Date.n
       invalidDropped += 1;
       continue;
     }
-    const closeMs = norm.time * 1000 + tfSeconds * 1000;
+    // The bar's own close time (a declared close_time later than open + timeframe is kept by normalizeBar), so a bar
+    // still open at asOfMs never passes as closed (the #720 review, P2).
+    const closeMs = Date.parse(norm.close_time);
     if (closeMs + settleMs > asOfMs) {
       formingExcluded += 1;
       continue;
@@ -92,11 +94,15 @@ export function validateQuantBars(bars = [], { timeframe = "M1", asOfMs = Date.n
   for (let i = 1; i < deduped.length; i += 1) {
     const prevMs = deduped[i - 1].time * 1000;
     const curMs = deduped[i].time * 1000;
-    if (curMs - prevMs > stepMs && !barAfterPause(prevMs, curMs, barMs)) {
+    // The gap's trading time: the market's own pauses (the weekend, the daily break) are taken out, and what is left
+    // must fit the cadence. Before, any gap that crossed a pause was excused whole, so trading hours missing on either
+    // side of a weekend never showed (the #720 review, P2).
+    const tradingMs = (curMs - prevMs) - goldPausedMsBetween(prevMs, curMs);
+    if (curMs - prevMs > stepMs && tradingMs > stepMs) {
       holes.push({
         after_open_time: deduped[i - 1].open_time,
         before_open_time: deduped[i].open_time,
-        missing_bars: Math.max(1, Math.round((curMs - prevMs) / barMs) - 1)
+        missing_bars: Math.max(1, Math.round(tradingMs / barMs) - 1)
       });
     }
   }

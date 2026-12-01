@@ -196,8 +196,12 @@ export function confirmText(r: SwitchRow, c: Change): ConfirmText {
   };
 }
 
-/** Every error code the POST answers (src/feature-switch-store.mjs setFeatureSwitch and the Omega Worker's route). */
-export const POST_ERRORS = ["unknown_key", "invalid_value", "read_only", "owner_only", "unavailable", "same_origin_only", "feature_switches_unavailable", "feature_switch_failed"] as const;
+/**
+ * Every error code the POST answers (src/feature-switch-store.mjs setFeatureSwitch and the Omega Worker's route), and since
+ * #715 those of the owner's doctrine amendment beside it (POST /omega/api/doctrine/owner-amendment).
+ */
+export const POST_ERRORS = ["unknown_key", "invalid_value", "read_only", "owner_only", "unavailable", "same_origin_only", "feature_switches_unavailable", "feature_switch_failed",
+  "invalid_owner_amendment_request", "owner_amendment_unavailable", "owner_amendment_failed"] as const;
 /** The words after a failed POST's code: what happened and what to do. */
 export function errorWords(code: string, r: SwitchRow | null): string {
   switch (code) {
@@ -209,6 +213,9 @@ export function errorWords(code: string, r: SwitchRow | null): string {
     case "same_origin_only": return "the request did not come from this page. Nothing changed.";
     case "feature_switches_unavailable":
     case "feature_switch_failed": return "Omega could not reach the AI Worker. Nothing changed.";
+    case "invalid_owner_amendment_request": return "the amendment needs a fact and a true or false value. Nothing changed.";
+    case "owner_amendment_unavailable":
+    case "owner_amendment_failed": return "Omega could not reach the AI Worker for the amendment. Nothing changed.";
     case "network": return "no answer from Omega. Nothing changed.";
     default: return "nothing changed.";
   }

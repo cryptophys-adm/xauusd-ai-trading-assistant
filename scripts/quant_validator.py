@@ -417,6 +417,14 @@ def evaluate_adr0021_gates(
         reasons.append("regime_stability failed")
     if forbidden:
         reasons.append(f"forbidden_keys_present: {','.join(forbidden)}")
+    if b.get("min_dsr") is not None:
+        dsr_val = report.get("deflated_sharpe")
+        if dsr_val is None or float(dsr_val) < float(b["min_dsr"]):
+            reasons.append(f"min_dsr failed: {dsr_val} < {b['min_dsr']}")
+    if bool(b.get("require_bootstrap_positive", False)):
+        ci_low = (report.get("bootstrap") or {}).get("ci_low")
+        if ci_low is None or not math.isfinite(float(ci_low)) or float(ci_low) <= 0.0:
+            reasons.append(f"bootstrap_ci_low failed: {ci_low} <= 0")
 
     verdict = "PASS" if not reasons else "FAIL"
     out = {
@@ -434,13 +442,24 @@ def evaluate_adr0021_gates(
     return out
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Validate cryptophys.quant-experiment.v1 against ADR-0021 gates")
-    parser.add_argument("--experiment", required=True, help="Path to quant-replay-cli JSON output")
-    parser.add_argument("--proposer", default="research-hypotheses", help="Proposer identity")
-    args = parser.parse_args()
-    with open(args.experiment, "r", encoding="utf-8") as fh:
-        exp = json.load(fh)
+def held_out_trades(trades: Sequence[Dict[str, Any]], oos_ratio: float = 0.4) -> List[Dict[str, Any]]:
+    """The out-of-sample trades: those marked `split: "oos"` when any trade carries a split, else the chronologically
+    last `oos_ratio` of them (by close time, then open time, then the given order). Never the whole series."""
+    marked = [t for t in trades if "split" in t]
+    if marked:
+        return [t for t in trades if str(t.get("split")).lower() == "oos"]
+    ordered = sorted(enumerate(trades), key=lambda it: (float(it[1].get("close_ms") or it[1].get("open_ms") or 0), it[0]))
+    n = len(ordered)
+    k = int(math.ceil(n * max(0.0, min(1.0, oos_ratio)))) if n else 0
+    return [t for _, t in ordered[n - k:]] if k else []
+
+
+def experiment_gate_report(exp: Dict[str, Any], oos_ratio: float = 0.4) -> Dict[str, Any]:
+    """The gate inputs from a `cryptophys.quant-experiment.v1` artifact (the #721 review, P2).
+    - `oos_profit_factor` is the profit factor of the held-out trades only (`held_out_trades`), not of the whole series.
+    - `sensitivity_pass` comes from the artifact's parameter perturbations (`parameter_sensitivity`:
+      {base_expectancy, perturbed_expectancies}, the ADR-0021 +/-sensitivity_pct criterion); without them it fails
+      closed. The cost-stress ladder is reported beside it as `cost_stress_pass`, never as the sensitivity gate."""
     trades = exp.get("trades") or []
     r_vals = [float(t["net_r"]) for t in trades]
     regimes = [str(t.get("regime", "unknown")) for t in trades]
@@ -451,15 +470,42 @@ if __name__ == "__main__":
         mode_counts[m] = mode_counts.get(m, 0) + 1
     strat = strategy_metrics(r_vals, regimes=regimes, sessions=sessions)
     wf = walk_forward_windows(r_vals, n_windows=ADR0021_DEFAULTS["wf_windows"])
-    verdict = evaluate_adr0021_gates(
-        {
-            "metrics": strat,
-            "min_mode_samples": min(mode_counts.values()) if mode_counts else 0,
-            "oos_profit_factor": strat["profit_factor"],
-            "walk_forward": wf,
-            "sensitivity_pass": bool(exp.get("stress_ladder")) and exp["stress_ladder"][-1]["summary"]["net_r"] > 0,
-            "regime_no_severe_loss": all(v["net_r"] > -5.0 for v in strat["by_regime"].values()),
-        },
-        proposer_id=args.proposer,
-    )
+    oos = held_out_trades(trades, oos_ratio)
+    oos_r = [float(t["net_r"]) for t in oos]
+    oos_strat = strategy_metrics(oos_r)
+    oos_sharpe = float(oos_strat["sharpe"])
+    n_trials = max(1, int(exp.get("n_trials") or (exp.get("meta") or {}).get("n_trials") or 1))
+    bootstrap_seed = int(exp.get("bootstrap_seed", 7))
+    dsr = deflated_sharpe_ratio(oos_sharpe, n_obs=len(oos_r), n_trials=n_trials) if len(oos_r) >= 3 else 0.0
+    boot = stationary_block_bootstrap(oos_r, seed=bootstrap_seed, n_boot=500)
+    sens = exp.get("parameter_sensitivity") or {}
+    perturbed = [float(x) for x in (sens.get("perturbed_expectancies") or [])]
+    sensitivity_pass = parameter_sensitivity_check(float(sens.get("base_expectancy") or 0.0), perturbed) if perturbed else False
+    ladder = exp.get("stress_ladder") or []
+    return {
+        "metrics": strat,
+        "min_mode_samples": min(mode_counts.values()) if mode_counts else 0,
+        "oos_profit_factor": _pf(oos_r) if oos_r else 0.0,
+        "oos_trades": len(oos_r),
+        "oos_sharpe": round(oos_sharpe, 4),
+        "n_trials": n_trials,
+        "deflated_sharpe": dsr,
+        "bootstrap": boot,
+        "walk_forward": wf,
+        "sensitivity_pass": sensitivity_pass,
+        "sensitivity_source": "parameter_perturbation" if perturbed else "missing",
+        "cost_stress_pass": bool(ladder) and ladder[-1]["summary"]["net_r"] > 0,
+        "regime_no_severe_loss": all(v["net_r"] > -5.0 for v in strat["by_regime"].values()),
+    }
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Validate cryptophys.quant-experiment.v1 against ADR-0021 gates")
+    parser.add_argument("--experiment", required=True, help="Path to quant-replay-cli JSON output")
+    parser.add_argument("--proposer", default="research-hypotheses", help="Proposer identity")
+    parser.add_argument("--oos-ratio", type=float, default=0.4, help="Held-out share when trades carry no split")
+    args = parser.parse_args()
+    with open(args.experiment, "r", encoding="utf-8") as fh:
+        exp = json.load(fh)
+    verdict = evaluate_adr0021_gates(experiment_gate_report(exp, oos_ratio=args.oos_ratio), proposer_id=args.proposer)
     print(json.dumps(verdict, indent=2))

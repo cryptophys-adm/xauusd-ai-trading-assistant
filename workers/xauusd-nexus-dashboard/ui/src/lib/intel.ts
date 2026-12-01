@@ -77,6 +77,18 @@ export const AMD_READS = {
 } as const;
 export type AmdRead = keyof typeof AMD_READS;
 
+/**
+ * VAL1 (from validating PR 732): GET /api/amd used to call the analyzer without `htfBias` and `corroboration`, so its
+ * pillar `htf_corroboration` was never a reading. PR 745 (src/amd-inputs.mjs amdInputsOf, one helper for the engine and
+ * /api/amd) passes both, deployed 2026-12-01. While this flag is false the AMD panel shows that pillar as "not computed
+ * yet" (off grey, with an ⓘ); it is true since PR 745, so the pillar is a reading. Kept as one line in case it regresses.
+ */
+export const AMD_HTF_INPUTS_PASSED = true;
+export const AMD_HTF_PILLAR = "htf_corroboration";
+export const AMD_HTF_NOT_COMPUTED_HINT = "Not computed yet: the higher-timeframe bias and the corroboration (Lens B sweep, GMI absorption, Prophet trap) are not passed to the AMD analyzer yet, so this pillar is no reading (the score counts it as 0).";
+/** Pure: whether a pillar of /api/amd is a reading (the HTF & corroboration pillar only once its inputs are passed). */
+export const amdPillarComputed = (key: string, passed: boolean = AMD_HTF_INPUTS_PASSED): boolean => key !== AMD_HTF_PILLAR || passed;
+
 /** The allow-list's paths. */
 export const allowedPaths = (reads: Record<string, { path: string }>): string[] => Object.values(reads).map((r) => r.path);
 

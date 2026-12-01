@@ -10,7 +10,7 @@ import { usePoll, type Poll } from "../lib/usePoll";
 import { PLAN_TICK_MS, localNow, markKey, planMark } from "../lib/pollState";
 import { T, type Tone } from "../lib/tokens";
 import { gmt7ClockOf } from "../lib/entryZone";
-import { AMD_READS, arr, intelGet, num, obj, price, priceRange, str, utcTime, words } from "../lib/intel";
+import { AMD_HTF_INPUTS_PASSED, AMD_HTF_NOT_COMPUTED_HINT, AMD_READS, amdPillarComputed, arr, intelGet, num, obj, price, priceRange, str, utcTime, words } from "../lib/intel";
 
 export const SCHEMA = "cryptophys.amd-view.v1";
 
@@ -93,7 +93,7 @@ function headingChips(d: any, agents: any) {
         AMD_MODE · {mode}
       </Badge>
       <Badge tone="plain">{scalePrice} scale · {scaleSym}</Badge>
-      <Badge tone="plain">bars: feed 15m · corrob: Lens B non-pricing</Badge>
+      <Badge tone="plain">{AMD_HTF_INPUTS_PASSED ? "bars: feed 15m · corrob: Lens B non-pricing" : "bars: feed 15m · HTF & corrob: not computed yet"}</Badge>
     </>
   );
 }
@@ -150,6 +150,16 @@ function PhaseSummaryPanel({ d, poll }: { d: any; poll?: Poll }) {
 
       <div className="mt-4 grid gap-2 sm:grid-cols-5">
         {PILLAR_LIST.map(({ key, label }) => {
+          // VAL1: the HTF & corroboration pillar is no reading until /api/amd passes its inputs (lib/intel.ts AMD_HTF_INPUTS_PASSED).
+          if (!amdPillarComputed(key)) return (
+            <div key={key} data-pillar={key} className="flex flex-col gap-1 rounded-md border border-white/5 bg-white/[0.02] px-2.5 py-2">
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="flex items-center gap-1.5 text-muted">{label}<Hint text={AMD_HTF_NOT_COMPUTED_HINT} /></span>
+                <span className="text-off">not computed yet</span>
+              </div>
+              <div className="h-1.5 overflow-hidden rounded-full bg-off-fill/15" />
+            </div>
+          );
           const val = num(pillars?.[key]) ? pillars[key] : 0;
           const pct = Math.max(0, Math.min(100, Math.round((val / 0.2) * 100)));
           return (

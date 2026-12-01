@@ -82,6 +82,9 @@ test("AMD View (PR 4): returns distribution analysis, feed provenance, shadow pl
   assert.equal(view.record.setups, 12);
   assert.equal(view.recent.length, 1);
   assert.equal(view.recent[0].r, 1.6);
+  // the shadow variant is listed next to amd_distribution (owner 2026-12-01), with its own plans and record
+  assert.deepEqual(Object.keys(view.variants), ["amd_distribution_15r"]);
+  assert.deepEqual(view.variants.amd_distribution_15r, { plans: { long: null, short: null }, record: { setups: 0, mean_r: null, fill_rate: null, target_rate: null } });
   assert.doesNotMatch(JSON.stringify(view.reading), /"extreme_price"|"acc_high"|"acc_low"|"draw_target"|"fvg_box"/);
   assert.ok(seenSql.every((s) => /^\s*SELECT\b/i.test(s)));
   assert.equal(store.puts.length, putsBefore);
@@ -100,7 +103,7 @@ test("AMD View (PR 4): handles cold D1 with missing tables gracefully", async ()
 test("AMD View (#732 review, P2): the analyzer gets the HTF bias and Lens B / GMI corroboration, so its pillar can score", async () => {
   const now = Date.parse("2026-12-01T12:00:00Z");
   const fresh = { at_ms: now - 60_000, facts: { sweep: { side: "sell", age_min: 6, vol_pctl: 92, reclaimed: true } } };
-  assert.deepEqual(amdInputsOf({ strategy: { direction: 1 }, liquidityState: fresh, m15Snapshot: { huds: { kinetic_engine: { fields: { fp_status: "ABSORPTION BID" } } } }, now }),
+  assert.deepEqual(amdInputsOf({ strategy: { direction: 1 }, liquidityState: fresh, m15Snapshot: { huds: { fabio_amt: { fields: { footprint_status: "ABSORPTION BID" } } } }, now }),
     { htfBias: "BULLISH", corroboration: { lens_b_sweep: true, gmi_absorption: true } });
   assert.deepEqual(amdInputsOf({ now }), { htfBias: "NEUTRAL", corroboration: { lens_b_sweep: false, gmi_absorption: false } }, "nothing stored: neutral, no corroboration");
   assert.equal(amdInputsOf({ strategy: { direction: -1 }, now }).htfBias, "BEARISH");
@@ -122,7 +125,7 @@ test("AMD View (#732 review, P2): the analyzer gets the HTF bias and Lens B / GM
     await store.put("market-data:v2:series:OANDA:XAUUSD|15m", JSON.stringify({ candles }));
     if (extra) {
       await store.put("liquidity:state:v1", JSON.stringify({ ...fresh, at_ms: at - 60_000 }));
-      await store.put("hud:15:latest", JSON.stringify({ huds: { kinetic_engine: { fields: { fp_status: "WALL" } } } }));
+      await store.put("hud:15:latest", JSON.stringify({ huds: { aegis_footprint: { fields: { footprint_status: "WALL" } } } }));
     }
     return readAmdView({ AMD_MODE: "record", DB: d1(), SIGNAL_CACHE: store }, { now: at, strategy: { price: 2653.6, atr_h1: 8, direction: extra ? 1 : 0 } });
   };
@@ -202,4 +205,51 @@ test("AMD view (#745 review): with the owner's lens B switch off the view reads 
   assert.equal((await run(true)).inputs.corroboration.lens_b_sweep, true);
   assert.equal((await run(false)).inputs.corroboration.lens_b_sweep, false, "switch off: no lens B corroboration");
   resetLensStateMemoForTests();
+});
+
+test("AMD inputs (#737): gmi_absorption reads real buildHudSnapshot fabio_amt/aegis_footprint fields, never dead kinetic_engine.fp_status", async () => {
+  const { buildHudSnapshot } = await import("../local-engines/producer/src/hud-snapshot.mjs");
+  const series = (count, minutes, endOpenMs) => {
+    const step = minutes * 60_000;
+    return Array.from({ length: count }, (_, i) => {
+      const openMs = endOpenMs - (count - 1 - i) * step;
+      const open = 3900 + Math.sin(i / 9) * 15 + i * 0.02;
+      const close = open + Math.sin(i / 3) * 3;
+      return { time: openMs / 1000, open_time: new Date(openMs).toISOString(), close_time: new Date(openMs + step).toISOString(), open, high: Math.max(open, close) + 1.5, low: Math.min(open, close) - 1.2, close, volume: 1000 + (i % 17) * 40 };
+    });
+  };
+  const last = Date.parse("2026-11-03T09:00:00Z");
+  const now = Date.parse("2026-11-03T10:03:00Z");
+  const bundle = {
+    timeframes: {
+      H1: { candles: series(400, 60, last) },
+      M15: { candles: series(400, 15, last + 45 * 60_000) },
+      M1: { candles: series(400, 1, last + 59 * 60_000) },
+      H4: { candles: series(360, 240, Date.parse("2026-11-03T04:00:00Z")) },
+      D1: { candles: series(360, 1440, Date.parse("2026-11-01T22:00:00Z")) },
+      W1: { candles: series(220, 10080, Date.parse("2026-10-25T21:00:00Z")) }
+    }
+  };
+  const realSnap = buildHudSnapshot(bundle, { chart: "M15", now });
+  assert.equal(realSnap.huds.kinetic_engine.fields.fp_status, undefined, "producer never writes kinetic_engine.fp_status");
+  assert.ok("footprint_status" in realSnap.huds.fabio_amt.fields);
+  assert.ok("footprint_status" in realSnap.huds.aegis_footprint.fields);
+
+  // Dead path alone must stay false
+  assert.equal(amdInputsOf({ m15Snapshot: { huds: { kinetic_engine: { fields: { fp_status: "ABSORPTION" } } } }, now }).corroboration.gmi_absorption, false);
+
+  // Real snapshot fields drive gmi_absorption when status indicates absorption/squeeze/wall
+  const withAbs = structuredClone(realSnap);
+  withAbs.huds.fabio_amt.fields.footprint_status = "ABSORPTION";
+  assert.equal(amdInputsOf({ m15Snapshot: withAbs, now }).corroboration.gmi_absorption, true);
+
+  const fallbackAegis = structuredClone(realSnap);
+  fallbackAegis.huds.fabio_amt.fields.footprint_status = null;
+  fallbackAegis.huds.aegis_footprint.fields.footprint_status = "SQUEEZE";
+  assert.equal(amdInputsOf({ m15Snapshot: fallbackAegis, now }).corroboration.gmi_absorption, true);
+
+  const quiet = structuredClone(realSnap);
+  quiet.huds.fabio_amt.fields.footprint_status = "NEUTRAL";
+  quiet.huds.aegis_footprint.fields.footprint_status = "NEUTRAL";
+  assert.equal(amdInputsOf({ m15Snapshot: quiet, now }).corroboration.gmi_absorption, false);
 });
