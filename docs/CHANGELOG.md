@@ -5,6 +5,7 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-01
+- feat(alerts): FB1, the feed bridge's own alerts (the orchestrator 2026-12-01, after the current-state check found the feed terminal disconnected from ~00:31Z for ~14 hours with no alert: the executor kept gold fresh, so `market_data_stale` stayed quiet, and `market_data_fallback` is off under MT5 primary). `feed_bridge_disconnected` (the 1m mark reads the executor and the feed's newest gold bar is over 30 minutes old while gold trades) and `macro_feed_stale` (an `mt5macro` base over 30 minutes old), both faults (`FAULT_ALERT_KINDS`, the Nexus deploy smoke's list), both to Telegram once on open and once on resolve; no server, login or account in the text.
 - fix(amd): two #731 review P2s, plus the study's cycle count.
   - **The AMD summary now reaches the Technical Analyst under `AMD_MODE` on.** `agentData("technical")` forwards `evidence.amd`, which the 15m room sets only when the mode is on. Before, it was stored on the evidence and never sent to the prompt.
   - **`AMD_MODE` off was already honoured on main, now pinned by a test.** The engine hands no AMD state (`amdState` null), so `amd_distribution` has no plan to record. The analyzeAmd fallback the review quoted is not in the merged code.
