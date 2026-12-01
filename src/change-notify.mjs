@@ -64,7 +64,10 @@ export const NOT_A_CHANGE = Object.freeze([
   // Recovery backoff (src/recovery-hold.mjs): a healthy state after a recovery, which re-arms the watchdog.
   "recovery_rearmed",
   // Wrong server name, the latch (src/server-check.mjs): logged in on the stored server once per connection version.
-  "server_seen"
+  "server_seen",
+  // Passive external/zero-SL broker sync observations (src/omega-broker.mjs, #734).
+  "sl_external_change",
+  "sl_missing"
 ]);
 
 /** The settings keys in words (anything else is shown by its own name). */

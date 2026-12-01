@@ -186,6 +186,67 @@ test("a stop or target change the terminal applied without a result line is reco
   assert.equal(e.DB.raw.prepare("SELECT status FROM omega_intents WHERE id = 'ms:77:x'").get().status, "expired", "the stop is not where the intent asked: not recorded");
 });
 
+test("modify_sltp whose result line never arrived reconciles when both sl and tp match (#734)", async () => {
+  const e = env();
+  await enable(e);
+  e.DB.raw.prepare("INSERT INTO omega_intents (id, kind, payload, status, created_ms, updated_ms) VALUES (?, 'modify_sltp', ?, 'expired', ?, ?)")
+    .run("pm:78:s:1", JSON.stringify({ id: "pm:78:s:1", kind: "modify_sltp", ticket: 78, sl: 4100.5, tp: 4115.0 }), NOW - 60_000, NOW - 1000);
+  e.DB.raw.prepare("INSERT INTO omega_intents (id, kind, payload, status, created_ms, updated_ms) VALUES (?, 'modify_sltp', ?, 'expired', ?, ?)")
+    .run("pm:79:s:1", JSON.stringify({ id: "pm:79:s:1", kind: "modify_sltp", ticket: 79, sl: 4100.5, tp: 4115.0 }), NOW - 60_000, NOW - 1000);
+  const positions = [
+    { ticket: 78, side: "BUY", volume: 0.01, open_price: 4100, sl: 4100.5, tp: 4115.0, intent_id: "open:10:B", source: "omega", magic: 920200, opened_ms: NOW - 120_000 },
+    { ticket: 79, side: "BUY", volume: 0.01, open_price: 4100, sl: 4100.5, tp: 4112.0, intent_id: "open:11:B", source: "omega", magic: 920200, opened_ms: NOW - 120_000 }
+  ];
+  await sync(e, { state: { ...STATE, positions } });
+  const row78 = e.DB.raw.prepare("SELECT status, result FROM omega_intents WHERE id = 'pm:78:s:1'").get();
+  assert.equal(row78.status, "done");
+  assert.equal(JSON.parse(row78.result).reconciled, true);
+  assert.equal(e.DB.raw.prepare("SELECT status FROM omega_intents WHERE id = 'pm:79:s:1'").get().status, "expired", "partial tp mismatch must not mark modify_sltp done");
+});
+
+test("bridgeSync audits unexpected external SL changes and zero-SL removal on Omega positions only (#734)", async () => {
+  const e = env();
+  await enable(e);
+  const pOmega = { ticket: 91, side: "BUY", volume: 0.01, open_price: 4100, sl: 4096, tp: 4112, intent_id: "open:91:B", source: "omega", magic: 920200, opened_ms: NOW - 120_000 };
+  const pManual = { ticket: 92, side: "BUY", volume: 0.01, open_price: 4100, sl: 4096, tp: 4112, source: "manual", magic: 0, opened_ms: NOW - 120_000 };
+  const pIntent = { ticket: 93, side: "BUY", volume: 0.01, open_price: 4100, sl: 4096, tp: 4112, intent_id: "open:93:B", source: "omega", magic: 920200, opened_ms: NOW - 120_000 };
+  await sync(e, { state: { ...STATE, positions: [pOmega, pManual, pIntent] } }, { now: NOW });
+
+  // Expected modify_sl for ticket 93 should NOT raise an external audit event
+  e.DB.raw.prepare("INSERT INTO omega_intents (id, kind, payload, status, result, created_ms, updated_ms) VALUES (?, 'modify_sl', ?, 'done', ?, ?, ?)")
+    .run("ms:93:be", JSON.stringify({ id: "ms:93:be", kind: "modify_sl", ticket: 93, sl: 4100 }), JSON.stringify({ ok: true, ticket: 93 }), NOW + 1000, NOW + 1000);
+
+  // Sync 2: external widening on 91 (4096 -> 4092), manual edit on 92, expected move on 93 (4096 -> 4100)
+  await sync(e, {
+    state: {
+      ...STATE,
+      received_ms: NOW + 2000,
+      positions: [
+        { ...pOmega, sl: 4092 },
+        { ...pManual, sl: 4090 },
+        { ...pIntent, sl: 4100 }
+      ]
+    }
+  }, { now: NOW + 2000 });
+
+  const extEvents = e.DB.raw.prepare("SELECT action, detail FROM omega_events WHERE action IN ('sl_external_change', 'sl_missing') ORDER BY id").all();
+  assert.equal(extEvents.length, 1);
+  assert.equal(extEvents[0].action, "sl_external_change");
+  assert.deepEqual(JSON.parse(extEvents[0].detail), { ticket: 91, side: "BUY", prev_sl: 4096, cur_sl: 4092, widened: true });
+
+  // Sync 3: Omega ticket 91 SL dropped to 0 externally -> emits sl_missing
+  await sync(e, {
+    state: {
+      ...STATE,
+      received_ms: NOW + 4000,
+      positions: [{ ...pOmega, sl: 0 }, { ...pManual, sl: 0 }, { ...pIntent, sl: 4100 }]
+    }
+  }, { now: NOW + 4000 });
+  const missingEvents = e.DB.raw.prepare("SELECT action, detail FROM omega_events WHERE action = 'sl_missing'").all();
+  assert.equal(missingEvents.length, 1);
+  assert.deepEqual(JSON.parse(missingEvents[0].detail), { ticket: 91, side: "BUY", prev_sl: 4092, cur_sl: 0, external: true });
+});
+
 test("a kill that failed is retried with the next attempt id, never the same id twice", async () => {
   const e = env();
   await e.SIGNAL_CACHE.put("ea:control", JSON.stringify({ mode: "killed", reason: "r", actor: "o", at: "2026-11-09T11:04:00.000Z" }));
