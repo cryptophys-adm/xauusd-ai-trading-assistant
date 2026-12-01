@@ -56,12 +56,13 @@ test("VAL1-1 the fixtures are the seed's answers over the real code on this bran
   let seed;
   try { seed = await seedAll(); } finally { console.log = log; }
   for (const [file, key] of Object.entries(FILES)) assert.deepEqual(F[key], JSON.parse(JSON.stringify(seed[key])), `${file}: regenerate with \`node test/support/nexus-val1-seed.mjs --write\``);
-  // What the findings rest on, as the code gives them: under FEED_PRIMARY mt5 the fallback read says active, with a cause.
-  for (const k of ["feedMt5", "feedMt5Executor", "feedTradingview"]) {
-    assert.equal(F[k].fallback.active, true, `${k}: since_sec is written in every case`);
-    assert.equal(F[k].fallback.cause.code, "quota");
-    assert.ok(F[k].fallback.cause.back_at, `${k}: a back_at from the TradingView quota`);
-  }
+  // What the findings rest on, as the code gives them: under FEED_PRIMARY mt5 the fallback read still says active (since_sec
+  // is written in every case); since #739 its cause is the feed bridge's (mt5_primary / mt5_executor, no back_at), and the
+  // TradingView path keeps the quota cause and its back_at.
+  for (const k of ["feedMt5", "feedMt5Executor", "feedTradingview"]) assert.equal(F[k].fallback.active, true, `${k}: since_sec is written in every case`);
+  assert.deepEqual([F.feedMt5.fallback.cause.code, F.feedMt5Executor.fallback.cause.code, F.feedTradingview.fallback.cause.code], ["mt5_primary", "mt5_executor", "quota"]);
+  assert.deepEqual([F.feedMt5.fallback.cause.back_at, F.feedMt5Executor.fallback.cause.back_at], [null, null]);
+  assert.ok(F.feedTradingview.fallback.cause.back_at, "a back_at from the TradingView quota");
   assert.deepEqual([F.feedMt5.engine.feed, F.feedMt5Executor.engine.feed, F.feedTradingview.engine.feed], ["mt5", "mt5_executor", "mt5_fallback"]);
   // The 10-year yield: the real lane has no mode and no US10Y|1D row; /api/correlations says the mode.
   assert.deepEqual(LANE.series.filter((s) => /US10Y/.test(s.series)).map((s) => s.series), ["TVC:US10Y|4h"]);
