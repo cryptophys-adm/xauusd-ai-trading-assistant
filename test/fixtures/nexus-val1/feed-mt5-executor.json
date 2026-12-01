@@ -1,0 +1,26 @@
+{
+  "fallback": {
+    "mode": "auto",
+    "mode_source": "default",
+    "set_at": null,
+    "set_by": null,
+    "reason": null,
+    "active": true,
+    "active_since": "2026-12-01T17:01:00.000Z",
+    "cause": {
+      "code": "mt5_executor",
+      "text": "the feed bridge is stale; the executor's broker serves the bars",
+      "back_at": null
+    },
+    "corpus": {
+      "source": "mt5:execbroker-live:XAUUSD.M",
+      "last_bar_close": "2026-12-01T18:59:00.000Z",
+      "age_s": 60
+    },
+    "events": [],
+    "can_control": true
+  },
+  "engine": {
+    "feed": "mt5_executor"
+  }
+}
