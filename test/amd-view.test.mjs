@@ -184,3 +184,22 @@ test("AMD engine path (#732 follow-up): the AMD pillar now scoring changes no gu
   assert.deepEqual(strip(scored), strip(unscored), "the same guards, plans, entries, stops and targets");
   assert.deepEqual(strip(scored), strip(off), "and the same as with AMD off");
 });
+
+test("AMD view (#745 review): with the owner's lens B switch off the view reads no lens B state, as the engine", async () => {
+  const { resetLensStateMemoForTests } = await import("../src/lens-policy.mjs");
+  const candles = buildDistributionSeries();
+  const at = Date.parse(candles.at(-1).close_time) + 1_000;
+  const fresh = { at_ms: at - 60_000, facts: { sweep: { side: "sell", age_min: 5, reclaimed: true } } };
+  const run = async (liquidityEnabled) => {
+    resetLensStateMemoForTests();
+    const store = kv(), db = d1();
+    db.raw.exec("CREATE TABLE omega_settings (id INTEGER PRIMARY KEY, settings TEXT)");
+    db.raw.prepare("INSERT INTO omega_settings VALUES (1, ?)").run(JSON.stringify({ liquidity_enabled: liquidityEnabled }));
+    await store.put("market-data:v2:series:OANDA:XAUUSD|15m", JSON.stringify({ candles }));
+    await store.put("liquidity:state:v1", JSON.stringify(fresh));
+    return readAmdView({ AMD_MODE: "record", DB: db, SIGNAL_CACHE: store }, { now: at, strategy: { price: 2653.6, atr_h1: 8, direction: "LONG" } });
+  };
+  assert.equal((await run(true)).inputs.corroboration.lens_b_sweep, true);
+  assert.equal((await run(false)).inputs.corroboration.lens_b_sweep, false, "switch off: no lens B corroboration");
+  resetLensStateMemoForTests();
+});
