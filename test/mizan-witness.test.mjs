@@ -16,8 +16,14 @@ import {
   mizanParityState,
   mizanCard,
   mizanFloorStep,
+  mizanNow,
+  mizanIdentityPinned,
+  MIZAN_PINNED_IDENTITY,
+  MIZAN_FLOOR_KEY,
+  MIZAN_POLICY_KEY,
   resetMizanStateMemoForTests
 } from "../src/mizan-witness.mjs";
+import { pullOmegaPolicy } from "../src/omega-policy.mjs";
 import { withMizanWitness, witnessCards, activeWitnessWeights } from "../src/decision-engine.mjs";
 import { groupCompareOptions, DEFAULT_POLICY, compareWithWebhooks } from "../src/parity-registry.mjs";
 import { ensureLensReadingsSchema, resetLensReadingsSchemaForTests } from "../src/lens-policy.mjs";
@@ -167,13 +173,13 @@ test("MZ1-2 policy bounds, parity.mizan_before_parity gate, and 24-match mismatc
   assert.equal(liveFacts["parity.mizan_before_parity"], true);
 
   // Active before parity when parity.mizan_before_parity === true and not frozen.
-  const kLive = mizanKnobs("scalp", { policy: stored, parityApproved: false, parityFrozen: false });
+  const kLive = mizanKnobs("scalp", { policy: stored, parityApproved: false, parityFrozen: false, identityPinned: true });
   assert.equal(kLive.weight, 0.03);
   assert.equal(kLive.active, true);
   assert.equal(kLive.weight_source, "aether_before_parity");
 
   // Mismatch freezes weight at 0 until 24 consecutive matches earn approval.
-  const kFrozen = mizanKnobs("scalp", { policy: stored, parityApproved: false, parityFrozen: true });
+  const kFrozen = mizanKnobs("scalp", { policy: stored, parityApproved: false, parityFrozen: true, identityPinned: true });
   assert.equal(kFrozen.weight, 0);
   assert.equal(kFrozen.active, false);
   assert.equal(kFrozen.weight_source, "parity_mismatch_freeze");
@@ -344,4 +350,110 @@ test("MZ1-6 POST /api/doctrine/owner-amendment enforces owner_only and forwards 
   assert.equal(rpcCalls[0].fact, "parity.mizan_before_parity");
   assert.equal(rpcCalls[0].value, true);
   assert.equal(rpcCalls[0].actor_sub, OWNER);
+});
+
+const SHA_A = "a".repeat(64);
+const SHA_B = "b".repeat(64);
+const mizanOverview = (version = "aether.canon.doctrine.v2", weight = 0.02) => ({
+  doctrine: {
+    version,
+    rules: [
+      { id: "mizan_witness", anchors: MIZAN_MODES.map((m) => ({ fact: `mizan.de_weight_${m}`, value: weight })) },
+      { id: "parity_trust_only", anchors: [{ fact: "parity.mizan_before_parity", value: true }] }
+    ]
+  }
+});
+
+test("MZ1-F1 the identity pin holds the weight at 0 for an unpinned or unknown Probe port, parity approval included", async () => {
+  assert.ok(MIZAN_PINNED_IDENTITY, "probe_mizan is pinned in the frozen identity table");
+  const pinned = { source_hash: MIZAN_PINNED_IDENTITY.source_hash, implementation_hash: MIZAN_PINNED_IDENTITY.implementation_hash };
+  assert.equal(mizanIdentityPinned(pinned), true);
+  assert.equal(mizanIdentityPinned({ ...pinned, source_hash: pinned.source_hash.toUpperCase() }), true);
+  assert.equal(mizanIdentityPinned({ ...pinned, implementation_hash: "0".repeat(64) }), false);
+  assert.equal(mizanIdentityPinned({ net_witness: 0.4, prior_edge: 0.3 }), false, "a reading without hashes is unpinned");
+  assert.equal(mizanIdentityPinned(null), false);
+
+  const policy = { values: { "mizan.de_weight_intraday": 0.02, "parity.mizan_before_parity": true }, doctrine_sha: SHA_A, pulled_at: new Date(CLOSE_MS).toISOString() };
+  // Before parity, the switch on, no mismatch: an unpinned port still gets 0.
+  const off = mizanKnobs("intraday", { policy, identityPinned: false });
+  assert.equal(off.weight, 0);
+  assert.equal(off.active, false);
+  assert.equal(off.weight_source, "identity_unpinned");
+  // Even a parity approval (a stale registry row) does not bypass the pin.
+  assert.equal(mizanKnobs("intraday", { policy, parityApproved: true, identityPinned: false }).weight, 0);
+  // Default (a caller that does not check the identity) is closed.
+  assert.equal(mizanKnobs("intraday", { policy }).weight, 0);
+  // Pinned: it votes as before.
+  const on = mizanKnobs("intraday", { policy, identityPinned: true });
+  assert.equal(on.weight, 0.02);
+  assert.equal(on.weight_source, "aether_before_parity");
+  assert.equal(on.identity_pinned, true);
+  // The floor still wins over everything.
+  assert.equal(mizanKnobs("intraday", { policy, floor: { at_ms: CLOSE_MS + 1, doctrine_sha: SHA_A }, identityPinned: true }).weight_source, "floor_rollback");
+
+  // The real producer's record is the pinned identity, and the stored reading carries its hashes (no prices).
+  const built = buildMizanProbeM15(sampleBundle(), { now: CLOSE_MS + 10_000 });
+  const buf = kv(), sig = kv();
+  const k = "OANDA:XAUUSD:15:1796126400000";
+  await buf.put(`localcalc-observed:${k}:probe_mizan`, JSON.stringify({ ...built.record, candle_key: k }));
+  await reconcileMizanProbeParity({ WEBHOOK_BUFFER: buf, SIGNAL_CACHE: sig }, k, { now: CLOSE_MS });
+  const reading = await mizanNow({ SIGNAL_CACHE: sig }, { now: 1796126400000 + 15 * 60_000 + 60_000 });
+  assert.ok(reading, "the reading is stored without any webhook");
+  assert.equal(mizanIdentityPinned(reading), true, "the shipped Probe port matches its pinned identity");
+  assert.deepEqual(Object.keys(reading).sort(), ["candle_key", "candle_time", "close_ms", "close_time", "computed_at", "implementation_hash", "net_witness", "prior_edge", "source_hash", "stale"].sort());
+});
+
+test("MZ1-F2 the floor is anchored to Aether's effective doctrine sha: same sha holds, a newer sha lifts, a legacy floor re-anchors", async () => {
+  resetMizanStateMemoForTests();
+  const store = kv();
+  const env = { SIGNAL_CACHE: store };
+  // The effective sha wins over the overview's fixed doctrine.version.
+  const p1 = await storeMizanPolicy(env, mizanOverview(), { now: CLOSE_MS, doctrineSha: SHA_A });
+  assert.equal(p1.doctrine_sha, SHA_A);
+
+  // A floor trips under SHA_A.
+  await store.put(MIZAN_FLOOR_KEY, JSON.stringify({ at_ms: CLOSE_MS + 1000, doctrine_sha: SHA_A, score: 0.3, n: 40 }));
+  resetMizanStateMemoForTests();
+  // Hourly pulls with the same sha (and the same fixed version string) keep it.
+  await storeMizanPolicy(env, mizanOverview(), { now: CLOSE_MS + 3_600_000, doctrineSha: SHA_A });
+  assert.equal((await mizanDoctrineFacts(env, { now: CLOSE_MS + 3_600_001 }))["mizan.de_weight_intraday"], 0, "same doctrine: the floor holds");
+  // An executed amendment moves the effective sha (the version string does not move): the floor lifts.
+  await storeMizanPolicy(env, mizanOverview(), { now: CLOSE_MS + 7_200_000, doctrineSha: SHA_B });
+  assert.equal((await mizanDoctrineFacts(env, { now: CLOSE_MS + 7_200_001 }))["mizan.de_weight_intraday"], 0.02, "a newer doctrine lifts it");
+
+  // A floor recorded before this fix (the fixed version string) re-anchors to the effective sha and keeps holding.
+  resetMizanStateMemoForTests();
+  const legacy = kv();
+  const envL = { SIGNAL_CACHE: legacy };
+  await legacy.put(MIZAN_POLICY_KEY, JSON.stringify({ values: { "mizan.de_weight_intraday": 0.02 }, doctrine_sha: "aether.canon.doctrine.v2", pulled_at: new Date(CLOSE_MS).toISOString() }));
+  await legacy.put(MIZAN_FLOOR_KEY, JSON.stringify({ at_ms: CLOSE_MS + 1000, doctrine_sha: "aether.canon.doctrine.v2", score: 0.3, n: 40 }));
+  await storeMizanPolicy(envL, mizanOverview(), { now: CLOSE_MS + 3_600_000, doctrineSha: SHA_A });
+  const reanchored = JSON.parse(await legacy.get(MIZAN_FLOOR_KEY));
+  assert.equal(reanchored.doctrine_sha, SHA_A);
+  assert.equal(reanchored.reanchored_from, "aether.canon.doctrine.v2");
+  assert.equal(reanchored.at_ms, CLOSE_MS + 1000);
+  assert.equal((await mizanDoctrineFacts(envL, { now: CLOSE_MS + 3_600_001 }))["mizan.de_weight_intraday"], 0, "not lifted by the switch to the effective sha");
+  await storeMizanPolicy(envL, mizanOverview(), { now: CLOSE_MS + 7_200_000, doctrineSha: SHA_B });
+  assert.equal((await mizanDoctrineFacts(envL, { now: CLOSE_MS + 7_200_001 }))["mizan.de_weight_intraday"], 0.02);
+
+  // A floor written with no sha at all (no policy yet) also re-anchors instead of lifting at the first pull.
+  resetMizanStateMemoForTests();
+  const none = kv();
+  await none.put(MIZAN_FLOOR_KEY, JSON.stringify({ at_ms: CLOSE_MS - 1000, doctrine_sha: null, score: 0.3, n: 40 }));
+  await storeMizanPolicy({ SIGNAL_CACHE: none }, mizanOverview(), { now: CLOSE_MS, doctrineSha: SHA_A });
+  assert.equal((await mizanDoctrineFacts({ SIGNAL_CACHE: none }, { now: CLOSE_MS + 1 }))["mizan.de_weight_intraday"], 0);
+});
+
+test("MZ1-F2b the hourly pull passes the pack's effective sha to the Mizan policy", async () => {
+  resetMizanStateMemoForTests();
+  const store = kv();
+  const env = {
+    SIGNAL_CACHE: store,
+    AETHER: { async omegaPolicy() { return { version: "aether.omega-policy.v1", doctrine_sha: SHA_A, values: { risk_pct: 0.5 } }; } },
+    AETHER_READER: { async overview() { return mizanOverview(); } }
+  };
+  const r = await pullOmegaPolicy(env, { now: CLOSE_MS });
+  assert.equal(r.status, "pulled");
+  const policy = JSON.parse(await store.get(MIZAN_POLICY_KEY));
+  assert.equal(policy.doctrine_sha, SHA_A, "not the overview's fixed doctrine.version");
 });

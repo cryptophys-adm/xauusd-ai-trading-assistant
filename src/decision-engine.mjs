@@ -75,7 +75,7 @@ import { readArmState, strategyArmMode } from "./strategy-arm.mjs";
 import { publishToPlatform } from "./platform-reports.mjs";
 import { positioningCard, positioningNow, POSITIONING_PROMPT } from "./positioning-lens.mjs";
 import { lensKnobs, readLensState } from "./lens-policy.mjs";
-import { mizanCard, mizanNow, mizanKnobs, readMizanState, mizanParityState, recordMizanReading, MIZAN_PROMPT } from "./mizan-witness.mjs";
+import { mizanCard, mizanNow, mizanKnobs, readMizanState, mizanParityState, mizanIdentityPinned, recordMizanReading, MIZAN_PROMPT } from "./mizan-witness.mjs";
 import { readLiquidityState, sweepFor, LIQUIDITY_STATE_FRESH_MS, SWEEP_WITH_MAX_AGE_MIN } from "./liquidity-lens.mjs";
 import { RANGE_GATED_AGENTS, isRanging } from "./htf-cells.mjs";
 import { modeShadowEvidence, writeShadowPlans } from "./mode-shadow.mjs";
@@ -1864,8 +1864,10 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
       try {
         const mState = await readMizanState(env, { now });
         const parity = await mizanParityState(env.DB);
-        const mk = mizanKnobs(env.TRADING_MODE, { policy: mState.policy, floor: mState.floor, parityApproved: parity.approved, parityFrozen: parity.frozen });
-        data.mizan = { knobs: mk, reading: mk.active ? await mizanNow(env, { now }) : null };
+        // F1 (aether review of #715): the identity pin is the check that runs (the parity group cannot compare since S3).
+        const reading = await mizanNow(env, { now });
+        const mk = mizanKnobs(env.TRADING_MODE, { policy: mState.policy, floor: mState.floor, parityApproved: parity.approved, parityFrozen: parity.frozen, identityPinned: mizanIdentityPinned(reading) });
+        data.mizan = { knobs: mk, reading: mk.active ? reading : null };
       } catch { data.mizan = null; }
     }
     let witnessWeights = null;
