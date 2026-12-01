@@ -282,21 +282,96 @@ export async function reconcileModifies(db, executor, now) {
   if (!positions.length) return 0;
   let rows = [];
   try {
-    rows = (await db.prepare("SELECT id, kind, payload FROM omega_intents WHERE kind IN ('modify_sl', 'modify_tp') AND result IS NULL AND status IN ('pending', 'sent', 'expired') AND created_ms > ? LIMIT 50").bind(now - 86_400_000).all()).results ?? [];
+    rows = (await db.prepare("SELECT id, kind, payload FROM omega_intents WHERE kind IN ('modify_sl', 'modify_tp', 'modify_sltp') AND result IS NULL AND status IN ('pending', 'sent', 'expired') AND created_ms > ? LIMIT 50").bind(now - 86_400_000).all()).results ?? [];
   } catch { return 0; }
   const tol = (Number(executor?.symbol?.point) > 0 ? Number(executor.symbol.point) : 0.01) / 2 + 1e-9;
+  const near = (want, have) => Number.isFinite(want) && Number.isFinite(have) && Math.abs(want - have) <= tol;
   let n = 0;
   for (const row of rows) {
     const it = parse(row.payload, {});
     const pos = positions.find((p) => Number(p.ticket) === Number(it.ticket));
     if (!pos) continue;
-    const want = row.kind === "modify_sl" ? Number(it.sl) : Number(it.tp), have = row.kind === "modify_sl" ? Number(pos.sl) : Number(pos.tp);
-    if (!Number.isFinite(want) || !Number.isFinite(have) || Math.abs(want - have) > tol) continue;
+    const haveSl = Number.isFinite(Number(pos.sl)) ? Number(pos.sl) : 0;
+    const haveTp = Number.isFinite(Number(pos.tp)) ? Number(pos.tp) : 0;
+    let matched = false;
+    if (row.kind === "modify_sl") {
+      matched = near(Number(it.sl), Number(pos.sl));
+    } else if (row.kind === "modify_tp") {
+      matched = near(Number(it.tp), Number(pos.tp));
+    } else if (row.kind === "modify_sltp") {
+      const hasSl = it.sl !== undefined && it.sl !== null && Number.isFinite(Number(it.sl));
+      const hasTp = it.tp !== undefined && it.tp !== null && Number.isFinite(Number(it.tp));
+      matched = (hasSl || hasTp) && (!hasSl || near(Number(it.sl), haveSl)) && (!hasTp || near(Number(it.tp), haveTp));
+    }
+    if (!matched) continue;
     const res = await db.prepare("UPDATE omega_intents SET status = 'done', result = ?, updated_ms = ? WHERE id = ? AND result IS NULL")
       .bind(JSON.stringify({ ok: true, ticket: Number(pos.ticket), error: null, executed_ms: null, fill_price: null, slippage_pts: null, latency_ms: null, reconciled: true }), now, row.id).run();
     if (Number(res?.meta?.changes ?? 1) > 0) { n += 1; await event(db, now, "bridge", "intent_reconciled", { id: row.id, ticket: Number(pos.ticket) }); }
   }
   return n;
+}
+
+/**
+ * Audit-only (#734): detects unexpected SL changes or zero-SL drops on Omega-owned / delegated positions between
+ * the previous and current bridge snapshots when no recent Omega modify_sl/modify_sltp intent explains the new level.
+ * Never throws or alters intents.
+ */
+export async function detectExternalSlChanges(db, prevExecutor, executor, now) {
+  try {
+    const prevPositions = Array.isArray(prevExecutor?.positions) ? prevExecutor.positions : [];
+    const curPositions = Array.isArray(executor?.positions) ? executor.positions : [];
+    if (!prevPositions.length || !curPositions.length) return 0;
+    if (prevExecutor?.account_ref && executor?.account_ref && prevExecutor.account_ref !== executor.account_ref) return 0;
+
+    const prevByTicket = new Map();
+    for (const p of prevPositions) {
+      const t = Number(p?.ticket);
+      if (t > 0) prevByTicket.set(t, p);
+    }
+    const tol = (Number(executor?.symbol?.point) > 0 ? Number(executor.symbol.point) : 0.01) / 2 + 1e-9;
+    const isDirectOmega = (p) => Boolean(p) && (
+      p.delegated === true || p.source === "omega" || p.magic === 920200
+      || (typeof p.intent_id === "string" && (p.intent_id.startsWith("open:") || isReentryId(p.intent_id)))
+    );
+    let delegatedSet = null;
+    const changed = [];
+    for (const pos of curPositions) {
+      const ticket = Number(pos?.ticket);
+      const prevPos = prevByTicket.get(ticket);
+      if (!ticket || !prevPos) continue;
+      if (!isDirectOmega(pos)) {
+        if (!delegatedSet) delegatedSet = new Set((await readDelegations(db)).tickets);
+        if (!delegatedSet.has(ticket)) continue;
+      }
+      const prevSl = Number.isFinite(Number(prevPos.sl)) ? Number(prevPos.sl) : 0;
+      const curSl = Number.isFinite(Number(pos.sl)) ? Number(pos.sl) : 0;
+      if (Math.abs(curSl - prevSl) <= tol) continue;
+      changed.push({ pos, ticket, prevSl, curSl });
+    }
+    if (!changed.length) return 0;
+
+    const recentRows = (await db.prepare(
+      "SELECT payload FROM omega_intents WHERE kind IN ('modify_sl', 'modify_sltp') AND status IN ('done', 'sent', 'pending') AND updated_ms >= ? LIMIT 50"
+    ).bind(now - 600_000).all()).results ?? [];
+    const recentPayloads = recentRows.map((r) => parse(r.payload, {})).filter(Boolean);
+
+    let logged = 0;
+    for (const { pos, ticket, prevSl, curSl } of changed) {
+      const explained = recentPayloads.some((it) => Number(it.ticket) === ticket && it.sl != null && Number.isFinite(Number(it.sl)) && Math.abs(Number(it.sl) - curSl) <= tol);
+      if (explained) continue;
+      if (curSl <= 0 && prevSl > 0) {
+        await event(db, now, "bridge", "sl_missing", { ticket, side: pos.side ?? null, prev_sl: prevSl, cur_sl: 0, external: true });
+      } else {
+        const buy = String(pos.side || "").toUpperCase() === "BUY";
+        const widened = prevSl > 0 && curSl > 0 ? (buy ? curSl < prevSl : curSl > prevSl) : false;
+        await event(db, now, "bridge", "sl_external_change", { ticket, side: pos.side ?? null, prev_sl: prevSl, cur_sl: curSl, widened });
+      }
+      logged += 1;
+    }
+    return logged;
+  } catch {
+    return 0;
+  }
 }
 
 /**
@@ -1250,6 +1325,7 @@ export async function bridgeSync(env, { state, results, publicKey, kid, bridgeVe
     }
   }
   await reconcileFilledOpens(env, db, executor, now);
+  await detectExternalSlChanges(db, parse(prev?.state), executor, now);
   // Every Omega (or delegated) position that left the book, the broker's take-profit and stop included, is said once
   // with its reason, entry, exit and result (owner 2026-11-19; src/position-exit.mjs). After the results above, so an
   // Omega close answered in this same sync gives its reason.
