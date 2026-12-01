@@ -16,7 +16,8 @@ import { roleModels } from "./model-call.mjs";
 import { HUD_NAMES, hudAgentsIn } from "./hud-reading.mjs";
 import { HUD_PLATFORM_IDS } from "./platform-reports.mjs";
 import { MANIFESTS } from "./indicator-manifests.mjs";
-import { STRATEGY_AGENTS, agentStatuses, strategyAgentsMode } from "./strategy-agents.mjs";
+import { STRATEGY_AGENTS, AGENT_BREAKER, agentStatuses, strategyAgentsMode, suspendedAgents } from "./strategy-agents.mjs";
+import { readPlanLearning } from "./plan-learning.mjs";
 
 export const INVENTORY_SCHEMA = "xauusd-agents-inventory.v1";
 export const AI_LOGIC_SCHEMA = "xauusd-ai-logic.v1";
@@ -91,9 +92,17 @@ export function agentRoster(env = {}) {
   });
 }
 
-/** Pure: non-additive summary of the three distinct agent layers (room seats, indicator manifests, strategy agents). */
-export function inventoryLayers(env = {}, { roomSeatCount = null } = {}) {
-  const statuses = agentStatuses(env);
+/**
+ * Pure: non-additive summary of the three distinct agent layers (room seats, indicator manifests, strategy agents).
+ * `records` are the plan learner's agent records (readPlanLearning(env).agents), as the decision path passes them: with
+ * them a strategy agent's status is its runtime one, so a live-by-config agent the breaker holds (at least
+ * AGENT_BREAKER.min_setups resolved setups, negative mean R) reads "shadow" with `suspended` saying why (#718 review).
+ * Without them (null: the KV unreadable or never written) the status is the switches' and `breaker.read` says so.
+ */
+export function inventoryLayers(env = {}, { roomSeatCount = null, records = null } = {}) {
+  const statuses = agentStatuses(env, { records });
+  const configured = agentStatuses(env);
+  const held = new Map(suspendedAgents(records).map((x) => [x.id, x]));
   const manifests = MANIFESTS.map((x) => ({
     id: x.id,
     name: x.name,
@@ -107,20 +116,30 @@ export function inventoryLayers(env = {}, { roomSeatCount = null } = {}) {
     id: a.id,
     label: a.label,
     version: a.version,
-    status: statuses[a.id] ?? "shadow"
+    status: statuses[a.id] ?? "shadow",
+    ...(configured[a.id] === "live" && held.has(a.id)
+      ? { suspended: { by: "breaker", configured: "live", setups: held.get(a.id).setups, mean_r: held.get(a.id).mean_r } }
+      : {})
   }));
+  const suspended = strategyAgents.filter((a) => a.suspended).length;
   return {
     note: "These layers are distinct and non-additive (room seats, indicator/desk manifests, and deterministic strategy agents).",
     room_seats: { count: roomSeatCount ?? agentRoster(env).length },
     manifests: { count: manifests.length, active: manifests.length - dismantled, dismantled, items: manifests },
-    strategy_agents: { count: strategyAgents.length, mode: strategyAgentsMode(env), items: strategyAgents }
+    strategy_agents: {
+      count: strategyAgents.length, mode: strategyAgentsMode(env),
+      breaker: { min_setups: AGENT_BREAKER.min_setups, read: Array.isArray(records), suspended },
+      items: strategyAgents
+    }
   };
 }
 
 /** The inventory: the roster plus each agent's last message and 7-day count (one indexed read). */
 export async function agentInventory(env, { now = Date.now() } = {}) {
   const roster = agentRoster(env);
-  const layers = inventoryLayers(env, { roomSeatCount: roster.length });
+  let records = null;
+  try { records = (await readPlanLearning(env))?.agents ?? null; } catch { records = null; }
+  const layers = inventoryLayers(env, { roomSeatCount: roster.length, records });
   const since = new Date(now - DORMANT_AFTER_DAYS * DAY_MS).toISOString();
   let seen = new Map(), lastAny = new Map(), error = null;
   try {
