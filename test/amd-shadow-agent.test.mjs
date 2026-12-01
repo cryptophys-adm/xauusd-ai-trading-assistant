@@ -94,3 +94,27 @@ test("the AMD summary reaches the Technical Analyst only when the room has one (
   const room = readFileSync(new URL("../src/war-room.mjs", import.meta.url), "utf8");
   assert.match(room, /if \(amdMode\(env\) === "on"\) \{[\s\S]{0,200}evidence\.amd = amd;/, "evidence.amd is set only under AMD_MODE on");
 });
+
+test("amd_distribution_15r (owner 2026-12-01): amd_distribution's plan only when the draw target is at least 1.5R; shadow under wrangler config", () => {
+  const wranglerRaw = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
+  const live = wranglerRaw.match(/"STRATEGY_AGENTS_LIVE"\s*:\s*"([^"]*)"/)[1];
+  const statuses = agentStatuses({ STRATEGY_AGENTS_LIVE: live, STRATEGY_AGENTS_MODE: "on" });
+  assert.equal(statuses.amd_distribution_15r, "shadow", "recorded, never picked");
+  const base = STRATEGY_AGENTS.find((a) => a.id === "amd_distribution"), v = STRATEGY_AGENTS.find((a) => a.id === "amd_distribution_15r");
+  const accBars = buildAccumulationBars(40, 2650);
+  const distBars = [...accBars, bar(40, 2649.0, 2649.2, 2645.5, 2648.8), bar(41, 2649.0, 2653.0, 2649.0, 2652.8), bar(42, 2652.8, 2654.0, 2650.5, 2653.6)];
+  const amd = analyzeAmd(distBars, { atr15: 4.0, atr1h: 8.0, htfBias: "BULLISH", corroboration: { gmi_absorption: true } });
+  const ctxFor = (draw) => agentContext({ strategy: { price: 2651.0, atr_h1: 8.0, key_levels: { zones: [{ low: 2670, high: 2674, label: "R2", major: true }] } }, bars: distBars, amd: { ...amd, distribution: { ...amd.distribution, draw_target: draw } } });
+  const p = (agent, ctx) => agent.plan(1, ctx);
+  // a far draw target: the same plan as amd_distribution, under its own id
+  const far = ctxFor(2700), bp = p(base, far), vp = p(v, far);
+  assert.ok(bp && vp);
+  assert.deepEqual([vp.entry, vp.stop, vp.tp1], [bp.entry, bp.stop, bp.tp1]);
+  assert.ok((2700 - vp.entry) >= 1.5 * Math.abs(vp.entry - vp.stop));
+  // a draw target between 1R and 1.5R: amd_distribution plans, the variant does not
+  const risk = Math.abs(bp.entry - bp.stop);
+  const mid = ctxFor(bp.entry + 1.2 * risk);
+  assert.ok(p(base, mid), "amd_distribution still plans at 1.2R");
+  assert.equal(p(v, mid), null, "the variant needs 1.5R");
+  assert.equal(p(v, ctxFor(null)), null, "no draw target: no plan");
+});

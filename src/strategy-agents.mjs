@@ -45,7 +45,7 @@ export const AGENT_RULES = Object.freeze({
   // Track A PR 7: the London and New York opening ranges (src/opening-range.mjs), three 15m bars each.
   orb: Object.freeze({ range_bars: 3, min_width_atr: 0.25, max_width_atr: 3.5 }),
   // #707 PR 3: intraday ICT/SMC AMD shadow agent thresholds.
-  amd: Object.freeze({ min_score: 0.55, retest_atr: 0.25 })
+  amd: Object.freeze({ min_score: 0.55, retest_atr: 0.25, shadow_min_draw_r: 1.5 })
 });
 
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
@@ -486,7 +486,26 @@ const amdDistribution = Object.freeze({
   }
 });
 
-export const STRATEGY_AGENTS = Object.freeze([zonePullback, sweepReversal, breakoutRetest, rangeFade, ...PATTERN_AGENTS, patternInside, orbBreakout, amdDistribution]);
+/**
+ * amd_distribution's plan, taken only when the AMD draw target lies at least `AGENT_RULES.amd.shadow_min_draw_r` (1.5)
+ * times the plan's risk from its entry; else no plan (owner 2026-12-01: "setuju, buat varian shadow AMD leg B ≥1.5R",
+ * after the AMD legs study: on the stored M15 series only this cut kept a positive mean in both IS and OOS, on 12
+ * trades). A shadow agent: it is not in STRATEGY_AGENTS_LIVE, so its plans are recorded (strategy_plans, plan_setups)
+ * to gather live samples and are never picked.
+ */
+const amdDistribution15r = Object.freeze({
+  id: "amd_distribution_15r", version: 1, label: "AMD distribution (draw target ≥1.5R)",
+  fits: "The AMD distribution plan, only when the opposing accumulation liquidity it targets is at least 1.5 times the risk away.",
+  plan(dir, ctx) {
+    const p = amdDistribution.plan.call(this, dir, ctx);
+    if (!p) return null;
+    const draw = ctx.amd?.distribution?.draw_target, risk = Math.abs(p.entry - p.stop);
+    if (!isNum(draw) || !(risk > 0) || dir * (draw - p.entry) < AGENT_RULES.amd.shadow_min_draw_r * risk) return null;
+    return p;
+  }
+});
+
+export const STRATEGY_AGENTS = Object.freeze([zonePullback, sweepReversal, breakoutRetest, rangeFade, ...PATTERN_AGENTS, patternInside, orbBreakout, amdDistribution, amdDistribution15r]);
 export const AGENT_IDS = Object.freeze(STRATEGY_AGENTS.map((a) => a.id));
 /**
  * Z2b's TP2 helper (src/zone-types.mjs zoneAim, tp_typed): the agents whose targets come from the key levels

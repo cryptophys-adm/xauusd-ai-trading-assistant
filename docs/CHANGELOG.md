@@ -5,6 +5,13 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-01
+- feat(agents): `amd_distribution_15r`, a shadow AMD agent (owner 2026-12-01: "setuju, buat varian shadow AMD leg B ≥1.5R").
+  - It takes `amd_distribution`'s plan only when the AMD draw target is at least `AGENT_RULES.amd.shadow_min_draw_r` (1.5) times the plan's risk from its entry. Otherwise it has no plan.
+  - It is not in `STRATEGY_AGENTS_LIVE`, so it is shadow: its plans are recorded (`strategy_plans`, `plan_setups`) to gather live samples and are never picked.
+  - **Why:** in the AMD legs study on the stored M15 series (2000 bars, AMD_DEFAULTS, net of costs), leg B with a draw target ≥1.5R was the only cut with a positive mean in both IS and OOS (+0.17R on 12 trades). Leg A (the sweep entry) and a market entry at the MSS close both lost.
+  - `amd_distribution` is unchanged.
+  - No `wrangler.jsonc` change. ENGINE hashes unchanged (`strategy-agents.mjs` is outside `ENGINE_CODE`).
+  - Tests: `test/amd-shadow-agent.test.mjs`; the registry snapshots and the ORB Nexus fixtures updated.
 - fix(quant): the P2 findings of the reviews of #720, #721, #722, #723 and #725 on the offline research tools. Each has a test that fails on the old code. Offline only, except #722, which changes recorded AMD readings (AMD_MODE `record`).
   - **#720, `src/quant-dataset.mjs` and `src/quant-cost-model.mjs`:**
     - (1) A bar is settled at its own `close_time`, not at open + timeframe.
