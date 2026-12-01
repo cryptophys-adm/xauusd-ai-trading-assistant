@@ -68,7 +68,7 @@ import { roomBreakoutWaiveOf, roomWaiverFor, resolveRoomBreakoutWaive, loadRoomC
 import { freshPatternModeOf, resolveFreshPatternMode, freshPlansRecord } from "./fresh-pattern.mjs";
 import { aroundSet, zoneAheadMode, zoneAheadChecks, zoneAheadCheck, zonePlanPasses, zoneAimMode, zoneAimHeld, zoneFactorOf, zoneAheadSd } from "./zone-types.mjs";
 import { sessionRangeReading, orbMode } from "./opening-range.mjs";
-import { analyzeAmd, amdReading, amdMode } from "./amd-analyzer.mjs";
+import { analyzeAmd, amdReading, amdMode, amdBiasFromStrategyDirection } from "./amd-analyzer.mjs";
 import { freshPatternPlans, withFreshPlans, agentStatuses, agentContext, agentPlans, agentCatalog, agentsConsensus, priceActionReading, suspendedPatterns, slimPlan, AGENT_IDS, DEFAULT_AGENT, strategyExecutionEnabled, agentConfidences, keyLevelTargets } from "./strategy-agents.mjs";
 import { readPlanLearning, contextOf } from "./plan-learning.mjs";
 import { readArmState, strategyArmMode } from "./strategy-arm.mjs";
@@ -1289,7 +1289,7 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
         try {
           return analyzeAmd(inputs.amdBars ?? inputs.m15Bars ?? [], {
             atr1h: strategy?.atr_h1 ?? null,
-            htfBias: strategy?.direction > 0 ? "BULLISH" : strategy?.direction < 0 ? "BEARISH" : "NEUTRAL",
+            htfBias: amdBiasFromStrategyDirection(strategy?.direction),
             corroboration: {
               lens_b_sweep: Boolean(loaded?.liquidity?.sweeps?.length),
               gmi_absorption: /ABSORPTION|SQUEEZE|WALL/i.test(String(inputs?.m15Snapshot?.huds?.kinetic_engine?.fields?.fp_status ?? ""))
