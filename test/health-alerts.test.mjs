@@ -328,7 +328,7 @@ test("TX-fix1: calendar_value_missing reads the event's own series: Core PCE's v
 
 test("TX-fix1: each served alert carries its severity: fault for a stopped room, a fail-closed Omega, an unverified symbol or stopped market data, late otherwise", async () => {
   const { alertSeverity, FAULT_ALERT_KINDS } = await import("../src/health-alerts.mjs");
-  assert.deepEqual([...FAULT_ALERT_KINDS].sort(), ["limit_fail_closed", "market_data_stale", "omega_symbol", "war_room_stale"]);
+  assert.deepEqual([...FAULT_ALERT_KINDS].sort(), ["feed_bridge_disconnected", "limit_fail_closed", "macro_feed_stale", "market_data_stale", "omega_symbol", "war_room_stale"]);
   assert.equal(alertSeverity("market_data_stale"), "fault");
   assert.equal(alertSeverity("limit_fail_closed"), "fault");
   for (const k of ["usdt_series_stale", "calendar_value_missing", "calendar_value_mismatch", "market_data_fallback", "dxy_anchor_stale", "anything_new", null]) assert.equal(alertSeverity(k), "late", String(k));
@@ -346,4 +346,60 @@ test("TV-exit #9: calendar_value_mismatch for an official first print that disag
   assert.equal(out[0].one_shot, true);
   assert.doesNotMatch(out[0].subject, /64000|119000/, "no value in the subject");
   assert.deepEqual(await calendarMismatchIssues(e, Date.parse("2026-12-06T15:00:00Z")), [], "older than a day");
+});
+
+test("FB1: feed_bridge_disconnected and macro_feed_stale (faults) while gold trades; quiet when the feed serves, when fresh, and on a closed market", async () => {
+  const { feedBridgeIssues, FEED_BRIDGE_STALE_MS, alertSeverity } = await import("../src/health-alerts.mjs");
+  const now = Date.parse("2026-12-01T14:50:00Z");
+  const M = 60_000;
+  const make = ({ feed = false, primary = "mt5", feedLast = now - 14 * H, macroLast = now - 14 * H, connected = 0 } = {}) => {
+    const e = env({ SIGNAL_CACHE: kv({ "market-data:v2:series:OANDA:XAUUSD|1m": JSON.stringify({ fallback: { since_sec: (now - 40 * H) / 1000, primary, feed } }) }) });
+    const db = e.DB.raw;
+    db.exec("CREATE TABLE corpus_sources (source TEXT, last_minute_ms INTEGER, updated_ms INTEGER)");
+    db.exec("CREATE TABLE corpus_feeds (source TEXT, bridge_id TEXT, updated_ms INTEGER)");
+    db.exec("CREATE TABLE omega_feed_bridges (bridge_id TEXT, role TEXT, state TEXT, synced_ms INTEGER)");
+    const ins = db.prepare("INSERT INTO corpus_sources VALUES (?, ?, ?)");
+    ins.run("mt5:feed-server:XAUUSD", feedLast, now - M);
+    ins.run("mt5:exec-server:XAUUSD.m", now - 2 * M, now - M);
+    for (const b of ["EURUSD", "USOIL", "XAGUSD"]) ins.run(`mt5macro:feed-server:${b}`, b === "EURUSD" ? now - 2 * M : macroLast, now - M);
+    ins.run("mt5macro:old-server:USDJPY", now - 30 * 24 * H, now - 30 * 24 * H); // retired: not seen for 7 days
+    db.prepare("INSERT INTO corpus_feeds VALUES (?, ?, ?)").run("mt5:feed-server:XAUUSD", "oanda", now - M);
+    db.prepare("INSERT INTO omega_feed_bridges VALUES (?, ?, ?, ?)").run("oanda", "feed", JSON.stringify({ connected }), now - M);
+    return e;
+  };
+  const down = await feedBridgeIssues(make(), now);
+  assert.deepEqual(down.map((a) => a.kind), ["feed_bridge_disconnected", "macro_feed_stale"]);
+  const [fb, macro] = down;
+  assert.match(fb.subject, /^Feed bridge disconnected: its last gold bar closed 2026-12-01 00:51 UTC and its terminal reports no broker connection\. The executor's broker serves/);
+  assert.deepEqual([fb.detail.terminal_connected, fb.detail.serving], [false, "mt5_executor"]);
+  assert.match(macro.subject, /^Macro feed stale: 2 of 3 MT5 macro symbols \(USOIL, XAGUSD\) have no bar for over 30 minutes/);
+  assert.deepEqual(macro.detail.stale.map((x) => x.base), ["USOIL", "XAGUSD"]);
+  for (const a of down) {
+    assert.equal(alertSeverity(a.kind), "fault");
+    assert.doesNotMatch(a.subject + JSON.stringify(a.detail), /server|login|acct_|\d{4}\.\d/i, "no server, login, account or price");
+  }
+  // The feed serves (mark feed true): no disconnected alert, even with an old feed source row.
+  assert.deepEqual((await feedBridgeIssues(make({ feed: true, macroLast: now - 2 * M }), now)).map((a) => a.kind), []);
+  // Just under the threshold: quiet.
+  assert.deepEqual((await feedBridgeIssues(make({ feedLast: now - FEED_BRIDGE_STALE_MS + 2 * M, macroLast: now - FEED_BRIDGE_STALE_MS + 2 * M }), now)).map((a) => a.kind), []);
+  // Not under MT5 primary: the disconnected alert does not apply (the macro check still does).
+  assert.deepEqual((await feedBridgeIssues(make({ primary: null }), now)).map((a) => a.kind), ["macro_feed_stale"]);
+  // A closed market (Saturday) and the first 30 minutes after the reopen: quiet.
+  assert.deepEqual(await feedBridgeIssues(make(), Date.parse("2026-12-05T12:00:00Z")), []);
+  assert.deepEqual(await feedBridgeIssues(make(), Date.parse("2026-12-06T23:10:00Z")), []);
+  // #741 review: a base with a stale old-server row and a fresh current one is judged on the source the reader uses.
+  const twoSources = make({ feed: true, macroLast: now - 2 * M });
+  twoSources.DB.raw.prepare("INSERT INTO corpus_sources VALUES (?, ?, ?)").run("mt5macro:older-server:XAGUSD", now - 10 * H, now - 2 * H);
+  assert.deepEqual((await feedBridgeIssues(twoSources, now)).map((a) => a.kind), [], "the fresh XAGUSD source is the one read");
+  // A refreshed source row with no bars (last_minute_ms NULL) is never the one read; the fresh source stands.
+  twoSources.DB.raw.prepare("INSERT INTO corpus_sources VALUES (?, ?, ?)").run("mt5macro:empty-server:USOIL", null, now);
+  assert.deepEqual((await feedBridgeIssues(twoSources, now)).map((a) => a.kind), [], "an empty newer row does not hide the fresh USOIL source");
+  // A base whose only rows have no bars is reported missing.
+  const onlyEmpty = make({ feed: true, macroLast: now - 2 * M });
+  onlyEmpty.DB.raw.prepare("INSERT INTO corpus_sources VALUES (?, ?, ?)").run("mt5macro:feed-server:USDCHF", null, now - M);
+  const missing = (await feedBridgeIssues(onlyEmpty, now)).find((a) => a.kind === "macro_feed_stale");
+  assert.deepEqual(missing.detail.stale, [{ base: "USDCHF", last_close: null }]);
+  // detectHealthIssues carries them.
+  const kinds = (await detectHealthIssues(make(), now)).map((a) => a.kind);
+  assert.ok(kinds.includes("feed_bridge_disconnected") && kinds.includes("macro_feed_stale"));
 });
