@@ -258,13 +258,20 @@ jobs:
               }
             }
           };
+          // `wrangler secret put` reaches isolates gradually, so even after the probe's streak below an authenticated
+          // POST can still land on an isolate without the secret and get the Worker's JSON 401 (#759, #750; #763 on
+          // "duplicate evidence"). A 401 to a POST that carries this run's secret is retried like an edge page. A
+          // request without the secret is never retried, so the unauthenticated 401 check is unchanged.
           globalThis.fetch = async (url, init) => {
             if (init?.method !== "POST") return rawFetch(url, init);
+            const carriesSecret = init?.headers?.["x-webhook-secret"] === secret;
             for (let attempt = 1; ; attempt++) {
               const response = await rawFetch(url, init);
-              if ((response.headers.get("content-type") || "").includes("application/json") || attempt >= 10) return response;
-              console.log("::warning::POST " + String(url).slice(base.length) + " got a non-JSON edge answer (HTTP " + response.status + "), retrying");
-              await new Promise(resolve => setTimeout(resolve, 3000));
+              const json = (response.headers.get("content-type") || "").includes("application/json");
+              const unpropagated = carriesSecret && response.status === 401;
+              if ((json && !unpropagated) || attempt >= 10) return response;
+              console.log("::warning::POST " + String(url).slice(base.length) + (unpropagated ? " got 401 with the preview secret (not yet on this isolate)" : " got a non-JSON edge answer (HTTP " + response.status + ")") + ", retrying");
+              await new Promise(resolve => setTimeout(resolve, unpropagated ? 2000 : 3000));
             }
           };
 
@@ -280,7 +287,8 @@ jobs:
           });
           let consecutiveAccepted = 0;
           for (let attempt = 0; attempt < 45 && consecutiveAccepted < 5; attempt++) {
-            const probe = await fetch(base + "/evidence/local-calculation", { method: "POST", headers, body: probeBody });
+            // rawFetch: the probe measures propagation itself, so the wrapper's 401 retry must not hide it.
+            const probe = await rawFetch(base + "/evidence/local-calculation", { method: "POST", headers, body: probeBody });
             // Only the Worker's own answer counts: the probe carries a credential-like field, so a
             // propagated isolate with the secret answers 400. 401/503 (no secret yet) and 404/5xx
             // (workers.dev route not yet propagated) reset the streak.
@@ -289,25 +297,17 @@ jobs:
           }
           assert.equal(consecutiveAccepted, 5, "preview secret did not propagate to the Worker within the wait window");
 
-          // The first POST after the probe's streak can still reach an isolate without the secret (401: #759, #750).
-          // A 401 is retried with the probe's backoff (2 s, at most 10 tries); any other answer is asserted at once.
-          const postAfterSecret = async (body) => {
-            let response;
-            for (let attempt = 1; attempt <= 10; attempt++) {
-              response = await fetch(base + "/evidence/local-calculation", { method: "POST", headers, body });
-              if (response.status !== 401) return response;
-              console.log("::warning::local-calculation answered 401 after the secret probe (attempt " + attempt + "), retrying");
-              await new Promise(resolve => setTimeout(resolve, 2000));
-            }
-            return response;
-          };
-          const credentialProbe = await postAfterSecret(JSON.stringify({
+          const credentialProbe = await fetch(base + "/evidence/local-calculation", {
+            method: "POST",
+            headers,
+            body: JSON.stringify({
               schema_version: "cryptophys.local-calculation.v1",
               engine: "mizan", symbol, timeframe, candle_time: candleTime, candle_key: candleKey,
               computed_at: new Date().toISOString(), calculation_version: "credential-probe",
               values: { bias: "NEUTRAL" }, provenance: { source: "preview-fixture", source_hash: "a".repeat(64), implementation_hash: "b".repeat(64) },
               secret: "must-not-be-stored"
-            }));
+            })
+          });
           assert.equal(credentialProbe.status, 400, "credential-like evidence fields must be rejected");
 
           // TradingView webhook lane: indicator outputs plus the candle's OHLCV.
