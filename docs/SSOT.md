@@ -1570,7 +1570,7 @@ The parity sweep cron also backfills `runAnalysis` for any closed H1 candle with
    - a pull request is required, with 0 approvals: the gate is the checks, not a human review;
    - required checks, which must pass on a branch that is up to date with `main`:
      - `evidence-unit-tests` (`test-evidence-fusion.yml`: every unit test, including the DNA/organism tests, the type-check and the bundle dry-run);
-     - `preview-e2e` (`deploy-preview-worker.yml`; skipped, and so passing, when a PR touches no preview path);
+     - `preview-e2e` (`deploy-preview-worker.yml`; skipped, and so passing, when a PR touches no preview path). The preview D1 and KV are shared by every run: the first War Room's bar is drawn only where the D1 has no room and the KV no stored 15m HUD (`/api/hud/<symbol>:15:<open>` answers 404); the HUD room's context is sent only once its fresh 15m HUD reads back; a 401 on the first POST after the secret probe is retried with the probe's 2 s backoff (at most 10 tries);
      - `protection-guard` (`branch-protection-guard.yml`);
      - `typecheck` (`typecheck.yml`: `tsc --noEmit` for the AI Worker and for the Nexus UI; cut-over option (D), 2026-11-15);
    - no bypass actor. "Workers Builds: …" checks are dashboard-managed and never required. The repository has no linter, so no lint check exists.
