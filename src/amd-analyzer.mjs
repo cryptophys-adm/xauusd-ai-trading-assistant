@@ -10,6 +10,14 @@ export function amdMode(env) {
   const v = String(env?.AMD_MODE ?? "").trim().toLowerCase();
   return AMD_MODES.includes(v) ? v : "off";
 }
+
+/** Convert Strategy Engine direction values to the AMD bias contract. */
+export function amdBiasFromStrategyDirection(direction) {
+  const value = String(direction ?? "").trim().toUpperCase();
+  if (direction === 1 || value === "LONG" || value === "BULLISH") return "BULLISH";
+  if (direction === -1 || value === "SHORT" || value === "BEARISH") return "BEARISH";
+  return "NEUTRAL";
+}
 export const AMD_STATES = Object.freeze([
   "INSUFFICIENT_DATA",
   "NONE",
