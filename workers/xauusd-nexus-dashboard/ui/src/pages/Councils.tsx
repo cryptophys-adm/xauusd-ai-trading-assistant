@@ -12,7 +12,7 @@ import { councilOpinionTarget, councilOptionsTarget } from "../lib/corrections";
 import {
   ACTIVE_FILTERS, ARCHIVE_PAGE, activeOf, agoText, archiveOf, archivePath, archiveStatuses, archivedOf, chainFor, decideKey, decideRequest, decideResult, decidedByText, detailOf,
   endedAt, endedText, kindText, mergeArchive, oneLine, postCouncil, sessionsOf, splitArchive, stanceOf, statusText, suggestionsOf, summaryText, tallyText, toneOf, whenText,
-  controlResult, maskEmail, vetoCountdown, type Archive, type Chain, type DecideResult, type Decision, type Detail, type Option, type SessionRow, type Sessions, type Suggestion, type Suggestions, type Tally, type Tone
+  controlResult, maskEmail, vetoCountdown, platformRefsText, PLATFORM_REFS_HINT, type Archive, type Chain, type DecideResult, type Decision, type Detail, type Option, type SessionRow, type Sessions, type Suggestion, type Suggestions, type Tally, type Tone
 } from "../lib/councilArchive";
 
 // Call for Councils, CF2 (the owner approved the mockup on 2026-11-28, "approved"; the API is CFC-A PR1, #677). The
@@ -485,7 +485,8 @@ export function SessionDetailView({ d, chain, now, canControl, enabled, actions 
           <div><div className="eyebrow">Calls</div><div className="mono text-[12px]">{d.calls ?? "—"}/16</div></div>
           <div><div className="eyebrow">Evidence</div><div className="mono text-[12px]">{d.refs ?? 0} refs{d.packHash ? <span className="text-fg-2" title="pack sha256"> · {d.packHash.slice(0, 12)}…</span> : null}</div></div>
           <div><div className="eyebrow">Proposal</div>{chain?.proposal ? <div className="flex flex-wrap items-center gap-1.5"><Chip tone={chain.proposal.step.tone}>{chain.proposal.step.text}</Chip><span className="mono text-[11px] text-slate-300">next {chain.nextActor}</span></div> : <div className="mono text-[12px] text-muted">—</div>}
-            {veto ? <div className="mono mt-1 text-[11px] text-late" title={veto.at}>veto ends in {veto.left} · {veto.at}</div> : null}</div>
+            {veto ? <div className="mono mt-1 text-[11px] text-late" title={veto.at}>veto ends in {veto.left} · {veto.at}</div> : null}
+            {platformRefsText(chain, now) ? <div className="mt-1"><PlatformRefs c={chain} now={now} /></div> : null}</div>
         </div>
         {d.stale && !d.terminal ? <div className="text-[11px] text-late">{d.refs === 0 ? "This session ran on no evidence." : "This session's evidence is older than 24 hours."}</div> : null}
         {d.awaitingPick ? (
@@ -594,6 +595,11 @@ export function SessionDetailView({ d, chain, now, canControl, enabled, actions 
 const Arrow = ({ on }: { on: boolean }) => <ArrowRight className={clsx("h-[14px] w-[14px]", on ? "text-off/60" : "text-white/10")} aria-hidden="true" />;
 const actorCls = (a: string) => (a === "owner" ? "text-late" : a === "none" ? "text-muted" : "text-slate-300");
 const CHAIN_GRID = "grid grid-cols-[minmax(0,1.25fr)_18px_minmax(0,1fr)_18px_minmax(0,1.45fr)_110px_120px_150px] items-center gap-x-2 px-3 py-2.5";
+/** #705: the platform's assignee and expiry of a handed-off task, quiet mono, with an ⓘ; nothing when it sent neither. */
+function PlatformRefs({ c, now }: { c: Chain | null; now: number }) {
+  const t = platformRefsText(c, now);
+  return t ? <span data-refs="platform" className="mono inline-flex min-w-0 items-center gap-1.5 text-[10.5px] text-fg-2"><span className="min-w-0 break-words">{t}</span><Hint text={PLATFORM_REFS_HINT} /></span> : null;
+}
 function ChainRow({ c, now }: { c: Chain; now: number }) {
   return (
     <div className={clsx(CHAIN_GRID, "border-b border-white/5 hover:bg-white/2")}>
@@ -601,7 +607,7 @@ function ChainRow({ c, now }: { c: Chain; now: number }) {
       <Arrow on={c.session != null} />
       <div className="flex min-w-0 flex-col gap-1">{c.session ? <><span className="self-start"><Chip tone={c.session.step.tone}>{c.session.step.text}</Chip></span><span className="mono truncate text-[11.5px] text-fg-2">{c.session.id}{c.session.reopenedAs ? ` → ${c.session.reopenedAs}` : ""}</span></> : <span className="text-muted">—</span>}</div>
       <Arrow on={c.proposal != null} />
-      <div className="flex min-w-0 flex-col gap-1">{c.proposal ? <><span className="flex items-center gap-1.5"><Chip tone={c.proposal.step.tone}>{c.proposal.step.text}</Chip>{c.proposal.kindText ? <span className="text-[10.5px] text-muted">{c.proposal.kindText}</span> : null}</span><span className="truncate text-[12px] text-fg" title={c.proposal.knob ?? c.proposal.title ?? ""}>{c.proposal.knob ?? c.proposal.title ?? "—"}</span>{vetoCountdown(c, now) ? <span className="mono text-[10.5px] text-late" title={vetoCountdown(c, now)!.at}>veto ends in {vetoCountdown(c, now)!.left}</span> : null}</> : <span className="text-muted">—</span>}</div>
+      <div className="flex min-w-0 flex-col gap-1">{c.proposal ? <><span className="flex items-center gap-1.5"><Chip tone={c.proposal.step.tone}>{c.proposal.step.text}</Chip>{c.proposal.kindText ? <span className="text-[10.5px] text-muted">{c.proposal.kindText}</span> : null}</span><span className="truncate text-[12px] text-fg" title={c.proposal.knob ?? c.proposal.title ?? ""}>{c.proposal.knob ?? c.proposal.title ?? "—"}</span>{vetoCountdown(c, now) ? <span className="mono text-[10.5px] text-late" title={vetoCountdown(c, now)!.at}>veto ends in {vetoCountdown(c, now)!.left}</span> : null}<PlatformRefs c={c} now={now} /></> : <span className="text-muted">—</span>}</div>
       <span className={clsx("mono text-[11.5px]", actorCls(c.nextActor))}>{c.nextActor}</span>
       <span className="mono truncate text-[11.5px] text-fg-2" title={c.proposal?.closeCode ?? ""}>{c.proposal?.closeCode ?? "—"}</span>
       <span className="mono text-[11px] leading-snug text-fg-2">{whenText(c.updatedAt, now)}</span>
@@ -619,7 +625,7 @@ function ChainCard({ c, now }: { c: Chain; now: number }) {
     <article className="flex flex-col rounded-[14px] border border-white/8 bg-panel/80 px-3.5 py-3">
       {link("Topic", c.topic.step ? <Chip tone={c.topic.step.tone}>{c.topic.step.text}</Chip> : <Chip tone="plain">owner topic</Chip>, <span className="mono break-all text-[12px] text-fg">{c.topic.key}</span>)}
       {link("Session", c.session ? <Chip tone={c.session.step.tone}>{c.session.step.text}</Chip> : <span className="text-muted">—</span>, <span className="mono text-[11.5px] text-fg-2">{c.session?.id ?? "—"}</span>)}
-      {link("Proposal", c.proposal ? <Chip tone={c.proposal.step.tone}>{c.proposal.step.text}</Chip> : <span className="text-muted">—</span>, <><span className="text-[12px] text-fg">{c.proposal?.knob ?? c.proposal?.title ?? "—"}</span>{vetoCountdown(c, now) ? <span className="mono text-[11px] text-late">veto ends in {vetoCountdown(c, now)!.left} · {vetoCountdown(c, now)!.at}</span> : null}</>, true)}
+      {link("Proposal", c.proposal ? <Chip tone={c.proposal.step.tone}>{c.proposal.step.text}</Chip> : <span className="text-muted">—</span>, <><span className="text-[12px] text-fg">{c.proposal?.knob ?? c.proposal?.title ?? "—"}</span>{vetoCountdown(c, now) ? <span className="mono text-[11px] text-late">veto ends in {vetoCountdown(c, now)!.left} · {vetoCountdown(c, now)!.at}</span> : null}<PlatformRefs c={c} now={now} /></>, true)}
       <div className="mono flex justify-between gap-2 border-t border-white/6 pt-2 text-[11px] text-fg-2"><span>next <span className={actorCls(c.nextActor)}>{c.nextActor}</span></span><span>{c.proposal?.closeCode ?? "—"}</span><span className="text-muted">{whenText(c.updatedAt, now)}</span></div>
     </article>
   );

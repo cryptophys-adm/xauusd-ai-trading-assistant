@@ -1,0 +1,111 @@
+{
+  "status": "ok",
+  "version": "cryptophys.correlations.v1",
+  "timeframe": "4h",
+  "windows": {
+    "short": 30,
+    "long": 120
+  },
+  "note": "Pearson correlation of 4h returns with gold (log returns; yield changes for US10Y), as-of aligned to gold's 4h closes. Context only. The US 10-year yield is daily (FRED DGS10, the Treasury's par curve): its changes in basis points over 1 and 5 business days and the correlation of its daily changes with gold's daily returns (20 and 60 business days).",
+  "gold": {
+    "name": "Gold",
+    "symbol": "OANDA:XAUUSD",
+    "last": 4040.816619609159,
+    "last_close_time": "2026-12-01T16:00:00.000Z",
+    "change": {
+      "4h": 0.06,
+      "1d": 0.25,
+      "5d": 0.87
+    }
+  },
+  "assets": [
+    {
+      "id": "dxy",
+      "name": "US Dollar Index",
+      "symbol": "TVC:DXY",
+      "unit": "pct",
+      "last": null,
+      "last_close_time": null,
+      "change": {
+        "4h": null,
+        "1d": null,
+        "5d": null
+      },
+      "correlation": {
+        "short": null,
+        "short_n": 0,
+        "long": null,
+        "long_n": 0
+      },
+      "available": false
+    },
+    {
+      "id": "us10y",
+      "name": "US 10-year yield",
+      "symbol": "US10Y",
+      "unit": "bp",
+      "timeframe": "1D",
+      "source": "fred",
+      "last": 4.06,
+      "last_close_time": "2026-11-30T21:00:00.000Z",
+      "date": "2026-11-30",
+      "fresh": true,
+      "change": {
+        "4h": null,
+        "1d": 1,
+        "5d": 0
+      },
+      "correlation": {
+        "short": -0.362,
+        "short_n": 12,
+        "long": -0.362,
+        "long_n": 12
+      },
+      "windows": {
+        "short": 20,
+        "long": 60
+      },
+      "available": true
+    },
+    {
+      "id": "silver",
+      "name": "Silver",
+      "symbol": "OANDA:XAGUSD",
+      "unit": "pct",
+      "last": null,
+      "last_close_time": null,
+      "change": {
+        "4h": null,
+        "1d": null,
+        "5d": null
+      },
+      "correlation": {
+        "short": null,
+        "short_n": 0,
+        "long": null,
+        "long_n": 0
+      },
+      "available": false
+    },
+    {
+      "id": "oil",
+      "name": "WTI crude oil",
+      "symbol": "TVC:USOIL",
+      "unit": "pct",
+      "last": null,
+      "last_close_time": null,
+      "change": {
+        "4h": null,
+        "1d": null,
+        "5d": null
+      },
+      "correlation": {
+        "short": null,
+        "short_n": 0,
+        "long": null,
+        "long_n": 0
+      },
+      "available": false
+    }
+  ]
+}
