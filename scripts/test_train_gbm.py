@@ -81,6 +81,22 @@ class TrainGbmHardeningTests(unittest.TestCase):
         self.assertEqual(res["status"], "ok")
         self.assertIn("dataset_sha256", res)
 
+    def test_expected_calibration_error_and_purged_kfold_and_embargo_rules(self):
+        self.assertEqual(train_gbm.RULES["embargo_hours"], {"tight": 1, "wide": 2})
+        # Well-calibrated pairs: avg confidence matches accuracy per bucket
+        self.assertAlmostEqual(train_gbm.expected_calibration_error([0.05, 0.95], [0, 1]), 0.05)
+        # Severely overconfident wrong predictions
+        self.assertGreater(train_gbm.expected_calibration_error([0.95, 0.95, 0.05, 0.05], [0, 0, 1, 1]), 0.8)
+        self.assertIsNone(train_gbm.expected_calibration_error([], []))
+
+        ts = [i * 3_600_000 for i in range(25)]
+        splits = train_gbm.purged_kfold_indices(ts, n_splits=5, purge_ms=7_200_000, embargo_ms=3_600_000)
+        self.assertEqual(len(splits), 5)
+        for train_idx, test_idx in splits:
+            t_start, t_end = ts[test_idx[0]], ts[test_idx[-1]]
+            for ti in train_idx:
+                self.assertTrue(ts[ti] < t_start - 7_200_000 or ts[ti] > t_end + 3_600_000)
+
 
 if __name__ == "__main__":
     unittest.main()

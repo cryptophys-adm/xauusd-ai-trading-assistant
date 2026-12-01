@@ -41,7 +41,7 @@ VERSION = "cryptophys.model-gbm.v1"
 DECISION_OUTPUTS = re.compile(r"^(stance|bias|confidence|plan_)")
 LABEL_SETS = ("tight", "wide")
 SIDES = ("long", "short")
-RULES = {"min_rows": 150, "min_test": 40, "train_share": 0.7, "feature_presence": 0.2, "purge_hours": {"tight": 4, "wide": 12}}
+RULES = {"min_rows": 150, "min_test": 40, "train_share": 0.7, "feature_presence": 0.2, "purge_hours": {"tight": 4, "wide": 12}, "embargo_hours": {"tight": 1, "wide": 2}}
 ONE_HOT = re.compile(r"^(session|mode|regime)_|^(w_[a-z0-9]+(?:_[a-z0-9]+)*?_(?:state|phase))_")
 PARAMS = {
     "objective": "binary", "num_leaves": 7, "learning_rate": 0.05, "min_data_in_leaf": 20,
@@ -165,6 +165,24 @@ def fit(x, y):
     return lgb.train(PARAMS, lgb.Dataset(x, label=y, free_raw_data=False), num_boost_round=ROUNDS)
 
 
+def expected_calibration_error(probs, ys, n_bins=10):
+    """Weighted absolute calibration gap across `n_bins` probability buckets (#728)."""
+    pairs = [(float(p), int(y)) for p, y in zip(probs, ys) if num(p)]
+    if not pairs or n_bins < 1:
+        return None
+    n = len(pairs)
+    ece = 0.0
+    for b in range(n_bins):
+        lo, hi = b / n_bins, (b + 1) / n_bins
+        bucket = [(p, y) for p, y in pairs if (lo <= p <= hi if b == n_bins - 1 else lo <= p < hi)]
+        if not bucket:
+            continue
+        acc = sum(y for _, y in bucket) / len(bucket)
+        conf = sum(p for p, _ in bucket) / len(bucket)
+        ece += (len(bucket) / n) * abs(acc - conf)
+    return round(ece, 4)
+
+
 def judge(booster, x, y, r, base):
     ps = booster.predict(x)
     brier = float(np.mean((ps - y) ** 2))
@@ -176,7 +194,7 @@ def judge(booster, x, y, r, base):
         "n": int(len(y)), "hit_rate": round(float(np.mean(y)), 4), "brier": round(brier, 4), "brier_base": round(brier_base, 4),
         "skill": round(1 - brier / brier_base, 4) if brier_base > 0 else None,
         "brier_test_base": round(brier_test, 4), "skill_test_base": round(1 - brier / brier_test, 4) if brier_test > 0 else None,
-        "auc": auc(list(ps), list(y)),
+        "auc": auc(list(ps), list(y)), "ece": expected_calibration_error(list(ps), list(y)),
         "picked": int(picked.sum()), "picked_mean_r": round(float(np.mean(r[picked])), 4) if picked.any() else None,
         "all_mean_r": round(float(np.mean(r)), 4),
     }
@@ -229,6 +247,28 @@ def purged_split_indices(timestamps_ms, train_share=0.7, purge_ms=0, embargo_ms=
     return train_idx, list(range(cut, n)), cut - len(train_idx)
 
 
+def purged_kfold_indices(timestamps_ms, n_splits=5, purge_ms=0, embargo_ms=0):
+    """Returns `[(train_idx, test_idx), ...]` enforcing both pre-test purge and post-test embargo (#728)."""
+    n = len(timestamps_ms)
+    if n_splits < 2 or n < n_splits:
+        raise ValueError("Require n >= n_splits >= 2")
+    fold_sizes = [n // n_splits + (1 if i < n % n_splits else 0) for i in range(n_splits)]
+    splits = []
+    cur = 0
+    for sz in fold_sizes:
+        test_idx = list(range(cur, cur + sz))
+        t_start = timestamps_ms[test_idx[0]]
+        t_end = timestamps_ms[test_idx[-1]]
+        train_idx = [
+            i for i in range(n)
+            if (i < test_idx[0] and (timestamps_ms[i] or 0) < (t_start or 0) - purge_ms)
+            or (i > test_idx[-1] and (timestamps_ms[i] or 0) > (t_end or 0) + embargo_ms)
+        ]
+        splits.append((train_idx, test_idx))
+        cur += sz
+    return splits
+
+
 def train(rows, now):
     if lgb is None or np is None:
         raise RuntimeError("lightgbm and numpy are required for train()")
@@ -248,10 +288,11 @@ def train(rows, now):
             x = matrix([row for row, _ in data], features)
             y = np.array([lab[0] for _, lab in data], dtype=np.float64)
             r = np.array([lab[1] for _, lab in data], dtype=np.float64)
-            # MA1 purge: training rows whose label window reaches the test period's first close leave the check.
+            # MA1 purge + post-test embargo (#728): exclude rows overlapping test horizon or post-test embargo window.
             purge = RULES["purge_hours"][label_set] * 3_600_000
+            embargo = RULES["embargo_hours"][label_set] * 3_600_000
             timestamps = [close_ms(row) for row, _ in data]
-            train_idx, test_idx, purged_count = purged_split_indices(timestamps, RULES["train_share"], purge_ms=purge, embargo_ms=0)
+            train_idx, test_idx, purged_count = purged_split_indices(timestamps, RULES["train_share"], purge_ms=purge, embargo_ms=embargo)
             if len(train_idx) < RULES["min_test"]:
                 checks[mid] = {"status": "not_enough_rows", "rows": len(data), "needed": RULES["min_rows"]}
                 continue

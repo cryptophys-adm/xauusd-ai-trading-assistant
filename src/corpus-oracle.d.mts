@@ -36,3 +36,7 @@ export const SHIFTED_BATCH_2026_11_28: Readonly<{ source: string; received_ms: n
 export function repairShiftedBatch(db: any, spec?: { source: string; received_ms: number; from_ms: number; to_ms: number; shift_ms: number }): Promise<{ source: string; deleted: number; cursor_reset: boolean; last_minute_ms: number | null }>;
 export function repairShiftedBatchOnce(env: any): Promise<{ source: string; deleted: number; cursor_reset: boolean; last_minute_ms: number | null } | null>;
 export function resetShiftRepairForTests(): void;
+export const BACKFILL_ASK_MS: number;
+export const BACKFILL_FLOOR_STEP_MS: number;
+export function backfillFloor(now: number): number;
+export function feedBackfillCursor(env: any, bridgeId: string, options?: { now?: number }): Promise<number | null>;
