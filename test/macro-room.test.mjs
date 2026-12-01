@@ -208,5 +208,5 @@ test("AU1C-1..4 macroCadenceHours gates off-cadence quiet 1h sessions while pres
   assert.equal(r10.status, "idle", "off-cadence 10Z skipped after fresh 09Z conclusion");
 
   const cfg = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
-  assert.match(cfg, /"MACRO_CADENCE_HOURS": "3"/);
+  assert.match(cfg, /"MACRO_CADENCE_HOURS": "4"/);
 });

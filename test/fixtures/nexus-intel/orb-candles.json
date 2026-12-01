@@ -3,7 +3,11 @@
   "timeframe": "M15",
   "interval_seconds": 900,
   "provider": "MT5 broker bars (feed bridge; executor broker as fallback), CoinMarketCap (CRYPTOCAP:USDT), FRED and US Treasury (US10Y)",
-  "basis": "MT5 broker closed bars (forming bar excluded)",
+  "basis": "TradingView closed bars retained from before the TV exit (forming bar excluded)",
+  "sources": {
+    "mt5": 0,
+    "tradingview": 108
+  },
   "fetched_at": null,
   "latest_close_time": "2026-11-24T10:00:00.000Z",
   "count": 108,
@@ -14,7 +18,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795418100,
@@ -22,7 +27,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795419000,
@@ -30,7 +36,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795419900,
@@ -38,7 +45,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795420800,
@@ -46,7 +54,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795421700,
@@ -54,7 +63,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795422600,
@@ -62,7 +72,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795423500,
@@ -70,7 +81,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795424400,
@@ -78,7 +90,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795425300,
@@ -86,7 +99,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795426200,
@@ -94,7 +108,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795427100,
@@ -102,7 +117,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795428000,
@@ -110,7 +126,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795428900,
@@ -118,7 +135,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795429800,
@@ -126,7 +144,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795430700,
@@ -134,7 +153,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795431600,
@@ -142,7 +162,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795432500,
@@ -150,7 +171,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795433400,
@@ -158,7 +180,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795434300,
@@ -166,7 +189,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795435200,
@@ -174,7 +198,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795436100,
@@ -182,7 +207,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795437000,
@@ -190,7 +216,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795437900,
@@ -198,7 +225,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795438800,
@@ -206,7 +234,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795439700,
@@ -214,7 +243,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795440600,
@@ -222,7 +252,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795441500,
@@ -230,7 +261,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795442400,
@@ -238,7 +270,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795443300,
@@ -246,7 +279,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795444200,
@@ -254,7 +288,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795445100,
@@ -262,7 +297,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795446000,
@@ -270,7 +306,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795446900,
@@ -278,7 +315,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795447800,
@@ -286,7 +324,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795448700,
@@ -294,7 +333,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795449600,
@@ -302,7 +342,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795450500,
@@ -310,7 +351,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795451400,
@@ -318,7 +360,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795452300,
@@ -326,7 +369,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795453200,
@@ -334,7 +378,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795454100,
@@ -342,7 +387,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795455000,
@@ -350,7 +396,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795455900,
@@ -358,7 +405,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795456800,
@@ -366,7 +414,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795457700,
@@ -374,7 +423,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795458600,
@@ -382,7 +432,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795459500,
@@ -390,7 +441,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795460400,
@@ -398,7 +450,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795461300,
@@ -406,7 +459,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795462200,
@@ -414,7 +468,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795463100,
@@ -422,7 +477,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795464000,
@@ -430,7 +486,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795464900,
@@ -438,7 +495,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795465800,
@@ -446,7 +504,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795466700,
@@ -454,7 +513,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795467600,
@@ -462,7 +522,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795468500,
@@ -470,7 +531,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795469400,
@@ -478,7 +540,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795470300,
@@ -486,7 +549,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795471200,
@@ -494,7 +558,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795472100,
@@ -502,7 +567,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795473000,
@@ -510,7 +576,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795473900,
@@ -518,7 +585,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795474800,
@@ -526,7 +594,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795475700,
@@ -534,7 +603,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795476600,
@@ -542,7 +612,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795477500,
@@ -550,7 +621,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795478400,
@@ -558,7 +630,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795479300,
@@ -566,7 +639,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795480200,
@@ -574,7 +648,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795481100,
@@ -582,7 +657,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795482000,
@@ -590,7 +666,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795482900,
@@ -598,7 +675,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795483800,
@@ -606,7 +684,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795484700,
@@ -614,7 +693,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795485600,
@@ -622,7 +702,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795486500,
@@ -630,7 +711,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795487400,
@@ -638,7 +720,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795488300,
@@ -646,7 +729,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795489200,
@@ -654,7 +738,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795490100,
@@ -662,7 +747,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795491000,
@@ -670,7 +756,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795491900,
@@ -678,7 +765,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795492800,
@@ -686,7 +774,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795493700,
@@ -694,7 +783,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795494600,
@@ -702,7 +792,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795495500,
@@ -710,7 +801,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795496400,
@@ -718,7 +810,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795497300,
@@ -726,7 +819,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795498200,
@@ -734,7 +828,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795499100,
@@ -742,7 +837,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795500000,
@@ -750,7 +846,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795500900,
@@ -758,7 +855,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795501800,
@@ -766,7 +864,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795502700,
@@ -774,7 +873,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795503600,
@@ -782,7 +882,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795504500,
@@ -790,7 +891,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795505400,
@@ -798,7 +900,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795506300,
@@ -806,7 +909,8 @@
       "high": 2602,
       "low": 2598,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795507200,
@@ -814,7 +918,8 @@
       "high": 2605,
       "low": 2597,
       "close": 2600,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795508100,
@@ -822,7 +927,8 @@
       "high": 2604,
       "low": 2595,
       "close": 2601,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795509000,
@@ -830,7 +936,8 @@
       "high": 2603,
       "low": 2596,
       "close": 2602,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795509900,
@@ -838,7 +945,8 @@
       "high": 2610,
       "low": 2603,
       "close": 2609,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795510800,
@@ -846,7 +954,8 @@
       "high": 2608,
       "low": 2604,
       "close": 2606,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795511700,
@@ -854,7 +963,8 @@
       "high": 2608,
       "low": 2604,
       "close": 2606,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795512600,
@@ -862,7 +972,8 @@
       "high": 2608,
       "low": 2604,
       "close": 2606,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     },
     {
       "time": 1795513500,
@@ -870,7 +981,8 @@
       "high": 2608,
       "low": 2604,
       "close": 2606,
-      "volume": 100
+      "volume": 100,
+      "src": "tradingview"
     }
   ]
 }

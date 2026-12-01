@@ -160,9 +160,10 @@
     // bounds a runaway: a room still makes the same calls.
     // 2026-11-12: 185 with the Projection Agent in the room (one more opening and rebuttal per room).
     "WAR_ROOM_MAX_CALLS_PER_HOUR": "185",
-    // AU1 (b) rebuttals cap (src/war-room.mjs): top 2 dissenters + strongest defender + Risk Manager per 15m bar,
-    // saving ~45–50% of 15m rebuttal neurons while preserving consensus debate; "8" restores full 8.
-    "WAR_ROOM_MAX_REBUTTALS": "4",
+    // AU1 (b) rebuttals cap (src/war-room.mjs): the owner's AU1 item 2, 3 rebuttals per 15m bar (the top dissenter, the
+    // strongest defender, the Risk Manager); the owner 2026-12-01 "sesuai rekomendasimu" (VAL1 E; #712 had shipped 4).
+    // "8" restores the full 8.
+    "WAR_ROOM_MAX_REBUTTALS": "3",
     // Timeframe War Rooms (owner decision 2026-11-06): the 1H, 4H and D1 Threads are War Rooms of
     // all agents, one per closed bar (about 29 calls each since 2026-11-07; at most three rooms in
     // one hour).
@@ -250,9 +251,10 @@
     // "off" stops both. No trading behaviour changes either way.
     "LENS_LEVEL_READINGS": "on",
     "MACRO_ROOM_ENABLED": "true",
-    // AU1 (c) macro cadence (src/macro-room.mjs): run routine 1h quiet sessions every 3 hours (00Z/03Z/06Z/...),
-    // saving ~67% of routine macro calls while keeping market reopen and all High-impact USD event triggers immediate.
-    "MACRO_CADENCE_HOURS": "3",
+    // AU1 (c) macro cadence (src/macro-room.mjs): the owner's AU1 item 7, routine quiet sessions every 4 hours
+    // (00Z/04Z/08Z/...), market reopen and every High-impact USD event trigger still immediate; the owner 2026-12-01
+    // "sesuai rekomendasimu" (VAL1 E; #711 had shipped 3).
+    "MACRO_CADENCE_HOURS": "4",
     "MACRO_ROOM_MAX_CALLS_PER_HOUR": "30",
     // News Daily (owner decision 2026-11-06): the last 24 hours, each headline tagged once.
     "NEWS_DAILY_ENABLED": "true",
