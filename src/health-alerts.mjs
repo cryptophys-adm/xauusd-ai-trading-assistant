@@ -180,6 +180,63 @@ export async function dxyAnchorIssue(env, now = Date.now()) {
 }
 
 /**
+ * FB1 (2026-12-01, the orchestrator after the current-state check: the feed terminal was disconnected from ~00:31Z for
+ * ~14 h and nothing said so). With MT5 as the primary feed the 1m series' mark says which broker serves it: the feed
+ * bridge (`feed` true) or, when the feed bridge is stale, the executor's own broker (`feed` false, another venue). Neither
+ * market_data_stale (the executor keeps gold fresh) nor market_data_fallback (off under MT5 primary) fires then.
+ *   - feed_bridge_disconnected (fault): the mark reads the executor (feed false) and the feed bridge's newest gold bar
+ *     (corpus_sources of a corpus_feeds source) closed more than FEED_BRIDGE_STALE_MS ago, while gold trades.
+ *   - macro_feed_stale (fault): an mt5macro base (the feed bridge's EURUSD, GBPUSD, USDCAD, USDCHF, USDJPY, USOIL,
+ *     XAGUSD, the dollar index's and the macro rooms' inputs) has no bar for more than FEED_BRIDGE_STALE_MS while gold
+ *     trades. Only bases seen in the last 7 days count.
+ * Subjects and details carry times, counts and symbol names only: never a server, a login or an account.
+ */
+export const FEED_BRIDGE_STALE_MS = 30 * 60_000;
+const MACRO_SEEN_MS = 7 * 24 * HOUR;
+export async function feedBridgeIssues(env, now = Date.now()) {
+  if (!feedExpected(now) || !feedExpected(now - FEED_BRIDGE_STALE_MS)) return [];
+  const db = env?.DB;
+  if (!db?.prepare) return [];
+  const out = [];
+  let mark = null;
+  try { mark = JSON.parse((await env.SIGNAL_CACHE?.get?.("market-data:v2:series:OANDA:XAUUSD|1m")) || "null")?.fallback ?? null; } catch { mark = null; }
+  if (mark?.primary === "mt5" && mark.feed !== true) {
+    let last = null, connected = null;
+    try {
+      const r = await db.prepare("SELECT MAX(cs.last_minute_ms) AS last FROM corpus_sources cs JOIN corpus_feeds f ON f.source = cs.source WHERE cs.source NOT LIKE 'mt5macro:%'").first();
+      last = Number(r?.last) > 0 ? Number(r.last) : null;
+    } catch { last = null; }
+    try {
+      const b = await db.prepare("SELECT json_extract(state, '$.connected') AS connected FROM omega_feed_bridges WHERE role = 'feed' ORDER BY synced_ms DESC LIMIT 1").first();
+      connected = b?.connected == null ? null : Number(b.connected) === 1;
+    } catch { connected = null; }
+    const closeMs = last === null ? null : last + 60_000;
+    if (closeMs === null || now - closeMs > FEED_BRIDGE_STALE_MS) {
+      const since = closeMs === null ? "no feed bar is stored" : `its last gold bar closed ${whenUtc(closeMs, now)}`;
+      out.push({
+        key: "feed_bridge_disconnected", kind: "feed_bridge_disconnected",
+        subject: `Feed bridge disconnected: ${since}${connected === false ? " and its terminal reports no broker connection" : ""}. The executor's broker serves the gold 1m series (another venue) and the macro series (dollar index, silver, oil) stand still; reconnect the feed terminal on the bridge host.`,
+        detail: { last_feed_bar_close: closeMs === null ? null : iso(closeMs), terminal_connected: connected, serving: "mt5_executor" }
+      });
+    }
+  }
+  try {
+    const rows = ((await db.prepare("SELECT source, last_minute_ms FROM corpus_sources WHERE source LIKE 'mt5macro:%' AND updated_ms >= ?").bind(now - MACRO_SEEN_MS).all())?.results) || [];
+    const bases = rows.map((r) => ({ base: String(r.source).split(":").at(-1), close: Number(r.last_minute_ms) > 0 ? Number(r.last_minute_ms) + 60_000 : null }));
+    const stale = bases.filter((b) => b.close === null || now - b.close > FEED_BRIDGE_STALE_MS).sort((a, b) => a.base.localeCompare(b.base));
+    if (stale.length) {
+      const newest = Math.max(...stale.map((b) => b.close ?? 0));
+      out.push({
+        key: "macro_feed_stale", kind: "macro_feed_stale",
+        subject: `Macro feed stale: ${stale.length} of ${bases.length} MT5 macro symbols (${stale.map((b) => b.base).join(", ")}) have no bar for over ${FEED_BRIDGE_STALE_MS / 60_000} minutes${newest > 0 ? ` (the newest closed ${whenUtc(newest, now)})` : ""}. The dollar index, silver and oil series and the macro rooms read old values; check the feed bridge and its terminal.`,
+        detail: { stale: stale.map((b) => ({ base: b.base, last_close: b.close === null ? null : iso(b.close) })), bases: bases.length }
+      });
+    }
+  } catch { /* no corpus table: nothing to watch */ }
+  return out;
+}
+
+/**
  * TV-exit #6 (2026-11-28): the USDT market cap's 4h series is built from CoinMarketCap since TV-exit #3 (the pull adapter
  * appends the bars the hourly samples complete). Its last bar's close more than USDT_STALE_MS behind while gold trades (the
  * pull adapter idles on a closed market) means the sampler or the append stopped: said, with the last bar's source.
@@ -415,6 +472,8 @@ export async function detectHealthIssues(env, now = Date.now()) {
     const fallback = await marketDataFallbackIssue(env, now);
     if (fallback) out.push(fallback);
   } catch { /* never fatal */ }
+  // 10a. FB1: the feed bridge disconnected (the executor serves) or its macro symbols stale, while gold trades.
+  try { out.push(...await feedBridgeIssues(env, now)); } catch { /* never fatal */ }
   // 10b. TV-exit #2: the five-pair dollar index's USDSEK factor frozen too long (dxyAnchorIssue).
   try {
     const issue = await dxyAnchorIssue(env, now);
@@ -550,10 +609,11 @@ export async function runHealthAlerts(env, { now = Date.now(), detect = detectHe
  * TX-fix1 (the frontend session asked, via the orchestrator): each alert's severity, for the Nexus Priority Queue to read
  * instead of keeping its own list. "fault": something is broken and blocks a path until it is fixed or the owner acts (the
  * Live War Room stopped; Omega fail-closed on a limit fault, no new entry; the terminal's trade symbol not verified gold,
- * no new entry; market data stopped while gold trades, so decisions run on stale bars: the orchestrator 2026-11-28). "late": every other kind, data or a step behind (stale or missing inputs, a fallback, a mismatch kept as
+ * no new entry; market data stopped while gold trades, so decisions run on stale bars: the orchestrator 2026-11-28; FB1
+ * 2026-12-01: the feed bridge disconnected or its macro symbols stale). "late": every other kind, data or a step behind (stale or missing inputs, a fallback, a mismatch kept as
  * a record); repetition never raises it.
  */
-export const FAULT_ALERT_KINDS = Object.freeze(new Set(["war_room_stale", "limit_fail_closed", "omega_symbol", "market_data_stale"]));
+export const FAULT_ALERT_KINDS = Object.freeze(new Set(["war_room_stale", "limit_fail_closed", "omega_symbol", "market_data_stale", "feed_bridge_disconnected", "macro_feed_stale"]));
 export function alertSeverity(kind) {
   return FAULT_ALERT_KINDS.has(String(kind ?? "")) ? "fault" : "late";
 }
