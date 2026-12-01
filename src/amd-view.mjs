@@ -57,13 +57,21 @@ export async function readAmdView(env, { now = Date.now(), strategy = null } = {
   const price = finite(strategy?.price) ? r2(strategy.price) : r2(bars.at(-1)?.close ?? null);
   const atrH1 = finite(strategy?.atr_h1) ? strategy.atr_h1 : null;
   const atrM15 = r2(atr(bars.slice(-15)));
-  const analysis = analyzeAmd(bars, { atr15: atrM15, atr1h: atrH1 });
-  const reading = amdReading(analysis);
+  const computedAnalysis = analyzeAmd(bars, { atr15: atrM15, atr1h: atrH1 });
 
   let record = await kvJson(kv, DECISION_LATEST_KEY);
   if (!record?.decision_key) {
     record = parse((await select(db, "SELECT decision_json FROM engine_decisions ORDER BY bar_close DESC LIMIT 1"))[0]?.decision_json, null);
   }
+
+  // Reuse the decision's HTF/corroboration score only when its persisted summary is for this exact candle.
+  const decisionAmd = record?.amd;
+  const sameDecisionBar = Boolean(bars.length && record?.bar_close === bars.at(-1)?.close_time);
+  const hasDecisionPillars = decisionAmd?.pillars && typeof decisionAmd.pillars === "object" && !Array.isArray(decisionAmd.pillars);
+  const analysis = sameDecisionBar && finite(decisionAmd?.score) && hasDecisionPillars
+    ? { ...computedAnalysis, score: decisionAmd.score, pillars: decisionAmd.pillars }
+    : computedAnalysis;
+  const reading = amdReading(analysis);
 
   const learned = await kvJson(kv, PLAN_LEARNING_KEY);
   const agents = Array.isArray(learned?.agents) ? learned.agents : [];
