@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { createHash, generateKeyPairSync } from "node:crypto";
-import { validateEntryPlanBoundary, PLAN_GUARD_BLOCKED_ACTION } from "../src/omega-plan-guard.mjs";
+import { validateEntryPlanBoundary, entryDecisionKey, isReentryIntent, PLAN_GUARD_BLOCKED_ACTION } from "../src/omega-plan-guard.mjs";
 import { bridgeSync, writeSettings, resetOmegaBrokerSchemaForTests } from "../src/omega-broker.mjs";
 import { resetLimitCouncilSchemaForTests } from "../src/limit-council.mjs";
 import { M15_MS } from "../src/decision-key.mjs";
@@ -214,4 +214,41 @@ test("PG6 omega-hitl queue refuses direct entry intents (defense in depth)", asy
   const { readFileSync } = await import("node:fs");
   const hitlSrc = readFileSync(new URL("../src/omega-hitl.mjs", import.meta.url), "utf8");
   assert.match(hitlSrc, /intent\?\.kind === "open" \|\| intent\?\.kind === "place_limit"/);
+});
+
+test("PG7 (VAL1 B) an unknown feed basis skips the zone checks only: no feed-scale zone held against broker prices", () => {
+  // The signal says basis unknown (src/ea-signal.mjs sends feed_basis 0 then). The broker trades 20 above the feed, so a
+  // zone at basis 0 would read the ask as chasing; with the basis unknown the zone is not checked at all.
+  const unknown = { ...BASE_SIGNAL, feed_basis: 0, feed_basis_known: false };
+  const brokerAbove = { ...EXEC, symbol: { ...EXEC.symbol, bid: 3634.8, ask: 3635.0 } };
+  const intent = { ...OPEN_INTENT, entry: 3635.0, sl: 3625.0, tp: 3655.0 };
+  const r = validateEntryPlanBoundary({ intent, signal: unknown, executor: brokerAbove, settings: SETTINGS, now: NOW });
+  assert.equal(r.ok, true);
+  assert.equal(r.validation.price_vs_zone, "basis_unknown");
+  // A missing basis value with the flag still true is treated the same.
+  const noValue = validateEntryPlanBoundary({ intent, signal: { ...BASE_SIGNAL, feed_basis: null }, executor: brokerAbove, settings: SETTINGS, now: NOW });
+  assert.equal(noValue.validation.price_vs_zone, "basis_unknown");
+  // The other checks still run: wrong-side levels and a budget overrun are still refused.
+  assert.equal(validateEntryPlanBoundary({ intent: { ...intent, sl: 3640.0 }, signal: unknown, executor: brokerAbove, settings: SETTINGS, now: NOW }).reason, "plan_wrong_side");
+  assert.equal(validateEntryPlanBoundary({ intent: { ...intent, volume: 50 }, signal: unknown, executor: brokerAbove, settings: SETTINGS, now: NOW }).reason, "plan_risk_budget_exceeded");
+  // With the basis known, the same prices are chasing (the zone check is unchanged).
+  assert.equal(validateEntryPlanBoundary({ intent, signal: BASE_SIGNAL, executor: brokerAbove, settings: SETTINGS, now: NOW }).reason, "plan_price_chasing");
+});
+
+test("PG8 (VAL1 D) a re-entry intent keeps the original trade's decision_key, never the newer signal's", () => {
+  const ORIG_ISSUED = ISSUED - 4 * M15_MS; // the original trade's bar, an hour before the signal now in force
+  const ORIG_KEY = `OANDA:XAUUSD:15:${ORIG_ISSUED - M15_MS}`;
+  const re = { id: `re:${ORIG_ISSUED}:42`, kind: "open", side: "BUY", volume: 0.01, entry: 3615.0, sl: 3610.0, tp: 3635.0, signal_issued_ms: ORIG_ISSUED, reason: "pm_reentry", stop_source: "reentry_1m" };
+  assert.equal(isReentryIntent(re), true);
+  assert.equal(isReentryIntent({ ...re, id: "x", reason: "signal", stop_source: null }), false);
+  assert.equal(isReentryIntent({ id: `re:${ORIG_ISSUED}:42` }), true, "the id alone marks it");
+  assert.equal(entryDecisionKey(re, BASE_SIGNAL), ORIG_KEY, "the original trade's decision");
+  assert.notEqual(entryDecisionKey(re, BASE_SIGNAL), BASE_SIGNAL.signal_id);
+  // Any other entry: the signal in force, else its own signal_issued_ms.
+  assert.equal(entryDecisionKey(OPEN_INTENT, BASE_SIGNAL), DEC_KEY);
+  assert.equal(entryDecisionKey(OPEN_INTENT, null), DEC_KEY);
+  // The guard's validation carries the same key for the re-entry.
+  const g = validateEntryPlanBoundary({ intent: re, signal: BASE_SIGNAL, executor: EXEC, settings: SETTINGS, now: NOW });
+  assert.equal(g.ok, true);
+  assert.equal(g.validation.decision_key, ORIG_KEY);
 });

@@ -655,5 +655,5 @@ test("AU1B-1..4 warRoomMaxRebuttals bounds [0..8] and caps 15m rebuttals cleanly
   assert.equal(r0.rebuttals, 0);
 
   const cfg = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
-  assert.match(cfg, /"WAR_ROOM_MAX_REBUTTALS": "4"/);
+  assert.match(cfg, /"WAR_ROOM_MAX_REBUTTALS": "3"/);
 });

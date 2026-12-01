@@ -109,3 +109,15 @@ test("the AI Worker and Nexus have no public workers.dev or preview URL (owner, 
     assert.match(text, /"preview_urls":\s*false/, `${rel} must disable preview URLs`);
   }
 });
+
+test("TV-exit #7 (VAL1): no Wrangler config binds the retired TradingView gateway; SSOT and AGENTS.md record it retired", () => {
+  const configs = files.filter((p) => /wrangler[^/]*\.jsonc?$/.test(p));
+  for (const p of configs) {
+    const text = read(p);
+    const rel = path.relative(ROOT, p);
+    assert.doesNotMatch(text, /"binding"\s*:\s*"TV_GATEWAY"/, `${rel} must not bind TV_GATEWAY (retired in TV-exit #7)`);
+    assert.doesNotMatch(text, /"entrypoint"\s*:\s*"TvGateway"/, `${rel} must not call the TvGateway entrypoint (retired in TV-exit #7)`);
+    assert.doesNotMatch(text, /"binding"\s*:\s*"OAUTH_STORE"/, `${rel} must not bind OAUTH_STORE (retired after the NEWS_SHADOW carry-over)`);
+  }
+  for (const doc of ["docs/SSOT.md", "AGENTS.md"]) assert.match(read(path.join(ROOT, doc)), /TV_GATEWAY[^\n]*retired/, `${doc} must record TV_GATEWAY as retired`);
+});
