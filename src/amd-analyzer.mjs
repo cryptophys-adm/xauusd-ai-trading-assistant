@@ -3,6 +3,13 @@
 // raw geometry (`analyzeAmd`) from price-free room/knowledge summaries (`amdReading`).
 
 export const AMD_SCHEMA = "cryptophys.amd-phase.v1";
+export const AMD_MODES = Object.freeze(["on", "record", "off"]);
+
+/** Pure switch: "record" persists price-free summaries on decisions; "on" also informs the 15m Technical room; "off" disables AMD. */
+export function amdMode(env) {
+  const v = String(env?.AMD_MODE ?? "").trim().toLowerCase();
+  return AMD_MODES.includes(v) ? v : "off";
+}
 export const AMD_STATES = Object.freeze([
   "INSUFFICIENT_DATA",
   "NONE",

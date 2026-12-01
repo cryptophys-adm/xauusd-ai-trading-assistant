@@ -68,6 +68,7 @@ import { roomBreakoutWaiveOf, roomWaiverFor, resolveRoomBreakoutWaive, loadRoomC
 import { freshPatternModeOf, resolveFreshPatternMode, freshPlansRecord } from "./fresh-pattern.mjs";
 import { aroundSet, zoneAheadMode, zoneAheadChecks, zoneAheadCheck, zonePlanPasses, zoneAimMode, zoneAimHeld, zoneFactorOf, zoneAheadSd } from "./zone-types.mjs";
 import { sessionRangeReading, orbMode } from "./opening-range.mjs";
+import { analyzeAmd, amdReading, amdMode } from "./amd-analyzer.mjs";
 import { freshPatternPlans, withFreshPlans, agentStatuses, agentContext, agentPlans, agentCatalog, agentsConsensus, priceActionReading, suspendedPatterns, slimPlan, AGENT_IDS, DEFAULT_AGENT, strategyExecutionEnabled, agentConfidences, keyLevelTargets } from "./strategy-agents.mjs";
 import { readPlanLearning, contextOf } from "./plan-learning.mjs";
 import { readArmState, strategyArmMode } from "./strategy-arm.mjs";
@@ -1283,7 +1284,21 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   const entryZone = entryZoneMode(env) !== "off";
   // The patterns the breaker holds back: their own trades here lost (a pattern family skips them).
   const heldPatterns = suspendedPatterns(agentRecords).map((x) => `${x.agent}:${x.id}`);
-  const ctxOf = (dir) => agentContext({ strategy, bars: inputs.m15Bars ?? [], regime, scalp, basePlan: planForDirection(strategy, dir, { scalp, keyZone, entryZone }), calibration: inputs.patternCalibration ?? null, suspendedPatterns: heldPatterns, keyZone, entryZone, events: inputs.calendar?.events ?? [] });
+  const amdState = amdMode(env) !== "off"
+    ? (() => {
+        try {
+          return analyzeAmd(inputs.amdBars ?? inputs.m15Bars ?? [], {
+            atr1h: strategy?.atr_h1 ?? null,
+            htfBias: strategy?.direction > 0 ? "BULLISH" : strategy?.direction < 0 ? "BEARISH" : "NEUTRAL",
+            corroboration: {
+              lens_b_sweep: Boolean(loaded?.liquidity?.sweeps?.length),
+              gmi_absorption: /ABSORPTION|SQUEEZE|WALL/i.test(String(inputs?.m15Snapshot?.huds?.kinetic_engine?.fields?.fp_status ?? ""))
+            }
+          });
+        } catch { return null; }
+      })()
+    : null;
+  const ctxOf = (dir) => agentContext({ strategy, bars: inputs.m15Bars ?? [], regime, scalp, basePlan: planForDirection(strategy, dir, { scalp, keyZone, entryZone }), calibration: inputs.patternCalibration ?? null, suspendedPatterns: heldPatterns, keyZone, entryZone, events: inputs.calendar?.events ?? [], amd: amdState });
   const plansOf = (dir) => {
     try { return agentPlans(dir, ctxOf(dir), statuses); } catch { return {}; }
   };
@@ -1352,8 +1367,10 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   const liqCard = liquidityWitnessEnabled(env) ? liquidityCard(loaded?.liquidity ?? null, cards, { now }) : null;
   // Track A PR 9: the open session's opening range for the council (src/opening-range.mjs), while orb_breakout is on.
   const sessionRange = orbMode(env) === "on" ? sessionRangeReading(inputs.m15Bars ?? [], { atr: strategy?.atr_h1 ?? null, events: inputs.calendar?.events ?? [] }) : null;
+  const amdSummary = amdState ? amdReading(amdState) : null;
   return { cards, quorum, guards, market, witness_weights: { ...activeWitnessWeights(effectiveEnv) }, witness_weights_source: source, witness_weights_id: tuned?.id ?? null,
     ...(sessionRange ? { session_range: sessionRange } : {}),
+    ...(amdSummary ? { amd: amdSummary } : {}),
     ...(pos ? { positioning: { weight: pos.weight, source: loaded.positioning.knobs?.weight_source ?? null, mode: loaded.positioning.knobs?.mode ?? null, lean: pos.lean, stale: pos.stale } } : {}),
     ...(miz ? { mizan: { weight: miz.weight, source: loaded.mizan.knobs?.weight_source ?? null, mode: loaded.mizan.knobs?.mode ?? null, lean: miz.lean, stale: miz.stale } } : {}),
     ...(liqCard ? { liquidity: { card: liqCard, quorum_with_liquidity: liquidityQuorum(cards, liqCard, { now, analytics, env: effectiveEnv }) } } : {}) };
@@ -1677,6 +1694,8 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     ...(() => { const g = assessment?.guards ?? guards; const f = g?.fresh ? freshPlansRecord(g.fresh, g, slimPlan) : null; return f ? { fresh_plans: f } : {}; })(),
     // Track A PR 9: the open session's opening range the council read (no price), only inside a session window.
     ...(assessment?.session_range ? { session_range: assessment.session_range } : {}),
+    // #707 PR 3: strictly price-free AMD phase summary when AMD_MODE is "record" or "on".
+    ...(assessment?.amd ? { amd: assessment.amd } : {}),
     // The Projection Agent's chart patterns behind those levels (src/chart-patterns.mjs): which pattern, on
     // which chart, and whether it broke out; kept so each pattern's outcome on gold can be measured.
     chart_patterns: (strategy?.key_levels?.patterns || []).slice(0, 16).map((p) => ({ tf: p.tf, id: p.id, status: p.status, direction: p.direction, upper: p.upper, lower: p.lower, target: p.target })),

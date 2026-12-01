@@ -39,6 +39,7 @@ import { roomWeighting } from "./weighting.mjs";
 import { chartDeskReading, chartDeskLabel } from "./timeframe-desk.mjs";
 import { projectionReading, chartPatternsMode } from "./projection-agent.mjs";
 import { sessionRangeReading, orbMode, h1AtrOf15 } from "./opening-range.mjs";
+import { analyzeAmd, amdReading, amdMode } from "./amd-analyzer.mjs";
 import { cachedCalendar } from "./econ-calendar.mjs";
 import { readPatternCalibration } from "./pattern-calibration.mjs";
 import {
@@ -632,6 +633,13 @@ export async function runWarRoomBar(env, task, { clock = () => Date.now() } = {}
       const range = sessionRangeReading(bars15, { atr: h1AtrOf15(bars15), events });
       if (range) evidence.session_range = range;
     } catch { /* no reading this bar */ }
+  }
+  // #707 PR 3: price-free AMD summary for Technical Analyst only when AMD_MODE === "on".
+  if (amdMode(env) === "on") {
+    try {
+      const amd = amdReading(analyzeAmd(bars15, { atr1h: h1AtrOf15(bars15) }));
+      if (amd.state !== "INSUFFICIENT_DATA" && amd.state !== "NONE") evidence.amd = amd;
+    } catch { /* no AMD reading this bar */ }
   }
   // The 15m Desk: the 15m local records of the candle that just closed (owner decision 2026-11-06).
   let desk15 = { available: false, reading: [], approved_by_parity: false };

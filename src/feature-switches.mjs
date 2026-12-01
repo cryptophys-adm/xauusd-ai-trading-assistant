@@ -162,6 +162,11 @@ export const FEATURE_SWITCHES = Object.freeze([
     values: ["on", "record", "off"], default_value: "off", config_value: "on", read: (raw) => { const v = s(raw); return ["on", "record", "off"].includes(v) ? v : "off"; }
   }),
   entry({
+    key: "AMD_MODE", label: "AMD phase analysis", group: "plans",
+    description: "ICT/SMC Accumulation-Manipulation-Distribution phase analysis: record persists price-free phase summaries on decisions; on also exposes them to the 15m Technical room; off disables AMD evaluation.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return ["on", "record", "off"].includes(v) ? v : "off"; }
+  }),
+  entry({
     // B5 (src/pm-line-breaker.mjs): the hand switch of the Position Manager lines; each line also has its own breaker.
     key: "PM_LINES_OFF", label: "Position Manager lines", group: "plans",
     description: "B5: the Position Manager's rules that send a close, a stop or a target, one line each; the tokens listed are the lines ON. A line also goes off by itself when its last 15 closes average below 0R, and comes back only with a new version or the owner's turn-on (POST /omega/api/pm-lines). An off line's rule acts as if it did not fire. Not set in the config: every line on.",

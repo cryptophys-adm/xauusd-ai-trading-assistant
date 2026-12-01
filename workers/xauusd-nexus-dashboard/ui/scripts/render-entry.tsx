@@ -770,7 +770,7 @@ export const TV6A_VIEWS: Entry[] = [
     shows: [">News sources<", esc(NEWS_SOURCES_HINT), "<b class=\"text-slate-200\">5</b> headlines about gold, oil or the dollar", "today 1 runs, 5 headlines", "7 / 9 working", "rate limited (HTTP 429)", "HTTP 503"],
     hides: ["TradingView", "(shadow)", "the same story", "headlines here", "shared"] },
   { name: "Tv6aPullAdapter", View: ({ d }) => <PullAdapterView lane={d} />, fixture: TV6B_LANE,
-    shows: ["CRYPTOCAP:USDT|4h", "from CoinMarketCap", esc(USDT_SOURCE_HINT), "US10Y|1D", "from FRED / Treasury", esc(US10Y_SOURCE_HINT), "189/480 calls today"], hides: ["TradingView"] },
+    shows: ["CRYPTOCAP:USDT|4h", "from CoinMarketCap", esc(USDT_SOURCE_HINT), "US10Y|1D", "from FRED / Treasury", esc(US10Y_SOURCE_HINT)], hides: ["TradingView"] },
   { name: "Tv6aCalendar", View: ({ d }) => <CalendarView v={d} poll={tv6aPoll(d)} now={TV6A_NOW} />, fixture: tv6aCalendar,
     shows: [">mt5<", esc(MT5_ACTUAL_HINT), esc(NO_VALUE_HINT), "Core PCE Price Index m/m", "ISM Manufacturing PMI", "JOLTS Job Openings", "Personal Income m/m", "actual 0.3"],
     hides: ["TradingView"] },

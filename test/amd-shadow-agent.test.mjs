@@ -1,0 +1,74 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { analyzeAmd, amdMode, amdReading } from "../src/amd-analyzer.mjs";
+import { STRATEGY_AGENTS, agentContext, agentPlans, agentStatuses } from "../src/strategy-agents.mjs";
+
+const M15_MS = 15 * 60_000;
+const bar = (idx, o, h, l, c) => ({
+  open_time: new Date(Date.parse("2026-11-16T00:00:00Z") + idx * M15_MS).toISOString(),
+  open: o, high: h, low: l, close: c
+});
+
+function buildAccumulationBars(count = 40, base = 2650) {
+  return Array.from({ length: count }, (_, i) => {
+    if (i === 36) return bar(i, base - 0.5, base + 2.3, base - 1.2, base + 0.5);
+    if (i === 37) return bar(i, base + 0.5, base + 1.2, base - 2.3, base - 0.5);
+    const up = i % 2 === 0;
+    return up ? bar(i, base - 0.5, base + 2.0, base - 1.5, base + 0.5) : bar(i, base + 0.5, base + 1.5, base - 2.0, base - 0.5);
+  });
+}
+
+test("amdMode reads on, record, off and defaults to off when unset or invalid", () => {
+  assert.equal(amdMode(undefined), "off");
+  assert.equal(amdMode({}), "off");
+  assert.equal(amdMode({ AMD_MODE: "" }), "off");
+  assert.equal(amdMode({ AMD_MODE: "bogus" }), "off");
+  assert.equal(amdMode({ AMD_MODE: "RECORD" }), "record");
+  assert.equal(amdMode({ AMD_MODE: " on " }), "on");
+  assert.equal(amdMode({ AMD_MODE: "off" }), "off");
+});
+
+test("amd_distribution agent stays shadow under wrangler config and builds plans only on confirmed DISTRIBUTION", () => {
+  const wranglerRaw = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
+  const liveMatch = wranglerRaw.match(/"STRATEGY_AGENTS_LIVE"\s*:\s*"([^"]*)"/);
+  assert.ok(liveMatch);
+  const statuses = agentStatuses({ STRATEGY_AGENTS_LIVE: liveMatch[1], STRATEGY_AGENTS_MODE: "on" });
+  assert.equal(statuses.amd_distribution, "shadow");
+  assert.ok(STRATEGY_AGENTS.some((a) => a.id === "amd_distribution"));
+
+  const accBars = buildAccumulationBars(40, 2650);
+  const distBars = [
+    ...accBars,
+    bar(40, 2649.0, 2649.2, 2645.5, 2648.8),
+    bar(41, 2649.0, 2653.0, 2649.0, 2652.8),
+    bar(42, 2652.8, 2654.0, 2650.5, 2653.6)
+  ];
+
+  const amdAcc = analyzeAmd(accBars, { atr15: 4.0, atr1h: 8.0 });
+  const accCtx = agentContext({
+    strategy: { price: 2650.0, atr_h1: 8.0, key_levels: { zones: [{ low: 2668, high: 2672, label: "R1", major: true }] } },
+    bars: accBars,
+    amd: amdAcc
+  });
+  assert.equal(agentPlans(1, accCtx, statuses).amd_distribution, undefined);
+
+  const amdDist = analyzeAmd(distBars, { atr15: 4.0, atr1h: 8.0, htfBias: "BULLISH", corroboration: { gmi_absorption: true } });
+  const distCtx = agentContext({
+    strategy: { price: 2651.0, atr_h1: 8.0, key_levels: { zones: [{ low: 2670, high: 2674, label: "R2", major: true }] } },
+    bars: distBars,
+    amd: amdDist
+  });
+  const longPlans = agentPlans(1, distCtx, statuses);
+  const shortPlans = agentPlans(-1, distCtx, statuses);
+  assert.ok(longPlans.amd_distribution);
+  assert.equal(longPlans.amd_distribution.status, "shadow");
+  assert.equal(longPlans.amd_distribution.plan.chart, "15m");
+  assert.ok(longPlans.amd_distribution.plan.stop < longPlans.amd_distribution.plan.entry);
+  assert.ok(longPlans.amd_distribution.plan.tp1 > longPlans.amd_distribution.plan.entry);
+  assert.ok(longPlans.amd_distribution.plan.tp2 >= longPlans.amd_distribution.plan.tp1);
+  assert.equal(shortPlans.amd_distribution, undefined);
+
+  const summary = amdReading(amdDist);
+  assert.doesNotMatch(JSON.stringify(summary), /"extreme_price"|"acc_high"|"acc_low"|"draw_target"|"fvg_box"/);
+});

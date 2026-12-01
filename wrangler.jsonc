@@ -80,6 +80,7 @@
     // owner's FS1 override wins. Unset or any other value: "off", the room check as before.
     "ROOM_BREAKOUT_WAIVE": "on",
     "FRESH_PATTERN_MODE": "on",
+    "AMD_MODE": "record",
     "COUNCIL_CONF_RETRY": "on",
     // AU1 (d) council skip (src/decision-engine.mjs): skip decision_council when both long and short fail guardrails
     // (100% deterministic WAIT on 427/952 D1 bars, saving ~44.9% of council calls); "off" restores calling every bar.
