@@ -43,11 +43,11 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     // Strategy agents; Chart patterns (Track C3), the Projection Agent's patterns, their measured record and the pattern
     // agents' plans; Liquidity (Track C2), lens B of the Positioning & Liquidity analyst on its own page.
     { label: "Opening range", href: "/#/orb", key: "orb", icon: Sunrise },
-    { label: "AMD structure", href: "/#/amd", key: "amd", icon: Activity },
     { label: "Chart patterns", href: "/#/patterns", key: "patterns", icon: Shapes },
     { label: "Liquidity", href: "/#/liquidity", key: "liquidity", icon: Droplets },
     // Zones (ZN1, owner 2026-11-25: "setuju mockup ZN1"): Z5's demand and supply zones, the zone breaker and its record.
     { label: "Zones", href: "/#/zones", key: "zones", icon: Layers },
+    { label: "AMD structure", href: "/#/amd", key: "amd", icon: Activity },
     { label: "Neuron allocation", href: "/#/neurons", key: "neurons", icon: Cpu },
     { label: "Decision audit", href: "/#/audit", key: "audit", icon: BookOpenCheck },
     { label: "Alerts", href: "/#/alerts", key: "alerts", icon: BellRing }

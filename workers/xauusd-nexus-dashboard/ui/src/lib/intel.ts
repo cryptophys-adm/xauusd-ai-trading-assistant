@@ -66,7 +66,7 @@ export const ORB_READS = {
 export type OrbRead = keyof typeof ORB_READS;
 
 /**
- * #707 PR 4: AMD Structure page reads (GET only): /api/amd (60 s), /api/strategy-agents (120 s),
+ * xauusd-707 PR 4: AMD Structure page reads (GET only): /api/amd (60 s), /api/strategy-agents (120 s),
  * /api/engine/decision (60 s), and the feed's 15m candles (CHART_READ, 60 s).
  */
 export const AMD_READS = {
