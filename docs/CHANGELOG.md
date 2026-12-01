@@ -5,6 +5,7 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-01
+- fix(omega): reconcile dropped `modify_sltp` ACKs in `reconcileModifies` and emit audit-only `sl_external_change` / `sl_missing` `omega_events` when an Omega-owned or delegated position's SL changes outside `omega_intents` (#734).
 - feat(agents): `amd_distribution_15r`, a shadow AMD agent (owner 2026-12-01: "setuju, buat varian shadow AMD leg B ≥1.5R").
   - It takes `amd_distribution`'s plan only when the AMD draw target is at least `AGENT_RULES.amd.shadow_min_draw_r` (1.5) times the plan's risk from its entry. Otherwise it has no plan.
   - It is not in `STRATEGY_AGENTS_LIVE`, so it is shadow: its plans are recorded (`strategy_plans`, `plan_setups`) to gather live samples and are never picked.
