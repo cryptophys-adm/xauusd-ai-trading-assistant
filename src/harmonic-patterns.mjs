@@ -75,7 +75,14 @@ export function computePrz(X, A, B, C, dir, profile, atr = null) {
   const dBc = C - dir * (cdMid * bc);
   const dAbcd = C - dir * ab;
 
-  const points = [dXaLow, dXaHigh, dXaIdeal, dBc, dAbcd];
+  // The PRZ is the AD/XA band (the pattern's defining ratio), widened only by the BC and ABCD projections that land
+  // within a tolerance of it (half the ATR, at least 5% of XA). A projection farther away is not confluence: the gap
+  // between it and the band is never PRZ (the #723 review, P2: the min/max hull made the whole gap a zone, so a candle
+  // in it could read D_IN_PRZ and REVERSAL_CONFIRMED). Such a PRZ is marked `disjoint_projections`.
+  const tol = Math.max(isNum(atr) && atr > 0 ? 0.5 * atr : 0, 0.05 * xa);
+  const near = (p) => p >= dXaLow - tol && p <= dXaHigh + tol;
+  const confluent = [dBc, dAbcd].filter(near);
+  const points = [dXaLow, dXaHigh, dXaIdeal, ...confluent];
   let przLow = Math.min(...points);
   let przHigh = Math.max(...points);
   if (!profile.d_beyond_x) {
@@ -84,7 +91,7 @@ export function computePrz(X, A, B, C, dir, profile, atr = null) {
   }
   const przMid = (przLow + przHigh) / 2;
   const widthAtr = isNum(atr) && atr > 0 ? r4((przHigh - przLow) / atr) : null;
-  const disjoint = (dir > 0 ? dBc < X || dAbcd < X : dBc > X || dAbcd > X) || (przLow > przHigh);
+  const disjoint = confluent.length < 2 || (dir > 0 ? dBc < X || dAbcd < X : dBc > X || dAbcd > X) || (przLow > przHigh);
 
   return {
     prz_low: r4(Math.min(przLow, przHigh)),
@@ -92,6 +99,7 @@ export function computePrz(X, A, B, C, dir, profile, atr = null) {
     prz_mid: r4(przMid),
     prz_width_atr: widthAtr,
     projections: { d_xa: r4(dXaIdeal), d_bc: r4(dBc), d_abcd: r4(dAbcd) },
+    confluent_projections: confluent.length,
     disjoint_projections: disjoint
   };
 }
