@@ -24,6 +24,7 @@ export interface Env {
   ROOM_TRANSCRIPTS?: R2Bucket;
   /** Call for Councils (docs/RFC_CALL_FOR_COUNCILS.md): "off" | "suggest" (default: the hourly suggestion flags) | "on" (P2 sessions; in P1 as "suggest"). */
   CFC_MODE?: string;
+  AMD_MODE?: string;
   /** CL1 (src/claude-shadow.mjs): the owner's FS1 switch "shadow" | "off" (default off) and the Worker secret the owner sets; no key, no call. */
   CLAUDE_SHADOW?: string;
   CLAUDE_SHADOW_USD_PER_DAY?: string;

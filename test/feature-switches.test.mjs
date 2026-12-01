@@ -25,6 +25,7 @@ import { chartPatternsMode } from "../src/projection-agent.mjs";
 import { gridAdaptMode } from "../src/grid-adapt.mjs";
 import { roomBreakoutWaiveOf } from "../src/room-waive.mjs";
 import { freshPatternModeOf } from "../src/fresh-pattern.mjs";
+import { amdMode } from "../src/amd-analyzer.mjs";
 import { councilConfRetryMode } from "../src/council-conf-retry.mjs";
 import { eventTriggerMode } from "../src/event-trigger.mjs";
 import { cfcMode, CFC_MODES } from "../src/cfc-triggers.mjs";
@@ -161,6 +162,7 @@ const ACCESSOR = {
   PM_LINES_OFF: (env) => PM_LINE_IDS.filter((t) => !pmLinesOffEnv(env).includes(t)),
   ROOM_BREAKOUT_WAIVE: (env) => roomBreakoutWaiveOf(env),
   FRESH_PATTERN_MODE: (env) => freshPatternModeOf(env),
+  AMD_MODE: (env) => amdMode(env),
   AGENT_VETO_RULE: (env) => agentVetoRuleOf(env),
   COUNCIL_CONF_RETRY: (env) => councilConfRetryMode(env),
   EVENT_TRIGGER_MODE: (env) => eventTriggerMode(env),

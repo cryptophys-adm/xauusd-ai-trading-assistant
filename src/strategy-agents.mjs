@@ -27,6 +27,7 @@ import { patternInfo, PATTERN_CATALOG } from "./chart-patterns.mjs";
 import { CONFIDENCE_STABLE_BAND } from "./agent-confidence.mjs";
 import { zoneWords, typedZones, withZoneAhead } from "./zone-types.mjs";
 import { openingRanges } from "./opening-range.mjs";
+import { analyzeAmd } from "./amd-analyzer.mjs";
 import { FRESH_PATTERN, breakoutAgeBars, breakoutAfterPause, freshPatternRecord } from "./fresh-pattern.mjs";
 export { confidenceTrend, flatConfidences, parseConfidences } from "./agent-confidence.mjs";
 
@@ -43,7 +44,9 @@ export const AGENT_RULES = Object.freeze({
   pattern: Object.freeze({ charts: Object.freeze(["15", "60"]), retest_atr: 0.15, momentum_atr: 0.35, min_factor: 1, council_max: 6 }),
   inside: Object.freeze({ family: "lines", min_width_atr: 0.8, zone: 0.25, beyond_atr: 0.1, at_atr: 0.15, entry: 0.05, stop_atr: 0.25, far: 0.1 }),
   // Track A PR 7: the London and New York opening ranges (src/opening-range.mjs), three 15m bars each.
-  orb: Object.freeze({ range_bars: 3, min_width_atr: 0.25, max_width_atr: 3.5 })
+  orb: Object.freeze({ range_bars: 3, min_width_atr: 0.25, max_width_atr: 3.5 }),
+  // #707 PR 3: intraday ICT/SMC AMD shadow agent thresholds.
+  amd: Object.freeze({ min_score: 0.55, retest_atr: 0.25 })
 });
 
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
@@ -436,7 +439,55 @@ const orbBreakout = Object.freeze({
   }
 });
 
-export const STRATEGY_AGENTS = Object.freeze([zonePullback, sweepReversal, breakoutRetest, rangeFade, ...PATTERN_AGENTS, patternInside, orbBreakout]);
+const amdDistribution = Object.freeze({
+  id: "amd_distribution", version: 1, label: "AMD distribution",
+  fits: "An intraday ICT/SMC Accumulation-Manipulation-Distribution cycle: after a tight consolidation sweep and reclaim, a closed 15m market structure shift with displacement or an unfilled FVG delivers toward opposing liquidity.",
+  plan(dir, ctx) {
+    if (!isNum(ctx.price) || !isNum(ctx.atr) || ctx.atr <= 0) return null;
+    const amd = ctx.amd ?? analyzeAmd(ctx.bars || [], { atr1h: ctx.atr });
+    if (amd?.state !== "DISTRIBUTION" || amd.direction !== dir || amd.manipulation?.reclaimed !== true) return null;
+    if (!isNum(amd.score) || amd.score < AGENT_RULES.amd.min_score) return null;
+    const extreme = amd.manipulation?.extreme_price;
+    if (!isNum(extreme)) return null;
+
+    const fvg = amd.distribution?.fvg_box;
+    let entry = ctx.price, atLevel = true, entryNote = `price confirmed AMD distribution after ${dir > 0 ? "sell-side" : "buy-side"} sweep reclaim`;
+    if (fvg && isNum(fvg.low) && isNum(fvg.high)) {
+      const mid = (fvg.low + fvg.high) / 2;
+      const nearFvg = Math.abs(ctx.price - mid) <= AGENT_RULES.amd.retest_atr * ctx.atr;
+      entry = nearFvg ? ctx.price : mid;
+      atLevel = nearFvg;
+      entryNote = nearFvg ? "price trades inside/near the displaced AMD FVG" : "retest of the displaced AMD FVG midpoint";
+    }
+    const stop = extreme - dir * AGENT_RULES.pad_atr * ctx.atr;
+    const rawRisk = dir * (entry - stop);
+    if (!(rawRisk > 0)) return null;
+    const risk = Math.max(rawRisk, AGENT_RULES.min_risk_atr * ctx.atr);
+    const drawTarget = amd.distribution?.draw_target;
+    const ownTargets = isNum(drawTarget) && dir * (drawTarget - entry) >= risk
+      ? {
+          tp1: drawTarget,
+          tp1_note: "opposing AMD accumulation liquidity",
+          tp2: entry + dir * Math.max(3 * risk, Math.abs(drawTarget - entry) + risk),
+          tp2_note: "extension beyond AMD liquidity",
+          measured: { price: drawTarget, note: "opposing AMD accumulation liquidity" }
+        }
+      : null;
+
+    const plan = finishPlan(this.id, dir, {
+      entry,
+      stop,
+      atLevel,
+      entryNote,
+      stopNote: `beyond the AMD manipulation ${dir > 0 ? "low" : "high"}`,
+      setup: `AMD ${dir > 0 ? "bullish" : "bearish"} distribution after sweep reclaim and MSS`,
+      targets: ownTargets
+    }, ctx);
+    return plan ? { ...plan, chart: "15m" } : null;
+  }
+});
+
+export const STRATEGY_AGENTS = Object.freeze([zonePullback, sweepReversal, breakoutRetest, rangeFade, ...PATTERN_AGENTS, patternInside, orbBreakout, amdDistribution]);
 export const AGENT_IDS = Object.freeze(STRATEGY_AGENTS.map((a) => a.id));
 /**
  * Z2b's TP2 helper (src/zone-types.mjs zoneAim, tp_typed): the agents whose targets come from the key levels
@@ -582,10 +633,11 @@ export async function syncAgentBreaker(env, records, { send = null, now = Date.n
 }
 
 /** Pure: the agents' context of a direction from the strategy engine's output and the decision's inputs. */
-export function agentContext({ strategy = null, bars = [], regime = null, scalp = false, basePlan = undefined, calibration = null, suspendedPatterns = [], keyZone = false, entryZone = false, events = [] } = {}) {
+export function agentContext({ strategy = null, bars = [], regime = null, scalp = false, basePlan = undefined, calibration = null, suspendedPatterns = [], keyZone = false, entryZone = false, events = [], amd = null } = {}) {
   return {
     // Track A PR 7: the calendar's events (inputs.calendar.events), for the opening range's release check.
     events: Array.isArray(events) ? events : [],
+    ...(amd ? { amd } : {}),
     strategy, scalp: scalp === true, regime: typeof regime === "string" ? regime : null, basePlan, ...(keyZone === true ? { keyZone: true } : {}), ...(entryZone === true ? { entryZone: true } : {}),
     // The Projection Agent's reading (owner 2026-11-13: "libatkan Projection Agent karena dia yang punya
     // knowledge terkait price action"): the chart patterns it detected on each chart and each pattern's
