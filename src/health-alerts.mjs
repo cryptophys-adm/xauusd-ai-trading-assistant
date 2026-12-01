@@ -29,6 +29,7 @@ import { gatedEvents } from "./econ-calendar.mjs";
 import { knownGap, officialFor } from "./official-releases.mjs";
 import { titlesAgree } from "./econ-releases.mjs";
 import { US10Y_DAILY_KEY, US10Y_TOLERANCE_PP, us10yFresh } from "./us10y-daily.mjs";
+import { FEED_FRESH_MS } from "./corpus-oracle.mjs";
 
 export const HEALTH_AGENT_ID = "xauusd-risk-manager";
 export const HEALTH_REPORTS_PER_HOUR = 3;
@@ -221,8 +222,19 @@ export async function feedBridgeIssues(env, now = Date.now()) {
     }
   }
   try {
-    const rows = ((await db.prepare("SELECT source, last_minute_ms FROM corpus_sources WHERE source LIKE 'mt5macro:%' AND updated_ms >= ?").bind(now - MACRO_SEEN_MS).all())?.results) || [];
-    const bases = rows.map((r) => ({ base: String(r.source).split(":").at(-1), close: Number(r.last_minute_ms) > 0 ? Number(r.last_minute_ms) + 60_000 : null }));
+    // #741 review: a base can have several sources (one per server); judge the one readMacroBars (src/corpus-oracle.mjs)
+    // would read: the freshest feed source within FEED_FRESH_MS, else the most recently updated source.
+    const rows = ((await db.prepare("SELECT cs.source, cs.last_minute_ms, cs.updated_ms, (f.source IS NOT NULL) AS is_feed FROM corpus_sources cs LEFT JOIN corpus_feeds f ON f.source = cs.source WHERE cs.source LIKE 'mt5macro:%' AND cs.updated_ms >= ?").bind(now - MACRO_SEEN_MS).all())?.results) || [];
+    const byBase = new Map();
+    for (const r of rows) {
+      const base = String(r.source).split(":").at(-1), last = Number(r.last_minute_ms) > 0 ? Number(r.last_minute_ms) : null;
+      (byBase.get(base) || byBase.set(base, []).get(base)).push({ last, updated: Number(r.updated_ms) || 0, feed: Number(r.is_feed) === 1 });
+    }
+    const bases = [...byBase].map(([base, list]) => {
+      const fresh = list.filter((x) => x.feed && x.last !== null && x.last >= now - FEED_FRESH_MS).sort((a, b) => b.last - a.last || b.updated - a.updated);
+      const pick = fresh[0] ?? [...list].sort((a, b) => b.updated - a.updated)[0];
+      return { base, close: pick.last === null ? null : pick.last + 60_000 };
+    });
     const stale = bases.filter((b) => b.close === null || now - b.close > FEED_BRIDGE_STALE_MS).sort((a, b) => a.base.localeCompare(b.base));
     if (stale.length) {
       const newest = Math.max(...stale.map((b) => b.close ?? 0));

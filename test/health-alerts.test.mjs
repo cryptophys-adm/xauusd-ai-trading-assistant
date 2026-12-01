@@ -387,6 +387,10 @@ test("FB1: feed_bridge_disconnected and macro_feed_stale (faults) while gold tra
   // A closed market (Saturday) and the first 30 minutes after the reopen: quiet.
   assert.deepEqual(await feedBridgeIssues(make(), Date.parse("2026-12-05T12:00:00Z")), []);
   assert.deepEqual(await feedBridgeIssues(make(), Date.parse("2026-12-06T23:10:00Z")), []);
+  // #741 review: a base with a stale old-server row and a fresh current one is judged on the source the reader uses.
+  const twoSources = make({ feed: true, macroLast: now - 2 * M });
+  twoSources.DB.raw.prepare("INSERT INTO corpus_sources VALUES (?, ?, ?)").run("mt5macro:older-server:XAGUSD", now - 10 * H, now - 2 * H);
+  assert.deepEqual((await feedBridgeIssues(twoSources, now)).map((a) => a.kind), [], "the fresh XAGUSD source is the one read");
   // detectHealthIssues carries them.
   const kinds = (await detectHealthIssues(make(), now)).map((a) => a.kind);
   assert.ok(kinds.includes("feed_bridge_disconnected") && kinds.includes("macro_feed_stale"));
