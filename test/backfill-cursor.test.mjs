@@ -158,3 +158,30 @@ test("BF-7 the executor's path answers the same; off answers nothing new", async
   const r = await ingestCorpus(e, corpus(NOW - 30 * M, 10), { executor: EXECUTOR, now: NOW });
   assert.equal(r.backfill_from_ms, Math.floor((NOW - 110 * M) / M) * M);
 });
+
+test("FB4-hotfix: the bridge's walk (planFeedCorpus) and the Worker together close a 9-hour hole chunk by chunk, F rising monotonically, no restart loop", async () => {
+  const { planFeedCorpus } = await import("../bridge/omega-bridge/src/feed-daemon.mjs");
+  const e = env();
+  let now = at("2026-12-01T17:12:00Z");
+  await sync(e, at("2026-12-01T00:31:00Z"), 1, now);                    // the last bar before the outage
+  const first = await sync(e, now - 120 * M, 120, now);                  // the reconnect: the terminal's last 120 bars
+  let F = first.backfill_from_ms;
+  assert.equal(F, backfillFloor(now), "the hole starts at the floor");
+  let walk = null, cursor = now - M;
+  const seen = [F];
+  for (let i = 0; i < 20 && F != null; i++) {
+    now += M;
+    // OmegaFeed's answer to a request from F: the newest 600 closed bars from F to the last closed one, oldest first.
+    const fileBars = bars(F, Math.min(600, Math.round((now - M - F) / M) + 1)).slice(-600);
+    const plan = planFeedCorpus({ bars: fileBars, cursorMs: cursor, backfillFromMs: F, walk, fileFromMs: F, now });
+    walk = plan.walk;
+    const r = await ingestFeedCorpus(e, { timeframe: "M1", server: "FeedBroker-Demo", symbol: "XAUUSD", bars: plan.bars }, { bridgeId: "oanda", connection: CONN, state: STATE, now });
+    cursor = r.cursor_ms ?? cursor;
+    F = r.backfill_from_ms;
+    if (F != null) { assert.ok(F > seen.at(-1), `F advances (${new Date(F).toISOString()})`); seen.push(F); }
+  }
+  assert.equal(F, null, "the hole is closed");
+  assert.ok(seen.length <= 4, `closed in ${seen.length} chunks of up to 200 bars, never restarted`);
+  const floor = seen[0];
+  assert.equal(e.DB.raw.prepare("SELECT COUNT(*) AS n FROM corpus_bars WHERE minute_ms >= ? AND minute_ms < ?").get(floor, at("2026-12-01T15:12:00Z")).n, Math.round((at("2026-12-01T15:12:00Z") - floor) / M), "every minute from the floor stored");
+});
