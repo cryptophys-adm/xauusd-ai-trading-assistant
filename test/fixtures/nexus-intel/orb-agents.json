@@ -462,6 +462,14 @@
           }
         ]
       }
+    },
+    {
+      "id": "amd_distribution",
+      "label": "AMD distribution",
+      "version": 1,
+      "status": "shadow",
+      "fits": "An intraday ICT/SMC Accumulation-Manipulation-Distribution cycle: after a tight consolidation sweep and reclaim, a closed 15m market structure shift with displacement or an unfilled FVG delivers toward opposing liquidity.",
+      "record": null
     }
   ],
   "suspended_patterns": [

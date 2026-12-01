@@ -1287,7 +1287,7 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   const amdState = amdMode(env) !== "off"
     ? (() => {
         try {
-          return analyzeAmd(inputs.m15Bars ?? [], {
+          return analyzeAmd(inputs.amdBars ?? inputs.m15Bars ?? [], {
             atr1h: strategy?.atr_h1 ?? null,
             htfBias: strategy?.direction > 0 ? "BULLISH" : strategy?.direction < 0 ? "BEARISH" : "NEUTRAL",
             corroboration: {

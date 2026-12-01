@@ -595,8 +595,10 @@ export async function loadStrategyInputs(env, { now = Date.now(), m5Context = nu
     confirmations: live ? { ...(m15?.confirmations ?? {}), m5_prophet_r38: live.confirmation } : (m15?.confirmations ?? null),
     m5Price: live?.price ?? null,
     m5Feed: live?.feed ?? null,
-    // Enough closed bars for the ATR, the Key Level Agent's swings, and ~30h Asia-London-NY AMD structure; the last week for its high and low.
-    h1Bars: h1Bars.slice(-60), m15Bars: m15Bars.slice(-120), h4Bars: h4Bars.slice(-60), d1Bars: d1Bars.slice(-60), w1Bars: w1Bars.slice(-2),
+    // Enough closed bars for the ATR and the Key Level Agent's swings; the last week for its high and low.
+    h1Bars: h1Bars.slice(-60), m15Bars: m15Bars.slice(-60), h4Bars: h4Bars.slice(-60), d1Bars: d1Bars.slice(-60), w1Bars: w1Bars.slice(-2),
+    // #707 PR 3: 120 closed M15 bars (~30h Asia-London-NY cycle) for AMD phase analysis without changing m15Bars.
+    amdBars: m15Bars.slice(-120),
     h1Chain: m15?.h1 ?? h1?.h1 ?? null,
     // The gated economic events around now (backlog 11.1); a missing calendar gives no caution.
     calendar: { events: await gatedEvents(env, { now }).catch(() => []) },

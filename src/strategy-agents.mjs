@@ -27,7 +27,6 @@ import { patternInfo, PATTERN_CATALOG } from "./chart-patterns.mjs";
 import { CONFIDENCE_STABLE_BAND } from "./agent-confidence.mjs";
 import { zoneWords, typedZones, withZoneAhead } from "./zone-types.mjs";
 import { openingRanges } from "./opening-range.mjs";
-import { analyzeAmd } from "./amd-analyzer.mjs";
 import { FRESH_PATTERN, breakoutAgeBars, breakoutAfterPause, freshPatternRecord } from "./fresh-pattern.mjs";
 export { confidenceTrend, flatConfidences, parseConfidences } from "./agent-confidence.mjs";
 
@@ -444,7 +443,7 @@ const amdDistribution = Object.freeze({
   fits: "An intraday ICT/SMC Accumulation-Manipulation-Distribution cycle: after a tight consolidation sweep and reclaim, a closed 15m market structure shift with displacement or an unfilled FVG delivers toward opposing liquidity.",
   plan(dir, ctx) {
     if (!isNum(ctx.price) || !isNum(ctx.atr) || ctx.atr <= 0) return null;
-    const amd = ctx.amd ?? analyzeAmd(ctx.bars || [], { atr1h: ctx.atr });
+    const amd = ctx.amd ?? null;
     if (amd?.state !== "DISTRIBUTION" || amd.direction !== dir || amd.manipulation?.reclaimed !== true) return null;
     if (!isNum(amd.score) || amd.score < AGENT_RULES.amd.min_score) return null;
     const extreme = amd.manipulation?.extreme_price;
