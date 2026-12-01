@@ -40,7 +40,9 @@ export async function pullOmegaPolicy(env, { now = Date.now() } = {}) {
   // MZ1 / B26: also pull the Mizan Oracle witness knobs and parity.mizan_before_parity boolean from Aether's effective doctrine.
   try {
     if (typeof env?.AETHER_READER?.overview === "function") {
-      await storeMizanPolicy(env, await env.AETHER_READER.overview(), { now });
+      // The effective doctrine sha (the pack's, moving with each executed amendment) anchors the auto-floor.
+      const doctrineSha = typeof pack?.doctrine_sha === "string" ? pack.doctrine_sha : typeof lens?.doctrine_sha === "string" ? lens.doctrine_sha : null;
+      await storeMizanPolicy(env, await env.AETHER_READER.overview(), { now, doctrineSha });
     }
   } catch { /* non-fatal */ }
   const policy = policyFromPack(pack);

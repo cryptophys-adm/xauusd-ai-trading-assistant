@@ -2851,6 +2851,13 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
  * for the Nexus Priority Queue and report state changes to the platform kernel (warning / info, never
  * critical). Non-fatal by design. Also the closed market's hourly heartbeat (src/market-idle.mjs).
  */
+// FB1 (2026-12-01): the feed bridge's two alerts join the market-data ones on Telegram, once on open and once on resolve.
+const MARKET_DATA_TELEGRAM_KINDS = new Set(["market_data_stale", "market_data_fallback", "feed_bridge_disconnected", "macro_feed_stale"]);
+const MARKET_DATA_BACK_TEXT: Record<string, string> = {
+  market_data_fallback: "XAUUSD SYSTEM · TradingView is back; the broker's bars were replaced and the MT5 fallback ended.",
+  feed_bridge_disconnected: "XAUUSD SYSTEM · The feed bridge is back; its bars serve the gold 1m series again.",
+  macro_feed_stale: "XAUUSD SYSTEM · The MT5 macro symbols are flowing again; the dollar index, silver and oil series resume."
+};
 async function runHealthStep(env: Env): Promise<void> {
   await runEaHeartbeatRelay(env);
   try {
@@ -2860,8 +2867,8 @@ async function runHealthStep(env: Env): Promise<void> {
     // stood still for hours behind a TradingView quota and only the stale decisions showed it).
     for (const [list, state] of [[health.opened_alerts, "open"], [health.resolved_alerts, "resolved"]] as const) {
       for (const a of (Array.isArray(list) ? list : []) as Array<{ kind?: string; subject?: string }>) {
-        if (a.kind !== "market_data_stale" && a.kind !== "market_data_fallback") continue;
-        const back = a.kind === "market_data_fallback" ? "XAUUSD SYSTEM · TradingView is back; the broker's bars were replaced and the MT5 fallback ended." : "XAUUSD SYSTEM · Market data is flowing again; rooms, news and parity resume.";
+        if (!MARKET_DATA_TELEGRAM_KINDS.has(String(a.kind))) continue;
+        const back = MARKET_DATA_BACK_TEXT[String(a.kind)] ?? "XAUUSD SYSTEM · Market data is flowing again; rooms, news and parity resume.";
         try { await sendTelegram(env, state === "open" ? `XAUUSD SYSTEM · ${a.subject}` : back); }
         catch (e) { console.error("market_data_telegram_failed", e instanceof Error ? e.message : String(e)); }
       }

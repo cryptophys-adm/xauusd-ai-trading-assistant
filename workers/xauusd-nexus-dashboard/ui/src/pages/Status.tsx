@@ -5,6 +5,8 @@ import { Badge, Dot, Hint, Panel, PollError, Skeleton, phaseOf } from "../compon
 import { useSystemHealth, marketClosed, type HealthItem } from "../lib/health";
 import { overviewBadge } from "../lib/healthBadge";
 import { ago } from "../lib/format";
+import { get } from "../lib/api";
+import { usePoll } from "../lib/usePoll";
 import { WORKERS } from "../lib/names";
 
 const when = (iso?: string | null) => (iso ? `${String(iso).slice(5, 16).replace("T", " ")} UTC` : "—");
@@ -58,13 +60,42 @@ export const USDT_SOURCE_HINT = "4h bars built from the hourly CoinMarketCap sam
 export const US10Y_SERIES = "US10Y|1D";
 export const US10Y_SOURCE_HINT = "Daily US 10-year yield from FRED (DGS10) and the US Treasury par curve.";
 
-function PullAdapter() {
-  const { lane, lanePoll } = useSystemHealth();
-  return <PullAdapterView lane={lane} poll={lanePoll} />;
+/**
+ * VAL1 (from validating #706): the 10-year yield's source follows the pull adapter's US10Y_SOURCE. /api/local-lane names
+ * no mode, and its rows are the pull adapter's fixed SERIES (market-data-ingestion/src/diagnostics.mjs): `TVC:US10Y|4h`
+ * in either mode, never `US10Y|1D`. The mode is read where the server decides it: GET /api/correlations (src/correlations.mjs
+ * readCorrelations) gives the 10-year row as daily (`timeframe` "1D") exactly while `US10Y|1D` says mode "fred", else
+ * the 4h row of `TVC:US10Y`. Without that read the rows keep their generic words (and `US10Y|1D`, built only from FRED
+ * and the Treasury, keeps its own).
+ */
+export type Us10yMode = "fred" | "tradingview" | null;
+export const US10Y_TV_SERIES = "TVC:US10Y|4h";
+export const US10Y_TV_HINT = "4h bars of TVC:US10Y from TradingView: US10Y_SOURCE is tradingview, the rollback mode.";
+export const US10Y_HISTORY_HINT = "TradingView's older 4h bars, kept as history. The 10-year yield is daily from FRED (DGS10) and the US Treasury par curve (US10Y_SOURCE fred).";
+export const US10Y_PAUSED_HINT = "Kept, not updated: US10Y_SOURCE is tradingview, so the 10-year yield comes from the 4h bars of TVC:US10Y.";
+/** Pure: the 10-year yield's mode from a GET /api/correlations body, or null when it does not say. */
+export function us10yModeOf(corr: any): Us10yMode {
+  const row = (Array.isArray(corr?.assets) ? corr.assets : []).find((a: any) => a?.id === "us10y");
+  if (!row) return null;
+  if (row.timeframe === "1D") return "fred";
+  return row.symbol === "TVC:US10Y" ? "tradingview" : null;
+}
+const sourceCell = (words: string, hint: string) => <span className="inline-flex items-center gap-1.5">{words}<Hint text={hint} /></span>;
+/** Pure: the Pull cell of a 10-year row in the mode, or null for any other row (or no mode for the 4h row). */
+export function us10yCell(series: unknown, mode: Us10yMode) {
+  if (series === US10Y_SERIES) return mode === "tradingview" ? sourceCell("not updated", US10Y_PAUSED_HINT) : sourceCell("from FRED / Treasury", US10Y_SOURCE_HINT);
+  if (series === US10Y_TV_SERIES) return mode === "tradingview" ? sourceCell("from TradingView", US10Y_TV_HINT) : mode === "fred" ? sourceCell("history, no new bars", US10Y_HISTORY_HINT) : null;
+  return null;
 }
 
-/** Pure and null-safe: the pull adapter panel over one /api/local-lane body. */
-export function PullAdapterView({ lane, poll }: { lane: any; poll?: Parameters<typeof Panel>[0]["poll"] }) {
+function PullAdapter() {
+  const { lane, lanePoll } = useSystemHealth();
+  const corr = usePoll(() => get("/api/correlations"), 300_000);
+  return <PullAdapterView lane={lane} poll={lanePoll} us10y={us10yModeOf(corr.data)} />;
+}
+
+/** Pure and null-safe: the pull adapter panel over one /api/local-lane body (and the 10-year yield's mode, VAL1). */
+export function PullAdapterView({ lane, poll, us10y = null }: { lane: any; poll?: Parameters<typeof Panel>[0]["poll"]; us10y?: Us10yMode }) {
   if (!lane) return null;
   const used = Number(lane.budget?.used) || 0, dailyRaw = Number(lane.budget?.daily);
   const daily = Number.isFinite(dailyRaw) && dailyRaw > 0 ? dailyRaw : null;
@@ -83,7 +114,7 @@ export function PullAdapterView({ lane, poll }: { lane: any; poll?: Parameters<t
             {(Array.isArray(lane.series) ? lane.series : []).map((s: any, k: number) => (
               <tr key={s?.series ?? k}>
                 <td className="mono">{s?.series}</td><td className="text-slate-400">{s?.role}</td>
-                <td className="text-slate-400">{s?.series === USDT_SERIES ? <span className="inline-flex items-center gap-1.5">from CoinMarketCap<Hint text={USDT_SOURCE_HINT} /></span> : s?.series === US10Y_SERIES ? <span className="inline-flex items-center gap-1.5">from FRED / Treasury<Hint text={US10Y_SOURCE_HINT} /></span> : s?.derived_from ? `built from ${s?.derived_from}` : s?.cadence_seconds ? `every ${s?.cadence_seconds / 60} min` : "each new bar"}</td>
+                <td className="text-slate-400">{s?.series === USDT_SERIES ? sourceCell("from CoinMarketCap", USDT_SOURCE_HINT) : us10yCell(s?.series, us10y) ?? (s?.derived_from ? `built from ${s?.derived_from}` : s?.cadence_seconds ? `every ${s?.cadence_seconds / 60} min` : "each new bar")}</td>
                 <td className="mono">{when(s?.latest_close_time)} <span className="text-slate-500">{ago(s?.latest_close_time)}</span></td>
                 <td className="mono">{s?.candle_count}</td>
               </tr>

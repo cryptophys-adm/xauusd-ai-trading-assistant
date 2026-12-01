@@ -148,7 +148,11 @@ function replayAmdSeries(bars, h1Bars, params, { windowBars = 120, warmupBars = 
       draw_target: res.distribution?.draw_target ?? null,
       reclaimed: res.manipulation?.reclaimed ?? false,
       mss_confirmed: res.distribution?.mss_confirmed ?? false,
-      fvg_box: res.distribution?.fvg_box ?? null
+      fvg_box: res.distribution?.fvg_box ?? null,
+      // The reported box's identity (its first and last bar's open time), so a cycle is counted once per box.
+      box: res.accumulation && Number.isInteger(res.accumulation.start_idx) && Number.isInteger(res.accumulation.end_idx)
+        ? `${slice[res.accumulation.start_idx]?.open_time ?? "?"}|${slice[res.accumulation.end_idx]?.open_time ?? "?"}`
+        : null
     });
   }
   return results;
@@ -167,13 +171,19 @@ export function classifierMetrics(results = []) {
   const invalidatedCount = byState.INVALIDATED ?? 0;
   const distCount = byState.DISTRIBUTION ?? 0;
 
-  let completeCycles = 0;
+  // A complete cycle is one accumulation box that reached a reclaimed sweep and a confirmed MSS (DISTRIBUTION),
+  // counted once per box. Before, the counter needed an ACCUMULATION reading first, but analyzeAmd reports the most
+  // progressed box in its window (DISTRIBUTION > MANIPULATION > INVALIDATED > ACCUMULATION), so a fresh box almost
+  // never shows as ACCUMULATION while an older swept box is in view: 0 cycles on every real split.
+  const cycleBoxes = new Set(results.filter((r) => r.state === "DISTRIBUTION" && r.reclaimed && r.mss_confirmed && r.box).map((r) => `${r.direction}|${r.box}`));
+  const boxesSeen = new Set(results.filter((r) => r.box).map((r) => r.box)).size;
+  let sequenceCycles = 0;
   let phase = "NONE";
   for (const r of results) {
     if (phase === "NONE" && r.state === "ACCUMULATION") phase = "ACC";
     else if (phase === "ACC" && (r.state === "MANIPULATION" || r.state === "DISTRIBUTION")) phase = "MANIP";
     else if (phase === "MANIP" && r.state === "DISTRIBUTION") {
-      completeCycles += 1;
+      sequenceCycles += 1;
       phase = "DONE";
     } else if (["NONE", "EXPIRED", "INVALIDATED", "INSUFFICIENT_DATA", "ACCUMULATION"].includes(r.state) && r.state !== "ACCUMULATION") {
       phase = "NONE";
@@ -189,7 +199,10 @@ export function classifierMetrics(results = []) {
     accumulation_rate: r4(accCount / total),
     false_sweep_rate: r4(manipCount + invalidatedCount > 0 ? invalidatedCount / (manipCount + invalidatedCount) : 0),
     mss_reach_rate: r4(manipCount > 0 ? distCount / manipCount : 0),
-    complete_amd_cycles: completeCycles,
+    complete_amd_cycles: cycleBoxes.size,
+    // The old count (ACCUMULATION, then MANIPULATION, then DISTRIBUTION as consecutive readings), kept to show the shift.
+    sequence_cycles: sequenceCycles,
+    boxes_seen: boxesSeen,
     distribution_count: distCount,
     invalidated_count: invalidatedCount,
     expired_count: byState.EXPIRED ?? 0

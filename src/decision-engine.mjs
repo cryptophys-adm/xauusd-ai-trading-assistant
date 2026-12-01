@@ -69,13 +69,14 @@ import { freshPatternModeOf, resolveFreshPatternMode, freshPlansRecord } from ".
 import { aroundSet, zoneAheadMode, zoneAheadChecks, zoneAheadCheck, zonePlanPasses, zoneAimMode, zoneAimHeld, zoneFactorOf, zoneAheadSd } from "./zone-types.mjs";
 import { sessionRangeReading, orbMode } from "./opening-range.mjs";
 import { analyzeAmd, amdReading, amdMode } from "./amd-analyzer.mjs";
+import { amdInputsOf } from "./amd-inputs.mjs";
 import { freshPatternPlans, withFreshPlans, agentStatuses, agentContext, agentPlans, agentCatalog, agentsConsensus, priceActionReading, suspendedPatterns, slimPlan, AGENT_IDS, DEFAULT_AGENT, strategyExecutionEnabled, agentConfidences, keyLevelTargets } from "./strategy-agents.mjs";
 import { readPlanLearning, contextOf } from "./plan-learning.mjs";
 import { readArmState, strategyArmMode } from "./strategy-arm.mjs";
 import { publishToPlatform } from "./platform-reports.mjs";
 import { positioningCard, positioningNow, POSITIONING_PROMPT } from "./positioning-lens.mjs";
 import { lensKnobs, readLensState } from "./lens-policy.mjs";
-import { mizanCard, mizanNow, mizanKnobs, readMizanState, mizanParityState, recordMizanReading, MIZAN_PROMPT } from "./mizan-witness.mjs";
+import { mizanCard, mizanNow, mizanKnobs, readMizanState, mizanParityState, mizanIdentityPinned, recordMizanReading, MIZAN_PROMPT } from "./mizan-witness.mjs";
 import { readLiquidityState, sweepFor, LIQUIDITY_STATE_FRESH_MS, SWEEP_WITH_MAX_AGE_MIN } from "./liquidity-lens.mjs";
 import { RANGE_GATED_AGENTS, isRanging } from "./htf-cells.mjs";
 import { modeShadowEvidence, writeShadowPlans } from "./mode-shadow.mjs";
@@ -1287,14 +1288,10 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   const amdState = amdMode(env) !== "off"
     ? (() => {
         try {
-          return analyzeAmd(inputs.amdBars ?? inputs.m15Bars ?? [], {
-            atr1h: strategy?.atr_h1 ?? null,
-            htfBias: strategy?.direction > 0 ? "BULLISH" : strategy?.direction < 0 ? "BEARISH" : "NEUTRAL",
-            corroboration: {
-              lens_b_sweep: Boolean(loaded?.liquidity?.sweeps?.length),
-              gmi_absorption: /ABSORPTION|SQUEEZE|WALL/i.test(String(inputs?.m15Snapshot?.huds?.kinetic_engine?.fields?.fp_status ?? ""))
-            }
-          });
+          // One rule with /api/amd (src/amd-inputs.mjs): lens B's stored state (loaded.liquidity.state), not the
+          // `loaded.liquidity.sweeps` it used to read, which the state never has (the #732 review follow-up).
+          const amdIn = amdInputsOf({ strategy, liquidityState: loaded?.liquidity?.state ?? null, m15Snapshot: inputs?.m15Snapshot ?? null, now });
+          return analyzeAmd(inputs.amdBars ?? inputs.m15Bars ?? [], { atr1h: strategy?.atr_h1 ?? null, htfBias: amdIn.htfBias, corroboration: amdIn.corroboration });
         } catch { return null; }
       })()
     : null;
@@ -1372,7 +1369,11 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
     ...(sessionRange ? { session_range: sessionRange } : {}),
     ...(amdSummary ? { amd: amdSummary } : {}),
     ...(pos ? { positioning: { weight: pos.weight, source: loaded.positioning.knobs?.weight_source ?? null, mode: loaded.positioning.knobs?.mode ?? null, lean: pos.lean, stale: pos.stale } } : {}),
-    ...(miz ? { mizan: { weight: miz.weight, source: loaded.mizan.knobs?.weight_source ?? null, mode: loaded.mizan.knobs?.mode ?? null, lean: miz.lean, stale: miz.stale } } : {}),
+    ...(miz ? { mizan: { weight: miz.weight, source: loaded.mizan.knobs?.weight_source ?? null, mode: loaded.mizan.knobs?.mode ?? null, lean: miz.lean, stale: miz.stale, identity_pinned: loaded.mizan.knobs?.identity_pinned ?? null, parity_running: loaded.mizan.knobs?.parity_running ?? null } }
+      // Without a card (weight 0) the record still says why once the witness could vote (the owner's before-parity switch on,
+      // or parity approved): the gate in force, the pin and whether the parity group runs. Awaiting parity (the default)
+      // adds nothing, so the record stays byte for byte as before.
+      : loaded?.mizan?.knobs && loaded.mizan.knobs.weight_source !== "awaiting_parity" ? { mizan: { weight: 0, source: loaded.mizan.knobs.weight_source ?? null, mode: loaded.mizan.knobs.mode ?? null, lean: null, stale: null, identity_pinned: loaded.mizan.knobs.identity_pinned ?? null, parity_running: loaded.mizan.knobs.parity_running ?? null } } : {}),
     ...(liqCard ? { liquidity: { card: liqCard, quorum_with_liquidity: liquidityQuorum(cards, liqCard, { now, analytics, env: effectiveEnv }) } } : {}) };
 }
 
@@ -1863,9 +1864,11 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
     if (data.mizan === undefined) {
       try {
         const mState = await readMizanState(env, { now });
-        const parity = await mizanParityState(env.DB);
-        const mk = mizanKnobs(env.TRADING_MODE, { policy: mState.policy, floor: mState.floor, parityApproved: parity.approved, parityFrozen: parity.frozen });
-        data.mizan = { knobs: mk, reading: mk.active ? await mizanNow(env, { now }) : null };
+        const parity = await mizanParityState(env.DB, { now });
+        // F1 (aether review of #715): the identity pin is the check that runs (the parity group cannot compare since S3).
+        const reading = await mizanNow(env, { now });
+        const mk = mizanKnobs(env.TRADING_MODE, { policy: mState.policy, floor: mState.floor, parityApproved: parity.approved, parityFrozen: parity.frozen, parityRunning: parity.running, identityPinned: mizanIdentityPinned(reading) });
+        data.mizan = { knobs: mk, reading: mk.active ? reading : null };
       } catch { data.mizan = null; }
     }
     let witnessWeights = null;
