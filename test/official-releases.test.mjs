@@ -28,6 +28,9 @@ test("OR-1 the map: each ForexFactory title to its stored series; the known gaps
   assert.equal(officialFor("Personal Income m/m").title, "Personal Income MoM");
   assert.equal(officialFor("Advance GDP q/q").key, "gdp");
   assert.equal(officialFor("ISM Manufacturing PMI"), null);
+  // FB2 (g): Average Hourly Earnings from BLS (CES0500000003, total private, seasonally adjusted), month on month.
+  assert.deepEqual(((e) => [e.key, e.title, e.src, e.id, e.tf, e.lag])(officialFor("Average Hourly Earnings m/m")), ["ahe_mm", "Average Hourly Earnings MoM", "bls", "CES0500000003", "mom", 1]);
+  assert.equal(officialFor("Average Hourly Earnings y/y"), null, "the year-on-year print is not mapped");
   assert.equal(knownGap("ISM Manufacturing PMI") && knownGap("ISM Services PMI") && knownGap("CB Consumer Confidence") && knownGap("Existing Home Sales"), true);
   assert.equal(knownGap("JOLTS Job Openings"), false, "JOLTs is covered now");
   assert.equal(knownGap("Prelim UoM Consumer Sentiment"), false, "Michigan: the MQL5 calendar carries it");
@@ -49,6 +52,8 @@ test("OR-2 the reference period a release expects, and the transforms on the fir
   // NFP: the change of the level, in persons.
   assert.deepEqual(officialValue(nfp, monthly([2026, 9], [100000, 100050, 100114]), dec4), { value: 64000, period: "2026-11" });
   assert.equal(officialValue(nfp, monthly([2026, 8], [100000, 100050, 100114]), dec4), null, "the newest is October: not released yet");
+  // FB2 (g): Average Hourly Earnings m/m from the published dollar levels, one decimal.
+  assert.deepEqual(officialValue(officialFor("Average Hourly Earnings m/m"), monthly([2026, 10], [30, 30.12]), dec4), { value: 0.4, period: "2026-11" });
   // CPI m/m and y/y, one decimal.
   const cpi = officialFor("CPI m/m"), cpiY = officialFor("CPI y/y");
   assert.deepEqual(officialValue(cpi, monthly([2026, 10], [300, 300.9]), Date.parse("2026-12-10T13:30:00Z")), { value: 0.3, period: "2026-11" });
@@ -135,6 +140,7 @@ test("OR-6 not released yet: asked again 10 minutes later, nothing stored; the e
   const now = Date.parse(T) + 20 * 60_000;
   const r = await refreshEconReleases(env, { now, gatedEvents: events, readMt5: async () => [], fetcher });
   assert.deepEqual([r.official.waiting, r.official.checked], [1, 0]);
+  assert.deepEqual(r.official.waiting_on, ["unemployment:not_released"], "FB2 (e): why it waits, for the log line");
   await refreshEconReleases(env, { now: now + 5 * 60_000, gatedEvents: events, readMt5: async () => [], fetcher });
   assert.equal(asked, 1, "within 10 minutes: not asked again");
   await refreshEconReleases(env, { now: now + 11 * 60_000, gatedEvents: events, readMt5: async () => [], fetcher });
@@ -180,6 +186,10 @@ test("OR-8 only a first print may replace: a stale or revised official series ne
   const fetcher = async () => json({ status: "REQUEST_SUCCEEDED", Results: { series: [{ data: [{ year: "2026", period: "M09", value: "100000" }, { year: "2026", period: "M10", value: "100500" }] }] } });
   const r = await applyOfficialReleases({ DB: db, SIGNAL_CACHE: kv(), BLS_API_KEY: "k" }, { now: Date.parse(T) + 20 * 60_000, gatedEvents: [{ title: "Non-Farm Employment Change", currency: "USD", impact: "High", time: T }], fetcher });
   assert.deepEqual([r.waiting, r.replaced, r.checked], [1, 0, 0]);
+  assert.deepEqual(r.waiting_on, ["nfp:not_released"]);
+  // FB2 (e): a fetch error says its code (no key here), never the key or the URL.
+  const noKey = await applyOfficialReleases({ DB: db, SIGNAL_CACHE: kv() }, { now: Date.parse(T) + 20 * 60_000, gatedEvents: [{ title: "Non-Farm Employment Change", currency: "USD", impact: "High", time: T }], fetcher });
+  assert.deepEqual(noKey.waiting_on, ["nfp:no_key"]);
   assert.equal(db.raw.prepare("SELECT actual FROM econ_releases WHERE title = 'Non Farm Payrolls'").get().actual, 64000);
   assert.equal(db.raw.prepare("SELECT COUNT(*) AS n FROM econ_official_checks").get().n, 0);
   // FRED not updated since before the release: no value, however its numbers look.
