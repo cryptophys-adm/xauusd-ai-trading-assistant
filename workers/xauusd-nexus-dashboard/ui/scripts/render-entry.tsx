@@ -153,6 +153,8 @@ import { PLATFORM_REFS_HINT } from "../src/lib/councilArchive";
 import { AMD_HTF_NOT_COMPUTED_HINT } from "../src/lib/intel";
 import { CalendarView, MT5_ACTUAL_HINT, NO_VALUE_HINT } from "../src/pages/Calendar";
 import { PriorityQueueView } from "../src/components/PriorityQueue";
+import GlobalDecision from "../src/components/GlobalDecision";
+import { MarketContext } from "../src/lib/market";
 import { healthItems } from "../src/lib/health";
 import { councilOpinionTarget, councilOptionsTarget, emptyDraft, engineTarget, errorOf, gateOf, replyOf, roomConclusionTarget, roomMessageTarget, strategyVerdictTarget, type Draft, type Target } from "../src/lib/corrections";
 import tv6bOhlcvMt5 from "../../../../test/fixtures/nexus-tv6b/ohlcv-mt5.json";
@@ -856,6 +858,25 @@ export const VAL1_VIEWS: Entry[] = [
     shows: ["HTF &amp; Corrob", "bars: feed 15m · corrob: Lens B non-pricing"], hides: ["not computed yet", 'data-pillar="htf_corroboration"'] }
 ];
 
+/**
+ * VAL1b (the owner 2026-12-01): the War Room's Decision card with /api/conclusion/global's `global` null while its
+ * `engine` is set (it threw on `g.summary` when the engine had no summary), and the Priority Queue reading each row's
+ * `severity` (TX-fix1, #700), with the kind list only as the fallback.
+ */
+const val1bPoll = (data: unknown): Poll => mr1Poll({ data, intervalMs: 60_000 });
+const val1bMarket = (d: any) => ({ threads: {}, news: null, m5: null, global: d?.global ?? null, strategy: null, engine: d?.engine ?? null, setups: [], loading: false, error: null, failed: {}, okAt: {}, intervalOf: () => 60_000, pollOf: () => val1bPoll(d), busy: false, retry: async () => {} });
+const VAL1B_GLOBAL_NULL = { status: "ok", global: null, engine: { ...(ez1Global as any).engine, summary: undefined } };
+const VAL1B_ALERTS = { open: [
+  { alert_key: "feed_bridge_disconnected", kind: "feed_bridge_disconnected", severity: "fault", status: "open", subject: "The MT5 feed bridge stopped sending bars.", opened_at: "2026-12-01T15:00:00.000Z", resolved_at: null, reported: null },
+  { alert_key: "market_data_stale:old", kind: "market_data_stale", status: "open", subject: "Prices stopped (an older server: no severity field).", opened_at: "2026-12-01T15:05:00.000Z", resolved_at: null, reported: null },
+  { alert_key: "calendar_value_missing:x", kind: "calendar_value_missing", severity: "late", status: "open", subject: "No released value for JOLTS Job Openings.", opened_at: "2026-12-01T15:10:00.000Z", resolved_at: null, reported: null }
+], resolved_24h: [] };
+export const VAL1B_VIEWS: Entry[] = [
+  { name: "Val1bDecisionGlobalNull", View: ({ d }) => <MarketContext.Provider value={val1bMarket(d) as any}><GlobalDecision /></MarketContext.Provider>, fixture: VAL1B_GLOBAL_NULL },
+  { name: "Val1bQueueSeverity", View: ({ d }) => <PriorityQueueView data={d} />, fixture: VAL1B_ALERTS,
+    shows: ['data-kind="feed_bridge_disconnected" data-tone="fault"', 'data-kind="market_data_stale" data-tone="fault"', 'data-kind="calendar_value_missing" data-tone="late"'] }
+];
+
 export const VIEWS: Entry[] = [
   {
     name: "ZonesHeld", View: ({ d }) => <ZonesView d={d} switches={zonesSwitches} />, fixture: zonesHeld,
@@ -1092,7 +1113,8 @@ export const VIEWS: Entry[] = [
   ...CF2_VIEWS,
   ...MR1_VIEWS,
   ...TV6A_VIEWS,
-  ...VAL1_VIEWS
+  ...VAL1_VIEWS,
+  ...VAL1B_VIEWS
 ];
 
 /**
