@@ -34,3 +34,19 @@ test("AMD Study VAL1 (F): the IS objective reads expectancy_r, so every grid ste
   assert.equal(report.parameter_calibration.length, 2);
   for (const p of report.parameter_calibration) assert.ok(Number.isFinite(p.best_objective), `${p.param}: finite objective`);
 });
+
+test("AMD Study (#731 follow-up): a complete cycle is counted per box, not only after an ACCUMULATION reading", async () => {
+  const { classifierMetrics } = await import("../scripts/studies/amd/amd-replay.mjs");
+  // analyzeAmd reports the most progressed box in view, so a fresh box rarely reads ACCUMULATION: the readings go
+  // straight to MANIPULATION and DISTRIBUTION. Two boxes reach DISTRIBUTION (one twice), one is only swept.
+  const r = (state, box, extra = {}) => ({ state, box, direction: 1, reclaimed: true, mss_confirmed: state === "DISTRIBUTION", session: "LONDON", ...extra });
+  const m = classifierMetrics([
+    r("MANIPULATION", "a"), r("DISTRIBUTION", "a"), r("DISTRIBUTION", "a"),
+    r("MANIPULATION", "b"),
+    r("MANIPULATION", "c"), r("DISTRIBUTION", "c"),
+    r("DISTRIBUTION", "d", { mss_confirmed: false })
+  ]);
+  assert.equal(m.complete_amd_cycles, 2, "boxes a and c, each once");
+  assert.equal(m.sequence_cycles, 0, "the old count, which needed an ACCUMULATION reading first");
+  assert.equal(m.boxes_seen, 4);
+});
