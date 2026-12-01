@@ -1,0 +1,26 @@
+{
+  "fallback": {
+    "mode": "auto",
+    "mode_source": "default",
+    "set_at": null,
+    "set_by": null,
+    "reason": null,
+    "active": true,
+    "active_since": "2026-12-01T17:01:00.000Z",
+    "cause": {
+      "code": "quota",
+      "text": "the TradingView quota is used up",
+      "back_at": "2026-12-02T00:00:00.000Z"
+    },
+    "corpus": {
+      "source": "mt5:execbroker-live:XAUUSD.M",
+      "last_bar_close": "2026-12-01T18:59:00.000Z",
+      "age_s": 60
+    },
+    "events": [],
+    "can_control": true
+  },
+  "engine": {
+    "feed": "mt5_executor"
+  }
+}

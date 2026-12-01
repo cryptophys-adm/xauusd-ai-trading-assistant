@@ -240,7 +240,9 @@ export type Chain = {
   id: string; status: string; text: string; tone: Tone; source: string | null; nextActor: string; terminal: boolean; updatedAt: string | null;
   topic: { key: string; type: string | null; origin: string | null; suggestionId: number | null; rule: string | null; step: Step | null; expiresAt: string | null; decidedAt: string | null; decidedBy: string | null; endedAt: string | null };
   session: { id: string; state: string; step: Step; stepName: string | null; startedBy: string | null; reopenedAs: string | null; reason: string | null; createdAt: string | null; updatedAt: string | null; tally: Tally | null; done: number | null; expected: number | null; rebuttals: number | null; options: number | null } | null;
-  proposal: { id: string; kind: string | null; kindText: string | null; title: string | null; knob: string | null; state: string; step: Step; decidedBy: string | null; decidedAt: string | null; closeCode: string | null; note: string | null; vetoUntil: string | null; council: CouncilDecision | null } | null;
+  proposal: { id: string; kind: string | null; kindText: string | null; title: string | null; knob: string | null; state: string; step: Step; decidedBy: string | null; decidedAt: string | null; closeCode: string | null; note: string | null; vetoUntil: string | null; council: CouncilDecision | null;
+    /** #705 (audit #327): who on the platform owns the handed-off task (an email masked as "owner"), and when its active window ends. */
+    assignee: string | null; expiresAt: string | null } | null;
 };
 /**
  * CFC-A2 (#680): the council's own pick on its proposal (council_proposals.decision_json, the archive's
@@ -289,9 +291,20 @@ export function chainOf(x: any): Chain {
       knob: p.kind === "policy_parameter" && str(p.knob) ? `${p.knob} ${p.from ?? "—"} → ${p.value ?? "—"}` : null,
       state: pState, step: step(pState)!, decidedBy: str(p.decided_by), decidedAt: str(p.decided_at), closeCode: str(pf?.close_code), note: maskEmail(p.note),
       vetoUntil: p.state === "veto_window" && ms(p.decided_at) != null ? new Date((ms(p.decided_at) as number) + VETO_WINDOW_MS).toISOString() : null,
-      council: councilDecisionOf(p.council_decision)
+      council: councilDecisionOf(p.council_decision),
+      // #705: proposal.platform.assignee and .expires_at, present only when the platform sent them (src/cfc-lifecycle.mjs proposalView).
+      assignee: maskEmail(pf?.assignee), expiresAt: ms(pf?.expires_at) != null ? String(pf?.expires_at) : null
     } : null
   };
+}
+
+/** #705: the platform refs' ⓘ. */
+export const PLATFORM_REFS_HINT = "Assignee: who on the platform owns the handed-off task. Expires: when the platform's active window for it ends.";
+/** #705: "assignee xauusd-worker · expires 5 Dec 12:27 UTC · 19:27 GMT+7", the parts the platform sent; null with neither. */
+export function platformRefsText(c: Chain | null, now: number | null = null): string | null {
+  const p = c?.proposal;
+  if (!p || (!p.assignee && !p.expiresAt)) return null;
+  return [p.assignee ? `assignee ${p.assignee}` : null, p.expiresAt ? `expires ${whenText(p.expiresAt, now)}` : null].filter(Boolean).join(" · ");
 }
 
 /** #680: the counts over the whole 90-day window, whatever the scope or status asked. */
