@@ -65,8 +65,8 @@ test("RW-2 off, unset and held: decisions, council messages, the EA signal and O
   assert.notEqual(sha(on), MAIN_HASH);
   assert.deepEqual([main.engine.stance, on.engine.stance], ["WAIT", "SELL"]);
   // The engines' hashes do not move (V13/V14 recompute them).
-  assert.equal(ENGINE_CODE_HASH.slice(0, 8), "dbaa93f6");
-  assert.equal(ENGINE_BEHAVIOUR_HASH.slice(0, 8), "8a112270");
+  assert.equal(ENGINE_CODE_HASH.slice(0, 8), "516f0307");
+  assert.equal(ENGINE_BEHAVIOUR_HASH.slice(0, 8), "fc4e9095");
 });
 
 test("RW-3 on: a with-trend breakout of the corridor 1 bar or 4 bars before waives the room; the detail, the tag, the record, the signal and the intent", async () => {

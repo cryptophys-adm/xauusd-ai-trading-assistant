@@ -305,8 +305,8 @@ test("FS-5 no override: decisions, council messages, the EA signal and plans byt
   await store.put(FEATURE_SWITCH_OVERRIDE_KEY, JSON.stringify({ ZONE_PRIORITY: { value: "off", actor: "owner", at: "2026-11-25T09:00:00.000Z" } }));
   assert.equal(await hashOf(strip(await withFeatureSwitches(env))), await hashOf({ ...CONFIG_ENV, ZONE_PRIORITY: "off" }));
   // The engine's hashes do not move (V13/V14 recompute them).
-  assert.equal(ENGINE_CODE_HASH.slice(0, 8), "dbaa93f6");
-  assert.equal(ENGINE_BEHAVIOUR_HASH.slice(0, 8), "8a112270");
+  assert.equal(ENGINE_CODE_HASH.slice(0, 8), "516f0307");
+  assert.equal(ENGINE_BEHAVIOUR_HASH.slice(0, 8), "fc4e9095");
 });
 
 // ------------------------------------------------------------------ the GET payload

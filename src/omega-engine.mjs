@@ -46,7 +46,7 @@ export const OMEGA_DEFAULTS = Object.freeze({
   trailing_stop_r: 0,
   // SL-D3 (owner 2026-12-02, xauusd#756: "break-even counts the commission and slippage"): a stop moved to break-even sits
   // at the entry plus the round-trip costs (src/profit-lock-gate.mjs roundTripCostPx: the live spread + this commission,
-  // USD per standard 100-oz lot round trip ÷ 100 oz + this slippage in points), never the raw entry. The owner's settings;
+  // USD per standard 100-oz lot round trip ÷ 100 oz + this slippage in points per side, twice), never the raw entry. The owner's settings;
   // both at 0 is the rollback to the break-even before SL-D3.
   be_commission_per_lot: BE_COMMISSION_PER_LOT,
   be_slippage_points: BE_SLIPPAGE_POINTS,

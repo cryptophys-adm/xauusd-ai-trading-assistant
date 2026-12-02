@@ -408,7 +408,7 @@ test("Z3a-13 the FS1 row: an Omega owner setting read through omega_settings, wr
   assert.deepEqual([e.group, e.worker, e.write, e.resolve, e.era_switch, e.default_value, e.config_value, [...e.values], e.restarts_mode_evidence, e.emergency_stop, e.read_only],
     ["omega", "omega", "omega-settings", "omega-settings", true, "off", null, ["off", "omega"], false, false, false]);
   // Z6's zone_sd follows it, then E1's limit_first, the last Omega row.
-  assert.deepEqual(FEATURE_SWITCHES.slice(-3).map((x) => x.key), ["zone_mgmt", "zone_sd", "limit_first"]);
+  assert.deepEqual(FEATURE_SWITCHES.slice(-3).map((x) => x.key), ["zone_mgmt", "zone_sd", "limit_first", "be_commission_per_lot", "be_slippage_points"]);
   resetFeatureSwitchMemoForTests(); resetOmegaBrokerSchemaForTests();
   const T = Date.parse("2026-11-26T08:00:00Z"), OWNER = "owner-sub";
   const env = { OWNER_ACCESS_SUB: OWNER, SIGNAL_CACHE: kv(), DB: d1() };
@@ -501,7 +501,7 @@ test("Z3a-15 the typing flag line: once per KEY_LEVEL_ZONE_TYPES or ZONE_SOURCES
 
 test("Z3a-16 the hashes: V14 holds unedited (untyped fixtures at defaults); ENGINE_CODE gains typedLevels and the code hash moves", async () => {
   assert.equal(await sha256Hex(engineBehaviourSource()), ENGINE_BEHAVIOUR_HASH);
-  assert.equal(ENGINE_BEHAVIOUR_HASH, "8a112270e4261fa4e473136509c4d2ee9486f57f7af7d6970c2844aa8c1bc72c");
+  assert.equal(ENGINE_BEHAVIOUR_HASH, "fc4e9095daec5bd689188b39ca15db61c2bb3b932bc9c3739d92217446083e15");
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
   assert.notEqual(ENGINE_CODE_HASH, "6c0f8142fca57b7ae1f7f671b1e0c540df01a0139ed92917fa6af95a65c70162");
   for (const n of ["typedLevels", "typedDecisive", "zoneGiveback", "zoneMgmtOn", "ZONE_MGMT_MODES", "ZONE_GIVEBACK_R", "ZONE_MGMT_RATE_MS", "keyLevelPlan", "brokerKeyLevels", "manageIntents", "settingsFrom", "OMEGA_DEFAULTS"]) assert.ok(ENGINE_CODE["omega-engine"][1].includes(n), n);

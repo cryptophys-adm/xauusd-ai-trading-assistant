@@ -283,9 +283,9 @@ test("audit 2026-11-11: open positions are managed whatever the entry gates say 
     ["max_positions", {}],
     ["no_side", { signal: { ...SIGNAL, side: "NONE" } }]
   ];
-  // SL-D3 (owner #756): break-even after the round-trip costs, 4090 + the spread + 7 / 100 commission + 8 x 0.01 slippage
+  // SL-D3 (owner #756): break-even after the round-trip costs, 4090 + the spread + 7 / 100 commission + 2 x 8 x 0.01 slippage
   // (the spread case's spread is 500 points = 5.00).
-  const beAt = (code) => Math.round((4090 + (code === "spread" ? 5 : 0.2) + 0.07 + 0.08) * 100) / 100;
+  const beAt = (code) => Math.round((4090 + (code === "spread" ? 5 : 0.2) + 0.07 + 0.16) * 100) / 100;
   for (const [code, over] of gated) {
     // SLG1 (2026-11-23): the break-even at the open price is the "legacy" one (with the gate on it waits for the gate).
     const r = plan({ settings: { ...ON, trailing_stop_r: 1, max_positions: code === "max_positions" ? 1 : 3, profit_lock_gate: "legacy" }, executor: ex({ positions }), ...over });
@@ -304,16 +304,16 @@ test("audit 2026-11-11: break-even reads the executor's open_price and waits for
   const sym = EXECUTOR.symbol; // bid 4101, ask 4101.2
   const S = { ...ON, trailing_stop_r: 1 };
   // +11 on a 5 stop = 2.2R: break-even at the open price after the round-trip costs (SL-D3: 4090 + 0.20 spread + 7 / 100
-  // commission + 8 x 0.01 slippage); a stop already at or past the open price is left alone (not moved again by the costs).
-  assert.deepEqual(manageIntents({ positions: [{ ticket: 1, side: "BUY", volume: 0.01, open_price: 4090, sl: 4085, tp: 4110 }], sym, settings: S }).map((i) => [i.kind, i.sl]), [["modify_sl", 4090.35]]);
+  // commission + 2 x 8 x 0.01 slippage); a stop already at or past the open price is left alone (not moved again by the costs).
+  assert.deepEqual(manageIntents({ positions: [{ ticket: 1, side: "BUY", volume: 0.01, open_price: 4090, sl: 4085, tp: 4110 }], sym, settings: S }).map((i) => [i.kind, i.sl]), [["modify_sl", 4090.43]]);
   assert.deepEqual(manageIntents({ positions: [{ ticket: 1, side: "BUY", volume: 0.01, open_price: 4090, sl: 4090, tp: 4110 }], sym, settings: S }), []);
-  assert.deepEqual(manageIntents({ positions: [{ ticket: 1, side: "BUY", volume: 0.01, open_price: 4090, sl: 4090.35, tp: 4110 }], sym, settings: S }), []);
+  assert.deepEqual(manageIntents({ positions: [{ ticket: 1, side: "BUY", volume: 0.01, open_price: 4090, sl: 4090.43, tp: 4110 }], sym, settings: S }), []);
   // Both costs at 0 (the owner's rollback): the raw open price, as before SL-D3.
   assert.deepEqual(manageIntents({ positions: [{ ticket: 1, side: "BUY", volume: 0.01, open_price: 4090, sl: 4085, tp: 4110 }], sym, settings: { ...S, be_commission_per_lot: 0, be_slippage_points: 0 } }).map((i) => [i.kind, i.sl]), [["modify_sl", 4090]]);
   // +1 on a 5 stop = 0.2R: below trailing_stop_r, no break-even (it used to fire on any profit, and never on open_price).
   assert.deepEqual(manageIntents({ positions: [{ ticket: 2, side: "BUY", volume: 0.01, open_price: 4100, sl: 4095, tp: 4110 }], sym, settings: S }), []);
-  // SELL: open 4112, ask 4101.2 = +10.8 on a 5 stop: 4112 - 0.35.
-  assert.deepEqual(manageIntents({ positions: [{ ticket: 3, side: "SELL", volume: 0.01, open_price: 4112, sl: 4117, tp: 4090 }], sym, settings: S }).map((i) => [i.kind, i.sl]), [["modify_sl", 4111.65]]);
+  // SELL: open 4112, ask 4101.2 = +10.8 on a 5 stop: 4112 - 0.43.
+  assert.deepEqual(manageIntents({ positions: [{ ticket: 3, side: "SELL", volume: 0.01, open_price: 4112, sl: 4117, tp: 4090 }], sym, settings: S }).map((i) => [i.kind, i.sl]), [["modify_sl", 4111.57]]);
   assert.deepEqual(manageIntents({ positions: [{ ticket: 1, side: "BUY", volume: 0.01, open_price: 4090, sl: 4085, tp: 4110 }], sym, settings: { ...ON, trailing_stop_r: 0 } }), [], "trailing_stop_r 0: no break-even");
   // Scale-out: once per position (the remaining half is never halved again).
   const pos = [{ ticket: 7, side: "BUY", volume: 0.04, open_price: 4090, sl: 4085, tp: 4110 }];

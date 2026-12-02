@@ -32,7 +32,7 @@ import { planIntents, isProtected, OMEGA_DEFAULTS, commandedStops, STOP_COMMAND_
 import { eaSignalFromDecision, managementFields, applyArmGate, blackoutWindow } from "./ea-signal.mjs";
 import { positionFacts, positionAction, brokerLevels, positionReport, PIP } from "./position-manager.mjs";
 import { lastClosedCandle } from "./omega-broker.mjs";
-import { gatesFor, gateReadSince, profitLockGateOn } from "./profit-lock-gate.mjs";
+import { gatesFor, gateReadSince, profitLockGateOn, positionCostPx } from "./profit-lock-gate.mjs";
 import { applyGridChoice, gridAdaptMode, readGridChoices } from "./grid-adapt.mjs";
 import { applyRangeMode, RANGE_GATED_AGENTS } from "./htf-cells.mjs";
 import { strategyArmMode, readArmState } from "./strategy-arm.mjs";
@@ -492,7 +492,8 @@ export function replayOmega4({
           if (zoneOn) p.zone_moves = (Array.isArray(p.zone_moves) ? p.zone_moves : []).filter((h) => h.bar_ms > now - PM_FAST_1M.intraday.rate_ms - 2 * M1);
           const history = zoneOn && p.zone_moves.length ? [...p.fast, ...p.zone_moves] : p.fast;
           const offNow = linesOff(now);
-          const f = fastProtect({ position: execPos(p), meta: fastMeta(p.open_intent), bars: recentBars, now, sym, gate: gates ? gates[String(p.ticket)] ?? null : undefined, spike: false, history, pmBar: pmHere, atrSource: "feed_m1", ...(offNow ? { off: offNow } : {}) });
+          // SL-D3: the same round-trip costs as live (runFastProtect: positionCostPx of the position and the settings).
+          const f = fastProtect({ costPx: positionCostPx(sym, S, execPos(p)), position: execPos(p), meta: fastMeta(p.open_intent), bars: recentBars, now, sym, gate: gates ? gates[String(p.ticket)] ?? null : undefined, spike: false, history, pmBar: pmHere, atrSource: "feed_m1", ...(offNow ? { off: offNow } : {}) });
           if (f.status !== "act") continue;
           const id = fastId(p.ticket, f.bar_ms);
           fastActs.push({ id, ticket: p.ticket, branch: f.branch, bar_ms: f.bar_ms });
@@ -717,7 +718,9 @@ export const ENGINE_CODE = Object.freeze({
   // The Positioning & Liquidity analyst's lens B (docs/RFC_POSITIONING_LIQUIDITY.md §4.4-§6): the signal's liquidity
   // fields and levels, the spread-spike entry gate and the modification deferral planIntents applies.
   // SLG1 (2026-11-23): the one profit-lock gate (its rules per mode, its facts, the first lock at it).
-  "profit-lock-gate": [profitLockGate, ["profitLockGateOn", "gateMode", "gateAtrM5", "gateBreakEven", "stopInProfit", "gateFacts", "gatesFor", "gateReadSince", "gateText", "PROFIT_LOCK_GATE", "PROFIT_LOCK_GATE_MODES", "GATE_BE_ATR_M5", "GATE_LOOKBACK_MIN", "GATE_UNMEASURED"]],
+  "profit-lock-gate": [profitLockGate, ["profitLockGateOn", "gateMode", "gateAtrM5", "gateBreakEven", "stopInProfit", "gateFacts", "gatesFor", "gateReadSince", "gateText", "PROFIT_LOCK_GATE", "PROFIT_LOCK_GATE_MODES", "GATE_BE_ATR_M5", "GATE_LOOKBACK_MIN", "GATE_UNMEASURED",
+    // SL-D3: the round-trip costs every break-even covers.
+    "roundTripCostPx", "positionCostPx", "BE_COMMISSION_PER_LOT", "BE_SLIPPAGE_POINTS", "BE_COMMISSION_LOT_OZ"]],
   // PM-1M (2026-11-23): the 1m fast-protect layer (its table, noise rules, triggers and the live step).
   "pm-fast": [pmFast, ["pmFastOn", "fastMode", "fastId", "isFastId", "fastBars", "atr1m", "fastNoise", "fastProtect", "fastMeta", "spikeHolds", "runFastProtect", "PM_FAST_1M", "PM_FAST_RULES", "PM_FAST_MODES", "PM_FAST_READ_MIN", "PM_FAST_RETRY_MS", "zoneBarMs"]],
   // B5 (2026-11-25): the Position Manager lines and their breaker (the registry, the off set in force, the verdict).
@@ -752,7 +755,7 @@ export async function sha256Hex(text) {
  * it from the source and fails, printing the new value, until a change to any function above updates it here. It is
  * informational: the era records it, and a new code hash with the same behaviour carries the era over (nextEra).
  */
-export const ENGINE_CODE_HASH = "dbaa93f633d09ce988183762a7b89d1e5b67b54b512fbc967323f5fde6bb4d9a";
+export const ENGINE_CODE_HASH = "516f03071df782b87d5416ecee6ebfe150c7fc7cd82fd7d688477ce2d0951dd9";
 /**
  * The engine's behaviour fingerprint: the SHA-256 of its outputs over the committed fixtures with every switch at its
  * default (OMEGA_DEFAULTS), as test/fixtures/engine-behaviour.mjs engineBehaviourSource writes them:
@@ -798,7 +801,7 @@ export const ENGINE_CODE_HASH = "dbaa93f633d09ce988183762a7b89d1e5b67b54b512fbc9
  * test/ledger-omega-v4.test.mjs V14 recomputes it and fails, printing the new value, when the behaviour changes. A new
  * value starts a new parity era at the deploy; a source change that leaves it as it is carries the era over.
  */
-export const ENGINE_BEHAVIOUR_HASH = "8a112270e4261fa4e473136509c4d2ee9486f57f7af7d6970c2844aa8c1bc72c";
+export const ENGINE_BEHAVIOUR_HASH = "fc4e9095daec5bd689188b39ca15db61c2bb3b932bc9c3739d92217446083e15";
 /**
  * The behaviour switches of the stored Omega settings (omega_settings id 1) whose value off their default
  * (OMEGA_DEFAULTS) changes what the live engine does: the era's switch signature (eraSwitches). A switch that turns
@@ -836,7 +839,7 @@ export const ENGINE_BEHAVIOUR_HASH = "8a112270e4261fa4e473136509c4d2ee9486f57f7a
 // limit_first (E1, owner 2026-11-27) is "on" by default, the owner's word. It acts only with entry_order "limit" or
 // "council" on a pullback strategy's signal; the owner (or its automatic revert) setting it to "off" writes
 // "limit_first=off" and starts a new era at that time.
-export const ERA_SWITCHES = Object.freeze(["entry_order", "pm_loosen_enabled", "positioning_enabled", "liquidity_enabled", "profit_lock_gate", "change_thresholds", "pm_fast_1m", "reentry_1m", "limit_supersede", "cd_gate", "zone_mgmt", "zone_sd", "limit_first"]);
+export const ERA_SWITCHES = Object.freeze(["entry_order", "pm_loosen_enabled", "positioning_enabled", "liquidity_enabled", "profit_lock_gate", "change_thresholds", "pm_fast_1m", "reentry_1m", "limit_supersede", "cd_gate", "zone_mgmt", "zone_sd", "limit_first", "be_commission_per_lot", "be_slippage_points"]);
 /**
  * Engine code hashes from before the behaviour fingerprint whose switch-off behaviour is proven identical to the
  * first ENGINE_BEHAVIOUR_HASH: 7497aa51 (#502, limit entries stage 3; test/omega-limit-stage3.test.mjs S12 proves the

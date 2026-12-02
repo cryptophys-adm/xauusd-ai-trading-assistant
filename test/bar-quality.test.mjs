@@ -137,8 +137,8 @@ test("TB-6. MACRO_DRIVERS drops a refused dollar and leans on the 10-year; with 
 });
 
 test("TB-7. the ENGINE hashes do not move, and the Nexus readers already show a null change and a null correlation", () => {
-  assert.equal(ENGINE_CODE_HASH.slice(0, 8), "dbaa93f6");
-  assert.equal(ENGINE_BEHAVIOUR_HASH.slice(0, 8), "8a112270");
+  assert.equal(ENGINE_CODE_HASH.slice(0, 8), "516f0307");
+  assert.equal(ENGINE_BEHAVIOUR_HASH.slice(0, 8), "fc4e9095");
   const page = readFileSync(new URL("../workers/xauusd-nexus-dashboard/ui/src/pages/Correlations.tsx", import.meta.url), "utf8");
   assert.match(page, /const chg = \(x: number \| null \| undefined, unit: string\) => \(x == null \? "n\/a"/);
   assert.match(page, /a\.correlation\??\.short \?\? "n\/a"/);

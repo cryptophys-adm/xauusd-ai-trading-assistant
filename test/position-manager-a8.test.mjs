@@ -267,8 +267,8 @@ test("A8-10 after a loosening the position counts as unprotected again; its late
   // The Position Manager already holds such a lock itself (no "not applied" line every bar), and lets a tighter one by.
   const pmHeld = positionAction(facts(4012, { sl: 3999 }, { loosened: true, from_sl: 4005 }), null);
   assert.deepEqual([pmHeld.action, pmHeld.rule], ["hold", "lock_waits_loosened"]);
-  // SL-D3: break-even after the round-trip costs: 4000 + 0.20 spread + 7 / 100 commission + 8 x 0.01 slippage = 4000.35.
-  assert.deepEqual(pick(positionAction(facts(4012, { sl: 3999 }, { loosened: true, from_sl: 4000 }), null)), ["sl", "breakeven", 4000.35]);
+  // SL-D3: break-even after the round-trip costs: 4000 + 0.20 spread + 7 / 100 commission + 2 x 8 x 0.01 slippage = 4000.43.
+  assert.deepEqual(pick(positionAction(facts(4012, { sl: 3999 }, { loosened: true, from_sl: 4000 }), null)), ["sl", "breakeven", 4000.43]);
 });
 
 test("A8-11 in the sync that loosens, no mechanical stop or target move for that position (no re-tightening from a stale snapshot)", () => {

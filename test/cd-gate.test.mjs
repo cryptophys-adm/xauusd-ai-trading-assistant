@@ -32,7 +32,7 @@ import { d1 as zoneD1, kv as zoneKv } from "./fixtures/mode-shadow.mjs";
 const M1 = 60_000, M15 = 15 * M1, H = 3_600_000, DAY = 86_400_000;
 const NOW = Date.parse("2026-11-25T12:00:00Z");
 const PREV_CODE_HASH = "c4aa5772b5ee81fecdde470f5070ebecffc94b0ecfcfef0062edba41dbf8e620";
-const V14_HASH = "8a112270e4261fa4e473136509c4d2ee9486f57f7af7d6970c2844aa8c1bc72c";
+const V14_HASH = "fc4e9095daec5bd689188b39ca15db61c2bb3b932bc9c3739d92217446083e15";
 const iso = (ms) => new Date(ms).toISOString();
 
 function d1() {

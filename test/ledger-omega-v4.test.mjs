@@ -94,15 +94,15 @@ test("V4. the Position Manager's break-even lock applies as the mechanical fallb
   const pm = trace.flatMap((s) => s.output.intents.map((it) => ({ ...it, at: s.now }))).find((it) => it.reason === "pm_breakeven");
   assert.ok(pm, JSON.stringify(trace.map((s) => s.output.intents)));
   assert.equal(pm.kind, "modify_sl");
-  // SL-D3: 2000 - (spread 0.20 + commission 7 / contract 100 = 0.07 + slippage 8 x point 0.01 = 0.08) = 2000 - 0.35.
-  assert.equal(pm.sl, 1999.65, "the entry less the round-trip costs for a SELL");
+  // SL-D3: 2000 - (spread 0.20 + commission 7 / contract 100 = 0.07 + slippage per side 8 x point 0.01 x 2 sides = 0.16) = 2000 - 0.43.
+  assert.equal(pm.sl, 1999.57, "the entry less the round-trip costs for a SELL");
   assert.equal(pm.at, C + 8 * M1, "3 minutes past the 5m close");
   assert.deepEqual(trace.find((s) => s.now === pm.at).input.pmActions.map((a) => [a.id, a.action, a.rule]), [[`pm:${Math.floor(C / M1) * 10 + 2}:${Math.floor(pm.at / M5)}`, "sl", "breakeven"]]);
   const r = run.records[key(C)];
   const j = JSON.parse(r.omega4_json);
   assert.deepEqual(j.pm, [{ at: new Date(pm.at).toISOString(), rule: "breakeven", council: "fallback" }]);
   assert.equal(r.omega4_exit, "sl_plus");
-  assert.equal(r.r_omega4, 0.07, "(2000 - 1999.65) / 5: the stop after the round-trip costs (SL-D3)");
+  assert.equal(r.r_omega4, 0.086, "(2000 - 1999.57) / 5: the stop after the round-trip costs (SL-D3)");
 });
 
 test("V5. a cut loss needs a measured reason and the council's recorded verdict; the re-entry cooldown then skips the next SELL", () => {
@@ -139,8 +139,8 @@ test("V6. TP2 with the break-even stop: one modify_sltp on the council's verdict
   const sltp = trace.flatMap((s) => s.output.intents).find((it) => it.reason === "pm_tp2_breakeven");
   assert.ok(sltp, "tp2_breakeven planned");
   assert.equal(sltp.kind, "modify_sltp");
-  // SL-D3: the stop at 2000 - (0.20 spread + 7 / 100 commission + 8 x 0.01 slippage) = 1999.65.
-  assert.deepEqual([sltp.sl, sltp.tp], [1999.65, 1977]);
+  // SL-D3: the stop at 2000 - (0.20 spread + 7 / 100 commission + 2 x 8 x 0.01 slippage) = 1999.57.
+  assert.deepEqual([sltp.sl, sltp.tp], [1999.57, 1977]);
   const r = run.records[key(C)];
   assert.equal(r.omega4_exit, "trailed_target");
   assert.equal(r.r_omega4, 1.15, "(2000 - 1977) / 20");
@@ -417,7 +417,7 @@ test("V14. the engine's behaviour hash: the committed fingerprint is the fixture
   assert.deepEqual(names.filter((n) => !n.startsWith("market/hand/") && n.endsWith("/records")), ["market/replay/aggressive/records", "market/replay/safe_no_ladder/records", "v4/ladder/records", "v4/breakeven_fallback/records", "v4/cut_loss/records", "v4/cut_loss_silent/records", "v4/tp2_breakeven/records", "gate/retrace/retrace/records", "fast/v4/cut_loss/records", "fast/v4/tp_anticipation/records", "re/v4/breakeven_reentry/records", "ss/limit/today/records"]);
   assert.deepEqual(names.filter((n) => n.startsWith("pm/")), ["pm/facts", "pm/actions", "pm/messages", "pm/schema", "pm/cleaned", "pm/intents", "pm/plans"]);
   // The switch signature: the switches off their defaults, sorted.
-  assert.deepEqual(ERA_SWITCHES, ["entry_order", "pm_loosen_enabled", "positioning_enabled", "liquidity_enabled", "profit_lock_gate", "change_thresholds", "pm_fast_1m", "reentry_1m", "limit_supersede", "cd_gate", "zone_mgmt", "zone_sd", "limit_first"]);
+  assert.deepEqual(ERA_SWITCHES, ["entry_order", "pm_loosen_enabled", "positioning_enabled", "liquidity_enabled", "profit_lock_gate", "change_thresholds", "pm_fast_1m", "reentry_1m", "limit_supersede", "cd_gate", "zone_mgmt", "zone_sd", "limit_first", "be_commission_per_lot", "be_slippage_points"]);
   // E1: limit_first is on by default (the owner's word): "off" starts a new era.
   assert.deepEqual(eraSwitches({ ...OMEGA_DEFAULTS, limit_first: "off" }), ["limit_first=off"]);
   // Z6: zone_sd is on by default (the owner's word): "off" starts a new era.

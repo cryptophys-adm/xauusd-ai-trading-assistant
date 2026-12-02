@@ -67,8 +67,9 @@ export function gateAtrM5(signal, sym) {
 /**
  * SL-D3 (owner 2026-12-02, xauusd#756: "break-even counts the commission and slippage"): the defaults of the round-trip
  * costs a break-even stop covers, the Omega settings be_commission_per_lot (USD per standard lot of 100 oz, round trip,
- * whatever the symbol's own lot: a 1-oz lot pays a hundredth of it) and be_slippage_points (points, the cost model's
- * xauusd_realistic_v1: src/quant-cost-model.mjs).
+ * whatever the symbol's own lot: a 1-oz lot pays a hundredth of it) and be_slippage_points (points PER SIDE, as the cost
+ * model's xauusd_realistic_v1, src/quant-cost-model.mjs, whose applyExecutionCosts charges it on entry and exit: the
+ * round trip counts it twice).
  */
 export const BE_COMMISSION_PER_LOT = 7;
 export const BE_SLIPPAGE_POINTS = 8;
@@ -78,8 +79,8 @@ const CONTRACT_SIZE_DEFAULT = 100;
 
 /**
  * Pure (SL-D3): the round-trip costs of a position in price units, so a stop at entry ± this is break-even after costs,
- * never the raw entry: the spread (the symbol's live spread, in price) + the commission + the slippage
- * (`slippagePoints` × point). The commission: the position's own (its open deal's, in USD: toUsd converts a cent
+ * never the raw entry: the spread (the symbol's live spread, in price) + the commission + the slippage of both sides
+ * (2 × `slippagePoints` × point; `slippagePoints` is per side). The commission: the position's own (its open deal's, in USD: toUsd converts a cent
  * account's) × 2 ÷ its lots ÷ the symbol's contract size when the bridge reports it; else `commissionPerLot` (USD per
  * standard 100-oz lot) ÷ 100 oz. Missing or invalid inputs take the defaults.
  */
@@ -89,7 +90,7 @@ export function roundTripCostPx({ spread = 0, point = 0.01, contractSize = null,
   const commission = finite(positionCommission) && positionCommission !== 0 && positive(lots)
     ? (Math.abs(positionCommission) * 2) / lots / cs
     : (finite(commissionPerLot) && commissionPerLot >= 0 ? commissionPerLot : BE_COMMISSION_PER_LOT) / BE_COMMISSION_LOT_OZ;
-  const slip = (finite(slippagePoints) && slippagePoints >= 0 ? slippagePoints : BE_SLIPPAGE_POINTS) * (positive(point) ? point : 0.01);
+  const slip = 2 * (finite(slippagePoints) && slippagePoints >= 0 ? slippagePoints : BE_SLIPPAGE_POINTS) * (positive(point) ? point : 0.01);
   return sp + commission + slip;
 }
 

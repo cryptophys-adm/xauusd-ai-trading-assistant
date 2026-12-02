@@ -240,7 +240,7 @@ test("KL18-10 the model's features leave room_liquidity out; the council sees it
   assert.match(text, /room_liquidity/);
   assert.doesNotMatch(text.match(/lens B's liquidity[^"]*/)?.[0] ?? "", /\d{3,5}/);
   assert.equal(createHash("sha256").update(engineBehaviourSource()).digest("hex"), ENGINE_BEHAVIOUR_HASH);
-  assert.equal(ENGINE_BEHAVIOUR_HASH, "8a112270e4261fa4e473136509c4d2ee9486f57f7af7d6970c2844aa8c1bc72c");
+  assert.equal(ENGINE_BEHAVIOUR_HASH, "fc4e9095daec5bd689188b39ca15db61c2bb3b932bc9c3739d92217446083e15");
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
   assert.notEqual(ENGINE_CODE_HASH, "9766e73248bbda79d81d45cb3770e9048181462ffffa32109b5ed02d720649e0", "B18 moved it (brokerKeyLevels, managementFields)");
   assert.ok(ENGINE_CODE["ea-signal"][1].includes("managementFields"));
