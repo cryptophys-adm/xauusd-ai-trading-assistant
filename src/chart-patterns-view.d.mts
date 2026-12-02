@@ -1,11 +1,9 @@
 export const CHART_PATTERNS_VIEW_SCHEMA: string;
 export const VIEW_CHART_BARS: number;
-export const HARMONIC_VIEW_BARS: number;
 export const HISTORY_DEFAULT: number;
 export const HISTORY_MAX: number;
 export const PROJECTION_SUBJECT: string;
 export const VIEW_CHARTS: ReadonlyArray<Readonly<{ tf: string; label: string; interval: string; interval_s: number }>>;
-export function harmonicPatternsMode(env: unknown): "off" | "record" | "on";
 export function buildHarmonicPatternsSection(seriesByTf: Record<string, any[]>, mode?: string): Record<string, any>;
 export function historyParam(value: unknown): number;
 export function ohlcvRow(candle: unknown, intervalS: number): { time: number | null; open: number | null; high: number | null; low: number | null; close: number | null; volume: number | null };

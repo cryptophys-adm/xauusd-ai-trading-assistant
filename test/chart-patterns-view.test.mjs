@@ -270,7 +270,8 @@ test("CPV9. the route: 200 no-store through the AI Worker and Nexus's proxy (GET
 });
 
 test("CPV10 (#710): HARMONIC_PATTERNS_MODE='record' surfaces harmonic_patterns with price-free reading without changing default output", async () => {
-  const { harmonicPatternsMode, readChartPatternsView } = await import("../src/chart-patterns-view.mjs");
+  const { readChartPatternsView } = await import("../src/chart-patterns-view.mjs");
+  const { harmonicPatternsMode } = await import("../src/harmonic-patterns.mjs");
   assert.equal(harmonicPatternsMode({}), "off");
   assert.equal(harmonicPatternsMode({ HARMONIC_PATTERNS_MODE: "record" }), "record");
   assert.equal(harmonicPatternsMode({ HARMONIC_PATTERNS_MODE: "invalid" }), "off");
