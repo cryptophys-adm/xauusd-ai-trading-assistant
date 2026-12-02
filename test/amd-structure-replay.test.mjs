@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   AMD_STRUCTURE_STUDY, runStructureStudy, smokeInput, freshAgainst, earlyEntrySignals, decisionSignals, evaluateSignals, renderMarkdown,
-  pedLookup, locate, locationAgrees, locationOpposes, amdActiveDir, htfTag, pboOf, PROMOTE_BAR, PROMOTE_MIN_OOS_EVENTS
+  pedLookup, locate, locationAgrees, locationOpposes, amdActiveDir, htfTag, pboOf, completeSplits, PROMOTE_BAR, PROMOTE_MIN_OOS_EVENTS
 } from "../scripts/studies/amd/amd-structure-replay.mjs";
 import { replayAmdStructure, htfBiasLookup } from "../scripts/studies/amd/amd-replay.mjs";
 import { priceKeysIn, assertPriceFree, priceFreeTrades } from "../scripts/quant-replay-cli.mjs";
@@ -177,4 +177,15 @@ test("AMD structure study: a rule's own limit expires after its window, even whe
   assert.equal(early.outcomes[0].res.exit_reason, "unfilled", "a rule's entry touched after its window does not fill");
   const dec = evaluateSignals([sig("decision")], bars, now);
   assert.ok(dec.outcomes[0].res.filled_at, "an engine decision keeps the Signal Ledger's own rule");
+});
+
+test("AMD x SMC: a fold without trades has no score, and PBO is unavailable rather than fed a fabricated 0 (Codex review of #786)", () => {
+  const split = completeSplits({ is_scores_per_split: [[0.5, null], [0.4, 0.2]], oos_scores_per_split: [[0.1, 0.3], [-0.2, 0.3]] });
+  assert.equal(split.splits_total, 2);
+  assert.equal(split.splits_dropped, 1, "the split where one config has no IS trades is dropped");
+  assert.deepEqual(split.is_scores_per_split, [[0.4, 0.2]]);
+  assert.equal(pboOf(split), 1, "the remaining split: the IS-best config is below the OOS median");
+  const none = completeSplits({ is_scores_per_split: [[null, 1]], oos_scores_per_split: [[0, 1]] });
+  assert.equal(pboOf(none), null, "no complete split: PBO n/a");
+  assert.equal(pboOf({ is_scores_per_split: [[null, 1]], oos_scores_per_split: [[0, 1]] }), null, "a null score never counts as 0");
 });

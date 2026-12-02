@@ -239,10 +239,27 @@ export const PROMOTE_BAR = Object.freeze([
 ]);
 export const PROMOTE_MIN_OOS_EVENTS = 20;
 
-/** Pure: PBO from split scores (scripts/quant_validator.py pbo_from_splits): the share of splits whose IS-best config is below the OOS median. */
+/**
+ * Pure: only the walk-forward splits where every configuration has an IS and an OOS score (a fold without observations
+ * for some config cannot rank it), with `splits_total` and `splits_dropped`. With none left the matrices are empty, so
+ * PBO is unavailable (condition 4 fails) and quant_validator.py receives no split scores.
+ */
+export function completeSplits(split) {
+  const isRows = split?.is_scores_per_split ?? [], oosRows = split?.oos_scores_per_split ?? [];
+  const keep = isRows.map((row, k) => row.every((v) => v != null) && (oosRows[k] ?? []).every((v) => v != null) && (oosRows[k] ?? []).length === row.length);
+  return {
+    is_scores_per_split: isRows.filter((_, k) => keep[k]),
+    oos_scores_per_split: oosRows.filter((_, k) => keep[k]),
+    splits_total: isRows.length,
+    splits_dropped: keep.filter((x) => !x).length
+  };
+}
+
+/** Pure: PBO from split scores (scripts/quant_validator.py pbo_from_splits): the share of splits whose IS-best config is below the OOS median; null without a complete split. */
 export function pboOf(split) {
   const isRows = split?.is_scores_per_split ?? [], oosRows = split?.oos_scores_per_split ?? [];
   if (!isRows.length || isRows.length !== oosRows.length || (isRows[0]?.length ?? 0) < 2) return null;
+  if ([...isRows, ...oosRows].some((row) => row.some((v) => v == null))) return null;
   let over = 0;
   for (let k = 0; k < isRows.length; k += 1) {
     const is = isRows[k], oos = oosRows[k];
@@ -369,12 +386,13 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, decisions = [], 
       for (const run of runs) {
         const ts = run.cc.evaluated.map((t) => ({ ...t, open_ms: t.signal_ms }));
         const s = walkForwardSplit(ts, bnds, f, STUDY_RULES.embargoMs);
-        isRow.push(r4(mean(s.is.map((t) => t.net_r))));
-        oosRow.push(r4(mean(s.oos.map((t) => t.net_r))));
+        // A config with no trades in a fold has no score there (null), never a fabricated 0 (the Codex review of #786).
+        isRow.push(s.is.length ? r4(mean(s.is.map((t) => t.net_r))) : null);
+        oosRow.push(s.oos.length ? r4(mean(s.oos.map((t) => t.net_r))) : null);
       }
       isRows.push(isRow); oosRows.push(oosRow);
     }
-    return { is_scores_per_split: isRows, oos_scores_per_split: oosRows };
+    return completeSplits({ is_scores_per_split: isRows, oos_scores_per_split: oosRows });
   };
   const splitOf = (t) => (t.signal_ms < winFrom ? null : t.signal_ms >= cutMs ? "oos" : t.close_ms <= cutMs ? "is" : null);
   const experiment = (id, cc, runs, bnds, nTrials, perturbed) => {
@@ -474,7 +492,7 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, decisions = [], 
       { id: 1, pass: oosNet > baseOosNet && oos.expectancy_r > 0, value: `${own ? "baseline U rule " : ""}OOS net ${r4(oosNet)} vs baseline ${r4(baseOosNet)}, ${own ? "the rule's own " : ""}OOS exp ${oos.expectancy_r}` },
       { id: 2, pass: net15 > 0 && net15 > baseOos15, value: `OOS net at 1.5x ${r4(net15)} vs baseline ${r4(baseOos15)}` },
       { id: 3, pass: foldDeltas.filter((d) => d > 0).length >= 3, value: `fold deltas ${foldDeltas.join(", ")}` },
-      { id: 4, pass: pbo != null && pbo <= 0.5, value: pbo == null ? "PBO n/a (no grid)" : `PBO ${pbo}` },
+      { id: 4, pass: pbo != null && pbo <= 0.5, value: pbo == null ? (split ? `PBO n/a (no complete walk-forward split: ${split.splits_dropped ?? 0} of ${split.splits_total ?? 0} dropped for folds without trades)` : "PBO n/a (no grid)") : `PBO ${pbo} (${(split.splits_total ?? 0) - (split.splits_dropped ?? 0)} of ${split.splits_total ?? 0} splits)` },
       { id: 5, pass: events >= PROMOTE_MIN_OOS_EVENTS, value: `${events} OOS events` },
       { id: 6, pass: lookahead.passed && smcLookahead.passed, value: `AMD ${lookahead.passed}, SMC ${smcLookahead.passed}` }
     ];
