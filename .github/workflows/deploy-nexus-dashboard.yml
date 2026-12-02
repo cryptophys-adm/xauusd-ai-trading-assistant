@@ -13,6 +13,8 @@ on:
 
 permissions:
   contents: read
+  # The Gating smoke's wait reads this commit's AI Worker deploy run (actions: read only).
+  actions: read
 
 concurrency:
   group: deploy-nexus-dashboard
@@ -234,6 +236,26 @@ jobs:
           if (body?.schema !== "cryptophys.zones-view.v1") { console.error(`/api/zones: schema ${body?.schema}`); process.exit(1); }
           console.log(JSON.stringify({ zones: { schema: body.schema, readings: Array.isArray(body.readings) ? body.readings.length : null, breaker: body.breaker ? { checked_at: body.breaker.checked_at ?? null, held: Array.isArray(body.breaker.held) ? body.breaker.held.map((h) => h?.rule) : null } : null, stances: Array.isArray(body.stances) ? body.stances.length : null } }));
           NODE
+
+      - name: Wait for this commit's AI Worker deploy
+        # The Gating view's route lives on the AI Worker, which "Validate and deploy Cloudflare Worker" deploys in its own
+        # workflow, in parallel (no cross-workflow needs). When that workflow runs for this commit, wait (up to 15
+        # minutes) until it completes, so the Gating smoke reads the new Worker (#807's first smoke saw 404 for about two
+        # minutes). No run for this commit (a Nexus-only change): nothing to wait for. Read-only; the smoke keeps its retry.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -u
+          for i in $(seq 1 90); do
+            runs=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${GITHUB_SHA}&per_page=50" --jq '[.workflow_runs[] | select(.name == "Validate and deploy Cloudflare Worker")]') || runs='[]'
+            n=$(echo "$runs" | jq 'length')
+            if [ "$n" = "0" ]; then echo "no AI Worker deploy for ${GITHUB_SHA:0:12}: nothing to wait for"; exit 0; fi
+            state=$(echo "$runs" | jq -r '.[0].status + " " + (.[0].conclusion // "")')
+            case "$state" in completed*) echo "AI Worker deploy for ${GITHUB_SHA:0:12}: $state"; exit 0;; esac
+            echo "AI Worker deploy for ${GITHUB_SHA:0:12}: $state (waiting)"
+            sleep 10
+          done
+          echo "AI Worker deploy still running after 15 minutes: the Gating smoke retries on its own"
 
       - name: Smoke test the Gating view
         # Execution › Gating (#/gating, owner 2026-12-02, and its read): GET /api/gating through the Nexus proxy answers 200

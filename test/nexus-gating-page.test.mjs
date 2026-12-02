@@ -397,3 +397,22 @@ test("GT13 readOnlyEnv passes only plain config values beside the wrapped DB and
   assert.equal(body.schema, "cryptophys.gating-view.v1");
   assert.deepEqual(touched, [], "no other binding was touched");
 });
+
+test("GT14 the Gating smoke waits for this commit's AI Worker deploy (the other workflow) before it reads the route; its retry stays", () => {
+  const wf = readFileSync(new URL("../.github/workflows/deploy-nexus-dashboard.yml", import.meta.url), "utf8");
+  const worker = readFileSync(new URL("../.github/workflows/deploy-worker.yml", import.meta.url), "utf8");
+  const workerName = worker.match(/^name:\s*(.+)$/m)[1].trim();
+  assert.equal(workerName, "Validate and deploy Cloudflare Worker");
+  assert.match(wf, /^permissions:\n  contents: read\n  # [^\n]*\n  actions: read\n/m, "actions: read only, beside contents: read");
+  const wait = wf.indexOf("- name: Wait for this commit's AI Worker deploy");
+  const smoke = wf.indexOf("- name: Smoke test the Gating view");
+  assert.ok(wait > 0 && smoke > wait, "the wait comes right before the Gating smoke");
+  const step = wf.slice(wait, smoke);
+  assert.ok(step.includes(`select(.name == "${workerName}")`), "it waits on the AI Worker workflow by its name");
+  assert.match(step, /actions\/runs\?head_sha=\$\{GITHUB_SHA\}/, "this commit's run only");
+  assert.match(step, /GH_TOKEN: \$\{\{ github\.token \}\}/);
+  assert.match(step, /nothing to wait for"; exit 0/, "a Nexus-only change does not wait");
+  assert.match(step, /seq 1 90/, "bounded: 90 x 10 s");
+  assert.doesNotMatch(step, /exit 1/, "the wait never fails the deploy; the smoke decides");
+  assert.match(wf.slice(smoke, smoke + 4000), /for \(let i = 0; i < 30; i\+\+\)/, "the Gating smoke keeps its retry");
+});
