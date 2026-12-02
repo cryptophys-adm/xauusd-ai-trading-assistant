@@ -21,7 +21,8 @@
 // to what it reads, regenerate them: node test/support/nexus-gating-seed.mjs --write
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { assess, buildDecisionRecord, decisionKeyFor, DECISION_LATEST_KEY, DECISION_SCHEMA_SQL } from "../../src/decision-engine.mjs";
+import { assess, buildDecisionRecord, decisionKeyFor, DECISION_LATEST_KEY, DECISION_SCHEMA_SQL, ensureDecisionSchema, resetDecisionSchemaCacheForTests, modeThresholds } from "../../src/decision-engine.mjs";
+import { executionGatingStamp } from "../../src/execution-gating.mjs";
 import { smcObZones } from "../../src/smc-zone-ahead.mjs";
 import { readGatingView } from "../../src/gating-view.mjs";
 import { resetFeatureSwitchMemoForTests } from "../../src/feature-switch-store.mjs";
@@ -75,7 +76,12 @@ const DECISION_ENV = Object.freeze({ GLOBAL_DECISION_WEIGHTED: "true" });
 /** One decision record from the real engine. */
 export function decisionOf(zones, entryType) {
   const loaded = loadedOf(zones);
-  return buildDecisionRecord({ key: decisionKeyFor(CLOSE), barClose: CLOSE, loaded, assessment: assess(loaded, { now: NOW, env: DECISION_ENV }), council: council(entryType), now: NOW, env: DECISION_ENV });
+  const assessment = assess(loaded, { now: NOW, env: DECISION_ENV });
+  const record = buildDecisionRecord({ key: decisionKeyFor(CLOSE), barClose: CLOSE, loaded, assessment, council: council(entryType), now: NOW, env: DECISION_ENV });
+  // RFC2c: the execution-gating record runDecisionEngine adds at the switches' default ("record"), Omega's limit_first on.
+  const eg = executionGatingStamp(record, { env: DECISION_ENV, strategy: loaded.strategy, inputs: loaded.inputs, assessment, thresholds: modeThresholds(DECISION_ENV.TRADING_MODE), limitFirst: true, entryZone: "edge" });
+  if (eg.stamp) record.execution_gating = eg.stamp;
+  return record;
 }
 
 /** A fresh AI Worker env with the production config: an empty KV and D1, the Omega settings row, no arm armed. */
@@ -89,6 +95,8 @@ export async function freshEnv() {
   resetKnobCache();
   const env = { ...wranglerVars(), SIGNAL_CACHE: kv(), DB: d1() };
   await readSettings(env);
+  resetDecisionSchemaCacheForTests();
+  await ensureDecisionSchema(env.DB);
   await env.SIGNAL_CACHE.put(STRATEGY_ARMS_KEY, JSON.stringify({ version: 0, ids: [], at: NOW }));
   return env;
 }
@@ -108,7 +116,7 @@ export async function storeDecision(env, decision) {
   await env.SIGNAL_CACHE.put(DECISION_LATEST_KEY, JSON.stringify(decision));
   for (const sql of DECISION_SCHEMA_SQL) env.DB.raw.prepare(sql).run();
   env.DB.raw.prepare("INSERT INTO engine_decisions (decision_key, bar_close, decided_at, stance, confidence, source, decision_json) VALUES (?, ?, ?, ?, ?, ?, ?)")
-    .run(decision.decision_key, decision.bar_close, decision.decided_at, decision.stance, decision.confidence, decision.source, JSON.stringify(decision));
+    .run(decision.decision_key, decision.bar_close, decision.decided_at, decision.stance, decision.confidence ?? null, decision.source, JSON.stringify(decision));
 }
 
 /** The route's body for one stored decision (or none) and Omega's stored plan (or none). */

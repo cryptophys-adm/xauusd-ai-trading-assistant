@@ -54,6 +54,11 @@ export const OMEGA_DEFAULTS = Object.freeze({
   // opens only when its RRR to its target, net of the round-trip costs (minEntryRrrBlock), is above this. null is off
   // (today's engine byte for byte); the owner sets it (2.0 is the owner's value), never the system. An era switch.
   min_entry_rrr: null,
+  // RRR-2 (RFC2c, continues #804): the minimum net RRR per trading mode, { scalp?, intraday?, swing?, range? } (each null
+  // or 1..10), null by default (off). The effective minimum of an entry is its signal's mode's value when set, else the
+  // global min_entry_rrr (effectiveMinEntryRrr). The owner sets it (the UI's preset: scalp 1.5, intraday and range 2.0,
+  // swing 2.5, net of costs), never the system. An era switch.
+  min_entry_rrr_by_mode: null,
   // 5m execution (docs/RFC_OMEGA_5M_EXECUTION.md, owner 2026-11-12): a stop tightened to the broker's 5m
   // structure may raise the lot at most to this many times the lot at the plan's stop.
   tight_stop_max_lot_factor: 1.5,
@@ -214,6 +219,13 @@ export function settingsFrom(body, current = OMEGA_DEFAULTS, { ea_version = null
     // RRR-1: null turns the gate off; a number is the minimum net RRR (strictly above it opens).
     if (body.min_entry_rrr !== null && (!finite(body.min_entry_rrr) || body.min_entry_rrr < 1 || body.min_entry_rrr > 10)) return { error: "min_entry_rrr must be null (off) or a number from 1 to 10" };
     out.min_entry_rrr = body.min_entry_rrr;
+  }
+  if (body.min_entry_rrr_by_mode !== undefined) {
+    // RRR-2: null (or no mode set) turns the per-mode minimums off; each mode's value is null or 1..10.
+    const v = body.min_entry_rrr_by_mode;
+    if (v !== null && (typeof v !== "object" || Array.isArray(v) || Object.entries(v).some(([m, x]) => !MIN_ENTRY_RRR_MODES.includes(m) || (x !== null && (!finite(x) || x < 1 || x > 10))))) return { error: "min_entry_rrr_by_mode must be null (off) or { scalp, intraday, swing, range } with each null or a number from 1 to 10" };
+    const set = v === null ? [] : MIN_ENTRY_RRR_MODES.filter((m) => finite(v[m]));
+    out.min_entry_rrr_by_mode = set.length ? Object.fromEntries(set.map((m) => [m, v[m]])) : null;
   }
   if (out.partial_min_pct > out.partial_max_pct) return { error: "partial_min_pct must not be above partial_max_pct" };
   if (body.tp_ladder !== undefined) {
@@ -1089,6 +1101,28 @@ const M5_MS = 5 * 60_000;
  * other. The 0.5×ATR pullback and the confidence bypass of #455 are gone: anchored on a stale exit price they held SELLs
  * for hours through a whole downtrend (13:32 to 15:47 that day). Returns null (free) or { code, detail }.
  */
+/** RRR-2: the trading modes min_entry_rrr_by_mode may name. */
+export const MIN_ENTRY_RRR_MODES = Object.freeze(["scalp", "intraday", "swing", "range"]);
+/** RRR-2: the preset the Omega settings page offers (net of costs); never applied by the system. */
+export const MIN_ENTRY_RRR_PRESET = Object.freeze({ scalp: 1.5, intraday: 2.0, range: 2.0, swing: 2.5 });
+/**
+ * Pure (RRR-2, RFC2c): the minimum net RRR in force for an entry of `mode`: min_entry_rrr_by_mode[mode] when the owner
+ * set it (a number 1..10), else the global min_entry_rrr, else null (off). The per-mode value replaces the global one for
+ * its mode, in both directions (it may be above or below it); a mode without its own value keeps the global one.
+ */
+export function effectiveMinEntryRrr(settings, mode = null) {
+  const by = settings?.min_entry_rrr_by_mode;
+  const own = by && typeof by === "object" && typeof mode === "string" && MIN_ENTRY_RRR_MODES.includes(mode) ? by[mode] : null;
+  if (Number.isFinite(own) && own > 0) return own;
+  const g = settings?.min_entry_rrr;
+  return Number.isFinite(g) && g > 0 ? g : null;
+}
+/** Pure (RRR-2): is any minimum set (the global one or a mode's)? Off: today's engine byte for byte. */
+export function minEntryRrrOn(settings) {
+  if (effectiveMinEntryRrr(settings, null) != null) return true;
+  const by = settings?.min_entry_rrr_by_mode;
+  return Boolean(by && typeof by === "object" && MIN_ENTRY_RRR_MODES.some((m) => Number.isFinite(by[m]) && by[m] > 0));
+}
 /**
  * Pure (RRR-1, owner 2026-12-02): the entry's reward-to-risk net of the round-trip costs, (|tp - entry| - costs) /
  * (|entry - stop| + costs), with the costs the SL-D3 cost of a new position at the settings (positionCostPx: the live
@@ -1106,8 +1140,9 @@ export function netEntryRrr({ entry, sl, tp, costPx = 0 }) {
  * is always null. The detail is price-free: the net RRR against the threshold, two decimals each. Strictly above opens:
  * 2.00 against 2 is blocked, 2.01 opens.
  */
-export function minEntryRrrBlock(settings, sym, { entry, sl, tp, costPx = null }) {
-  const min = settings?.min_entry_rrr;
+export function minEntryRrrBlock(settings, sym, { entry, sl, tp, costPx = null, mode = null }) {
+  // RRR-2: the entry's mode's minimum when the owner set one, else the global min_entry_rrr (effectiveMinEntryRrr).
+  const min = effectiveMinEntryRrr(settings, mode);
   if (!(Number.isFinite(min) && min > 0)) return null;
   // costPx: the cost a resting limit was placed with (its place_limit intent's rrr_cost_px), so the resting check and the
   // placement agree and a spread that moves does not churn the order; otherwise today's (entryRrrCostPx).
@@ -1134,12 +1169,12 @@ export function entryRrrCostPx(settings, sym) {
  * source's order (the caller passes omegaPendingOrders only).
  */
 export function rrrFailingPending(settings, sym, orders = [], pendingMeta = {}) {
-  const min = settings?.min_entry_rrr;
-  if (!(Number.isFinite(min) && min > 0)) return [];
+  if (!minEntryRrrOn(settings)) return [];
   const out = [];
   for (const o of orders) {
     const stored = Number(pendingMeta?.[o?.ticket]?.rrr_cost_px);
-    const b = minEntryRrrBlock(settings, sym, { entry: Number(o?.price_open), sl: Number(o?.sl), tp: Number(o?.tp), costPx: Number.isFinite(stored) ? stored : null });
+    // RRR-2: each order is checked at the minimum of the mode its place_limit intent recorded (`mode`), else the global.
+    const b = minEntryRrrBlock(settings, sym, { entry: Number(o?.price_open), sl: Number(o?.sl), tp: Number(o?.tp), costPx: Number.isFinite(stored) ? stored : null, mode: pendingMeta?.[o?.ticket]?.mode ?? null });
     if (b) out.push({ order: o, block: b });
   }
   return out;
@@ -2209,7 +2244,7 @@ export function planIntents({ signal = null, control = null, settings = OMEGA_DE
     if (!(sd > minDist) || !(td > minDist)) { note("reentry_stops_level", `stop ${sl}, target ${tp} at ${price}`); return done(); }
     if (positive(re1.max_stop_dist) && sd > re1.max_stop_dist + sym.point / 2) { note("reentry_stop_wide", `the stop distance ${roundTo(sd, sym.digits)} at ${price} is wider than the original ${re1.max_stop_dist}`); return done(); }
     if (!(td + 1e-9 >= REENTRY_1M.min_r * sd)) { note("reentry_reward", `TP1 ${tp} pays ${roundTo(td / sd, 2)}R at ${price}, under ${REENTRY_1M.min_r}R`); return done(); }
-    { const b = minEntryRrrBlock(S, sym, { entry: price, sl, tp }); if (b) { note(b.code, b.detail); return done(); } }
+    { const b = minEntryRrrBlock(S, sym, { entry: price, sl, tp, mode: signal.trading_mode ?? null }); if (b) { note(b.code, b.detail); return done(); } }
     const sized = sizeEntry(price, sl, { maxRisk: finite(re1.max_risk) ? re1.max_risk : 0 });
     if (!sized) return done();
     const { volume, lossPerLot } = sized;
@@ -2237,9 +2272,9 @@ export function planIntents({ signal = null, control = null, settings = OMEGA_DE
     // EZ1: a limit moved inside the entry zone keeps the plan's stop and target where the plan put them.
     const sl = lim.moved === true ? lim.sl : roundTo(buy ? price - stopDist : price + stopDist, sym.digits);
     const tp = lim.moved === true ? lim.tp : roundTo(buy ? price + tpDist : price - tpDist, sym.digits);
-    { const b = minEntryRrrBlock(S, sym, { entry: price, sl, tp }); if (b) { note(b.code, b.detail); return done(); } }
+    { const b = minEntryRrrBlock(S, sym, { entry: price, sl, tp, mode: signal.trading_mode ?? null }); if (b) { note(b.code, b.detail); return done(); } }
     // RRR-1: the cost this limit passed the gate at, for its resting check (only while the gate is on: off is today's intent).
-    const rrrCost = Number.isFinite(S.min_entry_rrr) && S.min_entry_rrr > 0 ? roundTo(entryRrrCostPx(S, sym), Math.max(0, Math.min(10, Number(sym.digits) || 2))) : null;
+    const rrrCost = effectiveMinEntryRrr(S, signal.trading_mode ?? null) != null ? roundTo(entryRrrCostPx(S, sym), Math.max(0, Math.min(10, Number(sym.digits) || 2))) : null;
     const sized = sizeEntry(price, sl, { zoneMoved: lim.moved === true });
     if (!sized) return done();
     const { volume, lossPerLot } = sized;
@@ -2285,7 +2320,7 @@ export function planIntents({ signal = null, control = null, settings = OMEGA_DE
   const price = buy ? sym.ask : sym.bid;
   const sl = roundTo(buy ? price - stopDist : price + stopDist, sym.digits);
   const tp = roundTo(buy ? price + tpDist : price - tpDist, sym.digits);
-  { const b = minEntryRrrBlock(S, sym, { entry: price, sl, tp }); if (b) { note(b.code, b.detail); return done(); } }
+  { const b = minEntryRrrBlock(S, sym, { entry: price, sl, tp, mode: signal.trading_mode ?? null }); if (b) { note(b.code, b.detail); return done(); } }
   const sized = sizeEntry(price, sl);
   if (!sized) return done();
   const { volume, lossPerLot } = sized;

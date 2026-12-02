@@ -151,6 +151,48 @@ function AmdGuardAudit() {
   return <AmdGuardAuditView d={data} />;
 }
 
+const fx = (x?: number | null, d = 2) => (x == null ? "—" : Number(x).toFixed(d));
+const yn = (b?: boolean | null) => (b == null ? "—" : b ? "yes" : "no");
+/**
+ * RFC2c: the execution-gating record of the latest Decision Engine decisions (GET /api/gating's execution_gating, read only
+ * and price-masked by the server): the stop beyond a liquidity pool, the limit-first discipline and the scalp horizon
+ * weights, each as its switch recorded it (record changes nothing; on applied it). Words, ATR, R and weights only.
+ */
+export function ExecutionGatingAudit({ rows }: { rows: any[] | null | undefined }) {
+  if (!Array.isArray(rows)) return null;
+  const list = rows.filter((r: any) => r && typeof r === "object");
+  return (
+    <Panel title="Execution gating (RFC2c)" hint="The latest decisions' record outcomes: stop beyond liquidity pools, limit-first discipline, scalp horizon weights. Record mode changes nothing; no prices." right={<Badge tone="plain">{list.length} decisions</Badge>}>
+      {!list.length ? <Empty>No execution-gating record yet.</Empty> : (
+        <div className="table-wrap">
+          <table className="tbl">
+            <thead><tr><th>Bar</th><th>Decision</th><th>Stop vs liquidity</th><th>Limit-first discipline</th><th>Scalp weights</th></tr></thead>
+            <tbody>
+              {list.map((r: any, i: number) => {
+                const sl = r.sl_buffer, lf = r.limit_first_discipline, sw = r.scalp_weights;
+                return (
+                  <tr key={r.decision_key ?? i}>
+                    <td className="mono">{when(r.bar_close)}</td>
+                    <td><span className={stanceTone(r.stance)}>{r.stance ?? ""}</span> <span className="text-[11px] text-slate-400">{[r.trading_mode, r.action, r.agent].filter(Boolean).join(" · ")}</span></td>
+                    <td className="text-[11px] text-slate-300">{!sl ? "—" : sl.applies ? `${sl.mode}: ${sl.applied ? "moved" : "would move"} ${fx(sl.move_atr)} ATR past ${(Array.isArray(sl.pools) ? sl.pools : []).join(", ")}; RRR ${fx(sl.rrr_from)} → ${fx(sl.rrr_to)} (needs ${fx(sl.min_rrr, 1)}: ${sl.reward_passes_after ? "passes" : "fails"})` : `${sl.mode}: clear of every pool`}</td>
+                    <td className="text-[11px] text-slate-300">{!lf ? "—" : `${lf.mode}: ${lf.fires ? (lf.mode === "on" ? "made a limit" : "would make a limit") : "no change"} · edge ${fx(lf.edge_away_atr)} ATR away, tested ${yn(lf.tested)}${lf.breakout ? `, breakout ${lf.breakout}` : ""}`}</td>
+                    <td className="text-[11px] text-slate-300">{!sw ? "—" : `${sw.mode}: D1 ${fx(sw.d1_weight_from, 3)} → ${fx(sw.d1_weight_to, 3)} (15m ${fx(sw.m15_weight, 3)}); quorum ${sw.changes ? "changes" : "unchanged"}`}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+function ExecutionGatingPanel() {
+  const { data } = usePoll(() => get("/api/gating"), 300_000);
+  return <ExecutionGatingAudit rows={(data as any)?.execution_gating} />;
+}
+
 /**
  * Decision audit (RFC_AETHER_KNOWLEDGE_GUARDIAN A1): the decision card of each room conclusion, with
  * every agent's final stance, the crowd line, the rule breaks and the outcomes once scored. Cards
@@ -176,6 +218,7 @@ export default function Audit() {
       {/* PR-RFC2b-SMC: the SMC order-block zone_ahead record (components/SmcZoneAhead.tsx; the Gating payload, no price). */}
       <SmcZoneAheadPanel />
       <AmdGuardAudit />
+      <ExecutionGatingPanel />
       <ComplianceTable />
       <AetherStatus />
     </div>
