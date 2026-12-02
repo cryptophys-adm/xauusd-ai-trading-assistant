@@ -53,7 +53,7 @@ import { simulateSignal, FILL_WINDOW_MS } from "../../../src/signal-ledger.mjs";
 import { runQuantExperiment, summarizeTradeR, priceFreeTrades, assertPriceFree } from "../../quant-replay-cli.mjs";
 import { foldBounds, walkForwardSplit, gateExperiment } from "../../smc-structure-study.mjs";
 import { replayAmdStructure, htfBiasLookup, generateSeededAmdSmokeBars } from "./amd-replay.mjs";
-import { smcBars, premiumDiscount, structureEvents, knownPivots } from "../../../src/smc-structure.mjs";
+import { smcBars, premiumDiscount, structureEvents, knownPivots, SMC_TOOLKIT } from "../../../src/smc-structure.mjs";
 
 /**
  * The SMC profile this study was measured on (SMC_V1), pinned by value: the P/E/D cells (C, A2, L, D2, the buckets) and
@@ -69,6 +69,18 @@ export const STUDY_SMC = Object.freeze({
   sweepWickRatio: 0.35, maxSweeps: 12
 });
 export const STUDY_SMC_BARS = 160;
+
+/**
+ * The SMC profiles the study can run under (scripts/studies/amd/smc-toolkit-retest-prereg.md): "v1" (default, the
+ * measured one, by value) and "toolkit" (the pre-registered re-test: P/E/D from SMC_TOOLKIT's 50-bar trailing leg over
+ * the newest 500 bars, and D1's internal tier with k 5; the swing tier's 5m k stays 5).
+ */
+export const STUDY_PROFILES = Object.freeze({
+  v1: Object.freeze({ name: "v1", ped: STUDY_SMC, pedBars: STUDY_SMC_BARS, tiers: Object.freeze({ internal: STUDY_SMC.internalK, swing: STUDY_SMC.swingK }) }),
+  toolkit: Object.freeze({ name: "toolkit", ped: SMC_TOOLKIT, pedBars: SMC_TOOLKIT.analyzeBars, tiers: Object.freeze({ internal: 5, swing: STUDY_SMC.swingK }) }),
+  // H-TK1 alone: the Toolkit's P/E/D with V1's 5m tiers, so D2 changes only its location reading (as pre-registered).
+  toolkit_ped: Object.freeze({ name: "toolkit_ped", ped: SMC_TOOLKIT, pedBars: SMC_TOOLKIT.analyzeBars, tiers: Object.freeze({ internal: STUDY_SMC.internalK, swing: STUDY_SMC.swingK }) })
+});
 
 export const AMD_STRUCTURE_STUDY = "cryptophys.amd-structure-replay.v1";
 const M15_MS = 900_000;
@@ -288,7 +300,9 @@ export function pboOf(split) {
 }
 
 /** Pure-ish (no I/O except the optional validator): the whole study. */
-export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, m5Raw = null, decisions = [], amdSetups = [], synthetic = false, dataSource = "saved_query_results", python = "python3", runValidator = true }) {
+export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, m5Raw = null, decisions = [], amdSetups = [], synthetic = false, dataSource = "saved_query_results", profile = "v1", python = "python3", runValidator = true }) {
+  const P = STUDY_PROFILES[profile];
+  if (!P) throw new Error(`unknown SMC profile: ${profile}`);
   const asOfMs = Math.max(...m15Raw.map((b) => Date.parse(b.close_time))) + 120_000;
   const v15 = validateQuantBars(m15Raw, { timeframe: "M15", asOfMs });
   const v1h = validateQuantBars(h1Raw, { timeframe: "H1", asOfMs });
@@ -480,12 +494,12 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, m5Raw = null, de
 
   const oosOf = (cc) => statsWithin(cc.evaluated, cutMs, winTo);
   // ---- AMD x SMC confluence: A2, location-only L, C, the equilibrium cases and the HTF split ----
-  const pedAt = pedLookup(m15, h1);
+  const pedAt = pedLookup(m15, h1, { maxBars: P.pedBars, opts: P.ped });
   // No lookahead on the SMC reading: the range at a close from a prefix of the bars equals the full run's.
   const pedCheckIdx = new Set(checkpoints);
   const pedSeries = (prefix) => {
     const last = Date.parse(prefix.at(-1).close_time);
-    const at = pedLookup(prefix, h1.filter((b) => Date.parse(b.close_time) <= last));
+    const at = pedLookup(prefix, h1.filter((b) => Date.parse(b.close_time) <= last), { maxBars: P.pedBars, opts: P.ped });
     return prefix.map((b, i) => (pedCheckIdx.has(i) || i === prefix.length - 1 ? JSON.stringify(at(Date.parse(b.close_time))) : null));
   };
   const smcLookahead = verifyNoLookahead(lookSample, pedSeries, { warmup: AMD_DEFAULTS.minBars, checkpoints });
@@ -718,7 +732,7 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, m5Raw = null, de
     const M5 = 300_000;
     const v5 = validateQuantBars(m5Raw, { timeframe: "M5", asOfMs });
     const b5 = smcBars(v5.bars, { maxBars: Infinity });
-    const TIERS = { internal: STUDY_SMC.internalK, swing: STUDY_SMC.swingK };
+    const TIERS = P.tiers;
     const ev5 = {};
     for (const [tier, k] of Object.entries(TIERS)) ev5[tier] = structureEvents(b5, { k, tier }).events;
     // No lookahead on 5m: the events a prefix of the bars produces equal the full run's events up to that bar.
@@ -859,6 +873,7 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, m5Raw = null, de
   const baseOos = oosOf(baseC);
   const report = {
     schema: AMD_STRUCTURE_STUDY,
+    ...(P.name !== "v1" ? { smc_profile: { name: P.name, ped_bars: P.pedBars, swing_lookback: P.ped.swingLookback ?? null, ped_band: P.ped.pedBand, tiers_5m: { ...P.tiers } } } : {}),
     created_at_utc: iso(asOfMs),
     data_source: dataSource,
     synthetic,
@@ -947,6 +962,7 @@ export function renderMarkdown(rep) {
   const d = rep.data;
   L.push(`# AMD structure replay (${rep.schema})`, "");
   L.push(`Generated ${rep.created_at_utc} from ${rep.data_source}${rep.synthetic ? " (SYNTHETIC: plumbing only)" : ""}. Read-only; no live change.`, "");
+  if (rep.smc_profile) L.push(`SMC profile: **${rep.smc_profile.name}** (P/E/D: ${rep.smc_profile.swing_lookback ? `trailing ${rep.smc_profile.swing_lookback}-bar leg` : "swing pivots"} over the newest ${rep.smc_profile.ped_bars} bars, band ${rep.smc_profile.ped_band}; 5m tiers: internal k ${rep.smc_profile.tiers_5m.internal}, swing k ${rep.smc_profile.tiers_5m.swing}). Pre-registered in smc-toolkit-retest-prereg.md.`, "");
   L.push("## Data", "");
   L.push(`- 15m: ${d.m15.bars} closed bars, ${d.m15.from} to ${d.m15.to} (${d.m15.holes} holes outside the market's pauses).`);
   L.push(`- 1H: ${d.h1.bars} bars from ${d.h1.from} (1H ATR); 4H: ${d.h4.bars} bars from ${d.h4.from} (HTF bias).`);
@@ -1095,7 +1111,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   else {
     const seriesFile = arg("--series"), decisionsFile = arg("--decisions");
     if (!seriesFile || !decisionsFile) {
-      console.error("Usage: node scripts/studies/amd/amd-structure-replay.mjs --series <file> --decisions <file> [--out <report.json>] [--md <report.md>] [--experiments <dir>] | --smoke");
+      console.error("Usage: node scripts/studies/amd/amd-structure-replay.mjs --series <file> --decisions <file> [--out <report.json>] [--md <report.md>] [--experiments <dir>] [--profile v1|toolkit|toolkit_ped] | --smoke");
       process.exit(1);
     }
     const s = readDump(seriesFile), d = readDump(decisionsFile);
@@ -1110,7 +1126,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       synthetic: false, dataSource: `KV 15m/1h/4h series + D1 engine_decisions (read-only)${Number.isFinite(until) ? `, until ${new Date(until).toISOString()}` : ""}`
     };
   }
-  const { report, experiments } = await runStructureStudy({ ...input, python: arg("--python", "python3") });
+  const { report, experiments } = await runStructureStudy({ ...input, profile: arg("--profile", "v1"), python: arg("--python", "python3") });
   const write = (file, text) => { fs.mkdirSync(path.dirname(path.resolve(file)), { recursive: true }); fs.writeFileSync(path.resolve(file), text, "utf8"); };
   if (arg("--out")) write(arg("--out"), JSON.stringify(report, null, 2) + "\n");
   if (arg("--md")) write(arg("--md"), renderMarkdown(report));
