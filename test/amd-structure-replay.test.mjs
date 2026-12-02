@@ -219,3 +219,19 @@ test("AMDS-PIN the study's SMC profile is pinned by value (SMC_V1: internalK 2, 
   assert.deepEqual([STUDY_SMC.internalK, STUDY_SMC.swingK, STUDY_SMC.pedBand, STUDY_SMC_BARS], [2, 5, 0.05, 160]);
   assert.ok(Object.isFrozen(STUDY_SMC));
 });
+
+test("AMDS-PROFILE the toolkit re-test switch: v1 is the default and unchanged; toolkit is labelled and runs price-free", async () => {
+  const { runStructureStudy, smokeInput, STUDY_PROFILES } = await import("../scripts/studies/amd/amd-structure-replay.mjs");
+  const strip = (r) => JSON.stringify({ ...r, created_at_utc: null });
+  const base = { ...smokeInput(), synthetic: true, dataSource: "synthetic_smoke", python: "/nonexistent/python" };
+  const a = (await runStructureStudy(base)).report, b = (await runStructureStudy({ ...base, profile: "v1" })).report;
+  assert.equal(strip(a), strip(b), "no profile = v1, byte for byte");
+  assert.equal(a.smc_profile, undefined, "the v1 report carries no profile field (unchanged shape)");
+  const t = (await runStructureStudy({ ...base, profile: "toolkit" })).report;
+  assert.deepEqual(t.smc_profile, { name: "toolkit", ped_bars: 500, swing_lookback: 50, ped_band: 0.05, tiers_5m: { internal: 5, swing: 5 } });
+  assert.deepEqual(priceKeysIn(t), []);
+  assert.equal(STUDY_PROFILES.v1.tiers.internal, 2);
+  assert.deepEqual({ ...STUDY_PROFILES.toolkit_ped.tiers }, { ...STUDY_PROFILES.v1.tiers }, "toolkit_ped: the Toolkit P/E/D, V1 5m tiers");
+  assert.equal(STUDY_PROFILES.toolkit_ped.ped, STUDY_PROFILES.toolkit.ped);
+  await assert.rejects(() => runStructureStudy({ ...base, profile: "nope" }), /unknown SMC profile/);
+});
