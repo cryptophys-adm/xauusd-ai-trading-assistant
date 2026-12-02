@@ -894,7 +894,10 @@ export function executorFrom(state, { ownerUnitsPerUsd = null, stored = false } 
       intent_id: typeof p?.intent_id === "string" ? p.intent_id.slice(0, 31) : null,
       magic: Number.isInteger(p?.magic) ? p.magic : null,
       source: typeof p?.source === "string" ? p.source.slice(0, 16) : null,
-      opened_ms: n(p?.opened_ms)
+      opened_ms: n(p?.opened_ms),
+      // SL-D3 (Codex review on #788): the position's own commission, kept only when the bridge reports one (toUsd then
+      // converts a cent account's; positionCostPx uses it for the break-even costs). Absent: the position as before.
+      ...(n(p?.commission) != null ? { commission: n(p.commission) } : {})
     })),
     orders: (Array.isArray(state.orders) ? state.orders : []).slice(0, 50).map((o) => ({
       ticket: n(o?.ticket),

@@ -9,7 +9,7 @@ import { roundTripCostPx, positionCostPx, ceilToPoint, gateBreakEven, BE_COMMISS
 import { manageIntents, settingsFrom, OMEGA_DEFAULTS } from "../src/omega-engine.mjs";
 import { positionFacts, positionAction } from "../src/position-manager.mjs";
 import { fastProtect } from "../src/pm-fast.mjs";
-import { toUsd } from "../src/omega-broker.mjs";
+import { toUsd, executorFrom } from "../src/omega-broker.mjs";
 import { engineBehaviourSource } from "./fixtures/engine-behaviour.mjs";
 import { fastCases, fastReplayScenarios } from "./fixtures/pm-fast.mjs";
 import { replayOmega4, eraSwitches, nextEra } from "../src/ledger-omega4.mjs";
@@ -205,6 +205,32 @@ test("SLD3-12 the costs round UP to the symbol's tick, so a nearest-tick lock ne
   const be = stops(manageIntents({ positions: [pos()], sym: sym(4012), settings: { ...OMEGA_DEFAULTS, trailing_stop_r: 1, tp_ladder: false, be_commission_per_lot: 7.3 }, now: 1000 }));
   assert.deepEqual(be, [["break_even", 4000.44]], "4000 + ceil(0.433) = 4000.44, not 4000.43");
   assert.equal(gateBreakEven({ open: 4000, dir: 1, spread: 0.2, atrM5: 2, costs: positionCostPx(sym(4000), { ...OMEGA_DEFAULTS, be_commission_per_lot: 7.3 }, pos()) }), 4000.64, "4000 + 0.44 + 0.1 x 2");
+});
+
+test("SLD3-13 the bridge's position commission reaches the break-even costs: executorFrom keeps it (in dollars on a cent account), stored or fresh; absent, the position is as before", () => {
+  const state = (currency, positions) => ({
+    connected: true, received_ms: 1_000,
+    account: { currency, balance: 5450, equity: 5450, day_start_balance: 5450, day_realized_pl: 0 },
+    symbol: { name: "XAUUSD", currency_profit: "USD", contract_size: 100, tick_size: 0.01, tick_value: 1, point: 0.01, digits: 2, spread_points: 20, bid: 4000, ask: 4000.2 },
+    positions, deals: []
+  });
+  const P = { ticket: 7, symbol: "XAUUSD", side: "BUY", volume: 1, open_price: 4000, sl: 3990, tp: 4030, profit: 0, magic: 920200, source: "omega" };
+  // A cent account reports -365 cents (one side): 3.65 dollars, x 2 / 1 lot / 100 oz = 0.073, so 0.20 + 0.073 + 0.16 = 0.433 → 0.44.
+  const cent = executorFrom(state("ZZC", [{ ...P, commission: -365 }]), { ownerUnitsPerUsd: 100 });
+  assert.equal(cent.positions[0].commission, -3.65);
+  assert.equal(positionCostPx(cent.symbol, { ...OMEGA_DEFAULTS, be_commission_per_lot: 0 }, cent.positions[0]), 0.44);
+  // D1 keeps executorFrom's own output; read back with `stored`, the dollars are not divided again.
+  const back = executorFrom(JSON.parse(JSON.stringify(cent)), { stored: true });
+  assert.equal(back.positions[0].commission, -3.65);
+  // A USD account: as reported.
+  assert.equal(executorFrom(state("USD", [{ ...P, commission: -3.5 }])).positions[0].commission, -3.5);
+  // No commission reported (the bridge today), or one that is not a number: no field, the position byte for byte as before,
+  // and the costs from the setting.
+  for (const c of [undefined, null, "7", Number.NaN]) {
+    const ex = executorFrom(state("USD", [{ ...P, ...(c === undefined ? {} : { commission: c }) }]));
+    assert.equal("commission" in ex.positions[0], false, String(c));
+    assert.equal(r2(positionCostPx(ex.symbol, OMEGA_DEFAULTS, ex.positions[0])), 0.43);
+  }
 });
 
 test("SLD4-1 the defaults that are off stay off: Omega's loosening, zone management and trailing; the EA's own break-even and trail", () => {
