@@ -53,6 +53,9 @@ test("FSU1 NAV: Settings › Feature switches is the last group, at /#/switches,
   assert.deepEqual([...settings.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Feature switches"], "one item in the group");
   assert.match(settings, /\{ title: "Settings", items: \[\{ label: "Feature switches", href: "\/#\/switches", key: "switches", icon: ToggleRight \}\] \}\n\];/);
   assert.match(shell, /import \{[^}]*\bToggleRight\b[^}]*\} from "lucide-react";/);
+  // Execution: Omega, then Gating (owner 2026-12-02).
+  const exec = nav.slice(nav.indexOf('{ title: "Execution"'), nav.indexOf('{ title: "Councils"'));
+  assert.deepEqual([...exec.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Omega", "Gating"]);
   // The Intelligence group still ends with Alerts (ZN1 added Zones after Liquidity, C4 Opening range after Strategy agents).
   const intel = nav.slice(nav.indexOf('{ title: "Intelligence"'), nav.indexOf('{ title: "Settings"'));
   assert.deepEqual([...intel.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Aether", "Model & Learning", "Strategy agents", "Opening range", "Chart patterns", "Harmonics", "Market structure", "Liquidity", "Zones", "AMD structure", "Neuron allocation", "Decision audit", "Alerts"]);
@@ -333,6 +336,13 @@ test("FSU12 one write path: POST /omega/api/feature-switches from the controls o
   const rc = src("components/Correction.tsx");
   assert.equal(count(rc, /get\(FS_PATH\)/g), 1);
   assert.doesNotMatch(rc, /postSwitch|method:|"POST"/);
+  // Gating (Execution › Gating): its owner gate is this route's GET (lib/intel.ts GATING_READS, through FS_PATH) and its
+  // seven FS1 controls write through postSwitch itself (lib/gating.ts sendChange): still the one write path.
+  assert.match(src("lib/intel.ts"), /viewer: \{ path: FS_PATH, everyMs: 60_000, chart: false \}/);
+  const gl = src("lib/gating.ts");
+  assert.equal(count(gl, /postSwitch\(/g), 1, "one call site in the Gating model");
+  assert.match(gl, /fs1: \{ method: "POST", path: FS_PATH \}/);
+  assert.doesNotMatch(src("pages/Gating.tsx"), /postSwitch|FS_PATH|\bfetch\(/, "the Gating page sends through lib/gating.ts only");
 });
 
 test("FSU14 the coordinator's final details: config-only values, resolve, ZONE_AIM_OFF's two notes, the propagation note", { skip: NO_UI_DEPS }, async () => {

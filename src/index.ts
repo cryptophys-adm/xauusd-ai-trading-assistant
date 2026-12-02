@@ -258,6 +258,7 @@ import { readOrbView } from "./orb-view.mjs";
 import { AMD_TF_KEYS, amdTfOf, readAmdView } from "./amd-view.mjs";
 import { readHarmonicsView } from "./harmonics-view.mjs";
 import { readSmcStructureView } from "./smc-structure-view.mjs";
+import { readGatingView } from "./gating-view.mjs";
 import { runCotStep } from "./positioning-lens.mjs";
 import { runCmcUsdtStep } from "./cmc-usdt-shadow.mjs";
 import { runUs10yStep } from "./us10y-daily.mjs";
@@ -2062,8 +2063,11 @@ function parseJsonText(value: unknown, fallback: unknown): unknown {
 
 const LOCAL_LANE_FRESH_MS = 2 * 60 * 60 * 1000;
 
-/** The Nexus Intelligence views (Track B) behind INTEL_VIEWS: B8 GET /api/liquidity, B9 GET /api/chart-patterns. */
-const INTEL_VIEW_PATHS: readonly string[] = ["/api/liquidity", "/api/chart-patterns", "/api/orb", "/api/amd", "/api/harmonics", "/api/smc-structure"];
+/**
+ * The Nexus Intelligence views (Track B) behind INTEL_VIEWS: B8 GET /api/liquidity, B9 GET /api/chart-patterns; the Gating
+ * page's read (GET /api/gating, src/gating-view.mjs, owner 2026-12-02) beside them.
+ */
+const INTEL_VIEW_PATHS: readonly string[] = ["/api/liquidity", "/api/chart-patterns", "/api/orb", "/api/amd", "/api/harmonics", "/api/smc-structure", "/api/gating"];
 
 /**
  * Read-only API for the Nexus dashboard (nexus.cryptophys.work proxies /api/*).
@@ -2743,6 +2747,13 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
     // Access), with prices labelled by scale; read-only. The strategy memo is read once for the views
     // (readStrategy, 60 s per isolate); INTEL_VIEWS = "off" answers 404.
     if (!intelViewsOn(env)) return dashboardJson({ status: "not_found", reason: "intel_views_off" }, 404);
+    if (url.pathname === "/api/gating") {
+      // The Nexus Gating page (Execution › Gating, owner 2026-12-02; src/gating-view.mjs): the latest decision's guardrails,
+      // witnesses and quorum, the thresholds per mode, the FS1 rows and Omega settings behind them and the EA signal's gates,
+      // composed from their own reads; price-free (every check detail masked) and secret-free. It needs no strategy memo.
+      try { return dashboardJson({ status: "ok", ...(await readGatingView(env)) }); }
+      catch (error) { console.error("gating_view_failed", error instanceof Error ? error.message : String(error)); return dashboardJson({ status: "error", error: "gating_unavailable" }, 500); }
+    }
     if (url.pathname === "/api/smc-structure") {
       // xauusd#780 PR-SMC2 (src/smc-structure-view.mjs): the SMC structure of the feed's last 160 closed bars per chart.
       // It needs no strategy memo, so it answers before that read; SMC_STRUCTURE_MODE "off" reads no KV at all.
@@ -3144,6 +3155,8 @@ export default {
     }
     // Z5: GET /api/zones is read-only; any other method is refused.
     if (url.pathname === "/api/zones" && request.method !== "GET") return dashboardJson({ status: "method_not_allowed" }, 405);
+    // The Gating page's read is read-only too: its changes go through the owner's existing routes on the Omega Worker.
+    if (url.pathname === "/api/gating" && request.method !== "GET") return dashboardJson({ status: "method_not_allowed" }, 405);
     const dashboardResponse = await handleDashboardApi(request, env, url).catch(() => dashboardJson({ status: "error", error: "dashboard_api_failed" }, 500));
     if (dashboardResponse) return dashboardResponse;
     if (request.method === "GET" && url.pathname === "/ready") {
