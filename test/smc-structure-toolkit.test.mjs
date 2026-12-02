@@ -259,11 +259,13 @@ test("TK-6. closed bars only, per chart on the 500-bar input: a bar still open, 
 /**
  * The studies and the confirm code stay on V1 (reproducibility; the open quant PRs measured with it): every
  * scripts/*study*.mjs and src/smc-confirm*.mjs (also files that land later) names its profile at each call of
- * premiumDiscount / structureEvents / analyzeBars / analyzeSmc / studyEvents, never imports SMC_TOOLKIT, and defaults
- * `opts` to SMC_V1 (or main's SMC_DEFAULTS, the same object).
+ * premiumDiscount / analyzeBars / analyzeSmc / studyEvents, never imports SMC_TOOLKIT, and defaults `opts` to SMC_V1
+ * (or main's SMC_DEFAULTS, the same object). structureEvents has no default k, so each call must pass its pivot `k`
+ * (pinned by value, e.g. src/smc-confirm.mjs's SMC_CONFIRM_TIER_K, or from a named profile).
  */
 const SCANNED = /\b(premiumDiscount|structureEvents|analyzeBars|analyzeSmc|studyEvents)\s*\(/g;
 const PROFILE = /\bopts\b|\bSMC_V1\b|\bSMC_DEFAULTS\b/;
+const PIVOT_K = /\{[^}]*\bk\b\s*(:|,|\})/;
 function profileFindings(source) {
   const text = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
   const out = [];
@@ -273,7 +275,8 @@ function profileFindings(source) {
     let depth = 1, j = m.index + m[0].length;
     for (; j < text.length && depth > 0; j += 1) { if (text[j] === "(") depth += 1; else if (text[j] === ")") depth -= 1; }
     const args = text.slice(m.index + m[0].length, j - 1);
-    if (!PROFILE.test(args)) out.push(`${m[1]}(${args.trim().slice(0, 60)}) without a profile`);
+    const named = m[1] === "structureEvents" ? PIVOT_K.test(args) || PROFILE.test(args) : PROFILE.test(args);
+    if (!named) out.push(`${m[1]}(${args.trim().slice(0, 60)}) without a profile`);
   }
   return out;
 }
@@ -283,7 +286,10 @@ test("TK-7. studies and confirm code name their profile (V1) and never import SM
   assert.deepEqual(profileFindings("premiumDiscount(b, opts); structureEvents(b, { k: opts.swingK, tier: 'swing' }); studyEvents(b, SMC_V1); analyzeSmc(c, { now, opts });"), []);
   assert.deepEqual(profileFindings("// premiumDiscount(b) in a comment\nconst x = 1;"), []);
   assert.equal(profileFindings("premiumDiscount(b);").length, 1);
-  assert.equal(profileFindings("structureEvents(b, { k: 2, tier: 'internal' });").length, 1);
+  // structureEvents takes its pivot k explicitly (no default): a pinned k passes, a call without one does not.
+  assert.deepEqual(profileFindings("structureEvents(b, { k: 2, tier: 'internal' }); structureEvents(b, { k, tier: rule.tier });"), []);
+  assert.equal(profileFindings("structureEvents(b, { tier: 'internal' });").length, 1);
+  assert.equal(profileFindings("structureEvents(b);").length, 1);
   assert.equal(profileFindings("analyzeBars(b, { timeframe: tf });").length, 1);
   assert.equal(profileFindings("x.studyEvents(b)").length, 1);
   assert.deepEqual(profileFindings('import { SMC_TOOLKIT } from "../src/smc-structure.mjs";'), ["SMC_TOOLKIT"]);
@@ -306,10 +312,14 @@ test("TK-7. studies and confirm code name their profile (V1) and never import SM
 
 test("TK-8. only the view reads the Toolkit; nothing reaches the Decision Engine or Omega", () => {
   const src = readdirSync(new URL("../src/", import.meta.url)).filter((f) => /\.(mjs|ts)$/.test(f));
-  const users = src.filter((f) => /\bSMC_TOOLKIT\b|SMC_VIEW_PROFILE/.test(read(`src/${f}`)));
+  const code = (f) => read(`src/${f}`).replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
+  const users = src.filter((f) => /\bSMC_TOOLKIT\b|SMC_VIEW_PROFILE/.test(code(f)));
   assert.deepEqual(users.sort(), ["smc-structure-view.mjs", "smc-structure.mjs"]);
   const importers = src.filter((f) => /from "\.\/smc-structure(-view)?\.mjs"/.test(read(`src/${f}`)));
-  assert.deepEqual(importers.sort(), ["index.ts", "smc-structure-view.mjs"], "index.ts imports the view (its read route) only");
+  // index.ts imports the view (its read route) only; smc-confirm.mjs (SMC_CONFIRM_MODE, #794) imports the pure core and
+  // pins its pivot k by value to V1 (TK-7 scans it).
+  assert.deepEqual(importers.sort(), ["index.ts", "smc-confirm.mjs", "smc-structure-view.mjs"]);
+  assert.match(read("src/smc-confirm.mjs"), /import \{ smcBars, structureEvents \} from "\.\/smc-structure\.mjs";/);
   assert.match(read("src/index.ts"), /import \{ readSmcStructureView \} from "\.\/smc-structure-view\.mjs";/);
   for (const f of src.filter((x) => /^(decision-engine|omega-)/.test(x))) assert.doesNotMatch(read(`src/${f}`), /smc-structure/, f);
 });
