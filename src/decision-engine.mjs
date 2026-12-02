@@ -70,7 +70,11 @@ import { freshPatternModeOf, resolveFreshPatternMode, freshPlansRecord } from ".
 import { aroundSet, zoneAheadMode, zoneAheadChecks, zoneAheadCheck, zonePlanPasses, zoneAimMode, zoneAimHeld, zoneFactorOf, zoneAheadSd } from "./zone-types.mjs";
 import { sessionRangeReading, orbMode } from "./opening-range.mjs";
 import { analyzeAmd, amdReading, amdMode } from "./amd-analyzer.mjs";
-import { amdInputsOf } from "./amd-inputs.mjs";
+import { amdInputsOf, footprintStatusOf } from "./amd-inputs.mjs";
+import {
+  amdManipulationGuardMode, amdCorroborationMode, amdGuardCheck, corroborationSides, counterAbsorptionCaution, gateDistributionPlans,
+  amdGuardRecord, amdCorroborationRecord, AMD_DISTRIBUTION_AGENT
+} from "./amd-guard.mjs";
 import { freshPatternPlans, withFreshPlans, agentStatuses, agentContext, agentPlans, agentCatalog, agentsConsensus, priceActionReading, suspendedPatterns, slimPlan, AGENT_IDS, DEFAULT_AGENT, strategyExecutionEnabled, agentConfidences, keyLevelTargets } from "./strategy-agents.mjs";
 import { readPlanLearning, contextOf } from "./plan-learning.mjs";
 import { readArmState, strategyArmMode } from "./strategy-arm.mjs";
@@ -1358,7 +1362,10 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   const entryZone = entryZoneMode(env) !== "off";
   // The patterns the breaker holds back: their own trades here lost (a pattern family skips them).
   const heldPatterns = suspendedPatterns(agentRecords).map((x) => `${x.agent}:${x.id}`);
-  const amdState = amdMode(env) !== "off"
+  // PR-RFC2a (src/amd-guard.mjs): the MANIPULATION_ACTIVE guard and the AMD corroboration read the same point-in-time
+  // analysis, also while AMD_MODE is off; only AMD_MODE decides what the agents and the record's `amd` see (amdState).
+  const amdGuardMode = amdManipulationGuardMode(env), amdCorrMode = amdCorroborationMode(env);
+  const amdAnalysis = amdMode(env) !== "off" || amdGuardMode !== "off" || amdCorrMode !== "off"
     ? (() => {
         try {
           // One rule with /api/amd (src/amd-inputs.mjs): lens B's stored state (loaded.liquidity.state), not the
@@ -1368,11 +1375,27 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
         } catch { return null; }
       })()
     : null;
+  const amdState = amdMode(env) !== "off" ? amdAnalysis : null;
+  let amdCorr = null;
+  if (amdCorrMode !== "off") {
+    try { amdCorr = amdInputsOf({ strategy, liquidityState: loaded?.liquidity?.state ?? null, m15Snapshot: inputs?.m15Snapshot ?? null, now }).corroboration; } catch { amdCorr = null; }
+  }
+  const amdSides = amdCorrMode !== "off" ? corroborationSides(amdCorr) : null;
   const ctxOf = (dir) => agentContext({ strategy, bars: inputs.m15Bars ?? [], regime, scalp, basePlan: planForDirection(strategy, dir, { scalp, keyZone, entryZone }), calibration: inputs.patternCalibration ?? null, suspendedPatterns: heldPatterns, keyZone, entryZone, events: inputs.calendar?.events ?? [], amd: amdState });
   const plansOf = (dir) => {
     try { return agentPlans(dir, ctxOf(dir), statuses); } catch { return {}; }
   };
   const plans = { long: plansOf(1), short: plansOf(-1) };
+  // AMD_CORROBORATION_MODE (src/amd-guard.mjs): which sides had a Distribution-phase confirmation plan, and in "on" that
+  // plan only on a corroborated side (before the consensus). Off and record leave `plans` untouched.
+  const amdDistribution = amdSides ? { long: Boolean(plans.long?.[AMD_DISTRIBUTION_AGENT]), short: Boolean(plans.short?.[AMD_DISTRIBUTION_AGENT]) } : null;
+  const amdDropped = [];
+  if (amdSides && amdCorrMode === "on") {
+    for (const k of ["long", "short"]) {
+      const g = gateDistributionPlans(plans[k], amdSides[k], amdCorrMode);
+      if (g.dropped) { plans[k] = g.plans; amdDropped.push(k); amdDistribution[k] = false; }
+    }
+  }
   // FP1 (src/fresh-pattern.mjs, FRESH_PATTERN_MODE as runDecisionEngine resolved it): the pattern agents' fresh 15m
   // plans, which ignore TP1-KZ. "on": they join the agents' plans (an agent without a plan takes its fresh plan; one on
   // the same pattern carries fresh_pattern) before the consensus; "record": only recorded; "off": none.
@@ -1407,6 +1430,18 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   // TV-exit #2: no caution on "mt5" (the feed bridge serves, the usual venue); the degraded "mt5_executor" says so.
   const feedCaution = inputs?.m5Feed === "mt5_fallback" ? MT5_FALLBACK_CAUTION : inputs?.m5Feed === "mt5_executor" ? MT5_EXECUTOR_CAUTION : null;
   if (feedCaution) for (const g of [guards.long, guards.short]) g.cautions = [...g.cautions, feedCaution];
+  // AMD_MANIPULATION_GUARD_MODE "on" (RFC1 Cell C): the check on both sides; while the rule is active no side is allowed.
+  // "record" and "off" add nothing here (the record's amd_guard is written by buildDecisionRecord).
+  if (amdGuardMode === "on") {
+    const c = amdGuardCheck(amdAnalysis);
+    for (const g of [guards.long, guards.short]) { g.checks = [...g.checks, c]; if (!c.pass) g.allowed = false; }
+  }
+  // AMD_CORROBORATION_MODE "on": the counter-absorption caution on its side, for the council. "record" keeps it out of
+  // the council's evidence (buildDecisionRecord adds it to the recorded cautions only).
+  if (amdSides && amdCorrMode === "on") {
+    const fp = footprintStatusOf(inputs?.m15Snapshot ?? null);
+    for (const [dir, g] of [[1, guards.long], [-1, guards.short]]) { const c = counterAbsorptionCaution(dir, amdSides, fp); if (c) g.cautions = [...g.cautions, c]; }
+  }
   // Z2b: the execution copies, made here after the consensus, the agents' confidence inputs and the quorum (they read
   // `plans` as they are); the guardrails' own plan was aimed in guardrailsFor. Inert: the plans themselves.
   const aimed = (dir, g) => aimedAgentPlans(dir > 0 ? plans.long : plans.short, dir, { strategy, aim: g.zone_aim ?? null, keyZone, passes });
@@ -1441,6 +1476,9 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   return { cards, quorum, guards, market, witness_weights: { ...activeWitnessWeights(effectiveEnv) }, witness_weights_source: source, witness_weights_id: tuned?.id ?? null,
     ...(sessionRange ? { session_range: sessionRange } : {}),
     ...(amdSummary ? { amd: amdSummary } : {}),
+    // PR-RFC2a: what buildDecisionRecord stamps (decision.amd_guard, decision.amd_corroboration); absent while off.
+    ...(amdGuardMode !== "off" ? { amd_guard: { mode: amdGuardMode, analysis: amdAnalysis } } : {}),
+    ...(amdSides ? { amd_corroboration: { mode: amdCorrMode, corroboration: amdCorr, footprint_status: footprintStatusOf(inputs?.m15Snapshot ?? null), distribution: amdDistribution, dropped: amdDropped } } : {}),
     ...(pos ? { positioning: { weight: pos.weight, source: loaded.positioning.knobs?.weight_source ?? null, mode: loaded.positioning.knobs?.mode ?? null, lean: pos.lean, stale: pos.stale } } : {}),
     ...(miz ? { mizan: { weight: miz.weight, source: loaded.mizan.knobs?.weight_source ?? null, mode: loaded.mizan.knobs?.mode ?? null, lean: miz.lean, stale: miz.stale, identity_pinned: loaded.mizan.knobs?.identity_pinned ?? null, parity_running: loaded.mizan.knobs?.parity_running ?? null } }
       // Without a card (weight 0) the record still says why once the witness could vote (the owner's before-parity switch on,
@@ -1694,9 +1732,14 @@ export function atrRangeRatio(bars, barClose) {
 export function buildDecisionRecord({ key, barClose, loaded, assessment = null, council = null, previous = null, now = Date.now(), decidedAt = new Date(now).toISOString(), env = null, analytics = null }) {
   const { inputs = {}, strategy = null } = loaded || {};
   const { mode: MODE, quorum_min: MODE_QUORUM_MIN, min_rrr: MODE_MIN_RRR, lean: MODE_LEAN } = modeThresholds(env?.TRADING_MODE, env?.COUNCIL_KNOBS);
-  const { cards, quorum, guards, market } = assessment ?? assess(loaded, { now, env, analytics });
+  const assessed = assessment ?? assess(loaded, { now, env, analytics });
+  const { cards, quorum, guards, market } = assessed;
   const answer = council?.answer ?? null;
   const d = decide({ answer, guards, strategy, quorum, minConfidence: minConfidenceOf(env) });
+  // PR-RFC2a (src/amd-guard.mjs): the guard's and the corroboration's price-free stamps; absent while their switch is off.
+  const amdGuard = assessed.amd_guard ? amdGuardRecord({ mode: assessed.amd_guard.mode, analysis: assessed.amd_guard.analysis, stance: d.stance, overruled: d.overruled }) : null;
+  const ac = assessed.amd_corroboration;
+  const amdCorroboration = ac ? amdCorroborationRecord({ mode: ac.mode, corroboration: ac.corroboration, footprintStatus: ac.footprint_status, stance: d.stance, distribution: ac.distribution, dropped: ac.dropped }) : null;
   let text;
   if (answer) {
     if (d.overruled) {
@@ -1713,7 +1756,9 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
   } else {
     text = fallbackText({ stance: d.stance, quorum, strategy, overruled: d.overruled, reason: council?.reason ?? "no answer" });
   }
-  const cautions = [...new Set([...guards.long.cautions, ...guards.short.cautions])];
+  // AMD_CORROBORATION_MODE record and on: the counter-absorption caution in the decision's evidence ("on" already put it
+  // on the side's guardrail cautions, so the set keeps it once).
+  const cautions = [...new Set([...guards.long.cautions, ...guards.short.cautions, ...(amdCorroboration?.cautions ?? [])])];
   return {
     version: DECISION_ENGINE_VERSION, decision_key: key, symbol: SYMBOL, timeframe: "15",
     bar_close: barClose, decided_at: decidedAt, latency_seconds: Math.max(0, Math.round((Date.parse(decidedAt) - Date.parse(barClose)) / 1000)),
@@ -1772,6 +1817,9 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     ...(assessment?.session_range ? { session_range: assessment.session_range } : {}),
     // #707 PR 3: strictly price-free AMD phase summary when AMD_MODE is "record" or "on".
     ...(assessment?.amd ? { amd: assessment.amd } : {}),
+    // PR-RFC2a: AMD_MANIPULATION_GUARD_MODE and AMD_CORROBORATION_MODE record/on (price-free; src/amd-guard.mjs).
+    ...(amdGuard ? { amd_guard: amdGuard } : {}),
+    ...(amdCorroboration ? { amd_corroboration: amdCorroboration } : {}),
     // The Projection Agent's chart patterns behind those levels (src/chart-patterns.mjs): which pattern, on
     // which chart, and whether it broke out; kept so each pattern's outcome on gold can be measured.
     chart_patterns: (strategy?.key_levels?.patterns || []).slice(0, 16).map((p) => ({ tf: p.tf, id: p.id, status: p.status, direction: p.direction, upper: p.upper, lower: p.lower, target: p.target })),
