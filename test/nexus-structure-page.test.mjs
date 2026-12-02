@@ -54,7 +54,7 @@ test("SP-2 the fixtures are the seed's answers, byte for byte", async () => {
   const seed = await seedSmc();
   for (const [file, key] of Object.entries(FILES)) assert.deepEqual(fixture(file), seed[key], `${file}: regenerate with \`node test/support/nexus-smc-seed.mjs --write\``);
   assert.equal(RECORD.mode, "record");
-  assert.deepEqual(Object.keys(RECORD.charts), ["15", "60", "240", "D"]);
+  assert.deepEqual(Object.keys(RECORD.charts), ["5", "15", "60", "240", "D"], "5m first (owner 2026-12-02)");
   const reasons = (tf) => RECORD.charts[tf].order_blocks.map((o) => o.volume_reason);
   assert.ok(RECORD.charts["15"].order_blocks.every((o) => typeof o.volume_share === "number"), "15m: shares");
   assert.ok(reasons("240").every((r) => r === "mixed_source"), "4H: TradingView bars in the window");
@@ -136,7 +136,7 @@ test("SP-7 a bar's close is its own close_time, not open + interval (a short-ses
   assert.equal(u.barCloseSec(null, 5, 10), 15);
   assert.equal(u.lastCloseSec(ch), null);
   assert.equal(u.lastCloseSec({ ohlcv: ch.ohlcv.slice(0, 1) }), 1000 + 22 * 3_600);
-  for (const tf of ["15", "60", "240", "D"]) for (const b of RECORD.charts[tf].ohlcv) assert.equal(typeof b.close_time, "number", "the view carries each bar's close");
+  for (const tf of ["5", "15", "60", "240", "D"]) for (const b of RECORD.charts[tf].ohlcv) assert.equal(typeof b.close_time, "number", "the view carries each bar's close");
   assert.match(src("components/IntelChart.tsx"), /num\(lastClose\) \? closeText\(lastClose - intervalS, intervalS\)/, "the footer uses it when given; other pages unchanged");
 });
 

@@ -1,6 +1,14 @@
 export declare const AMD_VIEW_SCHEMA: string;
 export declare const AMD_VIEW_BARS: number;
 export declare const AMD_RECENT_SETUPS: number;
-export declare function readAmdView(env: unknown, options?: { now?: number; strategy?: Record<string, any> | null }): Promise<Record<string, any>>;
+export type AmdTf = "5m" | "15m" | "1h" | "4h" | "1d";
+export declare function readAmdView(env: unknown, options?: { now?: number; strategy?: Record<string, any> | null; tf?: AmdTf }): Promise<Record<string, any>>;
 export { amdInputsOf } from "./amd-inputs.mjs";
 export declare const AMD_VARIANT_AGENTS: readonly string[];
+export declare const AMD_TF_KEYS: readonly AmdTf[];
+export declare const AMD_TF_CHARTS: Readonly<Record<"5m" | "1h" | "4h" | "1d", Readonly<{ tf: string; label: string; interval: string; interval_s: number; next: string; next_interval: string; rooms: readonly string[] }>>>;
+export declare function amdTfOf(raw: unknown): AmdTf | null;
+export declare function closedFeedBars(candles: unknown, now: number, limit?: number): Record<string, any>[];
+export declare function weeklyFromDaily(daily: unknown, now: number): Record<string, any>[];
+export declare function roomsBias(strategy: unknown, rooms: readonly string[]): { htfBias: string | null; rooms: string[] };
+export declare function readAmdTfView(env: unknown, options: { now?: number; strategy?: Record<string, any> | null; tf: "5m" | "1h" | "4h" | "1d" }): Promise<Record<string, any>>;

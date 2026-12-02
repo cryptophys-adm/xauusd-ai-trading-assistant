@@ -1,0 +1,142 @@
+{
+  "market-data:v2:series:OANDA:XAUUSD|5m": {
+    "swing_high": 1988.86,
+    "swing_low": 1963.91,
+    "range": 24.949999999999818,
+    "mid": 1976.385,
+    "premium_extreme": [
+      1987.6125,
+      1988.86
+    ],
+    "premium": [
+      1977.00875,
+      1988.86
+    ],
+    "equilibrium": [
+      1975.76125,
+      1977.00875
+    ],
+    "discount": [
+      1963.91,
+      1975.76125
+    ],
+    "discount_extreme": [
+      1963.91,
+      1965.1575
+    ],
+    "pct_in_range": 0.2894,
+    "location": "discount"
+  },
+  "market-data:v2:series:OANDA:XAUUSD|15m": {
+    "swing_high": 2012.05,
+    "swing_low": 1997.04,
+    "range": 15.009999999999991,
+    "mid": 2004.545,
+    "premium_extreme": [
+      2011.2994999999999,
+      2012.05
+    ],
+    "premium": [
+      2004.9202500000001,
+      2012.05
+    ],
+    "equilibrium": [
+      2004.16975,
+      2004.9202500000001
+    ],
+    "discount": [
+      1997.04,
+      2004.16975
+    ],
+    "discount_extreme": [
+      1997.04,
+      1997.7905
+    ],
+    "pct_in_range": 0.1419,
+    "location": "discount"
+  },
+  "market-data:v2:series:OANDA:XAUUSD|1h": {
+    "swing_high": 2005.64,
+    "swing_low": 1989.6,
+    "range": 16.04000000000019,
+    "mid": 1997.62,
+    "premium_extreme": [
+      2004.8380000000002,
+      2005.64
+    ],
+    "premium": [
+      1998.021,
+      2005.64
+    ],
+    "equilibrium": [
+      1997.2189999999998,
+      1998.021
+    ],
+    "discount": [
+      1989.6,
+      1997.2189999999998
+    ],
+    "discount_extreme": [
+      1989.6,
+      1990.4019999999998
+    ],
+    "pct_in_range": 0.6633,
+    "location": "premium"
+  },
+  "market-data:v2:series:OANDA:XAUUSD|4h": {
+    "swing_high": 2051.63,
+    "swing_low": 2036.86,
+    "range": 14.77000000000021,
+    "mid": 2044.245,
+    "premium_extreme": [
+      2050.8915,
+      2051.63
+    ],
+    "premium": [
+      2044.6142499999999,
+      2051.63
+    ],
+    "equilibrium": [
+      2043.87575,
+      2044.6142499999999
+    ],
+    "discount": [
+      2036.86,
+      2043.87575
+    ],
+    "discount_extreme": [
+      2036.86,
+      2037.5984999999998
+    ],
+    "pct_in_range": 0.7969,
+    "location": "premium"
+  },
+  "market-data:v2:series:OANDA:XAUUSD|1D": {
+    "swing_high": 1999.48,
+    "swing_low": 1979.26,
+    "range": 20.220000000000027,
+    "mid": 1989.37,
+    "premium_extreme": [
+      1998.469,
+      1999.48
+    ],
+    "premium": [
+      1989.8754999999999,
+      1999.48
+    ],
+    "equilibrium": [
+      1988.8645,
+      1989.8754999999999
+    ],
+    "discount": [
+      1979.26,
+      1988.8645
+    ],
+    "discount_extreme": [
+      1979.26,
+      1980.271
+    ],
+    "pct_in_range": 0.003,
+    "location": "discount"
+  }
+}
