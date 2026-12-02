@@ -44,6 +44,7 @@ import zonesSwitches from "../../../../test/fixtures/nexus-zones/feature-switche
 import { BreakerPanel, ZonesLoading, ZonesUnread, ZonesView } from "../src/pages/Zones";
 import { NO_EFFECT_NOTE, breakerOf } from "../src/lib/zones";
 import { ConfirmBody, SwitchRowView, SwitchesLoading, SwitchesView, type RowStatus } from "../src/pages/Switches";
+import { AmdGuardAuditView } from "../src/pages/Audit";
 import { ConfirmDialog } from "../src/components/ConfirmDialog";
 import { POST_ERRORS, confirmText, rowOf, type Change } from "../src/lib/featureSwitches";
 import { PollError } from "../src/components/ui";
@@ -1132,6 +1133,14 @@ export const VIEWS: Entry[] = [
     hides: ["factor held by"] },
   { name: "FS1RowZoneHold", View: FS1_ROW_VIEW(true, true), fixture: FS1_ROW("ZONE_AIM_OFF", fs1Hold), shows: ["Zone aims", ">held<", "tp held by the zone breaker"] },
   { name: "FS1RowZoneHoldSingle", View: FS1_ROW_VIEW(true, true), fixture: FS1_ROW("ZONE_AHEAD_MODE", fs1Hold), shows: [">held<", "Held by the zone breaker since"] },
+  // PR-RFC2a: the AMD switches' live record (feature-switches.json, the seed's five stamped decisions and their ledger outcomes).
+  { name: "FS1RowAmdGuard", View: FS1_ROW_VIEW(true, true), fixture: FS1_ROW("AMD_MANIPULATION_GUARD_MODE"),
+    shows: ["AMD manipulation guard (RFC1 C)", "30d: 3 would block · saved 1R · missed 1.6R · net -0.6R · 1 unscored", "Live record of 5 stamped decisions", "Rule active on 4; 2 scored, 1 unscored; 0 held back by on"], hides: ["held (on)"] },
+  { name: "FS1RowAmdCorroboration", View: FS1_ROW_VIEW(true, true), fixture: FS1_ROW("AMD_CORROBORATION_MODE"),
+    shows: ["AMD corroboration", "30d: 2 corroborated · 2 uncorroborated · 3 counter-absorption cautions · 1 counterfactual block (saved 1R · missed 0R · net +1R)", "amd_distribution_15r plans: 1 corroborated, 2 uncorroborated."] },
+  { name: "AuditAmdGuard", View: AmdGuardAuditView, fixture: fs1Owner,
+    shows: ["AMD guard and corroboration", "guard record", "corroboration record", "AMD_MANIPULATION_GUARD_MODE", "AMD_CORROBORATION_MODE", "record · config", "-0.6R", "+1R", "<b class=\"text-fg\">2</b> corroborated", "Last 30 days.", "ledger outcome r_tp1"],
+    hides: ["could not be read", "No record read"] },
   { name: "FS1TipOpen", View: ({ d }) => <SwitchesView d={d} open="CFC_MODE" />, fixture: fs1Owner, shows: ["aria-expanded=\"true\"", "aria-describedby=\"fs-tip-CFC_MODE\"", "2026-11-24 22:05 UTC · 05:05 GMT+7"] },
   { name: "FS1Saving", View: fs1Status("ENTRY_ZONE_MODE", { phase: "saving" }), fixture: fs1Owner, shows: ["saving…", "aria-busy=\"true\""] },
   { name: "FS1Saved", View: fs1Status("ENTRY_ZONE_MODE", { phase: "saved", at: FS1_SAVED_AT, changed: true, era: false }), fixture: fs1Owner, shows: ["saved", "03:41 UTC · 10:41 GMT+7 · owner"], hides: ["· new era"] },
