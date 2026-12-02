@@ -280,7 +280,11 @@ export function evaluateBox(bars, acc, a15, htfBias, corroboration, cfg) {
   const pDisp = r4(Math.min(0.20, (dispOk ? 0.12 : 0) + (fvg ? 0.08 : 0)));
   const pMss = mssIdx >= 0 ? 0.20 : 0;
   const biasAligned = (dir > 0 && htfBias === "BULLISH") || (dir < 0 && htfBias === "BEARISH");
-  const hasCorrob = Boolean(corroboration.lens_b_sweep || corroboration.gmi_absorption || corroboration.prophet_trap);
+  // Corroboration is signed (+1 bullish, -1 bearish, 0 none; src/amd-inputs.mjs) and counts only in this box's direction
+  // (AMD3, the #737 audit): opposite-side absorption or a sweep of the wrong side never raises the pillar, and a
+  // direction-less `true` counts for neither side. Lens B's sweep and GMI's footprint are the only inputs.
+  const sideOf = (v) => (typeof v === "number" && Number.isFinite(v) ? Math.sign(v) : 0);
+  const hasCorrob = dir !== 0 && (sideOf(corroboration?.lens_b_sweep) === dir || sideOf(corroboration?.gmi_absorption) === dir);
   const pHtf = r4(Math.min(0.20, (biasAligned ? 0.12 : 0) + (hasCorrob ? 0.08 : 0)));
   const pillars = { accumulation: pAcc, manipulation: pManip, displacement_fvg: pDisp, mss: pMss, htf_corroboration: pHtf };
   const totalScore = r4(pAcc + pManip + pDisp + pMss + pHtf);

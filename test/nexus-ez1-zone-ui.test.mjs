@@ -238,7 +238,8 @@ test("EZ1-8 the War Room: the card, the ladder and the chart wired as the mockup
   assert.match(gd, / GMT\+7` : ""\} · decided in/);
   assert.doesNotMatch(gd, /function PlanLadder|function tradePlan/, "moved to components/PlanLadder.tsx");
   const pc = src("components/PriceChart.tsx");
-  assert.match(pc, /MT5 closed bars · \$\{head\.basis \?\? "…"\} · feed scale/);
+  // TV6b (#758): the caption names the broker feed (lib/chartFeed.ts); the scale stays in the footer.
+  assert.match(pc, /`\$\{head\.basis \?\? `\$\{CHART_FEED_LABEL\} · …`\} · feed scale`/);
   assert.match(pc, /UTC · \{gmt7ClockOf\(Date\.parse\(head\.closed\)\)\} GMT\+7/);
   assert.match(pc, /label: narrow \? "Entry zone · feed" : `Entry zone \$\{zoneText\(ez\)\} · feed scale`/);
   // The render check knows the new views and the hides list.

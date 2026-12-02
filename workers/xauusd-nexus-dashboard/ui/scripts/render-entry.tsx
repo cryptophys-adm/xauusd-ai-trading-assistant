@@ -72,6 +72,10 @@ import orbMismatch from "../../../../test/fixtures/nexus-intel/orb-mismatch.json
 import { OrbUnread, OrbView } from "../src/pages/Orb";
 import amdFixture from "../../../../test/fixtures/nexus-intel/amd.json";
 import { AmdUnread, AmdView } from "../src/pages/Amd";
+import amdBooleans from "../../../../test/fixtures/nexus-amd-inputs/amd-booleans.json";
+import amdZero from "../../../../test/fixtures/nexus-amd-inputs/amd-zero.json";
+import amdOhlcv from "../../../../test/fixtures/nexus-amd-inputs/ohlcv-m15.json";
+import amdOhlcvZero from "../../../../test/fixtures/nexus-amd-inputs/ohlcv-m15-zero.json";
 import pmOn from "../../../../test/fixtures/nexus-pm-lines/lines-on.json";
 import pmOff from "../../../../test/fixtures/nexus-pm-lines/lines-off.json";
 import pmHandOff from "../../../../test/fixtures/nexus-pm-lines/lines-hand-off.json";
@@ -150,13 +154,21 @@ import val1CorrTv from "../../../../test/fixtures/nexus-val1/correlations-tradin
 import { FeedFallbackView } from "../src/components/FeedFallbackCard";
 import { MT5_EXECUTOR_HINT, MT5_EXECUTOR_WHY, MT5_PRIMARY_HINT } from "../src/lib/feedMode";
 import { PLATFORM_REFS_HINT } from "../src/lib/councilArchive";
-import { AMD_HTF_NOT_COMPUTED_HINT } from "../src/lib/intel";
+import { AMD_HTF_NOT_COMPUTED_HINT, AMD_INPUTS_HINT, AMD_VARIANT_HINT } from "../src/lib/intel";
 import { CalendarView, MT5_ACTUAL_HINT, NO_VALUE_HINT } from "../src/pages/Calendar";
 import { PriorityQueueView } from "../src/components/PriorityQueue";
 import GlobalDecision from "../src/components/GlobalDecision";
 import { MarketContext } from "../src/lib/market";
 import { healthItems } from "../src/lib/health";
 import { councilOpinionTarget, councilOptionsTarget, emptyDraft, engineTarget, errorOf, gateOf, replyOf, roomConclusionTarget, roomMessageTarget, strategyVerdictTarget, type Draft, type Target } from "../src/lib/corrections";
+import tv6bOhlcvMt5 from "../../../../test/fixtures/nexus-tv6b/ohlcv-mt5.json";
+import tv6bOhlcvMixed from "../../../../test/fixtures/nexus-tv6b/ohlcv-mixed.json";
+import tv6bOhlcvRetained from "../../../../test/fixtures/nexus-tv6b/ohlcv-retained.json";
+import tv6bCorrStale from "../../../../test/fixtures/nexus-tv6b/correlations-stale.json";
+import { ChartCredit } from "../src/components/ui";
+import { CHART_FEED_LABEL, chartFeedCaption } from "../src/lib/chartFeed";
+import { dailyHint } from "../src/lib/correlations";
+import { CorrelationsView } from "../src/pages/Correlations";
 
 export type Entry = {
   /** The view's name, as the check prints it. */
@@ -797,6 +809,32 @@ export const TV6A_VIEWS: Entry[] = [
   { name: "Tv6aPriorityQueueEmpty", View: ({ d }) => <PriorityQueueView data={d} />, fixture: { open: [], resolved_24h: [] }, shows: ["No open items. The system is nominal."] }
 ];
 
+/**
+ * TV6b (#758, TradingView retired): the panels whose words or rows changed, over real-code fixtures (test/support/
+ * nexus-tv6a-seed.mjs, nexus-val1-seed.mjs and nexus-tv6b-seed.mjs). System status keeps no TradingView quota, OAuth or
+ * budget, and the pull adapter no calls badge (/api/local-lane has no `budget` since TV-exit #7); the War Room chart's
+ * caption names the broker feed and counts the older TradingView bars it still holds, with the library's attribution;
+ * the data source card is titled "Data source"; the Correlations table labels the daily 10-year row "daily · FRED" and
+ * calls it stale only on the server's `fresh` false.
+ */
+const tv6bCaption = ({ d }: { d: any }) => <div><span>{`${chartFeedCaption(d)} · feed scale`}</span> <ChartCredit /></div>;
+const TV6B_US10Y_HINT = esc(dailyHint((val1CorrFred as any).assets.find((a: any) => a.id === "us10y")));
+export const TV6B_VIEWS: Entry[] = [
+  { name: "Tv6bStatusTiles", View: ({ d }) => <HealthTiles items={healthItems(d, tv6aLane, TV6A_NOW)} />, fixture: tv6aStatus,
+    shows: ['data-row="ai"', 'data-row="news"', 'data-row="lane"', 'data-row="pull"', 'data-row="bars"'], hides: ['data-row="oauth"', 'data-row="budget"', "TradingView", "OAuth", "calls today"] },
+  { name: "Tv6bPullAdapterNoBudget", View: ({ d }) => <PullAdapterView lane={d} />, fixture: tv6aLane,
+    shows: ["Pull adapter · xauusd-tradingview-pull-adapter", "Last refresh:"], hides: ["calls today", "TradingView quota", "bg-cyan-400/60"] },
+  { name: "Tv6bChartCaptionMt5", View: tv6bCaption, fixture: tv6bOhlcvMt5, shows: [`${CHART_FEED_LABEL} · H1 · feed scale`, ">Charts by TradingView</a>"], hides: ["older TradingView bars", "TradingView closed bars"] },
+  { name: "Tv6bChartCaptionMixed", View: tv6bCaption, fixture: tv6bOhlcvMixed, shows: [`${CHART_FEED_LABEL} · H1 · 8 older TradingView bars kept as history · feed scale`, ">Charts by TradingView</a>"] },
+  { name: "Tv6bChartCaptionRetained", View: tv6bCaption, fixture: tv6bOhlcvRetained, shows: ["12 older TradingView bars kept as history · H1 · no broker feed (MT5) bar yet · feed scale"], hides: [`${CHART_FEED_LABEL} ·`] },
+  { name: "Tv6bDataSource", View: ({ d }) => <FeedFallbackView state={d?.fallback ?? null} feed={d?.engine?.feed ?? null} />, fixture: val1FeedMt5,
+    shows: ["Data source</div>", ">Broker MT5 (primary)<", "Fallback switch:"], hides: ["MT5 fallback</div>", "TradingView"] },
+  { name: "Tv6bCorrelationsDaily", View: ({ d }) => <CorrelationsView v={d} />, fixture: val1CorrFred,
+    shows: ['data-cadence="daily"', "daily · FRED", TV6B_US10Y_HINT, ">11-30<", 'title="A daily series has no 4h change"', 'title="12 business days"'], hides: [">stale<", "daily · Treasury"] },
+  { name: "Tv6bCorrelationsStale", View: ({ d }) => <CorrelationsView v={d} />, fixture: tv6bCorrStale, shows: ["daily · Treasury", ">stale<", "text-late"] },
+  { name: "Tv6bCorrelations4h", View: ({ d }) => <CorrelationsView v={d} />, fixture: val1CorrTv, hides: ["daily ·", 'data-cadence="daily"', ">stale<", "business days"] }
+];
+
 // VAL1 (the orchestrator 2026-12-01, from validating #705, #706 and #732): the data source card by the decision's feed label,
 // the 10-year yield rows by US10Y_SOURCE (from /api/correlations), the platform's assignee and expiry in the Archive, and the
 // AMD pillar as a reading since #745 passes its inputs. Fixtures: test/support/nexus-val1-seed.mjs and nexus-cf2-seed.mjs over the real code.
@@ -815,13 +853,14 @@ export const VAL1_VIEWS: Entry[] = [
   { name: "Val1PullAdapterFred", View: val1Lane(val1CorrFred), fixture: VAL1_LANE,
     shows: [laneRow("US10Y|1D", "from FRED / Treasury"), esc(US10Y_SOURCE_HINT), laneRow("TVC:US10Y|4h", "history, no new bars"), esc(US10Y_HISTORY_HINT)], hides: ["from TradingView", "not updated"] },
   { name: "Val1PullAdapterTradingview", View: val1Lane(val1CorrTv), fixture: VAL1_LANE,
-    shows: [laneRow("TVC:US10Y|4h", "from TradingView"), esc(US10Y_TV_HINT), laneRow("US10Y|1D", "not updated"), esc(US10Y_PAUSED_HINT)], hides: ["FRED", "Treasury", "history, no new bars"] },
+    shows: [laneRow("TVC:US10Y|4h", "no new bars"), esc(US10Y_TV_HINT), laneRow("US10Y|1D", "not updated"), esc(US10Y_PAUSED_HINT)], hides: ["FRED", "Treasury", "history, no new bars", "from TradingView"] },
   { name: "Val1PullAdapterNoMode", View: val1Lane(null), fixture: VAL1_LANE, shows: [laneRow("US10Y|1D", "from FRED / Treasury")], hides: ["from TradingView", "history, no new bars", "not updated"] },
   { name: "Val1ArchiveRefs", View: cf2Active(), fixture: cf2ArchiveActive,
     shows: ['data-refs="platform"', "assignee xauusd-worker · expires 4 Dec 07:42 UTC · 14:42 GMT+7", esc(PLATFORM_REFS_HINT), "in_progress"], hides: ["example.com"] },
   { name: "Val1ArchiveRefsMasked", View: cf2Active(), fixture: VAL1_EMAIL, shows: ["assignee owner · expires 4 Dec 07:42 UTC · 14:42 GMT+7"], hides: ["example.com", "dev.lead"] },
+  // #755: the heading's static "bars: feed 15m · corrob: Lens B non-pricing" chip is gone; the real inputs show instead.
   { name: "Val1AmdHtfComputed", View: amdView(), fixture: amdFixture,
-    shows: ["HTF &amp; Corrob", "bars: feed 15m · corrob: Lens B non-pricing"], hides: ["not computed yet", 'data-pillar="htf_corroboration"'] }
+    shows: ["HTF &amp; Corrob", 'data-amd-inputs=""'], hides: ["not computed yet", 'data-pillar="htf_corroboration"', "Lens B non-pricing", 'data-amd-inputs="not-computed"'] }
 ];
 
 /**
@@ -841,6 +880,40 @@ export const VAL1B_VIEWS: Entry[] = [
   { name: "Val1bDecisionGlobalNull", View: ({ d }) => <MarketContext.Provider value={val1bMarket(d) as any}><GlobalDecision /></MarketContext.Provider>, fixture: VAL1B_GLOBAL_NULL },
   { name: "Val1bQueueSeverity", View: ({ d }) => <PriorityQueueView data={d} />, fixture: VAL1B_ALERTS,
     shows: ['data-kind="feed_bridge_disconnected" data-tone="fault"', 'data-kind="market_data_stale" data-tone="fault"', 'data-kind="calendar_value_missing" data-tone="late"'] }
+];
+
+/**
+ * #755 (the Nexus part): the AMD panel's real inputs (/api/amd `inputs`) in the heading, and the 1.5R shadow variant
+ * (`variants.amd_distribution_15r`) next to the base agent. Fixtures: test/support/nexus-amd-inputs-seed.mjs over the real
+ * readAmdView (booleans: both agents plan, the variant has 5 setups; zero: the draw target under 1.5R, the variant has no
+ * plan and no setup). Since CTA's AMD3 (#762) the server writes the corroboration signed (+1 / −1 / 0), so the seeded
+ * fixtures hold signed numbers; the boolean shape (a server before AMD3) is derived from the booleans fixture.
+ */
+const amdInputsView = (candles: unknown) => ({ d }: { d: any }) => <AmdView d={d} agents={orbAgents} candles={candles} />;
+const escAttr = (t: string) => t.replace(/&/g, "&amp;").replace(/'/g, "&#x27;");
+/** The AMD3 (#762) shape: the corroboration as signed numbers (+1 / −1 / 0), here 0 and a negative. */
+export const AMD3_SIGNED = merged(amdBooleans, { inputs: { corroboration: { lens_b_sweep: 0, gmi_absorption: -1 } } });
+/** The pre-AMD3 shape: the corroboration as booleans (a server before #762), which the panel still reads. */
+export const AMD_BOOLEANS = merged(amdBooleans, { inputs: { corroboration: { lens_b_sweep: true, gmi_absorption: false } } });
+/** An answer with no `variants` (a server before #751). */
+export const AMD_NO_VARIANT = (() => { const { variants: _v, ...rest } = amdBooleans as any; return rest; })();
+const OLD_CHIP = ["bars: feed 15m", "Lens B non-pricing"];
+export const AMD_INPUTS_VIEWS: Entry[] = [
+  { name: "AmdInputsBooleans", View: amdInputsView(amdOhlcv), fixture: AMD_BOOLEANS,
+    shows: ['data-input="htf_bias"><span class="chip border-bull-fill/30 bg-bull-fill/10 text-bull">HTF bias ▲ BULLISH</span>', 'text-ok">Lens B sweep · on</span>', 'text-off">GMI absorption · off</span>', escAttr(AMD_INPUTS_HINT)],
+    hides: [...OLD_CHIP, "· ▲ BULLISH</span>", "· none</span>", "Corroboration —"] },
+  { name: "AmdInputsSigned", View: amdInputsView(amdOhlcv), fixture: AMD3_SIGNED,
+    shows: ['text-off">Lens B sweep · none</span>', 'text-bear">GMI absorption · ▼ BEARISH</span>', escAttr(AMD_INPUTS_HINT)],
+    hides: [...OLD_CHIP, "Lens B sweep · on", "GMI absorption · off", "· —</span>"] },
+  { name: "AmdInputsVariantHealthy", View: amdInputsView(amdOhlcv), fixture: amdBooleans,
+    shows: ['data-variant="amd_distribution_15r"', ">amd_distribution_15r</span>", 'text-ghost">shadow · draw ≥ 1.5R</span>', escAttr(AMD_VARIANT_HINT), "4,049.85", "4,044.70", "4,058.00 / 4,065.30", "1.58R", ">5</span>", "+0.92R", ">80%<", ">75%<", ">feed scale</span>"],
+    hides: ["No setups yet", "Not in this answer"] },
+  { name: "AmdInputsVariantZeroSetups", View: amdInputsView(amdOhlcvZero), fixture: amdZero,
+    shows: ['data-variant="amd_distribution_15r"', "No setups yet", "No plan on this side: no distribution plan, or its draw target is under 1.5R.", 'text-neutral">HTF bias · NEUTRAL</span>', 'text-off">Lens B sweep · none</span>', 'text-bear">GMI absorption · ▼ BEARISH</span>'],
+    hides: [...OLD_CHIP, ">0%<", "Not in this answer"] },
+  { name: "AmdInputsNoVariant", View: amdInputsView(amdOhlcv), fixture: AMD_NO_VARIANT,
+    shows: ['data-variant="amd_distribution_15r"', "Not in this answer.", 'text-bull">Lens B sweep · ▲ BULLISH</span>'],
+    hides: ["No setups yet", "draw target is under 1.5R", ">+0.92R<"] }
 ];
 
 export const VIEWS: Entry[] = [
@@ -1072,6 +1145,7 @@ export const VIEWS: Entry[] = [
   { name: "AmdUnread500", View: ({ d }) => <AmdUnread poll={orbUnread(`/api/amd 500 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: { status: "error", error: "amd_unavailable" }, shows: ["/api/amd 500 amd_unavailable", "Retry now"] },
   { name: "LiquidityViewDecision", View: ({ d }) => <LiquidityView d={LIQUIDITY_FULL} lens={lens} decision={d} now={LIQUIDITY_NOW} />, fixture: decision, shows: ["Quorum", "WAIT"] },
   ...PM_VIEWS,
+  ...TV6B_VIEWS,
   ...F4_VIEWS,
   ...OS1_VIEWS,
   ...H3F_VIEWS,
@@ -1079,7 +1153,8 @@ export const VIEWS: Entry[] = [
   ...MR1_VIEWS,
   ...TV6A_VIEWS,
   ...VAL1_VIEWS,
-  ...VAL1B_VIEWS
+  ...VAL1B_VIEWS,
+  ...AMD_INPUTS_VIEWS
 ];
 
 /**
