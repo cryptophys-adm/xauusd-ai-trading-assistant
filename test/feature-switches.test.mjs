@@ -2,6 +2,7 @@
 // owner control surface for every feature switch. The registry (src/feature-switches.mjs), the override store and its env
 // copy, the GET payload and the owner's POST (src/feature-switch-store.mjs), SV1b's single store (src/agent-veto.mjs), the
 // Omega settings rows through the settings page's own write path, the Omega Worker's routes and the AI Worker's wiring.
+import { slLiquidityBufferMode, limitFirstDisciplineMode, scalpHorizonWeightsMode } from "../src/execution-gating.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -175,6 +176,9 @@ const ACCESSOR = {
   ICT_SETUP_MODE: (env) => ictSetupMode(env),
   SMC_STRUCTURE_MODE: (env) => smcStructureMode(env),
   SMC_CONFIRM_MODE: (env) => smcConfirmMode(env),
+  SL_LIQUIDITY_BUFFER_MODE: (env) => slLiquidityBufferMode(env),
+  LIMIT_FIRST_DISCIPLINE_MODE: (env) => limitFirstDisciplineMode(env),
+  SCALP_HORIZON_WEIGHTS_MODE: (env) => scalpHorizonWeightsMode(env),
   HARMONIC_PATTERNS_MODE: (env) => harmonicPatternsMode(env),
   AGENT_VETO_RULE: (env) => agentVetoRuleOf(env),
   COUNCIL_CONF_RETRY: (env) => councilConfRetryMode(env),
@@ -318,7 +322,7 @@ test("FS-5 no override: decisions, council messages, the EA signal and plans byt
   await store.put(FEATURE_SWITCH_OVERRIDE_KEY, JSON.stringify({ ZONE_PRIORITY: { value: "off", actor: "owner", at: "2026-11-25T09:00:00.000Z" } }));
   assert.equal(await hashOf(strip(await withFeatureSwitches(env))), await hashOf({ ...CONFIG_ENV, ZONE_PRIORITY: "off" }));
   // The engine's hashes do not move (V13/V14 recompute them).
-  assert.equal(ENGINE_CODE_HASH.slice(0, 8), "3973a408");
+  assert.equal(ENGINE_CODE_HASH.slice(0, 8), "48fa04d7");
   assert.equal(ENGINE_BEHAVIOUR_HASH.slice(0, 8), "88a589e8");
 });
 

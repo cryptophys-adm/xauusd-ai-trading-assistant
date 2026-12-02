@@ -756,7 +756,21 @@
       "emergency_stop": false,
       "read_only": false,
       "write": "feature-switch",
-      "amd_metrics": null
+      "amd_metrics": {
+        "days": 30,
+        "outcome": "rfc1_cell_c_own_net",
+        "decisions": 0,
+        "active": 0,
+        "would_block": 0,
+        "applied": 0,
+        "scored": 0,
+        "unscored": 0,
+        "saved_r": 0,
+        "missed_r": 0,
+        "net_r": 0,
+        "per_trade_r": null,
+        "last_at": null
+      }
     },
     {
       "key": "AMD_CORROBORATION_MODE",
@@ -780,7 +794,27 @@
       "emergency_stop": false,
       "read_only": false,
       "write": "feature-switch",
-      "amd_metrics": null
+      "amd_metrics": {
+        "days": 30,
+        "outcome": "rfc1_cell_c_own_net",
+        "decisions": 0,
+        "traded": 0,
+        "corroborated_count": 0,
+        "uncorroborated_count": 0,
+        "counter_absorption_caution": 0,
+        "would_block": 0,
+        "scored": 0,
+        "unscored": 0,
+        "saved_r": 0,
+        "missed_r": 0,
+        "net_r": 0,
+        "per_trade_r": null,
+        "distribution_15r": {
+          "corroborated": 0,
+          "uncorroborated": 0
+        },
+        "last_at": null
+      }
     },
     {
       "key": "GRID_ADAPT_MODE",
@@ -849,6 +883,75 @@
       "write": "omega-settings"
     },
     {
+      "key": "SL_LIQUIDITY_BUFFER_MODE",
+      "label": "Stop beyond liquidity pools (RFC2c)",
+      "description": "A plan's stop less than 0.5 ATR(1H) inside an open liquidity pool (shorts: 1H equal highs, the previous day high, the 1H value area high; longs: 1H equal lows, the previous day low, the 1H value area low) moves beyond the pool plus 0.1 ATR(1H) and its RRR is recomputed; the reward guardrail and Omega's min entry RRR then pass or block it. record stores the would-be move and RRR on each decision only; off computes nothing.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "default",
+      "config_value": null,
+      "default_value": "record",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
+      "key": "LIMIT_FIRST_DISCIPLINE_MODE",
+      "label": "Limit-first discipline (RFC2c)",
+      "description": "With Omega's limit_first on and the entry zone at edge, a council market entry taken mid-range (the side's edge key zone more than 0.25 ATR(1H) away and untested by the last four 15m bars) becomes a limit that Omega rests at the zone's edge, unless it is a clear breakout with the trend (a fresh 15m pattern breakout, a waived room breakout, or the last 15m close through a key zone with the D1/4H trend). record stores what it would do; off computes nothing.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "default",
+      "config_value": null,
+      "default_value": "record",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
+      "key": "SCALP_HORIZON_WEIGHTS_MODE",
+      "label": "Scalp horizon weights (RFC2c)",
+      "description": "In scalp mode the Daily room's witness weight never exceeds the 15m room's (the excess is dropped and the quorum renormalises). record stores the capped weights and the quorum they would give, and whether either side's quorum check would change; off computes nothing.",
+      "group": "agents",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "default",
+      "config_value": null,
+      "default_value": "record",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
       "key": "ICT_SETUP_MODE",
       "label": "ICT setup (confirmation and context)",
       "description": "The 15m ICT setup (liquidity sweep, displacement, market structure shift, the retrace into the leg's FVG or OTE; 5m trigger; kill zones; H1/H4 bias). record stores decision.ict_setup (state, side, with or counter trend, kill zone, invalidation, next-liquidity target) and the plan's agreement or conflict with it, and lets the shadow agent ict_sweep_mss record its plans; on also gives the council an explicit caution when the plan conflicts with a live setup and a confluence note when they agree, never a block; off computes nothing.",
@@ -899,7 +1002,9 @@
       "profit_lock_gate": "on",
       "limit_first": "on",
       "max_signal_age_ms": 600000,
-      "max_spread_points": 60
+      "max_spread_points": 60,
+      "min_entry_rrr": null,
+      "min_entry_rrr_by_mode": null
     },
     "defaults": {
       "be_commission_per_lot": 7,
@@ -908,7 +1013,9 @@
       "profit_lock_gate": "on",
       "limit_first": "on",
       "max_signal_age_ms": 600000,
-      "max_spread_points": 60
+      "max_spread_points": 60,
+      "min_entry_rrr": null,
+      "min_entry_rrr_by_mode": null
     },
     "bounds": {
       "be_commission_per_lot": [
@@ -925,7 +1032,9 @@
       "be_slippage_points",
       "entry_order",
       "profit_lock_gate",
-      "limit_first"
+      "limit_first",
+      "min_entry_rrr",
+      "min_entry_rrr_by_mode"
     ]
   },
   "execution": {
@@ -987,5 +1096,29 @@
         "words": "no stored signal state for this decision: Omega's last plan is for OANDA:XAUUSD:15:1796199300000"
       }
     ]
-  }
+  },
+  "execution_gating": [
+    {
+      "decision_key": "OANDA:XAUUSD:15:1796200200000",
+      "bar_close": "2026-12-02T08:45:00.000Z",
+      "stance": "BUY",
+      "trading_mode": "intraday",
+      "action": "ENTER_LIMIT",
+      "agent": "zone_pullback",
+      "sl_buffer": {
+        "mode": "record",
+        "applies": false,
+        "pools": [],
+        "move_atr": 0,
+        "move_r": 0,
+        "rrr_from": 4.29,
+        "rrr_to": 4.29,
+        "min_rrr": 1.5,
+        "reward_passes_after": null,
+        "applied": false
+      },
+      "limit_first_discipline": null,
+      "scalp_weights": null
+    }
+  ]
 }

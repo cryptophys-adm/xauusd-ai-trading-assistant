@@ -46,13 +46,14 @@ export const GATING_VIEW_SCHEMA = "cryptophys.gating-view.v1";
  * (GRID_ADAPT_MODE is changed on the Feature switches page; profit_lock_gate and limit_first are Omega settings rows).
  */
 export const GATING_FS1_CONTROLS = Object.freeze(["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "TP1_KEY_ZONE_MODE", "ROOM_BREAKOUT_WAIVE", "AGENT_VETO_RULE", "COUNCIL_CONF_RETRY", "SMC_CONFIRM_MODE", "AMD_MANIPULATION_GUARD_MODE", "AMD_CORROBORATION_MODE"]);
-// ICT_SETUP_MODE (src/ict-setup.mjs) is shown read only on the ICT setup node; it changes on the Feature switches page.
-export const GATING_FS1_READ_ONLY = Object.freeze(["GRID_ADAPT_MODE", "profit_lock_gate", "limit_first", "ICT_SETUP_MODE"]);
+// RFC2c: its three switches are shown read only (changed on the Feature switches page); so is ICT_SETUP_MODE
+// (src/ict-setup.mjs), on the ICT setup node.
+export const GATING_FS1_READ_ONLY = Object.freeze(["GRID_ADAPT_MODE", "profit_lock_gate", "limit_first", "SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE", "ICT_SETUP_MODE"]);
 export const GATING_FS1_KEYS = Object.freeze([...GATING_FS1_CONTROLS, ...GATING_FS1_READ_ONLY]);
 
 /** The Omega settings the page shows; the first two are the owner's controls here (POST /omega/api/settings). */
 export const GATING_OMEGA_CONTROLS = Object.freeze(["be_commission_per_lot", "be_slippage_points"]);
-export const GATING_OMEGA_KEYS = Object.freeze([...GATING_OMEGA_CONTROLS, "entry_order", "profit_lock_gate", "limit_first", "max_signal_age_ms", "max_spread_points"]);
+export const GATING_OMEGA_KEYS = Object.freeze([...GATING_OMEGA_CONTROLS, "entry_order", "profit_lock_gate", "limit_first", "max_signal_age_ms", "max_spread_points", "min_entry_rrr", "min_entry_rrr_by_mode"]);
 /** settingsFrom's bounds of the two controls (src/omega-engine.mjs: num("be_commission_per_lot", 0, 50), ("be_slippage_points", 0, 200)). */
 export const GATING_OMEGA_BOUNDS = Object.freeze({ be_commission_per_lot: Object.freeze([0, 50]), be_slippage_points: Object.freeze([0, 200]) });
 
@@ -295,6 +296,31 @@ export function configPart(env) {
   };
 }
 
+/** How many recent decisions the execution-gating part lists (the Decision Audit's RFC2c panel). */
+export const GATING_EG_RECENT = 12;
+const egNum = (v) => num(v);
+const egBool = (v) => (typeof v === "boolean" ? v : null);
+/**
+ * Pure (RFC2c): one decision's execution_gating record as the page shows it: its key, close, stance and trade action,
+ * then each rule's outcome, words and numbers only (ATR, R, weights, shares). Null without a record.
+ */
+export function executionGatingRow(d) {
+  const e = d?.execution_gating;
+  if (!d?.decision_key || !e || typeof e !== "object") return null;
+  const sl = e.sl_buffer && typeof e.sl_buffer === "object" ? e.sl_buffer : null;
+  const lf = e.limit_first_discipline && typeof e.limit_first_discipline === "object" ? e.limit_first_discipline : null;
+  const sw = e.scalp_weights && typeof e.scalp_weights === "object" ? e.scalp_weights : null;
+  const q = (x) => (x && typeof x === "object" ? { long_share: egNum(x.long_share), short_share: egNum(x.short_share), score: egNum(x.score) } : null);
+  const p = (x) => (x && typeof x === "object" ? { long: egBool(x.long), short: egBool(x.short) } : null);
+  return {
+    decision_key: String(d.decision_key).slice(0, 80), bar_close: iso(d.bar_close), stance: str(d.stance, 10), trading_mode: str(d.trading_mode, 20),
+    action: str(d.trade?.action, 20), agent: str(d.trade?.agent, 60),
+    sl_buffer: sl ? { mode: str(sl.mode, 10), applies: egBool(sl.applies), pools: words(sl.pools).slice(0, 6), move_atr: egNum(sl.move_atr), move_r: egNum(sl.move_r), rrr_from: egNum(sl.rrr_from), rrr_to: egNum(sl.rrr_to), min_rrr: egNum(sl.min_rrr), reward_passes_after: egBool(sl.reward_passes_after), applied: Boolean(sl.applied) } : null,
+    limit_first_discipline: lf ? { mode: str(lf.mode, 10), fires: egBool(lf.fires), edge_away_atr: egNum(lf.edge_away_atr), tested: egBool(lf.tested), breakout: str(lf.breakout, 40), would: str(lf.would, 20), reason: str(lf.reason, 200) } : null,
+    scalp_weights: sw ? { mode: str(sw.mode, 10), adjusted: egBool(sw.adjusted), d1_weight_from: egNum(sw.d1_weight_from), d1_weight_to: egNum(sw.d1_weight_to), m15_weight: egNum(sw.m15_weight), quorum_from: q(sw.quorum_from), quorum_to: q(sw.quorum_to), pass_from: p(sw.pass_from), pass_to: p(sw.pass_to), changes: egBool(sw.changes) } : null
+  };
+}
+
 /** Pure: the Omega settings part from the stored settings (null when unreadable). */
 export function omegaPart(stored) {
   if (!stored || typeof stored !== "object") return null;
@@ -436,6 +462,13 @@ async function omegaSettings(env) {
     return { ...OMEGA_DEFAULTS, ...(stored && typeof stored === "object" ? stored : {}) };
   } catch { return null; }
 }
+/** RFC2c: the latest decisions' execution_gating records (SELECT only), newest first; [] when none, null when unreadable. */
+async function recentExecutionGating(env) {
+  try {
+    const rows = (await env.DB.prepare("SELECT decision_json FROM engine_decisions ORDER BY bar_close DESC LIMIT ?").bind(GATING_EG_RECENT).all())?.results ?? [];
+    return rows.map((r) => { try { return executionGatingRow(JSON.parse(r.decision_json)); } catch { return null; } }).filter(Boolean);
+  } catch { return null; }
+}
 /** Omega's last planner record (src/omega-broker.mjs writes it when its notes, decision or awaiting_reason change). */
 async function lastPlan(env) {
   try { return planOf(await env.DB.prepare("SELECT ms, detail FROM omega_events WHERE action = 'plan' ORDER BY id DESC LIMIT 1").first()); } catch { return null; }
@@ -448,8 +481,8 @@ async function lastPlan(env) {
  */
 export async function readGatingView(rawEnv, { now = Date.now() } = {}) {
   const env = readOnlyEnv(rawEnv);
-  const [decision, mode, knobs, settings, plan] = await Promise.all([
-    latestDecision(env), tradingMode(env).catch(() => null), readKnobOverrides(env, { now }).catch(() => ({})), omegaSettings(env), lastPlan(env)
+  const [decision, mode, knobs, settings, plan, egRecent] = await Promise.all([
+    latestDecision(env), tradingMode(env).catch(() => null), readKnobOverrides(env, { now }).catch(() => ({})), omegaSettings(env), lastPlan(env), recentExecutionGating(env)
   ]);
   let switches = null;
   try {
@@ -472,7 +505,9 @@ export async function readGatingView(rawEnv, { now = Date.now() } = {}) {
     switches,
     config,
     omega,
-    execution
+    execution,
+    // RFC2c: the record outcomes of the latest decisions (price-free), for the Decision Audit.
+    execution_gating: egRecent
   });
 }
 
