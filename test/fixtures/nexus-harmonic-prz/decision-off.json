@@ -1,0 +1,9 @@
+{
+  "status": "ok",
+  "enabled": true,
+  "decision": {
+    "decision_key": "OANDA:XAUUSD:15:1795178700000",
+    "bar_close": "2026-11-20T13:00:00.000Z",
+    "stance": "BUY"
+  }
+}

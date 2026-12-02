@@ -1,0 +1,1310 @@
+{
+  "status": "ok",
+  "schema": "cryptophys.gating-view.v1",
+  "generated_at": "2026-12-02T08:52:00.000Z",
+  "server_ms": 1796201520000,
+  "decision": {
+    "decision_key": "OANDA:XAUUSD:15:1796200200000",
+    "bar_close": "2026-12-02T08:45:00.000Z",
+    "decided_at": "2026-12-02T08:52:00.000Z",
+    "latency_seconds": 420,
+    "freshness": {
+      "status": "ok",
+      "age_seconds": 420,
+      "rule": "ok up to 20 min after the bar closed, late up to 35 min, fault beyond; off while the market is closed"
+    },
+    "trading_mode": "intraday",
+    "stance": "BUY",
+    "bias": "BULLISH",
+    "confidence": 0.7,
+    "source": "council",
+    "council_note": null,
+    "model": "council-model",
+    "fallback_reason": null,
+    "overruled": null,
+    "selection": null,
+    "trade": {
+      "agent": "zone_pullback",
+      "action": "ENTER_LIMIT",
+      "rrr": 4.29,
+      "target": "tp1"
+    },
+    "strategy": {
+      "decision": "BUY",
+      "state": "SETUP_READY",
+      "direction": "LONG",
+      "confidence": 0.6
+    },
+    "strategy_execution": true,
+    "armed": null,
+    "rules": {
+      "quorum_min": 0.5,
+      "min_rrr": 1.5,
+      "min_confidence": 0.4,
+      "lean": 0.15,
+      "quorum_lean_band": 0.15
+    },
+    "room_atr": 1,
+    "squeezed": false,
+    "corridor_atr": 3.2,
+    "weighted": true,
+    "weights_source": "default",
+    "weights_id": null,
+    "cautions": [],
+    "amd_guard": null,
+    "amd_corroboration": null,
+    "amd_outcome": null
+  },
+  "witnesses": {
+    "cards": [
+      {
+        "key": "D1",
+        "label": "D1",
+        "role": "D1",
+        "weight": 0.1263,
+        "counts": true,
+        "available": true,
+        "stale": false,
+        "lean": 0.5,
+        "side": "BULLISH",
+        "decision": "BUY",
+        "confidence": 0.6,
+        "at": "2026-12-02T08:45:00.000Z",
+        "state": null,
+        "phase": null
+      },
+      {
+        "key": "H4",
+        "label": "H4",
+        "role": "H4",
+        "weight": 0.1263,
+        "counts": true,
+        "available": true,
+        "stale": false,
+        "lean": 0.4,
+        "side": "BULLISH",
+        "decision": "BUY",
+        "confidence": 0.6,
+        "at": "2026-12-02T08:45:00.000Z",
+        "state": null,
+        "phase": null
+      },
+      {
+        "key": "H1",
+        "label": "H1",
+        "role": "H1",
+        "weight": 0.1263,
+        "counts": true,
+        "available": true,
+        "stale": false,
+        "lean": 0.3,
+        "side": "BULLISH",
+        "decision": "BUY",
+        "confidence": 0.6,
+        "at": "2026-12-02T08:45:00.000Z",
+        "state": null,
+        "phase": null
+      },
+      {
+        "key": "M15",
+        "label": "M15",
+        "role": "M15",
+        "weight": 0.0947,
+        "counts": true,
+        "available": true,
+        "stale": false,
+        "lean": 0.35,
+        "side": "BULLISH",
+        "decision": "BUY",
+        "confidence": 0.6,
+        "at": "2026-12-02T08:45:00.000Z",
+        "state": null,
+        "phase": null
+      },
+      {
+        "key": "NEWS",
+        "label": "NEWS",
+        "role": "NEWS",
+        "weight": 0.0632,
+        "counts": true,
+        "available": true,
+        "stale": false,
+        "lean": -0.2,
+        "side": "BEARISH",
+        "decision": "SELL",
+        "confidence": 0.6,
+        "at": "2026-12-02T08:45:00.000Z",
+        "state": null,
+        "phase": null
+      },
+      {
+        "key": "MACRO",
+        "label": "MACRO",
+        "role": "MACRO",
+        "weight": 0.0315,
+        "counts": true,
+        "available": true,
+        "stale": false,
+        "lean": 0.1,
+        "side": "NEUTRAL",
+        "decision": "WAIT",
+        "confidence": 0.6,
+        "at": "2026-12-02T08:45:00.000Z",
+        "state": null,
+        "phase": null
+      },
+      {
+        "key": "STRATEGY",
+        "label": "Strategy",
+        "role": "multi-timeframe confluence",
+        "weight": 0.0632,
+        "counts": true,
+        "available": true,
+        "stale": false,
+        "lean": 0.6,
+        "side": "BULLISH",
+        "decision": "BUY",
+        "confidence": 0.6,
+        "at": null,
+        "state": "SETUP_READY",
+        "phase": null
+      },
+      {
+        "key": "STRATEGY_AGENTS",
+        "label": "Strategy agents",
+        "role": "the agents' setups on the chart",
+        "weight": 0.1263,
+        "counts": true,
+        "available": true,
+        "stale": false,
+        "lean": 0.5,
+        "side": "BULLISH",
+        "decision": null,
+        "confidence": null,
+        "at": null,
+        "state": null,
+        "phase": null
+      },
+      {
+        "key": "KEY_LEVELS",
+        "label": "Key levels",
+        "role": "price vs zones",
+        "weight": 0.0395,
+        "counts": true,
+        "available": false,
+        "stale": false,
+        "lean": null,
+        "side": "NEUTRAL",
+        "decision": null,
+        "confidence": null,
+        "at": null,
+        "state": null,
+        "phase": null
+      },
+      {
+        "key": "REGIME",
+        "label": "Regime",
+        "role": "1H trend quality",
+        "weight": 0.0395,
+        "counts": true,
+        "available": false,
+        "stale": false,
+        "lean": null,
+        "side": "NEUTRAL",
+        "decision": null,
+        "confidence": null,
+        "at": null,
+        "state": null,
+        "phase": null
+      },
+      {
+        "key": "TREND_TF",
+        "label": "Trend TF",
+        "role": "price vs averages",
+        "weight": 0.0395,
+        "counts": true,
+        "available": false,
+        "stale": false,
+        "lean": null,
+        "side": "NEUTRAL",
+        "decision": null,
+        "confidence": null,
+        "at": null,
+        "state": null,
+        "phase": null
+      },
+      {
+        "key": "MACRO_DRIVERS",
+        "label": "Macro drivers",
+        "role": "dollar and yields",
+        "weight": 0.0237,
+        "counts": true,
+        "available": false,
+        "stale": false,
+        "lean": null,
+        "side": "NEUTRAL",
+        "decision": null,
+        "confidence": null,
+        "at": null,
+        "state": null,
+        "phase": null
+      },
+      {
+        "key": "CALENDAR",
+        "label": "Calendar",
+        "role": "release horizon",
+        "weight": 0.08,
+        "counts": true,
+        "available": false,
+        "stale": false,
+        "lean": null,
+        "side": "NEUTRAL",
+        "decision": null,
+        "confidence": null,
+        "at": null,
+        "state": null,
+        "phase": null
+      },
+      {
+        "key": "SESSION",
+        "label": "Session",
+        "role": "session clock",
+        "weight": 0.02,
+        "counts": true,
+        "available": false,
+        "stale": false,
+        "lean": null,
+        "side": "NEUTRAL",
+        "decision": null,
+        "confidence": null,
+        "at": null,
+        "state": null,
+        "phase": null
+      }
+    ],
+    "liquidity": null
+  },
+  "quorum": {
+    "score": 0.37,
+    "bias": "BULLISH",
+    "long_share": 0.91,
+    "short_share": 0.09,
+    "neutral_share": 0.04,
+    "witnesses": 8,
+    "weight": 0.75,
+    "share_needed_above": 0.5,
+    "quorum_min": 0.5,
+    "lean": 0.15
+  },
+  "guardrails": {
+    "ids": [
+      "market_open",
+      "fresh",
+      "quorum",
+      "no_veto",
+      "levels",
+      "reward",
+      "room"
+    ],
+    "long": {
+      "allowed": true,
+      "checks": [
+        {
+          "id": "market_open",
+          "pass": true,
+          "detail": "Wednesday 2026-12-02 08:52 UTC: the market is open"
+        },
+        {
+          "id": "fresh",
+          "pass": true,
+          "detail": "the 15m and 1H rooms are current"
+        },
+        {
+          "id": "quorum",
+          "pass": true,
+          "detail": "91% of the witnesses' weight leans bullish (more than 50% needed)"
+        },
+        {
+          "id": "no_veto",
+          "pass": true,
+          "detail": "no veto"
+        },
+        {
+          "id": "levels",
+          "pass": true,
+          "detail": "entry price holds at the price hidden key zone (1H swing low), stop beyond the price hidden key zone (1H swing low)"
+        },
+        {
+          "id": "reward",
+          "pass": true,
+          "detail": "7.14R to the best target (at least 1.5R needed)"
+        },
+        {
+          "id": "room",
+          "pass": true,
+          "detail": "the key zones below and above price are 3.2 times the 1H average range apart (at least 1 needed)"
+        }
+      ],
+      "entry_trigger": {
+        "fired": false,
+        "source": null,
+        "note": "waiting for a verified 5m (or 15m) Prophet buy confirmation"
+      }
+    },
+    "short": {
+      "allowed": false,
+      "checks": [
+        {
+          "id": "market_open",
+          "pass": true,
+          "detail": "Wednesday 2026-12-02 08:52 UTC: the market is open"
+        },
+        {
+          "id": "fresh",
+          "pass": true,
+          "detail": "the 15m and 1H rooms are current"
+        },
+        {
+          "id": "quorum",
+          "pass": false,
+          "detail": "9% of the witnesses' weight leans bearish (more than 50% needed)"
+        },
+        {
+          "id": "no_veto",
+          "pass": true,
+          "detail": "no veto"
+        },
+        {
+          "id": "levels",
+          "pass": true,
+          "detail": "entry a pullback to the price hidden key zone (1H swing high), stop beyond the price hidden key zone (Daily R1)"
+        },
+        {
+          "id": "reward",
+          "pass": true,
+          "detail": "2.27R to the best target (at least 1.5R needed)"
+        },
+        {
+          "id": "room",
+          "pass": true,
+          "detail": "the key zones below and above price are 3.2 times the 1H average range apart (at least 1 needed)"
+        }
+      ],
+      "entry_trigger": {
+        "fired": false,
+        "source": null,
+        "note": "waiting for a verified 5m (or 15m) Prophet sell confirmation"
+      }
+    },
+    "vetoes": {
+      "long": [],
+      "short": []
+    }
+  },
+  "thresholds": {
+    "mode_in_force": "intraday",
+    "modes": {
+      "scalp": {
+        "quorum_min": 0.45,
+        "min_rrr": 0,
+        "lean": 0.1,
+        "target": "nearest"
+      },
+      "intraday": {
+        "quorum_min": 0.5,
+        "min_rrr": 1.5,
+        "lean": 0.15,
+        "target": "rrr"
+      },
+      "swing": {
+        "quorum_min": 0.6,
+        "min_rrr": 2,
+        "lean": 0.2,
+        "target": "rrr"
+      },
+      "range": {
+        "quorum_min": 0.5,
+        "min_rrr": 1.5,
+        "lean": 0.15,
+        "target": "rrr"
+      }
+    },
+    "code": {
+      "scalp": {
+        "quorum_min": 0.45,
+        "min_rrr": 0,
+        "lean": 0.1,
+        "target": "nearest"
+      },
+      "intraday": {
+        "quorum_min": 0.5,
+        "min_rrr": 1.5,
+        "lean": 0.15,
+        "target": "rrr"
+      },
+      "swing": {
+        "quorum_min": 0.6,
+        "min_rrr": 2,
+        "lean": 0.2,
+        "target": "rrr"
+      },
+      "range": {
+        "quorum_min": 0.5,
+        "min_rrr": 1.5,
+        "lean": 0.15,
+        "target": "rrr"
+      }
+    },
+    "min_confidence": {
+      "value": 0.4,
+      "code": 0.4,
+      "cap": 0.95
+    },
+    "quorum_lean_band": 0.15,
+    "tp1_min_r": 1,
+    "zone_ahead_need": {
+      "r": 1,
+      "atr": 0.75
+    },
+    "room_atr_bounds": [
+      0.5,
+      1.5
+    ],
+    "cell_gate": {
+      "min_setups": 30,
+      "min_mean_r": 0.1,
+      "agents": [
+        "range_fade",
+        "sweep_reversal"
+      ]
+    },
+    "knobs": [
+      {
+        "id": "decision.min_confidence",
+        "label": "Minimum council confidence to act",
+        "code": 0.4,
+        "live": null,
+        "min": 0.3,
+        "max": 0.6,
+        "step": 0.05,
+        "unit": "share",
+        "write": "council-proposal"
+      },
+      {
+        "id": "decision.min_rrr.intraday",
+        "label": "Minimum reward to risk, intraday mode",
+        "code": 1.5,
+        "live": null,
+        "min": 1,
+        "max": 2.5,
+        "step": 0.1,
+        "unit": "R",
+        "write": "council-proposal"
+      },
+      {
+        "id": "decision.min_rrr.swing",
+        "label": "Minimum reward to risk, swing mode",
+        "code": 2,
+        "live": null,
+        "min": 1.5,
+        "max": 3,
+        "step": 0.1,
+        "unit": "R",
+        "write": "council-proposal"
+      },
+      {
+        "id": "decision.quorum_min.scalp",
+        "label": "Witness quorum needed, scalp mode",
+        "code": 0.45,
+        "live": null,
+        "min": 0.45,
+        "max": 0.65,
+        "step": 0.05,
+        "unit": "share",
+        "write": "council-proposal"
+      },
+      {
+        "id": "decision.quorum_min.intraday",
+        "label": "Witness quorum needed, intraday mode",
+        "code": 0.5,
+        "live": null,
+        "min": 0.45,
+        "max": 0.7,
+        "step": 0.05,
+        "unit": "share",
+        "write": "council-proposal"
+      },
+      {
+        "id": "decision.quorum_min.swing",
+        "label": "Witness quorum needed, swing mode",
+        "code": 0.6,
+        "live": null,
+        "min": 0.45,
+        "max": 0.7,
+        "step": 0.05,
+        "unit": "share",
+        "write": "council-proposal"
+      }
+    ]
+  },
+  "switches": [
+    {
+      "key": "ZONE_PRIORITY",
+      "label": "Zone priority",
+      "description": "Z2: the guardrails' zone_ahead check and the zone aims, all under this switch; off behaves as before Z2 (no zone rule anywhere).",
+      "group": "zones",
+      "worker": "ai",
+      "values": [
+        "on",
+        "off"
+      ],
+      "value": "on",
+      "source": "config",
+      "config_value": "on",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": true,
+      "emergency_stop": true,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
+      "key": "ZONE_AHEAD_MODE",
+      "label": "Zone-ahead check",
+      "description": "Z2: no trade into a decisive opposing zone inside max(1R, 0.75 ATR(1H)); trend exempts a with-trend plan, all exempts none (owner-set only, one warning line per decision). record and off are config-only.",
+      "group": "zones",
+      "worker": "ai",
+      "values": [
+        "trend",
+        "all"
+      ],
+      "value": "trend",
+      "source": "config",
+      "config_value": "trend",
+      "default_value": "trend",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": true,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch",
+      "zone_hold": null
+    },
+    {
+      "key": "SMC_ZONE_AHEAD_MODE",
+      "label": "SMC order-block zone-ahead",
+      "description": "PR-RFC2b-SMC: the active SMC Demand and Supply order blocks (the Structure view's analysis of the 15m, 1H, 4H and daily bars), quality-weighted by mitigation, tier and buy/sell volume dominance. on: no trade right in front of a strong opposing OB inside max(1R, 0.75 ATR(1H)) (no trend exemption; the smc_zone_ahead check and the trade itself), and the OBs join the key levels in the order block family. record writes what it would decide on each decision (decision.smc_zone_ahead) with the key levels, stance, trade, EA signal and Omega as off. off computes nothing. Never an entry level.",
+      "group": "zones",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "config",
+      "config_value": "record",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
+      "key": "TP1_KEY_ZONE_MODE",
+      "label": "TP1 at the nearest key zone",
+      "description": "TP1-KZ: TP1 at the nearest key zone at least 1R away; off restores the earlier targets and gates.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "off"
+      ],
+      "value": "on",
+      "source": "config",
+      "config_value": "on",
+      "default_value": "on",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": true,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
+      "key": "ROOM_BREAKOUT_WAIVE",
+      "label": "Room waiver on a with-trend breakout",
+      "description": "RM1b: the room check passes when it alone holds a side back, the 15m close is beyond the facing edge of a corridor recorded in the last hour, and the trend is with the side; it goes off by itself for 7 days when its waived trades lose. The owner's choice here wins over that revert; reset hands it back to the revert and the config.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "off"
+      ],
+      "value": "on",
+      "source": "config",
+      "config_value": "on",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch",
+      "auto_revert": null
+    },
+    {
+      "key": "AGENT_VETO_RULE",
+      "label": "Strategy-agent veto rule",
+      "description": "SV1b: two_sided lets an agent that speaks on both sides no longer count against the side it also speaks for (A6, A7); it goes back to classic by itself for 7 days when its softened trades lose. The owner's choice here wins over that revert; reset hands it back to the revert and the config.",
+      "group": "agents",
+      "worker": "ai",
+      "values": [
+        "two_sided",
+        "classic"
+      ],
+      "value": "two_sided",
+      "source": "config",
+      "config_value": "two_sided",
+      "default_value": "classic",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch",
+      "auto_revert": null
+    },
+    {
+      "key": "COUNCIL_CONF_RETRY",
+      "label": "Council missing-confidence retry",
+      "description": "CR1: the decision council reads the doctrine's confidence threshold as its own answer, never as a missing input; a WAIT with confidence 0, or one that cites a missing confidence, on a decision where a side passes its guardrails is asked once more with one correction, at most 20 times a UTC day (decision.conf_retry). Off: neither.",
+      "group": "agents",
+      "worker": "ai",
+      "values": [
+        "on",
+        "off"
+      ],
+      "value": "on",
+      "source": "config",
+      "config_value": "on",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
+      "key": "SMC_CONFIRM_MODE",
+      "label": "5m structure confirmation (D1)",
+      "description": "Rule D1: a decision is taken only after the 5m chart prints a BOS or CHoCH in its direction within 3 closed 5m bars of its 15m close. record writes the confirmation status on each decision with no behaviour change; on holds the decision's side until it confirms and makes it WAIT when it does not (or when the 5m series cannot be read); off computes nothing.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "off",
+      "source": "default",
+      "config_value": null,
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
+      "key": "AMD_MANIPULATION_GUARD_MODE",
+      "label": "AMD manipulation guard (RFC1 C)",
+      "description": "RFC1 Cell C: while the point-in-time AMD phase is MANIPULATION with the sweep not reclaimed (either direction), on blocks new entries (both sides fail the amd_manipulation_active check, so a BUY or SELL becomes WAIT; open positions are untouched); record changes nothing and records what would have been blocked, scored later from the ledger (saved R, missed R); off computes nothing.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "config",
+      "config_value": "record",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch",
+      "amd_metrics": {
+        "days": 30,
+        "outcome": "rfc1_cell_c_own_net",
+        "decisions": 0,
+        "active": 0,
+        "would_block": 0,
+        "applied": 0,
+        "scored": 0,
+        "unscored": 0,
+        "saved_r": 0,
+        "missed_r": 0,
+        "net_r": 0,
+        "per_trade_r": null,
+        "last_at": null
+      }
+    },
+    {
+      "key": "AMD_CORROBORATION_MODE",
+      "label": "AMD corroboration",
+      "description": "The 15m GMI footprint (absorption, wall limit, squeeze) and lens B's reclaimed sweep read into the decision: the same side corroborates; an opposite-side footprint is counter-absorption, an explicit caution in record and on. record writes each decision's corroboration and the counterfactual block of a trade against counter-absorption; on also gives the council the caution and keeps the amd_distribution_15r confirmation plan only on a corroborated side; off computes nothing.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "config",
+      "config_value": "record",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch",
+      "amd_metrics": {
+        "days": 30,
+        "outcome": "rfc1_cell_c_own_net",
+        "decisions": 0,
+        "traded": 0,
+        "corroborated_count": 0,
+        "uncorroborated_count": 0,
+        "counter_absorption_caution": 0,
+        "would_block": 0,
+        "scored": 0,
+        "unscored": 0,
+        "saved_r": 0,
+        "missed_r": 0,
+        "net_r": 0,
+        "per_trade_r": null,
+        "distribution_15r": {
+          "corroborated": 0,
+          "uncorroborated": 0
+        },
+        "last_at": null
+      }
+    },
+    {
+      "key": "GRID_ADAPT_MODE",
+      "label": "Grid adaptation",
+      "description": "The grid's automatic entry and stop per strategy and regime, chosen once a UTC day; off keeps every plan's own entry and stop.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "live",
+        "off"
+      ],
+      "value": "live",
+      "source": "config",
+      "config_value": "live",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
+      "key": "HARMONIC_PRZ_LEVEL_MODE",
+      "label": "Harmonic PRZ as key levels",
+      "description": "xauusd#798 PR-RFC2b: the 1H, 4H and daily harmonic PRZ (geometry >= 0.70, no disjoint projections, width <= 1.2 ATR) in the Key Level Agent at weight 0.6 (projection family): PRZ_PROJECTED a target waypoint and a Caution against the side trading into it within 0.75 ATR; D_IN_PRZ and REVERSAL_CONFIRMED a key level only with GMI absorption, a lens B sweep or a 15m CHoCH+ on its side; INVALIDATED and EXPIRED never. record writes what would change on each decision (decision.harmonic_prz) with the key levels, stance, trade, EA signal and Omega as off; on applies it; off computes nothing.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "config",
+      "config_value": "record",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
+      "key": "profit_lock_gate",
+      "label": "Profit-lock gate",
+      "description": "SLG1: no stop moves into profit until the position's MFE on closed bars of its mode's timeframe reaches the mode's threshold; legacy: the earlier locks.",
+      "group": "omega",
+      "worker": "omega",
+      "values": [
+        "on",
+        "legacy"
+      ],
+      "value": "on",
+      "source": "default",
+      "config_value": null,
+      "default_value": "on",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": true,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "omega-settings"
+    },
+    {
+      "key": "limit_first",
+      "label": "Limit-first for pullback strategies (E1)",
+      "description": "E1: with entry_order limit or council, a pullback strategy (zone pullback, break and retest) always rests a limit 0.1 ATR(1H) behind its entry or inside its own demand/supply zone, never a market order; the council's skip stays a skip. Reverts itself to off once if its first 30 closed trades average worse than the plan replay at the plan's own entry. off: the engine as before.",
+      "group": "omega",
+      "worker": "omega",
+      "values": [
+        "on",
+        "off"
+      ],
+      "value": "on",
+      "source": "default",
+      "config_value": null,
+      "default_value": "on",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": true,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "omega-settings"
+    },
+    {
+      "key": "SL_LIQUIDITY_BUFFER_MODE",
+      "label": "Stop beyond liquidity pools (RFC2c)",
+      "description": "A plan's stop less than 0.5 ATR(1H) inside an open liquidity pool (shorts: 1H equal highs, the previous day high, the 1H value area high; longs: 1H equal lows, the previous day low, the 1H value area low) moves beyond the pool plus 0.1 ATR(1H) and its RRR is recomputed; the reward guardrail and Omega's min entry RRR then pass or block it. record stores the would-be move and RRR on each decision only; off computes nothing.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "default",
+      "config_value": null,
+      "default_value": "record",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
+      "key": "LIMIT_FIRST_DISCIPLINE_MODE",
+      "label": "Limit-first discipline (RFC2c)",
+      "description": "With Omega's limit_first on and the entry zone at edge, a council market entry taken mid-range (the side's edge key zone more than 0.25 ATR(1H) away and untested by the last four 15m bars) becomes a limit that Omega rests at the zone's edge, unless it is a clear breakout with the trend (a fresh 15m pattern breakout, a waived room breakout, or the last 15m close through a key zone with the D1/4H trend). record stores what it would do; off computes nothing.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "default",
+      "config_value": null,
+      "default_value": "record",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
+      "key": "SCALP_HORIZON_WEIGHTS_MODE",
+      "label": "Scalp horizon weights (RFC2c)",
+      "description": "In scalp mode the Daily room's witness weight never exceeds the 15m room's (the excess is dropped and the quorum renormalises). record stores the capped weights and the quorum they would give, and whether either side's quorum check would change; off computes nothing.",
+      "group": "agents",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "default",
+      "config_value": null,
+      "default_value": "record",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    }
+  ],
+  "config": {
+    "DECISION_ENGINE": "on",
+    "SQUEEZE_GUARD": "on",
+    "COUNCIL_SKIP_BLOCKED": "on",
+    "STRATEGY_EXECUTION": "on",
+    "GLOBAL_DECISION_WEIGHTED": "true",
+    "LIQUIDITY_WITNESS": "on",
+    "EA_SIGNALS_ENABLED": "true",
+    "BLACKOUT_BEFORE_MINUTES": 120,
+    "BLACKOUT_AFTER_MINUTES": 30,
+    "RANGE_CELL_GATE": "on",
+    "STRATEGY_ARM_MODE": "live",
+    "GRID_ADAPT_MODE": "live"
+  },
+  "omega": {
+    "write": "omega-settings",
+    "controls": [
+      "be_commission_per_lot",
+      "be_slippage_points"
+    ],
+    "values": {
+      "be_commission_per_lot": 7,
+      "be_slippage_points": 8,
+      "entry_order": "market",
+      "profit_lock_gate": "on",
+      "limit_first": "on",
+      "max_signal_age_ms": 600000,
+      "max_spread_points": 60,
+      "min_entry_rrr": null,
+      "min_entry_rrr_by_mode": null
+    },
+    "defaults": {
+      "be_commission_per_lot": 7,
+      "be_slippage_points": 8,
+      "entry_order": "market",
+      "profit_lock_gate": "on",
+      "limit_first": "on",
+      "max_signal_age_ms": 600000,
+      "max_spread_points": 60,
+      "min_entry_rrr": null,
+      "min_entry_rrr_by_mode": null
+    },
+    "bounds": {
+      "be_commission_per_lot": [
+        0,
+        50
+      ],
+      "be_slippage_points": [
+        0,
+        200
+      ]
+    },
+    "era_switches": [
+      "be_commission_per_lot",
+      "be_slippage_points",
+      "entry_order",
+      "profit_lock_gate",
+      "limit_first",
+      "min_entry_rrr",
+      "min_entry_rrr_by_mode"
+    ]
+  },
+  "execution": {
+    "source": "stored",
+    "control_mode": "active",
+    "kill": false,
+    "kill_source": "",
+    "paused": false,
+    "blackout": false,
+    "blackout_reason": "",
+    "blackout_window": {
+      "before_min": 120,
+      "after_min": 30
+    },
+    "plan": {
+      "at_ms": 1796201460000,
+      "decision_key": "OANDA:XAUUSD:15:1796200200000",
+      "notes": [
+        "live_not_armed"
+      ],
+      "current": true
+    },
+    "unread_reason": null,
+    "signal": {
+      "side": "BUY",
+      "awaiting_side": null,
+      "awaiting_reason": null,
+      "trade_agent": "zone_pullback",
+      "arm_mode": null,
+      "armed": null,
+      "trading_mode": "intraday",
+      "trigger_required": false,
+      "source": "omega_plan"
+    },
+    "gates": [
+      {
+        "id": "entry_trigger",
+        "state": "skip",
+        "words": "a limit entry needs no trigger"
+      },
+      {
+        "id": "grid_adapt",
+        "state": "pass",
+        "words": "passed: it adjusts the entry and stop, never holds a signal (the adapted cell is not stored)"
+      },
+      {
+        "id": "range_mode",
+        "state": "skip",
+        "words": "not range mode"
+      },
+      {
+        "id": "cell_gate",
+        "state": "skip",
+        "words": "not a range strategy"
+      },
+      {
+        "id": "arm_gate",
+        "state": "pass",
+        "words": "passed (the arm set is not stored with the decision)"
+      }
+    ]
+  },
+  "execution_gating": [
+    {
+      "decision_key": "OANDA:XAUUSD:15:1796200200000",
+      "bar_close": "2026-12-02T08:45:00.000Z",
+      "stance": "BUY",
+      "trading_mode": "intraday",
+      "action": "ENTER_LIMIT",
+      "agent": "zone_pullback",
+      "sl_buffer": {
+        "mode": "record",
+        "applies": false,
+        "pools": [],
+        "move_atr": 0,
+        "move_r": 0,
+        "rrr_from": 4.29,
+        "rrr_to": 4.29,
+        "min_rrr": 1.5,
+        "reward_passes_after": null,
+        "applied": false
+      },
+      "limit_first_discipline": null,
+      "scalp_weights": null
+    }
+  ],
+  "harmonic_prz": {
+    "mode": "record",
+    "applied": false,
+    "counts": {
+      "scanned": 11,
+      "key_level": 0,
+      "waypoint": 1,
+      "held": 0,
+      "capped": 0,
+      "removed": 0,
+      "rejected": 10
+    },
+    "micro": {
+      "gmi_absorption": 0,
+      "lens_b_sweep": 0,
+      "smc_choch_plus": 0
+    },
+    "cautions": [],
+    "effect": {
+      "zones_without": 19,
+      "zones_with": 19,
+      "zones_added": 0,
+      "zones_removed": 0,
+      "zones_with_prz": 0,
+      "candidates_added": 0,
+      "candidates_removed": 0
+    }
+  },
+  "smc_zone_ahead": {
+    "latest": {
+      "mode": "record",
+      "outcome": "would_block",
+      "min_score": 1,
+      "need": {
+        "r": 1,
+        "atr": 0.75
+      },
+      "obs": {
+        "demand": 1,
+        "supply": 1,
+        "strong_demand": 0,
+        "strong_supply": 1
+      },
+      "confluence": {
+        "levels": 4,
+        "applied": false
+      },
+      "long": {
+        "block": true,
+        "by": "strong",
+        "variants": {
+          "exempt_all": false,
+          "exempt_none": true
+        },
+        "need_r": 1.07,
+        "need_atr": 0.75,
+        "ob": {
+          "tf": "1H",
+          "side": "supply",
+          "tier": "swing",
+          "quality": 1.08,
+          "score": 1.62,
+          "strong": true,
+          "mitigation_pct": 0.2,
+          "dominance": 0.7,
+          "room_atr": 0.4,
+          "room_r": 0.57,
+          "inside": false,
+          "origin_ms": 1796180400000
+        },
+        "nearest": {
+          "tf": "1H",
+          "side": "supply",
+          "tier": "swing",
+          "quality": 1.08,
+          "score": 1.62,
+          "strong": true,
+          "mitigation_pct": 0.2,
+          "dominance": 0.7,
+          "room_atr": 0.4,
+          "room_r": 0.57,
+          "inside": false,
+          "origin_ms": 1796180400000
+        },
+        "with_trend": true,
+        "trend_lean": 0.4
+      },
+      "short": {
+        "block": false,
+        "by": null,
+        "variants": {
+          "exempt_all": false,
+          "exempt_none": false
+        },
+        "need_r": 1,
+        "need_atr": 2.2,
+        "ob": null,
+        "nearest": {
+          "tf": "15m",
+          "side": "demand",
+          "tier": "internal",
+          "quality": 0.6,
+          "score": 0.6,
+          "strong": false,
+          "mitigation_pct": 0.5,
+          "dominance": null,
+          "room_atr": 3.8,
+          "room_r": 1.73,
+          "inside": false,
+          "origin_ms": 1796193000000
+        },
+        "with_trend": false,
+        "trend_lean": 0.4
+      },
+      "trade": {
+        "block": true,
+        "by": "strong",
+        "variants": {
+          "exempt_all": false,
+          "exempt_none": true
+        },
+        "need_r": 1.07,
+        "need_atr": 0.75,
+        "ob": {
+          "tf": "1H",
+          "side": "supply",
+          "tier": "swing",
+          "quality": 1.08,
+          "score": 1.62,
+          "strong": true,
+          "mitigation_pct": 0.2,
+          "dominance": 0.7,
+          "room_atr": 0.4,
+          "room_r": 0.57,
+          "inside": false,
+          "origin_ms": 1796180400000
+        },
+        "nearest": {
+          "tf": "1H",
+          "side": "supply",
+          "tier": "swing",
+          "quality": 1.08,
+          "score": 1.62,
+          "strong": true,
+          "mitigation_pct": 0.2,
+          "dominance": 0.7,
+          "room_atr": 0.4,
+          "room_r": 0.57,
+          "inside": false,
+          "origin_ms": 1796180400000
+        },
+        "with_trend": true,
+        "trend_lean": 0.4,
+        "side": "BUY",
+        "agent": "zone_pullback"
+      }
+    },
+    "recent": {
+      "days": 7,
+      "decisions": 1,
+      "outcomes": {
+        "would_block": 1,
+        "would_pass": 0,
+        "blocked": 0,
+        "passed": 0,
+        "no_trade": 0
+      },
+      "by_side": {
+        "BUY": {
+          "would_block": 1,
+          "would_pass": 0,
+          "blocked": 0,
+          "passed": 0,
+          "no_trade": 0
+        },
+        "SELL": {
+          "would_block": 0,
+          "would_pass": 0,
+          "blocked": 0,
+          "passed": 0,
+          "no_trade": 0
+        }
+      },
+      "long_plan_blocks": 1,
+      "short_plan_blocks": 0,
+      "variants": {
+        "exempt_all": 0,
+        "exempt_none": 1
+      }
+    }
+  }
+}

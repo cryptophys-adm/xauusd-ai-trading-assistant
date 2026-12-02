@@ -1,0 +1,243 @@
+{
+  "status": "ok",
+  "enabled": true,
+  "decision": {
+    "decision_key": "OANDA:XAUUSD:15:1795211100000",
+    "bar_close": "2026-11-20T22:00:00.000Z",
+    "stance": "WAIT",
+    "harmonic_prz": {
+      "version": "cryptophys.harmonic-prz-levels.v1",
+      "mode": "record",
+      "applied": false,
+      "gate": {
+        "timeframes": [
+          "1H",
+          "4H",
+          "1D"
+        ],
+        "geometry_min": 0.7,
+        "disjoint_projections": false,
+        "prz_width_atr_max": 1.2,
+        "weight": 0.6,
+        "caution_atr": 0.75
+      },
+      "micro": {
+        "gmi_absorption": 0,
+        "lens_b_sweep": 0,
+        "smc_choch_plus": 0
+      },
+      "counts": {
+        "scanned": 11,
+        "rejected": 10,
+        "removed": 0,
+        "waypoint": 1,
+        "key_level": 0,
+        "held": 0,
+        "capped": 0
+      },
+      "levels": {
+        "waypoint": 1,
+        "key_level": 0
+      },
+      "cautions": [],
+      "effect": {
+        "zones_near": {
+          "without": 19,
+          "with": 19
+        },
+        "zones_added": 0,
+        "zones_removed": 0,
+        "zones_with_prz": 0,
+        "candidates_added": [],
+        "candidates_removed": []
+      },
+      "patterns": [
+        {
+          "tf": "4H",
+          "pattern": "gartley",
+          "name": "Gartley",
+          "direction": "bearish",
+          "state": "PRZ_PROJECTED",
+          "role": "waypoint",
+          "geometry_score": 0.8287,
+          "prz_width_atr": 0.2216,
+          "disjoint_projections": false,
+          "distance_to_prz_atr": 7.6821,
+          "failed": [],
+          "confirmed_by": []
+        },
+        {
+          "tf": "1H",
+          "pattern": "shark",
+          "name": "Shark",
+          "direction": "bearish",
+          "state": "EXPIRED",
+          "role": "rejected",
+          "geometry_score": 0.7107,
+          "prz_width_atr": 1.6411,
+          "disjoint_projections": true,
+          "distance_to_prz_atr": 9.5195,
+          "failed": [
+            "disjoint",
+            "width"
+          ],
+          "confirmed_by": []
+        },
+        {
+          "tf": "1H",
+          "pattern": "cypher",
+          "name": "Cypher",
+          "direction": "bearish",
+          "state": "EXPIRED",
+          "role": "rejected",
+          "geometry_score": 0.6487,
+          "prz_width_atr": 0.357,
+          "disjoint_projections": true,
+          "distance_to_prz_atr": 8.5205,
+          "failed": [
+            "geometry",
+            "disjoint"
+          ],
+          "confirmed_by": []
+        },
+        {
+          "tf": "4H",
+          "pattern": "crab",
+          "name": "Crab",
+          "direction": "bearish",
+          "state": "PRZ_PROJECTED",
+          "role": "rejected",
+          "geometry_score": 0.4608,
+          "prz_width_atr": 0.1909,
+          "disjoint_projections": true,
+          "distance_to_prz_atr": 9.2855,
+          "failed": [
+            "geometry",
+            "disjoint"
+          ],
+          "confirmed_by": []
+        },
+        {
+          "tf": "1D",
+          "pattern": "shark",
+          "name": "Shark",
+          "direction": "bearish",
+          "state": "PRZ_PROJECTED",
+          "role": "rejected",
+          "geometry_score": 0.716,
+          "prz_width_atr": 1.3367,
+          "disjoint_projections": true,
+          "distance_to_prz_atr": 9.479,
+          "failed": [
+            "disjoint",
+            "width"
+          ],
+          "confirmed_by": []
+        },
+        {
+          "tf": "1D",
+          "pattern": "shark",
+          "name": "Shark",
+          "direction": "bearish",
+          "state": "PRZ_PROJECTED",
+          "role": "rejected",
+          "geometry_score": 0.5594,
+          "prz_width_atr": 1.1633,
+          "disjoint_projections": true,
+          "distance_to_prz_atr": 6.6257,
+          "failed": [
+            "geometry",
+            "disjoint"
+          ],
+          "confirmed_by": []
+        },
+        {
+          "tf": "1D",
+          "pattern": "shark",
+          "name": "Shark",
+          "direction": "bearish",
+          "state": "PRZ_PROJECTED",
+          "role": "rejected",
+          "geometry_score": 0.5448,
+          "prz_width_atr": 1.1131,
+          "disjoint_projections": true,
+          "distance_to_prz_atr": 8.3932,
+          "failed": [
+            "geometry",
+            "disjoint"
+          ],
+          "confirmed_by": []
+        },
+        {
+          "tf": "1D",
+          "pattern": "cypher",
+          "name": "Cypher",
+          "direction": "bearish",
+          "state": "PRZ_PROJECTED",
+          "role": "rejected",
+          "geometry_score": 0.537,
+          "prz_width_atr": 0.5489,
+          "disjoint_projections": true,
+          "distance_to_prz_atr": 7.7875,
+          "failed": [
+            "geometry",
+            "disjoint"
+          ],
+          "confirmed_by": []
+        },
+        {
+          "tf": "1D",
+          "pattern": "cypher",
+          "name": "Cypher",
+          "direction": "bearish",
+          "state": "REVERSAL_CONFIRMED",
+          "role": "rejected",
+          "geometry_score": 0.528,
+          "prz_width_atr": 0.3371,
+          "disjoint_projections": true,
+          "distance_to_prz_atr": 5.8755,
+          "failed": [
+            "geometry",
+            "disjoint"
+          ],
+          "confirmed_by": []
+        },
+        {
+          "tf": "1D",
+          "pattern": "shark",
+          "name": "Shark",
+          "direction": "bearish",
+          "state": "REVERSAL_CONFIRMED",
+          "role": "rejected",
+          "geometry_score": 0.5247,
+          "prz_width_atr": 1.312,
+          "disjoint_projections": true,
+          "distance_to_prz_atr": 6.5513,
+          "failed": [
+            "geometry",
+            "disjoint",
+            "width"
+          ],
+          "confirmed_by": []
+        },
+        {
+          "tf": "1D",
+          "pattern": "cypher",
+          "name": "Cypher",
+          "direction": "bearish",
+          "state": "PRZ_PROJECTED",
+          "role": "rejected",
+          "geometry_score": 0.4759,
+          "prz_width_atr": 0.3886,
+          "disjoint_projections": true,
+          "distance_to_prz_atr": 8.6164,
+          "failed": [
+            "geometry",
+            "disjoint"
+          ],
+          "confirmed_by": []
+        }
+      ]
+    }
+  }
+}
