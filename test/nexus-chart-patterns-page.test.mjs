@@ -48,11 +48,11 @@ const clean = (html) => assert.doesNotMatch(html, /\bNaN\b|\bundefined\b|\[objec
 const textOf = (html) => html.replace(/<[^>]+>/g, "\n").split("\n").map((t) => t.trim()).filter(Boolean);
 const LIVE = { show: true, dim: false, suffix: "", note: null };
 
-test("CP1 NAV and PAGES: Chart patterns at /#/patterns, key patterns, icon Shapes, between Opening range (C4) and Liquidity", () => {
+test("CP1 NAV and PAGES: Chart patterns at /#/patterns, key patterns, icon Shapes, after Opening range (C4); Harmonics (issue 710) directly after it, then Liquidity", () => {
   const shell = src("components/AppShell.tsx");
   const intel = shell.slice(shell.indexOf('{ title: "Intelligence"'), shell.indexOf('{ title: "Settings"'));
   const labels = [...intel.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(labels.slice(2, 6), ["Strategy agents", "Opening range", "Chart patterns", "Liquidity"]);
+  assert.deepEqual(labels.slice(2, 8), ["Strategy agents", "Opening range", "Chart patterns", "Harmonics", "Market structure", "Liquidity"]);
   assert.match(intel, /\{ label: "Chart patterns", href: "\/#\/patterns", key: "patterns", icon: Shapes \}/);
   assert.match(shell, /import \{[^}]*\bShapes\b[^}]*\} from "lucide-react";/);
   const app = src("App.tsx");

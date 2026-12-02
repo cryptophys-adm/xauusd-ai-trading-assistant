@@ -1,12 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import {
-  HARMONICS_VIEW_SCHEMA,
-  HARMONIC_VIEW_BARS,
-  harmonicPatternsMode,
-  readHarmonicsView
-} from "../src/harmonics-view.mjs";
+import { HARMONICS_VIEW_SCHEMA, readHarmonicsView } from "../src/harmonics-view.mjs";
+import { HARMONIC_VIEW_BARS, harmonicPatternsMode } from "../src/harmonic-patterns.mjs";
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
@@ -135,4 +131,51 @@ test("HV4: backend route /api/harmonics and Nexus Intelligence > Harmonics nav/r
   for (const sym of ["export function HarmonicsView", "export function buildHarmonicOverlays", "export const harmonicsReady", "export const intelViewsOff"]) {
     assert.ok(page.includes(sym), `missing export: ${sym}`);
   }
+});
+
+test("HV5 (issue 710 validation): HARMONIC_PATTERNS_MODE and HARMONIC_VIEW_BARS have one export, shared by both views", async () => {
+  const shared = await import("../src/harmonic-patterns.mjs");
+  assert.equal(shared.HARMONIC_VIEW_BARS, 160);
+  for (const [env, want] of [[undefined, "off"], [{}, "off"], [{ HARMONIC_PATTERNS_MODE: "" }, "off"], [{ HARMONIC_PATTERNS_MODE: " Record " }, "record"], [{ HARMONIC_PATTERNS_MODE: "ON" }, "on"], [{ HARMONIC_PATTERNS_MODE: "shadow" }, "off"], [{ HARMONIC_PATTERNS_MODE: null }, "off"]]) {
+    assert.equal(shared.harmonicPatternsMode(env), want, JSON.stringify(env));
+  }
+  const files = ["src/harmonic-patterns.mjs", "src/harmonics-view.mjs", "src/chart-patterns-view.mjs"].map((f) => [f, read(f)]);
+  const defining = (re) => files.filter(([, t]) => re.test(t)).map(([f]) => f);
+  assert.deepEqual(defining(/function harmonicPatternsMode\(/), ["src/harmonic-patterns.mjs"]);
+  assert.deepEqual(defining(/HARMONIC_VIEW_BARS = /), ["src/harmonic-patterns.mjs"]);
+  assert.deepEqual(defining(/env\?\.HARMONIC_PATTERNS_MODE/), ["src/harmonic-patterns.mjs"]);
+  for (const f of ["src/harmonics-view.mjs", "src/chart-patterns-view.mjs"]) {
+    assert.match(read(f), /import \{[^}]*\bHARMONIC_VIEW_BARS\b[^}]*\bharmonicPatternsMode\b[^}]*\} from "\.\/harmonic-patterns\.mjs";|import \{[^}]*\bharmonicPatternsMode\b[^}]*\bHARMONIC_VIEW_BARS\b[^}]*\} from "\.\/harmonic-patterns\.mjs";|import \{[^}]*\bHARMONIC_VIEW_BARS\b[^}]*\} from "\.\/harmonic-patterns\.mjs";/, f);
+    assert.match(read(f), /harmonicPatternsMode/);
+  }
+  // the behaviour is the same in both views: off reads nothing, record runs the detector on the newest 160 closed bars
+  const { readChartPatternsView } = await import("../src/chart-patterns-view.mjs");
+  const reads = [];
+  const kv = { async get(k) { reads.push(k); return null; } };
+  const hv = await readHarmonicsView({ SIGNAL_CACHE: kv }, { now: Date.UTC(2026, 11, 2) });
+  assert.deepEqual([hv.mode, hv.charts, reads.length], ["off", {}, 0]);
+  const cp = await readChartPatternsView({ SIGNAL_CACHE: kv }, { now: Date.UTC(2026, 11, 2) });
+  assert.equal("harmonic_patterns" in cp, false, "chart-patterns view: no harmonic section while off");
+});
+
+test("HV6 (issue 710 validation): the view carries the detector's D bar, confirmation bar, invalidation level and Cypher/Shark ideals", async () => {
+  const { HARMONIC_PROFILES } = await import("../src/harmonic-patterns.mjs");
+  const { enrichPatternPivots } = await import("../src/harmonics-view.mjs");
+  const ohlcv = Array.from({ length: 10 }, (_, i) => ({ time: 1_000 + i * 60 }));
+  const base = { pattern: "shark", direction: 1, state: "REVERSAL_CONFIRMED", confirmation_index: 8, prz: { prz_mid: 1 },
+    points: { x_idx: 0, a_idx: 2, b_idx: 3, c_idx: 5, d_idx: 6, X: 10, A: 20, B: 15, C: 22, D: 9 },
+    invalidation: { basis: "outer_prz", atr_buffer: 0.25, level: 7.123 } };
+  const v = enrichPatternPivots(base, ohlcv);
+  assert.deepEqual(v.pivots.D, { idx: 6, time: 1_360, price: 9, target_mid: 1 });
+  assert.deepEqual(v.confirmation, { idx: 8, time: 1_480 });
+  assert.deepEqual(v.invalidation, { d_beyond_x: true, basis: "outer_prz", atr_buffer: 0.25, level: 7.12 });
+  const s = HARMONIC_PROFILES.shark;
+  assert.deepEqual([v.profile_ideals.xc_xa, v.profile_ideals.xc_ideal, v.profile_ideals.cd_xc, v.profile_ideals.cd_xc_ideal, v.profile_ideals.bc_ideal], [s.xc_xa, s.xc_ideal, s.cd_xc, s.cd_xc_ideal, null]);
+  assert.equal(enrichPatternPivots({ ...base, pattern: "gartley" }, ohlcv).profile_ideals.bc_ideal, 0.618);
+  // not confirmed: no confirmation bar even with an index; an index off the bars: none
+  assert.deepEqual(enrichPatternPivots({ ...base, state: "D_IN_PRZ" }, ohlcv).confirmation, { idx: null, time: null });
+  assert.deepEqual(enrichPatternPivots({ ...base, confirmation_index: 99 }, ohlcv).confirmation, { idx: null, time: null });
+  // an older payload: no invalidation, no d_idx: nulls, never a guess
+  const old = enrichPatternPivots({ ...base, invalidation: undefined, confirmation_index: undefined, points: { ...base.points, d_idx: undefined } }, ohlcv);
+  assert.deepEqual([old.pivots.D.idx, old.pivots.D.time, old.confirmation.idx, old.invalidation.level, old.invalidation.basis], [null, null, null, null, null]);
 });

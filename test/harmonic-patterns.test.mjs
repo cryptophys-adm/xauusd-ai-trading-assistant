@@ -203,3 +203,52 @@ test("Harmonic Phase 2: Cypher & Shark support C beyond A (c_beyond_a=true) with
   const sPrz = computePrz(2600, 2700, 2650, 2727.2, 1, HARMONIC_PROFILES.shark, 8);
   assert.ok(Math.abs(sPrz.projections.d_xa - 2614.5) < 0.2);
 });
+
+test("Harmonic (issue 710 validation): D's bar, the confirmation bar, CD/BC and the invalidation rule are returned", async () => {
+  const { harmonicInvalidation, INVALIDATION_ATR, BC_AB_IDEAL } = await import("../src/harmonic-patterns.mjs");
+  // the Bullish Gartley above: D (the PRZ touch, low 2621.0) at 41, an inside bar at 42, the reversal confirmed at 43
+  const xabc = pathFromAnchors([[0, 2640], [6, 2600], [14, 2700], [21, 2638.2], [28, 2680], [32, 2655]]);
+  xabc[6] = bar(6, 2602, 2603, 2600, 2601);
+  xabc[14] = bar(14, 2697, 2700, 2696, 2699);
+  xabc[21] = bar(21, 2640, 2641, 2638.2, 2639);
+  xabc[28] = bar(28, 2678, 2680, 2677, 2679);
+  const approach = [...xabc, ...Array.from({ length: 8 }, (_, k) => bar(33 + k, 2652 - k * 2, 2653 - k * 2, 2650 - k * 2, 2651 - k * 2))];
+  const series = [...approach, bar(41, 2632, 2633, 2621.0, 2622.0), bar(42, 2622.5, 2626, 2621.6, 2623.0), bar(43, 2623.0, 2638.0, 2622.5, 2636.0)];
+  const det = detectHarmonicPatterns(series, { timeframe: "H1", atr: 8, scales: [2] });
+  assert.equal(det.atr, 8, "the ATR the rules used");
+  const g = det.patterns.find((p) => p.pattern === "gartley" && p.direction === 1);
+  assert.equal(g.state, "REVERSAL_CONFIRMED");
+  assert.deepEqual([g.points.d_idx, g.confirmation_index, g.points.D], [41, 43, 2621.0]);
+  assert.equal(g.ratios.cd_bc, Math.round((Math.abs(g.points.C - g.points.D) / Math.abs(g.points.C - g.points.B)) * 10000) / 10000);
+  assert.deepEqual(g.invalidation, { basis: "x", atr_buffer: 0.1, level: Math.round((g.points.X - 0.1 * 8) * 10000) / 10000 });
+  const rule = harmonicInvalidation(HARMONIC_PROFILES.gartley, 1, g.points.X, g.prz, 8);
+  assert.deepEqual(g.invalidation, { ...rule, level: Math.round(rule.level * 10000) / 10000 });
+  assert.deepEqual(INVALIDATION_ATR, { x: 0.1, outer_prz: 0.25 });
+  assert.equal(BC_AB_IDEAL, 0.618);
+  // before D: no D bar, no confirmation, no CD/BC
+  const proj = detectHarmonicPatterns(approach, { timeframe: "H1", atr: 8, scales: [2] }).patterns.find((p) => p.pattern === "gartley");
+  assert.equal(proj.state, "PRZ_PROJECTED");
+  assert.deepEqual([proj.points.d_idx, proj.confirmation_index, proj.ratios.cd_bc], [null, null, null]);
+  // D in the PRZ, not confirmed: D's bar, no confirmation bar; D moves to a new extreme's bar once C is confirmed
+  const inPrz = detectHarmonicPatterns([...approach, bar(41, 2632, 2633, 2621.0, 2622.0), bar(42, 2621.5, 2622, 2619.5, 2620.0)], { timeframe: "H1", atr: 8, scales: [2] }).patterns.find((p) => p.pattern === "gartley");
+  assert.equal(inPrz.state, "D_IN_PRZ");
+  assert.deepEqual([inPrz.points.d_idx, inPrz.points.D, inPrz.confirmation_index], [42, 2619.5, null]);
+  // the D-beyond-X rule: the outer PRZ edge ± 0.25 ATR (bullish: prz_low − 0.25 ATR; bearish: prz_high + 0.25 ATR)
+  const prz = { prz_low: 2570, prz_high: 2580 };
+  assert.deepEqual(harmonicInvalidation(HARMONIC_PROFILES.butterfly, 1, 2600, prz, 8), { basis: "outer_prz", atr_buffer: 0.25, level: 2568 });
+  assert.deepEqual(harmonicInvalidation(HARMONIC_PROFILES.shark, -1, 2600, prz, 8), { basis: "outer_prz", atr_buffer: 0.25, level: 2582 });
+  assert.deepEqual(harmonicInvalidation(HARMONIC_PROFILES.bat, -1, 2700, prz, 8), { basis: "x", atr_buffer: 0.1, level: 2700.8 });
+  // the Butterfly above invalidates on exactly that level: a close 0.01 inside holds, 0.01 beyond invalidates
+  const flyBars = pathFromAnchors([[0, 2640], [6, 2600], [14, 2700], [21, 2621.4], [28, 2675], [34, 2605]]);
+  flyBars[6] = bar(6, 2602, 2603, 2600, 2601);
+  flyBars[14] = bar(14, 2697, 2700, 2696, 2699);
+  flyBars[21] = bar(21, 2623, 2624, 2621.4, 2622);
+  flyBars[28] = bar(28, 2673, 2675, 2672, 2674);
+  const flyBase = [...flyBars, ...Array.from({ length: 6 }, (_, k) => bar(35 + k, 2604 - k * 3, 2605 - k * 3, 2602 - k * 3, 2603 - k * 3))];
+  const fly = detectHarmonicPatterns(flyBase, { timeframe: "H1", atr: 8, scales: [2], profiles: ["butterfly"] }).patterns.find((p) => p.direction === 1);
+  const lvl = fly.prz.prz_low - 0.25 * 8;
+  assert.equal(fly.invalidation.level, Math.round(lvl * 10000) / 10000);
+  const at = (close) => detectHarmonicPatterns([...flyBase, bar(41, close + 1, close + 2, close - 1, close)], { timeframe: "H1", atr: 8, scales: [2], profiles: ["butterfly"] }).patterns.find((p) => p.direction === 1).state;
+  assert.notEqual(at(lvl + 0.01), "INVALIDATED");
+  assert.equal(at(lvl - 0.01), "INVALIDATED");
+});
