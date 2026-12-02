@@ -100,16 +100,21 @@ export function storePlan(env, detail, ms = NOW - 60_000) {
 /** The trigger's sentence the signal awaits (src/ea-signal.mjs entryTriggerFor, a market BUY with no 5m confirmation). */
 export const TRIGGER_NOTE = "waiting for a verified 5m (or 15m) Prophet buy confirmation";
 
+/**
+ * The decision where the engine stores it: KV decision-engine:latest and (PR-RFC2b-SMC) its engine_decisions row, which
+ * the page's 7-day smc_zone_ahead tally and the AMD rows' metrics read (one SELECT each).
+ */
+export async function storeDecision(env, decision) {
+  await env.SIGNAL_CACHE.put(DECISION_LATEST_KEY, JSON.stringify(decision));
+  for (const sql of DECISION_SCHEMA_SQL) env.DB.raw.prepare(sql).run();
+  env.DB.raw.prepare("INSERT INTO engine_decisions (decision_key, bar_close, decided_at, stance, confidence, source, decision_json) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .run(decision.decision_key, decision.bar_close, decision.decided_at, decision.stance, decision.confidence, decision.source, JSON.stringify(decision));
+}
+
 /** The route's body for one stored decision (or none) and Omega's stored plan (or none). */
 export async function bodyFor(decision, plan = null) {
   const env = await freshEnv();
-  if (decision) {
-    await env.SIGNAL_CACHE.put(DECISION_LATEST_KEY, JSON.stringify(decision));
-    // PR-RFC2b-SMC: the stored row too, for the page's 7-day smc_zone_ahead tally (its one SELECT).
-    for (const sql of DECISION_SCHEMA_SQL) env.DB.raw.prepare(sql).run();
-    env.DB.raw.prepare("INSERT INTO engine_decisions (decision_key, bar_close, decided_at, stance, confidence, source, decision_json) VALUES (?, ?, ?, ?, ?, ?, ?)")
-      .run(decision.decision_key, decision.bar_close, decision.decided_at, decision.stance, decision.confidence, decision.source, JSON.stringify(decision));
-  }
+  if (decision) await storeDecision(env, decision);
   if (plan) storePlan(env, plan);
   return { status: "ok", ...(await readGatingView(env, { now: NOW })) };
 }

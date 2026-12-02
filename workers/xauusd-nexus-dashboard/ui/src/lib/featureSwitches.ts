@@ -33,6 +33,23 @@ export type SwitchRow = {
    * value stays the owner's; null when nothing is held or the breaker's store cannot be read.
    */
   zone_hold: ZoneHold | null;
+  /**
+   * PR-RFC2a: AMD_MANIPULATION_GUARD_MODE's and AMD_CORROBORATION_MODE's live record from stored data
+   * (src/amd-guard-metrics.mjs): counts and R only; null on every other row or when unreadable.
+   */
+  amd_metrics: AmdMetrics | null;
+};
+/** The live record of an AMD switch (PR-RFC2a), null-safe: a missing count reads 0, a missing R null. */
+export type AmdMetrics = {
+  kind: "guard" | "corroboration"; days: number | null; outcome: string | null; decisions: number; last_at: string | null;
+  would_block: number; scored: number; unscored: number; saved_r: number | null; missed_r: number | null; net_r: number | null;
+  /** The blocked decisions' own mean R (RFC1's "R each"; negative means the block helps). */
+  per_trade_r: number | null;
+  /** The guard: decisions read while the rule was active, and the blocks "on" applied. */
+  active: number; applied: number;
+  /** The corroboration: BUY/SELL decisions, split corroborated / uncorroborated; decisions with a counter-absorption caution. */
+  traded: number; corroborated_count: number; uncorroborated_count: number; counter_absorption_caution: number;
+  distribution_15r: { corroborated: number; uncorroborated: number };
 };
 /** One hold of the zone breaker: since and until (ISO, null when missing) and why ("typing", "block", "rule:<name>", or any other word). */
 export type ZoneHoldEntry = { since: string | null; until: string | null; by: string[] };
@@ -63,6 +80,46 @@ export function zoneHoldOf(z: any, tokens: string[] | null): ZoneHold | null {
   return holds.length ? { kind: "tokens", holds } : null;
 }
 
+const count = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.round(v) : 0);
+const rOf = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? Math.round(v * 100) / 100 : null);
+/** The row keys that carry amd_metrics, and which record each one is. */
+export const AMD_METRIC_ROWS: Record<string, AmdMetrics["kind"]> = { AMD_MANIPULATION_GUARD_MODE: "guard", AMD_CORROBORATION_MODE: "corroboration" };
+/** PR-RFC2a's amd_metrics, null-safe: null on a row that does not carry them or when the field is not an object. */
+export function amdMetricsOf(m: any, key: string): AmdMetrics | null {
+  const kind = AMD_METRIC_ROWS[key];
+  if (!kind || !m || typeof m !== "object" || Array.isArray(m)) return null;
+  const d = m.distribution_15r && typeof m.distribution_15r === "object" ? m.distribution_15r : {};
+  return {
+    kind, days: count(m.days) || null, outcome: isStr(m.outcome) ? m.outcome.slice(0, 20) : null, decisions: count(m.decisions), last_at: iso(m.last_at),
+    would_block: count(m.would_block), scored: count(m.scored), unscored: count(m.unscored), saved_r: rOf(m.saved_r), missed_r: rOf(m.missed_r), net_r: rOf(m.net_r), per_trade_r: rOf(m.per_trade_r),
+    active: count(m.active), applied: count(m.applied),
+    traded: count(m.traded), corroborated_count: count(m.corroborated_count), uncorroborated_count: count(m.uncorroborated_count), counter_absorption_caution: count(m.counter_absorption_caution),
+    distribution_15r: { corroborated: count(d.corroborated), uncorroborated: count(d.uncorroborated) }
+  };
+}
+/** An R amount in words: "1.6R", a signed net "+0.4R" / "-0.6R"; "—" without one. */
+export const rText = (v: number | null, signed = false): string => (v == null ? "—" : `${signed && v > 0 ? "+" : ""}${v}R`);
+/** The compact line under an AMD row: the live record in counts and R (PR-RFC2a). */
+export function amdMetricsLine(m: AmdMetrics | null): string | null {
+  if (!m) return null;
+  const span = m.days ? `${m.days}d` : "live";
+  const score = `saved ${rText(m.saved_r)} · missed ${rText(m.missed_r)} · net ${rText(m.net_r, true)}`;
+  if (m.kind === "guard") {
+    return `${span}: ${m.would_block} would block · ${score}${m.scored ? ` · ${rText(m.per_trade_r, true)} per blocked trade` : ""}${m.applied ? ` · ${m.applied} held (on)` : ""}${m.unscored ? ` · ${m.unscored} unscored` : ""}`;
+  }
+  return `${span}: ${m.corroborated_count} corroborated · ${m.uncorroborated_count} uncorroborated · ${m.counter_absorption_caution} counter-absorption caution${m.counter_absorption_caution === 1 ? "" : "s"} · ${m.would_block} counterfactual block${m.would_block === 1 ? "" : "s"} (${score})`;
+}
+/** RFC1's reference for Cell C (scripts/studies/rfc1/rfc1-report.md), scored the same way as the live record. */
+export const RFC1_CELL_C_REFERENCE = "RFC1 Cell C for comparison: 87 closed blocked decisions at -0.26R each (-22.2R), scored the same way (each on its own, net of costs).";
+/** The tooltip's lines for an AMD row's record: where the numbers come from, and the guard's or the 15r split. */
+export function amdMetricsNotes(m: AmdMetrics | null): string[] {
+  if (!m) return [];
+  const src = `Live record of ${m.decisions} stamped decision${m.decisions === 1 ? "" : "s"}${m.last_at ? ` (last ${whenText(m.last_at)})` : ""}; each blocked decision scored on its own by the ledger's simulation, net of costs${m.outcome ? ` (${m.outcome})` : ""}: a loss is R saved, a win R missed. Counts and R only.`;
+  return m.kind === "guard"
+    ? [src, `Rule active on ${m.active}; ${m.scored} scored, ${m.unscored} unscored; ${m.applied} held back by on (a WAIT has no trade to score).`, RFC1_CELL_C_REFERENCE]
+    : [src, `${m.traded} BUY/SELL decisions; amd_distribution_15r plans: ${m.distribution_15r.corroborated} corroborated, ${m.distribution_15r.uncorroborated} uncorroborated.`];
+}
+
 /** One payload row, null-safe: null when it has no key. */
 export function rowOf(x: any): SwitchRow | null {
   if (!x || typeof x !== "object" || !isStr(x.key) || !x.key) return null;
@@ -80,7 +137,8 @@ export function rowOf(x: any): SwitchRow | null {
     read_only: x.read_only === true, write: x.write === "omega-settings" ? "omega-settings" : "feature-switch",
     auto_revert: ar && (ar.since || ar.until) ? ar : null,
     config_only: strs(x.config_only),
-    zone_hold: zoneHoldOf(x.zone_hold, tokens ? (values as TokenValues).tokens : null)
+    zone_hold: zoneHoldOf(x.zone_hold, tokens ? (values as TokenValues).tokens : null),
+    amd_metrics: amdMetricsOf(x.amd_metrics, x.key)
   };
 }
 
@@ -289,6 +347,7 @@ export function tipOf(r: SwitchRow): { dl: [string, string][]; notes: string[] }
     fixed ? `${fixed} is set in the config (wrangler.jsonc) and cannot be set here; the panel sets ${optionsOf(r).join(" or ")}.` : null,
     r.config_only.length && !fixed ? `Config only: ${r.config_only.join(", ")} (set in wrangler.jsonc, never here).` : null,
     ...holdLines(r),
+    ...amdMetricsNotes(r.amd_metrics),
     ar ? `Automatic revert to ${valueText(r.value)}: since ${whenText(ar.since)}, until ${whenText(ar.until)}.` : null,
     r.emergency_stop ? MARK_STOP : null,
     r.era_switch ? MARK_ERA : null,
