@@ -52,7 +52,7 @@ test("CP1 NAV and PAGES: Chart patterns at /#/patterns, key patterns, icon Shape
   const shell = src("components/AppShell.tsx");
   const intel = shell.slice(shell.indexOf('{ title: "Intelligence"'), shell.indexOf('{ title: "Settings"'));
   const labels = [...intel.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(labels.slice(2, 7), ["Strategy agents", "Opening range", "Chart patterns", "Harmonics", "Liquidity"]);
+  assert.deepEqual(labels.slice(2, 8), ["Strategy agents", "Opening range", "Chart patterns", "Harmonics", "Market structure", "Liquidity"]);
   assert.match(intel, /\{ label: "Chart patterns", href: "\/#\/patterns", key: "patterns", icon: Shapes \}/);
   assert.match(shell, /import \{[^}]*\bShapes\b[^}]*\} from "lucide-react";/);
   const app = src("App.tsx");

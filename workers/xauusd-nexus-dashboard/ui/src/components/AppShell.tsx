@@ -1,6 +1,6 @@
 import { useState, type MouseEvent, type ReactNode } from "react";
 import { motion } from "framer-motion";
-import { Activity, BellRing, BookOpenCheck, Brain, CalendarDays, Droplets, ExternalLink, FlaskConical, GitCompareArrows, GraduationCap, Home, Layers, LineChart, Menu, Puzzle, RadioTower, Shapes, Sunrise, Swords, ToggleRight, Triangle, Trophy, Users, X, Zap, Cpu } from "lucide-react";
+import { Activity, BellRing, BookOpenCheck, Brain, CalendarDays, Droplets, ExternalLink, FlaskConical, GitCompareArrows, GraduationCap, Home, Layers, LineChart, Menu, Puzzle, RadioTower, Shapes, Sunrise, Swords, ToggleRight, Triangle, Trophy, Users, Waypoints, X, Zap, Cpu } from "lucide-react";
 import { StatusRow, StatusStrip } from "./HeaderStatus";
 import { omegaCell, roomCell } from "../lib/headerStatus";
 import { useWarRoom } from "../lib/warroom";
@@ -46,6 +46,8 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     { label: "Chart patterns", href: "/#/patterns", key: "patterns", icon: Shapes },
     // Harmonics (issue 710, PR 776): the geometric XABCD patterns, directly after Chart patterns as its spec places it.
     { label: "Harmonics", href: "/#/harmonics", key: "harmonics", icon: Triangle },
+    // Market structure (issue 780 PR-SMC3): the SMC structure of the feed's closed bars, read-only, right after Harmonics.
+    { label: "Market structure", href: "/#/structure", key: "structure", icon: Waypoints },
     { label: "Liquidity", href: "/#/liquidity", key: "liquidity", icon: Droplets },
     // Zones (ZN1, owner 2026-11-25: "setuju mockup ZN1"): Z5's demand and supply zones, the zone breaker and its record.
     { label: "Zones", href: "/#/zones", key: "zones", icon: Layers },

@@ -121,3 +121,18 @@ test("SV-6. volume sources: the feed's MT5 tick volume (mt5, mt5-feed) counts; t
   assert.equal(obVolume([bar("tradingview"), bar("mt5")], 0, 1).reason, "mixed_source");
   assert.equal(obVolume([bar("mt5"), bar("mt5", 0)], 0, 1).reason, "no_volume");
 });
+
+test("SV-7. chart times are the stored open_time; close time - interval only when it is missing", () => {
+  const D = 86_400;
+  const bars = walk(30, D, NOW - D * 1000, 9);
+  // A short daily bar (opens 2 hours after the previous close): its open is not close - 1 day.
+  const short = bars.at(-1);
+  short.open_time = new Date(Date.parse(short.close_time) - 22 * 3_600_000).toISOString();
+  const noOpen = { ...bars.at(-2) }; delete noOpen.open_time;
+  bars[bars.length - 2] = noOpen;
+  const ch = smcChart(bars, SMC_CHARTS[3], { now: NOW });
+  assert.equal(ch.ohlcv.at(-1).time, Date.parse(short.open_time) / 1000, "the stored open time");
+  assert.equal(ch.ohlcv.at(-1).close_time, Date.parse(short.close_time) / 1000, "its own close, not open + 1 day");
+  assert.equal(ch.ohlcv.at(-1).close_time - ch.ohlcv.at(-1).time, 22 * 3_600);
+  assert.equal(ch.ohlcv.at(-2).time, Date.parse(noOpen.close_time) / 1000 - D, "fallback: close - interval");
+});

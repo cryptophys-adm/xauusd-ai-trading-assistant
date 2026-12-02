@@ -31,9 +31,16 @@ async function kvJson(kv, key) {
 export function smcChart(candles, chart, { now = Date.now() } = {}) {
   const b = smcBars(candles, { now, maxBars: SMC_VIEW_BARS });
   const a = analyzeBars(b, { timeframe: chart.label });
-  // A bar's chart time is its open time in unix seconds (t is the close time in ms), as /api/ohlcv and IntelChart use.
-  const sec = (i) => (Number.isInteger(i) && b[i] && finite(b[i].t) ? Math.floor(b[i].t / 1000) - chart.interval_s : null);
-  const ohlcv = b.map((x, i) => ({ time: sec(i), open: r2(x.o), high: r2(x.h), low: r2(x.l), close: r2(x.c), volume: finite(x.v) ? x.v : null }));
+  // A bar's chart time is its open time in unix seconds, as /api/ohlcv and IntelChart use: the stored open_time (a daily
+  // bar after a weekend or a short session does not open one interval before it closes), else close time - interval.
+  const sec = (i) => {
+    const x = Number.isInteger(i) ? b[i] : null;
+    if (!x) return null;
+    if (finite(x.ot)) return Math.floor(x.ot / 1000);
+    return finite(x.t) ? Math.floor(x.t / 1000) - chart.interval_s : null;
+  };
+  // close_time: the bar's own close (unix seconds), so a short-session bar's close is never open + interval.
+  const ohlcv = b.map((x, i) => ({ time: sec(i), close_time: finite(x.t) ? Math.floor(x.t / 1000) : null, open: r2(x.o), high: r2(x.h), low: r2(x.l), close: r2(x.c), volume: finite(x.v) ? x.v : null }));
   const box = (x) => ({ top: r2(x.top), bottom: r2(x.bottom) });
   return {
     label: chart.label,
