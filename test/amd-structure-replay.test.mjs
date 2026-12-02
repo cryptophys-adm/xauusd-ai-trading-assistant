@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  AMD_STRUCTURE_STUDY, runStructureStudy, smokeInput, freshAgainst, earlyEntrySignals, decisionSignals, evaluateSignals, renderMarkdown
+  AMD_STRUCTURE_STUDY, runStructureStudy, smokeInput, freshAgainst, earlyEntrySignals, decisionSignals, evaluateSignals, renderMarkdown,
+  pedLookup, locate, locationAgrees, locationOpposes, amdActiveDir, htfTag
 } from "../scripts/studies/amd/amd-structure-replay.mjs";
 import { replayAmdStructure, htfBiasLookup } from "../scripts/studies/amd/amd-replay.mjs";
 import { priceKeysIn, assertPriceFree, priceFreeTrades } from "../scripts/quant-replay-cli.mjs";
@@ -100,4 +101,43 @@ test("quant-replay-cli: the price guard finds forbidden keys at any depth and pr
   const t = priceFreeTrades([{ net_r: 1, gross_r: 1.1, cost_r: 0.1, side: "BUY", entry: 1, exit: 2, stop: 0, lots: 0.1, open_ms: 1, close_ms: 2 }], () => "oos");
   assert.deepEqual(priceKeysIn(t), []);
   assert.equal(t[0].split, "oos");
+});
+
+test("AMD x SMC: location in the premium/discount range, with the 5% equilibrium band", () => {
+  const pd = { swing_low: 100, range: 10 };
+  assert.equal(locate(pd, 101).location, "discount");
+  assert.equal(locate(pd, 105.2).location, "equilibrium");
+  assert.equal(locate(pd, 109).location, "premium");
+  assert.equal(locate(null, 105), null);
+  assert.equal(locationAgrees(locate(pd, 101), 1), true, "buy in discount");
+  assert.equal(locationAgrees(locate(pd, 101), -1), false);
+  assert.equal(locationAgrees(locate(pd, 104.9), 1, "zone"), false, "equilibrium is not discount");
+  assert.equal(locationAgrees(locate(pd, 104.9), 1, "mid"), true, "but it is below the middle");
+  assert.equal(locationOpposes(locate(pd, 109), 1), true, "buy in premium");
+  assert.equal(locationOpposes(locate(pd, 101), -1), true, "sell in discount");
+  assert.equal(locationOpposes(locate(pd, 105), -1), false);
+  assert.equal(amdActiveDir({ state: "MANIPULATION", direction: -1 }), -1);
+  assert.equal(amdActiveDir({ state: "EXPIRED", direction: -1 }), 0);
+  assert.deepEqual([htfTag("BULLISH", 1), htfTag("NEUTRAL", 1), htfTag("BEARISH", 1)], ["agree", "neutral", "oppose"]);
+});
+
+test("AMD x SMC: the premium/discount range is point-in-time (later bars never change an earlier range)", () => {
+  const { m15Raw, h1Raw } = smokeInput();
+  const full = pedLookup(m15Raw, h1Raw), prefix = pedLookup(m15Raw.slice(0, 300), h1Raw.filter((b) => Date.parse(b.close_time) <= Date.parse(m15Raw[299].close_time)));
+  for (const i of [120, 200, 299]) {
+    const t = Date.parse(m15Raw[i].close_time);
+    assert.deepEqual(prefix(t), full(t), `bar ${i}`);
+  }
+});
+
+test("AMD x SMC: the smoke report carries the confluence cells, price-free, and never promotes", async () => {
+  const { report } = await runStructureStudy({ ...smokeInput(), synthetic: true, dataSource: "synthetic_smoke", python: "/nonexistent/python" });
+  const sm = report.smc;
+  assert.deepEqual(Object.keys(sm.rule_c).sort(), ["h1_mid", "h1_zone", "m15_mid", "m15_zone"]);
+  assert.deepEqual(Object.keys(sm.rule_a2).sort(), ["h1", "m15"]);
+  assert.deepEqual(Object.keys(sm.location_only).sort(), ["h1", "m15"]);
+  assert.deepEqual(Object.keys(sm.htf_split.b).sort(), ["agree", "neutral", "oppose"]);
+  for (const v of [...Object.values(sm.rule_c), ...Object.values(sm.rule_a2), ...Object.values(sm.location_only)]) assert.equal(v.verdict, "synthetic_input");
+  assert.deepEqual(priceKeysIn(sm), []);
+  assert.match(renderMarkdown(report), /AMD x SMC premium \/ discount/);
 });
