@@ -53,7 +53,22 @@ import { simulateSignal, FILL_WINDOW_MS } from "../../../src/signal-ledger.mjs";
 import { runQuantExperiment, summarizeTradeR, priceFreeTrades, assertPriceFree } from "../../quant-replay-cli.mjs";
 import { foldBounds, walkForwardSplit, gateExperiment } from "../../smc-structure-study.mjs";
 import { replayAmdStructure, htfBiasLookup, generateSeededAmdSmokeBars } from "./amd-replay.mjs";
-import { smcBars, premiumDiscount, SMC_DEFAULTS, SMC_VIEW_BARS } from "../../../src/smc-structure.mjs";
+import { smcBars, premiumDiscount } from "../../../src/smc-structure.mjs";
+
+/**
+ * The SMC profile this study was measured on (SMC_V1), pinned by value: the P/E/D cells (C, A2, L, D2, the buckets) and
+ * D1 were read with these, so a later change of the live defaults (the frontend's SMC_TOOLKIT profile: internalK 5, a
+ * 50-bar trailing swing) cannot move them. A re-test under another profile is its own pre-registered study.
+ */
+export const STUDY_SMC = Object.freeze({
+  internalK: 2, swingK: 5, atrPeriod: 14,
+  eqTolAtr: 0.12, eqMinGap: 3,
+  pedBand: 0.05,
+  obWickAtr: 1.5, obMaxActive: 4, obMaxBreakers: 3,
+  fvgMinAtr: 0.15, fvgMaxPerSide: 8,
+  sweepWickRatio: 0.35, maxSweeps: 12
+});
+export const STUDY_SMC_BARS = 160;
 
 export const AMD_STRUCTURE_STUDY = "cryptophys.amd-structure-replay.v1";
 const M15_MS = 900_000;
@@ -91,7 +106,7 @@ const bConfigs = () => STUDY_RULES.bGrid.expiry.flatMap((expiry) => STUDY_RULES.
  * close (the Nexus view's 160). premiumDiscount reads confirmed pivots only (knownPivots), so nothing after the close
  * enters. Returns closeMs -> { m15, h1 } (each the range object or null; kept in memory, never reported).
  */
-export function pedLookup(m15, h1, { maxBars = SMC_VIEW_BARS, opts = SMC_DEFAULTS } = {}) {
+export function pedLookup(m15, h1, { maxBars = STUDY_SMC_BARS, opts = STUDY_SMC } = {}) {
   const b15 = smcBars(m15, { maxBars: Infinity }), b1 = smcBars(h1, { maxBars: Infinity });
   const idx = (b, t) => {
     let lo = 0, hi = b.length - 1, ans = -1;
@@ -107,7 +122,7 @@ export function pedLookup(m15, h1, { maxBars = SMC_VIEW_BARS, opts = SMC_DEFAULT
 }
 
 /** Pure: where `price` sits in a premiumDiscount range: { pct, location } with the same 5% equilibrium band. */
-export function locate(pd, price, band = SMC_DEFAULTS.pedBand) {
+export function locate(pd, price, band = STUDY_SMC.pedBand) {
   if (!pd || !finite(price) || !(pd.range > 0)) return null;
   const pct = (price - pd.swing_low) / pd.range;
   return { pct, location: pct > 0.5 + band / 2 ? "premium" : pct < 0.5 - band / 2 ? "discount" : "equilibrium" };
@@ -658,7 +673,7 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, decisions = [], 
     no_lookahead: { passed: smcLookahead.passed, checked: smcLookahead.checked, mismatches: smcLookahead.mismatches.length },
     decision_buckets: buckets, decision_buckets_note: "each decision on its own (no one-per-side rule); closed trades only",
     ranges: { m15: "15m swing range (k=5) over the newest 160 closed 15m bars", h1: "1H swing range (k=5) over the newest 160 closed 1H bars" },
-    equilibrium_band: SMC_DEFAULTS.pedBand,
+    equilibrium_band: STUDY_SMC.pedBand,
     location_distribution: distribution,
     rule_a2: a2, location_only: loc, rule_c: cRules, equilibrium, htf_split: htfSplit,
     b_signals_against_htf: amdVsHtf

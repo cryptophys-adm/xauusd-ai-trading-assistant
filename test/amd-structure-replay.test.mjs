@@ -189,3 +189,9 @@ test("AMD x SMC: a fold without trades has no score, and PBO is unavailable rath
   assert.equal(pboOf(none), null, "no complete split: PBO n/a");
   assert.equal(pboOf({ is_scores_per_split: [[null, 1]], oos_scores_per_split: [[0, 1]] }), null, "a null score never counts as 0");
 });
+
+test("AMDS-PIN the study's SMC profile is pinned by value (SMC_V1: internalK 2, swingK 5, band 0.05, 160 bars)", async () => {
+  const { STUDY_SMC, STUDY_SMC_BARS } = await import("../scripts/studies/amd/amd-structure-replay.mjs");
+  assert.deepEqual([STUDY_SMC.internalK, STUDY_SMC.swingK, STUDY_SMC.pedBand, STUDY_SMC_BARS], [2, 5, 0.05, 160]);
+  assert.ok(Object.isFrozen(STUDY_SMC));
+});
