@@ -19,7 +19,7 @@
 // before, is always live and is the plan whenever the council names no other. The others start in shadow;
 // STRATEGY_AGENTS_LIVE and STRATEGY_AGENTS_OFF (comma-separated ids) move them (production: all three live
 // since 2026-11-13, owner: "live sekarang langsung implementasi"; PR-RFC3, owner-approved 2026-12-02: range_fade,
-// pattern_inside, orb_breakout and pattern_curve back to shadow; the owner moves the live set at run time through FS1's
+// pattern_inside, orb_breakout, pattern_curve and pattern_bars back to shadow; the owner moves the live set at run time through FS1's
 // "Live strategy agents" row, no PR), and a breaker turns a live agent with a
 // negative measured record back to shadow by itself. STRATEGY_AGENTS_MODE =
 // "on" (default) | "off" (only zone_pullback; nothing else is computed or recorded).

@@ -1,5 +1,5 @@
 // PR-RFC3, agent pruning (owner-approved 2026-12-02; evidence scripts/studies/rfc1/rfc1-report.md §A): range_fade,
-// pattern_inside, orb_breakout and pattern_curve leave STRATEGY_AGENTS_LIVE for shadow (still recorded and measured,
+// pattern_inside, orb_breakout, pattern_curve and (owner, same day) pattern_bars leave STRATEGY_AGENTS_LIVE for shadow (still recorded and measured,
 // never chosen). These tests pin the membership, the consensus contract with fewer live agents (the agents' lean and the
 // STRATEGY_AGENTS witness's place in the quorum), that neither the AUTO pick nor the arm can take a shadowed agent, that
 // the shadow plans are still recorded, and FS1's "Live strategy agents" row, which moves the live set without a PR.
@@ -19,29 +19,31 @@ const LIVE_RAW = WRANGLER.match(/"STRATEGY_AGENTS_LIVE":\s*"([^"]*)"/)[1];
 const ENV = Object.freeze({ STRATEGY_AGENTS_LIVE: LIVE_RAW });
 // The live set before this PR (main at 3e3be02), for the before/after membership.
 const BEFORE = "sweep_reversal,breakout_retest,range_fade,pattern_peaks,pattern_lines,pattern_curve,pattern_bars,pattern_pole,pattern_gaps,pattern_legs,pattern_event,pattern_inside,orb_breakout";
-const DEMOTED = ["range_fade", "pattern_inside", "orb_breakout", "pattern_curve"];
+// pattern_bars: the owner's addition the same day (own -0.62R on 5, ledger -1.02R on 2; a weak live SELL at 16:45Z).
+const DEMOTED = ["range_fade", "pattern_inside", "orb_breakout", "pattern_curve", "pattern_bars"];
 const KEPT = ["sweep_reversal", "breakout_retest", "pattern_lines", "pattern_peaks"];
-// n < 20 on both views in the report: left as they were (live).
-const UNJUDGED = ["pattern_bars", "pattern_pole", "pattern_gaps", "pattern_legs", "pattern_event"];
+// n < 20 on both views in the report and no negative reading: left as they were (live). pattern_legs +0.29R own on 13
+// (ledger +0.20R on 5), pattern_event +1.43R on 2, pattern_pole and pattern_gaps no plan in the window.
+const UNJUDGED = ["pattern_pole", "pattern_gaps", "pattern_legs", "pattern_event"];
 
 /** A synthetic plan that passes every reward check (no price data: round numbers on an arbitrary scale). */
 const plan = (dir, { at_level = true } = {}) => ({ entry: 100, stop: 100 - dir * 2, tp1: 100 + dir * 5, tp2: 100 + dir * 8, at_level, rrr: { tp1: 2.5, tp2: 4 }, setup: "synthetic" });
 /** Every agent with a plan on one side, under the given statuses (agentPlans' shape: { id: { status, plan } }). */
 const allPlans = (dir, statuses) => Object.fromEntries(AGENT_IDS.filter((id) => statuses[id] !== "off").map((id) => [id, { status: statuses[id], plan: plan(dir) }]));
 
-test("R3-1 membership: the four demoted agents are shadow, the kept and the unjudged ones live, zone_pullback always live; the before/after diff is exactly the four", () => {
+test("R3-1 membership: the five demoted agents are shadow, the kept and the unjudged ones live, zone_pullback always live; the before/after diff is exactly the five", () => {
   const before = BEFORE.split(","), after = LIVE_RAW.split(",");
-  assert.deepEqual(before.filter((id) => !after.includes(id)).sort(), [...DEMOTED].sort(), "removed: exactly the four");
+  assert.deepEqual(before.filter((id) => !after.includes(id)).sort(), [...DEMOTED].sort(), "removed: exactly the five");
   assert.deepEqual(after.filter((id) => !before.includes(id)), [], "nothing added");
   const s = agentStatuses(ENV);
   for (const id of DEMOTED) assert.equal(s[id], "shadow", `${id} shadow (recorded, never chosen)`);
   for (const id of [DEFAULT_AGENT, ...KEPT, ...UNJUDGED]) assert.equal(s[id], "live", `${id} live`);
   assert.deepEqual([s.amd_distribution, s.amd_distribution_15r], ["shadow", "shadow"], "the AMD agents stay shadow");
-  assert.equal(Object.values(s).filter((v) => v === "live").length, 10, "10 live (13 + the default before)");
+  assert.equal(Object.values(s).filter((v) => v === "live").length, 9, "9 live (13 + the default before)");
   assert.equal(Object.values(agentStatuses({ STRATEGY_AGENTS_LIVE: BEFORE })).filter((v) => v === "live").length, 14);
   // The roster notice the owner gets on the first ledger step after the deploy: one line per demoted agent.
   const lines = rosterLines(agentRoster({ STRATEGY_AGENTS_LIVE: BEFORE }), agentRoster(ENV));
-  assert.equal(lines.length, 4);
+  assert.equal(lines.length, 5);
   for (const l of lines) assert.match(l, / moves from live to shadow\.$/);
 });
 
@@ -52,7 +54,7 @@ test("R3-2 the consensus with fewer live agents: shadow plans never speak; the l
   const ids = c.long.map((x) => x.id);
   for (const id of DEMOTED) assert.ok(!ids.includes(id), `${id} does not speak`);
   assert.deepEqual(ids.sort(), [DEFAULT_AGENT, ...KEPT, ...UNJUDGED].sort(), "every live agent with its setup speaks");
-  assert.equal(c.live, 10);
+  assert.equal(c.live, 9);
   const L = c.long.reduce((a, x) => a + x.voice, 0);
   assert.equal(c.lean, Math.round((L / (L + CONSENSUS_RULES.silent)) * 100) / 100, "the same normalisation, over the live voices only");
   assert.ok(c.lean > 0 && c.lean <= 1);
@@ -63,10 +65,10 @@ test("R3-2 the consensus with fewer live agents: shadow plans never speak; the l
   // Only demoted agents see a setup: nobody speaks, the witness does not count (lean null).
   const onlyDemoted = { long: Object.fromEntries(DEMOTED.map((id) => [id, { status: s[id], plan: plan(1) }])), short: {} };
   const none = agentsConsensus(onlyDemoted, { statuses: s });
-  assert.deepEqual([none.lean, none.speaking, none.live], [null, 0, 10]);
+  assert.deepEqual([none.lean, none.speaking, none.live], [null, 0, 9]);
   // The same plans before the demotion: they spoke.
   const old = agentStatuses({ STRATEGY_AGENTS_LIVE: BEFORE });
-  assert.equal(agentsConsensus({ long: Object.fromEntries(DEMOTED.map((id) => [id, { status: old[id], plan: plan(1) }])), short: {} }, { statuses: old }).speaking, 4);
+  assert.equal(agentsConsensus({ long: Object.fromEntries(DEMOTED.map((id) => [id, { status: old[id], plan: plan(1) }])), short: {} }, { statuses: old }).speaking, 5);
 });
 
 test("R3-3 the quorum: STRATEGY_AGENTS is one witness with a fixed weight; fewer live agents change only its lean, and an absent lean drops it from the normalisation", () => {
