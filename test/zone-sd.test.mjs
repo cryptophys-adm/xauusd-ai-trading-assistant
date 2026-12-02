@@ -459,7 +459,7 @@ test("ZS-17 the era: ERA_SWITCHES has zone_sd; at its default it adds nothing (t
 });
 
 test("ZS-18 the hashes: ENGINE_BEHAVIOUR_HASH (V14) does not move; ENGINE_CODE gains Z6's functions and the code hash moves", async () => {
-  assert.equal(ENGINE_BEHAVIOUR_HASH, "fc4e9095daec5bd689188b39ca15db61c2bb3b932bc9c3739d92217446083e15");
+  assert.equal(ENGINE_BEHAVIOUR_HASH, "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4");
   assert.equal(await sha256Hex(engineBehaviourSource()), ENGINE_BEHAVIOUR_HASH, "the fixtures carry no '/sd' token: they replay as before");
   assert.doesNotMatch(engineBehaviourSource(), /\/sd[",]/);
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);

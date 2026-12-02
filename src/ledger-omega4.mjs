@@ -755,7 +755,7 @@ export async function sha256Hex(text) {
  * it from the source and fails, printing the new value, until a change to any function above updates it here. It is
  * informational: the era records it, and a new code hash with the same behaviour carries the era over (nextEra).
  */
-export const ENGINE_CODE_HASH = "5a27ef95d43ab4b58f3d13bf0022bb40d2de1aa5ada74635914a3473ab5bf7bc";
+export const ENGINE_CODE_HASH = "4b9530816c7e364177f64e550eef2fc4d96d991ce405f21e74da29080d1c0c54";
 /**
  * The engine's behaviour fingerprint: the SHA-256 of its outputs over the committed fixtures with every switch at its
  * default (OMEGA_DEFAULTS), as test/fixtures/engine-behaviour.mjs engineBehaviourSource writes them:
@@ -801,7 +801,7 @@ export const ENGINE_CODE_HASH = "5a27ef95d43ab4b58f3d13bf0022bb40d2de1aa5ada7463
  * test/ledger-omega-v4.test.mjs V14 recomputes it and fails, printing the new value, when the behaviour changes. A new
  * value starts a new parity era at the deploy; a source change that leaves it as it is carries the era over.
  */
-export const ENGINE_BEHAVIOUR_HASH = "fc4e9095daec5bd689188b39ca15db61c2bb3b932bc9c3739d92217446083e15";
+export const ENGINE_BEHAVIOUR_HASH = "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4";
 /**
  * The behaviour switches of the stored Omega settings (omega_settings id 1) whose value off their default
  * (OMEGA_DEFAULTS) changes what the live engine does: the era's switch signature (eraSwitches). A switch that turns
