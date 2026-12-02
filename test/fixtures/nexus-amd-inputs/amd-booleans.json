@@ -13,8 +13,8 @@
   "inputs": {
     "htf_bias": "BULLISH",
     "corroboration": {
-      "lens_b_sweep": true,
-      "gmi_absorption": false
+      "lens_b_sweep": 1,
+      "gmi_absorption": 0
     }
   },
   "price": 4053.6,

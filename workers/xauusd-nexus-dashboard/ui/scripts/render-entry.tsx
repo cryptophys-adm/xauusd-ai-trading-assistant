@@ -886,17 +886,20 @@ export const VAL1B_VIEWS: Entry[] = [
  * #755 (the Nexus part): the AMD panel's real inputs (/api/amd `inputs`) in the heading, and the 1.5R shadow variant
  * (`variants.amd_distribution_15r`) next to the base agent. Fixtures: test/support/nexus-amd-inputs-seed.mjs over the real
  * readAmdView (booleans: both agents plan, the variant has 5 setups; zero: the draw target under 1.5R, the variant has no
- * plan and no setup). The signed shape is CTA's AMD3 (#762), not served yet: derived from the booleans fixture.
+ * plan and no setup). Since CTA's AMD3 (#762) the server writes the corroboration signed (+1 / −1 / 0), so the seeded
+ * fixtures hold signed numbers; the boolean shape (a server before AMD3) is derived from the booleans fixture.
  */
 const amdInputsView = (candles: unknown) => ({ d }: { d: any }) => <AmdView d={d} agents={orbAgents} candles={candles} />;
 const escAttr = (t: string) => t.replace(/&/g, "&amp;").replace(/'/g, "&#x27;");
 /** The AMD3 (#762) shape: the corroboration as signed numbers (+1 / −1 / 0), here 0 and a negative. */
 export const AMD3_SIGNED = merged(amdBooleans, { inputs: { corroboration: { lens_b_sweep: 0, gmi_absorption: -1 } } });
+/** The pre-AMD3 shape: the corroboration as booleans (a server before #762), which the panel still reads. */
+export const AMD_BOOLEANS = merged(amdBooleans, { inputs: { corroboration: { lens_b_sweep: true, gmi_absorption: false } } });
 /** An answer with no `variants` (a server before #751). */
 export const AMD_NO_VARIANT = (() => { const { variants: _v, ...rest } = amdBooleans as any; return rest; })();
 const OLD_CHIP = ["bars: feed 15m", "Lens B non-pricing"];
 export const AMD_INPUTS_VIEWS: Entry[] = [
-  { name: "AmdInputsBooleans", View: amdInputsView(amdOhlcv), fixture: amdBooleans,
+  { name: "AmdInputsBooleans", View: amdInputsView(amdOhlcv), fixture: AMD_BOOLEANS,
     shows: ['data-input="htf_bias"><span class="chip border-bull-fill/30 bg-bull-fill/10 text-bull">HTF bias ▲ BULLISH</span>', 'text-ok">Lens B sweep · on</span>', 'text-off">GMI absorption · off</span>', escAttr(AMD_INPUTS_HINT)],
     hides: [...OLD_CHIP, "· ▲ BULLISH</span>", "· none</span>", "Corroboration —"] },
   { name: "AmdInputsSigned", View: amdInputsView(amdOhlcv), fixture: AMD3_SIGNED,
@@ -906,10 +909,10 @@ export const AMD_INPUTS_VIEWS: Entry[] = [
     shows: ['data-variant="amd_distribution_15r"', ">amd_distribution_15r</span>", 'text-ghost">shadow · draw ≥ 1.5R</span>', escAttr(AMD_VARIANT_HINT), "4,049.85", "4,044.70", "4,058.00 / 4,065.30", "1.58R", ">5</span>", "+0.92R", ">80%<", ">75%<", ">feed scale</span>"],
     hides: ["No setups yet", "Not in this answer"] },
   { name: "AmdInputsVariantZeroSetups", View: amdInputsView(amdOhlcvZero), fixture: amdZero,
-    shows: ['data-variant="amd_distribution_15r"', "No setups yet", "No plan on this side: no distribution plan, or its draw target is under 1.5R.", 'text-neutral">HTF bias · NEUTRAL</span>', 'text-off">Lens B sweep · off</span>', 'text-ok">GMI absorption · on</span>'],
+    shows: ['data-variant="amd_distribution_15r"', "No setups yet", "No plan on this side: no distribution plan, or its draw target is under 1.5R.", 'text-neutral">HTF bias · NEUTRAL</span>', 'text-off">Lens B sweep · none</span>', 'text-bear">GMI absorption · ▼ BEARISH</span>'],
     hides: [...OLD_CHIP, ">0%<", "Not in this answer"] },
   { name: "AmdInputsNoVariant", View: amdInputsView(amdOhlcv), fixture: AMD_NO_VARIANT,
-    shows: ['data-variant="amd_distribution_15r"', "Not in this answer.", 'text-ok">Lens B sweep · on</span>'],
+    shows: ['data-variant="amd_distribution_15r"', "Not in this answer.", 'text-bull">Lens B sweep · ▲ BULLISH</span>'],
     hides: ["No setups yet", "draw target is under 1.5R", ">+0.92R<"] }
 ];
 

@@ -4,18 +4,18 @@
 //                       bars whose accumulation box tops out 8 above its middle, so the draw target lies 1.59R from the
 //                       distribution entry: amd_distribution and amd_distribution_15r both plan long (the agents' own
 //                       plan(), src/strategy-agents.mjs, recorded by src/decision-engine.mjs strategyPlansOf). The
-//                       strategy's direction is LONG (htf_bias BULLISH), lens B holds a fresh reclaimed sweep
-//                       (lens_b_sweep true) and the 15m HUD's footprint reads none (gmi_absorption false). Each agent's
+//                       strategy's direction is LONG (htf_bias BULLISH), lens B holds a fresh reclaimed sell-side sweep
+//                       (lens_b_sweep 1) and the 15m HUD's footprint reads none (gmi_absorption 0). Each agent's
 //                       record is src/plan-learning.mjs agentRecords over its resolved setups.
 //   amd-zero.json       the same bars with the box's usual top: the draw target is under 1.5R, so only amd_distribution
 //                       plans and amd_distribution_15r has none and no setup yet (record setups 0). The strategy's
-//                       direction is NONE (htf_bias NEUTRAL), no lens B state, and the footprint reads a WALL
-//                       (gmi_absorption true).
+//                       direction is NONE (htf_bias NEUTRAL), no lens B state, and the footprint reads a SELL WALL LIMIT
+//                       (gmi_absorption -1).
 //   ohlcv-m15.json, ohlcv-m15-zero.json   GET /api/ohlcv?timeframe=M15&limit=160 (market-data-ingestion/src/
 //                       chart-reader.mjs readChartCandles) over each case's bars, for the page's chart.
-// The corroboration as signed numbers (+1 / -1 / 0, CTA's AMD3, #762, waiting on the owner) is not produced by the server
-// yet: the tests and the render check derive it from amd-booleans.json (workers/xauusd-nexus-dashboard/ui/scripts/
-// render-entry.tsx AMD3_SIGNED). test/nexus-amd-inputs.test.mjs checks each file against this seed, byte for byte.
+// Since CTA's AMD3 (#762) the server writes the corroboration signed (+1 / -1 / 0), so amd-booleans.json (the name is
+// historical) holds signed numbers; the render check's AMD3_SIGNED case still derives its own values from it
+// (workers/xauusd-nexus-dashboard/ui/scripts/render-entry.tsx), and the boolean chips are checked on literal inputs. test/nexus-amd-inputs.test.mjs checks each file against this seed, byte for byte.
 // Regenerate:
 //   node test/support/nexus-amd-inputs-seed.mjs --write
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -107,7 +107,7 @@ export const seedBooleans = () => amdCase({
   top: 8, direction: "LONG", lensSweep: true, footprint: "NEUTRAL",
   records: { amd_distribution: BASE_RECORD, amd_distribution_15r: [[1.8, 1, "target"], [-1, 1, "stop"], [2.2, 1, "target"], [0, 0, "lapse"], [1.6, 1, "target"]] }
 });
-export const seedZero = () => amdCase({ top: null, direction: "NONE", lensSweep: false, footprint: "WALL BID", records: { amd_distribution: BASE_RECORD } });
+export const seedZero = () => amdCase({ top: null, direction: "NONE", lensSweep: false, footprint: "SELL WALL LIMIT", records: { amd_distribution: BASE_RECORD } });
 
 export async function seedOhlcv(top = 8) {
   const { SERIES, writeSeries } = await import("../../market-data-ingestion/src/tradingview-source.mjs");

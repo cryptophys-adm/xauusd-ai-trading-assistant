@@ -13,8 +13,8 @@
   "inputs": {
     "htf_bias": "NEUTRAL",
     "corroboration": {
-      "lens_b_sweep": false,
-      "gmi_absorption": true
+      "lens_b_sweep": 0,
+      "gmi_absorption": -1
     }
   },
   "price": 4053.6,
@@ -33,7 +33,7 @@
     "schema": "cryptophys.amd-phase.v1",
     "state": "DISTRIBUTION",
     "direction": 1,
-    "score": 0.88,
+    "score": 0.8,
     "accumulation": {
       "start_idx": 8,
       "end_idx": 39,
@@ -70,7 +70,7 @@
       "manipulation": 0.2,
       "displacement_fvg": 0.2,
       "mss": 0.2,
-      "htf_corroboration": 0.08
+      "htf_corroboration": 0
     }
   },
   "reading": {
@@ -78,7 +78,7 @@
     "state": "DISTRIBUTION",
     "direction": 1,
     "direction_label": "BULLISH",
-    "score": 0.88,
+    "score": 0.8,
     "range_width_atr": 0.575,
     "compression_er": 0.0323,
     "sweep_depth_atr": 0.6128,
@@ -91,7 +91,7 @@
       "manipulation": 0.2,
       "displacement_fvg": 0.2,
       "mss": 0.2,
-      "htf_corroboration": 0.08
+      "htf_corroboration": 0
     }
   },
   "decision": {
@@ -102,7 +102,7 @@
       "state": "DISTRIBUTION",
       "direction": 1,
       "direction_label": "BULLISH",
-      "score": 0.88,
+      "score": 0.8,
       "range_width_atr": 0.575,
       "compression_er": 0.0323,
       "sweep_depth_atr": 0.55,
@@ -115,7 +115,7 @@
         "manipulation": 0.2,
         "displacement_fvg": 0.2,
         "mss": 0.2,
-        "htf_corroboration": 0.08
+        "htf_corroboration": 0
       }
     }
   },

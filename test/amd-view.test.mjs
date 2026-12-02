@@ -102,21 +102,21 @@ test("AMD View (PR 4): handles cold D1 with missing tables gracefully", async ()
 
 test("AMD View (#732 review, P2): the analyzer gets the HTF bias and Lens B / GMI corroboration, so its pillar can score", async () => {
   const now = Date.parse("2026-12-01T12:00:00Z");
-  const fresh = { at_ms: now - 60_000, facts: { sweep: { side: "sell", age_min: 6, vol_pctl: 92, reclaimed: true } } };
-  assert.deepEqual(amdInputsOf({ strategy: { direction: 1 }, liquidityState: fresh, m15Snapshot: { huds: { fabio_amt: { fields: { footprint_status: "ABSORPTION BID" } } } }, now }),
-    { htfBias: "BULLISH", corroboration: { lens_b_sweep: true, gmi_absorption: true } });
-  assert.deepEqual(amdInputsOf({ now }), { htfBias: "NEUTRAL", corroboration: { lens_b_sweep: false, gmi_absorption: false } }, "nothing stored: neutral, no corroboration");
+  const fresh = { at_ms: now - 60_000, facts: { sweep: { side: "sell_side", age_min: 6, vol_pctl: 92, reclaimed: true } } };
+  assert.deepEqual(amdInputsOf({ strategy: { direction: 1 }, liquidityState: fresh, m15Snapshot: { huds: { fabio_amt: { fields: { footprint_status: "BULL ABSORPTION" } } } }, now }),
+    { htfBias: "BULLISH", corroboration: { lens_b_sweep: 1, gmi_absorption: 1 } });
+  assert.deepEqual(amdInputsOf({ now }), { htfBias: "NEUTRAL", corroboration: { lens_b_sweep: 0, gmi_absorption: 0 } }, "nothing stored: neutral, no corroboration");
   assert.equal(amdInputsOf({ strategy: { direction: -1 }, now }).htfBias, "BEARISH");
   assert.deepEqual(["LONG", "SHORT", "NONE"].map((direction) => amdInputsOf({ strategy: { direction }, now }).htfBias), ["BULLISH", "BEARISH", "NEUTRAL"], "buildStrategy's own strings");
-  assert.equal(amdInputsOf({ liquidityState: { ...fresh, at_ms: now - 16 * 60_000 }, now }).corroboration.lens_b_sweep, false, "a stale lens state");
-  assert.equal(amdInputsOf({ liquidityState: { ...fresh, facts: { sweep: { ...fresh.facts.sweep, age_min: 16 } } }, now }).corroboration.lens_b_sweep, false, "a sweep older than 15 minutes");
-  assert.equal(amdInputsOf({ liquidityState: { ...fresh, facts: { sweep: { ...fresh.facts.sweep, reclaimed: false } } }, now }).corroboration.lens_b_sweep, false, "not reclaimed");
+  assert.equal(amdInputsOf({ liquidityState: { ...fresh, at_ms: now - 16 * 60_000 }, now }).corroboration.lens_b_sweep, 0, "a stale lens state");
+  assert.equal(amdInputsOf({ liquidityState: { ...fresh, facts: { sweep: { ...fresh.facts.sweep, age_min: 16 } } }, now }).corroboration.lens_b_sweep, 0, "a sweep older than 15 minutes");
+  assert.equal(amdInputsOf({ liquidityState: { ...fresh, facts: { sweep: { ...fresh.facts.sweep, reclaimed: false } } }, now }).corroboration.lens_b_sweep, 0, "not reclaimed");
   // the sweep's age at read time is its stored age plus the state's age (the orchestrator's review of #745)
-  const aged = (stateMin, sweepMin) => amdInputsOf({ liquidityState: { at_ms: now - stateMin * 60_000, facts: { sweep: { side: "sell", age_min: sweepMin, reclaimed: true } } }, now }).corroboration.lens_b_sweep;
-  assert.equal(aged(14, 14), false, "a 14-minute sweep in a 14-minute-old state is 28 minutes old");
-  assert.equal(aged(1, 10), true, "11 minutes old");
-  assert.equal(aged(5, 10), true, "15 minutes: still in");
-  assert.equal(aged(6, 10), false, "16 minutes: out");
+  const aged = (stateMin, sweepMin) => amdInputsOf({ liquidityState: { at_ms: now - stateMin * 60_000, facts: { sweep: { side: "sell_side", age_min: sweepMin, reclaimed: true } } }, now }).corroboration.lens_b_sweep;
+  assert.equal(aged(14, 14), 0, "a 14-minute sweep in a 14-minute-old state is 28 minutes old");
+  assert.equal(aged(1, 10), 1, "11 minutes old");
+  assert.equal(aged(5, 10), 1, "15 minutes: still in");
+  assert.equal(aged(6, 10), 0, "16 minutes: out");
 
   // the view: the same bars, with and without the stored inputs; the pillar moves only with them
   const viewWith = async (extra) => {
@@ -125,13 +125,13 @@ test("AMD View (#732 review, P2): the analyzer gets the HTF bias and Lens B / GM
     await store.put("market-data:v2:series:OANDA:XAUUSD|15m", JSON.stringify({ candles }));
     if (extra) {
       await store.put("liquidity:state:v1", JSON.stringify({ ...fresh, at_ms: at - 60_000 }));
-      await store.put("hud:15:latest", JSON.stringify({ huds: { aegis_footprint: { fields: { footprint_status: "WALL" } } } }));
+      await store.put("hud:15:latest", JSON.stringify({ huds: { aegis_footprint: { fields: { footprint_status: "BUY WALL LIMIT" } } } }));
     }
     return readAmdView({ AMD_MODE: "record", DB: d1(), SIGNAL_CACHE: store }, { now: at, strategy: { price: 2653.6, atr_h1: 8, direction: extra ? 1 : 0 } });
   };
   const bare = await viewWith(false), full = await viewWith(true);
-  assert.deepEqual(full.inputs, { htf_bias: "BULLISH", corroboration: { lens_b_sweep: true, gmi_absorption: true } });
-  assert.deepEqual(bare.inputs, { htf_bias: "NEUTRAL", corroboration: { lens_b_sweep: false, gmi_absorption: false } });
+  assert.deepEqual(full.inputs, { htf_bias: "BULLISH", corroboration: { lens_b_sweep: 1, gmi_absorption: 1 } });
+  assert.deepEqual(bare.inputs, { htf_bias: "NEUTRAL", corroboration: { lens_b_sweep: 0, gmi_absorption: 0 } });
   assert.equal(full.analysis.state, "DISTRIBUTION");
   assert.equal(bare.analysis.pillars.htf_corroboration, 0);
   assert.ok(full.analysis.pillars.htf_corroboration > 0, JSON.stringify(full.analysis.pillars));
@@ -150,7 +150,7 @@ test("AMD engine path (#732 follow-up): assess() scores the HTF & corroboration 
     liquidity: { state: liquidityState, knobs: { enabled: false } }
   });
   const env = { AMD_MODE: "record" };
-  const fresh = { at_ms: at - 60_000, facts: { sweep: { side: "sell", age_min: 5, vol_pctl: 95, reclaimed: true } } };
+  const fresh = { at_ms: at - 60_000, facts: { sweep: { side: "sell_side", age_min: 5, vol_pctl: 95, reclaimed: true } } };
   const withSweep = de.assess(loadedOf(fresh), { now: at, env }).amd;
   const stale = de.assess(loadedOf({ ...fresh, at_ms: at - 20 * 60_000 }), { now: at, env }).amd;
   const none = de.assess(loadedOf(null, "NONE"), { now: at, env }).amd;
@@ -177,7 +177,7 @@ test("AMD engine path (#732 follow-up): the AMD pillar now scoring changes no gu
     global: { timeframes: [] }, correlations: null, regime: "normal-trending",
     liquidity: { state: liquidityState, knobs: { enabled: false } }
   });
-  const fresh = { at_ms: at - 60_000, facts: { sweep: { side: "sell", age_min: 5, vol_pctl: 95, reclaimed: true } } };
+  const fresh = { at_ms: at - 60_000, facts: { sweep: { side: "sell_side", age_min: 5, vol_pctl: 95, reclaimed: true } } };
   // amd_distribution is a shadow agent (not in STRATEGY_AGENTS_LIVE): its plan is recorded, never picked
   const strip = (a) => JSON.parse(JSON.stringify(a.guards, (k, v) => (k === "amd_distribution" ? undefined : v)));
   const scored = de.assess(loaded(fresh), { now: at, env: { AMD_MODE: "record" } });
@@ -192,7 +192,7 @@ test("AMD view (#745 review): with the owner's lens B switch off the view reads 
   const { resetLensStateMemoForTests } = await import("../src/lens-policy.mjs");
   const candles = buildDistributionSeries();
   const at = Date.parse(candles.at(-1).close_time) + 1_000;
-  const fresh = { at_ms: at - 60_000, facts: { sweep: { side: "sell", age_min: 5, reclaimed: true } } };
+  const fresh = { at_ms: at - 60_000, facts: { sweep: { side: "sell_side", age_min: 5, reclaimed: true } } };
   const run = async (liquidityEnabled) => {
     resetLensStateMemoForTests();
     const store = kv(), db = d1();
@@ -202,12 +202,12 @@ test("AMD view (#745 review): with the owner's lens B switch off the view reads 
     await store.put("liquidity:state:v1", JSON.stringify(fresh));
     return readAmdView({ AMD_MODE: "record", DB: db, SIGNAL_CACHE: store }, { now: at, strategy: { price: 2653.6, atr_h1: 8, direction: "LONG" } });
   };
-  assert.equal((await run(true)).inputs.corroboration.lens_b_sweep, true);
-  assert.equal((await run(false)).inputs.corroboration.lens_b_sweep, false, "switch off: no lens B corroboration");
+  assert.equal((await run(true)).inputs.corroboration.lens_b_sweep, 1);
+  assert.equal((await run(false)).inputs.corroboration.lens_b_sweep, 0, "switch off: no lens B corroboration");
   resetLensStateMemoForTests();
 });
 
-test("AMD inputs (#737): gmi_absorption reads real buildHudSnapshot fabio_amt/aegis_footprint fields, never dead kinetic_engine.fp_status", async () => {
+test("AMD inputs (#737, #760; signed since AMD3): gmi_absorption reads real buildHudSnapshot fabio_amt/aegis_footprint fields, never dead kinetic_engine.fp_status", async () => {
   const { buildHudSnapshot } = await import("../local-engines/producer/src/hud-snapshot.mjs");
   const series = (count, minutes, endOpenMs) => {
     const step = minutes * 60_000;
@@ -236,20 +236,20 @@ test("AMD inputs (#737): gmi_absorption reads real buildHudSnapshot fabio_amt/ae
   assert.ok("footprint_status" in realSnap.huds.aegis_footprint.fields);
 
   // Dead path alone must stay false
-  assert.equal(amdInputsOf({ m15Snapshot: { huds: { kinetic_engine: { fields: { fp_status: "ABSORPTION" } } } }, now }).corroboration.gmi_absorption, false);
+  assert.equal(amdInputsOf({ m15Snapshot: { huds: { kinetic_engine: { fields: { fp_status: "BULL ABSORPTION" } } } }, now }).corroboration.gmi_absorption, 0);
 
-  // Real snapshot fields drive gmi_absorption when status indicates absorption/squeeze/wall
+  // Real snapshot fields drive gmi_absorption, signed by the verdict's side (AMD3): gmi-core's own strings
   const withAbs = structuredClone(realSnap);
-  withAbs.huds.fabio_amt.fields.footprint_status = "ABSORPTION";
-  assert.equal(amdInputsOf({ m15Snapshot: withAbs, now }).corroboration.gmi_absorption, true);
+  withAbs.huds.fabio_amt.fields.footprint_status = "BULL ABSORPTION";
+  assert.equal(amdInputsOf({ m15Snapshot: withAbs, now }).corroboration.gmi_absorption, 1);
 
   const fallbackAegis = structuredClone(realSnap);
   fallbackAegis.huds.fabio_amt.fields.footprint_status = null;
-  fallbackAegis.huds.aegis_footprint.fields.footprint_status = "SQUEEZE";
-  assert.equal(amdInputsOf({ m15Snapshot: fallbackAegis, now }).corroboration.gmi_absorption, true);
+  fallbackAegis.huds.aegis_footprint.fields.footprint_status = "BEAR SQUEEZE";
+  assert.equal(amdInputsOf({ m15Snapshot: fallbackAegis, now }).corroboration.gmi_absorption, -1);
 
   const quiet = structuredClone(realSnap);
   quiet.huds.fabio_amt.fields.footprint_status = "NEUTRAL";
   quiet.huds.aegis_footprint.fields.footprint_status = "NEUTRAL";
-  assert.equal(amdInputsOf({ m15Snapshot: quiet, now }).corroboration.gmi_absorption, false);
+  assert.equal(amdInputsOf({ m15Snapshot: quiet, now }).corroboration.gmi_absorption, 0);
 });

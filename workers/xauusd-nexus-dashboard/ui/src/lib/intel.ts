@@ -85,7 +85,7 @@ export type AmdRead = keyof typeof AMD_READS;
  */
 export const AMD_HTF_INPUTS_PASSED = true;
 export const AMD_HTF_PILLAR = "htf_corroboration";
-export const AMD_HTF_NOT_COMPUTED_HINT = "Not computed yet: the higher-timeframe bias and the corroboration (Lens B sweep, GMI absorption, Prophet trap) are not passed to the AMD analyzer yet, so this pillar is no reading (the score counts it as 0).";
+export const AMD_HTF_NOT_COMPUTED_HINT = "Not computed yet: the higher-timeframe bias and the corroboration (Lens B sweep, GMI footprint) are not passed to the AMD analyzer yet, so this pillar is no reading (the score counts it as 0).";
 /** Pure: whether a pillar of /api/amd is a reading (the HTF & corroboration pillar only once its inputs are passed). */
 export const amdPillarComputed = (key: string, passed: boolean = AMD_HTF_INPUTS_PASSED): boolean => key !== AMD_HTF_PILLAR || passed;
 

@@ -61,8 +61,8 @@ test("AMDIN-1 the fixtures are the seed's answers over the real readAmdView, byt
   assert.match(read("src/amd-inputs.mjs"), /const htfBias = dir > 0 \? "BULLISH" : dir < 0 \? "BEARISH" : "NEUTRAL";/);
   assert.match(read("src/amd-inputs.mjs"), /return \{ htfBias, corroboration: \{ lens_b_sweep, gmi_absorption \} \};/);
   // What the cases rest on.
-  assert.deepEqual(F.booleans.inputs, { htf_bias: "BULLISH", corroboration: { lens_b_sweep: true, gmi_absorption: false } });
-  assert.deepEqual(F.zero.inputs, { htf_bias: "NEUTRAL", corroboration: { lens_b_sweep: false, gmi_absorption: true } });
+  assert.deepEqual(F.booleans.inputs, { htf_bias: "BULLISH", corroboration: { lens_b_sweep: 1, gmi_absorption: 0 } });
+  assert.deepEqual(F.zero.inputs, { htf_bias: "NEUTRAL", corroboration: { lens_b_sweep: 0, gmi_absorption: -1 } });
   const v = F.booleans.variants.amd_distribution_15r;
   assert.deepEqual(Object.keys(F.booleans.variants), ["amd_distribution_15r"]);
   assert.deepEqual([v.plans.long.entry, v.plans.long.stop, v.plans.long.tp1, v.plans.long.tp2, v.plans.long.rrr, v.plans.short], [4049.85, 4044.7, 4058, 4065.3, 1.58, null]);
@@ -83,12 +83,16 @@ test("AMDIN-2 the corroboration chip: booleans (on / off), signed numbers (bulli
   assert.deepEqual(u.corroborationOf({ prophet_trap: 1, gmi_absorption: -1, lens_b_sweep: true, aa: null }).map((c) => [c.key, c.label, c.word]),
     [["lens_b_sweep", "Lens B sweep", "on"], ["gmi_absorption", "GMI absorption", "▼ BEARISH"], ["aa", null, "—"], ["prophet_trap", null, "▲ BULLISH"]]);
   for (const x of [null, undefined, {}, [], "x", 3]) assert.deepEqual(u.corroborationOf(x), [], JSON.stringify(x));
-  // Booleans (the seed's answer).
-  const hb = chips(u, F.booleans.inputs);
+  // Booleans (a server before AMD3, #762; the panel still reads them).
+  const hb = chips(u, { ...F.booleans.inputs, corroboration: { lens_b_sweep: true, gmi_absorption: false } });
   clean(hb);
   assert.ok(hb.includes('<span data-input="lens_b_sweep"><span class="chip border-ok-fill/30 bg-ok-fill/10 text-ok">Lens B sweep · on</span></span>'));
   assert.ok(hb.includes('<span data-input="gmi_absorption"><span class="chip border-off-fill/30 bg-off-fill/8 text-off">GMI absorption · off</span></span>'));
-  // Signed numbers (AMD3, #762): derived from the seeded answer; 0 and a negative, then a positive.
+  // Signed numbers (AMD3, #762): the seeded answer itself (a sell-side sweep +1, no footprint 0), then 0 and a negative.
+  const hseed = chips(u, F.booleans.inputs);
+  clean(hseed);
+  assert.ok(hseed.includes('<span data-input="lens_b_sweep"><span class="chip border-bull-fill/30 bg-bull-fill/10 text-bull">Lens B sweep · ▲ BULLISH</span></span>'));
+  assert.ok(hseed.includes('text-off">GMI absorption · none</span>'));
   assert.deepEqual(u.AMD3_SIGNED, { ...F.booleans, inputs: { ...F.booleans.inputs, corroboration: { lens_b_sweep: 0, gmi_absorption: -1 } } });
   const hs = chips(u, u.AMD3_SIGNED.inputs);
   clean(hs);
@@ -121,11 +125,11 @@ test("AMDIN-3 htf_bias in the page's direction words: bullish green ▲, bearish
     const h = chips(u, { htf_bias: bias, corroboration: { lens_b_sweep: false, gmi_absorption: false } });
     assert.ok(h.includes(`<span data-input="htf_bias"><span class="chip ${cls}">HTF bias ${u.HTF_BIAS_WORDS[bias].label}</span></span>`), bias);
   }
-  // The seed's answers, on the page: BULLISH with lens B's sweep; NEUTRAL with the footprint's wall.
+  // The seed's answers, on the page (signed since AMD3): BULLISH with lens B's sell-side sweep; NEUTRAL with a sell wall.
   const hb = page(u, F.booleans), hz = page(u, F.zero);
   clean(hb); clean(hz);
-  assert.ok(text(hb).includes("HTF bias ▲ BULLISH Lens B sweep · on GMI absorption · off"));
-  assert.ok(text(hz).includes("HTF bias · NEUTRAL Lens B sweep · off GMI absorption · on"));
+  assert.ok(text(hb).includes("HTF bias ▲ BULLISH Lens B sweep · ▲ BULLISH GMI absorption · none"));
+  assert.ok(text(hz).includes("HTF bias · NEUTRAL Lens B sweep · none GMI absorption · ▼ BEARISH"));
 });
 
 test("AMDIN-4 the amd_distribution_15r block: its plans and its own record; 0 setups reads \"No setups yet\"; absent reads \"Not in this answer\"", { skip: NO_UI_DEPS }, async () => {
