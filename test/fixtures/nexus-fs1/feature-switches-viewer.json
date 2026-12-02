@@ -749,6 +749,72 @@
       "write": "feature-switch"
     },
     {
+      "key": "STRATEGY_AGENTS_LIVE",
+      "label": "Live strategy agents",
+      "description": "The strategy agents the council may choose (and the strategy arm may arm) beside zone_pullback, which is always live; the tokens listed are the agents LIVE. An agent not listed stays in shadow: its plans are still recorded and measured by the plan learner, never chosen. The breaker still sends a listed agent with a negative record over 30 setups back to shadow by itself; STRATEGY_AGENTS_OFF (config only) still wins. Not set: only zone_pullback is live.",
+      "group": "agents",
+      "worker": "ai",
+      "values": {
+        "type": "tokens",
+        "tokens": [
+          "sweep_reversal",
+          "breakout_retest",
+          "range_fade",
+          "pattern_peaks",
+          "pattern_lines",
+          "pattern_curve",
+          "pattern_bars",
+          "pattern_pole",
+          "pattern_gaps",
+          "pattern_legs",
+          "pattern_event",
+          "pattern_inside",
+          "orb_breakout",
+          "amd_distribution",
+          "amd_distribution_15r"
+        ],
+        "on": [
+          "sweep_reversal",
+          "breakout_retest",
+          "pattern_peaks",
+          "pattern_lines",
+          "pattern_pole",
+          "pattern_gaps",
+          "pattern_legs",
+          "pattern_event"
+        ]
+      },
+      "value": [
+        "sweep_reversal",
+        "breakout_retest",
+        "pattern_peaks",
+        "pattern_lines",
+        "pattern_pole",
+        "pattern_gaps",
+        "pattern_legs",
+        "pattern_event"
+      ],
+      "source": "config",
+      "config_value": [
+        "sweep_reversal",
+        "breakout_retest",
+        "pattern_peaks",
+        "pattern_lines",
+        "pattern_pole",
+        "pattern_gaps",
+        "pattern_legs",
+        "pattern_event"
+      ],
+      "default_value": [],
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
       "key": "MODE_SHADOW_EVIDENCE",
       "label": "Shadow per-mode evidence",
       "description": "MS2: each mode not in force is decided deterministically at every 15m decision, for the mode selector's evidence only; off writes no shadow row and the selector reads live setups alone.",
