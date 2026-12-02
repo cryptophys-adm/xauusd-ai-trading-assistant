@@ -9,7 +9,8 @@
 // R is the stop distance placed at entry (the open intent's r_dist); with it unknown only the ATR term counts (range:
 // with the plan's TP unknown, likewise). A mode that is not one of these four counts as intraday (as the Position
 // Manager's band does). TP2's extension waits for the gate too, and tp2_breakeven's any-profit trigger is gone.
-// At the gate the first lock is break-even plus the spread plus 0.1 x ATR(M5); the key-level SL+ and the ladder's lock
+// At the gate the first lock is break-even after the round-trip costs (SL-D3: spread + commission + slippage, at least
+// the spread) plus 0.1 x ATR(M5); the key-level SL+ and the ladder's lock
 // may go further only after it. TP1 still takes the whole position; the initial stop, cut_loss, take_profit_weakening,
 // the A8 loosening and lock_tp1's meaning after the gate are unchanged.
 //
@@ -34,7 +35,7 @@ export const PROFIT_LOCK_GATE = Object.freeze({
   swing: Object.freeze({ tf: "H1", tf_min: 60, r: 1.0, atr_k: 1.0, atr_tf: "H1" }),
   range: Object.freeze({ tf: "M15", tf_min: 15, tp_share: 0.75, atr_k: 1.0, atr_tf: "M15" })
 });
-/** The first lock at the gate: break-even plus the spread plus this many ATR(M5). */
+/** The first lock at the gate: break-even after the round-trip costs (at least the spread) plus this many ATR(M5). */
 export const GATE_BE_ATR_M5 = 0.1;
 /** The M1 minutes the gate reads back from now at most (src/corpus-oracle.mjs CORPUS_READ_MAX). */
 export const GATE_LOOKBACK_MIN = 1500;
@@ -63,9 +64,72 @@ export function gateAtrM5(signal, sym) {
   return positive(Number(sym?.atr_value)) ? Number(sym.atr_value) / Math.sqrt(3) : 0;
 }
 
-/** Pure: the first lock at the gate, break-even plus the spread plus 0.1 x ATR(M5), on the position's side. */
-export function gateBreakEven({ open, dir, spread = 0, atrM5 = 0, digits = 2 }) {
-  const px = open + dir * ((finite(spread) ? spread : 0) + GATE_BE_ATR_M5 * (finite(atrM5) ? atrM5 : 0));
+/**
+ * SL-D3 (owner 2026-12-02, xauusd#756: "break-even counts the commission and slippage"): the defaults of the round-trip
+ * costs a break-even stop covers, the Omega settings be_commission_per_lot (USD per standard lot of 100 oz, round trip,
+ * whatever the symbol's own lot: a 1-oz lot pays a hundredth of it) and be_slippage_points (points PER SIDE, as the cost
+ * model's xauusd_realistic_v1, src/quant-cost-model.mjs, whose applyExecutionCosts charges it on entry and exit: the
+ * round trip counts it twice).
+ */
+export const BE_COMMISSION_PER_LOT = 7;
+export const BE_SLIPPAGE_POINTS = 8;
+/** The ounces of the standard lot be_commission_per_lot is quoted for. */
+export const BE_COMMISSION_LOT_OZ = 100;
+const CONTRACT_SIZE_DEFAULT = 100;
+
+/**
+ * Pure (SL-D3): the round-trip costs of a position in price units, so a stop at entry ± this is break-even after costs,
+ * never the raw entry: the spread (the symbol's live spread, in price) + the commission + the slippage of both sides
+ * (2 × `slippagePoints` × point; `slippagePoints` is per side). The commission: the position's own (its open deal's, in USD: toUsd converts a cent
+ * account's) × 2 ÷ its lots ÷ the symbol's contract size when the bridge reports it; else `commissionPerLot` (USD per
+ * standard 100-oz lot) ÷ 100 oz. Missing or invalid inputs take the defaults.
+ */
+export function roundTripCostPx({ spread = 0, point = 0.01, contractSize = null, commissionPerLot = BE_COMMISSION_PER_LOT, slippagePoints = BE_SLIPPAGE_POINTS, positionCommission = null, lots = null } = {}) {
+  const sp = positive(spread) ? spread : 0;
+  const cs = positive(contractSize) ? contractSize : CONTRACT_SIZE_DEFAULT;
+  const commission = finite(positionCommission) && positionCommission !== 0 && positive(lots)
+    ? (Math.abs(positionCommission) * 2) / lots / cs
+    : (finite(commissionPerLot) && commissionPerLot >= 0 ? commissionPerLot : BE_COMMISSION_PER_LOT) / BE_COMMISSION_LOT_OZ;
+  const slip = 2 * (finite(slippagePoints) && slippagePoints >= 0 ? slippagePoints : BE_SLIPPAGE_POINTS) * (positive(point) ? point : 0.01);
+  return sp + commission + slip;
+}
+
+/**
+ * Pure: a symbol's and the settings' round-trip costs for one position (`roundTripCostPx` from the live spread). Both
+ * be_commission_per_lot and be_slippage_points at 0 is the owner's way back to the break-even before SL-D3: 0, so every
+ * break-even is the one before it byte for byte (the spread-only locks; the trailing break-even at the raw entry).
+ */
+export function positionCostPx(sym = {}, settings = {}, position = null) {
+  if (settings?.be_commission_per_lot === 0 && settings?.be_slippage_points === 0) return 0;
+  const point = positive(sym?.point) ? sym.point : 0.01;
+  const raw = roundTripCostPx({
+    spread: (finite(sym?.spread_points) ? sym.spread_points : 0) * point, point, contractSize: sym?.contract_size,
+    commissionPerLot: settings?.be_commission_per_lot, slippagePoints: settings?.be_slippage_points,
+    positionCommission: position?.commission ?? null, lots: position?.volume ?? null
+  });
+  return ceilToPoint(raw, point);
+}
+
+/**
+ * Pure (SL-D3, Codex review on #788): `cost` rounded UP to a whole number of `point`s, so a stop at entry ± it covers
+ * every modelled cost after the callers' nearest-tick rounding (0.433 → 0.44, never 0.43). A cost already on a tick
+ * (within 1e-6 of one, float noise) is returned unchanged.
+ */
+export function ceilToPoint(cost, point = 0.01) {
+  if (!finite(cost) || cost <= 0 || !positive(point)) return cost;
+  const ticks = cost / point;
+  if (Math.abs(ticks - Math.round(ticks)) < 1e-6) return cost;
+  const decimals = Math.max(0, Math.min(10, Math.ceil(-Math.log10(point) - 1e-9)));
+  return Number((Math.ceil(ticks) * point).toFixed(decimals));
+}
+
+/**
+ * Pure: the first lock at the gate, on the position's side: break-even after the round-trip costs (SL-D3: `costs`,
+ * roundTripCostPx; without it the spread alone, as before) plus 0.1 x ATR(M5).
+ */
+export function gateBreakEven({ open, dir, spread = 0, atrM5 = 0, digits = 2, costs = null }) {
+  const cost = finite(costs) && costs > 0 ? Math.max(costs, finite(spread) ? spread : 0) : finite(spread) ? spread : 0;
+  const px = open + dir * (cost + GATE_BE_ATR_M5 * (finite(atrM5) ? atrM5 : 0));
   return Number(px.toFixed(Math.max(0, Math.min(10, digits))));
 }
 

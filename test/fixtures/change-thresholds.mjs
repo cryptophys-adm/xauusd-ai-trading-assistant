@@ -58,7 +58,7 @@ export const COUNCILS = Object.freeze([null, { momentum: "weakening", thesis: "w
 export const BIDS = Object.freeze([3886, 3879, 3874, 3866.8]);
 
 /** Pure: the fingerprint's lines for the change thresholds with `changeThresholds` (the setting's value). */
-export function changeLines(changeThresholds = OMEGA_DEFAULTS.change_thresholds) {
+export function changeLines(changeThresholds = OMEGA_DEFAULTS.change_thresholds, { settings = null } = {}) {
   const changes = changeTokens({ change_thresholds: changeThresholds });
   const lines = [];
   const actions = [];
@@ -66,7 +66,7 @@ export function changeLines(changeThresholds = OMEGA_DEFAULTS.change_thresholds)
     const decision = pmDecision(series, { gap: name === "share_gap" });
     for (const mode of ["scalp", "intraday", "swing", "range"]) {
       for (const bid of BIDS) {
-        const f = positionFacts({ position: SELL, sym: symAt(bid), openIntent: intentOf(mode), levels: [], decision, ...(changes.length ? { changes } : {}) });
+        const f = positionFacts({ position: SELL, sym: symAt(bid), openIntent: intentOf(mode), levels: [], decision, ...(changes.length ? { changes } : {}), ...(settings ? { settings } : {}) });
         for (const [ci, c] of COUNCILS.entries()) actions.push([`${name}|${mode}|${bid}|${ci}`, positionAction(f, c)]);
       }
     }
