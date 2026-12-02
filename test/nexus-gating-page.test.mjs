@@ -398,20 +398,31 @@ test("GT13 readOnlyEnv passes only plain config values beside the wrapped DB and
   assert.deepEqual(touched, [], "no other binding was touched");
 });
 
-test("GT14 the Gating smoke waits for this commit's AI Worker deploy (the other workflow) before it reads the route; its retry stays", () => {
+test("GT14 the Gating smoke waits for this commit's AI Worker deploy (the other workflow) by its check-run, read only and bounded; its retry stays", () => {
   const wf = readFileSync(new URL("../.github/workflows/deploy-nexus-dashboard.yml", import.meta.url), "utf8");
   const worker = readFileSync(new URL("../.github/workflows/deploy-worker.yml", import.meta.url), "utf8");
-  const workerName = worker.match(/^name:\s*(.+)$/m)[1].trim();
-  assert.equal(workerName, "Validate and deploy Cloudflare Worker");
-  assert.match(wf, /^permissions:\n  contents: read\n  # [^\n]*\n  actions: read\n/m, "actions: read only, beside contents: read");
+  // The AI Worker workflow's deploy job: its key is the check-run's name.
+  const jobKey = worker.match(/^jobs:\n  ([\w-]+):\n/m)[1];
+  assert.equal(jobKey, "deploy");
+  assert.match(wf, /^permissions:\n  contents: read\n  # [^\n]*\n  checks: read\n  actions: read\n/m, "checks: read and actions: read only, beside contents: read");
   const wait = wf.indexOf("- name: Wait for this commit's AI Worker deploy");
   const smoke = wf.indexOf("- name: Smoke test the Gating view");
   assert.ok(wait > 0 && smoke > wait, "the wait comes right before the Gating smoke");
   const step = wf.slice(wait, smoke);
-  assert.ok(step.includes(`select(.name == "${workerName}")`), "it waits on the AI Worker workflow by its name");
-  assert.match(step, /actions\/runs\?head_sha=\$\{GITHUB_SHA\}/, "this commit's run only");
-  assert.match(step, /GH_TOKEN: \$\{\{ github\.token \}\}/);
+  assert.match(step, /commits\/\$\{GITHUB_SHA\}\/check-runs\?per_page=100/, "the commit's check-runs (actions/runs?head_sha= lists none for a main commit)");
+  assert.doesNotMatch(step.slice(step.indexOf("run: |")), /actions\/runs\?head_sha=/, "the script never lists runs by head_sha");
+  assert.ok(step.includes(`select(.app.slug == "github-actions" and .name == "${jobKey}")`), "the deploy job's check, by its name");
+  assert.ok(step.includes('select(.path == ".github/workflows/deploy-worker.yml")'), "its run is the AI Worker workflow's");
+  // A commit that changes none of deploy-worker.yml's paths deploys no AI Worker: the wait's path rule equals that filter.
+  const paths = [...worker.match(/^    paths:\n((?:      - .+\n)+)/m)[1].matchAll(/- "([^"]+)"/g)].map((m) => m[1]);
+  const rule = new RegExp(step.match(/AI_PATHS='([^']+)'/)[1]);
+  for (const p of paths) {
+    const sample = p.endsWith("/**") ? `${p.slice(0, -3)}/x.mjs` : p;
+    assert.ok(rule.test(sample), `${p} counts as an AI Worker path`);
+  }
+  for (const other of ["workers/xauusd-nexus-dashboard/ui/src/x.ts", "docs/CHANGELOG.md", ".github/workflows/deploy-nexus-dashboard.yml", "scripts/x.mjs"]) assert.ok(!rule.test(other), `${other} is not`);
   assert.match(step, /nothing to wait for"; exit 0/, "a Nexus-only change does not wait");
+  assert.match(step, /grace=30; \[ -z "\$files" \] && grace=12/, "a check that never appears stops the wait (5 min, 2 when the paths are unknown)");
   assert.match(step, /seq 1 90/, "bounded: 90 x 10 s");
   assert.doesNotMatch(step, /exit 1/, "the wait never fails the deploy; the smoke decides");
   assert.match(wf.slice(smoke, smoke + 4000), /for \(let i = 0; i < 30; i\+\+\)/, "the Gating smoke keeps its retry");

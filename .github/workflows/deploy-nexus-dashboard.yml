@@ -13,7 +13,8 @@ on:
 
 permissions:
   contents: read
-  # The Gating smoke's wait reads this commit's AI Worker deploy run (actions: read only).
+  # The Gating smoke's wait reads this commit's check-runs and the AI Worker's run (read only).
+  checks: read
   actions: read
 
 concurrency:
@@ -238,21 +239,37 @@ jobs:
           NODE
 
       - name: Wait for this commit's AI Worker deploy
-        # The Gating view's route lives on the AI Worker, which "Validate and deploy Cloudflare Worker" deploys in its own
-        # workflow, in parallel (no cross-workflow needs). When that workflow runs for this commit, wait (up to 15
-        # minutes) until it completes, so the Gating smoke reads the new Worker (#807's first smoke saw 404 for about two
-        # minutes). No run for this commit (a Nexus-only change): nothing to wait for. Read-only; the smoke keeps its retry.
+        # The Gating view's route lives on the AI Worker, which "Validate and deploy Cloudflare Worker" (deploy-worker.yml,
+        # job "deploy") deploys in its own workflow, in parallel: no cross-workflow needs (#807's first smoke saw 404 for
+        # about two minutes). The lookup is the commit's check-runs (actions/runs?head_sha= lists no runs for a main
+        # commit): a "deploy" check of GitHub Actions whose run is deploy-worker.yml. A commit that changes no path in
+        # deploy-worker.yml's filter deploys no AI Worker: no wait. Otherwise wait until that check completes, up to
+        # 15 minutes, and stop waiting if it has not appeared after 5 (or after 2 when the changed paths are unknown).
+        # Read only; it never fails the deploy: the Gating smoke keeps its retry and decides.
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -u
+          AI_PATHS='^(src/|test/|migrations/)|^(wrangler\.jsonc|package\.json|tsconfig\.json|schema\.sql|\.github/workflows/deploy-worker\.yml)$'
+          files=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}" --jq '.files[].filename' 2>/dev/null) || files=""
+          if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -Eq "$AI_PATHS"; then
+            echo "no AI Worker path changed in ${GITHUB_SHA:0:12}: nothing to wait for"; exit 0
+          fi
+          grace=30; [ -z "$files" ] && grace=12
           for i in $(seq 1 90); do
-            runs=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${GITHUB_SHA}&per_page=50" --jq '[.workflow_runs[] | select(.name == "Validate and deploy Cloudflare Worker")]') || runs='[]'
-            n=$(echo "$runs" | jq 'length')
-            if [ "$n" = "0" ]; then echo "no AI Worker deploy for ${GITHUB_SHA:0:12}: nothing to wait for"; exit 0; fi
-            state=$(echo "$runs" | jq -r '.[0].status + " " + (.[0].conclusion // "")')
-            case "$state" in completed*) echo "AI Worker deploy for ${GITHUB_SHA:0:12}: $state"; exit 0;; esac
-            echo "AI Worker deploy for ${GITHUB_SHA:0:12}: $state (waiting)"
+            found=""
+            ids=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/check-runs?per_page=100" --jq '.check_runs[] | select(.app.slug == "github-actions" and .name == "deploy") | .details_url' 2>/dev/null | sed -n 's#.*/actions/runs/\([0-9][0-9]*\)/.*#\1#p' | sort -u) || ids=""
+            for id in $ids; do
+              r=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${id}" --jq 'select(.path == ".github/workflows/deploy-worker.yml") | .status + " " + (.conclusion // "")' 2>/dev/null) || r=""
+              if [ -n "$r" ]; then found="$r"; break; fi
+            done
+            if [ -n "$found" ]; then
+              case "$found" in completed*) echo "AI Worker deploy for ${GITHUB_SHA:0:12}: $found"; exit 0;; esac
+              echo "AI Worker deploy for ${GITHUB_SHA:0:12}: $found (waiting)"
+            else
+              if [ "$i" -ge "$grace" ]; then echo "no AI Worker deploy check for ${GITHUB_SHA:0:12} after $((grace * 10)) s: not waiting"; exit 0; fi
+              echo "AI Worker deploy check for ${GITHUB_SHA:0:12} not there yet"
+            fi
             sleep 10
           done
           echo "AI Worker deploy still running after 15 minutes: the Gating smoke retries on its own"
