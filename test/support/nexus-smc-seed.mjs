@@ -24,6 +24,7 @@
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { SMC_CHARTS, readSmcStructureView } from "../../src/smc-structure-view.mjs";
+import { ictSetupBars } from "./ict-setup-bars.mjs";
 
 export const NOW = Date.parse("2026-12-02T04:00:00Z");
 export const INTEL_OFF_BODY = { status: "not_found", reason: "intel_views_off" };
@@ -110,11 +111,16 @@ export async function seedSmc() {
   const record = wrap(await readSmcStructureView({ SMC_STRUCTURE_MODE: "record", SIGNAL_CACHE: kvOf(series) }, { now: NOW }));
   const empty = wrap(await readSmcStructureView({ SMC_STRUCTURE_MODE: "record", SIGNAL_CACHE: kvOf({}) }, { now: NOW }));
   const off = wrap(await readSmcStructureView({ SIGNAL_CACHE: kvOf(series) }, { now: NOW }));
-  return { record, empty, off, intelOff: INTEL_OFF_BODY, error: ERROR_BODY };
+  // ICT setup layer (ICT_SETUP_MODE record): the same series with a textbook bullish ICT setup at the end of the 15m chart
+  // (test/support/ict-setup-bars.mjs), so the panel shows a live setup, the other charts their own state.
+  const m15 = SMC_CHARTS[1], last = series[key(m15)].at(-1);
+  const ictSeries = { ...series, [key(m15)]: [...series[key(m15)].slice(0, -60), ...ictSetupBars({ price: last.close, unit: 1, close: last.close_time, stage: "retrace" }).slice(-60)] };
+  const ict = wrap(await readSmcStructureView({ SMC_STRUCTURE_MODE: "record", ICT_SETUP_MODE: "record", SIGNAL_CACHE: kvOf(ictSeries) }, { now: NOW }));
+  return { record, empty, off, ict, intelOff: INTEL_OFF_BODY, error: ERROR_BODY };
 }
 
 /** The fixture files and the seed's answer each one holds. */
-export const FILES = { "smc-record.json": "record", "smc-empty.json": "empty", "smc-off.json": "off", "smc-intel-off.json": "intelOff", "smc-error.json": "error" };
+export const FILES = { "smc-record.json": "record", "smc-empty.json": "empty", "smc-off.json": "off", "smc-ict.json": "ict", "smc-intel-off.json": "intelOff", "smc-error.json": "error" };
 
 // CLI: `node test/support/nexus-smc-seed.mjs --write` rewrites the fixtures from the seed.
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1] && process.argv.includes("--write")) {

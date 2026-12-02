@@ -3,7 +3,7 @@
 // up to 500 with the Toolkit profile, owner 2026-12-02; the chip and its ⓘ say so), and their SMC structure (BOS / CHoCH / CHoCH+, equal highs and lows, premium / equilibrium / discount, order blocks and breakers with
 // their volume share, fair value gaps, sweeps). Read-only: no order line, no execution. The model is lib/smc.ts.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { BarChart3, CandlestickChart, Info, ShieldAlert, Table2, Waypoints } from "lucide-react";
+import { BarChart3, CandlestickChart, Crosshair, Info, ShieldAlert, Table2, Waypoints } from "lucide-react";
 import { Badge, Empty, Panel, PollBody } from "../components/ui";
 import IntelChart, { barsOf, closeText } from "../components/IntelChart";
 import TfTabs from "../components/TfTabs";
@@ -15,8 +15,72 @@ import {
   ALL_LAYERS, OB_COLUMN_W, OB_VOL_NOTE, OB_VOL_PARTIAL_NOTE, SMC_LAYERS, barCloseSec, buildSmcOverlays, lastCloseSec, defaultSmcTf, hasObVol, layerCounts, obVolDistText, obVolPartial, obVolRows,
   readingFacts, smcIntelOff, smcMode, smcProfileNote, smcProfileText, confirmChip, smcReady, smcRows, type ObVolRow, type SmcLayer
 } from "../lib/smc";
+import { ICT_STEPS, ictMode, ictRow, killZoneSpans } from "../lib/ict";
 
 const TONE_TEXT: Record<string, string> = { bull: "text-bull", bear: "text-bear", neutral: "text-neutral", plain: "text-slate-300" };
+const ICT_TFS: ChartTf[] = ["5", "15", "60", "240", "D"];
+
+/**
+ * The ICT panel (src/ict-setup.mjs, ICT_SETUP_MODE not off): the ICT state machine on each chart (sweep → displacement →
+ * MSS → FVG / OTE, invalidated or expired), the active chart's facts in words and ATR, and its kill zones shaded over the
+ * chart's time span. Price-free and read-only: the setup is confirmation and context, its entry model a shadow agent.
+ */
+function IctPanel({ d, activeTf }: { d: any; activeTf: ChartTf }) {
+  const mode = ictMode(d);
+  if (mode === "off") return null;
+  const ict = obj(d?.charts?.[activeTf]?.ict);
+  const row = ictRow(ict);
+  const spans = killZoneSpans(ict);
+  const calibrated = ict?.calibrated === true;
+  const right = (
+    <span className="inline-flex items-center gap-1.5">
+      <Badge tone={mode === "on" ? "ok" : "shadow"}>ICT_SETUP_MODE · {mode}</Badge>
+      {ict && !calibrated ? <Badge tone="plain">Not calibrated · rules set on 15m</Badge> : null}
+    </span>
+  );
+  return (
+    <Panel title={`ICT setup · ${CHART_TF_LABEL[activeTf]}`} icon={<Crosshair className="h-3.5 w-3.5 text-cyan-300" />} right={right}>
+      <div className="flex flex-col gap-3" data-ict-panel={activeTf}>
+        <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-5" role="list" aria-label="ICT state per timeframe">
+          {ICT_TFS.map((tf) => {
+            const r = ictRow(obj(d?.charts?.[tf]?.ict));
+            return (
+              <div key={tf} role="listitem" data-ict-tf={tf} className={`flex min-w-0 flex-col gap-1 rounded-md border px-2 py-1.5 ${tf === activeTf ? "border-cyan-400/40 bg-cyan-400/5" : "border-white/10"}`}>
+                <span className="text-[11px] text-muted">{CHART_TF_LABEL[tf]}</span>
+                <span className={`mono truncate text-[12px] ${r ? TONE_TEXT[r.tone] : "text-muted"}`}>{r ? r.text : "—"}</span>
+                <span className="flex gap-0.5" aria-hidden="true">
+                  {ICT_STEPS.map((s, i) => (
+                    <span key={s.id} className={`h-1 flex-1 rounded-sm ${r && i < r.steps ? (r.terminal ? "bg-slate-500" : r.tone === "bear" ? "bg-bear-fill" : "bg-bull-fill") : "bg-white/10"}`} />
+                  ))}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+        {row ? (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            {row.facts.map((f) => (
+              <div key={f.k} className="flex min-w-0 flex-col gap-0.5">
+                <span className="text-[11px] text-muted">{f.k}</span>
+                <span className="mono text-[12px] leading-normal text-slate-300">{f.v}</span>
+              </div>
+            ))}
+          </div>
+        ) : <Empty when="The ICT reading needs the chart's closed bars.">No ICT reading on this chart</Empty>}
+        <div className="flex flex-col gap-1">
+          <span className="text-[11px] text-muted">Kill zones over this chart (London 02:00-05:00, New York 07:00-10:00 New York time)</span>
+          <div className="relative h-3 w-full overflow-hidden rounded-sm bg-white/5" role="img" aria-label={`${spans.length} kill zones on the ${CHART_TF_LABEL[activeTf]} chart`}>
+            {spans.map((z, i) => (
+              <span key={`${z.id}-${i}`} data-kz={z.id} title={z.label} className={`absolute inset-y-0 ${z.id === "london" ? "bg-sky-400/40" : "bg-amber-400/40"}`} style={{ left: `${(z.left * 100).toFixed(2)}%`, width: `${Math.max(0.3, z.width * 100).toFixed(2)}%` }} />
+            ))}
+          </div>
+          {spans.length === 0 ? <span className="text-[11px] text-muted">{activeTf === "240" || activeTf === "D" ? "Intraday charts only." : "No kill zone in the drawn bars."}</span> : null}
+        </div>
+        <p className="text-[11px] leading-normal text-muted">Confirmation and context only: in record the decision stores the setup and the plan's agreement; in on a conflict is a caution for the council, never a block. Its entry model is the shadow agent ict_sweep_mss, measured and never live.</p>
+      </div>
+    </Panel>
+  );
+}
 
 function Page({ heading, children }: { heading: ReactNode; children: ReactNode }) {
   return <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">{heading}{children}</div>;
@@ -273,6 +337,8 @@ export function StructureView({ d, poll, tf0 }: { d: any; poll?: Poll; tf0?: Cha
           ) : null}
         </div>
       </Panel>
+
+      <IctPanel d={d} activeTf={activeTf} />
 
       <ObVolumePanel rows={obRows} dist={obVolDistText(ch)} tf={CHART_TF_LABEL[activeTf]} closeOf={closeOf} />
 

@@ -234,7 +234,7 @@ test("ORB-12 words only: no three-to-five-digit number in the agent's fits, setu
   for (const text of [orb.fits, orb.label, ...Object.values(orb.variants), p.setup, p.entry_note, p.stop_note]) assert.ok(!/\d{3,5}/.test(text), text);
   for (const first of ["opening-range", "strategy-agents"]) {
     const out = execFileSync(process.execPath, ["--input-type=module", "-e", `const a = await import(${JSON.stringify(new URL(`../src/${first}.mjs`, import.meta.url).href)}); const m = await import(${JSON.stringify(new URL("../src/strategy-agents.mjs", import.meta.url).href)}); console.log(m.AGENT_IDS.length, m.AGENT_IDS.includes("orb_breakout"), typeof a.openingRanges === "function" || typeof a.agentContext === "function");`], { encoding: "utf8" }).trim();
-    assert.equal(out, "16 true true", first);
+    assert.equal(out, "17 true true", first);
   }
 });
 
