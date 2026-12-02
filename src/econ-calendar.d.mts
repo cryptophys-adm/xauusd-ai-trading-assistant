@@ -7,7 +7,10 @@ export function eventRisk(events: unknown[], now?: number, gate?: unknown): { ga
 export function eventCaution(risk: unknown): string | null;
 export function refreshCalendar(env: unknown, options?: { now?: number; fetchImpl?: typeof fetch }): Promise<Record<string, unknown>>;
 export function cachedCalendar(env: unknown): Promise<Record<string, any> | null>;
-export function gatedEvents(env: unknown, options?: { now?: number }): Promise<any[]>;
+export function gatedEvents(env: unknown, options?: { now?: number; fallback?: boolean; readMt5?: (env: any, o: { fromMs: number; toMs: number }) => Promise<any[]> }): Promise<any[]>;
+export function gateCalendar(env: unknown, options?: { now?: number; readMt5?: (env: any, o: { fromMs: number; toMs: number }) => Promise<any[]> }): Promise<{ source: string; events: any[]; fetched_at: string | null }>;
+export function mt5GateEvents(rows: any[], held?: any[]): any[];
+export const MT5_IMPACT: Readonly<Record<number, string>>;
 export function readCalendar(env: unknown, options?: { now?: number }): Promise<Record<string, any>>;
 export const CALENDAR_BACKOFF_KEY: string;
 export const CALENDAR_BACKOFF_MAX_RETRY_AFTER_MS: number;

@@ -527,3 +527,21 @@ test("FB3: feed_bridge_disconnected carries the feed's last ingest refusal (code
   assert.equal((await first(bare)).detail.last_refusal, null);
   for (const a of [mism, never, tried]) assert.doesNotMatch(a.subject + JSON.stringify(a.detail), /feed-server|authorization failed/, "no server name and no terminal error text");
 });
+
+test("MF-3: calendar_stale says when the gate reads the broker's MQL5 calendar meanwhile (gate_source)", async () => {
+  const { calendarIssues } = await import("../src/health-alerts.mjs");
+  const { CALENDAR_KEY } = await import("../src/econ-calendar.mjs");
+  const now = Date.parse("2026-12-07T09:00:00Z");
+  const cache = { [CALENDAR_KEY]: JSON.stringify({ fetched_at: "2026-12-05T20:00:00.000Z", events: [{ title: "x", currency: "USD", impact: "High", time: "2026-11-27T13:30:00.000Z" }] }) };
+  const plain = env({ SIGNAL_CACHE: kv(cache) });
+  const [before] = await calendarIssues(plain, now);
+  assert.equal(before.detail.gate_source, "forexfactory_stale");
+  assert.match(before.subject, /The event-risk gate, the Calendar Agent, the macro room and the official release checks read last week's events\.$/);
+  const e = env({ SIGNAL_CACHE: kv(cache) });
+  e.DB.raw.exec("CREATE TABLE IF NOT EXISTS mt5_calendar (value_id TEXT PRIMARY KEY, title TEXT NOT NULL, time TEXT NOT NULL, currency TEXT NOT NULL, importance INTEGER, actual REAL, forecast REAL, previous REAL, unit TEXT, received_ms INTEGER NOT NULL)");
+  e.DB.raw.prepare("INSERT INTO mt5_calendar VALUES ('1', 'CPI m/m', '2026-12-08T13:30:00.000Z', 'USD', 3, NULL, 0.3, 0.2, '1', 0)").run();
+  const [fb] = await calendarIssues(e, now);
+  assert.equal(fb.kind, "calendar_stale");
+  assert.equal(fb.detail.gate_source, "mt5");
+  assert.match(fb.subject, /The event-risk gate and the council read the broker's MQL5 calendar meanwhile \(importance 3 as High\)/);
+});

@@ -123,3 +123,63 @@ test("FB2 (f): a refused fetch waits (Retry-After, else 15 minutes doubling to a
   assert.equal(calendarCoversWeek(week, Date.parse("2026-12-06T23:30:00Z")), false, "Sunday of the next week: last week's copy");
   assert.equal(calendarCoversWeek(null, Date.parse("2026-12-01T15:00:00Z")), false);
 });
+
+test("MF-1: the gate reads the MQL5 calendar only while the ForexFactory copy holds no event of this week; importance 3 is High", async () => {
+  const { gateCalendar, mt5GateEvents, MT5_IMPACT } = await import("../src/econ-calendar.mjs");
+  assert.deepEqual({ ...MT5_IMPACT }, { 2: "Medium", 3: "High" });
+  const now = Date.parse("2026-12-07T10:00:00Z"); // Monday
+  const lastWeek = { fetched_at: "2026-12-05T20:00:00Z", events: [
+    { title: "Non-Farm Employment Change", currency: "USD", time: "2026-12-04T13:30:00.000Z", impact: "High", forecast: "50K", previous: "40K" },
+    { title: "CPI m/m", currency: "USD", time: "2026-12-03T13:30:00.000Z", impact: "High", forecast: "0.3%", previous: "0.2%" }
+  ] };
+  const thisWeek = { fetched_at: "2026-12-07T06:00:00Z", events: [{ title: "ISM Services PMI", currency: "USD", time: "2026-12-07T15:00:00.000Z", impact: "High", forecast: "52", previous: "51" }] };
+  const rows = [
+    { title: "CPI m/m", time: "2026-12-07T13:30:00.000Z", currency: "USD", importance: 3, actual: null, forecast: 0.3, previous: 0.2 },
+    { title: "Core CPI m/m", time: "2026-12-07T13:30:00.000Z", currency: "USD", importance: 3, forecast: 0.3 },
+    { title: "Wholesale Inventories m/m", time: "2026-12-07T15:00:00.000Z", currency: "USD", importance: 2 },
+    { title: "Fed Chair Powell Speech", time: "2026-12-08T18:00:00.000Z", currency: "USD", importance: 3 },
+    { title: "Low Thing", time: "2026-12-07T16:00:00.000Z", currency: "USD", importance: 1 },
+    { title: "Bad Time", time: "not a time", currency: "USD", importance: 3 }
+  ];
+  let reads = 0;
+  const readMt5 = async (_env, { fromMs, toMs }) => { reads += 1; assert.ok(fromMs <= now - 2 * 86_400_000 && toMs >= now + 2 * 86_400_000); return rows; };
+  const envOf = (cal, extra = {}) => { const store = new Map(cal ? [[CALENDAR_KEY, JSON.stringify(cal)]] : []); return { SIGNAL_CACHE: { async get(k) { return store.get(k) ?? null; } }, ...extra }; };
+
+  // ForexFactory covers the week: it is the gate, the MQL5 calendar is not read.
+  const ff = await gateCalendar(envOf(thisWeek), { now, readMt5 });
+  assert.deepEqual([ff.source, ff.events.length, reads], ["forexfactory", 1, 0]);
+
+  // Last week's copy: the MQL5 events, High and Medium by importance, the CG1 twin's title for the same series (CPI m/m),
+  // never Core CPI onto CPI; no value carried over.
+  const fb = await gateCalendar(envOf(lastWeek), { now, readMt5 });
+  assert.equal(fb.source, "mt5");
+  assert.deepEqual(fb.events.map((e) => [e.title, e.impact]), [["Core CPI m/m", "High"], ["CPI m/m", "High"], ["Wholesale Inventories m/m", "Medium"], ["Fed Chair Powell Speech", "High"]]);
+  assert.ok(fb.events.every((e) => e.forecast === null && e.previous === null && e.source === "mt5" && e.currency === "USD"));
+  // The gate's events: High only, within two days; the strategy's caution and the Risk Desk read them.
+  const gated = await gatedEvents(envOf(lastWeek), { now, readMt5 });
+  assert.deepEqual(gated.map((e) => e.title), ["Core CPI m/m", "CPI m/m", "Fed Chair Powell Speech"]);
+  assert.equal(eventRisk(gated, Date.parse("2026-12-07T13:00:00Z")).active.length, 2, "CPI in its window");
+  // { fallback: false } reads ForexFactory only (the release checks and the value alerts).
+  assert.deepEqual((await gatedEvents(envOf(lastWeek), { now, fallback: false, readMt5 })).length, 0);
+
+  // No copy at all: MQL5 still serves. The switch off, or no MQL5 event: as before (the old copy, or nothing).
+  assert.equal((await gateCalendar(envOf(null), { now, readMt5 })).source, "mt5");
+  const off = await gateCalendar(envOf(lastWeek, { CALENDAR_MT5_FALLBACK: "off" }), { now, readMt5 });
+  assert.deepEqual([off.source, off.events.length], ["forexfactory_stale", 2]);
+  assert.deepEqual((await gateCalendar(envOf(lastWeek), { now, readMt5: async () => [] })).source, "forexfactory_stale");
+  assert.deepEqual((await gateCalendar(envOf(null), { now, readMt5: async () => { throw new Error("d1 down"); } })), { source: "none", events: [], fetched_at: null });
+  // Pure mapping: a non-USD or unrated row is dropped.
+  assert.deepEqual(mt5GateEvents([{ title: "X", time: "2026-12-07T10:00:00Z", currency: "EUR", importance: 3 }, { title: "Y", time: "2026-12-07T10:00:00Z", importance: null }]), []);
+});
+
+test("MF-2: /api/calendar's risk and gate_source follow the gate; the list stays ForexFactory's", async () => {
+  const now = Date.parse("2026-12-07T13:00:00Z");
+  const store = new Map([[CALENDAR_KEY, JSON.stringify({ fetched_at: "2026-12-05T20:00:00Z", events: [{ title: "CPI m/m", currency: "USD", time: "2026-12-03T13:30:00.000Z", impact: "High" }] })]]);
+  const rows = [{ title: "CPI m/m", time: "2026-12-07T13:30:00.000Z", currency: "USD", importance: 3 }];
+  const db = { prepare(sql) { return { bind() { return this; }, async run() { return {}; }, async all() { return { results: /mt5_calendar/.test(sql) ? rows.map((r) => ({ value_id: "1", ...r })) : [] }; }, async first() { return null; } }; } };
+  const view = await readCalendar({ SIGNAL_CACHE: { async get(k) { return store.get(k) ?? null; } }, DB: db }, { now });
+  assert.equal(view.gate_source, "mt5");
+  assert.deepEqual(view.risk.active.map((e) => e.title), ["CPI m/m"]);
+  assert.equal(view.events.length, 1);
+  assert.equal(view.events[0].time, "2026-12-03T13:30:00.000Z", "the list is the ForexFactory copy");
+});

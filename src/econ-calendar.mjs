@@ -5,7 +5,8 @@
 // Risk Desk of the timeframe rooms. It never forces WAIT and never places anything.
 
 import { calendarOutlook, projectEvent, matchRelease, ruleOf } from "./calendar-agent.mjs";
-import { calendarIntel, calendarSource } from "./econ-releases.mjs";
+import { calendarIntel, calendarSource, titlesAgree, periodOf } from "./econ-releases.mjs";
+import { readMt5Calendar } from "./corpus-oracle.mjs";
 import { knownGap } from "./official-releases.mjs";
 
 export const CALENDAR_URL = "https://nfs.faireconomy.media/ff_calendar_thisweek.json";
@@ -119,16 +120,67 @@ export async function cachedCalendar(env) {
   try { return JSON.parse((await env?.SIGNAL_CACHE?.get?.(CALENDAR_KEY)) || "null"); } catch { return null; }
 }
 
-/** The gated events around now (for the strategy inputs and the Risk Desk): two days back and ahead. */
-export async function gatedEvents(env, { now = Date.now() } = {}) {
+/**
+ * MQL5 fallback for the gate (owner 2026-12-02, "my decision sesuai rekomendasimu", #753/#756): while the ForexFactory
+ * copy holds no event of the current week (calendarCoversWeek false: the weekly rollover failed, or no copy), the gate
+ * reads the broker terminal's MQL5 calendar (D1 mt5_calendar, the bridge's sync; the EA sends USD events of moderate and
+ * high importance, 7 days back and 2 ahead, times in UTC). MQL5 importance 3 is High, 2 Medium. ForexFactory stays primary
+ * otherwise. The CG1 title rules (titlesAgree and periodOf, the calendar guard's 10 matched / 0 wrong) give an MQL5 event
+ * the ForexFactory title of the same series when the held copy has one, so the Calendar Agent's rules read it alike; no
+ * value is carried over (the MQL5 scale differs: Housing Starts 1.309 for 1309000), so forecast and previous stay null.
+ * `CALENDAR_MT5_FALLBACK` "off" turns it off (unset: on).
+ */
+export const MT5_IMPACT = Object.freeze({ 3: "High", 2: "Medium" });
+const DAY_MS = 86_400_000;
+export function mt5GateEvents(rows, held = []) {
+  const ff = (held || []).filter((e) => e?.currency === "USD" && typeof e.title === "string");
+  const out = [];
+  for (const r of rows || []) {
+    const t = Date.parse(r?.time), impact = MT5_IMPACT[Number(r?.importance)];
+    if (!Number.isFinite(t) || !impact || String(r?.currency || "USD").toUpperCase() !== "USD" || !str(r?.title)) continue;
+    const title = str(r.title);
+    const twin = ff.find((e) => titlesAgree(title, e.title) && periodOf(title) === periodOf(e.title));
+    out.push({ title: twin ? twin.title : title, currency: "USD", time: new Date(t).toISOString(), impact, forecast: null, previous: null, source: "mt5", ...(twin && twin.title !== title ? { mt5_title: title } : {}) });
+  }
+  return out.sort((a, b) => a.time.localeCompare(b.time) || a.title.localeCompare(b.title));
+}
+const mt5FallbackOn = (env) => String(env?.CALENDAR_MT5_FALLBACK ?? "on").trim().toLowerCase() !== "off";
+
+/**
+ * The calendar the gate reads: { source, events, fetched_at }. "forexfactory" while the copy covers the week; "mt5" when it
+ * does not and the MQL5 calendar has events around now (two days back to three ahead); otherwise "forexfactory_stale" (the
+ * old copy, as before) or "none". Never throws.
+ */
+export async function gateCalendar(env, { now = Date.now(), readMt5 = readMt5Calendar } = {}) {
   const cal = await cachedCalendar(env);
-  return (cal?.events || []).filter((e) => gated(e) && Math.abs(Date.parse(e.time) - now) <= 2 * 86_400_000);
+  const fetched_at = cal?.fetched_at ?? null;
+  if (calendarCoversWeek(cal, now)) return { source: "forexfactory", events: cal.events || [], fetched_at };
+  if (mt5FallbackOn(env)) {
+    let rows = [];
+    try { rows = await readMt5(env, { fromMs: now - 2 * DAY_MS, toMs: now + 3 * DAY_MS }); } catch { rows = []; }
+    const events = mt5GateEvents(rows, cal?.events);
+    if (events.length) return { source: "mt5", events, fetched_at };
+  }
+  return { source: cal ? "forexfactory_stale" : "none", events: cal?.events || [], fetched_at };
+}
+
+/**
+ * The gated events around now (for the strategy inputs, Omega, the EA signal, the Position Manager and the Risk Desk): two
+ * days back and ahead, from gateCalendar (the MQL5 fallback included). `{ fallback: false }` reads the ForexFactory copy
+ * only (the official release checks and the calendar value alerts, keyed on ForexFactory's titles).
+ */
+export async function gatedEvents(env, { now = Date.now(), fallback = true, readMt5 } = {}) {
+  const events = fallback ? (await gateCalendar(env, { now, ...(readMt5 ? { readMt5 } : {}) })).events : ((await cachedCalendar(env))?.events || []);
+  return events.filter((e) => gated(e) && Math.abs(Date.parse(e.time) - now) <= 2 * DAY_MS);
 }
 
 /** GET /api/calendar: the week's events, the gate and the risk now. */
 export async function readCalendar(env, { now = Date.now() } = {}) {
   const cal = await cachedCalendar(env);
   const events = cal?.events || [];
+  // The gate's own events (the MQL5 fallback while the ForexFactory copy does not cover the week).
+  let gate = null;
+  try { gate = await gateCalendar(env, { now }); } catch { gate = null; }
   // The released values, surprises and learned horizons (src/econ-releases.mjs, owner 2026-11-10).
   let intel = null;
   try { intel = await calendarIntel(env, { now }); } catch { intel = null; }
@@ -136,7 +188,7 @@ export async function readCalendar(env, { now = Date.now() } = {}) {
   return {
     version: CALENDAR_VERSION, source: calendarSource(env) === "mt5" ? "ForexFactory weekly export; released values from the broker terminal's MQL5 calendar" : "ForexFactory weekly export; released values from TradingView's economic calendar", actual_source: calendarSource(env), fetched_at: cal?.fetched_at ?? null,
     events: events.map((e) => { const p = projectEvent(e, now, { release: matchRelease(e, intel?.releases), stat: intel?.stats?.[ruleOf(e.title).kind] ?? null }); return p ? { ...e, projection: p } : e; }),
-    risk: eventRisk(events, now), outlook: calendarOutlook(events, now, { intel }),
+    gate_source: gate?.source ?? "none", risk: eventRisk(gate?.events ?? events, now), outlook: calendarOutlook(events, now, { intel }),
     // TV-exit #9: the week's high-impact USD events no free official source carries (their value may not come).
     no_free_source: [...new Set(events.filter((e) => e.currency === "USD" && e.impact === "High" && knownGap(e.title)).map((e) => e.title))],
     releases: intel ? { history: intel.history ?? null, horizons: intel.stats ?? {} } : null

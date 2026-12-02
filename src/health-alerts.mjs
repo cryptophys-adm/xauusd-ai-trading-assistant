@@ -25,7 +25,7 @@ import { auditNotifyIssue } from "./change-notify.mjs";
 import { goldCheckOf, goldSymbolText } from "./gold-symbol.mjs";
 import { goldPausedMsBetween } from "./market-hours.mjs";
 import { readFallbackCause, fallbackSourceLabel, fallbackLastBar } from "./feed.mjs";
-import { gatedEvents, cachedCalendar, calendarBackoff, calendarCoversWeek } from "./econ-calendar.mjs";
+import { gatedEvents, cachedCalendar, calendarBackoff, calendarCoversWeek, gateCalendar } from "./econ-calendar.mjs";
 import { knownGap, officialFor } from "./official-releases.mjs";
 import { titlesAgree } from "./econ-releases.mjs";
 import { US10Y_DAILY_KEY, US10Y_TOLERANCE_PP, us10yFresh } from "./us10y-daily.mjs";
@@ -318,12 +318,17 @@ export async function calendarIssues(env, now = Date.now()) {
   const last = Number.isFinite(fetched) ? whenUtc(fetched, now) : null;
   const detail = { last_success: Number.isFinite(fetched) ? iso(fetched) : null, failures: Number(b?.failures) > 0 ? Number(b.failures) : 0, last_error: typeof b?.last_error === "string" ? b.last_error.replace(/[^\w.-]/g, "").slice(0, 24) : null, next_try: typeof b?.until === "string" ? b.until : null };
   if (!calendarCoversWeek(cal, now)) {
+    // The MQL5 fallback (owner 2026-12-02): the gate reads the broker's calendar meanwhile, when it has events.
+    let gateSource = null;
+    try { gateSource = (await gateCalendar(env, { now })).source; } catch { gateSource = null; }
+    const mt5 = gateSource === "mt5";
+    const readers = mt5 ? "The event-risk gate and the council read the broker's MQL5 calendar meanwhile (importance 3 as High); the Calendar Agent's other readers, the macro room and the official release checks" : "The event-risk gate, the Calendar Agent, the macro room and the official release checks";
     return [{
       key: "calendar_stale", kind: "calendar_stale",
       subject: cal
-        ? `Economic calendar stale: the ForexFactory weekly export holds no event of this week (last fetched ${last ?? "at an unknown time"}). The event-risk gate, the Calendar Agent, the macro room and the official release checks read last week's events.`
-        : "Economic calendar missing: no copy of the ForexFactory weekly export is stored. The event-risk gate, the Calendar Agent, the macro room and the official release checks see no event.",
-      detail: { ...detail, covers_week: false }
+        ? `Economic calendar stale: the ForexFactory weekly export holds no event of this week (last fetched ${last ?? "at an unknown time"}). ${readers} read last week's events.`
+        : `Economic calendar missing: no copy of the ForexFactory weekly export is stored. ${readers} see no event.`,
+      detail: { ...detail, covers_week: false, gate_source: gateSource }
     }];
   }
   const tradingAge = Number.isFinite(fetched) ? Math.max(0, now - fetched - goldPausedMsBetween(fetched, now)) : Infinity;
@@ -590,7 +595,7 @@ export async function detectHealthIssues(env, now = Date.now()) {
   // 10e. FB2 (f): the ForexFactory calendar's copy last week's (fault), or its refresh failing for over 12 hours (late).
   try { out.push(...await calendarIssues(env, now)); } catch { /* never fatal */ }
   try {
-    out.push(...await calendarValueIssues(env, await gatedEvents(env, { now }), now));
+    out.push(...await calendarValueIssues(env, await gatedEvents(env, { now, fallback: false }), now));
     out.push(...await calendarMismatchIssues(env, now));
   } catch { /* never fatal */ }
 
