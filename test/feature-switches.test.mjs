@@ -30,6 +30,7 @@ import { freshPatternModeOf } from "../src/fresh-pattern.mjs";
 import { amdMode } from "../src/amd-analyzer.mjs";
 import { smcStructureMode } from "../src/smc-structure.mjs";
 import { smcConfirmMode } from "../src/smc-confirm.mjs";
+import { smcZoneAheadMode } from "../src/smc-zone-ahead.mjs";
 import { amdManipulationGuardMode, amdCorroborationMode } from "../src/amd-guard.mjs";
 import { harmonicPatternsMode } from "../src/harmonic-patterns.mjs";
 import { councilConfRetryMode } from "../src/council-conf-retry.mjs";
@@ -176,6 +177,7 @@ const ACCESSOR = {
   AMD_CORROBORATION_MODE: (env) => amdCorroborationMode(env),
   SMC_STRUCTURE_MODE: (env) => smcStructureMode(env),
   SMC_CONFIRM_MODE: (env) => smcConfirmMode(env),
+  SMC_ZONE_AHEAD_MODE: (env) => smcZoneAheadMode(env),
   SL_LIQUIDITY_BUFFER_MODE: (env) => slLiquidityBufferMode(env),
   LIMIT_FIRST_DISCIPLINE_MODE: (env) => limitFirstDisciplineMode(env),
   SCALP_HORIZON_WEIGHTS_MODE: (env) => scalpHorizonWeightsMode(env),

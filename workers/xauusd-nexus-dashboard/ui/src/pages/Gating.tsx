@@ -11,7 +11,7 @@ import { gmt7ClockOf, utcClockOf } from "../lib/entryZone";
 import {
   AMD_IDS, CONTROL_HINT, CONTROL_ROUTES, ERA_WARNING, EV_WARNING, GATE_IDS, GUARD_IDS, MODE_LIST, NODE_BY_ID, OWNER_ONLY, QUORUM_PROMPT_MISMATCH, STAGES, STATE_TONE, STATE_WORD,
   WHERE_HINT, WHERE_TEXT, clockPair, directional, eaLine, eaSide, edgeOf, freshOf, leanTone, omegaSetting, omegaValueError, overallOf, pct, resultOf, sendChange,
-  signedText, strategyLine, weightText, witnessNodeId, witnessesOf,
+  signedText, smcRecordLines, strategyLine, weightText, witnessNodeId, witnessesOf,
   type Change, type Control, type EdgeState, type NodeDef, type OwnerResult, type Result, type Setting, type StageId, type State, type Witness
 } from "../lib/gating";
 
@@ -305,7 +305,7 @@ const COLS = { W: { x: 0, w: 252 }, G1: { x: 330, w: 296 }, G2: { x: 660, w: 296
 type Col = keyof typeof COLS;
 const COL_GAP: Record<Col, number> = { W: 6, G1: 16, G2: 16, D: 22, X: 14, F: 60 };
 const COL_OF: Record<string, Col> = {
-  market_open: "G1", fresh: "G1", quorum: "G1", no_veto: "G1", levels: "G2", reward: "G2", zone_ahead: "G2", room: "G2", room_liquidity: "G2", amd_guard: "G2", amd_corroboration: "G2",
+  market_open: "G1", fresh: "G1", quorum: "G1", no_veto: "G1", levels: "G2", reward: "G2", zone_ahead: "G2", smc_zone_ahead: "G2", room: "G2", room_liquidity: "G2", amd_guard: "G2", amd_corroboration: "G2",
   allowed: "D", council: "D", confidence: "D", stance: "D", smc_confirm: "D",
   entry_trigger: "X", grid_adapt: "X", range_mode: "X", cell_gate: "X", arm_gate: "X", final: "F", omega: "F"
 };
@@ -431,6 +431,22 @@ function LatestSection({ def, g, unread }: { def: NodeDef; g: any; unread: boole
       {r.one ? <ResultRow state={r.one.state} label={r.label} detail={r.one.detail} unread={unread} />
         : <><ResultRow state={r.long?.state ?? "unread"} side="long" detail={r.long?.detail ?? ""} unread={unread} /><ResultRow state={r.short?.state ?? "unread"} side="short" detail={r.short?.detail ?? ""} unread={unread} /></>}
       {def.id === "quorum" && !unread ? <QuorumExtra g={g} /> : null}
+    </PanelSection>
+  );
+}
+
+/** PR-RFC2b-SMC: the SMC order-block zone_ahead record (the latest trade's verdict and the 7-day tally). No price. */
+export function SmcRecordSection({ g, unread }: { g: any; unread: boolean }) {
+  const r = smcRecordLines(g);
+  return (
+    <PanelSection title={<>What it decided or would have <Hint text="decision.smc_zone_ahead (src/smc-zone-ahead.mjs): under record the check is computed and recorded only; the stance, trade, EA signal and Omega are as off." /></>} right={r.mode ? <Chip tone={r.mode === "on" ? "ok" : r.mode === "record" ? "shadow" : "off"} className={SMALL_CHIP}>{r.mode}</Chip> : null}>
+      {unread || (!r.latest && !r.tally) ? <p className="text-[12px] text-fg-2">No record read: SMC_ZONE_AHEAD_MODE off, or the latest decision predates it.</p> : (
+        <div className="flex flex-col gap-1.5 text-[12px] text-fg-2">
+          {r.latest ? <p>Latest decision: <span className="text-fg">{r.latest}</span></p> : null}
+          {r.trade ? <p>Its trade: <span className="text-fg">{r.trade}</span></p> : null}
+          {r.tally ? <p className="mono text-[11px]">{r.tally}</p> : null}
+        </div>
+      )}
     </PanelSection>
   );
 }
@@ -765,6 +781,7 @@ function SidePanel({ sel, g, mode, canControl, unread, initial, onClose, onSaved
               <PanelSection title="Rule"><p className="text-[13px] leading-relaxed text-fg">{def!.full}</p></PanelSection>
               {def!.modes ? <ModesTable def={def!} g={g} mode={mode} /> : null}
               <LatestSection def={def!} g={g} unread={unread} />
+              {def!.id === "smc_zone_ahead" ? <SmcRecordSection g={g} unread={unread} /> : null}
               <SettingsSection def={def!} g={g} canControl={canControl} unread={unread} initial={initial} onSaved={onSaved} fetchImpl={fetchImpl} />
               <PanelSection title="Source"><div className="mono rounded-lg border border-white/5 bg-black/20 px-3 py-2 text-[12px] text-fg-2">{def!.source}</div></PanelSection>
             </>

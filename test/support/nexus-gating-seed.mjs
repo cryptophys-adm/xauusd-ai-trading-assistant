@@ -21,9 +21,10 @@
 // to what it reads, regenerate them: node test/support/nexus-gating-seed.mjs --write
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { assess, buildDecisionRecord, decisionKeyFor, DECISION_LATEST_KEY, ensureDecisionSchema, resetDecisionSchemaCacheForTests, modeThresholds } from "../../src/decision-engine.mjs";
+import { assess, buildDecisionRecord, decisionKeyFor, DECISION_LATEST_KEY, DECISION_SCHEMA_SQL, ensureDecisionSchema, resetDecisionSchemaCacheForTests, modeThresholds } from "../../src/decision-engine.mjs";
 import { executionGatingStamp } from "../../src/execution-gating.mjs";
 import { orbRegimeStamp } from "../../src/orb-regime-router.mjs";
+import { smcObZones } from "../../src/smc-zone-ahead.mjs";
 import { readGatingView } from "../../src/gating-view.mjs";
 import { resetFeatureSwitchMemoForTests } from "../../src/feature-switch-store.mjs";
 import { readSettings, resetOmegaBrokerSchemaForTests } from "../../src/omega-broker.mjs";
@@ -47,12 +48,24 @@ export const OPEN_ZONES = Object.freeze([zone(3995, 3998, "1H swing low"), zone(
 /** Squeezed: the nearest key zones below and above price 0.7 times the 1H average range apart. */
 export const TIGHT_ZONES = Object.freeze([zone(3990, 3997, "1H swing low"), zone(4004, 4010, "15m swing high"), zone(3960, 3962, "4H pivot S1"), zone(4040, 4042, "1H swing high"), zone(4060, 4062, "Daily R1")]);
 
+/**
+ * PR-RFC2b-SMC (SMC_ZONE_AHEAD_MODE "record", wrangler.jsonc's): the strategy's SMC OBs, as smcObInputs gives them: a 1H
+ * swing Supply OB 0.4 ATR over price (sell-side dominance 0.7: buy_pct 0.3) and a weak 15m internal Demand OB
+ * under it. The decisions then record what the check would have decided (decision.smc_zone_ahead); nothing else changes.
+ */
+export const SMC_OB = Object.freeze({
+  mode: "record", atr_h1: 10, trend: 0.4, levels: 4, charts: { "15m": 500, "1H": 500, "4H": 500, daily: 500 },
+  zones: smcObZones({
+    "60": { order_blocks: [{ state: "active", side: "supply", tier: "swing", top: 4010, bottom: 4004, mitigation_pct: 0.2, buy_pct: 0.3, vol_total: 4200, origin_time: Date.parse("2026-12-02T03:00:00Z") }] },
+    "15": { order_blocks: [{ state: "active", side: "demand", tier: "internal", top: 3992, bottom: 3989, mitigation_pct: 0.5, buy_pct: null, vol_total: null, origin_time: Date.parse("2026-12-02T06:30:00Z") }] }
+  })
+});
 const room = (key, lean, action) => ({ key, label: key, role: key, available: true, lean, action, confidence: 0.6, summary: `${key} reads the chart.`, at: CLOSE, stale: false });
 /** The engine's inputs: four rooms and Macro lean bullish, News Daily bearish; the strategy engine's long setup at price. */
 export function loadedOf(zones) {
   return {
     inputs: { calendar: { events: [] }, m15Bars: [] },
-    strategy: { decision: "BUY", state: "SETUP_READY", direction: "LONG", confidence: 0.6, alignment: 0.5, headline: "The long setup is ready.", price: 4000, atr_h1: 10, key_levels: { zones: zones.map((z) => ({ ...z })) }, plan: { at_level: true } },
+    strategy: { decision: "BUY", state: "SETUP_READY", direction: "LONG", confidence: 0.6, alignment: 0.5, headline: "The long setup is ready.", price: 4000, atr_h1: 10, key_levels: { zones: zones.map((z) => ({ ...z })) }, plan: { at_level: true }, smc_ob: SMC_OB },
     global: { timeframes: [room("D1", 0.5, "BUY"), room("H4", 0.4, "BUY"), room("H1", 0.3, "BUY"), room("M15", 0.35, "BUY"), room("NEWS", -0.2, "SELL"), room("MACRO", 0.1, "WAIT")] },
     correlations: null, regime: "normal-trending"
   };
@@ -99,14 +112,21 @@ export function storePlan(env, detail, ms = NOW - 60_000) {
 /** The trigger's sentence the signal awaits (src/ea-signal.mjs entryTriggerFor, a market BUY with no 5m confirmation). */
 export const TRIGGER_NOTE = "waiting for a verified 5m (or 15m) Prophet buy confirmation";
 
+/**
+ * The decision where the engine stores it: KV decision-engine:latest and (PR-RFC2b-SMC) its engine_decisions row, which
+ * the page's 7-day smc_zone_ahead tally and the AMD rows' metrics read (one SELECT each).
+ */
+export async function storeDecision(env, decision) {
+  await env.SIGNAL_CACHE.put(DECISION_LATEST_KEY, JSON.stringify(decision));
+  for (const sql of DECISION_SCHEMA_SQL) env.DB.raw.prepare(sql).run();
+  env.DB.raw.prepare("INSERT INTO engine_decisions (decision_key, bar_close, decided_at, stance, confidence, source, decision_json) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .run(decision.decision_key, decision.bar_close, decision.decided_at, decision.stance, decision.confidence ?? null, decision.source, JSON.stringify(decision));
+}
+
 /** The route's body for one stored decision (or none) and Omega's stored plan (or none). */
 export async function bodyFor(decision, plan = null) {
   const env = await freshEnv();
-  if (decision) {
-    await env.SIGNAL_CACHE.put(DECISION_LATEST_KEY, JSON.stringify(decision));
-    // Stored in D1 too, as the engine stores it: the RFC2c part lists the latest decisions' execution_gating from there.
-    env.DB.raw.prepare("INSERT INTO engine_decisions (decision_key, bar_close, decided_at, stance, confidence, source, decision_json) VALUES (?, ?, ?, ?, ?, ?, ?)").run(decision.decision_key, decision.bar_close, decision.decided_at, decision.stance, decision.confidence ?? null, decision.source, JSON.stringify(decision));
-  }
+  if (decision) await storeDecision(env, decision);
   if (plan) storePlan(env, plan);
   return { status: "ok", ...(await readGatingView(env, { now: NOW })) };
 }

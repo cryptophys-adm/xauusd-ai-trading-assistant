@@ -92,6 +92,13 @@ export const FEATURE_SWITCHES = Object.freeze([
     read: (raw) => { const v = s(isSet(raw) ? raw : "trend"); return ["trend", "all", "record", "off"].includes(v) ? v : "trend"; }
   }),
   entry({
+    // PR-RFC2b-SMC (the 2026-12-02 16:45Z incident; src/smc-zone-ahead.mjs smcZoneAheadMode). Its own check, never held by
+    // the zone-priority breaker (not in ZONE_HOLDABLE), and no rule_version token: the breaker's holds are untouched.
+    key: "SMC_ZONE_AHEAD_MODE", label: "SMC order-block zone-ahead", group: "zones",
+    description: "PR-RFC2b-SMC: the active SMC Demand and Supply order blocks (the Structure view's analysis of the 15m, 1H, 4H and daily bars), quality-weighted by mitigation, tier and buy/sell volume dominance. on: no trade right in front of a strong opposing OB inside max(1R, 0.75 ATR(1H)) (no trend exemption; the smc_zone_ahead check and the trade itself), and the OBs join the key levels in the order block family. record writes what it would decide on each decision (decision.smc_zone_ahead) with the key levels, stance, trade, EA signal and Omega as off. off computes nothing. Never an entry level.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
+  }),
+  entry({
     key: "KEY_LEVEL_ZONE_TYPES", label: "Typed key-level zones", group: "zones", emergency_stop: true, restarts_mode_evidence: true,
     description: "Z0: demand/supply type, strength and freshness on the Key Level Agent's zones; off removes every typed field, and every zone rule then behaves as before.",
     values: ["on", "off"], default_value: "on", config_value: "on", read: onUnlessOff
