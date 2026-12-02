@@ -108,6 +108,7 @@
       "be_commission_per_lot": 7,
       "be_slippage_points": 8,
       "min_entry_rrr": null,
+      "min_entry_rrr_by_mode": null,
       "tight_stop_max_lot_factor": 1.5,
       "adaptive_volatility": true,
       "sor_mode": "auto_failover",

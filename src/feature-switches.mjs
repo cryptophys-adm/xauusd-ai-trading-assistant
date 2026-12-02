@@ -187,6 +187,24 @@ export const FEATURE_SWITCHES = Object.freeze([
     description: "Rule D1: a decision is taken only after the 5m chart prints a BOS or CHoCH in its direction within 3 closed 5m bars of its 15m close. record writes the confirmation status on each decision with no behaviour change; on holds the decision's side until it confirms and makes it WAIT when it does not (or when the 5m series cannot be read); off computes nothing.",
     values: ["on", "record", "off"], default_value: "off", config_value: null, read: (raw) => { const v = s(raw); return ["on", "record", "off"].includes(v) ? v : "off"; }
   }),
+  // ---- RFC2c (owner-approved 2026-12-02 via the orchestrator; src/execution-gating.mjs): "record" by default, no wrangler
+  // value; record stores the outcome on the decision (execution_gating, price-free) and changes no stance, trade, EA
+  // signal or Omega plan. Not era switches: Omega's code and the v4 replay never read them (each decision's trade is).
+  entry({
+    key: "SL_LIQUIDITY_BUFFER_MODE", label: "Stop beyond liquidity pools (RFC2c)", group: "plans",
+    description: "A plan's stop less than 0.5 ATR(1H) inside an open liquidity pool (shorts: 1H equal highs, the previous day high, the 1H value area high; longs: 1H equal lows, the previous day low, the 1H value area low) moves beyond the pool plus 0.1 ATR(1H) and its RRR is recomputed; the reward guardrail and Omega's min entry RRR then pass or block it. record stores the would-be move and RRR on each decision only; off computes nothing.",
+    values: ["on", "record", "off"], default_value: "record", config_value: null, read: (raw) => { const v = s(isSet(raw) ? raw : "record"); return v === "on" || v === "off" ? v : "record"; }
+  }),
+  entry({
+    key: "LIMIT_FIRST_DISCIPLINE_MODE", label: "Limit-first discipline (RFC2c)", group: "plans",
+    description: "With Omega's limit_first on and the entry zone at edge, a council market entry taken mid-range (the side's edge key zone more than 0.25 ATR(1H) away and untested by the last four 15m bars) becomes a limit that Omega rests at the zone's edge, unless it is a clear breakout with the trend (a fresh 15m pattern breakout, a waived room breakout, or the last 15m close through a key zone with the D1/4H trend). record stores what it would do; off computes nothing.",
+    values: ["on", "record", "off"], default_value: "record", config_value: null, read: (raw) => { const v = s(isSet(raw) ? raw : "record"); return v === "on" || v === "off" ? v : "record"; }
+  }),
+  entry({
+    key: "SCALP_HORIZON_WEIGHTS_MODE", label: "Scalp horizon weights (RFC2c)", group: "agents",
+    description: "In scalp mode the Daily room's witness weight never exceeds the 15m room's (the excess is dropped and the quorum renormalises). record stores the capped weights and the quorum they would give, and whether either side's quorum check would change; off computes nothing.",
+    values: ["on", "record", "off"], default_value: "record", config_value: null, read: (raw) => { const v = s(isSet(raw) ? raw : "record"); return v === "on" || v === "off" ? v : "record"; }
+  }),
   entry({
     // B5 (src/pm-line-breaker.mjs): the hand switch of the Position Manager lines; each line also has its own breaker.
     key: "PM_LINES_OFF", label: "Position Manager lines", group: "plans",

@@ -99,6 +99,8 @@ const sw = (g: any, key: string): any => arr(g?.switches).find((r: any) => r?.ke
 const swValue = (g: any, key: string) => { const r = sw(g, key); return Array.isArray(r?.value) ? r.value.join(",") : str(r?.value) ?? "—"; };
 const cfg = (g: any, key: string) => { const v = obj(g?.config)?.[key]; return v == null ? "—" : String(v); };
 const om = (g: any, key: string) => { const v = obj(obj(g?.omega)?.values)?.[key]; return v == null ? "—" : String(v); };
+/** RRR-2 (RFC2c): min_entry_rrr_by_mode in words ("scalp 1.5, swing 2.5"; null: off). */
+const omByMode = (g: any) => { const v = obj(obj(obj(g?.omega)?.values)?.min_entry_rrr_by_mode); const set = v ? MODES.filter((m) => num(v[m])) : []; return set.length ? set.map((m) => `${m} ${Number(v![m]).toFixed(1)}`).join(", ") : "off"; };
 const knobWhere = (m: string, kind: "quorum" | "rrr") => (kind === "quorum" ? (m === "range" ? "config" : "knob") : (m === "intraday" || m === "swing" ? "knob" : "config")) as Where;
 const inForce = (g: any) => str(obj(g?.thresholds)?.mode_in_force) ?? str(obj(g?.decision)?.trading_mode) ?? "intraday";
 const ROUTES_TEXT = "an existing owner route of the Omega Worker";
@@ -120,6 +122,8 @@ export const NODES: NodeDef[] = [
     settings: (g) => [
       { k: `decision.quorum_min.${inForce(g)}`, v: fixed(tmode(g, inForce(g))?.quorum_min), where: inForce(g) === "range" ? "config" : "knob" },
       { k: "witness weights", v: str(obj(g?.decision)?.weights_id) ?? str(obj(g?.decision)?.weights_source) ?? "—", where: "auto" },
+      // RFC2c: in scalp the Daily room weighs at most what the 15m room weighs.
+      { k: "SCALP_HORIZON_WEIGHTS_MODE", v: swValue(g, "SCALP_HORIZON_WEIGHTS_MODE"), where: "fs1_page" },
       { k: "GLOBAL_DECISION_WEIGHTED", v: cfg(g, "GLOBAL_DECISION_WEIGHTED"), where: "config" }
     ] },
   { id: "no_veto", stage: "guardrails", title: "No veto", code: "no_veto", rule: "None of the strategy engine's vetoes for this side.",
@@ -133,7 +137,9 @@ export const NODES: NodeDef[] = [
     source: "decision-engine.mjs · guardrailsFor · planForDirection", threshold: (_g, m) => (m === "scalp" ? "scalp aims at the nearest level" : "TP1 at least 1R"),
     settings: (g) => [
       { k: "TP1_KEY_ZONE_MODE", v: swValue(g, "TP1_KEY_ZONE_MODE"), control: { kind: "fs1", key: "TP1_KEY_ZONE_MODE" }, ev: sw(g, "TP1_KEY_ZONE_MODE")?.restarts_mode_evidence === true },
-      { k: "TP1_MIN_R", v: rText(obj(g?.thresholds)?.tp1_min_r), where: "config" }
+      { k: "TP1_MIN_R", v: rText(obj(g?.thresholds)?.tp1_min_r), where: "config" },
+      // RFC2c: the stop moved beyond an open liquidity pool (on), or the would-be move recorded (record).
+      { k: "SL_LIQUIDITY_BUFFER_MODE", v: swValue(g, "SL_LIQUIDITY_BUFFER_MODE"), where: "fs1_page" }
     ] },
   { id: "reward", stage: "guardrails", title: "Reward", code: "reward", rule: "At least the mode's reward-to-risk to the best target.",
     full: "Intraday, swing and range: the best of TP1 and TP2 must pay at least the mode's min_rrr. Scalp: the target is the nearest key level ahead, with no reward minimum; TP1-KZ still asks TP1 to pay at least 1R in every mode.",
@@ -186,6 +192,8 @@ export const NODES: NodeDef[] = [
     source: "decision-engine.mjs · decide · overruled",
     settings: (g) => [
       { k: "AGENT_VETO_RULE", v: swValue(g, "AGENT_VETO_RULE"), control: { kind: "fs1", key: "AGENT_VETO_RULE" } },
+      // RFC2c: a council market entry mid-range, the edge zone away and untested, becomes a limit (on) or is recorded.
+      { k: "LIMIT_FIRST_DISCIPLINE_MODE", v: swValue(g, "LIMIT_FIRST_DISCIPLINE_MODE"), where: "fs1_page" },
       { k: "STRATEGY_EXECUTION", v: cfg(g, "STRATEGY_EXECUTION"), where: "config" }
     ] },
   { id: "smc_confirm", stage: "council", title: "5m confirmation", code: "SMC_CONFIRM_MODE", rule: "Rule D1: a decision waits for a 5m BOS or CHoCH in its direction.",
@@ -225,7 +233,10 @@ export const NODES: NodeDef[] = [
       { k: "be_slippage_points", v: om(g, "be_slippage_points"), control: { kind: "omega", key: "be_slippage_points" }, era: true },
       { k: "entry_order", v: om(g, "entry_order"), where: "omega_page", era: true },
       { k: "profit_lock_gate", v: om(g, "profit_lock_gate"), where: "fs1_page", era: true },
-      { k: "limit_first", v: om(g, "limit_first"), where: "fs1_page", era: true }
+      { k: "limit_first", v: om(g, "limit_first"), where: "fs1_page", era: true },
+      // RRR-1 / RRR-2: the minimum net RRR of a new entry, global and per mode (a mode's own value wins for that mode).
+      { k: "min_entry_rrr", v: om(g, "min_entry_rrr") === "—" ? "off" : om(g, "min_entry_rrr"), where: "omega_page", era: true },
+      { k: "min_entry_rrr_by_mode", v: omByMode(g), where: "omega_page", era: true }
     ] },
   { id: "flag_control", stage: "result", title: "Kill and pause", code: "kill · paused", rule: "Killed closes and stops the EA; paused allows no new entry.",
     full: "kill is true when EA_SIGNALS_ENABLED is \"false\" (kill_source env) or Omega set the EA to killed (kill_source omega); paused when Omega paused it. Flags on every signal that the EA honours: the side is not removed.",

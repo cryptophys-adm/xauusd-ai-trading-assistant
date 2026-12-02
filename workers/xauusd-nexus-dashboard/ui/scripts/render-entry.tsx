@@ -27,6 +27,7 @@ import { PatternsUnread, PatternsView } from "../src/pages/Patterns";
 import { DecisionPlanView } from "../src/components/PlanLadder";
 import { OmegaSignalView } from "../src/components/OmegaZone";
 import { Mt5ChartCanvas } from "../src/pages/Omega";
+import { ExecutionGatingAudit } from "../src/pages/Audit";
 import { knownFeedBasis } from "../src/lib/entryZone";
 import fs1Owner from "../../../../test/fixtures/nexus-fs1/feature-switches.json";
 import fs1Viewer from "../../../../test/fixtures/nexus-fs1/feature-switches-viewer.json";
@@ -1053,6 +1054,8 @@ const GATING_VIEWS: Entry[] = [
   { name: "GatingOff", View: ({ d }) => <GatingView d={d} />, fixture: gatingOff, shows: ["intel_views_off", "The Intelligence views are off on the AI Worker"] },
   { name: "GatingUnread", View: ({ d }) => <GatingView d={null} unread poll={gatingPoll(`/api/gating 502 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: { error: "proxy_failed" }, shows: ["/api/gating 502 proxy_failed", "retry 60s", "last ok", "Retry now", "error"], hides: ["fresh ·"] },
   { name: "GatingUnread500", View: ({ d }) => <GatingView d={null} unread poll={gatingPoll(`/api/gating 500 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: gatingError, shows: ["/api/gating 500 gating_unavailable"] },
+  // RFC2c: the Decision Audit's execution-gating panel over the trigger fixture's records (price-free); empty without any.
+  { name: "AuditExecutionGating", View: ({ d }) => <ExecutionGatingAudit rows={d?.execution_gating} />, fixture: gatingTrigger, shows: ["Execution gating (RFC2c)", "record: clear of every pool", "record: no change", "edge 0.20 ATR away"], hides: GATING_PRICES },
   { name: "GatingLoading", View: () => <GatingLoading />, fixture: {}, shows: ["Gating", "animate-pulse"] },
   { name: "GatingPanelConstant", View: gatingPanel({ sel: "reward" }), fixture: { sel: "reward" }, shows: ["Thresholds per mode", "nearest key level, no minimum", "≥ 1.5R", "≥ 2R", "council knob (proposal → shadow)", "config: changes via PR", "decision-engine.mjs · guardrailsFor · MODE_THRESHOLDS", "Latest decision"] },
   { name: "GatingPanelQuorum", View: gatingPanel({ sel: "quorum" }), fixture: { sel: "quorum" }, shows: ["share_needed_above", "or lean ≥", "&gt; 45% · or lean ≥ 0.10", "&gt; 60% · or lean ≥ 0.20"] },

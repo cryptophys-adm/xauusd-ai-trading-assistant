@@ -481,6 +481,75 @@
       "write": "feature-switch"
     },
     {
+      "key": "SL_LIQUIDITY_BUFFER_MODE",
+      "label": "Stop beyond liquidity pools (RFC2c)",
+      "description": "A plan's stop less than 0.5 ATR(1H) inside an open liquidity pool (shorts: 1H equal highs, the previous day high, the 1H value area high; longs: 1H equal lows, the previous day low, the 1H value area low) moves beyond the pool plus 0.1 ATR(1H) and its RRR is recomputed; the reward guardrail and Omega's min entry RRR then pass or block it. record stores the would-be move and RRR on each decision only; off computes nothing.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "default",
+      "config_value": null,
+      "default_value": "record",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
+      "key": "LIMIT_FIRST_DISCIPLINE_MODE",
+      "label": "Limit-first discipline (RFC2c)",
+      "description": "With Omega's limit_first on and the entry zone at edge, a council market entry taken mid-range (the side's edge key zone more than 0.25 ATR(1H) away and untested by the last four 15m bars) becomes a limit that Omega rests at the zone's edge, unless it is a clear breakout with the trend (a fresh 15m pattern breakout, a waived room breakout, or the last 15m close through a key zone with the D1/4H trend). record stores what it would do; off computes nothing.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "default",
+      "config_value": null,
+      "default_value": "record",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
+      "key": "SCALP_HORIZON_WEIGHTS_MODE",
+      "label": "Scalp horizon weights (RFC2c)",
+      "description": "In scalp mode the Daily room's witness weight never exceeds the 15m room's (the excess is dropped and the quorum renormalises). record stores the capped weights and the quorum they would give, and whether either side's quorum check would change; off computes nothing.",
+      "group": "agents",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "default",
+      "config_value": null,
+      "default_value": "record",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
       "key": "PM_LINES_OFF",
       "label": "Position Manager lines",
       "description": "B5: the Position Manager's rules that send a close, a stop or a target, one line each; the tokens listed are the lines ON. A line also goes off by itself when its last 15 closes average below 0R, and comes back only with a new version or the owner's turn-on (POST /omega/api/pm-lines). An off line's rule acts as if it did not fire. Not set in the config: every line on.",
