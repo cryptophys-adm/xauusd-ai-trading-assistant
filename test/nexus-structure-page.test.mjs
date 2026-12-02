@@ -181,6 +181,7 @@ test("SP-9 the analysis profile (owner 2026-12-02): a quiet mono chip with an â“
     const first = ch.ohlcv[0].time;
     for (const x of [...ch.order_blocks, ...ch.fvgs, ...ch.breakers, ...ch.eq_pools]) if (x.from_edge) assert.ok([x.origin_time, x.born_time, x.breaker_time, x.first_time].includes(first), tf);
     if (ch.range.from_edge) assert.equal(ch.range.start_time, first, `${tf}: the band from the chart's left edge`);
+  }
 });
 
 test("SP-10 SMC_CONFIRM_MODE's chip: 5m confirm (mode) Â· status and side; no entry; none while off or on an older view", { skip: NO_UI_DEPS }, async () => {
