@@ -29,7 +29,9 @@ const DECISIONS = [decision(), decision({ stance: "BUY" }), decision({ stance: "
   decision({ agent_confidence: { zone_pullback: { long: 0.6, short: 0.6 } } }), decision({ quorum: { long_share: 0.3, short_share: 0.6 } })];
 
 /** The facts of every case: [name, facts]. */
-export function factCases({ profitLockGate = OMEGA_DEFAULTS.profit_lock_gate, changeThresholds = OMEGA_DEFAULTS.change_thresholds } = {}) {
+export function factCases({ profitLockGate = OMEGA_DEFAULTS.profit_lock_gate, changeThresholds = OMEGA_DEFAULTS.change_thresholds, beCosts = null } = {}) {
+  // SL-D3: beCosts "off" gives the facts before it (both round-trip costs at 0: no be_cost, the spread-only break-even).
+  const beSettings = beCosts === "off" ? { be_commission_per_lot: 0, be_slippage_points: 0 } : null;
   const changes = changeTokens({ change_thresholds: changeThresholds });
   const positionFacts = (input) => positionFactsOf({ ...input, ...(profitLockGate === "legacy" ? {} : { gate: null }), ...(changes.length ? { changes } : {}) });
   const out = [];
@@ -41,7 +43,7 @@ export function factCases({ profitLockGate = OMEGA_DEFAULTS.profit_lock_gate, ch
         for (const [di, dec] of DECISIONS.entries()) {
           for (const over of [{}, { sl: p.side === "SELL" ? 3879.5 : 3880.5 }, { sl: p.side === "SELL" ? 3876.5 : 3883.5 }, { tp: p.side === "SELL" ? 3862 : 3895 }]) {
             const position = { ...p, ...over };
-            const f = positionFacts({ position, sym: sym(bid), openIntent: intentOf(p), levels, decision: dec, ladder, signal: null });
+            const f = positionFacts({ position, sym: sym(bid), openIntent: intentOf(p), levels, decision: dec, ladder, signal: null, ...(beSettings ? { settings: beSettings } : {}) });
             out.push([`${p.side}:${bid}:${ladder}:${di}:${JSON.stringify(over)}`, f]);
           }
         }
@@ -49,16 +51,16 @@ export function factCases({ profitLockGate = OMEGA_DEFAULTS.profit_lock_gate, ch
     }
   }
   // Inputs missing, a delegated position's intent without a stop distance, other modes.
-  out.push(["no_decision", positionFacts({ position: SELL, sym: sym(3876), openIntent: intentOf(SELL), levels, decision: null })]);
-  out.push(["no_tp1", positionFacts({ position: SELL, sym: sym(3876), openIntent: { strategy: null }, levels, decision: decision() })]);
-  out.push(["no_r", positionFacts({ position: SELL, sym: sym(3876), openIntent: { tp: 3870, entry: 3880, sl: null, strategy: null }, levels, decision: decision() })]);
-  for (const mode of ["scalp", "swing", "range", "nonsense"]) out.push([`mode_${mode}`, positionFacts({ position: SELL, sym: sym(3876.3), openIntent: intentOf(SELL, { mode }), levels, decision: decision() })]);
+  out.push(["no_decision", positionFacts({ position: SELL, sym: sym(3876), openIntent: intentOf(SELL), levels, decision: null, ...(beSettings ? { settings: beSettings } : {}) })]);
+  out.push(["no_tp1", positionFacts({ position: SELL, sym: sym(3876), openIntent: { strategy: null }, levels, decision: decision(), ...(beSettings ? { settings: beSettings } : {}) })]);
+  out.push(["no_r", positionFacts({ position: SELL, sym: sym(3876), openIntent: { tp: 3870, entry: 3880, sl: null, strategy: null }, levels, decision: decision(), ...(beSettings ? { settings: beSettings } : {}) })]);
+  for (const mode of ["scalp", "swing", "range", "nonsense"]) out.push([`mode_${mode}`, positionFacts({ position: SELL, sym: sym(3876.3), openIntent: intentOf(SELL, { mode }), levels, decision: decision(), ...(beSettings ? { settings: beSettings } : {}) })]);
   return out;
 }
 
 /** Everything the amendment must leave as it was with its switch off. */
-export function pmOffOutputs({ profitLockGate = OMEGA_DEFAULTS.profit_lock_gate, changeThresholds = OMEGA_DEFAULTS.change_thresholds } = {}) {
-  const facts = factCases({ profitLockGate, changeThresholds });
+export function pmOffOutputs({ profitLockGate = OMEGA_DEFAULTS.profit_lock_gate, changeThresholds = OMEGA_DEFAULTS.change_thresholds, beCosts = null } = {}) {
+  const facts = factCases({ profitLockGate, changeThresholds, beCosts });
   const legacy = profitLockGate === "legacy";
   const actions = [];
   for (const [name, f] of facts) for (const [ci, c] of COUNCILS.entries()) actions.push([`${name}|${ci}`, positionAction(f, c)]);
@@ -92,7 +94,8 @@ export function pmOffOutputs({ profitLockGate = OMEGA_DEFAULTS.profit_lock_gate,
   const KL = { feed_basis: 0, feed_basis_known: true, key_levels: levels.map((z) => `${z.low}:${z.high}`).join(","), power: 0.6, power_ms: 1_000, m5_atr: 2, side: "NONE" };
   for (const settings0 of [{ ...OMEGA_DEFAULTS, enabled: true }, { ...OMEGA_DEFAULTS, enabled: true, tp_ladder: false }, { enabled: true, pm_loosen_enabled: false }, { enabled: true, tp_ladder: false, pm_loosen_enabled: false }]) {
     const settings0c = changeThresholds === OMEGA_DEFAULTS.change_thresholds ? settings0 : { ...settings0, change_thresholds: changeThresholds };
-    const settings = legacy ? { ...settings0c, profit_lock_gate: "legacy" } : settings0c;
+    const settings1 = legacy ? { ...settings0c, profit_lock_gate: "legacy" } : settings0c;
+    const settings = beCosts === "off" ? { ...settings1, be_commission_per_lot: 0, be_slippage_points: 0 } : settings1;
     for (const bid of [3876.1, 3883.8]) {
       for (const version of ["1.17", "1.21"]) {
         // OMEGA_DEFAULTS carries the switch (false) since the amendment; the other two pass it explicitly.

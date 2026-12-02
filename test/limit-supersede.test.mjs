@@ -262,7 +262,7 @@ test("SS1-9 off byte for byte: planIntents, the limit counterfactual and v4 as m
   // Off ignores a delete read too.
   for (const [name, i] of planCases()) assert.deepEqual(planIntents({ ...i, settings: off(i.settings) }), planIntents({ ...i, settings: off(i.settings), supersede: [] }), name);
   // Every fixture with limit_supersede "off" gives the behaviour text before SS1 (RE1's hash), byte for byte.
-  assert.equal(await sha256Hex(engineBehaviourSource({ limitSupersede: "off" })), BEFORE_SS1_HASH);
+  assert.equal(await sha256Hex(engineBehaviourSource({ limitSupersede: "off", beCosts: "off" })), BEFORE_SS1_HASH);
   assert.equal(engineBehaviourSource({ limitSupersede: "off" }).includes("\nss/"), false);
 });
 

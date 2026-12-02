@@ -965,7 +965,8 @@ export function toUsd(ex, { ownerUnitsPerUsd = null } = {}) {
     const a = ex.account;
     for (const key of ["balance", "equity", "day_start_balance", "day_realized_pl", "margin_free"]) a[key] = c(a[key]);
     ex.symbol.margin_per_lot = c(ex.symbol.margin_per_lot);
-    for (const p of ex.positions) p.profit = c(p.profit);
+    // SL-D3: a position's own commission (when the bridge reports one) in dollars too, as the deals' (break-even costs).
+    for (const p of ex.positions) { p.profit = c(p.profit); if ("commission" in p) p.commission = c(p.commission); }
     for (const d of ex.deals) { d.profit = c(d.profit); d.commission = c(d.commission); d.swap = c(d.swap); }
   }
   usdTickValue(ex, k);
@@ -1477,7 +1478,7 @@ export async function bridgeSync(env, { state, results, publicKey, kid, bridgeVe
   // (pm_fast_1m "off"): nothing is read or written, today's sync.
   if (hasPositions && executor?.connected === true && engineEnvEnabled(env) && settings?.enabled === true && control?.mode !== "killed" && signal?.kill !== true && pmFastOn(settings)) {
     // Z3a: with zone_mgmt not "off", the zone-driven moves of the last 3 minutes hold a fast action (one modify per 3 minutes).
-    const fast = await runFastProtect(env, { executor, gates, spike: spikeHolds({ signal, sym: executor?.symbol ?? {}, settings, spikeSinceMs: liquiditySpikeSince, now }), now, ...(zoneMgmtOn(settings) ? { zoneMgmt: true } : {}) });
+    const fast = await runFastProtect(env, { executor, gates, settings, spike: spikeHolds({ signal, sym: executor?.symbol ?? {}, settings, spikeSinceMs: liquiditySpikeSince, now }), now, ...(zoneMgmtOn(settings) ? { zoneMgmt: true } : {}) });
     if (fast.status === "ran" && fast.positions.some((x) => x.status === "act")) pmActions = await pendingPositionActions(db, { now });
   }
   // RE1 (owner 2026-11-23, src/reentry-1m.mjs): the 1m re-entry after a profit-lock stop, once per newly closed broker

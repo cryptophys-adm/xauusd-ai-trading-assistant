@@ -143,24 +143,29 @@ const lockOf = (r, re) => r.intents.find((i) => (i.kind === "modify_sl" || i.kin
 test("SLG1-6 Omega's break-even (trailing_stop_r), key-level SL+ and the ladder's lock: blocked before the gate, allowed after it at the gate's first lock", () => {
   // break-even: a BUY from 4095 (stop 4090) at +6 = 1.2R with trailing_stop_r 1.
   const be = hand.get("manage_be");
-  assert.equal(lockOf(planIntents(legacy(be)), /^break_even$/).sl, 4095, "legacy: the open price");
+  // SL-D3 (owner #756): break-even is never the raw entry: 4095 + 0.20 spread + 7 / 100 commission + 2 x 8 x 0.01 slippage.
+  assert.equal(lockOf(planIntents(legacy(be)), /^break_even$/).sl, 4095.43, "legacy: the open price plus the round-trip costs");
   assert.equal(lockOf(planIntents(be), /^break_even$/), undefined, "no gate facts: closed");
   assert.equal(lockOf(planIntents({ ...be, gates: { 501: SHUT } }), /^break_even$/), undefined, "below the gate");
   const beOpen = lockOf(planIntents({ ...be, gates: { 501: OPEN } }), /^break_even$/);
-  assert.deepEqual([beOpen.sl, beOpen.mfe_r, beOpen.mfe_atr], [4095.2, 1.4, 1.7], "the gate's first lock (spread 0.20, no M5 ATR), with the MFE it was made at");
+  // SL-D3: the gate's first lock = 4095 + max(costs 0.43 = 0.20 spread + 7 / 100 + 2 x 8 x 0.01, spread 0.20) + 0.1 x 0 (no M5 ATR).
+  assert.deepEqual([beOpen.sl, beOpen.mfe_r, beOpen.mfe_atr], [4095.43, 1.4, 1.7], "the gate's first lock (round-trip costs 0.43, no M5 ATR), with the MFE it was made at");
   // key-level SL+: a BUY from 4099 past the 4104.5-4105.5 level (strong power).
   const kl = hand.get("manage_key_levels");
-  assert.equal(lockOf(planIntents(legacy(kl)), /^sl_key_level_/).sl, 4099.4, "legacy: break-even plus max(2 spreads, the buffer)");
+  assert.equal(lockOf(planIntents(legacy(kl)), /^sl_key_level_/).sl, 4099.43, "legacy: break-even plus max(2 spreads 0.40, the buffer, the costs 0.43)");
   assert.equal(lockOf(planIntents(kl), /^sl_key_level_/), undefined);
   assert.equal(lockOf(planIntents({ ...kl, gates: { 501: SHUT } }), /^sl_key_level_/), undefined);
-  assert.equal(lockOf(planIntents({ ...kl, gates: { 501: OPEN } }), /^sl_key_level_/).sl, 4099.2, "the floor is the gate's first lock");
+  // SL-D3: the gate's first lock 4099 + 0.43 (0.20 spread + 7 / 100 commission + 2 x 8 x 0.01 slippage; no M5 ATR).
+  assert.equal(lockOf(planIntents({ ...kl, gates: { 501: OPEN } }), /^sl_key_level_/).sl, 4099.43, "the floor is the gate's first lock");
   // The ladder: a BUY from 4095 at 4101 (one scalp step past the entry), no key levels: TP0.
   const lad0 = hand.get("manage_ladder");
   const lad = { ...lad0, signal: { ...lad0.signal, key_levels: "" }, executor: { ...lad0.executor, positions: [{ ...lad0.executor.positions[0], open_price: 4095, sl: 4090 }], symbol: { ...lad0.executor.symbol, bid: 4101, ask: 4101.2 } } };
-  assert.equal(lockOf(planIntents(legacy(lad)), /^ladder_lock_tp0$/).sl, 4095.4);
+  // SL-D3: legacy TP0 = 4095 + max(the buffer 0.40, the costs 0.43).
+  assert.equal(lockOf(planIntents(legacy(lad)), /^ladder_lock_tp0$/).sl, 4095.43);
   assert.equal(lockOf(planIntents(lad), /^ladder_lock_/), undefined);
   assert.equal(lockOf(planIntents({ ...lad, gates: { 501: SHUT } }), /^ladder_lock_/), undefined);
-  assert.equal(lockOf(planIntents({ ...lad, gates: { 501: OPEN } }), /^ladder_lock_tp0$/).sl, 4095.2);
+  // SL-D3: TP0 at the gate's first lock, 4095 + 0.43 round-trip costs (no M5 ATR).
+  assert.equal(lockOf(planIntents({ ...lad, gates: { 501: OPEN } }), /^ladder_lock_tp0$/).sl, 4095.43);
   // The partial close of the ladder is no stop: it is not gated.
   assert.ok(planIntents(lad).intents.some((i) => i.kind === "partial_close"));
   // Past TP1 by a step: the ladder goes further (TP1) only after the gate.
@@ -194,7 +199,8 @@ const act = (a) => [a.action, a.rule, a.sl ?? null, a.tp ?? null];
 
 test("SLG1-8 the PM's break-even: blocked before the gate (a hold), at the gate's first lock after it; take_profit_weakening unchanged", () => {
   // +58 pips on a 50-pip band (0.5R intraday), the council strong.
-  assert.deepEqual(act(positionAction(pmF(3874, undefined), STRONG)), ["sl", "breakeven", 3879.8, null], "legacy: break-even plus the spread");
+  // SL-D3: 3880 - (0.20 spread + 7 / 100 commission + 2 x 8 x 0.01 slippage) = 3880 - 0.43.
+  assert.deepEqual(act(positionAction(pmF(3874, undefined), STRONG)), ["sl", "breakeven", 3879.57, null], "legacy: break-even after the round-trip costs");
   for (const g of [null, SHUT]) {
     const a = positionAction(pmF(3874, g), STRONG);
     assert.deepEqual(act(a), ["hold", "lock_waits_gate", null, null]);
@@ -202,11 +208,11 @@ test("SLG1-8 the PM's break-even: blocked before the gate (a hold), at the gate'
   }
   assert.equal(pmF(3874, null).gate.reason, "unmeasured", "no gate facts read as closed");
   const open = positionAction(pmF(3874, OPEN), STRONG);
-  assert.deepEqual(act(open), ["sl", "breakeven", 3879.6, null], "3880 - 0.20 spread - 0.1 x 2.00 M5 ATR");
+  assert.deepEqual(act(open), ["sl", "breakeven", 3879.37, null], "SL-D3: 3880 - max(costs 0.43 = 0.20 spread + 7 / 100 + 2 x 8 x 0.01, spread 0.20) - 0.1 x 2.00 M5 ATR");
   assert.deepEqual([open.mfe_r, open.mfe_atr], [1.4, 1.7]);
   // The fallback without the council: the same gate.
   assert.deepEqual(act(positionAction(pmF(3874, SHUT), null)), ["hold", "lock_waits_gate", null, null]);
-  assert.deepEqual(act(positionAction(pmF(3874, OPEN), null)), ["sl", "breakeven", 3879.6, null]);
+  assert.deepEqual(act(positionAction(pmF(3874, OPEN), null)), ["sl", "breakeven", 3879.37, null], "3880 - 0.43 costs - 0.20");
   // Weakening still takes the profit, gate or not.
   for (const g of [undefined, SHUT, OPEN]) assert.deepEqual(act(positionAction(pmF(3874, g), { momentum: "weakening", thesis: "weakening" })), ["close", "take_profit_weakening", null, null]);
   // cut_loss is untouched by the gate.
@@ -226,11 +232,13 @@ test("SLG1-9 the PM's TP1 lock: blocked before the gate, the same lock (TP1) aft
 
 test("SLG1-10 tp2_breakeven: the any-profit trigger is gone (the gate is the trigger); TP2 waits for the gate; at it, the gate's first lock", () => {
   // Inside the band (+28 pips), the target at TP1, a key level beyond it (3862), under the TP ladder (TP1 not locked).
-  assert.deepEqual(act(positionAction(pmF(3877, undefined, { ladder: true }), STRONG)), ["tp", "tp2_breakeven", 3879.8, 3862], "legacy: at any profit");
+  // SL-D3: the stop at 3880 - 0.43 (0.20 spread + 0.07 commission + 2 x 0.08 slippage).
+  assert.deepEqual(act(positionAction(pmF(3877, undefined, { ladder: true }), STRONG)), ["tp", "tp2_breakeven", 3879.57, 3862], "legacy: at any profit");
   assert.deepEqual(act(positionAction(pmF(3877, SHUT, { ladder: true }), STRONG)), ["hold", "inside_band", null, null], "before the gate: no TP2 inside the band");
   assert.deepEqual(act(positionAction(pmF(3877, null, { ladder: true }), STRONG)), ["hold", "inside_band", null, null]);
   const at = positionAction(pmF(3877, OPEN, { ladder: true }), STRONG);
-  assert.deepEqual(act(at), ["tp", "tp2_breakeven", 3879.6, 3862]);
+  // SL-D3: the stop at the gate's first lock, 3880 - (0.43 round-trip costs + 0.1 x 2.00 M5 ATR) = 3879.37.
+  assert.deepEqual(act(at), ["tp", "tp2_breakeven", 3879.37, 3862]);
   assert.equal(at.mfe_r, 1.4);
   // Beyond the band with the stop already past break-even: TP2 (the bare target) waits for the gate too.
   const past = { over: { sl: 3879 }, ladder: false };
@@ -277,11 +285,13 @@ test("SLG1-12 the PM runner: profit_lock_gate on reads each position's gate (non
   assert.deepEqual(r1.positions.map((p) => [p.action, p.rule]), [["hold", "lock_waits_gate"]], "no corpus: the gate cannot be measured, closed");
   const r2 = await runPositionManager(e, { ...base, now: now + 300_000, gates: { 101: OPEN } });
   assert.deepEqual(r2.positions.map((p) => [p.action, p.rule]), [["sl", "breakeven"]]);
-  assert.equal(e.DB.raw.prepare("SELECT sl FROM position_actions WHERE rule = 'breakeven'").get().sl, 3879.6);
+  // SL-D3: the gate's first lock = 3880 - (max(costs 0.43, spread 0.20) + 0.1 x ATR(M5) 2) = 3880 - 0.63.
+  assert.equal(e.DB.raw.prepare("SELECT sl FROM position_actions WHERE rule = 'breakeven'").get().sl, 3879.37);
   await writeSettings(e, { body: { profit_lock_gate: "legacy" }, actor: "owner" }, { now });
   const r3 = await runPositionManager(e, { ...base, now: now + 600_000, gates: { 101: SHUT } });
   assert.deepEqual(r3.positions.map((p) => [p.action, p.rule]), [["sl", "breakeven"]], "legacy: no gate");
-  assert.equal(e.DB.raw.prepare("SELECT sl FROM position_actions WHERE rule = 'breakeven' ORDER BY at_ms DESC").get().sl, 3879.8);
+  // SL-D3: legacy break-even 3880 - 0.43 (0.20 spread + 7 / 100 commission + 2 x 8 x 0.01 slippage).
+  assert.equal(e.DB.raw.prepare("SELECT sl FROM position_actions WHERE rule = 'breakeven' ORDER BY at_ms DESC").get().sl, 3879.57);
 });
 
 // ------------------------------------------------------------------------------------------- live MFE and v4
@@ -364,7 +374,8 @@ test("SLG1-18 the gate is the break-even's trigger: open, the first lock goes in
   // +20 pips (0.2R), inside the 50-pip band: the target at TP1 with a key level beyond (3862), no ladder.
   for (const council of [STRONG, null, { momentum: "steady", thesis: "weakening", reason: "r" }]) {
     const a = positionAction(pmF(3877.8, OPEN), council);
-    assert.deepEqual(act(a), ["sl", "breakeven", 3879.6, null], JSON.stringify(council));
+    // SL-D3: 3880 - (max(costs 0.43, spread 0.20) + 0.1 x ATR(M5) 2) = 3879.37.
+    assert.deepEqual(act(a), ["sl", "breakeven", 3879.37, null], JSON.stringify(council));
     assert.deepEqual([a.mfe_r, a.mfe_atr], [1.4, 1.7]);
     assert.match(a.why, /inside the band, the profit-lock gate open/);
   }
@@ -376,15 +387,15 @@ test("SLG1-18 the gate is the break-even's trigger: open, the first lock goes in
   for (const bid of [3879.5, 3880.1]) {
     const w = positionAction(pmF(bid, OPEN), STRONG);
     assert.deepEqual(act(w), ["hold", "lock_waits_room", null, null], String(bid));
-    assert.match(w.why, /no room for the stop at 3879\.6/);
+    assert.match(w.why, /no room for the stop at 3879\.37 \(break-even after the round-trip costs and 0\.1 x ATR\(M5\)\)/);
   }
-  assert.deepEqual(act(positionAction(pmF(3877.8, OPEN), STRONG)), ["sl", "breakeven", 3879.6, null], "the price back with room: locked");
+  assert.deepEqual(act(positionAction(pmF(3877.8, OPEN), STRONG)), ["sl", "breakeven", 3879.37, null], "the price back with room: locked (3880 - 0.43 - 0.20)");
   // The stop already past the entry: not moved again (TP2 alone with the council, nothing without it).
   assert.deepEqual(act(positionAction(pmF(3877.8, OPEN, { over: { sl: 3879 } }), STRONG)), ["tp", "tp2_target", null, 3862]);
   assert.deepEqual(act(positionAction(pmF(3877.8, OPEN, { over: { sl: 3879 } }), null)), ["hold", "tp2_waits_council", null, null]);
   assert.deepEqual(act(positionAction(pmF(3877.8, OPEN, { over: { sl: 3879, tp: 3862 } }), null)), ["hold", "inside_band", null, null]);
   // Under the ladder with TP2 due, TP2 and the gate's break-even stay one modification.
-  assert.deepEqual(act(positionAction(pmF(3877.8, OPEN, { ladder: true }), STRONG)), ["tp", "tp2_breakeven", 3879.6, 3862]);
+  assert.deepEqual(act(positionAction(pmF(3877.8, OPEN, { ladder: true }), STRONG)), ["tp", "tp2_breakeven", 3879.37, 3862], "SL-D3: 3880 - (0.43 costs + 0.20)");
   // cut_loss is still first at the cut band (the gate's break-even has no room under the entry).
   const cut = positionAction(positionFacts({ position: SELLP, sym: pmSym(3886), openIntent: INTENT, levels: LV, decision: { ...DEC, stance: "BUY" }, gate: OPEN }), { momentum: "weakening", thesis: "broken" });
   assert.equal(cut.rule, "cut_loss");
@@ -410,7 +421,7 @@ test("SLG1-15 legacy is byte for byte the engine before the gate: the old behavi
   // CH1 (2026-11-23): the engine before the gate had no change thresholds either ("off" is today's rules byte for byte).
   // PM-1M (2026-11-23): nor the 1m fast layer ("off" is the engine before it byte for byte); RE1 (2026-11-23): nor the
   // 1m re-entry.
-  assert.equal(await sha256Hex(engineBehaviourSource({ profitLockGate: "legacy", changeThresholds: "", pmFast: "off", reentry: "off", limitSupersede: "off" })), OLD_BEHAVIOUR_HASH);
+  assert.equal(await sha256Hex(engineBehaviourSource({ profitLockGate: "legacy", changeThresholds: "", pmFast: "off", reentry: "off", limitSupersede: "off", beCosts: "off" })), OLD_BEHAVIOUR_HASH);
   assert.notEqual(ENGINE_BEHAVIOUR_HASH, OLD_BEHAVIOUR_HASH, "the gate on is a new era (SLG1, a recorded exception)");
   assert.equal(await sha256Hex(engineBehaviourSource()), ENGINE_BEHAVIOUR_HASH);
   // "legacy" ignores any gate facts given.
