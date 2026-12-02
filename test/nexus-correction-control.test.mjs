@@ -312,5 +312,5 @@ test("HC8 the views: every state renders, no green for up, no inline style, no e
 test("HC9 the render check registers the H3f views and their fixtures", () => {
   const entry = read("workers/xauusd-nexus-dashboard/ui/scripts/render-entry.tsx");
   for (const f of FIXTURES) assert.match(entry, new RegExp(`test/fixtures/nexus-h3f/${f.replace(".", "\\.")}`), f);
-  assert.match(entry, /\.\.\.H3F_VIEWS,\n  \.\.\.CF2_VIEWS,\n  \.\.\.MR1_VIEWS,\n  \.\.\.TV6A_VIEWS,\n  \.\.\.VAL1_VIEWS,\n  \.\.\.VAL1B_VIEWS,\n  \.\.\.AMD_INPUTS_VIEWS,\n  \.\.\.SMC_VIEWS\n\];/, "the H3f views stay registered (MR1 appends the Model router views, TV6a its panels, VAL1 its states, VAL1b its two, #755 the AMD inputs, #780 the Market structure page)");
+  assert.match(entry, /\.\.\.H3F_VIEWS,\n  \.\.\.CF2_VIEWS,\n  \.\.\.MR1_VIEWS,\n  \.\.\.TV6A_VIEWS,\n  \.\.\.VAL1_VIEWS,\n  \.\.\.VAL1B_VIEWS,\n  \.\.\.AMD_INPUTS_VIEWS,\n  \.\.\.SMC_VIEWS,\n  \.\.\.AMD_TF_VIEWS\n\];/, "the H3f views stay registered (MR1 appends the Model router views, TV6a its panels, VAL1 its states, VAL1b its two, #755 the AMD inputs, #780 the Market structure page, the AMD per-timeframe tabs)");
 });

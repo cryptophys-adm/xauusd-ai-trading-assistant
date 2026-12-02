@@ -9,6 +9,38 @@
   "generated_at": "2026-12-02T04:00:00.000Z",
   "bars_per_chart": 160,
   "charts": {
+    "5": {
+      "label": "5m",
+      "interval_s": 300,
+      "bars": 0,
+      "ohlcv": [],
+      "trend": {
+        "swing": null,
+        "internal": null
+      },
+      "structure": [],
+      "eq_pools": [],
+      "range": null,
+      "order_blocks": [],
+      "breakers": [],
+      "fvgs": [],
+      "fvg_filled_count": 0,
+      "sweeps": [],
+      "reading": {
+        "schema": "cryptophys.smc-reading.v1",
+        "timeframe": "5m",
+        "swing_trend": null,
+        "internal_trend": null,
+        "last_structure_event": null,
+        "range_location": null,
+        "pct_in_range": null,
+        "active_eqh_count": 0,
+        "active_eql_count": 0,
+        "nearest_ob_atr": null,
+        "nearest_fvg_atr": null,
+        "recent_sweeps": []
+      }
+    },
     "15": {
       "label": "15m",
       "interval_s": 900,

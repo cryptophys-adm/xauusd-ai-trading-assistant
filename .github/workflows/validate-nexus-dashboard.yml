@@ -11,6 +11,7 @@ on:
       - "test/fixtures/nexus-intel/**"
       - "test/fixtures/nexus-ez1/**"
       - "test/fixtures/nexus-smc/**"
+      - "test/fixtures/nexus-amd-tf/**"
 
 permissions:
   contents: read

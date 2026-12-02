@@ -1,10 +1,10 @@
 // GET /api/smc-structure (xauusd#780 PR-SMC2): the read-only Nexus Intelligence view of the SMC structure module
 // (`cryptophys.smc-structure-view.v1`, src/smc-structure.mjs). The feed's closed bars only (`scale.prices: "feed"`), the
-// newest SMC_VIEW_BARS (160) per chart (15m, 1H, 4H, daily). Zero writes, zero DDL, no broker or account field, no
+// newest SMC_VIEW_BARS (160) per chart (5m, 15m, 1H, 4H, daily). Zero writes, zero DDL, no broker or account field, no
 // local-engines/** code. SMC_STRUCTURE_MODE "off" (the default) answers before any KV read. The Decision Engine and Omega
 // never read this view.
 //
-// Cost: structureEvents re-runs the zigzag over bars 0..t for every t (O(n^2) per tier); at 160 bars x 4 charts this is a
+// Cost: structureEvents re-runs the zigzag over bars 0..t for every t (O(n^2) per tier); at 160 bars x 5 charts this is a
 // few tens of ms of CPU per request (measured in test/smc-structure-view.test.mjs).
 
 import { SMC_VIEW_BARS, analyzeBars, smcBars, smcReading, smcStructureMode } from "./smc-structure.mjs";
@@ -13,6 +13,8 @@ export const SMC_STRUCTURE_VIEW_SCHEMA = "cryptophys.smc-structure-view.v1";
 const SYMBOL = "OANDA:XAUUSD";
 
 export const SMC_CHARTS = Object.freeze([
+  // 5m (owner 2026-12-02: "perlu ditambahkan tf 5m sebagai konfirmasi di semua keputusan"): display only, as the others.
+  Object.freeze({ tf: "5", label: "5m", interval: "5m", interval_s: 300 }),
   Object.freeze({ tf: "15", label: "15m", interval: "15m", interval_s: 900 }),
   Object.freeze({ tf: "60", label: "1H", interval: "1h", interval_s: 3_600 }),
   Object.freeze({ tf: "240", label: "4H", interval: "4h", interval_s: 14_400 }),
@@ -57,7 +59,10 @@ export function smcChart(candles, chart, { now = Date.now() } = {}) {
     })),
     range: a.range ? {
       swing_high: r2(a.range.swing_high), swing_low: r2(a.range.swing_low), mid: r2(a.range.mid), location: a.range.location,
-      pct_in_range: a.range.pct_in_range, premium: a.range.premium.map(r2), equilibrium: a.range.equilibrium.map(r2), discount: a.range.discount.map(r2)
+      pct_in_range: a.range.pct_in_range, premium: a.range.premium.map(r2), equilibrium: a.range.equilibrium.map(r2), discount: a.range.discount.map(r2),
+      // The page's three bands (owner 2026-12-02), premiumDiscount's own edges: premium the top 5% of the swing range,
+      // equilibrium its middle 5%, discount the bottom 5%, drawn from the swing range's first bar (`start_time`).
+      premium_band: a.range.premium_extreme.map(r2), discount_band: a.range.discount_extreme.map(r2), start_time: sec(a.range.start_idx)
     } : null,
     order_blocks: a.order_blocks.map((o) => ({
       ...box(o), side: o.side, state: o.state, tier: o.tier, event: o.event, origin_time: sec(o.origin_idx), break_time: sec(o.break_idx),

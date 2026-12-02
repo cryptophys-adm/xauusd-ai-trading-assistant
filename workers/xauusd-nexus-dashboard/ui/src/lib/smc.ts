@@ -7,7 +7,7 @@ import type { IntelBar, IntelMarker } from "../components/IntelChart";
 import type { ChartLine } from "./lines-primitive";
 import type { ChartZone } from "./zones-primitive";
 import { T } from "./tokens";
-import { TF_KEYS, arr, num, obj, price, priceRange, str, type TfKey } from "./intel";
+import { arr, num, obj, price, priceRange, str, type ChartTf } from "./intel";
 
 export const SMC_SCHEMA = "cryptophys.smc-structure-view.v1";
 
@@ -55,14 +55,21 @@ export function layerCounts(ch: any): Record<SmcLayer, number> {
   };
 }
 
-/** Pure: the default chart tab: the first chart with any structure, else 15m. */
-export function defaultSmcTf(d: any): TfKey {
-  for (const tf of TF_KEYS) if (arr(d?.charts?.[tf]?.structure).length > 0) return tf;
+/**
+ * The order the default tab is looked for in: 15m first, then 1H, 4H, 1D, and 5m last (owner 2026-12-02: 5m is the first
+ * tab, but the page still opens on 15m; 5m opens only when no other chart has any structure).
+ */
+export const DEFAULT_TF_ORDER: readonly ChartTf[] = ["15", "60", "240", "D", "5"];
+/** Pure: the default chart tab: the first chart with any structure in DEFAULT_TF_ORDER, else 15m. */
+export function defaultSmcTf(d: any): ChartTf {
+  for (const tf of DEFAULT_TF_ORDER) if (arr(d?.charts?.[tf]?.structure).length > 0) return tf;
   return "15";
 }
 
 const dirColor = (dir: unknown) => (dir === 1 ? T.bull : dir === -1 ? T.bear : T.neutral);
 const tierWord = (t: unknown) => (t === "swing" ? "swing" : "internal");
+/** The P/E/D bands' fill: quiet, but visible over the grid. */
+export const PED_ALPHA = 0.2;
 /** The newest structure events drawn (the table lists them all). */
 export const STRUCTURE_DRAWN = 12;
 
@@ -79,15 +86,21 @@ export function buildSmcOverlays(ch: any, layers: readonly SmcLayer[], bars: Int
   const t = (x: unknown): Time | null => (num(x) ? (x as Time) : null);
 
   if (on.has("ped")) {
+    // Owner 2026-12-02 ("belum muncul premium & discount"): three labelled bands, the server's premiumDiscount edges
+    // (premium_band, equilibrium, discount_band: the top, middle and bottom 5% of the swing range), from the swing range's
+    // first bar to the last bar, semi-transparent under the candles (the zones primitive draws below the series). An
+    // older answer without the bands draws its premium and discount halves, as before; nothing is recomputed here.
     const r = obj(ch.range);
+    const from = t(r?.start_time);
     const band = (b: unknown, color: string, label: string, alpha: number) => {
       const v = arr(b);
-      if (num(v[0]) && num(v[1]) && v[1] > v[0]) { zones.push({ low: v[0], high: v[1], color, alpha, label, text: color }); fit.push(v[0], v[1]); }
+      if (num(v[0]) && num(v[1]) && v[1] > v[0]) { zones.push({ low: v[0], high: v[1], color, alpha, label, text: color, ...(from ? { from } : {}) }); fit.push(v[0], v[1]); }
     };
     if (r) {
-      band(r.premium, T.bearFill, "Premium", 0.05);
-      band(r.equilibrium, T.neutralFill, "Equilibrium", 0.09);
-      band(r.discount, T.bullFill, "Discount", 0.05);
+      const banded = arr(r.premium_band).length === 2 && arr(r.discount_band).length === 2;
+      band(banded ? r.premium_band : r.premium, T.bearFill, "Premium", banded ? PED_ALPHA : 0.05);
+      band(r.equilibrium, T.neutralFill, "Equilibrium", banded ? PED_ALPHA : 0.09);
+      band(banded ? r.discount_band : r.discount, T.bullFill, "Discount", banded ? PED_ALPHA : 0.05);
     }
   }
   if (on.has("ob")) {

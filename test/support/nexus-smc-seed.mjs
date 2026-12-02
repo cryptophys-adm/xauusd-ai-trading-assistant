@@ -1,7 +1,7 @@
 // Issue 780 PR-SMC3: the Nexus Market structure page's fixtures (test/fixtures/nexus-smc/*.json) are this seed's answers,
 // from the real GET /api/smc-structure view (src/smc-structure-view.mjs readSmcStructureView, wrapped as src/index.ts
 // answers it) over a synthetic KV (deterministic random walks, not market data), so the page's contract never drifts:
-//   smc-record.json      record mode, four charts of 160 closed bars: 15m and 1H on the feed's MT5 tick volume (order
+//   smc-record.json      record mode, five charts of 160 closed bars: 5m, 15m and 1H on the feed's MT5 tick volume (order
 //                        blocks with a volume share), 4H with TradingView bars before the MT5 ones (mixed_source, null
 //                        shares), 1D with no volume (no_volume);
 //   smc-empty.json       record mode, every chart without bars (an empty chart);
@@ -40,8 +40,9 @@ const key = (c) => `market-data:v2:series:OANDA:XAUUSD|${c.interval}`;
 const wrap = (view) => JSON.parse(JSON.stringify({ status: "ok", ...view }));
 
 export async function seedSmc() {
-  const [m15, h1, h4, d1] = SMC_CHARTS;
+  const [m5, m15, h1, h4, d1] = SMC_CHARTS;
   const series = {
+    [key(m5)]: walk(200, m5.interval_s, 53, () => "mt5"),
     [key(m15)]: walk(200, m15.interval_s, 11, () => "mt5"),
     [key(h1)]: walk(200, h1.interval_s, 23, () => "mt5"),
     [key(h4)]: walk(200, h4.interval_s, 37, (i) => (i < 120 ? "tradingview" : "mt5")),
