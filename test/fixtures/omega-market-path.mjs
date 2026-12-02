@@ -152,8 +152,10 @@ export function replayScenarios() {
  * Every output of the two groups, in order ({ group, name, output }). `profitLockGate` (SLG1, 2026-11-23) sets
  * profit_lock_gate on every input: "legacy" is the code before the gate byte for byte.
  */
-export function marketOutputs({ plan = planIntents, profitLockGate = null } = {}) {
-  const gate = (settings) => (profitLockGate ? { ...settings, profit_lock_gate: profitLockGate } : settings);
+export function marketOutputs({ plan = planIntents, profitLockGate = null, beCosts = null } = {}) {
+  // SL-D3: beCosts "off" sets both round-trip costs to 0 (the break-even before SL-D3 byte for byte).
+  const be = (settings) => (beCosts === "off" ? { ...settings, be_commission_per_lot: 0, be_slippage_points: 0 } : settings);
+  const gate = (settings) => be(profitLockGate ? { ...settings, profit_lock_gate: profitLockGate } : settings);
   const out = [];
   for (const [name, input] of handInputs()) out.push({ group: "hand", name, output: plan({ ...input, settings: gate(input.settings) }) });
   for (const s of replayScenarios()) {

@@ -3,7 +3,7 @@
 // position the system opened, the Position Council (a model call on measured inputs) judges the momentum and the
 // thesis, and fixed rules turn that into at most one action:
 //   profit >= +30 pips, momentum weakening        close now, without waiting for TP1
-//   profit >= +30 pips, still strong               stop to break-even plus the spread
+//   profit >= +30 pips, still strong               stop to break-even after the round-trip costs (SL-D3)
 //   price >= 30 pips beyond TP1                    stop to TP1 (locks it), the position runs on to TP2; closed
 //     instead when the council reads the momentum weakening
 // The stop locks (break-even, TP1) go through the council; when it does not answer they apply as the mechanical
@@ -27,7 +27,8 @@
 // "on" (the default; the runner passes `gate` into positionFacts): the break-even, the TP1 lock and TP2 (with or without
 // its break-even stop) wait until the position's MFE on closed bars of its mode's timeframe reaches the mode's
 // threshold (the scalp, intraday, swing and range rules there); a lock waiting is a hold (lock_waits_gate,
-// tp2_waits_gate). At the gate the break-even is break-even plus the spread plus 0.1 x ATR(M5), and TP2 is no longer
+// tp2_waits_gate). At the gate the break-even is break-even after the round-trip costs (SL-D3: at least the spread)
+// plus 0.1 x ATR(M5), and TP2 is no longer
 // reached at any profit inside the band: the gate is its trigger. The gate is the break-even's trigger as well: once it
 // is open the first lock goes in at any price inside the band too (a peak past the gate that pulled back still locks),
 // without the council, or waits as lock_waits_room while the price leaves no room for it. take_profit_weakening,
@@ -64,7 +65,7 @@ import { readDelegations, hitlSupported } from "./omega-hitl.mjs";
 import { OMEGA_DEFAULTS, ladderTp1Locked, loosenRecords, sdMarks, zoneSdOn, brokerKeyLevels, managementSpread } from "./omega-engine.mjs";
 import { pmLoosenKnobs } from "./pm-loosen-knobs.mjs";
 import { gatedEvents, eventRisk } from "./econ-calendar.mjs";
-import { gateBreakEven, gateAtrM5, gateText, profitLockGateOn, GATE_UNMEASURED } from "./profit-lock-gate.mjs";
+import { gateBreakEven, gateAtrM5, gateText, profitLockGateOn, GATE_UNMEASURED, positionCostPx } from "./profit-lock-gate.mjs";
 import { changeTokens, changeOn, trendFor, sideReadings, measuredFall, stanceAgainstConfirmed, changeRule, decisionHistory, heldText } from "./change-thresholds.mjs";
 import { isEntryIntentId } from "./reentry-1m.mjs";
 import { PM_LINES, lineTag, isPmLine, isA8Line, PM_FAST_LINE_IDS, readPmLinesLive, readPmLines } from "./pm-line-breaker.mjs";
@@ -119,7 +120,7 @@ export const pipsOf = (dist) => r1(dist / PIP);
  * tp2_source, ladder_hold, loosen_levels?, liquidity }: positionAction's TP2 move, the ladder's hold and the bounded
  * loosening read it, never the council (its fields stay on `levels`). Without one: the facts are today's.
  */
-export function positionFacts({ position: p, sym, openIntent, levels = [], decision, ladder = false, signal = null, loosen = null, gate = undefined, changes = undefined, managementLevels = null }) {
+export function positionFacts({ position: p, sym, openIntent, levels = [], decision, ladder = false, signal = null, loosen = null, gate = undefined, changes = undefined, managementLevels = null, settings = null }) {
   if (!p || (p.side !== "BUY" && p.side !== "SELL") || !isNum(sym?.bid) || !isNum(sym?.ask)) return null;
   const buy = p.side === "BUY", dir = buy ? 1 : -1;
   const open = Number(p.open_price ?? p.entry), sl = Number(p.sl), tp = Number(p.tp);
@@ -144,6 +145,9 @@ export function positionFacts({ position: p, sym, openIntent, levels = [], decis
   const out = {
     ticket: p.ticket, side: p.side, dir, open, price, sl: Number.isFinite(sl) ? sl : null, tp: Number.isFinite(tp) ? tp : null,
     tp1, tp2: beyond ? (buy ? beyond.low : beyond.high) : null, spread: spreadPx, point,
+    // SL-D3: the round-trip costs (spread + commission + slippage, Omega's be_* settings) every break-even here covers;
+    // absent when both costs are set to 0 (the facts before SL-D3).
+    ...(positionCostPx(sym, settings ?? {}, p) > 0 ? { be_cost: positionCostPx(sym, settings ?? {}, p) } : {}),
     pips, beyond_tp1_pips: pipsOf(dir * (price - tp1)),
     band_pips: band.pips, band_r: band.r, mode: band.mode, r_dist_pips: band.r_dist_pips, r: band.r_dist_pips ? Math.round((pips / band.r_dist_pips) * 100) / 100 : null,
     agent, agent_conf: isNum(conf) ? conf : null, agent_conf_prev: isNum(prev) ? prev : null, agent_trend: Array.isArray(changes) ? trendFor(conf, prev, changes) : confidenceTrend(conf, prev),
@@ -170,7 +174,7 @@ export function positionFacts({ position: p, sym, openIntent, levels = [], decis
   if (liq) out.liquidity = liq;
   if (gate !== undefined) {
     const g = gate && typeof gate === "object" ? gate : GATE_UNMEASURED;
-    out.gate = { ...g, open: g.open === true, be: gateBreakEven({ open, dir, spread: spreadPx, atrM5: gateAtrM5(signal, sym), digits: Number.isInteger(sym.digits) ? sym.digits : 2 }) };
+    out.gate = { ...g, open: g.open === true, be: gateBreakEven({ open, dir, spread: spreadPx, atrM5: gateAtrM5(signal, sym), digits: Number.isInteger(sym.digits) ? sym.digits : 2, costs: out.be_cost ?? null }) };
   }
   // CH1: only with a token on (`changes`, the runner's and v4's change_thresholds); otherwise the facts are today's.
   if (Array.isArray(changes) && changes.length) {
@@ -301,6 +305,8 @@ export function ruleCore(f, council, held = [], off = null) {
   // SLG1: the profit-lock gate (only with `f.gate`, profit_lock_gate "on"). Closed, no stop moves into profit and TP2
   // waits; each lock made at or after it records the MFE it was made at.
   const G = f.gate ?? null;
+  // SL-D3: the words for break-even (round-trip costs when they apply; both costs at 0 keep the words before SL-D3).
+  const beWords = isNum(f.be_cost) ? "break-even after the round-trip costs" : "break-even plus the spread";
   const shut = G != null && G.open !== true;
   const waits = (rule, what) => ({ action: "hold", rule, why: `${what} waits for the profit-lock gate: ${gateText(G)}` });
   const mfe = (a) => (G && (a.action === "sl" || a.action === "tp") ? { ...a, mfe_r: G.mfe_r ?? null, mfe_atr: G.mfe_atr ?? null, why: `${a.why}; at the profit-lock gate (${gateText(G)})` } : a);
@@ -309,7 +315,7 @@ export function ruleCore(f, council, held = [], off = null) {
   const pastEntry = G != null && f.sl != null && f.dir * (f.sl - f.open) > f.point / 2;
   // SLG1: the gate open, the stop not yet past the entry and its first lock tighter than the stop: the lock is due.
   const gateLock = on("breakeven") && G != null && G.open === true && !pastEntry && better(G.be);
-  const lockWaitsRoom = () => ({ action: "hold", rule: "lock_waits_room", why: `the profit-lock gate is open (${gateText(G)}) but the price leaves no room for the stop at ${G.be} (break-even plus the spread and 0.1 x ATR(M5)): the lock waits` });
+  const lockWaitsRoom = () => ({ action: "hold", rule: "lock_waits_room", why: `the profit-lock gate is open (${gateText(G)}) but the price leaves no room for the stop at ${G.be} (${beWords} and 0.1 x ATR(M5)): the lock waits` });
   // CH1 token tpw: the council's weakening closes only with a measured reason; without one the rules below it run.
   const tpwOn = changeOn(f.ch?.on, "tpw");
   const weakWhy = tpwOn && council?.momentum === "weakening" ? weakeningReason(f) : null;
@@ -338,10 +344,10 @@ export function ruleCore(f, council, held = [], off = null) {
       // out in profit together with the stop at break-even plus the spread or better, in one modification (both or
       // neither): the worst case is about zero instead of the TP1 profit, never below the entry.
       // SLG1: at the gate, break-even is the gate's first lock (plus the spread and 0.1 x ATR(M5)).
-      const be = G ? G.be : f.open + f.dir * f.spread;
+      const be = G ? G.be : f.open + f.dir * Math.max(f.spread, isNum(f.be_cost) ? f.be_cost : 0);
       if (f.pips > 0 && room(be)) {
         const sl = better(be) && !pastEntry ? be : f.sl;
-        return mfe({ action: "tp", rule: "tp2_breakeven", tp: f.tp2, sl, why: `target out to TP2 with the stop at ${better(be) && !pastEntry ? `break-even plus the spread${G ? " and 0.1 x ATR(M5)" : ""}` : "its level, already past break-even"} (one modification); the council reads ${council.momentum}, thesis intact` });
+        return mfe({ action: "tp", rule: "tp2_breakeven", tp: f.tp2, sl, why: `target out to TP2 with the stop at ${better(be) && !pastEntry ? `${beWords}${G ? " and 0.1 x ATR(M5)" : ""}` : "its level, already past break-even"} (one modification); the council reads ${council.momentum}, thesis intact` });
       }
       return { action: "hold", rule: "tp2_waits_ladder", why: "TP2 waits: no room for a break-even stop yet" };
     }
@@ -354,11 +360,11 @@ export function ruleCore(f, council, held = [], off = null) {
     if (on("take_profit_weakening") && council?.momentum === "weakening" && weakWhy) return { action: "close", rule: "take_profit_weakening", why: `${at(1)}, the momentum is weakening and ${weakWhy}: closed without waiting for TP1` };
     if (on("take_profit_weakening") && council?.momentum === "weakening") weakHeld();
     // SLG1: with the gate on, the break-even waits for it and is then the gate's first lock.
-    const be = G ? G.be : f.open + f.dir * f.spread;
+    const be = G ? G.be : f.open + f.dir * Math.max(f.spread, isNum(f.be_cost) ? f.be_cost : 0);
     if (on("breakeven") && better(be) && room(be) && !pastEntry) {
       if (shut) return waits("lock_waits_gate", `${at(1)}: the break-even`);
       // CH1: a weakening tpw held back is not "still strong" (today a weakening never reaches this line).
-      return mfe({ action: "sl", rule: "breakeven", sl: be, why: `${at(1)}${council && council.momentum !== "weakening" ? " and still strong" : ""}: stop to break-even plus the spread${G ? " and 0.1 x ATR(M5)" : ""}${reading}` });
+      return mfe({ action: "sl", rule: "breakeven", sl: be, why: `${at(1)}${council && council.momentum !== "weakening" ? " and still strong" : ""}: stop to ${beWords}${G ? " and 0.1 x ATR(M5)" : ""}${reading}` });
     }
     if (gateLock && !room(G.be)) return lockWaitsRoom();
     if (!council) return { action: "none", rule: "council_unavailable", why: "the council did not answer: the stop and target stay" };
@@ -401,7 +407,7 @@ export function ruleCore(f, council, held = [], off = null) {
   // whatever the price does inside the band (a peak past the gate that pulls back inside the band still locks), and
   // without the council (a lock only reduces risk, as the silent fallback). With no room for it (the price under the
   // gate's break-even plus the spread) it waits, and is tried again each run while the gate stays open.
-  if (gateLock) return room(G.be) ? mfe({ action: "sl", rule: "breakeven", sl: G.be, why: `${at(f.pips >= 0 ? 1 : -1)} inside the band, the profit-lock gate open: stop to break-even plus the spread and 0.1 x ATR(M5)${reading}` }) : lockWaitsRoom();
+  if (gateLock) return room(G.be) ? mfe({ action: "sl", rule: "breakeven", sl: G.be, why: `${at(f.pips >= 0 ? 1 : -1)} inside the band, the profit-lock gate open: stop to ${beWords} and 0.1 x ATR(M5)${reading}` }) : lockWaitsRoom();
   return { action: "hold", rule: "inside_band", why: `${f.pips} pips: inside the ±${band} pip band${f.r != null ? ` (±${f.band_r}R ${f.mode})` : ""}` };
 }
 
@@ -707,8 +713,8 @@ export async function runPositionManager(env, { now = Date.now(), call = callBus
     if (signal === undefined) { try { signal = await eaSignal(env, { now }); } catch { signal = null; } }
     const decision = decisionIn !== undefined ? decisionIn : await latestDecisions(db);
     // The TP ladder setting (Omega's settings, default on): TP2 waits for its TP1 lock (positionFacts ladder_hold).
-    let ladder = OMEGA_DEFAULTS.tp_ladder === true, a8 = false, lockGate = profitLockGateOn(OMEGA_DEFAULTS), changes = changeTokens(OMEGA_DEFAULTS), sdOn = zoneSdOn(OMEGA_DEFAULTS);
-    try { const row = await db.prepare("SELECT settings FROM omega_settings WHERE id = 1").first(); const st = row?.settings ? JSON.parse(row.settings) : {}; if (typeof st.tp_ladder === "boolean") ladder = st.tp_ladder; a8 = st.pm_loosen_enabled === true; lockGate = profitLockGateOn({ ...OMEGA_DEFAULTS, ...st }); changes = changeTokens({ ...OMEGA_DEFAULTS, ...st }); sdOn = zoneSdOn({ ...OMEGA_DEFAULTS, ...st }); } catch { /* the defaults */ }
+    let ladder = OMEGA_DEFAULTS.tp_ladder === true, a8 = false, lockGate = profitLockGateOn(OMEGA_DEFAULTS), changes = changeTokens(OMEGA_DEFAULTS), sdOn = zoneSdOn(OMEGA_DEFAULTS), omegaSettings = { ...OMEGA_DEFAULTS };
+    try { const row = await db.prepare("SELECT settings FROM omega_settings WHERE id = 1").first(); const st = row?.settings ? JSON.parse(row.settings) : {}; omegaSettings = { ...OMEGA_DEFAULTS, ...st }; if (typeof st.tp_ladder === "boolean") ladder = st.tp_ladder; a8 = st.pm_loosen_enabled === true; lockGate = profitLockGateOn({ ...OMEGA_DEFAULTS, ...st }); changes = changeTokens({ ...OMEGA_DEFAULTS, ...st }); sdOn = zoneSdOn({ ...OMEGA_DEFAULTS, ...st }); } catch { /* the defaults */ }
     // Z6: the signal's box levels only while zone_sd is on (brokerLevels drops them otherwise).
     const levels = brokerLevels(signal, { sd: sdOn });
     // B17: the management level set (brokerKeyLevels' management mode: lens B with a known basis, merged into a zone
@@ -749,7 +755,7 @@ export async function runPositionManager(env, { now = Date.now(), call = callBus
     for (const p of positions) {
       const id = `pm:${p.ticket}:${bar}`;
       if (await db.prepare("SELECT id FROM position_actions WHERE id = ?").bind(id).first()) continue;
-      const f = positionFacts({ position: p, sym, openIntent: openIntents[p.intent_id], levels, decision, ladder, signal, ...(loosenOf ? { loosen: loosenOf(p) } : {}), ...(gates ? { gate: gates[String(p.ticket)] ?? null } : {}), ...(changes.length ? { changes } : {}), managementLevels });
+      const f = positionFacts({ position: p, sym, openIntent: openIntents[p.intent_id], levels, decision, ladder, signal, ...(loosenOf ? { loosen: loosenOf(p) } : {}), ...(gates ? { gate: gates[String(p.ticket)] ?? null } : {}), ...(changes.length ? { changes } : {}), managementLevels, settings: omegaSettings });
       let council = null, councilNote = null;
       if (f && spent < capUsd) {
         try {
