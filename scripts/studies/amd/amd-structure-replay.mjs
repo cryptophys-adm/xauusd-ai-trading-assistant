@@ -299,13 +299,18 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, decisions = [], 
     aRuns.set(aKey(c), { c, blocked, ev, cc });
   }
   const netWithin = (evaluated, from, to) => evaluated.filter((t) => t.signal_ms >= from && t.signal_ms < to).reduce((s, t) => s + t.net_r, 0);
-  const baseIsNet = netWithin(baseC.evaluated, winFrom, cutMs), baseOosNet = netWithin(baseC.evaluated, cutMs, winTo);
+  // In-sample metrics (config selection and the reported IS): trades whose signal is inside the window before the cut AND
+  // that closed by the cut, so no post-cut price reaches a choice (the Codex review of #786; splitOf purges the same).
+  const isTrades = (evaluated) => evaluated.filter((t) => t.signal_ms >= winFrom && t.signal_ms < cutMs && t.close_ms <= cutMs);
+  const isNet = (evaluated) => isTrades(evaluated).reduce((s, t) => s + t.net_r, 0);
+  const isStats = (evaluated) => stats(isTrades(evaluated));
+  const baseIsNet = isNet(baseC.evaluated), baseOosNet = netWithin(baseC.evaluated, cutMs, winTo);
   const aTable = [...aRuns.values()].map(({ c, blocked, cc }) => ({
     config: aKey(c),
     blocked: blocked.length,
     blocked_is: blocked.filter((s) => s.opened_ms < cutMs).length,
     blocked_oos: blocked.filter((s) => s.opened_ms >= cutMs).length,
-    is_delta_net_r: r4(netWithin(cc.evaluated, winFrom, cutMs) - baseIsNet),
+    is_delta_net_r: r4(isNet(cc.evaluated) - baseIsNet),
     oos_delta_net_r: r4(netWithin(cc.evaluated, cutMs, winTo) - baseOosNet)
   }));
   const aChosenRow = [...aTable].sort((x, y) => y.is_delta_net_r - x.is_delta_net_r || (x.config === aKey(STUDY_RULES.aDefault) ? -1 : y.config === aKey(STUDY_RULES.aDefault) ? 1 : 0))[0];
@@ -337,7 +342,7 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, decisions = [], 
     config: bKey(c),
     signals: total,
     signals_in_decision_window: sigs.length,
-    is: statsWithin(cc.evaluated, winFrom, cutMs),
+    is: isStats(cc.evaluated),
     oos: statsWithin(cc.evaluated, cutMs, winTo)
   }));
   const bChosenRow = [...bTable].sort((x, y) => (y.is.count ? y.is.expectancy_r : -9) - (x.is.count ? x.is.expectancy_r : -9) || (x.config === bKey(STUDY_RULES.bDefault) ? -1 : 1))[0];
@@ -488,7 +493,7 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, decisions = [], 
   const locOf = (s, range) => locate(pedAt(s.opened_ms)[range], s.entry);
   const opposedByLocAmd = (s, range) => { const d = sideDir(s.side), r = byClose.get(s.opened_ms); return amdActiveDir(r) === -d && locationOpposes(locOf(s, range), d); };
   const portfolio = async (sigs, id) => { const ev = evaluateSignals(sigs, m15, nowMs); return { ev, cc: await costed(ev.trades, m15, asOfMs, id) }; };
-  const cell = (cc) => ({ all: stats(cc.evaluated), is: statsWithin(cc.evaluated, winFrom, cutMs), oos: oosOf(cc) });
+  const cell = (cc) => ({ all: stats(cc.evaluated), is: isStats(cc.evaluated), oos: oosOf(cc) });
   const smcExps = {}, smcGates = {};
   const runGate = (k, e) => { smcExps[k] = e; smcGates[k] = gate(e); return slim(smcGates[k]); };
   const aChosenOos = netWithin(aChosen.cc.evaluated, cutMs, winTo);
@@ -501,7 +506,7 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, decisions = [], 
       runs.set(aKey(c), { c, block, ...(await portfolio(signals.filter((s) => !block.has(s)), `amd_rule_a2_${range}_${aKey(c)}`)) });
     }
     // Chosen in-sample (the best IS net R delta; ties keep A's frozen config) and frozen.
-    const a2Is = [...runs.values()].map((r) => ({ r, d: netWithin(r.cc.evaluated, winFrom, cutMs) }));
+    const a2Is = [...runs.values()].map((r) => ({ r, d: isNet(r.cc.evaluated) }));
     const chosen = a2Is.sort((x, y) => y.d - x.d || (aKey(x.r.c) === aKey(aChosen.c) ? -1 : aKey(y.r.c) === aKey(aChosen.c) ? 1 : 0))[0].r;
     const blockedOos = [...chosen.block].filter((s) => s.opened_ms >= cutMs).length;
     const oosDelta = netWithin(chosen.cc.evaluated, cutMs, winTo) - baseOosNet;
@@ -512,7 +517,7 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, decisions = [], 
       config: aKey(chosen.c), blocked: chosen.block.size, blocked_oos: blockedOos,
       blocked_by_location_amd: signals.filter((s) => opposedByLocAmd(s, range)).length,
       ...cell(chosen.cc),
-      is_delta_net_r: r4(netWithin(chosen.cc.evaluated, winFrom, cutMs) - baseIsNet), oos_delta_net_r: r4(oosDelta),
+      is_delta_net_r: r4(isNet(chosen.cc.evaluated) - baseIsNet), oos_delta_net_r: r4(oosDelta),
       oos_increment_vs_a: r4(netWithin(chosen.cc.evaluated, cutMs, winTo) - aChosenOos),
       blocked_returns: await blockedReturns(signals.filter((s) => opposedByLocAmd(s, range))),
       validation, bar: promoteBar({ cc: chosen.cc, events: blockedOos, split: exp.split_scores })
@@ -525,7 +530,7 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, decisions = [], 
     const lOosN = lBlock.filter((s) => s.opened_ms >= cutMs).length, lDelta = netWithin(l.cc.evaluated, cutMs, winTo) - baseOosNet;
     loc[range] = {
       blocked: lBlock.length, blocked_oos: lOosN, ...cell(l.cc),
-      is_delta_net_r: r4(netWithin(l.cc.evaluated, winFrom, cutMs) - baseIsNet), oos_delta_net_r: r4(lDelta),
+      is_delta_net_r: r4(isNet(l.cc.evaluated) - baseIsNet), oos_delta_net_r: r4(lDelta),
       blocked_returns: await blockedReturns(lBlock),
       validation: runGate(`L_${range}`, experiment(`L_${range}`, l.cc, null, null, 2, [])),
       bar: promoteBar({ cc: l.cc, events: lOosN, split: null })
@@ -540,7 +545,7 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, decisions = [], 
     const key = `${range}_${mode}`, runs = new Map();
     for (const { c, sigs } of bRuns.values()) { const cs = sigs.filter((s) => locationAgrees(locOf(s, range), sideDir(s.side), mode)); runs.set(bKey(c), { c, sigs: cs, ...(await portfolio(cs, `amd_rule_c_${key}_${bKey(c)}`)) }); }
     // Chosen in-sample (the best IS expectancy; ties keep B's frozen config) and frozen.
-    const isExp = (r) => { const st = statsWithin(r.cc.evaluated, winFrom, cutMs); return st.count ? st.expectancy_r : -9; };
+    const isExp = (r) => { const st = isStats(r.cc.evaluated); return st.count ? st.expectancy_r : -9; };
     const chosen = [...runs.values()].sort((x, y) => isExp(y) - isExp(x) || (bKey(x.c) === bKey(bChosen.c) ? -1 : bKey(y.c) === bKey(bChosen.c) ? 1 : 0))[0];
     const oos = oosOf(chosen.cc);
     const cSigs = bRuns.get(bKey(chosen.c)).sigs.filter((s) => locationAgrees(locOf(s, range), sideDir(s.side), mode));
@@ -666,11 +671,11 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, decisions = [], 
     state_counts: stateCounts,
     decisions_against_distribution: { any_score: against.length, buy: against.filter((s) => s.side === "BUY").length, sell: against.filter((s) => s.side === "SELL").length, score_ge_0_6: against.filter((s) => byClose.get(s.opened_ms).score >= 0.6).length, by_day: againstByDay },
     cost_model: DEFAULT_REALISTIC_COST_MODEL.id,
-    baseline: { trades: baseC.evaluated.length, open_or_pending: base.open, all: stats(baseC.evaluated), is: statsWithin(baseC.evaluated, winFrom, cutMs), oos: baseOos, stress_ladder: baseC.exp.stress_ladder.map((s) => ({ x: s.stress_multiplier, ...s.summary })) },
+    baseline: { trades: baseC.evaluated.length, open_or_pending: base.open, all: stats(baseC.evaluated), is: isStats(baseC.evaluated), oos: baseOos, stress_ladder: baseC.exp.stress_ladder.map((s) => ({ x: s.stress_multiplier, ...s.summary })) },
     rule_a: {
       grid: aTable,
       chosen_on_is: aChosenRow.config,
-      chosen: { trades: aChosen.cc.evaluated.length, all: stats(aChosen.cc.evaluated), is: statsWithin(aChosen.cc.evaluated, winFrom, cutMs), oos: oosOf(aChosen.cc), stress_ladder: aChosen.cc.exp.stress_ladder.map((s) => ({ x: s.stress_multiplier, ...s.summary })) },
+      chosen: { trades: aChosen.cc.evaluated.length, all: stats(aChosen.cc.evaluated), is: isStats(aChosen.cc.evaluated), oos: oosOf(aChosen.cc), stress_ladder: aChosen.cc.exp.stress_ladder.map((s) => ({ x: s.stress_multiplier, ...s.summary })) },
       blocked_default: await blockedReturns(aDefaultRun.blocked),
       blocked_chosen: await blockedReturns(aChosen.blocked),
       validation: slim(gates.A),
@@ -688,7 +693,7 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, decisions = [], 
     smc,
     rule_ab: {
       trades: abC.evaluated.length,
-      all: stats(abC.evaluated), is: statsWithin(abC.evaluated, winFrom, cutMs), oos: oosOf(abC),
+      all: stats(abC.evaluated), is: isStats(abC.evaluated), oos: oosOf(abC),
       oos_delta_net_r_vs_baseline: r4(oosOf(abC).net_r - baseOos.net_r),
       stress_ladder: abC.exp.stress_ladder.map((s) => ({ x: s.stress_multiplier, ...s.summary })),
       validation: slim(gates.AB),
