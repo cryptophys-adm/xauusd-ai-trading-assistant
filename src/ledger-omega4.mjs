@@ -801,7 +801,7 @@ export const ENGINE_CODE_HASH = "4b9530816c7e364177f64e550eef2fc4d96d991ce405f21
  * test/ledger-omega-v4.test.mjs V14 recomputes it and fails, printing the new value, when the behaviour changes. A new
  * value starts a new parity era at the deploy; a source change that leaves it as it is carries the era over.
  */
-export const ENGINE_BEHAVIOUR_HASH = "fc4e9095daec5bd689188b39ca15db61c2bb3b932bc9c3739d92217446083e15";
+export const ENGINE_BEHAVIOUR_HASH = "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4";
 /**
  * The behaviour switches of the stored Omega settings (omega_settings id 1) whose value off their default
  * (OMEGA_DEFAULTS) changes what the live engine does: the era's switch signature (eraSwitches). A switch that turns

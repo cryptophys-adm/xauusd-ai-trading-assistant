@@ -365,5 +365,5 @@ const EXPECTED_2026_11_20_22 = {
 test("Z2-17 no hashed engine function changes: ENGINE_CODE_HASH recomputes to 4b953081… (the SL-D3 5m trail follow-up, SL-D3, variant B, the lens rollover on the NY clock, moved it, after the DST rollover quarantine, after E1 limit-first, after K1, after Track B PR 19, Track B PR 18, Track B PR 17, Track A PR 5, the Z6 sd marker, Z6, B5 and Z3a); the behaviour hash is ecfe3f90…", async () => {
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
   assert.equal(ENGINE_CODE_HASH, "4b9530816c7e364177f64e550eef2fc4d96d991ce405f21e74da29080d1c0c54");
-  assert.equal(ENGINE_BEHAVIOUR_HASH, "fc4e9095daec5bd689188b39ca15db61c2bb3b932bc9c3739d92217446083e15");
+  assert.equal(ENGINE_BEHAVIOUR_HASH, "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4");
 });

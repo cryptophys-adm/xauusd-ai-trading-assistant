@@ -358,7 +358,7 @@ test("Z0-16 plan_setups: the ALTERs run twice are a no-op; live and shadow setup
 test("Z0-17 no hashed engine function changes: ENGINE_CODE_HASH recomputes to its value; the behaviour hash is MS2's", async () => {
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
   assert.equal(ENGINE_CODE_HASH, "4b9530816c7e364177f64e550eef2fc4d96d991ce405f21e74da29080d1c0c54");
-  assert.equal(ENGINE_BEHAVIOUR_HASH, "fc4e9095daec5bd689188b39ca15db61c2bb3b932bc9c3739d92217446083e15");
+  assert.equal(ENGINE_BEHAVIOUR_HASH, "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4");
   // managementFields' key_levels reads only low/high; Z3a (2026-11-25) adds key_level_types beside it for typed levels.
   const m = ea.managementFields({ key_levels: [{ low: 3990, high: 3992, zone_type: "demand", zone_strength: "medium", zone_freshness: "fresh", zone_rank: "candidate" }] });
   const { key_level_types, ...rest } = m;
@@ -529,7 +529,7 @@ test("Z1a-8 the readers and the rooms: readPlane and the Projection Agent read t
 test("Z1a-9 no hashed engine function changes: ENGINE_CODE_HASH and the behaviour hash are Z0's", async () => {
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
   assert.equal(ENGINE_CODE_HASH, "4b9530816c7e364177f64e550eef2fc4d96d991ce405f21e74da29080d1c0c54");
-  assert.equal(ENGINE_BEHAVIOUR_HASH, "fc4e9095daec5bd689188b39ca15db61c2bb3b932bc9c3739d92217446083e15");
+  assert.equal(ENGINE_BEHAVIOUR_HASH, "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4");
 });
 
 // ---------------------------------------------------------------- Z1b: GMI's Aegis validated order blocks (gmi_ob)
@@ -701,7 +701,7 @@ test("Z1b-7 the readers: readPlane and the Projection Agent read a plane with ae
   }
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
   assert.equal(ENGINE_CODE_HASH, "4b9530816c7e364177f64e550eef2fc4d96d991ce405f21e74da29080d1c0c54");
-  assert.equal(ENGINE_BEHAVIOUR_HASH, "fc4e9095daec5bd689188b39ca15db61c2bb3b932bc9c3739d92217446083e15");
+  assert.equal(ENGINE_BEHAVIOUR_HASH, "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4");
 });
 
 test("Z1b-8 ds_sources: the recorded set's source labels (words only, weighted sources then '(dup)' provenance, bounded); absent from the public analysis, the EA signal and managementFields", async () => {

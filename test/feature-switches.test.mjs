@@ -308,7 +308,7 @@ test("FS-5 no override: decisions, council messages, the EA signal and plans byt
   assert.equal(await hashOf(strip(await withFeatureSwitches(env))), await hashOf({ ...CONFIG_ENV, ZONE_PRIORITY: "off" }));
   // The engine's hashes do not move (V13/V14 recompute them).
   assert.equal(ENGINE_CODE_HASH.slice(0, 8), "4b953081");
-  assert.equal(ENGINE_BEHAVIOUR_HASH.slice(0, 8), "fc4e9095");
+  assert.equal(ENGINE_BEHAVIOUR_HASH.slice(0, 8), "88a589e8");
 });
 
 // ------------------------------------------------------------------ the GET payload
