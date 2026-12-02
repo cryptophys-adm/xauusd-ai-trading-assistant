@@ -429,6 +429,12 @@ test("Modify and Delegate (owner 2026-11-19): the owner alone, same origin, JSON
   const post = (path, body, token = owner) => handle(req(path, { token, method: "POST", body }), env, opts);
   assert.equal((await post("/api/position/modify", { ticket: 7, sl: 3700.5, tp: "" })).status, 200);
   assert.deepEqual(O.calls.at(-1), ["ownerModify", { target: "position", ticket: 7, sl: 3700.5, tp: null, price: null, actor: "owner@example.com" }]);
+  // SL-D1 (#756): a body without `sl` is a target-only edit; the key stays out so the AI Worker keeps the stop.
+  assert.equal((await post("/api/position/modify", { ticket: 7, tp: 3800 })).status, 200);
+  assert.deepEqual(O.calls.at(-1), ["ownerModify", { target: "position", ticket: 7, tp: 3800, price: null, actor: "owner@example.com" }]);
+  assert.equal("sl" in O.calls.at(-1)[1], false);
+  assert.equal((await post("/api/position/modify", { ticket: 7, sl: "", tp: 3800 })).status, 200);
+  assert.equal(O.calls.at(-1)[1].sl, null, "an emptied S/L is sent as null (the AI Worker refuses it on a position with a stop)");
   assert.equal((await post("/api/position/modify", { target: "order", ticket: 8, price: 3750, sl: 3760, tp: 3700 })).status, 200);
   assert.equal(O.calls.at(-1)[1].target, "order");
   assert.equal((await post("/api/position/modify", { ticket: 7, sl: "abc" })).status, 400);

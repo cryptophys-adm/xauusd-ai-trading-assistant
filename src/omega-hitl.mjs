@@ -46,8 +46,14 @@ function stopsDistance(sym) {
 }
 
 /**
- * Pure: the owner's new stop and target of an open position, checked against the live price, or { error }. A null or
- * 0 level removes it. A BUY closes at the bid (its stop below, its target above), a SELL at the ask.
+ * Pure: the owner's new stop and target of an open position, checked against the live price, or { error }. A BUY
+ * closes at the bid (its stop below, its target above), a SELL at the ask. A null or 0 target removes it.
+ *
+ * SL-D1 (#756, owner 2026-12-02 "setuju SL-D1 dan SL-D2"): an existing stop is never removed and never widened from
+ * Nexus. `sl` left out (undefined) keeps the position's stop as it is: a target-only edit sends the existing stop,
+ * never 0. A null, empty or 0 `sl` on a position that has a stop is `sl_removal_forbidden`; a stop further from the
+ * price than the existing one (lower for a BUY, higher for a SELL) is `sl_widening_forbidden`. A position without a
+ * stop may get one, or stay without (the sl_missing alert, src/health-alerts.mjs, covers it).
  */
 export function checkPositionModify({ position: p, sym, sl, tp }) {
   if (!p || (p.side !== "BUY" && p.side !== "SELL")) return { error: "position_not_found" };
@@ -56,24 +62,21 @@ export function checkPositionModify({ position: p, sym, sl, tp }) {
   const nsl = num(sl), ntp = num(tp);
   if ((nsl != null && !(nsl >= 0)) || (ntp != null && !(ntp >= 0))) return { error: "levels_must_be_prices" };
   const buy = p.side === "BUY", px = buy ? bid : ask, d = stopsDistance(sym);
-  const existingSl = num(p.sl);
-  if (existingSl != null && existingSl > 0) {
-    if (sl !== undefined && (!nsl || nsl === 0)) {
-      return { error: "sl_removal_forbidden", detail: "removing an existing stop loss is forbidden (SL-D1)" };
-    }
-    if (nsl && (buy ? nsl < existingSl : nsl > existingSl)) {
-      return { error: "sl_widening_forbidden", detail: "widening an existing stop loss is forbidden (SL-D1)" };
-    }
+  const held = finite(num(p.sl)) && num(p.sl) > 0 ? num(p.sl) : 0;
+  if (held && sl !== undefined) {
+    if (!nsl) return { error: "sl_removal_forbidden", detail: "an existing stop loss cannot be removed; leave S/L as it is or move it closer to the price" };
+    const digits = Number.isInteger(sym?.digits) ? sym.digits : null, next = roundTo(nsl, digits), was = roundTo(held, digits);
+    if (buy ? next < was : next > was) return { error: "sl_widening_forbidden", detail: `an existing stop loss can only move closer to the price (${buy ? "up for a BUY" : "down for a SELL"})` };
   }
-  const effectiveSl = nsl ? nsl : (sl === undefined && existingSl != null && existingSl > 0 ? existingSl : 0);
-  if (effectiveSl) {
-    if (buy ? !(effectiveSl < px - d) : !(effectiveSl > px + d)) return { error: `stop_${buy ? "below" : "above"}_price`, detail: `a ${p.side} stop must be ${buy ? "below the bid" : "above the ask"} ${d ? `by at least ${roundTo(d, sym?.digits)}` : ""}`.trim() };
+  const nextSl = sl === undefined ? held : nsl;
+  if (nextSl) {
+    if (buy ? !(nextSl < px - d) : !(nextSl > px + d)) return { error: `stop_${buy ? "below" : "above"}_price`, detail: `a ${p.side} stop must be ${buy ? "below the bid" : "above the ask"} ${d ? `by at least ${roundTo(d, sym?.digits)}` : ""}`.trim() };
   }
   if (ntp) {
     if (buy ? !(ntp > px + d) : !(ntp < px - d)) return { error: `target_${buy ? "above" : "below"}_price`, detail: `a ${p.side} target must be ${buy ? "above the bid" : "below the ask"} ${d ? `by at least ${roundTo(d, sym?.digits)}` : ""}`.trim() };
   }
   const digits = Number.isInteger(sym?.digits) ? sym.digits : null;
-  return { sl: effectiveSl ? roundTo(effectiveSl, digits) : 0, tp: ntp ? roundTo(ntp, digits) : 0 };
+  return { sl: nextSl ? roundTo(nextSl, digits) : 0, tp: ntp ? roundTo(ntp, digits) : 0 };
 }
 
 /** Pure: the owner's new price, stop and target of a pending order, checked against the live price, or { error }. */
@@ -107,7 +110,7 @@ const queue = (db, now, intent) => {
 };
 
 /** The owner's edit of a position's stop and target, or of a pending order: one "manual:" intent, audited. */
-export async function ownerModify(env, { target = "position", ticket, sl = null, tp = null, price = null, actor = "owner" } = {}, { now = Date.now(), executor: exIn } = {}) {
+export async function ownerModify(env, { target = "position", ticket, sl, tp = null, price = null, actor = "owner" } = {}, { now = Date.now(), executor: exIn } = {}) {
   const db = env.DB;
   const t = Number(ticket);
   if (!Number.isInteger(t) || t <= 0) return { ok: false, error: "invalid_ticket" };

@@ -528,19 +528,51 @@ test("FB3: feed_bridge_disconnected carries the feed's last ingest refusal (code
   for (const a of [mism, never, tried]) assert.doesNotMatch(a.subject + JSON.stringify(a.detail), /feed-server|authorization failed/, "no server name and no terminal error text");
 });
 
-test("SL-D2 (#734/#756): unresolved sl_missing omega_events row surfaces as a fault health alert", async () => {
-  const { alertSeverity } = await import("../src/health-alerts.mjs");
-  const tNow = Date.parse("2026-12-01T15:00:00Z");
-  const e = env({ SIGNAL_CACHE: kv({}) });
-  e.DB.raw.exec("CREATE TABLE IF NOT EXISTS omega_events (id INTEGER PRIMARY KEY AUTOINCREMENT, ms INTEGER, actor TEXT, action TEXT, detail TEXT)");
-  e.DB.raw.prepare("INSERT INTO omega_events (ms, actor, action, detail) VALUES (?, 'omega-broker', 'sl_missing', ?)").run(
-    tNow - 60_000,
-    JSON.stringify({ ticket: 9123, prev_sl: 2650, sl: 0 })
-  );
-  const alerts = await detectHealthIssues(e, tNow);
-  const slAlert = alerts.find((a) => a.kind === "sl_missing");
-  assert.ok(slAlert, "sl_missing fault alert raised");
-  assert.equal(alertSeverity(slAlert.kind), "fault");
-  assert.equal(slAlert.detail.ticket, 9123);
-  assert.doesNotMatch(slAlert.subject + JSON.stringify(slAlert.detail), /2650/, "no price in health alert");
+test("SL-D2 (#756): sl_missing is a fault per ticket; it clears only on the same ticket's event or a snapshot with its stop", async () => {
+  const { alertSeverity, slMissingIssues, SL_MISSING_LOOKBACK_MS } = await import("../src/health-alerts.mjs");
+  const tNow = Date.parse("2026-12-01T15:00:00Z"), M = 60_000;
+  const setup = ({ events = [], snapshot = null } = {}) => {
+    const e = env({ SIGNAL_CACHE: kv({}) });
+    e.DB.raw.exec("CREATE TABLE IF NOT EXISTS omega_events (id INTEGER PRIMARY KEY AUTOINCREMENT, ms INTEGER, actor TEXT, action TEXT, detail TEXT)");
+    e.DB.raw.exec("CREATE TABLE IF NOT EXISTS omega_bridge (id INTEGER PRIMARY KEY, state TEXT)");
+    for (const [ms, action, detail] of events) e.DB.raw.prepare("INSERT INTO omega_events (ms, actor, action, detail) VALUES (?, 'bridge', ?, ?)").run(ms, action, JSON.stringify(detail));
+    if (snapshot) e.DB.raw.prepare("INSERT INTO omega_bridge (id, state) VALUES (1, ?)").run(JSON.stringify(snapshot));
+    return e;
+  };
+  const miss = (ms, ticket, side = "BUY") => [ms, "sl_missing", { ticket, side, prev_sl: 2650.5, cur_sl: 0, external: true }];
+  const keys = async (e) => (await slMissingIssues(e, tNow)).map((a) => a.key);
+
+  // Two tickets, the older one is not hidden behind the newer one; one alert each, fault, no price.
+  const two = setup({ events: [miss(tNow - 30 * M, 9123), miss(tNow - 20 * M, 9124, "SELL"), miss(tNow - 10 * M, 9123)] });
+  const both = await slMissingIssues(two, tNow);
+  assert.deepEqual(both.map((a) => a.key), ["sl_missing:9123", "sl_missing:9124"]);
+  assert.equal(alertSeverity("sl_missing"), "fault");
+  assert.deepEqual([both[0].detail.count, both[0].detail.side, both[1].detail.side], [2, "BUY", "SELL"]);
+  assert.match(both[0].subject, /#9123 \(BUY\) has no stop loss.*10 minutes ago.*does not close it/);
+  for (const a of both) assert.doesNotMatch(a.subject + JSON.stringify(a.detail), /2650/, "no price");
+  assert.ok((await detectHealthIssues(two, tNow)).some((a) => a.key === "sl_missing:9124"), "wired into the sweep");
+
+  // Another ticket's close, an event before the sl_missing, or a target-only owner modify clear nothing.
+  assert.deepEqual(await keys(setup({ events: [
+    [tNow - 40 * M, "position_closed", { ticket: 9123 }], miss(tNow - 30 * M, 9123),
+    [tNow - 20 * M, "position_closed", { ticket: 777 }],
+    [tNow - 15 * M, "owner_modify_position", { ticket: 9123, from: { sl: null, tp: 1 }, to: { sl: null, tp: 2 } }]
+  ] })), ["sl_missing:9123"]);
+  // The same ticket's later close, reconcile or owner modify setting a stop clears it.
+  for (const ev of [[tNow - 5 * M, "position_closed", { ticket: 9123 }], [tNow - 5 * M, "intent_reconciled", { id: "manual:mp:9123:x", ticket: 9123 }], [tNow - 5 * M, "owner_modify_position", { ticket: 9123, to: { sl: 2651, tp: null } }]]) {
+    assert.deepEqual(await keys(setup({ events: [miss(tNow - 30 * M, 9123), ev] })), [], ev[1]);
+  }
+  // A later snapshot with that ticket's stop above 0 clears it; an older one does not.
+  const pos = (sl) => ({ ticket: 9123, side: "BUY", sl });
+  assert.deepEqual(await keys(setup({ events: [miss(tNow - 30 * M, 9123)], snapshot: { received_ms: tNow - M, positions: [pos(2651)] } })), []);
+  assert.deepEqual(await keys(setup({ events: [miss(tNow - 30 * M, 9123)], snapshot: { received_ms: tNow - 40 * M, positions: [pos(2651)] } })), ["sl_missing:9123"]);
+  // An owner modify the terminal has not applied: a fresh snapshot after it still shows no stop, so it stays open.
+  const pending = await slMissingIssues(setup({ events: [miss(tNow - 30 * M, 9123), [tNow - 5 * M, "owner_modify_position", { ticket: 9123, to: { sl: 2651 } }]], snapshot: { received_ms: tNow - M, positions: [pos(0)] } }), tNow);
+  assert.deepEqual([pending.length, pending[0].detail.cleared_by, pending[0].detail.snapshot_open_without_stop], [1, "owner_modify_position", true]);
+  // ...but not a stale one (over 5 minutes), nor one from before the modify.
+  assert.deepEqual(await keys(setup({ events: [miss(tNow - 30 * M, 9123), [tNow - 10 * M, "owner_modify_position", { ticket: 9123, to: { sl: 2651 } }]], snapshot: { received_ms: tNow - 6 * M, positions: [pos(0)] } })), []);
+  assert.deepEqual(await keys(setup({ events: [miss(tNow - 30 * M, 9123), [tNow - 2 * M, "owner_modify_position", { ticket: 9123, to: { sl: 2651 } }]], snapshot: { received_ms: tNow - 3 * M, positions: [pos(0)] } })), []);
+  // Older than the 7-day window: no alert. No table: no alert, no throw.
+  assert.deepEqual(await keys(setup({ events: [miss(tNow - SL_MISSING_LOOKBACK_MS - M, 9123)] })), []);
+  assert.deepEqual(await slMissingIssues(env({ SIGNAL_CACHE: kv({}) }), tNow), []);
 });
