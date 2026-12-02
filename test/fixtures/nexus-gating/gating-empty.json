@@ -437,31 +437,29 @@
     ]
   },
   "execution": {
+    "source": "stored",
     "control_mode": "active",
     "kill": false,
     "kill_source": "",
     "paused": false,
-    "blackout": false,
+    "blackout": null,
     "blackout_reason": "",
     "blackout_window": {
       "before_min": 120,
       "after_min": 30
     },
+    "plan": null,
+    "unread_reason": null,
     "signal": {
       "side": "NONE",
       "awaiting_side": null,
       "awaiting_reason": null,
-      "trigger_source": null,
       "trade_agent": null,
-      "arm_mode": "auto",
+      "arm_mode": null,
       "armed": null,
-      "htf_context": null,
-      "cell_gate": null,
-      "regime_1h": null,
-      "grid_cell": null,
-      "trading_mode": null,
-      "source": "decision_engine",
-      "trigger_required": null
+      "trading_mode": "intraday",
+      "trigger_required": null,
+      "source": "omega_plan"
     },
     "gates": [
       {

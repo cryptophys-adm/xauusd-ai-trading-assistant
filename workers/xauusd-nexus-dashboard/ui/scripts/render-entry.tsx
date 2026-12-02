@@ -51,6 +51,7 @@ import type { Poll } from "../src/lib/usePoll";
 import gatingMixed from "../../../../test/fixtures/nexus-gating/gating.json";
 import gatingPass from "../../../../test/fixtures/nexus-gating/gating-pass.json";
 import gatingTrigger from "../../../../test/fixtures/nexus-gating/gating-trigger.json";
+import gatingNoPlan from "../../../../test/fixtures/nexus-gating/gating-noplan.json";
 import gatingEmpty from "../../../../test/fixtures/nexus-gating/gating-empty.json";
 import gatingOff from "../../../../test/fixtures/nexus-gating/gating-off.json";
 import gatingError from "../../../../test/fixtures/nexus-gating/gating-error.json";
@@ -1030,7 +1031,7 @@ const SMC_VIEWS: Entry[] = [
  * Execution › Gating (owner 2026-12-02, the owner-approved mockup "Gating"): GatingView over GET /api/gating, the fixtures
  * of test/support/nexus-gating-seed.mjs (the real Decision Engine's records through the real readGatingView): mixed (the
  * BUY held back by room; short fails quorum), pass (BUY at a limit, every gate passes or does not apply), trigger (a market
- * BUY waiting for its 5m trigger), empty (no decision yet), off (404) and the unread state. The panel states (viewer,
+ * BUY waiting for its 5m trigger), noplan (no stored signal state for the decision: unread with the reason), empty (no decision yet), off (404) and the unread state. The panel states (viewer,
  * owner with a confirm open, a code constant, an Omega era switch, saved and failed) render the mixed body over a small
  * fixture, so the full bodies' variants stay at four views.
  */
@@ -1045,7 +1046,8 @@ const GATING_VIEWS: Entry[] = [
       "5m confirmation", "Entry trigger", "Grid adaptation", "Range mode", "Cell gate", "Arm gate", "Final result", "Omega and the EA", "Kill and pause", "Event blackout",
       "Liquidity (lens B)", "council only", "not counted", "side NONE", "— (a WAIT has none)", "FS1 · owner", "Omega settings · owner", "council knob", "auto-tuned", "config"],
     hides: [...GATING_PRICES, "provisional"], missing: [gatingOff] },
-  { name: "GatingPass", View: ({ d }) => <GatingView d={d} canControl />, fixture: gatingPass, shows: ["▲ BUY", "allowed", "side BUY", "a limit entry needs no trigger", "not range mode", "auto: none armed", "zone_pullback · limit"], hides: GATING_PRICES },
+  { name: "GatingPass", View: ({ d }) => <GatingView d={d} canControl />, fixture: gatingPass, shows: ["▲ BUY", "allowed", "side BUY", "a limit entry needs no trigger", "not range mode", "passed (the arm set is not stored with the decision)", "zone_pullback · limit", "BUY signal"], hides: GATING_PRICES },
+  { name: "GatingNoPlan", View: ({ d }) => <GatingView d={d} canControl />, fixture: gatingNoPlan, shows: ["no stored signal state for this decision", "side —", "Event blackout", "not evaluated"], hides: [...GATING_PRICES, "side BUY"] },
   { name: "GatingTrigger", View: ({ d }) => <GatingView d={d} />, fixture: gatingTrigger, shows: ["waiting for a verified 5m (or 15m) Prophet buy confirmation", "not reached: entry_trigger held the signal", "viewer · read only", "side NONE"], hides: GATING_PRICES },
   { name: "GatingEmpty", View: ({ d }) => <GatingView d={d} canControl />, fixture: gatingEmpty, shows: ["no decision yet", "no decision read", "Pipeline"] },
   { name: "GatingOff", View: ({ d }) => <GatingView d={d} />, fixture: gatingOff, shows: ["intel_views_off", "The Intelligence views are off on the AI Worker"] },

@@ -2,14 +2,19 @@
 // (src/index.ts: { status: "ok", ...readGatingView(env) }) over decisions built by the real Decision Engine
 // (assess, buildDecisionRecord: guardrailsFor's checks, the witness cards, the quorum, decide's overruled), stored where
 // the engine stores them (KV decision-engine:latest), and read with the production config (wrangler.jsonc's vars), the
-// real FS1 payload, the real Omega settings and the real EA signal (eaSignal), so the page's contract never drifts:
+// real FS1 payload, the real Omega settings and the stored signal state (the EA control in KV, Omega's last planner record
+// in D1 omega_events, as src/omega-broker.mjs writes it), so the page's contract never drifts:
 //   gating.json         mixed: the council's BUY held back by the room check (price squeezed between key zones): the long
 //                       side fails room alone, the short side fails quorum and room; the stance WAIT, so every execution
 //                       gate is unread. The room details print the zones' prices: the body carries them masked.
-//   gating-pass.json    pass: room to move, the council's BUY as a limit entry: every guardrail passes on the long side,
-//                       the EA receives BUY, the gates pass or do not apply.
-//   gating-trigger.json fail at execution: the same BUY as a market entry with no 5m confirmation yet: the EA receives
-//                       NONE, awaiting_reason is the trigger's sentence, the gates after it are unread.
+//   gating-pass.json    pass: room to move, the council's BUY as a limit entry: every guardrail passes on the long side;
+//                       Omega's stored plan for it has no awaiting_reason, so the EA receives BUY and the gates pass or
+//                       do not apply.
+//   gating-trigger.json fail at execution: the same BUY as a market entry with no 5m confirmation yet: Omega's stored
+//                       plan carries the trigger's sentence as awaiting_reason, so the EA receives NONE and the gates
+//                       after the trigger are unread.
+//   gating-noplan.json  the pass decision with no stored plan for it (Omega's last plan is an older decision's): the
+//                       signal and the gates are unread, with the reason (the view never computes the signal).
 //   gating-empty.json   no decision stored yet: the decision parts are null; thresholds, switches, config and Omega answer.
 //   gating-off.json, gating-error.json  src/index.ts' 404 (INTEL_VIEWS off) and 500 (readGatingView threw) bodies.
 // test/nexus-gating-page.test.mjs checks each file against this seed, byte for byte. After a change to readGatingView or
@@ -75,24 +80,34 @@ export async function freshEnv() {
   return env;
 }
 
-/** The route's body for one stored decision (or none). */
-export async function bodyFor(decision) {
+/** Omega's planner record as src/omega-broker.mjs writes it (omega_events, action "plan", actor "engine"). */
+export function storePlan(env, detail, ms = NOW - 60_000) {
+  env.DB.raw.prepare("INSERT INTO omega_events (ms, actor, action, detail) VALUES (?, 'engine', 'plan', ?)").run(ms, JSON.stringify(detail));
+}
+/** The trigger's sentence the signal awaits (src/ea-signal.mjs entryTriggerFor, a market BUY with no 5m confirmation). */
+export const TRIGGER_NOTE = "waiting for a verified 5m (or 15m) Prophet buy confirmation";
+
+/** The route's body for one stored decision (or none) and Omega's stored plan (or none). */
+export async function bodyFor(decision, plan = null) {
   const env = await freshEnv();
   if (decision) await env.SIGNAL_CACHE.put(DECISION_LATEST_KEY, JSON.stringify(decision));
+  if (plan) storePlan(env, plan);
   return { status: "ok", ...(await readGatingView(env, { now: NOW })) };
 }
 
 /** The seeded answers (see the header). Deterministic: a fresh env and memo on every call. */
 export async function seedGating() {
   const mixed = await bodyFor(decisionOf(TIGHT_ZONES, "limit"));
-  const pass = await bodyFor(decisionOf(OPEN_ZONES, "limit"));
-  const trigger = await bodyFor(decisionOf(OPEN_ZONES, "market"));
+  const passDecision = decisionOf(OPEN_ZONES, "limit"), key = passDecision.decision_key;
+  const pass = await bodyFor(passDecision, { notes: "live_not_armed", decision_key: key });
+  const trigger = await bodyFor(decisionOf(OPEN_ZONES, "market"), { notes: "no_side", decision_key: key, awaiting_reason: TRIGGER_NOTE, awaiting_side: "BUY" });
+  const noplan = await bodyFor(passDecision, { notes: "no_side", decision_key: "OANDA:XAUUSD:15:1796199300000" });
   const empty = await bodyFor(null);
-  return JSON.parse(JSON.stringify({ mixed, pass, trigger, empty, off: OFF_BODY, error: ERROR_BODY }));
+  return JSON.parse(JSON.stringify({ mixed, pass, trigger, noplan, empty, off: OFF_BODY, error: ERROR_BODY }));
 }
 
 /** The fixture files and the seed's answer each one holds. */
-export const FILES = { "gating.json": "mixed", "gating-pass.json": "pass", "gating-trigger.json": "trigger", "gating-empty.json": "empty", "gating-off.json": "off", "gating-error.json": "error" };
+export const FILES = { "gating.json": "mixed", "gating-pass.json": "pass", "gating-trigger.json": "trigger", "gating-noplan.json": "noplan", "gating-empty.json": "empty", "gating-off.json": "off", "gating-error.json": "error" };
 
 // CLI: `node test/support/nexus-gating-seed.mjs --write` rewrites the fixtures from the seed.
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1] && process.argv.includes("--write")) {

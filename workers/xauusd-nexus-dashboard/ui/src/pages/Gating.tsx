@@ -250,7 +250,7 @@ function OmegaCard({ def, g, unread, inList, box, selected, onSelect }: CardProp
       <Head state={unread ? "unread" : "read"} unread={unread} title={def.title} code={def.code} />
       <div className="mb-1.5 text-fg-2">{def.rule}</div>
       <div className="mb-1.5 flex gap-1.5" aria-label="Flags the EA honours">{flag("flag_control", "Kill and pause", rc)}{flag("flag_blackout", "Event blackout", rb)}</div>
-      <div className="mb-1 flex flex-wrap gap-1"><ResultChip state={unread ? "unread" : eaSide(g) === "NONE" ? "unread" : "pass"} label={unread ? undefined : eaSide(g) === "NONE" ? "no signal" : `${eaSide(g)} signal`} unread={unread} /></div>
+      <div className="mb-1 flex flex-wrap gap-1"><ResultChip state={unread || eaSide(g) === "NONE" || eaSide(g) === "—" ? "unread" : "pass"} label={unread ? undefined : eaSide(g) === "NONE" ? "no signal" : eaSide(g) === "—" ? "not evaluated" : `${eaSide(g)} signal`} unread={unread} /></div>
       {def.settings(g).map((s) => <SettingLine key={s.k} s={s} unread={unread} />)}
       <div className="mt-1 flex flex-wrap items-center gap-1.5"><span className="text-muted">writes</span><span className="mono text-[10.5px] text-fg">POST {CONTROL_ROUTES.omega.path}</span></div>
       <div className="mono mt-1.5 truncate text-[9.5px] text-muted">{def.source}</div>

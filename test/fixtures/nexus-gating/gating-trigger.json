@@ -828,6 +828,7 @@
     ]
   },
   "execution": {
+    "source": "stored",
     "control_mode": "active",
     "kill": false,
     "kill_source": "",
@@ -838,21 +839,25 @@
       "before_min": 120,
       "after_min": 30
     },
+    "plan": {
+      "at_ms": 1796201460000,
+      "decision_key": "OANDA:XAUUSD:15:1796200200000",
+      "notes": [
+        "no_side"
+      ],
+      "current": true
+    },
+    "unread_reason": null,
     "signal": {
       "side": "NONE",
       "awaiting_side": "BUY",
       "awaiting_reason": "waiting for a verified 5m (or 15m) Prophet buy confirmation",
-      "trigger_source": null,
       "trade_agent": "zone_pullback",
-      "arm_mode": "auto",
+      "arm_mode": null,
       "armed": null,
-      "htf_context": null,
-      "cell_gate": null,
-      "regime_1h": null,
-      "grid_cell": null,
       "trading_mode": "intraday",
-      "source": "decision_engine",
-      "trigger_required": null
+      "trigger_required": true,
+      "source": "omega_plan"
     },
     "gates": [
       {

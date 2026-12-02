@@ -11,22 +11,26 @@
 //   switches     the FS1 rows the page names (featureSwitchesPayload's own rows: value, source, flags, write path);
 //   config       the Worker variables the gates read, through each module's own accessor (read only here);
 //   omega        the Omega settings that act on an allowed signal, with their era flags (readSettings, ERA_SWITCHES);
-//   execution    the EA signal as eaSignal builds it (the read /api/ea/status and the Omega overview do), reduced to its
-//                side, awaiting_* and flags, and the execution gates in the order eaSignal applies them.
+//   execution    the EA signal state as stored, never recomputed: the EA control (KV ea:control) and Omega's last
+//                planner record (D1 omega_events, action "plan": the signal's decision key, awaiting_reason and
+//                awaiting_side and the planner's note codes, written by the bridge sync in src/omega-broker.mjs), read
+//                against the latest decision into the execution gates in the order eaSignal applies them; "unread"
+//                with the reason when nothing is stored for this decision.
+// Strictly read only (PR 807 ruling): every read goes through readOnlyEnv, so no statement but a SELECT reaches D1 and no
+// KV put or delete happens (no schema check, no cache refresh): a read that would write fails and its part is null.
 // Price-free and secret-free: no entry, stop, target, key level, squeeze corridor, market price or identity is copied,
 // and every check detail passes maskDetail (the room check's prices become its ATR form; any other price-like number,
 // "price hidden"). Never read by the Decision Engine or Omega.
 
 import {
-  MODE_THRESHOLDS, MIN_CONFIDENCE, LEAN, QUORUM_MIN, readLatestDecision, tradingMode, modeThresholds, minConfidenceOf, marketOpenAt,
+  MODE_THRESHOLDS, MIN_CONFIDENCE, LEAN, QUORUM_MIN, DECISION_LATEST_KEY, tradingMode, modeThresholds, minConfidenceOf, marketOpenAt,
   squeezeGuardEnabled, councilSkipBlockedEnabled, decisionWeightedEnabled, decisionEngineEnabled, liquidityWitnessEnabled
 } from "./decision-engine.mjs";
 import { KNOB_REGISTRY, readKnobOverrides } from "./council-knobs.mjs";
 import { featureSwitchesPayload } from "./feature-switch-store.mjs";
-import { readSettings } from "./omega-broker.mjs";
 import { OMEGA_DEFAULTS } from "./omega-engine.mjs";
 import { ERA_SWITCHES } from "./ledger-omega4.mjs";
-import { eaSignal, blackoutWindow, readControl } from "./ea-signal.mjs";
+import { blackoutWindow, readControl } from "./ea-signal.mjs";
 import { strategyArmMode } from "./strategy-arm.mjs";
 import { strategyExecutionEnabled } from "./strategy-agents.mjs";
 import { gridAdaptMode } from "./grid-adapt.mjs";
@@ -255,7 +259,7 @@ const gateOf = (sig) => {
  * did not apply: "skip"); the one that held it failed; any after it was not reached ("unread"). Without a BUY or SELL
  * decision every gate is "unread". `config` is configPart's.
  */
-export function gatesOf(sig, { stance = null, config = {}, tradingMode: mode = null } = {}) {
+export function gatesOf(sig, { stance = null, config = {}, tradingMode: mode = null, stored = false } = {}) {
   const decided = stance === "BUY" || stance === "SELL";
   const side = sig?.side === "BUY" || sig?.side === "SELL" ? sig.side : null;
   const held = side ? null : gateOf(sig);
@@ -266,28 +270,71 @@ export function gatesOf(sig, { stance = null, config = {}, tradingMode: mode = n
   const at = held ? GATING_GATES.indexOf(held) : GATING_GATES.length;
   const passed = {
     entry_trigger: sig?.trigger_required === false ? { state: "skip", words: "a limit entry needs no trigger" } : { state: "pass", words: `fired${sig?.trigger_source ? ` (${sig.trigger_source})` : ""}` },
-    grid_adapt: config.GRID_ADAPT_MODE !== "live" ? { state: "skip", words: "GRID_ADAPT_MODE off: the plan's own entry and stop" } : sig?.grid_cell ? { state: "pass", words: `adapted: ${String(sig.grid_cell).slice(0, 40)}` } : { state: "pass", words: "no adapted cell: the plan's own entry and stop" },
+    grid_adapt: config.GRID_ADAPT_MODE !== "live" ? { state: "skip", words: "GRID_ADAPT_MODE off: the plan's own entry and stop" } : sig?.grid_cell ? { state: "pass", words: `adapted: ${String(sig.grid_cell).slice(0, 40)}` } : stored ? { state: "pass", words: "passed: it adjusts the entry and stop, never holds a signal (the adapted cell is not stored)" } : { state: "pass", words: "no adapted cell: the plan's own entry and stop" },
     range_mode: (sig?.trading_mode ?? mode) !== "range" ? { state: "skip", words: "not range mode" } : { state: "pass", words: `the 1H regime ranges${agent ? `; ${agent} is a range strategy` : ""}` },
-    cell_gate: config.RANGE_CELL_GATE === "off" ? { state: "skip", words: "RANGE_CELL_GATE off" } : !RANGE_GATED_AGENTS.includes(agent) ? { state: "skip", words: "not a range strategy" } : { state: "pass", words: `cell ${String(sig?.cell_gate ?? "").slice(0, 40)}` },
-    arm_gate: config.STRATEGY_ARM_MODE !== "live" ? { state: "skip", words: `STRATEGY_ARM_MODE ${config.STRATEGY_ARM_MODE ?? "off"}` } : { state: "pass", words: sig?.arm_mode === "armed" ? `armed: ${String(sig?.armed ?? "").slice(0, 120)}` : "auto: none armed" }
+    cell_gate: config.RANGE_CELL_GATE === "off" ? { state: "skip", words: "RANGE_CELL_GATE off" } : !RANGE_GATED_AGENTS.includes(agent) ? { state: "skip", words: "not a range strategy" } : { state: "pass", words: sig?.cell_gate ? `cell ${String(sig.cell_gate).slice(0, 40)}` : "its cell passes" },
+    arm_gate: config.STRATEGY_ARM_MODE !== "live" ? { state: "skip", words: `STRATEGY_ARM_MODE ${config.STRATEGY_ARM_MODE ?? "off"}` } : { state: "pass", words: sig?.arm_mode === "armed" ? `armed: ${String(sig?.armed ?? "").slice(0, 120)}` : sig?.arm_mode === "auto" ? "auto: none armed" : "passed (the arm set is not stored with the decision)" }
   };
   return GATING_GATES.map((id, i) => (i < at ? { id, ...passed[id] } : i === at ? { id, state: "fail", words: maskPrices(String(sig?.awaiting_reason ?? "")).slice(0, 300) } : { id, state: "unread", words: `not reached: ${held} held the signal` }));
 }
 
-const SIGNAL_WORDS = ["side", "awaiting_side", "awaiting_reason", "trigger_source", "trade_agent", "arm_mode", "armed", "htf_context", "cell_gate", "regime_1h", "grid_cell", "trading_mode", "source"];
-/** Pure: the execution part from one EA signal and the EA control. */
-export function executionPart(sig, { control = null, config = {}, stance = null, mode = null, window = null } = {}) {
-  if (!sig || typeof sig !== "object") return null;
-  const signal = Object.fromEntries(SIGNAL_WORDS.map((k) => [k, typeof sig[k] === "string" && sig[k] !== "" ? maskPrices(sig[k]).slice(0, 300) : null]));
-  signal.side = sig.side === "BUY" || sig.side === "SELL" ? sig.side : "NONE";
-  signal.trigger_required = typeof sig.trigger_required === "boolean" ? sig.trigger_required : null;
+/** Pure: Omega's last planner record (omega_events "plan": { ms, detail }) as the page reads it, or null. */
+export function planOf(row) {
+  if (!row || typeof row !== "object") return null;
+  let d = null;
+  try { d = typeof row.detail === "string" ? JSON.parse(row.detail) : row.detail; } catch { d = null; }
+  if (!d || typeof d !== "object") return null;
   return {
-    control_mode: typeof control?.mode === "string" ? control.mode : null,
-    kill: sig.kill === true, kill_source: typeof sig.kill_source === "string" ? sig.kill_source.slice(0, 20) : "", paused: sig.paused === true,
-    blackout: sig.blackout === true, blackout_reason: maskPrices(String(sig.blackout_reason ?? "")).slice(0, 160),
+    at_ms: Number.isFinite(Number(row.ms)) ? Number(row.ms) : null,
+    decision_key: typeof d.decision_key === "string" ? d.decision_key.slice(0, 80) : null,
+    awaiting_reason: typeof d.awaiting_reason === "string" && d.awaiting_reason ? d.awaiting_reason.slice(0, 300) : null,
+    awaiting_side: d.awaiting_side === "BUY" || d.awaiting_side === "SELL" ? d.awaiting_side : null,
+    notes: String(d.notes ?? "").split(",").map((x) => x.trim()).filter(Boolean).slice(0, 30)
+  };
+}
+
+export const NO_PLAN_REASON = "no stored signal state: Omega's planner has recorded no plan (the engine off, or no bridge sync yet)";
+/**
+ * Pure: the execution part from the stored state only: the EA control (KV), the environment's kill switch and Omega's last
+ * planner record, against the latest decision. The signal is the planner's when it planned on this decision (its
+ * awaiting_reason, else the decision's own side); the gates read from it (gatesOf). A record for another decision, or
+ * none, leaves the signal and the gates unread, with the reason. Blackout is the planner's "blackout" note, known only
+ * when it planned a side; otherwise null.
+ */
+export function executionPart({ decision = null, plan = null, control = null, config = {}, mode = null, window = null } = {}) {
+  const envKill = config.EA_SIGNALS_ENABLED === "false";
+  const killed = envKill || control?.mode === "killed";
+  const stance = decision?.stance ?? null;
+  const key = decision?.decision_key ?? null;
+  const decided = stance === "BUY" || stance === "SELL";
+  const current = Boolean(plan && key && plan.decision_key === key);
+  const unreadWhy = !decided ? null
+    : !plan ? NO_PLAN_REASON
+    : !current ? `no stored signal state for this decision: Omega's last plan is for ${plan.decision_key ?? "no decision"}`
+    : null;
+  const awaiting = current ? plan.awaiting_reason : null;
+  const side = decided && current && !awaiting ? stance : "NONE";
+  const t = decision?.trade && typeof decision.trade === "object" ? decision.trade : null;
+  const sig = {
+    side, awaiting_reason: awaiting, awaiting_side: current ? plan.awaiting_side : null,
+    trade_agent: typeof t?.agent === "string" ? t.agent : null, trading_mode: decision?.trading_mode ?? mode,
+    trigger_required: t?.action === "ENTER_MARKET" ? true : t?.action === "ENTER_LIMIT" ? false : null,
+    arm_mode: Array.isArray(decision?.armed?.ids) ? (decision.armed.ids.length ? "armed" : "auto") : null,
+    armed: Array.isArray(decision?.armed?.ids) ? decision.armed.ids.join(",") : null
+  };
+  const gates = unreadWhy ? GATING_GATES.map((id) => ({ id, state: "unread", words: unreadWhy })) : gatesOf(sig, { stance, config, tradingMode: mode, stored: true });
+  const planned = current && decided;
+  return {
+    source: "stored", control_mode: typeof control?.mode === "string" ? control.mode : null,
+    kill: killed, kill_source: envKill ? "env" : control?.mode === "killed" ? "omega" : "", paused: control?.mode === "paused" && !killed,
+    blackout: planned ? plan.notes.includes("blackout") : null, blackout_reason: "",
     blackout_window: window,
-    signal,
-    gates: gatesOf(sig, { stance, config, tradingMode: mode })
+    plan: plan ? { at_ms: plan.at_ms, decision_key: plan.decision_key, notes: plan.notes, current } : null,
+    unread_reason: unreadWhy ?? (plan || !decided ? null : NO_PLAN_REASON),
+    signal: unreadWhy
+      ? { side: null, awaiting_side: null, awaiting_reason: null, trade_agent: sig.trade_agent, arm_mode: sig.arm_mode, armed: sig.armed, trading_mode: sig.trading_mode, trigger_required: sig.trigger_required, source: "omega_plan" }
+      : { side, awaiting_side: sig.awaiting_side, awaiting_reason: awaiting ? maskPrices(awaiting) : null, trade_agent: sig.trade_agent, arm_mode: sig.arm_mode, armed: sig.armed, trading_mode: sig.trading_mode, trigger_required: sig.trigger_required, source: "omega_plan" },
+    gates
   };
 }
 
@@ -301,32 +348,61 @@ export function maskDeep(v) {
 
 // ---------------------------------------------------------------- the read
 
+/** A SQL statement that only reads (a SELECT, or a WITH … SELECT). */
+const READ_SQL = /^\s*(?:SELECT|WITH)\b/i;
 /**
- * GET /api/gating's body. Reads only: the latest decision (KV, else D1), the trading mode, the council's live knobs, the
- * FS1 payload's rows, the Omega settings and the EA signal, each the way its own read route reads it. A part that
- * cannot be read is null; the rest still answers.
+ * The env every read of the view goes through: D1 answers SELECTs only (anything else rejects before it reaches the
+ * database: no schema check, no insert, no update), KV answers get and list only (put and delete reject). A read that
+ * would write therefore fails inside its own try and its part is null, never a write.
  */
-export async function readGatingView(env, { now = Date.now() } = {}) {
-  const [decision, mode, knobs] = await Promise.all([
-    readLatestDecision(env).catch(() => null),
-    tradingMode(env).catch(() => null),
-    readKnobOverrides(env, { now }).catch(() => ({}))
+export function readOnlyEnv(env) {
+  const db = env?.DB, kv = env?.SIGNAL_CACHE;
+  const refused = () => Promise.reject(new Error("gating_view_read_only"));
+  const roStatement = { bind() { return roStatement; }, run: refused, first: refused, all: refused, raw: refused };
+  const DB = db ? { prepare: (sql) => (READ_SQL.test(String(sql)) ? db.prepare(sql) : roStatement), batch: refused, exec: refused, dump: refused } : db;
+  const SIGNAL_CACHE = kv ? { get: (...a) => kv.get(...a), getWithMetadata: (...a) => kv.getWithMetadata?.(...a), list: (...a) => kv.list?.(...a), put: refused, delete: refused } : kv;
+  return { ...env, DB, SIGNAL_CACHE };
+}
+
+/** The latest decision as the engine stores it: KV decision-engine:latest, else the newest D1 row (SELECT only). */
+async function latestDecision(env) {
+  try { const v = JSON.parse((await env?.SIGNAL_CACHE?.get?.(DECISION_LATEST_KEY)) || "null"); if (v?.decision_key) return v; } catch { /* D1 */ }
+  try { const row = await env.DB.prepare("SELECT decision_json FROM engine_decisions ORDER BY bar_close DESC LIMIT 1").first(); return row ? JSON.parse(row.decision_json) : null; } catch { return null; }
+}
+/** The Omega settings as stored (D1 omega_settings, the row writeSettings keeps), over OMEGA_DEFAULTS; null when unreadable. */
+async function omegaSettings(env) {
+  try {
+    const row = await env.DB.prepare("SELECT settings FROM omega_settings WHERE id = 1").first();
+    const stored = row?.settings ? JSON.parse(row.settings) : {};
+    return { ...OMEGA_DEFAULTS, ...(stored && typeof stored === "object" ? stored : {}) };
+  } catch { return null; }
+}
+/** Omega's last planner record (src/omega-broker.mjs writes it when its notes, decision or awaiting_reason change). */
+async function lastPlan(env) {
+  try { return planOf(await env.DB.prepare("SELECT ms, detail FROM omega_events WHERE action = 'plan' ORDER BY id DESC LIMIT 1").first()); } catch { return null; }
+}
+
+/**
+ * GET /api/gating's body. Reads only, through readOnlyEnv: the latest decision, the trading mode, the council's live knobs,
+ * the FS1 payload's rows (its Omega rows from the stored settings), the Omega settings, the EA control and Omega's last
+ * planner record. A part that cannot be read is null; the rest still answers.
+ */
+export async function readGatingView(rawEnv, { now = Date.now() } = {}) {
+  const env = readOnlyEnv(rawEnv);
+  const [decision, mode, knobs, settings, plan] = await Promise.all([
+    latestDecision(env), tradingMode(env).catch(() => null), readKnobOverrides(env, { now }).catch(() => ({})), omegaSettings(env), lastPlan(env)
   ]);
   let switches = null;
   try {
     const p = await featureSwitchesPayload(env, { now, canControl: false });
-    switches = GATING_FS1_KEYS.map((k) => (p.switches || []).find((r) => r.key === k)).filter(Boolean);
+    switches = GATING_FS1_KEYS.map((k) => (p.switches || []).find((r) => r.key === k)).filter(Boolean).map((r) => omegaRow(r, settings));
   } catch { switches = null; }
-  let omega = null;
-  try { omega = omegaPart((await readSettings(env)).settings); } catch { omega = null; }
+  const omega = omegaPart(settings);
   const config = configPart(env);
   const { beforeMs, afterMs } = blackoutWindow(env);
-  let execution = null;
-  try {
-    const control = await readControl(env);
-    const sig = await eaSignal(env, { now, control });
-    execution = executionPart(sig, { control, config, stance: decision?.stance ?? null, mode: mode ?? decision?.trading_mode ?? null, window: { before_min: Math.round(beforeMs / 60_000), after_min: Math.round(afterMs / 60_000) } });
-  } catch { execution = null; }
+  let control = null;
+  try { control = await readControl(env); } catch { control = null; }
+  const execution = executionPart({ decision, plan, control, config, mode: mode ?? decision?.trading_mode ?? null, window: { before_min: Math.round(beforeMs / 60_000), after_min: Math.round(afterMs / 60_000) } });
   return maskDeep({
     schema: GATING_VIEW_SCHEMA, generated_at: new Date(now).toISOString(), server_ms: now,
     decision: decisionPart(decision, { now }),
@@ -339,4 +415,14 @@ export async function readGatingView(env, { now = Date.now() } = {}) {
     omega,
     execution
   });
+}
+
+/**
+ * An FS1 "omega-settings" row with its value from the stored settings (the payload reads them through readSettings,
+ * whose schema check is refused here): the source "default" at OMEGA_DEFAULTS, else "override", as the payload rules.
+ */
+function omegaRow(r, settings) {
+  if (r?.write !== "omega-settings" || !settings || !(r.key in settings)) return r;
+  const value = settings[r.key];
+  return { ...r, value, source: JSON.stringify(value) === JSON.stringify(OMEGA_DEFAULTS[r.key]) ? "default" : "override" };
 }

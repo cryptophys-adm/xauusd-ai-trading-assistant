@@ -232,7 +232,7 @@ export const NODES: NodeDef[] = [
     source: "ea-signal.mjs · eaSignal · readControl",
     settings: (g) => [{ k: "Omega control", v: str(obj(g?.execution)?.control_mode) ?? "—", control: { kind: "control" } }, { k: "EA_SIGNALS_ENABLED", v: cfg(g, "EA_SIGNALS_ENABLED"), where: "config" }] },
   { id: "flag_blackout", stage: "result", title: "Event blackout", code: "blackout", rule: "No entry from before to after a high-impact USD event.",
-    full: "The economic calendar's gated events; blackout is true while now is inside the window around an event. BLACKOUT_MINUTES sets both sides. A flag the EA honours; on the decision side the same event is only a caution.",
+    full: "The economic calendar's gated events; blackout is true while now is inside the window around an event. BLACKOUT_MINUTES sets both sides. A flag the EA honours; on the decision side the same event is only a caution. This page reads it from Omega's stored planner notes (it notes a blackout when it plans a side), never computes it.",
     source: "ea-signal.mjs · blackoutWindow · eaSignal",
     settings: (g) => [{ k: "BLACKOUT_BEFORE_MINUTES", v: cfg(g, "BLACKOUT_BEFORE_MINUTES"), where: "config" }, { k: "BLACKOUT_AFTER_MINUTES", v: cfg(g, "BLACKOUT_AFTER_MINUTES"), where: "config" }] }
 ];
@@ -313,7 +313,7 @@ export function resultOf(g: any, id: string): Result {
     return { one: { state: s, detail: str(gate.words) ?? "" }, label: s === "unread" ? "not evaluated" : s === "skip" ? "does not apply" : undefined };
   }
   if (id === "final") return { one: { state: "read", detail: eaLine(g) }, label: eaSide(g) };
-  if (id === "omega") return { one: { state: "read", detail: `control ${str(obj(g?.execution)?.control_mode) ?? "—"} · ${eaSide(g) === "NONE" ? "nothing to place" : `${eaSide(g)} to place`}` } };
+  if (id === "omega") return { one: { state: "read", detail: `control ${str(obj(g?.execution)?.control_mode) ?? "active"} · ${eaSide(g) === "NONE" ? "nothing to place" : eaSide(g) === "—" ? "the signal not evaluated" : `${eaSide(g)} to place`}` } };
   if (id === "flag_control") {
     const x = obj(g?.execution);
     if (!x) return { one: { state: "unread", detail: "the EA signal could not be read" } };
@@ -323,7 +323,8 @@ export function resultOf(g: any, id: string): Result {
     const x = obj(g?.execution);
     if (!x) return { one: { state: "unread", detail: "the EA signal could not be read" } };
     const w = obj(x.blackout_window);
-    return x.blackout === true ? { one: { state: "fail", detail: str(x.blackout_reason) ?? "a high-impact USD event" }, label: "blackout" } : { one: { state: "pass", detail: `no high-impact USD event in the window (${num(w?.before_min) ? w?.before_min : "—"} min before, ${num(w?.after_min) ? w?.after_min : "—"} after)` }, label: "clear" };
+    if (x.blackout !== true && x.blackout !== false) return { one: { state: "unread", detail: "not stored: Omega's planner notes a blackout only when it plans a side on the latest decision" }, label: "not evaluated" };
+    return x.blackout === true ? { one: { state: "fail", detail: str(x.blackout_reason) ?? "Omega's planner noted a blackout" }, label: "blackout" } : { one: { state: "pass", detail: `no high-impact USD event in the window (${num(w?.before_min) ? w?.before_min : "—"} min before, ${num(w?.after_min) ? w?.after_min : "—"} after)` }, label: "clear" };
   }
   return { one: { state: "unread", detail: "" } };
 }
@@ -337,15 +338,19 @@ export function overallOf(r: Result): State {
   return "pass";
 }
 
-/** What the EA receives: BUY, SELL or NONE ("—" without a signal). */
+/** Why the stored signal state does not cover the latest decision (src/gating-view.mjs executionPart), or null. */
+export const unreadReason = (g: any): string | null => str(obj(g?.execution)?.unread_reason);
+/** What the EA receives: BUY, SELL or NONE ("—" without a stored signal for this decision). */
 export function eaSide(g: any): string {
   const s = obj(obj(g?.execution)?.signal);
-  return s ? (s.side === "BUY" || s.side === "SELL" ? s.side : "NONE") : "—";
+  return s && !unreadReason(g) ? (s.side === "BUY" || s.side === "SELL" ? s.side : "NONE") : "—";
 }
-/** The EA's line: the side, or NONE with what it awaits (a WAIT has no awaiting_reason). */
+/** The EA's line: the side, or NONE with what it awaits (a WAIT has no awaiting_reason); unread with the reason. */
 export function eaLine(g: any): string {
   const s = obj(obj(g?.execution)?.signal);
-  if (!s) return "the EA signal could not be read";
+  if (!s) return "the EA signal state could not be read";
+  const why = unreadReason(g);
+  if (why && obj(g?.decision)?.stance !== "WAIT") return `not evaluated: ${why}`;
   if (s.side === "BUY" || s.side === "SELL") return `side ${s.side}${str(s.trade_agent) ? ` · ${s.trade_agent}` : ""}`;
   const r = str(s.awaiting_reason);
   return r ? `side NONE · awaiting ${str(s.awaiting_side) ?? "—"}: ${r}` : `side NONE · ${obj(g?.decision)?.stance === "WAIT" ? "a WAIT has no awaiting_reason" : "nothing awaited"}`;

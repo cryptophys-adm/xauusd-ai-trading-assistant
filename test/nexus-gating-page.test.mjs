@@ -14,15 +14,15 @@ import { settingsFrom } from "../src/omega-engine.mjs";
 import { ERA_SWITCHES } from "../src/ledger-omega4.mjs";
 import { FEATURE_SWITCHES } from "../src/feature-switches.mjs";
 import {
-  GATING_FS1_CONTROLS, GATING_GATES, GATING_OMEGA_BOUNDS, GATING_OMEGA_CONTROLS, GATE_REASONS, PRICE_HIDDEN, gatesOf, maskDetail, maskPrices
+  GATING_FS1_CONTROLS, GATING_GATES, GATING_OMEGA_BOUNDS, GATING_OMEGA_CONTROLS, GATE_REASONS, NO_PLAN_REASON, PRICE_HIDDEN, executionPart, gatesOf, maskDetail, maskPrices, planOf
 } from "../src/gating-view.mjs";
-import { ERROR_BODY, FILES, OFF_BODY, OPEN_ZONES, TIGHT_ZONES, decisionOf, freshEnv, seedGating } from "./support/nexus-gating-seed.mjs";
+import { ERROR_BODY, FILES, OFF_BODY, OPEN_ZONES, TIGHT_ZONES, TRIGGER_NOTE, decisionOf, freshEnv, seedGating, storePlan } from "./support/nexus-gating-seed.mjs";
 
 const UI = fileURLToPath(new URL("../workers/xauusd-nexus-dashboard/ui/", import.meta.url));
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const src = (p) => read(`workers/xauusd-nexus-dashboard/ui/src/${p}`);
 const fixture = (f) => JSON.parse(read(`test/fixtures/nexus-gating/${f}`));
-const MIXED = fixture("gating.json"), PASS = fixture("gating-pass.json"), TRIGGER = fixture("gating-trigger.json"), EMPTY = fixture("gating-empty.json");
+const MIXED = fixture("gating.json"), PASS = fixture("gating-pass.json"), TRIGGER = fixture("gating-trigger.json"), NOPLAN = fixture("gating-noplan.json"), EMPTY = fixture("gating-empty.json");
 
 /** A price-like number anywhere in a body: grouped thousands ("2,345.67"), a decimal with 4+ integer digits ("2345.6") or 3+ with two decimals. */
 const PRICE_LIKE = /\b\d{1,3}(?:,\d{3})+(?:\.\d+)?\b|\b\d{4,}\.\d+\b|\b\d{3,}\.\d{2}\b|\b\d+\.\d{2} apart\b/;
@@ -82,11 +82,17 @@ test("GT2 the fixtures are the seed's answers, byte for byte: the real engine's 
   assert.deepEqual(MIXED.guardrails.short.checks.filter((c) => !c.pass).map((c) => c.id), ["quorum", "room"]);
   assert.deepEqual(MIXED.execution.gates.map((g) => g.state), ["unread", "unread", "unread", "unread", "unread"]);
   assert.equal(MIXED.execution.signal.awaiting_reason, null, "a WAIT has no awaiting_reason");
-  // Pass: BUY at a limit, the EA receives BUY; trigger: a market BUY held at the entry trigger, the rest not reached.
+  // Pass: BUY at a limit, Omega's stored plan for it awaits nothing: the EA receives BUY; trigger: a market BUY whose
+  // stored plan awaits the trigger's sentence: held at the entry trigger, the rest not reached; noplan: no stored plan for
+  // this decision: the signal and every gate unread, with the reason (never computed).
+  assert.deepEqual([PASS.execution.source, PASS.execution.plan.current, PASS.execution.plan.notes], ["stored", true, ["live_not_armed"]]);
   assert.equal(PASS.execution.signal.side, "BUY");
   assert.deepEqual(PASS.execution.gates.map((g) => g.state), ["skip", "pass", "skip", "skip", "pass"]);
   assert.deepEqual([TRIGGER.execution.signal.side, TRIGGER.execution.signal.awaiting_reason], ["NONE", "waiting for a verified 5m (or 15m) Prophet buy confirmation"]);
   assert.deepEqual(TRIGGER.execution.gates.map((g) => g.state), ["fail", "unread", "unread", "unread", "unread"]);
+  assert.deepEqual([NOPLAN.execution.signal.side, NOPLAN.execution.plan.current, NOPLAN.execution.blackout], [null, false, null]);
+  assert.match(NOPLAN.execution.unread_reason, /^no stored signal state for this decision: Omega's last plan is for OANDA:XAUUSD:15:/);
+  assert.deepEqual(NOPLAN.execution.gates.map((g) => [g.state, g.words]), GATING_GATES.map(() => ["unread", NOPLAN.execution.unread_reason]));
   // Empty: no decision; the code's thresholds, the switches, the config and Omega still answer.
   assert.deepEqual([EMPTY.decision, EMPTY.guardrails, EMPTY.quorum], [null, null, null]);
   assert.deepEqual(EMPTY.thresholds.modes.intraday, { quorum_min: 0.5, min_rrr: 1.5, lean: 0.15, target: "rrr" });
@@ -127,12 +133,38 @@ test("GT3 the real route: GET /api/gating through the AI Worker answers the seed
   assert.deepEqual(r.body.guardrails, MIXED.guardrails, "the masked checks, the triggers and the vetoes");
   assert.deepEqual([r.body.witnesses, r.body.quorum, r.body.switches, r.body.omega, r.body.config], [MIXED.witnesses, MIXED.quorum, MIXED.switches, MIXED.omega, MIXED.config]);
   priceFree(r.body, "the route's body");
-  // Read only: a second call (the reads' schemas made by the first) changes no D1 table, no row and no KV key.
-  const db = env.DB.raw;
-  const snapshot = () => ({ kv: JSON.stringify([...env.SIGNAL_CACHE.m.entries()].sort()), schema: db.prepare("SELECT type, name, sql FROM sqlite_master ORDER BY name").all(), rows: db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((t) => [t.name, db.prepare(`SELECT COUNT(*) AS n FROM "${t.name}"`).get().n]) });
-  const before = snapshot();
-  assert.equal((await call(env)).status, 200);
-  assert.deepEqual(snapshot(), before, "no write, no DDL");
+  // Strictly read only (PR 807 ruling), from a cold bundle (every schema memo unset): D1 throws on any statement that is
+  // not a SELECT (prepare, exec, batch) and KV throws on any put or delete. The route still answers 200 with every part,
+  // the execution section from the stored state (the EA control and Omega's planner record), and nothing was attempted.
+  const cold = await loadWorker();
+  const attempted = [];
+  const guard = (e) => {
+    const db = e.DB, kv = e.SIGNAL_CACHE;
+    const no = (what) => { attempted.push(what); throw new Error(`read-only route attempted ${what}`); };
+    return { ...e,
+      DB: { ...db, prepare: (sql) => (/^\s*(?:SELECT|WITH)\b/i.test(sql) ? db.prepare(sql) : no(String(sql).slice(0, 80))), exec: (sql) => no(`exec ${String(sql).slice(0, 60)}`), batch: () => no("batch") },
+      SIGNAL_CACHE: { ...kv, get: (...a) => kv.get(...a), put: (k) => no(`kv put ${k}`), delete: (k) => no(`kv delete ${k}`) } };
+  };
+  const passEnv = await freshEnv();
+  const pass = decisionOf(OPEN_ZONES, "market");
+  await passEnv.SIGNAL_CACHE.put(DECISION_LATEST_KEY, JSON.stringify(pass));
+  storePlan(passEnv, { notes: "no_side", decision_key: pass.decision_key, awaiting_reason: TRIGGER_NOTE, awaiting_side: "BUY" });
+  for (const e of [env, passEnv]) {
+    const res = await cold.fetch(new Request("https://worker.test/api/gating"), guard(e), ctx);
+    const b = await res.json();
+    assert.equal(res.status, 200);
+    assert.deepEqual(attempted, [], "no DDL, no insert or update, no KV put or delete");
+    for (const k of ["decision", "witnesses", "quorum", "guardrails", "thresholds", "switches", "config", "omega", "execution"]) assert.notEqual(b[k], null, `${k} answers`);
+    assert.equal(b.execution.source, "stored");
+  }
+  const held = await (await cold.fetch(new Request("https://worker.test/api/gating"), guard(passEnv), ctx)).json();
+  assert.deepEqual([held.execution.signal.side, held.execution.signal.awaiting_reason, held.execution.gates.map((g) => g.state)], ["NONE", TRIGGER_NOTE, ["fail", "unread", "unread", "unread", "unread"]], "the stored awaiting_reason");
+  assert.deepEqual(held.execution, TRIGGER.execution, "the same execution section as the seed's");
+  // Its own reads are SELECTs and KV gets: it calls no eaSignal, no schema check, no readSettings, no readLatestDecision.
+  const view = read("src/gating-view.mjs");
+  assert.doesNotMatch(view, /\beaSignal\(|\breadSettings\(|\breadLatestDecision\(|ensure\w*Schema\(/, "no call that may write");
+  assert.match(view, /SELECT ms, detail FROM omega_events WHERE action = 'plan' ORDER BY id DESC LIMIT 1/);
+  assert.match(read("src/omega-broker.mjs"), /await event\(db, now, "engine", "plan", detail\);/, "the planner record the view reads is the bridge sync's");
   // Any other method is refused; INTEL_VIEWS off answers its 404 before any read.
   for (const m of ["POST", "PUT", "DELETE"]) assert.equal((await call(env, m)).status, 405, m);
   const off = await call({ ...env, INTEL_VIEWS: "off" });
@@ -306,4 +338,47 @@ test("GT10 the render check registers a view per state; the page is in the token
   const ssot = read("docs/SSOT.md");
   assert.match(ssot, /Gating \(`#\/gating`/);
   assert.match(ssot, /GET \/api\/gating/);
+});
+
+test("GT11 the execution section from stored state only: the planner record for this decision, else unread with the reason", () => {
+  const d = (stance, extra = {}) => ({ decision_key: "K", stance, trading_mode: "intraday", trade: { agent: "zone_pullback", action: "ENTER_LIMIT" }, armed: { mode: "live", ids: [] }, ...extra });
+  const cfg = { GRID_ADAPT_MODE: "live", RANGE_CELL_GATE: "on", STRATEGY_ARM_MODE: "live", EA_SIGNALS_ENABLED: "true" };
+  const none = executionPart({ decision: d("BUY"), plan: null, config: cfg });
+  assert.deepEqual([none.signal.side, none.unread_reason, none.gates.every((g) => g.state === "unread" && g.words === NO_PLAN_REASON)], [null, NO_PLAN_REASON, true]);
+  const plan = planOf({ ms: 5, detail: JSON.stringify({ notes: "blackout", decision_key: "K" }) });
+  const ok = executionPart({ decision: d("BUY"), plan, config: cfg, control: { mode: "active" } });
+  assert.deepEqual([ok.signal.side, ok.blackout, ok.kill, ok.paused, ok.unread_reason], ["BUY", true, false, false, null]);
+  const killed = executionPart({ decision: d("WAIT"), plan, config: { ...cfg, EA_SIGNALS_ENABLED: "false" }, control: { mode: "paused" } });
+  assert.deepEqual([killed.kill, killed.kill_source, killed.paused, killed.blackout, killed.signal.side, killed.unread_reason], [true, "env", false, null, "NONE", null]);
+  assert.deepEqual(killed.gates.map((g) => g.words), GATING_GATES.map(() => "the stance is WAIT"));
+  const cell = executionPart({ decision: d("SELL", { trading_mode: "range", trade: { agent: "range_fade", action: "ENTER_LIMIT" } }), plan: planOf({ ms: 5, detail: { notes: "no_side", decision_key: "K", awaiting_reason: "cell_collecting", awaiting_side: "SELL" } }), config: cfg });
+  assert.deepEqual(cell.gates.map((g) => g.state), ["skip", "pass", "pass", "fail", "unread"]);
+  assert.equal(planOf({ ms: 1, detail: "not json" }), null);
+});
+
+test("GT12 the deploy smoke: \"Smoke test the Gating view\" as the Zones step, price-free; the bundle fetch waits 30 x 5 s", () => {
+  const wf = read(".github/workflows/deploy-nexus-dashboard.yml");
+  const at = wf.indexOf("- name: Smoke test the Gating view");
+  assert.ok(at > wf.indexOf("- name: Smoke test the Zones view"), "after the Zones step");
+  const step = wf.slice(at, wf.indexOf("\n      - name:", at + 10));
+  assert.match(step, /import \{ accessToken, isAccessLogin \} from "\.\/scripts\/access-token\.mjs";/, "the CI token helper");
+  assert.match(step, /const URL_ = "https:\/\/nexus\.cryptophys\.work\/api\/gating";/);
+  assert.match(step, /const bare = await fetch\(URL_, \{ redirect: "manual", signal: AbortSignal\.timeout\(20000\) \}\);\n\s+if \(!isAccessLogin\(bare\)\)/, "without the token: the Access redirect");
+  assert.match(step, /r = await fetch\(URL_, \{ redirect: "manual", headers: token\.headers, signal: AbortSignal\.timeout\(20000\) \}\);/, "with the token: no redirect followed");
+  assert.match(step, /body\?\.reason === "intel_views_off"/, "404 intel_views_off is the off state, a pass");
+  assert.match(step, /no-store/);
+  assert.match(step, /body\?\.schema !== "cryptophys\.gating-view\.v1"/);
+  assert.equal(MIXED.schema, "cryptophys.gating-view.v1");
+  // The step's own price check, run on the fixtures (all pass) and on a body with a price (fails).
+  const code = step.split("\n").map((l) => l.trim()).filter((l) => /^const (PRICE_LIKE|leaves|priced) =/.test(l)).join("\n");
+  assert.equal(code.split("\n").length, 3, "the three lines of the price check");
+  const pricedOf = new Function("body", `${code}\nreturn priced.map(([at]) => at);`);
+  for (const [name] of Object.entries(FILES)) assert.deepEqual(pricedOf(fixture(name)), [], name);
+  assert.deepEqual(pricedOf({ a: { detail: "between 3990.00 and 4004.00" } }), [".a.detail"]);
+  assert.deepEqual(pricedOf({ x: [4000.5] }), [".x.0"]);
+  assert.deepEqual(pricedOf({ s: "2,345 at 0.4 ATR", n: 0.1263, ms: 1796200200000 }), [".s"]);
+  // The base smoke step: the bundle fetch alone waits about 2.5 min (an asset can lag the upload); get() elsewhere as before.
+  assert.match(wf, /const get = async \(u, tries = 10, gapMs = 3000\) => \{ for \(let i = 0; i < tries; i\+\+\) \{ try \{ const r = await fetch\(u, \{ signal: AbortSignal\.timeout\(20000\) \}\); if \(r\.ok\) return r; \} catch \{\} await new Promise\(r => setTimeout\(r, gapMs\)\); \} return null; \};/);
+  assert.match(wf, /\/\/ lag the upload itself \(#803's first deploy attempt\): the bundle fetch alone waits up to ~2\.5 min, 30 tries 5 s apart\.\n\s+if \(!script \|\| !\(await get\(ORIGIN \+ script\[1\], 30, 5000\)\)\)/);
+  assert.equal((wf.match(/await get\([^)]*, \d+, \d+\)/g) ?? []).length, 1, "only the bundle fetch changes its cadence");
 });

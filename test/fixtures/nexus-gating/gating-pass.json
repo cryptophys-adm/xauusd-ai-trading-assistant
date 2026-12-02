@@ -828,6 +828,7 @@
     ]
   },
   "execution": {
+    "source": "stored",
     "control_mode": "active",
     "kill": false,
     "kill_source": "",
@@ -838,21 +839,25 @@
       "before_min": 120,
       "after_min": 30
     },
+    "plan": {
+      "at_ms": 1796201460000,
+      "decision_key": "OANDA:XAUUSD:15:1796200200000",
+      "notes": [
+        "live_not_armed"
+      ],
+      "current": true
+    },
+    "unread_reason": null,
     "signal": {
       "side": "BUY",
       "awaiting_side": null,
       "awaiting_reason": null,
-      "trigger_source": null,
       "trade_agent": "zone_pullback",
-      "arm_mode": "auto",
+      "arm_mode": null,
       "armed": null,
-      "htf_context": null,
-      "cell_gate": null,
-      "regime_1h": null,
-      "grid_cell": null,
       "trading_mode": "intraday",
-      "source": "decision_engine",
-      "trigger_required": false
+      "trigger_required": false,
+      "source": "omega_plan"
     },
     "gates": [
       {
@@ -863,7 +868,7 @@
       {
         "id": "grid_adapt",
         "state": "pass",
-        "words": "no adapted cell: the plan's own entry and stop"
+        "words": "passed: it adjusts the entry and stop, never holds a signal (the adapted cell is not stored)"
       },
       {
         "id": "range_mode",
@@ -878,7 +883,7 @@
       {
         "id": "arm_gate",
         "state": "pass",
-        "words": "auto: none armed"
+        "words": "passed (the arm set is not stored with the decision)"
       }
     ]
   }
