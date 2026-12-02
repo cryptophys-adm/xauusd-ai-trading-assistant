@@ -5,8 +5,13 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-02
+- feat(nexus): the Market structure page, /#/structure (xauusd#780 PR-SMC3).
+  - New `pages/Structure.tsx` and `lib/smc.ts`: Intelligence › Market structure after Harmonics, one read (`SMC_READS`, GET /api/smc-structure); chart tabs 15m/1H/4H/1D; layer chips Structure, EQH/EQL, P/E/D, OB & Breakers, FVG, Sweeps on the existing zones and lines primitives and IntelMarker circles; the reading's facts; a detail table. The OB badge is "{n}% vol" only for a number, else the reason in words, never 0%. Explicit off state.
+  - Fixtures `test/fixtures/nexus-smc/*.json` (record per chart: shares, mixed source, no volume; every chart empty; off; Intel off; error) from `test/support/nexus-smc-seed.mjs`; render-check entries; nav assertions updated; validate-nexus-dashboard runs on the new fixtures. Tests SP-1..SP-6.
+  - The view's chart times now come from each candle's stored `open_time` (Codex review on #784; close time minus the interval only when it is missing); each ohlcv row also carries its own `close_time`, which the detail table's "Bar close" and IntelChart's last-bar footer (optional `lastClose`, other pages unchanged) use (Codex review on #785); a failed first read shows the poll error with Retry (the AMD page's pattern). Tests SV-7, SP-7, SP-8.
+  - No backend route, cron, EA or bridge change; `Zones.tsx` untouched; ENGINE hashes unchanged.
 - feat(smc): GET /api/smc-structure, the read-only SMC structure view, mode off (xauusd#780 PR-SMC2).
-  - New `src/smc-structure-view.mjs` (+ `.d.mts`): the newest 160 closed bars of 15m, 1H, 4H and daily from the feed series, and the analysis of exactly those bars; times on the drawn bars, `scale.prices: "feed"`, price-free `reading`. Off (the default) answers before any KV read; no write, D1 or DDL. In `INTEL_VIEW_PATHS`, ahead of the strategy-memo read.
+  - New `src/smc-structure-view.mjs` (+ `.d.mts`): the newest 160 closed bars of 15m, 1H, 4H and daily from the feed series, and the analysis of exactly those bars; times on the drawn bars (their stored `open_time`), `scale.prices: "feed"`, price-free `reading`. Off (the default) answers before any KV read; no write, D1 or DDL. In `INTEL_VIEW_PATHS`, ahead of the strategy-memo read.
   - The orchestrator's SMC1 notes: `smcBars` builds each bar in one pass and, with a finite `now`, refuses an undated bar; `analyzeBars` analyses already-normalised bars; the study caps its input at 5000 bars (`truncated_from`). The view's CPU is measured in its test (~35 ms per request).
   - Volume share counts `mt5-feed` hole-fill bars (the feed's own venue) as MT5 tick volume; `mt5-exec` stays `mixed_source`.
   - No UI change (the page is PR-SMC3); no cron, EA or bridge change; ENGINE hashes unchanged. Tests SV-1..SV-6, SMC-15.
