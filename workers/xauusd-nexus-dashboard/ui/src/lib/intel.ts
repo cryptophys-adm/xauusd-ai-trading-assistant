@@ -86,6 +86,15 @@ export const HARMONICS_READS = {
 export type HarmonicsRead = keyof typeof HARMONICS_READS;
 
 /**
+ * Issue 780 PR-SMC3: the Market structure page's read (GET only): /api/smc-structure (120 s; the newest 160 closed feed
+ * bars per chart and their SMC structure). Off reads nothing on the AI Worker and answers mode "off".
+ */
+export const SMC_READS = {
+  smc: { path: "/api/smc-structure", everyMs: 120_000, chart: false }
+} as const;
+export type SmcRead = keyof typeof SMC_READS;
+
+/**
  * VAL1 (from validating PR 732): GET /api/amd used to call the analyzer without `htfBias` and `corroboration`, so its
  * pillar `htf_corroboration` was never a reading. PR 745 (src/amd-inputs.mjs amdInputsOf, one helper for the engine and
  * /api/amd) passes both, deployed 2026-12-01. While this flag is false the AMD panel shows that pillar as "not computed

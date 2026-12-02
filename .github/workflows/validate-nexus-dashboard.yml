@@ -10,6 +10,7 @@ on:
       - ".github/workflows/deploy-nexus-dashboard.yml"
       - "test/fixtures/nexus-intel/**"
       - "test/fixtures/nexus-ez1/**"
+      - "test/fixtures/nexus-smc/**"
 
 permissions:
   contents: read

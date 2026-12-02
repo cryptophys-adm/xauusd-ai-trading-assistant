@@ -1,0 +1,141 @@
+{
+  "status": "ok",
+  "schema": "cryptophys.smc-structure-view.v1",
+  "mode": "record",
+  "symbol": "OANDA:XAUUSD",
+  "scale": {
+    "prices": "feed"
+  },
+  "generated_at": "2026-12-02T04:00:00.000Z",
+  "bars_per_chart": 160,
+  "charts": {
+    "15": {
+      "label": "15m",
+      "interval_s": 900,
+      "bars": 0,
+      "ohlcv": [],
+      "trend": {
+        "swing": null,
+        "internal": null
+      },
+      "structure": [],
+      "eq_pools": [],
+      "range": null,
+      "order_blocks": [],
+      "breakers": [],
+      "fvgs": [],
+      "fvg_filled_count": 0,
+      "sweeps": [],
+      "reading": {
+        "schema": "cryptophys.smc-reading.v1",
+        "timeframe": "15m",
+        "swing_trend": null,
+        "internal_trend": null,
+        "last_structure_event": null,
+        "range_location": null,
+        "pct_in_range": null,
+        "active_eqh_count": 0,
+        "active_eql_count": 0,
+        "nearest_ob_atr": null,
+        "nearest_fvg_atr": null,
+        "recent_sweeps": []
+      }
+    },
+    "60": {
+      "label": "1H",
+      "interval_s": 3600,
+      "bars": 0,
+      "ohlcv": [],
+      "trend": {
+        "swing": null,
+        "internal": null
+      },
+      "structure": [],
+      "eq_pools": [],
+      "range": null,
+      "order_blocks": [],
+      "breakers": [],
+      "fvgs": [],
+      "fvg_filled_count": 0,
+      "sweeps": [],
+      "reading": {
+        "schema": "cryptophys.smc-reading.v1",
+        "timeframe": "1H",
+        "swing_trend": null,
+        "internal_trend": null,
+        "last_structure_event": null,
+        "range_location": null,
+        "pct_in_range": null,
+        "active_eqh_count": 0,
+        "active_eql_count": 0,
+        "nearest_ob_atr": null,
+        "nearest_fvg_atr": null,
+        "recent_sweeps": []
+      }
+    },
+    "240": {
+      "label": "4H",
+      "interval_s": 14400,
+      "bars": 0,
+      "ohlcv": [],
+      "trend": {
+        "swing": null,
+        "internal": null
+      },
+      "structure": [],
+      "eq_pools": [],
+      "range": null,
+      "order_blocks": [],
+      "breakers": [],
+      "fvgs": [],
+      "fvg_filled_count": 0,
+      "sweeps": [],
+      "reading": {
+        "schema": "cryptophys.smc-reading.v1",
+        "timeframe": "4H",
+        "swing_trend": null,
+        "internal_trend": null,
+        "last_structure_event": null,
+        "range_location": null,
+        "pct_in_range": null,
+        "active_eqh_count": 0,
+        "active_eql_count": 0,
+        "nearest_ob_atr": null,
+        "nearest_fvg_atr": null,
+        "recent_sweeps": []
+      }
+    },
+    "D": {
+      "label": "daily",
+      "interval_s": 86400,
+      "bars": 0,
+      "ohlcv": [],
+      "trend": {
+        "swing": null,
+        "internal": null
+      },
+      "structure": [],
+      "eq_pools": [],
+      "range": null,
+      "order_blocks": [],
+      "breakers": [],
+      "fvgs": [],
+      "fvg_filled_count": 0,
+      "sweeps": [],
+      "reading": {
+        "schema": "cryptophys.smc-reading.v1",
+        "timeframe": "daily",
+        "swing_trend": null,
+        "internal_trend": null,
+        "last_structure_event": null,
+        "range_location": null,
+        "pct_in_range": null,
+        "active_eqh_count": 0,
+        "active_eql_count": 0,
+        "nearest_ob_atr": null,
+        "nearest_fvg_atr": null,
+        "recent_sweeps": []
+      }
+    }
+  }
+}
