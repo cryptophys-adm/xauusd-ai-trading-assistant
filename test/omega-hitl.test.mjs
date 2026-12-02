@@ -106,8 +106,23 @@ test("HI5 a delegated position is managed like Omega's own: a stop from the plan
   const plan = planIntents({ signal: { side: "BUY", action: "ENTER_MARKET", entry: 3750, stop: 3740, tp1: 3770, issued_ms: NOW - 60_000, expires_ms: NOW + 600_000 }, control: { mode: "active" }, settings: { enabled: true, max_positions: 3 }, executor, now: NOW, engineEnabled: true });
   const close = plan.intents.find((i) => i.ticket === 22 && i.kind === "close");
   assert.ok(close, JSON.stringify(plan.intents));
-  const marked = markDelegatedIntents(plan.intents, [22]);
-  assert.ok(marked.find((i) => i.ticket === 22).id.startsWith("d:"));
-  assert.ok(!marked.find((i) => i.ticket === 11)?.id?.startsWith("d:"), "Omega's own keep their ids");
+  assert.deepEqual(markDelegatedIntents(plan.intents, [22]).find((i) => i.ticket === 22).id.startsWith("d:"), true);
+  assert.ok(!markDelegatedIntents(plan.intents, [22]).find((i) => i.ticket === 11)?.id?.startsWith("d:"), "Omega's own keep their ids");
   assert.deepEqual(plannerIds(["d:cl:22", "x"]), ["d:cl:22", "cl:22", "x"]);
+});
+
+test("HI6 (#734 SL-D1): checkPositionModify forbids SL removal or SL widening when an SL exists", () => {
+  // Removing BUY SL (3730) via 0 or "" fails
+  assert.equal(checkPositionModify({ position: BUY, sym: SYM, sl: 0, tp: 3780 }).error, "sl_removal_forbidden");
+  assert.equal(checkPositionModify({ position: BUY, sym: SYM, sl: "", tp: 3780 }).error, "sl_removal_forbidden");
+  // Widening BUY SL below 3730 fails
+  assert.equal(checkPositionModify({ position: BUY, sym: SYM, sl: 3725, tp: 3780 }).error, "sl_widening_forbidden");
+  // Tightening BUY SL above 3730 still succeeds
+  assert.deepEqual(checkPositionModify({ position: BUY, sym: SYM, sl: 3735, tp: 3780 }), { sl: 3735, tp: 3780 });
+  // TP-only edit preserves existing SL
+  assert.deepEqual(checkPositionModify({ position: BUY, sym: SYM, tp: 3782 }), { sl: 3730, tp: 3782 });
+  // SELL with existing SL: widening above existing SL fails, tightening below succeeds
+  const SELL_WITH_SL = { ticket: 44, side: "SELL", volume: 0.1, open_price: 3760, sl: 3770, tp: 3730, magic: 920200, source: "omega" };
+  assert.equal(checkPositionModify({ position: SELL_WITH_SL, sym: SYM, sl: 3775, tp: 3730 }).error, "sl_widening_forbidden");
+  assert.deepEqual(checkPositionModify({ position: SELL_WITH_SL, sym: SYM, sl: 3765, tp: 3730 }), { sl: 3765, tp: 3730 });
 });

@@ -328,7 +328,7 @@ test("TX-fix1: calendar_value_missing reads the event's own series: Core PCE's v
 
 test("TX-fix1: each served alert carries its severity: fault for a stopped room, a fail-closed Omega, an unverified symbol or stopped market data, late otherwise", async () => {
   const { alertSeverity, FAULT_ALERT_KINDS } = await import("../src/health-alerts.mjs");
-  assert.deepEqual([...FAULT_ALERT_KINDS].sort(), ["calendar_stale", "feed_bridge_disconnected", "limit_fail_closed", "macro_feed_stale", "market_data_stale", "omega_symbol", "war_room_stale"]);
+  assert.deepEqual([...FAULT_ALERT_KINDS].sort(), ["calendar_stale", "feed_bridge_disconnected", "limit_fail_closed", "macro_feed_stale", "market_data_stale", "omega_symbol", "sl_missing", "war_room_stale"]);
   assert.equal(alertSeverity("market_data_stale"), "fault");
   assert.equal(alertSeverity("limit_fail_closed"), "fault");
   for (const k of ["usdt_series_stale", "calendar_value_missing", "calendar_value_mismatch", "market_data_fallback", "dxy_anchor_stale", "anything_new", null]) assert.equal(alertSeverity(k), "late", String(k));
@@ -526,4 +526,21 @@ test("FB3: feed_bridge_disconnected carries the feed's last ingest refusal (code
   bare.DB.raw.exec("DROP TABLE omega_feed_refusals");
   assert.equal((await first(bare)).detail.last_refusal, null);
   for (const a of [mism, never, tried]) assert.doesNotMatch(a.subject + JSON.stringify(a.detail), /feed-server|authorization failed/, "no server name and no terminal error text");
+});
+
+test("SL-D2 (#734/#756): unresolved sl_missing omega_events row surfaces as a fault health alert", async () => {
+  const { alertSeverity } = await import("../src/health-alerts.mjs");
+  const tNow = Date.parse("2026-12-01T15:00:00Z");
+  const e = env({ SIGNAL_CACHE: kv({}) });
+  e.DB.raw.exec("CREATE TABLE IF NOT EXISTS omega_events (id INTEGER PRIMARY KEY AUTOINCREMENT, ms INTEGER, actor TEXT, action TEXT, detail TEXT)");
+  e.DB.raw.prepare("INSERT INTO omega_events (ms, actor, action, detail) VALUES (?, 'omega-broker', 'sl_missing', ?)").run(
+    tNow - 60_000,
+    JSON.stringify({ ticket: 9123, prev_sl: 2650, sl: 0 })
+  );
+  const alerts = await detectHealthIssues(e, tNow);
+  const slAlert = alerts.find((a) => a.kind === "sl_missing");
+  assert.ok(slAlert, "sl_missing fault alert raised");
+  assert.equal(alertSeverity(slAlert.kind), "fault");
+  assert.equal(slAlert.detail.ticket, 9123);
+  assert.doesNotMatch(slAlert.subject + JSON.stringify(slAlert.detail), /2650/, "no price in health alert");
 });
