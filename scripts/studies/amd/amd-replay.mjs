@@ -253,6 +253,8 @@ export function replayAmdStructure(m15, h1, { biasAt = () => "NEUTRAL", windowBa
       direction: dir,
       score: res.score,
       htf_bias: htfBias,
+      // The manipulation sweep was reclaimed (PR-RFC1's MANIPULATION_ACTIVE guard reads MANIPULATION && !reclaimed).
+      reclaimed: Boolean(res.manipulation?.reclaimed),
       mss_confirmed: Boolean(res.distribution?.mss_confirmed),
       bars_since_mss: mssIdx != null ? i - mssIdx : null,
       bars_since_displacement: dispIdx != null ? i - dispIdx : null,
