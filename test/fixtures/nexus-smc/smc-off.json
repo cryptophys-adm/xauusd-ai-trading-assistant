@@ -15,5 +15,12 @@
     "kind": null,
     "at_ms": null
   },
+  "profile": {
+    "name": "toolkit",
+    "internal_k": 5,
+    "swing_lookback": 50,
+    "analysis_bars": 500,
+    "drawn_bars": 160
+  },
   "charts": {}
 }

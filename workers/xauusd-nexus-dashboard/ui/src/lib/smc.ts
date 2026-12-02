@@ -1,6 +1,6 @@
 // The Market structure page's pure model (xauusd issue 780 PR-SMC3) over GET /api/smc-structure
 // (cryptophys.smc-structure-view.v1): the layers, the chart overlays (zones, lines and IntelMarker circles on the
-// existing primitives), the order block's volume badge, and the detail table's rows. Null-safe: every field may be
+// existing primitives), the order block's volume badge, the analysis profile's chip, and the detail table's rows. Null-safe: every field may be
 // missing. Pure: no React, no request. Colours from tokens.ts only.
 import type { Time } from "lightweight-charts";
 import type { IntelBar, IntelMarker } from "../components/IntelChart";
@@ -78,6 +78,28 @@ export const DEFAULT_TF_ORDER: readonly ChartTf[] = ["15", "60", "240", "D", "5"
 export function defaultSmcTf(d: any): ChartTf {
   for (const tf of DEFAULT_TF_ORDER) if (arr(d?.charts?.[tf]?.structure).length > 0) return tf;
   return "15";
+}
+
+/**
+ * Pure: the analysis profile's chip ("Toolkit · swing 50 · internal 5", owner 2026-12-02), from the answer's `profile`;
+ * null for an older answer without one. No price.
+ */
+export function smcProfileText(d: any): string | null {
+  const p = obj(d?.profile);
+  if (!p || !num(p.swing_lookback) || !num(p.internal_k)) return null;
+  const name = p.name === "toolkit" ? "Toolkit" : p.name === "v1" ? "V1" : "Custom";
+  return `${name} · swing ${p.swing_lookback} · internal ${p.internal_k}`;
+}
+
+/** Pure: the profile chip's ⓘ text: the trailing swing leg and the analysis window, in words. */
+export function smcProfileNote(d: any): string | null {
+  const p = obj(d?.profile);
+  if (!p || !num(p.swing_lookback)) return null;
+  const k = p.swing_lookback, n = num(p.analysis_bars) ? p.analysis_bars : 160, drawn = num(p.drawn_bars) ? p.drawn_bars : 160;
+  const leg = p.name === "toolkit"
+    ? `P/E/D spans the trailing swing leg: a high or low unbeaten for ${k} bars on each side starts it once ${k} more bars have closed, and its high and low then follow price until the next ${k}-bar swing on that side, so a pause at the top of a move does not reset the leg.`
+    : `P/E/D spans the last ${k}-bar swing high and low, extended by the extremes since.`;
+  return `${leg} The analysis reads up to ${n} closed bars per chart; the chart draws the newest ${drawn}, and a band or box that began earlier starts at the chart's left edge.`;
 }
 
 const dirColor = (dir: unknown) => (dir === 1 ? T.bull : dir === -1 ? T.bear : T.neutral);
@@ -176,7 +198,8 @@ export function buildSmcOverlays(ch: any, layers: readonly SmcLayer[], bars: Int
   return { zones, lines, markers, fit };
 }
 
-export type SmcRow = { kind: string; side: string; tone: "bull" | "bear" | "neutral" | "plain"; state: string; range: string; time: number | null; detail: string };
+/** `early`: the item began before the drawn bars (the view's `from_edge`): the table says so instead of a time. */
+export type SmcRow = { kind: string; side: string; tone: "bull" | "bear" | "neutral" | "plain"; state: string; range: string; time: number | null; detail: string; early?: boolean };
 
 const sideOf = (dir: unknown): { side: string; tone: SmcRow["tone"] } =>
   dir === 1 ? { side: "▲ bullish", tone: "bull" } : dir === -1 ? { side: "▼ bearish", tone: "bear" } : { side: "—", tone: "plain" };
@@ -193,15 +216,15 @@ export function smcRows(ch: any): SmcRow[] {
   }
   for (const o of arr(ch?.order_blocks)) {
     const demand = o?.side === "demand";
-    rows.push({ kind: "Order block", side: demand ? "▲ demand" : "▼ supply", tone: demand ? "bull" : "bear", state: str(o?.state) ?? "—", range: priceRange(o?.bottom, o?.top), time: num(o?.origin_time) ? o.origin_time : null, detail: `${obVolumeText(o)} · mitigated ${num(o?.mitigation_pct) ? Math.round(o.mitigation_pct * 100) : 0}% · ${tierWord(o?.tier)}` });
+    rows.push({ kind: "Order block", side: demand ? "▲ demand" : "▼ supply", tone: demand ? "bull" : "bear", state: str(o?.state) ?? "—", range: priceRange(o?.bottom, o?.top), time: num(o?.origin_time) ? o.origin_time : null, early: o?.from_edge === true, detail: `${obVolumeText(o)} · mitigated ${num(o?.mitigation_pct) ? Math.round(o.mitigation_pct * 100) : 0}% · ${tierWord(o?.tier)}` });
   }
   for (const o of arr(ch?.breakers)) {
     const supply = o?.side === "supply_breaker";
-    rows.push({ kind: "Breaker", side: supply ? "▼ supply" : "▲ demand", tone: supply ? "bear" : "bull", state: "breaker", range: priceRange(o?.bottom, o?.top), time: num(o?.breaker_time) ? o.breaker_time : null, detail: `${tierWord(o?.tier)} order block flipped` });
+    rows.push({ kind: "Breaker", side: supply ? "▼ supply" : "▲ demand", tone: supply ? "bear" : "bull", state: "breaker", range: priceRange(o?.bottom, o?.top), time: num(o?.breaker_time) ? o.breaker_time : null, early: o?.from_edge === true, detail: `${tierWord(o?.tier)} order block flipped` });
   }
   for (const f of arr(ch?.fvgs)) {
     const s = sideOf(f?.direction);
-    rows.push({ kind: "FVG", ...s, state: "open", range: priceRange(f?.bottom, f?.top), time: num(f?.born_time) ? f.born_time : null, detail: "three-bar gap, wick-trimmed" });
+    rows.push({ kind: "FVG", ...s, state: "open", range: priceRange(f?.bottom, f?.top), time: num(f?.born_time) ? f.born_time : null, early: f?.from_edge === true, detail: "three-bar gap, wick-trimmed" });
   }
   for (const w of arr(ch?.sweeps)) {
     const s = sideOf(w?.direction);

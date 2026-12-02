@@ -15,11 +15,19 @@
     "kind": null,
     "at_ms": null
   },
+  "profile": {
+    "name": "toolkit",
+    "internal_k": 5,
+    "swing_lookback": 50,
+    "analysis_bars": 500,
+    "drawn_bars": 160
+  },
   "charts": {
     "5": {
       "label": "5m",
       "interval_s": 300,
       "bars": 0,
+      "analysed_bars": 0,
       "ohlcv": [],
       "trend": {
         "swing": null,
@@ -52,6 +60,7 @@
       "label": "15m",
       "interval_s": 900,
       "bars": 0,
+      "analysed_bars": 0,
       "ohlcv": [],
       "trend": {
         "swing": null,
@@ -84,6 +93,7 @@
       "label": "1H",
       "interval_s": 3600,
       "bars": 0,
+      "analysed_bars": 0,
       "ohlcv": [],
       "trend": {
         "swing": null,
@@ -116,6 +126,7 @@
       "label": "4H",
       "interval_s": 14400,
       "bars": 0,
+      "analysed_bars": 0,
       "ohlcv": [],
       "trend": {
         "swing": null,
@@ -148,6 +159,7 @@
       "label": "daily",
       "interval_s": 86400,
       "bars": 0,
+      "analysed_bars": 0,
       "ohlcv": [],
       "trend": {
         "swing": null,

@@ -153,7 +153,37 @@ test("SP-8 zero-valued facts stay visible; a failed first read shows the poll er
   assert.ok(err.includes("/api/smc-structure 500 smc_structure_unavailable") && /Retry/.test(err));
 });
 
-test("SP-9 SMC_CONFIRM_MODE's chip: 5m confirm (mode) · status and side; no entry; none while off or on an older view", { skip: NO_UI_DEPS }, async () => {
+test("SP-9 the analysis profile (owner 2026-12-02): a quiet mono chip with an ⓘ; P/E/D from the 50-bar trailing leg; early items say so; no price in the facts", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  assert.deepEqual(RECORD.profile, { name: "toolkit", internal_k: 5, swing_lookback: 50, analysis_bars: 500, drawn_bars: 160 });
+  assert.equal(u.smcProfileText(RECORD), "Toolkit · swing 50 · internal 5");
+  assert.equal(u.smcProfileText({}), null, "an older answer: no chip");
+  assert.equal(u.smcProfileNote(null), null);
+  const note = u.smcProfileNote(RECORD);
+  assert.match(note, /trailing swing leg: a high or low unbeaten for 50 bars on each side/);
+  assert.match(note, /up to 500 closed bars per chart; the chart draws the newest 160/);
+  assert.doesNotMatch(note, /\d{3,}\.\d/, "no price");
+  const page = (props) => u.render(({ d }) => u.StructureView({ d, ...props }), RECORD);
+  const rec = page({ tf0: "5" });
+  assert.ok(rec.includes("Toolkit · swing 50 · internal 5") && rec.includes('aria-label="About the analysis profile"') && rec.includes('aria-expanded="false"'));
+  assert.ok(rec.includes('id="smc-profile-note"') && rec.includes("hidden max-w-[760px]"), "the ⓘ text is closed until asked for");
+  assert.doesNotMatch(u.render(({ d }) => u.StructureView({ d }), OFF), /Toolkit ·/, "off: no profile chip");
+  // The 5m seed's leg (a 60-point rally and a pause): premium, as the facts say it; the facts carry no price.
+  const facts = Object.fromEntries(u.readingFacts(RECORD.charts["5"].reading).map((f) => [f.k, f.v]));
+  assert.match(facts["Range location"], /^premium · 9\d%$/);
+  for (const v of Object.values(facts)) assert.doesNotMatch(v, /\d{4}/, `no price in "${v}"`);
+  // Items that began before the drawn bars: the table says "before the chart"; their boxes start at the left edge.
+  const early = ["240", "D"].flatMap((tf) => u.smcRows(RECORD.charts[tf]).filter((r) => r.early));
+  assert.ok(early.length > 0);
+  assert.ok(page({ tf0: "D" }).includes("before the chart"));
+  for (const tf of ["5", "15", "60", "240", "D"]) {
+    const ch = RECORD.charts[tf];
+    const first = ch.ohlcv[0].time;
+    for (const x of [...ch.order_blocks, ...ch.fvgs, ...ch.breakers, ...ch.eq_pools]) if (x.from_edge) assert.ok([x.origin_time, x.born_time, x.breaker_time, x.first_time].includes(first), tf);
+    if (ch.range.from_edge) assert.equal(ch.range.start_time, first, `${tf}: the band from the chart's left edge`);
+});
+
+test("SP-10 SMC_CONFIRM_MODE's chip: 5m confirm (mode) · status and side; no entry; none while off or on an older view", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
   assert.equal(u.confirmChip({ confirm: { mode: "off", status: null } }), null);
   assert.equal(u.confirmChip({}), null, "a view before SMC_CONFIRM_MODE");

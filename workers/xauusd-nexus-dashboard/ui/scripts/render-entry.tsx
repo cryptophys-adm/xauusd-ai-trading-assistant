@@ -982,8 +982,14 @@ const SMC_CHIPS = ["Structure", "EQH/EQL", "P/E/D", "OB &amp; Breakers", "FVG", 
  */
 const PED_ON = '<button type="button" aria-pressed="true" class="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] transition border-cyan-400/50 bg-cyan-400/10 text-fg"><span>P/E/D</span><span class="mono text-muted">1</span></button>';
 const pedFact = (tf: string) => { const r = (smcRecord as any).charts[tf].reading; return `${r.range_location} · ${Math.round(r.pct_in_range * 100)}%`; };
+/**
+ * The analysis profile (owner 2026-12-02): the Toolkit chip and its ⓘ on every chart tab; P/E/D reads the 50-bar trailing
+ * swing leg over up to 500 closed bars (the 5m seed is a whole rally: premium, where V1 read the pause).
+ */
+const PROFILE_CHIP = "Toolkit · swing 50 · internal 5";
 const PED_VIEWS: Entry[] = (["5", "15", "60", "240", "D"] as const).map((tf) => ({
-  name: `StructurePed${tf}`, View: ({ d }: { d: any }) => <StructureView d={d} tf0={tf} />, fixture: smcRecord, shows: [PED_ON, "Range location", pedFact(tf)]
+  name: `StructurePed${tf}`, View: ({ d }: { d: any }) => <StructureView d={d} tf0={tf} />, fixture: smcRecord,
+  shows: [PED_ON, "Range location", pedFact(tf), PROFILE_CHIP, 'aria-label="About the analysis profile"', "a high or low unbeaten for 50 bars on each side", "up to 500 closed bars per chart"]
 }));
 const SMC_VIEWS: Entry[] = [
   { name: "StructureRecord15", View: ({ d }) => <StructureView d={d} />, fixture: smcRecord,
@@ -992,10 +998,10 @@ const SMC_VIEWS: Entry[] = [
   { name: "StructureRecord5m", View: ({ d }) => <StructureView d={d} tf0="5" />, fixture: smcRecord, shows: ["Structure chart · 5m", "Detail · 5m", "% vol", 'data-tf="5" class="mono rounded-md border px-2.5 py-1 text-[11px] transition border-cyan-400/50'] },
   ...PED_VIEWS,
   { name: "StructureRecord1H", View: ({ d }) => <StructureView d={d} tf0="60" />, fixture: smcRecord, shows: ["Structure chart · 1H", "% vol", "Breaker"], hides: [">0% vol"] },
-  { name: "StructureRecord4HMixed", View: ({ d }) => <StructureView d={d} tf0="240" />, fixture: smcRecord, shows: ["Structure chart · 4H", "mixed source"], hides: ["% vol"] },
-  { name: "StructureRecord1DNoVolume", View: ({ d }) => <StructureView d={d} tf0="D" />, fixture: smcRecord, shows: ["Structure chart · 1D", "no volume"], hides: ["% vol"] },
+  { name: "StructureRecord4HMixed", View: ({ d }) => <StructureView d={d} tf0="240" />, fixture: smcRecord, shows: ["Structure chart · 4H", "mixed source", "before the chart"], hides: ["% vol"] },
+  { name: "StructureRecord1DNoVolume", View: ({ d }) => <StructureView d={d} tf0="D" />, fixture: smcRecord, shows: ["Structure chart · 1D", "no volume", "before the chart"], hides: ["% vol"] },
   { name: "StructureEmpty", View: ({ d }) => <StructureView d={d} />, fixture: smcEmpty, shows: ["No 15m candles yet", "No structure on this chart", "0 items"] },
-  { name: "StructureOff", View: ({ d }) => <StructureView d={d} />, fixture: smcOff, shows: ["SMC structure is off", "SMC structure off", "SMC_STRUCTURE_MODE · off", "Switched off by the owner: SMC_STRUCTURE_MODE is off on the AI Worker"], hides: ["Structure chart", "Detail ·"] },
+  { name: "StructureOff", View: ({ d }) => <StructureView d={d} />, fixture: smcOff, shows: ["SMC structure is off", "SMC structure off", "SMC_STRUCTURE_MODE · off", "Switched off by the owner: SMC_STRUCTURE_MODE is off on the AI Worker"], hides: ["Structure chart", "Detail ·", "Toolkit ·"] },
   { name: "StructureIntelOff", View: ({ d }) => <StructureView d={d} />, fixture: smcIntelOff, shows: ["intel_views_off", "The Intelligence views are off on the AI Worker."] },
   { name: "StructureUnread500", View: ({ d }) => <StructureUnread poll={orbUnread(`/api/smc-structure 500 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: { status: "error", error: "smc_structure_unavailable" }, shows: ["/api/smc-structure 500 smc_structure_unavailable"] }
 ];
