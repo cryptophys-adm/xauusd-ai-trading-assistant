@@ -2,7 +2,8 @@
 // scripts/studies/council-incident/calibration-prereg.md. No network: an in-memory SQLite D1 and a KV stub.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import {
   CALIBRATION_RULES, CALIBRATION_KV_KEY, calibrationMode, plattFit, plattApply, eceOf, fitModel, fitCalibrations, calibrateFor,
@@ -11,6 +12,10 @@ import {
 import { FEATURE_SWITCHES } from "../src/feature-switches.mjs";
 import { decide } from "../src/decision-engine.mjs";
 import { priceKeysIn } from "../scripts/quant-replay-cli.mjs";
+
+const UI = fileURLToPath(new URL("../workers/xauusd-nexus-dashboard/ui/", import.meta.url));
+const NO_UI_DEPS = ["esbuild", "react", "react-dom"].some((p) => !existsSync(`${UI}node_modules/${p}/package.json`))
+  && "the Nexus UI packages are not installed (npm ci in workers/xauusd-nexus-dashboard/ui)";
 
 function d1() {
   const db = new DatabaseSync(":memory:");
@@ -127,12 +132,8 @@ test("CC-5 the hourly refit: off reads nothing; record fits from the ledger's cl
   assert.deepEqual(priceKeysIn(view), [], "the API view is price-free");
 });
 
-test("CC-6 Nexus Model page: the Confidence calibration panel shows n, ECE and status per model; null-safe", async () => {
-  const { existsSync } = await import("node:fs");
+test("CC-6 Nexus Model page: the Confidence calibration panel shows n, ECE and status per model; null-safe", { skip: NO_UI_DEPS }, async () => {
   const { createRequire } = await import("node:module");
-  const { fileURLToPath } = await import("node:url");
-  const UI = fileURLToPath(new URL("../workers/xauusd-nexus-dashboard/ui/", import.meta.url));
-  assert.ok(["esbuild", "react", "react-dom"].every((p) => existsSync(`${UI}node_modules/${p}/package.json`)), "UI deps installed (npm ci in the UI)");
   const req = createRequire(`${UI}package.json`);
   const out = await req("esbuild").build({
     absWorkingDir: UI, bundle: true, platform: "node", format: "cjs", target: ["node20"], jsx: "automatic", write: false, logLevel: "silent",
