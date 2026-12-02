@@ -187,7 +187,7 @@ test("ZS-7 medium or stronger only in the signal: weak boxes are recorded, never
 // ------------------------------------------------------------------ the scenario: off, record, signal
 
 test("ZS-8 SD_LEVELS off (unset or 'off'): the strategy, record, council, EA signal, management, public output and plan_setups are main's byte for byte (hash on main e7c055b)", async () => {
-  for (const [opts, pin] of [[{}, "157180d874cc5a1a52257beb64ac3501fff58769dda19b80c449ab3c6707bdea"], [{ prophet: true, aegis: true }, "7ac65b42b8ca5431dbb8ced3dc6f9c0907fa4a01ab833a106200a8a867a67d81"]]) {
+  for (const [opts, pin] of [[{}, "f50bc607bd3d1dceb17debca847565689ddba53789eb5fcd65c187b5d0dae0c7"], [{ prophet: true, aegis: true }, "5bbf757f6bae16c043f6c789080532e56d03b6b4adc841419b7dd818ff685fb3"]]) {
     for (const modes of [undefined, { sdLevels: "off" }]) {
       const { run, ...rest } = await zoneScenario(mods, { db: d1, kv, ...opts, ...(modes ? { modes } : {}) });
       assert.equal(sha(rest), pin, `${JSON.stringify(opts)} ${JSON.stringify(modes)}`);

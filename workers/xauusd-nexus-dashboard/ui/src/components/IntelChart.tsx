@@ -47,7 +47,7 @@ export function closeText(openSec: number, intervalS: number): string {
 }
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-export default function IntelChart({ poll, bars, zones, markers = [], fit = [], caption = "feed scale", label, lines = NO_LINES, plan = NO_LINES, boxes = NO_BOXES, visible = visibleBars, timeVisible = true, intervalS = 900, lastClose, emptyTitle = "No 15m candles yet", emptyWhen = "The feed's closed 15m candles load every minute." }: {
+export default function IntelChart({ poll, bars, zones, markers = [], fit = [], caption = "feed scale", label, lines = NO_LINES, plan = NO_LINES, boxes = NO_BOXES, visible = visibleBars, timeVisible = true, intervalS = 900, lastClose, gutterPx = 0, emptyTitle = "No 15m candles yet", emptyWhen = "The feed's closed 15m candles load every minute." }: {
   /** The candles' poll: its skeleton, its error box, or its empty state while there is no candle. */
   poll?: Poll;
   bars: IntelBar[];
@@ -74,6 +74,12 @@ export default function IntelChart({ poll, bars, zones, markers = [], fit = [], 
   intervalS?: number;
   /** The last bar's own close (unix seconds) when known (a short-session bar does not close one interval after it opens). */
   lastClose?: number | null;
+  /**
+   * A strip at the right of the plot (CSS pixels) the line labels keep clear of on a wide chart (OB_COLUMN_MIN_WIDTH and
+   * up): the Market structure page's distribution column (lib/zones-primitive.ts). 0 (the default): as before. The
+   * opening view is not changed for it.
+   */
+  gutterPx?: number;
   /** The empty state while there is no candle. */
   emptyTitle?: string;
   emptyWhen?: string;
@@ -148,11 +154,13 @@ export default function IntelChart({ poll, bars, zones, markers = [], fit = [], 
 
   useEffect(() => { chart.current?.applyOptions({ timeScale: { timeVisible } }); }, [timeVisible]);
 
-  // The plan's lines first (their labels pick first), each with its price tag; the other lines never carry one.
+  // The plan's lines first (their labels pick first), each with its price tag; the other lines never carry one. Their
+  // labels keep clear of the right gutter (the distribution column).
   useEffect(() => {
+    if (linesPrim.current) linesPrim.current.rightInset = gutterPx;
     linesPrim.current?.setLines([...plan.map((l) => ({ ...l, tag: true })), ...lines.map((l) => ({ ...l, tag: false }))]);
     chart.current?.priceScale("right").applyOptions({});
-  }, [lines, plan]);
+  }, [lines, plan, gutterPx]);
 
   useEffect(() => {
     const s = series.current;

@@ -38,6 +38,11 @@
       "range": null,
       "order_blocks": [],
       "breakers": [],
+      "ob_volume": {
+        "drawn": 0,
+        "counted": 0,
+        "partial": false
+      },
       "fvgs": [],
       "fvg_filled_count": 0,
       "sweeps": [],
@@ -71,6 +76,11 @@
       "range": null,
       "order_blocks": [],
       "breakers": [],
+      "ob_volume": {
+        "drawn": 0,
+        "counted": 0,
+        "partial": false
+      },
       "fvgs": [],
       "fvg_filled_count": 0,
       "sweeps": [],
@@ -104,6 +114,11 @@
       "range": null,
       "order_blocks": [],
       "breakers": [],
+      "ob_volume": {
+        "drawn": 0,
+        "counted": 0,
+        "partial": false
+      },
       "fvgs": [],
       "fvg_filled_count": 0,
       "sweeps": [],
@@ -137,6 +152,11 @@
       "range": null,
       "order_blocks": [],
       "breakers": [],
+      "ob_volume": {
+        "drawn": 0,
+        "counted": 0,
+        "partial": false
+      },
       "fvgs": [],
       "fvg_filled_count": 0,
       "sweeps": [],
@@ -170,6 +190,11 @@
       "range": null,
       "order_blocks": [],
       "breakers": [],
+      "ob_volume": {
+        "drawn": 0,
+        "counted": 0,
+        "partial": false
+      },
       "fvgs": [],
       "fvg_filled_count": 0,
       "sweeps": [],

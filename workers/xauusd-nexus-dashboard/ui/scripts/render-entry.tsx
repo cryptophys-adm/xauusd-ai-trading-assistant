@@ -77,6 +77,7 @@ import smcEmpty from "../../../../test/fixtures/nexus-smc/smc-empty.json";
 import smcOff from "../../../../test/fixtures/nexus-smc/smc-off.json";
 import smcIntelOff from "../../../../test/fixtures/nexus-smc/smc-intel-off.json";
 import { StructureUnread, StructureView } from "../src/pages/Structure";
+import { obVolDistText, obVolRows } from "../src/lib/smc";
 import amdBooleans from "../../../../test/fixtures/nexus-amd-inputs/amd-booleans.json";
 import amdZero from "../../../../test/fixtures/nexus-amd-inputs/amd-zero.json";
 import amdOhlcv from "../../../../test/fixtures/nexus-amd-inputs/ohlcv-m15.json";
@@ -169,7 +170,7 @@ import val1CorrTv from "../../../../test/fixtures/nexus-val1/correlations-tradin
 import { FeedFallbackView } from "../src/components/FeedFallbackCard";
 import { MT5_EXECUTOR_HINT, MT5_EXECUTOR_WHY, MT5_PRIMARY_HINT } from "../src/lib/feedMode";
 import { PLATFORM_REFS_HINT } from "../src/lib/councilArchive";
-import { AMD_AGENTS_15M_ONLY, AMD_HTF_NOT_COMPUTED_HINT, AMD_INPUTS_HINT, AMD_TF_INPUTS_HINT, AMD_UNCALIBRATED_HINT, AMD_VARIANT_HINT } from "../src/lib/intel";
+import { AMD_AGENTS_15M_ONLY, AMD_HTF_NOT_COMPUTED_HINT, AMD_INPUTS_HINT, AMD_TF_INPUTS_HINT, AMD_UNCALIBRATED_HINT, AMD_VARIANT_HINT, CHART_TF_LABEL } from "../src/lib/intel";
 import { CalendarView, MT5_ACTUAL_HINT, NO_VALUE_HINT } from "../src/pages/Calendar";
 import { PriorityQueueView } from "../src/components/PriorityQueue";
 import GlobalDecision from "../src/components/GlobalDecision";
@@ -991,15 +992,25 @@ const PED_VIEWS: Entry[] = (["5", "15", "60", "240", "D"] as const).map((tf) => 
   name: `StructurePed${tf}`, View: ({ d }: { d: any }) => <StructureView d={d} tf0={tf} />, fixture: smcRecord,
   shows: [PED_ON, "Range location", pedFact(tf), PROFILE_CHIP, 'aria-label="About the analysis profile"', "a high or low unbeaten for 50 bars on each side", "up to 500 closed bars per chart"]
 }));
+/**
+ * Order block volume (owner 2026-12-02) on every chart tab, no new view (IP3's time): the panel and its ⓘ, the
+ * distribution's denominator in words (4H partial, 1D none), the table's share column, and the chart's labels
+ * ("12.4K · 26% · B 61% / S 39%", or the reason in words), which the page also lists for a screen reader (the canvas
+ * drawing itself is the browser check's).
+ */
+const obShows = (tf: "5" | "15" | "60" | "240" | "D") => {
+  const ch = (smcRecord as any).charts[tf];
+  return [`Order block volume · ${CHART_TF_LABEL[tf]}`, 'aria-label="About order block volume"', "Tick-volume split by bar direction (close vs open)", "Share of drawn", obVolDistText(ch) ?? "", ...obVolRows(ch).map((r) => `<li>${r.label.replace(/</g, "&lt;")}</li>`)];
+};
 const SMC_VIEWS: Entry[] = [
   { name: "StructureRecord15", View: ({ d }) => <StructureView d={d} />, fixture: smcRecord,
-    shows: ["Market structure", "SMC_STRUCTURE_MODE · record", "Read-only · never read by the Decision Engine or Omega", "feed scale · OANDA:XAUUSD", "Structure chart · 15m", "Detail · 15m", "Swing trend", "Order block", "% vol", ...SMC_CHIPS],
-    hides: [">0% vol", "mixed source", "no volume"] },
-  { name: "StructureRecord5m", View: ({ d }) => <StructureView d={d} tf0="5" />, fixture: smcRecord, shows: ["Structure chart · 5m", "Detail · 5m", "% vol", 'data-tf="5" class="mono rounded-md border px-2.5 py-1 text-[11px] transition border-cyan-400/50'] },
+    shows: ["Market structure", "SMC_STRUCTURE_MODE · record", "Read-only · never read by the Decision Engine or Omega", "feed scale · OANDA:XAUUSD", "Structure chart · 15m", "Detail · 15m", "Swing trend", "Order block", "% vol", ...SMC_CHIPS, ...obShows("15"), "all with MT5 volume"],
+    hides: [">0% vol", "mixed source", "no volume", ">0%<", "Vol share · partial"] },
+  { name: "StructureRecord5m", View: ({ d }) => <StructureView d={d} tf0="5" />, fixture: smcRecord, shows: ["Structure chart · 5m", "Detail · 5m", "% vol", 'data-tf="5" class="mono rounded-md border px-2.5 py-1 text-[11px] transition border-cyan-400/50', ...obShows("5"), " · B "], hides: [">0%<"] },
   ...PED_VIEWS,
-  { name: "StructureRecord1H", View: ({ d }) => <StructureView d={d} tf0="60" />, fixture: smcRecord, shows: ["Structure chart · 1H", "% vol", "Breaker"], hides: [">0% vol"] },
-  { name: "StructureRecord4HMixed", View: ({ d }) => <StructureView d={d} tf0="240" />, fixture: smcRecord, shows: ["Structure chart · 4H", "mixed source", "before the chart"], hides: ["% vol"] },
-  { name: "StructureRecord1DNoVolume", View: ({ d }) => <StructureView d={d} tf0="D" />, fixture: smcRecord, shows: ["Structure chart · 1D", "no volume", "before the chart"], hides: ["% vol"] },
+  { name: "StructureRecord1H", View: ({ d }) => <StructureView d={d} tf0="60" />, fixture: smcRecord, shows: ["Structure chart · 1H", "% vol", "Breaker", ...obShows("60")], hides: [">0% vol", ">0%<"] },
+  { name: "StructureRecord4HMixed", View: ({ d }) => <StructureView d={d} tf0="240" />, fixture: smcRecord, shows: ["Structure chart · 4H", "mixed source", "before the chart", ...obShows("240"), "partial · ", "Vol share · partial", 'aria-label="About the partial volume shares"', "Some order blocks on this chart have no MT5 volume; shares are of the others."], hides: ["% vol", ">0%<"] },
+  { name: "StructureRecord1DNoVolume", View: ({ d }) => <StructureView d={d} tf0="D" />, fixture: smcRecord, shows: ["Structure chart · 1D", "no volume", "before the chart", ...obShows("D"), "none with MT5 volume"], hides: ["% vol", ">0%<", " · B "] },
   { name: "StructureEmpty", View: ({ d }) => <StructureView d={d} />, fixture: smcEmpty, shows: ["No 15m candles yet", "No structure on this chart", "0 items"] },
   { name: "StructureOff", View: ({ d }) => <StructureView d={d} />, fixture: smcOff, shows: ["SMC structure is off", "SMC structure off", "SMC_STRUCTURE_MODE · off", "Switched off by the owner: SMC_STRUCTURE_MODE is off on the AI Worker"], hides: ["Structure chart", "Detail ·", "Toolkit ·"] },
   { name: "StructureIntelOff", View: ({ d }) => <StructureView d={d} />, fixture: smcIntelOff, shows: ["intel_views_off", "The Intelligence views are off on the AI Worker."] },
