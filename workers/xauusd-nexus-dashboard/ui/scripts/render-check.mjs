@@ -82,13 +82,16 @@ function variantsOf(entry) {
   ];
   const paths = pathsOf(entry.fixture);
   const lookup = (p) => p.reduce((o, k) => o?.[k], entry.fixture);
+  // Each variant is a whole copy of the fixture, so only the picked ones are built: building every path's copy first
+  // (8,000 copies of the Market structure fixture per view) cost seconds a view and pushed IP3 past its limit.
   const more = [
-    ...paths.map((p) => ({ name: `${label(p)} = null`, body: withAt(entry.fixture, p, null) })),
-    ...paths.filter((p) => Array.isArray(lookup(p)) && lookup(p).length > 0).map((p) => ({ name: `${label(p)} = []`, body: withAt(entry.fixture, p, []) }))
+    ...paths.map((p) => ({ name: `${label(p)} = null`, path: p, value: null })),
+    ...paths.filter((p) => Array.isArray(lookup(p)) && lookup(p).length > 0).map((p) => ({ name: `${label(p)} = []`, path: p, value: [] }))
   ];
+  const built = (v) => ({ name: v.name, body: withAt(entry.fixture, v.path, v.value) });
   const room = MAX_VARIANTS - fixed.length;
-  if (more.length <= room) return { variants: [...fixed, ...more], capped: null };
-  const picked = Array.from({ length: room }, (_, i) => more[Math.floor((i * more.length) / room)]);
+  if (more.length <= room) return { variants: [...fixed, ...more.map(built)], capped: null };
+  const picked = Array.from({ length: room }, (_, i) => built(more[Math.floor((i * more.length) / room)]));
   return { variants: [...fixed, ...picked], capped: more.length + fixed.length };
 }
 
