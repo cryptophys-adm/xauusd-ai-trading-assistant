@@ -9,7 +9,7 @@ This study is offline and read-only. **No live change.** Any live wiring needs a
 
 ## Verdict
 
-**No rule reaches the pre-registered bar.**
+**No rule reaches the pre-registered bar.** Every cell is `hold` or `insufficient_n` (fewer than 20 OOS events); none is `promote_candidate`.
 
 | Rule | Verdict | Conditions failed |
 |---|---|---|
@@ -40,15 +40,19 @@ Every rule's out-of-sample net R is below the engine baseline (+1.96 R).
 
 ## Findings
 
-- **Rule A (conflict guard) fails because of the decisions it would block.** The default (score ≥ 0.7, MSS ≤ 16 bars) blocks 50 decisions. On their own, those 50 closed 46 trades, won 65%, and returned +0.47 R each, **+21.6 R** in total. The engine's plans against a fresh structure were mostly winners. All 9 grid configurations lower in-sample net R. The config chosen in-sample (s0.8/f8) blocks only 4 out-of-sample decisions.
+- **Rule A (conflict guard) fails because of the decisions it would block.** The default (score ≥ 0.7, MSS ≤ 16 bars) blocks 50 decisions. On their own, those 50 closed 46 trades, won 65%, and returned +0.47 R each, **+21.6 R** in total. The engine's plans against a fresh structure were mostly winners. That +21.6 R scores each blocked decision on its own, without the one-per-side rule: it is a per-decision sum, not comparable with the baseline portfolio's +20.4 R over 128 trades. All 9 grid configurations lower in-sample net R. The config chosen in-sample (s0.8/f8) blocks only 4 out-of-sample decisions.
 - **The structure leads the setup agent.** On 12-01 the replay reads bearish MANIPULATION from 10:00Z and DISTRIBUTION with MSS from 13:30Z. The `amd_distribution` setups came 5 to 21 bars later (15:45Z is 9 bars, 17:15Z is 15). In the 12-02T01:30Z row, structure and setup coincide, and this is real, not a lookup that returns the current bar:
   - The readings were bullish MANIPULATION through 01:15Z.
   - The bearish box's DISTRIBUTION (MSS at 00:00Z, 6 bars earlier) only qualified on the 01:30Z bar.
 - **B (early entry):** 21 trades. In-sample +0.37 R per trade on 14 trades; out-of-sample −0.11 R on 7.
 - **C (B only where premium/discount agrees) is worse than B.** Out-of-sample it trails B by 0.92 R per trade (15m range) and 0.12 R per trade (1H range), on 3 and 6 trades.
   - Note: by the bar's wording, condition 1 compares this entry-only rule with the whole engine baseline.
-- **A2 (A plus a block on a location-and-AMD conflict) is worse than A.** Out-of-sample it trails A by 5.2 R (15m range) and 5.9 R (1H range). The decisions it blocks returned +0.20 and +0.30 R per trade (146 and 174 trades).
-- **L (block on location alone) would remove most of the winners.** 412 of the 604 decisions buy in premium or sell in discount (15m range). On their own they returned +0.42 R per trade over 395 trades.
+- **A2 (A plus a block on a location-and-AMD conflict) is worse than A.** Out-of-sample it trails A by 5.2 R (15m range) and 5.9 R (1H range). The decisions it blocks returned +0.20 and +0.30 R per trade (146 and 174 trades), each scored on its own: a per-decision figure, not a portfolio.
+- **L (block on location alone) would remove most of the winners.** 412 of the 604 decisions buy in premium or sell in discount (15m range). On their own they returned +0.42 R per trade over 395 trades. That is a per-decision sum (+164 R) without the one-per-side rule, not comparable with the baseline portfolio's +20.4 R; as a portfolio, L is 4.0 R below the baseline out-of-sample.
+  - **L's regime:** the per-decision figure is a downtrend effect, shown in the numbers below (15m range).
+    - By HTF bias: 265 of the 395 blocked decisions are sells under a bearish HTF bias (+0.35 R each). The 13 under a bullish bias lost −0.38 R each.
+    - By week, per trade: 11-09 +0.68 R (171 trades), 11-16 +0.34 R (127), 11-23 +0.34 R (56), 11-30 −0.31 R (41).
+    - Selling in discount paid while the market trended down, and stopped paying in the last week. The 1H range shows the same pattern. In a range or uptrend regime, the location block could look different.
 - **P/EQ/D × AMD buckets for the engine's own decisions.** These are the cells the owner's screenshots read. Each decision is scored on its own, and consecutive decisions often repeat one plan, so n overstates independent events. The cells relative to the decision's side:
   - **AMD with the side, location against** (mostly sells in discount under a bearish AMD): +0.79 R per trade over 98 trades (15m range), OOS +0.99 R on 24. On the 1H range: +0.52 R over 120 trades, OOS +0.59 R on 32. This is the strongest cell on both ranges.
   - **AMD with the side, location with** (the owner's "premium + bearish AMD" sell):
@@ -56,17 +60,18 @@ Every rule's out-of-sample net R is below the engine baseline (+1.96 R).
     - On the 1H range: +0.63 R over 22 trades, 82% wins, OOS +0.63 R on 7.
     - So the owner's combination holds on the 1H range only, on small n.
   - **AMD against the side:** positive in every location cell (+0.20 to +0.60 R per trade), which is why A and A2 fail.
+  - These bucket figures are per-decision sums, not a portfolio, so compare them with each other, not with the baseline.
   - In this one-month, mostly bearish window, AMD agreeing with the trade matters more than location. As a rule this is a post-hoc hypothesis, not a result. It would need its own pre-registered test.
 - **HTF split.**
   - B entries against the HTF bias proxy: −0.35 R per trade (8 trades). Neutral: +0.44 R (6). Agreeing: +0.66 R (7).
   - C entries against it lose in every cell: 4 to 7 trades each, −0.41 to −1.04 R per trade.
-  - The panel's case today (AMD bullish, HTF bearish) points to skip, but n is 4 to 8 per cell.
+  - The panel's case today (AMD bullish, HTF bearish) points to skip. But n is 4 to 8 per cell, under the bar, so this is a candidate to re-test, not a result.
 - **Equilibrium (5% band):** 14 decisions and 1 to 2 B entries; too few to read.
 
 ## Recommendation
 
 - Make no live change, and add no gate on premium/discount location.
-- Two hypotheses are worth a pre-registered test or a shadow record (`record` mode) on new data, not a live gate:
+- Two candidates to re-test with a pre-registered test on new data (both are under the bar today):
   - skip an AMD entry against the HTF bias;
   - the "AMD agrees with the side" cell.
 
@@ -183,6 +188,42 @@ OOS increment over B (expectancy R): m15_zone -0.9244, m15_mid -0.9244, h1_zone 
 | A2 1H range (s0.8/f8) | 201 | 70 | -7.2561 | -5.9083 | -5.9083 | 174 / 0.3035 / 52.8133 (location + AMD only) |
 | L 1H range | 510 | 147 | -10.3987 | -4.0235 | - | 478 / 0.3251 / 155.4033 |
 
+The "blocked, on their own" figures score each blocked decision by itself, without the one-per-side rule, so they are per-decision sums, not a portfolio: compare them with each other, never with the baseline portfolio's net R (128 trades).
+
+L's regime: the decisions L would block (each on its own), by the rebuilt HTF bias and by week.
+
+15m range:
+
+| split | key | BUY | SELL | n | win | exp R | PF | max DD R | net R |
+|---|---|---|---|---|---|---|---|---|---|
+| HTF bias | BEARISH | 0 | 265 | 265 | 64% | 0.3451 | 1.9344 | 18.7245 | 91.4422 |
+| HTF bias | BULLISH | 11 | 2 | 13 | 15% | -0.3811 | 0.5665 | 11.4294 | -4.9542 |
+| HTF bias | NEUTRAL | 29 | 82 | 111 | 52% | 0.6939 | 2.4003 | 20.5977 | 77.027 |
+| HTF bias | NONE | 1 | 5 | 6 | 50% | 0.1636 | 1.3129 | 2.0906 | 0.9817 |
+| HTF vs side | agree | 11 | 265 | 276 | 62% | 0.2899 | 1.7321 | 18.7245 | 80.0128 |
+| HTF vs side | neutral | 30 | 87 | 117 | 52% | 0.6667 | 2.3416 | 20.5977 | 78.0087 |
+| HTF vs side | oppose | 0 | 2 | 2 | 100% | 3.2376 | 999 | 0 | 6.4752 |
+| week | 2026-11-09 | 12 | 159 | 171 | 58% | 0.6769 | 2.5776 | 22.6792 | 115.7541 |
+| week | 2026-11-16 | 0 | 127 | 127 | 75% | 0.335 | 2.2964 | 9.2207 | 42.5509 |
+| week | 2026-11-23 | 24 | 32 | 56 | 50% | 0.3405 | 1.6552 | 7.2976 | 19.0673 |
+| week | 2026-11-30 | 5 | 36 | 41 | 24% | -0.314 | 0.5995 | 15.093 | -12.8756 |
+
+1H range:
+
+| split | key | BUY | SELL | n | win | exp R | PF | max DD R | net R |
+|---|---|---|---|---|---|---|---|---|---|
+| HTF bias | BEARISH | 1 | 310 | 311 | 60% | 0.3128 | 1.7673 | 36.8069 | 97.2771 |
+| HTF bias | BULLISH | 11 | 3 | 14 | 21% | -0.2144 | 0.7372 | 11.4224 | -3.0015 |
+| HTF bias | NEUTRAL | 39 | 105 | 144 | 47% | 0.4111 | 1.7409 | 29.8859 | 59.1953 |
+| HTF bias | NONE | 1 | 8 | 9 | 56% | 0.2147 | 1.4632 | 2.0906 | 1.9324 |
+| HTF vs side | agree | 11 | 310 | 321 | 58% | 0.2626 | 1.6099 | 36.8069 | 84.2846 |
+| HTF vs side | neutral | 40 | 113 | 153 | 47% | 0.3995 | 1.7271 | 30.9204 | 61.1277 |
+| HTF vs side | oppose | 1 | 3 | 4 | 100% | 2.4978 | 999 | 0 | 9.991 |
+| week | 2026-11-09 | 12 | 192 | 204 | 53% | 0.5078 | 2.0448 | 30.9204 | 103.5829 |
+| week | 2026-11-16 | 0 | 146 | 146 | 74% | 0.3248 | 2.2147 | 8.2528 | 47.427 |
+| week | 2026-11-23 | 35 | 37 | 72 | 44% | 0.2845 | 1.4932 | 14.3181 | 20.484 |
+| week | 2026-11-30 | 5 | 51 | 56 | 27% | -0.2873 | 0.6219 | 19.6359 | -16.0906 |
+
 ### Equilibrium (the 5% band) on its own
 
 | Set | n | win | exp R | PF | max DD R | net R | OOS n | OOS exp R | OOS net R |
@@ -194,7 +235,7 @@ OOS increment over B (expectancy R): m15_zone -0.9244, m15_mid -0.9244, h1_zone 
 
 ### The engine's decisions by P / EQ / D x AMD direction
 
-Each decision on its own (no one-per-side rule), closed trades only; location of the plan's entry; AMD direction of an active cycle (MANIPULATION or DISTRIBUTION).
+Each decision on its own (no one-per-side rule), closed trades only; location of the plan's entry; AMD direction of an active cycle (MANIPULATION or DISTRIBUTION). Per-decision sums, not a portfolio: consecutive decisions often repeat one plan, so n overstates independent events and net R is not comparable with the baseline portfolio.
 
 15m range:
 

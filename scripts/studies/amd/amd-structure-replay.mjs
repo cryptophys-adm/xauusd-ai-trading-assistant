@@ -594,7 +594,25 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, decisions = [], 
     buckets[range] = { by_location_and_amd: summarise(raw), relative_to_side: summarise(rel) };
   }
 
+  // L's regime: the decisions L would block (each on its own), by the rebuilt HTF bias direction and by week (Monday, UTC).
+  const lRegime = {};
+  const weekOf = (ms) => { const d = new Date(ms); const day = (d.getUTCDay() + 6) % 7; return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day)).toISOString().slice(0, 10); };
+  for (const range of RANGES) {
+    const rows = soloRows.filter((r) => locationOpposes(locOf(r.s, range), sideDir(r.s.side)));
+    const group = (keyOf) => {
+      const g = {};
+      for (const r of rows) (g[keyOf(r)] ??= []).push(r);
+      return Object.fromEntries(Object.entries(g).sort().map(([k, rs]) => [k, { buy_n: rs.filter((x) => x.s.side === "BUY").length, sell_n: rs.filter((x) => x.s.side === "SELL").length, ...stats(rs.map((x) => x.t)) }]));
+    };
+    lRegime[range] = {
+      by_htf_bias: group((r) => byClose.get(r.s.opened_ms)?.htf_bias ?? "NONE"),
+      by_htf_vs_side: group((r) => htfTag(byClose.get(r.s.opened_ms)?.htf_bias, sideDir(r.s.side))),
+      by_week: group((r) => weekOf(r.s.opened_ms))
+    };
+  }
+
   const smc = {
+    location_only_regime: lRegime,
     no_lookahead: { passed: smcLookahead.passed, checked: smcLookahead.checked, mismatches: smcLookahead.mismatches.length },
     decision_buckets: buckets, decision_buckets_note: "each decision on its own (no one-per-side rule); closed trades only",
     ranges: { m15: "15m swing range (k=5) over the newest 160 closed 15m bars", h1: "1H swing range (k=5) over the newest 160 closed 1H bars" },
@@ -743,9 +761,17 @@ export function renderMarkdown(rep) {
       L.push(`| A2 ${RN[r]} (${x.config}) | ${x.blocked} | ${x.blocked_oos} | ${x.is_delta_net_r} | ${x.oos_delta_net_r} | ${x.oos_increment_vs_a} | ${x.blocked_returns.closed_trades.count} / ${x.blocked_returns.closed_trades.expectancy_r} / ${x.blocked_returns.closed_trades.net_r} (location + AMD only) |`);
       L.push(`| L ${RN[r]} | ${y.blocked} | ${y.blocked_oos} | ${y.is_delta_net_r} | ${y.oos_delta_net_r} | - | ${y.blocked_returns.closed_trades.count} / ${y.blocked_returns.closed_trades.expectancy_r} / ${y.blocked_returns.closed_trades.net_r} |`);
     }
+    L.push("", "The \"blocked, on their own\" figures score each blocked decision by itself, without the one-per-side rule, so they are per-decision sums, not a portfolio: compare them with each other, never with the baseline portfolio's net R (128 trades).");
+    L.push("", "L's regime: the decisions L would block (each on its own), by the rebuilt HTF bias and by week.");
+    for (const r of ["m15", "h1"]) {
+      const g = sm.location_only_regime?.[r];
+      if (!g) continue;
+      L.push("", `${RN[r]}:`, "", "| split | key | BUY | SELL | n | win | exp R | PF | max DD R | net R |", "|---|---|---|---|---|---|---|---|---|---|");
+      for (const [name, grp] of [["HTF bias", g.by_htf_bias], ["HTF vs side", g.by_htf_vs_side], ["week", g.by_week]]) for (const [k, v] of Object.entries(grp)) L.push(`| ${name} | ${k} | ${v.buy_n} | ${v.sell_n} | ${fmtStats(v)} |`);
+    }
     L.push("", "### Equilibrium (the 5% band) on its own", "", ...head);
     for (const r of ["m15", "h1"]) { L.push(row(`B entries, ${RN[r]}`, sm.equilibrium[r].b)); L.push(row(`decisions, ${RN[r]}`, sm.equilibrium[r].decisions)); }
-    L.push("", "### The engine's decisions by P / EQ / D x AMD direction", "", `Each decision on its own (no one-per-side rule), closed trades only; location of the plan's entry; AMD direction of an active cycle (MANIPULATION or DISTRIBUTION).`);
+    L.push("", "### The engine's decisions by P / EQ / D x AMD direction", "", `Each decision on its own (no one-per-side rule), closed trades only; location of the plan's entry; AMD direction of an active cycle (MANIPULATION or DISTRIBUTION). Per-decision sums, not a portfolio: consecutive decisions often repeat one plan, so n overstates independent events and net R is not comparable with the baseline portfolio.`);
     for (const r of ["m15", "h1"]) {
       const bk = sm.decision_buckets[r];
       L.push("", `${RN[r]}:`, "", "| location / AMD | BUY | SELL | n | win | exp R | PF | max DD R | net R | OOS n | OOS exp R |", "|---|---|---|---|---|---|---|---|---|---|---|");
