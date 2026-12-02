@@ -217,3 +217,32 @@ test("FM-7. a macro file longer than one sync: the oldest bars go first, so repe
   assert.equal(exec.series[0].bars[0].t, from + 60 * MIN, "the executor's: the newest 240 of 300");
   assert.equal(validateFeedCorpusMacro(macroOf(SERVER, [series("XAGUSD", from, 300, 50)]), { connection: { version: 1, status: "stored", server: SERVER }, state: STATE, now }).series[0].bars[0].t, from, "the feed's: the oldest 240 of 300");
 });
+
+test("FM-8 (FB4 b). a macro hole cursor per base, answered only to a bridge that can ask for it (MACRO_BACKFILL_BRIDGE_MIN)", async () => {
+  const { MACRO_BACKFILL_BRIDGE_MIN, macroBackfillCapable, backfillFloor } = await import("../src/corpus-oracle.mjs");
+  assert.equal(MACRO_BACKFILL_BRIDGE_MIN, "1.9.0");
+  assert.deepEqual(["1.8.5", "1.9.0", "1.10.1", "2", "", null, "x"].map(macroBackfillCapable), [false, true, true, true, false, false, false]);
+  const e = env();
+  await connected(e);
+  const H = 60 * MIN;
+  const v19 = (extra, now) => sync(e, { bridgeVersion: "1.9.0", ...extra }, now);
+  // Before the outage (Thursday 20:00-21:00Z): EURUSD and XAGUSD flow; no hole yet.
+  const before = await v19({ corpusMacro: macroOf(SERVER, [series("EURUSD", NOW - 8 * H, 60), series("XAGUSD", NOW - 8 * H, 60, 50)]) }, NOW - 7 * H);
+  assert.deepEqual(before.corpus_macro_backfill_from_ms, {}, "a capable bridge always gets the field; nothing missing yet");
+  // After the outage the file holds only its last hour: EURUSD's batch opens a hole at its first missing trading minute
+  // (21:00Z; gold's 22:00-23:00Z break inside it is not a hole).
+  const after = await v19({ corpusMacro: macroOf(SERVER, [series("EURUSD", NOW - H, 60)]) }, NOW);
+  assert.deepEqual(after.corpus_macro_backfill_from_ms, { EURUSD: NOW - 7 * H }, "the hole per base; XAGUSD sent nothing new and has none cached");
+  assert.ok(after.corpus_macro_backfill_from_ms.EURUSD >= backfillFloor(NOW), "inside the backfill window");
+  // A sync without macro bars answers the cached hole (the bridge keeps its walk).
+  assert.deepEqual((await v19({}, NOW + 1000)).corpus_macro_backfill_from_ms, { EURUSD: NOW - 7 * H });
+  // An older bridge: no field, the cursors as before.
+  const old = await sync(e, {}, NOW + 2000);
+  assert.equal("corpus_macro_backfill_from_ms" in old, false);
+  assert.deepEqual(old.corpus_macro_cursors, { EURUSD: NOW - MIN, XAGUSD: NOW - 7 * H - MIN });
+  // The backfill fills the hole (oldest first, the paused hour refused as before): the cursor clears.
+  await v19({ corpusMacro: macroOf(SERVER, [series("EURUSD", NOW - 7 * H, 180)]) }, NOW + 3000);
+  const filled = await v19({ corpusMacro: macroOf(SERVER, [series("EURUSD", NOW - 4 * H, 180)]) }, NOW + 4000);
+  assert.deepEqual(filled.corpus_macro_backfill_from_ms, {});
+  assert.equal(rows(e, "SELECT backfill_from_ms FROM corpus_sources WHERE source = 'mt5macro:feedbroker-demo:EURUSD'")[0].backfill_from_ms, null);
+});

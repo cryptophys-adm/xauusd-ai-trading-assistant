@@ -121,13 +121,13 @@ export async function feedSync(env, { bridgeId, state, publicKey, kid, bridgeVer
   // FB4-hotfix: a sync that stored no gold bar still answers the open hole, or the bridge drops its walk and its request.
   if (corpusBackfill == null && (!corpus || corpusError || corpusCursor == null)) corpusBackfill = await feedBackfillCursor(env, id, { now });
   let macro = null;
-  try { macro = await ingestFeedCorpusMacro(env, corpusMacro && typeof corpusMacro === "object" ? corpusMacro : null, { bridgeId: id, connection: conn, state: st, now }); } catch { macro = null; }
+  try { macro = await ingestFeedCorpusMacro(env, corpusMacro && typeof corpusMacro === "object" ? corpusMacro : null, { bridgeId: id, connection: conn, state: st, bridgeVersion: version, now }); } catch { macro = null; }
   // FB3: the last refusal per lane, so feed_bridge_disconnected can say why bars stopped (the code only).
   if (corpusError) await recordRefusal(db, { bridgeId: id, lane: "gold", code: corpusError, now });
   if (macro?.error) await recordRefusal(db, { bridgeId: id, lane: "macro", code: macro.error, now });
   await checkFeedStale(db, { bridgeId: id, now });
   return { ok: true, role: "feed", bridge_id: id, connection, connection_version: conn.version, connection_status: conn.status, corpus_cursor_ms: corpusCursor, corpus_backfill_from_ms: corpusBackfill, ...(corpusError ? { corpus_error: corpusError } : {}),
-    ...(macro?.cursors ? { corpus_macro_cursors: macro.cursors } : {}), ...(macro?.error ? { corpus_macro_error: macro.error } : {}) };
+    ...(macro?.cursors ? { corpus_macro_cursors: macro.cursors } : {}), ...(macro?.backfill ? { corpus_macro_backfill_from_ms: macro.backfill } : {}), ...(macro?.error ? { corpus_macro_error: macro.error } : {}) };
 }
 
 // Feed content staleness (src/feed-stale.mjs): checked at most once a minute per bridge and isolate. Never throws.
