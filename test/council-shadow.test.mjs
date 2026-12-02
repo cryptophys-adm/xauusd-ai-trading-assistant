@@ -7,7 +7,8 @@ import { DatabaseSync } from "node:sqlite";
 import Anthropic from "@anthropic-ai/sdk";
 import {
   COUNCIL_SHADOW_MODELS, COUNCIL_SHADOW_METER_PREFIX, councilShadowMode, councilShadowModels, councilShadowCap, councilShadowUsdMicros,
-  councilShadowGate, runCouncilShadow, runCouncilShadowModel, readCouncilShadow, resetCouncilShadowSchemaForTests
+  councilShadowGate, runCouncilShadow, runCouncilShadowModel, readCouncilShadow, resetCouncilShadowSchemaForTests,
+  stashCouncilShadow, runPendingCouncilShadow, councilShadowBudgetNow, COUNCIL_SHADOW_PENDING_PREFIX, COUNCIL_SHADOW_BACKOFF_PREFIX
 } from "../src/council-shadow.mjs";
 import { CLAUDE_BREAKER_KEY } from "../src/claude-shadow.mjs";
 import { resetAiUsageSchemaCacheForTests, recordAiUsage } from "../src/ai-usage.mjs";
@@ -32,7 +33,8 @@ function d1() {
 }
 function kv() {
   const m = new Map();
-  return { m, async get(k) { return m.has(k) ? m.get(k) : null; }, async put(k, v) { m.set(k, v); }, async delete(k) { m.delete(k); } };
+  return { m, async get(k) { return m.has(k) ? m.get(k) : null; }, async put(k, v) { m.set(k, v); }, async delete(k) { m.delete(k); },
+    async list({ prefix = "" } = {}) { return { keys: [...m.keys()].filter((k) => k.startsWith(prefix)).sort().map((name) => ({ name })) }; } };
 }
 const FAKE_KEY = ["test", "only", "not", "a", "key"].join("-");
 function env(over = {}) {
@@ -88,9 +90,10 @@ test("CS-2 off is no call and no write; the decision hook only runs after the de
   assert.equal(seen.length, 0);
   assert.equal(e.DB.raw.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name LIKE 'council_shadow%'").get().n, 0, "no table created");
   const src = readFileSync(new URL("../src/decision-engine.mjs", import.meta.url), "utf8");
-  const insert = src.indexOf("INSERT OR IGNORE INTO engine_decisions"), hook = src.indexOf("runCouncilShadow(env");
+  const insert = src.indexOf("INSERT OR IGNORE INTO engine_decisions"), hook = src.indexOf("stashCouncilShadow(env");
   assert.ok(insert > 0 && hook > insert, "the shadow job is built after the decision is stored");
-  assert.match(src, /if \(!council\?\.skipped && councilShadowEnabled\(env\)\) \{\s*jobs\.push\(\["council_shadow"/);
+  assert.match(src, /if \(!council\?\.skipped && councilShadowEnabled\(env\)\) \{\s*jobs\.push\(\["council_shadow", \(\) => stashCouncilShadow\(/);
+  assert.doesNotMatch(src, /runCouncilShadow\(/, "the engine (queue path) never runs the shadow call itself");
 });
 
 test("CS-3 both models: the identical messages, adaptive thinking at the default effort, the schema, the cached system prompt; records price-free", async () => {
@@ -136,7 +139,11 @@ test("CS-4 shadow never alters the live decision: inputs are untouched and the l
   assert.equal(JSON.stringify(guards), g0);
   // The EA signal and Omega read engine_decisions / the cached latest decision only; the module never writes either.
   const src = readFileSync(new URL("../src/council-shadow.mjs", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
-  assert.doesNotMatch(src, /engine_decisions|decision-engine:latest|DECISION_LATEST_KEY|SIGNAL_CACHE\?*\.put|omega/i);
+  assert.doesNotMatch(src, /engine_decisions|decision-engine:latest|DECISION_LATEST_KEY|omega/i);
+  // Its only KV writes are its own keys: the stash and the per-model backoff.
+  const puts = [...src.matchAll(/SIGNAL_CACHE\??\.put\??\.?\(([A-Z_]+)/g)].map((m) => m[1]);
+  assert.deepEqual([...new Set(puts)].sort(), ["COUNCIL_SHADOW_BACKOFF_PREFIX", "COUNCIL_SHADOW_PENDING_PREFIX"]);
+  assert.equal((src.match(/SIGNAL_CACHE\??\.put\??\.?\(/g) ?? []).length, puts.length, "no other put call");
 });
 
 test("CS-5 a model's cap stops its calls (shadow_cap logged); the other model still runs", async () => {
@@ -148,8 +155,9 @@ test("CS-5 a model's cap stops its calls (shadow_cap logged); the other model st
   assert.equal(res.sonnet.status, "ok");
   assert.deepEqual(seen.map((s) => s.body.model), ["claude-sonnet-5-5"], "no Opus call");
   assert.equal(JSON.parse(logs[0]).event, "shadow_cap");
-  assert.equal(councilShadowGate({ named: true, allowed: true, hasKey: true, breaker: null, spentUsd: 4.99, cap: 5, now: NOW }), null);
-  assert.equal(councilShadowGate({ named: true, allowed: true, hasKey: true, breaker: null, spentUsd: 5, cap: 5, now: NOW }), "shadow_cap");
+  const LATE = Date.parse("2026-12-02T23:30:00Z");
+  assert.equal(councilShadowGate({ named: true, allowed: true, hasKey: true, breaker: null, spentUsd: 4.99, cap: 5, now: LATE }), null);
+  assert.equal(councilShadowGate({ named: true, allowed: true, hasKey: true, breaker: null, spentUsd: 5, cap: 5, now: LATE }), "shadow_cap");
   // Tomorrow (UTC) the cap is clear again.
   const next = await runCouncilShadowModel(e, COUNCIL_SHADOW_MODELS.opus, { candleKey: "k2", messages: MESSAGES, schema: SCHEMA, validate, decideFor, clock: () => NOW + 86_400_000, client: sdkClient((b) => okMessage(b.model, JSON.stringify(ANSWER))), log: () => {} });
   assert.equal(next.status, "ok");
@@ -212,6 +220,9 @@ test("CS-8 the evaluation: the pre-registered bar, same bars only (live fallback
   assert.deepEqual(m.bar.conditions.map((c) => c.id), [1, 2, 3, 4, 5, 6]);
   assert.equal(m.bar.conditions[0].pass, false);
   assert.ok(m.shadow.all.trades > 0 && m.live.all.trades > 0, "both sides simulated on the same bars");
+  assert.equal(m.sessions.asia + m.sessions.london + m.sessions.new_york, 28, "amendment 1: the session spread");
+  assert.equal(m.median_shadow_lag_s, null, "no lag in this dump");
+  assert.match(prereg, /Amendment 1/);
   assert.deepEqual(priceKeysIn(rep), [], "the report is price-free");
 });
 
@@ -278,4 +289,67 @@ test("CS-10 the would-be trades are read by nothing served: only the writer name
   await pruneCouncilShadow(e, { now: NOW + 181 * 86_400_000 });
   assert.equal(count("council_shadow_outputs"), 0);
   assert.equal(count("council_shadow_trades"), 0);
+});
+
+test("CS-11 the cron sweep: at most two stashed bars, oldest first; each slot claimed before the call, so overlap never pays twice", async () => {
+  const seen = [];
+  const e = env();
+  assert.deepEqual(await stashCouncilShadow(env({ COUNCIL_SHADOW_MODELS: "off" }), { candleKey: KEY, messages: MESSAGES }), { status: "off" });
+  for (const [k, close] of [["c3", "2026-12-02T10:15:00Z"], ["c1", "2026-12-02T09:45:00Z"], ["c2", "2026-12-02T10:00:00Z"]]) {
+    assert.deepEqual(await stashCouncilShadow(e, { candleKey: k, statementClose: close, decidedAt: close, messages: MESSAGES, decide: { tag: k }, live: { stance: "SELL" } }), { status: "stashed" });
+  }
+  const pend = () => [...e.SIGNAL_CACHE.m.keys()].filter((k) => k.startsWith(COUNCIL_SHADOW_PENDING_PREFIX)).sort();
+  const client = sdkClient((b) => okMessage(b.model, JSON.stringify(ANSWER)), seen);
+  const decideWith = ({ answer, tag }) => ({ ...decideFor(answer), tag });
+  // Two sweeps at once (overlapping crons): each slot is called once.
+  const [a, b] = await Promise.all([1, 2].map(() => runPendingCouncilShadow(e, { decideWith, validate, schema: SCHEMA, clock: () => NOW + 120_000, client, log: () => {} })));
+  assert.deepEqual(Object.keys(a.ran), ["c1", "c2"], "oldest first, two per sweep");
+  assert.equal(seen.length, 4, "two bars x two models, never twice");
+  const statuses = [...Object.values(a.ran), ...Object.values(b.ran)].flatMap((r) => [r.sonnet.status, r.opus.status]).sort();
+  assert.deepEqual(statuses, ["already_done", "already_done", "already_done", "already_done", "ok", "ok", "ok", "ok"]);
+  assert.deepEqual(pend(), [COUNCIL_SHADOW_PENDING_PREFIX + "c3"], "run keys deleted (the lost claims too)");
+  const lag = e.DB.raw.prepare("SELECT shadow_lag_s FROM council_shadow_outputs WHERE candle_key = 'c1'").all().map((r) => r.shadow_lag_s);
+  assert.deepEqual(lag, [Math.round((NOW + 120_000 - Date.parse("2026-12-02T09:45:00Z")) / 1000), Math.round((NOW + 120_000 - Date.parse("2026-12-02T09:45:00Z")) / 1000)]);
+  await runPendingCouncilShadow(e, { decideWith, validate, schema: SCHEMA, clock: () => NOW + 300_000, client, log: () => {} });
+  assert.deepEqual(pend(), []);
+  assert.equal(seen.length, 6);
+  // Off: the sweep reads nothing.
+  const off = env({ COUNCIL_SHADOW_MODELS: "off" });
+  off.SIGNAL_CACHE.list = () => { throw new Error("read while off"); };
+  assert.deepEqual(await runPendingCouncilShadow(off, { decideWith, validate }), { status: "off" });
+});
+
+test("CS-12 a 429 backs off that model only, for 15 minutes; the shared Claude breaker is never tripped by the shadow on a rate limit", async () => {
+  const seen = [];
+  const e = env();
+  const rate = { status: 429, body: { type: "error", error: { type: "rate_limit_error", message: "slow down" } } };
+  const first = await run(e, sdkClient((b) => (b.model === "claude-opus-5-5" ? rate : okMessage(b.model, JSON.stringify(ANSWER))), seen));
+  assert.deepEqual([first.sonnet.status, first.opus.status], ["ok", "agent_failed"]);
+  assert.equal(e.SIGNAL_CACHE.m.get(CLAUDE_BREAKER_KEY), undefined, "the shared breaker untouched");
+  assert.equal(JSON.parse(e.SIGNAL_CACHE.m.get(COUNCIL_SHADOW_BACKOFF_PREFIX + "opus")).reason, "rate_limited");
+  const ok = sdkClient((b) => okMessage(b.model, JSON.stringify(ANSWER)), seen);
+  const soon = await run(e, ok, { candleKey: "k-soon", clock: () => NOW + 10 * 60_000 });
+  assert.deepEqual([soon.sonnet.status, soon.opus.status], ["ok", "backoff_rate_limited"]);
+  const later = await run(e, ok, { candleKey: "k-later", clock: () => NOW + 16 * 60_000 });
+  assert.equal(later.opus.status, "ok");
+  // Billing and auth still trip the shared breaker (CS-6).
+});
+
+test("CS-13 the hourly budget: cap/24 per UTC hour begun, unused budget carried within the day (shadow_budget logged)", async () => {
+  assert.equal(councilShadowBudgetNow(24, Date.parse("2026-12-02T00:30:00Z")), 1);
+  assert.equal(councilShadowBudgetNow(24, Date.parse("2026-12-02T11:59:00Z")), 12);
+  assert.equal(councilShadowBudgetNow(24, Date.parse("2026-12-02T23:00:00Z")), 24);
+  const at = (h) => Date.parse(`2026-12-02T${h}:30:00Z`);
+  const g = (spentUsd, now) => councilShadowGate({ named: true, allowed: true, hasKey: true, breaker: null, spentUsd, cap: 10, now });
+  assert.equal(g(0.42, at("00")), "shadow_budget");
+  assert.equal(g(0.42, at("01")), null, "the next hour's share");
+  assert.equal(g(0, at("00")), null);
+  assert.equal(g(4, at("12")), null, "budget not used in the morning is carried");
+  const seen = [], logs = [];
+  const e = env({ COUNCIL_SHADOW_MODELS: "opus" });
+  await recordAiUsage(e.DB, { source: `${COUNCIL_SHADOW_METER_PREFIX}decision_council`, model: COUNCIL_SHADOW_MODELS.opus.meter, outcome: "ok", usdMicros: 500_000, now: at("00") });
+  const r = await run(e, sdkClient((b) => okMessage(b.model, JSON.stringify(ANSWER)), seen), { clock: () => at("00"), log: (x) => logs.push(x) });
+  assert.equal(r.opus.status, "shadow_budget");
+  assert.equal(seen.length, 0);
+  assert.equal(JSON.parse(logs[0]).event, "shadow_budget");
 });

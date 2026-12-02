@@ -11,10 +11,14 @@
 //                           type, the stance after the guardrails, the live stance and agreement, tokens and USD.
 //   council_shadow_trades   the would-be trade the guardrails built (entry, stop, targets): the evaluation's input only,
 //                           like engine_decisions' own trade; no route, page or room reads it.
+// The Decision Engine (queue consumer) only stashes the request; the 5-minute cron runs it (stashCouncilShadow,
+// runPendingCouncilShadow), so a slow model never holds the queue.
 // Guards before each model's call: the switch names it, the shadow kill switch (src/shadow-switch.mjs), the Worker secret
-// ANTHROPIC_API_KEY, the shared Claude breaker (a billing or auth error stops every Claude caller until the next UTC day:
-// src/claude-shadow.mjs), and the model's hard daily cap in USD (UTC; Opus 10, Sonnet 5; logged `shadow_cap`). The two
-// models run independently: one's failure or bad answer never touches the other's.
+// ANTHROPIC_API_KEY, the shared Claude breaker (tripped here only by a billing or auth error, which stops every Claude
+// caller until the next UTC day: src/claude-shadow.mjs), this model's own 429 backoff (15 minutes), the model's hard daily
+// cap in USD (UTC; Opus 10, Sonnet 5; logged `shadow_cap`) and its hourly budget (cap/24 per UTC hour begun, carried
+// within the day; `shadow_budget`). The slot is claimed in D1 before the call. The two models run independently: one's
+// failure or bad answer never touches the other's.
 import Anthropic from "@anthropic-ai/sdk";
 import { recordAiUsage, ensureAiUsageSchema } from "./ai-usage.mjs";
 import { shadowAllowed } from "./shadow-switch.mjs";
@@ -26,6 +30,18 @@ export const COUNCIL_SHADOW_MODES = Object.freeze(["off", "sonnet", "opus", "bot
 export const COUNCIL_SHADOW_METER_PREFIX = "council-shadow:";
 export const COUNCIL_SHADOW_TIMEOUT_MS = 120_000;
 export const COUNCIL_SHADOW_MAX_TOKENS = 16_000;
+/**
+ * The hand-off from the queue to the cron (orchestrator 2026-12-02): the Decision Engine runs in the queue consumer
+ * (max_concurrency 1), so it only stashes the shadow request here (KV, idempotent per bar, 30 minutes); the 5-minute
+ * cron runs at most COUNCIL_SHADOW_SWEEP_MAX of them, oldest first, in its own waitUntil. Internal and price-bearing
+ * (the council's own prompt), TTL-bound, never served; deleted after its run.
+ */
+export const COUNCIL_SHADOW_PENDING_PREFIX = "council-shadow:pending:";
+export const COUNCIL_SHADOW_PENDING_TTL_S = 1800;
+export const COUNCIL_SHADOW_SWEEP_MAX = 2;
+/** A 429 backs off that model only (its own KV key), never the shared Claude breaker. */
+export const COUNCIL_SHADOW_BACKOFF_PREFIX = "council-shadow:backoff:";
+export const COUNCIL_SHADOW_BACKOFF_MS = 15 * 60_000;
 /**
  * The models: the API id, the meter's model name, the hard daily cap (USD, UTC day; COUNCIL_SHADOW_USD_<NAME> may lower
  * it, never raise it) and the first-party rates per million tokens (cache reads as listed: Sonnet 5.5 0.10, Opus 5.5
@@ -43,7 +59,7 @@ export const COUNCIL_SHADOW_SCHEMA_SQL = [
   answer_stance TEXT, bias TEXT, confidence REAL, strategy TEXT, target TEXT, entry_type TEXT,
   stance TEXT, overruled_by TEXT, live_stance TEXT, agree INTEGER, live_model TEXT,
   latency_ms INTEGER, input_tokens INTEGER, output_tokens INTEGER, cache_read_tokens INTEGER, cache_write_tokens INTEGER, usd_micros INTEGER,
-  version TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (candle_key, model))`,
+  shadow_lag_s INTEGER, version TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (candle_key, model))`,
   `CREATE TABLE IF NOT EXISTS council_shadow_trades (
   candle_key TEXT NOT NULL, model TEXT NOT NULL, trade_json TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (candle_key, model))`
 ];
@@ -97,14 +113,34 @@ export async function councilShadowSpendToday(db, model, { now = Date.now() } = 
   }
 }
 
-/** Pure: why a model's call must not run, or null. Order: switch, kill switch, key, breaker, cap. */
-export function councilShadowGate({ named, allowed, hasKey, breaker, spentUsd, cap, now }) {
+/**
+ * Pure: the spend allowed so far today: cap/24 for each UTC hour begun, unused budget carried forward within the day
+ * (prereg.md amendment 1: the sample spreads over the day instead of the Asian session draining the cap).
+ */
+export function councilShadowBudgetNow(cap, now) {
+  return (cap * (new Date(now).getUTCHours() + 1)) / 24;
+}
+
+/**
+ * Pure: why a model's call must not run, or null. Order: switch, kill switch, key, shared breaker, this model's 429
+ * backoff, the daily cap (`shadow_cap`), the hourly budget (`shadow_budget`).
+ */
+export function councilShadowGate({ named, allowed, hasKey, breaker, backoff = null, spentUsd, cap, now }) {
   if (!named) return "council_shadow_off";
   if (!allowed) return "shadow_off";
   if (!hasKey) return "no_key";
   if (breaker && Number(breaker.until_ms) > now) return `breaker_${breaker.reason || "open"}`;
+  if (backoff && Number(backoff.until_ms) > now) return "backoff_rate_limited";
   if (!(spentUsd < cap)) return "shadow_cap";
+  if (!(spentUsd < councilShadowBudgetNow(cap, now))) return "shadow_budget";
   return null;
+}
+
+async function readBackoff(env, model) {
+  try { const raw = await env?.SIGNAL_CACHE?.get?.(COUNCIL_SHADOW_BACKOFF_PREFIX + model.name); return raw ? JSON.parse(raw) : null; } catch { return null; }
+}
+async function writeBackoff(env, model, now) {
+  try { await env?.SIGNAL_CACHE?.put?.(COUNCIL_SHADOW_BACKOFF_PREFIX + model.name, JSON.stringify({ reason: "rate_limited", until_ms: now + COUNCIL_SHADOW_BACKOFF_MS, at: new Date(now).toISOString() }), { expirationTtl: Math.ceil(COUNCIL_SHADOW_BACKOFF_MS / 1000) + 60 }); } catch { /* best effort */ }
 }
 
 /**
@@ -112,7 +148,7 @@ export function councilShadowGate({ named, allowed, hasKey, breaker, spentUsd, c
  * Decision Engine's decide() on this answer with the live guards ({ stance, trade, overruled }); `validate` its council
  * check. `client` is injectable (tests).
  */
-export async function runCouncilShadowModel(env, model, { candleKey, statementClose = null, messages, schema = null, validate = () => ({ valid: true }), decideFor = () => null, live = {}, clock = () => Date.now(), client = null, timeoutMs = COUNCIL_SHADOW_TIMEOUT_MS, log = console.log } = {}) {
+export async function runCouncilShadowModel(env, model, { candleKey, statementClose = null, decidedAt = null, messages, schema = null, validate = () => ({ valid: true }), decideFor = () => null, live = {}, clock = () => Date.now(), client = null, timeoutMs = COUNCIL_SHADOW_TIMEOUT_MS, log = console.log } = {}) {
   try {
     if (!env?.DB) return { status: "unavailable", model: model.name };
     const now = clock();
@@ -120,16 +156,21 @@ export async function runCouncilShadowModel(env, model, { candleKey, statementCl
     const allowed = named ? await shadowAllowed(env) : false;
     const hasKey = Boolean(String(env?.ANTHROPIC_API_KEY ?? "").trim()) || Boolean(client);
     const breaker = named && allowed && hasKey ? await readClaudeBreaker(env) : null;
+    const backoff = named && allowed && hasKey ? await readBackoff(env, model) : null;
     const spend = named && allowed && hasKey ? await councilShadowSpendToday(env.DB, model, { now }) : { usd: 0 };
     const cap = councilShadowCap(env, model);
-    const gate = councilShadowGate({ named, allowed, hasKey, breaker, spentUsd: spend.usd, cap, now });
-    if (gate === "shadow_cap") log(JSON.stringify({ event: "shadow_cap", model: model.id, spent_usd: Number.isFinite(spend.usd) ? Math.round(spend.usd * 100) / 100 : null, cap_usd: cap }));
-    if (gate) return { status: gate, model: model.name, ...(gate === "shadow_cap" ? { spent_usd: spend.usd, cap_usd: cap } : {}) };
-    await ensureSchema(env.DB);
-    if (await env.DB.prepare("SELECT 1 AS x FROM council_shadow_outputs WHERE candle_key = ? AND model = ?").bind(candleKey, model.id).first()) return { status: "already_done", model: model.name };
-
+    const gate = councilShadowGate({ named, allowed, hasKey, breaker, backoff, spentUsd: spend.usd, cap, now });
+    const spent = Number.isFinite(spend.usd) ? Math.round(spend.usd * 100) / 100 : null;
+    if (gate === "shadow_cap") log(JSON.stringify({ event: "shadow_cap", model: model.id, spent_usd: spent, cap_usd: cap }));
+    if (gate === "shadow_budget") log(JSON.stringify({ event: "shadow_budget", model: model.id, spent_usd: spent, budget_usd: Math.round(councilShadowBudgetNow(cap, now) * 100) / 100, cap_usd: cap }));
+    if (gate) return { status: gate, model: model.name, ...(gate === "shadow_cap" || gate === "shadow_budget" ? { spent_usd: spend.usd, cap_usd: cap } : {}) };
     const req = toClaudeRequest(messages);
     if (!req.messages.length) return { status: "no_input", model: model.name };
+    await ensureSchema(env.DB);
+    // Claim the slot before any call: an overlapping cron or a redelivered bar finds the row and never pays twice.
+    const claim = await env.DB.prepare("INSERT INTO council_shadow_outputs (candle_key, model, statement_close, status, version, created_at) VALUES (?, ?, ?, 'pending', ?, ?) ON CONFLICT(candle_key, model) DO NOTHING")
+      .bind(candleKey, model.id, statementClose, COUNCIL_SHADOW_VERSION, new Date(now).toISOString()).run();
+    if (!(Number(claim?.meta?.changes) > 0)) return { status: "already_done", model: model.name };
     const api = client ?? new Anthropic({ apiKey: String(env.ANTHROPIC_API_KEY).trim(), maxRetries: 0, timeout: timeoutMs });
     // Adaptive thinking at the model's default effort (no effort sent); the council's schema; the system prompt (the
     // stable part) marked for the prompt cache by toClaudeRequest.
@@ -144,6 +185,7 @@ export async function runCouncilShadowModel(env, model, { candleKey, statementCl
     try {
       const res = await api.messages.create(params, { timeout: timeoutMs });
       row.latency_ms = clock() - t0;
+      row.answered_ms = clock();
       const u = res?.usage ?? {};
       Object.assign(row, { input: int(u.input_tokens), output: int(u.output_tokens), cacheRead: int(u.cache_read_input_tokens), cacheWrite: int(u.cache_creation_input_tokens), stop_reason: res?.stop_reason ?? null });
       row.usd = councilShadowUsdMicros(model, { input: row.input, output: row.output, cacheRead: row.cacheRead, cacheWrite: row.cacheWrite });
@@ -164,8 +206,10 @@ export async function runCouncilShadowModel(env, model, { candleKey, statementCl
       row.latency_ms = clock() - t0;
       const c = classifyClaudeError(error);
       outcome = c.outcome;
-      // A billing or auth error stops every Claude caller until the next UTC day; a rate limit for an hour (shared breaker).
-      if (c.trip) await tripClaudeBreaker(env, c.trip, now);
+      // A billing or auth error stops every Claude caller until the next UTC day (the shared breaker); a rate limit backs
+      // off this model only, never the other Claude callers.
+      if (c.trip === "rate_limited") await writeBackoff(env, model, now);
+      else if (c.trip) await tripClaudeBreaker(env, c.trip, now);
       Object.assign(row, { status: c.outcome === "timeout" ? "timeout" : "agent_failed", errors: clip(`${error?.status ?? ""} ${error?.message ?? error}`, 300) });
     }
 
@@ -175,17 +219,20 @@ export async function runCouncilShadowModel(env, model, { candleKey, statementCl
     const liveStance = word(live.stance);
     const agree = stance && liveStance ? (stance === liveStance ? 1 : 0) : null;
     const createdAt = new Date(now).toISOString();
+    // From the live decision to this model's answer (the evaluation sees how late the shadow spoke); null without one.
+    const decidedMs = Date.parse(decidedAt ?? "");
+    const lag = row.answered_ms != null && Number.isFinite(decidedMs) ? Math.max(0, Math.round((row.answered_ms - decidedMs) / 1000)) : null;
     await env.DB.prepare(
-      "INSERT INTO council_shadow_outputs (candle_key, model, statement_close, status, errors, stop_reason, answer_stance, bias, confidence, strategy, target, entry_type, stance, overruled_by, live_stance, agree, live_model, " +
-      "latency_ms, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, usd_micros, version, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(candle_key, model) DO NOTHING"
-    ).bind(candleKey, model.id, statementClose, row.status, row.errors, row.stop_reason, word(a.stance), word(a.bias), Number.isFinite(Number(a.confidence)) ? Number(a.confidence) : null,
+      "UPDATE council_shadow_outputs SET status = ?, errors = ?, stop_reason = ?, answer_stance = ?, bias = ?, confidence = ?, strategy = ?, target = ?, entry_type = ?, stance = ?, overruled_by = ?, live_stance = ?, agree = ?, live_model = ?, " +
+      "latency_ms = ?, input_tokens = ?, output_tokens = ?, cache_read_tokens = ?, cache_write_tokens = ?, usd_micros = ?, shadow_lag_s = ? WHERE candle_key = ? AND model = ? AND status = 'pending'"
+    ).bind(row.status, row.errors, row.stop_reason, word(a.stance), word(a.bias), Number.isFinite(Number(a.confidence)) ? Number(a.confidence) : null,
       word(a.strategy, 40), word(a.target), word(a.entry_type), stance, word(row.decided?.overruled?.by), liveStance, agree, word(live.model, 80),
-      row.latency_ms, row.input, row.output, row.cacheRead, row.cacheWrite, row.usd, COUNCIL_SHADOW_VERSION, createdAt).run();
+      row.latency_ms, row.input, row.output, row.cacheRead, row.cacheWrite, row.usd, lag, candleKey, model.id).run();
     if (row.decided?.trade) {
       await env.DB.prepare("INSERT INTO council_shadow_trades (candle_key, model, trade_json, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(candle_key, model) DO NOTHING")
         .bind(candleKey, model.id, JSON.stringify(row.decided.trade), createdAt).run();
     }
-    return { status: row.status, model: model.name, stance, live_stance: liveStance, agree, usd: row.usd / 1e6, latency_ms: row.latency_ms };
+    return { status: row.status, model: model.name, stance, live_stance: liveStance, agree, usd: row.usd / 1e6, latency_ms: row.latency_ms, shadow_lag_s: lag };
   } catch (error) {
     return { status: "error", model: model.name, message: clip(error?.message ?? error, 200) };
   }
@@ -197,6 +244,55 @@ export async function runCouncilShadow(env, opts = {}) {
   if (!models.length) return { status: "off" };
   const settled = await Promise.allSettled(models.map((m) => runCouncilShadowModel(env, m, opts)));
   return Object.fromEntries(models.map((m, i) => [m.name, settled[i].status === "fulfilled" ? settled[i].value : { status: "error", model: m.name, message: clip(settled[i].reason?.message ?? settled[i].reason, 200) }]));
+}
+
+/**
+ * The queue side of the hand-off: the shadow request of one decided bar, stashed for the cron (never a call here). Only
+ * while the switch names a model; idempotent per bar (a redelivered bar overwrites the same key). `decide` holds the
+ * Decision Engine's decide() inputs besides the answer (guards, strategy, quorum). Never throws.
+ */
+export async function stashCouncilShadow(env, { candleKey, statementClose = null, decidedAt = null, messages, decide = {}, live = {} } = {}) {
+  if (!councilShadowEnabled(env)) return { status: "off" };
+  if (!env?.SIGNAL_CACHE?.put || !candleKey) return { status: "unavailable" };
+  try {
+    await env.SIGNAL_CACHE.put(COUNCIL_SHADOW_PENDING_PREFIX + candleKey, JSON.stringify({ candle_key: candleKey, statement_close: statementClose, decided_at: decidedAt, messages, decide, live }), { expirationTtl: COUNCIL_SHADOW_PENDING_TTL_S });
+    return { status: "stashed" };
+  } catch (e) {
+    return { status: "error", message: clip(e?.message ?? e, 200) };
+  }
+}
+
+/**
+ * The cron side: at most `max` stashed bars, oldest first, each through runCouncilShadow with `decideWith` (the Decision
+ * Engine's decide) on the stashed inputs; the key deleted after its run (a lost claim included). Never throws.
+ */
+export async function runPendingCouncilShadow(env, { decideWith, validate, schema = null, max = COUNCIL_SHADOW_SWEEP_MAX, clock = () => Date.now(), client = null, log = console.log } = {}) {
+  if (!councilShadowEnabled(env)) return { status: "off" };
+  const kv = env?.SIGNAL_CACHE;
+  if (!kv?.list || !env?.DB) return { status: "unavailable" };
+  try {
+    const listed = await kv.list({ prefix: COUNCIL_SHADOW_PENDING_PREFIX });
+    const items = [];
+    for (const k of listed?.keys ?? []) {
+      let v = null;
+      try { v = JSON.parse((await kv.get(k.name)) ?? "null"); } catch { v = null; }
+      if (v?.candle_key && Array.isArray(v.messages)) items.push({ key: k.name, v });
+      else await kv.delete(k.name);
+    }
+    items.sort((a, b) => String(a.v.statement_close ?? a.v.candle_key).localeCompare(String(b.v.statement_close ?? b.v.candle_key)));
+    const ran = {};
+    for (const { key, v } of items.slice(0, Math.max(0, max))) {
+      const d = v.decide && typeof v.decide === "object" ? v.decide : {};
+      ran[v.candle_key] = await runCouncilShadow(env, {
+        candleKey: v.candle_key, statementClose: v.statement_close ?? null, decidedAt: v.decided_at ?? null, messages: v.messages, schema, validate,
+        decideFor: (answer) => decideWith({ ...d, answer }), live: v.live ?? {}, clock, client, log
+      });
+      try { await kv.delete(key); } catch { /* the TTL ends it */ }
+    }
+    return { status: "ok", pending: items.length, ran };
+  } catch (e) {
+    return { status: "error", message: clip(e?.message ?? e, 200) };
+  }
 }
 
 /** The retention of both tables (the answers and the would-be trades alike). */
@@ -236,7 +332,7 @@ export async function readCouncilShadow(env, { days = 14, now = Date.now() } = {
         "SELECT COUNT(*) AS answers, SUM(status = 'ok') AS ok, SUM(status = 'invalid_output') AS invalid, SUM(status = 'refusal') AS refusals, SUM(status = 'timeout') AS timeouts, SUM(status IN ('agent_failed', 'decide_failed')) AS failed, " +
         "SUM(stance = 'BUY') AS buy, SUM(stance = 'SELL') AS sell, SUM(stance = 'WAIT') AS wait, SUM(agree IS NOT NULL) AS compared, SUM(agree = 1) AS agreed, " +
         "SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens, SUM(cache_read_tokens) AS cache_read_tokens, SUM(usd_micros) AS usd_micros, AVG(latency_ms) AS avg_latency_ms " +
-        "FROM council_shadow_outputs WHERE model = ? AND substr(created_at, 1, 10) >= ?"
+        "FROM council_shadow_outputs WHERE model = ? AND status <> 'pending' AND substr(created_at, 1, 10) >= ?"
       ).bind(m.id, since).first();
       const answers = Number(r?.answers) || 0, ok = Number(r?.ok) || 0, compared = Number(r?.compared) || 0;
       per.push({

@@ -55,7 +55,7 @@ export function evaluateModel({ model, decisions, shadow, trades, bars }) {
   const compared = decisions
     .map((d) => ({ d, rec: parse(d.decision_json), s: shadowOf.get(d.decision_key) }))
     .filter((x) => x.rec && x.rec.source === "council" && x.s && x.s.status === "ok")
-    .map((x) => ({ key: x.d.decision_key, ms: Date.parse(x.d.decided_at ?? x.d.bar_close), liveStance: x.rec.stance, liveTrade: x.rec.trade ?? null, stance: x.s.stance, shadowTrade: tradeOf.get(x.d.decision_key) ?? null }))
+    .map((x) => ({ key: x.d.decision_key, ms: Date.parse(x.d.decided_at ?? x.d.bar_close), liveStance: x.rec.stance, liveTrade: x.rec.trade ?? null, stance: x.s.stance, lag: isNum(x.s.shadow_lag_s) ? x.s.shadow_lag_s : null, shadowTrade: tradeOf.get(x.d.decision_key) ?? null }))
     .filter((x) => isNum(x.ms))
     .sort((a, b) => a.ms - b.ms);
   const base = { model, compared_bars: compared.length, data: compared.length ? { from: new Date(compared[0].ms).toISOString(), to: new Date(compared.at(-1).ms).toISOString() } : null };
@@ -96,6 +96,12 @@ export function evaluateModel({ model, decisions, shadow, trades, bars }) {
   ];
   const failed = conditions.filter((c) => !c.pass).map((c) => c.id);
   const verdict = nonWait.length < B.min_non_wait ? "insufficient_n" : failed.length ? "hold" : "promote_candidate";
+  // Amendment 1: the sample's spread over the UTC sessions (Asia 22-07, London 07-13, New York 13-22) and the lag.
+  const sessionOf = (ms) => { const h = new Date(ms).getUTCHours(); return h >= 7 && h < 13 ? "london" : h >= 13 && h < 22 ? "new_york" : "asia"; };
+  const sessions = { asia: 0, london: 0, new_york: 0 };
+  for (const x of compared) sessions[sessionOf(x.ms)] += 1;
+  const lags = compared.map((x) => x.lag).filter(isNum).sort((a, b) => a - b);
+  const medianLag = lags.length ? (lags.length % 2 ? lags[(lags.length - 1) / 2] : (lags[lags.length / 2 - 1] + lags[lags.length / 2]) / 2) : null;
   const stanceMix = (k) => ({ buy: compared.filter((x) => x[k] === "BUY").length, sell: compared.filter((x) => x[k] === "SELL").length, wait: compared.filter((x) => x[k] === "WAIT").length });
   return assertPriceFree({
     ...base,
@@ -104,6 +110,8 @@ export function evaluateModel({ model, decisions, shadow, trades, bars }) {
     shadow: { all: sAll, in_sample: stats(is(S)), out_of_sample: sOos, at_1_5x: { all: sAll15, out_of_sample: sOos15 }, open_n: shadowRun.open },
     live: { all: lAll, in_sample: stats(is(L)), out_of_sample: stats(oos(L)), at_1_5x: { all: lAll15 }, open_n: liveRun.open },
     folds: foldNet,
+    sessions,
+    median_shadow_lag_s: medianLag,
     bar: { conditions, failed },
     verdict
   }, `council-shadow ${model}`);

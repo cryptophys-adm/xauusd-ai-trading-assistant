@@ -554,3 +554,63 @@ test("AU1D-1..5 councilSkipBlockedEnabled skips decision_council cleanly only wh
   const cfg = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
   assert.match(cfg, /"COUNCIL_SKIP_BLOCKED": "on"/);
 });
+
+test("CSE-1 shadow council hand-off: the queue path only stashes (no Anthropic call); off stashes nothing; the cron sweep decides the same as live", async () => {
+  const Anthropic = (await import("@anthropic-ai/sdk")).default;
+  const { runCouncilShadowSweep } = await import("../src/decision-engine.mjs");
+  const { COUNCIL_SHADOW_PENDING_PREFIX, resetCouncilShadowSchemaForTests } = await import("../src/council-shadow.mjs");
+  const { resetAiUsageSchemaCacheForTests } = await import("../src/ai-usage.mjs");
+  const kvList = () => {
+    const m = new Map();
+    return { m, async get(k) { return m.get(k) ?? null; }, async put(k, v) { m.set(k, v); }, async delete(k) { m.delete(k); },
+      async list({ prefix = "" } = {}) { return { keys: [...m.keys()].filter((k) => k.startsWith(prefix)).sort().map((name) => ({ name })) }; } };
+  };
+  const pending = (e) => [...e.SIGNAL_CACHE.m.keys()].filter((k) => k.startsWith(COUNCIL_SHADOW_PENDING_PREFIX));
+  const realFetch = globalThis.fetch, hits = [];
+  globalThis.fetch = async (url, init) => { hits.push(String(url)); return realFetch(url, init); };
+  try {
+    // Off: nothing stashed, no shadow job from this hook.
+    resetDecisionSchemaCacheForTests();
+    const off = { DB: fakeD1(), SIGNAL_CACHE: kvList(), AI: aiAnswering(BUY_ANSWER), MODEL_RATE_LIMIT_RETRY_MS: "0" };
+    const rOff = await runDecisionEngine(off, { barClose: CLOSE, now: NOW, clock: () => NOW, loaded: loadedOf() });
+    assert.equal(rOff.stance, "BUY");
+    if (typeof rOff.shadow_job === "function") assert.equal((await rOff.shadow_job()).council_shadow, undefined);
+    assert.deepEqual(pending(off), []);
+
+    // On: the queue path's job stashes and returns; it never reaches the Anthropic client.
+    resetDecisionSchemaCacheForTests(); resetCouncilShadowSchemaForTests(); resetAiUsageSchemaCacheForTests();
+    const on = { DB: fakeD1(), SIGNAL_CACHE: kvList(), AI: aiAnswering(BUY_ANSWER), MODEL_RATE_LIMIT_RETRY_MS: "0", COUNCIL_SHADOW_MODELS: "both", ANTHROPIC_API_KEY: ["test", "only"].join("-") };
+    const rOn = await runDecisionEngine(on, { barClose: CLOSE, now: NOW, clock: () => NOW, loaded: loadedOf() });
+    const jobs = await rOn.shadow_job();
+    assert.deepEqual(jobs.council_shadow, { status: "stashed" });
+    assert.equal(hits.filter((u) => /anthropic/i.test(u)).length, 0, "no Anthropic request on the queue path");
+    assert.equal(pending(on).length, 1);
+    // Redelivery overwrites the same key.
+    const again = await runDecisionEngine(on, { barClose: CLOSE, now: NOW, clock: () => NOW, loaded: loadedOf() });
+    if (typeof again.shadow_job === "function") await again.shadow_job();
+    assert.equal(pending(on).length, 1);
+
+    // The stashed inputs (a JSON round trip) give the live decision back through decide().
+    const live = await readLatestDecision(on);
+    const stash = JSON.parse(on.SIGNAL_CACHE.m.get(pending(on)[0]));
+    const re = decide({ ...stash.decide, answer: BUY_ANSWER });
+    assert.equal(re.stance, live.stance);
+    assert.deepEqual(re.trade, live.trade);
+
+    // The cron sweep: both models answered through the engine's decide(), the key gone, the lag recorded.
+    const seen = [];
+    const client = new Anthropic({ apiKey: "x", maxRetries: 0, fetch: async (url, init) => {
+      const b = JSON.parse(init.body); seen.push(b.model);
+      return new Response(JSON.stringify({ id: "m", type: "message", role: "assistant", model: b.model, stop_reason: "end_turn", stop_sequence: null, content: [{ type: "text", text: JSON.stringify(BUY_ANSWER) }], usage: { input_tokens: 10, output_tokens: 10 } }), { status: 200, headers: { "content-type": "application/json" } });
+    } });
+    const swept = await runCouncilShadowSweep(on, { client, clock: () => NOW + 240_000, log: () => {} });
+    assert.equal(swept.status, "ok");
+    assert.deepEqual(seen.sort(), ["claude-opus-5-5", "claude-sonnet-5-5"]);
+    assert.deepEqual(pending(on), []);
+    const rows = on.DB.raw.prepare("SELECT model, status, stance, agree, shadow_lag_s FROM council_shadow_outputs ORDER BY model").all();
+    assert.deepEqual(rows.map((r) => [r.status, r.stance, r.agree]), [["ok", live.stance, 1], ["ok", live.stance, 1]]);
+    for (const r of rows) assert.equal(r.shadow_lag_s, Math.round((NOW + 240_000 - Date.parse(live.decided_at)) / 1000));
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

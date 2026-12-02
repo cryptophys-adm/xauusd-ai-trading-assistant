@@ -49,3 +49,19 @@ decision. The live council's same numbers on the same bars. The data's date rang
 
 The evaluation reads a D1 dump (`engine_decisions`, `council_shadow_outputs`, `council_shadow_trades`) and the feed's 15m
 bars, read-only. Raw prices stay outside the repository; the report carries R, counts and rates only.
+
+## Amendment 1 (2026-12-02, before any shadow call or data)
+
+Committed before the switch was ever on: no shadow answer exists, so the bar above is unchanged and this is still
+pre-registration. It changes how the sample is drawn, not how it is judged.
+
+- **Spread over the day.** Each model spends at most cap/24 for each UTC hour begun (unused budget carries forward
+  within the day; the daily cap is unchanged: Opus 10 USD, Sonnet 5 USD). A bar past the budget is skipped
+  (`shadow_budget`), never answered later. Without this, Opus at about 0.3–0.45 USD a call would use its cap by about
+  08:00 UTC and the sample would be mostly Asian-session bars.
+- **Answered after the decision, from the cron.** The decision only stashes the request; the 5-minute cron runs it, at
+  most two bars a sweep, oldest first. Each answer records `shadow_lag_s` (the live decision's time to the shadow's
+  answer). The comparison is unaffected: the shadow sees exactly the evidence the live council saw at the bar.
+- **Rate limits.** A 429 skips that model for 15 minutes (its own backoff); the bars in that window are skipped.
+- **Reported beside the verdict:** per model, the compared bars by UTC session (Asia, London, New York) and the median
+  `shadow_lag_s`, so a skew in the sample is visible.

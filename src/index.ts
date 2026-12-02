@@ -241,7 +241,7 @@ import { agentStatuses, agentCatalog, strategyAgentsMode, suspendedAgents, suspe
 import { runModelDataset, readModelDataset, readModelDatasetSummary, loadLabeledRows } from "./model-dataset.mjs";
 import { runModelBaseline, readBaseline, baselineStatus, prospectiveRecord } from "./model-baseline.mjs";
 import { readGbm, gbmStatus, readGbmPromotion } from "./model-gbm.mjs";
-import { runDecisionEngine, runPendingDecision, decisionEngineEnabled, readLatestDecision, readDecisions, tradingMode, setTradingMode } from "./decision-engine.mjs";
+import { runDecisionEngine, runPendingDecision, runCouncilShadowSweep, decisionEngineEnabled, readLatestDecision, readDecisions, tradingMode, setTradingMode } from "./decision-engine.mjs";
 import { runComplianceChecks, readCompliance } from "./compliance.mjs";
 import { pushDecisionCards, aetherPushStatus, pushWeightingReport, pushWitnessTuningReport, pushExecutionReport, pushModelReport } from "./aether-push.mjs";
 import { sendOwnerCorrections, recordOwnerCorrection } from "./owner-corrections.mjs";
@@ -3387,6 +3387,11 @@ export default {
     env = await withFeatureSwitches(env);
     if (event.cron === LEDGER_CRON) {
       ctx.waitUntil(runLedgerStep(env));
+      // The shadow council (src/council-shadow.mjs): the bars the queue stashed, at most two per run, in their own
+      // waitUntil (a slow model holds neither the queue nor the ledger step). Off: nothing read.
+      ctx.waitUntil(runCouncilShadowSweep(env).then(r => {
+        if (r?.status !== "off" && (r?.status !== "ok" || Object.keys(r?.ran ?? {}).length)) console.log("council_shadow", JSON.stringify(r));
+      }).catch(e => console.error("council_shadow_failed", e instanceof Error ? e.message : String(e))));
       return;
     }
     if (event.cron === PARITY_SWEEP_CRON && idle) {
