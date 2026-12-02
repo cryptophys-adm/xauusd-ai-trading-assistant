@@ -1,13 +1,18 @@
 // SMC_CONFIRM_MODE's pure core (rule D1 of the AMD structure study, scripts/studies/amd/amd-structure-replay.mjs): does
 // the 5m chart print a structure break (BOS, CHoCH or CHoCH+) in a decision's direction within `n` closed 5m bars after
 // the decision's 15m close? One function for the study and the live path. Pure, closed bars only, price-free output.
-import { smcBars, structureEvents, SMC_DEFAULTS } from "./smc-structure.mjs";
+import { smcBars, structureEvents } from "./smc-structure.mjs";
 
 export const SMC_CONFIRM_VERSION = "cryptophys.smc-confirm.v1";
 export const SMC_CONFIRM_MODES = Object.freeze(["off", "record", "on"]);
 /** The study's frozen D1 config (in-sample choice): 3 closed 5m bars, the internal tier (k = 2). */
 export const SMC_CONFIRM_RULE = Object.freeze({ n: 3, tier: "internal", barMs: 300_000, minBars: 60, maxBars: 400, staleMs: 15 * 60_000 });
-const TIER_K = Object.freeze({ internal: SMC_DEFAULTS.internalK, swing: SMC_DEFAULTS.swingK });
+/**
+ * The pivot k per tier, pinned by value to the profile D1 was measured on (SMC_V1: internal 2, swing 5), not read from
+ * the live SMC defaults: a new default profile (SMC_TOOLKIT, internalK 5) must not move the confirmation or its parity.
+ */
+export const SMC_CONFIRM_TIER_K = Object.freeze({ internal: 2, swing: 5 });
+const TIER_K = SMC_CONFIRM_TIER_K;
 
 /** SMC_CONFIRM_MODE: "off" (default), "record" or "on". */
 export function smcConfirmMode(env) {
@@ -35,7 +40,7 @@ export function smcConfirm5m(candles5, { closeMs, side, now = Infinity, rule = S
   const windowEnd = closeMs + rule.n * rule.barMs;
   const after = b.filter((x) => x.t > closeMs && x.t <= windowEnd);
   const newest = b.at(-1).t;
-  const k = TIER_K[rule.tier] ?? SMC_DEFAULTS.internalK;
+  const k = TIER_K[rule.tier] ?? TIER_K.internal;
   const events = structureEvents(b, { k, tier: rule.tier }).events;
   const hit = events.find((e) => e.direction === dir && e.break_time > closeMs && e.break_time <= windowEnd);
   if (hit) return { ...base, status: "confirmed", bars_after: after.length, kind: hit.kind, at_ms: hit.break_time };
