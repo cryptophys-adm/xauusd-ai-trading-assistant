@@ -234,6 +234,27 @@ test("SLD3-13 the bridge's position commission reaches the break-even costs: exe
   }
 });
 
+test("SLD3-16 a position's commission without a verified dollar value is dropped (the USD setting applies); converted when the value is known; a USD account's as reported", () => {
+  const state = (currency, positions) => ({
+    connected: true, received_ms: 1_000,
+    account: { currency, balance: 5450, equity: 5450, day_start_balance: 5450, day_realized_pl: 0 },
+    symbol: { name: "XAUUSD", currency_profit: "USD", contract_size: 100, tick_size: 0.01, tick_value: 1, point: 0.01, digits: 2, spread_points: 20, bid: 4000, ask: 4000.2 },
+    positions, deals: []
+  });
+  const P = { ticket: 7, symbol: "XAUUSD", side: "BUY", volume: 1, open_price: 4000, sl: 3990, tp: 4030, profit: 0, magic: 920200, source: "omega" };
+  // A cent account with no measurement and no owner value: money_unverified, the -365 is not read as dollars.
+  const unverified = executorFrom(state("ZZC", [{ ...P, commission: -365 }]));
+  assert.equal(unverified.account.money.problem, "money_unverified");
+  assert.equal("commission" in unverified.positions[0], false);
+  assert.equal(r2(positionCostPx(unverified.symbol, OMEGA_DEFAULTS, unverified.positions[0])), 0.43, "the setting: 0.20 + 0.07 + 0.16");
+  // The same account with its value known: converted (3.65 dollars → 0.073 → 0.44).
+  const known = executorFrom(state("ZZC", [{ ...P, commission: -365 }]), { ownerUnitsPerUsd: 100 });
+  assert.equal(known.positions[0].commission, -3.65);
+  assert.equal(positionCostPx(known.symbol, { ...OMEGA_DEFAULTS, be_commission_per_lot: 0 }, known.positions[0]), 0.44);
+  // A USD account: as reported.
+  assert.equal(executorFrom(state("USD", [{ ...P, commission: -3.5 }])).positions[0].commission, -3.5);
+});
+
 test("SLD3-14 the 5m trail short of the round-trip costs goes to beNet when the broker can take it; at the market it trails as before, marked; costs 0/0 byte for byte", () => {
   const sym = (bid) => ({ bid, ask: Math.round((bid + 0.2) * 100) / 100, point: 0.01, digits: 2, spread_points: 20, stops_level_points: 0 });
   const m5 = (low) => ({ m5_source: "broker", m5_close_ms: 1_700_000_100_000, m5_ready: false, m5_atr: 2, m5_swing_low: low, m5_swing_high: 4110 });

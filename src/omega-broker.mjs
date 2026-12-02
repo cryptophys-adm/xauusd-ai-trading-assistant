@@ -972,6 +972,9 @@ export function toUsd(ex, { ownerUnitsPerUsd = null } = {}) {
     for (const p of ex.positions) { p.profit = c(p.profit); if ("commission" in p) p.commission = c(p.commission); }
     for (const d of ex.deals) { d.profit = c(d.profit); d.commission = c(d.commission); d.swap = c(d.swap); }
   }
+  // SL-D3 (Codex review on #795): with no verified dollar value (money_unverified), a position's commission is in
+  // unknown units, so it is dropped and the break-even costs use the USD setting.
+  if (!(typeof k === "number" && Number.isFinite(k) && k > 0)) for (const p of ex.positions ?? []) delete p.commission;
   usdTickValue(ex, k);
   return ex;
 }

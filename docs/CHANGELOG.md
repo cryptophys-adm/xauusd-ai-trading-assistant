@@ -6,10 +6,10 @@ what changed and when, by merge commit and PR.
 
 ## 2026-12-02
 - fix(omega): the bridge's position commission reaches the break-even costs; the 5m trail clears the costs (Codex review on #788).
-  - `executorFrom` (src/omega-broker.mjs) keeps `positions[].commission` when the bridge reports a finite one: `toUsd` converts a cent account's, a stored read-back is not divided again, and `positionCostPx` uses it. A position without one is byte for byte as before (the bridge sends none today, so live behaviour is unchanged).
+  - `executorFrom` (src/omega-broker.mjs) keeps `positions[].commission` when the bridge reports a finite one: `toUsd` converts a cent account's, a stored read-back is not divided again, and `positionCostPx` uses it. A position without one is byte for byte as before (the bridge sends none today, so live behaviour is unchanged). Without a verified dollar value (`money_unverified`) `toUsd` drops it, so the USD setting applies (SLD3-16).
   - The 5m trail (`trail_5m`, no key levels) at or past the entry but short of `beNet` goes to `beNet` when the broker can take it now (`cost_floor: true`), else trails as before marked `trail_below_costs: true`; beyond `beNet`, in loss, or with costs 0/0 it is unchanged.
   - The tick-grid assumption (`point == tick_size`, 2 digits, as the live symbol and v4) is pinned; the server + EA hardening is in the backlog.
-  - Tests SLD3-13..15; the behaviour fixture gains a `trail` section (the floored trail, at the market, beyond `beNet`, in loss; BUY and SELL), written with the costs on only (Codex review on #795).
+  - Tests SLD3-13..16; the behaviour fixture gains a `trail` section (the floored trail, at the market, beyond `beNet`, in loss; BUY and SELL), written with the costs on only (Codex review on #795).
   - `ENGINE_CODE_HASH` 5a27ef95… → 4b953081…; `ENGINE_BEHAVIOUR_HASH` fc4e9095… → 88a589e8…: a new v4 era at the deploy (the SL-D3 family; the owner's "setuju era baru SL-D3" covers it). Costs 0/0 still give d0c07f02… (the rollback). `executorFrom` is not in `ENGINE_CODE`.
 - feat(omega): break-even after the round-trip costs (SL-D3) and the off defaults pinned (SL-D4) (xauusd#756, #734).
   - Every break-even stop clears spread + commission + slippage and is never the raw entry: Omega's trailing break-even, the key-level SL+ floor, the ladder's TP0, the profit-lock gate's first lock, the Position Manager's `breakeven` and `tp2_breakeven`, and the 1m fast TP lock (`roundTripCostPx`, `positionCostPx` in `src/profit-lock-gate.mjs`).
