@@ -479,6 +479,29 @@
       "write": "feature-switch"
     },
     {
+      "key": "SMC_CONFIRM_MODE",
+      "label": "5m structure confirmation (D1)",
+      "description": "Rule D1: a decision is taken only after the 5m chart prints a BOS or CHoCH in its direction within 3 closed 5m bars of its 15m close. record writes the confirmation status on each decision with no behaviour change; on holds the decision's side until it confirms and makes it WAIT when it does not (or when the 5m series cannot be read); off computes nothing.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "off",
+      "source": "default",
+      "config_value": null,
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
       "key": "PM_LINES_OFF",
       "label": "Position Manager lines",
       "description": "B5: the Position Manager's rules that send a close, a stop or a target, one line each; the tokens listed are the lines ON. A line also goes off by itself when its last 15 closes average below 0R, and comes back only with a new version or the owner's turn-on (POST /omega/api/pm-lines). An off line's rule acts as if it did not fire. Not set in the config: every line on.",
