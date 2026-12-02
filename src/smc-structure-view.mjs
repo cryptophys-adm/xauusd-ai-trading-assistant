@@ -1,18 +1,20 @@
 // GET /api/smc-structure (xauusd#780 PR-SMC2): the read-only Nexus Intelligence view of the SMC structure module
 // (`cryptophys.smc-structure-view.v1`, src/smc-structure.mjs). The feed's closed bars only (`scale.prices: "feed"`), the
-// newest SMC_VIEW_BARS (160) per chart (15m, 1H, 4H, daily). Zero writes, zero DDL, no broker or account field, no
+// newest SMC_VIEW_BARS (160) per chart (5m, 15m, 1H, 4H, daily). Zero writes, zero DDL, no broker or account field, no
 // local-engines/** code. SMC_STRUCTURE_MODE "off" (the default) answers before any KV read. The Decision Engine and Omega
 // never read this view.
 //
-// Cost: structureEvents re-runs the zigzag over bars 0..t for every t (O(n^2) per tier); at 160 bars x 4 charts this is a
+// Cost: structureEvents re-runs the zigzag over bars 0..t for every t (O(n^2) per tier); at 160 bars x 5 charts this is a
 // few tens of ms of CPU per request (measured in test/smc-structure-view.test.mjs).
 
-import { SMC_VIEW_BARS, analyzeBars, smcBars, smcReading, smcStructureMode } from "./smc-structure.mjs";
+import { SMC_DEFAULTS, SMC_VIEW_BARS, analyzeBars, knownPivots, smcBars, smcReading, smcStructureMode } from "./smc-structure.mjs";
 
 export const SMC_STRUCTURE_VIEW_SCHEMA = "cryptophys.smc-structure-view.v1";
 const SYMBOL = "OANDA:XAUUSD";
 
 export const SMC_CHARTS = Object.freeze([
+  // 5m (owner 2026-12-02: "perlu ditambahkan tf 5m sebagai konfirmasi di semua keputusan"): display only, as the others.
+  Object.freeze({ tf: "5", label: "5m", interval: "5m", interval_s: 300 }),
   Object.freeze({ tf: "15", label: "15m", interval: "15m", interval_s: 900 }),
   Object.freeze({ tf: "60", label: "1H", interval: "1h", interval_s: 3_600 }),
   Object.freeze({ tf: "240", label: "4H", interval: "4h", interval_s: 14_400 }),
@@ -25,6 +27,36 @@ const parse = (s) => { try { return typeof s === "string" ? JSON.parse(s) : (s ?
 
 async function kvJson(kv, key) {
   try { return parse(await kv?.get?.(key)); } catch { return null; }
+}
+
+/**
+ * Pure: the bar the swing range starts on, found as premiumDiscount (src/smc-structure.mjs, unchanged) finds its range:
+ * the older of the last known swing high and swing low (knownPivots with the swing k); null when either is missing.
+ */
+export function rangeStartIdx(b, opts = SMC_DEFAULTS) {
+  const last = b.length - 1;
+  if (last < 0) return null;
+  const piv = knownPivots(b, last, opts.swingK);
+  const H = piv.filter((p) => p.t === "H").at(-1), L = piv.filter((p) => p.t === "L").at(-1);
+  return H && L ? Math.min(H.i, L.i) : null;
+}
+
+/** The half width of a display band, as a share of the swing range (owner 2026-12-02: each band is 10% of it). */
+export const PED_DISPLAY_HALF = 0.05;
+/**
+ * Pure: the page's P/E/D display bands (owner 2026-12-02, the orchestrator's ruling on the owner's reference), from
+ * premiumDiscount's own swing high, swing low and mid, with range = high - low:
+ *   premium_band  = [high - 0.05 * range, high + 0.05 * range]
+ *   eq_band       = [mid  - 0.05 * range, mid  + 0.05 * range]
+ *   discount_band = [low  - 0.05 * range, low  + 0.05 * range]
+ * Each is 10% of the range wide. Display only: premiumDiscount's own zones and `location` (the "premium · 66%" fact) are
+ * unchanged and are what the studies measure.
+ */
+export function pedDisplayBands(range) {
+  const hi = range?.swing_high, lo = range?.swing_low, mid = range?.mid;
+  if (![hi, lo, mid].every(finite) || !(hi > lo)) return null;
+  const w = PED_DISPLAY_HALF * (hi - lo);
+  return { premium_band: [hi - w, hi + w], eq_band: [mid - w, mid + w], discount_band: [lo - w, lo + w] };
 }
 
 /** Pure: the payload of one chart from its stored candles (the bars drawn are exactly the bars analysed). */
@@ -42,6 +74,7 @@ export function smcChart(candles, chart, { now = Date.now() } = {}) {
   // close_time: the bar's own close (unix seconds), so a short-session bar's close is never open + interval.
   const ohlcv = b.map((x, i) => ({ time: sec(i), close_time: finite(x.t) ? Math.floor(x.t / 1000) : null, open: r2(x.o), high: r2(x.h), low: r2(x.l), close: r2(x.c), volume: finite(x.v) ? x.v : null }));
   const box = (x) => ({ top: r2(x.top), bottom: r2(x.bottom) });
+  const bands = a.range ? pedDisplayBands(a.range) : null;
   return {
     label: chart.label,
     interval_s: chart.interval_s,
@@ -57,7 +90,11 @@ export function smcChart(candles, chart, { now = Date.now() } = {}) {
     })),
     range: a.range ? {
       swing_high: r2(a.range.swing_high), swing_low: r2(a.range.swing_low), mid: r2(a.range.mid), location: a.range.location,
-      pct_in_range: a.range.pct_in_range, premium: a.range.premium.map(r2), equilibrium: a.range.equilibrium.map(r2), discount: a.range.discount.map(r2)
+      pct_in_range: a.range.pct_in_range, premium: a.range.premium.map(r2), equilibrium: a.range.equilibrium.map(r2), discount: a.range.discount.map(r2),
+      // The page's three display bands (pedDisplayBands: the high, the mid and the low, each +/- 5% of the range) and the
+      // swing range's first bar (rangeStartIdx), where they start.
+      premium_band: bands ? bands.premium_band.map(r2) : null, eq_band: bands ? bands.eq_band.map(r2) : null,
+      discount_band: bands ? bands.discount_band.map(r2) : null, start_time: sec(rangeStartIdx(b))
     } : null,
     order_blocks: a.order_blocks.map((o) => ({
       ...box(o), side: o.side, state: o.state, tier: o.tier, event: o.event, origin_time: sec(o.origin_idx), break_time: sec(o.break_idx),

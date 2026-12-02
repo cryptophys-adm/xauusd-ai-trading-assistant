@@ -60,7 +60,8 @@ const setupsOf = async (agent, rows) => {
   return rows.map(([r, f, s]) => ({ agent, context: "trend", results: { [CONTROL_ARM]: { r, f, s } } }));
 };
 
-async function amdCase({ top, direction, lensSweep, footprint, records }) {
+/** One case over the real readAmdView; `tf` (AMD per timeframe, 2026-12-02) is passed only when given, so the default call is main's. */
+export async function amdCase({ top, direction, lensSweep, footprint, records, tf }) {
   const { readAmdView } = await import("../../src/amd-view.mjs");
   const { analyzeAmd, amdReading } = await import("../../src/amd-analyzer.mjs");
   const { amdInputsOf } = await import("../../src/amd-inputs.mjs");
@@ -99,14 +100,15 @@ async function amdCase({ top, direction, lensSweep, footprint, records }) {
   ins.run("amd_distribution", "BUY", iso(LAST_CLOSE - 8 * M15), "ENTER_LIMIT", 0, "resolved", JSON.stringify({ [CONTROL_ARM]: { s: "target", r: 1.6, f: 1 } }));
   ins.run("amd_distribution", "SELL", iso(LAST_CLOSE - 30 * M15), "ENTER_LIMIT", 0, "resolved", JSON.stringify({ [CONTROL_ARM]: { s: "stop", r: -1, f: 1 } }));
 
-  return { status: "ok", ...(await readAmdView({ AMD_MODE: "record", DB: db, SIGNAL_CACHE: store }, { now: NOW, strategy })) };
+  return { status: "ok", ...(await readAmdView({ AMD_MODE: "record", DB: db, SIGNAL_CACHE: store }, { now: NOW, strategy, ...(tf === undefined ? {} : { tf }) })) };
 }
 
 const BASE_RECORD = [[1.6, 1, "target"], [-1, 1, "stop"], [2.1, 1, "target"], [0, 0, "lapse"], [-1, 1, "stop"], [1.2, 1, "target"], [-1, 1, "stop"], [1.8, 1, "target"]];
-export const seedBooleans = () => amdCase({
+export const BOOLEANS_CASE = Object.freeze({
   top: 8, direction: "LONG", lensSweep: true, footprint: "NEUTRAL",
   records: { amd_distribution: BASE_RECORD, amd_distribution_15r: [[1.8, 1, "target"], [-1, 1, "stop"], [2.2, 1, "target"], [0, 0, "lapse"], [1.6, 1, "target"]] }
 });
+export const seedBooleans = () => amdCase(BOOLEANS_CASE);
 export const seedZero = () => amdCase({ top: null, direction: "NONE", lensSweep: false, footprint: "SELL WALL LIMIT", records: { amd_distribution: BASE_RECORD } });
 
 export async function seedOhlcv(top = 8) {
