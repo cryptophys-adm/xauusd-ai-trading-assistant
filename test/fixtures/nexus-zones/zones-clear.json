@@ -175,6 +175,30 @@
         "own_held_rate": 0.431,
         "untyped_held_rate": 0.372,
         "edge": 0.059,
+        "se": 0.066,
+        "z": 0.9,
+        "significant": false,
+        "consistent": false,
+        "sub_windows": [
+          {
+            "own_n": 51,
+            "untyped_n": 29,
+            "edge": 0.062,
+            "negative": false
+          },
+          {
+            "own_n": 48,
+            "untyped_n": 30,
+            "edge": 0.058,
+            "negative": false
+          },
+          {
+            "own_n": 54,
+            "untyped_n": 27,
+            "edge": 0.056,
+            "negative": false
+          }
+        ],
         "tripped": false
       },
       "block": {
