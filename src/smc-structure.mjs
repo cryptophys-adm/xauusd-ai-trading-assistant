@@ -340,6 +340,49 @@ export function obVolume(b, from, to) {
 }
 
 /**
+ * Pure (owner 2026-12-02, display only: the buy and sell volume of each order block and its distribution): obVolume's span and
+ * null rule (the same bars, origin to break, so `total` is obVolume's `volume`), with each bar's tick volume split by the
+ * bar's direction: close > open is buy, close < open is sell, close == open (a doji) half each. The standard volumetric
+ * order block approximation: tick volume split by bar direction, not real order flow. Closed bars only (the caller's
+ * bars are smcBars'); nothing after `to` is read. { total, buy, sell, buy_pct, reason }; all null with obVolume's reason.
+ */
+export function obVolumeSplit(b, from, to) {
+  const v = obVolume(b, from, to);
+  if (v.volume == null) return { total: null, buy: null, sell: null, buy_pct: null, reason: v.reason };
+  let buy = 0, sell = 0;
+  for (let j = from; j <= to; j += 1) {
+    const x = b[j];
+    if (x.c > x.o) buy += x.v;
+    else if (x.c < x.o) sell += x.v;
+    else { buy += x.v / 2; sell += x.v / 2; }
+  }
+  return { total: v.volume, buy, sell, buy_pct: v.volume > 0 ? r4(buy / v.volume) : null, reason: null };
+}
+
+/**
+ * Pure: each drawn box's share of the volume of every order block and breaker drawn on the chart (both sides, active and
+ * breakers: the set the view serves and the page draws), written as `vol_share_drawn` on each item, so the drawn set sums
+ * to 1. A box with no volume (`vol_total` null: no_volume or mixed_source) is left out of the denominator and keeps a
+ * null share; the chart then reads `partial` (the shares are of the boxes with MT5 volume only). The shares are rounded
+ * to 4 decimals by the largest remainder, so the counted ones sum to exactly 1. Returns { drawn, counted, partial }.
+ */
+export function drawnVolumeShares(items) {
+  const counted = items.filter((x) => finite(x.vol_total) && x.vol_total > 0);
+  const total = counted.reduce((s, x) => s + x.vol_total, 0);
+  for (const x of items) x.vol_share_drawn = null;
+  if (total > 0) {
+    const U = 10_000;
+    const raw = counted.map((x) => (x.vol_total / total) * U);
+    const units = raw.map(Math.floor);
+    let rest = U - units.reduce((s, u) => s + u, 0);
+    const order = raw.map((r, i) => [r - units[i], i]).sort((p, q) => q[0] - p[0] || p[1] - q[1]);
+    for (const [, i] of order) { if (rest <= 0) break; units[i] += 1; rest -= 1; }
+    counted.forEach((x, i) => { x.vol_share_drawn = units[i] / U; });
+  }
+  return { drawn: items.length, counted: counted.length, partial: counted.length > 0 && counted.length < items.length };
+}
+
+/**
  * Pure: the order blocks of the structure breaks (both tiers): the last opposite candle before the impulse (bullish: the
  * last down candle between the pivot and the break of a bullish break), its box [low, high], trimmed to its body side when
  * the bar is longer than obWickAtr ATR. Followed bar by bar after the break: `mitigation_pct` (how deep price came into the
@@ -347,6 +390,8 @@ export function obVolume(b, from, to) {
  * supply breaker, a bearish one a demand breaker); a breaker closed back through its other side is dropped. At most
  * obMaxActive active OBs and obMaxBreakers breakers per side, the newest. `volume_share` is the OB's activity volume over
  * the sum of the active OBs of the same timeframe and side, null with `volume_reason` unless all of them are MT5 tick volume.
+ * Display only (owner 2026-12-02): `vol_total` (= activity_volume), `vol_buy`, `vol_sell` and `buy_pct` (obVolumeSplit) on
+ * every OB and breaker, and `vol_share_drawn` over all of them (drawnVolumeShares; `drawn_volume` says whether it is partial).
  */
 export function orderBlocks(b, events, opts = SMC_DEFAULTS) {
   const last = b.length - 1;
@@ -375,13 +420,15 @@ export function orderBlocks(b, events, opts = SMC_DEFAULTS) {
       if (mitigation >= 1) state = "mitigated";
     }
     if (dropped) continue;
-    const vol = obVolume(b, origin, e.break_idx);
+    // vol_total is obVolume's sum over the same span (= activity_volume, kept for compatibility); the split is display only.
+    const vol = obVolumeSplit(b, origin, e.break_idx);
     obs.push({
       kind: state === "breaker" ? "breaker" : "order_block", state,
       side: state === "breaker" ? (bull ? "supply_breaker" : "demand_breaker") : (bull ? "demand" : "supply"),
       direction: e.direction, top, bottom, origin_idx: origin, origin_time: o.t ?? null, break_idx: e.break_idx, break_time: b[e.break_idx].t ?? null,
       breaker_idx: breakerIdx, breaker_time: breakerIdx == null ? null : b[breakerIdx].t ?? null, tier: e.tier, event: e.kind,
-      mitigation_pct: r4(mitigation), activity_volume: vol.volume, volume_reason: vol.reason, volume_share: null,
+      mitigation_pct: r4(mitigation), activity_volume: vol.total, volume_reason: vol.reason, volume_share: null,
+      vol_total: vol.total, vol_buy: vol.buy, vol_sell: vol.sell, buy_pct: vol.buy_pct, vol_share_drawn: null,
       source_id: `ob:${o.t ?? origin}`
     });
   }
@@ -398,7 +445,9 @@ export function orderBlocks(b, events, opts = SMC_DEFAULTS) {
       else x.volume_share = total > 0 ? r4(x.activity_volume / total) : null;
     }
   }
-  return { active, breakers };
+  // The distribution (display only): each box's share of all the boxes drawn on this chart, both sides, breakers too.
+  const drawnVolume = drawnVolumeShares([...active, ...breakers]);
+  return { active, breakers, drawn_volume: drawnVolume };
 }
 
 /** Pure: the fair value gaps (3 bars, at least fvgMinAtr ATR wide), wick-trimmed by later bars; `filled` once closed. */
@@ -446,7 +495,7 @@ export function sweepEvents(b, pools, opts = SMC_DEFAULTS) {
 
 /**
  * Pure: the whole analysis of one chart: { schema, timeframe, bars, atr, trend, structure, eq_pools, range, order_blocks,
- * breakers, fvgs, sweeps }. Closed bars only, the newest `maxBars` (SMC_VIEW_BARS for the view). Prices on the bars' scale.
+ * breakers, ob_volume, fvgs, sweeps }. Closed bars only, the newest `maxBars` (SMC_VIEW_BARS for the view). Prices on the bars' scale.
  */
 export function analyzeSmc(candles, { timeframe = null, now = Infinity, maxBars = SMC_VIEW_BARS, opts = SMC_DEFAULTS } = {}) {
   return analyzeBars(smcBars(candles, { now, maxBars }), { timeframe, opts });
@@ -454,7 +503,7 @@ export function analyzeSmc(candles, { timeframe = null, now = Infinity, maxBars 
 
 /** Pure: analyzeSmc over bars already normalised by `smcBars` (the view draws the same bars it analyses; indices match). */
 export function analyzeBars(b, { timeframe = null, opts = SMC_DEFAULTS } = {}) {
-  const empty = { schema: SMC_STRUCTURE_VERSION, timeframe, bars: b.length, last_time: b.at(-1)?.t ?? null, atr: null, trend: { swing: null, internal: null }, structure: [], eq_pools: [], range: null, order_blocks: [], breakers: [], fvgs: [], fvg_filled_count: 0, sweeps: [] };
+  const empty = { schema: SMC_STRUCTURE_VERSION, timeframe, bars: b.length, last_time: b.at(-1)?.t ?? null, atr: null, trend: { swing: null, internal: null }, structure: [], eq_pools: [], range: null, order_blocks: [], breakers: [], ob_volume: { drawn: 0, counted: 0, partial: false }, fvgs: [], fvg_filled_count: 0, sweeps: [] };
   // V1 needs 3 swing k of bars; the Toolkit (a 50-bar swing) 3 internal k: its swing tier simply finds nothing on a short chart.
   if (b.length < 3 * (Number.isInteger(opts.swingLookback) ? opts.internalK : opts.swingK)) return empty;
   const internal = structureEvents(b, { k: opts.internalK, tier: "internal" });
@@ -466,7 +515,7 @@ export function analyzeBars(b, { timeframe = null, opts = SMC_DEFAULTS } = {}) {
   return {
     ...empty, atr: atrAt(b, b.length - 1, opts.atrPeriod),
     trend: { swing: swing.trend, internal: internal.trend }, structure, eq_pools: pools, range: premiumDiscount(b, opts),
-    order_blocks: obs.active, breakers: obs.breakers, fvgs: fvg.open, fvg_filled_count: fvg.filled_count, sweeps: sweepEvents(b, pools, opts),
+    order_blocks: obs.active, breakers: obs.breakers, ob_volume: obs.drawn_volume, fvgs: fvg.open, fvg_filled_count: fvg.filled_count, sweeps: sweepEvents(b, pools, opts),
     last_close: b.at(-1).c
   };
 }
