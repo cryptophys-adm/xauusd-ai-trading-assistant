@@ -14,7 +14,7 @@ import {
   recordComparison,
   registerIdentity
 } from "./parity-registry.mjs";
-import { ensureLensReadingsSchema, lensReadingStatements, lensScore } from "./lens-policy.mjs";
+import { ensureLensReadingsSchema, lensReadingStatements, lensScore, weightsKeyOf } from "./lens-policy.mjs";
 import { scoreStance } from "./outcome-scoring.mjs";
 import { UNTRUSTED_IDENTITIES } from "./trusted-identities.mjs";
 import { webhookIngestMode } from "./webhook-retirement.mjs";
@@ -103,9 +103,9 @@ export function mizanPolicyFromRules(rules = [], doctrineSha = null) {
  * mizan_witness). The overview's `doctrine.version` is the canon's fixed version string, which never moves with an
  * amendment, so it is only a fallback.
  *
- * A floor recorded against a value that is not an effective sha (the fixed version string before this fix, or none)
- * is re-anchored to the effective sha on the first pull that has one, so it keeps holding until the doctrine really
- * changes rather than lifting at once.
+ * The floor itself is anchored to the Mizan weight facts (A2, `weights_key`), not to that sha. A floor without a
+ * `weights_key` (written before A2, or with no policy stored) is anchored to this pull's weights (A3), so it keeps
+ * holding until the council moves them rather than lifting at once.
  */
 export async function storeMizanPolicy(env, overviewOrDoctrine, { now = Date.now(), doctrineSha = null } = {}) {
   const kv = env?.SIGNAL_CACHE;
@@ -116,11 +116,12 @@ export async function storeMizanPolicy(env, overviewOrDoctrine, { now = Date.now
     : overviewOrDoctrine?.doctrine_sha ?? overviewOrDoctrine?.doctrine?.version ?? overviewOrDoctrine?.canon?.content_sha256 ?? null;
   const policy = mizanPolicyFromRules(rules, sha);
   if (!policy) return null;
-  if (isSha(sha)) {
+  const key = mizanWeightsKey(policy.values);
+  if (key !== null) {
     try {
       const floor = parse(await kv.get(MIZAN_FLOOR_KEY), null);
-      if (floor && typeof floor === "object" && finite(floor.at_ms) && !isSha(floor.doctrine_sha)) {
-        await kv.put(MIZAN_FLOOR_KEY, JSON.stringify({ ...floor, doctrine_sha: sha, reanchored_from: floor.doctrine_sha ?? null, reanchored_at: new Date(now).toISOString() }));
+      if (floor && typeof floor === "object" && finite(floor.at_ms) && typeof floor.weights_key !== "string") {
+        await kv.put(MIZAN_FLOOR_KEY, JSON.stringify({ ...floor, weights_key: key, reanchored_at: new Date(now).toISOString() }));
       }
     } catch { /* the floor stays as it was: it holds (fail safe) */ }
   }
@@ -141,12 +142,22 @@ export async function readMizanState(env, { now = Date.now(), fresh = false } = 
   return value;
 }
 
-/** True when a Mizan outcome floor still holds until Aether sends a newer doctrine_sha. */
+/** Pure: the identity of the Mizan weight facts (`mizan.de_weight_<mode>`) in a pulled policy, or null (A2). */
+export function mizanWeightsKey(values) {
+  return weightsKeyOf("mizan.de_weight", values, MIZAN_MODES);
+}
+
+/**
+ * True while a Mizan outcome floor holds. It lifts only once Aether's policy, pulled after the floor, carries different
+ * Mizan weight facts (canon mizan_witness: "only a newer doctrine lifts it", read as a newer doctrine for this witness;
+ * A2). A floor without a `weights_key` holds until storeMizanPolicy re-anchors it (A3).
+ */
 export function mizanFloorHolds({ policy = null, floor = null } = {}) {
   if (!floor || !finite(floor.at_ms)) return false;
-  const hasWeight = MIZAN_MODES.some((m) => finite(policy?.values?.[`mizan.de_weight_${m}`]));
+  if (typeof floor.weights_key !== "string") return true;
+  const now = mizanWeightsKey(policy?.values);
   const pulled = Date.parse(policy?.pulled_at ?? "");
-  const newer = hasWeight && typeof policy?.doctrine_sha === "string" && policy.doctrine_sha !== (floor.doctrine_sha ?? null) && Number.isFinite(pulled) && pulled > floor.at_ms;
+  const newer = now !== null && now !== floor.weights_key && Number.isFinite(pulled) && pulled > floor.at_ms;
   return !newer;
 }
 
@@ -476,6 +487,7 @@ export async function mizanFloorStep(env, { now = Date.now(), notify = null, log
     const nextFloor = {
       at_ms: now,
       doctrine_sha: policy?.doctrine_sha ?? null,
+      weights_key: mizanWeightsKey(policy?.values),
       score: score.share,
       n: score.n,
       score_floor: k.score_floor,

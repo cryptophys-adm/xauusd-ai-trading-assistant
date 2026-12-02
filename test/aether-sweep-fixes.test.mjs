@@ -134,3 +134,23 @@ test("B1: OmegaGateway's council, setCouncilAuto and unpinStrategy refuse when O
   assert.deepEqual(await gw.council({ action: "start", actor_sub: "someone-else" }), { ok: false, error: "owner_only" });
   assert.deepEqual(touched, []);
 });
+
+test("C2b: the scheduled H1 backfill uses the guarded mode; INDICATOR_SOURCE webhook without WEBHOOK_INGEST still records the fail-closed run", async () => {
+  const { backfillRecentAnalyses, closedH1CandleKeys, LOCAL_MISSING_AFTER_MS } = await import("../src/parity-sweep.mjs");
+  // A Tuesday H1 close, LOCAL_MISSING_AFTER_MS + 1 minute ago: no local record and no webhook payload arrived.
+  const close = Date.parse("2026-11-03T14:00:00.000Z");
+  const now = close + LOCAL_MISSING_AFTER_MS + 60_000;
+  const [key] = closedH1CandleKeys(now, { lookback: 1 });
+  const db = { prepare() { return { bind() { return { async first() { return null; }, async all() { return { results: [] }; } }; } }; } };
+  const run = async (env) => {
+    const calls = [];
+    await backfillRecentAnalyses(env, { now, lookback: 1, loadPayloads: async () => ({}), runAnalysis: async (_e, k) => { calls.push(k); } });
+    return calls;
+  };
+  // "webhook" while webhooks are retired: the local fail-closed path runs, no wait for payloads that cannot arrive.
+  assert.deepEqual(await run({ DB: db, WEBHOOK_BUFFER: kv(), INDICATOR_SOURCE: "webhook" }), [key]);
+  // With S3's rollback (WEBHOOK_INGEST "on") the legacy path waits for its payloads, as before.
+  assert.deepEqual(await run({ DB: db, WEBHOOK_BUFFER: kv(), INDICATOR_SOURCE: "webhook", WEBHOOK_INGEST: "on" }), []);
+  // Local (the configs): the fail-closed run.
+  assert.deepEqual(await run({ DB: db, WEBHOOK_BUFFER: kv(), INDICATOR_SOURCE: "local" }), [key]);
+});

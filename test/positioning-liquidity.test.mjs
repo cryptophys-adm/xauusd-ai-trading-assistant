@@ -10,7 +10,7 @@ import {
   resetCotSchemaForTests, resetPositioningMemoForTests, usFederalHolidays, priceChangeFor, positioningReadings, COT_BACKFILL_KEY, POSITIONING_LEAN_CAP, cotUrl
 } from "../src/positioning-lens.mjs";
 import {
-  lensKnobs, lensPolicyFromPack, floorHolds, lensFloorStep, lensReport, forbiddenReportKeys, lensFactNames, PROHIBITED_FACT, LENS_KNOBS, LENS_POLICY_KEY, LENS_FLOOR_KEY,
+  lensKnobs, lensPolicyFromPack, floorHolds, lensFloorStep, storeLensPolicy, weightsKeyOf, lensReport, forbiddenReportKeys, lensFactNames, PROHIBITED_FACT, LENS_KNOBS, LENS_POLICY_KEY, LENS_FLOOR_KEY,
   resetLensStateMemoForTests, resetLensReadingsSchemaForTests, recordLensReading, lensScore, belowFloor, lensSwitchesFrom, LENS_SCORE_MIN_N
 } from "../src/lens-policy.mjs";
 import {
@@ -237,12 +237,22 @@ test("PL6. the floor: a score below its floor drops the lens to the floor of its
   // Not again while floored.
   assert.equal((await lensFloorStep(e, { now: now + 1, notify: async (t) => lines.push(t) })).status, "ok");
   assert.equal(lines.length, 1);
-  // An old value read again does not lift it; a newer doctrine value pulled after the floor does.
-  const old = { values: { "positioning.de_weight_swing": 0.08 }, doctrine_sha: null, pulled_at: new Date(now + 60_000).toISOString() };
-  assert.equal(floorHolds("positioning", { policy: old, floor }), true);
-  const newer = { values: { "positioning.de_weight_swing": 0.08 }, doctrine_sha: "b".repeat(64), pulled_at: new Date(now + 60_000).toISOString() };
-  assert.equal(floorHolds("positioning", { policy: newer, floor }), false);
-  assert.equal(lensKnobs("positioning", "swing", { policy: newer, floor }).weight, 0.08);
+  // A3: this floor tripped with no policy stored (weights_key null): it holds, and the first pull anchors it to the
+  // pulled weights instead of lifting it.
+  assert.equal(floor.positioning.weights_key, null);
+  const swing = (x, sha) => ({ version: "v1", doctrine_sha: sha, values: { "positioning.de_weight_swing": x } });
+  assert.equal(floorHolds("positioning", { policy: { values: { "positioning.de_weight_swing": 0.08 }, doctrine_sha: "b".repeat(64), pulled_at: new Date(now + 60_000).toISOString() }, floor }), true);
+  const p1 = await storeLensPolicy(e, swing(0.05, "a".repeat(64)), { now: now + 60_000 });
+  const anchored = JSON.parse(await e.SIGNAL_CACHE.get(LENS_FLOOR_KEY));
+  assert.equal(anchored.positioning.weights_key, weightsKeyOf("positioning.de_weight", p1.values));
+  assert.equal(floorHolds("positioning", { policy: p1, floor: anchored }), true, "re-anchored, not lifted");
+  // A2: an unrelated amendment moves Aether's sha but not this lens's weights: the floor holds.
+  const p2 = await storeLensPolicy(e, swing(0.05, "c".repeat(64)), { now: now + 120_000 });
+  assert.equal(floorHolds("positioning", { policy: p2, floor: anchored }), true);
+  // A newer doctrine value for this lens's own weight, pulled after the floor, lifts it.
+  const p3 = await storeLensPolicy(e, swing(0.08, "d".repeat(64)), { now: now + 180_000 });
+  assert.equal(floorHolds("positioning", { policy: p3, floor: anchored }), false);
+  assert.equal(lensKnobs("positioning", "swing", { policy: p3, floor: anchored }).weight, 0.08);
   // Few readings never floor a lens.
   assert.equal(belowFloor(lensScore([{ outcome: "miss", kind: "h4" }]), { floor: 0.45 }), false);
   assert.ok(LENS_SCORE_MIN_N >= 20);

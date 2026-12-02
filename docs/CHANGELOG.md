@@ -11,6 +11,7 @@ what changed and when, by merge commit and PR.
   - `feed_bridge_disconnected`'s detail carries `last_refusal` (after the last stored bar) and a `hint` in words (`feedDisconnectHint`). The subject and Telegram text are unchanged.
   - Nexus Feeds form (`ui/src/lib/feeds.ts`, the orchestrator's narrow go): `errorWords` explains `server_case_mismatch` ("…differs from the one the feed's terminal uses only in letter case or spaces. Type it exactly as MT5 shows it.").
   - Ingest compares stay exact. No cron, EA or bridge change.
+- fix(deps): DEP1, root `package.json` overrides `ws` to `^8.23.0` (GHSA-37g9-w4hg-h9qr, ws memory-exhaustion DoS via unbounded automatic pong responses, ws >=8.0.0 <8.23.0; reached through wrangler → miniflare, dev tooling only, never deployed). The required `dependency-audit` check, red on main since 2026-12-01 23:04Z, reads 0 high and 0 critical again. Carried in #764 (the orchestrator 2026-12-02: the xauusd branch is busy with FB3).
 
 ## 2026-12-01
 - fix(alerts): FB2, the FB1 follow-ups (the orchestrator 2026-12-01, after the first sweep opened both FB1 faults at 15:41Z).

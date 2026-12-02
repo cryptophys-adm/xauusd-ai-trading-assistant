@@ -21,6 +21,8 @@ import {
   MIZAN_PINNED_IDENTITY,
   MIZAN_FLOOR_KEY,
   MIZAN_POLICY_KEY,
+  mizanWeightsKey,
+  mizanFloorHolds,
   resetMizanStateMemoForTests
 } from "../src/mizan-witness.mjs";
 import { pullOmegaPolicy } from "../src/omega-policy.mjs";
@@ -412,45 +414,41 @@ test("MZ1-F1 the identity pin holds the weight at 0 for an unpinned or unknown P
   assert.deepEqual(Object.keys(reading).sort(), ["candle_key", "candle_time", "close_ms", "close_time", "computed_at", "implementation_hash", "net_witness", "prior_edge", "source_hash", "stale"].sort());
 });
 
-test("MZ1-F2 the floor is anchored to Aether's effective doctrine sha: same sha holds, a newer sha lifts, a legacy floor re-anchors", async () => {
+test("MZ1-F2 the floor is anchored to the Mizan weight facts (A2): same weights hold under any sha, new weights lift, a floor without a key re-anchors (A3)", async () => {
   resetMizanStateMemoForTests();
   const store = kv();
   const env = { SIGNAL_CACHE: store };
-  // The effective sha wins over the overview's fixed doctrine.version.
+  // The effective sha is still stored with the policy (it wins over the overview's fixed doctrine.version).
   const p1 = await storeMizanPolicy(env, mizanOverview(), { now: CLOSE_MS, doctrineSha: SHA_A });
   assert.equal(p1.doctrine_sha, SHA_A);
 
-  // A floor trips under SHA_A.
-  await store.put(MIZAN_FLOOR_KEY, JSON.stringify({ at_ms: CLOSE_MS + 1000, doctrine_sha: SHA_A, score: 0.3, n: 40 }));
+  // A floor trips while the weights are 0.02 in every mode.
+  await store.put(MIZAN_FLOOR_KEY, JSON.stringify({ at_ms: CLOSE_MS + 1000, doctrine_sha: SHA_A, weights_key: mizanWeightsKey(p1.values), score: 0.3, n: 40 }));
   resetMizanStateMemoForTests();
-  // Hourly pulls with the same sha (and the same fixed version string) keep it.
   await storeMizanPolicy(env, mizanOverview(), { now: CLOSE_MS + 3_600_000, doctrineSha: SHA_A });
   assert.equal((await mizanDoctrineFacts(env, { now: CLOSE_MS + 3_600_001 }))["mizan.de_weight_intraday"], 0, "same doctrine: the floor holds");
-  // An executed amendment moves the effective sha (the version string does not move): the floor lifts.
+  // An unrelated amendment moves the effective sha, not the Mizan weights: the floor still holds (A2).
   await storeMizanPolicy(env, mizanOverview(), { now: CLOSE_MS + 7_200_000, doctrineSha: SHA_B });
-  assert.equal((await mizanDoctrineFacts(env, { now: CLOSE_MS + 7_200_001 }))["mizan.de_weight_intraday"], 0.02, "a newer doctrine lifts it");
+  assert.equal((await mizanDoctrineFacts(env, { now: CLOSE_MS + 7_200_001 }))["mizan.de_weight_intraday"], 0, "an unrelated amendment does not lift it");
+  // The council moves the Mizan weights: the floor lifts.
+  await storeMizanPolicy(env, mizanOverview("aether.canon.doctrine.v2", 0.03), { now: CLOSE_MS + 10_800_000, doctrineSha: "c".repeat(64) });
+  assert.equal((await mizanDoctrineFacts(env, { now: CLOSE_MS + 10_800_001 }))["mizan.de_weight_intraday"], 0.03, "a newer value for this witness lifts it");
 
-  // A floor recorded before this fix (the fixed version string) re-anchors to the effective sha and keeps holding.
-  resetMizanStateMemoForTests();
-  const legacy = kv();
-  const envL = { SIGNAL_CACHE: legacy };
-  await legacy.put(MIZAN_POLICY_KEY, JSON.stringify({ values: { "mizan.de_weight_intraday": 0.02 }, doctrine_sha: "aether.canon.doctrine.v2", pulled_at: new Date(CLOSE_MS).toISOString() }));
-  await legacy.put(MIZAN_FLOOR_KEY, JSON.stringify({ at_ms: CLOSE_MS + 1000, doctrine_sha: "aether.canon.doctrine.v2", score: 0.3, n: 40 }));
-  await storeMizanPolicy(envL, mizanOverview(), { now: CLOSE_MS + 3_600_000, doctrineSha: SHA_A });
-  const reanchored = JSON.parse(await legacy.get(MIZAN_FLOOR_KEY));
-  assert.equal(reanchored.doctrine_sha, SHA_A);
-  assert.equal(reanchored.reanchored_from, "aether.canon.doctrine.v2");
-  assert.equal(reanchored.at_ms, CLOSE_MS + 1000);
-  assert.equal((await mizanDoctrineFacts(envL, { now: CLOSE_MS + 3_600_001 }))["mizan.de_weight_intraday"], 0, "not lifted by the switch to the effective sha");
-  await storeMizanPolicy(envL, mizanOverview(), { now: CLOSE_MS + 7_200_000, doctrineSha: SHA_B });
-  assert.equal((await mizanDoctrineFacts(envL, { now: CLOSE_MS + 7_200_001 }))["mizan.de_weight_intraday"], 0.02);
-
-  // A floor written with no sha at all (no policy yet) also re-anchors instead of lifting at the first pull.
-  resetMizanStateMemoForTests();
-  const none = kv();
-  await none.put(MIZAN_FLOOR_KEY, JSON.stringify({ at_ms: CLOSE_MS - 1000, doctrine_sha: null, score: 0.3, n: 40 }));
-  await storeMizanPolicy({ SIGNAL_CACHE: none }, mizanOverview(), { now: CLOSE_MS, doctrineSha: SHA_A });
-  assert.equal((await mizanDoctrineFacts({ SIGNAL_CACHE: none }, { now: CLOSE_MS + 1 }))["mizan.de_weight_intraday"], 0);
+  // A floor written before A2 (no weights_key: the version string, or no sha at all) re-anchors and keeps holding.
+  for (const legacySha of ["aether.canon.doctrine.v2", null]) {
+    resetMizanStateMemoForTests();
+    const legacy = kv();
+    const envL = { SIGNAL_CACHE: legacy };
+    await legacy.put(MIZAN_FLOOR_KEY, JSON.stringify({ at_ms: CLOSE_MS + 1000, doctrine_sha: legacySha, score: 0.3, n: 40 }));
+    assert.equal(mizanFloorHolds({ policy: { values: { "mizan.de_weight_intraday": 0.02 }, doctrine_sha: SHA_A, pulled_at: new Date(CLOSE_MS + 3_600_000).toISOString() }, floor: JSON.parse(await legacy.get(MIZAN_FLOOR_KEY)) }), true, "without a key it holds");
+    await storeMizanPolicy(envL, mizanOverview(), { now: CLOSE_MS + 3_600_000, doctrineSha: SHA_A });
+    const reanchored = JSON.parse(await legacy.get(MIZAN_FLOOR_KEY));
+    assert.equal(reanchored.weights_key, mizanWeightsKey({ "mizan.de_weight_scalp": 0.02, "mizan.de_weight_intraday": 0.02, "mizan.de_weight_swing": 0.02, "mizan.de_weight_range": 0.02 }));
+    assert.equal(reanchored.at_ms, CLOSE_MS + 1000);
+    assert.equal((await mizanDoctrineFacts(envL, { now: CLOSE_MS + 3_600_001 }))["mizan.de_weight_intraday"], 0, "not lifted by the re-anchoring pull");
+    await storeMizanPolicy(envL, mizanOverview("aether.canon.doctrine.v2", 0.03), { now: CLOSE_MS + 7_200_000, doctrineSha: SHA_B });
+    assert.equal((await mizanDoctrineFacts(envL, { now: CLOSE_MS + 7_200_001 }))["mizan.de_weight_intraday"], 0.03);
+  }
 });
 
 test("MZ1-F2b the hourly pull passes the pack's effective sha to the Mizan policy", async () => {
