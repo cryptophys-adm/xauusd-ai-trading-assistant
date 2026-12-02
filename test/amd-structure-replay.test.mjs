@@ -163,6 +163,30 @@ test("AMD x SMC: the pre-registered bar is in the report, applied to every rule,
   assert.match(md, /P \/ EQ \/ D x AMD direction/);
 });
 
+test("Rule D (5m confirmation) and rule E: present, price-free, 5m point-in-time, never promoted on synthetic input", async () => {
+  const { report } = await runStructureStudy({ ...smokeInput(), synthetic: true, dataSource: "synthetic_smoke", python: "/nonexistent/python" });
+  const c5 = report.confirm_5m;
+  assert.ok(c5, "the 5m section runs when 5m bars are given");
+  assert.equal(c5.no_lookahead.passed, true, "5m events from a prefix equal the full run's");
+  for (const x of [c5.d1, c5.d2.m15, c5.d2.h1, c5.d3, report.rule_e]) {
+    assert.equal(x.verdict, "synthetic_input");
+    assert.deepEqual(x.bar.conditions.map((c) => c.id), [1, 2, 3, 4, 5, 6]);
+  }
+  assert.equal(c5.d1.grid.length, 6, "N 3/6/12 x internal/swing");
+  assert.equal(report.rule_e.grid.length, 4);
+  assert.equal(c5.d3.bar.judged_on, "baseline U rule (additive, corrected bar)", "D3 is additive");
+  assert.ok(c5.d1.robustness.permutation.permutations > 0);
+  assert.deepEqual(priceKeysIn(c5), []);
+  assert.deepEqual(priceKeysIn(report.rule_e), []);
+  const md = renderMarkdown(report);
+  assert.match(md, /Rule D: 5m structure confirmation/);
+  assert.match(md, /NOT tradable/);
+  // Without 5m bars the section is absent, and the rest of the study is unchanged.
+  const { m5Raw, ...rest } = smokeInput();
+  const plain = await runStructureStudy({ ...rest, synthetic: true, dataSource: "synthetic_smoke", python: "/nonexistent/python" });
+  assert.equal(plain.report.confirm_5m, null);
+});
+
 test("AMD structure study: a rule's own limit expires after its window, even when the next bar touches it (Codex review of #786)", () => {
   const t0 = Date.parse("2026-12-01T00:00:00.000Z");
   const bars = Array.from({ length: 8 }, (_, i) => ({
