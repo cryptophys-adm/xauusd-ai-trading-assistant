@@ -14,6 +14,21 @@ export const HARMONIC_STATES = Object.freeze([
   "EXPIRED"
 ]);
 
+/** HARMONIC_PATTERNS_MODE's closed-bar window per chart: the newest 160 closed bars (GET /api/harmonics, GET /api/chart-patterns). */
+export const HARMONIC_VIEW_BARS = 160;
+
+/** Pure switch, the one reader of HARMONIC_PATTERNS_MODE: "off" (the default) | "record" | "on"; anything else is "off". */
+export function harmonicPatternsMode(env) {
+  const m = String(env?.HARMONIC_PATTERNS_MODE ?? "off").trim().toLowerCase();
+  return m === "record" || m === "on" ? m : "off";
+}
+
+/** The BC/AB ideal the geometry score measures a pattern without C beyond A against (Cypher and Shark score XC/XA). */
+export const BC_AB_IDEAL = 0.618;
+
+/** The ATR buffers of the invalidation rule: past X for the standard profiles, past the outer PRZ edge for `d_beyond_x`. */
+export const INVALIDATION_ATR = Object.freeze({ x: 0.1, outer_prz: 0.25 });
+
 export const HARMONIC_PROFILES = Object.freeze({
   gartley: Object.freeze({
     id: "gartley",
@@ -181,6 +196,20 @@ export function computePrz(X, A, B, C, dir, profile, atr = null) {
   };
 }
 
+/**
+ * Pure: the invalidation rule the scanner applies to every closed bar after C. A close below `level` (bullish) or above
+ * it (bearish) invalidates the pattern. Standard profiles: X -/+ 0.1 ATR. `d_beyond_x` profiles (Butterfly, Crab, Deep
+ * Crab, Shark): the outer PRZ edge (`prz_low` bullish, `prz_high` bearish) -/+ 0.25 ATR. `level` is unrounded.
+ */
+export function harmonicInvalidation(profile, dir, X, prz, atr) {
+  if (profile?.d_beyond_x) {
+    const buf = INVALIDATION_ATR.outer_prz;
+    return { basis: "outer_prz", atr_buffer: buf, level: dir > 0 ? prz.prz_low - buf * atr : prz.prz_high + buf * atr };
+  }
+  const buf = INVALIDATION_ATR.x;
+  return { basis: "x", atr_buffer: buf, level: dir > 0 ? X - buf * atr : X + buf * atr };
+}
+
 function ratioFitScore(actual, [loB, hiB], ideal) {
   const halfSpan = Math.max(1e-6, (hiB - loB) / 2);
   return clamp01(1 - Math.abs(actual - ideal) / (halfSpan * 1.5));
@@ -247,6 +276,7 @@ export function detectHarmonicPatterns(bars = [], { timeframe = "H1", atr = null
         if (bcAb < profile.bc_ab[0] || bcAb > profile.bc_ab[1]) continue;
 
         const prz = computePrz(X.p, A.p, B.p, C.p, dir, profile, a);
+        const inv = harmonicInvalidation(profile, dir, X.p, prz, a);
         const cConfirmedIdx = C.i + k;
         const maxCdBars = k * 20;
 
@@ -254,6 +284,7 @@ export function detectHarmonicPatterns(bars = [], { timeframe = "H1", atr = null
         let inPrzIdx = -1;
         let reversalIdx = -1;
         let dExtreme = null;
+        let dIdx = -1;
         let invalidated = false;
 
         // Walk strictly post-C closed bars (`i > C.i`), gated on confirmation bar `cConfirmedIdx` for tradeable reversal
@@ -264,10 +295,8 @@ export function detectHarmonicPatterns(bars = [], { timeframe = "H1", atr = null
           const highP = hi(b);
           const lowP = lo(b);
 
-          // Invalidation: standard patterns invalidate past X; extension patterns (`d_beyond_x`) invalidate past outer PRZ
-          const breached = profile.d_beyond_x
-            ? (dir > 0 ? closeP < prz.prz_low - 0.25 * a : closeP > prz.prz_high + 0.25 * a)
-            : (dir > 0 ? closeP < X.p - 0.1 * a : closeP > X.p + 0.1 * a);
+          // Invalidation (harmonicInvalidation): standard patterns past X, extension patterns (`d_beyond_x`) past the outer PRZ
+          const breached = dir > 0 ? closeP < inv.level : closeP > inv.level;
           if (breached) {
             state = "INVALIDATED";
             invalidated = true;
@@ -279,10 +308,12 @@ export function detectHarmonicPatterns(bars = [], { timeframe = "H1", atr = null
             if (touched) {
               inPrzIdx = i;
               dExtreme = dir > 0 ? lowP : highP;
+              dIdx = i;
               state = "D_IN_PRZ";
             }
           } else if (i > inPrzIdx && i >= cConfirmedIdx) {
-            dExtreme = dir > 0 ? Math.min(dExtreme, lowP) : Math.max(dExtreme, highP);
+            // D is the extreme since the PRZ touch; its bar is the first bar that set it.
+            if (dir > 0 ? lowP < dExtreme : highP > dExtreme) { dExtreme = dir > 0 ? lowP : highP; dIdx = i; }
             // Reversal confirmed only AFTER D_IN_PRZ on a subsequent directional closed candle reclaiming away from PRZ
             const bullishReclaim = dir > 0 && closeP > openP && closeP >= prz.prz_mid && closeP - lowP > 0.4 * Math.max(highP - lowP, 1e-6);
             const bearishReclaim = dir < 0 && closeP < openP && closeP <= prz.prz_mid && highP - closeP > 0.4 * Math.max(highP - lowP, 1e-6);
@@ -299,13 +330,15 @@ export function detectHarmonicPatterns(bars = [], { timeframe = "H1", atr = null
         }
 
         const adActual = dExtreme != null ? Math.abs(A.p - dExtreme) / xa : profile.ad_ideal;
+        // CD/BC as measured on the D found so far (null before D): computePrz projects D from CD/BC's mid band, no gate.
+        const cdBcActual = dExtreme != null ? Math.abs(C.p - dExtreme) / bc : null;
         const cdXcActual = profile.c_beyond_a && xc > 0
           ? (dExtreme != null ? Math.abs(C.p - dExtreme) / xc : profile.cd_xc_ideal)
           : null;
         const abFit = ratioFitScore(abXa, profile.ab_xa, profile.ab_ideal);
         const bcFit = profile.c_beyond_a
           ? ratioFitScore(xcXa, profile.xc_xa, profile.xc_ideal)
-          : ratioFitScore(bcAb, profile.bc_ab, 0.618);
+          : ratioFitScore(bcAb, profile.bc_ab, BC_AB_IDEAL);
         const adFit = profile.c_beyond_a
           ? ratioFitScore(cdXcActual, profile.cd_xc, profile.cd_xc_ideal)
           : ratioFitScore(adActual, profile.ad_xa, profile.ad_ideal);
@@ -335,14 +368,19 @@ export function detectHarmonicPatterns(bars = [], { timeframe = "H1", atr = null
           timeframe,
           state,
           confirmed_c_index: cConfirmedIdx,
-          points: { x_idx: X.i, a_idx: A.i, b_idx: B.i, c_idx: C.i, X: X.p, A: A.p, B: B.p, C: C.p, D: dExtreme },
+          // The closed bar that confirmed the reversal (REVERSAL_CONFIRMED only), else null.
+          confirmation_index: reversalIdx >= 0 ? reversalIdx : null,
+          // d_idx: the bar of D (the extreme since the PRZ touch), null while D has not formed.
+          points: { x_idx: X.i, a_idx: A.i, b_idx: B.i, c_idx: C.i, d_idx: dIdx >= 0 ? dIdx : null, X: X.p, A: A.p, B: B.p, C: C.p, D: dExtreme },
           ratios: {
             ab_xa: r4(abXa),
             bc_ab: r4(bcAb),
             ad_xa: r4(adActual),
+            cd_bc: r4(cdBcActual),
             ...(profile.c_beyond_a ? { xc_xa: r4(xcXa), cd_xc: r4(cdXcActual) } : {})
           },
           prz,
+          invalidation: { basis: inv.basis, atr_buffer: inv.atr_buffer, level: r4(inv.level) },
           distance_to_prz_atr: distPrzAtr,
           geometry_score: geomScore,
           reversal_confirmation_score: revScore,
@@ -365,7 +403,8 @@ export function detectHarmonicPatterns(bars = [], { timeframe = "H1", atr = null
     .sort((x, y) => y.geometry_score - x.geometry_score || y.scale_k - x.scale_k)
     .map(({ _ratio_error, ...rest }) => rest);
 
-  return { schema: HARMONIC_SCHEMA, status: "ok", timeframe, patterns };
+  // atr: the ATR every ATR rule above used (the caller's, else the 14-bar ATR of these bars).
+  return { schema: HARMONIC_SCHEMA, status: "ok", timeframe, atr: r4(a), patterns };
 }
 
 /** Pure, strictly price-free summary safe for War Rooms, Aether cards, and Kernel reports. */
