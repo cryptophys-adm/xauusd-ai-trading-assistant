@@ -36,6 +36,8 @@ export const STUDY_DEFAULTS = Object.freeze({
   maxHold: 48,
   costAtr: 0.05,
   embargoBars: 48,
+  // structureEvents re-runs the zigzag over bars 0..t for every t (O(n^2) per tier): about 1 s at 5000 bars.
+  maxBars: 5000,
   base: Object.freeze({ tier: "internal", kinds: "all", targetR: 2, stopAtr: 1 })
 });
 
@@ -138,7 +140,9 @@ export function walkForwardSplit(trades, bounds, f, embargoMs) {
 }
 
 /** Pure: the experiment artifact for bars `b`. */
-export function buildExperiment(b, { input = "bars", timeframe = null, opts = SMC_DEFAULTS, study = STUDY_DEFAULTS } = {}) {
+export function buildExperiment(input_bars, { input = "bars", timeframe = null, opts = SMC_DEFAULTS, study = STUDY_DEFAULTS } = {}) {
+  const truncatedFrom = Array.isArray(input_bars) && input_bars.length > study.maxBars ? input_bars.length : null;
+  const b = truncatedFrom ? input_bars.slice(-study.maxBars) : input_bars;
   if (!Array.isArray(b) || b.length < study.folds * 20) throw new Error(`need at least ${study.folds * 20} bars`);
   const events = studyEvents(b, opts);
   const grid = studyGrid(study.base);
@@ -181,7 +185,7 @@ export function buildExperiment(b, { input = "bars", timeframe = null, opts = SM
     schema: "cryptophys.quant-experiment.v1",
     meta: {
       study: SMC_STUDY_VERSION, hypothesis: SMC_STUDY_HYPOTHESIS, input, synthetic: input === "synthetic", timeframe,
-      bars: b.length, folds: study.folds, embargo_bars: study.embargoBars, max_hold_bars: study.maxHold, cost_atr: study.costAtr,
+      bars: b.length, truncated_from: truncatedFrom, folds: study.folds, embargo_bars: study.embargoBars, max_hold_bars: study.maxHold, cost_atr: study.costAtr,
       base: study.base, grid: grid.map(cfgKey), purged_trades: purged,
       walk_forward: "anchored; IS closed >= embargo before the test fold; OOS opened inside it"
     },

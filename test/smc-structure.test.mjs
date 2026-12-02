@@ -275,3 +275,16 @@ test("SMC-14. synthetic input is never gated and never promotes", async () => {
   assert.equal(out.validator, null);
   assert.doesNotMatch(run.stdout, /promote|PASS/);
 });
+
+test("SMC-15. the study's input is capped (structureEvents is O(n^2) per tier): the newest maxBars, the cut recorded", () => {
+  const small = { ...study.STUDY_DEFAULTS, maxBars: 600 };
+  const b = smcBars(study.syntheticBars({ count: 900, seed: 5 }), { maxBars: Infinity });
+  const exp = study.buildExperiment(b, { input: "synthetic", study: small });
+  assert.equal(exp.meta.bars, 600);
+  assert.equal(exp.meta.truncated_from, 900);
+  const tail = study.buildExperiment(b.slice(-600), { input: "synthetic", study: small });
+  assert.deepEqual(exp.trades, tail.trades, "the same trades as the newest 600 bars");
+  assert.deepEqual(exp.split_scores, tail.split_scores);
+  assert.equal(tail.meta.truncated_from, null);
+  assert.equal(study.STUDY_DEFAULTS.maxBars, 5000);
+});

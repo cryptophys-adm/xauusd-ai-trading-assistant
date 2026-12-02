@@ -1,9 +1,9 @@
 // Deterministic SMC structure and volumetric zones (xauusd#780, PR-SMC1; the owner 2026-12-02 "Silakan review, validasi,
 // dan implementasikan spec baru di Issue xauusd#780 ... Kerjakan bertahap dalam 3 PR"; the orchestrator's validation on
 // #780 is binding). Pure, closed bars only (close_time <= now), no lookahead: every event at bar t reads only bars 0..t,
-// and a pivot at i is known from bar i + k on. Nothing here reads KV or D1, and nothing reads this module yet: the route
-// (PR-SMC2) and the page (PR-SMC3) come later, behind SMC_STRUCTURE_MODE (default off). It never feeds the Decision Engine
-// or Omega. No local-engines/** code is touched (ENGINE hashes unchanged).
+// and a pivot at i is known from bar i + k on. Nothing here reads KV or D1. Its only reader is the read-only view
+// GET /api/smc-structure (src/smc-structure-view.mjs, PR-SMC2; the page is PR-SMC3), behind SMC_STRUCTURE_MODE (default
+// off). It never feeds the Decision Engine or Omega. No local-engines/** code is touched (ENGINE hashes unchanged).
 //
 // Reuse (the orchestrator's correction 6): the turning points are chart-patterns' right-confirmed zigzag (`zigzag`, k = 2
 // for the internal tier, k = 5 for the swing tier) over the bars known at each bar. The wick sweep is written once here
@@ -36,22 +36,22 @@ const finite = (x) => typeof x === "number" && Number.isFinite(x);
 const r4 = (x) => (finite(x) ? Math.round(x * 1e4) / 1e4 : null);
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
 
-/** Pure: the closed bars as { o, h, l, c, t, v, src } (t the close time in ms), oldest first; at most `maxBars`, the newest. */
+/**
+ * Pure: the closed bars as { o, h, l, c, t, v, src } (t the close time in ms), oldest first; at most `maxBars`, the newest.
+ * One pass: each candle is normalised on its own by chart-patterns' `normBars` (the same validity rule), so its volume and
+ * source can never attach to another bar. With a finite `now` a bar must carry a close time at or before it: an undated
+ * bar is refused (it could be the forming one). With `now` = Infinity (offline study input) undated bars are kept.
+ */
 export function smcBars(candles, { now = Infinity, maxBars = SMC_VIEW_BARS } = {}) {
-  const raw = (Array.isArray(candles) ? candles : []).filter((b) => {
-    const ct = Date.parse(String(b?.close_time ?? ""));
-    return !Number.isFinite(ct) || ct <= now;
-  });
-  const norm = normBars(raw);
-  // normBars drops invalid bars; keep the volume and source of the same bars.
-  const kept = raw.filter((b) => {
-    const h = b?.high ?? b?.h, l = b?.low ?? b?.l, c = b?.close ?? b?.c;
-    return [h, l, c].every(finite) && h >= l && l > 0;
-  });
-  const out = norm.map((b, i) => {
-    const v = kept[i]?.volume ?? kept[i]?.v;
-    return { ...b, v: finite(v) ? v : null, src: typeof kept[i]?.src === "string" ? kept[i].src : null };
-  }).sort((a, b) => (a.t ?? 0) - (b.t ?? 0));
+  const out = [];
+  for (const raw of Array.isArray(candles) ? candles : []) {
+    const bar = normBars([raw])[0];
+    if (!bar) continue;
+    if (Number.isFinite(now) && !(finite(bar.t) && bar.t <= now)) continue;
+    const v = raw?.volume ?? raw?.v;
+    out.push({ ...bar, v: finite(v) ? v : null, src: typeof raw?.src === "string" ? raw.src : null });
+  }
+  out.sort((a, b) => (a.t ?? 0) - (b.t ?? 0));
   return Number.isFinite(maxBars) && out.length > maxBars ? out.slice(-maxBars) : out;
 }
 
@@ -188,6 +188,13 @@ export function premiumDiscount(b, opts = SMC_DEFAULTS) {
 }
 
 /**
+ * The sources whose volume is the feed's MT5 tick volume: "mt5" (the pull adapter's broker bars) and "mt5-feed" (a hole
+ * filled from the feed bridge's corpus, the same venue). "mt5-exec" (a hole filled from the executor's broker, another
+ * venue) and TradingView bars are not, and make a volume "mixed_source".
+ */
+export const MT5_FEED_SRC = Object.freeze(new Set(["mt5", "mt5-feed"]));
+
+/**
  * Pure: the volume of an order block's bars (its origin bar to its break bar) for the volume share (the orchestrator's
  * correction 1): MT5 tick volume only. A bar not from MT5 (TradingView volume before the TV exit, in a 4H or 1D window)
  * is "mixed_source"; a bar with no volume or volume 0 is "no_volume". { volume, reason }.
@@ -195,7 +202,7 @@ export function premiumDiscount(b, opts = SMC_DEFAULTS) {
 export function obVolume(b, from, to) {
   let sum = 0;
   for (let j = from; j <= to; j += 1) {
-    if (b[j].src !== "mt5") return { volume: null, reason: "mixed_source" };
+    if (!MT5_FEED_SRC.has(b[j].src)) return { volume: null, reason: "mixed_source" };
     if (!finite(b[j].v) || !(b[j].v > 0)) return { volume: null, reason: "no_volume" };
     sum += b[j].v;
   }
@@ -311,7 +318,11 @@ export function sweepEvents(b, pools, opts = SMC_DEFAULTS) {
  * breakers, fvgs, sweeps }. Closed bars only, the newest `maxBars` (SMC_VIEW_BARS for the view). Prices on the bars' scale.
  */
 export function analyzeSmc(candles, { timeframe = null, now = Infinity, maxBars = SMC_VIEW_BARS, opts = SMC_DEFAULTS } = {}) {
-  const b = smcBars(candles, { now, maxBars });
+  return analyzeBars(smcBars(candles, { now, maxBars }), { timeframe, opts });
+}
+
+/** Pure: analyzeSmc over bars already normalised by `smcBars` (the view draws the same bars it analyses; indices match). */
+export function analyzeBars(b, { timeframe = null, opts = SMC_DEFAULTS } = {}) {
   const empty = { schema: SMC_STRUCTURE_VERSION, timeframe, bars: b.length, last_time: b.at(-1)?.t ?? null, atr: null, trend: { swing: null, internal: null }, structure: [], eq_pools: [], range: null, order_blocks: [], breakers: [], fvgs: [], fvg_filled_count: 0, sweeps: [] };
   if (b.length < 3 * opts.swingK) return empty;
   const internal = structureEvents(b, { k: opts.internalK, tier: "internal" });

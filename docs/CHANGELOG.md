@@ -5,6 +5,11 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-02
+- feat(smc): GET /api/smc-structure, the read-only SMC structure view, mode off (xauusd#780 PR-SMC2).
+  - New `src/smc-structure-view.mjs` (+ `.d.mts`): the newest 160 closed bars of 15m, 1H, 4H and daily from the feed series, and the analysis of exactly those bars; times on the drawn bars, `scale.prices: "feed"`, price-free `reading`. Off (the default) answers before any KV read; no write, D1 or DDL. In `INTEL_VIEW_PATHS`, ahead of the strategy-memo read.
+  - The orchestrator's SMC1 notes: `smcBars` builds each bar in one pass and, with a finite `now`, refuses an undated bar; `analyzeBars` analyses already-normalised bars; the study caps its input at 5000 bars (`truncated_from`). The view's CPU is measured in its test (~35 ms per request).
+  - Volume share counts `mt5-feed` hole-fill bars (the feed's own venue) as MT5 tick volume; `mt5-exec` stays `mixed_source`.
+  - No UI change (the page is PR-SMC3); no cron, EA or bridge change; ENGINE hashes unchanged. Tests SV-1..SV-6, SMC-15.
 - feat(smc): SMC structure module and held-out study, mode off (xauusd#780 PR-SMC1; the orchestrator's corrections 2026-12-02).
   - New `src/smc-structure.mjs`: BOS/CHoCH/CHoCH+ on an internal tier (chart-patterns' zigzag, k = 2) and a swing tier (k = 5), equal highs/lows, premium/discount, order blocks and breakers (volume share over MT5 tick volume only, of the active OBs of the same side), fair value gaps, wick sweeps (one rule, `wickSweep`); `smcReading` (price-free) and `smcToProjectionCandidates` (`liquidity`, `fvg`, `order_block`).
   - New `scripts/smc-structure-study.mjs`: H-SMC1 as a `quant-experiment.v1` (12 trials, anchored purged walk-forward split scores, +/-20% perturbations) run through `quant_validator.py`; synthetic input is never gated.
