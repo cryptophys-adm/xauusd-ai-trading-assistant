@@ -41,3 +41,7 @@ python3 scripts/quant_validator.py --experiment <dir>/experiment-A.json --max-pb
 ```
 
 `--smoke` runs it on deterministic synthetic input to check the plumbing; its verdicts are always `synthetic_input`. The report and the experiments are price-free (`assertPriceFree`): they hold R, times and labels only.
+
+### Rule D (5m confirmation) and rule E
+
+Add `--m5 <file>`, a saved GET of `market-data:v2:series:OANDA:XAUUSD|5m` in the same `{ series: { "5m": { bars } } }` shape, to run rules D1, D2 and D3 on closed 5m structure events. Rule E always runs. `--until <ISO>` limits every input to closes at or before that time.
