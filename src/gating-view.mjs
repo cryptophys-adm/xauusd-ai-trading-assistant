@@ -44,11 +44,12 @@ import { ZONE_NEED } from "./zone-types.mjs";
 export const GATING_VIEW_SCHEMA = "cryptophys.gating-view.v1";
 
 /**
- * The FS1 rows the page shows: the seven the owner changes here (CONTROLS, through FS1's own POST), then the rows it
- * shows read only (GRID_ADAPT_MODE is changed on the Feature switches page; profit_lock_gate and limit_first are Omega
- * settings rows).
+ * The FS1 rows the page shows: the nine the owner changes here (CONTROLS, through FS1's own POST; PR-RFC2a's two AMD
+ * switches the eighth and ninth, their rows carrying the live record `amd_metrics`), then the rows it shows read only
+ * (GRID_ADAPT_MODE and PR-RFC2b's HARMONIC_PRZ_LEVEL_MODE are changed on the Feature switches page; profit_lock_gate and
+ * limit_first are Omega settings rows).
  */
-export const GATING_FS1_CONTROLS = Object.freeze(["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "TP1_KEY_ZONE_MODE", "ROOM_BREAKOUT_WAIVE", "AGENT_VETO_RULE", "COUNCIL_CONF_RETRY", "SMC_CONFIRM_MODE"]);
+export const GATING_FS1_CONTROLS = Object.freeze(["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "TP1_KEY_ZONE_MODE", "ROOM_BREAKOUT_WAIVE", "AGENT_VETO_RULE", "COUNCIL_CONF_RETRY", "SMC_CONFIRM_MODE", "AMD_MANIPULATION_GUARD_MODE", "AMD_CORROBORATION_MODE"]);
 export const GATING_FS1_READ_ONLY = Object.freeze(["GRID_ADAPT_MODE", "HARMONIC_PRZ_LEVEL_MODE", "profit_lock_gate", "limit_first"]);
 export const GATING_FS1_KEYS = Object.freeze([...GATING_FS1_CONTROLS, ...GATING_FS1_READ_ONLY]);
 
@@ -161,8 +162,35 @@ export function decisionPart(d, { now = Date.now() } = {}) {
     rules: d.rules && typeof d.rules === "object" ? { quorum_min: num(d.rules.quorum_min), min_rrr: num(d.rules.min_rrr), min_confidence: num(d.rules.min_confidence), lean: num(d.rules.lean), quorum_lean_band: num(d.rules.quorum_lean_band) } : null,
     room_atr: num(d.room_atr), squeezed: sq ? sq.squeezed === true : null, corridor_atr: num(sq?.corridor_atr),
     weighted: d.weighted === true, weights_source: str(d.witness_weights_source, 40), weights_id: str(d.witness_weights_id, 80),
-    cautions: words(d.cautions).slice(0, 8)
+    cautions: words(d.cautions).slice(0, 8),
+    // PR-RFC2a (src/amd-guard.mjs, src/amd-guard-step.mjs): the decision's own AMD guard, corroboration and outcome stamps,
+    // price-free (states, sides, counts and R); null when the decision has none (the switch off, or before PR-RFC2a).
+    amd_guard: amdGuardPart(d.amd_guard), amd_corroboration: amdCorroborationPart(d.amd_corroboration), amd_outcome: amdOutcomePart(d.amd_outcome)
   };
+}
+
+const bool = (v) => (v === true ? true : v === false ? false : null);
+const sideWord = (v) => (v === "BUY" || v === "SELL" ? v : null);
+/** Pure: decision.amd_guard as the page shows it, or null. */
+export function amdGuardPart(g) {
+  if (!g || typeof g !== "object") return null;
+  return { mode: str(g.mode, 10), state: str(g.state, 20), direction: num(g.direction), reclaimed: bool(g.reclaimed), active: g.active === true, analyzed: g.analyzed !== false,
+    would_block: g.would_block === true, applied: g.applied === true, side: sideWord(g.side), reason: str(g.reason, 40) };
+}
+/** Pure: decision.amd_corroboration as the page shows it (each side's corroboration and counter-absorption), or null. */
+export function amdCorroborationPart(c) {
+  if (!c || typeof c !== "object") return null;
+  const sideOf = (x) => (x && typeof x === "object" ? { corroborated: x.corroborated === true, sources: words(x.sources).slice(0, 2), counter_absorption: x.counter_absorption === true } : null);
+  const dist = (v) => (v === "corroborated" || v === "uncorroborated" ? v : null);
+  return { mode: str(c.mode, 10), footprint_status: str(c.footprint_status, 40), gmi_absorption: num(c.gmi_absorption), lens_b_sweep: num(c.lens_b_sweep),
+    long: sideOf(c.long), short: sideOf(c.short), side: sideWord(c.side), corroborated: bool(c.corroborated), counter_absorption: bool(c.counter_absorption),
+    would_block: c.would_block === true, cautions: words(c.cautions).slice(0, 2),
+    distribution_15r: { long: dist(c.distribution_15r?.long), short: dist(c.distribution_15r?.short) } };
+}
+/** Pure: decision.amd_outcome (the counterfactual block's own outcome, RFC1's scoring), or null. */
+export function amdOutcomePart(o) {
+  if (!o || typeof o !== "object") return null;
+  return { rule: str(o.rule, 40), status: str(o.status, 20), net_r: num(o.net_r) };
 }
 
 const CARD_KEYS = ["key", "label", "role"];

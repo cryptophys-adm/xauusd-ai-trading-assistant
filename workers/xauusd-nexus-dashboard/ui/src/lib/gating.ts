@@ -6,7 +6,7 @@
 // an existing write path of the Omega Worker, never a new route. No React here.
 import { arr, num, obj, str } from "./intel";
 import { gmt7ClockOf, utcClockOf } from "./entryZone";
-import { FS_PATH, postSwitch, type PostResult } from "./featureSwitches";
+import { amdMetricsLine, amdMetricsOf, FS_PATH, postSwitch, type PostResult } from "./featureSwitches";
 import type { Tone } from "./tokens";
 
 /**
@@ -30,6 +30,11 @@ export const STAGES: { id: StageId; n: string; title: string; hint: string }[] =
 /** The guardrail nodes, in guardrailsFor's order (test: every check id the code can emit has a node here). */
 export const GUARD_IDS = ["market_open", "fresh", "quorum", "no_veto", "levels", "reward", "zone_ahead", "room", "room_liquidity"] as const;
 export const COUNCIL_IDS = ["allowed", "council", "confidence", "stance", "smc_confirm", "harmonic_prz"] as const;
+/**
+ * PR-RFC2a: the AMD guard (RFC1 Cell C; in on its check amd_manipulation_active joins both sides' guardrails, added by
+ * assess, not guardrailsFor) and the AMD corroboration (a caution for the council), drawn beside the guardrails.
+ */
+export const AMD_IDS = ["amd_guard", "amd_corroboration"] as const;
 /** The execution gates, in eaSignal's order (src/gating-view.mjs GATING_GATES). */
 export const GATE_IDS = ["entry_trigger", "grid_adapt", "range_mode", "cell_gate", "arm_gate"] as const;
 export const RESULT_IDS = ["final", "omega"] as const;
@@ -197,6 +202,22 @@ export const NODES: NodeDef[] = [
     source: "harmonic-prz-levels.mjs · key-level-agent.mjs buildKeyLevelsWithHarmonic",
     settings: (g) => [{ k: "HARMONIC_PRZ_LEVEL_MODE", v: swValue(g, "HARMONIC_PRZ_LEVEL_MODE"), where: "fs1_page" }] },
 
+  // PR-RFC2a (src/amd-guard.mjs): beside the guardrails; their FS1 rows carry the live record (amd_metrics).
+  { id: "amd_guard", stage: "guardrails", title: "AMD manipulation guard", code: "AMD_MANIPULATION_GUARD_MODE", rule: "RFC1 Cell C: no new entry while the AMD phase is an unreclaimed manipulation.",
+    full: "RFC1 Cell C (src/amd-guard.mjs): while the point-in-time AMD phase at the 15m close is MANIPULATION with the sweep not reclaimed (either direction), on adds the failing check amd_manipulation_active to both sides, so a BUY or SELL is held back to WAIT; open positions are untouched. record changes nothing and records what it would have blocked; the 5-minute ledger step scores each such decision on its own, net of costs, as RFC1 did (87 closed at -0.26R each in the study). off computes nothing. RFC1's verdict is hold: only the owner moves it on.",
+    source: "amd-guard.mjs · manipulationActive · decision-engine.mjs assess",
+    settings: (g) => [
+      { k: "AMD_MANIPULATION_GUARD_MODE", v: swValue(g, "AMD_MANIPULATION_GUARD_MODE"), control: { kind: "fs1", key: "AMD_MANIPULATION_GUARD_MODE" } },
+      { k: "live record", v: amdMetricsLine(amdMetricsOf(sw(g, "AMD_MANIPULATION_GUARD_MODE")?.amd_metrics, "AMD_MANIPULATION_GUARD_MODE")) ?? "not read" }
+    ] },
+  { id: "amd_corroboration", stage: "guardrails", title: "AMD corroboration", code: "AMD_CORROBORATION_MODE", rule: "GMI absorption or lens B's sweep on the side corroborates; an opposite footprint is a caution.",
+    full: "The 15m GMI footprint (absorption, wall limit, squeeze) and lens B's reclaimed sweep (src/amd-inputs.mjs). The same side corroborates; an opposite-side footprint is counter-absorption, an explicit caution recorded in record and on and given to the council in on, never a block (its counterfactual block is recorded). on also keeps the amd_distribution_15r confirmation plan only on a corroborated side.",
+    source: "amd-guard.mjs · corroborationSides · amd-inputs.mjs amdInputsOf",
+    settings: (g) => [
+      { k: "AMD_CORROBORATION_MODE", v: swValue(g, "AMD_CORROBORATION_MODE"), control: { kind: "fs1", key: "AMD_CORROBORATION_MODE" } },
+      { k: "live record", v: amdMetricsLine(amdMetricsOf(sw(g, "AMD_CORROBORATION_MODE")?.amd_metrics, "AMD_CORROBORATION_MODE")) ?? "not read" }
+    ] },
+
   { id: "entry_trigger", stage: "gates", title: "Entry trigger", code: "trigger_required", rule: "A market entry waits for a 5m (or 15m) confirmation; a limit does not.",
     full: "ENTER_MARKET needs the confirmation the decision recorded, a broker 5m one on the 3 bars after the close (once the broker lane is ready), or a verified 5m one since. Until then the signal has no side and awaiting_reason carries the trigger's sentence. A WAIT carries no awaiting_reason: the decision's own trigger sentence per side is shown as recorded.",
     source: "ea-signal.mjs · entryTriggerFor",
@@ -294,7 +315,7 @@ export function resultOf(g: any, id: string): Result {
     if (!wanted) return { one: { state: "unread", detail: "not evaluated: no BUY or SELL was wanted" }, label: "not evaluated" };
     const failed = arr(o?.failed).map((f: any) => str(f?.check));
     if (failed.includes("confidence")) return { one: { state: "fail", detail: str(arr(o?.failed).find((f: any) => f?.check === "confidence")?.detail) ?? "below the floor" } };
-    if (o?.by === "guardrail" && failed.some((c) => c && (GUARD_IDS as readonly string[]).includes(c))) return { one: { state: "unread", detail: "not evaluated: the side failed a guardrail first" }, label: "not evaluated" };
+    if (o?.by === "guardrail" && failed.some((c) => c && ((GUARD_IDS as readonly string[]).includes(c) || c === "amd_manipulation_active"))) return { one: { state: "unread", detail: "not evaluated: the side failed a guardrail first" }, label: "not evaluated" };
     return { one: { state: "pass", detail: `${pctText(d.confidence)} against the floor of ${pctText(floor)}` } };
   }
   if (id === "stance") {
@@ -314,6 +335,29 @@ export function resultOf(g: any, id: string): Result {
     const cautions = arr(h.cautions).map((x: any) => `${str(x?.side) ?? "side"}: ${str(x?.text) ?? ""}`).join("; ");
     const detail = `${h.applied === true ? "applied" : "record only, the key levels as off"} · ${n("key_level")} key level, ${n("waypoint")} waypoint, ${n("held")} held, ${n("removed")} removed, ${n("rejected")} rejected of ${n("scanned")} · zones near price ${num(e.zones_without) ? e.zones_without : "—"} → ${num(e.zones_with) ? e.zones_with : "—"}, ${num(e.zones_with_prz) ? e.zones_with_prz : 0} with a PRZ · ${cautions ? `Cautions ${cautions}` : "no PRZ Caution"}`;
     return { one: { state: "read", detail }, label: str(h.mode) ?? v };
+  }
+  if (id === "amd_guard") {
+    const v = swValue(g, "AMD_MANIPULATION_GUARD_MODE");
+    if (v === "off") return { one: { state: "skip", detail: "off: computes nothing" }, label: "off" };
+    const a = obj(d.amd_guard);
+    if (!a) return { one: { state: "unread", detail: v === "—" ? "the switch could not be read" : "not recorded on this decision" }, label: v === "—" ? "—" : v };
+    const read = `AMD ${str(a.state) ?? "—"}${a.state === "MANIPULATION" ? (a.reclaimed === true ? ", reclaimed" : ", not reclaimed") : ""}`;
+    const out = obj(d.amd_outcome);
+    const scored = out && out.status === "closed" && num(out.net_r) ? `; on its own it closed at ${rText(out.net_r)}` : out ? `; its own outcome: ${str(out.status) ?? "—"}` : "";
+    if (!a.active) return { one: { state: "pass", detail: `${read}: the rule is inactive` }, label: str(a.mode) ?? v };
+    if (a.applied) return { one: { state: "fail", detail: `${read}: held the ${a.side ?? "trade"} back (amd_manipulation_active)` }, label: "held" };
+    return { one: { state: "read", detail: a.would_block ? `${read}: record, would have blocked the ${a.side ?? "trade"}${scored}` : `${read}: active, no BUY or SELL to block` }, label: a.would_block ? "would block" : "active" };
+  }
+  if (id === "amd_corroboration") {
+    const v = swValue(g, "AMD_CORROBORATION_MODE");
+    if (v === "off") return { one: { state: "skip", detail: "off: computes nothing" }, label: "off" };
+    const c = obj(d.amd_corroboration);
+    if (!c) return { one: { state: "unread", detail: v === "—" ? "the switch could not be read" : "not recorded on this decision" }, label: v === "—" ? "—" : v };
+    const sideTxt = (k: "long" | "short") => { const x = obj(c[k]); return !x ? "—" : x.counter_absorption ? "counter-absorption" : x.corroborated ? `corroborated (${arr(x.sources).join(", ")})` : "none"; };
+    const fp = str(c.footprint_status) ? ` · footprint ${c.footprint_status}` : "";
+    const detail = `▲ ${sideTxt("long")} · ▼ ${sideTxt("short")}${fp}`;
+    if (c.counter_absorption === true) return { one: { state: "read", detail: `${detail} · the ${c.side ?? "trade"} was taken against counter-absorption (a caution; counterfactual block recorded)` }, label: "caution" };
+    return { one: { state: c.corroborated === true ? "pass" : "read", detail }, label: c.side ? (c.corroborated ? "corroborated" : "uncorroborated") : str(c.mode) ?? v };
   }
   if ((GATE_IDS as readonly string[]).includes(id)) {
     const gate = arr(obj(g?.execution)?.gates).find((x: any) => x?.id === id);

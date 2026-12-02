@@ -28,6 +28,7 @@ import { freshPatternModeOf } from "../src/fresh-pattern.mjs";
 import { amdMode } from "../src/amd-analyzer.mjs";
 import { smcStructureMode } from "../src/smc-structure.mjs";
 import { smcConfirmMode } from "../src/smc-confirm.mjs";
+import { amdManipulationGuardMode, amdCorroborationMode } from "../src/amd-guard.mjs";
 import { harmonicPatternsMode } from "../src/harmonic-patterns.mjs";
 import { harmonicPrzLevelMode } from "../src/harmonic-prz-levels.mjs";
 import { councilConfRetryMode } from "../src/council-conf-retry.mjs";
@@ -168,6 +169,8 @@ const ACCESSOR = {
   ROOM_BREAKOUT_WAIVE: (env) => roomBreakoutWaiveOf(env),
   FRESH_PATTERN_MODE: (env) => freshPatternModeOf(env),
   AMD_MODE: (env) => amdMode(env),
+  AMD_MANIPULATION_GUARD_MODE: (env) => amdManipulationGuardMode(env),
+  AMD_CORROBORATION_MODE: (env) => amdCorroborationMode(env),
   SMC_STRUCTURE_MODE: (env) => smcStructureMode(env),
   SMC_CONFIRM_MODE: (env) => smcConfirmMode(env),
   HARMONIC_PATTERNS_MODE: (env) => harmonicPatternsMode(env),
@@ -337,7 +340,7 @@ test("FS-6 GET payload: the promised shape; no email, account or identity key; s
   assert.equal(p.switches.length, FEATURE_SWITCHES.length);
   for (const r of p.switches) {
     const keys = Object.keys(r);
-    assert.deepEqual(keys.filter((k) => !ROW_KEYS.includes(k)), r.key === "AGENT_VETO_RULE" || r.key === "ROOM_BREAKOUT_WAIVE" || r.key === "FRESH_PATTERN_MODE" ? ["auto_revert"] : r.key === "ZONE_AHEAD_MODE" || r.key === "ZONE_AIM_OFF" ? ["zone_hold"] : [], `${r.key}: no extra key`);
+    assert.deepEqual(keys.filter((k) => !ROW_KEYS.includes(k)), r.key === "AGENT_VETO_RULE" || r.key === "ROOM_BREAKOUT_WAIVE" || r.key === "FRESH_PATTERN_MODE" ? ["auto_revert"] : r.key === "ZONE_AHEAD_MODE" || r.key === "ZONE_AIM_OFF" ? ["zone_hold"] : r.key === "AMD_MANIPULATION_GUARD_MODE" || r.key === "AMD_CORROBORATION_MODE" ? ["amd_metrics"] : [], `${r.key}: no extra key`);
     assert.deepEqual(ROW_KEYS.filter((k) => !keys.includes(k)), [], `${r.key}: every key`);
     assert.ok(["override", "config", "default"].includes(r.source));
     assert.ok(r.set_by === null || ["owner", "aether", "agent", "system"].includes(r.set_by), `${r.key}: set_by a role word`);

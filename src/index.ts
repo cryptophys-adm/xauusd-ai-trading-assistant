@@ -283,6 +283,7 @@ import { readPublicProjection, recapsLimit } from "./public-projection.mjs";
 import { publicAnalysis } from "./public-analysis.mjs";
 import { readPatterns, runPatternsStep } from "./public-patterns.mjs";
 import { smcConfirmStep } from "./smc-confirm-step.mjs";
+import { amdOutcomeStep } from "./amd-guard-step.mjs";
 import { readPublicWarRoom, readPublicWarRoomScene } from "./public-warroom.mjs";
 import { readPublicTrackRecord } from "./public-track-record.mjs";
 import { ownerModify, setDelegation, setDelegateMode, ensureHitlSchema } from "./omega-hitl.mjs";
@@ -2997,6 +2998,11 @@ async function runLedgerStep(env: Env): Promise<void> {
     const sc = await smcConfirmStep(env) as { status?: string };
     if (sc?.status === "written" || sc?.status === "failed") console.log("smc_confirm", JSON.stringify(sc));
   } catch (e) { console.error("smc_confirm_failed", e instanceof Error ? e.message : String(e)); }
+  // PR-RFC2a (src/amd-guard-step.mjs): the RFC1-comparable outcome of each AMD counterfactual block (record).
+  try {
+    const ao = await amdOutcomeStep(env) as { status?: string };
+    if (ao?.status === "written" || ao?.status === "failed") console.log("amd_outcome", JSON.stringify(ao));
+  } catch (e) { console.error("amd_outcome_failed", e instanceof Error ? e.message : String(e)); }
   // Range mode's breakout exit (owner 2026-11-18): back to the mode it came from once the 1H regime trends.
   try {
     const x = await rangeExitStep(env) as { status?: string };

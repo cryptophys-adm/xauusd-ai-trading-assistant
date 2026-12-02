@@ -50,7 +50,10 @@
     "weighted": true,
     "weights_source": "default",
     "weights_id": null,
-    "cautions": []
+    "cautions": [],
+    "amd_guard": null,
+    "amd_corroboration": null,
+    "amd_outcome": null
   },
   "witnesses": {
     "cards": [
@@ -702,6 +705,54 @@
       "emergency_stop": false,
       "read_only": false,
       "write": "feature-switch"
+    },
+    {
+      "key": "AMD_MANIPULATION_GUARD_MODE",
+      "label": "AMD manipulation guard (RFC1 C)",
+      "description": "RFC1 Cell C: while the point-in-time AMD phase is MANIPULATION with the sweep not reclaimed (either direction), on blocks new entries (both sides fail the amd_manipulation_active check, so a BUY or SELL becomes WAIT; open positions are untouched); record changes nothing and records what would have been blocked, scored later from the ledger (saved R, missed R); off computes nothing.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "config",
+      "config_value": "record",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch",
+      "amd_metrics": null
+    },
+    {
+      "key": "AMD_CORROBORATION_MODE",
+      "label": "AMD corroboration",
+      "description": "The 15m GMI footprint (absorption, wall limit, squeeze) and lens B's reclaimed sweep read into the decision: the same side corroborates; an opposite-side footprint is counter-absorption, an explicit caution in record and on. record writes each decision's corroboration and the counterfactual block of a trade against counter-absorption; on also gives the council the caution and keeps the amd_distribution_15r confirmation plan only on a corroborated side; off computes nothing.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "config",
+      "config_value": "record",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch",
+      "amd_metrics": null
     },
     {
       "key": "GRID_ADAPT_MODE",

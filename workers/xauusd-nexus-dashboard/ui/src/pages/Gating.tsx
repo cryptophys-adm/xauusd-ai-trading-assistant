@@ -9,7 +9,7 @@ import { GATING_READS, arr, intelGet, num, obj, str } from "../lib/intel";
 import { confirmText, errorWords, optionsOf, rowOf, type SwitchRow } from "../lib/featureSwitches";
 import { gmt7ClockOf, utcClockOf } from "../lib/entryZone";
 import {
-  CONTROL_HINT, CONTROL_ROUTES, ERA_WARNING, EV_WARNING, GATE_IDS, GUARD_IDS, MODE_LIST, NODE_BY_ID, OWNER_ONLY, QUORUM_PROMPT_MISMATCH, STAGES, STATE_TONE, STATE_WORD,
+  AMD_IDS, CONTROL_HINT, CONTROL_ROUTES, ERA_WARNING, EV_WARNING, GATE_IDS, GUARD_IDS, MODE_LIST, NODE_BY_ID, OWNER_ONLY, QUORUM_PROMPT_MISMATCH, STAGES, STATE_TONE, STATE_WORD,
   WHERE_HINT, WHERE_TEXT, clockPair, directional, eaLine, eaSide, edgeOf, freshOf, leanTone, omegaSetting, omegaValueError, overallOf, pct, resultOf, sendChange,
   signedText, strategyLine, weightText, witnessNodeId, witnessesOf,
   type Change, type Control, type EdgeState, type NodeDef, type OwnerResult, type Result, type Setting, type StageId, type State, type Witness
@@ -305,13 +305,13 @@ const COLS = { W: { x: 0, w: 252 }, G1: { x: 330, w: 296 }, G2: { x: 660, w: 296
 type Col = keyof typeof COLS;
 const COL_GAP: Record<Col, number> = { W: 6, G1: 16, G2: 16, D: 22, X: 14, F: 60 };
 const COL_OF: Record<string, Col> = {
-  market_open: "G1", fresh: "G1", quorum: "G1", no_veto: "G1", levels: "G2", reward: "G2", zone_ahead: "G2", room: "G2", room_liquidity: "G2",
+  market_open: "G1", fresh: "G1", quorum: "G1", no_veto: "G1", levels: "G2", reward: "G2", zone_ahead: "G2", room: "G2", room_liquidity: "G2", amd_guard: "G2", amd_corroboration: "G2",
   allowed: "D", council: "D", confidence: "D", stance: "D", smc_confirm: "D", harmonic_prz: "D",
   entry_trigger: "X", grid_adapt: "X", range_mode: "X", cell_gate: "X", arm_gate: "X", final: "F", omega: "F"
 };
 /** The node ids drawn in the graph, by column, in order. */
 export function graphIds(ws: Witness[]): { id: string; col: Col }[] {
-  return [...ws.map((w) => ({ id: witnessNodeId(w.key), col: "W" as Col })), ...[...GUARD_IDS, "allowed", "council", "confidence", "stance", "smc_confirm", "harmonic_prz", ...GATE_IDS, "final", "omega"].map((id) => ({ id, col: COL_OF[id] }))];
+  return [...ws.map((w) => ({ id: witnessNodeId(w.key), col: "W" as Col })), ...[...GUARD_IDS, ...AMD_IDS, "allowed", "council", "confidence", "stance", "smc_confirm", "harmonic_prz", ...GATE_IDS, "final", "omega"].map((id) => ({ id, col: COL_OF[id] }))];
 }
 const EST: Record<Col, number> = { W: 52, G1: 150, G2: 150, D: 140, X: 128, F: 230 };
 /** Pure: each node's box from the measured heights (an estimate before the first measure), shorter columns centred. */
@@ -361,6 +361,9 @@ export function edgesOf(g: any, pos: Record<string, Box>, ws: Witness[], unread:
     add(R(id, 0.38), L("allowed", 0.38), st(r.long?.state), 1.5);
     add(R(id, 0.62), L("allowed", 0.62), st(r.short?.state), 1.5);
   }
+  // PR-RFC2a: the AMD guard feeds both sides' "allowed" (its check, in on); the corroboration is a caution for the council.
+  if (pos.amd_guard) add(R("amd_guard"), L("allowed", 0.5), st(resultOf(g, "amd_guard").one?.state), 1.5);
+  if (pos.amd_corroboration) add(R("amd_corroboration"), L("council", 0.7), "unread", 1.2, 0.7);
   const allowed = resultOf(g, "allowed");
   const anyAllowed = allowed.long?.state === "pass" || allowed.short?.state === "pass";
   add(R("allowed"), L("council"), unread ? "unread" : anyAllowed ? "pass" : "fail", 1.8, 0.9, unread ? undefined : anyAllowed ? "allowed" : "both blocked", true);
@@ -862,7 +865,7 @@ function ListView({ g, mode, unread, sel, onSelect, ws }: { g: any; mode: string
   return (
     <div className="px-3 py-3">
       {sec("witnesses", ws.map((w) => <WitnessCard key={w.key} w={w} unread={unread} inList selected={sel === witnessNodeId(w.key)} onSelect={onSelect} />))}
-      {sec("guardrails", cards(GUARD_IDS))}
+      {sec("guardrails", cards([...GUARD_IDS, ...AMD_IDS]))}
       {sec("council", cards(["allowed", "council", "confidence", "stance", "smc_confirm", "harmonic_prz"]))}
       {sec("gates", cards(GATE_IDS))}
       {sec("result", cards(["final", "omega"]))}

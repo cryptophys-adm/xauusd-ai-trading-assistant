@@ -81,6 +81,10 @@
     "ROOM_BREAKOUT_WAIVE": "on",
     "FRESH_PATTERN_MODE": "on",
     "AMD_MODE": "record",
+    // PR-RFC2a (xauusd#798, src/amd-guard.mjs): RFC1 Cell C and the AMD corroboration, recording only (no behaviour
+    // change). Only the owner moves either to "on" (Nexus Feature switches).
+    "AMD_MANIPULATION_GUARD_MODE": "record",
+    "AMD_CORROBORATION_MODE": "record",
     "COUNCIL_CONF_RETRY": "on",
     // AU1 (d) council skip (src/decision-engine.mjs): skip decision_council when both long and short fail guardrails
     // (100% deterministic WAIT on 427/952 D1 bars, saving ~44.9% of council calls); "off" restores calling every bar.

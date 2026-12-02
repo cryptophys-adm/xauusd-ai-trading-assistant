@@ -48,7 +48,7 @@ async function ui() {
   const { build } = req("esbuild");
   const out = await build({
     absWorkingDir: UI, bundle: true, platform: "node", format: "cjs", target: ["node20"], jsx: "automatic", write: false, logLevel: "silent",
-    stdin: { contents: 'export * from "./src/lib/gating"; export { GATING_READS, allowedPaths } from "./src/lib/intel"; export { FS_PATH } from "./src/lib/featureSwitches"; export { GatingView, GatingLoading } from "./src/pages/Gating"; export { render, VIEWS } from "./scripts/render-entry";', resolveDir: UI, loader: "tsx" },
+    stdin: { contents: 'export * from "./src/lib/gating"; export { GATING_READS, allowedPaths } from "./src/lib/intel"; export { FS_PATH } from "./src/lib/featureSwitches"; export { GatingView, GatingLoading, graphIds } from "./src/pages/Gating"; export { render, VIEWS } from "./scripts/render-entry";', resolveDir: UI, loader: "tsx" },
     alias: { "lightweight-charts": "./scripts/lw-stub.mjs" }, loader: { ".css": "empty" }, define: { "process.env.NODE_ENV": '"production"' }
   });
   const m = { exports: {} };
@@ -98,7 +98,7 @@ test("GT2 the fixtures are the seed's answers, byte for byte: the real engine's 
   assert.deepEqual(EMPTY.thresholds.modes.intraday, { quorum_min: 0.5, min_rrr: 1.5, lean: 0.15, target: "rrr" });
   // The FS1 rows: the seven controls, then the three shown read only; the two Omega controls with settingsFrom's bounds.
   assert.deepEqual(MIXED.switches.map((r) => r.key), [...GATING_FS1_CONTROLS, "GRID_ADAPT_MODE", "HARMONIC_PRZ_LEVEL_MODE", "profit_lock_gate", "limit_first"]);
-  assert.deepEqual(GATING_FS1_CONTROLS, ["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "TP1_KEY_ZONE_MODE", "ROOM_BREAKOUT_WAIVE", "AGENT_VETO_RULE", "COUNCIL_CONF_RETRY", "SMC_CONFIRM_MODE"]);
+  assert.deepEqual(GATING_FS1_CONTROLS, ["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "TP1_KEY_ZONE_MODE", "ROOM_BREAKOUT_WAIVE", "AGENT_VETO_RULE", "COUNCIL_CONF_RETRY", "SMC_CONFIRM_MODE", "AMD_MANIPULATION_GUARD_MODE", "AMD_CORROBORATION_MODE"]);
   for (const k of GATING_FS1_CONTROLS) assert.equal(FEATURE_SWITCHES.find((e) => e.key === k)?.write, "feature-switch", `${k} is an FS1 feature-switch row (SMC_CONFIRM_MODE since PR 794)`);
   assert.deepEqual(MIXED.omega.controls, ["be_commission_per_lot", "be_slippage_points"]);
   for (const k of GATING_OMEGA_CONTROLS) {
@@ -427,4 +427,71 @@ test("GT14 PR-RFC2b: HARMONIC_PRZ_LEVEL_MODE read only beside the latest decisio
   assert.match(page, /cards\(\["allowed", "council", "confidence", "stance", "smc_confirm", "harmonic_prz"\]\)/);
   // The route stays read only: readGatingView takes the part from the stored decision, through readOnlyEnv.
   assert.match(read("src/gating-view.mjs"), /harmonic_prz: harmonicPrzPart\(decision\)/);
+});
+
+// ---------------------------------------------------------------- PR-RFC2a: the AMD guard and corroboration on the page
+
+import { readGatingView as readGatingViewAmd, readOnlyEnv as readOnlyEnvAmd } from "../src/gating-view.mjs";
+import { amdGuardRecord, amdCorroborationRecord, AMD_GUARD_CHECK } from "../src/amd-guard.mjs";
+
+/** The pass decision (a BUY at a limit) with the stamps the engine writes at record or on, and its RFC1-comparable outcome. */
+function amdDecision({ mode = "record", held = false } = {}) {
+  const d = decisionOf(OPEN_ZONES, "limit");
+  const active = { state: "MANIPULATION", direction: -1, manipulation: { reclaimed: false } };
+  const overruled = held ? { by: "guardrail", wanted: "BUY", failed: [{ check: AMD_GUARD_CHECK, detail: "the AMD phase reads MANIPULATION (a buy-side sweep above the accumulation, not reclaimed): no new entry until it reclaims or resolves" }] } : null;
+  const stance = held ? "WAIT" : d.stance;
+  return {
+    ...d, stance, ...(held ? { overruled, trade: null } : {}),
+    amd_guard: amdGuardRecord({ mode, analysis: active, stance, overruled }),
+    amd_corroboration: amdCorroborationRecord({ mode, corroboration: { gmi_absorption: -1, lens_b_sweep: 0 }, footprintStatus: "SELL WALL LIMIT", stance: held ? "WAIT" : "BUY" }),
+    ...(held ? {} : { amd_outcome: { rule: "rfc1_cell_c_own_net", status: "closed", net_r: -0.8, gross_r: -0.7 } })
+  };
+}
+async function amdBody(decision, extraEnv = {}) {
+  const env = { ...(await freshEnv()), ...extraEnv };
+  await env.SIGNAL_CACHE.put(DECISION_LATEST_KEY, JSON.stringify(decision));
+  return { status: "ok", ...(await readGatingViewAmd(env, { now: Date.parse(decision.bar_close) + 7 * 60_000 })) };
+}
+
+test("GT-AMD1 the route: the decision's AMD stamps and both switches pass through readOnlyEnv, price-masked; the switches are Gating FS1 controls", async () => {
+  const body = await amdBody(amdDecision());
+  priceFree(body, "amd body");
+  assert.deepEqual(body.decision.amd_guard, { mode: "record", state: "MANIPULATION", direction: -1, reclaimed: false, active: true, analyzed: true, would_block: true, applied: false, side: "BUY", reason: AMD_GUARD_CHECK });
+  assert.deepEqual([body.decision.amd_corroboration.side, body.decision.amd_corroboration.counter_absorption, body.decision.amd_corroboration.would_block, body.decision.amd_corroboration.footprint_status], ["BUY", true, true, "SELL WALL LIMIT"]);
+  assert.deepEqual(body.decision.amd_outcome, { rule: "rfc1_cell_c_own_net", status: "closed", net_r: -0.8 });
+  const rows = body.switches.filter((r) => /^AMD_(MANIPULATION_GUARD|CORROBORATION)_MODE$/.test(r.key));
+  assert.deepEqual(rows.map((r) => [r.key, r.value]), [["AMD_MANIPULATION_GUARD_MODE", "record"], ["AMD_CORROBORATION_MODE", "record"]], "wrangler's record");
+  assert.ok(rows.every((r) => "amd_metrics" in r), "each row carries its live record (null here: the seed's D1 has no engine_decisions table, read only)");
+  // Read only: the route never writes, also with the AMD stamps (every statement but a SELECT refused).
+  const env = await freshEnv();
+  const ro = readOnlyEnvAmd(env);
+  await assert.rejects(ro.DB.prepare("UPDATE engine_decisions SET decision_json = '{}'").run(), /gating_view_read_only/);
+  await assert.rejects(ro.SIGNAL_CACHE.put("x", "y"), /gating_view_read_only/);
+  // A decision without stamps (the switches off, or before PR-RFC2a): null parts.
+  const plain = await amdBody(decisionOf(OPEN_ZONES, "limit"));
+  assert.deepEqual([plain.decision.amd_guard, plain.decision.amd_corroboration, plain.decision.amd_outcome], [null, null, null]);
+});
+
+test("GT-AMD2 the nodes: AMD manipulation guard and AMD corroboration beside the guardrails, their results per mode, their FS1 controls; the held decision's confidence is not evaluated", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  assert.deepEqual([...u.AMD_IDS], ["amd_guard", "amd_corroboration"]);
+  for (const id of u.AMD_IDS) { assert.equal(u.NODE_BY_ID[id].stage, "guardrails"); assert.ok(!u.GUARD_IDS.includes(id), "not a guardrailsFor check (GT5 stays exact)"); }
+  assert.deepEqual(u.NODE_BY_ID.amd_guard.settings({ switches: [] })[0].control, { kind: "fs1", key: "AMD_MANIPULATION_GUARD_MODE" });
+  assert.deepEqual(u.NODE_BY_ID.amd_corroboration.settings({ switches: [] })[0].control, { kind: "fs1", key: "AMD_CORROBORATION_MODE" });
+  const rec = await amdBody(amdDecision());
+  assert.deepEqual(u.resultOf(rec, "amd_guard"), { one: { state: "read", detail: "AMD MANIPULATION, not reclaimed: record, would have blocked the BUY; on its own it closed at -0.8R" }, label: "would block" });
+  assert.deepEqual(u.resultOf(rec, "amd_corroboration"), { one: { state: "read", detail: "▲ counter-absorption · ▼ corroborated (gmi_absorption) · footprint SELL WALL LIMIT · the BUY was taken against counter-absorption (a caution; counterfactual block recorded)" }, label: "caution" });
+  const held = await amdBody(amdDecision({ mode: "on", held: true }), { AMD_MANIPULATION_GUARD_MODE: "on" });
+  assert.deepEqual(u.resultOf(held, "amd_guard"), { one: { state: "fail", detail: "AMD MANIPULATION, not reclaimed: held the BUY back (amd_manipulation_active)" }, label: "held" });
+  assert.equal(u.resultOf(held, "confidence").one.detail, "not evaluated: the side failed a guardrail first");
+  assert.match(u.resultOf(held, "stance").one.detail, /held back by guardrail: amd_manipulation_active/);
+  const off = await amdBody(decisionOf(OPEN_ZONES, "limit"), { AMD_MANIPULATION_GUARD_MODE: "off", AMD_CORROBORATION_MODE: "off" });
+  assert.deepEqual([u.resultOf(off, "amd_guard").one.state, u.resultOf(off, "amd_corroboration").one.state], ["skip", "skip"]);
+  const unrecorded = await amdBody(decisionOf(OPEN_ZONES, "limit"));
+  assert.deepEqual(u.resultOf(unrecorded, "amd_guard").one, { state: "unread", detail: "not recorded on this decision" });
+  // Drawn beside the guardrails (column G2) and listed in the guardrails section on a phone.
+  assert.deepEqual(u.graphIds([]).filter((x) => u.AMD_IDS.includes(x.id)).map((x) => x.col), ["G2", "G2"]);
+  const html = u.render(({ d }) => u.GatingView({ d, canControl: true }), rec);
+  for (const t of ["AMD manipulation guard", "AMD corroboration", "would block", "caution"]) assert.ok(html.includes(t), t);
+  priceFree(rec, "rec");
 });
