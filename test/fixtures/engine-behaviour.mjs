@@ -37,7 +37,11 @@
 // engine before SS1 byte for byte (RE1's 39c10287…; test/limit-supersede.test.mjs).
 // `beCosts` (SL-D3, 2026-12-02) sets be_commission_per_lot and be_slippage_points to 0 on every input the same way: "off"
 // gives the text of the engine before SL-D3 byte for byte (d0c07f02…, the round-trip costs at 0; test/break-even-costs.test.mjs).
-import { planIntents } from "../../src/omega-engine.mjs";
+//   trail    the 5m trail against the round-trip costs (SL-D3 follow-up, Codex review on #795): a trail short of beNet
+//            floored to it, the same trail at the market (marked trail_below_costs), one beyond beNet and one in loss,
+//            BUY and SELL, through manageIntents without key levels. Written with the costs on only (with "off" they
+//            would be today's trail, absent from the text before SL-D3).
+import { planIntents, manageIntents, OMEGA_DEFAULTS } from "../../src/omega-engine.mjs";
 import { replayOmega4, eraSwitches } from "../../src/ledger-omega4.mjs";
 import { handInputs, replayScenarios } from "./omega-market-path.mjs";
 import { pmOffOutputs } from "./pm-a8-off.mjs";
@@ -123,5 +127,26 @@ function behaviourText(profitLockGate) {
   if (reOverride !== "off") lines.push(...reentryLines(beZero ? { settingsPatch: beZero } : {}));
   // SS1 (2026-11-23): the supersede's own cases, only with it on (they are absent from the text before SS1).
   if (ssOverride !== "off") lines.push(...supersedeLines());
+  // SL-D3 follow-up (#795): the 5m trail's cost floor, only with the costs on (absent from the text before SL-D3).
+  if (beOverride !== "off") lines.push(...trailLines());
   return lines.join("\n");
+}
+
+/** The 5m trail against the round-trip costs (the defaults: 0.43 on a 0.20 spread), manageIntents without key levels. */
+function trailLines() {
+  const settings = { ...OMEGA_DEFAULTS, enabled: true, tp_ladder: false };
+  atDefaults("trail", settings);
+  const sym = (bid) => ({ bid, ask: Math.round((bid + 0.2) * 100) / 100, point: 0.01, digits: 2, spread_points: 20, stops_level_points: 0 });
+  const m5 = (low, high) => ({ m5_source: "broker", m5_close_ms: 1_700_000_100_000, m5_ready: false, m5_atr: 2, m5_swing_low: low, m5_swing_high: high });
+  const BUY = { ticket: 3, side: "BUY", volume: 0.01, open_price: 4095, sl: 4090, tp: 4120, source: "omega", magic: 920200, intent_id: "open:1:B" };
+  const SELL = { ticket: 4, side: "SELL", volume: 0.01, open_price: 4095, sl: 4100, tp: 4070, source: "omega", magic: 920200, intent_id: "open:1:S" };
+  const cases = [
+    ["buy_floored", BUY, sym(4101), m5(4095.5, 4110)],
+    ["buy_at_market", { ...BUY, sl: 4095 }, sym(4095.6), m5(4095.5, 4110)],
+    ["buy_beyond", BUY, sym(4101), m5(4098, 4110)],
+    ["buy_in_loss", BUY, sym(4101), m5(4094, 4110)],
+    ["sell_floored", SELL, sym(4089), m5(4080, 4094.5)],
+    ["sell_at_market", { ...SELL, sl: 4095 }, sym(4094.4), m5(4080, 4094.5)]
+  ];
+  return cases.map(([name, p, s, signal]) => `trail/${name}=${JSON.stringify(manageIntents({ positions: [p], sym: s, settings, signal }))}`);
 }

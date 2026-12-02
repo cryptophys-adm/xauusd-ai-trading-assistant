@@ -991,7 +991,14 @@ export function manageIntents({ positions = [], sym = {}, settings = OMEGA_DEFAU
       const better = Number.isFinite(curSl) ? (buy ? target > curSl + point : target < curSl - point) : true;
       const room = buy ? target < sym.bid - floorPx : target > sym.ask + floorPx;
       if (finite(target) && target > 0 && better && room && !held(target) && !gateShut(target)) {
-        out.push({ id: `ms:${p.ticket}:t5:${Math.floor(m5.m5_close_ms / 60_000)}`, kind: "modify_sl", ticket: p.ticket, sl: target, tp: Number.isFinite(curTp) ? curTp : null, reason: "trail_5m" });
+        // SL-D3 follow-up (Codex review on #788, orchestrator design): a trail at or past the entry but short of the
+        // round-trip costs (`beNet`) would still net a loss when hit. It goes to `beNet` when the broker can take that
+        // stop now (beyond the stops-level and spread floor, tighter than today's stop, not held); otherwise the trail
+        // applies as before and is marked `trail_below_costs`. With costs 0/0 (`costPx` 0) nothing here changes.
+        const shortOfCosts = costPx > 0 && (buy ? target >= open - halfPt && target < beNet - halfPt : target <= open + halfPt && target > beNet + halfPt);
+        const beOk = shortOfCosts && (buy ? beNet < sym.bid - floorPx : beNet > sym.ask + floorPx) && (Number.isFinite(curSl) ? (buy ? beNet > curSl + point : beNet < curSl - point) : true) && !held(beNet);
+        const sl = beOk ? beNet : target;
+        out.push({ id: `ms:${p.ticket}:t5:${Math.floor(m5.m5_close_ms / 60_000)}`, kind: "modify_sl", ticket: p.ticket, sl, tp: Number.isFinite(curTp) ? curTp : null, reason: "trail_5m", ...(beOk ? { cost_floor: true } : shortOfCosts ? { trail_below_costs: true } : {}) });
       }
     }
 
