@@ -1,0 +1,103 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  AMD_STRUCTURE_STUDY, runStructureStudy, smokeInput, freshAgainst, earlyEntrySignals, decisionSignals, evaluateSignals, renderMarkdown
+} from "../scripts/studies/amd/amd-structure-replay.mjs";
+import { replayAmdStructure, htfBiasLookup } from "../scripts/studies/amd/amd-replay.mjs";
+import { priceKeysIn, assertPriceFree, priceFreeTrades } from "../scripts/quant-replay-cli.mjs";
+
+const fresh = { state: "DISTRIBUTION", mss_confirmed: true, score: 0.72, bars_since_mss: 10, direction: 1 };
+
+test("AMD structure study: rule A blocks only a decision against a fresh, confirmed, strong enough structure", () => {
+  const c = { score: 0.7, fresh: 16 };
+  assert.equal(freshAgainst(fresh, -1, c), true, "a SELL against a fresh bullish DISTRIBUTION");
+  assert.equal(freshAgainst(fresh, 1, c), false, "a BUY with it");
+  assert.equal(freshAgainst({ ...fresh, score: 0.64 }, -1, c), false, "score below the threshold");
+  assert.equal(freshAgainst({ ...fresh, bars_since_mss: 17 }, -1, c), false, "MSS older than the freshness");
+  assert.equal(freshAgainst({ ...fresh, state: "MANIPULATION" }, -1, c), false, "not DISTRIBUTION");
+  assert.equal(freshAgainst({ ...fresh, mss_confirmed: false }, -1, c), false, "MSS not confirmed");
+  assert.equal(freshAgainst(null, -1, c), false);
+});
+
+test("AMD structure study: decisions become ledger signals with their own entry, stop and chosen target", () => {
+  const sigs = decisionSignals([
+    { bar_close: "2026-12-01T10:00:00.000Z", stance: "WAIT" },
+    { bar_close: "2026-12-01T10:15:00.000Z", stance: "SELL", side: "SELL", entry: 100, stop: 101, tp: 98, tp1: 97 },
+    { bar_close: "2026-12-01T10:30:00.000Z", stance: "BUY", side: "BUY", entry: 100, stop: 101, tp: 102 }
+  ]);
+  assert.equal(sigs.length, 1, "WAIT and a disordered plan are dropped");
+  assert.equal(sigs[0].tp1, 98, "the chosen target (trade.tp) wins over tp1");
+});
+
+test("AMD structure study: rule B enters on the first DISTRIBUTION bar of a structure, with the draw or the 1.5R floor", () => {
+  const m15 = [
+    { open: 100, high: 101, low: 99, close: 100 },
+    { open: 100, high: 101, low: 99, close: 100 },
+    { open: 100.2, high: 101, low: 99, close: 100 }
+  ];
+  const base = { state: "DISTRIBUTION", mss_confirmed: true, direction: 1, score: 0.8, close_ms: 1, identity: "x" };
+  const readings = [
+    { ...base, bar_idx: 0, geometry: { extreme: 98, draw: 100.8, fvg: null, atr1h: 2 } },
+    { ...base, bar_idx: 1, close_ms: 2, geometry: { extreme: 98, draw: 100.8, fvg: null, atr1h: 2 } }
+  ];
+  const draw = earlyEntrySignals(readings, m15, { expiry: 8, target: "draw" });
+  assert.equal(draw.length, 1, "one signal per structure identity");
+  assert.equal(draw[0].entry, 100, "no FVG: the next bar's open");
+  assert.ok(Math.abs(draw[0].stop - 97.8) < 1e-9, "beyond the manipulation extreme by 0.1 x 1H ATR");
+  assert.equal(draw[0].tp1, 100.8, "the AMD draw");
+  const floor = earlyEntrySignals(readings, m15, { expiry: 8, target: "floor15" });
+  assert.ok(Math.abs(floor[0].tp1 - (100 + 1.5 * 2.2)) < 1e-9, "the draw (0.36R) floored at 1.5R");
+  const withFvg = earlyEntrySignals([{ ...readings[0], geometry: { ...readings[0].geometry, fvg: { low: 99, high: 99.6 } } }], m15, { expiry: 4, target: "floor15" });
+  assert.ok(Math.abs(withFvg[0].entry - 99.3) < 1e-9, "the displacement FVG's middle");
+  assert.equal(withFvg[0].fillWindowMs, 4 * 900_000, "the limit expires after N bars");
+});
+
+test("AMD structure study: the portfolio keeps at most one open signal per side", () => {
+  const t0 = Date.parse("2026-12-01T00:00:00.000Z");
+  const bars = Array.from({ length: 12 }, (_, i) => ({
+    open_time: new Date(t0 + i * 900_000).toISOString(), close_time: new Date(t0 + (i + 1) * 900_000).toISOString(),
+    open: 100, high: 100.5 + (i > 8 ? 3 : 0), low: 99.5, close: 100
+  }));
+  const s = (ms) => ({ kind: "decision", side: "BUY", entry: 100, stop: 98, tp1: 103, opened_ms: ms, fillWindowMs: 8 * 3_600_000 });
+  const ev = evaluateSignals([s(t0), s(t0 + 900_000)], bars, Date.parse(bars.at(-1).close_time));
+  assert.equal(ev.outcomes.filter((o) => o.taken).length, 1, "the second BUY waits for the first to close");
+  assert.equal(ev.trades.length, 1);
+});
+
+test("AMD structure study: the replay is point-in-time and the HTF bias reads closed bars only", () => {
+  const { m15Raw, h1Raw, h4Raw } = smokeInput();
+  const biasAt = htfBiasLookup(h1Raw, h4Raw);
+  assert.equal(biasAt(Date.parse(h4Raw[0].open_time)), "NEUTRAL", "nothing closed yet");
+  const full = replayAmdStructure(m15Raw.slice(0, 260), h1Raw, { biasAt });
+  const prefix = replayAmdStructure(m15Raw.slice(0, 200), h1Raw, { biasAt });
+  const key = (r) => `${r.state}|${r.direction}|${r.score}|${r.bars_since_mss}|${r.htf_bias}`;
+  assert.deepEqual(prefix.map(key), full.slice(0, prefix.length).map(key), "later bars never change an earlier reading");
+});
+
+test("AMD structure study: the smoke report is price-free, checks lookahead, and never promotes synthetic input", async () => {
+  const { report, experiments } = await runStructureStudy({ ...smokeInput(), synthetic: true, dataSource: "synthetic_smoke", runValidator: true, python: "/nonexistent/python" });
+  assert.equal(report.schema, AMD_STRUCTURE_STUDY);
+  assert.equal(report.live_change, "none");
+  assert.equal(report.no_lookahead.passed, true);
+  assert.deepEqual(priceKeysIn(report), []);
+  for (const e of Object.values(experiments)) {
+    assert.deepEqual(priceKeysIn(e), [], "experiments carry R, times and labels only");
+    assert.equal(e.meta.synthetic, true);
+  }
+  for (const k of ["rule_a", "rule_b", "rule_ab"]) assert.equal(report[k].verdict, "synthetic_input");
+  assert.equal(report.rule_a.grid.length, 9, "score 0.6/0.7/0.8 x freshness 8/16/24");
+  assert.equal(report.rule_b.grid.length, 6);
+  assert.equal(report.baseline.stress_ladder.length, 3);
+  assert.equal(report.inputs_not_rebuilt.lens_b_sweep, null);
+  const md = renderMarkdown(report);
+  assert.match(md, /SYNTHETIC/);
+  assert.doesNotMatch(md, /\b\d{3,4}\.\d{2}\b/, "no price-like number in the markdown");
+});
+
+test("quant-replay-cli: the price guard finds forbidden keys at any depth and priceFreeTrades drops them", () => {
+  assert.deepEqual(priceKeysIn({ a: [{ entry: 1 }], b: { geometry: {} } }), ["$.a[0].entry", "$.b.geometry"]);
+  assert.throws(() => assertPriceFree({ x: { stop: 1 } }), /not price-free/);
+  const t = priceFreeTrades([{ net_r: 1, gross_r: 1.1, cost_r: 0.1, side: "BUY", entry: 1, exit: 2, stop: 0, lots: 0.1, open_ms: 1, close_ms: 2 }], () => "oos");
+  assert.deepEqual(priceKeysIn(t), []);
+  assert.equal(t[0].split, "oos");
+});

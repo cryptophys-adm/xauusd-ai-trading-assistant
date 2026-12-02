@@ -5,6 +5,10 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-02
+- study(amd): AMD structure replay, read-only, no live change (owner 2026-12-02: "tanpa menunggu shadow, lakukan compute replay backtest AMD structure dari data history").
+  - New `scripts/studies/amd/amd-structure-replay.mjs`. It reads the AMD structure point-in-time at every 15m close (`replayAmdStructure` and `htfBiasLookup`, added to `amd-replay.mjs`) and tests three rules against the real engine decisions with the Signal Ledger's `simulateSignal`, the realistic cost model and its 1x/1.5x/2x stress ladder: A, a conflict guard (a score x freshness grid chosen in-sample); B, an early entry on the MSS confirmation; and A+B. Validation uses a 60/40 split, an anchored purged walk-forward and `quant_validator.py --experiment` (DSR, PBO).
+  - `quant-replay-cli.mjs`: `assertPriceFree`, `priceKeysIn`, `priceFreeTrades`. `quant_validator.py`: `sample_adequacy` (`insufficient_n` below 100 trades or 50 held out; the gates are unchanged).
+  - Report: `scripts/studies/amd/amd-structure-replay-report.md`. The replay matches the engine's recorded AMD reading on 70 of 70 bars. A, B and A+B are all `insufficient_n`. Rule A's in-sample delta is negative on every configuration. Recommendation: no live change.
 - feat(smc): GET /api/smc-structure, the read-only SMC structure view, mode off (xauusd#780 PR-SMC2).
   - New `src/smc-structure-view.mjs` (+ `.d.mts`): the newest 160 closed bars of 15m, 1H, 4H and daily from the feed series, and the analysis of exactly those bars; times on the drawn bars, `scale.prices: "feed"`, price-free `reading`. Off (the default) answers before any KV read; no write, D1 or DDL. In `INTEL_VIEW_PATHS`, ahead of the strategy-memo read.
   - The orchestrator's SMC1 notes: `smcBars` builds each bar in one pass and, with a finite `now`, refuses an undated bar; `analyzeBars` analyses already-normalised bars; the study caps its input at 5000 bars (`truncated_from`). The view's CPU is measured in its test (~35 ms per request).
