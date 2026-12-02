@@ -143,7 +143,8 @@ test("AMD x SMC: the smoke report carries the confluence cells, price-free, and 
 });
 
 test("AMD x SMC: the pre-registered bar is in the report, applied to every rule, and PBO matches the validator's rule", async () => {
-  assert.equal(PROMOTE_BAR.length, 7, "six conditions and the otherwise line");
+  assert.equal(PROMOTE_BAR.length, 8, "six conditions, the otherwise line and the correction for additive rules");
+  assert.match(PROMOTE_BAR.at(-1), /^Correction /);
   assert.equal(PROMOTE_MIN_OOS_EVENTS, 20);
   // quant_validator.py's own PBO test case: 3 of 4 splits pick a config below the OOS median.
   assert.equal(pboOf({ is_scores_per_split: [[2, 1], [2, 1], [2, 1], [2, 1]], oos_scores_per_split: [[-0.5, 1.2], [-0.4, 1.1], [-0.3, 1.0], [1.1, 0.2]] }), 0.75);

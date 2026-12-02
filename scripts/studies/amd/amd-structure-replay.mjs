@@ -227,7 +227,8 @@ export const PROMOTE_BAR = Object.freeze([
   "4. PBO <= 0.5 over the grid tried.",
   "5. At least 20 OOS events: trades for C (and B, A+B), blocked decisions for A2 (and A, L).",
   "6. The no-lookahead check passes on both the AMD and the SMC readings.",
-  "Otherwise hold (the failed conditions named), or insufficient_n under 20 OOS events. DSR and the bootstrap CI are information, not gates."
+  "Otherwise hold (the failed conditions named), or insufficient_n under 20 OOS events. DSR and the bootstrap CI are information, not gates.",
+  "Correction (the orchestrator, 2026-12-02 06:4xZ, before any re-labelling): for additive rules (B, C), condition 1 becomes (baseline U rule, one-per-side) OOS net R > baseline OOS net R, and the rule's own OOS expectancy > 0. Conditions 2-6 apply to the combined portfolio, with the >= 20 OOS events counted on the rule's own trades. Guards (A, A2, L) keep the original wording."
 ]);
 export const PROMOTE_MIN_OOS_EVENTS = 20;
 
@@ -449,12 +450,13 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, decisions = [], 
     const start = bounds.starts[f], end = f + 1 < bounds.starts.length ? bounds.starts[f + 1] : bounds.end;
     return netWithin(cc.evaluated, start, end);
   };
-  const promoteBar = ({ cc, events, split }) => {
-    const oos = oosOf(cc), oosNet = netWithin(cc.evaluated, cutMs, winTo), net15 = oosNet15(cc);
+  // `own` (additive rules, the corrected bar): `cc` is baseline U rule (one per side), `own` the rule's own portfolio.
+  const promoteBar = ({ cc, events, split, own = null }) => {
+    const oos = oosOf(own ?? cc), oosNet = netWithin(cc.evaluated, cutMs, winTo), net15 = oosNet15(cc);
     const foldDeltas = bounds.starts.map((_, f) => r4(foldNet(cc, f) - foldNet(baseC, f)));
     const pbo = pboOf(split);
     const conditions = [
-      { id: 1, pass: oosNet > baseOosNet && oos.expectancy_r > 0, value: `OOS net ${r4(oosNet)} vs baseline ${r4(baseOosNet)}, OOS exp ${oos.expectancy_r}` },
+      { id: 1, pass: oosNet > baseOosNet && oos.expectancy_r > 0, value: `${own ? "baseline U rule " : ""}OOS net ${r4(oosNet)} vs baseline ${r4(baseOosNet)}, ${own ? "the rule's own " : ""}OOS exp ${oos.expectancy_r}` },
       { id: 2, pass: net15 > 0 && net15 > baseOos15, value: `OOS net at 1.5x ${r4(net15)} vs baseline ${r4(baseOos15)}` },
       { id: 3, pass: foldDeltas.filter((d) => d > 0).length >= 3, value: `fold deltas ${foldDeltas.join(", ")}` },
       { id: 4, pass: pbo != null && pbo <= 0.5, value: pbo == null ? "PBO n/a (no grid)" : `PBO ${pbo}` },
@@ -463,7 +465,14 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, decisions = [], 
     ];
     const failed = conditions.filter((c) => !c.pass).map((c) => c.id);
     const verdict = synthetic ? "synthetic_input" : events < PROMOTE_MIN_OOS_EVENTS ? "insufficient_n" : failed.length ? "hold" : "promote_candidate";
-    return { verdict, failed, conditions };
+    return { verdict, failed, conditions, ...(own ? { judged_on: "baseline U rule (additive, corrected bar)" } : {}) };
+  };
+  // The corrected bar for an additive rule: each grid run joined with the baseline's decisions, one open per side.
+  const additiveBar = async (runs, chosenKey, keyOf, label) => {
+    const joined = [];
+    for (const run of runs) joined.push({ c: run.c, ...(await portfolio([...signals, ...run.sigs.filter((x) => inWin(x.opened_ms))], `${label}_joined_${keyOf(run.c)}`)) });
+    const chosen = joined.find((r) => keyOf(r.c) === chosenKey), own = runs.find((r) => keyOf(r.c) === chosenKey);
+    return promoteBar({ cc: chosen.cc, own: own.cc, events: oosOf(own.cc).count, split: splitScores(joined, bounds) });
   };
   const RANGES = ["m15", "h1"];
   const locOf = (s, range) => locate(pedAt(s.opened_ms)[range], s.entry);
@@ -519,7 +528,7 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, decisions = [], 
   const bChosenOos = oosOf(bChosen.cc);
   for (const range of RANGES) for (const mode of ["zone", "mid"]) {
     const key = `${range}_${mode}`, runs = new Map();
-    for (const { c, sigs } of bRuns.values()) runs.set(bKey(c), { c, ...(await portfolio(sigs.filter((s) => locationAgrees(locOf(s, range), sideDir(s.side), mode)), `amd_rule_c_${key}_${bKey(c)}`)) });
+    for (const { c, sigs } of bRuns.values()) { const cs = sigs.filter((s) => locationAgrees(locOf(s, range), sideDir(s.side), mode)); runs.set(bKey(c), { c, sigs: cs, ...(await portfolio(cs, `amd_rule_c_${key}_${bKey(c)}`)) }); }
     // Chosen in-sample (the best IS expectancy; ties keep B's frozen config) and frozen.
     const isExp = (r) => { const st = statsWithin(r.cc.evaluated, -Infinity, cutMs); return st.count ? st.expectancy_r : -9; };
     const chosen = [...runs.values()].sort((x, y) => isExp(y) - isExp(x) || (bKey(x.c) === bKey(bChosen.c) ? -1 : bKey(y.c) === bKey(bChosen.c) ? 1 : 0))[0];
@@ -531,7 +540,7 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, decisions = [], 
       config: bKey(chosen.c), signals: cSigs.length, ...cell(chosen.cc),
       oos_increment_vs_b_exp_r: r4(oos.expectancy_r - bChosenOos.expectancy_r),
       validation: runGate(`C_${key}`, exp),
-      bar: promoteBar({ cc: chosen.cc, events: oos.count, split: exp.split_scores })
+      bar: await additiveBar([...runs.values()], bKey(chosen.c), bKey, `c_${key}`)
     };
     cRules[key].verdict = cRules[key].bar.verdict;
   }
@@ -664,7 +673,7 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, decisions = [], 
       lead_time_vs_amd_distribution: leads,
       at_signal: { n: bAt.length, median_score: median(bAt.map((r) => r.score)), median_bars_since_mss: median(bAt.map((r) => r.bars_since_mss)), median_bars_since_displacement: median(bAt.map((r) => r.bars_since_displacement)) },
       validation: slim(gates.B),
-      ...withBar(promoteBar({ cc: bChosen.cc, events: oosOf(bChosen.cc).count, split: expB.split_scores }))
+      ...withBar(await additiveBar(bRunsList, bKey(bChosen.c), bKey, "b"))
     },
     smc,
     rule_ab: {
