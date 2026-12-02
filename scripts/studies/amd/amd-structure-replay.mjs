@@ -187,7 +187,14 @@ export function evaluateSignals(signals, bars, nowMs, { dedupe = true } = {}) {
   const outcomes = [], trades = [];
   let open = 0;
   for (const s of [...signals].sort((a, b) => a.opened_ms - b.opened_ms)) {
-    const res = simulateSignal({ side: s.side, entry: s.entry, stop: s.stop, tp1: s.tp1, opened_at: iso(s.opened_ms) }, bars, { now: nowMs, fillWindowMs: s.fillWindowMs });
+    let res = simulateSignal({ side: s.side, entry: s.entry, stop: s.stop, tp1: s.tp1, opened_at: iso(s.opened_ms) }, bars, { now: nowMs, fillWindowMs: s.fillWindowMs });
+    // A rule's own entry (B, C, D3) expires after its stated window: simulateSignal still accepts a touch on the first
+    // bar after the window (its expiry check breaks only on a bar that does not reach the entry; the Codex review of
+    // #786), so a fill on a bar that opens at or after the window's end is unfilled here. The engine's decisions keep the
+    // Signal Ledger's own rule, so the baseline matches the live ledger.
+    if (s.kind !== "decision" && res.filled_at && Date.parse(res.filled_at) >= s.opened_ms + s.fillWindowMs) {
+      res = { status: "cancelled", exit_reason: "unfilled", closed_at: iso(s.opened_ms + s.fillWindowMs) };
+    }
     const doneMs = res.status === "closed" || res.status === "cancelled" ? Date.parse(res.closed_at) : Infinity;
     const outcome = { signal: s, res, taken: false };
     outcomes.push(outcome);

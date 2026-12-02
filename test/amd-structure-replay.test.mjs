@@ -162,3 +162,19 @@ test("AMD x SMC: the pre-registered bar is in the report, applied to every rule,
   assert.match(md, /pre-registered by the orchestrator/);
   assert.match(md, /P \/ EQ \/ D x AMD direction/);
 });
+
+test("AMD structure study: a rule's own limit expires after its window, even when the next bar touches it (Codex review of #786)", () => {
+  const t0 = Date.parse("2026-12-01T00:00:00.000Z");
+  const bars = Array.from({ length: 8 }, (_, i) => ({
+    open_time: new Date(t0 + i * 900_000).toISOString(), close_time: new Date(t0 + (i + 1) * 900_000).toISOString(),
+    open: 101, high: 101.5, low: i === 2 ? 99.8 : 100.5, close: 101
+  }));
+  const now = Date.parse(bars.at(-1).close_time);
+  // The limit at 100 is first reached by bar 2; the window is 2 bars (bars 0 and 1).
+  const sig = (kind) => ({ kind, side: "BUY", entry: 100, stop: 98, tp1: 104, opened_ms: t0, fillWindowMs: 2 * 900_000 });
+  const early = evaluateSignals([sig("early")], bars, now);
+  assert.equal(early.outcomes[0].res.status, "cancelled");
+  assert.equal(early.outcomes[0].res.exit_reason, "unfilled", "a rule's entry touched after its window does not fill");
+  const dec = evaluateSignals([sig("decision")], bars, now);
+  assert.ok(dec.outcomes[0].res.filled_at, "an engine decision keeps the Signal Ledger's own rule");
+});
