@@ -5,6 +5,10 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-02
+- feat(smc): SMC structure module and held-out study, mode off (xauusd#780 PR-SMC1; the orchestrator's corrections 2026-12-02).
+  - New `src/smc-structure.mjs`: BOS/CHoCH/CHoCH+ on an internal tier (chart-patterns' zigzag, k = 2) and a swing tier (k = 5), equal highs/lows, premium/discount, order blocks and breakers (volume share over MT5 tick volume only, of the active OBs of the same side), fair value gaps, wick sweeps (one rule, `wickSweep`); `smcReading` (price-free) and `smcToProjectionCandidates` (`liquidity`, `fvg`, `order_block`).
+  - New `scripts/smc-structure-study.mjs`: H-SMC1 as a `quant-experiment.v1` (12 trials, anchored purged walk-forward split scores, +/-20% perturbations) run through `quant_validator.py`; synthetic input is never gated.
+  - `SMC_STRUCTURE_MODE` (default `off`) in the feature-switch registry and the Env type; Nexus FS1 fixtures regenerated. Nothing reads the module at run time yet: no route, cron, KV/D1 write, UI page, EA or bridge change; ENGINE hashes unchanged. Tests SMC-1..SMC-14.
 - feat(feed): FB4 (b), a macro hole cursor per base, behind a bridge-capability check (the orchestrator 2026-12-01, approved).
   - `feedSync` answers `corpus_macro_backfill_from_ms` (`{ BASE: first missing trading minute }`, `{}` when none) only to a feed bridge at `MACRO_BACKFILL_BRIDGE_MIN` (1.9.0) or later; the bridges in service (1.8.5) get no field and no extra query.
   - Per base, the BF1 logic (`backfillCursor`, now with the peers to measure a new source against, `earliestHole`, `backfillFloor`): a batch that opens a hole caches it on the source row, a cached value older than the floor is recomputed, a filled hole clears it.
