@@ -151,3 +151,55 @@ test("SCL-8 the view's row: the mode and the latest decision's status, price-fre
   assert.deepEqual(confirmOf("record", { ...DECISION, smc_confirm: { status: "confirmed", side: "BUY", kind: "BOS", at_ms: 5, entry: 1 } }), { mode: "record", side: "BUY", status: "confirmed", kind: "BOS", at_ms: 5 });
   assert.deepEqual(confirmOf("on", { stance: "WAIT" }), { mode: "on", side: null, status: null, kind: null, at_ms: null });
 });
+
+// --- v4: the replay gates as live does while the era says "on" --------------------------------------------------------
+
+test("SCL-9 v4 applies the gate from the eras' history; its signal equals the live gate on the same 5m bars; off is byte for byte", async () => {
+  const { replayOmega4, smcConfirmHistory } = await import("../src/ledger-omega4.mjs");
+  const { smcConfirm5m } = await import("../src/smc-confirm.mjs");
+  const { C, WARM, M1: m1, path, lerp, decision, sellTrade, dec, base, levels } = await import("./fixtures/omega-v4-replay.mjs");
+  const history = smcConfirmHistory({ since_ms: C - WARM, switches: [SMC_CONFIRM_ERA_TOKEN], previous: [{ since_ms: 0, switches: [] }] });
+  assert.deepEqual(history, [{ at_ms: 0, on: false }, { at_ms: C - WARM, on: true }]);
+  // A 60-minute swing before the close (pivots on the 5m chart), then a drop through the last swing low after it
+  // (confirmed), or a shallow drift that breaks nothing (missing: v4 trades nothing, as live sends nothing).
+  for (const [low, expect] of [[1990, "confirmed"], [1999.7, "missing"]]) {
+    const drop = lerp([[C, 2000], [C + 10 * m1, low], [C + 40 * m1, low]]);
+    const price = (t) => (t < C ? Math.round((2000 + 2 * Math.sin((2 * Math.PI * t) / 3_600_000)) * 1000) / 1000 : drop(t));
+    const bars = path(C - WARM, C + 40 * m1, price);
+    const d0 = decision({ close: C, trade: sellTrade(2000, 2020, 1970), lv: levels([[1940, 1942]]) });
+    const opts = { ...base(), bars, decisions: [dec(d0)], to: C + 40 * m1 };
+    const run = (over = {}) => { const trace = []; const r = replayOmega4({ ...opts, ...over, trace }); return { r, trace }; };
+    const off = run(), never = run({ smcConfirm: { history: [{ at_ms: 0, on: false }] } });
+    assert.equal(JSON.stringify(never.r.records), JSON.stringify(off.r.records), "a history never on: no gate");
+    assert.equal(JSON.stringify(never.trace.map((t) => t.input.signal)), JSON.stringify(off.trace.map((t) => t.input.signal)));
+    const on = run({ smcConfirm: { history } });
+    // The live path's 5m series: the same 1m bars rolled up independently of v4's aggregate.
+    const c5 = [];
+    for (const b of bars) {
+      const t0 = Math.floor(Date.parse(b.open_time) / (5 * m1)) * 5 * m1, last = c5.at(-1);
+      if (last && last.t0 === t0) { last.high = Math.max(last.high, b.high); last.low = Math.min(last.low, b.low); last.close = b.close; }
+      else c5.push({ t0, open_time: new Date(t0).toISOString(), close_time: new Date(t0 + 5 * m1).toISOString(), open: b.open, high: b.high, low: b.low, close: b.close });
+    }
+    const offAt = new Map(off.trace.map((t) => [t.now, t.input.signal]));
+    const seen = new Set();
+    for (const t of on.trace) {
+      const plain = offAt.get(t.now);
+      if (!plain || (plain.side !== "SELL" && plain.side !== "BUY")) { assert.deepEqual(t.input.signal, plain, "no entry: untouched"); continue; }
+      const live = applySmcConfirmGate(plain, smcConfirm5m(c5, { closeMs: C, side: plain.side, now: t.now }));
+      assert.deepEqual(t.input.signal, live, `v4 equals the live gate at ${new Date(t.now).toISOString()}`);
+      seen.add(live.smc_confirm);
+    }
+    const rec = Object.values(on.r.records)[0];
+    if (expect === "confirmed") {
+      assert.deepEqual([...seen], ["confirmed"]);
+      assert.equal(rec.omega4_status, Object.values(off.r.records)[0].omega4_status, "confirmed: traded as without the gate");
+    } else {
+      // Never confirmed: the signal has no side at any minute, so planIntents is never asked (an empty trace) and the
+      // decision's record is a skip on the gate, as live sends the EA nothing.
+      assert.equal(on.trace.length, 0);
+      assert.equal(Object.values(off.r.records)[0].omega4_status, "open", "without the gate it trades");
+      assert.equal(rec.omega4_status, "skipped");
+      assert.match(rec.omega4_gate ?? JSON.parse(rec.omega4_json).gate, /^smc_confirm_5m_/);
+    }
+  }
+});

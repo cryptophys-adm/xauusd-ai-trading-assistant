@@ -29,7 +29,9 @@
 // The parity check (omegaParity) compares it with Omega's real trades on the live USD account.
 
 import { planIntents, isProtected, OMEGA_DEFAULTS, commandedStops, STOP_COMMAND_MS, REENTRY_EXIT_REASONS, zoneMgmtOn, zoneSdOn, brokerKeyLevels, managementSpread } from "./omega-engine.mjs";
-import { eaSignalFromDecision, managementFields, applyArmGate, blackoutWindow } from "./ea-signal.mjs";
+import { eaSignalFromDecision, managementFields, applyArmGate, applySmcConfirmGate, blackoutWindow } from "./ea-signal.mjs";
+import { smcConfirm5m, SMC_CONFIRM_RULE } from "./smc-confirm.mjs";
+import * as smcConfirmModule from "./smc-confirm.mjs";
 import { positionFacts, positionAction, brokerLevels, positionReport, PIP } from "./position-manager.mjs";
 import { lastClosedCandle } from "./omega-broker.mjs";
 import { gatesFor, gateReadSince, profitLockGateOn, positionCostPx } from "./profit-lock-gate.mjs";
@@ -236,7 +238,7 @@ export function replayOmega4({
   bars = [], decisions = [], from = null, to = Infinity, settings = OMEGA_DEFAULTS, state = null,
   profileAt = () => null, balanceAt = null, councils = {}, control = [], blackouts = [], grid = null, arms = null,
   eaGate = false, plan = planIntents, trace = null, spread = OMEGA4_SIM.spread, maxSteps = Infinity, entry = null, version = OMEGA4_VERSION,
-  cdGate = null, pmLines = null
+  cdGate = null, pmLines = null, smcConfirm = null
 } = {}) {
   // v4 is the market replay (the taker): the live entry_order ("limit" or "council", docs/RFC_OMEGA_LIMIT_ENTRY.md stage 3)
   // never reaches it; the maker side is the limit policy's (`entry`, src/ledger-omega-limit.mjs).
@@ -263,6 +265,11 @@ export function replayOmega4({
   // (`pmLines.history`, [{ at_ms, off }]); no history or none off: every line acts, today's replay byte for byte.
   const lineHistory = Array.isArray(pmLines?.history) && pmLines.history.length ? pmLines.history : null;
   const linesOff = (t) => { const off = lineHistory ? linesOffAt(lineHistory, t) : []; return off.length ? off : null; };
+  // SMC_CONFIRM_MODE "on" (2026-12-02): the 5m structure confirmation gate in force at each minute, from the eras'
+  // history (`smcConfirm.history`, [{ at_ms, on }], smcConfirmHistory); 5m bars rebuilt from these 1m bars. No history
+  // or never on: no gate, today's replay byte for byte.
+  const smcHistory = Array.isArray(smcConfirm?.history) && smcConfirm.history.some((h) => h?.on) ? smcConfirm.history : null;
+  const smcOnAt = (t) => { let on = false; for (const h of smcHistory ?? []) { if (h.at_ms <= t) on = h.on === true; else break; } return on; };
   const start = finite(from) ? from : (m1.length ? m1[0].t + OMEGA4_SIM.warmup_ms : Infinity);
   const ctl = (Array.isArray(control) ? control : []).filter((c) => finite(c?.at_ms)).sort((a, b) => a.at_ms - b.at_ms);
   const spreadPts = Math.round(spread / OMEGA4_SIM.point);
@@ -288,7 +295,8 @@ export function replayOmega4({
   const decisionAt = () => (iDec >= 0 ? decs[iDec] : null);
   const signalOf = (d, now, flags) => {
     if (!d) return null;
-    const key = `${d.decision_key}|${flags.kill}|${flags.paused}|${flags.blackout}|${flags.m5key}`;
+    const smcOn = smcHistory ? smcOnAt(now) : false;
+    const key = `${d.decision_key}|${flags.kill}|${flags.paused}|${flags.blackout}|${flags.m5key}${smcOn ? `|smc:${i5}` : ""}`;
     let base = signalCache.get(key);
     if (!base) {
       const sig = { ...eaSignalFromDecision({ decision: d, kill: flags.kill, killSource: flags.kill ? "omega" : "", paused: flags.paused, blackout: flags.blackout, blackoutReason: flags.blackoutReason, now }), ...flags.m5, ...managementFields(d, { basis: 0 }), source: "decision_engine" };
@@ -297,6 +305,10 @@ export function replayOmega4({
       // The range strategies' cell gate (H4/D1 trend and the cell's record at that time) is not stored: not traded here.
       if ((gated.side === "BUY" || gated.side === "SELL") && RANGE_GATED_AGENTS.includes(gated.trade_agent)) {
         gated = { ...gated, awaiting_signal_id: gated.signal_id, awaiting_side: gated.side, awaiting_reason: "cell_gate_unreconstructable", signal_id: "", side: "NONE", action: "", entry: 0, stop: 0, tp1: 0 };
+      }
+      if (smcOn && (gated.side === "BUY" || gated.side === "SELL")) {
+        const c5 = d5.slice(Math.max(0, i5 + 1 - SMC_CONFIRM_RULE.maxBars), i5 + 1).map((b) => ({ open_time: iso(b.t), close_time: iso(b.close_ms), open: b.o, high: b.h, low: b.l, close: b.c }));
+        gated = applySmcConfirmGate(gated, smcConfirm5m(c5, { closeMs: decisionCloseMs(gated.signal_id), side: gated.side, now }));
       }
       base = arms ? applyArmGate(gated, arms) : gated;
       if (signalCache.size > 64) signalCache.clear();
@@ -704,6 +716,8 @@ export const ENGINE_CODE = Object.freeze({
     "readFeedCandles", "eaSignalTailMode", "EA_TAIL_MAX_AGE_MS", "EA_TAIL_KEY", "EA_SERIES_KEY",
     // SMC_CONFIRM_MODE "on" (2026-12-02): the 5m structure confirmation gate.
     "applySmcConfirmGate"]],
+  // SMC_CONFIRM_MODE (2026-12-02): the 5m confirmation rule the gate reads, live and in v4 (its pinned k per tier).
+  "smc-confirm": [smcConfirmModule, ["smcConfirm5m", "SMC_CONFIRM_RULE", "SMC_CONFIRM_TIER_K"]],
   "omega-broker": [omegaBroker, ["lastClosedCandle", "ladderCandles", "lastWeakeningExit", "positionMeta", "positionAgents", "limitInputs", "pmLoosenInputs",
     // Fail closed (2026-11-21): a limit intent the EA never answered or answered without a ticket sends Omega to market.
     "recordLimitFault", "clearNoAnswerFault", "limitFault", "LIMIT_FAULT_KINDS", "LIMIT_FAULT_NO_TICKET", "LIMIT_FAULT_NO_ANSWER",
@@ -758,7 +772,7 @@ export async function sha256Hex(text) {
  * it from the source and fails, printing the new value, until a change to any function above updates it here. It is
  * informational: the era records it, and a new code hash with the same behaviour carries the era over (nextEra).
  */
-export const ENGINE_CODE_HASH = "0d8d6ec49f71e479b8b4fe57f15550bee32bfcb51e7df7e7428d4ebfb3088648";
+export const ENGINE_CODE_HASH = "ca0b645e23b21108f28b591e5d4c0a726be866fe861c64b50b2b886919551d5a";
 /**
  * The engine's behaviour fingerprint: the SHA-256 of its outputs over the committed fixtures with every switch at its
  * default (OMEGA_DEFAULTS), as test/fixtures/engine-behaviour.mjs engineBehaviourSource writes them:
@@ -1001,6 +1015,16 @@ export function withSmcConfirmEra(sw, smc, storedSwitches, deployedMs = null) {
   return { switches, switchesMs: finite(switchesMs) ? switchesMs : null };
 }
 
+/**
+ * Pure: SMC_CONFIRM_MODE "on" over time from a stored era and its previous eras: [{ at_ms, on }] by time, one entry per
+ * era (its since_ms, whether its switches carry SMC_CONFIRM_ERA_TOKEN). [] without an era.
+ */
+export function smcConfirmHistory(era) {
+  if (!era || typeof era !== "object") return [];
+  const eras = [era, ...(Array.isArray(era.previous) ? era.previous : [])].filter((e) => e && finite(e.since_ms));
+  return eras.map((e) => ({ at_ms: e.since_ms, on: Array.isArray(e.switches) && e.switches.includes(SMC_CONFIRM_ERA_TOKEN) })).sort((a, b) => a.at_ms - b.at_ms);
+}
+
 /** The current era (eraStep's). Never throws. */
 export async function currentEra(env, { now = Date.now() } = {}) {
   return (await eraStep(env, { now })).era;
@@ -1221,7 +1245,8 @@ export async function loadOmega4Context(env, { sinceMs, now = Date.now() }) {
   const cdGate = cdGateOn(settings) ? { history: await safe(() => readCdGateHistory(env), []) } : null;
   // B5: the Position Manager lines' off sets in force over time (omega_events), only when there is one.
   const lineHistory = await safe(() => readPmLineHistory(db), []);
-  return { settings, profileAt: profileTimeline(changes, current), balanceAt, councils, control, blackouts, grid, arms, eaGate: eaVersionGateOn(env), live_account: Boolean(ref), profile_source: changes.length ? "history" : current ? "current" : "none", cdGate, ...(lineHistory.length ? { pmLines: { history: lineHistory } } : {}) };
+  const smcHistory = smcConfirmHistory(await safe(async () => JSON.parse((await env.SIGNAL_CACHE?.get?.(OMEGA4_ERA_KEY)) || "null"), null));
+  return { settings, profileAt: profileTimeline(changes, current), balanceAt, councils, control, blackouts, grid, arms, eaGate: eaVersionGateOn(env), live_account: Boolean(ref), profile_source: changes.length ? "history" : current ? "current" : "none", cdGate, ...(lineHistory.length ? { pmLines: { history: lineHistory } } : {}), ...(smcHistory.some((h) => h.on) ? { smcConfirm: { history: smcHistory } } : {}) };
 }
 
 // The feed's 1m bars kept in D1 (ledger_bars_1m), so the replay stays reproducible once the KV 1m series (about two

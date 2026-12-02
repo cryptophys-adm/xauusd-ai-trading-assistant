@@ -401,9 +401,9 @@ test("ZA-16 the frozen 2026-11-20 22:00 capture: Z2b moves no price there, label
   }
 });
 
-test("ZA-17 no hashed engine function changes: ENGINE_CODE_HASH recomputes to 0d8d6ec4… (SMC_CONFIRM_MODE on, SL-D3, variant B, the lens rollover on the NY clock, moved it, after the DST rollover quarantine, after E1 limit-first, after K1, after Track B PR 19, Track B PR 18, Track B PR 17, Track A PR 5, the Z6 sd marker, Z6, B5 and Z3a); the behaviour hash is ecfe3f90…", async () => {
+test("ZA-17 no hashed engine function changes: ENGINE_CODE_HASH recomputes to ca0b645e… (SMC_CONFIRM_MODE on, SL-D3, variant B, the lens rollover on the NY clock, moved it, after the DST rollover quarantine, after E1 limit-first, after K1, after Track B PR 19, Track B PR 18, Track B PR 17, Track A PR 5, the Z6 sd marker, Z6, B5 and Z3a); the behaviour hash is ecfe3f90…", async () => {
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
-  assert.equal(ENGINE_CODE_HASH, "0d8d6ec49f71e479b8b4fe57f15550bee32bfcb51e7df7e7428d4ebfb3088648");
+  assert.equal(ENGINE_CODE_HASH, "ca0b645e23b21108f28b591e5d4c0a726be866fe861c64b50b2b886919551d5a");
   assert.equal(ENGINE_BEHAVIOUR_HASH, "fc4e9095daec5bd689188b39ca15db61c2bb3b932bc9c3739d92217446083e15");
 });
 

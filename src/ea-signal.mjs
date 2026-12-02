@@ -134,10 +134,21 @@ export function applySmcConfirmGate(sig, confirm) {
   return { ...out, awaiting_signal_id: out.signal_id, awaiting_side: out.side, awaiting_reason: `smc_confirm_5m_${status}`, signal_id: "", side: "NONE", action: "", entry: 0, stop: 0, tp1: 0 };
 }
 
+/** The 5m series kept per isolate for SMC_CONFIRM_TTL_MS: the bridge syncs every few seconds, a 5m bar closes every 5 minutes. */
+export const SMC_CONFIRM_TTL_MS = 60_000;
+let smcSeriesMemo = { kv: null, at: 0, bars: null };
+async function smcSeries(env, now) {
+  const kv = env?.SIGNAL_CACHE;
+  if (smcSeriesMemo.kv === kv && smcSeriesMemo.bars && now >= smcSeriesMemo.at && now - smcSeriesMemo.at < SMC_CONFIRM_TTL_MS) return smcSeriesMemo.bars;
+  const bars = feedCandlesOf(parseRecord(await kv?.get?.(EA_SERIES_KEY)));
+  smcSeriesMemo = { kv, at: now, bars };
+  return bars;
+}
+
 /** The 5m confirmation of the signal's decision at `now` from the feed's 5m bars (the series when the tail is short); unread on any error. */
 async function smcConfirmFor(env, sig, feedCandles, now) {
   try {
-    const bars = feedCandles.length >= SMC_CONFIRM_RULE.maxBars ? feedCandles : feedCandlesOf(parseRecord(await env?.SIGNAL_CACHE?.get?.(EA_SERIES_KEY)));
+    const bars = feedCandles.length >= SMC_CONFIRM_RULE.maxBars ? feedCandles : await smcSeries(env, now);
     return smcConfirm5m(bars, { closeMs: keyCloseMs(sig.signal_id), side: sig.side, now });
   } catch { return null; }
 }
