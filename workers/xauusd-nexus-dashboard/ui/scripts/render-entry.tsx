@@ -81,6 +81,11 @@ import amdBooleans from "../../../../test/fixtures/nexus-amd-inputs/amd-booleans
 import amdZero from "../../../../test/fixtures/nexus-amd-inputs/amd-zero.json";
 import amdOhlcv from "../../../../test/fixtures/nexus-amd-inputs/ohlcv-m15.json";
 import amdOhlcvZero from "../../../../test/fixtures/nexus-amd-inputs/ohlcv-m15-zero.json";
+import amdTf5m from "../../../../test/fixtures/nexus-amd-tf/amd-5m.json";
+import amdTf1h from "../../../../test/fixtures/nexus-amd-tf/amd-1h.json";
+import amdTf4h from "../../../../test/fixtures/nexus-amd-tf/amd-4h.json";
+import amdTf1d from "../../../../test/fixtures/nexus-amd-tf/amd-1d.json";
+import amdTf1hFew from "../../../../test/fixtures/nexus-amd-tf/amd-1h-few.json";
 import harmonicsRecord from "../../../../test/fixtures/nexus-harmonics/harmonics.json";
 import harmonicsEmpty from "../../../../test/fixtures/nexus-harmonics/harmonics-empty.json";
 import harmonicsOff from "../../../../test/fixtures/nexus-harmonics/harmonics-off.json";
@@ -164,7 +169,7 @@ import val1CorrTv from "../../../../test/fixtures/nexus-val1/correlations-tradin
 import { FeedFallbackView } from "../src/components/FeedFallbackCard";
 import { MT5_EXECUTOR_HINT, MT5_EXECUTOR_WHY, MT5_PRIMARY_HINT } from "../src/lib/feedMode";
 import { PLATFORM_REFS_HINT } from "../src/lib/councilArchive";
-import { AMD_HTF_NOT_COMPUTED_HINT, AMD_INPUTS_HINT, AMD_VARIANT_HINT } from "../src/lib/intel";
+import { AMD_AGENTS_15M_ONLY, AMD_HTF_NOT_COMPUTED_HINT, AMD_INPUTS_HINT, AMD_TF_INPUTS_HINT, AMD_UNCALIBRATED_HINT, AMD_VARIANT_HINT } from "../src/lib/intel";
 import { CalendarView, MT5_ACTUAL_HINT, NO_VALUE_HINT } from "../src/pages/Calendar";
 import { PriorityQueueView } from "../src/components/PriorityQueue";
 import GlobalDecision from "../src/components/GlobalDecision";
@@ -935,16 +940,57 @@ export const AMD_INPUTS_VIEWS: Entry[] = [
 ];
 
 /**
+ * AMD per timeframe (owner 2026-12-02): the AMD page's tabs (5m, 15m, 1H, 4H, 1D; the Market structure page's TfTabs)
+ * over GET /api/amd?tf=5m|1h|4h|1d: test/fixtures/nexus-amd-tf/*.json, the real view's answers (test/support/nexus-amd-tf-seed.mjs).
+ * `tf0` opens a tab as the Market structure views do. Each tab with its reading (not calibrated, the bias one step up, the
+ * shadow agents 15m only), a tab with too few bars (its empty state), a tab whose body has not arrived (loading), the
+ * 15m tab as today with the tabs above it, and the unread page with its tabs. The 15m views above stay as they are.
+ */
+const TAB_ON = (k: string) => `data-tf="${k}" class="mono rounded-md border px-2.5 py-1 text-[11px] transition border-cyan-400/50 bg-cyan-400/15 text-cyan-200"`;
+const amdTfView = (tf0: "5" | "15" | "60" | "240" | "D") => ({ d }: { d: any }) => <AmdView d={d} agents={orbAgents} tf0={tf0} />;
+const AMD_TF_COMMON = ["Not calibrated", escAttr(AMD_UNCALIBRATED_HINT), "Corroboration · 15m only", escAttr(AMD_TF_INPUTS_HINT), "amd_distribution · 15m only", "Shadow strategy: 15m only", escAttr(AMD_AGENTS_15M_ONLY)];
+const AMD_TF_HIDES = ["Recent shadow setups", 'data-variant="amd_distribution_15r"', "Lens B sweep", "AMD structure on 15m chart", "Long shadow plan"];
+export const AMD_TF_VIEWS: Entry[] = [
+  { name: "AmdTf5m", View: amdTfView("5"), fixture: amdTf5m,
+    shows: [TAB_ON("5"), "· 5m · Read-only", "AMD structure on 5m chart", "DISTRIBUTION", "HTF bias ▼ BEARISH", "Width (15m ATR)", "Price / ATR 5m", ...AMD_TF_COMMON], hides: [...AMD_TF_HIDES, TAB_ON("15")] },
+  { name: "AmdTf1H", View: amdTfView("60"), fixture: amdTf1h,
+    shows: [TAB_ON("60"), "· 1H · Read-only", "AMD structure on 1H chart", "DISTRIBUTION", "HTF bias ▲ BULLISH", "Width (4H ATR)", "Price / ATR 1H", '<span class="block">(4H)</span><span class="block">8.00</span>', ...AMD_TF_COMMON], hides: [...AMD_TF_HIDES, TAB_ON("15")] },
+  { name: "AmdTf4H", View: amdTfView("240"), fixture: amdTf4h,
+    shows: [TAB_ON("240"), "· 4H · Read-only", "AMD structure on 4H chart", "HTF bias ▼ BEARISH", "Width (1D ATR)", "Price / ATR 4H", ...AMD_TF_COMMON], hides: AMD_TF_HIDES },
+  { name: "AmdTf1D", View: amdTfView("D"), fixture: amdTf1d,
+    shows: [TAB_ON("D"), "· 1D · Read-only", "AMD structure on 1D chart", "HTF bias · none above 1D", "Width (1W ATR)", "Price / ATR 1D", ...AMD_TF_COMMON], hides: AMD_TF_HIDES },
+  { name: "AmdTfFewBars", View: amdTfView("60"), fixture: amdTf1hFew,
+    shows: [TAB_ON("60"), "Too few closed 1H bars", "AMD reads at least 40 closed 1H feed bars; this chart has 20.", "INSUFFICIENT_DATA", "Not calibrated"], hides: ["Accumulation box", "score ", "throws"] },
+  { name: "AmdTfLoading", View: amdTfView("240"), fixture: amdBooleans, shows: [TAB_ON("240"), "Loading the 4H AMD view"], hides: ["Shadow strategy", "Not calibrated"] },
+  { name: "AmdTf15Tabs", View: amdTfView("15"), fixture: amdBooleans,
+    shows: [TAB_ON("15"), 'data-tf="5"', 'data-tf="60"', 'data-tf="240"', 'data-tf="D"', "· 15m · Read-only", "AMD structure on 15m chart", "Shadow strategy (amd_distribution)", "Recent shadow setups", 'data-variant="amd_distribution_15r"'], hides: ["Not calibrated", "15m only"] },
+  { name: "AmdUnreadTabs", View: ({ d }) => <AmdUnread poll={orbUnread(`/api/amd?tf=4h 500 ${typeof d?.error === "string" ? d.error : "read failed"}`)} tf="240" onTf={() => {}} />, fixture: { status: "error", error: "amd_unavailable" },
+    shows: [TAB_ON("240"), "/api/amd?tf=4h 500 amd_unavailable", "· 4H · Read-only"] }
+];
+
+/**
  * Issue 780 PR-SMC3, the Market structure page (Intelligence › Market structure) over GET /api/smc-structure:
  * test/fixtures/nexus-smc/*.json, the real view's answers (test/support/nexus-smc-seed.mjs). Record with data on each
  * chart tab (15m and 1H volume shares; 4H mixed source; 1D no volume: the reason in words, never 0%), every chart empty,
  * mode off, the Intelligence views off, and a failed read.
  */
 const SMC_CHIPS = ["Structure", "EQH/EQL", "P/E/D", "OB &amp; Breakers", "FVG", "Sweeps"];
+/**
+ * P/E/D on every chart (owner 2026-12-02, "belum muncul premium & discount"): the chip on by default, the range location
+ * in the facts ("premium · 66%"). The bands themselves are canvas drawings (the browser check shows them; their model
+ * is test/nexus-amd-tf.test.mjs AMDTFUI-9).
+ */
+const PED_ON = '<button type="button" aria-pressed="true" class="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] transition border-cyan-400/50 bg-cyan-400/10 text-fg"><span>P/E/D</span><span class="mono text-muted">1</span></button>';
+const pedFact = (tf: string) => { const r = (smcRecord as any).charts[tf].reading; return `${r.range_location} · ${Math.round(r.pct_in_range * 100)}%`; };
+const PED_VIEWS: Entry[] = (["5", "15", "60", "240", "D"] as const).map((tf) => ({
+  name: `StructurePed${tf}`, View: ({ d }: { d: any }) => <StructureView d={d} tf0={tf} />, fixture: smcRecord, shows: [PED_ON, "Range location", pedFact(tf)]
+}));
 const SMC_VIEWS: Entry[] = [
   { name: "StructureRecord15", View: ({ d }) => <StructureView d={d} />, fixture: smcRecord,
     shows: ["Market structure", "SMC_STRUCTURE_MODE · record", "Read-only · never read by the Decision Engine or Omega", "feed scale · OANDA:XAUUSD", "Structure chart · 15m", "Detail · 15m", "Swing trend", "Order block", "% vol", ...SMC_CHIPS],
     hides: [">0% vol", "mixed source", "no volume"] },
+  { name: "StructureRecord5m", View: ({ d }) => <StructureView d={d} tf0="5" />, fixture: smcRecord, shows: ["Structure chart · 5m", "Detail · 5m", "% vol", 'data-tf="5" class="mono rounded-md border px-2.5 py-1 text-[11px] transition border-cyan-400/50'] },
+  ...PED_VIEWS,
   { name: "StructureRecord1H", View: ({ d }) => <StructureView d={d} tf0="60" />, fixture: smcRecord, shows: ["Structure chart · 1H", "% vol", "Breaker"], hides: [">0% vol"] },
   { name: "StructureRecord4HMixed", View: ({ d }) => <StructureView d={d} tf0="240" />, fixture: smcRecord, shows: ["Structure chart · 4H", "mixed source"], hides: ["% vol"] },
   { name: "StructureRecord1DNoVolume", View: ({ d }) => <StructureView d={d} tf0="D" />, fixture: smcRecord, shows: ["Structure chart · 1D", "no volume"], hides: ["% vol"] },
@@ -1200,7 +1246,8 @@ export const VIEWS: Entry[] = [
   ...VAL1_VIEWS,
   ...VAL1B_VIEWS,
   ...AMD_INPUTS_VIEWS,
-  ...SMC_VIEWS
+  ...SMC_VIEWS,
+  ...AMD_TF_VIEWS
 ];
 
 /**

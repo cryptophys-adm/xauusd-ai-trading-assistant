@@ -143,6 +143,13 @@ export const FEATURE_SWITCHES = Object.freeze([
     values: ["on", "off"], default_value: "on", config_value: "on", read: onUnlessOff
   }),
   entry({
+    // Owner 2026-12-02, relayed by the orchestrator: "nyalakan harmonic pattern mode". The rule is harmonicPatternsMode's
+    // (src/harmonic-patterns.mjs), written here so this pure registry loads no detector; test HPM-2 pins the two equal.
+    key: "HARMONIC_PATTERNS_MODE", label: "Harmonic patterns", group: "plans",
+    description: "xauusd#710: the XABCD harmonic patterns (Gartley, Bat, Butterfly, Crab, Deep Crab, Cypher, Shark) on the feed's closed bars, display only: record and on serve the read-only /api/harmonics view (the Harmonics page) and the harmonic_patterns section of /api/chart-patterns (the Chart patterns overlay); off computes nothing. Never read by the Decision Engine or Omega.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "on", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
+  }),
+  entry({
     key: "GRID_ADAPT_MODE", label: "Grid adaptation", group: "plans",
     description: "The grid's automatic entry and stop per strategy and regime, chosen once a UTC day; off keeps every plan's own entry and stop.",
     values: ["live", "off"], default_value: "off", config_value: "live", read: (raw) => (s(raw) === "live" ? "live" : "off")

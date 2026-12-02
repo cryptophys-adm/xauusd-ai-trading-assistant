@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   AMD_STRUCTURE_STUDY, runStructureStudy, smokeInput, freshAgainst, earlyEntrySignals, decisionSignals, evaluateSignals, renderMarkdown,
-  pedLookup, locate, locationAgrees, locationOpposes, amdActiveDir, htfTag, pboOf, PROMOTE_BAR, PROMOTE_MIN_OOS_EVENTS
+  pedLookup, locate, locationAgrees, locationOpposes, amdActiveDir, htfTag, pboOf, completeSplits, PROMOTE_BAR, PROMOTE_MIN_OOS_EVENTS
 } from "../scripts/studies/amd/amd-structure-replay.mjs";
 import { replayAmdStructure, htfBiasLookup } from "../scripts/studies/amd/amd-replay.mjs";
 import { priceKeysIn, assertPriceFree, priceFreeTrades } from "../scripts/quant-replay-cli.mjs";
@@ -185,4 +185,37 @@ test("Rule D (5m confirmation) and rule E: present, price-free, 5m point-in-time
   const { m5Raw, ...rest } = smokeInput();
   const plain = await runStructureStudy({ ...rest, synthetic: true, dataSource: "synthetic_smoke", python: "/nonexistent/python" });
   assert.equal(plain.report.confirm_5m, null);
+});
+
+test("AMD structure study: a rule's own limit expires after its window, even when the next bar touches it (Codex review of #786)", () => {
+  const t0 = Date.parse("2026-12-01T00:00:00.000Z");
+  const bars = Array.from({ length: 8 }, (_, i) => ({
+    open_time: new Date(t0 + i * 900_000).toISOString(), close_time: new Date(t0 + (i + 1) * 900_000).toISOString(),
+    open: 101, high: 101.5, low: i === 2 ? 99.8 : 100.5, close: 101
+  }));
+  const now = Date.parse(bars.at(-1).close_time);
+  // The limit at 100 is first reached by bar 2; the window is 2 bars (bars 0 and 1).
+  const sig = (kind) => ({ kind, side: "BUY", entry: 100, stop: 98, tp1: 104, opened_ms: t0, fillWindowMs: 2 * 900_000 });
+  const early = evaluateSignals([sig("early")], bars, now);
+  assert.equal(early.outcomes[0].res.status, "cancelled");
+  assert.equal(early.outcomes[0].res.exit_reason, "unfilled", "a rule's entry touched after its window does not fill");
+  const dec = evaluateSignals([sig("decision")], bars, now);
+  assert.ok(dec.outcomes[0].res.filled_at, "an engine decision keeps the Signal Ledger's own rule");
+});
+
+test("AMD x SMC: a fold without trades has no score, and PBO is unavailable rather than fed a fabricated 0 (Codex review of #786)", () => {
+  const split = completeSplits({ is_scores_per_split: [[0.5, null], [0.4, 0.2]], oos_scores_per_split: [[0.1, 0.3], [-0.2, 0.3]] });
+  assert.equal(split.splits_total, 2);
+  assert.equal(split.splits_dropped, 1, "the split where one config has no IS trades is dropped");
+  assert.deepEqual(split.is_scores_per_split, [[0.4, 0.2]]);
+  assert.equal(pboOf(split), 1, "the remaining split: the IS-best config is below the OOS median");
+  const none = completeSplits({ is_scores_per_split: [[null, 1]], oos_scores_per_split: [[0, 1]] });
+  assert.equal(pboOf(none), null, "no complete split: PBO n/a");
+  assert.equal(pboOf({ is_scores_per_split: [[null, 1]], oos_scores_per_split: [[0, 1]] }), null, "a null score never counts as 0");
+});
+
+test("AMDS-PIN the study's SMC profile is pinned by value (SMC_V1: internalK 2, swingK 5, band 0.05, 160 bars)", async () => {
+  const { STUDY_SMC, STUDY_SMC_BARS } = await import("../scripts/studies/amd/amd-structure-replay.mjs");
+  assert.deepEqual([STUDY_SMC.internalK, STUDY_SMC.swingK, STUDY_SMC.pedBand, STUDY_SMC_BARS], [2, 5, 0.05, 160]);
+  assert.ok(Object.isFrozen(STUDY_SMC));
 });
