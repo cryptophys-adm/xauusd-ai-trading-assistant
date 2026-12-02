@@ -295,7 +295,7 @@ test("GT8 reads: GET only, from GATING_READS (the view and FS1's viewer gate); t
   assert.match(failed, /owner_only: viewer\.can_control is false\. Nothing changed\./);
 });
 
-test("GT9 the page as approved: tones (pass cyan, fail red, green only for bullish), freshness, the quorum's threshold, OR path and mismatch chip", { skip: NO_UI_DEPS }, async () => {
+test("GT9 the page as approved: tones (pass cyan, fail red, green only for bullish), freshness, the quorum's threshold and OR path; no mismatch chip since PR 802", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
   const html = await page(MIXED, { canControl: true });
   assert.match(html, /fresh · 7m/);
@@ -312,11 +312,10 @@ test("GT9 the page as approved: tones (pass cyan, fail red, green only for bulli
   const panel = await page(MIXED, { initial: { sel: "quorum" } });
   assert.match(panel, /share_needed_above/);
   assert.match(panel, /scoreDir ≥ LEAN and share &gt; opposing/);
-  // The known mismatch: one constant until PR 802 merges (the council's evidence still states QUORUM_MIN).
-  assert.equal(u.QUORUM_PROMPT_MISMATCH, true);
-  assert.match(read("src/decision-engine.mjs"), /share_needed_above: QUORUM_MIN, weighted_lean/, "PR 802 not merged yet: when it is, set QUORUM_PROMPT_MISMATCH to false and drop this line");
-  assert.match(html, /known mismatch/);
-  assert.equal((src("lib/gating.ts").match(/export const QUORUM_PROMPT_MISMATCH = true;/g) ?? []).length, 1);
+  // The known mismatch is gone: PR 802 merged (the council's evidence states the mode's quorum_min), so the chip is off.
+  assert.equal(u.QUORUM_PROMPT_MISMATCH, false);
+  assert.doesNotMatch(html + panel, /known mismatch/);
+  assert.equal((src("lib/gating.ts").match(/export const QUORUM_PROMPT_MISMATCH = false;/g) ?? []).length, 1);
   // The ev warning stays on ZONE_AHEAD_MODE; the era warning on the two Omega settings.
   assert.match(await page(MIXED, { initial: { sel: "zone_ahead" } }), /Not an era switch\..*restarts the mode evidence/s);
   assert.match(await page(MIXED, { initial: { sel: "omega" } }), /Changing this starts a new parity era\./);

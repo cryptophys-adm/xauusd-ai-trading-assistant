@@ -67,7 +67,6 @@
       "cap": 0.95
     },
     "quorum_lean_band": 0.15,
-    "council_prompt_quorum": 0.5,
     "tp1_min_r": 1,
     "zone_ahead_need": {
       "r": 1,

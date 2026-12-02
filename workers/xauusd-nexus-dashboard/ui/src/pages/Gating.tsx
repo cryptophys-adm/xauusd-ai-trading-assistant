@@ -133,9 +133,8 @@ function GuardCard({ def, g, mode, unread, inList, box, selected, onSelect }: Ca
   );
 }
 
-function QuorumMismatchChip({ g }: { g: any }) {
-  const p = obj(g?.thresholds)?.council_prompt_quorum;
-  return <Chip tone="late" className={SMALL_CHIP} title={`Known mismatch: the council's prompt states a fixed quorum of ${num(p) ? p : 0.5} (QUORUM_MIN) while this guardrail asks the mode's quorum_min. PR 802 fixes it.`}><AlertTriangle className="h-3 w-3" aria-hidden="true" />known mismatch</Chip>;
+function QuorumMismatchChip(_: { g: any }) {
+  return <Chip tone="late" className={SMALL_CHIP} title={`Known mismatch: the council's prompt states a fixed quorum of 0.5 (QUORUM_MIN) while this guardrail asks the mode's quorum_min. PR 802 fixes it.`}><AlertTriangle className="h-3 w-3" aria-hidden="true" />known mismatch</Chip>;
 }
 
 function VetoList({ inList }: { inList?: boolean }) {
@@ -440,7 +439,7 @@ function QuorumExtra({ g }: { g: any }) {
       <div>▲ <span className="mono text-bull">{pct(q?.long_share)}</span> · ▼ <span className="mono text-bear">{pct(q?.short_share)}</span> · neutral <span className="mono text-neutral">{pct(q?.neutral_share)}</span> · score <span className="mono text-fg">{signedText(num(q?.score) ? q?.score : null)}</span></div>
       <div>quorum_min <span className="mono text-fg">{num(q?.quorum_min) ? q?.quorum_min : "—"}</span> · or lean ≥ <span className="mono text-fg">{num(q?.lean) ? q?.lean : "—"}</span> with the side's share above the other's</div>
       <div className="flex flex-wrap items-center gap-1.5">share_needed_above <span className="mono text-fg">{num(q?.share_needed_above) ? q?.share_needed_above : "—"}</span><Hint text="quorumOf's analytics value (a surcharge for friction and volatility): the guardrail does not read it." /></div>
-      {QUORUM_PROMPT_MISMATCH ? <div className="flex flex-wrap items-center gap-1.5"><QuorumMismatchChip g={g} /><span>the council's prompt states {num(obj(g?.thresholds)?.council_prompt_quorum) ? obj(g?.thresholds)?.council_prompt_quorum : 0.5}; PR 802 fixes it</span></div> : null}
+      {QUORUM_PROMPT_MISMATCH ? <div className="flex flex-wrap items-center gap-1.5"><QuorumMismatchChip g={g} /><span>the council's prompt states 0.5; PR 802 fixes it</span></div> : null}
     </div>
   );
 }

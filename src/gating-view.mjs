@@ -23,7 +23,7 @@
 // "price hidden"). Never read by the Decision Engine or Omega.
 
 import {
-  MODE_THRESHOLDS, MIN_CONFIDENCE, LEAN, QUORUM_MIN, DECISION_LATEST_KEY, tradingMode, modeThresholds, minConfidenceOf, marketOpenAt,
+  MODE_THRESHOLDS, MIN_CONFIDENCE, LEAN, DECISION_LATEST_KEY, tradingMode, modeThresholds, minConfidenceOf, marketOpenAt,
   squeezeGuardEnabled, councilSkipBlockedEnabled, decisionWeightedEnabled, decisionEngineEnabled, liquidityWitnessEnabled
 } from "./decision-engine.mjs";
 import { KNOB_REGISTRY, readKnobOverrides } from "./council-knobs.mjs";
@@ -212,7 +212,7 @@ export function thresholdPart(env, { mode, knobs = {} } = {}) {
   return {
     mode_in_force: mode, modes, code,
     min_confidence: { value: minConfidenceOf({ ...env, COUNCIL_KNOBS: knobs }), code: MIN_CONFIDENCE, cap: 0.95 },
-    quorum_lean_band: LEAN, council_prompt_quorum: QUORUM_MIN, tp1_min_r: TP1_MIN_R,
+    quorum_lean_band: LEAN, tp1_min_r: TP1_MIN_R,
     zone_ahead_need: { r: ZONE_NEED.risk, atr: ZONE_NEED.atr },
     room_atr_bounds: [SQUEEZE_RULE.min_atr, SQUEEZE_RULE.max_atr],
     cell_gate: { min_setups: CELL_GATE.min_setups, min_mean_r: CELL_GATE.min_mean_r, agents: [...RANGE_GATED_AGENTS] },

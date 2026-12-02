@@ -1041,11 +1041,11 @@ const gatingPanel = (initial: any, canControl = true, body: any = GM) => ({ d }:
 const GATING_PRICES = ["3990", "3997", "4004", "4010", "4000.00", "7.00 apart"];
 const GATING_VIEWS: Entry[] = [
   { name: "GatingMixed", View: ({ d }) => <GatingView d={d} canControl />, fixture: gatingMixed,
-    shows: ["Execution › Gating", "Gating", "fresh · 7m", "owner", "08:45 UTC · 15:45 GMT+7", "Thresholds for", "in force", "Pipeline", "WAIT", "BUY held back: room", "known mismatch",
+    shows: ["Execution › Gating", "Gating", "fresh · 7m", "owner", "08:45 UTC · 15:45 GMT+7", "Thresholds for", "in force", "Pipeline", "WAIT", "BUY held back: room",
       "Market open", "Rooms current", "Quorum", "No veto", "Key-level plan", "Reward", "Zone ahead", "Room between zones", "Room with lens B", "All guardrails", "Council", "Confidence", "Stance",
       "5m confirmation", "Entry trigger", "Grid adaptation", "Range mode", "Cell gate", "Arm gate", "Final result", "Omega and the EA", "Kill and pause", "Event blackout",
       "Liquidity (lens B)", "council only", "not counted", "side NONE", "— (a WAIT has none)", "FS1 · owner", "Omega settings · owner", "council knob", "auto-tuned", "config"],
-    hides: [...GATING_PRICES, "provisional"], missing: [gatingOff] },
+    hides: [...GATING_PRICES, "provisional", "known mismatch"], missing: [gatingOff] },
   { name: "GatingPass", View: ({ d }) => <GatingView d={d} canControl />, fixture: gatingPass, shows: ["▲ BUY", "allowed", "side BUY", "a limit entry needs no trigger", "not range mode", "passed (the arm set is not stored with the decision)", "zone_pullback · limit", "BUY signal"], hides: GATING_PRICES },
   { name: "GatingNoPlan", View: ({ d }) => <GatingView d={d} canControl />, fixture: gatingNoPlan, shows: ["no stored signal state for this decision", "side —", "Event blackout", "not evaluated"], hides: [...GATING_PRICES, "side BUY"] },
   { name: "GatingTrigger", View: ({ d }) => <GatingView d={d} />, fixture: gatingTrigger, shows: ["waiting for a verified 5m (or 15m) Prophet buy confirmation", "not reached: entry_trigger held the signal", "viewer · read only", "side NONE"], hides: GATING_PRICES },
@@ -1055,7 +1055,7 @@ const GATING_VIEWS: Entry[] = [
   { name: "GatingUnread500", View: ({ d }) => <GatingView d={null} unread poll={gatingPoll(`/api/gating 500 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: gatingError, shows: ["/api/gating 500 gating_unavailable"] },
   { name: "GatingLoading", View: () => <GatingLoading />, fixture: {}, shows: ["Gating", "animate-pulse"] },
   { name: "GatingPanelConstant", View: gatingPanel({ sel: "reward" }), fixture: { sel: "reward" }, shows: ["Thresholds per mode", "nearest key level, no minimum", "≥ 1.5R", "≥ 2R", "council knob (proposal → shadow)", "config: changes via PR", "decision-engine.mjs · guardrailsFor · MODE_THRESHOLDS", "Latest decision"] },
-  { name: "GatingPanelQuorum", View: gatingPanel({ sel: "quorum" }), fixture: { sel: "quorum" }, shows: ["share_needed_above", "PR 802", "or lean ≥", "&gt; 45% · or lean ≥ 0.10", "&gt; 60% · or lean ≥ 0.20"] },
+  { name: "GatingPanelQuorum", View: gatingPanel({ sel: "quorum" }), fixture: { sel: "quorum" }, shows: ["share_needed_above", "or lean ≥", "&gt; 45% · or lean ≥ 0.10", "&gt; 60% · or lean ≥ 0.20"] },
   { name: "GatingPanelOwnerConfirm", View: gatingPanel({ sel: "zone_ahead", pending: { kind: "fs1", key: "ZONE_AHEAD_MODE", value: "all" } }), fixture: { sel: "zone_ahead" },
     shows: ["Set zone-ahead check to all?", "ZONE_AHEAD_MODE: trend → all", "Confirm change", "Not an era switch.", "restarts the mode evidence", "Restarts mode evidence.", "all also blocks a with-trend", "role=\"radio\"", "writes POST /omega/api/feature-switches"], hides: ["Type the key to confirm"] },
   { name: "GatingPanelViewer", View: gatingPanel({ sel: "zone_ahead" }, false), fixture: { sel: "zone_ahead" }, shows: ["viewer · read only", "Owner only", "ZONE_AHEAD_MODE", "ZONE_PRIORITY", "Not an era switch."], hides: ["Confirm change", "role=\"radio\"", "Save<"] },

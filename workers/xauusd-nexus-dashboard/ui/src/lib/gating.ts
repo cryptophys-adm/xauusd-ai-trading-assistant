@@ -11,10 +11,10 @@ import type { Tone } from "./tokens";
 
 /**
  * The council prompt states a fixed share_needed_above of 0.5 (src/decision-engine.mjs QUORUM_MIN, the council's
- * evidence) while the quorum guardrail asks the mode's quorum_min: a known mismatch, fixed by PR 802 (open). When it
- * merges, set this to false: the quorum node's warning chip goes, nothing else changes.
+ * evidence) while the quorum guardrail asked the mode's quorum_min: a known mismatch, fixed by PR 802 (merged: the evidence
+ * now states the mode's quorum_min and lean). Off: the quorum node's warning chip is gone.
  */
-export const QUORUM_PROMPT_MISMATCH = true;
+export const QUORUM_PROMPT_MISMATCH = false;
 
 // ---------------------------------------------------------------- stages and nodes
 
@@ -233,7 +233,7 @@ export const NODES: NodeDef[] = [
     settings: (g) => [{ k: "Omega control", v: str(obj(g?.execution)?.control_mode) ?? "—", control: { kind: "control" } }, { k: "EA_SIGNALS_ENABLED", v: cfg(g, "EA_SIGNALS_ENABLED"), where: "config" }] },
   { id: "flag_blackout", stage: "result", title: "Event blackout", code: "blackout", rule: "No entry from before to after a high-impact USD event.",
     full: "The economic calendar's gated events; blackout is true while now is inside the window around an event. BLACKOUT_MINUTES sets both sides. A flag the EA honours; on the decision side the same event is only a caution. This page reads it from Omega's stored planner notes (it notes a blackout when it plans a side), never computes it.",
-    source: "ea-signal.mjs · blackoutWindow · eaSignal",
+    source: "omega-broker.mjs · the planner record (omega_events plan) · ea-signal.mjs blackoutWindow",
     settings: (g) => [{ k: "BLACKOUT_BEFORE_MINUTES", v: cfg(g, "BLACKOUT_BEFORE_MINUTES"), where: "config" }, { k: "BLACKOUT_AFTER_MINUTES", v: cfg(g, "BLACKOUT_AFTER_MINUTES"), where: "config" }] }
 ];
 export const NODE_BY_ID: Record<string, NodeDef> = Object.fromEntries(NODES.map((n) => [n.id, n]));
