@@ -244,7 +244,8 @@ test("SP-10 order block volume (owner 2026-12-02): the split label, the distribu
   assert.match(prim, /ctx\.fillText\("Vol share", x0 \+ 5, 11\);/);
   assert.match(src("lib/lines-primitive.ts"), /this\.owner\.rightInset > 0 && W >= OB_COLUMN_MIN_WIDTH \? W - this\.owner\.rightInset : W/, "the line labels keep clear of the column");
   assert.match(src("components/IntelChart.tsx"), /linesPrim\.current\.rightInset = gutterPx;/);
-  assert.match(src("components/IntelChart.tsx"), /setVisibleLogicalRange\(\{ from: Math\.max\(0, bars\.length - n\), to: bars\.length \+ 1 \}\)/, "the opening view is not changed here (PR #800's lines)");
+  // The opening view is PR 800's (the newest bar at 61.8%, test/nexus-chart-anchor.test.mjs), not changed here.
+  assert.match(src("components/IntelChart.tsx"), /const r = anchoredRange\(bars\.length, visibleRef\.current\(w\) \* LAST_BAR_ANCHOR, w\);/, "the opening view is PR 800's");
   assert.match(src("pages/Structure.tsx"), /gutterPx=\{layers\.includes\("ob"\) \? gutter : 0\}/);
   assert.match(src("pages/Structure.tsx"), /<PartialMark show=\{layers\.includes\("ob"\) && gutter > 0 && obVolPartial\(ch\)\} \/>/, "the mark goes with the column");
 });
