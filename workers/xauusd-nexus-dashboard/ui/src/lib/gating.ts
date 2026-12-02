@@ -167,7 +167,7 @@ export const NODES: NodeDef[] = [
     source: "smc-zone-ahead.mjs · smcZoneAhead", threshold: (g) => { const n = obj(obj(g?.thresholds)?.zone_ahead_need); return `strong OB, room ≥ max(${num(n?.r) ? n?.r : 1}R, ${num(n?.atr) ? n?.atr : 0.75} ATR 1H)`; },
     settings: (g) => [{ k: "SMC_ZONE_AHEAD_MODE", v: swValue(g, "SMC_ZONE_AHEAD_MODE"), control: { kind: "fs1", key: "SMC_ZONE_AHEAD_MODE" } }] },
   { id: "room", stage: "guardrails", title: "Room between zones", code: "room", rule: "Price is not squeezed between the nearest key zones.",
-    full: "The nearest candidate key zones below and above price must be at least the mode's room apart, in 1H average ranges (learned per mode within 0.5 to 1.5, src/room-tuning.mjs). RM1b waiver: when room is the side's only failing check, a 15m close beyond the facing edge of a corridor recorded in the last hour, with the trend, passes it. SQUEEZE_GUARD (config) removes the check.",
+    full: "The nearest candidate key zones below and above price must be at least the mode's room apart, in 1H average ranges (learned per mode within 0.5 to 1.5, src/room-tuning.mjs). RM1b waiver: when room is the side's only failing check, a 15m close beyond the facing edge of a corridor recorded in the last hour, with the trend, passes it. SQUEEZE_GUARD off removes the check (an FS1 emergency stop: the owner types the key).",
     source: "decision-engine.mjs · guardrailsFor · squeezeOf",
     threshold: (g) => { const a = obj(g?.decision)?.room_atr; return num(a) ? `≥ ${a} ATR (1H) apart` : "≥ the learned room (ATR 1H)"; },
     settings: (g) => [
@@ -243,7 +243,7 @@ export const NODES: NodeDef[] = [
     source: "htf-cells.mjs · applyRangeMode",
     settings: (g) => [{ k: "trading mode", v: inForce(g), control: { kind: "trading_mode" } }, { k: "range strategies", v: arr(obj(obj(g?.thresholds)?.cell_gate)?.agents).join(", ") || "—", where: "config" }] },
   { id: "cell_gate", stage: "gates", title: "Cell gate", code: "RANGE_CELL_GATE", rule: "A range strategy trades only with the H4/D1 trend, in a cell whose record passes.",
-    full: "For the range strategies: awaiting_reason htf_against, htf_unknown, cell_collecting (under the cell bar's setups) or cell_below_bar (under its mean R); sweep_reversal's probation adds probation_unconfirmed and probation_reverted. RANGE_CELL_GATE off stops the gate (emergency only); it is not an FS1 row.",
+    full: "For the range strategies: awaiting_reason htf_against, htf_unknown, cell_collecting (under the cell bar's setups) or cell_below_bar (under its mean R); sweep_reversal's probation adds probation_unconfirmed and probation_reverted. RANGE_CELL_GATE off stops the gate (an FS1 emergency stop: the owner types the key).",
     source: "htf-cells.mjs · applyCellGate",
     settings: (g) => { const c = obj(obj(g?.thresholds)?.cell_gate); return [{ k: "RANGE_CELL_GATE", v: swValue(g, "RANGE_CELL_GATE"), control: { kind: "fs1", key: "RANGE_CELL_GATE" }, ev: sw(g, "RANGE_CELL_GATE")?.restarts_mode_evidence === true }, { k: "cell bar", v: num(c?.min_setups) && num(c?.min_mean_r) ? `${c?.min_setups} setups, +${fixed(c?.min_mean_r)}R` : "—", where: "config" }]; } },
   { id: "arm_gate", stage: "gates", title: "Arm gate", code: "strategy_disarmed", rule: "With 1 to 3 strategies armed, only an armed strategy's entry goes out.",
@@ -272,7 +272,7 @@ export const NODES: NodeDef[] = [
     source: "ea-signal.mjs · eaSignal · readControl",
     settings: (g) => [{ k: "Omega control", v: str(obj(g?.execution)?.control_mode) ?? "—", control: { kind: "control" } }, { k: "EA_SIGNALS_ENABLED", v: cfg(g, "EA_SIGNALS_ENABLED"), where: "config" }] },
   { id: "flag_blackout", stage: "result", title: "Event blackout", code: "blackout", rule: "No entry from before to after a high-impact USD event.",
-    full: "The economic calendar's gated events; blackout is true while now is inside the window around an event. BLACKOUT_MINUTES sets both sides. A flag the EA honours; on the decision side the same event is only a caution. This page reads it from Omega's stored planner notes (it notes a blackout when it plans a side), never computes it.",
+    full: "The economic calendar's gated events; blackout is true while now is inside the window around an event. BLACKOUT_BEFORE_MINUTES (30 to 240) and BLACKOUT_AFTER_MINUTES (0 to 90), in steps of 15, are FS1 rows; BLACKOUT_MINUTES, when set in the config, still sets both sides and wins. A flag the EA honours; on the decision side the same event is only a caution. This page reads it from Omega's stored planner notes (it notes a blackout when it plans a side), never computes it.",
     source: "omega-broker.mjs · the planner record (omega_events plan) · ea-signal.mjs blackoutWindow",
     settings: (g) => [{ k: "BLACKOUT_BEFORE_MINUTES", v: swValue(g, "BLACKOUT_BEFORE_MINUTES"), control: { kind: "fs1", key: "BLACKOUT_BEFORE_MINUTES" } }, { k: "BLACKOUT_AFTER_MINUTES", v: swValue(g, "BLACKOUT_AFTER_MINUTES"), control: { kind: "fs1", key: "BLACKOUT_AFTER_MINUTES" } }] },
 ];
