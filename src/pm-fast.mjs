@@ -45,7 +45,7 @@
 
 import { goldPausedAt } from "./market-hours.mjs";
 import { inRollover, liveSpreadSpike, LIQUIDITY_MODIFY_DEFER_MAX_MS, ensureLiquiditySchema } from "./liquidity-lens.mjs";
-import { gateText, stopInProfit, GATE_UNMEASURED } from "./profit-lock-gate.mjs";
+import { gateText, stopInProfit, GATE_UNMEASURED, positionCostPx } from "./profit-lock-gate.mjs";
 import { ensurePositionSchema } from "./position-actions.mjs";
 import { corpusSource } from "./corpus-oracle.mjs";
 import { readPmLinesLive, lineTag, PM_FAST_LINE_IDS } from "./pm-line-breaker.mjs";
@@ -159,7 +159,7 @@ function swing5m(bars, endMs, n, dir) {
  * Returns { status: "inert", code, why } (no evaluation, no record), { status: "none" } (no trigger), or a record:
  * { status: "act" | "held", action: "sl" | "tp" | "close" | "hold", rule, sl?, tp?, why, bar_ms, atr, atr_source, branch }.
  */
-export function fastProtect({ position: p, meta = null, bars = [], now, sym = {}, gate = undefined, spike = false, history = [], pmBar = false, atrSource = "broker_m1", off = null } = {}) {
+export function fastProtect({ position: p, meta = null, bars = [], now, sym = {}, gate = undefined, spike = false, history = [], pmBar = false, atrSource = "broker_m1", off = null, costPx = null } = {}) {
   if (p?.side !== "BUY" && p?.side !== "SELL") return { status: "inert", code: "no_position", why: "no position" };
   const mode = fastMode(meta?.mode), K = PM_FAST_1M[mode];
   const point = positive(sym.point) ? sym.point : 0.01, digits = Number.isInteger(sym.digits) ? sym.digits : 2;
@@ -210,7 +210,8 @@ export function fastProtect({ position: p, meta = null, bars = [], now, sym = {}
     if (held) return hold(PM_FAST_RULES.tp, "tp", `${fired}; held: ${held}`);
     const gateShut = gate !== undefined && gate?.open !== true;
     const lock = roundTo(open + K.lock_r * (price - open), digits);
-    const lockOk = dir * (lock - open) > lastSpread + point / 2 && better(lock) && room(lock);
+    // SL-D3: the lock clears the round-trip costs (`costPx`: spread + commission + slippage), not the spread alone.
+    const lockOk = dir * (lock - open) > Math.max(lastSpread, finite(costPx) && costPx > 0 ? costPx : 0) + point / 2 && better(lock) && room(lock);
     if (lockOk && !gateShut) return { status: "act", action: "sl", rule: PM_FAST_RULES.tp, branch: "tp", sl: lock, why: `${fired}: stop to ${lock} (protects ${K.lock_r} of the open profit)${gate ? `; at the profit-lock gate (${gateText(gate)})` : ""}`, ...base };
     // The target nearer: the favourable extreme of the recent bars since the fill, less the spread (it fills on a retest).
     const fromMs = positive(Number(p.opened_ms)) ? Math.ceil(Number(p.opened_ms) / M1) * M1 : -Infinity;
@@ -262,7 +263,7 @@ export const PM_FAST_RETRY_MS = 5_000;
  * (null while the gate is "legacy"); `spike` the spread-spike deferral holds modifications now. Writes each trigger's
  * record (pending for an action, noted for a held one) into position_actions. Never throws.
  */
-export async function runFastProtect(env, { executor, openIntents = null, gates = null, spike = false, now = Date.now(), zoneMgmt = false, lines = undefined } = {}) {
+export async function runFastProtect(env, { executor, openIntents = null, gates = null, spike = false, now = Date.now(), zoneMgmt = false, lines = undefined, settings = null } = {}) {
   const db = env?.DB;
   if (!db) return { status: "unavailable" };
   const positions = (Array.isArray(executor?.positions) ? executor.positions : []).filter((p) => Number(p?.ticket) > 0 && (p.side === "BUY" || p.side === "SELL") && typeof p.intent_id === "string" && (p.intent_id.startsWith("open:") || /^re:\d+:\d+(:\d+)?$/.test(p.intent_id)));
@@ -310,7 +311,7 @@ export async function runFastProtect(env, { executor, openIntents = null, gates 
       const history = zoneRows.length ? [...history0, ...zoneRows.filter((r) => Number(r.ticket) === Number(p.ticket)).map((r) => ({ bar_ms: zoneBarMs(Number(r.created_ms)), branch: "zone" }))] : history0;
       // SLG1: a position without gate facts reads as closed while the gate is on; "legacy" (gates null): no gate.
       const gate = gates == null ? undefined : gates[String(p.ticket)] ?? GATE_UNMEASURED;
-      const f = fastProtect({ position: p, meta, bars, now, sym: executor.symbol ?? {}, gate, spike, history, pmBar: pmTickets.has(Number(p.ticket)), atrSource: "broker_m1", ...(lineOff.length ? { off: lineOff } : {}) });
+      const f = fastProtect({ position: p, meta, bars, now, sym: executor.symbol ?? {}, gate, spike, history, pmBar: pmTickets.has(Number(p.ticket)), atrSource: "broker_m1", ...(lineOff.length ? { off: lineOff } : {}), costPx: positionCostPx(executor.symbol ?? {}, settings ?? {}, p) });
       if (f.status !== "act" && f.status !== "held") { out.push({ ticket: p.ticket, status: f.status, code: f.code ?? null }); continue; }
       const dir = p.side === "BUY" ? 1 : -1, price = dir > 0 ? Number(executor.symbol?.bid) : Number(executor.symbol?.ask);
       const pips = finite(price) && finite(Number(p.open_price)) ? Math.round((dir * (price - Number(p.open_price)) / 0.1) * 10) / 10 : null;

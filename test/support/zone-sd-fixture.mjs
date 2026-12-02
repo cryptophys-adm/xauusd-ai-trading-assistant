@@ -41,7 +41,7 @@ export function managementScenario({ oe, pm }, { signal, settings = {} } = {}) {
   const levels = pm.brokerLevels(signal, sdOn ? { sd: true } : {});
   for (const bid of [3918, 3921, 3934]) {
     const sym = { ...SYM, bid, ask: bid + 0.2 };
-    const f = pm.positionFacts({ position: LONG, sym, openIntent: { tp: 3926, entry: 3900, sl: 3890, strategy: "trend_pullback", mode: "intraday", r_dist: 10 }, levels, decision: PM_DECISION, ladder: true, signal });
+    const f = pm.positionFacts({ position: LONG, sym, openIntent: { tp: 3926, entry: 3900, sl: 3890, strategy: "trend_pullback", mode: "intraday", r_dist: 10 }, levels, decision: PM_DECISION, ladder: true, signal, settings: { ...oe.OMEGA_DEFAULTS, ...settings } });
     out.push(["pm", bid, f, pm.positionAction(f, { momentum: "holding", thesis: "intact" }), pm.positionCouncilMessages(f, { m5: signal, levels })]);
   }
   out.push(["levels", oe.brokerKeyLevels(signal), oe.brokerKeyLevels(signal, { typed: true }), levels]);

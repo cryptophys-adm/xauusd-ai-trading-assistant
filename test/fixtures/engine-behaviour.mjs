@@ -35,6 +35,8 @@
 //            supersede on only.
 // `limitSupersede` (SS1, 2026-11-23) sets limit_supersede on every input the same way: "off" gives the text of the
 // engine before SS1 byte for byte (RE1's 39c10287…; test/limit-supersede.test.mjs).
+// `beCosts` (SL-D3, 2026-12-02) sets be_commission_per_lot and be_slippage_points to 0 on every input the same way: "off"
+// gives the text of the engine before SL-D3 byte for byte (d0c07f02…, the round-trip costs at 0; test/break-even-costs.test.mjs).
 import { planIntents } from "../../src/omega-engine.mjs";
 import { replayOmega4, eraSwitches } from "../../src/ledger-omega4.mjs";
 import { handInputs, replayScenarios } from "./omega-market-path.mjs";
@@ -49,13 +51,15 @@ const atDefaults = (name, settings) => {
   const on = eraSwitches(settings);
   if (on.length) throw new Error(`${name}: a behaviour switch is on (${on.join(", ")}); the fingerprint is taken with every switch at its default`);
 };
-let changeOverride = null, fastOverride = null, reOverride = null, ssOverride = null;
+let changeOverride = null, fastOverride = null, reOverride = null, ssOverride = null, beOverride = null;
 const withGate = (settings, gate) => {
   const s = gate ? { ...settings, profit_lock_gate: gate } : settings;
   const c = changeOverride != null ? { ...s, change_thresholds: changeOverride } : s;
   const f = fastOverride != null ? { ...c, pm_fast_1m: fastOverride } : c;
   const r = reOverride != null ? { ...f, reentry_1m: reOverride } : f;
-  return ssOverride != null ? { ...r, limit_supersede: ssOverride } : r;
+  const ss = ssOverride != null ? { ...r, limit_supersede: ssOverride } : r;
+  // SL-D3: "off" sets both round-trip costs to 0 (the break-even before SL-D3 byte for byte).
+  return beOverride === "off" ? { ...ss, be_commission_per_lot: 0, be_slippage_points: 0 } : ss;
 };
 const replayLines = (group, scenarios, gate = null) => {
   const lines = [];
@@ -71,12 +75,13 @@ const replayLines = (group, scenarios, gate = null) => {
 };
 
 /** The text ENGINE_BEHAVIOUR_HASH is taken of (sha256Hex of it). */
-export function engineBehaviourSource({ profitLockGate = null, changeThresholds = null, pmFast = null, reentry = null, limitSupersede = null } = {}) {
+export function engineBehaviourSource({ profitLockGate = null, changeThresholds = null, pmFast = null, reentry = null, limitSupersede = null, beCosts = null } = {}) {
   changeOverride = changeThresholds == null ? null : changeThresholds === "" ? "off" : changeThresholds;
   fastOverride = pmFast == null ? null : pmFast;
   reOverride = reentry == null ? null : reentry;
   ssOverride = limitSupersede == null ? null : limitSupersede;
-  try { return behaviourText(profitLockGate); } finally { changeOverride = null; fastOverride = null; reOverride = null; ssOverride = null; }
+  beOverride = beCosts == null ? null : beCosts;
+  try { return behaviourText(profitLockGate); } finally { changeOverride = null; fastOverride = null; reOverride = null; ssOverride = null; beOverride = null; }
 }
 function behaviourText(profitLockGate) {
   const lines = [];
@@ -85,7 +90,7 @@ function behaviourText(profitLockGate) {
     lines.push(`market/hand/${name}=${JSON.stringify(planIntents({ ...input, settings: withGate(input.settings, profitLockGate) }))}`);
   }
   lines.push(...replayLines("market/replay", replayScenarios().filter((s) => !eraSwitches(s.opts.settings).length), profitLockGate));
-  const pm = pmOffOutputs({ ...(profitLockGate ? { profitLockGate } : {}), ...(changeOverride != null ? { changeThresholds: changeOverride } : {}) });
+  const pm = pmOffOutputs({ ...(profitLockGate ? { profitLockGate } : {}), ...(changeOverride != null ? { changeThresholds: changeOverride } : {}), ...(beOverride != null ? { beCosts: beOverride } : {}) });
   for (const part of ["facts", "actions", "messages", "schema", "cleaned", "intents", "plans"]) lines.push(`pm/${part}=${JSON.stringify(pm[part])}`);
   lines.push(...replayLines("v4", v4ReplayScenarios(), profitLockGate));
   for (const [ratio, tag] of [[3, "spike"], [1, "calm"]]) {
@@ -110,11 +115,12 @@ function behaviourText(profitLockGate) {
     lines.push(...replayLines("gate/retrace", [{ name: "retrace", opts: { ...base(), ...retraceCase() } }], profitLockGate));
   }
   // CH1 (2026-11-23): the change thresholds' own cases, only with them on (they are absent from the text before CH1).
-  if (changeOverride !== "off") lines.push(...changeLines(changeOverride ?? undefined));
+  const beZero = beOverride === "off" ? { be_commission_per_lot: 0, be_slippage_points: 0 } : null;
+  if (changeOverride !== "off") lines.push(...changeLines(changeOverride ?? undefined, beZero ? { settings: beZero } : {}));
   // PM-1M (2026-11-23): the 1m layer's own cases, only with it on (they are absent from the text before PM-1M).
   if (fastOverride !== "off") lines.push(...fastLines());
   // RE1 (2026-11-23): the re-entry's own cases, only with it on (they are absent from the text before RE1).
-  if (reOverride !== "off") lines.push(...reentryLines());
+  if (reOverride !== "off") lines.push(...reentryLines(beZero ? { settingsPatch: beZero } : {}));
   // SS1 (2026-11-23): the supersede's own cases, only with it on (they are absent from the text before SS1).
   if (ssOverride !== "off") lines.push(...supersedeLines());
   return lines.join("\n");

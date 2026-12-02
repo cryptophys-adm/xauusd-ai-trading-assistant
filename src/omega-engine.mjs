@@ -26,7 +26,7 @@ import { versionAtLeast, EXECUTOR_ENTRY_MIN_VERSION, effectiveLimits, PROFILES, 
 import { limitKnobs } from "./omega-limit-knobs.mjs";
 import { pmLoosenKnobs } from "./pm-loosen-knobs.mjs";
 import { signalLiquidityLevels, liveSpreadSpike, deferModifications } from "./liquidity-lens.mjs";
-import { profitLockGateOn, gateBreakEven, gateAtrM5, stopInProfit, gateText, GATE_UNMEASURED, PROFIT_LOCK_GATE_MODES } from "./profit-lock-gate.mjs";
+import { profitLockGateOn, gateBreakEven, gateAtrM5, stopInProfit, gateText, GATE_UNMEASURED, PROFIT_LOCK_GATE_MODES, positionCostPx, BE_COMMISSION_PER_LOT, BE_SLIPPAGE_POINTS } from "./profit-lock-gate.mjs";
 import { isFastId, PM_FAST_MODES } from "./pm-fast.mjs";
 import { reentryOn, isReentryId, REENTRY_MODES, REENTRY_RULE, REENTRY_1M } from "./reentry-1m.mjs";
 import { limitSupersedeOn, supersededOrders, orderSignalMs, LIMIT_SUPERSEDE_MODES, SUPERSEDE_REASON } from "./limit-supersede.mjs";
@@ -44,6 +44,12 @@ export const OMEGA_DEFAULTS = Object.freeze({
   max_signal_age_ms: 10 * 60_000,
   policy_auto: false,
   trailing_stop_r: 0,
+  // SL-D3 (owner 2026-12-02, xauusd#756: "break-even counts the commission and slippage"): a stop moved to break-even sits
+  // at the entry plus the round-trip costs (src/profit-lock-gate.mjs roundTripCostPx: the live spread + this commission,
+  // USD per standard 100-oz lot round trip ÷ 100 oz + this slippage in points per side, twice), never the raw entry. The owner's settings;
+  // both at 0 is the rollback to the break-even before SL-D3.
+  be_commission_per_lot: BE_COMMISSION_PER_LOT,
+  be_slippage_points: BE_SLIPPAGE_POINTS,
   // 5m execution (docs/RFC_OMEGA_5M_EXECUTION.md, owner 2026-11-12): a stop tightened to the broker's 5m
   // structure may raise the lot at most to this many times the lot at the plan's stop.
   tight_stop_max_lot_factor: 1.5,
@@ -189,6 +195,8 @@ export function settingsFrom(body, current = OMEGA_DEFAULTS, { ea_version = null
     ?? num("max_spread_points", 1, 1000)
     ?? num("max_signal_age_ms", 60_000, 60 * 60_000, { integer: true })
     ?? num("trailing_stop_r", 0, 5)
+    ?? num("be_commission_per_lot", 0, 50)
+    ?? num("be_slippage_points", 0, 200)
     ?? num("tight_stop_max_lot_factor", 1, 2)
     ?? num("partial_min_pct", 10, 50)
     ?? num("partial_max_pct", 25, 75)
@@ -609,7 +617,7 @@ export function powerBand(p) {
  * The typed plan's prices then go through the same room and forward-only checks; `sl_zone` / `tp_zone` mark a price
  * the typing changed (absent when it is today's). Without `zone` the result is today's, byte for byte.
  */
-export function keyLevelPlan({ position: p, sym, signal, levels, now = Date.now(), extend = true, lockPx = null, zone = null }) {
+export function keyLevelPlan({ position: p, sym, signal, levels, now = Date.now(), extend = true, lockPx = null, zone = null, costPx = null }) {
   const buy = p.side === "BUY", dir = buy ? 1 : -1;
   const open = Number(p.open_price ?? p.entry), curSl = Number(p.sl), curTp = Number(p.tp);
   const digits = Number.isInteger(sym.digits) ? sym.digits : 2;
@@ -633,9 +641,10 @@ export function keyLevelPlan({ position: p, sym, signal, levels, now = Date.now(
   // SL+: the key levels wholly beyond the entry that price has passed, nearest to price first.
   const passed = levels.filter((z) => (buy ? z.low > open && z.high < price - buffer : z.high < open && z.low > price + buffer)).sort((a, b) => (buy ? b.high - a.high : a.low - b.low));
   if (passed.length) {
-    // SLG1: with the profit-lock gate on, the lock floor is the gate's first lock (`lockPx`, break-even plus the spread
-    // plus 0.1 x ATR(M5)); SL+ goes further than it only after the gate.
-    const lock = finite(lockPx) ? lockPx : open + dir * Math.max(2 * spreadPx, buffer);
+    // SLG1: with the profit-lock gate on, the lock floor is the gate's first lock (`lockPx`, break-even after the
+    // round-trip costs plus 0.1 x ATR(M5)); SL+ goes further than it only after the gate.
+    // SL-D3: never nearer the entry than its round-trip costs (`costPx`, roundTripCostPx).
+    const lock = finite(lockPx) ? lockPx : open + dir * Math.max(2 * spreadPx, buffer, finite(costPx) && costPx > 0 ? costPx : 0);
     const swing = band === "weak" && positive(buy ? signal?.m5_swing_low : signal?.m5_swing_high) ? (buy ? signal.m5_swing_low - buffer : signal.m5_swing_high + buffer) : null;
     let sl = band === "strong" ? (passed[1] ? behind(passed[1]) : lock) : behind(passed[0]);
     if (swing != null && better(swing, sl)) sl = swing;
@@ -753,7 +762,7 @@ export function ladderStep(meta, S) {
   return { mode, step: r * (mode === "intraday" ? S.ladder_r_intraday : S.ladder_r_swing), unit: "R" };
 }
 
-export function ladderPlan({ position: p, sym, signal = null, levels = null, settings = OMEGA_DEFAULTS, partialsDone = 0, now = Date.now(), meta = null, candles = undefined, beLockPx = null }) {
+export function ladderPlan({ position: p, sym, signal = null, levels = null, settings = OMEGA_DEFAULTS, partialsDone = 0, now = Date.now(), meta = null, candles = undefined, beLockPx = null, costPx = null }) {
   const S = { ...OMEGA_DEFAULTS, ...pickSettings(settings ?? {}) };
   const buy = p.side === "BUY", dir = buy ? 1 : -1;
   const open = Number(p.open_price ?? p.entry), curSl = Number(p.sl), vol = Number(p.volume);
@@ -786,9 +795,10 @@ export function ladderPlan({ position: p, sym, signal = null, levels = null, set
   // step past the entry, break-even (TP0); one step past TPx, TPx.
   if (past >= 1) {
     const rung = past - 1;
-    // SLG1: with the profit-lock gate on, TP0 is the gate's first lock (`beLockPx`: break-even plus the spread plus
-    // 0.1 x ATR(M5)); the planner drops every ladder lock into profit while the gate is closed.
-    const target = roundTo(rung === 0 ? (finite(beLockPx) ? beLockPx : open + dir * buffer) : L[rung], digits);
+    // SLG1: with the profit-lock gate on, TP0 is the gate's first lock (`beLockPx`: break-even after the round-trip
+    // costs plus 0.1 x ATR(M5)); the planner drops every ladder lock into profit while the gate is closed.
+    // SL-D3: TP0 without the gate is never nearer the entry than its round-trip costs (`costPx`).
+    const target = roundTo(rung === 0 ? (finite(beLockPx) ? beLockPx : open + dir * Math.max(buffer, finite(costPx) && costPx > 0 ? costPx : 0)) : L[rung], digits);
     const better = !finite(curSl) || curSl <= 0 ? true : buy ? target > curSl + point : target < curSl - point;
     // The break-even lock is taken once: its buffer follows the spread and the M5 ATR, so a stop already past the entry
     // is not moved again by a few cents at TP0 (2026-11-19: three modifications in seven seconds).
@@ -858,7 +868,7 @@ export function withCommandedStop(p, stops = {}) {
  * SLG1 (owner 2026-11-23, src/profit-lock-gate.mjs): with `gates` (the planner passes them while profit_lock_gate is
  * "on"; { [ticket]: gate facts }, a ticket missing reads as closed) no stop moves to or beyond the entry (SL+, the
  * break-even, the 5m trail, the ladder's lock) until the position's gate is open; at the gate the first lock is
- * break-even plus the spread plus 0.1 x ATR(M5) (gateBreakEven), and each lock records the MFE it was made at (mfe_r,
+ * break-even after the round-trip costs plus 0.1 x ATR(M5) (gateBreakEven, SL-D3), and each lock records the MFE it was made at (mfe_r,
  * mfe_atr). Without `gates` (direct calls, profit_lock_gate "legacy"), no gate: today's locks.
  * Z3a (zone_mgmt not "off", docs/RFC_DEMAND_SUPPLY_ZONES.md §8): SL+ and the trailing TP read the key levels' demand and
  * supply words (keyLevelPlan's `zone`, the cap from `positionMeta`'s mode and r_dist); an intent whose price the typing
@@ -920,7 +930,10 @@ export function manageIntents({ positions = [], sym = {}, settings = OMEGA_DEFAU
     const gate = gates === undefined ? null : gates?.[String(p.ticket)] ?? GATE_UNMEASURED;
     const gatePoint = positive(sym.point) ? sym.point : Math.pow(10, -digits);
     const gateShut = (x) => gate != null && gate.open !== true && stopInProfit(x, open, buy ? 1 : -1, gatePoint);
-    const gateBe = gate ? gateBreakEven({ open, dir: buy ? 1 : -1, spread: (finite(sym.spread_points) ? sym.spread_points : 0) * gatePoint, atrM5: gateAtrM5(signal, sym), digits }) : null;
+    // SL-D3: the position's round-trip costs (spread + commission + slippage); every break-even below covers them.
+    const costPx = positionCostPx(sym, S, p);
+    const gateBe = gate ? gateBreakEven({ open, dir: buy ? 1 : -1, spread: (finite(sym.spread_points) ? sym.spread_points : 0) * gatePoint, atrM5: gateAtrM5(signal, sym), digits, costs: costPx }) : null;
+    const beNet = roundTo(open + (buy ? 1 : -1) * costPx, digits);
 
     // 5m management (docs/RFC_OMEGA_5M_EXECUTION.md, owner 2026-11-12), from the broker's last 5m bars:
     // a confirmation against the position closes it once it is 0.5R in profit (or already protected);
@@ -937,9 +950,9 @@ export function manageIntents({ positions = [], sym = {}, settings = OMEGA_DEFAU
       // Z3a: typed with the position's giveback cap (its mode and R at entry), unless a fast action is in the window.
       const zone = zoneLevels && !fastRecent(p.ticket) ? { cap: zoneGiveback(positionMeta?.[p.intent_id] ?? null) } : null;
       const planOf = (f) => {
-        const k0 = keyLevelPlan({ position: p, sym, signal, levels: f(zone ? zoneLevels : levels), now, extend: extendOf(p), ...(gate ? { lockPx: gateBe } : {}), ...(zone ? { zone } : {}) });
+        const k0 = keyLevelPlan({ position: p, sym, signal, levels: f(zone ? zoneLevels : levels), now, extend: extendOf(p), ...(gate ? { lockPx: gateBe } : {}), ...(zone ? { zone } : {}), costPx });
         return boxLevels
-          ? sdKeyPlan(k0, keyLevelPlan({ position: p, sym, signal, levels: f(zone && typedSdLv ? typedSdLv : boxLevels), now, extend: extendOf(p), ...(gate ? { lockPx: gateBe } : {}), ...(zone && typedSdLv ? { zone } : {}) }), { buy, point: positive(sym.point) ? sym.point : Math.pow(10, -digits) })
+          ? sdKeyPlan(k0, keyLevelPlan({ position: p, sym, signal, levels: f(zone && typedSdLv ? typedSdLv : boxLevels), now, extend: extendOf(p), ...(gate ? { lockPx: gateBe } : {}), ...(zone && typedSdLv ? { zone } : {}), costPx }), { buy, point: positive(sym.point) ? sym.point : Math.pow(10, -digits) })
           : k0;
       };
       const k = planOf((lv) => lv);
@@ -964,8 +977,9 @@ export function manageIntents({ positions = [], sym = {}, settings = OMEGA_DEFAU
         out.push({ id: `ms:${p.ticket}:be`, kind: "modify_sl", ticket: p.ticket, sl: gateBe, tp: Number.isFinite(curTp) ? curTp : null, reason: "break_even" });
         movedSl = true;
       }
-    } else if (!movedSl && S.trailing_stop_r > 0 && !atBreakEven && risk > 0 && r >= S.trailing_stop_r && !held(roundTo(open, digits))) {
-      out.push({ id: `ms:${p.ticket}:be`, kind: "modify_sl", ticket: p.ticket, sl: roundTo(open, digits), tp: Number.isFinite(curTp) ? curTp : null, reason: "break_even" });
+    } else if (!movedSl && S.trailing_stop_r > 0 && !atBreakEven && risk > 0 && r >= S.trailing_stop_r && !held(beNet) && (costPx > 0 ? (buy ? beNet < sym.bid : beNet > sym.ask) : true)) {
+      // SL-D3: break-even is the entry plus the round-trip costs (`beNet`), never the raw entry.
+      out.push({ id: `ms:${p.ticket}:be`, kind: "modify_sl", ticket: p.ticket, sl: beNet, tp: Number.isFinite(curTp) ? curTp : null, reason: "break_even" });
       movedSl = true;
     }
     if (!levels && !movedSl && m5 && finite(m5.m5_atr) && (protectedPos || r >= 1)) {
@@ -988,10 +1002,10 @@ export function manageIntents({ positions = [], sym = {}, settings = OMEGA_DEFAU
     // The TP ladder: the SL lock and the progressive partials (ladderPlan). It replaces the single scale-out below.
     if (S.tp_ladder) {
       const partialsDone = [...recent].filter((rid) => String(rid).startsWith(`pl:${p.ticket}:`)).length;
-      const lad0 = ladderPlan({ position: p, sym, signal, levels, settings: S, partialsDone, now, meta: positionMeta?.[p.intent_id] ?? null, candles, ...(gate ? { beLockPx: gateBe } : {}) });
+      const lad0 = ladderPlan({ position: p, sym, signal, levels, settings: S, partialsDone, now, meta: positionMeta?.[p.intent_id] ?? null, candles, ...(gate ? { beLockPx: gateBe } : {}), costPx });
       // Z6: the box levels add a lock only where it is tighter than today's; the partials stay today's.
       const lad = boxLevels
-        ? sdLadderPlan(lad0, ladderPlan({ position: p, sym, signal, levels: sdLadderLevels(boxLevels, p.side), settings: S, partialsDone, now, meta: positionMeta?.[p.intent_id] ?? null, candles, ...(gate ? { beLockPx: gateBe } : {}) }), { buy, point: positive(sym.point) ? sym.point : Math.pow(10, -digits) })
+        ? sdLadderPlan(lad0, ladderPlan({ position: p, sym, signal, levels: sdLadderLevels(boxLevels, p.side), settings: S, partialsDone, now, meta: positionMeta?.[p.intent_id] ?? null, candles, ...(gate ? { beLockPx: gateBe } : {}), costPx }), { buy, point: positive(sym.point) ? sym.point : Math.pow(10, -digits) })
         : lad0;
       if (lad.sl != null && held(lad.sl)) lad.sl = null;
       if (lad.sl != null && gateShut(lad.sl)) lad.sl = null;
