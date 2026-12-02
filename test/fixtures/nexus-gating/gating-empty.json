@@ -597,6 +597,29 @@
       "emergency_stop": false,
       "read_only": false,
       "write": "feature-switch"
+    },
+    {
+      "key": "ORB_REGIME_ROUTER_MODE",
+      "label": "ORB regime router (RFC2c)",
+      "description": "The session's regime from the opening range's width in ATR(1H) and the 1H regime: compression_trend (narrower than 1.2 ATR and trending), rotation (wider than 2.0 ATR, or a ranging 1H), defensive (the 1H and 15m both chaotic), else neutral. on turns a market entry into a limit at the same prices in rotation and defensive sessions (Omega rests it at the zone's edge); the 0.5x defensive risk is recorded only. record stores the regime and what on would do; off computes nothing.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "default",
+      "config_value": null,
+      "default_value": "record",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
     }
   ],
   "config": {

@@ -2,6 +2,7 @@
 // owner control surface for every feature switch. The registry (src/feature-switches.mjs), the override store and its env
 // copy, the GET payload and the owner's POST (src/feature-switch-store.mjs), SV1b's single store (src/agent-veto.mjs), the
 // Omega settings rows through the settings page's own write path, the Omega Worker's routes and the AI Worker's wiring.
+import { orbRegimeRouterMode } from "../src/orb-regime-router.mjs";
 import { slLiquidityBufferMode, limitFirstDisciplineMode, scalpHorizonWeightsMode } from "../src/execution-gating.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -187,6 +188,7 @@ const ACCESSOR = {
   SL_LIQUIDITY_BUFFER_MODE: (env) => slLiquidityBufferMode(env),
   LIMIT_FIRST_DISCIPLINE_MODE: (env) => limitFirstDisciplineMode(env),
   SCALP_HORIZON_WEIGHTS_MODE: (env) => scalpHorizonWeightsMode(env),
+  ORB_REGIME_ROUTER_MODE: (env) => orbRegimeRouterMode(env),
   HARMONIC_PATTERNS_MODE: (env) => harmonicPatternsMode(env),
   HARMONIC_PRZ_LEVEL_MODE: (env) => harmonicPrzLevelMode(env),
   AGENT_VETO_RULE: (env) => agentVetoRuleOf(env),
