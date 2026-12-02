@@ -66,7 +66,7 @@ const LIVE_AGENT_TOKENS = Object.freeze(["sweep_reversal", "breakout_retest", "r
 const tokensGiven = (raw) => new Set(String(raw ?? "").split(/[\s,]+/).map((t) => t.trim().toLowerCase()).filter(Boolean));
 
 const entry = (e) => Object.freeze({
-  era_switch: false, restarts_mode_evidence: false, emergency_stop: false, read_only: false, worker: "ai", write: "feature-switch", resolve: "env", config_only: [], hold: null, hold_value: "off", zone_hold: null,
+  era_switch: false, restarts_mode_evidence: false, emergency_stop: false, read_only: false, worker: "ai", write: "feature-switch", resolve: "env", config_only: [], hold: null, hold_value: "off", zone_hold: null, amd_metrics: null,
   ...e,
   values: Array.isArray(e.values) ? Object.freeze([...e.values]) : Object.freeze({ type: "tokens", tokens: Object.freeze([...e.values.tokens]) })
 });
@@ -175,6 +175,20 @@ export const FEATURE_SWITCHES = Object.freeze([
   entry({
     key: "AMD_MODE", label: "AMD phase analysis", group: "plans",
     description: "ICT/SMC Accumulation-Manipulation-Distribution phase analysis: record persists price-free phase summaries on decisions; on also exposes them to the 15m Technical room; off disables AMD evaluation.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return ["on", "record", "off"].includes(v) ? v : "off"; }
+  }),
+  entry({
+    // PR-RFC2a (xauusd#798, src/amd-guard.mjs): RFC1 Cell C in the live path. Not an era switch and no mode-evidence
+    // restart: the decision engine is outside ENGINE_CODE and v4 replays each recorded signal (record changes nothing; on
+    // makes a decision WAIT, which is then no signal anywhere). RFC1's verdict for C is hold: the owner alone moves it on.
+    key: "AMD_MANIPULATION_GUARD_MODE", label: "AMD manipulation guard (RFC1 C)", group: "plans", amd_metrics: "guard",
+    description: "RFC1 Cell C: while the point-in-time AMD phase is MANIPULATION with the sweep not reclaimed (either direction), on blocks new entries (both sides fail the amd_manipulation_active check, so a BUY or SELL becomes WAIT; open positions are untouched); record changes nothing and records what would have been blocked, scored later from the ledger (saved R, missed R); off computes nothing.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return ["on", "record", "off"].includes(v) ? v : "off"; }
+  }),
+  entry({
+    // PR-RFC2a (src/amd-guard.mjs): the AMD analyzer's corroboration (GMI footprint, lens B's sweep) in the decision.
+    key: "AMD_CORROBORATION_MODE", label: "AMD corroboration", group: "plans", amd_metrics: "corroboration",
+    description: "The 15m GMI footprint (absorption, wall limit, squeeze) and lens B's reclaimed sweep read into the decision: the same side corroborates; an opposite-side footprint is counter-absorption, an explicit caution in record and on. record writes each decision's corroboration and the counterfactual block of a trade against counter-absorption; on also gives the council the caution and keeps the amd_distribution_15r confirmation plan only on a corroborated side; off computes nothing.",
     values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return ["on", "record", "off"].includes(v) ? v : "off"; }
   }),
   entry({
