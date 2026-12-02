@@ -3,13 +3,27 @@
 // zero broker/account fields, and zero changes to hashed local-engines.
 
 import {
-  BC_AB_IDEAL, HARMONIC_PROFILES, HARMONIC_VIEW_BARS, detectHarmonicPatterns, harmonicPatternsMode, harmonicReading
+  BC_AB_IDEAL, HARMONIC_PROFILES, HARMONIC_VIEW_BARS, detectHarmonicPatterns, harmonicPatternsMode, harmonicReading,
+  isDeadHarmonicState
 } from "./harmonic-patterns.mjs";
 
 export const HARMONICS_VIEW_SCHEMA = "cryptophys.harmonics-view.v1";
 const SYMBOL = "OANDA:XAUUSD";
 
+/**
+ * The 1m and 5m charts (owner 2026-12-02: "harmonic pattern sekalian tambah 1m dan 5m"): the same KV series the War Room
+ * chart reads through /api/ohlcv (`market-data:v2:series:OANDA:XAUUSD|1m` and `|5m`, the MT5 broker's closed bars that
+ * the pull adapter writes, 5m aggregated from 1m). Their own window: 240 closed 1m bars (4 hours) and 192 closed 5m bars
+ * (16 hours), so the zigzag at k = 5 still holds several XABC legs plus the k × 20 bars a D may take. A chart whose series
+ * is missing, has no closed bar, or whose newest closed bar is older than `stale_after_s` reads `status: "unread"` with
+ * the reason, never an empty success: 600 s for 1m (the adapter's MT5 fallback stale mark) and 900 s (three bars) for 5m.
+ * Display only, like every chart here: the chart patterns view and nothing on the decision path reads these two.
+ */
+export const HARMONIC_FAST_BARS = Object.freeze({ "1": 240, "5": 192 });
+
 export const HARMONICS_CHARTS = Object.freeze([
+  Object.freeze({ tf: "1", label: "1m", interval: "1m", interval_s: 60, bars: HARMONIC_FAST_BARS["1"], stale_after_s: 600 }),
+  Object.freeze({ tf: "5", label: "5m", interval: "5m", interval_s: 300, bars: HARMONIC_FAST_BARS["5"], stale_after_s: 900 }),
   Object.freeze({ tf: "15", label: "15m", interval: "15m", interval_s: 900 }),
   Object.freeze({ tf: "60", label: "1H", interval: "1h", interval_s: 3_600 }),
   Object.freeze({ tf: "240", label: "4H", interval: "4h", interval_s: 14_400 }),
@@ -56,6 +70,8 @@ export function enrichPatternPivots(p, ohlcv) {
 
   return {
     ...p,
+    // false for INVALIDATED and EXPIRED: the detector ranks those after every live pattern, and the page hides them by default.
+    live: !isDeadHarmonicState(p?.state),
     pivots: {
       X: at(pts.x_idx, pts.X),
       A: at(pts.a_idx, pts.A),
@@ -98,6 +114,17 @@ export function enrichPatternPivots(p, ohlcv) {
   };
 }
 
+/** Pure: why a 1m or 5m chart is unread, in words (null when it is read). */
+export function unreadReason(reason, c, lastCloseMs = null, now = null) {
+  if (reason === "no_series") return `No ${c.label} broker series in the cache`;
+  if (reason === "no_closed_bars") return `No closed ${c.label} bar in the ${c.label} broker series`;
+  if (reason === "stale") {
+    const mins = Number.isFinite(lastCloseMs) && Number.isFinite(now) ? Math.floor((now - lastCloseMs) / 60_000) : null;
+    return `The newest closed ${c.label} bar is ${mins === null ? "too old" : `${mins} min old`} (stale after ${Math.round(c.stale_after_s / 60)} min)`;
+  }
+  return null;
+}
+
 /** Read-only Harmonics view payload (`cryptophys.harmonics-view.v1`). */
 export async function readHarmonicsView(env, { now = Date.now() } = {}) {
   const mode = harmonicPatternsMode(env);
@@ -120,13 +147,34 @@ export async function readHarmonicsView(env, { now = Date.now() } = {}) {
     const bars = (Array.isArray(rec?.candles) ? rec.candles : [])
       .filter((x) => finite(x?.close) && x.close > 0 && isoMs(x.close_time) !== null && isoMs(x.close_time) <= now)
       .sort((a, b) => isoMs(a.close_time) - isoMs(b.close_time))
-      .slice(-HARMONIC_VIEW_BARS);
+      .slice(-(c.bars ?? HARMONIC_VIEW_BARS));
+    // 1m and 5m only: their freshness, and "unread" (no bars, no patterns) when the series cannot be read as current.
+    let fast = null;
+    if (c.stale_after_s) {
+      const lastCloseMs = bars.length ? isoMs(bars.at(-1).close_time) : null;
+      const reason = !Array.isArray(rec?.candles) ? "no_series"
+        : !bars.length ? "no_closed_bars"
+          : now - lastCloseMs > c.stale_after_s * 1000 ? "stale" : null;
+      fast = {
+        status: reason ? "unread" : "ok",
+        reason,
+        reason_text: unreadReason(reason, c, lastCloseMs, now),
+        bars: c.bars,
+        stale_after_s: c.stale_after_s,
+        last_close_time: lastCloseMs === null ? null : new Date(lastCloseMs).toISOString()
+      };
+    }
+    if (fast?.status === "unread") {
+      charts[c.tf] = { label: c.label, interval_s: c.interval_s, ...fast, ohlcv: [], patterns: [], reading: harmonicReading({ status: "unread" }) };
+      continue;
+    }
     const ohlcv = bars.map((x) => ohlcvRow(x, c.interval_s));
     const det = detectHarmonicPatterns(bars, { timeframe: c.label });
     const patterns = (det.patterns ?? []).map((p) => enrichPatternPivots(p, ohlcv));
     charts[c.tf] = {
       label: c.label,
       interval_s: c.interval_s,
+      ...(fast ?? {}),
       ohlcv,
       patterns,
       reading: harmonicReading(det)

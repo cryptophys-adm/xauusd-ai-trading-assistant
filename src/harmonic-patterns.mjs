@@ -14,6 +14,11 @@ export const HARMONIC_STATES = Object.freeze([
   "EXPIRED"
 ]);
 
+/** The states of a pattern that is over: never presented as current, ranked after every live pattern. */
+export const HARMONIC_DEAD_STATES = Object.freeze(["INVALIDATED", "EXPIRED"]);
+/** Pure: 1 for INVALIDATED or EXPIRED, else 0 (a live pattern: REVERSAL_CONFIRMED, D_IN_PRZ, PRZ_PROJECTED). */
+export const isDeadHarmonicState = (state) => (HARMONIC_DEAD_STATES.includes(state) ? 1 : 0);
+
 /** HARMONIC_PATTERNS_MODE's closed-bar window per chart: the newest 160 closed bars (GET /api/harmonics, GET /api/chart-patterns). */
 export const HARMONIC_VIEW_BARS = 160;
 
@@ -286,8 +291,13 @@ export function detectHarmonicPatterns(bars = [], { timeframe = "H1", atr = null
         let dExtreme = null;
         let dIdx = -1;
         let invalidated = false;
+        let invalidatedIdx = -1;
 
-        // Walk strictly post-C closed bars (`i > C.i`), gated on confirmation bar `cConfirmedIdx` for tradeable reversal
+        // Walk strictly post-C closed bars (`i > C.i`), gated on confirmation bar `cConfirmedIdx` for tradeable reversal.
+        // The walk runs to the last closed bar: a confirmed reversal stays under the invalidation rule. The earliest
+        // terminal event wins: INVALIDATED on the first close beyond `inv.level`, or EXPIRED once more than `maxCdBars`
+        // bars have closed since the reversal (REVERSAL_CONFIRMED) or since the PRZ touch with no reversal yet (D_IN_PRZ);
+        // a bar past that window is not judged. PRZ_PROJECTED expires after the walk, as before.
         for (let i = C.i + 1; i <= lastIdx; i += 1) {
           const b = bars[i];
           const closeP = cl(b);
@@ -295,13 +305,23 @@ export function detectHarmonicPatterns(bars = [], { timeframe = "H1", atr = null
           const highP = hi(b);
           const lowP = lo(b);
 
-          // Invalidation (harmonicInvalidation): standard patterns past X, extension patterns (`d_beyond_x`) past the outer PRZ
+          if (reversalIdx >= 0 ? i - reversalIdx > maxCdBars : inPrzIdx >= 0 && i - inPrzIdx > maxCdBars) {
+            state = "EXPIRED";
+            break;
+          }
+
+          // Invalidation (harmonicInvalidation): standard patterns past X, extension patterns (`d_beyond_x`) past the outer
+          // PRZ. Closes only: a wick beyond the level does not invalidate.
           const breached = dir > 0 ? closeP < inv.level : closeP > inv.level;
           if (breached) {
             state = "INVALIDATED";
             invalidated = true;
+            invalidatedIdx = i;
             break;
           }
+
+          // After the reversal only the invalidation rule and the expiry apply: D and its bar no longer move.
+          if (reversalIdx >= 0) continue;
 
           if (inPrzIdx === -1) {
             const touched = lowP <= prz.prz_high && highP >= prz.prz_low;
@@ -320,7 +340,6 @@ export function detectHarmonicPatterns(bars = [], { timeframe = "H1", atr = null
             if (bullishReclaim || bearishReclaim) {
               reversalIdx = i;
               state = "REVERSAL_CONFIRMED";
-              break;
             }
           }
         }
@@ -368,8 +387,10 @@ export function detectHarmonicPatterns(bars = [], { timeframe = "H1", atr = null
           timeframe,
           state,
           confirmed_c_index: cConfirmedIdx,
-          // The closed bar that confirmed the reversal (REVERSAL_CONFIRMED only), else null.
+          // The closed bar that confirmed the reversal, else null; kept for audit when a later bar invalidated or expired it.
           confirmation_index: reversalIdx >= 0 ? reversalIdx : null,
+          // The closed bar whose close breached the invalidation level (INVALIDATED only), else null.
+          invalidated_index: invalidatedIdx >= 0 ? invalidatedIdx : null,
           // d_idx: the bar of D (the extreme since the PRZ touch), null while D has not formed.
           points: { x_idx: X.i, a_idx: A.i, b_idx: B.i, c_idx: C.i, d_idx: dIdx >= 0 ? dIdx : null, X: X.p, A: A.p, B: B.p, C: C.p, D: dExtreme },
           ratios: {
@@ -399,30 +420,40 @@ export function detectHarmonicPatterns(bars = [], { timeframe = "H1", atr = null
       dedupedMap.set(key, p);
     }
   }
+  // Live patterns (REVERSAL_CONFIRMED, D_IN_PRZ, PRZ_PROJECTED) rank before dead ones (INVALIDATED, EXPIRED); within
+  // each group the order is geometry_score, then scale_k, as before.
   const patterns = [...dedupedMap.values()]
-    .sort((x, y) => y.geometry_score - x.geometry_score || y.scale_k - x.scale_k)
+    .sort((x, y) => isDeadHarmonicState(x.state) - isDeadHarmonicState(y.state)
+      || y.geometry_score - x.geometry_score || y.scale_k - x.scale_k)
     .map(({ _ratio_error, ...rest }) => rest);
 
   // atr: the ATR every ATR rule above used (the caller's, else the 14-bar ATR of these bars).
   return { schema: HARMONIC_SCHEMA, status: "ok", timeframe, atr: r4(a), patterns };
 }
 
-/** Pure, strictly price-free summary safe for War Rooms, Aether cards, and Kernel reports. */
+/**
+ * Pure, strictly price-free summary safe for War Rooms, Aether cards, and Kernel reports. Live patterns come first
+ * (the detector's order); each carries `live` (false for INVALIDATED and EXPIRED), and `live_count` counts the live ones,
+ * so a dead pattern is never read as the current one.
+ */
 export function harmonicReading(result) {
   if (!result || result.status !== "ok") {
-    return { schema: result?.schema ?? HARMONIC_SCHEMA, status: result?.status ?? "empty", patterns: [] };
+    return { schema: result?.schema ?? HARMONIC_SCHEMA, status: result?.status ?? "empty", live_count: 0, patterns: [] };
   }
+  const ordered = [...(result.patterns || [])].sort((x, y) => isDeadHarmonicState(x.state) - isDeadHarmonicState(y.state));
   return {
     schema: result.schema,
     status: result.status,
     timeframe: result.timeframe,
-    patterns: (result.patterns || []).map((p) => ({
+    live_count: ordered.filter((p) => !isDeadHarmonicState(p.state)).length,
+    patterns: ordered.map((p) => ({
       pattern: p.pattern,
       name: p.name,
       direction: p.direction,
       direction_label: p.direction_label,
       scale_k: p.scale_k,
       state: p.state,
+      live: !isDeadHarmonicState(p.state),
       ratios: p.ratios,
       prz_width_atr: p.prz?.prz_width_atr ?? null,
       disjoint_projections: p.prz?.disjoint_projections ?? false,
