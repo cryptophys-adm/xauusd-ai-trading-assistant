@@ -12,7 +12,7 @@ import { ZonesPrimitive, type ChartZone } from "../lib/zones-primitive";
 import { bandSeries, type Bar } from "../lib/indicators";
 import { CHART_FEED_LABEL, chartFeedCaption } from "../lib/chartFeed";
 import { CANDLE, KWW, T, rgba, tagText, volumeColor } from "../lib/tokens";
-import { bandSource, chartPlan, clearDecision, gmt7ClockOf, gmt7Crosshair, gmt7Tick, zoneText } from "../lib/entryZone";
+import { bandSource, chartPlan, chartPlans, clearDecision, gmt7ClockOf, gmt7Crosshair, gmt7Tick, zoneText } from "../lib/entryZone";
 
 const ZONE_COLOR: Record<string, string> = { support: T.bullFill, resistance: T.bearFill, "at price": T.okFill };
 const ZONE_ALPHA: Record<string, number> = { strong: 0.16, medium: 0.1, weak: 0.06 };
@@ -77,7 +77,7 @@ export default function PriceChart() {
   const [showZones, setShowZones] = useState<boolean>(() => { try { return localStorage.getItem("nexus.chartZones") !== "off"; } catch { return true; } });
   const [showPlan, setShowPlan] = useState<boolean>(() => { try { return localStorage.getItem("nexus.chartPlan") !== "off"; } catch { return true; } });
   const [layers, setLayers] = useState<Layers>(readLayers);
-  const { global: g, engine, pollOf } = useMarket();
+  const { global: g, engine, setups, pollOf } = useMarket();
   // Re-review of #520: the plan lines and zones come from the kept decision, which can be old. While its read is stale
   // they are dimmed and each title says so ("Entry · stale 1h"); past PLAN_HIDE_MS they are dropped, with a note, so
   // the chart never shows an old plan at full strength when the decision card is collapsed or below it.
@@ -225,31 +225,37 @@ export default function PriceChart() {
     planLines.current = [];
     // No setup on chart unless decision is explicitly clear (Owner directive 2026-11-11)
     // The lines follow the Entry band's source (the engine's trade when the engine is on, else the strategy plan).
-    const p = showPlan && mark.show ? chartPlan(strategy, engine) : null;
+    // EP3: a live setup's locked levels (the Decision card's), the latest decision's entry beside them when it differs.
+    const plans = showPlan && mark.show ? chartPlans(strategy, engine, setups) : { primary: null, latest: null };
+    const p = plans.primary;
     if (p) {
       // Stale: the line dimmed and its title marked; the axis tag keeps its fill so the price stays readable.
       const line = (price: number | null | undefined, title: string, color: string, style: LineStyle) => {
         if (typeof price === "number") planLines.current.push(series.createPriceLine({ price, title: title + mark.suffix, color: mark.dim ? rgba(color, STALE_LINE_ALPHA) : color, lineWidth: 1, lineStyle: style, axisLabelVisible: true, axisLabelColor: color, axisLabelTextColor: tagText(color) }));
       };
-      line(p.entry, p.at_level ? "Entry" : "Entry (pullback)", T.okFill, LineStyle.Solid);
+      const setupAt = p.source === "setup" ? ` · setup ${String(p.opened_at ?? "").slice(11, 16)}` : "";
+      line(p.entry, (p.at_level ? "Entry" : "Entry (pullback)") + setupAt, T.okFill, LineStyle.Solid);
       line(p.stop, "Stop", T.bearFill, LineStyle.Dashed);
       if (p.progressive_stop != null) {
         line(p.progressive_stop, "SL+", SL_PLUS, LineStyle.Dashed);
       }
       line(p.tp1, `TP1 ${p.rrr?.tp1 ?? ""}R`, T.bullFill, LineStyle.Dashed);
       line(p.tp2, `TP2 ${p.rrr?.tp2 ?? ""}R`, T.bullFill, LineStyle.Dotted);
+      if (plans.latest) line(plans.latest.entry, `Latest decision entry${engine?.bar_close ? ` ${String(engine.bar_close).slice(11, 16)}` : ""}`, rgba(T.okFill, STALE_LINE_ALPHA), LineStyle.Dotted);
     }
-  }, [strategy, engine, showZones, showPlan, mark.show, mark.dim, mark.suffix]);
+  }, [strategy, engine, setups, showZones, showPlan, mark.show, mark.dim, mark.suffix]);
 
   // EZ1 (the reviewer's ruling 1): the Entry band from the engine's trade when the engine is on, else the strategy plan,
   // so the chart and the Decision card show the same zone (feed scale); shown with the plan lines, dimmed with them while
   // the decision is stale, dropped with them past the threshold.
   useEffect(() => {
     const clear = clearDecision(strategy, engine);
-    const ez = showPlan && clear && mark.show ? bandSource({ engine, strategy }).zone : null;
+    // EP3: the live setup's own zone while one is drawn, else the decision's (bandSource).
+    const sp = clear ? chartPlans(strategy, engine, setups).primary : null;
+    const ez = showPlan && clear && mark.show ? (sp?.source === "setup" ? sp.zone : bandSource({ engine, strategy }).zone) : null;
     const narrow = (el.current?.clientWidth ?? 1000) < 480;
     entryRef.current?.setZones(ez ? [{ low: ez.low, high: ez.high, color: T.okFill, alpha: mark.dim ? 0.08 : 0.16, text: mark.dim ? rgba(T.ok, 0.6) : T.ok, label: narrow ? "Entry zone · feed" : `Entry zone ${zoneText(ez)} · feed scale` }] : []);
-  }, [strategy, engine, showPlan, mark.show, mark.dim]);
+  }, [strategy, engine, setups, showPlan, mark.show, mark.dim]);
 
   useEffect(() => {
     let fit = true;

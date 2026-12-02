@@ -24,14 +24,16 @@ test("CD1 clearDecision: a strategy BUY or SELL, or an engine BUY or SELL stance
 test("CD2 PriceChart reads the market's engine, never global.engine", () => {
   const pc = src("components/PriceChart.tsx");
   assert.doesNotMatch(pc, /g\?\.engine|global\?\.engine|g\.engine\b/, "the Global Conclusion's global carries no engine");
-  assert.match(pc, /const \{ global: g, engine, pollOf \} = useMarket\(\);/);
-  assert.match(pc, /const p = showPlan && mark\.show \? chartPlan\(strategy, engine\) : null;/, "the plan lines");
+  assert.match(pc, /const \{ global: g, engine, setups, pollOf \} = useMarket\(\);/);
+  // EP3: the plan lines through chartPlans (chartPlan without a live setup, the setup's locked levels with one).
+  assert.match(pc, /const plans = showPlan && mark\.show \? chartPlans\(strategy, engine, setups\) : \{ primary: null, latest: null \};/, "the plan lines");
   assert.match(pc, /const clear = clearDecision\(strategy, engine\);/, "the Entry band");
   assert.match(pc, /showPlan && !!chartPlan\(strategy, engine\)/, "the plan-hidden note");
   assert.doesNotMatch(pc, /\? strategy\?\.plan : null/, "the lines never read the strategy plan directly");
   // The effects that draw them re-run when the engine's decision changes.
-  assert.match(pc, /\}, \[strategy, engine, showZones, showPlan, mark\.show, mark\.dim, mark\.suffix\]\);/);
-  assert.match(pc, /\}, \[strategy, engine, showPlan, mark\.show, mark\.dim\]\);/);
+  // EP3: and when the live setups change (the chart draws a live setup's locked levels).
+  assert.match(pc, /\}, \[strategy, engine, setups, showZones, showPlan, mark\.show, mark\.dim, mark\.suffix\]\);/);
+  assert.match(pc, /\}, \[strategy, engine, setups, showPlan, mark\.show, mark\.dim\]\);/);
 });
 
 test("CD3 chartPlan: the chart's plan lines follow the Entry band's source", () => {
