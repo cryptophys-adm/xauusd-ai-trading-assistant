@@ -112,3 +112,70 @@ test("RRR-6 v4 replays the same gate: off is today's replay byte for byte; on, n
     assert.deepEqual(replayOmega4({ ...s.opts, settings: { ...s.opts.settings, min_entry_rrr: 1 } }).records, base.records, `${s.name} at 1`);
   }
 });
+
+test("RRR-7 resting Omega limits: deleted (rrr_below_min) when they fail the gate, at the cost they were placed with; nothing while null; never a position or another source's order", () => {
+  const ISSUED = Date.parse("2026-11-20T11:00:00Z"), NOW = ISSUED + 5 * 60_000;
+  const signal = {
+    side: "BUY", action: "ENTER_LIMIT", entry: 4100, stop: 4095, tp1: 4110, issued_ms: ISSUED, decided_ms: ISSUED + 60_000, expires_ms: ISSUED + 15 * 60_000, blackout: false, kill: false, paused: false,
+    feed_basis: 0.2, feed_basis_known: true, key_levels: "4099.8:4100.1,4100.3:4100.6", power: 0.4, power_ms: ISSUED,
+    quorum_long_share: 0.7, quorum_short_share: 0.2, veto_long: false, veto_short: false, trading_mode: "intraday", trade_agent: "zone_pullback"
+  };
+  // An Omega limit (net 1.76 at the default costs), a non-Omega limit with the same geometry, and an open position.
+  const omegaOrder = { ticket: 777, symbol: "XAUUSD", type: "BUY_LIMIT", volume_initial: 0.1, volume_current: 0.1, price_open: 4100, sl: 4095, tp: 4110, magic: 920200, source: "omega" };
+  const manualOrder = { ...omegaOrder, ticket: 888, magic: 0, source: "manual" };
+  const position = { ticket: 999, symbol: "XAUUSD", side: "BUY", volume: 0.1, open_price: 4090, sl: 4085, tp: 4092, source: "omega", magic: 920200 };
+  const executor = (orders, positions = []) => ({
+    connected: true, received_ms: NOW - 2_000, executor: { version: "1.21" },
+    account: { trade_mode: "demo", currency: "USD", margin_mode: "hedging", balance: 10_000, equity: 10_000, day_start_balance: 10_000, day_realized_pl: 0 },
+    symbol: { name: "XAUUSD", currency_profit: "USD", contract_size: 100, digits: 2, point: 0.01, tick_size: 0.01, tick_value: 1, volume_min: 0.01, volume_max: 50, volume_step: 0.01, stops_level_points: 0, bid: 4101, ask: 4101.2, spread_points: 20 },
+    positions, orders
+  });
+  const plan = (min, { orders = [omegaOrder, manualOrder], positions = [position], meta = {}, spread = 20 } = {}) => {
+    const ex = executor(orders, positions); ex.symbol.spread_points = spread;
+    return planIntents({ signal, control: { mode: "active" }, settings: { ...OMEGA_DEFAULTS, enabled: true, tp_ladder: false, entry_order: "limit", min_entry_rrr: min }, executor: ex, now: NOW, engineEnabled: true, pendingMeta: meta });
+  };
+  const deletes = (r) => r.intents.filter((i) => i.kind === "delete_order");
+  // Null: no rrr delete for any Omega limit, byte for byte today's plan (no min_entry_rrr key at all).
+  const off = plan(null);
+  assert.equal(deletes(off).some((d) => d.reason === "rrr_below_min"), false);
+  assert.deepEqual(off, planIntents({ signal, control: { mode: "active" }, settings: { ...OMEGA_DEFAULTS, enabled: true, tp_ladder: false, entry_order: "limit" }, executor: executor([omegaOrder, manualOrder], [position]), now: NOW, engineEnabled: true, pendingMeta: {} }));
+  // On at 2: the Omega limit (1.76) is deleted with rrr_below_min; the manual order and the position are untouched.
+  const on = plan(2);
+  const d = deletes(on).filter((x) => x.reason === "rrr_below_min");
+  assert.deepEqual(d.map((x) => x.ticket), [777]);
+  assert.equal(on.intents.some((i) => i.ticket === 888), false, "never another source's order");
+  // The position's own management (here its TP1 scale-out) is the same with the gate on as off: the gate never touches it.
+  const of999 = (r) => r.intents.filter((i) => i.ticket === 999);
+  assert.ok(of999(off).length > 0);
+  assert.deepEqual(of999(on), of999(off), "never a position");
+  assert.match(on.notes.find((n) => n.code === "pending_deleted")?.detail ?? "", /rrr_below_min: #777 net RRR 1\.76, more than 2\.00 needed/);
+  // On at 1.5: it passes and stays.
+  assert.equal(deletes(plan(1.5)).some((x) => x.reason === "rrr_below_min"), false);
+  // Placed under the gate: an order that passed at its stored cost is not deleted on the next sync, even when the spread
+  // has widened since (its stored rrr_cost_px is what it is checked at; no churn on spread jitter).
+  const wide = { ...omegaOrder, tp: 4111.2 }; // (11.2 - 0.43) / 5.43 = 1.98 at the stored cost
+  const rrrDel = (r) => deletes(r).filter((x) => x.reason === "rrr_below_min").map((x) => x.ticket);
+  assert.deepEqual(rrrDel(plan(1.95, { orders: [wide], meta: { 777: { rrr_cost_px: 0.43 } } })), [], "passes at its stored cost");
+  assert.deepEqual(rrrDel(plan(1.95, { orders: [wide], meta: { 777: { rrr_cost_px: 0.43 } }, spread: 120 })), [], "a wider live spread does not churn it");
+  // Without a stored cost (placed while the gate was off) it is checked at today's: the 1.20 spread now costs too much.
+  assert.deepEqual(rrrDel(plan(1.95, { orders: [wide], spread: 120 })), [777]);
+});
+
+test("RRR-8 a limit placed under the gate records the cost it passed at (rrr_cost_px); off records nothing", () => {
+  const ISSUED = Date.parse("2026-11-20T11:00:00Z"), NOW = ISSUED + 5 * 60_000;
+  const signal = {
+    side: "BUY", action: "ENTER_LIMIT", entry: 4100, stop: 4095, tp1: 4110, issued_ms: ISSUED, decided_ms: ISSUED + 60_000, expires_ms: ISSUED + 15 * 60_000, blackout: false, kill: false, paused: false,
+    feed_basis: 0.2, feed_basis_known: true, key_levels: "4099.8:4100.1,4100.3:4100.6", power: 0.4, power_ms: ISSUED,
+    quorum_long_share: 0.7, quorum_short_share: 0.2, veto_long: false, veto_short: false, trading_mode: "intraday", trade_agent: "zone_pullback"
+  };
+  const executor = {
+    connected: true, received_ms: NOW - 2_000, executor: { version: "1.21" },
+    account: { trade_mode: "demo", currency: "USD", margin_mode: "hedging", balance: 10_000, equity: 10_000, day_start_balance: 10_000, day_realized_pl: 0 },
+    symbol: { name: "XAUUSD", currency_profit: "USD", contract_size: 100, digits: 2, point: 0.01, tick_size: 0.01, tick_value: 1, volume_min: 0.01, volume_max: 50, volume_step: 0.01, stops_level_points: 0, bid: 4101, ask: 4101.2, spread_points: 20 },
+    positions: [], orders: []
+  };
+  const entryCouncil = { id: openId(ISSUED, "BUY"), status: "answered", choice: "place_limit", rule: "test", reason: "the test's answer" };
+  const place = (min) => planIntents({ signal, control: { mode: "active" }, settings: { ...OMEGA_DEFAULTS, enabled: true, tp_ladder: false, entry_order: "limit", min_entry_rrr: min }, executor, now: NOW, engineEnabled: true, entryCouncil }).intents.find((i) => i.kind === "place_limit");
+  assert.equal(place(1.5).rrr_cost_px, 0.43);
+  assert.equal("rrr_cost_px" in place(null), false);
+});

@@ -1106,16 +1106,43 @@ export function netEntryRrr({ entry, sl, tp, costPx = 0 }) {
  * is always null. The detail is price-free: the net RRR against the threshold, two decimals each. Strictly above opens:
  * 2.00 against 2 is blocked, 2.01 opens.
  */
-export function minEntryRrrBlock(settings, sym, { entry, sl, tp }) {
+export function minEntryRrrBlock(settings, sym, { entry, sl, tp, costPx = null }) {
   const min = settings?.min_entry_rrr;
   if (!(Number.isFinite(min) && min > 0)) return null;
-  // The spread is never optional (orchestrator 2026-12-02, Codex P2 on #804): with the optional costs at 0/0 (SL-D3's
-  // "costs off") positionCostPx is 0, so the gate takes the live spread alone, rounded up to the point like the rest.
-  const point = finite(sym?.point) && sym.point > 0 ? sym.point : 0.01;
-  const spreadPx = ceilToPoint((finite(sym?.spread_points) ? sym.spread_points : 0) * point, point);
-  const rrr = netEntryRrr({ entry, sl, tp, costPx: Math.max(positionCostPx(sym, settings, null), finite(spreadPx) ? spreadPx : 0) });
+  // costPx: the cost a resting limit was placed with (its place_limit intent's rrr_cost_px), so the resting check and the
+  // placement agree and a spread that moves does not churn the order; otherwise today's (entryRrrCostPx).
+  const c = Number.isFinite(costPx) && costPx >= 0 ? costPx : entryRrrCostPx(settings, sym);
+  const rrr = netEntryRrr({ entry, sl, tp, costPx: c });
   if (rrr != null && rrr > min + 1e-9) return null;
   return { code: "rrr_below_min", detail: rrr == null ? `net RRR unknown, ${min.toFixed(2)} needed` : `net RRR ${rrr.toFixed(2)}, more than ${min.toFixed(2)} needed` };
+}
+/**
+ * Pure (RRR-1): the cost the gate charges a new entry, in price. SL-D3's round trip (positionCostPx), never less than the
+ * live spread: the spread is never optional (orchestrator 2026-12-02, Codex P2 on #804), so with the optional costs at
+ * 0/0 (SL-D3's "costs off", positionCostPx 0) it is the spread alone, rounded up to the point like the rest.
+ */
+export function entryRrrCostPx(settings, sym) {
+  const point = finite(sym?.point) && sym.point > 0 ? sym.point : 0.01;
+  const spreadPx = ceilToPoint((finite(sym?.spread_points) ? sym.spread_points : 0) * point, point);
+  return Math.max(positionCostPx(sym, settings, null), finite(spreadPx) ? spreadPx : 0);
+}
+/**
+ * Pure (RRR-1, Codex P2 on #804, orchestrator (a)): Omega's own resting limits whose own entry, stop and target fail the
+ * gate. Nothing while min_entry_rrr is null. Each order is checked at the cost its place_limit intent recorded
+ * (`rrr_cost_px` in its pendingMeta), so an order that passed at placement is not deleted while the settings stay as they
+ * were; an order placed while the gate was off has none and is checked at today's cost. Never a position, never another
+ * source's order (the caller passes omegaPendingOrders only).
+ */
+export function rrrFailingPending(settings, sym, orders = [], pendingMeta = {}) {
+  const min = settings?.min_entry_rrr;
+  if (!(Number.isFinite(min) && min > 0)) return [];
+  const out = [];
+  for (const o of orders) {
+    const stored = Number(pendingMeta?.[o?.ticket]?.rrr_cost_px);
+    const b = minEntryRrrBlock(settings, sym, { entry: Number(o?.price_open), sl: Number(o?.sl), tp: Number(o?.tp), costPx: Number.isFinite(stored) ? stored : null });
+    if (b) out.push({ order: o, block: b });
+  }
+  return out;
 }
 
 export function reentryGate({ side, reentry, settings = OMEGA_DEFAULTS, now = Date.now() }) {
@@ -1686,6 +1713,16 @@ export function planIntents({ signal = null, control = null, settings = OMEGA_DE
     for (const o of noStop) { const d = deleteOrderIntent(o.ticket, "pending_without_stop", now); if (!recent.has(d.id)) intents.push(d); }
     pendingKept = pendingKept.filter((o) => !pendingWithoutStop(o));
   }
+  // RRR-1 (Codex P2 on #804, orchestrator (a)): with min_entry_rrr set, a resting Omega limit that fails the gate is deleted
+  // before it can fill (rrr_below_min); null emits nothing. Open positions are never touched.
+  if (pendingKept.length) {
+    const failing = rrrFailingPending(S, executor.symbol ?? {}, pendingKept, pendingMeta);
+    if (failing.length) {
+      note("pending_deleted", `rrr_below_min: ${failing.map((f) => `#${f.order.ticket} ${f.block.detail}`).join(", ")}`);
+      for (const f of failing) { const d = deleteOrderIntent(f.order.ticket, "rrr_below_min", now); if (!recent.has(d.id)) intents.push(d); }
+      pendingKept = pendingKept.filter((o) => !failing.some((f) => f.order === o));
+    }
+  }
   if (pendingKept.length && !limitMode) {
     const acct = executor.account ?? {};
     const floor = positive(acct.day_start_balance) ? acct.day_start_balance * (1 - S.max_daily_loss_pct / 100) : null;
@@ -2201,12 +2238,15 @@ export function planIntents({ signal = null, control = null, settings = OMEGA_DE
     const sl = lim.moved === true ? lim.sl : roundTo(buy ? price - stopDist : price + stopDist, sym.digits);
     const tp = lim.moved === true ? lim.tp : roundTo(buy ? price + tpDist : price - tpDist, sym.digits);
     { const b = minEntryRrrBlock(S, sym, { entry: price, sl, tp }); if (b) { note(b.code, b.detail); return done(); } }
+    // RRR-1: the cost this limit passed the gate at, for its resting check (only while the gate is on: off is today's intent).
+    const rrrCost = Number.isFinite(S.min_entry_rrr) && S.min_entry_rrr > 0 ? roundTo(entryRrrCostPx(S, sym), Math.max(0, Math.min(10, Number(sym.digits) || 2))) : null;
     const sized = sizeEntry(price, sl, { zoneMoved: lim.moved === true });
     if (!sized) return done();
     const { volume, lossPerLot } = sized;
     const expiryMs = now + lim.knobs.max_pending_life * 60_000;
     // OmegaExecutor 1.21: `volume` is "<lot>@<limit price>", `ticket` the expiry in UTC epoch seconds.
     const it = decorate({ id, kind: "place_limit", side, volume: `${volume}@${price}`, entry: price, sl, tp, ticket: Math.floor(expiryMs / 1000), signal_issued_ms: issued, reason: "signal", stop_source: "plan", trigger_source: typeof signal.trigger_source === "string" ? signal.trigger_source : null }, price, sl, volume, lossPerLot);
+    if (rrrCost != null) it.rrr_cost_px = rrrCost;
     // What the order's own cancels read at every later sync (RFC §4): the placing decision's quorum share on its side,
     // its close, the profile and the knobs, and the lot it may never exceed.
     const share0 = Number(buy ? signal.quorum_long_share : signal.quorum_short_share);
