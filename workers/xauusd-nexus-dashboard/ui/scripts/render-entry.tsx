@@ -81,6 +81,11 @@ import amdBooleans from "../../../../test/fixtures/nexus-amd-inputs/amd-booleans
 import amdZero from "../../../../test/fixtures/nexus-amd-inputs/amd-zero.json";
 import amdOhlcv from "../../../../test/fixtures/nexus-amd-inputs/ohlcv-m15.json";
 import amdOhlcvZero from "../../../../test/fixtures/nexus-amd-inputs/ohlcv-m15-zero.json";
+import harmonicsRecord from "../../../../test/fixtures/nexus-harmonics/harmonics.json";
+import harmonicsEmpty from "../../../../test/fixtures/nexus-harmonics/harmonics-empty.json";
+import harmonicsOff from "../../../../test/fixtures/nexus-harmonics/harmonics-off.json";
+import harmonicsIntelOff from "../../../../test/fixtures/nexus-harmonics/harmonics-intel-off.json";
+import { HarmonicsUnread, HarmonicsView } from "../src/pages/Harmonics";
 import pmOn from "../../../../test/fixtures/nexus-pm-lines/lines-on.json";
 import pmOff from "../../../../test/fixtures/nexus-pm-lines/lines-off.json";
 import pmHandOff from "../../../../test/fixtures/nexus-pm-lines/lines-hand-off.json";
@@ -337,6 +342,14 @@ const ORB_PANELS = ["Sessions", "Ranges on the chart", "Records per session", "R
 const orbUnread = (code: string): Poll => ({ data: null, error: code, loading: false, refresh: () => {}, lastOk: null, lastFail: 1, failures: 1, stale: false, intervalMs: 60_000 });
 const amdView = (props: Record<string, unknown> = {}) => ({ d }: { d: any }) => <AmdView d={d} agents={orbAgents} candles={orbCandles} {...props} />;
 const AMD_OFF = merged(amdFixture, { mode: "off" });
+/**
+ * The Harmonics page (issue 710) over test/fixtures/nexus-harmonics/*.json, the seed's real GET /api/harmonics answers
+ * (test/support/nexus-harmonics-seed.mjs). One chart alone opens that chart's tab: HARMONICS_1H its Cypher (C beyond A,
+ * XC/XA and CD/XC), HARMONICS_4H its Butterfly (D beyond X, invalidated past the outer PRZ edge).
+ */
+const onlyChart = (tf: string) => ({ ...(harmonicsRecord as any), charts: { [tf]: (harmonicsRecord as any).charts[tf] } });
+export const HARMONICS_1H = onlyChart("60");
+export const HARMONICS_4H = onlyChart("240");
 
 const PANELS = ["Positioning &amp; Liquidity analyst", "Score against the floor", "Levels on the chart", "Facts, last 24 hours", "Sweeps and outcomes", "Baseline per New York hour of the week", "What it changed in Omega", "In the latest decision"];
 const HINT = "Liquidity never opens, sizes or prices an entry.";
@@ -1167,6 +1180,13 @@ export const VIEWS: Entry[] = [
   { name: "AmdView", View: amdView(), fixture: amdFixture, shows: ["AMD structure", "DISTRIBUTION", "BULLISH", "amd_distribution", "feed scale · OANDA:XAUUSD", "Shadow strategy (amd_distribution)", "Recent shadow setups"], hides: ["undefined", "NaN"], missing: [NOT_FOUND] },
   { name: "AmdViewModeOff", View: amdView(), fixture: AMD_OFF, shows: ["AMD off", "AMD structure off", "Switched off by the owner: AMD_MODE is off on the AI Worker."] },
   { name: "AmdViewIntelOff", View: amdView(), fixture: NOT_FOUND, shows: ["intel_views_off", "The Intelligence views are off on the AI Worker."] },
+  { name: "HarmonicsView", View: HarmonicsView, fixture: harmonicsRecord, shows: ["Harmonics", "HARMONIC_PATTERNS_MODE · record", "8 active patterns", "feed scale · OANDA:XAUUSD", "Gartley", "AB / XA", "BC / AB", "AD / XA", "CD / BC", "0.618", "A close below X − 0.10 ATR"], hides: ["XC / XA", "Separated D projections"], missing: [harmonicsIntelOff] },
+  { name: "HarmonicsViewCypher", View: HarmonicsView, fixture: HARMONICS_1H, shows: ["Cypher", "XC / XA", "CD / XC", "1.271", "1.272", "0.795", "0.786", "Range only", "CD / BC", "Disjoint projections: fewer than two of the BC and ABCD projections of D fall within tolerance (the larger of 0.5 ATR and 5% of XA) of the CD/XC band, or one of them lies beyond X."], hides: ["AD / XA"] },
+  { name: "HarmonicsViewDBeyondX", View: HarmonicsView, fixture: HARMONICS_4H, shows: ["Butterfly", "A close below the PRZ low − 0.25 ATR (D beyond X allowed)", "of the AD/XA band."], hides: ["XC / XA"] },
+  { name: "HarmonicsViewEmpty", View: HarmonicsView, fixture: harmonicsEmpty, shows: ["0 active patterns", "No qualifying XABCD pattern in the last 160 closed 15m bars."] },
+  { name: "HarmonicsViewModeOff", View: HarmonicsView, fixture: harmonicsOff, shows: ["Harmonics off", "Harmonic detection is off", "Switched off by the owner: HARMONIC_PATTERNS_MODE is off on the AI Worker."] },
+  { name: "HarmonicsViewIntelOff", View: HarmonicsView, fixture: harmonicsIntelOff, shows: ["intel_views_off", "The Intelligence views are off on the AI Worker."] },
+  { name: "HarmonicsUnread500", View: ({ d }) => <HarmonicsUnread poll={orbUnread(`/api/harmonics 500 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: { status: "error", error: "harmonics_unavailable" }, shows: ["/api/harmonics 500 harmonics_unavailable", "Retry now"] },
   { name: "AmdUnread500", View: ({ d }) => <AmdUnread poll={orbUnread(`/api/amd 500 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: { status: "error", error: "amd_unavailable" }, shows: ["/api/amd 500 amd_unavailable", "Retry now"] },
   { name: "LiquidityViewDecision", View: ({ d }) => <LiquidityView d={LIQUIDITY_FULL} lens={lens} decision={d} now={LIQUIDITY_NOW} />, fixture: decision, shows: ["Quorum", "WAIT"] },
   ...PM_VIEWS,

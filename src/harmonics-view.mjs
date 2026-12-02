@@ -2,10 +2,11 @@
 // (`cryptophys.harmonics-view.v1`). Strictly closed-bar feed data (`scale.prices: "feed"`), zero writes/DDL,
 // zero broker/account fields, and zero changes to hashed local-engines.
 
-import { detectHarmonicPatterns, harmonicReading, HARMONIC_PROFILES } from "./harmonic-patterns.mjs";
+import {
+  BC_AB_IDEAL, HARMONIC_PROFILES, HARMONIC_VIEW_BARS, detectHarmonicPatterns, harmonicPatternsMode, harmonicReading
+} from "./harmonic-patterns.mjs";
 
 export const HARMONICS_VIEW_SCHEMA = "cryptophys.harmonics-view.v1";
-export const HARMONIC_VIEW_BARS = 160;
 const SYMBOL = "OANDA:XAUUSD";
 
 export const HARMONICS_CHARTS = Object.freeze([
@@ -24,12 +25,6 @@ async function kvJson(kv, key) {
   try { return parse(await kv?.get?.(key), null); } catch { return null; }
 }
 
-/** Pure switch: HARMONIC_PATTERNS_MODE = "off" (default) | "record" | "on". */
-export function harmonicPatternsMode(env) {
-  const m = String(env?.HARMONIC_PATTERNS_MODE ?? "off").trim().toLowerCase();
-  return m === "record" || m === "on" ? m : "off";
-}
-
 /** Pure: closed bar normalized to /api/ohlcv format (`time` in unix seconds = open_time). */
 export function ohlcvRow(c, intervalS) {
   const close = isoMs(c?.close_time), open = isoMs(c?.open_time);
@@ -44,31 +39,19 @@ export function ohlcvRow(c, intervalS) {
   };
 }
 
-function findDPivotIndex(ohlcv, cIdx, dPrice, direction) {
-  if (!finite(dPrice) || !Array.isArray(ohlcv) || ohlcv.length === 0) return null;
-  const start = Number.isInteger(cIdx) && cIdx >= 0 ? Math.min(cIdx + 1, ohlcv.length - 1) : 0;
-  let bestIdx = ohlcv.length - 1;
-  let bestDiff = Infinity;
-  for (let i = start; i < ohlcv.length; i += 1) {
-    const px = direction > 0 ? ohlcv[i]?.low : ohlcv[i]?.high;
-    if (!finite(px)) continue;
-    const diff = Math.abs(px - dPrice);
-    if (diff < bestDiff) { bestDiff = diff; bestIdx = i; }
-  }
-  return bestIdx;
-}
-
-/** Enriches a detected harmonic pattern with bar timestamps and profile metadata for IntelChart rendering. */
+/**
+ * Enriches a detected harmonic pattern with bar timestamps and profile metadata for IntelChart rendering. Every index is
+ * the detector's own (`points.*_idx`, `confirmation_index`) on the same bars as `ohlcv`; none is guessed from a price:
+ * a pattern without one (D not formed, no confirmation, an older detector) has a null index and time.
+ */
 export function enrichPatternPivots(p, ohlcv) {
   const pts = p?.points ?? {};
-  const at = (idx, priceVal) => ({
-    idx: Number.isInteger(idx) ? idx : null,
-    time: Number.isInteger(idx) && ohlcv[idx] ? (ohlcv[idx].time ?? null) : null,
-    price: r2(priceVal)
-  });
+  const idxOf = (idx) => (Number.isInteger(idx) && idx >= 0 && ohlcv[idx] ? idx : null);
+  const timeOf = (idx) => (idxOf(idx) !== null ? (ohlcv[idx].time ?? null) : null);
+  const at = (idx, priceVal) => ({ idx: idxOf(idx), time: timeOf(idx), price: r2(priceVal) });
   const dVal = finite(pts.D) ? pts.D : null;
-  const dIdx = dVal !== null ? findDPivotIndex(ohlcv, pts.c_idx, dVal, p.direction) : null;
-  const dTime = dIdx !== null && ohlcv[dIdx] ? (ohlcv[dIdx].time ?? null) : null;
+  const dIdx = dVal !== null ? idxOf(pts.d_idx) : null;
+  const confirmIdx = p?.state === "REVERSAL_CONFIRMED" ? idxOf(p?.confirmation_index) : null;
   const profile = HARMONIC_PROFILES[p?.pattern] ?? null;
 
   return {
@@ -80,24 +63,36 @@ export function enrichPatternPivots(p, ohlcv) {
       C: at(pts.c_idx, pts.C),
       D: {
         idx: dIdx,
-        time: dTime,
+        time: timeOf(dIdx),
         price: r2(dVal),
         target_mid: r2(p?.prz?.prz_mid)
       }
     },
+    // The bar that confirmed the reversal (REVERSAL_CONFIRMED only), where the page draws its confirmation marker.
+    confirmation: { idx: confirmIdx, time: timeOf(confirmIdx) },
+    // The detector's own rule (harmonicInvalidation): a close beyond `level` invalidates the pattern.
     invalidation: {
       d_beyond_x: Boolean(profile?.d_beyond_x),
-      level: profile?.d_beyond_x ? null : r2(pts.X)
+      basis: p?.invalidation?.basis ?? null,
+      atr_buffer: finite(p?.invalidation?.atr_buffer) ? p.invalidation.atr_buffer : null,
+      level: r2(p?.invalidation?.level)
     },
+    // The ratios the detector judges each profile on: XC/XA and CD/XC (with their ideals) for C beyond A (Cypher, Shark).
     profile_ideals: profile
       ? {
           ab_xa: profile.ab_xa,
           ab_ideal: profile.ab_ideal,
           bc_ab: profile.bc_ab,
+          bc_ideal: profile.c_beyond_a ? null : BC_AB_IDEAL,
           cd_bc: profile.cd_bc ?? null,
           ad_xa: profile.ad_xa,
           ad_ideal: profile.ad_ideal,
-          c_beyond_a: Boolean(profile.c_beyond_a)
+          xc_xa: profile.xc_xa ?? null,
+          xc_ideal: profile.xc_ideal ?? null,
+          cd_xc: profile.cd_xc ?? null,
+          cd_xc_ideal: profile.cd_xc_ideal ?? null,
+          c_beyond_a: Boolean(profile.c_beyond_a),
+          d_beyond_x: Boolean(profile.d_beyond_x)
         }
       : null
   };

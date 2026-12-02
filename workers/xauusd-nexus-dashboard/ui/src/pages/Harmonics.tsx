@@ -54,19 +54,76 @@ function Kv({ k, children }: { k: string; children: ReactNode }) {
   );
 }
 
-/** Pure: counts total active patterns across all 4 timeframes. */
+/** The states of a pattern that is over: never counted as active. */
+export const DEAD_STATES: readonly string[] = ["INVALIDATED", "EXPIRED"];
+/** Pure: a pattern still in play (any state but INVALIDATED and EXPIRED). */
+export const isLivePattern = (p: any): boolean => p != null && typeof p === "object" && !DEAD_STATES.includes(String(p.state));
+
+/** Pure: counts the active patterns (INVALIDATED and EXPIRED left out) across all 4 timeframes. */
 export function totalHarmonicCount(d: any): number {
   let n = 0;
-  for (const tf of TF_KEYS) n += arr(d?.charts?.[tf]?.patterns).length;
+  for (const tf of TF_KEYS) n += arr(d?.charts?.[tf]?.patterns).filter(isLivePattern).length;
   return n;
 }
 
-/** Pure: default timeframe tab — first timeframe with patterns, else "15". */
+/** Pure: default timeframe tab — the first timeframe with an active pattern, else "15". */
 export function defaultHarmonicTf(d: any): TfKey {
   for (const tf of TF_KEYS) {
-    if (arr(d?.charts?.[tf]?.patterns).length > 0) return tf;
+    if (arr(d?.charts?.[tf]?.patterns).some(isLivePattern)) return tf;
   }
   return "15";
+}
+
+export type RatioRow = { leg: string; actual: string; range: string; ideal: string };
+
+/**
+ * Pure: the leg ratios the detector judges the pattern on, each with its actual value, allowed range and ideal.
+ * C beyond A (Cypher, Shark): XC/XA and CD/XC, where the others have AD/XA. A ratio that needs D reads "—" until D has
+ * formed (the detector stands its ideal in for scoring before then, so that value is not shown as measured).
+ */
+export function ratioRows(pattern: any): RatioRow[] {
+  const ratios = obj(pattern?.ratios);
+  const ideals = obj(pattern?.profile_ideals);
+  const cBeyondA = ideals?.c_beyond_a === true || num(ratios?.xc_xa);
+  const hasD = num(pattern?.pivots?.D?.price) || num(pattern?.points?.D);
+  const dRatio = (x: unknown): string => (hasD ? fmtRatio(x) : "—");
+  const rows: RatioRow[] = [
+    { leg: "AB / XA", actual: fmtRatio(ratios?.ab_xa), range: fmtRange(ideals?.ab_xa), ideal: fmtRatio(ideals?.ab_ideal) },
+    { leg: "BC / AB", actual: fmtRatio(ratios?.bc_ab), range: fmtRange(ideals?.bc_ab), ideal: cBeyondA ? "Range only" : fmtRatio(ideals?.bc_ideal) }
+  ];
+  if (cBeyondA) {
+    rows.push(
+      { leg: "XC / XA", actual: fmtRatio(ratios?.xc_xa), range: fmtRange(ideals?.xc_xa), ideal: fmtRatio(ideals?.xc_ideal) },
+      { leg: "CD / XC", actual: dRatio(ratios?.cd_xc), range: fmtRange(ideals?.cd_xc), ideal: fmtRatio(ideals?.cd_xc_ideal) }
+    );
+  } else {
+    rows.push({ leg: "AD / XA", actual: dRatio(ratios?.ad_xa), range: fmtRange(ideals?.ad_xa), ideal: fmtRatio(ideals?.ad_ideal) });
+  }
+  rows.push({ leg: "CD / BC", actual: dRatio(ratios?.cd_bc), range: fmtRange(ideals?.cd_bc), ideal: "Projection leg" });
+  return rows;
+}
+
+/**
+ * Pure: the detector's invalidation rule in words (harmonicInvalidation: a close beyond the level), or null when the
+ * payload has none. Bullish: below X − 0.1 ATR, or below the PRZ low − 0.25 ATR; bearish: above X or the PRZ high, plus.
+ */
+export function invalidationRule(inv: any, direction: unknown): string | null {
+  const bull = direction === 1, bear = direction === -1;
+  const side = bull ? "below" : bear ? "above" : "beyond";
+  const buf = num(inv?.atr_buffer) ? ` ${bull ? "−" : bear ? "+" : "±"} ${inv.atr_buffer.toFixed(2)} ATR` : "";
+  if (inv?.basis === "outer_prz") return `A close ${side} the PRZ ${bull ? "low" : bear ? "high" : "outer edge"}${buf} (D beyond X allowed)`;
+  if (inv?.basis === "x") return `A close ${side} X${buf}`;
+  return null;
+}
+
+/** Pure: why a PRZ is flagged disjoint, as the detector rules it (computePrz), or null when it is not. */
+export function disjointNote(pattern: any): string | null {
+  if (obj(pattern?.prz)?.disjoint_projections !== true) return null;
+  const ideals = obj(pattern?.profile_ideals);
+  const band = ideals?.c_beyond_a === true || num(pattern?.ratios?.xc_xa) ? "CD/XC" : "AD/XA";
+  const dBeyondX = obj(pattern?.invalidation)?.d_beyond_x ?? ideals?.d_beyond_x;
+  const pastX = dBeyondX === false ? ", or one of them lies beyond X" : "";
+  return `Disjoint projections: fewer than two of the BC and ABCD projections of D fall within tolerance (the larger of 0.5 ATR and 5% of XA) of the ${band} band${pastX}. The PRZ is that band, widened only by the projections within tolerance; the gap to a farther projection is not PRZ. The geometry score carries a 0.15 penalty.`;
 }
 
 /**
@@ -136,14 +193,23 @@ export function buildHarmonicOverlays(pattern: any, bars: IntelBar[], dim = fals
       ...(num(ratios?.ab_xa) ? { label: `AB ${ratios.ab_xa.toFixed(3)}`, text: T.fg2, place: "start" } : {})
     });
   }
-  if (num(A?.time) && num(A?.price) && num(C?.time) && num(C?.price)) {
+  // C beyond A (Cypher, Shark) is judged on XC/XA: the X–C diagonal in place of A–C, and no AD/XA diagonal.
+  const cBeyondA = obj(pattern.profile_ideals)?.c_beyond_a === true || num(ratios?.xc_xa);
+  if (cBeyondA && num(X?.time) && num(X?.price) && num(C?.time) && num(C?.price)) {
+    lines.push({
+      from: X.time as Time, to: C.time as Time, p0: X.price, p1: C.price,
+      color: T.fg2, alpha: ratioAlpha, width: 1, dash: [4, 4],
+      ...(num(ratios?.xc_xa) ? { label: `XC ${ratios.xc_xa.toFixed(3)}`, text: T.fg2, place: "start" } : {})
+    });
+  }
+  if (!cBeyondA && num(A?.time) && num(A?.price) && num(C?.time) && num(C?.price)) {
     lines.push({
       from: A.time as Time, to: C.time as Time, p0: A.price, p1: C.price,
       color: T.fg2, alpha: ratioAlpha, width: 1, dash: [4, 4],
       ...(num(ratios?.bc_ab) ? { label: `BC ${ratios.bc_ab.toFixed(3)}`, text: T.fg2, place: "start" } : {})
     });
   }
-  if (num(X?.time) && num(X?.price) && num(D?.time) && num(D?.price)) {
+  if (!cBeyondA && num(X?.time) && num(X?.price) && num(D?.time) && num(D?.price)) {
     lines.push({
       from: X.time as Time, to: D.time as Time, p0: X.price, p1: D.price,
       color: T.ok, alpha: ratioAlpha, width: 1, dash: [3, 3],
@@ -151,9 +217,9 @@ export function buildHarmonicOverlays(pattern: any, bars: IntelBar[], dim = fals
     });
   }
 
-  // Horizontal invalidation X line only when d_beyond_x === false
+  // The invalidation level, the detector's rule: X ± 0.1 ATR, or the outer PRZ edge ± 0.25 ATR when D may pass X.
   const inv = obj(pattern.invalidation);
-  if (inv && inv.d_beyond_x === false && num(inv.level) && num(X?.time) && num(lastTime)) {
+  if (inv && num(inv.level) && num(X?.time) && num(lastTime)) {
     lines.push({
       from: X.time as Time,
       to: lastTime as Time,
@@ -163,7 +229,7 @@ export function buildHarmonicOverlays(pattern: any, bars: IntelBar[], dim = fals
       alpha: dim ? DIM : 0.85,
       width: 1,
       dash: [6, 4],
-      label: `X inv ${price(inv.level)}`,
+      label: `${inv.d_beyond_x === true ? "PRZ inv" : "X inv"} ${price(inv.level)}`,
       text: T.fault,
       place: "level"
     });
@@ -191,7 +257,8 @@ export function buildHarmonicOverlays(pattern: any, bars: IntelBar[], dim = fals
     fit.push(prz.prz_low, prz.prz_high);
   }
 
-  // Pivot markers (X, A, B, C, D)
+  // Pivot markers (X, A, B, C, D) on the detector's own bars, and the confirmation marker on the bar that confirmed the
+  // reversal (never on D, and none when the payload has no confirmation bar).
   const markers: IntelMarker[] = [];
   const pushMarker = (p: any, above: boolean, shape?: "circle", color: string = mainColor) => {
     if (num(p?.time)) markers.push({ time: p.time, above, color, ...(shape ? { shape } : {}) });
@@ -200,9 +267,10 @@ export function buildHarmonicOverlays(pattern: any, bars: IntelBar[], dim = fals
   pushMarker(A, dir > 0);
   pushMarker(B, dir < 0);
   pushMarker(C, dir > 0);
-  if (num(D?.time)) {
-    pushMarker(D, dir < 0, pattern.state === "REVERSAL_CONFIRMED" ? "circle" : undefined, pattern.state === "REVERSAL_CONFIRMED" ? T.ok : mainColor);
-  }
+  if (num(D?.time)) pushMarker(D, dir < 0);
+  const confirm = obj(pattern.confirmation);
+  if (pattern.state === "REVERSAL_CONFIRMED" && num(confirm?.time)) pushMarker(confirm, dir < 0, "circle", T.ok);
+  markers.sort((a, b) => a.time - b.time);
 
   return { lines, zones, markers, fit };
 }
@@ -301,8 +369,8 @@ export function HarmonicsView({ d, mark = LIVE, poll }: { d: any; mark?: Mark; p
   const st = str(selected?.state) ?? "NONE";
   const prz = obj(selected?.prz);
   const inv = obj(selected?.invalidation);
-  const ideals = obj(selected?.profile_ideals);
-  const ratios = obj(selected?.ratios);
+  const invRule = invalidationRule(inv, selected?.direction);
+  const disjoint = disjointNote(selected);
 
   return (
     <Page heading={<Heading chips={chips} />}>
@@ -387,30 +455,14 @@ export function HarmonicsView({ d, mark = LIVE, poll }: { d: any; mark?: Mark; p
                   </tr>
                 </thead>
                 <tbody className="mono divide-y divide-white/5 text-slate-300">
-                  <tr>
-                    <td className="py-1.5 pr-2 text-muted">AB / XA</td>
-                    <td className="py-1.5 px-2">{fmtRatio(ratios?.ab_xa)}</td>
-                    <td className="py-1.5 px-2">{fmtRange(ideals?.ab_xa)}</td>
-                    <td className="py-1.5 pl-2">{fmtRatio(ideals?.ab_ideal)}</td>
-                  </tr>
-                  <tr>
-                    <td className="py-1.5 pr-2 text-muted">BC / AB</td>
-                    <td className="py-1.5 px-2">{fmtRatio(ratios?.bc_ab)}</td>
-                    <td className="py-1.5 px-2">{fmtRange(ideals?.bc_ab)}</td>
-                    <td className="py-1.5 pl-2">{ideals?.c_beyond_a ? "C beyond A" : "—"}</td>
-                  </tr>
-                  <tr>
-                    <td className="py-1.5 pr-2 text-muted">AD / XA</td>
-                    <td className="py-1.5 px-2">{fmtRatio(ratios?.ad_xa)}</td>
-                    <td className="py-1.5 px-2">{fmtRange(ideals?.ad_xa)}</td>
-                    <td className="py-1.5 pl-2">{fmtRatio(ideals?.ad_ideal)}</td>
-                  </tr>
-                  <tr>
-                    <td className="py-1.5 pr-2 text-muted">CD / BC</td>
-                    <td className="py-1.5 px-2">—</td>
-                    <td className="py-1.5 px-2">{fmtRange(ideals?.cd_bc)}</td>
-                    <td className="py-1.5 pl-2">Projection leg</td>
-                  </tr>
+                  {ratioRows(selected).map((r) => (
+                    <tr key={r.leg}>
+                      <td className="py-1.5 pr-2 text-muted">{r.leg}</td>
+                      <td className="py-1.5 px-2">{r.actual}</td>
+                      <td className="py-1.5 px-2">{r.range}</td>
+                      <td className="py-1.5 pl-2">{r.ideal}</td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -429,14 +481,15 @@ export function HarmonicsView({ d, mark = LIVE, poll }: { d: any; mark?: Mark; p
                 <Kv k="Dist to PRZ">{fmtAtr(selected.distance_to_prz_atr)}</Kv>
               </div>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                <Kv k="X invalidation">{inv?.d_beyond_x ? "D beyond X allowed" : price(inv?.level)}</Kv>
+                <Kv k="Invalidation">
+                  {price(inv?.level)}
+                  {invRule ? <span className="block text-[11px] text-muted">{invRule}</span> : null}
+                </Kv>
                 <Kv k="Point C">{price(selected?.pivots?.C?.price)}</Kv>
                 <Kv k="Point D">{num(selected?.pivots?.D?.price) ? price(selected.pivots.D.price) : `Target ${price(prz?.prz_mid)}`}</Kv>
               </div>
-              {prz?.disjoint_projections === true ? (
-                <div className="rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-[11px] text-amber-200">
-                  Separated D projections (#723 guard): constituent Fibonacci projections do not overlap; PRZ envelope spans widest cluster.
-                </div>
+              {disjoint ? (
+                <div className="rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-[11px] text-amber-200">{disjoint}</div>
               ) : null}
               <div className="rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2 text-[11px] text-muted">
                 Non-execution telemetry: geometric patterns run strictly in `{mode}` mode on closed `{TF_LABEL[activeTf]}` feed candles without altering ENGINE hashes or Omega execution.
@@ -445,6 +498,17 @@ export function HarmonicsView({ d, mark = LIVE, poll }: { d: any; mark?: Mark; p
           </Panel>
         </div>
       ) : null}
+    </Page>
+  );
+}
+
+/** No answer yet (loading), or a failed first read: PollBody shows the error with its Retry now control. */
+export function HarmonicsUnread({ poll }: { poll: Poll }) {
+  return (
+    <Page heading={<Heading />}>
+      <Panel title="Harmonics" icon={<Triangle className="h-3.5 w-3.5 text-cyan-300" />} poll={poll}>
+        <PollBody poll={poll} skeleton={4} empty={<Empty when="XABCD harmonic patterns read 160 closed feed bars.">No harmonic patterns view yet</Empty>}>{null}</PollBody>
+      </Panel>
     </Page>
   );
 }
@@ -463,14 +527,7 @@ export default function Harmonics() {
     return () => window.clearInterval(id);
   }, []);
 
-  if (harmonics.data == null && harmonics.error == null) {
-    return (
-      <Page heading={<Heading />}>
-        <Panel title="Harmonics" icon={<Triangle className="h-3.5 w-3.5 text-cyan-300" />} poll={harmonics}>
-          <PollBody poll={harmonics} skeleton={4} empty={<Empty when="XABCD harmonic patterns read 160 closed feed bars.">No harmonic patterns view yet</Empty>}>{null}</PollBody>
-        </Panel>
-      </Page>
-    );
-  }
-  return <HarmonicsView d={harmonics.data ?? harmonics.error} mark={mark} poll={harmonics} />;
+  // No answer yet, or a failed first read: PollBody shows the loading state, or the error with its Retry now control.
+  if (harmonics.data == null) return <HarmonicsUnread poll={harmonics} />;
+  return <HarmonicsView d={harmonics.data} mark={mark} poll={harmonics} />;
 }
