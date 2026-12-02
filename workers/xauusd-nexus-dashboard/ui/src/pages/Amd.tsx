@@ -3,6 +3,7 @@ import { Activity, CandlestickChart, Layers, Scale, ShieldAlert } from "lucide-r
 import type { Time } from "lightweight-charts";
 import { Badge, Empty, Hint, Panel, PollBody } from "../components/ui";
 import IntelChart, { barsOf } from "../components/IntelChart";
+import TfTabs from "../components/TfTabs";
 import type { ChartBox } from "../lib/boxes-primitive";
 import type { ChartLine } from "../lib/lines-primitive";
 import type { ChartZone } from "../lib/zones-primitive";
@@ -10,7 +11,7 @@ import { usePoll, type Poll } from "../lib/usePoll";
 import { PLAN_TICK_MS, localNow, markKey, planMark } from "../lib/pollState";
 import { T, type Tone } from "../lib/tokens";
 import { gmt7ClockOf } from "../lib/entryZone";
-import { AMD_HTF_INPUTS_PASSED, AMD_HTF_NOT_COMPUTED_HINT, AMD_INPUTS_HINT, AMD_READS, AMD_VARIANT_15R, AMD_VARIANT_HINT, amdPillarComputed, amdVariantOf, arr, corroborationOf, htfBiasOf, intelGet, num, obj, price, priceRange, str, utcTime, words } from "../lib/intel";
+import { AMD_AGENTS_15M_ONLY, AMD_HTF_INPUTS_PASSED, AMD_HTF_NOT_COMPUTED_HINT, AMD_INPUTS_HINT, AMD_NEXT_LABEL, AMD_READS, AMD_TF_INPUTS_HINT, AMD_TF_READ, AMD_UNCALIBRATED_HINT, AMD_VARIANT_15R, AMD_VARIANT_HINT, CHART_TF_LABEL, amdBodyTf, amdCalibrated, amdPillarComputed, amdVariantOf, arr, corroborationOf, htfBiasOf, intelGet, num, obj, price, priceRange, str, utcTime, words, type ChartTf } from "../lib/intel";
 
 export const SCHEMA = "cryptophys.amd-view.v1";
 
@@ -57,7 +58,7 @@ function Kv({ k, children, hint }: { k: ReactNode; children: ReactNode; hint?: s
 export const amdAgent = (agents: any): any =>
   arr(agents?.agents).find((a) => a?.id === "amd_distribution") ?? null;
 
-function Heading({ chips }: { chips?: ReactNode }) {
+function Heading({ chips, tabs, tf = "15" }: { chips?: ReactNode; tabs?: ReactNode; tf?: ChartTf }) {
   return (
     <div className="flex flex-col gap-2.5">
       <div className="flex flex-wrap items-center gap-2.5">
@@ -65,14 +66,30 @@ function Heading({ chips }: { chips?: ReactNode }) {
           <Activity className="h-[18px] w-[18px] text-cyan-300" />
           AMD structure
         </h1>
-        <span className="text-[11px] text-muted">Intelligence · ICT/SMC Power of 3 · 15m · Read-only</span>
+        <span className="text-[11px] text-muted">Intelligence · ICT/SMC Power of 3 · {CHART_TF_LABEL[tf]} · Read-only</span>
       </div>
+      {tabs ?? null}
       {chips ? <div className="flex flex-wrap items-center gap-1.5">{chips}</div> : null}
     </div>
   );
 }
 
+/**
+ * AMD per timeframe (owner 2026-12-02): a 1H, 4H or 1D reading is not calibrated (AMD_DEFAULTS were tuned on 15m bars):
+ * a grey chip with its ⓘ. The 15m body has no `calibrated` field and shows nothing.
+ */
+export function UncalibratedChip({ d }: { d: any }) {
+  if (amdCalibrated(d)) return null;
+  return (
+    <span data-amd-calibrated="false" className="inline-flex items-center gap-1.5">
+      <Badge tone="off">Not calibrated</Badge>
+      <Hint text={AMD_UNCALIBRATED_HINT} />
+    </span>
+  );
+}
+
 function headingChips(d: any, agents: any) {
+  const tf = amdBodyTf(d);
   const analysis = obj(d?.analysis);
   const state = str(analysis?.state) ?? "NONE";
   const dir = DIR_LABEL(analysis?.direction);
@@ -86,14 +103,17 @@ function headingChips(d: any, agents: any) {
     <>
       <Badge tone={PHASE_TONE[state] ?? "plain"}>{state}</Badge>
       <Badge tone={dir.tone}>{dir.label}</Badge>
-      <Badge tone={agentSt === "live" ? "ok" : agentSt === "off" ? "off" : "shadow"}>
-        amd_distribution · {agentSt}
-      </Badge>
+      {tf === "15" ? (
+        <Badge tone={agentSt === "live" ? "ok" : agentSt === "off" ? "off" : "shadow"}>
+          amd_distribution · {agentSt}
+        </Badge>
+      ) : <Badge tone="off">amd_distribution · 15m only</Badge>}
       <Badge tone={mode === "on" ? "ok" : mode === "record" ? "shadow" : "off"}>
         AMD_MODE · {mode}
       </Badge>
       <Badge tone="plain">{scalePrice} scale · {scaleSym}</Badge>
-      <AmdInputs inputs={d?.inputs} />
+      <UncalibratedChip d={d} />
+      <AmdInputs inputs={d?.inputs} tf={tf} />
     </>
   );
 }
@@ -103,7 +123,7 @@ function headingChips(d: any, agents: any) {
  * direction words, and each corroboration key in either shape (a boolean today, a signed number after CTA's AMD3, #762),
  * with one ⓘ. While VAL1's gate is off (lib/intel.ts AMD_HTF_INPUTS_PASSED) the inputs are no reading: one off chip.
  */
-export function AmdInputs({ inputs, passed = AMD_HTF_INPUTS_PASSED }: { inputs: unknown; passed?: boolean }) {
+export function AmdInputs({ inputs, passed = AMD_HTF_INPUTS_PASSED, tf = "15" }: { inputs: unknown; passed?: boolean; tf?: ChartTf }) {
   if (!passed) {
     return (
       <span data-amd-inputs="not-computed" className="inline-flex items-center gap-1.5">
@@ -115,6 +135,16 @@ export function AmdInputs({ inputs, passed = AMD_HTF_INPUTS_PASSED }: { inputs: 
   const i = obj(inputs);
   const bias = htfBiasOf(i?.htf_bias);
   const corrob = corroborationOf(i?.corroboration);
+  if (tf !== "15") {
+    // A 1H, 4H or 1D reading: the bias from the rooms one step up (none on 1D), no corroboration (15m evidence).
+    return (
+      <span data-amd-inputs="" className="inline-flex flex-wrap items-center gap-1.5">
+        <span data-input="htf_bias"><Badge tone={bias.tone}>HTF bias {i?.htf_bias === null ? "· none above 1D" : bias.label}</Badge></span>
+        <span data-input="corroboration"><Badge tone="off">Corroboration · 15m only</Badge></span>
+        <Hint text={AMD_TF_INPUTS_HINT} />
+      </span>
+    );
+  }
   return (
     <span data-amd-inputs="" className="inline-flex flex-wrap items-center gap-1.5">
       <span data-input="htf_bias"><Badge tone={bias.tone}>HTF bias {bias.label}</Badge></span>
@@ -131,6 +161,7 @@ export function AmdInputs({ inputs, passed = AMD_HTF_INPUTS_PASSED }: { inputs: 
 }
 
 function PhaseSummaryPanel({ d, poll }: { d: any; poll?: Poll }) {
+  const tf = amdBodyTf(d);
   const analysis = obj(d?.analysis);
   const acc = obj(analysis?.accumulation);
   const manip = obj(analysis?.manipulation);
@@ -153,7 +184,7 @@ function PhaseSummaryPanel({ d, poll }: { d: any; poll?: Poll }) {
           <div className="text-[12px] font-semibold text-fg">1. Accumulation box</div>
           <div className="grid grid-cols-2 gap-2.5">
             <Kv k="Box range">{acc ? priceRange(acc.acc_low, acc.acc_high) : "—"}</Kv>
-            <Kv k="Width (1H ATR)">{acc && num(acc.range_width_atr) ? `${fmtNum(acc.range_width_atr)} ATR` : "—"}</Kv>
+            <Kv k={`Width (${AMD_NEXT_LABEL[tf]} ATR)`}>{acc && num(acc.range_width_atr) ? `${fmtNum(acc.range_width_atr)} ATR` : "—"}</Kv>
             <Kv k="Kaufman ER">{acc ? fmtNum(acc.compression_er) : "—"}</Kv>
             <Kv k="Touches (T / B)">{acc && num(acc.touches_top) && num(acc.touches_bottom) ? `${acc.touches_top} / ${acc.touches_bottom}` : "—"}</Kv>
           </div>
@@ -165,7 +196,7 @@ function PhaseSummaryPanel({ d, poll }: { d: any; poll?: Poll }) {
             <Kv k="Sweep extreme">{manip && num(manip.extreme_price) ? price(manip.extreme_price) : "—"}</Kv>
             <Kv k="Sweep depth">{manip && num(manip.sweep_depth_atr) ? `${fmtNum(manip.sweep_depth_atr)} ATR` : "—"}</Kv>
             <Kv k="Reclaimed">{manip ? (manip.reclaimed === true ? "yes" : "no") : "—"}</Kv>
-            <Kv k="Price / ATR 15m">{num(d?.price) ? `${price(d.price)} / ${fmtNum(d?.atr_m15)}` : "—"}</Kv>
+            <Kv k={`Price / ATR ${CHART_TF_LABEL[tf]}`}>{num(d?.price) ? `${price(d.price)} / ${fmtNum(tf === "15" ? d?.atr_m15 : d?.atr_tf)}` : "—"}</Kv>
           </div>
         </div>
 
@@ -212,7 +243,9 @@ function PhaseSummaryPanel({ d, poll }: { d: any; poll?: Poll }) {
 }
 
 function ChartPanel({ d, candles, mark, poll }: { d: any; candles: any; mark: Mark; poll?: Poll }) {
-  const bars = barsOf(candles);
+  // 15m: the feed's candles (/api/ohlcv); 1H, 4H, 1D: the closed bars the view analysed (its `ohlcv`).
+  const tf = amdBodyTf(d);
+  const bars = barsOf(tf === "15" ? candles : { candles: arr(d?.ohlcv) });
   const analysis = obj(d?.analysis);
   const acc = obj(analysis?.accumulation);
   const manip = obj(analysis?.manipulation);
@@ -285,6 +318,26 @@ function ChartPanel({ d, candles, mark, poll }: { d: any; candles: any; mark: Ma
   if (manip && num(manip.extreme_price)) fit.push(manip.extreme_price);
   if (dist && num(dist.draw_target)) fit.push(dist.draw_target);
 
+  if (tf !== "15") {
+    const label = CHART_TF_LABEL[tf];
+    return (
+      <Panel title={`AMD structure on ${label} chart`} icon={icon(CandlestickChart)} poll={poll}>
+        <IntelChart
+          bars={bars}
+          zones={zones}
+          boxes={boxes}
+          lines={lines}
+          fit={fit}
+          caption={`${str(d?.scale?.prices) ?? "feed"} scale · ATR (${AMD_NEXT_LABEL[tf]}) ${fmtNum(d?.atr_next)}${mark.suffix}`}
+          timeVisible={tf !== "D"}
+          intervalS={num(d?.interval_s) ? d.interval_s : 900}
+          label={`AMD ${label} structure chart`}
+          emptyTitle={`No ${label} candles yet`}
+          emptyWhen={`Closed ${label} feed bars appear once the series cache has them.`}
+        />
+      </Panel>
+    );
+  }
   const caption = `${str(d?.scale?.prices) ?? "feed"} scale · ATR (1H) ${fmtNum(d?.atr_h1)}${mark.suffix}`;
   return (
     <Panel title="AMD structure on 15m chart" icon={icon(CandlestickChart)} poll={poll}>
@@ -438,13 +491,43 @@ function Page({ heading, children }: { heading: ReactNode; children: ReactNode }
   return <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">{heading}{children}</div>;
 }
 
-export function AmdView({ d, agents = null, candles = null, mark = LIVE, polls = {} }: {
+/** The 1H, 4H or 1D tab's place of the shadow strategy panel: the agents plan on 15m only. */
+function AgentsFifteenOnly() {
+  return (
+    <Panel title="Shadow strategy (amd_distribution)" icon={icon(Scale)} right={<Badge tone="off">15m only</Badge>}>
+      <Empty when={AMD_AGENTS_15M_ONLY}>Shadow strategy: 15m only</Empty>
+    </Panel>
+  );
+}
+
+/** A 1H, 4H or 1D tab with too few closed bars: its empty state (never an error). */
+function TooFewBars({ d, poll }: { d: any; poll?: Poll }) {
+  const label = CHART_TF_LABEL[amdBodyTf(d)];
+  const n = arr(d?.ohlcv).length;
+  return (
+    <Panel title="AMD cycle & 5 pillars" icon={icon(Layers)} poll={poll}>
+      <Empty when={`AMD reads at least 40 closed ${label} feed bars; this chart has ${n}.`}>{`Too few closed ${label} bars`}</Empty>
+    </Panel>
+  );
+}
+
+/**
+ * The pure view of one /api/amd body. AMD per timeframe (owner 2026-12-02): the tabs 15m, 1H, 4H and 1D (the Market
+ * structure page's TfTabs); `tf0` opens a tab other than the body's own (the render check), and `onTf` asks the page for
+ * another tab's body. A tab whose body has not arrived yet shows its loading state.
+ */
+export function AmdView({ d, agents = null, candles = null, mark = LIVE, polls = {}, tf0, onTf }: {
   d: any;
   agents?: any;
   candles?: any;
   mark?: Mark;
   polls?: { amd?: Poll; agents?: Poll; decision?: Poll; candles?: Poll };
+  tf0?: ChartTf;
+  onTf?: (k: ChartTf) => void;
 }) {
+  const [tf, setTf] = useState<ChartTf>(() => tf0 ?? amdBodyTf(d));
+  const pick = (k: ChartTf) => { setTf(k); onTf?.(k); };
+  const tabs = <TfTabs active={tf} onPick={pick} />;
   if (!amdReady(d)) {
     return (
       <Page heading={<Heading />}>
@@ -456,29 +539,40 @@ export function AmdView({ d, agents = null, candles = null, mark = LIVE, polls =
       </Page>
     );
   }
+  if (amdBodyTf(d) !== tf) {
+    return (
+      <Page heading={<Heading tabs={tabs} tf={tf} />}>
+        <Panel title="AMD structure" icon={icon(Activity)}>
+          <Empty when={`AMD phase evaluation reads closed ${CHART_TF_LABEL[tf]} feed bars.`}>{`Loading the ${CHART_TF_LABEL[tf]} AMD view`}</Empty>
+        </Panel>
+      </Page>
+    );
+  }
   const off = d?.mode === "off";
+  const fifteen = tf === "15";
+  const few = !fifteen && str(d?.analysis?.state) === "INSUFFICIENT_DATA";
   return (
-    <Page heading={<Heading chips={headingChips(d, agents)} />}>
+    <Page heading={<Heading chips={headingChips(d, agents)} tabs={tabs} tf={tf} />}>
       {off ? (
         <Panel title="AMD structure" icon={icon(Activity)} right={<Badge tone="off">AMD off</Badge>}>
           <Empty when="Switched off by the owner: AMD_MODE is off on the AI Worker.">AMD structure off</Empty>
         </Panel>
       ) : (
         <>
-          <PhaseSummaryPanel d={d} poll={polls.amd} />
-          <ChartPanel d={d} candles={candles} mark={mark} poll={polls.candles} />
+          {few ? <TooFewBars d={d} poll={polls.amd} /> : <PhaseSummaryPanel d={d} poll={polls.amd} />}
+          <ChartPanel d={d} candles={candles} mark={mark} poll={fifteen ? polls.candles : polls.amd} />
         </>
       )}
-      <ShadowPlanPanel d={d} poll={polls.amd} />
+      {fifteen ? <ShadowPlanPanel d={d} poll={polls.amd} /> : <AgentsFifteenOnly />}
     </Page>
   );
 }
 
-export function AmdUnread({ poll }: { poll: Poll }) {
+export function AmdUnread({ poll, tf = "15", onTf }: { poll: Poll; tf?: ChartTf; onTf?: (k: ChartTf) => void }) {
   return (
-    <Page heading={<Heading />}>
+    <Page heading={<Heading tabs={onTf ? <TfTabs active={tf} onPick={onTf} /> : undefined} tf={tf} />}>
       <Panel title="AMD structure" icon={icon(Activity)} poll={poll}>
-        <PollBody poll={poll} skeleton={4} empty={<Empty when="AMD phase evaluation reads closed 15m feed bars.">No AMD structure view yet</Empty>}>{null}</PollBody>
+        <PollBody poll={poll} skeleton={4} empty={<Empty when={`AMD phase evaluation reads closed ${CHART_TF_LABEL[tf]} feed bars.`}>No AMD structure view yet</Empty>}>{null}</PollBody>
       </Panel>
     </Page>
   );
@@ -486,7 +580,10 @@ export function AmdUnread({ poll }: { poll: Poll }) {
 
 export default function Amd() {
   const R = AMD_READS;
-  const amd = usePoll(() => intelGet(R, "amd"), R.amd.everyMs);
+  // AMD per timeframe (owner 2026-12-02): the open tab's read (15m: /api/amd, today's; else /api/amd?tf=...), read
+  // again from empty when the tab changes.
+  const [tf, setTf] = useState<ChartTf>("15");
+  const amd = usePoll(() => intelGet(R, AMD_TF_READ[tf]), R.amd.everyMs, [tf]);
   const agents = usePoll(() => intelGet(R, "agents"), R.agents.everyMs);
   const candles = usePoll(() => intelGet(R, "candles"), R.candles.everyMs);
 
@@ -504,6 +601,6 @@ export default function Amd() {
   const mk = markKey(mark);
   const stableMark = useMemo(() => mark, [mk]);
 
-  if (amd.data == null) return <AmdUnread poll={amd} />;
-  return <AmdView d={amd.data} agents={agents.data} candles={candles.data} mark={stableMark} polls={{ amd, agents, candles }} />;
+  if (amd.data == null) return <AmdUnread poll={amd} tf={tf} onTf={setTf} />;
+  return <AmdView key={tf} d={amd.data} agents={agents.data} candles={candles.data} mark={stableMark} polls={{ amd, agents, candles }} tf0={tf} onTf={setTf} />;
 }

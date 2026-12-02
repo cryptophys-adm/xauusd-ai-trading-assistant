@@ -73,9 +73,46 @@ export const AMD_READS = {
   amd: { path: "/api/amd", everyMs: 60_000, chart: false },
   agents: { path: "/api/strategy-agents", everyMs: 120_000, chart: false },
   decision: { path: "/api/engine/decision", everyMs: 60_000, chart: false },
-  candles: { path: "/api/ohlcv?timeframe=M15&limit=160", everyMs: 60_000, chart: true }
+  candles: { path: "/api/ohlcv?timeframe=M15&limit=160", everyMs: 60_000, chart: true },
+  // AMD per timeframe (owner 2026-12-02): the same view over the 5m, 1H, 4H and 1D closed feed bars, which it carries itself.
+  amd5: { path: "/api/amd?tf=5m", everyMs: 60_000, chart: false },
+  amd60: { path: "/api/amd?tf=1h", everyMs: 60_000, chart: false },
+  amd240: { path: "/api/amd?tf=4h", everyMs: 60_000, chart: false },
+  amdD: { path: "/api/amd?tf=1d", everyMs: 60_000, chart: false }
 } as const;
 export type AmdRead = keyof typeof AMD_READS;
+
+/**
+ * The chart tabs of the AMD and Market structure pages (owner 2026-12-02): 5m, then the charts of TF_KEYS. 5m is display
+ * only ("perlu ditambahkan tf 5m sebagai konfirmasi di semua keputusan": as a decision's confirmation it is a later study
+ * behind a mode switch). The default tab stays 15m. TF_KEYS (the Chart patterns and Harmonics pages) is unchanged.
+ */
+export const CHART_TF_KEYS = ["5", "15", "60", "240", "D"] as const;
+export type ChartTf = (typeof CHART_TF_KEYS)[number];
+export const CHART_TF_LABEL: Record<ChartTf, string> = { "5": "5m", "15": "15m", "60": "1H", "240": "4H", D: "1D" };
+
+/**
+ * AMD per timeframe (owner 2026-12-02): the AMD page's tab and its read. 15m is /api/amd, today's body; 5m, 1H, 4H and
+ * 1D are /api/amd?tf=5m|1h|4h|1d (src/amd-view.mjs readAmdTfView), each with `tf`, `calibrated: false` and its own `ohlcv`.
+ */
+export const AMD_TF_READ = { "5": "amd5", "15": "amd", "60": "amd60", "240": "amd240", D: "amdD" } as const;
+/** The query value of each tab, as the body's `tf` echoes it (15m answers no `tf`). */
+export const AMD_TF_PARAM = { "5": "5m", "15": "15m", "60": "1h", "240": "4h", D: "1d" } as const;
+/** The next chart up of each tab, whose ATR sizes the box (the 1D chart's is the weekly built from its daily bars). */
+export const AMD_NEXT_LABEL = { "5": "15m", "15": "1H", "60": "4H", "240": "1D", D: "1W" } as const;
+/** Pure: the tab a body answers (its `tf`; none, or anything unknown, is 15m). */
+export function amdBodyTf(d: unknown): ChartTf {
+  const t = str(obj(d)?.tf);
+  return t === "5m" ? "5" : t === "1h" ? "60" : t === "4h" ? "240" : t === "1d" ? "D" : "15";
+}
+/** Pure: whether a body is a calibrated reading (the 15m body has no `calibrated` field: missing reads as calibrated). */
+export const amdCalibrated = (d: unknown): boolean => obj(d)?.calibrated !== false;
+/** The ⓘ of the grey "Not calibrated" chip on a 1H, 4H or 1D reading. */
+export const AMD_UNCALIBRATED_HINT = "AMD defaults were tuned on 15m bars. On this chart the same thresholds are applied as they are, so the reading is not calibrated: display only, never read by the Decision Engine or Omega.";
+/** The ⓘ of the inputs on a 1H, 4H or 1D reading: the bias one step up, and no corroboration. */
+export const AMD_TF_INPUTS_HINT = "On this chart the HTF bias is the lean of the War Room rooms one step up (5m: the 15m and 1H rooms; 1H: the 4H and 1D rooms; 4H: the 1D room; 1D: none, so no bias). Corroboration (a lens B sweep, the 15m footprint) is 15m evidence and is not used here.";
+/** The empty state's words for the shadow agents on a 1H, 4H or 1D tab. */
+export const AMD_AGENTS_15M_ONLY = "The amd_distribution and amd_distribution_15r shadow agents plan on 15m bars only: this chart has no plans, record or setups.";
 
 /**
  * Issue 710 PR-H3: Harmonics page reads (GET only): /api/harmonics (120 s, carrying 160 closed bars per TF + timestamped pivots).

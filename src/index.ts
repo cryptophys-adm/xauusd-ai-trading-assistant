@@ -255,7 +255,7 @@ import { intelViewsOn, readStrategyMemo } from "./intel-memo.mjs";
 import { readLiquidityView } from "./liquidity-view.mjs";
 import { readChartPatternsView } from "./chart-patterns-view.mjs";
 import { readOrbView } from "./orb-view.mjs";
-import { readAmdView } from "./amd-view.mjs";
+import { AMD_TF_KEYS, amdTfOf, readAmdView } from "./amd-view.mjs";
 import { readHarmonicsView } from "./harmonics-view.mjs";
 import { readSmcStructureView } from "./smc-structure-view.mjs";
 import { runCotStep } from "./positioning-lens.mjs";
@@ -2764,7 +2764,10 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
       catch (error) { console.error("orb_view_failed", error instanceof Error ? error.message : String(error)); return dashboardJson({ status: "error", error: "orb_unavailable" }, 500); }
     }
     if (url.pathname === "/api/amd") {
-      try { return dashboardJson({ status: "ok", ...(await readAmdView(env, { strategy })) }); }
+      // ?tf=15m (default, today's body) | 5m | 1h | 4h | 1d (owner 2026-12-02, src/amd-view.mjs readAmdTfView); anything else 400.
+      const tf = amdTfOf(url.searchParams.get("tf"));
+      if (!tf) return dashboardJson({ status: "error", error: "invalid_tf", allowed: AMD_TF_KEYS }, 400);
+      try { return dashboardJson({ status: "ok", ...(await readAmdView(env, { strategy, tf })) }); }
       catch (error) { console.error("amd_view_failed", error instanceof Error ? error.message : String(error)); return dashboardJson({ status: "error", error: "amd_unavailable" }, 500); }
     }
     if (url.pathname === "/api/harmonics") {

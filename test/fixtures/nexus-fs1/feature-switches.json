@@ -320,6 +320,29 @@
       "write": "feature-switch"
     },
     {
+      "key": "HARMONIC_PATTERNS_MODE",
+      "label": "Harmonic patterns",
+      "description": "xauusd#710: the XABCD harmonic patterns (Gartley, Bat, Butterfly, Crab, Deep Crab, Cypher, Shark) on the feed's closed bars, display only: record and on serve the read-only /api/harmonics view (the Harmonics page) and the harmonic_patterns section of /api/chart-patterns (the Chart patterns overlay); off computes nothing. Never read by the Decision Engine or Omega.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "on",
+      "source": "config",
+      "config_value": "on",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
       "key": "GRID_ADAPT_MODE",
       "label": "Grid adaptation",
       "description": "The grid's automatic entry and stop per strategy and regime, chosen once a UTC day; off keeps every plan's own entry and stop.",
