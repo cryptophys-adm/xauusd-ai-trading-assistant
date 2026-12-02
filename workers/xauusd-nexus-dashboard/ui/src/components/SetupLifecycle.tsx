@@ -1,6 +1,7 @@
 import { Check, Circle, Lock, X } from "lucide-react";
 import { Badge, Hint } from "./ui";
 import type { Tone } from "../lib/tokens";
+import { setupZoneOf, wrongSideOmega } from "../lib/entryZone";
 
 /**
  * The live setup (owner 2026-11-12: "ya kerjakan semua nomor jika memang lebih baik"): a Decision Engine
@@ -29,7 +30,7 @@ const PHASE: Record<string, { text: string; tone: Tone }> = {
   cancelled: { text: "cancelled", tone: "off" },
   time: { text: "time exit", tone: "off" }
 };
-const CANCEL: Record<string, string> = { unfilled: "not filled in time", invalidated: "stop touched before entry", target_before_entry: "target reached before entry" };
+const CANCEL: Record<string, string> = { unfilled: "not filled in time", invalidated: "stop touched before entry", target_before_entry: "target reached before entry", limit_wrong_side: "limit on the wrong side of price when given" };
 const OMEGA_EXIT: Record<string, string> = { target: "target", trailed_target: "trailed TP", stop: "stop", sl_plus: "SL+", power_reversal: "power reversed", lean_flip: "lean flipped", confidence_drop: "confidence dropped", opposite: "opposite", time: "time" };
 
 /** The key-level zone holding a price (the entry zone), or null. */
@@ -54,7 +55,9 @@ export default function SetupLifecycle({ setup: s, levels }: { setup: any; level
   const long = s.side === "BUY";
   const st = s.steps ?? {};
   const failed = !!st.invalidated, cancelled = !!st.cancelled;
-  const zone = zoneAt(levels, s.locked?.entry);
+  // EP3: the setup's own entry zone (locked with it), else the key-level zone holding its entry.
+  const zone = setupZoneOf(s.locked) ?? zoneAt(levels, s.locked?.entry);
+  const ds = s.decisions_since ?? {};
   const after = (x: boolean) => (failed || cancelled ? "off" : x ? "next" : "off");
   const phase = PHASE[s.phase] ?? { text: s.phase, tone: "plain" as const };
   const o = s.omega;
@@ -66,9 +69,9 @@ export default function SetupLifecycle({ setup: s, levels }: { setup: any; level
         <span className="text-fg-2">opened {hm(s.opened_at)} UTC{s.mode ? ` · ${s.mode}` : ""}</span>
         <Badge tone={phase.tone}>{phase.text}</Badge>
         <Hint text="Levels locked at the decision; times from the ledger's 1m bars." />
-        {(s.decisions_since?.same || s.decisions_since?.opposite) ? (
-          <span className="text-[11px] text-muted" title="Decisions since this setup opened: same side confirm it, the opposite side calls against it (its levels stay locked)">
-            {s.decisions_since.same ? `confirmed ×${s.decisions_since.same}` : ""}{s.decisions_since.same && s.decisions_since.opposite ? " · " : ""}{s.decisions_since.opposite ? <span className="text-late">opposite ×{s.decisions_since.opposite}</span> : ""}
+        {(ds.same || ds.same_other_zone || ds.opposite) ? (
+          <span className="text-[11px] text-muted" title="Decisions since this setup opened: same side with an overlapping entry zone confirm it; same side with its entry zone elsewhere is a different plan; the opposite side calls against it (its levels stay locked)">
+            {[ds.same ? `confirmed ×${ds.same}` : null, ds.same_other_zone ? `same side, other zone ×${ds.same_other_zone}` : null].filter(Boolean).join(" · ")}{(ds.same || ds.same_other_zone) && ds.opposite ? " · " : ""}{ds.opposite ? <span className="text-late">opposite ×{ds.opposite}</span> : ""}
           </span>
         ) : null}
       </div>
@@ -91,7 +94,7 @@ export default function SetupLifecycle({ setup: s, levels }: { setup: any; level
         {/* The ledger's replay of Omega's policy on paper (owner 2026-11-18: "omega selalu info max positions"): it is not
             the live EA, whose reason is on the Omega page ("Omega right now"); "max positions" here means another paper
             trade of the ledger is still open. */}
-        {o && <span title="The Signal Ledger's paper replay of Omega's policy, not the live EA. The live EA's reason is on the Omega page.">Omega policy (paper) {o.status === "closed" ? `${r(o.r)} (${OMEGA_EXIT[o.exit] ?? o.exit})` : o.status === "skipped" ? `skipped: ${PAPER_GATE[o.gate] ?? String(o.gate ?? "").replace(/_/g, " ")}` : o.status}</span>}
+        {o && <span title="The Signal Ledger's paper replay of Omega's policy, not the live EA. The live EA's reason is on the Omega page.">Omega policy (paper) {o.status === "closed" ? `${r(o.r)} (${OMEGA_EXIT[o.exit] ?? o.exit})` : o.status === "skipped" ? `skipped: ${PAPER_GATE[o.gate] ?? String(o.gate ?? "").replace(/_/g, " ")}` : o.status}{wrongSideOmega(s) ? " · at market inside its band (Omega's rule; the EA refuses this limit)" : ""}</span>}
       </div>
     </div>
   );

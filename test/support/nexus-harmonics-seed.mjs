@@ -1,22 +1,27 @@
 // Issue 710: the Nexus Harmonics page's fixtures (test/fixtures/nexus-harmonics/*.json) are this seed's answers, from
 // the real GET /api/harmonics view (src/harmonics-view.mjs readHarmonicsView, wrapped as src/index.ts answers it) over
 // the real detector (src/harmonic-patterns.mjs) on synthetic feed bars, so the page's contract never drifts from them:
-//   harmonics.json        HARMONIC_PATTERNS_MODE "record" over four synthetic series (160 closed bars each, plus one
-//                         bar still open at `now` that the view leaves out):
+//   harmonics.json        HARMONIC_PATTERNS_MODE "record" over six synthetic series (160 closed bars each for 15m to
+//                         daily, the 1m and 5m charts' own windows for those, plus one bar still open at `now` that
+//                         the view leaves out):
+//                           1m     the 15m geometry on 240 fresh 1m bars (status ok);
+//                           5m     the 1H geometry on 192 5m bars ending about two hours before `now` (unread:
+//                                  stale);
 //                           15m    a bearish Bat closed beyond X (INVALIDATED), then a bullish Gartley that touches its
 //                                  PRZ and confirms the reversal two bars after D;
 //                           1H     a bullish Cypher/Shark (C beyond A, judged on XC/XA and CD/XC) confirmed two bars
 //                                  after D;
 //                           4H     a bullish Butterfly (D beyond X allowed) confirmed after D;
 //                           daily  a bullish Gartley that never reaches its PRZ in over 100 bars (EXPIRED);
-//   harmonics-empty.json  "record" with no feed series in KV (every chart without bars or patterns);
+//   harmonics-empty.json  "record" with no feed series in KV (every chart without bars or patterns; 1m and 5m unread:
+//                         no_series);
 //   harmonics-off.json    "off" (the default): no KV read, charts {};
 //   harmonics-intel-off.json, harmonics-error.json  src/index.ts' 404 (INTEL_VIEWS off) and 500 (the view threw) bodies.
 // test/nexus-harmonics-page.test.mjs checks each file against this seed, byte for byte. After a change to the view or
 // the detector, regenerate them: node test/support/nexus-harmonics-seed.mjs --write
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { readHarmonicsView } from "../../src/harmonics-view.mjs";
+import { HARMONIC_FAST_BARS, readHarmonicsView } from "../../src/harmonics-view.mjs";
 
 /** The view's clock: the close of the newest bar of every series (the 15m bar's). */
 export const NOW = Date.parse("2026-12-01T12:00:00Z");
@@ -25,7 +30,7 @@ export const INTEL_OFF_BODY = { status: "not_found", reason: "intel_views_off" }
 export const ERROR_BODY = { status: "error", error: "harmonics_unavailable" };
 const SYMBOL = "OANDA:XAUUSD";
 const BARS = 160;
-const INTERVALS = { "15m": 900, "1h": 3_600, "4h": 14_400, "1D": 86_400 };
+const INTERVALS = { "1m": 60, "5m": 300, "15m": 900, "1h": 3_600, "4h": 14_400, "1D": 86_400 };
 
 /** A bar as [open, high, low, close]. */
 const b = (o, h, l, c) => [o, h, l, c];
@@ -105,6 +110,9 @@ function seriesD() {
   return [...head, ...flat(BARS - head.length, 4055)];
 }
 
+/** Pads a series at its start with flat bars at its first open, to `n` bars. */
+const padTo = (rows, n) => [...flat(n - rows.length, rows[0][0]), ...rows];
+
 /** The KV record of one series: candles with ISO open and close times, the newest closing at `end`, plus one still open. */
 function record(rows, intervalS, end) {
   const step = intervalS * 1000;
@@ -120,10 +128,15 @@ function record(rows, intervalS, end) {
   return { candles };
 }
 
-/** The four series, by interval (the view's KV key suffix). The daily bar closes at 00:00 UTC, the others at NOW. */
+/**
+ * The six series, by interval (the view's KV key suffix). The daily bar closes at 00:00 UTC, the 5m two hours before
+ * NOW (stale), the others at NOW.
+ */
 export function seedSeries() {
   const dayEnd = Date.parse("2026-12-01T00:00:00Z");
   return {
+    "1m": record(padTo(series15(), HARMONIC_FAST_BARS["1"]), INTERVALS["1m"], NOW),
+    "5m": record(padTo(series60(), HARMONIC_FAST_BARS["5"]), INTERVALS["5m"], NOW - 2 * 3_600_000),
     "15m": record(series15(), INTERVALS["15m"], NOW),
     "1h": record(series60(), INTERVALS["1h"], NOW),
     "4h": record(series240(), INTERVALS["4h"], NOW),

@@ -372,6 +372,9 @@ export default function GlobalDecision() {
             </div>
           )}
           <p className="glass-inner mt-3 px-3 py-2.5 text-[12px] leading-relaxed text-fg">{e?.summary ?? s?.headline ?? g?.summary}</p>
+          {/* EP4: the council writes the summary before the strategy arm picks the plan traded; when the summary cites
+              prices outside that plan, the engine records the plan in words (summary_plan_note) and it is shown here. */}
+          {e?.summary_plan_note?.text ? <p className="mt-1.5 px-1 text-[11px] leading-relaxed text-late" aria-label="Plan traded">{e.summary_plan_note.text}</p> : null}
           {e && !!(e.reasons?.length || e.risks?.length) && (
             <ul className="mt-2 space-y-1 text-[11px]">
               {(e.reasons ?? []).map((r: string, i: number) => <li key={"r" + i} className="flex gap-1.5 text-fg"><Check className="mt-0.5 h-3 w-3 shrink-0 text-ok" aria-label="reason" />{r}</li>)}
