@@ -218,7 +218,9 @@ const smcObOf = (o) => (o && typeof o === "object" ? {
 } : null);
 /** Pure: one recorded verdict (a side's plan or the trade). */
 const smcVerdictPart = (v) => (v && typeof v === "object" ? {
-  block: v.block === true, need_r: num(v.need_r), need_atr: num(v.need_atr), ob: smcObOf(v.ob), nearest: smcObOf(v.nearest), with_trend: v.with_trend === true, trend_lean: num(v.trend_lean),
+  block: v.block === true, by: v.by === "strong" || v.by === "counter_trend" ? v.by : null,
+  variants: v.variants && typeof v.variants === "object" ? { exempt_all: v.variants.exempt_all === true, exempt_none: v.variants.exempt_none === true } : null,
+  need_r: num(v.need_r), need_atr: num(v.need_atr), ob: smcObOf(v.ob), nearest: smcObOf(v.nearest), with_trend: v.with_trend === true, trend_lean: num(v.trend_lean),
   ...(v.side !== undefined ? { side: str(v.side, 10), agent: str(v.agent, 60) } : {})
 } : null);
 /** Pure: the latest decision's smc_zone_ahead record as the page shows it (null when the decision has none). */
@@ -237,21 +239,28 @@ export function smcZoneAheadPart(d) {
 /** The tally's one SELECT (engine_decisions, the last SMC_ZA_DAYS days): outcome x side, and each side's plan blocks. */
 export const SMC_ZA_TALLY_SQL = `SELECT json_extract(decision_json, '$.smc_zone_ahead.outcome') AS outcome, json_extract(decision_json, '$.smc_zone_ahead.trade.side') AS side,
     COUNT(*) AS n, SUM(CASE WHEN json_extract(decision_json, '$.smc_zone_ahead.long.block') = 1 THEN 1 ELSE 0 END) AS long_plan_blocks,
-    SUM(CASE WHEN json_extract(decision_json, '$.smc_zone_ahead.short.block') = 1 THEN 1 ELSE 0 END) AS short_plan_blocks
+    SUM(CASE WHEN json_extract(decision_json, '$.smc_zone_ahead.short.block') = 1 THEN 1 ELSE 0 END) AS short_plan_blocks,
+    SUM(CASE WHEN json_extract(decision_json, '$.smc_zone_ahead.trade.variants.exempt_all') = 1 THEN 1 ELSE 0 END) AS trade_exempt_all_blocks,
+    SUM(CASE WHEN json_extract(decision_json, '$.smc_zone_ahead.trade.variants.exempt_none') = 1 THEN 1 ELSE 0 END) AS trade_exempt_none_blocks
   FROM engine_decisions WHERE bar_close >= ? AND json_extract(decision_json, '$.smc_zone_ahead') IS NOT NULL GROUP BY 1, 2`;
-/** Pure: the tally from SMC_ZA_TALLY_SQL's rows: { days, decisions, outcomes: { outcome: n }, by_side: { BUY, SELL }, long_plan_blocks, short_plan_blocks }. */
+/**
+ * Pure: the tally from SMC_ZA_TALLY_SQL's rows: { days, decisions, outcomes: { outcome: n }, by_side: { BUY, SELL },
+ * long_plan_blocks, short_plan_blocks, variants: { exempt_all, exempt_none } } (the trades each variant would have blocked:
+ * the trend exempting every OB, or none; the owner's promotion data).
+ */
 export function smcZoneAheadTally(rows, { days = SMC_ZA_DAYS } = {}) {
   const outcomes = Object.fromEntries(SMC_ZA_OUTCOMES.map((k) => [k, 0]));
   const bySide = { BUY: Object.fromEntries(SMC_ZA_OUTCOMES.map((k) => [k, 0])), SELL: Object.fromEntries(SMC_ZA_OUTCOMES.map((k) => [k, 0])) };
-  let decisions = 0, longBlocks = 0, shortBlocks = 0;
+  let decisions = 0, longBlocks = 0, shortBlocks = 0, exemptAll = 0, exemptNone = 0;
   for (const r of Array.isArray(rows) ? rows : []) {
     const n = Number(r?.n) || 0;
     decisions += n; longBlocks += Number(r?.long_plan_blocks) || 0; shortBlocks += Number(r?.short_plan_blocks) || 0;
+    exemptAll += Number(r?.trade_exempt_all_blocks) || 0; exemptNone += Number(r?.trade_exempt_none_blocks) || 0;
     if (!SMC_ZA_OUTCOMES.includes(r?.outcome)) continue;
     outcomes[r.outcome] += n;
     if (r.side === "BUY" || r.side === "SELL") bySide[r.side][r.outcome] += n;
   }
-  return { days, decisions, outcomes, by_side: bySide, long_plan_blocks: longBlocks, short_plan_blocks: shortBlocks };
+  return { days, decisions, outcomes, by_side: bySide, long_plan_blocks: longBlocks, short_plan_blocks: shortBlocks, variants: { exempt_all: exemptAll, exempt_none: exemptNone } };
 }
 /** The tally through the read-only env (SELECT only); null when it cannot be read. */
 async function smcZoneAheadRecent(env, now) {
