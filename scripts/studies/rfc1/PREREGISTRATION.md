@@ -25,3 +25,60 @@ Otherwise the verdict is `hold` (the failed conditions named), or `insufficient_
   - reversal agents confirmed by a wick / EQH-EQL sweep or a CHoCH instead of a BOS.
 - E. The horizon-matched HTF weights per mode against the current `WITNESS_WEIGHTS`, by replaying the quorum.
 - A (per-agent table, correlations, leave-one-out consensus) is descriptive. The pruning evidence is not a rule to promote.
+
+## Addendum: cells F, G and H
+
+Fixed before any F, G or H run. The scope addition is from the orchestrator, 2026-12-02 12:32Z, relaying the owner. The same six-condition bar, split, costs and verdict rule apply.
+
+### F. Order blocks as primary key levels
+
+- **The OBs.** `analyzeSmc` under `SMC_TOOLKIT` (#797), point-in-time. At each decision's 15m close, the newest 500 closed bars of the timeframe are read. Only active, unmitigated order blocks count.
+- **F1: the entry and stop at an OB.**
+  - The entry is the proximal edge of the nearest same-side OB at or beyond the decision's reference close: the top of a demand OB below it for a BUY, the bottom of a supply OB above it for a SELL.
+  - The stop goes beyond the OB's distal edge, padded by the agents' `pad_atr` (0.1) × the 1H ATR.
+  - The target stays the decision's.
+- **F2: the target at an OB.** The target is the proximal edge of the next opposing OB beyond the entry. The entry and stop stay the decision's.
+- **F3:** F1 and F2 together.
+- **When there is no usable OB,** or the new plan is disordered, the decision keeps its own plan.
+- **How it is judged.** Each cell is judged as a modification of the baseline. Its OOS events are the OOS decisions whose plan changed.
+- **The grid.** OB timeframe ∈ {5m, 15m, 1H, 4H, 1D}, plus "mode-matched":
+  - scalp: 5m/15m;
+  - intraday and range: 1H/4H;
+  - swing: 4H/1D.
+
+  In the mode-matched config the nearer OB of the mode's two timeframes is used. PBO is over these 6 configs. The verdict is on the mode-matched config; every timeframe is reported too.
+- **Tiers.** Trades are also reported by the OB's `volume_share` tier: null, < 0.25, 0.25 to 0.5, ≥ 0.5. `buy_pct` does not exist in the OB code on main, so that tier is not verified.
+
+### G. A minimum net RRR of 2.0 at Omega
+
+- **The rule.** Keep a decision only if the net R of its plan at the chosen target, after SL-D3 costs (`applyExecutionCosts`, 1×), is > 2.0.
+- **How it is judged.** It is a guard, judged on the bar. Its events are the blocked OOS decisions.
+- **What is reported:**
+  - kept and dropped;
+  - net R and expectancy, IS and OOS, at 1×, 1.5× and 2×;
+  - per mode;
+  - for scalp, the share of decisions whose nearest-level target reaches 2R net (and gross).
+- **Not replayable:** which decisions Omega itself would have executed (its own gates). All engine decisions are used.
+- **This is the owner's policy.** The verdict informs how it is applied, not whether.
+
+### H. Modes by timeframe playground
+
+The playgrounds are scalp 5m to 15m, intraday 1H to 4H and swing 4H to 1D; range is unchanged. Each mode is replayed on every recorded decision:
+
+- **Cadence.** Decide only at the playground's decision close:
+  - scalp: every 15m close (no 5m decisions are stored);
+  - intraday: 1H closes;
+  - swing: 4H closes.
+- **Quorum.** The timeframe witnesses are restricted to the playground's own:
+  - scalp: M15;
+  - intraday: H1 and H4;
+  - swing: H4 and D1.
+
+  The other witnesses are unchanged, the mode's own `MODE_THRESHOLDS` apply, and the recorded weights are renormalised.
+
+**How it is judged.** Against today (every decision), as a guard: its events are the blocked OOS decisions. Decision counts and net R are reported per mode.
+
+**Not verified:**
+- the council's stance, confidence, plans and targets at another timeframe (only the 15m council ran);
+- 5m-cadence decisions;
+- a playground timeframe's key levels.
