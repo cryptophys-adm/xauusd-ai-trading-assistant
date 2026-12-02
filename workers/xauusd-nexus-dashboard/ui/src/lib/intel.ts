@@ -78,6 +78,14 @@ export const AMD_READS = {
 export type AmdRead = keyof typeof AMD_READS;
 
 /**
+ * Issue 710 PR-H3: Harmonics page reads (GET only): /api/harmonics (120 s, carrying 160 closed bars per TF + timestamped pivots).
+ */
+export const HARMONICS_READS = {
+  harmonics: { path: "/api/harmonics", everyMs: 120_000, chart: false }
+} as const;
+export type HarmonicsRead = keyof typeof HARMONICS_READS;
+
+/**
  * VAL1 (from validating PR 732): GET /api/amd used to call the analyzer without `htfBias` and `corroboration`, so its
  * pillar `htf_corroboration` was never a reading. PR 745 (src/amd-inputs.mjs amdInputsOf, one helper for the engine and
  * /api/amd) passes both, deployed 2026-12-01. While this flag is false the AMD panel shows that pillar as "not computed
