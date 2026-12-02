@@ -87,7 +87,7 @@ test("SZA-2 quality: q_mit x q_vol x q_tier, bounded in [0.30, 1.25]; weights an
   assert.equal(zonesOf([ob({ state: "mitigated" }), ob({ side: "demand_breaker" }), ob({ top: 3990, bottom: 3995 })]).length, 0);
 });
 
-test("SZA-3 the geometry: a strong Demand OB inside max(1R, 0.75 ATR) under a short blocks, with the trend too; a weaker one only against the trend; beyond the room or behind the entry, none; the variants", () => {
+test("SZA-3 the geometry: a strong Demand OB inside max(1R, 0.75 ATR) under a short blocks, with the trend too; a weaker one never; beyond the room or behind the entry, none; the information-only variants", () => {
   const at = (top, over = {}) => zonesOf([ob({ top, bottom: top - 5, ...over })]);
   const v = (zones, plan = SHORT, trend = null) => smcZoneAhead(plan, zones, { dir: -1, atrH1: 10, trend });
   // need = max(1 x 10, 0.75 x 10) = 10 (1R).
@@ -95,15 +95,13 @@ test("SZA-3 the geometry: a strong Demand OB inside max(1R, 0.75 ATR) under a sh
   assert.equal(v(at(3989)).block, false, "1.1R away: room enough");
   assert.equal(v(at(4012, { bottom: 4005 })).block, false, "above a short's entry: not ahead");
   assert.deepEqual([v(at(4003)).block, v(at(4003)).ob.inside, v(at(4003)).ob.room_r], [true, true, 0], "the entry inside the OB");
-  // A weaker OB (an internal 15m one without volume: score 0.8) keeps Z2's trend exemption.
-  const weakWith = v(at(3995, { tier: "internal" }), SHORT, -0.5);
-  assert.deepEqual([weakWith.block, weakWith.by, weakWith.ob, weakWith.nearest.score, weakWith.variants], [false, null, null, 0.8, { exempt_all: false, exempt_none: true }], "with the trend: exempt");
-  const weakAgainst = v(at(3995, { tier: "internal" }), SHORT, 0.5);
-  assert.deepEqual([weakAgainst.block, weakAgainst.by, weakAgainst.ob.strong, weakAgainst.variants], [true, "counter_trend", false, { exempt_all: true, exempt_none: true }], "against the trend: blocks");
-  assert.equal(v(at(3995, { tier: "internal" })).by, "counter_trend", "an unknown trend is not with the trade (Z2's rule)");
-  assert.match(smcZoneAheadCheck(weakAgainst, -1).detail, /^a weaker 15m internal Demand order block \(quality 0\.8, score 0\.8\) lies 0\.5 ATR ahead of the short entry \(0\.5R\), short of the 1R it needs, and the trend is not with the trade$/);
-  assert.equal(smcZoneAheadCheck(weakWith, -1).detail, "no strong Demand order block ahead of the short entry; a weaker order block inside that room is exempt with the trend");
-  // A strong one has no exemption; the variants record what Z2's two rules would have done.
+  // A weaker OB (an internal 15m one without volume: score 0.8) never blocks (the owner: no trend exemption, so a clean
+  // counterfactual); the variants record, as information only, what Z2's 'trend' and 'all' rules would do over every OB.
+  const weakWith = v(at(3995, { tier: "internal" }), SHORT, -0.5), weakAgainst = v(at(3995, { tier: "internal" }), SHORT, 0.5);
+  assert.deepEqual([weakWith.block, weakWith.by, weakWith.ob, weakWith.nearest.score, weakWith.variants], [false, null, null, 0.8, { exempt_all: false, exempt_none: true }]);
+  assert.deepEqual([weakAgainst.block, weakAgainst.by, weakAgainst.ob, weakAgainst.variants], [false, null, null, { exempt_all: true, exempt_none: true }], "against the trend too: only the variants see it");
+  assert.equal(smcZoneAheadCheck(weakAgainst, -1).detail, "no strong Demand order block ahead of the short entry");
+  // A strong one has no exemption.
   const withTrend = v(at(3995), SHORT, -0.5);
   assert.deepEqual([withTrend.block, withTrend.by, withTrend.with_trend, withTrend.variants], [true, "strong", true, { exempt_all: false, exempt_none: true }], "no trend exemption for a strong OB");
   assert.deepEqual(v(at(3989), SHORT, 0.5).variants, { exempt_all: false, exempt_none: false }, "room enough: no variant blocks");
@@ -116,7 +114,7 @@ test("SZA-3 the geometry: a strong Demand OB inside max(1R, 0.75 ATR) under a sh
   const two = v([...at(3989), ...zonesOf([ob({ top: 3995, bottom: 3992, tier: "internal" })], "240")]);
   assert.deepEqual([two.block, two.ob.tf, two.ob.room_r], [true, "4H", 0.5]);
   const c = smcZoneAheadCheck(v(at(3995)), -1);
-  assert.deepEqual(c, { pass: false, detail: "a strong 15m swing Demand order block (quality 1, score 1) lies 0.5 ATR ahead of the short entry (0.5R), short of the 1R it needs (a strong one: no trend exemption)" });
+  assert.deepEqual(c, { pass: false, detail: "a strong 15m swing Demand order block (quality 1, score 1) lies 0.5 ATR ahead of the short entry (0.5R), short of the 1R it needs (no trend exemption)" });
   assert.doesNotMatch(c.detail, PRICE_LIKE);
 });
 
@@ -131,7 +129,7 @@ test("SZA-4 the 2026-12-02 16:45Z incident's geometry: Z2's 'trend' exempts the 
   const smc = smcZoneAhead(plan, zonesOf([ob({ top: 3988.6, bottom: 3980, buy_pct: 0.72, vol_total: 5000, mitigation_pct: 0.1 })]), { dir: -1, atrH1: 10, trend: -0.28 });
   assert.deepEqual([smc.block, smc.by, smc.ob.room_r, smc.ob.room_atr, smc.ob.dominance, smc.ob.quality, smc.with_trend], [true, "strong", 0.75, 1.14, 0.72, 1.159, true]);
   assert.deepEqual(smc.variants, { exempt_all: false, exempt_none: true }, "a trend exemption for every OB would have let it through, as Z2's 'trend' did");
-  assert.match(smcZoneAheadCheck(smc, -1).detail, /^a strong 15m swing Demand order block \(quality 1\.159, score 1\.159\) lies 1\.14 ATR ahead of the short entry \(0\.75R\), short of the 1R it needs \(a strong one: no trend exemption\)$/);
+  assert.match(smcZoneAheadCheck(smc, -1).detail, /^a strong 15m swing Demand order block \(quality 1\.159, score 1\.159\) lies 1\.14 ATR ahead of the short entry \(0\.75R\), short of the 1R it needs \(no trend exemption\)$/);
 });
 
 // ---------------------------------------------------------------- record is byte-equal to off

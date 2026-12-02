@@ -5,12 +5,13 @@
 //   key levels      their top and bottom in the Key Level Agent's "order block" family (src/key-level-agent.mjs), at
 //                   SMC_OB_RULES.base_weight x quality x the chart's timeframe weight. The family is the one the HUD's
 //                   best order blocks already use, so on one timeframe it adds only its heaviest level (no double count);
-//   zone_ahead      smcZoneAhead: an opposing OB ahead of a plan's entry (a Demand OB under a SELL, a Supply OB over a
-//                   BUY) inside the room the plan needs (Z2's geometry, src/zone-types.mjs zoneNeed: max(1R, 0.75
-//                   ATR(1H))) blocks it: a STRONG one always (no trend exemption: the incident SELL was with the trend,
-//                   its recorded opposing_ahead read with_trend true), a weaker one only against the trend (Z2's 'trend'
-//                   rule). It is a check of its own (`smc_zone_ahead`), not in ZONE_HOLDABLE: the zone-priority breaker
-//                   never holds it. The record also carries what it would decide if the trend exempted every OB or none.
+//   zone_ahead      smcZoneAhead: the nearest STRONG opposing OB ahead of a plan's entry (a Demand OB under a SELL, a
+//                   Supply OB over a BUY) inside the room the plan needs (Z2's geometry, src/zone-types.mjs zoneNeed:
+//                   max(1R, 0.75 ATR(1H))) blocks it, with no trend exemption (the owner, 2026-12-02: a clean
+//                   counterfactual; the incident SELL was with the trend, its recorded opposing_ahead read with_trend
+//                   true); a weaker OB never blocks. It is a check of its own (`smc_zone_ahead`), not in ZONE_HOLDABLE:
+//                   the zone-priority breaker never holds it. The record also carries, as information only, what Z2's
+//                   two rules would decide over every OB (the trend exempting every OB, or none).
 // Never a primary entry: an OB never sets a plan's entry, stop or target here (RFC1 §F: F1, OB entry and stop, lost
 // -5.50R OOS). It only blocks (zone_ahead) and adds confluence (the key levels).
 //
@@ -161,15 +162,12 @@ const obWords = (z, room, risk, atrH1) => ({
  * OB zones: { block, by, need_r, need_atr, ob, nearest, with_trend, trend_lean, variants }. An OB is ahead when part of
  * it lies beyond the entry (a Supply OB over a long, a Demand OB under a short); its room is the entry to its near edge,
  * 0 inside it; need = zoneNeed: max(1R, 0.75 ATR(1H)); with_trend: dir x trend >= ZONE_TREND_LEAN (Z2's lean).
- * The rule (the orchestrator's accepted design, 2026-12-02):
- *   by "strong"         the nearest STRONG opposing OB ahead (score >= min_score) is short of need: blocks, no trend
- *                       exemption;
- *   by "counter_trend"  else, an opposing OB below the strong score is short of need and the plan is not with the trend:
- *                       blocks (Z2's 'trend' rule for the weaker OBs: they keep the trend exemption).
- * `ob` is the blocking OB (else the nearest strong one ahead, for the record), `nearest` the nearest opposing OB of any
- * score. `variants` (recorded for the owner's promotion call, never read for a decision): exempt_all, what the check
- * would decide if the trend exempted every OB (Z2 'trend' on all OBs); exempt_none, if it exempted none (Z2 'all' on all
- * OBs). Null without an entry, a stop or an ATR.
+ * The rule (the owner, 2026-12-02: no trend exemption, so the counterfactual is clean): the nearest STRONG opposing OB
+ * ahead (score >= min_score) short of need blocks (by "strong"), whatever the trend; an OB below the strong score never
+ * blocks. `ob` is that nearest strong OB, `nearest` the nearest opposing OB of any score. `variants` (information only,
+ * for the later waiver decision; never read for a decision): exempt_all, what Z2's 'trend' rule would decide over every
+ * OB (an OB of any score short of need, the plan not with the trend); exempt_none, Z2's 'all' rule over every OB (any OB
+ * short of need). Null without an entry, a stop or an ATR.
  */
 export function smcZoneAhead(plan, zones, { dir, atrH1, trend = null } = {}) {
   if (!plan || !(dir === 1 || dir === -1) || ![plan.entry, plan.stop, atrH1].every(isNum) || atrH1 <= 0) return null;
@@ -185,14 +183,11 @@ export function smcZoneAhead(plan, zones, { dir, atrH1, trend = null } = {}) {
   const withTrend = isNum(lean) && dir * lean >= ZONE_TREND_LEAN;
   const strong = ahead.find((x) => x.z.strong) ?? null, nearest = ahead[0] ?? null;
   const short = ahead.find((x) => x.room < need) ?? null;
-  const strongBlock = Boolean(strong) && strong.room < need;
-  const weak = !strongBlock && !withTrend ? ahead.find((x) => !x.z.strong && x.room < need) ?? null : null;
-  const by = strongBlock ? "strong" : weak ? "counter_trend" : null;
-  const shown = strongBlock ? strong : weak ?? strong;
+  const block = Boolean(strong) && strong.room < need;
   return {
-    block: Boolean(by), by,
+    block, by: block ? "strong" : null,
     need_r: r2(need / risk), need_atr: r2(need / atrH1),
-    ob: shown ? obWords(shown.z, shown.room, risk, atrH1) : null,
+    ob: strong ? obWords(strong.z, strong.room, risk, atrH1) : null,
     nearest: nearest ? obWords(nearest.z, nearest.room, risk, atrH1) : null,
     with_trend: withTrend, trend_lean: lean,
     variants: { exempt_all: Boolean(short) && !withTrend, exempt_none: Boolean(short) }
@@ -203,14 +198,10 @@ export function smcZoneAhead(plan, zones, { dir, atrH1, trend = null } = {}) {
 export function smcZoneAheadCheck(v, dir) {
   const side = dir > 0 ? "long" : "short";
   if (!v) return { pass: true, detail: "no plan, stop or 1H range to measure the room to an order block against" };
-  // A weaker OB inside the room, exempt because the plan is with the trend (the variants' exempt_none says one is there).
-  const exempt = v.with_trend && v.variants?.exempt_none ? "; a weaker order block inside that room is exempt with the trend" : "";
-  if (!v.ob) return { pass: true, detail: `no strong ${dir > 0 ? "Supply" : "Demand"} order block ahead of the ${side} entry${exempt}` };
-  const o = v.ob, what = `a ${o.strong ? "strong" : "weaker"} ${o.tf} ${o.tier} ${o.side === "demand" ? "Demand" : "Supply"} order block (quality ${o.quality}, score ${o.score})`;
+  if (!v.ob) return { pass: true, detail: `no strong ${dir > 0 ? "Supply" : "Demand"} order block ahead of the ${side} entry` };
+  const o = v.ob, what = `a strong ${o.tf} ${o.tier} ${o.side === "demand" ? "Demand" : "Supply"} order block (quality ${o.quality}, score ${o.score})`;
   const where = o.inside ? `the ${side} entry sits inside ${what}` : `${what} lies ${o.room_atr} ATR ahead of the ${side} entry (${o.room_r}R)`;
-  if (v.by === "strong") return { pass: false, detail: `${where}, short of the ${v.need_r}R it needs (a strong one: no trend exemption)` };
-  if (v.by === "counter_trend") return { pass: false, detail: `${where}, short of the ${v.need_r}R it needs, and the trend is not with the trade` };
-  return { pass: true, detail: `${where}, at least the ${v.need_r}R it needs${exempt}` };
+  return v.block ? { pass: false, detail: `${where}, short of the ${v.need_r}R it needs (no trend exemption)` } : { pass: true, detail: `${where}, at least the ${v.need_r}R it needs` };
 }
 
 /** Pure: the strategy's `smc_ob` reading ({ mode, zones, atr_h1, trend, levels }) or null; built in buildStrategy. */

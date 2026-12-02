@@ -152,7 +152,7 @@ export const NODES: NodeDef[] = [
       { k: "ZONE_PRIORITY", v: swValue(g, "ZONE_PRIORITY"), control: { kind: "fs1", key: "ZONE_PRIORITY" }, ev: sw(g, "ZONE_PRIORITY")?.restarts_mode_evidence === true }
     ] },
   { id: "smc_zone_ahead", stage: "guardrails", title: "SMC order block ahead", code: "smc_zone_ahead", rule: "No trade right in front of a strong opposing SMC order block.",
-    full: "PR-RFC2b-SMC: the active SMC Demand and Supply order blocks of the Structure view (15m, 1H, 4H, daily), quality-weighted (1 − 0.5 × mitigation, × the own side's volume dominance 0.75–1.25, × 0.8 for an internal one, × the timeframe weight). A short fails when a Demand OB lies under its entry closer than max(1R, 0.75 ATR 1H); a long the mirror with a Supply OB. A strong one (score ≥ 1) blocks with no trend exemption; a weaker one only against the trend (Z2's trend rule). The zone-priority breaker never holds it. The record also counts what the check would do if the trend exempted every OB, or none. on: in the guardrails and on the trade itself; record: computed and recorded only (shown here as read); off: nothing. Never an entry level.",
+    full: "PR-RFC2b-SMC: the active SMC Demand and Supply order blocks of the Structure view (15m, 1H, 4H, daily), quality-weighted (1 − 0.5 × mitigation, × the own side's volume dominance 0.75–1.25, × 0.8 for an internal one, × the timeframe weight). A short fails when a strong Demand OB lies under its entry closer than max(1R, 0.75 ATR 1H); a long the mirror with a Supply OB. A strong one (score ≥ 1) blocks with no trend exemption; a weaker one never blocks. The zone-priority breaker never holds it. The record also counts, as information only, what Z2's trend and all rules would do over every OB. on: in the guardrails and on the trade itself; record: computed and recorded only (shown here as read); off: nothing. Never an entry level.",
     source: "smc-zone-ahead.mjs · smcZoneAhead", threshold: (g) => { const n = obj(obj(g?.thresholds)?.zone_ahead_need); return `strong OB, room ≥ max(${num(n?.r) ? n?.r : 1}R, ${num(n?.atr) ? n?.atr : 0.75} ATR 1H)`; },
     settings: (g) => [{ k: "SMC_ZONE_AHEAD_MODE", v: swValue(g, "SMC_ZONE_AHEAD_MODE"), control: { kind: "fs1", key: "SMC_ZONE_AHEAD_MODE" } }] },
   { id: "room", stage: "guardrails", title: "Room between zones", code: "room", rule: "Price is not squeezed between the nearest key zones.",
@@ -295,9 +295,9 @@ export function smcVerdictText(v: any): string {
   const x = obj(v);
   if (!x) return "—";
   const o = obj(x.ob);
-  if (!o) return `would pass: no strong opposing OB ahead${obj(x.nearest) ? ` (nearest ${smcObText(x.nearest)}, ${ATR(obj(x.nearest)?.room_atr)} away)` : ""}${x.with_trend === true && obj(x.variants)?.exempt_none === true ? "; a weaker one inside the room is exempt with the trend" : ""}`;
+  if (!o) return `would pass: no strong opposing OB ahead${obj(x.nearest) ? ` (nearest ${smcObText(x.nearest)}, ${ATR(obj(x.nearest)?.room_atr)} away)` : ""}`;
   const where = o.inside === true ? "the entry sits inside it" : `${ATR(o.room_atr)} ahead (${rText(o.room_r)} of the ${rText(x.need_r)} needed)`;
-  const why = x.by === "strong" ? "; a strong one: no trend exemption" : x.by === "counter_trend" ? "; a weaker one, against the trend" : x.with_trend === true && obj(x.variants)?.exempt_none === true ? "; a weaker one inside the room is exempt with the trend" : "";
+  const why = x.block === true ? "; no trend exemption" : "";
   return `${x.block === true ? "would block" : "would pass"}: ${smcObText(o)}, ${where}${why}`;
 }
 /** The outcome words of decision.smc_zone_ahead.outcome. */

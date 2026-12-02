@@ -218,7 +218,7 @@ const smcObOf = (o) => (o && typeof o === "object" ? {
 } : null);
 /** Pure: one recorded verdict (a side's plan or the trade). */
 const smcVerdictPart = (v) => (v && typeof v === "object" ? {
-  block: v.block === true, by: v.by === "strong" || v.by === "counter_trend" ? v.by : null,
+  block: v.block === true, by: v.by === "strong" ? v.by : null,
   variants: v.variants && typeof v.variants === "object" ? { exempt_all: v.variants.exempt_all === true, exempt_none: v.variants.exempt_none === true } : null,
   need_r: num(v.need_r), need_atr: num(v.need_atr), ob: smcObOf(v.ob), nearest: smcObOf(v.nearest), with_trend: v.with_trend === true, trend_lean: num(v.trend_lean),
   ...(v.side !== undefined ? { side: str(v.side, 10), agent: str(v.agent, 60) } : {})

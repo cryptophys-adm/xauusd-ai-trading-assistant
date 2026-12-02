@@ -593,7 +593,7 @@
     {
       "key": "SMC_ZONE_AHEAD_MODE",
       "label": "SMC order-block zone-ahead",
-      "description": "PR-RFC2b-SMC: the active SMC Demand and Supply order blocks (the Structure view's analysis of the 15m, 1H, 4H and daily bars), quality-weighted by mitigation, tier and buy/sell volume dominance. on: no trade right in front of an opposing OB inside max(1R, 0.75 ATR(1H)): a strong one always (no trend exemption), a weaker one against the trend only (the smc_zone_ahead check and the trade itself), and the OBs join the key levels in the order block family. record writes what it would decide on each decision (decision.smc_zone_ahead) with the key levels, stance, trade, EA signal and Omega as off. off computes nothing. Never an entry level.",
+      "description": "PR-RFC2b-SMC: the active SMC Demand and Supply order blocks (the Structure view's analysis of the 15m, 1H, 4H and daily bars), quality-weighted by mitigation, tier and buy/sell volume dominance. on: no trade right in front of a strong opposing OB inside max(1R, 0.75 ATR(1H)) (no trend exemption; the smc_zone_ahead check and the trade itself), and the OBs join the key levels in the order block family. record writes what it would decide on each decision (decision.smc_zone_ahead) with the key levels, stance, trade, EA signal and Omega as off. off computes nothing. Never an entry level.",
       "group": "zones",
       "worker": "ai",
       "values": [
