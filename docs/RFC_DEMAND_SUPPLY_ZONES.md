@@ -321,7 +321,7 @@ plan_setups is read by 14 queries in 8 modules. A cohort column there would leak
 ### 7.3 The breaker (`runZoneBreaker`, `applyZoneHolds`)
 - **When.** Hourly, beside the strategy agents' breaker.
 - **Evidence.** That of the rule version in force (`ruleVersionOf`), newest first:
-  - **(a) typing:** over the last 300 readings with at least 60 per group, the own-type held rate (demand met from above or inside, supply from below or inside) minus the untyped held rate, below 0, holds zone_ahead, tp, stop and factor;
+  - **(a) typing:** over the last 300 readings with at least 60 per group, the own-type held rate (demand met from above or inside, supply from below or inside) minus the untyped held rate, below 0, holds zone_ahead, tp, stop and factor; since 2026-12-02 (owner: a significance margin) only when the edge is below -2 unpooled standard errors and below 0 in each of 3 chronological sub-windows with at least 20 readings per group (`typingCheck`, docs/SSOT.md); the release after 7 days is the same test;
   - **(b) block:** at least 30 resolved zone_blocked setups with a mean above +0.10R hold zone_ahead (to 'record');
   - **(c) per rule:** at least 30 resolved arms of a rule whose mean acted R is below the mean base R hold that rule (tp_typed: tp; stop_skip: stop).
   Thresholds read the 3-dp figures the line and the view show.
