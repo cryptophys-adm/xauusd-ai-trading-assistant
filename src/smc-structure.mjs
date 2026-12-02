@@ -6,7 +6,11 @@
 // off). It never feeds the Decision Engine or Omega. No local-engines/** code is touched (ENGINE hashes unchanged).
 //
 // Reuse (the orchestrator's correction 6): the turning points are chart-patterns' right-confirmed zigzag (`zigzag`, k = 2
-// for the internal tier, k = 5 for the swing tier) over the bars known at each bar. The wick sweep is written once here
+// for the internal tier, k = 5 for the swing tier) over the bars known at each bar. structureEvents and the Toolkit's
+// trailing leg walk the same pivots one bar at a time (`pivotTracker`: zigzag's candidate and merge rules, fed the one
+// candidate each new bar confirms), so a pivot at i is still known from bar i + k on and the events are the same as
+// re-running zigzag over bars 0..t for every t (test/smc-structure-toolkit.test.mjs pins the parity); chart-patterns.mjs,
+// which the Decision Engine reads, is not touched. The wick sweep is written once here
 // (`wickSweep`) and does not reuse src/amd-analyzer.mjs: AMD's manipulation is an excursion beyond an accumulation box by
 // a depth in ATR, reclaimed within a number of bars; a sweep here is one closed bar whose wick crosses a liquidity level
 // and closes back, with a wick share (0.35 of the bar's range). The two answer different questions, so neither imports
@@ -15,8 +19,27 @@ import { zigzag, normBars } from "./chart-patterns.mjs";
 
 export const SMC_STRUCTURE_VERSION = "cryptophys.smc-structure.v1";
 export const SMC_READING_VERSION = "cryptophys.smc-reading.v1";
-/** The bars per timeframe the view analyses (15m, 1H, 4H, 1D). */
+/** The bars per timeframe the view draws (5m, 15m, 1H, 4H, 1D): the newest of the bars it analyses. */
 export const SMC_VIEW_BARS = 160;
+/**
+ * The analysis profile every function defaults to (main's values, unchanged: the studies, the held-out study and the
+ * open quant PRs measure with it). Its fields, shared by every profile:
+ *   internalK       the internal tier's pivot k: a high (low) above (below) the k bars before it and not exceeded by the
+ *                   k bars after it, known from bar i + k on (chart-patterns' zigzag rule);
+ *   swingK          the swing tier's pivot k (V1 only: a profile with `swingLookback` never reads it);
+ *   atrPeriod       the simple mean true range's bars (ATR, the unit of every tolerance below);
+ *   eqTolAtr        equal highs / lows: pivots within this many ATR form a pool;
+ *   eqMinGap        ... at least this many bars apart;
+ *   pedBand         premium / equilibrium / discount: the equilibrium band's width and the extremes' depth, as a share of
+ *                   the range (0.05: equilibrium is the middle 5%, the extremes the outer 5%);
+ *   obWickAtr       an order block's bar longer than this many ATR is trimmed to its body side;
+ *   obMaxActive     at most this many active order blocks per side (the newest);
+ *   obMaxBreakers   at most this many breakers per side (the newest);
+ *   fvgMinAtr       a fair value gap is at least this many ATR wide;
+ *   fvgMaxPerSide   at most this many open gaps per side (the newest);
+ *   sweepWickRatio  a sweep's wick beyond the body is at least this share of the bar's range;
+ *   maxSweeps       at most this many sweeps (the newest).
+ */
 export const SMC_DEFAULTS = Object.freeze({
   internalK: 2, swingK: 5, atrPeriod: 14,
   eqTolAtr: 0.12, eqMinGap: 3,
@@ -25,6 +48,25 @@ export const SMC_DEFAULTS = Object.freeze({
   fvgMinAtr: 0.15, fvgMaxPerSide: 8,
   sweepWickRatio: 0.35, maxSweeps: 12
 });
+/** Profile V1: SMC_DEFAULTS itself (the same frozen object), named so a study pins it explicitly. */
+export const SMC_V1 = SMC_DEFAULTS;
+/**
+ * Profile Toolkit (owner 2026-12-02, after comparing /#/structure 5m with a price action toolkit's premium / discount:
+ * main's P/E/D range spanned the last 5-bar pivots, a few points, where the toolkit's spans the whole swing leg). Only the
+ * view (src/smc-structure-view.mjs, and so the page) reads it; the studies and the confirm code stay on V1. V1's fields
+ * as above, except:
+ *   internalK      5 (the internal tier's pivots: 5 bars each side);
+ *   swingLookback  50: the swing tier's pivots and the trailing leg's: a high (low) unbeaten for 50 bars on each side,
+ *                  known only from bar i + 50 on (strictly right-confirmed, like the internal tier). It replaces swingK
+ *                  everywhere the swing tier is read (structure, the swing sweeps, the P/E/D leg); swingK stays in the
+ *                  object only because the profile spreads V1, and nothing on the Toolkit path reads it;
+ *   analyzeBars    500: the most closed bars the view analyses per chart (the KV series holds 5m 5000, 15m 2000,
+ *                  1h 1000, 4h and 1D 500); the view still draws the newest SMC_VIEW_BARS (160).
+ * P/E/D under this profile is the trailing swing leg (premiumDiscount, below); the bands stay pedBand (0.05).
+ */
+export const SMC_TOOLKIT = Object.freeze({ ...SMC_V1, internalK: 5, swingLookback: 50, analyzeBars: 500 });
+/** The swing tier's pivot k of a profile: `swingLookback` when the profile has one (Toolkit), else `swingK` (V1). */
+export const swingKOf = (opts) => (Number.isInteger(opts?.swingLookback) ? opts.swingLookback : opts.swingK);
 
 /** SMC_STRUCTURE_MODE: "off" (default), "record" or "on". */
 export function smcStructureMode(env) {
@@ -72,6 +114,43 @@ export function knownPivots(b, t, k) {
 }
 
 /**
+ * Pure: knownPivots one bar at a time. zigzag over bars 0..t tests the candidates i = k .. t - k, so bar t adds exactly
+ * one candidate, i = t - k (its k bars after it are then known); the candidate and merge rules are zigzag's (a high above
+ * the k bars before it and not exceeded by the k after it; two highs in a row keep the higher one). `step(t)`, called for
+ * t = 0, 1, 2, ... in order, returns the pivots known at t: the same list as knownPivots(b, t, k). The list is the
+ * tracker's own and changes on the next step: read it, do not keep it.
+ */
+export function pivotTracker(b, k) {
+  const piv = [];
+  const push = (x) => {
+    const last = piv.at(-1);
+    if (last && last.t === x.t) { if (x.t === "H" ? x.p > last.p : x.p < last.p) piv[piv.length - 1] = x; return; }
+    piv.push(x);
+  };
+  return (t) => {
+    const i = t - k;
+    if (i >= k && t < b.length) {
+      let isH = true, isL = true;
+      for (let j = 1; j <= k && (isH || isL); j += 1) {
+        if (!(b[i].h > b[i - j].h && b[i].h >= b[i + j].h)) isH = false;
+        if (!(b[i].l < b[i - j].l && b[i].l <= b[i + j].l)) isL = false;
+      }
+      if (isH && isL) push(piv.at(-1)?.t === "H" ? { i, p: b[i].l, t: "L" } : { i, p: b[i].h, t: "H" });
+      else if (isH) push({ i, p: b[i].h, t: "H" });
+      else if (isL) push({ i, p: b[i].l, t: "L" });
+    }
+    return piv;
+  };
+}
+
+/** The last two pivots of `type` ("H" or "L"), newest first ([last, before] or shorter). The list alternates H and L. */
+function lastTwo(piv, type) {
+  const out = [];
+  for (let j = piv.length - 1; j >= 0 && out.length < 2; j -= 1) if (piv[j].t === type) out.push(piv[j]);
+  return out;
+}
+
+/**
  * Pure: the structure events of one tier, bar by bar. A close beyond the last unbroken pivot high (low) is a break:
  * `BOS` in the trend's direction (or with no trend yet), `CHoCH` against it, `CHoCH+` against it when the trend had
  * already failed to continue (in an up trend the last pivot high was below the high before it; in a down trend the last
@@ -80,20 +159,20 @@ export function knownPivots(b, t, k) {
 export function structureEvents(b, { k, tier }) {
   const events = [];
   let trend = null, top = null, btm = null;
-  let prevHighs = [], prevLows = [];
+  // One forward pass (O(n * k)): the pivots known at t come from pivotTracker, the same list main re-derived with
+  // knownPivots(b, t, k) for every t (O(n^2)); the parity is pinned for k 2, 5 and 50.
+  const step = pivotTracker(b, k);
   for (let t = 0; t < b.length; t += 1) {
-    const piv = knownPivots(b, t, k);
-    const highs = piv.filter((p) => p.t === "H"), lows = piv.filter((p) => p.t === "L");
-    const lastH = highs.at(-1), lastL = lows.at(-1);
+    const piv = step(t);
+    const [lastH, beforeH] = lastTwo(piv, "H"), [lastL, beforeL] = lastTwo(piv, "L");
     if (lastH && (!top || top.i !== lastH.i || top.p !== lastH.p)) top = { i: lastH.i, p: lastH.p, crossed: false };
     if (lastL && (!btm || btm.i !== lastL.i || btm.p !== lastL.p)) btm = { i: lastL.i, p: lastL.p, crossed: false };
-    prevHighs = highs; prevLows = lows;
     const c = b[t].c;
     const ev = (pivot, direction, kind) => events.push({ tier, kind, direction, price: pivot.p, pivot_idx: pivot.i, pivot_time: b[pivot.i].t ?? null, break_idx: t, break_time: b[t].t ?? null });
     if (top && !top.crossed && t > top.i && c > top.p) {
       top.crossed = true;
       if (trend === "down") {
-        const failed = prevLows.length >= 2 && prevLows.at(-1).p > prevLows.at(-2).p;
+        const failed = Boolean(beforeL) && lastL.p > beforeL.p;
         ev(top, 1, failed ? "CHoCH+" : "CHoCH");
       } else ev(top, 1, "BOS");
       trend = "up";
@@ -101,7 +180,7 @@ export function structureEvents(b, { k, tier }) {
     if (btm && !btm.crossed && t > btm.i && c < btm.p) {
       btm.crossed = true;
       if (trend === "up") {
-        const failed = prevHighs.length >= 2 && prevHighs.at(-1).p < prevHighs.at(-2).p;
+        const failed = Boolean(beforeH) && lastH.p < beforeH.p;
         ev(btm, -1, failed ? "CHoCH+" : "CHoCH");
       } else ev(btm, -1, "BOS");
       trend = "down";
@@ -165,8 +244,37 @@ export function equalPools(b, opts = SMC_DEFAULTS) {
   return pools.sort((a, z) => a.first_idx - z.first_idx);
 }
 
-/** Pure: the trailing swing range (the swing tier's last pivots, extended by the extremes since) and the P/E/D bands. */
+/**
+ * Pure: the trailing swing leg of a profile with `swingLookback` (Toolkit), in one forward pass over the bars: the classic
+ * SMC trailing swing. A swing high (low) is a high (low) unbeaten for k = swingLookback bars on each side, confirmed only
+ * at t >= i + k (pivotTracker, the swing tier's own pivots). A newly confirmed swing high resets the high side to its price
+ * (a swing low the low side); every bar then extends it, trailing_high = max(trailing_high, high) and trailing_low =
+ * min(trailing_low, low), until the next confirmed swing on that side. So a short pause at the top of a rally (fewer than
+ * k bars on either side) never resets the leg's low. { high, low, high_idx, low_idx } (the bars that set them), or null
+ * before both sides have a swing.
+ */
+export function trailingLeg(b, k) {
+  const step = pivotTracker(b, k);
+  let H = null, L = null, high = null, low = null, highIdx = null, lowIdx = null;
+  for (let t = 0; t < b.length; t += 1) {
+    const piv = step(t);
+    const [h] = lastTwo(piv, "H"), [l] = lastTwo(piv, "L");
+    if (h && (!H || H.i !== h.i || H.p !== h.p)) { H = h; high = h.p; highIdx = h.i; }
+    if (l && (!L || L.i !== l.i || L.p !== l.p)) { L = l; low = l.p; lowIdx = l.i; }
+    if (H && b[t].h > high) { high = b[t].h; highIdx = t; }
+    if (L && b[t].l < low) { low = b[t].l; lowIdx = t; }
+  }
+  return H && L ? { high, low, high_idx: highIdx, low_idx: lowIdx } : null;
+}
+
+/**
+ * Pure: the trailing swing range and the P/E/D bands. V1 (no `swingLookback`, the default): the swing tier's last pivots
+ * known at the last bar, extended by the extremes since the older of them (main's code path, unchanged). Toolkit
+ * (`swingLookback`): the trailing swing leg (trailingLeg), plus `start_idx` (the older of the bars that set its high and
+ * low: where the leg's range begins) and `lookback`. The same bands and location rule on both (pedBand).
+ */
 export function premiumDiscount(b, opts = SMC_DEFAULTS) {
+  if (Number.isInteger(opts?.swingLookback)) return premiumDiscountLeg(b, opts);
   const last = b.length - 1;
   if (last < 0) return null;
   const piv = knownPivots(b, last, opts.swingK);
@@ -185,6 +293,27 @@ export function premiumDiscount(b, opts = SMC_DEFAULTS) {
     equilibrium: [mid - half * range, mid + half * range],
     discount: [lo, mid - half * range], discount_extreme: [lo, lo + opts.pedBand * range],
     pct_in_range: r4(pct), location
+  };
+}
+
+/** premiumDiscount under a profile with `swingLookback`: the bands of the trailing swing leg. */
+function premiumDiscountLeg(b, opts) {
+  const last = b.length - 1;
+  if (last < 0) return null;
+  const leg = trailingLeg(b, opts.swingLookback);
+  if (!leg) return null;
+  const hi = leg.high, lo = leg.low, range = hi - lo;
+  if (!(range > 0)) return null;
+  const mid = (hi + lo) / 2, half = opts.pedBand / 2;
+  const pct = clamp01((b[last].c - lo) / range);
+  const location = pct > 0.5 + half ? "premium" : pct < 0.5 - half ? "discount" : "equilibrium";
+  return {
+    swing_high: hi, swing_low: lo, range, mid,
+    premium_extreme: [hi - opts.pedBand * range, hi], premium: [mid + half * range, hi],
+    equilibrium: [mid - half * range, mid + half * range],
+    discount: [lo, mid - half * range], discount_extreme: [lo, lo + opts.pedBand * range],
+    pct_in_range: r4(pct), location,
+    high_idx: leg.high_idx, low_idx: leg.low_idx, start_idx: Math.min(leg.high_idx, leg.low_idx), lookback: opts.swingLookback
   };
 }
 
@@ -303,9 +432,10 @@ export function sweepEvents(b, pools, opts = SMC_DEFAULTS) {
     const bar = b[p.sweep.bar_idx];
     out.push({ direction: p.sweep.direction, bar_idx: p.sweep.bar_idx, time: bar.t ?? null, level_price: p.kind === "EQH" ? p.price_high : p.price_low, extreme_price: p.kind === "EQH" ? bar.h : bar.l, target_source_id: p.source_id, target_kind: p.kind, wick_ratio: p.sweep.wick_ratio });
   }
-  for (const pv of knownPivots(b, last, opts.swingK)) {
+  const kS = swingKOf(opts);
+  for (const pv of knownPivots(b, last, kS)) {
     const side = pv.t === "H" ? "high" : "low";
-    for (let j = pv.i + opts.swingK + 1; j <= last; j += 1) {
+    for (let j = pv.i + kS + 1; j <= last; j += 1) {
       if (side === "high" ? b[j].c > pv.p : b[j].c < pv.p) break;
       const s = wickSweep(b[j], pv.p, side, opts.sweepWickRatio);
       if (s) { out.push({ direction: s.direction, bar_idx: j, time: b[j].t ?? null, level_price: pv.p, extreme_price: side === "high" ? b[j].h : b[j].l, target_source_id: `swing:${pv.t}:${b[pv.i].t ?? pv.i}`, target_kind: "swing", wick_ratio: s.wick_ratio }); break; }
@@ -325,9 +455,10 @@ export function analyzeSmc(candles, { timeframe = null, now = Infinity, maxBars 
 /** Pure: analyzeSmc over bars already normalised by `smcBars` (the view draws the same bars it analyses; indices match). */
 export function analyzeBars(b, { timeframe = null, opts = SMC_DEFAULTS } = {}) {
   const empty = { schema: SMC_STRUCTURE_VERSION, timeframe, bars: b.length, last_time: b.at(-1)?.t ?? null, atr: null, trend: { swing: null, internal: null }, structure: [], eq_pools: [], range: null, order_blocks: [], breakers: [], fvgs: [], fvg_filled_count: 0, sweeps: [] };
-  if (b.length < 3 * opts.swingK) return empty;
+  // V1 needs 3 swing k of bars; the Toolkit (a 50-bar swing) 3 internal k: its swing tier simply finds nothing on a short chart.
+  if (b.length < 3 * (Number.isInteger(opts.swingLookback) ? opts.internalK : opts.swingK)) return empty;
   const internal = structureEvents(b, { k: opts.internalK, tier: "internal" });
-  const swing = structureEvents(b, { k: opts.swingK, tier: "swing" });
+  const swing = structureEvents(b, { k: swingKOf(opts), tier: "swing" });
   const structure = [...internal.events, ...swing.events].sort((x, y) => x.break_idx - y.break_idx || (x.tier === "swing" ? 1 : -1));
   const pools = equalPools(b, opts);
   const obs = orderBlocks(b, structure, opts);

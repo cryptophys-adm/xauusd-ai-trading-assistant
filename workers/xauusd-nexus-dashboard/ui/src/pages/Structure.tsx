@@ -1,18 +1,19 @@
 // Market structure (xauusd issue 780 PR-SMC3): Intelligence › Market structure at /#/structure, after Harmonics. One
-// read, GET /api/smc-structure (SMC_READS): the newest 160 closed feed bars of 5m, 15m, 1H, 4H and 1D, and their SMC
-// structure (BOS / CHoCH / CHoCH+, equal highs and lows, premium / equilibrium / discount, order blocks and breakers with
+// read, GET /api/smc-structure (SMC_READS): the newest 160 closed feed bars of 5m, 15m, 1H, 4H and 1D (the analysis reads
+// up to 500 with the Toolkit profile, owner 2026-12-02; the chip and its ⓘ say so), and their SMC structure (BOS / CHoCH / CHoCH+, equal highs and lows, premium / equilibrium / discount, order blocks and breakers with
 // their volume share, fair value gaps, sweeps). Read-only: no order line, no execution. The model is lib/smc.ts.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { CandlestickChart, ShieldAlert, Table2, Waypoints } from "lucide-react";
+import { CandlestickChart, Info, ShieldAlert, Table2, Waypoints } from "lucide-react";
 import { Badge, Empty, Panel, PollBody } from "../components/ui";
 import IntelChart, { barsOf, closeText } from "../components/IntelChart";
 import TfTabs from "../components/TfTabs";
 import { usePoll, type Poll } from "../lib/usePoll";
+import { CHIP } from "../lib/tokens";
 import { PLAN_TICK_MS, localNow, markKey, planMark } from "../lib/pollState";
 import { SMC_READS, CHART_TF_LABEL, arr, intelGet, num, obj, str, type ChartTf } from "../lib/intel";
 import {
-  ALL_LAYERS, SMC_LAYERS, barCloseSec, buildSmcOverlays, lastCloseSec, defaultSmcTf, layerCounts, readingFacts, smcIntelOff, smcMode, smcReady, smcRows,
-  type SmcLayer
+  ALL_LAYERS, SMC_LAYERS, barCloseSec, buildSmcOverlays, lastCloseSec, defaultSmcTf, layerCounts, readingFacts, smcIntelOff, smcMode, smcProfileNote, smcProfileText,
+  smcReady, smcRows, type SmcLayer
 } from "../lib/smc";
 
 const TONE_TEXT: Record<string, string> = { bull: "text-bull", bear: "text-bear", neutral: "text-neutral", plain: "text-slate-300" };
@@ -21,7 +22,7 @@ function Page({ heading, children }: { heading: ReactNode; children: ReactNode }
   return <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">{heading}{children}</div>;
 }
 
-function Heading({ chips }: { chips?: ReactNode }) {
+function Heading({ chips, note }: { chips?: ReactNode; note?: ReactNode }) {
   return (
     <div className="flex flex-col gap-2.5">
       <div className="flex flex-wrap items-center gap-2.5">
@@ -32,7 +33,25 @@ function Heading({ chips }: { chips?: ReactNode }) {
         <span className="text-[11px] text-muted">Intelligence · SMC structure · 160 closed bars · Read-only</span>
       </div>
       {chips ? <div className="flex flex-wrap items-center gap-1.5">{chips}</div> : null}
+      {note}
     </div>
+  );
+}
+
+/**
+ * The analysis profile, quietly (owner 2026-12-02): a mono chip ("Toolkit · swing 50 · internal 5") and an ⓘ that opens
+ * the trailing swing leg and the analysis window in words. Nothing for an older answer without a profile.
+ */
+function ProfileChip({ text, open, onToggle }: { text: string | null; open: boolean; onToggle: () => void }) {
+  if (!text) return null;
+  return (
+    <span className="inline-flex items-center gap-1">
+      <span className={`chip mono font-normal ${CHIP.plain}`}>{text}</span>
+      <button type="button" aria-label="About the analysis profile" aria-expanded={open} aria-controls="smc-profile-note" onClick={onToggle}
+        className={`inline-flex h-6 w-6 items-center justify-center rounded-md border transition ${open ? "border-ok-fill/40 bg-ok-fill/8 text-ok" : "border-transparent text-fg-2 hover:border-white/10 hover:text-fg"}`}>
+        <Info className="h-3.5 w-3.5" />
+      </button>
+    </span>
   );
 }
 
@@ -51,6 +70,7 @@ export function StructureUnread({ poll }: { poll: Poll }) {
 export function StructureView({ d, poll, tf0 }: { d: any; poll?: Poll; tf0?: ChartTf }) {
   const [tf, setTf] = useState<ChartTf>(() => tf0 ?? defaultSmcTf(d));
   const [layers, setLayers] = useState<readonly SmcLayer[]>(ALL_LAYERS);
+  const [about, setAbout] = useState(false);
   const activeTf: ChartTf = obj(d?.charts?.[tf]) ? tf : defaultSmcTf(d);
   const ch = obj(d?.charts?.[activeTf]);
   const bars = useMemo(() => barsOf({ candles: arr(ch?.ohlcv) }), [ch]);
@@ -77,8 +97,16 @@ export function StructureView({ d, poll, tf0 }: { d: any; poll?: Poll; tf0?: Cha
       <Badge tone={mode === "on" ? "ok" : mode === "record" ? "shadow" : "off"}>SMC_STRUCTURE_MODE · {mode}</Badge>
       {mode !== "off" ? <Badge tone="late">Read-only · never read by the Decision Engine or Omega</Badge> : null}
       <Badge tone="plain">{scale} scale · {sym}</Badge>
+      {mode !== "off" ? <ProfileChip text={smcProfileText(d)} open={about} onToggle={() => setAbout((x) => !x)} /> : null}
     </>
   );
+  const profileNote = smcProfileNote(d);
+  const note = mode !== "off" && profileNote ? (
+    <p id="smc-profile-note" className={`${about ? "flex" : "hidden"} max-w-[760px] items-start gap-2 text-[12px] leading-normal text-fg-2`}>
+      <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-fg-2" aria-hidden="true" />
+      <span>{profileNote}</span>
+    </p>
+  ) : null;
 
   if (mode === "off") {
     return (
@@ -114,7 +142,7 @@ export function StructureView({ d, poll, tf0 }: { d: any; poll?: Poll; tf0?: Cha
   const facts = readingFacts(ch?.reading);
 
   return (
-    <Page heading={<Heading chips={chips} />}>
+    <Page heading={<Heading chips={chips} note={note} />}>
       <Panel title={`Structure chart · ${CHART_TF_LABEL[activeTf]}`} icon={<CandlestickChart className="h-3.5 w-3.5 text-cyan-300" />} right={tfTabs} poll={poll} live>
         <div className="flex flex-col gap-3">
           {layerChips}
@@ -167,7 +195,7 @@ export function StructureView({ d, poll, tf0 }: { d: any; poll?: Poll; tf0?: Cha
                     <td className={`px-2 py-1.5 ${TONE_TEXT[r.tone]}`}>{r.side}</td>
                     <td className="px-2 py-1.5">{r.state}</td>
                     <td className="px-2 py-1.5">{r.range}</td>
-                    <td className="px-2 py-1.5 text-muted">{r.time != null ? closeText(barCloseSec(ch, r.time, intervalS) - intervalS, intervalS) : "—"}</td>
+                    <td className="px-2 py-1.5 text-muted">{r.early ? "before the chart" : r.time != null ? closeText(barCloseSec(ch, r.time, intervalS) - intervalS, intervalS) : "—"}</td>
                     <td className="py-1.5 pl-2 text-muted">{r.detail}</td>
                   </tr>
                 ))}
