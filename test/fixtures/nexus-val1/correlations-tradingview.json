@@ -37,6 +37,10 @@
         "long": null,
         "long_n": 0
       },
+      "quality": {
+        "partial_bars": 0,
+        "gaps": 0
+      },
       "available": false
     },
     {
@@ -56,6 +60,10 @@
         "short_n": 0,
         "long": null,
         "long_n": 5
+      },
+      "quality": {
+        "partial_bars": 0,
+        "gaps": 0
       },
       "available": true
     },
@@ -77,6 +85,10 @@
         "long": null,
         "long_n": 0
       },
+      "quality": {
+        "partial_bars": 0,
+        "gaps": 0
+      },
       "available": false
     },
     {
@@ -96,6 +108,10 @@
         "short_n": 0,
         "long": null,
         "long_n": 0
+      },
+      "quality": {
+        "partial_bars": 0,
+        "gaps": 0
       },
       "available": false
     }

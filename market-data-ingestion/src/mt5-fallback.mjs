@@ -24,6 +24,7 @@
 
 import { SERIES, readSeries, writeSeries, mergeCandles, marketClosed, MT5_PRIMARY_KEYS } from "./tradingview-source.mjs";
 import { aggregateCandles } from "./derived-series.mjs";
+import { bucketQuality } from "../../src/bar-quality.mjs";
 
 export const FALLBACK_STALE_S = 10 * 60;
 /** Pull statuses that mean the gateway is down. */
@@ -329,13 +330,14 @@ export async function rebuildFromBroker(env, kv, target, { now, mark }) {
   const minutes = brokerCandles(rows, nowSec);
   if (!minutes.length || !source) return [{ base: target.base, status: "no_broker_bars" }];
   const firstMinute = minutes[0].time;
+  const minuteMs = minutes.map((m) => m.time * 1000);
   for (const [i, spec] of specs.entries()) {
     const own = owns[i];
     const after = own?.candles?.at(-1)?.time ?? -Infinity;
     const anchor = Number.isFinite(after) ? after : 0;
     const bars = aggregateCandles(minutes, { seconds: spec.seconds, sourceSeconds: 60, nowSec, after, anchor })
       .filter((c) => c.time >= firstMinute) // the broker's minutes must cover the bucket from its start
-      .map((c) => ({ ...c, src: "mt5" }));
+      .map((c) => withQuality({ ...c, src: "mt5" }, minuteMs, spec.seconds));
     if (!bars.length) continue;
     const merged = mergeCandles(own?.candles, bars, spec.retain);
     const { fallback: ownFallback, ...rest } = own || {};
@@ -346,6 +348,16 @@ export async function rebuildFromBroker(env, kv, target, { now, mark }) {
     out.push({ series: spec.key, bars: bars.length });
   }
   return out;
+}
+
+/**
+ * Pure (thin-bar guard, src/bar-quality.mjs): a bar built from too few of its bucket's trading minutes (under 80%), or
+ * starting more than 5 minutes late, is kept and marked `partial` with its `coverage`, so the series stays contiguous
+ * and the readers refuse only the values that read it. A whole bar carries neither field.
+ */
+export function withQuality(bar, minuteMs, seconds) {
+  const q = bucketQuality(minuteMs, bar.time * 1000, seconds);
+  return q.partial ? { ...bar, partial: true, coverage: q.coverage } : bar;
 }
 
 /** The macro series rebuilt from the broker's bars. Never throws; called while the XAUUSD fallback runs. */

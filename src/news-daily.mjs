@@ -19,6 +19,7 @@ import { ensureThreadSchema, rowToThreadMessage, threadInternals } from "./agent
 import { cachedCalendar } from "./econ-calendar.mjs";
 import { calendarOutlook } from "./calendar-agent.mjs";
 import { calendarIntel } from "./econ-releases.mjs";
+import { withGaps, stepFlaw, barMsOfKey } from "./bar-quality.mjs";
 
 const { runStep, writeMessage, upsertThread, callsInLastHour, RULES_NO_REFS, clip, inUnit, parseJson } = threadInternals;
 
@@ -112,6 +113,14 @@ export async function collectDailyArticles(db, now = Date.now()) {
     .slice(0, NEWS_DAILY_MAX_ITEMS);
 }
 
+/** Pure (thin-bar guard): "partial", "gap" or null for the closed bars from `before` to `last` of one series. */
+export function windowFlaw(closed, before, last, barMs) {
+  const i0 = closed.indexOf(before), i1 = closed.indexOf(last);
+  if (i0 < 0 || i1 < i0) return null;
+  const series = withGaps(closed.map((c) => ({ t: Date.parse(c.close_time), partial: c.partial === true })), barMs ?? 3_600_000);
+  return stepFlaw(series, i0, i1);
+}
+
 /** How each market moved over the last 24 hours (closed bars); null when not cached. */
 export async function marketContext(env, now = Date.now()) {
   const out = {};
@@ -122,7 +131,10 @@ export async function marketContext(env, now = Date.now()) {
       const last = closed.at(-1);
       const lastMs = Date.parse(last?.close_time ?? "");
       const before = [...closed].reverse().find((c) => Date.parse(c.close_time) <= lastMs - NEWS_DAILY_WINDOW_MS);
-      out[id] = last && before && before.close ? { market: label, last_close: Math.round(last.close * 1000) / 1000, change_24h_percent: Math.round(((last.close - before.close) / before.close) * 10000) / 100, as_of: last.close_time } : null;
+      // Thin-bar guard (src/bar-quality.mjs): the 24h change is refused when its window holds a partial bar or a missing
+      // bucket; the last close and its time are still given, with the reason in `stale` ("partial" or "gap").
+      const flaw = last && before ? windowFlaw(closed, before, last, barMsOfKey(key)) : null;
+      out[id] = last && before && before.close ? { market: label, last_close: Math.round(last.close * 1000) / 1000, change_24h_percent: flaw ? null : Math.round(((last.close - before.close) / before.close) * 10000) / 100, as_of: last.close_time, ...(flaw ? { stale: flaw } : {}) } : null;
     } catch { out[id] = null; }
   }
   return out;

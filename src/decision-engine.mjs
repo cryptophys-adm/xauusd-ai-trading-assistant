@@ -579,12 +579,14 @@ export function macroDriversLean({ newsContext = null, correlations = null, now 
   const dxyRaw = isNum(dollar?.change_24h_percent) ? dollar.change_24h_percent : null;
   const us10 = (correlations?.assets || []).find((a) => a.id === "us10y" && a.available);
   const bpRaw = isNum(us10?.change?.["1d"]) ? us10.change["1d"] : null;
-  if (dxyRaw == null && bpRaw == null) return null;
   const dxy = dxyRaw != null && macroInputFresh(dollar?.as_of, now) ? dxyRaw : null;
   const daily = us10?.timeframe === "1D";
   const bp = bpRaw != null && (daily ? us10yFresh(us10?.date, now) : macroInputFresh(us10?.last_close_time, now)) ? bpRaw : null;
   const us10Stale = daily ? `US 10-year last print ${us10?.date ?? "of unknown date"}` : `US 10-year last bar ${us10?.last_close_time ?? "of unknown age"}`;
-  const staleText = [dxyRaw != null && dxy == null ? `DXY last bar ${dollar?.as_of ?? "of unknown age"}` : null, bpRaw != null && bp == null ? us10Stale : null].filter(Boolean);
+  // Thin-bar guard: News Daily refuses the dollar's 24h change across a missing bucket or a partial bar (`stale`).
+  const dxyRefused = dxyRaw == null && (dollar?.stale === "gap" || dollar?.stale === "partial") ? `DXY 24h change refused (${dollar.stale})` : null;
+  if (dxyRaw == null && bpRaw == null) return dxyRefused ? { lean: null, stale: true, summary: `stale: ${dxyRefused}` } : null;
+  const staleText = [dxyRaw != null && dxy == null ? `DXY last bar ${dollar?.as_of ?? "of unknown age"}` : dxyRefused, bpRaw != null && bp == null ? us10Stale : null].filter(Boolean);
   if (dxy == null && bp == null) return { lean: null, stale: true, summary: `stale: ${staleText.join(", ")}` };
   const parts = [dxy != null ? [-dxy / 0.5, 0.6] : null, bp != null ? [-bp / 10, 0.4] : null].filter(Boolean);
   const w = parts.reduce((t, p) => t + p[1], 0);
