@@ -334,6 +334,11 @@ export const FEATURE_SWITCHES = Object.freeze([
     values: ["shadow", "off"], default_value: "off", config_value: null, read: (raw) => { const v = s(raw); return v === "shadow" || v === "on" ? "shadow" : "off"; }
   }),
   entry({
+    key: "CONFIDENCE_CALIBRATION_MODE", label: "Council confidence calibration (per model)", group: "knowledge",
+    description: "Owner-approved P0 2026-12-02 (after the council incident since 11-30): each council model's raw confidence is calibrated on its own closed outcomes in the Signal Ledger (Platt scaling, refitted hourly; a model with fewer than 50 outcomes is refused; the newest 30% held out; target ECE at most 0.05; pre-registered). record stores the calibrated value beside the raw one and changes nothing; on makes the confidence guard read the calibrated value, only for a model with at least 50 outcomes and held-out ECE at most 0.05; off computes nothing. decision.min_confidence stays 0.40 in every mode.",
+    values: ["off", "record", "on"], default_value: "record", config_value: null, read: (raw) => { const v = s(raw); return ["off", "record", "on"].includes(v) ? v : "record"; }
+  }),
+  entry({
     key: "COUNCIL_SHADOW_MODELS", label: "Shadow council: Claude Sonnet 5.5 / Opus 5.5", group: "knowledge", emergency_stop: true,
     description: "Owner 2026-12-02 (\"Opus & sonnet\"): after the live council answers, the identical evidence and prompt go to Claude Sonnet 5.5 and/or Claude Opus 5.5 (Anthropic API, the Worker secret ANTHROPIC_API_KEY; adaptive thinking at the model's default effort); each answer goes through the same guardrails and is only recorded beside the decision, never executed. Hard daily caps: Opus USD 10, Sonnet USD 5 (UTC); a billing or auth error stops every Claude caller until the next UTC day; the shadow kill switch stops it. off: no call.",
     values: ["off", "sonnet", "opus", "both"], default_value: "off", config_value: null, read: (raw) => { const v = s(raw); return ["sonnet", "opus", "both"].includes(v) ? v : "off"; }
