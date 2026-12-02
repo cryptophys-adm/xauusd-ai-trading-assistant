@@ -280,6 +280,11 @@ export const FEATURE_SWITCHES = Object.freeze([
     values: ["shadow", "off"], default_value: "off", config_value: null, read: (raw) => { const v = s(raw); return v === "shadow" || v === "on" ? "shadow" : "off"; }
   }),
   entry({
+    key: "COUNCIL_SHADOW_MODELS", label: "Shadow council: Claude Sonnet 5.5 / Opus 5.5", group: "knowledge", emergency_stop: true,
+    description: "Owner 2026-12-02 (\"Opus & sonnet\"): after the live council answers, the identical evidence and prompt go to Claude Sonnet 5.5 and/or Claude Opus 5.5 (Anthropic API, the Worker secret ANTHROPIC_API_KEY; adaptive thinking at the model's default effort); each answer goes through the same guardrails and is only recorded beside the decision, never executed. Hard daily caps: Opus USD 10, Sonnet USD 5 (UTC); a billing or auth error stops every Claude caller until the next UTC day; the shadow kill switch stops it. off: no call.",
+    values: ["off", "sonnet", "opus", "both"], default_value: "off", config_value: null, read: (raw) => { const v = s(raw); return ["sonnet", "opus", "both"].includes(v) ? v : "off"; }
+  }),
+  entry({
     key: "ROUTER_DECISION", label: "Model router: decision and conclusions (CL1 PR2)", group: "knowledge", emergency_stop: true,
     description: "CL1 PR2: the decision council and the War Room, timeframe-room and Macro Room conclusions ask Reflection's Beam first (free; xauusd's share 6M input and 600k output tokens a day, 30 a minute), then Claude Haiku 5.5 (hard cap USD 1.00 a day, a billing or auth error stops it until the next UTC day), then their Workers AI model as before. Any timeout, 429, 5xx, refusal, cut-off or invalid answer, paid sign or cap goes to the next step, so the decision is never empty. A provider with validity under 95% or timeouts over 2% in a day is rolled back for that role (Telegram) until this switch goes off and on again. off: Workers AI only, as before.",
     values: ["on", "off"], default_value: "off", config_value: null, read: offUnlessOn
