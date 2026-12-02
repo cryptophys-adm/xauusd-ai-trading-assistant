@@ -30,12 +30,15 @@ export const PRIORITY_WEIGHTS = Object.freeze({
   harmonic_prz: 80,
   session: 75,
   liquidity: 70,
+  // SMC order blocks and breakers (src/smc-structure.mjs smcToProjectionCandidates, xauusd#780): a retest level, ranked
+  // just under the liquidity pools and above an open FVG.
+  order_block: 68,
   fvg: 65,
   fibonacci: 60,
   band: 55
 });
 
-const PULLBACK_KINDS = new Set(["fvg", "fibonacci", "band", "liquidity"]);
+const PULLBACK_KINDS = new Set(["fvg", "order_block", "fibonacci", "band", "liquidity"]);
 const INVALIDATION_KINDS = new Set(["amd_invalidation", "band", "key_zone", "liquidity"]);
 
 const isNum = (x) => typeof x === "number" && Number.isFinite(x);
@@ -100,17 +103,21 @@ export function firstPassageTouchProb({ close, target, mu, sigma, horizon } = {}
   return r4(clamp(term1 + term2, 0, 1));
 }
 
-/** Filters bars to strictly closed bars when nowMs and intervalS are supplied. */
+/**
+ * The closed bars at `nowMs`, refusing by default (the orchestrator's review of #777, item 5): without a finite `nowMs`
+ * nothing passes; a bar passes only when its close_time is at or before `nowMs`, or, without one, when its open_time
+ * plus `intervalS` is. A bar with neither (or with only an open_time and no interval) is dropped, never assumed closed.
+ */
 export function filterClosedBars(bars, nowMs = null, intervalS = null) {
   const list = Array.isArray(bars) ? bars : [];
-  if (!isNum(nowMs) || !isNum(intervalS) || intervalS <= 0) return list;
-  const intervalMs = intervalS * 1000;
+  if (!isNum(nowMs)) return [];
+  const intervalMs = isNum(intervalS) && intervalS > 0 ? intervalS * 1000 : null;
   return list.filter((b) => {
     const closeParsed = Date.parse(String(b?.close_time ?? ""));
     if (Number.isFinite(closeParsed)) return closeParsed <= nowMs;
     const openParsed = Date.parse(String(b?.open_time ?? ""));
-    if (Number.isFinite(openParsed)) return openParsed + intervalMs <= nowMs;
-    return true;
+    if (Number.isFinite(openParsed) && intervalMs != null) return openParsed + intervalMs <= nowMs;
+    return false;
   });
 }
 
@@ -279,6 +286,18 @@ function fanEnvelopeAt(fan, h) {
   return best;
 }
 
+/**
+ * Touch probabilities on the fixed horizon grid (the orchestrator's review of #777, item 1): P(touch by h) at every grid
+ * h, and `touch_prob` = P(touch within the grid's last horizon). The waypoint's own `h` places it on the chart only; a
+ * probability is never read at an h chosen from the level's distance (that made every level read about 0.22-0.28).
+ */
+function touchFields({ close, target, mu, sigma, horizons }) {
+  const grid = Array.isArray(horizons) && horizons.length ? horizons : [];
+  const touch_by_h = grid.map((h) => ({ h, p: firstPassageTouchProb({ close, target, mu, sigma, horizon: h }) }));
+  const last = touch_by_h.at(-1);
+  return { touch_prob: last ? last.p : null, touch_horizon: last ? last.h : null, touch_by_h };
+}
+
 function estimateReachHorizon(price, close, sigma, minH, maxH) {
   if (!isNum(price) || price <= 0 || !isNum(close) || close <= 0 || !isNum(sigma) || sigma <= 0) return minH;
   const dist = Math.abs(Math.log(price / close));
@@ -307,66 +326,56 @@ export function buildConditionalScenarios({ close, atr, mu, sigma, zscore = 0, k
     return price >= mid - half && price <= mid + half;
   };
 
+  const horizons = fan.map((row) => row.h);
+  const touch = (price) => touchFields({ close, target: price, mu, sigma, horizons });
+  const dist = (p) => Math.abs(p - close);
+
+  // --- Invalidation barrier first (item 2): the nearest counter-side invalidation level. ---
+  const invCandidates = all
+    .filter((c) => INVALIDATION_KINDS.has(c.kind) && onCounterSide(c.price) && dist(c.price) >= 0.2 * atr)
+    .map((c) => ({ ...c, h: estimateReachHorizon(c.price, close, sigma, 1, Math.min(12, maxH)) }))
+    .sort((a, b) => dist(a.price) - dist(b.price));
+  const inv = invCandidates[0] ?? null;
+
   // --- Base case ---
   const baseWaypoints = [{ h: 0, price: r2(close), role: "anchor", source_id: "feed:last_close" }];
   const pbMaxH = Math.min(6, maxH);
+  // The pullback can never be the invalidation level (item 2): with a barrier, it lies strictly between the close and the
+  // barrier, at least 0.25 ATR from each; a level at the barrier's price is the barrier, not a pullback.
   const pbCandidates = all
-    .filter((c) => PULLBACK_KINDS.has(c.kind) && onCounterSide(c.price) && Math.abs(c.price - close) >= 0.25 * atr)
+    .filter((c) => PULLBACK_KINDS.has(c.kind) && onCounterSide(c.price) && dist(c.price) >= 0.25 * atr)
+    .filter((c) => !inv || (dist(c.price) < dist(inv.price) && Math.abs(inv.price - c.price) >= 0.25 * atr && c.source_id !== inv.source_id))
     .map((c) => ({ ...c, h: estimateReachHorizon(c.price, close, sigma, 1, pbMaxH) }))
     .filter((c) => inFanAt(c.price, c.h, 1.0))
-    .sort((a, b) => Math.abs(a.price - close) - Math.abs(b.price - close));
+    .sort((a, b) => dist(a.price) - dist(b.price));
 
   let minTargetH = 2;
   if (pbCandidates.length > 0) {
     const pb = pbCandidates[0];
-    baseWaypoints.push({
-      h: pb.h,
-      price: pb.price,
-      role: "pullback",
-      source_id: pb.source_id,
-      touch_prob: firstPassageTouchProb({ close, target: pb.price, mu, sigma, horizon: pb.h })
-    });
+    baseWaypoints.push({ h: pb.h, price: pb.price, role: "pullback", source_id: pb.source_id, ...touch(pb.price) });
     minTargetH = Math.min(maxH, pb.h + 1);
   }
 
   const targetCandidates = all
-    .filter((c) => onBaseSide(c.price) && Math.abs(c.price - close) >= 0.2 * atr)
+    .filter((c) => onBaseSide(c.price) && dist(c.price) >= 0.2 * atr)
     .map((c) => ({ ...c, h: estimateReachHorizon(c.price, close, sigma, minTargetH, maxH) }))
     .filter((c) => inFanAt(c.price, c.h, 1.0))
-    .sort((a, b) => (b.priority - a.priority) || (Math.abs(a.price - close) - Math.abs(b.price - close)));
+    .sort((a, b) => (b.priority - a.priority) || (dist(a.price) - dist(b.price)));
 
   if (targetCandidates.length > 0) {
     const tgt = targetCandidates[0];
-    baseWaypoints.push({
-      h: tgt.h,
-      price: tgt.price,
-      role: "target",
-      source_id: tgt.source_id,
-      touch_prob: firstPassageTouchProb({ close, target: tgt.price, mu, sigma, horizon: tgt.h })
-    });
+    baseWaypoints.push({ h: tgt.h, price: tgt.price, role: "target", source_id: tgt.source_id, ...touch(tgt.price) });
   }
 
   // --- Invalidation case ---
-  const invCandidates = all
-    .filter((c) => INVALIDATION_KINDS.has(c.kind) && onCounterSide(c.price) && Math.abs(c.price - close) >= 0.2 * atr)
-    .map((c) => ({ ...c, h: estimateReachHorizon(c.price, close, sigma, 1, Math.min(12, maxH)) }))
-    .sort((a, b) => Math.abs(a.price - close) - Math.abs(b.price - close));
-
   const invWaypoints = [{ h: 0, price: r2(close), role: "anchor", source_id: "feed:last_close" }];
   let triggerCondition = baseDir > 0
     ? "Close below invalidation threshold"
     : "Close above invalidation threshold";
 
-  if (invCandidates.length > 0) {
-    const inv = invCandidates[0];
+  if (inv) {
     triggerCondition = `Close ${baseDir > 0 ? "below" : "above"} ${inv.label} (${inv.price})`;
-    invWaypoints.push({
-      h: inv.h,
-      price: inv.price,
-      role: "invalidation",
-      source_id: inv.source_id,
-      touch_prob: firstPassageTouchProb({ close, target: inv.price, mu, sigma, horizon: inv.h })
-    });
+    invWaypoints.push({ h: inv.h, price: inv.price, role: "invalidation", source_id: inv.source_id, ...touch(inv.price) });
 
     const altCandidates = all
       .filter((c) => onCounterSide(c.price) && (baseDir > 0 ? c.price < inv.price : c.price > inv.price))
@@ -376,13 +385,7 @@ export function buildConditionalScenarios({ close, atr, mu, sigma, zscore = 0, k
 
     if (altCandidates.length > 0) {
       const alt = altCandidates[0];
-      invWaypoints.push({
-        h: alt.h,
-        price: alt.price,
-        role: "alt_target",
-        source_id: alt.source_id,
-        touch_prob: firstPassageTouchProb({ close, target: alt.price, mu, sigma, horizon: alt.h })
-      });
+      invWaypoints.push({ h: alt.h, price: alt.price, role: "alt_target", source_id: alt.source_id, ...touch(alt.price) });
     }
   }
 
@@ -418,6 +421,7 @@ export function buildPriceProjection({
   const dist = estimateDistribution(closed);
 
   if (!dist) {
+    // Without a finite nowMs the closed-bar filter refuses every bar (item 5): say so, rather than "insufficient_bars".
     return {
       schema: PRICE_PROJECTION_SCHEMA,
       mode,
@@ -426,7 +430,7 @@ export function buildPriceProjection({
       timeframe: tf,
       scale: { prices: "feed" },
       available: false,
-      reason: "insufficient_bars",
+      reason: isNum(nowMs) ? "insufficient_bars" : "now_required",
       anchor: null,
       fan: [],
       scenarios: null
@@ -495,7 +499,7 @@ export function priceProjectionReading(projection) {
     source_id: w.source_id,
     side: w.price > close ? "above" : w.price < close ? "below" : "at",
     distance_atr: r2(Math.abs(w.price - close) / atr),
-    ...(isNum(w.touch_prob) ? { touch_prob: w.touch_prob } : {})
+    ...(isNum(w.touch_prob) ? { touch_prob: w.touch_prob, touch_horizon: w.touch_horizon } : {})
   });
 
   return {
