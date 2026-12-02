@@ -105,6 +105,8 @@
       "max_signal_age_ms": 600000,
       "policy_auto": false,
       "trailing_stop_r": 0,
+      "be_commission_per_lot": 7,
+      "be_slippage_points": 8,
       "tight_stop_max_lot_factor": 1.5,
       "adaptive_volatility": true,
       "sor_mode": "auto_failover",

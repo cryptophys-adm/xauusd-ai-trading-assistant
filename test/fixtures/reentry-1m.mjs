@@ -172,14 +172,14 @@ export function reentryCase() {
 export const reentryReplayScenarios = () => [{ name: "breakeven_reentry", opts: { ...base(), ...reentryCase() } }];
 
 /** The fingerprint's lines (test/fixtures/engine-behaviour.mjs), with the re-entry on (its default). */
-export function reentryLines() {
+export function reentryLines({ settingsPatch = null } = {}) {
   const lines = [];
   lines.push(`re/setup=${JSON.stringify(setupCases().map(([name, input]) => [name, reentrySetup(input)]))}`);
   lines.push(`re/check=${JSON.stringify(checkCases().map(([name, input]) => [name, reentryCheck(input)]))}`);
   lines.push(`re/plan=${JSON.stringify(planCases().map(([name, input]) => [name, planIntents(input)]))}`);
   for (const s of reentryReplayScenarios()) {
     const trace = [];
-    const run = replayOmega4({ ...s.opts, trace });
+    const run = replayOmega4({ ...s.opts, ...(settingsPatch ? { settings: { ...s.opts.settings, ...settingsPatch } } : {}), trace });
     lines.push(`re/v4/${s.name}/trace=${JSON.stringify(trace.map((t) => [t.now, t.output]))}`);
     lines.push(`re/v4/${s.name}/records=${JSON.stringify(run.records)}`);
   }

@@ -64,3 +64,9 @@ test("SMC-CF-4 point-in-time: the reading at a time never changes when later bar
   assert.equal(SMC_CONFIRM_RULE.n, 3);
   assert.equal(SMC_CONFIRM_RULE.tier, "internal");
 });
+
+test("SMC-CF-PIN the tiers' k is pinned by value to SMC_V1 (internal 2, swing 5), not read from the live defaults", async () => {
+  const { SMC_CONFIRM_TIER_K } = await import("../src/smc-confirm.mjs");
+  assert.deepEqual({ ...SMC_CONFIRM_TIER_K }, { internal: 2, swing: 5 });
+  assert.equal(SMC_CONFIRM_RULE.tier, "internal");
+});

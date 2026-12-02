@@ -267,9 +267,11 @@ test("ZS-10 zoneAhead is unchanged (the recorded set only); opposing_ahead_sd is
 
 test("ZS-11 zone_sd off: Omega's management and the Position Manager ignore '/sd' levels, main's byte for byte (hash on main e7c055b)", () => {
   const MAIN = "cc86dd1f64c23405ea52b4907d2635d7ab6d94d776fa9ee7bd0e43b8941ba204";
-  assert.equal(shaPlain(managementScenario({ oe, pm }, { signal: SIGNAL_SD, settings: { zone_sd: "off" } })), MAIN, "box levels, zone_sd off");
-  assert.equal(shaPlain(managementScenario({ oe, pm }, { signal: SIGNAL_PLAIN })), MAIN, "no box level, zone_sd on (default)");
-  assert.equal(shaPlain(managementScenario({ oe, pm }, { signal: SIGNAL_PLAIN, settings: { zone_sd: "off" } })), MAIN);
+  // SL-D3 (2026-12-02): main had no round-trip costs in break-even; both costs at 0 are that code byte for byte.
+  const BE0 = { be_commission_per_lot: 0, be_slippage_points: 0 };
+  assert.equal(shaPlain(managementScenario({ oe, pm }, { signal: SIGNAL_SD, settings: { ...BE0, zone_sd: "off" } })), MAIN, "box levels, zone_sd off");
+  assert.equal(shaPlain(managementScenario({ oe, pm }, { signal: SIGNAL_PLAIN, settings: BE0 })), MAIN, "no box level, zone_sd on (default)");
+  assert.equal(shaPlain(managementScenario({ oe, pm }, { signal: SIGNAL_PLAIN, settings: { ...BE0, zone_sd: "off" } })), MAIN);
   // The readers: dropped unless sd; with sd they carry `sd: true`.
   assert.deepEqual(oe.brokerKeyLevels(SIGNAL_SD), oe.brokerKeyLevels(SIGNAL_PLAIN));
   assert.deepEqual(oe.brokerKeyLevels(SIGNAL_SD, { typed: true }), oe.brokerKeyLevels(SIGNAL_PLAIN, { typed: true }));
@@ -457,7 +459,7 @@ test("ZS-17 the era: ERA_SWITCHES has zone_sd; at its default it adds nothing (t
 });
 
 test("ZS-18 the hashes: ENGINE_BEHAVIOUR_HASH (V14) does not move; ENGINE_CODE gains Z6's functions and the code hash moves", async () => {
-  assert.equal(ENGINE_BEHAVIOUR_HASH, "d0c07f020f44f9694b794aafa73684488aaf55848fdabdf0fa9a67804b916e65");
+  assert.equal(ENGINE_BEHAVIOUR_HASH, "fc4e9095daec5bd689188b39ca15db61c2bb3b932bc9c3739d92217446083e15");
   assert.equal(await sha256Hex(engineBehaviourSource()), ENGINE_BEHAVIOUR_HASH, "the fixtures carry no '/sd' token: they replay as before");
   assert.doesNotMatch(engineBehaviourSource(), /\/sd[",]/);
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
