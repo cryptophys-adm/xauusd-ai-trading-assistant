@@ -91,7 +91,7 @@ export function checksOf(checks: unknown): Check[] {
     out.push({
       code: "typing", main: `edge ${edgeText(ty.edge)}`, sub: `own ${rate(ty.own_held_rate)} n${own} · untyped ${rate(ty.untyped_held_rate)} n${none}`,
       ...checkState(ty, B.min_group, Math.min(own, none)),
-      tip: `typing: over the last ${B.window} readings, at least ${B.min_group} per group, the own-type held rate minus the untyped held rate. Below 0 holds zone_ahead, tp, stop and factor.`
+      tip: `typing: over the last ${B.window} readings, at least ${B.min_group} per group, the own-type held rate minus the untyped held rate. Below -2 standard errors and below 0 in each of 3 chronological sub-windows (20+ per group each) holds zone_ahead, tp, stop and factor.`
     });
   }
   const bl = obj(k.block);
