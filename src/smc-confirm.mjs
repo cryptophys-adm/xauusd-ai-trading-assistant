@@ -44,3 +44,11 @@ export function smcConfirm5m(candles5, { closeMs, side, now = Infinity, rule = S
   if (Number.isFinite(now) && now - newest > rule.staleMs) return { ...base, bars_after: after.length };
   return { ...base, status: "waiting", bars_after: after.length };
 }
+
+/** Pure: the pending confirmation a BUY or SELL decision carries at its decision (mode not "off"), else null. */
+export function smcConfirmStamp(record, env) {
+  const mode = smcConfirmMode(env);
+  const side = String(record?.stance ?? "").toUpperCase();
+  if (mode === "off" || (side !== "BUY" && side !== "SELL")) return null;
+  return { schema: SMC_CONFIRM_VERSION, status: "waiting", side, n: SMC_CONFIRM_RULE.n, tier: SMC_CONFIRM_RULE.tier, bars_after: 0, kind: null, at_ms: null, mode };
+}

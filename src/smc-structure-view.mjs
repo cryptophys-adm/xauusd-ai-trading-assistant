@@ -8,6 +8,8 @@
 // few tens of ms of CPU per request (measured in test/smc-structure-view.test.mjs).
 
 import { SMC_DEFAULTS, SMC_VIEW_BARS, analyzeBars, knownPivots, smcBars, smcReading, smcStructureMode } from "./smc-structure.mjs";
+import { smcConfirmMode } from "./smc-confirm.mjs";
+import { DECISION_LATEST_KEY } from "./decision-engine.mjs";
 
 export const SMC_STRUCTURE_VIEW_SCHEMA = "cryptophys.smc-structure-view.v1";
 const SYMBOL = "OANDA:XAUUSD";
@@ -114,9 +116,23 @@ export function smcChart(candles, chart, { now = Date.now() } = {}) {
 }
 
 /** Read-only SMC structure view payload (`cryptophys.smc-structure-view.v1`). Off: no KV read. */
+/**
+ * SMC_CONFIRM_MODE's row (owner 2026-12-02): the mode and the latest decision's 5m confirmation, price-free
+ * ({ mode, side, status, kind, at_ms }; side and status null when the latest decision is no entry or unread).
+ */
+export function confirmOf(mode, decision) {
+  const c = decision?.smc_confirm;
+  const ok = c && typeof c === "object" && ["confirmed", "waiting", "missing", "unread"].includes(c.status);
+  return { mode, side: ok && (c.side === "BUY" || c.side === "SELL") ? c.side : null, status: ok ? c.status : null, kind: ok && typeof c.kind === "string" ? c.kind : null, at_ms: ok && Number.isFinite(c.at_ms) ? c.at_ms : null };
+}
+async function confirmView(env) {
+  const mode = smcConfirmMode(env);
+  return confirmOf(mode, mode === "off" ? null : await kvJson(env?.SIGNAL_CACHE, DECISION_LATEST_KEY));
+}
+
 export async function readSmcStructureView(env, { now = Date.now() } = {}) {
   const mode = smcStructureMode(env);
-  const head = { schema: SMC_STRUCTURE_VIEW_SCHEMA, mode, symbol: SYMBOL, scale: { prices: "feed" }, generated_at: new Date(now).toISOString(), bars_per_chart: SMC_VIEW_BARS };
+  const head = { schema: SMC_STRUCTURE_VIEW_SCHEMA, mode, symbol: SYMBOL, scale: { prices: "feed" }, generated_at: new Date(now).toISOString(), bars_per_chart: SMC_VIEW_BARS, confirm: await confirmView(env) };
   if (mode === "off") return { ...head, charts: {} };
   const kv = env?.SIGNAL_CACHE;
   const charts = {};

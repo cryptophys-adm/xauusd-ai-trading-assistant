@@ -152,3 +152,19 @@ test("SP-8 zero-valued facts stay visible; a failed first read shows the poll er
   const err = u.render(() => u.StructureUnread({ poll: { data: null, error: "/api/smc-structure 500 smc_structure_unavailable", loading: false, refresh: () => {}, lastOk: null, lastFail: 1, failures: 1, stale: false, intervalMs: 120_000 } }), null);
   assert.ok(err.includes("/api/smc-structure 500 smc_structure_unavailable") && /Retry/.test(err));
 });
+
+test("SP-9 SMC_CONFIRM_MODE's chip: 5m confirm (mode) · status and side; no entry; none while off or on an older view", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  assert.equal(u.confirmChip({ confirm: { mode: "off", status: null } }), null);
+  assert.equal(u.confirmChip({}), null, "a view before SMC_CONFIRM_MODE");
+  assert.equal(u.confirmChip(RECORD), null, "the fixtures run with the mode off");
+  assert.deepEqual(u.confirmChip({ confirm: { mode: "record", side: "BUY", status: "confirmed" } }), { text: "5m confirm (record) · confirmed BUY", tone: "ok" });
+  assert.deepEqual(u.confirmChip({ confirm: { mode: "on", side: "SELL", status: "waiting" } }), { text: "5m confirm (on) · waiting SELL", tone: "shadow" });
+  assert.deepEqual(u.confirmChip({ confirm: { mode: "on", side: null, status: "unread" } }), { text: "5m confirm (on) · unread", tone: "late" });
+  assert.deepEqual(u.confirmChip({ confirm: { mode: "on", side: null, status: null } }), { text: "5m confirm (on) · no entry", tone: "plain" });
+  for (const base of [RECORD, OFF]) {
+    const html = u.render(u.StructureView, { ...base, confirm: { mode: "record", side: "BUY", status: "confirmed", kind: "BOS", at_ms: 1 } });
+    assert.match(html, /5m confirm \(record\) · confirmed BUY/, "shown with the structure on and off");
+    clean(html);
+  }
+});

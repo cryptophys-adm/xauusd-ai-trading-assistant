@@ -8,6 +8,13 @@
   },
   "generated_at": "2026-12-02T04:00:00.000Z",
   "bars_per_chart": 160,
+  "confirm": {
+    "mode": "off",
+    "side": null,
+    "status": null,
+    "kind": null,
+    "at_ms": null
+  },
   "charts": {
     "5": {
       "label": "5m",

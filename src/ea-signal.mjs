@@ -41,6 +41,7 @@ import { decisionHistory } from "./change-thresholds.mjs";
 import { liquidityFields, readLiquidityState } from "./liquidity-lens.mjs";
 import { lensKnobs, readLensState } from "./lens-policy.mjs";
 import { limitFirstSignalFields } from "./limit-first.mjs";
+import { smcConfirm5m, smcConfirmMode, SMC_CONFIRM_RULE } from "./smc-confirm.mjs";
 
 export const EA_SIGNAL_VERSION = "cryptophys.ea-signal.v1";
 const H1_MS = 3_600_000;
@@ -118,6 +119,27 @@ export function applyArmGate(sig, arms) {
   const reason = arms?.known === false ? "strategy_arm_unknown" : ids.length && !ids.includes(out.trade_agent) ? "strategy_disarmed" : null;
   if (!reason) return out;
   return { ...out, awaiting_signal_id: out.signal_id, awaiting_side: out.side, awaiting_reason: reason, signal_id: "", side: "NONE", action: "", entry: 0, stop: 0, tp1: 0 };
+}
+
+/**
+ * Pure: SMC_CONFIRM_MODE "on" (owner 2026-12-02, src/smc-confirm.mjs): an entry trades only once its 5m structure
+ * confirmed it. Adds `smc_confirm` (the status); waiting, missing or unread (a confirmation of the other side counts as
+ * unread) has no side, awaiting_reason "smc_confirm_5m_<status>": fail closed.
+ */
+export function applySmcConfirmGate(sig, confirm) {
+  if (sig?.side !== "BUY" && sig?.side !== "SELL") return sig;
+  const status = confirm?.side === sig.side && ["confirmed", "waiting", "missing"].includes(confirm.status) ? confirm.status : "unread";
+  const out = { ...sig, smc_confirm: status };
+  if (status === "confirmed") return out;
+  return { ...out, awaiting_signal_id: out.signal_id, awaiting_side: out.side, awaiting_reason: `smc_confirm_5m_${status}`, signal_id: "", side: "NONE", action: "", entry: 0, stop: 0, tp1: 0 };
+}
+
+/** The 5m confirmation of the signal's decision at `now` from the feed's 5m bars (the series when the tail is short); unread on any error. */
+async function smcConfirmFor(env, sig, feedCandles, now) {
+  try {
+    const bars = feedCandles.length >= SMC_CONFIRM_RULE.maxBars ? feedCandles : feedCandlesOf(parseRecord(await env?.SIGNAL_CACHE?.get?.(EA_SERIES_KEY)));
+    return smcConfirm5m(bars, { closeMs: keyCloseMs(sig.signal_id), side: sig.side, now });
+  } catch { return null; }
 }
 
 export function eaSignalFromDecision({ decision = null, kill = false, killSource = "", paused = false, blackout = false, blackoutReason = null, marketPrice = null, marketMs = null, now = Date.now(), liveM5 = null, broker = null } = {}) {
@@ -398,7 +420,8 @@ export async function eaSignal(env, { now = Date.now(), control: controlIn = nul
     // cell whose evidence passes. RANGE_CELL_GATE "off" stops the gate (emergency only).
     // Range mode (owner 2026-11-18): only the range strategies, and only while the decision's 1H regime ranges.
     const ranged = applyRangeMode(adapted, { regime: decision?.context?.regime_1h ?? null });
-    const gated = String(env?.RANGE_CELL_GATE ?? "on").trim().toLowerCase() === "off" ? ranged : applyCellGate(ranged, await cellGateInputs(env, { now }));
+    const celled = String(env?.RANGE_CELL_GATE ?? "on").trim().toLowerCase() === "off" ? ranged : applyCellGate(ranged, await cellGateInputs(env, { now }));
+    const gated = smcConfirmMode(env) === "on" && (celled.side === "BUY" || celled.side === "SELL") ? applySmcConfirmGate(celled, await smcConfirmFor(env, celled, feedCandles, now)) : celled;
     // The strategy arm (owner 2026-11-17): read again at signal time, so a disarm stops entries before the next decision.
     if (strategyArmMode(env) === "live") return applyArmGate(gated, await readArmState(env));
     return gated;

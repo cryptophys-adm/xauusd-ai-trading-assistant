@@ -27,6 +27,20 @@ export const smcReady = (d: any): boolean =>
   d != null && typeof d === "object" && (d.status === "ok" || d.schema === SMC_SCHEMA) && d.status !== "not_found" && d.status !== "error";
 export const smcIntelOff = (d: any): boolean => d?.status === "not_found" && d?.reason === "intel_views_off";
 export const smcMode = (d: any): "off" | "record" | "on" => (d?.mode === "on" || d?.mode === "record" ? d.mode : "off");
+/**
+ * Pure: SMC_CONFIRM_MODE's chip (owner 2026-12-02): "5m confirm · waiting / confirmed / missing / unread" for the latest
+ * decision (with its side), "no entry" when it has none; null while the mode is off or the view predates it.
+ */
+export function confirmChip(d: any): { text: string; tone: "ok" | "shadow" | "late" | "off" | "plain" } | null {
+  const c = d?.confirm;
+  const mode = c?.mode === "on" || c?.mode === "record" ? c.mode : null;
+  if (!mode) return null;
+  const status = ["confirmed", "waiting", "missing", "unread"].includes(c?.status) ? (c.status as string) : null;
+  const side = c?.side === "BUY" || c?.side === "SELL" ? ` ${c.side}` : "";
+  const text = `5m confirm (${mode}) · ${status ? `${status}${side}` : "no entry"}`;
+  const tone = status === "confirmed" ? "ok" : status === "waiting" ? "shadow" : status === "missing" || status === "unread" ? "late" : "plain";
+  return { text, tone };
+}
 
 const VOLUME_REASON: Record<string, string> = { mixed_source: "mixed source", no_volume: "no volume" };
 

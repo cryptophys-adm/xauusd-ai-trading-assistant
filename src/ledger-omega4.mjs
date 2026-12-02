@@ -57,6 +57,7 @@ import * as liquidityLens from "./liquidity-lens.mjs";
 import * as profitLockGate from "./profit-lock-gate.mjs";
 import * as changeThresholds from "./change-thresholds.mjs";
 import { decisionHistory, changeTokens, CHANGE_TOKENS, heldTag } from "./change-thresholds.mjs";
+import { FEATURE_SWITCH_OVERRIDE_KEY, parseOverrides, resolveEnvSwitch, switchByKey } from "./feature-switches.mjs";
 import { fastProtect, fastMeta, fastId, pmFastOn, zoneBarMs, PM_FAST_1M } from "./pm-fast.mjs";
 import * as pmFast from "./pm-fast.mjs";
 import { reentryOn, reentrySetup, reentryCheck, isReentryId, REENTRY_1M } from "./reentry-1m.mjs";
@@ -699,7 +700,9 @@ export const ENGINE_CODE = Object.freeze({
     // CH1 (2026-11-23): the signal's decision history.
     "historyFields", "decisionRowsBefore", "withHistory",
     // K1 (2026-11-27): the feed bars the signal's price and basis come from (the 5m tail, or the series).
-    "readFeedCandles", "eaSignalTailMode", "EA_TAIL_MAX_AGE_MS", "EA_TAIL_KEY", "EA_SERIES_KEY"]],
+    "readFeedCandles", "eaSignalTailMode", "EA_TAIL_MAX_AGE_MS", "EA_TAIL_KEY", "EA_SERIES_KEY",
+    // SMC_CONFIRM_MODE "on" (2026-12-02): the 5m structure confirmation gate.
+    "applySmcConfirmGate"]],
   "omega-broker": [omegaBroker, ["lastClosedCandle", "ladderCandles", "lastWeakeningExit", "positionMeta", "positionAgents", "limitInputs", "pmLoosenInputs",
     // Fail closed (2026-11-21): a limit intent the EA never answered or answered without a ticket sends Omega to market.
     "recordLimitFault", "clearNoAnswerFault", "limitFault", "LIMIT_FAULT_KINDS", "LIMIT_FAULT_NO_TICKET", "LIMIT_FAULT_NO_ANSWER",
@@ -752,7 +755,7 @@ export async function sha256Hex(text) {
  * it from the source and fails, printing the new value, until a change to any function above updates it here. It is
  * informational: the era records it, and a new code hash with the same behaviour carries the era over (nextEra).
  */
-export const ENGINE_CODE_HASH = "0caa626023a8c7838f430273db672b5d28c9b45df8dee3d6bb4ef89eb0454541";
+export const ENGINE_CODE_HASH = "6ccb2375107f3ac049f0f362a0148b4424a41d72cd0fa4880b8f1bcc157fcd67";
 /**
  * The engine's behaviour fingerprint: the SHA-256 of its outputs over the committed fixtures with every switch at its
  * default (OMEGA_DEFAULTS), as test/fixtures/engine-behaviour.mjs engineBehaviourSource writes them:
@@ -946,8 +949,23 @@ export async function readEraSwitches(db) {
 }
 
 /**
+ * SMC_CONFIRM_MODE's part of the era (owner 2026-12-02): "smc_confirm=on" while the 5m confirmation gates the EA's
+ * signal, nothing at "off" or "record" (record changes no behaviour). The mode is an FS1 row, not an Omega setting:
+ * the owner's override (KV, with its time), else the env value (its time: the deploy's). Null when the store cannot
+ * be read, so the stored token is kept.
+ */
+export const SMC_CONFIRM_ERA_TOKEN = "smc_confirm=on";
+export async function readSmcConfirmEra(env) {
+  let raw = null;
+  try { raw = env?.SIGNAL_CACHE?.get ? await env.SIGNAL_CACHE.get(FEATURE_SWITCH_OVERRIDE_KEY) : null; } catch { return null; }
+  const r = resolveEnvSwitch(switchByKey("SMC_CONFIRM_MODE"), { override: parseOverrides(raw).SMC_CONFIRM_MODE ?? null, env });
+  const at = r.set_at ? Date.parse(r.set_at) : NaN;
+  return { token: r.value === "on" ? SMC_CONFIRM_ERA_TOKEN : null, at_ms: finite(at) ? at : null };
+}
+
+/**
  * The current era from KV (nextEra on this Worker's behaviour hash, its deploy time and the stored settings' switches
- * from env.DB), written only when it moved. Returns { era, changed, events }. Never throws.
+ * from env.DB, with SMC_CONFIRM_MODE's token), written only when it moved. Returns { era, changed, events }. Never throws.
  */
 export async function eraStep(env, { now = Date.now() } = {}) {
   let stored = null;
@@ -955,9 +973,29 @@ export async function eraStep(env, { now = Date.now() } = {}) {
   const deployed = Date.parse(String(env?.DEPLOYED_AT ?? env?.CF_VERSION_METADATA?.timestamp ?? ""));
   const commit = String(env?.DEPLOY_COMMIT ?? env?.CF_VERSION_METADATA?.tag ?? "").slice(0, 12) || null;
   const sw = await readEraSwitches(env?.DB);
-  const r = nextEra(stored, { now, deployedMs: finite(deployed) ? deployed : null, commit, switches: sw?.switches ?? null, switchesMs: sw?.updated_ms ?? null });
+  const { switches, switchesMs } = withSmcConfirmEra(sw, await readSmcConfirmEra(env), stored?.switches, finite(deployed) ? deployed : null);
+  const r = nextEra(stored, { now, deployedMs: finite(deployed) ? deployed : null, commit, switches, switchesMs });
   if (r.changed) { try { await env?.SIGNAL_CACHE?.put?.(OMEGA4_ERA_KEY, JSON.stringify(r.era)); } catch { /* next hour */ } }
   return r;
+}
+
+/**
+ * Pure: the switch signature with SMC_CONFIRM_MODE's token, and its time. Omega's settings unreadable keep the stored
+ * signature's Omega part; the store unreadable keeps the stored token. When only the token moved its time is the
+ * override's (the deploy's when it comes from the env), else the settings' updated_ms; both moved: the later.
+ */
+export function withSmcConfirmEra(sw, smc, storedSwitches, deployedMs = null) {
+  const prev = Array.isArray(storedSwitches) ? storedSwitches : [];
+  const hadToken = prev.includes(SMC_CONFIRM_ERA_TOKEN);
+  if (!sw && !smc) return { switches: null, switchesMs: null };
+  const omega = sw ? sw.switches.filter((x) => x !== SMC_CONFIRM_ERA_TOKEN) : prev.filter((x) => x !== SMC_CONFIRM_ERA_TOKEN);
+  const token = smc ? smc.token : hadToken ? SMC_CONFIRM_ERA_TOKEN : null;
+  const switches = [...omega, ...(token ? [token] : [])].sort();
+  const tokenMoved = Boolean(token) !== hadToken, omegaMoved = sw ? !sameList(omega, prev.filter((x) => x !== SMC_CONFIRM_ERA_TOKEN)) : false;
+  const tokenMs = smc?.at_ms ?? deployedMs;
+  const omegaMs = sw?.updated_ms ?? null;
+  const switchesMs = tokenMoved && omegaMoved ? Math.max(tokenMs ?? -Infinity, omegaMs ?? -Infinity) : tokenMoved ? tokenMs : omegaMs;
+  return { switches, switchesMs: finite(switchesMs) ? switchesMs : null };
 }
 
 /** The current era (eraStep's). Never throws. */
