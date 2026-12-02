@@ -41,24 +41,30 @@ test("AMDTF-2 the route: ?tf=bogus answers 400; no tf and ?tf=15m answer the sam
   const env = { DB: await d1(), SIGNAL_CACHE: kv(), AMD_MODE: "record" };
   for (const k of [KEY("4h"), KEY("1D")]) await env.SIGNAL_CACHE.put(k, await seeded.SIGNAL_CACHE.get(k));
   await putCandles(env, "15m", amdBars(8));
+  // The route reads the wall clock; pin it to the seed's NOW so the closed-bar count is the seed's, not today's
+  // (a 4H bar that closes on the real clock would otherwise move it).
+  const RealNow = Date.now;
+  Date.now = () => NOW;
   const get = async (q) => { const r = await worker.fetch(new Request(`https://worker.test/api/amd${q}`), env, { waitUntil() {}, passThroughOnException() {} }); return { status: r.status, text: await r.text() }; };
-  for (const q of ["?tf=bogus", "?tf=1m", "?tf=1w"]) {
-    const r = await get(q);
-    assert.equal(r.status, 400, q);
-    assert.deepEqual(JSON.parse(r.text), BAD_TF_BODY);
-  }
-  const plain = await get(""), m15 = await get("?tf=15m"), upper = await get("?tf=15M");
-  assert.equal(plain.status, 200);
-  assert.equal(m15.text, plain.text, "?tf=15m is the default body, byte for byte");
-  assert.equal(upper.text, plain.text);
-  const body = JSON.parse(plain.text);
-  assert.ok(!("tf" in body) && !("calibrated" in body) && "variants" in body, "the default is today's 15m body");
-  assert.equal(body.analysis.state, "DISTRIBUTION", "over the 15m bars");
-  const h4 = JSON.parse((await get("?tf=4h")).text);
-  assert.equal(h4.status, "ok");
-  assert.equal(h4.tf, "4h");
-  assert.equal(h4.calibrated, false);
-  assert.equal(h4.ohlcv.length, 43);
+  try {
+    for (const q of ["?tf=bogus", "?tf=1m", "?tf=1w"]) {
+      const r = await get(q);
+      assert.equal(r.status, 400, q);
+      assert.deepEqual(JSON.parse(r.text), BAD_TF_BODY);
+    }
+    const plain = await get(""), m15 = await get("?tf=15m"), upper = await get("?tf=15M");
+    assert.equal(plain.status, 200);
+    assert.equal(m15.text, plain.text, "?tf=15m is the default body, byte for byte");
+    assert.equal(upper.text, plain.text);
+    const body = JSON.parse(plain.text);
+    assert.ok(!("tf" in body) && !("calibrated" in body) && "variants" in body, "the default is today's 15m body");
+    assert.equal(body.analysis.state, "DISTRIBUTION", "over the 15m bars");
+    const h4 = JSON.parse((await get("?tf=4h")).text);
+    assert.equal(h4.status, "ok");
+    assert.equal(h4.tf, "4h");
+    assert.equal(h4.calibrated, false);
+    assert.equal(h4.ohlcv.length, 43);
+  } finally { Date.now = RealNow; }
 });
 
 test("AMDTF-3 the 15m body is today's, byte for byte: the seeded fixture from main's code, with tf omitted and with tf 15m", async () => {
