@@ -18,6 +18,8 @@
 //      zone-priority:breaker:v1, src/zone-readings.mjs zoneHoldRows): { since, until, by } on ZONE_AHEAD_MODE, a map of
 //      the tokens held on ZONE_AIM_OFF, null when nothing is held or the state is unreadable. The row's value stays the
 //      owner's: a hold never changes the owner's switch.
+//   AMD_MANIPULATION_GUARD_MODE and AMD_CORROBORATION_MODE (PR-RFC2a) carry `amd_metrics`: their live record from stored
+//      data (src/amd-guard-metrics.mjs, one read-only SELECT; counts and R, no price), null when unreadable.
 
 import {
   FEATURE_SWITCHES, FEATURE_SWITCH_GROUPS, FEATURE_SWITCHES_VERSION, FEATURE_SWITCH_OVERRIDE_KEY, FEATURE_SWITCH_MEMO_MS,
@@ -31,6 +33,7 @@ import { zoneHoldRows } from "./zone-readings.mjs";
 import { readSettings, writeSettings, readSettingsKeyMeta } from "./omega-broker.mjs";
 import { OMEGA_DEFAULTS } from "./omega-engine.mjs";
 import { ownerCheck } from "./strategy-arm.mjs";
+import { readAmdGuardMetrics } from "./amd-guard-metrics.mjs";
 
 const RESOLVED = Symbol.for("cryptophys.feature-switches.resolved");
 /** The env a resolved copy was made from (its config values): the payload and the POST read the config there. */
@@ -118,7 +121,13 @@ async function zoneHoldState(env, doc) {
   try { return await zoneHoldRows({ ...env, ...overridePatch(doc).patch }); } catch { return { zone_ahead: null, aim: null }; }
 }
 
-function rowFrom(e, { env, doc, veto, omega, holds = {}, zoneHolds = null }) {
+/** PR-RFC2a: a row's live metrics (src/amd-guard-metrics.mjs), price-free, or null (none read, or unreadable). */
+function amdMetricsOf(e, amd) {
+  const m = e.amd_metrics && amd ? amd[e.amd_metrics] : null;
+  return m ? { days: amd.days, outcome: amd.outcome, ...m } : null;
+}
+
+function rowFrom(e, { env, doc, veto, omega, holds = {}, zoneHolds = null, amd = null }) {
   if (e.resolve === "omega-settings") {
     const stored = omega?.settings?.[e.key];
     const value = readSwitch(e, isSet(stored) ? stored : OMEGA_DEFAULTS[e.key]);
@@ -145,6 +154,8 @@ function rowFrom(e, { env, doc, veto, omega, holds = {}, zoneHolds = null }) {
   }
   // Z5: the breaker's decision-side hold beside the owner's value (never instead of it).
   if (e.zone_hold) return { ...switchRow(e, { ...r, config_value }), zone_hold: zoneHolds?.[e.zone_hold] ?? null };
+  // PR-RFC2a: AMD_MANIPULATION_GUARD_MODE and AMD_CORROBORATION_MODE carry their live metrics from stored data.
+  if (e.amd_metrics) return { ...switchRow(e, { ...r, config_value }), amd_metrics: amdMetricsOf(e, amd) };
   return switchRow(e, { ...r, config_value });
 }
 
@@ -159,11 +170,12 @@ export async function featureSwitchesPayload(env, { now = Date.now(), canControl
   const holds = {};
   for (const e of FEATURE_SWITCHES) if (e.hold) holds[e.key] = await holdState(env, e, now);
   const zoneHolds = await zoneHoldState(env, doc);
+  const amd = await readAmdGuardMetrics(env, { now });
   return {
     version: FEATURE_SWITCHES_VERSION, at: new Date(now).toISOString(),
     viewer: { can_control: canControl === true },
     groups: FEATURE_SWITCH_GROUPS.map((g) => ({ id: g.id, label: g.label })),
-    switches: FEATURE_SWITCHES.map((e) => rowFrom(e, { env, doc, veto, omega, holds, zoneHolds }))
+    switches: FEATURE_SWITCHES.map((e) => rowFrom(e, { env, doc, veto, omega, holds, zoneHolds, amd }))
   };
 }
 
@@ -175,7 +187,8 @@ async function currentRow(env, e, now) {
   const holds = e.hold ? { [e.key]: await holdState(env, e, now) } : {};
   const doc = parseOverrides(r.raw);
   const zoneHolds = e.zone_hold ? await zoneHoldState(env, doc) : null;
-  return rowFrom(e, { env, doc, veto, omega, holds, zoneHolds });
+  const amd = e.amd_metrics ? await readAmdGuardMetrics(env, { now }) : null;
+  return rowFrom(e, { env, doc, veto, omega, holds, zoneHolds, amd });
 }
 
 /** The Telegram line of a feature-switch change (no price, no person: "the owner"). */
