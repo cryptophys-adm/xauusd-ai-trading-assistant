@@ -50,6 +50,10 @@ export const OMEGA_DEFAULTS = Object.freeze({
   // both at 0 is the rollback to the break-even before SL-D3.
   be_commission_per_lot: BE_COMMISSION_PER_LOT,
   be_slippage_points: BE_SLIPPAGE_POINTS,
+  // RRR-1 (owner 2026-12-02: "kedepannya entry hanya akan dilakukan omega, jika dan hanya jika RRR > 2.0"): a new entry
+  // opens only when its RRR to its target, net of the round-trip costs (minEntryRrrBlock), is above this. null is off
+  // (today's engine byte for byte); the owner sets it (2.0 is the owner's value), never the system. An era switch.
+  min_entry_rrr: null,
   // 5m execution (docs/RFC_OMEGA_5M_EXECUTION.md, owner 2026-11-12): a stop tightened to the broker's 5m
   // structure may raise the lot at most to this many times the lot at the plan's stop.
   tight_stop_max_lot_factor: 1.5,
@@ -206,6 +210,11 @@ export function settingsFrom(body, current = OMEGA_DEFAULTS, { ea_version = null
     ?? num("ladder_r_intraday", 0.1, 2)
     ?? num("ladder_r_swing", 0.1, 2);
   if (err) return { error: err };
+  if (body.min_entry_rrr !== undefined) {
+    // RRR-1: null turns the gate off; a number is the minimum net RRR (strictly above it opens).
+    if (body.min_entry_rrr !== null && (!finite(body.min_entry_rrr) || body.min_entry_rrr < 1 || body.min_entry_rrr > 10)) return { error: "min_entry_rrr must be null (off) or a number from 1 to 10" };
+    out.min_entry_rrr = body.min_entry_rrr;
+  }
   if (out.partial_min_pct > out.partial_max_pct) return { error: "partial_min_pct must not be above partial_max_pct" };
   if (body.tp_ladder !== undefined) {
     if (typeof body.tp_ladder !== "boolean") return { error: "tp_ladder must be true or false" };
@@ -1080,6 +1089,31 @@ const M5_MS = 5 * 60_000;
  * other. The 0.5×ATR pullback and the confidence bypass of #455 are gone: anchored on a stale exit price they held SELLs
  * for hours through a whole downtrend (13:32 to 15:47 that day). Returns null (free) or { code, detail }.
  */
+/**
+ * Pure (RRR-1, owner 2026-12-02): the entry's reward-to-risk net of the round-trip costs, (|tp - entry| - costs) /
+ * (|entry - stop| + costs), with the costs the SL-D3 cost of a new position at the settings (positionCostPx: the live
+ * spread + the commission + both sides' slippage). null when it cannot be measured.
+ */
+export function netEntryRrr({ entry, sl, tp, costPx = 0 }) {
+  if (![entry, sl, tp].every((v) => Number.isFinite(v) && v > 0)) return null;
+  const c = Number.isFinite(costPx) && costPx > 0 ? costPx : 0;
+  const risk = Math.abs(entry - sl) + c;
+  if (!(risk > 0)) return null;
+  return (Math.abs(tp - entry) - c) / risk;
+}
+/**
+ * Pure (RRR-1): why a new entry at `entry` with `sl` and `tp` may not open under `min_entry_rrr`, or null. Off (null)
+ * is always null. The detail is price-free: the net RRR against the threshold, two decimals each. Strictly above opens:
+ * 2.00 against 2 is blocked, 2.01 opens.
+ */
+export function minEntryRrrBlock(settings, sym, { entry, sl, tp }) {
+  const min = settings?.min_entry_rrr;
+  if (!(Number.isFinite(min) && min > 0)) return null;
+  const rrr = netEntryRrr({ entry, sl, tp, costPx: positionCostPx(sym, settings, null) });
+  if (rrr != null && rrr > min + 1e-9) return null;
+  return { code: "rrr_below_min", detail: rrr == null ? `net RRR unknown, ${min.toFixed(2)} needed` : `net RRR ${rrr.toFixed(2)}, more than ${min.toFixed(2)} needed` };
+}
+
 export function reentryGate({ side, reentry, settings = OMEGA_DEFAULTS, now = Date.now() }) {
   const S = { ...OMEGA_DEFAULTS, ...pickSettings(settings ?? {}) };
   if (!reentry || reentry.side !== side || !finite(reentry.exit_ms) || !(S.reentry_cooldown_bars > 0)) return null;
@@ -2134,6 +2168,7 @@ export function planIntents({ signal = null, control = null, settings = OMEGA_DE
     if (!(sd > minDist) || !(td > minDist)) { note("reentry_stops_level", `stop ${sl}, target ${tp} at ${price}`); return done(); }
     if (positive(re1.max_stop_dist) && sd > re1.max_stop_dist + sym.point / 2) { note("reentry_stop_wide", `the stop distance ${roundTo(sd, sym.digits)} at ${price} is wider than the original ${re1.max_stop_dist}`); return done(); }
     if (!(td + 1e-9 >= REENTRY_1M.min_r * sd)) { note("reentry_reward", `TP1 ${tp} pays ${roundTo(td / sd, 2)}R at ${price}, under ${REENTRY_1M.min_r}R`); return done(); }
+    { const b = minEntryRrrBlock(S, sym, { entry: price, sl, tp }); if (b) { note(b.code, b.detail); return done(); } }
     const sized = sizeEntry(price, sl, { maxRisk: finite(re1.max_risk) ? re1.max_risk : 0 });
     if (!sized) return done();
     const { volume, lossPerLot } = sized;
@@ -2161,6 +2196,7 @@ export function planIntents({ signal = null, control = null, settings = OMEGA_DE
     // EZ1: a limit moved inside the entry zone keeps the plan's stop and target where the plan put them.
     const sl = lim.moved === true ? lim.sl : roundTo(buy ? price - stopDist : price + stopDist, sym.digits);
     const tp = lim.moved === true ? lim.tp : roundTo(buy ? price + tpDist : price - tpDist, sym.digits);
+    { const b = minEntryRrrBlock(S, sym, { entry: price, sl, tp }); if (b) { note(b.code, b.detail); return done(); } }
     const sized = sizeEntry(price, sl, { zoneMoved: lim.moved === true });
     if (!sized) return done();
     const { volume, lossPerLot } = sized;
@@ -2205,6 +2241,7 @@ export function planIntents({ signal = null, control = null, settings = OMEGA_DE
   const price = buy ? sym.ask : sym.bid;
   const sl = roundTo(buy ? price - stopDist : price + stopDist, sym.digits);
   const tp = roundTo(buy ? price + tpDist : price - tpDist, sym.digits);
+  { const b = minEntryRrrBlock(S, sym, { entry: price, sl, tp }); if (b) { note(b.code, b.detail); return done(); } }
   const sized = sizeEntry(price, sl);
   if (!sized) return done();
   const { volume, lossPerLot } = sized;

@@ -403,7 +403,7 @@ test("ZA-16 the frozen 2026-11-20 22:00 capture: Z2b moves no price there, label
 
 test("ZA-17 no hashed engine function changes: ENGINE_CODE_HASH recomputes to 4b953081… (the SL-D3 5m trail follow-up, SL-D3, variant B, the lens rollover on the NY clock, moved it, after the DST rollover quarantine, after E1 limit-first, after K1, after Track B PR 19, Track B PR 18, Track B PR 17, Track A PR 5, the Z6 sd marker, Z6, B5 and Z3a); the behaviour hash is ecfe3f90…", async () => {
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
-  assert.equal(ENGINE_CODE_HASH, "4b9530816c7e364177f64e550eef2fc4d96d991ce405f21e74da29080d1c0c54");
+  assert.equal(ENGINE_CODE_HASH, "b71c8ab17f14265aeff6d526f7370127adc0eb75c79375229d3e847e7da10c39");
   assert.equal(ENGINE_BEHAVIOUR_HASH, "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4");
 });
 
