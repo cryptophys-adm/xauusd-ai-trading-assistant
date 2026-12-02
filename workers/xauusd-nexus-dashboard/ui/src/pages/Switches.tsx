@@ -7,7 +7,7 @@ import { get } from "../lib/api";
 import { usePoll } from "../lib/usePoll";
 import { CHIP } from "../lib/tokens";
 import {
-  FS_PATH, FS_POLL_MS, HELD_TITLE, MARK_ERA, MARK_EV, MARK_STOP, PROPAGATION_NOTE, canChange, configOnlyValue, canReset, clockText, columnsOf, confirmText, controlKind, errorWords, flipped, halves,
+  FS_PATH, FS_POLL_MS, HELD_TITLE, amdMetricsLine, MARK_ERA, MARK_EV, MARK_STOP, PROPAGATION_NOTE, canChange, configOnlyValue, canReset, clockText, columnsOf, confirmText, controlKind, errorWords, flipped, halves,
   optionsOf, postBody, postSwitch, resetLabel, resetTarget, switchesOf, tipOf, toggledTokens, valueText, wideControl,
   type Change, type ConfirmText, type Source, type SwitchGroup, type SwitchRow
 } from "../lib/featureSwitches";
@@ -179,6 +179,7 @@ export function SwitchRowView({ r, canControl, open, status, onTip, onChange }: 
       </span>
       <Tip r={r} id={tipId} open={open} saved={status?.phase === "saved" && status.changed} />
       <StatusLine r={r} s={status} />
+      {r.amd_metrics ? <p className="mono col-span-full text-[11px] leading-4 text-fg-2" title="Live record from stored decisions and the ledger: counts and R only">{amdMetricsLine(r.amd_metrics)}</p> : null}
     </div>
   );
 }

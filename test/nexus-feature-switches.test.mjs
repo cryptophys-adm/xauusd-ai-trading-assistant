@@ -111,7 +111,7 @@ test("FSU4 the pure view over the fixture: groups in the payload's order, one co
   assert.deepEqual([sw.canControl, sw.overrides, sw.at], [true, 3, Date.parse("2026-11-25T03:40:00Z")]);
   const kinds = Object.fromEntries(sw.rows.map((r) => [r.key, u.controlKind(r)]));
   assert.deepEqual(Object.entries(kinds).filter(([, k]) => k === "tokens").map(([k]) => k), ["ZONE_AIM_OFF", "ZONE_SOURCES_OFF", "PM_LINES_OFF", "change_thresholds"]);
-  assert.deepEqual(Object.entries(kinds).filter(([, k]) => k === "segmented").map(([k]) => k), ["ZONE_AHEAD_MODE", "ZONE_AIM_TP", "SD_LEVELS", "ENTRY_ZONE_MODE", "HARMONIC_PATTERNS_MODE", "GRID_ADAPT_MODE", "FRESH_PATTERN_MODE", "AMD_MODE", "SMC_STRUCTURE_MODE", "SMC_CONFIRM_MODE", "AGENT_VETO_RULE", "EVENT_TRIGGER_MODE", "CFC_MODE", "LENS_ROOM_LINE", "CLAUDE_SHADOW", "CONFIDENCE_CALIBRATION_MODE", "COUNCIL_SHADOW_MODELS", "profit_lock_gate", "zone_mgmt"]);
+  assert.deepEqual(Object.entries(kinds).filter(([, k]) => k === "segmented").map(([k]) => k), ["ZONE_AHEAD_MODE", "ZONE_AIM_TP", "SD_LEVELS", "ENTRY_ZONE_MODE", "HARMONIC_PATTERNS_MODE", "GRID_ADAPT_MODE", "FRESH_PATTERN_MODE", "AMD_MODE", "AMD_MANIPULATION_GUARD_MODE", "AMD_CORROBORATION_MODE", "SMC_STRUCTURE_MODE", "SMC_CONFIRM_MODE", "AGENT_VETO_RULE", "EVENT_TRIGGER_MODE", "CFC_MODE", "LENS_ROOM_LINE", "CLAUDE_SHADOW", "CONFIDENCE_CALIBRATION_MODE", "COUNCIL_SHADOW_MODELS", "profit_lock_gate", "zone_mgmt"]);
   for (const r of sw.rows) if (kinds[r.key] === "toggle") assert.deepEqual([...r.values].sort(), ["off", "on"], r.key);
   assert.deepEqual(sw.rows.filter(u.wideControl).map((r) => r.key), ["ZONE_SOURCES_OFF", "PM_LINES_OFF"], "only the five sources and B5's lines take their own line");
   const cols = u.columnsOf(sw.groups);
@@ -144,7 +144,7 @@ test("FSU5 owner against read only: controls only when viewer.can_control, never
   const owner = await page(OWNER), viewer = await page(VIEWER);
   const toggles = OWNER.switches.filter((r) => Array.isArray(r.values) && [...r.values].sort().join() === "off,on" && !r.read_only).length;
   assert.equal(count(owner, /role="switch"/g), toggles);
-  assert.equal(count(owner, /role="group"/g), 23, "19 segmented (Z3a's zone_mgmt the ninth, Z6's SD_LEVELS the tenth, FP1's FRESH_PATTERN_MODE the eleventh, ET1's EVENT_TRIGGER_MODE the twelfth, CL1's CLAUDE_SHADOW the thirteenth, #731's AMD_MODE the fourteenth, #780's SMC_STRUCTURE_MODE the fifteenth, #710's HARMONIC_PATTERNS_MODE the sixteenth, D1's SMC_CONFIRM_MODE the seventeenth, the shadow council's COUNCIL_SHADOW_MODELS the eighteenth, the calibration's CONFIDENCE_CALIBRATION_MODE the nineteenth) and 4 token lists (B5's PM_LINES_OFF the fourth)");
+  assert.equal(count(owner, /role="group"/g), 25, "21 segmented (Z3a's zone_mgmt the ninth, Z6's SD_LEVELS the tenth, FP1's FRESH_PATTERN_MODE the eleventh, ET1's EVENT_TRIGGER_MODE the twelfth, CL1's CLAUDE_SHADOW the thirteenth, #731's AMD_MODE the fourteenth, #780's SMC_STRUCTURE_MODE the fifteenth, #710's HARMONIC_PATTERNS_MODE the sixteenth, D1's SMC_CONFIRM_MODE the seventeenth, the shadow council's COUNCIL_SHADOW_MODELS the eighteenth, PR-RFC2a's AMD_MANIPULATION_GUARD_MODE and AMD_CORROBORATION_MODE the nineteenth and twentieth, the calibration's CONFIDENCE_CALIBRATION_MODE the twenty-first) and 4 token lists (B5's PM_LINES_OFF the fourth)");
   assert.ok(!owner.includes('aria-label="Metric rebuttals (METRIC_REBUTTAL)"'), "a read-only row never shows a control, even for the owner");
   for (const t of ["role=\"switch\"", "aria-pressed", "Reset to", "role=\"group\""]) assert.ok(!viewer.includes(t), `viewer: ${t}`);
   for (const t of ["Settings · viewer", "read only", "none on", "conf,tpw,limit,skip", "two_sided", "suggest"]) assert.ok(viewer.includes(t), `viewer: ${t}`);
@@ -329,7 +329,10 @@ test("FSU12 one write path: POST /omega/api/feature-switches from the controls o
   const omegaRoute = hits.filter((f) => /\/omega\/api\/feature-switches/.test(readFileSync(new URL(f, root), "utf8")));
   assert.deepEqual(omegaRoute.sort(), ["lib/featureSwitches.ts", "pages/Switches.tsx"]);
   // ZN1: the Zones page reads the AI Worker's read-only GET /api/feature-switches (lib/intel.ts ZONES_READS), never this route.
-  assert.deepEqual(hits.filter((f) => !omegaRoute.includes(f)).sort(), ["lib/intel.ts", "lib/zones.ts", "pages/Zones.tsx"]);
+  // PR-RFC2a: the Decision audit reads the same read-only GET for the AMD switches' state and live record.
+  assert.deepEqual(hits.filter((f) => !omegaRoute.includes(f)).sort(), ["lib/intel.ts", "lib/zones.ts", "pages/Audit.tsx", "pages/Zones.tsx"]);
+  assert.match(src("pages/Audit.tsx"), /usePoll\(\(\) => get\("\/api\/feature-switches"\), 120_000\)/);
+  assert.doesNotMatch(src("pages/Audit.tsx"), /postSwitch|\/omega\/api\/feature-switches|method:/, "the audit never writes");
   assert.match(src("lib/intel.ts"), /switches: \{ path: "\/api\/feature-switches", everyMs: 120_000, chart: false \}/);
   assert.ok(pg.split("\n").filter((l) => l.includes("feature-switches")).every((l) => /^\s*\/\//.test(l)), "the page names the route in comments only");
   // H3f: the owner's correction control reads this route's GET (viewer.can_control, OWNER_CORRECTIONS) through FS_PATH, once, never a POST.
@@ -435,4 +438,23 @@ test("FSU13 CSP and the owner rule: no inline style strings, no HTML strings, no
   for (const n of ["FS1Owner", "FS1Viewer", "FS1Revert", "FS1TipOpen", "FS1Saving", "FS1Saved", "FS1SavedOmega", "FS1Loading", "FS1GetError", "FS1RowReadOnly", "FS1RowVeto", ...u.POST_ERRORS.map((c) => `FS1Failed_${c}`)]) assert.ok(names.includes(n), n);
   const entry = read("workers/xauusd-nexus-dashboard/ui/scripts/render-entry.tsx");
   for (const f of ["feature-switches.json", "feature-switches-viewer.json", "feature-switches-revert.json", "feature-switches-record.json", "feature-switches-hold.json", "post-replies.json"]) assert.ok(entry.includes(`test/fixtures/nexus-fs1/${f}`), f);
+});
+
+test("FSU-AMD PR-RFC2a: the AMD rows' amd_metrics read null-safely; the row's line and tooltip in counts and R; the Decision audit's panel over the same GET", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const g = u.rowOf(row("AMD_MANIPULATION_GUARD_MODE")), c = u.rowOf(row("AMD_CORROBORATION_MODE"));
+  assert.equal(u.amdMetricsLine(g.amd_metrics), "30d: 3 would block · saved 1R · missed 1.6R · net -0.6R · +0.3R per blocked trade · 1 unscored");
+  assert.equal(u.amdMetricsLine(c.amd_metrics), "30d: 2 corroborated · 2 uncorroborated · 3 counter-absorption cautions · 1 counterfactual block (saved 1R · missed 0R · net +1R)");
+  assert.ok(u.tipOf(g).notes.some((n) => n.startsWith("Live record of 5 stamped decisions (last 2026-11-25 03:25 UTC")));
+  assert.ok(u.tipOf(g).notes.includes(u.RFC1_CELL_C_REFERENCE), "the study's reference beside the live record");
+  assert.equal(u.rowOf(row("AMD_MODE")).amd_metrics, null, "only the two AMD switch rows");
+  assert.equal(u.amdMetricsOf({ decisions: 2 }, "ZONE_PRIORITY"), null);
+  for (const m of [null, 3, "x", [], { saved_r: "1", decisions: -2, days: NaN }]) {
+    const x = u.amdMetricsOf(m, "AMD_MANIPULATION_GUARD_MODE");
+    if (x) { assert.deepEqual([x.decisions, x.saved_r, x.days], [0, null, null]); clean(u.amdMetricsLine(x)); }
+  }
+  const html = await page(OWNER);
+  for (const k of ["AMD_MANIPULATION_GUARD_MODE", "AMD_CORROBORATION_MODE"]) assert.ok(html.includes(k));
+  assert.ok(html.includes("30d: 3 would block · saved 1R · missed 1.6R · net -0.6R · +0.3R per blocked trade · 1 unscored"));
+  assert.ok(u.VIEWS.some((v) => v.name === "AuditAmdGuard") && u.VIEWS.some((v) => v.name === "FS1RowAmdGuard") && u.VIEWS.some((v) => v.name === "FS1RowAmdCorroboration"));
 });
