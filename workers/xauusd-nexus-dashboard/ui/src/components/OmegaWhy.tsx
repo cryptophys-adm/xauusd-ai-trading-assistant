@@ -41,6 +41,7 @@ const CODES: Record<string, { kind: Kind; text: string }> = {
   already_opened: { kind: "block", text: "This signal was already entered." },
   max_positions: { kind: "block", text: "The maximum number of positions is open." },
   spread: { kind: "block", text: "The spread is wider than allowed." },
+  rrr_below_min: { kind: "block", text: "The entry's reward to risk after the round-trip costs is not above the owner's minimum (Min entry RRR): no entry." },
   rollover_quarantine: { kind: "block", text: "Daily rollover window: spreads are unreliable, entries wait." },
   liquidity_spread_spike: { kind: "block", text: "The live spread is far above this hour's norm on this broker (liquidity lens): new entries wait." },
   liquidity_modify_deferred: { kind: "info", text: "A stop or target change waits for the spread spike to pass (at most 10 minutes); closes and hard guards are never held." },

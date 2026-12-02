@@ -5,6 +5,15 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-02
+- feat(omega): minimum entry RRR, net of costs, behind the owner's setting `min_entry_rrr` (off by default) (RRR-1, owner 2026-12-02).
+  - `netEntryRrr` and `minEntryRrrBlock` (src/omega-engine.mjs): a new entry (market, limit, re-entry; every mode and agent) opens only when (reward − costs) / (risk + costs) is above the setting, with the SL-D3 round-trip costs. Otherwise the note `rrr_below_min` (price-free detail). Off (null) is byte for byte today's plan; v4 replays the same gate.
+  - `min_entry_rrr` is an Omega setting (null or 1..10) and an `ERA_SWITCHES` entry. Nexus: the settings field, the Broker engine row and the why text.
+  - Codex P2s on #804 (orchestrator): the gate always counts the live spread (also at costs 0/0), and while it is set a resting Omega limit that fails it is deleted (`rrr_below_min`), checked at the cost its `place_limit` recorded (`rrr_cost_px`); open positions are never touched.
+  - Tests RRR-1..8. `ENGINE_CODE_HASH` → 3973a408… (on main after #796); `ENGINE_BEHAVIOUR_HASH` unchanged (88a589e8…).
+- fix(decision): the council's evidence states the quorum the guardrail applies, per mode.
+  - `councilEvidence` (src/decision-engine.mjs) takes the mode's thresholds (`modeThresholds(TRADING_MODE, COUNCIL_KNOBS)`): `quorum.share_needed_above` is the mode's `quorum_min` (scalp 0.45, intraday and range 0.5, swing 0.6, or the knob) instead of the module's 0.5, and `quorum.or_lean_at_least` names the lean path the guardrail also passes. The system prompt names the fields, no fixed number. The guardrail itself is unchanged.
+  - Test QE-1: per mode, the evidence's threshold equals the one the quorum check passes at; a knob reaches it; without thresholds the intraday values (as before).
+  - ENGINE hashes unchanged (`decision-engine` is not in `ENGINE_CODE`; the behaviour fixtures do not build council evidence).
 - fix(projection): the price projection's must-fix items 1, 2, 5 and 6 of the orchestrator's review of xauusd#777, and the `order_block` weight. `PRICE_PROJECTION_MODE` stays off; nothing in production imports the module.
   - Item 1: a waypoint's `touch_prob` is P(touch within the grid's last horizon) (`touch_horizon`), with `touch_by_h` over the whole grid. Its `h` only places it on the chart; a probability is no longer read at an h chosen from the level's distance (every level read about 0.22-0.28 before).
   - Item 2: the invalidation barrier is chosen first; the pullback lies strictly between the close and the barrier, at least 0.25 ATR from each, so it is never the same level.
