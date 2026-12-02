@@ -5,9 +5,10 @@ import { useMarket } from "../lib/market";
 import { feedCardOf, type FeedFallback } from "../lib/feedMode";
 
 /**
- * The MT5 fallback switch (owner 2026-11-11: "possible kita sediakan menu toggle data source di war room";
- * MT5 stays the fallback, the owner switches it). While TradingView is down and the switch is on, the
- * XAUUSD bars come from the broker's MT5 terminal (1m to D1) and decisions trade on them. Read and changed
+ * The data source card with the MT5 fallback switch (owner 2026-11-11: "possible kita sediakan menu toggle data source
+ * di war room"; the owner switches it). Since TV-exit #2 (FEED_PRIMARY mt5) the broker's MT5 bars are the primary feed;
+ * the switch still gates the broker's bars ("off" stops them, market-data-ingestion/src/mt5-fallback.mjs). TV6b (#758):
+ * the title is "Data source", since MT5 is no longer only the fallback; VAL1's states are unchanged. Read and changed
  * through Omega's API (Cloudflare Access; a person, same origin, a reason); every change is audited and
  * sent to Telegram. Shows only what the server reports ("—" when it is not known).
  * VAL1: the first lines follow the latest decision's feed label (lib/feedMode.ts): "mt5" is MT5 as the primary feed
@@ -64,7 +65,7 @@ export function FeedFallbackView({ state, error = null, feed = null, onSubmit }:
 
   return (
     <div className="glass p-4">
-      <div className="panel-title mb-2 flex items-center gap-2"><RadioTower className="h-3 w-3 text-cyan-300" />Data source · MT5 fallback</div>
+      <div className="panel-title mb-2 flex items-center gap-2"><RadioTower className="h-3 w-3 text-cyan-300" />Data source</div>
       {state ? (
         <div className="space-y-1.5 text-[11.5px]" data-feed-mode={card.mode}>
           <div className="flex items-center gap-2">

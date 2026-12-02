@@ -1,7 +1,7 @@
 /**
  * The candidate key-level zones shown beside price (owner 2026-11-11: listed by price; owner 2026-11-12: the same
  * zones on the Omega chart). One selection for the War Room panel and the Omega chart, so both show the same six.
- * The zones are the Key Level Agent's, on the feed's prices (OANDA via TradingView), from GET /api/conclusion/global
+ * The zones are the Key Level Agent's, on the feed's prices (the broker feed's MT5 bars, series id OANDA:XAUUSD), from GET /api/conclusion/global
  * → strategy.key_levels.
  */
 export interface KeyZone { low: number; high: number; price?: number; role?: string; strength?: string; [k: string]: unknown }

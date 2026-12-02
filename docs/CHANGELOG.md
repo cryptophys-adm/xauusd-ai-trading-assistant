@@ -29,6 +29,13 @@ what changed and when, by merge commit and PR.
   - The hole floor is `backfillFloor(now)`: 9 h 30 min back, rounded up to a quarter-hour. It had been now - 10 h, a new minute every minute, a minute older than the EA's newest-600-bar answer, so the walk restarted every minute and never sent a chunk.
   - An ingest exception is logged (`feed_corpus_ingest_failed`) instead of swallowed.
   - What is beyond 9 h 30 min of a long outage cannot be asked for until OmegaFeed answers oldest-first (an EA change, the owner's go; FB4).
+- feat(nexus): TV6b (#758; the owner: "lanjutkan migrasi semua, lepas dari tradingview"), the Nexus part of retiring TradingView. UI only. The Priority Queue's kind label takes the row's own tone (a fault row's label is red, not amber; TV6A-11).
+  - The TradingView quota panel and the OAuth and budget rows were already gone (#706); their reads carry none of those fields on main (the news Worker's `/health` and `/api/local-lane` since TV-exit #7). The pull adapter panel's "calls today" badge and bar, which read the retired `budget`, are removed.
+  - The War Room chart caption reads "Broker feed (MT5) closed bars · <timeframe>" and counts the older TradingView bars kept as history from `/api/ohlcv` `sources`; "Charts by TradingView" (the lightweight-charts licence) stays.
+  - The War Room card is titled "Data source" (it was "Data source · MT5 fallback"); VAL1's states are unchanged.
+  - Correlations: the daily 10-year row reads "daily · FRED" (or "Treasury") with an ⓘ, "—" for its 4h change, and "stale" only on the server's `fresh` false.
+  - System status, US10Y_SOURCE tradingview: the 4h row says "no new bars", not "from TradingView" (its pull is retired).
+  - The remaining "TradingView" words are the attribution, history and comments. Tests: test/nexus-tv6b-retire.test.mjs (seed test/support/nexus-tv6b-seed.mjs); EZ1-8, TV6A-7, VAL1-2 and VAL1-3 updated; render-check views `TV6B_VIEWS`.
 - feat(quant): wire `deflated_sharpe_ratio` and `stationary_block_bootstrap` into `experiment_gate_report` with opt-in ADR-0021 gates, and add default `embargo_hours`, ECE calibration, and `purged_kfold_indices` to `train_gbm` (#728).
 - fix(amd): read `gmi_absorption` from `fabio_amt.fields.footprint_status ?? aegis_footprint.fields.footprint_status` instead of missing `kinetic_engine.fields.fp_status` (#737).
 - fix(omega): reconcile dropped `modify_sltp` ACKs in `reconcileModifies` and emit audit-only `sl_external_change` / `sl_missing` `omega_events` when an Omega-owned or delegated position's SL changes outside `omega_intents` (#734).
