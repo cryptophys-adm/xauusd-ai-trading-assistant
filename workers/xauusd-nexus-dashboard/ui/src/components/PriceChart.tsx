@@ -7,6 +7,7 @@ import { CHART_READ, get } from "../lib/api";
 import { GLOBAL_PATH, useMarket } from "../lib/market";
 import { PLAN_TICK_MS, localNow, markKey, planMark } from "../lib/pollState";
 import { useTab } from "../lib/tab";
+import { LAST_BAR_ANCHOR, anchoredRange } from "../lib/chartViewport";
 import { ZonesPrimitive, type ChartZone } from "../lib/zones-primitive";
 import { bandSeries, type Bar } from "../lib/indicators";
 import { CHART_FEED_LABEL, chartFeedCaption } from "../lib/chartFeed";
@@ -260,11 +261,10 @@ export default function PriceChart() {
         volume.current?.setData(cs.filter((x) => x.volume != null).map((x) => ({ time: x.time as UTCTimestamp, value: x.volume as number, color: volumeColor(x.close >= x.open) })));
         setBars(cs);
         if (fit && cs.length > 0) {
-          const visibleCount = Math.min(cs.length, 75);
-          chart.current?.timeScale().setVisibleLogicalRange({
-            from: cs.length - visibleCount,
-            to: cs.length + 5,
-          });
+          // The newest bar at 61.8% of the width (lib/chartViewport.ts), the bars as wide as before (75 bars and a
+          // 5-bar margin across the plot), so 61.8% of those 80 slots sit left of the anchor.
+          const r = anchoredRange(cs.length, 80 * LAST_BAR_ANCHOR, el.current?.clientWidth ?? 1000);
+          if (r) chart.current?.timeScale().setVisibleLogicalRange(r);
         }
         fit = false;
         const last = cs.at(-1), prev = cs.at(-2);
