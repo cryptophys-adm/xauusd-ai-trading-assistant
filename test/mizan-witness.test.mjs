@@ -27,7 +27,7 @@ import {
 } from "../src/mizan-witness.mjs";
 import { pullOmegaPolicy } from "../src/omega-policy.mjs";
 import { withMizanWitness, witnessCards, activeWitnessWeights } from "../src/decision-engine.mjs";
-import { groupCompareOptions, DEFAULT_POLICY, compareWithWebhooks, resetSchemaCacheForTests as resetParitySchemaForTests } from "../src/parity-registry.mjs";
+import { groupCompareOptions, DEFAULT_POLICY, compareWithWebhooks, resetSchemaCacheForTests as resetParitySchemaForTests, ensureSchema as ensureParitySchema } from "../src/parity-registry.mjs";
 import { ensureLensReadingsSchema, resetLensReadingsSchemaForTests } from "../src/lens-policy.mjs";
 
 function d1() {
@@ -269,7 +269,8 @@ test("MZ1-5 reconcileMizanProbeParity tracks probe_mizan_witness_m15 matches, mi
   const sig = kv();
   const b = sampleBundle();
   const built = buildMizanProbeM15(b, { now: CLOSE_MS + 10_000 });
-  const env = { DB: db, WEBHOOK_BUFFER: buf, SIGNAL_CACHE: sig };
+  // The comparison runs only while webhooks are ingested (WEBHOOK_INGEST "on", S3's rollback; F6).
+  const env = { DB: db, WEBHOOK_BUFFER: buf, SIGNAL_CACHE: sig, WEBHOOK_INGEST: "on" };
 
   const putBar = async (idx, hookPatch = {}) => {
     const k = `OANDA:XAUUSD:15:${1796126400000 + idx * 900_000}`;
@@ -468,7 +469,8 @@ test("MZ1-F1b the parity group runs alongside only while its registry row was up
   resetParitySchemaForTests();
   const db = d1();
   const none = await mizanParityState(db, { now: CLOSE_MS });
-  assert.equal(none.running, false, "no row: not running (the state since S3)");
+  assert.equal(none.running, false, "no table: not running, and no DDL on the decision path (F6)");
+  await ensureParitySchema(db);
   const insert = (updatedIso) => db.prepare("INSERT OR REPLACE INTO engine_parity_registry (engine, source_hash, implementation_hash, status, consecutive_matches, total_mismatches, first_seen_at, updated_at) VALUES ('probe_mizan_witness_m15', 'a', 'b', 'candidate', 3, 0, ?, ?)").bind(updatedIso, updatedIso).run();
   await insert(new Date(CLOSE_MS - 30 * 60_000).toISOString());
   const fresh = await mizanParityState(db, { now: CLOSE_MS });

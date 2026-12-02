@@ -39,6 +39,15 @@ class TrainGbmHardeningTests(unittest.TestCase):
         ]
         self.assertEqual(train_gbm.dataset_sha256(rows), train_gbm.dataset_sha256(list(reversed(rows))))
 
+    def test_dataset_sha256_moves_with_the_labels(self):
+        # the #725 review (P2): a corrected outcome or R with the same features is different training data
+        row = {"bar_close": "2026-11-16T01:00:00Z", "features": {"a": 1}, "long_outcome": "target", "long_r": 1.5, "short_outcome": "stop", "short_r": -1.0}
+        base = train_gbm.dataset_sha256([row])
+        self.assertNotEqual(base, train_gbm.dataset_sha256([dict(row, long_outcome="stop")]))
+        self.assertNotEqual(base, train_gbm.dataset_sha256([dict(row, long_r=1.2)]))
+        self.assertNotEqual(base, train_gbm.dataset_sha256([dict(row, wide={"long": {"outcome": "target", "r": 2.0}})]))
+        self.assertEqual(base, train_gbm.dataset_sha256([dict(row, unrelated="x")]), "only the fields label() reads")
+
     def test_purged_split_indices_removes_overlapping_label_windows(self):
         ts = [i * 3_600_000 for i in range(20)]  # cut = 14 -> test_start = 14h
         tr, te, purged = train_gbm.purged_split_indices(ts, train_share=0.7, purge_ms=4 * 3_600_000)
@@ -71,6 +80,22 @@ class TrainGbmHardeningTests(unittest.TestCase):
         res = train_gbm.train(rows, datetime(2026, 11, 30, 0, 0, tzinfo=timezone.utc))
         self.assertEqual(res["status"], "ok")
         self.assertIn("dataset_sha256", res)
+
+    def test_expected_calibration_error_and_purged_kfold_and_embargo_rules(self):
+        self.assertEqual(train_gbm.RULES["embargo_hours"], {"tight": 1, "wide": 2})
+        # Well-calibrated pairs: avg confidence matches accuracy per bucket
+        self.assertAlmostEqual(train_gbm.expected_calibration_error([0.05, 0.95], [0, 1]), 0.05)
+        # Severely overconfident wrong predictions
+        self.assertGreater(train_gbm.expected_calibration_error([0.95, 0.95, 0.05, 0.05], [0, 0, 1, 1]), 0.8)
+        self.assertIsNone(train_gbm.expected_calibration_error([], []))
+
+        ts = [i * 3_600_000 for i in range(25)]
+        splits = train_gbm.purged_kfold_indices(ts, n_splits=5, purge_ms=7_200_000, embargo_ms=3_600_000)
+        self.assertEqual(len(splits), 5)
+        for train_idx, test_idx in splits:
+            t_start, t_end = ts[test_idx[0]], ts[test_idx[-1]]
+            for ti in train_idx:
+                self.assertTrue(ts[ti] < t_start - 7_200_000 or ts[ti] > t_end + 3_600_000)
 
 
 if __name__ == "__main__":

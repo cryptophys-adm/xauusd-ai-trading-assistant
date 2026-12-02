@@ -94,11 +94,16 @@ export async function runQuantExperiment({
   });
 
   const summary = summarizeTradeR(evaluated);
+  // The evaluated trades and the effective cost settings are part of the id (the #721 review, P2): two runs on the
+  // same bars and model id but different trades or custom costs no longer share an experiment_id.
+  const canonical = (v) => (Array.isArray(v) ? `[${v.map(canonical).join(",")}]` : v && typeof v === "object" ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(",")}}` : JSON.stringify(v ?? null));
   const idSeed = JSON.stringify({
     strategy_id: strategyId,
     git_commit: gitCommit,
     dataset_sha256: dataset.dataset_sha256,
     cost_model_id: costModel.id,
+    cost_model_sha256: await sha256Hex(canonical(costModel)),
+    trades_sha256: await sha256Hex(canonical(evaluated)),
     seed,
     trade_count: evaluated.length
   });

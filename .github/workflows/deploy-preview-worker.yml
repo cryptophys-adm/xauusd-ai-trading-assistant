@@ -258,13 +258,20 @@ jobs:
               }
             }
           };
+          // `wrangler secret put` reaches isolates gradually, so even after the probe's streak below an authenticated
+          // POST can still land on an isolate without the secret and get the Worker's JSON 401 (#759, #750; #763 on
+          // "duplicate evidence"). A 401 to a POST that carries this run's secret is retried like an edge page. A
+          // request without the secret is never retried, so the unauthenticated 401 check is unchanged.
           globalThis.fetch = async (url, init) => {
             if (init?.method !== "POST") return rawFetch(url, init);
+            const carriesSecret = init?.headers?.["x-webhook-secret"] === secret;
             for (let attempt = 1; ; attempt++) {
               const response = await rawFetch(url, init);
-              if ((response.headers.get("content-type") || "").includes("application/json") || attempt >= 10) return response;
-              console.log("::warning::POST " + String(url).slice(base.length) + " got a non-JSON edge answer (HTTP " + response.status + "), retrying");
-              await new Promise(resolve => setTimeout(resolve, 3000));
+              const json = (response.headers.get("content-type") || "").includes("application/json");
+              const unpropagated = carriesSecret && response.status === 401;
+              if ((json && !unpropagated) || attempt >= 10) return response;
+              console.log("::warning::POST " + String(url).slice(base.length) + (unpropagated ? " got 401 with the preview secret (not yet on this isolate)" : " got a non-JSON edge answer (HTTP " + response.status + ")") + ", retrying");
+              await new Promise(resolve => setTimeout(resolve, unpropagated ? 2000 : 3000));
             }
           };
 
@@ -280,7 +287,8 @@ jobs:
           });
           let consecutiveAccepted = 0;
           for (let attempt = 0; attempt < 45 && consecutiveAccepted < 5; attempt++) {
-            const probe = await fetch(base + "/evidence/local-calculation", { method: "POST", headers, body: probeBody });
+            // rawFetch: the probe measures propagation itself, so the wrapper's 401 retry must not hide it.
+            const probe = await rawFetch(base + "/evidence/local-calculation", { method: "POST", headers, body: probeBody });
             // Only the Worker's own answer counts: the probe carries a credential-like field, so a
             // propagated isolate with the secret answers 400. 401/503 (no secret yet) and 404/5xx
             // (workers.dev route not yet propagated) reset the streak.
@@ -502,16 +510,29 @@ jobs:
           // Random alone is not enough: run 42080341191 drew a bar an earlier run had used and
           // read that run's room (other agents, older code). A bar is taken only when the shared
           // D1 has no room for it yet (404 from /api/war-room/latest?bar=).
-          const randomBar = async (avoid = []) => {
-            for (let attempt = 1; ; attempt++) {
-              const t = new Date(latest15 - 900_000 * (2 + Math.floor(Math.random() * 90))).toISOString();
+          // A bar whose 15m HUD an earlier run stored (hud:15:<key> in the shared preview KV) would bring the HUD
+          // agents into a room that must have none (#763: news, technical, risk plus trade_management and
+          // kinetic_engine). The first room's bar is drawn with { noHud: true }: it also needs a 404 from
+          // /api/hud/<symbol>:15:<open>. The second room's bar is not probed there: its HUD is written by this run
+          // (an earlier copy is overwritten), and a miss read just before that write could be cached at the edge.
+          const hudKeyFor = (closeIso) => symbol + ":15:" + (Date.parse(closeIso) - 900_000);
+          // #763 (cef3b1d): the last 90 bars were nearly all taken (29 draws hit a room), and after 30 draws the old
+          // code returned a taken bar anyway, so the proof read an earlier run's room. The room checks no bar age (it
+          // reads this run's own 5m context for the bar), so bars are drawn from the last 10 days (960 bars), and a run
+          // that finds no free bar in 60 draws fails saying so instead of reading someone else's room.
+          const randomBar = async (avoid = [], { noHud = false } = {}) => {
+            for (let attempt = 1; attempt <= 60; attempt++) {
+              const t = new Date(latest15 - 900_000 * (2 + Math.floor(Math.random() * 960))).toISOString();
               if (avoid.includes(t)) continue;
               const probe = await pollFetch(base + "/api/war-room/latest?bar=" + encodeURIComponent(t));
-              if (probe.status === 404 || attempt >= 30) return t;
-              console.log("::warning::bar " + t + " already has a War Room in the shared preview D1, drawing another");
+              const roomFree = probe.status === 404;
+              const hudFree = !noHud || !roomFree || (await pollFetch(base + "/api/hud/" + encodeURIComponent(hudKeyFor(t)) + "?tf=15")).status === 404;
+              if (roomFree && hudFree) return t;
+              console.log("::warning::bar " + t + (roomFree ? " already has a stored 15m HUD" : " already has a War Room") + " in the shared preview store, drawing another");
             }
+            assert.fail("no 15m bar of the last 10 days is free of a War Room (and, for the first room, a stored 15m HUD) in the shared preview store after 60 draws");
           };
-          const barTime = await randomBar();
+          const barTime = await randomBar([], { noHud: true });
           const barsFor = (closeIso) => Array.from({ length: 12 }, (_, i) => ({ t: new Date(Date.parse(closeIso) - (11 - i) * 300_000).toISOString(), o: 4000 + i, h: 4003 + i, l: 3998 + i, c: 4002 + i, v: 100 + i }));
           const recentBars = barsFor(barTime);
           const contextResponse = await fetch(base + "/evidence/m5-context", {
@@ -635,13 +656,22 @@ jobs:
 
           // The 15m HUD agents join the War Room: one opening per HUD in the 15m snapshot.
           const barTime2 = await randomBar([barTime]);
-          const key15 = symbol + ":15:" + (Date.parse(barTime2) - 900_000);
+          const key15 = hudKeyFor(barTime2);
           const m15Huds = {
             trade_management: { fields: { prophet_dir: 1, gmi_dir: 1, conflict: false, gate: 2, cycle_intensity: 3, kww_zscore: 0.5, ob_filter_status: "BULL OB PASS", buy_trade_ready: false, sell_trade_ready: false, active_bull_ob: 1, active_bear_ob: 0 }, parity: {} },
             kinetic_engine: { fields: { theta: 14.2, omega: 0.6, alpha: 0.1, entropy: 0.52, is_chaos: false }, parity: {} }
           };
           const m15Post = await fetch(base + "/preview/hud-snapshot", { method: "POST", headers, body: JSON.stringify(hudFixture("15", key15, m15Huds)) });
           assert.equal(m15Post.status, 202, "15m HUD snapshot: " + JSON.stringify(await m15Post.clone().json()));
+          // #763: a room closed with news, technical and risk only, so the 5m context read no HUD. The ingress reads
+          // the HUD where it was just written and carries it in the room task (src/index.ts); wait until the snapshot
+          // reads back at the edge (KV may answer an earlier miss for up to 60 s) before sending the context.
+          let hudVisible = false;
+          for (let attempt = 0; attempt < 40 && !hudVisible; attempt++) {
+            hudVisible = (await pollFetch(base + "/api/hud/" + encodeURIComponent(key15) + "?tf=15")).status === 200;
+            if (!hudVisible) await new Promise(resolve => setTimeout(resolve, 3000));
+          }
+          assert.ok(hudVisible, "the 15m HUD snapshot reads back before the War Room's 5m context");
           const context2 = await fetch(base + "/evidence/m5-context", { method: "POST", headers, body: JSON.stringify({ schema_version: "cryptophys.local-context.v1", engine: "prophet_r38_5m", trust_status: "informational_unverified", symbol, timeframe: "5", candle_time: barTime2, bias: "BULLISH", buy_confirmed: true, sell_confirmed: false, d_enc: 1, t_enc: null, recent_bars: barsFor(barTime2) }) });
           assert.equal(context2.status, 200, "second m5 context");
           const room2 = await waitWarRoom(barTime2);

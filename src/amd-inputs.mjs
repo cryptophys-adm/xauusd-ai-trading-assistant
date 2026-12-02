@@ -11,7 +11,8 @@ const finite = (v) => typeof v === "number" && Number.isFinite(v);
  * The bias is the strategy's direction ("LONG" / "SHORT", or a signed number). The corroboration is read from the stored state:
  * - `lens_b_sweep`: lens B's state (KV liquidity:state:v1) is fresh and holds a reclaimed sweep at most
  *   SWEEP_WITH_MAX_AGE_MIN old at read time (its stored age plus the time since the state was written);
- * - `gmi_absorption`: the latest 15m HUD's kinetic_engine fp_status reads ABSORPTION, SQUEEZE or WALL, as the engine.
+ * - `gmi_absorption`: the latest 15m HUD's `fabio_amt.fields.footprint_status` or `aegis_footprint.fields.footprint_status`
+ *   reads ABSORPTION, SQUEEZE or WALL (local-engines/producer/src/hud-snapshot.mjs; never kinetic_engine.fp_status, which does not exist).
  * Pure. No price.
  */
 export function amdInputsOf({ strategy = null, liquidityState = null, m15Snapshot = null, now = Date.now() } = {}) {
@@ -27,7 +28,10 @@ export function amdInputsOf({ strategy = null, liquidityState = null, m15Snapsho
   // same reading as liquidityFields' liquidity_sweep_age_min (src/liquidity-lens.mjs).
   const ageNow = finite(sweep?.age_min) && Number.isFinite(at) ? sweep.age_min + Math.round((now - at) / 60_000) : null;
   const lens_b_sweep = Boolean(lensFresh && sweep?.reclaimed === true && ageNow != null && ageNow <= SWEEP_WITH_MAX_AGE_MIN);
-  const gmi_absorption = /ABSORPTION|SQUEEZE|WALL/i.test(String(m15Snapshot?.huds?.kinetic_engine?.fields?.fp_status ?? ""));
+  const fpStatus = m15Snapshot?.huds?.fabio_amt?.fields?.footprint_status
+    ?? m15Snapshot?.huds?.aegis_footprint?.fields?.footprint_status
+    ?? "";
+  const gmi_absorption = /ABSORPTION|SQUEEZE|WALL/i.test(String(fpStatus));
   return { htfBias, corroboration: { lens_b_sweep, gmi_absorption } };
 }
 

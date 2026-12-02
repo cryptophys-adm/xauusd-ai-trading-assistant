@@ -3,6 +3,8 @@ from scripts.quant_validator import (
     classifier_metrics,
     deflated_sharpe_ratio,
     evaluate_adr0021_gates,
+    experiment_gate_report,
+    held_out_trades,
     parameter_sensitivity_check,
     pbo_from_splits,
     purged_kfold_splits,
@@ -83,6 +85,61 @@ class QuantValidatorTests(unittest.TestCase):
             proposer_id="proposer-agent",
         )
         self.assertEqual(leaked_price["verdict"], "FAIL")
+
+
+    def test_cli_report_oos_pf_from_held_out_trades_and_sensitivity_from_perturbations(self):
+        # 10 winning in-sample trades, then 5 losing held-out trades (the #721 review, P2)
+        trades = [{"net_r": 1.0, "close_ms": i} for i in range(10)] + [{"net_r": -1.0, "close_ms": 100 + i} for i in range(5)]
+        exp = {"trades": trades, "stress_ladder": [{"summary": {"net_r": 5.0}}]}
+        rep = experiment_gate_report(exp, oos_ratio=1 / 3)
+        self.assertEqual(rep["oos_trades"], 5)
+        self.assertEqual(rep["oos_profit_factor"], 0.0, "the held-out losers, not the whole series' PF")
+        self.assertGreater(rep["metrics"]["profit_factor"], 1.2)
+        self.assertFalse(rep["sensitivity_pass"], "no perturbations: fails closed, whatever the cost ladder says")
+        self.assertEqual(rep["sensitivity_source"], "missing")
+        self.assertTrue(rep["cost_stress_pass"])
+        # an explicit split wins over the ratio
+        marked = [dict(t, split="is") for t in trades[:10]] + [dict(t, split="oos") for t in trades[10:]]
+        self.assertEqual(len(held_out_trades(marked, 0.9)), 5)
+        # perturbations decide the gate: a collapse fails it, a stable set passes, with or without cost stress
+        collapse = dict(exp, parameter_sensitivity={"base_expectancy": 0.4, "perturbed_expectancies": [0.35, -0.1]})
+        stable = dict(exp, stress_ladder=[{"summary": {"net_r": -1.0}}], parameter_sensitivity={"base_expectancy": 0.4, "perturbed_expectancies": [0.35, 0.3]})
+        self.assertFalse(experiment_gate_report(collapse)["sensitivity_pass"])
+        self.assertTrue(experiment_gate_report(stable)["sensitivity_pass"])
+
+    def test_experiment_gate_report_emits_dsr_bootstrap_and_optional_gates(self):
+        # Healthy positive held-out series vs high-trial snooping penalty
+        oos = [{"net_r": 0.55 if i % 4 != 0 else -1.15, "close_ms": 1000 + i} for i in range(180)]
+        is_part = [{"net_r": 1.0, "close_ms": i} for i in range(180)]
+        trades = is_part + oos
+        rep1 = experiment_gate_report({"trades": trades, "n_trials": 1, "parameter_sensitivity": {"base_expectancy": 0.4, "perturbed_expectancies": [0.35, 0.3]}})
+        rep200 = experiment_gate_report({"trades": trades, "n_trials": 200, "parameter_sensitivity": {"base_expectancy": 0.4, "perturbed_expectancies": [0.35, 0.3]}})
+        self.assertEqual(rep1["n_trials"], 1)
+        self.assertEqual(rep200["n_trials"], 200)
+        self.assertGreater(rep1["oos_sharpe"], 0.0)
+        self.assertGreater(rep1["deflated_sharpe"], rep200["deflated_sharpe"])
+        self.assertGreater(rep1["bootstrap"]["ci_low"], 0.0)
+
+        # Default ADR-0021 bounds stay unchanged and ignore opt-in gates when unset
+        base_report = {
+            "metrics": {"n_trades": 140, "profit_factor": 1.45, "net_r": 22.0},
+            "min_mode_samples": 60,
+            "oos_profit_factor": 1.45,
+            "walk_forward": {"positive_windows": 4},
+            "sensitivity_pass": True,
+            "regime_no_severe_loss": True,
+            "deflated_sharpe": 0.25,
+            "bootstrap": {"ci_low": -0.05, "ci_high": 0.8},
+        }
+        self.assertEqual(evaluate_adr0021_gates(base_report, proposer_id="research-a")["verdict"], "PASS")
+        strict = evaluate_adr0021_gates(
+            base_report,
+            proposer_id="research-a",
+            bounds={"min_dsr": 0.9, "require_bootstrap_positive": True},
+        )
+        self.assertEqual(strict["verdict"], "FAIL")
+        self.assertTrue(any("min_dsr failed" in r for r in strict["reasons"]))
+        self.assertTrue(any("bootstrap_ci_low failed" in r for r in strict["reasons"]))
 
 
 if __name__ == "__main__":

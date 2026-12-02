@@ -5,6 +5,52 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-01
+- fix(alerts): FB2, the FB1 follow-ups (the orchestrator 2026-12-01, after the first sweep opened both FB1 faults at 15:41Z).
+  - (a) `macro_feed_stale` judges each base on the source `readMacroBars` reads whatever its age, so a feed bridge down for over 7 days still alerts; the 7-day window only keeps a base whose sources have no bar.
+  - (b) Two or more stale bases at 30 minutes, or one alone past 3 hours (`MACRO_SINGLE_STALE_MS`), in gold's trading time.
+  - (c) A failed macro query logs `feed_bridge_macro_query_failed` instead of passing silently.
+  - (e) The sweep's `econ_releases` log line carries the official first prints' outcome (`checked`, `waiting` with `waiting_on`, a failure); JOLTs on 2026-12-01 was rated Medium by ForexFactory, so no check was due, and nothing in the logs said so.
+  - (f) The ForexFactory calendar fetch backs off after a failure (`Retry-After`, else 15 minutes doubling to an hour; KV `calendar:ff:backoff:v1`): it was refused 81 of 85 times in 24 hours (HTTP 429), the copy up to ~10.5 hours old. `refreshCalendar` is the only fetcher of the export (every reader uses the KV copy). New `calendar_stale` (fault, in `FAULT_ALERT_KINDS` and the Nexus smoke list) when the copy holds no event of the current week from Sunday 22:00Z, and `calendar_refresh_failing` (late) when the last success is over 24 hours of gold's trading time old; both to Telegram once on open and once on resolve, naming ForexFactory and the last success only.
+  - (g) Average Hourly Earnings m/m in the official map (BLS `CES0500000003`); first live check 2026-12-04 13:30Z.
+  - Nexus Priority Queue (`ui/src/lib/healthAlerts.ts`, the orchestrator's narrow go): the fallback `FAULT_KINDS` adds `calendar_stale` (VAL1B-4 keeps it equal to the server's list), and `ALERT_LABEL` labels `calendar_stale`, `calendar_refresh_failing`, `feed_bridge_disconnected` and `macro_feed_stale`.
+- ci(preview): the preview-e2e fixes (d), carried in FB2 #763 (one branch), for the flakes on the shared preview store (the orchestrator 2026-12-01, after #750, #759 and #763). (1) `randomBar()` draws from the last 10 days instead of the last 90 bars, which earlier runs had nearly filled (after 30 taken draws it returned a taken bar, and the proof read an earlier run's room: 5 agents where 3 were expected); it fails with a clear message when 60 draws find no free bar, and the first room's bar must also have no stored 15m HUD. (2) The HUD room's 5m context waits until its fresh 15m HUD reads back (a room closed with news, technical and risk only). (3) After the secret probe, a 401 to any POST that carries the run's secret is retried every 2 s, at most 10 tries, in the script's existing POST retry (#763 also hit it on "duplicate evidence"); a request without the secret is never retried, and the probe reads raw answers. No assertion is changed. The per-PR concurrency key is held: every run shares one preview queue and deletes earlier preview Workers, so runs of two PRs must not overlap.
+- fix(nexus): VAL1b (the owner 2026-12-01). (1) The War Room Decision card no longer throws when `/api/conclusion/global` answers `global: null` with an `engine` that has no summary (`GlobalDecision.tsx` reads `g?.summary`, and the Bias cell `g?.bias` with "—"), nor when the engine's `witnesses` is null (`biasSplit`; found by the new render-check view's variants). (2) The Priority Queue reads each row's `severity` (TX-fix1, #700): "fault" red, "late" amber; `FAULT_KINDS` is only the fallback and equals the server's `FAULT_ALERT_KINDS`, so FB1's feed_bridge_disconnected and macro_feed_stale, market_data_stale, limit_fail_closed and omega_symbol show red (they showed amber). `MarketContext` is exported for the test and the render check. Tests VAL1B-1..5 (VAL1B-1 failed on the old code with "Cannot read properties of null (reading 'summary')"); render-check views `VAL1B_VIEWS`; TV6A-4 and HC9 updated.
+- fix(corpus): FB4-hotfix, the feed's backfill walk could never run (the feed terminal was disconnected 00:32-17:08Z; after the reconnect, 0 bars of 07:00-15:09Z were stored and the VPS showed the bridge asking OmegaFeed 1.03 every minute while the server's answer moved or went null).
+  - A feed sync that stores no gold bar still answers the open hole (`feedBackfillCursor`); it had answered null, so the bridge dropped its walk and its request every other minute.
+  - The hole floor is `backfillFloor(now)`: 9 h 30 min back, rounded up to a quarter-hour. It had been now - 10 h, a new minute every minute, a minute older than the EA's newest-600-bar answer, so the walk restarted every minute and never sent a chunk.
+  - An ingest exception is logged (`feed_corpus_ingest_failed`) instead of swallowed.
+  - What is beyond 9 h 30 min of a long outage cannot be asked for until OmegaFeed answers oldest-first (an EA change, the owner's go; FB4).
+- feat(quant): wire `deflated_sharpe_ratio` and `stationary_block_bootstrap` into `experiment_gate_report` with opt-in ADR-0021 gates, and add default `embargo_hours`, ECE calibration, and `purged_kfold_indices` to `train_gbm` (#728).
+- fix(amd): read `gmi_absorption` from `fabio_amt.fields.footprint_status ?? aegis_footprint.fields.footprint_status` instead of missing `kinetic_engine.fields.fp_status` (#737).
+- fix(omega): reconcile dropped `modify_sltp` ACKs in `reconcileModifies` and emit audit-only `sl_external_change` / `sl_missing` `omega_events` when an Omega-owned or delegated position's SL changes outside `omega_intents` (#734).
+- feat(agents): `amd_distribution_15r`, a shadow AMD agent (owner 2026-12-01: "setuju, buat varian shadow AMD leg B ≥1.5R").
+  - It takes `amd_distribution`'s plan only when the AMD draw target is at least `AGENT_RULES.amd.shadow_min_draw_r` (1.5) times the plan's risk from its entry. Otherwise it has no plan.
+  - It is not in `STRATEGY_AGENTS_LIVE`, so it is shadow: its plans are recorded (`strategy_plans`, `plan_setups`) to gather live samples and are never picked.
+  - **Why:** in the AMD legs study on the stored M15 series (2000 bars, AMD_DEFAULTS, net of costs), leg B with a draw target ≥1.5R was the only cut with a positive mean in both IS and OOS (+0.17R on 12 trades). Leg A (the sweep entry) and a market entry at the MSS close both lost.
+  - `amd_distribution` is unchanged.
+  - **Surfaces:**
+    - `/api/amd` lists it next to `amd_distribution` as `variants.amd_distribution_15r`, with `{ plans: { long, short }, record }`. That is the field for the frontend; this PR makes no UI change.
+    - The agent inventory (`agentCatalog`) lists it as a shadow agent.
+  - **Replay on the stored 2000-bar M15 series:** of 74 qualifying AMD distribution readings, `amd_distribution` would plan 38 (20 filled within 24 bars) and `amd_distribution_15r` 21 (12 filled).
+  - No `wrangler.jsonc` change. ENGINE hashes unchanged (`strategy-agents.mjs` is outside `ENGINE_CODE`).
+  - Tests: `test/amd-shadow-agent.test.mjs`; the registry snapshots and the ORB Nexus fixtures updated.
+- fix(quant): the P2 findings of the reviews of #720, #721, #722, #723 and #725 on the offline research tools. Each has a test that fails on the old code. Offline only, except #722, which changes recorded AMD readings (AMD_MODE `record`).
+  - **#720, `src/quant-dataset.mjs` and `src/quant-cost-model.mjs`:**
+    - (1) A bar is settled at its own `close_time`, not at open + timeframe.
+    - (2) A gap is judged on its trading time (`goldPausedMsBetween` subtracted). A gap that crosses a pause and also misses trading hours is a hole.
+    - (3) Swaps count business-day rollovers only. The triple Wednesday carries the weekend, so Monday to Monday is 7 events.
+  - **#721, `scripts/quant_validator.py` and `scripts/quant-replay-cli.mjs`:**
+    - (1) The CLI's `oos_profit_factor` comes from the held-out trades: `split: "oos"`, else the chronologically last 40%.
+    - (2) `sensitivity_pass` comes from the artifact's parameter perturbations (`parameter_sensitivity`) and fails closed without them. The cost ladder is reported separately as `cost_stress_pass`.
+    - (3) `experiment_id` hashes the evaluated trades and the effective cost settings.
+  - **#722, `src/amd-analyzer.mjs`:**
+    - (1) A box waits `maxBoxWaitBars` for its sweep. Before, the guard could never fire, so a later sweep revived a stale box.
+    - (2) The distribution FVG is searched from the reclaim leg only.
+    - `evaluateBox` is exported for its tests.
+    - Effect on the stored 2000-bar M15 series (1961 readings, defaults; before → after): MANIPULATION 722 → 721, INVALIDATED 436 → 437, DISTRIBUTION 802 → 802, ACCUMULATION 1 → 1, EXPIRED 0 → 0; complete cycles by box 153 → 152; readings with an FVG 719 → 712.
+  - **#723, `src/harmonic-patterns.mjs` (offline; no `src` importer):** the PRZ is the AD/XA band plus the BC/ABCD projections within the larger of 0.5 ATR and 5% of XA. The gap between separated projections is never PRZ. New field: `confluent_projections`.
+  - **#725, `scripts/train_gbm.py`:** `dataset_sha256` includes the label fields `label()` reads.
+  - ENGINE hashes unchanged: 0caa6260 / d0c07f02.
 - feat(alerts): FB1, the feed bridge's own alerts (the orchestrator 2026-12-01, after the current-state check found the feed terminal disconnected from ~00:31Z for ~14 hours with no alert: the executor kept gold fresh, so `market_data_stale` stayed quiet, and `market_data_fallback` is off under MT5 primary). `feed_bridge_disconnected` (the 1m mark reads the executor and the feed's newest gold bar is over 30 minutes old while gold trades) and `macro_feed_stale` (an `mt5macro` base over 30 minutes old), both faults (`FAULT_ALERT_KINDS`, the Nexus deploy smoke's list), both to Telegram once on open and once on resolve; no server, login or account in the text.
 - fix(amd): the AMD analyzer's HTF bias and corroboration now come from one rule, `amdInputsOf` in `src/amd-inputs.mjs`, used by the decision engine (`assess`) and `/api/amd` alike (the #732 review, P2, and two engine bugs found with it). Record mode only; nothing trades on AMD.
   - **The view** (`src/amd-view.mjs`) called `analyzeAmd` with neither input, so its HTF & corroboration pillar always read 0. It now passes them and returns them as `inputs`, reading lens B's state only while the owner's lens B switch is on, as `runDecisionEngine` loads it.

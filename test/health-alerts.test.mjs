@@ -328,7 +328,7 @@ test("TX-fix1: calendar_value_missing reads the event's own series: Core PCE's v
 
 test("TX-fix1: each served alert carries its severity: fault for a stopped room, a fail-closed Omega, an unverified symbol or stopped market data, late otherwise", async () => {
   const { alertSeverity, FAULT_ALERT_KINDS } = await import("../src/health-alerts.mjs");
-  assert.deepEqual([...FAULT_ALERT_KINDS].sort(), ["feed_bridge_disconnected", "limit_fail_closed", "macro_feed_stale", "market_data_stale", "omega_symbol", "war_room_stale"]);
+  assert.deepEqual([...FAULT_ALERT_KINDS].sort(), ["calendar_stale", "feed_bridge_disconnected", "limit_fail_closed", "macro_feed_stale", "market_data_stale", "omega_symbol", "war_room_stale"]);
   assert.equal(alertSeverity("market_data_stale"), "fault");
   assert.equal(alertSeverity("limit_fail_closed"), "fault");
   for (const k of ["usdt_series_stale", "calendar_value_missing", "calendar_value_mismatch", "market_data_fallback", "dxy_anchor_stale", "anything_new", null]) assert.equal(alertSeverity(k), "late", String(k));
@@ -362,7 +362,7 @@ test("FB1: feed_bridge_disconnected and macro_feed_stale (faults) while gold tra
     ins.run("mt5:feed-server:XAUUSD", feedLast, now - M);
     ins.run("mt5:exec-server:XAUUSD.m", now - 2 * M, now - M);
     for (const b of ["EURUSD", "USOIL", "XAGUSD"]) ins.run(`mt5macro:feed-server:${b}`, b === "EURUSD" ? now - 2 * M : macroLast, now - M);
-    ins.run("mt5macro:old-server:USDJPY", now - 30 * 24 * H, now - 30 * 24 * H); // retired: not seen for 7 days
+    ins.run("mt5macro:old-server:USDJPY", now - 30 * 24 * H, now - 30 * 24 * H); // not seen for 30 days: still the source the reader reads (FB2 a)
     db.prepare("INSERT INTO corpus_feeds VALUES (?, ?, ?)").run("mt5:feed-server:XAUUSD", "oanda", now - M);
     db.prepare("INSERT INTO omega_feed_bridges VALUES (?, ?, ?, ?)").run("oanda", "feed", JSON.stringify({ connected }), now - M);
     return e;
@@ -372,34 +372,111 @@ test("FB1: feed_bridge_disconnected and macro_feed_stale (faults) while gold tra
   const [fb, macro] = down;
   assert.match(fb.subject, /^Feed bridge disconnected: its last gold bar closed 2026-12-01 00:51 UTC and its terminal reports no broker connection\. The executor's broker serves/);
   assert.deepEqual([fb.detail.terminal_connected, fb.detail.serving], [false, "mt5_executor"]);
-  assert.match(macro.subject, /^Macro feed stale: 2 of 3 MT5 macro symbols \(USOIL, XAGUSD\) have no bar for over 30 minutes/);
-  assert.deepEqual(macro.detail.stale.map((x) => x.base), ["USOIL", "XAGUSD"]);
+  assert.match(macro.subject, /^Macro feed stale: 3 of 4 MT5 macro symbols \(USDJPY, USOIL, XAGUSD\) have no bar for over 30 minutes of gold's trading time/);
+  assert.deepEqual(macro.detail.stale.map((x) => x.base), ["USDJPY", "USOIL", "XAGUSD"]);
   for (const a of down) {
     assert.equal(alertSeverity(a.kind), "fault");
     assert.doesNotMatch(a.subject + JSON.stringify(a.detail), /server|login|acct_|\d{4}\.\d/i, "no server, login, account or price");
   }
+  // The quiet cases drop USDJPY's month-old source (alone it is past MACRO_SINGLE_STALE_MS and would open the alert).
   // The feed serves (mark feed true): no disconnected alert, even with an old feed source row.
-  assert.deepEqual((await feedBridgeIssues(make({ feed: true, macroLast: now - 2 * M }), now)).map((a) => a.kind), []);
+  const quiet = (o) => { const e = make(o); e.DB.raw.prepare("DELETE FROM corpus_sources WHERE source = ?").run("mt5macro:old-server:USDJPY"); return e; };
+  assert.deepEqual((await feedBridgeIssues(quiet({ feed: true, macroLast: now - 2 * M }), now)).map((a) => a.kind), []);
   // Just under the threshold: quiet.
-  assert.deepEqual((await feedBridgeIssues(make({ feedLast: now - FEED_BRIDGE_STALE_MS + 2 * M, macroLast: now - FEED_BRIDGE_STALE_MS + 2 * M }), now)).map((a) => a.kind), []);
+  assert.deepEqual((await feedBridgeIssues(quiet({ feedLast: now - FEED_BRIDGE_STALE_MS + 2 * M, macroLast: now - FEED_BRIDGE_STALE_MS + 2 * M }), now)).map((a) => a.kind), []);
   // Not under MT5 primary: the disconnected alert does not apply (the macro check still does).
   assert.deepEqual((await feedBridgeIssues(make({ primary: null }), now)).map((a) => a.kind), ["macro_feed_stale"]);
   // A closed market (Saturday) and the first 30 minutes after the reopen: quiet.
   assert.deepEqual(await feedBridgeIssues(make(), Date.parse("2026-12-05T12:00:00Z")), []);
   assert.deepEqual(await feedBridgeIssues(make(), Date.parse("2026-12-06T23:10:00Z")), []);
   // #741 review: a base with a stale old-server row and a fresh current one is judged on the source the reader uses.
-  const twoSources = make({ feed: true, macroLast: now - 2 * M });
+  const twoSources = quiet({ feed: true, macroLast: now - 2 * M });
   twoSources.DB.raw.prepare("INSERT INTO corpus_sources VALUES (?, ?, ?)").run("mt5macro:older-server:XAGUSD", now - 10 * H, now - 2 * H);
   assert.deepEqual((await feedBridgeIssues(twoSources, now)).map((a) => a.kind), [], "the fresh XAGUSD source is the one read");
   // A refreshed source row with no bars (last_minute_ms NULL) is never the one read; the fresh source stands.
   twoSources.DB.raw.prepare("INSERT INTO corpus_sources VALUES (?, ?, ?)").run("mt5macro:empty-server:USOIL", null, now);
   assert.deepEqual((await feedBridgeIssues(twoSources, now)).map((a) => a.kind), [], "an empty newer row does not hide the fresh USOIL source");
   // A base whose only rows have no bars is reported missing.
-  const onlyEmpty = make({ feed: true, macroLast: now - 2 * M });
+  const onlyEmpty = quiet({ feed: true, macroLast: now - 2 * M });
   onlyEmpty.DB.raw.prepare("INSERT INTO corpus_sources VALUES (?, ?, ?)").run("mt5macro:feed-server:USDCHF", null, now - M);
   const missing = (await feedBridgeIssues(onlyEmpty, now)).find((a) => a.kind === "macro_feed_stale");
   assert.deepEqual(missing.detail.stale, [{ base: "USDCHF", last_close: null }]);
   // detectHealthIssues carries them.
   const kinds = (await detectHealthIssues(make(), now)).map((a) => a.kind);
   assert.ok(kinds.includes("feed_bridge_disconnected") && kinds.includes("macro_feed_stale"));
+});
+
+test("FB2: macro_feed_stale counts a bridge down for over 7 days, needs two bases or one past 3 trading hours, and logs a failed query", async () => {
+  const { feedBridgeIssues, MACRO_SINGLE_STALE_MS } = await import("../src/health-alerts.mjs");
+  const M = 60_000;
+  assert.equal(MACRO_SINGLE_STALE_MS, 3 * H);
+  const make = (now, last) => {
+    const e = env({ SIGNAL_CACHE: kv({}) });
+    const db = e.DB.raw;
+    db.exec("CREATE TABLE corpus_sources (source TEXT, last_minute_ms INTEGER, updated_ms INTEGER)");
+    db.exec("CREATE TABLE corpus_feeds (source TEXT, bridge_id TEXT, updated_ms INTEGER)");
+    for (const [b, t, u] of last) db.prepare("INSERT INTO corpus_sources VALUES (?, ?, ?)").run(`mt5macro:feed-server:${b}`, t, u ?? t);
+    return e;
+  };
+  const kindsAt = async (now, last) => (await feedBridgeIssues(make(now, last), now)).map((a) => a.kind);
+  // (a) The bridge down for 8 days (no source updated in the window): still alerts, the reader still reads these sources.
+  const wed = Date.parse("2026-12-09T14:00:00Z");
+  const old = wed - 8 * 24 * H;
+  const longDown = await feedBridgeIssues(make(wed, [["EURUSD", old], ["XAGUSD", old]]), wed);
+  assert.deepEqual(longDown.map((a) => a.detail.stale.map((x) => x.base)), [["EURUSD", "XAGUSD"]]);
+  // A base whose sources have no bar and none seen in 7 days is not counted.
+  assert.deepEqual(await kindsAt(wed, [["EURUSD", wed - 2 * M], ["USDCHF", null, old]]), []);
+  // (b) One base alone (oil's own session) 1 hour behind: quiet; past 3 trading hours: alerts, with its threshold.
+  const tue = Date.parse("2026-12-01T14:50:00Z");
+  assert.deepEqual(await kindsAt(tue, [["EURUSD", tue - 2 * M], ["XAGUSD", tue - 2 * M], ["USOIL", tue - H]]), []);
+  const one = await feedBridgeIssues(make(tue, [["EURUSD", tue - 2 * M], ["XAGUSD", tue - 2 * M], ["USOIL", tue - 4 * H]]), tue);
+  assert.match(one[0].subject, /^Macro feed stale: 1 of 3 MT5 macro symbols \(USOIL\) have no bar for over 180 minutes of gold's trading time/);
+  // Two bases 40 minutes behind: alerts at the 30-minute threshold.
+  assert.deepEqual(await kindsAt(tue, [["EURUSD", tue - 40 * M], ["XAGUSD", tue - 40 * M], ["USOIL", tue - 2 * M]]), ["macro_feed_stale"]);
+  // Trading time: oil's last bar Friday 21:00 UTC, now Sunday 23:45 UTC (gold reopened 23:00): 1 h 45 of trading time, quiet.
+  const sun = Date.parse("2026-12-06T23:45:00Z");
+  assert.deepEqual(await kindsAt(sun, [["EURUSD", sun - 2 * M], ["XAGUSD", sun - 2 * M], ["USOIL", Date.parse("2026-12-04T20:59:00Z")]]), []);
+  // (c) A failed query (no corpus table) is logged, never thrown.
+  const errors = [];
+  const orig = console.error;
+  console.error = (...a) => errors.push(a.join(" "));
+  try { assert.deepEqual(await feedBridgeIssues(env({ SIGNAL_CACHE: kv({}) }), tue), []); } finally { console.error = orig; }
+  assert.ok(errors.some((x) => x.startsWith("feed_bridge_macro_query_failed")), errors.join("|"));
+});
+
+test("FB2 (f): calendar_stale (fault) when the copy is last week's from Sunday 22:00Z; calendar_refresh_failing (late) after 24 trading hours; quiet otherwise", async () => {
+  const { calendarIssues, alertSeverity } = await import("../src/health-alerts.mjs");
+  const { CALENDAR_KEY, CALENDAR_BACKOFF_KEY } = await import("../src/econ-calendar.mjs");
+  const copy = (fetchedAt, times) => JSON.stringify({ fetched_at: fetchedAt, events: times.map((time) => ({ title: "x", currency: "USD", impact: "High", time })) });
+  const thisWeek = ["2026-11-30T13:30:00.000Z", "2026-12-04T13:30:00.000Z"];
+  const lastWeek = ["2026-11-24T13:30:00.000Z", "2026-11-27T13:30:00.000Z"];
+  const marker = JSON.stringify({ until: "2026-12-01T16:00:00.000Z", failures: 7, since: "2026-12-01T05:30:00.000Z", last_error: "http_429" });
+  const at = (cache, now) => calendarIssues(env({ SIGNAL_CACHE: kv(cache) }), now);
+  const tue = Date.parse("2026-12-01T15:45:00Z");
+  // A copy 10 hours old of this week: quiet (normal under the export's refusals).
+  assert.deepEqual(await at({ [CALENDAR_KEY]: copy("2026-12-01T05:12:20.179Z", thisWeek), [CALENDAR_BACKOFF_KEY]: marker }, tue), []);
+  // 20 hours (19 of trading time): quiet. Over 24 hours of gold's trading time, the week covered:
+  // calendar_refresh_failing (late); the subject names ForexFactory and the last success only, the failures stay in the detail.
+  assert.deepEqual(await at({ [CALENDAR_KEY]: copy("2026-11-30T19:45:00.000Z", thisWeek), [CALENDAR_BACKOFF_KEY]: marker }, tue), []);
+  const [failing] = await at({ [CALENDAR_KEY]: copy("2026-11-30T12:00:00.000Z", thisWeek), [CALENDAR_BACKOFF_KEY]: marker }, tue);
+  assert.equal(failing.kind, "calendar_refresh_failing");
+  assert.equal(alertSeverity(failing.kind), "late");
+  assert.equal(failing.subject, "Economic calendar refresh failing: the ForexFactory weekly export was last fetched 2026-11-30 12:00 UTC. This week's events are in; a changed rating, time or forecast since then is not.");
+  assert.deepEqual(failing.detail, { last_success: "2026-11-30T12:00:00.000Z", failures: 7, last_error: "http_429", next_try: "2026-12-01T16:00:00.000Z", covers_week: true });
+  // The Sunday rollover failed: calendar_stale (fault) from 22:00Z, before gold reopens.
+  const roll = (now) => at({ [CALENDAR_KEY]: copy("2026-12-05T20:00:00.000Z", lastWeek), [CALENDAR_BACKOFF_KEY]: marker }, now);
+  assert.deepEqual(await roll(Date.parse("2026-12-06T21:59:00Z")), [], "Sunday before 22:00Z: quiet");
+  const [stale] = await roll(Date.parse("2026-12-06T22:00:00Z"));
+  assert.equal(stale.kind, "calendar_stale");
+  assert.equal(alertSeverity(stale.kind), "fault");
+  assert.equal(stale.subject, "Economic calendar stale: the ForexFactory weekly export holds no event of this week (last fetched 2026-12-05 20:00 UTC). The event-risk gate, the Calendar Agent, the macro room and the official release checks read last week's events.");
+  assert.equal((await roll(Date.parse("2026-12-07T09:00:00Z")))[0].kind, "calendar_stale", "Monday too");
+  for (const a of [failing, stale]) assert.doesNotMatch(a.subject + JSON.stringify(a.detail), /https?:|faireconomy/i, "no URL");
+  assert.doesNotMatch(failing.subject + stale.subject, /429|fetches failed/, "no error code in the subjects");
+  // Saturday: quiet. No copy and no failure on record: quiet. No copy while fetches fail: calendar_stale "missing".
+  assert.deepEqual(await at({ [CALENDAR_KEY]: copy("2026-11-27T12:00:00.000Z", lastWeek) }, Date.parse("2026-12-05T12:00:00Z")), []);
+  assert.deepEqual(await at({}, tue), []);
+  const [missing] = await at({ [CALENDAR_BACKOFF_KEY]: marker }, tue);
+  assert.equal(missing.kind, "calendar_stale");
+  assert.match(missing.subject, /^Economic calendar missing: no copy of the ForexFactory weekly export is stored\./);
 });

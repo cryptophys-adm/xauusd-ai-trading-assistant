@@ -47,23 +47,71 @@ export function eventCaution(risk) {
   return `a high-impact ${e.currency} event (${e.title})${more} is due within ${risk.gate.before_minutes / 60} hours or has just been released`;
 }
 
-/** Sweep step: refreshes the cached calendar at most once an hour. Never throws; a failure keeps the cache. */
+/**
+ * FB2 (f), 2026-12-01: the export refuses most fetches from the Workers egress (HTTP 429: 81 of 85 in the 24 hours read,
+ * the copy up to ~10.5 hours old), and a stale copy made every 15-minute sweep fetch again. A failed fetch now waits:
+ * the export's Retry-After when it gives one (at most CALENDAR_BACKOFF_MAX_RETRY_AFTER_MS), else 15 minutes doubling per
+ * failure up to REFRESH_MS. KV `calendar:ff:backoff:v1` keeps { until, failures, since, last_error }; a success deletes it.
+ * The health sweep reads it for calendar_stale (src/health-alerts.mjs).
+ */
+export const CALENDAR_BACKOFF_KEY = "calendar:ff:backoff:v1";
+const BACKOFF_BASE_MS = 15 * 60_000;
+export const CALENDAR_BACKOFF_MAX_RETRY_AFTER_MS = 6 * 60 * 60_000;
+/** Pure: the wait after the n-th failure in a row (n >= 1), from the export's Retry-After header when it gives one. */
+export function calendarBackoffMs(failures, retryAfter = null, now = Date.now()) {
+  const n = Math.max(1, Math.floor(Number(failures) || 1));
+  const own = Math.min(REFRESH_MS, BACKOFF_BASE_MS * 2 ** Math.min(n - 1, 8));
+  const raw = String(retryAfter ?? "").trim();
+  let asked = null;
+  if (/^\d+$/.test(raw)) asked = Number(raw) * 1000;
+  else if (raw && Number.isFinite(Date.parse(raw))) asked = Date.parse(raw) - now;
+  if (!(asked > 0)) return own;
+  return Math.max(own, Math.min(asked, CALENDAR_BACKOFF_MAX_RETRY_AFTER_MS));
+}
+/** The backoff marker, or null. */
+export async function calendarBackoff(env) {
+  try { return JSON.parse((await env?.SIGNAL_CACHE?.get?.(CALENDAR_BACKOFF_KEY)) || "null"); } catch { return null; }
+}
+
+/** Sweep step: refreshes the cached calendar at most once an hour. Never throws; a failure keeps the cache and waits. */
 export async function refreshCalendar(env, { now = Date.now(), fetchImpl = globalThis.fetch } = {}) {
   const kv = env?.SIGNAL_CACHE;
   if (!kv?.get || !kv?.put) return { status: "unavailable" };
   let cached = null;
   try { cached = JSON.parse((await kv.get(CALENDAR_KEY)) || "null"); } catch { cached = null; }
   if (cached && now - Date.parse(cached.fetched_at || "") < REFRESH_MS) return { status: "fresh", events: cached.events?.length ?? 0 };
+  const backoff = await calendarBackoff(env);
+  if (backoff && Date.parse(backoff.until || "") > now) return { status: "backoff", until: backoff.until, failures: backoff.failures ?? null };
+  const failed = async (lastError, retryAfter = null) => {
+    const failures = (Number(backoff?.failures) || 0) + 1;
+    const until = new Date(now + calendarBackoffMs(failures, retryAfter, now)).toISOString();
+    try {
+      await kv.put(CALENDAR_BACKOFF_KEY, JSON.stringify({ until, failures, since: backoff?.since || new Date(now).toISOString(), last_error: lastError }), { expirationTtl: 8 * 86_400 });
+    } catch { /* the next sweep tries again */ }
+    return { failures, until };
+  };
   try {
     const res = await fetchImpl(CALENDAR_URL, { headers: { accept: "application/json", "user-agent": "cryptophys-nexus/1.0" }, signal: AbortSignal.timeout(10_000) });
-    if (!res.ok) return { status: "fetch_failed", http: res.status };
+    if (!res.ok) return { status: "fetch_failed", http: res.status, ...(await failed(`http_${res.status}`, res.headers?.get?.("retry-after"))) };
     const events = parseCalendar(await res.json());
-    if (!events.length) return { status: "empty" };
+    if (!events.length) return { status: "empty", ...(await failed("empty")) };
     await kv.put(CALENDAR_KEY, JSON.stringify({ version: CALENDAR_VERSION, source: CALENDAR_URL, fetched_at: new Date(now).toISOString(), events }), { expirationTtl: 8 * 86_400 });
-    return { status: "ok", events: events.length };
+    if (backoff) { try { await kv.delete?.(CALENDAR_BACKOFF_KEY); } catch { /* expires by itself */ } }
+    return { status: "ok", events: events.length, ...(backoff ? { after_failures: backoff.failures ?? null } : {}) };
   } catch (error) {
-    return { status: "fetch_failed", error: String(error?.name || error).slice(0, 80) };
+    const name = String(error?.name || error).slice(0, 80);
+    return { status: "fetch_failed", error: name, ...(await failed(name === "TimeoutError" ? "timeout" : "fetch_failed")) };
   }
+}
+
+/**
+ * Pure (FB2 f): whether the cached copy covers the week of `now` (an event at or after the Sunday 00:00 UTC that starts
+ * it). ForexFactory's export is "this week": last week's copy ends before that Sunday.
+ */
+export function calendarCoversWeek(cal, now = Date.now()) {
+  const d = new Date(now);
+  const sunday = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - d.getUTCDay());
+  return (cal?.events || []).some((e) => Date.parse(e?.time) >= sunday);
 }
 
 /** The cached calendar, or null. */

@@ -34,4 +34,14 @@ test("Q3: runQuantExperiment builds immutable dataset manifest and monotonic str
   assert.equal(r1.stress_ladder.length, 3);
   assert.ok(r1.stress_ladder[0].summary.net_r > r1.stress_ladder[1].summary.net_r);
   assert.ok(r1.stress_ladder[1].summary.net_r > r1.stress_ladder[2].summary.net_r);
+
+  // the #721 review (P2): different trades, or custom costs under the same model id, give a different experiment_id
+  const asOfMs = startMs + 20 * M15_MS;
+  const otherTrades = [{ ...trades[0], exit: 2655 }, trades[1]];
+  const r3 = await runQuantExperiment({ bars, trades: otherTrades, strategyId: "test_strat", gitCommit: "abc123", asOfMs });
+  assert.equal(r3.trade_count, r1.trade_count);
+  assert.notEqual(r3.experiment_id, r1.experiment_id, "same count, different trades");
+  const { DEFAULT_REALISTIC_COST_MODEL } = await import("../src/quant-cost-model.mjs");
+  const r4 = await runQuantExperiment({ bars, trades, strategyId: "test_strat", gitCommit: "abc123", asOfMs, costModel: { ...DEFAULT_REALISTIC_COST_MODEL, commission_per_lot: 99 } });
+  assert.notEqual(r4.experiment_id, r1.experiment_id, "same model id, different cost settings");
 });
