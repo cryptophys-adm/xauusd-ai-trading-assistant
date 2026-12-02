@@ -201,6 +201,12 @@ export const FEATURE_SWITCHES = Object.freeze([
     values: ["on", "record", "off"], default_value: "record", config_value: null, read: (raw) => { const v = s(isSet(raw) ? raw : "record"); return v === "on" || v === "off" ? v : "record"; }
   }),
   entry({
+    // #798 Layer 2 (src/orb-regime-router.mjs): the follow-up to RFC2c's #818, the owner's choice.
+    key: "ORB_REGIME_ROUTER_MODE", label: "ORB regime router (RFC2c)", group: "plans",
+    description: "The session's regime from the opening range's width in ATR(1H) and the 1H regime: compression_trend (narrower than 1.2 ATR and trending), rotation (wider than 2.0 ATR, or a ranging 1H), defensive (the 1H and 15m both chaotic), else neutral. on turns a market entry into a limit at the same prices in rotation and defensive sessions (Omega rests it at the zone's edge); the 0.5x defensive risk is recorded only. record stores the regime and what on would do; off computes nothing.",
+    values: ["on", "record", "off"], default_value: "record", config_value: null, read: (raw) => { const v = s(isSet(raw) ? raw : "record"); return v === "on" || v === "off" ? v : "record"; }
+  }),
+  entry({
     key: "SCALP_HORIZON_WEIGHTS_MODE", label: "Scalp horizon weights (RFC2c)", group: "agents",
     description: "In scalp mode the Daily room's witness weight never exceeds the 15m room's (the excess is dropped and the quorum renormalises). record stores the capped weights and the quorum they would give, and whether either side's quorum check would change; off computes nothing.",
     values: ["on", "record", "off"], default_value: "record", config_value: null, read: (raw) => { const v = s(isSet(raw) ? raw : "record"); return v === "on" || v === "off" ? v : "record"; }

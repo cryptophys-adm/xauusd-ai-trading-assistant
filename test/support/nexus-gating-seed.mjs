@@ -23,6 +23,7 @@ import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { assess, buildDecisionRecord, decisionKeyFor, DECISION_LATEST_KEY, ensureDecisionSchema, resetDecisionSchemaCacheForTests, modeThresholds } from "../../src/decision-engine.mjs";
 import { executionGatingStamp } from "../../src/execution-gating.mjs";
+import { orbRegimeStamp } from "../../src/orb-regime-router.mjs";
 import { readGatingView } from "../../src/gating-view.mjs";
 import { resetFeatureSwitchMemoForTests } from "../../src/feature-switch-store.mjs";
 import { readSettings, resetOmegaBrokerSchemaForTests } from "../../src/omega-broker.mjs";
@@ -68,6 +69,9 @@ export function decisionOf(zones, entryType) {
   // RFC2c: the execution-gating record runDecisionEngine adds at the switches' default ("record"), Omega's limit_first on.
   const eg = executionGatingStamp(record, { env: DECISION_ENV, strategy: loaded.strategy, inputs: loaded.inputs, assessment, thresholds: modeThresholds(DECISION_ENV.TRADING_MODE), limitFirst: true, entryZone: "edge" });
   if (eg.stamp) record.execution_gating = eg.stamp;
+  // ORB_REGIME_ROUTER_MODE at its default ("record"), as runDecisionEngine stamps it.
+  const orb = orbRegimeStamp(record, { env: DECISION_ENV, inputs: loaded.inputs, atrH1: loaded.strategy.atr_h1, h1Regime: loaded.regime });
+  if (orb.stamp) record.execution_gating = { ...(record.execution_gating ?? {}), orb_regime: orb.stamp };
   return record;
 }
 

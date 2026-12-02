@@ -112,10 +112,10 @@ export function ExecutionGatingAudit({ rows }: { rows: any[] | null | undefined 
       {!list.length ? <Empty>No execution-gating record yet.</Empty> : (
         <div className="table-wrap">
           <table className="tbl">
-            <thead><tr><th>Bar</th><th>Decision</th><th>Stop vs liquidity</th><th>Limit-first discipline</th><th>Scalp weights</th></tr></thead>
+            <thead><tr><th>Bar</th><th>Decision</th><th>Stop vs liquidity</th><th>Limit-first discipline</th><th>Scalp weights</th><th>ORB regime</th></tr></thead>
             <tbody>
               {list.map((r: any, i: number) => {
-                const sl = r.sl_buffer, lf = r.limit_first_discipline, sw = r.scalp_weights;
+                const sl = r.sl_buffer, lf = r.limit_first_discipline, sw = r.scalp_weights, orb = r.orb_regime;
                 return (
                   <tr key={r.decision_key ?? i}>
                     <td className="mono">{when(r.bar_close)}</td>
@@ -123,6 +123,7 @@ export function ExecutionGatingAudit({ rows }: { rows: any[] | null | undefined 
                     <td className="text-[11px] text-slate-300">{!sl ? "—" : sl.applies ? `${sl.mode}: ${sl.applied ? "moved" : "would move"} ${fx(sl.move_atr)} ATR past ${(Array.isArray(sl.pools) ? sl.pools : []).join(", ")}; RRR ${fx(sl.rrr_from)} → ${fx(sl.rrr_to)} (needs ${fx(sl.min_rrr, 1)}: ${sl.reward_passes_after ? "passes" : "fails"})` : `${sl.mode}: clear of every pool`}</td>
                     <td className="text-[11px] text-slate-300">{!lf ? "—" : `${lf.mode}: ${lf.fires ? (lf.mode === "on" ? "made a limit" : "would make a limit") : "no change"} · edge ${fx(lf.edge_away_atr)} ATR away, tested ${yn(lf.tested)}${lf.breakout ? `, breakout ${lf.breakout}` : ""}`}</td>
                     <td className="text-[11px] text-slate-300">{!sw ? "—" : `${sw.mode}: D1 ${fx(sw.d1_weight_from, 3)} → ${fx(sw.d1_weight_to, 3)} (15m ${fx(sw.m15_weight, 3)}); quorum ${sw.changes ? "changes" : "unchanged"}`}</td>
+                    <td className="text-[11px] text-slate-300">{!orb ? "—" : `${orb.mode}: ${orb.regime ?? "—"}${orb.width_atr != null ? ` (range ${fx(orb.width_atr)} ATR)` : ""}${orb.would ? `; ${orb.mode === "on" ? "made a limit" : "would make a limit"}` : ""}`}</td>
                   </tr>
                 );
               })}

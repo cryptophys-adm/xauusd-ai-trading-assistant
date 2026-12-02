@@ -194,6 +194,8 @@ export const NODES: NodeDef[] = [
       { k: "AGENT_VETO_RULE", v: swValue(g, "AGENT_VETO_RULE"), control: { kind: "fs1", key: "AGENT_VETO_RULE" } },
       // RFC2c: a council market entry mid-range, the edge zone away and untested, becomes a limit (on) or is recorded.
       { k: "LIMIT_FIRST_DISCIPLINE_MODE", v: swValue(g, "LIMIT_FIRST_DISCIPLINE_MODE"), where: "fs1_page" },
+      // #798 Layer 2: the session's regime from the opening range's width; on makes market entries limits in rotation and defensive.
+      { k: "ORB_REGIME_ROUTER_MODE", v: swValue(g, "ORB_REGIME_ROUTER_MODE"), where: "fs1_page" },
       { k: "STRATEGY_EXECUTION", v: cfg(g, "STRATEGY_EXECUTION"), where: "config" }
     ] },
   { id: "smc_confirm", stage: "council", title: "5m confirmation", code: "SMC_CONFIRM_MODE", rule: "Rule D1: a decision waits for a 5m BOS or CHoCH in its direction.",

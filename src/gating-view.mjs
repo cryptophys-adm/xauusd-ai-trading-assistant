@@ -47,7 +47,7 @@ export const GATING_VIEW_SCHEMA = "cryptophys.gating-view.v1";
  */
 export const GATING_FS1_CONTROLS = Object.freeze(["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "TP1_KEY_ZONE_MODE", "ROOM_BREAKOUT_WAIVE", "AGENT_VETO_RULE", "COUNCIL_CONF_RETRY", "SMC_CONFIRM_MODE"]);
 // RFC2c: its three switches are shown read only (changed on the Feature switches page).
-export const GATING_FS1_READ_ONLY = Object.freeze(["GRID_ADAPT_MODE", "profit_lock_gate", "limit_first", "SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE"]);
+export const GATING_FS1_READ_ONLY = Object.freeze(["GRID_ADAPT_MODE", "profit_lock_gate", "limit_first", "SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE", "ORB_REGIME_ROUTER_MODE"]);
 export const GATING_FS1_KEYS = Object.freeze([...GATING_FS1_CONTROLS, ...GATING_FS1_READ_ONLY]);
 
 /** The Omega settings the page shows; the first two are the owner's controls here (POST /omega/api/settings). */
@@ -254,6 +254,7 @@ export function executionGatingRow(d) {
   const sl = e.sl_buffer && typeof e.sl_buffer === "object" ? e.sl_buffer : null;
   const lf = e.limit_first_discipline && typeof e.limit_first_discipline === "object" ? e.limit_first_discipline : null;
   const sw = e.scalp_weights && typeof e.scalp_weights === "object" ? e.scalp_weights : null;
+  const orb = e.orb_regime && typeof e.orb_regime === "object" ? e.orb_regime : null;
   const q = (x) => (x && typeof x === "object" ? { long_share: egNum(x.long_share), short_share: egNum(x.short_share), score: egNum(x.score) } : null);
   const p = (x) => (x && typeof x === "object" ? { long: egBool(x.long), short: egBool(x.short) } : null);
   return {
@@ -261,7 +262,8 @@ export function executionGatingRow(d) {
     action: str(d.trade?.action, 20), agent: str(d.trade?.agent, 60),
     sl_buffer: sl ? { mode: str(sl.mode, 10), applies: egBool(sl.applies), pools: words(sl.pools).slice(0, 6), move_atr: egNum(sl.move_atr), move_r: egNum(sl.move_r), rrr_from: egNum(sl.rrr_from), rrr_to: egNum(sl.rrr_to), min_rrr: egNum(sl.min_rrr), reward_passes_after: egBool(sl.reward_passes_after), applied: Boolean(sl.applied) } : null,
     limit_first_discipline: lf ? { mode: str(lf.mode, 10), fires: egBool(lf.fires), edge_away_atr: egNum(lf.edge_away_atr), tested: egBool(lf.tested), breakout: str(lf.breakout, 40), would: str(lf.would, 20), reason: str(lf.reason, 200) } : null,
-    scalp_weights: sw ? { mode: str(sw.mode, 10), adjusted: egBool(sw.adjusted), d1_weight_from: egNum(sw.d1_weight_from), d1_weight_to: egNum(sw.d1_weight_to), m15_weight: egNum(sw.m15_weight), quorum_from: q(sw.quorum_from), quorum_to: q(sw.quorum_to), pass_from: p(sw.pass_from), pass_to: p(sw.pass_to), changes: egBool(sw.changes) } : null
+    scalp_weights: sw ? { mode: str(sw.mode, 10), adjusted: egBool(sw.adjusted), d1_weight_from: egNum(sw.d1_weight_from), d1_weight_to: egNum(sw.d1_weight_to), m15_weight: egNum(sw.m15_weight), quorum_from: q(sw.quorum_from), quorum_to: q(sw.quorum_to), pass_from: p(sw.pass_from), pass_to: p(sw.pass_to), changes: egBool(sw.changes) } : null,
+    orb_regime: orb ? { mode: str(orb.mode, 10), regime: str(orb.regime, 30), width_atr: egNum(orb.width_atr), session: str(orb.session, 20), h1_regime: str(orb.h1_regime, 30), would: str(orb.would, 20), risk_scale_would: egNum(orb.risk_scale_would), why: str(orb.why, 200) } : null
   };
 }
 
