@@ -459,7 +459,8 @@ const SL_CLEARING_ACTIONS = ["owner_modify_position", "intent_reconciled", "posi
  * from a level to none and no Omega intent explains it. Every ticket with such an event in the last 7 days is
  * considered, not only the newest event. A ticket's alert clears only by
  *   - a later event for the same ticket: the owner's modify that sets a stop, a reconciled intent, or the close; or
- *   - a later bridge snapshot that shows that ticket with a stop above 0.
+ *   - a later bridge snapshot that shows that ticket with a stop above 0, or, connected with its position list, no
+ *     longer lists the ticket (the position is gone though no position_closed row came).
  * A fresh snapshot (5 minutes) newer than the clearing event that still shows the ticket open without a stop keeps it
  * open (an owner modify the EA has not applied yet, or refused). Alert only: nothing is closed or modified here.
  * Names the ticket and side, never a price or an account.
@@ -481,9 +482,16 @@ export async function slMissingIssues(env, now = Date.now()) {
   }
   if (!byTicket.size) return [];
   const since = Math.min(...[...byTicket.values()].map((x) => x.last_ms));
-  // The newest clearing event per ticket, after its newest sl_missing.
+  // The newest clearing event per ticket, after its newest sl_missing. Read for the alerted tickets only (in chunks
+  // under D1's 100 bound parameters), so many other intents can never push an older clearing event out of a limit.
   const cleared = new Map();
-  const clearing = await rows(db, `SELECT ms, action, detail FROM omega_events WHERE action IN (${SL_CLEARING_ACTIONS.map(() => "?").join(", ")}) AND ms > ? ORDER BY ms DESC LIMIT 1000`, ...SL_CLEARING_ACTIONS, since);
+  const tickets = [...byTicket.keys()];
+  const clearing = [];
+  for (let i = 0; i < tickets.length; i += 80) {
+    const chunk = tickets.slice(i, i + 80);
+    clearing.push(...await rows(db, `SELECT ms, action, detail FROM omega_events WHERE action IN (${SL_CLEARING_ACTIONS.map(() => "?").join(", ")}) AND ms > ? AND json_extract(detail, '$.ticket') IN (${chunk.map(() => "?").join(", ")})`, ...SL_CLEARING_ACTIONS, since, ...chunk));
+  }
+  clearing.sort((a, b) => Number(b.ms) - Number(a.ms));
   for (const c of clearing) {
     const d = parseD(c.detail), t = ticketOf(d), x = t === null ? null : byTicket.get(t);
     if (!x || !(Number(c.ms) > x.last_ms)) continue;
@@ -494,9 +502,13 @@ export async function slMissingIssues(env, now = Date.now()) {
   try { snap = parseD((await db.prepare("SELECT state FROM omega_bridge WHERE id = 1").first())?.state); } catch { snap = null; }
   const snapMs = Number(snap?.received_ms) || 0;
   const snapPos = new Map((Array.isArray(snap?.positions) ? snap.positions : []).map((p) => [Number(p?.ticket), p]));
+  // A connected snapshot that carries its position list: a ticket missing from it is closed (a close whose
+  // position_closed row never came). A disconnected snapshot, or one without a position list, never clears.
+  const listsPositions = snap?.connected === true && Array.isArray(snap?.positions);
   const out = [];
   for (const x of byTicket.values()) {
     const p = snapPos.get(x.ticket);
+    if (!p && listsPositions && snapMs > x.last_ms) continue; // the position is gone
     const snapSl = p ? Number(p.sl) : NaN;
     if (p && snapMs > x.last_ms && snapSl > 0) continue; // a later snapshot shows the stop back
     const c = cleared.get(x.ticket);

@@ -1631,7 +1631,7 @@ export default function Omega() {
                                   <label className="text-bear">S/L <input inputMode="decimal" className="mono ml-1 w-24 rounded-sm border border-white/15 bg-black/40 px-1.5 py-0.5 text-slate-100" value={editRow!.sl} onChange={(e) => setEditRow({ ...editRow!, sl: e.target.value })} placeholder="none" /></label>
                                   <label className="text-bull">T/P <input inputMode="decimal" className="mono ml-1 w-24 rounded-sm border border-white/15 bg-black/40 px-1.5 py-0.5 text-slate-100" value={editRow!.tp} onChange={(e) => setEditRow({ ...editRow!, tp: e.target.value })} placeholder="none" /></label>
                                   <button type="button" disabled={hitlBusy} onClick={saveModify} className="rounded-sm bg-cyan-500/25 px-2.5 py-1 font-bold text-cyan-100 border border-cyan-400/50 hover:bg-cyan-500/35 disabled:opacity-40">SEND</button>
-                                  <span className="text-slate-500">Empty removes a level. {isOmega || isDelegated ? "Omega keeps managing it and may move the stop again." : ""}</span>
+                                  <span className="text-slate-500">Empty removes the target; an existing stop can only move closer. {isOmega || isDelegated ? "Omega keeps managing it and may move the stop again." : ""}</span>
                                 </div>
                               </td>
                             </tr>

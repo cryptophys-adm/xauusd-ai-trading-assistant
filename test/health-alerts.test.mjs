@@ -566,6 +566,18 @@ test("SL-D2 (#756): sl_missing is a fault per ticket; it clears only on the same
   const pos = (sl) => ({ ticket: 9123, side: "BUY", sl });
   assert.deepEqual(await keys(setup({ events: [miss(tNow - 30 * M, 9123)], snapshot: { received_ms: tNow - M, positions: [pos(2651)] } })), []);
   assert.deepEqual(await keys(setup({ events: [miss(tNow - 30 * M, 9123)], snapshot: { received_ms: tNow - 40 * M, positions: [pos(2651)] } })), ["sl_missing:9123"]);
+  // A connected snapshot newer than the event that no longer lists the ticket: the position is gone (no position_closed row).
+  assert.deepEqual(await keys(setup({ events: [miss(tNow - 30 * M, 9123), miss(tNow - 20 * M, 9124)], snapshot: { connected: true, received_ms: tNow - M, positions: [{ ticket: 9124, side: "BUY", sl: 0 }] } })), ["sl_missing:9124"]);
+  assert.deepEqual(await keys(setup({ events: [miss(tNow - 30 * M, 9123)], snapshot: { connected: true, received_ms: tNow - M, positions: [] } })), [], "a connected terminal with no position left");
+  // Never from a disconnected snapshot, one without a position list, or one older than the event.
+  assert.deepEqual(await keys(setup({ events: [miss(tNow - 30 * M, 9123)], snapshot: { connected: false, received_ms: tNow - M, positions: [] } })), ["sl_missing:9123"], "disconnected");
+  assert.deepEqual(await keys(setup({ events: [miss(tNow - 30 * M, 9123)], snapshot: { connected: true, received_ms: tNow - M } })), ["sl_missing:9123"], "no position list");
+  assert.deepEqual(await keys(setup({ events: [miss(tNow - 30 * M, 9123)], snapshot: { connected: true, received_ms: tNow - 40 * M, positions: [] } })), ["sl_missing:9123"], "older than the event");
+  // The clearing read is scoped to the alerted tickets: 1500 other tickets' events after the close do not hide it.
+  const busy = setup({ events: [miss(tNow - 30 * M, 9123), [tNow - 29 * M, "position_closed", { ticket: 9123 }]] });
+  const ins = busy.DB.raw.prepare("INSERT INTO omega_events (ms, actor, action, detail) VALUES (?, 'bridge', 'intent_reconciled', ?)");
+  for (let i = 0; i < 1500; i += 1) ins.run(tNow - 28 * M + i, JSON.stringify({ id: `x${i}`, ticket: 100000 + i }));
+  assert.deepEqual(await keys(busy), []);
   // An owner modify the terminal has not applied: a fresh snapshot after it still shows no stop, so it stays open.
   const pending = await slMissingIssues(setup({ events: [miss(tNow - 30 * M, 9123), [tNow - 5 * M, "owner_modify_position", { ticket: 9123, to: { sl: 2651 } }]], snapshot: { received_ms: tNow - M, positions: [pos(0)] } }), tNow);
   assert.deepEqual([pending.length, pending[0].detail.cleared_by, pending[0].detail.snapshot_open_without_stop], [1, "owner_modify_position", true]);
