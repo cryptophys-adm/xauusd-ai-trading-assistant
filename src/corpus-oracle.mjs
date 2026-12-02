@@ -217,7 +217,7 @@ export async function earliestHole(db, source, { floorMs = null, now = Date.now(
  * The backfill cursor after a sync stored `batch` (its validated bars) into `source`, `prev` its row before the sync
  * ({ last_minute_ms, backfill_from_ms } or null). Cached on the row. Never throws (null).
  */
-async function backfillCursor(db, source, { prev, batch, now }) {
+async function backfillCursor(db, source, { prev, batch, now, peers = "mt5:%" }) {
   try {
     const prevLast = finite(Number(prev?.last_minute_ms)) && prev?.last_minute_ms != null ? Number(prev.last_minute_ms) : null;
     const cached = prev?.backfill_from_ms != null && finite(Number(prev.backfill_from_ms)) ? Number(prev.backfill_from_ms) : null;
@@ -227,7 +227,7 @@ async function backfillCursor(db, source, { prev, batch, now }) {
     if (cached == null && !isNew && !opened) return null;
     let floorMs = null;
     if (isNew) {
-      const other = await db.prepare("SELECT MAX(last_minute_ms) AS t FROM corpus_sources WHERE source LIKE 'mt5:%' AND source <> ? AND last_minute_ms IS NOT NULL").bind(source).first();
+      const other = await db.prepare("SELECT MAX(last_minute_ms) AS t FROM corpus_sources WHERE source LIKE ? AND source <> ? AND last_minute_ms IS NOT NULL").bind(peers, source).first();
       floorMs = finite(Number(other?.t)) && other?.t != null ? Number(other.t) : null;
       if (floorMs == null) return null;
     }
@@ -635,11 +635,46 @@ async function feedMacroCursors(db, { bridgeId, server }) {
 }
 
 /**
+ * FB4 (b) (the orchestrator 2026-12-01, approved): a macro hole cursor per base, behind a bridge-capability check. After
+ * an outage a feed's macro file holds only its last bars, so the minutes in between never arrive (2026-12-01: the
+ * 00:31-13:10Z hole stayed in every macro base). Like gold's BF1 cursor, each base gets its first missing trading minute
+ * inside the backfill window (gold's pauses are not holes; the same floor, backfillFloor), cached on its source row
+ * (corpus_sources.backfill_from_ms). Answered as `corpus_macro_backfill_from_ms` ({ BASE: ms }, {} when none) only to a
+ * feed bridge at MACRO_BACKFILL_BRIDGE_MIN or later, the first that asks its terminal for older macro bars (spec only,
+ * docs/SSOT.md); an older bridge gets no field and no extra query. Never throws.
+ */
+export const MACRO_BACKFILL_BRIDGE_MIN = "1.9.0";
+export function macroBackfillCapable(bridgeVersion) {
+  const v = typeof bridgeVersion === "string" ? bridgeVersion.trim() : "";
+  if (!/^\d+(\.\d+){0,3}$/.test(v)) return false;
+  const a = v.split(".").map(Number), b = MACRO_BACKFILL_BRIDGE_MIN.split(".").map(Number);
+  for (let i = 0; i < Math.max(a.length, b.length); i += 1) { const x = a[i] || 0, y = b[i] || 0; if (x !== y) return x > y; }
+  return true;
+}
+/** This feed's cached macro holes on its server, an older one recomputed: { BASE: first missing minute }. */
+async function feedMacroHoles(db, { bridgeId, server, now }) {
+  const rows = ((await db.prepare("SELECT s.source, s.backfill_from_ms AS b FROM corpus_sources s JOIN corpus_feeds f ON f.source = s.source WHERE f.bridge_id = ? AND s.source LIKE ? AND s.backfill_from_ms IS NOT NULL")
+    .bind(bridgeId, `mt5macro:${clean(server).toLowerCase()}:%`).all()).results) || [];
+  const out = {};
+  for (const r of rows) {
+    const base = String(r.source).split(":").pop();
+    if (!MACRO_BASES.includes(base) || !finite(Number(r.b))) continue;
+    let hole = Number(r.b);
+    if (hole < backfillFloor(now)) {
+      hole = await earliestHole(db, r.source, { now });
+      await db.prepare("UPDATE corpus_sources SET backfill_from_ms = ? WHERE source = ?").bind(hole, r.source).run();
+    }
+    if (hole != null) out[base] = hole;
+  }
+  return out;
+}
+
+/**
  * Feed sync step: a feed's macro bars (or none) → { mode, cursors, stored?, error? }. `cursors` is null when the feed
  * may not send macro bars (the corpus off, no stored login, its terminal on another server than its login, or on the
  * executor's broker); an object otherwise, empty before the first bar. Never throws.
  */
-export async function ingestFeedCorpusMacro(env, payload, { bridgeId, connection = null, state = null, now = Date.now() } = {}) {
+export async function ingestFeedCorpusMacro(env, payload, { bridgeId, connection = null, state = null, bridgeVersion = null, now = Date.now() } = {}) {
   if (corpusMode(env) === "off") return { mode: "off", cursors: null };
   try {
     const db = env.DB;
@@ -648,9 +683,12 @@ export async function ingestFeedCorpusMacro(env, payload, { bridgeId, connection
     if (!connection || connection.status !== "stored" || !server || !state || clean(state.server) !== server) return { mode: "shadow", cursors: null, ...(payload ? { error: "no_feed_connection" } : {}) };
     const exec = await db.prepare("SELECT server FROM omega_connection WHERE id = 1").first().catch(() => null);
     if (exec?.server && (clean(exec.server) === server || sameBroker(exec.server, server))) return { mode: "shadow", cursors: null, ...(payload ? { error: "feed_on_executor_server" } : {}) };
-    if (!payload) return { mode: "shadow", cursors: await feedMacroCursors(db, { bridgeId, server }) };
+    // FB4 (b): the holes only for a bridge that can ask its terminal for them.
+    const capable = macroBackfillCapable(bridgeVersion);
+    const holes = async () => (capable ? { backfill: await feedMacroHoles(db, { bridgeId, server, now }) } : {});
+    if (!payload) return { mode: "shadow", cursors: await feedMacroCursors(db, { bridgeId, server }), ...(await holes()) };
     const v = validateFeedCorpusMacro(payload, { connection, state, now });
-    if (!v.ok) return { mode: "shadow", error: v.error, cursors: await feedMacroCursors(db, { bridgeId, server }) };
+    if (!v.ok) return { mode: "shadow", error: v.error, cursors: await feedMacroCursors(db, { bridgeId, server }), ...(await holes()) };
     let stored = 0, skipped = 0, deferred = 0;
     for (const s of capMacroSeries(v.series)) {
       deferred += s.deferred;
@@ -658,6 +696,7 @@ export async function ingestFeedCorpusMacro(env, payload, { bridgeId, connection
       if (mark ? mark.bridge_id !== bridgeId : await db.prepare("SELECT 1 AS x FROM corpus_sources WHERE source = ?").bind(s.source).first()) { skipped += 1; continue; }
       // The mark once per source (corpus_sources.updated_ms carries the freshness): one write less per base and minute.
       if (!mark) await db.prepare("INSERT INTO corpus_feeds (source, bridge_id, updated_ms) VALUES (?, ?, ?) ON CONFLICT(source) DO NOTHING").bind(s.source, bridgeId, now).run();
+      const prevRow = capable ? await db.prepare("SELECT last_minute_ms, backfill_from_ms FROM corpus_sources WHERE source = ?").bind(s.source).first().catch(() => null) : null;
       // One D1 batch per series (a batch counts as one query against the per-invocation limit).
       const inserts = s.bars.map((b) => db.prepare("INSERT OR IGNORE INTO corpus_bars (source, minute_ms, o, h, l, c, tick_volume, spread_points, connection_version, received_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .bind(s.source, b.t, b.o, b.h, b.l, b.c, b.v, b.s, v.connection_version, now));
@@ -667,9 +706,11 @@ export async function ingestFeedCorpusMacro(env, payload, { bridgeId, connection
       await db.prepare(`INSERT INTO corpus_sources (source, server, symbol, connection_version, last_minute_ms, stored, refused, last_error, updated_ms) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)
         ON CONFLICT(source) DO UPDATE SET symbol = excluded.symbol, connection_version = excluded.connection_version, last_minute_ms = excluded.last_minute_ms, stored = stored + excluded.stored, refused = refused + excluded.refused, last_error = NULL, updated_ms = excluded.updated_ms`)
         .bind(s.source, v.server, s.symbol || s.base, v.connection_version, last?.t ?? null, n, s.refused, now).run();
+      // FB4 (b): a batch that opens a hole (or a new source, against the same base's other sources) caches its cursor.
+      if (capable) await backfillCursor(db, s.source, { prev: prevRow, batch: s.bars, now, peers: `mt5macro:%:${s.base}` });
       stored += n;
     }
-    return { mode: "shadow", stored, deferred, skipped_series: skipped + v.refused_series, cursors: await feedMacroCursors(db, { bridgeId, server }) };
+    return { mode: "shadow", stored, deferred, skipped_series: skipped + v.refused_series, cursors: await feedMacroCursors(db, { bridgeId, server }), ...(await holes()) };
   } catch (error) {
     return { mode: "shadow", error: String(error?.message ?? error).slice(0, 120), cursors: null };
   }

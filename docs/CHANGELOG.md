@@ -5,6 +5,11 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-02
+- feat(feed): FB4 (b), a macro hole cursor per base, behind a bridge-capability check (the orchestrator 2026-12-01, approved).
+  - `feedSync` answers `corpus_macro_backfill_from_ms` (`{ BASE: first missing trading minute }`, `{}` when none) only to a feed bridge at `MACRO_BACKFILL_BRIDGE_MIN` (1.9.0) or later; the bridges in service (1.8.5) get no field and no extra query.
+  - Per base, the BF1 logic (`backfillCursor`, now with the peers to measure a new source against, `earliestHole`, `backfillFloor`): a batch that opens a hole caches it on the source row, a cached value older than the floor is recomputed, a filled hole clears it.
+  - The bridge and OmegaFeed side is a spec in SSOT (bridge 1.9.0 writes `macro_backfill.json`; OmegaFeed exports from it oldest first); nothing is built or installed there.
+  - No cron or trading behaviour change; ENGINE hashes unchanged. Test FM-8.
 - fix(macro): thin-bar guard, a change or correlation that reads a gap or a thin bar is refused, not taken at face value (the orchestrator 2026-12-01 after the feed outage of 00:31-13:10Z; per-value design approved 2026-12-02).
   - New `src/bar-quality.mjs`: `bucketQuality` (coverage of the bucket's trading minutes, the first minute's lateness; gold's pauses left out), `gapBetween`, `withGaps`, `stepFlaw`, `barMsOfKey`.
   - Writer: the pull adapter's `rebuildFromBroker` marks a bar built from under 80% of its trading minutes, or starting over 5 minutes late, `partial: true` with its `coverage` (`withQuality`); a whole bar is unchanged.
