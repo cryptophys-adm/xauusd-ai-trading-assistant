@@ -181,8 +181,6 @@ export function premiumDiscount(b, opts = SMC_DEFAULTS) {
   const location = pct > 0.5 + half ? "premium" : pct < 0.5 - half ? "discount" : "equilibrium";
   return {
     swing_high: hi, swing_low: lo, range, mid,
-    // The bar the swing range starts on (its older pivot), for the view's bands (owner 2026-12-02: drawn from there).
-    start_idx: Math.min(H.i, L.i),
     premium_extreme: [hi - opts.pedBand * range, hi], premium: [mid + half * range, hi],
     equilibrium: [mid - half * range, mid + half * range],
     discount: [lo, mid - half * range], discount_extreme: [lo, lo + opts.pedBand * range],

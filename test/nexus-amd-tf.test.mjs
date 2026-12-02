@@ -191,7 +191,7 @@ test("AMDTFUI-8 house rules: no hex colour, no palette green/red, no issue-hash 
   assert.deepEqual(readers.sort(), ["pages/Amd.tsx", "pages/Structure.tsx"]);
 });
 
-test("AMDTFUI-9 P/E/D on every chart, 5m included: three labelled bands from the server's edges, from the swing range's first bar; the chip on by default; 15m stays the default tab", { skip: NO_UI_DEPS }, async () => {
+test("AMDTFUI-9 P/E/D on every chart, 5m included: three labelled display bands from the server (high, mid, low, each ±5% of the range), from the swing range's first bar; the chip on by default; 15m stays the default tab", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
   const smc = fx("nexus-smc", "smc-record.json");
   assert.ok(u.ALL_LAYERS.includes("ped"), "the P/E/D chip is on by default");
@@ -202,10 +202,12 @@ test("AMDTFUI-9 P/E/D on every chart, 5m included: three labelled bands from the
     const ped = u.buildSmcOverlays(ch, ["ped"], bars).zones;
     assert.deepEqual(ped.map((z) => [z.label, z.low, z.high, z.from, z.alpha]), [
       ["Premium", r.premium_band[0], r.premium_band[1], r.start_time, u.PED_ALPHA],
-      ["Equilibrium", r.equilibrium[0], r.equilibrium[1], r.start_time, u.PED_ALPHA],
+      ["Equilibrium", r.eq_band[0], r.eq_band[1], r.start_time, u.PED_ALPHA],
       ["Discount", r.discount_band[0], r.discount_band[1], r.start_time, u.PED_ALPHA]
     ], `${tf}: the server's numbers, not recomputed`);
     assert.deepEqual(ped.map((z) => z.color), [u.T.bearFill, u.T.neutralFill, u.T.bullFill]);
+    for (const z of ped) assert.ok(Math.abs((z.high - z.low) - 0.1 * (r.swing_high - r.swing_low)) < 0.02, `${tf} ${z.label}: 10% of the range wide`);
+    assert.ok(ped[0].low < r.swing_high && ped[0].high > r.swing_high && ped[2].low < r.swing_low && ped[2].high > r.swing_low, "around the high and the low");
     assert.ok(ped.every((z) => !z.outline), "filled, semi-transparent bands");
     assert.ok(u.PED_ALPHA > 0.09 && u.PED_ALPHA <= 0.25, "quiet, but visible");
     // On by default: the default layers draw them too, and the facts keep "premium · 66%".
@@ -216,7 +218,7 @@ test("AMDTFUI-9 P/E/D on every chart, 5m included: three labelled bands from the
   }
   // An older answer (no bands): the halves as before, faint, over the whole chart.
   const ch = smc.charts["15"];
-  const { premium_band, discount_band, start_time, ...old } = ch.range;
+  const { premium_band, eq_band, discount_band, start_time, ...old } = ch.range;
   const bars = ch.ohlcv.map((b) => ({ time: b.time, open: b.open, high: b.high, low: b.low, close: b.close }));
   assert.deepEqual(u.buildSmcOverlays({ ...ch, range: old }, ["ped"], bars).zones.map((z) => [z.low, z.high, z.from]), [[old.premium[0], old.premium[1], undefined], [old.equilibrium[0], old.equilibrium[1], undefined], [old.discount[0], old.discount[1], undefined]]);
   // The default tab stays 15m though 5m comes first; 5m opens when it is the only chart with structure.

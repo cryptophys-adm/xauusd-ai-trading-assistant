@@ -2,8 +2,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { SMC_STRUCTURE_VIEW_SCHEMA, SMC_CHARTS, readSmcStructureView, smcChart } from "../src/smc-structure-view.mjs";
-import { smcBars, obVolume, premiumDiscount, SMC_VIEW_BARS } from "../src/smc-structure.mjs";
+import { PED_DISPLAY_HALF, SMC_STRUCTURE_VIEW_SCHEMA, SMC_CHARTS, pedDisplayBands, rangeStartIdx, readSmcStructureView, smcChart } from "../src/smc-structure-view.mjs";
+import { SMC_DEFAULTS, knownPivots, smcBars, obVolume, premiumDiscount, SMC_VIEW_BARS } from "../src/smc-structure.mjs";
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const NOW = Date.UTC(2026, 11, 2, 4, 0, 0), BASE = 2600;
@@ -156,7 +156,8 @@ test("SV-8. 5m (owner 2026-12-02): the feed's 5m series, first in tab order; clo
   assert.deepEqual(smcChart(closed, m5, { now: NOW }), base);
 });
 
-test("SV-9. P/E/D bands (owner 2026-12-02): premiumDiscount's own edges and the swing range's first bar, on every chart", async () => {
+test("SV-9. P/E/D display bands (owner 2026-12-02): from premiumDiscount's own high, mid and low, each 10% of the range wide, from the swing range's first bar", async () => {
+  assert.equal(PED_DISPLAY_HALF, 0.05);
   const series = {};
   for (const c of SMC_CHARTS) series[`market-data:v2:series:OANDA:XAUUSD|${c.interval}`] = walk(220, c.interval_s, NOW - c.interval_s * 1000, 11);
   const v = await readSmcStructureView({ SMC_STRUCTURE_MODE: "record", SIGNAL_CACHE: kvWith(series) }, { now: NOW });
@@ -166,11 +167,34 @@ test("SV-9. P/E/D bands (owner 2026-12-02): premiumDiscount's own edges and the 
     const pd = premiumDiscount(b);
     const r = v.charts[c.tf].range;
     assert.ok(pd && r, c.label);
-    assert.deepEqual(r.premium_band, pd.premium_extreme.map(r2));
-    assert.deepEqual(r.discount_band, pd.discount_extreme.map(r2));
-    assert.deepEqual(r.equilibrium, pd.equilibrium.map(r2));
-    assert.ok(Number.isInteger(pd.start_idx) && pd.start_idx >= 0 && pd.start_idx < b.length);
-    assert.equal(r.start_time, v.charts[c.tf].ohlcv[pd.start_idx].time, "the band starts on the swing range's first bar");
-    assert.ok(r.premium_band[1] === r.swing_high && r.discount_band[0] === r.swing_low);
+    const w = 0.05 * (pd.swing_high - pd.swing_low);
+    const want = { premium_band: [pd.swing_high - w, pd.swing_high + w], eq_band: [pd.mid - w, pd.mid + w], discount_band: [pd.swing_low - w, pd.swing_low + w] };
+    assert.deepEqual(pedDisplayBands(pd), want, `${c.label}: from premiumDiscount's high, mid and low`);
+    for (const k of ["premium_band", "eq_band", "discount_band"]) {
+      assert.deepEqual(r[k], want[k].map(r2), `${c.label} ${k}`);
+      assert.ok(Math.abs((want[k][1] - want[k][0]) - 0.1 * pd.range) < 1e-9, `${c.label} ${k}: exactly 10% of the range wide`);
+    }
+    // premiumDiscount's own zones and location are served as they are (the fact reads its location).
+    assert.deepEqual([r.location, r.pct_in_range, r.equilibrium, r.premium, r.discount], [pd.location, pd.pct_in_range, pd.equilibrium.map(r2), pd.premium.map(r2), pd.discount.map(r2)]);
+    // The bands start on the swing range's first bar: the older of the last known swing high and low, as premiumDiscount finds them.
+    const piv = knownPivots(b, b.length - 1, SMC_DEFAULTS.swingK);
+    const start = Math.min(piv.filter((p) => p.t === "H").at(-1).i, piv.filter((p) => p.t === "L").at(-1).i);
+    assert.equal(rangeStartIdx(b), start);
+    assert.equal(r.start_time, v.charts[c.tf].ohlcv[start].time);
+  }
+  assert.equal(pedDisplayBands(null), null);
+  assert.equal(pedDisplayBands({ swing_high: 1, swing_low: 1, mid: 1 }), null);
+  assert.equal(rangeStartIdx([]), null);
+});
+
+test("SV-10. premiumDiscount() is main's: its output on the seed's five charts is byte-equal to main 16d7e8d's (premium-discount-main.json)", async () => {
+  const { smcSeries, NOW: SEED_NOW } = await import("./support/nexus-smc-seed.mjs");
+  const main = JSON.parse(read("test/fixtures/nexus-smc/premium-discount-main.json"));
+  const series = smcSeries();
+  assert.deepEqual(Object.keys(main), Object.keys(series));
+  for (const [k, candles] of Object.entries(series)) {
+    const pd = premiumDiscount(smcBars(candles, { now: SEED_NOW, maxBars: SMC_VIEW_BARS }));
+    assert.equal(JSON.stringify(pd), JSON.stringify(main[k]), k);
+    assert.ok(!("start_idx" in pd) && !("eq_band" in pd), "no field added to premiumDiscount");
   }
 });

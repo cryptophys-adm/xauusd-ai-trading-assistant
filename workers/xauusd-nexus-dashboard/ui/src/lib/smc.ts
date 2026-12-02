@@ -86,21 +86,28 @@ export function buildSmcOverlays(ch: any, layers: readonly SmcLayer[], bars: Int
   const t = (x: unknown): Time | null => (num(x) ? (x as Time) : null);
 
   if (on.has("ped")) {
-    // Owner 2026-12-02 ("belum muncul premium & discount"): three labelled bands, the server's premiumDiscount edges
-    // (premium_band, equilibrium, discount_band: the top, middle and bottom 5% of the swing range), from the swing range's
-    // first bar to the last bar, semi-transparent under the candles (the zones primitive draws below the series). An
-    // older answer without the bands draws its premium and discount halves, as before; nothing is recomputed here.
+    // Owner 2026-12-02 ("belum muncul premium & discount"): three labelled display bands from the server
+    // (src/smc-structure-view.mjs pedDisplayBands: the swing high, the mid and the swing low, each +/- 5% of the range),
+    // from the swing range's first bar to the last bar, semi-transparent under the candles (the zones primitive draws
+    // below the series). An older answer without them draws its premium and discount halves, as before; nothing is
+    // recomputed here.
     const r = obj(ch.range);
     const from = t(r?.start_time);
-    const band = (b: unknown, color: string, label: string, alpha: number) => {
+    const band = (b: unknown, color: string, label: string, alpha: number, start: Time | null) => {
       const v = arr(b);
-      if (num(v[0]) && num(v[1]) && v[1] > v[0]) { zones.push({ low: v[0], high: v[1], color, alpha, label, text: color, ...(from ? { from } : {}) }); fit.push(v[0], v[1]); }
+      if (num(v[0]) && num(v[1]) && v[1] > v[0]) { zones.push({ low: v[0], high: v[1], color, alpha, label, text: color, ...(start ? { from: start } : {}) }); fit.push(v[0], v[1]); }
     };
     if (r) {
-      const banded = arr(r.premium_band).length === 2 && arr(r.discount_band).length === 2;
-      band(banded ? r.premium_band : r.premium, T.bearFill, "Premium", banded ? PED_ALPHA : 0.05);
-      band(r.equilibrium, T.neutralFill, "Equilibrium", banded ? PED_ALPHA : 0.09);
-      band(banded ? r.discount_band : r.discount, T.bullFill, "Discount", banded ? PED_ALPHA : 0.05);
+      const banded = arr(r.premium_band).length === 2 && arr(r.eq_band).length === 2 && arr(r.discount_band).length === 2;
+      if (banded) {
+        band(r.premium_band, T.bearFill, "Premium", PED_ALPHA, from);
+        band(r.eq_band, T.neutralFill, "Equilibrium", PED_ALPHA, from);
+        band(r.discount_band, T.bullFill, "Discount", PED_ALPHA, from);
+      } else {
+        band(r.premium, T.bearFill, "Premium", 0.05, null);
+        band(r.equilibrium, T.neutralFill, "Equilibrium", 0.09, null);
+        band(r.discount, T.bullFill, "Discount", 0.05, null);
+      }
     }
   }
   if (on.has("ob")) {

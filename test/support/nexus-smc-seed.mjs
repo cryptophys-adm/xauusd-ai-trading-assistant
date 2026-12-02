@@ -7,6 +7,10 @@
 //   smc-empty.json       record mode, every chart without bars (an empty chart);
 //   smc-off.json         SMC_STRUCTURE_MODE off (no KV read);
 //   smc-intel-off.json, smc-error.json  src/index.ts' 404 (INTEL_VIEWS off) and 500 (the view threw) bodies.
+//   premium-discount-main.json  premiumDiscount() (src/smc-structure.mjs) of main 16d7e8d over each chart's closed
+//                        bars (smcBars, 160), written once from main's own module (`git show 16d7e8d:src/smc-structure.mjs`
+//                        into a temp folder, with its chart-patterns.mjs): the page's display bands live in the view, and
+//                        test/smc-structure-view.test.mjs SV-10 checks premiumDiscount's output stays byte-equal to it.
 // test/nexus-structure-page.test.mjs checks each file against this seed, byte for byte. After a change to the view,
 // regenerate them: node test/support/nexus-smc-seed.mjs --write
 import { writeFileSync } from "node:fs";
@@ -39,15 +43,20 @@ function kvOf(series) {
 const key = (c) => `market-data:v2:series:OANDA:XAUUSD|${c.interval}`;
 const wrap = (view) => JSON.parse(JSON.stringify({ status: "ok", ...view }));
 
-export async function seedSmc() {
+/** The seed's synthetic feed series by KV key (also the input of premium-discount-main.json, below). */
+export function smcSeries() {
   const [m5, m15, h1, h4, d1] = SMC_CHARTS;
-  const series = {
+  return {
     [key(m5)]: walk(200, m5.interval_s, 53, () => "mt5"),
     [key(m15)]: walk(200, m15.interval_s, 11, () => "mt5"),
     [key(h1)]: walk(200, h1.interval_s, 23, () => "mt5"),
     [key(h4)]: walk(200, h4.interval_s, 37, (i) => (i < 120 ? "tradingview" : "mt5")),
     [key(d1)]: walk(200, d1.interval_s, 41, () => "none")
   };
+}
+
+export async function seedSmc() {
+  const series = smcSeries();
   const record = wrap(await readSmcStructureView({ SMC_STRUCTURE_MODE: "record", SIGNAL_CACHE: kvOf(series) }, { now: NOW }));
   const empty = wrap(await readSmcStructureView({ SMC_STRUCTURE_MODE: "record", SIGNAL_CACHE: kvOf({}) }, { now: NOW }));
   const off = wrap(await readSmcStructureView({ SIGNAL_CACHE: kvOf(series) }, { now: NOW }));
