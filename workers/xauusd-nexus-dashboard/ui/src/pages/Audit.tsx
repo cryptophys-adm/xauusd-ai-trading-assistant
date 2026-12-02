@@ -4,6 +4,7 @@ import { Badge, Empty, Panel, PollError, Skeleton, phaseOf } from "../components
 import { get } from "../lib/api";
 import { usePoll } from "../lib/usePoll";
 import { stanceColor } from "../components/Stance";
+import SmcZoneAheadPanel from "../components/SmcZoneAhead";
 import { AMD_METRIC_ROWS, RFC1_CELL_C_REFERENCE, rText, switchesOf, type SwitchRow } from "../lib/featureSwitches";
 import HarmonicPrzPanel from "../components/HarmonicPrz";
 
@@ -217,6 +218,8 @@ export default function Audit() {
       <HarmonicPrzPanel />
       {phase === "error" ? <Panel><PollError poll={poll} /></Panel> : phase === "loading" ? <Panel><Skeleton rows={6} /></Panel>
         : !cards.length ? <Panel><Empty>No decisions yet.</Empty></Panel> : cards.map((c) => <Card key={c.card_id} c={c} />)}
+      {/* PR-RFC2b-SMC: the SMC order-block zone_ahead record (components/SmcZoneAhead.tsx; the Gating payload, no price). */}
+      <SmcZoneAheadPanel />
       <AmdGuardAudit />
       <ExecutionGatingPanel />
       <ComplianceTable />
