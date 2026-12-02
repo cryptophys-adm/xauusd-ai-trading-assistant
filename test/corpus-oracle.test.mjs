@@ -181,6 +181,14 @@ test("stage 2: the macro symbols' bars and the MQL5 calendar, only from Omega's 
   await ingestMt5Calendar(env, { ...cal, written_ms: NOW + 2000, events: [{ ...cal.events[0], actual: 120 }] }, { executor: EXECUTOR, now: NOW + 2000 });
   assert.equal(await receivedOf(), NOW + 2000, "a revised value is written");
   assert.equal((await readMt5Calendar(env, { fromMs: Date.parse("2026-11-06T00:00:00Z"), toMs: Date.parse("2026-11-06T23:59:59Z") }))[0].actual, 120);
+  // MF-6: the ingest status row: every payload taken moves last_ok_ms (an unchanged calendar too), a refusal keeps it and
+  // records its code only.
+  const { readMt5CalendarStatus } = await import("../src/corpus-oracle.mjs");
+  assert.deepEqual(await readMt5CalendarStatus(env), { last_payload_ms: NOW + 2000, last_ok_ms: NOW + 2000, last_error: null, last_events: 1, written_ms: NOW + 2000 });
+  await ingestMt5Calendar(env, { ...cal, written_ms: NOW + 3000 }, { executor: EXECUTOR, now: NOW + 3000 });
+  assert.equal((await readMt5CalendarStatus(env)).last_ok_ms, NOW + 3000, "unchanged values: no row written, the status still moves");
+  await ingestMt5Calendar(env, { ...cal, server: "Other-Live", written_ms: NOW + 4000 }, { executor: EXECUTOR, now: NOW + 4000 });
+  assert.deepEqual(await readMt5CalendarStatus(env), { last_payload_ms: NOW + 4000, last_ok_ms: NOW + 3000, last_error: "broker_mismatch", last_events: 1, written_ms: NOW + 3000 });
 });
 
 test("phase 2: the broker shadow lane's agreement per 15m bar and engine, summarised on the corpus status; never a price", async () => {

@@ -635,7 +635,10 @@ export async function handle(request, env, { fetchImpl = fetch, now } = {}) {
       const levels = [level(r.body.sl), level(r.body.tp), level(r.body.price)];
       if (levels.some((v) => v !== null && !(Number.isFinite(v) && v >= 0))) return json({ error: "sl, tp and price must be prices (or empty)" }, 400);
       if (typeof env.OMEGA.ownerModify !== "function") return json({ error: "modify_unavailable" }, 503);
-      return rpc(() => env.OMEGA.ownerModify({ target: r.body.target === "order" ? "order" : "position", ticket, sl: levels[0], tp: levels[1], price: levels[2], actor: identity.subject }), "modify_failed");
+      // SL-D1 (#756): a body without `sl` is a target-only edit and keeps the position's stop; the key is left out so the
+      // AI Worker can tell it from an emptied S/L (null), which it refuses on a position that has a stop.
+      const slGiven = Object.prototype.hasOwnProperty.call(r.body ?? {}, "sl");
+      return rpc(() => env.OMEGA.ownerModify({ target: r.body.target === "order" ? "order" : "position", ticket, ...(slGiven ? { sl: levels[0] } : {}), tp: levels[1], price: levels[2], actor: identity.subject }), "modify_failed");
     }
     if (route === "POST /api/position/close") {
       const r = await personJson(request, url, identity, 2048);

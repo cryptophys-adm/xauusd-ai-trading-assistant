@@ -328,7 +328,7 @@ test("TX-fix1: calendar_value_missing reads the event's own series: Core PCE's v
 
 test("TX-fix1: each served alert carries its severity: fault for a stopped room, a fail-closed Omega, an unverified symbol or stopped market data, late otherwise", async () => {
   const { alertSeverity, FAULT_ALERT_KINDS } = await import("../src/health-alerts.mjs");
-  assert.deepEqual([...FAULT_ALERT_KINDS].sort(), ["calendar_stale", "feed_bridge_disconnected", "limit_fail_closed", "macro_feed_stale", "market_data_stale", "omega_symbol", "war_room_stale"]);
+  assert.deepEqual([...FAULT_ALERT_KINDS].sort(), ["calendar_stale", "feed_bridge_disconnected", "limit_fail_closed", "macro_feed_stale", "market_data_stale", "omega_symbol", "sl_missing", "war_room_stale"]);
   assert.equal(alertSeverity("market_data_stale"), "fault");
   assert.equal(alertSeverity("limit_fail_closed"), "fault");
   for (const k of ["usdt_series_stale", "calendar_value_missing", "calendar_value_mismatch", "market_data_fallback", "dxy_anchor_stale", "anything_new", null]) assert.equal(alertSeverity(k), "late", String(k));
@@ -526,4 +526,127 @@ test("FB3: feed_bridge_disconnected carries the feed's last ingest refusal (code
   bare.DB.raw.exec("DROP TABLE omega_feed_refusals");
   assert.equal((await first(bare)).detail.last_refusal, null);
   for (const a of [mism, never, tried]) assert.doesNotMatch(a.subject + JSON.stringify(a.detail), /feed-server|authorization failed/, "no server name and no terminal error text");
+});
+
+test("MF-4: calendar_stale says when the gate reads the broker's MQL5 calendar meanwhile, and gate_source none when MQL5 is stale", async () => {
+  const { calendarIssues } = await import("../src/health-alerts.mjs");
+  const { CALENDAR_KEY } = await import("../src/econ-calendar.mjs");
+  const now = Date.parse("2026-12-07T09:00:00Z");
+  const cache = { [CALENDAR_KEY]: JSON.stringify({ fetched_at: "2026-12-05T20:00:00.000Z", events: [{ title: "x", currency: "USD", impact: "High", time: "2026-11-27T13:30:00.000Z" }] }) };
+  const withMt5 = (lastOkMs) => {
+    const e = env({ SIGNAL_CACHE: kv(cache) });
+    e.DB.raw.exec("CREATE TABLE IF NOT EXISTS mt5_calendar (value_id TEXT PRIMARY KEY, title TEXT NOT NULL, time TEXT NOT NULL, currency TEXT NOT NULL, importance INTEGER, actual REAL, forecast REAL, previous REAL, unit TEXT, received_ms INTEGER NOT NULL)");
+    e.DB.raw.prepare("INSERT INTO mt5_calendar VALUES ('1', 'CPI m/m', '2026-12-08T13:30:00.000Z', 'USD', 3, NULL, 0.3, 0.2, '1', ?)").run(lastOkMs);
+    e.DB.raw.exec("CREATE TABLE IF NOT EXISTS mt5_calendar_status (id INTEGER PRIMARY KEY, last_payload_ms INTEGER, last_ok_ms INTEGER, last_error TEXT, last_events INTEGER, written_ms INTEGER)");
+    e.DB.raw.prepare("INSERT INTO mt5_calendar_status VALUES (1, ?, ?, NULL, 40, ?)").run(lastOkMs, lastOkMs, lastOkMs);
+    return e;
+  };
+  const [none] = await calendarIssues(env({ SIGNAL_CACHE: kv(cache) }), now);
+  assert.equal(none.detail.gate_source, "none");
+  assert.match(none.subject, /The event-risk gate, the Calendar Agent, the macro room and the official release checks read last week's events\.$/);
+  const [stale] = await calendarIssues(withMt5(now - 36 * 3_600_000), now);
+  assert.equal(stale.detail.gate_source, "none", "36 hours old: not a silent MQL5 cover");
+  const [fb] = await calendarIssues(withMt5(now - 5 * 60_000), now);
+  assert.equal(fb.kind, "calendar_stale");
+  assert.equal(fb.detail.gate_source, "mt5");
+  assert.match(fb.subject, /The event-risk gate and the council read the broker's MQL5 calendar meanwhile \(importance 3 as High\), which covers only through 2026-12-09 08:55 UTC; beyond that no source covers this week\./);
+  assert.equal(fb.detail.mt5_covered_until, "2026-12-09T08:55:00.000Z", "two days after its last payload, never the whole week");
+});
+
+test("MF-5: mt5_calendar_stale (late) when the MQL5 calendar is not taken for over an hour of trading time: refused (code) or not arriving", async () => {
+  const { mt5CalendarIssue, alertSeverity, MT5_CALENDAR_STALE_MS } = await import("../src/health-alerts.mjs");
+  assert.equal(MT5_CALENDAR_STALE_MS, 30 * 60_000);
+  const now = Date.parse("2026-12-02T03:00:00Z"); // Wednesday, gold trades
+  const H = 3_600_000;
+  const at = (row) => {
+    const e = env({ SIGNAL_CACHE: kv({}) });
+    if (row) {
+      e.DB.raw.exec("CREATE TABLE IF NOT EXISTS mt5_calendar_status (id INTEGER PRIMARY KEY, last_payload_ms INTEGER, last_ok_ms INTEGER, last_error TEXT, last_events INTEGER, written_ms INTEGER)");
+      e.DB.raw.prepare("INSERT INTO mt5_calendar_status VALUES (1, ?, ?, ?, ?, NULL)").run(row.payload ?? null, row.ok ?? null, row.error ?? null, row.events ?? null);
+    }
+    return mt5CalendarIssue(e, now);
+  };
+  assert.equal(await at(null), null, "never arrived here: quiet");
+  assert.equal(await at({ ok: now - 25 * 60_000, payload: now - 25 * 60_000, events: 40 }), null, "25 minutes: quiet");
+  assert.equal((await at({ ok: now - 35 * 60_000, payload: now - 35 * 60_000, events: 40 })).kind, "mt5_calendar_stale", "35 minutes of trading time");
+  const gone = await at({ ok: now - 36 * H, payload: now - 36 * H, events: 40 });
+  assert.equal(gone.kind, "mt5_calendar_stale");
+  assert.equal(alertSeverity(gone.kind), "late");
+  assert.match(gone.subject, /last taken 2026-11-30 15:00 UTC; nothing has arrived from the bridge since/);
+  const refused = await at({ ok: now - 3 * H, payload: now - 60_000, error: "broker_mismatch" });
+  assert.match(refused.subject, /the bridge still sends it and it is refused \(broker_mismatch\)/);
+  assert.equal(refused.detail.refusal, "broker_mismatch");
+  const never = await at({ ok: null, payload: now - 2 * H, error: "no_active_user" });
+  assert.match(never.subject, /last taken never; the bridge still sends it and it is refused \(no_active_user\)/);
+  // Only the status row counts: mt5_calendar's received_ms moves only on a changed value (an old row is not a stop).
+  const e = env({ SIGNAL_CACHE: kv({}) });
+  e.DB.raw.exec("CREATE TABLE IF NOT EXISTS mt5_calendar (value_id TEXT PRIMARY KEY, title TEXT NOT NULL, time TEXT NOT NULL, currency TEXT NOT NULL, importance INTEGER, actual REAL, forecast REAL, previous REAL, unit TEXT, received_ms INTEGER NOT NULL)");
+  e.DB.raw.prepare("INSERT INTO mt5_calendar VALUES ('1', 'CPI m/m', '2026-12-03T15:00:00.000Z', 'USD', 3, NULL, NULL, NULL, '1', ?)").run(Date.parse("2026-12-01T15:03:00Z"));
+  assert.equal(await mt5CalendarIssue(e, now), null, "rows without a status row: quiet");
+  // A Saturday: quiet.
+  e.DB.raw.exec("CREATE TABLE IF NOT EXISTS mt5_calendar_status (id INTEGER PRIMARY KEY, last_payload_ms INTEGER, last_ok_ms INTEGER, last_error TEXT, last_events INTEGER, written_ms INTEGER)");
+  e.DB.raw.prepare("INSERT INTO mt5_calendar_status VALUES (1, ?, ?, NULL, 40, NULL)").run(Date.parse("2026-12-04T20:00:00Z"), Date.parse("2026-12-04T20:00:00Z"));
+  assert.equal(await mt5CalendarIssue(e, Date.parse("2026-12-05T12:00:00Z")), null);
+  for (const a of [gone, refused, never]) assert.doesNotMatch(a.subject + JSON.stringify(a.detail), /server|login|account/i);
+});
+
+test("SL-D2 (#756): sl_missing is a fault per ticket; it clears only on the same ticket's event or a snapshot with its stop", async () => {
+  const { alertSeverity, slMissingIssues, SL_MISSING_LOOKBACK_MS } = await import("../src/health-alerts.mjs");
+  const tNow = Date.parse("2026-12-01T15:00:00Z"), M = 60_000;
+  const setup = ({ events = [], snapshot = null } = {}) => {
+    const e = env({ SIGNAL_CACHE: kv({}) });
+    e.DB.raw.exec("CREATE TABLE IF NOT EXISTS omega_events (id INTEGER PRIMARY KEY AUTOINCREMENT, ms INTEGER, actor TEXT, action TEXT, detail TEXT)");
+    e.DB.raw.exec("CREATE TABLE IF NOT EXISTS omega_bridge (id INTEGER PRIMARY KEY, state TEXT)");
+    for (const [ms, action, detail] of events) e.DB.raw.prepare("INSERT INTO omega_events (ms, actor, action, detail) VALUES (?, 'bridge', ?, ?)").run(ms, action, JSON.stringify(detail));
+    if (snapshot) e.DB.raw.prepare("INSERT INTO omega_bridge (id, state) VALUES (1, ?)").run(JSON.stringify(snapshot));
+    return e;
+  };
+  const miss = (ms, ticket, side = "BUY") => [ms, "sl_missing", { ticket, side, prev_sl: 2650.5, cur_sl: 0, external: true }];
+  const keys = async (e) => (await slMissingIssues(e, tNow)).map((a) => a.key);
+
+  // Two tickets, the older one is not hidden behind the newer one; one alert each, fault, no price.
+  const two = setup({ events: [miss(tNow - 30 * M, 9123), miss(tNow - 20 * M, 9124, "SELL"), miss(tNow - 10 * M, 9123)] });
+  const both = await slMissingIssues(two, tNow);
+  assert.deepEqual(both.map((a) => a.key), ["sl_missing:9123", "sl_missing:9124"]);
+  assert.equal(alertSeverity("sl_missing"), "fault");
+  assert.deepEqual([both[0].detail.count, both[0].detail.side, both[1].detail.side], [2, "BUY", "SELL"]);
+  assert.match(both[0].subject, /#9123 \(BUY\) has no stop loss.*10 minutes ago.*does not close it/);
+  for (const a of both) assert.doesNotMatch(a.subject + JSON.stringify(a.detail), /2650/, "no price");
+  assert.ok((await detectHealthIssues(two, tNow)).some((a) => a.key === "sl_missing:9124"), "wired into the sweep");
+
+  // Another ticket's close, an event before the sl_missing, or a target-only owner modify clear nothing.
+  assert.deepEqual(await keys(setup({ events: [
+    [tNow - 40 * M, "position_closed", { ticket: 9123 }], miss(tNow - 30 * M, 9123),
+    [tNow - 20 * M, "position_closed", { ticket: 777 }],
+    [tNow - 15 * M, "owner_modify_position", { ticket: 9123, from: { sl: null, tp: 1 }, to: { sl: null, tp: 2 } }]
+  ] })), ["sl_missing:9123"]);
+  // The same ticket's later close, reconcile or owner modify setting a stop clears it.
+  for (const ev of [[tNow - 5 * M, "position_closed", { ticket: 9123 }], [tNow - 5 * M, "intent_reconciled", { id: "manual:mp:9123:x", ticket: 9123 }], [tNow - 5 * M, "owner_modify_position", { ticket: 9123, to: { sl: 2651, tp: null } }]]) {
+    assert.deepEqual(await keys(setup({ events: [miss(tNow - 30 * M, 9123), ev] })), [], ev[1]);
+  }
+  // A later snapshot with that ticket's stop above 0 clears it; an older one does not.
+  const pos = (sl) => ({ ticket: 9123, side: "BUY", sl });
+  assert.deepEqual(await keys(setup({ events: [miss(tNow - 30 * M, 9123)], snapshot: { received_ms: tNow - M, positions: [pos(2651)] } })), []);
+  assert.deepEqual(await keys(setup({ events: [miss(tNow - 30 * M, 9123)], snapshot: { received_ms: tNow - 40 * M, positions: [pos(2651)] } })), ["sl_missing:9123"]);
+  // A connected snapshot newer than the event that no longer lists the ticket: the position is gone (no position_closed row).
+  assert.deepEqual(await keys(setup({ events: [miss(tNow - 30 * M, 9123), miss(tNow - 20 * M, 9124)], snapshot: { connected: true, received_ms: tNow - M, positions: [{ ticket: 9124, side: "BUY", sl: 0 }] } })), ["sl_missing:9124"]);
+  assert.deepEqual(await keys(setup({ events: [miss(tNow - 30 * M, 9123)], snapshot: { connected: true, received_ms: tNow - M, positions: [] } })), [], "a connected terminal with no position left");
+  // Never from a disconnected snapshot, one without a position list, or one older than the event.
+  assert.deepEqual(await keys(setup({ events: [miss(tNow - 30 * M, 9123)], snapshot: { connected: false, received_ms: tNow - M, positions: [] } })), ["sl_missing:9123"], "disconnected");
+  assert.deepEqual(await keys(setup({ events: [miss(tNow - 30 * M, 9123)], snapshot: { connected: true, received_ms: tNow - M } })), ["sl_missing:9123"], "no position list");
+  assert.deepEqual(await keys(setup({ events: [miss(tNow - 30 * M, 9123)], snapshot: { connected: true, received_ms: tNow - 40 * M, positions: [] } })), ["sl_missing:9123"], "older than the event");
+  // The clearing read is scoped to the alerted tickets: 1500 other tickets' events after the close do not hide it.
+  const busy = setup({ events: [miss(tNow - 30 * M, 9123), [tNow - 29 * M, "position_closed", { ticket: 9123 }]] });
+  const ins = busy.DB.raw.prepare("INSERT INTO omega_events (ms, actor, action, detail) VALUES (?, 'bridge', 'intent_reconciled', ?)");
+  for (let i = 0; i < 1500; i += 1) ins.run(tNow - 28 * M + i, JSON.stringify({ id: `x${i}`, ticket: 100000 + i }));
+  assert.deepEqual(await keys(busy), []);
+  // An owner modify the terminal has not applied: a fresh snapshot after it still shows no stop, so it stays open.
+  const pending = await slMissingIssues(setup({ events: [miss(tNow - 30 * M, 9123), [tNow - 5 * M, "owner_modify_position", { ticket: 9123, to: { sl: 2651 } }]], snapshot: { received_ms: tNow - M, positions: [pos(0)] } }), tNow);
+  assert.deepEqual([pending.length, pending[0].detail.cleared_by, pending[0].detail.snapshot_open_without_stop], [1, "owner_modify_position", true]);
+  // ...but not a stale one (over 5 minutes), nor one from before the modify.
+  assert.deepEqual(await keys(setup({ events: [miss(tNow - 30 * M, 9123), [tNow - 10 * M, "owner_modify_position", { ticket: 9123, to: { sl: 2651 } }]], snapshot: { received_ms: tNow - 6 * M, positions: [pos(0)] } })), []);
+  assert.deepEqual(await keys(setup({ events: [miss(tNow - 30 * M, 9123), [tNow - 2 * M, "owner_modify_position", { ticket: 9123, to: { sl: 2651 } }]], snapshot: { received_ms: tNow - 3 * M, positions: [pos(0)] } })), []);
+  // Older than the 7-day window: no alert. No table: no alert, no throw.
+  assert.deepEqual(await keys(setup({ events: [miss(tNow - SL_MISSING_LOOKBACK_MS - M, 9123)] })), []);
+  assert.deepEqual(await slMissingIssues(env({ SIGNAL_CACHE: kv({}) }), tNow), []);
 });

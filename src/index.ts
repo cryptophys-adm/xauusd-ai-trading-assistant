@@ -25,6 +25,7 @@ export interface Env {
   /** Call for Councils (docs/RFC_CALL_FOR_COUNCILS.md): "off" | "suggest" (default: the hourly suggestion flags) | "on" (P2 sessions; in P1 as "suggest"). */
   CFC_MODE?: string;
   AMD_MODE?: string;
+  HARMONIC_PATTERNS_MODE?: string;
   /** CL1 (src/claude-shadow.mjs): the owner's FS1 switch "shadow" | "off" (default off) and the Worker secret the owner sets; no key, no call. */
   CLAUDE_SHADOW?: string;
   CLAUDE_SHADOW_USD_PER_DAY?: string;
@@ -254,6 +255,7 @@ import { readLiquidityView } from "./liquidity-view.mjs";
 import { readChartPatternsView } from "./chart-patterns-view.mjs";
 import { readOrbView } from "./orb-view.mjs";
 import { readAmdView } from "./amd-view.mjs";
+import { readHarmonicsView } from "./harmonics-view.mjs";
 import { runCotStep } from "./positioning-lens.mjs";
 import { runCmcUsdtStep } from "./cmc-usdt-shadow.mjs";
 import { runUs10yStep } from "./us10y-daily.mjs";
@@ -2059,7 +2061,7 @@ function parseJsonText(value: unknown, fallback: unknown): unknown {
 const LOCAL_LANE_FRESH_MS = 2 * 60 * 60 * 1000;
 
 /** The Nexus Intelligence views (Track B) behind INTEL_VIEWS: B8 GET /api/liquidity, B9 GET /api/chart-patterns. */
-const INTEL_VIEW_PATHS: readonly string[] = ["/api/liquidity", "/api/chart-patterns", "/api/orb", "/api/amd"];
+const INTEL_VIEW_PATHS: readonly string[] = ["/api/liquidity", "/api/chart-patterns", "/api/orb", "/api/amd", "/api/harmonics"];
 
 /**
  * Read-only API for the Nexus dashboard (nexus.cryptophys.work proxies /api/*).
@@ -2757,6 +2759,10 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
       try { return dashboardJson({ status: "ok", ...(await readAmdView(env, { strategy })) }); }
       catch (error) { console.error("amd_view_failed", error instanceof Error ? error.message : String(error)); return dashboardJson({ status: "error", error: "amd_unavailable" }, 500); }
     }
+    if (url.pathname === "/api/harmonics") {
+      try { return dashboardJson({ status: "ok", ...(await readHarmonicsView(env)) }); }
+      catch (error) { console.error("harmonics_view_failed", error instanceof Error ? error.message : String(error)); return dashboardJson({ status: "error", error: "harmonics_unavailable" }, 500); }
+    }
   }
   if (url.pathname === "/api/corpus/status") {
     // Corpus Oracle phase 1 (owner 2026-11-11, src/corpus-oracle.mjs): the broker corpus from Omega's
@@ -2861,7 +2867,8 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
  * critical). Non-fatal by design. Also the closed market's hourly heartbeat (src/market-idle.mjs).
  */
 // FB1 (2026-12-01): the feed bridge's two alerts join the market-data ones on Telegram, once on open and once on resolve.
-const MARKET_DATA_TELEGRAM_KINDS = new Set(["market_data_stale", "market_data_fallback", "feed_bridge_disconnected", "macro_feed_stale", "calendar_stale", "calendar_refresh_failing"]);
+// SL-D2 (#756, 2026-12-02): an Omega position without its stop loss, per ticket, the same way.
+const MARKET_DATA_TELEGRAM_KINDS = new Set(["market_data_stale", "market_data_fallback", "feed_bridge_disconnected", "macro_feed_stale", "calendar_stale", "calendar_refresh_failing", "sl_missing"]);
 const MARKET_DATA_BACK_TEXT: Record<string, string> = {
   market_data_fallback: "XAUUSD SYSTEM · TradingView is back; the broker's bars were replaced and the MT5 fallback ended.",
   feed_bridge_disconnected: "XAUUSD SYSTEM · The feed bridge is back; its bars serve the gold 1m series again.",
@@ -2878,9 +2885,12 @@ async function runHealthStep(env: Env): Promise<void> {
     // The market data stopping (or coming back) goes to the owner's Telegram once (2026-11-11: the feed
     // stood still for hours behind a TradingView quota and only the stale decisions showed it).
     for (const [list, state] of [[health.opened_alerts, "open"], [health.resolved_alerts, "resolved"]] as const) {
-      for (const a of (Array.isArray(list) ? list : []) as Array<{ kind?: string; subject?: string }>) {
+      for (const a of (Array.isArray(list) ? list : []) as Array<{ key?: string; kind?: string; subject?: string }>) {
         if (!MARKET_DATA_TELEGRAM_KINDS.has(String(a.kind))) continue;
-        const back = MARKET_DATA_BACK_TEXT[String(a.kind)] ?? "XAUUSD SYSTEM · Market data is flowing again; rooms, news and parity resume.";
+        const ticket = String(a.key ?? "").split(":")[1] ?? "";
+        const back = a.kind === "sl_missing"
+          ? `XAUUSD SYSTEM · Omega position #${/^\d+$/.test(ticket) ? ticket : "?"}: the stop-loss alert cleared (a stop is on the terminal again, or the position closed).`
+          : MARKET_DATA_BACK_TEXT[String(a.kind)] ?? "XAUUSD SYSTEM · Market data is flowing again; rooms, news and parity resume.";
         try { await sendTelegram(env, state === "open" ? `XAUUSD SYSTEM · ${a.subject}` : back); }
         catch (e) { console.error("market_data_telegram_failed", e instanceof Error ? e.message : String(e)); }
       }
@@ -3588,7 +3598,7 @@ export default {
           // TV-exit #13 (src/us10y-daily.mjs): the 10-year yield's FRED and Treasury prints, only while one is due.
           try { logUs10y(await runUs10yStep(env, { now: event.scheduledTime || Date.now() })); } catch (e) { console.error("us10y_daily_failed", e instanceof Error ? e.message : String(e)); }
           // The released values, surprises and gold's reactions (src/econ-releases.mjs, owner 2026-11-10).
-          const releases = await refreshEconReleases(env, { gatedEvents: await gatedEvents(env), readMt5: readMt5Calendar });
+          const releases = await refreshEconReleases(env, { gatedEvents: await gatedEvents(env, { fallback: false }), readMt5: readMt5Calendar });
           // FB2 (e): the official first prints' outcome too (checked, waiting with its reason, failed); "off" stays quiet.
           const official = releases.official;
           const officialNews = Boolean(official && (Number(official.checked) || Number(official.waiting) || !["ok", "off"].includes(String(official.status))));

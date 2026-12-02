@@ -225,6 +225,7 @@
       }
     }
   ],
+  "gate_source": "forexfactory",
   "risk": {
     "gate": {
       "currencies": [
