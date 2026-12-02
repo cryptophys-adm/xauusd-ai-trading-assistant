@@ -180,3 +180,33 @@ test("EP4 buildDecisionRecord keeps the council's summary and adds summary_plan_
   assert.equal(typeof buildDecisionRecord, "function");
   assert.match(ui("components/GlobalDecision.tsx"), /\{e\?\.summary_plan_note\?\.text \? <p [^>]*aria-label="Plan traded">\{e\.summary_plan_note\.text\}<\/p> : null\}/);
 });
+
+// EP5 (the orchestrator's pre-merge check, 2026-12-02): the stored record reaches model prompts only through field
+// whitelists, so decide_price_check and summary_plan_note never enter a prompt. The council's previous_decision
+// (councilContext), the entry and pending councils' decision facts (limit-council.mjs), the Position Manager's facts and
+// the council messages are byte-equal with and without the two fields.
+test("EP5 the new record fields never reach a prompt: council context, limit councils, Position Manager", async () => {
+  const { councilContext, councilMessages } = await import("../src/decision-engine.mjs");
+  const { entryFacts, entryCouncilMessages, pendingFacts } = await import("../src/limit-council.mjs");
+  const { positionFacts } = await import("../src/position-manager.mjs");
+  const { pmDecision, DECISION_SERIES, SELL, symAt, intentOf } = await import("./fixtures/change-thresholds.mjs");
+  const extra = { decide_price_check: { price: 3652, bar_open_ms: DECIDED - 60_000, latency_seconds: 708, away_r: -0.23, wrong_side: true }, summary_plan_note: { prices_not_in_plan: [3645.22], text: "The plan traded is ..." } };
+  const base = pmDecision(DECISION_SERIES.conf_noise);
+  const withNew = { ...base, ...extra };
+  const at = Date.parse("2026-12-02T14:30:00Z");
+  const ctx = (previous) => councilContext({ previous, now: at });
+  assert.deepEqual(ctx(withNew), ctx(base));
+  assert.equal(JSON.stringify(councilMessages({ context: ctx(withNew) })), JSON.stringify(councilMessages({ context: ctx(base) })));
+  const request = { side: "SELL", entry_order: "council", mode: "scalp", agent: "zone_pullback", action: "ENTER_LIMIT" };
+  const ef = (decision) => entryFacts({ request, decision });
+  assert.deepEqual(ef(withNew), ef(base));
+  assert.equal(JSON.stringify(entryCouncilMessages(ef(withNew))), JSON.stringify(entryCouncilMessages(ef(base))));
+  const pf = (decision) => pendingFacts({ order: { ticket: 1, type: "SELL_LIMIT", price_open: 4100 }, meta: { strategy: "zone_pullback" }, decision, sym: { bid: 4099, ask: 4099.2 }, now: at });
+  assert.deepEqual(pf(withNew), pf(base));
+  const pos = (decision) => positionFacts({ position: SELL, sym: symAt(3874), openIntent: intentOf("scalp"), levels: [], decision });
+  assert.notEqual(pos(base), null, "the fixture gives facts");
+  assert.deepEqual(pos(withNew), pos(base));
+  // The whitelists themselves: what each one copies from the record.
+  const src = readFileSync(new URL("../src/decision-engine.mjs", import.meta.url), "utf8");
+  assert.match(src, /previous_decision: previous \? \{ stance: previous\.stance, confidence: previous\.confidence, at: previous\.bar_close \} : null/);
+});
