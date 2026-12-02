@@ -89,7 +89,7 @@ function nyHourOf(ms) {
   return Number(parts.find((p) => p.type === "hour")?.value ?? 0) % 24;
 }
 
-function sessionOf(ms) {
+export function sessionOf(ms) {
   const h = nyHourOf(ms);
   if (h >= 19 || h < 3) return "ASIA";
   if (h >= 3 && h < 8) return "LONDON";
@@ -156,6 +156,116 @@ function replayAmdSeries(bars, h1Bars, params, { windowBars = 120, warmupBars = 
     });
   }
   return results;
+}
+
+// ---- Point-in-time structure replay (the AMD structure study, scripts/studies/amd/amd-structure-replay.mjs) ----------
+
+const emaSeries = (values, n) => {
+  const k = 2 / (n + 1), out = [];
+  let e = null;
+  for (let i = 0; i < values.length; i += 1) {
+    e = e == null ? values[i] : values[i] * k + e * (1 - k);
+    out.push(i + 1 >= n ? e : null);
+  }
+  return out;
+};
+
+/**
+ * Pure: the HTF bias rebuilt from closed 1H and 4H bars only, as a stand-in for the live strategy direction (which comes
+ * from the D1/4H/1H rooms and cannot be replayed). The 4H trend is the sign of EMA20 - EMA50 on the 4H closes; the 1H
+ * lean is the sign of the 1H close against its EMA20. The bias is the trend unless the 1H leans against it, mirroring
+ * buildStrategy's "the trend is X and the 1-hour room does not lean against it". Each EMA value depends only on bars at
+ * or before it, so the series is point-in-time. Returns a lookup closeMs -> "BULLISH" | "BEARISH" | "NEUTRAL".
+ */
+export function htfBiasLookup(h1Bars = [], h4Bars = []) {
+  const prep = (bars, n) => {
+    const closeMs = bars.map((b) => Date.parse(b.close_time));
+    return { closeMs, bars, ema: emaSeries(bars.map((b) => b.close), n) };
+  };
+  const h4Fast = prep(h4Bars, 20), h4Slow = emaSeries(h4Bars.map((b) => b.close), 50);
+  const h1 = prep(h1Bars, 20);
+  const lastAtOrBefore = (closeMs, t) => {
+    let lo = 0, hi = closeMs.length - 1, ans = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (closeMs[mid] <= t) { ans = mid; lo = mid + 1; } else hi = mid - 1;
+    }
+    return ans;
+  };
+  return (t) => {
+    const i4 = lastAtOrBefore(h4Fast.closeMs, t), i1 = lastAtOrBefore(h1.closeMs, t);
+    if (i4 < 0 || i1 < 0 || !isNum(h4Fast.ema[i4]) || !isNum(h4Slow[i4]) || !isNum(h1.ema[i1])) return "NEUTRAL";
+    const trend = Math.sign(h4Fast.ema[i4] - h4Slow[i4]);
+    const lean = Math.sign(h1.bars[i1].close - h1.ema[i1]);
+    const dir = trend !== 0 && lean !== -trend ? trend : 0;
+    return dir > 0 ? "BULLISH" : dir < 0 ? "BEARISH" : "NEUTRAL";
+  };
+}
+
+/** The 14-period ATR the strategy engine reads (src/strategy-engine.mjs `atr`: the mean of the last 14 true ranges). */
+function atrLast14(bars) {
+  if (!Array.isArray(bars) || bars.length < 2) return null;
+  const tr = [];
+  for (let i = Math.max(1, bars.length - 14); i < bars.length; i += 1) {
+    tr.push(Math.max(bars[i].high - bars[i].low, Math.abs(bars[i].high - bars[i - 1].close), Math.abs(bars[i].low - bars[i - 1].close)));
+  }
+  return tr.length ? tr.reduce((s, v) => s + v, 0) / tr.length : null;
+}
+
+/**
+ * Pure: the AMD structure reading at every closed 15m bar, point-in-time, the way the Decision Engine reads it
+ * (`analyzeAmd(m15Bars.slice(-120), { atr1h: strategy.atr_h1, htfBias, corroboration })`, src/decision-engine.mjs):
+ * the last `windowBars` 15m bars at or before the close, the 1H ATR from 1H bars closed at or before it, and the HTF
+ * bias from `biasAt(closeMs)` (htfBiasLookup). Lens B and GMI corroboration cannot be rebuilt from bars and are passed
+ * as none (`corroboration: {}`), so the htf_corroboration pillar holds the bias part only (at most 0.12 of its 0.20).
+ * Each reading keeps the box identity, the MSS and displacement ages in bars, and the plan geometry a rule needs; the
+ * geometry stays in memory and is never written to a report.
+ */
+export function replayAmdStructure(m15, h1, { biasAt = () => "NEUTRAL", windowBars = 120, warmupBars = AMD_DEFAULTS.minBars, params = AMD_DEFAULTS, fromIdx = 0 } = {}) {
+  const cfg = { ...AMD_DEFAULTS, ...params };
+  const h1Close = h1.map((b) => Date.parse(b.close_time));
+  const out = [];
+  let h1Ptr = -1;
+  for (let i = Math.max(warmupBars - 1, fromIdx); i < m15.length; i += 1) {
+    const closeMs = Date.parse(m15[i].close_time);
+    while (h1Ptr + 1 < h1.length && h1Close[h1Ptr + 1] <= closeMs) h1Ptr += 1;
+    const slice = m15.slice(Math.max(0, i + 1 - windowBars), i + 1);
+    const atr1h = h1Ptr >= 1 ? atrLast14(h1.slice(Math.max(0, h1Ptr - 20), h1Ptr + 1)) : null;
+    const htfBias = biasAt(closeMs);
+    const res = analyzeAmd(slice, { atr1h, htfBias, corroboration: {}, params: cfg });
+    const base = i - (slice.length - 1);
+    const absIdx = (k) => (Number.isInteger(k) ? base + k : null);
+    const dir = res.direction || 0;
+    let dispIdx = null;
+    if (res.manipulation?.reclaimed && Number.isInteger(res.manipulation.reclaim_idx)) {
+      const a15 = atrLast14(slice);
+      for (let k = res.manipulation.reclaim_idx; k < slice.length && a15; k += 1) {
+        const b = slice[k], body = Math.abs(b.close - b.open), span = Math.max(b.high - b.low, 1e-6);
+        if (body / a15 >= cfg.displacementBodyAtr && body / span >= cfg.displacementEff && (dir > 0 ? b.close > b.open : b.close < b.open)) { dispIdx = absIdx(k); break; }
+      }
+    }
+    const mssIdx = res.distribution?.mss_confirmed ? absIdx(res.distribution.mss_idx) : null;
+    const acc = res.accumulation;
+    out.push({
+      bar_idx: i,
+      close_ms: closeMs,
+      state: res.state,
+      direction: dir,
+      score: res.score,
+      htf_bias: htfBias,
+      mss_confirmed: Boolean(res.distribution?.mss_confirmed),
+      bars_since_mss: mssIdx != null ? i - mssIdx : null,
+      bars_since_displacement: dispIdx != null ? i - dispIdx : null,
+      identity: acc && mssIdx != null ? `${dir}|${m15[absIdx(acc.start_idx)]?.open_time}|${m15[absIdx(acc.end_idx)]?.open_time}|${m15[mssIdx]?.open_time}` : null,
+      geometry: {
+        extreme: res.manipulation?.extreme_price ?? null,
+        draw: res.distribution?.draw_target ?? null,
+        fvg: res.distribution?.fvg_box ? { low: res.distribution.fvg_box.low, high: res.distribution.fvg_box.high } : null,
+        atr1h
+      }
+    });
+  }
+  return out;
 }
 
 export function classifierMetrics(results = []) {
@@ -421,7 +531,7 @@ export async function evaluateAmdStudy({
   };
 }
 
-function loadRawBars(filePath) {
+export function loadRawBars(filePath) {
   const raw = JSON.parse(fs.readFileSync(filePath, "utf8"));
   if (Array.isArray(raw.bars) && Array.isArray(raw.bars[0])) {
     return raw.bars.map(([o, op, h, l, c, cl]) => ({
