@@ -102,11 +102,25 @@ export function roundTripCostPx({ spread = 0, point = 0.01, contractSize = null,
 export function positionCostPx(sym = {}, settings = {}, position = null) {
   if (settings?.be_commission_per_lot === 0 && settings?.be_slippage_points === 0) return 0;
   const point = positive(sym?.point) ? sym.point : 0.01;
-  return roundTripCostPx({
+  const raw = roundTripCostPx({
     spread: (finite(sym?.spread_points) ? sym.spread_points : 0) * point, point, contractSize: sym?.contract_size,
     commissionPerLot: settings?.be_commission_per_lot, slippagePoints: settings?.be_slippage_points,
     positionCommission: position?.commission ?? null, lots: position?.volume ?? null
   });
+  return ceilToPoint(raw, point);
+}
+
+/**
+ * Pure (SL-D3, Codex review on #788): `cost` rounded UP to a whole number of `point`s, so a stop at entry ± it covers
+ * every modelled cost after the callers' nearest-tick rounding (0.433 → 0.44, never 0.43). A cost already on a tick
+ * (within 1e-6 of one, float noise) is returned unchanged.
+ */
+export function ceilToPoint(cost, point = 0.01) {
+  if (!finite(cost) || cost <= 0 || !positive(point)) return cost;
+  const ticks = cost / point;
+  if (Math.abs(ticks - Math.round(ticks)) < 1e-6) return cost;
+  const decimals = Math.max(0, Math.min(10, Math.ceil(-Math.log10(point) - 1e-9)));
+  return Number((Math.ceil(ticks) * point).toFixed(decimals));
 }
 
 /**

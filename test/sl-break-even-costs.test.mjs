@@ -5,7 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { roundTripCostPx, positionCostPx, gateBreakEven, BE_COMMISSION_PER_LOT, BE_SLIPPAGE_POINTS, BE_COMMISSION_LOT_OZ } from "../src/profit-lock-gate.mjs";
+import { roundTripCostPx, positionCostPx, ceilToPoint, gateBreakEven, BE_COMMISSION_PER_LOT, BE_SLIPPAGE_POINTS, BE_COMMISSION_LOT_OZ } from "../src/profit-lock-gate.mjs";
 import { manageIntents, settingsFrom, OMEGA_DEFAULTS } from "../src/omega-engine.mjs";
 import { positionFacts, positionAction } from "../src/position-manager.mjs";
 import { fastProtect } from "../src/pm-fast.mjs";
@@ -187,6 +187,24 @@ test("SLD3-11 the two cost settings are era switches: changing either (the 0/0 r
   assert.deepEqual([back.changed, back.era.since_ms, back.era.switches], [true, T + 3600_000, []]);
   // The era is the parity display's only: the engine's plan reads no era (the same intents whatever the era holds).
   assert.doesNotMatch(readFileSync(new URL("../src/omega-engine.mjs", import.meta.url), "utf8"), /OMEGA4_ERA_KEY|nextEra|readEraSwitches/);
+});
+
+test("SLD3-12 the costs round UP to the symbol's tick, so a nearest-tick lock never sits inside them; costs on a tick are unchanged", () => {
+  // 7.30 per lot: 0.20 spread + 7.30 / 100 = 0.073 + 2 x 8 x 0.01 = 0.16, 0.433 in all, rounds up to 0.44 (never 0.43).
+  assert.equal(r2(roundTripCostPx({ spread: 0.2, point: 0.01, contractSize: 100, commissionPerLot: 7.3 })), 0.43, "the raw sum, 0.433");
+  assert.equal(positionCostPx(sym(4000), { ...OMEGA_DEFAULTS, be_commission_per_lot: 7.3 }, pos()), 0.44);
+  // The position's own commission off the tick: -3.65 on 1 lot of 100 oz = 7.30 / 100 = 0.073, so 0.433 again, 0.44.
+  assert.equal(positionCostPx(sym(4000), { ...OMEGA_DEFAULTS, be_commission_per_lot: 0 }, pos({ volume: 1, commission: -3.65 })), 0.44);
+  // On a tick: unchanged, the defaults 0.20 + 0.07 + 0.16 = 0.43 exactly as before; both at 0 is still 0.
+  assert.equal(positionCostPx(sym(4000), OMEGA_DEFAULTS, pos()), roundTripCostPx({ spread: 0.2, point: 0.01, contractSize: 100 }));
+  assert.equal(r2(positionCostPx(sym(4000), OMEGA_DEFAULTS, pos())), 0.43);
+  assert.equal(positionCostPx(sym(4000), ZERO, pos()), 0);
+  // The helper: up to the next tick on 2 and 3 digits; a tick within float noise stays.
+  assert.deepEqual([ceilToPoint(0.433, 0.01), ceilToPoint(0.4301, 0.01), ceilToPoint(0.43 + 1e-12, 0.01), ceilToPoint(0.0431, 0.001), ceilToPoint(0, 0.01)], [0.44, 0.44, 0.43 + 1e-12, 0.044, 0]);
+  // The locks follow: the trailing break-even of a BUY from 4000 at 4000 + 0.44, the PM's of a SELL from 3880 at 3880 - 0.44.
+  const be = stops(manageIntents({ positions: [pos()], sym: sym(4012), settings: { ...OMEGA_DEFAULTS, trailing_stop_r: 1, tp_ladder: false, be_commission_per_lot: 7.3 }, now: 1000 }));
+  assert.deepEqual(be, [["break_even", 4000.44]], "4000 + ceil(0.433) = 4000.44, not 4000.43");
+  assert.equal(gateBreakEven({ open: 4000, dir: 1, spread: 0.2, atrM5: 2, costs: positionCostPx(sym(4000), { ...OMEGA_DEFAULTS, be_commission_per_lot: 7.3 }, pos()) }), 4000.64, "4000 + 0.44 + 0.1 x 2");
 });
 
 test("SLD4-1 the defaults that are off stay off: Omega's loosening, zone management and trailing; the EA's own break-even and trail", () => {

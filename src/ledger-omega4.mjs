@@ -720,7 +720,7 @@ export const ENGINE_CODE = Object.freeze({
   // SLG1 (2026-11-23): the one profit-lock gate (its rules per mode, its facts, the first lock at it).
   "profit-lock-gate": [profitLockGate, ["profitLockGateOn", "gateMode", "gateAtrM5", "gateBreakEven", "stopInProfit", "gateFacts", "gatesFor", "gateReadSince", "gateText", "PROFIT_LOCK_GATE", "PROFIT_LOCK_GATE_MODES", "GATE_BE_ATR_M5", "GATE_LOOKBACK_MIN", "GATE_UNMEASURED",
     // SL-D3: the round-trip costs every break-even covers.
-    "roundTripCostPx", "positionCostPx", "BE_COMMISSION_PER_LOT", "BE_SLIPPAGE_POINTS", "BE_COMMISSION_LOT_OZ"]],
+    "roundTripCostPx", "positionCostPx", "ceilToPoint", "BE_COMMISSION_PER_LOT", "BE_SLIPPAGE_POINTS", "BE_COMMISSION_LOT_OZ"]],
   // PM-1M (2026-11-23): the 1m fast-protect layer (its table, noise rules, triggers and the live step).
   "pm-fast": [pmFast, ["pmFastOn", "fastMode", "fastId", "isFastId", "fastBars", "atr1m", "fastNoise", "fastProtect", "fastMeta", "spikeHolds", "runFastProtect", "PM_FAST_1M", "PM_FAST_RULES", "PM_FAST_MODES", "PM_FAST_READ_MIN", "PM_FAST_RETRY_MS", "zoneBarMs"]],
   // B5 (2026-11-25): the Position Manager lines and their breaker (the registry, the off set in force, the verdict).
@@ -755,7 +755,7 @@ export async function sha256Hex(text) {
  * it from the source and fails, printing the new value, until a change to any function above updates it here. It is
  * informational: the era records it, and a new code hash with the same behaviour carries the era over (nextEra).
  */
-export const ENGINE_CODE_HASH = "516f03071df782b87d5416ecee6ebfe150c7fc7cd82fd7d688477ce2d0951dd9";
+export const ENGINE_CODE_HASH = "5a27ef95d43ab4b58f3d13bf0022bb40d2de1aa5ada74635914a3473ab5bf7bc";
 /**
  * The engine's behaviour fingerprint: the SHA-256 of its outputs over the committed fixtures with every switch at its
  * default (OMEGA_DEFAULTS), as test/fixtures/engine-behaviour.mjs engineBehaviourSource writes them:
