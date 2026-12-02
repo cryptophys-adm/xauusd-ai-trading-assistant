@@ -1,14 +1,15 @@
 // Market structure (xauusd issue 780 PR-SMC3): Intelligence › Market structure at /#/structure, after Harmonics. One
-// read, GET /api/smc-structure (SMC_READS): the newest 160 closed feed bars of 15m, 1H, 4H and 1D, and their SMC
+// read, GET /api/smc-structure (SMC_READS): the newest 160 closed feed bars of 5m, 15m, 1H, 4H and 1D, and their SMC
 // structure (BOS / CHoCH / CHoCH+, equal highs and lows, premium / equilibrium / discount, order blocks and breakers with
 // their volume share, fair value gaps, sweeps). Read-only: no order line, no execution. The model is lib/smc.ts.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CandlestickChart, ShieldAlert, Table2, Waypoints } from "lucide-react";
 import { Badge, Empty, Panel, PollBody } from "../components/ui";
 import IntelChart, { barsOf, closeText } from "../components/IntelChart";
+import TfTabs from "../components/TfTabs";
 import { usePoll, type Poll } from "../lib/usePoll";
 import { PLAN_TICK_MS, localNow, markKey, planMark } from "../lib/pollState";
-import { SMC_READS, TF_KEYS, TF_LABEL, arr, intelGet, num, obj, str, type TfKey } from "../lib/intel";
+import { SMC_READS, CHART_TF_LABEL, arr, intelGet, num, obj, str, type ChartTf } from "../lib/intel";
 import {
   ALL_LAYERS, SMC_LAYERS, barCloseSec, buildSmcOverlays, lastCloseSec, defaultSmcTf, layerCounts, readingFacts, smcIntelOff, smcMode, smcReady, smcRows,
   type SmcLayer
@@ -47,10 +48,10 @@ export function StructureUnread({ poll }: { poll: Poll }) {
 }
 
 /** The pure view of one /api/smc-structure body; `tf0` opens a chart tab other than the default (the render check). */
-export function StructureView({ d, poll, tf0 }: { d: any; poll?: Poll; tf0?: TfKey }) {
-  const [tf, setTf] = useState<TfKey>(() => tf0 ?? defaultSmcTf(d));
+export function StructureView({ d, poll, tf0 }: { d: any; poll?: Poll; tf0?: ChartTf }) {
+  const [tf, setTf] = useState<ChartTf>(() => tf0 ?? defaultSmcTf(d));
   const [layers, setLayers] = useState<readonly SmcLayer[]>(ALL_LAYERS);
-  const activeTf: TfKey = obj(d?.charts?.[tf]) ? tf : defaultSmcTf(d);
+  const activeTf: ChartTf = obj(d?.charts?.[tf]) ? tf : defaultSmcTf(d);
   const ch = obj(d?.charts?.[activeTf]);
   const bars = useMemo(() => barsOf({ candles: arr(ch?.ohlcv) }), [ch]);
   const overlays = useMemo(() => buildSmcOverlays(ch, layers, bars), [ch, layers, bars]);
@@ -93,20 +94,7 @@ export function StructureView({ d, poll, tf0 }: { d: any; poll?: Poll; tf0?: TfK
   const intervalS = num(ch?.interval_s) ? ch!.interval_s : 900;
   const toggle = (k: SmcLayer) => setLayers((cur) => (cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k]));
 
-  const tfTabs = (
-    <div className="flex flex-wrap items-center gap-1.5">
-      {TF_KEYS.map((k) => {
-        const n = arr(d?.charts?.[k]?.structure).length;
-        const active = k === activeTf;
-        return (
-          <button key={k} type="button" onClick={() => setTf(k)}
-            className={`mono rounded-md border px-2.5 py-1 text-[11px] transition ${active ? "border-cyan-400/50 bg-cyan-400/15 text-cyan-200" : "border-white/10 bg-white/5 text-slate-400 hover:border-white/25 hover:text-slate-200"}`}>
-            {TF_LABEL[k]} ({n})
-          </button>
-        );
-      })}
-    </div>
-  );
+  const tfTabs = <TfTabs active={activeTf} onPick={setTf} count={(k) => arr(d?.charts?.[k]?.structure).length} />;
 
   const layerChips = (
     <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Layers">
@@ -127,7 +115,7 @@ export function StructureView({ d, poll, tf0 }: { d: any; poll?: Poll; tf0?: TfK
 
   return (
     <Page heading={<Heading chips={chips} />}>
-      <Panel title={`Structure chart · ${TF_LABEL[activeTf]}`} icon={<CandlestickChart className="h-3.5 w-3.5 text-cyan-300" />} right={tfTabs} poll={poll} live>
+      <Panel title={`Structure chart · ${CHART_TF_LABEL[activeTf]}`} icon={<CandlestickChart className="h-3.5 w-3.5 text-cyan-300" />} right={tfTabs} poll={poll} live>
         <div className="flex flex-col gap-3">
           {layerChips}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
@@ -149,16 +137,16 @@ export function StructureView({ d, poll, tf0 }: { d: any; poll?: Poll; tf0?: TfK
             timeVisible={activeTf !== "D"}
             intervalS={intervalS}
             lastClose={lastCloseSec(ch)}
-            label={`Market structure chart (${TF_LABEL[activeTf]})`}
-            emptyTitle={`No ${TF_LABEL[activeTf]} candles yet`}
-            emptyWhen={`Closed ${TF_LABEL[activeTf]} feed bars appear once the series cache has them.`}
+            label={`Market structure chart (${CHART_TF_LABEL[activeTf]})`}
+            emptyTitle={`No ${CHART_TF_LABEL[activeTf]} candles yet`}
+            emptyWhen={`Closed ${CHART_TF_LABEL[activeTf]} feed bars appear once the series cache has them.`}
           />
         </div>
       </Panel>
 
-      <Panel title={`Detail · ${TF_LABEL[activeTf]}`} icon={<Table2 className="h-3.5 w-3.5 text-cyan-300" />} right={<Badge tone="plain">{rows.length} items</Badge>}>
+      <Panel title={`Detail · ${CHART_TF_LABEL[activeTf]}`} icon={<Table2 className="h-3.5 w-3.5 text-cyan-300" />} right={<Badge tone="plain">{rows.length} items</Badge>}>
         {rows.length === 0 ? (
-          <Empty when={`Nothing detected in the last ${num(ch?.bars) ? ch!.bars : 0} closed ${TF_LABEL[activeTf]} bars.`}>No structure on this chart</Empty>
+          <Empty when={`Nothing detected in the last ${num(ch?.bars) ? ch!.bars : 0} closed ${CHART_TF_LABEL[activeTf]} bars.`}>No structure on this chart</Empty>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-[12px]">

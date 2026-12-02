@@ -2,8 +2,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { SMC_STRUCTURE_VIEW_SCHEMA, SMC_CHARTS, readSmcStructureView, smcChart } from "../src/smc-structure-view.mjs";
-import { smcBars, obVolume, SMC_VIEW_BARS } from "../src/smc-structure.mjs";
+import { PED_DISPLAY_HALF, SMC_STRUCTURE_VIEW_SCHEMA, SMC_CHARTS, pedDisplayBands, rangeStartIdx, readSmcStructureView, smcChart } from "../src/smc-structure-view.mjs";
+import { SMC_DEFAULTS, knownPivots, smcBars, obVolume, premiumDiscount, SMC_VIEW_BARS } from "../src/smc-structure.mjs";
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const NOW = Date.UTC(2026, 11, 2, 4, 0, 0), BASE = 2600;
@@ -55,7 +55,7 @@ test("SV-2. the route: in INTEL_VIEW_PATHS, answered before the strategy memo re
   assert.doesNotMatch(view, /\.put\(|\.delete\(|\bprepare\(|\bDB\b|CREATE TABLE|ALTER TABLE/, "no write, no D1, no DDL");
 });
 
-test("SV-3. on: four charts of at most 160 closed bars; times on the drawn bars; feed scale; price-free reading", async () => {
+test("SV-3. on: five charts (5m added 2026-12-02) of at most 160 closed bars; times on the drawn bars; feed scale; price-free reading", async () => {
   const series = {};
   for (const c of SMC_CHARTS) {
     const bars = walk(220, c.interval_s, NOW - c.interval_s * 1000, c.interval_s % 97);
@@ -66,8 +66,8 @@ test("SV-3. on: four charts of at most 160 closed bars; times on the drawn bars;
   const v = await readSmcStructureView({ SMC_STRUCTURE_MODE: "record", SIGNAL_CACHE: kv }, { now: NOW });
   assert.equal(v.mode, "record");
   assert.equal(v.bars_per_chart, SMC_VIEW_BARS);
-  assert.deepEqual(Object.keys(v.charts), ["15", "60", "240", "D"]);
-  assert.equal(kv.calls.length, 4);
+  assert.deepEqual(Object.keys(v.charts), ["5", "15", "60", "240", "D"]);
+  assert.equal(kv.calls.length, 5);
   for (const c of SMC_CHARTS) {
     const ch = v.charts[c.tf];
     assert.equal(ch.bars, 160);
@@ -86,7 +86,7 @@ test("SV-3. on: four charts of at most 160 closed bars; times on the drawn bars;
   assert.doesNotMatch(all, /"(account|login|server|ticket|broker|balance|equity)"/, "no broker or account field");
 });
 
-test("SV-4. cost: one request over four charts of 160 bars, measured", async () => {
+test("SV-4. cost: one request over five charts of 160 bars, measured", async () => {
   const series = {};
   for (const c of SMC_CHARTS) series[`market-data:v2:series:OANDA:XAUUSD|${c.interval}`] = walk(400, c.interval_s, NOW - c.interval_s * 1000, 3);
   const env = { SMC_STRUCTURE_MODE: "on", SIGNAL_CACHE: kvWith(series) };
@@ -94,7 +94,7 @@ test("SV-4. cost: one request over four charts of 160 bars, measured", async () 
   const t0 = process.cpuUsage();
   await readSmcStructureView(env, { now: NOW });
   const u = process.cpuUsage(t0), ms = (u.user + u.system) / 1000;
-  console.log(`# smc-structure view: ${ms.toFixed(1)} ms CPU for 4 charts x ${SMC_VIEW_BARS} bars`);
+  console.log(`# smc-structure view: ${ms.toFixed(1)} ms CPU for ${SMC_CHARTS.length} charts x ${SMC_VIEW_BARS} bars`);
   assert.ok(ms < 1500, `${ms} ms`);
 });
 
@@ -110,7 +110,7 @@ test("SV-5. closed bars only: with a finite now an undated bar is refused; offli
   assert.deepEqual(b.map((x) => x.v), [dated[0].volume, dated[1].volume, dated[3].volume, dated[4].volume]);
   assert.ok(b.every((x) => x.src === "mt5"));
   // The view draws the bars it analyses: an undated or forming bar never reaches ohlcv.
-  const ch = smcChart([...walk(40, 900, NOW), undated, future], SMC_CHARTS[0], { now: NOW });
+  const ch = smcChart([...walk(40, 900, NOW), undated, future], SMC_CHARTS.find((c) => c.tf === "15"), { now: NOW });
   assert.equal(ch.ohlcv.length, 40);
 });
 
@@ -130,9 +130,71 @@ test("SV-7. chart times are the stored open_time; close time - interval only whe
   short.open_time = new Date(Date.parse(short.close_time) - 22 * 3_600_000).toISOString();
   const noOpen = { ...bars.at(-2) }; delete noOpen.open_time;
   bars[bars.length - 2] = noOpen;
-  const ch = smcChart(bars, SMC_CHARTS[3], { now: NOW });
+  const ch = smcChart(bars, SMC_CHARTS.find((c) => c.tf === "D"), { now: NOW });
   assert.equal(ch.ohlcv.at(-1).time, Date.parse(short.open_time) / 1000, "the stored open time");
   assert.equal(ch.ohlcv.at(-1).close_time, Date.parse(short.close_time) / 1000, "its own close, not open + 1 day");
   assert.equal(ch.ohlcv.at(-1).close_time - ch.ohlcv.at(-1).time, 22 * 3_600);
   assert.equal(ch.ohlcv.at(-2).time, Date.parse(noOpen.close_time) / 1000 - D, "fallback: close - interval");
+});
+
+test("SV-8. 5m (owner 2026-12-02): the feed's 5m series, first in tab order; closed bars only, a bar still open or added after now changes nothing", async () => {
+  assert.deepEqual(SMC_CHARTS.map((c) => [c.tf, c.label, c.interval, c.interval_s]), [["5", "5m", "5m", 300], ["15", "15m", "15m", 900], ["60", "1H", "1h", 3_600], ["240", "4H", "4h", 14_400], ["D", "daily", "1D", 86_400]]);
+  const m5 = SMC_CHARTS[0];
+  const closed = walk(220, 300, NOW - 300_000, 5);
+  const later = [1, 2, 3].map((i) => ({ ...walk(1, 300, NOW + i * 300_000, 9)[0], high: BASE + 900, low: BASE - 900 }));
+  const readM5 = async (bars) => {
+    const kv = kvWith({ "market-data:v2:series:OANDA:XAUUSD|5m": bars });
+    const v = await readSmcStructureView({ SMC_STRUCTURE_MODE: "record", SIGNAL_CACHE: kv }, { now: NOW });
+    assert.ok(kv.calls.includes("market-data:v2:series:OANDA:XAUUSD|5m"));
+    return v.charts["5"];
+  };
+  const base = await readM5(closed);
+  assert.equal(base.bars, 160);
+  assert.equal(base.label, "5m");
+  assert.equal(base.ohlcv.at(-1).time, (NOW - 300_000) / 1000 - 300);
+  assert.deepEqual(await readM5([...closed, ...later]), base, "bars closing after now are never read");
+  assert.deepEqual(smcChart(closed, m5, { now: NOW }), base);
+});
+
+test("SV-9. P/E/D display bands (owner 2026-12-02): from premiumDiscount's own high, mid and low, each 10% of the range wide, from the swing range's first bar", async () => {
+  assert.equal(PED_DISPLAY_HALF, 0.05);
+  const series = {};
+  for (const c of SMC_CHARTS) series[`market-data:v2:series:OANDA:XAUUSD|${c.interval}`] = walk(220, c.interval_s, NOW - c.interval_s * 1000, 11);
+  const v = await readSmcStructureView({ SMC_STRUCTURE_MODE: "record", SIGNAL_CACHE: kvWith(series) }, { now: NOW });
+  const r2 = (x) => Math.round(x * 100) / 100;
+  for (const c of SMC_CHARTS) {
+    const b = smcBars(series[`market-data:v2:series:OANDA:XAUUSD|${c.interval}`], { now: NOW, maxBars: SMC_VIEW_BARS });
+    const pd = premiumDiscount(b);
+    const r = v.charts[c.tf].range;
+    assert.ok(pd && r, c.label);
+    const w = 0.05 * (pd.swing_high - pd.swing_low);
+    const want = { premium_band: [pd.swing_high - w, pd.swing_high + w], eq_band: [pd.mid - w, pd.mid + w], discount_band: [pd.swing_low - w, pd.swing_low + w] };
+    assert.deepEqual(pedDisplayBands(pd), want, `${c.label}: from premiumDiscount's high, mid and low`);
+    for (const k of ["premium_band", "eq_band", "discount_band"]) {
+      assert.deepEqual(r[k], want[k].map(r2), `${c.label} ${k}`);
+      assert.ok(Math.abs((want[k][1] - want[k][0]) - 0.1 * pd.range) < 1e-9, `${c.label} ${k}: exactly 10% of the range wide`);
+    }
+    // premiumDiscount's own zones and location are served as they are (the fact reads its location).
+    assert.deepEqual([r.location, r.pct_in_range, r.equilibrium, r.premium, r.discount], [pd.location, pd.pct_in_range, pd.equilibrium.map(r2), pd.premium.map(r2), pd.discount.map(r2)]);
+    // The bands start on the swing range's first bar: the older of the last known swing high and low, as premiumDiscount finds them.
+    const piv = knownPivots(b, b.length - 1, SMC_DEFAULTS.swingK);
+    const start = Math.min(piv.filter((p) => p.t === "H").at(-1).i, piv.filter((p) => p.t === "L").at(-1).i);
+    assert.equal(rangeStartIdx(b), start);
+    assert.equal(r.start_time, v.charts[c.tf].ohlcv[start].time);
+  }
+  assert.equal(pedDisplayBands(null), null);
+  assert.equal(pedDisplayBands({ swing_high: 1, swing_low: 1, mid: 1 }), null);
+  assert.equal(rangeStartIdx([]), null);
+});
+
+test("SV-10. premiumDiscount() is main's: its output on the seed's five charts is byte-equal to main 16d7e8d's (premium-discount-main.json)", async () => {
+  const { smcSeries, NOW: SEED_NOW } = await import("./support/nexus-smc-seed.mjs");
+  const main = JSON.parse(read("test/fixtures/nexus-smc/premium-discount-main.json"));
+  const series = smcSeries();
+  assert.deepEqual(Object.keys(main), Object.keys(series));
+  for (const [k, candles] of Object.entries(series)) {
+    const pd = premiumDiscount(smcBars(candles, { now: SEED_NOW, maxBars: SMC_VIEW_BARS }));
+    assert.equal(JSON.stringify(pd), JSON.stringify(main[k]), k);
+    assert.ok(!("start_idx" in pd) && !("eq_band" in pd), "no field added to premiumDiscount");
+  }
 });
