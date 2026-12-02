@@ -45,7 +45,11 @@ const hit = (a: Box, b: Box) => !(a.x1 <= b.x0 || b.x1 <= a.x0 || a.y1 <= b.y0 |
  * baseline-left point, or null when the band is out of view.
  */
 export function placeLabel(band: { top: number; bottom: number; left?: number }, w: number, fs: number, width: number, height: number, placed: Box[]): { x: number; y: number; box: Box } | null {
-  const xs = [Math.max(6, (band.left ?? 0) + 4), width - 6 - w, Math.max(width * 0.35, (band.left ?? 0) + 4)];
+  // A band that began before the first bar in view (its left edge off the plot) does not take the left-edge spot, where
+  // every such band's label would stack: a third of the way in, then the right.
+  const xs = (band.left ?? 0) < 0
+    ? [width * 0.35, width - 6 - w]
+    : [Math.max(6, (band.left ?? 0) + 4), width - 6 - w, Math.max(width * 0.35, (band.left ?? 0) + 4)];
   const ys = [band.top - 3, band.bottom + fs + 1];
   let first: { x: number; y: number; box: Box } | null = null;
   for (const y of ys) {

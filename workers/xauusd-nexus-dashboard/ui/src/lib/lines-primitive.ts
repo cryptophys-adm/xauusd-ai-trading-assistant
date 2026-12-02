@@ -21,6 +21,11 @@ export type ChartLine = {
 const hit = (a: Box, b: Box) => !(a.x1 <= b.x0 || b.x1 <= a.x0 || a.y1 <= b.y0 || b.y1 <= a.y0);
 
 /** Pure: the first spot of `spots` (baseline-left points) clear of `placed`, inside the plot; else the first that fits. */
+/** Pure: a "start" label is drawn only while its line's start is on the plot (x >= 0); other labels always qualify. */
+export function startLabelInView(place: ChartLine["place"], x0: number): boolean {
+  return place !== "start" || x0 >= 0;
+}
+
 export function firstClear(spots: { x: number; y: number }[], w: number, fs: number, width: number, height: number, placed: Box[]): { x: number; y: number; box: Box } | null {
   let first: { x: number; y: number; box: Box } | null = null;
   for (const s of spots) {
@@ -63,6 +68,9 @@ class LinesRenderer implements ISeriesPrimitivePaneRenderer {
       const LW = this.owner.rightInset > 0 && W >= OB_COLUMN_MIN_WIDTH ? W - this.owner.rightInset : W;
       for (const { l, x0, y0, x1, y1 } of drawn) {
         if (!l.label) continue;
+        // A start label belongs at the line's start: when that is off the plot's left edge (the line began before the
+        // first bar in view) it is left out, rather than stacked at the edge where it reads as a different bar's.
+        if (!startLabelInView(l.place, x0)) continue;
         const w = ctx.measureText(l.label).width;
         const left = Math.min(x0, x1), top = Math.min(y0, y1), bottom = Math.max(y0, y1);
         const spots = l.place === "start"
