@@ -565,6 +565,8 @@ export default function Omega() {
   const [eMaxPos, setEMaxPos] = useState("");
   const [eLoss, setELoss] = useState("");
   const [eSpread, setESpread] = useState("");
+  // RRR-1 (owner 2026-12-02): the minimum net RRR of a new entry; empty is off.
+  const [eMinRrr, setEMinRrr] = useState("");
   const [eAge, setEAge] = useState("");
   const [liveConfirmOpen, setLiveConfirmOpen] = useState(false);
   const [liveConfirmText, setLiveConfirmText] = useState("");
@@ -599,6 +601,7 @@ export default function Omega() {
       setEMaxPos(eng.max_positions != null ? String(eng.max_positions) : "");
       setELoss(eng.max_daily_loss_pct != null ? String(eng.max_daily_loss_pct) : "");
       setESpread(eng.max_spread_points != null ? String(eng.max_spread_points) : "");
+      setEMinRrr(eng.min_entry_rrr != null ? String(eng.min_entry_rrr) : "");
       setEAge(eng.max_signal_age_ms ? String(Math.round(eng.max_signal_age_ms / 60000)) : "");
     }
   };
@@ -715,6 +718,8 @@ export default function Omega() {
       max_positions: toNum(eMaxPos),
       max_daily_loss_pct: toNum(eLoss),
       max_spread_points: toNum(eSpread),
+      // Empty sends null: the gate off.
+      min_entry_rrr: eMinRrr.trim() === "" ? null : Number(eMinRrr),
       max_signal_age_min: toNum(eAge),
       ...extra,
     };
@@ -2776,6 +2781,8 @@ export default function Omega() {
               {/* SL-D3 (owner #756): the round-trip costs every break-even stop clears; both at 0 is break-even as before. */}
               <dt className="text-slate-500" title="Every break-even stop clears the round-trip costs: the live spread, this commission (USD per standard 100-oz lot, round trip; the position's own when the bridge reports it) and this slippage per side, counted on entry and exit. Both at 0: break-even as before (the spread only).">Break-even costs</dt>
               <dd className="mono text-slate-200">{e.be_commission_per_lot != null || e.be_slippage_points != null ? (e.be_commission_per_lot === 0 && e.be_slippage_points === 0 ? "off (spread only)" : `spread + $${e.be_commission_per_lot ?? "—"}/lot + ${e.be_slippage_points ?? "—"} pts slippage per side`) : "—"}</dd>
+              {/* RRR-1: the minimum net RRR of a new entry (empty: off). */}
+              <dt className="text-slate-500" title="A new entry opens only when its reward to risk, after the round-trip costs (spread, commission, slippage), is above this.">Min entry RRR</dt><dd className="mono text-slate-200">{e.min_entry_rrr != null ? `> ${Number(e.min_entry_rrr).toFixed(2)} net` : "off"}</dd>
               <dt className="text-slate-500">Max signal age</dt><dd className="mono text-slate-200">{e.max_signal_age_ms ? `${Math.round(e.max_signal_age_ms / 60000)} min` : "—"}</dd>
               <dt className="text-slate-500">Entry order</dt><dd className="mono text-slate-200">{entryOrder.mode || e.entry_order || "market"}</dd>
               <dt className="text-slate-500">Changed by</dt><dd className="mono text-slate-300">{e.updated_by || "—"}</dd>
@@ -2870,6 +2877,8 @@ export default function Omega() {
                 {formNotes.max_daily_loss_pct ? <p className="col-span-2 -mt-1 text-right text-[10px] text-amber-200">{formNotes.max_daily_loss_pct}</p> : null}
                 <label htmlFor="e-spread" className="text-slate-400">Max spread (pts)</label>
                 <input id="e-spread" type="number" min="1" max="1000" step="1" value={eSpread} onChange={(ev) => { setEngineDirty(true); setESpread(ev.target.value); }} className="rounded-sm border border-white/10 bg-black/30 px-2 py-1 text-slate-100" />
+                <label htmlFor="e-min-rrr" className="text-slate-400" title="A new entry opens only when its reward to risk, after the round-trip costs, is above this (2 means more than 2.00). Empty: off.">Min entry RRR (net)</label>
+                <input id="e-min-rrr" type="number" min="1" max="10" step="0.1" placeholder="off" value={eMinRrr} onChange={(ev) => { setEngineDirty(true); setEMinRrr(ev.target.value); }} className="rounded-sm border border-white/10 bg-black/30 px-2 py-1 text-slate-100" />
                 <label htmlFor="e-age" className="text-slate-400">Max signal age (min)</label>
                 <input id="e-age" type="number" min="1" max="60" step="1" value={eAge} onChange={(ev) => { setEngineDirty(true); setEAge(ev.target.value); }} className="rounded-sm border border-white/10 bg-black/30 px-2 py-1 text-slate-100" />
                 {/* Limit entries (docs/RFC_OMEGA_LIMIT_ENTRY.md): the owner's switch; limit and council need OmegaExecutor 1.21. */}
