@@ -15,6 +15,9 @@
 //                       after the trigger are unread.
 //   gating-noplan.json  the pass decision with no stored plan for it (Omega's last plan is an older decision's): the
 //                       signal and the gates are unread, with the reason (the view never computes the signal).
+//   gating-prz.json     the pass decision carrying the real harmonic PRZ record (PR-RFC2b): the harmonic_prz that
+//                       HARMONIC_PRZ_LEVEL_MODE "record" wrote on the frozen 2026-11-20 22:00 production capture
+//                       (test/support/nexus-harmonic-prz-seed.mjs captureRun), shown read only beside the switch.
 //   gating-empty.json   no decision stored yet: the decision parts are null; thresholds, switches, config and Omega answer.
 //   gating-off.json, gating-error.json  src/index.ts' 404 (INTEL_VIEWS off) and 500 (readGatingView threw) bodies.
 // test/nexus-gating-page.test.mjs checks each file against this seed, byte for byte. After a change to readGatingView or
@@ -32,6 +35,7 @@ import { resetKnobCache } from "../../src/council-knobs.mjs";
 import { resetStrategyArmSchemaCacheForTests, STRATEGY_ARMS_KEY } from "../../src/strategy-arm.mjs";
 import { d1, kv } from "../fixtures/mode-shadow.mjs";
 import { wranglerVars } from "./nexus-fs1-seed.mjs";
+import { captureInputs, captureRun } from "./nexus-harmonic-prz-seed.mjs";
 
 /** The 15m bar the decisions close (a Wednesday, the market open), and the read 7 minutes later (fresh, ok). */
 export const CLOSE = "2026-12-02T08:45:00.000Z";
@@ -135,12 +139,13 @@ export async function seedGating() {
   const pass = await bodyFor(passDecision, { notes: "live_not_armed", decision_key: key });
   const trigger = await bodyFor(decisionOf(OPEN_ZONES, "market"), { notes: "no_side", decision_key: key, awaiting_reason: TRIGGER_NOTE, awaiting_side: "BUY" });
   const noplan = await bodyFor(passDecision, { notes: "no_side", decision_key: "OANDA:XAUUSD:15:1796199300000" });
+  const prz = await bodyFor({ ...passDecision, harmonic_prz: captureRun(await captureInputs("record")).record.harmonic_prz }, { notes: "live_not_armed", decision_key: key });
   const empty = await bodyFor(null);
-  return JSON.parse(JSON.stringify({ mixed, pass, trigger, noplan, empty, off: OFF_BODY, error: ERROR_BODY }));
+  return JSON.parse(JSON.stringify({ mixed, pass, trigger, noplan, prz, empty, off: OFF_BODY, error: ERROR_BODY }));
 }
 
 /** The fixture files and the seed's answer each one holds. */
-export const FILES = { "gating.json": "mixed", "gating-pass.json": "pass", "gating-trigger.json": "trigger", "gating-noplan.json": "noplan", "gating-empty.json": "empty", "gating-off.json": "off", "gating-error.json": "error" };
+export const FILES = { "gating.json": "mixed", "gating-pass.json": "pass", "gating-trigger.json": "trigger", "gating-noplan.json": "noplan", "gating-prz.json": "prz", "gating-empty.json": "empty", "gating-off.json": "off", "gating-error.json": "error" };
 
 // CLI: `node test/support/nexus-gating-seed.mjs --write` rewrites the fixtures from the seed.
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1] && process.argv.includes("--write")) {

@@ -54,6 +54,7 @@ import gatingMixed from "../../../../test/fixtures/nexus-gating/gating.json";
 import gatingPass from "../../../../test/fixtures/nexus-gating/gating-pass.json";
 import gatingTrigger from "../../../../test/fixtures/nexus-gating/gating-trigger.json";
 import gatingNoPlan from "../../../../test/fixtures/nexus-gating/gating-noplan.json";
+import gatingPrz from "../../../../test/fixtures/nexus-gating/gating-prz.json";
 import gatingEmpty from "../../../../test/fixtures/nexus-gating/gating-empty.json";
 import gatingOff from "../../../../test/fixtures/nexus-gating/gating-off.json";
 import gatingError from "../../../../test/fixtures/nexus-gating/gating-error.json";
@@ -105,6 +106,10 @@ import harmonicsEmpty from "../../../../test/fixtures/nexus-harmonics/harmonics-
 import harmonicsOff from "../../../../test/fixtures/nexus-harmonics/harmonics-off.json";
 import harmonicsIntelOff from "../../../../test/fixtures/nexus-harmonics/harmonics-intel-off.json";
 import { HarmonicsUnread, HarmonicsView } from "../src/pages/Harmonics";
+import przRecord from "../../../../test/fixtures/nexus-harmonic-prz/decision-record.json";
+import przOn from "../../../../test/fixtures/nexus-harmonic-prz/decision-on.json";
+import przOff from "../../../../test/fixtures/nexus-harmonic-prz/decision-off.json";
+import { HarmonicPrzView } from "../src/components/HarmonicPrz";
 import pmOn from "../../../../test/fixtures/nexus-pm-lines/lines-on.json";
 import pmOff from "../../../../test/fixtures/nexus-pm-lines/lines-off.json";
 import pmHandOff from "../../../../test/fixtures/nexus-pm-lines/lines-hand-off.json";
@@ -1124,6 +1129,10 @@ const GATING_VIEWS: Entry[] = [
   { name: "GatingPanelAmdHeld", View: gatingPanel({ sel: "amd_guard" }, true, GATING_AMD_HELD), fixture: { sel: "amd_guard" }, shows: ["held the BUY back (amd_manipulation_active)"] },
   { name: "GatingPanelAmdHeldConfidence", View: gatingPanel({ sel: "confidence" }, true, GATING_AMD_HELD), fixture: { sel: "confidence" }, shows: ["not evaluated: the side failed a guardrail first"] },
   { name: "GatingPanelSmc", View: gatingPanel({ sel: "smc_confirm" }), fixture: { sel: "smc_confirm" }, shows: ["SMC_CONFIRM_MODE", "off: computes nothing", "Rule D1"] },
+  // PR-RFC2b: the harmonic PRZ switch and the latest decision's record, read only (gating-prz.json: the real record-mode telemetry).
+  { name: "GatingPrz", View: ({ d }) => <GatingView d={d} canControl />, fixture: gatingPrz, shows: ["Harmonic PRZ levels", "HARMONIC_PRZ_LEVEL_MODE"], hides: GATING_PRICES },
+  { name: "GatingPanelPrz", View: gatingPanel({ sel: "harmonic_prz" }, true, gatingPrz), fixture: { sel: "harmonic_prz" }, shows: ["HARMONIC_PRZ_LEVEL_MODE", "record only, the key levels as off", "1 waypoint", "10 rejected of 11", "no PRZ Caution", "FS1: changes on Feature switches"], hides: ["Confirm change"] },
+  { name: "GatingPanelPrzNone", View: gatingPanel({ sel: "harmonic_prz" }), fixture: { sel: "harmonic_prz" }, shows: ["HARMONIC_PRZ_LEVEL_MODE", "the latest decision carries no harmonic PRZ record"] },
   { name: "GatingPanelTrigger", View: gatingPanel({ sel: "entry_trigger" }), fixture: { sel: "entry_trigger" }, shows: ["the stance is WAIT", "waiting for a verified 5m (or 15m) Prophet buy confirmation", "waiting for a verified 5m (or 15m) Prophet sell confirmation"] },
   { name: "GatingPanelWitness", View: gatingPanel({ sel: "w_LIQUIDITY" }), fixture: { sel: "w_LIQUIDITY" }, shows: ["no · council only, not counted", "auto-tuned (phase 2)"] },
   { name: "GatingPanelRoomUnread", View: ({ d }) => <GatingView d={null} unread poll={gatingPoll("/api/gating 502")} initial={{ sel: typeof d?.sel === "string" ? d.sel : "room" }} />, fixture: { sel: "room" }, shows: ["The switch could not be read.", "/api/gating 502"], hides: ["Confirm change", "role=\"radio\""] },
@@ -1380,6 +1389,11 @@ export const VIEWS: Entry[] = [
   { name: "HarmonicsViewIntelOff", View: HarmonicsView, fixture: harmonicsIntelOff, shows: ["intel_views_off", "The Intelligence views are off on the AI Worker."] },
   { name: "HarmonicsUnread500", View: ({ d }) => <HarmonicsUnread poll={orbUnread(`/api/harmonics 500 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: { status: "error", error: "harmonics_unavailable" }, shows: ["/api/harmonics 500 harmonics_unavailable", "Retry now"] },
   { name: "AmdUnread500", View: ({ d }) => <AmdUnread poll={orbUnread(`/api/amd 500 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: { status: "error", error: "amd_unavailable" }, shows: ["/api/amd 500 amd_unavailable", "Retry now"] },
+  // PR-RFC2b: the Decision audit's harmonic PRZ panel over test/fixtures/nexus-harmonic-prz/*.json (the seed's real
+  // decisions: test/support/nexus-harmonic-prz-seed.mjs). No price on any of them.
+  { name: "HarmonicPrzRecord", View: HarmonicPrzView, fixture: przRecord, shows: ["HARMONIC_PRZ_LEVEL_MODE · record", "record only · key levels unchanged", "1H, 4H, 1D", "11 scanned", "target waypoint", "Gartley", "rejected by the gate", "disjoint projections", "width &gt; 1.2 ATR", "Zones near price if applied", "No PRZ Caution."], hides: ["applied to the key levels", "[level]"] },
+  { name: "HarmonicPrzOn", View: HarmonicPrzView, fixture: przOn, shows: ["HARMONIC_PRZ_LEVEL_MODE · on", "applied to the key levels", "key level", "held: no microstructure", "removed (dead)", "confirmed by GMI absorption", "GMI absorption <span class=\"text-bull\">bullish</span>", "a projected bearish Crab PRZ on the 1H chart lies 0.5 ATR away: a long runs into its reversal zone"], hides: ["record only", "would add", "[level]"] },
+  { name: "HarmonicPrzOff", View: HarmonicPrzView, fixture: przOff, shows: ["No harmonic PRZ record", "HARMONIC_PRZ_LEVEL_MODE is off on the AI Worker"], hides: ["HARMONIC_PRZ_LEVEL_MODE ·"] },
   { name: "LiquidityViewDecision", View: ({ d }) => <LiquidityView d={LIQUIDITY_FULL} lens={lens} decision={d} now={LIQUIDITY_NOW} />, fixture: decision, shows: ["Quorum", "WAIT"] },
   ...PM_VIEWS,
   ...TV6B_VIEWS,

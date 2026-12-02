@@ -191,6 +191,11 @@
     // the harmonic_patterns section of GET /api/chart-patterns; never the Decision Engine or Omega): "on" | "record" |
     // "off" (the code default, computes nothing). Owner 2026-12-02: "nyalakan harmonic pattern mode". An FS1 switch.
     "HARMONIC_PATTERNS_MODE": "on",
+    // PR-RFC2b (xauusd#798 Addendum, owner-ratified; src/harmonic-prz-levels.mjs): the 1H, 4H and daily harmonic PRZ as Key
+    // Level Agent levels. "record" (deployed) writes decision.harmonic_prz, what the PRZ levels, waypoints and Cautions would
+    // change, with the key levels, stance, trade, EA signal and Omega as "off" gives them; "on" applies them; "off" (the
+    // code default) computes nothing. An FS1 switch.
+    "HARMONIC_PRZ_LEVEL_MODE": "record",
     // TP1 at the nearest key zone, at least 1R (TP1-KZ, owner 2026-11-23; src/strategy-engine.mjs TP1_MIN_R): "on" | "off".
     "TP1_KEY_ZONE_MODE": "on",
     // The entry zone beside the plan's entry (EZ1, owner 2026-11-23; src/strategy-engine.mjs ENTRY_ZONE): "edge" |

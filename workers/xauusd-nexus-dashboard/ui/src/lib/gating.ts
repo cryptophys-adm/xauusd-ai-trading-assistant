@@ -29,7 +29,7 @@ export const STAGES: { id: StageId; n: string; title: string; hint: string }[] =
 
 /** The guardrail nodes, in guardrailsFor's order (test: every check id the code can emit has a node here). */
 export const GUARD_IDS = ["market_open", "fresh", "quorum", "no_veto", "levels", "reward", "zone_ahead", "smc_zone_ahead", "room", "room_liquidity"] as const;
-export const COUNCIL_IDS = ["allowed", "council", "confidence", "stance", "smc_confirm"] as const;
+export const COUNCIL_IDS = ["allowed", "council", "confidence", "stance", "smc_confirm", "harmonic_prz"] as const;
 /**
  * PR-RFC2a: the AMD guard (RFC1 Cell C; in on its check amd_manipulation_active joins both sides' guardrails, added by
  * assess, not guardrailsFor) and the AMD corroboration (a caution for the council), drawn beside the guardrails.
@@ -214,6 +214,10 @@ export const NODES: NodeDef[] = [
     full: "Rule D1 (src/smc-confirm.mjs, FS1 since PR 794): record writes the confirmation status on each decision with no behaviour change; on holds the decision's side until the 5m chart prints a BOS or CHoCH in its direction within 3 closed 5m bars, else WAIT; off computes nothing. Registered off; the live path reads it from a later PR.",
     source: "smc-confirm.mjs · smcConfirmMode",
     settings: (g) => [{ k: "SMC_CONFIRM_MODE", v: swValue(g, "SMC_CONFIRM_MODE"), control: { kind: "fs1", key: "SMC_CONFIRM_MODE" } }] },
+  { id: "harmonic_prz", stage: "council", title: "Harmonic PRZ levels", code: "HARMONIC_PRZ_LEVEL_MODE", rule: "The 1H, 4H and daily harmonic PRZ as key levels (xauusd#798 PR-RFC2b).",
+    full: "Gated PRZ (geometry ≥ 0.70, no disjoint projections, width ≤ 1.2 ATR) join the Key Level Agent at weight 0.6: PRZ_PROJECTED a target waypoint and a Caution against the side trading into it within 0.75 ATR; D_IN_PRZ and REVERSAL_CONFIRMED a key level only with GMI absorption, a lens B sweep or a 15m CHoCH+ on its side; INVALIDATED and EXPIRED never. record writes what would change on the decision with every gate as off; on applies it. Shown read only: changed on the Feature switches page.",
+    source: "harmonic-prz-levels.mjs · key-level-agent.mjs buildKeyLevelsWithHarmonic",
+    settings: (g) => [{ k: "HARMONIC_PRZ_LEVEL_MODE", v: swValue(g, "HARMONIC_PRZ_LEVEL_MODE"), where: "fs1_page" }] },
 
   // PR-RFC2a (src/amd-guard.mjs): beside the guardrails; their FS1 rows carry the live record (amd_metrics).
   { id: "amd_guard", stage: "guardrails", title: "AMD manipulation guard", code: "AMD_MANIPULATION_GUARD_MODE", rule: "RFC1 Cell C: no new entry while the AMD phase is an unreclaimed manipulation.",
@@ -393,6 +397,16 @@ export function resultOf(g: any, id: string): Result {
   if (id === "smc_confirm") {
     const v = swValue(g, "SMC_CONFIRM_MODE");
     return { one: { state: v === "off" || v === "—" ? "skip" : "unread", detail: v === "off" ? "off: computes nothing" : v === "—" ? "the switch could not be read" : `${v}: the live path reads it from a later PR` }, label: v === "—" ? "—" : v };
+  }
+  if (id === "harmonic_prz") {
+    const v = swValue(g, "HARMONIC_PRZ_LEVEL_MODE");
+    const h = obj(g?.harmonic_prz);
+    if (!h) return { one: { state: v === "off" ? "skip" : "unread", detail: v === "off" ? "off: computes nothing" : v === "—" ? "the switch could not be read" : "the latest decision carries no harmonic PRZ record" }, label: v === "—" ? "—" : v };
+    const c = obj(h.counts) ?? {}, e = obj(h.effect) ?? {};
+    const n = (k: string) => (num(c[k]) ? c[k] : 0);
+    const cautions = arr(h.cautions).map((x: any) => `${str(x?.side) ?? "side"}: ${str(x?.text) ?? ""}`).join("; ");
+    const detail = `${h.applied === true ? "applied" : "record only, the key levels as off"} · ${n("key_level")} key level, ${n("waypoint")} waypoint, ${n("held")} held, ${n("removed")} removed, ${n("rejected")} rejected of ${n("scanned")} · zones near price ${num(e.zones_without) ? e.zones_without : "—"} → ${num(e.zones_with) ? e.zones_with : "—"}, ${num(e.zones_with_prz) ? e.zones_with_prz : 0} with a PRZ · ${cautions ? `Cautions ${cautions}` : "no PRZ Caution"}`;
+    return { one: { state: "read", detail }, label: str(h.mode) ?? v };
   }
   if (id === "amd_guard") {
     const v = swValue(g, "AMD_MANIPULATION_GUARD_MODE");

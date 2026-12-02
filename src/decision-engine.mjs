@@ -37,6 +37,7 @@
 
 import { feedLabel, latestM1Close } from "./feed.mjs";
 import { goldClosedAt, nextGoldChange, SESSIONS, nyHour } from "./market-hours.mjs";
+import { harmonicPrzCautions } from "./harmonic-prz-levels.mjs";
 import { loadStrategyInputs, buildStrategy, planForDirection, zoneLevels, riskChecks, triggerOf, squeezeOf, roomAtrOf, SQUEEZE_RULE, STRATEGY_PARAMS, atr, TP1_MIN_R, tp1KeyZoneMode, entryZoneMode } from "./strategy-engine.mjs";
 import { buildGlobalConclusion } from "./global-conclusion.mjs";
 import { readMacroRoom } from "./macro-room.mjs";
@@ -714,7 +715,9 @@ export function guardrailsFor(dir, { cards, quorum, strategy, inputs = {}, macro
       add("room_liquidity", !lensSqueeze, lensSqueeze ? `lens B's liquidity squeezes price: with its candidates the key zones are ${sqB.corridor_atr} times the 1H average range apart (at least ${roomAtr} needed)` : "lens B's liquidity adds no squeeze");
     }
   }
-  const cautions = [...risk.cautions, ...contextCautions(dir, inputs.market ?? null)];
+  // PR-RFC2b: a projected harmonic PRZ near price against the side, only while HARMONIC_PRZ_LEVEL_MODE is "on" (the
+  // strategy's harmonic_prz.applied); "record" adds none, so the cautions are as "off" gives them.
+  const cautions = [...risk.cautions, ...contextCautions(dir, inputs.market ?? null), ...harmonicPrzCautions(dir, strategy?.harmonic_prz ?? null)];
   return { side, allowed: checks.every((c) => c.pass), checks, plan, vetoes: risk.vetoes, cautions, supports: risk.supports ?? [], min_rrr: MIN_RRR, target_rule: nearest ? "nearest" : "rrr", entry_trigger: entryTrigger,
     // Z2: the zone_ahead mode the side was checked in, for the plan filter (zonePlanPasses) and the council; absent when off.
     ...(zoneMode !== "off" ? { zone_ahead: zoneMode } : {}),
@@ -1854,6 +1857,9 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     // Z6 (SD_LEVELS "record" or "signal"): the supply and demand boxes as their own levels; the signal carries the
     // decisive ones under "signal" (src/ea-signal.mjs managementFields). Absent while SD_LEVELS is "off".
     ...sdRecordOf(strategy, guards),
+    // PR-RFC2b (HARMONIC_PRZ_LEVEL_MODE "record" or "on"): the harmonic PRZ telemetry, price-free (words, counts, scores and
+    // ATR multiples): what the PRZ levels, waypoints and Cautions are, or would be under "record". Absent while "off".
+    ...(strategy?.harmonic_prz ? { harmonic_prz: strategy.harmonic_prz } : {}),
     // The corridor price stood in (src/strategy-engine.mjs squeezeOf): the nearest key zones below and
     // above and how far apart they are, kept on every decision so the "room" guardrail can be measured.
     squeeze: squeezeOf(strategy, { corridorAtr: roomAtrOf(env?.ROOM_CORRIDOR_ATR) }),
