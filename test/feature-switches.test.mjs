@@ -32,6 +32,7 @@ import { smcStructureMode } from "../src/smc-structure.mjs";
 import { smcConfirmMode } from "../src/smc-confirm.mjs";
 import { smcZoneAheadMode } from "../src/smc-zone-ahead.mjs";
 import { amdManipulationGuardMode, amdCorroborationMode } from "../src/amd-guard.mjs";
+import { ictSetupMode } from "../src/ict-setup.mjs";
 import { harmonicPatternsMode } from "../src/harmonic-patterns.mjs";
 import { harmonicPrzLevelMode } from "../src/harmonic-prz-levels.mjs";
 import { councilConfRetryMode } from "../src/council-conf-retry.mjs";
@@ -176,6 +177,7 @@ const ACCESSOR = {
   AMD_MODE: (env) => amdMode(env),
   AMD_MANIPULATION_GUARD_MODE: (env) => amdManipulationGuardMode(env),
   AMD_CORROBORATION_MODE: (env) => amdCorroborationMode(env),
+  ICT_SETUP_MODE: (env) => ictSetupMode(env),
   SMC_STRUCTURE_MODE: (env) => smcStructureMode(env),
   SMC_CONFIRM_MODE: (env) => smcConfirmMode(env),
   SMC_ZONE_AHEAD_MODE: (env) => smcZoneAheadMode(env),

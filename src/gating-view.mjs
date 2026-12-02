@@ -52,8 +52,9 @@ export const GATING_VIEW_SCHEMA = "cryptophys.gating-view.v1";
  * limit_first are Omega settings rows).
  */
 export const GATING_FS1_CONTROLS = Object.freeze(["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "SMC_ZONE_AHEAD_MODE", "TP1_KEY_ZONE_MODE", "ROOM_BREAKOUT_WAIVE", "AGENT_VETO_RULE", "COUNCIL_CONF_RETRY", "SMC_CONFIRM_MODE", "AMD_MANIPULATION_GUARD_MODE", "AMD_CORROBORATION_MODE"]);
-// RFC2c: its three switches are shown read only (changed on the Feature switches page).
-export const GATING_FS1_READ_ONLY = Object.freeze(["GRID_ADAPT_MODE", "HARMONIC_PRZ_LEVEL_MODE", "profit_lock_gate", "limit_first", "SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE", "ORB_REGIME_ROUTER_MODE"]);
+// RFC2c: its three switches are shown read only (changed on the Feature switches page); so is ICT_SETUP_MODE
+// (src/ict-setup.mjs), on the ICT setup node; and RFC2c's follow-up ORB_REGIME_ROUTER_MODE.
+export const GATING_FS1_READ_ONLY = Object.freeze(["GRID_ADAPT_MODE", "HARMONIC_PRZ_LEVEL_MODE", "profit_lock_gate", "limit_first", "SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE", "ICT_SETUP_MODE", "ORB_REGIME_ROUTER_MODE"]);
 export const GATING_FS1_KEYS = Object.freeze([...GATING_FS1_CONTROLS, ...GATING_FS1_READ_ONLY]);
 
 /** The Omega settings the page shows; the first two are the owner's controls here (POST /omega/api/settings). */
@@ -168,7 +169,35 @@ export function decisionPart(d, { now = Date.now() } = {}) {
     cautions: words(d.cautions).slice(0, 8),
     // PR-RFC2a (src/amd-guard.mjs, src/amd-guard-step.mjs): the decision's own AMD guard, corroboration and outcome stamps,
     // price-free (states, sides, counts and R); null when the decision has none (the switch off, or before PR-RFC2a).
-    amd_guard: amdGuardPart(d.amd_guard), amd_corroboration: amdCorroborationPart(d.amd_corroboration), amd_outcome: amdOutcomePart(d.amd_outcome)
+    amd_guard: amdGuardPart(d.amd_guard), amd_corroboration: amdCorroborationPart(d.amd_corroboration), amd_outcome: amdOutcomePart(d.amd_outcome),
+    // ICT_SETUP_MODE (src/ict-setup.mjs): the decision's ICT setup, price-masked (states, sides, bars ago, ATR distances).
+    ict_setup: ictSetupPart(d.ict_setup)
+  };
+}
+
+const ICT_STATE_WORDS = ["none", "liquidity_swept", "displacement", "mss_confirmed", "in_fvg_or_ote", "invalidated", "expired"];
+const kzWord = (v) => (v === "london" || v === "new_york" ? v : null);
+const trendWord = (v) => (v === "up" || v === "down" || v === "mixed" ? v : null);
+/**
+ * Pure: decision.ict_setup as the page shows it, price-masked: the state, side, trend alignment, kill zone, the stages'
+ * kinds and bars ago, the levels only as ATR(15m) distances from the close, the plan's agreement; or null.
+ */
+export function ictSetupPart(x) {
+  if (!x || typeof x !== "object") return null;
+  const o = (v) => (v && typeof v === "object" ? v : null);
+  const sw = o(x.sweep), dp = o(x.displacement), ms = o(x.mss), kz = o(x.kill_zone), tr = o(x.trigger), af = o(x.atr_from_close), mg = o(x.management);
+  return {
+    mode: str(x.mode, 10), state: ICT_STATE_WORDS.includes(x.state) ? x.state : null, reason: str(x.reason, 40), side: sideWord(x.side),
+    with_trend: bool(x.with_trend), htf_bias: trendWord(x.htf_bias), kill_zone: { now: kzWord(kz?.now), at_sweep: kzWord(kz?.at_sweep) },
+    sweep: sw ? { source: str(sw.source, 20), bars_ago: num(sw.bars_ago), lens_b: sw.lens_b === true } : null,
+    displacement: dp ? { kind: str(dp.kind, 10), body_atr: num(dp.body_atr), fvg: dp.fvg === true, bars_ago: num(dp.bars_ago) } : null,
+    mss: ms ? { kind: str(ms.kind, 10), tier: str(ms.tier, 10), bars_ago: num(ms.bars_ago) } : null,
+    zone: { fvg: Boolean(x.fvg), ote: Boolean(x.ote), entered: str(x.zone_entered, 10) },
+    atr_from_close: af ? { invalidation: num(af.invalidation), target: num(af.target), fvg: num(af.fvg), ote: num(af.ote) } : null,
+    target_kind: str(o(x.target)?.kind, 20), ped: str(x.ped, 20), amd_phase: str(x.amd_phase, 30),
+    trigger: tr ? { status: str(tr.status, 20), fired: tr.fired === true, kind: str(tr.kind, 10) } : null,
+    stance: sideWord(x.stance), agreement: ["agree", "conflict", "none"].includes(x.agreement) ? x.agreement : null,
+    management: mg ? { stop_beyond_invalidation_atr: num(mg.stop_beyond_invalidation_atr), target_beyond_tp1_atr: num(mg.target_beyond_tp1_atr) } : null
   };
 }
 

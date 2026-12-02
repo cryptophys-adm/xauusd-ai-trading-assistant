@@ -76,7 +76,8 @@ export function loadedOf(zones) {
 }
 const council = (entry_type) => ({ model: "council-model", answer: { stance: "BUY", bias: "BULLISH", confidence: 0.7, entry_type, target: "tp1", summary: "Decision BUY, bias bullish: the rooms lean up.", reasons: ["The rooms lean bullish."], risks: [], weighed: [] } });
 /** The env the decisions were made with: the B-11 weighted witnesses, as production runs them. */
-const DECISION_ENV = Object.freeze({ GLOBAL_DECISION_WEIGHTED: "true" });
+// ICT_SETUP_MODE "record" as deployed (wrangler.jsonc): the decisions carry decision.ict_setup for the ICT node.
+const DECISION_ENV = Object.freeze({ GLOBAL_DECISION_WEIGHTED: "true", ICT_SETUP_MODE: "record" });
 
 /** One decision record from the real engine. */
 export function decisionOf(zones, entryType) {
