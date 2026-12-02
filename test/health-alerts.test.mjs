@@ -549,12 +549,13 @@ test("MF-4: calendar_stale says when the gate reads the broker's MQL5 calendar m
   const [fb] = await calendarIssues(withMt5(now - 5 * 60_000), now);
   assert.equal(fb.kind, "calendar_stale");
   assert.equal(fb.detail.gate_source, "mt5");
-  assert.match(fb.subject, /The event-risk gate and the council read the broker's MQL5 calendar meanwhile \(importance 3 as High\)/);
+  assert.match(fb.subject, /The event-risk gate and the council read the broker's MQL5 calendar meanwhile \(importance 3 as High\), which covers only through 2026-12-09 08:55 UTC; beyond that no source covers this week\./);
+  assert.equal(fb.detail.mt5_covered_until, "2026-12-09T08:55:00.000Z", "two days after its last payload, never the whole week");
 });
 
 test("MF-5: mt5_calendar_stale (late) when the MQL5 calendar is not taken for over an hour of trading time: refused (code) or not arriving", async () => {
   const { mt5CalendarIssue, alertSeverity, MT5_CALENDAR_STALE_MS } = await import("../src/health-alerts.mjs");
-  assert.equal(MT5_CALENDAR_STALE_MS, 3_600_000);
+  assert.equal(MT5_CALENDAR_STALE_MS, 30 * 60_000);
   const now = Date.parse("2026-12-02T03:00:00Z"); // Wednesday, gold trades
   const H = 3_600_000;
   const at = (row) => {
@@ -566,7 +567,8 @@ test("MF-5: mt5_calendar_stale (late) when the MQL5 calendar is not taken for ov
     return mt5CalendarIssue(e, now);
   };
   assert.equal(await at(null), null, "never arrived here: quiet");
-  assert.equal(await at({ ok: now - 50 * 60_000, payload: now - 50 * 60_000, events: 40 }), null, "50 minutes: quiet");
+  assert.equal(await at({ ok: now - 25 * 60_000, payload: now - 25 * 60_000, events: 40 }), null, "25 minutes: quiet");
+  assert.equal((await at({ ok: now - 35 * 60_000, payload: now - 35 * 60_000, events: 40 })).kind, "mt5_calendar_stale", "35 minutes of trading time");
   const gone = await at({ ok: now - 36 * H, payload: now - 36 * H, events: 40 });
   assert.equal(gone.kind, "mt5_calendar_stale");
   assert.equal(alertSeverity(gone.kind), "late");
@@ -576,14 +578,14 @@ test("MF-5: mt5_calendar_stale (late) when the MQL5 calendar is not taken for ov
   assert.equal(refused.detail.refusal, "broker_mismatch");
   const never = await at({ ok: null, payload: now - 2 * H, error: "no_active_user" });
   assert.match(never.subject, /last taken never; the bridge still sends it and it is refused \(no_active_user\)/);
-  // Before the status row: mt5_calendar's newest change (the 2026-12-01 15:03Z stop) is read instead.
+  // Only the status row counts: mt5_calendar's received_ms moves only on a changed value (an old row is not a stop).
   const e = env({ SIGNAL_CACHE: kv({}) });
   e.DB.raw.exec("CREATE TABLE IF NOT EXISTS mt5_calendar (value_id TEXT PRIMARY KEY, title TEXT NOT NULL, time TEXT NOT NULL, currency TEXT NOT NULL, importance INTEGER, actual REAL, forecast REAL, previous REAL, unit TEXT, received_ms INTEGER NOT NULL)");
   e.DB.raw.prepare("INSERT INTO mt5_calendar VALUES ('1', 'CPI m/m', '2026-12-03T15:00:00.000Z', 'USD', 3, NULL, NULL, NULL, '1', ?)").run(Date.parse("2026-12-01T15:03:00Z"));
-  const rowsOnly = await mt5CalendarIssue(e, now);
-  assert.equal(rowsOnly.detail.from_rows, true);
-  assert.equal(rowsOnly.detail.last_ok, "2026-12-01T15:03:00.000Z");
+  assert.equal(await mt5CalendarIssue(e, now), null, "rows without a status row: quiet");
   // A Saturday: quiet.
+  e.DB.raw.exec("CREATE TABLE IF NOT EXISTS mt5_calendar_status (id INTEGER PRIMARY KEY, last_payload_ms INTEGER, last_ok_ms INTEGER, last_error TEXT, last_events INTEGER, written_ms INTEGER)");
+  e.DB.raw.prepare("INSERT INTO mt5_calendar_status VALUES (1, ?, ?, NULL, 40, NULL)").run(Date.parse("2026-12-04T20:00:00Z"), Date.parse("2026-12-04T20:00:00Z"));
   assert.equal(await mt5CalendarIssue(e, Date.parse("2026-12-05T12:00:00Z")), null);
   for (const a of [gone, refused, never]) assert.doesNotMatch(a.subject + JSON.stringify(a.detail), /server|login|account/i);
 });

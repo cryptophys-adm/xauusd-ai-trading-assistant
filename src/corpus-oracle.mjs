@@ -711,17 +711,15 @@ async function recordCalendarStatus(db, now, { ok, error = null, events = null, 
       .bind(now, ok ? now : null, ok ? null : String(error || "refused").replace(/[^a-z_]/g, "").slice(0, 32), ok ? events : null, ok && finite(Number(writtenMs)) ? Number(writtenMs) : null).run();
   } catch { /* the status is a record; the ingest is not held by it */ }
 }
-/** The MQL5 calendar's ingest status, or null (never ran here). Never throws. */
+/**
+ * The MQL5 calendar's ingest status, or null (no payload since this row exists). Never throws. Freshness reads this row
+ * only, never mt5_calendar.received_ms (the orchestrator 2026-12-02: that moves only on a changed value).
+ */
 export async function readMt5CalendarStatus(env) {
   try {
     const row = await env?.DB?.prepare("SELECT last_payload_ms, last_ok_ms, last_error, last_events, written_ms FROM mt5_calendar_status WHERE id = 1").first();
-    if (row) return { last_payload_ms: row.last_payload_ms ?? null, last_ok_ms: row.last_ok_ms ?? null, last_error: row.last_error ?? null, last_events: row.last_events ?? null, written_ms: row.written_ms ?? null };
-  } catch { /* the table may not exist yet */ }
-  // Before the status row: the newest value change stored, the best the old rows tell.
-  try {
-    const r = await env?.DB?.prepare("SELECT MAX(received_ms) AS t FROM mt5_calendar").first();
-    return finite(Number(r?.t)) && Number(r.t) > 0 ? { last_payload_ms: null, last_ok_ms: Number(r.t), last_error: null, last_events: null, written_ms: null, from_rows: true } : null;
-  } catch { return null; }
+    return row ? { last_payload_ms: row.last_payload_ms ?? null, last_ok_ms: row.last_ok_ms ?? null, last_error: row.last_error ?? null, last_events: row.last_events ?? null, written_ms: row.written_ms ?? null } : null;
+  } catch { return null; /* the table may not exist yet */ }
 }
 
 /** Bridge sync step: stores the MQL5 calendar. Never throws; off with the corpus. */

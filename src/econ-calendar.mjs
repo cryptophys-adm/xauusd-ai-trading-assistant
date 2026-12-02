@@ -159,7 +159,8 @@ const MT5_AHEAD_MS = 2 * DAY_MS;
  * The calendar the gate reads: { source, events, fetched_at, mt5 }. "forexfactory" while the copy covers the week; "mt5" when
  * it does not and the MQL5 calendar is fresh with events around now (two days back to two ahead of its last payload);
  * otherwise "none" (the old copy's events, as before, or nothing). `mt5` says why MQL5 was not used: "off", "stale",
- * "empty" or "unread". Never throws.
+ * "empty" or "unread"; when used, `covered_until_ms` (two days after its last payload: never the whole week, so
+ * calendar_stale stays open and says so). Never throws.
  */
 export async function gateCalendar(env, { now = Date.now(), readMt5 = readMt5Calendar, readStatus = readMt5CalendarStatus } = {}) {
   const cal = await cachedCalendar(env);
@@ -175,7 +176,7 @@ export async function gateCalendar(env, { now = Date.now(), readMt5 = readMt5Cal
       let rows = null;
       try { rows = await readMt5(env, { fromMs: now - 2 * DAY_MS, toMs: Math.min(now + 3 * DAY_MS, lastOk + MT5_AHEAD_MS) }); } catch { rows = null; }
       const events = rows ? mt5GateEvents(rows, cal?.events) : [];
-      if (events.length) return { source: "mt5", events, fetched_at, mt5: { used: true, reason: null, last_ok_ms: lastOk } };
+      if (events.length) return { source: "mt5", events, fetched_at, mt5: { used: true, reason: null, last_ok_ms: lastOk, covered_until_ms: lastOk + MT5_AHEAD_MS } };
       mt5 = { used: false, reason: rows ? "empty" : "unread", last_ok_ms: lastOk };
     }
   }
