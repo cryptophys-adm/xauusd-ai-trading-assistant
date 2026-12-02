@@ -59,6 +59,10 @@ const offUnlessOn = (raw) => (s(raw) === "on" ? "on" : "off");
 const ZONE_AIM_TOKENS = Object.freeze(["tp", "stop", "factor"]);
 const ZONE_SOURCES = Object.freeze(["prophet_zone", "prophet_best", "whale", "gabfx", "gmi_flag", "gmi_ob"]);
 const CHANGE_TOKENS = Object.freeze(["conf", "tpw", "limit", "skip", "stance"]);
+// PR-RFC3: the strategy agents the owner may set live, src/strategy-agents.mjs AGENT_IDS without the default agent
+// (zone_pullback is always live), in its order. A literal, not an import: strategy-agents.mjs imports fresh-pattern.mjs,
+// which imports this file (test/rfc3-agent-pruning.test.mjs pins the list against AGENT_IDS).
+const LIVE_AGENT_TOKENS = Object.freeze(["sweep_reversal", "breakout_retest", "range_fade", "pattern_peaks", "pattern_lines", "pattern_curve", "pattern_bars", "pattern_pole", "pattern_gaps", "pattern_legs", "pattern_event", "pattern_inside", "orb_breakout", "amd_distribution", "amd_distribution_15r"]);
 const tokensGiven = (raw) => new Set(String(raw ?? "").split(/[\s,]+/).map((t) => t.trim().toLowerCase()).filter(Boolean));
 
 const entry = (e) => Object.freeze({
@@ -240,6 +244,16 @@ export const FEATURE_SWITCHES = Object.freeze([
     description: "suggest runs the hourly suggestion flags (no model call); on also lets the owner open council sessions (with the switch on the Councils page) and approve or reject a suggestion; auto is on plus the council-led steps of CFC-A (a decided proposal with no follow-up in 7 days expires; the council's own pick comes later); off runs nothing.",
     values: ["off", "suggest", "on", "auto"], default_value: "suggest", config_value: "on",
     read: (raw) => { if (!isSet(raw) || String(raw).trim() === "") return "suggest"; const v = s(raw); return ["off", "suggest", "on", "auto"].includes(v) ? v : "off"; }
+  }),
+  entry({
+    // PR-RFC3 (owner-approved 2026-12-02): the live set of src/strategy-agents.mjs agentStatuses, so a later re-promotion
+    // or demotion needs no PR. The env holds the live ids, comma-separated, exactly as wrangler.jsonc does.
+    key: "STRATEGY_AGENTS_LIVE", label: "Live strategy agents", group: "agents",
+    description: "The strategy agents the council may choose (and the strategy arm may arm) beside zone_pullback, which is always live; the tokens listed are the agents LIVE. An agent not listed stays in shadow: its plans are still recorded and measured by the plan learner, never chosen. The breaker still sends a listed agent with a negative record over 30 setups back to shadow by itself; STRATEGY_AGENTS_OFF (config only) still wins. Not set: only zone_pullback is live.",
+    values: { tokens: LIVE_AGENT_TOKENS }, default_value: [], config_value: ["sweep_reversal", "breakout_retest", "pattern_peaks", "pattern_lines", "pattern_pole", "pattern_gaps", "pattern_legs", "pattern_event"],
+    // The accessor's rule (strategy-agents.mjs idList): comma-separated, trimmed, lower case, unknown ids dropped.
+    read: (raw) => { const on = new Set(String(raw ?? "").split(",").map((t) => t.trim().toLowerCase())); return LIVE_AGENT_TOKENS.filter((t) => on.has(t)); },
+    toEnv: (on) => LIVE_AGENT_TOKENS.filter((t) => on.includes(t)).join(",")
   }),
   // ---- Trading-mode evidence (MS2, src/mode-shadow.mjs)
   entry({

@@ -18,7 +18,9 @@
 // and measured by the plan learner, never traded) or "off" (not computed). zone_pullback, the plan of
 // before, is always live and is the plan whenever the council names no other. The others start in shadow;
 // STRATEGY_AGENTS_LIVE and STRATEGY_AGENTS_OFF (comma-separated ids) move them (production: all three live
-// since 2026-11-13, owner: "live sekarang langsung implementasi"), and a breaker turns a live agent with a
+// since 2026-11-13, owner: "live sekarang langsung implementasi"; PR-RFC3, owner-approved 2026-12-02: range_fade,
+// pattern_inside, orb_breakout, pattern_curve and pattern_bars back to shadow; the owner moves the live set at run time through FS1's
+// "Live strategy agents" row, no PR), and a breaker turns a live agent with a
 // negative measured record back to shadow by itself. STRATEGY_AGENTS_MODE =
 // "on" (default) | "off" (only zone_pullback; nothing else is computed or recorded).
 
@@ -521,6 +523,14 @@ export function strategyAgentsMode(env) {
   return String(env?.STRATEGY_AGENTS_MODE ?? "on").trim().toLowerCase() === "off" ? "off" : "on";
 }
 const idList = (v) => String(v ?? "").split(",").map((s) => s.trim().toLowerCase()).filter((s) => AGENT_IDS.includes(s));
+/**
+ * The agents STRATEGY_AGENTS_LIVE sets live (the one reader of the key; FS1's "Live strategy agents" row, src/feature-switches.mjs,
+ * mirrors it): its ids in AGENT_IDS order, without the default agent (always live). PR-RFC3 (owner-approved 2026-12-02).
+ */
+export function configuredLiveAgents(env) {
+  const ids = idList(env?.STRATEGY_AGENTS_LIVE);
+  return AGENT_IDS.filter((id) => id !== DEFAULT_AGENT && ids.includes(id));
+}
 
 /**
  * The breaker (owner 2026-11-13: live at once, "live sekarang langsung implementasi"): a live agent whose
@@ -549,7 +559,7 @@ export function suspendedPatterns(records) {
 
 /** Pure: each agent's status. The default agent is always live; "off" wins over "live"; the breaker turns a live agent with a negative record to shadow. */
 export function agentStatuses(env, { records = null } = {}) {
-  const on = strategyAgentsMode(env) === "on", live = idList(env?.STRATEGY_AGENTS_LIVE), off = idList(env?.STRATEGY_AGENTS_OFF);
+  const on = strategyAgentsMode(env) === "on", live = configuredLiveAgents(env), off = idList(env?.STRATEGY_AGENTS_OFF);
   const held = suspendedAgents(records).map((x) => x.id);
   return Object.fromEntries(AGENT_IDS.map((id) => [id, id === DEFAULT_AGENT ? "live" : !on || off.includes(id) ? "off" : live.includes(id) && !held.includes(id) ? "live" : "shadow"]));
 }
@@ -602,7 +612,7 @@ export function rosterLines(before, now) {
 export async function syncAgentBreaker(env, records, { send = null, now = Date.now() } = {}) {
   try {
     const on = strategyAgentsMode(env) === "on";
-    const wanted = idList(env?.STRATEGY_AGENTS_LIVE).filter((id) => !idList(env?.STRATEGY_AGENTS_OFF).includes(id));
+    const wanted = configuredLiveAgents(env).filter((id) => !idList(env?.STRATEGY_AGENTS_OFF).includes(id));
     const held = on ? suspendedAgents(records).filter((x) => wanted.includes(x.id)) : [];
     // A pattern of a family the switches set live (a suspended family says it once for all its patterns).
     const patterns = on ? suspendedPatterns(records).filter((x) => wanted.includes(x.agent) && !held.some((h) => h.id === x.agent)) : [];
