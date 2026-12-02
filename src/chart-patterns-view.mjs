@@ -29,7 +29,11 @@ export const CHART_PATTERNS_VIEW_SCHEMA = "cryptophys.chart-patterns-view.v1";
 export const VIEW_CHART_BARS = 60;
 // HARMONIC_PATTERNS_MODE (harmonicPatternsMode) and its closed-bar window (HARMONIC_VIEW_BARS) have one export, in
 // src/harmonic-patterns.mjs, shared with GET /api/harmonics (src/harmonics-view.mjs).
-/** Pure: runs deterministic closed-bar XABCD detection per timeframe plus price-free summary. */
+/**
+ * Pure: runs deterministic closed-bar XABCD detection per timeframe plus price-free summary. The detector ranks live
+ * patterns before INVALIDATED and EXPIRED ones, and the reading marks each `live` with a `live_count`, so the first
+ * pattern of a timeframe is a dead one only when no live one exists.
+ */
 export function buildHarmonicPatternsSection(seriesByTf, mode = "record") {
   const timeframes = {};
   const reading = {};
