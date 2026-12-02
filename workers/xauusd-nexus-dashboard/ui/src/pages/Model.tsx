@@ -1,4 +1,4 @@
-import { ArrowRight, BookOpen, Brain, Database, FlaskConical, GitBranch, Layers, Lightbulb, ShieldCheck, Trees } from "lucide-react";
+import { ArrowRight, BookOpen, Brain, Database, FlaskConical, Gauge, GitBranch, Layers, Lightbulb, ShieldCheck, Trees } from "lucide-react";
 import { Badge, Empty, Hint, Kpi, Panel, PollBody, Skeleton, type BadgeTone } from "../components/ui";
 import { C, DivergingBar } from "../components/charts";
 import { get } from "../lib/api";
@@ -238,12 +238,62 @@ export function ShadowCouncil({ c }: { c: any }) {
   );
 }
 
+/**
+ * Per-model confidence calibration (GET /api/confidence-calibration): each council model's raw confidence calibrated on
+ * its own closed outcomes (Platt; at least 50 or refused; newest 30% held out; target ECE 0.05). Per model: n, win rate,
+ * ECE raw / calibrated / held out, whether "on" would apply it, and the reliability bins. Price-free.
+ */
+export function Calibration({ c }: { c: any }) {
+  const rules = c?.rules ?? {};
+  const models: Array<[string, any]> = c?.models && typeof c.models === "object" ? Object.entries(c.models) : [];
+  const num = (x: unknown, d = 3) => (typeof x === "number" && Number.isFinite(x) ? x.toFixed(d) : "—");
+  const pct = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? `${Math.round(x * 100)}%` : "—");
+  const bins = (xs: any[] | undefined) => (Array.isArray(xs) && xs.length ? xs.map((b) => `${num(b.lo, 1)}–${num(b.hi, 1)}: ${b.n} · ${pct(b.mean_pred)} → ${pct(b.win_rate)}`).join("  ") : "—");
+  const status = (m: any) => (!m?.eligible ? `refused: n < ${rules.min_n ?? 50}` : m.applies ? "applies" : "ECE above target");
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Badge tone={c?.mode === "on" ? "ok" : c?.mode === "record" ? "shadow" : "off"}>CONFIDENCE_CALIBRATION_MODE · {c?.mode ?? "record"}</Badge>
+        <Badge tone="slate">min_confidence stays 0.40</Badge>
+        {c?.fitted_at ? <Badge tone="slate">fitted {ago(c.fitted_at)}</Badge> : <Badge tone="off">Not fitted yet</Badge>}
+      </div>
+      {models.length ? (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[720px] text-[12px]">
+            <thead>
+              <tr className="text-left text-[11px] text-muted">
+                <th className="py-1 pr-3 font-normal">Model</th><th className="py-1 pr-3 font-normal">n</th><th className="py-1 pr-3 font-normal">Win rate</th>
+                <th className="py-1 pr-3 font-normal">Mean conf</th><th className="py-1 pr-3 font-normal">ECE raw</th><th className="py-1 pr-3 font-normal">ECE cal / held out</th>
+                <th className="py-1 pr-3 font-normal">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {models.map(([id, m]) => (
+                <tr key={id} className="border-t border-white/5 align-top">
+                  <td className="mono py-1.5 pr-3 text-slate-300">{id}<div className="mt-0.5 text-[10.5px] text-muted">raw bins {bins(m?.bins_raw)}</div>{m?.eligible ? <div className="text-[10.5px] text-muted">calibrated bins {bins(m?.bins_cal)}</div> : null}</td>
+                  <td className="mono py-1.5 pr-3">{m?.n ?? 0}</td>
+                  <td className="mono py-1.5 pr-3">{pct(m?.win_rate)}</td>
+                  <td className="mono py-1.5 pr-3">{num(m?.mean_confidence, 2)}</td>
+                  <td className="mono py-1.5 pr-3">{num(m?.ece_raw)}</td>
+                  <td className="mono py-1.5 pr-3">{num(m?.ece_in)} / {num(m?.ece_holdout)}</td>
+                  <td className="py-1.5 pr-3"><Badge tone={m?.applies ? "ok" : m?.eligible ? "late" : "off"}>{status(m)}</Badge></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : <Empty when="Refitted hourly from the council's closed outcomes.">No calibration yet</Empty>}
+    </div>
+  );
+}
+
 export default function Model() {
   const dataset = usePoll(() => get("/api/model/dataset/summary"), 300_000);
   const baseline = usePoll(() => get("/api/model/baseline"), 300_000);
   const gbm = usePoll(() => get("/api/model/gbm"), 300_000);
   const tuning = usePoll(() => get("/api/tuning"), 300_000);
   const shadow = usePoll(() => get("/api/council-shadow"), 300_000);
+  const calibration = usePoll(() => get("/api/confidence-calibration"), 300_000);
   const d = (dataset.data as any)?.dataset ?? null;
   const b = (baseline.data as any)?.baseline ?? null;
   const g = (gbm.data as any)?.gbm ?? null;
@@ -298,6 +348,12 @@ export default function Model() {
         hint="Claude Sonnet 5.5 and Opus 5.5 answer the live council's evidence after it; recorded, never executed. Hard daily caps: Sonnet $5, Opus $10 (UTC)."
         poll={shadow} live>
         <PollBody poll={shadow} skeleton={3}>{() => <ShadowCouncil c={shadow.data} />}</PollBody>
+      </Panel>
+
+      <Panel title="Confidence calibration" icon={<Gauge className="h-3.5 w-3.5 text-cyan-300" />}
+        hint="Each council model's confidence against its own closed outcomes (Platt, refitted hourly; at least 50 or refused; target ECE 0.05). record stores it beside the raw value; on lets the confidence guard read it."
+        poll={calibration} live>
+        <PollBody poll={calibration} skeleton={3}>{() => <Calibration c={calibration.data} />}</PollBody>
       </Panel>
     </div>
   );

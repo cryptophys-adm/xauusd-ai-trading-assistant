@@ -642,3 +642,52 @@ test("CSE-1 shadow council hand-off: the queue path only stashes (no Anthropic c
     globalThis.fetch = realFetch;
   }
 });
+
+test("CCE-1 confidence calibration in the engine: off reads nothing and records nothing; record changes nothing; on holds a side only with a fit that applies", async () => {
+  const { CALIBRATION_KV_KEY, fitCalibrations } = await import("../src/confidence-calibration.mjs");
+  const run = async (over, fits = null) => {
+    resetDecisionSchemaCacheForTests();
+    const store = kv(), gets = [];
+    const getOrig = store.get.bind(store);
+    store.get = async (k) => { gets.push(k); return getOrig(k); };
+    const e = { DB: fakeD1(), SIGNAL_CACHE: store, AI: aiAnswering(BUY_ANSWER), MODEL_RATE_LIMIT_RETRY_MS: "0", ...over };
+    const pe = { ...e, DB: fakeD1(), SIGNAL_CACHE: kv() };
+    await runDecisionEngine(pe, { barClose: CLOSE, now: NOW, clock: () => NOW, loaded: loadedOf() });
+    const probe = await readLatestDecision(pe);
+    resetDecisionSchemaCacheForTests();
+    if (fits) store.m.set(CALIBRATION_KV_KEY, JSON.stringify(fits(probe)));
+    const r = await runDecisionEngine(e, { barClose: CLOSE, now: NOW, clock: () => NOW, loaded: loadedOf() });
+    return { r, rec: await readLatestDecision(e), gets };
+  };
+  // A model whose 0.70 wins about 20% (over-confident), fitted on 200 outcomes, and one with only 20.
+  const outcomes = (model, n) => Array.from({ length: n }, (_, i) => ({ model, confidence: 0.7, win: i % 5 === 0 ? 1 : 0, at_ms: i }));
+  const modelOf = (probe) => { assert.ok(probe?.model, "the council's model is recorded"); return probe.model; };
+
+  const off = await run({ CONFIDENCE_CALIBRATION_MODE: "off" });
+  assert.equal(off.rec.confidence_calibration, undefined, "off: nothing recorded");
+  assert.ok(!off.gets.includes(CALIBRATION_KV_KEY), "off: the fit is never read");
+
+  const rec = await run({}, (p) => fitCalibrations(outcomes(modelOf(p), 200)));
+  assert.equal(rec.rec.confidence_calibration.mode, "record");
+  assert.equal(rec.rec.confidence_calibration.applied, false);
+  assert.equal(rec.rec.confidence_calibration.model, rec.rec.model);
+  assert.equal(rec.rec.confidence_calibration.n, 200);
+  assert.ok(typeof rec.rec.confidence_calibration.calibrated === "number" && rec.rec.confidence_calibration.calibrated < 0.4, "the calibrated value is recorded beside the raw one");
+  assert.equal(rec.rec.confidence_calibration.raw, off.rec.confidence);
+  for (const k of ["stance", "confidence", "trade", "overruled", "bias", "source", "summary"]) assert.deepEqual(rec.rec[k], off.rec[k], `record changes nothing: ${k}`);
+  const { confidence_calibration: _cc, ...restRec } = rec.rec;
+  assert.deepEqual(Object.keys(restRec), Object.keys(off.rec), "record adds one field and nothing else");
+
+  const onApplies = await run({ CONFIDENCE_CALIBRATION_MODE: "on" }, (p) => fitCalibrations(outcomes(modelOf(p), 200)));
+  assert.equal(off.rec.stance, "BUY");
+  assert.equal(onApplies.rec.confidence_calibration.applies, true);
+  assert.equal(onApplies.rec.confidence_calibration.applied, true);
+  assert.equal(onApplies.rec.stance, "WAIT", "on: the calibrated value below 0.40 holds the side");
+  assert.equal(onApplies.rec.overruled.failed[0].check, "confidence");
+  assert.match(onApplies.rec.overruled.failed[0].detail, /calibrated confidence 20% is below 40%/);
+  assert.equal(onApplies.rec.confidence, off.rec.confidence, "the recorded confidence stays raw");
+  const onSmall = await run({ CONFIDENCE_CALIBRATION_MODE: "on" }, (p) => fitCalibrations(outcomes(modelOf(p), 20)));
+  assert.equal(onSmall.rec.confidence_calibration.reason, "insufficient_n");
+  assert.equal(onSmall.rec.stance, off.rec.stance, "on: a refused model keeps its raw confidence");
+  assert.deepEqual(onSmall.rec.trade, off.rec.trade);
+});
