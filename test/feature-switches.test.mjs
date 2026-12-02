@@ -27,6 +27,7 @@ import { roomBreakoutWaiveOf } from "../src/room-waive.mjs";
 import { freshPatternModeOf } from "../src/fresh-pattern.mjs";
 import { amdMode } from "../src/amd-analyzer.mjs";
 import { smcStructureMode } from "../src/smc-structure.mjs";
+import { smcConfirmMode } from "../src/smc-confirm.mjs";
 import { harmonicPatternsMode } from "../src/harmonic-patterns.mjs";
 import { councilConfRetryMode } from "../src/council-conf-retry.mjs";
 import { eventTriggerMode } from "../src/event-trigger.mjs";
@@ -166,6 +167,7 @@ const ACCESSOR = {
   FRESH_PATTERN_MODE: (env) => freshPatternModeOf(env),
   AMD_MODE: (env) => amdMode(env),
   SMC_STRUCTURE_MODE: (env) => smcStructureMode(env),
+  SMC_CONFIRM_MODE: (env) => smcConfirmMode(env),
   HARMONIC_PATTERNS_MODE: (env) => harmonicPatternsMode(env),
   AGENT_VETO_RULE: (env) => agentVetoRuleOf(env),
   COUNCIL_CONF_RETRY: (env) => councilConfRetryMode(env),
