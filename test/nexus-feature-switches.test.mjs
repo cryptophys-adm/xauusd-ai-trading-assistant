@@ -110,10 +110,10 @@ test("FSU4 the pure view over the fixture: groups in the payload's order, one co
   assert.deepEqual(sw.groups.map((g) => g.id), ["zones", "plans", "agents", "modes", "lens", "knowledge", "omega"]);
   assert.deepEqual([sw.canControl, sw.overrides, sw.at], [true, 3, Date.parse("2026-11-25T03:40:00Z")]);
   const kinds = Object.fromEntries(sw.rows.map((r) => [r.key, u.controlKind(r)]));
-  assert.deepEqual(Object.entries(kinds).filter(([, k]) => k === "tokens").map(([k]) => k), ["ZONE_AIM_OFF", "ZONE_SOURCES_OFF", "PM_LINES_OFF", "change_thresholds"]);
+  assert.deepEqual(Object.entries(kinds).filter(([, k]) => k === "tokens").map(([k]) => k), ["ZONE_AIM_OFF", "ZONE_SOURCES_OFF", "PM_LINES_OFF", "STRATEGY_AGENTS_LIVE", "change_thresholds"]);
   assert.deepEqual(Object.entries(kinds).filter(([, k]) => k === "segmented").map(([k]) => k), ["ZONE_AHEAD_MODE", "ZONE_AIM_TP", "SD_LEVELS", "ENTRY_ZONE_MODE", "HARMONIC_PATTERNS_MODE", "GRID_ADAPT_MODE", "FRESH_PATTERN_MODE", "AMD_MODE", "AMD_MANIPULATION_GUARD_MODE", "AMD_CORROBORATION_MODE", "SMC_STRUCTURE_MODE", "SMC_CONFIRM_MODE", "AGENT_VETO_RULE", "EVENT_TRIGGER_MODE", "CFC_MODE", "LENS_ROOM_LINE", "CLAUDE_SHADOW", "COUNCIL_SHADOW_MODELS", "profit_lock_gate", "zone_mgmt"]);
   for (const r of sw.rows) if (kinds[r.key] === "toggle") assert.deepEqual([...r.values].sort(), ["off", "on"], r.key);
-  assert.deepEqual(sw.rows.filter(u.wideControl).map((r) => r.key), ["ZONE_SOURCES_OFF", "PM_LINES_OFF"], "only the five sources and B5's lines take their own line");
+  assert.deepEqual(sw.rows.filter(u.wideControl).map((r) => r.key), ["ZONE_SOURCES_OFF", "PM_LINES_OFF", "STRATEGY_AGENTS_LIVE"], "only the five sources, B5's lines and PR-RFC3's fifteen agents take their own line");
   const cols = u.columnsOf(sw.groups);
   assert.deepEqual([cols.left.map((g) => g.id), cols.right.map((g) => g.id), cols.wide.map((g) => g.id)], [["zones", "plans"], ["agents", "modes", "lens", "knowledge"], ["omega"]]);
   assert.deepEqual(u.halves(cols.wide[0].rows).map((h) => h.map((r) => r.key)), [["profit_lock_gate", "change_thresholds", "pm_fast_1m", "reentry_1m", "limit_supersede"], ["cd_gate", "zone_mgmt", "zone_sd", "limit_first"]]);
@@ -144,7 +144,7 @@ test("FSU5 owner against read only: controls only when viewer.can_control, never
   const owner = await page(OWNER), viewer = await page(VIEWER);
   const toggles = OWNER.switches.filter((r) => Array.isArray(r.values) && [...r.values].sort().join() === "off,on" && !r.read_only).length;
   assert.equal(count(owner, /role="switch"/g), toggles);
-  assert.equal(count(owner, /role="group"/g), 24, "20 segmented (Z3a's zone_mgmt the ninth, Z6's SD_LEVELS the tenth, FP1's FRESH_PATTERN_MODE the eleventh, ET1's EVENT_TRIGGER_MODE the twelfth, CL1's CLAUDE_SHADOW the thirteenth, #731's AMD_MODE the fourteenth, #780's SMC_STRUCTURE_MODE the fifteenth, #710's HARMONIC_PATTERNS_MODE the sixteenth, D1's SMC_CONFIRM_MODE the seventeenth, the shadow council's COUNCIL_SHADOW_MODELS the eighteenth, PR-RFC2a's AMD_MANIPULATION_GUARD_MODE and AMD_CORROBORATION_MODE the nineteenth and twentieth) and 4 token lists (B5's PM_LINES_OFF the fourth)");
+  assert.equal(count(owner, /role="group"/g), 25, "20 segmented (Z3a's zone_mgmt the ninth, Z6's SD_LEVELS the tenth, FP1's FRESH_PATTERN_MODE the eleventh, ET1's EVENT_TRIGGER_MODE the twelfth, CL1's CLAUDE_SHADOW the thirteenth, #731's AMD_MODE the fourteenth, #780's SMC_STRUCTURE_MODE the fifteenth, #710's HARMONIC_PATTERNS_MODE the sixteenth, D1's SMC_CONFIRM_MODE the seventeenth, the shadow council's COUNCIL_SHADOW_MODELS the eighteenth, PR-RFC2a's AMD_MANIPULATION_GUARD_MODE and AMD_CORROBORATION_MODE the nineteenth and twentieth) and 5 token lists (B5's PM_LINES_OFF the fourth, PR-RFC3's STRATEGY_AGENTS_LIVE the fifth)");
   assert.ok(!owner.includes('aria-label="Metric rebuttals (METRIC_REBUTTAL)"'), "a read-only row never shows a control, even for the owner");
   for (const t of ["role=\"switch\"", "aria-pressed", "Reset to", "role=\"group\""]) assert.ok(!viewer.includes(t), `viewer: ${t}`);
   for (const t of ["Settings · viewer", "read only", "none on", "conf,tpw,limit,skip", "two_sided", "suggest"]) assert.ok(viewer.includes(t), `viewer: ${t}`);
