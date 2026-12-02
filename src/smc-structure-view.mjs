@@ -110,6 +110,9 @@ export function smcChart(candles, chart, { now = Date.now(), profile = SMC_VIEW_
   // close_time: the bar's own close (unix seconds), so a short-session bar's close is never open + interval.
   const ohlcv = b.slice(off).map((x, j) => ({ time: sec(off + j), close_time: finite(x.t) ? Math.floor(x.t / 1000) : null, open: r2(x.o), high: r2(x.h), low: r2(x.l), close: r2(x.c), volume: finite(x.v) ? x.v : null }));
   const box = (x) => ({ top: r2(x.top), bottom: r2(x.bottom) });
+  // An order block's or breaker's volume (owner 2026-12-02, display only): tick volume split by bar direction over its
+  // formation bars (obVolumeSplit), and its share of every box drawn on this chart (drawnVolumeShares). Raw volumes, no price.
+  const vols = (o) => ({ vol_total: o.vol_total, vol_buy: o.vol_buy, vol_sell: o.vol_sell, buy_pct: o.buy_pct, vol_share_drawn: o.vol_share_drawn });
   const bands = a.range ? pedDisplayBands(a.range) : null;
   // The range's first bar: the Toolkit's leg start (premiumDiscount's start_idx), V1's rangeStartIdx.
   const start = a.range ? (Number.isInteger(a.range.start_idx) ? a.range.start_idx : rangeStartIdx(b, profile)) : null;
@@ -137,11 +140,14 @@ export function smcChart(candles, chart, { now = Date.now(), profile = SMC_VIEW_
     } : null,
     order_blocks: a.order_blocks.map((o) => ({
       ...box(o), side: o.side, state: o.state, tier: o.tier, event: o.event, origin_time: edge(o.origin_idx), break_time: edge(o.break_idx),
-      mitigation_pct: o.mitigation_pct, activity_volume: o.activity_volume, volume_share: o.volume_share, volume_reason: o.volume_reason, source_id: o.source_id, ...early(o.origin_idx)
+      mitigation_pct: o.mitigation_pct, activity_volume: o.activity_volume, volume_share: o.volume_share, volume_reason: o.volume_reason, ...vols(o), source_id: o.source_id, ...early(o.origin_idx)
     })),
     breakers: a.breakers.map((o) => ({
-      ...box(o), side: o.side, tier: o.tier, origin_time: edge(o.origin_idx), breaker_time: edge(o.breaker_idx), source_id: `${o.source_id}:breaker`, ...early(o.breaker_idx)
+      ...box(o), side: o.side, tier: o.tier, origin_time: edge(o.origin_idx), breaker_time: edge(o.breaker_idx), volume_reason: o.volume_reason, ...vols(o), source_id: `${o.source_id}:breaker`, ...early(o.breaker_idx)
     })),
+    // The distribution column's denominator (display only): every order block and breaker above, both sides; `partial`
+    // when some of them have no MT5 volume (their share is null and they are left out).
+    ob_volume: a.ob_volume,
     fvgs: a.fvgs.map((f) => ({ ...box(f), direction: f.direction, born_time: edge(f.born_idx), source_id: f.source_id, ...early(f.born_idx) })),
     fvg_filled_count: a.fvg_filled_count,
     sweeps: a.sweeps.filter((x) => drawn(x.bar_idx)).map((x) => ({

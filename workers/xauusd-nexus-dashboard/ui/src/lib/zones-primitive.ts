@@ -8,7 +8,22 @@ import type { CanvasRenderingTarget2D } from "fancy-canvas";
  * - `from`: the band starts at this bar's time instead of the left edge (a whale zone since it formed);
  * - `text`: the label's colour (a text token; default the zone's colour), drawn with a dark halo above the candles.
  */
-export type ChartZone = { low: number; high: number; color: string; alpha: number; label: string; outline?: boolean; dash?: number[]; from?: Time; text?: string };
+export type ChartZone = { low: number; high: number; color: string; alpha: number; label: string; outline?: boolean; dash?: number[]; from?: Time; text?: string; vol?: ZoneVol };
+
+/**
+ * An order block's volume on the Market structure chart (owner 2026-12-02, "anchored" mode only; lib/smc.ts obZoneVol):
+ * - `text`: the compact label drawn inside the box ("12.4K · 26% · B 61% / S 39%", or the reason in words); a box too
+ *   thin for it gets it after its own label instead (wide charts only), else only its own label;
+ * - `buy`: the buy share (0..1) of the thin two-tone bar inside the box, buy in `buyColor`, sell in `sellColor`; null: no bar;
+ * - `share`, `shareText`: the box's share of every box drawn, one bar in the distribution column at the right edge (wide
+ *   charts only), at the box's height, its length proportional to the share; `partial`: some boxes have no volume;
+ * - `text2`: the quiet text colour of the labels and the column.
+ */
+export type ZoneVol = { text: string; buy: number | null; share: number | null; shareText: string; partial: boolean; buyColor: string; sellColor: string; text2: string };
+/** The distribution column's width (CSS pixels): IntelChart's line labels keep clear of it (its `gutterPx`). */
+export const OB_COLUMN_W = 64;
+/** Narrower charts (a phone) draw no distribution column and no merged label: the page's table carries the numbers. */
+export const OB_COLUMN_MIN_WIDTH = 520;
 
 /** How a primitive places its labels: "first" (as before: top left, zones close together share one) or "anchored". */
 export type LabelMode = "first" | "anchored";
@@ -46,33 +61,131 @@ export function placeLabel(band: { top: number; bottom: number; left?: number },
   return first;
 }
 
+/**
+ * The distribution column (owner 2026-12-02, after OpenMarket's volumetric order blocks): a quiet strip at the right edge
+ * of the plot (inside it: never over the price scale), one horizontal bar per drawn box with volume at the box's height,
+ * its length proportional to the box's share of every box drawn (the largest share is the full length), in the box's
+ * side colour, with its share in words where rows do not crowd. "Vol share" heads it ("partial" under it when some boxes
+ * have no volume). The strip is added to `placed`, so no label lands on it.
+ */
+function drawColumn(ctx: CanvasRenderingContext2D, rows: { z: ChartZone & { vol: ZoneVol }; top: number; bottom: number }[], W: number, H: number, placed: Box[]): void {
+  const x0 = W - OB_COLUMN_W, v0 = rows[0].z.vol;
+  ctx.fillStyle = "rgba(5, 7, 12, 0.45)";
+  ctx.fillRect(x0, 0, OB_COLUMN_W, H);
+  ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
+  ctx.fillRect(x0, 0, 1, H);
+  ctx.font = "9px ui-monospace, JetBrains Mono, monospace";
+  ctx.fillStyle = v0.text2;
+  ctx.fillText("Vol share", x0 + 5, 11);
+  const head = v0.partial ? 23 : 14;
+  if (v0.partial) ctx.fillText("partial", x0 + 5, 21);
+  const max = Math.max(...rows.map((r) => r.z.vol.share ?? 0));
+  const room = OB_COLUMN_W - 30;
+  const said: number[] = [];
+  for (const r of [...rows].sort((a, b) => (b.z.vol.share ?? 0) - (a.z.vol.share ?? 0))) {
+    const share = r.z.vol.share ?? 0;
+    const th = Math.max(3, Math.min(8, r.bottom - r.top));
+    const yc = Math.max(th / 2, Math.min(H - th / 2, (r.top + r.bottom) / 2));
+    const len = Math.max(2, (share / max) * room);
+    ctx.fillStyle = rgba(r.z.text ?? r.z.color, 0.75);
+    ctx.fillRect(W - 3 - len, yc - th / 2, len, th);
+    if (yc - 4 > head && yc + 4 < H && !said.some((y) => Math.abs(y - yc) < 10)) {
+      ctx.fillStyle = r.z.vol.text2;
+      ctx.fillText(r.z.vol.shareText, x0 + 4, yc + 3);
+      said.push(yc);
+    }
+  }
+  placed.push({ x0, y0: 0, x1: W, y1: H });
+}
+
 class ZonesRenderer implements ISeriesPrimitivePaneRenderer {
   constructor(private readonly owner: ZonesPrimitive) {}
-  /** The anchored labels, above the candles (the "first" mode draws its labels with the bands, behind them). */
+  /**
+   * The anchored labels, above the candles (the "first" mode draws its labels with the bands, behind them). With order
+   * block volume (`vol`, the Market structure page): first the distribution column at the right edge, then each box's
+   * split bar and its volume label inside the box, then the boxes' own labels, which avoid all of these.
+   */
   draw(target: CanvasRenderingTarget2D): void {
     const series = this.owner.series;
     if (!series || this.owner.mode !== "anchored" || !this.owner.zones.length) return;
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
       ctx.save();
-      const fs = mediaSize.width < 480 ? 9 : 10;
+      const W = mediaSize.width, H = mediaSize.height;
+      const fs = W < 480 ? 9 : 10;
       ctx.font = `${fs}px ui-monospace, JetBrains Mono, monospace`;
       ctx.textBaseline = "alphabetic";
       const placed: Box[] = [];
-      for (const z of this.owner.zones) {
-        if (!z.label) continue;
+      const ts = this.owner.chart?.timeScale();
+      const geo = this.owner.zones.map((z) => {
         const yHigh = series.priceToCoordinate(z.high), yLow = series.priceToCoordinate(z.low);
-        if (yHigh == null || yLow == null) continue;
+        if (yHigh == null || yLow == null) return null;
         const top = Math.min(yHigh, yLow), bottom = Math.max(yHigh, yLow);
-        if (bottom < 0 || top > mediaSize.height) continue;
-        const left = z.from != null ? this.owner.chart?.timeScale().timeToCoordinate(z.from) ?? 0 : 0;
-        const spot = placeLabel({ top, bottom, left }, ctx.measureText(z.label).width, fs, mediaSize.width, mediaSize.height, placed);
-        if (!spot) continue;
-        placed.push(spot.box);
+        if (bottom < 0 || top > H) return null;
+        const left = z.from != null ? ts?.timeToCoordinate(z.from) ?? 0 : 0;
+        return { z, top, bottom, left };
+      });
+      const halo = (text: string, x: number, y: number, color: string) => {
         ctx.lineWidth = 3;
         ctx.strokeStyle = "#05070c";
-        ctx.strokeText(z.label, spot.x, spot.y);
-        ctx.fillStyle = z.text ?? z.color;
-        ctx.fillText(z.label, spot.x, spot.y);
+        ctx.strokeText(text, x, y);
+        ctx.fillStyle = color;
+        ctx.fillText(text, x, y);
+      };
+      const wide = W >= OB_COLUMN_MIN_WIDTH;
+      const vols = geo.filter((g): g is NonNullable<typeof g> & { z: ChartZone & { vol: ZoneVol } } => g != null && g.z.vol != null);
+      const shared = vols.filter((g) => typeof g.z.vol.share === "number" && g.z.vol.share > 0);
+      const column = wide && shared.length > 0;
+      const right = column ? W - OB_COLUMN_W : W;
+      if (column) {
+        drawColumn(ctx, shared, W, H, placed);
+        ctx.font = `${fs}px ui-monospace, JetBrains Mono, monospace`;
+      }
+      const inside = new Set<ChartZone>();
+      for (const g of vols) {
+        const v = g.z.vol, h = g.bottom - g.top;
+        const barH = h >= 8 ? 3 : 2;
+        const x0 = Math.max(0, g.left) + 6;
+        const w = ctx.measureText(v.text).width;
+        let span: [number, number] | null = null, yBar = Math.max(0, Math.min(H - barH, (g.top + g.bottom) / 2 - barH / 2));
+        // The volume label inside the box, just above its split bar, when the box is tall and wide enough and in view.
+        if (h >= fs + barH + 5 && g.top >= 0 && g.bottom <= H && x0 + w <= right - 4) {
+          const x = x0, y = g.bottom - barH - 3;
+          const box = { x0: x - 1, y0: y - fs - 1, x1: x + w + 1, y1: y + 0.3 * fs + 1 };
+          if (x >= 3 && !placed.some((p) => hit(p, box))) {
+            halo(v.text, x, y, v.text2);
+            placed.push(box);
+            inside.add(g.z);
+            span = [x, x + w];
+            yBar = g.bottom - barH - 1;
+          }
+        }
+        // The thin two-tone split bar: under the label, or a short one at the box's middle.
+        if (typeof v.buy === "number") {
+          const [a, b] = span ?? [x0, Math.min(x0 + 72, right - 4)];
+          if (b - a >= 12) {
+            const split = a + (b - a) * Math.max(0, Math.min(1, v.buy));
+            ctx.fillStyle = rgba(v.buyColor, 0.85);
+            ctx.fillRect(a, yBar, split - a, barH);
+            ctx.fillStyle = rgba(v.sellColor, 0.85);
+            ctx.fillRect(split, yBar, b - split, barH);
+          }
+        }
+      }
+      for (const g of geo) {
+        if (!g || !g.z.label) continue;
+        const { z, top, bottom, left } = g;
+        // A box too thin for its volume label carries it after its own label, on a wide chart, where it fits clear.
+        let text = z.label;
+        let spot: ReturnType<typeof placeLabel> = null;
+        if (z.vol && !inside.has(z) && wide) {
+          const merged = `${z.label} · ${z.vol.text}`;
+          const s2 = placeLabel({ top, bottom, left }, ctx.measureText(merged).width, fs, right, H, placed);
+          if (s2 && !placed.some((p) => hit(p, s2.box))) { text = merged; spot = s2; }
+        }
+        spot ??= placeLabel({ top, bottom, left }, ctx.measureText(text).width, fs, right, H, placed);
+        if (!spot) continue;
+        placed.push(spot.box);
+        halo(text, spot.x, spot.y, z.text ?? z.color);
       }
       ctx.restore();
     });
