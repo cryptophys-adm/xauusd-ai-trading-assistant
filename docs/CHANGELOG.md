@@ -5,6 +5,12 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-02
+- feat(calibration): per-model council confidence calibration, and the root-cause diagnosis of the council incident since 11-30 (owner-approved P0).
+  - `scripts/studies/council-incident/diagnosis.md` (read-only, price-free): the flat ~0.50 confidence and the poor selection are the model (Claude Haiku is flat on both feeds; gpt-oss on MT5 is not; Haiku's SELLs were right on the next 4 hours below the base rate); the SELL skew is in the inputs (the short side passed the guardrails on 92% of Haiku's bars, the long side 10%); a third confound: the zone-priority breaker has held `zone_ahead` since 11-27. The feed switch itself is the smallest effect found.
+  - `scripts/studies/council-incident/calibration-prereg.md`, committed before the code: Platt per model on its own closed ledger outcomes, n ≥ 50 or refused, newest 30% held out, target ECE ≤ 0.05.
+  - `src/confidence-calibration.mjs`: FS1 `CONFIDENCE_CALIBRATION_MODE` (off / record / on, default record); hourly refit into KV; `decision_json.confidence_calibration` in record; in on, the confidence guard reads the calibrated value only for a model that meets the bar. `decision.min_confidence` stays 0.40; the recorded confidence stays raw.
+  - `GET /api/confidence-calibration`; Nexus Model & Learning › Confidence calibration (n, ECE, reliability bins per model).
+  - Tests CC-1..6 and CCE-1. ENGINE hashes unchanged (3973a408 / 88a589e8); FS1 fixtures regenerated.
 - fix(harmonics): a confirmed harmonic reversal stays under its invalidation rule. On Nexus `/#/harmonics` a 15m Bearish Butterfly kept REVERSAL_CONFIRMED and rank #1 after closing past its invalidation level, because the detector's post-C walk (`detectHarmonicPatterns`, `src/harmonic-patterns.mjs`) stopped at the reversal bar. Display only (`HARMONIC_PATTERNS_MODE`); no decision, strategy, War Room or Omega module reads it; `ENGINE_CODE_HASH` and `ENGINE_BEHAVIOUR_HASH` unchanged.
   - The walk runs to the last closed bar. After the reversal only the existing rule applies (a close beyond `harmonicInvalidation`'s level: X ∓ 0.1 ATR, or the outer PRZ edge ∓ 0.25 ATR for `d_beyond_x`); a wick beyond it does not invalidate. D and its bar no longer move after the reversal.
   - A later breach sets INVALIDATED; `confirmation_index` is kept for audit and the new `invalidated_index` is the breaching bar (any INVALIDATED pattern).

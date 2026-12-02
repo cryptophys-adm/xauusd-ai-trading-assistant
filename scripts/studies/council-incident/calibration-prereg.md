@@ -50,3 +50,9 @@ own record, not a re-simulation.
 
 A calibrated P(win at the first target) is not an edge: at a reward-to-risk of 1.5 the break-even win rate is 0.40, which
 is why the floor is not moved here. Moving the floor is a separate, later decision for the owner.
+
+## Implementation note (added after the prereg commit, before any fit on real data)
+
+Plain Newton steps diverged on a synthetic over-confident set in the tests, so the fit takes damped Newton steps (halving
+the step until the penalised log loss falls). The estimator is the same: the ridge-penalised maximum-likelihood Platt fit.
+Nothing else changed.

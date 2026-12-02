@@ -33,6 +33,7 @@ export interface Env {
   ANTHROPIC_API_KEY?: string;
   /** The shadow council (src/council-shadow.mjs): the owner's FS1 switch "off" | "sonnet" | "opus" | "both" (default off); caps may only be lowered. */
   COUNCIL_SHADOW_MODELS?: string;
+  CONFIDENCE_CALIBRATION_MODE?: string;
   COUNCIL_SHADOW_USD_SONNET?: string;
   COUNCIL_SHADOW_USD_OPUS?: string;
   /** "off" turns the Decision Engine off: the EA, Telegram and the ledger follow the H1 decision again. */
@@ -227,6 +228,7 @@ import { m5ParityApproved, verifiedM5Reading, M5_VERIFIED_LABEL, M5_UNVERIFIED_L
 import { TRUSTED_IDENTITIES } from "./trusted-identities.mjs";
 import { readClaudeShadow } from "./claude-shadow.mjs";
 import { readCouncilShadow, pruneCouncilShadow } from "./council-shadow.mjs";
+import { readCalibrationView, refreshCalibration } from "./confidence-calibration.mjs";
 import { readModelRouter, evaluateRouterRollback } from "./provider-router.mjs";
 import { storeHudSnapshot, loadHudSnapshot, hudReadings, approvedComparable, barsVerified } from "./hud-store.mjs";
 import { hudLevels, LEVEL_TIMEFRAMES } from "./hud-levels.mjs";
@@ -2624,6 +2626,16 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
       return dashboardJson({ status: "error", error: "model_router_unavailable" }, 500);
     }
   }
+  if (url.pathname === "/api/confidence-calibration") {
+    // Per-model confidence calibration (src/confidence-calibration.mjs): the switch, the rules, per model n, ECE and the
+    // reliability bins; read-only, price-free.
+    try {
+      return dashboardJson({ status: "ok", ...(await readCalibrationView(env)) });
+    } catch (error) {
+      console.error("confidence_calibration_read_failed", error instanceof Error ? error.message : String(error));
+      return dashboardJson({ status: "error", error: "confidence_calibration_unavailable" }, 500);
+    }
+  }
   if (url.pathname === "/api/council-shadow") {
     // The shadow council (src/council-shadow.mjs): Sonnet 5.5 / Opus 5.5 against the live council; read-only, price-free.
     try {
@@ -3402,6 +3414,13 @@ export default {
       ctx.waitUntil(runLedgerStep(env));
       // The shadow council (src/council-shadow.mjs): the bars the queue stashed, at most two per run, in their own
       // waitUntil (a slow model holds neither the queue nor the ledger step). Off: nothing read.
+      // Per-model confidence calibration (src/confidence-calibration.mjs): refitted once an hour (the first run after
+      // the hour), cached in KV for the decision; off reads and writes nothing.
+      if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() < 5) {
+        ctx.waitUntil(refreshCalibration(env, { now: event.scheduledTime || Date.now() }).then(r => {
+          if (r?.status !== "off") console.log("confidence_calibration", JSON.stringify(r));
+        }).catch(e => console.error("confidence_calibration_failed", e instanceof Error ? e.message : String(e))));
+      }
       ctx.waitUntil(runCouncilShadowSweep(env).then(r => {
         if (r?.status !== "off" && (r?.status !== "ok" || Object.keys(r?.ran ?? {}).length)) console.log("council_shadow", JSON.stringify(r));
       }).catch(e => console.error("council_shadow_failed", e instanceof Error ? e.message : String(e))));
