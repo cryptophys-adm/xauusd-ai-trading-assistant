@@ -56,14 +56,24 @@ export function checkPositionModify({ position: p, sym, sl, tp }) {
   const nsl = num(sl), ntp = num(tp);
   if ((nsl != null && !(nsl >= 0)) || (ntp != null && !(ntp >= 0))) return { error: "levels_must_be_prices" };
   const buy = p.side === "BUY", px = buy ? bid : ask, d = stopsDistance(sym);
-  if (nsl) {
-    if (buy ? !(nsl < px - d) : !(nsl > px + d)) return { error: `stop_${buy ? "below" : "above"}_price`, detail: `a ${p.side} stop must be ${buy ? "below the bid" : "above the ask"} ${d ? `by at least ${roundTo(d, sym?.digits)}` : ""}`.trim() };
+  const existingSl = num(p.sl);
+  if (existingSl != null && existingSl > 0) {
+    if (sl !== undefined && (!nsl || nsl === 0)) {
+      return { error: "sl_removal_forbidden", detail: "removing an existing stop loss is forbidden (SL-D1)" };
+    }
+    if (nsl && (buy ? nsl < existingSl : nsl > existingSl)) {
+      return { error: "sl_widening_forbidden", detail: "widening an existing stop loss is forbidden (SL-D1)" };
+    }
+  }
+  const effectiveSl = nsl ? nsl : (sl === undefined && existingSl != null && existingSl > 0 ? existingSl : 0);
+  if (effectiveSl) {
+    if (buy ? !(effectiveSl < px - d) : !(effectiveSl > px + d)) return { error: `stop_${buy ? "below" : "above"}_price`, detail: `a ${p.side} stop must be ${buy ? "below the bid" : "above the ask"} ${d ? `by at least ${roundTo(d, sym?.digits)}` : ""}`.trim() };
   }
   if (ntp) {
     if (buy ? !(ntp > px + d) : !(ntp < px - d)) return { error: `target_${buy ? "above" : "below"}_price`, detail: `a ${p.side} target must be ${buy ? "above the bid" : "below the ask"} ${d ? `by at least ${roundTo(d, sym?.digits)}` : ""}`.trim() };
   }
   const digits = Number.isInteger(sym?.digits) ? sym.digits : null;
-  return { sl: nsl ? roundTo(nsl, digits) : 0, tp: ntp ? roundTo(ntp, digits) : 0 };
+  return { sl: effectiveSl ? roundTo(effectiveSl, digits) : 0, tp: ntp ? roundTo(ntp, digits) : 0 };
 }
 
 /** Pure: the owner's new price, stop and target of a pending order, checked against the live price, or { error }. */

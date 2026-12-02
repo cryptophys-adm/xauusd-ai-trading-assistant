@@ -615,6 +615,24 @@ export async function detectHealthIssues(env, now = Date.now()) {
       out.push({ key: `limit_fail_closed:${f.at_ms}`, kind: "limit_fail_closed", subject: `Omega is fail-closed for ${mins} minutes: a ${String(f.kind ?? "limit").replace(/[^a-z_]/g, "")} intent, ${noAnswer ? "the EA never answered; no new entry until the EA answers again or the owner saves the Omega settings" : "the EA answered without a ticket; market entries only until the owner saves the Omega settings"}`, detail: { kind: f.kind ?? null, why: f.why ?? null, minutes: mins, ea_silent: f.ea_silent ?? null } });
     }
   } catch { /* the column may not exist yet: no alert */ }
+  // SL-D2 (#734/#756): escalate passive `sl_missing` audit events to a fault health alert while unresolved.
+  try {
+    const evRows = await rows(db, "SELECT ms, detail FROM omega_events WHERE action = 'sl_missing' AND ms >= ? ORDER BY ms DESC LIMIT 20", now - 24 * HOUR);
+    if (evRows.length) {
+      const latest = evRows[0];
+      let ticket = null;
+      try { const d = JSON.parse(latest.detail || "{}"); if (Number.isInteger(Number(d?.ticket))) ticket = Number(d.ticket); } catch { /* ignore */ }
+      const cleared = await rows(db, "SELECT 1 AS ok FROM omega_events WHERE action IN ('owner_modify_position', 'intent_reconciled', 'position_closed') AND ms > ? LIMIT 1", Number(latest.ms));
+      if (!cleared.length) {
+        out.push({
+          key: `sl_missing:${ticket ?? "unknown"}`,
+          kind: "sl_missing",
+          subject: `Omega open position ${ticket != null ? `#${ticket} ` : ""}lost its stop loss (${evRows.length} observation${evRows.length === 1 ? "" : "s"} in 24h); verify protection immediately.`,
+          detail: { ticket, observed_at: iso(Number(latest.ms)), count: evRows.length }
+        });
+      }
+    }
+  } catch { /* omega_events may not exist yet: no alert */ }
   // The change audit on Telegram (src/change-notify.mjs): lines Telegram refused three sweeps in a row.
   try { const audit = await auditNotifyIssue(env); if (audit) out.push(audit); } catch { /* never fatal */ }
 
@@ -716,7 +734,7 @@ export async function runHealthAlerts(env, { now = Date.now(), detect = detectHe
  * 2026-12-01: the feed bridge disconnected or its macro symbols stale; FB2 2026-12-01: the calendar's copy last week's). "late": every other kind, data or a step behind (stale or missing inputs, a fallback, a mismatch kept as
  * a record); repetition never raises it.
  */
-export const FAULT_ALERT_KINDS = Object.freeze(new Set(["war_room_stale", "limit_fail_closed", "omega_symbol", "market_data_stale", "feed_bridge_disconnected", "macro_feed_stale", "calendar_stale"]));
+export const FAULT_ALERT_KINDS = Object.freeze(new Set(["war_room_stale", "limit_fail_closed", "omega_symbol", "market_data_stale", "feed_bridge_disconnected", "macro_feed_stale", "calendar_stale", "sl_missing"]));
 export function alertSeverity(kind) {
   return FAULT_ALERT_KINDS.has(String(kind ?? "")) ? "fault" : "late";
 }
