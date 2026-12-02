@@ -8,5 +8,12 @@
   },
   "generated_at": "2026-12-02T04:00:00.000Z",
   "bars_per_chart": 160,
+  "profile": {
+    "name": "toolkit",
+    "internal_k": 5,
+    "swing_lookback": 50,
+    "analysis_bars": 500,
+    "drawn_bars": 160
+  },
   "charts": {}
 }

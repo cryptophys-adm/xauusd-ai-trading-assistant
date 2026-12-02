@@ -22,7 +22,9 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { SMC_DEFAULTS, atrAt, smcBars, structureEvents } from "../src/smc-structure.mjs";
+// The profile is pinned by name: SMC_V1 (main's defaults, the same frozen object), never the view's Toolkit profile
+// (test/smc-structure-toolkit.test.mjs TK-7 scans every scripts/*study*.mjs for an explicit profile).
+import { SMC_V1, atrAt, smcBars, structureEvents } from "../src/smc-structure.mjs";
 
 export const SMC_STUDY_VERSION = "cryptophys.smc-structure-study.v1";
 export const SMC_STUDY_HYPOTHESIS = "H-SMC1";
@@ -36,7 +38,7 @@ export const STUDY_DEFAULTS = Object.freeze({
   maxHold: 48,
   costAtr: 0.05,
   embargoBars: 48,
-  // structureEvents re-runs the zigzag over bars 0..t for every t (O(n^2) per tier): about 1 s at 5000 bars.
+  // The newest 5000 bars at most (structureEvents was O(n^2) per tier when this cap was set; it is one pass now).
   maxBars: 5000,
   base: Object.freeze({ tier: "internal", kinds: "all", targetR: 2, stopAtr: 1 })
 });
@@ -58,7 +60,7 @@ function sessionOf(ms) {
 }
 
 /** Pure: the structure events of both tiers over bars `b`, computed once (each event uses bars 0..break_idx only). */
-export function studyEvents(b, opts = SMC_DEFAULTS) {
+export function studyEvents(b, opts = SMC_V1) {
   return {
     internal: structureEvents(b, { k: opts.internalK, tier: "internal" }).events,
     swing: structureEvents(b, { k: opts.swingK, tier: "swing" }).events
@@ -69,7 +71,7 @@ export function studyEvents(b, opts = SMC_DEFAULTS) {
  * Pure: the trades of one configuration. Entry at bar break_idx + 1's open (never the break bar itself), so nothing after
  * the decision bar is read for the decision; the exit walks forward bar by bar. Returns trades without prices.
  */
-export function simulateConfig(b, events, cfg, { maxHold = STUDY_DEFAULTS.maxHold, costAtr = STUDY_DEFAULTS.costAtr, atrPeriod = SMC_DEFAULTS.atrPeriod } = {}) {
+export function simulateConfig(b, events, cfg, { maxHold = STUDY_DEFAULTS.maxHold, costAtr = STUDY_DEFAULTS.costAtr, atrPeriod = SMC_V1.atrPeriod } = {}) {
   const list = events[cfg.tier] ?? [];
   const swingTrendAt = trendIndex(events.swing);
   const trades = [];
@@ -140,7 +142,7 @@ export function walkForwardSplit(trades, bounds, f, embargoMs) {
 }
 
 /** Pure: the experiment artifact for bars `b`. */
-export function buildExperiment(input_bars, { input = "bars", timeframe = null, opts = SMC_DEFAULTS, study = STUDY_DEFAULTS } = {}) {
+export function buildExperiment(input_bars, { input = "bars", timeframe = null, opts = SMC_V1, study = STUDY_DEFAULTS } = {}) {
   const truncatedFrom = Array.isArray(input_bars) && input_bars.length > study.maxBars ? input_bars.length : null;
   const b = truncatedFrom ? input_bars.slice(-study.maxBars) : input_bars;
   if (!Array.isArray(b) || b.length < study.folds * 20) throw new Error(`need at least ${study.folds * 20} bars`);
@@ -250,7 +252,7 @@ function runCli(argv) {
   const input = synthetic || !barsFile ? "synthetic" : "bars";
   const candles = input === "synthetic" ? syntheticBars() : readBars(path.resolve(barsFile));
   const b = smcBars(candles, { maxBars: Infinity });
-  const exp = buildExperiment(b, { input, timeframe: args.get("--timeframe") ?? null });
+  const exp = buildExperiment(b, { input, timeframe: args.get("--timeframe") ?? null, opts: SMC_V1 });
   const out = args.get("--out");
   if (out) fs.writeFileSync(path.resolve(out), JSON.stringify(exp, null, 2));
   const gate = input === "synthetic"

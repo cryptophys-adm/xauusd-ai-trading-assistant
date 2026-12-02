@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PED_DISPLAY_HALF, SMC_STRUCTURE_VIEW_SCHEMA, SMC_CHARTS, pedDisplayBands, rangeStartIdx, readSmcStructureView, smcChart } from "../src/smc-structure-view.mjs";
-import { SMC_DEFAULTS, knownPivots, smcBars, obVolume, premiumDiscount, SMC_VIEW_BARS } from "../src/smc-structure.mjs";
+import { SMC_DEFAULTS, SMC_TOOLKIT, knownPivots, smcBars, obVolume, premiumDiscount, SMC_VIEW_BARS } from "../src/smc-structure.mjs";
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const NOW = Date.UTC(2026, 11, 2, 4, 0, 0), BASE = 2600;
@@ -55,7 +55,7 @@ test("SV-2. the route: in INTEL_VIEW_PATHS, answered before the strategy memo re
   assert.doesNotMatch(view, /\.put\(|\.delete\(|\bprepare\(|\bDB\b|CREATE TABLE|ALTER TABLE/, "no write, no D1, no DDL");
 });
 
-test("SV-3. on: five charts (5m added 2026-12-02) of at most 160 closed bars; times on the drawn bars; feed scale; price-free reading", async () => {
+test("SV-3. on: five charts (5m added 2026-12-02) of at most 160 drawn closed bars (all of them analysed); times on the drawn bars; feed scale; price-free reading", async () => {
   const series = {};
   for (const c of SMC_CHARTS) {
     const bars = walk(220, c.interval_s, NOW - c.interval_s * 1000, c.interval_s % 97);
@@ -71,12 +71,14 @@ test("SV-3. on: five charts (5m added 2026-12-02) of at most 160 closed bars; ti
   for (const c of SMC_CHARTS) {
     const ch = v.charts[c.tf];
     assert.equal(ch.bars, 160);
+    assert.equal(ch.analysed_bars, 220, "the Toolkit analyses every closed bar up to 500");
     assert.equal(ch.ohlcv.length, 160);
     const times = new Set(ch.ohlcv.map((x) => x.time));
     assert.equal(ch.ohlcv.at(-1).time, (NOW - c.interval_s * 1000) / 1000 - c.interval_s, "the last closed bar, by its open time");
     for (const e of ch.structure) assert.ok(times.has(e.break_time) && times.has(e.pivot_time));
     for (const o of [...ch.order_blocks, ...ch.fvgs]) assert.ok(o.top > o.bottom);
     for (const s of ch.sweeps) assert.ok(times.has(s.time));
+    for (const t of [...ch.eq_pools.map((p) => p.first_time), ...ch.order_blocks.map((o) => o.origin_time), ...ch.breakers.map((o) => o.breaker_time), ...ch.fvgs.map((f) => f.born_time), ch.range?.start_time ?? ch.ohlcv[0].time]) assert.ok(times.has(t), "every drawn start is a drawn bar");
     assert.ok(ch.structure.length > 0, `${c.label}: some structure`);
     const keys = [];
     JSON.stringify(ch.reading, (k, val) => { if (k) keys.push(k); return val; });
@@ -86,15 +88,15 @@ test("SV-3. on: five charts (5m added 2026-12-02) of at most 160 closed bars; ti
   assert.doesNotMatch(all, /"(account|login|server|ticket|broker|balance|equity)"/, "no broker or account field");
 });
 
-test("SV-4. cost: one request over five charts of 160 bars, measured", async () => {
+test("SV-4. cost: one request over five charts of 500 analysed bars (Toolkit), measured", async () => {
   const series = {};
-  for (const c of SMC_CHARTS) series[`market-data:v2:series:OANDA:XAUUSD|${c.interval}`] = walk(400, c.interval_s, NOW - c.interval_s * 1000, 3);
+  for (const c of SMC_CHARTS) series[`market-data:v2:series:OANDA:XAUUSD|${c.interval}`] = walk(600, c.interval_s, NOW - c.interval_s * 1000, 3);
   const env = { SMC_STRUCTURE_MODE: "on", SIGNAL_CACHE: kvWith(series) };
   await readSmcStructureView(env, { now: NOW }); // warm the JIT
   const t0 = process.cpuUsage();
   await readSmcStructureView(env, { now: NOW });
   const u = process.cpuUsage(t0), ms = (u.user + u.system) / 1000;
-  console.log(`# smc-structure view: ${ms.toFixed(1)} ms CPU for ${SMC_CHARTS.length} charts x ${SMC_VIEW_BARS} bars`);
+  console.log(`# smc-structure view: ${ms.toFixed(1)} ms CPU for ${SMC_CHARTS.length} charts x ${SMC_TOOLKIT.analyzeBars} analysed bars (Toolkit; ${SMC_VIEW_BARS} drawn)`);
   assert.ok(ms < 1500, `${ms} ms`);
 });
 
@@ -156,15 +158,16 @@ test("SV-8. 5m (owner 2026-12-02): the feed's 5m series, first in tab order; clo
   assert.deepEqual(smcChart(closed, m5, { now: NOW }), base);
 });
 
-test("SV-9. P/E/D display bands (owner 2026-12-02): from premiumDiscount's own high, mid and low, each 10% of the range wide, from the swing range's first bar", async () => {
+test("SV-9. P/E/D display bands (owner 2026-12-02): from premiumDiscount's own high, mid and low (the Toolkit's trailing leg over the analysed bars), each 10% of the range wide, from the range's first bar", async () => {
   assert.equal(PED_DISPLAY_HALF, 0.05);
   const series = {};
-  for (const c of SMC_CHARTS) series[`market-data:v2:series:OANDA:XAUUSD|${c.interval}`] = walk(220, c.interval_s, NOW - c.interval_s * 1000, 11);
+  for (const c of SMC_CHARTS) series[`market-data:v2:series:OANDA:XAUUSD|${c.interval}`] = walk(520, c.interval_s, NOW - c.interval_s * 1000, 11);
   const v = await readSmcStructureView({ SMC_STRUCTURE_MODE: "record", SIGNAL_CACHE: kvWith(series) }, { now: NOW });
   const r2 = (x) => Math.round(x * 100) / 100;
   for (const c of SMC_CHARTS) {
-    const b = smcBars(series[`market-data:v2:series:OANDA:XAUUSD|${c.interval}`], { now: NOW, maxBars: SMC_VIEW_BARS });
-    const pd = premiumDiscount(b);
+    const b = smcBars(series[`market-data:v2:series:OANDA:XAUUSD|${c.interval}`], { now: NOW, maxBars: SMC_TOOLKIT.analyzeBars });
+    assert.equal(b.length, 500);
+    const pd = premiumDiscount(b, SMC_TOOLKIT);
     const r = v.charts[c.tf].range;
     assert.ok(pd && r, c.label);
     const w = 0.05 * (pd.swing_high - pd.swing_low);
@@ -176,21 +179,26 @@ test("SV-9. P/E/D display bands (owner 2026-12-02): from premiumDiscount's own h
     }
     // premiumDiscount's own zones and location are served as they are (the fact reads its location).
     assert.deepEqual([r.location, r.pct_in_range, r.equilibrium, r.premium, r.discount], [pd.location, pd.pct_in_range, pd.equilibrium.map(r2), pd.premium.map(r2), pd.discount.map(r2)]);
-    // The bands start on the swing range's first bar: the older of the last known swing high and low, as premiumDiscount finds them.
-    const piv = knownPivots(b, b.length - 1, SMC_DEFAULTS.swingK);
-    const start = Math.min(piv.filter((p) => p.t === "H").at(-1).i, piv.filter((p) => p.t === "L").at(-1).i);
-    assert.equal(rangeStartIdx(b), start);
-    assert.equal(r.start_time, v.charts[c.tf].ohlcv[start].time);
+    // The bands start on the leg's first bar (the older of the bars that set its high and low), re-based to the drawn
+    // bars (b[340..499]); a leg older than them starts at the chart's left edge, marked from_edge.
+    assert.equal(pd.start_idx, Math.min(pd.high_idx, pd.low_idx));
+    const off = b.length - SMC_VIEW_BARS;
+    assert.equal(r.start_time, v.charts[c.tf].ohlcv[Math.max(0, pd.start_idx - off)].time, c.label);
+    assert.equal(r.from_edge === true, pd.start_idx < off, c.label);
   }
+  // V1's range start (rangeStartIdx, main's): the older of the last known swing high and low, as premiumDiscount finds them.
+  const b1 = smcBars(series["market-data:v2:series:OANDA:XAUUSD|15m"], { now: NOW, maxBars: SMC_VIEW_BARS });
+  const piv = knownPivots(b1, b1.length - 1, SMC_DEFAULTS.swingK);
+  assert.equal(rangeStartIdx(b1), Math.min(piv.filter((p) => p.t === "H").at(-1).i, piv.filter((p) => p.t === "L").at(-1).i));
   assert.equal(pedDisplayBands(null), null);
   assert.equal(pedDisplayBands({ swing_high: 1, swing_low: 1, mid: 1 }), null);
   assert.equal(rangeStartIdx([]), null);
 });
 
 test("SV-10. premiumDiscount() is main's: its output on the seed's five charts is byte-equal to main 16d7e8d's (premium-discount-main.json)", async () => {
-  const { smcSeries, NOW: SEED_NOW } = await import("./support/nexus-smc-seed.mjs");
+  const { smcSeriesV1, NOW: SEED_NOW } = await import("./support/nexus-smc-seed.mjs");
   const main = JSON.parse(read("test/fixtures/nexus-smc/premium-discount-main.json"));
-  const series = smcSeries();
+  const series = smcSeriesV1();
   assert.deepEqual(Object.keys(main), Object.keys(series));
   for (const [k, candles] of Object.entries(series)) {
     const pd = premiumDiscount(smcBars(candles, { now: SEED_NOW, maxBars: SMC_VIEW_BARS }));
