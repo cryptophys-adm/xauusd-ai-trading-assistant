@@ -16,6 +16,8 @@
 //                awaiting_side and the planner's note codes, written by the bridge sync in src/omega-broker.mjs), read
 //                against the latest decision into the execution gates in the order eaSignal applies them; "unread"
 //                with the reason when nothing is stored for this decision.
+//   smc_zone_ahead  (PR-RFC2b-SMC) the latest decision's decision.smc_zone_ahead (block or pass per side's plan and for
+//                the trade, which OB in words, the room in ATR and R) and a 7-day tally of its outcomes (one SELECT).
 // Strictly read only (PR 807 ruling): every read goes through readOnlyEnv, so no statement but a SELECT reaches D1 and no
 // KV put or delete happens (no schema check, no cache refresh): a read that would write fails and its part is null.
 // Price-free and secret-free: no entry, stop, target, key level, squeeze corridor, market price or identity is copied,
@@ -45,7 +47,7 @@ export const GATING_VIEW_SCHEMA = "cryptophys.gating-view.v1";
  * switches the eighth and ninth, their rows carrying the live record `amd_metrics`), then the rows it shows read only
  * (GRID_ADAPT_MODE is changed on the Feature switches page; profit_lock_gate and limit_first are Omega settings rows).
  */
-export const GATING_FS1_CONTROLS = Object.freeze(["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "TP1_KEY_ZONE_MODE", "ROOM_BREAKOUT_WAIVE", "AGENT_VETO_RULE", "COUNCIL_CONF_RETRY", "SMC_CONFIRM_MODE", "AMD_MANIPULATION_GUARD_MODE", "AMD_CORROBORATION_MODE"]);
+export const GATING_FS1_CONTROLS = Object.freeze(["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "SMC_ZONE_AHEAD_MODE", "TP1_KEY_ZONE_MODE", "ROOM_BREAKOUT_WAIVE", "AGENT_VETO_RULE", "COUNCIL_CONF_RETRY", "SMC_CONFIRM_MODE", "AMD_MANIPULATION_GUARD_MODE", "AMD_CORROBORATION_MODE"]);
 // RFC2c: its three switches are shown read only (changed on the Feature switches page); so is ICT_SETUP_MODE
 // (src/ict-setup.mjs), on the ICT setup node.
 export const GATING_FS1_READ_ONLY = Object.freeze(["GRID_ADAPT_MODE", "profit_lock_gate", "limit_first", "SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE", "ICT_SETUP_MODE"]);
@@ -257,6 +259,72 @@ export function guardrailPart(d) {
   const long = side(g.long), short = side(g.short);
   const ids = [...new Set([...(long?.checks ?? []), ...(short?.checks ?? [])].map((c) => c.id))];
   return { ids, long, short, vetoes: { long: words(d.vetoes?.long), short: words(d.vetoes?.short) } };
+}
+
+// ---------------------------------------------------------------- PR-RFC2b-SMC: the SMC order-block zone_ahead record
+
+/** The outcomes decision.smc_zone_ahead.outcome takes (src/smc-zone-ahead.mjs smcZoneAheadRecord). */
+export const SMC_ZA_OUTCOMES = Object.freeze(["would_block", "would_pass", "blocked", "passed", "no_trade"]);
+/** The window of the record's tally on the page. */
+export const SMC_ZA_DAYS = 7;
+const SMC_ZA_SIDE = /^(demand|supply)$/;
+/** Pure: one recorded OB's words (no price: a timeframe word, scores, ATR and R; the origin bar's time). */
+const smcObOf = (o) => (o && typeof o === "object" ? {
+  tf: str(o.tf, 10), side: SMC_ZA_SIDE.test(String(o.side)) ? o.side : null, tier: str(o.tier, 10), quality: num(o.quality), score: num(o.score), strong: o.strong === true,
+  mitigation_pct: num(o.mitigation_pct), dominance: num(o.dominance), room_atr: num(o.room_atr), room_r: num(o.room_r), inside: o.inside === true, origin_ms: num(o.origin_ms)
+} : null);
+/** Pure: one recorded verdict (a side's plan or the trade). */
+const smcVerdictPart = (v) => (v && typeof v === "object" ? {
+  block: v.block === true, by: v.by === "strong" ? v.by : null,
+  variants: v.variants && typeof v.variants === "object" ? { exempt_all: v.variants.exempt_all === true, exempt_none: v.variants.exempt_none === true } : null,
+  need_r: num(v.need_r), need_atr: num(v.need_atr), ob: smcObOf(v.ob), nearest: smcObOf(v.nearest), with_trend: v.with_trend === true, trend_lean: num(v.trend_lean),
+  ...(v.side !== undefined ? { side: str(v.side, 10), agent: str(v.agent, 60) } : {})
+} : null);
+/** Pure: the latest decision's smc_zone_ahead record as the page shows it (null when the decision has none). */
+export function smcZoneAheadPart(d) {
+  const z = d?.smc_zone_ahead;
+  if (!z || typeof z !== "object") return null;
+  const o = z.obs && typeof z.obs === "object" ? z.obs : {};
+  return {
+    mode: str(z.mode, 10), outcome: SMC_ZA_OUTCOMES.includes(z.outcome) ? z.outcome : null, min_score: num(z.min_score),
+    need: { r: num(z.need?.r), atr: num(z.need?.atr) },
+    obs: { demand: num(o.demand), supply: num(o.supply), strong_demand: num(o.strong_demand), strong_supply: num(o.strong_supply) },
+    confluence: { levels: num(z.confluence?.levels), applied: z.confluence?.applied === true },
+    long: smcVerdictPart(z.long), short: smcVerdictPart(z.short), trade: smcVerdictPart(z.trade)
+  };
+}
+/** The tally's one SELECT (engine_decisions, the last SMC_ZA_DAYS days): outcome x side, and each side's plan blocks. */
+export const SMC_ZA_TALLY_SQL = `SELECT json_extract(decision_json, '$.smc_zone_ahead.outcome') AS outcome, json_extract(decision_json, '$.smc_zone_ahead.trade.side') AS side,
+    COUNT(*) AS n, SUM(CASE WHEN json_extract(decision_json, '$.smc_zone_ahead.long.block') = 1 THEN 1 ELSE 0 END) AS long_plan_blocks,
+    SUM(CASE WHEN json_extract(decision_json, '$.smc_zone_ahead.short.block') = 1 THEN 1 ELSE 0 END) AS short_plan_blocks,
+    SUM(CASE WHEN json_extract(decision_json, '$.smc_zone_ahead.trade.variants.exempt_all') = 1 THEN 1 ELSE 0 END) AS trade_exempt_all_blocks,
+    SUM(CASE WHEN json_extract(decision_json, '$.smc_zone_ahead.trade.variants.exempt_none') = 1 THEN 1 ELSE 0 END) AS trade_exempt_none_blocks
+  FROM engine_decisions WHERE bar_close >= ? AND json_extract(decision_json, '$.smc_zone_ahead') IS NOT NULL GROUP BY 1, 2`;
+/**
+ * Pure: the tally from SMC_ZA_TALLY_SQL's rows: { days, decisions, outcomes: { outcome: n }, by_side: { BUY, SELL },
+ * long_plan_blocks, short_plan_blocks, variants: { exempt_all, exempt_none } } (the trades each variant would have blocked:
+ * the trend exempting every OB, or none; the owner's promotion data).
+ */
+export function smcZoneAheadTally(rows, { days = SMC_ZA_DAYS } = {}) {
+  const outcomes = Object.fromEntries(SMC_ZA_OUTCOMES.map((k) => [k, 0]));
+  const bySide = { BUY: Object.fromEntries(SMC_ZA_OUTCOMES.map((k) => [k, 0])), SELL: Object.fromEntries(SMC_ZA_OUTCOMES.map((k) => [k, 0])) };
+  let decisions = 0, longBlocks = 0, shortBlocks = 0, exemptAll = 0, exemptNone = 0;
+  for (const r of Array.isArray(rows) ? rows : []) {
+    const n = Number(r?.n) || 0;
+    decisions += n; longBlocks += Number(r?.long_plan_blocks) || 0; shortBlocks += Number(r?.short_plan_blocks) || 0;
+    exemptAll += Number(r?.trade_exempt_all_blocks) || 0; exemptNone += Number(r?.trade_exempt_none_blocks) || 0;
+    if (!SMC_ZA_OUTCOMES.includes(r?.outcome)) continue;
+    outcomes[r.outcome] += n;
+    if (r.side === "BUY" || r.side === "SELL") bySide[r.side][r.outcome] += n;
+  }
+  return { days, decisions, outcomes, by_side: bySide, long_plan_blocks: longBlocks, short_plan_blocks: shortBlocks, variants: { exempt_all: exemptAll, exempt_none: exemptNone } };
+}
+/** The tally through the read-only env (SELECT only); null when it cannot be read. */
+async function smcZoneAheadRecent(env, now) {
+  try {
+    const res = await env.DB.prepare(SMC_ZA_TALLY_SQL).bind(new Date(now - SMC_ZA_DAYS * 86_400_000).toISOString()).all();
+    return smcZoneAheadTally(res?.results ?? []);
+  } catch { return null; }
 }
 
 /** Pure: every mode's thresholds with the live knobs (modeThresholds), the code's own, and the knob registry. */
@@ -481,8 +549,8 @@ async function lastPlan(env) {
  */
 export async function readGatingView(rawEnv, { now = Date.now() } = {}) {
   const env = readOnlyEnv(rawEnv);
-  const [decision, mode, knobs, settings, plan, egRecent] = await Promise.all([
-    latestDecision(env), tradingMode(env).catch(() => null), readKnobOverrides(env, { now }).catch(() => ({})), omegaSettings(env), lastPlan(env), recentExecutionGating(env)
+  const [decision, mode, knobs, settings, plan, egRecent, smcRecent] = await Promise.all([
+    latestDecision(env), tradingMode(env).catch(() => null), readKnobOverrides(env, { now }).catch(() => ({})), omegaSettings(env), lastPlan(env), recentExecutionGating(env), smcZoneAheadRecent(env, now)
   ]);
   let switches = null;
   try {
@@ -507,7 +575,10 @@ export async function readGatingView(rawEnv, { now = Date.now() } = {}) {
     omega,
     execution,
     // RFC2c: the record outcomes of the latest decisions (price-free), for the Decision Audit.
-    execution_gating: egRecent
+    execution_gating: egRecent,
+    // PR-RFC2b-SMC: what the SMC order-block zone_ahead decided or would have decided (the latest decision's record, and
+    // the last SMC_ZA_DAYS days' tally); null parts when the decisions carry none (SMC_ZONE_AHEAD_MODE off) or unreadable.
+    smc_zone_ahead: { latest: smcZoneAheadPart(decision), recent: smcRecent }
   });
 }
 

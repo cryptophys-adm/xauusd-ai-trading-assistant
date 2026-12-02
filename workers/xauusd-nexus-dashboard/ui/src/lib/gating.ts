@@ -28,7 +28,7 @@ export const STAGES: { id: StageId; n: string; title: string; hint: string }[] =
 ];
 
 /** The guardrail nodes, in guardrailsFor's order (test: every check id the code can emit has a node here). */
-export const GUARD_IDS = ["market_open", "fresh", "quorum", "no_veto", "levels", "reward", "zone_ahead", "room", "room_liquidity"] as const;
+export const GUARD_IDS = ["market_open", "fresh", "quorum", "no_veto", "levels", "reward", "zone_ahead", "smc_zone_ahead", "room", "room_liquidity"] as const;
 export const COUNCIL_IDS = ["allowed", "council", "confidence", "stance", "smc_confirm"] as const;
 /**
  * PR-RFC2a: the AMD guard (RFC1 Cell C; in on its check amd_manipulation_active joins both sides' guardrails, added by
@@ -167,6 +167,10 @@ export const NODES: NodeDef[] = [
       { k: "ZONE_AHEAD_MODE", v: swValue(g, "ZONE_AHEAD_MODE"), control: { kind: "fs1", key: "ZONE_AHEAD_MODE" }, ev: true },
       { k: "ZONE_PRIORITY", v: swValue(g, "ZONE_PRIORITY"), control: { kind: "fs1", key: "ZONE_PRIORITY" }, ev: sw(g, "ZONE_PRIORITY")?.restarts_mode_evidence === true }
     ] },
+  { id: "smc_zone_ahead", stage: "guardrails", title: "SMC order block ahead", code: "smc_zone_ahead", rule: "No trade right in front of a strong opposing SMC order block.",
+    full: "PR-RFC2b-SMC: the active SMC Demand and Supply order blocks of the Structure view (15m, 1H, 4H, daily), quality-weighted (1 − 0.5 × mitigation, × the own side's volume dominance 0.75–1.25, × 0.8 for an internal one, × the timeframe weight). A short fails when a strong Demand OB lies under its entry closer than max(1R, 0.75 ATR 1H); a long the mirror with a Supply OB. A strong one (score ≥ 1) blocks with no trend exemption; a weaker one never blocks. The zone-priority breaker never holds it. The record also counts, as information only, what Z2's trend and all rules would do over every OB. on: in the guardrails and on the trade itself; record: computed and recorded only (shown here as read); off: nothing. Never an entry level.",
+    source: "smc-zone-ahead.mjs · smcZoneAhead", threshold: (g) => { const n = obj(obj(g?.thresholds)?.zone_ahead_need); return `strong OB, room ≥ max(${num(n?.r) ? n?.r : 1}R, ${num(n?.atr) ? n?.atr : 0.75} ATR 1H)`; },
+    settings: (g) => [{ k: "SMC_ZONE_AHEAD_MODE", v: swValue(g, "SMC_ZONE_AHEAD_MODE"), control: { kind: "fs1", key: "SMC_ZONE_AHEAD_MODE" } }] },
   { id: "room", stage: "guardrails", title: "Room between zones", code: "room", rule: "Price is not squeezed between the nearest key zones.",
     full: "The nearest candidate key zones below and above price must be at least the mode's room apart, in 1H average ranges (learned per mode within 0.5 to 1.5, src/room-tuning.mjs). RM1b waiver: when room is the side's only failing check, a 15m close beyond the facing edge of a corridor recorded in the last hour, with the trend, passes it. SQUEEZE_GUARD (config) removes the check.",
     source: "decision-engine.mjs · guardrailsFor · squeezeOf",
@@ -301,6 +305,7 @@ const side = (g: any, s: "long" | "short") => obj(obj(g?.guardrails)?.[s]);
 /** Why a guardrail check is not in a decision (the code adds it only then). */
 const ABSENT: Record<string, string> = {
   zone_ahead: "not in this decision: ZONE_PRIORITY off, ZONE_AHEAD_MODE record or off, or the zones untyped",
+  smc_zone_ahead: "not in this decision: SMC_ZONE_AHEAD_MODE off",
   room: "not in this decision: SQUEEZE_GUARD off",
   room_liquidity: "not in this decision: no lens B candidates"
 };
@@ -309,12 +314,54 @@ function guardResult(g: any, id: string): Result {
     const sd = side(g, s);
     if (!sd) return { state: "unread", detail: "no decision read" };
     const c = arr(sd.checks).find((x: any) => x?.id === id);
+    // PR-RFC2b-SMC: under "record" the check is not in the guardrails; its recorded verdict is read (never pass or fail).
+    if (!c && id === "smc_zone_ahead") { const v = smcSide(g, s); if (v) return { state: "read", detail: `record: ${smcVerdictText(v)}` }; }
     if (!c) return { state: "unread", detail: ABSENT[id] ?? "not in this decision" };
     return { state: c.pass === true ? "pass" : "fail", detail: str(c.detail) ?? "" };
   };
   return { long: one("long"), short: one("short") };
 }
 const firstFail = (g: any, s: "long" | "short"): string | null => str(arr(side(g, s)?.checks).find((c: any) => c?.pass === false)?.id);
+
+// ---------------------------------------------------------------- PR-RFC2b-SMC: the SMC order-block zone_ahead record
+
+const smcLatest = (g: any) => obj(obj(g?.smc_zone_ahead)?.latest);
+const smcSide = (g: any, s: "long" | "short" | "trade") => obj(smcLatest(g)?.[s]);
+const ATR = (x: unknown) => (num(x) ? `${x} ATR` : "—");
+/** Pure: an OB's words (no price): "1H swing Supply OB (score 1.62, mitigated 20%, dominance 70%)". */
+export function smcObText(o: any): string {
+  const x = obj(o);
+  if (!x) return "—";
+  const side = x.side === "demand" ? "Demand" : x.side === "supply" ? "Supply" : "—";
+  const dom = num(x.dominance) ? `, dominance ${pctText(x.dominance)}` : ", no MT5 volume";
+  return `${str(x.tf) ?? "—"} ${str(x.tier) ?? ""} ${side} OB (score ${num(x.score) ? x.score : "—"}, mitigated ${pctText(x.mitigation_pct)}${dom})`.replace(/\s+/g, " ");
+}
+/** Pure: a recorded verdict in words: block or pass, which OB and how far. */
+export function smcVerdictText(v: any): string {
+  const x = obj(v);
+  if (!x) return "—";
+  const o = obj(x.ob);
+  if (!o) return `would pass: no strong opposing OB ahead${obj(x.nearest) ? ` (nearest ${smcObText(x.nearest)}, ${ATR(obj(x.nearest)?.room_atr)} away)` : ""}`;
+  const where = o.inside === true ? "the entry sits inside it" : `${ATR(o.room_atr)} ahead (${rText(o.room_r)} of the ${rText(x.need_r)} needed)`;
+  const why = x.block === true ? "; no trend exemption" : "";
+  return `${x.block === true ? "would block" : "would pass"}: ${smcObText(o)}, ${where}${why}`;
+}
+/** The outcome words of decision.smc_zone_ahead.outcome. */
+export const SMC_OUTCOME_WORDS: Record<string, string> = { would_block: "would block", would_pass: "would pass", blocked: "blocked", passed: "passed", no_trade: "no trade" };
+/** Pure: the side panel's lines for the SMC node: the latest decision's trade verdict and the 7-day tally. */
+export function smcRecordLines(g: any): { latest: string | null; trade: string | null; tally: string | null; mode: string | null } {
+  const l = smcLatest(g);
+  const r = obj(obj(g?.smc_zone_ahead)?.recent);
+  const t = smcSide(g, "trade");
+  const o = obj(r?.outcomes), b = obj(r?.by_side);
+  const n = (x: unknown) => (num(x) ? x : 0);
+  return {
+    mode: l ? str(l.mode) : null,
+    latest: l ? `${SMC_OUTCOME_WORDS[str(l.outcome) ?? ""] ?? "—"} · ${n(obj(l.obs)?.strong_demand)} strong Demand, ${n(obj(l.obs)?.strong_supply)} strong Supply OBs read${obj(l.confluence)?.applied === true ? " · in the key levels" : " · key levels unchanged"}` : null,
+    trade: t ? `${str(t.side) ?? "—"}${str(t.agent) ? ` (${t.agent})` : ""}: ${smcVerdictText(t)}` : null,
+    tally: r ? `last ${n(r.days)} days: ${n(r.decisions)} decisions · ${n(o?.would_block) + n(o?.blocked)} trades blocked or would be (BUY ${n(obj(b?.BUY)?.would_block) + n(obj(b?.BUY)?.blocked)}, SELL ${n(obj(b?.SELL)?.would_block) + n(obj(b?.SELL)?.blocked)}) · ${n(o?.would_pass) + n(o?.passed)} pass · side plans held: long ${n(r.long_plan_blocks)}, short ${n(r.short_plan_blocks)} · if the trend exempted every OB: ${n(obj(r.variants)?.exempt_all)} trades, none: ${n(obj(r.variants)?.exempt_none)}` : null
+  };
+}
 
 /** Pure: one node's result in the latest decision (null-safe; nothing read is "unread"). */
 export function resultOf(g: any, id: string): Result {

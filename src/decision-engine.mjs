@@ -68,6 +68,7 @@ import { sessionOf } from "./outcome-scoring.mjs";
 import { agentVetoRuleOf, resolveAgentVetoRule, A6_MIN_ONE_SIDED } from "./agent-veto.mjs";
 import { roomBreakoutWaiveOf, roomWaiverFor, resolveRoomBreakoutWaive, loadRoomCorridors } from "./room-waive.mjs";
 import { freshPatternModeOf, resolveFreshPatternMode, freshPlansRecord } from "./fresh-pattern.mjs";
+import { smcZoneAheadMode, smcVerdictOf, smcZoneAheadCheck, smcZoneAheadRecord, SMC_ZONE_AHEAD_CHECK } from "./smc-zone-ahead.mjs";
 import { aroundSet, zoneAheadMode, zoneAheadChecks, zoneAheadCheck, zonePlanPasses, zoneAimMode, zoneAimHeld, zoneFactorOf, zoneAheadSd } from "./zone-types.mjs";
 import { sessionRangeReading, orbMode } from "./opening-range.mjs";
 import { analyzeAmd, amdReading, amdMode } from "./amd-analyzer.mjs";
@@ -678,6 +679,10 @@ export function guardrailsFor(dir, { cards, quorum, strategy, inputs = {}, macro
   // a caution. ZONE_PRIORITY "off", ZONE_AHEAD_MODE "record" or "off", or untyped zones: no check.
   const zoneMode = zoneAheadMode(env, inputs.modes ?? null);
   if (zoneAheadChecks(zoneMode)) { const z = zoneAheadCheck(plan, zoneMode, dir); add("zone_ahead", z.pass, z.detail); }
+  // PR-RFC2b-SMC (SMC_ZONE_AHEAD_MODE "on" only; src/smc-zone-ahead.mjs): no plan right in front of a strong opposing SMC
+  // order block (a Demand OB under a short, a Supply OB over a long) inside the room it needs; no trend exemption, and
+  // never held by the zone-priority breaker. "record" and "off": no check (record writes decision.smc_zone_ahead only).
+  if (smcZoneAheadMode(env) === "on") { const z = smcZoneAheadCheck(smcVerdictOf(strategy, plan, dir), dir); add("smc_zone_ahead", z.pass, z.detail); }
   // Squeezed between key zones (owner 2026-11-13: "no trade"): the same check on both sides, because it
   // is about the place, not the direction. SQUEEZE_GUARD "off" leaves the check out.
   let roomWaived = null;
@@ -1030,7 +1035,7 @@ export function decide({ answer = null, guards, strategy = null, quorum, minConf
     entryType = "limit"; target = "tp1";
   }
   const dir = dirOf(stance);
-  let trade = null;
+  let trade = null, smcHeld = null;
   if (dir) {
     const g = pick(dir);
     waived = g.room_waived ?? null;
@@ -1097,6 +1102,12 @@ export function decide({ answer = null, guards, strategy = null, quorum, minConf
         if (!trade) overruled = { by: "guardrail", wanted: stance, failed: [{ check: "reward", detail: `no target pays ${minRrr}R` }] };
       }
     }
+    // PR-RFC2b-SMC (strategy.smc_ob in mode "on" only): the trade itself, whichever plan it took (an agent's at market
+    // too), never enters right in front of a strong opposing SMC order block; "record" leaves the decision as "off".
+    if (!overruled && trade && strategy?.smc_ob?.mode === "on") {
+      const v = smcVerdictOf(strategy, trade, dir);
+      if (v?.block) { smcHeld = { side: stance, agent: trade.agent ?? null, verdict: v }; overruled = { by: "guardrail", wanted: stance, failed: [{ check: SMC_ZONE_AHEAD_CHECK, detail: smcZoneAheadCheck(v, dir).detail }] }; trade = null; }
+    }
     if (overruled) stance = "WAIT";
     // FP1: a trade from a fresh 15m pattern plan carries its record.
     const fp = trade?.agent ? pick(dir)?.plans?.[trade.agent]?.plan?.fresh_pattern ?? null : null;
@@ -1105,7 +1116,7 @@ export function decide({ answer = null, guards, strategy = null, quorum, minConf
   const bias = answer?.bias ?? quorum.bias;
   // SV1b: a BUY or SELL that trades only because A6 or A7 lifted a veto the classic rule would have kept says so.
   // RM1b: one that trades on a side whose room check was waived (room alone held it back) says so too.
-  return { stance, bias, confidence, source, trade, overruled, selection, ...(softened && !overruled && trade ? { veto_softened: softened } : {}), ...(waived && !overruled && trade ? { room_waived: waived } : {}) };
+  return { stance, bias, confidence, source, trade, overruled, selection, ...(softened && !overruled && trade ? { veto_softened: softened } : {}), ...(waived && !overruled && trade ? { room_waived: waived } : {}), ...(smcHeld ? { smc_zone_ahead: smcHeld } : {}) };
 }
 
 /**
@@ -1828,6 +1839,9 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     guardrails: { long: { allowed: guards.long.allowed, checks: guards.long.checks, entry_trigger: guards.long.entry_trigger ?? null }, short: { allowed: guards.short.allowed, checks: guards.short.checks, entry_trigger: guards.short.entry_trigger ?? null } },
     // Z2: the side the zone_ahead check alone held back, with its plan and the opposing zone ahead; absent otherwise.
     ...(zoneBlockedOf(guards, d) ? { zone_blocked: zoneBlockedOf(guards, d) } : {}),
+    // PR-RFC2b-SMC (SMC_ZONE_AHEAD_MODE "record" or "on"): what the SMC order-block zone_ahead decided or would have
+    // decided for each side's plan and for the trade (block or pass, which OB, the room in ATR and R), price-free.
+    ...(smcZoneAheadRecord(strategy, guards, d) ? { smc_zone_ahead: smcZoneAheadRecord(strategy, guards, d) } : {}),
     cautions, vetoes: { long: guards.long.vetoes, short: guards.short.vetoes }, supports: { long: guards.long.supports ?? [], short: guards.short.supports ?? [] },
     context: { ...councilContext({ inputs, correlations: loaded?.correlations ?? null, regime: loaded?.regime ?? null, previous, market, now }), ...(modelAdviceOf(council) ? { model: modelAdviceOf(council) } : {}) },
     strategy: strategy ? { decision: strategy.decision, state: strategy.state, direction: strategy.direction, confidence: strategy.confidence, headline: strategy.headline, price: strategy.price, atr_h1: strategy.atr_h1 } : null,
