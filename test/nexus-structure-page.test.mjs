@@ -90,7 +90,9 @@ test("SP-5 overlays on the existing primitives, per layer; no order line; the de
   assert.ok(all.zones.length > 0 && all.lines.length > 0 && all.markers.length > 0);
   for (const m of all.markers) assert.equal(m.shape, "circle", "IntelMarker circles");
   for (const l of all.lines) assert.ok(l.from != null && l.to != null);
-  assert.ok(all.zones.some((z) => /OB · \d+% vol/.test(z.label)));
+  // Owner 2026-12-02: the box's own label is "Demand OB" / "Supply OB"; its volume ("12.4K · 26% · B 61% / S 39%") is the
+  // zone's `vol`, drawn inside the box by the zones primitive; the side's share ("24% vol") moved to the tables.
+  assert.ok(all.zones.some((z) => /^(Demand|Supply) OB$/.test(z.label) && /^[\d.]+K? · \d+% · B \d+% \/ S \d+%$/.test(z.vol?.text)));
   const none = u.buildSmcOverlays(ch, [], bars);
   assert.deepEqual([none.zones.length, none.lines.length, none.markers.length], [0, 0, 0]);
   const only = (k) => u.buildSmcOverlays(ch, [k], bars);
@@ -182,4 +184,85 @@ test("SP-9 the analysis profile (owner 2026-12-02): a quiet mono chip with an �
     for (const x of [...ch.order_blocks, ...ch.fvgs, ...ch.breakers, ...ch.eq_pools]) if (x.from_edge) assert.ok([x.origin_time, x.born_time, x.breaker_time, x.first_time].includes(first), tf);
     if (ch.range.from_edge) assert.equal(ch.range.start_time, first, `${tf}: the band from the chart's left edge`);
   }
+});
+
+test("SP-10 order block volume (owner 2026-12-02): the split label, the distribution column's data, the table, the ⓘ; null in words, never 0%", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  // K/M formatting and percentages.
+  assert.deepEqual([640, 4328, 11784, 12_400, 128_400, 1_254_000, 999_999].map(u.volText), ["640", "4.33K", "11.8K", "12.4K", "128K", "1.25M", "1.00M"]);
+  assert.deepEqual([null, -1, "12"].map(u.volText), ["—", "—", "—"]);
+  assert.deepEqual([0.26, 0.004, 0, null].map(u.pctText), ["26%", "<1%", "0%", "—"]);
+  // The in-box label: volume · share of the drawn boxes · buy / sell.
+  assert.equal(u.obVolLabel({ vol_total: 12_400, vol_share_drawn: 0.2614, buy_pct: 0.6129, volume_reason: null }), "12.4K · 26% · B 61% / S 39%");
+  assert.equal(u.obVolLabel({ vol_total: null, volume_reason: "mixed_source" }), "mixed source");
+  assert.equal(u.obVolLabel({ vol_total: null, volume_reason: "no_volume" }), "no volume");
+  assert.equal(u.obVolLabel({}), "volume n/a");
+  // An OB with its own volume whose side share is null (a sibling without volume) still shows its volume.
+  assert.match(u.obVolLabel({ vol_total: 355, vol_share_drawn: 0.25, buy_pct: 0.369, volume_reason: "mixed_source" }), /^355 · 25% · B 37% \/ S 63%$/);
+  // The zones' volume: the split bar's buy share, the column's share, both null without volume; green buy, red sell.
+  const z = u.obZoneVol({ vol_total: 100, buy_pct: 0.25, vol_share_drawn: 0.5 }, true);
+  assert.deepEqual([z.buy, z.share, z.shareText, z.partial], [0.25, 0.5, "50%", true]);
+  assert.deepEqual([u.obZoneVol({ vol_total: null, buy_pct: 0.3, vol_share_drawn: 0.2 }).buy, u.obZoneVol({ vol_total: null }).share], [null, null]);
+  const tokens = src("lib/tokens.ts");
+  assert.ok(tokens.includes(`bull: "${z.buyColor}"`) && tokens.includes(`bear: "${z.sellColor}"`), "direction colours from tokens.ts");
+  // Per chart: every drawn box with volume carries a share; the 4H chart is partial; 1D has none, in words.
+  for (const tf of ["5", "15", "60"]) {
+    const ch = RECORD.charts[tf];
+    const { zones } = u.buildSmcOverlays(ch, ["ob"], ch.ohlcv);
+    assert.equal(zones.length, ch.order_blocks.length + ch.breakers.length);
+    assert.ok(zones.every((x) => x.vol && typeof x.vol.share === "number" && typeof x.vol.buy === "number"), tf);
+    assert.ok(Math.abs(zones.reduce((s, x) => s + x.vol.share, 0) - 1) <= 1e-4, `${tf}: the column sums to 100%`);
+    assert.equal(u.obVolDistText(ch), `${zones.length} boxes drawn, all with MT5 volume`);
+  }
+  assert.match(u.obVolDistText(RECORD.charts["240"]), /^partial · \d of \d boxes with MT5 volume$/);
+  assert.equal(u.obVolDistText(RECORD.charts.D), "6 boxes drawn, none with MT5 volume");
+  assert.equal(u.obVolDistText({}), null);
+  // The table: top to bottom as on the chart, no price, null in words.
+  const rows = u.obVolRows(RECORD.charts["15"]);
+  assert.equal(rows.length, RECORD.charts["15"].order_blocks.length + RECORD.charts["15"].breakers.length);
+  for (let i = 1; i < rows.length; i += 1) assert.ok(rows[i - 1].mid >= rows[i].mid);
+  for (const r of rows) for (const k of ["total", "buy", "sell", "buyPct", "drawn", "sideShare", "label"]) assert.doesNotMatch(r[k], /\d{4}\.\d|,\d{3}\./, `no price in ${k}`);
+  for (const r of u.obVolRows(RECORD.charts.D)) assert.deepEqual([r.total, r.drawn, r.buyPct], ["no volume", "—", "—"]);
+  for (const o of [...RECORD.charts.D.order_blocks, ...RECORD.charts.D.breakers]) assert.doesNotMatch(u.obVolLabel(o), /%/);
+  assert.equal(u.OB_VOL_NOTE, "Tick-volume split by bar direction (close vs open) over the OB's formation bars: an approximation, not real order flow. Share is of all order blocks drawn on this chart.");
+  // The page: the panel, its ⓘ (closed until asked for), the chart's labels for a screen reader.
+  const page = (tf0) => u.render(({ d }) => u.StructureView({ d, tf0 }), RECORD);
+  const rec = page("5");
+  clean(rec);
+  for (const s of ["Order block volume · 5m", 'aria-label="About order block volume"', 'id="smc-obvol-note"', "Tick-volume split by bar direction (close vs open)", "Share of drawn", "Share of side", "Buy %", "all with MT5 volume", 'class="sr-only"']) assert.ok(rec.includes(s), s);
+  for (const r of u.obVolRows(RECORD.charts["5"])) assert.ok(rec.includes(`<li>${r.label}</li>`), r.label);
+  const d = page("D");
+  assert.ok(d.includes("none with MT5 volume") && d.includes("no volume"));
+  assert.doesNotMatch(d, />0%</, "never 0%");
+  assert.ok(page("240").includes("partial · "));
+  // The chart: the split bar and the label inside the box, the column at the right edge (inside the plot, never over the
+  // price scale), hidden on a narrow chart; IntelChart keeps the newest candles clear of it.
+  const prim = src("lib/zones-primitive.ts");
+  assert.match(prim, /export const OB_COLUMN_W = 64;/);
+  assert.match(prim, /export const OB_COLUMN_MIN_WIDTH = 520;/);
+  assert.match(prim, /const column = wide && shared\.length > 0;/);
+  assert.match(prim, /ctx\.fillText\("Vol share", x0 \+ 5, 11\);/);
+  assert.match(src("lib/lines-primitive.ts"), /this\.owner\.rightInset > 0 && W >= OB_COLUMN_MIN_WIDTH \? W - this\.owner\.rightInset : W/, "the line labels keep clear of the column");
+  assert.match(src("components/IntelChart.tsx"), /linesPrim\.current\.rightInset = gutterPx;/);
+  assert.match(src("components/IntelChart.tsx"), /setVisibleLogicalRange\(\{ from: Math\.max\(0, bars\.length - n\), to: bars\.length \+ 1 \}\)/, "the opening view is not changed here (PR #800's lines)");
+  assert.match(src("pages/Structure.tsx"), /gutterPx=\{layers\.includes\("ob"\) \? gutter : 0\}/);
+  assert.match(src("pages/Structure.tsx"), /<PartialMark show=\{layers\.includes\("ob"\) && gutter > 0 && obVolPartial\(ch\)\} \/>/, "the mark goes with the column");
+});
+
+test("SP-11 the distribution's partial mark (the orchestrator's ruling 2026-12-02): a mono chip and an ⓘ whenever a drawn box has no MT5 volume; none otherwise", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  assert.equal(u.OB_VOL_PARTIAL_NOTE, "Some order blocks on this chart have no MT5 volume; shares are of the others.");
+  assert.deepEqual(["5", "15", "60", "240", "D"].map((tf) => u.obVolPartial(RECORD.charts[tf])), [false, false, false, true, false], "4H: some spans reach the TradingView bars");
+  assert.deepEqual([u.obVolPartial(null), u.obVolPartial({ ob_volume: { partial: "yes" } })], [false, false]);
+  const page = (tf0) => u.render(({ d }) => u.StructureView({ d, tf0 }), RECORD);
+  const h4 = page("240");
+  clean(h4);
+  for (const s of ["Vol share · partial", 'aria-label="About the partial volume shares"', 'aria-controls="smc-obvol-partial-note"', 'id="smc-obvol-partial-note"', "Some order blocks on this chart have no MT5 volume; shares are of the others.", "chip mono font-normal border-late-fill/30"]) assert.ok(h4.includes(s), s);
+  assert.match(h4, /class="hidden max-w-\[520px\][^"]*"><span>Some order blocks/, "the ⓘ text is closed until asked for");
+  for (const tf of ["5", "15", "60", "D"]) assert.ok(!page(tf).includes("Vol share · partial"), `${tf}: every drawn box has volume, or none has (no column)`);
+  // A chart's zones carry the mark to the column's canvas header too.
+  const ch = RECORD.charts["240"];
+  const { zones } = u.buildSmcOverlays(ch, ["ob"], ch.ohlcv);
+  assert.ok(zones.length > 0 && zones.every((z) => z.vol.partial === true));
+  assert.match(src("lib/zones-primitive.ts"), /if \(v0\.partial\) ctx\.fillText\("partial", x0 \+ 5, 21\);/);
 });
