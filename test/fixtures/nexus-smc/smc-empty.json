@@ -8,6 +8,13 @@
   },
   "generated_at": "2026-12-02T04:00:00.000Z",
   "bars_per_chart": 160,
+  "confirm": {
+    "mode": "off",
+    "side": null,
+    "status": null,
+    "kind": null,
+    "at_ms": null
+  },
   "profile": {
     "name": "toolkit",
     "internal_k": 5,
@@ -31,6 +38,11 @@
       "range": null,
       "order_blocks": [],
       "breakers": [],
+      "ob_volume": {
+        "drawn": 0,
+        "counted": 0,
+        "partial": false
+      },
       "fvgs": [],
       "fvg_filled_count": 0,
       "sweeps": [],
@@ -64,6 +76,11 @@
       "range": null,
       "order_blocks": [],
       "breakers": [],
+      "ob_volume": {
+        "drawn": 0,
+        "counted": 0,
+        "partial": false
+      },
       "fvgs": [],
       "fvg_filled_count": 0,
       "sweeps": [],
@@ -97,6 +114,11 @@
       "range": null,
       "order_blocks": [],
       "breakers": [],
+      "ob_volume": {
+        "drawn": 0,
+        "counted": 0,
+        "partial": false
+      },
       "fvgs": [],
       "fvg_filled_count": 0,
       "sweeps": [],
@@ -130,6 +152,11 @@
       "range": null,
       "order_blocks": [],
       "breakers": [],
+      "ob_volume": {
+        "drawn": 0,
+        "counted": 0,
+        "partial": false
+      },
       "fvgs": [],
       "fvg_filled_count": 0,
       "sweeps": [],
@@ -163,6 +190,11 @@
       "range": null,
       "order_blocks": [],
       "breakers": [],
+      "ob_volume": {
+        "drawn": 0,
+        "counted": 0,
+        "partial": false
+      },
       "fvgs": [],
       "fvg_filled_count": 0,
       "sweeps": [],

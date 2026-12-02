@@ -31,6 +31,7 @@ export function smcConfirmMode(env) {
  * - "unread": too few bars, the newest closed bar is older than `staleMs` while the window is still open, or a bar of
  *   the window (closed after closeMs, by `now`) is marked `partial` (a thin-bar rebuild, market-data-ingestion
  *   mt5-fallback): its close is not evidence of a break, so the window is never confirmed or missing on it.
+ *   Also unread: the series passed the window with fewer than n bars in it (a feed gap), never "missing".
  * Structure events are computed over the newest `maxBars` closed bars, a forward pass: an event at a bar uses bars up to it.
  */
 const closeOfCandle = (c) => (typeof c?.close_time === "number" ? c.close_time : Date.parse(String(c?.close_time ?? "")));
@@ -50,8 +51,17 @@ export function smcConfirm5m(candles5, { closeMs, side, now = Infinity, rule = S
   const events = structureEvents(b, { k, tier: rule.tier }).events;
   const hit = events.find((e) => e.direction === dir && e.break_time > closeMs && e.break_time <= windowEnd);
   if (hit) return { ...base, status: "confirmed", bars_after: after.length, kind: hit.kind, at_ms: hit.break_time };
-  if (newest >= windowEnd) return { ...base, status: "missing", bars_after: after.length };
+  // Missing only on full coverage: a gap in the window (fewer than n bars after the close) is no evidence of absence.
+  if (newest >= windowEnd) return after.length >= rule.n ? { ...base, status: "missing", bars_after: after.length } : { ...base, bars_after: after.length };
   // The window is still open: waiting, unless the series stopped (a stale feed must never hold a decision as waiting).
   if (Number.isFinite(now) && now - newest > rule.staleMs) return { ...base, bars_after: after.length };
   return { ...base, status: "waiting", bars_after: after.length };
+}
+
+/** Pure: the pending confirmation a BUY or SELL decision carries at its decision (mode not "off"), else null. */
+export function smcConfirmStamp(record, env) {
+  const mode = smcConfirmMode(env);
+  const side = String(record?.stance ?? "").toUpperCase();
+  if (mode === "off" || (side !== "BUY" && side !== "SELL")) return null;
+  return { schema: SMC_CONFIRM_VERSION, status: "waiting", side, n: SMC_CONFIRM_RULE.n, tier: SMC_CONFIRM_RULE.tier, bars_after: 0, kind: null, at_ms: null, mode };
 }

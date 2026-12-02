@@ -5,7 +5,7 @@
 import type { Time } from "lightweight-charts";
 import type { IntelBar, IntelMarker } from "../components/IntelChart";
 import type { ChartLine } from "./lines-primitive";
-import type { ChartZone } from "./zones-primitive";
+import type { ChartZone, ZoneVol } from "./zones-primitive";
 import { T } from "./tokens";
 import { arr, num, obj, price, priceRange, str, type ChartTf } from "./intel";
 
@@ -27,6 +27,20 @@ export const smcReady = (d: any): boolean =>
   d != null && typeof d === "object" && (d.status === "ok" || d.schema === SMC_SCHEMA) && d.status !== "not_found" && d.status !== "error";
 export const smcIntelOff = (d: any): boolean => d?.status === "not_found" && d?.reason === "intel_views_off";
 export const smcMode = (d: any): "off" | "record" | "on" => (d?.mode === "on" || d?.mode === "record" ? d.mode : "off");
+/**
+ * Pure: SMC_CONFIRM_MODE's chip (owner 2026-12-02): "5m confirm · waiting / confirmed / missing / unread" for the latest
+ * decision (with its side), "no entry" when it has none; null while the mode is off or the view predates it.
+ */
+export function confirmChip(d: any): { text: string; tone: "ok" | "shadow" | "late" | "off" | "plain" } | null {
+  const c = d?.confirm;
+  const mode = c?.mode === "on" || c?.mode === "record" ? c.mode : null;
+  if (!mode) return null;
+  const status = ["confirmed", "waiting", "missing", "unread"].includes(c?.status) ? (c.status as string) : null;
+  const side = c?.side === "BUY" || c?.side === "SELL" ? ` ${c.side}` : "";
+  const text = `5m confirm (${mode}) · ${status ? `${status}${side}` : "no entry"}`;
+  const tone = status === "confirmed" ? "ok" : status === "waiting" ? "shadow" : status === "missing" || status === "unread" ? "late" : "plain";
+  return { text, tone };
+}
 
 const VOLUME_REASON: Record<string, string> = { mixed_source: "mixed source", no_volume: "no volume" };
 
@@ -42,6 +56,102 @@ export function obVolumeText(o: any): string {
   }
   return VOLUME_REASON[str(o?.volume_reason) ?? ""] ?? "volume n/a";
 }
+
+/**
+ * Pure: a raw tick volume, compact: "640", "4.33K", "12.4K", "128K", "1.25M" (three significant figures above 1,000);
+ * "—" when it is not a number. A volume, never a price.
+ */
+export function volText(v: unknown): string {
+  if (!num(v) || v < 0) return "—";
+  if (v < 1_000) return String(Math.round(v));
+  const [d, u] = v < 999_500 ? [1_000, "K"] : [1_000_000, "M"];
+  const x = v / d;
+  return `${x < 10 ? x.toFixed(2) : x < 100 ? x.toFixed(1) : x.toFixed(0)}${u}`;
+}
+
+/** Pure: a 0..1 share as a whole percent: "26%", "<1%" above 0, "—" when it is not a number. */
+export function pctText(x: unknown): string {
+  if (!num(x)) return "—";
+  const p = Math.round(x * 100);
+  return p === 0 && x > 0 ? "<1%" : `${p}%`;
+}
+
+/** Pure: does this order block or breaker carry the split volume (owner 2026-12-02)? */
+export const hasObVol = (o: any): boolean => num(o?.vol_total) && o.vol_total > 0;
+
+/**
+ * Pure: the compact mono label inside an order block's or breaker's box (owner 2026-12-02, after OpenMarket's
+ * "11.784K (26%)"): "12.4K · 26% · B 61% / S 39%", its tick volume, its share of every box drawn on the chart and its
+ * buy / sell split. No volume: the reason in words ("mixed source", "no volume"), never 0%. No price.
+ */
+export function obVolLabel(o: any): string {
+  if (!hasObVol(o)) return VOLUME_REASON[str(o?.volume_reason) ?? ""] ?? "volume n/a";
+  const parts = [volText(o.vol_total)];
+  if (num(o.vol_share_drawn)) parts.push(pctText(o.vol_share_drawn));
+  if (num(o.buy_pct)) parts.push(`B ${pctText(o.buy_pct)} / S ${pctText(1 - o.buy_pct)}`);
+  return parts.join(" · ");
+}
+
+/** The ⓘ of the order block volume (owner 2026-12-02): what the split is, and what the share is of. */
+export const OB_VOL_NOTE = "Tick-volume split by bar direction (close vs open) over the OB's formation bars: an approximation, not real order flow. Share is of all order blocks drawn on this chart.";
+
+/**
+ * The distribution column's partial mark (the orchestrator's ruling 2026-12-02): shown, with this ⓘ, whenever a drawn box
+ * has no MT5 volume, so the shares are never taken for the whole picture.
+ */
+export const OB_VOL_PARTIAL_NOTE = "Some order blocks on this chart have no MT5 volume; shares are of the others.";
+/** Pure: is the chart's distribution partial (some drawn boxes without volume, some with)? */
+export const obVolPartial = (ch: any): boolean => obj(ch?.ob_volume)?.partial === true;
+
+/** One row of the order block volume table: no price (the box's range stays in the detail table). */
+export type ObVolRow = {
+  kind: string; side: string; tone: "bull" | "bear"; state: string; time: number | null; early: boolean;
+  total: string; buy: string; sell: string; buyPct: string; drawn: string; sideShare: string; label: string; mid: number | null;
+};
+
+/**
+ * Pure: the order block volume table of one chart: every order block and breaker drawn, top to bottom as on the chart
+ * (by the box's middle), with its tick volume, buy and sell, buy %, its share of the drawn boxes (vol_share_drawn) and,
+ * for an active order block, the existing share of its side (volume_share). A box without volume shows its reason.
+ */
+export function obVolRows(ch: any): ObVolRow[] {
+  const rows: ObVolRow[] = [];
+  const add = (o: any, breaker: boolean) => {
+    const bull = breaker ? o?.side === "demand_breaker" : o?.side === "demand";
+    const v = hasObVol(o);
+    const reason = VOLUME_REASON[str(o?.volume_reason) ?? ""] ?? "volume n/a";
+    rows.push({
+      kind: breaker ? "Breaker" : "Order block", side: bull ? "▲ demand" : "▼ supply", tone: bull ? "bull" : "bear",
+      state: breaker ? "breaker" : str(o?.state) ?? "—",
+      time: breaker ? (num(o?.breaker_time) ? o.breaker_time : null) : (num(o?.origin_time) ? o.origin_time : null), early: o?.from_edge === true,
+      total: v ? volText(o.vol_total) : reason, buy: v ? volText(o.vol_buy) : "—", sell: v ? volText(o.vol_sell) : "—",
+      buyPct: v ? pctText(o.buy_pct) : "—", drawn: v ? pctText(o.vol_share_drawn) : "—",
+      sideShare: breaker ? "—" : num(o?.volume_share) ? pctText(o.volume_share) : reason,
+      label: `${breaker ? (bull ? "Demand breaker" : "Supply breaker") : bull ? "Demand OB" : "Supply OB"} · ${obVolLabel(o)}`,
+      mid: num(o?.top) && num(o?.bottom) ? (o.top + o.bottom) / 2 : null
+    });
+  };
+  for (const o of arr(ch?.order_blocks)) add(o, false);
+  for (const o of arr(ch?.breakers)) add(o, true);
+  return rows.sort((a, b) => (b.mid ?? -Infinity) - (a.mid ?? -Infinity));
+}
+
+/**
+ * Pure: the distribution's denominator in words: "7 boxes drawn, all with MT5 volume"; partial (some without volume:
+ * their share is left out, the others' shares are of the boxes with volume only): "partial · 3 of 9 boxes with MT5 volume".
+ */
+export function obVolDistText(ch: any): string | null {
+  const v = obj(ch?.ob_volume);
+  const drawn = num(v?.drawn) ? v!.drawn : arr(ch?.order_blocks).length + arr(ch?.breakers).length;
+  if (!drawn) return null;
+  const counted = num(v?.counted) ? v!.counted : [...arr(ch?.order_blocks), ...arr(ch?.breakers)].filter(hasObVol).length;
+  if (counted === 0) return `${drawn} ${drawn === 1 ? "box" : "boxes"} drawn, none with MT5 volume`;
+  if (counted === drawn) return `${drawn} ${drawn === 1 ? "box" : "boxes"} drawn, all with MT5 volume`;
+  return `partial · ${counted} of ${drawn} boxes with MT5 volume`;
+}
+
+/** The chart's distribution column's width (CSS pixels): the line labels keep clear of it (IntelChart's gutterPx). */
+export { OB_COLUMN_W } from "./zones-primitive";
 
 /** Pure: how many items one chart carries per layer. */
 export function layerCounts(ch: any): Record<SmcLayer, number> {
@@ -86,6 +196,16 @@ export function smcProfileNote(d: any): string | null {
     ? `P/E/D spans the trailing swing leg: a high or low unbeaten for ${k} bars on each side starts it once ${k} more bars have closed, and its high and low then follow price until the next ${k}-bar swing on that side, so a pause at the top of a move does not reset the leg.`
     : `P/E/D spans the last ${k}-bar swing high and low, extended by the extremes since.`;
   return `${leg} The analysis reads up to ${n} closed bars per chart; the chart draws the newest ${drawn}, and a band or box that began earlier starts at the chart's left edge.`;
+}
+
+/**
+ * Pure: a box's volume for the zones primitive: the in-box label, the buy share of the split bar (buy in bullish green,
+ * sell in bearish red), the share of the drawn boxes for the distribution column, and whether that column is partial.
+ */
+export function obZoneVol(o: any, partial = false): ZoneVol {
+  const v = hasObVol(o);
+  const share = v && num(o.vol_share_drawn) ? o.vol_share_drawn : null;
+  return { text: obVolLabel(o), buy: v && num(o.buy_pct) ? o.buy_pct : null, share, shareText: pctText(share), partial, buyColor: T.bull, sellColor: T.bear, text2: T.fg2 };
 }
 
 const dirColor = (dir: unknown) => (dir === 1 ? T.bull : dir === -1 ? T.bear : T.neutral);
@@ -133,17 +253,22 @@ export function buildSmcOverlays(ch: any, layers: readonly SmcLayer[], bars: Int
     }
   }
   if (on.has("ob")) {
+    const partial = obVolPartial(ch);
     for (const o of arr(ch.order_blocks)) {
       if (!num(o?.top) || !num(o?.bottom)) continue;
       const demand = o.side === "demand";
       const color = demand ? T.bullFill : T.bearFill;
-      zones.push({ low: o.bottom, high: o.top, color, alpha: o.state === "mitigated" ? 0.08 : 0.16, ...(t(o.origin_time) ? { from: t(o.origin_time)! } : {}), label: `${demand ? "Demand" : "Supply"} OB · ${obVolumeText(o)}`, text: demand ? T.bull : T.bear });
+      // The volume (owner 2026-12-02): the zones primitive draws the split bar and the volume label ("12.4K · 26% · B 61% /
+      // S 39%", or the reason in words) inside the box, or after the box's own label when the box is too thin, and the
+      // distribution column at the right edge. The side's share ("24% vol", volume_share) moves to the tables, so the
+      // chart shows one share only: of every box drawn.
+      zones.push({ low: o.bottom, high: o.top, color, alpha: o.state === "mitigated" ? 0.08 : 0.16, ...(t(o.origin_time) ? { from: t(o.origin_time)! } : {}), label: `${demand ? "Demand" : "Supply"} OB`, text: demand ? T.bull : T.bear, vol: obZoneVol(o, partial) });
       fit.push(o.bottom, o.top);
     }
     for (const o of arr(ch.breakers)) {
       if (!num(o?.top) || !num(o?.bottom)) continue;
       const supply = o.side === "supply_breaker";
-      zones.push({ low: o.bottom, high: o.top, color: supply ? T.bearFill : T.bullFill, alpha: 0.07, outline: true, dash: [4, 3], ...(t(o.breaker_time) ? { from: t(o.breaker_time)! } : {}), label: supply ? "Supply breaker" : "Demand breaker", text: supply ? T.bear : T.bull });
+      zones.push({ low: o.bottom, high: o.top, color: supply ? T.bearFill : T.bullFill, alpha: 0.07, outline: true, dash: [4, 3], ...(t(o.breaker_time) ? { from: t(o.breaker_time)! } : {}), label: supply ? "Supply breaker" : "Demand breaker", text: supply ? T.bear : T.bull, vol: obZoneVol(o, partial) });
       fit.push(o.bottom, o.top);
     }
   }

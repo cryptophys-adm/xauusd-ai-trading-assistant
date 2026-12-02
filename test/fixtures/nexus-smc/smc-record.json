@@ -8,6 +8,13 @@
   },
   "generated_at": "2026-12-02T04:00:00.000Z",
   "bars_per_chart": 160,
+  "confirm": {
+    "mode": "off",
+    "side": null,
+    "status": null,
+    "kind": null,
+    "at_ms": null
+  },
   "profile": {
     "name": "toolkit",
     "internal_k": 5,
@@ -1650,6 +1657,11 @@
           "activity_volume": 621,
           "volume_share": 0.284,
           "volume_reason": null,
+          "vol_total": 621,
+          "vol_buy": 472,
+          "vol_sell": 149,
+          "buy_pct": 0.7601,
+          "vol_share_drawn": 0.1551,
           "source_id": "ob:1796171400000"
         },
         {
@@ -1665,6 +1677,11 @@
           "activity_volume": 414,
           "volume_share": 0.1893,
           "volume_reason": null,
+          "vol_total": 414,
+          "vol_buy": 366,
+          "vol_sell": 48,
+          "buy_pct": 0.8841,
+          "vol_share_drawn": 0.1034,
           "source_id": "ob:1796168400000"
         },
         {
@@ -1680,6 +1697,11 @@
           "activity_volume": 741,
           "volume_share": 0.3388,
           "volume_reason": null,
+          "vol_total": 741,
+          "vol_buy": 632,
+          "vol_sell": 109,
+          "buy_pct": 0.8529,
+          "vol_share_drawn": 0.1851,
           "source_id": "ob:1796165100000"
         },
         {
@@ -1695,6 +1717,11 @@
           "activity_volume": 411,
           "volume_share": 0.1879,
           "volume_reason": null,
+          "vol_total": 411,
+          "vol_buy": 262,
+          "vol_sell": 149,
+          "buy_pct": 0.6375,
+          "vol_share_drawn": 0.1026,
           "source_id": "ob:1796161800000"
         }
       ],
@@ -1706,6 +1733,12 @@
           "tier": "internal",
           "origin_time": 1796146800,
           "breaker_time": 1796149500,
+          "volume_reason": null,
+          "vol_total": 549,
+          "vol_buy": 211,
+          "vol_sell": 338,
+          "buy_pct": 0.3843,
+          "vol_share_drawn": 0.1371,
           "source_id": "ob:1796147100000:breaker"
         },
         {
@@ -1715,6 +1748,12 @@
           "tier": "internal",
           "origin_time": 1796143200,
           "breaker_time": 1796152500,
+          "volume_reason": null,
+          "vol_total": 505,
+          "vol_buy": 148,
+          "vol_sell": 357,
+          "buy_pct": 0.2931,
+          "vol_share_drawn": 0.1261,
           "source_id": "ob:1796143500000:breaker"
         },
         {
@@ -1724,9 +1763,20 @@
           "tier": "internal",
           "origin_time": 1796140200,
           "breaker_time": 1796153400,
+          "volume_reason": null,
+          "vol_total": 763,
+          "vol_buy": 102,
+          "vol_sell": 661,
+          "buy_pct": 0.1337,
+          "vol_share_drawn": 0.1906,
           "source_id": "ob:1796140500000:breaker"
         }
       ],
+      "ob_volume": {
+        "drawn": 7,
+        "counted": 7,
+        "partial": false
+      },
       "fvgs": [
         {
           "top": 2038.61,
@@ -3448,6 +3498,11 @@
           "activity_volume": 619,
           "volume_share": 0.2439,
           "volume_reason": null,
+          "vol_total": 619,
+          "vol_buy": 72,
+          "vol_sell": 547,
+          "buy_pct": 0.1163,
+          "vol_share_drawn": 0.1562,
           "source_id": "ob:1796166000000"
         },
         {
@@ -3463,6 +3518,11 @@
           "activity_volume": 324,
           "volume_share": 0.1277,
           "volume_reason": null,
+          "vol_total": 324,
+          "vol_buy": 70,
+          "vol_sell": 254,
+          "buy_pct": 0.216,
+          "vol_share_drawn": 0.0818,
           "source_id": "ob:1796161500000"
         },
         {
@@ -3478,6 +3538,11 @@
           "activity_volume": 980,
           "volume_share": 0.3861,
           "volume_reason": null,
+          "vol_total": 980,
+          "vol_buy": 126,
+          "vol_sell": 854,
+          "buy_pct": 0.1286,
+          "vol_share_drawn": 0.2474,
           "source_id": "ob:1796144400000"
         },
         {
@@ -3493,6 +3558,11 @@
           "activity_volume": 615,
           "volume_share": 0.2423,
           "volume_reason": null,
+          "vol_total": 615,
+          "vol_buy": 57,
+          "vol_sell": 558,
+          "buy_pct": 0.0927,
+          "vol_share_drawn": 0.1552,
           "source_id": "ob:1796100300000"
         }
       ],
@@ -3504,6 +3574,12 @@
           "tier": "internal",
           "origin_time": 1796039100,
           "breaker_time": 1796102100,
+          "volume_reason": null,
+          "vol_total": 407,
+          "vol_buy": 299,
+          "vol_sell": 108,
+          "buy_pct": 0.7346,
+          "vol_share_drawn": 0.1027,
           "source_id": "ob:1796023800000:breaker"
         },
         {
@@ -3513,6 +3589,12 @@
           "tier": "internal",
           "origin_time": 1796039100,
           "breaker_time": 1796108400,
+          "volume_reason": null,
+          "vol_total": 713,
+          "vol_buy": 503,
+          "vol_sell": 210,
+          "buy_pct": 0.7055,
+          "vol_share_drawn": 0.18,
           "source_id": "ob:1795988700000:breaker"
         },
         {
@@ -3522,10 +3604,21 @@
           "tier": "internal",
           "origin_time": 1796039100,
           "breaker_time": 1796039100,
+          "volume_reason": null,
+          "vol_total": 304,
+          "vol_buy": 242,
+          "vol_sell": 62,
+          "buy_pct": 0.7961,
+          "vol_share_drawn": 0.0767,
           "source_id": "ob:1795857300000:breaker",
           "from_edge": true
         }
       ],
+      "ob_volume": {
+        "drawn": 7,
+        "counted": 7,
+        "partial": false
+      },
       "fvgs": [
         {
           "top": 1973.02,
@@ -5211,6 +5304,11 @@
           "activity_volume": 437,
           "volume_share": 0.1752,
           "volume_reason": null,
+          "vol_total": 437,
+          "vol_buy": 108,
+          "vol_sell": 329,
+          "buy_pct": 0.2471,
+          "vol_share_drawn": 0.0987,
           "source_id": "ob:1796011200000"
         },
         {
@@ -5226,6 +5324,11 @@
           "activity_volume": 693,
           "volume_share": 0.2778,
           "volume_reason": null,
+          "vol_total": 693,
+          "vol_buy": 187,
+          "vol_sell": 506,
+          "buy_pct": 0.2698,
+          "vol_share_drawn": 0.1566,
           "source_id": "ob:1795975200000"
         },
         {
@@ -5241,6 +5344,11 @@
           "activity_volume": 742,
           "volume_share": 0.2974,
           "volume_reason": null,
+          "vol_total": 742,
+          "vol_buy": 140,
+          "vol_sell": 602,
+          "buy_pct": 0.1887,
+          "vol_share_drawn": 0.1676,
           "source_id": "ob:1795651200000"
         },
         {
@@ -5256,6 +5364,11 @@
           "activity_volume": 623,
           "volume_share": 0.2497,
           "volume_reason": null,
+          "vol_total": 623,
+          "vol_buy": 79,
+          "vol_sell": 544,
+          "buy_pct": 0.1268,
+          "vol_share_drawn": 0.1408,
           "source_id": "ob:1795323600000",
           "from_edge": true
         }
@@ -5268,6 +5381,12 @@
           "tier": "internal",
           "origin_time": 1795888800,
           "breaker_time": 1795982400,
+          "volume_reason": null,
+          "vol_total": 524,
+          "vol_buy": 403,
+          "vol_sell": 121,
+          "buy_pct": 0.7691,
+          "vol_share_drawn": 0.1184,
           "source_id": "ob:1795892400000:breaker"
         },
         {
@@ -5277,6 +5396,12 @@
           "tier": "internal",
           "origin_time": 1795604400,
           "breaker_time": 1795604400,
+          "volume_reason": null,
+          "vol_total": 523,
+          "vol_buy": 324,
+          "vol_sell": 199,
+          "buy_pct": 0.6195,
+          "vol_share_drawn": 0.1182,
           "source_id": "ob:1795024800000:breaker",
           "from_edge": true
         },
@@ -5287,10 +5412,21 @@
           "tier": "internal",
           "origin_time": 1795604400,
           "breaker_time": 1795604400,
+          "volume_reason": null,
+          "vol_total": 884,
+          "vol_buy": 651,
+          "vol_sell": 233,
+          "buy_pct": 0.7364,
+          "vol_share_drawn": 0.1997,
           "source_id": "ob:1794909600000:breaker",
           "from_edge": true
         }
       ],
+      "ob_volume": {
+        "drawn": 7,
+        "counted": 7,
+        "partial": false
+      },
       "fvgs": [
         {
           "top": 1963.99,
@@ -6983,6 +7119,11 @@
           "activity_volume": null,
           "volume_share": null,
           "volume_reason": "mixed_source",
+          "vol_total": null,
+          "vol_buy": null,
+          "vol_sell": null,
+          "buy_pct": null,
+          "vol_share_drawn": null,
           "source_id": "ob:1792123200000",
           "from_edge": true
         },
@@ -6999,6 +7140,11 @@
           "activity_volume": null,
           "volume_share": null,
           "volume_reason": "mixed_source",
+          "vol_total": null,
+          "vol_buy": null,
+          "vol_sell": null,
+          "buy_pct": null,
+          "vol_share_drawn": null,
           "source_id": "ob:1791806400000",
           "from_edge": true
         },
@@ -7015,6 +7161,11 @@
           "activity_volume": null,
           "volume_share": null,
           "volume_reason": "mixed_source",
+          "vol_total": null,
+          "vol_buy": null,
+          "vol_sell": null,
+          "buy_pct": null,
+          "vol_share_drawn": null,
           "source_id": "ob:1790164800000",
           "from_edge": true
         },
@@ -7031,6 +7182,11 @@
           "activity_volume": 355,
           "volume_share": null,
           "volume_reason": "mixed_source",
+          "vol_total": 355,
+          "vol_buy": 131,
+          "vol_sell": 224,
+          "buy_pct": 0.369,
+          "vol_share_drawn": 0.2509,
           "source_id": "ob:1796126400000"
         },
         {
@@ -7046,6 +7202,11 @@
           "activity_volume": null,
           "volume_share": null,
           "volume_reason": "mixed_source",
+          "vol_total": null,
+          "vol_buy": null,
+          "vol_sell": null,
+          "buy_pct": null,
+          "vol_share_drawn": null,
           "source_id": "ob:1795305600000"
         },
         {
@@ -7061,6 +7222,11 @@
           "activity_volume": null,
           "volume_share": null,
           "volume_reason": "mixed_source",
+          "vol_total": null,
+          "vol_buy": null,
+          "vol_sell": null,
+          "buy_pct": null,
+          "vol_share_drawn": null,
           "source_id": "ob:1794916800000"
         }
       ],
@@ -7072,6 +7238,12 @@
           "tier": "internal",
           "origin_time": 1795924800,
           "breaker_time": 1796040000,
+          "volume_reason": null,
+          "vol_total": 319,
+          "vol_buy": 253,
+          "vol_sell": 66,
+          "buy_pct": 0.7931,
+          "vol_share_drawn": 0.2254,
           "source_id": "ob:1795939200000:breaker"
         },
         {
@@ -7081,6 +7253,12 @@
           "tier": "internal",
           "origin_time": 1795651200,
           "breaker_time": 1796126400,
+          "volume_reason": null,
+          "vol_total": 741,
+          "vol_buy": 518,
+          "vol_sell": 223,
+          "buy_pct": 0.6991,
+          "vol_share_drawn": 0.5237,
           "source_id": "ob:1795665600000:breaker"
         },
         {
@@ -7090,9 +7268,20 @@
           "tier": "internal",
           "origin_time": 1794110400,
           "breaker_time": 1794945600,
+          "volume_reason": "mixed_source",
+          "vol_total": null,
+          "vol_buy": null,
+          "vol_sell": null,
+          "buy_pct": null,
+          "vol_share_drawn": null,
           "source_id": "ob:1794124800000:breaker"
         }
       ],
+      "ob_volume": {
+        "drawn": 9,
+        "counted": 3,
+        "partial": true
+      },
       "fvgs": [],
       "fvg_filled_count": 35,
       "sweeps": [
@@ -8749,6 +8938,11 @@
           "activity_volume": null,
           "volume_share": null,
           "volume_reason": "no_volume",
+          "vol_total": null,
+          "vol_buy": null,
+          "vol_sell": null,
+          "buy_pct": null,
+          "vol_share_drawn": null,
           "source_id": "ob:1787544000000"
         },
         {
@@ -8764,6 +8958,11 @@
           "activity_volume": null,
           "volume_share": null,
           "volume_reason": "no_volume",
+          "vol_total": null,
+          "vol_buy": null,
+          "vol_sell": null,
+          "buy_pct": null,
+          "vol_share_drawn": null,
           "source_id": "ob:1781668800000",
           "from_edge": true
         },
@@ -8780,6 +8979,11 @@
           "activity_volume": null,
           "volume_share": null,
           "volume_reason": "no_volume",
+          "vol_total": null,
+          "vol_buy": null,
+          "vol_sell": null,
+          "buy_pct": null,
+          "vol_share_drawn": null,
           "source_id": "ob:1780286400000",
           "from_edge": true
         }
@@ -8792,6 +8996,12 @@
           "tier": "internal",
           "origin_time": 1794888000,
           "breaker_time": 1795406400,
+          "volume_reason": "no_volume",
+          "vol_total": null,
+          "vol_buy": null,
+          "vol_sell": null,
+          "buy_pct": null,
+          "vol_share_drawn": null,
           "source_id": "ob:1794974400000:breaker"
         },
         {
@@ -8801,6 +9011,12 @@
           "tier": "internal",
           "origin_time": 1785297600,
           "breaker_time": 1787544000,
+          "volume_reason": "no_volume",
+          "vol_total": null,
+          "vol_buy": null,
+          "vol_sell": null,
+          "buy_pct": null,
+          "vol_share_drawn": null,
           "source_id": "ob:1785384000000:breaker"
         },
         {
@@ -8810,10 +9026,21 @@
           "tier": "internal",
           "origin_time": 1782273600,
           "breaker_time": 1782273600,
+          "volume_reason": "no_volume",
+          "vol_total": null,
+          "vol_buy": null,
+          "vol_sell": null,
+          "buy_pct": null,
+          "vol_share_drawn": null,
           "source_id": "ob:1777003200000:breaker",
           "from_edge": true
         }
       ],
+      "ob_volume": {
+        "drawn": 6,
+        "counted": 0,
+        "partial": false
+      },
       "fvgs": [],
       "fvg_filled_count": 27,
       "sweeps": [
