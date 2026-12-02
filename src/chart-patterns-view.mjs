@@ -16,6 +16,7 @@
 //   later    held, breakout_bars_ago, bars_since_breakout, horizon_bars, bars_left (A10/A12), seat.horizon_bars and a
 //            seat judged on "horizon" (A12), patterns[].plan.reach (a later PR) are null until those merge.
 import { detectPatterns, patternInfo } from "./chart-patterns.mjs";
+import { detectHarmonicPatterns, harmonicReading } from "./harmonic-patterns.mjs";
 import { chartPatternsMode } from "./projection-agent.mjs";
 import { readPatternCalibration, patternCalibrationMode } from "./pattern-calibration.mjs";
 import { atr } from "./strategy-engine.mjs";
@@ -26,6 +27,25 @@ import { reputationOf, ROOM_TIMEFRAME, REPUTATION_DAYS } from "./reputation.mjs"
 export const CHART_PATTERNS_VIEW_SCHEMA = "cryptophys.chart-patterns-view.v1";
 /** The bars of each chart: the detector's own window (the strategy's last 60 closed bars), so start_bar/end_bar index them. */
 export const VIEW_CHART_BARS = 60;
+/** Closed-bar window fed into geometric XABCD harmonic detection when HARMONIC_PATTERNS_MODE != "off". */
+export const HARMONIC_VIEW_BARS = 160;
+/** Feature switch for geometric XABCD harmonic detection ("off" | "record" | "on"; defaults to "off"). */
+export function harmonicPatternsMode(env) {
+  const m = String(env?.HARMONIC_PATTERNS_MODE ?? "off").trim().toLowerCase();
+  return m === "record" || m === "on" ? m : "off";
+}
+/** Pure: runs deterministic closed-bar XABCD detection per timeframe plus price-free summary. */
+export function buildHarmonicPatternsSection(seriesByTf, mode = "record") {
+  const timeframes = {};
+  const reading = {};
+  for (const c of VIEW_CHARTS) {
+    const seq = Array.isArray(seriesByTf?.[c.tf]) ? seriesByTf[c.tf] : [];
+    const det = detectHarmonicPatterns(seq, { timeframe: c.label });
+    timeframes[c.tf] = det;
+    reading[c.tf] = harmonicReading(det);
+  }
+  return { mode, timeframes, reading };
+}
 /** ?history: the default and the most decisions' pattern snapshots. */
 export const HISTORY_DEFAULT = 0;
 export const HISTORY_MAX = 24;
@@ -188,16 +208,18 @@ export function seatRoom(timeframe, rows) {
  */
 export async function readChartPatternsView(env, { now = Date.now(), strategy = null, history = HISTORY_DEFAULT } = {}) {
   const db = env?.DB, kv = env?.SIGNAL_CACHE;
-  const mode = chartPatternsMode(env), calibrationMode = patternCalibrationMode(env);
+  const mode = chartPatternsMode(env), calibrationMode = patternCalibrationMode(env), harmonicMode = harmonicPatternsMode(env);
 
   // The feed's closed bars of each chart, the detector's window.
-  const charts = {}, bars = {};
+  const charts = {}, bars = {}, harmonicBars = {};
   for (const c of VIEW_CHARTS) {
     const rec = await kvJson(kv, `market-data:v2:series:${SYMBOL}|${c.interval}`);
-    const list = (Array.isArray(rec?.candles) ? rec.candles : [])
+    const sorted = (Array.isArray(rec?.candles) ? rec.candles : [])
       .filter((x) => finite(x?.close) && x.close > 0 && isoMs(x.close_time) !== null && isoMs(x.close_time) <= now)
-      .sort((a, b) => isoMs(a.close_time) - isoMs(b.close_time)).slice(-VIEW_CHART_BARS);
+      .sort((a, b) => isoMs(a.close_time) - isoMs(b.close_time));
+    const list = sorted.slice(-VIEW_CHART_BARS);
     bars[c.tf] = list;
+    if (harmonicMode !== "off") harmonicBars[c.tf] = sorted.slice(-HARMONIC_VIEW_BARS);
     charts[c.tf] = { label: c.label, interval_s: c.interval_s, ohlcv: list.map((x) => ohlcvRow(x, c.interval_s)) };
   }
   const price = finite(strategy?.price) ? r2(strategy.price) : r2(bars["15"].at(-1)?.close ?? null);
@@ -251,6 +273,7 @@ export async function readChartPatternsView(env, { now = Date.now(), strategy = 
     decision, charts, patterns,
     far_targets: farTargets(patterns, { price, atrH1 }),
     calibration: viewCalibration(calibration),
-    seat, history: historyRows
+    seat, history: historyRows,
+    ...(harmonicMode !== "off" ? { harmonic_patterns: buildHarmonicPatternsSection(harmonicBars, harmonicMode) } : {})
   };
 }
