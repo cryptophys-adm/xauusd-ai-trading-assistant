@@ -33,6 +33,7 @@ import { smcConfirmMode } from "../src/smc-confirm.mjs";
 import { smcZoneAheadMode } from "../src/smc-zone-ahead.mjs";
 import { amdManipulationGuardMode, amdCorroborationMode } from "../src/amd-guard.mjs";
 import { harmonicPatternsMode } from "../src/harmonic-patterns.mjs";
+import { harmonicPrzLevelMode } from "../src/harmonic-prz-levels.mjs";
 import { councilConfRetryMode } from "../src/council-conf-retry.mjs";
 import { eventTriggerMode } from "../src/event-trigger.mjs";
 import { cfcMode, CFC_MODES } from "../src/cfc-triggers.mjs";
@@ -183,6 +184,7 @@ const ACCESSOR = {
   SCALP_HORIZON_WEIGHTS_MODE: (env) => scalpHorizonWeightsMode(env),
   ORB_REGIME_ROUTER_MODE: (env) => orbRegimeRouterMode(env),
   HARMONIC_PATTERNS_MODE: (env) => harmonicPatternsMode(env),
+  HARMONIC_PRZ_LEVEL_MODE: (env) => harmonicPrzLevelMode(env),
   AGENT_VETO_RULE: (env) => agentVetoRuleOf(env),
   COUNCIL_CONF_RETRY: (env) => councilConfRetryMode(env),
   EVENT_TRIGGER_MODE: (env) => eventTriggerMode(env),

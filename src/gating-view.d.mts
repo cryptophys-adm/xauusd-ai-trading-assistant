@@ -25,5 +25,6 @@ export declare function gatesOf(sig: unknown, options?: { stance?: unknown; conf
 export declare const NO_PLAN_REASON: string;
 export declare function planOf(row: unknown): { at_ms: number | null; decision_key: string | null; awaiting_reason: string | null; awaiting_side: string | null; notes: string[] } | null;
 export declare function executionPart(input?: Record<string, unknown>): Record<string, unknown>;
+export declare function harmonicPrzPart(d: unknown): Record<string, unknown> | null;
 export declare function readOnlyEnv<T>(env: T): T;
 export declare function readGatingView(env: unknown, options?: { now?: number }): Promise<Record<string, unknown>>;
