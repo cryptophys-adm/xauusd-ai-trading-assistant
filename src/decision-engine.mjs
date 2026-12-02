@@ -63,6 +63,7 @@ import { shadowKnowledgeEnabled, shadowItems, planShadowCalls, runShadowCalls } 
 import { arenaEnabled, isArenaBar, arenaEvery, runArenaCall } from "./model-arena.mjs";
 import { claudeShadowEnabled, runClaudeShadow } from "./claude-shadow.mjs";
 import { councilShadowEnabled, stashCouncilShadow, runPendingCouncilShadow } from "./council-shadow.mjs";
+import { calibrationMode, readCalibration, calibrateFor } from "./confidence-calibration.mjs";
 import { sessionOf } from "./outcome-scoring.mjs";
 import { agentVetoRuleOf, resolveAgentVetoRule, A6_MIN_ONE_SIDED } from "./agent-veto.mjs";
 import { roomBreakoutWaiveOf, roomWaiverFor, resolveRoomBreakoutWaive, loadRoomCorridors } from "./room-waive.mjs";
@@ -1018,7 +1019,7 @@ export function validateCouncil(o) {
  * Pure: the final decision from the council's answer (or null) and the guardrails. The council's
  * BUY or SELL stands only inside the guardrails; without a valid answer the fallback decides.
  */
-export function decide({ answer = null, guards, strategy = null, quorum, minConfidence = MIN_CONFIDENCE }) {
+export function decide({ answer = null, guards, strategy = null, quorum, minConfidence = MIN_CONFIDENCE, guardConfidence = null }) {
   const pick = (dir) => (dir > 0 ? guards.long : guards.short);
   let source = answer ? "council" : "fallback";
   let stance, confidence, entryType, target, overruled = null, chosen = null, selection = null, softened = null, waived = null;
@@ -1038,7 +1039,8 @@ export function decide({ answer = null, guards, strategy = null, quorum, minConf
     const g = pick(dir);
     waived = g.room_waived ?? null;
     if (!g.allowed) overruled = { by: "guardrail", wanted: stance, failed: g.checks.filter((c) => !c.pass).map((c) => ({ check: c.id, detail: c.detail })) };
-    else if (confidence < minConfidence) overruled = { by: "guardrail", wanted: stance, failed: [{ check: "confidence", detail: `confidence ${Math.round(confidence * 100)}% is below ${Math.round(minConfidence * 100)}%` }] };
+    // CONFIDENCE_CALIBRATION_MODE "on" (src/confidence-calibration.mjs): the guard reads the model's calibrated value.
+    else if ((isNum(guardConfidence) ? guardConfidence : confidence) < minConfidence) overruled = { by: "guardrail", wanted: stance, failed: [{ check: "confidence", detail: isNum(guardConfidence) ? `calibrated confidence ${Math.round(guardConfidence * 100)}% is below ${Math.round(minConfidence * 100)}%` : `confidence ${Math.round(confidence * 100)}% is below ${Math.round(minConfidence * 100)}%` }] };
     else {
       const minRrr = isNum(g.min_rrr) ? g.min_rrr : MIN_RRR;
       // The council's strategy agent, when it is live and its plan passes the reward guardrail; else the
@@ -1749,13 +1751,18 @@ export function atrRangeRatio(bars, barClose) {
   return Math.round((atrNow / range) * 1000) / 1000;
 }
 
-export function buildDecisionRecord({ key, barClose, loaded, assessment = null, council = null, previous = null, now = Date.now(), decidedAt = new Date(now).toISOString(), env = null, analytics = null }) {
+export function buildDecisionRecord({ key, barClose, loaded, assessment = null, council = null, previous = null, now = Date.now(), decidedAt = new Date(now).toISOString(), env = null, analytics = null, calibration = null }) {
   const { inputs = {}, strategy = null } = loaded || {};
   const { mode: MODE, quorum_min: MODE_QUORUM_MIN, min_rrr: MODE_MIN_RRR, lean: MODE_LEAN } = modeThresholds(env?.TRADING_MODE, env?.COUNCIL_KNOBS);
   const assessed = assessment ?? assess(loaded, { now, env, analytics });
   const { cards, quorum, guards, market } = assessed;
   const answer = council?.answer ?? null;
-  const d = decide({ answer, guards, strategy, quorum, minConfidence: minConfidenceOf(env) });
+  // Per-model confidence calibration (src/confidence-calibration.mjs; `calibration` is { mode, fits } unless off): the
+  // council's raw confidence, as decide() clamps it, against the model's cached fit. Only "on" with a fit that applies
+  // changes the guard; the recorded confidence stays the raw value.
+  const cc = calibration && answer && isNum(answer.confidence) ? calibrateFor(calibration.fits, council?.model ?? null, r2(Math.max(0, Math.min(0.95, answer.confidence)))) : null;
+  const ccApplied = Boolean(cc && calibration.mode === "on" && cc.applies);
+  const d = decide({ answer, guards, strategy, quorum, minConfidence: minConfidenceOf(env), ...(ccApplied ? { guardConfidence: cc.calibrated } : {}) });
   // PR-RFC2a (src/amd-guard.mjs): the guard's and the corroboration's price-free stamps; absent while their switch is off.
   const amdGuard = assessed.amd_guard ? amdGuardRecord({ mode: assessed.amd_guard.mode, analysis: assessed.amd_guard.analysis, stance: d.stance, overruled: d.overruled }) : null;
   const ac = assessed.amd_corroboration;
@@ -1783,6 +1790,7 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     version: DECISION_ENGINE_VERSION, decision_key: key, symbol: SYMBOL, timeframe: "15",
     bar_close: barClose, decided_at: decidedAt, latency_seconds: Math.max(0, Math.round((Date.parse(decidedAt) - Date.parse(barClose)) / 1000)),
     stance: d.stance, bias: d.bias, confidence: d.confidence, source: d.source,
+    ...(cc ? { confidence_calibration: { mode: calibration.mode, ...cc, applied: ccApplied } } : {}),
     // The strategy arm's choice (owner 2026-11-17): AUTO or ARMED, the strategy picked and the candidates it beat.
     selection: d.selection ?? null, armed: guards.arms ? { mode: guards.arms.mode, version: guards.arms.version ?? null, ids: guards.arms.ids ?? [] } : null,
     // Which wording of the council's confidence produced this decision (the 7-day before/after comparison).
@@ -2051,7 +2059,10 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
       : await askCouncil(env, evidence, { clock });
     const councilMs = clock() - councilStarted;
     if (advice) council.model_advice = advice;
-    const record = buildDecisionRecord({ key, barClose: closeIso, loaded: data, assessment, council, previous, now, decidedAt: new Date(clock()).toISOString(), env });
+    // CONFIDENCE_CALIBRATION_MODE (FS1; default record): the cached per-model fits; off reads nothing.
+    const calMode = calibrationMode(env);
+    const calibration = calMode === "off" ? null : { mode: calMode, fits: await readCalibration(env) };
+    const record = buildDecisionRecord({ key, barClose: closeIso, loaded: data, assessment, council, previous, now, decidedAt: new Date(clock()).toISOString(), env, calibration });
     // Z5: the decision-side zone rules the breaker held for this decision ([{ rule, by }]); absent when none.
     if (zoneHeld.length) record.zone_rules_held = zoneHeld;
     // RFC2c (src/execution-gating.mjs): the execution-gating record (price-free), and under LIMIT_FIRST_DISCIPLINE_MODE "on"
