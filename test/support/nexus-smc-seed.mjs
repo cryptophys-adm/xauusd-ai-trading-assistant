@@ -4,7 +4,10 @@
 //   smc-record.json      record mode, five charts, each 500 closed bars in KV (the Toolkit profile analyses all 500 and
 //                        draws the newest 160): 5m a designed swing leg (below), 15m and 1H on the feed's MT5 tick volume
 //                        (order blocks with a volume share), 4H with TradingView bars before the MT5 ones (mixed_source,
-//                        null shares), 1D with no volume (no_volume);
+//                        null shares), 1D with no volume (no_volume). Order block volume (owner 2026-12-02): 5m, 15m and
+//                        1H carry vol_total, vol_buy, vol_sell, buy_pct and vol_share_drawn on every order block and
+//                        breaker (the drawn set sums to 1); 4H is `ob_volume.partial` (some spans reach the TradingView
+//                        bars: their fields are null, the others' shares are of the boxes with MT5 volume); 1D has none;
 //   smc-empty.json       record mode, every chart without bars (an empty chart);
 //   smc-off.json         SMC_STRUCTURE_MODE off (no KV read);
 //   smc-intel-off.json, smc-error.json  src/index.ts' 404 (INTEL_VIEWS off) and 500 (the view threw) bodies.
