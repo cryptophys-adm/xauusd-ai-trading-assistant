@@ -176,6 +176,21 @@ export function smcRows(ch: any): SmcRow[] {
   return rows;
 }
 
+/**
+ * Pure: a bar's own close (unix seconds) from the view's ohlcv (its close_time), looked up by the bar's open time; else
+ * open + interval (a bar the view did not carry a close for). A short-session bar never reads one interval late.
+ */
+export function barCloseSec(ch: any, openSec: number, intervalS: number): number {
+  for (const b of arr(ch?.ohlcv)) if (b?.time === openSec && num(b?.close_time)) return b.close_time;
+  return openSec + intervalS;
+}
+
+/** Pure: the last drawn bar's own close (unix seconds), or null. */
+export const lastCloseSec = (ch: any): number | null => {
+  const last = arr(ch?.ohlcv).at(-1);
+  return num(last?.close_time) ? last.close_time : null;
+};
+
 /** Pure: the reading's words (no price): trend, the last event, where price sits in the range. */
 export function readingFacts(r: any): { k: string; v: string }[] {
   const trend = (x: unknown) => (x === "up" ? "▲ up" : x === "down" ? "▼ down" : "—");

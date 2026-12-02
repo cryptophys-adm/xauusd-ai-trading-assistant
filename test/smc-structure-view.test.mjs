@@ -132,5 +132,7 @@ test("SV-7. chart times are the stored open_time; close time - interval only whe
   bars[bars.length - 2] = noOpen;
   const ch = smcChart(bars, SMC_CHARTS[3], { now: NOW });
   assert.equal(ch.ohlcv.at(-1).time, Date.parse(short.open_time) / 1000, "the stored open time");
+  assert.equal(ch.ohlcv.at(-1).close_time, Date.parse(short.close_time) / 1000, "its own close, not open + 1 day");
+  assert.equal(ch.ohlcv.at(-1).close_time - ch.ohlcv.at(-1).time, 22 * 3_600);
   assert.equal(ch.ohlcv.at(-2).time, Date.parse(noOpen.close_time) / 1000 - D, "fallback: close - interval");
 });

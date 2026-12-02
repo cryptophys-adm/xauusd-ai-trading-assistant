@@ -39,7 +39,8 @@ export function smcChart(candles, chart, { now = Date.now() } = {}) {
     if (finite(x.ot)) return Math.floor(x.ot / 1000);
     return finite(x.t) ? Math.floor(x.t / 1000) - chart.interval_s : null;
   };
-  const ohlcv = b.map((x, i) => ({ time: sec(i), open: r2(x.o), high: r2(x.h), low: r2(x.l), close: r2(x.c), volume: finite(x.v) ? x.v : null }));
+  // close_time: the bar's own close (unix seconds), so a short-session bar's close is never open + interval.
+  const ohlcv = b.map((x, i) => ({ time: sec(i), close_time: finite(x.t) ? Math.floor(x.t / 1000) : null, open: r2(x.o), high: r2(x.h), low: r2(x.l), close: r2(x.c), volume: finite(x.v) ? x.v : null }));
   const box = (x) => ({ top: r2(x.top), bottom: r2(x.bottom) });
   return {
     label: chart.label,

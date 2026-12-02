@@ -10,7 +10,7 @@ import { usePoll, type Poll } from "../lib/usePoll";
 import { PLAN_TICK_MS, localNow, markKey, planMark } from "../lib/pollState";
 import { SMC_READS, TF_KEYS, TF_LABEL, arr, intelGet, num, obj, str, type TfKey } from "../lib/intel";
 import {
-  ALL_LAYERS, SMC_LAYERS, buildSmcOverlays, defaultSmcTf, layerCounts, readingFacts, smcIntelOff, smcMode, smcReady, smcRows,
+  ALL_LAYERS, SMC_LAYERS, barCloseSec, buildSmcOverlays, lastCloseSec, defaultSmcTf, layerCounts, readingFacts, smcIntelOff, smcMode, smcReady, smcRows,
   type SmcLayer
 } from "../lib/smc";
 
@@ -148,6 +148,7 @@ export function StructureView({ d, poll, tf0 }: { d: any; poll?: Poll; tf0?: TfK
             visible={() => Math.min(160, Math.max(80, bars.length))}
             timeVisible={activeTf !== "D"}
             intervalS={intervalS}
+            lastClose={lastCloseSec(ch)}
             label={`Market structure chart (${TF_LABEL[activeTf]})`}
             emptyTitle={`No ${TF_LABEL[activeTf]} candles yet`}
             emptyWhen={`Closed ${TF_LABEL[activeTf]} feed bars appear once the series cache has them.`}
@@ -178,7 +179,7 @@ export function StructureView({ d, poll, tf0 }: { d: any; poll?: Poll; tf0?: TfK
                     <td className={`px-2 py-1.5 ${TONE_TEXT[r.tone]}`}>{r.side}</td>
                     <td className="px-2 py-1.5">{r.state}</td>
                     <td className="px-2 py-1.5">{r.range}</td>
-                    <td className="px-2 py-1.5 text-muted">{r.time != null ? closeText(r.time, intervalS) : "—"}</td>
+                    <td className="px-2 py-1.5 text-muted">{r.time != null ? closeText(barCloseSec(ch, r.time, intervalS) - intervalS, intervalS) : "—"}</td>
                     <td className="py-1.5 pl-2 text-muted">{r.detail}</td>
                   </tr>
                 ))}

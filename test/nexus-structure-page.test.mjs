@@ -126,3 +126,16 @@ test("SP-6 the pure view: record, an empty chart, off, Intel off; null-safe mark
   assert.ok(page({ status: "not_found", reason: "intel_views_off" }).includes("intel_views_off"));
   for (const bad of [null, {}, { status: "error" }]) clean(page(bad));
 });
+
+test("SP-7 a bar's close is its own close_time, not open + interval (a short-session bar, Codex on #785)", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const D = 86_400;
+  const ch = { ohlcv: [{ time: 1000, close_time: 1000 + 22 * 3_600 }, { time: 1000 + D, close_time: null }] };
+  assert.equal(u.barCloseSec(ch, 1000, D), 1000 + 22 * 3_600);
+  assert.equal(u.barCloseSec(ch, 1000 + D, D), 1000 + 2 * D, "no close_time: open + interval");
+  assert.equal(u.barCloseSec(null, 5, 10), 15);
+  assert.equal(u.lastCloseSec(ch), null);
+  assert.equal(u.lastCloseSec({ ohlcv: ch.ohlcv.slice(0, 1) }), 1000 + 22 * 3_600);
+  for (const tf of ["15", "60", "240", "D"]) for (const b of RECORD.charts[tf].ohlcv) assert.equal(typeof b.close_time, "number", "the view carries each bar's close");
+  assert.match(src("components/IntelChart.tsx"), /num\(lastClose\) \? closeText\(lastClose - intervalS, intervalS\)/, "the footer uses it when given; other pages unchanged");
+});
