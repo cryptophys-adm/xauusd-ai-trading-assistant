@@ -2762,6 +2762,9 @@ export default function Omega() {
               <dt className="text-slate-500">Max positions</dt><dd className="mono text-slate-200">{e.max_positions ?? "—"}</dd>
               <dt className="text-slate-500">Max daily loss</dt><dd className="mono text-slate-200">{e.max_daily_loss_pct != null ? `${e.max_daily_loss_pct}%` : "—"}</dd>
               <dt className="text-slate-500">Max spread</dt><dd className="mono text-slate-200">{e.max_spread_points != null ? `${e.max_spread_points} pts` : "—"}</dd>
+              {/* SL-D3 (owner #756): the round-trip costs every break-even stop clears; both at 0 is break-even as before. */}
+              <dt className="text-slate-500" title="Every break-even stop clears the round-trip costs: the live spread, this commission (USD per standard 100-oz lot, round trip; the position's own when the bridge reports it) and this slippage. Both at 0: break-even as before (the spread only).">Break-even costs</dt>
+              <dd className="mono text-slate-200">{e.be_commission_per_lot != null || e.be_slippage_points != null ? (e.be_commission_per_lot === 0 && e.be_slippage_points === 0 ? "off (spread only)" : `spread + $${e.be_commission_per_lot ?? "—"}/lot + ${e.be_slippage_points ?? "—"} pts slippage`) : "—"}</dd>
               <dt className="text-slate-500">Max signal age</dt><dd className="mono text-slate-200">{e.max_signal_age_ms ? `${Math.round(e.max_signal_age_ms / 60000)} min` : "—"}</dd>
               <dt className="text-slate-500">Entry order</dt><dd className="mono text-slate-200">{entryOrder.mode || e.entry_order || "market"}</dd>
               <dt className="text-slate-500">Changed by</dt><dd className="mono text-slate-300">{e.updated_by || "—"}</dd>

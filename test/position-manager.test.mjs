@@ -21,14 +21,15 @@ test("PM1. the rules, in pips (1 pip = 0.10)", () => {
   const f = facts(3876.3);
   assert.equal(f.pips, 35, "a SELL's exit is priced at the ask (bid + spread): 3880.00 - 3876.50");
   assert.deepEqual(positionAction(f, { momentum: "weakening", thesis: "weakening" }).action, "close");
-  // +35 and still strong: stop to break-even plus the spread.
+  // +35 and still strong: stop to break-even after the round-trip costs (SL-D3, owner #756): 3880 - (0.20 spread + 7 / 100
+  // commission + 8 x 0.01 slippage) = 3879.65.
   const be = positionAction(f, { momentum: "holding", thesis: "intact" });
-  assert.deepEqual([be.action, be.rule, be.sl], ["sl", "breakeven", 3880 - 0.2]);
+  assert.deepEqual([be.action, be.rule, be.sl], ["sl", "breakeven", 3879.65]);
   // Council failed: the break-even lock applies as the mechanical fallback (owner 2026-11-19: "ya"); nothing else does.
   const fb = positionAction(f, null);
-  assert.deepEqual([fb.action, fb.rule, fb.sl], ["sl", "breakeven", 3880 - 0.2]);
+  assert.deepEqual([fb.action, fb.rule, fb.sl], ["sl", "breakeven", 3879.65]);
   assert.match(fb.why, /the council did not answer: the lock applies as the fallback/);
-  assert.equal(positionAction(facts(3876.3, { sl: 3879.8 }), null).action, "none", "the stop already at break-even: no council, no action");
+  assert.equal(positionAction(facts(3876.3, { sl: 3879.65 }), null).action, "none", "the stop already at break-even: no council, no action");
   // 30 pips beyond TP1 (3870 - 3.00 = 3867.00): the stop locks TP1 through the council, or as the fallback without it.
   const lock = positionAction(facts(3866.8), null);
   assert.deepEqual([lock.action, lock.rule, lock.sl], ["sl", "lock_tp1", 3870]);
@@ -50,7 +51,8 @@ test("PM1. the rules, in pips (1 pip = 0.10)", () => {
   const ladderF = (bid, over = {}) => positionFacts({ position: pos(over), sym: sym(bid), openIntent: intent, levels, decision: decision(), ladder: true });
   // ADR-0020 Amendment 6: before the TP1 lock, in profit, TP2 goes out with the stop at break-even plus the spread.
   const tpBe = positionAction(ladderF(3878.8), { momentum: "holding", thesis: "intact" });
-  assert.deepEqual([tpBe.action, tpBe.rule, tpBe.tp, tpBe.sl], ["tp", "tp2_breakeven", 3862, 3880 - 0.2]);
+  // SL-D3: the stop at 3880 - (0.20 spread + 7 / 100 commission + 8 x 0.01 slippage).
+  assert.deepEqual([tpBe.action, tpBe.rule, tpBe.tp, tpBe.sl], ["tp", "tp2_breakeven", 3862, 3879.65]);
   assert.match(tpBe.why, /one modification/);
   // No room for the break-even stop yet (+1 pip): it waits.
   const held = positionAction(ladderF(3879.7), { momentum: "holding", thesis: "intact" });

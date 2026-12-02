@@ -466,7 +466,7 @@ export function replayOmega4({
         for (const p of positions) {
           const text = councils[`${p.intent_id}|${pmBar}`] ?? null;
           const council = parseCouncil(text);
-          const f = positionFacts({ position: execPos(p), sym, openIntent: p.open_intent, levels, decision, ladder: S.tp_ladder === true, signal, ...(gates ? { gate: gates[String(p.ticket)] ?? null } : {}), ...(changes.length ? { changes } : {}), managementLevels });
+          const f = positionFacts({ position: execPos(p), sym, openIntent: p.open_intent, levels, decision, ladder: S.tp_ladder === true, signal, ...(gates ? { gate: gates[String(p.ticket)] ?? null } : {}), ...(changes.length ? { changes } : {}), managementLevels, settings: S });
           const offNow = linesOff(now);
           const a = offNow ? positionAction(f, council, { off: offNow }) : positionAction(f, council);
           pmCalls += 1;
@@ -752,7 +752,7 @@ export async function sha256Hex(text) {
  * it from the source and fails, printing the new value, until a change to any function above updates it here. It is
  * informational: the era records it, and a new code hash with the same behaviour carries the era over (nextEra).
  */
-export const ENGINE_CODE_HASH = "0caa626023a8c7838f430273db672b5d28c9b45df8dee3d6bb4ef89eb0454541";
+export const ENGINE_CODE_HASH = "dbaa93f633d09ce988183762a7b89d1e5b67b54b512fbc967323f5fde6bb4d9a";
 /**
  * The engine's behaviour fingerprint: the SHA-256 of its outputs over the committed fixtures with every switch at its
  * default (OMEGA_DEFAULTS), as test/fixtures/engine-behaviour.mjs engineBehaviourSource writes them:
@@ -798,7 +798,7 @@ export const ENGINE_CODE_HASH = "0caa626023a8c7838f430273db672b5d28c9b45df8dee3d
  * test/ledger-omega-v4.test.mjs V14 recomputes it and fails, printing the new value, when the behaviour changes. A new
  * value starts a new parity era at the deploy; a source change that leaves it as it is carries the era over.
  */
-export const ENGINE_BEHAVIOUR_HASH = "d0c07f020f44f9694b794aafa73684488aaf55848fdabdf0fa9a67804b916e65";
+export const ENGINE_BEHAVIOUR_HASH = "8a112270e4261fa4e473136509c4d2ee9486f57f7af7d6970c2844aa8c1bc72c";
 /**
  * The behaviour switches of the stored Omega settings (omega_settings id 1) whose value off their default
  * (OMEGA_DEFAULTS) changes what the live engine does: the era's switch signature (eraSwitches). A switch that turns
