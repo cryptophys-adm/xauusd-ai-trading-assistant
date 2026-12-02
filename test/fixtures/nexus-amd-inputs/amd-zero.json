@@ -1,0 +1,177 @@
+{
+  "status": "ok",
+  "schema": "cryptophys.amd-view.v1",
+  "mode": "record",
+  "scale": {
+    "prices": "feed",
+    "symbol": "OANDA:XAUUSD"
+  },
+  "provenance": {
+    "bars": "feed_m15_closed",
+    "corroboration": "lens_b_non_pricing"
+  },
+  "inputs": {
+    "htf_bias": "NEUTRAL",
+    "corroboration": {
+      "lens_b_sweep": 0,
+      "gmi_absorption": -1
+    }
+  },
+  "price": 4053.6,
+  "atr_h1": 8,
+  "atr_m15": 3.59,
+  "bar_close": "2026-12-01T18:45:00.000Z",
+  "bars_window": {
+    "acc_start_ms": 1796119200000,
+    "acc_end_ms": 1796147100000,
+    "sweep_ms": 1796148000000,
+    "mss_ms": 1796148900000,
+    "fvg_ms": 1796149800000,
+    "last_bar_ms": 1796149800000
+  },
+  "analysis": {
+    "schema": "cryptophys.amd-phase.v1",
+    "state": "DISTRIBUTION",
+    "direction": 1,
+    "score": 0.8,
+    "accumulation": {
+      "start_idx": 8,
+      "end_idx": 39,
+      "acc_high": 4052.3,
+      "acc_low": 4047.7,
+      "acc_mid": 4050,
+      "range_width_atr": 0.575,
+      "compression_er": 0.0323,
+      "touches_top": 31,
+      "touches_bottom": 31
+    },
+    "manipulation": {
+      "extreme_price": 4045.5,
+      "sweep_idx": 40,
+      "reclaim_idx": 40,
+      "sweep_depth_atr": 0.6128,
+      "reclaimed": true
+    },
+    "distribution": {
+      "mss_confirmed": true,
+      "mss_idx": 41,
+      "mss_level": 4052.3,
+      "displacement_atr": 1.0585,
+      "fvg_box": {
+        "low": 4049.2,
+        "high": 4050.5,
+        "height_atr": 0.3621,
+        "idx": 42
+      },
+      "draw_target": 4052.3
+    },
+    "pillars": {
+      "accumulation": 0.2,
+      "manipulation": 0.2,
+      "displacement_fvg": 0.2,
+      "mss": 0.2,
+      "htf_corroboration": 0
+    }
+  },
+  "reading": {
+    "schema": "cryptophys.amd-phase.v1",
+    "state": "DISTRIBUTION",
+    "direction": 1,
+    "direction_label": "BULLISH",
+    "score": 0.8,
+    "range_width_atr": 0.575,
+    "compression_er": 0.0323,
+    "sweep_depth_atr": 0.6128,
+    "reclaimed": true,
+    "mss_confirmed": true,
+    "displacement_atr": 1.0585,
+    "fvg_height_atr": 0.3621,
+    "pillars": {
+      "accumulation": 0.2,
+      "manipulation": 0.2,
+      "displacement_fvg": 0.2,
+      "mss": 0.2,
+      "htf_corroboration": 0
+    }
+  },
+  "decision": {
+    "decision_key": "OANDA:XAUUSD:15:1796149800000",
+    "bar_close": "2026-12-01T18:45:00.000Z",
+    "amd": {
+      "schema": "cryptophys.amd-phase.v1",
+      "state": "DISTRIBUTION",
+      "direction": 1,
+      "direction_label": "BULLISH",
+      "score": 0.8,
+      "range_width_atr": 0.575,
+      "compression_er": 0.0323,
+      "sweep_depth_atr": 0.55,
+      "reclaimed": true,
+      "mss_confirmed": true,
+      "displacement_atr": 0.95,
+      "fvg_height_atr": 0.325,
+      "pillars": {
+        "accumulation": 0.2,
+        "manipulation": 0.2,
+        "displacement_fvg": 0.2,
+        "mss": 0.2,
+        "htf_corroboration": 0
+      }
+    }
+  },
+  "plans": {
+    "long": {
+      "entry": 4049.85,
+      "stop": 4044.7,
+      "tp1": 4060.15,
+      "tp2": 4065.3,
+      "rrr": 2,
+      "entry_type": "limit",
+      "role": "shadow",
+      "picked": false
+    },
+    "short": null
+  },
+  "record": {
+    "setups": 8,
+    "mean_r": 0.463,
+    "fill_rate": 0.875,
+    "target_rate": 0.571
+  },
+  "variants": {
+    "amd_distribution_15r": {
+      "plans": {
+        "long": null,
+        "short": null
+      },
+      "record": {
+        "setups": 0,
+        "mean_r": null,
+        "fill_rate": null,
+        "target_rate": null
+      }
+    }
+  },
+  "recent": [
+    {
+      "side": "long",
+      "opened_at": "2026-12-01T16:45:00.000Z",
+      "entry_type": "limit",
+      "status": "resolved",
+      "exit": "target",
+      "r": 1.6,
+      "filled": true,
+      "arm": "e0@s1"
+    },
+    {
+      "side": "short",
+      "opened_at": "2026-12-01T11:15:00.000Z",
+      "entry_type": "limit",
+      "status": "resolved",
+      "exit": "stop",
+      "r": -1,
+      "filled": true,
+      "arm": "e0@s1"
+    }
+  ]
+}

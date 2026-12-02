@@ -425,6 +425,10 @@ def evaluate_adr0021_gates(
         ci_low = (report.get("bootstrap") or {}).get("ci_low")
         if ci_low is None or not math.isfinite(float(ci_low)) or float(ci_low) <= 0.0:
             reasons.append(f"bootstrap_ci_low failed: {ci_low} <= 0")
+    if b.get("max_pbo") is not None:
+        pbo_val = report.get("pbo")
+        if pbo_val is None or not math.isfinite(float(pbo_val)) or float(pbo_val) > float(b["max_pbo"]):
+            reasons.append(f"max_pbo failed: {pbo_val} > {b['max_pbo']}")
 
     verdict = "PASS" if not reasons else "FAIL"
     out = {
@@ -478,6 +482,10 @@ def experiment_gate_report(exp: Dict[str, Any], oos_ratio: float = 0.4) -> Dict[
     bootstrap_seed = int(exp.get("bootstrap_seed", 7))
     dsr = deflated_sharpe_ratio(oos_sharpe, n_obs=len(oos_r), n_trials=n_trials) if len(oos_r) >= 3 else 0.0
     boot = stationary_block_bootstrap(oos_r, seed=bootstrap_seed, n_boot=500)
+    split_scores = exp.get("split_scores") or (exp.get("meta") or {}).get("split_scores") or {}
+    is_splits = split_scores.get("is_scores_per_split") or []
+    oos_splits = split_scores.get("oos_scores_per_split") or []
+    pbo = pbo_from_splits(is_splits, oos_splits) if (is_splits and oos_splits and len(is_splits) == len(oos_splits)) else None
     sens = exp.get("parameter_sensitivity") or {}
     perturbed = [float(x) for x in (sens.get("perturbed_expectancies") or [])]
     sensitivity_pass = parameter_sensitivity_check(float(sens.get("base_expectancy") or 0.0), perturbed) if perturbed else False
@@ -490,6 +498,7 @@ def experiment_gate_report(exp: Dict[str, Any], oos_ratio: float = 0.4) -> Dict[
         "oos_sharpe": round(oos_sharpe, 4),
         "n_trials": n_trials,
         "deflated_sharpe": dsr,
+        "pbo": pbo,
         "bootstrap": boot,
         "walk_forward": wf,
         "sensitivity_pass": sensitivity_pass,
@@ -504,8 +513,22 @@ if __name__ == "__main__":
     parser.add_argument("--experiment", required=True, help="Path to quant-replay-cli JSON output")
     parser.add_argument("--proposer", default="research-hypotheses", help="Proposer identity")
     parser.add_argument("--oos-ratio", type=float, default=0.4, help="Held-out share when trades carry no split")
+    parser.add_argument("--min-dsr", type=float, default=None, help="Optional opt-in minimum Deflated Sharpe Ratio")
+    parser.add_argument("--max-pbo", type=float, default=None, help="Optional opt-in maximum PBO threshold")
+    parser.add_argument("--require-bootstrap-positive", action="store_true", help="Optional opt-in bootstrap CI > 0 gate")
     args = parser.parse_args()
     with open(args.experiment, "r", encoding="utf-8") as fh:
         exp = json.load(fh)
-    verdict = evaluate_adr0021_gates(experiment_gate_report(exp, oos_ratio=args.oos_ratio), proposer_id=args.proposer)
+    extra_bounds: Dict[str, Any] = {}
+    if args.min_dsr is not None:
+        extra_bounds["min_dsr"] = args.min_dsr
+    if args.max_pbo is not None:
+        extra_bounds["max_pbo"] = args.max_pbo
+    if args.require_bootstrap_positive:
+        extra_bounds["require_bootstrap_positive"] = True
+    verdict = evaluate_adr0021_gates(
+        experiment_gate_report(exp, oos_ratio=args.oos_ratio),
+        proposer_id=args.proposer,
+        bounds=extra_bounds or None,
+    )
     print(json.dumps(verdict, indent=2))

@@ -9,6 +9,7 @@ import { PLAN_TICK_MS, localNow, markKey, planMark } from "../lib/pollState";
 import { useTab } from "../lib/tab";
 import { ZonesPrimitive, type ChartZone } from "../lib/zones-primitive";
 import { bandSeries, type Bar } from "../lib/indicators";
+import { CHART_FEED_LABEL, chartFeedCaption } from "../lib/chartFeed";
 import { CANDLE, KWW, T, rgba, tagText, volumeColor } from "../lib/tokens";
 import { bandSource, chartPlan, clearDecision, gmt7ClockOf, gmt7Crosshair, gmt7Tick, zoneText } from "../lib/entryZone";
 
@@ -45,7 +46,8 @@ const LINE_STYLE: Record<LineKey, { color: string; width: 1 | 2; style: LineStyl
 };
 
 /**
- * XAUUSD closed TradingView bars from the pull adapter (MarketDataReader RPC): never a forming bar.
+ * XAUUSD closed bars of the broker feed (MT5, FEED_PRIMARY mt5) from the pull adapter (MarketDataReader RPC): never a
+ * forming bar; older bars retained from before the TV exit are counted in the caption (lib/chartFeed.ts).
  * Over them: the Key Level Agent's candidate zones as bands behind the candles and the strategy
  * plan's entry, stop and targets as price lines ("Zones", owner request 2026-11-06), and the GMI
  * chart layers (owner decision 2026-11-08): Bands (Z-KWW and EMA 114), Volume (the session POC,
@@ -252,7 +254,7 @@ export default function PriceChart() {
     let fit = true;
     const load = async () => {
       try {
-        const d = await get<{ candles: Bar[]; timeframe: string; basis: string; latest_close_time: string }>(`/api/ohlcv?timeframe=${tf}&limit=400`, CHART_READ);
+        const d = await get<{ candles: Bar[]; timeframe: string; basis: string; sources?: { mt5?: number; tradingview?: number }; latest_close_time: string }>(`/api/ohlcv?timeframe=${tf}&limit=400`, CHART_READ);
         const cs = d.candles || [];
         candles.current?.setData(cs.map((x) => ({ time: x.time as UTCTimestamp, open: x.open, high: x.high, low: x.low, close: x.close })));
         volume.current?.setData(cs.filter((x) => x.volume != null).map((x) => ({ time: x.time as UTCTimestamp, value: x.volume as number, color: volumeColor(x.close >= x.open) })));
@@ -272,7 +274,7 @@ export default function PriceChart() {
           const color = last.close >= last.open ? T.bullFill : T.bearFill;
           lastLine.current = series.createPriceLine({ price: last.close, title: "", color, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, axisLabelTextColor: tagText(color) });
         }
-        setHead({ last: last?.close, change: last && prev ? last.close - prev.close : undefined, pct: last && prev ? ((last.close - prev.close) / prev.close) * 100 : undefined, basis: `${d.timeframe} · ${d.basis}`, closed: d.latest_close_time });
+        setHead({ last: last?.close, change: last && prev ? last.close - prev.close : undefined, pct: last && prev ? ((last.close - prev.close) / prev.close) * 100 : undefined, basis: chartFeedCaption(d), closed: d.latest_close_time });
       } catch (e) { setHead({ error: e instanceof Error ? e.message : String(e) }); }
     };
     void load();
@@ -414,14 +416,14 @@ export default function PriceChart() {
         <button type="button" aria-pressed={layers.session} title="True day, week and month opens" className={chip(layers.session)} onClick={() => setLayer("session", !layers.session)}>Session</button>
       </div>
       <div className="relative pt-4">
-        {/* Every price on this chart is the feed's (TradingView OANDA:XAUUSD), its times GMT+7 (the EZ1 mockup). */}
+        {/* Every price on this chart is the feed's (the broker feed's MT5 bars under the series id OANDA:XAUUSD), its times GMT+7 (the EZ1 mockup). */}
         <span className="mono pointer-events-none absolute right-1 top-0 z-10 text-[9.5px] text-fg-2">feed</span>
         <div ref={el} className="h-[300px] w-full sm:h-[400px]" />
         <span className="mono pointer-events-none absolute bottom-1 right-1 z-10 text-[9.5px] text-fg-2">GMT+7</span>
         {planHidden ? <div className="mono pointer-events-none absolute left-2 top-2 z-10 rounded-md border border-late-fill/35 bg-late-fill/10 px-2 py-0.5 text-[11px] text-late" title={staleTitle}>{mark.note}</div> : null}
       </div>
       <div className="mt-2 flex flex-wrap justify-between gap-2 text-[11px] text-muted">
-        <span>{head.error ? <span className="text-fault">Chart data unavailable: {head.error}</span> : `MT5 closed bars · ${head.basis ?? "…"} · feed scale`}</span>
+        <span>{head.error ? <span className="text-fault">Chart data unavailable: {head.error}</span> : `${head.basis ?? `${CHART_FEED_LABEL} · …`} · feed scale`}</span>
         <span className="normal-case tracking-normal">{plane ? `GMI levels from the ${PLANE_LABEL[planeTf]} snapshot` : "GMI levels: waiting for the chart plane"}</span>
         {head.closed && <span className="mono normal-case tracking-normal">last closed bar {new Date(head.closed).toISOString().replace("T", " ").slice(0, 16)} UTC · {gmt7ClockOf(Date.parse(head.closed))} GMT+7</span>}
         <ChartCredit />

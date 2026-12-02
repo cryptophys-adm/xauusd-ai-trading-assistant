@@ -75,13 +75,17 @@ test("VAL1B-4 the Priority Queue reads each row's severity; the kind list is onl
   assert.equal(ha.alertTone("aether_sync", "critical"), "late");
   assert.equal(ha.alertTone(undefined, undefined), "late");
   const pq = read("workers/xauusd-nexus-dashboard/ui/src/components/PriorityQueue.tsx");
-  assert.equal((pq.match(/alertTone\(a\?\.kind, a\?\.severity\)/g) ?? []).length, 2, "the row and its dot both pass the severity");
+  // TV6b: one tone per row (the severity passed), used by the row, its dot and its label.
+  assert.equal((pq.match(/alertTone\(a\?\.kind, a\?\.severity\)/g) ?? []).length, 1, "the severity is passed");
+  assert.match(pq, /data-tone=\{tone\}/);
+  assert.match(pq, /<Dot tone=\{tone\} pulse \/>/);
 });
 
 test("VAL1B-5 the render check registers both states", () => {
   const entry = read("workers/xauusd-nexus-dashboard/ui/scripts/render-entry.tsx");
   for (const n of ["Val1bDecisionGlobalNull", "Val1bQueueSeverity"]) assert.ok(entry.includes(`name: "${n}"`), n);
-  assert.match(entry, /\.\.\.VAL1_VIEWS,\n  \.\.\.VAL1B_VIEWS\n\];/);
+  // #755 appends the AMD inputs' views after VAL1b's.
+  assert.match(entry, /\.\.\.VAL1_VIEWS,\n  \.\.\.VAL1B_VIEWS,\n  \.\.\.AMD_INPUTS_VIEWS\n\];/);
   // The decision card's null witnesses: the render check's variant engine.witnesses = null found it (VAL1b).
   assert.match(read("workers/xauusd-nexus-dashboard/ui/src/components/GlobalDecision.tsx"), /const counted = \(witnesses \?\? \[\]\)\.filter\(/);
 });
