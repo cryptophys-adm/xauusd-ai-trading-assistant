@@ -127,7 +127,8 @@ test("EZ1-3 the band's source: the engine's trade when the engine is on, else th
   assert.equal(ez.nearEdge("BUY", { low: 2684.2, high: 2685.6 }), 2685.6);
   assert.equal(ez.nearEdge("SELL", { low: 2684.2, high: 2685.6 }), 2684.2);
   // The chart and the card read the same source.
-  assert.match(src("components/PriceChart.tsx"), /const ez = showPlan && clear && mark\.show \? bandSource\(\{ engine, strategy \}\)\.zone : null;/);
+  // EP3: the live setup's own zone while the chart draws a setup, else the decision's (bandSource), as before.
+  assert.match(src("components/PriceChart.tsx"), /const ez = showPlan && clear && mark\.show \? \(sp\?\.source === "setup" \? sp\.zone : bandSource\(\{ engine, strategy \}\)\.zone\) : null;/);
   assert.match(src("components/GlobalDecision.tsx"), /const band = bandSource\(\{ engine: e, strategy: s \}\);/);
 });
 

@@ -35,7 +35,7 @@
 // switch: DECISION_ENGINE = "off" restores the H1 decision for the EA, Telegram and the ledger.
 // The server never sizes a position; prices come only from the key-level plan.
 
-import { feedLabel } from "./feed.mjs";
+import { feedLabel, latestM1Close } from "./feed.mjs";
 import { goldClosedAt, nextGoldChange, SESSIONS, nyHour } from "./market-hours.mjs";
 import { loadStrategyInputs, buildStrategy, planForDirection, zoneLevels, riskChecks, triggerOf, squeezeOf, roomAtrOf, SQUEEZE_RULE, STRATEGY_PARAMS, atr, TP1_MIN_R, tp1KeyZoneMode, entryZoneMode } from "./strategy-engine.mjs";
 import { buildGlobalConclusion } from "./global-conclusion.mjs";
@@ -728,6 +728,71 @@ function zoneAimArgs(strategy, dir, aim, keyZone, id) {
 export function aimedAgentPlans(plans, dir, { strategy = null, aim = null, keyZone = false, passes = () => true } = {}) {
   if (!aim || !plans) return plans;
   return Object.fromEntries(Object.entries(plans).map(([id, a]) => [id, a?.plan ? { ...a, plan: zoneAimHeld(a.plan, ...zoneAimArgs(strategy, dir, aim, keyZone, id), passes) } : a]));
+}
+
+/**
+ * EP1 (2026-12-02, record only): the plan's entry against the price when the decision was handed out. The plan is built
+ * from the bar's close; the council can answer minutes later (the 14:00Z decision of 2026-12-02 was decided 708 s after
+ * its close), and nothing re-checked the plan against price. DECIDE_PRICE_CHECK "record" (the default) keeps this on the
+ * record; "off" leaves it out. It never changes the stance or the trade (a gate is a separate, owner-approved step).
+ */
+export const DECIDE_PRICE_CHECK_MODES = Object.freeze(["off", "record"]);
+export const decidePriceCheckMode = (env) => (env?.DECIDE_PRICE_CHECK === "off" ? "off" : "record");
+/** How old the 1m bar may be (its open before the decision) for its close to stand for the price at the decision. */
+export const DECIDE_PRICE_MAX_AGE_MS = 5 * 60_000;
+/** The spread the check adds to a feed price for a BUY's ask (as the ledger's OMEGA_SIM.spread). */
+export const DECIDE_PRICE_SPREAD = 0.2;
+/**
+ * Pure: { price, bar_open_ms, latency_seconds, away_r, wrong_side } for a BUY or SELL trade and a feed price `latest`
+ * ({ close, bar_open_ms }); null without a trade, a price, or with a price bar older than DECIDE_PRICE_MAX_AGE_MS.
+ * away_r: how far price stood beyond the entry toward the target, in the plan's risk (negative: toward the stop).
+ * wrong_side (ENTER_LIMIT only): a BUY limit at or above the ask, a SELL limit at or below the bid (the broker and the EA
+ * refuse it, ea/mt5/CryptophysXAUUSD.mq5).
+ */
+export function decidePriceCheck(trade, latest, { decidedMs, barCloseMs = NaN, spread = DECIDE_PRICE_SPREAD } = {}) {
+  if (!trade || !(trade.side === "BUY" || trade.side === "SELL") || !isNum(trade.entry) || !isNum(trade.stop)) return null;
+  const price = Number(latest?.close), at = Number(latest?.bar_open_ms);
+  if (!(price > 0) || !Number.isFinite(at) || !Number.isFinite(decidedMs) || decidedMs - at > DECIDE_PRICE_MAX_AGE_MS) return null;
+  const dir = trade.side === "BUY" ? 1 : -1, risk = Math.abs(trade.entry - trade.stop);
+  const limit = trade.action === "ENTER_LIMIT";
+  const wrong = limit && (dir > 0 ? trade.entry >= price + spread : trade.entry <= price);
+  return {
+    price, bar_open_ms: at,
+    latency_seconds: Number.isFinite(barCloseMs) ? Math.max(0, Math.round((decidedMs - barCloseMs) / 1000)) : null,
+    away_r: risk > 0 ? Math.round((dir * (price - trade.entry) / risk) * 100) / 100 : null,
+    wrong_side: wrong
+  };
+}
+
+/**
+ * EP4 (2026-12-02): the prices a decision's summary cites that are none of its trade's prices. The council writes the
+ * summary before the strategy arm picks the plan traded (decide's selection), so the text can describe another plan:
+ * the 14:30Z summary of 2026-12-02 read "a clear entry at 3645.22" (the close) while the trade was orb_breakout's limit
+ * at 3626.79. Prices are numbers with two decimals of at least 100 (the gold scale); a number within 0.015 of a trade
+ * price is the trade's. An empty list: the summary and the plan agree (or the summary cites none).
+ */
+export function summaryForeignPrices(summary, trade) {
+  if (!trade || typeof summary !== "string") return [];
+  const own = ["entry", "entry_low", "entry_high", "stop", "tp", "tp1", "tp2", "progressive_stop"].map((k) => trade[k]).filter(isNum);
+  const cited = (summary.match(/(?<![\d.])\d{3,6}\.\d{1,2}(?![\d.])/g) || []).map(Number).filter((x) => x >= 100);
+  return [...new Set(cited.filter((x) => !own.some((p) => Math.abs(p - x) < 0.015)))];
+}
+
+/**
+ * Pure (EP4): the record's note when the summary cites prices outside the plan traded: those prices and the plan in
+ * words (deterministic, from the trade). Null when they agree. The summary itself is never rewritten.
+ */
+export function summaryPlanNote(summary, trade) {
+  const foreign = summaryForeignPrices(summary, trade);
+  if (!foreign.length) return null;
+  const f = (x) => (isNum(x) ? x.toFixed(2) : "n/a");
+  const zone = isNum(trade.entry_low) && isNum(trade.entry_high) ? ` (zone ${f(trade.entry_low)}–${f(trade.entry_high)})` : "";
+  const who = trade.strategy ?? trade.agent ?? null;
+  const how = trade.action === "ENTER_MARKET" ? "market" : "limit";
+  return {
+    prices_not_in_plan: foreign,
+    text: `The plan traded${who ? ` is the ${String(who).replace(/_/g, " ")} strategy's` : " is"}: a ${how} ${trade.side} at ${f(trade.entry)}${zone}, stop ${f(trade.stop)}, ${String(trade.target ?? "tp1").toUpperCase()} ${f(trade.tp)}. The summary above also cites ${foreign.map(f).join(", ")}, which ${foreign.length > 1 ? "are" : "is"} not in this plan.`
+  };
 }
 
 /**
@@ -1658,6 +1723,8 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     fallback_reason: answer ? null : (d.overruled ? `the strategy's ${d.overruled.wanted} was held back (${d.overruled.failed.map((f) => f.check).join(", ")})` : (council?.reason ?? null)),
     summary: text.summary, reasons: text.reasons, risks: text.risks, weighed: answer?.weighed ?? [],
     overruled: d.overruled, trade: d.trade,
+    // EP4: only when the summary cites prices that are not the plan traded's ({ prices_not_in_plan, text }).
+    ...(summaryPlanNote(text.summary, d.trade) ? { summary_plan_note: summaryPlanNote(text.summary, d.trade) } : {}),
     // CR1 (src/council-conf-retry.mjs): only when the council was re-asked for a missing-confidence WAIT ({ first, second }).
     ...(council?.conf_retry ? { conf_retry: council.conf_retry } : {}),
     // SV1b: only a BUY or SELL that trades because A6 or A7 lifted a classic veto ({ rule, old_detail }, words only).
@@ -1912,6 +1979,13 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
     const record = buildDecisionRecord({ key, barClose: closeIso, loaded: data, assessment, council, previous, now, decidedAt: new Date(clock()).toISOString(), env });
     // Z5: the decision-side zone rules the breaker held for this decision ([{ rule, by }]); absent when none.
     if (zoneHeld.length) record.zone_rules_held = zoneHeld;
+    // EP1 (record only): where price stood when the plan was handed out; absent with no trade, no fresh price, or "off".
+    if (record.trade && decidePriceCheckMode(env) === "record") {
+      try {
+        const check = decidePriceCheck(record.trade, await latestM1Close(env), { decidedMs: Date.parse(record.decided_at), barCloseMs: Date.parse(closeIso) });
+        if (check) record.decide_price_check = check;
+      } catch { /* the record as before */ }
+    }
     // SMC_CONFIRM_MODE record/on (src/smc-confirm.mjs): the pending 5m confirmation, finished by the 5-minute step.
     const smcStamp = smcConfirmStamp(record, env);
     if (smcStamp) record.smc_confirm = smcStamp;

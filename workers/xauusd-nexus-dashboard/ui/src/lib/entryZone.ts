@@ -77,6 +77,54 @@ export function chartPlan(strategy: any, engine: any): any | null {
   return { entry: p.entry, stop: p.stop, tp1: p.tp1, tp2: p.tp2, at_level: p.at_level, progressive_stop: p.progressive_stop ?? null, rrr: p.rrr_all ?? null };
 }
 
+/** EP3: a setup's own entry zone (its decision's entry_low/entry_high, locked with it), or null. */
+export function setupZoneOf(locked: any): Zone | null {
+  const lo = locked?.entry_low, hi = locked?.entry_high;
+  return isNum(lo) && isNum(hi) && lo < hi ? { low: lo, high: hi } : null;
+}
+
+/**
+ * EP2: the plan's limit was on the wrong side of price when given (the ledger cancelled it, limit_wrong_side, as the EA
+ * and the broker refuse such a limit) while Omega's paper policy traded it: Omega's market path enters a limit plan at
+ * market within 0.35 x the stop distance of its entry (src/omega-engine.mjs planIntents). The two answer different
+ * questions, and the card says so.
+ */
+export const wrongSideOmega = (s: any): boolean => s?.steps?.cancelled?.reason === "limit_wrong_side" && (s?.omega?.status === "open" || s?.omega?.status === "closed");
+
+/** EP3: the newest live setup (pending or open) of GET /api/conclusion/global's `setups` (newest first), or null. */
+export function liveSetup(setups: any[] | null | undefined): any | null {
+  return (Array.isArray(setups) ? setups : []).find((x: any) => x?.status === "pending" || x?.status === "open") ?? null;
+}
+
+const rr = (to: unknown, entry: number, risk: number) => (isNum(to) && risk > 0 ? round(Math.abs(to - entry) / risk) : null);
+
+/** EP3: a setup's locked levels as a chart plan (its own entry zone when it has one), or null without an entry and a stop. */
+export function setupPlan(setup: any): any | null {
+  const l = setup?.locked;
+  if (!l || !isNum(l.entry) || !isNum(l.stop)) return null;
+  const risk = Math.abs(l.entry - l.stop);
+  const zone = setupZoneOf(l);
+  return {
+    source: "setup", side: setup.side ?? null, opened_at: setup.opened_at ?? null, entry: l.entry, stop: l.stop, tp1: l.tp1 ?? null, tp2: l.tp2 ?? null,
+    at_level: false, progressive_stop: l.progressive_stop ?? null, rrr: { tp1: rr(l.tp1, l.entry, risk), tp2: rr(l.tp2, l.entry, risk) }, zone
+  };
+}
+
+/**
+ * EP3 (2026-12-02: the chart drew the 14:30 decision's plan while the Decision card showed the setup locked at 14:11):
+ * what the War Room chart draws. With a live setup, its locked levels (the card's), and the latest decision's entry
+ * beside them, labelled, only when it is another entry; without one, chartPlan as before. Only on a clear decision
+ * (owner directive 2026-11-11), as chartPlan.
+ */
+export function chartPlans(strategy: any, engine: any, setups?: any[] | null): { primary: any | null; latest: any | null } {
+  const base = chartPlan(strategy, engine);
+  if (!clearDecision(strategy, engine)) return { primary: null, latest: null };
+  const sp = engine ? setupPlan(liveSetup(setups)) : null;
+  if (!sp) return { primary: base, latest: null };
+  const latest = base && isNum(base.entry) && Math.abs(base.entry - sp.entry) >= 0.005 ? base : null;
+  return { primary: sp, latest };
+}
+
 /** The zone's near edge for a side: a BUY's high, a SELL's low (EZ1b rests the limit there). */
 export const nearEdge = (side: Side | null, z: Zone): number | null => (side === "BUY" ? z.high : side === "SELL" ? z.low : null);
 

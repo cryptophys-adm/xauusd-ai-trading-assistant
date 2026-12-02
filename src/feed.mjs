@@ -42,6 +42,19 @@ export async function fallbackLastBar(env) {
 }
 
 /**
+ * EP1 (2026-12-02): the latest 1m close of the feed's series and that bar's open (ms), or null. Never throws.
+ * The decision engine reads it once, after the council, to say where price stood when the plan was handed out.
+ */
+export async function latestM1Close(env) {
+  try {
+    const r = JSON.parse((await env?.SIGNAL_CACHE?.get?.(M1_KEY)) || "null");
+    const c = Array.isArray(r?.candles) ? r.candles.at(-1) : null;
+    const close = Number(c?.close), t = Number(c?.time);
+    return Number.isFinite(close) && close > 0 && Number.isFinite(t) ? { close, bar_open_ms: t * 1000 } : null;
+  } catch { return null; }
+}
+
+/**
  * The feed labels (TV-exit #2): "tradingview"; "mt5_fallback" (the broker's bars while TradingView is down); "mt5" (MT5 is
  * the primary feed, FEED_PRIMARY "mt5" in the pull adapter, and the feed bridge's bars serve); "mt5_executor" (MT5 is the
  * primary feed but the feed bridge is stale, so the executor's own broker serves, another venue: the degraded case).
