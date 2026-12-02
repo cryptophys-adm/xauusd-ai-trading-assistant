@@ -74,8 +74,11 @@ test("GT1 NAV and PAGES: Execution › Gating at /#/gating, key gating, icon Net
 test("GT2 the fixtures are the seed's answers, byte for byte: the real engine's decisions through the real readGatingView", async () => {
   const seed = await seedGating();
   for (const [name, key] of Object.entries(FILES)) assert.deepEqual(fixture(name), seed[key], `${name}: regenerate with \`node test/support/nexus-gating-seed.mjs --write\``);
-  assert.deepEqual(Object.keys(MIXED), ["status", "schema", "generated_at", "server_ms", "decision", "witnesses", "quorum", "guardrails", "thresholds", "switches", "config", "omega", "execution"]);
+  assert.deepEqual(Object.keys(MIXED), ["status", "schema", "generated_at", "server_ms", "decision", "witnesses", "quorum", "guardrails", "thresholds", "switches", "config", "omega", "execution", "smc_zone_ahead"]);
   assert.equal(MIXED.schema, "cryptophys.gating-view.v1");
+  // PR-RFC2b-SMC: the seed's decisions carry a record-mode smc_zone_ahead (a 1H swing Supply OB 0.4 ATR over the long
+  // entry): every BUY decision would have been blocked; the tally reads the one stored row.
+  assert.deepEqual([MIXED.smc_zone_ahead.latest.mode, MIXED.smc_zone_ahead.latest.long.block, MIXED.smc_zone_ahead.latest.long.ob.tf, MIXED.smc_zone_ahead.recent.decisions], ["record", true, "1H", 1]);
   // Mixed: the BUY held back by room; the long side fails room alone, the short quorum and room; every gate unread.
   assert.deepEqual([MIXED.decision.stance, MIXED.decision.overruled.wanted, MIXED.decision.overruled.failed.map((f) => f.check)], ["WAIT", "BUY", ["room"]]);
   assert.deepEqual(MIXED.guardrails.long.checks.filter((c) => !c.pass).map((c) => c.id), ["room"]);
@@ -98,7 +101,7 @@ test("GT2 the fixtures are the seed's answers, byte for byte: the real engine's 
   assert.deepEqual(EMPTY.thresholds.modes.intraday, { quorum_min: 0.5, min_rrr: 1.5, lean: 0.15, target: "rrr" });
   // The FS1 rows: the seven controls, then the three shown read only; the two Omega controls with settingsFrom's bounds.
   assert.deepEqual(MIXED.switches.map((r) => r.key), [...GATING_FS1_CONTROLS, "GRID_ADAPT_MODE", "profit_lock_gate", "limit_first"]);
-  assert.deepEqual(GATING_FS1_CONTROLS, ["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "TP1_KEY_ZONE_MODE", "ROOM_BREAKOUT_WAIVE", "AGENT_VETO_RULE", "COUNCIL_CONF_RETRY", "SMC_CONFIRM_MODE"]);
+  assert.deepEqual(GATING_FS1_CONTROLS, ["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "SMC_ZONE_AHEAD_MODE", "TP1_KEY_ZONE_MODE", "ROOM_BREAKOUT_WAIVE", "AGENT_VETO_RULE", "COUNCIL_CONF_RETRY", "SMC_CONFIRM_MODE"]);
   for (const k of GATING_FS1_CONTROLS) assert.equal(FEATURE_SWITCHES.find((e) => e.key === k)?.write, "feature-switch", `${k} is an FS1 feature-switch row (SMC_CONFIRM_MODE since PR 794)`);
   assert.deepEqual(MIXED.omega.controls, ["be_commission_per_lot", "be_slippage_points"]);
   for (const k of GATING_OMEGA_CONTROLS) {

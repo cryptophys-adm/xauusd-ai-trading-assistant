@@ -11,7 +11,9 @@
 //   swings           the last swing highs and lows (2-bar fractals) of the 15m, 1H, 4H and D1 bars, 0.9
 //   previous day     high and low 1.0, close 0.6; previous week high and low 1.0
 //   round numbers    every 50 dollars 0.8, every 25 dollars 0.4, near price
-//   order blocks     the best bullish and bearish block of each chart, top and bottom 0.7 (P6, 2026-11-07)
+//   order blocks     the best bullish and bearish block of each chart, top and bottom 0.7 (P6, 2026-11-07); under
+//                    SMC_ZONE_AHEAD_MODE "on" also the active SMC Demand and Supply OBs of the 15m, 1H, 4H and daily
+//                    bars, top and bottom 0.7 x quality (PR-RFC2b-SMC, src/smc-zone-ahead.mjs), in the same family
 //   supertrend       the Supertrend line of each chart 0.6 (P6, 2026-11-07)
 //   chart plane      every GMI chart object of each chart, through the four level readers
 //                    (src/level-readers.mjs, owner decision 2026-11-08): bands, liquidity,
@@ -120,7 +122,7 @@ export function swings(bars, { lookback = SWING_LOOKBACK, perSide = SWINGS_PER_S
  * 2026-11-06: the D1 snapshot still held the 5 November set beside the current one, and both were
  * counted as two sources). The freshest snapshot wins; "1D" is the daily set ("D").
  */
-export function rawLevels({ snapshots = {}, bars = {}, price = null, atrH1 = null, patterns = null, factorOf = () => 1, orbLevels = "on" } = {}) {
+export function rawLevels({ snapshots = {}, bars = {}, price = null, atrH1 = null, patterns = null, factorOf = () => 1, orbLevels = "on", smcOb = [] } = {}) {
   const out = [], seen = new Set();
   const add = (p, kind, tf, label, weight, { unique = true, reader = null } = {}) => {
     if (!isNum(p)) return;
@@ -203,6 +205,11 @@ export function rawLevels({ snapshots = {}, bars = {}, price = null, atrH1 = nul
     add(pw.high, "previous", "W", "previous week high", 1);
     add(pw.low, "previous", "W", "previous week low", 1);
   }
+  // PR-RFC2b-SMC (SMC_ZONE_AHEAD_MODE "on" only; src/smc-zone-ahead.mjs smcObLevels): the active SMC Demand and Supply
+  // order blocks' tops and bottoms, quality-weighted, in the "order block" family (one heaviest level per timeframe).
+  for (const l of Array.isArray(smcOb) ? smcOb : []) {
+    if (TF_NAME[l?.tf]) add(l.price, "order block", l.tf, `${TF_NAME[l.tf]} ${l.label}`, l.weight, { unique: false });
+  }
   if (isNum(price) && isNum(atrH1)) {
     const lo = price - ROUND_RANGE_ATR * atrH1, hi = price + ROUND_RANGE_ATR * atrH1;
     for (let p = Math.ceil(lo / 25) * 25; p <= hi; p += 25) add(p, "round", "15", `round ${p}`, p % 50 === 0 ? 0.8 : 0.4, { unique: false });
@@ -267,11 +274,11 @@ export function chartPatterns(bars = {}, { events = [] } = {}) {
  * Pure: the agent's tolerance (0.3 x the 1H ATR, at least 1 dollar), the chart patterns of each chart's closed bars
  * and every raw level, as buildKeyLevels and keyLevelsByChart both read them.
  */
-function keyLevelRaw({ snapshots = {}, bars = {}, price = null, atrH1 = null, patterns = "on", events = [], calibration = null, orbLevels = "on" } = {}) {
+function keyLevelRaw({ snapshots = {}, bars = {}, price = null, atrH1 = null, patterns = "on", events = [], calibration = null, orbLevels = "on", smcOb = [] } = {}) {
   const tolerance = Math.max(1, isNum(atrH1) ? 0.3 * atrH1 : 1);
   const found = patterns === "off" ? {} : chartPatterns(bars, { events });
   // The patterns' measured record on gold (src/pattern-calibration.mjs) scales their weights.
-  const raw = rawLevels({ snapshots: levelSnapshots(snapshots), bars, price, atrH1, patterns: found, factorOf: (id) => patternFactor(calibration, id), orbLevels });
+  const raw = rawLevels({ snapshots: levelSnapshots(snapshots), bars, price, atrH1, patterns: found, factorOf: (id) => patternFactor(calibration, id), orbLevels, smcOb });
   return { tolerance, found, raw };
 }
 
@@ -297,8 +304,9 @@ const nearZones = (zones, price, atrH1) => (isNum(price) && isNum(atrH1) ? zones
  * { levels } on the feed scale, given only under rule 3's gates) adds `management` (withBrokerLiquidity) when non-empty,
  * unless `familiesOff` names broker_liquidity (KEY_LEVEL_FAMILIES_OFF); without it the reading is as before.
  */
-export function buildKeyLevels({ snapshots = {}, bars = {}, price = null, atrH1 = null, patterns = "on", events = [], calibration = null, zoneTypes = "on", zoneSourcesOff = [], sdLevels = "off", orbLevels = "on", brokerLiquidity = null, familiesOff = [] } = {}) {
-  const { tolerance, found, raw } = keyLevelRaw({ snapshots, bars, price, atrH1, patterns, events, calibration, orbLevels });
+export function buildKeyLevels({ snapshots = {}, bars = {}, price = null, atrH1 = null, patterns = "on", events = [], calibration = null, zoneTypes = "on", zoneSourcesOff = [], sdLevels = "off", orbLevels = "on", brokerLiquidity = null, familiesOff = [], smcOb = [] } = {}) {
+  // PR-RFC2b-SMC: `smcOb` (the OB levels, given only under SMC_ZONE_AHEAD_MODE "on"); [] leaves the reading as before.
+  const { tolerance, found, raw } = keyLevelRaw({ snapshots, bars, price, atrH1, patterns, events, calibration, orbLevels, smcOb });
   const near = nearZones(clusterLevels(raw, tolerance, price), price, atrH1);
   limitCandidates(near, price);
   // Z0: demand/supply type, strength and freshness of each zone (z.ds); nothing else of a zone changes.

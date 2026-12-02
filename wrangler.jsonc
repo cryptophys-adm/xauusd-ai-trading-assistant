@@ -202,6 +202,11 @@
     // Owner decision 2026-11-25 (relayed by the orchestrator): "Turn on, 'trend' mode".
     "ZONE_PRIORITY": "on",
     "ZONE_AHEAD_MODE": "trend",
+    // PR-RFC2b-SMC (2026-12-02, src/smc-zone-ahead.mjs; the 16:45Z SELL in front of a 15m swing Demand OB): the active
+    // SMC order blocks (SMC_TOOLKIT, 15m/1H/4H/daily) as a zone_ahead of their own and as key-level confluence, never an
+    // entry. "off" (code default) | "record" (decision.smc_zone_ahead only; key levels, stance, trade, EA signal and Omega
+    // as off) | "on" (the smc_zone_ahead check, the trade gate and the OB key levels). Deployed record.
+    "SMC_ZONE_AHEAD_MODE": "record",
     // Z2b (2026-11-25, src/zone-types.mjs zoneAim; docs/RFC_DEMAND_SUPPLY_ZONES.md §6): the execution plans aimed by zone
     // type, on copies after the agents' consensus and the quorum, all under ZONE_PRIORITY. ZONE_AIM_OFF: the rules left
     // off, comma tokens "tp" (TP2 at the next decisive opposing key zone, TP1's words), "stop" (the stop past a decisive

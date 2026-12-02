@@ -4,6 +4,7 @@ import { Badge, Empty, Panel, PollError, Skeleton, phaseOf } from "../components
 import { get } from "../lib/api";
 import { usePoll } from "../lib/usePoll";
 import { stanceColor } from "../components/Stance";
+import SmcZoneAheadPanel from "../components/SmcZoneAhead";
 
 const CHARTS: [string, string][] = [["15", "M15"], ["60", "H1"], ["240", "H4"], ["1D", "D1"]];
 const pc = (x?: number | null) => (x == null ? "" : `${Math.round(x * 100)}%`);
@@ -119,6 +120,8 @@ export default function Audit() {
       </Panel>
       {phase === "error" ? <Panel><PollError poll={poll} /></Panel> : phase === "loading" ? <Panel><Skeleton rows={6} /></Panel>
         : !cards.length ? <Panel><Empty>No decisions yet.</Empty></Panel> : cards.map((c) => <Card key={c.card_id} c={c} />)}
+      {/* PR-RFC2b-SMC: the SMC order-block zone_ahead record (components/SmcZoneAhead.tsx; the Gating payload, no price). */}
+      <SmcZoneAheadPanel />
       <ComplianceTable />
       <AetherStatus />
     </div>

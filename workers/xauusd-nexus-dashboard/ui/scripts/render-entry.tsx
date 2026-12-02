@@ -56,6 +56,7 @@ import gatingEmpty from "../../../../test/fixtures/nexus-gating/gating-empty.jso
 import gatingOff from "../../../../test/fixtures/nexus-gating/gating-off.json";
 import gatingError from "../../../../test/fixtures/nexus-gating/gating-error.json";
 import { GatingLoading, GatingView } from "../src/pages/Gating";
+import { SmcZoneAheadAuditView } from "../src/components/SmcZoneAhead";
 import h3fOff from "../../../../test/fixtures/nexus-h3f/feature-switches-off.json";
 import h3fOn from "../../../../test/fixtures/nexus-h3f/feature-switches-on.json";
 import h3fViewer from "../../../../test/fixtures/nexus-h3f/feature-switches-viewer.json";
@@ -1042,7 +1043,7 @@ const GATING_PRICES = ["3990", "3997", "4004", "4010", "4000.00", "7.00 apart"];
 const GATING_VIEWS: Entry[] = [
   { name: "GatingMixed", View: ({ d }) => <GatingView d={d} canControl />, fixture: gatingMixed,
     shows: ["Execution › Gating", "Gating", "fresh · 7m", "owner", "08:45 UTC · 15:45 GMT+7", "Thresholds for", "in force", "Pipeline", "WAIT", "BUY held back: room",
-      "Market open", "Rooms current", "Quorum", "No veto", "Key-level plan", "Reward", "Zone ahead", "Room between zones", "Room with lens B", "All guardrails", "Council", "Confidence", "Stance",
+      "Market open", "Rooms current", "Quorum", "No veto", "Key-level plan", "Reward", "Zone ahead", "SMC order block ahead", "Room between zones", "Room with lens B", "All guardrails", "Council", "Confidence", "Stance",
       "5m confirmation", "Entry trigger", "Grid adaptation", "Range mode", "Cell gate", "Arm gate", "Final result", "Omega and the EA", "Kill and pause", "Event blackout",
       "Liquidity (lens B)", "council only", "not counted", "side NONE", "— (a WAIT has none)", "FS1 · owner", "Omega settings · owner", "council knob", "auto-tuned", "config"],
     hides: [...GATING_PRICES, "provisional", "known mismatch"], missing: [gatingOff] },
@@ -1068,10 +1069,20 @@ const GATING_VIEWS: Entry[] = [
   { name: "GatingPanelKill", View: gatingPanel({ sel: "flag_control", pending: { kind: "control", mode: "killed", reason: "test" } }), fixture: { sel: "flag_control" }, shows: ["Set the Omega control to killed?", "Type the key to confirm", "writes POST /omega/api/control"] },
   { name: "GatingPanelMode", View: gatingPanel({ sel: "range_mode", pending: { kind: "trading_mode", mode: "range" } }), fixture: { sel: "range_mode" }, shows: ["Pin the trading mode to range?", "writes POST /omega/api/trading-mode"] },
   { name: "GatingPanelArm", View: gatingPanel({ sel: "arm_gate" }), fixture: { sel: "arm_gate" }, shows: ["Reading the arm state", "writes POST /omega/api/strategy-arm"] },
+  // PR-RFC2b-SMC: the SMC order-block node under record (the seed's 1H swing Supply OB 0.4 ATR over the BUY's entry).
+  { name: "GatingPanelSmcZoneAhead", View: gatingPanel({ sel: "smc_zone_ahead" }), fixture: { sel: "smc_zone_ahead" },
+    shows: ["SMC order block ahead", "smc_zone_ahead", "SMC_ZONE_AHEAD_MODE", "What it decided or would have", "record: would block: 1H swing Supply OB (score 1.62, mitigated 20%, dominance 70%), 0.4 ATR ahead (0.33R of the 1R needed); with the trend (no exemption)",
+      "record: would pass: no strong opposing OB ahead (nearest 15m internal Demand OB (score 0.6, mitigated 50%, no MT5 volume), 1.2 ATR away)",
+      "no trade · 0 strong Demand, 1 strong Supply OBs read · key levels unchanged", "last 7 days: 1 decisions", "side plans in front of a strong OB: long 1, short 0", "smc-zone-ahead.mjs · smcZoneAhead", "No trade right in front of a strong opposing SMC order block."], hides: [...GATING_PRICES, "Confirm change"] },
   { name: "GatingPanelSmc", View: gatingPanel({ sel: "smc_confirm" }), fixture: { sel: "smc_confirm" }, shows: ["SMC_CONFIRM_MODE", "off: computes nothing", "Rule D1"] },
   { name: "GatingPanelTrigger", View: gatingPanel({ sel: "entry_trigger" }), fixture: { sel: "entry_trigger" }, shows: ["the stance is WAIT", "waiting for a verified 5m (or 15m) Prophet buy confirmation", "waiting for a verified 5m (or 15m) Prophet sell confirmation"] },
   { name: "GatingPanelWitness", View: gatingPanel({ sel: "w_LIQUIDITY" }), fixture: { sel: "w_LIQUIDITY" }, shows: ["no · council only, not counted", "auto-tuned (phase 2)"] },
   { name: "GatingPanelRoomUnread", View: ({ d }) => <GatingView d={null} unread poll={gatingPoll("/api/gating 502")} initial={{ sel: typeof d?.sel === "string" ? d.sel : "room" }} />, fixture: { sel: "room" }, shows: ["The switch could not be read.", "/api/gating 502"], hides: ["Confirm change", "role=\"radio\""] },
+  // PR-RFC2b-SMC: the Decision audit's SMC order-block panel over the same payload (gating-pass: a BUY that would be blocked).
+  { name: "AuditSmcZoneAhead", View: ({ d }) => <SmcZoneAheadAuditView d={d} />, fixture: gatingPass,
+    shows: ["SMC_ZONE_AHEAD_MODE · record", "would block", "record only · stance, trade, EA and Omega as off", "BUY (zone_pullback): would block: 1H swing Supply OB (score 1.62, mitigated 20%, dominance 70%), 0.4 ATR ahead (0.57R of the 1.07R needed)", "Long side&#x27;s plan: ", "Short side&#x27;s plan: ", "1 trades blocked or would be (BUY 1, SELL 0)", "would pass: no strong opposing OB ahead (nearest 15m internal Demand OB (score 0.6, mitigated 50%, no MT5 volume), 3.8 ATR away)", "Order blocks are never an entry level."],
+    hides: [...GATING_PRICES, "No SMC order-block record"] },
+  { name: "AuditSmcZoneAheadNone", View: ({ d }) => <SmcZoneAheadAuditView d={d} />, fixture: gatingEmpty, shows: ["No SMC order-block record", "SMC_ZONE_AHEAD_MODE is off"] },
   { name: "GatingGraph", View: ({ d }) => <GatingView d={GM} canControl initial={{ view: "graph", mode: typeof d?.mode === "string" ? d.mode : "swing" }} />, fixture: { mode: "swing" }, shows: ["&gt; 60% or lean ≥ 0.20", "swing"] }
 ];
 
