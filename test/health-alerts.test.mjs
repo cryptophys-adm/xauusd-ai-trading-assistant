@@ -376,7 +376,10 @@ test("FB1: feed_bridge_disconnected and macro_feed_stale (faults) while gold tra
   assert.deepEqual(macro.detail.stale.map((x) => x.base), ["USDJPY", "USOIL", "XAGUSD"]);
   for (const a of down) {
     assert.equal(alertSeverity(a.kind), "fault");
-    assert.doesNotMatch(a.subject + JSON.stringify(a.detail), /server|login|acct_|\d{4}\.\d/i, "no server, login, account or price");
+    // FB3: the detail's hint names "the server name" and "a login" in words; no value (the fixture's server names, a
+    // login number, an account or a price) ever appears, and the subject (Telegram) mentions neither at all.
+    assert.doesNotMatch(a.subject + JSON.stringify(a.detail), /feed-server|exec-server|old-server|acct_|\d{6,}|\d{4}\.\d/i, "no server name, login number, account or price");
+    assert.doesNotMatch(a.subject, /server|login/i, "the subject names no server and no login");
   }
   // The quiet cases drop USDJPY's month-old source (alone it is past MACRO_SINGLE_STALE_MS and would open the alert).
   // The feed serves (mark feed true): no disconnected alert, even with an old feed source row.
@@ -479,4 +482,48 @@ test("FB2 (f): calendar_stale (fault) when the copy is last week's from Sunday 2
   const [missing] = await at({ [CALENDAR_BACKOFF_KEY]: marker }, tue);
   assert.equal(missing.kind, "calendar_stale");
   assert.match(missing.subject, /^Economic calendar missing: no copy of the ForexFactory weekly export is stored\./);
+});
+
+test("FB3: feed_bridge_disconnected carries the feed's last ingest refusal (code only) and a hint, never a server name", async () => {
+  const { feedBridgeIssues, feedDisconnectHint } = await import("../src/health-alerts.mjs");
+  const now = Date.parse("2026-12-01T14:50:00Z");
+  const M = 60_000;
+  const make = ({ state = { connected: false, terminal_error: null }, refusals = [] } = {}) => {
+    const e = env({ SIGNAL_CACHE: kv({ "market-data:v2:series:OANDA:XAUUSD|1m": JSON.stringify({ fallback: { primary: "mt5", feed: false } }) }) });
+    const db = e.DB.raw;
+    db.exec("CREATE TABLE corpus_sources (source TEXT, last_minute_ms INTEGER, updated_ms INTEGER)");
+    db.exec("CREATE TABLE corpus_feeds (source TEXT, bridge_id TEXT, updated_ms INTEGER)");
+    db.exec("CREATE TABLE omega_feed_bridges (bridge_id TEXT, role TEXT, state TEXT, synced_ms INTEGER)");
+    db.exec("CREATE TABLE omega_feed_refusals (bridge_id TEXT, lane TEXT, code TEXT, first_ms INTEGER, last_ms INTEGER, count INTEGER)");
+    db.prepare("INSERT INTO corpus_sources VALUES (?, ?, ?)").run("mt5:feed-server:XAUUSD", now - 14 * H, now - M);
+    db.prepare("INSERT INTO corpus_feeds VALUES (?, ?, ?)").run("mt5:feed-server:XAUUSD", "oanda", now - M);
+    db.prepare("INSERT INTO omega_feed_bridges VALUES (?, ?, ?, ?)").run("oanda", "feed", JSON.stringify(state), now - M);
+    for (const r of refusals) db.prepare("INSERT INTO omega_feed_refusals VALUES (?, ?, ?, ?, ?, ?)").run("oanda", r.lane, r.code, r.first, r.last, r.count);
+    return e;
+  };
+  const first = (e) => feedBridgeIssues(e, now).then((x) => x.find((a) => a.kind === "feed_bridge_disconnected"));
+  // A gold broker_mismatch run after the last bar: named with its lane, run and count, and the hint says what to check.
+  const mism = await first(make({ state: { connected: true, terminal_error: null }, refusals: [
+    { lane: "gold", code: "broker_mismatch", first: now - 13 * H, last: now - M, count: 780 },
+    { lane: "macro", code: "broker_mismatch", first: now - 13 * H, last: now - M, count: 780 }
+  ] }));
+  assert.deepEqual(mism.detail.last_refusal, { lane: "gold", code: "broker_mismatch", since: "2026-12-01T01:50:00.000Z", last: "2026-12-01T14:49:00.000Z", count: 780 });
+  assert.match(mism.detail.hint, /server its terminal reports differs from the stored login's server\. Check the server name exactly as MT5 shows it/);
+  assert.doesNotMatch(mism.detail.hint, /never attempted/, "the terminal is connected");
+  // A terminal with no connection and no error never tried a login: said even without a refusal.
+  const never = await first(make());
+  assert.equal(never.detail.last_refusal, null);
+  assert.match(never.detail.hint, /never attempted a login\. Check the server name\./);
+  // A terminal error means it tried: no such hint. A refusal older than the last bar is not this outage's.
+  const tried = await first(make({ state: { connected: false, terminal_error: "authorization failed" }, refusals: [{ lane: "gold", code: "pair_mismatch", first: now - 20 * H, last: now - 15 * H, count: 3 }] }));
+  assert.equal(tried.detail.last_refusal, null, "refused before the last stored bar");
+  assert.equal("hint" in tried.detail, false);
+  // Another code is named as is.
+  assert.equal(feedDisconnectHint({ refusal: { code: "shifted_copy" }, connected: true }), "The feed's bars are refused (shifted_copy).");
+  assert.equal(feedDisconnectHint({ connected: null }), null);
+  // No refusals table yet (a Worker before FB3's first sync): the alert still opens.
+  const bare = make();
+  bare.DB.raw.exec("DROP TABLE omega_feed_refusals");
+  assert.equal((await first(bare)).detail.last_refusal, null);
+  for (const a of [mism, never, tried]) assert.doesNotMatch(a.subject + JSON.stringify(a.detail), /feed-server|authorization failed/, "no server name and no terminal error text");
 });

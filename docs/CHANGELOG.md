@@ -5,6 +5,12 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-02
+- fix(feed): FB3, the feed login guard and the visible ingest refusal (the orchestrator 2026-12-01, after the 00:32-17:08Z outage: logins v10 to v13 stored no bar and the Worker kept no record of why).
+  - `setFeedConnection` refuses `server_case_mismatch` when the server matches one the feed's terminal authorized on (its reported server while connected, or the server of this feed's newest gold source) except for letter case or white space. Refused, not rewritten: the login is sealed in the browser with that server inside. The stored login's own server is no reference, so a mistyped login can be corrected. The reply names no server.
+  - `feedSync` records each lane's last ingest refusal code (D1 `omega_feed_refusals`: code, first and last time, count; `FEED_REFUSAL_CODES` only, never a bar, a server or a login).
+  - `feed_bridge_disconnected`'s detail carries `last_refusal` (after the last stored bar) and a `hint` in words (`feedDisconnectHint`). The subject and Telegram text are unchanged.
+  - Nexus Feeds form (`ui/src/lib/feeds.ts`, the orchestrator's narrow go): `errorWords` explains `server_case_mismatch` ("…differs from the one the feed's terminal uses only in letter case or spaces. Type it exactly as MT5 shows it.").
+  - Ingest compares stay exact. No cron, EA or bridge change.
 - fix(deps): DEP1, root `package.json` overrides `ws` to `^8.23.0` (GHSA-37g9-w4hg-h9qr, ws memory-exhaustion DoS via unbounded automatic pong responses, ws >=8.0.0 <8.23.0; reached through wrangler → miniflare, dev tooling only, never deployed). The required `dependency-audit` check, red on main since 2026-12-01 23:04Z, reads 0 high and 0 critical again. Carried in #764 (the orchestrator 2026-12-02: the xauusd branch is busy with FB3).
 
 ## 2026-12-01

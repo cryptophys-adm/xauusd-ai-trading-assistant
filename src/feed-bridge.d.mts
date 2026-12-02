@@ -1,5 +1,7 @@
 export const FEED_ID_RE: RegExp;
 export const FEED_SEEN_MS: number;
+export const FEED_REFUSAL_CODES: ReadonlySet<string>;
+export function sameServerFolded(a: unknown, b: unknown): boolean;
 export function resetFeedSchemaForTests(): void;
 export function feedStateFrom(state: unknown, now?: number): Record<string, unknown> | null;
 export function feedSync(env: any, input?: Record<string, unknown>, options?: { now?: number }): Promise<Record<string, unknown>>;
