@@ -43,7 +43,7 @@ import { readMacroRoom } from "./macro-room.mjs";
 import { readCorrelations } from "./correlations.mjs";
 import { us10yFresh } from "./us10y-daily.mjs";
 import { loadRegimeMap, regimeAtClose } from "./market-regime.mjs";
-import { eventRisk, cachedCalendar } from "./econ-calendar.mjs";
+import { eventRisk, gateCalendar } from "./econ-calendar.mjs";
 import { calendarOutlook, surpriseStrength, surprisePull } from "./calendar-agent.mjs";
 import { calendarIntel } from "./econ-releases.mjs";
 import { hudLevels } from "./hud-levels.mjs";
@@ -1090,7 +1090,8 @@ export async function loadDecisionInputs(env, { now = Date.now() } = {}) {
   const correlations = await safe(() => readCorrelations(env, { now }));
   const regime = await safe(async () => regimeAtClose(await loadRegimeMap(env, "60"), now));
   // The Calendar Agent with the released values, surprises and learned horizons (owner 2026-11-10).
-  const calendar = await safe(async () => calendarOutlook((await cachedCalendar(env))?.events || [], now, { intel: await calendarIntel(env, { now }) }));
+  // The gate's calendar: the MQL5 fallback while the ForexFactory copy does not cover the week (owner 2026-12-02).
+  const calendar = await safe(async () => calendarOutlook((await gateCalendar(env, { now })).events, now, { intel: await calendarIntel(env, { now }) }));
   const analytics = await safe(async () => collectNexusAnalytics(env, { now, days: 30 }));
   return { inputs, strategy, macro, global, correlations, regime, calendar, analytics };
 }

@@ -25,7 +25,8 @@ import { auditNotifyIssue } from "./change-notify.mjs";
 import { goldCheckOf, goldSymbolText } from "./gold-symbol.mjs";
 import { goldPausedMsBetween } from "./market-hours.mjs";
 import { readFallbackCause, fallbackSourceLabel, fallbackLastBar } from "./feed.mjs";
-import { gatedEvents, cachedCalendar, calendarBackoff, calendarCoversWeek } from "./econ-calendar.mjs";
+import { gatedEvents, cachedCalendar, calendarBackoff, calendarCoversWeek, gateCalendar } from "./econ-calendar.mjs";
+import { readMt5CalendarStatus } from "./corpus-oracle.mjs";
 import { knownGap, officialFor } from "./official-releases.mjs";
 import { titlesAgree } from "./econ-releases.mjs";
 import { US10Y_DAILY_KEY, US10Y_TOLERANCE_PP, us10yFresh } from "./us10y-daily.mjs";
@@ -318,12 +319,20 @@ export async function calendarIssues(env, now = Date.now()) {
   const last = Number.isFinite(fetched) ? whenUtc(fetched, now) : null;
   const detail = { last_success: Number.isFinite(fetched) ? iso(fetched) : null, failures: Number(b?.failures) > 0 ? Number(b.failures) : 0, last_error: typeof b?.last_error === "string" ? b.last_error.replace(/[^\w.-]/g, "").slice(0, 24) : null, next_try: typeof b?.until === "string" ? b.until : null };
   if (!calendarCoversWeek(cal, now)) {
+    // The MQL5 fallback (owner 2026-12-02): the gate reads the broker's calendar meanwhile, when it has events.
+    let gate = null;
+    try { gate = await gateCalendar(env, { now }); } catch { gate = null; }
+    const gateSource = gate?.source ?? null;
+    const mt5 = gateSource === "mt5";
+    // MQL5 reaches two days past its last payload, never the whole week: the alert stays open and says how far it covers.
+    const coveredUntil = mt5 && Number.isFinite(Number(gate?.mt5?.covered_until_ms)) ? Number(gate.mt5.covered_until_ms) : null;
+    const readers = mt5 ? `The event-risk gate and the council read the broker's MQL5 calendar meanwhile (importance 3 as High), which covers only through ${coveredUntil !== null ? iso(coveredUntil).slice(0, 16).replace("T", " ") + " UTC" : "two days ahead"}; beyond that no source covers this week. The Calendar Agent's other readers, the macro room and the official release checks` : "The event-risk gate, the Calendar Agent, the macro room and the official release checks";
     return [{
       key: "calendar_stale", kind: "calendar_stale",
       subject: cal
-        ? `Economic calendar stale: the ForexFactory weekly export holds no event of this week (last fetched ${last ?? "at an unknown time"}). The event-risk gate, the Calendar Agent, the macro room and the official release checks read last week's events.`
-        : "Economic calendar missing: no copy of the ForexFactory weekly export is stored. The event-risk gate, the Calendar Agent, the macro room and the official release checks see no event.",
-      detail: { ...detail, covers_week: false }
+        ? `Economic calendar stale: the ForexFactory weekly export holds no event of this week (last fetched ${last ?? "at an unknown time"}). ${readers} read last week's events.`
+        : `Economic calendar missing: no copy of the ForexFactory weekly export is stored. ${readers} see no event.`,
+      detail: { ...detail, covers_week: false, gate_source: gateSource, mt5_covered_until: coveredUntil !== null ? iso(coveredUntil) : null }
     }];
   }
   const tradingAge = Number.isFinite(fetched) ? Math.max(0, now - fetched - goldPausedMsBetween(fetched, now)) : Infinity;
@@ -335,6 +344,35 @@ export async function calendarIssues(env, now = Date.now()) {
     }];
   }
   return [];
+}
+
+/**
+ * mt5_calendar_stale (late; the orchestrator 2026-12-02, after the MQL5 calendar stopped arriving at 2026-12-01 15:03Z
+ * unseen): while gold trades, the broker terminal's MQL5 calendar (the released values since TV-exit #5, and the event
+ * gate's fallback) has not been taken for more than MT5_CALENDAR_STALE_MS (30 minutes) of gold's trading time, read off
+ * the ingest status row only (D1 mt5_calendar_status). The subject says whether the bridge still sends it and it is
+ * refused (the refusal code), or nothing arrives. Codes and times only. Quiet before the first payload since the row exists.
+ */
+export const MT5_CALENDAR_STALE_MS = 30 * 60_000;
+export async function mt5CalendarIssue(env, now = Date.now()) {
+  if (!feedExpected(now) || !env?.DB) return null;
+  const st = await readMt5CalendarStatus(env);
+  if (!st) return null;
+  const msOf = (v) => (v != null && Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null);
+  const lastOk = msOf(st.last_ok_ms);
+  const lastPayload = msOf(st.last_payload_ms);
+  const since = lastOk ?? lastPayload;
+  if (since === null) return null;
+  const age = Math.max(0, now - since - goldPausedMsBetween(since, now));
+  if (lastOk !== null && age <= MT5_CALENDAR_STALE_MS) return null;
+  if (lastOk === null && !(st.last_error && age > MT5_CALENDAR_STALE_MS)) return null;
+  const refused = st.last_error && lastPayload !== null && (lastOk === null || lastPayload > lastOk);
+  const code = refused ? String(st.last_error).replace(/[^a-z_]/g, "").slice(0, 32) : null;
+  return {
+    key: "mt5_calendar_stale", kind: "mt5_calendar_stale",
+    subject: `MQL5 calendar stale: the broker terminal's economic calendar was last taken ${lastOk !== null ? whenUtc(lastOk, now) : "never"}${refused ? `; the bridge still sends it and it is refused (${code})` : "; nothing has arrived from the bridge since"}. The released values from MQL5 and the event gate's calendar fallback wait for it.`,
+    detail: { last_ok: lastOk !== null ? iso(lastOk) : null, last_payload: lastPayload !== null ? iso(lastPayload) : null, refusal: code, events: st.last_events ?? null }
+  };
 }
 
 /**
@@ -666,8 +704,10 @@ export async function detectHealthIssues(env, now = Date.now()) {
   try { out.push(...await us10yIssues(env, now)); } catch { /* never fatal */ }
   // 10e. FB2 (f): the ForexFactory calendar's copy last week's (fault), or its refresh failing for over 12 hours (late).
   try { out.push(...await calendarIssues(env, now)); } catch { /* never fatal */ }
+  // The MQL5 calendar stopped arriving (the released values and the gate's fallback read it).
+  try { const issue = await mt5CalendarIssue(env, now); if (issue) out.push(issue); } catch { /* never fatal */ }
   try {
-    out.push(...await calendarValueIssues(env, await gatedEvents(env, { now }), now));
+    out.push(...await calendarValueIssues(env, await gatedEvents(env, { now, fallback: false }), now));
     out.push(...await calendarMismatchIssues(env, now));
   } catch { /* never fatal */ }
 

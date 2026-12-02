@@ -3598,7 +3598,7 @@ export default {
           // TV-exit #13 (src/us10y-daily.mjs): the 10-year yield's FRED and Treasury prints, only while one is due.
           try { logUs10y(await runUs10yStep(env, { now: event.scheduledTime || Date.now() })); } catch (e) { console.error("us10y_daily_failed", e instanceof Error ? e.message : String(e)); }
           // The released values, surprises and gold's reactions (src/econ-releases.mjs, owner 2026-11-10).
-          const releases = await refreshEconReleases(env, { gatedEvents: await gatedEvents(env), readMt5: readMt5Calendar });
+          const releases = await refreshEconReleases(env, { gatedEvents: await gatedEvents(env, { fallback: false }), readMt5: readMt5Calendar });
           // FB2 (e): the official first prints' outcome too (checked, waiting with its reason, failed); "off" stays quiet.
           const official = releases.official;
           const officialNews = Boolean(official && (Number(official.checked) || Number(official.waiting) || !["ok", "off"].includes(String(official.status))));
