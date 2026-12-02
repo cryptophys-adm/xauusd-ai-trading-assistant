@@ -5,6 +5,11 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-02
+- ci(preview): one concurrency group per pull request and an in-job preview slot on the shared queue's consumer (CI-only, no Worker change).
+  - `deploy-preview-worker.yml`: `evidence-fusion-preview-${{ github.event.pull_request.number || github.ref }}` with `cancel-in-progress: true` (a push cancels only its own PR's older run); `permissions: actions: read` for the holder's run state.
+  - The deploy step takes the slot: waits while another live run's Worker consumes `xauusd-webhook-events-preview` (logging the holder's run id and state; 45 minutes at most), detaches only holders whose run is completed or gone (an API error is never stale), treats 11004 as "taken, wait", and purges only after its own attach; the cleanup touches only its own consumer and Worker. Job names and `on: pull_request` unchanged (the required `preview-e2e` check and protection-guard hold).
+  - `validate-nexus-dashboard.yml`: the path filter takes every Nexus fixture folder (`test/fixtures/nexus-*/**`) instead of four.
+  - Tests PS-1..7 (`test/preview-slot.test.mjs`): YAML pins and a simulation of the slot step with local `npx`/`gh`/`sleep` shims.
 - feat(omega): minimum entry RRR, net of costs, behind the owner's setting `min_entry_rrr` (off by default) (RRR-1, owner 2026-12-02).
   - `netEntryRrr` and `minEntryRrrBlock` (src/omega-engine.mjs): a new entry (market, limit, re-entry; every mode and agent) opens only when (reward − costs) / (risk + costs) is above the setting, with the SL-D3 round-trip costs. Otherwise the note `rrr_below_min` (price-free detail). Off (null) is byte for byte today's plan; v4 replays the same gate.
   - `min_entry_rrr` is an Omega setting (null or 1..10) and an `ERA_SWITCHES` entry. Nexus: the settings field, the Broker engine row and the why text.
