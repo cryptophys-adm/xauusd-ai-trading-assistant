@@ -5,6 +5,11 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-02
+- feat(nexus): the AMD panel shows its real inputs and the 1.5R shadow variant (#755, the Nexus part; the orchestrator 2026-12-02). UI only.
+  - The heading's static "bars: feed 15m · corrob: Lens B non-pricing" chip is replaced by `/api/amd` `inputs`: `htf_bias` in the page's direction words (▲ BULLISH green, ▼ BEARISH red, · NEUTRAL amber) and each `corroboration` key ("Lens B sweep", "GMI absorption"; any other key by its raw name), with one ⓘ (record and shadow only; the HTF bias stays out of any decision-bearing score).
+  - Both shapes, key by key: a boolean (today) reads on (ok cyan) or off (off grey); a signed number (CTA's AMD3, #762, waiting on the owner) reads ▲ BULLISH, ▼ BEARISH or none; anything else "—". VAL1's `AMD_HTF_INPUTS_PASSED` gate is kept.
+  - The Shadow strategy panel lists `variants.amd_distribution_15r` (#751) after the recent setups: "shadow · draw ≥ 1.5R" (violet, with an ⓘ), its long and short plans in the base agent's own plan card, and its own record. No setup yet reads "No setups yet"; an answer without the variant keeps the heading with "Not in this answer." The panel carries the page's scale label ("feed scale").
+  - Tests: test/nexus-amd-inputs.test.mjs (seed test/support/nexus-amd-inputs-seed.mjs over the real readAmdView); VAL1-5, HC9 and VAL1B-5 updated; render-check views `AMD_INPUTS_VIEWS`.
 - fix(feed): FB3, the feed login guard and the visible ingest refusal (the orchestrator 2026-12-01, after the 00:32-17:08Z outage: logins v10 to v13 stored no bar and the Worker kept no record of why).
   - `setFeedConnection` refuses `server_case_mismatch` when the server matches one the feed's terminal authorized on (its reported server while connected, or the server of this feed's newest gold source) except for letter case or white space. Refused, not rewritten: the login is sealed in the browser with that server inside. The stored login's own server is no reference, so a mistyped login can be corrected. The reply names no server.
   - `feedSync` records each lane's last ingest refusal code (D1 `omega_feed_refusals`: code, first and last time, count; `FEED_REFUSAL_CODES` only, never a bar, a server or a login).

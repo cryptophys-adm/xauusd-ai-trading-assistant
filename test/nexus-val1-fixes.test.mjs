@@ -192,7 +192,8 @@ test("VAL1-5 the AMD panel's HTF & corroboration pillar: a reading since #745 pa
   clean(h);
   assert.ok(!h.includes("not computed yet"), "a reading, not the gate's words");
   assert.ok(!h.includes('data-pillar="htf_corroboration"'));
-  assert.ok(text(h).includes("bars: feed 15m · corrob: Lens B non-pricing"));
+  // #755: the heading's static "bars · corrob" chip gave way to the real inputs (test/nexus-amd-inputs.test.mjs).
+  assert.ok(h.includes('data-amd-inputs=""') && !h.includes("Lens B non-pricing"));
   assert.equal((h.match(/class="mono text-slate-300">0\.\d\d</g) ?? []).length, 5, "five pillar readings");
 });
 

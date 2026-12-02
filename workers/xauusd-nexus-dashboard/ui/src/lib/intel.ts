@@ -89,6 +89,57 @@ export const AMD_HTF_NOT_COMPUTED_HINT = "Not computed yet: the higher-timeframe
 /** Pure: whether a pillar of /api/amd is a reading (the HTF & corroboration pillar only once its inputs are passed). */
 export const amdPillarComputed = (key: string, passed: boolean = AMD_HTF_INPUTS_PASSED): boolean => key !== AMD_HTF_PILLAR || passed;
 
+/**
+ * Issue 755: /api/amd's `inputs` (src/amd-view.mjs, from src/amd-inputs.mjs amdInputsOf, one rule with the decision engine).
+ * `htf_bias` is "BULLISH", "BEARISH" or "NEUTRAL" (the strategy's direction); anything else reads "—". The words and
+ * tones are the page's direction words: bullish green ▲, bearish red ▼, neutral amber.
+ */
+export type InputTone = "bull" | "bear" | "neutral" | "ok" | "off" | "plain";
+export const HTF_BIAS_WORDS: Record<string, { label: string; tone: InputTone }> = {
+  BULLISH: { label: "▲ BULLISH", tone: "bull" },
+  BEARISH: { label: "▼ BEARISH", tone: "bear" },
+  NEUTRAL: { label: "· NEUTRAL", tone: "neutral" }
+};
+export const htfBiasOf = (x: unknown): { label: string; tone: InputTone } => {
+  const s = str(x);
+  return s && Object.prototype.hasOwnProperty.call(HTF_BIAS_WORDS, s) ? HTF_BIAS_WORDS[s] : { label: "—", tone: "plain" };
+};
+/** The corroboration keys amdInputsOf writes, in its order, with their plain labels; any other key shows its raw name. */
+export const CORROBORATION_LABELS: Record<string, string> = { lens_b_sweep: "Lens B sweep", gmi_absorption: "GMI absorption" };
+/**
+ * One corroboration value, both shapes: a boolean as amdInputsOf writes it today (true "on", ok cyan; false "off", off
+ * grey), or a signed number as CTA's AMD3 (issue 762) would (> 0 bullish ▲, < 0 bearish ▼, 0 none in off grey). Anything else
+ * (null, missing, a string, an object) reads "—".
+ */
+export function corroborationValue(v: unknown): { word: string; tone: InputTone } {
+  if (v === true) return { word: "on", tone: "ok" };
+  if (v === false) return { word: "off", tone: "off" };
+  if (num(v)) return v > 0 ? { word: "▲ BULLISH", tone: "bull" } : v < 0 ? { word: "▼ BEARISH", tone: "bear" } : { word: "none", tone: "off" };
+  return { word: "—", tone: "plain" };
+}
+/** Each corroboration key, the known ones first in their order, then the others by name; [] when there is none. */
+export function corroborationOf(c: unknown): Array<{ key: string; label: string | null; word: string; tone: InputTone }> {
+  const o = obj(c);
+  if (!o) return [];
+  const known = Object.keys(CORROBORATION_LABELS);
+  const keys = Object.keys(o).sort((a, b) => {
+    const ia = known.indexOf(a), ib = known.indexOf(b);
+    return (ia < 0 ? known.length : ia) - (ib < 0 ? known.length : ib) || a.localeCompare(b);
+  });
+  return keys.map((key) => ({ key, label: CORROBORATION_LABELS[key] ?? null, ...corroborationValue(o[key]) }));
+}
+/** The ⓘ of the inputs: what corroboration means, and that it is record and shadow only (owner AMD-D2). */
+export const AMD_INPUTS_HINT = "The AMD analyzer's inputs beside the bars. HTF bias: the strategy's direction. Corroboration: a fresh reclaimed sweep in lens B's state, and absorption, a squeeze or a wall in the latest 15m footprint. They feed only the HTF & corroboration pillar of the AMD reading, which is recorded for the shadow AMD agents: record and shadow only, and the HTF bias stays out of any decision-bearing score.";
+
+/**
+ * Issue 755: the shadow variant listed next to amd_distribution in /api/amd's `variants` (src/amd-view.mjs
+ * AMD_VARIANT_AGENTS, owner 2026-12-01): `{ plans: { long, short }, record: { setups, mean_r, fill_rate, target_rate } }`.
+ */
+export const AMD_VARIANT_15R = "amd_distribution_15r";
+export const AMD_VARIANT_HINT = "The same plan as amd_distribution, taken only when its draw target is at least 1.5R from the entry. Recorded, never traded.";
+/** The variant's block, or null when the answer has no `variants` or no amd_distribution_15r key. */
+export const amdVariantOf = (d: unknown, id: string = AMD_VARIANT_15R): Record<string, any> | null => obj(obj(obj(d)?.variants)?.[id]);
+
 /** The allow-list's paths. */
 export const allowedPaths = (reads: Record<string, { path: string }>): string[] => Object.values(reads).map((r) => r.path);
 

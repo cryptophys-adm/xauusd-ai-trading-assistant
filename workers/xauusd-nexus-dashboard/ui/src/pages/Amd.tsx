@@ -10,7 +10,7 @@ import { usePoll, type Poll } from "../lib/usePoll";
 import { PLAN_TICK_MS, localNow, markKey, planMark } from "../lib/pollState";
 import { T, type Tone } from "../lib/tokens";
 import { gmt7ClockOf } from "../lib/entryZone";
-import { AMD_HTF_INPUTS_PASSED, AMD_HTF_NOT_COMPUTED_HINT, AMD_READS, amdPillarComputed, arr, intelGet, num, obj, price, priceRange, str, utcTime, words } from "../lib/intel";
+import { AMD_HTF_INPUTS_PASSED, AMD_HTF_NOT_COMPUTED_HINT, AMD_INPUTS_HINT, AMD_READS, AMD_VARIANT_15R, AMD_VARIANT_HINT, amdPillarComputed, amdVariantOf, arr, corroborationOf, htfBiasOf, intelGet, num, obj, price, priceRange, str, utcTime, words } from "../lib/intel";
 
 export const SCHEMA = "cryptophys.amd-view.v1";
 
@@ -93,8 +93,40 @@ function headingChips(d: any, agents: any) {
         AMD_MODE · {mode}
       </Badge>
       <Badge tone="plain">{scalePrice} scale · {scaleSym}</Badge>
-      <Badge tone="plain">{AMD_HTF_INPUTS_PASSED ? "bars: feed 15m · corrob: Lens B non-pricing" : "bars: feed 15m · HTF & corrob: not computed yet"}</Badge>
+      <AmdInputs inputs={d?.inputs} />
     </>
+  );
+}
+
+/**
+ * #755: /api/amd's real `inputs` in the heading, in place of the static "bars · corrob" chip: the HTF bias in the page's
+ * direction words, and each corroboration key in either shape (a boolean today, a signed number after CTA's AMD3, #762),
+ * with one ⓘ. While VAL1's gate is off (lib/intel.ts AMD_HTF_INPUTS_PASSED) the inputs are no reading: one off chip.
+ */
+export function AmdInputs({ inputs, passed = AMD_HTF_INPUTS_PASSED }: { inputs: unknown; passed?: boolean }) {
+  if (!passed) {
+    return (
+      <span data-amd-inputs="not-computed" className="inline-flex items-center gap-1.5">
+        <Badge tone="off">HTF &amp; corroboration: not computed yet</Badge>
+        <Hint text={AMD_HTF_NOT_COMPUTED_HINT} />
+      </span>
+    );
+  }
+  const i = obj(inputs);
+  const bias = htfBiasOf(i?.htf_bias);
+  const corrob = corroborationOf(i?.corroboration);
+  return (
+    <span data-amd-inputs="" className="inline-flex flex-wrap items-center gap-1.5">
+      <span data-input="htf_bias"><Badge tone={bias.tone}>HTF bias {bias.label}</Badge></span>
+      {corrob.length === 0 ? (
+        <span data-input="corroboration"><Badge tone="plain">Corroboration —</Badge></span>
+      ) : corrob.map((c) => (
+        <span key={c.key} data-input={c.key}>
+          <Badge tone={c.tone}>{c.label ?? <span className="mono">{c.key}</span>} · {c.word}</Badge>
+        </span>
+      ))}
+      <Hint text={AMD_INPUTS_HINT} />
+    </span>
   );
 }
 
@@ -272,15 +304,10 @@ function ChartPanel({ d, candles, mark, poll }: { d: any; candles: any; mark: Ma
   );
 }
 
-function ShadowPlanPanel({ d, poll }: { d: any; poll?: Poll }) {
-  const longP = obj(d?.plans?.long);
-  const shortP = obj(d?.plans?.short);
-  const rec = obj(d?.record);
-  const setups = arr(d?.recent);
-  const decClose = Date.parse(String(d?.decision?.bar_close ?? ""));
-
-  const renderPlan = (side: string, p: any) => (
-    <div key={side} className="flex flex-col gap-2 rounded-lg border border-white/8 bg-white/[0.02] p-3">
+/** One side's shadow plan (the base agent's and the variant's alike): its levels with the page's one price format. */
+function PlanCard({ side, p, none }: { side: string; p: any; none: string }) {
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border border-white/8 bg-white/[0.02] p-3">
       <div className="flex items-center justify-between">
         <span className="text-[12px] font-semibold text-fg">{side} shadow plan</span>
         {p ? <Badge tone="shadow">{str(p.entry_type) ?? "shadow"}</Badge> : <Badge tone="plain">none</Badge>}
@@ -293,22 +320,75 @@ function ShadowPlanPanel({ d, poll }: { d: any; poll?: Poll }) {
           <Kv k="RRR (TP1)">{num(p.rrr) ? `${p.rrr.toFixed(2)}R` : "—"}</Kv>
         </div>
       ) : (
-        <Muted>No qualifying distribution plan on this side.</Muted>
+        <Muted>{none}</Muted>
       )}
     </div>
   );
+}
+
+/**
+ * #755: the shadow variant amd_distribution_15r next to the base agent (/api/amd `variants.amd_distribution_15r`): its
+ * plans on the latest decision and its own record. No setup yet reads "No setups yet" (not 0% rates); an answer with no
+ * variant (an older server) keeps the block's heading with a quiet "Not in this answer", as the panel's absent plans do.
+ */
+export function VariantBlock({ d }: { d: any }) {
+  const v = amdVariantOf(d);
+  const rec = obj(v?.record);
+  const setups = num(rec?.setups) ? rec.setups : 0;
+  return (
+    <div data-variant={AMD_VARIANT_15R} className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="mono text-[12px] font-semibold text-fg">{AMD_VARIANT_15R}</span>
+        <Badge tone="shadow">shadow · draw ≥ 1.5R</Badge>
+        <Hint text={AMD_VARIANT_HINT} />
+      </div>
+      {!v ? (
+        <Muted>Not in this answer.</Muted>
+      ) : (
+        <>
+          <PlanCard side="Long" p={obj(v.plans?.long)} none="No plan on this side: no distribution plan, or its draw target is under 1.5R." />
+          <PlanCard side="Short" p={obj(v.plans?.short)} none="No plan on this side: no distribution plan, or its draw target is under 1.5R." />
+          {setups > 0 ? (
+            <div className="grid grid-cols-4 gap-2 rounded-lg border border-white/8 bg-white/[0.02] p-3">
+              <Kv k="Setups">{String(setups)}</Kv>
+              <Kv k="Mean R">{fmtR(rec?.mean_r)}</Kv>
+              <Kv k="Fill rate">{fmtPct(rec?.fill_rate)}</Kv>
+              <Kv k="Target rate">{fmtPct(rec?.target_rate)}</Kv>
+            </div>
+          ) : (
+            <div className="rounded-lg border border-white/8 bg-white/[0.02] p-3 text-[12px]"><Muted>No setups yet</Muted></div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function ShadowPlanPanel({ d, poll }: { d: any; poll?: Poll }) {
+  const longP = obj(d?.plans?.long);
+  const shortP = obj(d?.plans?.short);
+  const rec = obj(d?.record);
+  const setups = arr(d?.recent);
+  const decClose = Date.parse(String(d?.decision?.bar_close ?? ""));
+  const none = "No qualifying distribution plan on this side.";
 
   return (
     <Panel
       title="Shadow strategy (amd_distribution)"
       icon={icon(Scale)}
       poll={poll}
-      right={Number.isFinite(decClose) ? <Badge tone="plain">decision {fmtClock(decClose)}</Badge> : null}
+      right={
+        <div className="flex flex-wrap items-center gap-2">
+          {/* #755: the plans' levels (the base agent's and the variant's) carry the page's scale label. */}
+          <Badge tone="plain">{str(d?.scale?.prices) ?? "feed"} scale</Badge>
+          {Number.isFinite(decClose) ? <Badge tone="plain">decision {fmtClock(decClose)}</Badge> : null}
+        </div>
+      }
     >
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="flex flex-col gap-3">
-          {renderPlan("Long", longP)}
-          {renderPlan("Short", shortP)}
+          <PlanCard side="Long" p={longP} none={none} />
+          <PlanCard side="Short" p={shortP} none={none} />
           <div className="grid grid-cols-4 gap-2 rounded-lg border border-white/8 bg-white/[0.02] p-3">
             <Kv k="Setups">{num(rec?.setups) ? String(rec.setups) : "0"}</Kv>
             <Kv k="Mean R">{fmtR(rec?.mean_r)}</Kv>
@@ -317,34 +397,37 @@ function ShadowPlanPanel({ d, poll }: { d: any; poll?: Poll }) {
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <div className="mb-2 text-[12px] font-semibold text-fg">Recent shadow setups</div>
-          {setups.length === 0 ? (
-            <Empty when="Resolved shadow plans from plan_setups appear here.">No shadow AMD setups yet</Empty>
-          ) : (
-            <table className="w-full border-collapse text-left">
-              <thead>
-                <tr className="border-b border-white/10 text-[11px] text-muted">
-                  <th className="px-2 py-1.5">Side</th>
-                  <th className="px-2 py-1.5">Entry</th>
-                  <th className="px-2 py-1.5">Status</th>
-                  <th className="px-2 py-1.5">Exit</th>
-                  <th className="px-2 py-1.5 text-right">R</th>
-                </tr>
-              </thead>
-              <tbody>
-                {setups.map((row: any, i: number) => (
-                  <tr key={i} className="border-b border-white/5 text-[12px] text-slate-300">
-                    <td className="px-2 py-1.5">{str(row?.side) ?? "—"}</td>
-                    <td className="px-2 py-1.5">{words(str(row?.entry_type) ?? "—")}</td>
-                    <td className="px-2 py-1.5">{str(row?.status) ?? "—"}</td>
-                    <td className="px-2 py-1.5">{words(str(row?.exit) ?? "—")}</td>
-                    <td className="mono px-2 py-1.5 text-right">{fmtR(row?.r)}</td>
+        <div className="flex min-w-0 flex-col gap-4">
+          <div className="overflow-x-auto">
+            <div className="mb-2 text-[12px] font-semibold text-fg">Recent shadow setups</div>
+            {setups.length === 0 ? (
+              <Empty when="Resolved shadow plans from plan_setups appear here.">No shadow AMD setups yet</Empty>
+            ) : (
+              <table className="w-full border-collapse text-left">
+                <thead>
+                  <tr className="border-b border-white/10 text-[11px] text-muted">
+                    <th className="px-2 py-1.5">Side</th>
+                    <th className="px-2 py-1.5">Entry</th>
+                    <th className="px-2 py-1.5">Status</th>
+                    <th className="px-2 py-1.5">Exit</th>
+                    <th className="px-2 py-1.5 text-right">R</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
+                </thead>
+                <tbody>
+                  {setups.map((row: any, i: number) => (
+                    <tr key={i} className="border-b border-white/5 text-[12px] text-slate-300">
+                      <td className="px-2 py-1.5">{str(row?.side) ?? "—"}</td>
+                      <td className="px-2 py-1.5">{words(str(row?.entry_type) ?? "—")}</td>
+                      <td className="px-2 py-1.5">{str(row?.status) ?? "—"}</td>
+                      <td className="px-2 py-1.5">{words(str(row?.exit) ?? "—")}</td>
+                      <td className="mono px-2 py-1.5 text-right">{fmtR(row?.r)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+          <VariantBlock d={d} />
         </div>
       </div>
     </Panel>

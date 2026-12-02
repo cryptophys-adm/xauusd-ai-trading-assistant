@@ -72,6 +72,10 @@ import orbMismatch from "../../../../test/fixtures/nexus-intel/orb-mismatch.json
 import { OrbUnread, OrbView } from "../src/pages/Orb";
 import amdFixture from "../../../../test/fixtures/nexus-intel/amd.json";
 import { AmdUnread, AmdView } from "../src/pages/Amd";
+import amdBooleans from "../../../../test/fixtures/nexus-amd-inputs/amd-booleans.json";
+import amdZero from "../../../../test/fixtures/nexus-amd-inputs/amd-zero.json";
+import amdOhlcv from "../../../../test/fixtures/nexus-amd-inputs/ohlcv-m15.json";
+import amdOhlcvZero from "../../../../test/fixtures/nexus-amd-inputs/ohlcv-m15-zero.json";
 import pmOn from "../../../../test/fixtures/nexus-pm-lines/lines-on.json";
 import pmOff from "../../../../test/fixtures/nexus-pm-lines/lines-off.json";
 import pmHandOff from "../../../../test/fixtures/nexus-pm-lines/lines-hand-off.json";
@@ -150,7 +154,7 @@ import val1CorrTv from "../../../../test/fixtures/nexus-val1/correlations-tradin
 import { FeedFallbackView } from "../src/components/FeedFallbackCard";
 import { MT5_EXECUTOR_HINT, MT5_EXECUTOR_WHY, MT5_PRIMARY_HINT } from "../src/lib/feedMode";
 import { PLATFORM_REFS_HINT } from "../src/lib/councilArchive";
-import { AMD_HTF_NOT_COMPUTED_HINT } from "../src/lib/intel";
+import { AMD_HTF_NOT_COMPUTED_HINT, AMD_INPUTS_HINT, AMD_VARIANT_HINT } from "../src/lib/intel";
 import { CalendarView, MT5_ACTUAL_HINT, NO_VALUE_HINT } from "../src/pages/Calendar";
 import { PriorityQueueView } from "../src/components/PriorityQueue";
 import GlobalDecision from "../src/components/GlobalDecision";
@@ -854,8 +858,9 @@ export const VAL1_VIEWS: Entry[] = [
   { name: "Val1ArchiveRefs", View: cf2Active(), fixture: cf2ArchiveActive,
     shows: ['data-refs="platform"', "assignee xauusd-worker · expires 4 Dec 07:42 UTC · 14:42 GMT+7", esc(PLATFORM_REFS_HINT), "in_progress"], hides: ["example.com"] },
   { name: "Val1ArchiveRefsMasked", View: cf2Active(), fixture: VAL1_EMAIL, shows: ["assignee owner · expires 4 Dec 07:42 UTC · 14:42 GMT+7"], hides: ["example.com", "dev.lead"] },
+  // #755: the heading's static "bars: feed 15m · corrob: Lens B non-pricing" chip is gone; the real inputs show instead.
   { name: "Val1AmdHtfComputed", View: amdView(), fixture: amdFixture,
-    shows: ["HTF &amp; Corrob", "bars: feed 15m · corrob: Lens B non-pricing"], hides: ["not computed yet", 'data-pillar="htf_corroboration"'] }
+    shows: ["HTF &amp; Corrob", 'data-amd-inputs=""'], hides: ["not computed yet", 'data-pillar="htf_corroboration"', "Lens B non-pricing", 'data-amd-inputs="not-computed"'] }
 ];
 
 /**
@@ -875,6 +880,37 @@ export const VAL1B_VIEWS: Entry[] = [
   { name: "Val1bDecisionGlobalNull", View: ({ d }) => <MarketContext.Provider value={val1bMarket(d) as any}><GlobalDecision /></MarketContext.Provider>, fixture: VAL1B_GLOBAL_NULL },
   { name: "Val1bQueueSeverity", View: ({ d }) => <PriorityQueueView data={d} />, fixture: VAL1B_ALERTS,
     shows: ['data-kind="feed_bridge_disconnected" data-tone="fault"', 'data-kind="market_data_stale" data-tone="fault"', 'data-kind="calendar_value_missing" data-tone="late"'] }
+];
+
+/**
+ * #755 (the Nexus part): the AMD panel's real inputs (/api/amd `inputs`) in the heading, and the 1.5R shadow variant
+ * (`variants.amd_distribution_15r`) next to the base agent. Fixtures: test/support/nexus-amd-inputs-seed.mjs over the real
+ * readAmdView (booleans: both agents plan, the variant has 5 setups; zero: the draw target under 1.5R, the variant has no
+ * plan and no setup). The signed shape is CTA's AMD3 (#762), not served yet: derived from the booleans fixture.
+ */
+const amdInputsView = (candles: unknown) => ({ d }: { d: any }) => <AmdView d={d} agents={orbAgents} candles={candles} />;
+const escAttr = (t: string) => t.replace(/&/g, "&amp;").replace(/'/g, "&#x27;");
+/** The AMD3 (#762) shape: the corroboration as signed numbers (+1 / −1 / 0), here 0 and a negative. */
+export const AMD3_SIGNED = merged(amdBooleans, { inputs: { corroboration: { lens_b_sweep: 0, gmi_absorption: -1 } } });
+/** An answer with no `variants` (a server before #751). */
+export const AMD_NO_VARIANT = (() => { const { variants: _v, ...rest } = amdBooleans as any; return rest; })();
+const OLD_CHIP = ["bars: feed 15m", "Lens B non-pricing"];
+export const AMD_INPUTS_VIEWS: Entry[] = [
+  { name: "AmdInputsBooleans", View: amdInputsView(amdOhlcv), fixture: amdBooleans,
+    shows: ['data-input="htf_bias"><span class="chip border-bull-fill/30 bg-bull-fill/10 text-bull">HTF bias ▲ BULLISH</span>', 'text-ok">Lens B sweep · on</span>', 'text-off">GMI absorption · off</span>', escAttr(AMD_INPUTS_HINT)],
+    hides: [...OLD_CHIP, "· ▲ BULLISH</span>", "· none</span>", "Corroboration —"] },
+  { name: "AmdInputsSigned", View: amdInputsView(amdOhlcv), fixture: AMD3_SIGNED,
+    shows: ['text-off">Lens B sweep · none</span>', 'text-bear">GMI absorption · ▼ BEARISH</span>', escAttr(AMD_INPUTS_HINT)],
+    hides: [...OLD_CHIP, "Lens B sweep · on", "GMI absorption · off", "· —</span>"] },
+  { name: "AmdInputsVariantHealthy", View: amdInputsView(amdOhlcv), fixture: amdBooleans,
+    shows: ['data-variant="amd_distribution_15r"', ">amd_distribution_15r</span>", 'text-ghost">shadow · draw ≥ 1.5R</span>', escAttr(AMD_VARIANT_HINT), "4,049.85", "4,044.70", "4,058.00 / 4,065.30", "1.58R", ">5</span>", "+0.92R", ">80%<", ">75%<", ">feed scale</span>"],
+    hides: ["No setups yet", "Not in this answer"] },
+  { name: "AmdInputsVariantZeroSetups", View: amdInputsView(amdOhlcvZero), fixture: amdZero,
+    shows: ['data-variant="amd_distribution_15r"', "No setups yet", "No plan on this side: no distribution plan, or its draw target is under 1.5R.", 'text-neutral">HTF bias · NEUTRAL</span>', 'text-off">Lens B sweep · off</span>', 'text-ok">GMI absorption · on</span>'],
+    hides: [...OLD_CHIP, ">0%<", "Not in this answer"] },
+  { name: "AmdInputsNoVariant", View: amdInputsView(amdOhlcv), fixture: AMD_NO_VARIANT,
+    shows: ['data-variant="amd_distribution_15r"', "Not in this answer.", 'text-ok">Lens B sweep · on</span>'],
+    hides: ["No setups yet", "draw target is under 1.5R", ">+0.92R<"] }
 ];
 
 export const VIEWS: Entry[] = [
@@ -1114,7 +1150,8 @@ export const VIEWS: Entry[] = [
   ...MR1_VIEWS,
   ...TV6A_VIEWS,
   ...VAL1_VIEWS,
-  ...VAL1B_VIEWS
+  ...VAL1B_VIEWS,
+  ...AMD_INPUTS_VIEWS
 ];
 
 /**
