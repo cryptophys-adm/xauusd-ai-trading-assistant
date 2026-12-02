@@ -381,3 +381,19 @@ test("GT12 the deploy smoke: \"Smoke test the Gating view\" as the Zones step, p
   assert.match(wf, /\/\/ lag the upload itself \(#803's first deploy attempt\): the bundle fetch alone waits up to ~2\.5 min, 30 tries 5 s apart\.\n\s+if \(!script \|\| !\(await get\(ORIGIN \+ script\[1\], 30, 5000\)\)\)/);
   assert.equal((wf.match(/await get\([^)]*, \d+, \d+\)/g) ?? []).length, 1, "only the bundle fetch changes its cadence");
 });
+
+test("GT13 readOnlyEnv passes only plain config values beside the wrapped DB and SIGNAL_CACHE: no other binding reaches the route (PR 807 review)", async () => {
+  const { readOnlyEnv, readGatingView } = await import("../src/gating-view.mjs");
+  const touched = [];
+  const trap = (name) => new Proxy({}, { get(_t, k) { touched.push(`${name}.${String(k)}`); throw new Error(`${name} touched`); } });
+  const env = await freshEnv();
+  await env.SIGNAL_CACHE.put(DECISION_LATEST_KEY, JSON.stringify(decisionOf(OPEN_ZONES)));
+  const wide = { ...env, AI: trap("AI"), XAUUSD_EVENTS: trap("XAUUSD_EVENTS"), ROOM_TRANSCRIPTS: trap("ROOM_TRANSCRIPTS"), AGENTS: trap("AGENTS"), PUSH_HUB: trap("PUSH_HUB"), WEBHOOK_BUFFER: trap("WEBHOOK_BUFFER"), FLAG: "on", N: 3, B: true };
+  const ro = readOnlyEnv(wide);
+  assert.deepEqual(Object.keys(ro).filter((k) => ro[k] !== null && typeof ro[k] === "object").sort(), ["DB", "SIGNAL_CACHE"], "the only object bindings are the two wrapped ones");
+  assert.equal(ro.FLAG, "on"); assert.equal(ro.N, 3); assert.equal(ro.B, true);
+  for (const k of ["AI", "XAUUSD_EVENTS", "ROOM_TRANSCRIPTS", "AGENTS", "PUSH_HUB", "WEBHOOK_BUFFER"]) assert.ok(!(k in ro), k);
+  const body = await readGatingView(wide);
+  assert.equal(body.schema, "cryptophys.gating-view.v1");
+  assert.deepEqual(touched, [], "no other binding was touched");
+});

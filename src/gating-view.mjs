@@ -361,7 +361,10 @@ export function readOnlyEnv(env) {
   const roStatement = { bind() { return roStatement; }, run: refused, first: refused, all: refused, raw: refused };
   const DB = db ? { prepare: (sql) => (READ_SQL.test(String(sql)) ? db.prepare(sql) : roStatement), batch: refused, exec: refused, dump: refused } : db;
   const SIGNAL_CACHE = kv ? { get: (...a) => kv.get(...a), getWithMetadata: (...a) => kv.getWithMetadata?.(...a), list: (...a) => kv.list?.(...a), put: refused, delete: refused } : kv;
-  return { ...env, DB, SIGNAL_CACHE };
+  // Only the plain configuration values (strings, numbers, booleans) pass through beside the two wrapped bindings: no
+  // other binding (AI, queues, services, R2, Durable Objects, other KV) is reachable from the route (PR 807 review).
+  const plain = Object.fromEntries(Object.entries(env ?? {}).filter(([, v]) => ["string", "number", "boolean"].includes(typeof v)));
+  return { ...plain, DB, SIGNAL_CACHE };
 }
 
 /** The latest decision as the engine stores it: KV decision-engine:latest, else the newest D1 row (SELECT only). */
