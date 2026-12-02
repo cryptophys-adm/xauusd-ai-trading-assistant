@@ -24,9 +24,17 @@ test("RRR-1 the net RRR: (reward - costs) / (risk + costs); the costs are SL-D3'
 
 test("RRR-2 the boundary is strict: net 2.00 against 2 is blocked, 2.01 opens; net, not gross", () => {
   const S = { ...OMEGA_DEFAULTS, min_entry_rrr: 2 };
-  // Costs 0/0: the net RRR is the gross one.
-  assert.deepEqual(minEntryRrrBlock({ ...OFF, min_entry_rrr: 2 }, SYM, { entry: 4100, sl: 4095, tp: 4110 }), { code: "rrr_below_min", detail: "net RRR 2.00, more than 2.00 needed" });
-  assert.equal(minEntryRrrBlock({ ...OFF, min_entry_rrr: 2 }, SYM, { entry: 4100, sl: 4095, tp: 4110.05 }), null, "2.01");
+  // No spread and costs 0/0: the net RRR is the gross one.
+  const SYM0 = { ...SYM, spread_points: 0 };
+  assert.deepEqual(minEntryRrrBlock({ ...OFF, min_entry_rrr: 2 }, SYM0, { entry: 4100, sl: 4095, tp: 4110 }), { code: "rrr_below_min", detail: "net RRR 2.00, more than 2.00 needed" });
+  assert.equal(minEntryRrrBlock({ ...OFF, min_entry_rrr: 2 }, SYM0, { entry: 4100, sl: 4095, tp: 4110.05 }), null, "2.01");
+  // Costs 0/0 with a live spread (Codex P2 on #804, orchestrator (b)): the spread is never optional, the gate keeps it.
+  // (10 - 0.2) / (5 + 0.2) = 1.88; exactly 2.00 needs a reward of 10.6; 10.66 is 2.01.
+  assert.equal(minEntryRrrBlock({ ...OFF, min_entry_rrr: 2 }, SYM, { entry: 4100, sl: 4095, tp: 4110 })?.detail, "net RRR 1.88, more than 2.00 needed");
+  assert.equal(minEntryRrrBlock({ ...OFF, min_entry_rrr: 2 }, SYM, { entry: 4100, sl: 4095, tp: 4110.6 })?.detail, "net RRR 2.00, more than 2.00 needed");
+  assert.equal(minEntryRrrBlock({ ...OFF, min_entry_rrr: 2 }, SYM, { entry: 4100, sl: 4095, tp: 4110.66 }), null, "2.01 with the spread");
+  // The costs above the spread still count when they are larger: the default 0.43 wins over the 0.20 spread.
+  assert.equal(r2(Math.max(positionCostPx(SYM, OMEGA_DEFAULTS, null), 0.2)), 0.43);
   // With the default costs (0.43): exactly 2.00 net needs a reward of 10 + 3 x 0.43 = 11.29.
   assert.equal(minEntryRrrBlock(S, SYM, { entry: 4100, sl: 4095, tp: 4111.29 })?.code, "rrr_below_min");
   assert.equal(minEntryRrrBlock(S, SYM, { entry: 4100, sl: 4095, tp: 4111.34 }), null, "(11.34 - 0.43) / 5.43 = 2.009");
@@ -62,9 +70,12 @@ test("RRR-4 planIntents: off is byte for byte today's plan over every hand input
     assert.equal(kinds(r).includes("open"), false, mode);
     assert.deepEqual(r.notes.find((n) => n.code === "rrr_below_min"), { code: "rrr_below_min", detail: "net RRR 1.76, more than 2.00 needed" }, mode);
   }
-  // Costs 0/0: the gross 2.00 is still not above 2; above 1.99 it opens.
+  // Costs 0/0: the spread still counts (the fixture's 0.20): (10 - 0.2) / (5 + 0.2) = 1.88, so 1.99 blocks and 1.85 opens.
   assert.equal(kinds(planIntents({ ...open, settings: { ...open.settings, ...OFF, enabled: true, min_entry_rrr: 2 } })).includes("open"), false);
-  assert.ok(kinds(planIntents({ ...open, settings: { ...open.settings, be_commission_per_lot: 0, be_slippage_points: 0, min_entry_rrr: 1.99 } })).includes("open"));
+  const zero = planIntents({ ...open, settings: { ...open.settings, be_commission_per_lot: 0, be_slippage_points: 0, min_entry_rrr: 1.99 } });
+  assert.equal(kinds(zero).includes("open"), false);
+  assert.equal(zero.notes.find((n) => n.code === "rrr_below_min")?.detail, "net RRR 1.88, more than 1.99 needed");
+  assert.ok(kinds(planIntents({ ...open, settings: { ...open.settings, be_commission_per_lot: 0, be_slippage_points: 0, min_entry_rrr: 1.85 } })).includes("open"));
 });
 
 test("RRR-5 a limit entry is gated the same way (the council's place_limit included)", () => {

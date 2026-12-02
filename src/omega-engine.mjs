@@ -26,7 +26,7 @@ import { versionAtLeast, EXECUTOR_ENTRY_MIN_VERSION, effectiveLimits, PROFILES, 
 import { limitKnobs } from "./omega-limit-knobs.mjs";
 import { pmLoosenKnobs } from "./pm-loosen-knobs.mjs";
 import { signalLiquidityLevels, liveSpreadSpike, deferModifications } from "./liquidity-lens.mjs";
-import { profitLockGateOn, gateBreakEven, gateAtrM5, stopInProfit, gateText, GATE_UNMEASURED, PROFIT_LOCK_GATE_MODES, positionCostPx, BE_COMMISSION_PER_LOT, BE_SLIPPAGE_POINTS } from "./profit-lock-gate.mjs";
+import { profitLockGateOn, gateBreakEven, gateAtrM5, stopInProfit, gateText, GATE_UNMEASURED, PROFIT_LOCK_GATE_MODES, positionCostPx, ceilToPoint, BE_COMMISSION_PER_LOT, BE_SLIPPAGE_POINTS } from "./profit-lock-gate.mjs";
 import { isFastId, PM_FAST_MODES } from "./pm-fast.mjs";
 import { reentryOn, isReentryId, REENTRY_MODES, REENTRY_RULE, REENTRY_1M } from "./reentry-1m.mjs";
 import { limitSupersedeOn, supersededOrders, orderSignalMs, LIMIT_SUPERSEDE_MODES, SUPERSEDE_REASON } from "./limit-supersede.mjs";
@@ -1109,7 +1109,11 @@ export function netEntryRrr({ entry, sl, tp, costPx = 0 }) {
 export function minEntryRrrBlock(settings, sym, { entry, sl, tp }) {
   const min = settings?.min_entry_rrr;
   if (!(Number.isFinite(min) && min > 0)) return null;
-  const rrr = netEntryRrr({ entry, sl, tp, costPx: positionCostPx(sym, settings, null) });
+  // The spread is never optional (orchestrator 2026-12-02, Codex P2 on #804): with the optional costs at 0/0 (SL-D3's
+  // "costs off") positionCostPx is 0, so the gate takes the live spread alone, rounded up to the point like the rest.
+  const point = finite(sym?.point) && sym.point > 0 ? sym.point : 0.01;
+  const spreadPx = ceilToPoint((finite(sym?.spread_points) ? sym.spread_points : 0) * point, point);
+  const rrr = netEntryRrr({ entry, sl, tp, costPx: Math.max(positionCostPx(sym, settings, null), finite(spreadPx) ? spreadPx : 0) });
   if (rrr != null && rrr > min + 1e-9) return null;
   return { code: "rrr_below_min", detail: rrr == null ? `net RRR unknown, ${min.toFixed(2)} needed` : `net RRR ${rrr.toFixed(2)}, more than ${min.toFixed(2)} needed` };
 }
