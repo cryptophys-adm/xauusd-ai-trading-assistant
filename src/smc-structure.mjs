@@ -37,7 +37,7 @@ const r4 = (x) => (finite(x) ? Math.round(x * 1e4) / 1e4 : null);
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
 
 /**
- * Pure: the closed bars as { o, h, l, c, t, v, src } (t the close time in ms), oldest first; at most `maxBars`, the newest.
+ * Pure: the closed bars as { o, h, l, c, t, v, src, ot } (t the close time in ms, ot the stored open time in ms or null), oldest first; at most `maxBars`, the newest.
  * One pass: each candle is normalised on its own by chart-patterns' `normBars` (the same validity rule), so its volume and
  * source can never attach to another bar. With a finite `now` a bar must carry a close time at or before it: an undated
  * bar is refused (it could be the forming one). With `now` = Infinity (offline study input) undated bars are kept.
@@ -49,7 +49,8 @@ export function smcBars(candles, { now = Infinity, maxBars = SMC_VIEW_BARS } = {
     if (!bar) continue;
     if (Number.isFinite(now) && !(finite(bar.t) && bar.t <= now)) continue;
     const v = raw?.volume ?? raw?.v;
-    out.push({ ...bar, v: finite(v) ? v : null, src: typeof raw?.src === "string" ? raw.src : null });
+    const ot = Date.parse(String(raw?.open_time ?? ""));
+    out.push({ ...bar, v: finite(v) ? v : null, src: typeof raw?.src === "string" ? raw.src : null, ot: Number.isFinite(ot) ? ot : null });
   }
   out.sort((a, b) => (a.t ?? 0) - (b.t ?? 0));
   return Number.isFinite(maxBars) && out.length > maxBars ? out.slice(-maxBars) : out;

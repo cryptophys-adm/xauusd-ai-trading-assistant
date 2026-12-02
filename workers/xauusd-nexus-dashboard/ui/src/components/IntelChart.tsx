@@ -46,7 +46,7 @@ export function closeText(openSec: number, intervalS: number): string {
 }
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-export default function IntelChart({ poll, bars, zones, markers = [], fit = [], caption = "feed scale", label, lines = NO_LINES, plan = NO_LINES, boxes = NO_BOXES, visible = visibleBars, timeVisible = true, intervalS = 900, emptyTitle = "No 15m candles yet", emptyWhen = "The feed's closed 15m candles load every minute." }: {
+export default function IntelChart({ poll, bars, zones, markers = [], fit = [], caption = "feed scale", label, lines = NO_LINES, plan = NO_LINES, boxes = NO_BOXES, visible = visibleBars, timeVisible = true, intervalS = 900, lastClose, emptyTitle = "No 15m candles yet", emptyWhen = "The feed's closed 15m candles load every minute." }: {
   /** The candles' poll: its skeleton, its error box, or its empty state while there is no candle. */
   poll?: Poll;
   bars: IntelBar[];
@@ -71,6 +71,8 @@ export default function IntelChart({ poll, bars, zones, markers = [], fit = [], 
   timeVisible?: boolean;
   /** A bar's length in seconds, for the last closed bar's time (15m by default). */
   intervalS?: number;
+  /** The last bar's own close (unix seconds) when known (a short-session bar does not close one interval after it opens). */
+  lastClose?: number | null;
   /** The empty state while there is no candle. */
   emptyTitle?: string;
   emptyWhen?: string;
@@ -173,7 +175,7 @@ export default function IntelChart({ poll, bars, zones, markers = [], fit = [], 
       </div>
       {!empty ? (
         <div className="mono mt-1 flex flex-wrap justify-end gap-x-3 gap-y-0.5 text-[10px] text-fg-2">
-          <span>last closed bar {closeText(bars[bars.length - 1].time, intervalS)}</span>
+          <span>last closed bar {num(lastClose) ? closeText(lastClose - intervalS, intervalS) : closeText(bars[bars.length - 1].time, intervalS)}</span>
           <ChartCredit />
         </div>
       ) : null}

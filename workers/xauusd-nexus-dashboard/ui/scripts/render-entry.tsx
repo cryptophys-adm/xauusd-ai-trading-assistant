@@ -72,6 +72,11 @@ import orbMismatch from "../../../../test/fixtures/nexus-intel/orb-mismatch.json
 import { OrbUnread, OrbView } from "../src/pages/Orb";
 import amdFixture from "../../../../test/fixtures/nexus-intel/amd.json";
 import { AmdUnread, AmdView } from "../src/pages/Amd";
+import smcRecord from "../../../../test/fixtures/nexus-smc/smc-record.json";
+import smcEmpty from "../../../../test/fixtures/nexus-smc/smc-empty.json";
+import smcOff from "../../../../test/fixtures/nexus-smc/smc-off.json";
+import smcIntelOff from "../../../../test/fixtures/nexus-smc/smc-intel-off.json";
+import { StructureUnread, StructureView } from "../src/pages/Structure";
 import amdBooleans from "../../../../test/fixtures/nexus-amd-inputs/amd-booleans.json";
 import amdZero from "../../../../test/fixtures/nexus-amd-inputs/amd-zero.json";
 import amdOhlcv from "../../../../test/fixtures/nexus-amd-inputs/ohlcv-m15.json";
@@ -916,6 +921,26 @@ export const AMD_INPUTS_VIEWS: Entry[] = [
     hides: ["No setups yet", "draw target is under 1.5R", ">+0.92R<"] }
 ];
 
+/**
+ * Issue 780 PR-SMC3, the Market structure page (Intelligence › Market structure) over GET /api/smc-structure:
+ * test/fixtures/nexus-smc/*.json, the real view's answers (test/support/nexus-smc-seed.mjs). Record with data on each
+ * chart tab (15m and 1H volume shares; 4H mixed source; 1D no volume: the reason in words, never 0%), every chart empty,
+ * mode off, the Intelligence views off, and a failed read.
+ */
+const SMC_CHIPS = ["Structure", "EQH/EQL", "P/E/D", "OB &amp; Breakers", "FVG", "Sweeps"];
+const SMC_VIEWS: Entry[] = [
+  { name: "StructureRecord15", View: ({ d }) => <StructureView d={d} />, fixture: smcRecord,
+    shows: ["Market structure", "SMC_STRUCTURE_MODE · record", "Read-only · never read by the Decision Engine or Omega", "feed scale · OANDA:XAUUSD", "Structure chart · 15m", "Detail · 15m", "Swing trend", "Order block", "% vol", ...SMC_CHIPS],
+    hides: [">0% vol", "mixed source", "no volume"] },
+  { name: "StructureRecord1H", View: ({ d }) => <StructureView d={d} tf0="60" />, fixture: smcRecord, shows: ["Structure chart · 1H", "% vol", "Breaker"], hides: [">0% vol"] },
+  { name: "StructureRecord4HMixed", View: ({ d }) => <StructureView d={d} tf0="240" />, fixture: smcRecord, shows: ["Structure chart · 4H", "mixed source"], hides: ["% vol"] },
+  { name: "StructureRecord1DNoVolume", View: ({ d }) => <StructureView d={d} tf0="D" />, fixture: smcRecord, shows: ["Structure chart · 1D", "no volume"], hides: ["% vol"] },
+  { name: "StructureEmpty", View: ({ d }) => <StructureView d={d} />, fixture: smcEmpty, shows: ["No 15m candles yet", "No structure on this chart", "0 items"] },
+  { name: "StructureOff", View: ({ d }) => <StructureView d={d} />, fixture: smcOff, shows: ["SMC structure is off", "SMC structure off", "SMC_STRUCTURE_MODE · off", "Switched off by the owner: SMC_STRUCTURE_MODE is off on the AI Worker"], hides: ["Structure chart", "Detail ·"] },
+  { name: "StructureIntelOff", View: ({ d }) => <StructureView d={d} />, fixture: smcIntelOff, shows: ["intel_views_off", "The Intelligence views are off on the AI Worker."] },
+  { name: "StructureUnread500", View: ({ d }) => <StructureUnread poll={orbUnread(`/api/smc-structure 500 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: { status: "error", error: "smc_structure_unavailable" }, shows: ["/api/smc-structure 500 smc_structure_unavailable"] }
+];
+
 export const VIEWS: Entry[] = [
   {
     name: "ZonesHeld", View: ({ d }) => <ZonesView d={d} switches={zonesSwitches} />, fixture: zonesHeld,
@@ -1154,7 +1179,8 @@ export const VIEWS: Entry[] = [
   ...TV6A_VIEWS,
   ...VAL1_VIEWS,
   ...VAL1B_VIEWS,
-  ...AMD_INPUTS_VIEWS
+  ...AMD_INPUTS_VIEWS,
+  ...SMC_VIEWS
 ];
 
 /**
