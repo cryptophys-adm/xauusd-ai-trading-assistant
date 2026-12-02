@@ -17,6 +17,7 @@
 //
 // Advisory only: no orders, no position size, no broker. The H1 chain stays one input (its
 // decision is the 1H Desk's view inside the 1H room) and is reported beside the engine's decision.
+import { slLiquidityBuffered } from "./execution-gating.mjs";
 import { readTimeframeThread } from "./timeframe-threads.mjs";
 import { feedLabel } from "./feed.mjs";
 import { readWarRoom } from "./war-room.mjs";
@@ -271,13 +272,16 @@ export const SCALP_TARGET = Object.freeze({ targetGapAtr: 0.25, qualified: true 
  * demand or supply zone) counts only when the strategy points the same way. Null without a price,
  * an ATR or a direction.
  */
-export function planForDirection(strategy, dir, { scalp = false, keyZone = false, entryZone = false } = {}) {
+export function planForDirection(strategy, dir, { scalp = false, keyZone = false, entryZone = false, slBuffer = null } = {}) {
   if (!strategy || !(dir === 1 || dir === -1)) return null;
   const sameWay = (strategy.direction === "LONG" && dir > 0) || (strategy.direction === "SHORT" && dir < 0);
   const setupNote = sameWay && strategy.setup?.type && strategy.setup.type !== "none" ? `${strategy.setup.type === "continuation_pullback" ? "a pullback with the trend" : "a stretched sweep into liquidity"}: ${(strategy.setup.evidence || []).join(", ")}` : null;
   const plan = tradeLevels({ dir, price: strategy.price, levels: zoneLevels(strategy.key_levels?.zones, { qualified: scalp && SCALP_TARGET.qualified }), atrH1: strategy.atr_h1, inZone: Boolean(sameWay && strategy.plan?.at_level), zoneNote: setupNote, ...(scalp ? { targetGapAtr: SCALP_TARGET.targetGapAtr } : {}), ...(keyZone ? { keyZone: true } : {}), ...(entryZone ? { entryZone: true } : {}) });
   // Z0 (recorded only): the nearest decisive opposing zone ahead, last, on the final entry and stop (src/zone-types.mjs).
-  return withZoneAhead(plan, strategy, dir);
+  const out = withZoneAhead(plan, strategy, dir);
+  // RFC2c (SL_LIQUIDITY_BUFFER_MODE "on" only; src/execution-gating.mjs): the stop moved beyond an open liquidity pool it
+  // sits just inside, the RRR recomputed. `slBuffer` ({ pools, atrH1 }) is passed only under "on": otherwise the plan as before.
+  return slBuffer ? slLiquidityBuffered(out, dir, slBuffer) : out;
 }
 
 /**

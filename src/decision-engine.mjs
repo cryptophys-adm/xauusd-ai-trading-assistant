@@ -88,6 +88,8 @@ import { RANGE_GATED_AGENTS, isRanging } from "./htf-cells.mjs";
 import { modeShadowEvidence, writeShadowPlans } from "./mode-shadow.mjs";
 import { readZoneHolds, applyZoneHolds, recordDecisionRule } from "./zone-readings.mjs";
 import { smcConfirmStamp } from "./smc-confirm.mjs";
+// RFC2c (src/execution-gating.mjs): SL_LIQUIDITY_BUFFER_MODE, LIMIT_FIRST_DISCIPLINE_MODE, SCALP_HORIZON_WEIGHTS_MODE.
+import { slBufferArgs, slBufferedPlans, scalpHorizonWeightsMode, scalpHorizonCards, scalpHorizonRecord, limitFirstDisciplineMode, executionGatingStamp } from "./execution-gating.mjs";
 
 export const DECISION_ENGINE_VERSION = "cryptophys.decision-engine.v1";
 export const SYMBOL = "OANDA:XAUUSD";
@@ -658,7 +660,7 @@ export function guardrailsFor(dir, { cards, quorum, strategy, inputs = {}, macro
   // opposing-type zone, its TP2 at the next decisive opposing key zone, zoneAhead last), before the checks read it. The
   // quorum and the agents' consensus are already made (assess); a copy that fails the reward gate keeps the base.
   const aim = zoneAimMode(env, inputs.modes ?? null);
-  const basePlan = planForDirection(strategy, dir, { scalp: nearest });
+  const basePlan = planForDirection(strategy, dir, { scalp: nearest, slBuffer: slBufferArgs(env, { strategy, inputs }) });
   const plan = aim ? zoneAimHeld(basePlan, ...zoneAimArgs(strategy, dir, aim, tp1KeyZoneMode(env) === "on", DEFAULT_AGENT), (p) => agentPlanPasses(p, { target_rule: nearest ? "nearest" : "rrr", min_rrr: MIN_RRR })) : basePlan;
   add("levels", Boolean(plan), plan ? `entry ${plan.entry_note}, stop ${plan.stop_note}` : "no key-level plan (price, 1H range or zones missing)");
   if (nearest) {
@@ -1377,15 +1379,17 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
         } catch { return null; }
       })()
     : null;
+  // RFC2c: SL_LIQUIDITY_BUFFER_MODE "on" only (else null: the plans as before).
+  const slBuffer = slBufferArgs(env, { strategy, inputs });
   const amdState = amdMode(env) !== "off" ? amdAnalysis : null;
   let amdCorr = null;
   if (amdCorrMode !== "off") {
     try { amdCorr = amdInputsOf({ strategy, liquidityState: loaded?.liquidity?.state ?? null, m15Snapshot: inputs?.m15Snapshot ?? null, now }).corroboration; } catch { amdCorr = null; }
   }
   const amdSides = amdCorrMode !== "off" ? corroborationSides(amdCorr) : null;
-  const ctxOf = (dir) => agentContext({ strategy, bars: inputs.m15Bars ?? [], regime, scalp, basePlan: planForDirection(strategy, dir, { scalp, keyZone, entryZone }), calibration: inputs.patternCalibration ?? null, suspendedPatterns: heldPatterns, keyZone, entryZone, events: inputs.calendar?.events ?? [], amd: amdState });
+  const ctxOf = (dir) => agentContext({ strategy, bars: inputs.m15Bars ?? [], regime, scalp, basePlan: planForDirection(strategy, dir, { scalp, keyZone, entryZone, slBuffer }), calibration: inputs.patternCalibration ?? null, suspendedPatterns: heldPatterns, keyZone, entryZone, events: inputs.calendar?.events ?? [], amd: amdState });
   const plansOf = (dir) => {
-    try { return agentPlans(dir, ctxOf(dir), statuses); } catch { return {}; }
+    try { const p = agentPlans(dir, ctxOf(dir), statuses); return slBuffer ? slBufferedPlans(p, dir, slBuffer) : p; } catch { return {}; }
   };
   const plans = { long: plansOf(1), short: plansOf(-1) };
   // AMD_CORROBORATION_MODE (src/amd-guard.mjs): which sides had a Distribution-phase confirmation plan, and in "on" that
@@ -1420,8 +1424,13 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   // POSITIONING (docs/RFC_POSITIONING_LIQUIDITY.md §3.4): lens A's witness at its per-mode weight (Aether moves it within
   // its bound; the owner's switch turns it off), outside the witness tuner: the set in force scales by 1 - w.
   // MS2 (shadowModeDecisions): another mode's deterministic pass keeps the live decision's witnesses, quorum and market.
-  const cards = witnesses?.cards ?? withMizanWitness(withPositioning(witnessCards({ global, strategy, context, env: effectiveEnv }), loaded?.positioning ?? null), loaded?.mizan ?? null);
+  const cards0 = witnesses?.cards ?? withMizanWitness(withPositioning(witnessCards({ global, strategy, context, env: effectiveEnv }), loaded?.positioning ?? null), loaded?.mizan ?? null);
+  // RFC2c (SCALP_HORIZON_WEIGHTS_MODE): in scalp the D1 witness weighs at most what M15 weighs; "on" applies it, "record"
+  // keeps the counterfactual only (scalp_weights), "off" nothing. MS2's shadow pass keeps the live cards (witnesses given).
+  const scalpWeights = scalpHorizonWeightsMode(env);
+  const cards = !witnesses?.cards && scalp && scalpWeights === "on" ? scalpHorizonCards(cards0) : cards0;
   const quorum = witnesses?.quorum ?? quorumOf(cards, { now, analytics });
+  const scalpRecord = !witnesses?.cards && scalpWeights !== "off" ? scalpHorizonRecord(cards0, { mode: scalpWeights, scalp, thresholds, quorum: cards === cards0 ? quorum : quorumOf(cards0, { now, analytics }), quorumWith: (c) => quorumOf(c, { now, analytics }) }) : null;
   const market = witnesses?.market ?? marketContextOf(loaded, quorum, now);
   const withMarket = { ...inputs, market };
   // RM1b: the corridors of the last hour's decisions, read by runDecisionEngine only while ROOM_BREAKOUT_WAIVE is in force.
@@ -1475,7 +1484,7 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   // Track A PR 9: the open session's opening range for the council (src/opening-range.mjs), while orb_breakout is on.
   const sessionRange = orbMode(env) === "on" ? sessionRangeReading(inputs.m15Bars ?? [], { atr: strategy?.atr_h1 ?? null, events: inputs.calendar?.events ?? [] }) : null;
   const amdSummary = amdState ? amdReading(amdState) : null;
-  return { cards, quorum, guards, market, witness_weights: { ...activeWitnessWeights(effectiveEnv) }, witness_weights_source: source, witness_weights_id: tuned?.id ?? null,
+  return { cards, quorum, guards, market, ...(scalpRecord ? { scalp_weights: scalpRecord } : {}), witness_weights: { ...activeWitnessWeights(effectiveEnv) }, witness_weights_source: source, witness_weights_id: tuned?.id ?? null,
     ...(sessionRange ? { session_range: sessionRange } : {}),
     ...(amdSummary ? { amd: amdSummary } : {}),
     // PR-RFC2a: what buildDecisionRecord stamps (decision.amd_guard, decision.amd_corroboration); absent while off.
@@ -2042,6 +2051,17 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
     const record = buildDecisionRecord({ key, barClose: closeIso, loaded: data, assessment, council, previous, now, decidedAt: new Date(clock()).toISOString(), env, calibration });
     // Z5: the decision-side zone rules the breaker held for this decision ([{ rule, by }]); absent when none.
     if (zoneHeld.length) record.zone_rules_held = zoneHeld;
+    // RFC2c (src/execution-gating.mjs): the execution-gating record (price-free), and under LIMIT_FIRST_DISCIPLINE_MODE "on"
+    // a mid-range council market entry as a limit. Every switch "off": nothing read, nothing added.
+    try {
+      let limitFirst = true;
+      if (limitFirstDisciplineMode(env) !== "off" && record.trade?.action === "ENTER_MARKET") {
+        try { const row = await env.DB.prepare("SELECT settings FROM omega_settings WHERE id = 1").first(); limitFirst = String(JSON.parse(row?.settings || "{}")?.limit_first ?? "on") !== "off"; } catch { limitFirst = true; }
+      }
+      const eg = executionGatingStamp(record, { env, strategy: data.strategy ?? null, inputs: data.inputs ?? {}, assessment, thresholds: modeThresholds(env?.TRADING_MODE, env?.COUNCIL_KNOBS), limitFirst, entryZone: entryZoneMode(env), tp1MinR: TP1_MIN_R });
+      if (eg.stamp) record.execution_gating = eg.stamp;
+      if (eg.trade !== record.trade) record.trade = eg.trade;
+    } catch { /* the record as before */ }
     // EP1 (record only): where price stood when the plan was handed out; absent with no trade, no fresh price, or "off".
     if (record.trade && decidePriceCheckMode(env) === "record") {
       try {
