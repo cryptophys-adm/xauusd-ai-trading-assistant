@@ -57,7 +57,7 @@ test("PS-3 the slot step: stale only when the holder's run is completed or gone;
  * `runs` the statuses `gh api .../runs/<id>` answers per id in order ("404" or "500" for errors), `deploys` the outcomes
  * of each `wrangler deploy` ("ok" | "11004"). Returns the shims' call log, the exit status and GITHUB_ENV.
  */
-function simulate({ queue, runs = {}, deploys = ["ok"], ownRun = "999" }) {
+function simulate({ queue, runs = {}, deploys = ["ok"], ownRun = "999", dates = null }) {
   const dir = mkdtempSync(join(tmpdir(), "preview-slot-"));
   const bin = join(dir, "bin");
   execFileSync("mkdir", ["-p", bin]);
@@ -93,16 +93,27 @@ if [ "$r" = "404" ]; then echo "gh: Not Found (HTTP 404)" >&2; exit 1; fi
 if [ "$r" = "500" ]; then echo "gh: Server Error (HTTP 500)" >&2; exit 1; fi
 echo "$r"
 `);
-  for (const f of ["sleep", "npx", "gh"]) chmodSync(join(bin, f), 0o755);
+  const shims = ["sleep", "npx", "gh"];
+  if (dates) {
+    // `date +%s` answers dates[i] on its i-th call (the last repeats): the 45-minute deadline without waiting for it.
+    writeFileSync(state, JSON.stringify({ queue, runs, deploys, dates }));
+    writeFileSync(join(bin, "date"), `#!/usr/bin/env bash
+i=$(${counter('"date"')})
+node -e 'const d=JSON.parse(require("fs").readFileSync(${JSON.stringify(state)},"utf8")).dates; console.log(d[Math.min('"$i"',d.length-1)]);'
+`);
+    shims.push("date");
+  }
+  for (const f of shims) chmodSync(join(bin, f), 0o755);
   const script = join(dir, "slot.sh");
   writeFileSync(script, stepRun("Take the preview slot and deploy the isolated preview Worker"));
   const envFile = join(dir, "github_env");
   writeFileSync(envFile, "");
   let status = 0;
+  let stderr = "";
   try {
     execFileSync("bash", [script], { env: { PATH: `${bin}:${process.env.PATH}`, GITHUB_RUN_ID: ownRun, GITHUB_REPOSITORY: "owner/repo", GITHUB_ENV: envFile }, stdio: "pipe" });
-  } catch (e) { status = e.status ?? 1; }
-  return { calls: existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [], status, env: readFileSync(envFile, "utf8") };
+  } catch (e) { status = e.status ?? 1; stderr = String(e.stderr ?? ""); }
+  return { calls: existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [], status, stderr, env: readFileSync(envFile, "utf8") };
 }
 const idx = (calls, re) => calls.findIndex((c) => re.test(c));
 
@@ -145,4 +156,14 @@ test("PS-7 this run's own Worker (a re-run of the same run id) never counts as a
   assert.equal(status, 0);
   assert.equal(idx(calls, /^gh /), -1, "its own run is not looked up");
   assert.equal(idx(calls, /consumer worker remove/), -1);
+});
+
+test("PS-8 a holder still live after 45 minutes fails the step with the slot-busy error; nothing deployed, nothing purged", () => {
+  const { calls, status, stderr } = simulate({ queue: ["xauusd-ai-preview-444"], runs: { 444: ["in_progress"] }, dates: [1000, 1000, 1000 + 45 * 60] });
+  assert.equal(status, 1);
+  assert.match(stderr, /The preview slot stayed busy for 45 minutes/);
+  assert.equal(calls.filter((c) => /^sleep 30/.test(c)).length, 1, "one wait before the deadline");
+  assert.equal(idx(calls, /consumer worker remove/), -1, "a live holder is never detached");
+  assert.equal(idx(calls, /wrangler deploy/), -1);
+  assert.equal(idx(calls, /queues purge/), -1);
 });
