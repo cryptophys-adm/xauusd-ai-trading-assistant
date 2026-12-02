@@ -21,7 +21,9 @@ const RECORD = fixture("harmonics.json"), EMPTY = fixture("harmonics-empty.json"
 const INTEL_OFF = fixture("harmonics-intel-off.json"), ERROR = fixture("harmonics-error.json");
 const TFS = ["15", "60", "240", "D"];
 const DEAD = ["INVALIDATED", "EXPIRED"];
-const all = (d) => TFS.flatMap((tf) => (d.charts?.[tf]?.patterns ?? []).map((p) => ({ tf, p })));
+/** Every chart the page draws: 1m and 5m (their own windows, owner 2026-12-02) before the four of TFS. */
+const CHART_TFS = ["1", "5", ...TFS];
+const all = (d) => CHART_TFS.flatMap((tf) => (d.charts?.[tf]?.patterns ?? []).map((p) => ({ tf, p })));
 
 const NO_UI_DEPS = ["esbuild", "react", "react-dom"].some((p) => !existsSync(`${UI}node_modules/${p}/package.json`))
   && "the Nexus UI packages are not installed (npm ci in workers/xauusd-nexus-dashboard/ui)";
@@ -155,7 +157,7 @@ test("HP5 the invalidation level is the detector's own rule (harmonicInvalidatio
   const series = seedSeries();
   let beyond = 0;
   for (const c of HARMONICS_CHARTS) {
-    const bars = series[c.interval].candles.filter((x) => Date.parse(x.close_time) <= NOW).slice(-HARMONIC_VIEW_BARS);
+    const bars = series[c.interval].candles.filter((x) => Date.parse(x.close_time) <= NOW).slice(-(c.bars ?? HARMONIC_VIEW_BARS));
     const det = detectHarmonicPatterns(bars, { timeframe: c.label });
     for (const p of RECORD.charts[c.tf].patterns) {
       const raw = det.patterns.find((q) => q.pattern === p.pattern && q.direction === p.direction && q.points.x_idx === p.points.x_idx && q.points.c_idx === p.points.c_idx);
@@ -324,4 +326,41 @@ test("HP9 a dead pattern is never the default #1: live first, INVALIDATED and EX
   const t3 = textOf(await page(onlyDead));
   assert.ok(t3.includes(`No live XABCD pattern in the last 160 closed 15m bars (${dead15.length} invalidated or expired hidden).`));
   for (const s of DEAD) assert.ok(!t3.includes(s));
+});
+
+test("HP10 1m and 5m: tabs first (1m, 5m, 15m, 1H, 4H, 1D), never the default tab, and an unread chart says why", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  assert.deepEqual([...u.HARMONIC_TF_KEYS], ["1", "5", "15", "60", "240", "D"]);
+  assert.deepEqual(u.HARMONIC_TF_KEYS.map((k) => u.HARMONIC_TF_LABEL[k]), ["1m", "5m", "15m", "1H", "4H", "1D"]);
+  const m1 = RECORD.charts["1"], m5 = RECORD.charts["5"];
+  assert.deepEqual([m1.status, m1.ohlcv.length, m5.status, m5.reason], ["ok", 240, "unread", "stale"]);
+  assert.ok(m1.patterns.some((p) => p.live), "the 1m chart has a live pattern");
+  // the default tab still looks only at 15m, 1H, 4H and daily, even with a live 1m pattern
+  assert.equal(u.defaultHarmonicTf(RECORD), "15");
+  assert.equal(u.defaultHarmonicTf({ charts: { "1": m1 } }), "15");
+  const html = await page(RECORD);
+  clean(html);
+  const text = textOf(html);
+  const tabs = text.filter((t) => /^(1m|5m|15m|1H|4H|1D) \(/.test(t));
+  assert.deepEqual(tabs.map((t) => t.split(" ")[0]), ["1m", "5m", "15m", "1H", "4H", "1D"]);
+  assert.ok(text.includes(`1m (${m1.patterns.filter((p) => p.live).length})`));
+  assert.ok(text.includes("5m (unread)"));
+  assert.ok(text.includes("XABCD Chart · 15m"), "opens on 15m");
+  // the counted total includes the 1m chart's live patterns
+  assert.equal(u.totalHarmonicCount(RECORD), all(RECORD).filter((x) => x.p.live).length);
+  // the 1m tab: its own window and patterns
+  const t1 = textOf(await page(RECORD, { initialTf: "1" }));
+  assert.ok(t1.includes("XABCD Chart · 1m"));
+  assert.ok(t1.includes(m1.patterns[0].name));
+  // the 5m tab, unread: the reason in words, no pattern, no empty-success line
+  const h5 = await page(RECORD, { initialTf: "5" });
+  clean(h5);
+  const t5 = textOf(h5);
+  assert.ok(t5.includes(`5m unread: ${m5.reason_text}`), m5.reason_text);
+  assert.ok(!t5.some((t) => /No qualifying XABCD pattern/.test(t)));
+  assert.ok(u.isUnreadChart(m5) && !u.isUnreadChart(m1) && !u.isUnreadChart(null));
+  // the empty view: 1m and 5m unread (no series), 15m to daily empty as before
+  const te = textOf(await page(EMPTY, { initialTf: "1" }));
+  assert.ok(te.includes("1m unread: No 1m broker series in the cache"));
+  assert.deepEqual([EMPTY.charts["1"].reason, EMPTY.charts["5"].reason], ["no_series", "no_series"]);
 });

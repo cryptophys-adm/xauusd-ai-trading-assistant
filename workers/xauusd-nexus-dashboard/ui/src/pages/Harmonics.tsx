@@ -14,6 +14,17 @@ import {
 } from "../lib/intel";
 
 export const SCHEMA = "cryptophys.harmonics-view.v1";
+
+/**
+ * The page's charts, in tab order: 1m and 5m (the broker's closed bars, owner 2026-12-02) before the four of TF_KEYS.
+ * The default tab still looks only at TF_KEYS (15m, 1H, 4H, daily), so 1m and 5m are never opened by default.
+ */
+export type HarmonicTf = "1" | "5" | TfKey;
+export const HARMONIC_TF_KEYS: readonly HarmonicTf[] = ["1", "5", ...TF_KEYS];
+export const HARMONIC_TF_LABEL: Record<HarmonicTf, string> = { "1": "1m", "5": "5m", ...TF_LABEL };
+
+/** Pure: a 1m or 5m chart the view could not read as current (missing, no closed bar, or stale): `reason_text` says why. */
+export const isUnreadChart = (c: any): boolean => c != null && typeof c === "object" && c.status === "unread";
 const DIM = 0.45;
 
 export type Mark = ReturnType<typeof planMark>;
@@ -59,10 +70,10 @@ export const DEAD_STATES: readonly string[] = ["INVALIDATED", "EXPIRED"];
 /** Pure: a pattern still in play (any state but INVALIDATED and EXPIRED). */
 export const isLivePattern = (p: any): boolean => p != null && typeof p === "object" && !DEAD_STATES.includes(String(p.state));
 
-/** Pure: counts the active patterns (INVALIDATED and EXPIRED left out) across all 4 timeframes. */
+/** Pure: counts the active patterns (INVALIDATED and EXPIRED left out) across every chart, 1m and 5m included. */
 export function totalHarmonicCount(d: any): number {
   let n = 0;
-  for (const tf of TF_KEYS) n += arr(d?.charts?.[tf]?.patterns).filter(isLivePattern).length;
+  for (const tf of HARMONIC_TF_KEYS) n += arr(d?.charts?.[tf]?.patterns).filter(isLivePattern).length;
   return n;
 }
 
@@ -79,7 +90,7 @@ export function visiblePatterns(patterns: unknown, showDead = false): any[] {
   return showDead ? [...live, ...all.filter((p) => !isLivePattern(p))] : live;
 }
 
-/** Pure: default timeframe tab — the first timeframe with an active pattern, else "15". */
+/** Pure: default timeframe tab — the first of 15m, 1H, 4H, daily with an active pattern, else "15" (never 1m or 5m). */
 export function defaultHarmonicTf(d: any): TfKey {
   for (const tf of TF_KEYS) {
     if (arr(d?.charts?.[tf]?.patterns).some(isLivePattern)) return tf;
@@ -300,20 +311,23 @@ function Heading({ chips }: { chips?: ReactNode }) {
           <Triangle className="h-[18px] w-[18px] text-cyan-300" />
           Harmonics
         </h1>
-        <span className="text-[11px] text-muted">Intelligence · Geometric XABCD · 160 closed bars · Read-only</span>
+        <span className="text-[11px] text-muted">Intelligence · Geometric XABCD · 160 closed bars (1m 240, 5m 192) · Read-only</span>
       </div>
       {chips ? <div className="flex flex-wrap items-center gap-1.5">{chips}</div> : null}
     </div>
   );
 }
 
-export function HarmonicsView({ d, mark = LIVE, poll }: { d: any; mark?: Mark; poll?: Poll }) {
-  const [tf, setTf] = useState<TfKey>(() => defaultHarmonicTf(d));
+export function HarmonicsView({ d, mark = LIVE, poll, initialTf }: { d: any; mark?: Mark; poll?: Poll; initialTf?: HarmonicTf }) {
+  const [tf, setTf] = useState<HarmonicTf>(() => initialTf ?? defaultHarmonicTf(d));
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [showDead, setShowDead] = useState(false);
 
-  const activeTf: TfKey = d?.charts?.[tf] ? tf : defaultHarmonicTf(d);
+  const activeTf: HarmonicTf = d?.charts?.[tf] ? tf : defaultHarmonicTf(d);
   const chartBlock = d?.charts?.[activeTf] ?? null;
+  const unread = isUnreadChart(chartBlock);
+  const tfLabel = HARMONIC_TF_LABEL[activeTf];
+  const windowBars = num(chartBlock?.bars) ? chartBlock.bars : 160;
   const patterns = visiblePatterns(chartBlock?.patterns, showDead);
   const deadCount = deadPatternCount(chartBlock?.patterns);
   const safeIdx = selectedIdx < patterns.length ? selectedIdx : 0;
@@ -359,8 +373,9 @@ export function HarmonicsView({ d, mark = LIVE, poll }: { d: any; mark?: Mark; p
 
   const tfTabs = (
     <div className="flex flex-wrap items-center gap-1.5">
-      {TF_KEYS.map((k) => {
+      {HARMONIC_TF_KEYS.map((k) => {
         const count = visiblePatterns(d?.charts?.[k]?.patterns, showDead).length;
+        const kUnread = isUnreadChart(d?.charts?.[k]);
         const active = k === activeTf;
         return (
           <button
@@ -373,7 +388,7 @@ export function HarmonicsView({ d, mark = LIVE, poll }: { d: any; mark?: Mark; p
                 : "border-white/10 bg-white/5 text-slate-400 hover:border-white/25 hover:text-slate-200"
             }`}
           >
-            {TF_LABEL[k]} ({count})
+            {HARMONIC_TF_LABEL[k]} ({kUnread ? "unread" : count})
           </button>
         );
       })}
@@ -402,14 +417,18 @@ export function HarmonicsView({ d, mark = LIVE, poll }: { d: any; mark?: Mark; p
   return (
     <Page heading={<Heading chips={chips} />}>
       <Panel
-        title={`XABCD Chart · ${TF_LABEL[activeTf]}`}
+        title={`XABCD Chart · ${tfLabel}`}
         icon={<CandlestickChart className="h-3.5 w-3.5 text-cyan-300" />}
         right={tfTabs}
         poll={poll}
         live
       >
         <div className="flex flex-col gap-3">
-          {patterns.length > 0 ? (
+          {unread ? (
+            <div className="rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-[12px] text-amber-200">
+              {`${tfLabel} unread: ${str(chartBlock?.reason_text) ?? str(chartBlock?.reason) ?? "the series could not be read"}`}
+            </div>
+          ) : patterns.length > 0 ? (
             <div className="flex flex-wrap items-center gap-1.5">
               {patterns.map((p, idx) => {
                 const pDir = DIR_WORD(p?.direction);
@@ -435,8 +454,8 @@ export function HarmonicsView({ d, mark = LIVE, poll }: { d: any; mark?: Mark; p
           ) : (
             <div className="rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2 text-[12px] text-muted">
               {deadCount > 0
-                ? `No live XABCD pattern in the last 160 closed ${TF_LABEL[activeTf]} bars (${deadCount} invalidated or expired hidden).`
-                : `No qualifying XABCD pattern in the last 160 closed ${TF_LABEL[activeTf]} bars.`}
+                ? `No live XABCD pattern in the last ${windowBars} closed ${tfLabel} bars (${deadCount} invalidated or expired hidden).`
+                : `No qualifying XABCD pattern in the last ${windowBars} closed ${tfLabel} bars.`}
             </div>
           )}
 
@@ -450,9 +469,9 @@ export function HarmonicsView({ d, mark = LIVE, poll }: { d: any; mark?: Mark; p
             visible={() => Math.min(160, Math.max(80, bars.length))}
             timeVisible={activeTf !== "D"}
             intervalS={num(chartBlock?.interval_s) ? chartBlock.interval_s : 900}
-            label={`Harmonic XABCD chart (${TF_LABEL[activeTf]})`}
-            emptyTitle={`No ${TF_LABEL[activeTf]} candles yet`}
-            emptyWhen={`Closed ${TF_LABEL[activeTf]} feed bars populate when series cache updates.`}
+            label={`Harmonic XABCD chart (${tfLabel})`}
+            emptyTitle={unread ? `${tfLabel} unread` : `No ${tfLabel} candles yet`}
+            emptyWhen={`Closed ${tfLabel} feed bars populate when series cache updates.`}
           />
         </div>
       </Panel>
@@ -523,7 +542,7 @@ export function HarmonicsView({ d, mark = LIVE, poll }: { d: any; mark?: Mark; p
                 <div className="rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-[11px] text-amber-200">{disjoint}</div>
               ) : null}
               <div className="rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2 text-[11px] text-muted">
-                Non-execution telemetry: geometric patterns run strictly in `{mode}` mode on closed `{TF_LABEL[activeTf]}` feed candles without altering ENGINE hashes or Omega execution.
+                Non-execution telemetry: geometric patterns run strictly in `{mode}` mode on closed `{tfLabel}` feed candles without altering ENGINE hashes or Omega execution.
               </div>
             </div>
           </Panel>
