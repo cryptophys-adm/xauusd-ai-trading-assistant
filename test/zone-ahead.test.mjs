@@ -362,8 +362,8 @@ const EXPECTED_2026_11_20_22 = {
   }
 };
 
-test("Z2-17 no hashed engine function changes: ENGINE_CODE_HASH recomputes to 8c4db716… (SMC_CONFIRM_MODE on, SL-D3, variant B, the lens rollover on the NY clock, moved it, after the DST rollover quarantine, after E1 limit-first, after K1, after Track B PR 19, Track B PR 18, Track B PR 17, Track A PR 5, the Z6 sd marker, Z6, B5 and Z3a); the behaviour hash is ecfe3f90…", async () => {
+test("Z2-17 no hashed engine function changes: ENGINE_CODE_HASH recomputes to ddcc413f… (SMC_CONFIRM_MODE on, the SL-D3 5m trail follow-up, SL-D3, variant B, the lens rollover on the NY clock, moved it, after the DST rollover quarantine, after E1 limit-first, after K1, after Track B PR 19, Track B PR 18, Track B PR 17, Track A PR 5, the Z6 sd marker, Z6, B5 and Z3a); the behaviour hash is ecfe3f90…", async () => {
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
-  assert.equal(ENGINE_CODE_HASH, "8c4db716ff0125e3ce8e76ce34ea53b698932cbed96443f3c22a4b544f8f45ae");
-  assert.equal(ENGINE_BEHAVIOUR_HASH, "fc4e9095daec5bd689188b39ca15db61c2bb3b932bc9c3739d92217446083e15");
+  assert.equal(ENGINE_CODE_HASH, "ddcc413fd424e230c6db96e8656bbb3839d5f2f495ba7cf1941cc7bb0ff04b3b");
+  assert.equal(ENGINE_BEHAVIOUR_HASH, "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4");
 });

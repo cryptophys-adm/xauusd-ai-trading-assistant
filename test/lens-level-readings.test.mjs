@@ -175,7 +175,7 @@ test("LR-6 LENS_LEVEL_READINGS: \"off\" records and scores neither; on (default)
 
 test("LR-7 the hashes: V14 unchanged; ENGINE_CODE_HASH moves with manageIntents (the ladder tag) only", async () => {
   assert.equal(createHash("sha256").update(engineBehaviourSource()).digest("hex"), ENGINE_BEHAVIOUR_HASH);
-  assert.equal(ENGINE_BEHAVIOUR_HASH, "fc4e9095daec5bd689188b39ca15db61c2bb3b932bc9c3739d92217446083e15");
+  assert.equal(ENGINE_BEHAVIOUR_HASH, "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4");
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
   assert.notEqual(ENGINE_CODE_HASH, "b4077f53eef256e3966ae214c126624fb1e8edc39456c739fdb99012ec3d306a", "B19 moved it (manageIntents' ladder tag)");
 });
