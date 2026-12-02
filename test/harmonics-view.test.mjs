@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { HARMONICS_VIEW_SCHEMA, readHarmonicsView } from "../src/harmonics-view.mjs";
-import { HARMONIC_VIEW_BARS, harmonicPatternsMode } from "../src/harmonic-patterns.mjs";
+import { HARMONIC_VIEW_BARS, detectHarmonicPatterns, harmonicPatternsMode } from "../src/harmonic-patterns.mjs";
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
@@ -178,4 +178,83 @@ test("HV6 (issue 710 validation): the view carries the detector's D bar, confirm
   // an older payload: no invalidation, no d_idx: nulls, never a guess
   const old = enrichPatternPivots({ ...base, invalidation: undefined, confirmation_index: undefined, points: { ...base.points, d_idx: undefined } }, ohlcv);
   assert.deepEqual([old.pivots.D.idx, old.pivots.D.time, old.confirmation.idx, old.invalidation.level, old.invalidation.basis], [null, null, null, null, null]);
+});
+
+// 1m and 5m (owner 2026-12-02: "harmonic pattern sekalian tambah 1m dan 5m"): the MT5 broker's closed-bar series the
+// War Room chart reads (KV |1m and |5m), each with its own window, and "unread" with a reason when not current.
+test("HV7: 1m and 5m charts come first, read their own window, and read unread (never an empty success) when not current", async () => {
+  const { HARMONICS_CHARTS, HARMONIC_FAST_BARS, unreadReason } = await import("../src/harmonics-view.mjs");
+  assert.deepEqual(HARMONICS_CHARTS.map((c) => c.tf), ["1", "5", "15", "60", "240", "D"]);
+  assert.deepEqual(HARMONIC_FAST_BARS, { "1": 240, "5": 192 });
+  assert.deepEqual(HARMONICS_CHARTS.slice(0, 2).map((c) => [c.interval, c.interval_s, c.bars, c.stale_after_s]), [["1m", 60, 240, 600], ["5m", 300, 192, 900]]);
+  const now = Date.parse("2026-12-01T12:00:00Z");
+  const candles = (n, stepS, endMs) => Array.from({ length: n }, (_, i) => ({
+    open_time: new Date(endMs - (n - i) * stepS * 1000).toISOString(),
+    close_time: new Date(endMs - (n - i - 1) * stepS * 1000).toISOString(),
+    open: 4000 + (i % 5), high: 4003 + (i % 5), low: 3998 + (i % 5), close: 4001 + (i % 5), volume: 10
+  }));
+  const view = async (series) => readHarmonicsView({
+    HARMONIC_PATTERNS_MODE: "on",
+    SIGNAL_CACHE: { async get(k) { const m = /\|(.+)$/.exec(k); return series[m[1]] ? JSON.stringify(series[m[1]]) : null; } }
+  }, { now });
+  // fresh: 400 closed 1m bars plus one still open, newest closed at `now`: status ok, the last 240, the open one left out
+  const ok = await view({ "1m": { candles: [...candles(400, 60, now), ...candles(1, 60, now + 60_000)] }, "5m": { candles: candles(300, 300, now - 900_000) } });
+  assert.deepEqual(Object.keys(ok.charts), ["1", "5", "15", "60", "240", "D"]);
+  const m1 = ok.charts["1"];
+  assert.deepEqual([m1.status, m1.reason, m1.reason_text, m1.bars, m1.ohlcv.length, m1.last_close_time], ["ok", null, null, 240, 240, new Date(now).toISOString()]);
+  assert.equal(m1.reading.status, "ok");
+  // 5m newest closed exactly 900 s ago: still ok (the boundary); one ms later, unread
+  assert.deepEqual([ok.charts["5"].status, ok.charts["5"].ohlcv.length], ["ok", 192]);
+  const late = await view({ "5m": { candles: candles(300, 300, now - 900_001) } });
+  const s5 = late.charts["5"];
+  assert.deepEqual([s5.status, s5.reason, s5.ohlcv, s5.patterns, s5.reading.status, s5.reading.live_count], ["unread", "stale", [], [], "unread", 0]);
+  assert.equal(s5.reason_text, "The newest closed 5m bar is 15 min old (stale after 15 min)");
+  assert.equal(s5.last_close_time, new Date(now - 900_001).toISOString());
+  // no series, and a series with no closed bar
+  assert.deepEqual([late.charts["1"].status, late.charts["1"].reason, late.charts["1"].reason_text], ["unread", "no_series", "No 1m broker series in the cache"]);
+  const future = await view({ "1m": { candles: candles(5, 60, now + 600_000) } });
+  assert.deepEqual([future.charts["1"].reason, future.charts["1"].reason_text], ["no_closed_bars", "No closed 1m bar in the 1m broker series"]);
+  assert.equal(unreadReason(null, HARMONICS_CHARTS[0]), null);
+  // 15m to daily keep their contract: 160 bars, no freshness fields, an empty chart still an empty chart
+  for (const tf of ["15", "60", "240", "D"]) assert.deepEqual(Object.keys(ok.charts[tf]), ["label", "interval_s", "ohlcv", "patterns", "reading"]);
+});
+
+test("HV8: 1m and 5m stay in this view: the chart patterns view (the only other harmonics consumer) is byte-equal with or without them", async () => {
+  const { buildHarmonicPatternsSection, VIEW_CHARTS } = await import("../src/chart-patterns-view.mjs");
+  assert.deepEqual(VIEW_CHARTS.map((c) => c.tf), ["15", "60", "240", "D"]);
+  const bars = (n) => Array.from({ length: n }, (_, i) => ({ open: 4000 + (i % 9), high: 4004 + (i % 9), low: 3997 + (i % 9), close: 4001 + ((i * 7) % 9), close_time: new Date(Date.UTC(2026, 10, 1) + i * 60_000).toISOString() }));
+  const base = { "15": bars(160), "60": bars(160), "240": bars(160), D: bars(160) };
+  const without = buildHarmonicPatternsSection(base, "on");
+  const withFast = buildHarmonicPatternsSection({ ...base, "1": bars(240), "5": bars(192) }, "on");
+  assert.equal(JSON.stringify(withFast), JSON.stringify(without));
+  assert.deepEqual(Object.keys(withFast.timeframes), ["15", "60", "240", "D"]);
+  assert.deepEqual(Object.keys(withFast.reading), ["15", "60", "240", "D"]);
+  // the chart patterns view reads its harmonic bars per VIEW_CHARTS only, never a |1m or |5m key for them
+  const src = read("src/chart-patterns-view.mjs");
+  assert.doesNotMatch(src, /HARMONICS_CHARTS|HARMONIC_FAST_BARS|from "\.\/harmonics-view\.mjs"|\|1m|\|5m/);
+});
+
+test("HV9: the detector's runtime on the 1m window (240 bars, every profile, scales 2/3/5) stays far inside a Worker's CPU budget", (t) => {
+  // A seeded random walk of 1m bars with a 0.6 ATR-ish range: many zigzag pivots, the busy case for the XABC loop.
+  let seed = 7;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  let p = 4000;
+  const series = Array.from({ length: 240 }, (_, i) => {
+    const o = p; p += (rnd() - 0.5) * 3;
+    return { open: o, high: Math.max(o, p) + rnd(), low: Math.min(o, p) - rnd(), close: p, close_time: new Date(Date.UTC(2026, 10, 1) + (i + 1) * 60_000).toISOString() };
+  });
+  // "the 1m window" exercises the real view bars count
+  detectHarmonicPatterns(series, { timeframe: "1m" });
+  const runs = [];
+  for (let r = 0; r < 25; r += 1) {
+    const t0 = performance.now();
+    const det = detectHarmonicPatterns(series, { timeframe: "1m" });
+    runs.push(performance.now() - t0);
+    assert.equal(det.status, "ok");
+  }
+  runs.sort((a, b) => a - b);
+  const median = runs[Math.floor(runs.length / 2)];
+  // Bench note (2026-12-02, this container): median ≈ 1 ms, worst ≈ 5 ms (the first runs) for 240 1m bars. The bound is generous on purpose.
+  assert.ok(median < 50, `median ${median.toFixed(2)} ms`);
+  t.diagnostic(`detectHarmonicPatterns 1m x240: median ${median.toFixed(2)} ms, max ${runs.at(-1).toFixed(2)} ms`);
 });

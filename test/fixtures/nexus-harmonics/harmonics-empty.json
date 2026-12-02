@@ -8,6 +8,42 @@
   },
   "generated_at": "2026-12-01T12:00:00.000Z",
   "charts": {
+    "1": {
+      "label": "1m",
+      "interval_s": 60,
+      "status": "unread",
+      "reason": "no_series",
+      "reason_text": "No 1m broker series in the cache",
+      "bars": 240,
+      "stale_after_s": 600,
+      "last_close_time": null,
+      "ohlcv": [],
+      "patterns": [],
+      "reading": {
+        "schema": "cryptophys.harmonic-ratios.v1",
+        "status": "unread",
+        "live_count": 0,
+        "patterns": []
+      }
+    },
+    "5": {
+      "label": "5m",
+      "interval_s": 300,
+      "status": "unread",
+      "reason": "no_series",
+      "reason_text": "No 5m broker series in the cache",
+      "bars": 192,
+      "stale_after_s": 900,
+      "last_close_time": null,
+      "ohlcv": [],
+      "patterns": [],
+      "reading": {
+        "schema": "cryptophys.harmonic-ratios.v1",
+        "status": "unread",
+        "live_count": 0,
+        "patterns": []
+      }
+    },
     "15": {
       "label": "15m",
       "interval_s": 900,
@@ -16,6 +52,7 @@
       "reading": {
         "schema": "cryptophys.harmonic-ratios.v1",
         "status": "insufficient_data",
+        "live_count": 0,
         "patterns": []
       }
     },
@@ -27,6 +64,7 @@
       "reading": {
         "schema": "cryptophys.harmonic-ratios.v1",
         "status": "insufficient_data",
+        "live_count": 0,
         "patterns": []
       }
     },
@@ -38,6 +76,7 @@
       "reading": {
         "schema": "cryptophys.harmonic-ratios.v1",
         "status": "insufficient_data",
+        "live_count": 0,
         "patterns": []
       }
     },
@@ -49,6 +88,7 @@
       "reading": {
         "schema": "cryptophys.harmonic-ratios.v1",
         "status": "insufficient_data",
+        "live_count": 0,
         "patterns": []
       }
     }
