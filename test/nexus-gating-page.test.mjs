@@ -16,7 +16,7 @@ import { FEATURE_SWITCHES } from "../src/feature-switches.mjs";
 import {
   GATING_FS1_CONTROLS, GATING_GATES, GATING_OMEGA_BOUNDS, GATING_OMEGA_CONTROLS, GATE_REASONS, NO_PLAN_REASON, PRICE_HIDDEN, executionPart, gatesOf, maskDetail, maskPrices, planOf
 } from "../src/gating-view.mjs";
-import { ERROR_BODY, FILES, OFF_BODY, OPEN_ZONES, TIGHT_ZONES, TRIGGER_NOTE, decisionOf, freshEnv, seedGating, storePlan } from "./support/nexus-gating-seed.mjs";
+import { ERROR_BODY, FILES, OFF_BODY, OPEN_ZONES, TIGHT_ZONES, TRIGGER_NOTE, decisionOf, freshEnv, seedGating, storeDecision, storePlan } from "./support/nexus-gating-seed.mjs";
 
 const UI = fileURLToPath(new URL("../workers/xauusd-nexus-dashboard/ui/", import.meta.url));
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
@@ -74,8 +74,11 @@ test("GT1 NAV and PAGES: Execution › Gating at /#/gating, key gating, icon Net
 test("GT2 the fixtures are the seed's answers, byte for byte: the real engine's decisions through the real readGatingView", async () => {
   const seed = await seedGating();
   for (const [name, key] of Object.entries(FILES)) assert.deepEqual(fixture(name), seed[key], `${name}: regenerate with \`node test/support/nexus-gating-seed.mjs --write\``);
-  assert.deepEqual(Object.keys(MIXED), ["status", "schema", "generated_at", "server_ms", "decision", "witnesses", "quorum", "guardrails", "thresholds", "switches", "config", "omega", "execution", "execution_gating"]);
+  assert.deepEqual(Object.keys(MIXED), ["status", "schema", "generated_at", "server_ms", "decision", "witnesses", "quorum", "guardrails", "thresholds", "switches", "config", "omega", "execution", "execution_gating", "smc_zone_ahead"]);
   assert.equal(MIXED.schema, "cryptophys.gating-view.v1");
+  // PR-RFC2b-SMC: the seed's decisions carry a record-mode smc_zone_ahead (a 1H swing Supply OB 0.4 ATR over the long
+  // entry): every BUY decision would have been blocked; the tally reads the one stored row.
+  assert.deepEqual([MIXED.smc_zone_ahead.latest.mode, MIXED.smc_zone_ahead.latest.long.block, MIXED.smc_zone_ahead.latest.long.ob.tf, MIXED.smc_zone_ahead.recent.decisions], ["record", true, "1H", 1]);
   // Mixed: the BUY held back by room; the long side fails room alone, the short quorum and room; every gate unread.
   assert.deepEqual([MIXED.decision.stance, MIXED.decision.overruled.wanted, MIXED.decision.overruled.failed.map((f) => f.check)], ["WAIT", "BUY", ["room"]]);
   assert.deepEqual(MIXED.guardrails.long.checks.filter((c) => !c.pass).map((c) => c.id), ["room"]);
@@ -101,7 +104,7 @@ test("GT2 the fixtures are the seed's answers, byte for byte: the real engine's 
   // RFC2c: the switches read only (record by default), and the latest decision's execution-gating record, price-free.
   assert.ok(MIXED.switches.filter((r) => r.key.endsWith("_MODE") && ["SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE"].includes(r.key)).every((r) => r.value === "record"));
   assert.ok(Array.isArray(MIXED.execution_gating));
-  assert.deepEqual(GATING_FS1_CONTROLS, ["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "TP1_KEY_ZONE_MODE", "ROOM_BREAKOUT_WAIVE", "AGENT_VETO_RULE", "COUNCIL_CONF_RETRY", "SMC_CONFIRM_MODE", "AMD_MANIPULATION_GUARD_MODE", "AMD_CORROBORATION_MODE"]);
+  assert.deepEqual(GATING_FS1_CONTROLS, ["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "SMC_ZONE_AHEAD_MODE", "TP1_KEY_ZONE_MODE", "ROOM_BREAKOUT_WAIVE", "AGENT_VETO_RULE", "COUNCIL_CONF_RETRY", "SMC_CONFIRM_MODE", "AMD_MANIPULATION_GUARD_MODE", "AMD_CORROBORATION_MODE"]);
   for (const k of GATING_FS1_CONTROLS) assert.equal(FEATURE_SWITCHES.find((e) => e.key === k)?.write, "feature-switch", `${k} is an FS1 feature-switch row (SMC_CONFIRM_MODE since PR 794)`);
   assert.deepEqual(MIXED.omega.controls, ["be_commission_per_lot", "be_slippage_points"]);
   for (const k of GATING_OMEGA_CONTROLS) {
@@ -124,9 +127,10 @@ test("GT3 the real route: GET /api/gating through the AI Worker answers the seed
   const ctx = { waitUntil() {}, passThroughOnException() {} };
   const call = async (env, method = "GET") => { const r = await worker.fetch(new Request("https://worker.test/api/gating", { method }), env, ctx); return { status: r.status, headers: r.headers, body: await r.json() }; };
   const env = await freshEnv();
-  const raw = JSON.stringify(decisionOf(TIGHT_ZONES, "limit"));
+  const stored = decisionOf(TIGHT_ZONES, "limit"), raw = JSON.stringify(stored);
   assert.match(raw, /3990\.00–3997\.00/, "the stored decision's room and levels details print the zones' prices");
-  await env.SIGNAL_CACHE.put(DECISION_LATEST_KEY, raw);
+  // As the seed stores it (KV and, PR-RFC2b-SMC, its engine_decisions row for the tallies).
+  await storeDecision(env, stored);
   const r = await call(env);
   assert.equal(r.status, 200);
   assert.match(r.headers.get("content-type") ?? "", /json/);

@@ -594,6 +594,29 @@
       "zone_hold": null
     },
     {
+      "key": "SMC_ZONE_AHEAD_MODE",
+      "label": "SMC order-block zone-ahead",
+      "description": "PR-RFC2b-SMC: the active SMC Demand and Supply order blocks (the Structure view's analysis of the 15m, 1H, 4H and daily bars), quality-weighted by mitigation, tier and buy/sell volume dominance. on: no trade right in front of a strong opposing OB inside max(1R, 0.75 ATR(1H)) (no trend exemption; the smc_zone_ahead check and the trade itself), and the OBs join the key levels in the order block family. record writes what it would decide on each decision (decision.smc_zone_ahead) with the key levels, stance, trade, EA signal and Omega as off. off computes nothing. Never an entry level.",
+      "group": "zones",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "config",
+      "config_value": "record",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
       "key": "TP1_KEY_ZONE_MODE",
       "label": "TP1 at the nearest key zone",
       "description": "TP1-KZ: TP1 at the nearest key zone at least 1R away; off restores the earlier targets and gates.",
@@ -1069,5 +1092,168 @@
       "limit_first_discipline": null,
       "scalp_weights": null
     }
-  ]
+  ],
+  "smc_zone_ahead": {
+    "latest": {
+      "mode": "record",
+      "outcome": "would_block",
+      "min_score": 1,
+      "need": {
+        "r": 1,
+        "atr": 0.75
+      },
+      "obs": {
+        "demand": 1,
+        "supply": 1,
+        "strong_demand": 0,
+        "strong_supply": 1
+      },
+      "confluence": {
+        "levels": 4,
+        "applied": false
+      },
+      "long": {
+        "block": true,
+        "by": "strong",
+        "variants": {
+          "exempt_all": false,
+          "exempt_none": true
+        },
+        "need_r": 1.07,
+        "need_atr": 0.75,
+        "ob": {
+          "tf": "1H",
+          "side": "supply",
+          "tier": "swing",
+          "quality": 1.08,
+          "score": 1.62,
+          "strong": true,
+          "mitigation_pct": 0.2,
+          "dominance": 0.7,
+          "room_atr": 0.4,
+          "room_r": 0.57,
+          "inside": false,
+          "origin_ms": 1796180400000
+        },
+        "nearest": {
+          "tf": "1H",
+          "side": "supply",
+          "tier": "swing",
+          "quality": 1.08,
+          "score": 1.62,
+          "strong": true,
+          "mitigation_pct": 0.2,
+          "dominance": 0.7,
+          "room_atr": 0.4,
+          "room_r": 0.57,
+          "inside": false,
+          "origin_ms": 1796180400000
+        },
+        "with_trend": true,
+        "trend_lean": 0.4
+      },
+      "short": {
+        "block": false,
+        "by": null,
+        "variants": {
+          "exempt_all": false,
+          "exempt_none": false
+        },
+        "need_r": 1,
+        "need_atr": 2.2,
+        "ob": null,
+        "nearest": {
+          "tf": "15m",
+          "side": "demand",
+          "tier": "internal",
+          "quality": 0.6,
+          "score": 0.6,
+          "strong": false,
+          "mitigation_pct": 0.5,
+          "dominance": null,
+          "room_atr": 3.8,
+          "room_r": 1.73,
+          "inside": false,
+          "origin_ms": 1796193000000
+        },
+        "with_trend": false,
+        "trend_lean": 0.4
+      },
+      "trade": {
+        "block": true,
+        "by": "strong",
+        "variants": {
+          "exempt_all": false,
+          "exempt_none": true
+        },
+        "need_r": 1.07,
+        "need_atr": 0.75,
+        "ob": {
+          "tf": "1H",
+          "side": "supply",
+          "tier": "swing",
+          "quality": 1.08,
+          "score": 1.62,
+          "strong": true,
+          "mitigation_pct": 0.2,
+          "dominance": 0.7,
+          "room_atr": 0.4,
+          "room_r": 0.57,
+          "inside": false,
+          "origin_ms": 1796180400000
+        },
+        "nearest": {
+          "tf": "1H",
+          "side": "supply",
+          "tier": "swing",
+          "quality": 1.08,
+          "score": 1.62,
+          "strong": true,
+          "mitigation_pct": 0.2,
+          "dominance": 0.7,
+          "room_atr": 0.4,
+          "room_r": 0.57,
+          "inside": false,
+          "origin_ms": 1796180400000
+        },
+        "with_trend": true,
+        "trend_lean": 0.4,
+        "side": "BUY",
+        "agent": "zone_pullback"
+      }
+    },
+    "recent": {
+      "days": 7,
+      "decisions": 1,
+      "outcomes": {
+        "would_block": 1,
+        "would_pass": 0,
+        "blocked": 0,
+        "passed": 0,
+        "no_trade": 0
+      },
+      "by_side": {
+        "BUY": {
+          "would_block": 1,
+          "would_pass": 0,
+          "blocked": 0,
+          "passed": 0,
+          "no_trade": 0
+        },
+        "SELL": {
+          "would_block": 0,
+          "would_pass": 0,
+          "blocked": 0,
+          "passed": 0,
+          "no_trade": 0
+        }
+      },
+      "long_plan_blocks": 1,
+      "short_plan_blocks": 0,
+      "variants": {
+        "exempt_all": 0,
+        "exempt_none": 1
+      }
+    }
+  }
 }

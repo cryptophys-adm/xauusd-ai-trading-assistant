@@ -314,11 +314,15 @@ test("TK-8. only the view reads the Toolkit; nothing reaches the Decision Engine
   const src = readdirSync(new URL("../src/", import.meta.url)).filter((f) => /\.(mjs|ts)$/.test(f));
   const code = (f) => read(`src/${f}`).replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
   const users = src.filter((f) => /\bSMC_TOOLKIT\b|SMC_VIEW_PROFILE/.test(code(f)));
-  assert.deepEqual(users.sort(), ["smc-structure-view.mjs", "smc-structure.mjs"]);
+  // PR-RFC2b-SMC (SMC_ZONE_AHEAD_MODE, the orchestrator's brief: "from analyzeSmc, the SMC_TOOLKIT profile used by the
+  // Structure view"): smc-zone-ahead.mjs reads the view's own profile so its OBs are the ones the Structure page draws.
+  // It is the only other reader, and only it imports the core for the Decision Engine (decision-engine.mjs never does).
+  assert.deepEqual(users.sort(), ["smc-structure-view.mjs", "smc-structure.mjs", "smc-zone-ahead.mjs"]);
   const importers = src.filter((f) => /from "\.\/smc-structure(-view)?\.mjs"/.test(read(`src/${f}`)));
   // index.ts imports the view (its read route) only; smc-confirm.mjs (SMC_CONFIRM_MODE, #794) imports the pure core and
   // pins its pivot k by value to V1 (TK-7 scans it).
-  assert.deepEqual(importers.sort(), ["index.ts", "smc-confirm.mjs", "smc-structure-view.mjs"]);
+  assert.deepEqual(importers.sort(), ["index.ts", "smc-confirm.mjs", "smc-structure-view.mjs", "smc-zone-ahead.mjs"]);
+  assert.match(read("src/smc-zone-ahead.mjs"), /import \{ SMC_TOOLKIT, analyzeBars, smcBars \} from "\.\/smc-structure\.mjs";/);
   assert.match(read("src/smc-confirm.mjs"), /import \{ smcBars, structureEvents \} from "\.\/smc-structure\.mjs";/);
   assert.match(read("src/index.ts"), /import \{ readSmcStructureView \} from "\.\/smc-structure-view\.mjs";/);
   for (const f of src.filter((x) => /^(decision-engine|omega-)/.test(x))) assert.doesNotMatch(read(`src/${f}`), /smc-structure/, f);

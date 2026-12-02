@@ -34,6 +34,7 @@ import { verifiedM5Confirmation } from "./m5-verification.mjs";
 import { setupType } from "./level-readers.mjs";
 import { orderImbalance } from "./producer/m5-orderbook.mjs";
 import { orbLevelsMode, orbLevelsModes } from "./opening-range.mjs";
+import { smcZoneAheadMode, smcObInputs, smcObLevels, smcObReading } from "./smc-zone-ahead.mjs";
 import { keyLevelZoneTypesMode, zoneWords, typedZones, withZoneAhead, zoneSourcesList, zoneSourcesOffMode, zoneSourcesModes, sdLevelsMode, sdLevelsModes, sdModeOf } from "./zone-types.mjs";
 
 export const STRATEGY_VERSION = "cryptophys.strategy-engine.v1";
@@ -449,7 +450,7 @@ export function keyLevelChartsOf({ env = null, h1Snapshot = null, m15Snapshot = 
  * Pure: the strategy from the four War Rooms (every agent's bias), News Daily, the 1H and 15m HUD
  * snapshots, the latest confirmations and the closed 1H and 15m bars.
  */
-export function buildStrategy({ rooms = {}, news = null, macro = null, macroScore = null, mode = null, tradingMode = null, env = null, h1Snapshot = null, m15Snapshot = null, h4Snapshot = null, d1Snapshot = null, w1Snapshot = null, confirmations = null, h1Bars = [], m15Bars = [], h4Bars = [], d1Bars = [], w1Bars = [], h1Chain = null, calendar = null, releases = [], m5Price = null, patternCalibration = null, modes = null, brokerLiquidity = null, now = Date.now() } = {}, params = STRATEGY_PARAMS) {
+export function buildStrategy({ rooms = {}, news = null, macro = null, macroScore = null, mode = null, tradingMode = null, env = null, h1Snapshot = null, m15Snapshot = null, h4Snapshot = null, d1Snapshot = null, w1Snapshot = null, confirmations = null, h1Bars = [], m15Bars = [], h4Bars = [], d1Bars = [], w1Bars = [], h1Chain = null, calendar = null, releases = [], m5Price = null, patternCalibration = null, modes = null, brokerLiquidity = null, smcOb = null, now = Date.now() } = {}, params = STRATEGY_PARAMS) {
   const P = params === STRATEGY_PARAMS ? params : { ...STRATEGY_PARAMS, ...params };
   const LEAN = P.lean, MIN_RRR = P.min_rrr, MIN_CONFIDENCE = P.min_confidence;
   const layers = Object.fromEntries(["D1", "H4", "H1", "M15"].map((k) => [k, roomLayer(k, rooms[k], now)]));
@@ -476,7 +477,8 @@ export function buildStrategy({ rooms = {}, news = null, macro = null, macroScor
   const atrH1 = atr(h1Bars);
   const price = strategyPrice({ m5Price, m15Bars, m15Snapshot, h1Snapshot });
   // Key Level Agent (owner decision 2026-11-06): the zones where the key levels of every chart stack.
-  const keyLevelReading = buildKeyLevels(keyLevelArgs({ env, h1Snapshot, m15Snapshot, h4Snapshot, d1Snapshot, w1Snapshot, h1Bars, m15Bars, h4Bars, d1Bars, w1Bars, releases, patternCalibration, modes, price, atrH1, brokerLiquidity }));
+  // PR-RFC2b-SMC: the SMC OB levels join the key levels only under SMC_ZONE_AHEAD_MODE "on" (smcOb's mode, from the inputs).
+  const keyLevelReading = buildKeyLevels({ ...keyLevelArgs({ env, h1Snapshot, m15Snapshot, h4Snapshot, d1Snapshot, w1Snapshot, h1Bars, m15Bars, h4Bars, d1Bars, w1Bars, releases, patternCalibration, modes, price, atrH1, brokerLiquidity }), ...(smcOb?.mode === "on" ? { smcOb: smcObLevels(smcOb.zones) } : {}) });
   const levels = zoneLevels(keyLevelReading.zones);
   const zones = { ...(m15Snapshot?.huds?.aegis_footprint?.fields || {}), ...(m15Snapshot?.huds?.gabfx_price_action?.fields || {}) };
   const inZone = dir > 0 ? zones.in_bull_order_block === true || zones.in_bull_mitigation === true || zones.in_qm_buy === true || zones.in_rbs === true
@@ -534,7 +536,9 @@ export function buildStrategy({ rooms = {}, news = null, macro = null, macroScor
     key_levels: keyLevelReading,
     layers: layerList, trigger, vetoes, cautions, supports,
     h1_chain: h1Chain ? { decision: h1Chain.decision ?? null, confidence: h1Chain.confidence ?? null, candle_key: h1Chain.candle_key ?? null } : null,
-    advisory: "Advisory only: no orders are placed and no position size is given."
+    advisory: "Advisory only: no orders are placed and no position size is given.",
+    // PR-RFC2b-SMC: the SMC OBs for the smc_zone_ahead check and record, only while SMC_ZONE_AHEAD_MODE is "record" or "on".
+    ...(smcOb ? { smc_ob: smcObReading(smcOb, { atrH1: r2(atrH1), trend: r2(trend) }) } : {})
   };
 }
 
@@ -588,6 +592,8 @@ export async function loadStrategyInputs(env, { now = Date.now(), m5Context = nu
     // ZF2: the weekly snapshot (hud:1W:latest), for the zone typing only; absent, the inputs are as before.
     safe(() => loadHudSnapshot(env, { timeframe: "1W" }))
   ]);
+  // PR-RFC2b-SMC: the SMC OBs of the full feed series (before the 60-bar slices below), null while SMC_ZONE_AHEAD_MODE is off.
+  const smcOb = smcObSafe(env, { "15": m15Bars, "60": h1Bars, "240": h4Bars, D: d1Bars }, now);
   const live = await safe(() => liveM5Inputs(env, { now, context: m5Context }));
   const familyModes = keyLevelFamiliesModes(env);
   // B18: lens B's levels on the feed's scale, only under rule 3's gates (the lens on and above its floor for the mode in
@@ -613,8 +619,16 @@ export async function loadStrategyInputs(env, { now = Date.now(), m5Context = nu
     // The owner's switches the pure build reads (it never reads env for them).
     modes: { chartPatterns: chartPatternsMode(env), tp1KeyZone: tp1KeyZoneMode(env), entryZone: entryZoneMode(env), zoneTypes: keyLevelZoneTypesMode(env), ...zoneSourcesModes(env), ...sdLevelsModes(env), ...orbLevelsModes(env), ...familyModes },
     ...(brokerLiquidity ? { brokerLiquidity } : {}),
+    // PR-RFC2b-SMC: the SMC OBs of the full feed series (SMC_TOOLKIT, as the Structure view), only while
+    // SMC_ZONE_AHEAD_MODE is not "off" (src/smc-zone-ahead.mjs); absent, the inputs are as before.
+    ...(smcOb ? { smcOb } : {}),
     now
   };
+}
+
+/** PR-RFC2b-SMC: smcObInputs under the mode in force, or null ("off", or an analysis that throws: the inputs as before). */
+function smcObSafe(env, candles, now) {
+  try { return smcObInputs(smcZoneAheadMode(env), candles, { now }); } catch { return null; }
 }
 
 /**
