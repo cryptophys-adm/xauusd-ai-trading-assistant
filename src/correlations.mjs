@@ -11,6 +11,7 @@
 // correlation of its daily changes with gold's daily returns (DAILY_WINDOWS), never a forward-filled 4h bar.
 
 import { US10Y_DAILY_KEY, us10yFresh } from "./us10y-daily.mjs";
+import { withGaps, stepFlaw, barMsOfKey } from "./bar-quality.mjs";
 
 export const CORRELATIONS_VERSION = "cryptophys.correlations.v1";
 const KEY = (k) => "market-data:v2:series:" + k;
@@ -37,18 +38,24 @@ const r = (x, d = 3) => (finite(x) ? Math.round(x * 10 ** d) / 10 ** d : null);
 
 export function closes(record, now = Date.now()) {
   const candles = Array.isArray(record?.candles) ? record.candles : [];
+  // Thin-bar guard: a bar the pull adapter marked partial (too few of its minutes) keeps the mark.
   return candles.filter((c) => finite(c.close) && c.close_time && Date.parse(c.close_time) <= now)
-    .map((c) => ({ t: Date.parse(c.close_time), close: c.close })).sort((a, b) => a.t - b.t);
+    .map((c) => (c.partial === true ? { t: Date.parse(c.close_time), close: c.close, partial: true } : { t: Date.parse(c.close_time), close: c.close })).sort((a, b) => a.t - b.t);
 }
 
 /** Pure: the asset's close at or before each grid time, within one bar; null otherwise. */
 export function asOf(series, grid, maxAge = H4) {
+  return asOfIndex(series, grid, maxAge).map((j) => (j >= 0 ? series[j].close : null));
+}
+
+/** Pure: the index of the asset's bar at or before each grid time, within one bar; -1 otherwise. */
+export function asOfIndex(series, grid, maxAge = H4) {
   const out = [];
   let j = 0;
   for (const t of grid) {
     while (j + 1 < series.length && series[j + 1].t <= t) j += 1;
     const s = series[j];
-    out.push(s && s.t <= t && t - s.t <= maxAge ? s.close : null);
+    out.push(s && s.t <= t && t - s.t <= maxAge ? j : -1);
   }
   return out;
 }
@@ -76,16 +83,47 @@ export function buildCorrelations({ gold, assets }) {
     return unit === "bp" ? r((last - prev) * 100, 1) : r(((last - prev) / prev) * 100, 2);
   };
   const goldCloses = gold.map((g) => g.close);
-  const rows = assets.map(({ spec, series }) => {
-    const aligned = asOf(series, grid);
-    const rets = aligned.map((v, i) => (i ? ret(spec.unit)(aligned[i - 1], v) : null));
+  const rows = assets.map(({ spec, series: raw }) => {
+    // Thin-bar guard (src/bar-quality.mjs, per-value design): a value is refused only when what it reads crosses a
+    // missing bucket or a partial bar. A change whose two ends straddle a gap or sit on a partial bar is null with its
+    // reason in `change_refused`; a correlation counts only return pairs whose two bars are whole and adjacent.
+    const series = withGaps(raw, barMsOfKey(spec.key) ?? H4);
+    const idx = asOfIndex(series, grid);
+    const aligned = idx.map((j) => (j >= 0 ? series[j].close : null));
+    // An end with no bar within one bar's age inside the series (after its first bar, before its last) is a missing
+    // bucket too. Past the last bar the series is stale, not gapped: the value stays null as before, with no reason.
+    const missingEnd = (i) => idx[i] < 0 && series.length > 0 && grid[i] > series[0].t && grid[i] < series.at(-1).t;
+    const flawAt = (i0, i1) => (missingEnd(i0) || missingEnd(i1) ? "gap" : idx[i0] < 0 || idx[i1] < 0 ? null : stepFlaw(series, idx[i0], idx[i1]));
+    let dropped = 0;
+    const rets = aligned.map((v, i) => {
+      if (!i) return null;
+      if (flawAt(i - 1, i)) { dropped += 1; return null; }
+      return ret(spec.unit)(aligned[i - 1], v);
+    });
     const corr = (w) => pearson(goldRet.slice(-w), rets.slice(-w));
     const short = corr(WINDOWS.short), long = corr(WINDOWS.long);
+    const refused = {};
+    const guardedChange = (label, bars) => {
+      const n = aligned.length;
+      if (n <= bars) return changeOf(aligned, spec.unit, bars);
+      const flaw = flawAt(n - 1 - bars, n - 1);
+      if (flaw) { refused[label] = flaw; return null; }
+      return changeOf(aligned, spec.unit, bars);
+    };
+    const change = { "4h": guardedChange("4h", 1), "1d": guardedChange("1d", 6), "5d": guardedChange("5d", 30) };
+    const since = grid.length > WINDOWS.long ? grid[grid.length - 1 - WINDOWS.long] : -Infinity;
+    const inWindow = series.filter((b) => b.t > since);
+    const quality = { partial_bars: inWindow.filter((b) => b.partial).length, gaps: inWindow.filter((b) => b.gap_before).length };
+    const correlation = { short: short.r, short_n: short.n, long: long.r, long_n: long.n };
+    if (dropped > 0 && short.r === null) correlation.short_reason = "gap";
+    if (dropped > 0 && long.r === null) correlation.long_reason = "gap";
     return {
       id: spec.id, name: spec.name, symbol: spec.symbol, unit: spec.unit,
       last: series.at(-1)?.close ?? null, last_close_time: series.length ? new Date(series.at(-1).t).toISOString() : null,
-      change: { "4h": changeOf(aligned, spec.unit, 1), "1d": changeOf(aligned, spec.unit, 6), "5d": changeOf(aligned, spec.unit, 30) },
-      correlation: { short: short.r, short_n: short.n, long: long.r, long_n: long.n },
+      change,
+      ...(Object.keys(refused).length ? { change_refused: refused } : {}),
+      correlation,
+      quality,
       available: series.length > 0
     };
   });
