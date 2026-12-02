@@ -1,0 +1,56 @@
+{
+  "status": "ok",
+  "schema": "cryptophys.harmonics-view.v1",
+  "mode": "record",
+  "symbol": "OANDA:XAUUSD",
+  "scale": {
+    "prices": "feed"
+  },
+  "generated_at": "2026-12-01T12:00:00.000Z",
+  "charts": {
+    "15": {
+      "label": "15m",
+      "interval_s": 900,
+      "ohlcv": [],
+      "patterns": [],
+      "reading": {
+        "schema": "cryptophys.harmonic-ratios.v1",
+        "status": "insufficient_data",
+        "patterns": []
+      }
+    },
+    "60": {
+      "label": "1H",
+      "interval_s": 3600,
+      "ohlcv": [],
+      "patterns": [],
+      "reading": {
+        "schema": "cryptophys.harmonic-ratios.v1",
+        "status": "insufficient_data",
+        "patterns": []
+      }
+    },
+    "240": {
+      "label": "4H",
+      "interval_s": 14400,
+      "ohlcv": [],
+      "patterns": [],
+      "reading": {
+        "schema": "cryptophys.harmonic-ratios.v1",
+        "status": "insufficient_data",
+        "patterns": []
+      }
+    },
+    "D": {
+      "label": "daily",
+      "interval_s": 86400,
+      "ohlcv": [],
+      "patterns": [],
+      "reading": {
+        "schema": "cryptophys.harmonic-ratios.v1",
+        "status": "insufficient_data",
+        "patterns": []
+      }
+    }
+  }
+}

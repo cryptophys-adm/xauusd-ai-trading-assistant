@@ -44,11 +44,12 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     // agents' plans; Liquidity (Track C2), lens B of the Positioning & Liquidity analyst on its own page.
     { label: "Opening range", href: "/#/orb", key: "orb", icon: Sunrise },
     { label: "Chart patterns", href: "/#/patterns", key: "patterns", icon: Shapes },
+    // Harmonics (issue 710, PR 776): the geometric XABCD patterns, directly after Chart patterns as its spec places it.
+    { label: "Harmonics", href: "/#/harmonics", key: "harmonics", icon: Triangle },
     { label: "Liquidity", href: "/#/liquidity", key: "liquidity", icon: Droplets },
     // Zones (ZN1, owner 2026-11-25: "setuju mockup ZN1"): Z5's demand and supply zones, the zone breaker and its record.
     { label: "Zones", href: "/#/zones", key: "zones", icon: Layers },
     { label: "AMD structure", href: "/#/amd", key: "amd", icon: Activity },
-    { label: "Harmonics", href: "/#/harmonics", key: "harmonics", icon: Triangle },
     { label: "Neuron allocation", href: "/#/neurons", key: "neurons", icon: Cpu },
     { label: "Decision audit", href: "/#/audit", key: "audit", icon: BookOpenCheck },
     { label: "Alerts", href: "/#/alerts", key: "alerts", icon: BellRing }

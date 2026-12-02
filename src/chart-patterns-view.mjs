@@ -16,7 +16,7 @@
 //   later    held, breakout_bars_ago, bars_since_breakout, horizon_bars, bars_left (A10/A12), seat.horizon_bars and a
 //            seat judged on "horizon" (A12), patterns[].plan.reach (a later PR) are null until those merge.
 import { detectPatterns, patternInfo } from "./chart-patterns.mjs";
-import { detectHarmonicPatterns, harmonicReading } from "./harmonic-patterns.mjs";
+import { detectHarmonicPatterns, harmonicReading, harmonicPatternsMode, HARMONIC_VIEW_BARS } from "./harmonic-patterns.mjs";
 import { chartPatternsMode } from "./projection-agent.mjs";
 import { readPatternCalibration, patternCalibrationMode } from "./pattern-calibration.mjs";
 import { atr } from "./strategy-engine.mjs";
@@ -27,13 +27,8 @@ import { reputationOf, ROOM_TIMEFRAME, REPUTATION_DAYS } from "./reputation.mjs"
 export const CHART_PATTERNS_VIEW_SCHEMA = "cryptophys.chart-patterns-view.v1";
 /** The bars of each chart: the detector's own window (the strategy's last 60 closed bars), so start_bar/end_bar index them. */
 export const VIEW_CHART_BARS = 60;
-/** Closed-bar window fed into geometric XABCD harmonic detection when HARMONIC_PATTERNS_MODE != "off". */
-export const HARMONIC_VIEW_BARS = 160;
-/** Feature switch for geometric XABCD harmonic detection ("off" | "record" | "on"; defaults to "off"). */
-export function harmonicPatternsMode(env) {
-  const m = String(env?.HARMONIC_PATTERNS_MODE ?? "off").trim().toLowerCase();
-  return m === "record" || m === "on" ? m : "off";
-}
+// HARMONIC_PATTERNS_MODE (harmonicPatternsMode) and its closed-bar window (HARMONIC_VIEW_BARS) have one export, in
+// src/harmonic-patterns.mjs, shared with GET /api/harmonics (src/harmonics-view.mjs).
 /** Pure: runs deterministic closed-bar XABCD detection per timeframe plus price-free summary. */
 export function buildHarmonicPatternsSection(seriesByTf, mode = "record") {
   const timeframes = {};
