@@ -1,6 +1,6 @@
 import { useState, type MouseEvent, type ReactNode } from "react";
 import { motion } from "framer-motion";
-import { Activity, BellRing, BookOpenCheck, Brain, CalendarDays, Droplets, ExternalLink, FlaskConical, GitCompareArrows, GraduationCap, Home, Layers, LineChart, Menu, Puzzle, RadioTower, Shapes, Sunrise, Swords, ToggleRight, Triangle, Trophy, Users, Waypoints, X, Zap, Cpu } from "lucide-react";
+import { Activity, BellRing, BookOpenCheck, Brain, CalendarDays, Droplets, ExternalLink, FlaskConical, GitCompareArrows, GraduationCap, Home, Layers, LineChart, Menu, Network, Puzzle, RadioTower, Shapes, Sunrise, Swords, ToggleRight, Triangle, Trophy, Users, Waypoints, X, Zap, Cpu } from "lucide-react";
 import { StatusRow, StatusStrip } from "./HeaderStatus";
 import { omegaCell, roomCell } from "../lib/headerStatus";
 import { useWarRoom } from "../lib/warroom";
@@ -20,7 +20,12 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     { label: "Data feeds", href: "/#/feeds", key: "feeds", icon: RadioTower }
   ] },
   // Omega (owner decisions 2026-11-09): rendered in the main pane beside the left sidebar (#/omega and /omega/) behind the same Cloudflare Access sign-in; /omega/api/* forwards to xauusd-omega.
-  { title: "Execution", items: [{ label: "Omega", href: "/#/omega", key: "omega", icon: Zap }] },
+  // Gating (owner 2026-12-02: "Nexus > Execution > Gating"): every rule between the witnesses and the EA as a node graph,
+  // directly after Omega; the owner's controls only on their existing write paths.
+  { title: "Execution", items: [
+    { label: "Omega", href: "/#/omega", key: "omega", icon: Zap },
+    { label: "Gating", href: "/#/gating", key: "gating", icon: Network }
+  ] },
   // Call for Councils (owner 2026-11-16: "jangan ditampilkan di omega, buat menu navigator sendiri Call for Councils"):
   // its own navigator item, never part of the Omega page (docs/RFC_CALL_FOR_COUNCILS.md).
   { title: "Councils", items: [{ label: "Call for Councils", href: "/#/councils", key: "councils", icon: Users }] },

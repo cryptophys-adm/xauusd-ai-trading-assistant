@@ -5,6 +5,7 @@
 // lib/patternRules.ts), and (C4) the Opening range page's reads. Pure: no React, no request.
 import { CHART_READ, get, type GetOptions } from "./api";
 import { T } from "./tokens";
+import { FS_PATH } from "./featureSwitches";
 
 export const num = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
 export const str = (x: unknown): string | null => (typeof x === "string" && x !== "" ? x : null);
@@ -130,6 +131,18 @@ export const SMC_READS = {
   smc: { path: "/api/smc-structure", everyMs: 120_000, chart: false }
 } as const;
 export type SmcRead = keyof typeof SMC_READS;
+
+/**
+ * The Gating page's reads (Execution › Gating, owner 2026-12-02; GET only, one poll each at 60 s): its own view,
+ * GET /api/gating (src/gating-view.mjs, through the Nexus /api/* proxy), and the Feature switches page's own read
+ * (FS_PATH) for its viewer.can_control, the owner gate of FS1 and Omega (the AI Worker's read API has
+ * no viewer). The page's changes go only through the owner's existing routes (lib/gating.ts CONTROL_ROUTES).
+ */
+export const GATING_READS = {
+  gating: { path: "/api/gating", everyMs: 60_000, chart: false },
+  viewer: { path: FS_PATH, everyMs: 60_000, chart: false }
+} as const;
+export type GatingRead = keyof typeof GATING_READS;
 
 /**
  * VAL1 (from validating PR 732): GET /api/amd used to call the analyzer without `htfBias` and `corroboration`, so its
