@@ -205,6 +205,7 @@ export default function Structure() {
     }, PLAN_TICK_MS);
     return () => window.clearInterval(id);
   }, []);
-  if (poll.data == null && poll.error == null) return <StructureUnread poll={poll} />;
-  return <StructureView d={poll.data ?? poll.error} poll={poll} />;
+  // No answer yet, or a failed first read: PollBody shows the loading state, or the error with its Retry now control.
+  if (poll.data == null) return <StructureUnread poll={poll} />;
+  return <StructureView d={poll.data} poll={poll} />;
 }

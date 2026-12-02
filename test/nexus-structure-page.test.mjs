@@ -139,3 +139,16 @@ test("SP-7 a bar's close is its own close_time, not open + interval (a short-ses
   for (const tf of ["15", "60", "240", "D"]) for (const b of RECORD.charts[tf].ohlcv) assert.equal(typeof b.close_time, "number", "the view carries each bar's close");
   assert.match(src("components/IntelChart.tsx"), /num\(lastClose\) \? closeText\(lastClose - intervalS, intervalS\)/, "the footer uses it when given; other pages unchanged");
 });
+
+test("SP-8 zero-valued facts stay visible; a failed first read shows the poll error (Codex on #785)", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const facts = Object.fromEntries(u.readingFacts({ swing_trend: "up", last_structure_event: { kind: "BOS", direction: 1, tier: "internal", bars_ago: 0 }, range_location: "discount", pct_in_range: 0, nearest_ob_atr: 0, nearest_fvg_atr: 0 }).map((f) => [f.k, f.v]));
+  assert.match(facts["Last event"], /0 bars ago/);
+  assert.equal(facts["Range location"], "discount · 0%");
+  assert.equal(facts["Nearest OB / FVG"], "0.00 ATR / 0.00 ATR");
+  const page = src("pages/Structure.tsx");
+  assert.match(page, /if \(poll\.data == null\) return <StructureUnread poll=\{poll\} \/>;/, "no data: the unread view (loading, or the error and Retry now)");
+  assert.doesNotMatch(page, /poll\.data \?\? poll\.error/);
+  const err = u.render(() => u.StructureUnread({ poll: { data: null, error: "/api/smc-structure 500 smc_structure_unavailable", loading: false, refresh: () => {}, lastOk: null, lastFail: 1, failures: 1, stale: false, intervalMs: 120_000 } }), null);
+  assert.ok(err.includes("/api/smc-structure 500 smc_structure_unavailable") && /Retry/.test(err));
+});
