@@ -458,7 +458,7 @@
       "write": "feature-switch",
       "amd_metrics": {
         "days": 30,
-        "outcome": "r_tp1",
+        "outcome": "rfc1_cell_c_own_net",
         "decisions": 5,
         "active": 4,
         "would_block": 3,
@@ -468,6 +468,7 @@
         "saved_r": 1,
         "missed_r": 1.6,
         "net_r": -0.6,
+        "per_trade_r": 0.3,
         "last_at": "2026-11-25T03:25:00.000Z"
       }
     },
@@ -495,7 +496,7 @@
       "write": "feature-switch",
       "amd_metrics": {
         "days": 30,
-        "outcome": "r_tp1",
+        "outcome": "rfc1_cell_c_own_net",
         "decisions": 5,
         "traded": 4,
         "corroborated_count": 2,
@@ -507,6 +508,7 @@
         "saved_r": 1,
         "missed_r": 0,
         "net_r": 1,
+        "per_trade_r": -1,
         "distribution_15r": {
           "corroborated": 1,
           "uncorroborated": 2

@@ -26,7 +26,6 @@ import { ruleVersionOf } from "../../src/mode-shadow.mjs";
 import { CONTROL_ARM } from "../../src/plan-learning.mjs";
 import { d1, kv } from "../fixtures/mode-shadow.mjs";
 import { ensureDecisionSchema, resetDecisionSchemaCacheForTests } from "../../src/decision-engine.mjs";
-import { ensureLedgerSchema, resetLedgerSchemaCacheForTests } from "../../src/signal-ledger.mjs";
 import { amdGuardRecord, amdCorroborationRecord } from "../../src/amd-guard.mjs";
 
 /** The fixture's clock: 03:40 UTC, 10:40 GMT+7 (the mockup's "as of"). */
@@ -92,30 +91,29 @@ export async function seedFs1() {
 }
 
 /**
- * PR-RFC2a: five recorded decisions with the real stamps (src/amd-guard.mjs, both switches "record") and their ledger
- * outcomes, read back by the GET's amd_metrics: the guard would have blocked three BUY/SELL decisions (one closed at
- * -1R: 1R saved; one at +1.6R: 1.6R missed; one still open: unscored); the corroboration splits the four trades two
- * corroborated, two not, with one counter-absorption trade (closed at -1R) and two cautions.
+ * PR-RFC2a: five recorded decisions with the real stamps (src/amd-guard.mjs, both switches "record") and the outcome the
+ * ledger step wrote on each counterfactual block (amd_outcome, src/amd-guard-step.mjs), read back by the GET's
+ * amd_metrics: the guard would have blocked three BUY/SELL decisions (one closed at -1R: 1R saved; one at +1.6R: 1.6R
+ * missed; one still open: unscored); the corroboration splits the four trades two corroborated, two not, with one
+ * counter-absorption trade (closed at -1R) and three decisions with a caution.
  */
 export const AMD_EVIDENCE = Object.freeze([
-  { stance: "BUY", amd: { state: "MANIPULATION", direction: 1, manipulation: { reclaimed: false } }, corr: { gmi_absorption: -1, lens_b_sweep: 0 }, fp: "BEAR SQUEEZE", dist: { long: true, short: false }, ledger: ["closed", -1] },
-  { stance: "SELL", amd: { state: "MANIPULATION", direction: -1, manipulation: { reclaimed: false } }, corr: { gmi_absorption: 0, lens_b_sweep: -1 }, fp: null, dist: null, ledger: ["closed", 1.6] },
-  { stance: "BUY", amd: { state: "MANIPULATION", direction: 1, manipulation: { reclaimed: false } }, corr: { gmi_absorption: 1, lens_b_sweep: 0 }, fp: "BULL ABSORPTION", dist: { long: true, short: false }, ledger: ["open", null] },
-  { stance: "WAIT", amd: { state: "MANIPULATION", direction: 1, manipulation: { reclaimed: false } }, corr: { gmi_absorption: 1, lens_b_sweep: 0 }, fp: "BUY WALL LIMIT", dist: null, ledger: null },
-  { stance: "BUY", amd: { state: "DISTRIBUTION", direction: 1, manipulation: { reclaimed: true } }, corr: { gmi_absorption: 0, lens_b_sweep: 0 }, fp: null, dist: { long: false, short: true }, ledger: ["closed", 0.8] }
+  { stance: "BUY", amd: { state: "MANIPULATION", direction: 1, manipulation: { reclaimed: false } }, corr: { gmi_absorption: -1, lens_b_sweep: 0 }, fp: "BEAR SQUEEZE", dist: { long: true, short: false }, outcome: { rule: "rfc1_cell_c_own_net", status: "closed", net_r: -1, gross_r: -1 } },
+  { stance: "SELL", amd: { state: "MANIPULATION", direction: -1, manipulation: { reclaimed: false } }, corr: { gmi_absorption: 0, lens_b_sweep: -1 }, fp: null, dist: null, outcome: { rule: "rfc1_cell_c_own_net", status: "closed", net_r: 1.6, gross_r: 1.6 } },
+  { stance: "BUY", amd: { state: "MANIPULATION", direction: 1, manipulation: { reclaimed: false } }, corr: { gmi_absorption: 1, lens_b_sweep: 0 }, fp: "BULL ABSORPTION", dist: { long: true, short: false }, outcome: { rule: "rfc1_cell_c_own_net", status: "open", net_r: null, gross_r: null } },
+  { stance: "WAIT", amd: { state: "MANIPULATION", direction: 1, manipulation: { reclaimed: false } }, corr: { gmi_absorption: 1, lens_b_sweep: 0 }, fp: "BUY WALL LIMIT", dist: null, outcome: null },
+  { stance: "BUY", amd: { state: "DISTRIBUTION", direction: 1, manipulation: { reclaimed: true } }, corr: { gmi_absorption: 0, lens_b_sweep: 0 }, fp: null, dist: { long: false, short: true }, outcome: null }
 ]);
 async function seedAmdEvidence(db) {
   resetDecisionSchemaCacheForTests();
-  resetLedgerSchemaCacheForTests();
   await ensureDecisionSchema(db);
-  await ensureLedgerSchema(db);
   for (const [i, x] of AMD_EVIDENCE.entries()) {
     const close = new Date(NOW - (i + 1) * 900_000).toISOString(), key = `OANDA:XAUUSD:15:${NOW - (i + 2) * 900_000}`;
     const decision = { decision_key: key, stance: x.stance,
       amd_guard: amdGuardRecord({ mode: "record", analysis: x.amd, stance: x.stance }),
-      amd_corroboration: amdCorroborationRecord({ mode: "record", corroboration: x.corr, footprintStatus: x.fp, stance: x.stance, distribution: x.dist }) };
+      amd_corroboration: amdCorroborationRecord({ mode: "record", corroboration: x.corr, footprintStatus: x.fp, stance: x.stance, distribution: x.dist }),
+      ...(x.outcome ? { amd_outcome: x.outcome } : {}) };
     db.raw.prepare("INSERT INTO engine_decisions (decision_key, bar_close, decided_at, stance, confidence, source, decision_json) VALUES (?, ?, ?, ?, 0.6, 'council', ?)").run(key, close, close, x.stance, JSON.stringify(decision));
-    if (x.ledger) db.raw.prepare("INSERT INTO signal_ledger (id, source, candle_key, opened_at, side, entry, stop, tp1, status, r_tp1, updated_at) VALUES (?, 'decision', ?, ?, ?, 2, 1, 3, ?, ?, ?)").run(`decision:${key}`, key, close, x.stance, x.ledger[0], x.ledger[1], close);
   }
 }
 

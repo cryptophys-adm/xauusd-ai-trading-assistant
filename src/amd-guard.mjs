@@ -10,7 +10,8 @@
 //   - off: nothing is computed, read or written.
 //   - record: no behaviour change (the guardrails, the council's evidence, the stance, the trade, the EA signal and
 //     Omega are byte for byte off's). The decision records `amd_guard` with `would_block` (a BUY or SELL decided while
-//     the rule is active); the saved R / missed R come later from the ledger's outcome of that decision.
+//     the rule is active); the 5-minute ledger step later scores it on its own exactly as RFC1 scored Cell C
+//     (src/amd-guard-step.mjs, decision.amd_outcome), the saved R / missed R the metrics read.
 //   - on: while the rule is active, both sides carry the failing guardrail check AMD_GUARD_CHECK, so no new entry: the
 //     council's BUY or SELL is overruled to WAIT by that check (decide()). Open positions are untouched. An unreadable AMD
 //     analysis never blocks (the rule blocks only on a reading of MANIPULATION).
@@ -47,8 +48,11 @@ export const AMD_GUARD_RULE = Object.freeze({
   rule: "the AMD state is MANIPULATION with the sweep not reclaimed, in either direction",
   verdict: "hold"
 });
-/** The ledger outcome the saved R / missed R are read from (src/signal-ledger.mjs performance "tp1"). */
-export const AMD_GUARD_OUTCOME = "r_tp1";
+/**
+ * The outcome the saved R / missed R are read from: each counterfactual block scored on its own, RFC1 Cell C's way
+ * (src/amd-guard-step.mjs AMD_OUTCOME_RULE: the Signal Ledger's simulation, net of the default realistic costs).
+ */
+export const AMD_GUARD_OUTCOME = "rfc1_cell_c_own_net";
 
 const modeOf = (raw) => { const v = String(raw ?? "").trim().toLowerCase(); return AMD_GUARD_MODES.includes(v) ? v : "off"; };
 /** Pure: AMD_MANIPULATION_GUARD_MODE ("off" unless "record" or "on"). */

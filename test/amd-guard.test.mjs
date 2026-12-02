@@ -24,7 +24,6 @@ import { amdGuardMetricsOf, readAmdGuardMetrics } from "../src/amd-guard-metrics
 import { switchByKey, readSwitch } from "../src/feature-switches.mjs";
 import { featureSwitchesPayload, resetFeatureSwitchMemoForTests } from "../src/feature-switch-store.mjs";
 import { ENGINE_CODE, ENGINE_CODE_HASH, ENGINE_BEHAVIOUR_HASH, ERA_SWITCHES, engineCodeSource, sha256Hex } from "../src/ledger-omega4.mjs";
-import { ensureLedgerSchema, resetLedgerSchemaCacheForTests } from "../src/signal-ledger.mjs";
 import { gunzipJson } from "../src/strategy-inputs.mjs";
 import { datasetFeatures } from "../src/model-dataset.mjs";
 import { PRICE_LIKE } from "../src/public-projection.mjs";
@@ -308,21 +307,21 @@ test("AG-8 the per-side corroboration: either input on the side corroborates; on
 
 // ---------------------------------------------------------------- the metrics
 
-test("AG-9 the metrics from stored data: saved R / missed R from the ledger's closed outcome; corroborated, uncorroborated and counter-absorption counts; read only; unreadable is null", async () => {
+test("AG-9 the metrics from stored data: saved R / missed R / R per trade from the stored RFC1-comparable outcome; corroborated, uncorroborated and counter-absorption counts; read only; unreadable is null", async () => {
   const seed = await seedFs1();
   const row = (k) => seed.owner.switches.find((r) => r.key === k);
-  assert.deepEqual(row("AMD_MANIPULATION_GUARD_MODE").amd_metrics, { days: 30, outcome: "r_tp1", decisions: 5, active: 4, would_block: 3, applied: 0, scored: 2, unscored: 1, saved_r: 1, missed_r: 1.6, net_r: -0.6, last_at: "2026-11-25T03:25:00.000Z" });
-  assert.deepEqual(row("AMD_CORROBORATION_MODE").amd_metrics, { days: 30, outcome: "r_tp1", decisions: 5, traded: 4, corroborated_count: 2, uncorroborated_count: 2, counter_absorption_caution: 3, would_block: 1, scored: 1, unscored: 0, saved_r: 1, missed_r: 0, net_r: 1, distribution_15r: { corroborated: 1, uncorroborated: 2 }, last_at: "2026-11-25T03:25:00.000Z" });
+  assert.deepEqual(row("AMD_MANIPULATION_GUARD_MODE").amd_metrics, { days: 30, outcome: "rfc1_cell_c_own_net", decisions: 5, active: 4, would_block: 3, applied: 0, scored: 2, unscored: 1, saved_r: 1, missed_r: 1.6, net_r: -0.6, per_trade_r: 0.3, last_at: "2026-11-25T03:25:00.000Z" });
+  assert.deepEqual(row("AMD_CORROBORATION_MODE").amd_metrics, { days: 30, outcome: "rfc1_cell_c_own_net", decisions: 5, traded: 4, corroborated_count: 2, uncorroborated_count: 2, counter_absorption_caution: 3, would_block: 1, scored: 1, unscored: 0, saved_r: 1, missed_r: 0, net_r: 1, per_trade_r: -1, distribution_15r: { corroborated: 1, uncorroborated: 2 }, last_at: "2026-11-25T03:25:00.000Z" });
   assert.equal(AMD_EVIDENCE.length, 5);
   for (const k of ["AMD_MANIPULATION_GUARD_MODE", "AMD_CORROBORATION_MODE"]) { const { last_at, ...counts } = row(k).amd_metrics; assert.doesNotMatch(JSON.stringify(counts), PRICE_LIKE); }
   // The pure rule: on's held decisions count as applied, never in the R; an open ledger row is unscored.
   const m = amdGuardMetricsOf([
     { bar_close: "b", guard: JSON.stringify({ active: true, would_block: true, applied: true }) },
-    { bar_close: "a", guard: { active: true, would_block: true, applied: false }, ledger_status: "closed", r: -2 },
-    { guard: { active: true, would_block: true }, ledger_status: "open", r: null },
+    { bar_close: "a", guard: { active: true, would_block: true, applied: false }, outcome: JSON.stringify({ status: "closed", net_r: -2 }) },
+    { guard: { active: true, would_block: true }, outcome: { status: "open", net_r: null } },
     { guard: "not json" }, { corroboration: null }
   ]);
-  assert.deepEqual([m.guard.decisions, m.guard.applied, m.guard.would_block, m.guard.saved_r, m.guard.missed_r, m.guard.unscored, m.guard.last_at], [3, 1, 2, 2, 0, 1, "b"]);
+  assert.deepEqual([m.guard.decisions, m.guard.applied, m.guard.would_block, m.guard.saved_r, m.guard.missed_r, m.guard.unscored, m.guard.per_trade_r, m.guard.last_at], [3, 1, 2, 2, 0, 1, -2, "b"]);
   assert.deepEqual(amdGuardMetricsOf(null).guard.decisions, 0);
   // Read only: no write reaches the store; a store without the tables, or none, reads null.
   const db = d1();
@@ -331,9 +330,9 @@ test("AG-9 the metrics from stored data: saved R / missed R from the ledger's cl
   assert.equal(await readAmdGuardMetrics({ DB: spy }, { now: Date.parse("2026-11-25T03:40:00Z") }), null, "no engine_decisions table: null");
   assert.deepEqual(writes, []);
   assert.equal(await readAmdGuardMetrics({}), null);
-  // A decision without a ledger row (the ledger missing): LEFT JOIN, unscored.
-  de.resetDecisionSchemaCacheForTests(); resetLedgerSchemaCacheForTests();
-  await de.ensureDecisionSchema(db); await ensureLedgerSchema(db);
+  // A would-block decision the step has not scored yet: unscored.
+  de.resetDecisionSchemaCacheForTests();
+  await de.ensureDecisionSchema(db);
   db.raw.prepare("INSERT INTO engine_decisions (decision_key, bar_close, decided_at, stance, confidence, source, decision_json) VALUES ('k', '2026-11-25T03:00:00.000Z', 'x', 'BUY', 0.5, 'council', ?)").run(JSON.stringify({ amd_guard: amdGuardRecord({ mode: "record", analysis: { state: "MANIPULATION", manipulation: { reclaimed: false } }, stance: "BUY" }) }));
   const read = await readAmdGuardMetrics({ DB: db }, { now: Date.parse("2026-11-25T03:40:00Z") });
   assert.deepEqual([read.guard.would_block, read.guard.unscored, read.guard.scored, read.corroboration.decisions], [1, 1, 0, 0]);
@@ -359,4 +358,102 @@ test("AG-11 hash impact: none; ENGINE_CODE_HASH 3973a408… and ENGINE_BEHAVIOUR
   assert.equal("amd-guard" in ENGINE_CODE, false);
   assert.doesNotMatch(readFileSync(new URL("../src/ea-signal.mjs", import.meta.url), "utf8"), /amd/i, "the EA signal is unchanged: no AMD read");
   assert.ok(!ERA_SWITCHES.some((s) => /amd/i.test(s)));
+});
+
+// ---------------------------------------------------------------- the outcome step: RFC1's scoring, live
+
+import { cellCOutcome, amdOutcomeStep, AMD_OUTCOME_RULE, AMD_OUTCOME_FINAL, AMD_OUTCOME_LOOKBACK_MS } from "../src/amd-guard-step.mjs";
+import { RFC1_RULES, signalOf } from "../scripts/studies/rfc1/rfc1-replay.mjs";
+import { evaluateSignals } from "../scripts/studies/amd/amd-structure-replay.mjs";
+import { runQuantExperiment } from "../scripts/quant-replay-cli.mjs";
+import { DEFAULT_REALISTIC_COST_MODEL } from "../src/quant-cost-model.mjs";
+import { FILL_WINDOW_MS } from "../src/signal-ledger.mjs";
+import { amdGuardPart, amdCorroborationPart, amdOutcomePart, decisionPart, GATING_FS1_CONTROLS } from "../src/gating-view.mjs";
+
+const SMOKE = generateSeededAmdSmokeBars(14);
+/** Decisions on the smoke series: at every 25th bar a BUY and a SELL plan of 1 ATR risk and 1.5 R to TP. */
+function smokeDecisions() {
+  const out = [];
+  for (let i = 60; i < SMOKE.length - 40; i += 25) {
+    const c = SMOKE[i].close, atr = 3;
+    for (const side of ["BUY", "SELL"]) {
+      const dir = side === "BUY" ? 1 : -1, entry = c - dir * 0.3;
+      out.push({ stance: side, bar_close: SMOKE[i].close_time, trade: { side, entry, stop: entry - dir * atr, tp: entry + dir * 1.5 * atr } });
+    }
+  }
+  return out;
+}
+
+test("AG-12 the outcome is RFC1 Cell C's scoring: signalOf, evaluateSignals without the one-per-side rule and the realistic costs give the same net R per decision", async () => {
+  assert.equal(AMD_OUTCOME_RULE.lots, RFC1_RULES.lots);
+  assert.equal(AMD_OUTCOME_RULE.cost_model, DEFAULT_REALISTIC_COST_MODEL.id);
+  assert.equal(AMD_OUTCOME_RULE.fill_window_ms, FILL_WINDOW_MS);
+  const now = Date.parse(SMOKE.at(-1).close_time);
+  const ds = smokeDecisions();
+  const signals = ds.map((d) => signalOf({ side: d.trade.side, entry: d.trade.entry, stop: d.trade.stop, tp: d.trade.tp, opened_ms: Date.parse(d.bar_close), key: `${d.bar_close}|${d.stance}` }));
+  const ev = evaluateSignals(signals, SMOKE, now, { dedupe: false });
+  const exp = await runQuantExperiment({ bars: SMOKE, trades: ev.trades, timeframe: "M15", asOfMs: now, strategyId: "ag12", costModel: DEFAULT_REALISTIC_COST_MODEL, stressMultipliers: [1] });
+  const rfc1 = new Map(exp.trades.map((t, i) => [ev.trades[i].sig.key, t.net_r]));
+  assert.ok(rfc1.size >= 10, `${rfc1.size} closed`);
+  let closed = 0;
+  for (const d of ds) {
+    const o = cellCOutcome(d, SMOKE, { now });
+    const want = rfc1.get(`${d.bar_close}|${d.stance}`);
+    if (want === undefined) { assert.notEqual(o.status, "closed"); continue; }
+    closed++;
+    assert.equal(o.status, "closed");
+    assert.ok(Math.abs(o.net_r - want) <= 0.005 + 1e-9, `${d.bar_close} ${d.stance}: ${o.net_r} vs RFC1 ${want}`);
+    assert.ok(o.net_r < o.gross_r, "net of costs");
+  }
+  assert.equal(closed, rfc1.size);
+  // A disordered plan is no signal (RFC1's signalOf drops it); a WAIT has nothing to score.
+  assert.equal(cellCOutcome({ stance: "BUY", bar_close: SMOKE[70].close_time, trade: { side: "BUY", entry: 10, stop: 11, tp: 12 } }, SMOKE, { now }), null);
+  assert.equal(cellCOutcome({ stance: "WAIT", bar_close: SMOKE[70].close_time, trade: null }, SMOKE, { now }), null);
+});
+
+test("AG-13 the 5-minute step: scores only the counterfactual blocks, writes amd_outcome until final, never again; off reads nothing; the metrics read it", async () => {
+  const now = Date.parse(SMOKE.at(-1).close_time);
+  const ds = smokeDecisions().filter((d) => Date.parse(d.bar_close) >= now - AMD_OUTCOME_LOOKBACK_MS).slice(0, 6);
+  assert.equal(ds.length, 6);
+  const db = d1();
+  de.resetDecisionSchemaCacheForTests();
+  await de.ensureDecisionSchema(db);
+  const active = { state: "MANIPULATION", direction: 1, manipulation: { reclaimed: false } };
+  ds.forEach((d, i) => {
+    const key = `OANDA:XAUUSD:15:${Date.parse(d.bar_close) - M15}:${i}`;
+    const json = { ...d, decision_key: key, amd_guard: amdGuardRecord({ mode: "record", analysis: i < 4 ? active : null, stance: d.stance }) };
+    db.raw.prepare("INSERT INTO engine_decisions (decision_key, bar_close, decided_at, stance, confidence, source, decision_json) VALUES (?, ?, ?, ?, 0.6, 'council', ?)").run(key, d.bar_close, d.bar_close, d.stance, JSON.stringify(json));
+  });
+  assert.deepEqual(await amdOutcomeStep({ DB: db }, { now, bars: SMOKE }), { status: "off" });
+  const env = { DB: db, ...RECORD };
+  const first = await amdOutcomeStep(env, { now, bars: SMOKE });
+  assert.equal(first.status, "written");
+  assert.equal(first.decisions.length, 4, "the four would-block decisions only");
+  const stored = db.raw.prepare("SELECT json_extract(decision_json, '$.amd_outcome') AS o FROM engine_decisions ORDER BY rowid").all().map((r) => (r.o ? JSON.parse(r.o) : null));
+  assert.deepEqual(stored.slice(4), [null, null]);
+  for (const o of stored.slice(0, 4)) { assert.equal(o.rule, AMD_OUTCOME_RULE.id); assert.ok(AMD_OUTCOME_FINAL.includes(o.status) || ["open", "pending"].includes(o.status)); }
+  const again = await amdOutcomeStep(env, { now, bars: SMOKE });
+  assert.ok(["unchanged", "idle"].includes(again.status), "a final outcome is never rewritten");
+  const m = await readAmdGuardMetrics({ DB: db }, { now });
+  const closed = stored.slice(0, 4).filter((o) => o.status === "closed").map((o) => o.net_r);
+  assert.equal(m.guard.scored, closed.length);
+  assert.equal(m.outcome, "rfc1_cell_c_own_net");
+  assert.ok(Math.abs(m.guard.per_trade_r - Math.round((closed.reduce((a, r) => a + r, 0) / closed.length) * 100) / 100) < 1e-9);
+  assert.ok(Math.abs(m.guard.net_r - Math.round(-closed.reduce((a, r) => a + r, 0) * 100) / 100) < 0.011, "net_r = saved - missed = minus the blocked decisions' own sum");
+  for (const o of stored.slice(0, 4)) assert.doesNotMatch(JSON.stringify(o), PRICE_LIKE);
+});
+
+test("AG-14 the Gating view: both switches are its FS1 controls; the decision's AMD stamps pass price-free, null when absent", () => {
+  assert.deepEqual(GATING_FS1_CONTROLS.slice(-2), ["AMD_MANIPULATION_GUARD_MODE", "AMD_CORROBORATION_MODE"]);
+  const g = amdGuardRecord({ mode: "on", analysis: { state: "MANIPULATION", direction: -1, manipulation: { reclaimed: false } }, stance: "WAIT", overruled: { wanted: "BUY", failed: [{ check: AMD_GUARD_CHECK }] } });
+  assert.deepEqual(amdGuardPart(g), { mode: "on", state: "MANIPULATION", direction: -1, reclaimed: false, active: true, analyzed: true, would_block: true, applied: true, side: "BUY", reason: AMD_GUARD_CHECK });
+  const c = amdCorroborationRecord({ mode: "record", corroboration: { gmi_absorption: -1, lens_b_sweep: 1 }, footprintStatus: "SELL WALL LIMIT", stance: "BUY", distribution: { long: true, short: false } });
+  const part = amdCorroborationPart(c);
+  assert.deepEqual([part.side, part.corroborated, part.counter_absorption, part.would_block, part.long.sources, part.distribution_15r.long], ["BUY", true, true, true, ["lens_b_sweep"], "corroborated"]);
+  assert.deepEqual(amdOutcomePart({ rule: "rfc1_cell_c_own_net", status: "closed", net_r: -0.8, gross_r: -0.7 }), { rule: "rfc1_cell_c_own_net", status: "closed", net_r: -0.8 });
+  for (const f of [amdGuardPart, amdCorroborationPart, amdOutcomePart]) for (const x of [null, undefined, 3, "x"]) assert.equal(f(x), null);
+  const d = decisionPart({ decision_key: "OANDA:XAUUSD:15:1", bar_close: "2026-12-02T08:45:00.000Z", stance: "WAIT", amd_guard: g, amd_corroboration: c, amd_outcome: { status: "open", net_r: null } }, { now: Date.parse("2026-12-02T08:50:00Z") });
+  assert.deepEqual([d.amd_guard.applied, d.amd_corroboration.counter_absorption, d.amd_outcome.status], [true, true, "open"]);
+  assert.doesNotMatch(JSON.stringify({ g: d.amd_guard, c: d.amd_corroboration, o: d.amd_outcome }), PRICE_LIKE);
+  assert.deepEqual([decisionPart({ decision_key: "k", stance: "WAIT" }).amd_guard, decisionPart({ decision_key: "k" }).amd_outcome], [null, null]);
 });

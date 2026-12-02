@@ -4,7 +4,7 @@ import { Badge, Empty, Panel, PollError, Skeleton, phaseOf } from "../components
 import { get } from "../lib/api";
 import { usePoll } from "../lib/usePoll";
 import { stanceColor } from "../components/Stance";
-import { AMD_METRIC_ROWS, rText, switchesOf, type SwitchRow } from "../lib/featureSwitches";
+import { AMD_METRIC_ROWS, RFC1_CELL_C_REFERENCE, rText, switchesOf, type SwitchRow } from "../lib/featureSwitches";
 
 const CHARTS: [string, string][] = [["15", "M15"], ["60", "H1"], ["240", "H4"], ["1D", "D1"]];
 const pc = (x?: number | null) => (x == null ? "" : `${Math.round(x * 100)}%`);
@@ -119,15 +119,15 @@ export function AmdGuardAuditView({ d }: { d: any }) {
       {!rows.length ? <Empty>The AMD switches could not be read.</Empty> : (
         <div className="table-wrap">
           <table className="tbl">
-            <thead><tr><th>Switch</th><th>Mode</th><th>Decisions</th><th>Would block</th><th>Held (on)</th><th>Saved</th><th>Missed</th><th>Net</th><th>Unscored</th></tr></thead>
+            <thead><tr><th>Switch</th><th>Mode</th><th>Decisions</th><th>Would block</th><th>Held (on)</th><th>Saved</th><th>Missed</th><th>Net</th><th>Per trade</th><th>Unscored</th></tr></thead>
             <tbody>
               {[[g, gm], [c, cm]].filter(([r]) => r != null).map(([r, m]: any[]) => (
                 <tr key={r.key}>
                   <td className="mono">{r.key}</td><td className="mono">{String(r.value ?? "")}{r.source ? ` · ${r.source}` : ""}</td>
                   {m ? <>
                     <td className="mono">{m.decisions}</td><td className="mono">{m.would_block}</td><td className="mono">{m.kind === "guard" ? m.applied : "—"}</td>
-                    <td className="mono">{rText(m.saved_r)}</td><td className="mono">{rText(m.missed_r)}</td><td className="mono">{rText(m.net_r, true)}</td><td className="mono">{m.unscored}</td>
-                  </> : <td className="text-[11px] text-slate-400" colSpan={7}>No record read (the store is unreadable or the switch is off).</td>}
+                    <td className="mono">{rText(m.saved_r)}</td><td className="mono">{rText(m.missed_r)}</td><td className="mono">{rText(m.net_r, true)}</td><td className="mono">{rText(m.per_trade_r, true)}</td><td className="mono">{m.unscored}</td>
+                  </> : <td className="text-[11px] text-slate-400" colSpan={8}>No record read (the store is unreadable or the switch is off).</td>}
                 </tr>
               ))}
             </tbody>
@@ -139,7 +139,7 @@ export function AmdGuardAuditView({ d }: { d: any }) {
           Corroboration: <b className="text-fg">{cm.corroborated_count}</b> corroborated, <b className="text-fg">{cm.uncorroborated_count}</b> uncorroborated of {cm.traded} BUY/SELL decisions; <b className="text-late">{cm.counter_absorption_caution}</b> with a counter-absorption caution; amd_distribution_15r plans {cm.distribution_15r.corroborated} corroborated, {cm.distribution_15r.uncorroborated} uncorroborated.
         </p>
       ) : null}
-      {gm || cm ? <p className="mt-1 text-[11px] text-slate-500">Last {(gm ?? cm)?.days ?? 30} days. A loss of a blocked decision is R saved, a win R missed (ledger outcome {(gm ?? cm)?.outcome ?? "r_tp1"}); a decision held back by on is a WAIT with no outcome.</p> : null}
+      {gm || cm ? <p className="mt-1 text-[11px] text-slate-500">Last {(gm ?? cm)?.days ?? 30} days. Each blocked decision is scored on its own by the ledger's simulation, net of costs ({(gm ?? cm)?.outcome ?? "rfc1_cell_c_own_net"}): a loss is R saved, a win R missed; a decision held back by on is a WAIT with no trade to score. {RFC1_CELL_C_REFERENCE}</p> : null}
     </Panel>
   );
 }

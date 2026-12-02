@@ -43,6 +43,8 @@ export type SwitchRow = {
 export type AmdMetrics = {
   kind: "guard" | "corroboration"; days: number | null; outcome: string | null; decisions: number; last_at: string | null;
   would_block: number; scored: number; unscored: number; saved_r: number | null; missed_r: number | null; net_r: number | null;
+  /** The blocked decisions' own mean R (RFC1's "R each"; negative means the block helps). */
+  per_trade_r: number | null;
   /** The guard: decisions read while the rule was active, and the blocks "on" applied. */
   active: number; applied: number;
   /** The corroboration: BUY/SELL decisions, split corroborated / uncorroborated; decisions with a counter-absorption caution. */
@@ -89,7 +91,7 @@ export function amdMetricsOf(m: any, key: string): AmdMetrics | null {
   const d = m.distribution_15r && typeof m.distribution_15r === "object" ? m.distribution_15r : {};
   return {
     kind, days: count(m.days) || null, outcome: isStr(m.outcome) ? m.outcome.slice(0, 20) : null, decisions: count(m.decisions), last_at: iso(m.last_at),
-    would_block: count(m.would_block), scored: count(m.scored), unscored: count(m.unscored), saved_r: rOf(m.saved_r), missed_r: rOf(m.missed_r), net_r: rOf(m.net_r),
+    would_block: count(m.would_block), scored: count(m.scored), unscored: count(m.unscored), saved_r: rOf(m.saved_r), missed_r: rOf(m.missed_r), net_r: rOf(m.net_r), per_trade_r: rOf(m.per_trade_r),
     active: count(m.active), applied: count(m.applied),
     traded: count(m.traded), corroborated_count: count(m.corroborated_count), uncorroborated_count: count(m.uncorroborated_count), counter_absorption_caution: count(m.counter_absorption_caution),
     distribution_15r: { corroborated: count(d.corroborated), uncorroborated: count(d.uncorroborated) }
@@ -103,16 +105,18 @@ export function amdMetricsLine(m: AmdMetrics | null): string | null {
   const span = m.days ? `${m.days}d` : "live";
   const score = `saved ${rText(m.saved_r)} · missed ${rText(m.missed_r)} · net ${rText(m.net_r, true)}`;
   if (m.kind === "guard") {
-    return `${span}: ${m.would_block} would block · ${score}${m.applied ? ` · ${m.applied} held (on)` : ""}${m.unscored ? ` · ${m.unscored} unscored` : ""}`;
+    return `${span}: ${m.would_block} would block · ${score}${m.scored ? ` · ${rText(m.per_trade_r, true)} per blocked trade` : ""}${m.applied ? ` · ${m.applied} held (on)` : ""}${m.unscored ? ` · ${m.unscored} unscored` : ""}`;
   }
   return `${span}: ${m.corroborated_count} corroborated · ${m.uncorroborated_count} uncorroborated · ${m.counter_absorption_caution} counter-absorption caution${m.counter_absorption_caution === 1 ? "" : "s"} · ${m.would_block} counterfactual block${m.would_block === 1 ? "" : "s"} (${score})`;
 }
+/** RFC1's reference for Cell C (scripts/studies/rfc1/rfc1-report.md), scored the same way as the live record. */
+export const RFC1_CELL_C_REFERENCE = "RFC1 Cell C for comparison: 87 closed blocked decisions at -0.26R each (-22.2R), scored the same way (each on its own, net of costs).";
 /** The tooltip's lines for an AMD row's record: where the numbers come from, and the guard's or the 15r split. */
 export function amdMetricsNotes(m: AmdMetrics | null): string[] {
   if (!m) return [];
-  const src = `Live record of ${m.decisions} stamped decision${m.decisions === 1 ? "" : "s"}${m.last_at ? ` (last ${whenText(m.last_at)})` : ""}; R from the ledger's closed outcome${m.outcome ? ` (${m.outcome})` : ""}: a loss is R saved, a win R missed. Counts and R only.`;
+  const src = `Live record of ${m.decisions} stamped decision${m.decisions === 1 ? "" : "s"}${m.last_at ? ` (last ${whenText(m.last_at)})` : ""}; each blocked decision scored on its own by the ledger's simulation, net of costs${m.outcome ? ` (${m.outcome})` : ""}: a loss is R saved, a win R missed. Counts and R only.`;
   return m.kind === "guard"
-    ? [src, `Rule active on ${m.active}; ${m.scored} scored, ${m.unscored} unscored; ${m.applied} held back by on (a WAIT has no ledger outcome).`]
+    ? [src, `Rule active on ${m.active}; ${m.scored} scored, ${m.unscored} unscored; ${m.applied} held back by on (a WAIT has no trade to score).`, RFC1_CELL_C_REFERENCE]
     : [src, `${m.traded} BUY/SELL decisions; amd_distribution_15r plans: ${m.distribution_15r.corroborated} corroborated, ${m.distribution_15r.uncorroborated} uncorroborated.`];
 }
 

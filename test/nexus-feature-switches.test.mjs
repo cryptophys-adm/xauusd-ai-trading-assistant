@@ -443,9 +443,10 @@ test("FSU13 CSP and the owner rule: no inline style strings, no HTML strings, no
 test("FSU-AMD PR-RFC2a: the AMD rows' amd_metrics read null-safely; the row's line and tooltip in counts and R; the Decision audit's panel over the same GET", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
   const g = u.rowOf(row("AMD_MANIPULATION_GUARD_MODE")), c = u.rowOf(row("AMD_CORROBORATION_MODE"));
-  assert.equal(u.amdMetricsLine(g.amd_metrics), "30d: 3 would block · saved 1R · missed 1.6R · net -0.6R · 1 unscored");
+  assert.equal(u.amdMetricsLine(g.amd_metrics), "30d: 3 would block · saved 1R · missed 1.6R · net -0.6R · +0.3R per blocked trade · 1 unscored");
   assert.equal(u.amdMetricsLine(c.amd_metrics), "30d: 2 corroborated · 2 uncorroborated · 3 counter-absorption cautions · 1 counterfactual block (saved 1R · missed 0R · net +1R)");
   assert.ok(u.tipOf(g).notes.some((n) => n.startsWith("Live record of 5 stamped decisions (last 2026-11-25 03:25 UTC")));
+  assert.ok(u.tipOf(g).notes.includes(u.RFC1_CELL_C_REFERENCE), "the study's reference beside the live record");
   assert.equal(u.rowOf(row("AMD_MODE")).amd_metrics, null, "only the two AMD switch rows");
   assert.equal(u.amdMetricsOf({ decisions: 2 }, "ZONE_PRIORITY"), null);
   for (const m of [null, 3, "x", [], { saved_r: "1", decisions: -2, days: NaN }]) {
@@ -454,6 +455,6 @@ test("FSU-AMD PR-RFC2a: the AMD rows' amd_metrics read null-safely; the row's li
   }
   const html = await page(OWNER);
   for (const k of ["AMD_MANIPULATION_GUARD_MODE", "AMD_CORROBORATION_MODE"]) assert.ok(html.includes(k));
-  assert.ok(html.includes("30d: 3 would block · saved 1R · missed 1.6R · net -0.6R · 1 unscored"));
+  assert.ok(html.includes("30d: 3 would block · saved 1R · missed 1.6R · net -0.6R · +0.3R per blocked trade · 1 unscored"));
   assert.ok(u.VIEWS.some((v) => v.name === "AuditAmdGuard") && u.VIEWS.some((v) => v.name === "FS1RowAmdGuard") && u.VIEWS.some((v) => v.name === "FS1RowAmdCorroboration"));
 });

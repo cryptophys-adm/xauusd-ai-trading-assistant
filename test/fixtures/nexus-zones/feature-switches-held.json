@@ -477,7 +477,21 @@
       "emergency_stop": false,
       "read_only": false,
       "write": "feature-switch",
-      "amd_metrics": null
+      "amd_metrics": {
+        "days": 30,
+        "outcome": "rfc1_cell_c_own_net",
+        "decisions": 0,
+        "active": 0,
+        "would_block": 0,
+        "applied": 0,
+        "scored": 0,
+        "unscored": 0,
+        "saved_r": 0,
+        "missed_r": 0,
+        "net_r": 0,
+        "per_trade_r": null,
+        "last_at": null
+      }
     },
     {
       "key": "AMD_CORROBORATION_MODE",
@@ -501,7 +515,27 @@
       "emergency_stop": false,
       "read_only": false,
       "write": "feature-switch",
-      "amd_metrics": null
+      "amd_metrics": {
+        "days": 30,
+        "outcome": "rfc1_cell_c_own_net",
+        "decisions": 0,
+        "traded": 0,
+        "corroborated_count": 0,
+        "uncorroborated_count": 0,
+        "counter_absorption_caution": 0,
+        "would_block": 0,
+        "scored": 0,
+        "unscored": 0,
+        "saved_r": 0,
+        "missed_r": 0,
+        "net_r": 0,
+        "per_trade_r": null,
+        "distribution_15r": {
+          "corroborated": 0,
+          "uncorroborated": 0
+        },
+        "last_at": null
+      }
     },
     {
       "key": "SMC_STRUCTURE_MODE",
