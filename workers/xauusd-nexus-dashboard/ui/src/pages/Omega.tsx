@@ -26,6 +26,7 @@ import { recoveryHeldOf, savedMsg, serverCheckOf, type ConnectionMsg } from "../
 import { CHART_READ, get } from "../lib/api";
 import { C } from "../components/charts";
 import { CANDLE, T, tagText, volumeColor } from "../lib/tokens";
+import { LAST_BAR_ANCHOR, anchoredRange } from "../lib/chartViewport";
 import { nearestCandidates, withAlpha, type KeyZone } from "../lib/keyZones";
 import { KeyZoneBands } from "../lib/keyZoneBands";
 import { appliedNotes, engineDefaultsFor } from "../lib/engineDefaults";
@@ -204,6 +205,9 @@ export function Mt5ChartCanvas({
 }) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
+  const anchoredRef = useRef(false);
+  // A new timeframe opens anchored again (its first load below).
+  useEffect(() => { anchoredRef.current = false; }, [tf]);
   const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const volRef = useRef<ISeriesApi<"Histogram"> | null>(null);
   const linesRef = useRef<IPriceLine[]>([]);
@@ -309,6 +313,13 @@ export function Mt5ChartCanvas({
     series.setData(sorted.map((c) => ({ time: c.time as UTCTimestamp, open: c.open, high: c.high, low: c.low, close: c.close })));
     const lastBar = sorted[sorted.length - 1];
     if (lastBar) setLastLine(series, lastBar.open, lastBar.close);
+    // The first load opens with the newest bar at 61.8% of the width (lib/chartViewport.ts); later loads keep the view.
+    if (!anchoredRef.current && sorted.length > 0) {
+      // The bars as wide as the library's default spacing (6 px) drew them before.
+      const w = hostRef.current?.clientWidth ?? 1000;
+      const r = anchoredRange(sorted.length, (w * LAST_BAR_ANCHOR) / 6, w);
+      if (r) { chart.timeScale().setVisibleLogicalRange(r); anchoredRef.current = true; }
+    }
     vol.setData(
       sorted.map((c) => ({
         time: c.time as UTCTimestamp,
