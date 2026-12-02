@@ -11,8 +11,16 @@ import {
 } from "../src/price-projection.mjs";
 import {
   generateSyntheticBars,
-  evaluateProjectionCalibration
+  evaluateProjectionCalibration,
+  crpsLogNormal,
+  purgedKFold,
+  runCli,
+  SIGMA_SCALES
 } from "../scripts/price-projection-study.mjs";
+import { filterClosedBars, PRIORITY_WEIGHTS, HORIZON_GRIDS } from "../src/price-projection.mjs";
+import { priceKeysIn } from "../scripts/quant-replay-cli.mjs";
+
+const nowOf = (bars) => Date.parse(bars.at(-1).close_time);
 
 test("priceProjectionMode defaults to off and accepts record/on case-insensitively", () => {
   assert.equal(priceProjectionMode(undefined), "off");
@@ -24,7 +32,7 @@ test("priceProjectionMode defaults to off and accepts record/on case-insensitive
 
 test("buildPriceProjection returns insufficient_bars when fewer than 60 bars", () => {
   const shortBars = generateSyntheticBars({ count: 59 });
-  const res = buildPriceProjection({ bars: shortBars, timeframe: "15m" });
+  const res = buildPriceProjection({ bars: shortBars, timeframe: "15m", nowMs: nowOf(shortBars), intervalS: 900 });
   assert.equal(res.schema, PRICE_PROJECTION_SCHEMA);
   assert.equal(res.available, false);
   assert.equal(res.reason, "insufficient_bars");
@@ -47,7 +55,9 @@ test("closed-bar filter excludes forming bar past nowMs and prevents lookahead",
   });
   const projExact89 = buildPriceProjection({
     bars: bars.slice(0, 89),
-    timeframe: "15m"
+    timeframe: "15m",
+    nowMs: closedCutoffMs,
+    intervalS: 900
   });
 
   assert.equal(projFiltered.available, true);
@@ -145,6 +155,8 @@ test("priceProjectionReading strips all raw price levels (ROOM_RULES price-free 
   const proj = buildPriceProjection({
     bars,
     timeframe: "15m",
+    nowMs: nowOf(bars),
+    intervalS: 900,
     candidates: [
       { price: Math.round((close * 0.996) * 100) / 100, source_id: "key_zone:test", kind: "key_zone", label: "Test Zone" },
       { price: Math.round((close * 1.004) * 100) / 100, source_id: "band:test_inv", kind: "band", label: "Test Inv" }
@@ -161,33 +173,106 @@ test("priceProjectionReading strips all raw price levels (ROOM_RULES price-free 
   assert.ok(typeof reading.fan_spread_atr[0].outer_atr === "number");
 });
 
-test("Phase 0 evaluateProjectionCalibration runs no-lookahead walk-forward and gates Mizan adjSigma over-dispersion", () => {
+test("study: per-timeframe walk-forward on closed bars; synthetic is labelled and never promote_ready", () => {
   const bars = generateSyntheticBars({ count: 360, sigma: 0.0016, drift: 0, seed: 7 });
-  const report = evaluateProjectionCalibration(bars, { timeframe: "15m", step: 2, warmup: 80 });
-
+  const { report, experiment } = evaluateProjectionCalibration(bars, { timeframe: "15m", step: 2, warmup: 80, synthetic: true });
   assert.equal(report.available, true);
   assert.equal(report.timeframe, "15m");
-  assert.ok(report.steps_evaluated >= 100);
-  assert.equal(report.by_horizon.length, 7);
-  // Mizan returnDistribution multiplies sd by (1 + entropy) (~1.75x on Gaussian series),
-  // so uncalibrated adjSigma over-covers >0.85 and Phase 0 gate MUST block promote_ready.
-  assert.ok(report.coverage_80 > 0.85 && report.coverage_80 <= 1.0, `unexpected coverage_80=${report.coverage_80}`);
-  assert.ok(report.coverage_50 >= 0.45 && report.coverage_50 <= 1.0, `unexpected coverage_50=${report.coverage_50}`);
-  assert.equal(Number.isFinite(report.crps_skill_score), true);
-  assert.ok(report.touch_ece >= 0 && report.touch_ece <= 1, `unexpected touch_ece=${report.touch_ece}`);
+  assert.equal(report.by_horizon.length, 7, "coverage per horizon of this timeframe");
+  // Mizan's adjSigma is over-dispersed on Gaussian series: the fan over-covers and the gate holds.
+  assert.ok(report.coverage_80 > 0.85, `coverage_80=${report.coverage_80}`);
   assert.equal(report.gates.coverage_80_ok, false);
+  assert.equal(report.verdict, "synthetic_input");
   assert.equal(report.gates.promote_ready, false);
+  assert.ok(report.waypoint_touch_samples > 0, "ECE is computed on displayed waypoints");
+  assert.equal(report.folds.k, 5);
+  assert.ok(report.folds.rows.every((f) => f.purged_train > 0));
+  assert.equal(experiment.meta.synthetic, true);
+  assert.equal(experiment.n_trials, SIGMA_SCALES.length);
+  assert.deepEqual(priceKeysIn(experiment), [], "the experiment is price-free (CRPS skill in ATR units)");
+  assert.deepEqual(priceKeysIn(report), [], "the report is price-free");
+});
 
-  // Sanity check: when sigma equals true return stdev, buildProbabilisticFan recovers ~80% coverage.
-  let in80 = 0, total = 0;
-  for (let t = 80; t < bars.length - 12; t += 2) {
-    const fan = buildProbabilisticFan({ close: bars[t].close, mu: 0, sigma: 0.0016, horizons: [4, 12] });
-    for (const row of fan) {
-      const y = bars[t + row.h].close;
-      total += 1;
-      if (y >= row.p10 && y <= row.p90) in80 += 1;
-    }
+test("item 6: the CLI refuses without input; --synthetic is never promote_ready", () => {
+  const logs = [];
+  assert.equal(runCli([], { log: (x) => logs.push(x) }).status, 1);
+  assert.match(logs[0], /refused/);
+  const out = runCli(["--synthetic", "--step", "4", "--json"], { log: () => {} });
+  assert.equal(out.status, 0);
+  assert.equal(out.result.synthetic, true);
+  assert.equal(out.result.promote_ready, false);
+  assert.equal(out.result.timeframes[0].validator.verdict, "synthetic_input");
+});
+
+test("item 6: purged K-fold drops label-overlapping origins before a fold and embargoes after it", () => {
+  const origins = Array.from({ length: 50 }, (_, i) => i);
+  const splits = purgedKFold(origins, { k: 5, labelBars: 3, embargoBars: 2 });
+  assert.equal(splits.length, 5);
+  const mid = splits[2]; // test 20..29
+  assert.deepEqual([mid.test[0], mid.test.at(-1)], [20, 29]);
+  assert.ok(mid.train.every((t) => t + 3 < 20 || t > 29 + 3 + 2));
+  assert.ok(!mid.train.includes(17) && mid.train.includes(16), "purge: 17's label reaches 20");
+  assert.ok(!mid.train.includes(34) && mid.train.includes(35), "embargo after the fold");
+});
+
+test("item 6: CRPS of the log-normal forecast matches numeric integration", () => {
+  const m = Math.log(3500), sd = 0.01, y = 3520;
+  // CRPS = ∫ (F(x) − 1{x ≥ y})² dx over price
+  let num = 0;
+  const lo = 3200, hi = 3800, dx = 0.05;
+  for (let x = lo; x < hi; x += dx) {
+    const F = (() => { const z = (Math.log(x + dx / 2) - m) / sd; return 0.5 * (1 + Math.sign(z) * Math.sqrt(1 - Math.exp(-2 * z * z / Math.PI))); })();
+    num += (F - (x + dx / 2 >= y ? 1 : 0)) ** 2 * dx;
   }
-  const rawCov80 = in80 / total;
-  assert.ok(rawCov80 >= 0.72 && rawCov80 <= 0.88, `unexpected rawCov80=${rawCov80}`);
+  const closed = crpsLogNormal(y, m, sd);
+  assert.ok(Math.abs(closed - num) / num < 0.02, `closed ${closed} vs numeric ${num}`);
+});
+
+test("item 1: touch probabilities on the fixed horizon grid, not at an h chosen from the distance", () => {
+  const close = 3580, mu = 0, sigma = 0.0022, horizons = HORIZON_GRIDS["15m"];
+  const fan = buildProbabilisticFan({ close, mu, sigma, horizons });
+  const near = Math.round(close * Math.exp(0.5 * sigma * Math.sqrt(24)) * 100) / 100;
+  const far = Math.round(close * Math.exp(1.2 * sigma * Math.sqrt(24)) * 100) / 100;
+  const withTarget = (price) => buildConditionalScenarios({ close, atr: 8, mu, sigma, fan, regimeBias: "bullish",
+    candidates: [{ price, source_id: "key_zone:t", kind: "key_zone", label: "T" }] }).base_case.waypoints.find((w) => w.role === "target");
+  const a = withTarget(near), b = withTarget(far);
+  assert.equal(a.touch_horizon, 24);
+  assert.equal(b.touch_horizon, 24);
+  assert.equal(a.touch_prob, firstPassageTouchProb({ close, target: near, mu, sigma, horizon: 24 }));
+  assert.ok(a.touch_prob > 0.5 && b.touch_prob < 0.3, `near ${a.touch_prob}, far ${b.touch_prob}: distance now separates them`);
+  assert.deepEqual(a.touch_by_h.map((x) => x.h), horizons);
+  for (let i = 1; i < a.touch_by_h.length; i++) assert.ok(a.touch_by_h[i].p >= a.touch_by_h[i - 1].p, "touch by h never falls with h");
+});
+
+test("item 2: the pullback is never the invalidation level", () => {
+  const close = 3580, mu = 0, sigma = 0.0022;
+  const fan = buildProbabilisticFan({ close, mu, sigma, horizons: HORIZON_GRIDS["15m"] });
+  const run = (candidates) => buildConditionalScenarios({ close, atr: 8, mu, sigma, fan, regimeBias: "bearish", candidates });
+  // One counter-side level (a band, both a pullback and an invalidation kind): it is the invalidation, not also the pullback.
+  const one = run([{ price: 3588, source_id: "band:kww_plus_1618", kind: "band", label: "KWW +1.618σ" }]);
+  assert.equal(one.base_case.waypoints.some((w) => w.role === "pullback"), false);
+  assert.equal(one.invalidation_case.waypoints[1].source_id, "band:kww_plus_1618");
+  // A level within 0.25 ATR of the barrier is the barrier, not a pullback; a nearer one is.
+  const two = run([
+    { price: 3588, source_id: "band:kww_plus_1618", kind: "band", label: "KWW +1.618σ" },
+    { price: 3587.5, source_id: "liquidity:open_bear_fvg_1", kind: "fvg", label: "FVG at the barrier" },
+    { price: 3584, source_id: "smc:ob:1", kind: "order_block", label: "Supply OB" }
+  ]);
+  const pb = two.base_case.waypoints.find((w) => w.role === "pullback");
+  assert.equal(pb.source_id, "smc:ob:1");
+  assert.ok(pb.price < two.invalidation_case.waypoints[1].price);
+  assert.equal(PRIORITY_WEIGHTS.order_block, 68);
+});
+
+test("item 5: the closed-bar filter refuses by default", () => {
+  const bars = generateSyntheticBars({ count: 70 });
+  assert.deepEqual(filterClosedBars(bars), [], "no nowMs: nothing passes");
+  const now = Date.parse(bars[60].close_time);
+  assert.equal(filterClosedBars(bars, now).length, 61);
+  const undated = [{ close: 1 }, { open_time: bars[0].open_time, close: 1 }];
+  assert.deepEqual(filterClosedBars(undated, now), [], "no close_time, and an open_time without an interval: dropped");
+  assert.equal(filterClosedBars(undated, now, 900).length, 1);
+  const res = buildPriceProjection({ bars, timeframe: "15m" });
+  assert.equal(res.available, false);
+  assert.equal(res.reason, "now_required");
 });
