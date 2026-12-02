@@ -125,6 +125,44 @@ export async function runQuantExperiment({
   };
 }
 
+/** The keys a study report or committed artifact must never carry (quant_validator.py FORBIDDEN_KEYS, plus geometry). */
+export const PRICE_KEYS = Object.freeze([
+  "entry", "exit", "stop", "tp", "tp1", "tp2", "entry_price", "exit_price", "stop_loss", "take_profit", "lots", "volume",
+  "balance", "equity", "account_number", "price", "open", "high", "low", "close", "extreme", "draw", "fvg", "geometry"
+]);
+
+/** Pure: the paths of every forbidden key in `obj` (empty when it is price-free). */
+export function priceKeysIn(obj, keys = PRICE_KEYS, at = "$") {
+  const found = [];
+  if (Array.isArray(obj)) obj.forEach((v, i) => found.push(...priceKeysIn(v, keys, `${at}[${i}]`)));
+  else if (obj && typeof obj === "object") {
+    for (const [k, v] of Object.entries(obj)) {
+      if (keys.includes(k)) found.push(`${at}.${k}`);
+      found.push(...priceKeysIn(v, keys, `${at}.${k}`));
+    }
+  }
+  return found;
+}
+
+/** Throws when `obj` carries a forbidden key: a report or artifact that leaves the machine stays price-free. */
+export function assertPriceFree(obj, label = "report") {
+  const found = priceKeysIn(obj);
+  if (found.length) throw new Error(`${label} is not price-free: ${found.slice(0, 5).join(", ")}`);
+  return obj;
+}
+
+/** Pure: an experiment's evaluated trades reduced to the validator's inputs (R, times, labels), never a price. */
+export function priceFreeTrades(evaluated = [], splitOf = () => null) {
+  return evaluated.map((t) => {
+    const split = splitOf(t);
+    return {
+      net_r: t.net_r, gross_r: t.gross_r, cost_r: t.cost_r, side: t.side, open_ms: t.open_ms, close_ms: t.close_ms,
+      regime: t.regime ?? "unknown", session: t.session ?? "unknown", mode: t.mode ?? "intraday",
+      ...(split ? { split } : {})
+    };
+  });
+}
+
 function parseCliArgs(argv) {
   const args = {};
   for (let i = 0; i < argv.length; i += 1) {
