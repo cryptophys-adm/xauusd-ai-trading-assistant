@@ -5,6 +5,10 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-02
+- fix(decision): the council's evidence states the quorum the guardrail applies, per mode.
+  - `councilEvidence` (src/decision-engine.mjs) takes the mode's thresholds (`modeThresholds(TRADING_MODE, COUNCIL_KNOBS)`): `quorum.share_needed_above` is the mode's `quorum_min` (scalp 0.45, intraday and range 0.5, swing 0.6, or the knob) instead of the module's 0.5, and `quorum.or_lean_at_least` names the lean path the guardrail also passes. The system prompt names the fields, no fixed number. The guardrail itself is unchanged.
+  - Test QE-1: per mode, the evidence's threshold equals the one the quorum check passes at; a knob reaches it; without thresholds the intraday values (as before).
+  - ENGINE hashes unchanged (`decision-engine` is not in `ENGINE_CODE`; the behaviour fixtures do not build council evidence).
 - fix(omega): the bridge's position commission reaches the break-even costs; the 5m trail clears the costs (Codex review on #788).
   - `executorFrom` (src/omega-broker.mjs) keeps `positions[].commission` when the bridge reports a finite one: `toUsd` converts a cent account's, a stored read-back is not divided again, and `positionCostPx` uses it. A position without one is byte for byte as before (the bridge sends none today, so live behaviour is unchanged). Without a verified dollar value (`money_unverified`) `toUsd` drops it, so the USD setting applies (SLD3-16).
   - The 5m trail (`trail_5m`, no key levels) at or past the entry but short of `beNet` goes to `beNet` when the broker can take it now (`cost_floor: true`), else trails as before marked `trail_below_costs: true`; beyond `beNet`, in loss, or with costs 0/0 it is unchanged.
