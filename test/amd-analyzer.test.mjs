@@ -40,7 +40,7 @@ test("AMD: detects Bullish Distribution (Accumulation -> Down Sweep + Reclaim ->
     bar(41, 2649.0, 2653.0, 2649.0, 2652.8),
     bar(42, 2652.8, 2654.0, 2650.5, 2653.6)
   ];
-  const res = analyzeAmd(bars, { atr15: 4.0, atr1h: 8.0, htfBias: "BULLISH", corroboration: { gmi_absorption: true } });
+  const res = analyzeAmd(bars, { atr15: 4.0, atr1h: 8.0, htfBias: "BULLISH", corroboration: { gmi_absorption: 1 } });
   assert.equal(res.state, "DISTRIBUTION");
   assert.equal(res.direction, 1);
   assert.equal(res.manipulation.reclaimed, true);

@@ -110,7 +110,7 @@ export const basisText = (b: number, digits = 3): string => `${b >= 0 ? "+" : "�
 export const CHART_LABEL = { limit: "Limit", zone: "Zone", plan: "Plan", planSl: "Plan SL", planTp: "Plan TP", sl: "SL", tp: "TP" } as const;
 
 /**
- * The Omega chart's one scale note: the axis is the feed's (TradingView), and with a known basis the terminal's lines
+ * The Omega chart's one scale note: the axis is the feed's (the broker feed, MT5), and with a known basis the terminal's lines
  * are converted and MT5's prices are the axis plus the basis ("prices: feed · MT5 +0.42"); without one the bid, ask and
  * positions stay at MT5's prices, unconverted ("prices: feed · MT5 lines not converted"). No "broker" (owner 2026-11-23:
  * Omega's data is the broker's anyway).

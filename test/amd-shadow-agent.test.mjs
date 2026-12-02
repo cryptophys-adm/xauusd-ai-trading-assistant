@@ -54,7 +54,7 @@ test("amd_distribution agent stays shadow under wrangler config and builds plans
   });
   assert.equal(agentPlans(1, accCtx, statuses).amd_distribution, undefined);
 
-  const amdDist = analyzeAmd(distBars, { atr15: 4.0, atr1h: 8.0, htfBias: "BULLISH", corroboration: { gmi_absorption: true } });
+  const amdDist = analyzeAmd(distBars, { atr15: 4.0, atr1h: 8.0, htfBias: "BULLISH", corroboration: { gmi_absorption: 1 } });
   const distCtx = agentContext({
     strategy: { price: 2651.0, atr_h1: 8.0, key_levels: { zones: [{ low: 2670, high: 2674, label: "R2", major: true }] } },
     bars: distBars,
@@ -103,7 +103,7 @@ test("amd_distribution_15r (owner 2026-12-01): amd_distribution's plan only when
   const base = STRATEGY_AGENTS.find((a) => a.id === "amd_distribution"), v = STRATEGY_AGENTS.find((a) => a.id === "amd_distribution_15r");
   const accBars = buildAccumulationBars(40, 2650);
   const distBars = [...accBars, bar(40, 2649.0, 2649.2, 2645.5, 2648.8), bar(41, 2649.0, 2653.0, 2649.0, 2652.8), bar(42, 2652.8, 2654.0, 2650.5, 2653.6)];
-  const amd = analyzeAmd(distBars, { atr15: 4.0, atr1h: 8.0, htfBias: "BULLISH", corroboration: { gmi_absorption: true } });
+  const amd = analyzeAmd(distBars, { atr15: 4.0, atr1h: 8.0, htfBias: "BULLISH", corroboration: { gmi_absorption: 1 } });
   const ctxFor = (draw) => agentContext({ strategy: { price: 2651.0, atr_h1: 8.0, key_levels: { zones: [{ low: 2670, high: 2674, label: "R2", major: true }] } }, bars: distBars, amd: { ...amd, distribution: { ...amd.distribution, draw_target: draw } } });
   const p = (agent, ctx) => agent.plan(1, ctx);
   // a far draw target: the same plan as amd_distribution, under its own id
@@ -130,7 +130,7 @@ test("amd_distribution_15r: recorded under strategy_plans and never picked; its 
   assert.equal(statuses.amd_distribution_15r, "shadow", "the default env");
   const accBars = buildAccumulationBars(40, 2650);
   const distBars = [...accBars, bar(40, 2649.0, 2649.2, 2645.5, 2648.8), bar(41, 2649.0, 2653.0, 2649.0, 2652.8), bar(42, 2652.8, 2654.0, 2650.5, 2653.6)];
-  const amd = analyzeAmd(distBars, { atr15: 4.0, atr1h: 8.0, htfBias: "BULLISH", corroboration: { gmi_absorption: true } });
+  const amd = analyzeAmd(distBars, { atr15: 4.0, atr1h: 8.0, htfBias: "BULLISH", corroboration: { gmi_absorption: 1 } });
   const ctx = agentContext({ strategy: { price: 2651.0, atr_h1: 8.0, key_levels: { zones: [{ low: 2670, high: 2674, label: "R2", major: true }] } }, bars: distBars, amd: { ...amd, distribution: { ...amd.distribution, draw_target: 2700 } } });
   const guards = { long: { plans: agentPlans(1, ctx, statuses) }, short: { plans: {} } };
   const recorded = de.strategyPlansOf(guards);

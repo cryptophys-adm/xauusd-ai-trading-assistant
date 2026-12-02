@@ -1,7 +1,8 @@
 import { GitCompareArrows, Globe2 } from "lucide-react";
 import { Stance, stanceColor } from "../components/Stance";
-import { Badge, Empty, Panel, PollError, Skeleton, phaseOf } from "../components/ui";
+import { Badge, Empty, Hint, Panel, PollError, Skeleton, phaseOf } from "../components/ui";
 import { get } from "../lib/api";
+import { cadenceOf } from "../lib/correlations";
 import { usePoll } from "../lib/usePoll";
 
 const chg = (x: number | null | undefined, unit: string) => (x == null ? "n/a" : `${x > 0 ? "+" : ""}${x}${unit === "bp" ? " bp" : "%"}`);
@@ -114,39 +115,56 @@ export default function Correlations() {
   const { data } = poll;
   const phase = phaseOf(poll);
   const v = data as any;
-  const rows: any[] = v?.assets ?? [];
-  const hint = [`Correlation of 4h returns with gold over ${v?.windows?.short ?? 30} bars (~1 week) and ${v?.windows?.long ?? 120} bars (~1 month). Context, not a signal.`, v?.note].filter(Boolean).join(" ");
   return (
     <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">
       <MacroRoom />
-      {phase === "error" ? <Panel><PollError poll={poll} /></Panel> : phase === "loading" ? <Panel><Skeleton rows={4} /></Panel> : !v ? <Panel><Empty>No data yet.</Empty></Panel> : (
-        <Panel title="Correlations · 4h" icon={<GitCompareArrows className="h-3.5 w-3.5 text-cyan-300" />} hint={hint} poll={poll} live>
-          <div className="table-wrap">
-            <table className="tbl">
-              <thead><tr><th>Market</th><th>Last</th><th>4h</th><th>1D</th><th>5D</th><th>Corr 1W</th><th>Corr 1M</th></tr></thead>
-              <tbody>
-                <tr>
-                  <td>{v.gold.name} <span className="mono text-slate-500">{v.gold.symbol}</span></td>
-                  <td className="mono">{v.gold.last?.toFixed?.(2) ?? "n/a"} <span className="text-slate-500">{when(v.gold.last_close_time)}</span></td>
-                  {["4h", "1d", "5d"].map((k) => <td key={k} className={"mono " + tone(v.gold.change?.[k])}>{chg(v.gold.change?.[k], "pct")}</td>)}
-                  <td className="text-slate-500">—</td><td className="text-slate-500">—</td>
-                </tr>
-                {rows.map((a) => (
-                  <tr key={a.id}>
-                    <td>{a.name} <span className="mono text-slate-500">{a.symbol}</span></td>
-                    {!a.available ? <td colSpan={6} className="whitespace-normal text-slate-500">No bars yet.</td> : <>
-                      <td className="mono">{a.unit === "bp" ? `${a.last?.toFixed?.(3)}%` : a.last?.toFixed?.(a.id === "dxy" || a.id === "oil" ? 2 : 3)} <span className="text-slate-500">{when(a.last_close_time)}</span></td>
-                      {["4h", "1d", "5d"].map((k) => <td key={k} className={"mono " + tone(a.change?.[k])}>{chg(a.change?.[k], a.unit)}</td>)}
-                      <td className={"mono " + corrTone(a.correlation.short)} title={`${a.correlation.short_n} bars`}>{a.correlation.short ?? "n/a"} <span className="text-[11px] text-slate-500">{corrWord(a.correlation.short)}</span></td>
-                      <td className={"mono " + corrTone(a.correlation.long)} title={`${a.correlation.long_n} bars`}>{a.correlation.long ?? "n/a"} <span className="text-[11px] text-slate-500">{corrWord(a.correlation.long)}</span></td>
-                    </>}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Panel>
-      )}
+      {phase === "error" ? <Panel><PollError poll={poll} /></Panel> : phase === "loading" ? <Panel><Skeleton rows={4} /></Panel> : !v ? <Panel><Empty>No data yet.</Empty></Panel> : <CorrelationsView v={v} poll={poll} />}
     </div>
+  );
+}
+
+/**
+ * Pure and null-safe: the table over one GET /api/correlations body. TV6b (#758): a daily row (the 10-year yield under
+ * US10Y_SOURCE fred) says its cadence and source ("daily · FRED", lib/correlations.ts) with an ⓘ, shows its print's
+ * date, "—" for the 4h change it does not have, its windows in business days, and "stale" only when the server's
+ * `fresh` is false.
+ */
+export function CorrelationsView({ v, poll }: { v: any; poll?: Parameters<typeof Panel>[0]["poll"] }) {
+  if (!v || typeof v !== "object" || !v.gold) return <Panel><Empty>No data yet.</Empty></Panel>;
+  const rows: any[] = Array.isArray(v.assets) ? v.assets : [];
+  const hint = [`Correlation of 4h returns with gold over ${v?.windows?.short ?? 30} bars (~1 week) and ${v?.windows?.long ?? 120} bars (~1 month). Context, not a signal.`, v?.note].filter(Boolean).join(" ");
+  return (
+    <Panel title="Correlations · 4h" icon={<GitCompareArrows className="h-3.5 w-3.5 text-cyan-300" />} hint={hint} poll={poll} live>
+      <div className="table-wrap">
+        <table className="tbl">
+          <thead><tr><th>Market</th><th>Last</th><th>4h</th><th>1D</th><th>5D</th><th>Corr 1W</th><th>Corr 1M</th></tr></thead>
+          <tbody>
+            <tr>
+              <td>{v.gold.name} <span className="mono text-slate-500">{v.gold.symbol}</span></td>
+              <td className="mono">{v.gold.last?.toFixed?.(2) ?? "n/a"} <span className="text-slate-500">{when(v.gold.last_close_time)}</span></td>
+              {["4h", "1d", "5d"].map((k) => <td key={k} className={"mono " + tone(v.gold.change?.[k])}>{chg(v.gold.change?.[k], "pct")}</td>)}
+              <td className="text-slate-500">—</td><td className="text-slate-500">—</td>
+            </tr>
+            {rows.map((a, i) => {
+              const cad = cadenceOf(a);
+              const n = (x: unknown) => `${typeof x === "number" ? x : 0} ${cad ? cad.unit : "bars"}`;
+              return (
+                <tr key={a?.id ?? i} data-cadence={cad ? "daily" : undefined}>
+                  <td>{a?.name} <span className="mono text-slate-500">{a?.symbol}</span>
+                    {cad ? <span className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-400">{cad.words}<Hint text={cad.hint} />{cad.stale ? <Badge tone="late">stale</Badge> : null}</span> : null}
+                  </td>
+                  {!a?.available ? <td colSpan={6} className="whitespace-normal text-slate-500">No bars yet.</td> : <>
+                    <td className="mono">{a.unit === "bp" ? (typeof a.last === "number" ? `${a.last.toFixed(3)}%` : "n/a") : a.last?.toFixed?.(a.id === "dxy" || a.id === "oil" ? 2 : 3)} <span className="text-slate-500">{cad ? (typeof a.date === "string" ? a.date.slice(5) : "") : when(a.last_close_time)}</span></td>
+                    {["4h", "1d", "5d"].map((k) => cad && k === "4h" ? <td key={k} className="text-slate-500" title="A daily series has no 4h change">—</td> : <td key={k} className={"mono " + tone(a.change?.[k])}>{chg(a.change?.[k], a.unit)}</td>)}
+                    <td className={"mono " + corrTone(a.correlation?.short)} title={n(a.correlation?.short_n)}>{a.correlation?.short ?? "n/a"} <span className="text-[11px] text-slate-500">{corrWord(a.correlation?.short)}</span></td>
+                    <td className={"mono " + corrTone(a.correlation?.long)} title={n(a.correlation?.long_n)}>{a.correlation?.long ?? "n/a"} <span className="text-[11px] text-slate-500">{corrWord(a.correlation?.long)}</span></td>
+                  </>}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Panel>
   );
 }

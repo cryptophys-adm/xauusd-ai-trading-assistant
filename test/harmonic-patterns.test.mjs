@@ -140,3 +140,66 @@ test("Harmonic (#723 review): separated D projections never make their gap a PRZ
   assert.ok(tight.confluent_projections >= 1, JSON.stringify(tight));
   assert.ok(tight.prz_low <= Math.min(2683.6, tight.projections.d_bc) + 1e-9);
 });
+
+test("Harmonic Phase 2: Butterfly & Crab project PRZ beyond X (d_beyond_x=true)", () => {
+  assert.deepEqual(Object.keys(HARMONIC_PROFILES).sort(), [
+    "bat", "butterfly", "crab", "cypher", "deep_crab", "gartley", "shark"
+  ]);
+  // Bullish Butterfly: X=2600, A=2700, B=2621.4 (0.786), C=2675 (BC/AB=0.682) -> AD_XA 1.272 => PRZ near 2572.8 (< X)
+  const bPrz = computePrz(2600, 2700, 2621.4, 2675, 1, HARMONIC_PROFILES.butterfly, 8);
+  assert.ok(bPrz.prz_high < 2600, "Butterfly PRZ extends below X without clamping");
+  assert.ok(Math.abs(bPrz.projections.d_xa - 2572.8) < 0.2);
+
+  // Bullish Butterfly full bar path + D_IN_PRZ beyond X + REVERSAL_CONFIRMED + zero lookahead
+  const bars = pathFromAnchors([[0, 2640], [6, 2600], [14, 2700], [21, 2621.4], [28, 2675], [34, 2605]]);
+  bars[6] = bar(6, 2602, 2603, 2600, 2601);
+  bars[14] = bar(14, 2697, 2700, 2696, 2699);
+  bars[21] = bar(21, 2623, 2624, 2621.4, 2622);
+  bars[28] = bar(28, 2673, 2675, 2672, 2674);
+  const full = [
+    ...bars,
+    ...Array.from({ length: 6 }, (_, k) => bar(35 + k, 2604 - k * 3, 2605 - k * 3, 2602 - k * 3, 2603 - k * 3)),
+    bar(41, 2588, 2589, 2570.0, 2572.5),
+    bar(42, 2572.5, 2592.0, 2571.0, 2590.0)
+  ];
+  const det = detectHarmonicPatterns(full, { timeframe: "H1", atr: 8, scales: [2], profiles: ["butterfly", "crab", "deep_crab"] });
+  const bFly = det.patterns.find((p) => p.pattern === "butterfly" && p.direction === 1);
+  assert.ok(bFly, "Butterfly detected");
+  assert.equal(bFly.state, "REVERSAL_CONFIRMED");
+  const nla = verifyNoLookahead(
+    full,
+    (s) => s.map((_, i) => i < 39 ? "insufficient_data" : (detectHarmonicPatterns(s.slice(0, i + 1), { timeframe: "H1", atr: 8, scales: [2], profiles: ["butterfly"] }).patterns[0]?.state ?? "none")),
+    { warmup: 39 }
+  );
+  assert.equal(nla.passed, true);
+
+  // Crab: X=2600, A=2700, B=2650 (0.50), C=2680 (0.60) -> AD 1.618 => 2538.2
+  const crabPrz = computePrz(2600, 2700, 2650, 2680, 1, HARMONIC_PROFILES.crab, 8);
+  assert.ok(crabPrz.prz_high < 2600 && Math.abs(crabPrz.projections.d_xa - 2538.2) < 0.2);
+});
+
+test("Harmonic Phase 2: Cypher & Shark support C beyond A (c_beyond_a=true) with CD/XC PRZ", () => {
+  // Bullish Cypher: X=2600 @ 6, A=2700 @ 14, B=2650 @ 21 (AB/XA=0.50), C=2727.2 @ 28 (XC/XA=1.272), CD/XC=0.786 => D ~ 2627.2
+  const bars = pathFromAnchors([[0, 2640], [6, 2600], [14, 2700], [21, 2650], [28, 2727.2], [33, 2680]]);
+  bars[6] = bar(6, 2602, 2603, 2600, 2601);
+  bars[14] = bar(14, 2697, 2700, 2696, 2699);
+  bars[21] = bar(21, 2652, 2653, 2650, 2651);
+  bars[28] = bar(28, 2724, 2727.2, 2723, 2726);
+  const full = [
+    ...bars,
+    ...Array.from({ length: 7 }, (_, k) => bar(34 + k, 2678 - k * 3, 2679 - k * 3, 2676 - k * 3, 2677 - k * 3)),
+    bar(41, 2642, 2643, 2626.0, 2628.0),
+    bar(42, 2628.0, 2648.0, 2627.0, 2646.0)
+  ];
+  const det = detectHarmonicPatterns(full, { timeframe: "H1", atr: 8, scales: [2], profiles: ["cypher", "shark"] });
+  const cypher = det.patterns.find((p) => p.pattern === "cypher" && p.direction === 1);
+  assert.ok(cypher, "Bullish Cypher detected when C > A");
+  assert.ok(cypher.ratios.xc_xa >= 1.2 && cypher.ratios.xc_xa <= 1.35);
+  assert.equal(cypher.state, "REVERSAL_CONFIRMED");
+  const pubJson = JSON.stringify(harmonicReading(det));
+  assert.doesNotMatch(pubJson, /"prz_low"|"prz_high"|"prz_mid"|"X"|"D"/);
+
+  // Shark: AB/XA=0.50, XC/XA=1.272, CD/XC=0.886 -> D ~ 2614.5
+  const sPrz = computePrz(2600, 2700, 2650, 2727.2, 1, HARMONIC_PROFILES.shark, 8);
+  assert.ok(Math.abs(sPrz.projections.d_xa - 2614.5) < 0.2);
+});
