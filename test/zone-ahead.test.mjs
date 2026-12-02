@@ -362,8 +362,8 @@ const EXPECTED_2026_11_20_22 = {
   }
 };
 
-test("Z2-17 no hashed engine function changes: ENGINE_CODE_HASH recomputes to 5a27ef95… (SL-D3, variant B, the lens rollover on the NY clock, moved it, after the DST rollover quarantine, after E1 limit-first, after K1, after Track B PR 19, Track B PR 18, Track B PR 17, Track A PR 5, the Z6 sd marker, Z6, B5 and Z3a); the behaviour hash is ecfe3f90…", async () => {
+test("Z2-17 no hashed engine function changes: ENGINE_CODE_HASH recomputes to 4b953081… (the SL-D3 5m trail follow-up, SL-D3, variant B, the lens rollover on the NY clock, moved it, after the DST rollover quarantine, after E1 limit-first, after K1, after Track B PR 19, Track B PR 18, Track B PR 17, Track A PR 5, the Z6 sd marker, Z6, B5 and Z3a); the behaviour hash is ecfe3f90…", async () => {
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
-  assert.equal(ENGINE_CODE_HASH, "5a27ef95d43ab4b58f3d13bf0022bb40d2de1aa5ada74635914a3473ab5bf7bc");
+  assert.equal(ENGINE_CODE_HASH, "4b9530816c7e364177f64e550eef2fc4d96d991ce405f21e74da29080d1c0c54");
   assert.equal(ENGINE_BEHAVIOUR_HASH, "fc4e9095daec5bd689188b39ca15db61c2bb3b932bc9c3739d92217446083e15");
 });

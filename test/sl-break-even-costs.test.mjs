@@ -11,6 +11,7 @@ import { positionFacts, positionAction } from "../src/position-manager.mjs";
 import { fastProtect } from "../src/pm-fast.mjs";
 import { toUsd, executorFrom } from "../src/omega-broker.mjs";
 import { engineBehaviourSource } from "./fixtures/engine-behaviour.mjs";
+import { OMEGA4_SIM } from "../src/ledger-omega4.mjs";
 import { fastCases, fastReplayScenarios } from "./fixtures/pm-fast.mjs";
 import { replayOmega4, eraSwitches, nextEra } from "../src/ledger-omega4.mjs";
 
@@ -231,6 +232,49 @@ test("SLD3-13 the bridge's position commission reaches the break-even costs: exe
     assert.equal("commission" in ex.positions[0], false, String(c));
     assert.equal(r2(positionCostPx(ex.symbol, OMEGA_DEFAULTS, ex.positions[0])), 0.43);
   }
+});
+
+test("SLD3-14 the 5m trail short of the round-trip costs goes to beNet when the broker can take it; at the market it trails as before, marked; costs 0/0 byte for byte", () => {
+  const sym = (bid) => ({ bid, ask: Math.round((bid + 0.2) * 100) / 100, point: 0.01, digits: 2, spread_points: 20, stops_level_points: 0 });
+  const m5 = (low) => ({ m5_source: "broker", m5_close_ms: 1_700_000_100_000, m5_ready: false, m5_atr: 2, m5_swing_low: low, m5_swing_high: 4110 });
+  const trail = (pos, s, signal, settings = OMEGA_DEFAULTS) => manageIntents({ positions: [pos], sym: s, settings: { ...settings, enabled: true, tp_ladder: false }, signal }).find((i) => i.reason === "trail_5m");
+  const BUY = { ticket: 3, side: "BUY", volume: 0.01, open_price: 4095, sl: 4090, tp: 4120, source: "omega", magic: 920200, intent_id: "open:1:B" };
+  // Codex's case: entry 4095, costs 0.43 (beNet 4095.43), swing low 4095.50 less the 0.40 buffer → a 4095.10 trail.
+  const up = trail(BUY, sym(4101), m5(4095.5));
+  assert.equal(up.sl, 4095.43);
+  assert.equal(up.cost_floor, true);
+  assert.equal("trail_below_costs" in up, false);
+  // The at-market edge: protected at the entry, bid 4095.60; beNet 4095.43 is inside the 0.20 floor (4095.40), the trail is not.
+  const edge = trail({ ...BUY, sl: 4095 }, sym(4095.6), m5(4095.5));
+  assert.equal(edge.sl, 4095.1);
+  assert.equal(edge.trail_below_costs, true);
+  assert.equal("cost_floor" in edge, false);
+  // A trail at or beyond beNet, or one still in loss, is unchanged and unmarked.
+  for (const [low, want] of [[4098, 4097.6], [4094, 4093.6]]) {
+    const t = trail(BUY, sym(4101), m5(low));
+    assert.equal(t.sl, want);
+    assert.equal("cost_floor" in t || "trail_below_costs" in t, false, String(low));
+  }
+  // SELL mirrors it: entry 4095, swing high 4094.50 plus 0.40 → 4094.90, short of beNet 4094.57.
+  const SELL = { ...BUY, ticket: 4, side: "SELL", sl: 4100, tp: 4070, intent_id: "open:1:S" };
+  const dn = trail(SELL, sym(4089), { ...m5(4080), m5_swing_high: 4094.5 });
+  assert.equal(dn.sl, 4094.57);
+  assert.equal(dn.cost_floor, true);
+  // Costs 0/0: today's trail, and the intent object exactly as before.
+  const off = { ...OMEGA_DEFAULTS, be_commission_per_lot: 0, be_slippage_points: 0 };
+  assert.deepEqual(trail(BUY, sym(4101), m5(4095.5), off), { id: "ms:3:t5:28333335", kind: "modify_sl", ticket: 3, sl: 4095.1, tp: 4120, reason: "trail_5m" });
+});
+
+test("SLD3-15 the tick-grid assumption is pinned: stops are rounded to digits and costs to point, which is the trade tick only while point == tick_size", () => {
+  // The live symbol read 2026-12-02 (D1 omega_bridge, read-only): digits 2, point 0.01, tick_size 0.01. v4 replays the same.
+  // A symbol whose tick is coarser than its point needs the server + EA tick-grid hardening (backlog) before it trades.
+  assert.equal(Math.round(-Math.log10(OMEGA4_SIM.point)), 2, "two digits");
+  assert.equal(OMEGA4_SIM.point, OMEGA4_SIM.tick_size);
+  const s = { point: OMEGA4_SIM.point, spread_points: 20, contract_size: OMEGA4_SIM.contract_size };
+  const c = positionCostPx(s, { ...OMEGA_DEFAULTS, be_commission_per_lot: 7.3 }, null);
+  assert.equal(c, 0.44);
+  const ticks = c / OMEGA4_SIM.tick_size;
+  assert.ok(Math.abs(ticks - Math.round(ticks)) < 1e-9, "the cost is on the trade tick");
 });
 
 test("SLD4-1 the defaults that are off stay off: Omega's loosening, zone management and trailing; the EA's own break-even and trail", () => {

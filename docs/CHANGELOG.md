@@ -5,9 +5,11 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-02
-- fix(omega): the bridge's position commission reaches the break-even costs (Codex review on #788).
+- fix(omega): the bridge's position commission reaches the break-even costs; the 5m trail clears the costs (Codex review on #788).
   - `executorFrom` (src/omega-broker.mjs) keeps `positions[].commission` when the bridge reports a finite one: `toUsd` converts a cent account's, a stored read-back is not divided again, and `positionCostPx` uses it. A position without one is byte for byte as before (the bridge sends none today, so live behaviour is unchanged).
-  - Test SLD3-13. ENGINE hashes unchanged (`executorFrom` is not in `ENGINE_CODE`; the fixtures carry no commission).
+  - The 5m trail (`trail_5m`, no key levels) at or past the entry but short of `beNet` goes to `beNet` when the broker can take it now (`cost_floor: true`), else trails as before marked `trail_below_costs: true`; beyond `beNet`, in loss, or with costs 0/0 it is unchanged.
+  - The tick-grid assumption (`point == tick_size`, 2 digits, as the live symbol and v4) is pinned; the server + EA hardening is in the backlog.
+  - Tests SLD3-13..15. `ENGINE_CODE_HASH` 5a27ef95… → 4b953081…; `ENGINE_BEHAVIOUR_HASH` unchanged (fc4e9095…), so the v4 era carries over (`executorFrom` is not in `ENGINE_CODE`; the fixtures carry no commission and never reach the 5m trail's new branch).
 - feat(omega): break-even after the round-trip costs (SL-D3) and the off defaults pinned (SL-D4) (xauusd#756, #734).
   - Every break-even stop clears spread + commission + slippage and is never the raw entry: Omega's trailing break-even, the key-level SL+ floor, the ladder's TP0, the profit-lock gate's first lock, the Position Manager's `breakeven` and `tp2_breakeven`, and the 1m fast TP lock (`roundTripCostPx`, `positionCostPx` in `src/profit-lock-gate.mjs`).
   - New Omega settings `be_commission_per_lot` (7 USD per 100-oz lot, round trip) and `be_slippage_points` (8 points per side, counted twice as the cost model's xauusd_realistic_v1: 0.20 + 0.07 + 0.16 = 0.43 on a 0.20 spread), shown in Nexus (Omega, Broker engine). Both at 0 is the rollback, byte for byte the engine before. The position's own commission is used when the bridge reports it (none today); `toUsd` converts it on a cent account.
