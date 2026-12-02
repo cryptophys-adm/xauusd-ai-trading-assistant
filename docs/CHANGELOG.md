@@ -4,6 +4,9 @@ This file is the single source of truth for repository changes. Topology and
 deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
+## 2026-12-02
+- fix(deps): DEP1, root `package.json` overrides `ws` to `^8.23.0` (GHSA-37g9-w4hg-h9qr, ws memory-exhaustion DoS via unbounded automatic pong responses, ws >=8.0.0 <8.23.0; reached through wrangler → miniflare, dev tooling only, never deployed). The required `dependency-audit` check, red on main since 2026-12-01 23:04Z, reads 0 high and 0 critical again. Carried in #764 (the orchestrator 2026-12-02: the xauusd branch is busy with FB3).
+
 ## 2026-12-01
 - fix(alerts): FB2, the FB1 follow-ups (the orchestrator 2026-12-01, after the first sweep opened both FB1 faults at 15:41Z).
   - (a) `macro_feed_stale` judges each base on the source `readMacroBars` reads whatever its age, so a feed bridge down for over 7 days still alerts; the 7-day window only keeps a base whose sources have no bar.

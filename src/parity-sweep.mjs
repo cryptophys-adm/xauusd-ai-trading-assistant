@@ -13,6 +13,7 @@ import {
   identityOf, ensureSchema, isTrusted, policyFromEnv, reclassifyInputOnlyMismatches, repairApprovedAt
 } from "./parity-registry.mjs";
 import { reconcileMizanProbeParity } from "./mizan-witness.mjs";
+import { indicatorSourceModeOf } from "./webhook-retirement.mjs";
 
 export const OBSERVED_PREFIX = "localcalc-observed:";
 const TRUSTED_PREFIX = "localcalc:";
@@ -232,7 +233,8 @@ import { goldClosedAt } from "./market-hours.mjs";
 
 export async function backfillRecentAnalyses(env, { now = Date.now(), lookback = PARITY_SWEEP_LOOKBACK_CANDLES, loadPayloads = null, runAnalysis = null, setStatus = null } = {}) {
   const required = String(env?.REQUIRED_SOURCES || "prophet_r38,prophet_r37_ssot,gmi_v12_70").split(",").map(v=>v.trim()).filter(Boolean);
-  const localPrimary = String(env?.INDICATOR_SOURCE || "local").toLowerCase() !== "webhook";
+  // C2 (Codex review of #749): the same guarded mode as the H1 chain; "webhook" only while webhooks are ingested.
+  const localPrimary = indicatorSourceModeOf(env).mode === "local";
   const candleKeys = closedH1CandleKeys(now, { lookback });
   let triggered = 0;
   for (const candleKey of candleKeys) {
