@@ -226,7 +226,7 @@ function asText(value: unknown): string {
 import { m5ParityApproved, verifiedM5Reading, M5_VERIFIED_LABEL, M5_UNVERIFIED_LABEL } from "./m5-verification.mjs";
 import { TRUSTED_IDENTITIES } from "./trusted-identities.mjs";
 import { readClaudeShadow } from "./claude-shadow.mjs";
-import { readCouncilShadow } from "./council-shadow.mjs";
+import { readCouncilShadow, pruneCouncilShadow } from "./council-shadow.mjs";
 import { readModelRouter, evaluateRouterRollback } from "./provider-router.mjs";
 import { storeHudSnapshot, loadHudSnapshot, hudReadings, approvedComparable, barsVerified } from "./hud-store.mjs";
 import { hudLevels, LEVEL_TIMEFRAMES } from "./hud-levels.mjs";
@@ -3644,7 +3644,8 @@ export default {
           const arenaScored = await scoreModelArena(env);
           if (Number(arenaScored.scored)) console.log("model_arena_scored", JSON.stringify(arenaScored));
           // MS2: the shadow modes' plans (mode_shadow_plans) older than 90 days dropped, bounded (src/mode-shadow.mjs).
-          if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() < 25) { await pruneShadowKnowledge(env); await pruneModelArena(env); await pruneModeShadowPlans(env); }
+          // The shadow council (src/council-shadow.mjs): its answers and would-be trades older than 180 days dropped.
+          if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() < 25) { await pruneShadowKnowledge(env); await pruneModelArena(env); await pruneModeShadowPlans(env); await pruneCouncilShadow(env); }
           if (captured.status === "captured" || Number(scoredInputs.scored) || Number(replayed.hours) || Number(replayed.failed)) console.log("strategy_inputs", JSON.stringify({ captured, scored: scoredInputs, replayed }));
         } catch (e) { console.error("strategy_inputs_failed", e instanceof Error ? e.message : String(e)); }
         // Agent compliance (RFC_AETHER_KNOWLEDGE_GUARDIAN A1): deterministic rule checks of the room

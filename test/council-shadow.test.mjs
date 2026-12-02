@@ -242,3 +242,40 @@ test("CS-9 Nexus Model page: the Shadow council panel shows today's spend agains
   const empty = u.render(({ d }) => u.ShadowCouncil({ c: d }), {});
   assert.match(empty, /COUNCIL_SHADOW_MODELS · off/);
 });
+
+test("CS-10 the would-be trades are read by nothing served: only the writer names the table in src/ and workers/; both tables pruned at 180 days", async () => {
+  const { readdirSync, statSync } = await import("node:fs");
+  const { join, relative } = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const ROOT = fileURLToPath(new URL("../", import.meta.url));
+  const SKIP = new Set(["node_modules", "dist", ".wrangler", ".git"]);
+  const hits = [];
+  const walk = (dir) => {
+    for (const name of readdirSync(dir)) {
+      if (SKIP.has(name)) continue;
+      const p = join(dir, name);
+      if (statSync(p).isDirectory()) walk(p);
+      else if (/\.(m?[jt]sx?|mts|sql|json|html)$/.test(name) && readFileSync(p, "utf8").includes("council_shadow_trades")) hits.push(relative(ROOT, p));
+    }
+  };
+  walk(join(ROOT, "src"));
+  walk(join(ROOT, "workers"));
+  assert.deepEqual(hits, ["src/council-shadow.mjs"]);
+  // In the writer's module, the served reader never touches it (comments stripped).
+  const src = readFileSync(new URL("../src/council-shadow.mjs", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "");
+  const reader = src.slice(src.indexOf("export async function readCouncilShadow"));
+  assert.ok(reader.length > 100);
+  assert.doesNotMatch(reader, /council_shadow_trades/);
+
+  const { pruneCouncilShadow, COUNCIL_SHADOW_KEEP_DAYS } = await import("../src/council-shadow.mjs");
+  assert.equal(COUNCIL_SHADOW_KEEP_DAYS, 180);
+  const e = env();
+  await run(e, sdkClient((b) => okMessage(b.model, JSON.stringify(ANSWER))));
+  const count = (t) => e.DB.raw.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n;
+  assert.ok(count("council_shadow_outputs") > 0 && count("council_shadow_trades") > 0);
+  await pruneCouncilShadow(e, { now: NOW + 179 * 86_400_000 });
+  assert.ok(count("council_shadow_outputs") > 0 && count("council_shadow_trades") > 0);
+  await pruneCouncilShadow(e, { now: NOW + 181 * 86_400_000 });
+  assert.equal(count("council_shadow_outputs"), 0);
+  assert.equal(count("council_shadow_trades"), 0);
+});

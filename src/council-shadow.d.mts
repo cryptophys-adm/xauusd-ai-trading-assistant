@@ -17,3 +17,5 @@ export function councilShadowGate(args: { named: boolean; allowed: boolean; hasK
 export function runCouncilShadowModel(env: unknown, model: CouncilShadowModel, options?: Record<string, unknown>): Promise<Record<string, unknown>>;
 export function runCouncilShadow(env: unknown, options?: Record<string, unknown>): Promise<Record<string, unknown>>;
 export function readCouncilShadow(env: unknown, options?: { days?: number; now?: number }): Promise<Record<string, unknown>>;
+export const COUNCIL_SHADOW_KEEP_DAYS: number;
+export function pruneCouncilShadow(env: unknown, options?: { now?: number; days?: number }): Promise<{ status: string }>;

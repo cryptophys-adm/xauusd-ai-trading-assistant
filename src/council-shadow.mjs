@@ -199,6 +199,19 @@ export async function runCouncilShadow(env, opts = {}) {
   return Object.fromEntries(models.map((m, i) => [m.name, settled[i].status === "fulfilled" ? settled[i].value : { status: "error", model: m.name, message: clip(settled[i].reason?.message ?? settled[i].reason, 200) }]));
 }
 
+/** The retention of both tables (the answers and the would-be trades alike). */
+export const COUNCIL_SHADOW_KEEP_DAYS = 180;
+
+/** Sweep step: drops shadow answers and would-be trades older than COUNCIL_SHADOW_KEEP_DAYS, the same cut for both. */
+export async function pruneCouncilShadow(env, { now = Date.now(), days = COUNCIL_SHADOW_KEEP_DAYS } = {}) {
+  if (!env?.DB) return { status: "unavailable" };
+  await ensureSchema(env.DB);
+  const cut = new Date(now - days * 86_400_000).toISOString();
+  await env.DB.prepare("DELETE FROM council_shadow_outputs WHERE created_at < ?").bind(cut).run();
+  await env.DB.prepare("DELETE FROM council_shadow_trades WHERE created_at < ?").bind(cut).run();
+  return { status: "ok" };
+}
+
 /**
  * GET /api/council-shadow: the switch, the key's presence (never its value), the breaker, and per model today's spend
  * against its cap, and over `days`: answers, validity, the stance mix after the guardrails, agreement with the live
