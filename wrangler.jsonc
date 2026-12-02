@@ -177,6 +177,10 @@
     "CALENDAR_SOURCE": "mt5",
     // The Projection Agent's chart patterns (src/chart-patterns.mjs, owner 2026-11-12): "on" | "off".
     "CHART_PATTERNS_MODE": "on",
+    // The XABCD harmonic patterns, display only (src/harmonic-patterns.mjs harmonicPatternsMode; GET /api/harmonics and
+    // the harmonic_patterns section of GET /api/chart-patterns; never the Decision Engine or Omega): "on" | "record" |
+    // "off" (the code default, computes nothing). Owner 2026-12-02: "nyalakan harmonic pattern mode". An FS1 switch.
+    "HARMONIC_PATTERNS_MODE": "on",
     // TP1 at the nearest key zone, at least 1R (TP1-KZ, owner 2026-11-23; src/strategy-engine.mjs TP1_MIN_R): "on" | "off".
     "TP1_KEY_ZONE_MODE": "on",
     // The entry zone beside the plan's entry (EZ1, owner 2026-11-23; src/strategy-engine.mjs ENTRY_ZONE): "edge" |
