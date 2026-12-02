@@ -279,7 +279,7 @@ import { readShadowMode, setShadowMode, shadowModeMessage, checkShadowBudget } f
 import { publishSnapshot, hubSubscribers } from "./push-hub.mjs";
 import { reconcileLocalComputation, reconcileRecentCandles, backfillRecentAnalyses, closedH1CandleKeys, decisionLocalRecords, OBSERVED_PREFIX, LOCAL_TTL, PARITY_SWEEP_CRON } from "./parity-sweep.mjs";
 import { loadWebhookPayloadsFromD1 } from "./webhook-payloads.mjs";
-import { webhookIngestMode, retiredWebhookResponse } from "./webhook-retirement.mjs";
+import { webhookIngestMode, retiredWebhookResponse, indicatorSourceModeOf } from "./webhook-retirement.mjs";
 import { liveRoomEnabled, isFifteenMinuteClose, buildLiveRoomTask, listThreads, readThread, readLive, listH1Threads, readH1Thread, m15KeyForClose } from "./agent-threads.mjs";
 import { warRoomEnabled, runWarRoomBar, runMissedWarRoom, readWarRoom, readTldr, agentName } from "./war-room.mjs";
 import { reputationOf, familyOf, REPUTATION_VERSION, REPUTATION_PRIOR, WEIGHT_RANGE } from "./reputation.mjs";
@@ -696,9 +696,18 @@ async function setAnalysisRunStatus(env: Env, candleKey: string, status: string,
 /** How long a local_calculation_reconcile task retries while the other approved records become visible. */
 const LOCAL_TRIGGER_RETRY_MS = 4 * 60 * 1000;
 
-/** "local" (default): parity-approved local records drive the chain; "webhook": legacy webhook-driven chain. */
+/**
+ * "local" (default): parity-approved local records drive the chain; "webhook": legacy webhook-driven chain, honoured
+ * only while WEBHOOK_INGEST is "on" (C2: otherwise no webhook can arrive and the chain would stall silently).
+ */
+let indicatorSourceRefusalLogged = false;
 function indicatorSourceMode(env: Env): "local" | "webhook" {
-  return asText(env.INDICATOR_SOURCE).toLowerCase() === "webhook" ? "webhook" : "local";
+  const r = indicatorSourceModeOf(env);
+  if (r.refused && !indicatorSourceRefusalLogged) {
+    indicatorSourceRefusalLogged = true;
+    console.warn(JSON.stringify({ event: "indicator_source_refused", asked: String(env.INDICATOR_SOURCE ?? "").slice(0, 40), used: r.mode }));
+  }
+  return r.mode;
 }
 
 /** ISO bar open time from a "<symbol>:<timeframe>:<open ms>" candle key, or "". */
@@ -1796,7 +1805,7 @@ export class OmegaGateway extends WorkerEntrypoint<Env> {
   /** Call for Councils P2 (owner 2026-11-17): start a session, write to its seats, or switch sessions on or off. Owner only. */
   async council(input: { action?: string; topic_key?: string; text?: string; seats?: string[]; session_id?: string; option_id?: string; to?: string[]; on?: boolean; actor?: string; actor_sub?: string | null; suggestion_id?: number | null; decision?: string; idempotency_key?: string | null }): Promise<JsonObject> {
     await this.fs();
-    if (ownerCheck(this.env, input?.actor_sub ?? null) === "not_owner") return { ok: false, error: "owner_only" } as JsonObject;
+    if (ownerCheck(this.env, input?.actor_sub ?? null) !== "owner") return { ok: false, error: "owner_only" } as JsonObject;
     const actor = String(input?.actor ?? "owner");
     const enqueue = (t: unknown) => sendQueueTask(this.env.XAUUSD_EVENTS, t as QueueTask);
     if (input?.action === "switch") return setSessionsSwitch(this.env, { on: input?.on === true, actor }) as Promise<JsonObject>;
@@ -1812,7 +1821,7 @@ export class OmegaGateway extends WorkerEntrypoint<Env> {
   /** The owner's "Council auto-arm" toggle (owner 2026-11-17; refused while the code ceiling is off). */
   async setCouncilAuto(input: { on?: boolean; actor?: string; actor_sub?: string | null }): Promise<JsonObject> {
     await this.fs();
-    if (ownerCheck(this.env, input?.actor_sub ?? null) === "not_owner") return { ok: false, error: "owner_only" } as JsonObject;
+    if (ownerCheck(this.env, input?.actor_sub ?? null) !== "owner") return { ok: false, error: "owner_only" } as JsonObject;
     return setCouncilAuto(this.env, { on: input?.on === true, actor: String(input?.actor ?? "owner"), actor_sub: input?.actor_sub ?? null }) as Promise<JsonObject>;
   }
   /**
@@ -1866,7 +1875,7 @@ export class OmegaGateway extends WorkerEntrypoint<Env> {
   /** The owner's manual arm or disarm pins a strategy against the council until the owner unpins it. */
   async unpinStrategy(input: { strategy_id?: string; actor_sub?: string | null }): Promise<JsonObject> {
     await this.fs();
-    if (ownerCheck(this.env, input?.actor_sub ?? null) === "not_owner") return { ok: false, error: "owner_only" } as JsonObject;
+    if (ownerCheck(this.env, input?.actor_sub ?? null) !== "owner") return { ok: false, error: "owner_only" } as JsonObject;
     if (typeof input?.strategy_id !== "string" || !/^[a-z0-9_]{2,40}$/.test(input.strategy_id)) return { ok: false, error: "unknown strategy" } as JsonObject;
     return unpinStrategy(this.env, { strategy_id: input.strategy_id }) as Promise<JsonObject>;
   }
@@ -2852,11 +2861,14 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
  * critical). Non-fatal by design. Also the closed market's hourly heartbeat (src/market-idle.mjs).
  */
 // FB1 (2026-12-01): the feed bridge's two alerts join the market-data ones on Telegram, once on open and once on resolve.
-const MARKET_DATA_TELEGRAM_KINDS = new Set(["market_data_stale", "market_data_fallback", "feed_bridge_disconnected", "macro_feed_stale"]);
+const MARKET_DATA_TELEGRAM_KINDS = new Set(["market_data_stale", "market_data_fallback", "feed_bridge_disconnected", "macro_feed_stale", "calendar_stale", "calendar_refresh_failing"]);
 const MARKET_DATA_BACK_TEXT: Record<string, string> = {
   market_data_fallback: "XAUUSD SYSTEM · TradingView is back; the broker's bars were replaced and the MT5 fallback ended.",
   feed_bridge_disconnected: "XAUUSD SYSTEM · The feed bridge is back; its bars serve the gold 1m series again.",
-  macro_feed_stale: "XAUUSD SYSTEM · The MT5 macro symbols are flowing again; the dollar index, silver and oil series resume."
+  macro_feed_stale: "XAUUSD SYSTEM · The MT5 macro symbols are flowing again; the dollar index, silver and oil series resume.",
+  // FB2 (f): the ForexFactory calendar, once on open and once on resolve.
+  calendar_stale: "XAUUSD SYSTEM · The economic calendar holds this week's events again; the event-risk gate and the rooms read them.",
+  calendar_refresh_failing: "XAUUSD SYSTEM · The ForexFactory calendar refreshed again."
 };
 async function runHealthStep(env: Env): Promise<void> {
   await runEaHeartbeatRelay(env);
@@ -3349,7 +3361,7 @@ export default {
         ctx.waitUntil((async () => {
           try {
             const calendar = await refreshCalendar(env);
-            if (calendar.status !== "fresh") console.log("econ_calendar", JSON.stringify(calendar));
+            if (calendar.status !== "fresh" && calendar.status !== "backoff") console.log("econ_calendar", JSON.stringify(calendar));
           } catch (e) { console.error("econ_calendar_failed", e instanceof Error ? e.message : String(e)); }
           // Lens A (docs/RFC_POSITIONING_LIQUIDITY.md §3.1): a report published after the idle starts is still read; the
           // one-time backfill waits for a trading sweep, so the idle sweep stays light.
@@ -3566,7 +3578,7 @@ export default {
           const replayed = await replayStrategyCaptures(env);
           // Backlog 11.1: the economic calendar, refreshed at most once an hour (non-fatal).
           const calendar = await refreshCalendar(env);
-          if (calendar.status !== "fresh") console.log("econ_calendar", JSON.stringify(calendar));
+          if (calendar.status !== "fresh" && calendar.status !== "backoff") console.log("econ_calendar", JSON.stringify(calendar));
           // Lens A of the Positioning & Liquidity analyst (docs/RFC_POSITIONING_LIQUIDITY.md §3.1): the CFTC report,
           // backfilled once, then fetched only while a new week's report is due (at most one request per series an hour).
           const cot = await runCotStep(env);
@@ -3577,7 +3589,10 @@ export default {
           try { logUs10y(await runUs10yStep(env, { now: event.scheduledTime || Date.now() })); } catch (e) { console.error("us10y_daily_failed", e instanceof Error ? e.message : String(e)); }
           // The released values, surprises and gold's reactions (src/econ-releases.mjs, owner 2026-11-10).
           const releases = await refreshEconReleases(env, { gatedEvents: await gatedEvents(env), readMt5: readMt5Calendar });
-          if (releases.live || releases.backfill || releases.reactions || releases.status !== "ok") console.log("econ_releases", JSON.stringify(releases));
+          // FB2 (e): the official first prints' outcome too (checked, waiting with its reason, failed); "off" stays quiet.
+          const official = releases.official;
+          const officialNews = Boolean(official && (Number(official.checked) || Number(official.waiting) || !["ok", "off"].includes(String(official.status))));
+          if (releases.live || releases.backfill || releases.reactions || releases.status !== "ok" || officialNews) console.log("econ_releases", JSON.stringify(releases));
           // The metric-format shadow arm (src/metric-shadow.mjs): its stances and their live controls, scored.
           const metricScored = await scoreMetricShadow(env);
           if (Number(metricScored.scored)) console.log("metric_shadow_scored", JSON.stringify(metricScored));

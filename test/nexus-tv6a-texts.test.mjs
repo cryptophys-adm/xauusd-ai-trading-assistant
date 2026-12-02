@@ -182,7 +182,8 @@ test("TV6A-7 the TV6b wording sweep: no Nexus UI text claims TradingView as a li
   }
   // Library attribution (Lightweight Charts Apache 2.0) and canonical data/Worker ids stay untouched.
   assert.ok(src("components/ui.tsx").includes(">Charts by TradingView</a>"));
-  assert.match(src("components/PriceChart.tsx"), /MT5 closed bars · \$\{head\.basis/);
+  // TV6b (#758): the caption names the broker feed (lib/chartFeed.ts CHART_FEED_LABEL).
+  assert.match(src("components/PriceChart.tsx"), /\$\{head\.basis \?\? `\$\{CHART_FEED_LABEL\} · …`\} · feed scale/);
   // VAL1: the card's words moved to lib/feedMode.ts (feedCardOf), by the decision's feed label.
   assert.match(src("lib/feedMode.ts"), /: "Broker MT5 \(primary\)",/);
   assert.ok(src("lib/health.ts").includes('s.series === "OANDA:XAUUSD|1m"'));
@@ -220,4 +221,13 @@ test("TV6A-10 the deploy smoke step: every /api/health/alerts row carries the se
   const { FAULT_ALERT_KINDS } = await import("../src/health-alerts.mjs");
   const listed = JSON.parse(step.match(/const FAULT_KINDS = (\[[^\]]*\]);/)[1]);
   assert.deepEqual([...listed].sort(), [...FAULT_ALERT_KINDS].sort());
+});
+
+test("TV6A-11 (TV6b) a labelled row's label takes the row's tone: red on a fault row, amber on a late one", { skip: NO_UI_DEPS }, async () => {
+  const { PriorityQueueView, render } = await ui();
+  const row = (kind, severity) => ({ alert_key: `${kind}:x`, kind, severity, status: "open", subject: `${kind} subject`, opened_at: "2026-12-01T18:00:00.000Z", resolved_at: null, reported: null });
+  // calendar_value_missing carries a label; the server's severity decides the tone, and the label follows it.
+  const h = render(({ d }) => PriorityQueueView({ data: d }), { open: [row("calendar_value_missing", "fault"), row("usdt_series_stale", "late")], resolved_24h: [] });
+  assert.match(h, /data-kind="calendar_value_missing" data-tone="fault"[\s\S]*?<span class="mb-0\.5 block text-\[10\.5px\] text-fault">Calendar value missing<\/span>/);
+  assert.match(h, /data-kind="usdt_series_stale" data-tone="late"[\s\S]*?<span class="mb-0\.5 block text-\[10\.5px\] text-late">USDT series stale<\/span>/);
 });

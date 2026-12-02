@@ -76,14 +76,30 @@ export function lensPolicyFromPack(pack) {
   return { values: out, doctrine_sha: typeof pack.doctrine_sha === "string" ? pack.doctrine_sha : null, version: pack.version ?? null };
 }
 
-/** Pure: whether a lens's floor still holds: Aether has not sent a weight for it under another doctrine version since. */
+/**
+ * Pure (A2, 2026-12-01): the identity of a floor's own weight facts in a pulled policy: `<mode>=<value>` per mode of
+ * `<base>_<mode>`, in a fixed order. Null when the policy carries none of them. A floor is anchored to this, not to
+ * Aether's whole-doctrine sha (effectiveSha moves with every executed amendment, so an amendment to an unrelated rule
+ * would lift a floor the council never touched).
+ */
+export function weightsKeyOf(base, values, modes = LENS_MODES) {
+  const v = values && typeof values === "object" ? values : {};
+  if (!modes.some((m) => finite(v[`${base}_${m}`]))) return null;
+  return modes.map((m) => `${m}=${finite(v[`${base}_${m}`]) ? v[`${base}_${m}`] : ""}`).join("|");
+}
+
+/**
+ * Pure: whether a lens's floor still holds. It lifts only once Aether's pulled policy, pulled after the floor, carries
+ * different values for this lens's own weight facts (`weights_key`). A floor without a `weights_key` (written before
+ * A2, or when no policy was stored) holds until storeLensPolicy re-anchors it (A3): it never lifts at the first pull.
+ */
 export function floorHolds(lens, { policy = null, floor = null } = {}) {
   const f = floor?.[lens];
   if (!f || !finite(f.at_ms)) return false;
-  const base = WEIGHT_KNOB[lens];
-  const hasWeight = LENS_MODES.some((m) => finite(policy?.values?.[`${base}_${m}`]));
+  if (typeof f.weights_key !== "string") return true;
+  const now = weightsKeyOf(WEIGHT_KNOB[lens], policy?.values);
   const pulled = Date.parse(policy?.pulled_at ?? "");
-  const newer = hasWeight && typeof policy?.doctrine_sha === "string" && policy.doctrine_sha !== (f.doctrine_sha ?? null) && Number.isFinite(pulled) && pulled > f.at_ms;
+  const newer = now !== null && now !== f.weights_key && Number.isFinite(pulled) && pulled > f.at_ms;
   return !newer;
 }
 
@@ -165,6 +181,23 @@ export async function readLensState(env, { now = Date.now(), fresh = false } = {
 export async function storeLensPolicy(env, pack, { now = Date.now() } = {}) {
   const p = lensPolicyFromPack(pack);
   if (!p || !env?.SIGNAL_CACHE?.put) return null;
+  // A3: a floor without a weights_key (written before A2, or with no policy stored) is anchored to this policy's
+  // weights for its lens, so it keeps holding until the council moves them; it is never lifted by this pull.
+  try {
+    const floor = JSON.parse((await env.SIGNAL_CACHE.get?.(LENS_FLOOR_KEY)) || "null");
+    if (floor && typeof floor === "object") {
+      let changed = false;
+      for (const lens of LENSES) {
+        const f = floor[lens];
+        const key = weightsKeyOf(WEIGHT_KNOB[lens], p.values);
+        if (f && finite(f.at_ms) && typeof f.weights_key !== "string" && key !== null) {
+          floor[lens] = { ...f, weights_key: key, reanchored_at: new Date(now).toISOString() };
+          changed = true;
+        }
+      }
+      if (changed) await env.SIGNAL_CACHE.put(LENS_FLOOR_KEY, JSON.stringify(floor));
+    }
+  } catch { /* the floor stays as it was: it holds (fail safe) */ }
   const rec = { ...p, pulled_at: new Date(now).toISOString() };
   await env.SIGNAL_CACHE.put(LENS_POLICY_KEY, JSON.stringify(rec));
   memo = { at: 0, db: null, kv: null, value: null };
@@ -270,7 +303,7 @@ export async function lensFloorStep(env, { now = Date.now(), notify = null, log 
       out[lens] = { score, floored: k.floored };
       if (k.floored || !belowFloor(score, { floor: k.score_floor })) continue;
       const before = lensWeights(lens, { policy: state.policy, floor, enabled: true, baseline: "sufficient" });
-      floor[lens] = { at_ms: now, doctrine_sha: state.policy?.doctrine_sha ?? null, score: score.share, n: score.n, score_floor: k.score_floor };
+      floor[lens] = { at_ms: now, doctrine_sha: state.policy?.doctrine_sha ?? null, weights_key: weightsKeyOf(WEIGHT_KNOB[lens], state.policy?.values), score: score.share, n: score.n, score_floor: k.score_floor };
       changed = true;
       out[lens].floored = true;
       out[lens].dropped = true;

@@ -16,3 +16,15 @@ export const RETIRED_WEBHOOK_BODY = Object.freeze({ error: "gone", reason: "trad
 export function retiredWebhookResponse() {
   return new Response(JSON.stringify(RETIRED_WEBHOOK_BODY), { status: 410, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 }
+
+/**
+ * C2 (Aether review sweep, 2026-12-01): the indicator source in force. "webhook" (the legacy webhook-driven H1 chain)
+ * only while webhooks are ingested again (WEBHOOK_INGEST "on", S3's rollback): with the 410 in place no webhook payload
+ * can ever arrive, and a "webhook" chain would wait for them forever without an error. Any other value is "local".
+ * `refused` is true when INDICATOR_SOURCE asks for something this refuses (the caller logs it).
+ */
+export function indicatorSourceModeOf(env) {
+  const asked = String(env?.INDICATOR_SOURCE ?? "").trim().toLowerCase();
+  if (asked === "webhook" && webhookIngestMode(env) === "on") return { mode: "webhook", refused: false };
+  return { mode: "local", refused: asked !== "" && asked !== "local" };
+}

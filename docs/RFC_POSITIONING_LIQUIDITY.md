@@ -821,7 +821,10 @@ replays without lens B's gate and deferral, and `omegaParity` treats a v4-only t
 3. **Floor minimum.** A lens is floored only with at least 20 decisive readings in its window (`LENS_SCORE_MIN_N`), so a
    handful of early readings cannot floor it. §7.3 sets no minimum.
 4. **Floor lift.** "A newer doctrine version" is read as a weight for the lens under a `doctrine_sha` other than the one
-   in force at the rollback, pulled after it (shas have no order).
+   in force at the rollback, pulled after it (shas have no order). Since A2 (2026-12-01) it is read as a different value
+   of the lens's own weight facts (`weights_key`), pulled after the floor: Aether's `doctrine_sha` moves with every
+   executed amendment, so an unrelated amendment lifted the floor. A floor without a `weights_key` is anchored to the
+   next pull's weights (A3).
 5. **Batch size.** `broker_bars_1m` rows are written 7 a statement (13 columns, 91 parameters; D1 binds at most 100), not 20. The first version wrote 8 (104 parameters), so every backfill batch rolled back (B2, 2026-11-22).
 6. **The 45-bar rule.** An hour whose exclusions (rollover quarantine, the daily reopen, a session open) leave fewer
    than 60 eligible minutes needs 75 % of its eligible minutes, not 45 bars, else it could never be sufficient.

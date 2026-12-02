@@ -146,6 +146,7 @@ export function errorWords(code: string): string {
   switch (code) {
     case "feed_bridge_not_seen": return "The feed bridge has not synced yet. Start it on the VPS first, then retry.";
     case "kid_mismatch": return "The feed's key changed. Reload the page and retry.";
+    case "server_case_mismatch": return "The server differs from the one the feed's terminal uses only in letter case or spaces. Type it exactly as MT5 shows it.";
     case "fields_required": return "Fill in the login, password and server.";
     case "server_invalid":
     case "server must be 1-64 letters, digits, dot, dash, underscore or space": return "Type the server exactly as MT5 shows it (letters, digits, dot, dash, underscore or space).";

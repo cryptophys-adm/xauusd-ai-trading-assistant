@@ -4,6 +4,7 @@ import { get } from "../lib/api";
 import { usePoll } from "../lib/usePoll";
 import { ago } from "../lib/format";
 import { alertLabel, alertTone } from "../lib/healthAlerts";
+import { TEXT } from "../lib/tokens";
 
 /**
  * Priority Queue (same panel as the Cerebrum Console): the open health alerts of the XAUUSD system
@@ -34,11 +35,13 @@ export function PriorityQueueView({ data, loading = false, error = null }: { dat
             <div className="glass-inner flex items-start gap-2.5 px-3 py-2 text-slate-300"><span className="mt-1.5"><Dot tone="ok" /></span><span>No open items. The system is nominal.</span></div>
           ) : open.map((a, i) => {
             const label = alertLabel(a?.kind);
+            // TV6b: the label takes the row's own tone (a fault row's label is red, not amber).
+            const tone = alertTone(a?.kind, a?.severity);
             return (
-              <div key={a?.alert_key ?? i} className="glass-inner flex items-start gap-2.5 px-3 py-2 text-slate-200" data-kind={typeof a?.kind === "string" ? a.kind : ""} data-tone={alertTone(a?.kind, a?.severity)}>
-                <span className="mt-1.5"><Dot tone={alertTone(a?.kind, a?.severity)} pulse /></span>
+              <div key={a?.alert_key ?? i} className="glass-inner flex items-start gap-2.5 px-3 py-2 text-slate-200" data-kind={typeof a?.kind === "string" ? a.kind : ""} data-tone={tone}>
+                <span className="mt-1.5"><Dot tone={tone} pulse /></span>
                 <span className="min-w-0 flex-1">
-                  {label ? <span className="mb-0.5 block text-[10.5px] text-late">{label}</span> : null}
+                  {label ? <span className={`mb-0.5 block text-[10.5px] ${TEXT[tone]}`}>{label}</span> : null}
                   {a?.subject ?? "—"}
                   <span className="mt-0.5 block text-[10px] text-slate-500">since {ago(a?.opened_at)}{a?.reported ? ` · reported (${a.reported})` : ""}</span>
                 </span>

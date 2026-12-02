@@ -1,0 +1,403 @@
+{
+  "symbol": "OANDA:XAUUSD",
+  "timeframe": "M15",
+  "interval_seconds": 900,
+  "provider": "MT5 broker bars (feed bridge; executor broker as fallback), CoinMarketCap (CRYPTOCAP:USDT), FRED and US Treasury (US10Y)",
+  "basis": "MT5 broker closed bars (forming bar excluded)",
+  "sources": {
+    "mt5": 43,
+    "tradingview": 0
+  },
+  "fetched_at": "2026-12-01T18:45:00.000Z",
+  "latest_close_time": "2026-12-01T18:45:00.000Z",
+  "count": 43,
+  "candles": [
+    {
+      "time": 1796112000,
+      "open": 4049.5,
+      "high": 4052,
+      "low": 4048.5,
+      "close": 4050.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796112900,
+      "open": 4050.5,
+      "high": 4051.5,
+      "low": 4048,
+      "close": 4049.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796113800,
+      "open": 4049.5,
+      "high": 4052,
+      "low": 4048.5,
+      "close": 4050.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796114700,
+      "open": 4050.5,
+      "high": 4051.5,
+      "low": 4048,
+      "close": 4049.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796115600,
+      "open": 4049.5,
+      "high": 4052,
+      "low": 4048.5,
+      "close": 4050.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796116500,
+      "open": 4050.5,
+      "high": 4051.5,
+      "low": 4048,
+      "close": 4049.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796117400,
+      "open": 4049.5,
+      "high": 4052,
+      "low": 4048.5,
+      "close": 4050.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796118300,
+      "open": 4050.5,
+      "high": 4051.5,
+      "low": 4048,
+      "close": 4049.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796119200,
+      "open": 4049.5,
+      "high": 4052,
+      "low": 4048.5,
+      "close": 4050.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796120100,
+      "open": 4050.5,
+      "high": 4051.5,
+      "low": 4048,
+      "close": 4049.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796121000,
+      "open": 4049.5,
+      "high": 4052,
+      "low": 4048.5,
+      "close": 4050.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796121900,
+      "open": 4050.5,
+      "high": 4051.5,
+      "low": 4048,
+      "close": 4049.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796122800,
+      "open": 4049.5,
+      "high": 4052,
+      "low": 4048.5,
+      "close": 4050.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796123700,
+      "open": 4050.5,
+      "high": 4051.5,
+      "low": 4048,
+      "close": 4049.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796124600,
+      "open": 4049.5,
+      "high": 4052,
+      "low": 4048.5,
+      "close": 4050.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796125500,
+      "open": 4050.5,
+      "high": 4051.5,
+      "low": 4048,
+      "close": 4049.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796126400,
+      "open": 4049.5,
+      "high": 4052,
+      "low": 4048.5,
+      "close": 4050.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796127300,
+      "open": 4050.5,
+      "high": 4051.5,
+      "low": 4048,
+      "close": 4049.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796128200,
+      "open": 4049.5,
+      "high": 4052,
+      "low": 4048.5,
+      "close": 4050.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796129100,
+      "open": 4050.5,
+      "high": 4051.5,
+      "low": 4048,
+      "close": 4049.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796130000,
+      "open": 4049.5,
+      "high": 4052,
+      "low": 4048.5,
+      "close": 4050.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796130900,
+      "open": 4050.5,
+      "high": 4051.5,
+      "low": 4048,
+      "close": 4049.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796131800,
+      "open": 4049.5,
+      "high": 4052,
+      "low": 4048.5,
+      "close": 4050.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796132700,
+      "open": 4050.5,
+      "high": 4051.5,
+      "low": 4048,
+      "close": 4049.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796133600,
+      "open": 4049.5,
+      "high": 4052,
+      "low": 4048.5,
+      "close": 4050.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796134500,
+      "open": 4050.5,
+      "high": 4051.5,
+      "low": 4048,
+      "close": 4049.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796135400,
+      "open": 4049.5,
+      "high": 4052,
+      "low": 4048.5,
+      "close": 4050.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796136300,
+      "open": 4050.5,
+      "high": 4051.5,
+      "low": 4048,
+      "close": 4049.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796137200,
+      "open": 4049.5,
+      "high": 4052,
+      "low": 4048.5,
+      "close": 4050.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796138100,
+      "open": 4050.5,
+      "high": 4051.5,
+      "low": 4048,
+      "close": 4049.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796139000,
+      "open": 4049.5,
+      "high": 4052,
+      "low": 4048.5,
+      "close": 4050.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796139900,
+      "open": 4050.5,
+      "high": 4051.5,
+      "low": 4048,
+      "close": 4049.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796140800,
+      "open": 4049.5,
+      "high": 4052,
+      "low": 4048.5,
+      "close": 4050.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796141700,
+      "open": 4050.5,
+      "high": 4051.5,
+      "low": 4048,
+      "close": 4049.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796142600,
+      "open": 4049.5,
+      "high": 4052,
+      "low": 4048.5,
+      "close": 4050.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796143500,
+      "open": 4050.5,
+      "high": 4051.5,
+      "low": 4048,
+      "close": 4049.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796144400,
+      "open": 4049.5,
+      "high": 4052.3,
+      "low": 4048.8,
+      "close": 4050.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796145300,
+      "open": 4050.5,
+      "high": 4051.2,
+      "low": 4047.7,
+      "close": 4049.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796146200,
+      "open": 4049.5,
+      "high": 4052,
+      "low": 4048.5,
+      "close": 4050.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796147100,
+      "open": 4050.5,
+      "high": 4051.5,
+      "low": 4048,
+      "close": 4049.5,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796148000,
+      "open": 4049,
+      "high": 4049.2,
+      "low": 4045.5,
+      "close": 4048.8,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796148900,
+      "open": 4049,
+      "high": 4053,
+      "low": 4049,
+      "close": 4052.8,
+      "volume": 100,
+      "src": "mt5"
+    },
+    {
+      "time": 1796149800,
+      "open": 4052.8,
+      "high": 4054,
+      "low": 4050.5,
+      "close": 4053.6,
+      "volume": 100,
+      "src": "mt5"
+    }
+  ]
+}
