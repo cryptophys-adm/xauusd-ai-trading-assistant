@@ -8,10 +8,8 @@ on:
       - "workers/xauusd-nexus-dashboard/**"
       - ".github/workflows/validate-nexus-dashboard.yml"
       - ".github/workflows/deploy-nexus-dashboard.yml"
-      - "test/fixtures/nexus-intel/**"
-      - "test/fixtures/nexus-ez1/**"
-      - "test/fixtures/nexus-smc/**"
-      - "test/fixtures/nexus-amd-tf/**"
+      # Every Nexus fixture folder (test/fixtures/nexus-*): a fixture-only change still validates the dashboard.
+      - "test/fixtures/nexus-*/**"
 
 permissions:
   contents: read

@@ -27,7 +27,8 @@ test("IP1 the workflow step runs the check right after the UI build; the script 
   assert.equal(steps[at + 1], "Render check of the Nexus pages", "the next step");
   const step = wf.slice(wf.indexOf("- name: Render check of the Nexus pages"), wf.indexOf("- name: Validate Worker bundle with assets"));
   assert.match(step, /working-directory: workers\/xauusd-nexus-dashboard\/ui\n\s+run: npm run render-check\n/);
-  assert.match(wf, /- "test\/fixtures\/nexus-intel\/\*\*"/, "a fixture change runs the check too");
+  // Every Nexus fixture folder, this page's included (CI-only PR 2026-12-02: one glob for test/fixtures/nexus-*).
+  assert.match(wf, /- "test\/fixtures\/nexus-\*\/\*\*"/, "a fixture change runs the check too");
   const pkg = JSON.parse(ui("package.json"));
   assert.equal(pkg.scripts["render-check"], "node scripts/render-check.mjs");
   assert.ok(pkg.devDependencies.esbuild && pkg.dependencies["react-dom"], "no new dependency: the UI's own esbuild and react-dom");

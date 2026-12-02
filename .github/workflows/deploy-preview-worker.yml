@@ -9,10 +9,16 @@ on:
 
 permissions:
   contents: read
+  # The preview slot's lock reads whether the run holding it is still going (GET /repos/{repo}/actions/runs/{id}).
+  actions: read
 
+# One group per pull request: a new push supersedes only that PR's own older run, and no PR's run ever evicts another
+# PR's pending run (the shared group kept one pending run, so a third PR's push cancelled the second's: 2026-12-02,
+# #802 lost four runs that way). The preview's one exclusive resource, the queue's single consumer, is taken inside the
+# preview-e2e job below (the preview slot), so runs of different PRs still never overlap on it.
 concurrency:
-  group: evidence-fusion-preview
-  cancel-in-progress: false
+  group: evidence-fusion-preview-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   changes:
@@ -65,58 +71,102 @@ jobs:
         env:
           CLOUDFLARE_D1_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
 
-      - name: Deploy isolated preview Worker
+      - name: Take the preview slot and deploy the isolated preview Worker
         shell: bash
         run: |
           set -euo pipefail
-          # Runs are serialized (concurrency group), but a run that failed midway leaves its queue
-          # messages behind (War Room, analysis and retries), and the next run's consumer drains them
-          # first: on PR #114 the next run's analysis waited past its 90 s window behind them. The
-          # Worker of every earlier run is deleted, so its messages can only delay this run.
-          # A queue has one consumer. An earlier run whose cleanup did not finish (cancelled, or the
-          # cleanup step failed) leaves its preview Worker attached, and this run's deploy then fails
-          # with "already has a consumer" [code: 11004] (2026-11-11, PR #257: xauusd-ai-preview-43040669884).
-          # Detach and delete every earlier preview Worker the queue still names. Only names of this
-          # workflow's own Workers (xauusd-ai-preview-<run id>) are touched, never another consumer.
-          QUEUE_INFO="$(npx wrangler queues info xauusd-webhook-events-preview --config wrangler.preview.jsonc 2>&1 || true)"
-          for STALE in $(printf '%s\n' "$QUEUE_INFO" | grep -Eo 'xauusd-ai-preview-[0-9]+' | sort -u); do
-            if [ "$STALE" = "xauusd-ai-preview-${GITHUB_RUN_ID}" ]; then continue; fi
-            echo "Detaching the stale preview consumer $STALE left by an earlier run."
-            npx wrangler queues consumer worker remove xauusd-webhook-events-preview "$STALE" --config wrangler.preview.jsonc || echo "Could not detach $STALE; the deploy below reports it."
-            npx wrangler delete --name "$STALE" --config wrangler.preview.jsonc --force || echo "Could not delete $STALE; inspect Cloudflare account state."
-          done
-          npx wrangler queues purge xauusd-webhook-events-preview --force --config wrangler.preview.jsonc || echo "Preview queue purge unavailable; continuing."
+          # The preview slot. Every run deploys its own Worker (xauusd-ai-preview-<run id>), but all of them consume
+          # the one queue xauusd-webhook-events-preview, and a queue has a single consumer: attaching it is the lock.
+          # A deploy while another run's Worker holds it fails with "already has a consumer" [code: 11004]
+          # (2026-11-11, PR #257). So, until this run's Worker is attached:
+          #   - each Worker the queue names is checked against its run: still queued or in progress -> wait;
+          #     completed, or no longer known to GitHub (404) -> stale (a cancelled run or a failed cleanup):
+          #     detach and delete it. An API error is never "stale": wait and look again.
+          #   - with no live holder, deploy; an 11004 means another run attached first: wait and look again.
+          # Only then is the queue purged (an earlier run's leftover War Room and analysis messages delayed the next
+          # run past its 90 s window, PR #114): never before, so a run that loses the race cannot purge the winner's.
+          # Only names of this workflow's own Workers (xauusd-ai-preview-<run id>) are ever touched.
+          QUEUE="xauusd-webhook-events-preview"
           PREVIEW_WORKER_NAME="xauusd-ai-preview-${GITHUB_RUN_ID}"
           echo "PREVIEW_WORKER_NAME=$PREVIEW_WORKER_NAME" >> "$GITHUB_ENV"
-          # A brand-new Worker can briefly read back as "does not exist" (code 10007) right after
-          # its first upload; retry that eventual-consistency error. A Cloudflare API outage
-          # (5xx, "no healthy upstream": PR #115, before any deploy or test ran) or transient
-          # queue-consumer update error (10013) is retried too,
-          # with a longer backoff (30, 60, 90 s). Every other error fails at once.
-          for attempt in 1 2 3 4; do
-            set +e
-            DEPLOY_OUTPUT="$(npx wrangler deploy --name "$PREVIEW_WORKER_NAME" --config wrangler.preview.jsonc 2>&1)"
-            DEPLOY_STATUS=$?
-            set -e
-            printf '%s\n' "$DEPLOY_OUTPUT"
-            if [ "$DEPLOY_STATUS" -eq 0 ] || [ "$attempt" -eq 4 ]; then break; fi
-            if printf '%s' "$DEPLOY_OUTPUT" | grep -q 'code: 10007'; then
-              echo "Preview deploy hit Cloudflare code 10007 (attempt $attempt); retrying in 10s." >&2
-              sleep 10
-            elif printf '%s' "$DEPLOY_OUTPUT" | grep -q 'code: 10013'; then
-              echo "Cloudflare queue API returned code 10013 (attempt $attempt); retrying in $((attempt * 30))s." >&2
-              sleep $((attempt * 30))
-            elif printf '%s' "$DEPLOY_OUTPUT" | grep -Eq -- '-> 5[0-9]{2} |no healthy upstream'; then
-              echo "Cloudflare API unavailable (attempt $attempt); retrying in $((attempt * 30))s." >&2
-              sleep $((attempt * 30))
-            else
-              break
+          SLOT_DEADLINE=$(( $(date +%s) + 45 * 60 ))
+          # The state of a holder's run: active | completed | gone | unknown (an API error: never stale).
+          run_state() {
+            local out
+            if out="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/$1" --jq .status 2>&1)"; then
+              if [ "$out" = "completed" ]; then echo completed; else echo "active:$out"; fi
+            elif printf '%s' "$out" | grep -q 'HTTP 404'; then echo gone
+            else echo unknown; fi
+          }
+          slot_wait() {
+            if [ "$(date +%s)" -ge "$SLOT_DEADLINE" ]; then
+              echo "The preview slot stayed busy for 45 minutes ($1); see the holder lines above." >&2
+              exit 1
             fi
+            echo "Preview slot busy ($1); waiting 30 s."
+            sleep 30
+          }
+          while true; do
+            if ! QUEUE_INFO="$(npx wrangler queues info "$QUEUE" --config wrangler.preview.jsonc 2>&1)"; then
+              printf '%s\n' "$QUEUE_INFO" | tail -n 3
+              slot_wait "the queue could not be read"
+              continue
+            fi
+            BUSY=""
+            for HOLDER in $(printf '%s\n' "$QUEUE_INFO" | grep -Eo 'xauusd-ai-preview-[0-9]+' | sort -u); do
+              if [ "$HOLDER" = "$PREVIEW_WORKER_NAME" ]; then continue; fi
+              HOLDER_RUN="${HOLDER#xauusd-ai-preview-}"
+              STATE="$(run_state "$HOLDER_RUN")"
+              echo "Preview slot holder $HOLDER: run $HOLDER_RUN is $STATE."
+              case "$STATE" in
+                completed|gone)
+                  echo "Detaching the stale preview consumer $HOLDER (run $HOLDER_RUN $STATE)."
+                  npx wrangler queues consumer worker remove "$QUEUE" "$HOLDER" --config wrangler.preview.jsonc || echo "Could not detach $HOLDER; the deploy below reports it."
+                  npx wrangler delete --name "$HOLDER" --config wrangler.preview.jsonc --force || echo "Could not delete $HOLDER; inspect Cloudflare account state."
+                  ;;
+                *) BUSY="$HOLDER (run $HOLDER_RUN $STATE)" ;;
+              esac
+            done
+            if [ -n "$BUSY" ]; then slot_wait "held by $BUSY"; continue; fi
+            # A brand-new Worker can briefly read back as "does not exist" (code 10007) right after
+            # its first upload; retry that eventual-consistency error. A Cloudflare API outage
+            # (5xx, "no healthy upstream": PR #115, before any deploy or test ran) or transient
+            # queue-consumer update error (10013) is retried too,
+            # with a longer backoff (30, 60, 90 s). Every other error fails at once, except 11004 (the slot was taken).
+            for attempt in 1 2 3 4; do
+              set +e
+              DEPLOY_OUTPUT="$(npx wrangler deploy --name "$PREVIEW_WORKER_NAME" --config wrangler.preview.jsonc 2>&1)"
+              DEPLOY_STATUS=$?
+              set -e
+              printf '%s\n' "$DEPLOY_OUTPUT"
+              if [ "$DEPLOY_STATUS" -eq 0 ] || [ "$attempt" -eq 4 ]; then break; fi
+              if printf '%s' "$DEPLOY_OUTPUT" | grep -Eq 'code: 11004|already has a consumer'; then
+                break
+              elif printf '%s' "$DEPLOY_OUTPUT" | grep -q 'code: 10007'; then
+                echo "Preview deploy hit Cloudflare code 10007 (attempt $attempt); retrying in 10s." >&2
+                sleep 10
+              elif printf '%s' "$DEPLOY_OUTPUT" | grep -q 'code: 10013'; then
+                echo "Cloudflare queue API returned code 10013 (attempt $attempt); retrying in $((attempt * 30))s." >&2
+                sleep $((attempt * 30))
+              elif printf '%s' "$DEPLOY_OUTPUT" | grep -Eq -- '-> 5[0-9]{2} |no healthy upstream'; then
+                echo "Cloudflare API unavailable (attempt $attempt); retrying in $((attempt * 30))s." >&2
+                sleep $((attempt * 30))
+              else
+                break
+              fi
+            done
+            if [ "$DEPLOY_STATUS" -ne 0 ] && printf '%s' "$DEPLOY_OUTPUT" | grep -Eq 'code: 11004|already has a consumer'; then
+              slot_wait "another run attached its consumer first"
+              continue
+            fi
+            if [ "$DEPLOY_STATUS" -ne 0 ]; then
+              echo "Preview Worker deployment failed with exit code $DEPLOY_STATUS." >&2
+              exit "$DEPLOY_STATUS"
+            fi
+            break
           done
-          if [ "$DEPLOY_STATUS" -ne 0 ]; then
-            echo "Preview Worker deployment failed with exit code $DEPLOY_STATUS." >&2
-            exit "$DEPLOY_STATUS"
-          fi
+          # This run's Worker holds the slot now: clear earlier runs' leftover messages.
+          npx wrangler queues purge "$QUEUE" --force --config wrangler.preview.jsonc || echo "Preview queue purge unavailable; continuing."
           PREVIEW_URL="$(printf '%s\n' "$DEPLOY_OUTPUT" | grep -Eo 'https://[^[:space:]]+workers\.dev' | head -n 1 || true)"
           if [ -z "$PREVIEW_URL" ]; then
             echo "Could not resolve the preview workers.dev URL from Wrangler output." >&2
@@ -125,6 +175,7 @@ jobs:
           echo "PREVIEW_BASE_URL=$PREVIEW_URL" >> "$GITHUB_ENV"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
 
       - name: Configure ephemeral preview-only webhook secret
         shell: bash
@@ -708,6 +759,7 @@ jobs:
         if: always() && env.PREVIEW_WORKER_NAME != ''
         shell: bash
         run: |
+          # Only this run's own consumer and Worker: never another run's (that run may hold the preview slot now).
           npx wrangler queues consumer worker remove xauusd-webhook-events-preview "$PREVIEW_WORKER_NAME" --config wrangler.preview.jsonc || echo "No preview Queue consumer to detach."
           npx wrangler delete --name "$PREVIEW_WORKER_NAME" --config wrangler.preview.jsonc --force || echo "Preview Worker was not created or could not be deleted; inspect Cloudflare account state."
         env:
