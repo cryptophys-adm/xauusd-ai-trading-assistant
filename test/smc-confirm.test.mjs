@@ -82,3 +82,12 @@ test("SMC-CF-PARTIAL a partial 5m bar in the window is no evidence: unread, neve
   assert.equal(smcConfirm5m(before, { closeMs: T, side: "BUY", now }).status, "confirmed", "a partial bar before the close is not in the window");
   assert.equal(smcConfirm5m(thin, { closeMs: T, side: "SELL", now: closeOf(bars, 120) + 1000 }).status, "waiting", "the partial bar not yet closed at now: not read");
 });
+
+test("SMC-CF-GAP a gap in the window is unread, never missing; full coverage without a break stays missing (Codex on #794)", () => {
+  const flat = series(120, [100.1, 100.2, 100.1, 100.15]);
+  const T = closeOf(flat, 119), now = closeOf(flat, 123) + 1000;
+  assert.equal(smcConfirm5m(flat, { closeMs: T, side: "SELL", now }).status, "missing");
+  const gap = flat.filter((_, i) => i !== 120 && i !== 121);
+  const r = smcConfirm5m(gap, { closeMs: T, side: "SELL", now });
+  assert.deepEqual([r.status, r.bars_after], ["unread", 1]);
+});

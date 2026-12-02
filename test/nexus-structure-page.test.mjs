@@ -186,7 +186,7 @@ test("SP-9 the analysis profile (owner 2026-12-02): a quiet mono chip with an �
   }
 });
 
-test("SP-10 order block volume (owner 2026-12-02): the split label, the distribution column's data, the table, the ⓘ; null in words, never 0%", { skip: NO_UI_DEPS }, async () => {
+test("SP-12 order block volume (owner 2026-12-02): the split label, the distribution column's data, the table, the ⓘ; null in words, never 0%", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
   // K/M formatting and percentages.
   assert.deepEqual([640, 4328, 11784, 12_400, 128_400, 1_254_000, 999_999].map(u.volText), ["640", "4.33K", "11.8K", "12.4K", "128K", "1.25M", "1.00M"]);
@@ -266,4 +266,20 @@ test("SP-11 the distribution's partial mark (the orchestrator's ruling 2026-12-0
   const { zones } = u.buildSmcOverlays(ch, ["ob"], ch.ohlcv);
   assert.ok(zones.length > 0 && zones.every((z) => z.vol.partial === true));
   assert.match(src("lib/zones-primitive.ts"), /if \(v0\.partial\) ctx\.fillText\("partial", x0 \+ 5, 21\);/);
+});
+
+test("SP-10 SMC_CONFIRM_MODE's chip: 5m confirm (mode) · status and side; no entry; none while off or on an older view", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  assert.equal(u.confirmChip({ confirm: { mode: "off", status: null } }), null);
+  assert.equal(u.confirmChip({}), null, "a view before SMC_CONFIRM_MODE");
+  assert.equal(u.confirmChip(RECORD), null, "the fixtures run with the mode off");
+  assert.deepEqual(u.confirmChip({ confirm: { mode: "record", side: "BUY", status: "confirmed" } }), { text: "5m confirm (record) · confirmed BUY", tone: "ok" });
+  assert.deepEqual(u.confirmChip({ confirm: { mode: "on", side: "SELL", status: "waiting" } }), { text: "5m confirm (on) · waiting SELL", tone: "shadow" });
+  assert.deepEqual(u.confirmChip({ confirm: { mode: "on", side: null, status: "unread" } }), { text: "5m confirm (on) · unread", tone: "late" });
+  assert.deepEqual(u.confirmChip({ confirm: { mode: "on", side: null, status: null } }), { text: "5m confirm (on) · no entry", tone: "plain" });
+  for (const base of [RECORD, OFF]) {
+    const html = u.render(u.StructureView, { ...base, confirm: { mode: "record", side: "BUY", status: "confirmed", kind: "BOS", at_ms: 1 } });
+    assert.match(html, /5m confirm \(record\) · confirmed BUY/, "shown with the structure on and off");
+    clean(html);
+  }
 });
