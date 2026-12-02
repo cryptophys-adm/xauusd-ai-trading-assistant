@@ -697,6 +697,33 @@ export function validateMt5Calendar(payload, { executor = null, connection = nul
   return { ok: true, events };
 }
 
+/**
+ * The MQL5 calendar's ingest status (the calendar fallback, owner 2026-12-02): one row, the last payload, the last
+ * payload taken and the last refusal code. mt5_calendar's received_ms moves only when a value changes, so it cannot
+ * tell a quiet calendar from one that stopped arriving (2026-12-01 15:03Z, found by the orchestrator's read). Codes only.
+ */
+const CALENDAR_STATUS_SCHEMA = "CREATE TABLE IF NOT EXISTS mt5_calendar_status (id INTEGER PRIMARY KEY CHECK (id = 1), last_payload_ms INTEGER, last_ok_ms INTEGER, last_error TEXT, last_events INTEGER, written_ms INTEGER)";
+async function recordCalendarStatus(db, now, { ok, error = null, events = null, writtenMs = null }) {
+  try {
+    await db.prepare(CALENDAR_STATUS_SCHEMA).run();
+    await db.prepare(`INSERT INTO mt5_calendar_status (id, last_payload_ms, last_ok_ms, last_error, last_events, written_ms) VALUES (1, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET last_payload_ms = excluded.last_payload_ms, last_ok_ms = COALESCE(excluded.last_ok_ms, last_ok_ms), last_error = excluded.last_error, last_events = COALESCE(excluded.last_events, last_events), written_ms = COALESCE(excluded.written_ms, written_ms)`)
+      .bind(now, ok ? now : null, ok ? null : String(error || "refused").replace(/[^a-z_]/g, "").slice(0, 32), ok ? events : null, ok && finite(Number(writtenMs)) ? Number(writtenMs) : null).run();
+  } catch { /* the status is a record; the ingest is not held by it */ }
+}
+/** The MQL5 calendar's ingest status, or null (never ran here). Never throws. */
+export async function readMt5CalendarStatus(env) {
+  try {
+    const row = await env?.DB?.prepare("SELECT last_payload_ms, last_ok_ms, last_error, last_events, written_ms FROM mt5_calendar_status WHERE id = 1").first();
+    if (row) return { last_payload_ms: row.last_payload_ms ?? null, last_ok_ms: row.last_ok_ms ?? null, last_error: row.last_error ?? null, last_events: row.last_events ?? null, written_ms: row.written_ms ?? null };
+  } catch { /* the table may not exist yet */ }
+  // Before the status row: the newest value change stored, the best the old rows tell.
+  try {
+    const r = await env?.DB?.prepare("SELECT MAX(received_ms) AS t FROM mt5_calendar").first();
+    return finite(Number(r?.t)) && Number(r.t) > 0 ? { last_payload_ms: null, last_ok_ms: Number(r.t), last_error: null, last_events: null, written_ms: null, from_rows: true } : null;
+  } catch { return null; }
+}
+
 /** Bridge sync step: stores the MQL5 calendar. Never throws; off with the corpus. */
 // CG1 (2026-11-27): an unchanged event is not rewritten (the EA sends its 9-day window every 5 minutes: ~50 rows a time).
 export async function ingestMt5Calendar(env, payload, { executor = null, now = Date.now() } = {}) {
@@ -705,7 +732,7 @@ export async function ingestMt5Calendar(env, payload, { executor = null, now = D
     const db = env.DB;
     const connection = await db.prepare("SELECT version, status, server FROM omega_connection WHERE id = 1").first().catch(() => null);
     const v = validateMt5Calendar(payload, { executor, connection, now });
-    if (!v.ok) return { mode: "shadow", error: v.error };
+    if (!v.ok) { await recordCalendarStatus(db, now, { ok: false, error: v.error }); return { mode: "shadow", error: v.error }; }
     await db.prepare(CALENDAR_SCHEMA).run();
     for (const e of v.events) {
       await db.prepare(`INSERT INTO mt5_calendar (value_id, title, time, currency, importance, actual, forecast, previous, unit, received_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -714,8 +741,10 @@ export async function ingestMt5Calendar(env, payload, { executor = null, now = D
         .bind(e.value_id, e.title, e.time, e.currency, e.importance, e.actual, e.forecast, e.previous, e.unit, now).run();
     }
     await db.prepare("DELETE FROM mt5_calendar WHERE time < ?").bind(new Date(now - CALENDAR_KEEP_MS).toISOString()).run();
+    await recordCalendarStatus(db, now, { ok: true, events: v.events.length, writtenMs: payload.written_ms });
     return { mode: "shadow", events: v.events.length };
   } catch (error) {
+    await recordCalendarStatus(env.DB, now, { ok: false, error: "store_failed" });
     return { mode: "shadow", error: String(error?.message ?? error).slice(0, 120) };
   }
 }

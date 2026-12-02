@@ -528,20 +528,62 @@ test("FB3: feed_bridge_disconnected carries the feed's last ingest refusal (code
   for (const a of [mism, never, tried]) assert.doesNotMatch(a.subject + JSON.stringify(a.detail), /feed-server|authorization failed/, "no server name and no terminal error text");
 });
 
-test("MF-3: calendar_stale says when the gate reads the broker's MQL5 calendar meanwhile (gate_source)", async () => {
+test("MF-4: calendar_stale says when the gate reads the broker's MQL5 calendar meanwhile, and gate_source none when MQL5 is stale", async () => {
   const { calendarIssues } = await import("../src/health-alerts.mjs");
   const { CALENDAR_KEY } = await import("../src/econ-calendar.mjs");
   const now = Date.parse("2026-12-07T09:00:00Z");
   const cache = { [CALENDAR_KEY]: JSON.stringify({ fetched_at: "2026-12-05T20:00:00.000Z", events: [{ title: "x", currency: "USD", impact: "High", time: "2026-11-27T13:30:00.000Z" }] }) };
-  const plain = env({ SIGNAL_CACHE: kv(cache) });
-  const [before] = await calendarIssues(plain, now);
-  assert.equal(before.detail.gate_source, "forexfactory_stale");
-  assert.match(before.subject, /The event-risk gate, the Calendar Agent, the macro room and the official release checks read last week's events\.$/);
-  const e = env({ SIGNAL_CACHE: kv(cache) });
-  e.DB.raw.exec("CREATE TABLE IF NOT EXISTS mt5_calendar (value_id TEXT PRIMARY KEY, title TEXT NOT NULL, time TEXT NOT NULL, currency TEXT NOT NULL, importance INTEGER, actual REAL, forecast REAL, previous REAL, unit TEXT, received_ms INTEGER NOT NULL)");
-  e.DB.raw.prepare("INSERT INTO mt5_calendar VALUES ('1', 'CPI m/m', '2026-12-08T13:30:00.000Z', 'USD', 3, NULL, 0.3, 0.2, '1', 0)").run();
-  const [fb] = await calendarIssues(e, now);
+  const withMt5 = (lastOkMs) => {
+    const e = env({ SIGNAL_CACHE: kv(cache) });
+    e.DB.raw.exec("CREATE TABLE IF NOT EXISTS mt5_calendar (value_id TEXT PRIMARY KEY, title TEXT NOT NULL, time TEXT NOT NULL, currency TEXT NOT NULL, importance INTEGER, actual REAL, forecast REAL, previous REAL, unit TEXT, received_ms INTEGER NOT NULL)");
+    e.DB.raw.prepare("INSERT INTO mt5_calendar VALUES ('1', 'CPI m/m', '2026-12-08T13:30:00.000Z', 'USD', 3, NULL, 0.3, 0.2, '1', ?)").run(lastOkMs);
+    e.DB.raw.exec("CREATE TABLE IF NOT EXISTS mt5_calendar_status (id INTEGER PRIMARY KEY, last_payload_ms INTEGER, last_ok_ms INTEGER, last_error TEXT, last_events INTEGER, written_ms INTEGER)");
+    e.DB.raw.prepare("INSERT INTO mt5_calendar_status VALUES (1, ?, ?, NULL, 40, ?)").run(lastOkMs, lastOkMs, lastOkMs);
+    return e;
+  };
+  const [none] = await calendarIssues(env({ SIGNAL_CACHE: kv(cache) }), now);
+  assert.equal(none.detail.gate_source, "none");
+  assert.match(none.subject, /The event-risk gate, the Calendar Agent, the macro room and the official release checks read last week's events\.$/);
+  const [stale] = await calendarIssues(withMt5(now - 36 * 3_600_000), now);
+  assert.equal(stale.detail.gate_source, "none", "36 hours old: not a silent MQL5 cover");
+  const [fb] = await calendarIssues(withMt5(now - 5 * 60_000), now);
   assert.equal(fb.kind, "calendar_stale");
   assert.equal(fb.detail.gate_source, "mt5");
   assert.match(fb.subject, /The event-risk gate and the council read the broker's MQL5 calendar meanwhile \(importance 3 as High\)/);
+});
+
+test("MF-5: mt5_calendar_stale (late) when the MQL5 calendar is not taken for over an hour of trading time: refused (code) or not arriving", async () => {
+  const { mt5CalendarIssue, alertSeverity, MT5_CALENDAR_STALE_MS } = await import("../src/health-alerts.mjs");
+  assert.equal(MT5_CALENDAR_STALE_MS, 3_600_000);
+  const now = Date.parse("2026-12-02T03:00:00Z"); // Wednesday, gold trades
+  const H = 3_600_000;
+  const at = (row) => {
+    const e = env({ SIGNAL_CACHE: kv({}) });
+    if (row) {
+      e.DB.raw.exec("CREATE TABLE IF NOT EXISTS mt5_calendar_status (id INTEGER PRIMARY KEY, last_payload_ms INTEGER, last_ok_ms INTEGER, last_error TEXT, last_events INTEGER, written_ms INTEGER)");
+      e.DB.raw.prepare("INSERT INTO mt5_calendar_status VALUES (1, ?, ?, ?, ?, NULL)").run(row.payload ?? null, row.ok ?? null, row.error ?? null, row.events ?? null);
+    }
+    return mt5CalendarIssue(e, now);
+  };
+  assert.equal(await at(null), null, "never arrived here: quiet");
+  assert.equal(await at({ ok: now - 50 * 60_000, payload: now - 50 * 60_000, events: 40 }), null, "50 minutes: quiet");
+  const gone = await at({ ok: now - 36 * H, payload: now - 36 * H, events: 40 });
+  assert.equal(gone.kind, "mt5_calendar_stale");
+  assert.equal(alertSeverity(gone.kind), "late");
+  assert.match(gone.subject, /last taken 2026-11-30 15:00 UTC; nothing has arrived from the bridge since/);
+  const refused = await at({ ok: now - 3 * H, payload: now - 60_000, error: "broker_mismatch" });
+  assert.match(refused.subject, /the bridge still sends it and it is refused \(broker_mismatch\)/);
+  assert.equal(refused.detail.refusal, "broker_mismatch");
+  const never = await at({ ok: null, payload: now - 2 * H, error: "no_active_user" });
+  assert.match(never.subject, /last taken never; the bridge still sends it and it is refused \(no_active_user\)/);
+  // Before the status row: mt5_calendar's newest change (the 2026-12-01 15:03Z stop) is read instead.
+  const e = env({ SIGNAL_CACHE: kv({}) });
+  e.DB.raw.exec("CREATE TABLE IF NOT EXISTS mt5_calendar (value_id TEXT PRIMARY KEY, title TEXT NOT NULL, time TEXT NOT NULL, currency TEXT NOT NULL, importance INTEGER, actual REAL, forecast REAL, previous REAL, unit TEXT, received_ms INTEGER NOT NULL)");
+  e.DB.raw.prepare("INSERT INTO mt5_calendar VALUES ('1', 'CPI m/m', '2026-12-03T15:00:00.000Z', 'USD', 3, NULL, NULL, NULL, '1', ?)").run(Date.parse("2026-12-01T15:03:00Z"));
+  const rowsOnly = await mt5CalendarIssue(e, now);
+  assert.equal(rowsOnly.detail.from_rows, true);
+  assert.equal(rowsOnly.detail.last_ok, "2026-12-01T15:03:00.000Z");
+  // A Saturday: quiet.
+  assert.equal(await mt5CalendarIssue(e, Date.parse("2026-12-05T12:00:00Z")), null);
+  for (const a of [gone, refused, never]) assert.doesNotMatch(a.subject + JSON.stringify(a.detail), /server|login|account/i);
 });

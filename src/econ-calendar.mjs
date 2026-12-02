@@ -6,7 +6,7 @@
 
 import { calendarOutlook, projectEvent, matchRelease, ruleOf } from "./calendar-agent.mjs";
 import { calendarIntel, calendarSource, titlesAgree, periodOf } from "./econ-releases.mjs";
-import { readMt5Calendar } from "./corpus-oracle.mjs";
+import { readMt5Calendar, readMt5CalendarStatus } from "./corpus-oracle.mjs";
 import { knownGap } from "./official-releases.mjs";
 
 export const CALENDAR_URL = "https://nfs.faireconomy.media/ff_calendar_thisweek.json";
@@ -125,7 +125,7 @@ export async function cachedCalendar(env) {
  * copy holds no event of the current week (calendarCoversWeek false: the weekly rollover failed, or no copy), the gate
  * reads the broker terminal's MQL5 calendar (D1 mt5_calendar, the bridge's sync; the EA sends USD events of moderate and
  * high importance, 7 days back and 2 ahead, times in UTC). MQL5 importance 3 is High, 2 Medium. ForexFactory stays primary
- * otherwise. The CG1 title rules (titlesAgree and periodOf, the calendar guard's 10 matched / 0 wrong) give an MQL5 event
+ * otherwise, and only while the MQL5 calendar is fresh (MT5_CALENDAR_FRESH_MS). The CG1 title rules (titlesAgree and periodOf, the calendar guard's 10 matched / 0 wrong) give an MQL5 event
  * the ForexFactory title of the same series when the held copy has one, so the Calendar Agent's rules read it alike; no
  * value is carried over (the MQL5 scale differs: Housing Starts 1.309 for 1309000), so forecast and previous stay null.
  * `CALENDAR_MT5_FALLBACK` "off" turns it off (unset: on).
@@ -147,21 +147,39 @@ export function mt5GateEvents(rows, held = []) {
 const mt5FallbackOn = (env) => String(env?.CALENDAR_MT5_FALLBACK ?? "on").trim().toLowerCase() !== "off";
 
 /**
- * The calendar the gate reads: { source, events, fetched_at }. "forexfactory" while the copy covers the week; "mt5" when it
- * does not and the MQL5 calendar has events around now (two days back to three ahead); otherwise "forexfactory_stale" (the
- * old copy, as before) or "none". Never throws.
+ * Freshness guard (the orchestrator 2026-12-02, after mt5_calendar stopped at 2026-12-01 15:03Z): the MQL5 calendar is used
+ * only while its last payload taken (mt5_calendar_status.last_ok_ms) is at most MT5_CALENDAR_FRESH_MS old. The EA sends
+ * 7 days back to 2 ahead of its writing, so a fresh payload covers the gate's window (two days either side) up to two days
+ * after its arrival; events past that are left out. Never a silent "MQL5 covers it" on old data.
  */
-export async function gateCalendar(env, { now = Date.now(), readMt5 = readMt5Calendar } = {}) {
+export const MT5_CALENDAR_FRESH_MS = 30 * 60_000;
+const MT5_AHEAD_MS = 2 * DAY_MS;
+
+/**
+ * The calendar the gate reads: { source, events, fetched_at, mt5 }. "forexfactory" while the copy covers the week; "mt5" when
+ * it does not and the MQL5 calendar is fresh with events around now (two days back to two ahead of its last payload);
+ * otherwise "none" (the old copy's events, as before, or nothing). `mt5` says why MQL5 was not used: "off", "stale",
+ * "empty" or "unread". Never throws.
+ */
+export async function gateCalendar(env, { now = Date.now(), readMt5 = readMt5Calendar, readStatus = readMt5CalendarStatus } = {}) {
   const cal = await cachedCalendar(env);
   const fetched_at = cal?.fetched_at ?? null;
-  if (calendarCoversWeek(cal, now)) return { source: "forexfactory", events: cal.events || [], fetched_at };
+  if (calendarCoversWeek(cal, now)) return { source: "forexfactory", events: cal.events || [], fetched_at, mt5: null };
+  let mt5 = { used: false, reason: "off", last_ok_ms: null };
   if (mt5FallbackOn(env)) {
-    let rows = [];
-    try { rows = await readMt5(env, { fromMs: now - 2 * DAY_MS, toMs: now + 3 * DAY_MS }); } catch { rows = []; }
-    const events = mt5GateEvents(rows, cal?.events);
-    if (events.length) return { source: "mt5", events, fetched_at };
+    let status = null;
+    try { status = await readStatus(env); } catch { status = null; }
+    const lastOk = status?.last_ok_ms != null && Number(status.last_ok_ms) > 0 ? Number(status.last_ok_ms) : null;
+    mt5 = { used: false, reason: "stale", last_ok_ms: lastOk };
+    if (lastOk !== null && now - lastOk <= MT5_CALENDAR_FRESH_MS) {
+      let rows = null;
+      try { rows = await readMt5(env, { fromMs: now - 2 * DAY_MS, toMs: Math.min(now + 3 * DAY_MS, lastOk + MT5_AHEAD_MS) }); } catch { rows = null; }
+      const events = rows ? mt5GateEvents(rows, cal?.events) : [];
+      if (events.length) return { source: "mt5", events, fetched_at, mt5: { used: true, reason: null, last_ok_ms: lastOk } };
+      mt5 = { used: false, reason: rows ? "empty" : "unread", last_ok_ms: lastOk };
+    }
   }
-  return { source: cal ? "forexfactory_stale" : "none", events: cal?.events || [], fetched_at };
+  return { source: "none", events: cal?.events || [], fetched_at, mt5 };
 }
 
 /**
@@ -169,8 +187,8 @@ export async function gateCalendar(env, { now = Date.now(), readMt5 = readMt5Cal
  * days back and ahead, from gateCalendar (the MQL5 fallback included). `{ fallback: false }` reads the ForexFactory copy
  * only (the official release checks and the calendar value alerts, keyed on ForexFactory's titles).
  */
-export async function gatedEvents(env, { now = Date.now(), fallback = true, readMt5 } = {}) {
-  const events = fallback ? (await gateCalendar(env, { now, ...(readMt5 ? { readMt5 } : {}) })).events : ((await cachedCalendar(env))?.events || []);
+export async function gatedEvents(env, { now = Date.now(), fallback = true, readMt5, readStatus } = {}) {
+  const events = fallback ? (await gateCalendar(env, { now, ...(readMt5 ? { readMt5 } : {}), ...(readStatus ? { readStatus } : {}) })).events : ((await cachedCalendar(env))?.events || []);
   return events.filter((e) => gated(e) && Math.abs(Date.parse(e.time) - now) <= 2 * DAY_MS);
 }
 

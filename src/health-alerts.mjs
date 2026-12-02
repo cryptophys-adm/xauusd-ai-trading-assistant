@@ -26,6 +26,7 @@ import { goldCheckOf, goldSymbolText } from "./gold-symbol.mjs";
 import { goldPausedMsBetween } from "./market-hours.mjs";
 import { readFallbackCause, fallbackSourceLabel, fallbackLastBar } from "./feed.mjs";
 import { gatedEvents, cachedCalendar, calendarBackoff, calendarCoversWeek, gateCalendar } from "./econ-calendar.mjs";
+import { readMt5CalendarStatus } from "./corpus-oracle.mjs";
 import { knownGap, officialFor } from "./official-releases.mjs";
 import { titlesAgree } from "./econ-releases.mjs";
 import { US10Y_DAILY_KEY, US10Y_TOLERANCE_PP, us10yFresh } from "./us10y-daily.mjs";
@@ -343,6 +344,35 @@ export async function calendarIssues(env, now = Date.now()) {
 }
 
 /**
+ * mt5_calendar_stale (late; the orchestrator 2026-12-02, after the MQL5 calendar stopped arriving at 2026-12-01 15:03Z
+ * unseen): while gold trades, the broker terminal's MQL5 calendar (the released values since TV-exit #5, and the event
+ * gate's fallback) has not been taken for more than MT5_CALENDAR_STALE_MS of gold's trading time. The subject says whether
+ * the bridge still sends it and it is refused (the refusal code), or nothing arrives. Codes and times only. Quiet before
+ * the calendar ever arrived here.
+ */
+export const MT5_CALENDAR_STALE_MS = HOUR;
+export async function mt5CalendarIssue(env, now = Date.now()) {
+  if (!feedExpected(now) || !env?.DB) return null;
+  const st = await readMt5CalendarStatus(env);
+  if (!st) return null;
+  const msOf = (v) => (v != null && Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null);
+  const lastOk = msOf(st.last_ok_ms);
+  const lastPayload = msOf(st.last_payload_ms);
+  const since = lastOk ?? lastPayload;
+  if (since === null) return null;
+  const age = Math.max(0, now - since - goldPausedMsBetween(since, now));
+  if (lastOk !== null && age <= MT5_CALENDAR_STALE_MS) return null;
+  if (lastOk === null && !(st.last_error && age > MT5_CALENDAR_STALE_MS)) return null;
+  const refused = st.last_error && lastPayload !== null && (lastOk === null || lastPayload > lastOk);
+  const code = refused ? String(st.last_error).replace(/[^a-z_]/g, "").slice(0, 32) : null;
+  return {
+    key: "mt5_calendar_stale", kind: "mt5_calendar_stale",
+    subject: `MQL5 calendar stale: the broker terminal's economic calendar was last taken ${lastOk !== null ? whenUtc(lastOk, now) : "never"}${refused ? `; the bridge still sends it and it is refused (${code})` : "; nothing has arrived from the bridge since"}. The released values from MQL5 and the event gate's calendar fallback wait for it.`,
+    detail: { last_ok: lastOk !== null ? iso(lastOk) : null, last_payload: lastPayload !== null ? iso(lastPayload) : null, refusal: code, events: st.last_events ?? null, from_rows: st.from_rows === true }
+  };
+}
+
+/**
  * TV-exit #6 (2026-11-28): the USDT market cap's 4h series is built from CoinMarketCap since TV-exit #3 (the pull adapter
  * appends the bars the hourly samples complete). Its last bar's close more than USDT_STALE_MS behind while gold trades (the
  * pull adapter idles on a closed market) means the sampler or the append stopped: said, with the last bar's source.
@@ -594,6 +624,8 @@ export async function detectHealthIssues(env, now = Date.now()) {
   try { out.push(...await us10yIssues(env, now)); } catch { /* never fatal */ }
   // 10e. FB2 (f): the ForexFactory calendar's copy last week's (fault), or its refresh failing for over 12 hours (late).
   try { out.push(...await calendarIssues(env, now)); } catch { /* never fatal */ }
+  // The MQL5 calendar stopped arriving (the released values and the gate's fallback read it).
+  try { const issue = await mt5CalendarIssue(env, now); if (issue) out.push(issue); } catch { /* never fatal */ }
   try {
     out.push(...await calendarValueIssues(env, await gatedEvents(env, { now, fallback: false }), now));
     out.push(...await calendarMismatchIssues(env, now));
