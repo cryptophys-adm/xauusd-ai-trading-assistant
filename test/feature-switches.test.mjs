@@ -34,6 +34,7 @@ import { harmonicPrzLevelMode } from "../src/harmonic-prz-levels.mjs";
 import { councilConfRetryMode } from "../src/council-conf-retry.mjs";
 import { eventTriggerMode } from "../src/event-trigger.mjs";
 import { cfcMode, CFC_MODES } from "../src/cfc-triggers.mjs";
+import { configuredLiveAgents } from "../src/strategy-agents.mjs";
 import { modeShadowEvidence, modeProbationMode } from "../src/mode-shadow.mjs";
 import { liquidityWitnessEnabled } from "../src/decision-engine.mjs";
 import { lensRoomLine, LENS_ROOM_LINES, lensLevelReadings } from "../src/lens-steps.mjs";
@@ -179,6 +180,7 @@ const ACCESSOR = {
   COUNCIL_CONF_RETRY: (env) => councilConfRetryMode(env),
   EVENT_TRIGGER_MODE: (env) => eventTriggerMode(env),
   CFC_MODE: (env) => cfcMode(env),
+  STRATEGY_AGENTS_LIVE: (env) => configuredLiveAgents(env),
   MODE_SHADOW_EVIDENCE: (env) => modeShadowEvidence(env),
   MODE_PROBATION: (env) => modeProbationMode(env),
   LIQUIDITY_WITNESS: (env) => (liquidityWitnessEnabled(env) ? "on" : "off"),
