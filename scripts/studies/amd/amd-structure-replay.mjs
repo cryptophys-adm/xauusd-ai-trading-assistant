@@ -46,7 +46,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { validateQuantBars, verifyNoLookahead } from "../../../src/quant-dataset.mjs";
-import { DEFAULT_REALISTIC_COST_MODEL } from "../../../src/quant-cost-model.mjs";
+import { DEFAULT_REALISTIC_COST_MODEL, applyExecutionCosts, stressCostModels } from "../../../src/quant-cost-model.mjs";
 import { AMD_DEFAULTS } from "../../../src/amd-analyzer.mjs";
 import { AGENT_RULES } from "../../../src/strategy-agents.mjs";
 import { simulateSignal, FILL_WINDOW_MS } from "../../../src/signal-ledger.mjs";
@@ -199,7 +199,7 @@ export function evaluateSignals(signals, bars, nowMs, { dedupe = true } = {}) {
     trades.push({
       side: s.side, entry: s.entry, exit: res.exit_price, stop: s.stop, lots: STUDY_RULES.lots,
       open_ms: Date.parse(res.filled_at), close_ms: Date.parse(res.closed_at), signal_ms: s.opened_ms,
-      regime: "unknown", mode: "intraday", kind: s.kind
+      regime: "unknown", mode: "intraday", kind: s.kind, sig: s
     });
   }
   return { outcomes, trades, open };
@@ -210,17 +210,41 @@ async function costed(trades, bars, asOfMs, strategyId) {
   const exp = await runQuantExperiment({ bars, trades, timeframe: "M15", asOfMs, strategyId, costModel: DEFAULT_REALISTIC_COST_MODEL, stressMultipliers: [1, 1.5, 2] });
   // runQuantExperiment keeps the order of `trades`; carry the signal time for splits.
   const evaluated = exp.trades.map((t, i) => ({ ...t, signal_ms: trades[i].signal_ms }));
-  return { exp, evaluated };
+  return { exp, evaluated, raw: trades };
 }
 
 const stats = (evaluated) => summarizeTradeR(evaluated);
 const statsWithin = (evaluated, from, to) => stats(evaluated.filter((t) => t.signal_ms >= from && t.signal_ms < to));
 
-function verdictOf({ synthetic, oosN, oosDelta, validator }) {
-  if (synthetic) return "synthetic_input";
-  if (oosN < STUDY_RULES.minOosTrades || validator?.validator?.sample_adequacy?.verdict === "insufficient_n") return "insufficient_n";
-  if (validator?.verdict === "promote_candidate") return "promote_candidate";
-  return oosDelta > 0 ? "hold_positive_unvalidated" : "hold";
+/**
+ * The promotion bar, pre-registered by the orchestrator on 2026-12-02 before C and A2 were run (the owner: if the
+ * AMD x SMC result is convincing enough there is no need to wait for ~100 events). Verbatim in the report.
+ */
+export const PROMOTE_BAR = Object.freeze([
+  "1. OOS net R > baseline OOS net R on the same window, and OOS expectancy > 0.",
+  "2. It still holds at 1.5x cost: OOS net R > 0 and above the baseline at 1.5x.",
+  "3. The walk-forward delta vs the baseline is positive in at least 3 of 5 folds.",
+  "4. PBO <= 0.5 over the grid tried.",
+  "5. At least 20 OOS events: trades for C (and B, A+B), blocked decisions for A2 (and A, L).",
+  "6. The no-lookahead check passes on both the AMD and the SMC readings.",
+  "Otherwise hold (the failed conditions named), or insufficient_n under 20 OOS events. DSR and the bootstrap CI are information, not gates."
+]);
+export const PROMOTE_MIN_OOS_EVENTS = 20;
+
+/** Pure: PBO from split scores (scripts/quant_validator.py pbo_from_splits): the share of splits whose IS-best config is below the OOS median. */
+export function pboOf(split) {
+  const isRows = split?.is_scores_per_split ?? [], oosRows = split?.oos_scores_per_split ?? [];
+  if (!isRows.length || isRows.length !== oosRows.length || (isRows[0]?.length ?? 0) < 2) return null;
+  let over = 0;
+  for (let k = 0; k < isRows.length; k += 1) {
+    const is = isRows[k], oos = oosRows[k];
+    let best = 0;
+    for (let i = 1; i < is.length; i += 1) if (is[i] > is[best]) best = i;
+    const sorted = [...oos].sort((a, b) => a - b), n = sorted.length;
+    const med = n % 2 ? sorted[(n - 1) / 2] : (sorted[n / 2 - 1] + sorted[n / 2]) / 2;
+    if (oos[best] < med) over += 1;
+  }
+  return r4(over / isRows.length);
 }
 
 /** Pure-ish (no I/O except the optional validator): the whole study. */
@@ -408,6 +432,39 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, decisions = [], 
   const oosOf = (cc) => statsWithin(cc.evaluated, cutMs, winTo);
   // ---- AMD x SMC confluence: A2, location-only L, C, the equilibrium cases and the HTF split ----
   const pedAt = pedLookup(m15, h1);
+  // No lookahead on the SMC reading: the range at a close from a prefix of the bars equals the full run's.
+  const pedCheckIdx = new Set(checkpoints);
+  const pedSeries = (prefix) => {
+    const last = Date.parse(prefix.at(-1).close_time);
+    const at = pedLookup(prefix, h1.filter((b) => Date.parse(b.close_time) <= last));
+    return prefix.map((b, i) => (pedCheckIdx.has(i) || i === prefix.length - 1 ? JSON.stringify(at(Date.parse(b.close_time))) : null));
+  };
+  const smcLookahead = verifyNoLookahead(lookSample, pedSeries, { warmup: AMD_DEFAULTS.minBars, checkpoints });
+
+  // The pre-registered bar (PROMOTE_BAR), on a rule's frozen config.
+  const stress15 = stressCostModels(DEFAULT_REALISTIC_COST_MODEL, [1.5])[0];
+  const oosNet15 = (cc) => cc.raw.filter((t) => t.signal_ms >= cutMs && t.signal_ms < winTo).reduce((a, t) => a + applyExecutionCosts(t, stress15).net_r, 0);
+  const baseOos15 = oosNet15(baseC);
+  const foldNet = (cc, f) => {
+    const start = bounds.starts[f], end = f + 1 < bounds.starts.length ? bounds.starts[f + 1] : bounds.end;
+    return netWithin(cc.evaluated, start, end);
+  };
+  const promoteBar = ({ cc, events, split }) => {
+    const oos = oosOf(cc), oosNet = netWithin(cc.evaluated, cutMs, winTo), net15 = oosNet15(cc);
+    const foldDeltas = bounds.starts.map((_, f) => r4(foldNet(cc, f) - foldNet(baseC, f)));
+    const pbo = pboOf(split);
+    const conditions = [
+      { id: 1, pass: oosNet > baseOosNet && oos.expectancy_r > 0, value: `OOS net ${r4(oosNet)} vs baseline ${r4(baseOosNet)}, OOS exp ${oos.expectancy_r}` },
+      { id: 2, pass: net15 > 0 && net15 > baseOos15, value: `OOS net at 1.5x ${r4(net15)} vs baseline ${r4(baseOos15)}` },
+      { id: 3, pass: foldDeltas.filter((d) => d > 0).length >= 3, value: `fold deltas ${foldDeltas.join(", ")}` },
+      { id: 4, pass: pbo != null && pbo <= 0.5, value: pbo == null ? "PBO n/a (no grid)" : `PBO ${pbo}` },
+      { id: 5, pass: events >= PROMOTE_MIN_OOS_EVENTS, value: `${events} OOS events` },
+      { id: 6, pass: lookahead.passed && smcLookahead.passed, value: `AMD ${lookahead.passed}, SMC ${smcLookahead.passed}` }
+    ];
+    const failed = conditions.filter((c) => !c.pass).map((c) => c.id);
+    const verdict = synthetic ? "synthetic_input" : events < PROMOTE_MIN_OOS_EVENTS ? "insufficient_n" : failed.length ? "hold" : "promote_candidate";
+    return { verdict, failed, conditions };
+  };
   const RANGES = ["m15", "h1"];
   const locOf = (s, range) => locate(pedAt(s.opened_ms)[range], s.entry);
   const opposedByLocAmd = (s, range) => { const d = sideDir(s.side), r = byClose.get(s.opened_ms); return amdActiveDir(r) === -d && locationOpposes(locOf(s, range), d); };
@@ -417,37 +474,44 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, decisions = [], 
   const runGate = (k, e) => { smcExps[k] = e; smcGates[k] = gate(e); return slim(smcGates[k]); };
   const aChosenOos = netWithin(aChosen.cc.evaluated, cutMs, winTo);
 
-  const a2 = {}, loc = {};
+  const a2 = {}, loc = {}, keptSets = {}, cSets = {};
   for (const range of RANGES) {
     const runs = new Map();
     for (const { c, blocked } of aRuns.values()) {
       const block = new Set([...blocked, ...signals.filter((s) => opposedByLocAmd(s, range))]);
       runs.set(aKey(c), { c, block, ...(await portfolio(signals.filter((s) => !block.has(s)), `amd_rule_a2_${range}_${aKey(c)}`)) });
     }
-    const chosen = runs.get(aKey(aChosen.c));
+    // Chosen in-sample (the best IS net R delta; ties keep A's frozen config) and frozen.
+    const a2Is = [...runs.values()].map((r) => ({ r, d: netWithin(r.cc.evaluated, winFrom, cutMs) }));
+    const chosen = a2Is.sort((x, y) => y.d - x.d || (aKey(x.r.c) === aKey(aChosen.c) ? -1 : aKey(y.r.c) === aKey(aChosen.c) ? 1 : 0))[0].r;
     const blockedOos = [...chosen.block].filter((s) => s.opened_ms >= cutMs).length;
     const oosDelta = netWithin(chosen.cc.evaluated, cutMs, winTo) - baseOosNet;
-    const validation = runGate(`A2_${range}`, experiment(`A2_${range}`, chosen.cc, [...runs.values()], bounds, runs.size * 2, neighbours(aKey, runs, aChosen.c, [["score", STUDY_RULES.aGrid.score], ["fresh", STUDY_RULES.aGrid.fresh]])));
+    const exp = experiment(`A2_${range}`, chosen.cc, [...runs.values()], bounds, runs.size * 2, neighbours(aKey, runs, chosen.c, [["score", STUDY_RULES.aGrid.score], ["fresh", STUDY_RULES.aGrid.fresh]]));
+    const validation = runGate(`A2_${range}`, exp);
+    keptSets[`a2_${range}`] = signals.filter((s) => !chosen.block.has(s));
     a2[range] = {
-      config: aKey(aChosen.c), blocked: chosen.block.size, blocked_oos: blockedOos,
+      config: aKey(chosen.c), blocked: chosen.block.size, blocked_oos: blockedOos,
       blocked_by_location_amd: signals.filter((s) => opposedByLocAmd(s, range)).length,
       ...cell(chosen.cc),
       is_delta_net_r: r4(netWithin(chosen.cc.evaluated, winFrom, cutMs) - baseIsNet), oos_delta_net_r: r4(oosDelta),
       oos_increment_vs_a: r4(netWithin(chosen.cc.evaluated, cutMs, winTo) - aChosenOos),
       blocked_returns: await blockedReturns(signals.filter((s) => opposedByLocAmd(s, range))),
-      validation, verdict: verdictOf({ synthetic, oosN: blockedOos, oosDelta, validator: smcGates[`A2_${range}`] })
+      validation, bar: promoteBar({ cc: chosen.cc, events: blockedOos, split: exp.split_scores })
     };
+    a2[range].verdict = a2[range].bar.verdict;
     // Location only: block every buy in premium and sell in discount, whatever AMD reads.
     const lBlock = signals.filter((s) => locationOpposes(locOf(s, range), sideDir(s.side)));
-    const l = await portfolio(signals.filter((s) => !lBlock.includes(s)), `location_only_${range}`);
+    keptSets[`l_${range}`] = signals.filter((s) => !lBlock.includes(s));
+    const l = await portfolio(keptSets[`l_${range}`], `location_only_${range}`);
     const lOosN = lBlock.filter((s) => s.opened_ms >= cutMs).length, lDelta = netWithin(l.cc.evaluated, cutMs, winTo) - baseOosNet;
     loc[range] = {
       blocked: lBlock.length, blocked_oos: lOosN, ...cell(l.cc),
       is_delta_net_r: r4(netWithin(l.cc.evaluated, winFrom, cutMs) - baseIsNet), oos_delta_net_r: r4(lDelta),
       blocked_returns: await blockedReturns(lBlock),
       validation: runGate(`L_${range}`, experiment(`L_${range}`, l.cc, null, null, 2, [])),
-      verdict: verdictOf({ synthetic, oosN: lOosN, oosDelta: lDelta, validator: smcGates[`L_${range}`] })
+      bar: promoteBar({ cc: l.cc, events: lOosN, split: null })
     };
+    loc[range].verdict = loc[range].bar.verdict;
   }
 
   // C: B's entries (its frozen config, and every B config for the walk-forward) only where the location agrees.
@@ -456,14 +520,20 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, decisions = [], 
   for (const range of RANGES) for (const mode of ["zone", "mid"]) {
     const key = `${range}_${mode}`, runs = new Map();
     for (const { c, sigs } of bRuns.values()) runs.set(bKey(c), { c, ...(await portfolio(sigs.filter((s) => locationAgrees(locOf(s, range), sideDir(s.side), mode)), `amd_rule_c_${key}_${bKey(c)}`)) });
-    const chosen = runs.get(bKey(bChosen.c));
+    // Chosen in-sample (the best IS expectancy; ties keep B's frozen config) and frozen.
+    const isExp = (r) => { const st = statsWithin(r.cc.evaluated, -Infinity, cutMs); return st.count ? st.expectancy_r : -9; };
+    const chosen = [...runs.values()].sort((x, y) => isExp(y) - isExp(x) || (bKey(x.c) === bKey(bChosen.c) ? -1 : bKey(y.c) === bKey(bChosen.c) ? 1 : 0))[0];
     const oos = oosOf(chosen.cc);
+    const cSigs = bRuns.get(bKey(chosen.c)).sigs.filter((s) => locationAgrees(locOf(s, range), sideDir(s.side), mode));
+    cSets[`c_${key}`] = cSigs;
+    const exp = experiment(`C_${key}`, chosen.cc, [...runs.values()], bBounds, runs.size * 4, neighbours(bKey, runs, chosen.c, [["expiry", STUDY_RULES.bGrid.expiry], ["target", STUDY_RULES.bGrid.target]]));
     cRules[key] = {
-      config: bKey(bChosen.c), signals: bChosen.sigs.filter((s) => locationAgrees(locOf(s, range), sideDir(s.side), mode)).length, ...cell(chosen.cc),
+      config: bKey(chosen.c), signals: cSigs.length, ...cell(chosen.cc),
       oos_increment_vs_b_exp_r: r4(oos.expectancy_r - bChosenOos.expectancy_r),
-      validation: runGate(`C_${key}`, experiment(`C_${key}`, chosen.cc, [...runs.values()], bBounds, runs.size * 4, neighbours(bKey, runs, bChosen.c, [["expiry", STUDY_RULES.bGrid.expiry], ["target", STUDY_RULES.bGrid.target]]))),
-      verdict: verdictOf({ synthetic, oosN: oos.count, oosDelta: oos.expectancy_r, validator: smcGates[`C_${key}`] })
+      validation: runGate(`C_${key}`, exp),
+      bar: promoteBar({ cc: chosen.cc, events: oos.count, split: exp.split_scores })
     };
+    cRules[key].verdict = cRules[key].bar.verdict;
   }
 
   // Where B's entries and the engine's decisions sit, per range; and B's entries in the 5% equilibrium band on their own.
@@ -486,8 +556,12 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, decisions = [], 
   // HTF split: each signal tagged by whether the rebuilt HTF bias agrees, is neutral or opposes it.
   const htfSplit = {};
   const tagOf = (s) => htfTag(byClose.get(s.opened_ms)?.htf_bias, sideDir(s.side));
-  const cZone15 = bChosen.sigs.filter((s) => locationAgrees(locOf(s, "m15"), sideDir(s.side), "zone"));
-  for (const [name, sigs] of [["baseline", signals], ["b", bChosen.sigs], ["c_m15_zone", cZone15]]) {
+  const htfSets = [
+    ["baseline", signals], ["a", signals.filter((s) => !aChosen.blocked.includes(s))], ["b", bChosen.sigs],
+    ["a_plus_b", [...signals.filter((s) => !aChosen.blocked.includes(s)), ...bChosen.sigs.filter((s) => inWin(s.opened_ms))]],
+    ...Object.entries(keptSets), ...Object.entries(cSets)
+  ];
+  for (const [name, sigs] of htfSets) {
     htfSplit[name] = {};
     for (const tag of ["agree", "neutral", "oppose"]) {
       const sub = sigs.filter((s) => tagOf(s) === tag);
@@ -497,7 +571,32 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, decisions = [], 
   // The panel's case today: AMD bullish while the HTF bias is bearish (and the mirror), at B's signals.
   const amdVsHtf = bChosen.sigs.filter((s) => tagOf(s) === "oppose").length;
 
+  // The engine's own decisions by location (P / EQ / D of the plan's entry) x AMD direction (an active cycle), each
+  // decision on its own (no one-per-side rule), as the owner's screenshots read them; and the same relative to the side.
+  const buckets = {};
+  const solo = evaluateSignals(signals, m15, nowMs, { dedupe: false });
+  const soloC = await costed(solo.trades, m15, asOfMs, "decisions_solo");
+  const soloRows = soloC.evaluated.map((t, i) => ({ t, s: solo.trades[i].sig }));
+  for (const range of RANGES) {
+    const raw = {}, rel = {};
+    const add = (map, key, row) => { (map[key] ??= []).push(row); };
+    for (const row of soloRows) {
+      const l = locOf(row.s, range), d = sideDir(row.s.side), a = amdActiveDir(byClose.get(row.s.opened_ms));
+      const locName = l ? l.location : "no_range", amdName = a > 0 ? "bullish" : a < 0 ? "bearish" : "none";
+      add(raw, `${locName}|${amdName}`, row);
+      const locRel = !l ? "no_range" : l.location === "equilibrium" ? "equilibrium" : locationAgrees(l, d) ? "location_with" : "location_against";
+      add(rel, `${locRel}|${!a ? "amd_none" : a === d ? "amd_with" : "amd_against"}`, row);
+    }
+    const summarise = (map) => Object.fromEntries(Object.entries(map).sort().map(([k, rows]) => [k, {
+      buy_n: rows.filter((r) => r.s.side === "BUY").length, sell_n: rows.filter((r) => r.s.side === "SELL").length,
+      ...stats(rows.map((r) => r.t)), oos: stats(rows.filter((r) => r.t.signal_ms >= cutMs).map((r) => r.t))
+    }]));
+    buckets[range] = { by_location_and_amd: summarise(raw), relative_to_side: summarise(rel) };
+  }
+
   const smc = {
+    no_lookahead: { passed: smcLookahead.passed, checked: smcLookahead.checked, mismatches: smcLookahead.mismatches.length },
+    decision_buckets: buckets, decision_buckets_note: "each decision on its own (no one-per-side rule); closed trades only",
     ranges: { m15: "15m swing range (k=5) over the newest 160 closed 15m bars", h1: "1H swing range (k=5) over the newest 160 closed 1H bars" },
     equilibrium_band: SMC_DEFAULTS.pedBand,
     location_distribution: distribution,
@@ -505,6 +604,7 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, decisions = [], 
     b_signals_against_htf: amdVsHtf
   };
 
+  const withBar = (bar) => ({ bar, verdict: bar.verdict });
   const stateCounts = {};
   for (const r of readings) stateCounts[r.state] = (stateCounts[r.state] ?? 0) + 1;
   const baseOos = oosOf(baseC);
@@ -537,7 +637,7 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, decisions = [], 
       blocked_default: await blockedReturns(aDefaultRun.blocked),
       blocked_chosen: await blockedReturns(aChosen.blocked),
       validation: slim(gates.A),
-      verdict: verdictOf({ synthetic, oosN: aChosenRow.blocked_oos, oosDelta: aChosenRow.oos_delta_net_r, validator: gates.A })
+      ...withBar(promoteBar({ cc: aChosen.cc, events: aChosenRow.blocked_oos, split: expA.split_scores }))
     },
     rule_b: {
       grid: bTable,
@@ -546,7 +646,7 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, decisions = [], 
       lead_time_vs_amd_distribution: leads,
       at_signal: { n: bAt.length, median_score: median(bAt.map((r) => r.score)), median_bars_since_mss: median(bAt.map((r) => r.bars_since_mss)), median_bars_since_displacement: median(bAt.map((r) => r.bars_since_displacement)) },
       validation: slim(gates.B),
-      verdict: verdictOf({ synthetic, oosN: oosOf(bChosen.cc).count, oosDelta: oosOf(bChosen.cc).expectancy_r, validator: gates.B })
+      ...withBar(promoteBar({ cc: bChosen.cc, events: oosOf(bChosen.cc).count, split: expB.split_scores }))
     },
     smc,
     rule_ab: {
@@ -555,7 +655,7 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, decisions = [], 
       oos_delta_net_r_vs_baseline: r4(oosOf(abC).net_r - baseOos.net_r),
       stress_ladder: abC.exp.stress_ladder.map((s) => ({ x: s.stress_multiplier, ...s.summary })),
       validation: slim(gates.AB),
-      verdict: verdictOf({ synthetic, oosN: oosOf(abC).count, oosDelta: oosOf(abC).net_r - baseOos.net_r, validator: gates.AB })
+      ...withBar(promoteBar({ cc: abC, events: oosOf(abC).count, split: expAB.split_scores }))
     }
   };
   return { report: assertPriceFree(report), experiments: { A: expA, B: expB, AB: expAB, ...smcExps }, readings };
@@ -596,7 +696,8 @@ export function renderMarkdown(rep) {
   L.push(`- ${d.readings} point-in-time readings. No lookahead: ${rep.no_lookahead.passed ? "passed" : "FAILED"} (${rep.no_lookahead.checked} checkpoints, ${rep.no_lookahead.mismatches} mismatches).`);
   L.push(`- Engine decisions: ${d.decisions} (${d.non_wait} non-WAIT, ${d.signals} valid plans). Decision window ${d.decision_window.from} to ${d.decision_window.to}; IS/OOS cut ${d.decision_window.cut} (60/40 by time).`);
   L.push(`- Not rebuilt: lens B sweep and GMI absorption (null; the corroboration pillar holds the bias part only). HTF bias rebuilt from 1H/4H bars; it agrees with the recorded strategy direction on ${rep.htf_bias_proxy.agreement_with_recorded_strategy_direction} of ${rep.htf_bias_proxy.n} decision bars.`);
-  L.push(`- Replay vs the AMD reading the engine recorded (from 2026-12-01): state ${rep.recorded_amd_agreement.state}, direction ${rep.recorded_amd_agreement.direction} on ${rep.recorded_amd_agreement.n} bars.`);
+  if (rep.smc?.no_lookahead) L.push(`- No lookahead on the SMC premium/discount reading: ${rep.smc.no_lookahead.passed ? "passed" : "FAILED"} (${rep.smc.no_lookahead.checked} checkpoints, ${rep.smc.no_lookahead.mismatches} mismatches).`);
+  L.push(`- Replay vs the AMD reading the engine recorded: state ${rep.recorded_amd_agreement.state}, direction ${rep.recorded_amd_agreement.direction} on ${rep.recorded_amd_agreement.n} bars. The engine has recorded it only since 2026-12-01, so this fidelity check covers 12-01 onward only.`);
   const ag = rep.decisions_against_distribution;
   L.push(`- Engine plans against a DISTRIBUTION reading (any score): ${ag.any_score} (${ag.sell} SELL, ${ag.buy} BUY; ${ag.score_ge_0_6} with score >= 0.6). By day: ${Object.entries(ag.by_day).map(([k, v]) => `${k} ${v}`).join(", ")}.`, "");
   L.push("## Results (net R after the realistic cost model)", "");
@@ -631,9 +732,9 @@ export function renderMarkdown(rep) {
     L.push("Where the entries sit (agrees = buy in discount / sell in premium):", "");
     L.push("| range | set | agrees | equilibrium | opposes | no range |", "|---|---|---|---|---|---|");
     for (const r of ["m15", "h1"]) for (const [k, v] of [["B entries", sm.location_distribution[r].b_signals], ["engine decisions", sm.location_distribution[r].decisions]]) L.push(`| ${RN[r]} | ${k} | ${v.agrees_n} | ${v.equilibrium_n} | ${v.opposes_n} | ${v.no_range_n} |`);
-    L.push("", "### C: B's entry only where the location agrees (B's frozen config)", "", ...head);
+    L.push("", "### C: B's entry only where the location agrees (each cell's config chosen in-sample from B's grid, then frozen)", "", ...head);
     L.push(row(`B (${rep.rule_b.chosen_on_is}), reference`, { all: rep.rule_b.chosen.all, oos: rep.rule_b.chosen.oos }));
-    for (const [k, c] of Object.entries(sm.rule_c)) L.push(row(`C ${k.replace("_", " ")} (${c.signals} signals)`, c));
+    for (const [k, c] of Object.entries(sm.rule_c)) L.push(row(`C ${k.replace("_", " ")} (${c.config}, ${c.signals} signals)`, c));
     L.push("", "OOS increment over B (expectancy R): " + Object.entries(sm.rule_c).map(([k, c]) => `${k} ${c.oos_increment_vs_b_exp_r}`).join(", ") + ".");
     L.push("", "### A2: A plus a block on a buy in premium with AMD bearish (sell in discount with AMD bullish); L: location only", "");
     L.push("| rule | blocked | blocked OOS | IS delta net R | OOS delta net R | OOS increment vs A | blocked, on their own: n / exp R / net R |", "|---|---|---|---|---|---|---|");
@@ -644,19 +745,30 @@ export function renderMarkdown(rep) {
     }
     L.push("", "### Equilibrium (the 5% band) on its own", "", ...head);
     for (const r of ["m15", "h1"]) { L.push(row(`B entries, ${RN[r]}`, sm.equilibrium[r].b)); L.push(row(`decisions, ${RN[r]}`, sm.equilibrium[r].decisions)); }
+    L.push("", "### The engine's decisions by P / EQ / D x AMD direction", "", `Each decision on its own (no one-per-side rule), closed trades only; location of the plan's entry; AMD direction of an active cycle (MANIPULATION or DISTRIBUTION).`);
+    for (const r of ["m15", "h1"]) {
+      const bk = sm.decision_buckets[r];
+      L.push("", `${RN[r]}:`, "", "| location / AMD | BUY | SELL | n | win | exp R | PF | max DD R | net R | OOS n | OOS exp R |", "|---|---|---|---|---|---|---|---|---|---|---|");
+      for (const [k, v] of Object.entries(bk.by_location_and_amd)) L.push(`| ${k.replace("|", " / ")} | ${v.buy_n} | ${v.sell_n} | ${fmtStats(v)} | ${v.oos.count} | ${v.oos.expectancy_r} |`);
+      L.push("", "| relative to the side | BUY | SELL | n | win | exp R | PF | max DD R | net R | OOS n | OOS exp R |", "|---|---|---|---|---|---|---|---|---|---|---|");
+      for (const [k, v] of Object.entries(bk.relative_to_side)) L.push(`| ${k.replace("|", " / ")} | ${v.buy_n} | ${v.sell_n} | ${fmtStats(v)} | ${v.oos.count} | ${v.oos.expectancy_r} |`);
+    }
     L.push("", "### HTF bias split (rebuilt bias vs the signal's side)", "", "| set | HTF | signals | n | win | exp R | PF | max DD R | net R | OOS n | OOS exp R | OOS net R |", "|---|---|---|---|---|---|---|---|---|---|---|---|");
     for (const [k, v] of Object.entries(sm.htf_split)) for (const [tag, c] of Object.entries(v)) L.push(`| ${k} | ${tag} | ${c.signals} | ${fmtStats(c.all)} | ${c.oos.count} | ${c.oos.expectancy_r} | ${c.oos.net_r} |`);
   }
-  L.push("", "## Validation and verdicts", "");
+  L.push("", "## Validation and verdicts", "", "The promotion bar, pre-registered by the orchestrator on 2026-12-02 before C and A2 were run (verbatim):", "");
+  for (const line of PROMOTE_BAR) L.push(`> ${line}`);
+  L.push("");
   const smcRules = rep.smc ? [
     ...Object.entries(rep.smc.rule_a2).map(([r, v]) => [`A2 ${r}`, v]), ...Object.entries(rep.smc.location_only).map(([r, v]) => [`L ${r}`, v]),
     ...Object.entries(rep.smc.rule_c).map(([k, v]) => [`C ${k.replace("_", " ")}`, v])
   ] : [];
   for (const [k, v] of [["A", rep.rule_a], ["B", rep.rule_b], ["A+B", rep.rule_ab], ...smcRules]) {
     const x = v.validation;
-    L.push(`- **${k}: ${v.verdict}.** Validator ${x.validator_verdict ?? x.verdict}; DSR ${x.deflated_sharpe ?? "-"}, PBO ${x.pbo ?? "-"}, OOS trades ${x.oos_trades ?? "-"}, sample ${x.sample_adequacy?.verdict ?? "-"}.${x.reasons.length ? " Failed: " + x.reasons.join("; ") + "." : ""}`);
+    const bar = v.bar;
+    L.push(`- **${k}: ${v.verdict}**${(v.config ?? v.chosen_on_is) ? ` (${v.config ?? v.chosen_on_is})` : ""}.${bar ? ` Bar: ${bar.failed.length ? "failed " + bar.failed.join(", ") : "all six hold"}. ${bar.conditions.map((c) => `(${c.id}) ${c.pass ? "pass" : "FAIL"}: ${c.value}`).join("; ")}.` : ""} Information: DSR ${x.deflated_sharpe ?? "-"}, validator PBO ${x.pbo ?? "-"}, ADR-0021 validator ${x.validator_verdict ?? x.verdict}.`);
   }
-  L.push("", `Verdicts: \`insufficient_n\` means fewer than ${STUDY_RULES.minOosTrades} out-of-sample events (for A: blocked decisions) or a sample under the ADR-0021 minimums (100 trades, 50 held out), so the study cannot decide; \`hold\` means validated input did not pass; \`promote_candidate\` would still change nothing until the owner decides.`);
+  L.push("", "A `promote_candidate` changes nothing by itself: any live wiring is a separate PR behind a mode flag (off / record / on), with the ENGINE hash impact stated, merged only with no open Omega position and the owner's word.");
   return L.join("\n") + "\n";
 }
 
@@ -680,7 +792,14 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       process.exit(1);
     }
     const s = readDump(seriesFile), d = readDump(decisionsFile);
-    input = { m15Raw: barsOf(s.series["15m"].bars), h1Raw: barsOf(s.series["1h"].bars), h4Raw: barsOf(s.series["4h"].bars), decisions: d.decisions, amdSetups: d.amd_setups ?? [], synthetic: false, dataSource: "KV 15m/1h/4h series + D1 engine_decisions (read-only)" };
+    // --until <ISO>: only bars and decisions that closed at or before it (e.g. the feed switch, to check the TV-sourced part alone).
+    const until = arg("--until") ? Date.parse(arg("--until")) : Infinity;
+    const cut = (bars) => barsOf(bars).filter((b) => Date.parse(b.close_time) <= until);
+    input = {
+      m15Raw: cut(s.series["15m"].bars), h1Raw: cut(s.series["1h"].bars), h4Raw: cut(s.series["4h"].bars),
+      decisions: d.decisions.filter((x) => Date.parse(x.bar_close) <= until), amdSetups: (d.amd_setups ?? []).filter((x) => Date.parse(x.opened_at) <= until),
+      synthetic: false, dataSource: `KV 15m/1h/4h series + D1 engine_decisions (read-only)${Number.isFinite(until) ? `, until ${new Date(until).toISOString()}` : ""}`
+    };
   }
   const { report, experiments } = await runStructureStudy({ ...input, python: arg("--python", "python3") });
   const write = (file, text) => { fs.mkdirSync(path.dirname(path.resolve(file)), { recursive: true }); fs.writeFileSync(path.resolve(file), text, "utf8"); };

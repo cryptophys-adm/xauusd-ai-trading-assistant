@@ -1,27 +1,84 @@
-# AMD structure replay: report (2026-12-02)
+# AMD structure and AMD × SMC premium/discount replay: report (2026-12-02)
 
-Owner, 2026-12-02: "tanpa menunggu shadow, lakukan compute replay backtest AMD structure dari data history". The question is whether the Decision Engine should weigh the AMD structure reading (state and direction, as the Nexus AMD panel shows it) instead of waiting for the `amd_distribution` setup agent. This is an offline, read-only study. Nothing live changes.
+**Owner, 2026-12-02:**
+- "tanpa menunggu shadow, lakukan compute replay backtest AMD structure dari data history"
+- "prioritas juga pengerjaan SMC karena terbukti zona discount premium dikombinasikan dengan AMD structur menjadi reason decision/strategy/position yang paling valid dan kuat"
+- If the AMD × SMC result is convincing enough, it can go live without waiting for ~100 events. The promotion bar below was fixed before C and A2 were run.
 
-## Summary
+This study is offline and read-only. **No live change.** Any live wiring needs a separate PR and the owner's word.
 
-- **Source and window.** The KV 15m series (2000 closed bars, 2026-11-02 to 2026-12-02), plus 1H for the 1H ATR and 4H for the HTF bias. These are the longest clean 15m bars available: `corpus_bars` M1 starts on 11-18 (executor) or 11-27 (feed). The series has used the MT5 feed fallback since 2026-11-30. The engine decisions come from D1 `engine_decisions` (1591 rows from 11-09, 604 non-WAIT).
-- **Replay fidelity.** On the 70 bars where the engine recorded its AMD reading (from 12-01), the point-in-time replay matches that reading's state and direction on 70 of 70. Lens B and GMI corroboration can't be rebuilt from bars, so they're null. The HTF bias is a proxy built from 1H/4H bars; it agrees with the recorded strategy direction on 75% of decision bars. The no-lookahead check passed.
-- **The 12-01 bearish episode.** The replay reads bearish MANIPULATION from 10:00Z and DISTRIBUTION with a confirmed MSS from 13:30Z. The `amd_distribution` setups opened 5 to 21 bars after that DISTRIBUTION bar (15:45Z is 9 bars late, 17:15Z is 15 bars late), and 19 to 35 bars after the MANIPULATION bar. The structure does read earlier.
-- **Rule A (conflict guard): the data does not support it.** In-sample, all 9 grid configurations lower net R (by 3.0 to 6.8 R). The default (score ≥ 0.7, MSS ≤ 16 bars) would block 50 of the 604 decisions. Taken one by one, those 50 decisions closed 46 trades that won 65% of the time at +0.47 R each (+21.6 R in total): the engine's plans against a fresh structure were mostly winners. The configuration chosen on in-sample data (s0.8/f8) blocks only 4 out-of-sample decisions and changes nothing out-of-sample. Out-of-sample changes across the grid range from −1.9 to +2.0 R. Verdict: **insufficient_n**. There are too few blocked out-of-sample decisions to decide, and the evidence we do have leans against the guard.
-- **Rule B (early entry): too few trades to decide.** 69 structure signals produced 21 closed trades after the one-per-side rule. In-sample: +0.37 R on 14 trades. Out-of-sample: −0.11 R on 7. The validator fails it on every sample gate (DSR ≈ 0). Verdict: **insufficient_n**.
-- **A+B combined: insufficient_n.** Out-of-sample net R is +1.22 against the baseline's +1.96 on the same window. PBO is 0.25 and DSR is 0.
-- **Baseline.** The engine's own plans, simulated with the ledger's rules and realistic costs: 128 trades, +0.16 R per trade, PF 1.36. The out-of-sample part is +0.05 R per trade on 42 trades.
-- **AMD × SMC premium/discount (scope addition: "prioritas juga pengerjaan SMC…").** `premiumDiscount` is read point-in-time on two ranges, the 15m swing range (k=5) and the 1H swing range, each over the newest 160 closed bars. On this window the location **did not add an edge on top of AMD**:
-  - **C** (B's entry only where the location agrees): out-of-sample expectancy is 0.37 R per trade worse than B on the 15m range and 0.12 R worse on the 1H range. That is 3 and 6 out-of-sample trades, so n is far too small to decide.
-  - **A2** (A, plus a block on buying in premium or selling in discount while AMD is against the trade): out-of-sample, 5.2 R worse than A on the 15m range and 5.9 R worse on the 1H range. Taken on their own, the decisions it blocks returned +0.20 and +0.30 R per trade (146 and 174 trades).
-  - **L** (block on location alone): 412 of the 604 decisions (15m range) buy in premium or sell in discount, and on their own they returned +0.42 R per trade over 395 trades (+164 R). This is the clearest result: n is large, and blocking on location alone would have removed most of the engine's winners. It holds for one month that was mostly a downtrend, where selling in discount was trend-following, so the result depends on the regime.
-  - **Equilibrium band (5%):** 14 decisions and 1 to 2 B entries; too small to read.
-- **HTF split** (the panel's case today, AMD bullish while the HTF bias is bearish). B entries against the rebuilt HTF bias: 8 trades at −0.35 R per trade. With the HTF bias neutral: +0.44 R per trade (6 trades). With it agreeing: +0.66 R per trade (7 trades). For C on the 15m range, the 4 trades against the HTF bias all lost. That points toward skipping the conflict case, but n is 4 to 8 per cell, too small to decide.
-- **Recommendation.** Make no live change to the Decision Engine on this evidence. The structure leads the setup agent by hours, but on 23 days of decisions neither using it as a veto nor as an early entry beats the engine. Do not gate on premium/discount location either. Re-run this script once the history holds about 100 or more early-entry events and spans a range or uptrend regime. Until then, AMD and P/E/D are context for the rooms, not gates. If something has to change sooner, the HTF-conflict skip for AMD entries is the one cell worth a shadow record.
+## Verdict
 
-The tables below are generated by `node scripts/studies/amd/amd-structure-replay.mjs --series <saved KV dump> --decisions <saved D1 dump> --md <file>`. They hold counts, R statistics, times and verdicts only.
+**No rule reaches the pre-registered bar.**
+
+| Rule | Verdict | Conditions failed |
+|---|---|---|
+| A | insufficient_n | 1, 2, 3, 5 |
+| B | insufficient_n | 1, 2, 3, 5 |
+| A+B | hold | 1, 2, 3 |
+| A2, 15m range | hold | 1, 2, 3 |
+| A2, 1H range | hold | 1, 2, 3 |
+| L, 15m range | hold | 1, 2, 3, 4 (L has no grid, so no PBO) |
+| L, 1H range | hold | 1, 2, 3, 4 (L has no grid, so no PBO) |
+| C, all four cells | insufficient_n | 1, 2, 3, 5 (3 to 6 OOS trades each) |
+
+Every rule's out-of-sample net R is below the engine baseline (+1.96 R).
+
+## Data and checks
+
+- **Bars.** The KV 15m series: 2000 closed bars, 2026-11-02 to 12-02. This is the longest clean 15m history; `corpus_bars` M1 starts on 11-18 or 11-27. 1H bars give the 1H ATR and the SMC 1H range; 4H bars give the HTF bias proxy.
+- **Decisions.** D1 `engine_decisions`: 1591 rows from 11-09, 604 of them non-WAIT.
+- **Fidelity.** The point-in-time AMD replay matches the engine's recorded AMD reading on 70 of 70 bars (state and direction). The engine has recorded that reading only since 2026-12-01, so this check covers 12-01 onward only.
+- **No lookahead.** The check passes on both the AMD reading and the SMC premium/discount reading.
+- **Inputs not rebuilt.** Lens B and GMI corroboration are null. The HTF bias is a 1H/4H proxy that agrees with the recorded strategy direction on 75% of decision bars.
+- **Feed switch.** The 15m series is TV-sourced up to 2026-11-30 and from the MT5 feed after that. With every bar and decision after 2026-11-30 00:44Z dropped (`--until`), each finding below keeps its sign and each verdict stays the same:
+  - Rule A's in-sample delta is −2.2 to −5.9 R on all 9 configs.
+  - The 38 decisions A would block (s0.7/f16) return +0.79 R each.
+  - A2 is −5.2 R (15m range) and −7.0 R (1H range) out-of-sample.
+  - The decisions L would block return +0.50 R per trade (15m range).
+  - The bucket signs are unchanged.
+
+## Findings
+
+- **Rule A (conflict guard) fails because of the decisions it would block.** The default (score ≥ 0.7, MSS ≤ 16 bars) blocks 50 decisions. On their own, those 50 closed 46 trades, won 65%, and returned +0.47 R each, **+21.6 R** in total. The engine's plans against a fresh structure were mostly winners. All 9 grid configurations lower in-sample net R. The config chosen in-sample (s0.8/f8) blocks only 4 out-of-sample decisions.
+- **The structure leads the setup agent.** On 12-01 the replay reads bearish MANIPULATION from 10:00Z and DISTRIBUTION with MSS from 13:30Z. The `amd_distribution` setups came 5 to 21 bars later (15:45Z is 9 bars, 17:15Z is 15). In the 12-02T01:30Z row, structure and setup coincide, and this is real, not a lookup that returns the current bar:
+  - The readings were bullish MANIPULATION through 01:15Z.
+  - The bearish box's DISTRIBUTION (MSS at 00:00Z, 6 bars earlier) only qualified on the 01:30Z bar.
+- **B (early entry):** 21 trades. In-sample +0.37 R per trade on 14 trades; out-of-sample −0.11 R on 7.
+- **C (B only where premium/discount agrees) is worse than B.** Out-of-sample it trails B by 0.92 R per trade (15m range) and 0.12 R per trade (1H range), on 3 and 6 trades.
+  - Note: by the bar's wording, condition 1 compares this entry-only rule with the whole engine baseline.
+- **A2 (A plus a block on a location-and-AMD conflict) is worse than A.** Out-of-sample it trails A by 5.2 R (15m range) and 5.9 R (1H range). The decisions it blocks returned +0.20 and +0.30 R per trade (146 and 174 trades).
+- **L (block on location alone) would remove most of the winners.** 412 of the 604 decisions buy in premium or sell in discount (15m range). On their own they returned +0.42 R per trade over 395 trades.
+- **P/EQ/D × AMD buckets for the engine's own decisions.** These are the cells the owner's screenshots read. Each decision is scored on its own, and consecutive decisions often repeat one plan, so n overstates independent events. The cells relative to the decision's side:
+  - **AMD with the side, location against** (mostly sells in discount under a bearish AMD): +0.79 R per trade over 98 trades (15m range), OOS +0.99 R on 24. On the 1H range: +0.52 R over 120 trades, OOS +0.59 R on 32. This is the strongest cell on both ranges.
+  - **AMD with the side, location with** (the owner's "premium + bearish AMD" sell):
+    - On the 15m range: −0.16 R over 41 trades.
+    - On the 1H range: +0.63 R over 22 trades, 82% wins, OOS +0.63 R on 7.
+    - So the owner's combination holds on the 1H range only, on small n.
+  - **AMD against the side:** positive in every location cell (+0.20 to +0.60 R per trade), which is why A and A2 fail.
+  - In this one-month, mostly bearish window, AMD agreeing with the trade matters more than location. As a rule this is a post-hoc hypothesis, not a result. It would need its own pre-registered test.
+- **HTF split.**
+  - B entries against the HTF bias proxy: −0.35 R per trade (8 trades). Neutral: +0.44 R (6). Agreeing: +0.66 R (7).
+  - C entries against it lose in every cell: 4 to 7 trades each, −0.41 to −1.04 R per trade.
+  - The panel's case today (AMD bullish, HTF bearish) points to skip, but n is 4 to 8 per cell.
+- **Equilibrium (5% band):** 14 decisions and 1 to 2 B entries; too few to read.
+
+## Recommendation
+
+- Make no live change, and add no gate on premium/discount location.
+- Two hypotheses are worth a pre-registered test or a shadow record (`record` mode) on new data, not a live gate:
+  - skip an AMD entry against the HTF bias;
+  - the "AMD agrees with the side" cell.
 
 ---
+
+The tables below are generated by:
+
+```bash
+node scripts/studies/amd/amd-structure-replay.mjs --series <saved KV dump> --decisions <saved D1 dump> --md <file> [--until <ISO>]
+```
+
+They hold counts, R statistics, times and verdicts only.
 
 Generated 2026-12-02T05:47:00.000Z from KV 15m/1h/4h series + D1 engine_decisions (read-only). Read-only; no live change.
 
@@ -32,7 +89,8 @@ Generated 2026-12-02T05:47:00.000Z from KV 15m/1h/4h series + D1 engine_decision
 - 1961 point-in-time readings. No lookahead: passed (10 checkpoints, 0 mismatches).
 - Engine decisions: 1591 (604 non-WAIT, 604 valid plans). Decision window 2026-11-09T13:30:00.000Z to 2026-12-02T05:45:00.000Z; IS/OOS cut 2026-11-23T04:03:00.000Z (60/40 by time).
 - Not rebuilt: lens B sweep and GMI absorption (null; the corroboration pillar holds the bias part only). HTF bias rebuilt from 1H/4H bars; it agrees with the recorded strategy direction on 0.748 of 1516 decision bars.
-- Replay vs the AMD reading the engine recorded (from 2026-12-01): state 1, direction 1 on 70 bars.
+- No lookahead on the SMC premium/discount reading: passed (10 checkpoints, 0 mismatches).
+- Replay vs the AMD reading the engine recorded: state 1, direction 1 on 70 bars. The engine has recorded it only since 2026-12-01, so this fidelity check covers 12-01 onward only.
 - Engine plans against a DISTRIBUTION reading (any score): 76 (71 SELL, 5 BUY; 76 with score >= 0.6). By day: 2026-11-10 3, 2026-11-12 21, 2026-11-16 4, 2026-11-17 10, 2026-11-18 6, 2026-11-19 4, 2026-11-22 1, 2026-11-23 5, 2026-11-24 5, 2026-11-25 2, 2026-11-26 3, 2026-12-01 10, 2026-12-02 2.
 
 ## Results (net R after the realistic cost model)
@@ -104,17 +162,17 @@ Where the entries sit (agrees = buy in discount / sell in premium):
 | 1H range | B entries | 46 | 1 | 22 | 0 |
 | 1H range | engine decisions | 74 | 20 | 510 | 0 |
 
-### C: B's entry only where the location agrees (B's frozen config)
+### C: B's entry only where the location agrees (each cell's config chosen in-sample from B's grid, then frozen)
 
 | Set | n | win | exp R | PF | max DD R | net R | OOS n | OOS exp R | OOS net R |
 |---|---|---|---|---|---|---|---|---|---|
 | B (n8/draw), reference | 21 | 67% | 0.2118 | 1.6163 | 3.0325 | 4.4487 | 7 | -0.1062 | -0.7432 |
-| C m15 zone (46 signals) | 10 | 50% | 0.1795 | 1.3474 | 2.4364 | 1.7953 | 3 | -0.4778 | -1.4335 |
-| C m15 mid (51 signals) | 11 | 55% | 0.1698 | 1.3614 | 2.364 | 1.8677 | 3 | -0.4778 | -1.4335 |
-| C h1 zone (46 signals) | 14 | 57% | 0.0991 | 1.2226 | 2.6454 | 1.3872 | 6 | -0.2306 | -1.3837 |
-| C h1 mid (47 signals) | 15 | 60% | 0.1058 | 1.2546 | 2.6454 | 1.5867 | 6 | -0.2306 | -1.3837 |
+| C m15 zone (n4/floor15, 46 signals) | 10 | 40% | 0.1427 | 1.2308 | 3.0917 | 1.4275 | 3 | -1.0306 | -3.0917 |
+| C m15 mid (n4/floor15, 51 signals) | 11 | 45% | 0.2633 | 1.4682 | 3.0917 | 2.8962 | 3 | -1.0306 | -3.0917 |
+| C h1 zone (n8/draw, 46 signals) | 14 | 57% | 0.0991 | 1.2226 | 2.6454 | 1.3872 | 6 | -0.2306 | -1.3837 |
+| C h1 mid (n8/draw, 47 signals) | 15 | 60% | 0.1058 | 1.2546 | 2.6454 | 1.5867 | 6 | -0.2306 | -1.3837 |
 
-OOS increment over B (expectancy R): m15_zone -0.3716, m15_mid -0.3716, h1_zone -0.1244, h1_mid -0.1244.
+OOS increment over B (expectancy R): m15_zone -0.9244, m15_mid -0.9244, h1_zone -0.1244, h1_mid -0.1244.
 
 ### A2: A plus a block on a buy in premium with AMD bearish (sell in discount with AMD bullish); L: location only
 
@@ -134,6 +192,62 @@ OOS increment over B (expectancy R): m15_zone -0.3716, m15_mid -0.3716, h1_zone 
 | B entries, 1H range | 1 | 100% | 0.1995 | 999 | 0 | 0.1995 | 0 | 0 | 0 |
 | decisions, 1H range | 14 | 57% | 0.176 | 1.3959 | 3.0981 | 2.4639 | 4 | 0.0234 | 0.0937 |
 
+### The engine's decisions by P / EQ / D x AMD direction
+
+Each decision on its own (no one-per-side rule), closed trades only; location of the plan's entry; AMD direction of an active cycle (MANIPULATION or DISTRIBUTION).
+
+15m range:
+
+| location / AMD | BUY | SELL | n | win | exp R | PF | max DD R | net R | OOS n | OOS exp R |
+|---|---|---|---|---|---|---|---|---|---|---|
+| discount / bearish | 0 | 85 | 85 | 73% | 1.0183 | 4.6564 | 10.3751 | 86.5564 | 19 | 1.3507 |
+| discount / bullish | 7 | 131 | 138 | 52% | 0.1866 | 1.3774 | 20.9857 | 25.7489 | 37 | -0.3172 |
+| discount / none | 6 | 138 | 144 | 65% | 0.4762 | 2.3032 | 16.2759 | 68.5748 | 21 | 0.0145 |
+| equilibrium / bearish | 1 | 5 | 6 | 100% | 1.1744 | 999 | 0 | 7.0462 | 1 | 2.6733 |
+| equilibrium / bullish | 2 | 10 | 12 | 58% | 0.1578 | 1.363 | 4.528 | 1.893 | 4 | -0.5107 |
+| equilibrium / none | 0 | 4 | 4 | 25% | -0.3355 | 0.5644 | 3.0803 | -1.3418 | 2 | 0.3562 |
+| premium / bearish | 15 | 34 | 49 | 49% | -0.0578 | 0.8909 | 13.6844 | -2.8337 | 19 | 0.3808 |
+| premium / bullish | 13 | 57 | 70 | 53% | 0.2716 | 1.5499 | 11.5826 | 19.0101 | 30 | -0.0437 |
+| premium / none | 13 | 42 | 55 | 33% | -0.506 | 0.2715 | 29.5175 | -27.8287 | 18 | -0.6521 |
+
+| relative to the side | BUY | SELL | n | win | exp R | PF | max DD R | net R | OOS n | OOS exp R |
+|---|---|---|---|---|---|---|---|---|---|---|
+| equilibrium / amd_against | 1 | 10 | 11 | 73% | 0.6024 | 3.1005 | 2.0647 | 6.6269 | 3 | 0.897 |
+| equilibrium / amd_none | 0 | 4 | 4 | 25% | -0.3355 | 0.5644 | 3.0803 | -1.3418 | 2 | 0.3562 |
+| equilibrium / amd_with | 2 | 5 | 7 | 71% | 0.3303 | 2.1221 | 2.0606 | 2.3123 | 2 | -1.0303 |
+| location_against / amd_against | 15 | 131 | 146 | 53% | 0.2006 | 1.4101 | 17.8109 | 29.2818 | 43 | -0.1428 |
+| location_against / amd_none | 13 | 138 | 151 | 61% | 0.3797 | 1.9412 | 16.2759 | 57.3384 | 26 | -0.3402 |
+| location_against / amd_with | 13 | 85 | 98 | 65% | 0.7947 | 3.2176 | 15.03 | 77.8765 | 24 | 0.9898 |
+| location_with / amd_against | 0 | 57 | 57 | 61% | 0.4858 | 2.1973 | 11.752 | 27.69 | 25 | 0.0239 |
+| location_with / amd_none | 6 | 42 | 48 | 40% | -0.3457 | 0.4451 | 23.3196 | -16.5923 | 13 | -0.1991 |
+| location_with / amd_with | 7 | 34 | 41 | 46% | -0.1553 | 0.7207 | 11.6203 | -6.3666 | 13 | 0.1259 |
+
+1H range:
+
+| location / AMD | BUY | SELL | n | win | exp R | PF | max DD R | net R | OOS n | OOS exp R |
+|---|---|---|---|---|---|---|---|---|---|---|
+| discount / bearish | 1 | 100 | 101 | 66% | 0.7661 | 3.2047 | 10.7943 | 77.3786 | 22 | 1.1817 |
+| discount / bullish | 1 | 159 | 160 | 55% | 0.3235 | 1.6951 | 20.0086 | 51.7664 | 47 | -0.2205 |
+| discount / none | 1 | 167 | 168 | 57% | 0.2768 | 1.6261 | 27.8171 | 46.4971 | 19 | -0.0192 |
+| equilibrium / bearish | 0 | 3 | 3 | 33% | -0.518 | 0.2429 | 2.0526 | -1.5541 | 0 | 0 |
+| equilibrium / bullish | 1 | 11 | 12 | 58% | 0.2446 | 1.5625 | 2.3442 | 2.9346 | 2 | -0.021 |
+| equilibrium / none | 1 | 3 | 4 | 50% | -0.1568 | 0.6934 | 2.0451 | -0.627 | 2 | 0.0678 |
+| premium / bearish | 15 | 21 | 36 | 67% | 0.4151 | 2.1956 | 5.2962 | 14.9444 | 17 | 0.5632 |
+| premium / bullish | 20 | 28 | 48 | 44% | -0.1677 | 0.7158 | 8.049 | -8.049 | 22 | -0.2131 |
+| premium / none | 17 | 14 | 31 | 45% | -0.2086 | 0.6323 | 13.4537 | -6.4658 | 20 | -0.5246 |
+
+| relative to the side | BUY | SELL | n | win | exp R | PF | max DD R | net R | OOS n | OOS exp R |
+|---|---|---|---|---|---|---|---|---|---|---|
+| equilibrium / amd_against | 0 | 11 | 11 | 64% | 0.3604 | 1.9466 | 2.3442 | 3.9642 | 2 | -0.021 |
+| equilibrium / amd_none | 1 | 3 | 4 | 50% | -0.1568 | 0.6934 | 2.0451 | -0.627 | 2 | 0.0678 |
+| equilibrium / amd_with | 1 | 3 | 4 | 25% | -0.6459 | 0.1617 | 3.0822 | -2.5837 | 0 | 0 |
+| location_against / amd_against | 15 | 159 | 174 | 54% | 0.3035 | 1.6378 | 20.0738 | 52.8133 | 57 | -0.091 |
+| location_against / amd_none | 17 | 167 | 184 | 54% | 0.2178 | 1.4621 | 26.777 | 40.0816 | 35 | -0.1935 |
+| location_against / amd_with | 20 | 100 | 120 | 57% | 0.5209 | 2.1854 | 17.5098 | 62.5084 | 32 | 0.5916 |
+| location_with / amd_against | 1 | 28 | 29 | 66% | 0.2352 | 1.6384 | 4.9992 | 6.8212 | 12 | 0.1981 |
+| location_with / amd_none | 1 | 14 | 15 | 67% | -0.0034 | 0.9902 | 4.0834 | -0.0503 | 4 | -1.0208 |
+| location_with / amd_with | 1 | 21 | 22 | 82% | 0.6317 | 4.3388 | 1.0862 | 13.8975 | 7 | 0.6286 |
+
 ### HTF bias split (rebuilt bias vs the signal's side)
 
 | set | HTF | signals | n | win | exp R | PF | max DD R | net R | OOS n | OOS exp R | OOS net R |
@@ -141,25 +255,62 @@ OOS increment over B (expectancy R): m15_zone -0.3716, m15_mid -0.3716, h1_zone 
 | baseline | agree | 389 | 83 | 61% | 0.1486 | 1.3726 | 4.1596 | 12.333 | 17 | 0.0494 | 0.8396 |
 | baseline | neutral | 210 | 52 | 52% | 0.2394 | 1.4759 | 10.7011 | 12.4478 | 26 | -0.05 | -1.3002 |
 | baseline | oppose | 5 | 2 | 100% | 1.5525 | 999 | 0 | 3.105 | 1 | 1.1593 | 1.1593 |
+| a | agree | 376 | 76 | 61% | 0.1506 | 1.3689 | 4.4148 | 11.4456 | 16 | 0.1172 | 1.8759 |
+| a | neutral | 199 | 48 | 52% | 0.2416 | 1.484 | 10.6603 | 11.5959 | 26 | -0.0484 | -1.2594 |
+| a | oppose | 5 | 2 | 100% | 1.5525 | 999 | 0 | 3.105 | 1 | 1.1593 | 1.1593 |
 | b | agree | 26 | 7 | 86% | 0.6566 | 5.4426 | 1.0345 | 4.5959 | 0 | 0 | 0 |
 | b | neutral | 26 | 6 | 67% | 0.4383 | 2.2868 | 1.403 | 2.6296 | 3 | 0.0798 | 0.2393 |
 | b | oppose | 17 | 8 | 50% | -0.3471 | 0.3293 | 3.0487 | -2.7768 | 4 | -0.2456 | -0.9825 |
-| c_m15_zone | agree | 17 | 3 | 100% | 1.2209 | 999 | 0 | 3.6627 | 0 | 0 | 0 |
-| c_m15_zone | neutral | 19 | 3 | 67% | 0.7576 | 3.2113 | 1.0278 | 2.2728 | 1 | 0.6405 | 0.6405 |
+| a_plus_b | agree | 399 | 79 | 61% | 0.149 | 1.3672 | 4.4148 | 11.7717 | 16 | 0.1172 | 1.8759 |
+| a_plus_b | neutral | 216 | 51 | 53% | 0.2321 | 1.4739 | 11.0615 | 11.8352 | 29 | -0.0352 | -1.0201 |
+| a_plus_b | oppose | 22 | 9 | 56% | 0.0284 | 1.0618 | 3.0487 | 0.2558 | 5 | 0.0354 | 0.1768 |
+| a2_m15 | agree | 251 | 59 | 58% | 0.1409 | 1.3213 | 4.4803 | 8.316 | 13 | -0.0218 | -0.2828 |
+| a2_m15 | neutral | 169 | 43 | 51% | 0.2089 | 1.4109 | 8.5667 | 8.9848 | 22 | -0.1536 | -3.3791 |
+| a2_m15 | oppose | 5 | 2 | 100% | 1.5525 | 999 | 0 | 3.105 | 1 | 1.1593 | 1.1593 |
+| l_m15 | agree | 99 | 35 | 63% | 0.2382 | 1.615 | 2.1236 | 8.3383 | 10 | 0.0274 | 0.2735 |
+| l_m15 | neutral | 90 | 35 | 51% | 0.1395 | 1.2746 | 5.1551 | 4.8841 | 18 | -0.0699 | -1.2579 |
+| l_m15 | oppose | 3 | 2 | 100% | 1.5525 | 999 | 0 | 3.105 | 1 | 1.1593 | 1.1593 |
+| a2_h1 | agree | 235 | 54 | 57% | 0.0302 | 1.0685 | 6.2951 | 1.6293 | 10 | -0.2181 | -2.181 |
+| a2_h1 | neutral | 163 | 42 | 48% | 0.113 | 1.207 | 9.6284 | 4.7462 | 23 | -0.1654 | -3.8032 |
+| a2_h1 | oppose | 5 | 2 | 100% | 1.5525 | 999 | 0 | 3.105 | 1 | 1.1593 | 1.1593 |
+| l_h1 | agree | 42 | 15 | 67% | 0.009 | 1.0259 | 2.2034 | 0.1347 | 1 | -1.0723 | -1.0723 |
+| l_h1 | neutral | 51 | 24 | 54% | 0.1216 | 1.2531 | 6.2904 | 2.9184 | 12 | -0.2687 | -3.2239 |
+| l_h1 | oppose | 1 | 1 | 100% | 1.1593 | 999 | 0 | 1.1593 | 1 | 1.1593 | 1.1593 |
+| c_m15_zone | agree | 17 | 3 | 100% | 1.651 | 999 | 0 | 4.9531 | 0 | 0 | 0 |
+| c_m15_zone | neutral | 19 | 3 | 33% | 0.2049 | 1.3005 | 2.0455 | 0.6146 | 1 | -1.0177 | -1.0177 |
 | c_m15_zone | oppose | 10 | 4 | 0% | -1.035 | 0 | 4.1402 | -4.1402 | 2 | -1.037 | -2.074 |
+| c_m15_mid | agree | 18 | 3 | 100% | 1.651 | 999 | 0 | 4.9531 | 0 | 0 | 0 |
+| c_m15_mid | neutral | 19 | 3 | 33% | 0.2049 | 1.3005 | 2.0455 | 0.6146 | 1 | -1.0177 | -1.0177 |
+| c_m15_mid | oppose | 14 | 5 | 20% | -0.5343 | 0.3547 | 4.1402 | -2.6715 | 2 | -1.037 | -2.074 |
+| c_h1_zone | agree | 11 | 3 | 100% | 0.8318 | 999 | 0 | 2.4955 | 0 | 0 | 0 |
+| c_h1_zone | neutral | 20 | 5 | 60% | 0.3881 | 1.9274 | 2.0922 | 1.9404 | 2 | -0.2006 | -0.4012 |
+| c_h1_zone | oppose | 15 | 6 | 33% | -0.5081 | 0.2636 | 3.0487 | -3.0487 | 4 | -0.2456 | -0.9825 |
+| c_h1_mid | agree | 11 | 3 | 100% | 0.8318 | 999 | 0 | 2.4955 | 0 | 0 | 0 |
+| c_h1_mid | neutral | 20 | 5 | 60% | 0.3881 | 1.9274 | 2.0922 | 1.9404 | 2 | -0.2006 | -0.4012 |
+| c_h1_mid | oppose | 16 | 7 | 43% | -0.407 | 0.3118 | 3.0487 | -2.8492 | 4 | -0.2456 | -0.9825 |
 
 ## Validation and verdicts
 
-- **A: insufficient_n.** Validator FAIL; DSR 0, PBO 0.25, OOS trades 42, sample insufficient_n. Failed: min_oos_pf failed: 1.0722377514068457 < 1.2; bootstrap_ci_low failed: -0.3834 <= 0.
-- **B: insufficient_n.** Validator FAIL; DSR 0.000001, PBO 0, OOS trades 7, sample insufficient_n. Failed: min_sim_samples failed: 21 < 100; min_sim_samples_per_mode failed: 21 < 50; min_oos_pf failed: 0.7594588471372624 < 1.2; sensitivity_20pct failed; bootstrap_ci_low failed: -0.5687 <= 0.
-- **A+B: insufficient_n.** Validator FAIL; DSR 0, PBO 0.25, OOS trades 49, sample insufficient_n. Failed: min_oos_pf failed: 1.0402455051957982 < 1.2; bootstrap_ci_low failed: -0.3417 <= 0.
-- **A2 m15: insufficient_n.** Validator FAIL; DSR 0, PBO 0.25, OOS trades 32, sample insufficient_n. Failed: min_sim_samples failed: 95 < 100; min_oos_pf failed: 0.8534045016546179 < 1.2; bootstrap_ci_low failed: -0.4352 <= 0.
-- **A2 h1: insufficient_n.** Validator FAIL; DSR 0, PBO 0, OOS trades 31, sample insufficient_n. Failed: min_sim_samples failed: 90 < 100; min_oos_pf failed: 0.8197213701431493 < 1.2; bootstrap_ci_low failed: -0.6389 <= 0.
-- **L m15: insufficient_n.** Validator FAIL; DSR 0, PBO -, OOS trades 26, sample insufficient_n. Failed: min_sim_samples failed: 64 < 100; min_oos_pf failed: 0.8778626411477521 < 1.2; sensitivity_20pct failed; bootstrap_ci_low failed: -0.3896 <= 0; max_pbo failed: None > 0.5.
-- **L h1: insufficient_n.** Validator FAIL; DSR 0, PBO -, OOS trades 13, sample insufficient_n. Failed: min_sim_samples failed: 37 < 100; min_sim_samples_per_mode failed: 37 < 50; min_oos_pf failed: 0.7525825084485774 < 1.2; min_wf_windows_positive failed: 2 < 3; sensitivity_20pct failed; bootstrap_ci_low failed: -0.5552 <= 0; max_pbo failed: None > 0.5.
-- **C m15 zone: insufficient_n.** Validator FAIL; DSR 0.006837, PBO 0.5, OOS trades 3, sample insufficient_n. Failed: min_sim_samples failed: 10 < 100; min_sim_samples_per_mode failed: 10 < 50; min_oos_pf failed: 0.3088235294117647 < 1.2; min_wf_windows_positive failed: 2 < 3; sensitivity_20pct failed; bootstrap_ci_low failed: -1.0399 <= 0.
-- **C m15 mid: insufficient_n.** Validator FAIL; DSR 0.006837, PBO 0.5, OOS trades 3, sample insufficient_n. Failed: min_sim_samples failed: 11 < 100; min_sim_samples_per_mode failed: 11 < 50; min_oos_pf failed: 0.3088235294117647 < 1.2; min_wf_windows_positive failed: 2 < 3; sensitivity_20pct failed; bootstrap_ci_low failed: -1.0399 <= 0.
-- **C h1 zone: insufficient_n.** Validator FAIL; DSR 0.000005, PBO 0.25, OOS trades 6, sample insufficient_n. Failed: min_sim_samples failed: 14 < 100; min_sim_samples_per_mode failed: 14 < 50; min_oos_pf failed: 0.5521571673625271 < 1.2; sensitivity_20pct failed; bootstrap_ci_low failed: -0.7613 <= 0.
-- **C h1 mid: insufficient_n.** Validator FAIL; DSR 0.000005, PBO 0, OOS trades 6, sample insufficient_n. Failed: min_sim_samples failed: 15 < 100; min_sim_samples_per_mode failed: 15 < 50; min_oos_pf failed: 0.5521571673625271 < 1.2; min_wf_windows_positive failed: 2 < 3; sensitivity_20pct failed; bootstrap_ci_low failed: -0.7613 <= 0.
+The promotion bar, pre-registered by the orchestrator on 2026-12-02 before C and A2 were run (verbatim):
 
-Verdicts: `insufficient_n` means fewer than 30 out-of-sample events (for A: blocked decisions) or a sample under the ADR-0021 minimums (100 trades, 50 held out), so the study cannot decide; `hold` means validated input did not pass; `promote_candidate` would still change nothing until the owner decides.
+> 1. OOS net R > baseline OOS net R on the same window, and OOS expectancy > 0.
+> 2. It still holds at 1.5x cost: OOS net R > 0 and above the baseline at 1.5x.
+> 3. The walk-forward delta vs the baseline is positive in at least 3 of 5 folds.
+> 4. PBO <= 0.5 over the grid tried.
+> 5. At least 20 OOS events: trades for C (and B, A+B), blocked decisions for A2 (and A, L).
+> 6. The no-lookahead check passes on both the AMD and the SMC readings.
+> Otherwise hold (the failed conditions named), or insufficient_n under 20 OOS events. DSR and the bootstrap CI are information, not gates.
+
+- **A: insufficient_n** (s0.8/f8). Bar: failed 1, 2, 3, 5. (1) FAIL: OOS net 1.9589 vs baseline 1.9589, OOS exp 0.0466; (2) FAIL: OOS net at 1.5x 1.0971 vs baseline 1.0971; (3) FAIL: fold deltas 0, -0.7126, -2.2974, 0, 0; (4) pass: PBO 0.25; (5) FAIL: 4 OOS events; (6) pass: AMD true, SMC true. Information: DSR 0, validator PBO 0.25, ADR-0021 validator FAIL.
+- **B: insufficient_n** (n8/draw). Bar: failed 1, 2, 3, 5. (1) FAIL: OOS net -0.7432 vs baseline 1.9589, OOS exp -0.1062; (2) FAIL: OOS net at 1.5x -0.8238 vs baseline 1.0971; (3) FAIL: fold deltas -7.7397, -7.297, -0.5977, -8.1987, 4.4779; (4) pass: PBO 0; (5) FAIL: 7 OOS events; (6) pass: AMD true, SMC true. Information: DSR 0.000001, validator PBO 0, ADR-0021 validator FAIL.
+- **A+B: hold**. Bar: failed 1, 2, 3. (1) FAIL: OOS net 1.2157 vs baseline 1.9589, OOS exp 0.0248; (2) FAIL: OOS net at 1.5x 0.2733 vs baseline 1.0971; (3) FAIL: fold deltas -0.8431, -0.3865, -3.321, -1.3577, 0.6145; (4) pass: PBO 0.25; (5) pass: 49 OOS events; (6) pass: AMD true, SMC true. Information: DSR 0, validator PBO 0.25, ADR-0021 validator FAIL.
+- **A2 m15: hold** (s0.8/f8). Bar: failed 1, 2, 3. (1) FAIL: OOS net -3.2161 vs baseline 1.9589, OOS exp -0.1005; (2) FAIL: OOS net at 1.5x -3.9104 vs baseline 1.0971; (3) FAIL: fold deltas 1.0272, -0.6901, -3.5962, -5.4104, 0.2354; (4) pass: PBO 0.25; (5) pass: 53 OOS events; (6) pass: AMD true, SMC true. Information: DSR 0, validator PBO 0.25, ADR-0021 validator FAIL.
+- **A2 h1: hold** (s0.8/f8). Bar: failed 1, 2, 3. (1) FAIL: OOS net -3.9494 vs baseline 1.9589, OOS exp -0.1274; (2) FAIL: OOS net at 1.5x -4.5897 vs baseline 1.0971; (3) FAIL: fold deltas -1.9411, -2.7489, -2.5661, -6.1568, 0.2485; (4) pass: PBO 0; (5) pass: 70 OOS events; (6) pass: AMD true, SMC true. Information: DSR 0, validator PBO 0, ADR-0021 validator FAIL.
+- **L m15: hold**. Bar: failed 1, 2, 3, 4. (1) FAIL: OOS net -2.0389 vs baseline 1.9589, OOS exp -0.0784; (2) FAIL: OOS net at 1.5x -2.5732 vs baseline 1.0971; (3) FAIL: fold deltas -2.775, -4.5796, -1.7326, -6.8162, 2.8184; (4) FAIL: PBO n/a (no grid); (5) pass: 104 OOS events; (6) pass: AMD true, SMC true. Information: DSR 0, validator PBO -, ADR-0021 validator FAIL.
+- **L h1: hold**. Bar: failed 1, 2, 3, 4. (1) FAIL: OOS net -2.0646 vs baseline 1.9589, OOS exp -0.1588; (2) FAIL: OOS net at 1.5x -2.3051 vs baseline 1.0971; (3) FAIL: fold deltas -2.0918, -6.2603, -2.0466, -5.8657, 1.8422; (4) FAIL: PBO n/a (no grid); (5) pass: 147 OOS events; (6) pass: AMD true, SMC true. Information: DSR 0, validator PBO -, ADR-0021 validator FAIL.
+- **C m15 zone: insufficient_n** (n4/floor15). Bar: failed 1, 2, 3, 5. (1) FAIL: OOS net -3.0917 vs baseline 1.9589, OOS exp -1.0306; (2) FAIL: OOS net at 1.5x -3.1374 vs baseline 1.0971; (3) FAIL: fold deltas -8.0116, -6.9329, -0.6046, -9.9327, 3.8634; (4) pass: PBO 0.5; (5) FAIL: 3 OOS events; (6) pass: AMD true, SMC true. Information: DSR 0.022565, validator PBO 0.5, ADR-0021 validator FAIL.
+- **C m15 mid: insufficient_n** (n4/floor15). Bar: failed 1, 2, 3, 5. (1) FAIL: OOS net -3.0917 vs baseline 1.9589, OOS exp -1.0306; (2) FAIL: OOS net at 1.5x -3.1374 vs baseline 1.0971; (3) FAIL: fold deltas -6.5429, -6.9329, -0.6046, -9.9327, 3.8634; (4) pass: PBO 0.5; (5) FAIL: 3 OOS events; (6) pass: AMD true, SMC true. Information: DSR 0.022565, validator PBO 0.5, ADR-0021 validator FAIL.
+- **C h1 zone: insufficient_n** (n8/draw). Bar: failed 1, 2, 3, 5. (1) FAIL: OOS net -1.3837 vs baseline 1.9589, OOS exp -0.2306; (2) FAIL: OOS net at 1.5x -1.4554 vs baseline 1.0971; (3) FAIL: fold deltas -8.0603, -6.9201, -3.075, -8.8392, 4.4779; (4) pass: PBO 0.25; (5) FAIL: 6 OOS events; (6) pass: AMD true, SMC true. Information: DSR 0.000005, validator PBO 0.25, ADR-0021 validator FAIL.
+- **C h1 mid: insufficient_n** (n8/draw). Bar: failed 1, 2, 3, 5. (1) FAIL: OOS net -1.3837 vs baseline 1.9589, OOS exp -0.2306; (2) FAIL: OOS net at 1.5x -1.4554 vs baseline 1.0971; (3) FAIL: fold deltas -7.8608, -6.9201, -3.075, -8.8392, 4.4779; (4) pass: PBO 0; (5) FAIL: 6 OOS events; (6) pass: AMD true, SMC true. Information: DSR 0.000005, validator PBO 0, ADR-0021 validator FAIL.
+
+A `promote_candidate` changes nothing by itself: any live wiring is a separate PR behind a mode flag (off / record / on), with the ENGINE hash impact stated, merged only with no open Omega position and the owner's word.

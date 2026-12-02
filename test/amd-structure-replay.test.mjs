@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   AMD_STRUCTURE_STUDY, runStructureStudy, smokeInput, freshAgainst, earlyEntrySignals, decisionSignals, evaluateSignals, renderMarkdown,
-  pedLookup, locate, locationAgrees, locationOpposes, amdActiveDir, htfTag
+  pedLookup, locate, locationAgrees, locationOpposes, amdActiveDir, htfTag, pboOf, PROMOTE_BAR, PROMOTE_MIN_OOS_EVENTS
 } from "../scripts/studies/amd/amd-structure-replay.mjs";
 import { replayAmdStructure, htfBiasLookup } from "../scripts/studies/amd/amd-replay.mjs";
 import { priceKeysIn, assertPriceFree, priceFreeTrades } from "../scripts/quant-replay-cli.mjs";
@@ -140,4 +140,24 @@ test("AMD x SMC: the smoke report carries the confluence cells, price-free, and 
   for (const v of [...Object.values(sm.rule_c), ...Object.values(sm.rule_a2), ...Object.values(sm.location_only)]) assert.equal(v.verdict, "synthetic_input");
   assert.deepEqual(priceKeysIn(sm), []);
   assert.match(renderMarkdown(report), /AMD x SMC premium \/ discount/);
+});
+
+test("AMD x SMC: the pre-registered bar is in the report, applied to every rule, and PBO matches the validator's rule", async () => {
+  assert.equal(PROMOTE_BAR.length, 7, "six conditions and the otherwise line");
+  assert.equal(PROMOTE_MIN_OOS_EVENTS, 20);
+  // quant_validator.py's own PBO test case: 3 of 4 splits pick a config below the OOS median.
+  assert.equal(pboOf({ is_scores_per_split: [[2, 1], [2, 1], [2, 1], [2, 1]], oos_scores_per_split: [[-0.5, 1.2], [-0.4, 1.1], [-0.3, 1.0], [1.1, 0.2]] }), 0.75);
+  assert.equal(pboOf(null), null, "no grid: n/a, which fails condition 4");
+  const { report } = await runStructureStudy({ ...smokeInput(), synthetic: true, dataSource: "synthetic_smoke", python: "/nonexistent/python" });
+  const rules = [report.rule_a, report.rule_b, report.rule_ab, ...Object.values(report.smc.rule_a2), ...Object.values(report.smc.location_only), ...Object.values(report.smc.rule_c)];
+  for (const r of rules) {
+    assert.deepEqual(r.bar.conditions.map((c) => c.id), [1, 2, 3, 4, 5, 6]);
+    assert.equal(r.verdict, "synthetic_input", "synthetic input is never promoted, whatever the bar says");
+  }
+  assert.equal(report.smc.no_lookahead.passed, true, "the SMC reading passes its own prefix check");
+  assert.ok(Object.keys(report.smc.decision_buckets.m15.by_location_and_amd).length > 0);
+  for (const k of Object.keys(report.smc.decision_buckets.m15.relative_to_side)) assert.match(k, /^(location_with|location_against|equilibrium|no_range)\|amd_(with|against|none)$/);
+  const md = renderMarkdown(report);
+  assert.match(md, /pre-registered by the orchestrator/);
+  assert.match(md, /P \/ EQ \/ D x AMD direction/);
 });
