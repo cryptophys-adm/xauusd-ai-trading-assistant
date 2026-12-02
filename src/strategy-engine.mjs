@@ -17,6 +17,7 @@
 //
 // Advisory only: no orders, no position size, no broker. The H1 chain stays one input (its
 // decision is the 1H Desk's view inside the 1H room) and is reported beside the engine's decision.
+import { ictSetupMode } from "./ict-setup.mjs";
 import { readTimeframeThread } from "./timeframe-threads.mjs";
 import { feedLabel } from "./feed.mjs";
 import { readWarRoom } from "./war-room.mjs";
@@ -599,6 +600,9 @@ export async function loadStrategyInputs(env, { now = Date.now(), m5Context = nu
     h1Bars: h1Bars.slice(-60), m15Bars: m15Bars.slice(-60), h4Bars: h4Bars.slice(-60), d1Bars: d1Bars.slice(-60), w1Bars: w1Bars.slice(-2),
     // #707 PR 3: 120 closed M15 bars (~30h Asia-London-NY cycle) for AMD phase analysis without changing m15Bars.
     amdBars: m15Bars.slice(-120),
+    // ICT_SETUP_MODE (src/ict-setup.mjs): the closed 5m bars of the ICT trigger, read only while the switch is not off
+    // (never stored: slimInputs keeps only what buildStrategy reads).
+    ...(ictSetupMode(env) !== "off" ? { ictM5Bars: (await seriesCandles(env, "5m")).slice(-160) } : {}),
     h1Chain: m15?.h1 ?? h1?.h1 ?? null,
     // The gated economic events around now (backlog 11.1); a missing calendar gives no caution.
     calendar: { events: await gatedEvents(env, { now }).catch(() => []) },

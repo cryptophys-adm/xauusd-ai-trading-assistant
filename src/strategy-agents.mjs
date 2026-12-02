@@ -506,7 +506,48 @@ const amdDistribution15r = Object.freeze({
   }
 });
 
-export const STRATEGY_AGENTS = Object.freeze([zonePullback, sweepReversal, breakoutRetest, rangeFade, ...PATTERN_AGENTS, patternInside, orbBreakout, amdDistribution, amdDistribution15r]);
+/**
+ * The ICT entry model as a SHADOW strategy agent only (the orchestrator's architecture decision 2026-12-02, from RFC1 §D
+ * and §F: ICT is a confirmation and context layer, never a live entry generator by itself). It reads the 15m ICT setup
+ * (src/ict-setup.mjs, ctx.ict, present only while ICT_SETUP_MODE is record or on) and plans only a live setup on its own
+ * side (mss_confirmed or in_fvg_or_ote): the entry at price while price is inside the leg's FVG (else its OTE band), else a
+ * limit at the zone's near edge while price is still beyond it; no plan once price is deeper than the zone; the stop
+ * beyond the sweep extreme (the ICT invalidation) by the agents' pad; TP1 the next opposing liquidity when it lies ahead.
+ * Never in STRATEGY_AGENTS_LIVE (a test pins it): its plans are recorded (strategy_plans, status shadow) and measured by
+ * the plan learner with costs; only the owner can promote it, from that evidence.
+ */
+const ictSweepMss = Object.freeze({
+  id: "ict_sweep_mss", version: 1, label: "ICT sweep and MSS (shadow)",
+  fits: "An ICT setup on 15m: a liquidity sweep, a displacement and a market structure shift, entered on the retrace into the leg's fair value gap or its 0.62-0.79 OTE band, the stop beyond the sweep extreme, the target the next opposing liquidity.",
+  plan(dir, ctx) {
+    const s = ctx.ict ?? null;
+    if (!s || s.dir !== dir || !["mss_confirmed", "in_fvg_or_ote"].includes(s.state)) return null;
+    if (!isNum(ctx.price) || !isNum(ctx.atr) || ctx.atr <= 0 || !isNum(s.invalidation)) return null;
+    const zone = s.fvg && isNum(s.fvg.low) && isNum(s.fvg.high) ? { ...s.fvg, kind: "fair value gap" } : s.ote && isNum(s.ote.low) && isNum(s.ote.high) ? { ...s.ote, kind: "OTE band" } : null;
+    if (!zone) return null;
+    const near = dir > 0 ? zone.high : zone.low, far = dir > 0 ? zone.low : zone.high;
+    const inside = ctx.price >= zone.low && ctx.price <= zone.high;
+    if (!inside && dir * (ctx.price - far) < 0) return null;
+    const entry = inside ? ctx.price : near;
+    const stop = s.invalidation - dir * AGENT_RULES.pad_atr * ctx.atr;
+    const rawRisk = dir * (entry - stop);
+    if (!(rawRisk > 0)) return null;
+    const risk = Math.max(rawRisk, AGENT_RULES.min_risk_atr * ctx.atr);
+    const t = s.target && isNum(s.target.price) && dir * (s.target.price - entry) > 0 ? s.target : null;
+    const note = t ? `the next ${t.kind} liquidity` : null;
+    const targets = t ? { tp1: t.price, tp1_note: note, tp2: entry + dir * Math.max(3 * risk, Math.abs(t.price - entry) + risk), tp2_note: "an extension beyond the next liquidity", measured: { price: t.price, note } } : null;
+    const plan = finishPlan(this.id, dir, {
+      entry, stop, atLevel: inside,
+      entryNote: inside ? `price inside the ICT ${zone.kind} of the displacement leg` : `a retrace to the ICT ${zone.kind} of the displacement leg`,
+      stopNote: `beyond the ICT sweep ${dir > 0 ? "low" : "high"} (the setup's invalidation)`,
+      setup: `ICT ${dir > 0 ? "bullish" : "bearish"} sweep, displacement and MSS (${s.with_trend === true ? "with" : s.with_trend === false ? "counter to" : "no clear"} 1H/4H trend)`,
+      targets
+    }, ctx);
+    return plan ? { ...plan, chart: "15m" } : null;
+  }
+});
+
+export const STRATEGY_AGENTS = Object.freeze([zonePullback, sweepReversal, breakoutRetest, rangeFade, ...PATTERN_AGENTS, patternInside, orbBreakout, amdDistribution, amdDistribution15r, ictSweepMss]);
 export const AGENT_IDS = Object.freeze(STRATEGY_AGENTS.map((a) => a.id));
 /**
  * Z2b's TP2 helper (src/zone-types.mjs zoneAim, tp_typed): the agents whose targets come from the key levels
@@ -652,11 +693,13 @@ export async function syncAgentBreaker(env, records, { send = null, now = Date.n
 }
 
 /** Pure: the agents' context of a direction from the strategy engine's output and the decision's inputs. */
-export function agentContext({ strategy = null, bars = [], regime = null, scalp = false, basePlan = undefined, calibration = null, suspendedPatterns = [], keyZone = false, entryZone = false, events = [], amd = null } = {}) {
+export function agentContext({ strategy = null, bars = [], regime = null, scalp = false, basePlan = undefined, calibration = null, suspendedPatterns = [], keyZone = false, entryZone = false, events = [], amd = null, ict = null } = {}) {
   return {
     // Track A PR 7: the calendar's events (inputs.calendar.events), for the opening range's release check.
     events: Array.isArray(events) ? events : [],
     ...(amd ? { amd } : {}),
+    // ICT_SETUP_MODE record and on (src/ict-setup.mjs): the 15m ICT setup, for the shadow agent ict_sweep_mss only.
+    ...(ict ? { ict } : {}),
     strategy, scalp: scalp === true, regime: typeof regime === "string" ? regime : null, basePlan, ...(keyZone === true ? { keyZone: true } : {}), ...(entryZone === true ? { entryZone: true } : {}),
     // The Projection Agent's reading (owner 2026-11-13: "libatkan Projection Agent karena dia yang punya
     // knowledge terkait price action"): the chart patterns it detected on each chart and each pattern's

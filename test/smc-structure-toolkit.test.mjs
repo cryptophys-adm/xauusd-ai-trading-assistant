@@ -318,7 +318,9 @@ test("TK-8. only the view reads the Toolkit; nothing reaches the Decision Engine
   const importers = src.filter((f) => /from "\.\/smc-structure(-view)?\.mjs"/.test(read(`src/${f}`)));
   // index.ts imports the view (its read route) only; smc-confirm.mjs (SMC_CONFIRM_MODE, #794) imports the pure core and
   // pins its pivot k by value to V1 (TK-7 scans it).
-  assert.deepEqual(importers.sort(), ["index.ts", "smc-confirm.mjs", "smc-structure-view.mjs"]);
+  // ict-setup.mjs (ICT_SETUP_MODE) imports the pure core pinned to SMC_V1, never the Toolkit (the users check above).
+  assert.deepEqual(importers.sort(), ["ict-setup.mjs", "index.ts", "smc-confirm.mjs", "smc-structure-view.mjs"]);
+  assert.match(read("src/ict-setup.mjs"), /import \{ SMC_V1, smcBars, analyzeBars, atrAt, wickSweep, knownPivots \} from "\.\/smc-structure\.mjs";/);
   assert.match(read("src/smc-confirm.mjs"), /import \{ smcBars, structureEvents \} from "\.\/smc-structure\.mjs";/);
   assert.match(read("src/index.ts"), /import \{ readSmcStructureView \} from "\.\/smc-structure-view\.mjs";/);
   for (const f of src.filter((x) => /^(decision-engine|omega-)/.test(x))) assert.doesNotMatch(read(`src/${f}`), /smc-structure/, f);

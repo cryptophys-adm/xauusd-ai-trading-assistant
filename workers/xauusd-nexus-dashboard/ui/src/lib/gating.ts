@@ -35,6 +35,11 @@ export const COUNCIL_IDS = ["allowed", "council", "confidence", "stance", "smc_c
  * assess, not guardrailsFor) and the AMD corroboration (a caution for the council), drawn beside the guardrails.
  */
 export const AMD_IDS = ["amd_guard", "amd_corroboration"] as const;
+/**
+ * ICT setup layer (src/ict-setup.mjs, ICT_SETUP_MODE): the 15m ICT setup read as confirmation and context, beside the
+ * guardrails. Never a check: in on it is a caution (a plan against a live setup) or a confluence note for the council.
+ */
+export const ICT_IDS = ["ict_setup"] as const;
 /** The execution gates, in eaSignal's order (src/gating-view.mjs GATING_GATES). */
 export const GATE_IDS = ["entry_trigger", "grid_adapt", "range_mode", "cell_gate", "arm_gate"] as const;
 export const RESULT_IDS = ["final", "omega"] as const;
@@ -214,6 +219,15 @@ export const NODES: NodeDef[] = [
       { k: "live record", v: amdMetricsLine(amdMetricsOf(sw(g, "AMD_CORROBORATION_MODE")?.amd_metrics, "AMD_CORROBORATION_MODE")) ?? "not read" }
     ] },
 
+  // ICT setup layer (src/ict-setup.mjs): read only, price-masked (states, bars ago and ATR distances only).
+  { id: "ict_setup", stage: "guardrails", title: "ICT setup", code: "ICT_SETUP_MODE", rule: "Liquidity sweep → displacement → MSS → retrace into the FVG or OTE: confirmation and context, never a block.",
+    full: "The 15m ICT setup (src/ict-setup.mjs) at the decision's close, the 5m chart for its trigger: a liquidity sweep (equal pools, a swing, the previous day's high or low; lens B's reclaimed sweep corroborates), a displacement (one candle with a body of at least 1 ATR(15m), or a 2-3 candle impulse that leaves an FVG), a market structure shift (an internal BOS or CHoCH), then the retrace into the leg's FVG or its 0.62-0.79 OTE band; invalidated by a close beyond the sweep extreme, expired when a stage does not come in time. With or against the H1/H4 structure, and the London or New York kill zone. record stores it and the plan's agreement or conflict with no behaviour change; on gives the council a caution when the plan conflicts with a live setup and a confluence note when they agree, never a block. Its entry model is the shadow agent ict_sweep_mss, measured by the plan learner and never live.",
+    source: "ict-setup.mjs · analyzeIctSetup · decision-engine.mjs assess",
+    settings: (g) => [
+      { k: "ICT_SETUP_MODE", v: swValue(g, "ICT_SETUP_MODE"), where: "fs1_page" },
+      { k: "shadow agent", v: "ict_sweep_mss (never live)", where: "config" }
+    ] },
+
   { id: "entry_trigger", stage: "gates", title: "Entry trigger", code: "trigger_required", rule: "A market entry waits for a 5m (or 15m) confirmation; a limit does not.",
     full: "ENTER_MARKET needs the confirmation the decision recorded, a broker 5m one on the 3 bars after the close (once the broker lane is ready), or a verified 5m one since. Until then the signal has no side and awaiting_reason carries the trigger's sentence. A WAIT carries no awaiting_reason: the decision's own trigger sentence per side is shown as recorded.",
     source: "ea-signal.mjs · entryTriggerFor",
@@ -344,6 +358,12 @@ export function resultOf(g: any, id: string): Result {
     const detail = `▲ ${sideTxt("long")} · ▼ ${sideTxt("short")}${fp}`;
     if (c.counter_absorption === true) return { one: { state: "read", detail: `${detail} · the ${c.side ?? "trade"} was taken against counter-absorption (a caution; counterfactual block recorded)` }, label: "caution" };
     return { one: { state: c.corroborated === true ? "pass" : "read", detail }, label: c.side ? (c.corroborated ? "corroborated" : "uncorroborated") : str(c.mode) ?? v };
+  }
+  if (id === "ict_setup") {
+    const x = obj(d.ict_setup);
+    const v = swValue(g, "ICT_SETUP_MODE");
+    if (!x) return { one: { state: v === "off" ? "skip" : "unread", detail: v === "off" ? "off: computes nothing" : v === "—" ? "the switch could not be read" : "not recorded on this decision" }, label: v === "—" ? "—" : v };
+    return { one: { state: ictStateOf(x), detail: ictLine(x) }, label: ictLabel(x) };
   }
   if ((GATE_IDS as readonly string[]).includes(id)) {
     const gate = arr(obj(g?.execution)?.gates).find((x: any) => x?.id === id);
@@ -539,3 +559,43 @@ export const CONTROL_HINT: Record<ControlKind, string> = {
   trading_mode: `writes POST /omega/api/trading-mode: ${ROUTES_TEXT}; the next decision uses it`,
   strategy_arm: `writes POST /omega/api/strategy-arm: ${ROUTES_TEXT}; read again at signal time`
 };
+
+// ---------------------------------------------------------------- the ICT setup node (price-masked)
+
+const ICT_STATE_TEXT: Record<string, string> = {
+  none: "no setup", liquidity_swept: "liquidity swept", displacement: "displacement", mss_confirmed: "MSS confirmed",
+  in_fvg_or_ote: "in FVG / OTE", invalidated: "invalidated", expired: "expired"
+};
+const ICT_SOURCE_TEXT: Record<string, string> = { EQL: "equal lows", EQH: "equal highs", PDL: "PDL", PDH: "PDH", swing_low: "a swing low", swing_high: "a swing high" };
+/** Pure: the ICT node's label: the state, or the plan's conflict / agreement with a live setup. */
+export function ictLabel(x: any): string {
+  if (x?.agreement === "conflict") return "conflict";
+  if (x?.agreement === "agree") return "agrees";
+  return ICT_STATE_TEXT[str(x?.state) ?? "none"] ?? "—";
+}
+/** Pure: the ICT node's state: a conflict reads as a caution (read), a live setup the plan agrees with as pass. */
+export function ictStateOf(x: any): State {
+  if (x?.agreement === "agree") return "pass";
+  if (x?.state === "none" || !x?.state) return "skip";
+  return "read";
+}
+/** Pure: the ICT node's line: the stages, the side and its trend, the kill zone, the levels in ATR, the plan's agreement. */
+export function ictLine(x: any): string {
+  const st = str(x?.state) ?? "none";
+  if (st === "none") return `no ICT setup at this close${str(x?.reason) ? ` (${String(x.reason).replace(/_/g, " ")})` : ""}`;
+  const side = str(x?.side) === "BUY" ? "▲ bullish" : str(x?.side) === "SELL" ? "▼ bearish" : "—";
+  const trend = x?.with_trend === true ? "with the H1/H4 trend" : x?.with_trend === false ? "counter-trend" : "no H1/H4 trend";
+  const sw = obj(x?.sweep), dp = obj(x?.displacement), ms = obj(x?.mss), kz = obj(x?.kill_zone), af = obj(x?.atr_from_close), tr = obj(x?.trigger);
+  const parts = [
+    `${side} · ${ICT_STATE_TEXT[st] ?? st}${str(x?.reason) ? ` (${String(x.reason).replace(/_/g, " ")})` : ""} · ${trend}`,
+    sw ? `swept ${ICT_SOURCE_TEXT[str(sw.source) ?? ""] ?? "liquidity"}${num(sw.bars_ago) ? ` ${sw.bars_ago} bars ago` : ""}${sw.lens_b ? " (lens B agrees)" : ""}` : null,
+    dp ? `displacement ${str(dp.kind) ?? ""}${num(dp.body_atr) ? ` ${fixed(dp.body_atr)} ATR` : ""}` : null,
+    ms ? `${str(ms.kind) ?? "MSS"}` : null,
+    kz && (kz.at_sweep || kz.now) ? `kill zone ${String(kz.at_sweep ?? kz.now).replace("_", " ")}` : null,
+    af && num(af.invalidation) ? `invalidation ${fixed(af.invalidation)} ATR away` : null,
+    af && num(af.target) ? `target (${str(x?.target_kind) ?? "liquidity"}) ${fixed(af.target)} ATR away` : null,
+    tr ? `5m trigger ${tr.fired ? `fired (${str(tr.kind) ?? ""})` : String(str(tr.status) ?? "—").replace(/_/g, " ")}` : null,
+    x?.agreement === "conflict" ? `the ${str(x?.stance) ?? "plan"} conflicts with it (a caution in on)` : x?.agreement === "agree" ? `the ${str(x?.stance) ?? "plan"} agrees (confluence in on)` : null
+  ];
+  return parts.filter(Boolean).join(" · ");
+}

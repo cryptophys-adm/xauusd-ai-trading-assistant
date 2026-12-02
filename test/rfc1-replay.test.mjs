@@ -164,7 +164,7 @@ test("RFC1: the smoke run is price-free and every verdict is synthetic_input", a
   assert.equal(report.min_net_rrr_2.kept + report.min_net_rrr_2.dropped, report.data.signals);
   assert.deepEqual(Object.keys(report.modes_by_timeframe.modes), ["scalp", "intraday", "swing"]);
   assert.ok(verdicts.every((v) => v === "synthetic_input"), verdicts.join());
-  assert.equal(Object.keys(report.agents.table).length, AGENT_IDS.length, "all 16 agents");
+  assert.equal(Object.keys(report.agents.table).length, AGENT_IDS.length, "every agent");
   assert.equal(Object.keys(report.agents.leave_one_out).length, AGENT_IDS.length);
   assert.equal(report.calibration.floors[0].min_confidence, 0.4);
   assert.ok(report.htf_weighting.replay_fidelity.quorum_checks > 0);
