@@ -1,6 +1,6 @@
 import type { ISeriesPrimitive, ISeriesPrimitiveAxisView, ISeriesPrimitivePaneRenderer, ISeriesPrimitivePaneView, SeriesAttachedParameter, Time, ISeriesApi, SeriesType } from "lightweight-charts";
 import type { CanvasRenderingTarget2D } from "fancy-canvas";
-import type { Box } from "./zones-primitive";
+import { OB_COLUMN_MIN_WIDTH, type Box } from "./zones-primitive";
 import { T, rgba, tagText } from "./tokens";
 
 /**
@@ -59,14 +59,16 @@ class LinesRenderer implements ISeriesPrimitivePaneRenderer {
       ctx.font = `${fs}px ui-monospace, JetBrains Mono, monospace`;
       ctx.textBaseline = "alphabetic";
       const placed: Box[] = [];
+      // The labels keep clear of a strip at the right edge (the Market structure page's distribution column), on a wide chart.
+      const LW = this.owner.rightInset > 0 && W >= OB_COLUMN_MIN_WIDTH ? W - this.owner.rightInset : W;
       for (const { l, x0, y0, x1, y1 } of drawn) {
         if (!l.label) continue;
         const w = ctx.measureText(l.label).width;
         const left = Math.min(x0, x1), top = Math.min(y0, y1), bottom = Math.max(y0, y1);
         const spots = l.place === "start"
           ? [{ x: x0, y: y0 - 5 }, { x: x0, y: y0 + fs + 3 }, { x: x0 - w - 4, y: y0 - 5 }, { x: x0 - w - 4, y: y0 + fs + 3 }, { x: x0, y: y0 - fs - 8 }, { x: x0, y: y0 + 2 * fs + 6 }]
-          : [top - 3, bottom + fs + 1].flatMap((y) => [left + 4, W - 6 - w, Math.max(W * 0.35, left + 4), Math.max(W * 0.6, left + 4), Math.max(W * 0.15, left + 4)].map((x) => ({ x, y })));
-        const spot = firstClear(spots, w, fs, W, H, placed);
+          : [top - 3, bottom + fs + 1].flatMap((y) => [left + 4, LW - 6 - w, Math.max(LW * 0.35, left + 4), Math.max(LW * 0.6, left + 4), Math.max(LW * 0.15, left + 4)].map((x) => ({ x, y })));
+        const spot = firstClear(spots, w, fs, LW, H, placed);
         // A plan line's label is always drawn; another line's only where it is clear of the labels before it.
         if (!spot || (!l.tag && placed.some((p) => hit(p, spot.box)))) continue;
         placed.push(spot.box);
@@ -112,6 +114,8 @@ export class LinesPrimitive implements ISeriesPrimitive<Time> {
   private requestUpdate: (() => void) | null = null;
   private readonly views = [new LinesPaneView(this)];
   private tags: TagView[] = [];
+  /** A strip at the right edge (CSS pixels) the labels keep clear of on a wide chart; 0 (the default): none. */
+  rightInset = 0;
   constructor(readonly format: (p: number) => string) {}
   attached(p: SeriesAttachedParameter<Time>): void { this.series = p.series; this.chart = p.chart; this.requestUpdate = p.requestUpdate; }
   detached(): void { this.series = null; this.chart = null; this.requestUpdate = null; }
