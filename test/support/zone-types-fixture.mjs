@@ -116,7 +116,7 @@ export const zoneGlobal = global;
 // stay those of before it (test/opening-range.test.mjs ORB-8 runs the same scenario with it on).
 // RFC2c's three switches off: these scenarios pin main's stored record byte for byte, and "record" (the default) adds
 // its own execution_gating field; test/execution-gating.test.mjs proves record leaves the stance, trade, signal and Omega as off.
-export const ZONE_ENV = Object.freeze({ MODEL_RATE_LIMIT_RETRY_MS: "0", SL_LIQUIDITY_BUFFER_MODE: "off", LIMIT_FIRST_DISCIPLINE_MODE: "off", SCALP_HORIZON_WEIGHTS_MODE: "off", TRADING_MODE: "intraday", STRATEGY_EXECUTION: "off", STRATEGY_AGENTS_LIVE: "sweep_reversal,breakout_retest,range_fade", STRATEGY_AGENTS_OFF: "orb_breakout" });
+export const ZONE_ENV = Object.freeze({ MODEL_RATE_LIMIT_RETRY_MS: "0", SL_LIQUIDITY_BUFFER_MODE: "off", LIMIT_FIRST_DISCIPLINE_MODE: "off", SCALP_HORIZON_WEIGHTS_MODE: "off", ORB_REGIME_ROUTER_MODE: "off", TRADING_MODE: "intraday", STRATEGY_EXECUTION: "off", STRATEGY_AGENTS_LIVE: "sweep_reversal,breakout_retest,range_fade", STRATEGY_AGENTS_OFF: "orb_breakout" });
 export const PLAN_COLUMNS = "setup_key, decision_key, agent, pattern, opened_at, decided_at, last_seen_at, decisions, side, entry, stop, tp1, atr_h1, mode, action, at_level, regime, context, status, version, source, rule_version";
 
 /**

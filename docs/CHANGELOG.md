@@ -5,6 +5,7 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-02
+- feat(execution-gating): ORB_REGIME_ROUTER_MODE (off | record | on, record by default; #798 Layer 2, the follow-up to #818): the session regime from the opening range width in ATR(1H) and the 1H regime (compression_trend < 1.2 ATR and trending, rotation > 2.0 ATR or ranging, defensive when 1H and 15m are both chaotic); on turns a market entry into a limit in rotation and defensive, the 0.5x defensive risk recorded only. Record stores `execution_gating.orb_regime`; Gating row and Decision Audit column. Neither engine hash moves.
 - feat(calibration): per-model council confidence calibration, and the root-cause diagnosis of the council incident since 11-30 (owner-approved P0).
   - `scripts/studies/council-incident/diagnosis.md` (read-only, price-free): the flat ~0.50 confidence and the poor selection are the model (Claude Haiku is flat on both feeds; gpt-oss on MT5 is not; Haiku's SELLs were right on the next 4 hours below the base rate); the SELL skew is in the inputs (the short side passed the guardrails on 92% of Haiku's bars, the long side 10%); a third confound: the zone-priority breaker has held `zone_ahead` since 11-27. The feed switch itself is the smallest effect found.
   - `scripts/studies/council-incident/calibration-prereg.md`, committed before the code: Platt per model on its own closed ledger outcomes, n ≥ 50 or refused, newest 30% held out, target ECE ≤ 0.05.

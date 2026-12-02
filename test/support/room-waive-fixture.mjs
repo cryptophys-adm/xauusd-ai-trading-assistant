@@ -30,7 +30,7 @@ export function loadedOf({ price = 4000, trend = "down" } = {}) {
 }
 // RFC2c's three switches off: these scenarios pin main's stored record byte for byte, and "record" (the default) adds
 // its own execution_gating field; test/execution-gating.test.mjs proves record leaves the stance, trade, signal and Omega as off.
-export const RW_ENV = Object.freeze({ MODEL_RATE_LIMIT_RETRY_MS: "0", SL_LIQUIDITY_BUFFER_MODE: "off", LIMIT_FIRST_DISCIPLINE_MODE: "off", SCALP_HORIZON_WEIGHTS_MODE: "off", TRADING_MODE: "scalp", GLOBAL_DECISION_WEIGHTED: "true", STRATEGY_EXECUTION: "off", TP1_KEY_ZONE_MODE: "off" });
+export const RW_ENV = Object.freeze({ MODEL_RATE_LIMIT_RETRY_MS: "0", SL_LIQUIDITY_BUFFER_MODE: "off", LIMIT_FIRST_DISCIPLINE_MODE: "off", SCALP_HORIZON_WEIGHTS_MODE: "off", ORB_REGIME_ROUTER_MODE: "off", TRADING_MODE: "scalp", GLOBAL_DECISION_WEIGHTED: "true", STRATEGY_EXECUTION: "off", TP1_KEY_ZONE_MODE: "off" });
 /** The decision of `minutesBefore` before CLOSE with a corridor around 4002 (below 3998-4001, above 4009-4012, 0.8 wide). */
 export function earlierRecord(minutesBefore = 15, squeeze = { squeezed: true, corridor: 8, corridor_atr: 0.8, needed: 10, below: { low: 3998, high: 4001 }, above: { low: 4009, high: 4012 } }) {
   const close = Date.parse(CLOSE) - minutesBefore * 60_000;
