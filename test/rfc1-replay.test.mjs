@@ -153,9 +153,16 @@ test("RFC1: the smoke run is price-free and every verdict is synthetic_input", a
   assert.equal(report.live_change, "none");
   const verdicts = [
     ...report.calibration.floors.filter((f) => f.bar).map((f) => f.bar.verdict), report.manipulation_active.bar.verdict,
-    ...["all", "cont", "rev"].map((k) => report.smc_confirm[k].bar.verdict), ...Object.values(report.htf_weighting.sets).map((x) => x.bar.verdict)
+    ...["all", "cont", "rev"].map((k) => report.smc_confirm[k].bar.verdict), ...Object.values(report.htf_weighting.sets).map((x) => x.bar.verdict),
+    ...Object.values(report.order_blocks.variants).map((x) => x.bar.verdict), report.min_net_rrr_2.bar.verdict,
+    ...Object.values(report.modes_by_timeframe.modes).map((x) => x.bar.verdict)
   ];
-  assert.equal(verdicts.length, 4 + 1 + 3 + 4);
+  assert.equal(verdicts.length, 4 + 1 + 3 + 4 + 3 + 1 + 3);
+  assert.deepEqual(Object.keys(report.order_blocks.variants), ["F1", "F2", "F3"]);
+  assert.deepEqual(report.order_blocks.grid, ["5m", "15m", "1h", "4h", "1D", "mode_matched"]);
+  assert.ok(report.order_blocks.no_lookahead.passed, "OBs read on a prefix equal the full read");
+  assert.equal(report.min_net_rrr_2.kept + report.min_net_rrr_2.dropped, report.data.signals);
+  assert.deepEqual(Object.keys(report.modes_by_timeframe.modes), ["scalp", "intraday", "swing"]);
   assert.ok(verdicts.every((v) => v === "synthetic_input"), verdicts.join());
   assert.equal(Object.keys(report.agents.table).length, AGENT_IDS.length, "all 16 agents");
   assert.equal(Object.keys(report.agents.leave_one_out).length, AGENT_IDS.length);

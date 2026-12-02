@@ -32,8 +32,15 @@ The split is a 60/40 chronological cut. The costs are `DEFAULT_REALISTIC_COST_MO
 | D-rev (reversals by sweep / CHoCH) | hold | 4 | `hold` (1, 2, 3, 4) before 11-30. |
 | E mode-matched weights | insufficient_n | 1, 2, 3, 5 | 1 OOS block |
 | E all-scalp / all-intraday / all-swing | insufficient_n | 1, 2, 3, 5 | 0 to 2 OOS blocks |
+| F1 OB entry and stop (mode-matched) | hold | 1, 2, 3, 4 | OOS −5.50 vs −0.17 |
+| F2 OB target (mode-matched) | hold | 2, 4 | OOS +0.14 vs −0.17; fails 1.5× and PBO (0.75) |
+| F3 F1 + F2 (mode-matched) | hold | 1, 2, 3, 4 | OOS −8.77 |
+| G net RRR > 2.0 at the chosen target | hold | 1, 2, 3, 4 (no grid) | Portfolio worse; see the scalp note |
+| H scalp (15m cadence, M15 TF witness) | insufficient_n | 1, 2, 3, 5 | 5 OOS blocks |
+| H intraday (1H cadence, H1 + H4) | hold | 1, 2, 3 | |
+| H swing (4H cadence, H4 + D1) | hold | 1, 2, 3 | |
 
-**Bottom line.** No cell is a promotion I would back.
+**Bottom line.** No cell is a promotion I would back. F, G and H (added at the orchestrator's request, pre-registered at 33b9fa2) are all `hold` or `insufficient_n`, both on the full window and before 11-30.
 
 The two cells that clear the bar fail on inspection:
 
@@ -224,6 +231,95 @@ The RFC's intraday row labels the 25% column both "H1" (the header) and "(H4)" (
 - The weights change almost no traded decision. Their effect would fall on the WAIT sides they newly let through. The council's choice there cannot be replayed, so those sides are counted, not traded.
 - **Tuned weights: not verified.** `witness_weighting_state` and `weighting_states` are empty in D1. The decisions record `weights_source` `default` on 1433 rows, `aether_adaptive` on 21, and none on 165. So only the recorded (static) weights could be replayed.
 
+## F. Order blocks as primary key levels (`analyzeSmc`, `SMC_TOOLKIT`)
+
+**Setup.**
+
+- OBs are read point-in-time: the newest 500 closed bars of each timeframe at the decision's close, active OBs only.
+- No lookahead: passed (125 prefix reads).
+- Where no usable OB exists, the decision keeps its own plan.
+
+**How to read the "on their own" figures.** They score each changed decision's trade alone, without the one-per-side rule. Consecutive decisions repeat one move, so these are sums over overlapping trades, not a P&L.
+
+| Variant | Mode-matched portfolio OOS (baseline −0.17) | OB plans on their own vs original plans on their own (changed decisions) | Verdict |
+|---|---|---|---|
+| F1 entry and stop at the OB | −5.50 (IS Δ −17.1) | −0.15 R on 195 fills vs +0.28 R on 568 | hold (1, 2, 3, 4) |
+| F2 target at the opposing OB | +0.14 (IS Δ −0.77) | +0.07 R on 375 vs +0.21 R on 376 | hold (2, 4) |
+| F3 both | −8.77 (IS Δ −13.1) | −0.48 R on 120 vs +0.22 R on 384 | hold (1, 2, 3, 4) |
+
+**Readings.**
+
+- **The OB entry rarely fills, and loses when it does.** The 15m-close decisions mostly sit above a demand OB (or below a supply OB), so a limit at its proximal edge fills on about a third of them. The fills are adverse: −0.13 to −0.62 R on the 5m, 15m and 1H OBs.
+  - The 4H and 1D OB entries are positive (+0.54 on 17, +0.30 on 6), but n is tiny.
+- **The OB targets by timeframe:**
+  - The 1H OB target is the only positive cell (portfolio OOS Δ +2.83).
+  - The 4H target loses on every fill (0% win on 126).
+  - The 1D target is far away. Its "+1517 R on their own" is the overlapping-sum artefact above, held to the 72-hour exit in a trending month. As a portfolio it is −6.6 R OOS.
+- **By `volume_share` tier** (mode-matched F1, OB plans on their own):
+  - null: 170 trades, −0.06 R;
+  - 0.25 to 0.5: 20 trades, −0.91 R;
+  - ≥ 0.5: 5 trades, −0.14 R.
+
+  Most OBs have no share. The share needs MT5 tick volume on every bar, and the series is TV-sourced before 11-30. No tier is positive.
+- **`buy_pct`: not verified.** There is no such field in the OB code on main.
+- **Before 11-30:** F1, F2 and F3 are all `hold`, and below that window's baseline (+5.51 OOS).
+
+**Reading.** As implemented here, the OB as the primary entry level would have hurt this month. A 1H opposing OB as the target is the one cell worth a pre-registered re-test.
+
+## G. A minimum net RRR of 2.0 at the chosen target (the owner's Omega policy)
+
+**Kept and dropped.** 211 decisions are kept and 409 dropped (123 of the dropped are OOS).
+
+**Portfolio** (one per side):
+
+| Set | Trades | Net R |
+|---|---|---|
+| All | 42 | +12.26 (baseline +17.24) |
+| IS | 21 | +13.58 |
+| OOS | 21 | −1.33 (baseline −0.17) |
+
+At 1.5× it is +11.25; at 2× +10.23. **Verdict: `hold`** (1, 2, 3, 4). There is no grid, so condition 4 fails, as pre-registered. Before 11-30 it is also `hold` (OOS +1.43 vs +5.51).
+
+| Mode | Decisions | Net > 2R reachable | Gross ≥ 2R | Kept, on their own | Dropped, on their own |
+|---|---|---|---|---|---|
+| scalp | 546 | **27.7%** | 27.8% | **+0.90 R × 140** | +0.06 R × 364 |
+| intraday | 50 | 74% | 80% | −0.26 R × 36 | +0.75 R × 13 |
+| swing | 21 | 95% | 100% | +0.48 R × 20 | −1.04 R × 1 |
+| range | 3 | 100% | 100% | +1.62 R × 3 | — |
+
+**Plainly:**
+
+- **Scalp.** Only about 28% of scalp decisions have a nearest-level target that reaches 2R net, so the rule would remove about 72% of scalp entries. The scalp decisions that do reach 2R earned far more per decision (+0.90 R; +1.10 R before 11-30) than the rest (+0.06 R).
+  - The portfolio still loses because a 2R-plus trade holds the side longer and the one-per-side rule skips what follows. The kept set is 42 trades against 131.
+- **Intraday.** The rule keeps the losers (−0.26 R) and drops the winners (+0.75 R), on small n.
+- **What this means for applying the policy.** Applied as a hard filter on today's 15m engine, it lowers the net R of the month. The per-decision scalp evidence suggests it works better as a priority or size rule (prefer ≥ 2R net plans) than as a blanket filter. That would need its own pre-registered test.
+- **Not verified:** which decisions Omega itself would have taken (its own gates are not replayable). All engine decisions are used.
+
+## H. Modes by timeframe playground
+
+Each mode is replayed on every recorded decision, with:
+
+- its cadence: scalp 15m, intraday 1H closes, swing 4H closes;
+- only its playground's timeframe witnesses: M15 / H1+H4 / H4+D1 (the others unchanged);
+- its own `MODE_THRESHOLDS`, including min_rrr.
+
+| Mode | Decisions kept (of 620) | Blocked: cadence / quorum / reward | All net R (today +17.24) | OOS net R (today −0.17) | Verdict |
+|---|---|---|---|---|---|
+| scalp | 609 | 0 / 11 / 0 | +16.87 | −2.25 | insufficient_n (5 OOS blocks) |
+| intraday | 66 | 480 / 4 / 70 | +13.02 | −0.24 | hold (1, 2, 3) |
+| swing | 12 | 583 / 2 / 23 | +0.62 | −2.07 | hold (1, 2, 3) |
+
+**Readings.**
+
+- **The cadence does nearly all the blocking.** Restricting the timeframe witnesses changes almost nothing (2 to 11 decisions).
+- **The decisions intraday and swing would drop are profitable on their own:** +0.27 R × 512 and +0.28 R × 565. Before 11-30 all three are again `hold` / `insufficient_n`.
+- **Not verified:**
+  - The council's stance, confidence, plans and targets at a 1H, 4H or 1D close: only the 15m council ran. A real intraday or swing engine would make other decisions, not a subset of these.
+  - 5m-cadence scalp decisions.
+  - A playground timeframe's own key levels.
+
+  H therefore measures only "today's decisions, thinned to the playground's cadence and timeframe rooms". It says little about a true multi-timeframe engine.
+
 ## Not verified
 
 - **Tuned weights.** The tuned quorum weights per TF and regime could not be read (the D1 tables are empty). E covers the recorded static weights only.
@@ -237,6 +333,7 @@ The RFC's intraday row labels the 25% column both "H1" (the header) and "(H4)" (
 - **5m status handling.** `unread` (9) and `waiting` (5, at the end of the data) decisions pass the confirmation.
 - **D-rev's 45-minute sweep look-back** is a study choice.
 - **Validator sensitivity.** The validator's 20% parameter-sensitivity check has no perturbations supplied, so the validator verdict is FAIL everywhere. Its DSR and bootstrap figures are information only, as pre-registered.
+- **F, G and H items.** `buy_pct` (no such field); Omega's own gates in G; the council at other timeframes in H; OB `volume_share` is null wherever a bar is not MT5 tick volume (most of the window).
 - **The 11-30 switch.** The feed switch (TV → MT5) and the council-model change on 11-30 coincide and cannot be separated. The `--until 2026-11-30` run is the sensitivity check.
 - **Method changes after the first run.**
   - Before the first real-data run, the code fixed the D and E grids, the B floor grid and D-rev's look-back. The pre-registration did not fix them.
@@ -253,7 +350,10 @@ The RFC's intraday row labels the 25% column both "H1" (the header) and "(H4)" (
 3. **Put the MANIPULATION_ACTIVE block (C) in `record` mode** in PR-RFC2 and collect saved R and missed R. It needs a grid (or a fresh pre-registered single-config test with a PBO waiver agreed in advance) before it can be promoted.
 4. **Keep `SMC_CONFIRM_MODE` off.** Neither the all-decisions nor the strategy-aware variant earns on a per-decision basis.
 5. **Pruning (PR-RFC3).** Demote range_fade, pattern_inside, orb_breakout and pattern_curve to shadow on the evidence above, and re-test on fresh data. Keep zone_pullback, sweep_reversal and breakout_retest. Retire amd_distribution (base) in favour of the 15r variant only once either has n ≥ 20. Hold judgement on pattern_event, pattern_gaps and pattern_pole: there is no data.
-6. **Do not ship the horizon weights on this evidence.** E changes almost no traded decision and is `insufficient_n`. Its real effect is on WAITs, which needs a shadow (record) run to measure.
+6. **OBs (F).** Do not make the OB the primary entry level on this evidence. Re-test the 1H opposing OB as a target with a pre-registered design and MT5-volume history.
+7. **Minimum net RRR 2.0 (G).** It is the owner's call. As a hard filter it costs net R this month and removes about 72% of scalp entries. Consider it as a priority or size rule and pre-register that test.
+8. **Timeframe playgrounds (H).** They need a council that actually decides at 1H and 4H closes (a shadow run) before they can be measured. Thinning today's 15m decisions loses net R.
+9. **Do not ship the horizon weights on this evidence.** E changes almost no traded decision and is `insufficient_n`. Its real effect is on WAITs, which needs a shadow (record) run to measure.
 
 ## Reproduce
 

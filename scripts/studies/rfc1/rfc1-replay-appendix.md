@@ -150,3 +150,79 @@ Replay fidelity: the recomputed quorum check agrees with the recorded one on 322
 - all_intraday: **insufficient_n** (failed 1, 2, 3, 5): (1) FAIL OOS net -1.3218 vs baseline -0.1689 (OOS exp -0.0307); (2) FAIL OOS net at 1.5x -2.2352 vs baseline -1.0947; (3) FAIL fold deltas 2.0644, 0, 0, -1.1529, 0; (4) pass PBO 0.25 (4 of 4 splits); (5) FAIL 2 OOS events; (6) pass recorded at decision time (the council's confidence / the witness cards), no bar after the close is read. Blocked on their own 6 | 33% | -0.3192 | -1.9152.
 
 - all_swing: **insufficient_n** (failed 1, 2, 3, 5): (1) FAIL OOS net -0.1689 vs baseline -0.1689 (OOS exp -0.0038); (2) FAIL OOS net at 1.5x -1.0947 vs baseline -1.0947; (3) FAIL fold deltas -0.0013, 0, 0, 0, 0; (4) pass PBO 0.25 (4 of 4 splits); (5) FAIL 0 OOS events; (6) pass recorded at decision time (the council's confidence / the witness cards), no bar after the close is read. Blocked on their own 2 | 50% | 1.7191 | 3.4382.
+
+## F. Order blocks as primary key levels (SMC_TOOLKIT)
+
+No lookahead: passed (125 reads). not verified: no buy_pct field in the OB code on main.
+
+### F1
+
+| OB timeframe | plans changed (OOS) | OOS net R | IS Δ | OOS Δ | changed: OB plan on own (n, win, exp, net) | changed: original plan on own |
+|---|---|---|---|---|---|---|
+| 5m | 579 (160) | 0.3522 | -13.0509 | 0.5211 | 207 | 17% | -0.1317 | -27.2712 | 544 | 56% | 0.2782 | 151.3646 |
+| 15m | 604 (185) | -3.856 | -22.57 | -3.6871 | 115 | 10% | -0.6168 | -70.9373 | 566 | 55% | 0.27 | 152.8084 |
+| 1h | 604 (186) | 4.2925 | -18.5481 | 4.4614 | 56 | 20% | -0.4242 | -23.7579 | 564 | 56% | 0.2887 | 162.8319 |
+| 4h | 570 (170) | 0.4942 | -22.1392 | 0.6631 | 17 | 88% | 0.5389 | 9.1612 | 533 | 58% | 0.3326 | 177.2897 |
+| 1D | 608 (186) | -1.0453 | -17.6639 | -0.8764 | 6 | 100% | 0.2952 | 1.7709 | 568 | 55% | 0.2821 | 160.2555 |
+| mode_matched | 604 (183) | -5.497 | -17.144 | -5.3281 | 195 | 17% | -0.1456 | -28.3847 | 568 | 55% | 0.2821 | 160.2555 |
+
+By volume_share tier (mode-matched, OB plans on their own): 0_25_to_0_5 20 | 5% | -0.9128 | -18.2563; ge_0_5 5 | 20% | -0.1352 | -0.6758; null 170 | 18% | -0.0556 | -9.4526.
+
+- mode-matched: **hold** (failed 1, 2, 3, 4): (1) FAIL OOS net -5.497 vs baseline -0.1689 (OOS exp -0.3926); (2) FAIL OOS net at 1.5x -5.9041 vs baseline -1.0947; (3) FAIL fold deltas -9.0864, -11.5399, 4.2903, -4.4567, 2.7032; (4) FAIL PBO 1 (1 of 4 splits); (5) pass 183 OOS events; (6) pass OB prefix check passed (125 reads).
+
+### F2
+
+| OB timeframe | plans changed (OOS) | OOS net R | IS Δ | OOS Δ | changed: OB plan on own (n, win, exp, net) | changed: original plan on own |
+|---|---|---|---|---|---|---|
+| 5m | 329 (111) | -0.9356 | -1.7603 | -0.7667 | 313 | 58% | 0.0051 | 1.6027 | 312 | 56% | 0.2533 | 79.0419 |
+| 15m | 291 (135) | -1.7686 | -4.0349 | -1.5997 | 268 | 52% | 0.0673 | 18.0249 | 267 | 54% | 0.3903 | 104.2108 |
+| 1h | 253 (123) | 2.6595 | 1.0808 | 2.8284 | 238 | 32% | 0.7645 | 181.955 | 237 | 41% | 0.3574 | 84.7126 |
+| 4h | 136 (114) | -6.2396 | 0.5399 | -6.0707 | 126 | 0% | -1.0432 | -131.4418 | 121 | 21% | -0.4775 | -57.7722 |
+| 1D | 608 (186) | -6.6175 | 9.8513 | -6.4486 | 588 | 33% | 2.5797 | 1516.8399 | 568 | 55% | 0.2821 | 160.2555 |
+| mode_matched | 402 (152) | 0.1442 | -0.7709 | 0.3131 | 375 | 53% | 0.0732 | 27.4494 | 376 | 51% | 0.2079 | 78.1678 |
+
+By volume_share tier (mode-matched, OB plans on their own): 0_25_to_0_5 1 | 100% | 0.7609 | 0.7609; ge_0_5 14 | 7% | -0.8705 | -12.1866; lt_0_25 7 | 29% | -0.7285 | -5.0998; null 353 | 55% | 0.1246 | 43.9749.
+
+- mode-matched: **hold** (failed 2, 4): (1) pass OOS net 0.1442 vs baseline -0.1689 (OOS exp 0.003); (2) FAIL OOS net at 1.5x -0.8107 vs baseline -1.0947; (3) pass fold deltas -2.1168, 3.1046, 1.1618, -3.2172, 1.6285; (4) FAIL PBO 0.75 (4 of 4 splits); (5) pass 152 OOS events; (6) pass OB prefix check passed (125 reads).
+
+### F3
+
+| OB timeframe | plans changed (OOS) | OOS net R | IS Δ | OOS Δ | changed: OB plan on own (n, win, exp, net) | changed: original plan on own |
+|---|---|---|---|---|---|---|
+| 5m | 309 (90) | -7.4036 | -6.2623 | -7.2347 | 83 | 19% | -0.3643 | -30.2405 | 294 | 57% | 0.2521 | 74.1175 |
+| 15m | 305 (139) | -10.7532 | -11.3479 | -10.5843 | 61 | 15% | -0.5251 | -32.0287 | 282 | 54% | 0.3707 | 104.5459 |
+| 1h | 252 (124) | -2.7497 | -6.0002 | -2.5808 | 45 | 0% | -1.0348 | -46.5669 | 236 | 42% | 0.3979 | 93.9112 |
+| 4h | 98 (98) | 6.841 | 0 | 7.0099 | 0 | - | 0 | 0 | 86 | 20% | -0.4737 | -40.738 |
+| 1D | 608 (186) | 0 | -18.4269 | 0.1689 | 9 | 100% | 5.3077 | 47.7695 | 568 | 55% | 0.2821 | 160.2555 |
+| mode_matched | 409 (154) | -8.7678 | -13.1015 | -8.5989 | 120 | 23% | -0.4801 | -57.607 | 384 | 52% | 0.2244 | 86.1783 |
+
+By volume_share tier (mode-matched, OB plans on their own): 0_25_to_0_5 18 | 11% | -0.7052 | -12.6941; ge_0_5 6 | 17% | -0.5014 | -3.0084; null 96 | 25% | -0.4365 | -41.9045.
+
+- mode-matched: **hold** (failed 1, 2, 3, 4): (1) FAIL OOS net -8.7678 vs baseline -0.1689 (OOS exp -0.3812); (2) FAIL OOS net at 1.5x -9.3562 vs baseline -1.0947; (3) FAIL fold deltas -5.6786, -9.7754, -1.2494, -7.6596, 3.6813; (4) FAIL PBO n/a (4 of 4 splits dropped); (5) pass 154 OOS events; (6) pass OB prefix check passed (125 reads).
+
+## G. Minimum net RRR 2.0 at the chosen target
+
+Kept 211, dropped 409 (123 OOS). Portfolio: all 42 | 33% | 0.2919 | 12.2597; IS 21 | 43% | 0.6469 | 13.5847; OOS 21 | 24% | -0.0631 | -1.325; IS Δ -4.8422, OOS Δ -1.1561. Ladder 1x 12.2597, 1.5x 11.2458, 2x 10.2316. Dropped on their own 378 | 62% | 0.0807 | 30.5091.
+
+| mode | decisions | kept | net > 2 share | gross >= 2 share | kept on own | dropped on own |
+|---|---|---|---|---|---|---|
+| intraday | 50 | 37 | 0.74 | 0.8 | 36 | 17% | -0.2558 | -9.2083 | 13 | 62% | 0.7462 | 9.7002 |
+| scalp | 546 | 151 | 0.2766 | 0.2784 | 140 | 49% | 0.9033 | 126.4564 | 364 | 62% | 0.06 | 21.8458 |
+| swing | 21 | 20 | 0.9524 | 1 | 20 | 40% | 0.4779 | 9.5575 | 1 | 0% | -1.0369 | -1.0369 |
+| range | 3 | 3 | 1 | 1 | 3 | 67% | 1.6244 | 4.8732 | 0 | - | 0 | 0 |
+
+- **hold** (failed 1, 2, 3, 4): (1) FAIL OOS net -1.325 vs baseline -0.1689 (OOS exp -0.0631); (2) FAIL OOS net at 1.5x -1.9297 vs baseline -1.0947; (3) FAIL fold deltas 2.5338, -5.5765, -1.9463, -5.5552, 5.5646; (4) FAIL PBO n/a (no grid); (5) pass 123 OOS events; (6) pass recorded at decision time (the council's confidence / the witness cards), no bar after the close is read.
+
+## H. Modes by timeframe playground
+
+| mode | decisions kept | blocked (cadence / quorum / reward) | blocked OOS | all net R | OOS net R | IS Δ | OOS Δ | verdict |
+|---|---|---|---|---|---|---|---|---|
+| scalp | 609 | 11 (0 / 11 / 0) | 5 | 16.871 | -2.2492 | 0.6933 | -2.0803 | insufficient_n |
+| intraday | 66 | 554 (480 / 4 / 70) | 170 | 13.0193 | -0.2411 | -5.1665 | -0.0722 | hold |
+| swing | 12 | 608 (583 / 2 / 23) | 192 | 0.6238 | -2.069 | -15.7341 | -1.9001 | hold |
+
+- scalp: **insufficient_n** (failed 1, 2, 3, 5): (1) FAIL OOS net -2.2492 vs baseline -0.1689 (OOS exp -0.0549); (2) FAIL OOS net at 1.5x -3.101 vs baseline -1.0947; (3) FAIL fold deltas 1.0267, -0.3334, 1.0187, -1.1801, -0.9002; (4) pass PBO 0 (4 of 4 splits); (5) FAIL 5 OOS events; (6) pass recorded at decision time (the council's confidence / the witness cards), no bar after the close is read. Blocked on their own 11 | 45% | -0.2038 | -2.2413.
+
+- intraday: **hold** (failed 1, 2, 3): (1) FAIL OOS net -0.2411 vs baseline -0.1689 (OOS exp -0.0201); (2) FAIL OOS net at 1.5x -0.5419 vs baseline -1.0947; (3) FAIL fold deltas 3.0833, -6.3819, -4.4238, -1.8591, 5.3615; (4) pass PBO 0 (4 of 4 splits); (5) pass 170 OOS events; (6) pass recorded at decision time (the council's confidence / the witness cards), no bar after the close is read. Blocked on their own 512 | 58% | 0.2722 | 139.3788.
+
+- swing: **hold** (failed 1, 2, 3): (1) FAIL OOS net -2.069 vs baseline -0.1689 (OOS exp -1.0345); (2) FAIL OOS net at 1.5x -2.1035 vs baseline -1.0947; (3) FAIL fold deltas -1.1943, -9.4404, -7.6553, -4.2901, 5.9646; (4) pass PBO 0 (4 of 4 splits); (5) pass 192 OOS events; (6) pass recorded at decision time (the council's confidence / the witness cards), no bar after the close is read. Blocked on their own 565 | 56% | 0.2807 | 158.6007.

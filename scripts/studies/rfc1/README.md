@@ -7,6 +7,11 @@ This is a read-only study of the Decision Engine's recorded decisions. It covers
 - **C.** A MANIPULATION_ACTIVE hard block.
 - **D.** The SMC 5m confirmation (`smcConfirm5m`), on every decision and strategy-aware.
 - **E.** The RFC's horizon-matched quorum weights.
+- **F.** Order blocks (`SMC_TOOLKIT`) as entry, stop and target levels.
+- **G.** A minimum net RRR of 2.0 at the chosen target.
+- **H.** Modes by timeframe playground.
+
+F, G and H were added in a pre-registered addendum.
 
 The pre-registered bar is in [`PREREGISTRATION.md`](PREREGISTRATION.md), the findings in [`rfc1-report.md`](rfc1-report.md), and the full tables in the appendices.
 

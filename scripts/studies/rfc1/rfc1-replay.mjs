@@ -22,6 +22,9 @@
 //   D  the SMC 5m confirmation (smcConfirm5m, SMC_V1 tiers): on every decision; on continuation agents only; and with the
 //      reversal agents confirmed by a wick / EQH-EQL sweep or a CHoCH instead.
 //   E  the RFC's horizon-matched quorum weights per mode against the recorded (static) weights, a differential replay.
+//   F  order blocks (analyzeSmc, SMC_TOOLKIT, point-in-time) as the plan's entry/stop (F1), target (F2) or both (F3), by OB
+//      timeframe and mode-matched; G a minimum net RRR of 2.0 at the chosen target; H modes by timeframe playground (the
+//      mode's cadence and timeframe witnesses). F, G and H were pre-registered in the addendum before they ran.
 // Costs: DEFAULT_REALISTIC_COST_MODEL (round trip = spread + commission + 2 x slippage, SL-D3) and the 1x / 1.5x / 2x
 // ladder; the Signal Ledger's simulateSignal; a 60/40 chronological cut; a 5-fold purged walk-forward (1-day embargo).
 // The report holds counts, R statistics, times and verdicts only (assertPriceFree).
@@ -31,10 +34,10 @@ import { fileURLToPath } from "node:url";
 import { validateQuantBars, verifyNoLookahead } from "../../../src/quant-dataset.mjs";
 import { DEFAULT_REALISTIC_COST_MODEL, applyExecutionCosts, stressCostModels } from "../../../src/quant-cost-model.mjs";
 import { simulateSignal, FILL_WINDOW_MS } from "../../../src/signal-ledger.mjs";
-import { AGENT_IDS, agentsConsensus, DEFAULT_AGENT } from "../../../src/strategy-agents.mjs";
-import { WITNESS_WEIGHTS, quorumOf } from "../../../src/decision-engine.mjs";
+import { AGENT_IDS, AGENT_RULES, agentsConsensus, DEFAULT_AGENT } from "../../../src/strategy-agents.mjs";
+import { WITNESS_WEIGHTS, MODE_THRESHOLDS, quorumOf } from "../../../src/decision-engine.mjs";
 import { smcConfirm5m, SMC_CONFIRM_RULE, SMC_CONFIRM_TIER_K } from "../../../src/smc-confirm.mjs";
-import { smcBars, structureEvents, equalPools, sweepEvents } from "../../../src/smc-structure.mjs";
+import { smcBars, structureEvents, equalPools, sweepEvents, analyzeBars, SMC_TOOLKIT } from "../../../src/smc-structure.mjs";
 import { AMD_DEFAULTS } from "../../../src/amd-analyzer.mjs";
 import { runQuantExperiment, summarizeTradeR, priceFreeTrades, assertPriceFree } from "../../quant-replay-cli.mjs";
 import { foldBounds, walkForwardSplit, gateExperiment } from "../../smc-structure-study.mjs";
@@ -560,6 +563,163 @@ export async function runRfc1Study({ series, d1, overruled = [], synthetic = fal
     };
   }
 
+  // ---- F. order blocks as primary key levels (SMC_TOOLKIT, point-in-time)
+  const tfSeries = { "5m": series["5m"], "15m": series["15m"], "1h": series["1h"], "4h": series["4h"], "1D": series["1D"] };
+  const tfBars = Object.fromEntries(Object.entries(tfSeries).filter(([, v]) => v?.bars?.length).map(([k, v]) => [k, smcBars(v.bars, { maxBars: Infinity })]));
+  const obCache = new Map();
+  const obsAt = (tf, t) => {
+    const b = tfBars[tf];
+    if (!b) return [];
+    let lo = 0, hi = b.length - 1, idx = -1;
+    while (lo <= hi) { const mid = (lo + hi) >> 1; if (b[mid].t <= t) { idx = mid; lo = mid + 1; } else hi = mid - 1; }
+    if (idx < 0) return [];
+    const k = `${tf}|${idx}`;
+    if (!obCache.has(k)) obCache.set(k, analyzeBars(b.slice(Math.max(0, idx + 1 - SMC_TOOLKIT.analyzeBars), idx + 1), { timeframe: tf, opts: SMC_TOOLKIT }).order_blocks.filter((o) => o.state === "active"));
+    return obCache.get(k);
+  };
+  const closeAt = new Map(m15.map((b) => [Date.parse(b.close_time), b.close]));
+  const TF_GRID = ["5m", "15m", "1h", "4h", "1D"];
+  const playground = (mode) => (mode === "swing" ? ["4h", "1D"] : mode === "intraday" || mode === "range" ? ["1h", "4h"] : ["5m", "15m"]);
+  const fTfs = (cfg, r) => (cfg === "mode_matched" ? playground(modeOf(r)) : [cfg]);
+  /** The nearest same-side OB at or beyond the reference (entry side) and the next opposing OB beyond `from` (target side). */
+  const nearestOb = (tfs, t, dir, ref, kind) => {
+    let best = null;
+    for (const tf of tfs) for (const o of obsAt(tf, t)) {
+      if (kind === "entry") {
+        if (dir > 0 && o.side === "demand" && o.top <= ref && (!best || o.top > best.top)) best = { ...o, tf };
+        if (dir < 0 && o.side === "supply" && o.bottom >= ref && (!best || o.bottom < best.bottom)) best = { ...o, tf };
+      } else {
+        if (dir > 0 && o.side === "supply" && o.bottom > ref && (!best || o.bottom < best.bottom)) best = { ...o, tf };
+        if (dir < 0 && o.side === "demand" && o.top < ref && (!best || o.top > best.top)) best = { ...o, tf };
+      }
+    }
+    return best;
+  };
+  const shareTier = (x) => (!finite(x) ? "null" : x < 0.25 ? "lt_0_25" : x < 0.5 ? "0_25_to_0_5" : "ge_0_5");
+  const fPlan = (s, variant, cfg) => {
+    const r = rowByKey.get(s.key), dir = sideDir(s.side), ref = closeAt.get(s.opened_ms), atr = r?.atr_h1;
+    if (!r || !finite(ref)) return null;
+    let entry = s.entry, stop = s.stop, tp = s.tp1, ob = null;
+    if (variant !== "F2") {
+      ob = nearestOb(fTfs(cfg, r), s.opened_ms, dir, ref, "entry");
+      if (!ob || !finite(atr)) return null;
+      entry = dir > 0 ? ob.top : ob.bottom;
+      stop = (dir > 0 ? ob.bottom : ob.top) - dir * AGENT_RULES.pad_atr * atr;
+    }
+    if (variant !== "F1") {
+      const tgt = nearestOb(fTfs(cfg, r), s.opened_ms, dir, entry, "target");
+      if (!tgt) return null;
+      tp = dir > 0 ? tgt.bottom : tgt.top;
+      ob ??= tgt;
+    }
+    const sig = signalOf({ side: s.side, entry, stop, tp, opened_ms: s.opened_ms, key: s.key, agent: s.agent, conf: s.conf, model: s.model });
+    return sig ? { ...sig, ob_tf: ob.tf, ob_share: ob.volume_share ?? null, ob_volume_reason: ob.volume_reason ?? null } : null;
+  };
+  const ruleF = { profile: "SMC_TOOLKIT", grid: [...TF_GRID, "mode_matched"], playgrounds: { scalp: playground("scalp"), intraday: playground("intraday"), swing: playground("swing") }, variants: {} };
+  for (const variant of ["F1", "F2", "F3"]) {
+    const runs = [];
+    for (const cfg of ruleF.grid) {
+      const replace = new Map();
+      for (const s of signals) { const p = fPlan(s, variant, cfg); if (p) replace.set(s, p); }
+      const g = await guardCell(`${variant}_${cfg}`, new Set(), { replace });
+      runs.push({ cfg, replace, cc: g.p.cc });
+    }
+    const split = splitScores(runs);
+    const byCfg = {};
+    for (const run of runs) {
+      const changed = [...run.replace.keys()];
+      const own = await portfolio([...run.replace.values()], `${variant}_${run.cfg}_own`, { dedupe: false });
+      const orig = await portfolio(changed, `${variant}_${run.cfg}_orig`, { dedupe: false });
+      const tiers = {};
+      own.cc.evaluated.forEach((t, i) => { const k = shareTier(own.ev.trades[i].sig.ob_share); (tiers[k] ??= []).push(t); });
+      byCfg[run.cfg] = {
+        plans_changed: changed.length, plans_changed_oos: changed.filter((s) => s.opened_ms >= cutMs).length,
+        ...cell(run.cc), ...delta(run.cc),
+        changed_decisions_on_their_own: { ob_plan: stats(own.cc.evaluated), original_plan: stats(orig.cc.evaluated) },
+        by_volume_share_tier: Object.fromEntries(Object.entries(tiers).sort().map(([k, ts]) => [k, stats(ts)]))
+      };
+    }
+    const chosen = runs.find((x) => x.cfg === "mode_matched");
+    ruleF.variants[variant] = {
+      by_config: byCfg, stress_ladder: ladder(chosen.cc),
+      validation: gate(`${variant}_mode_matched`, chosen.cc, split, runs.length),
+      bar: promoteBar({ cc: chosen.cc, events: byCfg.mode_matched.plans_changed_oos, split, lookahead: { passed: true, note: "OBs read on bars closed at or before the decision's close (analyzeBars on a prefix)" } })
+    };
+  }
+  // F no lookahead: the OBs at a decision equal those on the series cut at that close.
+  const fLook = (() => {
+    let checked = 0, mismatches = 0;
+    for (const s of signals.filter((_, i) => i % 25 === 0)) for (const tf of TF_GRID) {
+      const b = tfBars[tf]; if (!b) continue;
+      const cut = b.filter((x) => x.t <= s.opened_ms);
+      const a = analyzeBars(cut.slice(-SMC_TOOLKIT.analyzeBars), { timeframe: tf, opts: SMC_TOOLKIT }).order_blocks.filter((o) => o.state === "active");
+      checked += 1;
+      if (JSON.stringify(a) !== JSON.stringify(obsAt(tf, s.opened_ms))) mismatches += 1;
+    }
+    return { passed: checked > 0 && mismatches === 0, checked, mismatches };
+  })();
+  ruleF.no_lookahead = fLook;
+  for (const v of Object.values(ruleF.variants)) { const c6 = v.bar.conditions.find((c) => c.id === 6); c6.pass = fLook.passed; c6.value = `OB prefix check ${fLook.passed ? "passed" : "FAILED"} (${fLook.checked} reads)`; Object.assign(v.bar, verdictOf({ conditions: v.bar.conditions, events: v.by_config.mode_matched.plans_changed_oos, synthetic })); }
+  ruleF.buy_pct = "not verified: no buy_pct field in the OB code on main";
+
+  // ---- G. a minimum net RRR of 2.0 at the chosen target
+  const atTarget = (s, model = DEFAULT_REALISTIC_COST_MODEL) => applyExecutionCosts({ side: s.side, entry: s.entry, exit: s.tp1, stop: s.stop, lots: RFC1_RULES.lots, open_ms: s.opened_ms, close_ms: s.opened_ms + 3_600_000 }, model);
+  const gBlocked = new Set(signals.filter((s) => !(atTarget(s).net_r > 2)));
+  const gG = await guardCell("G_min_net_rrr_2", gBlocked);
+  const perMode = {};
+  for (const s of signals) {
+    const m = modeOf(rowByKey.get(s.key)), c = atTarget(s);
+    const x = (perMode[m] ??= { decisions: 0, kept: 0, gross_ge_2: 0, net_gt_2: 0 });
+    x.decisions += 1; if (!gBlocked.has(s)) x.kept += 1;
+    if (c.gross_r >= 2) x.gross_ge_2 += 1;
+    if (c.net_r > 2) x.net_gt_2 += 1;
+  }
+  for (const [m, x] of Object.entries(perMode)) {
+    const sel = signals.filter((s) => modeOf(rowByKey.get(s.key)) === m);
+    const kept = await portfolio(sel.filter((s) => !gBlocked.has(s)), `G_${m}_kept`, { dedupe: false });
+    const dropped = await portfolio(sel.filter((s) => gBlocked.has(s)), `G_${m}_dropped`, { dedupe: false });
+    x.kept_on_their_own = stats(kept.cc.evaluated); x.dropped_on_their_own = stats(dropped.cc.evaluated);
+    x.share_net_gt_2 = r4(x.net_gt_2 / x.decisions); x.share_gross_ge_2 = r4(x.gross_ge_2 / x.decisions);
+  }
+  const ruleG = {
+    rule: "keep a decision only if the net R at its chosen target, after SL-D3 costs at 1x, is > 2.0",
+    kept: signals.length - gBlocked.size, dropped: gBlocked.size, blocked_oos: gG.blocked_oos,
+    ...cell(gG.p.cc), ...delta(gG.p.cc), stress_ladder: ladder(gG.p.cc), per_mode: perMode,
+    blocked_returns: await blockedReturns(gBlocked),
+    validation: gate("G_min_net_rrr_2", gG.p.cc, null, 1),
+    bar: promoteBar({ cc: gG.p.cc, events: gG.blocked_oos, split: null, lookahead: noLookRecorded })
+  };
+
+  // ---- H. modes by timeframe playground
+  const PLAY_TF_WITNESS = { scalp: ["M15"], intraday: ["H1", "H4"], swing: ["H4", "D1"] };
+  const TF_WITNESS = ["D1", "H4", "H1", "M15"];
+  const h4Close = new Set(h4.map((b) => Date.parse(b.close_time)));
+  const onCadence = (mode, t) => (mode === "scalp" ? true : mode === "intraday" ? t % 3_600_000 === 0 : h4Close.has(t));
+  const hRuns = [];
+  for (const mode of ["scalp", "intraday", "swing"]) {
+    const thr = MODE_THRESHOLDS[mode];
+    const blocked = new Set(), why = { cadence: 0, quorum: 0, reward: 0 };
+    for (const s of signals) {
+      const r = rowByKey.get(s.key), d = sideDir(s.side);
+      if (!onCadence(mode, s.opened_ms)) { blocked.add(s); why.cadence += 1; continue; }
+      const w = Object.fromEntries(r.witnesses.map((c) => [c.key, TF_WITNESS.includes(c.key) && !PLAY_TF_WITNESS[mode].includes(c.key) ? 0 : c.weight]));
+      if (!quorumPasses(requorum(r.witnesses, nowOf(r), { weights: w }), d, thr)) { blocked.add(s); why.quorum += 1; continue; }
+      if (Math.abs(s.tp1 - s.entry) / Math.abs(s.entry - s.stop) < thr.min_rrr) { blocked.add(s); why.reward += 1; }
+    }
+    const g = await guardCell(`H_${mode}`, blocked);
+    hRuns.push({ mode, blocked, why, ...g, cc: g.p.cc });
+  }
+  const hSplit = splitScores(hRuns);
+  const ruleH = { playground_witnesses: PLAY_TF_WITNESS, thresholds: MODE_THRESHOLDS, modes: {} };
+  for (const r of hRuns) {
+    ruleH.modes[r.mode] = {
+      decisions_kept: signals.length - r.blocked.size, blocked: r.blocked_n, blocked_oos: r.blocked_oos, blocked_by: r.why,
+      ...cell(r.cc), ...delta(r.cc), stress_ladder: ladder(r.cc), blocked_returns: await blockedReturns(r.blocked),
+      validation: gate(`H_${r.mode}`, r.cc, hSplit, hRuns.length),
+      bar: promoteBar({ cc: r.cc, events: r.blocked_oos, split: hSplit, lookahead: noLookRecorded })
+    };
+  }
+
   // ---- A. strategy agents
   const simulateSetup = (s, fillWindowMs) => {
     const res = simulateSignal({ side: s.side, entry: s.entry, stop: s.stop, tp1: s.tp1, opened_at: iso(s.opened_ms) }, m15, { now: nowMs, fillWindowMs });
@@ -687,7 +847,10 @@ export async function runRfc1Study({ series, d1, overruled = [], synthetic = fal
     calibration: { all: calibration(pairs), oos: calibration(pairs.filter((p) => p.oos)), by_council_model: byModel, confidence_distribution: confDist, floors, floor_pbo: pboOf(floorSplit) },
     manipulation_active: ruleC,
     smc_confirm: { variants: { all: "every decision needs a 5m BOS/CHoCH/CHoCH+ in its direction (smcConfirm5m)", cont: "continuation agents only; reversal agents exempt", rev: "continuation agents need the BOS rule; reversal agents a 5m sweep (wick of a swing pivot or EQH/EQL, from 45 minutes before the close) or a CHoCH/CHoCH+ instead" }, decision_agent_classes: decisionClasses, no_lookahead: dLook, ...ruleD },
-    htf_weighting: ruleE
+    htf_weighting: ruleE,
+    order_blocks: ruleF,
+    min_net_rrr_2: ruleG,
+    modes_by_timeframe: ruleH
   };
   return { report: assertPriceFree(report), experiments };
 }
@@ -780,6 +943,27 @@ export function renderMarkdown(rep) {
   L.push("| set | blocked | blocked OOS | WAIT sides newly passing (not replayed) | OOS net R | IS Δ | OOS Δ | verdict |", "|---|---|---|---|---|---|---|---|");
   for (const [k, x] of Object.entries(e.sets)) L.push(`| ${k} | ${x.blocked} | ${x.blocked_oos} | ${x.newly_allowed_wait_sides_not_replayable.n} | ${x.oos.net_r} | ${x.is_delta_net_r} | ${x.oos_delta_net_r} | ${x.bar.verdict} |`);
   for (const [k, x] of Object.entries(e.sets)) L.push("", `- ${k}: ${barLine(x.bar)}. Blocked on their own ${fmt(x.blocked_returns.closed_trades)}.`);
+  const f = rep.order_blocks;
+  if (f) {
+    L.push("", "## F. Order blocks as primary key levels (SMC_TOOLKIT)", "", `No lookahead: ${f.no_lookahead.passed ? "passed" : "FAILED"} (${f.no_lookahead.checked} reads). ${f.buy_pct}.`);
+    for (const [v, x] of Object.entries(f.variants)) {
+      L.push("", `### ${v}`, "", "| OB timeframe | plans changed (OOS) | OOS net R | IS Δ | OOS Δ | changed: OB plan on own (n, win, exp, net) | changed: original plan on own |", "|---|---|---|---|---|---|---|");
+      for (const [c, y] of Object.entries(x.by_config)) L.push(`| ${c} | ${y.plans_changed} (${y.plans_changed_oos}) | ${y.oos.net_r} | ${y.is_delta_net_r} | ${y.oos_delta_net_r} | ${fmt(y.changed_decisions_on_their_own.ob_plan)} | ${fmt(y.changed_decisions_on_their_own.original_plan)} |`);
+      L.push("", `By volume_share tier (mode-matched, OB plans on their own): ${Object.entries(x.by_config.mode_matched.by_volume_share_tier).map(([k, t]) => `${k} ${fmt(t)}`).join("; ") || "none"}.`, "", `- mode-matched: ${barLine(x.bar)}.`);
+    }
+  }
+  const g = rep.min_net_rrr_2;
+  if (g) {
+    L.push("", "## G. Minimum net RRR 2.0 at the chosen target", "", `Kept ${g.kept}, dropped ${g.dropped} (${g.blocked_oos} OOS). Portfolio: all ${fmt(g.all)}; IS ${fmt(g.is)}; OOS ${fmt(g.oos)}; IS Δ ${g.is_delta_net_r}, OOS Δ ${g.oos_delta_net_r}. Ladder ${g.stress_ladder.map((x) => `${x.x}x ${x.net_r}`).join(", ")}. Dropped on their own ${fmt(g.blocked_returns.closed_trades)}.`, "", "| mode | decisions | kept | net > 2 share | gross >= 2 share | kept on own | dropped on own |", "|---|---|---|---|---|---|---|");
+    for (const [m, x] of Object.entries(g.per_mode)) L.push(`| ${m} | ${x.decisions} | ${x.kept} | ${x.share_net_gt_2} | ${x.share_gross_ge_2} | ${fmt(x.kept_on_their_own)} | ${fmt(x.dropped_on_their_own)} |`);
+    L.push("", `- ${barLine(g.bar)}.`);
+  }
+  const h = rep.modes_by_timeframe;
+  if (h) {
+    L.push("", "## H. Modes by timeframe playground", "", "| mode | decisions kept | blocked (cadence / quorum / reward) | blocked OOS | all net R | OOS net R | IS Δ | OOS Δ | verdict |", "|---|---|---|---|---|---|---|---|---|");
+    for (const [m, x] of Object.entries(h.modes)) L.push(`| ${m} | ${x.decisions_kept} | ${x.blocked} (${x.blocked_by.cadence} / ${x.blocked_by.quorum} / ${x.blocked_by.reward}) | ${x.blocked_oos} | ${x.all.net_r} | ${x.oos.net_r} | ${x.is_delta_net_r} | ${x.oos_delta_net_r} | ${x.bar.verdict} |`);
+    for (const [m, x] of Object.entries(h.modes)) L.push("", `- ${m}: ${barLine(x.bar)}. Blocked on their own ${fmt(x.blocked_returns.closed_trades)}.`);
+  }
   L.push("");
   return L.join("\n");
 }
@@ -813,5 +997,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   if (arg("--md")) write(arg("--md"), renderMarkdown(report));
   if (arg("--experiments")) for (const [k, e] of Object.entries(experiments)) write(path.join(arg("--experiments"), `experiment-${k}.json`), JSON.stringify(assertPriceFree(e, `experiment ${k}`)) + "\n");
   if (!arg("--out") && !arg("--md")) process.stdout.write(renderMarkdown(report));
-  console.error(`B ${report.calibration.floors.map((f) => `${f.min_confidence}:${f.bar?.verdict ?? "base"}`).join(" ")}; C ${report.manipulation_active.bar.verdict}; D all ${report.smc_confirm.all.bar.verdict}, cont ${report.smc_confirm.cont.bar.verdict}, rev ${report.smc_confirm.rev.bar.verdict}; E ${Object.entries(report.htf_weighting.sets).map(([k, x]) => `${k}:${x.bar.verdict}`).join(" ")}`);
+  console.error(`B ${report.calibration.floors.map((f) => `${f.min_confidence}:${f.bar?.verdict ?? "base"}`).join(" ")}; C ${report.manipulation_active.bar.verdict}; D all ${report.smc_confirm.all.bar.verdict}, cont ${report.smc_confirm.cont.bar.verdict}, rev ${report.smc_confirm.rev.bar.verdict}; E ${Object.entries(report.htf_weighting.sets).map(([k, x]) => `${k}:${x.bar.verdict}`).join(" ")}; F ${Object.entries(report.order_blocks.variants).map(([k, x]) => `${k}:${x.bar.verdict}`).join(" ")}; G ${report.min_net_rrr_2.bar.verdict}; H ${Object.entries(report.modes_by_timeframe.modes).map(([k, x]) => `${k}:${x.bar.verdict}`).join(" ")}`);
 }
