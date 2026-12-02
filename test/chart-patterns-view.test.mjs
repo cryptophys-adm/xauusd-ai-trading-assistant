@@ -268,3 +268,20 @@ test("CPV9. the route: 200 no-store through the AI Worker and Nexus's proxy (GET
   assert.equal(e.status, 500);
   assert.deepEqual(await e.json(), { status: "error", error: "chart_patterns_unavailable" });
 });
+
+test("CPV10 (#710): HARMONIC_PATTERNS_MODE='record' surfaces harmonic_patterns with price-free reading without changing default output", async () => {
+  const { harmonicPatternsMode, readChartPatternsView } = await import("../src/chart-patterns-view.mjs");
+  assert.equal(harmonicPatternsMode({}), "off");
+  assert.equal(harmonicPatternsMode({ HARMONIC_PATTERNS_MODE: "record" }), "record");
+  assert.equal(harmonicPatternsMode({ HARMONIC_PATTERNS_MODE: "invalid" }), "off");
+
+  const envOff = await seedChartPatternsEnv();
+  const resOff = await readChartPatternsView(envOff, { now: NOW });
+  assert.equal("harmonic_patterns" in resOff, false);
+
+  const resRec = await readChartPatternsView({ ...envOff, HARMONIC_PATTERNS_MODE: "record" }, { now: NOW });
+  assert.equal(resRec.harmonic_patterns.mode, "record");
+  assert.deepEqual(Object.keys(resRec.harmonic_patterns.timeframes), ["15", "60", "240", "D"]);
+  const readingJson = JSON.stringify(resRec.harmonic_patterns.reading);
+  assert.doesNotMatch(readingJson, /"prz_low"|"prz_high"|"prz_mid"|"x_idx"/);
+});

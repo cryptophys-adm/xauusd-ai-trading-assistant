@@ -141,6 +141,35 @@ class QuantValidatorTests(unittest.TestCase):
         self.assertTrue(any("min_dsr failed" in r for r in strict["reasons"]))
         self.assertTrue(any("bootstrap_ci_low failed" in r for r in strict["reasons"]))
 
+    def test_experiment_gate_report_emits_pbo_when_split_scores_provided_and_opt_in_max_pbo(self):
+        trades = [{"net_r": 0.4, "close_ms": i} for i in range(40)]
+        base = experiment_gate_report({"trades": trades})
+        self.assertIsNone(base["pbo"])
+        rep = experiment_gate_report({
+            "trades": trades,
+            "split_scores": {
+                "is_scores_per_split": [[2.0, 1.0], [2.0, 1.0], [2.0, 1.0], [2.0, 1.0]],
+                "oos_scores_per_split": [[-0.5, 1.2], [-0.4, 1.1], [-0.3, 1.0], [1.1, 0.2]],
+            },
+        })
+        self.assertEqual(rep["pbo"], 0.75)
+
+        good_report = {
+            "metrics": {"n_trades": 140, "profit_factor": 1.45, "net_r": 22.0},
+            "min_mode_samples": 60,
+            "oos_profit_factor": 1.45,
+            "walk_forward": {"positive_windows": 4},
+            "sensitivity_pass": True,
+            "regime_no_severe_loss": True,
+            "pbo": rep["pbo"],
+        }
+        self.assertEqual(evaluate_adr0021_gates(good_report, proposer_id="research-a")["verdict"], "PASS")
+        fail_pbo = evaluate_adr0021_gates(good_report, proposer_id="research-a", bounds={"max_pbo": 0.4})
+        self.assertEqual(fail_pbo["verdict"], "FAIL")
+        self.assertTrue(any("max_pbo failed" in r for r in fail_pbo["reasons"]))
+        pass_pbo = evaluate_adr0021_gates({**good_report, "pbo": 0.2}, proposer_id="research-a", bounds={"max_pbo": 0.4})
+        self.assertEqual(pass_pbo["verdict"], "PASS")
+
 
 if __name__ == "__main__":
     unittest.main()
