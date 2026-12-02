@@ -31,6 +31,10 @@ export interface Env {
   CLAUDE_SHADOW?: string;
   CLAUDE_SHADOW_USD_PER_DAY?: string;
   ANTHROPIC_API_KEY?: string;
+  /** The shadow council (src/council-shadow.mjs): the owner's FS1 switch "off" | "sonnet" | "opus" | "both" (default off); caps may only be lowered. */
+  COUNCIL_SHADOW_MODELS?: string;
+  COUNCIL_SHADOW_USD_SONNET?: string;
+  COUNCIL_SHADOW_USD_OPUS?: string;
   /** "off" turns the Decision Engine off: the EA, Telegram and the ledger follow the H1 decision again. */
   DECISION_ENGINE?: string;
   /** AU1 (d) council skip: "on" skips the decision_council call when both sides fail guardrails. */
@@ -222,6 +226,7 @@ function asText(value: unknown): string {
 import { m5ParityApproved, verifiedM5Reading, M5_VERIFIED_LABEL, M5_UNVERIFIED_LABEL } from "./m5-verification.mjs";
 import { TRUSTED_IDENTITIES } from "./trusted-identities.mjs";
 import { readClaudeShadow } from "./claude-shadow.mjs";
+import { readCouncilShadow, pruneCouncilShadow } from "./council-shadow.mjs";
 import { readModelRouter, evaluateRouterRollback } from "./provider-router.mjs";
 import { storeHudSnapshot, loadHudSnapshot, hudReadings, approvedComparable, barsVerified } from "./hud-store.mjs";
 import { hudLevels, LEVEL_TIMEFRAMES } from "./hud-levels.mjs";
@@ -236,7 +241,7 @@ import { agentStatuses, agentCatalog, strategyAgentsMode, suspendedAgents, suspe
 import { runModelDataset, readModelDataset, readModelDatasetSummary, loadLabeledRows } from "./model-dataset.mjs";
 import { runModelBaseline, readBaseline, baselineStatus, prospectiveRecord } from "./model-baseline.mjs";
 import { readGbm, gbmStatus, readGbmPromotion } from "./model-gbm.mjs";
-import { runDecisionEngine, runPendingDecision, decisionEngineEnabled, readLatestDecision, readDecisions, tradingMode, setTradingMode } from "./decision-engine.mjs";
+import { runDecisionEngine, runPendingDecision, runCouncilShadowSweep, decisionEngineEnabled, readLatestDecision, readDecisions, tradingMode, setTradingMode } from "./decision-engine.mjs";
 import { runComplianceChecks, readCompliance } from "./compliance.mjs";
 import { pushDecisionCards, aetherPushStatus, pushWeightingReport, pushWitnessTuningReport, pushExecutionReport, pushModelReport } from "./aether-push.mjs";
 import { sendOwnerCorrections, recordOwnerCorrection } from "./owner-corrections.mjs";
@@ -258,6 +263,7 @@ import { readOrbView } from "./orb-view.mjs";
 import { AMD_TF_KEYS, amdTfOf, readAmdView } from "./amd-view.mjs";
 import { readHarmonicsView } from "./harmonics-view.mjs";
 import { readSmcStructureView } from "./smc-structure-view.mjs";
+import { readGatingView } from "./gating-view.mjs";
 import { runCotStep } from "./positioning-lens.mjs";
 import { runCmcUsdtStep } from "./cmc-usdt-shadow.mjs";
 import { runUs10yStep } from "./us10y-daily.mjs";
@@ -2063,8 +2069,11 @@ function parseJsonText(value: unknown, fallback: unknown): unknown {
 
 const LOCAL_LANE_FRESH_MS = 2 * 60 * 60 * 1000;
 
-/** The Nexus Intelligence views (Track B) behind INTEL_VIEWS: B8 GET /api/liquidity, B9 GET /api/chart-patterns. */
-const INTEL_VIEW_PATHS: readonly string[] = ["/api/liquidity", "/api/chart-patterns", "/api/orb", "/api/amd", "/api/harmonics", "/api/smc-structure"];
+/**
+ * The Nexus Intelligence views (Track B) behind INTEL_VIEWS: B8 GET /api/liquidity, B9 GET /api/chart-patterns; the Gating
+ * page's read (GET /api/gating, src/gating-view.mjs, owner 2026-12-02) beside them.
+ */
+const INTEL_VIEW_PATHS: readonly string[] = ["/api/liquidity", "/api/chart-patterns", "/api/orb", "/api/amd", "/api/harmonics", "/api/smc-structure", "/api/gating"];
 
 /**
  * Read-only API for the Nexus dashboard (nexus.cryptophys.work proxies /api/*).
@@ -2615,6 +2624,15 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
       return dashboardJson({ status: "error", error: "model_router_unavailable" }, 500);
     }
   }
+  if (url.pathname === "/api/council-shadow") {
+    // The shadow council (src/council-shadow.mjs): Sonnet 5.5 / Opus 5.5 against the live council; read-only, price-free.
+    try {
+      return dashboardJson({ status: "ok", ...(await readCouncilShadow(env, { days: Math.min(90, Math.max(1, Number(url.searchParams.get("days") || "14") || 14)) })) });
+    } catch (error) {
+      console.error("council_shadow_read_failed", error instanceof Error ? error.message : String(error));
+      return dashboardJson({ status: "error", error: "council_shadow_unavailable" }, 500);
+    }
+  }
   if (url.pathname === "/api/claude-shadow") {
     // CL1: the Claude Haiku shadow against the live callers (src/claude-shadow.mjs); read-only, the key's presence only.
     try {
@@ -2744,6 +2762,13 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
     // Access), with prices labelled by scale; read-only. The strategy memo is read once for the views
     // (readStrategy, 60 s per isolate); INTEL_VIEWS = "off" answers 404.
     if (!intelViewsOn(env)) return dashboardJson({ status: "not_found", reason: "intel_views_off" }, 404);
+    if (url.pathname === "/api/gating") {
+      // The Nexus Gating page (Execution › Gating, owner 2026-12-02; src/gating-view.mjs): the latest decision's guardrails,
+      // witnesses and quorum, the thresholds per mode, the FS1 rows and Omega settings behind them and the EA signal's gates,
+      // composed from their own reads; price-free (every check detail masked) and secret-free. It needs no strategy memo.
+      try { return dashboardJson({ status: "ok", ...(await readGatingView(env)) }); }
+      catch (error) { console.error("gating_view_failed", error instanceof Error ? error.message : String(error)); return dashboardJson({ status: "error", error: "gating_unavailable" }, 500); }
+    }
     if (url.pathname === "/api/smc-structure") {
       // xauusd#780 PR-SMC2 (src/smc-structure-view.mjs): the SMC structure of the feed's last 160 closed bars per chart.
       // It needs no strategy memo, so it answers before that read; SMC_STRUCTURE_MODE "off" reads no KV at all.
@@ -3150,6 +3175,8 @@ export default {
     }
     // Z5: GET /api/zones is read-only; any other method is refused.
     if (url.pathname === "/api/zones" && request.method !== "GET") return dashboardJson({ status: "method_not_allowed" }, 405);
+    // The Gating page's read is read-only too: its changes go through the owner's existing routes on the Omega Worker.
+    if (url.pathname === "/api/gating" && request.method !== "GET") return dashboardJson({ status: "method_not_allowed" }, 405);
     const dashboardResponse = await handleDashboardApi(request, env, url).catch(() => dashboardJson({ status: "error", error: "dashboard_api_failed" }, 500));
     if (dashboardResponse) return dashboardResponse;
     if (request.method === "GET" && url.pathname === "/ready") {
@@ -3373,6 +3400,11 @@ export default {
     env = await withFeatureSwitches(env);
     if (event.cron === LEDGER_CRON) {
       ctx.waitUntil(runLedgerStep(env));
+      // The shadow council (src/council-shadow.mjs): the bars the queue stashed, at most two per run, in their own
+      // waitUntil (a slow model holds neither the queue nor the ledger step). Off: nothing read.
+      ctx.waitUntil(runCouncilShadowSweep(env).then(r => {
+        if (r?.status !== "off" && (r?.status !== "ok" || Object.keys(r?.ran ?? {}).length)) console.log("council_shadow", JSON.stringify(r));
+      }).catch(e => console.error("council_shadow_failed", e instanceof Error ? e.message : String(e))));
       return;
     }
     if (event.cron === PARITY_SWEEP_CRON && idle) {
@@ -3630,7 +3662,8 @@ export default {
           const arenaScored = await scoreModelArena(env);
           if (Number(arenaScored.scored)) console.log("model_arena_scored", JSON.stringify(arenaScored));
           // MS2: the shadow modes' plans (mode_shadow_plans) older than 90 days dropped, bounded (src/mode-shadow.mjs).
-          if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() < 25) { await pruneShadowKnowledge(env); await pruneModelArena(env); await pruneModeShadowPlans(env); }
+          // The shadow council (src/council-shadow.mjs): its answers and would-be trades older than 180 days dropped.
+          if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() < 25) { await pruneShadowKnowledge(env); await pruneModelArena(env); await pruneModeShadowPlans(env); await pruneCouncilShadow(env); }
           if (captured.status === "captured" || Number(scoredInputs.scored) || Number(replayed.hours) || Number(replayed.failed)) console.log("strategy_inputs", JSON.stringify({ captured, scored: scoredInputs, replayed }));
         } catch (e) { console.error("strategy_inputs_failed", e instanceof Error ? e.message : String(e)); }
         // Agent compliance (RFC_AETHER_KNOWLEDGE_GUARDIAN A1): deterministic rule checks of the room

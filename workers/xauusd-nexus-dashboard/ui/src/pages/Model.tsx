@@ -1,4 +1,4 @@
-import { ArrowRight, BookOpen, Brain, Database, GitBranch, Layers, Lightbulb, ShieldCheck, Trees } from "lucide-react";
+import { ArrowRight, BookOpen, Brain, Database, FlaskConical, GitBranch, Layers, Lightbulb, ShieldCheck, Trees } from "lucide-react";
 import { Badge, Empty, Hint, Kpi, Panel, PollBody, Skeleton, type BadgeTone } from "../components/ui";
 import { C, DivergingBar } from "../components/charts";
 import { get } from "../lib/api";
@@ -195,11 +195,55 @@ function LearnedLive({ l }: { l: any }) {
   );
 }
 
+/**
+ * The shadow council (GET /api/council-shadow): Claude Sonnet 5.5 and Opus 5.5 answer the live council's evidence after it,
+ * never executed. Per model: today's spend against its hard cap, the answers, the stance mix after the guardrails and the
+ * agreement with the live stance. Price-free.
+ */
+export function ShadowCouncil({ c }: { c: any }) {
+  const models: any[] = Array.isArray(c?.models) ? c.models : [];
+  const usd = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? `$${x.toFixed(2)}` : "—");
+  const pct = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? `${Math.round(x * 100)}%` : "—");
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Badge tone={c?.mode && c.mode !== "off" ? "shadow" : "off"}>COUNCIL_SHADOW_MODELS · {c?.mode ?? "off"}</Badge>
+        <Badge tone="late">Never executed</Badge>
+        {c?.breaker ? <Badge tone="fault">Claude stopped: {c.breaker.reason} until {utc(c.breaker.until)}</Badge> : null}
+        {c?.key_configured === false ? <Badge tone="off">No API key</Badge> : null}
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[640px] text-[12px]">
+          <thead>
+            <tr className="text-left text-[11px] text-muted">
+              <th className="py-1 pr-3 font-normal">Model</th><th className="py-1 pr-3 font-normal">Today / cap</th><th className="py-1 pr-3 font-normal">Answers</th>
+              <th className="py-1 pr-3 font-normal">Valid</th><th className="py-1 pr-3 font-normal">BUY / SELL / WAIT</th><th className="py-1 pr-3 font-normal">Agrees with live</th>
+            </tr>
+          </thead>
+          <tbody>
+            {models.map((m) => (
+              <tr key={m.id} className="border-t border-white/5">
+                <td className="mono py-1.5 pr-3 text-slate-300">{m.id}{m.named ? "" : " (off)"}</td>
+                <td className="mono py-1.5 pr-3">{usd(m.today?.usd)} / {usd(m.today?.cap_usd)}{m.today?.capped ? " · capped" : ""}</td>
+                <td className="mono py-1.5 pr-3">{m.answers ?? 0}</td>
+                <td className="mono py-1.5 pr-3">{pct(m.validity_rate)}</td>
+                <td className="mono py-1.5 pr-3">{m.stances?.buy ?? 0} / {m.stances?.sell ?? 0} / {m.stances?.wait ?? 0}</td>
+                <td className="mono py-1.5 pr-3">{pct(m.agreement_rate)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 export default function Model() {
   const dataset = usePoll(() => get("/api/model/dataset/summary"), 300_000);
   const baseline = usePoll(() => get("/api/model/baseline"), 300_000);
   const gbm = usePoll(() => get("/api/model/gbm"), 300_000);
   const tuning = usePoll(() => get("/api/tuning"), 300_000);
+  const shadow = usePoll(() => get("/api/council-shadow"), 300_000);
   const d = (dataset.data as any)?.dataset ?? null;
   const b = (baseline.data as any)?.baseline ?? null;
   const g = (gbm.data as any)?.gbm ?? null;
@@ -248,6 +292,12 @@ export default function Model() {
         poll={tuning} live
         right={l ? <Badge tone={l.mode === "on" ? "ok" : "off"}>mode {l.mode ?? "—"}</Badge> : null}>
         <PollBody poll={tuning} skeleton={3}>{() => <LearnedLive l={l} />}</PollBody>
+      </Panel>
+
+      <Panel title="Shadow council" icon={<FlaskConical className="h-3.5 w-3.5 text-violet-300" />}
+        hint="Claude Sonnet 5.5 and Opus 5.5 answer the live council's evidence after it; recorded, never executed. Hard daily caps: Sonnet $5, Opus $10 (UTC)."
+        poll={shadow} live>
+        <PollBody poll={shadow} skeleton={3}>{() => <ShadowCouncil c={shadow.data} />}</PollBody>
       </Panel>
     </div>
   );

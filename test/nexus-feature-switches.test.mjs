@@ -53,6 +53,9 @@ test("FSU1 NAV: Settings › Feature switches is the last group, at /#/switches,
   assert.deepEqual([...settings.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Feature switches"], "one item in the group");
   assert.match(settings, /\{ title: "Settings", items: \[\{ label: "Feature switches", href: "\/#\/switches", key: "switches", icon: ToggleRight \}\] \}\n\];/);
   assert.match(shell, /import \{[^}]*\bToggleRight\b[^}]*\} from "lucide-react";/);
+  // Execution: Omega, then Gating (owner 2026-12-02).
+  const exec = nav.slice(nav.indexOf('{ title: "Execution"'), nav.indexOf('{ title: "Councils"'));
+  assert.deepEqual([...exec.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Omega", "Gating"]);
   // The Intelligence group still ends with Alerts (ZN1 added Zones after Liquidity, C4 Opening range after Strategy agents).
   const intel = nav.slice(nav.indexOf('{ title: "Intelligence"'), nav.indexOf('{ title: "Settings"'));
   assert.deepEqual([...intel.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Aether", "Model & Learning", "Strategy agents", "Opening range", "Chart patterns", "Harmonics", "Market structure", "Liquidity", "Zones", "AMD structure", "Neuron allocation", "Decision audit", "Alerts"]);
@@ -82,7 +85,7 @@ test("FSU2 the fixtures are the seed's answers, byte for byte, and carry the rea
     for (const k of ["label", "description", "group", "worker", "era_switch", "restarts_mode_evidence", "emergency_stop", "read_only", "write"]) assert.deepEqual(r[k], e[k], `${e.key}.${k}`);
   }
   for (const k of ["ZONE_SOURCES_OFF", "LIQUIDITY_WITNESS", "LENS_ROOM_LINE", "CALENDAR_CONTRARIAN"]) assert.ok(row(k), `${k}: one of the four beyond the mockup`);
-  assert.deepEqual(OWNER.switches.filter((r) => r.emergency_stop).map((r) => r.key), ["ZONE_PRIORITY", "KEY_LEVEL_ZONE_TYPES", "SHADOW_KNOWLEDGE_ENABLED", "CLAUDE_SHADOW", "ROUTER_DECISION", "ROUTER_TEXT"]);
+  assert.deepEqual(OWNER.switches.filter((r) => r.emergency_stop).map((r) => r.key), ["ZONE_PRIORITY", "KEY_LEVEL_ZONE_TYPES", "SHADOW_KNOWLEDGE_ENABLED", "CLAUDE_SHADOW", "COUNCIL_SHADOW_MODELS", "ROUTER_DECISION", "ROUTER_TEXT"]);
   assert.deepEqual(OWNER.switches.filter((r) => r.read_only).map((r) => r.key), ["METRIC_REBUTTAL"]);
   assert.deepEqual(OWNER.switches.filter((r) => r.source === "override").map((r) => r.key), ["ENTRY_ZONE_MODE", "CFC_MODE", "change_thresholds"]);
   assert.deepEqual(OWNER.switches.filter((r) => r.write === "omega-settings").map((r) => r.key), ["profit_lock_gate", "change_thresholds", "pm_fast_1m", "reentry_1m", "limit_supersede", "cd_gate", "zone_mgmt", "zone_sd", "limit_first"]);
@@ -108,7 +111,7 @@ test("FSU4 the pure view over the fixture: groups in the payload's order, one co
   assert.deepEqual([sw.canControl, sw.overrides, sw.at], [true, 3, Date.parse("2026-11-25T03:40:00Z")]);
   const kinds = Object.fromEntries(sw.rows.map((r) => [r.key, u.controlKind(r)]));
   assert.deepEqual(Object.entries(kinds).filter(([, k]) => k === "tokens").map(([k]) => k), ["ZONE_AIM_OFF", "ZONE_SOURCES_OFF", "PM_LINES_OFF", "change_thresholds"]);
-  assert.deepEqual(Object.entries(kinds).filter(([, k]) => k === "segmented").map(([k]) => k), ["ZONE_AHEAD_MODE", "ZONE_AIM_TP", "SD_LEVELS", "ENTRY_ZONE_MODE", "HARMONIC_PATTERNS_MODE", "GRID_ADAPT_MODE", "FRESH_PATTERN_MODE", "AMD_MODE", "SMC_STRUCTURE_MODE", "SMC_CONFIRM_MODE", "AGENT_VETO_RULE", "EVENT_TRIGGER_MODE", "CFC_MODE", "LENS_ROOM_LINE", "CLAUDE_SHADOW", "profit_lock_gate", "zone_mgmt"]);
+  assert.deepEqual(Object.entries(kinds).filter(([, k]) => k === "segmented").map(([k]) => k), ["ZONE_AHEAD_MODE", "ZONE_AIM_TP", "SD_LEVELS", "ENTRY_ZONE_MODE", "HARMONIC_PATTERNS_MODE", "GRID_ADAPT_MODE", "FRESH_PATTERN_MODE", "AMD_MODE", "SMC_STRUCTURE_MODE", "SMC_CONFIRM_MODE", "AGENT_VETO_RULE", "EVENT_TRIGGER_MODE", "CFC_MODE", "LENS_ROOM_LINE", "CLAUDE_SHADOW", "COUNCIL_SHADOW_MODELS", "profit_lock_gate", "zone_mgmt"]);
   for (const r of sw.rows) if (kinds[r.key] === "toggle") assert.deepEqual([...r.values].sort(), ["off", "on"], r.key);
   assert.deepEqual(sw.rows.filter(u.wideControl).map((r) => r.key), ["ZONE_SOURCES_OFF", "PM_LINES_OFF"], "only the five sources and B5's lines take their own line");
   const cols = u.columnsOf(sw.groups);
@@ -141,7 +144,7 @@ test("FSU5 owner against read only: controls only when viewer.can_control, never
   const owner = await page(OWNER), viewer = await page(VIEWER);
   const toggles = OWNER.switches.filter((r) => Array.isArray(r.values) && [...r.values].sort().join() === "off,on" && !r.read_only).length;
   assert.equal(count(owner, /role="switch"/g), toggles);
-  assert.equal(count(owner, /role="group"/g), 21, "17 segmented (Z3a's zone_mgmt the ninth, Z6's SD_LEVELS the tenth, FP1's FRESH_PATTERN_MODE the eleventh, ET1's EVENT_TRIGGER_MODE the twelfth, CL1's CLAUDE_SHADOW the thirteenth, #731's AMD_MODE the fourteenth, #780's SMC_STRUCTURE_MODE the fifteenth, #710's HARMONIC_PATTERNS_MODE the sixteenth, D1's SMC_CONFIRM_MODE the seventeenth) and 4 token lists (B5's PM_LINES_OFF the fourth)");
+  assert.equal(count(owner, /role="group"/g), 22, "18 segmented (Z3a's zone_mgmt the ninth, Z6's SD_LEVELS the tenth, FP1's FRESH_PATTERN_MODE the eleventh, ET1's EVENT_TRIGGER_MODE the twelfth, CL1's CLAUDE_SHADOW the thirteenth, #731's AMD_MODE the fourteenth, #780's SMC_STRUCTURE_MODE the fifteenth, #710's HARMONIC_PATTERNS_MODE the sixteenth, D1's SMC_CONFIRM_MODE the seventeenth, the shadow council's COUNCIL_SHADOW_MODELS the eighteenth) and 4 token lists (B5's PM_LINES_OFF the fourth)");
   assert.ok(!owner.includes('aria-label="Metric rebuttals (METRIC_REBUTTAL)"'), "a read-only row never shows a control, even for the owner");
   for (const t of ["role=\"switch\"", "aria-pressed", "Reset to", "role=\"group\""]) assert.ok(!viewer.includes(t), `viewer: ${t}`);
   for (const t of ["Settings · viewer", "read only", "none on", "conf,tpw,limit,skip", "two_sided", "suggest"]) assert.ok(viewer.includes(t), `viewer: ${t}`);
@@ -333,6 +336,13 @@ test("FSU12 one write path: POST /omega/api/feature-switches from the controls o
   const rc = src("components/Correction.tsx");
   assert.equal(count(rc, /get\(FS_PATH\)/g), 1);
   assert.doesNotMatch(rc, /postSwitch|method:|"POST"/);
+  // Gating (Execution › Gating): its owner gate is this route's GET (lib/intel.ts GATING_READS, through FS_PATH) and its
+  // seven FS1 controls write through postSwitch itself (lib/gating.ts sendChange): still the one write path.
+  assert.match(src("lib/intel.ts"), /viewer: \{ path: FS_PATH, everyMs: 60_000, chart: false \}/);
+  const gl = src("lib/gating.ts");
+  assert.equal(count(gl, /postSwitch\(/g), 1, "one call site in the Gating model");
+  assert.match(gl, /fs1: \{ method: "POST", path: FS_PATH \}/);
+  assert.doesNotMatch(src("pages/Gating.tsx"), /postSwitch|FS_PATH|\bfetch\(/, "the Gating page sends through lib/gating.ts only");
 });
 
 test("FSU14 the coordinator's final details: config-only values, resolve, ZONE_AIM_OFF's two notes, the propagation note", { skip: NO_UI_DEPS }, async () => {
@@ -410,10 +420,10 @@ test("FSU13 CSP and the owner rule: no inline style strings, no HTML strings, no
   const html = await page(OWNER);
   assert.doesNotMatch(html, /style="/, "no style attribute in the markup");
   // The marks: era on the eight Omega settings (CDG's cd_gate the sixth, Z3a's zone_mgmt the seventh, Z6's zone_sd the eighth, E1's limit_first the ninth), ev on the
-  // mode-evidence switches, the caution on the six emergency stops (CL1's CLAUDE_SHADOW the fourth, CL1 PR2's ROUTER_DECISION and ROUTER_TEXT the fifth and sixth).
+  // mode-evidence switches, the caution on the seven emergency stops (CL1's CLAUDE_SHADOW the fourth, the shadow council's COUNCIL_SHADOW_MODELS the fifth, CL1 PR2's ROUTER_DECISION and ROUTER_TEXT the sixth and seventh).
   assert.equal(count(html, />era</g), 9);
   assert.equal(count(html, />ev</g), OWNER.switches.filter((r) => r.restarts_mode_evidence).length);
-  assert.equal(count(html, /aria-label="Emergency stop"/g), 6);
+  assert.equal(count(html, /aria-label="Emergency stop"/g), 7);
   // The description lives in the tooltip only (once per row, inside role="tooltip").
   assert.ok(row("ZONE_PRIORITY").description.includes("zone_ahead check and the zone aims"));
   assert.equal(count(html, /zone_ahead check and the zone aims/g), 1);
