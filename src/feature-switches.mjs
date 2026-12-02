@@ -65,10 +65,20 @@ const CHANGE_TOKENS = Object.freeze(["conf", "tpw", "limit", "skip", "stance"]);
 const LIVE_AGENT_TOKENS = Object.freeze(["sweep_reversal", "breakout_retest", "range_fade", "pattern_peaks", "pattern_lines", "pattern_curve", "pattern_bars", "pattern_pole", "pattern_gaps", "pattern_legs", "pattern_event", "pattern_inside", "orb_breakout", "amd_distribution", "amd_distribution_15r"]);
 const tokensGiven = (raw) => new Set(String(raw ?? "").split(/[\s,]+/).map((t) => t.trim().toLowerCase()).filter(Boolean));
 
+/**
+ * PR-G2.1 (Gating phase 2): the number row. `values: { type: "number", min, max, step, unit }` becomes the list of the
+ * values the owner may set, as text ("30", "45", ... "240"), so the panel offers them like any other list, and the row
+ * keeps `number` ({ min, max, step, unit }) for a control that wants a slider. The env form is the number as text.
+ */
+const numberSteps = ({ min, max, step }) => Array.from({ length: Math.floor((max - min) / step + 1e-9) + 1 }, (_, i) => String(Math.round((min + i * step) * 1e6) / 1e6));
+/** Pure: a number from a raw value: a set, non-empty, finite number (at least 0), else `fallback` (src/ea-signal.mjs blackoutMinutesOf's rule). */
+const minutesOf = (raw, fallback) => { const t = raw == null ? "" : String(raw).trim(); const n = t === "" ? NaN : Number(t); return Number.isFinite(n) ? Math.max(0, n) : fallback; };
+
 const entry = (e) => Object.freeze({
-  era_switch: false, restarts_mode_evidence: false, emergency_stop: false, read_only: false, worker: "ai", write: "feature-switch", resolve: "env", config_only: [], hold: null, hold_value: "off", zone_hold: null, amd_metrics: null,
+  era_switch: false, restarts_mode_evidence: false, emergency_stop: false, read_only: false, worker: "ai", write: "feature-switch", resolve: "env", config_only: [], hold: null, hold_value: "off", zone_hold: null, amd_metrics: null, number: null,
   ...e,
-  values: Array.isArray(e.values) ? Object.freeze([...e.values]) : Object.freeze({ type: "tokens", tokens: Object.freeze([...e.values.tokens]) })
+  ...(e.values?.type === "number" ? { number: Object.freeze({ min: e.values.min, max: e.values.max, step: e.values.step, unit: e.values.unit ?? null }) } : {}),
+  values: Array.isArray(e.values) ? Object.freeze([...e.values]) : e.values?.type === "number" ? Object.freeze(numberSteps(e.values)) : Object.freeze({ type: "tokens", tokens: Object.freeze([...e.values.tokens]) })
 });
 
 /**
@@ -239,6 +249,19 @@ export const FEATURE_SWITCHES = Object.freeze([
     read: (raw) => { const off = tokensGiven(raw); return PM_LINE_IDS.filter((t) => !off.has(t)); },
     toEnv: (on) => PM_LINE_IDS.filter((t) => !on.includes(t)).join(",")
   }),
+  entry({
+    // PR-G2.1 (Gating phase 2, owner "Ok fase 2"): src/strategy-engine.mjs squeezeGuardEnabled. Off changes which checks exist
+    // in every mode, so it restarts the mode evidence (src/mode-shadow.mjs ruleVersionOf adds "+squeeze_guard:off").
+    key: "SQUEEZE_GUARD", label: "Squeeze guardrail", group: "plans", emergency_stop: true, restarts_mode_evidence: true,
+    description: "The no-trade guardrail when price is squeezed between key zones (the corridor under 1 x 1H ATR of room): on blocks a side whose plan has no room to its target. Off removes the check from every decision and restarts the mode evidence. Emergency stop: type the key to change it.",
+    values: ["on", "off"], default_value: "on", config_value: null, read: onUnlessOff
+  }),
+  entry({
+    // PR-G2.1: src/ea-signal.mjs rangeCellGateMode, the signal's range-mode cell gate (src/htf-cells.mjs applyCellGate).
+    key: "RANGE_CELL_GATE", label: "Range cell gate", group: "plans", emergency_stop: true,
+    description: "Range mode: a range strategy trades only with the H4/D1 trend and only in a cell whose evidence passes (its bar of setups and mean R). Off lets the signal trade every range cell, proven or not. Emergency stop: type the key to change it.",
+    values: ["on", "off"], default_value: "on", config_value: null, read: onUnlessOff
+  }),
   // ---- Strategy agents and councils
   entry({
     key: "AGENT_VETO_RULE", label: "Strategy-agent veto rule", group: "agents", resolve: "agent-veto",
@@ -273,6 +296,12 @@ export const FEATURE_SWITCHES = Object.freeze([
     read: (raw) => { const on = new Set(String(raw ?? "").split(",").map((t) => t.trim().toLowerCase())); return LIVE_AGENT_TOKENS.filter((t) => on.has(t)); },
     toEnv: (on) => LIVE_AGENT_TOKENS.filter((t) => on.includes(t)).join(",")
   }),
+  entry({
+    // PR-G2.1: src/decision-engine.mjs councilSkipBlockedEnabled.
+    key: "COUNCIL_SKIP_BLOCKED", label: "Skip the council when both sides are blocked", group: "agents",
+    description: "On: a bar whose long and short sides both fail their guardrails is a WAIT without a council call (skipped_both_sides_blocked), saving a model call. Off: the council is asked on every bar, blocked or not; it still cannot trade a blocked side.",
+    values: ["on", "off"], default_value: "off", config_value: "on", read: offUnlessOn
+  }),
   // ---- Trading-mode evidence (MS2, src/mode-shadow.mjs)
   entry({
     key: "MODE_SHADOW_EVIDENCE", label: "Shadow per-mode evidence", group: "modes",
@@ -304,6 +333,18 @@ export const FEATURE_SWITCHES = Object.freeze([
     key: "CALENDAR_CONTRARIAN", label: "Calendar contrarian drift", group: "lens",
     description: "The Calendar Agent: a release kind whose gold drifted against the consensus significantly leans the other way; off holds it at 0.",
     values: ["on", "off"], default_value: "off", config_value: "on", read: offUnlessOn
+  }),
+  entry({
+    // PR-G2.1: src/ea-signal.mjs blackoutBeforeMinutes (the window blackoutWindow puts before a high-impact event).
+    key: "BLACKOUT_BEFORE_MINUTES", label: "Event blackout: minutes before", group: "lens",
+    description: "The EA opens no new trade this many minutes before a high-impact calendar event (30 to 240, in steps of 15). BLACKOUT_MINUTES, when set in the config, still sets both sides and wins.",
+    values: { type: "number", min: 30, max: 240, step: 15, unit: "minutes" }, default_value: "120", config_value: null, read: (raw) => String(minutesOf(raw, 120))
+  }),
+  entry({
+    // PR-G2.1: src/ea-signal.mjs blackoutAfterMinutes (the window after the event; 0 is none).
+    key: "BLACKOUT_AFTER_MINUTES", label: "Event blackout: minutes after", group: "lens",
+    description: "The EA opens no new trade this many minutes after a high-impact calendar event (0 to 90, in steps of 15; 0 is none). BLACKOUT_MINUTES, when set in the config, still sets both sides and wins.",
+    values: { type: "number", min: 0, max: 90, step: 15, unit: "minutes" }, default_value: "30", config_value: null, read: (raw) => String(minutesOf(raw, 30))
   }),
   // ---- Knowledge and shadow arms
   entry({
@@ -443,6 +484,8 @@ export function normalizeValue(e, value) {
     const on = new Set(list.map((t) => t.trim().toLowerCase()));
     return { value: e.values.tokens.filter((t) => on.has(t)) };
   }
+  // A number row (PR-G2.1) takes a number or its text: one of its steps, exactly.
+  if (e.number && typeof value === "number" && Number.isFinite(value)) value = String(Math.round(value * 1e6) / 1e6);
   if (typeof value !== "string") return { error: "invalid_value" };
   const v = value.trim().toLowerCase();
   return e.values.includes(v) ? { value: v } : { error: "invalid_value" };
@@ -513,7 +556,9 @@ export function switchRow(e, { value, source, config_value = null, set_by = null
     values: valuesField(e, value), value: Array.isArray(value) ? [...value] : value, source,
     config_value: Array.isArray(config_value) ? [...config_value] : config_value, default_value: Array.isArray(e.default_value) ? [...e.default_value] : e.default_value,
     set_by: set_by == null ? null : roleWord(set_by), set_at: set_at ?? null,
-    era_switch: e.era_switch, restarts_mode_evidence: e.restarts_mode_evidence, emergency_stop: e.emergency_stop, read_only: e.read_only, write: e.write
+    era_switch: e.era_switch, restarts_mode_evidence: e.restarts_mode_evidence, emergency_stop: e.emergency_stop, read_only: e.read_only, write: e.write,
+    // PR-G2.1: a number row's bounds and step, for a slider (its `values` already list every step as text).
+    ...(e.number ? { number: { ...e.number } } : {})
   };
 }
 

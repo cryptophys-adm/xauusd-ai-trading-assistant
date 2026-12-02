@@ -5,6 +5,12 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-02
+- feat(switches): Gating phase 2, PR-G2.1 (owner "Ok fase 2", relayed by the orchestrator): five FS1 rows on the existing override store, defaults equal to today's values, so with no override every decision is byte-equal (test/gating-phase2.test.mjs G21-1..6).
+  - `SQUEEZE_GUARD` (plans; emergency stop; restarts the mode evidence: off adds `+squeeze_guard:off` to `ruleVersionOf`). Its reader moves to `src/strategy-engine.mjs` (the Decision Engine re-exports it) so `src/mode-shadow.mjs` reads it without an import cycle.
+  - `RANGE_CELL_GATE` (plans; emergency stop). `rangeCellGateMode` in `src/ea-signal.mjs` serves the Gating view and the panel; `eaSignal`'s inline read stays as it was, so `ENGINE_CODE_HASH` does not move (G21-6 pins the two rules equal; FS-13 allows the key two readers).
+  - `COUNCIL_SKIP_BLOCKED` (agents; production on, code default off).
+  - `BLACKOUT_BEFORE_MINUTES` (30 to 240) and `BLACKOUT_AFTER_MINUTES` (0 to 90), step 15, a new number row type (`values: { type: "number", min, max, step, unit }`, expanded to the steps; the payload carries `number`). An explicit 0 now means 0 (it used to fall back to the default); neither key is set in wrangler.jsonc.
+  - Neither engine hash moves; no new era (no `omega_settings` change). No D1/KV write, no EA or VPS change. FS1 fixtures regenerated (registry text only).
 - feat(calibration): per-model council confidence calibration, and the root-cause diagnosis of the council incident since 11-30 (owner-approved P0).
   - `scripts/studies/council-incident/diagnosis.md` (read-only, price-free): the flat ~0.50 confidence and the poor selection are the model (Claude Haiku is flat on both feeds; gpt-oss on MT5 is not; Haiku's SELLs were right on the next 4 hours below the base rate); the SELL skew is in the inputs (the short side passed the guardrails on 92% of Haiku's bars, the long side 10%); a third confound: the zone-priority breaker has held `zone_ahead` since 11-27. The feed switch itself is the smallest effect found.
   - `scripts/studies/council-incident/calibration-prereg.md`, committed before the code: Platt per model on its own closed ledger outcomes, n ≥ 50 or refused, newest 30% held out, target ECE ≤ 0.05.

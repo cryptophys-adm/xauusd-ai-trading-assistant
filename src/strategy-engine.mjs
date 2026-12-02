@@ -197,6 +197,13 @@ export function entryZoneOf({ dir, entry, stop, atrH1, band = null }) {
 }
 
 /**
+ * The squeeze guardrail (owner 2026-11-13): on unless SQUEEZE_GUARD is "off". The key's one reader (FS1 row, PR-G2.1:
+ * an emergency stop that restarts the mode evidence: src/mode-shadow.mjs ruleVersionOf adds SQUEEZE_OFF_RULE while off).
+ * Here, not in src/decision-engine.mjs (which re-exports it), so mode-shadow reads it without an import cycle.
+ */
+export function squeezeGuardEnabled(env) { return String(env?.SQUEEZE_GUARD ?? "on").trim().toLowerCase() !== "off"; }
+export const SQUEEZE_OFF_RULE = "squeeze_guard:off";
+/**
  * TP1 at the nearest key zone, at least 1R (owner 2026-11-23: "ok setuju, TP1 ke key zone minimal 1R, karena di
  * perjalanan position manager juga mengawal jika perlu close lebih cepat untuk mengamankan profit"; it replaces the
  * owner's 2026-11-12 scalp rule for TP1, "target di Key Level terdekat", "Tanpa batas RRR"). A key zone is a Key

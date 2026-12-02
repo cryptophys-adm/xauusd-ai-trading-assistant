@@ -32,7 +32,7 @@ import { KNOB_REGISTRY, readKnobOverrides } from "./council-knobs.mjs";
 import { featureSwitchesPayload } from "./feature-switch-store.mjs";
 import { OMEGA_DEFAULTS } from "./omega-engine.mjs";
 import { ERA_SWITCHES } from "./ledger-omega4.mjs";
-import { blackoutWindow, readControl } from "./ea-signal.mjs";
+import { blackoutWindow, readControl, rangeCellGateMode } from "./ea-signal.mjs";
 import { strategyArmMode } from "./strategy-arm.mjs";
 import { strategyExecutionEnabled } from "./strategy-agents.mjs";
 import { gridAdaptMode } from "./grid-adapt.mjs";
@@ -329,7 +329,7 @@ export function configPart(env) {
     LIQUIDITY_WITNESS: onOff(liquidityWitnessEnabled(env)),
     EA_SIGNALS_ENABLED: String(env?.EA_SIGNALS_ENABLED ?? "true").trim().toLowerCase() === "false" ? "false" : "true",
     BLACKOUT_BEFORE_MINUTES: Math.round(beforeMs / 60_000), BLACKOUT_AFTER_MINUTES: Math.round(afterMs / 60_000),
-    RANGE_CELL_GATE: String(env?.RANGE_CELL_GATE ?? "on").trim().toLowerCase() === "off" ? "off" : "on",
+    RANGE_CELL_GATE: rangeCellGateMode(env),
     STRATEGY_ARM_MODE: strategyArmMode(env),
     GRID_ADAPT_MODE: gridAdaptMode(env)
   };
