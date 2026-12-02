@@ -12,7 +12,7 @@ import { CHIP } from "../lib/tokens";
 import { PLAN_TICK_MS, localNow, markKey, planMark } from "../lib/pollState";
 import { SMC_READS, CHART_TF_LABEL, arr, intelGet, num, obj, str, type ChartTf } from "../lib/intel";
 import {
-  ALL_LAYERS, SMC_LAYERS, barCloseSec, buildSmcOverlays, lastCloseSec, defaultSmcTf, layerCounts, readingFacts, smcIntelOff, smcMode, smcProfileNote, smcProfileText,
+  ALL_LAYERS, SMC_LAYERS, barCloseSec, buildSmcOverlays, lastCloseSec, defaultSmcTf, layerCounts, readingFacts, smcIntelOff, smcMode, smcProfileNote, smcProfileText, confirmChip,
   smcReady, smcRows, type SmcLayer
 } from "../lib/smc";
 
@@ -92,12 +92,14 @@ export function StructureView({ d, poll, tf0 }: { d: any; poll?: Poll; tf0?: Cha
   const mode = smcMode(d);
   const scale = str(d?.scale?.prices) ?? "feed";
   const sym = str(d?.symbol) ?? "OANDA:XAUUSD";
+  const confirm = confirmChip(d);
   const chips = (
     <>
       <Badge tone={mode === "on" ? "ok" : mode === "record" ? "shadow" : "off"}>SMC_STRUCTURE_MODE · {mode}</Badge>
       {mode !== "off" ? <Badge tone="late">Read-only · never read by the Decision Engine or Omega</Badge> : null}
       <Badge tone="plain">{scale} scale · {sym}</Badge>
       {mode !== "off" ? <ProfileChip text={smcProfileText(d)} open={about} onToggle={() => setAbout((x) => !x)} /> : null}
+      {confirm ? <Badge tone={confirm.tone}>{confirm.text}</Badge> : null}
     </>
   );
   const profileNote = smcProfileNote(d);
