@@ -53,7 +53,7 @@ import { simulateSignal, FILL_WINDOW_MS } from "../../../src/signal-ledger.mjs";
 import { runQuantExperiment, summarizeTradeR, priceFreeTrades, assertPriceFree } from "../../quant-replay-cli.mjs";
 import { foldBounds, walkForwardSplit, gateExperiment } from "../../smc-structure-study.mjs";
 import { replayAmdStructure, htfBiasLookup, generateSeededAmdSmokeBars } from "./amd-replay.mjs";
-import { smcBars, premiumDiscount } from "../../../src/smc-structure.mjs";
+import { smcBars, premiumDiscount, structureEvents, knownPivots, SMC_TOOLKIT } from "../../../src/smc-structure.mjs";
 
 /**
  * The SMC profile this study was measured on (SMC_V1), pinned by value: the P/E/D cells (C, A2, L, D2, the buckets) and
@@ -69,6 +69,18 @@ export const STUDY_SMC = Object.freeze({
   sweepWickRatio: 0.35, maxSweeps: 12
 });
 export const STUDY_SMC_BARS = 160;
+
+/**
+ * The SMC profiles the study can run under (scripts/studies/amd/smc-toolkit-retest-prereg.md): "v1" (default, the
+ * measured one, by value) and "toolkit" (the pre-registered re-test: P/E/D from SMC_TOOLKIT's 50-bar trailing leg over
+ * the newest 500 bars, and D1's internal tier with k 5; the swing tier's 5m k stays 5).
+ */
+export const STUDY_PROFILES = Object.freeze({
+  v1: Object.freeze({ name: "v1", ped: STUDY_SMC, pedBars: STUDY_SMC_BARS, tiers: Object.freeze({ internal: STUDY_SMC.internalK, swing: STUDY_SMC.swingK }) }),
+  toolkit: Object.freeze({ name: "toolkit", ped: SMC_TOOLKIT, pedBars: SMC_TOOLKIT.analyzeBars, tiers: Object.freeze({ internal: 5, swing: STUDY_SMC.swingK }) }),
+  // H-TK1 alone: the Toolkit's P/E/D with V1's 5m tiers, so D2 changes only its location reading (as pre-registered).
+  toolkit_ped: Object.freeze({ name: "toolkit_ped", ped: SMC_TOOLKIT, pedBars: SMC_TOOLKIT.analyzeBars, tiers: Object.freeze({ internal: STUDY_SMC.internalK, swing: STUDY_SMC.swingK }) })
+});
 
 export const AMD_STRUCTURE_STUDY = "cryptophys.amd-structure-replay.v1";
 const M15_MS = 900_000;
@@ -288,7 +300,9 @@ export function pboOf(split) {
 }
 
 /** Pure-ish (no I/O except the optional validator): the whole study. */
-export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, decisions = [], amdSetups = [], synthetic = false, dataSource = "saved_query_results", python = "python3", runValidator = true }) {
+export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, m5Raw = null, decisions = [], amdSetups = [], synthetic = false, dataSource = "saved_query_results", profile = "v1", python = "python3", runValidator = true }) {
+  const P = STUDY_PROFILES[profile];
+  if (!P) throw new Error(`unknown SMC profile: ${profile}`);
   const asOfMs = Math.max(...m15Raw.map((b) => Date.parse(b.close_time))) + 120_000;
   const v15 = validateQuantBars(m15Raw, { timeframe: "M15", asOfMs });
   const v1h = validateQuantBars(h1Raw, { timeframe: "H1", asOfMs });
@@ -480,12 +494,12 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, decisions = [], 
 
   const oosOf = (cc) => statsWithin(cc.evaluated, cutMs, winTo);
   // ---- AMD x SMC confluence: A2, location-only L, C, the equilibrium cases and the HTF split ----
-  const pedAt = pedLookup(m15, h1);
+  const pedAt = pedLookup(m15, h1, { maxBars: P.pedBars, opts: P.ped });
   // No lookahead on the SMC reading: the range at a close from a prefix of the bars equals the full run's.
   const pedCheckIdx = new Set(checkpoints);
   const pedSeries = (prefix) => {
     const last = Date.parse(prefix.at(-1).close_time);
-    const at = pedLookup(prefix, h1.filter((b) => Date.parse(b.close_time) <= last));
+    const at = pedLookup(prefix, h1.filter((b) => Date.parse(b.close_time) <= last), { maxBars: P.pedBars, opts: P.ped });
     return prefix.map((b, i) => (pedCheckIdx.has(i) || i === prefix.length - 1 ? JSON.stringify(at(Date.parse(b.close_time))) : null));
   };
   const smcLookahead = verifyNoLookahead(lookSample, pedSeries, { warmup: AMD_DEFAULTS.minBars, checkpoints });
@@ -499,7 +513,7 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, decisions = [], 
     return netWithin(cc.evaluated, start, end);
   };
   // `own` (additive rules, the corrected bar): `cc` is baseline U rule (one per side), `own` the rule's own portfolio.
-  const promoteBar = ({ cc, events, split, own = null }) => {
+  const promoteBar = ({ cc, events, split, own = null, look5 = null }) => {
     const oos = oosOf(own ?? cc), oosNet = netWithin(cc.evaluated, cutMs, winTo), net15 = oosNet15(cc);
     const foldDeltas = bounds.starts.map((_, f) => r4(foldNet(cc, f) - foldNet(baseC, f)));
     const pbo = pboOf(split);
@@ -509,18 +523,18 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, decisions = [], 
       { id: 3, pass: foldDeltas.filter((d) => d > 0).length >= 3, value: `fold deltas ${foldDeltas.join(", ")}` },
       { id: 4, pass: pbo != null && pbo <= 0.5, value: pbo == null ? (split ? `PBO n/a (no complete walk-forward split: ${split.splits_dropped ?? 0} of ${split.splits_total ?? 0} dropped for folds without trades)` : "PBO n/a (no grid)") : `PBO ${pbo} (${(split.splits_total ?? 0) - (split.splits_dropped ?? 0)} of ${split.splits_total ?? 0} splits)` },
       { id: 5, pass: events >= PROMOTE_MIN_OOS_EVENTS, value: `${events} OOS events` },
-      { id: 6, pass: lookahead.passed && smcLookahead.passed, value: `AMD ${lookahead.passed}, SMC ${smcLookahead.passed}` }
+      { id: 6, pass: lookahead.passed && smcLookahead.passed && (look5 == null || look5.passed), value: `AMD ${lookahead.passed}, SMC ${smcLookahead.passed}${look5 ? `, 5m ${look5.passed}` : ""}` }
     ];
     const failed = conditions.filter((c) => !c.pass).map((c) => c.id);
     const verdict = synthetic ? "synthetic_input" : events < PROMOTE_MIN_OOS_EVENTS ? "insufficient_n" : failed.length ? "hold" : "promote_candidate";
     return { verdict, failed, conditions, ...(own ? { judged_on: "baseline U rule (additive, corrected bar)" } : {}) };
   };
   // The corrected bar for an additive rule: each grid run joined with the baseline's decisions, one open per side.
-  const additiveBar = async (runs, chosenKey, keyOf, label) => {
+  const additiveBar = async (runs, chosenKey, keyOf, label, look5 = null) => {
     const joined = [];
     for (const run of runs) joined.push({ c: run.c, ...(await portfolio([...signals, ...run.sigs.filter((x) => inWin(x.opened_ms))], `${label}_joined_${keyOf(run.c)}`)) });
     const chosen = joined.find((r) => keyOf(r.c) === chosenKey), own = runs.find((r) => keyOf(r.c) === chosenKey);
-    return promoteBar({ cc: chosen.cc, own: own.cc, events: oosOf(own.cc).count, split: splitScores(joined, bounds) });
+    return promoteBar({ cc: chosen.cc, own: own.cc, events: oosOf(own.cc).count, split: splitScores(joined, bounds), look5 });
   };
   const RANGES = ["m15", "h1"];
   const locOf = (s, range) => locate(pedAt(s.opened_ms)[range], s.entry);
@@ -679,12 +693,187 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, decisions = [], 
     b_signals_against_htf: amdVsHtf
   };
 
+  // ---- Rule D (5m structure confirmation) and rule E (AMD agrees with the side), the orchestrator's brief of 2026-12-02;
+  // the owner: "market structure akan menjadi key level untuk decision/strategy/posisi maka perlu ditambahkan tf 5m
+  // sebagai konfirmasi di semua keputusan" ----
+  let confirm5m = null, eRule = null;
+  const dExps = {};
+  {
+    // Rule E: keep a decision only when AMD agrees with its side. Grid (pre-registered with the rule): the AMD states
+    // that count (an active cycle, or DISTRIBUTION only) x a minimum score (0 or 0.55); chosen in-sample, frozen.
+    const eConfigs = ["active", "distribution"].flatMap((states) => [0, 0.55].map((minScore) => ({ states, minScore })));
+    const eKey = (c) => `${c.states}/s${c.minScore}`;
+    const agrees = (s, c) => {
+      const r = byClose.get(s.opened_ms), d = sideDir(s.side);
+      if (!r || r.direction !== d || !(r.score >= c.minScore)) return false;
+      return c.states === "distribution" ? r.state === "DISTRIBUTION" : r.state === "MANIPULATION" || r.state === "DISTRIBUTION";
+    };
+    const eRuns = new Map();
+    for (const c of eConfigs) {
+      const block = signals.filter((s) => !agrees(s, c));
+      eRuns.set(eKey(c), { c, block, ...(await portfolio(signals.filter((s) => agrees(s, c)), `rule_e_${eKey(c)}`)) });
+    }
+    const eChosen = [...eRuns.values()].sort((x, y) => netWithin(y.cc.evaluated, winFrom, cutMs) - netWithin(x.cc.evaluated, winFrom, cutMs))[0];
+    const eBlockedOos = eChosen.block.filter((s) => s.opened_ms >= cutMs).length;
+    const eSplit = splitScores([...eRuns.values()], bounds);
+    dExps.E = experiment("E", eChosen.cc, [...eRuns.values()], bounds, eRuns.size, []);
+    eRule = {
+      grid: [...eRuns.values()].map((r) => ({ config: eKey(r.c), kept: signals.length - r.block.length, is_delta_net_r: r4(netWithin(r.cc.evaluated, winFrom, cutMs) - baseIsNet), oos_delta_net_r: r4(netWithin(r.cc.evaluated, cutMs, winTo) - baseOosNet) })),
+      config: eKey(eChosen.c), blocked: eChosen.block.length, blocked_oos: eBlockedOos, ...cell(eChosen.cc),
+      oos_delta_net_r: r4(netWithin(eChosen.cc.evaluated, cutMs, winTo) - baseOosNet),
+      blocked_returns: await blockedReturns(eChosen.block),
+      bar: promoteBar({ cc: eChosen.cc, events: eBlockedOos, split: eSplit })
+    };
+    eRule.verdict = eRule.bar.verdict;
+    eRule.htf_split = {};
+    for (const tag of ["agree", "neutral", "oppose"]) eRule.htf_split[tag] = cell((await portfolio(signals.filter((s) => agrees(s, eChosen.c) && htfTag(byClose.get(s.opened_ms)?.htf_bias, sideDir(s.side)) === tag), `e_htf_${tag}`)).cc);
+  }
+  if (Array.isArray(m5Raw) && m5Raw.length) {
+    const M5 = 300_000;
+    const v5 = validateQuantBars(m5Raw, { timeframe: "M5", asOfMs });
+    const b5 = smcBars(v5.bars, { maxBars: Infinity });
+    const TIERS = P.tiers;
+    const ev5 = {};
+    for (const [tier, k] of Object.entries(TIERS)) ev5[tier] = structureEvents(b5, { k, tier }).events;
+    // No lookahead on 5m: the events a prefix of the bars produces equal the full run's events up to that bar.
+    const key5 = (e) => `${e.tier}|${e.kind}|${e.direction}|${e.pivot_idx}|${e.break_idx}`;
+    const look5Checks = [];
+    for (let i = 400; i < b5.length; i += Math.max(1, Math.floor(b5.length / 8))) {
+      const pre = Object.entries(TIERS).flatMap(([tier, k]) => structureEvents(b5.slice(0, i + 1), { k, tier }).events.map(key5)).sort();
+      const full = Object.values(ev5).flat().filter((e) => e.break_idx <= i).map(key5).sort();
+      look5Checks.push(JSON.stringify(pre) === JSON.stringify(full));
+    }
+    const look5 = { passed: look5Checks.every(Boolean), checked: look5Checks.length, mismatches: look5Checks.filter((x) => !x).length };
+
+    // The first 5m event in the side's direction that closes within N 5m bars after the decision's bar close.
+    const firstEvent = (s, tier, n, kinds = null) => ev5[tier].find((e) => e.direction === sideDir(s.side) && e.break_time > s.opened_ms && e.break_time <= s.opened_ms + n * M5 && (!kinds || kinds.includes(e.kind)));
+    const last15At = (t) => { let lo = 0, hi = m15.length - 1, ans = null; while (lo <= hi) { const mid = (lo + hi) >> 1; const c = Date.parse(m15[mid].close_time); if (c <= t) { ans = c; lo = mid + 1; } else hi = mid - 1; } return ans; };
+    const dConfigs = [3, 6, 12].flatMap((n) => Object.keys(TIERS).map((tier) => ({ n, tier })));
+    const dKey = (c) => `n${c.n}/${c.tier}`;
+    // D1 / D2: a guard. A confirmed decision is re-opened at the confirmation (its own entry, stop and target).
+    const guardRuns = async (label, extra = () => true) => {
+      const runs = new Map();
+      for (const c of dConfigs) {
+        const kept = [], block = [];
+        for (const s of signals) {
+          const e = firstEvent(s, c.tier, c.n);
+          if (e && extra(s, e)) kept.push({ ...s, opened_ms: e.break_time, confirmed_from: s.opened_ms }); else block.push(s);
+        }
+        runs.set(dKey(c), { c, kept, block, ...(await portfolio(kept, `${label}_${dKey(c)}`)) });
+      }
+      const chosen = [...runs.values()].sort((x, y) => netWithin(y.cc.evaluated, winFrom, cutMs) - netWithin(x.cc.evaluated, winFrom, cutMs))[0];
+      const blockedOos = chosen.block.filter((s) => s.opened_ms >= cutMs).length;
+      dExps[label] = experiment(label, chosen.cc, [...runs.values()], bounds, runs.size, []);
+      const out = {
+        grid: [...runs.values()].map((r) => ({ config: dKey(r.c), kept: r.kept.length, blocked: r.block.length, is_delta_net_r: r4(netWithin(r.cc.evaluated, winFrom, cutMs) - baseIsNet), oos_delta_net_r: r4(netWithin(r.cc.evaluated, cutMs, winTo) - baseOosNet) })),
+        config: dKey(chosen.c), kept: chosen.kept.length, blocked: chosen.block.length, blocked_oos: blockedOos, ...cell(chosen.cc),
+        oos_delta_net_r: r4(netWithin(chosen.cc.evaluated, cutMs, winTo) - baseOosNet),
+        blocked_returns: await blockedReturns(chosen.block),
+        bar: promoteBar({ cc: chosen.cc, events: blockedOos, split: splitScores([...runs.values()], bounds), look5 })
+      };
+      out.verdict = out.bar.verdict;
+      out.htf_split = {};
+      for (const tag of ["agree", "neutral", "oppose"]) out.htf_split[tag] = cell((await portfolio(chosen.kept.filter((s) => htfTag(byClose.get(s.confirmed_from)?.htf_bias, sideDir(s.side)) === tag), `${label}_htf_${tag}`)).cc);
+      out._chosen = chosen;
+      return out;
+    };
+    const d1 = await guardRuns("D1");
+    const d2 = {};
+    for (const range of RANGES) {
+      d2[range] = await guardRuns(`D2_${range}`, (s, e) => {
+        const t15 = last15At(e.break_time), pd = t15 != null ? pedAt(t15)[range] : null, bar = b5[e.break_idx];
+        return locationAgrees(locate(pd, bar.c), sideDir(s.side), "zone");
+      });
+    }
+    // D3: additive. The decision's side, entered at the close of the first 5m CHoCH in its direction within N bars; the
+    // stop beyond the 5m swing that produced it (the last confirmed opposite pivot before the break), with the same pad
+    // and min-risk rules; the decision's target.
+    const d3Runs = new Map();
+    for (const c of dConfigs) {
+      const sigs = [];
+      for (const s of signals) {
+        const e = firstEvent(s, c.tier, c.n, ["CHoCH", "CHoCH+"]);
+        if (!e) continue;
+        const d = sideDir(s.side), bar = b5[e.break_idx];
+        const piv = knownPivots(b5, e.break_idx, TIERS[c.tier]).filter((p) => p.t === (d > 0 ? "L" : "H")).at(-1);
+        const atr1h = byClose.get(s.opened_ms)?.geometry?.atr1h;
+        if (!piv || !finite(atr1h)) continue;
+        const entry = bar.c;
+        let stop = piv.p - d * AGENT_RULES.pad_atr * atr1h;
+        if (d * (entry - stop) < AGENT_RULES.min_risk_atr * atr1h) stop = entry - d * AGENT_RULES.min_risk_atr * atr1h;
+        if (!(d * (entry - stop) > 0) || !(d * (s.tp1 - entry) > 0)) continue;
+        sigs.push({ kind: "d3", side: s.side, entry, stop, tp1: s.tp1, opened_ms: e.break_time, fillWindowMs: FILL_WINDOW_MS, confirmed_from: s.opened_ms });
+      }
+      d3Runs.set(dKey(c), { c, sigs, ...(await portfolio(sigs, `D3_${dKey(c)}`)) });
+    }
+    const isExp = (r) => { const st = statsWithin(r.cc.evaluated, -Infinity, cutMs); return st.count ? st.expectancy_r : -9; };
+    const d3Chosen = [...d3Runs.values()].sort((x, y) => isExp(y) - isExp(x))[0];
+    dExps.D3 = experiment("D3", d3Chosen.cc, [...d3Runs.values()], bounds, d3Runs.size, []);
+    const d3 = {
+      grid: [...d3Runs.values()].map((r) => ({ config: dKey(r.c), signals: r.sigs.length, is: statsWithin(r.cc.evaluated, -Infinity, cutMs), oos: oosOf(r.cc) })),
+      config: dKey(d3Chosen.c), signals: d3Chosen.sigs.length, ...cell(d3Chosen.cc),
+      bar: await additiveBar([...d3Runs.values()], dKey(d3Chosen.c), dKey, "d3", look5)
+    };
+    d3.verdict = d3.bar.verdict;
+    d3.htf_split = {};
+    for (const tag of ["agree", "neutral", "oppose"]) d3.htf_split[tag] = cell((await portfolio(d3Chosen.sigs.filter((s) => htfTag(byClose.get(s.confirmed_from)?.htf_bias, sideDir(s.side)) === tag), `d3_htf_${tag}`)).cc);
+
+    // Robustness of D1's chosen config (information beside the bar, not a gate):
+    // - filter only: the same confirmed decisions kept at their original time, so selection and timing separate;
+    // - a permutation null: random subsets of the decisions of the same size (seeded), their OOS net R vs D1's.
+    {
+      const ch = d1._chosen, keptFrom = new Set(ch.kept.map((s) => s.confirmed_from));
+      const filterOnly = await portfolio(signals.filter((s) => keptFrom.has(s.opened_ms)), "d1_filter_only");
+      let seed = 7;
+      const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+      const observed = netWithin(ch.cc.evaluated, cutMs, winTo), observedFilter = netWithin(filterOnly.cc.evaluated, cutMs, winTo);
+      const nulls = [];
+      const PERMS = synthetic ? 20 : 200;
+      for (let k = 0; k < PERMS; k += 1) {
+        const pick = [...signals].map((x) => [rnd(), x]).sort((u, v) => u[0] - v[0]).slice(0, ch.kept.length).map(([, x]) => x);
+        const ev = evaluateSignals(pick, m15, nowMs);
+        const cc = await costed(ev.trades, m15, asOfMs, "d1_null");
+        nulls.push(netWithin(cc.evaluated, cutMs, winTo));
+      }
+      nulls.sort((u, v) => u - v);
+      d1.robustness = {
+        is_delta_net_r_chosen: d1.grid.find((g) => g.config === d1.config)?.is_delta_net_r ?? null,
+        all_configs_is_negative: d1.grid.every((g) => g.is_delta_net_r < 0),
+        filter_only: { ...cell(filterOnly.cc), oos_delta_net_r: r4(observedFilter - baseOosNet) },
+        permutation: { permutations: PERMS, kept: ch.kept.length, observed_oos_net_r: r4(observed), null_median: r4(nulls[nulls.length >> 1]), null_p95: r4(nulls[Math.floor(nulls.length * 0.95)]), p_value: r4((nulls.filter((x) => x >= observed).length + 1) / (PERMS + 1)), p_value_filter_only: r4((nulls.filter((x) => x >= observedFilter).length + 1) / (PERMS + 1)) },
+        oos_kept_trades: oosOf(ch.cc).count
+      };
+    }
+    // The P/EQ/D x AMD buckets for D1's kept decisions (each on its own), relative to the side, on both ranges.
+    const d1Kept = d1._chosen.kept;
+    const solo5 = evaluateSignals(d1Kept, m15, nowMs, { dedupe: false });
+    const solo5C = await costed(solo5.trades, m15, asOfMs, "d1_solo");
+    const rows5 = solo5C.evaluated.map((t, i) => ({ t, s: solo5.trades[i].sig }));
+    const dBuckets = {};
+    for (const range of RANGES) {
+      const g = {};
+      for (const row of rows5) {
+        const from = row.s.confirmed_from, l = locate(pedAt(from)[range], row.s.entry), d = sideDir(row.s.side), a = amdActiveDir(byClose.get(from));
+        const locRel = !l ? "no_range" : l.location === "equilibrium" ? "equilibrium" : locationAgrees(l, d) ? "location_with" : "location_against";
+        (g[`${locRel}|${!a ? "amd_none" : a === d ? "amd_with" : "amd_against"}`] ??= []).push(row);
+      }
+      dBuckets[range] = Object.fromEntries(Object.entries(g).sort().map(([k, rs]) => [k, { ...stats(rs.map((r) => r.t)), oos: stats(rs.filter((r) => r.t.signal_ms >= cutMs).map((r) => r.t)) }]));
+    }
+    delete d1._chosen; for (const v of Object.values(d2)) delete v._chosen;
+    confirm5m = {
+      data: { m5_bars: b5.length, from: v5.bars[0]?.open_time ?? null, to: v5.bars.at(-1)?.close_time ?? null, holes: v5.stats.holes_count, events: Object.fromEntries(Object.entries(ev5).map(([k, v]) => [k, v.length])) },
+      no_lookahead: look5,
+      note: "Structure events (BOS, CHoCH, CHoCH+) of src/smc-structure.mjs structureEvents over all closed 5m bars (a forward pass: an event at a bar uses bars up to it only). Fills are simulated on the 15m bars from the confirmation, as the baseline.",
+      d1, d2, d3, buckets_d1_kept: dBuckets
+    };
+  }
   const withBar = (bar) => ({ bar, verdict: bar.verdict });
   const stateCounts = {};
   for (const r of readings) stateCounts[r.state] = (stateCounts[r.state] ?? 0) + 1;
   const baseOos = oosOf(baseC);
   const report = {
     schema: AMD_STRUCTURE_STUDY,
+    ...(P.name !== "v1" ? { smc_profile: { name: P.name, ped_bars: P.pedBars, swing_lookback: P.ped.swingLookback ?? null, ped_band: P.ped.pedBand, tiers_5m: { ...P.tiers } } } : {}),
     created_at_utc: iso(asOfMs),
     data_source: dataSource,
     synthetic,
@@ -724,6 +913,8 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, decisions = [], 
       ...withBar(await additiveBar(bRunsList, bKey(bChosen.c), bKey, "b"))
     },
     smc,
+    rule_e: eRule,
+    confirm_5m: confirm5m,
     rule_ab: {
       trades: abC.evaluated.length,
       all: stats(abC.evaluated), is: isStats(abC.evaluated), oos: oosOf(abC),
@@ -733,7 +924,7 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, decisions = [], 
       ...withBar(promoteBar({ cc: abC, events: oosOf(abC).count, split: expAB.split_scores }))
     }
   };
-  return { report: assertPriceFree(report), experiments: { A: expA, B: expB, AB: expAB, ...smcExps }, readings };
+  return { report: assertPriceFree(report), experiments: { A: expA, B: expB, AB: expAB, ...smcExps, ...dExps }, readings };
 }
 
 /** Deterministic synthetic input for plumbing (smoke): AMD cycles plus decisions that sometimes fight them. */
@@ -754,7 +945,13 @@ export function smokeInput() {
     const side = i % 14 ? "SELL" : "BUY", dir = sideDir(side);
     decisions.push({ bar_close: b.close_time, stance: side, side, entry: b.close, stop: b.close - dir * 3, tp: b.close + dir * 4, agent: "smoke" });
   });
-  return { m15Raw: m15, h1Raw: groups(3_600_000), h4Raw: groups(4 * 3_600_000), decisions, amdSetups: [] };
+  // Three 5m bars per 15m bar (open -> one extreme -> the other -> close), for the 5m rules' plumbing.
+  const m5Raw = m15.flatMap((b) => {
+    const t = Date.parse(b.open_time), up = b.close >= b.open, a = up ? b.low : b.high, z = up ? b.high : b.low;
+    const pts = [b.open, a, z, b.close];
+    return [0, 1, 2].map((k) => ({ open_time: iso(t + k * 300_000), close_time: iso(t + (k + 1) * 300_000), open: pts[k], high: Math.max(pts[k], pts[k + 1]), low: Math.min(pts[k], pts[k + 1]), close: pts[k + 1] }));
+  });
+  return { m15Raw: m15, h1Raw: groups(3_600_000), h4Raw: groups(4 * 3_600_000), m5Raw, decisions, amdSetups: [] };
 }
 
 const fmtStats = (s) => `${s.count} | ${s.count ? (s.win_rate * 100).toFixed(0) + "%" : "-"} | ${s.expectancy_r} | ${s.profit_factor} | ${s.max_dd_r} | ${s.net_r}`;
@@ -765,6 +962,7 @@ export function renderMarkdown(rep) {
   const d = rep.data;
   L.push(`# AMD structure replay (${rep.schema})`, "");
   L.push(`Generated ${rep.created_at_utc} from ${rep.data_source}${rep.synthetic ? " (SYNTHETIC: plumbing only)" : ""}. Read-only; no live change.`, "");
+  if (rep.smc_profile) L.push(`SMC profile: **${rep.smc_profile.name}** (P/E/D: ${rep.smc_profile.swing_lookback ? `trailing ${rep.smc_profile.swing_lookback}-bar leg` : "swing pivots"} over the newest ${rep.smc_profile.ped_bars} bars, band ${rep.smc_profile.ped_band}; 5m tiers: internal k ${rep.smc_profile.tiers_5m.internal}, swing k ${rep.smc_profile.tiers_5m.swing}). Pre-registered in smc-toolkit-retest-prereg.md.`, "");
   L.push("## Data", "");
   L.push(`- 15m: ${d.m15.bars} closed bars, ${d.m15.from} to ${d.m15.to} (${d.m15.holes} holes outside the market's pauses).`);
   L.push(`- 1H: ${d.h1.bars} bars from ${d.h1.from} (1H ATR); 4H: ${d.h4.bars} bars from ${d.h4.from} (HTF bias).`);
@@ -839,6 +1037,46 @@ export function renderMarkdown(rep) {
     L.push("", "### HTF bias split (rebuilt bias vs the signal's side)", "", "| set | HTF | signals | n | win | exp R | PF | max DD R | net R | OOS n | OOS exp R | OOS net R |", "|---|---|---|---|---|---|---|---|---|---|---|---|");
     for (const [k, v] of Object.entries(sm.htf_split)) for (const [tag, c] of Object.entries(v)) L.push(`| ${k} | ${tag} | ${c.signals} | ${fmtStats(c.all)} | ${c.oos.count} | ${c.oos.expectancy_r} | ${c.oos.net_r} |`);
   }
+  const statRow = (name, c) => `| ${name} | ${fmtStats(c.all)} | ${c.oos.count} | ${c.oos.expectancy_r} | ${c.oos.net_r} |`;
+  const statHead = ["| Set | n | win | exp R | PF | max DD R | net R | OOS n | OOS exp R | OOS net R |", "|---|---|---|---|---|---|---|---|---|---|"];
+  const htfRows = (name, h) => Object.entries(h ?? {}).map(([tag, c]) => statRow(`${name}, HTF ${tag}`, c));
+  if (rep.rule_e) {
+    const e = rep.rule_e;
+    L.push("", "## Rule E: keep a decision only when AMD agrees with its side (location ignored; a guard)", "");
+    L.push("Pre-registered grid: the AMD states that count (an active cycle, or DISTRIBUTION only) x a minimum score (0 or 0.55), chosen in-sample on net R, frozen.", "");
+    L.push("| config | kept | IS delta net R | OOS delta net R |", "|---|---|---|---|");
+    for (const g of e.grid) L.push(`| ${g.config} | ${g.kept} | ${g.is_delta_net_r} | ${g.oos_delta_net_r} |`);
+    L.push("", ...statHead, statRow(`E (${e.config})`, e), ...htfRows("E", e.htf_split));
+    L.push("", `E blocks ${e.blocked} decisions (${e.blocked_oos} OOS); on their own (per decision, not a portfolio) they returned n ${e.blocked_returns.closed_trades.count}, exp ${e.blocked_returns.closed_trades.expectancy_r} R, net ${e.blocked_returns.closed_trades.net_r} R.`);
+  }
+  const c5 = rep.confirm_5m;
+  if (c5) {
+    L.push("", "## Rule D: 5m structure confirmation", "");
+    L.push(`5m: ${c5.data.m5_bars} closed bars, ${c5.data.from} to ${c5.data.to} (${c5.data.holes} holes); structure events ${Object.entries(c5.data.events).map(([k, v]) => `${k} ${v}`).join(", ")}. No lookahead on 5m: ${c5.no_lookahead.passed ? "passed" : "FAILED"} (${c5.no_lookahead.checked} prefix checks, ${c5.no_lookahead.mismatches} mismatches). ${c5.note}`, "");
+    L.push("Grid (pre-registered): N in {3, 6, 12} 5m bars x the structure tier (internal k=2, swing k=5); chosen in-sample, frozen.", "");
+    for (const [name, x] of [["D1: a decision is taken only if the 5m prints a BOS/CHoCH in its direction within N bars; re-opened at the confirmation", c5.d1], ["D2 (15m range): D1 plus the confirmation bar in discount for a buy / premium for a sell", c5.d2.m15], ["D2 (1H range)", c5.d2.h1]]) {
+      L.push(`### ${name}`, "", "| config | kept | blocked | IS delta net R | OOS delta net R |", "|---|---|---|---|---|");
+      for (const g of x.grid) L.push(`| ${g.config} | ${g.kept} | ${g.blocked} | ${g.is_delta_net_r} | ${g.oos_delta_net_r} |`);
+      L.push("", ...statHead, statRow(`chosen (${x.config})`, x), ...htfRows("chosen", x.htf_split));
+      L.push("", `Blocked: ${x.blocked} (${x.blocked_oos} OOS); on their own (per decision, not a portfolio): n ${x.blocked_returns.closed_trades.count}, exp ${x.blocked_returns.closed_trades.expectancy_r} R, net ${x.blocked_returns.closed_trades.net_r} R.`, "");
+    }
+    const rb = c5.d1.robustness;
+    if (rb) {
+      L.push("**D1 robustness (information beside the bar, not a gate):**", "");
+      L.push(`- In-sample: every D1 config lowers net R (the chosen one by ${rb.is_delta_net_r_chosen} R); the config was chosen as the least negative. Out-of-sample the gain rests on ${rb.oos_kept_trades} kept trades.`);
+      L.push(`- Filter only (the same confirmed decisions at their original time; NOT tradable, it uses the confirmation that comes after the entry, shown only to separate selection from timing): all ${fmtStats(rb.filter_only.all)}; IS n ${rb.filter_only.is.count} net ${rb.filter_only.is.net_r} R; OOS n ${rb.filter_only.oos.count} net ${rb.filter_only.oos.net_r} R (OOS delta ${rb.filter_only.oos_delta_net_r} R). The selection helps in both halves; the later start of the re-timed D1 is what turns its in-sample delta negative.`);
+      L.push(`- Permutation null (${rb.permutation.permutations} seeded random subsets of ${rb.permutation.kept} decisions, one per side): OOS net R median ${rb.permutation.null_median}, 95th percentile ${rb.permutation.null_p95}; D1 ${rb.permutation.observed_oos_net_r} (p ${rb.permutation.p_value}); filter only p ${rb.permutation.p_value_filter_only}.`, "");
+    }
+    const d3 = c5.d3;
+    L.push("### D3: the 5m CHoCH entry (additive; the corrected bar)", "", "| config | signals | IS n | IS exp R | OOS n | OOS exp R |", "|---|---|---|---|---|---|");
+    for (const g of d3.grid) L.push(`| ${g.config} | ${g.signals} | ${g.is.count} | ${g.is.expectancy_r} | ${g.oos.count} | ${g.oos.expectancy_r} |`);
+    L.push("", ...statHead, statRow(`D3 (${d3.config}), own trades`, d3), ...htfRows("D3", d3.htf_split));
+    L.push("", "### D1's kept decisions by P / EQ / D x AMD, relative to the side (each on its own; per-decision sums, not a portfolio)");
+    for (const r of ["m15", "h1"]) {
+      L.push("", `${r === "m15" ? "15m range" : "1H range"}:`, "", "| location / AMD | n | win | exp R | PF | max DD R | net R | OOS n | OOS exp R |", "|---|---|---|---|---|---|---|---|---|");
+      for (const [k, v] of Object.entries(c5.buckets_d1_kept[r])) L.push(`| ${k.replace("|", " / ")} | ${fmtStats(v)} | ${v.oos.count} | ${v.oos.expectancy_r} |`);
+    }
+  }
   L.push("", "## Validation and verdicts", "", "The promotion bar, pre-registered by the orchestrator on 2026-12-02 before C and A2 were run (verbatim):", "");
   for (const line of PROMOTE_BAR) L.push(`> ${line}`);
   L.push("");
@@ -846,10 +1084,12 @@ export function renderMarkdown(rep) {
     ...Object.entries(rep.smc.rule_a2).map(([r, v]) => [`A2 ${r}`, v]), ...Object.entries(rep.smc.location_only).map(([r, v]) => [`L ${r}`, v]),
     ...Object.entries(rep.smc.rule_c).map(([k, v]) => [`C ${k.replace("_", " ")}`, v])
   ] : [];
+  if (rep.rule_e) smcRules.push(["E", rep.rule_e]);
+  if (rep.confirm_5m) smcRules.push(["D1", rep.confirm_5m.d1], ["D2 m15", rep.confirm_5m.d2.m15], ["D2 h1", rep.confirm_5m.d2.h1], ["D3", rep.confirm_5m.d3]);
   for (const [k, v] of [["A", rep.rule_a], ["B", rep.rule_b], ["A+B", rep.rule_ab], ...smcRules]) {
-    const x = v.validation;
+    const x = v.validation ?? {};
     const bar = v.bar;
-    L.push(`- **${k}: ${v.verdict}**${(v.config ?? v.chosen_on_is) ? ` (${v.config ?? v.chosen_on_is})` : ""}.${bar ? ` Bar: ${bar.failed.length ? "failed " + bar.failed.join(", ") : "all six hold"}. ${bar.conditions.map((c) => `(${c.id}) ${c.pass ? "pass" : "FAIL"}: ${c.value}`).join("; ")}.` : ""} Information: DSR ${x.deflated_sharpe ?? "-"}, validator PBO ${x.pbo ?? "-"}, ADR-0021 validator ${x.validator_verdict ?? x.verdict}.`);
+    L.push(`- **${k}: ${v.verdict}**${(v.config ?? v.chosen_on_is) ? ` (${v.config ?? v.chosen_on_is})` : ""}.${bar ? ` Bar: ${bar.failed.length ? "failed " + bar.failed.join(", ") : "all six hold"}. ${bar.conditions.map((c) => `(${c.id}) ${c.pass ? "pass" : "FAIL"}: ${c.value}`).join("; ")}.` : ""}${v.validation ? ` Information: DSR ${x.deflated_sharpe ?? "-"}, validator PBO ${x.pbo ?? "-"}, ADR-0021 validator ${x.validator_verdict ?? x.verdict}.` : ""}`);
   }
   L.push("", "A `promote_candidate` changes nothing by itself: any live wiring is a separate PR behind a mode flag (off / record / on), with the ENGINE hash impact stated, merged only with no open Omega position and the owner's word.");
   return L.join("\n") + "\n";
@@ -871,7 +1111,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   else {
     const seriesFile = arg("--series"), decisionsFile = arg("--decisions");
     if (!seriesFile || !decisionsFile) {
-      console.error("Usage: node scripts/studies/amd/amd-structure-replay.mjs --series <file> --decisions <file> [--out <report.json>] [--md <report.md>] [--experiments <dir>] | --smoke");
+      console.error("Usage: node scripts/studies/amd/amd-structure-replay.mjs --series <file> --decisions <file> [--out <report.json>] [--md <report.md>] [--experiments <dir>] [--profile v1|toolkit|toolkit_ped] | --smoke");
       process.exit(1);
     }
     const s = readDump(seriesFile), d = readDump(decisionsFile);
@@ -880,15 +1120,17 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const cut = (bars) => barsOf(bars).filter((b) => Date.parse(b.close_time) <= until);
     input = {
       m15Raw: cut(s.series["15m"].bars), h1Raw: cut(s.series["1h"].bars), h4Raw: cut(s.series["4h"].bars),
+      // --m5 <file>: { series: { "5m": { bars } } } (KV market-data:v2:series:OANDA:XAUUSD|5m, GET only), for rule D.
+      m5Raw: arg("--m5") ? cut(readDump(arg("--m5")).series["5m"].bars) : null,
       decisions: d.decisions.filter((x) => Date.parse(x.bar_close) <= until), amdSetups: (d.amd_setups ?? []).filter((x) => Date.parse(x.opened_at) <= until),
       synthetic: false, dataSource: `KV 15m/1h/4h series + D1 engine_decisions (read-only)${Number.isFinite(until) ? `, until ${new Date(until).toISOString()}` : ""}`
     };
   }
-  const { report, experiments } = await runStructureStudy({ ...input, python: arg("--python", "python3") });
+  const { report, experiments } = await runStructureStudy({ ...input, profile: arg("--profile", "v1"), python: arg("--python", "python3") });
   const write = (file, text) => { fs.mkdirSync(path.dirname(path.resolve(file)), { recursive: true }); fs.writeFileSync(path.resolve(file), text, "utf8"); };
   if (arg("--out")) write(arg("--out"), JSON.stringify(report, null, 2) + "\n");
   if (arg("--md")) write(arg("--md"), renderMarkdown(report));
   if (arg("--experiments")) for (const [k, e] of Object.entries(experiments)) write(path.join(arg("--experiments"), `experiment-${k}.json`), JSON.stringify(assertPriceFree(e, `experiment ${k}`)) + "\n");
   if (!arg("--out") && !arg("--md")) process.stdout.write(renderMarkdown(report));
-  console.error(`A ${report.rule_a.verdict}, B ${report.rule_b.verdict}, A+B ${report.rule_ab.verdict}, C m15 zone ${report.smc.rule_c.m15_zone.verdict}, A2 m15 ${report.smc.rule_a2.m15.verdict}; no_lookahead=${report.no_lookahead.passed}`);
+  console.error(`A ${report.rule_a.verdict}, B ${report.rule_b.verdict}, A+B ${report.rule_ab.verdict}, C m15 zone ${report.smc.rule_c.m15_zone.verdict}, A2 m15 ${report.smc.rule_a2.m15.verdict}, E ${report.rule_e?.verdict}, D1 ${report.confirm_5m?.d1.verdict ?? "-"}, D3 ${report.confirm_5m?.d3.verdict ?? "-"}; no_lookahead=${report.no_lookahead.passed}`);
 }

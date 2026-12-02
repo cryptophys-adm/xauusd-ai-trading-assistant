@@ -183,3 +183,19 @@ test("SP-9 the analysis profile (owner 2026-12-02): a quiet mono chip with an 鈸
     if (ch.range.from_edge) assert.equal(ch.range.start_time, first, `${tf}: the band from the chart's left edge`);
   }
 });
+
+test("SP-10 SMC_CONFIRM_MODE's chip: 5m confirm (mode) 路 status and side; no entry; none while off or on an older view", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  assert.equal(u.confirmChip({ confirm: { mode: "off", status: null } }), null);
+  assert.equal(u.confirmChip({}), null, "a view before SMC_CONFIRM_MODE");
+  assert.equal(u.confirmChip(RECORD), null, "the fixtures run with the mode off");
+  assert.deepEqual(u.confirmChip({ confirm: { mode: "record", side: "BUY", status: "confirmed" } }), { text: "5m confirm (record) 路 confirmed BUY", tone: "ok" });
+  assert.deepEqual(u.confirmChip({ confirm: { mode: "on", side: "SELL", status: "waiting" } }), { text: "5m confirm (on) 路 waiting SELL", tone: "shadow" });
+  assert.deepEqual(u.confirmChip({ confirm: { mode: "on", side: null, status: "unread" } }), { text: "5m confirm (on) 路 unread", tone: "late" });
+  assert.deepEqual(u.confirmChip({ confirm: { mode: "on", side: null, status: null } }), { text: "5m confirm (on) 路 no entry", tone: "plain" });
+  for (const base of [RECORD, OFF]) {
+    const html = u.render(u.StructureView, { ...base, confirm: { mode: "record", side: "BUY", status: "confirmed", kind: "BOS", at_ms: 1 } });
+    assert.match(html, /5m confirm \(record\) 路 confirmed BUY/, "shown with the structure on and off");
+    clean(html);
+  }
+});

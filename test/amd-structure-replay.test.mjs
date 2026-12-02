@@ -163,6 +163,30 @@ test("AMD x SMC: the pre-registered bar is in the report, applied to every rule,
   assert.match(md, /P \/ EQ \/ D x AMD direction/);
 });
 
+test("Rule D (5m confirmation) and rule E: present, price-free, 5m point-in-time, never promoted on synthetic input", async () => {
+  const { report } = await runStructureStudy({ ...smokeInput(), synthetic: true, dataSource: "synthetic_smoke", python: "/nonexistent/python" });
+  const c5 = report.confirm_5m;
+  assert.ok(c5, "the 5m section runs when 5m bars are given");
+  assert.equal(c5.no_lookahead.passed, true, "5m events from a prefix equal the full run's");
+  for (const x of [c5.d1, c5.d2.m15, c5.d2.h1, c5.d3, report.rule_e]) {
+    assert.equal(x.verdict, "synthetic_input");
+    assert.deepEqual(x.bar.conditions.map((c) => c.id), [1, 2, 3, 4, 5, 6]);
+  }
+  assert.equal(c5.d1.grid.length, 6, "N 3/6/12 x internal/swing");
+  assert.equal(report.rule_e.grid.length, 4);
+  assert.equal(c5.d3.bar.judged_on, "baseline U rule (additive, corrected bar)", "D3 is additive");
+  assert.ok(c5.d1.robustness.permutation.permutations > 0);
+  assert.deepEqual(priceKeysIn(c5), []);
+  assert.deepEqual(priceKeysIn(report.rule_e), []);
+  const md = renderMarkdown(report);
+  assert.match(md, /Rule D: 5m structure confirmation/);
+  assert.match(md, /NOT tradable/);
+  // Without 5m bars the section is absent, and the rest of the study is unchanged.
+  const { m5Raw, ...rest } = smokeInput();
+  const plain = await runStructureStudy({ ...rest, synthetic: true, dataSource: "synthetic_smoke", python: "/nonexistent/python" });
+  assert.equal(plain.report.confirm_5m, null);
+});
+
 test("AMD structure study: a rule's own limit expires after its window, even when the next bar touches it (Codex review of #786)", () => {
   const t0 = Date.parse("2026-12-01T00:00:00.000Z");
   const bars = Array.from({ length: 8 }, (_, i) => ({
@@ -194,4 +218,20 @@ test("AMDS-PIN the study's SMC profile is pinned by value (SMC_V1: internalK 2, 
   const { STUDY_SMC, STUDY_SMC_BARS } = await import("../scripts/studies/amd/amd-structure-replay.mjs");
   assert.deepEqual([STUDY_SMC.internalK, STUDY_SMC.swingK, STUDY_SMC.pedBand, STUDY_SMC_BARS], [2, 5, 0.05, 160]);
   assert.ok(Object.isFrozen(STUDY_SMC));
+});
+
+test("AMDS-PROFILE the toolkit re-test switch: v1 is the default and unchanged; toolkit is labelled and runs price-free", async () => {
+  const { runStructureStudy, smokeInput, STUDY_PROFILES } = await import("../scripts/studies/amd/amd-structure-replay.mjs");
+  const strip = (r) => JSON.stringify({ ...r, created_at_utc: null });
+  const base = { ...smokeInput(), synthetic: true, dataSource: "synthetic_smoke", python: "/nonexistent/python" };
+  const a = (await runStructureStudy(base)).report, b = (await runStructureStudy({ ...base, profile: "v1" })).report;
+  assert.equal(strip(a), strip(b), "no profile = v1, byte for byte");
+  assert.equal(a.smc_profile, undefined, "the v1 report carries no profile field (unchanged shape)");
+  const t = (await runStructureStudy({ ...base, profile: "toolkit" })).report;
+  assert.deepEqual(t.smc_profile, { name: "toolkit", ped_bars: 500, swing_lookback: 50, ped_band: 0.05, tiers_5m: { internal: 5, swing: 5 } });
+  assert.deepEqual(priceKeysIn(t), []);
+  assert.equal(STUDY_PROFILES.v1.tiers.internal, 2);
+  assert.deepEqual({ ...STUDY_PROFILES.toolkit_ped.tiers }, { ...STUDY_PROFILES.v1.tiers }, "toolkit_ped: the Toolkit P/E/D, V1 5m tiers");
+  assert.equal(STUDY_PROFILES.toolkit_ped.ped, STUDY_PROFILES.toolkit.ped);
+  await assert.rejects(() => runStructureStudy({ ...base, profile: "nope" }), /unknown SMC profile/);
 });
