@@ -1605,7 +1605,7 @@ The parity sweep cron also backfills `runAnalysis` for any closed H1 candle with
      - version provenance: tags, `/health` commit and DNA `deployed_commit`;
      - main protection with `protection-guard` (rule 7);
      - the required `typecheck`;
-     - an npm `dependency-audit` on every PR and daily: since 2026-11-16 a high or critical advisory, or an audit that gave no report, fails the job, and it is a required check on `main` since 2026-11-16 (BACKLOG B-14: the owner added it to the ruleset; `ops/branch-ruleset.json` declares it);
+     - an npm `dependency-audit` on every PR and daily: since 2026-11-16 a high or critical advisory, or an audit that gave no report, fails the job, and it is a required check on `main` since 2026-11-16 (BACKLOG B-14: the owner added it to the ruleset; `ops/branch-ruleset.json` declares it). The root `package.json` pins one transitive dependency with `overrides`: `ws` `^8.23.1` (DEP1, 2026-12-02: GHSA-37g9-w4hg-h9qr, a high memory-exhaustion DoS in `ws` 8.0.0-8.22.2, reached through `wrangler` → `miniflare`, which pins `ws` 8.21.0 even in wrangler 4.170.0; drop the override once miniflare ships a patched `ws`);
      - one tagged deploy path per Worker, with Workers Builds production set to versions-only (rule 8).
    - **What the platform does:**
      - reads the DNA (`organism.json` and the OrganismDna RPC), `/health` and the versions API;

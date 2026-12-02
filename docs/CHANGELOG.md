@@ -4,6 +4,9 @@ This file is the single source of truth for repository changes. Topology and
 deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
+## 2026-12-02
+- fix(deps): DEP1, `dependency-audit` red on main since 23:04Z (653efa0) and blocking every PR. A new high advisory, GHSA-37g9-w4hg-h9qr (`ws` 8.0.0-8.22.2, memory exhaustion via unbounded automatic pong responses), reaches the root through `wrangler` → `miniflare`, which pins `ws` 8.21.0 even in the newest wrangler (4.170.0), so a wrangler bump cannot fix it. The root `package.json` now has `overrides: { ws: "^8.23.1" }`: `npm audit` 3 high → 0 (the Nexus UI was already 0). No source, config or wrangler version change; every Worker's `wrangler deploy --dry-run` stays green.
+
 ## 2026-12-01
 - fix(alerts): FB2, the FB1 follow-ups (the orchestrator 2026-12-01, after the first sweep opened both FB1 faults at 15:41Z).
   - (a) `macro_feed_stale` judges each base on the source `readMacroBars` reads whatever its age, so a feed bridge down for over 7 days still alerts; the 7-day window only keeps a base whose sources have no bar.
