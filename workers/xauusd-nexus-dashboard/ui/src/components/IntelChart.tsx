@@ -3,6 +3,7 @@ import { createChart, LineStyle, type IChartApi, type IPriceLine, type ISeriesAp
 import { ChartCredit, Empty, PollBody } from "./ui";
 import type { Poll } from "../lib/usePoll";
 import { CANDLE, T, tagText } from "../lib/tokens";
+import { LAST_BAR_ANCHOR, anchoredRange } from "../lib/chartViewport";
 import { ZonesPrimitive, type ChartZone } from "../lib/zones-primitive";
 import { LinesPrimitive, type ChartLine } from "../lib/lines-primitive";
 import { BoxesPrimitive, type ChartBox } from "../lib/boxes-primitive";
@@ -139,8 +140,11 @@ export default function IntelChart({ poll, bars, zones, markers = [], fit = [], 
       // The last close, as the War Room chart draws it: dashed in the candle's colour, dark text on its axis tag.
       const color = last.close >= last.open ? T.bullFill : T.bearFill;
       lastLine.current = s.createPriceLine({ price: last.close, title: "", color, lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: true, axisLabelTextColor: tagText(color) });
-      const n = visibleRef.current(el.current?.clientWidth ?? 1000);
-      chart.current?.timeScale().setVisibleLogicalRange({ from: Math.max(0, bars.length - n), to: bars.length + 1 });
+      // The newest bar at 61.8% of the width (lib/chartViewport.ts); the bars keep the width the page's own density gave
+      // them across the whole plot, so 61.8% of that many bars sit left of the anchor.
+      const w = el.current?.clientWidth ?? 1000;
+      const r = anchoredRange(bars.length, visibleRef.current(w) * LAST_BAR_ANCHOR, w);
+      if (r) chart.current?.timeScale().setVisibleLogicalRange(r);
     }
   }, [bars]);
 
