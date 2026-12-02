@@ -138,11 +138,12 @@ test("ORB-5 the short side mirrors the long, and New York wins where both sessio
   assert.equal(q?.pattern, "orb_london");
 });
 
-test("ORB-6 the switches: live in the shipped wrangler.jsonc (owner, 2026-11-26), off through STRATEGY_AGENTS_OFF or the agents' mode", () => {
+test("ORB-6 the switches: shadow in the shipped wrangler.jsonc since PR-RFC3 (owner-approved 2026-12-02; live from 2026-11-26), live again by the live set, off through STRATEGY_AGENTS_OFF or the agents' mode", () => {
   const text = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
   const live = text.match(/"STRATEGY_AGENTS_LIVE":\s*"([^"]*)"/)[1];
-  assert.ok(live.split(",").includes("orb_breakout"));
-  assert.equal(agentStatuses({ STRATEGY_AGENTS_LIVE: live }).orb_breakout, "live");
+  assert.ok(!live.split(",").includes("orb_breakout"), "PR-RFC3: demoted to shadow (rfc1-report.md §A: own -0.90R on 14)");
+  assert.equal(agentStatuses({ STRATEGY_AGENTS_LIVE: live }).orb_breakout, "shadow", "still computed and recorded");
+  assert.equal(agentStatuses({ STRATEGY_AGENTS_LIVE: `${live},orb_breakout` }).orb_breakout, "live", "the owner's live set brings it back");
   assert.equal(agentStatuses({ STRATEGY_AGENTS_LIVE: live, STRATEGY_AGENTS_OFF: "orb_breakout" }).orb_breakout, "off");
   assert.deepEqual([orbMode({}), orbMode({ STRATEGY_AGENTS_OFF: "Orb_Breakout" }), orbMode({ STRATEGY_AGENTS_MODE: "off" })], ["on", "off", "off"]);
   assert.equal(orb.version, 1);
