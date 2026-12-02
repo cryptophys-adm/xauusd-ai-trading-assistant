@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { generateKeyPairSync, createHash } from "node:crypto";
-import { feedSync, setFeedConnection, clearFeedConnection, feedOverview, feedStateFrom, resetFeedSchemaForTests } from "../src/feed-bridge.mjs";
+import { feedSync, setFeedConnection, clearFeedConnection, feedOverview, feedStateFrom, resetFeedSchemaForTests, sameServerFolded, FEED_REFUSAL_CODES } from "../src/feed-bridge.mjs";
 import { readCorpusBars, resetCorpusSchemaCacheForTests, FEED_FRESH_MS } from "../src/corpus-oracle.mjs";
 import { bridgeSync, resetOmegaBrokerSchemaForTests } from "../src/omega-broker.mjs";
 import { buildEnvelope } from "../workers/xauusd-omega/public/omega-crypto.js";
@@ -170,4 +170,63 @@ test("FB4-hotfix: a sync without new bars still answers the open hole; an ingest
   assert.ok(errors.some((x) => x.startsWith("feed_corpus_ingest_failed") && x.includes("D1 limit")), errors.join("|"));
   assert.doesNotMatch(errors.join("|"), /FeedBroker|password|"login"/i);
   assert.equal(failed.corpus_backfill_from_ms, opened.corpus_backfill_from_ms);
+});
+
+test("FB3-1. a login whose server differs only in letter case or spaces from the one the terminal authorized on is refused, never rewritten", async () => {
+  assert.equal(sameServerFolded("FeedBroker-Demo", "feedbroker-demo"), true);
+  assert.equal(sameServerFolded("FeedBroker-Demo", "Feed Broker-Demo"), true);
+  assert.equal(sameServerFolded("FeedBroker-Demo", "FeedBroker-Live"), false);
+  assert.equal(sameServerFolded("", ""), false);
+  const e = env();
+  const envl = await buildEnvelope(SPKI, KID, { server: "FeedBroker-Demo", login: "1", password: "x" });
+  await feedSync(e, { bridgeId: "oanda", state: FEED_STATE, publicKey: SPKI, kid: KID }, { now: NOW });
+  for (const typo of ["feedbroker-demo", "FEEDBROKER-DEMO", "Feed Broker-Demo"]) {
+    const r = await setFeedConnection(e, { bridgeId: "oanda", envelope: envl, server: typo, actor: "owner" }, { now: NOW });
+    assert.deepEqual(r, { ok: false, error: "server_case_mismatch" }, typo);
+  }
+  assert.equal(e.DB.raw.prepare("SELECT COUNT(*) AS n FROM omega_feed_connections").get().n, 0, "nothing stored, nothing rewritten");
+  const ok = await setFeedConnection(e, { bridgeId: "oanda", envelope: envl, server: "FeedBroker-Demo", actor: "owner" }, { now: NOW });
+  assert.equal(ok.ok, true, "the exact spelling is stored");
+  // Another server altogether (a broker change) is not a case variant: stored.
+  assert.equal((await setFeedConnection(e, { bridgeId: "oanda", envelope: envl, server: "OtherBroker-Live", actor: "owner" }, { now: NOW })).ok, true);
+});
+
+test("FB3-2. the reference is what the terminal authorized on: a corrected login replaces a mistyped stored one", async () => {
+  const e = env();
+  const envl = await buildEnvelope(SPKI, KID, { server: "FeedBroker-Demo", login: "1", password: "x" });
+  // The mistyped login (v1) was stored before the guard; its terminal never connected and reports the typo.
+  const typoState = { ...FEED_STATE, connected: false, server: "feedbroker-demo" };
+  await feedSync(e, { bridgeId: "oanda", state: typoState, publicKey: SPKI, kid: KID }, { now: NOW });
+  e.DB.raw.exec("INSERT INTO omega_feed_connections (bridge_id, version, status, server, kid, envelope, updated_by, updated_ms) VALUES ('oanda', 1, 'stored', 'feedbroker-demo', NULL, NULL, 'owner', 0)");
+  const fixed = await setFeedConnection(e, { bridgeId: "oanda", envelope: envl, server: "FeedBroker-Demo", actor: "owner" }, { now: NOW });
+  assert.equal(fixed.ok, true, "neither the stored typo nor a disconnected terminal's report is a reference");
+  // Once bars were stored under the right name, that name is a reference even while the terminal is disconnected.
+  await feedSync(e, { bridgeId: "oanda", state: FEED_STATE, publicKey: SPKI, kid: KID, corpus: corpusOf("FeedBroker-Demo", "XAUUSD", NOW - 10 * MIN, 5) }, { now: NOW });
+  await feedSync(e, { bridgeId: "oanda", state: { ...FEED_STATE, connected: false }, publicKey: SPKI, kid: KID }, { now: NOW + MIN });
+  assert.equal((await setFeedConnection(e, { bridgeId: "oanda", envelope: envl, server: "FEEDBROKER-DEMO", actor: "owner" }, { now: NOW + MIN })).error, "server_case_mismatch");
+});
+
+test("FB3-3. the last ingest refusal is recorded per lane (code, first and last time, count), never a server; no bars sent is not a refusal", async () => {
+  const e = env();
+  const envl = await buildEnvelope(SPKI, KID, { server: "FeedBroker-Demo", login: "1", password: "x" });
+  await feedSync(e, { bridgeId: "oanda", state: FEED_STATE, publicKey: SPKI, kid: KID }, { now: NOW });
+  const rows = () => e.DB.raw.prepare("SELECT bridge_id, lane, code, first_ms, last_ms, count FROM omega_feed_refusals ORDER BY lane").all().map((r) => ({ ...r }));
+  assert.deepEqual(rows(), [], "a sync without bars records nothing");
+  await setFeedConnection(e, { bridgeId: "oanda", envelope: envl, server: "FeedBroker-Demo", actor: "owner" }, { now: NOW });
+  // The terminal reports another server than the stored login: refused at ingest (the compare stays exact).
+  const other = { ...FEED_STATE, server: "Elsewhere-Live" };
+  for (let i = 0; i < 3; i++) {
+    const r = await feedSync(e, { bridgeId: "oanda", state: other, publicKey: SPKI, kid: KID, corpus: corpusOf("Elsewhere-Live", "XAUUSD", NOW - 10 * MIN, 5) }, { now: NOW + i * MIN });
+    assert.equal(r.corpus_error, "broker_mismatch");
+  }
+  assert.deepEqual(rows(), [{ bridge_id: "oanda", lane: "gold", code: "broker_mismatch", first_ms: NOW, last_ms: NOW + 2 * MIN, count: 3 }]);
+  // A case difference at ingest is still a mismatch: the compare is exact.
+  const cased = await feedSync(e, { bridgeId: "oanda", state: { ...FEED_STATE, server: "feedbroker-demo" }, publicKey: SPKI, kid: KID, corpus: corpusOf("feedbroker-demo", "XAUUSD", NOW - 10 * MIN, 5) }, { now: NOW + 3 * MIN });
+  assert.equal(cased.corpus_error, "broker_mismatch");
+  // Another code starts a new run.
+  await feedSync(e, { bridgeId: "oanda", state: FEED_STATE, publicKey: SPKI, kid: KID, corpus: corpusOf("FeedBroker-Demo", "GOLD", NOW - 10 * MIN, 5) }, { now: NOW + 4 * MIN });
+  assert.deepEqual(rows()[0], { bridge_id: "oanda", lane: "gold", code: "pair_mismatch", first_ms: NOW + 4 * MIN, last_ms: NOW + 4 * MIN, count: 1 });
+  assert.equal(JSON.stringify(rows()).toLowerCase().includes("broker-"), false, "no server text is recorded");
+  assert.equal(FEED_REFUSAL_CODES.has("no_corpus"), false);
+  assert.equal(FEED_REFUSAL_CODES.has("no_corpus_macro"), false);
 });

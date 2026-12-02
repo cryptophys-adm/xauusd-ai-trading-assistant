@@ -194,6 +194,29 @@ export async function dxyAnchorIssue(env, now = Date.now()) {
  * Subjects and details carry times, counts and symbol names only: never a server, a login or an account.
  */
 export const FEED_BRIDGE_STALE_MS = 30 * 60_000;
+/** FB3: without a stored feed bar, refusals of the last day are read. */
+export const FEED_REFUSAL_LOOKBACK_MS = 24 * HOUR;
+/**
+ * FB3: the feed's newest ingest refusal after `afterMs` (its code only, src/feed-bridge.mjs omega_feed_refusals), the
+ * gold lane before the macro lane when both are as new; null when there is none or the table is missing.
+ */
+async function lastFeedRefusal(db, bridgeId, afterMs) {
+  try {
+    const r = await db.prepare("SELECT lane, code, first_ms, last_ms, count FROM omega_feed_refusals WHERE bridge_id = ? AND last_ms > ? ORDER BY last_ms DESC, CASE lane WHEN 'gold' THEN 0 ELSE 1 END LIMIT 1").bind(bridgeId, afterMs).first();
+    return r && typeof r.code === "string" ? { lane: String(r.lane), code: r.code, first_ms: Number(r.first_ms), last_ms: Number(r.last_ms), count: Number(r.count) } : null;
+  } catch { return null; }
+}
+/**
+ * Pure (FB3): what to check, in words, from the refusal code and the terminal's own report. Never a server name: a
+ * mismatch says the names differ, not what they are.
+ */
+export function feedDisconnectHint({ refusal = null, connected = null, terminalError = false } = {}) {
+  const parts = [];
+  if (refusal?.code === "broker_mismatch" || refusal?.code === "feed_broker_mismatch") parts.push("The feed's bars are refused: the server its terminal reports differs from the stored login's server. Check the server name exactly as MT5 shows it (letter case and spaces count).");
+  else if (refusal?.code) parts.push(`The feed's bars are refused (${refusal.code}).`);
+  if (connected === false && !terminalError) parts.push("The terminal reports no broker connection and no error: it never attempted a login. Check the server name.");
+  return parts.join(" ") || null;
+}
 /** FB2 (b): a single stale macro base alone opens macro_feed_stale only past this much of gold's trading time. */
 export const MACRO_SINGLE_STALE_MS = 3 * HOUR;
 const MACRO_SEEN_MS = 7 * 24 * HOUR;
@@ -205,22 +228,28 @@ export async function feedBridgeIssues(env, now = Date.now()) {
   let mark = null;
   try { mark = JSON.parse((await env.SIGNAL_CACHE?.get?.("market-data:v2:series:OANDA:XAUUSD|1m")) || "null")?.fallback ?? null; } catch { mark = null; }
   if (mark?.primary === "mt5" && mark.feed !== true) {
-    let last = null, connected = null;
+    let last = null, connected = null, bridgeId = null, terminalError = false;
     try {
       const r = await db.prepare("SELECT MAX(cs.last_minute_ms) AS last FROM corpus_sources cs JOIN corpus_feeds f ON f.source = cs.source WHERE cs.source NOT LIKE 'mt5macro:%'").first();
       last = Number(r?.last) > 0 ? Number(r.last) : null;
     } catch { last = null; }
     try {
-      const b = await db.prepare("SELECT json_extract(state, '$.connected') AS connected FROM omega_feed_bridges WHERE role = 'feed' ORDER BY synced_ms DESC LIMIT 1").first();
+      const b = await db.prepare("SELECT bridge_id, json_extract(state, '$.connected') AS connected, (json_extract(state, '$.terminal_error') IS NOT NULL) AS terminal_error FROM omega_feed_bridges WHERE role = 'feed' ORDER BY synced_ms DESC LIMIT 1").first();
       connected = b?.connected == null ? null : Number(b.connected) === 1;
+      bridgeId = typeof b?.bridge_id === "string" ? b.bridge_id : null;
+      terminalError = Number(b?.terminal_error) === 1;
     } catch { connected = null; }
     const closeMs = last === null ? null : last + 60_000;
     if (closeMs === null || now - closeMs > FEED_BRIDGE_STALE_MS) {
       const since = closeMs === null ? "no feed bar is stored" : `its last gold bar closed ${whenUtc(closeMs, now)}`;
+      const refusal = bridgeId ? await lastFeedRefusal(db, bridgeId, closeMs ?? now - FEED_REFUSAL_LOOKBACK_MS) : null;
+      const hint = feedDisconnectHint({ refusal, connected, terminalError });
       out.push({
         key: "feed_bridge_disconnected", kind: "feed_bridge_disconnected",
         subject: `Feed bridge disconnected: ${since}${connected === false ? " and its terminal reports no broker connection" : ""}. The executor's broker serves the gold 1m series (another venue) and the macro series (dollar index, silver, oil) stand still; reconnect the feed terminal on the bridge host.`,
-        detail: { last_feed_bar_close: closeMs === null ? null : iso(closeMs), terminal_connected: connected, serving: "mt5_executor" }
+        detail: { last_feed_bar_close: closeMs === null ? null : iso(closeMs), terminal_connected: connected, serving: "mt5_executor",
+          last_refusal: refusal ? { lane: refusal.lane, code: refusal.code, since: iso(refusal.first_ms), last: iso(refusal.last_ms), count: refusal.count } : null,
+          ...(hint ? { hint } : {}) }
       });
     }
   }

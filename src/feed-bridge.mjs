@@ -16,7 +16,9 @@ export const FEED_SEEN_MS = 120_000;
 
 const FEED_SCHEMA_SQL = Object.freeze([
   `CREATE TABLE IF NOT EXISTS omega_feed_bridges (bridge_id TEXT PRIMARY KEY, role TEXT NOT NULL DEFAULT 'feed' CHECK (role = 'feed'), kid TEXT, public_key TEXT, bridge_version TEXT, state TEXT, synced_ms INTEGER)`,
-  `CREATE TABLE IF NOT EXISTS omega_feed_connections (bridge_id TEXT PRIMARY KEY, version INTEGER NOT NULL, status TEXT NOT NULL, server TEXT, kid TEXT, envelope TEXT, updated_by TEXT, updated_ms INTEGER)`
+  `CREATE TABLE IF NOT EXISTS omega_feed_connections (bridge_id TEXT PRIMARY KEY, version INTEGER NOT NULL, status TEXT NOT NULL, server TEXT, kid TEXT, envelope TEXT, updated_by TEXT, updated_ms INTEGER)`,
+  // FB3: a feed's last ingest refusal per lane (gold, macro): its code only, never a bar, a server or a login.
+  `CREATE TABLE IF NOT EXISTS omega_feed_refusals (bridge_id TEXT NOT NULL, lane TEXT NOT NULL, code TEXT NOT NULL, first_ms INTEGER NOT NULL, last_ms INTEGER NOT NULL, count INTEGER NOT NULL, PRIMARY KEY (bridge_id, lane))`
 ]);
 let ready = false;
 export function resetFeedSchemaForTests() { ready = false; }
@@ -27,6 +29,31 @@ async function ensureFeedSchema(db) {
   ready = true;
 }
 const parse = (t) => { try { return t == null ? null : JSON.parse(t); } catch { return null; } };
+
+/**
+ * FB3 (the orchestrator, 2026-12-01, after the 00:32-17:08Z outage: logins v10 to v13 stored nothing and the Worker kept
+ * no record of why). The ingest refusals worth recording: the codes validateFeedCorpus / ingestFeedCorpus and their macro
+ * twins answer when a feed's bars are refused. "No bars sent" (no_corpus, no_corpus_macro) is not a refusal, and an
+ * exception's message is not a code; neither is recorded.
+ */
+export const FEED_REFUSAL_CODES = Object.freeze(new Set(["timeframe_must_be_M1", "no_feed_connection", "server_and_symbol_required", "server_required",
+  "broker_mismatch", "feed_broker_mismatch", "pair_mismatch", "feed_on_executor_server", "source_is_executor", "source_of_another_feed", "shifted_copy"]));
+/** Record a lane's refusal code (one upsert; the run of one code keeps its first time and count). Never throws. */
+async function recordRefusal(db, { bridgeId, lane, code, now }) {
+  if (!FEED_REFUSAL_CODES.has(code)) return;
+  try {
+    await db.prepare(`INSERT INTO omega_feed_refusals (bridge_id, lane, code, first_ms, last_ms, count) VALUES (?, ?, ?, ?, ?, 1)
+      ON CONFLICT(bridge_id, lane) DO UPDATE SET first_ms = CASE WHEN code = excluded.code THEN first_ms ELSE excluded.first_ms END,
+        count = CASE WHEN code = excluded.code THEN count + 1 ELSE 1 END, code = excluded.code, last_ms = excluded.last_ms`)
+      .bind(bridgeId, lane, code, now, now).run();
+  } catch { /* the next refusal tries again */ }
+}
+
+/** Pure (FB3): two server names that differ only in letter case or white space. */
+export function sameServerFolded(a, b) {
+  const fold = (v) => (typeof v === "string" ? v.replace(/\s+/g, "").toLowerCase() : "");
+  return fold(a) !== "" && fold(a) === fold(b);
+}
 const clip = (v, n) => (typeof v === "string" ? v.replace(/[^\x20-\x7E]/g, "").trim().slice(0, n) : "");
 const finite = (v) => typeof v === "number" && Number.isFinite(v);
 
@@ -95,6 +122,9 @@ export async function feedSync(env, { bridgeId, state, publicKey, kid, bridgeVer
   if (corpusBackfill == null && (!corpus || corpusError || corpusCursor == null)) corpusBackfill = await feedBackfillCursor(env, id, { now });
   let macro = null;
   try { macro = await ingestFeedCorpusMacro(env, corpusMacro && typeof corpusMacro === "object" ? corpusMacro : null, { bridgeId: id, connection: conn, state: st, now }); } catch { macro = null; }
+  // FB3: the last refusal per lane, so feed_bridge_disconnected can say why bars stopped (the code only).
+  if (corpusError) await recordRefusal(db, { bridgeId: id, lane: "gold", code: corpusError, now });
+  if (macro?.error) await recordRefusal(db, { bridgeId: id, lane: "macro", code: macro.error, now });
   await checkFeedStale(db, { bridgeId: id, now });
   return { ok: true, role: "feed", bridge_id: id, connection, connection_version: conn.version, connection_status: conn.status, corpus_cursor_ms: corpusCursor, corpus_backfill_from_ms: corpusBackfill, ...(corpusError ? { corpus_error: corpusError } : {}),
     ...(macro?.cursors ? { corpus_macro_cursors: macro.cursors } : {}), ...(macro?.error ? { corpus_macro_error: macro.error } : {}) };
@@ -146,9 +176,22 @@ export async function setFeedConnection(env, { bridgeId, envelope, server, actor
   const text = JSON.stringify(envelope);
   if (text.length > ENVELOPE_MAX_BYTES) return { ok: false, error: "envelope_too_large" };
   await ensureFeedSchema(db);
-  const bridge = await db.prepare("SELECT kid FROM omega_feed_bridges WHERE bridge_id = ?").bind(id).first();
+  const bridge = await db.prepare("SELECT kid, state FROM omega_feed_bridges WHERE bridge_id = ?").bind(id).first();
   if (!bridge?.kid) return { ok: false, error: "feed_bridge_not_seen" };
   if (bridge.kid !== envelope.kid) return { ok: false, error: "kid_mismatch" };
+  // FB3: a server that matches one the feed's terminal authorized on except for letter case or white space is refused,
+  // not rewritten: the login is sealed in the browser with this server inside it, so a corrected plaintext would no
+  // longer match what the terminal gets. Authorized means the terminal reports itself connected on it, or bars of this
+  // feed were stored under it (its newest gold source). The stored login's own server is not a reference: a mistyped one
+  // is exactly what a corrected login replaces. The reply names no server.
+  const known = [];
+  const st = parse(bridge.state);
+  if (st?.connected === true && typeof st.server === "string") known.push(st.server);
+  try {
+    const src = await db.prepare("SELECT cs.server FROM corpus_sources cs JOIN corpus_feeds f ON f.source = cs.source WHERE f.bridge_id = ? AND cs.source LIKE 'mt5:%' ORDER BY cs.last_minute_ms DESC LIMIT 1").bind(id).first();
+    if (typeof src?.server === "string") known.push(src.server);
+  } catch { /* no corpus tables yet */ }
+  if (!known.includes(name) && known.some((k) => sameServerFolded(k, name))) return { ok: false, error: "server_case_mismatch" };
   const cur = await feedConnection(db, id);
   const version = cur.version + 1;
   await db.prepare(`INSERT INTO omega_feed_connections (bridge_id, version, status, server, kid, envelope, updated_by, updated_ms) VALUES (?, ?, 'stored', ?, ?, ?, ?, ?)
