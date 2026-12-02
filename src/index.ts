@@ -276,6 +276,7 @@ import { pruneModeShadowPlans } from "./mode-shadow.mjs";
 import { readPublicProjection, recapsLimit } from "./public-projection.mjs";
 import { publicAnalysis } from "./public-analysis.mjs";
 import { readPatterns, runPatternsStep } from "./public-patterns.mjs";
+import { smcConfirmStep } from "./smc-confirm-step.mjs";
 import { readPublicWarRoom, readPublicWarRoomScene } from "./public-warroom.mjs";
 import { readPublicTrackRecord } from "./public-track-record.mjs";
 import { ownerModify, setDelegation, setDelegateMode, ensureHitlSchema } from "./omega-hitl.mjs";
@@ -2966,6 +2967,11 @@ async function runLedgerStep(env: Env): Promise<void> {
     const pt = await runPatternsStep(env) as { status?: string };
     if (pt?.status === "written" || pt?.status === "failed") console.log("public_patterns", JSON.stringify(pt));
   } catch (e) { console.error("public_patterns_failed", e instanceof Error ? e.message : String(e)); }
+  // SMC_CONFIRM_MODE record/on (src/smc-confirm-step.mjs): finishes each recent decision's 5m confirmation.
+  try {
+    const sc = await smcConfirmStep(env) as { status?: string };
+    if (sc?.status === "written" || sc?.status === "failed") console.log("smc_confirm", JSON.stringify(sc));
+  } catch (e) { console.error("smc_confirm_failed", e instanceof Error ? e.message : String(e)); }
   // Range mode's breakout exit (owner 2026-11-18): back to the mode it came from once the 1H regime trends.
   try {
     const x = await rangeExitStep(env) as { status?: string };
