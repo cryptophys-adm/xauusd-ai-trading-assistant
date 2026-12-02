@@ -238,10 +238,13 @@ test("HPZ-8 the Nexus fixtures are the seed's answers, byte for byte, and carry 
 });
 
 const UI = fileURLToPath(new URL("../workers/xauusd-nexus-dashboard/ui/", import.meta.url));
+// The repository's rule for a test that bundles the Nexus UI: skipped where its packages are not installed (the evidence
+// job installs the root only; the Nexus jobs run it with them).
+const NO_UI_DEPS = ["esbuild", "react", "react-dom"].some((p) => !existsSync(`${UI}node_modules/${p}/package.json`))
+  && "the Nexus UI packages are not installed (npm ci in workers/xauusd-nexus-dashboard/ui)";
 let bundled = null;
 async function ui() {
   if (bundled) return bundled;
-  assert.ok(["esbuild", "react", "react-dom"].every((p) => existsSync(`${UI}node_modules/${p}/package.json`)), "the Nexus UI packages are installed (npm ci in workers/xauusd-nexus-dashboard/ui)");
   const req = createRequire(`${UI}package.json`);
   const { build } = req("esbuild");
   const out = await build({
@@ -255,7 +258,7 @@ async function ui() {
   return bundled;
 }
 
-test("HPZ-9 the Decision audit panel: one GET (/api/engine/decision), the decision cards' price mask, the model null-safe, the view over each fixture", async () => {
+test("HPZ-9 the Decision audit panel: one GET (/api/engine/decision), the decision cards' price mask, the model null-safe, the view over each fixture", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
   assert.deepEqual({ ...u.HARMONIC_PRZ_READ }, { path: "/api/engine/decision", everyMs: 120_000 });
   assert.equal(u.maskLevels("the PRZ near 4012.35 and 3,995 or $4000"), "the PRZ near [level] and [level] or [level]");
