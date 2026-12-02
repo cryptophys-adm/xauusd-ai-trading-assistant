@@ -9,6 +9,7 @@ what changed and when, by merge commit and PR.
   - `setFeedConnection` refuses `server_case_mismatch` when the server matches one the feed's terminal authorized on (its reported server while connected, or the server of this feed's newest gold source) except for letter case or white space. Refused, not rewritten: the login is sealed in the browser with that server inside. The stored login's own server is no reference, so a mistyped login can be corrected. The reply names no server.
   - `feedSync` records each lane's last ingest refusal code (D1 `omega_feed_refusals`: code, first and last time, count; `FEED_REFUSAL_CODES` only, never a bar, a server or a login).
   - `feed_bridge_disconnected`'s detail carries `last_refusal` (after the last stored bar) and a `hint` in words (`feedDisconnectHint`). The subject and Telegram text are unchanged.
+  - Nexus Feeds form (`ui/src/lib/feeds.ts`, the orchestrator's narrow go): `errorWords` explains `server_case_mismatch` ("…differs from the one the feed's terminal uses only in letter case or spaces. Type it exactly as MT5 shows it.").
   - Ingest compares stay exact. No cron, EA or bridge change.
 
 ## 2026-12-01
