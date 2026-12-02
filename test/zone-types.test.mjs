@@ -357,7 +357,7 @@ test("Z0-16 plan_setups: the ALTERs run twice are a no-op; live and shadow setup
 
 test("Z0-17 no hashed engine function changes: ENGINE_CODE_HASH recomputes to its value; the behaviour hash is MS2's", async () => {
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
-  assert.equal(ENGINE_CODE_HASH, "ddcc413fd424e230c6db96e8656bbb3839d5f2f495ba7cf1941cc7bb0ff04b3b");
+  assert.equal(ENGINE_CODE_HASH, "3973a408e1d0a2a302f3d67f99ba9d07c240f9948b0ace949f41bbf4f6ed17e5");
   assert.equal(ENGINE_BEHAVIOUR_HASH, "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4");
   // managementFields' key_levels reads only low/high; Z3a (2026-11-25) adds key_level_types beside it for typed levels.
   const m = ea.managementFields({ key_levels: [{ low: 3990, high: 3992, zone_type: "demand", zone_strength: "medium", zone_freshness: "fresh", zone_rank: "candidate" }] });
@@ -528,7 +528,7 @@ test("Z1a-8 the readers and the rooms: readPlane and the Projection Agent read t
 
 test("Z1a-9 no hashed engine function changes: ENGINE_CODE_HASH and the behaviour hash are Z0's", async () => {
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
-  assert.equal(ENGINE_CODE_HASH, "ddcc413fd424e230c6db96e8656bbb3839d5f2f495ba7cf1941cc7bb0ff04b3b");
+  assert.equal(ENGINE_CODE_HASH, "3973a408e1d0a2a302f3d67f99ba9d07c240f9948b0ace949f41bbf4f6ed17e5");
   assert.equal(ENGINE_BEHAVIOUR_HASH, "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4");
 });
 
@@ -700,7 +700,7 @@ test("Z1b-7 the readers: readPlane and the Projection Agent read a plane with ae
     assert.equal(JSON.stringify(projectionReading({ bars: rich.m15Bars, plane: rich[k].chart_plane, timeframe: "15 minutes" })), JSON.stringify(projectionReading({ bars: plain.m15Bars, plane: plain[k].chart_plane, timeframe: "15 minutes" })), k);
   }
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
-  assert.equal(ENGINE_CODE_HASH, "ddcc413fd424e230c6db96e8656bbb3839d5f2f495ba7cf1941cc7bb0ff04b3b");
+  assert.equal(ENGINE_CODE_HASH, "3973a408e1d0a2a302f3d67f99ba9d07c240f9948b0ace949f41bbf4f6ed17e5");
   assert.equal(ENGINE_BEHAVIOUR_HASH, "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4");
 });
 

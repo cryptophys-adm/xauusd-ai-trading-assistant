@@ -107,6 +107,7 @@
       "trailing_stop_r": 0,
       "be_commission_per_lot": 7,
       "be_slippage_points": 8,
+      "min_entry_rrr": null,
       "tight_stop_max_lot_factor": 1.5,
       "adaptive_volatility": true,
       "sor_mode": "auto_failover",
