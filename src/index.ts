@@ -31,6 +31,10 @@ export interface Env {
   CLAUDE_SHADOW?: string;
   CLAUDE_SHADOW_USD_PER_DAY?: string;
   ANTHROPIC_API_KEY?: string;
+  /** The shadow council (src/council-shadow.mjs): the owner's FS1 switch "off" | "sonnet" | "opus" | "both" (default off); caps may only be lowered. */
+  COUNCIL_SHADOW_MODELS?: string;
+  COUNCIL_SHADOW_USD_SONNET?: string;
+  COUNCIL_SHADOW_USD_OPUS?: string;
   /** "off" turns the Decision Engine off: the EA, Telegram and the ledger follow the H1 decision again. */
   DECISION_ENGINE?: string;
   /** AU1 (d) council skip: "on" skips the decision_council call when both sides fail guardrails. */
@@ -222,6 +226,7 @@ function asText(value: unknown): string {
 import { m5ParityApproved, verifiedM5Reading, M5_VERIFIED_LABEL, M5_UNVERIFIED_LABEL } from "./m5-verification.mjs";
 import { TRUSTED_IDENTITIES } from "./trusted-identities.mjs";
 import { readClaudeShadow } from "./claude-shadow.mjs";
+import { readCouncilShadow } from "./council-shadow.mjs";
 import { readModelRouter, evaluateRouterRollback } from "./provider-router.mjs";
 import { storeHudSnapshot, loadHudSnapshot, hudReadings, approvedComparable, barsVerified } from "./hud-store.mjs";
 import { hudLevels, LEVEL_TIMEFRAMES } from "./hud-levels.mjs";
@@ -2613,6 +2618,15 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
     } catch (error) {
       console.error("model_router_read_failed", error instanceof Error ? error.message : String(error));
       return dashboardJson({ status: "error", error: "model_router_unavailable" }, 500);
+    }
+  }
+  if (url.pathname === "/api/council-shadow") {
+    // The shadow council (src/council-shadow.mjs): Sonnet 5.5 / Opus 5.5 against the live council; read-only, price-free.
+    try {
+      return dashboardJson({ status: "ok", ...(await readCouncilShadow(env, { days: Math.min(90, Math.max(1, Number(url.searchParams.get("days") || "14") || 14)) })) });
+    } catch (error) {
+      console.error("council_shadow_read_failed", error instanceof Error ? error.message : String(error));
+      return dashboardJson({ status: "error", error: "council_shadow_unavailable" }, 500);
     }
   }
   if (url.pathname === "/api/claude-shadow") {

@@ -62,6 +62,7 @@ import { modelAdvice } from "./model-dataset.mjs";
 import { shadowKnowledgeEnabled, shadowItems, planShadowCalls, runShadowCalls } from "./shadow-knowledge.mjs";
 import { arenaEnabled, isArenaBar, arenaEvery, runArenaCall } from "./model-arena.mjs";
 import { claudeShadowEnabled, runClaudeShadow } from "./claude-shadow.mjs";
+import { councilShadowEnabled, runCouncilShadow } from "./council-shadow.mjs";
 import { sessionOf } from "./outcome-scoring.mjs";
 import { agentVetoRuleOf, resolveAgentVetoRule, A6_MIN_ONE_SIDED } from "./agent-veto.mjs";
 import { roomBreakoutWaiveOf, roomWaiverFor, resolveRoomBreakoutWaive, loadRoomCorridors } from "./room-waive.mjs";
@@ -1985,6 +1986,18 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
         validate: (o) => validateCouncil(o),
         toStance: (o) => decide({ answer: o, guards: assessment.guards, strategy: data.strategy ?? null, quorum: assessment.quorum }).stance,
         live: { model: council.model ?? null, status: !council.answer ? "failed" : council.retries || council.fallback_used ? "ok_after_retry" : "ok", stance: record.stance, latency_ms: councilMs }
+      })]);
+    }
+    // The shadow council (src/council-shadow.mjs, owner 2026-12-02): the council's messages go once to Claude Sonnet 5.5
+    // and/or Opus 5.5 after the decision is stored, each answer through the same guardrails (decide), beside the stance that
+    // was decided. Never executed. Off unless the owner's COUNCIL_SHADOW_MODELS names a model.
+    if (!council?.skipped && councilShadowEnabled(env)) {
+      jobs.push(["council_shadow", () => runCouncilShadow(env, {
+        candleKey: key, statementClose: closeIso, clock, schema: COUNCIL_JSON_SCHEMA,
+        messages: council.messages ?? councilMessages(evidence),
+        validate: (o) => validateCouncil(o),
+        decideFor: (o) => decide({ answer: o, guards: assessment.guards, strategy: data.strategy ?? null, quorum: assessment.quorum }),
+        live: { model: council.model ?? null, stance: record.stance }
       })]);
     }
     if (jobs.length) {
