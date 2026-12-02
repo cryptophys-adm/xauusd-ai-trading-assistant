@@ -3,7 +3,8 @@
 // zero broker/account fields, and zero changes to hashed local-engines.
 
 import {
-  BC_AB_IDEAL, HARMONIC_PROFILES, HARMONIC_VIEW_BARS, detectHarmonicPatterns, harmonicPatternsMode, harmonicReading
+  BC_AB_IDEAL, HARMONIC_PROFILES, HARMONIC_VIEW_BARS, detectHarmonicPatterns, harmonicPatternsMode, harmonicReading,
+  isDeadHarmonicState
 } from "./harmonic-patterns.mjs";
 
 export const HARMONICS_VIEW_SCHEMA = "cryptophys.harmonics-view.v1";
@@ -56,6 +57,8 @@ export function enrichPatternPivots(p, ohlcv) {
 
   return {
     ...p,
+    // false for INVALIDATED and EXPIRED: the detector ranks those after every live pattern, and the page hides them by default.
+    live: !isDeadHarmonicState(p?.state),
     pivots: {
       X: at(pts.x_idx, pts.X),
       A: at(pts.a_idx, pts.A),

@@ -1304,6 +1304,7 @@
           "state": "REVERSAL_CONFIRMED",
           "confirmed_c_index": 149,
           "confirmation_index": 159,
+          "invalidated_index": null,
           "points": {
             "x_idx": 122,
             "a_idx": 130,
@@ -1344,6 +1345,7 @@
           "distance_to_prz_atr": 2.3706,
           "geometry_score": 0.9424,
           "reversal_confirmation_score": 0.9194,
+          "live": true,
           "pivots": {
             "X": {
               "idx": 122,
@@ -1405,116 +1407,6 @@
           }
         },
         {
-          "pattern": "bat",
-          "name": "Bat",
-          "direction": -1,
-          "direction_label": "BEARISH",
-          "scale_k": 5,
-          "timeframe": "15m",
-          "state": "INVALIDATED",
-          "confirmed_c_index": 92,
-          "confirmation_index": null,
-          "points": {
-            "x_idx": 65,
-            "a_idx": 73,
-            "b_idx": 80,
-            "c_idx": 87,
-            "d_idx": null,
-            "X": 4100.2,
-            "A": 3999.8,
-            "B": 4045.2,
-            "C": 4014.8,
-            "D": null
-          },
-          "ratios": {
-            "ab_xa": 0.4522,
-            "bc_ab": 0.6696,
-            "ad_xa": 0.886,
-            "cd_bc": null
-          },
-          "prz": {
-            "prz_low": 4079.1872,
-            "prz_high": 4093.7744,
-            "prz_mid": 4086.4808,
-            "prz_width_atr": 2.3501,
-            "projections": {
-              "d_xa": 4088.7544,
-              "d_bc": 4079.1872,
-              "d_abcd": 4060.2
-            },
-            "confluent_projections": 1,
-            "disjoint_projections": true
-          },
-          "invalidation": {
-            "d_beyond_x": false,
-            "basis": "x",
-            "atr_buffer": 0.1,
-            "level": 4100.82
-          },
-          "distance_to_prz_atr": 8.1327,
-          "geometry_score": 0.7845,
-          "reversal_confirmation_score": 0,
-          "pivots": {
-            "X": {
-              "idx": 65,
-              "time": 1796040900,
-              "price": 4100.2
-            },
-            "A": {
-              "idx": 73,
-              "time": 1796048100,
-              "price": 3999.8
-            },
-            "B": {
-              "idx": 80,
-              "time": 1796054400,
-              "price": 4045.2
-            },
-            "C": {
-              "idx": 87,
-              "time": 1796060700,
-              "price": 4014.8
-            },
-            "D": {
-              "idx": null,
-              "time": null,
-              "price": null,
-              "target_mid": 4086.48
-            }
-          },
-          "confirmation": {
-            "idx": null,
-            "time": null
-          },
-          "profile_ideals": {
-            "ab_xa": [
-              0.352,
-              0.55
-            ],
-            "ab_ideal": 0.441,
-            "bc_ab": [
-              0.362,
-              0.906
-            ],
-            "bc_ideal": 0.618,
-            "cd_bc": [
-              1.618,
-              2.618
-            ],
-            "ad_xa": [
-              0.836,
-              0.936
-            ],
-            "ad_ideal": 0.886,
-            "xc_xa": null,
-            "xc_ideal": null,
-            "cd_xc": null,
-            "cd_xc_ideal": null,
-            "c_beyond_a": false,
-            "d_beyond_x": false
-          }
-        },
-        {
           "pattern": "shark",
           "name": "Shark",
           "direction": -1,
@@ -1524,6 +1416,7 @@
           "state": "PRZ_PROJECTED",
           "confirmed_c_index": 159,
           "confirmation_index": null,
+          "invalidated_index": null,
           "points": {
             "x_idx": 130,
             "a_idx": 137,
@@ -1566,6 +1459,7 @@
           "distance_to_prz_atr": 10.445,
           "geometry_score": 0.7837,
           "reversal_confirmation_score": 0,
+          "live": true,
           "pivots": {
             "X": {
               "idx": 130,
@@ -1642,6 +1536,7 @@
           "state": "PRZ_PROJECTED",
           "confirmed_c_index": 92,
           "confirmation_index": null,
+          "invalidated_index": null,
           "points": {
             "x_idx": 65,
             "a_idx": 73,
@@ -1682,6 +1577,7 @@
           "distance_to_prz_atr": 20.339,
           "geometry_score": 0.7215,
           "reversal_confirmation_score": 0,
+          "live": true,
           "pivots": {
             "X": {
               "idx": 65,
@@ -1752,6 +1648,7 @@
           "state": "PRZ_PROJECTED",
           "confirmed_c_index": 149,
           "confirmation_index": null,
+          "invalidated_index": null,
           "points": {
             "x_idx": 122,
             "a_idx": 130,
@@ -1792,6 +1689,7 @@
           "distance_to_prz_atr": 15.8281,
           "geometry_score": 0.5707,
           "reversal_confirmation_score": 0,
+          "live": true,
           "pivots": {
             "X": {
               "idx": 122,
@@ -1851,12 +1749,125 @@
             "c_beyond_a": false,
             "d_beyond_x": true
           }
+        },
+        {
+          "pattern": "bat",
+          "name": "Bat",
+          "direction": -1,
+          "direction_label": "BEARISH",
+          "scale_k": 5,
+          "timeframe": "15m",
+          "state": "INVALIDATED",
+          "confirmed_c_index": 92,
+          "confirmation_index": null,
+          "invalidated_index": 100,
+          "points": {
+            "x_idx": 65,
+            "a_idx": 73,
+            "b_idx": 80,
+            "c_idx": 87,
+            "d_idx": null,
+            "X": 4100.2,
+            "A": 3999.8,
+            "B": 4045.2,
+            "C": 4014.8,
+            "D": null
+          },
+          "ratios": {
+            "ab_xa": 0.4522,
+            "bc_ab": 0.6696,
+            "ad_xa": 0.886,
+            "cd_bc": null
+          },
+          "prz": {
+            "prz_low": 4079.1872,
+            "prz_high": 4093.7744,
+            "prz_mid": 4086.4808,
+            "prz_width_atr": 2.3501,
+            "projections": {
+              "d_xa": 4088.7544,
+              "d_bc": 4079.1872,
+              "d_abcd": 4060.2
+            },
+            "confluent_projections": 1,
+            "disjoint_projections": true
+          },
+          "invalidation": {
+            "d_beyond_x": false,
+            "basis": "x",
+            "atr_buffer": 0.1,
+            "level": 4100.82
+          },
+          "distance_to_prz_atr": 8.1327,
+          "geometry_score": 0.7845,
+          "reversal_confirmation_score": 0,
+          "live": false,
+          "pivots": {
+            "X": {
+              "idx": 65,
+              "time": 1796040900,
+              "price": 4100.2
+            },
+            "A": {
+              "idx": 73,
+              "time": 1796048100,
+              "price": 3999.8
+            },
+            "B": {
+              "idx": 80,
+              "time": 1796054400,
+              "price": 4045.2
+            },
+            "C": {
+              "idx": 87,
+              "time": 1796060700,
+              "price": 4014.8
+            },
+            "D": {
+              "idx": null,
+              "time": null,
+              "price": null,
+              "target_mid": 4086.48
+            }
+          },
+          "confirmation": {
+            "idx": null,
+            "time": null
+          },
+          "profile_ideals": {
+            "ab_xa": [
+              0.352,
+              0.55
+            ],
+            "ab_ideal": 0.441,
+            "bc_ab": [
+              0.362,
+              0.906
+            ],
+            "bc_ideal": 0.618,
+            "cd_bc": [
+              1.618,
+              2.618
+            ],
+            "ad_xa": [
+              0.836,
+              0.936
+            ],
+            "ad_ideal": 0.886,
+            "xc_xa": null,
+            "xc_ideal": null,
+            "cd_xc": null,
+            "cd_xc_ideal": null,
+            "c_beyond_a": false,
+            "d_beyond_x": false
+          }
         }
       ],
       "reading": {
         "schema": "cryptophys.harmonic-ratios.v1",
         "status": "ok",
         "timeframe": "15m",
+        "live_count": 4,
         "patterns": [
           {
             "pattern": "gartley",
@@ -1865,6 +1876,7 @@
             "direction_label": "BULLISH",
             "scale_k": 5,
             "state": "REVERSAL_CONFIRMED",
+            "live": true,
             "ratios": {
               "ab_xa": 0.6195,
               "bc_ab": 0.6785,
@@ -1878,31 +1890,13 @@
             "reversal_confirmation_score": 0.9194
           },
           {
-            "pattern": "bat",
-            "name": "Bat",
-            "direction": -1,
-            "direction_label": "BEARISH",
-            "scale_k": 5,
-            "state": "INVALIDATED",
-            "ratios": {
-              "ab_xa": 0.4522,
-              "bc_ab": 0.6696,
-              "ad_xa": 0.886,
-              "cd_bc": null
-            },
-            "prz_width_atr": 2.3501,
-            "disjoint_projections": true,
-            "distance_to_prz_atr": 8.1327,
-            "geometry_score": 0.7845,
-            "reversal_confirmation_score": 0
-          },
-          {
             "pattern": "shark",
             "name": "Shark",
             "direction": -1,
             "direction_label": "BEARISH",
             "scale_k": 2,
             "state": "PRZ_PROJECTED",
+            "live": true,
             "ratios": {
               "ab_xa": 0.6785,
               "bc_ab": 1.4028,
@@ -1924,6 +1918,7 @@
             "direction_label": "BEARISH",
             "scale_k": 5,
             "state": "PRZ_PROJECTED",
+            "live": true,
             "ratios": {
               "ab_xa": 0.4522,
               "bc_ab": 0.6696,
@@ -1943,6 +1938,7 @@
             "direction_label": "BULLISH",
             "scale_k": 5,
             "state": "PRZ_PROJECTED",
+            "live": true,
             "ratios": {
               "ab_xa": 0.6195,
               "bc_ab": 0.6785,
@@ -1953,6 +1949,26 @@
             "disjoint_projections": true,
             "distance_to_prz_atr": 15.8281,
             "geometry_score": 0.5707,
+            "reversal_confirmation_score": 0
+          },
+          {
+            "pattern": "bat",
+            "name": "Bat",
+            "direction": -1,
+            "direction_label": "BEARISH",
+            "scale_k": 5,
+            "state": "INVALIDATED",
+            "live": false,
+            "ratios": {
+              "ab_xa": 0.4522,
+              "bc_ab": 0.6696,
+              "ad_xa": 0.886,
+              "cd_bc": null
+            },
+            "prz_width_atr": 2.3501,
+            "disjoint_projections": true,
+            "distance_to_prz_atr": 8.1327,
+            "geometry_score": 0.7845,
             "reversal_confirmation_score": 0
           }
         ]
@@ -3254,6 +3270,7 @@
           "state": "REVERSAL_CONFIRMED",
           "confirmed_c_index": 149,
           "confirmation_index": 159,
+          "invalidated_index": null,
           "points": {
             "x_idx": 122,
             "a_idx": 130,
@@ -3296,6 +3313,7 @@
           "distance_to_prz_atr": 1.974,
           "geometry_score": 0.8102,
           "reversal_confirmation_score": 0.9286,
+          "live": true,
           "pivots": {
             "X": {
               "idx": 122,
@@ -3372,6 +3390,7 @@
           "state": "PRZ_PROJECTED",
           "confirmed_c_index": 149,
           "confirmation_index": null,
+          "invalidated_index": null,
           "points": {
             "x_idx": 122,
             "a_idx": 130,
@@ -3414,6 +3433,7 @@
           "distance_to_prz_atr": 4.9335,
           "geometry_score": 0.7237,
           "reversal_confirmation_score": 0,
+          "live": true,
           "pivots": {
             "X": {
               "idx": 122,
@@ -3485,6 +3505,7 @@
         "schema": "cryptophys.harmonic-ratios.v1",
         "status": "ok",
         "timeframe": "1H",
+        "live_count": 2,
         "patterns": [
           {
             "pattern": "cypher",
@@ -3493,6 +3514,7 @@
             "direction_label": "BULLISH",
             "scale_k": 5,
             "state": "REVERSAL_CONFIRMED",
+            "live": true,
             "ratios": {
               "ab_xa": 0.502,
               "bc_ab": 1.5397,
@@ -3514,6 +3536,7 @@
             "direction_label": "BULLISH",
             "scale_k": 5,
             "state": "PRZ_PROJECTED",
+            "live": true,
             "ratios": {
               "ab_xa": 0.502,
               "bc_ab": 1.5397,
@@ -4827,6 +4850,7 @@
           "state": "REVERSAL_CONFIRMED",
           "confirmed_c_index": 149,
           "confirmation_index": 158,
+          "invalidated_index": null,
           "points": {
             "x_idx": 122,
             "a_idx": 130,
@@ -4867,6 +4891,7 @@
           "distance_to_prz_atr": 3.5078,
           "geometry_score": 0.7825,
           "reversal_confirmation_score": 0.5185,
+          "live": true,
           "pivots": {
             "X": {
               "idx": 122,
@@ -4937,6 +4962,7 @@
           "state": "PRZ_PROJECTED",
           "confirmed_c_index": 159,
           "confirmation_index": null,
+          "invalidated_index": null,
           "points": {
             "x_idx": 130,
             "a_idx": 137,
@@ -4979,6 +5005,7 @@
           "distance_to_prz_atr": 11.1881,
           "geometry_score": 0.546,
           "reversal_confirmation_score": 0,
+          "live": true,
           "pivots": {
             "X": {
               "idx": 130,
@@ -5050,6 +5077,7 @@
         "schema": "cryptophys.harmonic-ratios.v1",
         "status": "ok",
         "timeframe": "4H",
+        "live_count": 2,
         "patterns": [
           {
             "pattern": "butterfly",
@@ -5058,6 +5086,7 @@
             "direction_label": "BULLISH",
             "scale_k": 5,
             "state": "REVERSAL_CONFIRMED",
+            "live": true,
             "ratios": {
               "ab_xa": 0.7869,
               "bc_ab": 0.6835,
@@ -5077,6 +5106,7 @@
             "direction_label": "BEARISH",
             "scale_k": 2,
             "state": "PRZ_PROJECTED",
+            "live": true,
             "ratios": {
               "ab_xa": 0.6835,
               "bc_ab": 1.9481,
@@ -6390,6 +6420,7 @@
           "state": "EXPIRED",
           "confirmed_c_index": 36,
           "confirmation_index": null,
+          "invalidated_index": null,
           "points": {
             "x_idx": 9,
             "a_idx": 17,
@@ -6430,6 +6461,7 @@
           "distance_to_prz_atr": 16.8572,
           "geometry_score": 0.9538,
           "reversal_confirmation_score": 0,
+          "live": false,
           "pivots": {
             "X": {
               "idx": 9,
@@ -6500,6 +6532,7 @@
           "state": "EXPIRED",
           "confirmed_c_index": 36,
           "confirmation_index": null,
+          "invalidated_index": null,
           "points": {
             "x_idx": 9,
             "a_idx": 17,
@@ -6540,6 +6573,7 @@
           "distance_to_prz_atr": 58.6236,
           "geometry_score": 0.5707,
           "reversal_confirmation_score": 0,
+          "live": false,
           "pivots": {
             "X": {
               "idx": 9,
@@ -6605,6 +6639,7 @@
         "schema": "cryptophys.harmonic-ratios.v1",
         "status": "ok",
         "timeframe": "daily",
+        "live_count": 0,
         "patterns": [
           {
             "pattern": "gartley",
@@ -6613,6 +6648,7 @@
             "direction_label": "BULLISH",
             "scale_k": 5,
             "state": "EXPIRED",
+            "live": false,
             "ratios": {
               "ab_xa": 0.6195,
               "bc_ab": 0.6785,
@@ -6632,6 +6668,7 @@
             "direction_label": "BULLISH",
             "scale_k": 5,
             "state": "EXPIRED",
+            "live": false,
             "ratios": {
               "ab_xa": 0.6195,
               "bc_ab": 0.6785,

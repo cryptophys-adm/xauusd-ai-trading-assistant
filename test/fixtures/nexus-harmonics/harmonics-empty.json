@@ -16,6 +16,7 @@
       "reading": {
         "schema": "cryptophys.harmonic-ratios.v1",
         "status": "insufficient_data",
+        "live_count": 0,
         "patterns": []
       }
     },
@@ -27,6 +28,7 @@
       "reading": {
         "schema": "cryptophys.harmonic-ratios.v1",
         "status": "insufficient_data",
+        "live_count": 0,
         "patterns": []
       }
     },
@@ -38,6 +40,7 @@
       "reading": {
         "schema": "cryptophys.harmonic-ratios.v1",
         "status": "insufficient_data",
+        "live_count": 0,
         "patterns": []
       }
     },
@@ -49,6 +52,7 @@
       "reading": {
         "schema": "cryptophys.harmonic-ratios.v1",
         "status": "insufficient_data",
+        "live_count": 0,
         "patterns": []
       }
     }

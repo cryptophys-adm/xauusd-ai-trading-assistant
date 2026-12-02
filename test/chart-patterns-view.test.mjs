@@ -285,4 +285,13 @@ test("CPV10 (#710): HARMONIC_PATTERNS_MODE='record' surfaces harmonic_patterns w
   assert.deepEqual(Object.keys(resRec.harmonic_patterns.timeframes), ["15", "60", "240", "D"]);
   const readingJson = JSON.stringify(resRec.harmonic_patterns.reading);
   assert.doesNotMatch(readingJson, /"prz_low"|"prz_high"|"prz_mid"|"x_idx"/);
+  // a dead pattern (INVALIDATED, EXPIRED) is never presented as current: live ones first, each marked, with a live count
+  for (const [tf, r] of Object.entries(resRec.harmonic_patterns.reading)) {
+    const live = (r.patterns ?? []).map((p) => p.live);
+    assert.deepEqual(live, [...live].sort((x, y) => Number(y) - Number(x)), `${tf}: live first`);
+    assert.equal(r.live_count, live.filter(Boolean).length);
+    for (const p of r.patterns ?? []) assert.equal(p.live, !["INVALIDATED", "EXPIRED"].includes(p.state));
+    const det = resRec.harmonic_patterns.timeframes[tf].patterns ?? [];
+    assert.deepEqual(det.map((p) => p.state), (r.patterns ?? []).map((p) => p.state), `${tf}: the detector's order`);
+  }
 });

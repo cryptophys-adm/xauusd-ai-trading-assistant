@@ -66,6 +66,19 @@ export function totalHarmonicCount(d: any): number {
   return n;
 }
 
+/** Pure: the INVALIDATED and EXPIRED patterns of a chart. */
+export const deadPatternCount = (patterns: unknown): number => arr(patterns).filter((p) => !isLivePattern(p)).length;
+
+/**
+ * Pure: the patterns a chart lists, live first (the detector's order within each group), so the default selection (#1)
+ * is never a dead pattern while a live one exists. INVALIDATED and EXPIRED patterns are left out unless `showDead`.
+ */
+export function visiblePatterns(patterns: unknown, showDead = false): any[] {
+  const all = arr(patterns);
+  const live = all.filter(isLivePattern);
+  return showDead ? [...live, ...all.filter((p) => !isLivePattern(p))] : live;
+}
+
 /** Pure: default timeframe tab — the first timeframe with an active pattern, else "15". */
 export function defaultHarmonicTf(d: any): TfKey {
   for (const tf of TF_KEYS) {
@@ -297,10 +310,12 @@ function Heading({ chips }: { chips?: ReactNode }) {
 export function HarmonicsView({ d, mark = LIVE, poll }: { d: any; mark?: Mark; poll?: Poll }) {
   const [tf, setTf] = useState<TfKey>(() => defaultHarmonicTf(d));
   const [selectedIdx, setSelectedIdx] = useState(0);
+  const [showDead, setShowDead] = useState(false);
 
   const activeTf: TfKey = d?.charts?.[tf] ? tf : defaultHarmonicTf(d);
   const chartBlock = d?.charts?.[activeTf] ?? null;
-  const patterns = arr(chartBlock?.patterns);
+  const patterns = visiblePatterns(chartBlock?.patterns, showDead);
+  const deadCount = deadPatternCount(chartBlock?.patterns);
   const safeIdx = selectedIdx < patterns.length ? selectedIdx : 0;
   const selected = patterns[safeIdx] ?? null;
   const bars = useMemo(() => barsOf({ candles: arr(chartBlock?.ohlcv) }), [chartBlock]);
@@ -345,7 +360,7 @@ export function HarmonicsView({ d, mark = LIVE, poll }: { d: any; mark?: Mark; p
   const tfTabs = (
     <div className="flex flex-wrap items-center gap-1.5">
       {TF_KEYS.map((k) => {
-        const count = arr(d?.charts?.[k]?.patterns).length;
+        const count = visiblePatterns(d?.charts?.[k]?.patterns, showDead).length;
         const active = k === activeTf;
         return (
           <button
@@ -362,6 +377,18 @@ export function HarmonicsView({ d, mark = LIVE, poll }: { d: any; mark?: Mark; p
           </button>
         );
       })}
+      <button
+        type="button"
+        aria-pressed={showDead}
+        onClick={() => { setShowDead((v) => !v); setSelectedIdx(0); }}
+        className={`rounded-md border px-2.5 py-1 text-[11px] transition ${
+          showDead
+            ? "border-fault-fill/40 bg-fault-fill/10 text-fault"
+            : "border-white/10 bg-white/5 text-slate-400 hover:border-white/25 hover:text-slate-200"
+        }`}
+      >
+        Show invalidated{deadCount > 0 ? ` (${deadCount})` : ""}
+      </button>
     </div>
   );
 
@@ -387,6 +414,7 @@ export function HarmonicsView({ d, mark = LIVE, poll }: { d: any; mark?: Mark; p
               {patterns.map((p, idx) => {
                 const pDir = DIR_WORD(p?.direction);
                 const isSel = idx === safeIdx;
+                const dead = !isLivePattern(p);
                 return (
                   <button
                     key={`${p?.pattern}-${idx}`}
@@ -399,13 +427,16 @@ export function HarmonicsView({ d, mark = LIVE, poll }: { d: any; mark?: Mark; p
                     <span className={pDir.tone === "bull" ? "text-bull" : "text-bear"}>{p?.direction === 1 ? "▲" : "▼"}</span>
                     <span className="font-medium">{str(p?.name) ?? words(p?.pattern)}</span>
                     <span className="mono text-muted">{fmtScore(p?.geometry_score)}</span>
+                    {dead ? <span className="mono text-[10px] text-fault">{str(p?.state)}</span> : null}
                   </button>
                 );
               })}
             </div>
           ) : (
             <div className="rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2 text-[12px] text-muted">
-              No qualifying XABCD pattern in the last 160 closed {TF_LABEL[activeTf]} bars.
+              {deadCount > 0
+                ? `No live XABCD pattern in the last 160 closed ${TF_LABEL[activeTf]} bars (${deadCount} invalidated or expired hidden).`
+                : `No qualifying XABCD pattern in the last 160 closed ${TF_LABEL[activeTf]} bars.`}
             </div>
           )}
 
