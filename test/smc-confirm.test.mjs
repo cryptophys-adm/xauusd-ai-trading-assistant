@@ -70,3 +70,15 @@ test("SMC-CF-PIN the tiers' k is pinned by value to SMC_V1 (internal 2, swing 5)
   assert.deepEqual({ ...SMC_CONFIRM_TIER_K }, { internal: 2, swing: 5 });
   assert.equal(SMC_CONFIRM_RULE.tier, "internal");
 });
+
+test("SMC-CF-PARTIAL a partial 5m bar in the window is no evidence: unread, never confirmed or missing (Codex on #794)", () => {
+  const bars = series(120, [103, 106, 108]);
+  const T = closeOf(bars, 119), now = closeOf(bars, 122) + 1000;
+  assert.equal(smcConfirm5m(bars, { closeMs: T, side: "BUY", now }).status, "confirmed");
+  const thin = bars.map((b, i) => (i === 121 ? { ...b, partial: true, coverage: 0.4 } : b));
+  assert.equal(smcConfirm5m(thin, { closeMs: T, side: "BUY", now }).status, "unread");
+  assert.equal(smcConfirm5m(thin, { closeMs: T, side: "SELL", now }).status, "unread", "nor missing");
+  const before = bars.map((b, i) => (i === 100 ? { ...b, partial: true } : b));
+  assert.equal(smcConfirm5m(before, { closeMs: T, side: "BUY", now }).status, "confirmed", "a partial bar before the close is not in the window");
+  assert.equal(smcConfirm5m(thin, { closeMs: T, side: "SELL", now: closeOf(bars, 120) + 1000 }).status, "waiting", "the partial bar not yet closed at now: not read");
+});

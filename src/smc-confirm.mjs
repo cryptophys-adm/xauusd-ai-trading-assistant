@@ -28,9 +28,14 @@ export function smcConfirmMode(env) {
  * - "confirmed": the first event in the side's direction whose break bar closes in (closeMs, closeMs + n bars];
  * - "waiting": none yet and fewer than n bars have closed after closeMs;
  * - "missing": n bars closed after closeMs with no such event;
- * - "unread": too few bars, or the newest closed bar is older than `staleMs` while the window is still open.
+ * - "unread": too few bars, the newest closed bar is older than `staleMs` while the window is still open, or a bar of
+ *   the window (closed after closeMs, by `now`) is marked `partial` (a thin-bar rebuild, market-data-ingestion
+ *   mt5-fallback): its close is not evidence of a break, so the window is never confirmed or missing on it.
  * Structure events are computed over the newest `maxBars` closed bars, a forward pass: an event at a bar uses bars up to it.
  */
+const closeOfCandle = (c) => (typeof c?.close_time === "number" ? c.close_time : Date.parse(String(c?.close_time ?? "")));
+const windowHas = (c, closeMs, windowEnd, now) => { const t = closeOfCandle(c); return Number.isFinite(t) && t > closeMs && t <= windowEnd && t <= now; };
+
 export function smcConfirm5m(candles5, { closeMs, side, now = Infinity, rule = SMC_CONFIRM_RULE } = {}) {
   const dir = side === "BUY" ? 1 : side === "SELL" ? -1 : 0;
   const base = { schema: SMC_CONFIRM_VERSION, status: "unread", side: dir ? side : null, n: rule.n, tier: rule.tier, bars_after: 0, kind: null, at_ms: null };
@@ -38,6 +43,7 @@ export function smcConfirm5m(candles5, { closeMs, side, now = Infinity, rule = S
   const b = smcBars(candles5, { now, maxBars: rule.maxBars });
   if (b.length < rule.minBars) return base;
   const windowEnd = closeMs + rule.n * rule.barMs;
+  if ((Array.isArray(candles5) ? candles5 : []).some((c) => c?.partial === true && windowHas(c, closeMs, windowEnd, now))) return base;
   const after = b.filter((x) => x.t > closeMs && x.t <= windowEnd);
   const newest = b.at(-1).t;
   const k = TIER_K[rule.tier] ?? TIER_K.internal;
