@@ -52,6 +52,7 @@ import gatingMixed from "../../../../test/fixtures/nexus-gating/gating.json";
 import gatingPass from "../../../../test/fixtures/nexus-gating/gating-pass.json";
 import gatingTrigger from "../../../../test/fixtures/nexus-gating/gating-trigger.json";
 import gatingNoPlan from "../../../../test/fixtures/nexus-gating/gating-noplan.json";
+import gatingPrz from "../../../../test/fixtures/nexus-gating/gating-prz.json";
 import gatingEmpty from "../../../../test/fixtures/nexus-gating/gating-empty.json";
 import gatingOff from "../../../../test/fixtures/nexus-gating/gating-off.json";
 import gatingError from "../../../../test/fixtures/nexus-gating/gating-error.json";
@@ -1073,6 +1074,10 @@ const GATING_VIEWS: Entry[] = [
   { name: "GatingPanelMode", View: gatingPanel({ sel: "range_mode", pending: { kind: "trading_mode", mode: "range" } }), fixture: { sel: "range_mode" }, shows: ["Pin the trading mode to range?", "writes POST /omega/api/trading-mode"] },
   { name: "GatingPanelArm", View: gatingPanel({ sel: "arm_gate" }), fixture: { sel: "arm_gate" }, shows: ["Reading the arm state", "writes POST /omega/api/strategy-arm"] },
   { name: "GatingPanelSmc", View: gatingPanel({ sel: "smc_confirm" }), fixture: { sel: "smc_confirm" }, shows: ["SMC_CONFIRM_MODE", "off: computes nothing", "Rule D1"] },
+  // PR-RFC2b: the harmonic PRZ switch and the latest decision's record, read only (gating-prz.json: the real record-mode telemetry).
+  { name: "GatingPrz", View: ({ d }) => <GatingView d={d} canControl />, fixture: gatingPrz, shows: ["Harmonic PRZ levels", "HARMONIC_PRZ_LEVEL_MODE"], hides: GATING_PRICES },
+  { name: "GatingPanelPrz", View: gatingPanel({ sel: "harmonic_prz" }, true, gatingPrz), fixture: { sel: "harmonic_prz" }, shows: ["HARMONIC_PRZ_LEVEL_MODE", "record only, the key levels as off", "1 waypoint", "10 rejected of 11", "no PRZ Caution", "FS1: changes on Feature switches"], hides: ["Confirm change"] },
+  { name: "GatingPanelPrzNone", View: gatingPanel({ sel: "harmonic_prz" }), fixture: { sel: "harmonic_prz" }, shows: ["HARMONIC_PRZ_LEVEL_MODE", "the latest decision carries no harmonic PRZ record"] },
   { name: "GatingPanelTrigger", View: gatingPanel({ sel: "entry_trigger" }), fixture: { sel: "entry_trigger" }, shows: ["the stance is WAIT", "waiting for a verified 5m (or 15m) Prophet buy confirmation", "waiting for a verified 5m (or 15m) Prophet sell confirmation"] },
   { name: "GatingPanelWitness", View: gatingPanel({ sel: "w_LIQUIDITY" }), fixture: { sel: "w_LIQUIDITY" }, shows: ["no · council only, not counted", "auto-tuned (phase 2)"] },
   { name: "GatingPanelRoomUnread", View: ({ d }) => <GatingView d={null} unread poll={gatingPoll("/api/gating 502")} initial={{ sel: typeof d?.sel === "string" ? d.sel : "room" }} />, fixture: { sel: "room" }, shows: ["The switch could not be read.", "/api/gating 502"], hides: ["Confirm change", "role=\"radio\""] },

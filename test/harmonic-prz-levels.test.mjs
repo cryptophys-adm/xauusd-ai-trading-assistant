@@ -24,6 +24,7 @@ import { LIQUIDITY_STATE_FRESH_MS, SWEEP_WITH_MAX_AGE_MIN } from "../src/liquidi
 import { FEATURE_SWITCHES, switchByKey, readSwitch, resolveEnvSwitch } from "../src/feature-switches.mjs";
 import { ENGINE_CODE_HASH, ENGINE_BEHAVIOUR_HASH, engineCodeSource, sha256Hex } from "../src/ledger-omega4.mjs";
 import { wranglerVars } from "./support/nexus-fs1-seed.mjs";
+import { slimInputs } from "../src/strategy-inputs.mjs";
 import { FILES, ON_MICRO, ON_SCAN, captureInputs, captureRun, seedHarmonicPrz, zoneRun } from "./support/nexus-harmonic-prz-seed.mjs";
 import { NOW } from "./support/zone-types-fixture.mjs";
 
@@ -284,4 +285,18 @@ test("HPZ-10 no ENGINE_CODE function changes: ENGINE_CODE_HASH 3973a408… and E
   assert.equal(ENGINE_BEHAVIOUR_HASH, "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4");
   assert.doesNotMatch(engineCodeSource(), /harmonic/i, "no hashed function reads the PRZ");
   void ROOT;
+});
+
+test("HPZ-11 slimInputs keeps harmonicPrz (record or on) so a replay rebuilds the same strategy; without it the stored inputs are as before", () => {
+  const on = zoneRun(ON());
+  const slim = JSON.parse(JSON.stringify(slimInputs(on.inputs)));
+  assert.deepEqual(Object.keys(slim.harmonicPrz), ["mode", "at", "charts", "micro"]);
+  assert.equal(slim.harmonicPrz.mode, "on");
+  const replay = se.buildStrategy({ ...slim, modes: { ...(slim.modes ?? {}), orbLevels: "off" } });
+  const live = se.buildStrategy({ ...JSON.parse(JSON.stringify(slimInputs(zoneRun(null).inputs))), harmonicPrz: on.inputs.harmonicPrz, modes: { orbLevels: "off" } });
+  assert.equal(json(replay.key_levels), json(live.key_levels), "the replayed key levels carry the PRZ as live");
+  assert.equal(json(replay.harmonic_prz), json(live.harmonic_prz));
+  assert.ok(replay.key_levels.zones.some((z) => z.members.some((m) => m.kind === "harmonic")), "the PRZ members survive the store");
+  const off = slimInputs(zoneRun(null).inputs);
+  assert.equal("harmonicPrz" in off, false, "off: no key, the stored inputs unchanged");
 });

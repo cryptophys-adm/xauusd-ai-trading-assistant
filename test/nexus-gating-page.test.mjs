@@ -14,7 +14,7 @@ import { settingsFrom } from "../src/omega-engine.mjs";
 import { ERA_SWITCHES } from "../src/ledger-omega4.mjs";
 import { FEATURE_SWITCHES } from "../src/feature-switches.mjs";
 import {
-  GATING_FS1_CONTROLS, GATING_GATES, GATING_OMEGA_BOUNDS, GATING_OMEGA_CONTROLS, GATE_REASONS, NO_PLAN_REASON, PRICE_HIDDEN, executionPart, gatesOf, maskDetail, maskPrices, planOf
+  GATING_FS1_CONTROLS, GATING_GATES, GATING_OMEGA_BOUNDS, GATING_OMEGA_CONTROLS, GATE_REASONS, NO_PLAN_REASON, PRICE_HIDDEN, executionPart, gatesOf, harmonicPrzPart, maskDetail, maskPrices, planOf
 } from "../src/gating-view.mjs";
 import { ERROR_BODY, FILES, OFF_BODY, OPEN_ZONES, TIGHT_ZONES, TRIGGER_NOTE, decisionOf, freshEnv, seedGating, storePlan } from "./support/nexus-gating-seed.mjs";
 
@@ -74,7 +74,7 @@ test("GT1 NAV and PAGES: Execution › Gating at /#/gating, key gating, icon Net
 test("GT2 the fixtures are the seed's answers, byte for byte: the real engine's decisions through the real readGatingView", async () => {
   const seed = await seedGating();
   for (const [name, key] of Object.entries(FILES)) assert.deepEqual(fixture(name), seed[key], `${name}: regenerate with \`node test/support/nexus-gating-seed.mjs --write\``);
-  assert.deepEqual(Object.keys(MIXED), ["status", "schema", "generated_at", "server_ms", "decision", "witnesses", "quorum", "guardrails", "thresholds", "switches", "config", "omega", "execution"]);
+  assert.deepEqual(Object.keys(MIXED), ["status", "schema", "generated_at", "server_ms", "decision", "witnesses", "quorum", "guardrails", "thresholds", "switches", "config", "omega", "execution", "harmonic_prz"]);
   assert.equal(MIXED.schema, "cryptophys.gating-view.v1");
   // Mixed: the BUY held back by room; the long side fails room alone, the short quorum and room; every gate unread.
   assert.deepEqual([MIXED.decision.stance, MIXED.decision.overruled.wanted, MIXED.decision.overruled.failed.map((f) => f.check)], ["WAIT", "BUY", ["room"]]);
@@ -97,7 +97,7 @@ test("GT2 the fixtures are the seed's answers, byte for byte: the real engine's 
   assert.deepEqual([EMPTY.decision, EMPTY.guardrails, EMPTY.quorum], [null, null, null]);
   assert.deepEqual(EMPTY.thresholds.modes.intraday, { quorum_min: 0.5, min_rrr: 1.5, lean: 0.15, target: "rrr" });
   // The FS1 rows: the seven controls, then the three shown read only; the two Omega controls with settingsFrom's bounds.
-  assert.deepEqual(MIXED.switches.map((r) => r.key), [...GATING_FS1_CONTROLS, "GRID_ADAPT_MODE", "profit_lock_gate", "limit_first"]);
+  assert.deepEqual(MIXED.switches.map((r) => r.key), [...GATING_FS1_CONTROLS, "GRID_ADAPT_MODE", "HARMONIC_PRZ_LEVEL_MODE", "profit_lock_gate", "limit_first"]);
   assert.deepEqual(GATING_FS1_CONTROLS, ["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "TP1_KEY_ZONE_MODE", "ROOM_BREAKOUT_WAIVE", "AGENT_VETO_RULE", "COUNCIL_CONF_RETRY", "SMC_CONFIRM_MODE"]);
   for (const k of GATING_FS1_CONTROLS) assert.equal(FEATURE_SWITCHES.find((e) => e.key === k)?.write, "feature-switch", `${k} is an FS1 feature-switch row (SMC_CONFIRM_MODE since PR 794)`);
   assert.deepEqual(MIXED.omega.controls, ["be_commission_per_lot", "be_slippage_points"]);
@@ -396,4 +396,35 @@ test("GT13 readOnlyEnv passes only plain config values beside the wrapped DB and
   const body = await readGatingView(wide);
   assert.equal(body.schema, "cryptophys.gating-view.v1");
   assert.deepEqual(touched, [], "no other binding was touched");
+});
+
+test("GT14 PR-RFC2b: HARMONIC_PRZ_LEVEL_MODE read only beside the latest decision's harmonic PRZ record, price-free; a node in the council column", async () => {
+  const PRZ = fixture("gating-prz.json");
+  // The row: read only here (no control), the value the config's "record".
+  const row = PRZ.switches.find((r) => r.key === "HARMONIC_PRZ_LEVEL_MODE");
+  assert.deepEqual([row.value, row.source, row.write], ["record", "config", "feature-switch"]);
+  assert.equal(GATING_FS1_CONTROLS.includes("HARMONIC_PRZ_LEVEL_MODE"), false, "never a Gating control");
+  // The part: the decision's own record, only its price-free fields.
+  assert.deepEqual(PRZ.harmonic_prz, {
+    mode: "record", applied: false,
+    counts: { scanned: 11, key_level: 0, waypoint: 1, held: 0, capped: 0, removed: 0, rejected: 10 },
+    micro: { gmi_absorption: 0, lens_b_sweep: 0, smc_choch_plus: 0 }, cautions: [],
+    effect: { zones_without: 19, zones_with: 19, zones_added: 0, zones_removed: 0, zones_with_prz: 0, candidates_added: 0, candidates_removed: 0 }
+  });
+  for (const f of ["gating.json", "gating-pass.json", "gating-trigger.json", "gating-noplan.json", "gating-empty.json"]) assert.equal(fixture(f).harmonic_prz, null, `${f}: no record, null`);
+  assert.equal(harmonicPrzPart(null), null);
+  assert.equal(harmonicPrzPart({ harmonic_prz: { mode: "off" } }), null);
+  const leak = harmonicPrzPart({ harmonic_prz: { mode: "on", applied: true, cautions: [{ side: "long", text: "a PRZ at 4012.5" }], patterns: [{ prz_low: 4001 }] } });
+  assert.equal(leak.applied, true);
+  assert.equal(leak.cautions[0].text.includes("4012"), false, "a smuggled price is masked");
+  assert.equal("patterns" in leak, false, "only the whitelisted fields are copied");
+  // The page: the node in the council column after smc_confirm, read only (fs1_page), its result from the part.
+  const lib = read("workers/xauusd-nexus-dashboard/ui/src/lib/gating.ts");
+  assert.match(lib, /export const COUNCIL_IDS = \["allowed", "council", "confidence", "stance", "smc_confirm", "harmonic_prz"\] as const;/);
+  assert.match(lib, /\{ k: "HARMONIC_PRZ_LEVEL_MODE", v: swValue\(g, "HARMONIC_PRZ_LEVEL_MODE"\), where: "fs1_page" \}/);
+  const page = read("workers/xauusd-nexus-dashboard/ui/src/pages/Gating.tsx");
+  assert.match(page, /smc_confirm: "D", harmonic_prz: "D",/);
+  assert.match(page, /cards\(\["allowed", "council", "confidence", "stance", "smc_confirm", "harmonic_prz"\]\)/);
+  // The route stays read only: readGatingView takes the part from the stored decision, through readOnlyEnv.
+  assert.match(read("src/gating-view.mjs"), /harmonic_prz: harmonicPrzPart\(decision\)/);
 });

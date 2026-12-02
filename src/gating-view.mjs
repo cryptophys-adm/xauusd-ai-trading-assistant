@@ -15,7 +15,10 @@
 //                planner record (D1 omega_events, action "plan": the signal's decision key, awaiting_reason and
 //                awaiting_side and the planner's note codes, written by the bridge sync in src/omega-broker.mjs), read
 //                against the latest decision into the execution gates in the order eaSignal applies them; "unread"
-//                with the reason when nothing is stored for this decision.
+//                with the reason when nothing is stored for this decision;
+//   harmonic_prz the latest decision's harmonic PRZ record (PR-RFC2b, xauusd#798; HARMONIC_PRZ_LEVEL_MODE, shown read only
+//                with the FS1 rows): its mode, whether it is applied, the counts by role, the micro readings, the Cautions
+//                by side and the zones' effect, price-free (harmonicPrzPart); null while the decision carries none.
 // Strictly read only (PR 807 ruling): every read goes through readOnlyEnv, so no statement but a SELECT reaches D1 and no
 // KV put or delete happens (no schema check, no cache refresh): a read that would write fails and its part is null.
 // Price-free and secret-free: no entry, stop, target, key level, squeeze corridor, market price or identity is copied,
@@ -46,7 +49,7 @@ export const GATING_VIEW_SCHEMA = "cryptophys.gating-view.v1";
  * settings rows).
  */
 export const GATING_FS1_CONTROLS = Object.freeze(["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "TP1_KEY_ZONE_MODE", "ROOM_BREAKOUT_WAIVE", "AGENT_VETO_RULE", "COUNCIL_CONF_RETRY", "SMC_CONFIRM_MODE"]);
-export const GATING_FS1_READ_ONLY = Object.freeze(["GRID_ADAPT_MODE", "profit_lock_gate", "limit_first"]);
+export const GATING_FS1_READ_ONLY = Object.freeze(["GRID_ADAPT_MODE", "HARMONIC_PRZ_LEVEL_MODE", "profit_lock_gate", "limit_first"]);
 export const GATING_FS1_KEYS = Object.freeze([...GATING_FS1_CONTROLS, ...GATING_FS1_READ_ONLY]);
 
 /** The Omega settings the page shows; the first two are the owner's controls here (POST /omega/api/settings). */
@@ -338,6 +341,31 @@ export function executionPart({ decision = null, plan = null, control = null, co
   };
 }
 
+const PRZ_ROLES = Object.freeze(["key_level", "waypoint", "held", "capped", "removed", "rejected"]);
+/**
+ * Pure (PR-RFC2b): the latest decision's harmonic PRZ record as the page shows it, or null without one (the mode off).
+ * Price-free: the decision's harmonic_prz carries words, counts, scores and ATR multiples only (src/harmonic-prz-levels.mjs
+ * harmonicPrzTelemetry); only those fields are copied, and every Caution passes maskPrices.
+ */
+export function harmonicPrzPart(d) {
+  const t = d?.harmonic_prz;
+  if (!t || typeof t !== "object" || (t.mode !== "record" && t.mode !== "on")) return null;
+  const c = t.counts && typeof t.counts === "object" ? t.counts : {};
+  const e = t.effect && typeof t.effect === "object" ? t.effect : {};
+  const sign = (v) => (v === 1 || v === -1 ? v : 0);
+  return {
+    mode: t.mode, applied: t.applied === true && t.mode === "on",
+    counts: { scanned: num(c.scanned) ?? 0, ...Object.fromEntries(PRZ_ROLES.map((r) => [r, num(c[r]) ?? 0])) },
+    micro: { gmi_absorption: sign(t.micro?.gmi_absorption), lens_b_sweep: sign(t.micro?.lens_b_sweep), smc_choch_plus: sign(t.micro?.smc_choch_plus) },
+    cautions: (Array.isArray(t.cautions) ? t.cautions : []).slice(0, 6).map((x) => ({ side: x?.side === "long" || x?.side === "short" ? x.side : null, text: maskPrices(str(x?.text, 200) ?? "") })),
+    effect: {
+      zones_without: num(e.zones_near?.without), zones_with: num(e.zones_near?.with), zones_added: num(e.zones_added) ?? 0, zones_removed: num(e.zones_removed) ?? 0,
+      zones_with_prz: num(e.zones_with_prz) ?? 0,
+      candidates_added: Array.isArray(e.candidates_added) ? e.candidates_added.length : 0, candidates_removed: Array.isArray(e.candidates_removed) ? e.candidates_removed.length : 0
+    }
+  };
+}
+
 /** Pure: every string in a JSON value with its price-like numbers masked (the last pass over the whole body). */
 export function maskDeep(v) {
   if (typeof v === "string") return maskPrices(v);
@@ -416,7 +444,8 @@ export async function readGatingView(rawEnv, { now = Date.now() } = {}) {
     switches,
     config,
     omega,
-    execution
+    execution,
+    harmonic_prz: harmonicPrzPart(decision)
   });
 }
 
