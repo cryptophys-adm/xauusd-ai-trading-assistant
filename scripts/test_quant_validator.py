@@ -8,6 +8,7 @@ from scripts.quant_validator import (
     parameter_sensitivity_check,
     pbo_from_splits,
     purged_kfold_splits,
+    sample_adequacy,
     stationary_block_bootstrap,
     strategy_metrics,
     walk_forward_windows,
@@ -169,6 +170,20 @@ class QuantValidatorTests(unittest.TestCase):
         self.assertTrue(any("max_pbo failed" in r for r in fail_pbo["reasons"]))
         pass_pbo = evaluate_adr0021_gates({**good_report, "pbo": 0.2}, proposer_id="research-a", bounds={"max_pbo": 0.4})
         self.assertEqual(pass_pbo["verdict"], "PASS")
+
+    def test_sample_adequacy_states_insufficient_n_without_changing_the_gates(self):
+        self.assertEqual(sample_adequacy(140, 60)["verdict"], "adequate")
+        self.assertEqual(sample_adequacy(140, 49)["verdict"], "insufficient_n")
+        self.assertEqual(sample_adequacy(99, 60)["verdict"], "insufficient_n")
+        trades = [{"net_r": 0.5 if i % 2 else -0.4, "close_ms": i, "open_ms": i} for i in range(20)]
+        rep = experiment_gate_report({"trades": trades})
+        self.assertEqual(rep["sample_adequacy"]["verdict"], "insufficient_n")
+        out = evaluate_adr0021_gates(rep, proposer_id="research-a")
+        self.assertEqual(out["sample_adequacy"]["n_trades"], 20)
+        self.assertIn("deflated_sharpe", out)
+        # A report built by hand (no sample_adequacy) keeps its earlier output keys.
+        plain = evaluate_adr0021_gates({"metrics": {"n_trades": 1}}, proposer_id="research-a")
+        self.assertNotIn("sample_adequacy", plain)
 
 
 if __name__ == "__main__":

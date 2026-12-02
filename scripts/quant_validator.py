@@ -441,7 +441,12 @@ def evaluate_adr0021_gates(
         "gates": b,
         "metrics": metrics,
     }
-    digest = hashlib.sha256(json.dumps(out, sort_keys=True).encode("utf-8")).hexdigest()
+    if report.get("sample_adequacy") is not None:
+        out["sample_adequacy"] = report["sample_adequacy"]
+    for key in ("deflated_sharpe", "pbo", "oos_trades", "n_trials"):
+        if key in report and "sample_adequacy" in report:
+            out[key] = report[key]
+    digest =hashlib.sha256(json.dumps(out, sort_keys=True).encode("utf-8")).hexdigest()
     out["output_sha256"] = digest
     return out
 
@@ -505,6 +510,22 @@ def experiment_gate_report(exp: Dict[str, Any], oos_ratio: float = 0.4) -> Dict[
         "sensitivity_source": "parameter_perturbation" if perturbed else "missing",
         "cost_stress_pass": bool(ladder) and ladder[-1]["summary"]["net_r"] > 0,
         "regime_no_severe_loss": all(v["net_r"] > -5.0 for v in strat["by_regime"].values()),
+        "sample_adequacy": sample_adequacy(len(r_vals), len(oos_r)),
+    }
+
+
+def sample_adequacy(n_trades: int, n_oos: int, bounds: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Whether the sample can decide anything at all, stated beside the gates (the AMD structure study): below
+    `min_sim_samples` trades, or `min_sim_samples_per_mode` held-out trades, the verdict is `insufficient_n` whatever the
+    statistics say. Informational: the ADR-0021 gates are unchanged and already fail on the same counts."""
+    b = {**ADR0021_DEFAULTS, **(bounds or {})}
+    enough = n_trades >= b["min_sim_samples"] and n_oos >= b["min_sim_samples_per_mode"]
+    return {
+        "n_trades": n_trades,
+        "n_oos": n_oos,
+        "min_trades": b["min_sim_samples"],
+        "min_oos": b["min_sim_samples_per_mode"],
+        "verdict": "adequate" if enough else "insufficient_n",
     }
 
 
