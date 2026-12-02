@@ -1,0 +1,84 @@
+// GET /api/smc-structure (xauusd#780 PR-SMC2): the read-only Nexus Intelligence view of the SMC structure module
+// (`cryptophys.smc-structure-view.v1`, src/smc-structure.mjs). The feed's closed bars only (`scale.prices: "feed"`), the
+// newest SMC_VIEW_BARS (160) per chart (15m, 1H, 4H, daily). Zero writes, zero DDL, no broker or account field, no
+// local-engines/** code. SMC_STRUCTURE_MODE "off" (the default) answers before any KV read. The Decision Engine and Omega
+// never read this view.
+//
+// Cost: structureEvents re-runs the zigzag over bars 0..t for every t (O(n^2) per tier); at 160 bars x 4 charts this is a
+// few tens of ms of CPU per request (measured in test/smc-structure-view.test.mjs).
+
+import { SMC_VIEW_BARS, analyzeBars, smcBars, smcReading, smcStructureMode } from "./smc-structure.mjs";
+
+export const SMC_STRUCTURE_VIEW_SCHEMA = "cryptophys.smc-structure-view.v1";
+const SYMBOL = "OANDA:XAUUSD";
+
+export const SMC_CHARTS = Object.freeze([
+  Object.freeze({ tf: "15", label: "15m", interval: "15m", interval_s: 900 }),
+  Object.freeze({ tf: "60", label: "1H", interval: "1h", interval_s: 3_600 }),
+  Object.freeze({ tf: "240", label: "4H", interval: "4h", interval_s: 14_400 }),
+  Object.freeze({ tf: "D", label: "daily", interval: "1D", interval_s: 86_400 })
+]);
+
+const finite = (v) => typeof v === "number" && Number.isFinite(v);
+const r2 = (v) => (finite(v) ? Math.round(v * 100) / 100 : null);
+const parse = (s) => { try { return typeof s === "string" ? JSON.parse(s) : (s ?? null); } catch { return null; } };
+
+async function kvJson(kv, key) {
+  try { return parse(await kv?.get?.(key)); } catch { return null; }
+}
+
+/** Pure: the payload of one chart from its stored candles (the bars drawn are exactly the bars analysed). */
+export function smcChart(candles, chart, { now = Date.now() } = {}) {
+  const b = smcBars(candles, { now, maxBars: SMC_VIEW_BARS });
+  const a = analyzeBars(b, { timeframe: chart.label });
+  // A bar's chart time is its open time in unix seconds (t is the close time in ms), as /api/ohlcv and IntelChart use.
+  const sec = (i) => (Number.isInteger(i) && b[i] && finite(b[i].t) ? Math.floor(b[i].t / 1000) - chart.interval_s : null);
+  const ohlcv = b.map((x, i) => ({ time: sec(i), open: r2(x.o), high: r2(x.h), low: r2(x.l), close: r2(x.c), volume: finite(x.v) ? x.v : null }));
+  const box = (x) => ({ top: r2(x.top), bottom: r2(x.bottom) });
+  return {
+    label: chart.label,
+    interval_s: chart.interval_s,
+    bars: b.length,
+    ohlcv,
+    trend: a.trend,
+    structure: a.structure.map((e) => ({
+      tier: e.tier, kind: e.kind, direction: e.direction, price: r2(e.price), pivot_time: sec(e.pivot_idx), break_time: sec(e.break_idx)
+    })),
+    eq_pools: a.eq_pools.map((p) => ({
+      kind: p.kind, status: p.status, touches: p.touches, price_low: r2(p.price_low), price_high: r2(p.price_high),
+      first_time: sec(p.first_idx), last_time: sec(p.last_idx), source_id: p.source_id
+    })),
+    range: a.range ? {
+      swing_high: r2(a.range.swing_high), swing_low: r2(a.range.swing_low), mid: r2(a.range.mid), location: a.range.location,
+      pct_in_range: a.range.pct_in_range, premium: a.range.premium.map(r2), equilibrium: a.range.equilibrium.map(r2), discount: a.range.discount.map(r2)
+    } : null,
+    order_blocks: a.order_blocks.map((o) => ({
+      ...box(o), side: o.side, state: o.state, tier: o.tier, event: o.event, origin_time: sec(o.origin_idx), break_time: sec(o.break_idx),
+      mitigation_pct: o.mitigation_pct, activity_volume: o.activity_volume, volume_share: o.volume_share, volume_reason: o.volume_reason, source_id: o.source_id
+    })),
+    breakers: a.breakers.map((o) => ({
+      ...box(o), side: o.side, tier: o.tier, origin_time: sec(o.origin_idx), breaker_time: sec(o.breaker_idx), source_id: `${o.source_id}:breaker`
+    })),
+    fvgs: a.fvgs.map((f) => ({ ...box(f), direction: f.direction, born_time: sec(f.born_idx), source_id: f.source_id })),
+    fvg_filled_count: a.fvg_filled_count,
+    sweeps: a.sweeps.map((s) => ({
+      direction: s.direction, time: sec(s.bar_idx), level_price: r2(s.level_price), extreme_price: r2(s.extreme_price),
+      target_kind: s.target_kind, target_source_id: s.target_source_id, wick_ratio: s.wick_ratio
+    })),
+    reading: smcReading(a)
+  };
+}
+
+/** Read-only SMC structure view payload (`cryptophys.smc-structure-view.v1`). Off: no KV read. */
+export async function readSmcStructureView(env, { now = Date.now() } = {}) {
+  const mode = smcStructureMode(env);
+  const head = { schema: SMC_STRUCTURE_VIEW_SCHEMA, mode, symbol: SYMBOL, scale: { prices: "feed" }, generated_at: new Date(now).toISOString(), bars_per_chart: SMC_VIEW_BARS };
+  if (mode === "off") return { ...head, charts: {} };
+  const kv = env?.SIGNAL_CACHE;
+  const charts = {};
+  for (const c of SMC_CHARTS) {
+    const rec = await kvJson(kv, `market-data:v2:series:${SYMBOL}|${c.interval}`);
+    charts[c.tf] = smcChart(Array.isArray(rec?.candles) ? rec.candles : [], c, { now });
+  }
+  return { ...head, charts };
+}
