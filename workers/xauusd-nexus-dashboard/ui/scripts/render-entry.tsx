@@ -45,6 +45,7 @@ import zonesSwitches from "../../../../test/fixtures/nexus-zones/feature-switche
 import { BreakerPanel, ZonesLoading, ZonesUnread, ZonesView } from "../src/pages/Zones";
 import { NO_EFFECT_NOTE, breakerOf } from "../src/lib/zones";
 import { ConfirmBody, SwitchRowView, SwitchesLoading, SwitchesView, type RowStatus } from "../src/pages/Switches";
+import { AmdGuardAuditView } from "../src/pages/Audit";
 import { ConfirmDialog } from "../src/components/ConfirmDialog";
 import { POST_ERRORS, confirmText, rowOf, type Change } from "../src/lib/featureSwitches";
 import { PollError } from "../src/components/ui";
@@ -1039,6 +1040,22 @@ const SMC_VIEWS: Entry[] = [
 const GM = gatingMixed as any;
 const gatingPoll = (code: string): Poll => ({ data: null, error: code, loading: false, refresh: () => {}, lastOk: 1, lastFail: 2, failures: 1, stale: false, intervalMs: 60_000 });
 const gatingPanel = (initial: any, canControl = true, body: any = GM) => ({ d }: { d: any }) => <GatingView d={body} canControl={canControl} initial={{ ...initial, sel: typeof d?.sel === "string" ? d.sel : initial.sel }} />;
+/**
+ * PR-RFC2a: the pass body (a BUY at a limit) with the AMD stamps the Decision Engine writes at record (the guard would have
+ * blocked the BUY, which closed at -0.8R on its own; a bearish footprint countered it) and the two FS1 rows with their live
+ * record from the FS1 seed (feature-switches.json); GATING_AMD_HELD is on, the BUY held back by amd_manipulation_active.
+ */
+const AMD_ROWS = (fs1Owner as any).switches.filter((r: any) => r.key === "AMD_MANIPULATION_GUARD_MODE" || r.key === "AMD_CORROBORATION_MODE");
+const GATING_AMD = {
+  ...(gatingPass as any),
+  switches: [...(gatingPass as any).switches.filter((r: any) => !AMD_ROWS.some((a: any) => a.key === r.key)), ...AMD_ROWS],
+  decision: { ...(gatingPass as any).decision,
+    amd_guard: { mode: "record", state: "MANIPULATION", direction: -1, reclaimed: false, active: true, analyzed: true, would_block: true, applied: false, side: "BUY", reason: "amd_manipulation_active" },
+    amd_corroboration: { mode: "record", footprint_status: "SELL WALL LIMIT", gmi_absorption: -1, lens_b_sweep: 0, long: { corroborated: false, sources: [], counter_absorption: true }, short: { corroborated: true, sources: ["gmi_absorption"], counter_absorption: false }, side: "BUY", corroborated: false, counter_absorption: true, would_block: true, cautions: ["Counter-absorption: the 15m GMI footprint reads SELL WALL LIMIT against a BUY (opposite-side absorption; AMD corroboration)"], distribution_15r: { long: null, short: null } },
+    amd_outcome: { rule: "rfc1_cell_c_own_net", status: "closed", net_r: -0.8 } }
+};
+const GATING_AMD_HELD = { ...GATING_AMD, decision: { ...GATING_AMD.decision, stance: "WAIT", overruled: { by: "guardrail", wanted: "BUY", failed: [{ check: "amd_manipulation_active", detail: "the AMD phase reads MANIPULATION (a buy-side sweep above the accumulation, not reclaimed): no new entry until it reclaims or resolves" }] },
+  amd_guard: { ...GATING_AMD.decision.amd_guard, mode: "on", applied: true }, amd_outcome: null } };
 const GATING_PRICES = ["3990", "3997", "4004", "4010", "4000.00", "7.00 apart"];
 const GATING_VIEWS: Entry[] = [
   { name: "GatingMixed", View: ({ d }) => <GatingView d={d} canControl />, fixture: gatingMixed,
@@ -1071,6 +1088,15 @@ const GATING_VIEWS: Entry[] = [
   { name: "GatingPanelKill", View: gatingPanel({ sel: "flag_control", pending: { kind: "control", mode: "killed", reason: "test" } }), fixture: { sel: "flag_control" }, shows: ["Set the Omega control to killed?", "Type the key to confirm", "writes POST /omega/api/control"] },
   { name: "GatingPanelMode", View: gatingPanel({ sel: "range_mode", pending: { kind: "trading_mode", mode: "range" } }), fixture: { sel: "range_mode" }, shows: ["Pin the trading mode to range?", "writes POST /omega/api/trading-mode"] },
   { name: "GatingPanelArm", View: gatingPanel({ sel: "arm_gate" }), fixture: { sel: "arm_gate" }, shows: ["Reading the arm state", "writes POST /omega/api/strategy-arm"] },
+  { name: "GatingAmd", View: ({ d }) => <GatingView d={d} canControl />, fixture: GATING_AMD,
+    shows: ["AMD manipulation guard", "AMD corroboration", "would block", "caution", "30d: 3 would block · saved 1R · missed 1.6R · net -0.6R · +0.3R per blocked trade · 1 unscored"] },
+  { name: "GatingPanelAmdGuard", View: gatingPanel({ sel: "amd_guard" }, true, GATING_AMD), fixture: { sel: "amd_guard" },
+    shows: ["AMD_MANIPULATION_GUARD_MODE", "RFC1 Cell C", "87 closed at -0.26R each", "AMD MANIPULATION, not reclaimed: record, would have blocked the BUY; on its own it closed at -0.8R"] },
+  { name: "GatingPanelAmdCorroboration", View: gatingPanel({ sel: "amd_corroboration" }, true, GATING_AMD), fixture: { sel: "amd_corroboration" },
+    shows: ["AMD_CORROBORATION_MODE", "never a block", "▲ counter-absorption · ▼ corroborated (gmi_absorption) · footprint SELL WALL LIMIT", "30d: 2 corroborated · 2 uncorroborated · 3 counter-absorption cautions"] },
+  { name: "GatingAmdHeld", View: ({ d }) => <GatingView d={d} canControl />, fixture: GATING_AMD_HELD, shows: ["AMD manipulation guard", "held"] },
+  { name: "GatingPanelAmdHeld", View: gatingPanel({ sel: "amd_guard" }, true, GATING_AMD_HELD), fixture: { sel: "amd_guard" }, shows: ["held the BUY back (amd_manipulation_active)"] },
+  { name: "GatingPanelAmdHeldConfidence", View: gatingPanel({ sel: "confidence" }, true, GATING_AMD_HELD), fixture: { sel: "confidence" }, shows: ["not evaluated: the side failed a guardrail first"] },
   { name: "GatingPanelSmc", View: gatingPanel({ sel: "smc_confirm" }), fixture: { sel: "smc_confirm" }, shows: ["SMC_CONFIRM_MODE", "off: computes nothing", "Rule D1"] },
   { name: "GatingPanelTrigger", View: gatingPanel({ sel: "entry_trigger" }), fixture: { sel: "entry_trigger" }, shows: ["the stance is WAIT", "waiting for a verified 5m (or 15m) Prophet buy confirmation", "waiting for a verified 5m (or 15m) Prophet sell confirmation"] },
   { name: "GatingPanelWitness", View: gatingPanel({ sel: "w_LIQUIDITY" }), fixture: { sel: "w_LIQUIDITY" }, shows: ["no · council only, not counted", "auto-tuned (phase 2)"] },
@@ -1135,6 +1161,14 @@ export const VIEWS: Entry[] = [
     hides: ["factor held by"] },
   { name: "FS1RowZoneHold", View: FS1_ROW_VIEW(true, true), fixture: FS1_ROW("ZONE_AIM_OFF", fs1Hold), shows: ["Zone aims", ">held<", "tp held by the zone breaker"] },
   { name: "FS1RowZoneHoldSingle", View: FS1_ROW_VIEW(true, true), fixture: FS1_ROW("ZONE_AHEAD_MODE", fs1Hold), shows: [">held<", "Held by the zone breaker since"] },
+  // PR-RFC2a: the AMD switches' live record (feature-switches.json, the seed's five stamped decisions and their ledger outcomes).
+  { name: "FS1RowAmdGuard", View: FS1_ROW_VIEW(true, true), fixture: FS1_ROW("AMD_MANIPULATION_GUARD_MODE"),
+    shows: ["AMD manipulation guard (RFC1 C)", "30d: 3 would block · saved 1R · missed 1.6R · net -0.6R · +0.3R per blocked trade · 1 unscored", "87 closed blocked decisions at -0.26R each", "Live record of 5 stamped decisions", "Rule active on 4; 2 scored, 1 unscored; 0 held back by on"], hides: ["held (on)"] },
+  { name: "FS1RowAmdCorroboration", View: FS1_ROW_VIEW(true, true), fixture: FS1_ROW("AMD_CORROBORATION_MODE"),
+    shows: ["AMD corroboration", "30d: 2 corroborated · 2 uncorroborated · 3 counter-absorption cautions · 1 counterfactual block (saved 1R · missed 0R · net +1R)", "amd_distribution_15r plans: 1 corroborated, 2 uncorroborated."] },
+  { name: "AuditAmdGuard", View: AmdGuardAuditView, fixture: fs1Owner,
+    shows: ["AMD guard and corroboration", "guard record", "corroboration record", "AMD_MANIPULATION_GUARD_MODE", "AMD_CORROBORATION_MODE", "record · config", "-0.6R", "+1R", "<b class=\"text-fg\">2</b> corroborated", "Last 30 days.", "rfc1_cell_c_own_net", "Per trade"],
+    hides: ["could not be read", "No record read"] },
   { name: "FS1TipOpen", View: ({ d }) => <SwitchesView d={d} open="CFC_MODE" />, fixture: fs1Owner, shows: ["aria-expanded=\"true\"", "aria-describedby=\"fs-tip-CFC_MODE\"", "2026-11-24 22:05 UTC · 05:05 GMT+7"] },
   { name: "FS1Saving", View: fs1Status("ENTRY_ZONE_MODE", { phase: "saving" }), fixture: fs1Owner, shows: ["saving…", "aria-busy=\"true\""] },
   { name: "FS1Saved", View: fs1Status("ENTRY_ZONE_MODE", { phase: "saved", at: FS1_SAVED_AT, changed: true, era: false }), fixture: fs1Owner, shows: ["saved", "03:41 UTC · 10:41 GMT+7 · owner"], hides: ["· new era"] },

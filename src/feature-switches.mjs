@@ -59,10 +59,14 @@ const offUnlessOn = (raw) => (s(raw) === "on" ? "on" : "off");
 const ZONE_AIM_TOKENS = Object.freeze(["tp", "stop", "factor"]);
 const ZONE_SOURCES = Object.freeze(["prophet_zone", "prophet_best", "whale", "gabfx", "gmi_flag", "gmi_ob"]);
 const CHANGE_TOKENS = Object.freeze(["conf", "tpw", "limit", "skip", "stance"]);
+// PR-RFC3: the strategy agents the owner may set live, src/strategy-agents.mjs AGENT_IDS without the default agent
+// (zone_pullback is always live), in its order. A literal, not an import: strategy-agents.mjs imports fresh-pattern.mjs,
+// which imports this file (test/rfc3-agent-pruning.test.mjs pins the list against AGENT_IDS).
+const LIVE_AGENT_TOKENS = Object.freeze(["sweep_reversal", "breakout_retest", "range_fade", "pattern_peaks", "pattern_lines", "pattern_curve", "pattern_bars", "pattern_pole", "pattern_gaps", "pattern_legs", "pattern_event", "pattern_inside", "orb_breakout", "amd_distribution", "amd_distribution_15r"]);
 const tokensGiven = (raw) => new Set(String(raw ?? "").split(/[\s,]+/).map((t) => t.trim().toLowerCase()).filter(Boolean));
 
 const entry = (e) => Object.freeze({
-  era_switch: false, restarts_mode_evidence: false, emergency_stop: false, read_only: false, worker: "ai", write: "feature-switch", resolve: "env", config_only: [], hold: null, hold_value: "off", zone_hold: null,
+  era_switch: false, restarts_mode_evidence: false, emergency_stop: false, read_only: false, worker: "ai", write: "feature-switch", resolve: "env", config_only: [], hold: null, hold_value: "off", zone_hold: null, amd_metrics: null,
   ...e,
   values: Array.isArray(e.values) ? Object.freeze([...e.values]) : Object.freeze({ type: "tokens", tokens: Object.freeze([...e.values.tokens]) })
 });
@@ -174,6 +178,20 @@ export const FEATURE_SWITCHES = Object.freeze([
     values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return ["on", "record", "off"].includes(v) ? v : "off"; }
   }),
   entry({
+    // PR-RFC2a (xauusd#798, src/amd-guard.mjs): RFC1 Cell C in the live path. Not an era switch and no mode-evidence
+    // restart: the decision engine is outside ENGINE_CODE and v4 replays each recorded signal (record changes nothing; on
+    // makes a decision WAIT, which is then no signal anywhere). RFC1's verdict for C is hold: the owner alone moves it on.
+    key: "AMD_MANIPULATION_GUARD_MODE", label: "AMD manipulation guard (RFC1 C)", group: "plans", amd_metrics: "guard",
+    description: "RFC1 Cell C: while the point-in-time AMD phase is MANIPULATION with the sweep not reclaimed (either direction), on blocks new entries (both sides fail the amd_manipulation_active check, so a BUY or SELL becomes WAIT; open positions are untouched); record changes nothing and records what would have been blocked, scored later from the ledger (saved R, missed R); off computes nothing.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return ["on", "record", "off"].includes(v) ? v : "off"; }
+  }),
+  entry({
+    // PR-RFC2a (src/amd-guard.mjs): the AMD analyzer's corroboration (GMI footprint, lens B's sweep) in the decision.
+    key: "AMD_CORROBORATION_MODE", label: "AMD corroboration", group: "plans", amd_metrics: "corroboration",
+    description: "The 15m GMI footprint (absorption, wall limit, squeeze) and lens B's reclaimed sweep read into the decision: the same side corroborates; an opposite-side footprint is counter-absorption, an explicit caution in record and on. record writes each decision's corroboration and the counterfactual block of a trade against counter-absorption; on also gives the council the caution and keeps the amd_distribution_15r confirmation plan only on a corroborated side; off computes nothing.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return ["on", "record", "off"].includes(v) ? v : "off"; }
+  }),
+  entry({
     // xauusd#780 (PR-SMC1, src/smc-structure.mjs): registered with its default before the route and page use it.
     key: "SMC_STRUCTURE_MODE", label: "SMC structure and volumetric zones", group: "plans",
     description: "xauusd#780: deterministic SMC structure (BOS, CHoCH, CHoCH+), equal highs and lows, premium/equilibrium/discount, volumetric order blocks and breakers, FVGs and wick sweeps on the feed's closed bars. record and on serve the read-only view (/api/smc-structure, later PR) and the Market structure page; off serves nothing. Never read by the Decision Engine or Omega before its held-out study passes.",
@@ -243,6 +261,16 @@ export const FEATURE_SWITCHES = Object.freeze([
     description: "suggest runs the hourly suggestion flags (no model call); on also lets the owner open council sessions (with the switch on the Councils page) and approve or reject a suggestion; auto is on plus the council-led steps of CFC-A (a decided proposal with no follow-up in 7 days expires; the council's own pick comes later); off runs nothing.",
     values: ["off", "suggest", "on", "auto"], default_value: "suggest", config_value: "on",
     read: (raw) => { if (!isSet(raw) || String(raw).trim() === "") return "suggest"; const v = s(raw); return ["off", "suggest", "on", "auto"].includes(v) ? v : "off"; }
+  }),
+  entry({
+    // PR-RFC3 (owner-approved 2026-12-02): the live set of src/strategy-agents.mjs agentStatuses, so a later re-promotion
+    // or demotion needs no PR. The env holds the live ids, comma-separated, exactly as wrangler.jsonc does.
+    key: "STRATEGY_AGENTS_LIVE", label: "Live strategy agents", group: "agents",
+    description: "The strategy agents the council may choose (and the strategy arm may arm) beside zone_pullback, which is always live; the tokens listed are the agents LIVE. An agent not listed stays in shadow: its plans are still recorded and measured by the plan learner, never chosen. The breaker still sends a listed agent with a negative record over 30 setups back to shadow by itself; STRATEGY_AGENTS_OFF (config only) still wins. Not set: only zone_pullback is live.",
+    values: { tokens: LIVE_AGENT_TOKENS }, default_value: [], config_value: ["sweep_reversal", "breakout_retest", "pattern_peaks", "pattern_lines", "pattern_pole", "pattern_gaps", "pattern_legs", "pattern_event"],
+    // The accessor's rule (strategy-agents.mjs idList): comma-separated, trimmed, lower case, unknown ids dropped.
+    read: (raw) => { const on = new Set(String(raw ?? "").split(",").map((t) => t.trim().toLowerCase())); return LIVE_AGENT_TOKENS.filter((t) => on.has(t)); },
+    toEnv: (on) => LIVE_AGENT_TOKENS.filter((t) => on.includes(t)).join(",")
   }),
   // ---- Trading-mode evidence (MS2, src/mode-shadow.mjs)
   entry({
