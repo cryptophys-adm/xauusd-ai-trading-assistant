@@ -408,7 +408,7 @@ test("Z3a-13 the FS1 row: an Omega owner setting read through omega_settings, wr
   assert.deepEqual([e.group, e.worker, e.write, e.resolve, e.era_switch, e.default_value, e.config_value, [...e.values], e.restarts_mode_evidence, e.emergency_stop, e.read_only],
     ["omega", "omega", "omega-settings", "omega-settings", true, "off", null, ["off", "omega"], false, false, false]);
   // Z6's zone_sd follows it, then E1's limit_first, the last Omega row.
-  assert.deepEqual(FEATURE_SWITCHES.slice(-3).map((x) => x.key), ["zone_mgmt", "zone_sd", "limit_first", "be_commission_per_lot", "be_slippage_points"]);
+  assert.deepEqual(FEATURE_SWITCHES.slice(-3).map((x) => x.key), ["zone_mgmt", "zone_sd", "limit_first"]);
   resetFeatureSwitchMemoForTests(); resetOmegaBrokerSchemaForTests();
   const T = Date.parse("2026-11-26T08:00:00Z"), OWNER = "owner-sub";
   const env = { OWNER_ACCESS_SUB: OWNER, SIGNAL_CACHE: kv(), DB: d1() };
