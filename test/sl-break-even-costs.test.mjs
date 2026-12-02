@@ -9,8 +9,9 @@ import { roundTripCostPx, positionCostPx, ceilToPoint, gateBreakEven, BE_COMMISS
 import { manageIntents, settingsFrom, OMEGA_DEFAULTS } from "../src/omega-engine.mjs";
 import { positionFacts, positionAction } from "../src/position-manager.mjs";
 import { fastProtect } from "../src/pm-fast.mjs";
-import { toUsd } from "../src/omega-broker.mjs";
+import { toUsd, executorFrom } from "../src/omega-broker.mjs";
 import { engineBehaviourSource } from "./fixtures/engine-behaviour.mjs";
+import { OMEGA4_SIM } from "../src/ledger-omega4.mjs";
 import { fastCases, fastReplayScenarios } from "./fixtures/pm-fast.mjs";
 import { replayOmega4, eraSwitches, nextEra } from "../src/ledger-omega4.mjs";
 
@@ -205,6 +206,96 @@ test("SLD3-12 the costs round UP to the symbol's tick, so a nearest-tick lock ne
   const be = stops(manageIntents({ positions: [pos()], sym: sym(4012), settings: { ...OMEGA_DEFAULTS, trailing_stop_r: 1, tp_ladder: false, be_commission_per_lot: 7.3 }, now: 1000 }));
   assert.deepEqual(be, [["break_even", 4000.44]], "4000 + ceil(0.433) = 4000.44, not 4000.43");
   assert.equal(gateBreakEven({ open: 4000, dir: 1, spread: 0.2, atrM5: 2, costs: positionCostPx(sym(4000), { ...OMEGA_DEFAULTS, be_commission_per_lot: 7.3 }, pos()) }), 4000.64, "4000 + 0.44 + 0.1 x 2");
+});
+
+test("SLD3-13 the bridge's position commission reaches the break-even costs: executorFrom keeps it (in dollars on a cent account), stored or fresh; absent, the position is as before", () => {
+  const state = (currency, positions) => ({
+    connected: true, received_ms: 1_000,
+    account: { currency, balance: 5450, equity: 5450, day_start_balance: 5450, day_realized_pl: 0 },
+    symbol: { name: "XAUUSD", currency_profit: "USD", contract_size: 100, tick_size: 0.01, tick_value: 1, point: 0.01, digits: 2, spread_points: 20, bid: 4000, ask: 4000.2 },
+    positions, deals: []
+  });
+  const P = { ticket: 7, symbol: "XAUUSD", side: "BUY", volume: 1, open_price: 4000, sl: 3990, tp: 4030, profit: 0, magic: 920200, source: "omega" };
+  // A cent account reports -365 cents (one side): 3.65 dollars, x 2 / 1 lot / 100 oz = 0.073, so 0.20 + 0.073 + 0.16 = 0.433 → 0.44.
+  const cent = executorFrom(state("ZZC", [{ ...P, commission: -365 }]), { ownerUnitsPerUsd: 100 });
+  assert.equal(cent.positions[0].commission, -3.65);
+  assert.equal(positionCostPx(cent.symbol, { ...OMEGA_DEFAULTS, be_commission_per_lot: 0 }, cent.positions[0]), 0.44);
+  // D1 keeps executorFrom's own output; read back with `stored`, the dollars are not divided again.
+  const back = executorFrom(JSON.parse(JSON.stringify(cent)), { stored: true });
+  assert.equal(back.positions[0].commission, -3.65);
+  // A USD account: as reported.
+  assert.equal(executorFrom(state("USD", [{ ...P, commission: -3.5 }])).positions[0].commission, -3.5);
+  // No commission reported (the bridge today), or one that is not a number: no field, the position byte for byte as before,
+  // and the costs from the setting.
+  for (const c of [undefined, null, "7", Number.NaN]) {
+    const ex = executorFrom(state("USD", [{ ...P, ...(c === undefined ? {} : { commission: c }) }]));
+    assert.equal("commission" in ex.positions[0], false, String(c));
+    assert.equal(r2(positionCostPx(ex.symbol, OMEGA_DEFAULTS, ex.positions[0])), 0.43);
+  }
+});
+
+test("SLD3-16 a position's commission without a verified dollar value is dropped (the USD setting applies); converted when the value is known; a USD account's as reported", () => {
+  const state = (currency, positions) => ({
+    connected: true, received_ms: 1_000,
+    account: { currency, balance: 5450, equity: 5450, day_start_balance: 5450, day_realized_pl: 0 },
+    symbol: { name: "XAUUSD", currency_profit: "USD", contract_size: 100, tick_size: 0.01, tick_value: 1, point: 0.01, digits: 2, spread_points: 20, bid: 4000, ask: 4000.2 },
+    positions, deals: []
+  });
+  const P = { ticket: 7, symbol: "XAUUSD", side: "BUY", volume: 1, open_price: 4000, sl: 3990, tp: 4030, profit: 0, magic: 920200, source: "omega" };
+  // A cent account with no measurement and no owner value: money_unverified, the -365 is not read as dollars.
+  const unverified = executorFrom(state("ZZC", [{ ...P, commission: -365 }]));
+  assert.equal(unverified.account.money.problem, "money_unverified");
+  assert.equal("commission" in unverified.positions[0], false);
+  assert.equal(r2(positionCostPx(unverified.symbol, OMEGA_DEFAULTS, unverified.positions[0])), 0.43, "the setting: 0.20 + 0.07 + 0.16");
+  // The same account with its value known: converted (3.65 dollars → 0.073 → 0.44).
+  const known = executorFrom(state("ZZC", [{ ...P, commission: -365 }]), { ownerUnitsPerUsd: 100 });
+  assert.equal(known.positions[0].commission, -3.65);
+  assert.equal(positionCostPx(known.symbol, { ...OMEGA_DEFAULTS, be_commission_per_lot: 0 }, known.positions[0]), 0.44);
+  // A USD account: as reported.
+  assert.equal(executorFrom(state("USD", [{ ...P, commission: -3.5 }])).positions[0].commission, -3.5);
+});
+
+test("SLD3-14 the 5m trail short of the round-trip costs goes to beNet when the broker can take it; at the market it trails as before, marked; costs 0/0 byte for byte", () => {
+  const sym = (bid) => ({ bid, ask: Math.round((bid + 0.2) * 100) / 100, point: 0.01, digits: 2, spread_points: 20, stops_level_points: 0 });
+  const m5 = (low) => ({ m5_source: "broker", m5_close_ms: 1_700_000_100_000, m5_ready: false, m5_atr: 2, m5_swing_low: low, m5_swing_high: 4110 });
+  const trail = (pos, s, signal, settings = OMEGA_DEFAULTS) => manageIntents({ positions: [pos], sym: s, settings: { ...settings, enabled: true, tp_ladder: false }, signal }).find((i) => i.reason === "trail_5m");
+  const BUY = { ticket: 3, side: "BUY", volume: 0.01, open_price: 4095, sl: 4090, tp: 4120, source: "omega", magic: 920200, intent_id: "open:1:B" };
+  // Codex's case: entry 4095, costs 0.43 (beNet 4095.43), swing low 4095.50 less the 0.40 buffer → a 4095.10 trail.
+  const up = trail(BUY, sym(4101), m5(4095.5));
+  assert.equal(up.sl, 4095.43);
+  assert.equal(up.cost_floor, true);
+  assert.equal("trail_below_costs" in up, false);
+  // The at-market edge: protected at the entry, bid 4095.60; beNet 4095.43 is inside the 0.20 floor (4095.40), the trail is not.
+  const edge = trail({ ...BUY, sl: 4095 }, sym(4095.6), m5(4095.5));
+  assert.equal(edge.sl, 4095.1);
+  assert.equal(edge.trail_below_costs, true);
+  assert.equal("cost_floor" in edge, false);
+  // A trail at or beyond beNet, or one still in loss, is unchanged and unmarked.
+  for (const [low, want] of [[4098, 4097.6], [4094, 4093.6]]) {
+    const t = trail(BUY, sym(4101), m5(low));
+    assert.equal(t.sl, want);
+    assert.equal("cost_floor" in t || "trail_below_costs" in t, false, String(low));
+  }
+  // SELL mirrors it: entry 4095, swing high 4094.50 plus 0.40 → 4094.90, short of beNet 4094.57.
+  const SELL = { ...BUY, ticket: 4, side: "SELL", sl: 4100, tp: 4070, intent_id: "open:1:S" };
+  const dn = trail(SELL, sym(4089), { ...m5(4080), m5_swing_high: 4094.5 });
+  assert.equal(dn.sl, 4094.57);
+  assert.equal(dn.cost_floor, true);
+  // Costs 0/0: today's trail, and the intent object exactly as before.
+  const off = { ...OMEGA_DEFAULTS, be_commission_per_lot: 0, be_slippage_points: 0 };
+  assert.deepEqual(trail(BUY, sym(4101), m5(4095.5), off), { id: "ms:3:t5:28333335", kind: "modify_sl", ticket: 3, sl: 4095.1, tp: 4120, reason: "trail_5m" });
+});
+
+test("SLD3-15 the tick-grid assumption is pinned: stops are rounded to digits and costs to point, which is the trade tick only while point == tick_size", () => {
+  // The live symbol read 2026-12-02 (D1 omega_bridge, read-only): digits 2, point 0.01, tick_size 0.01. v4 replays the same.
+  // A symbol whose tick is coarser than its point needs the server + EA tick-grid hardening (backlog) before it trades.
+  assert.equal(Math.round(-Math.log10(OMEGA4_SIM.point)), 2, "two digits");
+  assert.equal(OMEGA4_SIM.point, OMEGA4_SIM.tick_size);
+  const s = { point: OMEGA4_SIM.point, spread_points: 20, contract_size: OMEGA4_SIM.contract_size };
+  const c = positionCostPx(s, { ...OMEGA_DEFAULTS, be_commission_per_lot: 7.3 }, null);
+  assert.equal(c, 0.44);
+  const ticks = c / OMEGA4_SIM.tick_size;
+  assert.ok(Math.abs(ticks - Math.round(ticks)) < 1e-9, "the cost is on the trade tick");
 });
 
 test("SLD4-1 the defaults that are off stay off: Omega's loosening, zone management and trailing; the EA's own break-even and trail", () => {
