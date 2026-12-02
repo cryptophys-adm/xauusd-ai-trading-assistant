@@ -25,6 +25,8 @@ import { ZONE_BREAKER_KEY, ensureZoneReadingsSchema, resetZoneReadingsSchemaForT
 import { ruleVersionOf } from "../../src/mode-shadow.mjs";
 import { CONTROL_ARM } from "../../src/plan-learning.mjs";
 import { d1, kv } from "../fixtures/mode-shadow.mjs";
+import { ensureDecisionSchema, resetDecisionSchemaCacheForTests } from "../../src/decision-engine.mjs";
+import { amdGuardRecord, amdCorroborationRecord } from "../../src/amd-guard.mjs";
 
 /** The fixture's clock: 03:40 UTC, 10:40 GMT+7 (the mockup's "as of"). */
 export const NOW = Date.parse("2026-11-25T03:40:00Z");
@@ -60,6 +62,7 @@ export async function seedFs1() {
   await set({ key: "change_thresholds", value: ["conf", "tpw", "limit", "skip"] }, Date.parse("2026-11-24T14:30:00Z"));
   await set({ key: "CFC_MODE", value: "suggest" }, Date.parse("2026-11-24T22:05:00Z"));
   await set({ key: "ENTRY_ZONE_MODE", value: "on" }, Date.parse("2026-11-25T02:14:00Z"));
+  await seedAmdEvidence(env.DB);
   const owner = await featureSwitchesPayload(env, { now: NOW, canControl: true });
   const viewer = await featureSwitchesPayload(env, { now: NOW, canControl: false });
   const record = await featureSwitchesPayload({ ...env, ZONE_AHEAD_MODE: "record" }, { now: NOW, canControl: true });
@@ -85,6 +88,33 @@ export async function seedFs1() {
     owner_only: await set({ key: "ZONE_PRIORITY", value: "off" }, at, "someone-else")
   };
   return { owner, viewer, revert, record, hold, replies: JSON.parse(JSON.stringify(replies)) };
+}
+
+/**
+ * PR-RFC2a: five recorded decisions with the real stamps (src/amd-guard.mjs, both switches "record") and the outcome the
+ * ledger step wrote on each counterfactual block (amd_outcome, src/amd-guard-step.mjs), read back by the GET's
+ * amd_metrics: the guard would have blocked three BUY/SELL decisions (one closed at -1R: 1R saved; one at +1.6R: 1.6R
+ * missed; one still open: unscored); the corroboration splits the four trades two corroborated, two not, with one
+ * counter-absorption trade (closed at -1R) and three decisions with a caution.
+ */
+export const AMD_EVIDENCE = Object.freeze([
+  { stance: "BUY", amd: { state: "MANIPULATION", direction: 1, manipulation: { reclaimed: false } }, corr: { gmi_absorption: -1, lens_b_sweep: 0 }, fp: "BEAR SQUEEZE", dist: { long: true, short: false }, outcome: { rule: "rfc1_cell_c_own_net", status: "closed", net_r: -1, gross_r: -1 } },
+  { stance: "SELL", amd: { state: "MANIPULATION", direction: -1, manipulation: { reclaimed: false } }, corr: { gmi_absorption: 0, lens_b_sweep: -1 }, fp: null, dist: null, outcome: { rule: "rfc1_cell_c_own_net", status: "closed", net_r: 1.6, gross_r: 1.6 } },
+  { stance: "BUY", amd: { state: "MANIPULATION", direction: 1, manipulation: { reclaimed: false } }, corr: { gmi_absorption: 1, lens_b_sweep: 0 }, fp: "BULL ABSORPTION", dist: { long: true, short: false }, outcome: { rule: "rfc1_cell_c_own_net", status: "open", net_r: null, gross_r: null } },
+  { stance: "WAIT", amd: { state: "MANIPULATION", direction: 1, manipulation: { reclaimed: false } }, corr: { gmi_absorption: 1, lens_b_sweep: 0 }, fp: "BUY WALL LIMIT", dist: null, outcome: null },
+  { stance: "BUY", amd: { state: "DISTRIBUTION", direction: 1, manipulation: { reclaimed: true } }, corr: { gmi_absorption: 0, lens_b_sweep: 0 }, fp: null, dist: { long: false, short: true }, outcome: null }
+]);
+async function seedAmdEvidence(db) {
+  resetDecisionSchemaCacheForTests();
+  await ensureDecisionSchema(db);
+  for (const [i, x] of AMD_EVIDENCE.entries()) {
+    const close = new Date(NOW - (i + 1) * 900_000).toISOString(), key = `OANDA:XAUUSD:15:${NOW - (i + 2) * 900_000}`;
+    const decision = { decision_key: key, stance: x.stance,
+      amd_guard: amdGuardRecord({ mode: "record", analysis: x.amd, stance: x.stance }),
+      amd_corroboration: amdCorroborationRecord({ mode: "record", corroboration: x.corr, footprintStatus: x.fp, stance: x.stance, distribution: x.dist }),
+      ...(x.outcome ? { amd_outcome: x.outcome } : {}) };
+    db.raw.prepare("INSERT INTO engine_decisions (decision_key, bar_close, decided_at, stance, confidence, source, decision_json) VALUES (?, ?, ?, ?, 0.6, 'council', ?)").run(key, close, close, x.stance, JSON.stringify(decision));
+  }
 }
 
 /** The breaker's tick time: 2026-11-24 07:22 UTC, so its 7-day hold runs to 2026-12-01 07:22 UTC. */
