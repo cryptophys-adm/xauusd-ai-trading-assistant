@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import {
-  witnessCards, quorumOf, guardrailsFor, tradeFor, validateCouncil, decide, assess, buildDecisionRecord, councilEvidence, councilMessages,
+  witnessCards, quorumOf, guardrailsFor, modeThresholds, tradeFor, validateCouncil, decide, assess, buildDecisionRecord, councilEvidence, councilMessages,
   runDecisionEngine, runPendingDecision, readLatestDecision, readDecisions, decisionKeyFor, keyCloseMs, notifyDecision, decisionMessage,
   resetDecisionSchemaCacheForTests, decisionEngineEnabled, WITNESS_WEIGHTS, DECISION_LATEST_KEY, askCouncil, COUNCIL_MAX_TOKENS, heartbeatMinutes, MT5_FALLBACK_CAUTION, MT5_EXECUTOR_CAUTION
 } from "../src/decision-engine.mjs";
@@ -121,6 +121,34 @@ test("the council answer: validated in plain words; guardrails overrule it; the 
   assert.equal(decide({ answer: null, guards, strategy: STRATEGY, quorum }).stance, "WAIT", "fallback: the strategy said WAIT");
   const fb = decide({ answer: null, guards, strategy: { ...STRATEGY, decision: "BUY" }, quorum });
   assert.deepEqual([fb.stance, fb.source], ["BUY", "fallback"], "fallback: the strategy's BUY passes every guardrail");
+});
+
+test("QE-1 the council's evidence states the quorum the guardrail applies: the mode's quorum_min and its lean path, per mode and with a knob", () => {
+  const loaded = loadedOf();
+  for (const mode of ["scalp", "intraday", "swing", "range"]) {
+    const env = { TRADING_MODE: mode };
+    const t = modeThresholds(mode);
+    const a = assess(loaded, { now: NOW, env });
+    const ev = councilEvidence({ barClose: CLOSE, cards: a.cards, quorum: a.quorum, guards: a.guards, context: {}, thresholds: t });
+    assert.equal(ev.quorum.share_needed_above, t.quorum_min, mode);
+    assert.equal(ev.quorum.or_lean_at_least, t.lean, mode);
+    // The guardrail compares the same number: its quorum check passes exactly above it (or on the lean path).
+    for (const [dir, share, opp] of [[1, 0.47, 0.9], [1, 0.52, 0.9], [1, 0.62, 0.9]]) {
+      const q = { ...a.quorum, long_share: share, short_share: Math.min(opp, 1 - share), score: 0 };
+      const g = guardrailsFor(dir, { cards: a.cards, quorum: q, strategy: loaded.strategy, inputs: loaded, now: NOW, env });
+      assert.equal(g.checks.find((c) => c.id === "quorum").pass, share > ev.quorum.share_needed_above, `${mode} ${share}`);
+    }
+  }
+  // A knob on the mode's quorum reaches the evidence the same way.
+  const knobbed = modeThresholds("swing", { "decision.quorum_min.swing": 0.55 });
+  const a = assess(loaded, { now: NOW });
+  assert.equal(councilEvidence({ barClose: CLOSE, cards: a.cards, quorum: a.quorum, guards: a.guards, context: {}, thresholds: knobbed }).quorum.share_needed_above, 0.55);
+  // Without thresholds: the default mode's (intraday 0.5, lean 0.15), as before; the prompt names no fixed number.
+  const ev = councilEvidence({ barClose: CLOSE, cards: a.cards, quorum: a.quorum, guards: a.guards, context: {} });
+  assert.deepEqual([ev.quorum.share_needed_above, ev.quorum.or_lean_at_least], [0.5, 0.15]);
+  const text = councilMessages(ev).map((m) => m.content).join("\n");
+  assert.match(text, /never compare it with quorum\.share_needed_above/);
+  assert.match(text, /quorum\.or_lean_at_least/);
 });
 
 test("the evidence carries both sides' plans; the prompt names the guardrails; the record keeps no size", () => {
