@@ -46,7 +46,9 @@ Every rule's out-of-sample net R is below the engine baseline (+1.96 R).
 - **The structure leads the setup agent.** On 12-01 the replay reads bearish MANIPULATION from 10:00Z and DISTRIBUTION with MSS from 13:30Z. The `amd_distribution` setups came 5 to 21 bars later (15:45Z is 9 bars, 17:15Z is 15). In the 12-02T01:30Z row, structure and setup coincide, and this is real, not a lookup that returns the current bar:
   - The readings were bullish MANIPULATION through 01:15Z.
   - The bearish box's DISTRIBUTION (MSS at 00:00Z, 6 bars earlier) only qualified on the 01:30Z bar.
-- **B (early entry):** 19 trades (n4/draw, chosen in-sample). In-sample +0.43 R per trade on 12 trades; out-of-sample −0.11 R on 7. Each limit expires after its stated N bars; a touch after the window does not fill (the Codex review of #786).
+- **B (early entry):** 17 trades (n4/draw, chosen in-sample). In-sample +0.18 R per trade on 10 trades; out-of-sample −0.11 R on 7. Two Codex review fixes apply here:
+  - Each limit expires after its stated N bars; a touch after the window does not fill.
+  - Only the 57 structure signals inside the decision window are used (69 in the whole replay), so selection, splits and folds stay within the declared 60/40 window.
 - **C (B only where premium/discount agrees) is worse than B.** Out-of-sample it trails B by 0.92 R per trade (15m range) and 0.12 R per trade (1H range), on 3 and 6 trades.
   - Note: by the bar's wording, condition 1 compares this entry-only rule with the whole engine baseline.
 - **A2 (A plus a block on a location-and-AMD conflict) is worse than A.** Out-of-sample it trails A by 5.2 R (15m range) and 5.9 R (1H range). The decisions it blocks returned +0.20 and +0.30 R per trade (146 and 174 trades), each scored on its own: a per-decision figure, not a portfolio.
@@ -65,8 +67,8 @@ Every rule's out-of-sample net R is below the engine baseline (+1.96 R).
   - These bucket figures are per-decision sums, not a portfolio, so compare them with each other, not with the baseline.
   - In this one-month, mostly bearish window, AMD agreeing with the trade matters more than location. As a rule this is a post-hoc hypothesis, not a result. It would need its own pre-registered test.
 - **HTF split.**
-  - B entries against the HTF bias proxy: −0.25 R per trade (7 trades). Neutral: +0.44 R (6). Agreeing: +0.60 R (6).
-  - C entries against it lose in every cell: 3 to 6 trades each, −0.30 to −1.04 R per trade.
+  - B entries against the HTF bias proxy: −0.25 R per trade (7 trades). Neutral: −0.20 R (4). Agreeing: +0.60 R (6).
+  - C entries against it lose in every cell: 3 to 7 trades each, −0.41 to −1.04 R per trade.
   - The panel's case today (AMD bullish, HTF bearish) points to skip. But n is 3 to 7 per cell, under the bar, so this is a candidate to re-test, not a result.
 - **Equilibrium (5% band):** 14 decisions and 1 to 2 B entries; too few to read.
 
@@ -108,12 +110,12 @@ Generated 2026-12-02T05:47:00.000Z from KV 15m/1h/4h series + D1 engine_decision
 | Baseline, OOS | 42 | 38% | 0.0466 | 1.0722 | 9.7079 | 1.9589 |
 | A (s0.8/f8), all | 121 | 56% | 0.1436 | 1.3162 | 9.7079 | 17.3758 |
 | A, OOS | 42 | 38% | 0.0466 | 1.0722 | 9.7079 | 1.9589 |
-| B (n4/draw), all | 19 | 68% | 0.2351 | 1.7211 | 3.0325 | 4.4668 |
+| B (n4/draw), all | 17 | 65% | 0.0617 | 1.1693 | 3.0325 | 1.0487 |
 | B, OOS | 7 | 57% | -0.1062 | 0.7595 | 2.5513 | -0.7432 |
 | A+B, all | 132 | 56% | 0.1145 | 1.2513 | 10.1952 | 15.1101 |
 | A+B, OOS | 49 | 41% | 0.0248 | 1.0402 | 10.1952 | 1.2157 |
 
-Cost stress (net R at 1x / 1.5x / 2x): baseline 20.3858 / 18.0821 / 15.7787; A 17.3758 / 15.2633 / 13.1513; B 4.4668 / 4.2154 / 3.9643; A+B 15.1101 / 12.8581 / 10.6066.
+Cost stress (net R at 1x / 1.5x / 2x): baseline 20.3858 / 18.0821 / 15.7787; A 17.3758 / 15.2633 / 13.1513; B 1.0487 / 0.8348 / 0.6211; A+B 15.1101 / 12.8581 / 10.6066.
 
 ## Rule A: conflict guard
 
@@ -136,14 +138,14 @@ Blocked by the chosen (s0.8/f8): 24; closed n 23, exp 0.0414 R, net 0.9521 R.
 
 | config | signals | in decision window | IS n | IS exp R | OOS n | OOS exp R |
 |---|---|---|---|---|---|---|
-| n4/draw | 69 | 57 | 12 | 0.4342 | 7 | -0.1062 |
-| n4/floor15 | 75 | 61 | 15 | 0.0913 | 8 | -0.0824 |
-| n8/draw | 69 | 57 | 14 | 0.3709 | 7 | -0.1062 |
-| n8/floor15 | 75 | 61 | 16 | 0.1777 | 9 | -0.1906 |
-| n16/draw | 69 | 57 | 15 | 0.2775 | 7 | -0.1062 |
-| n16/floor15 | 75 | 61 | 17 | 0.1067 | 9 | -0.1906 |
+| n4/draw | 69 | 57 | 10 | 0.1792 | 7 | -0.1062 |
+| n4/floor15 | 75 | 61 | 11 | -0.0673 | 8 | -0.0824 |
+| n8/draw | 69 | 57 | 12 | 0.1478 | 7 | -0.1062 |
+| n8/floor15 | 75 | 61 | 12 | 0.0611 | 9 | -0.1906 |
+| n16/draw | 69 | 57 | 13 | 0.0572 | 7 | -0.1062 |
+| n16/floor15 | 75 | 61 | 13 | -0.0228 | 9 | -0.1906 |
 
-At B's signal bars (n 69): median score 0.8, bars since MSS 0, bars since displacement 7.
+At B's signal bars (n 57): median score 0.8, bars since MSS 0, bars since displacement 6.
 
 Lead time vs the amd_distribution setups (15m bars by which the most recent same-direction structure read earlier):
 
@@ -164,20 +166,20 @@ Where the entries sit (agrees = buy in discount / sell in premium):
 
 | range | set | agrees | equilibrium | opposes | no range |
 |---|---|---|---|---|---|
-| 15m range | B entries | 46 | 8 | 15 | 0 |
+| 15m range | B entries | 37 | 7 | 13 | 0 |
 | 15m range | engine decisions | 168 | 24 | 412 | 0 |
-| 1H range | B entries | 46 | 1 | 22 | 0 |
+| 1H range | B entries | 37 | 1 | 19 | 0 |
 | 1H range | engine decisions | 74 | 20 | 510 | 0 |
 
 ### C: B's entry only where the location agrees (each cell's config chosen in-sample from B's grid, then frozen)
 
 | Set | n | win | exp R | PF | max DD R | net R | OOS n | OOS exp R | OOS net R |
 |---|---|---|---|---|---|---|---|---|---|
-| B (n4/draw), reference | 19 | 68% | 0.2351 | 1.7211 | 3.0325 | 4.4668 | 7 | -0.1062 | -0.7432 |
-| C m15 zone (n4/floor15, 46 signals) | 9 | 44% | 0.2723 | 1.4748 | 3.0917 | 2.4511 | 3 | -1.0306 | -3.0917 |
-| C m15 mid (n4/floor15, 51 signals) | 10 | 50% | 0.392 | 1.7593 | 3.0917 | 3.9198 | 3 | -1.0306 | -3.0917 |
-| C h1 zone (n4/draw, 46 signals) | 12 | 58% | 0.1171 | 1.2698 | 2.6273 | 1.4053 | 6 | -0.2306 | -1.3837 |
-| C h1 mid (n4/draw, 47 signals) | 13 | 62% | 0.1234 | 1.3081 | 2.6273 | 1.6048 | 6 | -0.2306 | -1.3837 |
+| B (n4/draw), reference | 17 | 65% | 0.0617 | 1.1693 | 3.0325 | 1.0487 | 7 | -0.1062 | -0.7432 |
+| C m15 zone (n4/floor15, 37 signals) | 8 | 38% | -0.0261 | 0.9595 | 3.0917 | -0.209 | 3 | -1.0306 | -3.0917 |
+| C m15 mid (n4/floor15, 41 signals) | 9 | 44% | 0.14 | 1.244 | 3.0917 | 1.2597 | 3 | -1.0306 | -3.0917 |
+| C h1 zone (n8/draw, 37 signals) | 12 | 50% | -0.1692 | 0.6741 | 2.6454 | -2.0309 | 6 | -0.2306 | -1.3837 |
+| C h1 mid (n8/draw, 38 signals) | 13 | 54% | -0.1409 | 0.7061 | 2.6454 | -1.8314 | 6 | -0.2306 | -1.3837 |
 
 OOS increment over B (expectancy R): m15_zone -0.9244, m15_mid -0.9244, h1_zone -0.1244, h1_mid -0.1244.
 
@@ -301,8 +303,8 @@ Each decision on its own (no one-per-side rule), closed trades only; location of
 | a | agree | 376 | 76 | 61% | 0.1506 | 1.3689 | 4.4148 | 11.4456 | 16 | 0.1172 | 1.8759 |
 | a | neutral | 199 | 48 | 52% | 0.2416 | 1.484 | 10.6603 | 11.5959 | 26 | -0.0484 | -1.2594 |
 | a | oppose | 5 | 2 | 100% | 1.5525 | 999 | 0 | 3.105 | 1 | 1.1593 | 1.1593 |
-| b | agree | 26 | 6 | 83% | 0.5984 | 4.4707 | 1.0345 | 3.5904 | 0 | 0 | 0 |
-| b | neutral | 26 | 6 | 67% | 0.4383 | 2.2868 | 1.403 | 2.6296 | 3 | 0.0798 | 0.2393 |
+| b | agree | 23 | 6 | 83% | 0.5984 | 4.4707 | 1.0345 | 3.5904 | 0 | 0 | 0 |
+| b | neutral | 17 | 4 | 50% | -0.1971 | 0.6141 | 1.403 | -0.7885 | 3 | 0.0798 | 0.2393 |
 | b | oppose | 17 | 7 | 57% | -0.2505 | 0.4375 | 2.0251 | -1.7532 | 4 | -0.2456 | -0.9825 |
 | a_plus_b | agree | 399 | 78 | 60% | 0.138 | 1.3358 | 4.4148 | 10.7662 | 16 | 0.1172 | 1.8759 |
 | a_plus_b | neutral | 216 | 51 | 53% | 0.2321 | 1.4739 | 11.0615 | 11.8352 | 29 | -0.0352 | -1.0201 |
@@ -319,18 +321,18 @@ Each decision on its own (no one-per-side rule), closed trades only; location of
 | l_h1 | agree | 42 | 15 | 67% | 0.009 | 1.0259 | 2.2034 | 0.1347 | 1 | -1.0723 | -1.0723 |
 | l_h1 | neutral | 51 | 24 | 54% | 0.1216 | 1.2531 | 6.2904 | 2.9184 | 12 | -0.2687 | -3.2239 |
 | l_h1 | oppose | 1 | 1 | 100% | 1.1593 | 999 | 0 | 1.1593 | 1 | 1.1593 | 1.1593 |
-| c_m15_zone | agree | 17 | 3 | 100% | 1.651 | 999 | 0 | 4.9531 | 0 | 0 | 0 |
-| c_m15_zone | neutral | 19 | 3 | 33% | 0.2049 | 1.3005 | 2.0455 | 0.6146 | 1 | -1.0177 | -1.0177 |
+| c_m15_zone | agree | 15 | 3 | 100% | 1.651 | 999 | 0 | 4.9531 | 0 | 0 | 0 |
+| c_m15_zone | neutral | 12 | 2 | 0% | -1.0227 | 0 | 2.0455 | -2.0455 | 1 | -1.0177 | -1.0177 |
 | c_m15_zone | oppose | 10 | 3 | 0% | -1.0389 | 0 | 3.1166 | -3.1166 | 2 | -1.037 | -2.074 |
-| c_m15_mid | agree | 18 | 3 | 100% | 1.651 | 999 | 0 | 4.9531 | 0 | 0 | 0 |
-| c_m15_mid | neutral | 19 | 3 | 33% | 0.2049 | 1.3005 | 2.0455 | 0.6146 | 1 | -1.0177 | -1.0177 |
+| c_m15_mid | agree | 15 | 3 | 100% | 1.651 | 999 | 0 | 4.9531 | 0 | 0 | 0 |
+| c_m15_mid | neutral | 12 | 2 | 0% | -1.0227 | 0 | 2.0455 | -2.0455 | 1 | -1.0177 | -1.0177 |
 | c_m15_mid | oppose | 14 | 4 | 25% | -0.412 | 0.4713 | 3.1166 | -1.6479 | 2 | -1.037 | -2.074 |
-| c_h1_zone | agree | 11 | 2 | 100% | 0.745 | 999 | 0 | 1.49 | 0 | 0 | 0 |
-| c_h1_zone | neutral | 20 | 5 | 60% | 0.3881 | 1.9274 | 2.0922 | 1.9404 | 2 | -0.2006 | -0.4012 |
-| c_h1_zone | oppose | 15 | 5 | 40% | -0.405 | 0.3502 | 2.0251 | -2.0251 | 4 | -0.2456 | -0.9825 |
-| c_h1_mid | agree | 11 | 2 | 100% | 0.745 | 999 | 0 | 1.49 | 0 | 0 | 0 |
-| c_h1_mid | neutral | 20 | 5 | 60% | 0.3881 | 1.9274 | 2.0922 | 1.9404 | 2 | -0.2006 | -0.4012 |
-| c_h1_mid | oppose | 16 | 6 | 50% | -0.3043 | 0.4142 | 2.0251 | -1.8256 | 4 | -0.2456 | -0.9825 |
+| c_h1_zone | agree | 9 | 3 | 100% | 0.8318 | 999 | 0 | 2.4955 | 0 | 0 | 0 |
+| c_h1_zone | neutral | 13 | 3 | 33% | -0.4926 | 0.2937 | 2.0922 | -1.4777 | 2 | -0.2006 | -0.4012 |
+| c_h1_zone | oppose | 15 | 6 | 33% | -0.5081 | 0.2636 | 3.0487 | -3.0487 | 4 | -0.2456 | -0.9825 |
+| c_h1_mid | agree | 9 | 3 | 100% | 0.8318 | 999 | 0 | 2.4955 | 0 | 0 | 0 |
+| c_h1_mid | neutral | 13 | 3 | 33% | -0.4926 | 0.2937 | 2.0922 | -1.4777 | 2 | -0.2006 | -0.4012 |
+| c_h1_mid | oppose | 16 | 7 | 43% | -0.407 | 0.3118 | 3.0487 | -2.8492 | 4 | -0.2456 | -0.9825 |
 
 ## Validation and verdicts
 
@@ -346,15 +348,15 @@ The promotion bar, pre-registered by the orchestrator on 2026-12-02 before C and
 > Correction (the orchestrator, 2026-12-02 06:4xZ, before any re-labelling): for additive rules (B, C), condition 1 becomes (baseline U rule, one-per-side) OOS net R > baseline OOS net R, and the rule's own OOS expectancy > 0. Conditions 2-6 apply to the combined portfolio, with the >= 20 OOS events counted on the rule's own trades. Guards (A, A2, L) keep the original wording.
 
 - **A: insufficient_n** (s0.8/f8). Bar: failed 1, 2, 3, 5. (1) FAIL: OOS net 1.9589 vs baseline 1.9589, OOS exp 0.0466; (2) FAIL: OOS net at 1.5x 1.0971 vs baseline 1.0971; (3) FAIL: fold deltas 0, -0.7126, -2.2974, 0, 0; (4) pass: PBO 0.25; (5) FAIL: 4 OOS events; (6) pass: AMD true, SMC true. Information: DSR 0, validator PBO 0.25, ADR-0021 validator FAIL.
-- **B: insufficient_n** (n4/draw). Bar: failed 1, 2, 3, 5. (1) FAIL: baseline U rule OOS net 1.2157 vs baseline 1.9589, the rule's own OOS exp -0.1062; (2) FAIL: OOS net at 1.5x 0.2733 vs baseline 1.0971; (3) FAIL: fold deltas -0.8431, -0.6794, 0, -1.3577, 0.6145; (4) pass: PBO 0.5; (5) FAIL: 7 OOS events; (6) pass: AMD true, SMC true. Information: DSR 0.000001, validator PBO 0, ADR-0021 validator FAIL.
+- **B: insufficient_n** (n4/draw). Bar: failed 1, 2, 3, 5. (1) FAIL: baseline U rule OOS net 1.2157 vs baseline 1.9589, the rule's own OOS exp -0.1062; (2) FAIL: OOS net at 1.5x 0.2733 vs baseline 1.0971; (3) FAIL: fold deltas -0.8431, -0.6794, 0, -1.3577, 0.6145; (4) pass: PBO 0.5; (5) FAIL: 7 OOS events; (6) pass: AMD true, SMC true. Information: DSR 0.000001, validator PBO 0.5, ADR-0021 validator FAIL.
 - **A+B: hold**. Bar: failed 1, 2, 3. (1) FAIL: OOS net 1.2157 vs baseline 1.9589, OOS exp 0.0248; (2) FAIL: OOS net at 1.5x 0.2733 vs baseline 1.0971; (3) FAIL: fold deltas -0.8431, -1.392, -2.2974, -1.3577, 0.6145; (4) pass: PBO 0.25; (5) pass: 49 OOS events; (6) pass: AMD true, SMC true. Information: DSR 0, validator PBO 0.25, ADR-0021 validator FAIL.
 - **A2 m15: hold** (s0.8/f8). Bar: failed 1, 2, 3. (1) FAIL: OOS net -3.2161 vs baseline 1.9589, OOS exp -0.1005; (2) FAIL: OOS net at 1.5x -3.9104 vs baseline 1.0971; (3) FAIL: fold deltas 1.0272, -0.6901, -3.5962, -5.4104, 0.2354; (4) pass: PBO 0.25; (5) pass: 53 OOS events; (6) pass: AMD true, SMC true. Information: DSR 0, validator PBO 0.25, ADR-0021 validator FAIL.
 - **A2 h1: hold** (s0.8/f8). Bar: failed 1, 2, 3. (1) FAIL: OOS net -3.9494 vs baseline 1.9589, OOS exp -0.1274; (2) FAIL: OOS net at 1.5x -4.5897 vs baseline 1.0971; (3) FAIL: fold deltas -1.9411, -2.7489, -2.5661, -6.1568, 0.2485; (4) pass: PBO 0; (5) pass: 70 OOS events; (6) pass: AMD true, SMC true. Information: DSR 0, validator PBO 0, ADR-0021 validator FAIL.
 - **L m15: hold**. Bar: failed 1, 2, 3, 4. (1) FAIL: OOS net -2.0389 vs baseline 1.9589, OOS exp -0.0784; (2) FAIL: OOS net at 1.5x -2.5732 vs baseline 1.0971; (3) FAIL: fold deltas -2.775, -4.5796, -1.7326, -6.8162, 2.8184; (4) FAIL: PBO n/a (no grid); (5) pass: 104 OOS events; (6) pass: AMD true, SMC true. Information: DSR 0, validator PBO -, ADR-0021 validator FAIL.
 - **L h1: hold**. Bar: failed 1, 2, 3, 4. (1) FAIL: OOS net -2.0646 vs baseline 1.9589, OOS exp -0.1588; (2) FAIL: OOS net at 1.5x -2.3051 vs baseline 1.0971; (3) FAIL: fold deltas -2.0918, -6.2603, -2.0466, -5.8657, 1.8422; (4) FAIL: PBO n/a (no grid); (5) pass: 147 OOS events; (6) pass: AMD true, SMC true. Information: DSR 0, validator PBO -, ADR-0021 validator FAIL.
 - **C m15 zone: insufficient_n** (n4/floor15). Bar: failed 1, 2, 3, 5. (1) FAIL: baseline U rule OOS net -1.1328 vs baseline 1.9589, the rule's own OOS exp -1.0306; (2) FAIL: OOS net at 1.5x -2.0403 vs baseline 1.0971; (3) FAIL: fold deltas -1.0426, 0, 0, -3.0917, 0; (4) pass: PBO 0; (5) FAIL: 3 OOS events; (6) pass: AMD true, SMC true. Information: DSR 0.022565, validator PBO 0.25, ADR-0021 validator FAIL.
-- **C m15 mid: insufficient_n** (n4/floor15). Bar: failed 1, 2, 3, 5. (1) FAIL: baseline U rule OOS net -1.1328 vs baseline 1.9589, the rule's own OOS exp -1.0306; (2) FAIL: OOS net at 1.5x -2.0403 vs baseline 1.0971; (3) FAIL: fold deltas -1.0426, 0, 0, -3.0917, 0; (4) pass: PBO 0; (5) FAIL: 3 OOS events; (6) pass: AMD true, SMC true. Information: DSR 0.022565, validator PBO 0.5, ADR-0021 validator FAIL.
-- **C h1 zone: insufficient_n** (n4/draw). Bar: failed 1, 2, 3, 4, 5. (1) FAIL: baseline U rule OOS net 0.5752 vs baseline 1.9589, the rule's own OOS exp -0.2306; (2) FAIL: OOS net at 1.5x -0.3583 vs baseline 1.0971; (3) FAIL: fold deltas -1.0426, 0.3551, 0, -1.9982, 0.6145; (4) FAIL: PBO 0.75; (5) FAIL: 6 OOS events; (6) pass: AMD true, SMC true. Information: DSR 0.000005, validator PBO 0.25, ADR-0021 validator FAIL.
-- **C h1 mid: insufficient_n** (n4/draw). Bar: failed 1, 2, 3, 5. (1) FAIL: baseline U rule OOS net 0.5752 vs baseline 1.9589, the rule's own OOS exp -0.2306; (2) FAIL: OOS net at 1.5x -0.3583 vs baseline 1.0971; (3) FAIL: fold deltas -0.8431, 0.3551, 0, -1.9982, 0.6145; (4) pass: PBO 0.5; (5) FAIL: 6 OOS events; (6) pass: AMD true, SMC true. Information: DSR 0.000005, validator PBO 0, ADR-0021 validator FAIL.
+- **C m15 mid: insufficient_n** (n4/floor15). Bar: failed 1, 2, 3, 5. (1) FAIL: baseline U rule OOS net -1.1328 vs baseline 1.9589, the rule's own OOS exp -1.0306; (2) FAIL: OOS net at 1.5x -2.0403 vs baseline 1.0971; (3) FAIL: fold deltas -1.0426, 0, 0, -3.0917, 0; (4) pass: PBO 0; (5) FAIL: 3 OOS events; (6) pass: AMD true, SMC true. Information: DSR 0.022565, validator PBO 0.25, ADR-0021 validator FAIL.
+- **C h1 zone: insufficient_n** (n8/draw). Bar: failed 1, 2, 3, 4, 5. (1) FAIL: baseline U rule OOS net 0.5752 vs baseline 1.9589, the rule's own OOS exp -0.2306; (2) FAIL: OOS net at 1.5x -0.3583 vs baseline 1.0971; (3) FAIL: fold deltas -1.0426, 1.3606, -1.0236, -1.9982, 0.6145; (4) FAIL: PBO 0.75; (5) FAIL: 6 OOS events; (6) pass: AMD true, SMC true. Information: DSR 0.000005, validator PBO 0.25, ADR-0021 validator FAIL.
+- **C h1 mid: insufficient_n** (n8/draw). Bar: failed 1, 2, 3, 5. (1) FAIL: baseline U rule OOS net 0.5752 vs baseline 1.9589, the rule's own OOS exp -0.2306; (2) FAIL: OOS net at 1.5x -0.3583 vs baseline 1.0971; (3) FAIL: fold deltas -0.8431, 1.3606, -1.0236, -1.9982, 0.6145; (4) pass: PBO 0.5; (5) FAIL: 6 OOS events; (6) pass: AMD true, SMC true. Information: DSR 0.000005, validator PBO 0.25, ADR-0021 validator FAIL.
 
 A `promote_candidate` changes nothing by itself: any live wiring is a separate PR behind a mode flag (off / record / on), with the ENGINE hash impact stated, merged only with no open Omega position and the owner's word.

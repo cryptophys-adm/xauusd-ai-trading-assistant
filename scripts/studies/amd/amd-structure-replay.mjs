@@ -325,16 +325,19 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, decisions = [], 
   // Rule B on each config.
   const bRuns = new Map();
   for (const c of bConfigs()) {
-    const sigs = earlyEntrySignals(readings, m15, c);
+    // Only the signals inside the decision window, so B's (and C's) in-sample selection, splits and folds use the
+    // declared 60/40 window (the Codex review of #786); `signals_total` counts every structure signal of the replay.
+    const all = earlyEntrySignals(readings, m15, c);
+    const sigs = all.filter((s) => inWin(s.opened_ms));
     const ev = evaluateSignals(sigs, m15, nowMs);
     const cc = await costed(ev.trades, m15, asOfMs, `amd_rule_b_${bKey(c)}`);
-    bRuns.set(bKey(c), { c, sigs, ev, cc });
+    bRuns.set(bKey(c), { c, sigs, ev, cc, total: all.length });
   }
-  const bTable = [...bRuns.values()].map(({ c, sigs, cc }) => ({
+  const bTable = [...bRuns.values()].map(({ c, sigs, cc, total }) => ({
     config: bKey(c),
-    signals: sigs.length,
-    signals_in_decision_window: sigs.filter((s) => inWin(s.opened_ms)).length,
-    is: statsWithin(cc.evaluated, -Infinity, cutMs),
+    signals: total,
+    signals_in_decision_window: sigs.length,
+    is: statsWithin(cc.evaluated, winFrom, cutMs),
     oos: statsWithin(cc.evaluated, cutMs, winTo)
   }));
   const bChosenRow = [...bTable].sort((x, y) => (y.is.count ? y.is.expectancy_r : -9) - (x.is.count ? x.is.expectancy_r : -9) || (x.config === bKey(STUDY_RULES.bDefault) ? -1 : 1))[0];
@@ -353,7 +356,7 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, decisions = [], 
   // Purged walk-forward split scores (expectancy per split x config) for PBO.
   const winBars = m15.filter((b) => inWin(Date.parse(b.close_time))).map((b) => ({ t: Date.parse(b.close_time) }));
   const bounds = foldBounds(winBars, STUDY_RULES.folds);
-  const bBounds = foldBounds(m15.slice(AMD_DEFAULTS.minBars).map((b) => ({ t: Date.parse(b.close_time) })), STUDY_RULES.folds);
+  const bBounds = bounds;
   const splitScores = (runs, bnds) => {
     const isRows = [], oosRows = [];
     for (let f = 1; f < STUDY_RULES.folds; f += 1) {
@@ -368,7 +371,7 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, decisions = [], 
     }
     return { is_scores_per_split: isRows, oos_scores_per_split: oosRows };
   };
-  const splitOf = (t) => (t.signal_ms >= cutMs ? "oos" : t.close_ms <= cutMs ? "is" : null);
+  const splitOf = (t) => (t.signal_ms < winFrom ? null : t.signal_ms >= cutMs ? "oos" : t.close_ms <= cutMs ? "is" : null);
   const experiment = (id, cc, runs, bnds, nTrials, perturbed) => {
     const kept = cc.evaluated.filter((t) => splitOf(t));
     return {
@@ -485,7 +488,7 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, decisions = [], 
   const locOf = (s, range) => locate(pedAt(s.opened_ms)[range], s.entry);
   const opposedByLocAmd = (s, range) => { const d = sideDir(s.side), r = byClose.get(s.opened_ms); return amdActiveDir(r) === -d && locationOpposes(locOf(s, range), d); };
   const portfolio = async (sigs, id) => { const ev = evaluateSignals(sigs, m15, nowMs); return { ev, cc: await costed(ev.trades, m15, asOfMs, id) }; };
-  const cell = (cc) => ({ all: stats(cc.evaluated), is: statsWithin(cc.evaluated, -Infinity, cutMs), oos: oosOf(cc) });
+  const cell = (cc) => ({ all: stats(cc.evaluated), is: statsWithin(cc.evaluated, winFrom, cutMs), oos: oosOf(cc) });
   const smcExps = {}, smcGates = {};
   const runGate = (k, e) => { smcExps[k] = e; smcGates[k] = gate(e); return slim(smcGates[k]); };
   const aChosenOos = netWithin(aChosen.cc.evaluated, cutMs, winTo);
@@ -537,7 +540,7 @@ export async function runStructureStudy({ m15Raw, h1Raw, h4Raw, decisions = [], 
     const key = `${range}_${mode}`, runs = new Map();
     for (const { c, sigs } of bRuns.values()) { const cs = sigs.filter((s) => locationAgrees(locOf(s, range), sideDir(s.side), mode)); runs.set(bKey(c), { c, sigs: cs, ...(await portfolio(cs, `amd_rule_c_${key}_${bKey(c)}`)) }); }
     // Chosen in-sample (the best IS expectancy; ties keep B's frozen config) and frozen.
-    const isExp = (r) => { const st = statsWithin(r.cc.evaluated, -Infinity, cutMs); return st.count ? st.expectancy_r : -9; };
+    const isExp = (r) => { const st = statsWithin(r.cc.evaluated, winFrom, cutMs); return st.count ? st.expectancy_r : -9; };
     const chosen = [...runs.values()].sort((x, y) => isExp(y) - isExp(x) || (bKey(x.c) === bKey(bChosen.c) ? -1 : bKey(y.c) === bKey(bChosen.c) ? 1 : 0))[0];
     const oos = oosOf(chosen.cc);
     const cSigs = bRuns.get(bKey(chosen.c)).sigs.filter((s) => locationAgrees(locOf(s, range), sideDir(s.side), mode));
