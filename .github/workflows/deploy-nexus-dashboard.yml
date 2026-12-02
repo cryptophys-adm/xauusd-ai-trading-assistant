@@ -453,7 +453,7 @@ jobs:
           node --input-type=module <<'NODE'
           import { accessToken, isAccessLogin } from "./scripts/access-token.mjs";
           const URL_ = "https://nexus.cryptophys.work/api/health/alerts";
-          const FAULT_KINDS = ["war_room_stale", "limit_fail_closed", "omega_symbol", "market_data_stale", "feed_bridge_disconnected", "macro_feed_stale", "calendar_stale"];
+          const FAULT_KINDS = ["war_room_stale", "limit_fail_closed", "omega_symbol", "market_data_stale", "feed_bridge_disconnected", "macro_feed_stale", "calendar_stale", "sl_missing"];
           const token = accessToken();
           if (token.problems.length || !token.headers) { console.error(`CF_ACCESS_CLIENT_ID/SECRET: ${token.problems.join("; ") || "not set"} (${token.shape})`); process.exit(1); }
           const bare = await fetch(URL_, { redirect: "manual", signal: AbortSignal.timeout(20000) });

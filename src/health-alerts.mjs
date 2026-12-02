@@ -482,6 +482,83 @@ export async function calendarMismatchIssues(env, now = Date.now()) {
   }));
 }
 
+/** SL-D2: how far back an sl_missing event still counts (a position can stay open for days). */
+export const SL_MISSING_LOOKBACK_MS = 7 * 24 * HOUR;
+/** SL-D2: a bridge snapshot this fresh that still shows the ticket open without a stop keeps its alert open. */
+const SL_SNAPSHOT_FRESH_MS = 5 * 60_000;
+const SL_CLEARING_ACTIONS = ["owner_modify_position", "intent_reconciled", "position_closed"];
+
+/**
+ * SL-D2 (#756, owner 2026-12-02 "setuju SL-D1 dan SL-D2 sesuai rekomendasimu"): `sl_missing` (fault), one alert per
+ * ticket. The bridge logs an `sl_missing` event (src/omega-broker.mjs) when an Omega or delegated position's stop goes
+ * from a level to none and no Omega intent explains it. Every ticket with such an event in the last 7 days is
+ * considered, not only the newest event. A ticket's alert clears only by
+ *   - a later event for the same ticket: the owner's modify that sets a stop, a reconciled intent, or the close; or
+ *   - a later bridge snapshot that shows that ticket with a stop above 0, or, connected with its position list, no
+ *     longer lists the ticket (the position is gone though no position_closed row came).
+ * A fresh snapshot (5 minutes) newer than the clearing event that still shows the ticket open without a stop keeps it
+ * open (an owner modify the EA has not applied yet, or refused). Alert only: nothing is closed or modified here.
+ * Names the ticket and side, never a price or an account.
+ */
+export async function slMissingIssues(env, now = Date.now()) {
+  const db = env?.DB;
+  if (!db) return [];
+  const evs = await rows(db, "SELECT ms, detail FROM omega_events WHERE action = 'sl_missing' AND ms >= ? ORDER BY ms DESC LIMIT 200", now - SL_MISSING_LOOKBACK_MS);
+  const ticketOf = (d) => { const t = Number(d?.ticket); return Number.isInteger(t) && t > 0 ? t : null; };
+  const parseD = (t) => { try { return JSON.parse(t || "null"); } catch { return null; } };
+  const byTicket = new Map();
+  for (const e of evs) {
+    const d = parseD(e.detail), t = ticketOf(d);
+    if (t === null) continue;
+    const ms = Number(e.ms);
+    const cur = byTicket.get(t);
+    if (!cur) byTicket.set(t, { ticket: t, side: typeof d?.side === "string" ? d.side.toUpperCase().slice(0, 4) : null, last_ms: ms, first_ms: ms, count: 1 });
+    else { cur.count += 1; cur.first_ms = Math.min(cur.first_ms, ms); cur.last_ms = Math.max(cur.last_ms, ms); }
+  }
+  if (!byTicket.size) return [];
+  const since = Math.min(...[...byTicket.values()].map((x) => x.last_ms));
+  // The newest clearing event per ticket, after its newest sl_missing. Read for the alerted tickets only (in chunks
+  // under D1's 100 bound parameters), so many other intents can never push an older clearing event out of a limit.
+  const cleared = new Map();
+  const tickets = [...byTicket.keys()];
+  const clearing = [];
+  for (let i = 0; i < tickets.length; i += 80) {
+    const chunk = tickets.slice(i, i + 80);
+    clearing.push(...await rows(db, `SELECT ms, action, detail FROM omega_events WHERE action IN (${SL_CLEARING_ACTIONS.map(() => "?").join(", ")}) AND ms > ? AND json_extract(detail, '$.ticket') IN (${chunk.map(() => "?").join(", ")})`, ...SL_CLEARING_ACTIONS, since, ...chunk));
+  }
+  clearing.sort((a, b) => Number(b.ms) - Number(a.ms));
+  for (const c of clearing) {
+    const d = parseD(c.detail), t = ticketOf(d), x = t === null ? null : byTicket.get(t);
+    if (!x || !(Number(c.ms) > x.last_ms)) continue;
+    if (c.action === "owner_modify_position" && !(Number(d?.to?.sl) > 0)) continue; // a target-only edit sets no stop
+    if (!cleared.has(t)) cleared.set(t, { ms: Number(c.ms), by: c.action });
+  }
+  let snap = null;
+  try { snap = parseD((await db.prepare("SELECT state FROM omega_bridge WHERE id = 1").first())?.state); } catch { snap = null; }
+  const snapMs = Number(snap?.received_ms) || 0;
+  const snapPos = new Map((Array.isArray(snap?.positions) ? snap.positions : []).map((p) => [Number(p?.ticket), p]));
+  // A connected snapshot that carries its position list: a ticket missing from it is closed (a close whose
+  // position_closed row never came). A disconnected snapshot, or one without a position list, never clears.
+  const listsPositions = snap?.connected === true && Array.isArray(snap?.positions);
+  const out = [];
+  for (const x of byTicket.values()) {
+    const p = snapPos.get(x.ticket);
+    if (!p && listsPositions && snapMs > x.last_ms) continue; // the position is gone
+    const snapSl = p ? Number(p.sl) : NaN;
+    if (p && snapMs > x.last_ms && snapSl > 0) continue; // a later snapshot shows the stop back
+    const c = cleared.get(x.ticket);
+    const heldOpen = Boolean(p) && !(snapSl > 0) && now - snapMs <= SL_SNAPSHOT_FRESH_MS && snapMs > (c?.ms ?? x.last_ms);
+    if (c && !heldOpen) continue;
+    const mins = Math.max(0, Math.round((now - x.last_ms) / 60_000));
+    out.push({
+      key: `sl_missing:${x.ticket}`, kind: "sl_missing",
+      subject: `Omega position #${x.ticket}${x.side ? ` (${x.side})` : ""} has no stop loss: it was removed outside Omega ${mins} minutes ago${c ? `; the ${c.by.replace(/_/g, " ")} did not put it back on the terminal yet` : ""}. Set a stop on the Trade tab or close it; Omega does not close it for you.`,
+      detail: { ticket: x.ticket, side: x.side, observed_at: iso(x.last_ms), first_observed_at: iso(x.first_ms), count: x.count, snapshot_at: snapMs ? iso(snapMs) : null, snapshot_open_without_stop: Boolean(p) && !(snapSl > 0) && snapMs > x.last_ms, cleared_by: c?.by ?? null }
+    });
+  }
+  return out.sort((a, b) => a.detail.ticket - b.detail.ticket);
+}
+
 /**
  * The Omega terminal trades a symbol that is not verified USD gold (src/gold-symbol.mjs): the EA refused every
  * symbol on the server, or reports one off the list, not priced in USD or with an odd contract size (or an EA
@@ -652,6 +729,8 @@ export async function detectHealthIssues(env, now = Date.now()) {
       out.push({ key: `limit_fail_closed:${f.at_ms}`, kind: "limit_fail_closed", subject: `Omega is fail-closed for ${mins} minutes: a ${String(f.kind ?? "limit").replace(/[^a-z_]/g, "")} intent, ${noAnswer ? "the EA never answered; no new entry until the EA answers again or the owner saves the Omega settings" : "the EA answered without a ticket; market entries only until the owner saves the Omega settings"}`, detail: { kind: f.kind ?? null, why: f.why ?? null, minutes: mins, ea_silent: f.ea_silent ?? null } });
     }
   } catch { /* the column may not exist yet: no alert */ }
+  // SL-D2 (#734/#756): an Omega position whose stop loss the broker side removed, one fault alert per ticket.
+  try { out.push(...await slMissingIssues(env, now)); } catch { /* never fatal */ }
   // The change audit on Telegram (src/change-notify.mjs): lines Telegram refused three sweeps in a row.
   try { const audit = await auditNotifyIssue(env); if (audit) out.push(audit); } catch { /* never fatal */ }
 
@@ -750,10 +829,11 @@ export async function runHealthAlerts(env, { now = Date.now(), detect = detectHe
  * instead of keeping its own list. "fault": something is broken and blocks a path until it is fixed or the owner acts (the
  * Live War Room stopped; Omega fail-closed on a limit fault, no new entry; the terminal's trade symbol not verified gold,
  * no new entry; market data stopped while gold trades, so decisions run on stale bars: the orchestrator 2026-11-28; FB1
- * 2026-12-01: the feed bridge disconnected or its macro symbols stale; FB2 2026-12-01: the calendar's copy last week's). "late": every other kind, data or a step behind (stale or missing inputs, a fallback, a mismatch kept as
+ * 2026-12-01: the feed bridge disconnected or its macro symbols stale; FB2 2026-12-01: the calendar's copy last week's; SL-D2
+ * 2026-12-02: an Omega position without its stop loss). "late": every other kind, data or a step behind (stale or missing inputs, a fallback, a mismatch kept as
  * a record); repetition never raises it.
  */
-export const FAULT_ALERT_KINDS = Object.freeze(new Set(["war_room_stale", "limit_fail_closed", "omega_symbol", "market_data_stale", "feed_bridge_disconnected", "macro_feed_stale", "calendar_stale"]));
+export const FAULT_ALERT_KINDS = Object.freeze(new Set(["war_room_stale", "limit_fail_closed", "omega_symbol", "market_data_stale", "feed_bridge_disconnected", "macro_feed_stale", "calendar_stale", "sl_missing"]));
 export function alertSeverity(kind) {
   return FAULT_ALERT_KINDS.has(String(kind ?? "")) ? "fault" : "late";
 }

@@ -8,7 +8,7 @@ import type { Tone } from "./health";
  * TV-exit #6 (#696) added two late kinds with labels: `usdt_series_stale` (the CoinMarketCap-built USDT 4h series
  * stopped) and `calendar_value_missing` (one per event: a high-impact USD release without its value).
  */
-export const FAULT_KINDS: ReadonlySet<string> = new Set(["war_room_stale", "limit_fail_closed", "omega_symbol", "market_data_stale", "feed_bridge_disconnected", "macro_feed_stale", "calendar_stale"]);
+export const FAULT_KINDS: ReadonlySet<string> = new Set(["war_room_stale", "limit_fail_closed", "omega_symbol", "market_data_stale", "feed_bridge_disconnected", "macro_feed_stale", "calendar_stale", "sl_missing"]);
 
 /** Plain labels for the kinds that need one beside their subject; any other kind shows its subject only. */
 export const ALERT_LABEL: Readonly<Record<string, string>> = Object.freeze({
@@ -17,7 +17,8 @@ export const ALERT_LABEL: Readonly<Record<string, string>> = Object.freeze({
   calendar_stale: "Calendar stale",
   calendar_refresh_failing: "Calendar refresh failing",
   feed_bridge_disconnected: "Feed bridge disconnected",
-  macro_feed_stale: "Macro feed stale"
+  macro_feed_stale: "Macro feed stale",
+  sl_missing: "Stop loss missing"
 });
 
 /**

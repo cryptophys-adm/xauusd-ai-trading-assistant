@@ -111,3 +111,42 @@ test("HI5 a delegated position is managed like Omega's own: a stop from the plan
   assert.ok(!marked.find((i) => i.ticket === 11)?.id?.startsWith("d:"), "Omega's own keep their ids");
   assert.deepEqual(plannerIds(["d:cl:22", "x"]), ["d:cl:22", "cl:22", "x"]);
 });
+
+test("HI6 SL-D1 (#756): an existing stop is never removed or widened; a target-only edit keeps it", () => {
+  // BUY 11 holds a stop at 3730. Removing it (null, empty or 0) is refused.
+  for (const sl of [null, "", 0, "0"]) assert.equal(checkPositionModify({ position: BUY, sym: SYM, sl, tp: 3780 }).error, "sl_removal_forbidden", String(sl));
+  // Further from the price (lower for a BUY) is refused; the same level or closer passes.
+  assert.equal(checkPositionModify({ position: BUY, sym: SYM, sl: 3725, tp: 3780 }).error, "sl_widening_forbidden");
+  assert.equal(checkPositionModify({ position: BUY, sym: SYM, sl: 3729.99, tp: 3780 }).error, "sl_widening_forbidden", "a cent wider");
+  assert.deepEqual(checkPositionModify({ position: BUY, sym: SYM, sl: 3730, tp: 3780 }), { sl: 3730, tp: 3780 });
+  assert.deepEqual(checkPositionModify({ position: BUY, sym: SYM, sl: 3735, tp: 3780 }), { sl: 3735, tp: 3780 });
+  // The pinned case: a target-only edit (sl left out) sends the existing stop, never 0 (the doc used to say "a null or 0
+  // level removes it").
+  assert.deepEqual(checkPositionModify({ position: BUY, sym: SYM, tp: 3782 }), { sl: 3730, tp: 3782 });
+  assert.deepEqual(checkPositionModify({ position: BUY, sym: SYM, tp: null }), { sl: 3730, tp: 0 }, "removing the target keeps the stop");
+  // A SELL: higher is wider.
+  const SELL = { ...BUY, ticket: 44, side: "SELL", open_price: 3760, sl: 3770, tp: 3730 };
+  assert.equal(checkPositionModify({ position: SELL, sym: SYM, sl: 3775, tp: 3730 }).error, "sl_widening_forbidden");
+  assert.equal(checkPositionModify({ position: SELL, sym: SYM, sl: null, tp: 3730 }).error, "sl_removal_forbidden");
+  assert.deepEqual(checkPositionModify({ position: SELL, sym: SYM, sl: 3765, tp: 3730 }), { sl: 3765, tp: 3730 });
+  assert.deepEqual(checkPositionModify({ position: SELL, sym: SYM, tp: 3725 }), { sl: 3770, tp: 3725 });
+  // A position without a stop (MAN): none may stay none, or a stop is set.
+  assert.deepEqual(checkPositionModify({ position: MAN, sym: SYM, sl: null, tp: 3740 }), { sl: 0, tp: 3740 });
+  assert.deepEqual(checkPositionModify({ position: MAN, sym: SYM, tp: 3740 }), { sl: 0, tp: 3740 });
+  assert.deepEqual(checkPositionModify({ position: MAN, sym: SYM, sl: 3765 }), { sl: 3765, tp: 0 });
+});
+
+test("HI7 SL-D1 through ownerModify: a target-only edit queues the existing stop; an emptied or wider stop queues nothing", async () => {
+  resetHitlSchemaForTests();
+  const db = d1();
+  const env = { DB: db };
+  const r = await ownerModify(env, { ticket: 11, tp: 3795, actor: "owner@example.com" }, { now: NOW, executor: exec() });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const it = JSON.parse(db.raw.prepare("SELECT payload FROM omega_intents").get().payload);
+  assert.deepEqual([it.kind, it.sl, it.tp], ["modify_sltp", 3730, 3795], "the stop is sent as it is, not 0");
+  const ev = JSON.parse(db.raw.prepare("SELECT detail FROM omega_events WHERE action = 'owner_modify_position'").get().detail);
+  assert.deepEqual([ev.from.sl, ev.to.sl], [3730, 3730]);
+  assert.equal((await ownerModify(env, { ticket: 11, sl: null, tp: 3795 }, { now: NOW + 1000, executor: exec() })).error, "sl_removal_forbidden");
+  assert.equal((await ownerModify(env, { ticket: 11, sl: 3720, tp: 3795 }, { now: NOW + 2000, executor: exec() })).error, "sl_widening_forbidden");
+  assert.equal(db.raw.prepare("SELECT COUNT(*) AS n FROM omega_intents").get().n, 1, "a refused edit queues nothing");
+});
