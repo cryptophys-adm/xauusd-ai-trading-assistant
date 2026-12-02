@@ -32,7 +32,7 @@ test("L2. the lifecycle of a ledger row: locked levels, steps with times, decisi
   assert.equal(s.phase, "tp1");
   assert.deepEqual(s.locked, { entry: 4000, stop: 4010, tp1: 3985, tp2: 3970, progressive_stop: 4000 });
   assert.deepEqual(s.steps, { signal: row.opened_at, entry: row.filled_at, sl_plus: row.sl_plus_at, tp1: row.tp1_closed_at, tp2: null, invalidated: null, cancelled: null });
-  assert.deepEqual(s.decisions_since, { same: 1, opposite: 1, wait: 1 }, "its own decision is not counted again");
+  assert.deepEqual(s.decisions_since, { same: 1, same_other_zone: 0, opposite: 1, wait: 1 }, "its own decision is not counted again");
   assert.deepEqual(s.omega, { status: "closed", gate: null, exit: "target", r: 1.4, filled_at: row.omega_filled_at, closed_at: row.omega_closed_at });
   const stopped = setupLifecycle({ ...row, status: "closed", exit_reason: "stop", r_tp1: -1, sl_plus_triggered: 0, sl_plus_at: null, closed_at: "2026-11-12T14:30:00.000Z", tp1_closed_at: "2026-11-12T14:30:00.000Z", tp2_exit_reason: "stop" }, { now: OPEN + 5 * M });
   assert.deepEqual([stopped.phase, stopped.steps.invalidated, stopped.steps.tp1], ["stopped", "2026-11-12T14:30:00.000Z", null]);
