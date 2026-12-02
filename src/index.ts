@@ -2867,7 +2867,8 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
  * critical). Non-fatal by design. Also the closed market's hourly heartbeat (src/market-idle.mjs).
  */
 // FB1 (2026-12-01): the feed bridge's two alerts join the market-data ones on Telegram, once on open and once on resolve.
-const MARKET_DATA_TELEGRAM_KINDS = new Set(["market_data_stale", "market_data_fallback", "feed_bridge_disconnected", "macro_feed_stale", "calendar_stale", "calendar_refresh_failing"]);
+// SL-D2 (#756, 2026-12-02): an Omega position without its stop loss, per ticket, the same way.
+const MARKET_DATA_TELEGRAM_KINDS = new Set(["market_data_stale", "market_data_fallback", "feed_bridge_disconnected", "macro_feed_stale", "calendar_stale", "calendar_refresh_failing", "sl_missing"]);
 const MARKET_DATA_BACK_TEXT: Record<string, string> = {
   market_data_fallback: "XAUUSD SYSTEM · TradingView is back; the broker's bars were replaced and the MT5 fallback ended.",
   feed_bridge_disconnected: "XAUUSD SYSTEM · The feed bridge is back; its bars serve the gold 1m series again.",
@@ -2884,9 +2885,12 @@ async function runHealthStep(env: Env): Promise<void> {
     // The market data stopping (or coming back) goes to the owner's Telegram once (2026-11-11: the feed
     // stood still for hours behind a TradingView quota and only the stale decisions showed it).
     for (const [list, state] of [[health.opened_alerts, "open"], [health.resolved_alerts, "resolved"]] as const) {
-      for (const a of (Array.isArray(list) ? list : []) as Array<{ kind?: string; subject?: string }>) {
+      for (const a of (Array.isArray(list) ? list : []) as Array<{ key?: string; kind?: string; subject?: string }>) {
         if (!MARKET_DATA_TELEGRAM_KINDS.has(String(a.kind))) continue;
-        const back = MARKET_DATA_BACK_TEXT[String(a.kind)] ?? "XAUUSD SYSTEM · Market data is flowing again; rooms, news and parity resume.";
+        const ticket = String(a.key ?? "").split(":")[1] ?? "";
+        const back = a.kind === "sl_missing"
+          ? `XAUUSD SYSTEM · Omega position #${/^\d+$/.test(ticket) ? ticket : "?"}: the stop-loss alert cleared (a stop is on the terminal again, or the position closed).`
+          : MARKET_DATA_BACK_TEXT[String(a.kind)] ?? "XAUUSD SYSTEM · Market data is flowing again; rooms, news and parity resume.";
         try { await sendTelegram(env, state === "open" ? `XAUUSD SYSTEM · ${a.subject}` : back); }
         catch (e) { console.error("market_data_telegram_failed", e instanceof Error ? e.message : String(e)); }
       }
