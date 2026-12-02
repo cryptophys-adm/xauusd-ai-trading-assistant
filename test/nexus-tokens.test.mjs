@@ -35,7 +35,9 @@ const DIRECTION_FILES = [
   "components/PmLines.tsx",
   // C4: the Opening range page (a side's glyph and word, a breakout's direction, the plan's Stop red and targets green;
   // statuses in their tones; rates, outcomes and R neutral).
-  "pages/Orb.tsx"
+  "pages/Orb.tsx",
+  // Gating: Execution › Gating (pass the ok cyan, fail the fault red; ▲ and ▼ and a BUY, SELL or bias in their direction colours).
+  "pages/Gating.tsx"
 ];
 
 test("NT1 the owner-approved values: text and fill on the panel #0b0f18", () => {

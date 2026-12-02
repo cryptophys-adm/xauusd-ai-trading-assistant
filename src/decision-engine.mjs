@@ -62,6 +62,7 @@ import { modelAdvice } from "./model-dataset.mjs";
 import { shadowKnowledgeEnabled, shadowItems, planShadowCalls, runShadowCalls } from "./shadow-knowledge.mjs";
 import { arenaEnabled, isArenaBar, arenaEvery, runArenaCall } from "./model-arena.mjs";
 import { claudeShadowEnabled, runClaudeShadow } from "./claude-shadow.mjs";
+import { councilShadowEnabled, stashCouncilShadow, runPendingCouncilShadow } from "./council-shadow.mjs";
 import { sessionOf } from "./outcome-scoring.mjs";
 import { agentVetoRuleOf, resolveAgentVetoRule, A6_MIN_ONE_SIDED } from "./agent-veto.mjs";
 import { roomBreakoutWaiveOf, roomWaiverFor, resolveRoomBreakoutWaive, loadRoomCorridors } from "./room-waive.mjs";
@@ -813,7 +814,10 @@ export function agentPlanPasses(plan, g) {
 }
 
 /** Pure: the council's evidence (the witnesses, the quorum, both sides' guardrails and plans, the context). */
-export function councilEvidence({ barClose, cards, quorum, guards, context = {}, agentRecords = null, condition = null, sessionRange = null }) {
+export function councilEvidence({ barClose, cards, quorum, guards, context = {}, agentRecords = null, condition = null, sessionRange = null, thresholds = null }) {
+  // The quorum the guardrail applies (guardrailsFor: the mode's quorum_min, or the lean path), not the module's 0.5
+  // (orchestrator 2026-12-02: scalp 0.45 and swing 0.6 were shown to the council as 0.5).
+  const qt = thresholds && isNum(thresholds.quorum_min) && isNum(thresholds.lean) ? thresholds : modeThresholds(null);
   // Z2, only while ZONE_PRIORITY is on (a side carries its zone_ahead mode): each plan adds its zone words, the room to the
   // nearest decisive opposing zone ahead in 1H ranges and whether it is with the trend. Nothing goes to the cautions.
   const zoneOn = Boolean(guards?.long?.zone_ahead || guards?.short?.zone_ahead);
@@ -848,7 +852,7 @@ export function councilEvidence({ barClose, cards, quorum, guards, context = {},
     witnesses: cards.map((c) => ({ key: c.key, name: c.label, role: c.role, weight: c.weight, counts: c.counts === false ? false : c.available && !c.stale, lean: c.lean, own_decision: c.decision, state: c.state ?? undefined, confidence: c.confidence, summary: c.summary })),
     // Production 2026-11-09 13:15: the council read the weighted lean (0.42) as the quorum. The quorum
     // is the share of weight leaning one way; the lean is only its strength.
-    quorum: { bullish_share: quorum.long_share, bearish_share: quorum.short_share, neutral_share: quorum.neutral_share, share_needed_above: QUORUM_MIN, weighted_lean: quorum.score, lean_bias: quorum.bias },
+    quorum: { bullish_share: quorum.long_share, bearish_share: quorum.short_share, neutral_share: quorum.neutral_share, share_needed_above: qt.quorum_min, or_lean_at_least: qt.lean, weighted_lean: quorum.score, lean_bias: quorum.bias },
     long: side(guards.long), short: side(guards.short),
     // The Projection Agent's reading (chart patterns, the way each broke, its record on gold), given with
     // the strategies it helps to choose from.
@@ -878,7 +882,7 @@ export function councilMessages(evidence, { learned = null } = {}) {
     "You are the AI Decision Council of the XAUUSD system: the ONE decision for the trader, made at the close of each 15-minute bar.",
     "Witnesses each speak from their own data: the D1, 4H, 1H and 15m War Rooms (their agents' bias as a lean from -1 bearish to +1 bullish, and the room's own decision), News Daily, the Macro War Room and the strategy engine (the multi-timeframe confluence, the key-level plan and the entry trigger). The strategy agents are one more witness, weighted like a timeframe room: the consensus of the agents that see their own setup on the chart now (its summary names who speaks for the buy side and who for the sell side; it does not count while no agent sees a setup). You are the only one who reads across them.",
     "Decide the stance: BUY, SELL or WAIT. A BUY is possible only when long.allowed is true, a SELL only when short.allowed is true; otherwise the guardrails turn it into WAIT, so choose WAIT yourself and say which check is missing. WAIT is always allowed.",
-    `The quorum guardrail is already evaluated in long.checks and short.checks: it compares quorum.bullish_share or quorum.bearish_share (the share of the witnesses' weight leaning that way) with quorum.share_needed_above. quorum.weighted_lean is the strength of the lean from -1 to +1, not the quorum; never compare it with ${QUORUM_MIN}.`,
+    `The quorum guardrail is already evaluated in long.checks and short.checks: it compares quorum.bullish_share or quorum.bearish_share (the share of the witnesses' weight leaning that way) with quorum.share_needed_above, or passes a side whose quorum.weighted_lean reaches quorum.or_lean_at_least toward it while its share is above the other side's. quorum.weighted_lean is the strength of the lean from -1 to +1, not the quorum; never compare it with quorum.share_needed_above.`,
     "context.market.calendar is the Calendar Agent: each release still inside its horizon with its actual against the forecast, the surprise in standard deviations, the rule's effect on gold (gold_direction +1 up, -1 down) and, when enough past releases are measured, the learned horizon and how often gold followed the rule. A large surprise inside its horizon outweighs a weak technical lean; a release gold has not followed reliably weighs less. Before a release (owner 2026-11-12), pre_release says how often gold drifted the consensus way in the hours before past releases of the kind and the consensus lean's strength from it (contrarian: gold drifted against it significantly, so the lean is the other way); horizon_hours_before is the learned window. The CALENDAR witness weighs the calendar only inside a release's horizon (the consensus before, the surprise after) and is out of the quorum otherwise.",
     "context.market holds the right panel's cards: the market sentiment (the witnesses' weighted lean, the news and macro composite, the 24-hour headlines), the regime of the 15m and 1H charts (trending or mean-reverting, chaos, stretch), the macro drivers (gold, the dollar, oil and the USDT market cap over 24 hours, the gold-dollar link, cross-asset correlations) and the session (day, date, market open or closed, the active sessions and their liquidity, the next close or open). Weigh them: they confirm or weaken the witnesses and explain the cautions.",
     "Weigh the witnesses by their weight and by how well their reasoning holds up; the higher timeframes carry the trend, the 15m and 1H rooms carry the setup, the strategy engine carries location and trigger. Cautions (an event, conflicts, chaotic regime) lower your confidence.",
@@ -1901,7 +1905,7 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
     });
     if (advice) context.model = advice;
     // B15: the council reads lens B's LIQUIDITY card beside the witnesses (counts: false); every gate keeps assessment.cards.
-    const evidence = councilEvidence({ barClose: closeIso, cards: withLiquidity(assessment.cards, assessment.liquidity?.card ?? null), quorum: assessment.quorum, guards: assessment.guards, context, agentRecords, condition: contextOf({ mode: modeThresholds(env?.TRADING_MODE, env?.COUNCIL_KNOBS).mode, regime: data.regime }), sessionRange: assessment.session_range ?? null });
+    const evidence = councilEvidence({ barClose: closeIso, cards: withLiquidity(assessment.cards, assessment.liquidity?.card ?? null), quorum: assessment.quorum, guards: assessment.guards, context, agentRecords, condition: contextOf({ mode: modeThresholds(env?.TRADING_MODE, env?.COUNCIL_KNOBS).mode, regime: data.regime }), sessionRange: assessment.session_range ?? null, thresholds: modeThresholds(env?.TRADING_MODE, env?.COUNCIL_KNOBS) });
     const councilStarted = clock();
     const skipCouncil = councilSkipBlockedEnabled(env) && !assessment.guards.long.allowed && !assessment.guards.short.allowed;
     const council = skipCouncil
@@ -1987,6 +1991,18 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
         live: { model: council.model ?? null, status: !council.answer ? "failed" : council.retries || council.fallback_used ? "ok_after_retry" : "ok", stance: record.stance, latency_ms: councilMs }
       })]);
     }
+    // The shadow council (src/council-shadow.mjs, owner 2026-12-02): the council's messages go once to Claude Sonnet 5.5
+    // and/or Opus 5.5 after the decision is stored, each answer through the same guardrails (decide), beside the stance that
+    // was decided. Never executed. Off unless the owner's COUNCIL_SHADOW_MODELS names a model. Here it is only stashed
+    // (KV, no call): the 5-minute cron runs it (runCouncilShadowSweep), so a slow model never holds the queue.
+    if (!council?.skipped && councilShadowEnabled(env)) {
+      jobs.push(["council_shadow", () => stashCouncilShadow(env, {
+        candleKey: key, statementClose: closeIso, decidedAt: record.decided_at ?? null,
+        messages: council.messages ?? councilMessages(evidence),
+        decide: { guards: assessment.guards, strategy: data.strategy ?? null, quorum: assessment.quorum },
+        live: { model: council.model ?? null, stance: record.stance }
+      })]);
+    }
     if (jobs.length) {
       Object.defineProperty(out, "shadow_job", {
         enumerable: false,
@@ -2001,6 +2017,14 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
   } catch (e) {
     return { status: "failed", decision_key: key, error: clip(e?.message ?? e, 200) };
   }
+}
+
+/**
+ * The 5-minute cron's side of the shadow council (src/council-shadow.mjs): the bars the queue stashed, through this
+ * engine's own decide() and council check. Off: nothing read. Never throws.
+ */
+export function runCouncilShadowSweep(env, opts = {}) {
+  return runPendingCouncilShadow(env, { decideWith: (args) => decide(args), validate: (o) => validateCouncil(o), schema: COUNCIL_JSON_SCHEMA, ...opts });
 }
 
 /** XAUUSD trades from Sunday 18:00 to Friday 17:00 New York time (23:00/22:00 UTC in US standard time, 22:00/21:00 in daylight time). */

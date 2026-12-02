@@ -1,0 +1,497 @@
+// Execution › Gating (owner 2026-12-02: "visualisasi kartu panel gating di Nexus > Execution > Gating"; the owner-approved
+// mockup "Gating", phase 1). Pure: the page's node catalogue in the order the code applies its rules (the witnesses, the
+// decision guardrails in guardrailsFor's order, the council and the stance, the execution gates in eaSignal's order, the
+// result and Omega), each node's result read from GET /api/gating (src/gating-view.mjs: nothing is recomputed here), the
+// thresholds per mode, the switch or setting behind each node with where it changes, and the owner's controls: each one
+// an existing write path of the Omega Worker, never a new route. No React here.
+import { arr, num, obj, str } from "./intel";
+import { gmt7ClockOf, utcClockOf } from "./entryZone";
+import { FS_PATH, postSwitch, type PostResult } from "./featureSwitches";
+import type { Tone } from "./tokens";
+
+/**
+ * The council prompt states a fixed share_needed_above of 0.5 (src/decision-engine.mjs QUORUM_MIN, the council's
+ * evidence) while the quorum guardrail asked the mode's quorum_min: a known mismatch, fixed by PR 802 (merged: the evidence
+ * now states the mode's quorum_min and lean). Off: the quorum node's warning chip is gone.
+ */
+export const QUORUM_PROMPT_MISMATCH = false;
+
+// ---------------------------------------------------------------- stages and nodes
+
+export type StageId = "witnesses" | "guardrails" | "council" | "gates" | "result";
+export const STAGES: { id: StageId; n: string; title: string; hint: string }[] = [
+  { id: "witnesses", n: "1", title: "Witnesses", hint: "Each witness's live decision and lean (−1 to +1) with its weight in the quorum. Weights are auto-tuned; LIQUIDITY is lens B's card for the council only and never counts." },
+  { id: "guardrails", n: "2", title: "Decision guardrails", hint: "In guardrailsFor's order; every check runs on both sides and a side is allowed only when all of them pass." },
+  { id: "council", n: "3", title: "Council and stance", hint: "The AI council decides inside the guardrails; the confidence floor and the strategy agents can still hold a BUY or SELL back to WAIT." },
+  { id: "gates", n: "4", title: "Execution gates", hint: "In the order src/ea-signal.mjs applies them to the signal the EA reads. Kill, pause and the event blackout are flags the EA honours, shown on the Omega node." },
+  { id: "result", n: "5", title: "Result and Omega", hint: "What the decision says, what the EA receives, and Omega's own settings for an allowed signal." }
+];
+
+/** The guardrail nodes, in guardrailsFor's order (test: every check id the code can emit has a node here). */
+export const GUARD_IDS = ["market_open", "fresh", "quorum", "no_veto", "levels", "reward", "zone_ahead", "room", "room_liquidity"] as const;
+export const COUNCIL_IDS = ["allowed", "council", "confidence", "stance", "smc_confirm"] as const;
+/** The execution gates, in eaSignal's order (src/gating-view.mjs GATING_GATES). */
+export const GATE_IDS = ["entry_trigger", "grid_adapt", "range_mode", "cell_gate", "arm_gate"] as const;
+export const RESULT_IDS = ["final", "omega"] as const;
+/** The flags on the Omega node's side band (clickable for their own panel). */
+export const FLAG_IDS = ["flag_control", "flag_blackout"] as const;
+/** The witnesses before a decision is read, in witnessCards' order (src/decision-engine.mjs), then lens B's card. */
+export const WITNESS_KEYS = ["D1", "H4", "H1", "M15", "NEWS", "MACRO", "STRATEGY", "STRATEGY_AGENTS", "KEY_LEVELS", "REGIME", "TREND_TF", "MACRO_DRIVERS", "CALENDAR", "SESSION"] as const;
+const WITNESS_LABEL: Record<string, string> = { D1: "Daily room", H4: "4H room", H1: "1H room", M15: "15m room", NEWS: "News Daily", MACRO: "Macro room", STRATEGY: "Strategy", STRATEGY_AGENTS: "Strategy agents", KEY_LEVELS: "Key levels", REGIME: "Regime", TREND_TF: "Trend TF", MACRO_DRIVERS: "Macro drivers", CALENDAR: "Calendar", SESSION: "Session", LIQUIDITY: "Liquidity (lens B)" };
+
+/** Where a read-only knob changes (the rulings' three words, plus the two existing pages a row already has). */
+export type Where = "config" | "knob" | "auto" | "fs1_page" | "omega_page";
+export const WHERE_TEXT: Record<Where, string> = {
+  config: "config: changes via PR",
+  knob: "council knob (proposal → shadow)",
+  auto: "auto-tuned (phase 2)",
+  fs1_page: "FS1: changes on Feature switches",
+  omega_page: "Omega setting: changes on the Omega page"
+};
+export const WHERE_HINT: Record<Where, string> = {
+  config: "A constant in the code or a Worker variable in wrangler.jsonc: no owner control; it changes through a reviewed PR.",
+  knob: "A council knob (src/council-knobs.mjs): it changes only through a council proposal the owner accepts on Call for Councils and its shadow test; it goes live and rolls back by itself.",
+  auto: "Tuned by the system itself; read only here. An owner override is a phase 2 proposal.",
+  fs1_page: "An FS1 switch the owner changes on the Feature switches page; shown read only here.",
+  omega_page: "One of Omega's own settings, changed on the Omega page; shown read only here."
+};
+
+/** An owner control: each an existing route of the Omega Worker (CONTROL_ROUTES). */
+export type Control =
+  | { kind: "fs1"; key: string }
+  | { kind: "omega"; key: "be_commission_per_lot" | "be_slippage_points" }
+  | { kind: "control" }
+  | { kind: "trading_mode" }
+  | { kind: "strategy_arm" };
+export type ControlKind = Control["kind"];
+/** The one route and method of each control kind (test: each control posts only here). */
+export const CONTROL_ROUTES: Record<ControlKind, { method: "POST"; path: string; read?: string }> = {
+  fs1: { method: "POST", path: FS_PATH },
+  omega: { method: "POST", path: "/omega/api/settings" },
+  control: { method: "POST", path: "/omega/api/control" },
+  trading_mode: { method: "POST", path: "/omega/api/trading-mode" },
+  strategy_arm: { method: "POST", path: "/omega/api/strategy-arm", read: "/omega/api/strategy-arm" }
+};
+
+export type Setting = { k: string; v: string; where?: Where; control?: Control; era?: boolean; ev?: boolean };
+export type ModeRow = { mode: string; value: string; where: Where };
+export type NodeDef = {
+  id: string; stage: StageId; title: string; code: string;
+  /** The rule in one line (the node card). */
+  rule: string;
+  /** The rule in full (the side panel). */
+  full: string;
+  source: string;
+  /** The per-mode table of the side panel, when the threshold depends on the mode. */
+  modes?: (g: any) => ModeRow[];
+  /** The node card's one threshold line for a mode. */
+  threshold?: (g: any, mode: string) => string | null;
+  settings: (g: any) => Setting[];
+};
+
+const MODES = ["scalp", "intraday", "swing", "range"] as const;
+export const MODE_LIST: string[] = [...MODES];
+const tmode = (g: any, m: string) => obj(obj(obj(g?.thresholds)?.modes)?.[m]);
+const pctText = (x: unknown) => (num(x) ? `${Math.round(x * 100)}%` : "—");
+const rText = (x: unknown) => (num(x) ? `${Number(x.toFixed(2))}R` : "—");
+const fixed = (x: unknown, d = 2) => (num(x) ? x.toFixed(d) : "—");
+const sw = (g: any, key: string): any => arr(g?.switches).find((r: any) => r?.key === key) ?? null;
+const swValue = (g: any, key: string) => { const r = sw(g, key); return Array.isArray(r?.value) ? r.value.join(",") : str(r?.value) ?? "—"; };
+const cfg = (g: any, key: string) => { const v = obj(g?.config)?.[key]; return v == null ? "—" : String(v); };
+const om = (g: any, key: string) => { const v = obj(obj(g?.omega)?.values)?.[key]; return v == null ? "—" : String(v); };
+const knobWhere = (m: string, kind: "quorum" | "rrr") => (kind === "quorum" ? (m === "range" ? "config" : "knob") : (m === "intraday" || m === "swing" ? "knob" : "config")) as Where;
+const inForce = (g: any) => str(obj(g?.thresholds)?.mode_in_force) ?? str(obj(g?.decision)?.trading_mode) ?? "intraday";
+const ROUTES_TEXT = "an existing owner route of the Omega Worker";
+
+export const NODES: NodeDef[] = [
+  { id: "market_open", stage: "guardrails", title: "Market open", code: "market_open", rule: "No entry while the gold market is closed.",
+    full: "The session at the bar's close (the market inputs' session, else the session clock at the decision). A BUY or SELL needs the market open; the same check on both sides.",
+    source: "decision-engine.mjs · guardrailsFor", threshold: () => "same in every mode",
+    settings: () => [{ k: "session clock", v: "market-hours.mjs", where: "config" }] },
+  { id: "fresh", stage: "guardrails", title: "Rooms current", code: "fresh", rule: "The 15m and 1H rooms are available and not stale.",
+    full: "Both the 15m and the 1H witness cards must be available and not stale. A room is stale once its last bar is older than its own staleness rule.",
+    source: "decision-engine.mjs · guardrailsFor", threshold: () => "same in every mode",
+    settings: () => [{ k: "rooms read", v: "15m and 1H", where: "config" }] },
+  { id: "quorum", stage: "guardrails", title: "Quorum", code: "quorum", rule: "More than the mode's share of the witnesses' weight leans this way.",
+    full: "Passes when the side's share of the directional witness weight is above the mode's quorum_min, or when the weighted lean is at least the mode's lean in that direction and the side's share beats the other side's (decision-engine.mjs: scoreDir ≥ LEAN and share > opposing). Neutral witnesses (|lean| under 0.15) are left out of the shares. A witness's weight decays 0.9 per hour of its age.",
+    source: "decision-engine.mjs · guardrailsFor, quorumOf",
+    modes: (g) => MODES.map((m) => ({ mode: m, value: `> ${pctText(tmode(g, m)?.quorum_min)} · or lean ≥ ${fixed(tmode(g, m)?.lean)}`, where: knobWhere(m, "quorum") })),
+    threshold: (g, m) => `> ${pctText(tmode(g, m)?.quorum_min)} or lean ≥ ${fixed(tmode(g, m)?.lean)}`,
+    settings: (g) => [
+      { k: `decision.quorum_min.${inForce(g)}`, v: fixed(tmode(g, inForce(g))?.quorum_min), where: inForce(g) === "range" ? "config" : "knob" },
+      { k: "witness weights", v: str(obj(g?.decision)?.weights_id) ?? str(obj(g?.decision)?.weights_source) ?? "—", where: "auto" },
+      { k: "GLOBAL_DECISION_WEIGHTED", v: cfg(g, "GLOBAL_DECISION_WEIGHTED"), where: "config" }
+    ] },
+  { id: "no_veto", stage: "guardrails", title: "No veto", code: "no_veto", rule: "None of the strategy engine's vetoes for this side.",
+    full: "riskChecks on the 1H snapshot, news, macro and calendar. A veto blocks the side; a caution (a GMI and Prophet conflict, a closed GMI gate, a high-impact USD event) never blocks. The vetoes: Prophet's ruthless cut loss on the 1H chart blocks a long; the GMI verdict −3 blocks a long and +3 a short (1H); in swing mode a composite sentiment at −0.6 or further against the trade.",
+    source: "strategy-engine.mjs · riskChecks",
+    modes: () => MODES.map((m) => ({ mode: m, value: m === "swing" ? "Prophet, GMI, composite ≤ −0.6" : "Prophet, GMI", where: "config" as Where })),
+    threshold: (_g, m) => (m === "swing" ? "3 vetoes (swing adds the sentiment veto)" : "2 vetoes"),
+    settings: () => [{ k: "veto list", v: "3 rules", where: "config" }] },
+  { id: "levels", stage: "guardrails", title: "Key-level plan", code: "levels", rule: "A plan from the Key Level Agent's zones, never a model price.",
+    full: "The side's plan from the strategy's key zones (planForDirection), aimed by zone type when Z2b's rules are on. No plan (price, 1H range or zones missing) fails the side. With TP1_KEY_ZONE_MODE on, TP1 is the nearest key zone ahead that pays at least 1R. The detail names the zones in words; their prices stay off this page.",
+    source: "decision-engine.mjs · guardrailsFor · planForDirection", threshold: (_g, m) => (m === "scalp" ? "scalp aims at the nearest level" : "TP1 at least 1R"),
+    settings: (g) => [
+      { k: "TP1_KEY_ZONE_MODE", v: swValue(g, "TP1_KEY_ZONE_MODE"), control: { kind: "fs1", key: "TP1_KEY_ZONE_MODE" }, ev: sw(g, "TP1_KEY_ZONE_MODE")?.restarts_mode_evidence === true },
+      { k: "TP1_MIN_R", v: rText(obj(g?.thresholds)?.tp1_min_r), where: "config" }
+    ] },
+  { id: "reward", stage: "guardrails", title: "Reward", code: "reward", rule: "At least the mode's reward-to-risk to the best target.",
+    full: "Intraday, swing and range: the best of TP1 and TP2 must pay at least the mode's min_rrr. Scalp: the target is the nearest key level ahead, with no reward minimum; TP1-KZ still asks TP1 to pay at least 1R in every mode.",
+    source: "decision-engine.mjs · guardrailsFor · MODE_THRESHOLDS",
+    modes: (g) => MODES.map((m) => ({ mode: m, value: m === "scalp" ? "nearest key level, no minimum" : `≥ ${rText(tmode(g, m)?.min_rrr)}`, where: knobWhere(m, "rrr") })),
+    threshold: (g, m) => (m === "scalp" ? "nearest key level" : `≥ ${rText(tmode(g, m)?.min_rrr)}`),
+    settings: (g) => [
+      { k: `decision.min_rrr.${inForce(g)}`, v: inForce(g) === "scalp" ? "none" : fixed(tmode(g, inForce(g))?.min_rrr, 1), where: knobWhere(inForce(g), "rrr") },
+      { k: "TP1_MIN_R", v: rText(obj(g?.thresholds)?.tp1_min_r), where: "config" }
+    ] },
+  { id: "zone_ahead", stage: "guardrails", title: "Zone ahead", code: "zone_ahead", rule: "No trade into a decisive opposing zone inside the room it needs.",
+    full: "Z2: the plan's recorded opposing zone ahead. trend: fails when the room to a decisive opposing zone is short of max(1R, 0.75 ATR 1H) and the trend is not with the trade; all: fails on any short room, with-trend too (owner-set only). record and off are config only. The check is in the guardrails only while ZONE_PRIORITY is on and the zones are typed.",
+    source: "zone-types.mjs · zoneAheadCheck", threshold: (g) => { const n = obj(obj(g?.thresholds)?.zone_ahead_need); return `room ≥ max(${num(n?.r) ? n?.r : 1}R, ${num(n?.atr) ? n?.atr : 0.75} ATR 1H)`; },
+    settings: (g) => [
+      { k: "ZONE_AHEAD_MODE", v: swValue(g, "ZONE_AHEAD_MODE"), control: { kind: "fs1", key: "ZONE_AHEAD_MODE" }, ev: true },
+      { k: "ZONE_PRIORITY", v: swValue(g, "ZONE_PRIORITY"), control: { kind: "fs1", key: "ZONE_PRIORITY" }, ev: sw(g, "ZONE_PRIORITY")?.restarts_mode_evidence === true }
+    ] },
+  { id: "room", stage: "guardrails", title: "Room between zones", code: "room", rule: "Price is not squeezed between the nearest key zones.",
+    full: "The nearest candidate key zones below and above price must be at least the mode's room apart, in 1H average ranges (learned per mode within 0.5 to 1.5, src/room-tuning.mjs). RM1b waiver: when room is the side's only failing check, a 15m close beyond the facing edge of a corridor recorded in the last hour, with the trend, passes it. SQUEEZE_GUARD (config) removes the check.",
+    source: "decision-engine.mjs · guardrailsFor · squeezeOf",
+    threshold: (g) => { const a = obj(g?.decision)?.room_atr; return num(a) ? `≥ ${a} ATR (1H) apart` : "≥ the learned room (ATR 1H)"; },
+    settings: (g) => [
+      { k: "ROOM_BREAKOUT_WAIVE", v: swValue(g, "ROOM_BREAKOUT_WAIVE"), control: { kind: "fs1", key: "ROOM_BREAKOUT_WAIVE" } },
+      { k: "room ATR", v: num(obj(g?.decision)?.room_atr) ? `${obj(g?.decision)?.room_atr} (learned 0.5–1.5)` : "learned 0.5–1.5", where: "auto" },
+      { k: "SQUEEZE_GUARD", v: cfg(g, "SQUEEZE_GUARD"), where: "config" }
+    ] },
+  { id: "room_liquidity", stage: "guardrails", title: "Room with lens B", code: "room_liquidity", rule: "Lens B's liquidity candidates do not create a squeeze.",
+    full: "B18: only when the strategy carries lens B's management candidates. It fails only when lens B makes the squeeze (squeezed with the candidates, not without), so it never repeats room and the RM1b waiver never lifts it.",
+    source: "decision-engine.mjs · guardrailsFor (B18)", threshold: () => "present only with lens B candidates",
+    settings: () => [{ k: "rule", v: "the same room as above", where: "config" }] },
+
+  { id: "allowed", stage: "council", title: "All guardrails", code: "allowed", rule: "A side is allowed only when every check passes.",
+    full: "allowed = every check passes, per side. Every check runs on both sides; nothing short-circuits.",
+    source: "decision-engine.mjs · guardrailsFor", settings: () => [{ k: "rule", v: "every check passes", where: "config" }] },
+  { id: "council", stage: "council", title: "Council", code: "council", rule: "The AI council picks BUY, SELL or WAIT inside the guardrails.",
+    full: "One model call reads every witness and both sides' checks; its BUY or SELL stands only inside the guardrails. With COUNCIL_SKIP_BLOCKED on and both sides blocked, the call is skipped and the fallback (the strategy engine's decision) goes through the same guardrails. Lens B's LIQUIDITY card reaches the council only.",
+    source: "decision-engine.mjs · askCouncil, decide",
+    settings: (g) => [
+      { k: "COUNCIL_CONF_RETRY", v: swValue(g, "COUNCIL_CONF_RETRY"), control: { kind: "fs1", key: "COUNCIL_CONF_RETRY" } },
+      { k: "COUNCIL_SKIP_BLOCKED", v: cfg(g, "COUNCIL_SKIP_BLOCKED"), where: "config" }
+    ] },
+  { id: "confidence", stage: "council", title: "Confidence", code: "min_confidence", rule: "The council's confidence is at least the floor.",
+    full: "decide() checks the confidence only for a side that passed every guardrail. The floor is the council knob decision.min_confidence when it is live, else MIN_CONFIDENCE (0.40). The council's confidence is capped at 0.95.",
+    source: "decision-engine.mjs · minConfidenceOf, decide",
+    modes: (g) => MODES.map((m) => ({ mode: m, value: `≥ ${pctText(obj(obj(g?.thresholds)?.min_confidence)?.value)}`, where: "knob" as Where })),
+    threshold: (g) => `≥ ${pctText(obj(obj(g?.thresholds)?.min_confidence)?.value)} · cap 95%`,
+    settings: (g) => [{ k: "decision.min_confidence", v: fixed(obj(obj(g?.thresholds)?.min_confidence)?.value), where: "knob" }] },
+  { id: "stance", stage: "council", title: "Stance", code: "stance", rule: "BUY, SELL or WAIT; a held-back BUY or SELL becomes WAIT.",
+    full: "After the guardrails and the floor, decide() applies the strategy agents (the A6 lean veto, the A7 arm veto, SV1b two_sided) and the reward check of the chosen plan. Any of them sets overruled (by, wanted, failed) and the stance becomes WAIT.",
+    source: "decision-engine.mjs · decide · overruled",
+    settings: (g) => [
+      { k: "AGENT_VETO_RULE", v: swValue(g, "AGENT_VETO_RULE"), control: { kind: "fs1", key: "AGENT_VETO_RULE" } },
+      { k: "STRATEGY_EXECUTION", v: cfg(g, "STRATEGY_EXECUTION"), where: "config" }
+    ] },
+  { id: "smc_confirm", stage: "council", title: "5m confirmation", code: "SMC_CONFIRM_MODE", rule: "Rule D1: a decision waits for a 5m BOS or CHoCH in its direction.",
+    full: "Rule D1 (src/smc-confirm.mjs, FS1 since PR 794): record writes the confirmation status on each decision with no behaviour change; on holds the decision's side until the 5m chart prints a BOS or CHoCH in its direction within 3 closed 5m bars, else WAIT; off computes nothing. Registered off; the live path reads it from a later PR.",
+    source: "smc-confirm.mjs · smcConfirmMode",
+    settings: (g) => [{ k: "SMC_CONFIRM_MODE", v: swValue(g, "SMC_CONFIRM_MODE"), control: { kind: "fs1", key: "SMC_CONFIRM_MODE" } }] },
+
+  { id: "entry_trigger", stage: "gates", title: "Entry trigger", code: "trigger_required", rule: "A market entry waits for a 5m (or 15m) confirmation; a limit does not.",
+    full: "ENTER_MARKET needs the confirmation the decision recorded, a broker 5m one on the 3 bars after the close (once the broker lane is ready), or a verified 5m one since. Until then the signal has no side and awaiting_reason carries the trigger's sentence. A WAIT carries no awaiting_reason: the decision's own trigger sentence per side is shown as recorded.",
+    source: "ea-signal.mjs · entryTriggerFor",
+    settings: (g) => [{ k: "rule", v: "market waits, limit not", where: "config" }, { k: "entry_order", v: om(g, "entry_order"), where: "omega_page", era: true }] },
+  { id: "grid_adapt", stage: "gates", title: "Grid adaptation", code: "GRID_ADAPT_MODE", rule: "The grid's adapted entry and stop per strategy and regime.",
+    full: "With GRID_ADAPT_MODE live the signal's entry and stop follow the grid's choice for the strategy and the 1H regime (chosen once a UTC day). It adjusts the plan; it never holds a signal.",
+    source: "grid-adapt.mjs · applyGridChoice",
+    settings: (g) => [{ k: "GRID_ADAPT_MODE", v: swValue(g, "GRID_ADAPT_MODE"), where: "fs1_page" }] },
+  { id: "range_mode", stage: "gates", title: "Range mode", code: "range_breakout", rule: "In range mode only range strategies trade, only while the 1H regime ranges.",
+    full: "Only when the trading mode is range: awaiting_reason range_breakout (the 1H regime is not ranging) or range_mode_agent (not a range strategy).",
+    source: "htf-cells.mjs · applyRangeMode",
+    settings: (g) => [{ k: "trading mode", v: inForce(g), control: { kind: "trading_mode" } }, { k: "range strategies", v: arr(obj(obj(g?.thresholds)?.cell_gate)?.agents).join(", ") || "—", where: "config" }] },
+  { id: "cell_gate", stage: "gates", title: "Cell gate", code: "RANGE_CELL_GATE", rule: "A range strategy trades only with the H4/D1 trend, in a cell whose record passes.",
+    full: "For the range strategies: awaiting_reason htf_against, htf_unknown, cell_collecting (under the cell bar's setups) or cell_below_bar (under its mean R); sweep_reversal's probation adds probation_unconfirmed and probation_reverted. RANGE_CELL_GATE off stops the gate (emergency only); it is not an FS1 row.",
+    source: "htf-cells.mjs · applyCellGate",
+    settings: (g) => { const c = obj(obj(g?.thresholds)?.cell_gate); return [{ k: "RANGE_CELL_GATE", v: cfg(g, "RANGE_CELL_GATE"), where: "config" }, { k: "cell bar", v: num(c?.min_setups) && num(c?.min_mean_r) ? `${c?.min_setups} setups, +${fixed(c?.min_mean_r)}R` : "—", where: "config" }]; } },
+  { id: "arm_gate", stage: "gates", title: "Arm gate", code: "strategy_disarmed", rule: "With 1 to 3 strategies armed, only an armed strategy's entry goes out.",
+    full: "Read again at signal time while STRATEGY_ARM_MODE is live: awaiting_reason strategy_disarmed (the entry's strategy is not armed) or strategy_arm_unknown (the arm state could not be read; never AUTO by accident). None armed is AUTO: every strategy may trade.",
+    source: "ea-signal.mjs · applyArmGate",
+    settings: (g) => [{ k: "STRATEGY_ARM_MODE", v: cfg(g, "STRATEGY_ARM_MODE"), where: "config" }, { k: "armed", v: armedText(g), control: { kind: "strategy_arm" } }] },
+
+  { id: "final", stage: "result", title: "Final result", code: "decision · signal", rule: "What the decision says and what the EA receives.",
+    full: "The decision record (stance, bias, confidence, source, overruled, the strategy's choice) and the EA signal after every execution gate (a side, or NONE with awaiting_side and awaiting_reason). No prices: the entry, stop and targets stay off this page.",
+    source: "decision-engine.mjs · decide → ea-signal.mjs · eaSignal", settings: () => [] },
+  { id: "omega", stage: "result", title: "Omega and the EA", code: "omega_settings", rule: "Omega's own settings decide how an allowed signal is placed and managed.",
+    full: "Omega reads the EA signal and places, sizes and manages the trade under the owner's settings (D1 omega_settings). A change goes through POST /omega/api/settings (writeSettings): its validation, an audit row and, for an era switch, a new parity era.",
+    source: "omega-engine.mjs · settingsFrom · OMEGA_DEFAULTS",
+    settings: (g) => [
+      { k: "be_commission_per_lot", v: om(g, "be_commission_per_lot"), control: { kind: "omega", key: "be_commission_per_lot" }, era: true },
+      { k: "be_slippage_points", v: om(g, "be_slippage_points"), control: { kind: "omega", key: "be_slippage_points" }, era: true },
+      { k: "entry_order", v: om(g, "entry_order"), where: "omega_page", era: true },
+      { k: "profit_lock_gate", v: om(g, "profit_lock_gate"), where: "fs1_page", era: true },
+      { k: "limit_first", v: om(g, "limit_first"), where: "fs1_page", era: true }
+    ] },
+  { id: "flag_control", stage: "result", title: "Kill and pause", code: "kill · paused", rule: "Killed closes and stops the EA; paused allows no new entry.",
+    full: "kill is true when EA_SIGNALS_ENABLED is \"false\" (kill_source env) or Omega set the EA to killed (kill_source omega); paused when Omega paused it. Flags on every signal that the EA honours: the side is not removed.",
+    source: "ea-signal.mjs · eaSignal · readControl",
+    settings: (g) => [{ k: "Omega control", v: str(obj(g?.execution)?.control_mode) ?? "—", control: { kind: "control" } }, { k: "EA_SIGNALS_ENABLED", v: cfg(g, "EA_SIGNALS_ENABLED"), where: "config" }] },
+  { id: "flag_blackout", stage: "result", title: "Event blackout", code: "blackout", rule: "No entry from before to after a high-impact USD event.",
+    full: "The economic calendar's gated events; blackout is true while now is inside the window around an event. BLACKOUT_MINUTES sets both sides. A flag the EA honours; on the decision side the same event is only a caution. This page reads it from Omega's stored planner notes (it notes a blackout when it plans a side), never computes it.",
+    source: "omega-broker.mjs · the planner record (omega_events plan) · ea-signal.mjs blackoutWindow",
+    settings: (g) => [{ k: "BLACKOUT_BEFORE_MINUTES", v: cfg(g, "BLACKOUT_BEFORE_MINUTES"), where: "config" }, { k: "BLACKOUT_AFTER_MINUTES", v: cfg(g, "BLACKOUT_AFTER_MINUTES"), where: "config" }] }
+];
+export const NODE_BY_ID: Record<string, NodeDef> = Object.fromEntries(NODES.map((n) => [n.id, n]));
+
+function armedText(g: any): string {
+  const s = obj(obj(g?.execution)?.signal);
+  return s?.arm_mode === "armed" ? str(s.armed) ?? "armed" : s?.arm_mode === "auto" ? "auto (none armed)" : "—";
+}
+
+// ---------------------------------------------------------------- results
+
+export type State = "pass" | "fail" | "unread" | "skip" | "read";
+export const STATE_TONE: Record<State, Tone> = { pass: "ok", fail: "fault", unread: "off", skip: "off", read: "plain" };
+export const STATE_WORD: Record<State, string> = { pass: "pass", fail: "fail", unread: "not evaluated", skip: "does not apply", read: "read" };
+export type SideResult = { state: State; detail: string };
+export type Result = { long?: SideResult; short?: SideResult; one?: SideResult; label?: string };
+
+const side = (g: any, s: "long" | "short") => obj(obj(g?.guardrails)?.[s]);
+/** Why a guardrail check is not in a decision (the code adds it only then). */
+const ABSENT: Record<string, string> = {
+  zone_ahead: "not in this decision: ZONE_PRIORITY off, ZONE_AHEAD_MODE record or off, or the zones untyped",
+  room: "not in this decision: SQUEEZE_GUARD off",
+  room_liquidity: "not in this decision: no lens B candidates"
+};
+function guardResult(g: any, id: string): Result {
+  const one = (s: "long" | "short"): SideResult => {
+    const sd = side(g, s);
+    if (!sd) return { state: "unread", detail: "no decision read" };
+    const c = arr(sd.checks).find((x: any) => x?.id === id);
+    if (!c) return { state: "unread", detail: ABSENT[id] ?? "not in this decision" };
+    return { state: c.pass === true ? "pass" : "fail", detail: str(c.detail) ?? "" };
+  };
+  return { long: one("long"), short: one("short") };
+}
+const firstFail = (g: any, s: "long" | "short"): string | null => str(arr(side(g, s)?.checks).find((c: any) => c?.pass === false)?.id);
+
+/** Pure: one node's result in the latest decision (null-safe; nothing read is "unread"). */
+export function resultOf(g: any, id: string): Result {
+  const d = obj(g?.decision);
+  if ((GUARD_IDS as readonly string[]).includes(id)) return guardResult(g, id);
+  if (!d) return { one: { state: "unread", detail: "no decision read" } };
+  const o = obj(d.overruled);
+  const wanted = str(o?.wanted) ?? (d.stance === "BUY" || d.stance === "SELL" ? d.stance : null);
+  if (id === "allowed") {
+    const a = (s: "long" | "short"): SideResult => { const sd = side(g, s); const f = firstFail(g, s); return !sd ? { state: "unread", detail: "no decision read" } : sd.allowed === true ? { state: "pass", detail: "every check passes" } : { state: "fail", detail: `held back by ${f ?? "a check"}` }; };
+    return { long: a("long"), short: a("short") };
+  }
+  if (id === "council") {
+    if (d.source === "council") return { one: { state: "pass", detail: `asked${str(d.model) ? ` (${d.model})` : ""}: it answered ${wanted ?? d.stance ?? "—"}` }, label: "asked" };
+    return { one: { state: "skip", detail: `${str(d.council_note) ?? "no answer"}: the deterministic fallback decided${str(d.fallback_reason) ? ` (${d.fallback_reason})` : ""}` }, label: "skipped" };
+  }
+  if (id === "confidence") {
+    const floor = obj(obj(g?.thresholds)?.min_confidence)?.value;
+    if (!wanted) return { one: { state: "unread", detail: "not evaluated: no BUY or SELL was wanted" }, label: "not evaluated" };
+    const failed = arr(o?.failed).map((f: any) => str(f?.check));
+    if (failed.includes("confidence")) return { one: { state: "fail", detail: str(arr(o?.failed).find((f: any) => f?.check === "confidence")?.detail) ?? "below the floor" } };
+    if (o?.by === "guardrail" && failed.some((c) => c && (GUARD_IDS as readonly string[]).includes(c))) return { one: { state: "unread", detail: "not evaluated: the side failed a guardrail first" }, label: "not evaluated" };
+    return { one: { state: "pass", detail: `${pctText(d.confidence)} against the floor of ${pctText(floor)}` } };
+  }
+  if (id === "stance") {
+    const st = str(d.stance) ?? "—";
+    return { one: { state: "read", detail: o ? `the ${o.wanted ?? "trade"} was held back by ${o.by ?? "a rule"}: ${arr(o.failed).map((f: any) => `${f?.check}${str(f?.detail) ? ` (${f.detail})` : ""}`).join("; ")}` : `the stance is ${st}` }, label: st };
+  }
+  if (id === "smc_confirm") {
+    const v = swValue(g, "SMC_CONFIRM_MODE");
+    return { one: { state: v === "off" || v === "—" ? "skip" : "unread", detail: v === "off" ? "off: computes nothing" : v === "—" ? "the switch could not be read" : `${v}: the live path reads it from a later PR` }, label: v === "—" ? "—" : v };
+  }
+  if ((GATE_IDS as readonly string[]).includes(id)) {
+    const gate = arr(obj(g?.execution)?.gates).find((x: any) => x?.id === id);
+    if (!gate) return { one: { state: "unread", detail: "the EA signal could not be read" } };
+    const s: State = ["pass", "fail", "skip", "unread"].includes(gate.state) ? gate.state : "unread";
+    if (id === "entry_trigger" && d.stance === "WAIT") {
+      // A WAIT has no awaiting_reason: the trigger's own sentence per side, as the decision recorded it.
+      const t = (k: "long" | "short") => str(obj(side(g, k)?.entry_trigger)?.note);
+      return { one: { state: "unread", detail: `the stance is WAIT · ▲ ${t("long") ?? "—"} · ▼ ${t("short") ?? "—"}` }, label: "not evaluated" };
+    }
+    return { one: { state: s, detail: str(gate.words) ?? "" }, label: s === "unread" ? "not evaluated" : s === "skip" ? "does not apply" : undefined };
+  }
+  if (id === "final") return { one: { state: "read", detail: eaLine(g) }, label: eaSide(g) };
+  if (id === "omega") return { one: { state: "read", detail: `control ${str(obj(g?.execution)?.control_mode) ?? "active"} · ${eaSide(g) === "NONE" ? "nothing to place" : eaSide(g) === "—" ? "the signal not evaluated" : `${eaSide(g)} to place`}` } };
+  if (id === "flag_control") {
+    const x = obj(g?.execution);
+    if (!x) return { one: { state: "unread", detail: "the EA signal could not be read" } };
+    return x.kill === true ? { one: { state: "fail", detail: `killed (${str(x.kill_source) ?? "—"})` }, label: "killed" } : x.paused === true ? { one: { state: "fail", detail: "paused: no new entry" }, label: "paused" } : { one: { state: "pass", detail: `control ${str(x.control_mode) ?? "active"}` }, label: str(x.control_mode) ?? "active" };
+  }
+  if (id === "flag_blackout") {
+    const x = obj(g?.execution);
+    if (!x) return { one: { state: "unread", detail: "the EA signal could not be read" } };
+    const w = obj(x.blackout_window);
+    if (x.blackout !== true && x.blackout !== false) return { one: { state: "unread", detail: "not stored: Omega's planner notes a blackout only when it plans a side on the latest decision" }, label: "not evaluated" };
+    return x.blackout === true ? { one: { state: "fail", detail: str(x.blackout_reason) ?? "Omega's planner noted a blackout" }, label: "blackout" } : { one: { state: "pass", detail: `no high-impact USD event in the window (${num(w?.before_min) ? w?.before_min : "—"} min before, ${num(w?.after_min) ? w?.after_min : "—"} after)` }, label: "clear" };
+  }
+  return { one: { state: "unread", detail: "" } };
+}
+
+/** The node's overall state (its icon): any side failing is fail, all unread is unread, else pass; one-result nodes their own. */
+export function overallOf(r: Result): State {
+  if (r.one) return r.one.state;
+  const s = [r.long?.state, r.short?.state];
+  if (s.includes("fail")) return "fail";
+  if (s.every((x) => x === "unread" || x === "skip")) return "unread";
+  return "pass";
+}
+
+/** Why the stored signal state does not cover the latest decision (src/gating-view.mjs executionPart), or null. */
+export const unreadReason = (g: any): string | null => str(obj(g?.execution)?.unread_reason);
+/** What the EA receives: BUY, SELL or NONE ("—" without a stored signal for this decision). */
+export function eaSide(g: any): string {
+  const s = obj(obj(g?.execution)?.signal);
+  return s && !unreadReason(g) ? (s.side === "BUY" || s.side === "SELL" ? s.side : "NONE") : "—";
+}
+/** The EA's line: the side, or NONE with what it awaits (a WAIT has no awaiting_reason); unread with the reason. */
+export function eaLine(g: any): string {
+  const s = obj(obj(g?.execution)?.signal);
+  if (!s) return "the EA signal state could not be read";
+  const why = unreadReason(g);
+  if (why && obj(g?.decision)?.stance !== "WAIT") return `not evaluated: ${why}`;
+  if (s.side === "BUY" || s.side === "SELL") return `side ${s.side}${str(s.trade_agent) ? ` · ${s.trade_agent}` : ""}`;
+  const r = str(s.awaiting_reason);
+  return r ? `side NONE · awaiting ${str(s.awaiting_side) ?? "—"}: ${r}` : `side NONE · ${obj(g?.decision)?.stance === "WAIT" ? "a WAIT has no awaiting_reason" : "nothing awaited"}`;
+}
+
+/** The decision's choice of strategy in words (no price). */
+export function strategyLine(g: any): string {
+  const d = obj(g?.decision);
+  const t = obj(d?.trade), s = obj(d?.selection), st = obj(d?.strategy);
+  if (t?.agent) return `${t.agent} · ${t.action === "ENTER_MARKET" ? "at market" : t.action === "ENTER_LIMIT" ? "limit" : String(t.action ?? "—").toLowerCase()}${num(t.rrr) ? ` · ${rText(t.rrr)}` : ""}`;
+  if (s?.agent) return `${s.agent} (${s.mode ?? "—"})${str(s.reason) ? ` · ${s.reason}` : ""}`;
+  if (st) return `strategy engine ${String(st.decision ?? "—")} · ${String(st.state ?? "—").toLowerCase().replace(/_/g, " ")} (not traded)`;
+  return "—";
+}
+
+// ---------------------------------------------------------------- edges
+
+export type EdgeState = "pass" | "fail" | "unread";
+/** The colour of an edge out of a state: pass and read ok, fail red, the rest grey and dashed. */
+export const edgeOf = (s: State | undefined): EdgeState => (s === "pass" || s === "read" ? "pass" : s === "fail" ? "fail" : "unread");
+
+// ---------------------------------------------------------------- witnesses
+
+export type Witness = { key: string; label: string; weight: number | null; lean: number | null; side: string | null; decision: string | null; confidence: number | null; counts: boolean; available: boolean; stale: boolean; liquidity: boolean; at: string | null; state: string | null; leanReason: string | null };
+/** Pure: the witness cards in the decision's order, then LIQUIDITY; before a read, the keys with nothing known. */
+export function witnessesOf(g: any): Witness[] {
+  const w = obj(g?.witnesses);
+  const cards = arr(w?.cards).filter((c: any) => obj(c) && str(c.key));
+  const list: Witness[] = (cards.length ? cards : WITNESS_KEYS.map((key) => ({ key }))).map((c: any) => ({
+    key: String(c.key), label: str(c.label) && c.label !== c.key ? c.label : WITNESS_LABEL[c.key] ?? String(c.key),
+    weight: num(c.weight) ? c.weight : null, lean: num(c.lean) ? c.lean : null, side: str(c.side), decision: str(c.decision), confidence: num(c.confidence) ? c.confidence : null,
+    counts: c.counts !== false && c.key !== "SESSION", available: c.available === true, stale: c.stale === true, liquidity: false, at: str(c.at), state: str(c.state), leanReason: null
+  }));
+  const l = obj(w?.liquidity);
+  list.push({ key: "LIQUIDITY", label: WITNESS_LABEL.LIQUIDITY, weight: num(l?.weight) ? l?.weight : null, lean: num(l?.lean) ? l?.lean : null, side: str(l?.side), decision: null, confidence: null, counts: false, available: Boolean(l), stale: false, liquidity: true, at: null, state: null, leanReason: str(l?.lean_reason) });
+  return list;
+}
+/** Whether a witness's weight reaches the quorum's shares: counted, available, fresh and directional (|lean| ≥ the band). */
+export function directional(w: Witness, band = 0.15): boolean {
+  return w.counts && w.available && !w.stale && w.lean != null && Math.abs(w.lean) >= band;
+}
+/** The lean's direction tone and glyph (|lean| under the band is neutral). */
+export function leanTone(lean: number | null, band = 0.15): { tone: Tone; glyph: string } {
+  if (lean == null) return { tone: "off", glyph: "" };
+  return lean >= band ? { tone: "bull", glyph: "▲" } : lean <= -band ? { tone: "bear", glyph: "▼" } : { tone: "neutral", glyph: "·" };
+}
+export const signedText = (x: number | null) => (x == null ? "—" : `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(x).toFixed(2)}`);
+export const weightText = (x: number | null) => (x == null ? "—" : x.toFixed(3).replace(/^0/, ""));
+export const witnessNodeId = (key: string) => `w_${key}`;
+
+// ---------------------------------------------------------------- the heading
+
+export type Fresh = { tone: Tone; text: string; title: string };
+/** The decision's freshness as the server rated it (src/gating-view.mjs freshnessOf); the page never recomputes it. */
+export function freshOf(g: any): Fresh | null {
+  const f = obj(obj(g?.decision)?.freshness);
+  if (!f) return null;
+  const age = num(f.age_seconds) ? f.age_seconds : null;
+  const ageText = age == null ? "" : age < 3600 ? ` · ${Math.round(age / 60)}m` : ` · ${Math.round(age / 3600)}h`;
+  const title = str(f.rule) ?? "";
+  switch (f.status) {
+    case "ok": return { tone: "ok", text: `fresh${ageText}`, title };
+    case "late": return { tone: "late", text: `late${ageText}`, title };
+    case "off": return { tone: "off", text: "market closed", title };
+    default: return { tone: "fault", text: `fault${ageText}`, title };
+  }
+}
+/** "08:45 UTC · 15:45 GMT+7" of an ISO time, "—" without one. */
+export function clockPair(iso: unknown): string {
+  const ms = Date.parse(String(iso ?? ""));
+  return Number.isFinite(ms) && ms > 0 ? `${utcClockOf(ms)} UTC · ${gmt7ClockOf(ms)} GMT+7` : "—";
+}
+export { pctText as pct, rText };
+
+// ---------------------------------------------------------------- controls (owner only; each an existing route)
+
+export type OwnerResult = { ok: true; data: any } | { ok: false; error: string };
+/**
+ * One owner POST to an existing route of the Omega Worker, with the Omega page's omegaJson rule (same origin, JSON; a
+ * non-2xx answer or ok false is a failure, its `error` the code, else "HTTP <status>"). Never throws.
+ */
+export async function ownerPost(path: string, body: unknown, fetchImpl: typeof fetch = fetch): Promise<OwnerResult> {
+  let res: Response;
+  try {
+    res = await fetchImpl(path, { method: "POST", credentials: "same-origin", headers: { accept: "application/json", "content-type": "application/json" }, body: JSON.stringify(body) });
+  } catch {
+    return { ok: false, error: "network" };
+  }
+  const data: any = await res.json().catch(() => ({}));
+  if (!res.ok || data?.ok === false) return { ok: false, error: typeof data?.error === "string" && data.error ? data.error.slice(0, 120) : `HTTP ${res.status}` };
+  return { ok: true, data };
+}
+
+/** A change the owner confirmed, per control kind. */
+export type Change =
+  | { kind: "fs1"; key: string; value: string }
+  | { kind: "omega"; key: "be_commission_per_lot" | "be_slippage_points"; value: number }
+  | { kind: "control"; mode: "active" | "paused" | "killed"; reason: string; confirm?: string }
+  | { kind: "trading_mode"; mode?: string; action?: "auto" }
+  | { kind: "strategy_arm"; strategy_id: string; action: "arm" | "disarm"; expected_version: number | null; request_id: string };
+
+/** Pure: the route and body of one change (CONTROL_ROUTES; FS1's body is lib/featureSwitches.ts postBody's). */
+export function requestOf(c: Change): { method: "POST"; path: string; body: Record<string, unknown> } {
+  const r = CONTROL_ROUTES[c.kind];
+  switch (c.kind) {
+    case "fs1": return { ...r, body: { key: c.key, value: c.value } };
+    case "omega": return { ...r, body: { [c.key]: c.value } };
+    case "control": return { ...r, body: { mode: c.mode, reason: c.reason, ...(c.confirm ? { confirm: c.confirm } : {}) } };
+    case "trading_mode": return { ...r, body: c.action ? { action: c.action } : { mode: c.mode } };
+    case "strategy_arm": return { ...r, body: { strategy_id: c.strategy_id, action: c.action, request_id: c.request_id, expected_version: c.expected_version } };
+  }
+}
+
+/** Sends one change: FS1 through its own helper (postSwitch), every other through ownerPost. Never throws. */
+export async function sendChange(c: Change, fetchImpl: typeof fetch = fetch): Promise<OwnerResult> {
+  if (c.kind === "fs1") {
+    const r: PostResult = await postSwitch({ key: c.key, value: c.value }, fetchImpl);
+    return r.ok ? { ok: true, data: r } : { ok: false, error: r.error };
+  }
+  const q = requestOf(c);
+  return ownerPost(q.path, q.body, fetchImpl);
+}
+
+/** The Omega settings' bounds and value for a control (from /api/gating's omega part; settingsFrom's bounds). */
+export function omegaSetting(g: any, key: string): { value: number | null; min: number; max: number; def: number | null } {
+  const o = obj(g?.omega);
+  const b = arr(obj(o?.bounds)?.[key]);
+  const v = obj(o?.values)?.[key], d = obj(o?.defaults)?.[key];
+  return { value: num(v) ? v : null, min: num(b[0]) ? b[0] : 0, max: num(b[1]) ? b[1] : 0, def: num(d) ? d : null };
+}
+/** Pure: an Omega number the owner typed, refused outside the bounds (the server checks again). */
+export function omegaValueError(key: string, v: number, min: number, max: number): string | null {
+  return Number.isFinite(v) && v >= min && v <= max ? null : `${key} must be a number from ${min} to ${max}`;
+}
+export const ERA_WARNING = "Changing this starts a new parity era.";
+export const EV_WARNING = "Not an era switch. ev: a change restarts the mode evidence (rule_version moves, so the mode selector counts setups again).";
+export const OWNER_ONLY = "Owner only: viewer.can_control is false, so the control is not shown.";
+export const CONTROL_HINT: Record<ControlKind, string> = {
+  fs1: `writes POST ${FS_PATH} (setFeatureSwitch): one Telegram line and an audit row; takes effect within ~30 s`,
+  omega: "writes POST /omega/api/settings (writeSettings): validation, an audit row and, for an era switch, a new era",
+  control: `writes POST /omega/api/control: ${ROUTES_TEXT}, audited; applied at the next EA poll`,
+  trading_mode: `writes POST /omega/api/trading-mode: ${ROUTES_TEXT}; the next decision uses it`,
+  strategy_arm: `writes POST /omega/api/strategy-arm: ${ROUTES_TEXT}; read again at signal time`
+};

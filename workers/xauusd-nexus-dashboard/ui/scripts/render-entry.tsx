@@ -7,7 +7,8 @@
 // Opening range page's OrbView over orb*.json; MR1: System status's Model router card over test/fixtures/nexus-mr1/*.json,
 // the seed's answers from CL1 PR2's real readModelRouter: test/support/nexus-mr1-seed.mjs; TV6a: System status's lane
 // tiles, pull adapter, quota and news sources, the Calendar and the Priority Queue over test/fixtures/nexus-tv6a/*.json,
-// the answers of test/support/nexus-tv6a-seed.mjs over the real code after TV-exit #3..#6).
+// the answers of test/support/nexus-tv6a-seed.mjs over the real code after TV-exit #3..#6; Gating: Execution › Gating's
+// GatingView over test/fixtures/nexus-gating/*.json, the seed's real GET /api/gating answers: test/support/nexus-gating-seed.mjs).
 import { createElement, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import lens from "../../../../test/fixtures/nexus-intel/lens.json";
@@ -47,6 +48,14 @@ import { ConfirmDialog } from "../src/components/ConfirmDialog";
 import { POST_ERRORS, confirmText, rowOf, type Change } from "../src/lib/featureSwitches";
 import { PollError } from "../src/components/ui";
 import type { Poll } from "../src/lib/usePoll";
+import gatingMixed from "../../../../test/fixtures/nexus-gating/gating.json";
+import gatingPass from "../../../../test/fixtures/nexus-gating/gating-pass.json";
+import gatingTrigger from "../../../../test/fixtures/nexus-gating/gating-trigger.json";
+import gatingNoPlan from "../../../../test/fixtures/nexus-gating/gating-noplan.json";
+import gatingEmpty from "../../../../test/fixtures/nexus-gating/gating-empty.json";
+import gatingOff from "../../../../test/fixtures/nexus-gating/gating-off.json";
+import gatingError from "../../../../test/fixtures/nexus-gating/gating-error.json";
+import { GatingLoading, GatingView } from "../src/pages/Gating";
 import h3fOff from "../../../../test/fixtures/nexus-h3f/feature-switches-off.json";
 import h3fOn from "../../../../test/fixtures/nexus-h3f/feature-switches-on.json";
 import h3fViewer from "../../../../test/fixtures/nexus-h3f/feature-switches-viewer.json";
@@ -1017,6 +1026,55 @@ const SMC_VIEWS: Entry[] = [
   { name: "StructureUnread500", View: ({ d }) => <StructureUnread poll={orbUnread(`/api/smc-structure 500 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: { status: "error", error: "smc_structure_unavailable" }, shows: ["/api/smc-structure 500 smc_structure_unavailable"] }
 ];
 
+
+/**
+ * Execution › Gating (owner 2026-12-02, the owner-approved mockup "Gating"): GatingView over GET /api/gating, the fixtures
+ * of test/support/nexus-gating-seed.mjs (the real Decision Engine's records through the real readGatingView): mixed (the
+ * BUY held back by room; short fails quorum), pass (BUY at a limit, every gate passes or does not apply), trigger (a market
+ * BUY waiting for its 5m trigger), noplan (no stored signal state for the decision: unread with the reason), empty (no decision yet), off (404) and the unread state. The panel states (viewer,
+ * owner with a confirm open, a code constant, an Omega era switch, saved and failed) render the mixed body over a small
+ * fixture, so the full bodies' variants stay at four views.
+ */
+const GM = gatingMixed as any;
+const gatingPoll = (code: string): Poll => ({ data: null, error: code, loading: false, refresh: () => {}, lastOk: 1, lastFail: 2, failures: 1, stale: false, intervalMs: 60_000 });
+const gatingPanel = (initial: any, canControl = true, body: any = GM) => ({ d }: { d: any }) => <GatingView d={body} canControl={canControl} initial={{ ...initial, sel: typeof d?.sel === "string" ? d.sel : initial.sel }} />;
+const GATING_PRICES = ["3990", "3997", "4004", "4010", "4000.00", "7.00 apart"];
+const GATING_VIEWS: Entry[] = [
+  { name: "GatingMixed", View: ({ d }) => <GatingView d={d} canControl />, fixture: gatingMixed,
+    shows: ["Execution › Gating", "Gating", "fresh · 7m", "owner", "08:45 UTC · 15:45 GMT+7", "Thresholds for", "in force", "Pipeline", "WAIT", "BUY held back: room",
+      "Market open", "Rooms current", "Quorum", "No veto", "Key-level plan", "Reward", "Zone ahead", "Room between zones", "Room with lens B", "All guardrails", "Council", "Confidence", "Stance",
+      "5m confirmation", "Entry trigger", "Grid adaptation", "Range mode", "Cell gate", "Arm gate", "Final result", "Omega and the EA", "Kill and pause", "Event blackout",
+      "Liquidity (lens B)", "council only", "not counted", "side NONE", "— (a WAIT has none)", "FS1 · owner", "Omega settings · owner", "council knob", "auto-tuned", "config"],
+    hides: [...GATING_PRICES, "provisional", "known mismatch"], missing: [gatingOff] },
+  { name: "GatingPass", View: ({ d }) => <GatingView d={d} canControl />, fixture: gatingPass, shows: ["▲ BUY", "allowed", "side BUY", "a limit entry needs no trigger", "not range mode", "passed (the arm set is not stored with the decision)", "zone_pullback · limit", "BUY signal"], hides: GATING_PRICES },
+  { name: "GatingNoPlan", View: ({ d }) => <GatingView d={d} canControl />, fixture: gatingNoPlan, shows: ["no stored signal state for this decision", "side —", "Event blackout", "not evaluated"], hides: [...GATING_PRICES, "side BUY"] },
+  { name: "GatingTrigger", View: ({ d }) => <GatingView d={d} />, fixture: gatingTrigger, shows: ["waiting for a verified 5m (or 15m) Prophet buy confirmation", "not reached: entry_trigger held the signal", "viewer · read only", "side NONE"], hides: GATING_PRICES },
+  { name: "GatingEmpty", View: ({ d }) => <GatingView d={d} canControl />, fixture: gatingEmpty, shows: ["no decision yet", "no decision read", "Pipeline"] },
+  { name: "GatingOff", View: ({ d }) => <GatingView d={d} />, fixture: gatingOff, shows: ["intel_views_off", "The Intelligence views are off on the AI Worker"] },
+  { name: "GatingUnread", View: ({ d }) => <GatingView d={null} unread poll={gatingPoll(`/api/gating 502 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: { error: "proxy_failed" }, shows: ["/api/gating 502 proxy_failed", "retry 60s", "last ok", "Retry now", "error"], hides: ["fresh ·"] },
+  { name: "GatingUnread500", View: ({ d }) => <GatingView d={null} unread poll={gatingPoll(`/api/gating 500 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: gatingError, shows: ["/api/gating 500 gating_unavailable"] },
+  { name: "GatingLoading", View: () => <GatingLoading />, fixture: {}, shows: ["Gating", "animate-pulse"] },
+  { name: "GatingPanelConstant", View: gatingPanel({ sel: "reward" }), fixture: { sel: "reward" }, shows: ["Thresholds per mode", "nearest key level, no minimum", "≥ 1.5R", "≥ 2R", "council knob (proposal → shadow)", "config: changes via PR", "decision-engine.mjs · guardrailsFor · MODE_THRESHOLDS", "Latest decision"] },
+  { name: "GatingPanelQuorum", View: gatingPanel({ sel: "quorum" }), fixture: { sel: "quorum" }, shows: ["share_needed_above", "or lean ≥", "&gt; 45% · or lean ≥ 0.10", "&gt; 60% · or lean ≥ 0.20"] },
+  { name: "GatingPanelOwnerConfirm", View: gatingPanel({ sel: "zone_ahead", pending: { kind: "fs1", key: "ZONE_AHEAD_MODE", value: "all" } }), fixture: { sel: "zone_ahead" },
+    shows: ["Set zone-ahead check to all?", "ZONE_AHEAD_MODE: trend → all", "Confirm change", "Not an era switch.", "restarts the mode evidence", "Restarts mode evidence.", "all also blocks a with-trend", "role=\"radio\"", "writes POST /omega/api/feature-switches"], hides: ["Type the key to confirm"] },
+  { name: "GatingPanelViewer", View: gatingPanel({ sel: "zone_ahead" }, false), fixture: { sel: "zone_ahead" }, shows: ["viewer · read only", "Owner only", "ZONE_AHEAD_MODE", "ZONE_PRIORITY", "Not an era switch."], hides: ["Confirm change", "role=\"radio\"", "Save<"] },
+  { name: "GatingPanelOmega", View: gatingPanel({ sel: "omega", pending: { kind: "omega", key: "be_commission_per_lot", value: 6 } }), fixture: { sel: "omega" },
+    shows: ["Set be_commission_per_lot from 7 to 6?", "Changing this starts a new parity era.", "ERA_SWITCHES", "0–50", "0–200", "writes POST /omega/api/settings", "Omega setting: changes on the Omega page", "FS1: changes on Feature switches"] },
+  { name: "GatingPanelOmegaSaved", View: gatingPanel({ sel: "omega", status: { phase: "saved", at: Date.parse("2026-12-02T08:53:00Z") }, statusFor: { kind: "omega", key: "be_commission_per_lot", value: 6 } }), fixture: { sel: "omega" }, shows: ["saved 08:53 UTC · 15:53 GMT+7"] },
+  { name: "GatingPanelOmegaFailed", View: gatingPanel({ sel: "omega", status: { phase: "failed", error: "be_slippage_points must be a number from 0 to 200" }, statusFor: { kind: "omega", key: "be_slippage_points", value: 250 } }), fixture: { sel: "omega" }, shows: ["failed", "be_slippage_points must be a number from 0 to 200", "Retry"] },
+  { name: "GatingPanelFs1Failed", View: gatingPanel({ sel: "room", status: { phase: "failed", error: "owner_only" }, statusFor: { kind: "fs1", key: "ROOM_BREAKOUT_WAIVE", value: "off" } }), fixture: { sel: "room" }, shows: ["owner_only: viewer.can_control is false. Nothing changed.", "auto-tuned (phase 2)"] },
+  { name: "GatingPanelPriorityConfirm", View: gatingPanel({ sel: "zone_ahead", pending: { kind: "fs1", key: "ZONE_PRIORITY", value: "off" } }), fixture: { sel: "zone_ahead" }, shows: ["Turn zone priority off?", "ZONE_PRIORITY: on → off", "Type the key to confirm"] },
+  { name: "GatingPanelKill", View: gatingPanel({ sel: "flag_control", pending: { kind: "control", mode: "killed", reason: "test" } }), fixture: { sel: "flag_control" }, shows: ["Set the Omega control to killed?", "Type the key to confirm", "writes POST /omega/api/control"] },
+  { name: "GatingPanelMode", View: gatingPanel({ sel: "range_mode", pending: { kind: "trading_mode", mode: "range" } }), fixture: { sel: "range_mode" }, shows: ["Pin the trading mode to range?", "writes POST /omega/api/trading-mode"] },
+  { name: "GatingPanelArm", View: gatingPanel({ sel: "arm_gate" }), fixture: { sel: "arm_gate" }, shows: ["Reading the arm state", "writes POST /omega/api/strategy-arm"] },
+  { name: "GatingPanelSmc", View: gatingPanel({ sel: "smc_confirm" }), fixture: { sel: "smc_confirm" }, shows: ["SMC_CONFIRM_MODE", "off: computes nothing", "Rule D1"] },
+  { name: "GatingPanelTrigger", View: gatingPanel({ sel: "entry_trigger" }), fixture: { sel: "entry_trigger" }, shows: ["the stance is WAIT", "waiting for a verified 5m (or 15m) Prophet buy confirmation", "waiting for a verified 5m (or 15m) Prophet sell confirmation"] },
+  { name: "GatingPanelWitness", View: gatingPanel({ sel: "w_LIQUIDITY" }), fixture: { sel: "w_LIQUIDITY" }, shows: ["no · council only, not counted", "auto-tuned (phase 2)"] },
+  { name: "GatingPanelRoomUnread", View: ({ d }) => <GatingView d={null} unread poll={gatingPoll("/api/gating 502")} initial={{ sel: typeof d?.sel === "string" ? d.sel : "room" }} />, fixture: { sel: "room" }, shows: ["The switch could not be read.", "/api/gating 502"], hides: ["Confirm change", "role=\"radio\""] },
+  { name: "GatingGraph", View: ({ d }) => <GatingView d={GM} canControl initial={{ view: "graph", mode: typeof d?.mode === "string" ? d.mode : "swing" }} />, fixture: { mode: "swing" }, shows: ["&gt; 60% or lean ≥ 0.20", "swing"] }
+];
+
 export const VIEWS: Entry[] = [
   {
     name: "ZonesHeld", View: ({ d }) => <ZonesView d={d} switches={zonesSwitches} />, fixture: zonesHeld,
@@ -1264,7 +1322,8 @@ export const VIEWS: Entry[] = [
   ...VAL1B_VIEWS,
   ...AMD_INPUTS_VIEWS,
   ...SMC_VIEWS,
-  ...AMD_TF_VIEWS
+  ...AMD_TF_VIEWS,
+  ...GATING_VIEWS
 ];
 
 /**

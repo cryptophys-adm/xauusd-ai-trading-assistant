@@ -29,7 +29,9 @@ const REVIEW_FILES = [
   // C5: the Position Manager lines on the Omega page and their pure model.
   "components/PmLines.tsx", "lib/pmLines.ts",
   // C4: the Opening range page and the charts' boxes.
-  "pages/Orb.tsx", "lib/boxes-primitive.ts"
+  "pages/Orb.tsx", "lib/boxes-primitive.ts",
+  // Gating: Execution › Gating and its pure model.
+  "pages/Gating.tsx", "lib/gating.ts"
 ];
 
 test("NR1 the model's edge: a favoured short is red, a favoured long green (both rows by their own side)", () => {

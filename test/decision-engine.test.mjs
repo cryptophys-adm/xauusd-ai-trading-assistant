@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import {
-  witnessCards, quorumOf, guardrailsFor, tradeFor, validateCouncil, decide, assess, buildDecisionRecord, councilEvidence, councilMessages,
+  witnessCards, quorumOf, guardrailsFor, modeThresholds, tradeFor, validateCouncil, decide, assess, buildDecisionRecord, councilEvidence, councilMessages,
   runDecisionEngine, runPendingDecision, readLatestDecision, readDecisions, decisionKeyFor, keyCloseMs, notifyDecision, decisionMessage,
   resetDecisionSchemaCacheForTests, decisionEngineEnabled, WITNESS_WEIGHTS, DECISION_LATEST_KEY, askCouncil, COUNCIL_MAX_TOKENS, heartbeatMinutes, MT5_FALLBACK_CAUTION, MT5_EXECUTOR_CAUTION
 } from "../src/decision-engine.mjs";
@@ -121,6 +121,34 @@ test("the council answer: validated in plain words; guardrails overrule it; the 
   assert.equal(decide({ answer: null, guards, strategy: STRATEGY, quorum }).stance, "WAIT", "fallback: the strategy said WAIT");
   const fb = decide({ answer: null, guards, strategy: { ...STRATEGY, decision: "BUY" }, quorum });
   assert.deepEqual([fb.stance, fb.source], ["BUY", "fallback"], "fallback: the strategy's BUY passes every guardrail");
+});
+
+test("QE-1 the council's evidence states the quorum the guardrail applies: the mode's quorum_min and its lean path, per mode and with a knob", () => {
+  const loaded = loadedOf();
+  for (const mode of ["scalp", "intraday", "swing", "range"]) {
+    const env = { TRADING_MODE: mode };
+    const t = modeThresholds(mode);
+    const a = assess(loaded, { now: NOW, env });
+    const ev = councilEvidence({ barClose: CLOSE, cards: a.cards, quorum: a.quorum, guards: a.guards, context: {}, thresholds: t });
+    assert.equal(ev.quorum.share_needed_above, t.quorum_min, mode);
+    assert.equal(ev.quorum.or_lean_at_least, t.lean, mode);
+    // The guardrail compares the same number: its quorum check passes exactly above it (or on the lean path).
+    for (const [dir, share, opp] of [[1, 0.47, 0.9], [1, 0.52, 0.9], [1, 0.62, 0.9]]) {
+      const q = { ...a.quorum, long_share: share, short_share: Math.min(opp, 1 - share), score: 0 };
+      const g = guardrailsFor(dir, { cards: a.cards, quorum: q, strategy: loaded.strategy, inputs: loaded, now: NOW, env });
+      assert.equal(g.checks.find((c) => c.id === "quorum").pass, share > ev.quorum.share_needed_above, `${mode} ${share}`);
+    }
+  }
+  // A knob on the mode's quorum reaches the evidence the same way.
+  const knobbed = modeThresholds("swing", { "decision.quorum_min.swing": 0.55 });
+  const a = assess(loaded, { now: NOW });
+  assert.equal(councilEvidence({ barClose: CLOSE, cards: a.cards, quorum: a.quorum, guards: a.guards, context: {}, thresholds: knobbed }).quorum.share_needed_above, 0.55);
+  // Without thresholds: the default mode's (intraday 0.5, lean 0.15), as before; the prompt names no fixed number.
+  const ev = councilEvidence({ barClose: CLOSE, cards: a.cards, quorum: a.quorum, guards: a.guards, context: {} });
+  assert.deepEqual([ev.quorum.share_needed_above, ev.quorum.or_lean_at_least], [0.5, 0.15]);
+  const text = councilMessages(ev).map((m) => m.content).join("\n");
+  assert.match(text, /never compare it with quorum\.share_needed_above/);
+  assert.match(text, /quorum\.or_lean_at_least/);
 });
 
 test("the evidence carries both sides' plans; the prompt names the guardrails; the record keeps no size", () => {
@@ -553,4 +581,64 @@ test("AU1D-1..5 councilSkipBlockedEnabled skips decision_council cleanly only wh
   // AU1D-5: wrangler.jsonc enables COUNCIL_SKIP_BLOCKED="on".
   const cfg = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
   assert.match(cfg, /"COUNCIL_SKIP_BLOCKED": "on"/);
+});
+
+test("CSE-1 shadow council hand-off: the queue path only stashes (no Anthropic call); off stashes nothing; the cron sweep decides the same as live", async () => {
+  const Anthropic = (await import("@anthropic-ai/sdk")).default;
+  const { runCouncilShadowSweep } = await import("../src/decision-engine.mjs");
+  const { COUNCIL_SHADOW_PENDING_PREFIX, resetCouncilShadowSchemaForTests } = await import("../src/council-shadow.mjs");
+  const { resetAiUsageSchemaCacheForTests } = await import("../src/ai-usage.mjs");
+  const kvList = () => {
+    const m = new Map();
+    return { m, async get(k) { return m.get(k) ?? null; }, async put(k, v) { m.set(k, v); }, async delete(k) { m.delete(k); },
+      async list({ prefix = "" } = {}) { return { keys: [...m.keys()].filter((k) => k.startsWith(prefix)).sort().map((name) => ({ name })) }; } };
+  };
+  const pending = (e) => [...e.SIGNAL_CACHE.m.keys()].filter((k) => k.startsWith(COUNCIL_SHADOW_PENDING_PREFIX));
+  const realFetch = globalThis.fetch, hits = [];
+  globalThis.fetch = async (url, init) => { hits.push(String(url)); return realFetch(url, init); };
+  try {
+    // Off: nothing stashed, no shadow job from this hook.
+    resetDecisionSchemaCacheForTests();
+    const off = { DB: fakeD1(), SIGNAL_CACHE: kvList(), AI: aiAnswering(BUY_ANSWER), MODEL_RATE_LIMIT_RETRY_MS: "0" };
+    const rOff = await runDecisionEngine(off, { barClose: CLOSE, now: NOW, clock: () => NOW, loaded: loadedOf() });
+    assert.equal(rOff.stance, "BUY");
+    if (typeof rOff.shadow_job === "function") assert.equal((await rOff.shadow_job()).council_shadow, undefined);
+    assert.deepEqual(pending(off), []);
+
+    // On: the queue path's job stashes and returns; it never reaches the Anthropic client.
+    resetDecisionSchemaCacheForTests(); resetCouncilShadowSchemaForTests(); resetAiUsageSchemaCacheForTests();
+    const on = { DB: fakeD1(), SIGNAL_CACHE: kvList(), AI: aiAnswering(BUY_ANSWER), MODEL_RATE_LIMIT_RETRY_MS: "0", COUNCIL_SHADOW_MODELS: "both", ANTHROPIC_API_KEY: ["test", "only"].join("-") };
+    const rOn = await runDecisionEngine(on, { barClose: CLOSE, now: NOW, clock: () => NOW, loaded: loadedOf() });
+    const jobs = await rOn.shadow_job();
+    assert.deepEqual(jobs.council_shadow, { status: "stashed" });
+    assert.equal(hits.filter((u) => /anthropic/i.test(u)).length, 0, "no Anthropic request on the queue path");
+    assert.equal(pending(on).length, 1);
+    // Redelivery overwrites the same key.
+    const again = await runDecisionEngine(on, { barClose: CLOSE, now: NOW, clock: () => NOW, loaded: loadedOf() });
+    if (typeof again.shadow_job === "function") await again.shadow_job();
+    assert.equal(pending(on).length, 1);
+
+    // The stashed inputs (a JSON round trip) give the live decision back through decide().
+    const live = await readLatestDecision(on);
+    const stash = JSON.parse(on.SIGNAL_CACHE.m.get(pending(on)[0]));
+    const re = decide({ ...stash.decide, answer: BUY_ANSWER });
+    assert.equal(re.stance, live.stance);
+    assert.deepEqual(re.trade, live.trade);
+
+    // The cron sweep: both models answered through the engine's decide(), the key gone, the lag recorded.
+    const seen = [];
+    const client = new Anthropic({ apiKey: "x", maxRetries: 0, fetch: async (url, init) => {
+      const b = JSON.parse(init.body); seen.push(b.model);
+      return new Response(JSON.stringify({ id: "m", type: "message", role: "assistant", model: b.model, stop_reason: "end_turn", stop_sequence: null, content: [{ type: "text", text: JSON.stringify(BUY_ANSWER) }], usage: { input_tokens: 10, output_tokens: 10 } }), { status: 200, headers: { "content-type": "application/json" } });
+    } });
+    const swept = await runCouncilShadowSweep(on, { client, clock: () => NOW + 240_000, log: () => {} });
+    assert.equal(swept.status, "ok");
+    assert.deepEqual(seen.sort(), ["claude-opus-5-5", "claude-sonnet-5-5"]);
+    assert.deepEqual(pending(on), []);
+    const rows = on.DB.raw.prepare("SELECT model, status, stance, agree, shadow_lag_s FROM council_shadow_outputs ORDER BY model").all();
+    assert.deepEqual(rows.map((r) => [r.status, r.stance, r.agree]), [["ok", live.stance, 1], ["ok", live.stance, 1]]);
+    for (const r of rows) assert.equal(r.shadow_lag_s, Math.round((NOW + 240_000 - Date.parse(live.decided_at)) / 1000));
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });
