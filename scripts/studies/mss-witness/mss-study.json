@@ -1,0 +1,1398 @@
+{
+  "study": "mss-witness-study-v1",
+  "data_sha256": "a7e81aaa738a494b9448129e33621d4259b8b256cc7f1f13eae30525ad1b0993",
+  "script_sha256": "681a6229074c9ce2dd7b7a75ea5a9b1082738309940f2b25ee101b0ffaadf3f9",
+  "data": {
+    "decisions": 1681,
+    "usable": 1565,
+    "train": 1095,
+    "test": 470,
+    "first": "2026-11-09T13:15:00.000Z",
+    "split_at": "2026-11-25T13:00:00.000Z",
+    "last": "2026-12-03T02:30:00.000Z",
+    "modes": {
+      "intraday": 132,
+      "scalp": 1391,
+      "swing": 33,
+      "range": 9
+    },
+    "bars": {
+      "5": 3003,
+      "15": 1699,
+      "60": 473,
+      "240": 169,
+      "D": 78
+    }
+  },
+  "freshness_caps_bars": {
+    "5": 4,
+    "15": 24,
+    "60": 32,
+    "240": 2,
+    "D": 8
+  },
+  "per_chart": {
+    "5": {
+      "cap_bars": 4,
+      "train": {
+        "scalp": {
+          "n": 207,
+          "hit_rate": 0.478,
+          "z": -0.626,
+          "base_up_rate": 0.43
+        },
+        "intraday": {
+          "n": 210,
+          "hit_rate": 0.49,
+          "z": -0.276,
+          "base_up_rate": 0.428
+        },
+        "swing": {
+          "n": 207,
+          "hit_rate": 0.493,
+          "z": -0.209,
+          "base_up_rate": 0.431
+        }
+      },
+      "test": {
+        "scalp": {
+          "n": 211,
+          "hit_rate": 0.55,
+          "z": 1.446,
+          "base_up_rate": 0.565
+        },
+        "intraday": {
+          "n": 208,
+          "hit_rate": 0.558,
+          "z": 1.664,
+          "base_up_rate": 0.57
+        },
+        "swing": {
+          "n": 195,
+          "hit_rate": 0.549,
+          "z": 1.361,
+          "base_up_rate": 0.567
+        }
+      },
+      "test_with_trend": {
+        "n": 24,
+        "hit_rate": 0.458,
+        "z": -0.408,
+        "base_up_rate": 0.565
+      },
+      "test_counter_trend": {
+        "n": 31,
+        "hit_rate": 0.581,
+        "z": 0.898,
+        "base_up_rate": 0.565
+      }
+    },
+    "15": {
+      "cap_bars": 24,
+      "train": {
+        "scalp": {
+          "n": 1002,
+          "hit_rate": 0.509,
+          "z": 0.569,
+          "base_up_rate": 0.43
+        },
+        "intraday": {
+          "n": 1010,
+          "hit_rate": 0.514,
+          "z": 0.881,
+          "base_up_rate": 0.428
+        },
+        "swing": {
+          "n": 995,
+          "hit_rate": 0.517,
+          "z": 1.046,
+          "base_up_rate": 0.431
+        }
+      },
+      "test": {
+        "scalp": {
+          "n": 421,
+          "hit_rate": 0.482,
+          "z": -0.731,
+          "base_up_rate": 0.565
+        },
+        "intraday": {
+          "n": 416,
+          "hit_rate": 0.481,
+          "z": -0.784,
+          "base_up_rate": 0.57
+        },
+        "swing": {
+          "n": 393,
+          "hit_rate": 0.494,
+          "z": -0.252,
+          "base_up_rate": 0.567
+        }
+      },
+      "test_with_trend": {
+        "n": 63,
+        "hit_rate": 0.302,
+        "z": -3.15,
+        "base_up_rate": 0.565
+      },
+      "test_counter_trend": {
+        "n": 54,
+        "hit_rate": 0.481,
+        "z": -0.272,
+        "base_up_rate": 0.565
+      }
+    },
+    "60": {
+      "cap_bars": 32,
+      "train": {
+        "scalp": {
+          "n": 1003,
+          "hit_rate": 0.534,
+          "z": 2.179,
+          "base_up_rate": 0.43
+        },
+        "intraday": {
+          "n": 1011,
+          "hit_rate": 0.536,
+          "z": 2.296,
+          "base_up_rate": 0.428
+        },
+        "swing": {
+          "n": 996,
+          "hit_rate": 0.533,
+          "z": 2.091,
+          "base_up_rate": 0.431
+        }
+      },
+      "test": {
+        "scalp": {
+          "n": 421,
+          "hit_rate": 0.477,
+          "z": -0.926,
+          "base_up_rate": 0.565
+        },
+        "intraday": {
+          "n": 416,
+          "hit_rate": 0.481,
+          "z": -0.784,
+          "base_up_rate": 0.57
+        },
+        "swing": {
+          "n": 393,
+          "hit_rate": 0.473,
+          "z": -1.059,
+          "base_up_rate": 0.567
+        }
+      },
+      "test_with_trend": {
+        "n": 42,
+        "hit_rate": 0.333,
+        "z": -2.16,
+        "base_up_rate": 0.565
+      },
+      "test_counter_trend": {
+        "n": 75,
+        "hit_rate": 0.56,
+        "z": 1.039,
+        "base_up_rate": 0.565
+      }
+    },
+    "240": {
+      "cap_bars": 2,
+      "train": {
+        "scalp": {
+          "n": 297,
+          "hit_rate": 0.539,
+          "z": 1.335,
+          "base_up_rate": 0.43
+        },
+        "intraday": {
+          "n": 304,
+          "hit_rate": 0.549,
+          "z": 1.721,
+          "base_up_rate": 0.428
+        },
+        "swing": {
+          "n": 304,
+          "hit_rate": 0.549,
+          "z": 1.721,
+          "base_up_rate": 0.431
+        }
+      },
+      "test": {
+        "scalp": {
+          "n": 178,
+          "hit_rate": 0.399,
+          "z": -2.698,
+          "base_up_rate": 0.565
+        },
+        "intraday": {
+          "n": 180,
+          "hit_rate": 0.394,
+          "z": -2.832,
+          "base_up_rate": 0.57
+        },
+        "swing": {
+          "n": 172,
+          "hit_rate": 0.378,
+          "z": -3.202,
+          "base_up_rate": 0.567
+        }
+      },
+      "test_with_trend": {
+        "n": 43,
+        "hit_rate": 0.372,
+        "z": -1.677,
+        "base_up_rate": 0.565
+      },
+      "test_counter_trend": {
+        "n": 0,
+        "hit_rate": null,
+        "z": 0,
+        "base_up_rate": 0.565
+      }
+    },
+    "D": {
+      "cap_bars": 8,
+      "train": {
+        "scalp": {
+          "n": 1003,
+          "hit_rate": 0.532,
+          "z": 2.052,
+          "base_up_rate": 0.43
+        },
+        "intraday": {
+          "n": 1011,
+          "hit_rate": 0.531,
+          "z": 1.981,
+          "base_up_rate": 0.428
+        },
+        "swing": {
+          "n": 996,
+          "hit_rate": 0.534,
+          "z": 2.155,
+          "base_up_rate": 0.431
+        }
+      },
+      "test": {
+        "scalp": {
+          "n": 167,
+          "hit_rate": 0.413,
+          "z": -2.244,
+          "base_up_rate": 0.565
+        },
+        "intraday": {
+          "n": 159,
+          "hit_rate": 0.415,
+          "z": -2.141,
+          "base_up_rate": 0.57
+        },
+        "swing": {
+          "n": 140,
+          "hit_rate": 0.414,
+          "z": -2.028,
+          "base_up_rate": 0.567
+        }
+      },
+      "test_with_trend": {
+        "n": 117,
+        "hit_rate": 0.402,
+        "z": -2.126,
+        "base_up_rate": 0.565
+      },
+      "test_counter_trend": {
+        "n": 0,
+        "hit_rate": null,
+        "z": 0,
+        "base_up_rate": 0.565
+      }
+    }
+  },
+  "per_chart_test_ci": {
+    "5": {
+      "n": 211,
+      "hit_rate": 0.55,
+      "ci95": [
+        0.526,
+        0.589
+      ]
+    },
+    "15": {
+      "n": 421,
+      "hit_rate": 0.482,
+      "ci95": [
+        0.4,
+        0.543
+      ]
+    },
+    "60": {
+      "n": 421,
+      "hit_rate": 0.477,
+      "ci95": [
+        0.439,
+        0.531
+      ]
+    },
+    "240": {
+      "n": 178,
+      "hit_rate": 0.399,
+      "ci95": [
+        0.321,
+        0.51
+      ]
+    },
+    "D": {
+      "n": 167,
+      "hit_rate": 0.413,
+      "ci95": [
+        0.359,
+        0.431
+      ]
+    }
+  },
+  "tf_weights": {
+    "5": 0,
+    "15": 0,
+    "60": 0.3,
+    "240": 0,
+    "D": 0.7
+  },
+  "tier_weight": {
+    "swing": 1,
+    "internal": 0.2
+  },
+  "tf_fit": {
+    "train": {
+      "a": 0.102,
+      "n": 1003,
+      "brier": 0.246,
+      "log_loss": 0.684,
+      "base_brier": 0.245,
+      "base_log_loss": 0.683
+    },
+    "test": {
+      "a": 0,
+      "n": 421,
+      "brier": 0.25,
+      "log_loss": 0.693,
+      "base_brier": 0.246,
+      "base_log_loss": 0.685
+    }
+  },
+  "arms": [
+    {
+      "w": 0.02,
+      "changed_train": 7,
+      "changed_test": 6,
+      "train": {
+        "bars": 1095,
+        "candidate_better": 3,
+        "control_better": 2,
+        "p_value": 0.5,
+        "accuracy": 0.484,
+        "control_accuracy": 0.483
+      },
+      "p_holm": 1,
+      "test": {
+        "bars": 470,
+        "candidate_better": 2,
+        "control_better": 2,
+        "p_value": 0.6875,
+        "accuracy": 0.392,
+        "control_accuracy": 0.392
+      },
+      "test_accuracy_diff_ci95": {
+        "diff": 0,
+        "ci95": [
+          0,
+          0
+        ],
+        "days": 8
+      },
+      "passes": false
+    },
+    {
+      "w": 0.05,
+      "changed_train": 18,
+      "changed_test": 11,
+      "train": {
+        "bars": 1095,
+        "candidate_better": 7,
+        "control_better": 8,
+        "p_value": 0.6964,
+        "accuracy": 0.482,
+        "control_accuracy": 0.483
+      },
+      "p_holm": 1,
+      "test": {
+        "bars": 470,
+        "candidate_better": 6,
+        "control_better": 3,
+        "p_value": 0.2539,
+        "accuracy": 0.399,
+        "control_accuracy": 0.392
+      },
+      "test_accuracy_diff_ci95": {
+        "diff": 0.006,
+        "ci95": [
+          0,
+          0.02
+        ],
+        "days": 8
+      },
+      "passes": false
+    },
+    {
+      "w": 0.1,
+      "changed_train": 29,
+      "changed_test": 15,
+      "train": {
+        "bars": 1095,
+        "candidate_better": 13,
+        "control_better": 12,
+        "p_value": 0.5,
+        "accuracy": 0.484,
+        "control_accuracy": 0.483
+      },
+      "p_holm": 1,
+      "test": {
+        "bars": 470,
+        "candidate_better": 9,
+        "control_better": 3,
+        "p_value": 0.073,
+        "accuracy": 0.405,
+        "control_accuracy": 0.392
+      },
+      "test_accuracy_diff_ci95": {
+        "diff": 0.013,
+        "ci95": [
+          0,
+          0.032
+        ],
+        "days": 8
+      },
+      "passes": false
+    },
+    {
+      "w": 0.15,
+      "changed_train": 49,
+      "changed_test": 22,
+      "train": {
+        "bars": 1095,
+        "candidate_better": 21,
+        "control_better": 24,
+        "p_value": 0.7243,
+        "accuracy": 0.481,
+        "control_accuracy": 0.483
+      },
+      "p_holm": 1,
+      "test": {
+        "bars": 470,
+        "candidate_better": 12,
+        "control_better": 7,
+        "p_value": 0.1796,
+        "accuracy": 0.403,
+        "control_accuracy": 0.392
+      },
+      "test_accuracy_diff_ci95": {
+        "diff": 0.011,
+        "ci95": [
+          -0.004,
+          0.03
+        ],
+        "days": 8
+      },
+      "passes": false
+    },
+    {
+      "w": 0.2,
+      "changed_train": 62,
+      "changed_test": 35,
+      "train": {
+        "bars": 1095,
+        "candidate_better": 26,
+        "control_better": 29,
+        "p_value": 0.705,
+        "accuracy": 0.481,
+        "control_accuracy": 0.483
+      },
+      "p_holm": 1,
+      "test": {
+        "bars": 470,
+        "candidate_better": 18,
+        "control_better": 13,
+        "p_value": 0.2366,
+        "accuracy": 0.403,
+        "control_accuracy": 0.392
+      },
+      "test_accuracy_diff_ci95": {
+        "diff": 0.011,
+        "ci95": [
+          -0.004,
+          0.032
+        ],
+        "days": 8
+      },
+      "passes": false
+    },
+    {
+      "w": 0.25,
+      "changed_train": 68,
+      "changed_test": 45,
+      "train": {
+        "bars": 1095,
+        "candidate_better": 29,
+        "control_better": 32,
+        "p_value": 0.6955,
+        "accuracy": 0.481,
+        "control_accuracy": 0.483
+      },
+      "p_holm": 1,
+      "test": {
+        "bars": 470,
+        "candidate_better": 24,
+        "control_better": 16,
+        "p_value": 0.1341,
+        "accuracy": 0.409,
+        "control_accuracy": 0.392
+      },
+      "test_accuracy_diff_ci95": {
+        "diff": 0.017,
+        "ci95": [
+          -0.004,
+          0.047
+        ],
+        "days": 8
+      },
+      "passes": false
+    },
+    {
+      "w": 0.28,
+      "changed_train": 69,
+      "changed_test": 47,
+      "train": {
+        "bars": 1095,
+        "candidate_better": 29,
+        "control_better": 33,
+        "p_value": 0.7371,
+        "accuracy": 0.48,
+        "control_accuracy": 0.483
+      },
+      "p_holm": 1,
+      "test": {
+        "bars": 470,
+        "candidate_better": 26,
+        "control_better": 16,
+        "p_value": 0.0821,
+        "accuracy": 0.414,
+        "control_accuracy": 0.392
+      },
+      "test_accuracy_diff_ci95": {
+        "diff": 0.021,
+        "ci95": [
+          -0.004,
+          0.059
+        ],
+        "days": 8
+      },
+      "passes": false
+    }
+  ],
+  "control": {
+    "train": 0.483,
+    "test": 0.392
+  },
+  "fitted_weight": 0,
+  "best_train_arm": 0.02,
+  "verdict": "adds_nothing_significant",
+  "own_outcome": {
+    "train": {
+      "aligned": {
+        "n": 207,
+        "hit": 120,
+        "hit_rate": 0.58
+      },
+      "against": {
+        "n": 64,
+        "hit": 27,
+        "hit_rate": 0.422
+      },
+      "none": {
+        "n": 46,
+        "hit": 25,
+        "hit_rate": 0.543
+      }
+    },
+    "test": {
+      "aligned": {
+        "n": 84,
+        "hit": 28,
+        "hit_rate": 0.333
+      },
+      "against": {
+        "n": 19,
+        "hit": 10,
+        "hit_rate": 0.526
+      },
+      "none": {
+        "n": 37,
+        "hit": 19,
+        "hit_rate": 0.514
+      }
+    }
+  },
+  "plan_r": {
+    "test_live": {
+      "aligned": {
+        "n": 136,
+        "mean_r": -0.256
+      },
+      "against": {
+        "n": 31,
+        "mean_r": -0.11
+      },
+      "none": {
+        "n": 62,
+        "mean_r": -0.237
+      }
+    },
+    "test_all": {
+      "aligned": {
+        "n": 557,
+        "mean_r": -0.247
+      },
+      "against": {
+        "n": 168,
+        "mean_r": 0.02
+      },
+      "none": {
+        "n": 291,
+        "mean_r": -0.258
+      }
+    },
+    "train_all": {
+      "aligned": {
+        "n": 763,
+        "mean_r": 0.196
+      },
+      "against": {
+        "n": 87,
+        "mean_r": 0.499
+      },
+      "none": {
+        "n": 70,
+        "mean_r": -0.021
+      }
+    }
+  },
+  "per_mode": {
+    "intraday": {
+      "train_n": 104,
+      "test_n": 28,
+      "test_arm_w": 0.02,
+      "test": {
+        "bars": 28,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": 0.571,
+        "control_accuracy": 0.571
+      },
+      "insufficient": true
+    },
+    "scalp": {
+      "train_n": 949,
+      "test_n": 442,
+      "test_arm_w": 0.02,
+      "test": {
+        "bars": 442,
+        "candidate_better": 2,
+        "control_better": 2,
+        "p_value": 0.6875,
+        "accuracy": 0.381,
+        "control_accuracy": 0.381
+      },
+      "insufficient": false
+    },
+    "swing": {
+      "train_n": 33,
+      "test_n": 0,
+      "test_arm_w": 0.02,
+      "test": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null
+      },
+      "insufficient": true
+    },
+    "range": {
+      "train_n": 9,
+      "test_n": 0,
+      "test_arm_w": 0.02,
+      "test": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null
+      },
+      "insufficient": true
+    }
+  },
+  "counterfactual_test": {
+    "fitted": {
+      "weight": 0,
+      "changed": 0,
+      "to": {
+        "BUY": 0,
+        "SELL": 0,
+        "WAIT": 0
+      },
+      "r_with": 0,
+      "r_without": 0,
+      "r_delta": 0
+    },
+    "best_train_arm": {
+      "weight": 0.02,
+      "changed": 6,
+      "to": {
+        "BUY": 0,
+        "SELL": 4,
+        "WAIT": 2
+      },
+      "r_with": 0,
+      "r_without": 0,
+      "r_delta": 0
+    }
+  },
+  "sweep_then_mss": {
+    "after_sweep_reversal": {
+      "events": 14,
+      "all": {
+        "scalp": {
+          "n": 11,
+          "follow_rate": 0.455,
+          "z": -0.302
+        },
+        "intraday": {
+          "n": 12,
+          "follow_rate": 0.417,
+          "z": -0.577
+        },
+        "swing": {
+          "n": 12,
+          "follow_rate": 0.417,
+          "z": -0.577
+        }
+      },
+      "train": {
+        "scalp": {
+          "n": 10,
+          "follow_rate": 0.5,
+          "z": 0
+        },
+        "intraday": {
+          "n": 10,
+          "follow_rate": 0.5,
+          "z": 0
+        },
+        "swing": {
+          "n": 10,
+          "follow_rate": 0.5,
+          "z": 0
+        }
+      },
+      "test": {
+        "scalp": {
+          "n": 1,
+          "follow_rate": 0,
+          "z": -1
+        },
+        "intraday": {
+          "n": 2,
+          "follow_rate": 0,
+          "z": -1.414
+        },
+        "swing": {
+          "n": 2,
+          "follow_rate": 0,
+          "z": -1.414
+        }
+      },
+      "swing_tier": {
+        "scalp": {
+          "n": 4,
+          "follow_rate": 0.5,
+          "z": 0
+        },
+        "intraday": {
+          "n": 4,
+          "follow_rate": 0.5,
+          "z": 0
+        },
+        "swing": {
+          "n": 4,
+          "follow_rate": 0.5,
+          "z": 0
+        }
+      },
+      "internal_tier": {
+        "scalp": {
+          "n": 7,
+          "follow_rate": 0.429,
+          "z": -0.378
+        },
+        "intraday": {
+          "n": 8,
+          "follow_rate": 0.375,
+          "z": -0.707
+        },
+        "swing": {
+          "n": 8,
+          "follow_rate": 0.375,
+          "z": -0.707
+        }
+      },
+      "per_mode": {
+        "intraday": {
+          "scalp": {
+            "n": 1,
+            "follow_rate": 0,
+            "z": -1
+          },
+          "intraday": {
+            "n": 1,
+            "follow_rate": 0,
+            "z": -1
+          },
+          "swing": {
+            "n": 1,
+            "follow_rate": 0,
+            "z": -1
+          }
+        },
+        "scalp": {
+          "scalp": {
+            "n": 10,
+            "follow_rate": 0.5,
+            "z": 0
+          },
+          "intraday": {
+            "n": 11,
+            "follow_rate": 0.455,
+            "z": -0.302
+          },
+          "swing": {
+            "n": 11,
+            "follow_rate": 0.455,
+            "z": -0.302
+          }
+        },
+        "swing": {
+          "scalp": {
+            "n": 0,
+            "follow_rate": null,
+            "z": 0
+          },
+          "intraday": {
+            "n": 0,
+            "follow_rate": null,
+            "z": 0
+          },
+          "swing": {
+            "n": 0,
+            "follow_rate": null,
+            "z": 0
+          }
+        },
+        "range": {
+          "scalp": {
+            "n": 0,
+            "follow_rate": null,
+            "z": 0
+          },
+          "intraday": {
+            "n": 0,
+            "follow_rate": null,
+            "z": 0
+          },
+          "swing": {
+            "n": 0,
+            "follow_rate": null,
+            "z": 0
+          }
+        }
+      }
+    },
+    "after_sweep_continuation": {
+      "events": 35,
+      "all": {
+        "scalp": {
+          "n": 28,
+          "follow_rate": 0.5,
+          "z": 0
+        },
+        "intraday": {
+          "n": 28,
+          "follow_rate": 0.5,
+          "z": 0
+        },
+        "swing": {
+          "n": 27,
+          "follow_rate": 0.481,
+          "z": -0.192
+        }
+      },
+      "train": {
+        "scalp": {
+          "n": 20,
+          "follow_rate": 0.5,
+          "z": 0
+        },
+        "intraday": {
+          "n": 20,
+          "follow_rate": 0.5,
+          "z": 0
+        },
+        "swing": {
+          "n": 19,
+          "follow_rate": 0.474,
+          "z": -0.229
+        }
+      },
+      "test": {
+        "scalp": {
+          "n": 8,
+          "follow_rate": 0.5,
+          "z": 0
+        },
+        "intraday": {
+          "n": 8,
+          "follow_rate": 0.5,
+          "z": 0
+        },
+        "swing": {
+          "n": 8,
+          "follow_rate": 0.5,
+          "z": 0
+        }
+      },
+      "swing_tier": {
+        "scalp": {
+          "n": 19,
+          "follow_rate": 0.421,
+          "z": -0.688
+        },
+        "intraday": {
+          "n": 19,
+          "follow_rate": 0.421,
+          "z": -0.688
+        },
+        "swing": {
+          "n": 18,
+          "follow_rate": 0.389,
+          "z": -0.943
+        }
+      },
+      "internal_tier": {
+        "scalp": {
+          "n": 9,
+          "follow_rate": 0.667,
+          "z": 1
+        },
+        "intraday": {
+          "n": 9,
+          "follow_rate": 0.667,
+          "z": 1
+        },
+        "swing": {
+          "n": 9,
+          "follow_rate": 0.667,
+          "z": 1
+        }
+      },
+      "per_mode": {
+        "intraday": {
+          "scalp": {
+            "n": 1,
+            "follow_rate": 1,
+            "z": 1
+          },
+          "intraday": {
+            "n": 1,
+            "follow_rate": 1,
+            "z": 1
+          },
+          "swing": {
+            "n": 1,
+            "follow_rate": 1,
+            "z": 1
+          }
+        },
+        "scalp": {
+          "scalp": {
+            "n": 26,
+            "follow_rate": 0.5,
+            "z": 0
+          },
+          "intraday": {
+            "n": 26,
+            "follow_rate": 0.5,
+            "z": 0
+          },
+          "swing": {
+            "n": 25,
+            "follow_rate": 0.48,
+            "z": -0.2
+          }
+        },
+        "swing": {
+          "scalp": {
+            "n": 0,
+            "follow_rate": null,
+            "z": 0
+          },
+          "intraday": {
+            "n": 0,
+            "follow_rate": null,
+            "z": 0
+          },
+          "swing": {
+            "n": 0,
+            "follow_rate": null,
+            "z": 0
+          }
+        },
+        "range": {
+          "scalp": {
+            "n": 1,
+            "follow_rate": 0,
+            "z": -1
+          },
+          "intraday": {
+            "n": 1,
+            "follow_rate": 0,
+            "z": -1
+          },
+          "swing": {
+            "n": 1,
+            "follow_rate": 0,
+            "z": -1
+          }
+        }
+      }
+    },
+    "no_sweep": {
+      "events": 134,
+      "all": {
+        "scalp": {
+          "n": 115,
+          "follow_rate": 0.53,
+          "z": 0.653
+        },
+        "intraday": {
+          "n": 114,
+          "follow_rate": 0.535,
+          "z": 0.749
+        },
+        "swing": {
+          "n": 111,
+          "follow_rate": 0.532,
+          "z": 0.664
+        }
+      },
+      "train": {
+        "scalp": {
+          "n": 77,
+          "follow_rate": 0.532,
+          "z": 0.57
+        },
+        "intraday": {
+          "n": 77,
+          "follow_rate": 0.545,
+          "z": 0.798
+        },
+        "swing": {
+          "n": 76,
+          "follow_rate": 0.539,
+          "z": 0.688
+        }
+      },
+      "test": {
+        "scalp": {
+          "n": 38,
+          "follow_rate": 0.526,
+          "z": 0.324
+        },
+        "intraday": {
+          "n": 37,
+          "follow_rate": 0.514,
+          "z": 0.164
+        },
+        "swing": {
+          "n": 35,
+          "follow_rate": 0.514,
+          "z": 0.169
+        }
+      },
+      "swing_tier": {
+        "scalp": {
+          "n": 41,
+          "follow_rate": 0.463,
+          "z": -0.469
+        },
+        "intraday": {
+          "n": 41,
+          "follow_rate": 0.463,
+          "z": -0.469
+        },
+        "swing": {
+          "n": 40,
+          "follow_rate": 0.45,
+          "z": -0.632
+        }
+      },
+      "internal_tier": {
+        "scalp": {
+          "n": 74,
+          "follow_rate": 0.568,
+          "z": 1.162
+        },
+        "intraday": {
+          "n": 73,
+          "follow_rate": 0.575,
+          "z": 1.287
+        },
+        "swing": {
+          "n": 71,
+          "follow_rate": 0.577,
+          "z": 1.305
+        }
+      },
+      "per_mode": {
+        "intraday": {
+          "scalp": {
+            "n": 9,
+            "follow_rate": 0.556,
+            "z": 0.333
+          },
+          "intraday": {
+            "n": 9,
+            "follow_rate": 0.556,
+            "z": 0.333
+          },
+          "swing": {
+            "n": 9,
+            "follow_rate": 0.556,
+            "z": 0.333
+          }
+        },
+        "scalp": {
+          "scalp": {
+            "n": 98,
+            "follow_rate": 0.51,
+            "z": 0.202
+          },
+          "intraday": {
+            "n": 97,
+            "follow_rate": 0.515,
+            "z": 0.305
+          },
+          "swing": {
+            "n": 95,
+            "follow_rate": 0.516,
+            "z": 0.308
+          }
+        },
+        "swing": {
+          "scalp": {
+            "n": 5,
+            "follow_rate": 0.6,
+            "z": 0.447
+          },
+          "intraday": {
+            "n": 5,
+            "follow_rate": 0.6,
+            "z": 0.447
+          },
+          "swing": {
+            "n": 4,
+            "follow_rate": 0.5,
+            "z": 0
+          }
+        },
+        "range": {
+          "scalp": {
+            "n": 0,
+            "follow_rate": null,
+            "z": 0
+          },
+          "intraday": {
+            "n": 0,
+            "follow_rate": null,
+            "z": 0
+          },
+          "swing": {
+            "n": 0,
+            "follow_rate": null,
+            "z": 0
+          }
+        }
+      }
+    }
+  },
+  "smc_confirm_on_window": {
+    "from": "2026-12-02T20:18:00.000Z",
+    "to": "2026-12-03T03:49:00.000Z",
+    "decisions": 21,
+    "per_chart": {
+      "5": {
+        "window": {
+          "n": 10,
+          "hit_rate": 0.8,
+          "z": 1.897,
+          "base_up_rate": 0.375
+        },
+        "rest_of_test": {
+          "n": 201,
+          "hit_rate": 0.537,
+          "z": 1.058,
+          "base_up_rate": 0.573
+        }
+      },
+      "15": {
+        "window": {
+          "n": 16,
+          "hit_rate": 0.313,
+          "z": -1.5,
+          "base_up_rate": 0.375
+        },
+        "rest_of_test": {
+          "n": 405,
+          "hit_rate": 0.489,
+          "z": -0.447,
+          "base_up_rate": 0.573
+        }
+      },
+      "60": {
+        "window": {
+          "n": 16,
+          "hit_rate": 0.375,
+          "z": -1,
+          "base_up_rate": 0.375
+        },
+        "rest_of_test": {
+          "n": 405,
+          "hit_rate": 0.481,
+          "z": -0.745,
+          "base_up_rate": 0.573
+        }
+      },
+      "240": {
+        "window": {
+          "n": 0,
+          "hit_rate": null,
+          "z": 0,
+          "base_up_rate": 0.375
+        },
+        "rest_of_test": {
+          "n": 178,
+          "hit_rate": 0.399,
+          "z": -2.698,
+          "base_up_rate": 0.573
+        }
+      },
+      "D": {
+        "window": {
+          "n": 0,
+          "hit_rate": null,
+          "z": 0,
+          "base_up_rate": 0.375
+        },
+        "rest_of_test": {
+          "n": 167,
+          "hit_rate": 0.413,
+          "z": -2.244,
+          "base_up_rate": 0.573
+        }
+      }
+    },
+    "arm_best_train": {
+      "w": 0.02,
+      "window": {
+        "bars": 21,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": 0.286,
+        "control_accuracy": 0.286
+      },
+      "rest_of_test": {
+        "bars": 449,
+        "candidate_better": 2,
+        "control_better": 2,
+        "p_value": 0.6875,
+        "accuracy": 0.397,
+        "control_accuracy": 0.397
+      }
+    },
+    "sweep_mss_in_window": {
+      "after_sweep_reversal": {
+        "scalp": {
+          "n": 0,
+          "follow_rate": null,
+          "z": 0
+        },
+        "intraday": {
+          "n": 0,
+          "follow_rate": null,
+          "z": 0
+        },
+        "swing": {
+          "n": 0,
+          "follow_rate": null,
+          "z": 0
+        }
+      },
+      "after_sweep_continuation": {
+        "scalp": {
+          "n": 0,
+          "follow_rate": null,
+          "z": 0
+        },
+        "intraday": {
+          "n": 0,
+          "follow_rate": null,
+          "z": 0
+        },
+        "swing": {
+          "n": 0,
+          "follow_rate": null,
+          "z": 0
+        }
+      },
+      "no_sweep": {
+        "scalp": {
+          "n": 2,
+          "follow_rate": 1,
+          "z": 1.414
+        },
+        "intraday": {
+          "n": 1,
+          "follow_rate": 1,
+          "z": 1
+        },
+        "swing": {
+          "n": 1,
+          "follow_rate": 1,
+          "z": 1
+        }
+      }
+    }
+  },
+  "refit_trigger": "re-run when at least 200 non-scalp (intraday, swing, range) decisions are scorable, or 60 more trading days have passed"
+}

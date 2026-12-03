@@ -74,6 +74,7 @@ import { aroundSet, zoneAheadMode, zoneAheadChecks, zoneAheadCheck, zonePlanPass
 import { sessionRangeReading, orbMode } from "./opening-range.mjs";
 import { analyzeAmd, amdReading, amdMode } from "./amd-analyzer.mjs";
 import { amdInputsOf, footprintStatusOf } from "./amd-inputs.mjs";
+import { mssWitnessMode, mssReading, withMssWitness, mssWitnessRecord } from "./mss-witness.mjs";
 import { ictSetupMode, analyzeIctSetup, ictConflictCaution, ictConfluenceNote, ictSetupRecord } from "./ict-setup.mjs";
 import {
   amdManipulationGuardMode, amdCorroborationMode, amdGuardCheck, corroborationSides, counterAbsorptionCaution, gateDistributionPlans,
@@ -1458,8 +1459,20 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   // RFC2c (SCALP_HORIZON_WEIGHTS_MODE): in scalp the D1 witness weighs at most what M15 weighs; "on" applies it, "record"
   // keeps the counterfactual only (scalp_weights), "off" nothing. MS2's shadow pass keeps the live cards (witnesses given).
   const scalpWeights = scalpHorizonWeightsMode(env);
-  const cards = !witnesses?.cards && scalp && scalpWeights === "on" ? scalpHorizonCards(cards0) : cards0;
+  const cardsS = !witnesses?.cards && scalp && scalpWeights === "on" ? scalpHorizonCards(cards0) : cards0;
+  // MSS_WITNESS_MODE (src/mss-witness.mjs): the newest structure shift per timeframe, one witness at its fitted weight (0).
+  // "on": it joins the quorum (every other witness scaled by 1 - w); "record": only its counterfactual quorum is kept
+  // (decision.mss_witness); "off": nothing is read. MS2's shadow pass keeps the live cards (witnesses given).
+  const mssMode = witnesses?.cards ? "off" : mssWitnessMode(env);
+  let mssRead = null;
+  if (mssMode !== "off") {
+    try { mssRead = mssReading(inputs?.mssBars ?? {}, { now, mode: thresholds.mode }); } catch { mssRead = null; }
+  }
+  const cards = mssMode === "on" && mssRead ? withMssWitness(cardsS, mssRead) : cardsS;
   const quorum = witnesses?.quorum ?? quorumOf(cards, { now, analytics });
+  const mssQuorums = mssMode !== "off" ? (mssMode === "on"
+    ? { actual: cards === cardsS ? quorum : quorumOf(cardsS, { now, analytics }), with: quorum }
+    : { actual: quorum, with: mssRead ? quorumOf(withMssWitness(cards, mssRead), { now, analytics }) : quorum }) : null;
   const scalpRecord = !witnesses?.cards && scalpWeights !== "off" ? scalpHorizonRecord(cards0, { mode: scalpWeights, scalp, thresholds, quorum: cards === cards0 ? quorum : quorumOf(cards0, { now, analytics }), quorumWith: (c) => quorumOf(c, { now, analytics }) }) : null;
   const market = witnesses?.market ?? marketContextOf(loaded, quorum, now);
   const withMarket = { ...inputs, market };
@@ -1528,6 +1541,8 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
     ...(amdSummary ? { amd: amdSummary } : {}),
     // PR-RFC2a: what buildDecisionRecord stamps (decision.amd_guard, decision.amd_corroboration); absent while off.
     ...(amdGuardMode !== "off" ? { amd_guard: { mode: amdGuardMode, analysis: amdAnalysis } } : {}),
+    // MSS_WITNESS_MODE record and on: what buildDecisionRecord stamps (decision.mss_witness); absent while off.
+    ...(mssQuorums ? { mss_witness: { mode: mssMode, reading: mssRead, actual: mssQuorums.actual, with: mssQuorums.with } } : {}),
     // ICT_SETUP_MODE record and on: what buildDecisionRecord stamps (decision.ict_setup); absent while off.
     ...(ictMode !== "off" ? { ict_setup: { mode: ictMode, analysis: ictAnalysis } } : {}),
     ...(amdSides ? { amd_corroboration: { mode: amdCorrMode, corroboration: amdCorr, footprint_status: footprintStatusOf(inputs?.m15Snapshot ?? null), distribution: amdDistribution, dropped: amdDropped } } : {}),
@@ -1794,6 +1809,13 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
   const ccApplied = Boolean(cc && calibration.mode === "on" && cc.applies);
   const d = decide({ answer, guards, strategy, quorum, minConfidence: minConfidenceOf(env), ...(ccApplied ? { guardConfidence: cc.calibrated } : {}) });
   // PR-RFC2a (src/amd-guard.mjs): the guard's and the corroboration's price-free stamps; absent while their switch is off.
+  // MSS_WITNESS_MODE record and on (src/mss-witness.mjs): the per-timeframe readings, the lean and the counterfactual.
+  const mw = assessed.mss_witness;
+  const mssWitness = mw ? mssWitnessRecord({
+    mode: mw.mode, reading: mw.reading, actual: mw.actual, withMss: mw.with, stance: d.stance,
+    checks: { long: (guards.long?.checks || []).map((c) => ({ id: c.id, pass: c.pass })), short: (guards.short?.checks || []).map((c) => ({ id: c.id, pass: c.pass })) },
+    thresholds: { quorum_min: MODE_QUORUM_MIN, lean: MODE_LEAN }
+  }) : null;
   const amdGuard = assessed.amd_guard ? amdGuardRecord({ mode: assessed.amd_guard.mode, analysis: assessed.amd_guard.analysis, stance: d.stance, overruled: d.overruled }) : null;
   const ac = assessed.amd_corroboration;
   const amdCorroboration = ac ? amdCorroborationRecord({ mode: ac.mode, corroboration: ac.corroboration, footprintStatus: ac.footprint_status, stance: d.stance, distribution: ac.distribution, dropped: ac.dropped }) : null;
@@ -1883,6 +1905,7 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     ...(assessment?.amd ? { amd: assessment.amd } : {}),
     // PR-RFC2a: AMD_MANIPULATION_GUARD_MODE and AMD_CORROBORATION_MODE record/on (price-free; src/amd-guard.mjs).
     ...(amdGuard ? { amd_guard: amdGuard } : {}),
+    ...(mssWitness ? { mss_witness: mssWitness } : {}),
     ...(amdCorroboration ? { amd_corroboration: amdCorroboration } : {}),
     // ICT_SETUP_MODE record and on (src/ict-setup.mjs): the 15m ICT setup, the plan's agreement or conflict with it and,
     // for a trade with a live setup on its side, the ICT invalidation and target against its stop and first target.

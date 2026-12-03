@@ -225,6 +225,14 @@ export const FEATURE_SWITCHES = Object.freeze([
     values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return ["on", "record", "off"].includes(v) ? v : "off"; }
   }),
   entry({
+    // MSS witness (src/mss-witness.mjs): the newest market structure shift per timeframe as one witness at a dominant
+    // weight. Not an era switch (no ENGINE_CODE module reads it; v4 replays each recorded signal); "on" changes the quorum
+    // every mode's pass shares, so it restarts the mode evidence (src/mode-shadow.mjs ruleVersionOf "+mss_witness@1").
+    key: "MSS_WITNESS_MODE", label: "MSS witness (market structure)", group: "plans", restarts_mode_evidence: true,
+    description: "The newest market structure shift (an internal or swing BOS, CHoCH or CHoCH+, SMC_V1) on 5m, 15m, 1H, 4H and 1D, combined into one lean by horizon weights fitted from data (scripts/studies/mss-witness: 1H 0.3, 1D 0.7; 5m, 15m and 4H 0). record stores decision.mss_witness (each timeframe's MSS, side, age, freshness and trend alignment, the lean, and the counterfactual quorum and stance with the witness, would_change) with no behaviour change; on adds the witness to the quorum at the fitted weight, outside the witness tuner (the study found no significant value, so the fitted weight is 0 and on moves no decision); a stale or missing reading drops out; off reads nothing.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return ["on", "record", "off"].includes(v) ? v : "off"; }
+  }),
+  entry({
     // ICT setup layer (src/ict-setup.mjs): ICT as confirmation and context. Not an era switch and no mode-evidence
     // restart: the decision engine is outside ENGINE_CODE; record changes no stance, trade, EA signal or Omega input, and
     // on only adds a caution and a confluence note for the council (evidence, never a block).
