@@ -1,6 +1,7 @@
 // MSS witness (the owner 2026-12-03, relayed by the orchestrator: "setuju kerjakan dan beri bobot yang cukup dominan"):
 // the newest market structure shift (an internal or swing BOS, CHoCH or CHoCH+) on each of 5m, 15m, 1H, 4H and 1D, read
-// into one witness of the Decision Engine's quorum with a dominant, pre-registered weight. Before it, no component carried
+// into one witness of the Decision Engine's quorum, at the weight fitted from data (MSS_RULES: 0, MSS adds nothing
+// significant on the 2026-12-03 study). Before it, no component carried
 // SMC structure across timeframes into the decision (Prophet's d_enc / subtype is the only structure the rooms read; the
 // ICT setup, AMD, smc_choch_plus, SMC_CONFIRM_MODE and htf-cells' structureShift are record, off or narrow).
 //
@@ -42,28 +43,36 @@ export const MSS_CHARTS = Object.freeze([
 ]);
 
 /**
- * The pre-registered rules (2026-12-03, before any measurement; a change is a new version, and the rule token with it):
- *   max_age_bars  an MSS is fresh while its break bar is at most this many closed bars old on its own chart (5m: 1 hour;
- *                 15m: 4 hours; 1H: a day; 4H: 3 days; 1D: 2 weeks of trading days);
- *   tier_weight   a swing-tier break counts fully, an internal one 0.6 (the swing tier is the structure that holds);
- *   tf_weights    the horizon per trading mode (the owner's RFC4: 15m > 1H > D1 in scalp; 5m a trigger only, weight 0,
- *                 recorded beside the lean). intraday and range keep 15m first with more weight on 4H / 1D; swing is the
- *                 flattest, still 15m > 1H > 4H > 1D. Each set sums to 1, so the lean is the weighted sum of the fresh
- *                 charts' signed contributions and reaches +/-1 only when every weighted chart agrees on the swing tier;
- *   weight        the witness's share of the quorum (0.25 of the total after renormalising, the others scaled by 0.75):
- *                 larger than any single room's (the B-11 D1/4H/1H rooms are 0.1263 each, 0.0947 after the scaling).
+ * The fitted rules (the owner 2026-12-03: "lakukan komputasi supaya bobotnya proper bukan spekulasi"; the hand-picked
+ * 0.25 and the 15m > 1H > 4H > 1D order were dropped). Every number below is the output of scripts/studies/mss-witness
+ * (mss-witness-study-v1, report.md), fitted on the chronological train 70% of 1,565 production decisions, 2026-11-09
+ * to 2026-12-03, and checked on the newest 30%. A change is a re-run of the study and a new version, not a hand edit:
+ *   max_age_bars  per chart, the freshness cap whose MSS-side hit rate stood furthest above 0.5 on train (binomial z,
+ *                 n >= 30, grid 2..48 bars);
+ *   tier_weight   not fitted (kept: a swing break 1, an internal 0.6);
+ *   tf_weights    the train argmin of the Brier score of p(up) = 0.5 + a x lean over a 0.1 simplex grid, one set for
+ *                 every mode (intraday, swing and range were too thin to fit apart). NOT validated: the calibration
+ *                 slope on test was 0 and neither half beat the base rate, so the lean is recorded, not trusted;
+ *   weight        the witness tuner's estimator (replayDecision, arms 0.02..0.28 against no MSS, pairedTally, Holm,
+ *                 discovery 200 on train, the test holdout no worse): no arm passed (Holm p 1 for every arm; every test
+ *                 bootstrap CI included 0), so the fitted weight is 0. With weight 0, `on` adds no card and moves
+ *                 nothing; `record` keeps storing the readings so a re-fit on more data can revisit it.
  */
+export const MSS_STUDY = Object.freeze({
+  id: "mss-witness-study-v1", date: "2026-12-03",
+  data_sha256: "a7e81aaa738a494b9448129e33621d4259b8b256cc7f1f13eae30525ad1b0993",
+  script_sha256: "6bf4af52f2357b6e110bc71b4a4156112f3a07f328be3ec0a10dd534ff4e8cca",
+  result_sha256: "c32759e66d3c12e321e811c0b70d9303c3c87106bda950a0ccd1608570fa3de9",
+  verdict: "adds_nothing_significant"
+});
+const FITTED_TF_WEIGHTS = Object.freeze({ 5: 0, 15: 0, 60: 0.3, 240: 0.1, D: 0.6 });
 export const MSS_RULES = Object.freeze({
   profile: "SMC_V1",
-  max_age_bars: Object.freeze({ 5: 12, 15: 16, 60: 24, 240: 18, D: 10 }),
+  max_age_bars: Object.freeze({ 5: 4, 15: 24, 60: 32, 240: 2, D: 8 }),
   tier_weight: Object.freeze({ swing: 1, internal: 0.6 }),
-  tf_weights: Object.freeze({
-    scalp: Object.freeze({ 5: 0, 15: 0.45, 60: 0.3, 240: 0.15, D: 0.1 }),
-    intraday: Object.freeze({ 5: 0, 15: 0.4, 60: 0.3, 240: 0.18, D: 0.12 }),
-    range: Object.freeze({ 5: 0, 15: 0.4, 60: 0.3, 240: 0.18, D: 0.12 }),
-    swing: Object.freeze({ 5: 0, 15: 0.32, 60: 0.28, 240: 0.22, D: 0.18 })
-  }),
-  weight: 0.25
+  tf_weights: Object.freeze({ scalp: FITTED_TF_WEIGHTS, intraday: FITTED_TF_WEIGHTS, range: FITTED_TF_WEIGHTS, swing: FITTED_TF_WEIGHTS }),
+  weight: 0,
+  study: MSS_STUDY
 });
 export const MSS_WITNESS_WEIGHT = MSS_RULES.weight;
 /** The rule token src/mode-shadow.mjs ruleVersionOf adds while the switch is on. */
@@ -126,7 +135,7 @@ export function mssReading(candles, { now = Infinity, mode = "intraday" } = {}) 
     version: MSS_WITNESS_VERSION, mode: String(mode ?? "intraday"), tf_weights: Object.fromEntries(MSS_CHARTS.map((c) => [c.label, tw[c.tf] ?? 0])), htf,
     charts: charts.map(({ dir, ...c }) => c), lean, fresh: counted.length, available: lean !== null,
     trigger_5m: t5?.fresh ? t5.side : null,
-    summary: counted.length ? `The newest fresh market structure shifts: ${words}. The 4H/1D swing structure reads ${htf ?? "none"}.` : "No fresh market structure shift on the 15m, 1H, 4H or 1D chart."
+    summary: counted.length ? `The newest fresh market structure shifts: ${words}. The 4H/1D swing structure reads ${htf ?? "none"}.` : "No fresh market structure shift on a weighted chart."
   };
 }
 
@@ -173,12 +182,14 @@ const slimQ = (q) => (q ? { score: q.score ?? null, long_share: q.long_share ?? 
  * so the outcomes can score the counterfactual later; `to` is the replay stance with the witness. Price-free.
  */
 export function mssWitnessRecord({ mode, reading, actual = null, withMss = null, checks = null, thresholds = {}, stance = "WAIT", weight = MSS_WITNESS_WEIGHT } = {}) {
-  const counted = Boolean(mssCard(reading, { weight }));
+  // available: a fresh weighted reading exists; counted: it would carry weight in the quorum (never at the fitted 0).
+  const available = Boolean(mssCard(reading, { weight }));
+  const counted = available && weight > 0 && weight < 1;
   const without = actual ? replayStance(actual, checks, thresholds) : null;
   const withIt = withMss ? replayStance(withMss, checks, thresholds) : null;
   const wouldChange = Boolean(counted && without && withIt && without.stance !== withIt.stance);
   return {
-    version: MSS_WITNESS_VERSION, mode, rule: MSS_RULE_TOKEN, weight, counted, applied: mode === "on" && counted,
+    version: MSS_WITNESS_VERSION, mode, rule: MSS_RULE_TOKEN, weight, available, counted, applied: mode === "on" && counted,
     lean: reading?.lean ?? null, fresh: reading?.fresh ?? 0, htf: reading?.htf ?? null, trigger_5m: reading?.trigger_5m ?? null,
     tf_weights: reading?.tf_weights ?? null,
     charts: (reading?.charts || []).map((c) => ({ tf: c.tf, side: c.side, kind: c.kind, tier: c.tier, bars_ago: c.bars_ago, fresh: c.fresh, with_trend: c.with_trend, weight: c.weight })),

@@ -6,6 +6,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import * as se from "../src/strategy-engine.mjs";
 import * as de from "../src/decision-engine.mjs";
 import * as ea from "../src/ea-signal.mjs";
@@ -96,20 +97,30 @@ test("MW-1 the switch: off | record | on, code default off, wrangler record; FS1
 
 // ---------------------------------------------------------------- the pre-registered rules
 
-test("MW-2 the pre-registered rules: SMC_V1, max ages per chart, tier weights, horizon weights per mode (15m > 1H > 4H > 1D, 5m a trigger), weight 0.25", () => {
+test("MW-2 the fitted rules (mss-witness-study-v1): SMC_V1, freshness caps per chart, one horizon set fitted on train, witness weight 0 (no arm passed the tuner's estimator); frozen with the study's hashes", () => {
   assert.equal(MSS_RULES.profile, "SMC_V1");
   assert.deepEqual(MSS_CHARTS.map((c) => c.tf), ["5", "15", "60", "240", "D"]);
-  assert.deepEqual({ ...MSS_RULES.max_age_bars }, { 5: 12, 15: 16, 60: 24, 240: 18, D: 10 });
+  assert.deepEqual({ ...MSS_RULES.max_age_bars }, { 5: 4, 15: 24, 60: 32, 240: 2, D: 8 });
   assert.deepEqual({ ...MSS_RULES.tier_weight }, { swing: 1, internal: 0.6 });
-  for (const m of ["scalp", "intraday", "range", "swing"]) {
-    const w = mssTfWeights(m);
-    assert.equal(w[5], 0, `${m}: 5m is a trigger only`);
-    assert.ok(w[15] > w[60] && w[60] > w[240] && w[240] > w.D, `${m}: 15m > 1H > 4H > 1D`);
-    assert.ok(Math.abs(w[15] + w[60] + w[240] + w.D - 1) < 1e-9, `${m}: sums to 1`);
-  }
+  for (const m of ["scalp", "intraday", "range", "swing"]) assert.deepEqual({ ...mssTfWeights(m) }, { 5: 0, 15: 0, 60: 0.3, 240: 0.1, D: 0.6 }, m);
   assert.deepEqual(mssTfWeights("bogus"), mssTfWeights("intraday"));
-  assert.equal(MSS_WITNESS_WEIGHT, 0.25);
-  assert.ok(Object.isFrozen(MSS_RULES) && Object.isFrozen(MSS_RULES.tf_weights.scalp));
+  assert.equal(MSS_WITNESS_WEIGHT, 0, "the fitted weight: MSS added nothing significant");
+  assert.equal(MSS_RULES.weight, MSS_WITNESS_WEIGHT);
+  // The study the numbers come from, and its result file, are in the repository and match the frozen hashes.
+  const st = MSS_RULES.study;
+  assert.deepEqual([st.id, st.date, st.verdict], ["mss-witness-study-v1", "2026-12-03", "adds_nothing_significant"]);
+  const result = readFileSync(new URL("../scripts/studies/mss-witness/mss-study.json", import.meta.url));
+  assert.equal(createHash("sha256").update(result).digest("hex"), st.result_sha256);
+  const json = JSON.parse(result);
+  assert.equal(createHash("sha256").update(readFileSync(new URL("../scripts/studies/mss-witness/mss-study.mjs", import.meta.url))).digest("hex"), st.script_sha256);
+  assert.deepEqual([json.data_sha256, json.script_sha256, json.fitted_weight, json.verdict], [st.data_sha256, st.script_sha256, MSS_WITNESS_WEIGHT, st.verdict]);
+  assert.deepEqual(json.freshness_caps_bars, { ...MSS_RULES.max_age_bars });
+  assert.deepEqual(json.tf_weights, { ...mssTfWeights("intraday") });
+  assert.ok(json.arms.every((a) => a.passes === false));
+  // Price-free: counts, rates, R and weights only (PRICE_LIKE would flag the sample counts, so the keys are checked).
+  const keys = new Set(); (function walk(v) { if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) { keys.add(k); walk(x); } })(json);
+  for (const k of keys) assert.doesNotMatch(k, /price|open|high|low|close|entry|^sl$|^tp|level|atr$/i, `no price field: ${k}`);
+  assert.ok(Object.isFrozen(MSS_RULES) && Object.isFrozen(MSS_RULES.tf_weights.scalp) && Object.isFrozen(MSS_RULES.study));
 });
 
 test("MW-3 the reading: the newest BOS / CHoCH per chart, its age and freshness, with or counter the 4H/1D structure; the lean; price-free", () => {
@@ -118,15 +129,16 @@ test("MW-3 the reading: the newest BOS / CHoCH per chart, its age and freshness,
   assert.equal(own.htf, "down");
   const m15 = own.charts.find((c) => c.tf === "15m");
   assert.deepEqual([m15.side, m15.kind, m15.tier, m15.bars_ago, m15.fresh, m15.with_trend], ["sell", "BOS", "internal", 0, true, true]);
-  assert.equal(own.charts.find((c) => c.tf === "1H").fresh, false, "1H: 27 bars old, over its 24");
-  assert.equal(own.lean, -0.47, "0.4 x 0.6 + 0.18 x 0.6 + 0.12 x 1, sell");
+  assert.equal(own.charts.find((c) => c.tf === "1H").fresh, true, "1H: 27 bars old, within its 32");
+  assert.equal(own.charts.find((c) => c.tf === "4H").fresh, false, "4H: 6 bars old, over its 2");
+  assert.equal(own.lean, -0.9, "1H 0.3 x 1 + 1D 0.6 x 1, sell (15m weighs 0)");
   assert.equal(own.available, true);
   assert.equal(own.charts.find((c) => c.tf === "5m").bars, 0, "no 5m bars: no reading, no trigger");
   assert.equal(own.trigger_5m, null);
   const bull = mssReading(chartsOf(clock, 1), { now: clock.now });
   const b15 = bull.charts.find((c) => c.tf === "15m");
   assert.deepEqual([b15.side, b15.fresh, b15.with_trend], ["buy", true, false], "a bullish break against the 4H/1D down structure");
-  assert.ok(bull.lean > own.lean);
+  assert.equal(bull.lean, own.lean, "the 15m break weighs 0 in the fitted horizon set");
   const none = mssReading({}, { now: clock.now });
   assert.deepEqual([none.available, none.lean, none.fresh], [false, null, 0]);
   assert.equal(mssCard(none), null);
@@ -158,20 +170,21 @@ test("MW-4 closed bars only, no lookahead: each chart's reading at every prefix 
 
 // ---------------------------------------------------------------- the witness
 
-test("MW-5 the witness: 0.25 of the total weight, every other card scaled by 0.75 (larger than any room), out with no fresh reading; the quorum renormalises", () => {
+test("MW-5 the witness: at the fitted weight 0 no card; at a weight w (the study's arms) w of the total, every other card scaled by 1 - w, out with no fresh reading; the quorum renormalises", () => {
   const clock = CLOCKS[1];
   const reading = mssReading(chartsOf(clock, 0), { now: clock.now });
   const cards = de.witnessCards({ global: globalAt(clock.close), strategy: STRATEGY, context: {}, env: BASE_ENV });
   const total = cards.reduce((s, c) => s + c.weight, 0);
-  const withIt = withMssWitness(cards, reading);
+  assert.equal(withMssWitness(cards, reading), cards, "the fitted weight 0: the cards as they are");
+  assert.equal(mssCard(reading).weight, 0);
+  const withIt = withMssWitness(cards, reading, { weight: 0.25 });
   const mss = withIt.find((c) => c.key === MSS_KEY);
   assert.equal(mss.weight, 0.25);
   assert.ok(Math.abs(withIt.reduce((s, c) => s + c.weight, 0) - (0.75 * total + 0.25)) < 1e-3);
-  for (const c of withIt.filter((x) => x.key !== MSS_KEY)) assert.ok(mss.weight > c.weight, `MSS above ${c.key}`);
   for (const c of cards) assert.ok(Math.abs(withIt.find((x) => x.key === c.key).weight - c.weight * 0.75) < 1e-4);
   assert.equal(withMssWitness(cards, mssReading({}, { now: clock.now })), cards, "no fresh MSS: the cards as they are");
   assert.equal(withMssWitness(cards, null), cards);
-  // The quorum counts it; a lean of -0.47 pulls the score down.
+  // The quorum counts it; a sell lean pulls the score down.
   assert.ok(de.quorumOf(withIt, { now: clock.now }).score < de.quorumOf(cards, { now: clock.now }).score);
 });
 
@@ -196,11 +209,13 @@ test("MW-7 the counterfactual: the tuner's replay rule with and without the witn
   assert.equal(replayStance({ score: -0.1, long_share: 0.45, short_share: 0.55 }, checks, t).stance, "SELL");
   assert.equal(replayStance({ score: 0.3, long_share: 0.7, short_share: 0.3 }, { long: [{ id: "reward", pass: false }], short: [] }, t).stance, "WAIT");
   const reading = { lean: -0.5, available: true, fresh: 2, htf: "down", charts: [], tf_weights: {}, summary: "s", trigger_5m: null };
-  const r = mssWitnessRecord({ mode: "record", reading, actual: { score: 0.3, long_share: 0.7, short_share: 0.3 }, withMss: { score: -0.1, long_share: 0.45, short_share: 0.55 }, checks, thresholds: t, stance: "BUY" });
+  const r = mssWitnessRecord({ mode: "record", reading, actual: { score: 0.3, long_share: 0.7, short_share: 0.3 }, withMss: { score: -0.1, long_share: 0.45, short_share: 0.55 }, checks, thresholds: t, stance: "BUY", weight: 0.25 });
+  const fitted = mssWitnessRecord({ mode: "record", reading, actual: { score: 0.3, long_share: 0.7, short_share: 0.3 }, withMss: { score: -0.1, long_share: 0.45, short_share: 0.55 }, checks, thresholds: t, stance: "BUY" });
+  assert.deepEqual([fitted.weight, fitted.available, fitted.counted, fitted.would_change, fitted.to], [0, true, false, false, null], "the fitted weight 0 counts nothing and changes nothing");
   assert.deepEqual([r.counted, r.applied, r.replay_without, r.replay_with, r.would_change, r.to, r.rule], [true, false, "BUY", "SELL", true, "SELL", MSS_RULE_TOKEN]);
-  const same = mssWitnessRecord({ mode: "record", reading, actual: { score: 0.3, long_share: 0.7, short_share: 0.3 }, withMss: { score: 0.2, long_share: 0.62, short_share: 0.38 }, checks, thresholds: t });
+  const same = mssWitnessRecord({ mode: "record", reading, actual: { score: 0.3, long_share: 0.7, short_share: 0.3 }, withMss: { score: 0.2, long_share: 0.62, short_share: 0.38 }, checks, thresholds: t, weight: 0.25 });
   assert.deepEqual([same.would_change, same.to], [false, null]);
-  const notCounted = mssWitnessRecord({ mode: "record", reading: { ...reading, available: false, lean: null }, actual: { score: 0.3 }, withMss: { score: -0.3 }, checks, thresholds: t });
+  const notCounted = mssWitnessRecord({ mode: "record", reading: { ...reading, available: false, lean: null }, actual: { score: 0.3 }, withMss: { score: -0.3 }, checks, thresholds: t, weight: 0.25 });
   assert.equal(notCounted.would_change, false, "no fresh reading: nothing would change");
   assert.doesNotMatch(JSON.stringify(r), PRICE_LIKE);
 });
@@ -228,13 +243,16 @@ test("MW-8 record leaves the witnesses, the quorum, the stance, the trade, the E
         assert.deepEqual(m.quorum_without, { score: off[i].record.quorum.score, long_share: off[i].record.quorum.long_share, short_share: off[i].record.quorum.short_share });
         assert.doesNotMatch(JSON.stringify(m), PRICE_LIKE, `${label}: price-free`);
         if (rec[i].record.trade) traded++;
-        if (m.counted) counted++;
+        if (m.available) counted++;
+        assert.equal(m.counted, false, `${label}: the fitted weight 0 counts nothing`);
+        assert.equal(m.would_change, false, `${label}: so nothing would change`);
+        assert.deepEqual(m.quorum_with, m.quorum_without);
         if (m.would_change) changes++;
       }
     }
   }
-  assert.ok(traded > 0 && counted > 0, "decisions trade and the witness is counted");
-  assert.ok(changes >= 0);
+  assert.ok(traded > 0 && counted > 0, "decisions trade and the readings are recorded");
+  assert.equal(changes, 0);
 });
 
 test("MW-9 record through runDecisionEngine (the fallback council, a sqlite D1): the stored decision equals off's but for decision.mss_witness", async () => {
@@ -252,34 +270,25 @@ test("MW-9 record through runDecisionEngine (the fallback council, a sqlite D1):
     const { mss_witness, ...rest } = rec;
     assert.equal(JSON.stringify(rest), JSON.stringify(off), v.name);
     assert.equal(mss_witness.mode, "record");
-    assert.equal(mss_witness.counted, true);
+    assert.deepEqual([mss_witness.available, mss_witness.counted, mss_witness.weight], [true, false, 0]);
   }
 });
 
 // ---------------------------------------------------------------- on
 
-test("MW-10 on: the MSS card counts in the quorum at 0.25; record's counterfactual quorum is on's quorum; a stale or missing reading drops out (on equals off)", () => {
+test("MW-10 on at the fitted weight 0: no card joins the quorum, the decision equals off's but for decision.mss_witness (record's readings kept); a missing reading likewise", () => {
   const clock = CLOCKS[1];
-  for (const v of VARIANTS) {
-    const bars = chartsOf(clock, v.dir);
-    const rec = run(clock, bars, RECORD), on = run(clock, bars, ON);
+  for (const bars of [...VARIANTS.map((v) => chartsOf(clock, v.dir)), {}]) {
+    const off = run(clock, bars, OFF), rec = run(clock, bars, RECORD), on = run(clock, bars, ON);
     for (let i = 0; i < COUNCILS.length; i++) {
-      const card = on[i].record.witnesses.find((c) => c.key === MSS_KEY);
-      assert.ok(card, v.name);
-      assert.equal(card.weight, 0.25);
-      const q = on[i].record.quorum;
-      assert.deepEqual(rec[i].record.mss_witness.quorum_with, { score: q.score, long_share: q.long_share, short_share: q.short_share }, `${v.name}: record's counterfactual is on's quorum`);
-      assert.equal(on[i].record.mss_witness.applied, true);
-      assert.equal(on[i].record.mss_witness.replay_with, rec[i].record.mss_witness.replay_with);
-      assert.ok(on[i].evidence.witnesses.some((w) => w.key === MSS_KEY), "the council sees the witness in on");
+      assert.ok(!on[i].record.witnesses.some((c) => c.key === MSS_KEY), "no MSS card at weight 0");
+      assert.ok(!on[i].evidence.witnesses.some((w) => w.key === MSS_KEY), "the council sees no MSS witness");
+      const { mss_witness: m, ...rest } = on[i].record;
+      assert.equal(JSON.stringify(rest), JSON.stringify(off[i].record));
+      assert.equal(JSON.stringify(BEHAVIOUR(on[i])), JSON.stringify(BEHAVIOUR(off[i])));
+      assert.deepEqual([m.mode, m.applied, m.counted, m.would_change], ["on", false, false, false]);
+      assert.deepEqual(m.charts, rec[i].record.mss_witness.charts, "the same readings as record");
     }
-  }
-  // No fresh reading: on adds nothing.
-  const offNone = run(clock, {}, OFF), onNone = run(clock, {}, ON);
-  for (let i = 0; i < COUNCILS.length; i++) {
-    const { mss_witness, ...rest } = onNone[i].record;
-    assert.equal(mss_witness.counted, false);
-    assert.equal(JSON.stringify(rest), JSON.stringify(offNone[i].record));
   }
 });
 

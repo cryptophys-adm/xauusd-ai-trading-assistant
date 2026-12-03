@@ -340,7 +340,7 @@ export function mssWitnessPart(d) {
   const q = (x) => (x && typeof x === "object" ? { score: num(x.score), long_share: num(x.long_share), short_share: num(x.short_share) } : null);
   const st = (v) => (MSS_STANCES.includes(v) ? v : null);
   return {
-    mode: str(m.mode, 10), weight: num(m.weight), counted: m.counted === true, applied: m.applied === true, lean: num(m.lean), fresh: num(m.fresh),
+    mode: str(m.mode, 10), weight: num(m.weight), available: m.available === true || m.counted === true, counted: m.counted === true, applied: m.applied === true, lean: num(m.lean), fresh: num(m.fresh),
     htf: ["up", "down", "mixed"].includes(m.htf) ? m.htf : null, trigger_5m: MSS_SIDES.includes(m.trigger_5m) ? m.trigger_5m : null,
     charts: (Array.isArray(m.charts) ? m.charts : []).filter((c) => MSS_TF.includes(c?.tf)).map((c) => ({
       tf: c.tf, side: MSS_SIDES.includes(c.side) ? c.side : null, kind: ["BOS", "CHoCH", "CHoCH+"].includes(c.kind) ? c.kind : null,
@@ -352,9 +352,9 @@ export function mssWitnessPart(d) {
 }
 /** The days the MSS tally covers. */
 export const MSS_TALLY_DAYS = 7;
-/** The tally's one SELECT (engine_decisions, the last MSS_TALLY_DAYS days): would_change x to, and the decisions counted. */
+/** The tally's one SELECT (engine_decisions, the last MSS_TALLY_DAYS days): would_change x to, and the decisions with a fresh reading (`counted`: available, or counted before the fitted weight). */
 export const MSS_TALLY_SQL = `SELECT json_extract(decision_json, '$.mss_witness.would_change') AS would_change, json_extract(decision_json, '$.mss_witness.to') AS to_stance,
-    COUNT(*) AS n, SUM(CASE WHEN json_extract(decision_json, '$.mss_witness.counted') = 1 THEN 1 ELSE 0 END) AS counted
+    COUNT(*) AS n, SUM(CASE WHEN json_extract(decision_json, '$.mss_witness.available') = 1 OR json_extract(decision_json, '$.mss_witness.counted') = 1 THEN 1 ELSE 0 END) AS counted
   FROM engine_decisions WHERE bar_close >= ? AND json_extract(decision_json, '$.mss_witness') IS NOT NULL GROUP BY 1, 2`;
 /** Pure: the tally from MSS_TALLY_SQL's rows: { days, decisions, counted, would_change, to: { BUY, SELL, WAIT } }. */
 export function mssWitnessTally(rows, { days = MSS_TALLY_DAYS } = {}) {

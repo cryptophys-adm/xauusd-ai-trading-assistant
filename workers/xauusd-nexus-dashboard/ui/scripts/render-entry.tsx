@@ -1097,17 +1097,17 @@ const GATING_MSS = {
   ...(gatingPass as any),
   switches: [...(gatingPass as any).switches.filter((r: any) => r.key !== "MSS_WITNESS_MODE"), MSS_ROW],
   mss_witness: {
-    latest: { mode: "record", weight: 0.25, counted: true, applied: false, lean: -0.47, fresh: 3, htf: "down", trigger_5m: "sell",
+    latest: { mode: "record", weight: 0, available: true, counted: false, applied: false, lean: -0.9, fresh: 2, htf: "down", trigger_5m: "sell",
       charts: [
         { tf: "5m", side: "sell", kind: "CHoCH", tier: "internal", bars_ago: 2, fresh: true, with_trend: true, weight: 0 },
-        { tf: "15m", side: "sell", kind: "BOS", tier: "internal", bars_ago: 0, fresh: true, with_trend: true, weight: 0.4 },
-        { tf: "1H", side: "sell", kind: "BOS", tier: "swing", bars_ago: 27, fresh: false, with_trend: true, weight: 0.3 },
-        { tf: "4H", side: "sell", kind: "BOS", tier: "internal", bars_ago: 6, fresh: true, with_trend: true, weight: 0.18 },
-        { tf: "1D", side: "sell", kind: "BOS", tier: "swing", bars_ago: 3, fresh: true, with_trend: true, weight: 0.12 }
+        { tf: "15m", side: "sell", kind: "BOS", tier: "internal", bars_ago: 0, fresh: true, with_trend: true, weight: 0 },
+        { tf: "1H", side: "sell", kind: "BOS", tier: "swing", bars_ago: 27, fresh: true, with_trend: true, weight: 0.3 },
+        { tf: "4H", side: "sell", kind: "BOS", tier: "internal", bars_ago: 6, fresh: false, with_trend: true, weight: 0.1 },
+        { tf: "1D", side: "sell", kind: "BOS", tier: "swing", bars_ago: 3, fresh: true, with_trend: true, weight: 0.6 }
       ],
-      stance: "BUY", replay_without: "BUY", replay_with: "WAIT", would_change: true, to: "WAIT",
-      quorum_without: { score: 0.21, long_share: 0.62, short_share: 0.38 }, quorum_with: { score: 0.04, long_share: 0.47, short_share: 0.53 } },
-    recent: { days: 7, decisions: 412, counted: 288, would_change: 37, to: { BUY: 6, SELL: 9, WAIT: 22 } }
+      stance: "BUY", replay_without: "BUY", replay_with: "BUY", would_change: false, to: null,
+      quorum_without: { score: 0.21, long_share: 0.62, short_share: 0.38 }, quorum_with: { score: 0.21, long_share: 0.62, short_share: 0.38 } },
+    recent: { days: 7, decisions: 412, counted: 288, would_change: 0, to: { BUY: 0, SELL: 0, WAIT: 0 } }
   }
 };
 const GATING_PRICES = ["3990", "3997", "4004", "4010", "4000.00", "7.00 apart"];
@@ -1181,9 +1181,9 @@ const GATING_VIEWS: Entry[] = [
     shows: ["AMD_MANIPULATION_GUARD_MODE", "RFC1 Cell C", "87 closed at -0.26R each", "AMD MANIPULATION, not reclaimed: record, would have blocked the BUY; on its own it closed at -0.8R"] },
   { name: "GatingPanelAmdCorroboration", View: gatingPanel({ sel: "amd_corroboration" }, true, GATING_AMD), fixture: { sel: "amd_corroboration" },
     shows: ["AMD_CORROBORATION_MODE", "never a block", "▲ counter-absorption · ▼ corroborated (gmi_absorption) · footprint SELL WALL LIMIT", "30d: 2 corroborated · 2 uncorroborated · 3 counter-absorption cautions"] },
-  { name: "GatingMss", View: ({ d }) => <GatingView d={d} canControl />, fixture: GATING_MSS, shows: ["MSS witness", "would → WAIT"] },
+  { name: "GatingMss", View: ({ d }) => <GatingView d={d} canControl />, fixture: GATING_MSS, shows: ["MSS witness", "▼ lean"] },
   { name: "GatingMssPanel", View: ({ d }) => <GatingView d={GATING_MSS} canControl initial={{ sel: typeof d?.sel === "string" ? d.sel : "mss_witness" }} />, fixture: { sel: "mss_witness" },
-    shows: ["MSS_WITNESS_MODE", "mss-witness.mjs · mssReading · decision-engine.mjs assess", "data-mss-table", 'data-mss-tf="15m"', 'data-mss-tf="1D"', "trigger", "would change to WAIT", "7d: 412 decisions · counted 288 · would change 37 (to BUY 6 · to SELL 9 · to WAIT 22)", "FS1: changes on Feature switches"] },
+    shows: ["MSS_WITNESS_MODE", "mss-witness.mjs · mssReading · decision-engine.mjs assess", "data-mss-table", 'data-mss-tf="15m"', 'data-mss-tf="1D"', "0 (fitted: mss-witness-study-v1)", "no significant value", "7d: 412 decisions · with a fresh MSS 288 · would change 0 (to BUY 0 · to SELL 0 · to WAIT 0)", "FS1: changes on Feature switches"] },
   { name: "GatingIct", View: ({ d }) => <GatingView d={d} canControl />, fixture: GATING_ICT, shows: ["ICT setup", "conflict"] },
   { name: "GatingIctPanel", View: ({ d }) => <GatingView d={GATING_ICT} canControl initial={{ sel: typeof d?.sel === "string" ? d.sel : "ict_setup" }} />, fixture: { sel: "ict_setup" },
     shows: ["ICT_SETUP_MODE", "ict-setup.mjs · analyzeIctSetup · decision-engine.mjs assess", "ict_sweep_mss (never live)", "FS1: changes on Feature switches",

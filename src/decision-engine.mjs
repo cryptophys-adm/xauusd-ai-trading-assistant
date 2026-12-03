@@ -1456,7 +1456,7 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   // keeps the counterfactual only (scalp_weights), "off" nothing. MS2's shadow pass keeps the live cards (witnesses given).
   const scalpWeights = scalpHorizonWeightsMode(env);
   const cardsS = !witnesses?.cards && scalp && scalpWeights === "on" ? scalpHorizonCards(cards0) : cards0;
-  // MSS_WITNESS_MODE (src/mss-witness.mjs): the newest structure shift per timeframe, one witness at a dominant weight.
+  // MSS_WITNESS_MODE (src/mss-witness.mjs): the newest structure shift per timeframe, one witness at its fitted weight (0).
   // "on": it joins the quorum (every other witness scaled by 1 - w); "record": only its counterfactual quorum is kept
   // (decision.mss_witness); "off": nothing is read. MS2's shadow pass keeps the live cards (witnesses given).
   const mssMode = witnesses?.cards ? "off" : mssWitnessMode(env);
