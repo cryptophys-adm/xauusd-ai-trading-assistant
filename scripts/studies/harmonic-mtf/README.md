@@ -1,0 +1,58 @@
+# harmonic-mtf: HMTF-20261203 (harmonic multi-timeframe confluence, target placement, geometry)
+
+This is a read-only study, approved by the owner on 2026-12-03 under the read-only D1 SELECT grant for the harmonic studies.
+
+What it does not do:
+- It changes nothing in src/ and touches no switch or knob (HARMONIC_PRZ_LEVEL_MODE and HARMONIC_NAV_MODE are untouched), and it does not deploy.
+- Its output is price-free: counts, rates, R and ATR units only.
+
+Held-out hygiene: harmonic-prz-study-v2 holds out every bar from 2026-12-03T05:00Z (minute_ms 1796274000000) onward. This study reads only bars and decisions before that point, and `study.mjs` throws if a 1m bar at or after it is present.
+
+## Files
+
+| file | what | sha256 |
+|---|---|---|
+| PLAN.md | Q1 (confluence) + Q2 (TP placement), frozen before any outcome | 279f5e5f04a9df05c92baf2f5c6f28fae89511520e06badbc638db91148c11e3 |
+| study.mjs | Q1 + Q2 script, run once | e290d77f3d5a351a7e1232a31c7603b23b30d6b57ecf0cfaf406dabdf875974f |
+| result.json | Q1 + Q2 result (price-free) | 5980abb032c3b2341356f9e1e79a6c1fe54485e895098324b0524f03820fd056 |
+| PLAN-Q3.md | Q3 (geometry_score vs outcome), a labelled follow-up frozen before any Q3 statistic | 57c6c2fc7ae695d64e11bb9cf4c03b15796979e2695a6b67764b04e9ae00520f |
+| q3.mjs | study.mjs + 3 edits (stores geometry_score, Q3 output, seed 20261204) | ecb8c1b9289821d65cc671faf15a361c6259a76b282d5ad0579df006caed8c33 |
+| result-q3.json | Q3 result (price-free) | 202db92c787b5ee9706730479aa61eae4da09f1da71be0d49d5c4adbac698679 |
+| volume.mjs | events per chart per trading day, for the CTA harmonic alert estimate (prints JSON) | 6feab59af2d797471e41a09150bc7f838e759c8b74df5c76cd7670dbfad03e89 |
+
+Code as run: origin/main 172fd9a.
+- src/harmonic-patterns.mjs dab5258b…
+- src/harmonic-targets.mjs 9b6f6854…
+- src/quant-cost-model.mjs 2b34f253…
+
+## Data (not committed; `data/` is git-ignored)
+
+| file | source | sha256 |
+|---|---|---|
+| data/bars1m.json | `SELECT minute_ms, o, h, l, c FROM ledger_bars_1m ORDER BY minute_ms`, kept where minute_ms < 1796274000000 (15,063 rows, 11-17 → 12-03T04:59Z) | f1fc92a8f7bd38f434bd64cbca71b592bfb51ea8723f64138d0fd68270d8afaf |
+| data/series.json | the feed's closed m15/h1/h4/d1 bars, each as first seen closed in the hourly `strategy_inputs` captures (gunzipJson of inputs_gz), kept where close_time ≤ the cutoff | 53883564b17d3f31901ef54100552deebbd58c063ff4794f116c53b51b23ba16 |
+| data/keylevels.json | `SELECT bar_close, json_extract(decision_json,'$.strategy.atr_h1'), json_extract(decision_json,'$.key_levels') FROM engine_decisions WHERE bar_close < '2026-12-03T05:00' ORDER BY bar_close` as [{ bar_close, atr_h1, kl }] | 26fc00cc747d394e6644177f5ad043979b4d20c1f94ac514d94f21a209e11a09 |
+
+## Re-run
+
+Place the three data files in `scripts/studies/harmonic-mtf/data/` and check their hashes. Then run from a checkout of 172fd9a:
+
+    node scripts/studies/harmonic-mtf/study.mjs  scripts/studies/harmonic-mtf .   # writes result.json
+    node scripts/studies/harmonic-mtf/q3.mjs     scripts/studies/harmonic-mtf .   # writes result-q3.json
+    node scripts/studies/harmonic-mtf/volume.mjs scripts/studies/harmonic-mtf .   # prints the volume JSON
+
+Both result scripts are deterministic (seeded bootstraps).
+
+## Results in brief
+
+- Q1, confluence: every Holm verdict is "insufficient", meaning fewer than 30 test events in at least one group.
+  - Two-chart confluence reverses slightly more often but earns no more R.
+  - A conflicting opposite-direction PRZ is harmful on test (reversal −0.31, −0.53R), but its test n is 27.
+- Q2, take-profit placement: every verdict is "not_proven".
+  - T1 and T2 are indistinguishable after costs, and both are negative on test.
+  - The engine's key-zone target is the worst on test: it mostly lies beyond T2 (129 of 181).
+  - The hybrid collapses to T1.
+- Q3, geometry: a weak positive rank relation only.
+  - Spearman with net R to T2 is "proven" by the rule (test ρ +0.26, Holm 0.024), but the test window covers only about 5 trading days, so its CI is likely too narrow.
+  - The other five tests are not proven or insufficient, and the 0.70 gate is not re-tuned.
+- 4H and 1D are insufficient everywhere, and 1H effectively too: 1m coverage starts on 11-17.

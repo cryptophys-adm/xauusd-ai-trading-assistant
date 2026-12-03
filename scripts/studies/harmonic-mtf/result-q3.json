@@ -1,0 +1,392 @@
+{
+  "study": "HMTF-20261203-Q3",
+  "plan_sha256": "57c6c2fc7ae695d64e11bb9cf4c03b15796979e2695a6b67764b04e9ae00520f",
+  "script_sha256": "ecb8c1b9289821d65cc671faf15a361c6259a76b282d5ad0579df006caed8c33",
+  "data_sha256": {
+    "bars1m": "f1fc92a8f7bd38f434bd64cbca71b592bfb51ea8723f64138d0fd68270d8afaf",
+    "series": "53883564b17d3f31901ef54100552deebbd58c063ff4794f116c53b51b23ba16",
+    "keylevels": "26fc00cc747d394e6644177f5ad043979b4d20c1f94ac514d94f21a209e11a09"
+  },
+  "split_cut": "2026-11-27T18:00",
+  "n": {
+    "all": 277,
+    "train": 195,
+    "test": 82
+  },
+  "tertile_cuts": {
+    "low_max": 0.448,
+    "mid_max": 0.558
+  },
+  "geometry_range": [
+    0,
+    0.886
+  ],
+  "family": [
+    {
+      "test_name": "high - low tertile: reversal",
+      "kind": "tertile",
+      "train": {
+        "nHigh": 65,
+        "nLow": 65,
+        "high": 0.538,
+        "low": 0.431,
+        "diff": 0.108,
+        "ci": [
+          -0.024,
+          0.241
+        ],
+        "p": 0.12
+      },
+      "test": {
+        "nHigh": 36,
+        "nLow": 22,
+        "high": 0.472,
+        "low": 0.455,
+        "diff": 0.018,
+        "ci": [
+          -0.231,
+          0.402
+        ],
+        "p": 0.941
+      },
+      "holm": 1,
+      "verdict": "insufficient"
+    },
+    {
+      "test_name": "Spearman: reversal",
+      "kind": "spearman",
+      "train": {
+        "n": 195,
+        "diff": 0.087,
+        "ci": [
+          -0.03,
+          0.213
+        ],
+        "p": 0.144
+      },
+      "test": {
+        "n": 82,
+        "diff": 0.091,
+        "ci": [
+          -0.17,
+          0.529
+        ],
+        "p": 0.644
+      },
+      "holm": 1,
+      "verdict": "not_proven"
+    },
+    {
+      "test_name": "high - low tertile: net R to T1",
+      "kind": "tertile",
+      "train": {
+        "nHigh": 65,
+        "nLow": 65,
+        "high": -0.088,
+        "low": 0.904,
+        "diff": -0.992,
+        "ci": [
+          -2.997,
+          0.327
+        ],
+        "p": 0.212
+      },
+      "test": {
+        "nHigh": 36,
+        "nLow": 22,
+        "high": -0.229,
+        "low": -0.227,
+        "diff": -0.002,
+        "ci": [
+          -0.49,
+          0.847
+        ],
+        "p": 0.835
+      },
+      "holm": 1,
+      "verdict": "insufficient"
+    },
+    {
+      "test_name": "Spearman: net R to T1",
+      "kind": "spearman",
+      "train": {
+        "n": 195,
+        "diff": 0.074,
+        "ci": [
+          -0.063,
+          0.256
+        ],
+        "p": 0.345
+      },
+      "test": {
+        "n": 82,
+        "diff": 0.153,
+        "ci": [
+          0.008,
+          0.375
+        ],
+        "p": 0.037
+      },
+      "holm": 0.185,
+      "verdict": "not_proven"
+    },
+    {
+      "test_name": "high - low tertile: net R to T2",
+      "kind": "tertile",
+      "train": {
+        "nHigh": 65,
+        "nLow": 65,
+        "high": -0.112,
+        "low": 1.11,
+        "diff": -1.222,
+        "ci": [
+          -4.886,
+          0.572
+        ],
+        "p": 0.542
+      },
+      "test": {
+        "nHigh": 36,
+        "nLow": 22,
+        "high": -0.21,
+        "low": -0.471,
+        "diff": 0.261,
+        "ci": [
+          -0.02,
+          0.661
+        ],
+        "p": 0.067
+      },
+      "holm": 0.269,
+      "verdict": "insufficient"
+    },
+    {
+      "test_name": "Spearman: net R to T2",
+      "kind": "spearman",
+      "train": {
+        "n": 195,
+        "diff": 0.167,
+        "ci": [
+          0.009,
+          0.329
+        ],
+        "p": 0.038
+      },
+      "test": {
+        "n": 82,
+        "diff": 0.257,
+        "ci": [
+          0.197,
+          0.369
+        ],
+        "p": 0.004
+      },
+      "holm": 0.024,
+      "verdict": "proven"
+    }
+  ],
+  "by_tertile": {
+    "low": {
+      "train": {
+        "n": 65,
+        "reversal": 0.431,
+        "r_t1": 0.904,
+        "r_t2": 1.11,
+        "insufficient": false
+      },
+      "test": {
+        "n": 22,
+        "reversal": 0.455,
+        "r_t1": -0.227,
+        "r_t2": -0.471,
+        "insufficient": true
+      },
+      "all": {
+        "n": 87,
+        "reversal": 0.437,
+        "r_t1": 0.618,
+        "r_t2": 0.71,
+        "insufficient": false
+      }
+    },
+    "mid": {
+      "train": {
+        "n": 65,
+        "reversal": 0.385,
+        "r_t1": -0.352,
+        "r_t2": -0.216,
+        "insufficient": false
+      },
+      "test": {
+        "n": 24,
+        "reversal": 0.333,
+        "r_t1": -0.413,
+        "r_t2": -0.14,
+        "insufficient": true
+      },
+      "all": {
+        "n": 89,
+        "reversal": 0.371,
+        "r_t1": -0.368,
+        "r_t2": -0.196,
+        "insufficient": false
+      }
+    },
+    "high": {
+      "train": {
+        "n": 65,
+        "reversal": 0.538,
+        "r_t1": -0.088,
+        "r_t2": -0.112,
+        "insufficient": false
+      },
+      "test": {
+        "n": 36,
+        "reversal": 0.472,
+        "r_t1": -0.229,
+        "r_t2": -0.21,
+        "insufficient": false
+      },
+      "all": {
+        "n": 101,
+        "reversal": 0.515,
+        "r_t1": -0.138,
+        "r_t2": -0.147,
+        "insufficient": false
+      }
+    }
+  },
+  "by_chart": {
+    "5m": {
+      "low": {
+        "n": 66,
+        "reversal": 0.455,
+        "r_t1": 0.856,
+        "r_t2": 1.063,
+        "insufficient": false
+      },
+      "mid": {
+        "n": 69,
+        "reversal": 0.377,
+        "r_t1": -0.353,
+        "r_t2": -0.159,
+        "insufficient": false
+      },
+      "high": {
+        "n": 80,
+        "reversal": 0.513,
+        "r_t1": -0.121,
+        "r_t2": -0.164,
+        "insufficient": false
+      }
+    },
+    "15m": {
+      "low": {
+        "n": 20,
+        "reversal": 0.4,
+        "r_t1": -0.081,
+        "r_t2": -0.366,
+        "insufficient": true
+      },
+      "mid": {
+        "n": 17,
+        "reversal": 0.353,
+        "r_t1": -0.418,
+        "r_t2": -0.337,
+        "insufficient": true
+      },
+      "high": {
+        "n": 20,
+        "reversal": 0.55,
+        "r_t1": -0.162,
+        "r_t2": -0.038,
+        "insufficient": true
+      }
+    },
+    "1H": {
+      "low": {
+        "n": 1,
+        "reversal": 0,
+        "r_t1": -1.086,
+        "r_t2": -1.086,
+        "insufficient": true
+      },
+      "mid": {
+        "n": 3,
+        "reversal": 0.333,
+        "r_t1": -0.431,
+        "r_t2": -0.246,
+        "insufficient": true
+      },
+      "high": {
+        "n": 1,
+        "reversal": 0,
+        "r_t1": -1.018,
+        "r_t2": -1.018,
+        "insufficient": true
+      }
+    },
+    "4H": {
+      "low": {
+        "n": 0,
+        "reversal": null,
+        "r_t1": null,
+        "r_t2": null,
+        "insufficient": true
+      },
+      "mid": {
+        "n": 0,
+        "reversal": null,
+        "r_t1": null,
+        "r_t2": null,
+        "insufficient": true
+      },
+      "high": {
+        "n": 0,
+        "reversal": null,
+        "r_t1": null,
+        "r_t2": null,
+        "insufficient": true
+      }
+    },
+    "1D": {
+      "low": {
+        "n": 0,
+        "reversal": null,
+        "r_t1": null,
+        "r_t2": null,
+        "insufficient": true
+      },
+      "mid": {
+        "n": 0,
+        "reversal": null,
+        "r_t1": null,
+        "r_t2": null,
+        "insufficient": true
+      },
+      "high": {
+        "n": 0,
+        "reversal": null,
+        "r_t1": null,
+        "r_t2": null,
+        "insufficient": true
+      }
+    }
+  },
+  "gate_070": {
+    "pass": {
+      "n": 38,
+      "reversal": 0.605,
+      "r_t1": -0.061,
+      "r_t2": -0.09,
+      "insufficient": false
+    },
+    "fail": {
+      "n": 239,
+      "reversal": 0.418,
+      "r_t1": 0.039,
+      "r_t2": 0.138,
+      "insufficient": false
+    }
+  }
+}
