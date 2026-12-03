@@ -179,8 +179,11 @@ export function liquiditySweeps(b, a, d1) {
   return out.sort((x, y) => x.bar_idx - y.bar_idx);
 }
 
-/** Pure: the swing trend of a chart's closed bars (SMC_V1), "up" | "down" | null. */
-function trendOf(candles, now) {
+/**
+ * Pure: the swing trend of a chart's closed bars (SMC_V1), "up" | "down" | null. Exported for PR-H4
+ * (src/public-harmonics.mjs: the trend of the charts above a harmonic pattern's chart), unchanged.
+ */
+export function trendOf(candles, now) {
   try {
     const bars = smcBars(candles, { now, maxBars: 160 });
     return analyzeBars(bars, { opts: SMC_V1 }).trend.swing ?? null;

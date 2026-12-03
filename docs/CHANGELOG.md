@@ -5,6 +5,10 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-03
+- feat(public): PR-H4, a per-pattern `trend` `{ charts, bias, with }` in `PublicProjection.harmonics()` (owner 2026-12-03: "hanya posting yang didukung trend dan TF mulai 5m saja"; the CTA filters on it).
+  - `charts`: the swing trend of the charts above the pattern's chart (5m: 15m+1H; 15m: 1H+4H; 1H: 4H+daily; 4H: daily; daily: daily; 1m: `trend: null`), read with `src/ict-setup.mjs` `trendOf` (exported, unchanged) at the pattern chart's own close; `bias` by `htfBiasOf`; `with` true / false (opposite or mixed) / null.
+  - Read once per chart close from the series the step already reads: no extra KV read, about 0.2 to 1.1 ms per trend chart. Additive; version stays `cryptophys.public-harmonics.v1`. A stored value without `trend` is re-detected once.
+  - Detector, harmonic-prz-levels, harmonic-nav and the decision engine untouched; ENGINE hashes unchanged. Tests PH9 to PH13 (mapping, ict-setup parity, with/mixed/missing, prefix no-lookahead, re-detect).
 - feat(public): PH1, `PublicProjection.harmonics({ sinceCloseMs })` for the CTA's harmonic signals (owner 2026-12-03: "buatkan signal harmonic pattern untuk CTA … untuk semua timeframe, untuk setiap pattern yang terbentuk fit, lengkap dengan informasi PRZ & Risk Boundaries"; the CTA Worker builds the posts).
   - `src/public-harmonics.mjs`: the harmonic patterns of 1m, 5m, 15m, 1H, 4H and daily (the Harmonics view's series and windows), read from one KV key `public:harmonics:v1` the 5-minute ledger step writes (`runHarmonicsStep`, after `runPatternsStep`; a chart detected only on its own new close; a write only on a change; 7 KV reads a run).
   - Per pattern: a stable `id`, chart, name, direction, state, points X-D with price and close time, PRZ low/high, the detector's invalidation level, T1/T2 with reached flags and times, geometry score and whether it is provisional, when D formed and when the reversal confirmed, and for a dead pattern `ended` `{ reason: invalidated | expired, at_ms }`.
