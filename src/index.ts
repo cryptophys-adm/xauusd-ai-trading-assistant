@@ -247,7 +247,7 @@ import { runDecisionEngine, runPendingDecision, runCouncilShadowSweep, decisionE
 import { runComplianceChecks, readCompliance } from "./compliance.mjs";
 import { pushDecisionCards, aetherPushStatus, pushWeightingReport, pushWitnessTuningReport, pushExecutionReport, pushModelReport } from "./aether-push.mjs";
 import { sendOwnerCorrections, recordOwnerCorrection } from "./owner-corrections.mjs";
-import { applyWitnessTuning, readWitnessTuning, witnessTuningMessage, witnessTuningReport } from "./witness-tuning.mjs";
+import { applyWitnessTuning, readWitnessTuning, resumeWitnessTuning, setOwnerWitnessWeights, witnessTuningMessage, witnessTuningReport, witnessWeightsImpact } from "./witness-tuning.mjs";
 import { applyRoomTuning, readRoomTuning, roomTuningMessage, roomTuningReport } from "./room-tuning.mjs";
 import { runTuneStep, readTuneRuns } from "./tune-runs.mjs";
 import { pushDoctrineFacts } from "./doctrine-facts.mjs";
@@ -1878,6 +1878,28 @@ export class OmegaGateway extends WorkerEntrypoint<Env> {
   async setCouncilKnob(input: { knob?: string; value?: unknown; reset?: boolean; confirm?: boolean; from?: unknown; actor?: string; actor_sub?: string | null }): Promise<JsonObject> {
     await this.fs();
     const r = await setOwnerKnob(this.env, { knob: input?.knob, value: input?.value, reset: input?.reset === true, confirm: input?.confirm === true, from: input?.from ?? null, actor_sub: input?.actor_sub ?? null, send: (t: string) => sendTelegram(this.env, t) });
+    return r as unknown as JsonObject;
+  }
+  /**
+   * Item 7: the owner's pin of the Decision Engine's witness weights, through the Omega Worker's POST /api/witness-weights
+   * ({ weights } previews, { weights, confirm: true, from } pins and pauses the tuner); setOwnerWitnessWeights checks the
+   * owner again, writes D1 witness_weighting_state, the omega_events row and one Telegram line.
+   */
+  async setWitnessWeights(input: { weights?: unknown; confirm?: boolean; from?: unknown; actor?: string; actor_sub?: string | null }): Promise<JsonObject> {
+    await this.fs();
+    const r = await setOwnerWitnessWeights(this.env, { weights: input?.weights, confirm: input?.confirm === true, from: typeof input?.from === "string" ? input.from : null, actor_sub: input?.actor_sub ?? null, send: (t: string) => sendTelegram(this.env, t) });
+    return r as unknown as JsonObject;
+  }
+  /** Item 7: the owner's POST /api/witness-weights/resume ({} previews, { confirm: true, from } hands the set back to the tuner). */
+  async resumeWitnessWeights(input: { confirm?: boolean; from?: unknown; actor?: string; actor_sub?: string | null }): Promise<JsonObject> {
+    await this.fs();
+    const r = await resumeWitnessTuning(this.env, { confirm: input?.confirm === true, from: typeof input?.from === "string" ? input.from : null, actor_sub: input?.actor_sub ?? null, send: (t: string) => sendTelegram(this.env, t) });
+    return r as unknown as JsonObject;
+  }
+  /** Item 7: the owner's read-only impact preview of a witness set (POST /api/witness-weights/replay); never writes. */
+  async witnessWeightsImpact(input: { weights?: unknown; days?: unknown; actor?: string; actor_sub?: string | null }): Promise<JsonObject> {
+    await this.fs();
+    const r = await witnessWeightsImpact(this.env, { weights: input?.weights, days: typeof input?.days === "number" ? input.days : undefined, actor_sub: input?.actor_sub ?? null });
     return r as unknown as JsonObject;
   }
   /**

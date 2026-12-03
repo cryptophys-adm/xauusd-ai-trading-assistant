@@ -1438,5 +1438,48 @@
       "at": "2026-11-29T14:00:00.000Z",
       "id": "ww:fc13d536"
     }
-  ]
+  ],
+  "owner_pin": {
+    "pinned": false,
+    "tuner": "auto",
+    "can_pin": true,
+    "pinned_at": null,
+    "auto_before_pin": null,
+    "last_change": {
+      "kind": "activated",
+      "at": "2026-11-29T14:00:00.000Z",
+      "id": "ww:fc13d536"
+    },
+    "cooldown_until": "2026-12-06T14:00:00.000Z",
+    "bounds": {
+      "keys": [
+        "D1",
+        "H4",
+        "H1",
+        "M15",
+        "NEWS",
+        "MACRO",
+        "STRATEGY",
+        "KEY_LEVELS",
+        "REGIME",
+        "TREND_TF",
+        "MACRO_DRIVERS",
+        "SESSION",
+        "CALENDAR",
+        "STRATEGY_AGENTS"
+      ],
+      "min": 0.02,
+      "max": 0.28,
+      "sum": 1,
+      "sum_tolerance": 0.001,
+      "decimals": 4,
+      "fixed": {
+        "SESSION": 0.02
+      },
+      "outside": [
+        "POSITIONING",
+        "MSS"
+      ]
+    }
+  }
 }

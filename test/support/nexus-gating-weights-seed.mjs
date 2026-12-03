@@ -9,13 +9,15 @@
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { EXTENDED_WITNESS_WEIGHTS } from "../../src/decision-engine.mjs";
-import { WITNESS_TUNING_VERSION, WITNESS_TIMEFRAME, neighbourWeights, shiftWeights, weightsChange, witnessWeightsId } from "../../src/witness-tuning.mjs";
+import { WITNESS_TUNING_VERSION, WITNESS_TIMEFRAME, neighbourWeights, ownerPinView, shiftWeights, weightsChange, witnessWeightsId } from "../../src/witness-tuning.mjs";
 
 export const WEIGHTS_FILES = { "weighting-engine.json": "auto", "weighting-engine-frozen.json": "frozen" };
 
 const B11 = { ...EXTENDED_WITNESS_WEIGHTS };
 const head = { version: WITNESS_TUNING_VERSION, family: "witness_weighting", timeframe: WITNESS_TIMEFRAME, name: "Decision Engine witness weights" };
 const holm = (live) => ({ month: "2026-12", alpha: 0.05, tests: live.length, live });
+/** The seed's "now" for the owner's pin view (item 7, #837: `owner_pin`, the tuner's own ownerPinView). */
+const SEED_NOW = Date.parse("2026-12-03T10:00:00.000Z");
 
 /** The arms' replay, stated per changed witness and direction (the rest collect). */
 const ARM_STATS = {
@@ -53,6 +55,7 @@ export function seedWeights() {
       { kind: "activated", from: b11Id, reason: "daily room up: better on discovery (Holm) and no worse on the holdout", at: "2026-11-29T14:00:00.000Z", id: activeId }
     ]
   };
+  auto.owner_pin = ownerPinView({}, auto.active, { previous: B11, history: auto.history }, SEED_NOW);
   const frozen = {
     status: "ok", window_days: 21, scoring: "cryptophys.outcome-scoring.v3", mode: "default",
     active: { id: b11Id, weights: B11, source: "default", activated_at: null, change: weightsChange(B11) },
@@ -60,6 +63,7 @@ export function seedWeights() {
     control: { id: b11Id, weights: B11, change: "none: the active weights", scored_rooms: 1540, accuracy: 0.538, entries_taken: 395 },
     replay_fidelity: { checks: 3100, matched: 3056, share: 0.986 }, holm: holm([]), candidates: [], reverse: null, history: []
   };
+  frozen.owner_pin = ownerPinView({}, { ...frozen.active, frozen: true }, { previous: null, history: [] }, SEED_NOW);
   return { auto, frozen };
 }
 

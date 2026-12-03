@@ -5,6 +5,15 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-03
+- feat(witness): item 7, the owner's pin of the Decision Engine's witness weights (owner "setuju dibangun", relayed by the orchestrator). `src/witness-tuning.mjs` gains `setOwnerWitnessWeights`, `resumeWitnessTuning`, `witnessWeightsImpact` and `witnessImpact`, `ownerWeightsProblems` (14 witnesses, 0.02 to 0.28, sum 1, SESSION 0.02), `isOwnerPinned`, `ownerPinView` and `replayFidelity` (the inline loop, moved).
+  - Routes: the Omega Worker's owner-only `POST /api/witness-weights` (preview, then confirm with `from`; `stale` 409), `/resume` and `/replay`. The OmegaGateway RPCs `setWitnessWeights`, `resumeWitnessWeights` and `witnessWeightsImpact` check the owner again.
+  - While pinned: source `owner`, the tuner `paused` (no activation, no rollback), the arms drawn around the owner's set, the doctrine fact `decision.witness_tuning: "owner_pinned"`, and `owner_pinned` in the read's and the report's `mode`.
+  - Resume: the set stays active as the tuner's seed; the 7-day cooldown counts the pin and the resume.
+  - Audit: omega_events `witness_weights_pinned` / `witness_weights_resumed` and one Telegram line each.
+  - `GET /api/weighting/engine` adds `owner_pin`. The CFC pack's witness changes skip `paused` runs.
+  - Without a pin, behaviour is byte for byte as before: tests OP-7, plus a main-against-branch parity run on 513 recent production decisions, read only.
+  - No ev tag, no rule_version token; outside `ENGINE_CODE`, so neither engine hash moves. Test test/witness-owner-pin.test.mjs (OP-1 to OP-9).
+  - The Gating page's witness-weights seed (#838, test/support/nexus-gating-weights-seed.mjs) adds `owner_pin` from `ownerPinView`; its two fixtures are regenerated (GT21 keeps the body's keys equal to readWitnessTuning's).
 - feat(nexus): Gating phase 2, item 7 (read only, option b as the orchestrator chose): the witness weights on the Gating Quorum node, from the existing `GET /api/weighting/engine` (a third Gating read, every 5 minutes). No controls, no write path, no server change.
   - The section shows the set in force (id, who set it and since when, the tuner's mode, the change against B-11), one row per witness (active share with a bar, B-11, the change in points; Session marked fixed), the sum and the tuner's bounds (2%–28%, Session at 2%), the replay line (decisions, scored, accuracy, entries, fidelity), the arms one step away (verdict, accuracy against the active set, Holm p), the reverse shadow and the last five changes.
   - The owner's override (pin a set, then resume the tuner from it) waits for its own server route and the owner's OK; the section says so.
