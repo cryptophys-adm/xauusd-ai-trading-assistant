@@ -1869,12 +1869,13 @@ export function atrRangeRatio(bars, barClose) {
  * Pure, record only (AMD_MANIPULATION_GUARD_MODE "on"): for each otherwise-clean side (src/amd-guard.mjs amdCleanSides:
  * held back by the AMD check alone, or let through by its trend scope with no failing check), the trade it would have
  * taken. The decision's own trade when it traded that side (basis "decision"); else decide()'s own selection on a copy
- * of the guards with that side's AMD check lifted: with the council's own answer when it wanted that side ("council"),
+ * of the guards with that side's AMD check lifted: with the council's own answer when it wanted that side ("council";
+ * its calibrated confidence, as live, when CONFIDENCE_CALIBRATION_MODE applied one),
  * otherwise as if the council chose the side at the confidence floor with the default entry and target and no strategy
  * preference ("engine_plan"). decide() may still hold it (the agents' lean, the arm, the reward, the SMC block): then no
  * levels, and held_by names the check. Returns { list (price-free), levels: { long?, short? } }. Never changes `decision`.
  */
-export function amdCounterfactuals({ guards, strategy = null, quorum, decision, answer = null, exempt = [], minConfidence = MIN_CONFIDENCE }) {
+export function amdCounterfactuals({ guards, strategy = null, quorum, decision, answer = null, exempt = [], minConfidence = MIN_CONFIDENCE, guardConfidence = null }) {
   const list = [], levels = {};
   for (const { side, kind } of amdCleanSides(guards, exempt)) {
     const stance = side === "long" ? "BUY" : "SELL";
@@ -1887,7 +1888,9 @@ export function amdCounterfactuals({ guards, strategy = null, quorum, decision, 
       const own = answer?.stance === stance;
       if (own) basis = "council";
       try {
-        const r = decide({ answer: own ? answer : { stance, bias: side === "long" ? "BULLISH" : "BEARISH", confidence: minConfidence, entry_type: "limit", target: "tp1", strategy: null }, guards: lifted, strategy, quorum, minConfidence });
+        // The council's answer is read as live: its calibrated confidence when CONFIDENCE_CALIBRATION_MODE applied one.
+        const gc = own && isNum(guardConfidence) ? { guardConfidence } : {};
+        const r = decide({ answer: own ? answer : { stance, bias: side === "long" ? "BULLISH" : "BEARISH", confidence: minConfidence, entry_type: "limit", target: "tp1", strategy: null }, guards: lifted, strategy, quorum, minConfidence, ...gc });
         t = r.trade ?? null;
         heldBy = r.overruled?.failed?.[0]?.check ?? (t ? null : "no_trade");
       } catch { heldBy = "error"; }
@@ -1956,7 +1959,7 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     thresholds: { quorum_min: MODE_QUORUM_MIN, lean: MODE_LEAN }
   }) : null;
   // AMD_MANIPULATION_GUARD_MODE "on": what each otherwise-clean side would have traded (record only; amdCounterfactuals).
-  const amdCf = assessed.amd_guard?.mode === "on" ? amdCounterfactuals({ guards, strategy, quorum, decision: d, answer, exempt: assessed.amd_guard.exempt ?? [], minConfidence: minConfidenceOf(env) }) : null;
+  const amdCf = assessed.amd_guard?.mode === "on" ? amdCounterfactuals({ guards, strategy, quorum, decision: d, answer, exempt: assessed.amd_guard.exempt ?? [], minConfidence: minConfidenceOf(env), guardConfidence: ccApplied ? cc.calibrated : null }) : null;
   const amdGuard = assessed.amd_guard ? amdGuardRecord({
     mode: assessed.amd_guard.mode, analysis: assessed.amd_guard.analysis, stance: d.stance, overruled: d.overruled,
     ...(amdCf ? { on: { scope: assessed.amd_guard.scope, trend_lean: assessed.amd_guard.trend_lean, exempt: assessed.amd_guard.exempt, would_block_sides: amdCf.list.filter((x) => x.kind === "blocked").map((x) => x.side), counterfactual: amdCf.list } } : {})

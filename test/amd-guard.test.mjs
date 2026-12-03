@@ -651,3 +651,50 @@ test("AG-20 the step scores each counterfactual side with cellCOutcome into amd_
   // No on counterfactual anywhere: no on_clean key (the metrics as they were).
   assert.equal("on_clean" in amdGuardMetricsOf([{ bar_close: "x", guard: rows[2].g, outcome: null }]).guard, false);
 });
+
+test("AG-21 the on counterfactual reads the council's calibrated confidence as live; the step scores stored sides after the guard is off and never fills its batch with finished rows", async () => {
+  // (1) Calibration: the council's own SELL, held by AMD alone, replays with its calibrated confidence. A fit that puts
+  // it under the floor holds the counterfactual on "confidence", as the live guard would; a synthetic plan ignores it.
+  const open = CLOCKS[1];
+  const x = runOn(open, { AMD_MANIPULATION_GUARD_MODE: "on" }).find((y) => y.council.answer?.stance === "SELL");
+  const { assessment, council } = x;
+  const base = { guards: assessment.guards, strategy: { ...STRATEGY }, quorum: assessment.quorum, decision: x.record, answer: council.answer, minConfidence: 0.5 };
+  const raw = de.amdCounterfactuals(base);
+  assert.deepEqual([raw.list[0].basis, raw.list[0].trade], ["council", true]);
+  const low = de.amdCounterfactuals({ ...base, guardConfidence: 0.05 });
+  assert.deepEqual([low.list[0].basis, low.list[0].trade, low.list[0].held_by, low.levels.short], ["council", false, "confidence", undefined]);
+  const synthetic = de.amdCounterfactuals({ ...base, answer: null, guardConfidence: 0.05 });
+  assert.deepEqual([synthetic.list[0].basis, synthetic.list[0].trade], ["engine_plan", true], "a calibration belongs to the council's answer only");
+  // Wired in buildDecisionRecord: an applying fit that pulls the answer under the floor moves the counterfactual with it.
+  const model = "test-model";
+  const calibration = { mode: "on", fits: { fitted_at: null, models: { [model]: { eligible: true, applies: true, a: 1, b: -10, n: 99 } } } };
+  const fullEnv = { ...BASE_ENV, ...open.env, AMD_MANIPULATION_GUARD_MODE: "on" };
+  const loaded = { ...loadedOf(open, { amdBars: MANIP }), strategy: { ...STRATEGY } };
+  const rec = de.buildDecisionRecord({ key: keyOf(open.close), barClose: open.close, loaded, assessment, council: { ...council, model }, now: open.now, decidedAt: open.close, env: fullEnv, calibration });
+  assert.equal(rec.confidence_calibration.applied, true);
+  assert.deepEqual([rec.amd_guard.counterfactual[0].trade, rec.amd_guard.counterfactual[0].held_by], [false, "confidence"]);
+  assert.equal(rec.amd_counterfactual, undefined, "no levels for a held side");
+
+  // (2) and (3): the step on a store.
+  const now = Date.parse(SMOKE.at(-1).close_time);
+  const ds = smokeDecisions().filter((d) => Date.parse(d.bar_close) >= now - AMD_OUTCOME_LOOKBACK_MS);
+  const live = ds.find((d) => d.stance === "BUY");
+  const db = d1();
+  de.resetDecisionSchemaCacheForTests();
+  await de.ensureDecisionSchema(db);
+  const put = (key, barClose, json) => db.raw.prepare("INSERT INTO engine_decisions (decision_key, bar_close, decided_at, stance, confidence, source, decision_json) VALUES (?, ?, ?, 'WAIT', 0.6, 'council', ?)").run(key, barClose, barClose, JSON.stringify(json));
+  // 205 older rows whose only side is final, then one open row: the batch of 200 must still reach it.
+  const done = { rule: AMD_OUTCOME_RULE.id, status: "closed", net_r: 0.5, gross_r: 0.6 };
+  const t0 = Date.parse(live.bar_close) - 300 * M15;
+  for (let i = 0; i < 205; i++) put(`done:${i}`, new Date(t0 + i * M15).toISOString(), { amd_counterfactual: { long: { ...live.trade, side: "BUY" } }, amd_outcome_sides: { long: i % 2 ? done : { ...done, status: "invalid" } } });
+  put("open", live.bar_close, { amd_counterfactual: { long: { ...live.trade, side: "BUY" } } });
+  // Guard off, corroboration still on: the step runs and keeps scoring the stored "on" rows.
+  const env = { DB: db, AMD_MANIPULATION_GUARD_MODE: "off", AMD_CORROBORATION_MODE: "record" };
+  const out = await amdOutcomeStep(env, { now: Date.parse(live.bar_close) + 30 * 3600_000, bars: SMOKE });
+  assert.equal(out.status, "written");
+  assert.deepEqual(out.decisions.map((d) => d.decision_key), ["open"], "only the open row, past 205 finished ones");
+  const os = JSON.parse(db.raw.prepare("SELECT json_extract(decision_json, '$.amd_outcome_sides') AS os FROM engine_decisions WHERE decision_key = 'open'").get().os);
+  assert.deepEqual(os.long, cellCOutcome({ stance: "BUY", bar_close: live.bar_close, trade: { ...live.trade, side: "BUY" } }, SMOKE, { now: Date.parse(live.bar_close) + 30 * 3600_000 }));
+  // Both switches off: the step is off and reads nothing, as before.
+  assert.deepEqual(await amdOutcomeStep({ DB: db }, { now, bars: SMOKE }), { status: "off" });
+});

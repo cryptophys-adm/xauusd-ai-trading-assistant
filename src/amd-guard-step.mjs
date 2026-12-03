@@ -81,9 +81,12 @@ export async function amdOutcomeStep(env, { now = Date.now(), bars = null } = {}
   if (!env?.DB?.prepare) return { status: "failed", error: "no_db" };
   try {
     const since = new Date(now - AMD_OUTCOME_LOOKBACK_MS).toISOString();
-    const rows = (await env.DB.prepare("SELECT decision_key, bar_close, UPPER(stance) AS stance, json_extract(decision_json, '$.trade') AS trade, json_extract(decision_json, '$.amd_outcome.status') AS st FROM engine_decisions WHERE bar_close >= ? AND UPPER(stance) IN ('BUY', 'SELL') AND (json_extract(decision_json, '$.amd_guard.would_block') = 1 OR json_extract(decision_json, '$.amd_corroboration.would_block') = 1) ORDER BY bar_close LIMIT 200").bind(since).all()).results || [];
+    const rows = (await env.DB.prepare("SELECT decision_key, bar_close, UPPER(stance) AS stance, json_extract(decision_json, '$.trade') AS trade, json_extract(decision_json, '$.amd_outcome.status') AS st FROM engine_decisions WHERE bar_close >= ? AND UPPER(stance) IN ('BUY', 'SELL') AND (json_extract(decision_json, '$.amd_guard.would_block') = 1 OR json_extract(decision_json, '$.amd_corroboration.would_block') = 1) AND COALESCE(json_extract(decision_json, '$.amd_outcome.status'), '') NOT IN ('closed', 'cancelled') ORDER BY bar_close LIMIT 200").bind(since).all()).results || [];
     const open = rows.filter((r) => !AMD_OUTCOME_FINAL.includes(r.st));
-    const sideRows = amdManipulationGuardMode(env) === "off" ? [] : ((await env.DB.prepare("SELECT decision_key, bar_close, json_extract(decision_json, '$.amd_counterfactual') AS cf, json_extract(decision_json, '$.amd_outcome_sides') AS os FROM engine_decisions WHERE bar_close >= ? AND json_extract(decision_json, '$.amd_counterfactual') IS NOT NULL ORDER BY bar_close LIMIT 200").bind(since).all()).results || []);
+    // Stored "on" counterfactuals are scored whenever the step runs, also after the guard is turned off, and only rows
+    // with a side still open are read, so the 200-row batch never fills with finished ones.
+    const openSide = (k) => `(json_extract(decision_json, '$.amd_counterfactual.${k}') IS NOT NULL AND COALESCE(json_extract(decision_json, '$.amd_outcome_sides.${k}.status'), '') NOT IN ('closed', 'cancelled', 'invalid'))`;
+    const sideRows = (await env.DB.prepare(`SELECT decision_key, bar_close, json_extract(decision_json, '$.amd_counterfactual') AS cf, json_extract(decision_json, '$.amd_outcome_sides') AS os FROM engine_decisions WHERE bar_close >= ? AND (${openSide("long")} OR ${openSide("short")}) ORDER BY bar_close LIMIT 200`).bind(since).all()).results || [];
     const openSides = sideRows.map((r) => ({ r, cf: parse(r.cf), os: parse(r.os) || {} })).filter((x) => x.cf && typeof x.cf === "object" && SIDES.some((k) => x.cf[k] && !sideFinal(x.os[k])));
     if (!open.length && !openSides.length) return { status: "idle", decisions: [] };
     const m15 = bars ?? (await ledgerSeries(env)).m15;
