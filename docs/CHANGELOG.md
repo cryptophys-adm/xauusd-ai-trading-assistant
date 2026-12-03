@@ -5,6 +5,10 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-03
+- feat(switches): Gating phase 2, PR-G2.4 (owner "Ok fase 2", relayed by the orchestrator): the range cell bar as two FS1 number rows, `CELL_GATE_MIN_SETUPS` (20 to 60, step 5, default 30) and `CELL_GATE_MIN_MEAN_R` (+0.00 to +0.30R, step 0.05, default 0.1), test/gating-phase2-cell.test.mjs G24-1..4.
+  - `src/htf-cells.mjs` `cellGateOf` reads them (outside the bounds or off a step: the code's `CELL_GATE`); `cellGateInputs` in `src/ea-signal.mjs` re-reads each stored cell's status under that bar (`regateCells`) before the unchanged `applyCellGate`; at the code's bar the cells pass through as they are.
+  - Only the live gate: the plan learner's stored cells, the mode selector's range evidence, the range shadow and the Omega note text keep the code's bar.
+  - Gating: `thresholds.cell_gate` gives the bar in force and the code's; the Cell gate node steps the two rows through FS1's POST and confirm (`GATING_FS1_CONTROLS`); FS1, H3F, zones and gating fixtures regenerated. No default changes, no engine hash moves, no new era, no ev; no EA or VPS change.
 - feat(room): Gating phase 2, PR-G2.3 (owner "Ok fase 2", relayed by the orchestrator; phase2-proposal.md item 4): the owner pins the room guardrail per trading mode through `POST /api/room-pin` (Omega) and `OmegaGateway.setRoomPin` (`src/room-pin.mjs`), test/gating-phase2-room.test.mjs G23-1..6.
   - 0.5 to 1.5 times the 1H average range in steps of 0.05, owner only (checked on both Workers), a preview with the learner's value and replay then a confirm that repeats `from`; refused while `ROOM_TUNING_MODE` is default.
   - Stored in the learner's own `room_tuning_state` row (`source_json.pinned: "owner"`, the learner's value kept); `activeRoom` reports `owner_pinned`; `applyRoomTuning` pauses that mode and `readRoomTuning` keeps replaying around the pin; an unpin returns the learner's value.

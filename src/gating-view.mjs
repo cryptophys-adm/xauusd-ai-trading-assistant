@@ -41,7 +41,7 @@ import { blackoutWindow, readControl, rangeCellGateMode } from "./ea-signal.mjs"
 import { strategyArmMode } from "./strategy-arm.mjs";
 import { strategyExecutionEnabled } from "./strategy-agents.mjs";
 import { gridAdaptMode } from "./grid-adapt.mjs";
-import { CELL_GATE, RANGE_GATED_AGENTS } from "./htf-cells.mjs";
+import { CELL_GATE, RANGE_GATED_AGENTS, cellGateOf } from "./htf-cells.mjs";
 import { TP1_MIN_R, SQUEEZE_RULE } from "./strategy-engine.mjs";
 import { ZONE_NEED } from "./zone-types.mjs";
 
@@ -56,7 +56,9 @@ export const GATING_VIEW_SCHEMA = "cryptophys.gating-view.v1";
 export const GATING_FS1_CONTROLS = Object.freeze(["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "SMC_ZONE_AHEAD_MODE", "TP1_KEY_ZONE_MODE", "ROOM_BREAKOUT_WAIVE", "AGENT_VETO_RULE", "COUNCIL_CONF_RETRY", "SMC_CONFIRM_MODE", "AMD_MANIPULATION_GUARD_MODE", "AMD_CORROBORATION_MODE",
   // Gating phase 2, PR-G2.1 (owner "Ok fase 2"): the five FS1 rows behind the room check, the council skip, the cell gate and
   // the event blackout (two number rows, step 15), changed here through the same FS1 POST.
-  "SQUEEZE_GUARD", "COUNCIL_SKIP_BLOCKED", "RANGE_CELL_GATE", "BLACKOUT_BEFORE_MINUTES", "BLACKOUT_AFTER_MINUTES"]);
+  "SQUEEZE_GUARD", "COUNCIL_SKIP_BLOCKED", "RANGE_CELL_GATE", "BLACKOUT_BEFORE_MINUTES", "BLACKOUT_AFTER_MINUTES",
+  // PR-G2.4: the live range cell bar (two number rows), on the Cell gate node.
+  "CELL_GATE_MIN_SETUPS", "CELL_GATE_MIN_MEAN_R"]);
 // RFC2c: its three switches are shown read only (changed on the Feature switches page); so is ICT_SETUP_MODE
 // (src/ict-setup.mjs), on the ICT setup node; and RFC2c's follow-up ORB_REGIME_ROUTER_MODE.
 export const GATING_FS1_READ_ONLY = Object.freeze(["GRID_ADAPT_MODE", "HARMONIC_PRZ_LEVEL_MODE", "profit_lock_gate", "limit_first", "SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE", "ICT_SETUP_MODE", "ORB_REGIME_ROUTER_MODE"]);
@@ -351,7 +353,7 @@ export function thresholdPart(env, { mode, knobs = {}, owned = {}, rooms = null 
     room_atr_bounds: [SQUEEZE_RULE.min_atr, SQUEEZE_RULE.max_atr],
     // PR-G2.3: each mode's room in force, who set it (default, the learner, the owner's pin) and the learner's own value.
     room_atr_modes: rooms, room_pin: { step: ROOM_PIN_STEP, owner_write: true },
-    cell_gate: { min_setups: CELL_GATE.min_setups, min_mean_r: CELL_GATE.min_mean_r, agents: [...RANGE_GATED_AGENTS] },
+    cell_gate: { ...cellGateOf(env), code: { min_setups: CELL_GATE.min_setups, min_mean_r: CELL_GATE.min_mean_r }, agents: [...RANGE_GATED_AGENTS] },
     knobs: KNOB_REGISTRY.map((k) => ({ id: k.id, label: k.label, code: k.current, live: num(knobs?.[k.id]), min: k.min, max: k.max, step: k.step, unit: k.unit, write: "council-proposal", owner_write: OWNER_KNOB_IDS.includes(k.id), owner_min: ownerKnobMin(k.id, env), set_by: owned?.[k.id] ? "owner" : num(knobs?.[k.id]) != null ? "tuner" : null, owner: owned?.[k.id] ? { since: owned[k.id].since ?? null, from: owned[k.id].from ?? null, revert: owned[k.id].revert ?? null } : null }))
   };
 }
