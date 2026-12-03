@@ -554,6 +554,7 @@
         "owner_write": true,
         "owner_min": 0.4,
         "set_by": null,
+        "since": null,
         "owner": null
       },
       {
@@ -569,6 +570,7 @@
         "owner_write": true,
         "owner_min": 1,
         "set_by": null,
+        "since": null,
         "owner": null
       },
       {
@@ -584,6 +586,7 @@
         "owner_write": true,
         "owner_min": 1.5,
         "set_by": null,
+        "since": null,
         "owner": null
       },
       {
@@ -599,6 +602,7 @@
         "owner_write": true,
         "owner_min": 0.45,
         "set_by": null,
+        "since": null,
         "owner": null
       },
       {
@@ -614,6 +618,7 @@
         "owner_write": true,
         "owner_min": 0.45,
         "set_by": null,
+        "since": null,
         "owner": null
       },
       {
@@ -629,6 +634,7 @@
         "owner_write": true,
         "owner_min": 0.45,
         "set_by": null,
+        "since": null,
         "owner": null
       }
     ]

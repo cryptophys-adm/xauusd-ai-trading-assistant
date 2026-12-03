@@ -621,6 +621,9 @@ test("GT18 PR-G2.2: the council knobs are owner controls (preview with the shado
   const rrr = u.knobOf(MIXED, "decision.min_rrr.intraday");
   assert.deepEqual([u.knobText(1.5, rrr), u.knobText(0.5, conf), u.knobRangeText(rrr), u.stepKnob(1.5, -1, rrr), u.stepKnob(2.5, 1, rrr)], ["1.5R", "0.50", "1.0R–2.5R, step 0.1", 1.4, 2.5]);
   assert.equal(u.knobOf(MIXED, "decision.unknown"), null);
+  // PR-G2.4 add-on: a tuner-set knob carries its own since (the row's top-level since; the owner's keeps owner.since).
+  const tunerG = { thresholds: { knobs: [{ id: "decision.min_confidence", label: "x", code: 0.4, live: 0.45, min: 0.3, max: 0.6, step: 0.05, owner_min: 0.4, set_by: "tuner", since: "2026-01-02T03:04:05.000Z", owner: null }] } };
+  assert.deepEqual([u.knobOf(tunerG, "decision.min_confidence").set_by, u.knobOf(tunerG, "decision.min_confidence").since, u.knobOf(tunerG, "decision.min_confidence").from], ["tuner", "2026-01-02T03:04:05.000Z", null]);
   // The nodes: the mode in force's knob is the control; range's quorum and scalp's reward stay config.
   const ctl = (node, g) => u.NODE_BY_ID[node].settings(g).find((s) => s.k.startsWith("decision."));
   assert.deepEqual(ctl("quorum", MIXED).control, { kind: "knob", id: "decision.quorum_min.intraday" });

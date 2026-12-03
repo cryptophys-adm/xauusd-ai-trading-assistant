@@ -682,7 +682,7 @@ export type Knob = {
   /** The owner's bounds: the registry's, min raised to 0.40 for min_confidence while the calibration is not on. */
   min: number; max: number; step: number;
   set_by: "owner" | "tuner" | null; ownerWrite: boolean;
-  /** The owner's write (set_by owner): when, the value before it, and the pre-registered revert. */
+  /** When the live value was set (the owner's or, since PR-G2.4, the tuner's); for the owner's write also the value before it and the pre-registered revert. */
   since: string | null; from: number | null; revert: { losing_trades: number; net_below_r: number; mode: string } | null;
 };
 /** Pure: one knob as /api/gating's thresholds.knobs gives it (src/gating-view.mjs thresholdPart), or null. */
@@ -695,7 +695,7 @@ export function knobOf(g: any, id: string): Knob | null {
     id, label: str(k.label) ?? id, unit: str(k.unit), value: live ?? code, code, live,
     min: num(k.owner_min) ? k.owner_min : k.min, max: k.max, step: k.step,
     set_by: k.set_by === "owner" || k.set_by === "tuner" ? k.set_by : null, ownerWrite: k.owner_write === true,
-    since: str(o?.since), from: num(o?.from) ? o!.from : null,
+    since: str(o?.since) ?? str(k.since), from: num(o?.from) ? o!.from : null,
     revert: rv && num(rv.losing_trades) && num(rv.net_below_r) ? { losing_trades: rv.losing_trades, net_below_r: rv.net_below_r, mode: str(rv.mode) ?? "all" } : null
   };
 }

@@ -1112,6 +1112,7 @@ The parity sweep cron also backfills `runAnalysis` for any closed H1 candle with
     - what it does not: the plan learner's stored cells, the mode selector's range evidence and the range shadow keep the code's bar (the proposal: "the plan learner's cells unchanged"); the Omega page's note text (`cellGateText`, inside the hashed planner) still names the code's bar;
     - Gating page: `thresholds.cell_gate` gives the bar in force (`min_setups`, `min_mean_r`) and the code's (`code`); the Cell gate node writes the two rows through the same FS1 POST and confirm, a stepper within the bounds;
     - hashes: `cellGateInputs`, `regateCells` and the accessors are not in `ENGINE_CODE`; neither engine hash moves (test G24-4). No default changes.
+    - add-on: each knob row of `thresholds.knobs` also carries `since` (ISO, when its live value was set, by the owner or the tuner; null for the code's value), read with a KV get (`readKnobSince`); `owner.since` is unchanged.
 
 ### Indicator manifests and registry (RFC_INDICATOR_AGENT_PLATFORM P2, owner go 2026-11-07)
 - **Manifests** (`src/indicator-manifests.mjs`): one per agent. They cover the engines Prophet R38, Prophet R37 and GMI v12.70, the Mizan library, the 14 HUD agents, the P6 indicator agents, the desks and the moderator. Each manifest gives:

@@ -780,7 +780,7 @@ function KnobControl({ id, g, canControl, pending, status: init, statusFor, onSa
       <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11.5px] text-fg-2">
         <span>in force <span className="mono text-fg">{knobText(k.value, k)}</span></span>
         <span>· code default <span className="mono">{knobText(k.code, k)}</span></span>
-        <span>· set by {k.set_by ?? "code"}{owner && k.since ? ` since ${clockPair(k.since)}` : ""}</span>
+        <span>· set by {k.set_by ?? "code"}{k.set_by && k.since ? ` since ${clockPair(k.since)}` : ""}</span>
         <span>· allowed {knobRangeText(k)}</span>
       </div>
       {owner ? <div className="mt-1.5 rounded-lg border border-white/10 bg-white/3 px-2.5 py-2 text-[12px] text-fg-2">The owner's value{k.from != null ? ` (was ${knobText(k.from, k)})` : ""}: the tuner never rolls it back; it {k.revert ? knobRevertText(k.revert) : "goes back by itself after 5 losing trades while the net is below 0R"}.</div> : null}

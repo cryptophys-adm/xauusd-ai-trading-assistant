@@ -139,6 +139,14 @@ export async function readOwnerKnobs(env) {
   } catch { return {}; }
 }
 
+/** Read only: when each live knob value was set (owner or tuner), as ISO text; a knob without a live value is absent. */
+export async function readKnobSince(env) {
+  try {
+    const doc = parse(await env?.SIGNAL_CACHE?.get?.(KNOBS_KEY));
+    return Object.fromEntries(Object.entries(doc?.live ?? {}).filter(([, e]) => finite(Number(e?.since_ms))).map(([id, e]) => [id, isoAt(Number(e.since_ms))]));
+  } catch { return {}; }
+}
+
 /** The closed Omega trades opened since `sinceMs` (one per decision), newest first; a mode narrows them. */
 export async function ownerKnobTrades(db, { sinceMs = 0, mode = null, limit = OWNER_KNOB_REVERT.max_trades } = {}) {
   try {
