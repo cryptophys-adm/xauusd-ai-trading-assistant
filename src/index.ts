@@ -281,6 +281,7 @@ import { syncAgentAllocation } from "./agent-allocation.mjs";
 import { scoreMetricShadow, readMetricShadow } from "./metric-shadow.mjs";
 import { scoreModelArena, pruneModelArena, readModelArena } from "./model-arena.mjs";
 import { pruneModeShadowPlans } from "./mode-shadow.mjs";
+import { pruneModeShadowRecords } from "./mode-shadow-record.mjs";
 import { readPublicProjection, recapsLimit } from "./public-projection.mjs";
 import { publicAnalysis } from "./public-analysis.mjs";
 import { readPatterns, runPatternsStep } from "./public-patterns.mjs";
@@ -3736,9 +3737,10 @@ export default {
           // AI Neuron B: the model arena's pairs, scored on the same 15m outcome; rows older than 90 days dropped.
           const arenaScored = await scoreModelArena(env);
           if (Number(arenaScored.scored)) console.log("model_arena_scored", JSON.stringify(arenaScored));
-          // MS2: the shadow modes' plans (mode_shadow_plans) older than 90 days dropped, bounded (src/mode-shadow.mjs).
+          // MS2: the shadow modes' plans (mode_shadow_plans) older than 90 days dropped, bounded (src/mode-shadow.mjs); MS3:
+          // their full record (mode_shadow_record) the same way (src/mode-shadow-record.mjs).
           // The shadow council (src/council-shadow.mjs): its answers and would-be trades older than 180 days dropped.
-          if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() < 25) { await pruneShadowKnowledge(env); await pruneModelArena(env); await pruneModeShadowPlans(env); await pruneCouncilShadow(env); }
+          if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() < 25) { await pruneShadowKnowledge(env); await pruneModelArena(env); await pruneModeShadowPlans(env); await pruneModeShadowRecords(env); await pruneCouncilShadow(env); }
           if (captured.status === "captured" || Number(scoredInputs.scored) || Number(replayed.hours) || Number(replayed.failed)) console.log("strategy_inputs", JSON.stringify({ captured, scored: scoredInputs, replayed }));
         } catch (e) { console.error("strategy_inputs_failed", e instanceof Error ? e.message : String(e)); }
         // Agent compliance (RFC_AETHER_KNOWLEDGE_GUARDIAN A1): deterministic rule checks of the room
