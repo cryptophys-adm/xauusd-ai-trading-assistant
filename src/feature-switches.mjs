@@ -292,6 +292,12 @@ export const FEATURE_SWITCHES = Object.freeze([
     values: ["on", "off"], default_value: "on", config_value: null, read: onUnlessOff
   }),
   entry({
+    // PR-G2.5: src/strategy-engine.mjs tp1MinROf, TP1-KZ's floor; any value but 1 joins the rule version (src/mode-shadow.mjs).
+    key: "TP1_MIN_R", label: "TP1 floor (R)", group: "plans", restarts_mode_evidence: true,
+    description: "TP1-KZ: the first target (the nearest key zone ahead) must pay at least this many R, else the agent has no plan and the side waits (0.8 to 1.5, in steps of 0.1). It moves every agent's TP1 and the reward check in every mode at once. Omega's 1m re-entry keeps its own 1R.",
+    values: { type: "number", min: 0.8, max: 1.5, step: 0.1, unit: "R" }, default_value: "1", config_value: null, read: (raw) => barOf(raw, { min: 0.8, max: 1.5, step: 0.1 }, "1")
+  }),
+  entry({
     // PR-G2.4: src/htf-cells.mjs cellGateMinSetups, the setups a range cell needs before its record counts.
     key: "CELL_GATE_MIN_SETUPS", label: "Range cell bar: setups", group: "plans",
     description: "Range mode: a range strategy's cell (agent, side, H4/D1 context) trades once its replayed record has at least this many resolved setups (20 to 60, in steps of 5); fewer setups keep collecting. The plan learner's cells are unchanged.",

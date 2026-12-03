@@ -15,7 +15,10 @@ export function readStrategy(env: any, options?: { now?: number; m5Context?: any
 export function readStrategyWithCharts(env: any, options?: { now?: number; m5Context?: any }): Promise<{ strategy: Record<string, any>; charts: { zones: Record<string, Array<Record<string, any>>>; closed: Record<string, string | null> } | null }>;
 export function strategyPrice(input?: Record<string, any>): number | null;
 export function keyLevelChartsOf(input?: Record<string, any>): { zones: Record<string, Array<Record<string, any>>>; closed: Record<string, string | null> };
-export function planForDirection(strategy: any, dir: number, options?: { scalp?: boolean }): Record<string, any> | null;
+export function planForDirection(strategy: any, dir: number, options?: { scalp?: boolean; keyZone?: boolean; entryZone?: boolean; slBuffer?: unknown; tp1MinR?: number }): Record<string, any> | null;
+export const TP1_MIN_R_BOUNDS: Readonly<{ min: number; max: number; step: number }>;
+export function tp1MinROf(env: unknown): number;
+export function tp1MinRRuleToken(env: unknown): string | null;
 export const SCALP_TARGET: Readonly<{ targetGapAtr: number; qualified: boolean }>;
 export function ownTimeframePlan(inputs: { snapshot?: unknown; bars?: unknown[] }, dir: number): Record<string, any> | null;
 export function loadOwnTimeframePlanInputs(env: unknown): Promise<{ snapshot: unknown; bars: unknown[] }>;

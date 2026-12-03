@@ -21,7 +21,7 @@ import {
 import { withFeatureSwitches, featureSwitchesPayload, setFeatureSwitch, resetFeatureSwitchMemoForTests } from "../src/feature-switch-store.mjs";
 import { resolveAgentVetoRule, migrateAgentVetoOwner, runAgentVetoRevert, AGENT_VETO_OWNER_KEY, AGENT_VETO_AUTO_KEY, AGENT_VETO_RULES, agentVetoRuleOf } from "../src/agent-veto.mjs";
 import { zonePriorityMode, zoneAheadMode, keyLevelZoneTypesMode, zoneAimOffMode, zoneAimTpMode, zoneSourcesOffMode, sdLevelsMode, ZONE_AIM_TOKENS, ZONE_SOURCES, ZONE_AHEAD_MODES } from "../src/zone-types.mjs";
-import { entryZoneMode, tp1KeyZoneMode } from "../src/strategy-engine.mjs";
+import { entryZoneMode, tp1KeyZoneMode, tp1MinROf } from "../src/strategy-engine.mjs";
 import { zoneReadingsMode } from "../src/zone-readings.mjs";
 import { chartPatternsMode } from "../src/projection-agent.mjs";
 import { gridAdaptMode } from "../src/grid-adapt.mjs";
@@ -143,7 +143,8 @@ test("FS-1 the registry: every switch's config_value is wrangler.jsonc's, read f
   // restarts_mode_evidence: TP1_KEY_ZONE_MODE and every ZONE_* switch, KEY_LEVEL_ZONE_TYPES included, but Z5's
   // ZONE_READINGS (measurement and the decision-side brake, no rule of its own); nothing else.
   // PR-G2.1: SQUEEZE_GUARD too (off adds "+squeeze_guard:off" to the rule version, test/gating-phase2.test.mjs G21-3).
-  for (const e of FEATURE_SWITCHES) assert.equal(e.restarts_mode_evidence, e.key === "TP1_KEY_ZONE_MODE" || e.key === "KEY_LEVEL_ZONE_TYPES" || e.key === "SQUEEZE_GUARD" || (e.key.startsWith("ZONE_") && e.key !== "ZONE_READINGS"), e.key);
+  // PR-G2.5: TP1_MIN_R too (any value but 1 adds "+tp1_min_r:<value>", test/gating-phase2-tp1.test.mjs G25-2).
+  for (const e of FEATURE_SWITCHES) assert.equal(e.restarts_mode_evidence, e.key === "TP1_KEY_ZONE_MODE" || e.key === "KEY_LEVEL_ZONE_TYPES" || e.key === "SQUEEZE_GUARD" || e.key === "TP1_MIN_R" || (e.key.startsWith("ZONE_") && e.key !== "ZONE_READINGS"), e.key);
   assert.deepEqual(FEATURE_SWITCHES.filter((e) => e.emergency_stop).map((e) => e.key), ["ZONE_PRIORITY", "KEY_LEVEL_ZONE_TYPES", "SQUEEZE_GUARD", "RANGE_CELL_GATE", "SHADOW_KNOWLEDGE_ENABLED", "CLAUDE_SHADOW", "COUNCIL_SHADOW_MODELS", "ROUTER_DECISION", "ROUTER_TEXT"]);
   assert.deepEqual(FEATURE_SWITCHES.filter((e) => e.read_only).map((e) => e.key), ["METRIC_REBUTTAL"]);
   // The values the code knows: the panel's ⊆ the code's; ZONE_AHEAD_MODE's record and off are config-only.
@@ -204,6 +205,7 @@ const ACCESSOR = {
   BLACKOUT_BEFORE_MINUTES: (env) => String(blackoutBeforeMinutes(env)),
   BLACKOUT_AFTER_MINUTES: (env) => String(blackoutAfterMinutes(env)),
   // PR-G2.4.
+  TP1_MIN_R: (env) => String(tp1MinROf(env)),
   CELL_GATE_MIN_SETUPS: (env) => String(cellGateMinSetups(env)),
   CELL_GATE_MIN_MEAN_R: (env) => String(cellGateMinMeanR(env)),
   MODE_SHADOW_EVIDENCE: (env) => modeShadowEvidence(env),
