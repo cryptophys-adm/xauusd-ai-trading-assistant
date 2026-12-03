@@ -26,6 +26,7 @@ import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { assess, buildDecisionRecord, decisionKeyFor, DECISION_LATEST_KEY, DECISION_SCHEMA_SQL, ensureDecisionSchema, resetDecisionSchemaCacheForTests, modeThresholds } from "../../src/decision-engine.mjs";
 import { executionGatingStamp } from "../../src/execution-gating.mjs";
+import { preCouncilGates, preGatesStamp } from "../../src/pre-council-gates.mjs";
 import { orbRegimeStamp } from "../../src/orb-regime-router.mjs";
 import { smcObZones } from "../../src/smc-zone-ahead.mjs";
 import { readGatingView } from "../../src/gating-view.mjs";
@@ -90,6 +91,10 @@ export function decisionOf(zones, entryType) {
   // ORB_REGIME_ROUTER_MODE at its default ("record"), as runDecisionEngine stamps it.
   const orb = orbRegimeStamp(record, { env: DECISION_ENV, inputs: loaded.inputs, atrH1: loaded.strategy.atr_h1, h1Regime: loaded.regime });
   if (orb.stamp) record.execution_gating = { ...(record.execution_gating ?? {}), orb_regime: orb.stamp };
+  // PRE_COUNCIL_GATES_MODE "record" as deployed (wrangler.jsonc): a high-impact USD event's blackout in force at this close,
+  // so the stamp names what "on" would have held (the BUY) and the council call it would have removed.
+  const pre = preCouncilGates(assessment.guards, { blackout: true, blackoutReason: "Core PCE Price Index m/m", tradingMode: "intraday", regime: loaded.regime, arms: null, cellGate: true, cellInputs: null });
+  record.pre_gates = preGatesStamp(pre, { mode: "record", before: assessment.guards, stance: record.stance, councilSkipped: false, skipEnabled: true });
   return record;
 }
 
