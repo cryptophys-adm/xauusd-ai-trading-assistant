@@ -50,7 +50,18 @@ export type AmdMetrics = {
   /** The corroboration: BUY/SELL decisions, split corroborated / uncorroborated; decisions with a counter-absorption caution. */
   traded: number; corroborated_count: number; uncorroborated_count: number; counter_absorption_caution: number;
   distribution_15r: { corroborated: number; uncorroborated: number };
+  /** The guard under "on" (2026-12-03): the otherwise-clean sides per rule version ("C" scope all, "C+scope:trend"); null before any. */
+  on_clean: AmdOnClean | null;
 };
+/** Where a counterfactual side's trade came from: the live decision, the council's own answer, or the engine's plan. */
+export type AmdOnCleanBasis = "decision" | "council" | "engine_plan";
+export type AmdOnCleanBlocked = { sides: number; no_trade: number; scored: number; unscored: number; saved_r: number | null; missed_r: number | null; net_r: number | null; per_trade_r: number | null };
+export type AmdOnCleanExempt = { sides: number; no_trade: number; scored: number; unscored: number; total_r: number | null; per_trade_r: number | null };
+export type AmdOnCleanVersion = {
+  blocked: AmdOnCleanBlocked & { by_basis: Partial<Record<AmdOnCleanBasis, AmdOnCleanBlocked>> };
+  exempt: AmdOnCleanExempt & { by_basis: Partial<Record<AmdOnCleanBasis, AmdOnCleanExempt>> };
+};
+export type AmdOnClean = { label: string; versions: Record<string, AmdOnCleanVersion> };
 /** One hold of the zone breaker: since and until (ISO, null when missing) and why ("typing", "block", "rule:<name>", or any other word). */
 export type ZoneHoldEntry = { since: string | null; until: string | null; by: string[] };
 export type ZoneHold = { kind: "single"; hold: ZoneHoldEntry } | { kind: "tokens"; holds: [string, ZoneHoldEntry][] };
@@ -94,8 +105,38 @@ export function amdMetricsOf(m: any, key: string): AmdMetrics | null {
     would_block: count(m.would_block), scored: count(m.scored), unscored: count(m.unscored), saved_r: rOf(m.saved_r), missed_r: rOf(m.missed_r), net_r: rOf(m.net_r), per_trade_r: rOf(m.per_trade_r),
     active: count(m.active), applied: count(m.applied),
     traded: count(m.traded), corroborated_count: count(m.corroborated_count), uncorroborated_count: count(m.uncorroborated_count), counter_absorption_caution: count(m.counter_absorption_caution),
-    distribution_15r: { corroborated: count(d.corroborated), uncorroborated: count(d.uncorroborated) }
+    distribution_15r: { corroborated: count(d.corroborated), uncorroborated: count(d.uncorroborated) },
+    on_clean: onCleanOf(m.on_clean)
   };
+}
+/** The guard's on_clean, null-safe (at most 4 rule versions; unknown fields dropped). */
+export function onCleanOf(o: any): AmdOnClean | null {
+  if (!o || typeof o !== "object" || !o.versions || typeof o.versions !== "object" || Array.isArray(o.versions)) return null;
+  const entries = Object.entries(o.versions).filter(([k, v]) => k.length <= 30 && v && typeof v === "object").slice(0, 4) as [string, any][];
+  if (!entries.length) return null;
+  const b = (x: any): AmdOnCleanBlocked => ({ sides: count(x?.sides), no_trade: count(x?.no_trade), scored: count(x?.scored), unscored: count(x?.unscored), saved_r: rOf(x?.saved_r), missed_r: rOf(x?.missed_r), net_r: rOf(x?.net_r), per_trade_r: rOf(x?.per_trade_r) });
+  const e = (x: any): AmdOnCleanExempt => ({ sides: count(x?.sides), no_trade: count(x?.no_trade), scored: count(x?.scored), unscored: count(x?.unscored), total_r: rOf(x?.total_r), per_trade_r: rOf(x?.per_trade_r) });
+  const bases = <T,>(x: any, f: (y: any) => T): Partial<Record<AmdOnCleanBasis, T>> => {
+    const src = x?.by_basis && typeof x.by_basis === "object" && !Array.isArray(x.by_basis) ? x.by_basis : {};
+    return Object.fromEntries(AMD_ON_CLEAN_BASES.filter((k) => src[k] && typeof src[k] === "object").map((k) => [k, f(src[k])])) as Partial<Record<AmdOnCleanBasis, T>>;
+  };
+  return { label: isStr(o.label) ? o.label.slice(0, 60) : "on, otherwise clean", versions: Object.fromEntries(entries.map(([k, v]) => [k, { blocked: { ...b(v.blocked), by_basis: bases(v.blocked, b) }, exempt: { ...e(v.exempt), by_basis: bases(v.exempt, e) } }])) };
+}
+export const AMD_ON_CLEAN_BASES: AmdOnCleanBasis[] = ["decision", "council", "engine_plan"];
+const BASIS_WORDS: Record<AmdOnCleanBasis, string> = { decision: "the decision's trade", council: "the council's answer", engine_plan: "the engine's plan" };
+/** The basis split in words, e.g. " (the council's answer 1: net +0.4R; the engine's plan 1: net -0.2R)"; empty without one. */
+function basisText<T extends { sides: number }>(by: Partial<Record<AmdOnCleanBasis, T>>, r: (x: T) => string): string {
+  const parts = AMD_ON_CLEAN_BASES.filter((k) => by[k]?.sides).map((k) => `${BASIS_WORDS[k]} ${by[k]!.sides}: ${r(by[k]!)}`);
+  return parts.length ? ` (${parts.join("; ")})` : "";
+}
+/** The on_clean line of one rule version ("C" or "C+scope:trend"), or null when that version has none. */
+export function amdOnCleanLine(m: AmdMetrics | null, version: string): string | null {
+  const v = m?.on_clean?.versions?.[version];
+  if (!v) return null;
+  const bl = v.blocked, ex = v.exempt;
+  const blocked = `${bl.sides} held side${bl.sides === 1 ? "" : "s"}: saved ${rText(bl.saved_r)} · missed ${rText(bl.missed_r)} · net ${rText(bl.net_r, true)}${bl.unscored ? ` · ${bl.unscored} unscored` : ""}${bl.no_trade ? ` · ${bl.no_trade} no trade` : ""}${basisText(bl.by_basis, (x) => `net ${rText(x.net_r, true)}`)}`;
+  const exempt = ex.sides ? ` · ${ex.sides} let through by the trend: ${rText(ex.total_r, true)}${ex.unscored ? ` · ${ex.unscored} unscored` : ""}${basisText(ex.by_basis, (x) => rText(x.total_r, true))}` : "";
+  return `${m!.on_clean!.label} [${version}]: ${blocked}${exempt}`;
 }
 /** An R amount in words: "1.6R", a signed net "+0.4R" / "-0.6R"; "—" without one. */
 export const rText = (v: number | null, signed = false): string => (v == null ? "—" : `${signed && v > 0 ? "+" : ""}${v}R`);

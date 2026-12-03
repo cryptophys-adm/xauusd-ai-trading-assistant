@@ -78,8 +78,8 @@ import { amdInputsOf, footprintStatusOf } from "./amd-inputs.mjs";
 import { mssWitnessMode, mssReading, withMssWitness, mssWitnessRecord } from "./mss-witness.mjs";
 import { ictSetupMode, analyzeIctSetup, ictConflictCaution, ictConfluenceNote, ictSetupRecord } from "./ict-setup.mjs";
 import {
-  amdManipulationGuardMode, amdCorroborationMode, amdGuardCheck, corroborationSides, counterAbsorptionCaution, gateDistributionPlans,
-  amdGuardRecord, amdCorroborationRecord, AMD_DISTRIBUTION_AGENT
+  amdManipulationGuardMode, amdCorroborationMode, corroborationSides, counterAbsorptionCaution, gateDistributionPlans,
+  amdGuardRecord, amdCorroborationRecord, AMD_DISTRIBUTION_AGENT, amdGuardScope, amdGuardSideChecks, amdCleanSides, AMD_GUARD_CHECK
 } from "./amd-guard.mjs";
 import { freshPatternPlans, withFreshPlans, agentStatuses, agentContext, agentPlans, agentCatalog, agentsConsensus, priceActionReading, suspendedPatterns, slimPlan, AGENT_IDS, DEFAULT_AGENT, strategyExecutionEnabled, agentConfidences, keyLevelTargets } from "./strategy-agents.mjs";
 import { readPlanLearning, contextOf } from "./plan-learning.mjs";
@@ -1496,9 +1496,11 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   if (feedCaution) for (const g of [guards.long, guards.short]) g.cautions = [...g.cautions, feedCaution];
   // AMD_MANIPULATION_GUARD_MODE "on" (RFC1 Cell C): the check on both sides; while the rule is active no side is allowed.
   // "record" and "off" add nothing here (the record's amd_guard is written by buildDecisionRecord).
-  if (amdGuardMode === "on") {
-    const c = amdGuardCheck(amdAnalysis);
-    for (const g of [guards.long, guards.short]) { g.checks = [...g.checks, c]; if (!c.pass) g.allowed = false; }
+  // AMD_GUARD_SCOPE (read in "on" only): "all" is the rule as it has been (one check, both sides); "trend" lets the side
+  // with the strategy's trend through, noted only (zone_ahead's rule, src/amd-guard.mjs amdGuardSideChecks).
+  const amdOn = amdGuardMode === "on" ? amdGuardSideChecks(amdAnalysis, { scope: amdGuardScope(env), trend: strategy?.trend ?? null }) : null;
+  if (amdOn) {
+    for (const [g, c] of [[guards.long, amdOn.long], [guards.short, amdOn.short]]) { g.checks = [...g.checks, c]; if (!c.pass) g.allowed = false; }
   }
   // AMD_CORROBORATION_MODE "on": the counter-absorption caution on its side, for the council. "record" keeps it out of
   // the council's evidence (buildDecisionRecord adds it to the recorded cautions only).
@@ -1562,7 +1564,7 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
     ...(sessionRange ? { session_range: sessionRange } : {}),
     ...(amdSummary ? { amd: amdSummary } : {}),
     // PR-RFC2a: what buildDecisionRecord stamps (decision.amd_guard, decision.amd_corroboration); absent while off.
-    ...(amdGuardMode !== "off" ? { amd_guard: { mode: amdGuardMode, analysis: amdAnalysis } } : {}),
+    ...(amdGuardMode !== "off" ? { amd_guard: { mode: amdGuardMode, analysis: amdAnalysis, ...(amdOn ? { scope: amdOn.scope, trend_lean: amdOn.trend_lean, exempt: amdOn.exempt } : {}) } } : {}),
     // MSS_WITNESS_MODE record and on: what buildDecisionRecord stamps (decision.mss_witness); absent while off.
     ...(mssQuorums ? { mss_witness: { mode: mssMode, reading: mssRead, actual: mssQuorums.actual, with: mssQuorums.with } } : {}),
     // ICT_SETUP_MODE record and on: what buildDecisionRecord stamps (decision.ict_setup); absent while off.
@@ -1864,6 +1866,44 @@ export function atrRangeRatio(bars, barClose) {
 }
 
 /**
+ * Pure, record only (AMD_MANIPULATION_GUARD_MODE "on"): for each otherwise-clean side (src/amd-guard.mjs amdCleanSides:
+ * held back by the AMD check alone, or let through by its trend scope with no failing check), the trade it would have
+ * taken. The decision's own trade when it traded that side (basis "decision"); else decide()'s own selection on a copy
+ * of the guards with that side's AMD check lifted: with the council's own answer when it wanted that side ("council";
+ * its calibrated confidence, as live, when CONFIDENCE_CALIBRATION_MODE applied one),
+ * otherwise as if the council chose the side at the confidence floor with the default entry and target and no strategy
+ * preference ("engine_plan"). decide() may still hold it (the agents' lean, the arm, the reward, the SMC block): then no
+ * levels, and held_by names the check. Returns { list (price-free), levels: { long?, short? } }. Never changes `decision`.
+ */
+export function amdCounterfactuals({ guards, strategy = null, quorum, decision, answer = null, exempt = [], minConfidence = MIN_CONFIDENCE, guardConfidence = null }) {
+  const list = [], levels = {};
+  for (const { side, kind } of amdCleanSides(guards, exempt)) {
+    const stance = side === "long" ? "BUY" : "SELL";
+    let t = null, basis = "engine_plan", heldBy = null;
+    if (decision?.stance === stance && decision?.trade) { t = decision.trade; basis = "decision"; }
+    else {
+      const g = guards[side];
+      const lifted = { ...guards, [side]: { ...g, allowed: true, checks: g.checks.filter((c) => c.id !== AMD_GUARD_CHECK) } };
+      // The council's own answer when it wanted this side (its entry type, target, strategy and confidence).
+      const own = answer?.stance === stance;
+      if (own) basis = "council";
+      try {
+        // The council's answer is read as live: its calibrated confidence when CONFIDENCE_CALIBRATION_MODE applied one.
+        const gc = own && isNum(guardConfidence) ? { guardConfidence } : {};
+        const r = decide({ answer: own ? answer : { stance, bias: side === "long" ? "BULLISH" : "BEARISH", confidence: minConfidence, entry_type: "limit", target: "tp1", strategy: null }, guards: lifted, strategy, quorum, minConfidence, ...gc });
+        t = r.trade ?? null;
+        heldBy = r.overruled?.failed?.[0]?.check ?? (t ? null : "no_trade");
+      } catch { heldBy = "error"; }
+    }
+    const tp = isNum(t?.tp) ? t.tp : t?.tp1;
+    const ok = Boolean(t) && [t.entry, t.stop, tp].every(isNum);
+    list.push({ side, kind, basis, trade: ok, agent: ok ? (t.agent ?? null) : null, held_by: ok ? null : heldBy ?? "no_trade" });
+    if (ok) levels[side] = { side: stance, action: t.action ?? null, entry: t.entry, stop: t.stop, tp, agent: t.agent ?? null };
+  }
+  return { list, levels };
+}
+
+/**
  * PR-H2 (HARMONIC_NAV_MODE record or on): the navigator's other arm, from the same council answer through decide(), the
  * way MS2 replays a mode. Under "on" the arm is the navigator "off" (no harmonicNav T1/T2 among the key levels, no caution
  * or support); under "record" it is the navigator "on". The strategy is rebuilt from the same inputs with the arm's mode
@@ -1918,7 +1958,12 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     checks: { long: (guards.long?.checks || []).map((c) => ({ id: c.id, pass: c.pass })), short: (guards.short?.checks || []).map((c) => ({ id: c.id, pass: c.pass })) },
     thresholds: { quorum_min: MODE_QUORUM_MIN, lean: MODE_LEAN }
   }) : null;
-  const amdGuard = assessed.amd_guard ? amdGuardRecord({ mode: assessed.amd_guard.mode, analysis: assessed.amd_guard.analysis, stance: d.stance, overruled: d.overruled }) : null;
+  // AMD_MANIPULATION_GUARD_MODE "on": what each otherwise-clean side would have traded (record only; amdCounterfactuals).
+  const amdCf = assessed.amd_guard?.mode === "on" ? amdCounterfactuals({ guards, strategy, quorum, decision: d, answer, exempt: assessed.amd_guard.exempt ?? [], minConfidence: minConfidenceOf(env), guardConfidence: ccApplied ? cc.calibrated : null }) : null;
+  const amdGuard = assessed.amd_guard ? amdGuardRecord({
+    mode: assessed.amd_guard.mode, analysis: assessed.amd_guard.analysis, stance: d.stance, overruled: d.overruled,
+    ...(amdCf ? { on: { scope: assessed.amd_guard.scope, trend_lean: assessed.amd_guard.trend_lean, exempt: assessed.amd_guard.exempt, would_block_sides: amdCf.list.filter((x) => x.kind === "blocked").map((x) => x.side), counterfactual: amdCf.list } } : {})
+  }) : null;
   const ac = assessed.amd_corroboration;
   const amdCorroboration = ac ? amdCorroborationRecord({ mode: ac.mode, corroboration: ac.corroboration, footprintStatus: ac.footprint_status, stance: d.stance, distribution: ac.distribution, dropped: ac.dropped }) : null;
   let text;
@@ -2007,6 +2052,8 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     ...(assessment?.amd ? { amd: assessment.amd } : {}),
     // PR-RFC2a: AMD_MANIPULATION_GUARD_MODE and AMD_CORROBORATION_MODE record/on (price-free; src/amd-guard.mjs).
     ...(amdGuard ? { amd_guard: amdGuard } : {}),
+    // The "on" counterfactual's levels (amd_guard stays price-free): { long?, short? } { side, action, entry, stop, tp, agent }.
+    ...(amdCf && Object.keys(amdCf.levels).length ? { amd_counterfactual: amdCf.levels } : {}),
     ...(mssWitness ? { mss_witness: mssWitness } : {}),
     ...(amdCorroboration ? { amd_corroboration: amdCorroboration } : {}),
     // ICT_SETUP_MODE record and on (src/ict-setup.mjs): the 15m ICT setup, the plan's agreement or conflict with it and,
