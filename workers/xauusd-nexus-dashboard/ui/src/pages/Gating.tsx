@@ -12,7 +12,8 @@ import {
   AMD_IDS, ICT_IDS, CONTROL_HINT, CONTROL_ROUTES, ERA_WARNING, EV_WARNING, GATE_IDS, GUARD_IDS, MODE_LIST, NODE_BY_ID, OWNER_ONLY, QUORUM_PROMPT_MISMATCH, STAGES, STATE_TONE, STATE_WORD,
   WHERE_HINT, WHERE_TEXT, clockPair, directional, eaLine, eaSide, edgeOf, freshOf, leanTone, omegaSetting, omegaValueError, overallOf, pct, resultOf, sendChange,
   signedText, smcRecordLines, mssRows, mssTallyLine, strategyLine, weightText, witnessNodeId, witnessesOf, numberOf, numberText, stepNumber,
-  type Change, type Control, type EdgeState, type NodeDef, type OwnerResult, type Result, type Setting, type StageId, type State, type Witness
+  KNOB_IDS, knobErrorWords, knobEvidenceLines, knobOf, knobRangeText, knobRevertText, knobText, previewKnob, stepKnob,
+  type Change, type Control, type EdgeState, type Knob, type NodeDef, type OwnerResult, type Result, type Setting, type StageId, type State, type Witness
 } from "../lib/gating";
 
 // Execution › Gating (owner 2026-12-02: "visualisasi kartu panel gating di Nexus > Execution > Gating ... sehingga semua rule
@@ -20,12 +21,14 @@ import {
 // witnesses and the EA as a node graph in the order the code applies it, with the latest decision's results, from one read
 // (GET /api/gating, src/gating-view.mjs: price-free, nothing recomputed here). The owner changes a rule only where a write
 // path already exists (lib/gating.ts CONTROL_ROUTES: FS1, the Omega settings, the control, the trading mode and the
-// strategy arm), each change confirmed; everything else is read only with where it changes. The graph is plain SVG and
+// strategy arm; PR-G2.2: the council knobs, previewed with their shadow evidence first), each change confirmed; everything
+// else is read only with where it changes. The graph is plain SVG and
 // HTML with pan and zoom; a phone gets the same nodes as a staged list with a graph toggle, and the side panel becomes a
 // bottom sheet. GatingView is pure and null-safe (the render check renders it over test/fixtures/nexus-gating/*.json).
 
 type Status = { phase: "saving" } | { phase: "saved"; at: number } | { phase: "failed"; error: string };
-export type Initial = { sel?: string | null; mode?: string; view?: "list" | "graph"; pending?: Change | null; status?: Status | null; statusFor?: Change | null };
+/** `knob`: a council knob's preview on screen (the render check's views of the preview and its refusals). */
+export type Initial = { sel?: string | null; mode?: string; view?: "list" | "graph"; pending?: Change | null; status?: Status | null; statusFor?: Change | null; knob?: { id: string; draft?: number; preview?: any; error?: string } | null };
 export type ViewProps = { d: any; canControl?: boolean; poll?: Poll; unread?: boolean; initial?: Initial; onSaved?: () => void; fetchImpl?: typeof fetch };
 
 const STAGE_TITLE: Record<StageId, string> = Object.fromEntries(STAGES.map((s) => [s.id, `${s.n} ${s.title}`])) as Record<StageId, string>;
@@ -51,7 +54,7 @@ function WhereChip({ where }: { where: NonNullable<Setting["where"]> }) {
   return <span className={clsx("mono whitespace-nowrap rounded-sm border px-[5px] text-[9.5px] leading-4", where === "knob" || where === "auto" ? "border-white/10 text-fg-2" : "border-off-fill/30 text-off")} title={WHERE_HINT[where]}>{where === "config" ? "config" : where === "knob" ? "council knob" : where === "auto" ? "auto-tuned" : where === "fs1_page" ? "FS1 page" : "Omega page"}</span>;
 }
 function OwnerTag({ c }: { c: Control }) {
-  const word = c.kind === "fs1" ? "FS1 · owner" : c.kind === "omega" ? "Omega settings · owner" : "owner route";
+  const word = c.kind === "fs1" ? "FS1 · owner" : c.kind === "omega" ? "Omega settings · owner" : c.kind === "knob" ? "council knob · owner" : "owner route";
   return <span className="mono whitespace-nowrap rounded-sm border border-ok-fill/30 px-[5px] text-[9.5px] leading-4 text-ok" title={CONTROL_HINT[c.kind]}>{word}</span>;
 }
 const EraTag = () => <span className="mono rounded-sm border border-late-fill/35 px-1 text-[9.5px] leading-4 text-late" title="era: a change starts a new parity era.">era</span>;
@@ -576,12 +579,14 @@ function ControlBox({ s, g, canControl, initial, onSaved, fetchImpl }: { s: Sett
         : c.kind === "omega" ? <OmegaControl k={c.key} g={g} canControl={canControl} pending={pend} status={init} statusFor={init ? initial?.statusFor ?? null : null} onSaved={onSaved} fetchImpl={fetchImpl} />
         : c.kind === "control" ? <EaControl g={g} canControl={canControl} pending={pend} status={init} statusFor={init ? initial?.statusFor ?? null : null} onSaved={onSaved} fetchImpl={fetchImpl} />
         : c.kind === "trading_mode" ? <ModeControl g={g} canControl={canControl} pending={pend} status={init} statusFor={init ? initial?.statusFor ?? null : null} onSaved={onSaved} fetchImpl={fetchImpl} />
+        : c.kind === "knob" ? <KnobControl id={c.id} g={g} canControl={canControl} pending={pend} status={init} statusFor={init ? initial?.statusFor ?? null : null} onSaved={onSaved} fetchImpl={fetchImpl} start={initial?.knob?.id === c.id ? initial.knob : null} />
         : <ArmControl g={g} canControl={canControl} pending={pend} status={init} statusFor={init ? initial?.statusFor ?? null : null} onSaved={onSaved} fetchImpl={fetchImpl} />}
       <div className="mono mt-2 text-[10.5px] text-muted">{CONTROL_HINT[c.kind]}</div>
     </div>
   );
 }
-const pendingFor = (p: Change, c: Control) => p.kind === c.kind && (p.kind !== "fs1" || (c.kind === "fs1" && p.key === c.key)) && (p.kind !== "omega" || (c.kind === "omega" && p.key === c.key));
+const pendingFor = (p: Change, c: Control) => (p.kind === "knob" || p.kind === "knob_reset") ? c.kind === "knob" && c.id === p.knob
+  : p.kind === c.kind && (p.kind !== "fs1" || (c.kind === "fs1" && p.key === c.key)) && (p.kind !== "omega" || (c.kind === "omega" && p.key === c.key));
 
 type CtlProps = { g: any; canControl: boolean; pending: Change | null; status: Status | null; statusFor?: Change | null; onSaved?: () => void; fetchImpl?: typeof fetch };
 const OwnerOnly = () => <div className="mt-2 flex items-center gap-1.5 text-[11.5px] text-fg-2"><Lock className="h-3.5 w-3.5 text-muted" aria-hidden="true" /><span>{OWNER_ONLY}</span></div>;
@@ -764,6 +769,94 @@ function ArmControl({ g, canControl, pending, status: init, statusFor, onSaved, 
 }
 const requestId = () => (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `gating-${Date.now()}`);
 
+/**
+ * PR-G2.2: a council knob, the owner's direct write (POST /omega/api/council-knobs). The value in force, the code's
+ * default, who set it and since when; a stepper inside the owner's bounds; Preview asks the route for the value's shadow
+ * evidence (no write); the confirm repeats `from`, the value the preview showed in force (a `stale` refusal brings the
+ * fresh preview). The owner's own value has a reset. A viewer reads the values only.
+ */
+function KnobControl({ id, g, canControl, pending, status: init, statusFor, onSaved, fetchImpl, start }: CtlProps & { id: string; start?: Initial["knob"] }) {
+  const k = knobOf(g, id);
+  const [draft, setDraft] = useState<number | null>(pending?.kind === "knob" ? pending.value : num(start?.draft) ? start!.draft! : null);
+  const [preview, setPreview] = useState<any>(pending?.kind === "knob" ? { knob: id, from: pending.from, value: pending.value } : obj(start?.preview));
+  const [perr, setPerr] = useState<string | null>(start?.error ?? null);
+  const [busy, setBusy] = useState(false);
+  const [askReset, setAskReset] = useState(pending?.kind === "knob_reset");
+  const [status, setStatus] = useState<Status | null>(init);
+  const [last, setLast] = useState<Change | null>(init ? statusFor ?? null : null);
+  if (!k) return <div className="mt-1.5 text-[12px] text-fg-2">The knob could not be read.</div>;
+  const shown = draft ?? k.value;
+  const send = async (c: Change) => {
+    setLast(c); setStatus({ phase: "saving" });
+    const r: OwnerResult = await sendChange(c, fetchImpl ?? fetch);
+    if (r.ok) { setStatus({ phase: "saved", at: Date.now() }); setPreview(null); setDraft(null); onSaved?.(); return; }
+    setStatus({ phase: "failed", error: r.error });
+    // stale: the value in force moved since the preview; the route answers with the fresh one to confirm again.
+    if (r.error === "stale" && obj(r.preview)) setPreview(r.preview);
+  };
+  const ask = async () => {
+    if (draft == null) return;
+    setBusy(true); setPerr(null); setStatus(null);
+    const r = await previewKnob(id, draft, fetchImpl ?? fetch);
+    setBusy(false);
+    if (r.ok && obj(r.data?.preview)) setPreview(r.data.preview); else setPerr(r.ok ? "no_preview" : r.error);
+  };
+  const pv = obj(preview);
+  const ev = pv?.evidence;
+  const owner = k.set_by === "owner";
+  return (
+    <>
+      <div className="mt-1 text-[12px] text-fg">{k.label}</div>
+      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11.5px] text-fg-2">
+        <span>in force <span className="mono text-fg">{knobText(k.value, k)}</span></span>
+        <span>· code default <span className="mono">{knobText(k.code, k)}</span></span>
+        <span>· set by {k.set_by ?? "code"}{owner && k.since ? ` since ${clockPair(k.since)}` : ""}</span>
+        <span>· allowed {knobRangeText(k)}</span>
+      </div>
+      {owner ? <div className="mt-1.5 rounded-lg border border-white/10 bg-white/3 px-2.5 py-2 text-[12px] text-fg-2">The owner's value{k.from != null ? ` (was ${knobText(k.from, k)})` : ""}: the tuner never rolls it back; it {k.revert ? knobRevertText(k.revert) : "goes back by itself after 5 losing trades while the net is below 0R"}.</div> : null}
+      {canControl ? (
+        <>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <div role="group" aria-label={`${k.label} (${id})`} className="inline-flex items-center rounded-lg border border-white/10 bg-black/30">
+              <button type="button" aria-label={`Lower ${id}`} disabled={busy || status?.phase === "saving" || !num(shown) || shown <= k.min + 1e-9} onClick={() => { const v = stepKnob(shown, -1, k); setDraft(v === k.value ? null : v); setPreview(null); setPerr(null); }} className={clsx(SEG, "text-fg")}><Minus className="h-3.5 w-3.5" /></button>
+              <output aria-live="polite" className={clsx("mono flex h-11 min-w-16 items-center justify-center border-x border-white/10 px-2 text-[13px] sm:h-8", draft != null ? "text-ok" : "text-fg")}>{knobText(shown, k)}</output>
+              <button type="button" aria-label={`Raise ${id}`} disabled={busy || status?.phase === "saving" || !num(shown) || shown >= k.max - 1e-9} onClick={() => { const v = stepKnob(shown, 1, k); setDraft(v === k.value ? null : v); setPreview(null); setPerr(null); }} className={clsx(SEG, "text-fg")}><Plus className="h-3.5 w-3.5" /></button>
+            </div>
+            <button type="button" disabled={draft == null || busy || !!pv} className={clsx(BTN, "border-white/10 bg-white/4 text-fg")} onClick={() => void ask()}>{busy ? "Reading…" : "Preview"}</button>
+            {owner ? <button type="button" disabled={askReset || status?.phase === "saving"} className={clsx(BTN, "border-white/10 bg-white/4 text-fg-2")} onClick={() => setAskReset(true)}>Reset</button> : null}
+          </div>
+          {perr ? <div className="mt-1.5 text-[12px]"><span className="text-fault">refused </span><span className="mono text-fg-2">{perr}: {knobErrorWords(perr)}</span></div> : null}
+          {pv ? <ConfirmBox title={`Set ${k.label.toLowerCase()} from ${knobText(pv.from, k)} to ${knobText(pv.value, k)}?`} tone="late" confirmLabel="Confirm change" busy={status?.phase === "saving"}
+            lines={[<><span className="mono">{id}: {knobText(pv.from, k)} → {knobText(pv.value, k)}</span> (code default {knobText(num(pv.code) ? pv.code : k.code, k)})</>,
+              ...(ev !== undefined ? [<span key="ev" className="font-medium text-fg">Shadow evidence (replayed from stored decisions, an estimate)</span>, ...knobEvidenceLines(ev)] : []),
+              `the owner's value: the tuner never rolls it back; it ${knobRevertText(pv.revert ?? k.revert)}`,
+              "not an era switch: every decision records the rules it used · one Telegram line and an Omega event"]}
+            onCancel={() => { setPreview(null); setDraft(null); setStatus(null); }} onConfirm={() => { const c: Change = { kind: "knob", knob: id, value: Number(pv.value), from: Number(pv.from) }; void send(c); }} /> : null}
+          {askReset ? <ConfirmBox title={`Reset ${k.label.toLowerCase()}?`} tone="late" confirmLabel="Reset" busy={status?.phase === "saving"}
+            lines={[`${id}: ${knobText(k.value, k)} → ${k.from != null ? `${knobText(k.from, k)}, ` : ""}the value before the owner's (the tuner's earlier value, else the code's ${knobText(k.code, k)})`, "the tuner may test and move it again · one Telegram line and an Omega event"]}
+            onCancel={() => setAskReset(false)} onConfirm={() => { setAskReset(false); void send({ kind: "knob_reset", knob: id }); }} /> : null}
+          <StatusLine status={status} onRetry={last && last.kind === "knob_reset" ? () => void send(last) : undefined} words={knobErrorWords} />
+        </>
+      ) : <OwnerOnly />}
+    </>
+  );
+}
+
+/** PR-G2.2: the council node's knobs, all six (each also sits on its own node: quorum, reward, confidence). */
+function KnobsSection({ g, canControl, unread, initial, onSaved, fetchImpl }: { g: any; canControl: boolean; unread: boolean; initial?: Initial; onSaved?: () => void; fetchImpl?: typeof fetch }) {
+  const list = KNOB_IDS.map((id) => knobOf(g, id)).filter((k): k is Knob => k != null);
+  if (!list.length) return null;
+  return (
+    <PanelSection title={<>Council knobs <Hint text="The six knobs the owner may set directly (Gating phase 2, PR-G2.2): the confidence floor, the reward minimum for intraday and swing, the witness quorum for scalp, intraday and swing. Each change is previewed with its shadow evidence first." /></>}>
+      <div className="flex flex-col gap-2">
+        {list.map((k) => k.ownerWrite
+          ? <ControlBox key={k.id} s={{ k: k.id, v: knobText(k.value, k), control: { kind: "knob", id: k.id } }} g={g} canControl={canControl && !unread} initial={initial} onSaved={onSaved} fetchImpl={fetchImpl} />
+          : <div key={k.id} className="rounded-lg border border-white/5 bg-black/20 px-3 py-2"><span className="mono text-[12px] text-fg">{k.id}</span> <span className="mono text-[12px] text-fg-2">{knobText(k.value, k)}</span></div>)}
+      </div>
+    </PanelSection>
+  );
+}
+
 function WitnessPanel({ w, g, unread }: { w: Witness; g: any; unread: boolean }) {
   const lt = leanTone(unread ? null : w.lean);
   const d = obj(g?.decision);
@@ -827,6 +920,7 @@ function SidePanel({ sel, g, mode, canControl, unread, initial, onClose, onSaved
               {def!.id === "smc_zone_ahead" ? <SmcRecordSection g={g} unread={unread} /> : null}
               {def!.id === "mss_witness" ? <MssSection g={g} unread={unread} /> : null}
               <SettingsSection def={def!} g={g} canControl={canControl} unread={unread} initial={initial} onSaved={onSaved} fetchImpl={fetchImpl} />
+              {def!.id === "council" ? <KnobsSection g={g} canControl={canControl} unread={unread} initial={initial} onSaved={onSaved} fetchImpl={fetchImpl} /> : null}
               <PanelSection title="Source"><div className="mono rounded-lg border border-white/5 bg-black/20 px-3 py-2 text-[12px] text-fg-2">{def!.source}</div></PanelSection>
             </>
           )}
