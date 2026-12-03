@@ -34,6 +34,8 @@ Held-out hygiene: harmonic-prz-study-v2 holds out every bar from 2026-12-03T05:0
 | PLAN-CP5C.md | HMTF-CP5C (5m: opposite chart-pattern projections that land in the PRZ, as co-primary; A split by branch), frozen before computing | 1fa879f92860711972f64f07d1e4582702dff4ac77cd168353ef5ea97566e75c |
 | cp5c.mjs | cp5.mjs + C − not-C family (5m only), A-line / A-target split, seed 20261209; run once at main b9178b5 | 083d236d2d19065c7f8a6bcbd0b7fc425cff5e14d7d630ecb53869085c1f66e4 |
 | result-cp5c.json | HMTF-CP5C result (price-free) | 7a87432d080771e4da8a946c2990aff5593d25633a506c5bdd71ca39aed9621e |
+| PLAN-CP-FWD.md | HMTF-CP-FWD forward test (5m: CP target vs T2), frozen 2026-12-03, before any held-out bar was read | 7c7754505c93c55b4cddee4a7ffb433d5172fc67cdfa65b2e0b693c9060a5776 |
+| cp-fwd.mjs | forward-test script; refuses to run before 2026-12-24T00:00Z and uses src extracted from b9178b5 | 781cb4abf0b3594dec401533e112f8bc5c6e7571d3ac010d4e5e49cb8e290544 |
 
 Code as run: origin/main 172fd9a.
 - src/harmonic-patterns.mjs dab5258b…
@@ -96,3 +98,7 @@ The result scripts are deterministic (seeded bootstraps).
   - C is present at 197 of 227 scored 5m events, leaving only 7 not-C events on test, so every verdict is "insufficient".
   - The train difference was positive on R (+0.68R to T1) and the test difference negative (−0.65R).
   - The A target branch is rare (13 events); almost all of A is the line branch.
+- HMTF-CP-FWD: pre-registered forward test on the v2 held-out window (2026-12-03T05:00Z to 2026-12-24T00:00Z), not yet run.
+  - Primary H1: on 5m, CP target net R − T2 net R > 0, paired and one-sided at α 0.05, minimum n 100.
+  - Export (on or after 12-24): `SELECT minute_ms, o, h, l, c FROM ledger_bars_1m WHERE minute_ms >= 1795651200000 AND minute_ms < 1798070400000 ORDER BY minute_ms`.
+  - Run: `node scripts/studies/harmonic-mtf/cp-fwd.mjs scripts/studies/harmonic-mtf <export.json> .`
