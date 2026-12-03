@@ -114,7 +114,8 @@ export function knobEvidence(rows, knobId, value, { gate = KNOB_GATE } = {}) {
 // --- the daily run --------------------------------------------------------------------------------------------------
 async function readDoc(env) { try { return parse(await env.SIGNAL_CACHE.get(KNOBS_KEY)) ?? { version: 1, live: {}, held: {}, retired: [] }; } catch { return { version: 1, live: {}, held: {}, retired: [] }; } }
 
-async function loadRows(db, sinceIso) {
+/** The decisions (and their resolved live zone_pullback setups) since `sinceIso`, as `decisionRow`s; PR-G2.2's owner write reads the same rows for its preview evidence. */
+export async function loadKnobRows(db, sinceIso) {
   const decisions = (await db.prepare("SELECT decision_key, decided_at, decision_json FROM engine_decisions WHERE decided_at >= ? ORDER BY decided_at").bind(sinceIso).all()).results ?? [];
   // MS2: the live setups only (the knob's own decisions; never a shadow mode's).
   await ensurePlanLearningSchema(db);
@@ -140,7 +141,7 @@ export async function runKnobProposals(env, { now = Date.now(), send = null, pub
     const doc = await readDoc(env);
     const day = new Date(now).toISOString().slice(0, 10);
     if (!force && doc.day === day) return { status: "fresh" };
-    const rows = await loadRows(db, new Date(now - KNOB_GATE.learn_days * DAY).toISOString());
+    const rows = await loadKnobRows(db, new Date(now - KNOB_GATE.learn_days * DAY).toISOString());
     const actions = [];
     const tell = async (p, text) => {
       try { if (send) await send(text); } catch { /* best effort */ }
@@ -148,6 +149,8 @@ export async function runKnobProposals(env, { now = Date.now(), send = null, pub
     };
     // 1. Roll back a live value whose decisions since it went live did worse than the old value's replay.
     for (const [id, live] of Object.entries(doc.live ?? {})) {
+      // PR-G2.2: a value the owner set is the owner's; the tuner never rolls it back (its own revert rule runs hourly).
+      if (live?.by === "owner") continue;
       const since = rows.filter((r) => Date.parse(r.at) >= Number(live.since_ms));
       const back = knobEvidence(since, id, live.from, { gate: { ...KNOB_GATE, min_changed: KNOB_GATE.live_window } });
       // back.mean_gain_r: what the OLD value would have gained over the live one on the changed decisions.
@@ -166,6 +169,7 @@ export async function runKnobProposals(env, { now = Date.now(), send = null, pub
       if (seen.has(p.knob)) { await setState(db, p.id, "superseded", "a newer accepted proposal changes the same knob", now); continue; }
       seen.add(p.knob);
       if (!TESTABLE_KNOBS.includes(p.knob) || !knobById(p.knob)) { await setState(db, p.id, "rejected", "this knob has no shadow test; it needs code (a repository task)", now); continue; }
+      if (doc.live?.[p.knob]?.by === "owner") { await setState(db, p.id, "shadow", "the owner holds this knob; tested again once the owner resets it", now); actions.push({ knob: p.knob, action: "owner_held" }); continue; }
       if ((doc.retired ?? []).some((x) => x.knob === p.knob && Number(x.value) === Number(p.value))) { await setState(db, p.id, "rejected", "this value was rolled back before and is not tried again", now); continue; }
       const ev = knobEvidence(rows, p.knob, Number(p.value));
       const age = now - Number(p.accepted_ms);
@@ -183,6 +187,14 @@ export async function runKnobProposals(env, { now = Date.now(), send = null, pub
         actions.push({ knob: p.knob, action: "shadow", evidence: ev });
       }
     }
+    // PR-G2.2: re-read before the write so an owner write (or an owner revert) made while this run was testing wins.
+    const fresh = await readDoc(env);
+    doc.live = doc.live ?? {};
+    for (const id of new Set([...Object.keys(doc.live ?? {}), ...Object.keys(fresh.live ?? {})])) {
+      if (doc.live?.[id]?.by !== "owner" && fresh.live?.[id]?.by !== "owner") continue;
+      if (fresh.live?.[id]) doc.live[id] = fresh.live[id]; else delete doc.live[id];
+    }
+    if (fresh.owner_reverted) doc.owner_reverted = fresh.owner_reverted;
     doc.day = day; doc.updated_ms = now;
     await env.SIGNAL_CACHE.put(KNOBS_KEY, JSON.stringify(doc));
     resetKnobCache();

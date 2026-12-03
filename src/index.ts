@@ -335,6 +335,7 @@ import { startSession, ownerMessage, closeSession, reopenSession, acceptOption, 
 import { pollCouncilDecisions, platformStates, decisionsPollStatus } from "./council-decisions.mjs";
 import { decideSuggestion, expireStaleProposals, readCouncilArchive } from "./cfc-lifecycle.mjs";
 import { runKnobProposals } from "./council-knob-tuning.mjs";
+import { setOwnerKnob, runOwnerKnobRevert } from "./council-knob-owner.mjs";
 import { readKnobOverrides } from "./council-knobs.mjs";
 import { organismStatus } from "./organism-status.mjs";
 import { organismDna } from "./organism.mjs";
@@ -1859,6 +1860,16 @@ export class OmegaGateway extends WorkerEntrypoint<Env> {
     return featureSwitchesPayload(this.env, { canControl: ownerCheck(this.env, input?.viewer_sub ?? null) === "owner" }) as unknown as Promise<JsonObject>;
   }
   /**
+   * Gating phase 2, PR-G2.2: the owner's POST /api/council-knobs through the Omega Worker ({ knob, value } previews with
+   * the knob's shadow evidence, { knob, value, confirm: true, from } writes, { knob, reset: true } returns the value
+   * before the owner's); the owner is checked again in setOwnerKnob.
+   */
+  async setCouncilKnob(input: { knob?: string; value?: unknown; reset?: boolean; confirm?: boolean; from?: unknown; actor?: string; actor_sub?: string | null }): Promise<JsonObject> {
+    await this.fs();
+    const r = await setOwnerKnob(this.env, { knob: input?.knob, value: input?.value, reset: input?.reset === true, confirm: input?.confirm === true, from: input?.from ?? null, actor_sub: input?.actor_sub ?? null, send: (t: string) => sendTelegram(this.env, t) });
+    return r as unknown as JsonObject;
+  }
+  /**
    * FS1: the owner's POST /api/feature-switches through the Omega Worker ({ key, value } or { key, reset: true }); the owner
    * is checked again here. A switch of the override store writes its audit row and its Telegram line in setFeatureSwitch;
    * an Omega setting goes through the settings page's write path, told by the change audit's sweep as a save is.
@@ -3151,6 +3162,12 @@ async function runLedgerStep(env: Env): Promise<void> {
     const lfd = await limitFirstRefusalDigest(env, { send: (text: string) => sendTelegram(env, text) }) as { status?: string };
     if (lfd.status === "sent" || lfd.status === "failed") console.log("limit_first_refusals", JSON.stringify(lfd));
   } catch (e) { console.error("limit_first_revert_failed", e instanceof Error ? e.message : String(e)); }
+  // PR-G2.2: an owner-set council knob goes back by itself after 5 losing trades while the net since the write is below
+  // 0R (pre-registered); checked in the first five minutes of each hour.
+  if (new Date().getUTCMinutes() < 5) {
+    const ownerKnobs = await runOwnerKnobRevert(env, { send: (text: string) => sendTelegram(env, text) });
+    if (ownerKnobs.status === "reverted" || ownerKnobs.status === "failed") console.log("council_knobs_owner", JSON.stringify(ownerKnobs));
+  }
   // Council proposals, phase 2 (docs/RFC_COUNCIL_PROPOSALS.md, owner 2026-11-17: "Live otomatis + rollback otomatis"):
   // an accepted knob change is tested in shadow, goes live when it proves better, and rolls back by itself. Daily.
   const knobs = await runKnobProposals(env, { send: (text: string) => sendTelegram(env, text) });
