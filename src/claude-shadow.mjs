@@ -43,9 +43,13 @@ export const CLAUDE_ROLES = Object.freeze({
   war_room_conclusion: Object.freeze({ thinking: "adaptive", effort: "low", maxTokens: 6000, json: true }),
   tf_room_conclusion: Object.freeze({ thinking: "adaptive", effort: "low", maxTokens: 6000, json: true }),
   macro_room_conclusion: Object.freeze({ thinking: "adaptive", effort: "low", maxTokens: 6000, json: true }),
-  tf_room_opening: Object.freeze({ thinking: "disabled", effort: "low", maxTokens: 1000, json: true, seat: true }),
-  war_room_opening: Object.freeze({ thinking: "disabled", effort: "low", maxTokens: 1000, json: true, seat: true })
+  tf_room_opening: Object.freeze({ thinking: "disabled", effort: "low", maxTokens: 1000, json: true, seat: true, cache: false }),
+  war_room_opening: Object.freeze({ thinking: "disabled", effort: "low", maxTokens: 1000, json: true, seat: true, cache: false })
 });
+// CL1 PR4 (owner via the orchestrator 2026-12-03): the seat roles send their system block without the prompt-cache marker.
+// Each seat is asked on one bar in three, 45 minutes to 72 hours apart, past the 5-minute cache, so every write (1.25x the
+// input rate) was paid and never read (production 16:18-17:10Z: about 600 cache-write tokens a call, no cache read). The
+// conclusions keep the marker: their prefix is read again.
 /**
  * CL1 PR3: the openings come in bursts (one per seat per room), so they are sampled and capped. Each seat is asked on
  * every CLAUDE_OPENING_EVERY-th bar of its room (deterministic: the bar's index plus the seat's own offset), at most
@@ -228,7 +232,8 @@ export async function runClaudeShadow(env, { role, candleKey, statementClose = n
     if (blocked) return { status: "outbound_blocked", reason: blocked };
     const api = client ?? new Anthropic({ apiKey: String(env.ANTHROPIC_API_KEY).trim(), maxRetries: 0, timeout: timeoutMs });
     const params = {
-      model: CLAUDE_MODEL, max_tokens: cfg.maxTokens, messages: req.messages, ...(req.system ? { system: req.system } : {}),
+      model: CLAUDE_MODEL, max_tokens: cfg.maxTokens, messages: req.messages,
+      ...(req.system ? { system: cfg.cache === false ? req.system.map(({ cache_control, ...block }) => block) : req.system } : {}),
       thinking: cfg.thinking === "disabled" ? { type: "disabled" } : { type: "adaptive" },
       output_config: { effort: cfg.effort, ...(cfg.json && schema ? { format: { type: "json_schema", schema: claudeSchema(schema) } } : {}) }
     };
