@@ -74,6 +74,15 @@ const numberSteps = ({ min, max, step }) => Array.from({ length: Math.floor((max
 /** Pure: a number from a raw value: a set, non-empty, finite number (at least 0), else `fallback` (src/ea-signal.mjs blackoutMinutesOf's rule). */
 const minutesOf = (raw, fallback) => { const t = raw == null ? "" : String(raw).trim(); const n = t === "" ? NaN : Number(t); return Number.isFinite(n) ? Math.max(0, n) : fallback; };
 
+/** Pure (PR-G2.4): a bar value inside its bounds and on its steps, as text, else `fallback` (src/htf-cells.mjs cellBarValueOf's rule). */
+const barOf = (raw, { min, max, step }, fallback) => {
+  const t = raw == null ? "" : String(raw).trim();
+  const n = t === "" ? NaN : Number(t);
+  if (!Number.isFinite(n) || n < min - 1e-9 || n > max + 1e-9) return fallback;
+  const k = (n - min) / step;
+  return Math.abs(k - Math.round(k)) < 1e-6 ? String(Math.round(n * 1e6) / 1e6) : fallback;
+};
+
 const entry = (e) => Object.freeze({
   era_switch: false, restarts_mode_evidence: false, emergency_stop: false, read_only: false, worker: "ai", write: "feature-switch", resolve: "env", config_only: [], hold: null, hold_value: "off", zone_hold: null, amd_metrics: null, number: null,
   ...e,
@@ -289,6 +298,18 @@ export const FEATURE_SWITCHES = Object.freeze([
     key: "RANGE_CELL_GATE", label: "Range cell gate", group: "plans", emergency_stop: true,
     description: "Range mode: a range strategy trades only with the H4/D1 trend and only in a cell whose evidence passes (its bar of setups and mean R). Off lets the signal trade every range cell, proven or not. Emergency stop: type the key to change it.",
     values: ["on", "off"], default_value: "on", config_value: null, read: onUnlessOff
+  }),
+  entry({
+    // PR-G2.4: src/htf-cells.mjs cellGateMinSetups, the setups a range cell needs before its record counts.
+    key: "CELL_GATE_MIN_SETUPS", label: "Range cell bar: setups", group: "plans",
+    description: "Range mode: a range strategy's cell (agent, side, H4/D1 context) trades once its replayed record has at least this many resolved setups (20 to 60, in steps of 5); fewer setups keep collecting. The plan learner's cells are unchanged.",
+    values: { type: "number", min: 20, max: 60, step: 5, unit: "setups" }, default_value: "30", config_value: null, read: (raw) => barOf(raw, { min: 20, max: 60, step: 5 }, "30")
+  }),
+  entry({
+    // PR-G2.4: src/htf-cells.mjs cellGateMinMeanR, the mean R per setup a range cell needs.
+    key: "CELL_GATE_MIN_MEAN_R", label: "Range cell bar: mean R", group: "plans",
+    description: "Range mode: a range cell with enough setups trades only when their mean is at least this many R per setup (+0.00 to +0.30, in steps of 0.05); below it the cell is held.",
+    values: { type: "number", min: 0, max: 0.3, step: 0.05, unit: "R" }, default_value: "0.1", config_value: null, read: (raw) => barOf(raw, { min: 0, max: 0.3, step: 0.05 }, "0.1")
   }),
   // ---- Strategy agents and councils
   entry({

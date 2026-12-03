@@ -860,6 +860,74 @@
       "write": "feature-switch"
     },
     {
+      "key": "CELL_GATE_MIN_SETUPS",
+      "label": "Range cell bar: setups",
+      "description": "Range mode: a range strategy's cell (agent, side, H4/D1 context) trades once its replayed record has at least this many resolved setups (20 to 60, in steps of 5); fewer setups keep collecting. The plan learner's cells are unchanged.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "20",
+        "25",
+        "30",
+        "35",
+        "40",
+        "45",
+        "50",
+        "55",
+        "60"
+      ],
+      "value": "30",
+      "source": "default",
+      "config_value": null,
+      "default_value": "30",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch",
+      "number": {
+        "min": 20,
+        "max": 60,
+        "step": 5,
+        "unit": "setups"
+      }
+    },
+    {
+      "key": "CELL_GATE_MIN_MEAN_R",
+      "label": "Range cell bar: mean R",
+      "description": "Range mode: a range cell with enough setups trades only when their mean is at least this many R per setup (+0.00 to +0.30, in steps of 0.05); below it the cell is held.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "0",
+        "0.05",
+        "0.1",
+        "0.15",
+        "0.2",
+        "0.25",
+        "0.3"
+      ],
+      "value": "0.1",
+      "source": "default",
+      "config_value": null,
+      "default_value": "0.1",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch",
+      "number": {
+        "min": 0,
+        "max": 0.3,
+        "step": 0.05,
+        "unit": "R"
+      }
+    },
+    {
       "key": "AGENT_VETO_RULE",
       "label": "Strategy-agent veto rule",
       "description": "SV1b: two_sided lets an agent that speaks on both sides no longer count against the side it also speaks for (A6, A7); it goes back to classic by itself for 7 days when its softened trades lose. The owner's choice here wins over that revert; reset hands it back to the revert and the config.",

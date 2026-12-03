@@ -4,7 +4,7 @@
 // result and Omega), each node's result read from GET /api/gating (src/gating-view.mjs: nothing is recomputed here), the
 // thresholds per mode, the switch or setting behind each node with where it changes, and the owner's controls: each one
 // an existing write path of the Omega Worker, never a new route (PR-G2.2 added POST /omega/api/council-knobs on the Omega
-// Worker itself; this page only posts to it). No React here.
+// Worker itself, PR-G2.3 POST /omega/api/room-pin; this page only posts to them). No React here.
 import { arr, num, obj, str } from "./intel";
 import { gmt7ClockOf, utcClockOf } from "./entryZone";
 import { amdMetricsLine, amdMetricsOf, FS_PATH, postSwitch, type PostResult } from "./featureSwitches";
@@ -77,7 +77,8 @@ export type Control =
   | { kind: "control" }
   | { kind: "trading_mode" }
   | { kind: "strategy_arm" }
-  | { kind: "knob"; id: string };
+  | { kind: "knob"; id: string }
+  | { kind: "room_pin"; mode: string };
 export type ControlKind = Control["kind"];
 /** The one route and method of each control kind (test: each control posts only here). */
 export const CONTROL_ROUTES: Record<ControlKind, { method: "POST"; path: string; read?: string }> = {
@@ -86,7 +87,8 @@ export const CONTROL_ROUTES: Record<ControlKind, { method: "POST"; path: string;
   control: { method: "POST", path: "/omega/api/control" },
   trading_mode: { method: "POST", path: "/omega/api/trading-mode" },
   strategy_arm: { method: "POST", path: "/omega/api/strategy-arm", read: "/omega/api/strategy-arm" },
-  knob: { method: "POST", path: "/omega/api/council-knobs" }
+  knob: { method: "POST", path: "/omega/api/council-knobs" },
+  room_pin: { method: "POST", path: "/omega/api/room-pin" }
 };
 
 export type Setting = { k: string; v: string; where?: Where; control?: Control; era?: boolean; ev?: boolean };
@@ -124,6 +126,16 @@ const ROUTES_TEXT = "an existing owner route of the Omega Worker";
  * PR-G2.2: a council knob's setting line. An owner control when /api/gating marks the knob owner_write (the six of
  * OWNER_KNOB_IDS), else read only as before; the value says who set it.
  */
+/**
+ * PR-G2.3: the room guardrail's value for a mode, an owner control (the pin) when /api/gating carries room_atr_modes and
+ * room_pin.owner_write; else read only as before (learned 0.5–1.5).
+ */
+function roomSetting(g: any, mode: string): Setting {
+  const r = roomOf(g, mode);
+  if (!r) return { k: "room ATR", v: num(obj(g?.decision)?.room_atr) ? `${obj(g?.decision)?.room_atr} (learned 0.5–1.5)` : "learned 0.5–1.5", where: "auto" };
+  const v = `${roomText(r.value)} · ${ROOM_SOURCE_WORD[r.source]}`;
+  return r.ownerWrite && !r.frozen ? { k: `room ATR · ${mode}`, v, control: { kind: "room_pin", mode } } : { k: `room ATR · ${mode}`, v, where: r.frozen ? "config" : "auto" };
+}
 function knobSetting(g: any, id: string, v: string): Setting {
   const k = knobOf(g, id);
   const by = k?.set_by === "owner" ? " · owner" : k?.set_by === "tuner" ? " · tuner" : "";
@@ -187,12 +199,12 @@ export const NODES: NodeDef[] = [
     source: "smc-zone-ahead.mjs · smcZoneAhead", threshold: (g) => { const n = obj(obj(g?.thresholds)?.zone_ahead_need); return `strong OB, room ≥ max(${num(n?.r) ? n?.r : 1}R, ${num(n?.atr) ? n?.atr : 0.75} ATR 1H)`; },
     settings: (g) => [{ k: "SMC_ZONE_AHEAD_MODE", v: swValue(g, "SMC_ZONE_AHEAD_MODE"), control: { kind: "fs1", key: "SMC_ZONE_AHEAD_MODE" } }] },
   { id: "room", stage: "guardrails", title: "Room between zones", code: "room", rule: "Price is not squeezed between the nearest key zones.",
-    full: "The nearest candidate key zones below and above price must be at least the mode's room apart, in 1H average ranges (learned per mode within 0.5 to 1.5, src/room-tuning.mjs). RM1b waiver: when room is the side's only failing check, a 15m close beyond the facing edge of a corridor recorded in the last hour, with the trend, passes it. SQUEEZE_GUARD off removes the check (an FS1 emergency stop: the owner types the key).",
+    full: "The nearest candidate key zones below and above price must be at least the mode's room apart, in 1H average ranges (learned per mode within 0.5 to 1.5, src/room-tuning.mjs; the owner may pin a mode's value, PR-G2.3, and the learner then pauses for that mode). RM1b waiver: when room is the side's only failing check, a 15m close beyond the facing edge of a corridor recorded in the last hour, with the trend, passes it. SQUEEZE_GUARD off removes the check (an FS1 emergency stop: the owner types the key).",
     source: "decision-engine.mjs · guardrailsFor · squeezeOf",
     threshold: (g) => { const a = obj(g?.decision)?.room_atr; return num(a) ? `≥ ${a} ATR (1H) apart` : "≥ the learned room (ATR 1H)"; },
     settings: (g) => [
       { k: "ROOM_BREAKOUT_WAIVE", v: swValue(g, "ROOM_BREAKOUT_WAIVE"), control: { kind: "fs1", key: "ROOM_BREAKOUT_WAIVE" } },
-      { k: "room ATR", v: num(obj(g?.decision)?.room_atr) ? `${obj(g?.decision)?.room_atr} (learned 0.5–1.5)` : "learned 0.5–1.5", where: "auto" },
+      roomSetting(g, inForce(g)),
       { k: "SQUEEZE_GUARD", v: swValue(g, "SQUEEZE_GUARD"), control: { kind: "fs1", key: "SQUEEZE_GUARD" }, ev: sw(g, "SQUEEZE_GUARD")?.restarts_mode_evidence === true }
     ] },
   { id: "room_liquidity", stage: "guardrails", title: "Room with lens B", code: "room_liquidity", rule: "Lens B's liquidity candidates do not create a squeeze.",
@@ -282,9 +294,9 @@ export const NODES: NodeDef[] = [
     source: "htf-cells.mjs · applyRangeMode",
     settings: (g) => [{ k: "trading mode", v: inForce(g), control: { kind: "trading_mode" } }, { k: "range strategies", v: arr(obj(obj(g?.thresholds)?.cell_gate)?.agents).join(", ") || "—", where: "config" }] },
   { id: "cell_gate", stage: "gates", title: "Cell gate", code: "RANGE_CELL_GATE", rule: "A range strategy trades only with the H4/D1 trend, in a cell whose record passes.",
-    full: "For the range strategies: awaiting_reason htf_against, htf_unknown, cell_collecting (under the cell bar's setups) or cell_below_bar (under its mean R); sweep_reversal's probation adds probation_unconfirmed and probation_reverted. RANGE_CELL_GATE off stops the gate (an FS1 emergency stop: the owner types the key).",
+    full: "For the range strategies: awaiting_reason htf_against, htf_unknown, cell_collecting (under the cell bar's setups) or cell_below_bar (under its mean R); sweep_reversal's probation adds probation_unconfirmed and probation_reverted. RANGE_CELL_GATE off stops the gate (an FS1 emergency stop: the owner types the key). The bar (CELL_GATE_MIN_SETUPS 20 to 60 in steps of 5, CELL_GATE_MIN_MEAN_R +0.00 to +0.30R in steps of 0.05; code default 30 setups at +0.10R) is two FS1 rows; it changes only the live gate: the plan learner's stored cells and the Omega note keep the code's bar.",
     source: "htf-cells.mjs · applyCellGate",
-    settings: (g) => { const c = obj(obj(g?.thresholds)?.cell_gate); return [{ k: "RANGE_CELL_GATE", v: swValue(g, "RANGE_CELL_GATE"), control: { kind: "fs1", key: "RANGE_CELL_GATE" }, ev: sw(g, "RANGE_CELL_GATE")?.restarts_mode_evidence === true }, { k: "cell bar", v: num(c?.min_setups) && num(c?.min_mean_r) ? `${c?.min_setups} setups, +${fixed(c?.min_mean_r)}R` : "—", where: "config" }]; } },
+    settings: (g) => { const c = obj(obj(g?.thresholds)?.cell_gate); return [{ k: "RANGE_CELL_GATE", v: swValue(g, "RANGE_CELL_GATE"), control: { kind: "fs1", key: "RANGE_CELL_GATE" }, ev: sw(g, "RANGE_CELL_GATE")?.restarts_mode_evidence === true }, { k: "CELL_GATE_MIN_SETUPS", v: swValue(g, "CELL_GATE_MIN_SETUPS"), control: { kind: "fs1", key: "CELL_GATE_MIN_SETUPS" } }, { k: "CELL_GATE_MIN_MEAN_R", v: swValue(g, "CELL_GATE_MIN_MEAN_R"), control: { kind: "fs1", key: "CELL_GATE_MIN_MEAN_R" } }, { k: "cell bar in force", v: num(c?.min_setups) && num(c?.min_mean_r) ? `${c?.min_setups} setups, +${fixed(c?.min_mean_r)}R` : "—" }]; } },
   { id: "arm_gate", stage: "gates", title: "Arm gate", code: "strategy_disarmed", rule: "With 1 to 3 strategies armed, only an armed strategy's entry goes out.",
     full: "Read again at signal time while STRATEGY_ARM_MODE is live: awaiting_reason strategy_disarmed (the entry's strategy is not armed) or strategy_arm_unknown (the arm state could not be read; never AUTO by accident). None armed is AUTO: every strategy may trade.",
     source: "ea-signal.mjs · applyArmGate",
@@ -624,11 +636,14 @@ export type Change =
   | { kind: "strategy_arm"; strategy_id: string; action: "arm" | "disarm"; expected_version: number | null; request_id: string }
   /** PR-G2.2: the owner's confirmed knob value; `from` repeats the value the preview showed in force. */
   | { kind: "knob"; knob: string; value: number; from: number }
-  | { kind: "knob_reset"; knob: string };
+  | { kind: "knob_reset"; knob: string }
+  /** PR-G2.3: the owner's room pin for a mode; `from` repeats the value the preview showed in force. */
+  | { kind: "room_pin"; mode: string; value: number; from: number }
+  | { kind: "room_unpin"; mode: string };
 
 /** Pure: the route and body of one change (CONTROL_ROUTES; FS1's body is lib/featureSwitches.ts postBody's). */
 export function requestOf(c: Change): { method: "POST"; path: string; body: Record<string, unknown> } {
-  const r = CONTROL_ROUTES[c.kind === "knob_reset" ? "knob" : c.kind];
+  const r = CONTROL_ROUTES[c.kind === "knob_reset" ? "knob" : c.kind === "room_unpin" ? "room_pin" : c.kind];
   switch (c.kind) {
     case "fs1": return { ...r, body: { key: c.key, value: c.value } };
     case "omega": return { ...r, body: { [c.key]: c.value } };
@@ -637,6 +652,8 @@ export function requestOf(c: Change): { method: "POST"; path: string; body: Reco
     case "strategy_arm": return { ...r, body: { strategy_id: c.strategy_id, action: c.action, request_id: c.request_id, expected_version: c.expected_version } };
     case "knob": return { ...r, body: { knob: c.knob, value: c.value, confirm: true, from: c.from } };
     case "knob_reset": return { ...r, body: { knob: c.knob, reset: true } };
+    case "room_pin": return { ...r, body: { mode: c.mode, value: c.value, confirm: true, from: c.from } };
+    case "room_unpin": return { ...r, body: { mode: c.mode, reset: true } };
   }
 }
 
@@ -685,7 +702,8 @@ export const CONTROL_HINT: Record<ControlKind, string> = {
   control: `writes POST /omega/api/control: ${ROUTES_TEXT}, audited; applied at the next EA poll`,
   trading_mode: `writes POST /omega/api/trading-mode: ${ROUTES_TEXT}; the next decision uses it`,
   strategy_arm: `writes POST /omega/api/strategy-arm: ${ROUTES_TEXT}; read again at signal time`,
-  knob: "writes POST /omega/api/council-knobs (setCouncilKnob): a preview with the shadow evidence first, then the confirm; an Omega event and one Telegram line; the next decision uses it"
+  knob: "writes POST /omega/api/council-knobs (setCouncilKnob): a preview with the shadow evidence first, then the confirm; an Omega event and one Telegram line; the next decision uses it",
+  room_pin: "writes POST /omega/api/room-pin (setRoomPin): a preview with the learner's value and replay first, then the confirm; an Omega event and one Telegram line; the next decision uses it"
 };
 
 // ---------------------------------------------------------------- PR-G2.2: the council knobs (owner write)
@@ -699,7 +717,7 @@ export type Knob = {
   /** The owner's bounds: the registry's, min raised to 0.40 for min_confidence while the calibration is not on. */
   min: number; max: number; step: number;
   set_by: "owner" | "tuner" | null; ownerWrite: boolean;
-  /** The owner's write (set_by owner): when, the value before it, and the pre-registered revert. */
+  /** When the live value was set (the owner's or, since PR-G2.4, the tuner's); for the owner's write also the value before it and the pre-registered revert. */
   since: string | null; from: number | null; revert: { losing_trades: number; net_below_r: number; mode: string } | null;
 };
 /** Pure: one knob as /api/gating's thresholds.knobs gives it (src/gating-view.mjs thresholdPart), or null. */
@@ -712,7 +730,7 @@ export function knobOf(g: any, id: string): Knob | null {
     id, label: str(k.label) ?? id, unit: str(k.unit), value: live ?? code, code, live,
     min: num(k.owner_min) ? k.owner_min : k.min, max: k.max, step: k.step,
     set_by: k.set_by === "owner" || k.set_by === "tuner" ? k.set_by : null, ownerWrite: k.owner_write === true,
-    since: str(o?.since), from: num(o?.from) ? o!.from : null,
+    since: str(o?.since) ?? str(k.since), from: num(o?.from) ? o!.from : null,
     revert: rv && num(rv.losing_trades) && num(rv.net_below_r) ? { losing_trades: rv.losing_trades, net_below_r: rv.net_below_r, mode: str(rv.mode) ?? "all" } : null
   };
 }
@@ -772,6 +790,68 @@ export const KNOB_ERRORS: Record<string, string> = {
   network: "the request did not reach the Omega Worker. Nothing changed."
 };
 export const knobErrorWords = (code: string) => KNOB_ERRORS[code] ?? "refused. Nothing changed.";
+
+// ---------------------------------------------------------------- PR-G2.3: the room pin per trading mode (owner write)
+
+export type RoomSource = "default" | "auto_tuned" | "owner_pinned" | "frozen";
+export const ROOM_SOURCE_WORD: Record<RoomSource, string> = { default: "default", auto_tuned: "learner", owner_pinned: "owner pin", frozen: "frozen" };
+export type Room = {
+  mode: string; value: number; source: RoomSource; learner: number | null; since: string | null;
+  min: number; max: number; step: number; ownerWrite: boolean; frozen: boolean;
+};
+/** Pure: one mode's room as /api/gating gives it (thresholds.room_atr_modes, src/room-pin.mjs readRoomPins), or null. */
+export function roomOf(g: any, mode: string): Room | null {
+  const t = obj(g?.thresholds);
+  const r = obj(obj(t?.room_atr_modes)?.[mode]);
+  if (!r || !num(r.value)) return null;
+  const b = arr(t?.room_atr_bounds), pin = obj(t?.room_pin);
+  const source: RoomSource = r.source === "auto_tuned" || r.source === "owner_pinned" || r.source === "frozen" ? r.source : "default";
+  return {
+    mode, value: r.value, source, learner: num(r.learner) ? r.learner : null, since: str(r.since),
+    min: num(b[0]) ? b[0] : 0.5, max: num(b[1]) ? b[1] : 1.5, step: num(pin?.step) && pin!.step > 0 ? pin!.step : 0.05,
+    ownerWrite: pin?.owner_write === true, frozen: source === "frozen"
+  };
+}
+/** "1.15× ATR": a room value (times the 1H average range). */
+export const roomText = (v: unknown) => (num(v) ? `${Number(v.toFixed(2))}× ATR` : "—");
+/** Pure: the room one step up or down inside its bounds, rounded to the step. */
+export const stepRoom = (current: unknown, dir: 1 | -1, r: { min: number; max: number; step: number }) => stepKnob(current, dir, r);
+/** The preview's request: { mode, value } only, never confirm. */
+export const roomPreviewBody = (mode: string, value: number) => ({ mode, value });
+/** PR-G2.3: the preview POST (no write): the learner's value and its replay of the mode. Never throws. */
+export function previewRoomPin(mode: string, value: number, fetchImpl: typeof fetch = fetch): Promise<OwnerResult> {
+  return ownerPost(CONTROL_ROUTES.room_pin.path, roomPreviewBody(mode, value), fetchImpl);
+}
+const VERDICT_WORDS: Record<string, string> = { collecting: "still collecting", not_better: "not better than the value in force", holdout_failed: "better in discovery, failed the holdout" };
+const verdictWords = (v: unknown) => { const t = str(v) ?? ""; return t.startsWith("better_than_active") ? "better than the value in force" : VERDICT_WORDS[t] ?? (t || "—"); };
+/** Pure: the preview's replay in words (room-pin.mjs roomPinEvidence: the learner's last 21 days of the mode). */
+export function roomEvidenceLines(ev: any, value: number | null): string[] {
+  const e = obj(ev);
+  if (!e) return ["no replay read for this mode"];
+  const n = (x: unknown) => (num(x) ? x : 0);
+  const lines = [`${n(e.decisions)} decisions over the learner's last 21 days, ${n(e.scored)} scored; at the value in force (${roomText(e.active)}) ${pctText(e.accuracy)} right, ${n(e.entries_taken)} entries`];
+  const a = obj(e.arm);
+  lines.push(a
+    ? `the learner's arm at ${roomText(a.value)}: ${verdictWords(a.verdict)} · ${pctText(a.accuracy)} right against ${pctText(a.control_accuracy)} for the value in force, over ${n(a.same_decisions)} decisions (${n(a.differing_decisions)} decided differently)`
+    : `the learner has no arm at ${roomText(value)} (its arms sit 0.25 either side of the value in force): this value is untested`);
+  return lines;
+}
+export const ROOM_ERRORS: Record<string, string> = {
+  room_tuning_frozen: "ROOM_TUNING_MODE is default: every mode holds 1 and a pin is refused. Nothing changed.",
+  stale: "the value in force moved since the preview; the fresh preview is below, confirm again or cancel",
+  unchanged: "the mode is pinned at that value already",
+  invalid_value: "outside 0.5–1.5 or off the 0.05 step",
+  unknown_mode: "not a trading mode",
+  not_pinned: "the mode is not pinned; nothing to unpin",
+  owner_only: "viewer.can_control is false. Nothing changed.",
+  same_origin_only: "the request did not come from this page. Nothing changed.",
+  room_pin_unavailable: "the AI Worker has no setRoomPin yet. Nothing changed.",
+  room_pin_failed: "the AI Worker did not answer. Nothing changed.",
+  unavailable: "the learner's state could not be read. Nothing changed.",
+  network: "the request did not reach the Omega Worker. Nothing changed."
+};
+export const roomErrorWords = (code: string) => ROOM_ERRORS[code] ?? "refused. Nothing changed.";
+export const ROOM_FROZEN_TEXT = "Frozen: ROOM_TUNING_MODE is default, so every mode holds 1× ATR and the learner and the owner's pin are both off. It changes through the config (a PR).";
 
 // ---------------------------------------------------------------- the ICT setup node (price-masked)
 

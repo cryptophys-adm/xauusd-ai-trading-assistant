@@ -43,6 +43,7 @@ import { configuredLiveAgents } from "../src/strategy-agents.mjs";
 import { squeezeGuardEnabled } from "../src/strategy-engine.mjs";
 import { councilSkipBlockedEnabled } from "../src/decision-engine.mjs";
 import { rangeCellGateMode, blackoutBeforeMinutes, blackoutAfterMinutes } from "../src/ea-signal.mjs";
+import { cellGateMinSetups, cellGateMinMeanR } from "../src/htf-cells.mjs";
 import { modeShadowEvidence, modeProbationMode } from "../src/mode-shadow.mjs";
 import { liquidityWitnessEnabled } from "../src/decision-engine.mjs";
 import { lensRoomLine, LENS_ROOM_LINES, lensLevelReadings } from "../src/lens-steps.mjs";
@@ -204,6 +205,9 @@ const ACCESSOR = {
   COUNCIL_SKIP_BLOCKED: (env) => (councilSkipBlockedEnabled(env) ? "on" : "off"),
   BLACKOUT_BEFORE_MINUTES: (env) => String(blackoutBeforeMinutes(env)),
   BLACKOUT_AFTER_MINUTES: (env) => String(blackoutAfterMinutes(env)),
+  // PR-G2.4.
+  CELL_GATE_MIN_SETUPS: (env) => String(cellGateMinSetups(env)),
+  CELL_GATE_MIN_MEAN_R: (env) => String(cellGateMinMeanR(env)),
   MODE_SHADOW_EVIDENCE: (env) => modeShadowEvidence(env),
   MODE_PROBATION: (env) => modeProbationMode(env),
   LIQUIDITY_WITNESS: (env) => (liquidityWitnessEnabled(env) ? "on" : "off"),
@@ -366,7 +370,7 @@ test("FS-6 GET payload: the promised shape; no email, account or identity key; s
   assert.equal(p.switches.length, FEATURE_SWITCHES.length);
   for (const r of p.switches) {
     const keys = Object.keys(r);
-    assert.deepEqual(keys.filter((k) => !ROW_KEYS.includes(k)), r.key === "AGENT_VETO_RULE" || r.key === "ROOM_BREAKOUT_WAIVE" || r.key === "FRESH_PATTERN_MODE" ? ["auto_revert"] : r.key === "ZONE_AHEAD_MODE" || r.key === "ZONE_AIM_OFF" ? ["zone_hold"] : r.key === "AMD_MANIPULATION_GUARD_MODE" || r.key === "AMD_CORROBORATION_MODE" ? ["amd_metrics"] : r.key === "BLACKOUT_BEFORE_MINUTES" || r.key === "BLACKOUT_AFTER_MINUTES" ? ["number"] : [], `${r.key}: no extra key`);
+    assert.deepEqual(keys.filter((k) => !ROW_KEYS.includes(k)), r.key === "AGENT_VETO_RULE" || r.key === "ROOM_BREAKOUT_WAIVE" || r.key === "FRESH_PATTERN_MODE" ? ["auto_revert"] : r.key === "ZONE_AHEAD_MODE" || r.key === "ZONE_AIM_OFF" ? ["zone_hold"] : r.key === "AMD_MANIPULATION_GUARD_MODE" || r.key === "AMD_CORROBORATION_MODE" ? ["amd_metrics"] : r.number ? ["number"] : [], `${r.key}: no extra key`);
     assert.deepEqual(ROW_KEYS.filter((k) => !keys.includes(k)), [], `${r.key}: every key`);
     assert.ok(["override", "config", "default"].includes(r.source));
     assert.ok(r.set_by === null || ["owner", "aether", "agent", "system"].includes(r.set_by), `${r.key}: set_by a role word`);

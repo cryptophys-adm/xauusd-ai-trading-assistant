@@ -1061,6 +1061,15 @@ const GATING_KNOB_OWNER = {
     modes: { ...GM.thresholds.modes, intraday: { ...GM.thresholds.modes.intraday, quorum_min: 0.55 } },
     knobs: GM.thresholds.knobs.map((k: any) => (k.id === "decision.quorum_min.intraday" ? { ...k, live: 0.55, set_by: "owner", owner: { since: "2026-12-03T02:30:00.000Z", from: 0.5, revert: { losing_trades: 5, net_below_r: 0, mode: "intraday" } } } : k)) }
 };
+/** PR-G2.3: the owner pinned intraday's room at 1.2 (the learner's 1.0 kept), swing learned 1.25; readRoomPins' shape. */
+const GM_ROOMS = GM.thresholds.room_atr_modes;
+const GATING_ROOM_PINNED = { ...GM, thresholds: { ...GM.thresholds, room_atr_modes: { ...GM_ROOMS,
+  intraday: { value: 1.2, source: "owner_pinned", learner: 1, since: "2026-12-03T02:40:00.000Z" }, swing: { value: 1.25, source: "auto_tuned", learner: 1.25, since: "2026-11-30T06:00:00.000Z" } } } };
+/** PR-G2.3: ROOM_TUNING_MODE default: every mode frozen at 1. */
+const GATING_ROOM_FROZEN = { ...GM, thresholds: { ...GM.thresholds, room_atr_modes: Object.fromEntries(Object.keys(GM_ROOMS).map((m) => [m, { value: 1, source: "frozen", learner: 1, since: null }])) } };
+/** PR-G2.3: a preview as setRoomPin answers it (room-pin.mjs: from, value, learner, bounds, the learner's replay of the mode). */
+const ROOM_PREVIEW = { mode: "intraday", from: 1, value: 1.25, learner: 1, pinned: false, min: 0.5, max: 1.5, step: 0.05, unit: "x 1H average range",
+  evidence: { active: 1, decisions: 412, scored: 388, accuracy: 0.44, entries_taken: 51, arm: { value: 1.25, verdict: "not_better", accuracy: 0.43, control_accuracy: 0.44, same_decisions: 380, differing_decisions: 22 } } };
 /** PR-G2.2: a preview as setOwnerKnob answers it (council-knob-owner.mjs: from, value, code, bounds, evidence summary, revert). */
 const KNOB_PREVIEW = { knob: "decision.min_confidence", label: "Minimum council confidence to act", unit: "share", from: 0.4, value: 0.45, code: 0.4, min: 0.4, max: 0.6, step: 0.05,
   evidence: { changed: 34, removed: 31, added: 0, switched: 3, mean_gain_r: 0.08, recent_gain_r: 0.05, bootstrap_low_r: 0.01, pass: true, reason: null }, revert: { losing_trades: 5, net_below_r: 0, mode: "all" } };
@@ -1168,6 +1177,26 @@ const GATING_VIEWS: Entry[] = [
     shows: ["Reset witness quorum needed, intraday mode?", "decision.quorum_min.intraday: 0.55 → 0.50, the value before the owner&#x27;s"] },
   { name: "GatingPanelKnobSaved", View: gatingPanel({ sel: "quorum", status: { phase: "saved", at: Date.parse("2026-12-03T02:30:00Z") }, statusFor: { kind: "knob", knob: "decision.quorum_min.intraday", value: 0.55, from: 0.5 } }, true, GATING_KNOB_OWNER), fixture: { sel: "quorum" },
     shows: ["saved 02:30 UTC · 09:30 GMT+7"] },
+  // PR-G2.3 (Gating phase 2): the room pin per trading mode on the Room node (POST /omega/api/room-pin), preview first.
+  { name: "GatingPanelRoomPin", View: gatingPanel({ sel: "room" }), fixture: { sel: "room" },
+    shows: ["room ATR · intraday", "room pin · owner", "Room in the other modes", "room ATR · scalp", "room ATR · swing", "room ATR · range", "0.5× ATR–1.5× ATR, step 0.05", "aria-label=\"Raise the intraday room\"", "aria-label=\"Lower the range room\"", "Preview", "writes POST /omega/api/room-pin", "default"], hides: ["Owner only", ">Unpin<", "Frozen:"] },
+  { name: "GatingPanelRoomPreview", View: gatingPanel({ sel: "room", room: { mode: "intraday", draft: 1.25, preview: ROOM_PREVIEW } }), fixture: { sel: "room" },
+    shows: ["Pin the intraday room at 1.25× ATR?", "room · intraday: 1× ATR → 1.25× ATR", "The learner&#x27;s replay (from stored decisions, an estimate)", "412 decisions over the learner&#x27;s last 21 days, 388 scored; at the value in force (1× ATR) 44% right, 51 entries",
+      "the learner&#x27;s arm at 1.25× ATR: not better than the value in force · 43% right against 44% for the value in force, over 380 decisions (22 decided differently)", "the learner pauses for intraday until the owner unpins it", "Confirm pin"] },
+  { name: "GatingPanelRoomUntested", View: gatingPanel({ sel: "room", room: { mode: "intraday", draft: 1.15, preview: { ...ROOM_PREVIEW, value: 1.15, evidence: { ...ROOM_PREVIEW.evidence, arm: null } } } }), fixture: { sel: "room" },
+    shows: ["the learner has no arm at 1.15× ATR (its arms sit 0.25 either side of the value in force): this value is untested"] },
+  { name: "GatingPanelRoomStale", View: gatingPanel({ sel: "room", room: { mode: "intraday", preview: { ...ROOM_PREVIEW, from: 1.25, value: 1.3 } }, status: { phase: "failed", error: "stale" }, statusFor: { kind: "room_pin", mode: "intraday", value: 1.3, from: 1 } }), fixture: { sel: "room" },
+    shows: ["stale: the value in force moved since the preview", "room · intraday: 1.25× ATR → 1.3× ATR", "Confirm pin"] },
+  { name: "GatingPanelRoomPinned", View: gatingPanel({ sel: "room" }, true, GATING_ROOM_PINNED), fixture: { sel: "room" },
+    shows: ["1.2× ATR · owner pin", "since 02:40 UTC · 09:40 GMT+7", "the learner&#x27;s value", "Pinned by the owner: the learner pauses for intraday", "Unpin", "1.25× ATR", "learner", "since 06:00 UTC · 13:00 GMT+7"] },
+  { name: "GatingPanelRoomUnpin", View: gatingPanel({ sel: "room", pending: { kind: "room_unpin", mode: "intraday" } }, true, GATING_ROOM_PINNED), fixture: { sel: "room" },
+    shows: ["Unpin the intraday room?", "room · intraday: 1.2× ATR → 1× ATR, the learner&#x27;s value"] },
+  { name: "GatingPanelRoomFrozen", View: gatingPanel({ sel: "room" }, true, GATING_ROOM_FROZEN), fixture: { sel: "room" },
+    shows: ["1× ATR · frozen", "config: changes via PR", "frozen"], hides: ["Raise the", "room pin · owner", ">Preview<"] },
+  { name: "GatingPanelRoomRefused", View: gatingPanel({ sel: "room", room: { mode: "intraday", draft: 1.25, error: "room_tuning_frozen" } }), fixture: { sel: "room" },
+    shows: ["room_tuning_frozen: ROOM_TUNING_MODE is default"], hides: ["Confirm pin"] },
+  { name: "GatingPanelRoomViewer", View: gatingPanel({ sel: "room" }, false, GATING_ROOM_PINNED), fixture: { sel: "room" },
+    shows: ["Owner only", "1.2× ATR · owner pin", "Room in the other modes"], hides: [">Preview<", "aria-label=\"Raise the", ">Unpin<", "Confirm pin"] },
   { name: "GatingPanelKnobViewer", View: gatingPanel({ sel: "council" }, false, GATING_KNOB_OWNER), fixture: { sel: "council" },
     shows: ["Council knobs", "Owner only", "set by owner since 02:30 UTC · 09:30 GMT+7", "0.40–0.60, step 0.05"], hides: [">Preview<", "aria-label=\"Raise decision", ">Reset<", "Confirm change"] },
   // PR-RFC2b-SMC: the SMC order-block node under record (the seed's 1H swing Supply OB 0.4 ATR over the BUY's entry).
