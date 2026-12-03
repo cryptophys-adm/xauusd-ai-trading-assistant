@@ -10,6 +10,10 @@
 // engine_decisions.decision_json while the trade is undecided, and once it is final (closed or cancelled) never again.
 // Price-free: status and R only. Both switches "off": nothing is read or written. A decision "on" held back is a WAIT
 // with no trade, so it has nothing to score (src/amd-guard-metrics.mjs counts it as applied).
+// Since 2026-12-03 (the "on" counterfactual, src/amd-guard.mjs): a decision recorded under "on" with
+// `amd_counterfactual` ({ long?, short? }: the trade each otherwise-clean side would have taken, or the exempt side's own
+// trade) gets each side scored the same way, cellCOutcome unchanged, into decision.amd_outcome_sides { long?, short? },
+// written while any side is undecided and never again once every side is final.
 
 import { simulateSignal, ledgerSeries, FILL_WINDOW_MS, HOLD_MAX_MS } from "./signal-ledger.mjs";
 import { DEFAULT_REALISTIC_COST_MODEL, applyExecutionCosts } from "./quant-cost-model.mjs";
@@ -44,7 +48,28 @@ export function cellCOutcome(decision, bars, { now = Date.now() } = {}) {
   return { rule: AMD_OUTCOME_RULE.id, status, net_r: r2(c.net_r), gross_r: r2(dir * (res.exit_price - t.entry) / Math.abs(t.entry - t.stop)) };
 }
 
-const parse = (raw) => { try { return raw ? JSON.parse(raw) : null; } catch { return null; } };
+const parse = (raw) => { if (raw && typeof raw === "object") return raw; try { return raw ? JSON.parse(raw) : null; } catch { return null; } };
+const SIDES = ["long", "short"];
+/** A side outcome that never changes again: closed, cancelled, or levels that are not a valid signal. */
+const sideFinal = (o) => AMD_OUTCOME_FINAL.includes(o?.status) || o?.status === "invalid";
+
+/**
+ * Pure: each side of an "on" counterfactual ({ long?, short? } { side, entry, stop, tp }) scored with cellCOutcome,
+ * merged over the stored outcomes `prev` (a final side is kept as it is). Returns the new { long?, short? }, or null
+ * when no side's status moved. A side whose levels are not a valid signal is { rule, status: "invalid" } (final).
+ */
+export function amdSideOutcomes(cf, prev, barClose, bars, { now = Date.now() } = {}) {
+  const out = { ...(prev && typeof prev === "object" ? prev : {}) };
+  let moved = false;
+  for (const k of SIDES) {
+    const t = cf?.[k];
+    if (!t || sideFinal(out[k])) continue;
+    const o = cellCOutcome({ stance: t.side, bar_close: barClose, trade: t }, bars, { now }) ?? { rule: AMD_OUTCOME_RULE.id, status: "invalid", net_r: null, gross_r: null };
+    if (out[k]?.status === o.status) continue;
+    out[k] = o; moved = true;
+  }
+  return moved ? out : null;
+}
 
 /**
  * The 5-minute step: each counterfactual block of the last AMD_OUTCOME_LOOKBACK_MS without a final outcome gets
@@ -56,9 +81,14 @@ export async function amdOutcomeStep(env, { now = Date.now(), bars = null } = {}
   if (!env?.DB?.prepare) return { status: "failed", error: "no_db" };
   try {
     const since = new Date(now - AMD_OUTCOME_LOOKBACK_MS).toISOString();
-    const rows = (await env.DB.prepare("SELECT decision_key, bar_close, UPPER(stance) AS stance, json_extract(decision_json, '$.trade') AS trade, json_extract(decision_json, '$.amd_outcome.status') AS st FROM engine_decisions WHERE bar_close >= ? AND UPPER(stance) IN ('BUY', 'SELL') AND (json_extract(decision_json, '$.amd_guard.would_block') = 1 OR json_extract(decision_json, '$.amd_corroboration.would_block') = 1) ORDER BY bar_close LIMIT 200").bind(since).all()).results || [];
+    const rows = (await env.DB.prepare("SELECT decision_key, bar_close, UPPER(stance) AS stance, json_extract(decision_json, '$.trade') AS trade, json_extract(decision_json, '$.amd_outcome.status') AS st FROM engine_decisions WHERE bar_close >= ? AND UPPER(stance) IN ('BUY', 'SELL') AND (json_extract(decision_json, '$.amd_guard.would_block') = 1 OR json_extract(decision_json, '$.amd_corroboration.would_block') = 1) AND COALESCE(json_extract(decision_json, '$.amd_outcome.status'), '') NOT IN ('closed', 'cancelled') ORDER BY bar_close LIMIT 200").bind(since).all()).results || [];
     const open = rows.filter((r) => !AMD_OUTCOME_FINAL.includes(r.st));
-    if (!open.length) return { status: "idle", decisions: [] };
+    // Stored "on" counterfactuals are scored whenever the step runs, also after the guard is turned off, and only rows
+    // with a side still open are read, so the 200-row batch never fills with finished ones.
+    const openSide = (k) => `(json_extract(decision_json, '$.amd_counterfactual.${k}') IS NOT NULL AND COALESCE(json_extract(decision_json, '$.amd_outcome_sides.${k}.status'), '') NOT IN ('closed', 'cancelled', 'invalid'))`;
+    const sideRows = (await env.DB.prepare(`SELECT decision_key, bar_close, json_extract(decision_json, '$.amd_counterfactual') AS cf, json_extract(decision_json, '$.amd_outcome_sides') AS os FROM engine_decisions WHERE bar_close >= ? AND (${openSide("long")} OR ${openSide("short")}) ORDER BY bar_close LIMIT 200`).bind(since).all()).results || [];
+    const openSides = sideRows.map((r) => ({ r, cf: parse(r.cf), os: parse(r.os) || {} })).filter((x) => x.cf && typeof x.cf === "object" && SIDES.some((k) => x.cf[k] && !sideFinal(x.os[k])));
+    if (!open.length && !openSides.length) return { status: "idle", decisions: [] };
     const m15 = bars ?? (await ledgerSeries(env)).m15;
     const decisions = [];
     for (const r of open) {
@@ -66,6 +96,12 @@ export async function amdOutcomeStep(env, { now = Date.now(), bars = null } = {}
       if (!o || o.status === r.st) continue;
       await env.DB.prepare("UPDATE engine_decisions SET decision_json = json_set(decision_json, '$.amd_outcome', json(?)) WHERE decision_key = ?").bind(JSON.stringify(o), r.decision_key).run();
       decisions.push({ decision_key: r.decision_key, status: o.status });
+    }
+    for (const { r, cf, os } of openSides) {
+      const next = amdSideOutcomes(cf, os, r.bar_close, m15, { now });
+      if (!next) continue;
+      await env.DB.prepare("UPDATE engine_decisions SET decision_json = json_set(decision_json, '$.amd_outcome_sides', json(?)) WHERE decision_key = ?").bind(JSON.stringify(next), r.decision_key).run();
+      decisions.push({ decision_key: r.decision_key, sides: Object.fromEntries(Object.entries(next).map(([k, v]) => [k, v.status])) });
     }
     return { status: decisions.length ? "written" : "unchanged", decisions };
   } catch (e) {

@@ -55,6 +55,8 @@ export const GATING_VIEW_SCHEMA = "cryptophys.gating-view.v1";
  * limit_first are Omega settings rows).
  */
 export const GATING_FS1_CONTROLS = Object.freeze(["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "SMC_ZONE_AHEAD_MODE", "TP1_KEY_ZONE_MODE", "ROOM_BREAKOUT_WAIVE", "AGENT_VETO_RULE", "COUNCIL_CONF_RETRY", "SMC_CONFIRM_MODE", "AMD_MANIPULATION_GUARD_MODE", "AMD_CORROBORATION_MODE",
+  // The AMD guard's scope (2026-12-03), on the AMD guard node.
+  "AMD_GUARD_SCOPE",
   // Gating phase 2, PR-G2.1 (owner "Ok fase 2"): the five FS1 rows behind the room check, the council skip, the cell gate and
   // the event blackout (two number rows, step 15), changed here through the same FS1 POST.
   "SQUEEZE_GUARD", "COUNCIL_SKIP_BLOCKED", "RANGE_CELL_GATE", "BLACKOUT_BEFORE_MINUTES", "BLACKOUT_AFTER_MINUTES",
@@ -233,11 +235,15 @@ export function ictSetupPart(x) {
 
 const bool = (v) => (v === true ? true : v === false ? false : null);
 const sideWord = (v) => (v === "BUY" || v === "SELL" ? v : null);
+const sidesOf = (v) => (Array.isArray(v) ? ["long", "short"].filter((k) => v.includes(k)) : []);
 /** Pure: decision.amd_guard as the page shows it, or null. */
 export function amdGuardPart(g) {
   if (!g || typeof g !== "object") return null;
   return { mode: str(g.mode, 10), state: str(g.state, 20), direction: num(g.direction), reclaimed: bool(g.reclaimed), active: g.active === true, analyzed: g.analyzed !== false,
-    would_block: g.would_block === true, applied: g.applied === true, side: sideWord(g.side), reason: str(g.reason, 40) };
+    would_block: g.would_block === true, applied: g.applied === true, side: sideWord(g.side), reason: str(g.reason, 40),
+    // "on" only (2026-12-03): the scope, its rule version and the otherwise-clean sides (price-free words).
+    ...(g.mode === "on" ? { scope: g.scope === "trend" ? "trend" : "all", rule_version: str(g.rule_version, 30), trend_lean: num(g.trend_lean),
+      exempt_sides: sidesOf(g.exempt_sides), would_block_sides: sidesOf(g.would_block_sides) } : {}) };
 }
 /** Pure: decision.amd_corroboration as the page shows it (each side's corroboration and counter-absorption), or null. */
 export function amdCorroborationPart(c) {
