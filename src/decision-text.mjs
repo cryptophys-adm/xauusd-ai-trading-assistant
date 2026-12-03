@@ -32,8 +32,8 @@ const CODE = /^[a-z]+(?:_[a-z]+)+$/;
 export const reasonWords = (code) => (REASON_WORDS[code] ?? (CODE.test(String(code ?? "")) ? String(code).replace(/_/g, " ") : String(code ?? "")));
 
 /**
- * Pure: `s` at most `n` characters, never cut inside a sentence: the text up to the last sentence end that fits, else up
- * to the last word that fits followed by "…". Unchanged when it fits.
+ * Pure: `s` at most `n` characters, never cut inside a sentence: the text up to the last sentence end that fits (however
+ * early), else (one sentence longer than `n`) up to the last word that fits followed by "…". Unchanged when it fits.
  */
 export function clipText(s, n) {
   const t = String(s ?? "");
@@ -41,7 +41,7 @@ export function clipText(s, n) {
   const head = t.slice(0, n);
   const ends = [...head.matchAll(/[.!?](?=\s|$)/g)].map((m) => m.index + 1);
   const end = ends.at(-1);
-  if (end && end >= Math.floor(n / 3)) return t.slice(0, end);
+  if (end) return t.slice(0, end);
   const room = head.slice(0, Math.max(0, n - 1));
   const cut = room.replace(/\s+\S*$/, "").replace(/[\s,;:–-]+$/, "");
   return `${cut || room}…`;
