@@ -5,6 +5,10 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-03
+- feat(nexus): Gating phase 2, the council knobs on the Gating page (the UI for PR-G2.2): the owner sets each of the six knobs where it acts (quorum, reward and confidence nodes, the mode in force's knob) and all six on the council node, through `POST /omega/api/council-knobs` (Nexus forwards `/omega/api/*` to the Omega Worker unchanged: the person's Access identity, same origin, no proxy or token of its own).
+  - Each knob shows its value in force, the code default, who set it (owner, tuner or code) and, for the owner's value, since when, the value before it and the pre-registered revert; a stepper inside the owner's bounds (`owner_min`, max, step).
+  - Preview first (`{ knob, value }`, no write): the shadow evidence (changed decisions, mean gain, newest quarter, bootstrap bound, the tuner's gate) and the revert rule; the confirm repeats `from`; `stale` shows the fresh preview, `below_floor`, `unchanged` and the other refusals in words; Reset for the owner's own value. A viewer reads the values only.
+  - The "council knob" copy no longer says proposals only. Render-check views GatingPanelKnob*; test GT18 (GT6 and GT7 extended). No server change.
 - feat(knobs): Gating phase 2, PR-G2.2 (owner "Ok fase 2", relayed by the orchestrator): the owner's direct write of the six council knobs through `POST /api/council-knobs` (Omega) and `OmegaGateway.setCouncilKnob` (`src/council-knob-owner.mjs`), test/gating-phase2-knobs.test.mjs G22-1..8.
   - Registry bounds, owner only (checked on both Workers), two steps: the preview carries the knob's shadow evidence and the confirm repeats `from` (`stale` otherwise). `decision.min_confidence` stays at 0.40 or above unless `CONFIDENCE_CALIBRATION_MODE` is `on`.
   - Stored as `by: "owner"` in `council-knobs:v1`; the tuner never rolls it back, holds a proposal on an owner-held knob in shadow, and re-reads before its daily write (`loadKnobRows` now exported for the preview).

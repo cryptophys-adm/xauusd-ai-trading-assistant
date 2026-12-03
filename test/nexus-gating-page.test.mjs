@@ -232,11 +232,17 @@ test("GT6 a viewer gets no control: the same panels read only, \"Owner only\"; t
     assert.doesNotMatch(owner, /Owner only/, `${sel}: the owner has the control`);
     assert.match(owner, sel === "omega" ? /aria-label="Raise be_commission_per_lot"/ : sel === "arm_gate" ? /Reading the arm state/ : sel === "flag_blackout" ? /aria-label="Raise BLACKOUT_BEFORE_MINUTES"/ : /role="radio"/, `${sel}: the owner's control`);
   }
-  // A node behind a code constant or a council knob has no control, for anyone, and says where it changes.
-  for (const sel of ["reward", "quorum", "confidence", "market_open", "grid_adapt"]) {
+  // A node behind a code constant has no control, for anyone, and says where it changes.
+  for (const sel of ["market_open", "grid_adapt"]) {
     const h = await page(MIXED, { canControl: true, initial: { sel } });
-    assert.doesNotMatch(h, /role="radio"|Confirm change/, sel);
-    assert.match(h, /config: changes via PR|council knob \(proposal → shadow\)|FS1: changes on Feature switches/, sel);
+    assert.doesNotMatch(h, /role="radio"|Confirm change|aria-label="Raise/, sel);
+    assert.match(h, /config: changes via PR|FS1: changes on Feature switches/, sel);
+  }
+  // PR-G2.2: the three knob nodes carry the mode in force's council knob as an owner control (GT18), the modes table where each changes.
+  for (const sel of ["reward", "quorum", "confidence"]) {
+    const h = await page(MIXED, { canControl: true, initial: { sel } });
+    assert.match(h, /council knob \(owner or proposal → shadow\)/, sel);
+    assert.match(h, /aria-label="Raise decision\./, sel);
   }
   assert.match(await page(MIXED, { canControl: true, initial: { sel: "w_D1" } }), /auto-tuned \(phase 2\)/, "witness weights are auto-tuned (phase 2)");
   // The unread page (the read failed) has no control either, even for the owner.
@@ -256,7 +262,9 @@ test("GT7 each control posts only to its existing route (URL and method), and th
     [{ kind: "control", mode: "killed", reason: "stop", confirm: "KILL" }, "/omega/api/control", { mode: "killed", reason: "stop", confirm: "KILL" }],
     [{ kind: "trading_mode", mode: "swing" }, "/omega/api/trading-mode", { mode: "swing" }],
     [{ kind: "trading_mode", action: "auto" }, "/omega/api/trading-mode", { action: "auto" }],
-    [{ kind: "strategy_arm", strategy_id: "range_fade", action: "arm", expected_version: 4, request_id: "r1" }, "/omega/api/strategy-arm", { strategy_id: "range_fade", action: "arm", request_id: "r1", expected_version: 4 }]
+    [{ kind: "strategy_arm", strategy_id: "range_fade", action: "arm", expected_version: 4, request_id: "r1" }, "/omega/api/strategy-arm", { strategy_id: "range_fade", action: "arm", request_id: "r1", expected_version: 4 }],
+    [{ kind: "knob", knob: "decision.quorum_min.intraday", value: 0.55, from: 0.5 }, "/omega/api/council-knobs", { knob: "decision.quorum_min.intraday", value: 0.55, confirm: true, from: 0.5 }],
+    [{ kind: "knob_reset", knob: "decision.quorum_min.intraday" }, "/omega/api/council-knobs", { knob: "decision.quorum_min.intraday", reset: true }]
   ];
   for (const k of GATING_FS1_CONTROLS) { const v = k.startsWith("BLACKOUT_") ? "135" : "off"; changes.push([{ kind: "fs1", key: k, value: v }, "/omega/api/feature-switches", { key: k, value: v }]); }
   for (const [c, path, body] of changes) {
@@ -265,7 +273,7 @@ test("GT7 each control posts only to its existing route (URL and method), and th
     const r = await u.sendChange(c, fake);
     assert.equal(r.ok, true, JSON.stringify(c));
     assert.deepEqual(calls, [{ url: path, method: "POST", body, credentials: "same-origin" }], `${c.kind}: one POST to ${path}`);
-    assert.equal(u.CONTROL_ROUTES[c.kind].path, path);
+    assert.equal(u.CONTROL_ROUTES[c.kind === "knob_reset" ? "knob" : c.kind].path, path);
   }
   assert.equal(u.CONTROL_ROUTES.fs1.path, u.FS_PATH, "FS1's own write path (lib/featureSwitches.ts postSwitch)");
   // A refused change reads the route's own error code.
@@ -274,11 +282,11 @@ test("GT7 each control posts only to its existing route (URL and method), and th
   assert.deepEqual(await u.sendChange(changes[1][0], async () => { throw new Error("down"); }), { ok: false, error: "network" });
   // Every route is an existing owner route of the Omega Worker (never a new one).
   const omega = read("workers/xauusd-omega/src/omega.mjs");
-  for (const p of ["/api/feature-switches", "/api/settings", "/api/control", "/api/trading-mode", "/api/strategy-arm"]) assert.match(omega, new RegExp(`route === "POST ${p.replace(/\//g, "\\/")}"`), p);
+  for (const p of ["/api/feature-switches", "/api/settings", "/api/control", "/api/trading-mode", "/api/strategy-arm", "/api/council-knobs"]) assert.match(omega, new RegExp(`route === "POST ${p.replace(/\//g, "\\/")}"`), p);
   // The page writes nothing else: no fetch of its own, no other POST, no other path.
   const pg = src("pages/Gating.tsx"), lib = src("lib/gating.ts");
   assert.doesNotMatch(pg, /\bfetch\(|method: "POST"/, "the page sends through lib/gating.ts only");
-  assert.deepEqual([...lib.matchAll(/"(\/omega\/api\/[a-z-]+)"/g)].map((m) => m[1]).sort(), ["/omega/api/control", "/omega/api/settings", "/omega/api/strategy-arm", "/omega/api/strategy-arm", "/omega/api/trading-mode"], "FS1's is FS_PATH");
+  assert.deepEqual([...lib.matchAll(/"(\/omega\/api\/[a-z-]+)"/g)].map((m) => m[1]).sort(), ["/omega/api/control", "/omega/api/council-knobs", "/omega/api/settings", "/omega/api/strategy-arm", "/omega/api/strategy-arm", "/omega/api/trading-mode"], "FS1's is FS_PATH");
   assert.match(lib, /fs1: \{ method: "POST", path: FS_PATH \}/);
 });
 
@@ -575,4 +583,63 @@ test("GT16 PR-G2.1: the squeeze guard, the council skip, the cell gate and the b
     assert.doesNotMatch(v, /role="radio"|Confirm change|aria-label="Raise|aria-label="Lower/, sel);
     assert.match(v, /Owner only/, sel);
   }
+});
+
+test("GT18 PR-G2.2: the council knobs are owner controls (preview with the shadow evidence, then a confirm repeating from, a reset), read only for a viewer, through Nexus' same-origin /omega/api/* forward", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const { OWNER_KNOB_IDS, OWNER_KNOB_REVERT } = await import("../src/council-knob-owner.mjs");
+  assert.deepEqual([...u.KNOB_IDS], [...OWNER_KNOB_IDS], "the page's knobs are the route's");
+  assert.equal(u.CONTROL_ROUTES.knob.path, "/omega/api/council-knobs");
+  // The knob rows as /api/gating gives them: the owner's bounds (min_confidence floored at 0.40), code default, who set it.
+  const conf = u.knobOf(MIXED, "decision.min_confidence");
+  assert.deepEqual([conf.min, conf.max, conf.step, conf.code, conf.value, conf.set_by, conf.ownerWrite], [0.4, 0.6, 0.05, 0.4, 0.4, null, true]);
+  assert.deepEqual([u.stepKnob(0.4, -1, conf), u.stepKnob(0.4, 1, conf), u.stepKnob(0.6, 1, conf), u.stepKnob(0.45, 1, conf)], [0.4, 0.45, 0.6, 0.5]);
+  const rrr = u.knobOf(MIXED, "decision.min_rrr.intraday");
+  assert.deepEqual([u.knobText(1.5, rrr), u.knobText(0.5, conf), u.knobRangeText(rrr), u.stepKnob(1.5, -1, rrr), u.stepKnob(2.5, 1, rrr)], ["1.5R", "0.50", "1.0R–2.5R, step 0.1", 1.4, 2.5]);
+  assert.equal(u.knobOf(MIXED, "decision.unknown"), null);
+  // The nodes: the mode in force's knob is the control; range's quorum and scalp's reward stay config.
+  const ctl = (node, g) => u.NODE_BY_ID[node].settings(g).find((s) => s.k.startsWith("decision."));
+  assert.deepEqual(ctl("quorum", MIXED).control, { kind: "knob", id: "decision.quorum_min.intraday" });
+  assert.deepEqual(ctl("reward", MIXED).control, { kind: "knob", id: "decision.min_rrr.intraday" });
+  assert.deepEqual(ctl("confidence", MIXED).control, { kind: "knob", id: "decision.min_confidence" });
+  const range = { ...MIXED, thresholds: { ...MIXED.thresholds, mode_in_force: "range" } }, scalp = { ...MIXED, thresholds: { ...MIXED.thresholds, mode_in_force: "scalp" } };
+  assert.deepEqual([ctl("quorum", range).control, ctl("quorum", range).where], [undefined, "config"]);
+  assert.deepEqual([ctl("reward", scalp).control, ctl("reward", scalp).where, ctl("quorum", scalp).control], [undefined, "config", { kind: "knob", id: "decision.quorum_min.scalp" }]);
+  // An older /api/gating without owner_write: read only, as before.
+  const old = { ...MIXED, thresholds: { ...MIXED.thresholds, knobs: MIXED.thresholds.knobs.map(({ owner_write, ...k }) => k) } };
+  assert.deepEqual([ctl("confidence", old).control, ctl("confidence", old).where], [undefined, "knob"]);
+  // The copy: no longer proposals only.
+  assert.doesNotMatch(u.WHERE_HINT.knob, /only through a council proposal/);
+  assert.match(u.WHERE_HINT.knob, /The owner sets it here/);
+  assert.equal(u.WHERE_TEXT.knob, "council knob (owner or proposal → shadow)");
+  // The preview posts { knob, value } only (no confirm: the route writes nothing); the confirm repeats from; a stale refusal brings the fresh preview.
+  const calls = [];
+  const answer = (body, status = 200) => async (url, init) => { calls.push({ url, body: JSON.parse(init.body), credentials: init.credentials, method: init.method }); return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }); };
+  const pv = await u.previewKnob("decision.min_confidence", 0.45, answer({ ok: true, confirm_required: true, preview: { from: 0.4, value: 0.45, evidence: { changed: 34, pass: true } } }));
+  assert.deepEqual([pv.ok, pv.data.preview.from, calls.at(-1)], [true, 0.4, { url: "/omega/api/council-knobs", body: { knob: "decision.min_confidence", value: 0.45 }, credentials: "same-origin", method: "POST" }]);
+  const stale = await u.sendChange({ kind: "knob", knob: "decision.min_confidence", value: 0.45, from: 0.4 }, answer({ ok: false, error: "stale", preview: { from: 0.45, value: 0.45 } }, 400));
+  assert.deepEqual(stale, { ok: false, error: "stale", preview: { from: 0.45, value: 0.45 } });
+  assert.deepEqual(calls.at(-1).body, { knob: "decision.min_confidence", value: 0.45, confirm: true, from: 0.4 });
+  for (const code of ["stale", "below_floor", "unchanged", "invalid_value", "not_owner_held", "owner_only", "unavailable"]) assert.notEqual(u.knobErrorWords(code), "refused. Nothing changed.", code);
+  // The evidence and the revert in words (OWNER_KNOB_REVERT's numbers).
+  assert.deepEqual(u.knobEvidenceLines({ changed: 34, removed: 31, added: 0, switched: 3, mean_gain_r: 0.08, recent_gain_r: 0.05, bootstrap_low_r: 0.01, pass: true }), [
+    "34 decisions over the last 60 days would have traded differently (31 fewer, 0 more, 3 switched side)",
+    "mean gain +0.08R per changed decision · newest quarter +0.05R · bootstrap 2.5% bound +0.01R", "the tuner's own gate passes this value"]);
+  assert.match(u.knobEvidenceLines({ changed: 2, pass: false, reason: "2 of 30 changed decisions measured" })[2], /does not pass it: 2 of 30/);
+  assert.match(u.knobRevertText({ ...OWNER_KNOB_REVERT, mode: "swing" }), new RegExp(`once ${OWNER_KNOB_REVERT.losing_trades} closed Omega trades .*\\(swing mode\\) while their net is below ${OWNER_KNOB_REVERT.net_below_r}R`));
+  // The council node lists all six; the owner gets a stepper and Preview, a viewer the values only.
+  const owner = await page(MIXED, { canControl: true, initial: { sel: "council" } });
+  for (const id of OWNER_KNOB_IDS) assert.ok(owner.includes(`aria-label="Raise ${id}"`), id);
+  assert.match(owner, />Preview</);
+  const viewer = await page(MIXED, { canControl: false, initial: { sel: "council" } });
+  assert.match(viewer, /Council knobs/);
+  assert.doesNotMatch(viewer, />Preview<|aria-label="Raise decision|>Reset<|Confirm change/);
+  // Nexus reaches the route same-origin: /omega/api/* forwards unchanged to the Omega Worker (the person's Access identity), no proxy of its own.
+  const worker = read("workers/xauusd-nexus-dashboard/src/index.ts");
+  assert.match(worker, /if \(!isPage\) return env\.OMEGA_PAGE\.fetch\(request\);/);
+  assert.doesNotMatch(worker, /council-knobs|CF_ACCESS_CLIENT|service.?token/i);
+  const omega = read("workers/xauusd-omega/src/omega.mjs");
+  const route = omega.slice(omega.indexOf('route === "POST /api/council-knobs"'), omega.indexOf("FS1 (owner 2026-11-25"));
+  assert.match(route, /personJson\(request, url, identity, 1024\)/, "a person, same origin, JSON");
+  assert.match(route, /identity\.sub !== ownerSub\) return json\(\{ error: "owner_only" \}, 403\)/);
 });

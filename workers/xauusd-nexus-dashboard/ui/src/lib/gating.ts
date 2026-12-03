@@ -3,7 +3,8 @@
 // decision guardrails in guardrailsFor's order, the council and the stance, the execution gates in eaSignal's order, the
 // result and Omega), each node's result read from GET /api/gating (src/gating-view.mjs: nothing is recomputed here), the
 // thresholds per mode, the switch or setting behind each node with where it changes, and the owner's controls: each one
-// an existing write path of the Omega Worker, never a new route. No React here.
+// an existing write path of the Omega Worker, never a new route (PR-G2.2 added POST /omega/api/council-knobs on the Omega
+// Worker itself; this page only posts to it). No React here.
 import { arr, num, obj, str } from "./intel";
 import { gmt7ClockOf, utcClockOf } from "./entryZone";
 import { amdMetricsLine, amdMetricsOf, FS_PATH, postSwitch, type PostResult } from "./featureSwitches";
@@ -53,14 +54,14 @@ const WITNESS_LABEL: Record<string, string> = { D1: "Daily room", H4: "4H room",
 export type Where = "config" | "knob" | "auto" | "fs1_page" | "omega_page";
 export const WHERE_TEXT: Record<Where, string> = {
   config: "config: changes via PR",
-  knob: "council knob (proposal → shadow)",
+  knob: "council knob (owner or proposal → shadow)",
   auto: "auto-tuned (phase 2)",
   fs1_page: "FS1: changes on Feature switches",
   omega_page: "Omega setting: changes on the Omega page"
 };
 export const WHERE_HINT: Record<Where, string> = {
   config: "A constant in the code or a Worker variable in wrangler.jsonc: no owner control; it changes through a reviewed PR.",
-  knob: "A council knob (src/council-knobs.mjs): it changes only through a council proposal the owner accepts on Call for Councils and its shadow test; it goes live and rolls back by itself.",
+  knob: "A council knob (src/council-knobs.mjs). The owner sets it here (Gating phase 2, PR-G2.2): a preview with its shadow evidence, then a confirm; it goes back by itself after 5 losing trades while the net since the write is below 0R, and the tuner never rolls it back. Without the owner it changes through a council proposal accepted on Call for Councils and its shadow test, which goes live and rolls back by itself.",
   auto: "Tuned by the system itself; read only here. An owner override is a phase 2 proposal.",
   fs1_page: "An FS1 switch the owner changes on the Feature switches page; shown read only here.",
   omega_page: "One of Omega's own settings, changed on the Omega page; shown read only here."
@@ -72,7 +73,8 @@ export type Control =
   | { kind: "omega"; key: "be_commission_per_lot" | "be_slippage_points" }
   | { kind: "control" }
   | { kind: "trading_mode" }
-  | { kind: "strategy_arm" };
+  | { kind: "strategy_arm" }
+  | { kind: "knob"; id: string };
 export type ControlKind = Control["kind"];
 /** The one route and method of each control kind (test: each control posts only here). */
 export const CONTROL_ROUTES: Record<ControlKind, { method: "POST"; path: string; read?: string }> = {
@@ -80,7 +82,8 @@ export const CONTROL_ROUTES: Record<ControlKind, { method: "POST"; path: string;
   omega: { method: "POST", path: "/omega/api/settings" },
   control: { method: "POST", path: "/omega/api/control" },
   trading_mode: { method: "POST", path: "/omega/api/trading-mode" },
-  strategy_arm: { method: "POST", path: "/omega/api/strategy-arm", read: "/omega/api/strategy-arm" }
+  strategy_arm: { method: "POST", path: "/omega/api/strategy-arm", read: "/omega/api/strategy-arm" },
+  knob: { method: "POST", path: "/omega/api/council-knobs" }
 };
 
 export type Setting = { k: string; v: string; where?: Where; control?: Control; era?: boolean; ev?: boolean };
@@ -114,6 +117,15 @@ const omByMode = (g: any) => { const v = obj(obj(obj(g?.omega)?.values)?.min_ent
 const knobWhere = (m: string, kind: "quorum" | "rrr") => (kind === "quorum" ? (m === "range" ? "config" : "knob") : (m === "intraday" || m === "swing" ? "knob" : "config")) as Where;
 const inForce = (g: any) => str(obj(g?.thresholds)?.mode_in_force) ?? str(obj(g?.decision)?.trading_mode) ?? "intraday";
 const ROUTES_TEXT = "an existing owner route of the Omega Worker";
+/**
+ * PR-G2.2: a council knob's setting line. An owner control when /api/gating marks the knob owner_write (the six of
+ * OWNER_KNOB_IDS), else read only as before; the value says who set it.
+ */
+function knobSetting(g: any, id: string, v: string): Setting {
+  const k = knobOf(g, id);
+  const by = k?.set_by === "owner" ? " · owner" : k?.set_by === "tuner" ? " · tuner" : "";
+  return k?.ownerWrite ? { k: id, v: `${v}${by}`, control: { kind: "knob", id } } : { k: id, v: `${v}${by}`, where: "knob" };
+}
 
 export const NODES: NodeDef[] = [
   { id: "market_open", stage: "guardrails", title: "Market open", code: "market_open", rule: "No entry while the gold market is closed.",
@@ -130,7 +142,7 @@ export const NODES: NodeDef[] = [
     modes: (g) => MODES.map((m) => ({ mode: m, value: `> ${pctText(tmode(g, m)?.quorum_min)} · or lean ≥ ${fixed(tmode(g, m)?.lean)}`, where: knobWhere(m, "quorum") })),
     threshold: (g, m) => `> ${pctText(tmode(g, m)?.quorum_min)} or lean ≥ ${fixed(tmode(g, m)?.lean)}`,
     settings: (g) => [
-      { k: `decision.quorum_min.${inForce(g)}`, v: fixed(tmode(g, inForce(g))?.quorum_min), where: inForce(g) === "range" ? "config" : "knob" },
+      inForce(g) === "range" ? { k: "decision.quorum_min.range", v: fixed(tmode(g, "range")?.quorum_min), where: "config" } : knobSetting(g, `decision.quorum_min.${inForce(g)}`, fixed(tmode(g, inForce(g))?.quorum_min)),
       { k: "witness weights", v: str(obj(g?.decision)?.weights_id) ?? str(obj(g?.decision)?.weights_source) ?? "—", where: "auto" },
       // RFC2c: in scalp the Daily room weighs at most what the 15m room weighs.
       { k: "SCALP_HORIZON_WEIGHTS_MODE", v: swValue(g, "SCALP_HORIZON_WEIGHTS_MODE"), where: "fs1_page" },
@@ -157,7 +169,7 @@ export const NODES: NodeDef[] = [
     modes: (g) => MODES.map((m) => ({ mode: m, value: m === "scalp" ? "nearest key level, no minimum" : `≥ ${rText(tmode(g, m)?.min_rrr)}`, where: knobWhere(m, "rrr") })),
     threshold: (g, m) => (m === "scalp" ? "nearest key level" : `≥ ${rText(tmode(g, m)?.min_rrr)}`),
     settings: (g) => [
-      { k: `decision.min_rrr.${inForce(g)}`, v: inForce(g) === "scalp" ? "none" : fixed(tmode(g, inForce(g))?.min_rrr, 1), where: knobWhere(inForce(g), "rrr") },
+      knobWhere(inForce(g), "rrr") === "knob" ? knobSetting(g, `decision.min_rrr.${inForce(g)}`, fixed(tmode(g, inForce(g))?.min_rrr, 1)) : { k: `decision.min_rrr.${inForce(g)}`, v: inForce(g) === "scalp" ? "none" : fixed(tmode(g, inForce(g))?.min_rrr, 1), where: "config" },
       { k: "TP1_MIN_R", v: rText(obj(g?.thresholds)?.tp1_min_r), where: "config" }
     ] },
   { id: "zone_ahead", stage: "guardrails", title: "Zone ahead", code: "zone_ahead", rule: "No trade into a decisive opposing zone inside the room it needs.",
@@ -200,7 +212,7 @@ export const NODES: NodeDef[] = [
     source: "decision-engine.mjs · minConfidenceOf, decide",
     modes: (g) => MODES.map((m) => ({ mode: m, value: `≥ ${pctText(obj(obj(g?.thresholds)?.min_confidence)?.value)}`, where: "knob" as Where })),
     threshold: (g) => `≥ ${pctText(obj(obj(g?.thresholds)?.min_confidence)?.value)} · cap 95%`,
-    settings: (g) => [{ k: "decision.min_confidence", v: fixed(obj(obj(g?.thresholds)?.min_confidence)?.value), where: "knob" }] },
+    settings: (g) => [knobSetting(g, "decision.min_confidence", fixed(obj(obj(g?.thresholds)?.min_confidence)?.value))] },
   { id: "stance", stage: "council", title: "Stance", code: "stance", rule: "BUY, SELL or WAIT; a held-back BUY or SELL becomes WAIT.",
     full: "After the guardrails and the floor, decide() applies the strategy agents (the A6 lean veto, the A7 arm veto, SV1b two_sided) and the reward check of the chosen plan. Any of them sets overruled (by, wanted, failed) and the stance becomes WAIT.",
     source: "decision-engine.mjs · decide · overruled",
@@ -565,7 +577,8 @@ export { pctText as pct, rText };
 
 // ---------------------------------------------------------------- controls (owner only; each an existing route)
 
-export type OwnerResult = { ok: true; data: any } | { ok: false; error: string };
+/** A refusal carries the route's `preview` when it sends one (PR-G2.2: a `stale` confirm answers with the fresh preview). */
+export type OwnerResult = { ok: true; data: any } | { ok: false; error: string; preview?: any };
 /**
  * One owner POST to an existing route of the Omega Worker, with the Omega page's omegaJson rule (same origin, JSON; a
  * non-2xx answer or ok false is a failure, its `error` the code, else "HTTP <status>"). Never throws.
@@ -578,7 +591,10 @@ export async function ownerPost(path: string, body: unknown, fetchImpl: typeof f
     return { ok: false, error: "network" };
   }
   const data: any = await res.json().catch(() => ({}));
-  if (!res.ok || data?.ok === false) return { ok: false, error: typeof data?.error === "string" && data.error ? data.error.slice(0, 120) : `HTTP ${res.status}` };
+  if (!res.ok || data?.ok === false) {
+    const error = typeof data?.error === "string" && data.error ? data.error.slice(0, 120) : `HTTP ${res.status}`;
+    return obj(data?.preview) ? { ok: false, error, preview: data.preview } : { ok: false, error };
+  }
   return { ok: true, data };
 }
 
@@ -588,17 +604,22 @@ export type Change =
   | { kind: "omega"; key: "be_commission_per_lot" | "be_slippage_points"; value: number }
   | { kind: "control"; mode: "active" | "paused" | "killed"; reason: string; confirm?: string }
   | { kind: "trading_mode"; mode?: string; action?: "auto" }
-  | { kind: "strategy_arm"; strategy_id: string; action: "arm" | "disarm"; expected_version: number | null; request_id: string };
+  | { kind: "strategy_arm"; strategy_id: string; action: "arm" | "disarm"; expected_version: number | null; request_id: string }
+  /** PR-G2.2: the owner's confirmed knob value; `from` repeats the value the preview showed in force. */
+  | { kind: "knob"; knob: string; value: number; from: number }
+  | { kind: "knob_reset"; knob: string };
 
 /** Pure: the route and body of one change (CONTROL_ROUTES; FS1's body is lib/featureSwitches.ts postBody's). */
 export function requestOf(c: Change): { method: "POST"; path: string; body: Record<string, unknown> } {
-  const r = CONTROL_ROUTES[c.kind];
+  const r = CONTROL_ROUTES[c.kind === "knob_reset" ? "knob" : c.kind];
   switch (c.kind) {
     case "fs1": return { ...r, body: { key: c.key, value: c.value } };
     case "omega": return { ...r, body: { [c.key]: c.value } };
     case "control": return { ...r, body: { mode: c.mode, reason: c.reason, ...(c.confirm ? { confirm: c.confirm } : {}) } };
     case "trading_mode": return { ...r, body: c.action ? { action: c.action } : { mode: c.mode } };
     case "strategy_arm": return { ...r, body: { strategy_id: c.strategy_id, action: c.action, request_id: c.request_id, expected_version: c.expected_version } };
+    case "knob": return { ...r, body: { knob: c.knob, value: c.value, confirm: true, from: c.from } };
+    case "knob_reset": return { ...r, body: { knob: c.knob, reset: true } };
   }
 }
 
@@ -646,8 +667,94 @@ export const CONTROL_HINT: Record<ControlKind, string> = {
   omega: "writes POST /omega/api/settings (writeSettings): validation, an audit row and, for an era switch, a new era",
   control: `writes POST /omega/api/control: ${ROUTES_TEXT}, audited; applied at the next EA poll`,
   trading_mode: `writes POST /omega/api/trading-mode: ${ROUTES_TEXT}; the next decision uses it`,
-  strategy_arm: `writes POST /omega/api/strategy-arm: ${ROUTES_TEXT}; read again at signal time`
+  strategy_arm: `writes POST /omega/api/strategy-arm: ${ROUTES_TEXT}; read again at signal time`,
+  knob: "writes POST /omega/api/council-knobs (setCouncilKnob): a preview with the shadow evidence first, then the confirm; an Omega event and one Telegram line; the next decision uses it"
 };
+
+// ---------------------------------------------------------------- PR-G2.2: the council knobs (owner write)
+
+/** The owner-writable council knobs, in the order the page lists them (src/council-knob-owner.mjs OWNER_KNOB_IDS). */
+export const KNOB_IDS = ["decision.min_confidence", "decision.min_rrr.intraday", "decision.min_rrr.swing", "decision.quorum_min.scalp", "decision.quorum_min.intraday", "decision.quorum_min.swing"] as const;
+export type Knob = {
+  id: string; label: string; unit: string | null;
+  /** In force: the live value, else the code's. */
+  value: number | null; code: number | null; live: number | null;
+  /** The owner's bounds: the registry's, min raised to 0.40 for min_confidence while the calibration is not on. */
+  min: number; max: number; step: number;
+  set_by: "owner" | "tuner" | null; ownerWrite: boolean;
+  /** The owner's write (set_by owner): when, the value before it, and the pre-registered revert. */
+  since: string | null; from: number | null; revert: { losing_trades: number; net_below_r: number; mode: string } | null;
+};
+/** Pure: one knob as /api/gating's thresholds.knobs gives it (src/gating-view.mjs thresholdPart), or null. */
+export function knobOf(g: any, id: string): Knob | null {
+  const k = arr(obj(g?.thresholds)?.knobs).find((x: any) => x?.id === id);
+  if (!obj(k) || !num(k.min) || !num(k.max) || !num(k.step) || !(k.step > 0)) return null;
+  const o = obj(k.owner), rv = obj(o?.revert);
+  const code = num(k.code) ? k.code : null, live = num(k.live) ? k.live : null;
+  return {
+    id, label: str(k.label) ?? id, unit: str(k.unit), value: live ?? code, code, live,
+    min: num(k.owner_min) ? k.owner_min : k.min, max: k.max, step: k.step,
+    set_by: k.set_by === "owner" || k.set_by === "tuner" ? k.set_by : null, ownerWrite: k.owner_write === true,
+    since: str(o?.since), from: num(o?.from) ? o!.from : null,
+    revert: rv && num(rv.losing_trades) && num(rv.net_below_r) ? { losing_trades: rv.losing_trades, net_below_r: rv.net_below_r, mode: str(rv.mode) ?? "all" } : null
+  };
+}
+const decimals = (step: number) => Math.min(4, Math.max(0, Math.ceil(-Math.log10(step) - 1e-9)));
+/** "0.45", "1.5R": a knob value at its step's precision. */
+export function knobText(v: unknown, k: { step: number; unit: string | null }): string {
+  if (!num(v)) return "—";
+  const t = v.toFixed(decimals(k.step));
+  return k.unit === "R" ? `${t}R` : t;
+}
+/** Pure: the knob one step up (1) or down (-1), held inside the owner's bounds, rounded to the step. */
+export function stepKnob(current: unknown, dir: 1 | -1, k: { min: number; max: number; step: number }): number {
+  const base = num(current) ? current : k.min;
+  const next = Math.min(k.max, Math.max(k.min, Math.round((base + dir * k.step) / k.step) * k.step));
+  return Number(next.toFixed(decimals(k.step) + 2));
+}
+/** "0.45–0.70, step 0.05". */
+export const knobRangeText = (k: Knob) => `${knobText(k.min, k)}–${knobText(k.max, k)}, step ${k.step}`;
+/** The preview's request: { knob, value } only, never confirm (the route writes nothing for it). */
+export const knobPreviewBody = (knob: string, value: number) => ({ knob, value });
+/** PR-G2.2: the preview POST (no write): the knob's shadow evidence for the value. Never throws. */
+export function previewKnob(knob: string, value: number, fetchImpl: typeof fetch = fetch): Promise<OwnerResult> {
+  return ownerPost(CONTROL_ROUTES.knob.path, knobPreviewBody(knob, value), fetchImpl);
+}
+const signedR = (x: unknown) => (num(x) ? `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(x)}R` : "n/a");
+/** Pure: the preview's shadow evidence in words (council-knob-tuning.mjs knobEvidence: the R the value would have changed). */
+export function knobEvidenceLines(ev: any): string[] {
+  const e = obj(ev);
+  if (!e) return ["no shadow evidence read"];
+  const n = num(e.changed) ? e.changed : 0;
+  return [
+    `${n} decision${n === 1 ? "" : "s"} over the last 60 days would have traded differently (${num(e.removed) ? e.removed : 0} fewer, ${num(e.added) ? e.added : 0} more, ${num(e.switched) ? e.switched : 0} switched side)`,
+    `mean gain ${signedR(e.mean_gain_r)} per changed decision · newest quarter ${signedR(e.recent_gain_r)} · bootstrap 2.5% bound ${signedR(e.bootstrap_low_r)}`,
+    e.pass === true ? "the tuner's own gate passes this value" : `the tuner's gate does not pass it${str(e.reason) ? `: ${e.reason}` : ""}`
+  ];
+}
+/** Pure: the pre-registered revert in words (council-knob-owner.mjs OWNER_KNOB_REVERT). */
+export function knobRevertText(r: any): string {
+  const x = obj(r);
+  const n = num(x?.losing_trades) ? x!.losing_trades : 5, net = num(x?.net_below_r) ? x!.net_below_r : 0;
+  const mode = str(x?.mode) ?? "all";
+  return `goes back by itself once ${n} closed Omega trades since the write lost (${mode === "all" ? "every mode" : `${mode} mode`}) while their net is below ${net}R; checked hourly, with an Omega event and one Telegram line`;
+}
+/** The route's refusals in words (omega.mjs POST /api/council-knobs, council-knob-owner.mjs setOwnerKnob). */
+export const KNOB_ERRORS: Record<string, string> = {
+  stale: "the value in force moved since the preview; the fresh preview is below, confirm again or cancel",
+  below_floor: "min_confidence stays at 0.40 or above while the confidence calibration is not on",
+  unchanged: "that is already the value in force",
+  invalid_value: "outside the knob's bounds or off its step",
+  unknown_knob: "not an owner-writable knob",
+  not_owner_held: "the owner does not hold this knob; nothing to reset",
+  owner_only: "viewer.can_control is false. Nothing changed.",
+  same_origin_only: "the request did not come from this page. Nothing changed.",
+  council_knobs_unavailable: "the AI Worker has no setCouncilKnob yet. Nothing changed.",
+  council_knob_failed: "the AI Worker did not answer. Nothing changed.",
+  unavailable: "the knob store could not be read. Nothing changed.",
+  network: "the request did not reach the Omega Worker. Nothing changed."
+};
+export const knobErrorWords = (code: string) => KNOB_ERRORS[code] ?? "refused. Nothing changed.";
 
 // ---------------------------------------------------------------- the ICT setup node (price-masked)
 

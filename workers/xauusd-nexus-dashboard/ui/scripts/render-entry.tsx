@@ -1052,6 +1052,19 @@ const GM = gatingMixed as any;
 const gatingPoll = (code: string): Poll => ({ data: null, error: code, loading: false, refresh: () => {}, lastOk: 1, lastFail: 2, failures: 1, stale: false, intervalMs: 60_000 });
 const gatingPanel = (initial: any, canControl = true, body: any = GM) => ({ d }: { d: any }) => <GatingView d={body} canControl={canControl} initial={{ ...initial, sel: typeof d?.sel === "string" ? d.sel : initial.sel }} />;
 /**
+ * PR-G2.2: the owner holds decision.quorum_min.intraday at 0.55 (gating-view thresholdPart's shape for an owner entry:
+ * set_by owner, since, from and the pre-registered revert), the intraday row's quorum_min with it.
+ */
+const GATING_KNOB_OWNER = {
+  ...GM,
+  thresholds: { ...GM.thresholds,
+    modes: { ...GM.thresholds.modes, intraday: { ...GM.thresholds.modes.intraday, quorum_min: 0.55 } },
+    knobs: GM.thresholds.knobs.map((k: any) => (k.id === "decision.quorum_min.intraday" ? { ...k, live: 0.55, set_by: "owner", owner: { since: "2026-12-03T02:30:00.000Z", from: 0.5, revert: { losing_trades: 5, net_below_r: 0, mode: "intraday" } } } : k)) }
+};
+/** PR-G2.2: a preview as setOwnerKnob answers it (council-knob-owner.mjs: from, value, code, bounds, evidence summary, revert). */
+const KNOB_PREVIEW = { knob: "decision.min_confidence", label: "Minimum council confidence to act", unit: "share", from: 0.4, value: 0.45, code: 0.4, min: 0.4, max: 0.6, step: 0.05,
+  evidence: { changed: 34, removed: 31, added: 0, switched: 3, mean_gain_r: 0.08, recent_gain_r: 0.05, bootstrap_low_r: 0.01, pass: true, reason: null }, revert: { losing_trades: 5, net_below_r: 0, mode: "all" } };
+/**
  * PR-RFC2a: the pass body (a BUY at a limit) with the AMD stamps the Decision Engine writes at record (the guard would have
  * blocked the BUY, which closed at -0.8R on its own; a bearish footprint countered it) and the two FS1 rows with their live
  * record from the FS1 seed (feature-switches.json); GATING_AMD_HELD is on, the BUY held back by amd_manipulation_active.
@@ -1096,7 +1109,7 @@ const GATING_VIEWS: Entry[] = [
   // RFC2c: the Decision Audit's execution-gating panel over the trigger fixture's records (price-free); empty without any.
   { name: "AuditExecutionGating", View: ({ d }) => <ExecutionGatingAudit rows={d?.execution_gating} />, fixture: gatingTrigger, shows: ["Execution gating (RFC2c)", "record: clear of every pool", "record: no change", "edge 0.20 ATR away"], hides: GATING_PRICES },
   { name: "GatingLoading", View: () => <GatingLoading />, fixture: {}, shows: ["Gating", "animate-pulse"] },
-  { name: "GatingPanelConstant", View: gatingPanel({ sel: "reward" }), fixture: { sel: "reward" }, shows: ["Thresholds per mode", "nearest key level, no minimum", "≥ 1.5R", "≥ 2R", "council knob (proposal → shadow)", "config: changes via PR", "decision-engine.mjs · guardrailsFor · MODE_THRESHOLDS", "Latest decision"] },
+  { name: "GatingPanelConstant", View: gatingPanel({ sel: "reward" }), fixture: { sel: "reward" }, shows: ["Thresholds per mode", "nearest key level, no minimum", "≥ 1.5R", "≥ 2R", "council knob (owner or proposal → shadow)", "config: changes via PR", "decision-engine.mjs · guardrailsFor · MODE_THRESHOLDS", "Latest decision"] },
   { name: "GatingPanelQuorum", View: gatingPanel({ sel: "quorum" }), fixture: { sel: "quorum" }, shows: ["share_needed_above", "or lean ≥", "&gt; 45% · or lean ≥ 0.10", "&gt; 60% · or lean ≥ 0.20"] },
   { name: "GatingPanelOwnerConfirm", View: gatingPanel({ sel: "zone_ahead", pending: { kind: "fs1", key: "ZONE_AHEAD_MODE", value: "all" } }), fixture: { sel: "zone_ahead" },
     shows: ["Set zone-ahead check to all?", "ZONE_AHEAD_MODE: trend → all", "Confirm change", "Not an era switch.", "restarts the mode evidence", "Restarts mode evidence.", "all also blocks a with-trend", "role=\"radio\"", "writes POST /omega/api/feature-switches"], hides: ["Type the key to confirm"] },
@@ -1117,6 +1130,27 @@ const GATING_VIEWS: Entry[] = [
   { name: "GatingPanelKill", View: gatingPanel({ sel: "flag_control", pending: { kind: "control", mode: "killed", reason: "test" } }), fixture: { sel: "flag_control" }, shows: ["Set the Omega control to killed?", "Type the key to confirm", "writes POST /omega/api/control"] },
   { name: "GatingPanelMode", View: gatingPanel({ sel: "range_mode", pending: { kind: "trading_mode", mode: "range" } }), fixture: { sel: "range_mode" }, shows: ["Pin the trading mode to range?", "writes POST /omega/api/trading-mode"] },
   { name: "GatingPanelArm", View: gatingPanel({ sel: "arm_gate" }), fixture: { sel: "arm_gate" }, shows: ["Reading the arm state", "writes POST /omega/api/strategy-arm"] },
+  // PR-G2.2 (Gating phase 2): the council knobs, the owner's direct write (POST /omega/api/council-knobs), preview first.
+  { name: "GatingPanelKnobs", View: gatingPanel({ sel: "council" }), fixture: { sel: "council" },
+    shows: ["Council knobs", "decision.min_confidence", "decision.min_rrr.intraday", "decision.min_rrr.swing", "decision.quorum_min.scalp", "decision.quorum_min.intraday", "decision.quorum_min.swing",
+      "council knob · owner", "0.40–0.60, step 0.05", "1.0R–2.5R, step 0.1", "0.45–0.70, step 0.05", "code default", "set by code", "Preview", "aria-label=\"Raise decision.quorum_min.swing\"", "writes POST /omega/api/council-knobs"], hides: ["Owner only", "Reset<"] },
+  { name: "GatingPanelKnobPreview", View: gatingPanel({ sel: "confidence", knob: { id: "decision.min_confidence", draft: 0.45, preview: KNOB_PREVIEW } }), fixture: { sel: "confidence" },
+    shows: ["Set minimum council confidence to act from 0.40 to 0.45?", "decision.min_confidence: 0.40 → 0.45", "Shadow evidence (replayed from stored decisions, an estimate)", "34 decisions over the last 60 days would have traded differently (31 fewer, 0 more, 3 switched side)",
+      "mean gain +0.08R per changed decision · newest quarter +0.05R · bootstrap 2.5% bound +0.01R", "the tuner&#x27;s own gate passes this value", "once 5 closed Omega trades since the write lost (every mode) while their net is below 0R", "not an era switch", "Confirm change"] },
+  { name: "GatingPanelKnobGateFails", View: gatingPanel({ sel: "reward", knob: { id: "decision.min_rrr.intraday", draft: 1.2, preview: { ...KNOB_PREVIEW, knob: "decision.min_rrr.intraday", unit: "R", from: 1.5, value: 1.2, code: 1.5, step: 0.1, evidence: { changed: 12, removed: 0, added: 12, switched: 0, mean_gain_r: -0.1, recent_gain_r: null, bootstrap_low_r: null, pass: false, reason: "12 of 30 changed decisions measured" }, revert: { losing_trades: 5, net_below_r: 0, mode: "intraday" } } } }), fixture: { sel: "reward" },
+    shows: ["from 1.5R to 1.2R?", "12 more", "mean gain −0.1R", "the tuner&#x27;s gate does not pass it: 12 of 30 changed decisions measured", "(intraday mode)"] },
+  { name: "GatingPanelKnobStale", View: gatingPanel({ sel: "confidence", knob: { id: "decision.min_confidence", preview: { ...KNOB_PREVIEW, from: 0.45, value: 0.5 } }, status: { phase: "failed", error: "stale" }, statusFor: { kind: "knob", knob: "decision.min_confidence", value: 0.5, from: 0.4 } }), fixture: { sel: "confidence" },
+    shows: ["stale: the value in force moved since the preview", "from 0.45 to 0.50?", "Confirm change"] },
+  { name: "GatingPanelKnobBelowFloor", View: gatingPanel({ sel: "confidence", knob: { id: "decision.min_confidence", draft: 0.35, error: "below_floor" } }), fixture: { sel: "confidence" },
+    shows: ["below_floor: min_confidence stays at 0.40 or above while the confidence calibration is not on"], hides: ["Confirm change"] },
+  { name: "GatingPanelKnobOwnerHeld", View: gatingPanel({ sel: "quorum" }, true, GATING_KNOB_OWNER), fixture: { sel: "quorum" },
+    shows: ["0.55 · owner", "set by owner since 02:30 UTC · 09:30 GMT+7", "The owner&#x27;s value (was 0.50)", "the tuner never rolls it back", "(intraday mode)", "Reset", "&gt; 55% · or lean ≥"] },
+  { name: "GatingPanelKnobReset", View: gatingPanel({ sel: "quorum", pending: { kind: "knob_reset", knob: "decision.quorum_min.intraday" } }, true, GATING_KNOB_OWNER), fixture: { sel: "quorum" },
+    shows: ["Reset witness quorum needed, intraday mode?", "decision.quorum_min.intraday: 0.55 → 0.50, the value before the owner&#x27;s"] },
+  { name: "GatingPanelKnobSaved", View: gatingPanel({ sel: "quorum", status: { phase: "saved", at: Date.parse("2026-12-03T02:30:00Z") }, statusFor: { kind: "knob", knob: "decision.quorum_min.intraday", value: 0.55, from: 0.5 } }, true, GATING_KNOB_OWNER), fixture: { sel: "quorum" },
+    shows: ["saved 02:30 UTC · 09:30 GMT+7"] },
+  { name: "GatingPanelKnobViewer", View: gatingPanel({ sel: "council" }, false, GATING_KNOB_OWNER), fixture: { sel: "council" },
+    shows: ["Council knobs", "Owner only", "set by owner since 02:30 UTC · 09:30 GMT+7", "0.40–0.60, step 0.05"], hides: [">Preview<", "aria-label=\"Raise decision", ">Reset<", "Confirm change"] },
   // PR-RFC2b-SMC: the SMC order-block node under record (the seed's 1H swing Supply OB 0.4 ATR over the BUY's entry).
   { name: "GatingPanelSmcZoneAhead", View: gatingPanel({ sel: "smc_zone_ahead" }), fixture: { sel: "smc_zone_ahead" },
     shows: ["SMC order block ahead", "smc_zone_ahead", "SMC_ZONE_AHEAD_MODE", "What it decided or would have", "record: would block: 1H swing Supply OB (score 1.62, mitigated 20%, dominance 70%), 0.4 ATR ahead (0.33R of the 1R needed); no trend exemption",
