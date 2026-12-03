@@ -15,6 +15,9 @@
 //                       after the trigger are unread.
 //   gating-noplan.json  the pass decision with no stored plan for it (Omega's last plan is an older decision's): the
 //                       signal and the gates are unread, with the reason (the view never computes the signal).
+//   gating-prz.json     the pass decision carrying the real harmonic PRZ record (PR-RFC2b): the harmonic_prz that
+//                       HARMONIC_PRZ_LEVEL_MODE "record" wrote on the frozen 2026-11-20 22:00 production capture
+//                       (test/support/nexus-harmonic-prz-seed.mjs captureRun), shown read only beside the switch.
 //   gating-empty.json   no decision stored yet: the decision parts are null; thresholds, switches, config and Omega answer.
 //   gating-off.json, gating-error.json  src/index.ts' 404 (INTEL_VIEWS off) and 500 (readGatingView threw) bodies.
 // test/nexus-gating-page.test.mjs checks each file against this seed, byte for byte. After a change to readGatingView or
@@ -23,6 +26,7 @@ import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { assess, buildDecisionRecord, decisionKeyFor, DECISION_LATEST_KEY, DECISION_SCHEMA_SQL, ensureDecisionSchema, resetDecisionSchemaCacheForTests, modeThresholds } from "../../src/decision-engine.mjs";
 import { executionGatingStamp } from "../../src/execution-gating.mjs";
+import { orbRegimeStamp } from "../../src/orb-regime-router.mjs";
 import { smcObZones } from "../../src/smc-zone-ahead.mjs";
 import { readGatingView } from "../../src/gating-view.mjs";
 import { resetFeatureSwitchMemoForTests } from "../../src/feature-switch-store.mjs";
@@ -32,6 +36,7 @@ import { resetKnobCache } from "../../src/council-knobs.mjs";
 import { resetStrategyArmSchemaCacheForTests, STRATEGY_ARMS_KEY } from "../../src/strategy-arm.mjs";
 import { d1, kv } from "../fixtures/mode-shadow.mjs";
 import { wranglerVars } from "./nexus-fs1-seed.mjs";
+import { captureInputs, captureRun } from "./nexus-harmonic-prz-seed.mjs";
 
 /** The 15m bar the decisions close (a Wednesday, the market open), and the read 7 minutes later (fresh, ok). */
 export const CLOSE = "2026-12-02T08:45:00.000Z";
@@ -71,7 +76,8 @@ export function loadedOf(zones) {
 }
 const council = (entry_type) => ({ model: "council-model", answer: { stance: "BUY", bias: "BULLISH", confidence: 0.7, entry_type, target: "tp1", summary: "Decision BUY, bias bullish: the rooms lean up.", reasons: ["The rooms lean bullish."], risks: [], weighed: [] } });
 /** The env the decisions were made with: the B-11 weighted witnesses, as production runs them. */
-const DECISION_ENV = Object.freeze({ GLOBAL_DECISION_WEIGHTED: "true" });
+// ICT_SETUP_MODE "record" as deployed (wrangler.jsonc): the decisions carry decision.ict_setup for the ICT node.
+const DECISION_ENV = Object.freeze({ GLOBAL_DECISION_WEIGHTED: "true", ICT_SETUP_MODE: "record", MSS_WITNESS_MODE: "record" });
 
 /** One decision record from the real engine. */
 export function decisionOf(zones, entryType) {
@@ -81,6 +87,9 @@ export function decisionOf(zones, entryType) {
   // RFC2c: the execution-gating record runDecisionEngine adds at the switches' default ("record"), Omega's limit_first on.
   const eg = executionGatingStamp(record, { env: DECISION_ENV, strategy: loaded.strategy, inputs: loaded.inputs, assessment, thresholds: modeThresholds(DECISION_ENV.TRADING_MODE), limitFirst: true, entryZone: "edge" });
   if (eg.stamp) record.execution_gating = eg.stamp;
+  // ORB_REGIME_ROUTER_MODE at its default ("record"), as runDecisionEngine stamps it.
+  const orb = orbRegimeStamp(record, { env: DECISION_ENV, inputs: loaded.inputs, atrH1: loaded.strategy.atr_h1, h1Regime: loaded.regime });
+  if (orb.stamp) record.execution_gating = { ...(record.execution_gating ?? {}), orb_regime: orb.stamp };
   return record;
 }
 
@@ -134,12 +143,13 @@ export async function seedGating() {
   const pass = await bodyFor(passDecision, { notes: "live_not_armed", decision_key: key });
   const trigger = await bodyFor(decisionOf(OPEN_ZONES, "market"), { notes: "no_side", decision_key: key, awaiting_reason: TRIGGER_NOTE, awaiting_side: "BUY" });
   const noplan = await bodyFor(passDecision, { notes: "no_side", decision_key: "OANDA:XAUUSD:15:1796199300000" });
+  const prz = await bodyFor({ ...passDecision, harmonic_prz: captureRun(await captureInputs("record")).record.harmonic_prz }, { notes: "live_not_armed", decision_key: key });
   const empty = await bodyFor(null);
-  return JSON.parse(JSON.stringify({ mixed, pass, trigger, noplan, empty, off: OFF_BODY, error: ERROR_BODY }));
+  return JSON.parse(JSON.stringify({ mixed, pass, trigger, noplan, prz, empty, off: OFF_BODY, error: ERROR_BODY }));
 }
 
 /** The fixture files and the seed's answer each one holds. */
-export const FILES = { "gating.json": "mixed", "gating-pass.json": "pass", "gating-trigger.json": "trigger", "gating-noplan.json": "noplan", "gating-empty.json": "empty", "gating-off.json": "off", "gating-error.json": "error" };
+export const FILES = { "gating.json": "mixed", "gating-pass.json": "pass", "gating-trigger.json": "trigger", "gating-noplan.json": "noplan", "gating-prz.json": "prz", "gating-empty.json": "empty", "gating-off.json": "off", "gating-error.json": "error" };
 
 // CLI: `node test/support/nexus-gating-seed.mjs --write` rewrites the fixtures from the seed.
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1] && process.argv.includes("--write")) {

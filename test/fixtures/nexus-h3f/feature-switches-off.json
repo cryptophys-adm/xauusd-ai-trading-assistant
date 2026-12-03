@@ -374,6 +374,29 @@
       "write": "feature-switch"
     },
     {
+      "key": "HARMONIC_PRZ_LEVEL_MODE",
+      "label": "Harmonic PRZ as key levels",
+      "description": "xauusd#798 PR-RFC2b: the 1H, 4H and daily harmonic PRZ (geometry >= 0.70, no disjoint projections, width <= 1.2 ATR) in the Key Level Agent at weight 0.6 (projection family): PRZ_PROJECTED a target waypoint and a Caution against the side trading into it within 0.75 ATR; D_IN_PRZ and REVERSAL_CONFIRMED a key level only with GMI absorption, a lens B sweep or a 15m CHoCH+ on its side; INVALIDATED and EXPIRED never. record writes what would change on each decision (decision.harmonic_prz) with the key levels, stance, trade, EA signal and Omega as off; on applies it; off computes nothing.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "off",
+      "source": "default",
+      "config_value": null,
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
       "key": "GRID_ADAPT_MODE",
       "label": "Grid adaptation",
       "description": "The grid's automatic entry and stop per strategy and regime, chosen once a UTC day; off keeps every plan's own entry and stop.",
@@ -514,6 +537,52 @@
       "amd_metrics": null
     },
     {
+      "key": "MSS_WITNESS_MODE",
+      "label": "MSS witness (market structure)",
+      "description": "The newest market structure shift (an internal or swing BOS, CHoCH or CHoCH+, SMC_V1) on 5m, 15m, 1H, 4H and 1D, combined into one lean by horizon weights fitted from data (scripts/studies/mss-witness: 1H 0.3, 1D 0.7; 5m, 15m and 4H 0). record stores decision.mss_witness (each timeframe's MSS, side, age, freshness and trend alignment, the lean, and the counterfactual quorum and stance with the witness, would_change) with no behaviour change; on adds the witness to the quorum at the fitted weight, outside the witness tuner (the study found no significant value, so the fitted weight is 0 and on moves no decision); a stale or missing reading drops out; off reads nothing.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "off",
+      "source": "default",
+      "config_value": null,
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": true,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
+      "key": "ICT_SETUP_MODE",
+      "label": "ICT setup (confirmation and context)",
+      "description": "The 15m ICT setup (liquidity sweep, displacement, market structure shift, the retrace into the leg's FVG or OTE; 5m trigger; kill zones; H1/H4 bias). record stores decision.ict_setup (state, side, with or counter trend, kill zone, invalidation, next-liquidity target) and the plan's agreement or conflict with it, and lets the shadow agent ict_sweep_mss record its plans; on also gives the council an explicit caution when the plan conflicts with a live setup and a confluence note when they agree, never a block; off computes nothing.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "off",
+      "source": "default",
+      "config_value": null,
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
       "key": "SMC_STRUCTURE_MODE",
       "label": "SMC structure and volumetric zones",
       "description": "xauusd#780: deterministic SMC structure (BOS, CHoCH, CHoCH+), equal highs and lows, premium/equilibrium/discount, volumetric order blocks and breakers, FVGs and wick sweeps on the feed's closed bars. record and on serve the read-only view (/api/smc-structure, later PR) and the Market structure page; off serves nothing. Never read by the Decision Engine or Omega before its held-out study passes.",
@@ -586,6 +655,29 @@
       "key": "LIMIT_FIRST_DISCIPLINE_MODE",
       "label": "Limit-first discipline (RFC2c)",
       "description": "With Omega's limit_first on and the entry zone at edge, a council market entry taken mid-range (the side's edge key zone more than 0.25 ATR(1H) away and untested by the last four 15m bars) becomes a limit that Omega rests at the zone's edge, unless it is a clear breakout with the trend (a fresh 15m pattern breakout, a waived room breakout, or the last 15m close through a key zone with the D1/4H trend). record stores what it would do; off computes nothing.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "default",
+      "config_value": null,
+      "default_value": "record",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
+      "key": "ORB_REGIME_ROUTER_MODE",
+      "label": "ORB regime router (RFC2c)",
+      "description": "The session's regime from the opening range's width in ATR(1H) and the 1H regime: compression_trend (narrower than 1.2 ATR and trending), rotation (wider than 2.0 ATR, or a ranging 1H), defensive (the 1H and 15m both chaotic), else neutral. on turns a market entry into a limit at the same prices in rotation and defensive sessions (Omega rests it at the zone's edge); the 0.5x defensive risk is recorded only. record stores the regime and what on would do; off computes nothing.",
       "group": "plans",
       "worker": "ai",
       "values": [
@@ -724,6 +816,191 @@
       "write": "feature-switch"
     },
     {
+      "key": "SQUEEZE_GUARD",
+      "label": "Squeeze guardrail",
+      "description": "The no-trade guardrail when price is squeezed between key zones (the corridor under 1 x 1H ATR of room): on blocks a side whose plan has no room to its target. Off removes the check from every decision and restarts the mode evidence. Emergency stop: type the key to change it.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "off"
+      ],
+      "value": "on",
+      "source": "default",
+      "config_value": null,
+      "default_value": "on",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": true,
+      "emergency_stop": true,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
+      "key": "RANGE_CELL_GATE",
+      "label": "Range cell gate",
+      "description": "Range mode: a range strategy trades only with the H4/D1 trend and only in a cell whose evidence passes (its bar of setups and mean R). Off lets the signal trade every range cell, proven or not. Emergency stop: type the key to change it.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "off"
+      ],
+      "value": "on",
+      "source": "default",
+      "config_value": null,
+      "default_value": "on",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": true,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
+      "key": "STRATEGY_VETOES_OFF",
+      "label": "Strategy vetoes",
+      "description": "The strategy engine's vetoes; the tokens listed are the vetoes ON (prophet: Prophet's ruthless cut loss on the 1-hour chart blocks a long; gmi: the GMI verdict of a strong sell or buy on the 1-hour chart blocks the other side; swing_sentiment: in swing mode, composite sentiment at -0.6 or worse against the trade blocks it). A veto taken off no longer blocks and adds no caution; the decision names it in waived_vetoes. Emergency stop: type the key to change it. Restarts the mode evidence.",
+      "group": "plans",
+      "worker": "ai",
+      "values": {
+        "type": "tokens",
+        "tokens": [
+          "prophet",
+          "gmi",
+          "swing_sentiment"
+        ],
+        "on": [
+          "prophet",
+          "gmi",
+          "swing_sentiment"
+        ]
+      },
+      "value": [
+        "prophet",
+        "gmi",
+        "swing_sentiment"
+      ],
+      "source": "default",
+      "config_value": null,
+      "default_value": [
+        "prophet",
+        "gmi",
+        "swing_sentiment"
+      ],
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": true,
+      "emergency_stop": true,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
+      "key": "TP1_MIN_R",
+      "label": "TP1 floor (R)",
+      "description": "TP1-KZ: the first target (the nearest key zone ahead) must pay at least this many R, else the agent has no plan and the side waits (0.8 to 1.5, in steps of 0.1). It moves every agent's TP1 and the reward check in every mode at once. Omega's 1m re-entry keeps its own 1R.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "0.8",
+        "0.9",
+        "1",
+        "1.1",
+        "1.2",
+        "1.3",
+        "1.4",
+        "1.5"
+      ],
+      "value": "1",
+      "source": "default",
+      "config_value": null,
+      "default_value": "1",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": true,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch",
+      "number": {
+        "min": 0.8,
+        "max": 1.5,
+        "step": 0.1,
+        "unit": "R"
+      }
+    },
+    {
+      "key": "CELL_GATE_MIN_SETUPS",
+      "label": "Range cell bar: setups",
+      "description": "Range mode: a range strategy's cell (agent, side, H4/D1 context) trades once its replayed record has at least this many resolved setups (20 to 60, in steps of 5); fewer setups keep collecting. The plan learner's cells are unchanged.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "20",
+        "25",
+        "30",
+        "35",
+        "40",
+        "45",
+        "50",
+        "55",
+        "60"
+      ],
+      "value": "30",
+      "source": "default",
+      "config_value": null,
+      "default_value": "30",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch",
+      "number": {
+        "min": 20,
+        "max": 60,
+        "step": 5,
+        "unit": "setups"
+      }
+    },
+    {
+      "key": "CELL_GATE_MIN_MEAN_R",
+      "label": "Range cell bar: mean R",
+      "description": "Range mode: a range cell with enough setups trades only when their mean is at least this many R per setup (+0.00 to +0.30, in steps of 0.05); below it the cell is held.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "0",
+        "0.05",
+        "0.1",
+        "0.15",
+        "0.2",
+        "0.25",
+        "0.3"
+      ],
+      "value": "0.1",
+      "source": "default",
+      "config_value": null,
+      "default_value": "0.1",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch",
+      "number": {
+        "min": 0,
+        "max": 0.3,
+        "step": 0.05,
+        "unit": "R"
+      }
+    },
+    {
       "key": "AGENT_VETO_RULE",
       "label": "Strategy-agent veto rule",
       "description": "SV1b: two_sided lets an agent that speaks on both sides no longer count against the side it also speaks for (A6, A7); it goes back to classic by itself for 7 days when its softened trades lose. The owner's choice here wins over that revert; reset hands it back to the revert and the config.",
@@ -837,7 +1114,8 @@
           "pattern_inside",
           "orb_breakout",
           "amd_distribution",
-          "amd_distribution_15r"
+          "amd_distribution_15r",
+          "ict_sweep_mss"
         ],
         "on": []
       },
@@ -845,6 +1123,28 @@
       "source": "default",
       "config_value": null,
       "default_value": [],
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
+      "key": "COUNCIL_SKIP_BLOCKED",
+      "label": "Skip the council when both sides are blocked",
+      "description": "On: a bar whose long and short sides both fail their guardrails is a WAIT without a council call (skipped_both_sides_blocked), saving a model call. Off: the council is asked on every bar, blocked or not; it still cannot trade a blocked side.",
+      "group": "agents",
+      "worker": "ai",
+      "values": [
+        "on",
+        "off"
+      ],
+      "value": "off",
+      "source": "default",
+      "config_value": null,
+      "default_value": "off",
       "set_by": null,
       "set_at": null,
       "era_switch": false,
@@ -984,6 +1284,80 @@
       "emergency_stop": false,
       "read_only": false,
       "write": "feature-switch"
+    },
+    {
+      "key": "BLACKOUT_BEFORE_MINUTES",
+      "label": "Event blackout: minutes before",
+      "description": "The EA opens no new trade this many minutes before a high-impact calendar event (30 to 240, in steps of 15). BLACKOUT_MINUTES, when set in the config, still sets both sides and wins.",
+      "group": "lens",
+      "worker": "ai",
+      "values": [
+        "30",
+        "45",
+        "60",
+        "75",
+        "90",
+        "105",
+        "120",
+        "135",
+        "150",
+        "165",
+        "180",
+        "195",
+        "210",
+        "225",
+        "240"
+      ],
+      "value": "120",
+      "source": "default",
+      "config_value": null,
+      "default_value": "120",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch",
+      "number": {
+        "min": 30,
+        "max": 240,
+        "step": 15,
+        "unit": "minutes"
+      }
+    },
+    {
+      "key": "BLACKOUT_AFTER_MINUTES",
+      "label": "Event blackout: minutes after",
+      "description": "The EA opens no new trade this many minutes after a high-impact calendar event (0 to 90, in steps of 15; 0 is none). BLACKOUT_MINUTES, when set in the config, still sets both sides and wins.",
+      "group": "lens",
+      "worker": "ai",
+      "values": [
+        "0",
+        "15",
+        "30",
+        "45",
+        "60",
+        "75",
+        "90"
+      ],
+      "value": "30",
+      "source": "default",
+      "config_value": null,
+      "default_value": "30",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch",
+      "number": {
+        "min": 0,
+        "max": 90,
+        "step": 15,
+        "unit": "minutes"
+      }
     },
     {
       "key": "SHADOW_KNOWLEDGE_ENABLED",

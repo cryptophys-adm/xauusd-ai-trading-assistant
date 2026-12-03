@@ -98,6 +98,9 @@ export function slimInputs(inputs) {
     // CHART_PATTERNS_MODE, TP1_KEY_ZONE_MODE, ENTRY_ZONE_MODE and KEY_LEVEL_ZONE_TYPES (Z0) at capture time, so the replay builds what the live
     // strategy built; each kept only when off (stored inputs are unchanged while all are on).
     ...(offModes(inputs?.modes) ? { modes: offModes(inputs.modes) } : {}),
+    // PR-RFC2b: the harmonic PRZ scan and microstructure (HARMONIC_PRZ_LEVEL_MODE record or on), so a replay builds the
+    // key levels and the telemetry the live strategy built; kept only when present (stored inputs unchanged while off).
+    ...(inputs?.harmonicPrz && typeof inputs.harmonicPrz === "object" ? { harmonicPrz: { mode: inputs.harmonicPrz.mode ?? null, at: inputs.harmonicPrz.at ?? null, charts: inputs.harmonicPrz.charts ?? null, micro: inputs.harmonicPrz.micro ?? null } } : {}),
     now: inputs?.now ?? null
   };
 }

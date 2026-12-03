@@ -85,6 +85,12 @@
     // change). Only the owner moves either to "on" (Nexus Feature switches).
     "AMD_MANIPULATION_GUARD_MODE": "record",
     "AMD_CORROBORATION_MODE": "record",
+    // ICT setup layer (src/ict-setup.mjs): record stores decision.ict_setup and the shadow agent ict_sweep_mss's plans; on
+    // adds a caution / confluence note for the council (never a block). The owner flips it on Feature switches.
+    "ICT_SETUP_MODE": "record",
+    // MSS witness (src/mss-witness.mjs): record stores decision.mss_witness (per-timeframe MSS, lean, counterfactual);
+    // on (the owner's flip, after the record counterfactual is reported) adds the witness to the quorum at 0.25.
+    "MSS_WITNESS_MODE": "record",
     "COUNCIL_CONF_RETRY": "on",
     // AU1 (d) council skip (src/decision-engine.mjs): skip decision_council when both long and short fail guardrails
     // (100% deterministic WAIT on 427/952 D1 bars, saving ~44.9% of council calls); "off" restores calling every bar.
@@ -188,6 +194,11 @@
     // the harmonic_patterns section of GET /api/chart-patterns; never the Decision Engine or Omega): "on" | "record" |
     // "off" (the code default, computes nothing). Owner 2026-12-02: "nyalakan harmonic pattern mode". An FS1 switch.
     "HARMONIC_PATTERNS_MODE": "on",
+    // PR-RFC2b (xauusd#798 Addendum, owner-ratified; src/harmonic-prz-levels.mjs): the 1H, 4H and daily harmonic PRZ as Key
+    // Level Agent levels. "record" (deployed) writes decision.harmonic_prz, what the PRZ levels, waypoints and Cautions would
+    // change, with the key levels, stance, trade, EA signal and Omega as "off" gives them; "on" applies them; "off" (the
+    // code default) computes nothing. An FS1 switch.
+    "HARMONIC_PRZ_LEVEL_MODE": "record",
     // TP1 at the nearest key zone, at least 1R (TP1-KZ, owner 2026-11-23; src/strategy-engine.mjs TP1_MIN_R): "on" | "off".
     "TP1_KEY_ZONE_MODE": "on",
     // The entry zone beside the plan's entry (EZ1, owner 2026-11-23; src/strategy-engine.mjs ENTRY_ZONE): "edge" |

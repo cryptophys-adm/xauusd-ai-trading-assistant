@@ -53,7 +53,35 @@
     "cautions": [],
     "amd_guard": null,
     "amd_corroboration": null,
-    "amd_outcome": null
+    "amd_outcome": null,
+    "ict_setup": {
+      "mode": "record",
+      "state": "none",
+      "reason": "insufficient_bars",
+      "side": null,
+      "with_trend": null,
+      "htf_bias": null,
+      "kill_zone": {
+        "now": null,
+        "at_sweep": null
+      },
+      "sweep": null,
+      "displacement": null,
+      "mss": null,
+      "zone": {
+        "fvg": false,
+        "ote": false,
+        "entered": null
+      },
+      "atr_from_close": null,
+      "target_kind": null,
+      "ped": null,
+      "amd_phase": null,
+      "trigger": null,
+      "stance": "BUY",
+      "agreement": "none",
+      "management": null
+    }
   },
   "witnesses": {
     "cards": [
@@ -462,6 +490,7 @@
     },
     "quorum_lean_band": 0.15,
     "tp1_min_r": 1,
+    "tp1_min_r_code": 1,
     "zone_ahead_need": {
       "r": 1,
       "atr": 0.75
@@ -470,9 +499,43 @@
       0.5,
       1.5
     ],
+    "room_atr_modes": {
+      "scalp": {
+        "value": 1,
+        "source": "default",
+        "learner": 1,
+        "since": null
+      },
+      "intraday": {
+        "value": 1,
+        "source": "default",
+        "learner": 1,
+        "since": null
+      },
+      "swing": {
+        "value": 1,
+        "source": "default",
+        "learner": 1,
+        "since": null
+      },
+      "range": {
+        "value": 1,
+        "source": "default",
+        "learner": 1,
+        "since": null
+      }
+    },
+    "room_pin": {
+      "step": 0.05,
+      "owner_write": true
+    },
     "cell_gate": {
       "min_setups": 30,
       "min_mean_r": 0.1,
+      "code": {
+        "min_setups": 30,
+        "min_mean_r": 0.1
+      },
       "agents": [
         "range_fade",
         "sweep_reversal"
@@ -488,7 +551,12 @@
         "max": 0.6,
         "step": 0.05,
         "unit": "share",
-        "write": "council-proposal"
+        "write": "council-proposal",
+        "owner_write": true,
+        "owner_min": 0.4,
+        "set_by": null,
+        "since": null,
+        "owner": null
       },
       {
         "id": "decision.min_rrr.intraday",
@@ -499,7 +567,12 @@
         "max": 2.5,
         "step": 0.1,
         "unit": "R",
-        "write": "council-proposal"
+        "write": "council-proposal",
+        "owner_write": true,
+        "owner_min": 1,
+        "set_by": null,
+        "since": null,
+        "owner": null
       },
       {
         "id": "decision.min_rrr.swing",
@@ -510,7 +583,12 @@
         "max": 3,
         "step": 0.1,
         "unit": "R",
-        "write": "council-proposal"
+        "write": "council-proposal",
+        "owner_write": true,
+        "owner_min": 1.5,
+        "set_by": null,
+        "since": null,
+        "owner": null
       },
       {
         "id": "decision.quorum_min.scalp",
@@ -521,7 +599,12 @@
         "max": 0.65,
         "step": 0.05,
         "unit": "share",
-        "write": "council-proposal"
+        "write": "council-proposal",
+        "owner_write": true,
+        "owner_min": 0.45,
+        "set_by": null,
+        "since": null,
+        "owner": null
       },
       {
         "id": "decision.quorum_min.intraday",
@@ -532,7 +615,12 @@
         "max": 0.7,
         "step": 0.05,
         "unit": "share",
-        "write": "council-proposal"
+        "write": "council-proposal",
+        "owner_write": true,
+        "owner_min": 0.45,
+        "set_by": null,
+        "since": null,
+        "owner": null
       },
       {
         "id": "decision.quorum_min.swing",
@@ -543,7 +631,12 @@
         "max": 0.7,
         "step": 0.05,
         "unit": "share",
-        "write": "council-proposal"
+        "write": "council-proposal",
+        "owner_write": true,
+        "owner_min": 0.45,
+        "set_by": null,
+        "since": null,
+        "owner": null
       }
     ]
   },
@@ -812,6 +905,287 @@
       }
     },
     {
+      "key": "SQUEEZE_GUARD",
+      "label": "Squeeze guardrail",
+      "description": "The no-trade guardrail when price is squeezed between key zones (the corridor under 1 x 1H ATR of room): on blocks a side whose plan has no room to its target. Off removes the check from every decision and restarts the mode evidence. Emergency stop: type the key to change it.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "off"
+      ],
+      "value": "on",
+      "source": "default",
+      "config_value": null,
+      "default_value": "on",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": true,
+      "emergency_stop": true,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
+      "key": "COUNCIL_SKIP_BLOCKED",
+      "label": "Skip the council when both sides are blocked",
+      "description": "On: a bar whose long and short sides both fail their guardrails is a WAIT without a council call (skipped_both_sides_blocked), saving a model call. Off: the council is asked on every bar, blocked or not; it still cannot trade a blocked side.",
+      "group": "agents",
+      "worker": "ai",
+      "values": [
+        "on",
+        "off"
+      ],
+      "value": "on",
+      "source": "config",
+      "config_value": "on",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
+      "key": "RANGE_CELL_GATE",
+      "label": "Range cell gate",
+      "description": "Range mode: a range strategy trades only with the H4/D1 trend and only in a cell whose evidence passes (its bar of setups and mean R). Off lets the signal trade every range cell, proven or not. Emergency stop: type the key to change it.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "off"
+      ],
+      "value": "on",
+      "source": "default",
+      "config_value": null,
+      "default_value": "on",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": true,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
+      "key": "BLACKOUT_BEFORE_MINUTES",
+      "label": "Event blackout: minutes before",
+      "description": "The EA opens no new trade this many minutes before a high-impact calendar event (30 to 240, in steps of 15). BLACKOUT_MINUTES, when set in the config, still sets both sides and wins.",
+      "group": "lens",
+      "worker": "ai",
+      "values": [
+        "30",
+        "45",
+        "60",
+        "75",
+        "90",
+        "105",
+        "120",
+        "135",
+        "150",
+        "165",
+        "180",
+        "195",
+        "210",
+        "225",
+        "240"
+      ],
+      "value": "120",
+      "source": "default",
+      "config_value": null,
+      "default_value": "120",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch",
+      "number": {
+        "min": 30,
+        "max": 240,
+        "step": 15,
+        "unit": "minutes"
+      }
+    },
+    {
+      "key": "BLACKOUT_AFTER_MINUTES",
+      "label": "Event blackout: minutes after",
+      "description": "The EA opens no new trade this many minutes after a high-impact calendar event (0 to 90, in steps of 15; 0 is none). BLACKOUT_MINUTES, when set in the config, still sets both sides and wins.",
+      "group": "lens",
+      "worker": "ai",
+      "values": [
+        "0",
+        "15",
+        "30",
+        "45",
+        "60",
+        "75",
+        "90"
+      ],
+      "value": "30",
+      "source": "default",
+      "config_value": null,
+      "default_value": "30",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch",
+      "number": {
+        "min": 0,
+        "max": 90,
+        "step": 15,
+        "unit": "minutes"
+      }
+    },
+    {
+      "key": "CELL_GATE_MIN_SETUPS",
+      "label": "Range cell bar: setups",
+      "description": "Range mode: a range strategy's cell (agent, side, H4/D1 context) trades once its replayed record has at least this many resolved setups (20 to 60, in steps of 5); fewer setups keep collecting. The plan learner's cells are unchanged.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "20",
+        "25",
+        "30",
+        "35",
+        "40",
+        "45",
+        "50",
+        "55",
+        "60"
+      ],
+      "value": "30",
+      "source": "default",
+      "config_value": null,
+      "default_value": "30",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch",
+      "number": {
+        "min": 20,
+        "max": 60,
+        "step": 5,
+        "unit": "setups"
+      }
+    },
+    {
+      "key": "CELL_GATE_MIN_MEAN_R",
+      "label": "Range cell bar: mean R",
+      "description": "Range mode: a range cell with enough setups trades only when their mean is at least this many R per setup (+0.00 to +0.30, in steps of 0.05); below it the cell is held.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "0",
+        "0.05",
+        "0.1",
+        "0.15",
+        "0.2",
+        "0.25",
+        "0.3"
+      ],
+      "value": "0.1",
+      "source": "default",
+      "config_value": null,
+      "default_value": "0.1",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch",
+      "number": {
+        "min": 0,
+        "max": 0.3,
+        "step": 0.05,
+        "unit": "R"
+      }
+    },
+    {
+      "key": "TP1_MIN_R",
+      "label": "TP1 floor (R)",
+      "description": "TP1-KZ: the first target (the nearest key zone ahead) must pay at least this many R, else the agent has no plan and the side waits (0.8 to 1.5, in steps of 0.1). It moves every agent's TP1 and the reward check in every mode at once. Omega's 1m re-entry keeps its own 1R.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "0.8",
+        "0.9",
+        "1",
+        "1.1",
+        "1.2",
+        "1.3",
+        "1.4",
+        "1.5"
+      ],
+      "value": "1",
+      "source": "default",
+      "config_value": null,
+      "default_value": "1",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": true,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch",
+      "number": {
+        "min": 0.8,
+        "max": 1.5,
+        "step": 0.1,
+        "unit": "R"
+      }
+    },
+    {
+      "key": "STRATEGY_VETOES_OFF",
+      "label": "Strategy vetoes",
+      "description": "The strategy engine's vetoes; the tokens listed are the vetoes ON (prophet: Prophet's ruthless cut loss on the 1-hour chart blocks a long; gmi: the GMI verdict of a strong sell or buy on the 1-hour chart blocks the other side; swing_sentiment: in swing mode, composite sentiment at -0.6 or worse against the trade blocks it). A veto taken off no longer blocks and adds no caution; the decision names it in waived_vetoes. Emergency stop: type the key to change it. Restarts the mode evidence.",
+      "group": "plans",
+      "worker": "ai",
+      "values": {
+        "type": "tokens",
+        "tokens": [
+          "prophet",
+          "gmi",
+          "swing_sentiment"
+        ],
+        "on": [
+          "prophet",
+          "gmi",
+          "swing_sentiment"
+        ]
+      },
+      "value": [
+        "prophet",
+        "gmi",
+        "swing_sentiment"
+      ],
+      "source": "default",
+      "config_value": null,
+      "default_value": [
+        "prophet",
+        "gmi",
+        "swing_sentiment"
+      ],
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": true,
+      "emergency_stop": true,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
       "key": "GRID_ADAPT_MODE",
       "label": "Grid adaptation",
       "description": "The grid's automatic entry and stop per strategy and regime, chosen once a UTC day; off keeps every plan's own entry and stop.",
@@ -824,6 +1198,29 @@
       "value": "live",
       "source": "config",
       "config_value": "live",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
+      "key": "HARMONIC_PRZ_LEVEL_MODE",
+      "label": "Harmonic PRZ as key levels",
+      "description": "xauusd#798 PR-RFC2b: the 1H, 4H and daily harmonic PRZ (geometry >= 0.70, no disjoint projections, width <= 1.2 ATR) in the Key Level Agent at weight 0.6 (projection family): PRZ_PROJECTED a target waypoint and a Caution against the side trading into it within 0.75 ATR; D_IN_PRZ and REVERSAL_CONFIRMED a key level only with GMI absorption, a lens B sweep or a 15m CHoCH+ on its side; INVALIDATED and EXPIRED never. record writes what would change on each decision (decision.harmonic_prz) with the key levels, stance, trade, EA signal and Omega as off; on applies it; off computes nothing.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "config",
+      "config_value": "record",
       "default_value": "off",
       "set_by": null,
       "set_at": null,
@@ -942,6 +1339,75 @@
       "set_at": null,
       "era_switch": false,
       "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
+      "key": "ICT_SETUP_MODE",
+      "label": "ICT setup (confirmation and context)",
+      "description": "The 15m ICT setup (liquidity sweep, displacement, market structure shift, the retrace into the leg's FVG or OTE; 5m trigger; kill zones; H1/H4 bias). record stores decision.ict_setup (state, side, with or counter trend, kill zone, invalidation, next-liquidity target) and the plan's agreement or conflict with it, and lets the shadow agent ict_sweep_mss record its plans; on also gives the council an explicit caution when the plan conflicts with a live setup and a confluence note when they agree, never a block; off computes nothing.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "config",
+      "config_value": "record",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
+      "key": "ORB_REGIME_ROUTER_MODE",
+      "label": "ORB regime router (RFC2c)",
+      "description": "The session's regime from the opening range's width in ATR(1H) and the 1H regime: compression_trend (narrower than 1.2 ATR and trending), rotation (wider than 2.0 ATR, or a ranging 1H), defensive (the 1H and 15m both chaotic), else neutral. on turns a market entry into a limit at the same prices in rotation and defensive sessions (Omega rests it at the zone's edge); the 0.5x defensive risk is recorded only. record stores the regime and what on would do; off computes nothing.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "default",
+      "config_value": null,
+      "default_value": "record",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
+      "key": "MSS_WITNESS_MODE",
+      "label": "MSS witness (market structure)",
+      "description": "The newest market structure shift (an internal or swing BOS, CHoCH or CHoCH+, SMC_V1) on 5m, 15m, 1H, 4H and 1D, combined into one lean by horizon weights fitted from data (scripts/studies/mss-witness: 1H 0.3, 1D 0.7; 5m, 15m and 4H 0). record stores decision.mss_witness (each timeframe's MSS, side, age, freshness and trend alignment, the lean, and the counterfactual quorum and stance with the witness, would_change) with no behaviour change; on adds the witness to the quorum at the fitted weight, outside the witness tuner (the study found no significant value, so the fitted weight is 0 and on moves no decision); a stale or missing reading drops out; off reads nothing.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "config",
+      "config_value": "record",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": true,
       "emergency_stop": false,
       "read_only": false,
       "write": "feature-switch"
@@ -1098,9 +1564,20 @@
         "would": null,
         "reason": "price is at the edge zone"
       },
-      "scalp_weights": null
+      "scalp_weights": null,
+      "orb_regime": {
+        "mode": "record",
+        "regime": "neutral",
+        "width_atr": null,
+        "session": null,
+        "h1_regime": "normal-trending",
+        "would": null,
+        "risk_scale_would": 1,
+        "why": "no formed opening range in an open session window"
+      }
     }
   ],
+  "harmonic_prz": null,
   "smc_zone_ahead": {
     "latest": {
       "mode": "record",
@@ -1261,6 +1738,97 @@
       "variants": {
         "exempt_all": 0,
         "exempt_none": 1
+      }
+    }
+  },
+  "mss_witness": {
+    "latest": {
+      "mode": "record",
+      "weight": 0,
+      "available": false,
+      "counted": false,
+      "applied": false,
+      "lean": null,
+      "fresh": 0,
+      "htf": null,
+      "trigger_5m": null,
+      "charts": [
+        {
+          "tf": "5m",
+          "side": null,
+          "kind": null,
+          "tier": null,
+          "bars_ago": null,
+          "fresh": false,
+          "with_trend": null,
+          "weight": 0
+        },
+        {
+          "tf": "15m",
+          "side": null,
+          "kind": null,
+          "tier": null,
+          "bars_ago": null,
+          "fresh": false,
+          "with_trend": null,
+          "weight": 0
+        },
+        {
+          "tf": "1H",
+          "side": null,
+          "kind": null,
+          "tier": null,
+          "bars_ago": null,
+          "fresh": false,
+          "with_trend": null,
+          "weight": 0.3
+        },
+        {
+          "tf": "4H",
+          "side": null,
+          "kind": null,
+          "tier": null,
+          "bars_ago": null,
+          "fresh": false,
+          "with_trend": null,
+          "weight": 0
+        },
+        {
+          "tf": "1D",
+          "side": null,
+          "kind": null,
+          "tier": null,
+          "bars_ago": null,
+          "fresh": false,
+          "with_trend": null,
+          "weight": 0.7
+        }
+      ],
+      "stance": "BUY",
+      "replay_without": "BUY",
+      "replay_with": "BUY",
+      "would_change": false,
+      "to": null,
+      "quorum_without": {
+        "score": 0.37,
+        "long_share": 0.91,
+        "short_share": 0.09
+      },
+      "quorum_with": {
+        "score": 0.37,
+        "long_share": 0.91,
+        "short_share": 0.09
+      }
+    },
+    "recent": {
+      "days": 7,
+      "decisions": 1,
+      "counted": 0,
+      "would_change": 0,
+      "to": {
+        "BUY": 0,
+        "SELL": 0,
+        "WAIT": 0
       }
     }
   }

@@ -30,6 +30,9 @@ These rules bind every agent on every machine: a cloud session, a local checkout
    Kernel reports and decision cards still never carry a price.
 9. **Everything built or emitted is English (owner 2026-11-17: "all in english, hanya percakapan owner dengan sesi claude yang bahasa indonesia").** The Nexus and Omega UI, Telegram texts (Nexus and the relays to Cerebrum), agent, room and council outputs (Call for Councils cards, the moderator, verdicts), reports and docs. Only the owner's chats with Claude sessions are Indonesian. Text the owner types (a free council topic such as "Evaluasi Strategy") may be any language; the agents answer in English. Comments may quote the owner's own words as provenance; detection rules may match both languages because they read text and never show it.
 
+## Record-only stores
+- A table written "record only" is read by no decision, guardrail, council, Omega, EA or mode-selector path until a later PR, with the owner's OK, says otherwise. Today: `mode_shadow_record` (MS3, `src/mode-shadow-record.mjs`; the mode selector and the plan learner do not read it, test/mode-shadow-record.test.mjs MSR-9). Such a table keeps a retention rule in the cron's retention line and no price.
+
 ## Before opening a PR
 - `npm test` (it includes `test/ssot-topology.test.mjs`) and `npx tsc --noEmit -p .`.
 - A dry-run of the affected Worker: `npx wrangler@4.45.0 deploy --dry-run --config <wrangler.jsonc>`.

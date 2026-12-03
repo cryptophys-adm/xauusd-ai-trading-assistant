@@ -15,9 +15,12 @@
 //                planner record (D1 omega_events, action "plan": the signal's decision key, awaiting_reason and
 //                awaiting_side and the planner's note codes, written by the bridge sync in src/omega-broker.mjs), read
 //                against the latest decision into the execution gates in the order eaSignal applies them; "unread"
-//                with the reason when nothing is stored for this decision.
+//                with the reason when nothing is stored for this decision;
 //   smc_zone_ahead  (PR-RFC2b-SMC) the latest decision's decision.smc_zone_ahead (block or pass per side's plan and for
-//                the trade, which OB in words, the room in ATR and R) and a 7-day tally of its outcomes (one SELECT).
+//                the trade, which OB in words, the room in ATR and R) and a 7-day tally of its outcomes (one SELECT);
+//   harmonic_prz the latest decision's harmonic PRZ record (PR-RFC2b, xauusd#798; HARMONIC_PRZ_LEVEL_MODE, shown read only
+//                with the FS1 rows): its mode, whether it is applied, the counts by role, the micro readings, the Cautions
+//                by side and the zones' effect, price-free (harmonicPrzPart); null while the decision carries none.
 // Strictly read only (PR 807 ruling): every read goes through readOnlyEnv, so no statement but a SELECT reaches D1 and no
 // KV put or delete happens (no schema check, no cache refresh): a read that would write fails and its part is null.
 // Price-free and secret-free: no entry, stop, target, key level, squeeze corridor, market price or identity is copied,
@@ -29,15 +32,17 @@ import {
   squeezeGuardEnabled, councilSkipBlockedEnabled, decisionWeightedEnabled, decisionEngineEnabled, liquidityWitnessEnabled
 } from "./decision-engine.mjs";
 import { KNOB_REGISTRY, readKnobOverrides } from "./council-knobs.mjs";
+import { OWNER_KNOB_IDS, ownerKnobMin, readOwnerKnobs, readKnobSince } from "./council-knob-owner.mjs";
+import { ROOM_PIN_STEP, readRoomPins } from "./room-pin.mjs";
 import { featureSwitchesPayload } from "./feature-switch-store.mjs";
 import { OMEGA_DEFAULTS } from "./omega-engine.mjs";
 import { ERA_SWITCHES } from "./ledger-omega4.mjs";
-import { blackoutWindow, readControl } from "./ea-signal.mjs";
+import { blackoutWindow, readControl, rangeCellGateMode } from "./ea-signal.mjs";
 import { strategyArmMode } from "./strategy-arm.mjs";
 import { strategyExecutionEnabled } from "./strategy-agents.mjs";
 import { gridAdaptMode } from "./grid-adapt.mjs";
-import { CELL_GATE, RANGE_GATED_AGENTS } from "./htf-cells.mjs";
-import { TP1_MIN_R, SQUEEZE_RULE } from "./strategy-engine.mjs";
+import { CELL_GATE, RANGE_GATED_AGENTS, cellGateOf } from "./htf-cells.mjs";
+import { TP1_MIN_R, tp1MinROf, SQUEEZE_RULE } from "./strategy-engine.mjs";
 import { ZONE_NEED } from "./zone-types.mjs";
 
 export const GATING_VIEW_SCHEMA = "cryptophys.gating-view.v1";
@@ -45,11 +50,22 @@ export const GATING_VIEW_SCHEMA = "cryptophys.gating-view.v1";
 /**
  * The FS1 rows the page shows: the nine the owner changes here (CONTROLS, through FS1's own POST; PR-RFC2a's two AMD
  * switches the eighth and ninth, their rows carrying the live record `amd_metrics`), then the rows it shows read only
- * (GRID_ADAPT_MODE is changed on the Feature switches page; profit_lock_gate and limit_first are Omega settings rows).
+ * (GRID_ADAPT_MODE and PR-RFC2b's HARMONIC_PRZ_LEVEL_MODE are changed on the Feature switches page; profit_lock_gate and
+ * limit_first are Omega settings rows).
  */
-export const GATING_FS1_CONTROLS = Object.freeze(["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "SMC_ZONE_AHEAD_MODE", "TP1_KEY_ZONE_MODE", "ROOM_BREAKOUT_WAIVE", "AGENT_VETO_RULE", "COUNCIL_CONF_RETRY", "SMC_CONFIRM_MODE", "AMD_MANIPULATION_GUARD_MODE", "AMD_CORROBORATION_MODE"]);
-// RFC2c: its three switches are shown read only (changed on the Feature switches page).
-export const GATING_FS1_READ_ONLY = Object.freeze(["GRID_ADAPT_MODE", "profit_lock_gate", "limit_first", "SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE"]);
+export const GATING_FS1_CONTROLS = Object.freeze(["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "SMC_ZONE_AHEAD_MODE", "TP1_KEY_ZONE_MODE", "ROOM_BREAKOUT_WAIVE", "AGENT_VETO_RULE", "COUNCIL_CONF_RETRY", "SMC_CONFIRM_MODE", "AMD_MANIPULATION_GUARD_MODE", "AMD_CORROBORATION_MODE",
+  // Gating phase 2, PR-G2.1 (owner "Ok fase 2"): the five FS1 rows behind the room check, the council skip, the cell gate and
+  // the event blackout (two number rows, step 15), changed here through the same FS1 POST.
+  "SQUEEZE_GUARD", "COUNCIL_SKIP_BLOCKED", "RANGE_CELL_GATE", "BLACKOUT_BEFORE_MINUTES", "BLACKOUT_AFTER_MINUTES",
+  // PR-G2.4: the live range cell bar (two number rows), on the Cell gate node.
+  "CELL_GATE_MIN_SETUPS", "CELL_GATE_MIN_MEAN_R",
+  // PR-G2.5: TP1-KZ's floor (a number row that restarts the mode evidence), on the Plan and Reward nodes.
+  "TP1_MIN_R",
+  // PR-G2.6: the strategy vetoes (a token row and an emergency stop: the key typed), on the No veto node.
+  "STRATEGY_VETOES_OFF"]);
+// RFC2c: its three switches are shown read only (changed on the Feature switches page); so is ICT_SETUP_MODE
+// (src/ict-setup.mjs), on the ICT setup node; and RFC2c's follow-up ORB_REGIME_ROUTER_MODE.
+export const GATING_FS1_READ_ONLY = Object.freeze(["GRID_ADAPT_MODE", "HARMONIC_PRZ_LEVEL_MODE", "profit_lock_gate", "limit_first", "SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE", "ICT_SETUP_MODE", "ORB_REGIME_ROUTER_MODE", "MSS_WITNESS_MODE"]);
 export const GATING_FS1_KEYS = Object.freeze([...GATING_FS1_CONTROLS, ...GATING_FS1_READ_ONLY]);
 
 /** The Omega settings the page shows; the first two are the owner's controls here (POST /omega/api/settings). */
@@ -164,7 +180,35 @@ export function decisionPart(d, { now = Date.now() } = {}) {
     cautions: words(d.cautions).slice(0, 8),
     // PR-RFC2a (src/amd-guard.mjs, src/amd-guard-step.mjs): the decision's own AMD guard, corroboration and outcome stamps,
     // price-free (states, sides, counts and R); null when the decision has none (the switch off, or before PR-RFC2a).
-    amd_guard: amdGuardPart(d.amd_guard), amd_corroboration: amdCorroborationPart(d.amd_corroboration), amd_outcome: amdOutcomePart(d.amd_outcome)
+    amd_guard: amdGuardPart(d.amd_guard), amd_corroboration: amdCorroborationPart(d.amd_corroboration), amd_outcome: amdOutcomePart(d.amd_outcome),
+    // ICT_SETUP_MODE (src/ict-setup.mjs): the decision's ICT setup, price-masked (states, sides, bars ago, ATR distances).
+    ict_setup: ictSetupPart(d.ict_setup)
+  };
+}
+
+const ICT_STATE_WORDS = ["none", "liquidity_swept", "displacement", "mss_confirmed", "in_fvg_or_ote", "invalidated", "expired"];
+const kzWord = (v) => (v === "london" || v === "new_york" ? v : null);
+const trendWord = (v) => (v === "up" || v === "down" || v === "mixed" ? v : null);
+/**
+ * Pure: decision.ict_setup as the page shows it, price-masked: the state, side, trend alignment, kill zone, the stages'
+ * kinds and bars ago, the levels only as ATR(15m) distances from the close, the plan's agreement; or null.
+ */
+export function ictSetupPart(x) {
+  if (!x || typeof x !== "object") return null;
+  const o = (v) => (v && typeof v === "object" ? v : null);
+  const sw = o(x.sweep), dp = o(x.displacement), ms = o(x.mss), kz = o(x.kill_zone), tr = o(x.trigger), af = o(x.atr_from_close), mg = o(x.management);
+  return {
+    mode: str(x.mode, 10), state: ICT_STATE_WORDS.includes(x.state) ? x.state : null, reason: str(x.reason, 40), side: sideWord(x.side),
+    with_trend: bool(x.with_trend), htf_bias: trendWord(x.htf_bias), kill_zone: { now: kzWord(kz?.now), at_sweep: kzWord(kz?.at_sweep) },
+    sweep: sw ? { source: str(sw.source, 20), bars_ago: num(sw.bars_ago), lens_b: sw.lens_b === true } : null,
+    displacement: dp ? { kind: str(dp.kind, 10), body_atr: num(dp.body_atr), fvg: dp.fvg === true, bars_ago: num(dp.bars_ago) } : null,
+    mss: ms ? { kind: str(ms.kind, 10), tier: str(ms.tier, 10), bars_ago: num(ms.bars_ago) } : null,
+    zone: { fvg: Boolean(x.fvg), ote: Boolean(x.ote), entered: str(x.zone_entered, 10) },
+    atr_from_close: af ? { invalidation: num(af.invalidation), target: num(af.target), fvg: num(af.fvg), ote: num(af.ote) } : null,
+    target_kind: str(o(x.target)?.kind, 20), ped: str(x.ped, 20), amd_phase: str(x.amd_phase, 30),
+    trigger: tr ? { status: str(tr.status, 20), fired: tr.fired === true, kind: str(tr.kind, 10) } : null,
+    stance: sideWord(x.stance), agreement: ["agree", "conflict", "none"].includes(x.agreement) ? x.agreement : null,
+    management: mg ? { stop_beyond_invalidation_atr: num(mg.stop_beyond_invalidation_atr), target_beyond_tp1_atr: num(mg.target_beyond_tp1_atr) } : null
   };
 }
 
@@ -290,6 +334,52 @@ export function smcZoneAheadTally(rows, { days = SMC_ZA_DAYS } = {}) {
   }
   return { days, decisions, outcomes, by_side: bySide, long_plan_blocks: longBlocks, short_plan_blocks: shortBlocks, variants: { exempt_all: exemptAll, exempt_none: exemptNone } };
 }
+// ---------------------------------------------------------------- the MSS witness (src/mss-witness.mjs)
+
+const MSS_SIDES = ["buy", "sell"];
+const MSS_STANCES = ["BUY", "SELL", "WAIT"];
+const MSS_TF = ["5m", "15m", "1H", "4H", "1D"];
+/** Pure: the latest decision's mss_witness as the page shows it (price-free: sides, kinds, ages, weights), or null. */
+export function mssWitnessPart(d) {
+  const m = d?.mss_witness;
+  if (!m || typeof m !== "object") return null;
+  const q = (x) => (x && typeof x === "object" ? { score: num(x.score), long_share: num(x.long_share), short_share: num(x.short_share) } : null);
+  const st = (v) => (MSS_STANCES.includes(v) ? v : null);
+  return {
+    mode: str(m.mode, 10), weight: num(m.weight), available: m.available === true || m.counted === true, counted: m.counted === true, applied: m.applied === true, lean: num(m.lean), fresh: num(m.fresh),
+    htf: ["up", "down", "mixed"].includes(m.htf) ? m.htf : null, trigger_5m: MSS_SIDES.includes(m.trigger_5m) ? m.trigger_5m : null,
+    charts: (Array.isArray(m.charts) ? m.charts : []).filter((c) => MSS_TF.includes(c?.tf)).map((c) => ({
+      tf: c.tf, side: MSS_SIDES.includes(c.side) ? c.side : null, kind: ["BOS", "CHoCH", "CHoCH+"].includes(c.kind) ? c.kind : null,
+      tier: ["internal", "swing"].includes(c.tier) ? c.tier : null, bars_ago: num(c.bars_ago), fresh: c.fresh === true, with_trend: bool(c.with_trend), weight: num(c.weight)
+    })),
+    stance: st(m.stance), replay_without: st(m.replay_without), replay_with: st(m.replay_with), would_change: m.would_change === true, to: st(m.to),
+    quorum_without: q(m.quorum_without), quorum_with: q(m.quorum_with)
+  };
+}
+/** The days the MSS tally covers. */
+export const MSS_TALLY_DAYS = 7;
+/** The tally's one SELECT (engine_decisions, the last MSS_TALLY_DAYS days): would_change x to, and the decisions with a fresh reading (`counted`: available, or counted before the fitted weight). */
+export const MSS_TALLY_SQL = `SELECT json_extract(decision_json, '$.mss_witness.would_change') AS would_change, json_extract(decision_json, '$.mss_witness.to') AS to_stance,
+    COUNT(*) AS n, SUM(CASE WHEN json_extract(decision_json, '$.mss_witness.available') = 1 OR json_extract(decision_json, '$.mss_witness.counted') = 1 THEN 1 ELSE 0 END) AS counted
+  FROM engine_decisions WHERE bar_close >= ? AND json_extract(decision_json, '$.mss_witness') IS NOT NULL GROUP BY 1, 2`;
+/** Pure: the tally from MSS_TALLY_SQL's rows: { days, decisions, counted, would_change, to: { BUY, SELL, WAIT } }. */
+export function mssWitnessTally(rows, { days = MSS_TALLY_DAYS } = {}) {
+  const to = { BUY: 0, SELL: 0, WAIT: 0 };
+  let decisions = 0, counted = 0, change = 0;
+  for (const r of Array.isArray(rows) ? rows : []) {
+    const n = Number(r?.n) || 0;
+    decisions += n; counted += Number(r?.counted) || 0;
+    if (Number(r?.would_change) === 1 || r?.would_change === true) { change += n; if (MSS_STANCES.includes(r?.to_stance)) to[r.to_stance] += n; }
+  }
+  return { days, decisions, counted, would_change: change, to };
+}
+async function mssWitnessRecent(env, now) {
+  try {
+    const res = await env.DB.prepare(MSS_TALLY_SQL).bind(new Date(now - MSS_TALLY_DAYS * 86_400_000).toISOString()).all();
+    return mssWitnessTally(res?.results ?? []);
+  } catch { return null; }
+}
+
 /** The tally through the read-only env (SELECT only); null when it cannot be read. */
 async function smcZoneAheadRecent(env, now) {
   try {
@@ -299,7 +389,7 @@ async function smcZoneAheadRecent(env, now) {
 }
 
 /** Pure: every mode's thresholds with the live knobs (modeThresholds), the code's own, and the knob registry. */
-export function thresholdPart(env, { mode, knobs = {} } = {}) {
+export function thresholdPart(env, { mode, knobs = {}, owned = {}, rooms = null, since = {} } = {}) {
   const modes = Object.fromEntries(Object.keys(MODE_THRESHOLDS).map((m) => {
     const t = modeThresholds(m, knobs);
     return [m, { quorum_min: t.quorum_min, min_rrr: t.min_rrr, lean: t.lean, target: t.target ?? "rrr" }];
@@ -308,11 +398,13 @@ export function thresholdPart(env, { mode, knobs = {} } = {}) {
   return {
     mode_in_force: mode, modes, code,
     min_confidence: { value: minConfidenceOf({ ...env, COUNCIL_KNOBS: knobs }), code: MIN_CONFIDENCE, cap: 0.95 },
-    quorum_lean_band: LEAN, tp1_min_r: TP1_MIN_R,
+    quorum_lean_band: LEAN, tp1_min_r: tp1MinROf(env), tp1_min_r_code: TP1_MIN_R,
     zone_ahead_need: { r: ZONE_NEED.risk, atr: ZONE_NEED.atr },
     room_atr_bounds: [SQUEEZE_RULE.min_atr, SQUEEZE_RULE.max_atr],
-    cell_gate: { min_setups: CELL_GATE.min_setups, min_mean_r: CELL_GATE.min_mean_r, agents: [...RANGE_GATED_AGENTS] },
-    knobs: KNOB_REGISTRY.map((k) => ({ id: k.id, label: k.label, code: k.current, live: num(knobs?.[k.id]), min: k.min, max: k.max, step: k.step, unit: k.unit, write: "council-proposal" }))
+    // PR-G2.3: each mode's room in force, who set it (default, the learner, the owner's pin) and the learner's own value.
+    room_atr_modes: rooms, room_pin: { step: ROOM_PIN_STEP, owner_write: true },
+    cell_gate: { ...cellGateOf(env), code: { min_setups: CELL_GATE.min_setups, min_mean_r: CELL_GATE.min_mean_r }, agents: [...RANGE_GATED_AGENTS] },
+    knobs: KNOB_REGISTRY.map((k) => ({ id: k.id, label: k.label, code: k.current, live: num(knobs?.[k.id]), min: k.min, max: k.max, step: k.step, unit: k.unit, write: "council-proposal", owner_write: OWNER_KNOB_IDS.includes(k.id), owner_min: ownerKnobMin(k.id, env), set_by: owned?.[k.id] ? "owner" : num(knobs?.[k.id]) != null ? "tuner" : null, since: num(knobs?.[k.id]) != null && typeof since?.[k.id] === "string" ? since[k.id] : null, owner: owned?.[k.id] ? { since: owned[k.id].since ?? null, from: owned[k.id].from ?? null, revert: owned[k.id].revert ?? null } : null }))
   };
 }
 
@@ -329,7 +421,7 @@ export function configPart(env) {
     LIQUIDITY_WITNESS: onOff(liquidityWitnessEnabled(env)),
     EA_SIGNALS_ENABLED: String(env?.EA_SIGNALS_ENABLED ?? "true").trim().toLowerCase() === "false" ? "false" : "true",
     BLACKOUT_BEFORE_MINUTES: Math.round(beforeMs / 60_000), BLACKOUT_AFTER_MINUTES: Math.round(afterMs / 60_000),
-    RANGE_CELL_GATE: String(env?.RANGE_CELL_GATE ?? "on").trim().toLowerCase() === "off" ? "off" : "on",
+    RANGE_CELL_GATE: rangeCellGateMode(env),
     STRATEGY_ARM_MODE: strategyArmMode(env),
     GRID_ADAPT_MODE: gridAdaptMode(env)
   };
@@ -349,6 +441,7 @@ export function executionGatingRow(d) {
   const sl = e.sl_buffer && typeof e.sl_buffer === "object" ? e.sl_buffer : null;
   const lf = e.limit_first_discipline && typeof e.limit_first_discipline === "object" ? e.limit_first_discipline : null;
   const sw = e.scalp_weights && typeof e.scalp_weights === "object" ? e.scalp_weights : null;
+  const orb = e.orb_regime && typeof e.orb_regime === "object" ? e.orb_regime : null;
   const q = (x) => (x && typeof x === "object" ? { long_share: egNum(x.long_share), short_share: egNum(x.short_share), score: egNum(x.score) } : null);
   const p = (x) => (x && typeof x === "object" ? { long: egBool(x.long), short: egBool(x.short) } : null);
   return {
@@ -356,7 +449,8 @@ export function executionGatingRow(d) {
     action: str(d.trade?.action, 20), agent: str(d.trade?.agent, 60),
     sl_buffer: sl ? { mode: str(sl.mode, 10), applies: egBool(sl.applies), pools: words(sl.pools).slice(0, 6), move_atr: egNum(sl.move_atr), move_r: egNum(sl.move_r), rrr_from: egNum(sl.rrr_from), rrr_to: egNum(sl.rrr_to), min_rrr: egNum(sl.min_rrr), reward_passes_after: egBool(sl.reward_passes_after), applied: Boolean(sl.applied) } : null,
     limit_first_discipline: lf ? { mode: str(lf.mode, 10), fires: egBool(lf.fires), edge_away_atr: egNum(lf.edge_away_atr), tested: egBool(lf.tested), breakout: str(lf.breakout, 40), would: str(lf.would, 20), reason: str(lf.reason, 200) } : null,
-    scalp_weights: sw ? { mode: str(sw.mode, 10), adjusted: egBool(sw.adjusted), d1_weight_from: egNum(sw.d1_weight_from), d1_weight_to: egNum(sw.d1_weight_to), m15_weight: egNum(sw.m15_weight), quorum_from: q(sw.quorum_from), quorum_to: q(sw.quorum_to), pass_from: p(sw.pass_from), pass_to: p(sw.pass_to), changes: egBool(sw.changes) } : null
+    scalp_weights: sw ? { mode: str(sw.mode, 10), adjusted: egBool(sw.adjusted), d1_weight_from: egNum(sw.d1_weight_from), d1_weight_to: egNum(sw.d1_weight_to), m15_weight: egNum(sw.m15_weight), quorum_from: q(sw.quorum_from), quorum_to: q(sw.quorum_to), pass_from: p(sw.pass_from), pass_to: p(sw.pass_to), changes: egBool(sw.changes) } : null,
+    orb_regime: orb ? { mode: str(orb.mode, 10), regime: str(orb.regime, 30), width_atr: egNum(orb.width_atr), session: str(orb.session, 20), h1_regime: str(orb.h1_regime, 30), would: str(orb.would, 20), risk_scale_would: egNum(orb.risk_scale_would), why: str(orb.why, 200) } : null
   };
 }
 
@@ -459,6 +553,31 @@ export function executionPart({ decision = null, plan = null, control = null, co
   };
 }
 
+const PRZ_ROLES = Object.freeze(["key_level", "waypoint", "held", "capped", "removed", "rejected"]);
+/**
+ * Pure (PR-RFC2b): the latest decision's harmonic PRZ record as the page shows it, or null without one (the mode off).
+ * Price-free: the decision's harmonic_prz carries words, counts, scores and ATR multiples only (src/harmonic-prz-levels.mjs
+ * harmonicPrzTelemetry); only those fields are copied, and every Caution passes maskPrices.
+ */
+export function harmonicPrzPart(d) {
+  const t = d?.harmonic_prz;
+  if (!t || typeof t !== "object" || (t.mode !== "record" && t.mode !== "on")) return null;
+  const c = t.counts && typeof t.counts === "object" ? t.counts : {};
+  const e = t.effect && typeof t.effect === "object" ? t.effect : {};
+  const sign = (v) => (v === 1 || v === -1 ? v : 0);
+  return {
+    mode: t.mode, applied: t.applied === true && t.mode === "on",
+    counts: { scanned: num(c.scanned) ?? 0, ...Object.fromEntries(PRZ_ROLES.map((r) => [r, num(c[r]) ?? 0])) },
+    micro: { gmi_absorption: sign(t.micro?.gmi_absorption), lens_b_sweep: sign(t.micro?.lens_b_sweep), smc_choch_plus: sign(t.micro?.smc_choch_plus) },
+    cautions: (Array.isArray(t.cautions) ? t.cautions : []).slice(0, 6).map((x) => ({ side: x?.side === "long" || x?.side === "short" ? x.side : null, text: maskPrices(str(x?.text, 200) ?? "") })),
+    effect: {
+      zones_without: num(e.zones_near?.without), zones_with: num(e.zones_near?.with), zones_added: num(e.zones_added) ?? 0, zones_removed: num(e.zones_removed) ?? 0,
+      zones_with_prz: num(e.zones_with_prz) ?? 0,
+      candidates_added: Array.isArray(e.candidates_added) ? e.candidates_added.length : 0, candidates_removed: Array.isArray(e.candidates_removed) ? e.candidates_removed.length : 0
+    }
+  };
+}
+
 /** Pure: every string in a JSON value with its price-like numbers masked (the last pass over the whole body). */
 export function maskDeep(v) {
   if (typeof v === "string") return maskPrices(v);
@@ -520,8 +639,8 @@ async function lastPlan(env) {
  */
 export async function readGatingView(rawEnv, { now = Date.now() } = {}) {
   const env = readOnlyEnv(rawEnv);
-  const [decision, mode, knobs, settings, plan, egRecent, smcRecent] = await Promise.all([
-    latestDecision(env), tradingMode(env).catch(() => null), readKnobOverrides(env, { now }).catch(() => ({})), omegaSettings(env), lastPlan(env), recentExecutionGating(env), smcZoneAheadRecent(env, now)
+  const [decision, mode, knobs, settings, plan, egRecent, smcRecent, owned, rooms, since, mssRecent] = await Promise.all([
+    latestDecision(env), tradingMode(env).catch(() => null), readKnobOverrides(env, { now }).catch(() => ({})), omegaSettings(env), lastPlan(env), recentExecutionGating(env), smcZoneAheadRecent(env, now), readOwnerKnobs(env).catch(() => ({})), readRoomPins(env).catch(() => null), readKnobSince(env).catch(() => ({})), mssWitnessRecent(env, now)
   ]);
   let switches = null;
   try {
@@ -540,16 +659,20 @@ export async function readGatingView(rawEnv, { now = Date.now() } = {}) {
     witnesses: witnessPart(decision),
     quorum: quorumPart(decision),
     guardrails: guardrailPart(decision),
-    thresholds: thresholdPart(env, { mode: mode ?? decision?.trading_mode ?? "intraday", knobs }),
+    thresholds: thresholdPart(env, { mode: mode ?? decision?.trading_mode ?? "intraday", knobs, owned, rooms, since }),
     switches,
     config,
     omega,
     execution,
     // RFC2c: the record outcomes of the latest decisions (price-free), for the Decision Audit.
     execution_gating: egRecent,
+    harmonic_prz: harmonicPrzPart(decision),
     // PR-RFC2b-SMC: what the SMC order-block zone_ahead decided or would have decided (the latest decision's record, and
     // the last SMC_ZA_DAYS days' tally); null parts when the decisions carry none (SMC_ZONE_AHEAD_MODE off) or unreadable.
-    smc_zone_ahead: { latest: smcZoneAheadPart(decision), recent: smcRecent }
+    smc_zone_ahead: { latest: smcZoneAheadPart(decision), recent: smcRecent },
+    // MSS witness (src/mss-witness.mjs): the latest decision's per-timeframe MSS and counterfactual, and the last
+    // MSS_TALLY_DAYS days' would_change (to BUY, SELL, WAIT); null parts while MSS_WITNESS_MODE is off or unreadable.
+    mss_witness: { latest: mssWitnessPart(decision), recent: mssRecent }
   });
 }
 

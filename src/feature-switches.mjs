@@ -19,6 +19,7 @@
 // order owner override > auto-revert > env is decided from the resolved env alone.
 
 import { PM_LINE_IDS } from "./pm-line-breaker.mjs";
+import { STRATEGY_VETO_IDS } from "./strategy-engine.mjs";
 
 export const FEATURE_SWITCHES_VERSION = "cryptophys.feature-switches.v1";
 /** The owner's overrides: { KEY: { value, actor, at } } (actor a role word). Written only by the AI Worker's owner POST. */
@@ -62,13 +63,32 @@ const CHANGE_TOKENS = Object.freeze(["conf", "tpw", "limit", "skip", "stance"]);
 // PR-RFC3: the strategy agents the owner may set live, src/strategy-agents.mjs AGENT_IDS without the default agent
 // (zone_pullback is always live), in its order. A literal, not an import: strategy-agents.mjs imports fresh-pattern.mjs,
 // which imports this file (test/rfc3-agent-pruning.test.mjs pins the list against AGENT_IDS).
-const LIVE_AGENT_TOKENS = Object.freeze(["sweep_reversal", "breakout_retest", "range_fade", "pattern_peaks", "pattern_lines", "pattern_curve", "pattern_bars", "pattern_pole", "pattern_gaps", "pattern_legs", "pattern_event", "pattern_inside", "orb_breakout", "amd_distribution", "amd_distribution_15r"]);
+const LIVE_AGENT_TOKENS = Object.freeze(["sweep_reversal", "breakout_retest", "range_fade", "pattern_peaks", "pattern_lines", "pattern_curve", "pattern_bars", "pattern_pole", "pattern_gaps", "pattern_legs", "pattern_event", "pattern_inside", "orb_breakout", "amd_distribution", "amd_distribution_15r", "ict_sweep_mss"]);
 const tokensGiven = (raw) => new Set(String(raw ?? "").split(/[\s,]+/).map((t) => t.trim().toLowerCase()).filter(Boolean));
 
+/**
+ * PR-G2.1 (Gating phase 2): the number row. `values: { type: "number", min, max, step, unit }` becomes the list of the
+ * values the owner may set, as text ("30", "45", ... "240"), so the panel offers them like any other list, and the row
+ * keeps `number` ({ min, max, step, unit }) for a control that wants a slider. The env form is the number as text.
+ */
+const numberSteps = ({ min, max, step }) => Array.from({ length: Math.floor((max - min) / step + 1e-9) + 1 }, (_, i) => String(Math.round((min + i * step) * 1e6) / 1e6));
+/** Pure: a number from a raw value: a set, non-empty, finite number (at least 0), else `fallback` (src/ea-signal.mjs blackoutMinutesOf's rule). */
+const minutesOf = (raw, fallback) => { const t = raw == null ? "" : String(raw).trim(); const n = t === "" ? NaN : Number(t); return Number.isFinite(n) ? Math.max(0, n) : fallback; };
+
+/** Pure (PR-G2.4): a bar value inside its bounds and on its steps, as text, else `fallback` (src/htf-cells.mjs cellBarValueOf's rule). */
+const barOf = (raw, { min, max, step }, fallback) => {
+  const t = raw == null ? "" : String(raw).trim();
+  const n = t === "" ? NaN : Number(t);
+  if (!Number.isFinite(n) || n < min - 1e-9 || n > max + 1e-9) return fallback;
+  const k = (n - min) / step;
+  return Math.abs(k - Math.round(k)) < 1e-6 ? String(Math.round(n * 1e6) / 1e6) : fallback;
+};
+
 const entry = (e) => Object.freeze({
-  era_switch: false, restarts_mode_evidence: false, emergency_stop: false, read_only: false, worker: "ai", write: "feature-switch", resolve: "env", config_only: [], hold: null, hold_value: "off", zone_hold: null, amd_metrics: null,
+  era_switch: false, restarts_mode_evidence: false, emergency_stop: false, read_only: false, worker: "ai", write: "feature-switch", resolve: "env", config_only: [], hold: null, hold_value: "off", zone_hold: null, amd_metrics: null, number: null,
   ...e,
-  values: Array.isArray(e.values) ? Object.freeze([...e.values]) : Object.freeze({ type: "tokens", tokens: Object.freeze([...e.values.tokens]) })
+  ...(e.values?.type === "number" ? { number: Object.freeze({ min: e.values.min, max: e.values.max, step: e.values.step, unit: e.values.unit ?? null }) } : {}),
+  values: Array.isArray(e.values) ? Object.freeze([...e.values]) : e.values?.type === "number" ? Object.freeze(numberSteps(e.values)) : Object.freeze({ type: "tokens", tokens: Object.freeze([...e.values.tokens]) })
 });
 
 /**
@@ -161,6 +181,12 @@ export const FEATURE_SWITCHES = Object.freeze([
     values: ["on", "record", "off"], default_value: "off", config_value: "on", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
   }),
   entry({
+    // PR-RFC2b (xauusd#798 Addendum, owner-ratified; src/harmonic-prz-levels.mjs harmonicPrzLevelMode).
+    key: "HARMONIC_PRZ_LEVEL_MODE", label: "Harmonic PRZ as key levels", group: "plans",
+    description: "xauusd#798 PR-RFC2b: the 1H, 4H and daily harmonic PRZ (geometry >= 0.70, no disjoint projections, width <= 1.2 ATR) in the Key Level Agent at weight 0.6 (projection family): PRZ_PROJECTED a target waypoint and a Caution against the side trading into it within 0.75 ATR; D_IN_PRZ and REVERSAL_CONFIRMED a key level only with GMI absorption, a lens B sweep or a 15m CHoCH+ on its side; INVALIDATED and EXPIRED never. record writes what would change on each decision (decision.harmonic_prz) with the key levels, stance, trade, EA signal and Omega as off; on applies it; off computes nothing.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
+  }),
+  entry({
     key: "GRID_ADAPT_MODE", label: "Grid adaptation", group: "plans",
     description: "The grid's automatic entry and stop per strategy and regime, chosen once a UTC day; off keeps every plan's own entry and stop.",
     values: ["live", "off"], default_value: "off", config_value: "live", read: (raw) => (s(raw) === "live" ? "live" : "off")
@@ -199,6 +225,22 @@ export const FEATURE_SWITCHES = Object.freeze([
     values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return ["on", "record", "off"].includes(v) ? v : "off"; }
   }),
   entry({
+    // MSS witness (src/mss-witness.mjs): the newest market structure shift per timeframe as one witness at a dominant
+    // weight. Not an era switch (no ENGINE_CODE module reads it; v4 replays each recorded signal); "on" changes the quorum
+    // every mode's pass shares, so it restarts the mode evidence (src/mode-shadow.mjs ruleVersionOf "+mss_witness@1").
+    key: "MSS_WITNESS_MODE", label: "MSS witness (market structure)", group: "plans", restarts_mode_evidence: true,
+    description: "The newest market structure shift (an internal or swing BOS, CHoCH or CHoCH+, SMC_V1) on 5m, 15m, 1H, 4H and 1D, combined into one lean by horizon weights fitted from data (scripts/studies/mss-witness: 1H 0.3, 1D 0.7; 5m, 15m and 4H 0). record stores decision.mss_witness (each timeframe's MSS, side, age, freshness and trend alignment, the lean, and the counterfactual quorum and stance with the witness, would_change) with no behaviour change; on adds the witness to the quorum at the fitted weight, outside the witness tuner (the study found no significant value, so the fitted weight is 0 and on moves no decision); a stale or missing reading drops out; off reads nothing.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return ["on", "record", "off"].includes(v) ? v : "off"; }
+  }),
+  entry({
+    // ICT setup layer (src/ict-setup.mjs): ICT as confirmation and context. Not an era switch and no mode-evidence
+    // restart: the decision engine is outside ENGINE_CODE; record changes no stance, trade, EA signal or Omega input, and
+    // on only adds a caution and a confluence note for the council (evidence, never a block).
+    key: "ICT_SETUP_MODE", label: "ICT setup (confirmation and context)", group: "plans",
+    description: "The 15m ICT setup (liquidity sweep, displacement, market structure shift, the retrace into the leg's FVG or OTE; 5m trigger; kill zones; H1/H4 bias). record stores decision.ict_setup (state, side, with or counter trend, kill zone, invalidation, next-liquidity target) and the plan's agreement or conflict with it, and lets the shadow agent ict_sweep_mss record its plans; on also gives the council an explicit caution when the plan conflicts with a live setup and a confluence note when they agree, never a block; off computes nothing.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return ["on", "record", "off"].includes(v) ? v : "off"; }
+  }),
+  entry({
     // xauusd#780 (PR-SMC1, src/smc-structure.mjs): registered with its default before the route and page use it.
     key: "SMC_STRUCTURE_MODE", label: "SMC structure and volumetric zones", group: "plans",
     description: "xauusd#780: deterministic SMC structure (BOS, CHoCH, CHoCH+), equal highs and lows, premium/equilibrium/discount, volumetric order blocks and breakers, FVGs and wick sweeps on the feed's closed bars. record and on serve the read-only view (/api/smc-structure, later PR) and the Market structure page; off serves nothing. Never read by the Decision Engine or Omega before its held-out study passes.",
@@ -226,6 +268,12 @@ export const FEATURE_SWITCHES = Object.freeze([
     values: ["on", "record", "off"], default_value: "record", config_value: null, read: (raw) => { const v = s(isSet(raw) ? raw : "record"); return v === "on" || v === "off" ? v : "record"; }
   }),
   entry({
+    // #798 Layer 2 (src/orb-regime-router.mjs): the follow-up to RFC2c's #818, the owner's choice.
+    key: "ORB_REGIME_ROUTER_MODE", label: "ORB regime router (RFC2c)", group: "plans",
+    description: "The session's regime from the opening range's width in ATR(1H) and the 1H regime: compression_trend (narrower than 1.2 ATR and trending), rotation (wider than 2.0 ATR, or a ranging 1H), defensive (the 1H and 15m both chaotic), else neutral. on turns a market entry into a limit at the same prices in rotation and defensive sessions (Omega rests it at the zone's edge); the 0.5x defensive risk is recorded only. record stores the regime and what on would do; off computes nothing.",
+    values: ["on", "record", "off"], default_value: "record", config_value: null, read: (raw) => { const v = s(isSet(raw) ? raw : "record"); return v === "on" || v === "off" ? v : "record"; }
+  }),
+  entry({
     key: "SCALP_HORIZON_WEIGHTS_MODE", label: "Scalp horizon weights (RFC2c)", group: "agents",
     description: "In scalp mode the Daily room's witness weight never exceeds the 15m room's (the excess is dropped and the quorum renormalises). record stores the capped weights and the quorum they would give, and whether either side's quorum check would change; off computes nothing.",
     values: ["on", "record", "off"], default_value: "record", config_value: null, read: (raw) => { const v = s(isSet(raw) ? raw : "record"); return v === "on" || v === "off" ? v : "record"; }
@@ -238,6 +286,46 @@ export const FEATURE_SWITCHES = Object.freeze([
     // The env holds the lines left OFF (src/pm-line-breaker.mjs pmLinesOffEnv); the panel shows the lines ON.
     read: (raw) => { const off = tokensGiven(raw); return PM_LINE_IDS.filter((t) => !off.has(t)); },
     toEnv: (on) => PM_LINE_IDS.filter((t) => !on.includes(t)).join(",")
+  }),
+  entry({
+    // PR-G2.1 (Gating phase 2, owner "Ok fase 2"): src/strategy-engine.mjs squeezeGuardEnabled. Off changes which checks exist
+    // in every mode, so it restarts the mode evidence (src/mode-shadow.mjs ruleVersionOf adds "+squeeze_guard:off").
+    key: "SQUEEZE_GUARD", label: "Squeeze guardrail", group: "plans", emergency_stop: true, restarts_mode_evidence: true,
+    description: "The no-trade guardrail when price is squeezed between key zones (the corridor under 1 x 1H ATR of room): on blocks a side whose plan has no room to its target. Off removes the check from every decision and restarts the mode evidence. Emergency stop: type the key to change it.",
+    values: ["on", "off"], default_value: "on", config_value: null, read: onUnlessOff
+  }),
+  entry({
+    // PR-G2.1: src/ea-signal.mjs rangeCellGateMode, the signal's range-mode cell gate (src/htf-cells.mjs applyCellGate).
+    key: "RANGE_CELL_GATE", label: "Range cell gate", group: "plans", emergency_stop: true,
+    description: "Range mode: a range strategy trades only with the H4/D1 trend and only in a cell whose evidence passes (its bar of setups and mean R). Off lets the signal trade every range cell, proven or not. Emergency stop: type the key to change it.",
+    values: ["on", "off"], default_value: "on", config_value: null, read: onUnlessOff
+  }),
+  entry({
+    // PR-G2.6: src/strategy-engine.mjs vetoesOff, riskChecks' three vetoes; the env holds the vetoes left OFF.
+    key: "STRATEGY_VETOES_OFF", label: "Strategy vetoes", group: "plans", emergency_stop: true, restarts_mode_evidence: true,
+    description: "The strategy engine's vetoes; the tokens listed are the vetoes ON (prophet: Prophet's ruthless cut loss on the 1-hour chart blocks a long; gmi: the GMI verdict of a strong sell or buy on the 1-hour chart blocks the other side; swing_sentiment: in swing mode, composite sentiment at -0.6 or worse against the trade blocks it). A veto taken off no longer blocks and adds no caution; the decision names it in waived_vetoes. Emergency stop: type the key to change it. Restarts the mode evidence.",
+    values: { tokens: STRATEGY_VETO_IDS }, default_value: [...STRATEGY_VETO_IDS], config_value: null,
+    // The env holds the vetoes left OFF; the panel shows the vetoes ON.
+    read: (raw) => { const off = tokensGiven(raw); return STRATEGY_VETO_IDS.filter((t) => !off.has(t)); },
+    toEnv: (on) => STRATEGY_VETO_IDS.filter((t) => !on.includes(t)).join(",")
+  }),
+  entry({
+    // PR-G2.5: src/strategy-engine.mjs tp1MinROf, TP1-KZ's floor; any value but 1 joins the rule version (src/mode-shadow.mjs).
+    key: "TP1_MIN_R", label: "TP1 floor (R)", group: "plans", restarts_mode_evidence: true,
+    description: "TP1-KZ: the first target (the nearest key zone ahead) must pay at least this many R, else the agent has no plan and the side waits (0.8 to 1.5, in steps of 0.1). It moves every agent's TP1 and the reward check in every mode at once. Omega's 1m re-entry keeps its own 1R.",
+    values: { type: "number", min: 0.8, max: 1.5, step: 0.1, unit: "R" }, default_value: "1", config_value: null, read: (raw) => barOf(raw, { min: 0.8, max: 1.5, step: 0.1 }, "1")
+  }),
+  entry({
+    // PR-G2.4: src/htf-cells.mjs cellGateMinSetups, the setups a range cell needs before its record counts.
+    key: "CELL_GATE_MIN_SETUPS", label: "Range cell bar: setups", group: "plans",
+    description: "Range mode: a range strategy's cell (agent, side, H4/D1 context) trades once its replayed record has at least this many resolved setups (20 to 60, in steps of 5); fewer setups keep collecting. The plan learner's cells are unchanged.",
+    values: { type: "number", min: 20, max: 60, step: 5, unit: "setups" }, default_value: "30", config_value: null, read: (raw) => barOf(raw, { min: 20, max: 60, step: 5 }, "30")
+  }),
+  entry({
+    // PR-G2.4: src/htf-cells.mjs cellGateMinMeanR, the mean R per setup a range cell needs.
+    key: "CELL_GATE_MIN_MEAN_R", label: "Range cell bar: mean R", group: "plans",
+    description: "Range mode: a range cell with enough setups trades only when their mean is at least this many R per setup (+0.00 to +0.30, in steps of 0.05); below it the cell is held.",
+    values: { type: "number", min: 0, max: 0.3, step: 0.05, unit: "R" }, default_value: "0.1", config_value: null, read: (raw) => barOf(raw, { min: 0, max: 0.3, step: 0.05 }, "0.1")
   }),
   // ---- Strategy agents and councils
   entry({
@@ -273,6 +361,12 @@ export const FEATURE_SWITCHES = Object.freeze([
     read: (raw) => { const on = new Set(String(raw ?? "").split(",").map((t) => t.trim().toLowerCase())); return LIVE_AGENT_TOKENS.filter((t) => on.has(t)); },
     toEnv: (on) => LIVE_AGENT_TOKENS.filter((t) => on.includes(t)).join(",")
   }),
+  entry({
+    // PR-G2.1: src/decision-engine.mjs councilSkipBlockedEnabled.
+    key: "COUNCIL_SKIP_BLOCKED", label: "Skip the council when both sides are blocked", group: "agents",
+    description: "On: a bar whose long and short sides both fail their guardrails is a WAIT without a council call (skipped_both_sides_blocked), saving a model call. Off: the council is asked on every bar, blocked or not; it still cannot trade a blocked side.",
+    values: ["on", "off"], default_value: "off", config_value: "on", read: offUnlessOn
+  }),
   // ---- Trading-mode evidence (MS2, src/mode-shadow.mjs)
   entry({
     key: "MODE_SHADOW_EVIDENCE", label: "Shadow per-mode evidence", group: "modes",
@@ -304,6 +398,18 @@ export const FEATURE_SWITCHES = Object.freeze([
     key: "CALENDAR_CONTRARIAN", label: "Calendar contrarian drift", group: "lens",
     description: "The Calendar Agent: a release kind whose gold drifted against the consensus significantly leans the other way; off holds it at 0.",
     values: ["on", "off"], default_value: "off", config_value: "on", read: offUnlessOn
+  }),
+  entry({
+    // PR-G2.1: src/ea-signal.mjs blackoutBeforeMinutes (the window blackoutWindow puts before a high-impact event).
+    key: "BLACKOUT_BEFORE_MINUTES", label: "Event blackout: minutes before", group: "lens",
+    description: "The EA opens no new trade this many minutes before a high-impact calendar event (30 to 240, in steps of 15). BLACKOUT_MINUTES, when set in the config, still sets both sides and wins.",
+    values: { type: "number", min: 30, max: 240, step: 15, unit: "minutes" }, default_value: "120", config_value: null, read: (raw) => String(minutesOf(raw, 120))
+  }),
+  entry({
+    // PR-G2.1: src/ea-signal.mjs blackoutAfterMinutes (the window after the event; 0 is none).
+    key: "BLACKOUT_AFTER_MINUTES", label: "Event blackout: minutes after", group: "lens",
+    description: "The EA opens no new trade this many minutes after a high-impact calendar event (0 to 90, in steps of 15; 0 is none). BLACKOUT_MINUTES, when set in the config, still sets both sides and wins.",
+    values: { type: "number", min: 0, max: 90, step: 15, unit: "minutes" }, default_value: "30", config_value: null, read: (raw) => String(minutesOf(raw, 30))
   }),
   // ---- Knowledge and shadow arms
   entry({
@@ -443,6 +549,8 @@ export function normalizeValue(e, value) {
     const on = new Set(list.map((t) => t.trim().toLowerCase()));
     return { value: e.values.tokens.filter((t) => on.has(t)) };
   }
+  // A number row (PR-G2.1) takes a number or its text: one of its steps, exactly.
+  if (e.number && typeof value === "number" && Number.isFinite(value)) value = String(Math.round(value * 1e6) / 1e6);
   if (typeof value !== "string") return { error: "invalid_value" };
   const v = value.trim().toLowerCase();
   return e.values.includes(v) ? { value: v } : { error: "invalid_value" };
@@ -513,7 +621,9 @@ export function switchRow(e, { value, source, config_value = null, set_by = null
     values: valuesField(e, value), value: Array.isArray(value) ? [...value] : value, source,
     config_value: Array.isArray(config_value) ? [...config_value] : config_value, default_value: Array.isArray(e.default_value) ? [...e.default_value] : e.default_value,
     set_by: set_by == null ? null : roleWord(set_by), set_at: set_at ?? null,
-    era_switch: e.era_switch, restarts_mode_evidence: e.restarts_mode_evidence, emergency_stop: e.emergency_stop, read_only: e.read_only, write: e.write
+    era_switch: e.era_switch, restarts_mode_evidence: e.restarts_mode_evidence, emergency_stop: e.emergency_stop, read_only: e.read_only, write: e.write,
+    // PR-G2.1: a number row's bounds and step, for a slider (its `values` already list every step as text).
+    ...(e.number ? { number: { ...e.number } } : {})
   };
 }
 

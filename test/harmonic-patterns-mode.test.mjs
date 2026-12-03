@@ -2,7 +2,9 @@
 // mode"). The mode is display only: GET /api/harmonics (src/harmonics-view.mjs) and the harmonic_patterns section of
 // GET /api/chart-patterns (src/chart-patterns-view.mjs). These tests pin its one rule (harmonicPatternsMode), the FS1
 // entry's reader against it, the owner's override reaching both views through the fetch handler's resolved env, and that
-// no decision or Omega path imports the harmonic modules.
+// no decision or Omega path imports the mode or the views. PR-RFC2b (xauusd#798 Addendum): the detector itself
+// (src/harmonic-patterns.mjs) is reached from the decision path only through src/harmonic-prz-levels.mjs, behind its own
+// switch HARMONIC_PRZ_LEVEL_MODE (test/harmonic-prz-levels.test.mjs); the Omega Worker never reaches it.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
@@ -118,7 +120,9 @@ function relImports(file) {
   return out;
 }
 
-test("HPM-4 no decision or Omega path imports harmonicPatternsMode, harmonic-patterns.mjs or harmonics-view.mjs", () => {
+const PRZ_LEVELS = normalize(join(ROOT, "src/harmonic-prz-levels.mjs"));
+
+test("HPM-4 no decision or Omega path imports harmonicPatternsMode or harmonics-view.mjs; the detector only through harmonic-prz-levels.mjs (PR-RFC2b)", () => {
   const srcFiles = readdirSync(join(ROOT, "src")).filter((f) => /^(decision-engine|omega|strategy-|war-room).*\.mjs$/.test(f)).map((f) => join(ROOT, "src", f));
   const omegaWorker = walk(join(ROOT, "workers/xauusd-omega"));
   const scanned = [...srcFiles, ...omegaWorker];
@@ -130,16 +134,29 @@ test("HPM-4 no decision or Omega path imports harmonicPatternsMode, harmonic-pat
     const text = readFileSync(f, "utf8");
     assert.doesNotMatch(text, /harmonicPatternsMode|harmonic-patterns|harmonics-view|HARMONIC_PATTERNS_MODE/, relative(ROOT, f));
   }
-  // Transitive: the static and dynamic relative imports from those files never reach either module.
-  const seen = new Set(), queue = [...scanned];
-  while (queue.length) {
-    const f = queue.pop();
-    if (seen.has(f)) continue;
-    seen.add(f);
-    for (const g of relImports(f)) if (!seen.has(g)) queue.push(g);
-  }
-  for (const h of HARMONIC_FILES) assert.ok(!seen.has(h), `${relative(ROOT, h)} is not reached from a decision or Omega path`);
+  // Transitive: the static and dynamic relative imports from those files never reach either module, except the detector
+  // through harmonic-prz-levels.mjs (PR-RFC2b): with that one module cut, neither is reached.
+  const reach = (from, cut = null) => {
+    const seen = new Set(), queue = [...from];
+    while (queue.length) {
+      const f = queue.pop();
+      if (seen.has(f) || f === cut) continue;
+      seen.add(f);
+      for (const g of relImports(f)) if (!seen.has(g)) queue.push(g);
+    }
+    return seen;
+  };
+  const seen = reach(scanned, PRZ_LEVELS);
+  for (const h of HARMONIC_FILES) assert.ok(!seen.has(h), `${relative(ROOT, h)} is not reached from a decision or Omega path but through harmonic-prz-levels.mjs`);
   assert.ok(!seen.has(normalize(join(ROOT, "src/chart-patterns-view.mjs"))), "nor is the chart patterns view");
+  const all = reach(scanned);
+  assert.ok(!all.has(normalize(join(ROOT, "src/harmonics-view.mjs"))), "the view never, even through harmonic-prz-levels.mjs");
+  // The Omega Worker never reaches the detector at all.
+  assert.ok(!reach(omegaWorker).has(HARMONIC_FILES[0]), "the Omega Worker does not reach the detector");
+  // harmonic-prz-levels.mjs takes the detector, its window and the dead-state rule only: never the display mode.
+  const prz = readFileSync(PRZ_LEVELS, "utf8");
+  assert.match(prz, /import \{ detectHarmonicPatterns, HARMONIC_VIEW_BARS, isDeadHarmonicState \} from "\.\/harmonic-patterns\.mjs";/);
+  assert.doesNotMatch(prz, /harmonicPatternsMode|HARMONIC_PATTERNS_MODE|harmonics-view/);
 
   // Repository-wide: only the two views and index.ts routing import them.
   const importers = [...walk(join(ROOT, "src")), ...walk(join(ROOT, "workers"))]
@@ -147,5 +164,5 @@ test("HPM-4 no decision or Omega path imports harmonicPatternsMode, harmonic-pat
     .filter((f) => relImports(f).some((g) => HARMONIC_FILES.includes(g)))
     .map((f) => relative(ROOT, f).split("\\").join("/"))
     .sort();
-  assert.deepEqual(importers, ["src/chart-patterns-view.mjs", "src/harmonics-view.mjs", "src/index.ts"]);
+  assert.deepEqual(importers, ["src/chart-patterns-view.mjs", "src/harmonic-prz-levels.mjs", "src/harmonics-view.mjs", "src/index.ts"]);
 });

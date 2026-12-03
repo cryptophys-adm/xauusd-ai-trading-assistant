@@ -18,12 +18,13 @@ export declare function decisionPart(d: unknown, options?: { now?: number }): Re
 export declare function witnessPart(d: unknown): Record<string, unknown> | null;
 export declare function quorumPart(d: unknown): Record<string, unknown> | null;
 export declare function guardrailPart(d: unknown): Record<string, unknown> | null;
-export declare function thresholdPart(env: unknown, options?: { mode?: unknown; knobs?: Record<string, number> }): Record<string, unknown>;
+export declare function thresholdPart(env: unknown, options?: { mode?: unknown; knobs?: Record<string, number>; owned?: Record<string, Record<string, unknown>>; rooms?: Record<string, Record<string, unknown>> | null; since?: Record<string, string> }): Record<string, unknown>;
 export declare function configPart(env: unknown): Record<string, unknown>;
 export declare function omegaPart(stored: unknown): Record<string, unknown> | null;
 export declare function gatesOf(sig: unknown, options?: { stance?: unknown; config?: Record<string, unknown>; tradingMode?: unknown; stored?: boolean }): { id: string; state: string; words: string }[];
 export declare const NO_PLAN_REASON: string;
 export declare function planOf(row: unknown): { at_ms: number | null; decision_key: string | null; awaiting_reason: string | null; awaiting_side: string | null; notes: string[] } | null;
 export declare function executionPart(input?: Record<string, unknown>): Record<string, unknown>;
+export declare function harmonicPrzPart(d: unknown): Record<string, unknown> | null;
 export declare function readOnlyEnv<T>(env: T): T;
 export declare function readGatingView(env: unknown, options?: { now?: number }): Promise<Record<string, unknown>>;

@@ -18,12 +18,15 @@
 // Advisory only: no orders, no position size, no broker. The H1 chain stays one input (its
 // decision is the 1H Desk's view inside the 1H room) and is reported beside the engine's decision.
 import { slLiquidityBuffered } from "./execution-gating.mjs";
+import { ictSetupMode } from "./ict-setup.mjs";
+import { mssWitnessMode } from "./mss-witness.mjs";
 import { readTimeframeThread } from "./timeframe-threads.mjs";
 import { feedLabel } from "./feed.mjs";
 import { readWarRoom } from "./war-room.mjs";
 import { readNewsDaily } from "./news-daily.mjs";
 import { loadHudSnapshot } from "./hud-store.mjs";
-import { buildKeyLevels, keyLevelsByChart, keyLevelFamiliesModes, BROKER_LIQUIDITY_FAMILY } from "./key-level-agent.mjs";
+import { buildKeyLevels, buildKeyLevelsWithHarmonic, keyLevelsByChart, keyLevelFamiliesModes, BROKER_LIQUIDITY_FAMILY } from "./key-level-agent.mjs";
+import { harmonicPrzLevelMode, harmonicPrzScan, harmonicMicroOf, harmonicPrzCautions } from "./harmonic-prz-levels.mjs";
 import { readLiquidityState, liquidityConditionsOn } from "./liquidity-lens.mjs";
 import { readLensState, lensKnobs } from "./lens-policy.mjs";
 import { chartPatternsMode } from "./projection-agent.mjs";
@@ -114,7 +117,7 @@ function roomLayer(key, room, now) {
  * tp1, tp2 }: the words { type, strength, freshness } of the zone each came from, or null (a projection, the 1.5 ATR
  * stop, an entry at price with no key zone behind it). Its prices never change.
  */
-export function tradeLevels({ dir, price, levels, atrH1, inZone = false, zoneNote = null, nearAtr = STRATEGY_PARAMS.near_atr, targetGapAtr = 0.5, keyZone = false, entryZone = false }) {
+export function tradeLevels({ dir, price, levels, atrH1, inZone = false, zoneNote = null, nearAtr = STRATEGY_PARAMS.near_atr, targetGapAtr = 0.5, keyZone = false, entryZone = false, tp1MinR = TP1_MIN_R }) {
   if (!dir || !isNum(price) || !isNum(atrH1) || atrH1 <= 0) return null;
   const near = nearAtr * atrH1, gap = 0.5 * atrH1, pad = 0.2 * atrH1;
   // How far beyond the entry the first target must lie (0.5 ATR; scalp 0.25 ATR, owner 2026-11-12).
@@ -143,7 +146,7 @@ export function tradeLevels({ dir, price, levels, atrH1, inZone = false, zoneNot
     ? ahead.find((z) => dir * (targetEdge(z) - targetEdge(t1)) >= gap && Math.abs(targetEdge(z) - entry) / risk >= 1.5) ?? null
     : null;
   const tp1 = t1 ? targetEdge(t1) : entry + dir * 2 * risk;
-  if (keyZone && Math.abs(tp1 - entry) / risk < TP1_MIN_R) return null;
+  if (keyZone && Math.abs(tp1 - entry) / risk < tp1MinR) return null;
   const tp2 = t2 ? targetEdge(t2) : entry + dir * Math.max(3 * risk, Math.abs(tp1 - entry) + risk);
   const rr = (tp) => r2(Math.abs(tp - entry) / risk);
   // EZ1 (entryZone): the band of the key zone the entry came from (at it, or a pullback to it), clipped around the entry;
@@ -197,12 +200,35 @@ export function entryZoneOf({ dir, entry, stop, atrH1, band = null }) {
 }
 
 /**
+ * The squeeze guardrail (owner 2026-11-13): on unless SQUEEZE_GUARD is "off". The key's one reader (FS1 row, PR-G2.1:
+ * an emergency stop that restarts the mode evidence: src/mode-shadow.mjs ruleVersionOf adds SQUEEZE_OFF_RULE while off).
+ * Here, not in src/decision-engine.mjs (which re-exports it), so mode-shadow reads it without an import cycle.
+ */
+export function squeezeGuardEnabled(env) { return String(env?.SQUEEZE_GUARD ?? "on").trim().toLowerCase() !== "off"; }
+export const SQUEEZE_OFF_RULE = "squeeze_guard:off";
+/**
  * TP1 at the nearest key zone, at least 1R (owner 2026-11-23: "ok setuju, TP1 ke key zone minimal 1R, karena di
  * perjalanan position manager juga mengawal jika perlu close lebih cepat untuk mengamankan profit"; it replaces the
  * owner's 2026-11-12 scalp rule for TP1, "target di Key Level terdekat", "Tanpa batas RRR"). A key zone is a Key
  * Level Agent candidate (`key`). Switch TP1_KEY_ZONE_MODE "on" (default) | "off" (today's targets and gates).
  */
 export const TP1_MIN_R = 1;
+// Gating phase 2, PR-G2.5 (owner "Ok fase 2", relayed by the orchestrator; "Approve gating phase 2"): the owner's TP1 floor,
+// FS1 number row TP1_MIN_R, 0.8 to 1.5R in steps of 0.1. A value outside the bounds or off a step reads as the code's
+// (TP1_MIN_R, 1R). Any other value than 1 joins the rule version ("+tp1_min_r:<value>"): it moves every agent's TP1
+// and the reward check in every mode, so the mode evidence restarts. Omega's 1m re-entry keeps its own 1R (REENTRY_1M).
+export const TP1_MIN_R_BOUNDS = Object.freeze({ min: 0.8, max: 1.5, step: 0.1 });
+export function tp1MinROf(env) {
+  const raw = env?.TP1_MIN_R;
+  const t = raw == null ? "" : String(raw).trim();
+  const n = t === "" ? NaN : Number(t);
+  const b = TP1_MIN_R_BOUNDS;
+  if (!Number.isFinite(n) || n < b.min - 1e-9 || n > b.max + 1e-9) return TP1_MIN_R;
+  const k = (n - b.min) / b.step;
+  return Math.abs(k - Math.round(k)) < 1e-6 ? Math.round(n * 1e6) / 1e6 : TP1_MIN_R;
+}
+/** The rule version's token for the owner's TP1 floor: null at the code's 1R (the version as before). */
+export function tp1MinRRuleToken(env) { const v = tp1MinROf(env); return v === TP1_MIN_R ? null : `tp1_min_r:${v}`; }
 export function tp1KeyZoneMode(env) {
   return String(env?.TP1_KEY_ZONE_MODE ?? "on").trim().toLowerCase() === "off" ? "off" : "on";
 }
@@ -273,11 +299,11 @@ export const SCALP_TARGET = Object.freeze({ targetGapAtr: 0.25, qualified: true 
  * demand or supply zone) counts only when the strategy points the same way. Null without a price,
  * an ATR or a direction.
  */
-export function planForDirection(strategy, dir, { scalp = false, keyZone = false, entryZone = false, slBuffer = null } = {}) {
+export function planForDirection(strategy, dir, { scalp = false, keyZone = false, entryZone = false, slBuffer = null, tp1MinR = TP1_MIN_R } = {}) {
   if (!strategy || !(dir === 1 || dir === -1)) return null;
   const sameWay = (strategy.direction === "LONG" && dir > 0) || (strategy.direction === "SHORT" && dir < 0);
   const setupNote = sameWay && strategy.setup?.type && strategy.setup.type !== "none" ? `${strategy.setup.type === "continuation_pullback" ? "a pullback with the trend" : "a stretched sweep into liquidity"}: ${(strategy.setup.evidence || []).join(", ")}` : null;
-  const plan = tradeLevels({ dir, price: strategy.price, levels: zoneLevels(strategy.key_levels?.zones, { qualified: scalp && SCALP_TARGET.qualified }), atrH1: strategy.atr_h1, inZone: Boolean(sameWay && strategy.plan?.at_level), zoneNote: setupNote, ...(scalp ? { targetGapAtr: SCALP_TARGET.targetGapAtr } : {}), ...(keyZone ? { keyZone: true } : {}), ...(entryZone ? { entryZone: true } : {}) });
+  const plan = tradeLevels({ dir, price: strategy.price, levels: zoneLevels(strategy.key_levels?.zones, { qualified: scalp && SCALP_TARGET.qualified }), atrH1: strategy.atr_h1, inZone: Boolean(sameWay && strategy.plan?.at_level), zoneNote: setupNote, ...(scalp ? { targetGapAtr: SCALP_TARGET.targetGapAtr } : {}), ...(keyZone ? { keyZone: true, tp1MinR } : {}), ...(entryZone ? { entryZone: true } : {}) });
   // Z0 (recorded only): the nearest decisive opposing zone ahead, last, on the final entry and stop (src/zone-types.mjs).
   const out = withZoneAhead(plan, strategy, dir);
   // RFC2c (SL_LIQUIDITY_BUFFER_MODE "on" only; src/execution-gating.mjs): the stop moved beyond an open liquidity pool it
@@ -339,8 +365,25 @@ export function compositeSentimentLocal({ news = null, macro = null, newsLean = 
   const tw = parts.reduce((s, p) => s + p.w, 0);
   return Math.round((parts.reduce((s, p) => s + p.v * p.w, 0) / tw) * 100) / 100;
 }
+// Gating phase 2, PR-G2.6 (owner "Ok fase 2" and "Approve gating phase 2", relayed by the orchestrator): the owner's veto
+// list, FS1 token row STRATEGY_VETOES_OFF (an emergency stop). The env holds the vetoes left OFF; by default none is, so
+// all three stand. prophet: Prophet R38 t_enc 4 against a long; gmi: the GMI verdict ±3 against the side; swing_sentiment:
+// swing mode's composite sentiment at -0.6 or worse against the side (the threshold stays code). A veto left off is not a
+// veto and not a caution: the risk result names it in `waived` (absent when none). Any veto off joins the rule version
+// ("+vetoes_off:<tokens>"), because the shadow modes replay the vetoes, so the mode evidence restarts.
+export const STRATEGY_VETO_IDS = Object.freeze(["prophet", "gmi", "swing_sentiment"]);
+/** The vetoes the owner left off (known ids only, in STRATEGY_VETO_IDS' order). */
+export function vetoesOff(env) {
+  const given = new Set(String(env?.STRATEGY_VETOES_OFF ?? "").split(/[\s,]+/).map((t) => t.trim().toLowerCase()).filter(Boolean));
+  return STRATEGY_VETO_IDS.filter((t) => given.has(t));
+}
+/** The rule version's token for the vetoes left off: null with all three on (the version as before). */
+export function vetoesOffRuleToken(env) { const off = vetoesOff(env); return off.length ? `vetoes_off:${off.join(",")}` : null; }
 export function riskChecks(dir, { h1Snapshot, m15Snapshot, news, calendar = null, macro = null, macroScore = null, composite = null, mode = null, tradingMode = null, env = null, now = Date.now() }) {
-  const vetoes = [], cautions = [], supports = [];
+  const vetoes = [], cautions = [], supports = [], waived = [];
+  // PR-G2.6: each veto under its id; one left off by the owner is named in `waived` instead.
+  const off = new Set(vetoesOff(env));
+  const veto = (id, text) => (off.has(id) ? waived.push({ id, text }) : vetoes.push(text));
   const dm = h1Snapshot?.huds?.decision_matrix?.fields || {};
   const tm = h1Snapshot?.huds?.trade_management?.fields || {};
   const prophet = h1Snapshot?.huds?.prophet?.fields || {};
@@ -354,11 +397,11 @@ export function riskChecks(dir, { h1Snapshot, m15Snapshot, news, calendar = null
   // jadikan ini sebagai opportunity"): production 07:01-08:46 UTC held eight bearish decisions (quorum -0.65 to
   // -0.76, every other short guardrail passed) at WAIT because it vetoed both sides; for a short it is support.
   if (prophet.t_enc === 4) {
-    if (dir > 0) vetoes.push("Prophet signals a ruthless cut loss on the 1-hour chart: the structure broke down, so no long");
+    if (dir > 0) veto("prophet", "Prophet signals a ruthless cut loss on the 1-hour chart: the structure broke down, so no long");
     else if (dir < 0) supports.push("Prophet signals a ruthless cut loss for longs on the 1-hour chart: the structure broke down, which supports a short");
   }
-  if (dir > 0 && dm.verdict === -3) vetoes.push("the GMI verdict is a strong sell on the 1-hour chart");
-  if (dir < 0 && dm.verdict === 3) vetoes.push("the GMI verdict is a strong buy on the 1-hour chart");
+  if (dir > 0 && dm.verdict === -3) veto("gmi", "the GMI verdict is a strong sell on the 1-hour chart");
+  if (dir < 0 && dm.verdict === 3) veto("gmi", "the GMI verdict is a strong buy on the 1-hour chart");
   const chaos = [h1Snapshot, m15Snapshot].filter((s) => s?.huds?.kinetic_engine?.fields?.is_chaos === true).length;
   if (chaos === 2) cautions.push("both the 1-hour and the 15-minute regime read chaotic");
   if (dir && news?.tldr?.status === "ok" && dirOf(news.tldr.stance) === -dir && (news.tldr.confidence ?? 0) >= 0.6) cautions.push(`the last 24 hours of news lean ${String(news.tldr.stance).toLowerCase()}, against the trade`);
@@ -369,10 +412,10 @@ export function riskChecks(dir, { h1Snapshot, m15Snapshot, news, calendar = null
   const MODE = String(mode ?? tradingMode ?? env?.TRADING_MODE ?? "intraday").trim().toLowerCase();
   const cs = isNum(composite) ? composite : compositeSentimentLocal({ news, macro, macroScore });
   if (MODE === "swing" && isNum(cs) && dir) {
-    if (dir * cs <= -0.6) vetoes.push("swing mode: composite sentiment leans strongly against the trade");
+    if (dir * cs <= -0.6) veto("swing_sentiment", "swing mode: composite sentiment leans strongly against the trade");
     else if (dir * cs < 0) cautions.push("swing mode: composite sentiment leans against the trade");
   }
-  return { vetoes, cautions, supports };
+  return { vetoes, cautions, supports, ...(waived.length ? { waived } : {}) };
 }
 
 /** The entry trigger in a direction: a verified 5m confirmation or the 15m Prophet confirmation/setup state. */
@@ -399,7 +442,7 @@ export function strategyPrice({ m5Price = null, m15Bars = [], m15Snapshot = null
 }
 
 /** Pure: the Key Level Agent's arguments from the strategy's inputs (buildStrategy's reading and KM1's per-chart one). */
-function keyLevelArgs({ env, h1Snapshot, m15Snapshot, h4Snapshot, d1Snapshot, w1Snapshot = null, h1Bars, m15Bars, h4Bars, d1Bars, w1Bars, releases, patternCalibration, modes, price, atrH1, brokerLiquidity = null }) {
+function keyLevelArgs({ env, h1Snapshot, m15Snapshot, h4Snapshot, d1Snapshot, w1Snapshot = null, h1Bars, m15Bars, h4Bars, d1Bars, w1Bars, releases, patternCalibration, modes, price, atrH1, brokerLiquidity = null, harmonicPrz = null }) {
   return {
     // ZF2: the weekly snapshot, when there is one, types the zones only (key-level-agent.mjs levelSnapshots).
     snapshots: { "15": m15Snapshot, "60": h1Snapshot, "240": h4Snapshot, "1D": d1Snapshot, ...(w1Snapshot ? { "1W": w1Snapshot } : {}) },
@@ -420,7 +463,10 @@ function keyLevelArgs({ env, h1Snapshot, m15Snapshot, h4Snapshot, d1Snapshot, w1
     orbLevels: modes?.orbLevels === "off" ? "off" : orbLevelsMode(env),
     // B18: lens B's members (given only under rule 3's gates, loadStrategyInputs) and KEY_LEVEL_FAMILIES_OFF, from the
     // inputs only (modes.keyLevelFamiliesOff, present only when a family is off; never env, rule 5).
-    ...(brokerLiquidity ? { brokerLiquidity, familiesOff: Array.isArray(modes?.keyLevelFamiliesOff) ? modes.keyLevelFamiliesOff : [] } : {})
+    ...(brokerLiquidity ? { brokerLiquidity, familiesOff: Array.isArray(modes?.keyLevelFamiliesOff) ? modes.keyLevelFamiliesOff : [] } : {}),
+    // PR-RFC2b: the harmonic PRZ scan (loadStrategyInputs, present only while HARMONIC_PRZ_LEVEL_MODE is not "off"; its
+    // mode travels inside it, never env); without it the reading is as before.
+    ...(harmonicPrz ? { harmonicPrz } : {})
   };
 }
 
@@ -440,9 +486,9 @@ function lastClose(bars, now) {
  * buildStrategy's reading, and per chart the bar-close time of the latest closed bar of its own series (H1 the 1H
  * bars, H4 the 4H bars, D1 the daily bars). Nothing of the strategy or its key_levels changes.
  */
-export function keyLevelChartsOf({ env = null, h1Snapshot = null, m15Snapshot = null, h4Snapshot = null, d1Snapshot = null, h1Bars = [], m15Bars = [], h4Bars = [], d1Bars = [], w1Bars = [], releases = [], patternCalibration = null, modes = null, m5Price = null, now = Date.now() } = {}) {
+export function keyLevelChartsOf({ env = null, h1Snapshot = null, m15Snapshot = null, h4Snapshot = null, d1Snapshot = null, h1Bars = [], m15Bars = [], h4Bars = [], d1Bars = [], w1Bars = [], releases = [], patternCalibration = null, modes = null, m5Price = null, harmonicPrz = null, now = Date.now() } = {}) {
   const price = strategyPrice({ m5Price, m15Bars, m15Snapshot, h1Snapshot });
-  const zones = keyLevelsByChart(keyLevelArgs({ env, h1Snapshot, m15Snapshot, h4Snapshot, d1Snapshot, h1Bars, m15Bars, h4Bars, d1Bars, w1Bars, releases, patternCalibration, modes, price, atrH1: atr(h1Bars) }));
+  const zones = keyLevelsByChart(keyLevelArgs({ env, h1Snapshot, m15Snapshot, h4Snapshot, d1Snapshot, h1Bars, m15Bars, h4Bars, d1Bars, w1Bars, releases, patternCalibration, modes, price, atrH1: atr(h1Bars), harmonicPrz }));
   return { zones, closed: { H1: lastClose(h1Bars, now), H4: lastClose(h4Bars, now), D1: lastClose(d1Bars, now) } };
 }
 
@@ -450,7 +496,7 @@ export function keyLevelChartsOf({ env = null, h1Snapshot = null, m15Snapshot = 
  * Pure: the strategy from the four War Rooms (every agent's bias), News Daily, the 1H and 15m HUD
  * snapshots, the latest confirmations and the closed 1H and 15m bars.
  */
-export function buildStrategy({ rooms = {}, news = null, macro = null, macroScore = null, mode = null, tradingMode = null, env = null, h1Snapshot = null, m15Snapshot = null, h4Snapshot = null, d1Snapshot = null, w1Snapshot = null, confirmations = null, h1Bars = [], m15Bars = [], h4Bars = [], d1Bars = [], w1Bars = [], h1Chain = null, calendar = null, releases = [], m5Price = null, patternCalibration = null, modes = null, brokerLiquidity = null, smcOb = null, now = Date.now() } = {}, params = STRATEGY_PARAMS) {
+export function buildStrategy({ rooms = {}, news = null, macro = null, macroScore = null, mode = null, tradingMode = null, env = null, h1Snapshot = null, m15Snapshot = null, h4Snapshot = null, d1Snapshot = null, w1Snapshot = null, confirmations = null, h1Bars = [], m15Bars = [], h4Bars = [], d1Bars = [], w1Bars = [], h1Chain = null, calendar = null, releases = [], m5Price = null, patternCalibration = null, modes = null, brokerLiquidity = null, harmonicPrz = null, smcOb = null, now = Date.now() } = {}, params = STRATEGY_PARAMS) {
   const P = params === STRATEGY_PARAMS ? params : { ...STRATEGY_PARAMS, ...params };
   const LEAN = P.lean, MIN_RRR = P.min_rrr, MIN_CONFIDENCE = P.min_confidence;
   const layers = Object.fromEntries(["D1", "H4", "H1", "M15"].map((k) => [k, roomLayer(k, rooms[k], now)]));
@@ -477,8 +523,9 @@ export function buildStrategy({ rooms = {}, news = null, macro = null, macroScor
   const atrH1 = atr(h1Bars);
   const price = strategyPrice({ m5Price, m15Bars, m15Snapshot, h1Snapshot });
   // Key Level Agent (owner decision 2026-11-06): the zones where the key levels of every chart stack.
+  // PR-RFC2b: with the harmonic PRZ telemetry (null without harmonicPrz); "record" leaves the reading as "off" gives it.
   // PR-RFC2b-SMC: the SMC OB levels join the key levels only under SMC_ZONE_AHEAD_MODE "on" (smcOb's mode, from the inputs).
-  const keyLevelReading = buildKeyLevels({ ...keyLevelArgs({ env, h1Snapshot, m15Snapshot, h4Snapshot, d1Snapshot, w1Snapshot, h1Bars, m15Bars, h4Bars, d1Bars, w1Bars, releases, patternCalibration, modes, price, atrH1, brokerLiquidity }), ...(smcOb?.mode === "on" ? { smcOb: smcObLevels(smcOb.zones) } : {}) });
+  const { reading: keyLevelReading, harmonic: harmonicPrzReading } = buildKeyLevelsWithHarmonic({ ...keyLevelArgs({ env, h1Snapshot, m15Snapshot, h4Snapshot, d1Snapshot, w1Snapshot, h1Bars, m15Bars, h4Bars, d1Bars, w1Bars, releases, patternCalibration, modes, price, atrH1, brokerLiquidity, harmonicPrz }), ...(smcOb?.mode === "on" ? { smcOb: smcObLevels(smcOb.zones) } : {}) });
   const levels = zoneLevels(keyLevelReading.zones);
   const zones = { ...(m15Snapshot?.huds?.aegis_footprint?.fields || {}), ...(m15Snapshot?.huds?.gabfx_price_action?.fields || {}) };
   const inZone = dir > 0 ? zones.in_bull_order_block === true || zones.in_bull_mitigation === true || zones.in_qm_buy === true || zones.in_rbs === true
@@ -496,11 +543,14 @@ export function buildStrategy({ rooms = {}, news = null, macro = null, macroScor
   // the nearest key zone, at least 1R. Under 1R the plan stays today's for its location (the guardrails read its
   // at_level), and the decision waits (state LOW_REWARD): no trade comes from a first target under 1R.
   const keyZone = modes?.tp1KeyZone !== "off" && tp1KeyZoneMode(env) === "on";
-  const kz = keyZone && base ? tradeLevels({ dir, price, levels, atrH1, inZone: inZone || setup.type !== "none", zoneNote: setupNote, nearAtr: P.near_atr, keyZone: true, ...ez }) : null;
+  const kz = keyZone && base ? tradeLevels({ dir, price, levels, atrH1, inZone: inZone || setup.type !== "none", zoneNote: setupNote, nearAtr: P.near_atr, keyZone: true, tp1MinR: tp1MinROf(env), ...ez }) : null;
   // Z0 (recorded only): the plan's nearest decisive opposing zone ahead, from the recorded set, on its final entry and stop.
   const plan = withZoneAhead(keyZone && kz ? kz : base, { key_levels: keyLevelReading, price: r2(price), atr_h1: r2(atrH1), trend: r2(trend) }, dir);
   const tp1Short = keyZone && base && !kz;
-  const { vetoes, cautions, supports } = riskChecks(dir, { h1Snapshot, m15Snapshot, news, macro, macroScore, mode: mode ?? tradingMode ?? env?.TRADING_MODE, env, calendar, now });
+  const risk = riskChecks(dir, { h1Snapshot, m15Snapshot, news, macro, macroScore, mode: mode ?? tradingMode ?? env?.TRADING_MODE, env, calendar, now });
+  const { vetoes, supports } = risk;
+  // PR-RFC2b ("on" only): a projected harmonic PRZ near price against the side is a Caution (harmonicPrzCautions).
+  const cautions = [...risk.cautions, ...harmonicPrzCautions(dir, harmonicPrzReading)];
   const trigger = triggerOf(dir, { confirmations, m15Snapshot });
 
   let confidence = dir ? 0.6 * alignment + (plan?.at_level ? 0.15 : 0) + (trigger.fired ? 0.2 : 0) - 0.1 * cautions.length + 0.1 * supports.length - (Object.values(layers).some((l) => l.stale) ? 0.1 : 0) : 0;
@@ -513,7 +563,7 @@ export function buildStrategy({ rooms = {}, news = null, macro = null, macroScor
   else if (!plan) { state = "NO_LEVELS"; headline = `A ${side} bias, but the key levels or the 1-hour range are not available yet.`; }
   else if (!plan.at_level) { state = "SETUP_FORMING"; headline = `A ${side} setup is forming: wait for ${plan.entry_note} near ${fmt(plan.entry)}.`; }
   else if (!trigger.fired) { state = "SETUP_READY"; headline = `The ${side} setup is ready at ${fmt(plan.entry)} (${plan.entry_note}); ${trigger.note}.`; }
-  else if (tp1Short) { state = "LOW_REWARD"; headline = `The ${side} trigger fired, but the nearest key zone ahead pays under ${TP1_MIN_R}R to the first target.`; }
+  else if (tp1Short) { state = "LOW_REWARD"; headline = `The ${side} trigger fired, but the nearest key zone ahead pays under ${tp1MinROf(env)}R to the first target.`; }
   else if (plan.rrr.tp2 < MIN_RRR) { state = "LOW_REWARD"; headline = `The ${side} trigger fired, but the reward to the final target is only ${plan.rrr.tp2}R (at least ${MIN_RRR}R is needed).`; }
   else if (confidence < MIN_CONFIDENCE) { state = "LOW_CONFIDENCE"; headline = `The ${side} trigger fired, but the agents' alignment is too weak (confidence ${Math.round(confidence * 100)}%).`; }
   else { state = "TRIGGERED"; decision = dir > 0 ? "BUY" : "SELL"; headline = `${decision}: ${trigger.note}, with the trend and setup aligned; ${plan.rrr.tp2}R to the final target.`; }
@@ -538,7 +588,9 @@ export function buildStrategy({ rooms = {}, news = null, macro = null, macroScor
     h1_chain: h1Chain ? { decision: h1Chain.decision ?? null, confidence: h1Chain.confidence ?? null, candle_key: h1Chain.candle_key ?? null } : null,
     advisory: "Advisory only: no orders are placed and no position size is given.",
     // PR-RFC2b-SMC: the SMC OBs for the smc_zone_ahead check and record, only while SMC_ZONE_AHEAD_MODE is "record" or "on".
-    ...(smcOb ? { smc_ob: smcObReading(smcOb, { atrH1: r2(atrH1), trend: r2(trend) }) } : {})
+    ...(smcOb ? { smc_ob: smcObReading(smcOb, { atrH1: r2(atrH1), trend: r2(trend) }) } : {}),
+    // PR-RFC2b: the harmonic PRZ telemetry (price-free), only while HARMONIC_PRZ_LEVEL_MODE is "record" or "on".
+    ...(harmonicPrzReading ? { harmonic_prz: harmonicPrzReading } : {})
   };
 }
 
@@ -595,10 +647,14 @@ export async function loadStrategyInputs(env, { now = Date.now(), m5Context = nu
   // PR-RFC2b-SMC: the SMC OBs of the full feed series (before the 60-bar slices below), null while SMC_ZONE_AHEAD_MODE is off.
   const smcOb = smcObSafe(env, { "15": m15Bars, "60": h1Bars, "240": h4Bars, D: d1Bars }, now);
   const live = await safe(() => liveM5Inputs(env, { now, context: m5Context }));
+  // The 5m series, read once and only for the ICT trigger or the MSS witness (neither reads it while off).
+  const m5Bars = ictSetupMode(env) !== "off" || mssWitnessMode(env) !== "off" ? await seriesCandles(env, "5m") : [];
   const familyModes = keyLevelFamiliesModes(env);
   // B18: lens B's levels on the feed's scale, only under rule 3's gates (the lens on and above its floor for the mode in
   // force, a fresh state and a known feed basis) and with KEY_LEVEL_FAMILIES_OFF not naming the family; else absent.
   const brokerLiquidity = (familyModes.keyLevelFamiliesOff ?? []).includes(BROKER_LIQUIDITY_FAMILY) ? null : await safe(() => brokerLiquidityInputs(env, { now }));
+  // PR-RFC2b: the harmonic PRZ scan and the microstructure readings, only while HARMONIC_PRZ_LEVEL_MODE is not "off".
+  const harmonicPrz = await safe(() => harmonicPrzInputs(env, { now, h1Bars, h4Bars, d1Bars, m15Bars, m15Snapshot }));
   return {
     rooms: { D1: d1, H4: h4, H1: h1, M15: m15 }, news, h1Snapshot, m15Snapshot, h4Snapshot, d1Snapshot, ...(w1Snapshot ? { w1Snapshot } : {}),
     // The H1 confirmation from the latest 15m room; the 5m one from the latest closed 5m bar when fresh.
@@ -609,6 +665,12 @@ export async function loadStrategyInputs(env, { now = Date.now(), m5Context = nu
     h1Bars: h1Bars.slice(-60), m15Bars: m15Bars.slice(-60), h4Bars: h4Bars.slice(-60), d1Bars: d1Bars.slice(-60), w1Bars: w1Bars.slice(-2),
     // #707 PR 3: 120 closed M15 bars (~30h Asia-London-NY cycle) for AMD phase analysis without changing m15Bars.
     amdBars: m15Bars.slice(-120),
+    // ICT_SETUP_MODE (src/ict-setup.mjs): the closed 5m bars of the ICT trigger, read only while the switch is not off
+    // (never stored: slimInputs keeps only what buildStrategy reads).
+    ...(ictSetupMode(env) !== "off" ? { ictM5Bars: m5Bars.slice(-160) } : {}),
+    // MSS_WITNESS_MODE (src/mss-witness.mjs): the closed bars of each chart for the MSS witness, read only while the
+    // switch is not off (never stored: slimInputs keeps only what buildStrategy reads).
+    ...(mssWitnessMode(env) !== "off" ? { mssBars: { "5": m5Bars.slice(-160), "15": m15Bars.slice(-160), "60": h1Bars.slice(-160), "240": h4Bars.slice(-160), D: d1Bars.slice(-160) } } : {}),
     h1Chain: m15?.h1 ?? h1?.h1 ?? null,
     // The gated economic events around now (backlog 11.1); a missing calendar gives no caution.
     calendar: { events: await gatedEvents(env, { now }).catch(() => []) },
@@ -619,6 +681,7 @@ export async function loadStrategyInputs(env, { now = Date.now(), m5Context = nu
     // The owner's switches the pure build reads (it never reads env for them).
     modes: { chartPatterns: chartPatternsMode(env), tp1KeyZone: tp1KeyZoneMode(env), entryZone: entryZoneMode(env), zoneTypes: keyLevelZoneTypesMode(env), ...zoneSourcesModes(env), ...sdLevelsModes(env), ...orbLevelsModes(env), ...familyModes },
     ...(brokerLiquidity ? { brokerLiquidity } : {}),
+    ...(harmonicPrz ? { harmonicPrz } : {}),
     // PR-RFC2b-SMC: the SMC OBs of the full feed series (SMC_TOOLKIT, as the Structure view), only while
     // SMC_ZONE_AHEAD_MODE is not "off" (src/smc-zone-ahead.mjs); absent, the inputs are as before.
     ...(smcOb ? { smcOb } : {}),
@@ -629,6 +692,24 @@ export async function loadStrategyInputs(env, { now = Date.now(), m5Context = nu
 /** PR-RFC2b-SMC: smcObInputs under the mode in force, or null ("off", or an analysis that throws: the inputs as before). */
 function smcObSafe(env, candles, now) {
   try { return smcObInputs(smcZoneAheadMode(env), candles, { now }); } catch { return null; }
+}
+
+/**
+ * PR-RFC2b: the inputs' `harmonicPrz` ({ mode, at, charts, micro }), or null while HARMONIC_PRZ_LEVEL_MODE is "off"
+ * (nothing read, the inputs as before). `charts`: harmonicPrzScan over the feed's 1H, 4H and daily series (the newest 160
+ * closed bars, the Harmonics page's window). `micro`: harmonicMicroOf over lens B's stored state (only while the lens is
+ * on, as /api/amd reads it), the 15m HUD snapshot and the feed's 15m series. Every price stays on the feed's scale.
+ */
+export async function harmonicPrzInputs(env, { now = Date.now(), h1Bars = [], h4Bars = [], d1Bars = [], m15Bars = [], m15Snapshot = null } = {}) {
+  const mode = harmonicPrzLevelMode(env);
+  if (mode === "off") return null;
+  let liquidityState = null;
+  try { liquidityState = (await readLensState(env, { now })).switches.liquidity ? await readLiquidityState(env) : null; } catch { liquidityState = null; }
+  return {
+    mode, at: new Date(now).toISOString(),
+    charts: harmonicPrzScan({ "60": h1Bars, "240": h4Bars, D: d1Bars }, { now }),
+    micro: harmonicMicroOf({ liquidityState, m15Snapshot, m15Candles: m15Bars, now })
+  };
 }
 
 /**

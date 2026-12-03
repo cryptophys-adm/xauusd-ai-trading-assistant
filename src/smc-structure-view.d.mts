@@ -7,3 +7,5 @@ export declare const SMC_CHARTS: readonly {
 }[];
 export declare function smcChart(candles: unknown[], chart: { tf: string; label: string; interval: string; interval_s: number }, options?: { now?: number }): Record<string, unknown>;
 export declare function readSmcStructureView(env: unknown, options?: { now?: number }): Promise<Record<string, unknown>>;
+export declare const ICT_KILL_ZONE_TFS: readonly string[];
+export declare function ictChart(chart: { tf: string; label: string; interval: string; interval_s: number }, ctx: { candles: Record<string, unknown[]>; now: number }): Record<string, unknown>;

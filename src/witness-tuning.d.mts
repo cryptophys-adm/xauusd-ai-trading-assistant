@@ -19,7 +19,7 @@ export function compareWitnessWeights(input: { decisions: any[]; outcome: (key: 
 export function resetWitnessTuningCacheForTests(): void;
 export function tuningFrozen(env: unknown): boolean;
 export function witnessTuningState(env: unknown, options?: { now?: number; useCache?: boolean }): Promise<Record<string, any>>;
-export function activeWitnessTuning(env: unknown, options?: { now?: number }): Promise<{ weights: WitnessWeights; id: string; source: "auto_tuned" | "default" | "base"; activated_at: string | null; frozen?: boolean }>;
+export function activeWitnessTuning(env: unknown, options?: { now?: number }): Promise<{ weights: WitnessWeights; id: string; source: "auto_tuned" | "default" | "base" | "owner"; activated_at: string | null; frozen?: boolean; pinned_at?: string | null }>;
 export function witnessRollbackDecision(state: any, replay: any): { rollback: boolean; reason: string };
 export function witnessAutoDecision(state: any, replay: any, options?: { now?: number }): Record<string, any> & { action: "none" | "activate" };
 export function applyWitnessTuning(env: unknown, options?: { replay?: any; now?: number }): Promise<Record<string, any> & { status: string }>;
@@ -31,3 +31,17 @@ export function witnessTuningReport(replay: any, options?: { now?: number }): Re
 export function withCalendarWeight<T>(w: T): T;
 export function withStrategyAgentsWeight<T>(w: T): T;
 export function withCurrentWitnesses<T>(w: T): T;
+// Item 7: the owner's pin of the witness weights.
+type OwnerResult = Promise<Record<string, any> & { ok: boolean; error?: string; http_status?: number }>;
+export const WITNESS_FIXED: Readonly<Record<string, number>>;
+export const OWNER_WITNESS_BOUNDS: Readonly<Record<string, any>>;
+export function isOwnerPinned(state: any): boolean;
+export function ownerWeightsProblems(w: unknown): string[];
+export function ownerWeightsOf(input: unknown): Record<string, unknown> | null;
+export function ownerWitnessLine(input: { kind: "pinned" | "resumed"; id: string; change?: string; cooldownUntil?: string | null }): string;
+export function setOwnerWitnessWeights(env: unknown, input?: { weights?: unknown; confirm?: boolean; from?: string | null; actor_sub?: string | null; now?: number; send?: ((text: string) => unknown) | null }): OwnerResult;
+export function resumeWitnessTuning(env: unknown, input?: { confirm?: boolean; from?: string | null; actor_sub?: string | null; now?: number; send?: ((text: string) => unknown) | null }): OwnerResult;
+export function replayFidelity(decisions: any[]): { checks: number; matched: number; share: number | null };
+export function witnessImpact(input: { decisions: any[]; outcome: (key: string, closeMs: number, stance: string) => string | null; active: WitnessWeights; proposed: WitnessWeights }): Record<string, any>;
+export function witnessWeightsImpact(env: unknown, input?: { weights?: unknown; days?: number; actor_sub?: string | null; now?: number }): OwnerResult;
+export function ownerPinView(env: unknown, active: any, state: any, now?: number): Record<string, any>;

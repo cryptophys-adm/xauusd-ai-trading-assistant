@@ -14,7 +14,9 @@
 //                     0.5, PA support and resistance 0.6. Since 2026-11-12 also the chart patterns of
 //                     each chart's closed bars (src/chart-patterns.mjs: 53 chart patterns and the event
 //                     patterns that exist for gold): breakout lines, broken lines and measured targets,
-//                     added by the Key Level Agent under this reader.
+//                     added by the Key Level Agent under this reader. Since PR-RFC2b (xauusd#798) also, under
+//                     HARMONIC_PRZ_LEVEL_MODE "on" only, the gated 1H, 4H and daily harmonic PRZ 0.6
+//                     (src/harmonic-prz-levels.mjs; kind "harmonic", projection family), added by the Key Level Agent.
 //   Session Agent     True Openings: month 1.0, year 1.0, week and day 0.8, Asia, London, NY AM, NY PM
 //                     0.5; the trading day open 0.6 and week open 0.8; the session profile POC 0.9,
 //                     VAH and VAL 0.8. Session levels are one value for every chart, so they carry

@@ -444,7 +444,9 @@ test("AG-13 the 5-minute step: scores only the counterfactual blocks, writes amd
 });
 
 test("AG-14 the Gating view: both switches are its FS1 controls; the decision's AMD stamps pass price-free, null when absent", () => {
-  assert.deepEqual(GATING_FS1_CONTROLS.slice(-2), ["AMD_MANIPULATION_GUARD_MODE", "AMD_CORROBORATION_MODE"]);
+  // PR-G2.1 appends its five rows after the pair; the pair stays together.
+  const amdAt = GATING_FS1_CONTROLS.indexOf("AMD_MANIPULATION_GUARD_MODE");
+  assert.deepEqual(GATING_FS1_CONTROLS.slice(amdAt, amdAt + 2), ["AMD_MANIPULATION_GUARD_MODE", "AMD_CORROBORATION_MODE"]);
   const g = amdGuardRecord({ mode: "on", analysis: { state: "MANIPULATION", direction: -1, manipulation: { reclaimed: false } }, stance: "WAIT", overruled: { wanted: "BUY", failed: [{ check: AMD_GUARD_CHECK }] } });
   assert.deepEqual(amdGuardPart(g), { mode: "on", state: "MANIPULATION", direction: -1, reclaimed: false, active: true, analyzed: true, would_block: true, applied: true, side: "BUY", reason: AMD_GUARD_CHECK });
   const c = amdCorroborationRecord({ mode: "record", corroboration: { gmi_absorption: -1, lens_b_sweep: 1 }, footprintStatus: "SELL WALL LIMIT", stance: "BUY", distribution: { long: true, short: false } });

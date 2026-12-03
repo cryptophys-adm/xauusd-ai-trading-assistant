@@ -1,0 +1,141 @@
+{
+  "status": "ok",
+  "enabled": true,
+  "decision": {
+    "decision_key": "OANDA:XAUUSD:15:1795178700000",
+    "bar_close": "2026-11-20T13:00:00.000Z",
+    "stance": "BUY",
+    "harmonic_prz": {
+      "version": "cryptophys.harmonic-prz-levels.v1",
+      "mode": "on",
+      "applied": true,
+      "gate": {
+        "timeframes": [
+          "1H",
+          "4H",
+          "1D"
+        ],
+        "geometry_min": 0.7,
+        "disjoint_projections": false,
+        "prz_width_atr_max": 1.2,
+        "weight": 0.6,
+        "caution_atr": 0.75
+      },
+      "micro": {
+        "gmi_absorption": 1,
+        "lens_b_sweep": 0,
+        "smc_choch_plus": 0
+      },
+      "counts": {
+        "scanned": 5,
+        "rejected": 1,
+        "removed": 1,
+        "waypoint": 1,
+        "key_level": 1,
+        "held": 1,
+        "capped": 0
+      },
+      "levels": {
+        "waypoint": 1,
+        "key_level": 3
+      },
+      "cautions": [
+        {
+          "side": "long",
+          "tf": "1H",
+          "pattern": "crab",
+          "direction": "bearish",
+          "distance_to_prz_atr": 0.5,
+          "text": "a projected bearish Crab PRZ on the 1H chart lies 0.5 ATR away: a long runs into its reversal zone"
+        }
+      ],
+      "effect": {
+        "zones_near": {
+          "without": 14,
+          "with": 14
+        },
+        "zones_added": 0,
+        "zones_removed": 0,
+        "zones_with_prz": 3,
+        "candidates_added": [],
+        "candidates_removed": []
+      },
+      "patterns": [
+        {
+          "tf": "1H",
+          "pattern": "gartley",
+          "name": "Gartley",
+          "direction": "bullish",
+          "state": "REVERSAL_CONFIRMED",
+          "role": "key_level",
+          "geometry_score": 0.82,
+          "prz_width_atr": 0.3,
+          "disjoint_projections": false,
+          "distance_to_prz_atr": 0.4,
+          "failed": [],
+          "confirmed_by": [
+            "gmi_absorption"
+          ]
+        },
+        {
+          "tf": "4H",
+          "pattern": "bat",
+          "name": "Bat",
+          "direction": "bearish",
+          "state": "D_IN_PRZ",
+          "role": "held",
+          "geometry_score": 0.82,
+          "prz_width_atr": 0.3,
+          "disjoint_projections": false,
+          "distance_to_prz_atr": 0.4,
+          "failed": [],
+          "confirmed_by": []
+        },
+        {
+          "tf": "1H",
+          "pattern": "crab",
+          "name": "Crab",
+          "direction": "bearish",
+          "state": "PRZ_PROJECTED",
+          "role": "waypoint",
+          "geometry_score": 0.82,
+          "prz_width_atr": 0.3,
+          "disjoint_projections": false,
+          "distance_to_prz_atr": 0.5,
+          "failed": [],
+          "confirmed_by": []
+        },
+        {
+          "tf": "1D",
+          "pattern": "shark",
+          "name": "Shark",
+          "direction": "bullish",
+          "state": "INVALIDATED",
+          "role": "removed",
+          "geometry_score": 0.82,
+          "prz_width_atr": 0.3,
+          "disjoint_projections": false,
+          "distance_to_prz_atr": 0.4,
+          "failed": [],
+          "confirmed_by": []
+        },
+        {
+          "tf": "4H",
+          "pattern": "cypher",
+          "name": "Cypher",
+          "direction": "bullish",
+          "state": "PRZ_PROJECTED",
+          "role": "rejected",
+          "geometry_score": 0.82,
+          "prz_width_atr": 1.5,
+          "disjoint_projections": false,
+          "distance_to_prz_atr": 0.4,
+          "failed": [
+            "width"
+          ],
+          "confirmed_by": []
+        }
+      ]
+    }
+  }
+}

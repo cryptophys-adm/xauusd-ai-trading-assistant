@@ -116,3 +116,51 @@ test("ADR-0020 Amendment 10: the limits per profile under the settings in force,
   assert.equal(none["omega.profile"], undefined, "no account seen: no profile fact");
   assert.equal(none["omega.risk_pct_safe"], 0.5, "the per-profile facts stand on the defaults");
 });
+
+// Owner 2026-12-03 (option b): the lens weight facts are the doctrine's values as pulled, never the floor's 0; the floor is
+// its own fact. Reporting the floored 0 made Aether's council amend the doctrine to 0, and each canon change undid it.
+function lensEnv({ policy = null, floor = null } = {}) {
+  const m = new Map();
+  if (policy) m.set("lens:policy:v1", JSON.stringify(policy));
+  if (floor) m.set("lens:floor:v1", JSON.stringify(floor));
+  const db = { prepare: () => ({ bind: () => ({ first: async () => null, run: async () => ({}) }), run: async () => ({}), first: async () => null }) };
+  return { DB: db, SIGNAL_CACHE: { get: async (k) => m.get(k) ?? null, put: async (k, v) => { m.set(k, v); } } };
+}
+const PULLED = { values: { "liquidity.council_weight_scalp": 0.5, "liquidity.council_weight_intraday": 0.35, "liquidity.council_weight_swing": 0.25, "liquidity.council_weight_range": 0.3 }, doctrine_sha: "d".repeat(64), version: "cryptophys.lens-policy.v1", pulled_at: "2026-12-03T04:26:27.859Z" };
+const facts = async (opts) => { resetLensStateMemoForTests(); const n = (await doctrineFacts(lensEnv(opts))).seats.nexus.facts; resetLensStateMemoForTests(); return n; };
+const weights = (n, lens = "liquidity", base = "council_weight") => ["scalp", "intraday", "swing", "range"].map((m) => n[`${lens}.${base}_${m}`]);
+
+test("LF-1 floored: the weight facts are the pulled doctrine values, not the floor's 0; <lens>.floored is true; the weights in force stay at the floor", async () => {
+  const floor = { liquidity: { at_ms: Date.parse("2026-12-03T04:28:11Z"), weights_key: "scalp=0.5|intraday=0.35|swing=0.25|range=0.3", score: 0.22, n: 100, score_floor: 0.45 } };
+  const n = await facts({ policy: PULLED, floor });
+  assert.deepEqual(weights(n), [0.5, 0.35, 0.25, 0.3], "the doctrine as pulled");
+  assert.equal(n["liquidity.floored"], true);
+  assert.equal(n["positioning.floored"], false);
+  // Nothing in force moves: the lens itself is still at its floor.
+  const { lensKnobs } = await import("../src/lens-policy.mjs");
+  assert.deepEqual(["scalp", "intraday", "swing", "range"].map((m) => lensKnobs("liquidity", m, { policy: PULLED, floor, baseline: "sufficient" }).weight), [0, 0, 0, 0]);
+  // The new facts keep Aether's shape: the nexus seat, its name pattern, a boolean.
+  assert.ok(/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/.test("liquidity.floored"));
+  assert.equal(typeof n["liquidity.floored"], "boolean");
+});
+
+test("LF-2 not floored: the weight facts are the same as before the change (the pulled values); floored is false", async () => {
+  const n = await facts({ policy: PULLED });
+  assert.deepEqual(weights(n), [0.5, 0.35, 0.25, 0.3]);
+  assert.deepEqual([n["liquidity.floored"], n["positioning.floored"]], [false, false]);
+  // A floor that a newer pull lifted is not floored either (the same rule as the weights in force).
+  const lifted = { liquidity: { at_ms: Date.parse("2026-12-01T00:00:00Z"), weights_key: "scalp=0|intraday=0|swing=0|range=0" } };
+  const m = await facts({ policy: PULLED, floor: lifted });
+  assert.equal(m["liquidity.floored"], false);
+  assert.deepEqual(weights(m), [0.5, 0.35, 0.25, 0.3]);
+});
+
+test("LF-3 no pull yet: the anchors, and a floor without a weights_key holds (floored true) while the weights report the anchors", async () => {
+  const n = await facts({});
+  assert.deepEqual(weights(n), [0.4, 0.3, 0.2, 0.3], "the anchors");
+  assert.deepEqual(weights(n, "positioning", "de_weight"), [0.02, 0.03, 0.05, 0.03]);
+  assert.deepEqual([n["liquidity.floored"], n["positioning.floored"]], [false, false]);
+  const m = await facts({ floor: { liquidity: { at_ms: Date.parse("2026-12-03T04:28:11Z"), score: 0.22, n: 100 } } });
+  assert.equal(m["liquidity.floored"], true);
+  assert.deepEqual(weights(m), [0.4, 0.3, 0.2, 0.3], "the anchors, not the floor's 0");
+});
