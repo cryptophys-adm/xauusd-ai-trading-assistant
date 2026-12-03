@@ -85,6 +85,55 @@
       "stance": null,
       "agreement": "none",
       "management": null
+    },
+    "pre_gates": {
+      "mode": "record",
+      "gates": {
+        "kill": {
+          "hold": false,
+          "sides": [],
+          "detail": "the EA is not killed"
+        },
+        "pause": {
+          "hold": false,
+          "sides": [],
+          "detail": "the EA is not paused"
+        },
+        "blackout": {
+          "hold": true,
+          "sides": [
+            "long",
+            "short"
+          ],
+          "detail": "the event blackout is in force (Core PCE Price Index m/m): the EA enters nothing"
+        },
+        "arm": {
+          "hold": false,
+          "sides": [],
+          "detail": "the strategy arm is not live"
+        },
+        "range_mode": {
+          "hold": false,
+          "sides": [],
+          "detail": "the trading mode is not range"
+        },
+        "cell_gate": {
+          "hold": false,
+          "sides": [],
+          "detail": "no side whose every candidate is a range strategy held by its cell"
+        }
+      },
+      "held": {
+        "long": [
+          "blackout"
+        ],
+        "short": [
+          "blackout"
+        ]
+      },
+      "would_hold": null,
+      "council_call_would_skip": true,
+      "applied": false
     }
   },
   "witnesses": {
@@ -1412,6 +1461,29 @@
       "set_at": null,
       "era_switch": false,
       "restarts_mode_evidence": true,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
+      "key": "PRE_COUNCIL_GATES_MODE",
+      "label": "Pre-council gates",
+      "description": "The EA signal's gates that are knowable at the 15m close (the kill switch, Omega's pause, the event blackout, the strategy arm, the range mode and the range strategies' cell gate), read before the council. on adds a held gate's failing check (pre_kill, pre_pause, pre_blackout, pre_arm, pre_range_mode, pre_cell_gate) to the side(s) it holds, so a BUY or SELL that could not be entered becomes WAIT and, with both sides closed, the council is not asked; a blackout bar is then a WAIT and sends no signal to the Signal Ledger. record stores each gate's state, would_hold and the council call on would remove, with no behaviour change; off reads nothing. The EA signal keeps its own gates either way.",
+      "group": "agents",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "config",
+      "config_value": "record",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
       "emergency_stop": false,
       "read_only": false,
       "write": "feature-switch"

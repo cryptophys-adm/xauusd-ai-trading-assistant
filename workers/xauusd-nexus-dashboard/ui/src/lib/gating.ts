@@ -37,6 +37,14 @@ export const COUNCIL_IDS = ["allowed", "council", "confidence", "stance", "smc_c
  */
 export const AMD_IDS = ["amd_guard", "amd_corroboration"] as const;
 /**
+ * The pre-council gates (src/pre-council-gates.mjs, PRE_COUNCIL_GATES_MODE): the EA signal's gates knowable at the close,
+ * read before the council; in on their pre_* checks join the held side's guardrails (added by runDecisionEngine, not
+ * guardrailsFor), so they are drawn beside the guardrails, not among GUARD_IDS.
+ */
+export const PRE_IDS = ["pre_council_gates"] as const;
+/** The check ids the pre-council gates add in on. */
+export const PRE_CHECK_IDS = ["pre_kill", "pre_pause", "pre_blackout", "pre_arm", "pre_range_mode", "pre_cell_gate"] as const;
+/**
  * ICT setup layer (src/ict-setup.mjs, ICT_SETUP_MODE): the 15m ICT setup read as confirmation and context, beside the
  * guardrails. Never a check: in on it is a caution (a plan against a live setup) or a confluence note for the council.
  * The MSS witness (src/mss-witness.mjs, MSS_WITNESS_MODE) beside it: the newest structure shift per timeframe, a quorum
@@ -248,6 +256,11 @@ export const NODES: NodeDef[] = [
     source: "harmonic-prz-levels.mjs · key-level-agent.mjs buildKeyLevelsWithHarmonic",
     settings: (g) => [{ k: "HARMONIC_PRZ_LEVEL_MODE", v: swValue(g, "HARMONIC_PRZ_LEVEL_MODE"), where: "fs1_page" }] },
 
+  // Pre-council gates (src/pre-council-gates.mjs): beside the guardrails, read only (changed on the Feature switches page).
+  { id: "pre_council_gates", stage: "guardrails", title: "Pre-council gates", code: "PRE_COUNCIL_GATES_MODE", rule: "The EA's kill, pause, event blackout, strategy arm, range mode and cell gate, read before the council.",
+    full: "The execution gates the EA signal applies after the council (stage 4, and the kill, pause and blackout flags on the Omega node) that are already knowable at the 15m close. on adds a held gate's failing check (pre_kill, pre_pause, pre_blackout, pre_arm, pre_range_mode, pre_cell_gate) to the side(s) it holds, so a BUY or SELL that could not be entered becomes WAIT and, with both sides closed, the council is not asked; a blackout bar then sends no signal to the Signal Ledger. record stores each gate's state, would_hold and the council call on would remove, with no behaviour change; off reads nothing. The EA signal keeps its own gates either way (defence in depth). Only the owner moves it to on.",
+    source: "pre-council-gates.mjs · preCouncilGates · decision-engine.mjs runDecisionEngine",
+    settings: (g) => [{ k: "PRE_COUNCIL_GATES_MODE", v: swValue(g, "PRE_COUNCIL_GATES_MODE"), where: "fs1_page" }] },
   // PR-RFC2a (src/amd-guard.mjs): beside the guardrails; their FS1 rows carry the live record (amd_metrics).
   { id: "amd_guard", stage: "guardrails", title: "AMD manipulation guard", code: "AMD_MANIPULATION_GUARD_MODE", rule: "RFC1 Cell C: no new entry while the AMD phase is an unreclaimed manipulation.",
     full: "RFC1 Cell C (src/amd-guard.mjs): while the point-in-time AMD phase at the 15m close is MANIPULATION with the sweep not reclaimed (either direction), on adds the failing check amd_manipulation_active to both sides, so a BUY or SELL is held back to WAIT; open positions are untouched. record changes nothing and records what it would have blocked; the 5-minute ledger step scores each such decision on its own, net of costs, as RFC1 did (87 closed at -0.26R each in the study). off computes nothing. RFC1's verdict is hold: only the owner moves it on.",
@@ -424,7 +437,7 @@ export function resultOf(g: any, id: string): Result {
     if (!wanted) return { one: { state: "unread", detail: "not evaluated: no BUY or SELL was wanted" }, label: "not evaluated" };
     const failed = arr(o?.failed).map((f: any) => str(f?.check));
     if (failed.includes("confidence")) return { one: { state: "fail", detail: str(arr(o?.failed).find((f: any) => f?.check === "confidence")?.detail) ?? "below the floor" } };
-    if (o?.by === "guardrail" && failed.some((c) => c && ((GUARD_IDS as readonly string[]).includes(c) || c === "amd_manipulation_active"))) return { one: { state: "unread", detail: "not evaluated: the side failed a guardrail first" }, label: "not evaluated" };
+    if (o?.by === "guardrail" && failed.some((c) => c && ((GUARD_IDS as readonly string[]).includes(c) || c === "amd_manipulation_active" || (PRE_CHECK_IDS as readonly string[]).includes(c)))) return { one: { state: "unread", detail: "not evaluated: the side failed a guardrail first" }, label: "not evaluated" };
     return { one: { state: "pass", detail: `${pctText(d.confidence)} against the floor of ${pctText(floor)}` } };
   }
   if (id === "stance") {
@@ -444,6 +457,20 @@ export function resultOf(g: any, id: string): Result {
     const cautions = arr(h.cautions).map((x: any) => `${str(x?.side) ?? "side"}: ${str(x?.text) ?? ""}`).join("; ");
     const detail = `${h.applied === true ? "applied" : "record only, the key levels as off"} · ${n("key_level")} key level, ${n("waypoint")} waypoint, ${n("held")} held, ${n("removed")} removed, ${n("rejected")} rejected of ${n("scanned")} · zones near price ${num(e.zones_without) ? e.zones_without : "—"} → ${num(e.zones_with) ? e.zones_with : "—"}, ${num(e.zones_with_prz) ? e.zones_with_prz : 0} with a PRZ · ${cautions ? `Cautions ${cautions}` : "no PRZ Caution"}`;
     return { one: { state: "read", detail }, label: str(h.mode) ?? v };
+  }
+  if (id === "pre_council_gates") {
+    const v = swValue(g, "PRE_COUNCIL_GATES_MODE");
+    if (v === "off") return { one: { state: "skip", detail: "off: reads nothing" }, label: "off" };
+    const p = obj(d.pre_gates);
+    if (!p) return { one: { state: "unread", detail: v === "—" ? "the switch could not be read" : "not recorded on this decision" }, label: v === "—" ? "—" : v };
+    const gates = obj(p.gates) ?? {};
+    const holding = Object.keys(gates).filter((k) => obj(gates[k])?.hold === true);
+    const sideTxt = (k: string) => arr(obj(gates[k])?.sides).map((s: any) => (s === "long" ? "BUY" : "SELL")).join(", ");
+    const list = holding.map((k) => `${k.replace("_", " ")} (${sideTxt(k)})`).join("; ");
+    if (!holding.length) return { one: { state: "pass", detail: "no gate holds a side" }, label: str(p.mode) ?? v };
+    if (p.applied === true) return { one: { state: "fail", detail: `held before the council: ${list}` }, label: "held" };
+    const wh = arr(p.would_hold);
+    return { one: { state: "read", detail: `record: ${list}${wh.length ? ` · would have held the ${d.stance} (${wh.join(", ")})` : ""}${p.council_call_would_skip === true ? " · on would not have asked the council" : ""}` }, label: wh.length ? "would hold" : "holds a side" };
   }
   if (id === "amd_guard") {
     const v = swValue(g, "AMD_MANIPULATION_GUARD_MODE");
