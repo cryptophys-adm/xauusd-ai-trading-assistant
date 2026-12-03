@@ -164,11 +164,11 @@ export const NODES: NodeDef[] = [
       { k: "GLOBAL_DECISION_WEIGHTED", v: cfg(g, "GLOBAL_DECISION_WEIGHTED"), where: "config" }
     ] },
   { id: "no_veto", stage: "guardrails", title: "No veto", code: "no_veto", rule: "None of the strategy engine's vetoes for this side.",
-    full: "riskChecks on the 1H snapshot, news, macro and calendar. A veto blocks the side; a caution (a GMI and Prophet conflict, a closed GMI gate, a high-impact USD event) never blocks. The vetoes: Prophet's ruthless cut loss on the 1H chart blocks a long; the GMI verdict −3 blocks a long and +3 a short (1H); in swing mode a composite sentiment at −0.6 or further against the trade.",
+    full: "riskChecks on the 1H snapshot, news, macro and calendar. A veto blocks the side; a caution (a GMI and Prophet conflict, a closed GMI gate, a high-impact USD event) never blocks. The vetoes: Prophet's ruthless cut loss on the 1H chart blocks a long; the GMI verdict −3 blocks a long and +3 a short (1H); in swing mode a composite sentiment at −0.6 or further against the trade. Since Gating phase 2 (PR-G2.6) the owner can take each veto off on the Feature switches page (STRATEGY_VETOES_OFF, an emergency stop: the key typed; it restarts the mode evidence); a veto taken off no longer blocks and is named in the decision's waived_vetoes. The −0.6 threshold stays code.",
     source: "strategy-engine.mjs · riskChecks",
     modes: () => MODES.map((m) => ({ mode: m, value: m === "swing" ? "Prophet, GMI, composite ≤ −0.6" : "Prophet, GMI", where: "config" as Where })),
     threshold: (_g, m) => (m === "swing" ? "3 vetoes (swing adds the sentiment veto)" : "2 vetoes"),
-    settings: () => [{ k: "veto list", v: "3 rules", where: "config" }] },
+    settings: (g) => [{ k: "STRATEGY_VETOES_OFF (vetoes on)", v: swValue(g, "STRATEGY_VETOES_OFF"), where: "fs1_page" }, { k: "sentiment threshold", v: "−0.6", where: "config" }] },
   { id: "levels", stage: "guardrails", title: "Key-level plan", code: "levels", rule: "A plan from the Key Level Agent's zones, never a model price.",
     full: "The side's plan from the strategy's key zones (planForDirection), aimed by zone type when Z2b's rules are on. No plan (price, 1H range or zones missing) fails the side. With TP1_KEY_ZONE_MODE on, TP1 is the nearest key zone ahead that pays at least TP1_MIN_R (1R by default; the owner sets 0.8 to 1.5 in steps of 0.1, an FS1 row that restarts the mode evidence). The detail names the zones in words; their prices stay off this page.",
     source: "decision-engine.mjs · guardrailsFor · planForDirection", threshold: (g, m) => (m === "scalp" ? "scalp aims at the nearest level" : `TP1 at least ${rText(obj(g?.thresholds)?.tp1_min_r ?? 1)}`),

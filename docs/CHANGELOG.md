@@ -5,6 +5,10 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-03
+- feat(switches): Gating phase 2, PR-G2.6 (owner "Ok fase 2" and "Approve gating phase 2", relayed by the orchestrator): the strategy veto list as the FS1 token row `STRATEGY_VETOES_OFF` (prophet, gmi, swing_sentiment; all on by default; emergency stop; restarts the mode evidence), test/gating-phase2-vetoes.test.mjs G26-1..4.
+  - `riskChecks` reads `vetoesOff`: a veto left off neither blocks nor adds a caution and is named in `waived` (the guard's `waived_vetoes`), absent when none, so with all on every decision is as before. The -0.6 threshold stays code.
+  - Any veto off adds `+vetoes_off:<tokens>` to `ruleVersionOf`. Not an Omega era: no `ENGINE_CODE` function reads it, neither engine hash moves.
+  - Gating shows the row read only on the No veto node; the owner changes it on Feature switches (token toggles, the key typed). FS1, H3F, zones and gating fixtures regenerated. No default changes; no EA or VPS change.
 - feat(switches): Gating phase 2, PR-G2.5 (owner "Ok fase 2" and "Approve gating phase 2", relayed by the orchestrator): TP1-KZ's floor as the FS1 number row `TP1_MIN_R` (0.8 to 1.5R, step 0.1, default 1, restarts the mode evidence), test/gating-phase2-tp1.test.mjs G25-1..5.
   - `tp1MinROf` in `src/strategy-engine.mjs` (outside the bounds or off a step: 1R) is threaded through `tradeLevels`, `planForDirection`, `buildStrategy`, the agents' `targetsAhead` (context `tp1MinR`, absent at 1R), the guards' `tp1_min_r` and the execution-gating stamp; at 1R every plan and context is as before.
   - Any value but 1 adds `+tp1_min_r:<value>` to `ruleVersionOf`. Not an Omega era: no `ENGINE_CODE` function reads it, neither engine hash moves; Omega's `ZONE_MIN_RR` and the 1m re-entry keep their own 1R.
