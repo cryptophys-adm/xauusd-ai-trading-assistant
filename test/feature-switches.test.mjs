@@ -3,6 +3,7 @@
 // copy, the GET payload and the owner's POST (src/feature-switch-store.mjs), SV1b's single store (src/agent-veto.mjs), the
 // Omega settings rows through the settings page's own write path, the Omega Worker's routes and the AI Worker's wiring.
 import { orbRegimeRouterMode } from "../src/orb-regime-router.mjs";
+import { preCouncilGatesMode } from "../src/pre-council-gates.mjs";
 import { slLiquidityBufferMode, limitFirstDisciplineMode, scalpHorizonWeightsMode } from "../src/execution-gating.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -195,6 +196,7 @@ const ACCESSOR = {
   LIMIT_FIRST_DISCIPLINE_MODE: (env) => limitFirstDisciplineMode(env),
   SCALP_HORIZON_WEIGHTS_MODE: (env) => scalpHorizonWeightsMode(env),
   ORB_REGIME_ROUTER_MODE: (env) => orbRegimeRouterMode(env),
+  PRE_COUNCIL_GATES_MODE: (env) => preCouncilGatesMode(env),
   HARMONIC_PATTERNS_MODE: (env) => harmonicPatternsMode(env),
   HARMONIC_PRZ_LEVEL_MODE: (env) => harmonicPrzLevelMode(env),
   AGENT_VETO_RULE: (env) => agentVetoRuleOf(env),
