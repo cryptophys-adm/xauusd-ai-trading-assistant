@@ -21,7 +21,14 @@ export const CHECK_WORDS = Object.freeze({
   smc_zone_ahead: "opposing SMC order block ahead",
   room: "no room between key zones",
   room_liquidity: "liquidity squeeze",
-  [AMD_GUARD_CHECK]: "AMD manipulation active"
+  [AMD_GUARD_CHECK]: "AMD manipulation active",
+  // PRE_COUNCIL_GATES_MODE "on" (src/pre-council-gates.mjs PRE_GATE_CHECKS): the EA's own gates, joined to the guardrails.
+  pre_kill: "EA killed",
+  pre_pause: "EA paused",
+  pre_blackout: "event blackout",
+  pre_arm: "no armed strategy",
+  pre_range_mode: "range mode",
+  pre_cell_gate: "range cell gate"
 });
 export const checkWords = (id) => CHECK_WORDS[id] ?? String(id ?? "check").replace(/_/g, " ");
 

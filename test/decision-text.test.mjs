@@ -4,7 +4,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { decisionMessage, heartbeatMessage, heartbeatReport, COUNCIL_SKIP_REASON } from "../src/decision-engine.mjs";
-import { blockedLines, summaryText, clipText, checkPhrase, reasonWords } from "../src/decision-text.mjs";
+import { blockedLines, summaryText, clipText, checkPhrase, reasonWords, CHECK_WORDS } from "../src/decision-text.mjs";
+import { PRE_GATE_CHECKS } from "../src/pre-council-gates.mjs";
 import { amdGuardCheck } from "../src/amd-guard.mjs";
 import { PRICE_LIKE } from "../src/public-projection.mjs";
 
@@ -86,6 +87,22 @@ test("DT-3c: a check detail with a price-like number (the room check's key zones
   for (const text of [heartbeatMessage(e, null), heartbeatReport(e, null).body.text, decisionMessage(e)]) assert.doesNotMatch(text, PRICE_LIKE);
   // A price-free detail still shows.
   assert.equal(checkPhrase({ id: "room", pass: false, detail: "price is squeezed between two key zones" }), "no room between key zones (price is squeezed between two key zones)");
+});
+
+test("DT-3d: the pre-council gates' checks (PRE_COUNCIL_GATES_MODE on) read in words, never as a code", () => {
+  for (const id of Object.values(PRE_GATE_CHECKS)) assert.ok(CHECK_WORDS[id], `${id} has words`);
+  // A blackout on both sides (side-independent) and a range-mode hold on the short only, as preCouncilGates words them.
+  const e = bar1330();
+  const blackout = { id: PRE_GATE_CHECKS.blackout, pass: false, detail: "the event blackout is in force (US CPI): the EA enters nothing" };
+  const range = { id: PRE_GATE_CHECKS.range_mode, pass: false, detail: "range mode: no range strategy (range_fade or range_scalp) has a plan on the short side" };
+  e.guardrails.long.checks = [...e.guardrails.long.checks.filter((c) => c.id !== AMD.id), blackout];
+  e.guardrails.short.checks = [...e.guardrails.short.checks.filter((c) => c.id !== AMD.id), blackout, range];
+  const lines = blockedLines(e);
+  assert.equal(lines[0], "Both sides blocked: event blackout (the event blackout is in force (US CPI): the EA enters nothing).");
+  assert.equal(lines[1], "Long: every other check passes.");
+  assert.equal(lines[2], "Short also: quorum short (31% of the witnesses' weight leans bearish (more than 45% needed)); range mode (range mode: no range strategy (range_fade or range_scalp) has a plan on the short side).");
+  assert.doesNotMatch(lines.join("\n"), /pre_|pre (kill|pause|blackout|arm|range|cell)/);
+  assert.equal(checkPhrase({ id: PRE_GATE_CHECKS.kill, pass: false }), "EA killed");
 });
 
 test("DT-4: BUY, SELL and records without guardrails get no blocked lines; their text is as before", () => {
