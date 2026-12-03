@@ -63,7 +63,7 @@ const failing = (g) => (Array.isArray(g?.checks) ? g.checks.filter((c) => c && c
 
 /**
  * Pure: the lines that say why a WAIT's sides are blocked, from d.guardrails, first in the message. Both sides blocked
- * by the same check: one "Both sides blocked" line; a side's other failing checks after it; a side blocked by that one
+ * by the same check for the same reason (same detail): one "Both sides blocked" line; a side's other failing checks after it; a side blocked by that one
  * check alone: "every other check passes". Empty for a BUY or SELL, or a record without guardrails.
  */
 export function blockedLines(d) {
@@ -72,7 +72,10 @@ export function blockedLines(d) {
   if (!blocked.length) return [];
   const lines = [];
   const both = blocked.length === 2;
-  const commonIds = both ? blocked[0].fails.map((c) => c.id).filter((id) => blocked[1].fails.some((c) => c.id === id)) : [];
+  // Shared only when the reason is the same on both sides (the same check and the same detail): guardrailsFor words
+  // most checks per side (a quorum short on both sides reads bullish on one, bearish on the other).
+  const same = (a, b) => a.id === b.id && String(a.detail ?? "").trim() === String(b.detail ?? "").trim();
+  const commonIds = both ? blocked[0].fails.filter((c) => blocked[1].fails.some((o) => same(c, o))).map((c) => c.id) : [];
   if (commonIds.length) lines.push(`Both sides blocked: ${commonIds.map((id) => checkPhrase(blocked[0].fails.find((c) => c.id === id))).join("; ")}.`);
   for (const s of blocked) {
     const own = s.fails.filter((c) => !commonIds.includes(c.id));

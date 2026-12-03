@@ -59,6 +59,20 @@ test("DT-3: a side clean but for one check says so; a council skip absent from t
   assert.deepEqual(blockedLines(e).slice(0, 2), ["Long blocked: no room between key zones (price is squeezed between two key zones).", "Short blocked: quorum short (31% of the witnesses' weight leans bearish (more than 45% needed))."]);
 });
 
+test("DT-3b: a check failing on both sides for different reasons (each side's own detail) is not shared", () => {
+  const d = bar1330();
+  const q = (detail) => ({ id: "quorum", pass: false, detail });
+  d.guardrails.long.checks = [pass("market_open"), q("40% of the witnesses' weight leans bullish (more than 45% needed)"), pass("room")];
+  d.guardrails.short.checks = [pass("market_open"), q("31% of the witnesses' weight leans bearish (more than 45% needed)"), pass("room")];
+  const lines = blockedLines(d);
+  assert.ok(!lines.some((l) => l.startsWith("Both sides blocked")));
+  assert.deepEqual(lines.slice(0, 2), ["Long blocked: quorum short (40% of the witnesses' weight leans bullish (more than 45% needed)).", "Short blocked: quorum short (31% of the witnesses' weight leans bearish (more than 45% needed))."]);
+  // The same quorum detail on both sides, beside AMD's: both shared.
+  d.guardrails.long.checks = [q("no quorum on either side"), AMD];
+  d.guardrails.short.checks = [q("no quorum on either side"), AMD];
+  assert.equal(blockedLines(d)[0], "Both sides blocked: quorum short (no quorum on either side); AMD manipulation active (a buy-side sweep above the accumulation, not reclaimed); no new entry until it reclaims or resolves.");
+});
+
 test("DT-4: BUY, SELL and records without guardrails get no blocked lines; their text is as before", () => {
   assert.deepEqual(blockedLines({ ...bar1330(), stance: "BUY" }), []);
   assert.deepEqual(blockedLines({ stance: "WAIT" }), []);
