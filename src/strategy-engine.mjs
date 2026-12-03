@@ -117,7 +117,7 @@ function roomLayer(key, room, now) {
  * tp1, tp2 }: the words { type, strength, freshness } of the zone each came from, or null (a projection, the 1.5 ATR
  * stop, an entry at price with no key zone behind it). Its prices never change.
  */
-export function tradeLevels({ dir, price, levels, atrH1, inZone = false, zoneNote = null, nearAtr = STRATEGY_PARAMS.near_atr, targetGapAtr = 0.5, keyZone = false, entryZone = false }) {
+export function tradeLevels({ dir, price, levels, atrH1, inZone = false, zoneNote = null, nearAtr = STRATEGY_PARAMS.near_atr, targetGapAtr = 0.5, keyZone = false, entryZone = false, tp1MinR = TP1_MIN_R }) {
   if (!dir || !isNum(price) || !isNum(atrH1) || atrH1 <= 0) return null;
   const near = nearAtr * atrH1, gap = 0.5 * atrH1, pad = 0.2 * atrH1;
   // How far beyond the entry the first target must lie (0.5 ATR; scalp 0.25 ATR, owner 2026-11-12).
@@ -146,7 +146,7 @@ export function tradeLevels({ dir, price, levels, atrH1, inZone = false, zoneNot
     ? ahead.find((z) => dir * (targetEdge(z) - targetEdge(t1)) >= gap && Math.abs(targetEdge(z) - entry) / risk >= 1.5) ?? null
     : null;
   const tp1 = t1 ? targetEdge(t1) : entry + dir * 2 * risk;
-  if (keyZone && Math.abs(tp1 - entry) / risk < TP1_MIN_R) return null;
+  if (keyZone && Math.abs(tp1 - entry) / risk < tp1MinR) return null;
   const tp2 = t2 ? targetEdge(t2) : entry + dir * Math.max(3 * risk, Math.abs(tp1 - entry) + risk);
   const rr = (tp) => r2(Math.abs(tp - entry) / risk);
   // EZ1 (entryZone): the band of the key zone the entry came from (at it, or a pullback to it), clipped around the entry;
@@ -213,6 +213,22 @@ export const SQUEEZE_OFF_RULE = "squeeze_guard:off";
  * Level Agent candidate (`key`). Switch TP1_KEY_ZONE_MODE "on" (default) | "off" (today's targets and gates).
  */
 export const TP1_MIN_R = 1;
+// Gating phase 2, PR-G2.5 (owner "Ok fase 2", relayed by the orchestrator; "Approve gating phase 2"): the owner's TP1 floor,
+// FS1 number row TP1_MIN_R, 0.8 to 1.5R in steps of 0.1. A value outside the bounds or off a step reads as the code's
+// (TP1_MIN_R, 1R). Any other value than 1 joins the rule version ("+tp1_min_r:<value>"): it moves every agent's TP1
+// and the reward check in every mode, so the mode evidence restarts. Omega's 1m re-entry keeps its own 1R (REENTRY_1M).
+export const TP1_MIN_R_BOUNDS = Object.freeze({ min: 0.8, max: 1.5, step: 0.1 });
+export function tp1MinROf(env) {
+  const raw = env?.TP1_MIN_R;
+  const t = raw == null ? "" : String(raw).trim();
+  const n = t === "" ? NaN : Number(t);
+  const b = TP1_MIN_R_BOUNDS;
+  if (!Number.isFinite(n) || n < b.min - 1e-9 || n > b.max + 1e-9) return TP1_MIN_R;
+  const k = (n - b.min) / b.step;
+  return Math.abs(k - Math.round(k)) < 1e-6 ? Math.round(n * 1e6) / 1e6 : TP1_MIN_R;
+}
+/** The rule version's token for the owner's TP1 floor: null at the code's 1R (the version as before). */
+export function tp1MinRRuleToken(env) { const v = tp1MinROf(env); return v === TP1_MIN_R ? null : `tp1_min_r:${v}`; }
 export function tp1KeyZoneMode(env) {
   return String(env?.TP1_KEY_ZONE_MODE ?? "on").trim().toLowerCase() === "off" ? "off" : "on";
 }
@@ -283,11 +299,11 @@ export const SCALP_TARGET = Object.freeze({ targetGapAtr: 0.25, qualified: true 
  * demand or supply zone) counts only when the strategy points the same way. Null without a price,
  * an ATR or a direction.
  */
-export function planForDirection(strategy, dir, { scalp = false, keyZone = false, entryZone = false, slBuffer = null } = {}) {
+export function planForDirection(strategy, dir, { scalp = false, keyZone = false, entryZone = false, slBuffer = null, tp1MinR = TP1_MIN_R } = {}) {
   if (!strategy || !(dir === 1 || dir === -1)) return null;
   const sameWay = (strategy.direction === "LONG" && dir > 0) || (strategy.direction === "SHORT" && dir < 0);
   const setupNote = sameWay && strategy.setup?.type && strategy.setup.type !== "none" ? `${strategy.setup.type === "continuation_pullback" ? "a pullback with the trend" : "a stretched sweep into liquidity"}: ${(strategy.setup.evidence || []).join(", ")}` : null;
-  const plan = tradeLevels({ dir, price: strategy.price, levels: zoneLevels(strategy.key_levels?.zones, { qualified: scalp && SCALP_TARGET.qualified }), atrH1: strategy.atr_h1, inZone: Boolean(sameWay && strategy.plan?.at_level), zoneNote: setupNote, ...(scalp ? { targetGapAtr: SCALP_TARGET.targetGapAtr } : {}), ...(keyZone ? { keyZone: true } : {}), ...(entryZone ? { entryZone: true } : {}) });
+  const plan = tradeLevels({ dir, price: strategy.price, levels: zoneLevels(strategy.key_levels?.zones, { qualified: scalp && SCALP_TARGET.qualified }), atrH1: strategy.atr_h1, inZone: Boolean(sameWay && strategy.plan?.at_level), zoneNote: setupNote, ...(scalp ? { targetGapAtr: SCALP_TARGET.targetGapAtr } : {}), ...(keyZone ? { keyZone: true, tp1MinR } : {}), ...(entryZone ? { entryZone: true } : {}) });
   // Z0 (recorded only): the nearest decisive opposing zone ahead, last, on the final entry and stop (src/zone-types.mjs).
   const out = withZoneAhead(plan, strategy, dir);
   // RFC2c (SL_LIQUIDITY_BUFFER_MODE "on" only; src/execution-gating.mjs): the stop moved beyond an open liquidity pool it
@@ -510,7 +526,7 @@ export function buildStrategy({ rooms = {}, news = null, macro = null, macroScor
   // the nearest key zone, at least 1R. Under 1R the plan stays today's for its location (the guardrails read its
   // at_level), and the decision waits (state LOW_REWARD): no trade comes from a first target under 1R.
   const keyZone = modes?.tp1KeyZone !== "off" && tp1KeyZoneMode(env) === "on";
-  const kz = keyZone && base ? tradeLevels({ dir, price, levels, atrH1, inZone: inZone || setup.type !== "none", zoneNote: setupNote, nearAtr: P.near_atr, keyZone: true, ...ez }) : null;
+  const kz = keyZone && base ? tradeLevels({ dir, price, levels, atrH1, inZone: inZone || setup.type !== "none", zoneNote: setupNote, nearAtr: P.near_atr, keyZone: true, tp1MinR: tp1MinROf(env), ...ez }) : null;
   // Z0 (recorded only): the plan's nearest decisive opposing zone ahead, from the recorded set, on its final entry and stop.
   const plan = withZoneAhead(keyZone && kz ? kz : base, { key_levels: keyLevelReading, price: r2(price), atr_h1: r2(atrH1), trend: r2(trend) }, dir);
   const tp1Short = keyZone && base && !kz;
@@ -530,7 +546,7 @@ export function buildStrategy({ rooms = {}, news = null, macro = null, macroScor
   else if (!plan) { state = "NO_LEVELS"; headline = `A ${side} bias, but the key levels or the 1-hour range are not available yet.`; }
   else if (!plan.at_level) { state = "SETUP_FORMING"; headline = `A ${side} setup is forming: wait for ${plan.entry_note} near ${fmt(plan.entry)}.`; }
   else if (!trigger.fired) { state = "SETUP_READY"; headline = `The ${side} setup is ready at ${fmt(plan.entry)} (${plan.entry_note}); ${trigger.note}.`; }
-  else if (tp1Short) { state = "LOW_REWARD"; headline = `The ${side} trigger fired, but the nearest key zone ahead pays under ${TP1_MIN_R}R to the first target.`; }
+  else if (tp1Short) { state = "LOW_REWARD"; headline = `The ${side} trigger fired, but the nearest key zone ahead pays under ${tp1MinROf(env)}R to the first target.`; }
   else if (plan.rrr.tp2 < MIN_RRR) { state = "LOW_REWARD"; headline = `The ${side} trigger fired, but the reward to the final target is only ${plan.rrr.tp2}R (at least ${MIN_RRR}R is needed).`; }
   else if (confidence < MIN_CONFIDENCE) { state = "LOW_CONFIDENCE"; headline = `The ${side} trigger fired, but the agents' alignment is too weak (confidence ${Math.round(confidence * 100)}%).`; }
   else { state = "TRIGGERED"; decision = dir > 0 ? "BUY" : "SELL"; headline = `${decision}: ${trigger.note}, with the trend and setup aligned; ${plan.rrr.tp2}R to the final target.`; }

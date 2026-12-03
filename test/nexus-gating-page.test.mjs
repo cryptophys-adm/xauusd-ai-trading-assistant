@@ -106,7 +106,7 @@ test("GT2 the fixtures are the seed's answers, byte for byte: the real engine's 
   assert.ok(Array.isArray(MIXED.execution_gating));
   assert.deepEqual(GATING_FS1_CONTROLS, ["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "SMC_ZONE_AHEAD_MODE", "TP1_KEY_ZONE_MODE", "ROOM_BREAKOUT_WAIVE", "AGENT_VETO_RULE", "COUNCIL_CONF_RETRY", "SMC_CONFIRM_MODE", "AMD_MANIPULATION_GUARD_MODE", "AMD_CORROBORATION_MODE",
     "SQUEEZE_GUARD", "COUNCIL_SKIP_BLOCKED", "RANGE_CELL_GATE", "BLACKOUT_BEFORE_MINUTES", "BLACKOUT_AFTER_MINUTES",
-    "CELL_GATE_MIN_SETUPS", "CELL_GATE_MIN_MEAN_R"], "PR-G2.1's five rows and PR-G2.4's two are Gating controls");
+    "CELL_GATE_MIN_SETUPS", "CELL_GATE_MIN_MEAN_R", "TP1_MIN_R"], "PR-G2.1's five rows, PR-G2.4's two and PR-G2.5's TP1_MIN_R are Gating controls");
   for (const k of GATING_FS1_CONTROLS) assert.equal(FEATURE_SWITCHES.find((e) => e.key === k)?.write, "feature-switch", `${k} is an FS1 feature-switch row (SMC_CONFIRM_MODE since PR 794)`);
   assert.deepEqual(MIXED.omega.controls, ["be_commission_per_lot", "be_slippage_points"]);
   for (const k of GATING_OMEGA_CONTROLS) {

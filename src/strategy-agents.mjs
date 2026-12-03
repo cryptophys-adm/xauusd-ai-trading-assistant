@@ -55,15 +55,18 @@ const r2 = (v) => Math.round(v * 100) / 100;
 const lo = (z) => (isNum(z.low) ? z.low : z.price), hi = (z) => (isNum(z.high) ? z.high : z.price);
 const hours = (bars) => Math.round((bars * 15) / 60);
 
+/** The TP1 floor an agent's context carries (PR-G2.5), as the option targetsAhead and planForDirection take; {} at the code's 1R. */
+const tp1Of = (ctx) => (Number.isFinite(ctx?.tp1MinR) ? { tp1MinR: ctx.tp1MinR } : {});
+
 /** Pure: the key levels ahead as targets, as tradeLevels: the nearest major zone, then one 1.5R or more away. */
-function targetsAhead({ dir, entry, risk, levels, atr, gapAtr, keyZone = false }) {
+function targetsAhead({ dir, entry, risk, levels, atr, gapAtr, keyZone = false, tp1MinR = TP1_MIN_R }) {
   const edge = (z) => (dir > 0 ? lo(z) : hi(z));
   const ahead = (levels || []).filter((z) => z.major !== false && dir * (edge(z) - entry) >= gapAtr * atr).sort((a, b) => dir * (edge(a) - edge(b)));
   // TP1-KZ (src/strategy-engine.mjs TP1_MIN_R): the nearest key zone ahead, never jumped; under 1R, no targets.
   const t1 = keyZone ? tp1KeyZoneOf(ahead, levels, { dir, entry, tgap: gapAtr * atr, edge }) : ahead[0] ?? null;
   const t2 = t1 ? ahead.find((z) => dir * (edge(z) - edge(t1)) >= 0.5 * atr && Math.abs(edge(z) - entry) / risk >= 1.5) ?? null : null;
   const tp1 = t1 ? edge(t1) : entry + dir * 2 * risk;
-  if (keyZone && Math.abs(tp1 - entry) / risk < TP1_MIN_R) return null;
+  if (keyZone && Math.abs(tp1 - entry) / risk < tp1MinR) return null;
   return {
     tp1, tp1_note: t1 ? t1.label : PROJECTION_NOTE,
     tp2: t2 ? edge(t2) : entry + dir * Math.max(3 * risk, Math.abs(tp1 - entry) + risk), tp2_note: t2 ? t2.label : "a projection beyond the first target",
@@ -120,8 +123,8 @@ export function finishPlan(agent, dir, { entry, stop, atLevel, entryNote, stopNo
   const gapAtr = ctx.scalp ? SCALP_TARGET.targetGapAtr : AGENT_RULES.target_gap_atr;
   // TP1-KZ2 (owner 2026-11-23, "setuju"): an agent with its own targets takes TP1 at the key zone too (ownTargetsUnderKeyZone).
   const t = targets
-    ? (ctx.keyZone === true ? ownTargetsUnderKeyZone(dir, targets, targetsAhead({ dir, entry, risk, levels: ctx.levels, atr, gapAtr, keyZone: true })) : targets)
-    : targetsAhead({ dir, entry, risk, levels: ctx.levels, atr, gapAtr, keyZone: ctx.keyZone === true });
+    ? (ctx.keyZone === true ? ownTargetsUnderKeyZone(dir, targets, targetsAhead({ dir, entry, risk, levels: ctx.levels, atr, gapAtr, keyZone: true, ...tp1Of(ctx) })) : targets)
+    : targetsAhead({ dir, entry, risk, levels: ctx.levels, atr, gapAtr, keyZone: ctx.keyZone === true, ...tp1Of(ctx) });
   if (!t) return null;
   if (!(dir * (t.tp1 - entry) > 0) || !(dir * (t.tp2 - t.tp1) >= 0)) return null;
   const rr = (tp) => r2(Math.abs(tp - entry) / risk);
@@ -141,7 +144,7 @@ const zonePullback = Object.freeze({
   id: DEFAULT_AGENT, version: 1, label: "Zone pullback",
   fits: "Any market: enter at the nearest key zone behind price (or at price when it already holds there), the stop behind the next zone, the target at the next key level. The plan of every decision before the agents.",
   plan(dir, ctx) {
-    const p = ctx.basePlan ?? planForDirection(ctx.strategy, dir, { scalp: ctx.scalp === true, keyZone: ctx.keyZone === true, entryZone: ctx.entryZone === true });
+    const p = ctx.basePlan ?? planForDirection(ctx.strategy, dir, { scalp: ctx.scalp === true, keyZone: ctx.keyZone === true, entryZone: ctx.entryZone === true, ...tp1Of(ctx) });
     return p ? { ...p, agent: DEFAULT_AGENT, setup: p.at_level ? "price holds at a key zone" : "a pullback to the nearest key zone" } : null;
   }
 });
@@ -703,7 +706,7 @@ export async function syncAgentBreaker(env, records, { send = null, now = Date.n
 }
 
 /** Pure: the agents' context of a direction from the strategy engine's output and the decision's inputs. */
-export function agentContext({ strategy = null, bars = [], regime = null, scalp = false, basePlan = undefined, calibration = null, suspendedPatterns = [], keyZone = false, entryZone = false, events = [], amd = null, ict = null } = {}) {
+export function agentContext({ strategy = null, bars = [], regime = null, scalp = false, basePlan = undefined, calibration = null, suspendedPatterns = [], keyZone = false, entryZone = false, events = [], amd = null, ict = null, tp1MinR = TP1_MIN_R } = {}) {
   return {
     // Track A PR 7: the calendar's events (inputs.calendar.events), for the opening range's release check.
     events: Array.isArray(events) ? events : [],
@@ -711,6 +714,8 @@ export function agentContext({ strategy = null, bars = [], regime = null, scalp 
     // ICT_SETUP_MODE record and on (src/ict-setup.mjs): the 15m ICT setup, for the shadow agent ict_sweep_mss only.
     ...(ict ? { ict } : {}),
     strategy, scalp: scalp === true, regime: typeof regime === "string" ? regime : null, basePlan, ...(keyZone === true ? { keyZone: true } : {}), ...(entryZone === true ? { entryZone: true } : {}),
+    // PR-G2.5: the owner's TP1 floor, only when it is not the code's 1R (the context as before otherwise).
+    ...(Number.isFinite(tp1MinR) && tp1MinR !== TP1_MIN_R ? { tp1MinR } : {}),
     // The Projection Agent's reading (owner 2026-11-13: "libatkan Projection Agent karena dia yang punya
     // knowledge terkait price action"): the chart patterns it detected on each chart and each pattern's
     // measured record on gold.

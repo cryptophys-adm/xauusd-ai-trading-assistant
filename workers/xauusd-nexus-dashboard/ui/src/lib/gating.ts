@@ -170,22 +170,22 @@ export const NODES: NodeDef[] = [
     threshold: (_g, m) => (m === "swing" ? "3 vetoes (swing adds the sentiment veto)" : "2 vetoes"),
     settings: () => [{ k: "veto list", v: "3 rules", where: "config" }] },
   { id: "levels", stage: "guardrails", title: "Key-level plan", code: "levels", rule: "A plan from the Key Level Agent's zones, never a model price.",
-    full: "The side's plan from the strategy's key zones (planForDirection), aimed by zone type when Z2b's rules are on. No plan (price, 1H range or zones missing) fails the side. With TP1_KEY_ZONE_MODE on, TP1 is the nearest key zone ahead that pays at least 1R. The detail names the zones in words; their prices stay off this page.",
-    source: "decision-engine.mjs · guardrailsFor · planForDirection", threshold: (_g, m) => (m === "scalp" ? "scalp aims at the nearest level" : "TP1 at least 1R"),
+    full: "The side's plan from the strategy's key zones (planForDirection), aimed by zone type when Z2b's rules are on. No plan (price, 1H range or zones missing) fails the side. With TP1_KEY_ZONE_MODE on, TP1 is the nearest key zone ahead that pays at least TP1_MIN_R (1R by default; the owner sets 0.8 to 1.5 in steps of 0.1, an FS1 row that restarts the mode evidence). The detail names the zones in words; their prices stay off this page.",
+    source: "decision-engine.mjs · guardrailsFor · planForDirection", threshold: (g, m) => (m === "scalp" ? "scalp aims at the nearest level" : `TP1 at least ${rText(obj(g?.thresholds)?.tp1_min_r ?? 1)}`),
     settings: (g) => [
       { k: "TP1_KEY_ZONE_MODE", v: swValue(g, "TP1_KEY_ZONE_MODE"), control: { kind: "fs1", key: "TP1_KEY_ZONE_MODE" }, ev: sw(g, "TP1_KEY_ZONE_MODE")?.restarts_mode_evidence === true },
-      { k: "TP1_MIN_R", v: rText(obj(g?.thresholds)?.tp1_min_r), where: "config" },
+      { k: "TP1_MIN_R", v: swValue(g, "TP1_MIN_R"), control: { kind: "fs1", key: "TP1_MIN_R" }, ev: sw(g, "TP1_MIN_R")?.restarts_mode_evidence === true },
       // RFC2c: the stop moved beyond an open liquidity pool (on), or the would-be move recorded (record).
       { k: "SL_LIQUIDITY_BUFFER_MODE", v: swValue(g, "SL_LIQUIDITY_BUFFER_MODE"), where: "fs1_page" }
     ] },
   { id: "reward", stage: "guardrails", title: "Reward", code: "reward", rule: "At least the mode's reward-to-risk to the best target.",
-    full: "Intraday, swing and range: the best of TP1 and TP2 must pay at least the mode's min_rrr. Scalp: the target is the nearest key level ahead, with no reward minimum; TP1-KZ still asks TP1 to pay at least 1R in every mode.",
+    full: "Intraday, swing and range: the best of TP1 and TP2 must pay at least the mode's min_rrr. Scalp: the target is the nearest key level ahead, with no reward minimum; TP1-KZ still asks TP1 to pay at least TP1_MIN_R (1R by default) in every mode.",
     source: "decision-engine.mjs · guardrailsFor · MODE_THRESHOLDS",
     modes: (g) => MODES.map((m) => ({ mode: m, value: m === "scalp" ? "nearest key level, no minimum" : `≥ ${rText(tmode(g, m)?.min_rrr)}`, where: knobWhere(m, "rrr") })),
     threshold: (g, m) => (m === "scalp" ? "nearest key level" : `≥ ${rText(tmode(g, m)?.min_rrr)}`),
     settings: (g) => [
       knobWhere(inForce(g), "rrr") === "knob" ? knobSetting(g, `decision.min_rrr.${inForce(g)}`, fixed(tmode(g, inForce(g))?.min_rrr, 1)) : { k: `decision.min_rrr.${inForce(g)}`, v: inForce(g) === "scalp" ? "none" : fixed(tmode(g, inForce(g))?.min_rrr, 1), where: "config" },
-      { k: "TP1_MIN_R", v: rText(obj(g?.thresholds)?.tp1_min_r), where: "config" }
+      { k: "TP1_MIN_R", v: swValue(g, "TP1_MIN_R"), control: { kind: "fs1", key: "TP1_MIN_R" }, ev: sw(g, "TP1_MIN_R")?.restarts_mode_evidence === true }
     ] },
   { id: "zone_ahead", stage: "guardrails", title: "Zone ahead", code: "zone_ahead", rule: "No trade into a decisive opposing zone inside the room it needs.",
     full: "Z2: the plan's recorded opposing zone ahead. trend: fails when the room to a decisive opposing zone is short of max(1R, 0.75 ATR 1H) and the trend is not with the trade; all: fails on any short room, with-trend too (owner-set only). record and off are config only. The check is in the guardrails only while ZONE_PRIORITY is on and the zones are typed.",
