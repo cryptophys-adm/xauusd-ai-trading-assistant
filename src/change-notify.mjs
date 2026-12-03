@@ -67,7 +67,9 @@ export const NOT_A_CHANGE = Object.freeze([
   "server_seen",
   // Passive external/zero-SL broker sync observations (src/omega-broker.mjs, #734).
   "sl_external_change",
-  "sl_missing"
+  "sl_missing",
+  // The lens floor re-anchored to Aether's new weights while already at the floor (src/lens-policy.mjs): no drop.
+  "lens_weight_floor_refresh"
 ]);
 
 /** The settings keys in words (anything else is shown by its own name). */

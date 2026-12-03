@@ -946,3 +946,71 @@ test("PL27. B18: the ledger step writes the feed basis (feedBasis over the archi
   assert.equal(state.levels_feed.length, state.levels.length);
   state.levels.forEach((z, i) => { assert.ok(Math.abs(z.low - state.feed_basis - state.levels_feed[i].low) < 0.006); assert.equal(state.levels_feed[i].kind, z.kind); });
 });
+
+test("PL28. the floor when Aether's weights are already the floor: re-anchored silently (lens_weight_floor_refresh, no line); a real drop from above still tells once; the observed flapping sequence", async () => {
+  reset();
+  const e = env();
+  const now = Date.parse("2026-12-03T04:28:00Z");
+  // Lens B below its floor: 22 hits in 100 decisive sweeps (as on 12-03).
+  for (let i = 0; i < 100; i++) await recordLensReading(e.DB, { id: `sweep:${i}`, lens: "liquidity", kind: "sweep", at_ms: now - i * 600_000, outcome: i < 22 ? "hit" : "miss" }, { now });
+  const pack = (w) => ({ version: "cryptophys.lens-policy.v1", doctrine_sha: "d".repeat(64), values: { "liquidity.council_weight_scalp": w[0], "liquidity.council_weight_intraday": w[1], "liquidity.council_weight_swing": w[2], "liquidity.council_weight_range": w[3] } });
+  const ZERO = [0, 0, 0, 0], ANCHOR = [0.4, 0.3, 0.2, 0.3];
+  const lines = [], events = [];
+  const step = (t) => lensFloorStep(e, { now: t, notify: async (x) => lines.push(x), log: async (a, d) => events.push([a, d]) });
+  const H = 3_600_000;
+
+  // 1. Aether at the anchors: a real drop, told once.
+  await storeLensPolicy(e, pack(ANCHOR), { now: now - 10 * H });
+  assert.equal((await step(now - 9 * H)).status, "floored");
+  assert.equal(lines.length, 1);
+  assert.deepEqual(events.at(-1)[0], "lens_weight_floor");
+  assert.deepEqual(events.at(-1)[1].weights_before, { scalp: 0.4, intraday: 0.3, swing: 0.2, range: 0.3 });
+
+  // 2. Aether moves the weights to the floor itself (0 in every mode): the new weights_key lifts the old floor, but nothing
+  //    drops: re-anchored silently, an audit row lens_weight_floor_refresh, no line.
+  await storeLensPolicy(e, pack(ZERO), { now: now - 5 * H });
+  const r2 = await step(now - 4 * H);
+  assert.equal(r2.status, "refreshed");
+  assert.equal(r2.lenses.liquidity.refreshed, true);
+  assert.equal(r2.lenses.liquidity.dropped, undefined);
+  assert.equal(lines.length, 1, "no second line");
+  assert.equal(events.at(-1)[0], "lens_weight_floor_refresh");
+  assert.deepEqual(events.at(-1)[1].weights_before, { scalp: 0, intraday: 0, swing: 0, range: 0 });
+  const floor = JSON.parse(await e.SIGNAL_CACHE.get(LENS_FLOOR_KEY));
+  assert.equal(floor.liquidity.weights_key, "scalp=0|intraday=0|swing=0|range=0");
+  assert.equal(floor.liquidity.refreshed, true);
+  assert.equal(floor.liquidity.at_ms, now - 4 * H);
+  // Holding now: the next step does nothing at all.
+  assert.equal((await step(now - 3 * H)).status, "ok");
+  assert.equal(events.length, 2);
+
+  // 3. The same zeros pulled again (another hourly pull, same values): still held, nothing.
+  await storeLensPolicy(e, pack(ZERO), { now: now - 2 * H });
+  assert.equal((await step(now - H)).status, "ok");
+  assert.deepEqual([lines.length, events.length], [1, 2]);
+
+  // 4. Aether back to the anchors (the flapping seen 11-29, 11-30, 12-02): the weights are above the floor again, so the
+  //    drop is real and the owner is told once.
+  await storeLensPolicy(e, pack(ANCHOR), { now });
+  const r4 = await step(now + 60_000);
+  assert.equal(r4.status, "floored");
+  assert.equal(lines.length, 2);
+  assert.match(lines[1], /^Liquidity lens: weight to its floor in every mode\. Hit share 22% over the last 100 readings, floor 45%\./);
+  assert.equal(events.at(-1)[0], "lens_weight_floor");
+  assert.equal(JSON.parse(await e.SIGNAL_CACHE.get(LENS_FLOOR_KEY)).liquidity.refreshed, undefined);
+
+  // The refresh row is not a change for the change audit (no second Telegram path).
+  const { NOT_A_CHANGE, TOLD_ELSEWHERE } = await import("../src/change-notify.mjs");
+  assert.ok(NOT_A_CHANGE.includes("lens_weight_floor_refresh"));
+  assert.ok(TOLD_ELSEWHERE.includes("lens_weight_floor"));
+});
+
+test("PL29. atFloorEverywhere: every mode at its bound's minimum; one mode above is a real drop", async () => {
+  const { atFloorEverywhere } = await import("../src/lens-policy.mjs");
+  const w = (s, i, sw, r) => ({ scalp: { weight: s }, intraday: { weight: i }, swing: { weight: sw }, range: { weight: r } });
+  assert.equal(atFloorEverywhere("liquidity", w(0, 0, 0, 0)), true);
+  assert.equal(atFloorEverywhere("liquidity", w(0, 0, 0.2, 0)), false);
+  assert.equal(atFloorEverywhere("positioning", w(0.02, 0.02, 0.02, 0.02)), true);
+  assert.equal(atFloorEverywhere("positioning", w(0.02, 0.03, 0.02, 0.02)), false);
+  assert.equal(atFloorEverywhere("liquidity", w(null, 0, 0, 0)), false);
+});
