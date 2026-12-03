@@ -563,12 +563,15 @@ test("GT-AMD3 2026-12-03: the AMD guard node shows the scope (an FS1 control), t
   assert.deepEqual(u.resultOf(letThrough, "amd_guard"), { one: { state: "pass", detail: "AMD MANIPULATION, not reclaimed · scope trend let the long through" }, label: "let through" });
   // The record of the scope in force only (the versions are never pooled).
   const metrics = { days: 30, outcome: "rfc1_cell_c_own_net", decisions: 3, active: 3, would_block: 0, applied: 0, scored: 0, unscored: 0, saved_r: 0, missed_r: 0, net_r: 0, per_trade_r: null, last_at: null,
-    on_clean: { label: "on, otherwise clean (no council choice)", versions: {
-      C: { blocked: { sides: 2, no_trade: 0, scored: 2, unscored: 0, saved_r: 1.04, missed_r: 0.46, net_r: 0.58, per_trade_r: -0.29 }, exempt: { sides: 0, no_trade: 0, scored: 0, unscored: 0, total_r: 0, per_trade_r: null } },
-      "C+scope:trend": { blocked: { sides: 1, no_trade: 1, scored: 0, unscored: 0, saved_r: 0, missed_r: 0, net_r: 0, per_trade_r: null }, exempt: { sides: 1, no_trade: 0, scored: 1, unscored: 0, total_r: 0.85, per_trade_r: 0.85 } } } } };
+    on_clean: { label: "on, otherwise clean (counterfactual)", versions: {
+      C: { blocked: { sides: 2, no_trade: 0, scored: 2, unscored: 0, saved_r: 1.04, missed_r: 0.46, net_r: 0.58, per_trade_r: -0.29,
+        by_basis: { council: { sides: 1, no_trade: 0, scored: 1, unscored: 0, saved_r: 0, missed_r: 0.46, net_r: -0.46, per_trade_r: 0.46 }, engine_plan: { sides: 1, no_trade: 0, scored: 1, unscored: 0, saved_r: 1.04, missed_r: 0, net_r: 1.04, per_trade_r: -1.04 } } },
+        exempt: { sides: 0, no_trade: 0, scored: 0, unscored: 0, total_r: 0, per_trade_r: null, by_basis: {} } },
+      "C+scope:trend": { blocked: { sides: 1, no_trade: 1, scored: 0, unscored: 0, saved_r: 0, missed_r: 0, net_r: 0, per_trade_r: null, by_basis: { engine_plan: { sides: 1, no_trade: 1, scored: 0, unscored: 0, saved_r: 0, missed_r: 0, net_r: 0, per_trade_r: null } } },
+        exempt: { sides: 1, no_trade: 0, scored: 1, unscored: 0, total_r: 0.85, per_trade_r: 0.85, by_basis: { decision: { sides: 1, no_trade: 0, scored: 1, unscored: 0, total_r: 0.85, per_trade_r: 0.85 } } } } } } };
   const g = (scope) => ({ switches: [{ key: "AMD_MANIPULATION_GUARD_MODE", value: "on", amd_metrics: metrics }, { key: "AMD_GUARD_SCOPE", value: scope }] });
-  assert.equal(u.NODE_BY_ID.amd_guard.settings(g("all"))[3].v, "on, otherwise clean (no council choice) [C]: 2 held sides: saved 1.04R · missed 0.46R · net +0.58R");
-  assert.equal(u.NODE_BY_ID.amd_guard.settings(g("trend"))[3].v, "on, otherwise clean (no council choice) [C+scope:trend]: 1 held side: saved 0R · missed 0R · net 0R · 1 no trade · 1 let through by the trend: +0.85R");
+  assert.equal(u.NODE_BY_ID.amd_guard.settings(g("all"))[3].v, "on, otherwise clean (counterfactual) [C]: 2 held sides: saved 1.04R · missed 0.46R · net +0.58R (the council's answer 1: net -0.46R; the engine's plan 1: net +1.04R)");
+  assert.equal(u.NODE_BY_ID.amd_guard.settings(g("trend"))[3].v, "on, otherwise clean (counterfactual) [C+scope:trend]: 1 held side: saved 0R · missed 0R · net 0R · 1 no trade (the engine's plan 1: net 0R) · 1 let through by the trend: +0.85R (the decision's trade 1: +0.85R)");
 });
 
 test("GT16 PR-G2.1: the squeeze guard, the council skip, the cell gate and the blackout minutes are FS1 controls on their nodes", { skip: NO_UI_DEPS }, async () => {

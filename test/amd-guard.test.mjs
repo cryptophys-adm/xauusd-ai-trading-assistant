@@ -646,6 +646,14 @@ test("AG-20 the step scores each counterfactual side with cellCOutcome into amd_
   const rOf = (os) => { const [o] = Object.values(os); return o.status === "closed" ? o.net_r : null; };
   const c = m.guard.on_clean.versions.C, t = m.guard.on_clean.versions["C+scope:trend"];
   assert.deepEqual([c.blocked.sides, c.exempt.sides, t.blocked.sides, t.exempt.sides], [1, 0, 0, 1]);
+  // Split by basis: the held side's R came from the engine's plan, the let-through side's from the decision itself.
+  assert.deepEqual([Object.keys(c.blocked.by_basis), Object.keys(c.exempt.by_basis), Object.keys(t.blocked.by_basis), Object.keys(t.exempt.by_basis)], [["engine_plan"], [], [], ["decision"]]);
+  assert.deepEqual(c.blocked.by_basis.engine_plan, { sides: 1, no_trade: 0, scored: c.blocked.scored, unscored: c.blocked.unscored, saved_r: c.blocked.saved_r, missed_r: c.blocked.missed_r, net_r: c.blocked.net_r, per_trade_r: c.blocked.per_trade_r });
+  assert.equal(t.exempt.by_basis.decision.total_r, t.exempt.total_r);
+  // A council answer and an engine plan in one version are never read as one basis.
+  const mixed = amdGuardMetricsOf([{ bar_close: "x", guard: amdGuardRecord({ mode: "on", analysis: ACTIVE_BUYSIDE, on: { scope: "trend", trend_lean: 0.2, would_block_sides: ["long", "short"], counterfactual: [{ side: "long", kind: "blocked", basis: "council", trade: true }, { side: "short", kind: "blocked", basis: "engine_plan", trade: true }] } }),
+    outcome: null, outcome_sides: { long: { status: "closed", net_r: 0.5 }, short: { status: "closed", net_r: -1 } } }]).guard.on_clean.versions["C+scope:trend"].blocked;
+  assert.deepEqual([mixed.net_r, mixed.by_basis.council.net_r, mixed.by_basis.engine_plan.net_r], [0.5, -0.5, 1]);
   assert.equal(c.blocked.scored, rOf(stored[0]) === null ? 0 : 1);
   if (rOf(stored[1]) !== null) assert.equal(t.exempt.total_r, rOf(stored[1]));
   // No on counterfactual anywhere: no on_clean key (the metrics as they were).

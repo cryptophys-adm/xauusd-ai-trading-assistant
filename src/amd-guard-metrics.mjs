@@ -16,8 +16,10 @@
 // ("C" = scope all, "C+scope:trend"; never pooled), the otherwise-clean sides with their own outcome
 // (decision.amd_outcome_sides, cellCOutcome as above). `blocked`: the sides the guard held back with every other check
 // passing, saved / missed R as the record-period blocks. `exempt`: the sides the trend scope let through, their R (the
-// trade itself when the decision took it). no_trade: the engine's own selection gave no trade on that side. There was no
-// council choice for a blocked side (the council is skipped while both sides are blocked): the label says so.
+// trade itself when the decision took it). no_trade: the engine's own selection gave no trade on that side. Each group
+// also splits by the counterfactual's basis (`by_basis`: "decision" the live decision's own trade, "council" the
+// council's own answer, "engine_plan" the engine's plan at the confidence floor; only the bases present): under scope
+// trend one side can be held while the council answered the other, so the R are never all "no council choice".
 
 import { AMD_GUARD_VERSION, AMD_GUARD_OUTCOME, AMD_GUARD_RULE_VERSION_ALL } from "./amd-guard.mjs";
 
@@ -45,8 +47,10 @@ function scoreOf(outcomes) {
   };
 }
 
-/** The words on_clean carries: no council choice was made for these sides. */
-export const AMD_ON_CLEAN_LABEL = "on, otherwise clean (no council choice)";
+/** The words on_clean carries (the basis of each side's R is in by_basis). */
+export const AMD_ON_CLEAN_LABEL = "on, otherwise clean (counterfactual)";
+/** The bases a counterfactual side's trade can come from (src/decision-engine.mjs amdCounterfactuals). */
+export const AMD_ON_CLEAN_BASES = ["decision", "council", "engine_plan"];
 const sideR = (os, k) => { const o = os?.[k]; return o && o.status === "closed" && finite(o.net_r) ? o.net_r : null; };
 /** Pure: guard.on_clean from the guard rows ({ x, g }), keyed by rule version, or null when no row carries one. */
 function onCleanOf(guardRows) {
@@ -55,22 +59,29 @@ function onCleanOf(guardRows) {
     if (g.mode !== "on" || !Array.isArray(g.counterfactual) || !g.counterfactual.length) continue;
     const v = typeof g.rule_version === "string" ? g.rule_version : AMD_GUARD_RULE_VERSION_ALL;
     const os = parse(x.outcome_sides) || {};
-    const b = (by[v] ??= { blocked: { sides: 0, no_trade: 0, r: [] }, exempt: { sides: 0, no_trade: 0, r: [] } });
+    const group = () => ({ sides: 0, no_trade: 0, r: [], basis: {} });
+    const b = (by[v] ??= { blocked: group(), exempt: group() });
     for (const c of g.counterfactual) {
       const k = c?.side === "long" || c?.side === "short" ? c.side : null;
       if (!k) continue;
       const bucket = c.kind === "exempt" ? b.exempt : b.blocked;
-      bucket.sides++;
-      if (c.trade !== true) { bucket.no_trade++; continue; }
-      bucket.r.push(sideR(os, k));
+      const basis = AMD_ON_CLEAN_BASES.includes(c.basis) ? c.basis : "engine_plan";
+      const sub = (bucket.basis[basis] ??= { sides: 0, no_trade: 0, r: [] });
+      bucket.sides++; sub.sides++;
+      if (c.trade !== true) { bucket.no_trade++; sub.no_trade++; continue; }
+      const r = sideR(os, k);
+      bucket.r.push(r); sub.r.push(r);
     }
   }
   const versions = Object.keys(by);
   if (!versions.length) return null;
   const exemptOf = (e) => { const scored = e.r.filter(finite); return { sides: e.sides, no_trade: e.no_trade, scored: scored.length, unscored: e.r.length - scored.length, total_r: r2(scored.reduce((a, r) => a + r, 0)), per_trade_r: scored.length ? r2(scored.reduce((a, r) => a + r, 0) / scored.length) : null }; };
+  const blockedOf = (e) => ({ sides: e.sides, no_trade: e.no_trade, ...scoreOf(e.r) });
+  // Each group with its split by basis (in AMD_ON_CLEAN_BASES order, only the bases present).
+  const withBases = (e, f) => ({ ...f(e), by_basis: Object.fromEntries(AMD_ON_CLEAN_BASES.filter((x) => e.basis[x]).map((x) => [x, f(e.basis[x])])) });
   return {
     label: AMD_ON_CLEAN_LABEL,
-    versions: Object.fromEntries(versions.sort().map((v) => [v, { blocked: { sides: by[v].blocked.sides, no_trade: by[v].blocked.no_trade, ...scoreOf(by[v].blocked.r) }, exempt: exemptOf(by[v].exempt) }]))
+    versions: Object.fromEntries(versions.sort().map((v) => [v, { blocked: withBases(by[v].blocked, blockedOf), exempt: withBases(by[v].exempt, exemptOf) }]))
   };
 }
 
