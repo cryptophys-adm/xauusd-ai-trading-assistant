@@ -5,7 +5,7 @@
 // with the doctrine of its canon once a day and proposes each lasting difference to the Cerebrum
 // consensus, which executes it. Every value here is read from the running code, its variables and the
 // stored Omega settings: never typed in. No price, level, size or account appears.
-import { LENS_MODES, LENS_KNOBS, lensKnobs, readLensState } from "./lens-policy.mjs";
+import { LENS_MODES, LENS_KNOBS, lensKnobs, readLensState, floorHolds } from "./lens-policy.mjs";
 import { strategyArmMode, ARM_MAX } from "./strategy-arm.mjs";
 import { exec5mMode } from "./broker-trigger.mjs";
 import { activeWitnessWeights, decisionEngineEnabled, guardrailsFor, MIN_CONFIDENCE, modeThresholds, tradingMode } from "./decision-engine.mjs";
@@ -44,7 +44,8 @@ export async function nexusFacts(env) {
   const { beforeMs, afterMs } = blackoutWindow(env);
   // The weights in force: the auto-tuned set when one is active (src/witness-tuning.mjs).
   let weights = { ...activeWitnessWeights(env) };
-  try { weights = { ...(await activeWitnessTuning(env)).weights }; } catch { /* the static set */ }
+  let witnessSource = null;
+  try { const a = await activeWitnessTuning(env); weights = { ...a.weights }; witnessSource = a.source; } catch { /* the static set */ }
   // The room guardrail in 1H ranges, per mode and for the mode in force (src/room-tuning.mjs, owner 2026-11-19): an
   // operational value the learning protocol moves inside the owner's bounds, carried here for the doctrine protocol.
   const rooms = {};
@@ -76,7 +77,8 @@ export async function nexusFacts(env) {
     "decision.engine_enabled": decisionEngineEnabled(env),
     "decision.cadence": "15m",
     "decision.witness_weights": weights,
-    "decision.witness_tuning": tuningFrozen(env) ? "default" : "auto",
+    // Item 7: "owner_pinned" while the owner's pin holds (the tuner paused); else as before.
+    "decision.witness_tuning": tuningFrozen(env) ? "default" : witnessSource === "owner" ? "owner_pinned" : "auto",
     "decision.guardrails": guards,
     "decision.confirmation_required": guards.includes("confirmation"),
     // Owner 2026-11-11: the confirmation candle is the entry trigger (src/ea-signal.mjs entryTriggerFor).
@@ -106,19 +108,27 @@ export async function nexusFacts(env) {
   };
 }
 
-/** The knobs in force of one lens as doctrine facts (`<base>_<mode>` and the score knobs), plus its switch. */
+/**
+ * The knobs of one lens as doctrine facts (`<base>_<mode>` and the score knobs), plus its switch and its floor. Each knob
+ * is the doctrine's value as xauusd pulled it from Aether (or the anchor before any pull), never the floor rollback's
+ * weight: owner 2026-12-03 (option b) — reporting the floored 0 as the weight made Aether's council amend the doctrine
+ * to 0, and every canon change dropped that amendment again, so the floor lifted and re-floored on each cycle. The
+ * floor is its own fact, `<lens>.floored` (true while it holds); it is not a doctrine anchor, so the council never
+ * amends from it. The weights in force (src/lens-policy.mjs lensKnobs with the floor) are unchanged.
+ */
 async function lensFacts(env, lens) {
   const out = {};
   try {
     const st = await readLensState(env);
     for (const m of LENS_MODES) {
-      // The knob as the doctrine holds it (Aether's value or the anchor, at its floor after a rollback): the owner's switch
-      // is its own fact (<lens>.enabled), so a lens switched off does not report a weight of 0 outside its bound.
-      const k = lensKnobs(lens, m, { policy: st.policy, floor: st.floor, enabled: true, baseline: "sufficient" });
+      // The knob as the doctrine holds it (Aether's value or the anchor), without the floor: the owner's switch is its
+      // own fact (<lens>.enabled), so a lens switched off does not report a weight of 0 outside its bound.
+      const k = lensKnobs(lens, m, { policy: st.policy, floor: null, enabled: true, baseline: "sufficient" });
       for (const base of Object.keys(LENS_KNOBS).filter((b) => b.startsWith(`${lens}.`))) out[`${base}_${m}`] = k[base.split(".")[1]];
       if (m === "intraday") { out[`${lens}.score_floor`] = k.score_floor; out[`${lens}.score_window`] = k.score_window; }
     }
     out[`${lens}.enabled`] = st.switches[lens] !== false;
+    out[`${lens}.floored`] = floorHolds(lens, { policy: st.policy, floor: st.floor });
   } catch { /* none */ }
   return out;
 }

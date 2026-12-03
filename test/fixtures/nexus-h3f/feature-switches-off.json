@@ -860,6 +860,45 @@
       "write": "feature-switch"
     },
     {
+      "key": "STRATEGY_VETOES_OFF",
+      "label": "Strategy vetoes",
+      "description": "The strategy engine's vetoes; the tokens listed are the vetoes ON (prophet: Prophet's ruthless cut loss on the 1-hour chart blocks a long; gmi: the GMI verdict of a strong sell or buy on the 1-hour chart blocks the other side; swing_sentiment: in swing mode, composite sentiment at -0.6 or worse against the trade blocks it). A veto taken off no longer blocks and adds no caution; the decision names it in waived_vetoes. Emergency stop: type the key to change it. Restarts the mode evidence.",
+      "group": "plans",
+      "worker": "ai",
+      "values": {
+        "type": "tokens",
+        "tokens": [
+          "prophet",
+          "gmi",
+          "swing_sentiment"
+        ],
+        "on": [
+          "prophet",
+          "gmi",
+          "swing_sentiment"
+        ]
+      },
+      "value": [
+        "prophet",
+        "gmi",
+        "swing_sentiment"
+      ],
+      "source": "default",
+      "config_value": null,
+      "default_value": [
+        "prophet",
+        "gmi",
+        "swing_sentiment"
+      ],
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": true,
+      "emergency_stop": true,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
       "key": "TP1_MIN_R",
       "label": "TP1 floor (R)",
       "description": "TP1-KZ: the first target (the nearest key zone ahead) must pay at least this many R, else the agent has no plan and the side waits (0.8 to 1.5, in steps of 0.1). It moves every agent's TP1 and the reward check in every mode at once. Omega's 1m re-entry keeps its own 1R.",

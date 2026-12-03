@@ -60,7 +60,9 @@ export const GATING_FS1_CONTROLS = Object.freeze(["ZONE_PRIORITY", "ZONE_AHEAD_M
   // PR-G2.4: the live range cell bar (two number rows), on the Cell gate node.
   "CELL_GATE_MIN_SETUPS", "CELL_GATE_MIN_MEAN_R",
   // PR-G2.5: TP1-KZ's floor (a number row that restarts the mode evidence), on the Plan and Reward nodes.
-  "TP1_MIN_R"]);
+  "TP1_MIN_R",
+  // PR-G2.6: the strategy vetoes (a token row and an emergency stop: the key typed), on the No veto node.
+  "STRATEGY_VETOES_OFF"]);
 // RFC2c: its three switches are shown read only (changed on the Feature switches page); so is ICT_SETUP_MODE
 // (src/ict-setup.mjs), on the ICT setup node; and RFC2c's follow-up ORB_REGIME_ROUTER_MODE.
 export const GATING_FS1_READ_ONLY = Object.freeze(["GRID_ADAPT_MODE", "HARMONIC_PRZ_LEVEL_MODE", "profit_lock_gate", "limit_first", "SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE", "ICT_SETUP_MODE", "ORB_REGIME_ROUTER_MODE", "MSS_WITNESS_MODE"]);

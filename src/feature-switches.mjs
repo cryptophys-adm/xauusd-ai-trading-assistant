@@ -19,6 +19,7 @@
 // order owner override > auto-revert > env is decided from the resolved env alone.
 
 import { PM_LINE_IDS } from "./pm-line-breaker.mjs";
+import { STRATEGY_VETO_IDS } from "./strategy-engine.mjs";
 
 export const FEATURE_SWITCHES_VERSION = "cryptophys.feature-switches.v1";
 /** The owner's overrides: { KEY: { value, actor, at } } (actor a role word). Written only by the AI Worker's owner POST. */
@@ -298,6 +299,15 @@ export const FEATURE_SWITCHES = Object.freeze([
     key: "RANGE_CELL_GATE", label: "Range cell gate", group: "plans", emergency_stop: true,
     description: "Range mode: a range strategy trades only with the H4/D1 trend and only in a cell whose evidence passes (its bar of setups and mean R). Off lets the signal trade every range cell, proven or not. Emergency stop: type the key to change it.",
     values: ["on", "off"], default_value: "on", config_value: null, read: onUnlessOff
+  }),
+  entry({
+    // PR-G2.6: src/strategy-engine.mjs vetoesOff, riskChecks' three vetoes; the env holds the vetoes left OFF.
+    key: "STRATEGY_VETOES_OFF", label: "Strategy vetoes", group: "plans", emergency_stop: true, restarts_mode_evidence: true,
+    description: "The strategy engine's vetoes; the tokens listed are the vetoes ON (prophet: Prophet's ruthless cut loss on the 1-hour chart blocks a long; gmi: the GMI verdict of a strong sell or buy on the 1-hour chart blocks the other side; swing_sentiment: in swing mode, composite sentiment at -0.6 or worse against the trade blocks it). A veto taken off no longer blocks and adds no caution; the decision names it in waived_vetoes. Emergency stop: type the key to change it. Restarts the mode evidence.",
+    values: { tokens: STRATEGY_VETO_IDS }, default_value: [...STRATEGY_VETO_IDS], config_value: null,
+    // The env holds the vetoes left OFF; the panel shows the vetoes ON.
+    read: (raw) => { const off = tokensGiven(raw); return STRATEGY_VETO_IDS.filter((t) => !off.has(t)); },
+    toEnv: (on) => STRATEGY_VETO_IDS.filter((t) => !on.includes(t)).join(",")
   }),
   entry({
     // PR-G2.5: src/strategy-engine.mjs tp1MinROf, TP1-KZ's floor; any value but 1 joins the rule version (src/mode-shadow.mjs).
