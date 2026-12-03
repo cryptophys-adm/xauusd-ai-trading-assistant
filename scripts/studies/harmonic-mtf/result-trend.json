@@ -1,0 +1,570 @@
+{
+  "study": "HMTF-TREND",
+  "plan_sha256": "4e087108d73ddf90f77c5885a118aff6bf854ad3b303488037420c536a7f1b8e",
+  "script_sha256": "3ef4fe3a6838e6b3f6169debb0e793c13012daf93119608240951798e8c21cc7",
+  "data_sha256": {
+    "bars1m": "f1fc92a8f7bd38f434bd64cbca71b592bfb51ea8723f64138d0fd68270d8afaf",
+    "series": "53883564b17d3f31901ef54100552deebbd58c063ff4794f116c53b51b23ba16",
+    "keylevels": "26fc00cc747d394e6644177f5ad043979b4d20c1f94ac514d94f21a209e11a09"
+  },
+  "code": {
+    "harmonic_patterns": "dab5258bbd03cfbc1f4702da0e8cb1bd127a75acf7055e919e6f7064dbc9a599",
+    "ict_setup": "c3745b426a3b2763d6d85edda1d1b71489921902377bfec8ae7b5ebbeb49110b",
+    "smc_structure": "45883daaa9fdcb57080c87711138ff1ffa65d8ee66b06dda0bcd099d32759b10"
+  },
+  "split_cut": "2026-11-27T18:00",
+  "volume_days": 13,
+  "class_counts": {
+    "5m": {
+      "with": 95,
+      "against": 137,
+      "unknown": 0
+    },
+    "15m": {
+      "with": 35,
+      "against": 82,
+      "unknown": 0
+    },
+    "1H": {
+      "with": 1,
+      "against": 18,
+      "unknown": 0
+    },
+    "4H": {
+      "with": 1,
+      "against": 2,
+      "unknown": 0
+    },
+    "1D": {
+      "with": 2,
+      "against": 0,
+      "unknown": 0
+    }
+  },
+  "family": [
+    {
+      "scope": "overall",
+      "metric": "reversal",
+      "train": {
+        "nWith": 82,
+        "nAgainst": 113,
+        "with": 0.561,
+        "against": 0.372,
+        "diff": 0.189,
+        "ci": [
+          0.013,
+          0.344
+        ],
+        "p": 0.042
+      },
+      "test": {
+        "nWith": 22,
+        "nAgainst": 60,
+        "with": 0.318,
+        "against": 0.467,
+        "diff": -0.148,
+        "ci": [
+          -0.364,
+          -0.103
+        ],
+        "p": 0.001
+      },
+      "holm": 0.005,
+      "verdict": "insufficient"
+    },
+    {
+      "scope": "overall",
+      "metric": "net R to T1",
+      "train": {
+        "nWith": 82,
+        "nAgainst": 113,
+        "with": 0.227,
+        "against": 0.103,
+        "diff": 0.124,
+        "ci": [
+          -1.088,
+          0.913
+        ],
+        "p": 0.769
+      },
+      "test": {
+        "nWith": 22,
+        "nAgainst": 60,
+        "with": -0.545,
+        "against": -0.186,
+        "diff": -0.36,
+        "ci": [
+          -0.767,
+          -0.086
+        ],
+        "p": 0.001
+      },
+      "holm": 0.005,
+      "verdict": "insufficient"
+    },
+    {
+      "scope": "overall",
+      "metric": "net R to T2",
+      "train": {
+        "nWith": 84,
+        "nAgainst": 118,
+        "with": -0.045,
+        "against": 0.47,
+        "diff": -0.515,
+        "ci": [
+          -2.279,
+          0.694
+        ],
+        "p": 0.584
+      },
+      "test": {
+        "nWith": 22,
+        "nAgainst": 63,
+        "with": -0.641,
+        "against": -0.105,
+        "diff": -0.536,
+        "ci": [
+          -1.038,
+          -0.314
+        ],
+        "p": 0.001
+      },
+      "holm": 0.005,
+      "verdict": "insufficient"
+    },
+    {
+      "scope": "5m",
+      "metric": "reversal",
+      "train": {
+        "nWith": 71,
+        "nAgainst": 91,
+        "with": 0.549,
+        "against": 0.385,
+        "diff": 0.165,
+        "ci": [
+          -0.039,
+          0.343
+        ],
+        "p": 0.107
+      },
+      "test": {
+        "nWith": 20,
+        "nAgainst": 33,
+        "with": 0.3,
+        "against": 0.515,
+        "diff": -0.215,
+        "ci": [
+          -0.333,
+          -0.146
+        ],
+        "p": 0.001
+      },
+      "holm": 0.005,
+      "verdict": "insufficient"
+    },
+    {
+      "scope": "5m",
+      "metric": "net R to T1",
+      "train": {
+        "nWith": 71,
+        "nAgainst": 91,
+        "with": 0.228,
+        "against": 0.231,
+        "diff": -0.002,
+        "ci": [
+          -1.262,
+          0.931
+        ],
+        "p": 0.935
+      },
+      "test": {
+        "nWith": 20,
+        "nAgainst": 33,
+        "with": -0.563,
+        "against": -0.105,
+        "diff": -0.459,
+        "ci": [
+          -0.841,
+          -0.086
+        ],
+        "p": 0.001
+      },
+      "holm": 0.005,
+      "verdict": "insufficient"
+    },
+    {
+      "scope": "5m",
+      "metric": "net R to T2",
+      "train": {
+        "nWith": 71,
+        "nAgainst": 96,
+        "with": -0.034,
+        "against": 0.666,
+        "diff": -0.699,
+        "ci": [
+          -2.667,
+          0.853
+        ],
+        "p": 0.528
+      },
+      "test": {
+        "nWith": 20,
+        "nAgainst": 34,
+        "with": -0.595,
+        "against": -0.074,
+        "diff": -0.521,
+        "ci": [
+          -0.766,
+          -0.311
+        ],
+        "p": 0.001
+      },
+      "holm": 0.005,
+      "verdict": "insufficient"
+    },
+    {
+      "scope": "15m",
+      "metric": "reversal",
+      "train": {
+        "nWith": 11,
+        "nAgainst": 17,
+        "with": 0.636,
+        "against": 0.353,
+        "diff": 0.283,
+        "ci": [
+          -0.238,
+          0.576
+        ],
+        "p": 0.157
+      },
+      "test": {
+        "nWith": 2,
+        "nAgainst": 27,
+        "with": 0.5,
+        "against": 0.407,
+        "diff": 0.093,
+        "ci": [
+          -0.083,
+          0.2
+        ],
+        "p": 0.207
+      },
+      "holm": 0.207,
+      "verdict": "insufficient"
+    },
+    {
+      "scope": "15m",
+      "metric": "net R to T1",
+      "train": {
+        "nWith": 11,
+        "nAgainst": 17,
+        "with": 0.218,
+        "against": -0.35,
+        "diff": 0.567,
+        "ci": [
+          -0.6,
+          1.161
+        ],
+        "p": 0.176
+      },
+      "test": {
+        "nWith": 2,
+        "nAgainst": 27,
+        "with": -0.364,
+        "against": -0.285,
+        "diff": -0.079,
+        "ci": [
+          -0.823,
+          -0.035
+        ],
+        "p": 0.03
+      },
+      "holm": 0.061,
+      "verdict": "insufficient"
+    },
+    {
+      "scope": "15m",
+      "metric": "net R to T2",
+      "train": {
+        "nWith": 13,
+        "nAgainst": 17,
+        "with": -0.107,
+        "against": -0.329,
+        "diff": 0.222,
+        "ci": [
+          -0.952,
+          0.94
+        ],
+        "p": 0.472
+      },
+      "test": {
+        "nWith": 2,
+        "nAgainst": 29,
+        "with": -1.107,
+        "against": -0.142,
+        "diff": -0.966,
+        "ci": [
+          -2.278,
+          -0.892
+        ],
+        "p": 0.001
+      },
+      "holm": 0.005,
+      "verdict": "insufficient"
+    }
+  ],
+  "table": {
+    "overall": {
+      "with": {
+        "n": 111,
+        "reversal": 0.51,
+        "r_t1": 0.063,
+        "r_t2": -0.169
+      },
+      "against": {
+        "n": 184,
+        "reversal": 0.405,
+        "r_t1": 0.003,
+        "r_t2": 0.27
+      },
+      "unknown": {
+        "n": 0,
+        "reversal": null,
+        "r_t1": null,
+        "r_t2": null
+      }
+    },
+    "5m": {
+      "with": {
+        "n": 95,
+        "reversal": 0.495,
+        "r_t1": 0.054,
+        "r_t2": -0.157
+      },
+      "against": {
+        "n": 132,
+        "reversal": 0.419,
+        "r_t1": 0.141,
+        "r_t2": 0.472
+      },
+      "unknown": {
+        "n": 0,
+        "reversal": null,
+        "r_t1": null,
+        "r_t2": null
+      }
+    },
+    "15m": {
+      "with": {
+        "n": 16,
+        "reversal": 0.615,
+        "r_t1": 0.128,
+        "r_t2": -0.24
+      },
+      "against": {
+        "n": 47,
+        "reversal": 0.386,
+        "r_t1": -0.31,
+        "r_t2": -0.211
+      },
+      "unknown": {
+        "n": 0,
+        "reversal": null,
+        "r_t1": null,
+        "r_t2": null
+      }
+    },
+    "1H": {
+      "with": {
+        "n": 0,
+        "reversal": null,
+        "r_t1": null,
+        "r_t2": null
+      },
+      "against": {
+        "n": 5,
+        "reversal": 0.2,
+        "r_t1": -0.68,
+        "r_t2": -0.568
+      },
+      "unknown": {
+        "n": 0,
+        "reversal": null,
+        "r_t1": null,
+        "r_t2": null
+      }
+    },
+    "4H": {
+      "with": {
+        "n": 0,
+        "reversal": null,
+        "r_t1": null,
+        "r_t2": null
+      },
+      "against": {
+        "n": 0,
+        "reversal": null,
+        "r_t1": null,
+        "r_t2": null
+      },
+      "unknown": {
+        "n": 0,
+        "reversal": null,
+        "r_t1": null,
+        "r_t2": null
+      }
+    },
+    "1D": {
+      "with": {
+        "n": 0,
+        "reversal": null,
+        "r_t1": null,
+        "r_t2": null
+      },
+      "against": {
+        "n": 0,
+        "reversal": null,
+        "r_t1": null,
+        "r_t2": null
+      },
+      "unknown": {
+        "n": 0,
+        "reversal": null,
+        "r_t1": null,
+        "r_t2": null
+      }
+    }
+  },
+  "volume": {
+    "5m": {
+      "with_trend": {
+        "d_in_prz": {
+          "mean": 7.3,
+          "max": 22,
+          "total": 95
+        },
+        "invalidated": {
+          "mean": 4.6,
+          "max": 12,
+          "total": 60
+        }
+      },
+      "all": {
+        "d_in_prz": {
+          "mean": 17.6,
+          "max": 33,
+          "total": 229
+        },
+        "invalidated": {
+          "mean": 12.5,
+          "max": 23,
+          "total": 162
+        }
+      }
+    },
+    "15m": {
+      "with_trend": {
+        "d_in_prz": {
+          "mean": 1.2,
+          "max": 5,
+          "total": 16
+        },
+        "invalidated": {
+          "mean": 0.7,
+          "max": 3,
+          "total": 9
+        }
+      },
+      "all": {
+        "d_in_prz": {
+          "mean": 5,
+          "max": 21,
+          "total": 65
+        },
+        "invalidated": {
+          "mean": 3.9,
+          "max": 19,
+          "total": 51
+        }
+      }
+    },
+    "1H": {
+      "with_trend": {
+        "d_in_prz": {
+          "mean": 0,
+          "max": 0,
+          "total": 0
+        },
+        "invalidated": {
+          "mean": 0,
+          "max": 0,
+          "total": 0
+        }
+      },
+      "all": {
+        "d_in_prz": {
+          "mean": 0.5,
+          "max": 2,
+          "total": 7
+        },
+        "invalidated": {
+          "mean": 0.5,
+          "max": 2,
+          "total": 6
+        }
+      }
+    },
+    "4H": {
+      "with_trend": {
+        "d_in_prz": {
+          "mean": 0,
+          "max": 0,
+          "total": 0
+        },
+        "invalidated": {
+          "mean": 0,
+          "max": 0,
+          "total": 0
+        }
+      },
+      "all": {
+        "d_in_prz": {
+          "mean": 0.2,
+          "max": 1,
+          "total": 2
+        },
+        "invalidated": {
+          "mean": 0,
+          "max": 0,
+          "total": 0
+        }
+      }
+    },
+    "1D": {
+      "with_trend": {
+        "d_in_prz": {
+          "mean": 0,
+          "max": 0,
+          "total": 0
+        },
+        "invalidated": {
+          "mean": 0,
+          "max": 0,
+          "total": 0
+        }
+      },
+      "all": {
+        "d_in_prz": {
+          "mean": 0,
+          "max": 0,
+          "total": 0
+        },
+        "invalidated": {
+          "mean": 0,
+          "max": 0,
+          "total": 0
+        }
+      }
+    }
+  }
+}

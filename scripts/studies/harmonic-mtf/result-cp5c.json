@@ -1,0 +1,380 @@
+{
+  "study": "HMTF-CP5C",
+  "plan_sha256": "1fa879f92860711972f64f07d1e4582702dff4ac77cd168353ef5ea97566e75c",
+  "script_sha256": "083d236d2d19065c7f8a6bcbd0b7fc425cff5e14d7d630ecb53869085c1f66e4",
+  "data_sha256": {
+    "bars1m": "f1fc92a8f7bd38f434bd64cbca71b592bfb51ea8723f64138d0fd68270d8afaf",
+    "series": "53883564b17d3f31901ef54100552deebbd58c063ff4794f116c53b51b23ba16"
+  },
+  "code": {
+    "chart_patterns": "e2670d4287f2ff4484e8242999a514092dfad71c3b6ba9a5c6ba701cd97b3784",
+    "harmonic_patterns": "dab5258bbd03cfbc1f4702da0e8cb1bd127a75acf7055e919e6f7064dbc9a599",
+    "ict_setup": "c3745b426a3b2763d6d85edda1d1b71489921902377bfec8ae7b5ebbeb49110b",
+    "smc_structure": "45883daaa9fdcb57080c87711138ff1ffa65d8ee66b06dda0bcd099d32759b10"
+  },
+  "split": "2026-11-27T18:00Z",
+  "n5m": {
+    "scored": 227,
+    "C": 197,
+    "A_line": 129,
+    "A_target": 13,
+    "neither": 12
+  },
+  "family": [
+    {
+      "comparison": "5m C - not-C: reversal",
+      "train": {
+        "nA": 143,
+        "nB": 19,
+        "a": 0.455,
+        "b": 0.474,
+        "diff": -0.019,
+        "ci": [
+          -0.479,
+          0.301
+        ],
+        "p": 0.911
+      },
+      "test": {
+        "nA": 46,
+        "nB": 7,
+        "a": 0.413,
+        "b": 0.571,
+        "diff": -0.158,
+        "ci": [
+          -0.765,
+          0.286
+        ],
+        "p": 0.566
+      },
+      "holm": 1,
+      "verdict": "insufficient"
+    },
+    {
+      "comparison": "5m C - not-C: net R to T1",
+      "train": {
+        "nA": 143,
+        "nB": 19,
+        "a": 0.309,
+        "b": -0.367,
+        "diff": 0.676,
+        "ci": [
+          -0.424,
+          1.865
+        ],
+        "p": 0.2
+      },
+      "test": {
+        "nA": 46,
+        "nB": 7,
+        "a": -0.364,
+        "b": 0.289,
+        "diff": -0.653,
+        "ci": [
+          -1.688,
+          0.495
+        ],
+        "p": 0.294
+      },
+      "holm": 0.883,
+      "verdict": "insufficient"
+    },
+    {
+      "comparison": "5m C - not-C: net R to T2",
+      "train": {
+        "nA": 148,
+        "nB": 19,
+        "a": 0.462,
+        "b": -0.359,
+        "diff": 0.821,
+        "ci": [
+          -0.431,
+          2.666
+        ],
+        "p": 0.274
+      },
+      "test": {
+        "nA": 47,
+        "nB": 7,
+        "a": -0.31,
+        "b": 0.025,
+        "diff": -0.335,
+        "ci": [
+          -1.318,
+          0.489
+        ],
+        "p": 0.674
+      },
+      "holm": 1,
+      "verdict": "insufficient"
+    }
+  ],
+  "descriptive_5m": {
+    "A-line": {
+      "all": {
+        "n": 129,
+        "reversal": 0.504,
+        "r_t1": -0.102,
+        "r_t2": -0.06
+      },
+      "vs_neither": {
+        "reversal": {
+          "train": {
+            "diff": 0.385,
+            "nA": 87,
+            "nB": 6
+          },
+          "test": {
+            "diff": -0.218,
+            "ci": [
+              -0.568,
+              0.2
+            ],
+            "nA": 34,
+            "nB": 5
+          }
+        },
+        "net R to T1": {
+          "train": {
+            "diff": 0.803,
+            "nA": 87,
+            "nB": 6
+          },
+          "test": {
+            "diff": -0.894,
+            "ci": [
+              -1.821,
+              0.208
+            ],
+            "nA": 34,
+            "nB": 5
+          }
+        },
+        "net R to T2": {
+          "train": {
+            "diff": 0.69,
+            "nA": 92,
+            "nB": 6
+          },
+          "test": {
+            "diff": -0.883,
+            "ci": [
+              -1.855,
+              0.136
+            ],
+            "nA": 34,
+            "nB": 5
+          }
+        }
+      }
+    },
+    "A-target": {
+      "all": {
+        "n": 13,
+        "reversal": 0.545,
+        "r_t1": 0.062,
+        "r_t2": 0.364
+      },
+      "vs_neither": {
+        "reversal": {
+          "train": {
+            "diff": 0.389,
+            "nA": 9,
+            "nB": 6
+          },
+          "test": {
+            "diff": -0.1,
+            "ci": [
+              -0.667,
+              0.571
+            ],
+            "nA": 2,
+            "nB": 5
+          }
+        },
+        "net R to T1": {
+          "train": {
+            "diff": 0.935,
+            "nA": 9,
+            "nB": 6
+          },
+          "test": {
+            "diff": -0.844,
+            "ci": [
+              -2.125,
+              0.455
+            ],
+            "nA": 2,
+            "nB": 5
+          }
+        },
+        "net R to T2": {
+          "train": {
+            "diff": 1.258,
+            "nA": 11,
+            "nB": 6
+          },
+          "test": {
+            "diff": -1.615,
+            "ci": [
+              -2.658,
+              -0.234
+            ],
+            "nA": 2,
+            "nB": 5
+          }
+        }
+      }
+    },
+    "C-only": {
+      "all": {
+        "n": 86,
+        "reversal": 0.386,
+        "r_t1": 0.448,
+        "r_t2": 0.668
+      },
+      "vs_neither": {
+        "reversal": {
+          "train": {
+            "diff": 0.196,
+            "nA": 69,
+            "nB": 6
+          },
+          "test": {
+            "diff": -0.1,
+            "ci": [
+              -0.643,
+              0.588
+            ],
+            "nA": 14,
+            "nB": 5
+          }
+        },
+        "net R to T1": {
+          "train": {
+            "diff": 1.335,
+            "nA": 69,
+            "nB": 6
+          },
+          "test": {
+            "diff": -0.573,
+            "ci": [
+              -1.875,
+              1.031
+            ],
+            "nA": 14,
+            "nB": 5
+          }
+        },
+        "net R to T2": {
+          "train": {
+            "diff": 1.469,
+            "nA": 69,
+            "nB": 6
+          },
+          "test": {
+            "diff": -0.637,
+            "ci": [
+              -2.011,
+              1.069
+            ],
+            "nA": 15,
+            "nB": 5
+          }
+        }
+      }
+    },
+    "C and A": {
+      "all": {
+        "n": 111,
+        "reversal": 0.491,
+        "r_t1": -0.092,
+        "r_t2": -0.021
+      },
+      "vs_neither": {
+        "reversal": {
+          "train": {
+            "diff": 0.374,
+            "nA": 74,
+            "nB": 6
+          },
+          "test": {
+            "diff": -0.225,
+            "ci": [
+              -0.644,
+              0.148
+            ],
+            "nA": 32,
+            "nB": 5
+          }
+        },
+        "net R to T1": {
+          "train": {
+            "diff": 0.841,
+            "nA": 74,
+            "nB": 6
+          },
+          "test": {
+            "diff": -0.915,
+            "ci": [
+              -1.894,
+              0.091
+            ],
+            "nA": 32,
+            "nB": 5
+          }
+        },
+        "net R to T2": {
+          "train": {
+            "diff": 0.741,
+            "nA": 79,
+            "nB": 6
+          },
+          "test": {
+            "diff": -0.842,
+            "ci": [
+              -1.816,
+              0.155
+            ],
+            "nA": 32,
+            "nB": 5
+          }
+        }
+      }
+    },
+    "neither": {
+      "n": 12,
+      "reversal": 0.364,
+      "r_t1": -0.217,
+      "r_t2": -0.126
+    }
+  },
+  "with_trend_5m": {
+    "C": {
+      "n": 78,
+      "reversal": 0.494,
+      "r_t1": 0.103,
+      "r_t2": -0.177
+    },
+    "notC": {
+      "n": 17,
+      "reversal": 0.5,
+      "r_t1": -0.213,
+      "r_t2": -0.045
+    }
+  },
+  "reference_15m": {
+    "C": {
+      "n": 48,
+      "reversal": 0.5,
+      "r_t1": -0.075,
+      "r_t2": -0.136
+    },
+    "notC": {
+      "n": 15,
+      "reversal": 0.182,
+      "r_t1": -0.775,
+      "r_t2": -0.522
+    }
+  }
+}
