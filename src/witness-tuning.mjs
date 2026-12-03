@@ -49,6 +49,8 @@ const LABEL = Object.freeze({ D1: "daily room", H4: "4-hour room", H1: "1-hour r
 const SCORED = new Set(["hit", "miss", "neutral", "missed_opportunity"]);
 /** Recorded checks that no longer gate a decision. */
 export const NON_GATING = Object.freeze(new Set(["confirmation"]));
+/** The witnesses outside the tuner, replayed at their recorded weight: lens A's POSITIONING and the MSS witness. */
+export const OUTSIDE_TUNER = Object.freeze(new Set(["POSITIONING", "MSS"]));
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
 const r4 = (x) => Math.round(x * 10_000) / 10_000;
 const r3 = (x) => (isNum(x) ? Math.round(x * 1000) / 1000 : null);
@@ -130,9 +132,11 @@ export function replayDecision(d, weights) {
   if (!Array.isArray(d?.checks?.long) || !Array.isArray(d?.checks?.short) || !d.checks.long.length || !d.checks.short.length) return null;
   // POSITIONING (docs/RFC_POSITIONING_LIQUIDITY.md §3.4) is outside the tuner: every arm keeps it at its recorded
   // weight and scales the arm's set by 1 - w, as the live engine does (SESSION is fixed the same way).
-  const pos = (d.witnesses || []).find((c) => c.key === "POSITIONING" && isNum(c.weight));
-  const pw = pos ? pos.weight : 0;
-  const cards = (d.witnesses || []).map((c) => ({ ...c, weight: c.key === "POSITIONING" ? pw : isNum(weights?.[c.key]) ? weights[c.key] * (1 - pw) : 0 }));
+  // The MSS witness (src/mss-witness.mjs, MSS_WITNESS_MODE "on") is outside it too, at its recorded weight: the arm's set
+  // scales by 1 - (the fixed witnesses' recorded weights), which is the live engine's (1 - pw)(1 - mw).
+  const fixed = (d.witnesses || []).filter((c) => OUTSIDE_TUNER.has(c.key) && isNum(c.weight));
+  const pw = fixed.reduce((sum, c) => sum + c.weight, 0);
+  const cards = (d.witnesses || []).map((c) => ({ ...c, weight: OUTSIDE_TUNER.has(c.key) ? (isNum(c.weight) ? c.weight : 0) : isNum(weights?.[c.key]) ? weights[c.key] * (1 - pw) : 0 }));
   const q = quorumOf(cards, { now: d.decided_ms });
   const t = modeThresholds(d.mode);
   const quorumPass = (dir) => {
@@ -388,7 +392,7 @@ const truthy = (v) => v === true || v === 1 || v === "1" || v === "true";
 export function decisionFromRow(row) {
   const close = keyCloseMs(row.decision_key);
   if (!Number.isFinite(close)) return null;
-  const witnesses = (parse(row.w) || []).map(([key, available, stale, lean, at, weight]) => ({ key, available: truthy(available), stale: truthy(stale), lean: isNum(lean) ? lean : null, at: at ?? null, ...(key === "POSITIONING" && isNum(weight) ? { weight } : {}) }));
+  const witnesses = (parse(row.w) || []).map(([key, available, stale, lean, at, weight]) => ({ key, available: truthy(available), stale: truthy(stale), lean: isNum(lean) ? lean : null, at: at ?? null, ...(OUTSIDE_TUNER.has(key) && isNum(weight) ? { weight } : {}) }));
   const checks = (s) => (parse(s) || []).map(([id, pass]) => ({ id, pass: truthy(pass) }));
   const long = checks(row.gl), short = checks(row.gs);
   const quorumOfSide = (list) => { const q = list.find((c) => c.id === "quorum"); return q ? q.pass : null; };

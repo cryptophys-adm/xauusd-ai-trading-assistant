@@ -88,6 +88,9 @@
     // ICT setup layer (src/ict-setup.mjs): record stores decision.ict_setup and the shadow agent ict_sweep_mss's plans; on
     // adds a caution / confluence note for the council (never a block). The owner flips it on Feature switches.
     "ICT_SETUP_MODE": "record",
+    // MSS witness (src/mss-witness.mjs): record stores decision.mss_witness (per-timeframe MSS, lean, counterfactual);
+    // on (the owner's flip, after the record counterfactual is reported) adds the witness to the quorum at 0.25.
+    "MSS_WITNESS_MODE": "record",
     "COUNCIL_CONF_RETRY": "on",
     // AU1 (d) council skip (src/decision-engine.mjs): skip decision_council when both long and short fail guardrails
     // (100% deterministic WAIT on 427/952 D1 bars, saving ~44.9% of council calls); "off" restores calling every bar.
