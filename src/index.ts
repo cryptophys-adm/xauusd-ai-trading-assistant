@@ -302,6 +302,7 @@ import { indicatorAgents } from "./indicator-registry.mjs";
 import { scoreRecentStatements, detectRecentStuckStates, scorecards, listStuckStates, outcomeSummary, ENGINE_SUBJECT, SCORING, SCORING_VERSION } from "./outcome-scoring.mjs";
 import { publishPlatformReports, platformStatus } from "./platform-reports.mjs";
 import { runShadowVersions, readShadowVersions } from "./shadow-versions.mjs";
+import { runProphetSelfcheck } from "./prophet-selfcheck.mjs";
 import { tuningView } from "./tuning.mjs";
 import { readCorrelations } from "./correlations.mjs";
 import { refreshCalendar, readCalendar, gatedEvents } from "./econ-calendar.mjs";
@@ -3622,6 +3623,12 @@ export default {
           } catch (e) { console.error("knowledge_verdicts_failed", e instanceof Error ? e.message : String(e)); }
           try { console.log("shadow_versions", JSON.stringify(await runShadowVersions(env, { candidates: await shadowCandidates(env) }))); }
           catch (e) { console.error("shadow_versions_failed", e instanceof Error ? e.message : String(e)); }
+          // The Prophet r38 self-check (src/prophet-selfcheck.mjs, record only): every 3rd UTC hour while gold trades, the
+          // newest closed 5m and 15m bars' stored records against their recomputation. One price-free log line.
+          try {
+            const sc = await runProphetSelfcheck(env, { now: event.scheduledTime || Date.now() });
+            if (sc.status !== "not_due" && sc.status !== "off") console.log("prophet_selfcheck", JSON.stringify(sc));
+          } catch (e) { console.error("prophet_selfcheck_failed", e instanceof Error ? e.message : String(e)); }
           // Neuron allocation by reputation (owner 2026-11-14, src/agent-allocation.mjs): a room agent below 45% over
           // 60 decided calls goes to shadow in that room, and back at 50%; the owner hears of each move.
           try {
