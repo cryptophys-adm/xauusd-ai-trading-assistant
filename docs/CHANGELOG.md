@@ -5,6 +5,7 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-03
+- ci(preview-e2e): the War Room bar draw samples without replacement from the last 30 days (2,880 bars), up to 300 distinct probes (orchestrator 2026-12-03). The shared preview D1 had filled the last 10 days: passing runs hit 39-90 taken bars first, and PR 848 missed all 60 draws in 3 runs. The wider window is safe: the room checks no bar age (the task carries the run's own 5m context; `liveEvidence` says stale_bar only when that context is not the bar), the ingress rejects only a future candle_time, the H1 HUD fixture is keyed by the last closed hour and the second room's 15m HUD is written by the run itself. The explicit failure message stays; no D1 write and no room deletion. Protected path: merges on the owner's word.
 - feat(amd): the AMD guard's scope switch and the on-mode counterfactual record (orchestrator 2026-12-03 after AMD-ON-20261203; owner: "masih demo jadi kerjakan sekarang saja").
   - `AMD_GUARD_SCOPE` (FS1, `all` | `trend`; code default and wrangler.jsonc `all`, which keeps today's rule byte for byte). Under `trend`, while the guard is on and the rule is active, the side with the trend passes, noted only. The trend test is zone_ahead's own: `strategy.trend`, `ZONE_TREND_LEAN`. With no readable trend, both sides are blocked. Record and off ignore the scope.
   - "On" records stamp `amd_guard.scope`, `rule_version` ("C", "C+scope:trend") and `trend_lean`.
