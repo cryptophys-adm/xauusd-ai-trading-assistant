@@ -31,6 +31,7 @@ import { knownGap, officialFor } from "./official-releases.mjs";
 import { titlesAgree } from "./econ-releases.mjs";
 import { US10Y_DAILY_KEY, US10Y_TOLERANCE_PP, us10yFresh } from "./us10y-daily.mjs";
 import { FEED_FRESH_MS } from "./corpus-oracle.mjs";
+import { prophetSelfcheckIssues } from "./prophet-selfcheck.mjs";
 
 export const HEALTH_AGENT_ID = "xauusd-risk-manager";
 export const HEALTH_REPORTS_PER_HOUR = 3;
@@ -740,6 +741,9 @@ export async function detectHealthIssues(env, now = Date.now()) {
   // 13. The Positioning & Liquidity analyst (docs/RFC_POSITIONING_LIQUIDITY.md §10): cot_stale, liquidity_archive_stale,
   //     lens_at_floor (info, reported once).
   try { out.push(...(await lensHealthIssues(env, now))); } catch { /* never fatal */ }
+  // 14. The Prophet r38 self-check (src/prophet-selfcheck.mjs, 2026-12-03): not compared for 24 trading hours, or a bar
+  //     whose stored record and recomputation differ (both late: a record, never a stop).
+  try { out.push(...(await prophetSelfcheckIssues(env, now))); } catch { /* never fatal */ }
 
   // 9. End-to-end sync with Aether (hardening 2026-11-09): each warning check of AetherReader.sync()
   //    and of this side (KB hash match, this Worker's card push). Production only (binding absent elsewhere).
