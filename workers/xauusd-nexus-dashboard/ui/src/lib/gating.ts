@@ -7,7 +7,7 @@
 // Worker itself, PR-G2.3 POST /omega/api/room-pin; this page only posts to them). No React here.
 import { arr, num, obj, str } from "./intel";
 import { gmt7ClockOf, utcClockOf } from "./entryZone";
-import { amdMetricsLine, amdMetricsOf, FS_PATH, postSwitch, type PostResult } from "./featureSwitches";
+import { amdMetricsLine, amdMetricsOf, FS_PATH, postSwitch, type PostResult, type SwitchValue } from "./featureSwitches";
 import type { Tone } from "./tokens";
 
 /**
@@ -164,11 +164,11 @@ export const NODES: NodeDef[] = [
       { k: "GLOBAL_DECISION_WEIGHTED", v: cfg(g, "GLOBAL_DECISION_WEIGHTED"), where: "config" }
     ] },
   { id: "no_veto", stage: "guardrails", title: "No veto", code: "no_veto", rule: "None of the strategy engine's vetoes for this side.",
-    full: "riskChecks on the 1H snapshot, news, macro and calendar. A veto blocks the side; a caution (a GMI and Prophet conflict, a closed GMI gate, a high-impact USD event) never blocks. The vetoes: Prophet's ruthless cut loss on the 1H chart blocks a long; the GMI verdict −3 blocks a long and +3 a short (1H); in swing mode a composite sentiment at −0.6 or further against the trade.",
+    full: "riskChecks on the 1H snapshot, news, macro and calendar. A veto blocks the side; a caution (a GMI and Prophet conflict, a closed GMI gate, a high-impact USD event) never blocks. The vetoes: Prophet's ruthless cut loss on the 1H chart blocks a long; the GMI verdict −3 blocks a long and +3 a short (1H); in swing mode a composite sentiment at −0.6 or further against the trade. Since Gating phase 2 (PR-G2.6) the owner can take each veto off here or on the Feature switches page (STRATEGY_VETOES_OFF, one toggle per veto; an emergency stop: the key typed; it restarts the mode evidence); a veto taken off no longer blocks and is named in the decision's waived_vetoes. The −0.6 threshold stays code.",
     source: "strategy-engine.mjs · riskChecks",
     modes: () => MODES.map((m) => ({ mode: m, value: m === "swing" ? "Prophet, GMI, composite ≤ −0.6" : "Prophet, GMI", where: "config" as Where })),
     threshold: (_g, m) => (m === "swing" ? "3 vetoes (swing adds the sentiment veto)" : "2 vetoes"),
-    settings: () => [{ k: "veto list", v: "3 rules", where: "config" }] },
+    settings: (g) => [{ k: "STRATEGY_VETOES_OFF (vetoes on)", v: swValue(g, "STRATEGY_VETOES_OFF"), control: { kind: "fs1", key: "STRATEGY_VETOES_OFF" }, ev: sw(g, "STRATEGY_VETOES_OFF")?.restarts_mode_evidence === true }, { k: "sentiment threshold", v: "−0.6", where: "config" }] },
   { id: "levels", stage: "guardrails", title: "Key-level plan", code: "levels", rule: "A plan from the Key Level Agent's zones, never a model price.",
     full: "The side's plan from the strategy's key zones (planForDirection), aimed by zone type when Z2b's rules are on. No plan (price, 1H range or zones missing) fails the side. With TP1_KEY_ZONE_MODE on, TP1 is the nearest key zone ahead that pays at least TP1_MIN_R (1R by default; the owner sets 0.8 to 1.5 in steps of 0.1, an FS1 row that restarts the mode evidence). The detail names the zones in words; their prices stay off this page.",
     source: "decision-engine.mjs · guardrailsFor · planForDirection", threshold: (g, m) => (m === "scalp" ? "scalp aims at the nearest level" : `TP1 at least ${rText(obj(g?.thresholds)?.tp1_min_r ?? 1)}`),
@@ -629,7 +629,8 @@ export async function ownerPost(path: string, body: unknown, fetchImpl: typeof f
 
 /** A change the owner confirmed, per control kind. */
 export type Change =
-  | { kind: "fs1"; key: string; value: string }
+  /** An FS1 row's value; a token row (PR-G2.6's STRATEGY_VETOES_OFF) sends its on-list. */
+  | { kind: "fs1"; key: string; value: SwitchValue }
   | { kind: "omega"; key: "be_commission_per_lot" | "be_slippage_points"; value: number }
   | { kind: "control"; mode: "active" | "paused" | "killed"; reason: string; confirm?: string }
   | { kind: "trading_mode"; mode?: string; action?: "auto" }
@@ -691,6 +692,24 @@ export function stepNumber(current: unknown, dir: 1 | -1, n: NumberSpec): string
   const next = Math.min(n.max, Math.max(n.min, base + dir * n.step));
   return String(Math.round(next * 1e6) / 1e6);
 }
+/** Pure: a token row's on-list after one token is tapped, from the list shown (the draft, else the value in force), in the row's token order. */
+export function tapToken(tokens: string[], shown: string[], token: string): string[] {
+  const on = new Set(shown);
+  if (on.has(token)) on.delete(token); else on.add(token);
+  return tokens.filter((t) => on.has(t));
+}
+/** Pure: the same on-list, whatever the order. */
+export const sameTokens = (a: string[], b: string[]): boolean => a.length === b.length && a.every((t) => b.includes(t));
+/** Pure: a token row's change in words, "off: prophet · back on: gmi"; for the vetoes, "veto off" and "veto back on". */
+export function tokenChangeText(before: string[], after: string[], noun: string | null = null): string {
+  const off = before.filter((t) => !after.includes(t)), on = after.filter((t) => !before.includes(t));
+  const w = noun ? `${noun} ` : "";
+  return [off.length ? `${w}off: ${off.join(", ")}` : null, on.length ? `${w}back on: ${on.join(", ")}` : null].filter(Boolean).join(" · ") || "no change";
+}
+/** The words beside a token row's toggles: what a pressed token means. */
+export const TOKEN_HINT: Record<string, string> = {
+  STRATEGY_VETOES_OFF: "A lit veto is on and blocks its side; tap one to take it off (no block, no caution; the decision names it in waived_vetoes)."
+};
 /** "30–240 minutes, step 15". */
 export const numberText = (n: NumberSpec) => `${n.min}–${n.max}${n.unit ? ` ${n.unit}` : ""}, step ${n.step}`;
 export const ERA_WARNING = "Changing this starts a new parity era.";

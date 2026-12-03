@@ -21,7 +21,7 @@ import {
 import { withFeatureSwitches, featureSwitchesPayload, setFeatureSwitch, resetFeatureSwitchMemoForTests } from "../src/feature-switch-store.mjs";
 import { resolveAgentVetoRule, migrateAgentVetoOwner, runAgentVetoRevert, AGENT_VETO_OWNER_KEY, AGENT_VETO_AUTO_KEY, AGENT_VETO_RULES, agentVetoRuleOf } from "../src/agent-veto.mjs";
 import { zonePriorityMode, zoneAheadMode, keyLevelZoneTypesMode, zoneAimOffMode, zoneAimTpMode, zoneSourcesOffMode, sdLevelsMode, ZONE_AIM_TOKENS, ZONE_SOURCES, ZONE_AHEAD_MODES } from "../src/zone-types.mjs";
-import { entryZoneMode, tp1KeyZoneMode, tp1MinROf } from "../src/strategy-engine.mjs";
+import { entryZoneMode, tp1KeyZoneMode, tp1MinROf, STRATEGY_VETO_IDS, vetoesOff } from "../src/strategy-engine.mjs";
 import { zoneReadingsMode } from "../src/zone-readings.mjs";
 import { chartPatternsMode } from "../src/projection-agent.mjs";
 import { gridAdaptMode } from "../src/grid-adapt.mjs";
@@ -145,8 +145,9 @@ test("FS-1 the registry: every switch's config_value is wrangler.jsonc's, read f
   // ZONE_READINGS (measurement and the decision-side brake, no rule of its own); nothing else.
   // PR-G2.1: SQUEEZE_GUARD too (off adds "+squeeze_guard:off" to the rule version, test/gating-phase2.test.mjs G21-3).
   // PR-G2.5: TP1_MIN_R too (any value but 1 adds "+tp1_min_r:<value>", test/gating-phase2-tp1.test.mjs G25-2).
-  for (const e of FEATURE_SWITCHES) assert.equal(e.restarts_mode_evidence, e.key === "TP1_KEY_ZONE_MODE" || e.key === "KEY_LEVEL_ZONE_TYPES" || e.key === "SQUEEZE_GUARD" || e.key === "TP1_MIN_R" || e.key === "MSS_WITNESS_MODE" || (e.key.startsWith("ZONE_") && e.key !== "ZONE_READINGS"), e.key);
-  assert.deepEqual(FEATURE_SWITCHES.filter((e) => e.emergency_stop).map((e) => e.key), ["ZONE_PRIORITY", "KEY_LEVEL_ZONE_TYPES", "SQUEEZE_GUARD", "RANGE_CELL_GATE", "SHADOW_KNOWLEDGE_ENABLED", "CLAUDE_SHADOW", "COUNCIL_SHADOW_MODELS", "ROUTER_DECISION", "ROUTER_TEXT"]);
+  // PR-G2.6: STRATEGY_VETOES_OFF too (a veto off adds "+vetoes_off:<tokens>", test/gating-phase2-vetoes.test.mjs G26-2).
+  for (const e of FEATURE_SWITCHES) assert.equal(e.restarts_mode_evidence, e.key === "TP1_KEY_ZONE_MODE" || e.key === "KEY_LEVEL_ZONE_TYPES" || e.key === "SQUEEZE_GUARD" || e.key === "TP1_MIN_R" || e.key === "MSS_WITNESS_MODE" || e.key === "STRATEGY_VETOES_OFF" || (e.key.startsWith("ZONE_") && e.key !== "ZONE_READINGS"), e.key);
+  assert.deepEqual(FEATURE_SWITCHES.filter((e) => e.emergency_stop).map((e) => e.key), ["ZONE_PRIORITY", "KEY_LEVEL_ZONE_TYPES", "SQUEEZE_GUARD", "RANGE_CELL_GATE", "STRATEGY_VETOES_OFF", "SHADOW_KNOWLEDGE_ENABLED", "CLAUDE_SHADOW", "COUNCIL_SHADOW_MODELS", "ROUTER_DECISION", "ROUTER_TEXT"]);
   assert.deepEqual(FEATURE_SWITCHES.filter((e) => e.read_only).map((e) => e.key), ["METRIC_REBUTTAL"]);
   // The values the code knows: the panel's ⊆ the code's; ZONE_AHEAD_MODE's record and off are config-only.
   assert.deepEqual([...switchByKey("ZONE_AHEAD_MODE").values, ...switchByKey("ZONE_AHEAD_MODE").config_only].sort(), [...ZONE_AHEAD_MODES].sort());
@@ -179,6 +180,7 @@ const ACCESSOR = {
   CHART_PATTERNS_MODE: (env) => chartPatternsMode(env),
   GRID_ADAPT_MODE: (env) => gridAdaptMode(env),
   PM_LINES_OFF: (env) => PM_LINE_IDS.filter((t) => !pmLinesOffEnv(env).includes(t)),
+  STRATEGY_VETOES_OFF: (env) => STRATEGY_VETO_IDS.filter((t) => !vetoesOff(env).includes(t)),
   ROOM_BREAKOUT_WAIVE: (env) => roomBreakoutWaiveOf(env),
   FRESH_PATTERN_MODE: (env) => freshPatternModeOf(env),
   AMD_MODE: (env) => amdMode(env),

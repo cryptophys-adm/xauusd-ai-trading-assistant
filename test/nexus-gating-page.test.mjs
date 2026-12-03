@@ -106,7 +106,7 @@ test("GT2 the fixtures are the seed's answers, byte for byte: the real engine's 
   assert.ok(Array.isArray(MIXED.execution_gating));
   assert.deepEqual(GATING_FS1_CONTROLS, ["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "SMC_ZONE_AHEAD_MODE", "TP1_KEY_ZONE_MODE", "ROOM_BREAKOUT_WAIVE", "AGENT_VETO_RULE", "COUNCIL_CONF_RETRY", "SMC_CONFIRM_MODE", "AMD_MANIPULATION_GUARD_MODE", "AMD_CORROBORATION_MODE",
     "SQUEEZE_GUARD", "COUNCIL_SKIP_BLOCKED", "RANGE_CELL_GATE", "BLACKOUT_BEFORE_MINUTES", "BLACKOUT_AFTER_MINUTES",
-    "CELL_GATE_MIN_SETUPS", "CELL_GATE_MIN_MEAN_R", "TP1_MIN_R"], "PR-G2.1's five rows, PR-G2.4's two and PR-G2.5's TP1_MIN_R are Gating controls");
+    "CELL_GATE_MIN_SETUPS", "CELL_GATE_MIN_MEAN_R", "TP1_MIN_R", "STRATEGY_VETOES_OFF"], "PR-G2.1's five rows, PR-G2.4's two, PR-G2.5's TP1_MIN_R and PR-G2.6's token row are Gating controls");
   for (const k of GATING_FS1_CONTROLS) assert.equal(FEATURE_SWITCHES.find((e) => e.key === k)?.write, "feature-switch", `${k} is an FS1 feature-switch row (SMC_CONFIRM_MODE since PR 794)`);
   assert.deepEqual(MIXED.omega.controls, ["be_commission_per_lot", "be_slippage_points"]);
   for (const k of GATING_OMEGA_CONTROLS) {
@@ -269,7 +269,7 @@ test("GT7 each control posts only to its existing route (URL and method), and th
     [{ kind: "room_pin", mode: "swing", value: 1.25, from: 1 }, "/omega/api/room-pin", { mode: "swing", value: 1.25, confirm: true, from: 1 }],
     [{ kind: "room_unpin", mode: "swing" }, "/omega/api/room-pin", { mode: "swing", reset: true }]
   ];
-  for (const k of GATING_FS1_CONTROLS) { const v = k.startsWith("BLACKOUT_") ? "135" : "off"; changes.push([{ kind: "fs1", key: k, value: v }, "/omega/api/feature-switches", { key: k, value: v }]); }
+  for (const k of GATING_FS1_CONTROLS) { const v = k.startsWith("BLACKOUT_") ? "135" : k === "STRATEGY_VETOES_OFF" ? ["gmi", "swing_sentiment"] : "off"; changes.push([{ kind: "fs1", key: k, value: v }, "/omega/api/feature-switches", { key: k, value: v }]); }
   for (const [c, path, body] of changes) {
     const calls = [];
     const fake = async (url, init) => { calls.push({ url, method: init?.method, body: JSON.parse(init?.body ?? "null"), credentials: init?.credentials }); return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } }); };
@@ -720,4 +720,40 @@ test("GT19 PR-G2.3: the room pin per trading mode on the Room node (preview with
   assert.match(route, /personJson\(request, url, identity, 512\)/);
   assert.match(route, /identity\.sub !== ownerSub\) return json\(\{ error: "owner_only" \}, 403\)/);
   assert.doesNotMatch(read("workers/xauusd-nexus-dashboard/src/index.ts"), /room-pin/);
+});
+
+test("GT20 PR-G2.6: STRATEGY_VETOES_OFF is a Gating control: one toggle per veto, the on-list sent whole through FS1's POST, the key typed and the mode-evidence warning; read only for a viewer", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  // The No veto node carries the row as an FS1 control (ev), no longer the Feature switches page's read-only line.
+  const s = u.NODE_BY_ID.no_veto.settings(MIXED).find((x) => x.k.startsWith("STRATEGY_VETOES_OFF"));
+  assert.deepEqual([s.control, s.ev, s.where, s.v], [{ kind: "fs1", key: "STRATEGY_VETOES_OFF" }, true, undefined, "prophet,gmi,swing_sentiment"]);
+  // Pure helpers: a tap toggles one token in the row's order; the change in words.
+  const T = ["prophet", "gmi", "swing_sentiment"];
+  assert.deepEqual([u.tapToken(T, T, "prophet"), u.tapToken(T, ["gmi"], "prophet"), u.tapToken(T, [], "swing_sentiment")], [["gmi", "swing_sentiment"], ["prophet", "gmi"], ["swing_sentiment"]]);
+  assert.deepEqual([u.sameTokens(["gmi", "prophet"], ["prophet", "gmi"]), u.sameTokens(["gmi"], ["gmi", "prophet"])], [true, false]);
+  assert.equal(u.tokenChangeText(T, ["gmi", "swing_sentiment"], "veto"), "veto off: prophet");
+  assert.equal(u.tokenChangeText(["gmi"], ["prophet", "gmi", "swing_sentiment"]), "back on: prophet, swing_sentiment");
+  assert.equal(u.tokenChangeText(["gmi"], ["prophet"], "veto"), "veto off: gmi · veto back on: prophet");
+  assert.equal(u.tokenChangeText(T, T), "no change");
+  // The write: FS1's own POST, the on-list as the value (an empty list takes every veto off).
+  for (const value of [["gmi", "swing_sentiment"], []]) {
+    const calls = [];
+    const r = await u.sendChange({ kind: "fs1", key: "STRATEGY_VETOES_OFF", value }, async (url, init) => { calls.push({ url, body: JSON.parse(init.body), credentials: init.credentials }); return new Response(JSON.stringify({ ok: true, changed: true }), { status: 200, headers: { "content-type": "application/json" } }); });
+    assert.equal(r.ok, true);
+    assert.deepEqual(calls, [{ url: "/omega/api/feature-switches", body: { key: "STRATEGY_VETOES_OFF", value }, credentials: "same-origin" }]);
+  }
+  // Pages: the owner gets the toggles; a pending change shows the confirm with the key typed (an emergency stop) and the evidence line.
+  const owner = await page(MIXED, { canControl: true, initial: { sel: "no_veto" } });
+  for (const t of T) assert.match(owner, new RegExp(`aria-pressed="true"[^>]*>${t}<`), t);
+  assert.match(owner, /Not an era switch\./);
+  assert.doesNotMatch(owner, /Type the key to confirm/);
+  const pend = await page(MIXED, { canControl: true, initial: { sel: "no_veto", pending: { kind: "fs1", key: "STRATEGY_VETOES_OFF", value: ["gmi", "swing_sentiment"] } } });
+  assert.match(pend, /STRATEGY_VETOES_OFF: prophet,gmi,swing_sentiment → gmi,swing_sentiment/);
+  assert.match(pend, /veto off: prophet/);
+  assert.match(pend, /Type the key to confirm/);
+  assert.match(pend, /placeholder="STRATEGY_VETOES_OFF"/);
+  assert.match(pend, /Restarts mode evidence\./);
+  const viewer = await page(MIXED, { canControl: false, initial: { sel: "no_veto" } });
+  assert.match(viewer, /Owner only/);
+  assert.doesNotMatch(viewer, /the tokens on|Type the key to confirm/);
 });
