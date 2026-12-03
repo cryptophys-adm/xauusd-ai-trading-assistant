@@ -19,14 +19,16 @@
 //
 // A pattern here is the detector's own reading, projected to public fields: its points (price and bar close time), the
 // PRZ, the invalidation level by the detector's own rule (harmonicInvalidation, so a reader never re-derives it), T1/T2
-// and whether price reached them (src/harmonic-targets.mjs, the same reading as the Harmonics page), the geometry score
+// from the bar after D (src/harmonic-targets.mjs { from: "d" }, the same reading as the Harmonics page, so a D_IN_PRZ
+// pattern already carries them), the geometry score
 // and whether it is provisional, when D formed and when the reversal confirmed, and for a dead pattern when and why it
-// ended. Never a decision, a plan, a guardrail, a Nexus or Omega field, and nothing from the harmonic navigator
+// ended. Each chart's patterns are in the Harmonics page's stage order (byHarmonicStage: REVERSAL_CONFIRMED, D_IN_PRZ,
+// PRZ_PROJECTED, FORMING_XABC, then INVALIDATED / EXPIRED; geometry_score then scale_k within a stage). Never a decision, a plan, a guardrail, a Nexus or Omega field, and nothing from the harmonic navigator
 // (src/harmonic-nav.mjs). The targets are the conventional harmonic ones and UNTESTED here: a reading aid, never a
 // signal this system trades.
 import { HARMONIC_VIEW_BARS, detectHarmonicPatterns, harmonicPatternsMode, isDeadHarmonicState } from "./harmonic-patterns.mjs";
 import { harmonicTargets } from "./harmonic-targets.mjs";
-import { HARMONICS_CHARTS } from "./harmonics-view.mjs";
+import { HARMONICS_CHARTS, byHarmonicStage } from "./harmonics-view.mjs";
 
 export const HARMONICS_PUBLIC_VERSION = "cryptophys.public-harmonics.v1";
 /** The one KV key (SIGNAL_CACHE) the writer writes and the reader reads. */
@@ -102,7 +104,7 @@ export function publicHarmonic(chart, p, bars) {
   const timeOf = (idx) => (Number.isInteger(idx) && idx >= 0 && bars[idx] ? isoMs(bars[idx].close_time) : null);
   const point = (idx, price) => ({ price: r2(price), time_ms: timeOf(idx) });
   const hasD = finite(pts.D);
-  const t = harmonicTargets(p, bars);
+  const t = harmonicTargets(p, bars, { from: "d" });
   const confirmed = Number.isInteger(p?.confirmation_index) ? timeOf(p.confirmation_index) : null;
   return {
     id: harmonicPublicId(chart, p, bars),
@@ -152,7 +154,7 @@ export function chartHarmonics(c, record, { now = Date.now() } = {}) {
     : c.stale_after_s && now - closedMs > c.stale_after_s * 1000 ? "stale" : null;
   if (reason) return { status: "unread", reason, closed_ms: closedMs, patterns: [] };
   const det = detectHarmonicPatterns(bars, { timeframe: c.chart });
-  return { status: "ok", reason: null, closed_ms: closedMs, patterns: (det.patterns ?? []).map((p) => publicHarmonic(c.chart, p, bars)) };
+  return { status: "ok", reason: null, closed_ms: closedMs, patterns: byHarmonicStage(det.patterns).map((p) => publicHarmonic(c.chart, p, bars)) };
 }
 
 /** Pure: the stored value from each chart's reading ({ "1m": {...}, ... }), in the view's chart order. */

@@ -96,7 +96,7 @@ test("HT6 the detector is untouched: same patterns, states, scores and order; it
   assert.doesNotMatch(det, /harmonic-targets|harmonicTargets|progress|geometry_provisional/);
   assert.doesNotMatch(read("src/harmonic-prz-levels.mjs"), /harmonic-targets|harmonicTargets|geometry_provisional/);
   // the view adds fields beside the detector's own, never in place of them
-  const { readHarmonicsView } = await import("../src/harmonics-view.mjs");
+  const { readHarmonicsView, byHarmonicStage } = await import("../src/harmonics-view.mjs");
   const { seedSeries, NOW } = await import("./support/nexus-harmonics-seed.mjs");
   const series = seedSeries();
   const kv = { async get(k) { const m = /\|(.+)$/.exec(k); return series[m[1]] ? JSON.stringify(series[m[1]]) : null; } };
@@ -104,7 +104,8 @@ test("HT6 the detector is untouched: same patterns, states, scores and order; it
   const added = ["targets", "progress", "geometry_provisional"];
   for (const [tf, interval] of [["15", "15m"], ["60", "1h"], ["240", "4h"]]) {
     const bars = series[interval].candles.filter((x) => Date.parse(x.close_time) <= NOW).slice(-160);
-    const raw = detectHarmonicPatterns(bars, { timeframe: view.charts[tf].label }).patterns;
+    // PR-H3: the view lists the detector's patterns in stage order (byHarmonicStage), never re-scored or re-stated
+    const raw = byHarmonicStage(detectHarmonicPatterns(bars, { timeframe: view.charts[tf].label }).patterns);
     const shown = view.charts[tf].patterns;
     assert.deepEqual(shown.map((p) => [p.pattern, p.direction, p.state, p.geometry_score, p.scale_k]), raw.map((p) => [p.pattern, p.direction, p.state, p.geometry_score, p.scale_k]), `${tf}: same order and fields`);
     for (const [i, p] of shown.entries()) {
@@ -125,4 +126,29 @@ test("HT6 the detector is untouched: same patterns, states, scores and order; it
   assert.deepEqual([proj.geometry_provisional, proj.progress, proj.targets.t1, proj.targets.t2], [true, "none", null, null]);
   // the price-free reading carries none of it
   assert.doesNotMatch(JSON.stringify(view.charts["1"].reading), /"targets"|"t1"|"t2"/);
+});
+
+test("HT7 PR-H3 targets from D: a D_IN_PRZ pattern has T1/T2 with { from: \"d\" }, scanned from the bar after D; the default (the navigator's) is unchanged", () => {
+  // bullish Gartley, D at bar 10, no reversal yet (D_IN_PRZ); the PRZ was first touched at bar 10
+  const dInPrz = { ...pat("gartley", 1, { X: 4000, A: 4100, B: 4038.2, C: 4080, D: 4021 }, 10), state: "D_IN_PRZ", confirmation_index: null, prz: { prz_low: 4015, prz_high: 4025 } };
+  const bars = [...flat(10, 4030, 4040), bar(4021, 4030), bar(4040, 4052), bar(4050, 4070)];
+  const fromD = harmonicTargets(dInPrz, bars, { from: "d" });
+  assert.deepEqual([fromD.leg, fromD.t1, fromD.t2, fromD.t1_reached_index, fromD.t2_reached_index, fromD.progress], ["AD", 4051.178, 4069.822, 11, 12, "t2_reached"]);
+  // the navigator's reading (the default): no targets before a confirmed reversal, as before
+  assert.deepEqual(harmonicTargets(dInPrz, bars), { leg: null, t1: null, t2: null, t1_reached_index: null, t2_reached_index: null, progress: "none" });
+  assert.match(read("src/harmonic-nav.mjs"), /const t = harmonicTargets\(p, bars\);/);
+  // D's own bar never counts: a touch on bar 10 itself is not a touch
+  assert.equal(harmonicTargets(dInPrz, [...flat(10, 4030, 4040), bar(4021, 4060)], { from: "d" }).t1_reached_index, null);
+  // a confirmed reversal, from D: a touch between D and the reversal counts now (the default still scans after the reversal)
+  const conf = { ...dInPrz, state: "REVERSAL_CONFIRMED", confirmation_index: 12 };
+  const early = [...flat(10, 4030, 4040), bar(4021, 4030), bar(4040, 4052), bar(4030, 4045), bar(4040, 4045)];
+  assert.equal(harmonicTargets(conf, early, { from: "d" }).t1_reached_index, 11);
+  assert.equal(harmonicTargets(conf, early).t1_reached_index, null);
+  // the window: k = 2, 40 bars after the first PRZ touch (bar 10) for a D_IN_PRZ pattern, so bar 50 is the last looked at
+  const late = (n) => [...flat(10, 4030, 4040), bar(4021, 4030), ...flat(n - 11, 4025, 4040), bar(4040, 4060)];
+  assert.equal(harmonicTargets(dInPrz, late(50), { from: "d" }).t1_reached_index, 50);
+  assert.equal(harmonicTargets(dInPrz, late(51), { from: "d" }).t1_reached_index, null);
+  // and never at or after the invalidating bar; no D, no targets
+  assert.equal(harmonicTargets({ ...dInPrz, state: "INVALIDATED", invalidated_index: 11 }, bars, { from: "d" }).t1_reached_index, null);
+  assert.equal(harmonicTargets({ ...dInPrz, points: { ...dInPrz.points, D: null, d_idx: null } }, bars, { from: "d" }).t1, null);
 });

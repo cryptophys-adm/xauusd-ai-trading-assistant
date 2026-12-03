@@ -78,11 +78,21 @@ test("PH2 on: six charts in the view's order, public fields only, from one KV ke
     assert.equal(p.geometry_provisional, p.points.D === null);
     assert.equal(p.d_formed_ms, p.points.D?.time_ms ?? null);
     assert.equal(p.live, !["INVALIDATED", "EXPIRED"].includes(p.state));
-    assert.equal(p.reversal_confirmed_ms !== null, p.state === "REVERSAL_CONFIRMED" || (p.state !== "D_IN_PRZ" && p.state !== "PRZ_PROJECTED" && p.reversal_confirmed_ms !== null));
+    if (["D_IN_PRZ", "PRZ_PROJECTED", "FORMING_XABC"].includes(p.state)) assert.equal(p.reversal_confirmed_ms, null);
     if (p.state === "REVERSAL_CONFIRMED") assert.ok(p.reversal_confirmed_ms >= p.d_formed_ms);
     assert.equal(p.targets.t1_reached, p.targets.t1_reached_ms !== null);
     assert.equal(p.progress, p.targets.t2_reached ? "t2_reached" : p.targets.t1_reached ? "t1_reached" : "none");
-    if (p.reversal_confirmed_ms === null) assert.deepEqual([p.targets.t1, p.targets.t2], [null, null]);
+    // PR-H3: T1/T2 from D (null only until D forms), as the Harmonics page shows them
+    assert.equal(p.targets.t1 === null, p.points.D === null, `${p.id} targets iff D`);
+  }
+  // PR-H3: each chart in stage order (REVERSAL_CONFIRMED, D_IN_PRZ, PRZ_PROJECTED, FORMING_XABC, dead), score within a stage
+  const rank = (st) => Math.min(["REVERSAL_CONFIRMED", "D_IN_PRZ", "PRZ_PROJECTED", "FORMING_XABC", "INVALIDATED", "EXPIRED"].indexOf(st), 4);
+  for (const c of Object.keys(r.charts)) {
+    const ps = r.patterns.filter((p) => p.chart === c);
+    for (let i = 1; i < ps.length; i += 1) {
+      const a = ps[i - 1], b = ps[i];
+      assert.ok(rank(a.state) < rank(b.state) || (rank(a.state) === rank(b.state) && a.geometry_score >= b.geometry_score), `${c}: ${a.state} ${a.geometry_score} before ${b.state} ${b.geometry_score}`);
+    }
   }
   // never a decision, plan, guardrail, Nexus/Omega or navigator field, at any depth
   const raw = store.get(HARMONICS_KEY);
