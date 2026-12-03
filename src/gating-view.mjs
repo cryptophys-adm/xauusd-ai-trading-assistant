@@ -51,7 +51,10 @@ export const GATING_VIEW_SCHEMA = "cryptophys.gating-view.v1";
  * (GRID_ADAPT_MODE and PR-RFC2b's HARMONIC_PRZ_LEVEL_MODE are changed on the Feature switches page; profit_lock_gate and
  * limit_first are Omega settings rows).
  */
-export const GATING_FS1_CONTROLS = Object.freeze(["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "SMC_ZONE_AHEAD_MODE", "TP1_KEY_ZONE_MODE", "ROOM_BREAKOUT_WAIVE", "AGENT_VETO_RULE", "COUNCIL_CONF_RETRY", "SMC_CONFIRM_MODE", "AMD_MANIPULATION_GUARD_MODE", "AMD_CORROBORATION_MODE"]);
+export const GATING_FS1_CONTROLS = Object.freeze(["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "SMC_ZONE_AHEAD_MODE", "TP1_KEY_ZONE_MODE", "ROOM_BREAKOUT_WAIVE", "AGENT_VETO_RULE", "COUNCIL_CONF_RETRY", "SMC_CONFIRM_MODE", "AMD_MANIPULATION_GUARD_MODE", "AMD_CORROBORATION_MODE",
+  // Gating phase 2, PR-G2.1 (owner "Ok fase 2"): the five FS1 rows behind the room check, the council skip, the cell gate and
+  // the event blackout (two number rows, step 15), changed here through the same FS1 POST.
+  "SQUEEZE_GUARD", "COUNCIL_SKIP_BLOCKED", "RANGE_CELL_GATE", "BLACKOUT_BEFORE_MINUTES", "BLACKOUT_AFTER_MINUTES"]);
 // RFC2c: its three switches are shown read only (changed on the Feature switches page); so is ICT_SETUP_MODE
 // (src/ict-setup.mjs), on the ICT setup node; and RFC2c's follow-up ORB_REGIME_ROUTER_MODE.
 export const GATING_FS1_READ_ONLY = Object.freeze(["GRID_ADAPT_MODE", "HARMONIC_PRZ_LEVEL_MODE", "profit_lock_gate", "limit_first", "SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE", "ICT_SETUP_MODE", "ORB_REGIME_ROUTER_MODE"]);

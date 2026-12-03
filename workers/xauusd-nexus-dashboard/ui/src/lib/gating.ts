@@ -172,13 +172,13 @@ export const NODES: NodeDef[] = [
     source: "smc-zone-ahead.mjs · smcZoneAhead", threshold: (g) => { const n = obj(obj(g?.thresholds)?.zone_ahead_need); return `strong OB, room ≥ max(${num(n?.r) ? n?.r : 1}R, ${num(n?.atr) ? n?.atr : 0.75} ATR 1H)`; },
     settings: (g) => [{ k: "SMC_ZONE_AHEAD_MODE", v: swValue(g, "SMC_ZONE_AHEAD_MODE"), control: { kind: "fs1", key: "SMC_ZONE_AHEAD_MODE" } }] },
   { id: "room", stage: "guardrails", title: "Room between zones", code: "room", rule: "Price is not squeezed between the nearest key zones.",
-    full: "The nearest candidate key zones below and above price must be at least the mode's room apart, in 1H average ranges (learned per mode within 0.5 to 1.5, src/room-tuning.mjs). RM1b waiver: when room is the side's only failing check, a 15m close beyond the facing edge of a corridor recorded in the last hour, with the trend, passes it. SQUEEZE_GUARD (config) removes the check.",
+    full: "The nearest candidate key zones below and above price must be at least the mode's room apart, in 1H average ranges (learned per mode within 0.5 to 1.5, src/room-tuning.mjs). RM1b waiver: when room is the side's only failing check, a 15m close beyond the facing edge of a corridor recorded in the last hour, with the trend, passes it. SQUEEZE_GUARD off removes the check (an FS1 emergency stop: the owner types the key).",
     source: "decision-engine.mjs · guardrailsFor · squeezeOf",
     threshold: (g) => { const a = obj(g?.decision)?.room_atr; return num(a) ? `≥ ${a} ATR (1H) apart` : "≥ the learned room (ATR 1H)"; },
     settings: (g) => [
       { k: "ROOM_BREAKOUT_WAIVE", v: swValue(g, "ROOM_BREAKOUT_WAIVE"), control: { kind: "fs1", key: "ROOM_BREAKOUT_WAIVE" } },
       { k: "room ATR", v: num(obj(g?.decision)?.room_atr) ? `${obj(g?.decision)?.room_atr} (learned 0.5–1.5)` : "learned 0.5–1.5", where: "auto" },
-      { k: "SQUEEZE_GUARD", v: cfg(g, "SQUEEZE_GUARD"), where: "config" }
+      { k: "SQUEEZE_GUARD", v: swValue(g, "SQUEEZE_GUARD"), control: { kind: "fs1", key: "SQUEEZE_GUARD" }, ev: sw(g, "SQUEEZE_GUARD")?.restarts_mode_evidence === true }
     ] },
   { id: "room_liquidity", stage: "guardrails", title: "Room with lens B", code: "room_liquidity", rule: "Lens B's liquidity candidates do not create a squeeze.",
     full: "B18: only when the strategy carries lens B's management candidates. It fails only when lens B makes the squeeze (squeezed with the candidates, not without), so it never repeats room and the RM1b waiver never lifts it.",
@@ -193,7 +193,7 @@ export const NODES: NodeDef[] = [
     source: "decision-engine.mjs · askCouncil, decide",
     settings: (g) => [
       { k: "COUNCIL_CONF_RETRY", v: swValue(g, "COUNCIL_CONF_RETRY"), control: { kind: "fs1", key: "COUNCIL_CONF_RETRY" } },
-      { k: "COUNCIL_SKIP_BLOCKED", v: cfg(g, "COUNCIL_SKIP_BLOCKED"), where: "config" }
+      { k: "COUNCIL_SKIP_BLOCKED", v: swValue(g, "COUNCIL_SKIP_BLOCKED"), control: { kind: "fs1", key: "COUNCIL_SKIP_BLOCKED" }, ev: sw(g, "COUNCIL_SKIP_BLOCKED")?.restarts_mode_evidence === true }
     ] },
   { id: "confidence", stage: "council", title: "Confidence", code: "min_confidence", rule: "The council's confidence is at least the floor.",
     full: "decide() checks the confidence only for a side that passed every guardrail. The floor is the council knob decision.min_confidence when it is live, else MIN_CONFIDENCE (0.40). The council's confidence is capped at 0.95.",
@@ -259,9 +259,9 @@ export const NODES: NodeDef[] = [
     source: "htf-cells.mjs · applyRangeMode",
     settings: (g) => [{ k: "trading mode", v: inForce(g), control: { kind: "trading_mode" } }, { k: "range strategies", v: arr(obj(obj(g?.thresholds)?.cell_gate)?.agents).join(", ") || "—", where: "config" }] },
   { id: "cell_gate", stage: "gates", title: "Cell gate", code: "RANGE_CELL_GATE", rule: "A range strategy trades only with the H4/D1 trend, in a cell whose record passes.",
-    full: "For the range strategies: awaiting_reason htf_against, htf_unknown, cell_collecting (under the cell bar's setups) or cell_below_bar (under its mean R); sweep_reversal's probation adds probation_unconfirmed and probation_reverted. RANGE_CELL_GATE off stops the gate (emergency only); it is not an FS1 row.",
+    full: "For the range strategies: awaiting_reason htf_against, htf_unknown, cell_collecting (under the cell bar's setups) or cell_below_bar (under its mean R); sweep_reversal's probation adds probation_unconfirmed and probation_reverted. RANGE_CELL_GATE off stops the gate (an FS1 emergency stop: the owner types the key).",
     source: "htf-cells.mjs · applyCellGate",
-    settings: (g) => { const c = obj(obj(g?.thresholds)?.cell_gate); return [{ k: "RANGE_CELL_GATE", v: cfg(g, "RANGE_CELL_GATE"), where: "config" }, { k: "cell bar", v: num(c?.min_setups) && num(c?.min_mean_r) ? `${c?.min_setups} setups, +${fixed(c?.min_mean_r)}R` : "—", where: "config" }]; } },
+    settings: (g) => { const c = obj(obj(g?.thresholds)?.cell_gate); return [{ k: "RANGE_CELL_GATE", v: swValue(g, "RANGE_CELL_GATE"), control: { kind: "fs1", key: "RANGE_CELL_GATE" }, ev: sw(g, "RANGE_CELL_GATE")?.restarts_mode_evidence === true }, { k: "cell bar", v: num(c?.min_setups) && num(c?.min_mean_r) ? `${c?.min_setups} setups, +${fixed(c?.min_mean_r)}R` : "—", where: "config" }]; } },
   { id: "arm_gate", stage: "gates", title: "Arm gate", code: "strategy_disarmed", rule: "With 1 to 3 strategies armed, only an armed strategy's entry goes out.",
     full: "Read again at signal time while STRATEGY_ARM_MODE is live: awaiting_reason strategy_disarmed (the entry's strategy is not armed) or strategy_arm_unknown (the arm state could not be read; never AUTO by accident). None armed is AUTO: every strategy may trade.",
     source: "ea-signal.mjs · applyArmGate",
@@ -288,9 +288,9 @@ export const NODES: NodeDef[] = [
     source: "ea-signal.mjs · eaSignal · readControl",
     settings: (g) => [{ k: "Omega control", v: str(obj(g?.execution)?.control_mode) ?? "—", control: { kind: "control" } }, { k: "EA_SIGNALS_ENABLED", v: cfg(g, "EA_SIGNALS_ENABLED"), where: "config" }] },
   { id: "flag_blackout", stage: "result", title: "Event blackout", code: "blackout", rule: "No entry from before to after a high-impact USD event.",
-    full: "The economic calendar's gated events; blackout is true while now is inside the window around an event. BLACKOUT_MINUTES sets both sides. A flag the EA honours; on the decision side the same event is only a caution. This page reads it from Omega's stored planner notes (it notes a blackout when it plans a side), never computes it.",
+    full: "The economic calendar's gated events; blackout is true while now is inside the window around an event. BLACKOUT_BEFORE_MINUTES (30 to 240) and BLACKOUT_AFTER_MINUTES (0 to 90), in steps of 15, are FS1 rows; BLACKOUT_MINUTES, when set in the config, still sets both sides and wins. A flag the EA honours; on the decision side the same event is only a caution. This page reads it from Omega's stored planner notes (it notes a blackout when it plans a side), never computes it.",
     source: "omega-broker.mjs · the planner record (omega_events plan) · ea-signal.mjs blackoutWindow",
-    settings: (g) => [{ k: "BLACKOUT_BEFORE_MINUTES", v: cfg(g, "BLACKOUT_BEFORE_MINUTES"), where: "config" }, { k: "BLACKOUT_AFTER_MINUTES", v: cfg(g, "BLACKOUT_AFTER_MINUTES"), where: "config" }] }
+    settings: (g) => [{ k: "BLACKOUT_BEFORE_MINUTES", v: swValue(g, "BLACKOUT_BEFORE_MINUTES"), control: { kind: "fs1", key: "BLACKOUT_BEFORE_MINUTES" } }, { k: "BLACKOUT_AFTER_MINUTES", v: swValue(g, "BLACKOUT_AFTER_MINUTES"), control: { kind: "fs1", key: "BLACKOUT_AFTER_MINUTES" } }] },
 ];
 export const NODE_BY_ID: Record<string, NodeDef> = Object.fromEntries(NODES.map((n) => [n.id, n]));
 
@@ -623,6 +623,21 @@ export function omegaSetting(g: any, key: string): { value: number | null; min: 
 export function omegaValueError(key: string, v: number, min: number, max: number): string | null {
   return Number.isFinite(v) && v >= min && v <= max ? null : `${key} must be a number from ${min} to ${max}`;
 }
+/** An FS1 number row's bounds and step (PR-G2.1: the FS1 GET carries `number` beside its steps), or null. */
+export type NumberSpec = { min: number; max: number; step: number; unit: string | null };
+export function numberOf(raw: any): NumberSpec | null {
+  const n = obj(raw?.number);
+  return n && num(n.min) && num(n.max) && num(n.step) && n.step > 0 && n.max >= n.min ? { min: n.min, max: n.max, step: n.step, unit: str(n.unit) } : null;
+}
+/** Pure: the next value of a number row one step up (dir 1) or down (-1), held inside its bounds, as the row's text. */
+export function stepNumber(current: unknown, dir: 1 | -1, n: NumberSpec): string {
+  const v = Number(current);
+  const base = Number.isFinite(v) ? v : n.min;
+  const next = Math.min(n.max, Math.max(n.min, base + dir * n.step));
+  return String(Math.round(next * 1e6) / 1e6);
+}
+/** "30–240 minutes, step 15". */
+export const numberText = (n: NumberSpec) => `${n.min}–${n.max}${n.unit ? ` ${n.unit}` : ""}, step ${n.step}`;
 export const ERA_WARNING = "Changing this starts a new parity era.";
 export const EV_WARNING = "Not an era switch. ev: a change restarts the mode evidence (rule_version moves, so the mode selector counts setups again).";
 export const OWNER_ONLY = "Owner only: viewer.can_control is false, so the control is not shown.";
