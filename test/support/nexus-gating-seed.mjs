@@ -26,6 +26,7 @@ import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { assess, buildDecisionRecord, decisionKeyFor, DECISION_LATEST_KEY, DECISION_SCHEMA_SQL, ensureDecisionSchema, resetDecisionSchemaCacheForTests, modeThresholds } from "../../src/decision-engine.mjs";
 import { executionGatingStamp } from "../../src/execution-gating.mjs";
+import { orbRegimeStamp } from "../../src/orb-regime-router.mjs";
 import { smcObZones } from "../../src/smc-zone-ahead.mjs";
 import { readGatingView } from "../../src/gating-view.mjs";
 import { resetFeatureSwitchMemoForTests } from "../../src/feature-switch-store.mjs";
@@ -75,7 +76,8 @@ export function loadedOf(zones) {
 }
 const council = (entry_type) => ({ model: "council-model", answer: { stance: "BUY", bias: "BULLISH", confidence: 0.7, entry_type, target: "tp1", summary: "Decision BUY, bias bullish: the rooms lean up.", reasons: ["The rooms lean bullish."], risks: [], weighed: [] } });
 /** The env the decisions were made with: the B-11 weighted witnesses, as production runs them. */
-const DECISION_ENV = Object.freeze({ GLOBAL_DECISION_WEIGHTED: "true" });
+// ICT_SETUP_MODE "record" as deployed (wrangler.jsonc): the decisions carry decision.ict_setup for the ICT node.
+const DECISION_ENV = Object.freeze({ GLOBAL_DECISION_WEIGHTED: "true", ICT_SETUP_MODE: "record" });
 
 /** One decision record from the real engine. */
 export function decisionOf(zones, entryType) {
@@ -85,6 +87,9 @@ export function decisionOf(zones, entryType) {
   // RFC2c: the execution-gating record runDecisionEngine adds at the switches' default ("record"), Omega's limit_first on.
   const eg = executionGatingStamp(record, { env: DECISION_ENV, strategy: loaded.strategy, inputs: loaded.inputs, assessment, thresholds: modeThresholds(DECISION_ENV.TRADING_MODE), limitFirst: true, entryZone: "edge" });
   if (eg.stamp) record.execution_gating = eg.stamp;
+  // ORB_REGIME_ROUTER_MODE at its default ("record"), as runDecisionEngine stamps it.
+  const orb = orbRegimeStamp(record, { env: DECISION_ENV, inputs: loaded.inputs, atrH1: loaded.strategy.atr_h1, h1Regime: loaded.regime });
+  if (orb.stamp) record.execution_gating = { ...(record.execution_gating ?? {}), orb_regime: orb.stamp };
   return record;
 }
 

@@ -55,8 +55,9 @@ export const GATING_FS1_CONTROLS = Object.freeze(["ZONE_PRIORITY", "ZONE_AHEAD_M
   // Gating phase 2, PR-G2.1 (owner "Ok fase 2"): the five FS1 rows behind the room check, the council skip, the cell gate and
   // the event blackout (two number rows, step 15), changed here through the same FS1 POST.
   "SQUEEZE_GUARD", "COUNCIL_SKIP_BLOCKED", "RANGE_CELL_GATE", "BLACKOUT_BEFORE_MINUTES", "BLACKOUT_AFTER_MINUTES"]);
-// RFC2c: its three switches are shown read only (changed on the Feature switches page).
-export const GATING_FS1_READ_ONLY = Object.freeze(["GRID_ADAPT_MODE", "HARMONIC_PRZ_LEVEL_MODE", "profit_lock_gate", "limit_first", "SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE"]);
+// RFC2c: its three switches are shown read only (changed on the Feature switches page); so is ICT_SETUP_MODE
+// (src/ict-setup.mjs), on the ICT setup node; and RFC2c's follow-up ORB_REGIME_ROUTER_MODE.
+export const GATING_FS1_READ_ONLY = Object.freeze(["GRID_ADAPT_MODE", "HARMONIC_PRZ_LEVEL_MODE", "profit_lock_gate", "limit_first", "SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE", "ICT_SETUP_MODE", "ORB_REGIME_ROUTER_MODE"]);
 export const GATING_FS1_KEYS = Object.freeze([...GATING_FS1_CONTROLS, ...GATING_FS1_READ_ONLY]);
 
 /** The Omega settings the page shows; the first two are the owner's controls here (POST /omega/api/settings). */
@@ -171,7 +172,35 @@ export function decisionPart(d, { now = Date.now() } = {}) {
     cautions: words(d.cautions).slice(0, 8),
     // PR-RFC2a (src/amd-guard.mjs, src/amd-guard-step.mjs): the decision's own AMD guard, corroboration and outcome stamps,
     // price-free (states, sides, counts and R); null when the decision has none (the switch off, or before PR-RFC2a).
-    amd_guard: amdGuardPart(d.amd_guard), amd_corroboration: amdCorroborationPart(d.amd_corroboration), amd_outcome: amdOutcomePart(d.amd_outcome)
+    amd_guard: amdGuardPart(d.amd_guard), amd_corroboration: amdCorroborationPart(d.amd_corroboration), amd_outcome: amdOutcomePart(d.amd_outcome),
+    // ICT_SETUP_MODE (src/ict-setup.mjs): the decision's ICT setup, price-masked (states, sides, bars ago, ATR distances).
+    ict_setup: ictSetupPart(d.ict_setup)
+  };
+}
+
+const ICT_STATE_WORDS = ["none", "liquidity_swept", "displacement", "mss_confirmed", "in_fvg_or_ote", "invalidated", "expired"];
+const kzWord = (v) => (v === "london" || v === "new_york" ? v : null);
+const trendWord = (v) => (v === "up" || v === "down" || v === "mixed" ? v : null);
+/**
+ * Pure: decision.ict_setup as the page shows it, price-masked: the state, side, trend alignment, kill zone, the stages'
+ * kinds and bars ago, the levels only as ATR(15m) distances from the close, the plan's agreement; or null.
+ */
+export function ictSetupPart(x) {
+  if (!x || typeof x !== "object") return null;
+  const o = (v) => (v && typeof v === "object" ? v : null);
+  const sw = o(x.sweep), dp = o(x.displacement), ms = o(x.mss), kz = o(x.kill_zone), tr = o(x.trigger), af = o(x.atr_from_close), mg = o(x.management);
+  return {
+    mode: str(x.mode, 10), state: ICT_STATE_WORDS.includes(x.state) ? x.state : null, reason: str(x.reason, 40), side: sideWord(x.side),
+    with_trend: bool(x.with_trend), htf_bias: trendWord(x.htf_bias), kill_zone: { now: kzWord(kz?.now), at_sweep: kzWord(kz?.at_sweep) },
+    sweep: sw ? { source: str(sw.source, 20), bars_ago: num(sw.bars_ago), lens_b: sw.lens_b === true } : null,
+    displacement: dp ? { kind: str(dp.kind, 10), body_atr: num(dp.body_atr), fvg: dp.fvg === true, bars_ago: num(dp.bars_ago) } : null,
+    mss: ms ? { kind: str(ms.kind, 10), tier: str(ms.tier, 10), bars_ago: num(ms.bars_ago) } : null,
+    zone: { fvg: Boolean(x.fvg), ote: Boolean(x.ote), entered: str(x.zone_entered, 10) },
+    atr_from_close: af ? { invalidation: num(af.invalidation), target: num(af.target), fvg: num(af.fvg), ote: num(af.ote) } : null,
+    target_kind: str(o(x.target)?.kind, 20), ped: str(x.ped, 20), amd_phase: str(x.amd_phase, 30),
+    trigger: tr ? { status: str(tr.status, 20), fired: tr.fired === true, kind: str(tr.kind, 10) } : null,
+    stance: sideWord(x.stance), agreement: ["agree", "conflict", "none"].includes(x.agreement) ? x.agreement : null,
+    management: mg ? { stop_beyond_invalidation_atr: num(mg.stop_beyond_invalidation_atr), target_beyond_tp1_atr: num(mg.target_beyond_tp1_atr) } : null
   };
 }
 
@@ -356,6 +385,7 @@ export function executionGatingRow(d) {
   const sl = e.sl_buffer && typeof e.sl_buffer === "object" ? e.sl_buffer : null;
   const lf = e.limit_first_discipline && typeof e.limit_first_discipline === "object" ? e.limit_first_discipline : null;
   const sw = e.scalp_weights && typeof e.scalp_weights === "object" ? e.scalp_weights : null;
+  const orb = e.orb_regime && typeof e.orb_regime === "object" ? e.orb_regime : null;
   const q = (x) => (x && typeof x === "object" ? { long_share: egNum(x.long_share), short_share: egNum(x.short_share), score: egNum(x.score) } : null);
   const p = (x) => (x && typeof x === "object" ? { long: egBool(x.long), short: egBool(x.short) } : null);
   return {
@@ -363,7 +393,8 @@ export function executionGatingRow(d) {
     action: str(d.trade?.action, 20), agent: str(d.trade?.agent, 60),
     sl_buffer: sl ? { mode: str(sl.mode, 10), applies: egBool(sl.applies), pools: words(sl.pools).slice(0, 6), move_atr: egNum(sl.move_atr), move_r: egNum(sl.move_r), rrr_from: egNum(sl.rrr_from), rrr_to: egNum(sl.rrr_to), min_rrr: egNum(sl.min_rrr), reward_passes_after: egBool(sl.reward_passes_after), applied: Boolean(sl.applied) } : null,
     limit_first_discipline: lf ? { mode: str(lf.mode, 10), fires: egBool(lf.fires), edge_away_atr: egNum(lf.edge_away_atr), tested: egBool(lf.tested), breakout: str(lf.breakout, 40), would: str(lf.would, 20), reason: str(lf.reason, 200) } : null,
-    scalp_weights: sw ? { mode: str(sw.mode, 10), adjusted: egBool(sw.adjusted), d1_weight_from: egNum(sw.d1_weight_from), d1_weight_to: egNum(sw.d1_weight_to), m15_weight: egNum(sw.m15_weight), quorum_from: q(sw.quorum_from), quorum_to: q(sw.quorum_to), pass_from: p(sw.pass_from), pass_to: p(sw.pass_to), changes: egBool(sw.changes) } : null
+    scalp_weights: sw ? { mode: str(sw.mode, 10), adjusted: egBool(sw.adjusted), d1_weight_from: egNum(sw.d1_weight_from), d1_weight_to: egNum(sw.d1_weight_to), m15_weight: egNum(sw.m15_weight), quorum_from: q(sw.quorum_from), quorum_to: q(sw.quorum_to), pass_from: p(sw.pass_from), pass_to: p(sw.pass_to), changes: egBool(sw.changes) } : null,
+    orb_regime: orb ? { mode: str(orb.mode, 10), regime: str(orb.regime, 30), width_atr: egNum(orb.width_atr), session: str(orb.session, 20), h1_regime: str(orb.h1_regime, 30), would: str(orb.would, 20), risk_scale_would: egNum(orb.risk_scale_would), why: str(orb.why, 200) } : null
   };
 }
 

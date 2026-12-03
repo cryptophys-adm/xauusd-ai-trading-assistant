@@ -15,6 +15,8 @@ import { CAPTURE_2026_11_20_22 } from "./fixtures/z2-capture-2026-11-20-22.mjs";
 import { d1, kv } from "./fixtures/mode-shadow.mjs";
 
 const KEYS = ["SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE"];
+// EG-6 toggles the follow-up's ORB_REGIME_ROUTER_MODE (src/orb-regime-router.mjs) with them.
+const ALL_KEYS = [...KEYS, "ORB_REGIME_ROUTER_MODE"];
 const all = (v) => Object.fromEntries(KEYS.map((k) => [k, v]));
 const PRICE_LIKE = /\d{3,}\.\d/;
 const DAY = 86_400_000, M15 = 900_000;
@@ -130,7 +132,7 @@ test("EG-6 the real capture through runDecisionEngine: record is off byte for by
   });
   const run = async (mode, ans, sw) => {
     de.resetDecisionSchemaCacheForTests();
-    const env = { DB: d1(), SIGNAL_CACHE: kv(), AI: { run: async () => ({ response: JSON.stringify(ans) }) }, MODEL_RATE_LIMIT_RETRY_MS: "0", GLOBAL_DECISION_WEIGHTED: "true", STRATEGY_EXECUTION: "off", SQUEEZE_GUARD: "off", MODE_SHADOW_EVIDENCE: "off", ...all(sw) };
+    const env = { DB: d1(), SIGNAL_CACHE: kv(), AI: { run: async () => ({ response: JSON.stringify(ans) }) }, MODEL_RATE_LIMIT_RETRY_MS: "0", GLOBAL_DECISION_WEIGHTED: "true", STRATEGY_EXECUTION: "off", SQUEEZE_GUARD: "off", MODE_SHADOW_EVIDENCE: "off", ...Object.fromEntries(ALL_KEYS.map((k) => [k, sw])) };
     await env.SIGNAL_CACHE.put(de.TRADING_MODE_KEY, mode);
     const warn = console.warn; console.warn = () => {};
     try { await de.runDecisionEngine(env, { barClose: close, now, clock: () => now + 5_000, loaded: loaded() }); } finally { console.warn = warn; }
@@ -155,7 +157,7 @@ test("EG-6 the real capture through runDecisionEngine: record is off byte for by
     }
   }
   // The capture gives trades: the record fires where it applies (scalp: the weights; a council market SELL: both rules).
-  assert.deepEqual(seen.find(([t]) => t === "intraday SELL market"), ["intraday SELL market", "SELL", "ENTER_MARKET", ["limit_first_discipline", "sl_buffer"]]);
+  assert.deepEqual(seen.find(([t]) => t === "intraday SELL market"), ["intraday SELL market", "SELL", "ENTER_MARKET", ["limit_first_discipline", "orb_regime", "sl_buffer"]]);
   assert.ok(seen.filter(([t]) => t.startsWith("scalp")).every(([, , , k]) => k.includes("scalp_weights")));
 });
 

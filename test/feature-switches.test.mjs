@@ -2,6 +2,7 @@
 // owner control surface for every feature switch. The registry (src/feature-switches.mjs), the override store and its env
 // copy, the GET payload and the owner's POST (src/feature-switch-store.mjs), SV1b's single store (src/agent-veto.mjs), the
 // Omega settings rows through the settings page's own write path, the Omega Worker's routes and the AI Worker's wiring.
+import { orbRegimeRouterMode } from "../src/orb-regime-router.mjs";
 import { slLiquidityBufferMode, limitFirstDisciplineMode, scalpHorizonWeightsMode } from "../src/execution-gating.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -31,6 +32,7 @@ import { smcStructureMode } from "../src/smc-structure.mjs";
 import { smcConfirmMode } from "../src/smc-confirm.mjs";
 import { smcZoneAheadMode } from "../src/smc-zone-ahead.mjs";
 import { amdManipulationGuardMode, amdCorroborationMode } from "../src/amd-guard.mjs";
+import { ictSetupMode } from "../src/ict-setup.mjs";
 import { harmonicPatternsMode } from "../src/harmonic-patterns.mjs";
 import { harmonicPrzLevelMode } from "../src/harmonic-prz-levels.mjs";
 import { councilConfRetryMode } from "../src/council-conf-retry.mjs";
@@ -179,12 +181,14 @@ const ACCESSOR = {
   AMD_MODE: (env) => amdMode(env),
   AMD_MANIPULATION_GUARD_MODE: (env) => amdManipulationGuardMode(env),
   AMD_CORROBORATION_MODE: (env) => amdCorroborationMode(env),
+  ICT_SETUP_MODE: (env) => ictSetupMode(env),
   SMC_STRUCTURE_MODE: (env) => smcStructureMode(env),
   SMC_CONFIRM_MODE: (env) => smcConfirmMode(env),
   SMC_ZONE_AHEAD_MODE: (env) => smcZoneAheadMode(env),
   SL_LIQUIDITY_BUFFER_MODE: (env) => slLiquidityBufferMode(env),
   LIMIT_FIRST_DISCIPLINE_MODE: (env) => limitFirstDisciplineMode(env),
   SCALP_HORIZON_WEIGHTS_MODE: (env) => scalpHorizonWeightsMode(env),
+  ORB_REGIME_ROUTER_MODE: (env) => orbRegimeRouterMode(env),
   HARMONIC_PATTERNS_MODE: (env) => harmonicPatternsMode(env),
   HARMONIC_PRZ_LEVEL_MODE: (env) => harmonicPrzLevelMode(env),
   AGENT_VETO_RULE: (env) => agentVetoRuleOf(env),

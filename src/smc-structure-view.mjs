@@ -15,6 +15,7 @@
 import { SMC_TOOLKIT, SMC_V1, SMC_VIEW_BARS, analyzeBars, knownPivots, smcBars, smcReading, smcStructureMode } from "./smc-structure.mjs";
 import { smcConfirmMode } from "./smc-confirm.mjs";
 import { DECISION_LATEST_KEY } from "./decision-engine.mjs";
+import { ictSetupMode, analyzeIctSetup, ictSetupReading, killZoneWindows, ICT_RULES } from "./ict-setup.mjs";
 
 export const SMC_STRUCTURE_VIEW_SCHEMA = "cryptophys.smc-structure-view.v1";
 const SYMBOL = "OANDA:XAUUSD";
@@ -173,15 +174,44 @@ async function confirmView(env) {
   return confirmOf(mode, mode === "off" ? null : await kvJson(env?.SIGNAL_CACHE, DECISION_LATEST_KEY));
 }
 
+/** The charts whose ICT panel shades the kill zones (intraday only: a 4H or daily bar spans several sessions). */
+export const ICT_KILL_ZONE_TFS = Object.freeze(["5", "15", "60"]);
+/**
+ * ICT setup layer (src/ict-setup.mjs, ICT_SETUP_MODE not off): the ICT state machine on one chart's own closed bars, as
+ * the panel shows it: the price-free reading (ictSetupReading), `calibrated` (true on 15m only: the rules were
+ * pre-registered on 15m; elsewhere display only) and the kill-zone windows over the chart's drawn time span (unix
+ * seconds; intraday charts only). Pure. `ctx`: { candles: { tf: candles }, now }.
+ */
+export function ictChart(chart, ctx) {
+  const c = ctx.candles || {};
+  const own = c[chart.tf] || [];
+  let reading = null;
+  try {
+    reading = ictSetupReading(analyzeIctSetup(own, { now: ctx.now, d1Bars: c.D || [], h1Bars: c["60"] || [], h4Bars: c["240"] || [], m5Bars: chart.tf === "15" ? c["5"] || null : null }));
+  } catch { reading = null; }
+  const drawn = smcBars(own, { now: ctx.now, maxBars: SMC_VIEW_BARS });
+  const from = drawn[0] && finite(drawn[0].t) ? (finite(drawn[0].ot) ? drawn[0].ot : drawn[0].t - chart.interval_s * 1000) : null, to = drawn.at(-1)?.t ?? null;
+  const kill_zones = ICT_KILL_ZONE_TFS.includes(chart.tf) && finite(from) && finite(to)
+    ? killZoneWindows(from, to).map((w) => ({ id: w.id, label: w.label, from: Math.floor(w.from_ms / 1000), to: Math.floor(w.to_ms / 1000) }))
+    : [];
+  return { calibrated: chart.tf === "15", rules_tf: "15m", bars: Math.min(drawn.length, ICT_RULES.bars), reading, kill_zones, span: finite(from) && finite(to) ? { from: Math.floor(from / 1000), to: Math.floor(to / 1000) } : null };
+}
+
 export async function readSmcStructureView(env, { now = Date.now() } = {}) {
   const mode = smcStructureMode(env);
-  const head = { schema: SMC_STRUCTURE_VIEW_SCHEMA, mode, symbol: SYMBOL, scale: { prices: "feed" }, generated_at: new Date(now).toISOString(), bars_per_chart: SMC_VIEW_BARS, confirm: await confirmView(env), profile: smcProfileInfo() };
+  const ictMode = ictSetupMode(env);
+  const head = { schema: SMC_STRUCTURE_VIEW_SCHEMA, mode, symbol: SYMBOL, scale: { prices: "feed" }, generated_at: new Date(now).toISOString(), bars_per_chart: SMC_VIEW_BARS, confirm: await confirmView(env), profile: smcProfileInfo(),
+    // ICT setup layer: the switch's value, so the page shows the panel only while it is not off.
+    ...(ictMode !== "off" ? { ict: { mode: ictMode } } : {}) };
   if (mode === "off") return { ...head, charts: {} };
   const kv = env?.SIGNAL_CACHE;
-  const charts = {};
+  const charts = {}, candles = {};
   for (const c of SMC_CHARTS) {
     const rec = await kvJson(kv, `market-data:v2:series:${SYMBOL}|${c.interval}`);
-    charts[c.tf] = smcChart(Array.isArray(rec?.candles) ? rec.candles : [], c, { now });
+    candles[c.tf] = Array.isArray(rec?.candles) ? rec.candles : [];
+    charts[c.tf] = smcChart(candles[c.tf], c, { now });
   }
+  // ICT_SETUP_MODE not off: each chart's ICT panel (no further KV read: the candles above).
+  if (ictMode !== "off") for (const c of SMC_CHARTS) charts[c.tf] = { ...charts[c.tf], ict: ictChart(c, { candles, now }) };
   return { ...head, charts };
 }

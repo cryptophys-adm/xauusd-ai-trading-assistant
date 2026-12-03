@@ -74,6 +74,7 @@ import { aroundSet, zoneAheadMode, zoneAheadChecks, zoneAheadCheck, zonePlanPass
 import { sessionRangeReading, orbMode } from "./opening-range.mjs";
 import { analyzeAmd, amdReading, amdMode } from "./amd-analyzer.mjs";
 import { amdInputsOf, footprintStatusOf } from "./amd-inputs.mjs";
+import { ictSetupMode, analyzeIctSetup, ictConflictCaution, ictConfluenceNote, ictSetupRecord } from "./ict-setup.mjs";
 import {
   amdManipulationGuardMode, amdCorroborationMode, amdGuardCheck, corroborationSides, counterAbsorptionCaution, gateDistributionPlans,
   amdGuardRecord, amdCorroborationRecord, AMD_DISTRIBUTION_AGENT
@@ -91,6 +92,7 @@ import { modeShadowEvidence, writeShadowPlans } from "./mode-shadow.mjs";
 import { readZoneHolds, applyZoneHolds, recordDecisionRule } from "./zone-readings.mjs";
 import { smcConfirmStamp } from "./smc-confirm.mjs";
 // RFC2c (src/execution-gating.mjs): SL_LIQUIDITY_BUFFER_MODE, LIMIT_FIRST_DISCIPLINE_MODE, SCALP_HORIZON_WEIGHTS_MODE.
+import { orbRegimeStamp } from "./orb-regime-router.mjs";
 import { slBufferArgs, slBufferedPlans, scalpHorizonWeightsMode, scalpHorizonCards, scalpHorizonRecord, limitFirstDisciplineMode, executionGatingStamp } from "./execution-gating.mjs";
 
 export const DECISION_ENGINE_VERSION = "cryptophys.decision-engine.v1";
@@ -1401,7 +1403,17 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
     try { amdCorr = amdInputsOf({ strategy, liquidityState: loaded?.liquidity?.state ?? null, m15Snapshot: inputs?.m15Snapshot ?? null, now }).corroboration; } catch { amdCorr = null; }
   }
   const amdSides = amdCorrMode !== "off" ? corroborationSides(amdCorr) : null;
-  const ctxOf = (dir) => agentContext({ strategy, bars: inputs.m15Bars ?? [], regime, scalp, basePlan: planForDirection(strategy, dir, { scalp, keyZone, entryZone, slBuffer }), calibration: inputs.patternCalibration ?? null, suspendedPatterns: heldPatterns, keyZone, entryZone, events: inputs.calendar?.events ?? [], amd: amdState });
+  // ICT_SETUP_MODE (src/ict-setup.mjs): the 15m ICT setup (5m trigger) at this close, read while the switch is not off.
+  // Its only effects in "record" are the record's ict_setup and the shadow agent ict_sweep_mss's recorded plan; "on"
+  // adds a caution and a confluence note for the council below; "off" computes nothing.
+  const ictMode = ictSetupMode(env);
+  let ictAnalysis = null;
+  if (ictMode !== "off") {
+    try {
+      ictAnalysis = analyzeIctSetup(inputs.amdBars ?? inputs.m15Bars ?? [], { now, d1Bars: inputs.d1Bars ?? [], h1Bars: inputs.h1Bars ?? [], h4Bars: inputs.h4Bars ?? [], m5Bars: inputs.ictM5Bars ?? null, liquidityState: loaded?.liquidity?.state ?? null, amdPhase: amdAnalysis?.state ?? null });
+    } catch { ictAnalysis = null; }
+  }
+  const ctxOf = (dir) => agentContext({ strategy, bars: inputs.m15Bars ?? [], regime, scalp, basePlan: planForDirection(strategy, dir, { scalp, keyZone, entryZone, slBuffer }), calibration: inputs.patternCalibration ?? null, suspendedPatterns: heldPatterns, keyZone, entryZone, events: inputs.calendar?.events ?? [], amd: amdState, ict: ictAnalysis });
   const plansOf = (dir) => {
     try { const p = agentPlans(dir, ctxOf(dir), statuses); return slBuffer ? slBufferedPlans(p, dir, slBuffer) : p; } catch { return {}; }
   };
@@ -1467,6 +1479,15 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
     const fp = footprintStatusOf(inputs?.m15Snapshot ?? null);
     for (const [dir, g] of [[1, guards.long], [-1, guards.short]]) { const c = counterAbsorptionCaution(dir, amdSides, fp); if (c) g.cautions = [...g.cautions, c]; }
   }
+  // ICT_SETUP_MODE "on": a side against a live ICT setup carries an explicit caution, a side with it a confluence note
+  // (evidence for the council, never a block). "record" and "off" add nothing here.
+  if (ictMode === "on" && ictAnalysis) {
+    for (const [dir, g] of [[1, guards.long], [-1, guards.short]]) {
+      const c = ictConflictCaution(dir, ictAnalysis), n = ictConfluenceNote(dir, ictAnalysis);
+      if (c) g.cautions = [...g.cautions, c];
+      if (n) g.supports = [...(g.supports ?? []), n];
+    }
+  }
   // Z2b: the execution copies, made here after the consensus, the agents' confidence inputs and the quorum (they read
   // `plans` as they are); the guardrails' own plan was aimed in guardrailsFor. Inert: the plans themselves.
   const aimed = (dir, g) => aimedAgentPlans(dir > 0 ? plans.long : plans.short, dir, { strategy, aim: g.zone_aim ?? null, keyZone, passes });
@@ -1503,6 +1524,8 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
     ...(amdSummary ? { amd: amdSummary } : {}),
     // PR-RFC2a: what buildDecisionRecord stamps (decision.amd_guard, decision.amd_corroboration); absent while off.
     ...(amdGuardMode !== "off" ? { amd_guard: { mode: amdGuardMode, analysis: amdAnalysis } } : {}),
+    // ICT_SETUP_MODE record and on: what buildDecisionRecord stamps (decision.ict_setup); absent while off.
+    ...(ictMode !== "off" ? { ict_setup: { mode: ictMode, analysis: ictAnalysis } } : {}),
     ...(amdSides ? { amd_corroboration: { mode: amdCorrMode, corroboration: amdCorr, footprint_status: footprintStatusOf(inputs?.m15Snapshot ?? null), distribution: amdDistribution, dropped: amdDropped } } : {}),
     ...(pos ? { positioning: { weight: pos.weight, source: loaded.positioning.knobs?.weight_source ?? null, mode: loaded.positioning.knobs?.mode ?? null, lean: pos.lean, stale: pos.stale } } : {}),
     ...(miz ? { mizan: { weight: miz.weight, source: loaded.mizan.knobs?.weight_source ?? null, mode: loaded.mizan.knobs?.mode ?? null, lean: miz.lean, stale: miz.stale, identity_pinned: loaded.mizan.knobs?.identity_pinned ?? null, parity_running: loaded.mizan.knobs?.parity_running ?? null } }
@@ -1857,6 +1880,9 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     // PR-RFC2a: AMD_MANIPULATION_GUARD_MODE and AMD_CORROBORATION_MODE record/on (price-free; src/amd-guard.mjs).
     ...(amdGuard ? { amd_guard: amdGuard } : {}),
     ...(amdCorroboration ? { amd_corroboration: amdCorroboration } : {}),
+    // ICT_SETUP_MODE record and on (src/ict-setup.mjs): the 15m ICT setup, the plan's agreement or conflict with it and,
+    // for a trade with a live setup on its side, the ICT invalidation and target against its stop and first target.
+    ...(assessed.ict_setup ? { ict_setup: ictSetupRecord({ mode: assessed.ict_setup.mode, analysis: assessed.ict_setup.analysis, stance: d.stance, trade: d.trade ?? null }) } : {}),
     // The Projection Agent's chart patterns behind those levels (src/chart-patterns.mjs): which pattern, on
     // which chart, and whether it broke out; kept so each pattern's outcome on gold can be measured.
     chart_patterns: (strategy?.key_levels?.patterns || []).slice(0, 16).map((p) => ({ tf: p.tf, id: p.id, status: p.status, direction: p.direction, upper: p.upper, lower: p.lower, target: p.target })),
@@ -2081,6 +2107,13 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
       const eg = executionGatingStamp(record, { env, strategy: data.strategy ?? null, inputs: data.inputs ?? {}, assessment, thresholds: modeThresholds(env?.TRADING_MODE, env?.COUNCIL_KNOBS), limitFirst, entryZone: entryZoneMode(env), tp1MinR: TP1_MIN_R });
       if (eg.stamp) record.execution_gating = eg.stamp;
       if (eg.trade !== record.trade) record.trade = eg.trade;
+    } catch { /* the record as before */ }
+    // ORB_REGIME_ROUTER_MODE (src/orb-regime-router.mjs, #798 Layer 2): the session's regime from the opening range's width
+    // and the 1H regime; "on" makes a market entry a limit in rotation and defensive sessions. "off": nothing.
+    try {
+      const orb = orbRegimeStamp(record, { env, inputs: data.inputs ?? {}, atrH1: data.strategy?.atr_h1 ?? null, h1Regime: typeof data.regime === "string" ? data.regime : null });
+      if (orb.stamp) record.execution_gating = { ...(record.execution_gating ?? {}), orb_regime: orb.stamp };
+      if (orb.trade !== record.trade) record.trade = orb.trade;
     } catch { /* the record as before */ }
     // EP1 (record only): where price stood when the plan was handed out; absent with no trade, no fresh price, or "off".
     if (record.trade && decidePriceCheckMode(env) === "record") {

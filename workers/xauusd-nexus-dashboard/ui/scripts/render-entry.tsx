@@ -86,6 +86,7 @@ import { OrbUnread, OrbView } from "../src/pages/Orb";
 import amdFixture from "../../../../test/fixtures/nexus-intel/amd.json";
 import { AmdUnread, AmdView } from "../src/pages/Amd";
 import smcRecord from "../../../../test/fixtures/nexus-smc/smc-record.json";
+import smcIct from "../../../../test/fixtures/nexus-smc/smc-ict.json";
 import smcEmpty from "../../../../test/fixtures/nexus-smc/smc-empty.json";
 import smcOff from "../../../../test/fixtures/nexus-smc/smc-off.json";
 import smcIntelOff from "../../../../test/fixtures/nexus-smc/smc-intel-off.json";
@@ -1020,7 +1021,7 @@ const obShows = (tf: "5" | "15" | "60" | "240" | "D") => {
   return [`Order block volume · ${CHART_TF_LABEL[tf]}`, 'aria-label="About order block volume"', "Tick-volume split by bar direction (close vs open)", "Share of drawn", obVolDistText(ch) ?? "", ...obVolRows(ch).map((r) => `<li>${r.label.replace(/</g, "&lt;")}</li>`)];
 };
 const SMC_VIEWS: Entry[] = [
-  { name: "StructureRecord15", View: ({ d }) => <StructureView d={d} />, fixture: smcRecord,
+  { name: "StructureRecord15", View: ({ d }) => <StructureView d={d} />, fixture: smcRecord, hides: ["ICT setup ·"],
     shows: ["Market structure", "SMC_STRUCTURE_MODE · record", "Read-only · never read by the Decision Engine or Omega", "feed scale · OANDA:XAUUSD", "Structure chart · 15m", "Detail · 15m", "Swing trend", "Order block", "% vol", ...SMC_CHIPS, ...obShows("15"), "all with MT5 volume"],
     hides: [">0% vol", "mixed source", "no volume", ">0%<", "Vol share · partial"] },
   { name: "StructureRecord5m", View: ({ d }) => <StructureView d={d} tf0="5" />, fixture: smcRecord, shows: ["Structure chart · 5m", "Detail · 5m", "% vol", 'data-tf="5" class="mono rounded-md border px-2.5 py-1 text-[11px] transition border-cyan-400/50', ...obShows("5"), " · B "], hides: [">0%<"] },
@@ -1028,6 +1029,10 @@ const SMC_VIEWS: Entry[] = [
   { name: "StructureRecord1H", View: ({ d }) => <StructureView d={d} tf0="60" />, fixture: smcRecord, shows: ["Structure chart · 1H", "% vol", "Breaker", ...obShows("60")], hides: [">0% vol", ">0%<"] },
   { name: "StructureRecord4HMixed", View: ({ d }) => <StructureView d={d} tf0="240" />, fixture: smcRecord, shows: ["Structure chart · 4H", "mixed source", "before the chart", ...obShows("240"), "partial · ", "Vol share · partial", 'aria-label="About the partial volume shares"', "Some order blocks on this chart have no MT5 volume; shares are of the others."], hides: ["% vol", ">0%<"] },
   { name: "StructureRecord1DNoVolume", View: ({ d }) => <StructureView d={d} tf0="D" />, fixture: smcRecord, shows: ["Structure chart · 1D", "no volume", "before the chart", ...obShows("D"), "none with MT5 volume"], hides: ["% vol", ">0%<", " · B "] },
+  // ICT setup layer (ICT_SETUP_MODE record): the panel with a live bullish 15m setup, the state per chart and the kill zones.
+  { name: "StructureIct15", View: ({ d }) => <StructureView d={d} />, fixture: smcIct,
+    shows: ["ICT setup · 15m", "ICT_SETUP_MODE · record", "In FVG / OTE", 'data-ict-tf="5"', 'data-ict-tf="D"', 'data-kz="london"', 'data-kz="new_york"', "▲ bullish", "equal lows", "Kill zones over this chart", "shadow agent ict_sweep_mss"], hides: ["Not calibrated · rules set on 15m"] },
+  { name: "StructureIct4H", View: ({ d }) => <StructureView d={d} tf0="240" />, fixture: smcIct, shows: ["ICT setup · 4H", "Not calibrated · rules set on 15m", "Intraday charts only."], hides: ['data-kz="london"'] },
   { name: "StructureEmpty", View: ({ d }) => <StructureView d={d} />, fixture: smcEmpty, shows: ["No 15m candles yet", "No structure on this chart", "0 items"] },
   { name: "StructureOff", View: ({ d }) => <StructureView d={d} />, fixture: smcOff, shows: ["SMC structure is off", "SMC structure off", "SMC_STRUCTURE_MODE · off", "Switched off by the owner: SMC_STRUCTURE_MODE is off on the AI Worker"], hides: ["Structure chart", "Detail ·", "Toolkit ·"] },
   { name: "StructureIntelOff", View: ({ d }) => <StructureView d={d} />, fixture: smcIntelOff, shows: ["intel_views_off", "The Intelligence views are off on the AI Worker."] },
@@ -1062,6 +1067,17 @@ const GATING_AMD = {
 };
 const GATING_AMD_HELD = { ...GATING_AMD, decision: { ...GATING_AMD.decision, stance: "WAIT", overruled: { by: "guardrail", wanted: "BUY", failed: [{ check: "amd_manipulation_active", detail: "the AMD phase reads MANIPULATION (a buy-side sweep above the accumulation, not reclaimed): no new entry until it reclaims or resolves" }] },
   amd_guard: { ...GATING_AMD.decision.amd_guard, mode: "on", applied: true }, amd_outcome: null } };
+/** ICT setup layer: the pass body (a BUY) with a live bearish ICT setup it conflicts with (gating-view ictSetupPart's shape), and the FS1 row. */
+const ICT_ROW = (fs1Owner as any).switches.find((r: any) => r.key === "ICT_SETUP_MODE");
+const GATING_ICT = {
+  ...(gatingPass as any),
+  switches: [...(gatingPass as any).switches.filter((r: any) => r.key !== "ICT_SETUP_MODE"), ICT_ROW],
+  decision: { ...(gatingPass as any).decision,
+    ict_setup: { mode: "record", state: "in_fvg_or_ote", reason: null, side: "SELL", with_trend: true, htf_bias: "down", kill_zone: { now: null, at_sweep: "london" },
+      sweep: { source: "EQH", bars_ago: 4, lens_b: true }, displacement: { kind: "candle", body_atr: 2.45, fvg: false, bars_ago: 3 }, mss: { kind: "BOS", tier: "internal", bars_ago: 3 },
+      zone: { fvg: true, ote: true, entered: "fvg" }, atr_from_close: { invalidation: 3.43, target: 1.2, fvg: 0.15, ote: 1.73 }, target_kind: "EQL", ped: "discount", amd_phase: null,
+      trigger: { status: "waiting", fired: false, kind: null }, stance: "BUY", agreement: "conflict", management: null } }
+};
 const GATING_PRICES = ["3990", "3997", "4004", "4010", "4000.00", "7.00 apart"];
 const GATING_VIEWS: Entry[] = [
   { name: "GatingMixed", View: ({ d }) => <GatingView d={d} canControl />, fixture: gatingMixed,
@@ -1112,6 +1128,10 @@ const GATING_VIEWS: Entry[] = [
     shows: ["AMD_MANIPULATION_GUARD_MODE", "RFC1 Cell C", "87 closed at -0.26R each", "AMD MANIPULATION, not reclaimed: record, would have blocked the BUY; on its own it closed at -0.8R"] },
   { name: "GatingPanelAmdCorroboration", View: gatingPanel({ sel: "amd_corroboration" }, true, GATING_AMD), fixture: { sel: "amd_corroboration" },
     shows: ["AMD_CORROBORATION_MODE", "never a block", "▲ counter-absorption · ▼ corroborated (gmi_absorption) · footprint SELL WALL LIMIT", "30d: 2 corroborated · 2 uncorroborated · 3 counter-absorption cautions"] },
+  { name: "GatingIct", View: ({ d }) => <GatingView d={d} canControl />, fixture: GATING_ICT, shows: ["ICT setup", "conflict"] },
+  { name: "GatingIctPanel", View: ({ d }) => <GatingView d={GATING_ICT} canControl initial={{ sel: typeof d?.sel === "string" ? d.sel : "ict_setup" }} />, fixture: { sel: "ict_setup" },
+    shows: ["ICT_SETUP_MODE", "ict-setup.mjs · analyzeIctSetup · decision-engine.mjs assess", "ict_sweep_mss (never live)", "FS1: changes on Feature switches",
+      "▼ bearish · in FVG / OTE", "with the H1/H4 trend", "swept equal highs 4 bars ago (lens B agrees)", "kill zone london", "invalidation 3.43 ATR away", "the BUY conflicts with it (a caution in on)"] },
   { name: "GatingAmdHeld", View: ({ d }) => <GatingView d={d} canControl />, fixture: GATING_AMD_HELD, shows: ["AMD manipulation guard", "held"] },
   { name: "GatingPanelAmdHeld", View: gatingPanel({ sel: "amd_guard" }, true, GATING_AMD_HELD), fixture: { sel: "amd_guard" }, shows: ["held the BUY back (amd_manipulation_active)"] },
   { name: "GatingPanelAmdHeldConfidence", View: gatingPanel({ sel: "confidence" }, true, GATING_AMD_HELD), fixture: { sel: "confidence" }, shows: ["not evaluated: the side failed a guardrail first"] },

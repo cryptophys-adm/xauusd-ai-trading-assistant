@@ -478,6 +478,14 @@
       "status": "shadow",
       "fits": "The AMD distribution plan, only when the opposing accumulation liquidity it targets is at least 1.5 times the risk away.",
       "record": null
+    },
+    {
+      "id": "ict_sweep_mss",
+      "label": "ICT sweep and MSS (shadow)",
+      "version": 1,
+      "status": "shadow",
+      "fits": "An ICT setup on 15m: a liquidity sweep, a displacement and a market structure shift, entered on the retrace into the leg's fair value gap or its 0.62-0.79 OTE band, the stop beyond the sweep extreme, the target the next opposing liquidity.",
+      "record": null
     }
   ],
   "suspended_patterns": [
