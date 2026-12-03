@@ -84,6 +84,7 @@
     // PR-RFC2a (xauusd#798, src/amd-guard.mjs): RFC1 Cell C and the AMD corroboration, recording only (no behaviour
     // change). Only the owner moves either to "on" (Nexus Feature switches).
     "AMD_MANIPULATION_GUARD_MODE": "record",
+    "AMD_GUARD_SCOPE": "all",
     "AMD_CORROBORATION_MODE": "record",
     // Gating order (src/pre-council-gates.mjs): the EA signal's gates knowable at the close, read before the council.
     // record stamps decision.pre_gates only (no behaviour change); only the owner moves it to "on" (Feature switches).

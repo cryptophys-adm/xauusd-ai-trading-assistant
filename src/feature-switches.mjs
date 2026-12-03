@@ -228,6 +228,14 @@ export const FEATURE_SWITCHES = Object.freeze([
     values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return ["on", "record", "off"].includes(v) ? v : "off"; }
   }),
   entry({
+    // The AMD guard's scope (owner 2026-12-03, relayed: "masih demo jadi kerjakan sekarang saja"; src/amd-guard.mjs
+    // amdGuardScope). Read only while the guard is "on". Not an era switch (the decision engine is outside ENGINE_CODE);
+    // "on" records stamp its rule version (amd_guard.rule_version) so the metrics never pool the two scopes.
+    key: "AMD_GUARD_SCOPE", label: "AMD guard scope", group: "plans",
+    description: "Which side the AMD manipulation guard holds back while it is on and the manipulation is active. all: both sides, as the guard has always done. trend: only the side against the trend; the side with the trend (the same trend reading and threshold the opposing-zone-ahead check uses) passes, noted only. With no readable trend both sides stay blocked. Has no effect while the guard is record or off.",
+    values: ["all", "trend"], default_value: "all", config_value: "all", read: (raw) => (s(raw) === "trend" ? "trend" : "all")
+  }),
+  entry({
     // PR-RFC2a (src/amd-guard.mjs): the AMD analyzer's corroboration (GMI footprint, lens B's sweep) in the decision.
     key: "AMD_CORROBORATION_MODE", label: "AMD corroboration", group: "plans", amd_metrics: "corroboration",
     description: "The 15m GMI footprint (absorption, wall limit, squeeze) and lens B's reclaimed sweep read into the decision: the same side corroborates; an opposite-side footprint is counter-absorption, an explicit caution in record and on. record writes each decision's corroboration and the counterfactual block of a trade against counter-absorption; on also gives the council the caution and keeps the amd_distribution_15r confirmation plan only on a corroborated side; off computes nothing.",
