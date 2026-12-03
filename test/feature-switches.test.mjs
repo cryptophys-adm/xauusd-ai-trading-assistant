@@ -723,8 +723,10 @@ test("FS-13 ruling 2: every entry point of the AI Worker resolves the overrides 
   assert.match(idx, /if \(event\.cron === LEDGER_CRON && idle\) return;\n(?:\s*\/\/[^\n]*\n)+\s*env = await withFeatureSwitches\(env\);/);
   // The RPC entrypoints that reach a switch's reader: every method resolves first (the FS1 methods read the store fresh).
   // patterns (PT1, 2026-11-27) reads one KV key and no switch reader (src/public-patterns.mjs; its writer runs in the ledger
-  // step, after that step's withFeatureSwitches): test/public-patterns.test.mjs PT1-6 pins its one line.
-  const exempt = new Set(["setAgentVetoRule", "featureSwitches", "setFeatureSwitch", "fs", "patterns"]);
+  // step, after that step's withFeatureSwitches): test/public-patterns.test.mjs PT1-6 pins its one line. harmonics (PH1,
+  // 2026-12-03) likewise: one KV key, the mode its writer stored after the ledger step's withFeatureSwitches
+  // (test/public-harmonics.test.mjs PH8 pins its one line).
+  const exempt = new Set(["setAgentVetoRule", "featureSwitches", "setFeatureSwitch", "fs", "patterns", "harmonics"]);
   for (const cls of ["LocalComputationIngress", "PublicProjection", "OmegaGateway"]) {
     const start = idx.indexOf(`export class ${cls} extends WorkerEntrypoint<Env> {`);
     const body = idx.slice(start, idx.indexOf("\n}\n", start));
