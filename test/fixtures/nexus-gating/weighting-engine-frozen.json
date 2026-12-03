@@ -1,0 +1,86 @@
+{
+  "status": "ok",
+  "window_days": 21,
+  "scoring": "cryptophys.outcome-scoring.v3",
+  "mode": "default",
+  "active": {
+    "id": "ww:b3d489d7",
+    "weights": {
+      "D1": 0.1263,
+      "H4": 0.1263,
+      "H1": 0.1263,
+      "M15": 0.0947,
+      "NEWS": 0.0632,
+      "MACRO": 0.0315,
+      "STRATEGY": 0.0632,
+      "KEY_LEVELS": 0.0395,
+      "REGIME": 0.0395,
+      "TREND_TF": 0.0395,
+      "MACRO_DRIVERS": 0.0237,
+      "SESSION": 0.02,
+      "CALENDAR": 0.08,
+      "STRATEGY_AGENTS": 0.1263
+    },
+    "source": "default",
+    "activated_at": null,
+    "change": "none: the B-11 weights"
+  },
+  "default_weights": {
+    "D1": 0.1263,
+    "H4": 0.1263,
+    "H1": 0.1263,
+    "M15": 0.0947,
+    "NEWS": 0.0632,
+    "MACRO": 0.0315,
+    "STRATEGY": 0.0632,
+    "KEY_LEVELS": 0.0395,
+    "REGIME": 0.0395,
+    "TREND_TF": 0.0395,
+    "MACRO_DRIVERS": 0.0237,
+    "SESSION": 0.02,
+    "CALENDAR": 0.08,
+    "STRATEGY_AGENTS": 0.1263
+  },
+  "version": "cryptophys.witness-tuning.v1",
+  "family": "witness_weighting",
+  "timeframe": "engine",
+  "name": "Decision Engine witness weights",
+  "rooms": 1612,
+  "control": {
+    "id": "ww:b3d489d7",
+    "weights": {
+      "D1": 0.1263,
+      "H4": 0.1263,
+      "H1": 0.1263,
+      "M15": 0.0947,
+      "NEWS": 0.0632,
+      "MACRO": 0.0315,
+      "STRATEGY": 0.0632,
+      "KEY_LEVELS": 0.0395,
+      "REGIME": 0.0395,
+      "TREND_TF": 0.0395,
+      "MACRO_DRIVERS": 0.0237,
+      "SESSION": 0.02,
+      "CALENDAR": 0.08,
+      "STRATEGY_AGENTS": 0.1263
+    },
+    "change": "none: the active weights",
+    "scored_rooms": 1540,
+    "accuracy": 0.538,
+    "entries_taken": 395
+  },
+  "replay_fidelity": {
+    "checks": 3100,
+    "matched": 3056,
+    "share": 0.986
+  },
+  "holm": {
+    "month": "2026-12",
+    "alpha": 0.05,
+    "tests": 0,
+    "live": []
+  },
+  "candidates": [],
+  "reverse": null,
+  "history": []
+}

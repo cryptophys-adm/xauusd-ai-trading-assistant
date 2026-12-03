@@ -293,12 +293,12 @@ test("GT7 each control posts only to its existing route (URL and method), and th
   assert.match(lib, /fs1: \{ method: "POST", path: FS_PATH \}/);
 });
 
-test("GT8 reads: GET only, from GATING_READS (the view and FS1's viewer gate); the page's own states", { skip: NO_UI_DEPS }, async () => {
+test("GT8 reads: GET only, from GATING_READS (the view, FS1's viewer gate and the witness weights); the page's own states", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
-  assert.deepEqual(u.allowedPaths(u.GATING_READS), ["/api/gating", "/omega/api/feature-switches"], "the view and FS1's own GET (FS_PATH)");
-  assert.deepEqual([u.GATING_READS.gating.everyMs, u.GATING_READS.viewer.everyMs], [60_000, 60_000]);
+  assert.deepEqual(u.allowedPaths(u.GATING_READS), ["/api/gating", "/omega/api/feature-switches", "/api/weighting/engine"], "the view, FS1's own GET (FS_PATH) and the witness weights (item 7, read only)");
+  assert.deepEqual([u.GATING_READS.gating.everyMs, u.GATING_READS.viewer.everyMs, u.GATING_READS.weights.everyMs], [60_000, 60_000, 300_000]);
   const pg = src("pages/Gating.tsx");
-  assert.deepEqual([...pg.matchAll(/usePoll\(\(\) => intelGet\(R, "(\w+)"\)/g)].map((m) => m[1]), ["gating", "viewer"]);
+  assert.deepEqual([...pg.matchAll(/usePoll\(\(\) => intelGet\(R, "(\w+)"\)/g)].map((m) => m[1]), ["gating", "viewer", "weights"]);
   assert.match(pg, /const canControl = obj\(viewer\.data\)\?\.viewer\?\.can_control === true;/, "the owner gate is FS1's viewer.can_control");
   assert.doesNotMatch(src("lib/intel.ts"), /#[0-9a-fA-F]{3,6}\b/, "no hex-like issue numbers in lib/intel.ts");
   // The states: loading, the unread error line (route and status, retry, last ok), a viewer, saved and failed.
@@ -756,4 +756,45 @@ test("GT20 PR-G2.6: STRATEGY_VETOES_OFF is a Gating control: one toggle per veto
   const viewer = await page(MIXED, { canControl: false, initial: { sel: "no_veto" } });
   assert.match(viewer, /Owner only/);
   assert.doesNotMatch(viewer, /the tokens on|Type the key to confirm/);
+});
+
+test("GT21 item 7 (read only): the Quorum node's witness weights from GET /api/weighting/engine: the active set against B-11, who set it, the tuner's replay and history; no control and no write", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  // The fixtures are the seed's bodies, and their shape is readWitnessTuning's (an empty env answers the same keys).
+  const { seedWeights, WEIGHTS_FILES } = await import("./support/nexus-gating-weights-seed.mjs");
+  const seed = seedWeights();
+  for (const [name, key] of Object.entries(WEIGHTS_FILES)) assert.deepEqual(fixture(name), seed[key], `${name}: regenerate with \`node test/support/nexus-gating-weights-seed.mjs --write\``);
+  const { readWitnessTuning } = await import("../src/witness-tuning.mjs");
+  const empty = { status: "ok", ...(await readWitnessTuning({}, { useCache: false })) };
+  assert.deepEqual(Object.keys(seed.auto).sort(), Object.keys(empty).sort(), "the body's keys are readWitnessTuning's");
+  assert.deepEqual(Object.keys(seed.auto.active).sort(), Object.keys(empty.active).sort());
+  // weightsOf: the rows in B-11's order, the active set summing to 1, the arms with a sample first (best accuracy first).
+  const v = u.weightsOf(seed.auto);
+  assert.equal(v.rows.length, 14);
+  assert.deepEqual(v.rows.map((r) => r.key), Object.keys(seed.auto.default_weights));
+  assert.deepEqual([v.mode, v.source, v.sourceWord, v.sum, v.rows.find((r) => r.key === "SESSION").fixed], ["auto", "auto_tuned", "the tuner", 1, true]);
+  assert.deepEqual([u.weightPct(0.1895), u.weightDelta(0.1895, 0.1263), u.weightDelta(0.1263, 0.1263), u.weightDelta(0.117, 0.1263)], ["19.0%", "+6.3 pts", "", "−0.9 pts"]);
+  assert.deepEqual(v.arms.slice(0, 3).map((x) => x.verdict), ["holdout_failed", "not_better", "not_better"]);
+  assert.equal(v.armsTested, 3);
+  assert.equal(u.armAccuracyText(v.arms[0]), "56.1% right against 54.2% for the active set, 52 of 1540 decided differently");
+  assert.deepEqual([v.history.length, v.history[0].word], [1, "activated by the tuner"]);
+  assert.deepEqual([u.weightsOf(null), u.weightsOf({ status: "error" }), u.weightsOf({ status: "ok" })], [null, null, null]);
+  const frozen = u.weightsOf(seed.frozen);
+  assert.deepEqual([frozen.mode, frozen.modeWord, frozen.arms.length, frozen.reverse], ["default", u.TUNER_MODE_WORD.default, 0, null]);
+  // The page: the section on the Quorum node only, for the owner and a viewer alike, with no control of its own.
+  const owner = await page(MIXED, { canControl: true, initial: { sel: "quorum" }, weights: seed.auto });
+  assert.match(owner, /Witness weights/);
+  assert.match(owner, /set by the tuner since 14:00 UTC · 21:00 GMT\+7/);
+  assert.match(owner, /Read only\. The owner&#x27;s override/);
+  const section = owner.slice(owner.indexOf(">Witness weights"), owner.indexOf("Read only. The owner"));
+  assert.doesNotMatch(section, /<button|<input/, "no control in the section");
+  const viewer = await page(MIXED, { canControl: false, initial: { sel: "quorum" }, weights: seed.auto });
+  assert.match(viewer, /Witness weights/);
+  const council = await page(MIXED, { canControl: true, initial: { sel: "council" }, weights: seed.auto });
+  assert.doesNotMatch(council, />Witness weights/);
+  assert.match(await page(MIXED, { initial: { sel: "quorum" } }), /Reading the witness weights…/);
+  assert.match(await page(MIXED, { initial: { sel: "quorum" }, weightsError: "HTTP 500" }), /could not be read \(HTTP 500\)/);
+  // No write: the page adds no route for the weights (CONTROL_ROUTES unchanged) and the AI Worker's read stays a GET.
+  assert.equal(Object.values(u.CONTROL_ROUTES).some((r) => /weight/.test(r.path)), false);
+  assert.match(read("src/index.ts"), /if \(url\.pathname === "\/api\/weighting\/engine"\) \{/);
 });
