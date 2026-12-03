@@ -285,6 +285,7 @@ import { pruneModeShadowRecords } from "./mode-shadow-record.mjs";
 import { readPublicProjection, recapsLimit } from "./public-projection.mjs";
 import { publicAnalysis } from "./public-analysis.mjs";
 import { readPatterns, runPatternsStep } from "./public-patterns.mjs";
+import { readHarmonics, runHarmonicsStep } from "./public-harmonics.mjs";
 import { smcConfirmStep } from "./smc-confirm-step.mjs";
 import { amdOutcomeStep } from "./amd-guard-step.mjs";
 import { harmonicNavOutcomeStep } from "./harmonic-nav-step.mjs";
@@ -1710,6 +1711,15 @@ export class PublicProjection extends WorkerEntrypoint<Env> {
     return readPatterns(this.env, { sinceCloseMs: input?.sinceCloseMs ?? null }) as Promise<JsonObject>;
   }
   /**
+   * PH1 (owner 2026-12-03, for CTA's harmonic signals on every chart): the harmonic XABCD patterns of 1m, 5m, 15m, 1H, 4H
+   * and daily the 5-minute step wrote, from one KV key and nothing else (no detector run, strategy, decision or
+   * feature-switch read per call; src/public-harmonics.mjs). Empty unless HARMONIC_PATTERNS_MODE is "on". `sinceCloseMs`
+   * equal to the stored at_close_ms answers { unchanged: true }.
+   */
+  async harmonics(input?: { sinceCloseMs?: number }): Promise<JsonObject> {
+    return readHarmonics(this.env, { sinceCloseMs: input?.sinceCloseMs ?? null }) as Promise<JsonObject>;
+  }
+  /**
    * The latest War Room reading of one source (owner 2026-11-18, confirmed: "Real-time analysis"): "15m", "1h", "4h",
    * "1d" (a room's bias, reasons and metrics) or "news" (the 24-hour digest). Never the decision, its confidence or a
    * price (src/public-warroom.mjs).
@@ -3052,6 +3062,13 @@ async function runLedgerStep(env: Env): Promise<void> {
     const pt = await runPatternsStep(env) as { status?: string };
     if (pt?.status === "written" || pt?.status === "failed") console.log("public_patterns", JSON.stringify(pt));
   } catch (e) { console.error("public_patterns_failed", e instanceof Error ? e.message : String(e)); }
+  // PH1 (src/public-harmonics.mjs, 2026-12-03): the public harmonic patterns of 1m, 5m, 15m, 1H, 4H and daily for CTA,
+  // detected on a new close of each chart only, written to one KV key only when they changed; empty unless
+  // HARMONIC_PATTERNS_MODE is "on".
+  try {
+    const ph = await runHarmonicsStep(env) as { status?: string };
+    if (ph?.status === "written" || ph?.status === "failed") console.log("public_harmonics", JSON.stringify(ph));
+  } catch (e) { console.error("public_harmonics_failed", e instanceof Error ? e.message : String(e)); }
   // SMC_CONFIRM_MODE record/on (src/smc-confirm-step.mjs): finishes each recent decision's 5m confirmation.
   try {
     const sc = await smcConfirmStep(env) as { status?: string };
