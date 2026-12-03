@@ -29,6 +29,7 @@ import { ACTIVATION_COOLDOWN_DAYS, ROLLBACK_MIN_ROOMS, ROLLBACK_SIGNIFICANCE } f
 // decision-engine.mjs imports this module too: its bindings are read only inside functions here.
 import { EXTENDED_WITNESS_WEIGHTS, WITNESS_WEIGHTS, decisionWeightedEnabled, ensureDecisionSchema, keyCloseMs, modeThresholds, quorumOf } from "./decision-engine.mjs";
 import { WITNESS_PRIORS } from "./witness-weighting.mjs";
+import { ownerCheck } from "./strategy-arm.mjs";
 
 export const WITNESS_TUNING_VERSION = "cryptophys.witness-tuning.v1";
 export const WITNESS_REPORT_VERSION = "cryptophys.witness-weighting-report.v1";
@@ -49,6 +50,8 @@ const LABEL = Object.freeze({ D1: "daily room", H4: "4-hour room", H1: "1-hour r
 const SCORED = new Set(["hit", "miss", "neutral", "missed_opportunity"]);
 /** Recorded checks that no longer gate a decision. */
 export const NON_GATING = Object.freeze(new Set(["confirmation"]));
+/** The witnesses outside the tuner, replayed at their recorded weight: lens A's POSITIONING and the MSS witness. */
+export const OUTSIDE_TUNER = Object.freeze(new Set(["POSITIONING", "MSS"]));
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
 const r4 = (x) => Math.round(x * 10_000) / 10_000;
 const r3 = (x) => (isNum(x) ? Math.round(x * 1000) / 1000 : null);
@@ -130,9 +133,11 @@ export function replayDecision(d, weights) {
   if (!Array.isArray(d?.checks?.long) || !Array.isArray(d?.checks?.short) || !d.checks.long.length || !d.checks.short.length) return null;
   // POSITIONING (docs/RFC_POSITIONING_LIQUIDITY.md §3.4) is outside the tuner: every arm keeps it at its recorded
   // weight and scales the arm's set by 1 - w, as the live engine does (SESSION is fixed the same way).
-  const pos = (d.witnesses || []).find((c) => c.key === "POSITIONING" && isNum(c.weight));
-  const pw = pos ? pos.weight : 0;
-  const cards = (d.witnesses || []).map((c) => ({ ...c, weight: c.key === "POSITIONING" ? pw : isNum(weights?.[c.key]) ? weights[c.key] * (1 - pw) : 0 }));
+  // The MSS witness (src/mss-witness.mjs, MSS_WITNESS_MODE "on") is outside it too, at its recorded weight: the arm's set
+  // scales by 1 - (the fixed witnesses' recorded weights), which is the live engine's (1 - pw)(1 - mw).
+  const fixed = (d.witnesses || []).filter((c) => OUTSIDE_TUNER.has(c.key) && isNum(c.weight));
+  const pw = fixed.reduce((sum, c) => sum + c.weight, 0);
+  const cards = (d.witnesses || []).map((c) => ({ ...c, weight: OUTSIDE_TUNER.has(c.key) ? (isNum(c.weight) ? c.weight : 0) : isNum(weights?.[c.key]) ? weights[c.key] * (1 - pw) : 0 }));
   const q = quorumOf(cards, { now: d.decided_ms });
   const t = modeThresholds(d.mode);
   const quorumPass = (dir) => {
@@ -197,23 +202,13 @@ export function compareWitnessWeights({ decisions, outcome, active = EXTENDED_WI
     const t = pairedTally(after.filter((d) => prev.has(d.key) && ctrl.has(d.key)).map((d) => [prev.get(d.key), ctrl.get(d.key)]));
     reverse = { previous_id: witnessWeightsId(previous), since: activatedAt, rooms: t.bars, previous_better: t.candidate_better, active_better: t.control_better, p_value: t.p_value, previous_accuracy: t.accuracy, active_accuracy: t.control_accuracy };
   }
-  // Fidelity: with the weights each decision was made with, how often the replayed quorum check matches the recorded one.
-  let checked = 0, matched = 0;
-  for (const d of decisions) {
-    if (!d.recorded_weights || !d.recorded_quorum) continue;
-    const r = replayDecision(d, d.recorded_weights);
-    if (!r) continue;
-    for (const side of ["long", "short"]) {
-      if (typeof d.recorded_quorum[side] !== "boolean") continue;
-      checked += 1; if (r.quorum[side] === d.recorded_quorum[side]) matched += 1;
-    }
-  }
   const ctrlTally = pairedTally([...ctrl.values()].map((s) => [s, s]));
   return {
     version: WITNESS_TUNING_VERSION, family: "witness_weighting", timeframe: WITNESS_TIMEFRAME, name: "Decision Engine witness weights",
     rooms: decisions.length,
     control: { id: witnessWeightsId(active), weights: active, change: "none: the active weights", scored_rooms: ctrl.size, accuracy: ctrlTally.accuracy, entries_taken: [...ctrl.values()].filter((s) => s.stance !== "WAIT").length },
-    replay_fidelity: { checks: checked, matched, share: checked ? r3(matched / checked) : null },
+    // Fidelity: with the weights each decision was made with, how often the replayed quorum check matches the recorded one.
+    replay_fidelity: replayFidelity(decisions),
     holm: { month: holmMonth(now), alpha: SHADOW_SIGNIFICANCE, tests: adjusted.filter((p) => p !== null).length, live: live.map((k) => k.id) },
     candidates: entries,
     reverse
@@ -277,6 +272,34 @@ export function withStrategyAgentsWeight(w) { return addWitness(w, "STRATEGY_AGE
 /** Pure: a stored set with every witness added since it was stored. */
 export const withCurrentWitnesses = (w) => withStrategyAgentsWeight(withCalendarWeight(w));
 
+/**
+ * Item 7 (owner "setuju dibangun", relayed 2026-12-03): the owner's pin of the active witness set. The stored state's
+ * source is { owner: true, pinned_at } while a pin holds: the engine uses the owner's set, the tuner pauses (no
+ * rollback, no activation; applyWitnessTuning returns "paused") and its replay draws the arms around the owner's set.
+ * The owner's resume keeps the set active and hands it back to the tuner as its seed (source { resumed_from_owner }),
+ * and the cooldown counts the pin and the resume as changes. Without a pin nothing here is read differently.
+ */
+export const isOwnerPinned = (state) => state?.stored === true && state?.source?.owner === true;
+/** The witnesses the owner cannot move: SESSION (context only, it never counts) stays at its B-11 weight. */
+export const WITNESS_FIXED = Object.freeze({ SESSION: 0.02 });
+
+/** Pure: why an owner's set may not be pinned (empty when it may): the tuner's checks and SESSION at 0.02. */
+export function ownerWeightsProblems(w) {
+  const out = witnessWeightsProblems(w);
+  if (out.includes("not_an_object")) return out;
+  for (const [k, v] of Object.entries(WITNESS_FIXED)) if (isNum(w[k]) && Math.abs(w[k] - v) > 1e-9) out.push(`fixed:${k}`);
+  return out;
+}
+
+/** Pure: the owner's set as stored (each weight to 4 decimals, the witnesses in B-11 order); null when not an object. */
+export function ownerWeightsOf(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return null;
+  const out = {};
+  for (const k of WITNESS_KEYS) if (k in input) out[k] = isNum(input[k]) ? r4(input[k]) : input[k];
+  for (const k of Object.keys(input)) if (!(k in out)) out[k] = input[k];
+  return out;
+}
+
 /** The stored state, or the B-11 default. Never throws. */
 export async function witnessTuningState(env, { now = Date.now(), useCache = true } = {}) {
   const fallback = { weights: { ...EXTENDED_WITNESS_WEIGHTS }, id: witnessWeightsId(EXTENDED_WITNESS_WEIGHTS), previous: null, source: null, activated_at: null, history: [], stored: false };
@@ -298,12 +321,14 @@ export async function witnessTuningState(env, { now = Date.now(), useCache = tru
 
 /**
  * The witness weights the engine uses now. Without GLOBAL_DECISION_WEIGHTED the base set of seven; with
- * WITNESS_TUNING_MODE "default" the B-11 set; else the activated set (source "auto_tuned") or B-11 ("default").
+ * WITNESS_TUNING_MODE "default" the B-11 set; else the owner's pinned set (source "owner"), the activated set
+ * (source "auto_tuned") or B-11 ("default").
  */
 export async function activeWitnessTuning(env, { now = Date.now() } = {}) {
   if (!decisionWeightedEnabled(env)) return { weights: { ...WITNESS_WEIGHTS }, id: witnessWeightsId(WITNESS_WEIGHTS), source: "base", activated_at: null };
   if (tuningFrozen(env)) return { weights: { ...EXTENDED_WITNESS_WEIGHTS }, id: witnessWeightsId(EXTENDED_WITNESS_WEIGHTS), source: "default", frozen: true, activated_at: null };
   const s = await witnessTuningState(env, { now });
+  if (isOwnerPinned(s)) return { weights: { ...s.weights }, id: s.id, source: "owner", activated_at: s.activated_at, pinned_at: s.source.pinned_at ?? s.activated_at };
   const tuned = s.stored && s.id !== witnessWeightsId(EXTENDED_WITNESS_WEIGHTS);
   return { weights: { ...s.weights }, id: s.id, source: tuned ? "auto_tuned" : "default", activated_at: tuned ? s.activated_at : null };
 }
@@ -329,9 +354,12 @@ export function witnessRollbackDecision(state, replay) {
   return { rollback: false, reason: "the active weights hold" };
 }
 
+const CHANGE_KINDS = new Set(["activated", "rolled_back", "owner_pinned", "owner_resumed"]);
+
 /** Pure: the automatic choice: the arm better on discovery and holdout with the lowest Holm p, then the larger gain. */
 export function witnessAutoDecision(state, replay, { now = Date.now() } = {}) {
-  const last = (state?.history || []).filter((h) => h.kind === "activated" || h.kind === "rolled_back").at(-1);
+  // The owner's pin and resume are changes too (item 7): the tuner waits the cooldown after either.
+  const last = (state?.history || []).filter((h) => CHANGE_KINDS.has(h.kind)).at(-1);
   if (last && now - Date.parse(last.at) < ACTIVATION_COOLDOWN_DAYS * DAY_MS) return { action: "none", reason: `the last change was less than ${ACTIVATION_COOLDOWN_DAYS} days ago` };
   // Ids from before a witness was added (CALENDAR 2026-11-12, STRATEGY_AGENTS 2026-11-13) never match a
   // candidate of today; production had no stored state or history when either came (D1
@@ -353,6 +381,8 @@ export async function applyWitnessTuning(env, { replay, now = Date.now() } = {})
   if (tuningFrozen(env)) return { status: "frozen", reason: "WITNESS_TUNING_MODE default" };
   try {
     const state = await witnessTuningState(env, { now, useCache: false });
+    // The owner's pin pauses the tuner: no rollback, no activation, until the owner resumes it.
+    if (isOwnerPinned(state)) return { status: "paused", reason: "owner_pinned", id: state.id, pinned_at: state.source.pinned_at ?? state.activated_at };
     const back = witnessRollbackDecision(state, replay);
     if (back.rollback) {
       await writeState(env, { weights: state.previous, previous: null, source: { rolled_back_from: state.id }, event: { kind: "rolled_back", from: state.id, reason: back.reason }, now });
@@ -380,6 +410,174 @@ export function witnessTuningMessage(result) {
   return `Auto-tuning (Decision Engine witnesses): the weights were rolled back to the previous set. Reason: ${result.reason}.`;
 }
 
+// ---------------------------------------------------------------- the owner's pin (item 7)
+
+/** The bounds an owner's set is checked against (the page shows them). */
+export const OWNER_WITNESS_BOUNDS = Object.freeze({ keys: WITNESS_KEYS, min: WITNESS_MIN, max: WITNESS_MAX, sum: 1, sum_tolerance: 0.001, decimals: 4, fixed: WITNESS_FIXED, outside: [...OUTSIDE_TUNER] });
+
+async function omegaEvent(db, now, actor, action, detail) {
+  try { await db.prepare("INSERT INTO omega_events (ms, actor, action, detail) VALUES (?, ?, ?, ?)").bind(now, actor, action, JSON.stringify(detail)).run(); } catch { /* best effort */ }
+}
+async function tell(send, line) {
+  if (typeof send !== "function") return;
+  try { await send(line); } catch { /* best effort */ }
+}
+/** The refusals every owner write shares: the owner, the store, and a tuner that is running (weighted, not frozen). */
+function ownerGate(env, actor_sub) {
+  if (ownerCheck(env, actor_sub) !== "owner") return { ok: false, error: "owner_only", http_status: 403 };
+  if (!env?.DB) return { ok: false, error: "unavailable" };
+  if (!decisionWeightedEnabled(env)) return { ok: false, error: "decision_unweighted", detail: "GLOBAL_DECISION_WEIGHTED is off: the engine uses the base set", http_status: 409 };
+  if (tuningFrozen(env)) return { ok: false, error: "tuning_frozen", detail: "WITNESS_TUNING_MODE default: the B-11 set is frozen", http_status: 409 };
+  return null;
+}
+const sourceWord = (state) => (isOwnerPinned(state) ? "owner" : state.stored && state.id !== witnessWeightsId(EXTENDED_WITNESS_WEIGHTS) ? "auto_tuned" : "default");
+
+/** The Telegram line of the owner's pin or resume (plain words, no price). */
+export function ownerWitnessLine({ kind, id, change, cooldownUntil = null }) {
+  return kind === "pinned"
+    ? `XAUUSD SYSTEM · Decision Engine witness weights pinned by the owner (${id}): ${change}. Auto-tuning paused until the owner resumes it.`
+    : `XAUUSD SYSTEM · Decision Engine witness weights handed back to auto-tuning by the owner (${id} stays active as its seed); the next automatic change no earlier than ${cooldownUntil}.`;
+}
+
+/**
+ * The owner's pin: { weights } previews (no write); { weights, confirm: true, from } pins, refused as "stale" when the
+ * active set is no longer `from` (its id). The owner is checked here again; sessions never call this.
+ */
+export async function setOwnerWitnessWeights(env, { weights, confirm = false, from = null, actor_sub = null, now = Date.now(), send = null } = {}) {
+  const refused = ownerGate(env, actor_sub);
+  if (refused) return refused;
+  const to = ownerWeightsOf(weights);
+  const problems = ownerWeightsProblems(to);
+  if (problems.length) return { ok: false, error: "invalid_weights", problems, bounds: OWNER_WITNESS_BOUNDS, http_status: 400 };
+  try {
+    const state = await witnessTuningState(env, { now, useCache: false });
+    const pinned = isOwnerPinned(state);
+    const toId = witnessWeightsId(to);
+    const sum = r4(WITNESS_KEYS.reduce((s, k) => s + to[k], 0));
+    const preview = {
+      from: state.id, from_weights: state.weights, from_source: sourceWord(state),
+      to: toId, weights: to, sum, change: weightsChange(to, state.weights), change_from_default: weightsChange(to),
+      tuner: pinned ? "paused (already pinned)" : "pauses until the owner resumes it", bounds: OWNER_WITNESS_BOUNDS
+    };
+    if (pinned && toId === state.id) return { ok: true, changed: false, preview };
+    if (confirm !== true) return { ok: true, confirm_required: true, preview };
+    if (typeof from !== "string" || from !== state.id) return { ok: false, error: "stale", preview, http_status: 409 };
+    const at = new Date(now).toISOString();
+    // The set before the first pin stays `previous` across re-pins: it is the tuner's own, shown as auto_before_pin.
+    await writeState(env, { weights: to, previous: pinned ? state.previous : state.weights, source: { owner: true, pinned_at: pinned ? (state.source.pinned_at ?? at) : at }, event: { kind: "owner_pinned", from: state.id, reason: preview.change }, now });
+    replayCache = null;
+    await omegaEvent(env.DB, now, "owner", "witness_weights_pinned", { from_id: state.id, to_id: toId, from: state.weights, to, change: preview.change });
+    await tell(send, ownerWitnessLine({ kind: "pinned", id: toId, change: preview.change }));
+    return { ok: true, changed: true, active: { id: toId, weights: to, source: "owner", pinned_at: at }, preview };
+  } catch (e) {
+    return { ok: false, error: "unavailable", detail: String(e?.message ?? e).slice(0, 160) };
+  }
+}
+
+/**
+ * The owner's resume: {} previews; { confirm: true, from } hands the pinned set back to the tuner as its seed (it stays
+ * active; the arms are drawn around it; the reverse shadow compares it with the set before the pin). Refused as
+ * "not_pinned" without a pin and "stale" when the active set is no longer `from`.
+ */
+export async function resumeWitnessTuning(env, { confirm = false, from = null, actor_sub = null, now = Date.now(), send = null } = {}) {
+  const refused = ownerGate(env, actor_sub);
+  if (refused) return refused;
+  try {
+    const state = await witnessTuningState(env, { now, useCache: false });
+    if (!isOwnerPinned(state)) return { ok: false, error: "not_pinned", http_status: 409 };
+    const cooldownUntil = new Date(now + ACTIVATION_COOLDOWN_DAYS * DAY_MS).toISOString();
+    const preview = { active: state.id, weights: state.weights, pinned_at: state.source.pinned_at ?? state.activated_at, auto_before_pin: state.previous ? { id: witnessWeightsId(state.previous), weights: state.previous } : null, cooldown_until: cooldownUntil, cooldown_days: ACTIVATION_COOLDOWN_DAYS };
+    if (confirm !== true) return { ok: true, confirm_required: true, preview };
+    if (typeof from !== "string" || from !== state.id) return { ok: false, error: "stale", preview, http_status: 409 };
+    await writeState(env, { weights: state.weights, previous: state.previous, source: { resumed_from_owner: true, pinned_at: preview.pinned_at }, event: { kind: "owner_resumed", from: state.id, reason: "the owner handed the set back to auto-tuning" }, now });
+    replayCache = null;
+    await omegaEvent(env.DB, now, "owner", "witness_weights_resumed", { active_id: state.id, auto_before_id: preview.auto_before_pin?.id ?? null, cooldown_until: cooldownUntil });
+    await tell(send, ownerWitnessLine({ kind: "resumed", id: state.id, cooldownUntil }));
+    return { ok: true, changed: true, active: { id: state.id, weights: state.weights, source: sourceWord({ ...state, source: { resumed_from_owner: true } }) }, preview };
+  } catch (e) {
+    return { ok: false, error: "unavailable", detail: String(e?.message ?? e).slice(0, 160) };
+  }
+}
+
+/** Pure: how often the replay, with the weights each decision was made with, matches the recorded quorum check. */
+export function replayFidelity(decisions) {
+  let checked = 0, matched = 0;
+  for (const d of decisions) {
+    if (!d.recorded_weights || !d.recorded_quorum) continue;
+    const r = replayDecision(d, d.recorded_weights);
+    if (!r) continue;
+    for (const side of ["long", "short"]) {
+      if (typeof d.recorded_quorum[side] !== "boolean") continue;
+      checked += 1; if (r.quorum[side] === d.recorded_quorum[side]) matched += 1;
+    }
+  }
+  return { checks: checked, matched, share: checked ? r3(matched / checked) : null };
+}
+
+/**
+ * Pure: the impact of `proposed` against `active` over the stored decisions: the quorum checks that flip per trading
+ * mode and side, the stance transitions, and the paired comparison the tuner would make (scored by `outcome`).
+ */
+export function witnessImpact({ decisions, outcome, active, proposed }) {
+  const flips = {}, transitions = {};
+  let replayed = 0, differing = 0;
+  const pairs = [];
+  for (const d of decisions) {
+    const a = replayDecision(d, active), b = replayDecision(d, proposed);
+    if (!a || !b) continue;
+    replayed += 1;
+    const mode = modeThresholds(d.mode).mode;
+    const m = (flips[mode] ??= { decisions: 0, long: { now_pass: 0, now_fail: 0 }, short: { now_pass: 0, now_fail: 0 } });
+    m.decisions += 1;
+    for (const side of ["long", "short"]) if (a.quorum[side] !== b.quorum[side]) m[side][b.quorum[side] ? "now_pass" : "now_fail"] += 1;
+    if (a.stance !== b.stance) { differing += 1; const k = `${a.stance}->${b.stance}`; transitions[k] = (transitions[k] ?? 0) + 1; }
+    const ra = outcome(d.key, d.close_ms, a.stance), rb = outcome(d.key, d.close_ms, b.stance);
+    if (ra && rb) pairs.push([{ stance: b.stance, result: rb }, { stance: a.stance, result: ra }]);
+  }
+  const t = pairedTally(pairs);
+  const entries = (i) => pairs.filter((p) => p[i].stance !== "WAIT").length;
+  return {
+    replayed, quorum_flips: flips, stance: { differing, transitions },
+    tuner: {
+      scored: t.bars, proposed_better: t.candidate_better, active_better: t.control_better, p_value: t.p_value,
+      proposed_accuracy: t.accuracy, active_accuracy: t.control_accuracy, proposed_entries: entries(0), active_entries: entries(1),
+      minimum_sample: SHADOW_MIN_SAMPLE, meets_minimum_sample: t.bars >= SHADOW_MIN_SAMPLE, significance: SHADOW_SIGNIFICANCE,
+      significant: t.p_value !== null && t.p_value < SHADOW_SIGNIFICANCE && t.candidate_better > t.control_better,
+      arms_around_proposed: neighbourWeights(proposed).length
+    }
+  };
+}
+
+/**
+ * Read only: the impact preview of an owner's set (POST /omega/api/witness-weights/replay). Loads the stored decisions
+ * and the 15m bars as the tuner does, never writes. The owner is checked here again.
+ */
+export async function witnessWeightsImpact(env, { weights, days = WITNESS_REPLAY_DAYS, actor_sub = null, now = Date.now() } = {}) {
+  if (ownerCheck(env, actor_sub) !== "owner") return { ok: false, error: "owner_only", http_status: 403 };
+  const proposed = ownerWeightsOf(weights);
+  const problems = ownerWeightsProblems(proposed);
+  if (problems.length) return { ok: false, error: "invalid_weights", problems, bounds: OWNER_WITNESS_BOUNDS, http_status: 400 };
+  const span = Math.min(WITNESS_REPLAY_DAYS, Math.max(1, Math.round(Number(days)) || WITNESS_REPLAY_DAYS));
+  try {
+    const active = await activeWitnessTuning(env, { now });
+    const { decisions, outcome } = await loadReplayInputs(env, { days: span, now });
+    return {
+      ok: true, window_days: span, scoring: SCORING_VERSION, decisions: decisions.length,
+      active: { id: active.id, source: active.source }, proposed: { id: witnessWeightsId(proposed), weights: proposed, change: weightsChange(proposed, active.weights) },
+      ...witnessImpact({ decisions, outcome, active: active.weights, proposed }),
+      replay_fidelity: replayFidelity(decisions),
+      caveats: [
+        "Only the quorum check is recomputed; every other guardrail keeps its recorded result.",
+        "The council's own choice and confidence cannot be replayed: this measures what the weights let through.",
+        "POSITIONING and MSS stay at their recorded weights (outside the tuner).",
+        `Stances are scored on the closed 15m bars (${SCORING_VERSION}); not trade results in R.`
+      ]
+    };
+  } catch (e) {
+    return { ok: false, error: "unavailable", detail: String(e?.message ?? e).slice(0, 160) };
+  }
+}
+
 // ---------------------------------------------------------------- loading and the report
 
 const truthy = (v) => v === true || v === 1 || v === "1" || v === "true";
@@ -388,7 +586,7 @@ const truthy = (v) => v === true || v === 1 || v === "1" || v === "true";
 export function decisionFromRow(row) {
   const close = keyCloseMs(row.decision_key);
   if (!Number.isFinite(close)) return null;
-  const witnesses = (parse(row.w) || []).map(([key, available, stale, lean, at, weight]) => ({ key, available: truthy(available), stale: truthy(stale), lean: isNum(lean) ? lean : null, at: at ?? null, ...(key === "POSITIONING" && isNum(weight) ? { weight } : {}) }));
+  const witnesses = (parse(row.w) || []).map(([key, available, stale, lean, at, weight]) => ({ key, available: truthy(available), stale: truthy(stale), lean: isNum(lean) ? lean : null, at: at ?? null, ...(OUTSIDE_TUNER.has(key) && isNum(weight) ? { weight } : {}) }));
   const checks = (s) => (parse(s) || []).map(([id, pass]) => ({ id, pass: truthy(pass) }));
   const long = checks(row.gl), short = checks(row.gs);
   const quorumOfSide = (list) => { const q = list.find((c) => c.id === "quorum"); return q ? q.pass : null; };
@@ -416,11 +614,24 @@ export async function loadDecisions(db, sinceIso) {
 let replayCache = null;
 const READ_CACHE_MS = 5 * 60_000;
 
-/** Loads the decisions, the 15m bars and the state, and replays the arms (cached 5 minutes). */
-export async function readWitnessTuning(env, { days = WITNESS_REPLAY_DAYS, now = Date.now(), useCache = true } = {}) {
-  if (useCache && replayCache && now - replayCache.at < READ_CACHE_MS) return replayCache.value;
-  const active = await activeWitnessTuning(env, { now });
-  const state = await witnessTuningState(env, { now });
+/** Pure: the owner's pin as the page shows it: whether a pin holds, the tuner's state, the cooldown and the bounds. */
+export function ownerPinView(env, active, state, now = Date.now()) {
+  const pinned = active?.source === "owner";
+  const last = (state?.history || []).filter((h) => CHANGE_KINDS.has(h.kind)).at(-1) ?? null;
+  const until = last ? Date.parse(last.at) + ACTIVATION_COOLDOWN_DAYS * DAY_MS : NaN;
+  const tuner = active?.source === "base" ? "off" : active?.frozen ? "frozen" : pinned ? "owner_pinned" : "auto";
+  return {
+    pinned, tuner, can_pin: tuner === "auto" || tuner === "owner_pinned",
+    pinned_at: pinned ? (active.pinned_at ?? null) : null,
+    auto_before_pin: pinned && state?.previous ? { id: witnessWeightsId(state.previous), weights: state.previous } : null,
+    last_change: last ? { kind: last.kind, at: last.at, id: last.id ?? null } : null,
+    cooldown_until: Number.isFinite(until) && until > now ? new Date(until).toISOString() : null,
+    bounds: OWNER_WITNESS_BOUNDS
+  };
+}
+
+/** The stored decisions of the window and the scorer of a stance on the closed 15m bars (memoised). Never throws. */
+async function loadReplayInputs(env, { days, now }) {
   let bars = [];
   try {
     const record = JSON.parse((await env.SIGNAL_CACHE?.get?.(SERIES_KEY)) || "null");
@@ -438,14 +649,27 @@ export async function readWitnessTuning(env, { days = WITNESS_REPLAY_DAYS, now =
     memo.set(k, v);
     return v;
   };
+  return { decisions, outcome };
+}
+
+/** Loads the decisions, the 15m bars and the state, and replays the arms (cached 5 minutes). */
+export async function readWitnessTuning(env, { days = WITNESS_REPLAY_DAYS, now = Date.now(), useCache = true } = {}) {
+  if (useCache && replayCache && now - replayCache.at < READ_CACHE_MS) return replayCache.value;
+  const active = await activeWitnessTuning(env, { now });
+  const state = await witnessTuningState(env, { now });
+  const { decisions, outcome } = await loadReplayInputs(env, { days, now });
+  // While the owner's pin holds, the arms are drawn around the owner's set and there is no reverse shadow (paused).
   const comparison = compareWitnessWeights({ decisions, outcome, active: active.weights, previous: active.source === "auto_tuned" ? state.previous : null, activatedAt: active.source === "auto_tuned" ? state.activated_at : null, now });
+  const owner = active.source === "owner";
   const value = {
-    window_days: days, scoring: SCORING_VERSION, mode: active.frozen ? "default" : active.source === "base" ? "off" : "auto",
-    active: { id: active.id, weights: active.weights, source: active.source, activated_at: active.activated_at, change: weightsChange(active.weights) },
+    window_days: days, scoring: SCORING_VERSION, mode: active.frozen ? "default" : active.source === "base" ? "off" : owner ? "owner_pinned" : "auto",
+    active: { id: active.id, weights: active.weights, source: active.source, activated_at: active.activated_at, change: weightsChange(active.weights), ...(owner ? { pinned_at: active.pinned_at } : {}) },
     // The B-11 starting set every tuned set is drawn against (owner 2026-11-13: the page no longer copies it).
     default_weights: { ...EXTENDED_WITNESS_WEIGHTS },
     ...comparison,
-    history: (state.history || []).slice(-10)
+    history: (state.history || []).slice(-10),
+    // Item 7: the owner's pin (additive; the page's pin panel reads it).
+    owner_pin: ownerPinView(env, active, state, now)
   };
   if (useCache) replayCache = { at: now, value };
   return value;

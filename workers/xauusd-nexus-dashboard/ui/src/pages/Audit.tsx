@@ -4,6 +4,9 @@ import { Badge, Empty, Panel, PollError, Skeleton, phaseOf } from "../components
 import { get } from "../lib/api";
 import { usePoll } from "../lib/usePoll";
 import { stanceColor } from "../components/Stance";
+import SmcZoneAheadPanel from "../components/SmcZoneAhead";
+import { AMD_METRIC_ROWS, RFC1_CELL_C_REFERENCE, rText, switchesOf, type SwitchRow } from "../lib/featureSwitches";
+import HarmonicPrzPanel from "../components/HarmonicPrz";
 
 const CHARTS: [string, string][] = [["15", "M15"], ["60", "H1"], ["240", "H4"], ["1D", "D1"]];
 const pc = (x?: number | null) => (x == null ? "" : `${Math.round(x * 100)}%`);
@@ -97,6 +100,101 @@ function AetherStatus() {
   );
 }
 
+const modeTone = (v: unknown) => (v === "on" ? "ok" : v === "record" ? "shadow" : "off");
+/** The AMD switches' rows (PR-RFC2a), in AMD_METRIC_ROWS' order, from the read-only GET /api/feature-switches. */
+export function amdRowsOf(d: any): SwitchRow[] {
+  const rows = switchesOf(d).rows;
+  return Object.keys(AMD_METRIC_ROWS).map((k) => rows.find((r) => r.key === k)).filter((r): r is SwitchRow => r != null);
+}
+
+/**
+ * PR-RFC2a: the AMD MANIPULATION_ACTIVE guard (RFC1 Cell C) and the AMD corroboration, each switch's state and its live
+ * record from stored data (the decisions' stamps and the ledger's closed outcome): counts and R, never a price.
+ */
+export function AmdGuardAuditView({ d }: { d: any }) {
+  const rows = amdRowsOf(d);
+  const g = rows.find((r) => r.key === "AMD_MANIPULATION_GUARD_MODE") ?? null, c = rows.find((r) => r.key === "AMD_CORROBORATION_MODE") ?? null;
+  const gm = g?.amd_metrics ?? null, cm = c?.amd_metrics ?? null;
+  return (
+    <Panel title="AMD guard and corroboration" hint="RFC1 Cell C and the AMD corroboration: what each switch blocked or would have blocked, scored from the ledger's closed outcome. No price."
+      right={<span className="flex gap-1">{rows.map((r) => <Badge key={r.key} tone={modeTone(r.value)}>{r.key === "AMD_MANIPULATION_GUARD_MODE" ? "guard" : "corroboration"} {String(r.value ?? "unread")}</Badge>)}</span>}>
+      {!rows.length ? <Empty>The AMD switches could not be read.</Empty> : (
+        <div className="table-wrap">
+          <table className="tbl">
+            <thead><tr><th>Switch</th><th>Mode</th><th>Decisions</th><th>Would block</th><th>Held (on)</th><th>Saved</th><th>Missed</th><th>Net</th><th>Per trade</th><th>Unscored</th></tr></thead>
+            <tbody>
+              {[[g, gm], [c, cm]].filter(([r]) => r != null).map(([r, m]: any[]) => (
+                <tr key={r.key}>
+                  <td className="mono">{r.key}</td><td className="mono">{String(r.value ?? "")}{r.source ? ` · ${r.source}` : ""}</td>
+                  {m ? <>
+                    <td className="mono">{m.decisions}</td><td className="mono">{m.would_block}</td><td className="mono">{m.kind === "guard" ? m.applied : "—"}</td>
+                    <td className="mono">{rText(m.saved_r)}</td><td className="mono">{rText(m.missed_r)}</td><td className="mono">{rText(m.net_r, true)}</td><td className="mono">{rText(m.per_trade_r, true)}</td><td className="mono">{m.unscored}</td>
+                  </> : <td className="text-[11px] text-slate-400" colSpan={8}>No record read (the store is unreadable or the switch is off).</td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {cm ? (
+        <p className="mt-2 text-[12px] text-slate-400">
+          Corroboration: <b className="text-fg">{cm.corroborated_count}</b> corroborated, <b className="text-fg">{cm.uncorroborated_count}</b> uncorroborated of {cm.traded} BUY/SELL decisions; <b className="text-late">{cm.counter_absorption_caution}</b> with a counter-absorption caution; amd_distribution_15r plans {cm.distribution_15r.corroborated} corroborated, {cm.distribution_15r.uncorroborated} uncorroborated.
+        </p>
+      ) : null}
+      {gm || cm ? <p className="mt-1 text-[11px] text-slate-500">Last {(gm ?? cm)?.days ?? 30} days. Each blocked decision is scored on its own by the ledger's simulation, net of costs ({(gm ?? cm)?.outcome ?? "rfc1_cell_c_own_net"}): a loss is R saved, a win R missed; a decision held back by on is a WAIT with no trade to score. {RFC1_CELL_C_REFERENCE}</p> : null}
+    </Panel>
+  );
+}
+
+function AmdGuardAudit() {
+  const { data } = usePoll(() => get("/api/feature-switches"), 120_000);
+  if (!data) return null;
+  return <AmdGuardAuditView d={data} />;
+}
+
+const fx = (x?: number | null, d = 2) => (x == null ? "—" : Number(x).toFixed(d));
+const yn = (b?: boolean | null) => (b == null ? "—" : b ? "yes" : "no");
+/**
+ * RFC2c: the execution-gating record of the latest Decision Engine decisions (GET /api/gating's execution_gating, read only
+ * and price-masked by the server): the stop beyond a liquidity pool, the limit-first discipline and the scalp horizon
+ * weights, each as its switch recorded it (record changes nothing; on applied it). Words, ATR, R and weights only.
+ */
+export function ExecutionGatingAudit({ rows }: { rows: any[] | null | undefined }) {
+  if (!Array.isArray(rows)) return null;
+  const list = rows.filter((r: any) => r && typeof r === "object");
+  return (
+    <Panel title="Execution gating (RFC2c)" hint="The latest decisions' record outcomes: stop beyond liquidity pools, limit-first discipline, scalp horizon weights. Record mode changes nothing; no prices." right={<Badge tone="plain">{list.length} decisions</Badge>}>
+      {!list.length ? <Empty>No execution-gating record yet.</Empty> : (
+        <div className="table-wrap">
+          <table className="tbl">
+            <thead><tr><th>Bar</th><th>Decision</th><th>Stop vs liquidity</th><th>Limit-first discipline</th><th>Scalp weights</th><th>ORB regime</th></tr></thead>
+            <tbody>
+              {list.map((r: any, i: number) => {
+                const sl = r.sl_buffer, lf = r.limit_first_discipline, sw = r.scalp_weights, orb = r.orb_regime;
+                return (
+                  <tr key={r.decision_key ?? i}>
+                    <td className="mono">{when(r.bar_close)}</td>
+                    <td><span className={stanceTone(r.stance)}>{r.stance ?? ""}</span> <span className="text-[11px] text-slate-400">{[r.trading_mode, r.action, r.agent].filter(Boolean).join(" · ")}</span></td>
+                    <td className="text-[11px] text-slate-300">{!sl ? "—" : sl.applies ? `${sl.mode}: ${sl.applied ? "moved" : "would move"} ${fx(sl.move_atr)} ATR past ${(Array.isArray(sl.pools) ? sl.pools : []).join(", ")}; RRR ${fx(sl.rrr_from)} → ${fx(sl.rrr_to)} (needs ${fx(sl.min_rrr, 1)}: ${sl.reward_passes_after ? "passes" : "fails"})` : `${sl.mode}: clear of every pool`}</td>
+                    <td className="text-[11px] text-slate-300">{!lf ? "—" : `${lf.mode}: ${lf.fires ? (lf.mode === "on" ? "made a limit" : "would make a limit") : "no change"} · edge ${fx(lf.edge_away_atr)} ATR away, tested ${yn(lf.tested)}${lf.breakout ? `, breakout ${lf.breakout}` : ""}`}</td>
+                    <td className="text-[11px] text-slate-300">{!sw ? "—" : `${sw.mode}: D1 ${fx(sw.d1_weight_from, 3)} → ${fx(sw.d1_weight_to, 3)} (15m ${fx(sw.m15_weight, 3)}); quorum ${sw.changes ? "changes" : "unchanged"}`}</td>
+                    <td className="text-[11px] text-slate-300">{!orb ? "—" : `${orb.mode}: ${orb.regime ?? "—"}${orb.width_atr != null ? ` (range ${fx(orb.width_atr)} ATR)` : ""}${orb.would ? `; ${orb.mode === "on" ? "made a limit" : "would make a limit"}` : ""}`}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+function ExecutionGatingPanel() {
+  const { data } = usePoll(() => get("/api/gating"), 300_000);
+  return <ExecutionGatingAudit rows={(data as any)?.execution_gating} />;
+}
+
 /**
  * Decision audit (RFC_AETHER_KNOWLEDGE_GUARDIAN A1): the decision card of each room conclusion, with
  * every agent's final stance, the crowd line, the rule breaks and the outcomes once scored. Cards
@@ -117,8 +215,14 @@ export default function Audit() {
           ))}
         </div>
       </Panel>
+      {/* PR-RFC2b: the latest decision's harmonic PRZ record (lib/harmonicPrz.ts; no price). */}
+      <HarmonicPrzPanel />
       {phase === "error" ? <Panel><PollError poll={poll} /></Panel> : phase === "loading" ? <Panel><Skeleton rows={6} /></Panel>
         : !cards.length ? <Panel><Empty>No decisions yet.</Empty></Panel> : cards.map((c) => <Card key={c.card_id} c={c} />)}
+      {/* PR-RFC2b-SMC: the SMC order-block zone_ahead record (components/SmcZoneAhead.tsx; the Gating payload, no price). */}
+      <SmcZoneAheadPanel />
+      <AmdGuardAudit />
+      <ExecutionGatingPanel />
       <ComplianceTable />
       <AetherStatus />
     </div>

@@ -45,6 +45,18 @@ export const ZONE_READING_RULES = Object.freeze({ horizon_bars: 8, held_atr: 0.5
  * whatever the evidence says (SV1b's revert period, src/agent-veto.mjs), so the brake never flickers hour to hour.
  */
 export const ZONE_BREAKER = Object.freeze({ window: 300, min_group: 60, min_setups: 30, block_mean_r: 0.10, every_ms: HOUR, hold_ms: 7 * DAY });
+/**
+ * Rule (a)'s significance margin (owner 2026-12-02, via the orchestrator: a margin, at least 20 setups per group and
+ * consistently negative, so a small sample's noise never holds the zone rules for 7 days). Pre-registered:
+ *   z_max        the edge must be at most -2 standard errors: z = edge / SE with the unpooled two-proportion
+ *                SE = sqrt(p_own (1 - p_own) / n_own + p_untyped (1 - p_untyped) / n_untyped), z < -2 (strict; about a
+ *                one-sided p < 0.023). SE 0: z is -Infinity for a negative edge, else 0.
+ *   sub_windows  the window, oldest first, cut into 3 consecutive chronological parts of equal reading count; in each,
+ *   sub_min      at least 20 readings per group and an edge below 0.
+ * Both must hold, beside min_group (60 per group over the window). The release is the same test (symmetric): after
+ * its 7 days a typing hold is kept while the test still trips and released once it does not.
+ */
+export const ZONE_TYPING_SIGNIFICANCE = Object.freeze({ z_max: -2, sub_windows: 3, sub_min: 20 });
 /** The alarms' rules: zone_ahead alone in more than 40% of the last 96 decisions where the council wanted that side. */
 export const ZONE_ALARMS = Object.freeze({ share: 0.4, window: 96, omega_min_closes: 15, omega_days: 30 });
 /** The view's shrinkage of a held rate toward the overall rate, in readings. */
@@ -424,10 +436,41 @@ const rate = (list) => (list.length ? list.filter((x) => x.outcome === "held").l
 const mean = (xs) => (xs.length ? xs.reduce((a, x) => a + x, 0) / xs.length : null);
 
 /**
+ * Pure: rule (a)'s figures over `win` (readings, newest first): the own-type and untyped groups' n and held rates, the
+ * edge, its unpooled standard error and z (ZONE_TYPING_SIGNIFICANCE), and the chronological sub-windows' n and edges.
+ * `tripped`: at least min_group per group, z below z_max, and every sub-window with sub_min per group and a negative edge.
+ */
+export function typingCheck(win) {
+  const B = ZONE_BREAKER, S = ZONE_TYPING_SIGNIFICANCE;
+  const list = Array.isArray(win) ? win : [];
+  const own = list.filter(ownType), none = list.filter(untyped);
+  const po = rate(own), pu = rate(none);
+  const edge = own.length && none.length ? po - pu : null;
+  const se = edge === null ? null : Math.sqrt(po * (1 - po) / own.length + pu * (1 - pu) / none.length);
+  const z = edge === null ? null : se > 0 ? edge / se : edge < 0 ? -Infinity : 0;
+  // Oldest first, cut into equal-count consecutive parts.
+  const chrono = [...list].reverse(), L = chrono.length;
+  const subs = Array.from({ length: S.sub_windows }, (_, i) => {
+    const part = chrono.slice(Math.round((i * L) / S.sub_windows), Math.round(((i + 1) * L) / S.sub_windows));
+    const o = part.filter(ownType), u = part.filter(untyped);
+    const e = o.length && u.length ? rate(o) - rate(u) : null;
+    return { own_n: o.length, untyped_n: u.length, edge: r3(e), negative: o.length >= S.sub_min && u.length >= S.sub_min && e < 0 };
+  });
+  const significant = isNum(z) || z === -Infinity ? z < S.z_max : false;
+  const consistent = subs.every((x) => x.negative);
+  const enough = own.length >= B.min_group && none.length >= B.min_group;
+  return {
+    own_n: own.length, untyped_n: none.length, own_held_rate: r3(po), untyped_held_rate: r3(pu), edge: r3(edge),
+    se: r3(se), z: z === -Infinity ? null : r2(z), significant, consistent, sub_windows: subs, tripped: enough && significant && consistent
+  };
+}
+
+/**
  * Pure: the holds the evidence calls for, { held: { rule: { by: [...] } }, checks }:
  *   (a) typing  over the last 300 readings with at least 60 in each group, the own-type held rate (a demand zone met
- *               from above or inside, a supply zone from below or inside) minus the untyped held rate below 0: hold
- *               zone_ahead, tp, stop and factor;
+ *               from above or inside, a supply zone from below or inside) minus the untyped held rate significantly
+ *               and consistently below 0 (typingCheck: z < -2 and negative in each of 3 chronological sub-windows with
+ *               at least 20 per group): hold zone_ahead, tp, stop and factor;
  *   (b) block   at least 30 resolved zone_blocked setups with a mean R above +0.10: hold zone_ahead (to 'record');
  *   (c) rule    per Z2b rule, at least 30 resolved arms whose mean acted R is below the mean base R: hold that rule.
  * `readings` newest first ([{ zone_type, approach, outcome }]); `blocked` [{ r }]; `arms` [{ rule, acted_r, base_r }].
@@ -436,10 +479,10 @@ export function zoneBreakerHolds({ readings = [], blocked = [], arms = [] } = {}
   const B = ZONE_BREAKER, held = {};
   const hold = (rule, by) => { (held[rule] ??= { by: [] }).by.push(by); };
   const win = (readings || []).slice(0, B.window);
-  const own = win.filter(ownType), none = win.filter(untyped);
-  const typing = { own_n: own.length, untyped_n: none.length, own_held_rate: r3(rate(own)), untyped_held_rate: r3(rate(none)), edge: own.length && none.length ? r3(rate(own) - rate(none)) : null, tripped: false };
+  // (a) with its significance margin (ZONE_TYPING_SIGNIFICANCE): a negative edge alone no longer holds.
+  const typing = typingCheck(win);
+  if (typing.tripped) for (const rule of ZONE_HOLDABLE) hold(rule, "typing");
   // Thresholds on the rounded figures the line and the view show (3 dp), so a mean of exactly +0.10R is not "above".
-  if (own.length >= B.min_group && none.length >= B.min_group && typing.edge < 0) { typing.tripped = true; for (const rule of ZONE_HOLDABLE) hold(rule, "typing"); }
   const br = (blocked || []).slice(0, B.window).map((x) => Number(x.r)).filter(isNum);
   const block = { n: br.length, mean_r: r3(mean(br)), tripped: br.length >= B.min_setups && r3(mean(br)) > B.block_mean_r };
   if (block.tripped) hold("zone_ahead", "block");
@@ -454,7 +497,7 @@ export function zoneBreakerHolds({ readings = [], blocked = [], arms = [] } = {}
 }
 
 const RULE_WORDS = Object.freeze({ zone_ahead: "the zone_ahead check (to record)", tp: "the tp zone aim", stop: "the stop zone aim", factor: "the zone factor" });
-const BY_WORDS = (by, checks) => by.map((b) => b === "typing" ? `typed zones held ${checks.typing.own_held_rate} against ${checks.typing.untyped_held_rate} untyped over ${checks.typing.own_n} and ${checks.typing.untyped_n} readings`
+const BY_WORDS = (by, checks) => by.map((b) => b === "typing" ? `typed zones held ${checks.typing.own_held_rate} against ${checks.typing.untyped_held_rate} untyped over ${checks.typing.own_n} and ${checks.typing.untyped_n} readings (z ${checks.typing.z ?? "below -2"}, negative in all ${checks.typing.sub_windows?.length ?? 0} sub-windows)`
   : b === "block" ? `the trades the check held back made ${checks.block.mean_r}R per setup over ${checks.block.n}`
   : `its plans made ${checks.rules[b.slice(5)]?.acted_mean_r}R against ${checks.rules[b.slice(5)]?.base_mean_r}R for the base over ${checks.rules[b.slice(5)]?.n}`).join("; ");
 

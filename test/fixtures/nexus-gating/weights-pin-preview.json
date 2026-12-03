@@ -1,0 +1,75 @@
+{
+  "ok": true,
+  "confirm_required": true,
+  "preview": {
+    "from": "ww:fc13d536",
+    "from_weights": {
+      "D1": 0.1895,
+      "H4": 0.1168,
+      "H1": 0.117,
+      "M15": 0.0877,
+      "NEWS": 0.0585,
+      "MACRO": 0.0292,
+      "STRATEGY": 0.0585,
+      "KEY_LEVELS": 0.0366,
+      "REGIME": 0.0366,
+      "TREND_TF": 0.0366,
+      "MACRO_DRIVERS": 0.0219,
+      "SESSION": 0.02,
+      "CALENDAR": 0.0741,
+      "STRATEGY_AGENTS": 0.117
+    },
+    "from_source": "auto_tuned",
+    "to": "ww:8a07a2cb",
+    "weights": {
+      "D1": 0.1793,
+      "H4": 0.1105,
+      "H1": 0.1638,
+      "M15": 0.0829,
+      "NEWS": 0.0553,
+      "MACRO": 0.0276,
+      "STRATEGY": 0.0553,
+      "KEY_LEVELS": 0.0346,
+      "REGIME": 0.0346,
+      "TREND_TF": 0.0346,
+      "MACRO_DRIVERS": 0.0207,
+      "SESSION": 0.02,
+      "CALENDAR": 0.0701,
+      "STRATEGY_AGENTS": 0.1107
+    },
+    "sum": 1,
+    "change": "1-hour room up from 11.7% to 16.4%, daily room down from 19% to 17.9%, 4-hour room down from 11.7% to 11.1%, and 10 more rescaled",
+    "change_from_default": "daily room up from 12.6% to 17.9%, 1-hour room up from 12.6% to 16.4%, 4-hour room down from 12.6% to 11.1%, and 10 more rescaled",
+    "tuner": "pauses until the owner resumes it",
+    "bounds": {
+      "keys": [
+        "D1",
+        "H4",
+        "H1",
+        "M15",
+        "NEWS",
+        "MACRO",
+        "STRATEGY",
+        "KEY_LEVELS",
+        "REGIME",
+        "TREND_TF",
+        "MACRO_DRIVERS",
+        "SESSION",
+        "CALENDAR",
+        "STRATEGY_AGENTS"
+      ],
+      "min": 0.02,
+      "max": 0.28,
+      "sum": 1,
+      "sum_tolerance": 0.001,
+      "decimals": 4,
+      "fixed": {
+        "SESSION": 0.02
+      },
+      "outside": [
+        "POSITIONING",
+        "MSS"
+      ]
+    }
+  }
+}

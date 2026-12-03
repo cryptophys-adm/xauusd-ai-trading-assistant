@@ -257,16 +257,81 @@ test("ZR-7 with zone_blocked_setups and zone_rule_arms populated, every plan_set
 
 const readingRows = (n, type, approach, heldShare) => Array.from({ length: n }, (_, i) => ({ zone_type: type, approach, outcome: i < Math.round(n * heldShare) ? "held" : i % 2 ? "broke" : "neither" }));
 
-test("ZR-8 (a) typing trips at min_group (60 per group) when own-type holds less than untyped, not below 60, not when it holds more", () => {
-  const trip = zoneBreakerHolds({ readings: [...readingRows(60, "demand", "from_above", 0.3), ...readingRows(60, null, "from_below", 0.5)] });
+/**
+ * Readings newest first from chronological blocks (oldest first): each { own, ownHeld, un, unHeld } is `own` demand
+ * zones met from above (`ownHeld` of them held) and `un` untyped zones met from below (`unHeld` held), interleaved.
+ */
+const blocks = (list) => list.flatMap(({ own, ownHeld, un, unHeld }) => {
+  const o = Array.from({ length: own }, (_, i) => ({ zone_type: "demand", approach: "from_above", outcome: i < ownHeld ? "held" : i % 2 ? "broke" : "neither" }));
+  const u = Array.from({ length: un }, (_, i) => ({ zone_type: null, approach: "from_below", outcome: i < unHeld ? "held" : i % 2 ? "broke" : "neither" }));
+  const out = [];
+  for (let i = 0; i < Math.max(own, un); i++) { if (i < own) out.push(o[i]); if (i < un) out.push(u[i]); }
+  return out;
+}).reverse();
+const rep = (b, k = 3) => Array.from({ length: k }, () => b);
+
+test("ZR-8 (a) typing trips on a significant (z < -2) and consistent (negative in 3 sub-windows, 20+ per group each) edge with 60+ per group", () => {
+  assert.deepEqual(zr.ZONE_TYPING_SIGNIFICANCE, { z_max: -2, sub_windows: 3, sub_min: 20 });
+  // Consistent negative: 0.3 against 0.6 in every third, 90 per group: z = -0.3 / sqrt(.21/90 + .24/90) = -4.24.
+  const trip = zoneBreakerHolds({ readings: blocks(rep({ own: 30, ownHeld: 9, un: 30, unHeld: 18 })) });
   assert.deepEqual(Object.keys(trip.held), ["zone_ahead", "tp", "stop", "factor"]);
   assert.deepEqual(trip.held.zone_ahead.by, ["typing"]);
-  assert.deepEqual([trip.checks.typing.own_n, trip.checks.typing.untyped_n, trip.checks.typing.edge], [60, 60, -0.2]);
-  assert.deepEqual(zoneBreakerHolds({ readings: [...readingRows(59, "demand", "from_above", 0.3), ...readingRows(61, null, "from_below", 0.5)] }).held, {});
-  assert.deepEqual(zoneBreakerHolds({ readings: [...readingRows(60, "supply", "from_below", 0.6), ...readingRows(60, "none", "from_above", 0.5)] }).held, {});
+  const t = trip.checks.typing;
+  assert.deepEqual([t.own_n, t.untyped_n, t.own_held_rate, t.untyped_held_rate, t.edge, t.se, t.z, t.significant, t.consistent, t.tripped], [90, 90, 0.3, 0.6, -0.3, 0.071, -4.24, true, true, true]);
+  assert.deepEqual(t.sub_windows, rep({ own_n: 30, untyped_n: 30, edge: -0.3, negative: true }));
+  // Own-type holding more: never.
+  assert.deepEqual(zoneBreakerHolds({ readings: blocks(rep({ own: 30, ownHeld: 18, un: 30, unHeld: 9 })) }).held, {});
   // An opposite-type meeting (demand met from below) is neither group; the window is the latest 300.
-  assert.deepEqual(zoneBreakerHolds({ readings: [...readingRows(60, "demand", "from_below", 0), ...readingRows(60, null, "from_above", 0.5)] }).checks.typing.own_n, 0);
-  assert.equal(zoneBreakerHolds({ readings: readingRows(400, null, "from_above", 0.5) }).checks.typing.untyped_n, ZONE_BREAKER.window);
+  assert.equal(zoneBreakerHolds({ readings: [{ zone_type: "demand", approach: "from_below", outcome: "broke" }] }).checks.typing.own_n, 0);
+  assert.equal(zoneBreakerHolds({ readings: blocks([{ own: 0, ownHeld: 0, un: 400, unHeld: 200 }]) }).checks.typing.untyped_n, ZONE_BREAKER.window);
+});
+
+test("ZR-8b (a) small samples: below 60 per group over the window, or below 20 per group in any sub-window, never trips however negative", () => {
+  // 59 own-type readings, all broke, against untyped all held: z -Infinity (SE 0, significant), but below min_group and
+  // so, necessarily, one third below 20 (3 x 20 = 60: min_group is kept, and the sub-window floor implies it).
+  const small = zoneBreakerHolds({ readings: blocks([{ own: 20, ownHeld: 0, un: 40, unHeld: 40 }, { own: 20, ownHeld: 0, un: 40, unHeld: 40 }, { own: 19, ownHeld: 0, un: 41, unHeld: 41 }]) });
+  assert.deepEqual([small.checks.typing.own_n, small.checks.typing.significant, small.checks.typing.consistent, small.checks.typing.z], [59, true, false, null], "SE 0 with a negative edge is significant");
+  assert.deepEqual(small.held, {});
+  // 69 per group over the window, strongly negative, but one third has 19 own-type readings.
+  const thin = zoneBreakerHolds({ readings: blocks([{ own: 25, ownHeld: 2, un: 35, unHeld: 30 }, { own: 25, ownHeld: 2, un: 35, unHeld: 30 }, { own: 19, ownHeld: 1, un: 41, unHeld: 35 }]) });
+  assert.deepEqual([thin.checks.typing.own_n >= 60, thin.checks.typing.significant, thin.checks.typing.consistent], [true, true, false]);
+  assert.deepEqual(thin.checks.typing.sub_windows.map((x) => [x.own_n, x.negative]), [[25, true], [25, true], [19, false]]);
+  assert.deepEqual(thin.held, {});
+  // Empty: nothing, no throw.
+  assert.deepEqual(zoneBreakerHolds({ readings: [] }).checks.typing, { own_n: 0, untyped_n: 0, own_held_rate: null, untyped_held_rate: null, edge: null, se: null, z: null, significant: false, consistent: false, sub_windows: rep({ own_n: 0, untyped_n: 0, edge: null, negative: false }), tripped: false });
+});
+
+test("ZR-8c (a) noise: the trip of 2026-11-27 (0.313 n112 against 0.381 n63, -0.9 SE) is consistent but not significant; significant but not consistent does not trip either", () => {
+  // 35/112 against 24/63, negative in each third.
+  const noisy = zoneBreakerHolds({ readings: blocks([{ own: 37, ownHeld: 12, un: 21, unHeld: 8 }, { own: 38, ownHeld: 12, un: 21, unHeld: 8 }, { own: 37, ownHeld: 11, un: 21, unHeld: 8 }]) });
+  const t = noisy.checks.typing;
+  assert.deepEqual([t.own_n, t.untyped_n, t.own_held_rate, t.untyped_held_rate, t.edge, t.z, t.significant, t.consistent], [112, 63, 0.313, 0.381, -0.068, -0.91, false, true]);
+  assert.deepEqual(noisy.held, {});
+  // Strongly negative overall (z about -6), but the newest third turned positive.
+  const turned = zoneBreakerHolds({ readings: blocks([{ own: 30, ownHeld: 3, un: 30, unHeld: 24 }, { own: 30, ownHeld: 3, un: 30, unHeld: 24 }, { own: 30, ownHeld: 20, un: 30, unHeld: 15 }]) });
+  assert.deepEqual([turned.checks.typing.significant, turned.checks.typing.consistent, turned.checks.typing.sub_windows.map((x) => x.negative)], [true, false, [true, true, false]]);
+  assert.deepEqual(turned.held, {});
+  // The margin's edge: 90 per group, 0.40 against 0.55 (z -2.04) trips; 0.40 against 0.54 (z -1.91) does not.
+  const at = (unHeld) => zoneBreakerHolds({ readings: blocks([{ own: 30, ownHeld: 12, un: 30, unHeld }, { own: 30, ownHeld: 12, un: 30, unHeld: 17 }, { own: 30, ownHeld: 12, un: 30, unHeld: 16 }]) }).checks.typing;
+  assert.ok(at(17).z < -2 && at(17).tripped, `0.40 v 0.556: z ${at(17).z}`);
+  assert.ok(at(16).z > -2 && !at(16).tripped, `0.40 v 0.544: z ${at(16).z}`);
+});
+
+test("ZR-8d (a) the release uses the same test: a typing hold past its 7 days is kept while the margin still trips, released once it does not; before then it stands", () => {
+  const now = Date.parse("2026-12-04T03:00:00Z"), rv = "tp1_kz:on";
+  const stored = { by: ["typing"], since: "2026-11-27T02:03:00.000Z", until: "2026-12-04T02:03:00.000Z", rule_version: rv };
+  const before = Object.fromEntries(zr.ZONE_HOLDABLE.map((r) => [r, stored]));
+  const noisy = zoneBreakerHolds({ readings: blocks([{ own: 37, ownHeld: 12, un: 21, unHeld: 8 }, { own: 38, ownHeld: 12, un: 21, unHeld: 8 }, { own: 37, ownHeld: 11, un: 21, unHeld: 8 }]) }).held;
+  const strong = zoneBreakerHolds({ readings: blocks(rep({ own: 30, ownHeld: 9, un: 30, unHeld: 18 })) }).held;
+  // Before `until`: kept whatever the evidence says.
+  assert.deepEqual(Object.keys(zr.zoneHoldStep(before, noisy, { now: Date.parse("2026-12-03T00:00:00Z"), ruleVersion: rv }).held), zr.ZONE_HOLDABLE);
+  // After: the noisy evidence releases every typing hold ("recovered"); the significant one keeps them as they were.
+  const rel = zr.zoneHoldStep(before, noisy, { now, ruleVersion: rv });
+  assert.deepEqual([rel.held, rel.changes.map((c) => c.kind)], [{}, ["recovered", "recovered", "recovered", "recovered"]]);
+  const kept = zr.zoneHoldStep(before, strong, { now, ruleVersion: rv });
+  assert.deepEqual([Object.keys(kept.held), kept.changes, kept.held.zone_ahead.since], [zr.ZONE_HOLDABLE, [], stored.since]);
+  // The hold line names the margin.
+  assert.match(zr.breakerLines([{ rule: "zone_ahead", kind: "held", hold: { by: ["typing"] } }], zoneBreakerHolds({ readings: blocks(rep({ own: 30, ownHeld: 9, un: 30, unHeld: 18 })) }).checks)[0], /over 90 and 90 readings \(z -4\.24, negative in all 3 sub-windows\)/);
 });
 
 test("ZR-9 (b) block trips at 30 resolved zone_blocked setups with a mean above +0.10R (zone_ahead to record), not at 29; (c) holds only the losing rule", () => {

@@ -12,6 +12,9 @@
 //                rows stay for the history.
 //
 // Simulation (deterministic, on closed 15m bars, else 1H bars where 15m bars do not reach):
+//   - A row recorded as ENTER_LIMIT whose entry is already on the wrong side of price at the first bar after the decision
+//     (a BUY limit at or above the ask, a SELL limit at or below the bid) is cancelled at once (limit_wrong_side, EP2):
+//     the broker and the EA refuse such a limit, so it never rests.
 //   - The entry is a limit at `entry`. It fills on the first bar whose range reaches it, within
 //     FILL_WINDOW_MS of the signal. Before the fill, a stop touch cancels it (invalidated) and a
 //     TP1 touch cancels it (target_before_entry). An unfilled signal expires (unfilled).
@@ -52,12 +55,24 @@ export function validSignal(s) {
   return true;
 }
 
+/** EP2: the ledger's exit reason for a limit plan given on the wrong side of price (never placed, never filled). */
+export const LIMIT_WRONG_SIDE = "limit_wrong_side";
+/**
+ * Pure (EP2): whether a limit at `entry` is on the wrong side of a feed price `price` (mid/bid bars): a BUY limit at or
+ * above the ask (price + the ledger's fixed spread), a SELL limit at or below the bid. As the EA places them: a BuyLimit
+ * only below the ask, a SellLimit only above the bid (ea/mt5/CryptophysXAUUSD.mq5).
+ */
+export function limitWrongSide(side, entry, price, spread = OMEGA_SIM.spread) {
+  if (!finite(entry) || !finite(price)) return false;
+  return side === "BUY" ? entry >= price + spread : side === "SELL" ? entry <= price : false;
+}
+
 /**
  * Pure: the outcome of one signal on `bars` (closed bars, oldest first, { open_time, close_time,
  * high, low, close }). `now` bounds the windows: a signal whose window is still running stays
  * pending or open.
  */
-export function simulateSignal(signal, bars, { now = Date.now(), fillWindowMs = FILL_WINDOW_MS, holdMaxMs = HOLD_MAX_MS, lapseMs = undefined } = {}) {
+export function simulateSignal(signal, bars, { now = Date.now(), fillWindowMs = FILL_WINDOW_MS, holdMaxMs = HOLD_MAX_MS, lapseMs = undefined, limitSide = true } = {}) {
   const dir = signal.side === "BUY" ? 1 : -1;
   const { entry, stop, tp1 } = signal, tp2 = finite(signal.tp2) ? signal.tp2 : null;
   const risk = Math.abs(entry - stop);
@@ -73,6 +88,14 @@ export function simulateSignal(signal, bars, { now = Date.now(), fillWindowMs = 
   const ps = hasPlus ? signal.progressive_stop : stop;
   const trigger = hasPlus ? (entry + dir * 0.5 * Math.abs(tp1 - entry)) : (dir > 0 ? Infinity : -Infinity);
 
+  // EP2 (2026-12-02): a limit plan already on the wrong side of price when it was given (a BUY limit at or above the ask,
+  // a SELL limit at or below the bid, at the first bar's open after the decision) is not a resting limit: MT5 refuses it
+  // (invalid price) and the EA refuses it ("limit price already passed"), so it never fills. Before EP2 it waited, and a
+  // later move back through the entry "filled" it like a stop order. Only rows recorded as ENTER_LIMIT; limitSide false
+  // keeps the old reading.
+  if (limitSide && String(signal.entry_action || "").toUpperCase() === "ENTER_LIMIT" && after.length && limitWrongSide(signal.side, entry, after[0].open)) {
+    return { status: "cancelled", exit_reason: LIMIT_WRONG_SIDE, closed_at: after[0].open_time };
+  }
   let filledAt = null, i = 0;
   for (; i < after.length; i++) {
     const b = after[i];
@@ -1160,11 +1183,26 @@ export async function readExecutionReport(env, { now = Date.now() } = {}) {
 
 export const SETUP_RECENT_MS = 2 * 3600_000;
 
+/** Pure (EP3): a decision's entry zone ({ low, high }, feed scale) from its trade's entry_low/entry_high, else its entry alone; null without one. */
+export function entryZoneOfDecision(d) {
+  const lo = Number(d?.entry_low), hi = Number(d?.entry_high), e = Number(d?.entry);
+  if (d?.entry_low != null && d?.entry_high != null && finite(lo) && finite(hi) && lo <= hi) return { low: lo, high: hi };
+  return d?.entry != null && finite(e) && e > 0 ? { low: e, high: e } : null;
+}
+
 /** Pure: one ledger row as a setup's lifecycle (steps with their times, the R so far, Omega's side of it). */
 export function setupLifecycle(row, { decisions = [], now = Date.now() } = {}) {
   const opened = toMs(row.opened_at);
   const end = toMs(row.closed_at) || now;
-  const since = decisions.filter((d) => d.close_ms > decisionCloseMs(row.candle_key) && d.close_ms <= end);
+  const ownClose = decisionCloseMs(row.candle_key);
+  const since = decisions.filter((d) => d.close_ms > ownClose && d.close_ms <= end);
+  // EP3 (2026-12-02): the setup's own entry zone (its decision's trade, feed scale), else its entry alone. A later decision
+  // on the same side confirms the setup only when its entry zone overlaps this one; one with a zone elsewhere is "same
+  // side, other zone" (its levels are not the setup's). A decision without entry levels counts as before (a confirmation).
+  const own = decisions.find((d) => d.close_ms === ownClose) ?? null;
+  const ownZone = entryZoneOfDecision(own) ?? (finite(row.entry) ? { low: row.entry, high: row.entry } : null);
+  const sameSide = since.filter((d) => d.stance === row.side);
+  const otherZone = sameSide.filter((d) => { const z = entryZoneOfDecision(d); return Boolean(ownZone && z) && (z.high < ownZone.low || z.low > ownZone.high); });
   const tp1Hit = row.exit_reason === "target" && (row.tp1_closed_at || row.closed_at);
   const stopped = row.exit_reason === "stop";
   const phase = row.status === "pending" ? "awaiting_entry"
@@ -1174,7 +1212,8 @@ export function setupLifecycle(row, { decisions = [], now = Date.now() } = {}) {
     : stopped ? (row.sl_plus_triggered ? "sl_plus" : "stopped") : (row.exit_reason ?? "closed");
   return {
     id: row.id, side: row.side, mode: row.trading_mode ?? null, opened_at: row.opened_at, status: row.status, phase,
-    locked: { entry: row.entry, stop: row.stop, tp1: row.tp1, tp2: row.tp2 ?? null, progressive_stop: row.progressive_stop ?? null },
+    locked: { entry: row.entry, stop: row.stop, tp1: row.tp1, tp2: row.tp2 ?? null, progressive_stop: row.progressive_stop ?? null, ...(entryZoneOfDecision(own) ? { entry_low: own.entry_low, entry_high: own.entry_high } : {}) },
+    entry_action: row.entry_action ?? null,
     steps: {
       signal: row.opened_at,
       entry: row.filled_at ?? null,
@@ -1187,7 +1226,7 @@ export function setupLifecycle(row, { decisions = [], now = Date.now() } = {}) {
     fill_deadline: finite(opened) ? iso(opened + FILL_WINDOW_MS) : null,
     r: { tp1: row.r_tp1 ?? null, tp2: row.r_tp2 ?? null, open: row.open_r ?? null, mfe: row.mfe_r ?? null, mae: row.mae_r ?? null },
     omega: row.omega_status ? { status: row.omega_status, gate: row.omega_gate ?? null, exit: row.omega_exit ?? null, r: row.r_omega ?? null, filled_at: row.omega_filled_at ?? null, closed_at: row.omega_closed_at ?? null } : null,
-    decisions_since: { same: since.filter((d) => d.stance === row.side).length, opposite: since.filter((d) => (d.stance === "BUY" || d.stance === "SELL") && d.stance !== row.side).length, wait: since.filter((d) => d.stance === "WAIT").length }
+    decisions_since: { same: sameSide.length - otherZone.length, same_other_zone: otherZone.length, opposite: since.filter((d) => (d.stance === "BUY" || d.stance === "SELL") && d.stance !== row.side).length, wait: since.filter((d) => d.stance === "WAIT").length }
   };
 }
 
@@ -1201,7 +1240,11 @@ export async function activeSetups(env, { now = Date.now(), limit = 3 } = {}) {
     const oldest = Math.min(...rows.map((r) => decisionCloseMs(r.candle_key)).filter(finite));
     let decisions = [];
     if (finite(oldest)) {
-      try { decisions = ((await env.DB.prepare("SELECT decision_key, stance FROM engine_decisions WHERE bar_close > ? ORDER BY bar_close").bind(iso(oldest)).all()).results || []).map((d) => ({ close_ms: decisionCloseMs(d.decision_key), stance: d.stance })); } catch { decisions = []; }
+      // EP3: from the oldest setup's own decision on (its entry zone), with each decision's entry levels.
+      try {
+        decisions = ((await env.DB.prepare("SELECT decision_key, stance, json_extract(decision_json, '$.trade.entry') AS entry, json_extract(decision_json, '$.trade.entry_low') AS entry_low, json_extract(decision_json, '$.trade.entry_high') AS entry_high FROM engine_decisions WHERE bar_close >= ? ORDER BY bar_close").bind(iso(oldest)).all()).results || [])
+          .map((d) => ({ close_ms: decisionCloseMs(d.decision_key), stance: d.stance, entry: d.entry ?? null, entry_low: d.entry_low ?? null, entry_high: d.entry_high ?? null }));
+      } catch { decisions = []; }
     }
     return rows.map((r) => setupLifecycle(r, { decisions, now }));
   } catch { return []; }

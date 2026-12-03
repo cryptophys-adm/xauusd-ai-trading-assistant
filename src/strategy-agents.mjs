@@ -18,7 +18,9 @@
 // and measured by the plan learner, never traded) or "off" (not computed). zone_pullback, the plan of
 // before, is always live and is the plan whenever the council names no other. The others start in shadow;
 // STRATEGY_AGENTS_LIVE and STRATEGY_AGENTS_OFF (comma-separated ids) move them (production: all three live
-// since 2026-11-13, owner: "live sekarang langsung implementasi"), and a breaker turns a live agent with a
+// since 2026-11-13, owner: "live sekarang langsung implementasi"; PR-RFC3, owner-approved 2026-12-02: range_fade,
+// pattern_inside, orb_breakout, pattern_curve and pattern_bars back to shadow; the owner moves the live set at run time through FS1's
+// "Live strategy agents" row, no PR), and a breaker turns a live agent with a
 // negative measured record back to shadow by itself. STRATEGY_AGENTS_MODE =
 // "on" (default) | "off" (only zone_pullback; nothing else is computed or recorded).
 
@@ -53,15 +55,18 @@ const r2 = (v) => Math.round(v * 100) / 100;
 const lo = (z) => (isNum(z.low) ? z.low : z.price), hi = (z) => (isNum(z.high) ? z.high : z.price);
 const hours = (bars) => Math.round((bars * 15) / 60);
 
+/** The TP1 floor an agent's context carries (PR-G2.5), as the option targetsAhead and planForDirection take; {} at the code's 1R. */
+const tp1Of = (ctx) => (Number.isFinite(ctx?.tp1MinR) ? { tp1MinR: ctx.tp1MinR } : {});
+
 /** Pure: the key levels ahead as targets, as tradeLevels: the nearest major zone, then one 1.5R or more away. */
-function targetsAhead({ dir, entry, risk, levels, atr, gapAtr, keyZone = false }) {
+function targetsAhead({ dir, entry, risk, levels, atr, gapAtr, keyZone = false, tp1MinR = TP1_MIN_R }) {
   const edge = (z) => (dir > 0 ? lo(z) : hi(z));
   const ahead = (levels || []).filter((z) => z.major !== false && dir * (edge(z) - entry) >= gapAtr * atr).sort((a, b) => dir * (edge(a) - edge(b)));
   // TP1-KZ (src/strategy-engine.mjs TP1_MIN_R): the nearest key zone ahead, never jumped; under 1R, no targets.
   const t1 = keyZone ? tp1KeyZoneOf(ahead, levels, { dir, entry, tgap: gapAtr * atr, edge }) : ahead[0] ?? null;
   const t2 = t1 ? ahead.find((z) => dir * (edge(z) - edge(t1)) >= 0.5 * atr && Math.abs(edge(z) - entry) / risk >= 1.5) ?? null : null;
   const tp1 = t1 ? edge(t1) : entry + dir * 2 * risk;
-  if (keyZone && Math.abs(tp1 - entry) / risk < TP1_MIN_R) return null;
+  if (keyZone && Math.abs(tp1 - entry) / risk < tp1MinR) return null;
   return {
     tp1, tp1_note: t1 ? t1.label : PROJECTION_NOTE,
     tp2: t2 ? edge(t2) : entry + dir * Math.max(3 * risk, Math.abs(tp1 - entry) + risk), tp2_note: t2 ? t2.label : "a projection beyond the first target",
@@ -118,8 +123,8 @@ export function finishPlan(agent, dir, { entry, stop, atLevel, entryNote, stopNo
   const gapAtr = ctx.scalp ? SCALP_TARGET.targetGapAtr : AGENT_RULES.target_gap_atr;
   // TP1-KZ2 (owner 2026-11-23, "setuju"): an agent with its own targets takes TP1 at the key zone too (ownTargetsUnderKeyZone).
   const t = targets
-    ? (ctx.keyZone === true ? ownTargetsUnderKeyZone(dir, targets, targetsAhead({ dir, entry, risk, levels: ctx.levels, atr, gapAtr, keyZone: true })) : targets)
-    : targetsAhead({ dir, entry, risk, levels: ctx.levels, atr, gapAtr, keyZone: ctx.keyZone === true });
+    ? (ctx.keyZone === true ? ownTargetsUnderKeyZone(dir, targets, targetsAhead({ dir, entry, risk, levels: ctx.levels, atr, gapAtr, keyZone: true, ...tp1Of(ctx) })) : targets)
+    : targetsAhead({ dir, entry, risk, levels: ctx.levels, atr, gapAtr, keyZone: ctx.keyZone === true, ...tp1Of(ctx) });
   if (!t) return null;
   if (!(dir * (t.tp1 - entry) > 0) || !(dir * (t.tp2 - t.tp1) >= 0)) return null;
   const rr = (tp) => r2(Math.abs(tp - entry) / risk);
@@ -139,7 +144,7 @@ const zonePullback = Object.freeze({
   id: DEFAULT_AGENT, version: 1, label: "Zone pullback",
   fits: "Any market: enter at the nearest key zone behind price (or at price when it already holds there), the stop behind the next zone, the target at the next key level. The plan of every decision before the agents.",
   plan(dir, ctx) {
-    const p = ctx.basePlan ?? planForDirection(ctx.strategy, dir, { scalp: ctx.scalp === true, keyZone: ctx.keyZone === true, entryZone: ctx.entryZone === true });
+    const p = ctx.basePlan ?? planForDirection(ctx.strategy, dir, { scalp: ctx.scalp === true, keyZone: ctx.keyZone === true, entryZone: ctx.entryZone === true, ...tp1Of(ctx) });
     return p ? { ...p, agent: DEFAULT_AGENT, setup: p.at_level ? "price holds at a key zone" : "a pullback to the nearest key zone" } : null;
   }
 });
@@ -506,7 +511,48 @@ const amdDistribution15r = Object.freeze({
   }
 });
 
-export const STRATEGY_AGENTS = Object.freeze([zonePullback, sweepReversal, breakoutRetest, rangeFade, ...PATTERN_AGENTS, patternInside, orbBreakout, amdDistribution, amdDistribution15r]);
+/**
+ * The ICT entry model as a SHADOW strategy agent only (the orchestrator's architecture decision 2026-12-02, from RFC1 §D
+ * and §F: ICT is a confirmation and context layer, never a live entry generator by itself). It reads the 15m ICT setup
+ * (src/ict-setup.mjs, ctx.ict, present only while ICT_SETUP_MODE is record or on) and plans only a live setup on its own
+ * side (mss_confirmed or in_fvg_or_ote): the entry at price while price is inside the leg's FVG (else its OTE band), else a
+ * limit at the zone's near edge while price is still beyond it; no plan once price is deeper than the zone; the stop
+ * beyond the sweep extreme (the ICT invalidation) by the agents' pad; TP1 the next opposing liquidity when it lies ahead.
+ * Never in STRATEGY_AGENTS_LIVE (a test pins it): its plans are recorded (strategy_plans, status shadow) and measured by
+ * the plan learner with costs; only the owner can promote it, from that evidence.
+ */
+const ictSweepMss = Object.freeze({
+  id: "ict_sweep_mss", version: 1, label: "ICT sweep and MSS (shadow)",
+  fits: "An ICT setup on 15m: a liquidity sweep, a displacement and a market structure shift, entered on the retrace into the leg's fair value gap or its 0.62-0.79 OTE band, the stop beyond the sweep extreme, the target the next opposing liquidity.",
+  plan(dir, ctx) {
+    const s = ctx.ict ?? null;
+    if (!s || s.dir !== dir || !["mss_confirmed", "in_fvg_or_ote"].includes(s.state)) return null;
+    if (!isNum(ctx.price) || !isNum(ctx.atr) || ctx.atr <= 0 || !isNum(s.invalidation)) return null;
+    const zone = s.fvg && isNum(s.fvg.low) && isNum(s.fvg.high) ? { ...s.fvg, kind: "fair value gap" } : s.ote && isNum(s.ote.low) && isNum(s.ote.high) ? { ...s.ote, kind: "OTE band" } : null;
+    if (!zone) return null;
+    const near = dir > 0 ? zone.high : zone.low, far = dir > 0 ? zone.low : zone.high;
+    const inside = ctx.price >= zone.low && ctx.price <= zone.high;
+    if (!inside && dir * (ctx.price - far) < 0) return null;
+    const entry = inside ? ctx.price : near;
+    const stop = s.invalidation - dir * AGENT_RULES.pad_atr * ctx.atr;
+    const rawRisk = dir * (entry - stop);
+    if (!(rawRisk > 0)) return null;
+    const risk = Math.max(rawRisk, AGENT_RULES.min_risk_atr * ctx.atr);
+    const t = s.target && isNum(s.target.price) && dir * (s.target.price - entry) > 0 ? s.target : null;
+    const note = t ? `the next ${t.kind} liquidity` : null;
+    const targets = t ? { tp1: t.price, tp1_note: note, tp2: entry + dir * Math.max(3 * risk, Math.abs(t.price - entry) + risk), tp2_note: "an extension beyond the next liquidity", measured: { price: t.price, note } } : null;
+    const plan = finishPlan(this.id, dir, {
+      entry, stop, atLevel: inside,
+      entryNote: inside ? `price inside the ICT ${zone.kind} of the displacement leg` : `a retrace to the ICT ${zone.kind} of the displacement leg`,
+      stopNote: `beyond the ICT sweep ${dir > 0 ? "low" : "high"} (the setup's invalidation)`,
+      setup: `ICT ${dir > 0 ? "bullish" : "bearish"} sweep, displacement and MSS (${s.with_trend === true ? "with" : s.with_trend === false ? "counter to" : "no clear"} 1H/4H trend)`,
+      targets
+    }, ctx);
+    return plan ? { ...plan, chart: "15m" } : null;
+  }
+});
+
+export const STRATEGY_AGENTS = Object.freeze([zonePullback, sweepReversal, breakoutRetest, rangeFade, ...PATTERN_AGENTS, patternInside, orbBreakout, amdDistribution, amdDistribution15r, ictSweepMss]);
 export const AGENT_IDS = Object.freeze(STRATEGY_AGENTS.map((a) => a.id));
 /**
  * Z2b's TP2 helper (src/zone-types.mjs zoneAim, tp_typed): the agents whose targets come from the key levels
@@ -521,6 +567,14 @@ export function strategyAgentsMode(env) {
   return String(env?.STRATEGY_AGENTS_MODE ?? "on").trim().toLowerCase() === "off" ? "off" : "on";
 }
 const idList = (v) => String(v ?? "").split(",").map((s) => s.trim().toLowerCase()).filter((s) => AGENT_IDS.includes(s));
+/**
+ * The agents STRATEGY_AGENTS_LIVE sets live (the one reader of the key; FS1's "Live strategy agents" row, src/feature-switches.mjs,
+ * mirrors it): its ids in AGENT_IDS order, without the default agent (always live). PR-RFC3 (owner-approved 2026-12-02).
+ */
+export function configuredLiveAgents(env) {
+  const ids = idList(env?.STRATEGY_AGENTS_LIVE);
+  return AGENT_IDS.filter((id) => id !== DEFAULT_AGENT && ids.includes(id));
+}
 
 /**
  * The breaker (owner 2026-11-13: live at once, "live sekarang langsung implementasi"): a live agent whose
@@ -549,7 +603,7 @@ export function suspendedPatterns(records) {
 
 /** Pure: each agent's status. The default agent is always live; "off" wins over "live"; the breaker turns a live agent with a negative record to shadow. */
 export function agentStatuses(env, { records = null } = {}) {
-  const on = strategyAgentsMode(env) === "on", live = idList(env?.STRATEGY_AGENTS_LIVE), off = idList(env?.STRATEGY_AGENTS_OFF);
+  const on = strategyAgentsMode(env) === "on", live = configuredLiveAgents(env), off = idList(env?.STRATEGY_AGENTS_OFF);
   const held = suspendedAgents(records).map((x) => x.id);
   return Object.fromEntries(AGENT_IDS.map((id) => [id, id === DEFAULT_AGENT ? "live" : !on || off.includes(id) ? "off" : live.includes(id) && !held.includes(id) ? "live" : "shadow"]));
 }
@@ -602,7 +656,7 @@ export function rosterLines(before, now) {
 export async function syncAgentBreaker(env, records, { send = null, now = Date.now() } = {}) {
   try {
     const on = strategyAgentsMode(env) === "on";
-    const wanted = idList(env?.STRATEGY_AGENTS_LIVE).filter((id) => !idList(env?.STRATEGY_AGENTS_OFF).includes(id));
+    const wanted = configuredLiveAgents(env).filter((id) => !idList(env?.STRATEGY_AGENTS_OFF).includes(id));
     const held = on ? suspendedAgents(records).filter((x) => wanted.includes(x.id)) : [];
     // A pattern of a family the switches set live (a suspended family says it once for all its patterns).
     const patterns = on ? suspendedPatterns(records).filter((x) => wanted.includes(x.agent) && !held.some((h) => h.id === x.agent)) : [];
@@ -652,12 +706,16 @@ export async function syncAgentBreaker(env, records, { send = null, now = Date.n
 }
 
 /** Pure: the agents' context of a direction from the strategy engine's output and the decision's inputs. */
-export function agentContext({ strategy = null, bars = [], regime = null, scalp = false, basePlan = undefined, calibration = null, suspendedPatterns = [], keyZone = false, entryZone = false, events = [], amd = null } = {}) {
+export function agentContext({ strategy = null, bars = [], regime = null, scalp = false, basePlan = undefined, calibration = null, suspendedPatterns = [], keyZone = false, entryZone = false, events = [], amd = null, ict = null, tp1MinR = TP1_MIN_R } = {}) {
   return {
     // Track A PR 7: the calendar's events (inputs.calendar.events), for the opening range's release check.
     events: Array.isArray(events) ? events : [],
     ...(amd ? { amd } : {}),
+    // ICT_SETUP_MODE record and on (src/ict-setup.mjs): the 15m ICT setup, for the shadow agent ict_sweep_mss only.
+    ...(ict ? { ict } : {}),
     strategy, scalp: scalp === true, regime: typeof regime === "string" ? regime : null, basePlan, ...(keyZone === true ? { keyZone: true } : {}), ...(entryZone === true ? { entryZone: true } : {}),
+    // PR-G2.5: the owner's TP1 floor, only when it is not the code's 1R (the context as before otherwise).
+    ...(Number.isFinite(tp1MinR) && tp1MinR !== TP1_MIN_R ? { tp1MinR } : {}),
     // The Projection Agent's reading (owner 2026-11-13: "libatkan Projection Agent karena dia yang punya
     // knowledge terkait price action"): the chart patterns it detected on each chart and each pattern's
     // measured record on gold.

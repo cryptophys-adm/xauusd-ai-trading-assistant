@@ -1,18 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type WheelEvent as ReactWheelEvent } from "react";
 import clsx from "clsx";
-import { AlertTriangle, Lock, Maximize2, Minus, Network, Plus, X } from "lucide-react";
+import { AlertTriangle, Lock, LockOpen, Maximize2, Minus, Network, Pin, Plus, X } from "lucide-react";
 import { Dot, Hint, PollError, Skeleton, phaseOf } from "../components/ui";
 import { get } from "../lib/api";
 import { usePoll, type Poll } from "../lib/usePoll";
 import { CHIP, T, TEXT, type Tone } from "../lib/tokens";
 import { GATING_READS, arr, intelGet, num, obj, str } from "../lib/intel";
-import { confirmText, errorWords, optionsOf, rowOf, type SwitchRow } from "../lib/featureSwitches";
+import { confirmText, errorWords, isTokens, optionsOf, rowOf, valueText, type SwitchRow, type SwitchValue } from "../lib/featureSwitches";
 import { gmt7ClockOf, utcClockOf } from "../lib/entryZone";
 import {
-  CONTROL_HINT, CONTROL_ROUTES, ERA_WARNING, EV_WARNING, GATE_IDS, GUARD_IDS, MODE_LIST, NODE_BY_ID, OWNER_ONLY, QUORUM_PROMPT_MISMATCH, STAGES, STATE_TONE, STATE_WORD,
+  AMD_IDS, ICT_IDS, CONTROL_HINT, CONTROL_ROUTES, ERA_WARNING, EV_WARNING, GATE_IDS, GUARD_IDS, MODE_LIST, NODE_BY_ID, OWNER_ONLY, QUORUM_PROMPT_MISMATCH, STAGES, STATE_TONE, STATE_WORD,
   WHERE_HINT, WHERE_TEXT, clockPair, directional, eaLine, eaSide, edgeOf, freshOf, leanTone, omegaSetting, omegaValueError, overallOf, pct, resultOf, sendChange,
-  signedText, strategyLine, weightText, witnessNodeId, witnessesOf,
-  type Change, type Control, type EdgeState, type NodeDef, type OwnerResult, type Result, type Setting, type StageId, type State, type Witness
+  signedText, smcRecordLines, mssRows, mssTallyLine, strategyLine, weightText, witnessNodeId, witnessesOf, numberOf, numberText, stepNumber, sameTokens, tapToken, tokenChangeText, TOKEN_HINT,
+  MODE_LIST as ROOM_MODE_LIST, ROOM_FROZEN_TEXT, ROOM_SOURCE_WORD, previewRoomPin, roomEvidenceLines, roomErrorWords, roomOf, roomText, stepRoom,
+  ARM_VERDICT_WORD, WEIGHTS_BOUNDS, WEIGHTS_READ_ONLY_NOTE, WEIGHTS_UNPINNED_NOTE, accPct, armAccuracyText, weightDelta, weightPct, weightsOf,
+  IMPACT_DAYS, PIN_REFUSED_WORD, dayClockPair, WEIGHTS_CONFIRM_WORD, WEIGHTS_ROUTES, WEIGHTS_SOURCE_WORD, WITNESS_WORD, draftChanges, draftOf, draftProblemText, draftProblems, draftSum, impactOf, impactVerdict, impactWorse,
+  ownerPinOf, pinWeights, previewImpact, previewPin, previewResume, resumeWeights, setDraftWeight, transitionText, weightsErrorWords,
+  type ImpactView, type WeightsBounds, type WeightsDraft,
+  KNOB_IDS, knobErrorWords, knobEvidenceLines, knobOf, knobRangeText, knobRevertText, knobText, previewKnob, stepKnob,
+  type Change, type Control, type EdgeState, type Knob, type NodeDef, type OwnerResult, type Result, type Setting, type StageId, type State, type Witness
 } from "../lib/gating";
 
 // Execution › Gating (owner 2026-12-02: "visualisasi kartu panel gating di Nexus > Execution > Gating ... sehingga semua rule
@@ -20,13 +26,19 @@ import {
 // witnesses and the EA as a node graph in the order the code applies it, with the latest decision's results, from one read
 // (GET /api/gating, src/gating-view.mjs: price-free, nothing recomputed here). The owner changes a rule only where a write
 // path already exists (lib/gating.ts CONTROL_ROUTES: FS1, the Omega settings, the control, the trading mode and the
-// strategy arm), each change confirmed; everything else is read only with where it changes. The graph is plain SVG and
+// strategy arm; PR-G2.2: the council knobs, previewed with their shadow evidence first; PR-G2.3: the room pin per mode,
+// previewed with the learner's replay), each change confirmed; everything
+// else is read only with where it changes. The graph is plain SVG and
 // HTML with pan and zoom; a phone gets the same nodes as a staged list with a graph toggle, and the side panel becomes a
 // bottom sheet. GatingView is pure and null-safe (the render check renders it over test/fixtures/nexus-gating/*.json).
 
 type Status = { phase: "saving" } | { phase: "saved"; at: number } | { phase: "failed"; error: string };
-export type Initial = { sel?: string | null; mode?: string; view?: "list" | "graph"; pending?: Change | null; status?: Status | null; statusFor?: Change | null };
-export type ViewProps = { d: any; canControl?: boolean; poll?: Poll; unread?: boolean; initial?: Initial; onSaved?: () => void; fetchImpl?: typeof fetch };
+/** `knob`: a council knob's preview on screen (the render check's views of the preview and its refusals). */
+export type Initial = { sel?: string | null; mode?: string; view?: "list" | "graph"; pending?: Change | null; status?: Status | null; statusFor?: Change | null; knob?: { id: string; draft?: number; preview?: any; error?: string } | null; room?: { mode: string; draft?: number; preview?: any; error?: string } | null;
+  /** Item 7: the witness-weights editor's state on screen (the render check's views of the draft, the impact, the confirm and the resume). */
+  weights?: { edit?: boolean; draft?: Record<string, number>; locked?: string[]; days?: number; preview?: any; impact?: any; confirm?: boolean; resume?: any; error?: string; status?: Status } | null };
+/** `weights`: GET /api/weighting/engine's body for the Quorum node's read-only section (undefined while loading; `weightsError` when the read failed). */
+export type ViewProps = { d: any; canControl?: boolean; poll?: Poll; unread?: boolean; initial?: Initial; onSaved?: () => void; fetchImpl?: typeof fetch; weights?: any; weightsError?: string | null };
 
 const STAGE_TITLE: Record<StageId, string> = Object.fromEntries(STAGES.map((s) => [s.id, `${s.n} ${s.title}`])) as Record<StageId, string>;
 const CODE = "mono whitespace-nowrap rounded-sm border border-white/10 bg-white/4 px-[5px] text-[10.5px] leading-4 text-slate-300";
@@ -51,7 +63,7 @@ function WhereChip({ where }: { where: NonNullable<Setting["where"]> }) {
   return <span className={clsx("mono whitespace-nowrap rounded-sm border px-[5px] text-[9.5px] leading-4", where === "knob" || where === "auto" ? "border-white/10 text-fg-2" : "border-off-fill/30 text-off")} title={WHERE_HINT[where]}>{where === "config" ? "config" : where === "knob" ? "council knob" : where === "auto" ? "auto-tuned" : where === "fs1_page" ? "FS1 page" : "Omega page"}</span>;
 }
 function OwnerTag({ c }: { c: Control }) {
-  const word = c.kind === "fs1" ? "FS1 · owner" : c.kind === "omega" ? "Omega settings · owner" : "owner route";
+  const word = c.kind === "fs1" ? "FS1 · owner" : c.kind === "omega" ? "Omega settings · owner" : c.kind === "knob" ? "council knob · owner" : c.kind === "room_pin" ? "room pin · owner" : "owner route";
   return <span className="mono whitespace-nowrap rounded-sm border border-ok-fill/30 px-[5px] text-[9.5px] leading-4 text-ok" title={CONTROL_HINT[c.kind]}>{word}</span>;
 }
 const EraTag = () => <span className="mono rounded-sm border border-late-fill/35 px-1 text-[9.5px] leading-4 text-late" title="era: a change starts a new parity era.">era</span>;
@@ -305,13 +317,13 @@ const COLS = { W: { x: 0, w: 252 }, G1: { x: 330, w: 296 }, G2: { x: 660, w: 296
 type Col = keyof typeof COLS;
 const COL_GAP: Record<Col, number> = { W: 6, G1: 16, G2: 16, D: 22, X: 14, F: 60 };
 const COL_OF: Record<string, Col> = {
-  market_open: "G1", fresh: "G1", quorum: "G1", no_veto: "G1", levels: "G2", reward: "G2", zone_ahead: "G2", room: "G2", room_liquidity: "G2",
-  allowed: "D", council: "D", confidence: "D", stance: "D", smc_confirm: "D",
+  market_open: "G1", fresh: "G1", quorum: "G1", no_veto: "G1", levels: "G2", reward: "G2", zone_ahead: "G2", smc_zone_ahead: "G2", room: "G2", room_liquidity: "G2", amd_guard: "G2", amd_corroboration: "G2", ict_setup: "G2", mss_witness: "G2",
+  allowed: "D", council: "D", confidence: "D", stance: "D", smc_confirm: "D", harmonic_prz: "D",
   entry_trigger: "X", grid_adapt: "X", range_mode: "X", cell_gate: "X", arm_gate: "X", final: "F", omega: "F"
 };
 /** The node ids drawn in the graph, by column, in order. */
 export function graphIds(ws: Witness[]): { id: string; col: Col }[] {
-  return [...ws.map((w) => ({ id: witnessNodeId(w.key), col: "W" as Col })), ...[...GUARD_IDS, "allowed", "council", "confidence", "stance", "smc_confirm", ...GATE_IDS, "final", "omega"].map((id) => ({ id, col: COL_OF[id] }))];
+  return [...ws.map((w) => ({ id: witnessNodeId(w.key), col: "W" as Col })), ...[...GUARD_IDS, ...AMD_IDS, ...ICT_IDS, "allowed", "council", "confidence", "stance", "smc_confirm", "harmonic_prz", ...GATE_IDS, "final", "omega"].map((id) => ({ id, col: COL_OF[id] }))];
 }
 const EST: Record<Col, number> = { W: 52, G1: 150, G2: 150, D: 140, X: 128, F: 230 };
 /** Pure: each node's box from the measured heights (an estimate before the first measure), shorter columns centred. */
@@ -361,6 +373,13 @@ export function edgesOf(g: any, pos: Record<string, Box>, ws: Witness[], unread:
     add(R(id, 0.38), L("allowed", 0.38), st(r.long?.state), 1.5);
     add(R(id, 0.62), L("allowed", 0.62), st(r.short?.state), 1.5);
   }
+  // PR-RFC2a: the AMD guard feeds both sides' "allowed" (its check, in on); the corroboration is a caution for the council.
+  if (pos.amd_guard) add(R("amd_guard"), L("allowed", 0.5), st(resultOf(g, "amd_guard").one?.state), 1.5);
+  if (pos.amd_corroboration) add(R("amd_corroboration"), L("council", 0.7), "unread", 1.2, 0.7);
+  // The ICT setup: context for the council (a caution or a confluence note in on), never a check.
+  if (pos.ict_setup) add(R("ict_setup"), L("council", 0.8), "unread", 1.2, 0.7);
+  // The MSS witness: a quorum witness in on (feeds "allowed" through the quorum), a counterfactual in record.
+  if (pos.mss_witness) add(R("mss_witness"), L("allowed", 0.5), "unread", 1.2, 0.7);
   const allowed = resultOf(g, "allowed");
   const anyAllowed = allowed.long?.state === "pass" || allowed.short?.state === "pass";
   add(R("allowed"), L("council"), unread ? "unread" : anyAllowed ? "pass" : "fail", 1.8, 0.9, unread ? undefined : anyAllowed ? "allowed" : "both blocked", true);
@@ -368,6 +387,8 @@ export function edgesOf(g: any, pos: Record<string, Box>, ws: Witness[], unread:
   add(R("council"), L("confidence"), st(council.one?.state), 1.8, 0.9, unread ? undefined : council.label === "skipped" ? "skipped" : undefined, true);
   add(R("confidence"), L("stance"), st(resultOf(g, "confidence").one?.state), 1.8, 0.9, undefined, true);
   add(R("stance"), L("smc_confirm"), "unread", 1.2, 0.6, undefined, true);
+  // PR-RFC2b: the harmonic PRZ record, read only beside the stance (it acts on the key levels, never on a gate here).
+  if (pos.harmonic_prz) add(R("stance"), L("harmonic_prz"), "unread", 1.2, 0.6, undefined, true);
   const stance = str(obj(g?.decision)?.stance);
   add(R("stance"), L("entry_trigger"), unread ? "unread" : stance === "BUY" || stance === "SELL" ? "pass" : "unread", 1.8, 0.9, unread ? undefined : stance ?? undefined);
   for (let i = 0; i < GATE_IDS.length - 1; i++) {
@@ -432,6 +453,50 @@ function LatestSection({ def, g, unread }: { def: NodeDef; g: any; unread: boole
   );
 }
 
+/** PR-RFC2b-SMC: the SMC order-block zone_ahead record (the latest trade's verdict and the 7-day tally). No price. */
+/** The MSS witness's per-timeframe table and its 7-day counterfactual tally (price-free). */
+export function MssSection({ g, unread }: { g: any; unread: boolean }) {
+  const m = obj(obj(g?.mss_witness)?.latest);
+  const rows = mssRows(m);
+  const tally = mssTallyLine(obj(g?.mss_witness)?.recent);
+  return (
+    <PanelSection title={<>Per timeframe <Hint text="decision.mss_witness (src/mss-witness.mjs): the newest BOS / CHoCH on each chart, its age in that chart's bars, whether it is fresh and with the 4H/1D swing structure, and the chart's weight in the lean (5m is a trigger only). Under record the stance, trade, EA signal and Omega are as off." /></>} right={str(m?.mode) ? <Chip tone={m?.mode === "on" ? "ok" : m?.mode === "record" ? "shadow" : "off"} className={SMALL_CHIP}>{str(m?.mode)}</Chip> : null}>
+      {unread || (!m && !tally) ? <p className="text-[12px] text-fg-2">No record read: MSS_WITNESS_MODE off, or the latest decision predates it.</p> : (
+        <div className="flex flex-col gap-2 text-[12px] text-fg-2">
+          {rows.length ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-[12px]" data-mss-table="">
+                <thead><tr className="border-b border-white/10 text-[11px] text-muted"><th className="py-1 pr-2 font-medium">TF</th><th className="px-2 py-1 font-medium">Side</th><th className="px-2 py-1 font-medium">MSS</th><th className="px-2 py-1 font-medium">Age</th><th className="px-2 py-1 font-medium">Fresh</th><th className="px-2 py-1 font-medium">HTF</th><th className="py-1 pl-2 font-medium">Weight</th></tr></thead>
+                <tbody className="mono divide-y divide-white/5 text-slate-300">
+                  {rows.map((r) => <tr key={r.tf} data-mss-tf={r.tf}><td className="py-1 pr-2 text-fg">{r.tf}</td><td className="px-2 py-1">{r.side}</td><td className="px-2 py-1">{r.kind}</td><td className="px-2 py-1">{r.age}</td><td className="px-2 py-1">{r.fresh ? "yes" : "no"}</td><td className="px-2 py-1">{r.trend}</td><td className="py-1 pl-2">{r.weight}</td></tr>)}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+          {m ? <p>Lean <span className="mono text-fg">{num(m?.lean) ? (m.lean >= 0 ? "+" : "") + fixedTwo(m.lean) : "—"}</span> · replay without <span className="mono text-fg">{str(m?.replay_without) ?? "—"}</span> · with <span className="mono text-fg">{str(m?.replay_with) ?? "—"}</span>{m?.would_change ? <> · <span className="text-fg">would change to {str(m?.to) ?? "—"}</span></> : null}</p> : null}
+          {tally ? <p className="mono text-[11px]">{tally}</p> : null}
+        </div>
+      )}
+    </PanelSection>
+  );
+}
+const fixedTwo = (x: number) => x.toFixed(2);
+
+export function SmcRecordSection({ g, unread }: { g: any; unread: boolean }) {
+  const r = smcRecordLines(g);
+  return (
+    <PanelSection title={<>What it decided or would have <Hint text="decision.smc_zone_ahead (src/smc-zone-ahead.mjs): under record the check is computed and recorded only; the stance, trade, EA signal and Omega are as off." /></>} right={r.mode ? <Chip tone={r.mode === "on" ? "ok" : r.mode === "record" ? "shadow" : "off"} className={SMALL_CHIP}>{r.mode}</Chip> : null}>
+      {unread || (!r.latest && !r.tally) ? <p className="text-[12px] text-fg-2">No record read: SMC_ZONE_AHEAD_MODE off, or the latest decision predates it.</p> : (
+        <div className="flex flex-col gap-1.5 text-[12px] text-fg-2">
+          {r.latest ? <p>Latest decision: <span className="text-fg">{r.latest}</span></p> : null}
+          {r.trade ? <p>Its trade: <span className="text-fg">{r.trade}</span></p> : null}
+          {r.tally ? <p className="mono text-[11px]">{r.tally}</p> : null}
+        </div>
+      )}
+    </PanelSection>
+  );
+}
+
 function QuorumExtra({ g }: { g: any }) {
   const q = obj(g?.quorum);
   return (
@@ -481,14 +546,14 @@ function StatusLine({ status, onRetry, words }: { status: Status | null; onRetry
   );
 }
 
-function ConfirmBox({ title, lines, tone, confirmLabel, typed, onCancel, onConfirm, busy }: { title: string; lines: ReactNode[]; tone: "ok" | "late" | "fault"; confirmLabel: string; typed?: string | null; onCancel: () => void; onConfirm: () => void; busy: boolean }) {
+function ConfirmBox({ title, lines, tone, confirmLabel, typed, typedLabel = "Type the key to confirm", onCancel, onConfirm, busy }: { title: string; lines: ReactNode[]; tone: "ok" | "late" | "fault"; confirmLabel: string; typed?: string | null; typedLabel?: string; onCancel: () => void; onConfirm: () => void; busy: boolean }) {
   const [text, setText] = useState("");
   const ready = !typed || text === typed;
   return (
     <div role="dialog" aria-label="Confirm the change" className={clsx("mt-2 rounded-xl border px-3 py-3", tone === "fault" ? "border-fault-fill/35 bg-fault-fill/6" : tone === "late" ? "border-late-fill/30 bg-late-fill/5" : "border-ok-fill/30 bg-ok-fill/5")}>
       <div className="text-[13px] font-semibold text-fg">{title}</div>
       <ul className="mt-1.5 list-disc pl-5 text-[12px] leading-relaxed text-fg-2">{lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
-      {typed ? <label className="mt-2 block text-[11px] text-fg-2">Type the key to confirm <input value={text} onChange={(e) => setText(e.target.value)} aria-label="Type the key to confirm" className="mono mt-1 block h-11 w-full rounded-md border border-white/10 bg-black/30 px-2 text-[12px] text-fg sm:h-8" placeholder={typed} /></label> : null}
+      {typed ? <label className="mt-2 block text-[11px] text-fg-2">{typedLabel} <input value={text} onChange={(e) => setText(e.target.value)} aria-label={typedLabel} className="mono mt-1 block h-11 w-full rounded-md border border-white/10 bg-black/30 px-2 text-[12px] text-fg sm:h-8" placeholder={typed} /></label> : null}
       <div className="mt-2.5 flex justify-end gap-2">
         <button type="button" className={clsx(BTN, "border-white/10 bg-white/4 text-fg")} onClick={onCancel}>Cancel</button>
         <button type="button" disabled={!ready || busy} className={clsx(BTN, "border-ok-fill/40 bg-ok-fill/10 text-ok")} onClick={onConfirm}>{confirmLabel}</button>
@@ -523,12 +588,16 @@ function ControlBox({ s, g, canControl, initial, onSaved, fetchImpl }: { s: Sett
         : c.kind === "omega" ? <OmegaControl k={c.key} g={g} canControl={canControl} pending={pend} status={init} statusFor={init ? initial?.statusFor ?? null : null} onSaved={onSaved} fetchImpl={fetchImpl} />
         : c.kind === "control" ? <EaControl g={g} canControl={canControl} pending={pend} status={init} statusFor={init ? initial?.statusFor ?? null : null} onSaved={onSaved} fetchImpl={fetchImpl} />
         : c.kind === "trading_mode" ? <ModeControl g={g} canControl={canControl} pending={pend} status={init} statusFor={init ? initial?.statusFor ?? null : null} onSaved={onSaved} fetchImpl={fetchImpl} />
+        : c.kind === "room_pin" ? <RoomPinControl mode={c.mode} g={g} canControl={canControl} pending={pend} status={init} statusFor={init ? initial?.statusFor ?? null : null} onSaved={onSaved} fetchImpl={fetchImpl} start={initial?.room?.mode === c.mode ? initial.room : null} />
+        : c.kind === "knob" ? <KnobControl id={c.id} g={g} canControl={canControl} pending={pend} status={init} statusFor={init ? initial?.statusFor ?? null : null} onSaved={onSaved} fetchImpl={fetchImpl} start={initial?.knob?.id === c.id ? initial.knob : null} />
         : <ArmControl g={g} canControl={canControl} pending={pend} status={init} statusFor={init ? initial?.statusFor ?? null : null} onSaved={onSaved} fetchImpl={fetchImpl} />}
       <div className="mono mt-2 text-[10.5px] text-muted">{CONTROL_HINT[c.kind]}</div>
     </div>
   );
 }
-const pendingFor = (p: Change, c: Control) => p.kind === c.kind && (p.kind !== "fs1" || (c.kind === "fs1" && p.key === c.key)) && (p.kind !== "omega" || (c.kind === "omega" && p.key === c.key));
+const pendingFor = (p: Change, c: Control) => (p.kind === "knob" || p.kind === "knob_reset") ? c.kind === "knob" && c.id === p.knob
+  : (p.kind === "room_pin" || p.kind === "room_unpin") ? c.kind === "room_pin" && c.mode === p.mode
+  : p.kind === c.kind && (p.kind !== "fs1" || (c.kind === "fs1" && p.key === c.key)) && (p.kind !== "omega" || (c.kind === "omega" && p.key === c.key));
 
 type CtlProps = { g: any; canControl: boolean; pending: Change | null; status: Status | null; statusFor?: Change | null; onSaved?: () => void; fetchImpl?: typeof fetch };
 const OwnerOnly = () => <div className="mt-2 flex items-center gap-1.5 text-[11.5px] text-fg-2"><Lock className="h-3.5 w-3.5 text-muted" aria-hidden="true" /><span>{OWNER_ONLY}</span></div>;
@@ -536,16 +605,24 @@ const OwnerOnly = () => <div className="mt-2 flex items-center gap-1.5 text-[11.
 function Fs1Control({ k, g, canControl, pending, status: init, statusFor, onSaved, fetchImpl }: CtlProps & { k: string }) {
   const raw = arr(g?.switches).find((r: any) => r?.key === k);
   const row: SwitchRow | null = raw ? rowOf(raw) : null;
-  const [want, setWant] = useState<string | null>(pending?.kind === "fs1" ? pending.value : null);
+  const [want, setWant] = useState<SwitchValue | null>(pending?.kind === "fs1" ? pending.value : null);
   const { status, send, retry } = useSend(onSaved, fetchImpl, init, statusFor ?? null);
   if (!row) return <div className="mt-1.5 text-[12px] text-fg-2">The switch could not be read.</div>;
   const values = optionsOf(row);
-  const value = typeof row.value === "string" ? row.value : "—";
-  const ct = want ? confirmText(row, { value: want }) : null;
+  // PR-G2.6: a token row (STRATEGY_VETOES_OFF) shows one toggle per token; the draft is the on-list, sent whole.
+  const tokens = isTokens(row);
+  const inForce: string[] = Array.isArray(row.value) ? row.value : [];
+  const value = tokens ? valueText(row.value) : typeof row.value === "string" ? row.value : "—";
+  const ct = want != null ? confirmText(row, { value: want }) : null;
+  // PR-G2.1: a number row (the blackout minutes) is a stepper inside its bounds and step, not a row of every step.
+  const n = tokens ? null : numberOf(raw);
+  const shown = typeof want === "string" ? want : value;
+  const shownOn: string[] = Array.isArray(want) ? want : inForce;
+  const noun = k === "STRATEGY_VETOES_OFF" ? "veto" : null;
   return (
     <>
       <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11.5px] text-fg-2">
-        <span>in force <span className="mono text-fg">{value}</span></span><span>· source {row.source ?? "—"}</span><span>· allowed {values.join(", ")}</span>
+        <span>in force <span className="mono text-fg">{value}</span></span><span>· source {row.source ?? "—"}</span><span>· allowed {n ? numberText(n) : tokens ? `any of ${values.join(", ")}` : values.join(", ")}</span>
         {row.config_only.length ? <span>· config only {row.config_only.join(", ")}</span> : null}
         {k === "ZONE_AHEAD_MODE" ? <span>· needs ZONE_PRIORITY on</span> : null}
         {row.auto_revert || k === "ROOM_BREAKOUT_WAIVE" || k === "AGENT_VETO_RULE" ? <span>· has its own automatic revert; the owner's choice wins over it</span> : null}
@@ -554,15 +631,39 @@ function Fs1Control({ k, g, canControl, pending, status: init, statusFor, onSave
       {row.era_switch ? <Warn text={ERA_WARNING} /> : null}
       {canControl && !row.read_only ? (
         <>
-          <div role="radiogroup" aria-label={`${row.label} (${row.key})`} className="mt-2 inline-flex flex-wrap gap-0.5 rounded-lg border border-white/10 bg-black/30 p-0.5">
+          {tokens ? (
+            <>
+              {TOKEN_HINT[k] ? <div className="mt-1.5 text-[11.5px] text-fg-2">{TOKEN_HINT[k]}</div> : null}
+              <div role="group" aria-label={`${row.label} (${row.key}), the tokens on`} className="mt-2 flex flex-wrap gap-1">
+                {values.map((t) => {
+                  const on = shownOn.includes(t), moved = on !== inForce.includes(t);
+                  return (
+                    <button key={t} type="button" aria-pressed={on} disabled={status?.phase === "saving"}
+                      onClick={() => { const next = tapToken(values, shownOn, t); setWant(sameTokens(next, inForce) ? null : next); }}
+                      className={clsx("mono h-11 rounded-md border px-3 text-[12px] sm:h-8 disabled:cursor-not-allowed", moved ? "ring-1 ring-late-fill/60" : "",
+                        on ? "border-ok-fill/50 bg-ok-fill/12 text-ok" : "border-off-fill/25 bg-off-fill/6 text-off hover:text-fg")}>
+                      {t}{moved ? <span className="ml-1 text-[10px] text-late">{on ? "· back on" : "· off"}</span> : null}
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          ) : n ? (
+            <div role="group" aria-label={`${row.label} (${row.key})`} className="mt-2 inline-flex items-center rounded-lg border border-white/10 bg-black/30">
+              <button type="button" aria-label={`Lower ${row.key}`} disabled={status?.phase === "saving" || Number(shown) <= n.min} onClick={() => { const v = stepNumber(shown, -1, n); setWant(v === value ? null : v); }} className={clsx(SEG, "text-fg")}><Minus className="h-3.5 w-3.5" /></button>
+              <output aria-live="polite" className={clsx("mono flex h-11 min-w-16 items-center justify-center border-x border-white/10 px-2 text-[13px] sm:h-8", want ? "text-ok" : "text-fg")}>{shown}{n.unit === "minutes" ? " min" : ""}</output>
+              <button type="button" aria-label={`Raise ${row.key}`} disabled={status?.phase === "saving" || Number(shown) >= n.max} onClick={() => { const v = stepNumber(shown, 1, n); setWant(v === value ? null : v); }} className={clsx(SEG, "text-fg")}><Plus className="h-3.5 w-3.5" /></button>
+            </div>
+          ) : <div role="radiogroup" aria-label={`${row.label} (${row.key})`} className="mt-2 inline-flex flex-wrap gap-0.5 rounded-lg border border-white/10 bg-black/30 p-0.5">
             {values.map((v) => (
               <button key={v} type="button" role="radio" aria-checked={v === value} disabled={status?.phase === "saving"} onClick={() => setWant(v === value ? null : v)}
                 className={clsx(SEG, v === value ? "bg-white/10 text-fg" : v === want ? "bg-ok-fill/15 text-ok ring-1 ring-ok-fill/40" : "text-fg-2 hover:text-fg")}>{v}</button>
             ))}
             {row.config_only.map((v) => <button key={v} type="button" disabled title="config only: the panel never sets it" className={clsx(SEG, "italic text-muted")}>{v}</button>)}
-          </div>
-          {ct && want ? <ConfirmBox title={ct.title} tone={ct.tone} confirmLabel="Confirm change" typed={ct.typed} busy={status?.phase === "saving"}
-            lines={[<><span className="mono">{ct.change}</span> (an owner override in FS1)</>, ...(k === "ZONE_AHEAD_MODE" && want === "all" ? ["all also blocks a with-trend long or short whose room to an opposing zone is short of what it needs; the guardrail adds one warning line per decision"] : []),
+          </div>}
+          {ct && want != null ? <ConfirmBox title={ct.title} tone={ct.tone} confirmLabel="Confirm change" typed={ct.typed} busy={status?.phase === "saving"}
+            lines={[<><span className="mono">{ct.change}</span> (an owner override in FS1)</>, ...(Array.isArray(want) ? [tokenChangeText(inForce, want, noun)] : []),
+              ...(k === "ZONE_AHEAD_MODE" && want === "all" ? ["all also blocks a with-trend long or short whose room to an opposing zone is short of what it needs; the guardrail adds one warning line per decision"] : []),
               "takes effect within ~30 s, from the next 15m decision · one Telegram line and an audit row", ...ct.lines, ...(ct.caution ? [ct.caution] : [])]}
             onCancel={() => setWant(null)} onConfirm={() => { const v = want; setWant(null); void send({ kind: "fs1", key: k, value: v }); }} /> : null}
           <StatusLine status={status} onRetry={retry} words={(code) => errorWords(code, row)} />
@@ -702,6 +803,476 @@ function ArmControl({ g, canControl, pending, status: init, statusFor, onSaved, 
 }
 const requestId = () => (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `gating-${Date.now()}`);
 
+/**
+ * PR-G2.2: a council knob, the owner's direct write (POST /omega/api/council-knobs). The value in force, the code's
+ * default, who set it and since when; a stepper inside the owner's bounds; Preview asks the route for the value's shadow
+ * evidence (no write); the confirm repeats `from`, the value the preview showed in force (a `stale` refusal brings the
+ * fresh preview). The owner's own value has a reset. A viewer reads the values only.
+ */
+function KnobControl({ id, g, canControl, pending, status: init, statusFor, onSaved, fetchImpl, start }: CtlProps & { id: string; start?: Initial["knob"] }) {
+  const k = knobOf(g, id);
+  const [draft, setDraft] = useState<number | null>(pending?.kind === "knob" ? pending.value : num(start?.draft) ? start!.draft! : null);
+  const [preview, setPreview] = useState<any>(pending?.kind === "knob" ? { knob: id, from: pending.from, value: pending.value } : obj(start?.preview));
+  const [perr, setPerr] = useState<string | null>(start?.error ?? null);
+  const [busy, setBusy] = useState(false);
+  const [askReset, setAskReset] = useState(pending?.kind === "knob_reset");
+  const [status, setStatus] = useState<Status | null>(init);
+  const [last, setLast] = useState<Change | null>(init ? statusFor ?? null : null);
+  if (!k) return <div className="mt-1.5 text-[12px] text-fg-2">The knob could not be read.</div>;
+  const shown = draft ?? k.value;
+  const send = async (c: Change) => {
+    setLast(c); setStatus({ phase: "saving" });
+    const r: OwnerResult = await sendChange(c, fetchImpl ?? fetch);
+    if (r.ok) { setStatus({ phase: "saved", at: Date.now() }); setPreview(null); setDraft(null); onSaved?.(); return; }
+    setStatus({ phase: "failed", error: r.error });
+    // stale: the value in force moved since the preview; the route answers with the fresh one to confirm again.
+    if (r.error === "stale" && obj(r.preview)) setPreview(r.preview);
+  };
+  const ask = async () => {
+    if (draft == null) return;
+    setBusy(true); setPerr(null); setStatus(null);
+    const r = await previewKnob(id, draft, fetchImpl ?? fetch);
+    setBusy(false);
+    if (r.ok && obj(r.data?.preview)) setPreview(r.data.preview); else setPerr(r.ok ? "no_preview" : r.error);
+  };
+  const pv = obj(preview);
+  const ev = pv?.evidence;
+  const owner = k.set_by === "owner";
+  return (
+    <>
+      <div className="mt-1 text-[12px] text-fg">{k.label}</div>
+      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11.5px] text-fg-2">
+        <span>in force <span className="mono text-fg">{knobText(k.value, k)}</span></span>
+        <span>· code default <span className="mono">{knobText(k.code, k)}</span></span>
+        <span>· set by {k.set_by ?? "code"}{k.set_by && k.since ? ` since ${clockPair(k.since)}` : ""}</span>
+        <span>· allowed {knobRangeText(k)}</span>
+      </div>
+      {owner ? <div className="mt-1.5 rounded-lg border border-white/10 bg-white/3 px-2.5 py-2 text-[12px] text-fg-2">The owner's value{k.from != null ? ` (was ${knobText(k.from, k)})` : ""}: the tuner never rolls it back; it {k.revert ? knobRevertText(k.revert) : "goes back by itself after 5 losing trades while the net is below 0R"}.</div> : null}
+      {canControl ? (
+        <>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <div role="group" aria-label={`${k.label} (${id})`} className="inline-flex items-center rounded-lg border border-white/10 bg-black/30">
+              <button type="button" aria-label={`Lower ${id}`} disabled={busy || status?.phase === "saving" || !num(shown) || shown <= k.min + 1e-9} onClick={() => { const v = stepKnob(shown, -1, k); setDraft(v === k.value ? null : v); setPreview(null); setPerr(null); }} className={clsx(SEG, "text-fg")}><Minus className="h-3.5 w-3.5" /></button>
+              <output aria-live="polite" className={clsx("mono flex h-11 min-w-16 items-center justify-center border-x border-white/10 px-2 text-[13px] sm:h-8", draft != null ? "text-ok" : "text-fg")}>{knobText(shown, k)}</output>
+              <button type="button" aria-label={`Raise ${id}`} disabled={busy || status?.phase === "saving" || !num(shown) || shown >= k.max - 1e-9} onClick={() => { const v = stepKnob(shown, 1, k); setDraft(v === k.value ? null : v); setPreview(null); setPerr(null); }} className={clsx(SEG, "text-fg")}><Plus className="h-3.5 w-3.5" /></button>
+            </div>
+            <button type="button" disabled={draft == null || busy || !!pv} className={clsx(BTN, "border-white/10 bg-white/4 text-fg")} onClick={() => void ask()}>{busy ? "Reading…" : "Preview"}</button>
+            {owner ? <button type="button" disabled={askReset || status?.phase === "saving"} className={clsx(BTN, "border-white/10 bg-white/4 text-fg-2")} onClick={() => setAskReset(true)}>Reset</button> : null}
+          </div>
+          {perr ? <div className="mt-1.5 text-[12px]"><span className="text-fault">refused </span><span className="mono text-fg-2">{perr}: {knobErrorWords(perr)}</span></div> : null}
+          {pv ? <ConfirmBox title={`Set ${k.label.toLowerCase()} from ${knobText(pv.from, k)} to ${knobText(pv.value, k)}?`} tone="late" confirmLabel="Confirm change" busy={status?.phase === "saving"}
+            lines={[<><span className="mono">{id}: {knobText(pv.from, k)} → {knobText(pv.value, k)}</span> (code default {knobText(num(pv.code) ? pv.code : k.code, k)})</>,
+              ...(ev !== undefined ? [<span key="ev" className="font-medium text-fg">Shadow evidence (replayed from stored decisions, an estimate)</span>, ...knobEvidenceLines(ev)] : []),
+              `the owner's value: the tuner never rolls it back; it ${knobRevertText(pv.revert ?? k.revert)}`,
+              "not an era switch: every decision records the rules it used · one Telegram line and an Omega event"]}
+            onCancel={() => { setPreview(null); setDraft(null); setStatus(null); }} onConfirm={() => { const c: Change = { kind: "knob", knob: id, value: Number(pv.value), from: Number(pv.from) }; void send(c); }} /> : null}
+          {askReset ? <ConfirmBox title={`Reset ${k.label.toLowerCase()}?`} tone="late" confirmLabel="Reset" busy={status?.phase === "saving"}
+            lines={[`${id}: ${knobText(k.value, k)} → ${k.from != null ? `${knobText(k.from, k)}, ` : ""}the value before the owner's (the tuner's earlier value, else the code's ${knobText(k.code, k)})`, "the tuner may test and move it again · one Telegram line and an Omega event"]}
+            onCancel={() => setAskReset(false)} onConfirm={() => { setAskReset(false); void send({ kind: "knob_reset", knob: id }); }} /> : null}
+          <StatusLine status={status} onRetry={last && last.kind === "knob_reset" ? () => void send(last) : undefined} words={knobErrorWords} />
+        </>
+      ) : <OwnerOnly />}
+    </>
+  );
+}
+
+/**
+ * PR-G2.3: the room guardrail's pin for one trading mode (POST /omega/api/room-pin). The value in force, who set it
+ * (default, the learner, the owner's pin), the learner's own value beside a pin; a stepper inside 0.5–1.5 in steps of
+ * 0.05; Preview reads the learner's replay of the mode (no write); the confirm repeats `from` (`stale` brings the fresh
+ * preview); Unpin returns the learner's value. Frozen (ROOM_TUNING_MODE default): no control, the reason instead.
+ */
+function RoomPinControl({ mode, g, canControl, pending, status: init, statusFor, onSaved, fetchImpl, start }: CtlProps & { mode: string; start?: Initial["room"] }) {
+  const r = roomOf(g, mode);
+  const [draft, setDraft] = useState<number | null>(pending?.kind === "room_pin" ? pending.value : num(start?.draft) ? start!.draft! : null);
+  const [preview, setPreview] = useState<any>(pending?.kind === "room_pin" ? { mode, from: pending.from, value: pending.value } : obj(start?.preview));
+  const [perr, setPerr] = useState<string | null>(start?.error ?? null);
+  const [busy, setBusy] = useState(false);
+  const [askUnpin, setAskUnpin] = useState(pending?.kind === "room_unpin");
+  const [status, setStatus] = useState<Status | null>(init);
+  const [last, setLast] = useState<Change | null>(init ? statusFor ?? null : null);
+  if (!r) return <div className="mt-1.5 text-[12px] text-fg-2">The room could not be read.</div>;
+  const shown = draft ?? r.value;
+  const pinned = r.source === "owner_pinned";
+  const send = async (c: Change) => {
+    setLast(c); setStatus({ phase: "saving" });
+    const res: OwnerResult = await sendChange(c, fetchImpl ?? fetch);
+    if (res.ok) { setStatus({ phase: "saved", at: Date.now() }); setPreview(null); setDraft(null); onSaved?.(); return; }
+    setStatus({ phase: "failed", error: res.error });
+    if (res.error === "stale" && obj(res.preview)) setPreview(res.preview);
+  };
+  const ask = async () => {
+    if (draft == null) return;
+    setBusy(true); setPerr(null); setStatus(null);
+    const res = await previewRoomPin(mode, draft, fetchImpl ?? fetch);
+    setBusy(false);
+    if (res.ok && obj(res.data?.preview)) setPreview(res.data.preview); else setPerr(res.ok ? "no_preview" : res.error);
+  };
+  const pv = obj(preview);
+  return (
+    <>
+      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11.5px] text-fg-2">
+        <span>in force <span className="mono text-fg">{roomText(r.value)}</span></span>
+        <Chip tone={pinned ? "shadow" : r.frozen ? "off" : "plain"} className={SMALL_CHIP}>{ROOM_SOURCE_WORD[r.source]}</Chip>
+        {r.since && (pinned || r.source === "auto_tuned") ? <span>since {clockPair(r.since)}</span> : null}
+        {pinned ? <span>· the learner's value <span className="mono">{roomText(r.learner)}</span></span> : null}
+        {!r.frozen ? <span>· allowed {roomText(r.min)}–{roomText(r.max)}, step {r.step}</span> : null}
+      </div>
+      {r.frozen ? <div className="mt-1.5 rounded-lg border border-white/10 bg-white/3 px-2.5 py-2 text-[12px] text-fg-2">{ROOM_FROZEN_TEXT}</div>
+        : pinned ? <div className="mt-1.5 rounded-lg border border-white/10 bg-white/3 px-2.5 py-2 text-[12px] text-fg-2">Pinned by the owner: the learner pauses for {mode} (no rollback, no activation) and keeps replaying its arms around the pin. Unpin returns the learner's value.</div> : null}
+      {r.frozen ? null : canControl ? (
+        <>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <div role="group" aria-label={`Room, ${mode} mode`} className="inline-flex items-center rounded-lg border border-white/10 bg-black/30">
+              <button type="button" aria-label={`Lower the ${mode} room`} disabled={busy || status?.phase === "saving" || shown <= r.min + 1e-9} onClick={() => { const v = stepRoom(shown, -1, r); setDraft(v === r.value ? null : v); setPreview(null); setPerr(null); }} className={clsx(SEG, "text-fg")}><Minus className="h-3.5 w-3.5" /></button>
+              <output aria-live="polite" className={clsx("mono flex h-11 min-w-20 items-center justify-center border-x border-white/10 px-2 text-[13px] sm:h-8", draft != null ? "text-ok" : "text-fg")}>{roomText(shown)}</output>
+              <button type="button" aria-label={`Raise the ${mode} room`} disabled={busy || status?.phase === "saving" || shown >= r.max - 1e-9} onClick={() => { const v = stepRoom(shown, 1, r); setDraft(v === r.value ? null : v); setPreview(null); setPerr(null); }} className={clsx(SEG, "text-fg")}><Plus className="h-3.5 w-3.5" /></button>
+            </div>
+            <button type="button" disabled={draft == null || busy || !!pv} className={clsx(BTN, "border-white/10 bg-white/4 text-fg")} onClick={() => void ask()}>{busy ? "Reading…" : "Preview"}</button>
+            {pinned ? <button type="button" disabled={askUnpin || status?.phase === "saving"} className={clsx(BTN, "border-white/10 bg-white/4 text-fg-2")} onClick={() => setAskUnpin(true)}>Unpin</button> : null}
+          </div>
+          {perr ? <div className="mt-1.5 text-[12px]"><span className="text-fault">refused </span><span className="mono text-fg-2">{perr}: {roomErrorWords(perr)}</span></div> : null}
+          {pv ? <ConfirmBox title={`Pin the ${mode} room at ${roomText(pv.value)}?`} tone="late" confirmLabel="Confirm pin" busy={status?.phase === "saving"}
+            lines={[<><span className="mono">room · {mode}: {roomText(pv.from)} → {roomText(pv.value)}</span> (the learner's value {roomText(num(pv.learner) ? pv.learner : r.learner)})</>,
+              ...(pv.evidence !== undefined ? [<span key="ev" className="font-medium text-fg">The learner's replay (from stored decisions, an estimate)</span>, ...roomEvidenceLines(pv.evidence, num(pv.value) ? pv.value : null)] : []),
+              `the learner pauses for ${mode} until the owner unpins it; it keeps replaying its arms around the pin`,
+              "not an era switch: every decision records the room it asked for · one Telegram line and an Omega event"]}
+            onCancel={() => { setPreview(null); setDraft(null); setStatus(null); }} onConfirm={() => void send({ kind: "room_pin", mode, value: Number(pv.value), from: Number(pv.from) })} /> : null}
+          {askUnpin ? <ConfirmBox title={`Unpin the ${mode} room?`} tone="late" confirmLabel="Unpin" busy={status?.phase === "saving"}
+            lines={[`room · ${mode}: ${roomText(r.value)} → ${roomText(r.learner)}, the learner's value`, "the learner adjusts it again · one Telegram line and an Omega event"]}
+            onCancel={() => setAskUnpin(false)} onConfirm={() => { setAskUnpin(false); void send({ kind: "room_unpin", mode }); }} /> : null}
+          <StatusLine status={status} onRetry={last && last.kind === "room_unpin" ? () => void send(last) : undefined} words={roomErrorWords} />
+        </>
+      ) : <OwnerOnly />}
+    </>
+  );
+}
+
+/** PR-G2.3: the room node's other trading modes (the mode in force is the node's own setting above). */
+function RoomModesSection({ g, mode, canControl, unread, initial, onSaved, fetchImpl }: { g: any; mode: string; canControl: boolean; unread: boolean; initial?: Initial; onSaved?: () => void; fetchImpl?: typeof fetch }) {
+  const list = ROOM_MODE_LIST.filter((m) => m !== mode).map((m) => roomOf(g, m)).filter((r): r is NonNullable<ReturnType<typeof roomOf>> => r != null);
+  if (!list.length) return null;
+  return (
+    <PanelSection title={<>Room in the other modes <Hint text="Each trading mode has its own room (src/room-tuning.mjs). The owner may pin any mode (Gating phase 2, PR-G2.3); each pin is previewed with the learner's replay first." /></>}>
+      <div className="flex flex-col gap-2">
+        {list.map((r) => r.ownerWrite && !r.frozen
+          ? <ControlBox key={r.mode} s={{ k: `room ATR · ${r.mode}`, v: roomText(r.value), control: { kind: "room_pin", mode: r.mode } }} g={g} canControl={canControl && !unread} initial={initial} onSaved={onSaved} fetchImpl={fetchImpl} />
+          : <div key={r.mode} className="rounded-lg border border-white/5 bg-black/20 px-3 py-2"><span className="mono text-[12px] text-fg">room ATR · {r.mode}</span> <span className="mono text-[12px] text-fg-2">{roomText(r.value)} · {ROOM_SOURCE_WORD[r.source]}</span></div>)}
+      </div>
+    </PanelSection>
+  );
+}
+
+/** PR-G2.2: the council node's knobs, all six (each also sits on its own node: quorum, reward, confidence). */
+/**
+ * Gating phase 2, item 7: the Decision Engine's witness weights on the Quorum node, from GET /api/weighting/engine: the
+ * active set beside B-11 (or, while pinned, beside the set before the pin), who set it and since when, the tuner's replay,
+ * the arms, the reverse shadow and the last changes. The owner (owner_pin.can_pin, viewer.can_control) may set the weights
+ * by hand (#837): sliders that rescale the unlocked others so the set sums to 1 inside the bounds, an impact preview (the
+ * read-only replay route) beside the pin's own preview, then a confirm with WEIGHTS typed; while pinned, a resume (preview,
+ * then confirm) hands the set back to the tuner. Each write is the Omega Worker's route; the server checks everything again.
+ */
+type WeightsStart = NonNullable<Initial["weights"]>;
+function WeightsSection({ weights, error, canControl, unread, modeInForce, onSaved, fetchImpl, start }: { weights: any; error: string | null; canControl: boolean; unread: boolean; modeInForce: string; onSaved?: () => void; fetchImpl?: typeof fetch; start?: WeightsStart | null }) {
+  const v = weightsOf(weights);
+  const pin = ownerPinOf(weights);
+  const activeWeights: Record<string, number> = obj(obj(weights)?.active?.weights) ?? {};
+  const [draft, setDraft] = useState<WeightsDraft | null>(start?.draft ?? (start?.edit && pin ? draftOf(activeWeights, pin.bounds) : null));
+  const [locked, setLocked] = useState<string[]>(start?.locked ?? []);
+  const [days, setDays] = useState<number>(start?.days ?? 21);
+  const [preview, setPreview] = useState<any>(obj(start?.preview) ?? null);
+  const [impact, setImpact] = useState<any>(obj(start?.impact) ?? null);
+  const [confirming, setConfirming] = useState<boolean>(start?.confirm === true);
+  const [resume, setResume] = useState<any>(obj(start?.resume) ?? null);
+  const [perr, setPerr] = useState<string | null>(start?.error ?? null);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<Status | null>(start?.status ?? null);
+  const title = <>Witness weights <Hint text="The weight each witness carries in the quorum (src/witness-tuning.mjs). Each tuned witness stays inside 2% to 28% and the set sums to 1; Session is context only, fixed at 2%. The tuner replays the sets one step away (one witness × or ÷ 1.5) over the last 21 days and moves only when one is better on discovery (Holm) and no worse on the holdout; after a move, the reverse shadow can win the set before it back. The owner may pin a set by hand; the tuner then pauses until the owner resumes it." /></>;
+  if (!v) return <PanelSection title={title}><div className="text-[12px] text-fg-2">{weights === undefined && !error ? "Reading the witness weights…" : `The witness weights could not be read${error ? ` (${error})` : ""}.`}</div></PanelSection>;
+  const owner = canControl && !unread;
+  const pinned = pin?.pinned === true;
+  const cmp = pinned && pin?.autoBefore ? pin.autoBefore.weights : null;
+  const cmpWord = cmp ? "before pin" : "B-11";
+  const max = Math.max(WEIGHTS_BOUNDS.max, ...v.rows.map((r) => r.active ?? 0), ...v.rows.map((r) => r.def ?? 0));
+  const iv = impactOf(impact);
+  const pv = obj(preview);
+  const saving = status?.phase === "saving";
+  const edit = () => { if (!pin) return; setDraft(draftOf(activeWeights, pin.bounds)); setLocked([]); setPreview(null); setImpact(null); setConfirming(false); setResume(null); setPerr(null); setStatus(null); };
+  const cancel = () => { setDraft(null); setLocked([]); setPreview(null); setImpact(null); setConfirming(false); setPerr(null); };
+  const ask = async () => {
+    if (!draft) return;
+    setBusy(true); setPerr(null); setStatus(null);
+    const [p, i] = await Promise.all([previewPin(draft, fetchImpl ?? fetch), previewImpact(draft, days, fetchImpl ?? fetch)]);
+    setBusy(false);
+    if (!p.ok) { setPerr(p.error); return; }
+    if (p.data?.changed === false) { setPerr("unchanged"); return; }
+    if (!obj(p.data?.preview)) { setPerr("no_preview"); return; }
+    setPreview(p.data.preview);
+    if (i.ok) setImpact(i.data); else { setImpact(null); setPerr(i.error); }
+  };
+  const pinIt = async () => {
+    if (!draft || !pv) return;
+    setStatus({ phase: "saving" });
+    const r: OwnerResult = await pinWeights(draft, String(pv.from), fetchImpl ?? fetch);
+    if (r.ok) { setStatus({ phase: "saved", at: Date.now() }); cancel(); onSaved?.(); return; }
+    setStatus({ phase: "failed", error: r.error });
+    if (r.error === "stale" && obj(r.preview)) setPreview(r.preview);
+  };
+  const askResume = async () => {
+    setBusy(true); setPerr(null); setStatus(null);
+    const r = await previewResume(fetchImpl ?? fetch);
+    setBusy(false);
+    if (r.ok && obj(r.data?.preview)) setResume(r.data.preview); else setPerr(r.ok ? "no_preview" : r.error);
+  };
+  const resumeIt = async () => {
+    const rv = obj(resume);
+    if (!rv) return;
+    setStatus({ phase: "saving" });
+    const r: OwnerResult = await resumeWeights(String(rv.active), fetchImpl ?? fetch);
+    if (r.ok) { setStatus({ phase: "saved", at: Date.now() }); setResume(null); onSaved?.(); return; }
+    setStatus({ phase: "failed", error: r.error });
+    if (r.error === "stale" && obj(r.preview)) setResume(r.preview);
+  };
+  return (
+    <PanelSection title={title}>
+      <div className="flex flex-col gap-2 text-[12px] text-fg-2">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span>set <span className="mono text-fg">{v.id ?? "—"}</span></span>
+          <span>· set by {v.sourceWord}{v.activatedAt ? ` since ${clockPair(v.activatedAt)}` : ""}</span>
+          {pinned ? <Chip tone="shadow" className={SMALL_CHIP}>owner pin</Chip> : null}
+        </div>
+        <div>tuner {v.modeWord}</div>
+        {v.change && v.source !== "default" ? <div>against B-11: {v.change}</div> : null}
+        {pinned ? (
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-ghost-fill/35 bg-ghost-fill/8 px-2.5 py-2">
+            <Pin className="h-3.5 w-3.5 text-ghost" aria-hidden="true" />
+            <span className="min-w-0 flex-1 text-fg">Auto-tuning paused since {pin?.pinnedAt ? dayClockPair(pin.pinnedAt) : "—"}{pin?.autoBefore ? <> · the set before the pin <span className="mono">{pin.autoBefore.id}</span></> : null}</span>
+            {owner && pin?.canPin && !draft && !resume ? <button type="button" disabled={busy || saving} className={clsx(BTN, "border-ghost-fill/40 bg-ghost-fill/10 text-fg")} onClick={() => void askResume()}>{busy ? "Reading…" : "Resume"}</button> : null}
+          </div>
+        ) : null}
+        {pin?.cooldownUntil ? <div>cooldown: the tuner&apos;s next automatic change no earlier than {dayClockPair(pin.cooldownUntil)}</div> : null}
+        {draft && pin ? (
+          <WeightsEditor draft={draft} now={activeWeights} locked={locked} b={pin.bounds} days={days} busy={busy} frozen={!!pv}
+            onDraft={(d) => { setDraft(d); setPreview(null); setImpact(null); setConfirming(false); setPerr(null); }}
+            onLock={(k) => setLocked((l) => (l.includes(k) ? l.filter((x) => x !== k) : [...l, k]))}
+            onDays={(d) => { setDays(d); setPreview(null); setImpact(null); setConfirming(false); }}
+            onReset={() => { setDraft(draftOf(activeWeights, pin.bounds)); setLocked([]); setPreview(null); setImpact(null); setConfirming(false); setPerr(null); }}
+            onCancel={cancel} onPreview={() => void ask()} />
+        ) : (
+          <div role="table" aria-label={`Witness weights: active against ${cmpWord}`} className="rounded-lg border border-white/5 bg-black/20 px-2.5 py-2">
+            <div role="row" className="grid grid-cols-[minmax(0,1fr)_3.6rem_3.6rem_4.4rem] gap-x-2 pb-1 text-[10.5px] text-muted">
+              <span role="columnheader">witness</span><span role="columnheader" className="text-right">active</span><span role="columnheader" className="text-right">{cmpWord}</span><span role="columnheader" className="text-right">change</span>
+            </div>
+            {v.rows.map((r) => {
+              const base = cmp ? (num(cmp[r.key]) ? cmp[r.key] : null) : r.def;
+              const d = weightDelta(r.active, base);
+              return (
+                <div role="row" key={r.key} className="grid grid-cols-[minmax(0,1fr)_3.6rem_3.6rem_4.4rem] items-center gap-x-2 py-[3px]">
+                  <span role="cell" className="min-w-0">
+                    <span className="block truncate text-fg">{r.label}{r.fixed ? <span className="ml-1 text-[10.5px] text-muted">fixed</span> : null}</span>
+                    <span className="mt-0.5 block h-1 rounded-full bg-white/5" aria-hidden="true"><span className={clsx("block h-1 rounded-full", pinned ? "bg-ghost-fill/70" : "bg-ok-fill/60")} style={{ width: `${Math.round(((r.active ?? 0) / max) * 100)}%` }} /></span>
+                  </span>
+                  <span role="cell" className="mono text-right text-fg">{r.active == null ? "not counted" : weightPct(r.active)}</span>
+                  <span role="cell" className="mono text-right">{weightPct(base)}</span>
+                  <span role="cell" className={clsx("mono text-right text-[11px]", d.startsWith("+") ? "text-ok" : d ? "text-late" : "text-muted")}>{d || "·"}</span>
+                </div>
+              );
+            })}
+            <div className="mt-1 border-t border-white/5 pt-1 text-[11px] text-muted">sum {v.sum ?? "—"} · each tuned witness {weightPct(WEIGHTS_BOUNDS.min)}–{weightPct(WEIGHTS_BOUNDS.max)} · Session fixed at 2%</div>
+          </div>
+        )}
+        {perr ? <div className="text-[12px]"><span className="text-fault">refused </span><span className="mono text-fg-2">{perr}: {weightsErrorWords(perr)}</span></div> : null}
+        {iv && draft ? <ImpactPanel v={iv} modeInForce={modeInForce} /> : null}
+        {pv && draft && !confirming ? (
+          <div className="flex justify-end gap-2">
+            <button type="button" className={clsx(BTN, "border-white/10 bg-white/4 text-fg")} onClick={() => { setPreview(null); setImpact(null); }}>Back to edit</button>
+            <button type="button" className={clsx(BTN, "border-ok-fill/40 bg-ok-fill/10 text-ok")} onClick={() => setConfirming(true)}>Pin this set…</button>
+          </div>
+        ) : null}
+        {pv && draft && confirming ? (
+          <ConfirmBox title="Pin the witness weights to your set?" tone="late" confirmLabel="Pin weights" typed={WEIGHTS_CONFIRM_WORD} typedLabel={`Type ${WEIGHTS_CONFIRM_WORD} to confirm`} busy={saving}
+            lines={[
+              <span key="ids" className="mono">{String(pv.from)} ({WEIGHTS_SOURCE_WORD[String(pv.from_source)] ?? String(pv.from_source)}) → {String(pv.to)} (owner) · {draftChanges(draft, obj(pv.from_weights) ?? activeWeights).length} witnesses change</span>,
+              <>what changes: {String(pv.change ?? "—")}</>,
+              ...(iv ? [<>the replay estimate over {iv.windowDays} days: {iv.modes.reduce((t, m) => t + m.long.pass + m.long.fail + m.short.pass + m.short.fail, 0)} quorum checks flip and {iv.differing} stances change; your set {accPct(iv.tuner.accuracy)} right against {accPct(iv.tuner.activeAccuracy)} for the active set{impactWorse(iv) ? " (worse on the tuner's own replay)" : ""}</>] : []),
+              "every mode's quorum uses your set from the next 15m decision (scalp, intraday, swing and range)",
+              <>auto-tuning pauses: the hourly sweep activates and rolls back nothing until you resume; its arms are drawn around your set{pinned ? "" : <> and the set in force now (<span className="mono">{String(pv.from)}</span>) is kept as the set before the pin</>}</>,
+              "not an era switch and no rule_version token: each decision records the set's id (witness_weights_id) with source owner",
+              "an Omega event (witness_weights_pinned) and one Telegram line",
+              "to return: Resume hands your set to the tuner as its seed; its next automatic change waits the 7-day cooldown"
+            ]}
+            onCancel={() => setConfirming(false)} onConfirm={() => void pinIt()} />
+        ) : null}
+        {resume ? (
+          <ConfirmBox title="Resume auto-tuning from your set?" tone="late" confirmLabel="Resume" busy={saving}
+            lines={[
+              <><span className="mono">{String(resume.active)}</span> stays active as the tuner&apos;s seed (source auto-tuned); the arms are drawn around it</>,
+              ...(obj(resume.auto_before_pin) ? [<>after 100 decisions the reverse shadow compares it with the set before the pin (<span className="mono">{String(resume.auto_before_pin.id)}</span>)</>] : []),
+              <>cooldown: the tuner&apos;s next automatic change no earlier than {str(resume.cooldown_until) ? dayClockPair(resume.cooldown_until) : "—"} ({num(resume.cooldown_days) ? resume.cooldown_days : 7} days)</>,
+              "an Omega event (witness_weights_resumed) and one Telegram line"
+            ]}
+            onCancel={() => setResume(null)} onConfirm={() => void resumeIt()} />
+        ) : null}
+        <StatusLine status={status} words={weightsErrorWords} />
+        {!draft ? (
+          <>
+            <div>replay over {v.windowDays ?? "—"} days: {v.rooms ?? "—"} decisions, {v.scored ?? "—"} scored · the active set {accPct(v.accuracy)} right, {v.entries ?? "—"} entries · fidelity {v.fidelity == null ? "—" : accPct(v.fidelity)}</div>
+            {v.arms.length ? (
+              <div>
+                <div className="text-fg">{pinned ? "Arms around the owner's set" : "Arms one step away"}: {v.arms.length}, {v.armsTested} with a sample</div>
+                <ul className="mt-1 flex flex-col gap-1">
+                  {v.arms.slice(0, Math.max(3, v.armsTested)).map((x) => (
+                    <li key={x.id} className="rounded-md border border-white/5 bg-black/20 px-2.5 py-1.5">
+                      <span className="text-fg">{x.change}</span> <span className={clsx("ml-1 text-[11px]", x.verdict === "collecting" ? "text-muted" : x.verdict === "not_better" ? "text-fg-2" : "text-late")}>{ARM_VERDICT_WORD[x.verdict] ?? x.verdict}</span>
+                      {x.verdict !== "collecting" ? <div className="mt-0.5 text-[11px]">{armAccuracyText(x)}{x.pHolm != null ? ` · Holm p ${x.pHolm.toFixed(2)}` : ""}</div> : null}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : <div>No arms: the tuner does not replay while it is {v.mode === "default" ? "frozen" : "off"}.</div>}
+            {v.reverse ? <div>reverse shadow since the last move: {v.reverse.rooms} decisions, the set before {accPct(v.reverse.previousAccuracy)} right against {accPct(v.reverse.activeAccuracy)} for the active set{v.reverse.pValue != null ? ` (p ${v.reverse.pValue.toFixed(2)})` : ""}</div> : null}
+            {v.history.length ? (
+              <div>
+                <div className="text-fg">Last changes</div>
+                <ul className="mt-1 flex flex-col gap-0.5">{v.history.map((h, i) => <li key={i}><span className="mono">{h.at ? clockPair(h.at) : "—"}</span> · {h.word}{h.id ? <> · <span className="mono">{h.from ? `${h.from} → ` : ""}{h.id}</span></> : null}</li>)}</ul>
+              </div>
+            ) : null}
+          </>
+        ) : null}
+        {!pin ? <div className="flex items-center gap-1.5 text-[11.5px]"><Lock className="h-3.5 w-3.5 text-muted" aria-hidden="true" /><span>{WEIGHTS_READ_ONLY_NOTE}</span></div>
+          : !owner ? <div className="flex items-center gap-1.5 text-[11.5px]"><Lock className="h-3.5 w-3.5 text-muted" aria-hidden="true" /><span>Owner only: viewer.can_control is false, so the pin and the resume are not shown.</span></div>
+          : !pin.canPin ? <div className="flex items-center gap-1.5 text-[11.5px]"><Lock className="h-3.5 w-3.5 text-muted" aria-hidden="true" /><span>{PIN_REFUSED_WORD[pin.tuner] ?? "The owner's pin is not offered in this tuner state."}</span></div>
+          : !draft && !resume ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {!pin.pinned ? <p className="w-full text-[11.5px] text-fg-2">{WEIGHTS_UNPINNED_NOTE}</p> : null}
+              <button type="button" disabled={saving} className={clsx(BTN, "border-white/10 bg-white/4 text-fg")} onClick={edit}>Set weights manually</button>
+              <span className="mono text-[10.5px] text-muted">writes POST {WEIGHTS_ROUTES.pin} after a preview and the confirm</span>
+            </div>
+          ) : null}
+      </div>
+    </PanelSection>
+  );
+}
+
+/** The owner's draft: a slider, a typed share and a lock per tuned witness; Session fixed; the sum and the bounds checked. */
+function WeightsEditor({ draft, now, locked, b, days, busy, frozen, onDraft, onLock, onDays, onReset, onCancel, onPreview }: { draft: WeightsDraft; now: Record<string, number>; locked: string[]; b: WeightsBounds; days: number; busy: boolean; frozen: boolean; onDraft: (d: WeightsDraft) => void; onLock: (k: string) => void; onDays: (d: number) => void; onReset: () => void; onCancel: () => void; onPreview: () => void }) {
+  const problems = draftProblems(draft, b);
+  const changes = draftChanges(draft, now);
+  const sum = draftSum(draft);
+  const top = changes[0];
+  return (
+    <div className="rounded-lg border border-white/10 bg-black/20 px-2.5 py-2">
+      <div className="flex flex-wrap items-center gap-2"><span className="text-[13px] font-semibold text-fg">Set weights manually</span><Chip tone="plain" className={SMALL_CHIP}>draft · not saved</Chip></div>
+      <div className="mt-1 text-[11px] text-muted">each tuned witness {weightPct(b.min)}–{weightPct(b.max)} · Session fixed at {weightPct(b.fixed.SESSION ?? null)} · moving one rescales the unlocked others so the set sums to 1; a lock holds a witness where it is</div>
+      <div className="mt-1.5 flex flex-col">
+        {b.keys.map((k) => {
+          const label = WITNESS_WORD[k] ?? k;
+          if (k in b.fixed) return <div key={k} className="flex items-center justify-between border-t border-white/5 py-1.5"><span className="text-fg">{label}</span><span className="mono text-[10.5px] text-muted">fixed {weightPct(b.fixed[k])} · context only</span></div>;
+          const isLocked = locked.includes(k);
+          const d = weightDelta(draft[k], num(now[k]) ? now[k] : null);
+          return (
+            <div key={k} className="border-t border-white/5 py-1.5">
+              <div className="flex items-center justify-between"><span className="text-fg">{label}</span><span className="mono text-[10.5px] text-muted">now {weightPct(num(now[k]) ? now[k] : null)}</span></div>
+              <div className="mt-1 grid grid-cols-[minmax(0,1fr)_4.4rem_4rem_auto] items-center gap-2">
+                <input type="range" min={Math.round(b.min * 1000)} max={Math.round(b.max * 1000)} step={1} value={Math.round(draft[k] * 1000)} disabled={isLocked || busy || frozen}
+                  aria-label={`${label} weight`} style={{ accentColor: isLocked ? T.dim : T.okFill }} className="h-6 w-full min-w-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+                  onChange={(e) => onDraft(setDraftWeight(draft, k, Number(e.target.value) / 1000, locked, b))} />
+                <PctInput value={draft[k]} label={label} disabled={isLocked || busy || frozen} min={b.min} max={b.max} onCommit={(x) => onDraft(setDraftWeight(draft, k, x, locked, b))} />
+                <span className={clsx("mono text-right text-[11px]", d.startsWith("+") ? "text-ok" : d ? "text-late" : "text-muted")}>{d || "·"}</span>
+                <button type="button" aria-pressed={isLocked} aria-label={`Lock ${label}`} title={isLocked ? "Locked: held while the others rescale" : "Lock: hold this witness while the others rescale"} disabled={busy || frozen} onClick={() => onLock(k)}
+                  className={clsx("inline-flex h-11 w-11 items-center justify-center rounded-md border sm:h-8 sm:w-8", isLocked ? "border-ok-fill/40 bg-ok-fill/10 text-ok" : "border-white/10 bg-white/4 text-muted")}>{isLocked ? <Lock className="h-3.5 w-3.5" /> : <LockOpen className="h-3.5 w-3.5" />}</button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="mt-1.5 flex flex-wrap items-center gap-2 border-t border-white/5 pt-1.5 text-[11.5px]">
+        <Chip tone={problems.length ? "fault" : "ok"} className={SMALL_CHIP}>sum {sum.toFixed(3)}</Chip>
+        <span>{changes.length} changed{top ? `, most ${WITNESS_WORD[top.key] ?? top.key} ${weightDelta(top.to, top.from)}` : ""} · {locked.length} locked</span>
+      </div>
+      {problems.length ? <ul className="mt-1 list-disc pl-5 text-[11.5px] text-fault">{problems.map((c) => <li key={c}>{draftProblemText(c, b)}</li>)}</ul> : <div className="mt-1 text-[11px] text-muted">inside the bounds and summing to 1: the server checks it again</div>}
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <span className="text-[11.5px]">replay over</span>
+        <div role="group" aria-label="Impact preview window" className="inline-flex gap-0.5 rounded-lg border border-white/10 bg-black/30 p-0.5">
+          {IMPACT_DAYS.map((d) => <button key={d} type="button" aria-pressed={d === days} disabled={busy} onClick={() => onDays(d)} className={clsx(SEG, d === days ? "bg-white/10 text-fg" : "text-fg-2")}>{d} days</button>)}
+        </div>
+      </div>
+      <div className="mt-2.5 flex flex-wrap justify-end gap-2">
+        <button type="button" disabled={busy} className={clsx(BTN, "border-white/10 bg-white/4 text-fg-2")} onClick={onReset}>Reset to current</button>
+        <button type="button" disabled={busy} className={clsx(BTN, "border-white/10 bg-white/4 text-fg")} onClick={onCancel}>Cancel</button>
+        <button type="button" disabled={busy || frozen || problems.length > 0 || changes.length === 0} className={clsx(BTN, "border-ok-fill/40 bg-ok-fill/10 text-ok")} onClick={onPreview}>{busy ? "Reading…" : "Preview impact"}</button>
+      </div>
+    </div>
+  );
+}
+
+/** A share typed in percent, committed on Enter or blur (a half-typed value is never rescaled). */
+function PctInput({ value, label, disabled, min, max, onCommit }: { value: number; label: string; disabled: boolean; min: number; max: number; onCommit: (x: number) => void }) {
+  const shown = (Math.round(value * 1000) / 10).toFixed(1);
+  const [text, setText] = useState(shown);
+  useEffect(() => setText(shown), [shown]);
+  const commit = () => { const x = Number(text); if (Number.isFinite(x) && text.trim() !== "" && x.toFixed(1) !== shown) onCommit(x / 100); else setText(shown); };
+  return (
+    <label className="relative block">
+      <input type="text" inputMode="decimal" value={text} disabled={disabled} aria-label={`${label} weight, percent (${(min * 100).toFixed(0)} to ${(max * 100).toFixed(0)})`}
+        onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") commit(); }}
+        className="mono h-11 w-full rounded-md border border-white/10 bg-black/30 pl-2 pr-5 text-right text-[12px] text-fg disabled:opacity-50 sm:h-8" />
+      <span className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-[11px] text-muted">%</span>
+    </label>
+  );
+}
+
+/** The impact preview: the quorum checks that flip per mode and side, the stance changes, the tuner's own comparison. */
+function ImpactPanel({ v, modeInForce }: { v: ImpactView; modeInForce: string }) {
+  const t = v.tuner;
+  return (
+    <div className="rounded-lg border border-late-fill/30 bg-late-fill/5 px-2.5 py-2">
+      <div className="flex flex-wrap items-center gap-2"><span className="text-[13px] font-semibold text-fg">Impact preview</span><Chip tone="late" className={SMALL_CHIP}>replay from stored decisions, an estimate</Chip></div>
+      <p className="mt-1">{v.replayed} stored decisions over the last {v.windowDays ?? "—"} days, each replayed with your set (<span className="mono">{v.proposedId ?? "—"}</span>) in place of <span className="mono">{v.activeId ?? "—"}</span>; only the quorum check is recomputed.</p>
+      <div role="table" aria-label="Quorum checks that flip per mode" className="mt-1.5">
+        <div role="row" className="grid grid-cols-[minmax(0,1fr)_3.8rem_5.2rem_5.2rem] gap-x-2 pb-1 text-[10.5px] text-muted">
+          <span role="columnheader">mode</span><span role="columnheader" className="text-right">decisions</span><span role="columnheader" className="text-right">▲ long</span><span role="columnheader" className="text-right">▼ short</span>
+        </div>
+        {v.modes.map((m) => (
+          <div role="row" key={m.mode} className={clsx("grid grid-cols-[minmax(0,1fr)_3.8rem_5.2rem_5.2rem] items-center gap-x-2 py-[3px]", m.mode === modeInForce && "rounded-sm bg-white/4")}>
+            <span role="cell" className="text-fg">{m.mode}{m.mode === modeInForce ? <span className="ml-1 text-[10px] text-ok">in force</span> : null}</span>
+            <span role="cell" className="mono text-right">{m.decisions}</span>
+            <span role="cell" className="mono text-right"><span className="text-ok">+{m.long.pass}</span> <span className="text-fault">−{m.long.fail}</span></span>
+            <span role="cell" className="mono text-right"><span className="text-ok">+{m.short.pass}</span> <span className="text-fault">−{m.short.fail}</span></span>
+          </div>
+        ))}
+        <div className="mt-0.5 text-[10.5px] text-muted">+ now passes the quorum · − now fails it</div>
+      </div>
+      <p className="mt-1.5">The stance changes on {v.differing} of {v.replayed}{v.transitions.length ? `: ${v.transitions.slice(0, 4).map(transitionText).join(" · ")}` : ""}.</p>
+      <div role="table" aria-label="The tuner's replay of both sets" className="mt-1.5">
+        <div role="row" className="grid grid-cols-[minmax(0,1fr)_3.6rem_3.6rem_3.6rem] gap-x-2 pb-1 text-[10.5px] text-muted">
+          <span role="columnheader">set</span><span role="columnheader" className="text-right">scored</span><span role="columnheader" className="text-right">right</span><span role="columnheader" className="text-right">entries</span>
+        </div>
+        <div role="row" className="grid grid-cols-[minmax(0,1fr)_3.6rem_3.6rem_3.6rem] gap-x-2 py-[2px]"><span role="cell" className="truncate">active <span className="mono">{v.activeId}</span></span><span role="cell" className="mono text-right">{t.scored}</span><span role="cell" className="mono text-right">{accPct(t.activeAccuracy)}</span><span role="cell" className="mono text-right">{t.activeEntries ?? "—"}</span></div>
+        <div role="row" className="grid grid-cols-[minmax(0,1fr)_3.6rem_3.6rem_3.6rem] gap-x-2 py-[2px] text-fg"><span role="cell" className="truncate">your set <span className="mono">{v.proposedId}</span></span><span role="cell" className="mono text-right">{t.scored}</span><span role="cell" className="mono text-right">{accPct(t.accuracy)}</span><span role="cell" className="mono text-right">{t.entries ?? "—"}</span></div>
+      </div>
+      <p className="mt-1.5">{impactVerdict(v)}</p>
+      {impactWorse(v) ? <div className="mt-1.5 flex items-start gap-1.5 rounded-md border border-late-fill/35 bg-late-fill/8 px-2 py-1.5 text-late"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span>Your set reads worse than the active set on the tuner&apos;s own replay. Nothing stops you; the confirm repeats it.</span></div> : null}
+      <div className="mt-1.5 text-[11px] text-muted">replay fidelity {v.fidelity == null ? "—" : accPct(v.fidelity)}{t.arms != null ? ` · after a pin the tuner replays ${t.arms} arms around your set` : ""}</div>
+      {v.caveats.length ? <ul className="mt-1 list-disc pl-5 text-[11px] text-muted">{v.caveats.map((c, i) => <li key={i}>{c}</li>)}</ul> : null}
+    </div>
+  );
+}
+
+function KnobsSection({ g, canControl, unread, initial, onSaved, fetchImpl }: { g: any; canControl: boolean; unread: boolean; initial?: Initial; onSaved?: () => void; fetchImpl?: typeof fetch }) {
+  const list = KNOB_IDS.map((id) => knobOf(g, id)).filter((k): k is Knob => k != null);
+  if (!list.length) return null;
+  return (
+    <PanelSection title={<>Council knobs <Hint text="The six knobs the owner may set directly (Gating phase 2, PR-G2.2): the confidence floor, the reward minimum for intraday and swing, the witness quorum for scalp, intraday and swing. Each change is previewed with its shadow evidence first." /></>}>
+      <div className="flex flex-col gap-2">
+        {list.map((k) => k.ownerWrite
+          ? <ControlBox key={k.id} s={{ k: k.id, v: knobText(k.value, k), control: { kind: "knob", id: k.id } }} g={g} canControl={canControl && !unread} initial={initial} onSaved={onSaved} fetchImpl={fetchImpl} />
+          : <div key={k.id} className="rounded-lg border border-white/5 bg-black/20 px-3 py-2"><span className="mono text-[12px] text-fg">{k.id}</span> <span className="mono text-[12px] text-fg-2">{knobText(k.value, k)}</span></div>)}
+      </div>
+    </PanelSection>
+  );
+}
+
 function WitnessPanel({ w, g, unread }: { w: Witness; g: any; unread: boolean }) {
   const lt = leanTone(unread ? null : w.lean);
   const d = obj(g?.decision);
@@ -727,7 +1298,7 @@ function WitnessPanel({ w, g, unread }: { w: Witness; g: any; unread: boolean })
   );
 }
 
-function SidePanel({ sel, g, mode, canControl, unread, initial, onClose, onSaved, fetchImpl, ws }: { sel: string; g: any; mode: string; canControl: boolean; unread: boolean; initial?: Initial; onClose: () => void; onSaved?: () => void; fetchImpl?: typeof fetch; ws: Witness[] }) {
+function SidePanel({ sel, g, mode, canControl, unread, initial, onClose, onSaved, fetchImpl, ws, weights, weightsError }: { sel: string; g: any; mode: string; canControl: boolean; unread: boolean; initial?: Initial; onClose: () => void; onSaved?: () => void; fetchImpl?: typeof fetch; ws: Witness[]; weights?: any; weightsError?: string | null }) {
   const w = ws.find((x) => witnessNodeId(x.key) === sel) ?? null;
   const def = NODE_BY_ID[sel] ?? null;
   // On a wide screen the panel sits under the page header (the mockup), its top the header's bottom; a phone's is a sheet.
@@ -762,7 +1333,12 @@ function SidePanel({ sel, g, mode, canControl, unread, initial, onClose, onSaved
               <PanelSection title="Rule"><p className="text-[13px] leading-relaxed text-fg">{def!.full}</p></PanelSection>
               {def!.modes ? <ModesTable def={def!} g={g} mode={mode} /> : null}
               <LatestSection def={def!} g={g} unread={unread} />
+              {def!.id === "smc_zone_ahead" ? <SmcRecordSection g={g} unread={unread} /> : null}
+              {def!.id === "mss_witness" ? <MssSection g={g} unread={unread} /> : null}
               <SettingsSection def={def!} g={g} canControl={canControl} unread={unread} initial={initial} onSaved={onSaved} fetchImpl={fetchImpl} />
+              {def!.id === "room" ? <RoomModesSection g={g} mode={str(obj(g?.thresholds)?.mode_in_force) ?? str(obj(g?.decision)?.trading_mode) ?? "intraday"} canControl={canControl} unread={unread} initial={initial} onSaved={onSaved} fetchImpl={fetchImpl} /> : null}
+              {def!.id === "quorum" ? <WeightsSection weights={weights} error={weightsError ?? null} canControl={canControl} unread={unread} modeInForce={str(obj(g?.thresholds)?.mode_in_force) ?? str(obj(g?.decision)?.trading_mode) ?? "intraday"} onSaved={onSaved} fetchImpl={fetchImpl} start={initial?.weights ?? null} /> : null}
+              {def!.id === "council" ? <KnobsSection g={g} canControl={canControl} unread={unread} initial={initial} onSaved={onSaved} fetchImpl={fetchImpl} /> : null}
               <PanelSection title="Source"><div className="mono rounded-lg border border-white/5 bg-black/20 px-3 py-2 text-[12px] text-fg-2">{def!.source}</div></PanelSection>
             </>
           )}
@@ -860,8 +1436,8 @@ function ListView({ g, mode, unread, sel, onSelect, ws }: { g: any; mode: string
   return (
     <div className="px-3 py-3">
       {sec("witnesses", ws.map((w) => <WitnessCard key={w.key} w={w} unread={unread} inList selected={sel === witnessNodeId(w.key)} onSelect={onSelect} />))}
-      {sec("guardrails", cards(GUARD_IDS))}
-      {sec("council", cards(["allowed", "council", "confidence", "stance", "smc_confirm"]))}
+      {sec("guardrails", cards([...GUARD_IDS, ...AMD_IDS, ...ICT_IDS]))}
+      {sec("council", cards(["allowed", "council", "confidence", "stance", "smc_confirm", "harmonic_prz"]))}
       {sec("gates", cards(GATE_IDS))}
       {sec("result", cards(["final", "omega"]))}
     </div>
@@ -914,7 +1490,7 @@ function Page({ children }: { children: ReactNode }) {
 }
 
 /** The page over one GET /api/gating body (pure; the render check's view). `unread`: the read failed (with `poll`). */
-export function GatingView({ d, canControl = false, poll, unread: unreadIn = false, initial, onSaved, fetchImpl }: ViewProps) {
+export function GatingView({ d, canControl = false, poll, unread: unreadIn = false, initial, onSaved, fetchImpl, weights, weightsError }: ViewProps) {
   const off = obj(d)?.status === "not_found";
   const g = obj(d)?.schema ? d : null;
   const unread = unreadIn || !g;
@@ -962,7 +1538,7 @@ export function GatingView({ d, canControl = false, poll, unread: unreadIn = fal
         </div>
         <div className={clsx(view === "list" ? "block md:hidden" : "hidden")}><ListView g={g} mode={mode} unread={unread} sel={sel} onSelect={setSel} ws={ws} /></div>
       </section>
-      {sel ? <SidePanel sel={sel} g={g} mode={mode} canControl={owner} unread={unread} initial={initial} onClose={() => setSel(null)} onSaved={onSaved} fetchImpl={fetchImpl} ws={ws} /> : null}
+      {sel ? <SidePanel sel={sel} g={g} mode={mode} canControl={owner} unread={unread} initial={initial} onClose={() => setSel(null)} onSaved={onSaved} fetchImpl={fetchImpl} ws={ws} weights={weights} weightsError={weightsError} /> : null}
     </Page>
   );
 }
@@ -974,12 +1550,14 @@ export function GatingLoading() {
 
 export default function Gating() {
   const R = GATING_READS;
-  // Two polls (GET only, lib/intel.ts GATING_READS): the view and the owner gate (FS1's viewer.can_control).
+  // Three polls (GET only, lib/intel.ts GATING_READS): the view, the owner gate (FS1's viewer.can_control) and the witness weights.
   const gating = usePoll(() => intelGet(R, "gating"), R.gating.everyMs);
   const viewer = usePoll(() => intelGet(R, "viewer"), R.viewer.everyMs);
+  const weights = usePoll(() => intelGet(R, "weights"), R.weights.everyMs);
+  const wErr = weights.data == null && phaseOf(weights) === "error" ? weights.error ?? "unread" : null;
   const canControl = obj(viewer.data)?.viewer?.can_control === true;
-  const refresh = useCallback(() => { void gating.refresh(); void viewer.refresh(); }, [gating, viewer]);
+  const refresh = useCallback(() => { void gating.refresh(); void viewer.refresh(); void weights.refresh(); }, [gating, viewer, weights]);
   if (gating.data == null && phaseOf(gating) === "loading") return <GatingLoading />;
   if (gating.data == null && phaseOf(gating) === "error") return <GatingView d={null} canControl={false} poll={gating} unread />;
-  return <GatingView d={gating.data} canControl={canControl} poll={gating} onSaved={refresh} />;
+  return <GatingView d={gating.data} canControl={canControl} poll={gating} onSaved={refresh} weights={weights.data ?? undefined} weightsError={wErr} />;
 }

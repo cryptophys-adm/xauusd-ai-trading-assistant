@@ -33,6 +33,7 @@ export interface Env {
   ANTHROPIC_API_KEY?: string;
   /** The shadow council (src/council-shadow.mjs): the owner's FS1 switch "off" | "sonnet" | "opus" | "both" (default off); caps may only be lowered. */
   COUNCIL_SHADOW_MODELS?: string;
+  CONFIDENCE_CALIBRATION_MODE?: string;
   COUNCIL_SHADOW_USD_SONNET?: string;
   COUNCIL_SHADOW_USD_OPUS?: string;
   /** "off" turns the Decision Engine off: the EA, Telegram and the ledger follow the H1 decision again. */
@@ -227,6 +228,7 @@ import { m5ParityApproved, verifiedM5Reading, M5_VERIFIED_LABEL, M5_UNVERIFIED_L
 import { TRUSTED_IDENTITIES } from "./trusted-identities.mjs";
 import { readClaudeShadow } from "./claude-shadow.mjs";
 import { readCouncilShadow, pruneCouncilShadow } from "./council-shadow.mjs";
+import { readCalibrationView, refreshCalibration } from "./confidence-calibration.mjs";
 import { readModelRouter, evaluateRouterRollback } from "./provider-router.mjs";
 import { storeHudSnapshot, loadHudSnapshot, hudReadings, approvedComparable, barsVerified } from "./hud-store.mjs";
 import { hudLevels, LEVEL_TIMEFRAMES } from "./hud-levels.mjs";
@@ -245,7 +247,7 @@ import { runDecisionEngine, runPendingDecision, runCouncilShadowSweep, decisionE
 import { runComplianceChecks, readCompliance } from "./compliance.mjs";
 import { pushDecisionCards, aetherPushStatus, pushWeightingReport, pushWitnessTuningReport, pushExecutionReport, pushModelReport } from "./aether-push.mjs";
 import { sendOwnerCorrections, recordOwnerCorrection } from "./owner-corrections.mjs";
-import { applyWitnessTuning, readWitnessTuning, witnessTuningMessage, witnessTuningReport } from "./witness-tuning.mjs";
+import { applyWitnessTuning, readWitnessTuning, resumeWitnessTuning, setOwnerWitnessWeights, witnessTuningMessage, witnessTuningReport, witnessWeightsImpact } from "./witness-tuning.mjs";
 import { applyRoomTuning, readRoomTuning, roomTuningMessage, roomTuningReport } from "./room-tuning.mjs";
 import { runTuneStep, readTuneRuns } from "./tune-runs.mjs";
 import { pushDoctrineFacts } from "./doctrine-facts.mjs";
@@ -279,10 +281,12 @@ import { syncAgentAllocation } from "./agent-allocation.mjs";
 import { scoreMetricShadow, readMetricShadow } from "./metric-shadow.mjs";
 import { scoreModelArena, pruneModelArena, readModelArena } from "./model-arena.mjs";
 import { pruneModeShadowPlans } from "./mode-shadow.mjs";
+import { pruneModeShadowRecords } from "./mode-shadow-record.mjs";
 import { readPublicProjection, recapsLimit } from "./public-projection.mjs";
 import { publicAnalysis } from "./public-analysis.mjs";
 import { readPatterns, runPatternsStep } from "./public-patterns.mjs";
 import { smcConfirmStep } from "./smc-confirm-step.mjs";
+import { amdOutcomeStep } from "./amd-guard-step.mjs";
 import { readPublicWarRoom, readPublicWarRoomScene } from "./public-warroom.mjs";
 import { readPublicTrackRecord } from "./public-track-record.mjs";
 import { ownerModify, setDelegation, setDelegateMode, ensureHitlSchema } from "./omega-hitl.mjs";
@@ -298,6 +302,7 @@ import { indicatorAgents } from "./indicator-registry.mjs";
 import { scoreRecentStatements, detectRecentStuckStates, scorecards, listStuckStates, outcomeSummary, ENGINE_SUBJECT, SCORING, SCORING_VERSION } from "./outcome-scoring.mjs";
 import { publishPlatformReports, platformStatus } from "./platform-reports.mjs";
 import { runShadowVersions, readShadowVersions } from "./shadow-versions.mjs";
+import { runProphetSelfcheck } from "./prophet-selfcheck.mjs";
 import { tuningView } from "./tuning.mjs";
 import { readCorrelations } from "./correlations.mjs";
 import { refreshCalendar, readCalendar, gatedEvents } from "./econ-calendar.mjs";
@@ -332,6 +337,8 @@ import { startSession, ownerMessage, closeSession, reopenSession, acceptOption, 
 import { pollCouncilDecisions, platformStates, decisionsPollStatus } from "./council-decisions.mjs";
 import { decideSuggestion, expireStaleProposals, readCouncilArchive } from "./cfc-lifecycle.mjs";
 import { runKnobProposals } from "./council-knob-tuning.mjs";
+import { setOwnerKnob, runOwnerKnobRevert } from "./council-knob-owner.mjs";
+import { setRoomPin } from "./room-pin.mjs";
 import { readKnobOverrides } from "./council-knobs.mjs";
 import { organismStatus } from "./organism-status.mjs";
 import { organismDna } from "./organism.mjs";
@@ -1856,6 +1863,48 @@ export class OmegaGateway extends WorkerEntrypoint<Env> {
     return featureSwitchesPayload(this.env, { canControl: ownerCheck(this.env, input?.viewer_sub ?? null) === "owner" }) as unknown as Promise<JsonObject>;
   }
   /**
+   * Gating phase 2, PR-G2.3: the owner's POST /api/room-pin through the Omega Worker ({ mode, value } previews with the
+   * learner's value, { mode, value, confirm: true, from } pins, { mode, reset: true } unpins); setRoomPin checks the
+   * owner again.
+   */
+  async setRoomPin(input: { mode?: string; value?: unknown; reset?: boolean; confirm?: boolean; from?: unknown; actor?: string; actor_sub?: string | null }): Promise<JsonObject> {
+    await this.fs();
+    const r = await setRoomPin(this.env, { mode: input?.mode, value: input?.value, reset: input?.reset === true, confirm: input?.confirm === true, from: input?.from ?? null, actor_sub: input?.actor_sub ?? null, send: (t: string) => sendTelegram(this.env, t) });
+    return r as unknown as JsonObject;
+  }
+  /**
+   * Gating phase 2, PR-G2.2: the owner's POST /api/council-knobs through the Omega Worker ({ knob, value } previews with
+   * the knob's shadow evidence, { knob, value, confirm: true, from } writes, { knob, reset: true } returns the value
+   * before the owner's); the owner is checked again in setOwnerKnob.
+   */
+  async setCouncilKnob(input: { knob?: string; value?: unknown; reset?: boolean; confirm?: boolean; from?: unknown; actor?: string; actor_sub?: string | null }): Promise<JsonObject> {
+    await this.fs();
+    const r = await setOwnerKnob(this.env, { knob: input?.knob, value: input?.value, reset: input?.reset === true, confirm: input?.confirm === true, from: input?.from ?? null, actor_sub: input?.actor_sub ?? null, send: (t: string) => sendTelegram(this.env, t) });
+    return r as unknown as JsonObject;
+  }
+  /**
+   * Item 7: the owner's pin of the Decision Engine's witness weights, through the Omega Worker's POST /api/witness-weights
+   * ({ weights } previews, { weights, confirm: true, from } pins and pauses the tuner); setOwnerWitnessWeights checks the
+   * owner again, writes D1 witness_weighting_state, the omega_events row and one Telegram line.
+   */
+  async setWitnessWeights(input: { weights?: unknown; confirm?: boolean; from?: unknown; actor?: string; actor_sub?: string | null }): Promise<JsonObject> {
+    await this.fs();
+    const r = await setOwnerWitnessWeights(this.env, { weights: input?.weights, confirm: input?.confirm === true, from: typeof input?.from === "string" ? input.from : null, actor_sub: input?.actor_sub ?? null, send: (t: string) => sendTelegram(this.env, t) });
+    return r as unknown as JsonObject;
+  }
+  /** Item 7: the owner's POST /api/witness-weights/resume ({} previews, { confirm: true, from } hands the set back to the tuner). */
+  async resumeWitnessWeights(input: { confirm?: boolean; from?: unknown; actor?: string; actor_sub?: string | null }): Promise<JsonObject> {
+    await this.fs();
+    const r = await resumeWitnessTuning(this.env, { confirm: input?.confirm === true, from: typeof input?.from === "string" ? input.from : null, actor_sub: input?.actor_sub ?? null, send: (t: string) => sendTelegram(this.env, t) });
+    return r as unknown as JsonObject;
+  }
+  /** Item 7: the owner's read-only impact preview of a witness set (POST /api/witness-weights/replay); never writes. */
+  async witnessWeightsImpact(input: { weights?: unknown; days?: unknown; actor?: string; actor_sub?: string | null }): Promise<JsonObject> {
+    await this.fs();
+    const r = await witnessWeightsImpact(this.env, { weights: input?.weights, days: typeof input?.days === "number" ? input.days : undefined, actor_sub: input?.actor_sub ?? null });
+    return r as unknown as JsonObject;
+  }
+  /**
    * FS1: the owner's POST /api/feature-switches through the Omega Worker ({ key, value } or { key, reset: true }); the owner
    * is checked again here. A switch of the override store writes its audit row and its Telegram line in setFeatureSwitch;
    * an Omega setting goes through the settings page's write path, told by the change audit's sweep as a save is.
@@ -2624,6 +2673,16 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
       return dashboardJson({ status: "error", error: "model_router_unavailable" }, 500);
     }
   }
+  if (url.pathname === "/api/confidence-calibration") {
+    // Per-model confidence calibration (src/confidence-calibration.mjs): the switch, the rules, per model n, ECE and the
+    // reliability bins; read-only, price-free.
+    try {
+      return dashboardJson({ status: "ok", ...(await readCalibrationView(env)) });
+    } catch (error) {
+      console.error("confidence_calibration_read_failed", error instanceof Error ? error.message : String(error));
+      return dashboardJson({ status: "error", error: "confidence_calibration_unavailable" }, 500);
+    }
+  }
   if (url.pathname === "/api/council-shadow") {
     // The shadow council (src/council-shadow.mjs): Sonnet 5.5 / Opus 5.5 against the live council; read-only, price-free.
     try {
@@ -2997,6 +3056,11 @@ async function runLedgerStep(env: Env): Promise<void> {
     const sc = await smcConfirmStep(env) as { status?: string };
     if (sc?.status === "written" || sc?.status === "failed") console.log("smc_confirm", JSON.stringify(sc));
   } catch (e) { console.error("smc_confirm_failed", e instanceof Error ? e.message : String(e)); }
+  // PR-RFC2a (src/amd-guard-step.mjs): the RFC1-comparable outcome of each AMD counterfactual block (record).
+  try {
+    const ao = await amdOutcomeStep(env) as { status?: string };
+    if (ao?.status === "written" || ao?.status === "failed") console.log("amd_outcome", JSON.stringify(ao));
+  } catch (e) { console.error("amd_outcome_failed", e instanceof Error ? e.message : String(e)); }
   // Range mode's breakout exit (owner 2026-11-18): back to the mode it came from once the 1H regime trends.
   try {
     const x = await rangeExitStep(env) as { status?: string };
@@ -3133,6 +3197,12 @@ async function runLedgerStep(env: Env): Promise<void> {
     const lfd = await limitFirstRefusalDigest(env, { send: (text: string) => sendTelegram(env, text) }) as { status?: string };
     if (lfd.status === "sent" || lfd.status === "failed") console.log("limit_first_refusals", JSON.stringify(lfd));
   } catch (e) { console.error("limit_first_revert_failed", e instanceof Error ? e.message : String(e)); }
+  // PR-G2.2: an owner-set council knob goes back by itself after 5 losing trades while the net since the write is below
+  // 0R (pre-registered); checked in the first five minutes of each hour.
+  if (new Date().getUTCMinutes() < 5) {
+    const ownerKnobs = await runOwnerKnobRevert(env, { send: (text: string) => sendTelegram(env, text) });
+    if (ownerKnobs.status === "reverted" || ownerKnobs.status === "failed") console.log("council_knobs_owner", JSON.stringify(ownerKnobs));
+  }
   // Council proposals, phase 2 (docs/RFC_COUNCIL_PROPOSALS.md, owner 2026-11-17: "Live otomatis + rollback otomatis"):
   // an accepted knob change is tested in shadow, goes live when it proves better, and rolls back by itself. Daily.
   const knobs = await runKnobProposals(env, { send: (text: string) => sendTelegram(env, text) });
@@ -3402,6 +3472,13 @@ export default {
       ctx.waitUntil(runLedgerStep(env));
       // The shadow council (src/council-shadow.mjs): the bars the queue stashed, at most two per run, in their own
       // waitUntil (a slow model holds neither the queue nor the ledger step). Off: nothing read.
+      // Per-model confidence calibration (src/confidence-calibration.mjs): refitted once an hour (the first run after
+      // the hour), cached in KV for the decision; off reads and writes nothing.
+      if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() < 5) {
+        ctx.waitUntil(refreshCalibration(env, { now: event.scheduledTime || Date.now() }).then(r => {
+          if (r?.status !== "off") console.log("confidence_calibration", JSON.stringify(r));
+        }).catch(e => console.error("confidence_calibration_failed", e instanceof Error ? e.message : String(e))));
+      }
       ctx.waitUntil(runCouncilShadowSweep(env).then(r => {
         if (r?.status !== "off" && (r?.status !== "ok" || Object.keys(r?.ran ?? {}).length)) console.log("council_shadow", JSON.stringify(r));
       }).catch(e => console.error("council_shadow_failed", e instanceof Error ? e.message : String(e))));
@@ -3546,6 +3623,12 @@ export default {
           } catch (e) { console.error("knowledge_verdicts_failed", e instanceof Error ? e.message : String(e)); }
           try { console.log("shadow_versions", JSON.stringify(await runShadowVersions(env, { candidates: await shadowCandidates(env) }))); }
           catch (e) { console.error("shadow_versions_failed", e instanceof Error ? e.message : String(e)); }
+          // The Prophet r38 self-check (src/prophet-selfcheck.mjs, record only): every 3rd UTC hour while gold trades, the
+          // newest closed 5m and 15m bars' stored records against their recomputation. One price-free log line.
+          try {
+            const sc = await runProphetSelfcheck(env, { now: event.scheduledTime || Date.now() });
+            if (sc.status !== "not_due" && sc.status !== "off") console.log("prophet_selfcheck", JSON.stringify(sc));
+          } catch (e) { console.error("prophet_selfcheck_failed", e instanceof Error ? e.message : String(e)); }
           // Neuron allocation by reputation (owner 2026-11-14, src/agent-allocation.mjs): a room agent below 45% over
           // 60 decided calls goes to shadow in that room, and back at 50%; the owner hears of each move.
           try {
@@ -3661,9 +3744,10 @@ export default {
           // AI Neuron B: the model arena's pairs, scored on the same 15m outcome; rows older than 90 days dropped.
           const arenaScored = await scoreModelArena(env);
           if (Number(arenaScored.scored)) console.log("model_arena_scored", JSON.stringify(arenaScored));
-          // MS2: the shadow modes' plans (mode_shadow_plans) older than 90 days dropped, bounded (src/mode-shadow.mjs).
+          // MS2: the shadow modes' plans (mode_shadow_plans) older than 90 days dropped, bounded (src/mode-shadow.mjs); MS3:
+          // their full record (mode_shadow_record) the same way (src/mode-shadow-record.mjs).
           // The shadow council (src/council-shadow.mjs): its answers and would-be trades older than 180 days dropped.
-          if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() < 25) { await pruneShadowKnowledge(env); await pruneModelArena(env); await pruneModeShadowPlans(env); await pruneCouncilShadow(env); }
+          if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() < 25) { await pruneShadowKnowledge(env); await pruneModelArena(env); await pruneModeShadowPlans(env); await pruneModeShadowRecords(env); await pruneCouncilShadow(env); }
           if (captured.status === "captured" || Number(scoredInputs.scored) || Number(replayed.hours) || Number(replayed.failed)) console.log("strategy_inputs", JSON.stringify({ captured, scored: scoredInputs, replayed }));
         } catch (e) { console.error("strategy_inputs_failed", e instanceof Error ? e.message : String(e)); }
         // Agent compliance (RFC_AETHER_KNOWLEDGE_GUARDIAN A1): deterministic rule checks of the room

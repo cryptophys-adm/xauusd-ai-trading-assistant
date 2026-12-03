@@ -15,13 +15,19 @@
 //                       after the trigger are unread.
 //   gating-noplan.json  the pass decision with no stored plan for it (Omega's last plan is an older decision's): the
 //                       signal and the gates are unread, with the reason (the view never computes the signal).
+//   gating-prz.json     the pass decision carrying the real harmonic PRZ record (PR-RFC2b): the harmonic_prz that
+//                       HARMONIC_PRZ_LEVEL_MODE "record" wrote on the frozen 2026-11-20 22:00 production capture
+//                       (test/support/nexus-harmonic-prz-seed.mjs captureRun), shown read only beside the switch.
 //   gating-empty.json   no decision stored yet: the decision parts are null; thresholds, switches, config and Omega answer.
 //   gating-off.json, gating-error.json  src/index.ts' 404 (INTEL_VIEWS off) and 500 (readGatingView threw) bodies.
 // test/nexus-gating-page.test.mjs checks each file against this seed, byte for byte. After a change to readGatingView or
 // to what it reads, regenerate them: node test/support/nexus-gating-seed.mjs --write
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { assess, buildDecisionRecord, decisionKeyFor, DECISION_LATEST_KEY } from "../../src/decision-engine.mjs";
+import { assess, buildDecisionRecord, decisionKeyFor, DECISION_LATEST_KEY, DECISION_SCHEMA_SQL, ensureDecisionSchema, resetDecisionSchemaCacheForTests, modeThresholds } from "../../src/decision-engine.mjs";
+import { executionGatingStamp } from "../../src/execution-gating.mjs";
+import { orbRegimeStamp } from "../../src/orb-regime-router.mjs";
+import { smcObZones } from "../../src/smc-zone-ahead.mjs";
 import { readGatingView } from "../../src/gating-view.mjs";
 import { resetFeatureSwitchMemoForTests } from "../../src/feature-switch-store.mjs";
 import { readSettings, resetOmegaBrokerSchemaForTests } from "../../src/omega-broker.mjs";
@@ -30,6 +36,7 @@ import { resetKnobCache } from "../../src/council-knobs.mjs";
 import { resetStrategyArmSchemaCacheForTests, STRATEGY_ARMS_KEY } from "../../src/strategy-arm.mjs";
 import { d1, kv } from "../fixtures/mode-shadow.mjs";
 import { wranglerVars } from "./nexus-fs1-seed.mjs";
+import { captureInputs, captureRun } from "./nexus-harmonic-prz-seed.mjs";
 
 /** The 15m bar the decisions close (a Wednesday, the market open), and the read 7 minutes later (fresh, ok). */
 export const CLOSE = "2026-12-02T08:45:00.000Z";
@@ -45,24 +52,45 @@ export const OPEN_ZONES = Object.freeze([zone(3995, 3998, "1H swing low"), zone(
 /** Squeezed: the nearest key zones below and above price 0.7 times the 1H average range apart. */
 export const TIGHT_ZONES = Object.freeze([zone(3990, 3997, "1H swing low"), zone(4004, 4010, "15m swing high"), zone(3960, 3962, "4H pivot S1"), zone(4040, 4042, "1H swing high"), zone(4060, 4062, "Daily R1")]);
 
+/**
+ * PR-RFC2b-SMC (SMC_ZONE_AHEAD_MODE "record", wrangler.jsonc's): the strategy's SMC OBs, as smcObInputs gives them: a 1H
+ * swing Supply OB 0.4 ATR over price (sell-side dominance 0.7: buy_pct 0.3) and a weak 15m internal Demand OB
+ * under it. The decisions then record what the check would have decided (decision.smc_zone_ahead); nothing else changes.
+ */
+export const SMC_OB = Object.freeze({
+  mode: "record", atr_h1: 10, trend: 0.4, levels: 4, charts: { "15m": 500, "1H": 500, "4H": 500, daily: 500 },
+  zones: smcObZones({
+    "60": { order_blocks: [{ state: "active", side: "supply", tier: "swing", top: 4010, bottom: 4004, mitigation_pct: 0.2, buy_pct: 0.3, vol_total: 4200, origin_time: Date.parse("2026-12-02T03:00:00Z") }] },
+    "15": { order_blocks: [{ state: "active", side: "demand", tier: "internal", top: 3992, bottom: 3989, mitigation_pct: 0.5, buy_pct: null, vol_total: null, origin_time: Date.parse("2026-12-02T06:30:00Z") }] }
+  })
+});
 const room = (key, lean, action) => ({ key, label: key, role: key, available: true, lean, action, confidence: 0.6, summary: `${key} reads the chart.`, at: CLOSE, stale: false });
 /** The engine's inputs: four rooms and Macro lean bullish, News Daily bearish; the strategy engine's long setup at price. */
 export function loadedOf(zones) {
   return {
     inputs: { calendar: { events: [] }, m15Bars: [] },
-    strategy: { decision: "BUY", state: "SETUP_READY", direction: "LONG", confidence: 0.6, alignment: 0.5, headline: "The long setup is ready.", price: 4000, atr_h1: 10, key_levels: { zones: zones.map((z) => ({ ...z })) }, plan: { at_level: true } },
+    strategy: { decision: "BUY", state: "SETUP_READY", direction: "LONG", confidence: 0.6, alignment: 0.5, headline: "The long setup is ready.", price: 4000, atr_h1: 10, key_levels: { zones: zones.map((z) => ({ ...z })) }, plan: { at_level: true }, smc_ob: SMC_OB },
     global: { timeframes: [room("D1", 0.5, "BUY"), room("H4", 0.4, "BUY"), room("H1", 0.3, "BUY"), room("M15", 0.35, "BUY"), room("NEWS", -0.2, "SELL"), room("MACRO", 0.1, "WAIT")] },
     correlations: null, regime: "normal-trending"
   };
 }
 const council = (entry_type) => ({ model: "council-model", answer: { stance: "BUY", bias: "BULLISH", confidence: 0.7, entry_type, target: "tp1", summary: "Decision BUY, bias bullish: the rooms lean up.", reasons: ["The rooms lean bullish."], risks: [], weighed: [] } });
 /** The env the decisions were made with: the B-11 weighted witnesses, as production runs them. */
-const DECISION_ENV = Object.freeze({ GLOBAL_DECISION_WEIGHTED: "true" });
+// ICT_SETUP_MODE "record" as deployed (wrangler.jsonc): the decisions carry decision.ict_setup for the ICT node.
+const DECISION_ENV = Object.freeze({ GLOBAL_DECISION_WEIGHTED: "true", ICT_SETUP_MODE: "record", MSS_WITNESS_MODE: "record" });
 
 /** One decision record from the real engine. */
 export function decisionOf(zones, entryType) {
   const loaded = loadedOf(zones);
-  return buildDecisionRecord({ key: decisionKeyFor(CLOSE), barClose: CLOSE, loaded, assessment: assess(loaded, { now: NOW, env: DECISION_ENV }), council: council(entryType), now: NOW, env: DECISION_ENV });
+  const assessment = assess(loaded, { now: NOW, env: DECISION_ENV });
+  const record = buildDecisionRecord({ key: decisionKeyFor(CLOSE), barClose: CLOSE, loaded, assessment, council: council(entryType), now: NOW, env: DECISION_ENV });
+  // RFC2c: the execution-gating record runDecisionEngine adds at the switches' default ("record"), Omega's limit_first on.
+  const eg = executionGatingStamp(record, { env: DECISION_ENV, strategy: loaded.strategy, inputs: loaded.inputs, assessment, thresholds: modeThresholds(DECISION_ENV.TRADING_MODE), limitFirst: true, entryZone: "edge" });
+  if (eg.stamp) record.execution_gating = eg.stamp;
+  // ORB_REGIME_ROUTER_MODE at its default ("record"), as runDecisionEngine stamps it.
+  const orb = orbRegimeStamp(record, { env: DECISION_ENV, inputs: loaded.inputs, atrH1: loaded.strategy.atr_h1, h1Regime: loaded.regime });
+  if (orb.stamp) record.execution_gating = { ...(record.execution_gating ?? {}), orb_regime: orb.stamp };
+  return record;
 }
 
 /** A fresh AI Worker env with the production config: an empty KV and D1, the Omega settings row, no arm armed. */
@@ -76,6 +104,8 @@ export async function freshEnv() {
   resetKnobCache();
   const env = { ...wranglerVars(), SIGNAL_CACHE: kv(), DB: d1() };
   await readSettings(env);
+  resetDecisionSchemaCacheForTests();
+  await ensureDecisionSchema(env.DB);
   await env.SIGNAL_CACHE.put(STRATEGY_ARMS_KEY, JSON.stringify({ version: 0, ids: [], at: NOW }));
   return env;
 }
@@ -87,10 +117,21 @@ export function storePlan(env, detail, ms = NOW - 60_000) {
 /** The trigger's sentence the signal awaits (src/ea-signal.mjs entryTriggerFor, a market BUY with no 5m confirmation). */
 export const TRIGGER_NOTE = "waiting for a verified 5m (or 15m) Prophet buy confirmation";
 
+/**
+ * The decision where the engine stores it: KV decision-engine:latest and (PR-RFC2b-SMC) its engine_decisions row, which
+ * the page's 7-day smc_zone_ahead tally and the AMD rows' metrics read (one SELECT each).
+ */
+export async function storeDecision(env, decision) {
+  await env.SIGNAL_CACHE.put(DECISION_LATEST_KEY, JSON.stringify(decision));
+  for (const sql of DECISION_SCHEMA_SQL) env.DB.raw.prepare(sql).run();
+  env.DB.raw.prepare("INSERT INTO engine_decisions (decision_key, bar_close, decided_at, stance, confidence, source, decision_json) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .run(decision.decision_key, decision.bar_close, decision.decided_at, decision.stance, decision.confidence ?? null, decision.source, JSON.stringify(decision));
+}
+
 /** The route's body for one stored decision (or none) and Omega's stored plan (or none). */
 export async function bodyFor(decision, plan = null) {
   const env = await freshEnv();
-  if (decision) await env.SIGNAL_CACHE.put(DECISION_LATEST_KEY, JSON.stringify(decision));
+  if (decision) await storeDecision(env, decision);
   if (plan) storePlan(env, plan);
   return { status: "ok", ...(await readGatingView(env, { now: NOW })) };
 }
@@ -102,12 +143,13 @@ export async function seedGating() {
   const pass = await bodyFor(passDecision, { notes: "live_not_armed", decision_key: key });
   const trigger = await bodyFor(decisionOf(OPEN_ZONES, "market"), { notes: "no_side", decision_key: key, awaiting_reason: TRIGGER_NOTE, awaiting_side: "BUY" });
   const noplan = await bodyFor(passDecision, { notes: "no_side", decision_key: "OANDA:XAUUSD:15:1796199300000" });
+  const prz = await bodyFor({ ...passDecision, harmonic_prz: captureRun(await captureInputs("record")).record.harmonic_prz }, { notes: "live_not_armed", decision_key: key });
   const empty = await bodyFor(null);
-  return JSON.parse(JSON.stringify({ mixed, pass, trigger, noplan, empty, off: OFF_BODY, error: ERROR_BODY }));
+  return JSON.parse(JSON.stringify({ mixed, pass, trigger, noplan, prz, empty, off: OFF_BODY, error: ERROR_BODY }));
 }
 
 /** The fixture files and the seed's answer each one holds. */
-export const FILES = { "gating.json": "mixed", "gating-pass.json": "pass", "gating-trigger.json": "trigger", "gating-noplan.json": "noplan", "gating-empty.json": "empty", "gating-off.json": "off", "gating-error.json": "error" };
+export const FILES = { "gating.json": "mixed", "gating-pass.json": "pass", "gating-trigger.json": "trigger", "gating-noplan.json": "noplan", "gating-prz.json": "prz", "gating-empty.json": "empty", "gating-off.json": "off", "gating-error.json": "error" };
 
 // CLI: `node test/support/nexus-gating-seed.mjs --write` rewrites the fixtures from the seed.
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1] && process.argv.includes("--write")) {

@@ -33,7 +33,9 @@ jobs:
           report() {
             local dir="$1" label="$2"
             local out counts high critical
-            out="$(cd "$dir" && npm audit --json 2>/dev/null)"
+            # npm audit exits 1 on any advisory, moderate included; under the runner's `bash -e` that would end the job
+            # here. The jq checks below decide: high or critical, or no report, fail.
+            out="$(cd "$dir" && npm audit --json 2>/dev/null)" || true
             # An audit that could not run (no registry answer) is a failure, never an empty pass.
             if ! jq -e '.metadata.vulnerabilities' >/dev/null 2>&1 <<<"$out"; then
               echo "::error::$label: npm audit gave no report."

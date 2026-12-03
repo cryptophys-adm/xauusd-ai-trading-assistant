@@ -504,6 +504,10 @@ function riskToSl(p: any, br: any): { locked: boolean; amount: number; pct: numb
 // A reported leverage this high is a broker's "unlimited" (FxPro demo: 1:2,000,000,000), not a real ratio.
 const LEVERAGE_UNLIMITED_FROM = 100_000;
 
+// RRR-2 (RFC2c): the modes min_entry_rrr_by_mode names and the preset the form offers (src/omega-engine.mjs MIN_ENTRY_RRR_PRESET).
+const RRR_MODES = ["scalp", "intraday", "swing", "range"] as const;
+const RRR_PRESET: Record<string, number> = { scalp: 1.5, intraday: 2.0, range: 2.0, swing: 2.5 };
+
 export default function Omega() {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -567,6 +571,8 @@ export default function Omega() {
   const [eSpread, setESpread] = useState("");
   // RRR-1 (owner 2026-12-02): the minimum net RRR of a new entry; empty is off.
   const [eMinRrr, setEMinRrr] = useState("");
+  // RRR-2 (RFC2c): the minimum net RRR per trading mode; an empty mode keeps the global value.
+  const [eMinRrrMode, setEMinRrrMode] = useState<Record<string, string>>({ scalp: "", intraday: "", swing: "", range: "" });
   const [eAge, setEAge] = useState("");
   const [liveConfirmOpen, setLiveConfirmOpen] = useState(false);
   const [liveConfirmText, setLiveConfirmText] = useState("");
@@ -602,6 +608,7 @@ export default function Omega() {
       setELoss(eng.max_daily_loss_pct != null ? String(eng.max_daily_loss_pct) : "");
       setESpread(eng.max_spread_points != null ? String(eng.max_spread_points) : "");
       setEMinRrr(eng.min_entry_rrr != null ? String(eng.min_entry_rrr) : "");
+      setEMinRrrMode(Object.fromEntries(RRR_MODES.map((m) => [m, eng.min_entry_rrr_by_mode?.[m] != null ? String(eng.min_entry_rrr_by_mode[m]) : ""])));
       setEAge(eng.max_signal_age_ms ? String(Math.round(eng.max_signal_age_ms / 60000)) : "");
     }
   };
@@ -720,6 +727,8 @@ export default function Omega() {
       max_spread_points: toNum(eSpread),
       // Empty sends null: the gate off.
       min_entry_rrr: eMinRrr.trim() === "" ? null : Number(eMinRrr),
+      // RRR-2: only the modes with a value; none sends null (off).
+      min_entry_rrr_by_mode: (() => { const set = RRR_MODES.filter((m) => (eMinRrrMode[m] ?? "").trim() !== ""); return set.length ? Object.fromEntries(set.map((m) => [m, Number(eMinRrrMode[m])])) : null; })(),
       max_signal_age_min: toNum(eAge),
       ...extra,
     };
@@ -2783,6 +2792,8 @@ export default function Omega() {
               <dd className="mono text-slate-200">{e.be_commission_per_lot != null || e.be_slippage_points != null ? (e.be_commission_per_lot === 0 && e.be_slippage_points === 0 ? "off (spread only)" : `spread + $${e.be_commission_per_lot ?? "—"}/lot + ${e.be_slippage_points ?? "—"} pts slippage per side`) : "—"}</dd>
               {/* RRR-1: the minimum net RRR of a new entry (empty: off). */}
               <dt className="text-slate-500" title="A new entry opens only when its reward to risk, after the round-trip costs (spread, commission, slippage), is above this.">Min entry RRR</dt><dd className="mono text-slate-200">{e.min_entry_rrr != null ? `> ${Number(e.min_entry_rrr).toFixed(2)} net` : "off"}</dd>
+              {/* RRR-2 (RFC2c): a mode's own minimum replaces the global one for that mode; a mode without one keeps it. */}
+              <dt className="text-slate-500" title="Per trading mode: a mode's own minimum replaces the global Min entry RRR for that mode; a mode without one keeps the global value.">Min entry RRR by mode</dt><dd className="mono text-slate-200">{e.min_entry_rrr_by_mode ? RRR_MODES.filter((m) => e.min_entry_rrr_by_mode[m] != null).map((m) => `${m} > ${Number(e.min_entry_rrr_by_mode[m]).toFixed(2)}`).join(", ") : "off (global only)"}</dd>
               <dt className="text-slate-500">Max signal age</dt><dd className="mono text-slate-200">{e.max_signal_age_ms ? `${Math.round(e.max_signal_age_ms / 60000)} min` : "—"}</dd>
               <dt className="text-slate-500">Entry order</dt><dd className="mono text-slate-200">{entryOrder.mode || e.entry_order || "market"}</dd>
               <dt className="text-slate-500">Changed by</dt><dd className="mono text-slate-300">{e.updated_by || "—"}</dd>
@@ -2879,6 +2890,15 @@ export default function Omega() {
                 <input id="e-spread" type="number" min="1" max="1000" step="1" value={eSpread} onChange={(ev) => { setEngineDirty(true); setESpread(ev.target.value); }} className="rounded-sm border border-white/10 bg-black/30 px-2 py-1 text-slate-100" />
                 <label htmlFor="e-min-rrr" className="text-slate-400" title="A new entry opens only when its reward to risk, after the round-trip costs, is above this (2 means more than 2.00). Empty: off.">Min entry RRR (net)</label>
                 <input id="e-min-rrr" type="number" min="1" max="10" step="0.1" placeholder="off" value={eMinRrr} onChange={(ev) => { setEngineDirty(true); setEMinRrr(ev.target.value); }} className="rounded-sm border border-white/10 bg-black/30 px-2 py-1 text-slate-100" />
+                {/* RRR-2 (RFC2c): per-mode minimums; empty keeps the global value. The preset is a recommendation the owner applies. */}
+                {RRR_MODES.map((m) => (
+                  <Fragment key={`rrr-${m}`}>
+                    <label htmlFor={`e-min-rrr-${m}`} className="text-slate-400" title={`The minimum net RRR of a ${m} entry; empty keeps the global Min entry RRR. Recommended: ${RRR_PRESET[m].toFixed(1)}.`}>Min RRR · {m}</label>
+                    <input id={`e-min-rrr-${m}`} type="number" min="1" max="10" step="0.1" placeholder={`global (rec. ${RRR_PRESET[m].toFixed(1)})`} value={eMinRrrMode[m] ?? ""} onChange={(ev) => { setEngineDirty(true); setEMinRrrMode((x) => ({ ...x, [m]: ev.target.value })); }} className="rounded-sm border border-white/10 bg-black/30 px-2 py-1 text-slate-100" />
+                  </Fragment>
+                ))}
+                <span className="text-slate-500">Per-mode preset</span>
+                <button type="button" onClick={() => { setEngineDirty(true); setEMinRrrMode(Object.fromEntries(RRR_MODES.map((m) => [m, String(RRR_PRESET[m])]))); }} className="rounded-sm border border-white/10 px-2 py-1 text-left text-[11px] text-slate-300 hover:text-slate-100" title="Fills the recommended minimums, net of costs: scalp 1.5, intraday and range 2.0, swing 2.5. Nothing is saved until you save the form.">Apply recommended (scalp 1.5 · intraday/range 2.0 · swing 2.5)</button>
                 <label htmlFor="e-age" className="text-slate-400">Max signal age (min)</label>
                 <input id="e-age" type="number" min="1" max="60" step="1" value={eAge} onChange={(ev) => { setEngineDirty(true); setEAge(ev.target.value); }} className="rounded-sm border border-white/10 bg-black/30 px-2 py-1 text-slate-100" />
                 {/* Limit entries (docs/RFC_OMEGA_LIMIT_ENTRY.md): the owner's switch; limit and council need OmegaExecutor 1.21. */}

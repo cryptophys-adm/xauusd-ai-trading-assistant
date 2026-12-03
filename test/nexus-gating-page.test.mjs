@@ -14,9 +14,9 @@ import { settingsFrom } from "../src/omega-engine.mjs";
 import { ERA_SWITCHES } from "../src/ledger-omega4.mjs";
 import { FEATURE_SWITCHES } from "../src/feature-switches.mjs";
 import {
-  GATING_FS1_CONTROLS, GATING_GATES, GATING_OMEGA_BOUNDS, GATING_OMEGA_CONTROLS, GATE_REASONS, NO_PLAN_REASON, PRICE_HIDDEN, executionPart, gatesOf, maskDetail, maskPrices, planOf
+  GATING_FS1_CONTROLS, GATING_GATES, GATING_OMEGA_BOUNDS, GATING_OMEGA_CONTROLS, GATE_REASONS, NO_PLAN_REASON, PRICE_HIDDEN, executionPart, gatesOf, harmonicPrzPart, maskDetail, maskPrices, planOf
 } from "../src/gating-view.mjs";
-import { ERROR_BODY, FILES, OFF_BODY, OPEN_ZONES, TIGHT_ZONES, TRIGGER_NOTE, decisionOf, freshEnv, seedGating, storePlan } from "./support/nexus-gating-seed.mjs";
+import { ERROR_BODY, FILES, OFF_BODY, OPEN_ZONES, TIGHT_ZONES, TRIGGER_NOTE, decisionOf, freshEnv, seedGating, storeDecision, storePlan } from "./support/nexus-gating-seed.mjs";
 
 const UI = fileURLToPath(new URL("../workers/xauusd-nexus-dashboard/ui/", import.meta.url));
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
@@ -48,7 +48,7 @@ async function ui() {
   const { build } = req("esbuild");
   const out = await build({
     absWorkingDir: UI, bundle: true, platform: "node", format: "cjs", target: ["node20"], jsx: "automatic", write: false, logLevel: "silent",
-    stdin: { contents: 'export * from "./src/lib/gating"; export { GATING_READS, allowedPaths } from "./src/lib/intel"; export { FS_PATH } from "./src/lib/featureSwitches"; export { GatingView, GatingLoading } from "./src/pages/Gating"; export { render, VIEWS } from "./scripts/render-entry";', resolveDir: UI, loader: "tsx" },
+    stdin: { contents: 'export * from "./src/lib/gating"; export { GATING_READS, allowedPaths } from "./src/lib/intel"; export { FS_PATH } from "./src/lib/featureSwitches"; export { GatingView, GatingLoading, graphIds } from "./src/pages/Gating"; export { render, VIEWS } from "./scripts/render-entry";', resolveDir: UI, loader: "tsx" },
     alias: { "lightweight-charts": "./scripts/lw-stub.mjs" }, loader: { ".css": "empty" }, define: { "process.env.NODE_ENV": '"production"' }
   });
   const m = { exports: {} };
@@ -74,8 +74,11 @@ test("GT1 NAV and PAGES: Execution › Gating at /#/gating, key gating, icon Net
 test("GT2 the fixtures are the seed's answers, byte for byte: the real engine's decisions through the real readGatingView", async () => {
   const seed = await seedGating();
   for (const [name, key] of Object.entries(FILES)) assert.deepEqual(fixture(name), seed[key], `${name}: regenerate with \`node test/support/nexus-gating-seed.mjs --write\``);
-  assert.deepEqual(Object.keys(MIXED), ["status", "schema", "generated_at", "server_ms", "decision", "witnesses", "quorum", "guardrails", "thresholds", "switches", "config", "omega", "execution"]);
+  assert.deepEqual(Object.keys(MIXED), ["status", "schema", "generated_at", "server_ms", "decision", "witnesses", "quorum", "guardrails", "thresholds", "switches", "config", "omega", "execution", "execution_gating", "harmonic_prz", "smc_zone_ahead", "mss_witness"]);
   assert.equal(MIXED.schema, "cryptophys.gating-view.v1");
+  // PR-RFC2b-SMC: the seed's decisions carry a record-mode smc_zone_ahead (a 1H swing Supply OB 0.4 ATR over the long
+  // entry): every BUY decision would have been blocked; the tally reads the one stored row.
+  assert.deepEqual([MIXED.smc_zone_ahead.latest.mode, MIXED.smc_zone_ahead.latest.long.block, MIXED.smc_zone_ahead.latest.long.ob.tf, MIXED.smc_zone_ahead.recent.decisions], ["record", true, "1H", 1]);
   // Mixed: the BUY held back by room; the long side fails room alone, the short quorum and room; every gate unread.
   assert.deepEqual([MIXED.decision.stance, MIXED.decision.overruled.wanted, MIXED.decision.overruled.failed.map((f) => f.check)], ["WAIT", "BUY", ["room"]]);
   assert.deepEqual(MIXED.guardrails.long.checks.filter((c) => !c.pass).map((c) => c.id), ["room"]);
@@ -97,8 +100,13 @@ test("GT2 the fixtures are the seed's answers, byte for byte: the real engine's 
   assert.deepEqual([EMPTY.decision, EMPTY.guardrails, EMPTY.quorum], [null, null, null]);
   assert.deepEqual(EMPTY.thresholds.modes.intraday, { quorum_min: 0.5, min_rrr: 1.5, lean: 0.15, target: "rrr" });
   // The FS1 rows: the seven controls, then the three shown read only; the two Omega controls with settingsFrom's bounds.
-  assert.deepEqual(MIXED.switches.map((r) => r.key), [...GATING_FS1_CONTROLS, "GRID_ADAPT_MODE", "profit_lock_gate", "limit_first"]);
-  assert.deepEqual(GATING_FS1_CONTROLS, ["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "TP1_KEY_ZONE_MODE", "ROOM_BREAKOUT_WAIVE", "AGENT_VETO_RULE", "COUNCIL_CONF_RETRY", "SMC_CONFIRM_MODE"]);
+  assert.deepEqual(MIXED.switches.map((r) => r.key), [...GATING_FS1_CONTROLS, "GRID_ADAPT_MODE", "HARMONIC_PRZ_LEVEL_MODE", "profit_lock_gate", "limit_first", "SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE", "ICT_SETUP_MODE", "ORB_REGIME_ROUTER_MODE", "MSS_WITNESS_MODE"]);
+  // RFC2c: the switches read only (record by default), and the latest decision's execution-gating record, price-free.
+  assert.ok(MIXED.switches.filter((r) => r.key.endsWith("_MODE") && ["SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE", "ORB_REGIME_ROUTER_MODE"].includes(r.key)).every((r) => r.value === "record"));
+  assert.ok(Array.isArray(MIXED.execution_gating));
+  assert.deepEqual(GATING_FS1_CONTROLS, ["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "SMC_ZONE_AHEAD_MODE", "TP1_KEY_ZONE_MODE", "ROOM_BREAKOUT_WAIVE", "AGENT_VETO_RULE", "COUNCIL_CONF_RETRY", "SMC_CONFIRM_MODE", "AMD_MANIPULATION_GUARD_MODE", "AMD_CORROBORATION_MODE",
+    "SQUEEZE_GUARD", "COUNCIL_SKIP_BLOCKED", "RANGE_CELL_GATE", "BLACKOUT_BEFORE_MINUTES", "BLACKOUT_AFTER_MINUTES",
+    "CELL_GATE_MIN_SETUPS", "CELL_GATE_MIN_MEAN_R", "TP1_MIN_R", "STRATEGY_VETOES_OFF"], "PR-G2.1's five rows, PR-G2.4's two, PR-G2.5's TP1_MIN_R and PR-G2.6's token row are Gating controls");
   for (const k of GATING_FS1_CONTROLS) assert.equal(FEATURE_SWITCHES.find((e) => e.key === k)?.write, "feature-switch", `${k} is an FS1 feature-switch row (SMC_CONFIRM_MODE since PR 794)`);
   assert.deepEqual(MIXED.omega.controls, ["be_commission_per_lot", "be_slippage_points"]);
   for (const k of GATING_OMEGA_CONTROLS) {
@@ -121,9 +129,10 @@ test("GT3 the real route: GET /api/gating through the AI Worker answers the seed
   const ctx = { waitUntil() {}, passThroughOnException() {} };
   const call = async (env, method = "GET") => { const r = await worker.fetch(new Request("https://worker.test/api/gating", { method }), env, ctx); return { status: r.status, headers: r.headers, body: await r.json() }; };
   const env = await freshEnv();
-  const raw = JSON.stringify(decisionOf(TIGHT_ZONES, "limit"));
+  const stored = decisionOf(TIGHT_ZONES, "limit"), raw = JSON.stringify(stored);
   assert.match(raw, /3990\.00–3997\.00/, "the stored decision's room and levels details print the zones' prices");
-  await env.SIGNAL_CACHE.put(DECISION_LATEST_KEY, raw);
+  // As the seed stores it (KV and, PR-RFC2b-SMC, its engine_decisions row for the tallies).
+  await storeDecision(env, stored);
   const r = await call(env);
   assert.equal(r.status, 200);
   assert.match(r.headers.get("content-type") ?? "", /json/);
@@ -215,20 +224,26 @@ test("GT5 a node for every check id guardrailsFor can emit, in its order (read f
 });
 
 test("GT6 a viewer gets no control: the same panels read only, \"Owner only\"; the owner gets each control", { skip: NO_UI_DEPS }, async () => {
-  const CONTROL_NODES = ["zone_ahead", "levels", "room", "council", "stance", "smc_confirm", "range_mode", "arm_gate", "omega", "flag_control"];
+  const CONTROL_NODES = ["zone_ahead", "levels", "room", "council", "stance", "smc_confirm", "range_mode", "cell_gate", "arm_gate", "omega", "flag_control", "flag_blackout"];
   for (const sel of CONTROL_NODES) {
     const viewer = await page(MIXED, { canControl: false, initial: { sel } });
     assert.match(viewer, /Owner only/, `${sel}: the viewer's note`);
     assert.doesNotMatch(viewer, /role="radio"|>Save<|Confirm change|aria-label="Raise|aria-label="Lower/, `${sel}: no control for a viewer`);
     const owner = await page(MIXED, { canControl: true, initial: { sel } });
     assert.doesNotMatch(owner, /Owner only/, `${sel}: the owner has the control`);
-    assert.match(owner, sel === "omega" ? /aria-label="Raise be_commission_per_lot"/ : sel === "arm_gate" ? /Reading the arm state/ : /role="radio"/, `${sel}: the owner's control`);
+    assert.match(owner, sel === "omega" ? /aria-label="Raise be_commission_per_lot"/ : sel === "arm_gate" ? /Reading the arm state/ : sel === "flag_blackout" ? /aria-label="Raise BLACKOUT_BEFORE_MINUTES"/ : /role="radio"/, `${sel}: the owner's control`);
   }
-  // A node behind a code constant or a council knob has no control, for anyone, and says where it changes.
-  for (const sel of ["reward", "quorum", "confidence", "market_open", "cell_gate", "grid_adapt"]) {
+  // A node behind a code constant has no control, for anyone, and says where it changes.
+  for (const sel of ["market_open", "grid_adapt"]) {
     const h = await page(MIXED, { canControl: true, initial: { sel } });
-    assert.doesNotMatch(h, /role="radio"|Confirm change/, sel);
-    assert.match(h, /config: changes via PR|council knob \(proposal → shadow\)|FS1: changes on Feature switches/, sel);
+    assert.doesNotMatch(h, /role="radio"|Confirm change|aria-label="Raise/, sel);
+    assert.match(h, /config: changes via PR|FS1: changes on Feature switches/, sel);
+  }
+  // PR-G2.2: the three knob nodes carry the mode in force's council knob as an owner control (GT18), the modes table where each changes.
+  for (const sel of ["reward", "quorum", "confidence"]) {
+    const h = await page(MIXED, { canControl: true, initial: { sel } });
+    assert.match(h, /council knob \(owner or proposal → shadow\)/, sel);
+    assert.match(h, /aria-label="Raise decision\./, sel);
   }
   assert.match(await page(MIXED, { canControl: true, initial: { sel: "w_D1" } }), /auto-tuned \(phase 2\)/, "witness weights are auto-tuned (phase 2)");
   // The unread page (the read failed) has no control either, even for the owner.
@@ -248,16 +263,20 @@ test("GT7 each control posts only to its existing route (URL and method), and th
     [{ kind: "control", mode: "killed", reason: "stop", confirm: "KILL" }, "/omega/api/control", { mode: "killed", reason: "stop", confirm: "KILL" }],
     [{ kind: "trading_mode", mode: "swing" }, "/omega/api/trading-mode", { mode: "swing" }],
     [{ kind: "trading_mode", action: "auto" }, "/omega/api/trading-mode", { action: "auto" }],
-    [{ kind: "strategy_arm", strategy_id: "range_fade", action: "arm", expected_version: 4, request_id: "r1" }, "/omega/api/strategy-arm", { strategy_id: "range_fade", action: "arm", request_id: "r1", expected_version: 4 }]
+    [{ kind: "strategy_arm", strategy_id: "range_fade", action: "arm", expected_version: 4, request_id: "r1" }, "/omega/api/strategy-arm", { strategy_id: "range_fade", action: "arm", request_id: "r1", expected_version: 4 }],
+    [{ kind: "knob", knob: "decision.quorum_min.intraday", value: 0.55, from: 0.5 }, "/omega/api/council-knobs", { knob: "decision.quorum_min.intraday", value: 0.55, confirm: true, from: 0.5 }],
+    [{ kind: "knob_reset", knob: "decision.quorum_min.intraday" }, "/omega/api/council-knobs", { knob: "decision.quorum_min.intraday", reset: true }],
+    [{ kind: "room_pin", mode: "swing", value: 1.25, from: 1 }, "/omega/api/room-pin", { mode: "swing", value: 1.25, confirm: true, from: 1 }],
+    [{ kind: "room_unpin", mode: "swing" }, "/omega/api/room-pin", { mode: "swing", reset: true }]
   ];
-  for (const k of GATING_FS1_CONTROLS) changes.push([{ kind: "fs1", key: k, value: "off" }, "/omega/api/feature-switches", { key: k, value: "off" }]);
+  for (const k of GATING_FS1_CONTROLS) { const v = k.startsWith("BLACKOUT_") ? "135" : k === "STRATEGY_VETOES_OFF" ? ["gmi", "swing_sentiment"] : "off"; changes.push([{ kind: "fs1", key: k, value: v }, "/omega/api/feature-switches", { key: k, value: v }]); }
   for (const [c, path, body] of changes) {
     const calls = [];
     const fake = async (url, init) => { calls.push({ url, method: init?.method, body: JSON.parse(init?.body ?? "null"), credentials: init?.credentials }); return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } }); };
     const r = await u.sendChange(c, fake);
     assert.equal(r.ok, true, JSON.stringify(c));
     assert.deepEqual(calls, [{ url: path, method: "POST", body, credentials: "same-origin" }], `${c.kind}: one POST to ${path}`);
-    assert.equal(u.CONTROL_ROUTES[c.kind].path, path);
+    assert.equal(u.CONTROL_ROUTES[c.kind === "knob_reset" ? "knob" : c.kind === "room_unpin" ? "room_pin" : c.kind].path, path);
   }
   assert.equal(u.CONTROL_ROUTES.fs1.path, u.FS_PATH, "FS1's own write path (lib/featureSwitches.ts postSwitch)");
   // A refused change reads the route's own error code.
@@ -266,20 +285,21 @@ test("GT7 each control posts only to its existing route (URL and method), and th
   assert.deepEqual(await u.sendChange(changes[1][0], async () => { throw new Error("down"); }), { ok: false, error: "network" });
   // Every route is an existing owner route of the Omega Worker (never a new one).
   const omega = read("workers/xauusd-omega/src/omega.mjs");
-  for (const p of ["/api/feature-switches", "/api/settings", "/api/control", "/api/trading-mode", "/api/strategy-arm"]) assert.match(omega, new RegExp(`route === "POST ${p.replace(/\//g, "\\/")}"`), p);
+  for (const p of ["/api/feature-switches", "/api/settings", "/api/control", "/api/trading-mode", "/api/strategy-arm", "/api/council-knobs", "/api/room-pin", "/api/witness-weights", "/api/witness-weights/resume", "/api/witness-weights/replay"]) assert.match(omega, new RegExp(`route === "POST ${p.replace(/\//g, "\\/")}"`), p);
   // The page writes nothing else: no fetch of its own, no other POST, no other path.
   const pg = src("pages/Gating.tsx"), lib = src("lib/gating.ts");
   assert.doesNotMatch(pg, /\bfetch\(|method: "POST"/, "the page sends through lib/gating.ts only");
-  assert.deepEqual([...lib.matchAll(/"(\/omega\/api\/[a-z-]+)"/g)].map((m) => m[1]).sort(), ["/omega/api/control", "/omega/api/settings", "/omega/api/strategy-arm", "/omega/api/strategy-arm", "/omega/api/trading-mode"], "FS1's is FS_PATH");
+  assert.deepEqual([...lib.matchAll(/"(\/omega\/api\/[a-z/-]+)"/g)].map((m) => m[1]).sort(), ["/omega/api/control", "/omega/api/council-knobs", "/omega/api/room-pin", "/omega/api/settings", "/omega/api/strategy-arm", "/omega/api/strategy-arm", "/omega/api/trading-mode",
+    "/omega/api/witness-weights", "/omega/api/witness-weights/replay", "/omega/api/witness-weights/resume"], "FS1's is FS_PATH; item 7's three are WEIGHTS_ROUTES (GT22)");
   assert.match(lib, /fs1: \{ method: "POST", path: FS_PATH \}/);
 });
 
-test("GT8 reads: GET only, from GATING_READS (the view and FS1's viewer gate); the page's own states", { skip: NO_UI_DEPS }, async () => {
+test("GT8 reads: GET only, from GATING_READS (the view, FS1's viewer gate and the witness weights); the page's own states", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
-  assert.deepEqual(u.allowedPaths(u.GATING_READS), ["/api/gating", "/omega/api/feature-switches"], "the view and FS1's own GET (FS_PATH)");
-  assert.deepEqual([u.GATING_READS.gating.everyMs, u.GATING_READS.viewer.everyMs], [60_000, 60_000]);
+  assert.deepEqual(u.allowedPaths(u.GATING_READS), ["/api/gating", "/omega/api/feature-switches", "/api/weighting/engine"], "the view, FS1's own GET (FS_PATH) and the witness weights (item 7, read only)");
+  assert.deepEqual([u.GATING_READS.gating.everyMs, u.GATING_READS.viewer.everyMs, u.GATING_READS.weights.everyMs], [60_000, 60_000, 300_000]);
   const pg = src("pages/Gating.tsx");
-  assert.deepEqual([...pg.matchAll(/usePoll\(\(\) => intelGet\(R, "(\w+)"\)/g)].map((m) => m[1]), ["gating", "viewer"]);
+  assert.deepEqual([...pg.matchAll(/usePoll\(\(\) => intelGet\(R, "(\w+)"\)/g)].map((m) => m[1]), ["gating", "viewer", "weights"]);
   assert.match(pg, /const canControl = obj\(viewer\.data\)\?\.viewer\?\.can_control === true;/, "the owner gate is FS1's viewer.can_control");
   assert.doesNotMatch(src("lib/intel.ts"), /#[0-9a-fA-F]{3,6}\b/, "no hex-like issue numbers in lib/intel.ts");
   // The states: loading, the unread error line (route and status, retry, last ok), a viewer, saved and failed.
@@ -396,4 +416,479 @@ test("GT13 readOnlyEnv passes only plain config values beside the wrapped DB and
   const body = await readGatingView(wide);
   assert.equal(body.schema, "cryptophys.gating-view.v1");
   assert.deepEqual(touched, [], "no other binding was touched");
+});
+
+test("GT14 the Gating smoke waits for this commit's AI Worker deploy (the other workflow) by its check-run, read only and bounded; its retry stays", () => {
+  const wf = readFileSync(new URL("../.github/workflows/deploy-nexus-dashboard.yml", import.meta.url), "utf8");
+  const worker = readFileSync(new URL("../.github/workflows/deploy-worker.yml", import.meta.url), "utf8");
+  // The AI Worker workflow's deploy job: its key is the check-run's name.
+  const jobKey = worker.match(/^jobs:\n  ([\w-]+):\n/m)[1];
+  assert.equal(jobKey, "deploy");
+  assert.match(wf, /^permissions:\n  contents: read\n  # [^\n]*\n  checks: read\n  actions: read\n/m, "checks: read and actions: read only, beside contents: read");
+  const wait = wf.indexOf("- name: Wait for this commit's AI Worker deploy");
+  const smoke = wf.indexOf("- name: Smoke test the Gating view");
+  assert.ok(wait > 0 && smoke > wait, "the wait comes right before the Gating smoke");
+  const step = wf.slice(wait, smoke);
+  assert.match(step, /commits\/\$\{GITHUB_SHA\}\/check-runs\?per_page=100/, "the commit's check-runs (actions/runs?head_sha= lists none for a main commit)");
+  assert.doesNotMatch(step.slice(step.indexOf("run: |")), /actions\/runs\?head_sha=/, "the script never lists runs by head_sha");
+  assert.ok(step.includes(`select(.app.slug == "github-actions" and .name == "${jobKey}")`), "the deploy job's check, by its name");
+  assert.ok(step.includes('select(.path == ".github/workflows/deploy-worker.yml")'), "its run is the AI Worker workflow's");
+  // A commit that changes none of deploy-worker.yml's paths deploys no AI Worker: the wait's path rule equals that filter.
+  const paths = [...worker.match(/^    paths:\n((?:      - .+\n)+)/m)[1].matchAll(/- "([^"]+)"/g)].map((m) => m[1]);
+  const rule = new RegExp(step.match(/AI_PATHS='([^']+)'/)[1]);
+  for (const p of paths) {
+    const sample = p.endsWith("/**") ? `${p.slice(0, -3)}/x.mjs` : p;
+    assert.ok(rule.test(sample), `${p} counts as an AI Worker path`);
+  }
+  for (const other of ["workers/xauusd-nexus-dashboard/ui/src/x.ts", "docs/CHANGELOG.md", ".github/workflows/deploy-nexus-dashboard.yml", "scripts/x.mjs"]) assert.ok(!rule.test(other), `${other} is not`);
+  assert.match(step, /nothing to wait for"; exit 0/, "a Nexus-only change does not wait");
+  assert.match(step, /grace=30; \[ -z "\$files" \] && grace=12/, "a check that never appears stops the wait (5 min, 2 when the paths are unknown)");
+  assert.match(step, /seq 1 90/, "bounded: 90 x 10 s");
+  assert.doesNotMatch(step, /exit 1/, "the wait never fails the deploy; the smoke decides");
+  assert.match(wf.slice(smoke, smoke + 4000), /for \(let i = 0; i < 30; i\+\+\)/, "the Gating smoke keeps its retry");
+});
+
+test("GT15 PR-RFC2b: HARMONIC_PRZ_LEVEL_MODE read only beside the latest decision's harmonic PRZ record, price-free; a node in the council column", async () => {
+  const PRZ = fixture("gating-prz.json");
+  // The row: read only here (no control), the value the config's "record".
+  const row = PRZ.switches.find((r) => r.key === "HARMONIC_PRZ_LEVEL_MODE");
+  assert.deepEqual([row.value, row.source, row.write], ["record", "config", "feature-switch"]);
+  assert.equal(GATING_FS1_CONTROLS.includes("HARMONIC_PRZ_LEVEL_MODE"), false, "never a Gating control");
+  // The part: the decision's own record, only its price-free fields.
+  assert.deepEqual(PRZ.harmonic_prz, {
+    mode: "record", applied: false,
+    counts: { scanned: 11, key_level: 0, waypoint: 1, held: 0, capped: 0, removed: 0, rejected: 10 },
+    micro: { gmi_absorption: 0, lens_b_sweep: 0, smc_choch_plus: 0 }, cautions: [],
+    effect: { zones_without: 19, zones_with: 19, zones_added: 0, zones_removed: 0, zones_with_prz: 0, candidates_added: 0, candidates_removed: 0 }
+  });
+  for (const f of ["gating.json", "gating-pass.json", "gating-trigger.json", "gating-noplan.json", "gating-empty.json"]) assert.equal(fixture(f).harmonic_prz, null, `${f}: no record, null`);
+  assert.equal(harmonicPrzPart(null), null);
+  assert.equal(harmonicPrzPart({ harmonic_prz: { mode: "off" } }), null);
+  const leak = harmonicPrzPart({ harmonic_prz: { mode: "on", applied: true, cautions: [{ side: "long", text: "a PRZ at 4012.5" }], patterns: [{ prz_low: 4001 }] } });
+  assert.equal(leak.applied, true);
+  assert.equal(leak.cautions[0].text.includes("4012"), false, "a smuggled price is masked");
+  assert.equal("patterns" in leak, false, "only the whitelisted fields are copied");
+  // The page: the node in the council column after smc_confirm, read only (fs1_page), its result from the part.
+  const lib = read("workers/xauusd-nexus-dashboard/ui/src/lib/gating.ts");
+  assert.match(lib, /export const COUNCIL_IDS = \["allowed", "council", "confidence", "stance", "smc_confirm", "harmonic_prz"\] as const;/);
+  assert.match(lib, /\{ k: "HARMONIC_PRZ_LEVEL_MODE", v: swValue\(g, "HARMONIC_PRZ_LEVEL_MODE"\), where: "fs1_page" \}/);
+  const page = read("workers/xauusd-nexus-dashboard/ui/src/pages/Gating.tsx");
+  assert.match(page, /smc_confirm: "D", harmonic_prz: "D",/);
+  assert.match(page, /cards\(\["allowed", "council", "confidence", "stance", "smc_confirm", "harmonic_prz"\]\)/);
+  // The route stays read only: readGatingView takes the part from the stored decision, through readOnlyEnv.
+  assert.match(read("src/gating-view.mjs"), /harmonic_prz: harmonicPrzPart\(decision\)/);
+});
+
+// ---------------------------------------------------------------- PR-RFC2a: the AMD guard and corroboration on the page
+
+import { readGatingView as readGatingViewAmd, readOnlyEnv as readOnlyEnvAmd } from "../src/gating-view.mjs";
+import { amdGuardRecord, amdCorroborationRecord, AMD_GUARD_CHECK } from "../src/amd-guard.mjs";
+
+/** The pass decision (a BUY at a limit) with the stamps the engine writes at record or on, and its RFC1-comparable outcome. */
+function amdDecision({ mode = "record", held = false } = {}) {
+  const d = decisionOf(OPEN_ZONES, "limit");
+  const active = { state: "MANIPULATION", direction: -1, manipulation: { reclaimed: false } };
+  const overruled = held ? { by: "guardrail", wanted: "BUY", failed: [{ check: AMD_GUARD_CHECK, detail: "the AMD phase reads MANIPULATION (a buy-side sweep above the accumulation, not reclaimed): no new entry until it reclaims or resolves" }] } : null;
+  const stance = held ? "WAIT" : d.stance;
+  return {
+    ...d, stance, ...(held ? { overruled, trade: null } : {}),
+    amd_guard: amdGuardRecord({ mode, analysis: active, stance, overruled }),
+    amd_corroboration: amdCorroborationRecord({ mode, corroboration: { gmi_absorption: -1, lens_b_sweep: 0 }, footprintStatus: "SELL WALL LIMIT", stance: held ? "WAIT" : "BUY" }),
+    ...(held ? {} : { amd_outcome: { rule: "rfc1_cell_c_own_net", status: "closed", net_r: -0.8, gross_r: -0.7 } })
+  };
+}
+async function amdBody(decision, extraEnv = {}) {
+  const env = { ...(await freshEnv()), ...extraEnv };
+  await env.SIGNAL_CACHE.put(DECISION_LATEST_KEY, JSON.stringify(decision));
+  return { status: "ok", ...(await readGatingViewAmd(env, { now: Date.parse(decision.bar_close) + 7 * 60_000 })) };
+}
+
+test("GT-AMD1 the route: the decision's AMD stamps and both switches pass through readOnlyEnv, price-masked; the switches are Gating FS1 controls", async () => {
+  const body = await amdBody(amdDecision());
+  priceFree(body, "amd body");
+  assert.deepEqual(body.decision.amd_guard, { mode: "record", state: "MANIPULATION", direction: -1, reclaimed: false, active: true, analyzed: true, would_block: true, applied: false, side: "BUY", reason: AMD_GUARD_CHECK });
+  assert.deepEqual([body.decision.amd_corroboration.side, body.decision.amd_corroboration.counter_absorption, body.decision.amd_corroboration.would_block, body.decision.amd_corroboration.footprint_status], ["BUY", true, true, "SELL WALL LIMIT"]);
+  assert.deepEqual(body.decision.amd_outcome, { rule: "rfc1_cell_c_own_net", status: "closed", net_r: -0.8 });
+  const rows = body.switches.filter((r) => /^AMD_(MANIPULATION_GUARD|CORROBORATION)_MODE$/.test(r.key));
+  assert.deepEqual(rows.map((r) => [r.key, r.value]), [["AMD_MANIPULATION_GUARD_MODE", "record"], ["AMD_CORROBORATION_MODE", "record"]], "wrangler's record");
+  assert.ok(rows.every((r) => "amd_metrics" in r), "each row carries its live record (null here: the seed's D1 has no engine_decisions table, read only)");
+  // Read only: the route never writes, also with the AMD stamps (every statement but a SELECT refused).
+  const env = await freshEnv();
+  const ro = readOnlyEnvAmd(env);
+  await assert.rejects(ro.DB.prepare("UPDATE engine_decisions SET decision_json = '{}'").run(), /gating_view_read_only/);
+  await assert.rejects(ro.SIGNAL_CACHE.put("x", "y"), /gating_view_read_only/);
+  // A decision without stamps (the switches off, or before PR-RFC2a): null parts.
+  const plain = await amdBody(decisionOf(OPEN_ZONES, "limit"));
+  assert.deepEqual([plain.decision.amd_guard, plain.decision.amd_corroboration, plain.decision.amd_outcome], [null, null, null]);
+});
+
+test("GT-AMD2 the nodes: AMD manipulation guard and AMD corroboration beside the guardrails, their results per mode, their FS1 controls; the held decision's confidence is not evaluated", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  assert.deepEqual([...u.AMD_IDS], ["amd_guard", "amd_corroboration"]);
+  for (const id of u.AMD_IDS) { assert.equal(u.NODE_BY_ID[id].stage, "guardrails"); assert.ok(!u.GUARD_IDS.includes(id), "not a guardrailsFor check (GT5 stays exact)"); }
+  assert.deepEqual(u.NODE_BY_ID.amd_guard.settings({ switches: [] })[0].control, { kind: "fs1", key: "AMD_MANIPULATION_GUARD_MODE" });
+  assert.deepEqual(u.NODE_BY_ID.amd_corroboration.settings({ switches: [] })[0].control, { kind: "fs1", key: "AMD_CORROBORATION_MODE" });
+  const rec = await amdBody(amdDecision());
+  assert.deepEqual(u.resultOf(rec, "amd_guard"), { one: { state: "read", detail: "AMD MANIPULATION, not reclaimed: record, would have blocked the BUY; on its own it closed at -0.8R" }, label: "would block" });
+  assert.deepEqual(u.resultOf(rec, "amd_corroboration"), { one: { state: "read", detail: "▲ counter-absorption · ▼ corroborated (gmi_absorption) · footprint SELL WALL LIMIT · the BUY was taken against counter-absorption (a caution; counterfactual block recorded)" }, label: "caution" });
+  const held = await amdBody(amdDecision({ mode: "on", held: true }), { AMD_MANIPULATION_GUARD_MODE: "on" });
+  assert.deepEqual(u.resultOf(held, "amd_guard"), { one: { state: "fail", detail: "AMD MANIPULATION, not reclaimed: held the BUY back (amd_manipulation_active)" }, label: "held" });
+  assert.equal(u.resultOf(held, "confidence").one.detail, "not evaluated: the side failed a guardrail first");
+  assert.match(u.resultOf(held, "stance").one.detail, /held back by guardrail: amd_manipulation_active/);
+  const off = await amdBody(decisionOf(OPEN_ZONES, "limit"), { AMD_MANIPULATION_GUARD_MODE: "off", AMD_CORROBORATION_MODE: "off" });
+  assert.deepEqual([u.resultOf(off, "amd_guard").one.state, u.resultOf(off, "amd_corroboration").one.state], ["skip", "skip"]);
+  const unrecorded = await amdBody(decisionOf(OPEN_ZONES, "limit"));
+  assert.deepEqual(u.resultOf(unrecorded, "amd_guard").one, { state: "unread", detail: "not recorded on this decision" });
+  // Drawn beside the guardrails (column G2) and listed in the guardrails section on a phone.
+  assert.deepEqual(u.graphIds([]).filter((x) => u.AMD_IDS.includes(x.id)).map((x) => x.col), ["G2", "G2"]);
+  const html = u.render(({ d }) => u.GatingView({ d, canControl: true }), rec);
+  for (const t of ["AMD manipulation guard", "AMD corroboration", "would block", "caution"]) assert.ok(html.includes(t), t);
+  priceFree(rec, "rec");
+});
+
+test("GT16 PR-G2.1: the squeeze guard, the council skip, the cell gate and the blackout minutes are FS1 controls on their nodes", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const rowOf = (k) => MIXED.switches.find((r) => r.key === k);
+  // Each node names its FS1 key as an owner control (no longer "config: changes via PR"); each posts to FS1's route.
+  const owned = { room: ["SQUEEZE_GUARD"], council: ["COUNCIL_SKIP_BLOCKED"], cell_gate: ["RANGE_CELL_GATE"], flag_blackout: ["BLACKOUT_BEFORE_MINUTES", "BLACKOUT_AFTER_MINUTES"] };
+  for (const [node, keys] of Object.entries(owned)) {
+    const settings = u.NODE_BY_ID[node].settings(MIXED);
+    for (const k of keys) {
+      const s = settings.find((x) => x.k === k);
+      assert.deepEqual([s?.control, s?.where], [{ kind: "fs1", key: k }, undefined], `${node}: ${k} is an FS1 control`);
+      assert.equal(s.v, rowOf(k).value, `${k}: the row's value`);
+      assert.deepEqual(u.requestOf({ kind: "fs1", key: k, value: "x" }).path, "/omega/api/feature-switches");
+    }
+  }
+  // The rows as the registry gives them: two emergency stops, SQUEEZE_GUARD restarts the mode evidence, two number rows.
+  assert.deepEqual(["SQUEEZE_GUARD", "COUNCIL_SKIP_BLOCKED", "RANGE_CELL_GATE"].map((k) => [rowOf(k).emergency_stop, rowOf(k).restarts_mode_evidence]), [[true, true], [false, false], [true, false]]);
+  assert.deepEqual([rowOf("BLACKOUT_BEFORE_MINUTES").number, rowOf("BLACKOUT_AFTER_MINUTES").number], [{ min: 30, max: 240, step: 15, unit: "minutes" }, { min: 0, max: 90, step: 15, unit: "minutes" }]);
+  // The emergency stop's confirm asks for its key, typed (the Feature switches rule); the ev warning on SQUEEZE_GUARD.
+  const cell = await page(MIXED, { canControl: true, initial: { sel: "cell_gate", pending: { kind: "fs1", key: "RANGE_CELL_GATE", value: "off" } } });
+  for (const t of ["Turn range cell gate off?", "RANGE_CELL_GATE: on → off", "Type the key to confirm", "placeholder=\"RANGE_CELL_GATE\""]) assert.ok(cell.includes(t), t);
+  const room = await page(MIXED, { canControl: true, initial: { sel: "room", pending: { kind: "fs1", key: "SQUEEZE_GUARD", value: "off" } } });
+  for (const t of ["Turn squeeze guardrail off?", "Type the key to confirm", "Not an era switch.", "Restarts mode evidence."]) assert.ok(room.includes(t), t);
+  const council = await page(MIXED, { canControl: true, initial: { sel: "council", pending: { kind: "fs1", key: "COUNCIL_SKIP_BLOCKED", value: "off" } } });
+  assert.ok(council.includes("COUNCIL_SKIP_BLOCKED: on → off") && !council.includes("Type the key to confirm"), "not an emergency stop: no typed key");
+  // The number control: a stepper inside the row's bounds and step; the confirm as any FS1 change.
+  const n = u.numberOf(rowOf("BLACKOUT_BEFORE_MINUTES"));
+  assert.deepEqual([u.stepNumber("120", 1, n), u.stepNumber("120", -1, n), u.stepNumber("240", 1, n), u.stepNumber("30", -1, n), u.stepNumber("x", 1, n)], ["135", "105", "240", "30", "45"]);
+  const after = u.numberOf(rowOf("BLACKOUT_AFTER_MINUTES"));
+  assert.deepEqual([u.stepNumber("0", -1, after), u.stepNumber("90", 1, after)], ["0", "90"]);
+  assert.equal(u.numberText(n), "30–240 minutes, step 15");
+  assert.equal(u.numberOf(rowOf("SQUEEZE_GUARD")), null);
+  for (const v of ["105", "135"]) assert.ok(rowOf("BLACKOUT_BEFORE_MINUTES").values.includes(v), `${v} is one of the row's steps`);
+  const bl = await page(MIXED, { canControl: true, initial: { sel: "flag_blackout", pending: { kind: "fs1", key: "BLACKOUT_BEFORE_MINUTES", value: "135" } } });
+  for (const t of ["aria-label=\"Lower BLACKOUT_BEFORE_MINUTES\"", "aria-label=\"Raise BLACKOUT_AFTER_MINUTES\"", "30–240 minutes, step 15", "0–90 minutes, step 15", "BLACKOUT_BEFORE_MINUTES: 120 → 135", "Confirm change"]) assert.ok(bl.includes(t), t);
+  assert.doesNotMatch(bl, /aria-label="Event blackout: minutes before \(BLACKOUT_BEFORE_MINUTES\)"[^>]*role="radiogroup"/, "no row of every step");
+  // A viewer: the same four nodes, no control.
+  for (const sel of Object.keys(owned)) {
+    const v = await page(MIXED, { canControl: false, initial: { sel } });
+    assert.doesNotMatch(v, /role="radio"|Confirm change|aria-label="Raise|aria-label="Lower/, sel);
+    assert.match(v, /Owner only/, sel);
+  }
+});
+
+test("GT17 the Gating smoke asserts, read only, the five PR-G2.1 FS1 rows: present, written through Feature switches, each holding a value its row allows", () => {
+  const wf = readFileSync(new URL("../.github/workflows/deploy-nexus-dashboard.yml", import.meta.url), "utf8");
+  const at = wf.indexOf("- name: Smoke test the Gating view");
+  const step = wf.slice(at, wf.indexOf("\n      - name: ", at + 10));
+  assert.ok(at > 0 && step.length > 0);
+  const five = ["SQUEEZE_GUARD", "COUNCIL_SKIP_BLOCKED", "RANGE_CELL_GATE", "BLACKOUT_BEFORE_MINUTES", "BLACKOUT_AFTER_MINUTES"];
+  assert.ok(step.includes(`const FIVE = ${JSON.stringify(five).replace(/,/g, ", ")};`), "the five keys");
+  assert.match(step, /r\.write !== "feature-switch"/);
+  assert.match(step, /!r\.values\.map\(String\)\.includes\(String\(r\.value\)\)/, "the value is one its row allows");
+  assert.match(step, /FS1 rows missing or out of their values/);
+  assert.match(step, /fs1: Object\.fromEntries\(FIVE\.map/, "the live values are logged (no price: on/off and minutes)");
+  // Read only: the step never posts or sends a body.
+  assert.doesNotMatch(step, /method:\s*["']POST["']|body:\s*JSON\.stringify/);
+  // The same rule passes on every seeded Gating body (the production config).
+  for (const f of ["gating.json", "gating-pass.json", "gating-noplan.json", "gating-trigger.json"]) {
+    const body = JSON.parse(readFileSync(new URL(`./fixtures/nexus-gating/${f}`, import.meta.url), "utf8"));
+    for (const k of five) {
+      const r = body.switches.find((x) => x.key === k);
+      assert.ok(r && r.write === "feature-switch" && r.values.map(String).includes(String(r.value)), `${f}: ${k}`);
+    }
+  }
+});
+
+test("GT18 PR-G2.2: the council knobs are owner controls (preview with the shadow evidence, then a confirm repeating from, a reset), read only for a viewer, through Nexus' same-origin /omega/api/* forward", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const { OWNER_KNOB_IDS, OWNER_KNOB_REVERT } = await import("../src/council-knob-owner.mjs");
+  assert.deepEqual([...u.KNOB_IDS], [...OWNER_KNOB_IDS], "the page's knobs are the route's");
+  assert.equal(u.CONTROL_ROUTES.knob.path, "/omega/api/council-knobs");
+  // The knob rows as /api/gating gives them: the owner's bounds (min_confidence floored at 0.40), code default, who set it.
+  const conf = u.knobOf(MIXED, "decision.min_confidence");
+  assert.deepEqual([conf.min, conf.max, conf.step, conf.code, conf.value, conf.set_by, conf.ownerWrite], [0.4, 0.6, 0.05, 0.4, 0.4, null, true]);
+  assert.deepEqual([u.stepKnob(0.4, -1, conf), u.stepKnob(0.4, 1, conf), u.stepKnob(0.6, 1, conf), u.stepKnob(0.45, 1, conf)], [0.4, 0.45, 0.6, 0.5]);
+  const rrr = u.knobOf(MIXED, "decision.min_rrr.intraday");
+  assert.deepEqual([u.knobText(1.5, rrr), u.knobText(0.5, conf), u.knobRangeText(rrr), u.stepKnob(1.5, -1, rrr), u.stepKnob(2.5, 1, rrr)], ["1.5R", "0.50", "1.0R–2.5R, step 0.1", 1.4, 2.5]);
+  assert.equal(u.knobOf(MIXED, "decision.unknown"), null);
+  // PR-G2.4 add-on: a tuner-set knob carries its own since (the row's top-level since; the owner's keeps owner.since).
+  const tunerG = { thresholds: { knobs: [{ id: "decision.min_confidence", label: "x", code: 0.4, live: 0.45, min: 0.3, max: 0.6, step: 0.05, owner_min: 0.4, set_by: "tuner", since: "2026-01-02T03:04:05.000Z", owner: null }] } };
+  assert.deepEqual([u.knobOf(tunerG, "decision.min_confidence").set_by, u.knobOf(tunerG, "decision.min_confidence").since, u.knobOf(tunerG, "decision.min_confidence").from], ["tuner", "2026-01-02T03:04:05.000Z", null]);
+  // The nodes: the mode in force's knob is the control; range's quorum and scalp's reward stay config.
+  const ctl = (node, g) => u.NODE_BY_ID[node].settings(g).find((s) => s.k.startsWith("decision."));
+  assert.deepEqual(ctl("quorum", MIXED).control, { kind: "knob", id: "decision.quorum_min.intraday" });
+  assert.deepEqual(ctl("reward", MIXED).control, { kind: "knob", id: "decision.min_rrr.intraday" });
+  assert.deepEqual(ctl("confidence", MIXED).control, { kind: "knob", id: "decision.min_confidence" });
+  const range = { ...MIXED, thresholds: { ...MIXED.thresholds, mode_in_force: "range" } }, scalp = { ...MIXED, thresholds: { ...MIXED.thresholds, mode_in_force: "scalp" } };
+  assert.deepEqual([ctl("quorum", range).control, ctl("quorum", range).where], [undefined, "config"]);
+  assert.deepEqual([ctl("reward", scalp).control, ctl("reward", scalp).where, ctl("quorum", scalp).control], [undefined, "config", { kind: "knob", id: "decision.quorum_min.scalp" }]);
+  // An older /api/gating without owner_write: read only, as before.
+  const old = { ...MIXED, thresholds: { ...MIXED.thresholds, knobs: MIXED.thresholds.knobs.map(({ owner_write, ...k }) => k) } };
+  assert.deepEqual([ctl("confidence", old).control, ctl("confidence", old).where], [undefined, "knob"]);
+  // The copy: no longer proposals only.
+  assert.doesNotMatch(u.WHERE_HINT.knob, /only through a council proposal/);
+  assert.match(u.WHERE_HINT.knob, /The owner sets it here/);
+  assert.equal(u.WHERE_TEXT.knob, "council knob (owner or proposal → shadow)");
+  // The preview posts { knob, value } only (no confirm: the route writes nothing); the confirm repeats from; a stale refusal brings the fresh preview.
+  const calls = [];
+  const answer = (body, status = 200) => async (url, init) => { calls.push({ url, body: JSON.parse(init.body), credentials: init.credentials, method: init.method }); return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }); };
+  const pv = await u.previewKnob("decision.min_confidence", 0.45, answer({ ok: true, confirm_required: true, preview: { from: 0.4, value: 0.45, evidence: { changed: 34, pass: true } } }));
+  assert.deepEqual([pv.ok, pv.data.preview.from, calls.at(-1)], [true, 0.4, { url: "/omega/api/council-knobs", body: { knob: "decision.min_confidence", value: 0.45 }, credentials: "same-origin", method: "POST" }]);
+  const stale = await u.sendChange({ kind: "knob", knob: "decision.min_confidence", value: 0.45, from: 0.4 }, answer({ ok: false, error: "stale", preview: { from: 0.45, value: 0.45 } }, 400));
+  assert.deepEqual(stale, { ok: false, error: "stale", preview: { from: 0.45, value: 0.45 } });
+  assert.deepEqual(calls.at(-1).body, { knob: "decision.min_confidence", value: 0.45, confirm: true, from: 0.4 });
+  for (const code of ["stale", "below_floor", "unchanged", "invalid_value", "not_owner_held", "owner_only", "unavailable"]) assert.notEqual(u.knobErrorWords(code), "refused. Nothing changed.", code);
+  // The evidence and the revert in words (OWNER_KNOB_REVERT's numbers).
+  assert.deepEqual(u.knobEvidenceLines({ changed: 34, removed: 31, added: 0, switched: 3, mean_gain_r: 0.08, recent_gain_r: 0.05, bootstrap_low_r: 0.01, pass: true }), [
+    "34 decisions over the last 60 days would have traded differently (31 fewer, 0 more, 3 switched side)",
+    "mean gain +0.08R per changed decision · newest quarter +0.05R · bootstrap 2.5% bound +0.01R", "the tuner's own gate passes this value"]);
+  assert.match(u.knobEvidenceLines({ changed: 2, pass: false, reason: "2 of 30 changed decisions measured" })[2], /does not pass it: 2 of 30/);
+  assert.match(u.knobRevertText({ ...OWNER_KNOB_REVERT, mode: "swing" }), new RegExp(`once ${OWNER_KNOB_REVERT.losing_trades} closed Omega trades .*\\(swing mode\\) while their net is below ${OWNER_KNOB_REVERT.net_below_r}R`));
+  // The council node lists all six; the owner gets a stepper and Preview, a viewer the values only.
+  const owner = await page(MIXED, { canControl: true, initial: { sel: "council" } });
+  for (const id of OWNER_KNOB_IDS) assert.ok(owner.includes(`aria-label="Raise ${id}"`), id);
+  assert.match(owner, />Preview</);
+  const viewer = await page(MIXED, { canControl: false, initial: { sel: "council" } });
+  assert.match(viewer, /Council knobs/);
+  assert.doesNotMatch(viewer, />Preview<|aria-label="Raise decision|>Reset<|Confirm change/);
+  // Nexus reaches the route same-origin: /omega/api/* forwards unchanged to the Omega Worker (the person's Access identity), no proxy of its own.
+  const worker = read("workers/xauusd-nexus-dashboard/src/index.ts");
+  assert.match(worker, /if \(!isPage\) return env\.OMEGA_PAGE\.fetch\(request\);/);
+  assert.doesNotMatch(worker, /council-knobs|CF_ACCESS_CLIENT|service.?token/i);
+  const omega = read("workers/xauusd-omega/src/omega.mjs");
+  const route = omega.slice(omega.indexOf('route === "POST /api/council-knobs"'), omega.indexOf("FS1 (owner 2026-11-25"));
+  assert.match(route, /personJson\(request, url, identity, 1024\)/, "a person, same origin, JSON");
+  assert.match(route, /identity\.sub !== ownerSub\) return json\(\{ error: "owner_only" \}, 403\)/);
+});
+
+test("GT19 PR-G2.3: the room pin per trading mode on the Room node (preview with the learner's replay, a confirm repeating from, unpin), frozen and viewer read only", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const { ROOM_PIN_STEP } = await import("../src/room-pin.mjs");
+  const { ROOM_MODES, ROOM_MIN, ROOM_MAX } = await import("../src/room-tuning.mjs");
+  assert.equal(u.CONTROL_ROUTES.room_pin.path, "/omega/api/room-pin");
+  assert.deepEqual(Object.keys(MIXED.thresholds.room_atr_modes), [...ROOM_MODES], "a row per mode");
+  // The rows as /api/gating gives them: the learner's bounds and the pin's step.
+  const r = u.roomOf(MIXED, "intraday");
+  assert.deepEqual([r.value, r.source, r.min, r.max, r.step, r.ownerWrite, r.frozen], [1, "default", ROOM_MIN, ROOM_MAX, ROOM_PIN_STEP, true, false]);
+  assert.deepEqual([u.stepRoom(1, 1, r), u.stepRoom(1, -1, r), u.stepRoom(1.5, 1, r), u.stepRoom(0.5, -1, r), u.stepRoom(1.15, 1, r)], [1.05, 0.95, 1.5, 0.5, 1.2]);
+  assert.deepEqual([u.roomText(1), u.roomText(1.25), u.roomText(null)], ["1× ATR", "1.25× ATR", "—"]);
+  // The node: the mode in force's room is the pin control; without room_atr_modes (an older read) read only, as before.
+  const setting = (g) => u.NODE_BY_ID.room.settings(g).find((s) => s.k.startsWith("room ATR"));
+  assert.deepEqual(setting(MIXED).control, { kind: "room_pin", mode: "intraday" });
+  const old = { ...MIXED, thresholds: { ...MIXED.thresholds, room_atr_modes: undefined } };
+  assert.deepEqual([setting(old).control, setting(old).where], [undefined, "auto"]);
+  const frozen = { ...MIXED, thresholds: { ...MIXED.thresholds, room_atr_modes: Object.fromEntries(ROOM_MODES.map((m) => [m, { value: 1, source: "frozen", learner: 1, since: null }])) } };
+  assert.deepEqual([setting(frozen).control, setting(frozen).where, setting(frozen).v], [undefined, "config", "1× ATR · frozen"]);
+  // Bodies: the preview { mode, value } only; the pin repeats from; the unpin is reset; a stale refusal brings the fresh preview.
+  const calls = [];
+  const answer = (body, status = 200) => async (url, init) => { calls.push({ url, body: JSON.parse(init.body), credentials: init.credentials, method: init.method }); return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }); };
+  const pv = await u.previewRoomPin("intraday", 1.25, answer({ ok: true, confirm_required: true, preview: { mode: "intraday", from: 1, value: 1.25, learner: 1 } }));
+  assert.deepEqual([pv.ok, calls.at(-1)], [true, { url: "/omega/api/room-pin", body: { mode: "intraday", value: 1.25 }, credentials: "same-origin", method: "POST" }]);
+  const stale = await u.sendChange({ kind: "room_pin", mode: "intraday", value: 1.25, from: 1 }, answer({ ok: false, error: "stale", preview: { from: 1.1, value: 1.25 } }, 400));
+  assert.deepEqual([stale, calls.at(-1).body], [{ ok: false, error: "stale", preview: { from: 1.1, value: 1.25 } }, { mode: "intraday", value: 1.25, confirm: true, from: 1 }]);
+  await u.sendChange({ kind: "room_unpin", mode: "swing" }, answer({ ok: true, changed: true }));
+  assert.deepEqual(calls.at(-1).body, { mode: "swing", reset: true });
+  for (const code of ["room_tuning_frozen", "stale", "unchanged", "invalid_value", "not_pinned", "owner_only", "unavailable"]) assert.notEqual(u.roomErrorWords(code), "refused. Nothing changed.", code);
+  // The replay in words; an untested value says so.
+  const ev = { active: 1, decisions: 412, scored: 388, accuracy: 0.44, entries_taken: 51, arm: { value: 1.25, verdict: "not_better", accuracy: 0.43, control_accuracy: 0.44, same_decisions: 380, differing_decisions: 22 } };
+  assert.deepEqual(u.roomEvidenceLines(ev, 1.25), ["412 decisions over the learner's last 21 days, 388 scored; at the value in force (1× ATR) 44% right, 51 entries",
+    "the learner's arm at 1.25× ATR: not better than the value in force · 43% right against 44% for the value in force, over 380 decisions (22 decided differently)"]);
+  assert.match(u.roomEvidenceLines({ ...ev, arm: null }, 1.15)[1], /no arm at 1\.15× ATR .*untested/);
+  // Pages: the owner gets a stepper per mode (the mode in force on the node, the others below); frozen and a viewer get none.
+  const owner = await page(MIXED, { canControl: true, initial: { sel: "room" } });
+  for (const m of ROOM_MODES) assert.ok(owner.includes(`aria-label="Raise the ${m} room"`), m);
+  assert.match(owner, /Room in the other modes/);
+  const fz = await page(frozen, { canControl: true, initial: { sel: "room" } });
+  assert.doesNotMatch(fz, /aria-label="Raise the|>Preview<|room pin · owner/);
+  const viewer = await page(MIXED, { canControl: false, initial: { sel: "room" } });
+  assert.doesNotMatch(viewer, /aria-label="Raise the|>Preview<|>Unpin<|Confirm pin/);
+  // The route: a person, same origin, the owner only, on the Omega Worker; Nexus forwards /omega/api/* unchanged.
+  const omega = read("workers/xauusd-omega/src/omega.mjs");
+  const route = omega.slice(omega.indexOf('route === "POST /api/room-pin"'), omega.indexOf('route === "POST /api/council-knobs"'));
+  assert.match(route, /personJson\(request, url, identity, 512\)/);
+  assert.match(route, /identity\.sub !== ownerSub\) return json\(\{ error: "owner_only" \}, 403\)/);
+  assert.doesNotMatch(read("workers/xauusd-nexus-dashboard/src/index.ts"), /room-pin/);
+});
+
+test("GT20 PR-G2.6: STRATEGY_VETOES_OFF is a Gating control: one toggle per veto, the on-list sent whole through FS1's POST, the key typed and the mode-evidence warning; read only for a viewer", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  // The No veto node carries the row as an FS1 control (ev), no longer the Feature switches page's read-only line.
+  const s = u.NODE_BY_ID.no_veto.settings(MIXED).find((x) => x.k.startsWith("STRATEGY_VETOES_OFF"));
+  assert.deepEqual([s.control, s.ev, s.where, s.v], [{ kind: "fs1", key: "STRATEGY_VETOES_OFF" }, true, undefined, "prophet,gmi,swing_sentiment"]);
+  // Pure helpers: a tap toggles one token in the row's order; the change in words.
+  const T = ["prophet", "gmi", "swing_sentiment"];
+  assert.deepEqual([u.tapToken(T, T, "prophet"), u.tapToken(T, ["gmi"], "prophet"), u.tapToken(T, [], "swing_sentiment")], [["gmi", "swing_sentiment"], ["prophet", "gmi"], ["swing_sentiment"]]);
+  assert.deepEqual([u.sameTokens(["gmi", "prophet"], ["prophet", "gmi"]), u.sameTokens(["gmi"], ["gmi", "prophet"])], [true, false]);
+  assert.equal(u.tokenChangeText(T, ["gmi", "swing_sentiment"], "veto"), "veto off: prophet");
+  assert.equal(u.tokenChangeText(["gmi"], ["prophet", "gmi", "swing_sentiment"]), "back on: prophet, swing_sentiment");
+  assert.equal(u.tokenChangeText(["gmi"], ["prophet"], "veto"), "veto off: gmi · veto back on: prophet");
+  assert.equal(u.tokenChangeText(T, T), "no change");
+  // The write: FS1's own POST, the on-list as the value (an empty list takes every veto off).
+  for (const value of [["gmi", "swing_sentiment"], []]) {
+    const calls = [];
+    const r = await u.sendChange({ kind: "fs1", key: "STRATEGY_VETOES_OFF", value }, async (url, init) => { calls.push({ url, body: JSON.parse(init.body), credentials: init.credentials }); return new Response(JSON.stringify({ ok: true, changed: true }), { status: 200, headers: { "content-type": "application/json" } }); });
+    assert.equal(r.ok, true);
+    assert.deepEqual(calls, [{ url: "/omega/api/feature-switches", body: { key: "STRATEGY_VETOES_OFF", value }, credentials: "same-origin" }]);
+  }
+  // Pages: the owner gets the toggles; a pending change shows the confirm with the key typed (an emergency stop) and the evidence line.
+  const owner = await page(MIXED, { canControl: true, initial: { sel: "no_veto" } });
+  for (const t of T) assert.match(owner, new RegExp(`aria-pressed="true"[^>]*>${t}<`), t);
+  assert.match(owner, /Not an era switch\./);
+  assert.doesNotMatch(owner, /Type the key to confirm/);
+  const pend = await page(MIXED, { canControl: true, initial: { sel: "no_veto", pending: { kind: "fs1", key: "STRATEGY_VETOES_OFF", value: ["gmi", "swing_sentiment"] } } });
+  assert.match(pend, /STRATEGY_VETOES_OFF: prophet,gmi,swing_sentiment → gmi,swing_sentiment/);
+  assert.match(pend, /veto off: prophet/);
+  assert.match(pend, /Type the key to confirm/);
+  assert.match(pend, /placeholder="STRATEGY_VETOES_OFF"/);
+  assert.match(pend, /Restarts mode evidence\./);
+  const viewer = await page(MIXED, { canControl: false, initial: { sel: "no_veto" } });
+  assert.match(viewer, /Owner only/);
+  assert.doesNotMatch(viewer, /the tokens on|Type the key to confirm/);
+});
+
+test("GT21 item 7: the Quorum node's witness weights from GET /api/weighting/engine: the active set against B-11, who set it, the tuner's replay and history; no control and no write", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  // The fixtures are the seed's bodies, and their shape is readWitnessTuning's (an empty env answers the same keys).
+  const { seedWeights, WEIGHTS_FILES } = await import("./support/nexus-gating-weights-seed.mjs");
+  const seed = seedWeights();
+  for (const [name, key] of Object.entries(WEIGHTS_FILES)) assert.deepEqual(fixture(name), seed[key], `${name}: regenerate with \`node test/support/nexus-gating-weights-seed.mjs --write\``);
+  const { readWitnessTuning } = await import("../src/witness-tuning.mjs");
+  const empty = { status: "ok", ...(await readWitnessTuning({}, { useCache: false })) };
+  assert.deepEqual(Object.keys(seed.auto).sort(), Object.keys(empty).sort(), "the body's keys are readWitnessTuning's");
+  assert.deepEqual(Object.keys(seed.auto.active).sort(), Object.keys(empty.active).sort());
+  // weightsOf: the rows in B-11's order, the active set summing to 1, the arms with a sample first (best accuracy first).
+  const v = u.weightsOf(seed.auto);
+  assert.equal(v.rows.length, 14);
+  assert.deepEqual(v.rows.map((r) => r.key), Object.keys(seed.auto.default_weights));
+  assert.deepEqual([v.mode, v.source, v.sourceWord, v.sum, v.rows.find((r) => r.key === "SESSION").fixed], ["auto", "auto_tuned", "the tuner", 1, true]);
+  assert.deepEqual([u.weightPct(0.1895), u.weightDelta(0.1895, 0.1263), u.weightDelta(0.1263, 0.1263), u.weightDelta(0.117, 0.1263)], ["19.0%", "+6.3 pts", "", "−0.9 pts"]);
+  assert.deepEqual(v.arms.slice(0, 3).map((x) => x.verdict), ["holdout_failed", "not_better", "not_better"]);
+  assert.equal(v.armsTested, 3);
+  assert.equal(u.armAccuracyText(v.arms[0]), "56.1% right against 54.2% for the active set, 52 of 1540 decided differently");
+  assert.deepEqual([v.history.length, v.history[0].word], [1, "activated by the tuner"]);
+  assert.deepEqual([u.weightsOf(null), u.weightsOf({ status: "error" }), u.weightsOf({ status: "ok" })], [null, null, null]);
+  const frozen = u.weightsOf(seed.frozen);
+  assert.deepEqual([frozen.mode, frozen.modeWord, frozen.arms.length, frozen.reverse], ["default", u.TUNER_MODE_WORD.default, 0, null]);
+  // The page: the section on the Quorum node only, for the owner and a viewer alike, with no control of its own.
+  const owner = await page(MIXED, { canControl: true, initial: { sel: "quorum" }, weights: seed.auto });
+  assert.match(owner, /Witness weights/);
+  assert.match(owner, /set by the tuner since 14:00 UTC · 21:00 GMT\+7/);
+  // Until the owner opens the editor (GT22) the section has one button, "Set weights manually", and no input.
+  const section = owner.slice(owner.indexOf(">Witness weights"), owner.lastIndexOf("<button", owner.indexOf(">Set weights manually<")));
+  assert.doesNotMatch(section, /<button|<input/, "no control before the editor opens");
+  const viewer = await page(MIXED, { canControl: false, initial: { sel: "quorum" }, weights: seed.auto });
+  assert.match(viewer, /Witness weights/);
+  const council = await page(MIXED, { canControl: true, initial: { sel: "council" }, weights: seed.auto });
+  assert.doesNotMatch(council, />Witness weights/);
+  assert.match(await page(MIXED, { initial: { sel: "quorum" } }), /Reading the witness weights…/);
+  assert.match(await page(MIXED, { initial: { sel: "quorum" }, weightsError: "HTTP 500" }), /could not be read \(HTTP 500\)/);
+  // The node controls add no route for the weights (CONTROL_ROUTES unchanged; the owner's pin is WEIGHTS_ROUTES, GT22) and the AI Worker's read stays a GET.
+  assert.equal(Object.values(u.CONTROL_ROUTES).some((r) => /weight/.test(r.path)), false);
+  assert.match(read("src/index.ts"), /if \(url\.pathname === "\/api\/weighting\/engine"\) \{/);
+});
+
+test("GT22 item 7 (#837): the owner's pin of the witness weights on the Quorum node: a draft the server would accept, the impact preview, the confirm with WEIGHTS typed, the resume; a viewer and a frozen tuner get none", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const { seedWeights } = await import("./support/nexus-gating-weights-seed.mjs");
+  const { OWNER_WITNESS_BOUNDS, ownerWeightsOf, ownerWeightsProblems, shiftWeights, readWitnessTuning } = await import("../src/witness-tuning.mjs");
+  const seed = seedWeights();
+  // The pinned read keeps readWitnessTuning's keys (active adds pinned_at under a pin, #837).
+  const empty = { status: "ok", ...(await readWitnessTuning({}, { useCache: false })) };
+  assert.deepEqual(Object.keys(seed.pinned).sort(), Object.keys(empty).sort());
+  assert.deepEqual(Object.keys(seed.pinned.active).sort(), [...Object.keys(empty.active), "pinned_at"].sort());
+  // owner_pin as the page reads it; the bounds are the server's OWNER_WITNESS_BOUNDS.
+  const pa = u.ownerPinOf(seed.auto), pp = u.ownerPinOf(seed.pinned), pf = u.ownerPinOf(seed.frozen);
+  assert.deepEqual([pa.pinned, pa.tuner, pa.canPin, pa.cooldownUntil], [false, "auto", true, "2026-12-06T14:00:00.000Z"]);
+  assert.deepEqual([pp.pinned, pp.tuner, pp.canPin, pp.pinnedAt, pp.autoBefore.id], [true, "owner_pinned", true, "2026-12-02T08:15:00.000Z", seed.auto.active.id]);
+  assert.deepEqual([pf.tuner, pf.canPin], ["frozen", false]);
+  const b = pa.bounds;
+  assert.deepEqual([b.keys, b.min, b.max, b.sumTolerance, b.decimals, b.fixed, b.outside], [[...OWNER_WITNESS_BOUNDS.keys], OWNER_WITNESS_BOUNDS.min, OWNER_WITNESS_BOUNDS.max, OWNER_WITNESS_BOUNDS.sum_tolerance, OWNER_WITNESS_BOUNDS.decimals, { ...OWNER_WITNESS_BOUNDS.fixed }, [...OWNER_WITNESS_BOUNDS.outside]]);
+  assert.equal(u.ownerPinOf({ ...seed.auto, owner_pin: undefined }), null, "an older read: read only");
+  // The page's checks are the server's (ownerWeightsProblems), code for code.
+  const active = seed.auto.active.weights;
+  const cases = [active, seed.pinned.active.weights, { ...active, D1: 0.31 }, { ...active, D1: 0.0195 }, { ...active, SESSION: 0.03 }, { ...active, D1: active.D1 + 0.01 }, (({ NEWS, ...rest }) => rest)(active), { ...active, MSS: 0.05 }, { ...active, SESSION: 0.03, D1: active.D1 - 0.01 }];
+  for (const w of cases) assert.deepEqual(u.draftProblems(w, b), ownerWeightsProblems(ownerWeightsOf(w)), JSON.stringify(w));
+  for (const c of ["out_of_bounds:D1", "missing:NEWS", "unknown_witness:MSS", "fixed:SESSION", "sum_not_1"]) assert.notEqual(u.draftProblemText(c, b), c, c);
+  assert.equal(u.draftProblemText("out_of_bounds:D1", b), "Daily room outside 2.0%–28.0%");
+  // setDraftWeight: every move leaves a set the server accepts, the fixed and locked witnesses where they were.
+  let next = 7;
+  const rnd = () => { next = (next * 1103515245 + 12345) % 2147483648; return next / 2147483648; };
+  const tuned = b.keys.filter((k) => k !== "SESSION");
+  let d = u.draftOf(active, b);
+  for (let i = 0; i < 400; i += 1) {
+    const locked = tuned.filter(() => rnd() < 0.2);
+    const key = tuned[Math.floor(rnd() * tuned.length)];
+    const value = 0.005 + rnd() * 0.32;
+    const out = u.setDraftWeight(d, key, value, locked, b);
+    assert.deepEqual(ownerWeightsProblems(ownerWeightsOf(out)), [], `move ${i}: ${key} → ${value}`);
+    for (const k of [...locked, "SESSION"]) assert.equal(out[k], d[k], `move ${i}: ${k} held`);
+    if (!locked.includes(key) && out !== d) assert.ok(out[key] >= b.min && out[key] <= b.max);
+    d = out;
+  }
+  // Without locks a move is the tuner's own shiftWeights (to the rounding of 4 decimals).
+  const shifted = shiftWeights(active, "H1", 1.4);
+  const mine = u.setDraftWeight(u.draftOf(active, b), "H1", shifted.H1, [], b);
+  for (const k of b.keys) assert.ok(Math.abs(mine[k] - shifted[k]) <= 0.0002, `${k}: ${mine[k]} vs ${shifted[k]}`);
+  assert.equal(u.setDraftWeight(d, "SESSION", 0.1, [], b), d, "Session does not move");
+  assert.equal(u.setDraftWeight(d, "D1", 0.2, ["D1"], b), d, "a locked witness does not move");
+  assert.equal(u.setDraftWeight(d, "D1", 0.2, tuned.filter((k) => k !== "D1"), b), d, "nothing left to rescale");
+  assert.deepEqual(u.draftChanges(seed.pinned.active.weights, active).map((c) => c.key).slice(0, 2), ["H1", "D1"]);
+  // The requests: each the route's body, same origin, POST; a stale pin brings the fresh preview.
+  const calls = [];
+  const answer = (body, status = 200) => async (url, init) => { calls.push({ url, body: JSON.parse(init.body), method: init.method, credentials: init.credentials }); return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }); };
+  const owner = seed.pinPreview.preview.weights;
+  await u.previewPin(owner, answer(seed.pinPreview));
+  await u.previewImpact(owner, 14, answer(seed.impact));
+  const stale = await u.pinWeights(owner, seed.auto.active.id, answer({ ok: false, error: "stale", preview: { ...seed.pinPreview.preview, from: "ww:00000000" } }, 409));
+  await u.previewResume(answer(seed.resumePreview));
+  await u.resumeWeights(seed.pinned.active.id, answer({ ok: true, changed: true }));
+  assert.deepEqual(calls.map((c) => [c.url, c.method, c.credentials]), [
+    ["/omega/api/witness-weights", "POST", "same-origin"], ["/omega/api/witness-weights/replay", "POST", "same-origin"], ["/omega/api/witness-weights", "POST", "same-origin"],
+    ["/omega/api/witness-weights/resume", "POST", "same-origin"], ["/omega/api/witness-weights/resume", "POST", "same-origin"]
+  ]);
+  assert.deepEqual(calls.map((c) => c.body), [{ weights: owner }, { weights: owner, days: 14 }, { weights: owner, confirm: true, from: seed.auto.active.id }, {}, { confirm: true, from: seed.pinned.active.id }]);
+  assert.deepEqual([stale.ok, stale.error, stale.preview.from], [false, "stale", "ww:00000000"]);
+  // The routes are the Omega Worker's (#837), Nexus forwards /omega/api/* unchanged, no read path writes.
+  const omega = read("workers/xauusd-omega/src/omega.mjs");
+  for (const path of Object.values(u.WEIGHTS_ROUTES)) assert.ok(omega.includes(`route === "POST ${path.replace("/omega", "")}"`), path);
+  assert.deepEqual(u.allowedPaths(u.GATING_READS), ["/api/gating", "/omega/api/feature-switches", "/api/weighting/engine"]);
+  for (const code of ["stale", "invalid_weights", "not_pinned", "tuning_frozen", "decision_unweighted", "owner_only", "same_origin_only", "witness_weights_unavailable", "witness_weights_failed", "unavailable", "network", "unchanged"]) assert.notEqual(u.weightsErrorWords(code), "refused. Nothing changed.", code);
+  // The impact as the page reads it: witnessWeightsImpact's body (the seed's counts are the tuner's own witnessImpact).
+  const iv = u.impactOf(seed.impact);
+  assert.deepEqual(iv.modes.map((m) => m.mode), ["scalp", "intraday", "swing", "range"]);
+  assert.deepEqual([iv.replayed, iv.differing, iv.tuner.scored, iv.tuner.meetsMinimum, iv.tuner.arms], [1612, 26, 1612, true, 18]);
+  assert.equal(u.impactWorse(iv), true);
+  assert.match(u.impactVerdict(iv), /^Your set reads 0\.4 pts under the active set/);
+  assert.equal(u.impactOf({ ok: false, error: "owner_only" }), null);
+  // Pages: the owner opens the editor (13 sliders, Session fixed), confirms with WEIGHTS typed; pinned, resumes; a viewer and a frozen tuner get no control.
+  const sel = { sel: "quorum" };
+  const ownerPage = await page(MIXED, { canControl: true, initial: sel, weights: seed.auto });
+  assert.match(ownerPage, />Set weights manually</);
+  const editor = await page(MIXED, { canControl: true, initial: { ...sel, weights: { edit: true } }, weights: seed.auto });
+  assert.equal((editor.match(/type="range"/g) || []).length, 13);
+  assert.doesNotMatch(editor, /aria-label="Session weight"/);
+  const confirm = await page(MIXED, { canControl: true, initial: { ...sel, weights: { edit: true, draft: owner, preview: seed.pinPreview.preview, impact: seed.impact, confirm: true } }, weights: seed.auto });
+  assert.match(confirm, /Type WEIGHTS to confirm/);
+  assert.match(confirm, /placeholder="WEIGHTS"/);
+  const pinnedPage = await page(MIXED, { canControl: true, initial: sel, weights: seed.pinned });
+  assert.match(pinnedPage, />Resume</);
+  assert.match(pinnedPage, /Auto-tuning paused since 2 Dec 08:15 UTC · 2 Dec 15:15 GMT\+7/);
+  for (const [w, canControl, why] of [[seed.auto, false, /Owner only/], [seed.pinned, false, /Owner only/], [seed.frozen, true, /pin is refused while the tuner is frozen/]]) {
+    const html = await page(MIXED, { canControl, initial: sel, weights: w });
+    assert.match(html, why);
+    assert.doesNotMatch(html, />Set weights manually<|>Resume<|type="range"/);
+  }
 });

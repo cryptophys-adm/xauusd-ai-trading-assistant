@@ -1,0 +1,15 @@
+export const CALIBRATION_VERSION: string;
+export const CALIBRATION_MODES: readonly string[];
+export const CALIBRATION_KV_KEY: string;
+export const CALIBRATION_RULES: Readonly<{ method: string; min_n: number; holdout_share: number; bins: number; ece_target: number; ridge: number; max_iter: number; clip: number }>;
+export function calibrationMode(env: unknown): "off" | "record" | "on";
+export function plattFit(cs: number[], ys: number[], options?: { ridge?: number; maxIter?: number }): { a: number; b: number; converged: boolean };
+export function plattApply(fit: { a: number; b: number } | null, c: number): number | null;
+export function eceOf(preds: number[], ys: number[], bins?: number): { ece: number | null; bins: Array<{ lo: number; hi: number; n: number; mean_pred: number; win_rate: number }> };
+export function fitModel(outcomes: Array<{ confidence: number; win: number | boolean; at_ms?: number }>, rules?: Record<string, unknown>): Record<string, any>;
+export function fitCalibrations(rows: Array<{ model: string; confidence: number; win: number | boolean; at_ms?: number }>, options?: { now?: number }): Record<string, any>;
+export function calibrateFor(cal: unknown, model: string | null, raw: number | null): Record<string, any> | null;
+export function readCalibrationOutcomes(db: unknown): Promise<Array<{ model: string; confidence: number; win: number; at_ms: number }>>;
+export function refreshCalibration(env: unknown, options?: { now?: number }): Promise<Record<string, any>>;
+export function readCalibration(env: unknown): Promise<Record<string, any> | null>;
+export function readCalibrationView(env: unknown): Promise<Record<string, any>>;

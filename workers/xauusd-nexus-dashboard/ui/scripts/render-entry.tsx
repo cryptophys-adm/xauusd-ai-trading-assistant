@@ -27,6 +27,7 @@ import { PatternsUnread, PatternsView } from "../src/pages/Patterns";
 import { DecisionPlanView } from "../src/components/PlanLadder";
 import { OmegaSignalView } from "../src/components/OmegaZone";
 import { Mt5ChartCanvas } from "../src/pages/Omega";
+import { ExecutionGatingAudit } from "../src/pages/Audit";
 import { knownFeedBasis } from "../src/lib/entryZone";
 import fs1Owner from "../../../../test/fixtures/nexus-fs1/feature-switches.json";
 import fs1Viewer from "../../../../test/fixtures/nexus-fs1/feature-switches-viewer.json";
@@ -44,18 +45,27 @@ import zonesSwitches from "../../../../test/fixtures/nexus-zones/feature-switche
 import { BreakerPanel, ZonesLoading, ZonesUnread, ZonesView } from "../src/pages/Zones";
 import { NO_EFFECT_NOTE, breakerOf } from "../src/lib/zones";
 import { ConfirmBody, SwitchRowView, SwitchesLoading, SwitchesView, type RowStatus } from "../src/pages/Switches";
+import { AmdGuardAuditView } from "../src/pages/Audit";
 import { ConfirmDialog } from "../src/components/ConfirmDialog";
 import { POST_ERRORS, confirmText, rowOf, type Change } from "../src/lib/featureSwitches";
 import { PollError } from "../src/components/ui";
 import type { Poll } from "../src/lib/usePoll";
 import gatingMixed from "../../../../test/fixtures/nexus-gating/gating.json";
+import weightingEngine from "../../../../test/fixtures/nexus-gating/weighting-engine.json";
+import weightingFrozen from "../../../../test/fixtures/nexus-gating/weighting-engine-frozen.json";
+import weightingPinned from "../../../../test/fixtures/nexus-gating/weighting-engine-pinned.json";
+import weightsPinPreview from "../../../../test/fixtures/nexus-gating/weights-pin-preview.json";
+import weightsImpact from "../../../../test/fixtures/nexus-gating/weights-impact.json";
+import weightsResumePreview from "../../../../test/fixtures/nexus-gating/weights-resume-preview.json";
 import gatingPass from "../../../../test/fixtures/nexus-gating/gating-pass.json";
 import gatingTrigger from "../../../../test/fixtures/nexus-gating/gating-trigger.json";
 import gatingNoPlan from "../../../../test/fixtures/nexus-gating/gating-noplan.json";
+import gatingPrz from "../../../../test/fixtures/nexus-gating/gating-prz.json";
 import gatingEmpty from "../../../../test/fixtures/nexus-gating/gating-empty.json";
 import gatingOff from "../../../../test/fixtures/nexus-gating/gating-off.json";
 import gatingError from "../../../../test/fixtures/nexus-gating/gating-error.json";
 import { GatingLoading, GatingView } from "../src/pages/Gating";
+import { SmcZoneAheadAuditView } from "../src/components/SmcZoneAhead";
 import h3fOff from "../../../../test/fixtures/nexus-h3f/feature-switches-off.json";
 import h3fOn from "../../../../test/fixtures/nexus-h3f/feature-switches-on.json";
 import h3fViewer from "../../../../test/fixtures/nexus-h3f/feature-switches-viewer.json";
@@ -82,6 +92,7 @@ import { OrbUnread, OrbView } from "../src/pages/Orb";
 import amdFixture from "../../../../test/fixtures/nexus-intel/amd.json";
 import { AmdUnread, AmdView } from "../src/pages/Amd";
 import smcRecord from "../../../../test/fixtures/nexus-smc/smc-record.json";
+import smcIct from "../../../../test/fixtures/nexus-smc/smc-ict.json";
 import smcEmpty from "../../../../test/fixtures/nexus-smc/smc-empty.json";
 import smcOff from "../../../../test/fixtures/nexus-smc/smc-off.json";
 import smcIntelOff from "../../../../test/fixtures/nexus-smc/smc-intel-off.json";
@@ -101,6 +112,10 @@ import harmonicsEmpty from "../../../../test/fixtures/nexus-harmonics/harmonics-
 import harmonicsOff from "../../../../test/fixtures/nexus-harmonics/harmonics-off.json";
 import harmonicsIntelOff from "../../../../test/fixtures/nexus-harmonics/harmonics-intel-off.json";
 import { HarmonicsUnread, HarmonicsView } from "../src/pages/Harmonics";
+import przRecord from "../../../../test/fixtures/nexus-harmonic-prz/decision-record.json";
+import przOn from "../../../../test/fixtures/nexus-harmonic-prz/decision-on.json";
+import przOff from "../../../../test/fixtures/nexus-harmonic-prz/decision-off.json";
+import { HarmonicPrzView } from "../src/components/HarmonicPrz";
 import pmOn from "../../../../test/fixtures/nexus-pm-lines/lines-on.json";
 import pmOff from "../../../../test/fixtures/nexus-pm-lines/lines-off.json";
 import pmHandOff from "../../../../test/fixtures/nexus-pm-lines/lines-hand-off.json";
@@ -1012,7 +1027,7 @@ const obShows = (tf: "5" | "15" | "60" | "240" | "D") => {
   return [`Order block volume · ${CHART_TF_LABEL[tf]}`, 'aria-label="About order block volume"', "Tick-volume split by bar direction (close vs open)", "Share of drawn", obVolDistText(ch) ?? "", ...obVolRows(ch).map((r) => `<li>${r.label.replace(/</g, "&lt;")}</li>`)];
 };
 const SMC_VIEWS: Entry[] = [
-  { name: "StructureRecord15", View: ({ d }) => <StructureView d={d} />, fixture: smcRecord,
+  { name: "StructureRecord15", View: ({ d }) => <StructureView d={d} />, fixture: smcRecord, hides: ["ICT setup ·"],
     shows: ["Market structure", "SMC_STRUCTURE_MODE · record", "Read-only · never read by the Decision Engine or Omega", "feed scale · OANDA:XAUUSD", "Structure chart · 15m", "Detail · 15m", "Swing trend", "Order block", "% vol", ...SMC_CHIPS, ...obShows("15"), "all with MT5 volume"],
     hides: [">0% vol", "mixed source", "no volume", ">0%<", "Vol share · partial"] },
   { name: "StructureRecord5m", View: ({ d }) => <StructureView d={d} tf0="5" />, fixture: smcRecord, shows: ["Structure chart · 5m", "Detail · 5m", "% vol", 'data-tf="5" class="mono rounded-md border px-2.5 py-1 text-[11px] transition border-cyan-400/50', ...obShows("5"), " · B "], hides: [">0%<"] },
@@ -1020,6 +1035,10 @@ const SMC_VIEWS: Entry[] = [
   { name: "StructureRecord1H", View: ({ d }) => <StructureView d={d} tf0="60" />, fixture: smcRecord, shows: ["Structure chart · 1H", "% vol", "Breaker", ...obShows("60")], hides: [">0% vol", ">0%<"] },
   { name: "StructureRecord4HMixed", View: ({ d }) => <StructureView d={d} tf0="240" />, fixture: smcRecord, shows: ["Structure chart · 4H", "mixed source", "before the chart", ...obShows("240"), "partial · ", "Vol share · partial", 'aria-label="About the partial volume shares"', "Some order blocks on this chart have no MT5 volume; shares are of the others."], hides: ["% vol", ">0%<"] },
   { name: "StructureRecord1DNoVolume", View: ({ d }) => <StructureView d={d} tf0="D" />, fixture: smcRecord, shows: ["Structure chart · 1D", "no volume", "before the chart", ...obShows("D"), "none with MT5 volume"], hides: ["% vol", ">0%<", " · B "] },
+  // ICT setup layer (ICT_SETUP_MODE record): the panel with a live bullish 15m setup, the state per chart and the kill zones.
+  { name: "StructureIct15", View: ({ d }) => <StructureView d={d} />, fixture: smcIct,
+    shows: ["ICT setup · 15m", "ICT_SETUP_MODE · record", "In FVG / OTE", 'data-ict-tf="5"', 'data-ict-tf="D"', 'data-kz="london"', 'data-kz="new_york"', "▲ bullish", "equal lows", "Kill zones over this chart", "shadow agent ict_sweep_mss"], hides: ["Not calibrated · rules set on 15m"] },
+  { name: "StructureIct4H", View: ({ d }) => <StructureView d={d} tf0="240" />, fixture: smcIct, shows: ["ICT setup · 4H", "Not calibrated · rules set on 15m", "Intraday charts only."], hides: ['data-kz="london"'] },
   { name: "StructureEmpty", View: ({ d }) => <StructureView d={d} />, fixture: smcEmpty, shows: ["No 15m candles yet", "No structure on this chart", "0 items"] },
   { name: "StructureOff", View: ({ d }) => <StructureView d={d} />, fixture: smcOff, shows: ["SMC structure is off", "SMC structure off", "SMC_STRUCTURE_MODE · off", "Switched off by the owner: SMC_STRUCTURE_MODE is off on the AI Worker"], hides: ["Structure chart", "Detail ·", "Toolkit ·"] },
   { name: "StructureIntelOff", View: ({ d }) => <StructureView d={d} />, fixture: smcIntelOff, shows: ["intel_views_off", "The Intelligence views are off on the AI Worker."] },
@@ -1038,11 +1057,94 @@ const SMC_VIEWS: Entry[] = [
 const GM = gatingMixed as any;
 const gatingPoll = (code: string): Poll => ({ data: null, error: code, loading: false, refresh: () => {}, lastOk: 1, lastFail: 2, failures: 1, stale: false, intervalMs: 60_000 });
 const gatingPanel = (initial: any, canControl = true, body: any = GM) => ({ d }: { d: any }) => <GatingView d={body} canControl={canControl} initial={{ ...initial, sel: typeof d?.sel === "string" ? d.sel : initial.sel }} />;
+/**
+ * PR-G2.2: the owner holds decision.quorum_min.intraday at 0.55 (gating-view thresholdPart's shape for an owner entry:
+ * set_by owner, since, from and the pre-registered revert), the intraday row's quorum_min with it.
+ */
+const GATING_KNOB_OWNER = {
+  ...GM,
+  thresholds: { ...GM.thresholds,
+    modes: { ...GM.thresholds.modes, intraday: { ...GM.thresholds.modes.intraday, quorum_min: 0.55 } },
+    knobs: GM.thresholds.knobs.map((k: any) => (k.id === "decision.quorum_min.intraday" ? { ...k, live: 0.55, set_by: "owner", owner: { since: "2026-12-03T02:30:00.000Z", from: 0.5, revert: { losing_trades: 5, net_below_r: 0, mode: "intraday" } } } : k)) }
+};
+/** PR-G2.3: the owner pinned intraday's room at 1.2 (the learner's 1.0 kept), swing learned 1.25; readRoomPins' shape. */
+const GM_ROOMS = GM.thresholds.room_atr_modes;
+const GATING_ROOM_PINNED = { ...GM, thresholds: { ...GM.thresholds, room_atr_modes: { ...GM_ROOMS,
+  intraday: { value: 1.2, source: "owner_pinned", learner: 1, since: "2026-12-03T02:40:00.000Z" }, swing: { value: 1.25, source: "auto_tuned", learner: 1.25, since: "2026-11-30T06:00:00.000Z" } } } };
+/** PR-G2.3: ROOM_TUNING_MODE default: every mode frozen at 1. */
+const GATING_ROOM_FROZEN = { ...GM, thresholds: { ...GM.thresholds, room_atr_modes: Object.fromEntries(Object.keys(GM_ROOMS).map((m) => [m, { value: 1, source: "frozen", learner: 1, since: null }])) } };
+/** PR-G2.6: the owner took the Prophet veto off (an FS1 override: the vetoes on are gmi and swing_sentiment). */
+const GATING_VETO_WAIVED = { ...GM, switches: GM.switches.map((r: any) => (r.key === "STRATEGY_VETOES_OFF" ? { ...r, value: ["gmi", "swing_sentiment"], values: { ...r.values, on: ["gmi", "swing_sentiment"] }, source: "override", set_by: "owner", set_at: "2026-12-03T05:10:00.000Z" } : r)) };
+/**
+ * Gating phase 2, item 7 (read only): the Quorum node's witness weights over GET /api/weighting/engine (the seed's bodies,
+ * test/support/nexus-gating-weights-seed.mjs): auto-tuned with arms, frozen at B-11, off (the base set of 8, as
+ * readWitnessTuning answers with GLOBAL_DECISION_WEIGHTED off), loading and unread.
+ */
+const WE = weightingEngine as any;
+const WEIGHTS_OFF = { ...WE, mode: "off", active: { id: "ww:cab185ae", source: "base", activated_at: null, change: "daily room up from 12.6% to 16.7%, 4-hour room up from 12.6% to 16.7%, 1-hour room up from 12.6% to 16.7%, and 10 more rescaled",
+  weights: { D1: 0.1667, H4: 0.1667, H1: 0.1667, M15: 0.125, NEWS: 0.0833, MACRO: 0.0416, STRATEGY: 0.0833, STRATEGY_AGENTS: 0.1667 } }, candidates: [], reverse: null, history: [],
+  owner_pin: { ...WE.owner_pin, tuner: "off", can_pin: false, last_change: null, cooldown_until: null } };
+const gatingWeights = (weights: any, canControl = true, weightsError: string | null = null, w: any = null) => () => <GatingView d={GM} canControl={canControl} initial={{ sel: "quorum", weights: w }} weights={weights} weightsError={weightsError} />;
+/** Item 7 (#837): the owner's draft, the pin's preview, the impact and the resume preview as the routes answer them (the seed's). */
+const WP = weightingPinned as any, PP = (weightsPinPreview as any).preview, IMP = weightsImpact as any, RP = (weightsResumePreview as any).preview;
+const OWNER_DRAFT = PP.weights as Record<string, number>;
+/** PR-G2.3: a preview as setRoomPin answers it (room-pin.mjs: from, value, learner, bounds, the learner's replay of the mode). */
+const ROOM_PREVIEW = { mode: "intraday", from: 1, value: 1.25, learner: 1, pinned: false, min: 0.5, max: 1.5, step: 0.05, unit: "x 1H average range",
+  evidence: { active: 1, decisions: 412, scored: 388, accuracy: 0.44, entries_taken: 51, arm: { value: 1.25, verdict: "not_better", accuracy: 0.43, control_accuracy: 0.44, same_decisions: 380, differing_decisions: 22 } } };
+/** PR-G2.2: a preview as setOwnerKnob answers it (council-knob-owner.mjs: from, value, code, bounds, evidence summary, revert). */
+const KNOB_PREVIEW = { knob: "decision.min_confidence", label: "Minimum council confidence to act", unit: "share", from: 0.4, value: 0.45, code: 0.4, min: 0.4, max: 0.6, step: 0.05,
+  evidence: { changed: 34, removed: 31, added: 0, switched: 3, mean_gain_r: 0.08, recent_gain_r: 0.05, bootstrap_low_r: 0.01, pass: true, reason: null }, revert: { losing_trades: 5, net_below_r: 0, mode: "all" } };
+/**
+ * PR-RFC2a: the pass body (a BUY at a limit) with the AMD stamps the Decision Engine writes at record (the guard would have
+ * blocked the BUY, which closed at -0.8R on its own; a bearish footprint countered it) and the two FS1 rows with their live
+ * record from the FS1 seed (feature-switches.json); GATING_AMD_HELD is on, the BUY held back by amd_manipulation_active.
+ */
+const AMD_ROWS = (fs1Owner as any).switches.filter((r: any) => r.key === "AMD_MANIPULATION_GUARD_MODE" || r.key === "AMD_CORROBORATION_MODE");
+const GATING_AMD = {
+  ...(gatingPass as any),
+  switches: [...(gatingPass as any).switches.filter((r: any) => !AMD_ROWS.some((a: any) => a.key === r.key)), ...AMD_ROWS],
+  decision: { ...(gatingPass as any).decision,
+    amd_guard: { mode: "record", state: "MANIPULATION", direction: -1, reclaimed: false, active: true, analyzed: true, would_block: true, applied: false, side: "BUY", reason: "amd_manipulation_active" },
+    amd_corroboration: { mode: "record", footprint_status: "SELL WALL LIMIT", gmi_absorption: -1, lens_b_sweep: 0, long: { corroborated: false, sources: [], counter_absorption: true }, short: { corroborated: true, sources: ["gmi_absorption"], counter_absorption: false }, side: "BUY", corroborated: false, counter_absorption: true, would_block: true, cautions: ["Counter-absorption: the 15m GMI footprint reads SELL WALL LIMIT against a BUY (opposite-side absorption; AMD corroboration)"], distribution_15r: { long: null, short: null } },
+    amd_outcome: { rule: "rfc1_cell_c_own_net", status: "closed", net_r: -0.8 } }
+};
+const GATING_AMD_HELD = { ...GATING_AMD, decision: { ...GATING_AMD.decision, stance: "WAIT", overruled: { by: "guardrail", wanted: "BUY", failed: [{ check: "amd_manipulation_active", detail: "the AMD phase reads MANIPULATION (a buy-side sweep above the accumulation, not reclaimed): no new entry until it reclaims or resolves" }] },
+  amd_guard: { ...GATING_AMD.decision.amd_guard, mode: "on", applied: true }, amd_outcome: null } };
+/** ICT setup layer: the pass body (a BUY) with a live bearish ICT setup it conflicts with (gating-view ictSetupPart's shape), and the FS1 row. */
+const ICT_ROW = (fs1Owner as any).switches.find((r: any) => r.key === "ICT_SETUP_MODE");
+const GATING_ICT = {
+  ...(gatingPass as any),
+  switches: [...(gatingPass as any).switches.filter((r: any) => r.key !== "ICT_SETUP_MODE"), ICT_ROW],
+  decision: { ...(gatingPass as any).decision,
+    ict_setup: { mode: "record", state: "in_fvg_or_ote", reason: null, side: "SELL", with_trend: true, htf_bias: "down", kill_zone: { now: null, at_sweep: "london" },
+      sweep: { source: "EQH", bars_ago: 4, lens_b: true }, displacement: { kind: "candle", body_atr: 2.45, fvg: false, bars_ago: 3 }, mss: { kind: "BOS", tier: "internal", bars_ago: 3 },
+      zone: { fvg: true, ote: true, entered: "fvg" }, atr_from_close: { invalidation: 3.43, target: 1.2, fvg: 0.15, ote: 1.73 }, target_kind: "EQL", ped: "discount", amd_phase: null,
+      trigger: { status: "waiting", fired: false, kind: null }, stance: "BUY", agreement: "conflict", management: null } }
+};
+/** MSS witness: the pass body (a BUY) with a record-mode MSS counterfactual (gating-view mssWitnessPart's shape) and its 7-day tally. */
+const MSS_ROW = (fs1Owner as any).switches.find((r: any) => r.key === "MSS_WITNESS_MODE");
+const GATING_MSS = {
+  ...(gatingPass as any),
+  switches: [...(gatingPass as any).switches.filter((r: any) => r.key !== "MSS_WITNESS_MODE"), MSS_ROW],
+  mss_witness: {
+    latest: { mode: "record", weight: 0, available: true, counted: false, applied: false, lean: -1, fresh: 2, htf: "down", trigger_5m: "sell",
+      charts: [
+        { tf: "5m", side: "sell", kind: "CHoCH", tier: "internal", bars_ago: 2, fresh: true, with_trend: true, weight: 0 },
+        { tf: "15m", side: "sell", kind: "BOS", tier: "internal", bars_ago: 0, fresh: true, with_trend: true, weight: 0 },
+        { tf: "1H", side: "sell", kind: "BOS", tier: "swing", bars_ago: 27, fresh: true, with_trend: true, weight: 0.3 },
+        { tf: "4H", side: "sell", kind: "BOS", tier: "internal", bars_ago: 6, fresh: false, with_trend: true, weight: 0 },
+        { tf: "1D", side: "sell", kind: "BOS", tier: "swing", bars_ago: 3, fresh: true, with_trend: true, weight: 0.7 }
+      ],
+      stance: "BUY", replay_without: "BUY", replay_with: "BUY", would_change: false, to: null,
+      quorum_without: { score: 0.21, long_share: 0.62, short_share: 0.38 }, quorum_with: { score: 0.21, long_share: 0.62, short_share: 0.38 } },
+    recent: { days: 7, decisions: 412, counted: 288, would_change: 0, to: { BUY: 0, SELL: 0, WAIT: 0 } }
+  }
+};
 const GATING_PRICES = ["3990", "3997", "4004", "4010", "4000.00", "7.00 apart"];
 const GATING_VIEWS: Entry[] = [
   { name: "GatingMixed", View: ({ d }) => <GatingView d={d} canControl />, fixture: gatingMixed,
     shows: ["Execution › Gating", "Gating", "fresh · 7m", "owner", "08:45 UTC · 15:45 GMT+7", "Thresholds for", "in force", "Pipeline", "WAIT", "BUY held back: room",
-      "Market open", "Rooms current", "Quorum", "No veto", "Key-level plan", "Reward", "Zone ahead", "Room between zones", "Room with lens B", "All guardrails", "Council", "Confidence", "Stance",
+      "Market open", "Rooms current", "Quorum", "No veto", "Key-level plan", "Reward", "Zone ahead", "SMC order block ahead", "Room between zones", "Room with lens B", "All guardrails", "Council", "Confidence", "Stance",
       "5m confirmation", "Entry trigger", "Grid adaptation", "Range mode", "Cell gate", "Arm gate", "Final result", "Omega and the EA", "Kill and pause", "Event blackout",
       "Liquidity (lens B)", "council only", "not counted", "side NONE", "— (a WAIT has none)", "FS1 · owner", "Omega settings · owner", "council knob", "auto-tuned", "config"],
     hides: [...GATING_PRICES, "provisional", "known mismatch"], missing: [gatingOff] },
@@ -1053,8 +1155,10 @@ const GATING_VIEWS: Entry[] = [
   { name: "GatingOff", View: ({ d }) => <GatingView d={d} />, fixture: gatingOff, shows: ["intel_views_off", "The Intelligence views are off on the AI Worker"] },
   { name: "GatingUnread", View: ({ d }) => <GatingView d={null} unread poll={gatingPoll(`/api/gating 502 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: { error: "proxy_failed" }, shows: ["/api/gating 502 proxy_failed", "retry 60s", "last ok", "Retry now", "error"], hides: ["fresh ·"] },
   { name: "GatingUnread500", View: ({ d }) => <GatingView d={null} unread poll={gatingPoll(`/api/gating 500 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: gatingError, shows: ["/api/gating 500 gating_unavailable"] },
+  // RFC2c: the Decision Audit's execution-gating panel over the trigger fixture's records (price-free); empty without any.
+  { name: "AuditExecutionGating", View: ({ d }) => <ExecutionGatingAudit rows={d?.execution_gating} />, fixture: gatingTrigger, shows: ["Execution gating (RFC2c)", "record: clear of every pool", "record: no change", "edge 0.20 ATR away"], hides: GATING_PRICES },
   { name: "GatingLoading", View: () => <GatingLoading />, fixture: {}, shows: ["Gating", "animate-pulse"] },
-  { name: "GatingPanelConstant", View: gatingPanel({ sel: "reward" }), fixture: { sel: "reward" }, shows: ["Thresholds per mode", "nearest key level, no minimum", "≥ 1.5R", "≥ 2R", "council knob (proposal → shadow)", "config: changes via PR", "decision-engine.mjs · guardrailsFor · MODE_THRESHOLDS", "Latest decision"] },
+  { name: "GatingPanelConstant", View: gatingPanel({ sel: "reward" }), fixture: { sel: "reward" }, shows: ["Thresholds per mode", "nearest key level, no minimum", "≥ 1.5R", "≥ 2R", "council knob (owner or proposal → shadow)", "config: changes via PR", "decision-engine.mjs · guardrailsFor · MODE_THRESHOLDS", "Latest decision"] },
   { name: "GatingPanelQuorum", View: gatingPanel({ sel: "quorum" }), fixture: { sel: "quorum" }, shows: ["share_needed_above", "or lean ≥", "&gt; 45% · or lean ≥ 0.10", "&gt; 60% · or lean ≥ 0.20"] },
   { name: "GatingPanelOwnerConfirm", View: gatingPanel({ sel: "zone_ahead", pending: { kind: "fs1", key: "ZONE_AHEAD_MODE", value: "all" } }), fixture: { sel: "zone_ahead" },
     shows: ["Set zone-ahead check to all?", "ZONE_AHEAD_MODE: trend → all", "Confirm change", "Not an era switch.", "restarts the mode evidence", "Restarts mode evidence.", "all also blocks a with-trend", "role=\"radio\"", "writes POST /omega/api/feature-switches"], hides: ["Type the key to confirm"] },
@@ -1065,13 +1169,156 @@ const GATING_VIEWS: Entry[] = [
   { name: "GatingPanelOmegaFailed", View: gatingPanel({ sel: "omega", status: { phase: "failed", error: "be_slippage_points must be a number from 0 to 200" }, statusFor: { kind: "omega", key: "be_slippage_points", value: 250 } }), fixture: { sel: "omega" }, shows: ["failed", "be_slippage_points must be a number from 0 to 200", "Retry"] },
   { name: "GatingPanelFs1Failed", View: gatingPanel({ sel: "room", status: { phase: "failed", error: "owner_only" }, statusFor: { kind: "fs1", key: "ROOM_BREAKOUT_WAIVE", value: "off" } }), fixture: { sel: "room" }, shows: ["owner_only: viewer.can_control is false. Nothing changed.", "auto-tuned (phase 2)"] },
   { name: "GatingPanelPriorityConfirm", View: gatingPanel({ sel: "zone_ahead", pending: { kind: "fs1", key: "ZONE_PRIORITY", value: "off" } }), fixture: { sel: "zone_ahead" }, shows: ["Turn zone priority off?", "ZONE_PRIORITY: on → off", "Type the key to confirm"] },
+  // PR-G2.1 (Gating phase 2): the squeeze guard, the council skip, the cell gate and the blackout minutes as FS1 controls.
+  { name: "GatingPanelCellGateConfirm", View: gatingPanel({ sel: "cell_gate", pending: { kind: "fs1", key: "RANGE_CELL_GATE", value: "off" } }), fixture: { sel: "cell_gate" }, shows: ["Turn range cell gate off?", "RANGE_CELL_GATE: on → off", "Type the key to confirm", "FS1 · owner"] },
+  { name: "GatingPanelSqueezeConfirm", View: gatingPanel({ sel: "room", pending: { kind: "fs1", key: "SQUEEZE_GUARD", value: "off" } }), fixture: { sel: "room" }, shows: ["Turn squeeze guardrail off?", "Type the key to confirm", "Not an era switch."] },
+  { name: "GatingPanelCouncilSkip", View: gatingPanel({ sel: "council", pending: { kind: "fs1", key: "COUNCIL_SKIP_BLOCKED", value: "off" } }), fixture: { sel: "council" }, shows: ["COUNCIL_SKIP_BLOCKED: on → off", "Confirm change"], hides: ["Type the key to confirm"] },
+  { name: "GatingPanelBlackout", View: gatingPanel({ sel: "flag_blackout", pending: { kind: "fs1", key: "BLACKOUT_BEFORE_MINUTES", value: "135" } }), fixture: { sel: "flag_blackout" }, shows: ["Lower BLACKOUT_BEFORE_MINUTES", "Raise BLACKOUT_AFTER_MINUTES", "30–240 minutes, step 15", "0–90 minutes, step 15", "135 min", "BLACKOUT_BEFORE_MINUTES: 120 → 135"] },
+  { name: "GatingPanelBlackoutViewer", View: gatingPanel({ sel: "flag_blackout" }, false), fixture: { sel: "flag_blackout" }, shows: ["Owner only", "BLACKOUT_BEFORE_MINUTES"], hides: ["Raise BLACKOUT", "Confirm change"] },
+  { name: "GatingPanelBlackoutSaved", View: gatingPanel({ sel: "flag_blackout", status: { phase: "saved", at: Date.parse("2026-12-02T08:53:00Z") }, statusFor: { kind: "fs1", key: "BLACKOUT_AFTER_MINUTES", value: "45" } }), fixture: { sel: "flag_blackout" }, shows: ["saved 08:53 UTC · 15:53 GMT+7"] },
   { name: "GatingPanelKill", View: gatingPanel({ sel: "flag_control", pending: { kind: "control", mode: "killed", reason: "test" } }), fixture: { sel: "flag_control" }, shows: ["Set the Omega control to killed?", "Type the key to confirm", "writes POST /omega/api/control"] },
   { name: "GatingPanelMode", View: gatingPanel({ sel: "range_mode", pending: { kind: "trading_mode", mode: "range" } }), fixture: { sel: "range_mode" }, shows: ["Pin the trading mode to range?", "writes POST /omega/api/trading-mode"] },
   { name: "GatingPanelArm", View: gatingPanel({ sel: "arm_gate" }), fixture: { sel: "arm_gate" }, shows: ["Reading the arm state", "writes POST /omega/api/strategy-arm"] },
+  // PR-G2.2 (Gating phase 2): the council knobs, the owner's direct write (POST /omega/api/council-knobs), preview first.
+  { name: "GatingPanelKnobs", View: gatingPanel({ sel: "council" }), fixture: { sel: "council" },
+    shows: ["Council knobs", "decision.min_confidence", "decision.min_rrr.intraday", "decision.min_rrr.swing", "decision.quorum_min.scalp", "decision.quorum_min.intraday", "decision.quorum_min.swing",
+      "council knob · owner", "0.40–0.60, step 0.05", "1.0R–2.5R, step 0.1", "0.45–0.70, step 0.05", "code default", "set by code", "Preview", "aria-label=\"Raise decision.quorum_min.swing\"", "writes POST /omega/api/council-knobs"], hides: ["Owner only", "Reset<"] },
+  { name: "GatingPanelKnobPreview", View: gatingPanel({ sel: "confidence", knob: { id: "decision.min_confidence", draft: 0.45, preview: KNOB_PREVIEW } }), fixture: { sel: "confidence" },
+    shows: ["Set minimum council confidence to act from 0.40 to 0.45?", "decision.min_confidence: 0.40 → 0.45", "Shadow evidence (replayed from stored decisions, an estimate)", "34 decisions over the last 60 days would have traded differently (31 fewer, 0 more, 3 switched side)",
+      "mean gain +0.08R per changed decision · newest quarter +0.05R · bootstrap 2.5% bound +0.01R", "the tuner&#x27;s own gate passes this value", "once 5 closed Omega trades since the write lost (every mode) while their net is below 0R", "not an era switch", "Confirm change"] },
+  { name: "GatingPanelKnobGateFails", View: gatingPanel({ sel: "reward", knob: { id: "decision.min_rrr.intraday", draft: 1.2, preview: { ...KNOB_PREVIEW, knob: "decision.min_rrr.intraday", unit: "R", from: 1.5, value: 1.2, code: 1.5, step: 0.1, evidence: { changed: 12, removed: 0, added: 12, switched: 0, mean_gain_r: -0.1, recent_gain_r: null, bootstrap_low_r: null, pass: false, reason: "12 of 30 changed decisions measured" }, revert: { losing_trades: 5, net_below_r: 0, mode: "intraday" } } } }), fixture: { sel: "reward" },
+    shows: ["from 1.5R to 1.2R?", "12 more", "mean gain −0.1R", "the tuner&#x27;s gate does not pass it: 12 of 30 changed decisions measured", "(intraday mode)"] },
+  { name: "GatingPanelKnobStale", View: gatingPanel({ sel: "confidence", knob: { id: "decision.min_confidence", preview: { ...KNOB_PREVIEW, from: 0.45, value: 0.5 } }, status: { phase: "failed", error: "stale" }, statusFor: { kind: "knob", knob: "decision.min_confidence", value: 0.5, from: 0.4 } }), fixture: { sel: "confidence" },
+    shows: ["stale: the value in force moved since the preview", "from 0.45 to 0.50?", "Confirm change"] },
+  { name: "GatingPanelKnobBelowFloor", View: gatingPanel({ sel: "confidence", knob: { id: "decision.min_confidence", draft: 0.35, error: "below_floor" } }), fixture: { sel: "confidence" },
+    shows: ["below_floor: min_confidence stays at 0.40 or above while the confidence calibration is not on"], hides: ["Confirm change"] },
+  { name: "GatingPanelKnobOwnerHeld", View: gatingPanel({ sel: "quorum" }, true, GATING_KNOB_OWNER), fixture: { sel: "quorum" },
+    shows: ["0.55 · owner", "set by owner since 02:30 UTC · 09:30 GMT+7", "The owner&#x27;s value (was 0.50)", "the tuner never rolls it back", "(intraday mode)", "Reset", "&gt; 55% · or lean ≥"] },
+  { name: "GatingPanelKnobReset", View: gatingPanel({ sel: "quorum", pending: { kind: "knob_reset", knob: "decision.quorum_min.intraday" } }, true, GATING_KNOB_OWNER), fixture: { sel: "quorum" },
+    shows: ["Reset witness quorum needed, intraday mode?", "decision.quorum_min.intraday: 0.55 → 0.50, the value before the owner&#x27;s"] },
+  { name: "GatingPanelKnobSaved", View: gatingPanel({ sel: "quorum", status: { phase: "saved", at: Date.parse("2026-12-03T02:30:00Z") }, statusFor: { kind: "knob", knob: "decision.quorum_min.intraday", value: 0.55, from: 0.5 } }, true, GATING_KNOB_OWNER), fixture: { sel: "quorum" },
+    shows: ["saved 02:30 UTC · 09:30 GMT+7"] },
+  // PR-G2.3 (Gating phase 2): the room pin per trading mode on the Room node (POST /omega/api/room-pin), preview first.
+  { name: "GatingPanelRoomPin", View: gatingPanel({ sel: "room" }), fixture: { sel: "room" },
+    shows: ["room ATR · intraday", "room pin · owner", "Room in the other modes", "room ATR · scalp", "room ATR · swing", "room ATR · range", "0.5× ATR–1.5× ATR, step 0.05", "aria-label=\"Raise the intraday room\"", "aria-label=\"Lower the range room\"", "Preview", "writes POST /omega/api/room-pin", "default"], hides: ["Owner only", ">Unpin<", "Frozen:"] },
+  { name: "GatingPanelRoomPreview", View: gatingPanel({ sel: "room", room: { mode: "intraday", draft: 1.25, preview: ROOM_PREVIEW } }), fixture: { sel: "room" },
+    shows: ["Pin the intraday room at 1.25× ATR?", "room · intraday: 1× ATR → 1.25× ATR", "The learner&#x27;s replay (from stored decisions, an estimate)", "412 decisions over the learner&#x27;s last 21 days, 388 scored; at the value in force (1× ATR) 44% right, 51 entries",
+      "the learner&#x27;s arm at 1.25× ATR: not better than the value in force · 43% right against 44% for the value in force, over 380 decisions (22 decided differently)", "the learner pauses for intraday until the owner unpins it", "Confirm pin"] },
+  { name: "GatingPanelRoomUntested", View: gatingPanel({ sel: "room", room: { mode: "intraday", draft: 1.15, preview: { ...ROOM_PREVIEW, value: 1.15, evidence: { ...ROOM_PREVIEW.evidence, arm: null } } } }), fixture: { sel: "room" },
+    shows: ["the learner has no arm at 1.15× ATR (its arms sit 0.25 either side of the value in force): this value is untested"] },
+  { name: "GatingPanelRoomStale", View: gatingPanel({ sel: "room", room: { mode: "intraday", preview: { ...ROOM_PREVIEW, from: 1.25, value: 1.3 } }, status: { phase: "failed", error: "stale" }, statusFor: { kind: "room_pin", mode: "intraday", value: 1.3, from: 1 } }), fixture: { sel: "room" },
+    shows: ["stale: the value in force moved since the preview", "room · intraday: 1.25× ATR → 1.3× ATR", "Confirm pin"] },
+  { name: "GatingPanelRoomPinned", View: gatingPanel({ sel: "room" }, true, GATING_ROOM_PINNED), fixture: { sel: "room" },
+    shows: ["1.2× ATR · owner pin", "since 02:40 UTC · 09:40 GMT+7", "the learner&#x27;s value", "Pinned by the owner: the learner pauses for intraday", "Unpin", "1.25× ATR", "learner", "since 06:00 UTC · 13:00 GMT+7"] },
+  { name: "GatingPanelRoomUnpin", View: gatingPanel({ sel: "room", pending: { kind: "room_unpin", mode: "intraday" } }, true, GATING_ROOM_PINNED), fixture: { sel: "room" },
+    shows: ["Unpin the intraday room?", "room · intraday: 1.2× ATR → 1× ATR, the learner&#x27;s value"] },
+  { name: "GatingPanelRoomFrozen", View: gatingPanel({ sel: "room" }, true, GATING_ROOM_FROZEN), fixture: { sel: "room" },
+    shows: ["1× ATR · frozen", "config: changes via PR", "frozen"], hides: ["Raise the", "room pin · owner", ">Preview<"] },
+  { name: "GatingPanelRoomRefused", View: gatingPanel({ sel: "room", room: { mode: "intraday", draft: 1.25, error: "room_tuning_frozen" } }), fixture: { sel: "room" },
+    shows: ["room_tuning_frozen: ROOM_TUNING_MODE is default"], hides: ["Confirm pin"] },
+  { name: "GatingPanelRoomViewer", View: gatingPanel({ sel: "room" }, false, GATING_ROOM_PINNED), fixture: { sel: "room" },
+    shows: ["Owner only", "1.2× ATR · owner pin", "Room in the other modes"], hides: [">Preview<", "aria-label=\"Raise the", ">Unpin<", "Confirm pin"] },
+  { name: "GatingPanelKnobViewer", View: gatingPanel({ sel: "council" }, false, GATING_KNOB_OWNER), fixture: { sel: "council" },
+    shows: ["Council knobs", "Owner only", "set by owner since 02:30 UTC · 09:30 GMT+7", "0.40–0.60, step 0.05"], hides: [">Preview<", "aria-label=\"Raise decision", ">Reset<", "Confirm change"] },
+  // PR-G2.6: STRATEGY_VETOES_OFF on the No veto node: one toggle per veto, the confirm with the key typed and the mode-evidence warning.
+  { name: "GatingPanelVetoes", View: gatingPanel({ sel: "no_veto" }), fixture: { sel: "no_veto" },
+    shows: ["STRATEGY_VETOES_OFF (vetoes on)", "FS1 · owner", "in force <span class=\"mono text-fg\">prophet,gmi,swing_sentiment</span>", "allowed any of prophet, gmi, swing_sentiment", "A lit veto is on and blocks its side",
+      "aria-pressed=\"true\"", ">swing_sentiment<", "Not an era switch."], hides: ["Type the key to confirm", "FS1: changes on Feature switches"] },
+  { name: "GatingPanelVetoesConfirm", View: gatingPanel({ sel: "no_veto", pending: { kind: "fs1", key: "STRATEGY_VETOES_OFF", value: ["gmi", "swing_sentiment"] } }), fixture: { sel: "no_veto" },
+    shows: ["Change strategy vetoes?", "STRATEGY_VETOES_OFF: prophet,gmi,swing_sentiment → gmi,swing_sentiment", "veto off: prophet", "Type the key to confirm", "placeholder=\"STRATEGY_VETOES_OFF\"", "Restarts mode evidence.", "· off", "Confirm change"] },
+  { name: "GatingPanelVetoesAllOff", View: gatingPanel({ sel: "no_veto", pending: { kind: "fs1", key: "STRATEGY_VETOES_OFF", value: [] } }), fixture: { sel: "no_veto" },
+    shows: ["STRATEGY_VETOES_OFF: prophet,gmi,swing_sentiment → none", "veto off: prophet, gmi, swing_sentiment"] },
+  { name: "GatingPanelVetoesWaived", View: gatingPanel({ sel: "no_veto" }, true, GATING_VETO_WAIVED), fixture: { sel: "no_veto" },
+    shows: ["in force <span class=\"mono text-fg\">gmi,swing_sentiment</span>", "source override", "aria-pressed=\"false\""], hides: ["Type the key to confirm"] },
+  { name: "GatingPanelVetoesBackOn", View: gatingPanel({ sel: "no_veto", pending: { kind: "fs1", key: "STRATEGY_VETOES_OFF", value: ["prophet", "gmi", "swing_sentiment"] } }, true, GATING_VETO_WAIVED), fixture: { sel: "no_veto" },
+    shows: ["STRATEGY_VETOES_OFF: gmi,swing_sentiment → prophet,gmi,swing_sentiment", "veto back on: prophet", "· back on"] },
+  { name: "GatingPanelVetoesSaved", View: gatingPanel({ sel: "no_veto", status: { phase: "saved", at: Date.parse("2026-12-03T05:10:00Z") }, statusFor: { kind: "fs1", key: "STRATEGY_VETOES_OFF", value: ["gmi", "swing_sentiment"] } }, true, GATING_VETO_WAIVED), fixture: { sel: "no_veto" },
+    shows: ["saved 05:10 UTC · 12:10 GMT+7", "in force <span class=\"mono text-fg\">gmi,swing_sentiment</span>"] },
+  { name: "GatingPanelVetoesRefused", View: gatingPanel({ sel: "no_veto", status: { phase: "failed", error: "invalid_value" }, statusFor: { kind: "fs1", key: "STRATEGY_VETOES_OFF", value: ["gmi"] } }), fixture: { sel: "no_veto" },
+    shows: ["allowed: any of prophet, gmi, swing_sentiment."] },
+  { name: "GatingPanelVetoesViewer", View: gatingPanel({ sel: "no_veto" }, false), fixture: { sel: "no_veto" },
+    shows: ["Owner only", "prophet,gmi,swing_sentiment"], hides: ["the tokens on", "Type the key to confirm", "A lit veto"] },
+  // Gating phase 2, item 7 (read only): the witness weights on the Quorum node.
+  { name: "GatingPanelWeights", View: gatingWeights(WE), fixture: {},
+    shows: ["Witness weights", "set <span class=\"mono text-fg\">ww:", "set by the tuner since 14:00 UTC · 21:00 GMT+7", "tuner auto: the tuner is running normally; an hourly sweep may move one witness at a time", "Nothing is pinned, so the tuner runs normally.", "against B-11: daily room up from 12.6% to 19%",
+      "Daily room", ">19.0%<", ">12.6%<", "+6.3 pts", "Session<span class=\"ml-1 text-[10.5px] text-muted\">fixed</span>", "sum 1", "each tuned witness 2.0%–28.0%",
+      "replay over 21 days: 1612 decisions, 1540 scored · the active set 54.2% right, 402 entries · fidelity 98.6%", "Arms one step away: 23, 3 with a sample",
+      "better on discovery, failed the holdout", "56.1% right against 54.2% for the active set, 52 of 1540 decided differently · Holm p 0.05",
+      "reverse shadow since the last move: 380 decisions, the set before 53.1% right against 54.8% for the active set (p 0.31)", "activated by the tuner", "Set weights manually", "writes POST /omega/api/witness-weights after a preview and the confirm",
+      "cooldown: the tuner&#x27;s next automatic change no earlier than 6 Dec 14:00 UTC · 6 Dec 21:00 GMT+7"],
+    hides: ["Confirm change", "Witness weights: active against B-11\" aria-pressed", "Auto-tuning paused", "Impact preview"] },
+  { name: "GatingPanelWeightsFrozen", View: gatingWeights(weightingFrozen), fixture: {},
+    shows: ["set by B-11 default", "tuner frozen at the B-11 set (WITNESS_TUNING_MODE default)", "No arms: the tuner does not replay while it is frozen", ">12.6%<", "The owner&#x27;s pin is refused while the tuner is frozen"], hides: ["against B-11:", "reverse shadow since the last move", "Last changes", "Set weights manually"] },
+  { name: "GatingPanelWeightsOff", View: gatingWeights(WEIGHTS_OFF), fixture: {},
+    shows: ["tuner off: GLOBAL_DECISION_WEIGHTED is off, so the base set of 8 counts", "set by base set (unweighted)", ">16.7%<", "not counted", "No arms: the tuner does not replay while it is off", "The owner&#x27;s pin is refused while GLOBAL_DECISION_WEIGHTED is off"], hides: ["Set weights manually"] },
+  { name: "GatingPanelWeightsLoading", View: gatingWeights(undefined), fixture: {}, shows: ["Reading the witness weights…"] },
+  { name: "GatingPanelWeightsUnread", View: gatingWeights(undefined, true, "HTTP 500"), fixture: {}, shows: ["The witness weights could not be read (HTTP 500)."] },
+  { name: "GatingPanelWeightsViewer", View: gatingWeights(WE, false), fixture: {}, shows: ["Witness weights", "· viewer", "Owner only: viewer.can_control is false, so the pin and the resume are not shown."], hides: ["Set weights manually", "Resume<"] },
+  // Item 7 (#837): the owner's pin. The draft (sliders, typed shares, locks, the sum and the bounds), the impact preview beside
+  // the pin's own preview, the confirm with WEIGHTS typed, a refusal, the pinned set with its resume, and the resume confirm.
+  { name: "GatingPanelWeightsEdit", View: gatingWeights(WE, true, null, { edit: true, draft: OWNER_DRAFT, locked: ["CALENDAR"] }), fixture: {},
+    shows: ["Set weights manually", "draft · not saved", "aria-label=\"Daily room weight\"", "aria-label=\"Lock Calendar\"", "aria-pressed=\"true\" aria-label=\"Lock Calendar\"", "fixed 2.0% · context only",
+      "sum 1.000", "1 locked", "inside the bounds and summing to 1: the server checks it again", "replay over", "Preview impact", "Reset to current", "now 19.0%"],
+    hides: ["Arms one step away", "Pin this set", "Type WEIGHTS to confirm"] },
+  { name: "GatingPanelWeightsInvalid", View: gatingWeights(WE, true, null, { edit: true, draft: { ...OWNER_DRAFT, D1: 0.31, SESSION: 0.03 } }), fixture: {},
+    shows: ["Daily room outside 2.0%–28.0%", "Session is fixed at 2.0%", "sum 1."], hides: ["inside the bounds and summing to 1"] },
+  { name: "GatingPanelWeightsImpact", View: gatingWeights(WE, true, null, { edit: true, draft: OWNER_DRAFT, preview: PP, impact: IMP }), fixture: {},
+    shows: ["Impact preview", "replay from stored decisions, an estimate", "1612 stored decisions over the last 21 days", "intraday<span class=\"ml-1 text-[10px] text-ok\">in force</span>", "+11</span> <span class=\"text-fault\">−7",
+      "The stance changes on 26 of 1612: SELL → WAIT 7 · BUY → WAIT 7 · SELL → BUY 4", "Your set reads 0.4 pts under the active set on the tuner&#x27;s own replay (52.7% against 53.1% right over 1612 paired decisions; 2 better, 10 worse, p 1.00). Not better on the tuner&#x27;s sign test.",
+      "Your set reads worse than the active set", "replay fidelity 98.1%", "18 arms around your set", "Only the quorum check is recomputed", "Back to edit", "Pin this set…"],
+    hides: ["Type WEIGHTS to confirm"] },
+  { name: "GatingPanelWeightsConfirm", View: gatingWeights(WE, true, null, { edit: true, draft: OWNER_DRAFT, preview: PP, impact: IMP, confirm: true }), fixture: {},
+    shows: ["Pin the witness weights to your set?", "(the tuner) → ww:8a07a2cb (owner) · 13 witnesses change", "what changes: 1-hour room up from 11.7% to 16.4%",
+      "quorum checks flip and 26 stances change; your set 52.7% right against 53.1% for the active set (worse on the tuner&#x27;s own replay)", "auto-tuning pauses", "kept as the set before the pin",
+      "witness_weights_pinned", "Type WEIGHTS to confirm", "placeholder=\"WEIGHTS\"", "Pin weights"] },
+  { name: "GatingPanelWeightsStale", View: gatingWeights(WE, true, null, { edit: true, draft: OWNER_DRAFT, preview: { ...PP, from: "ww:0b0b0b0b" }, impact: IMP, confirm: true, status: { phase: "failed", error: "stale" } }), fixture: {},
+    shows: ["stale: the set in force moved since the preview", "ww:0b0b0b0b (the tuner) → ww:8a07a2cb", "Pin weights"] },
+  { name: "GatingPanelWeightsRefused", View: gatingWeights(WE, true, null, { edit: true, draft: OWNER_DRAFT, error: "tuning_frozen" }), fixture: {},
+    shows: ["refused ", "tuning_frozen: WITNESS_TUNING_MODE is default"] },
+  { name: "GatingPanelWeightsPinned", View: gatingWeights(WP), fixture: {},
+    shows: ["owner pin", "set by the owner since 08:15 UTC · 15:15 GMT+7", "tuner paused: the owner pinned a set", "Auto-tuning paused since 2 Dec 08:15 UTC · 2 Dec 15:15 GMT+7", "the set before the pin <span class=\"mono\">ww:fc13d536</span>",
+      ">Resume<", "cooldown: the tuner&#x27;s next automatic change no earlier than 9 Dec 08:15 UTC · 9 Dec 15:15 GMT+7", ">before pin<", ">16.4%<", "+4.7 pts", "Arms around the owner&#x27;s set: 18, 0 with a sample", "pinned by the owner", "Set weights manually"],
+    hides: ["reverse shadow since the last move"] },
+  { name: "GatingPanelWeightsResume", View: gatingWeights(WP, true, null, { resume: RP }), fixture: {},
+    shows: ["Resume auto-tuning from your set?", "stays active as the tuner&#x27;s seed (source auto-tuned)", "the reverse shadow compares it with the set before the pin (<span class=\"mono\">ww:fc13d536</span>)",
+      "no earlier than 10 Dec 10:00 UTC · 10 Dec 17:00 GMT+7 (7 days)", "witness_weights_resumed"], hides: ["Type WEIGHTS to confirm", "Set weights manually"] },
+  { name: "GatingPanelWeightsPinnedViewer", View: gatingWeights(WP, false), fixture: {}, shows: ["owner pin", "Auto-tuning paused since", "Owner only: viewer.can_control is false"], hides: [">Resume<", "Set weights manually"] },
+  { name: "GatingPanelWeightsSaved", View: gatingWeights(WP, true, null, { status: { phase: "saved", at: Date.parse("2026-12-02T08:15:00Z") } }), fixture: {}, shows: ["saved 08:15 UTC · 15:15 GMT+7", "· owner"] },
+  { name: "GatingPanelWeightsOlder", View: gatingWeights({ ...WE, owner_pin: undefined }), fixture: {}, shows: ["Read only. This read carries no owner_pin"], hides: ["Set weights manually"] },
+  // PR-RFC2b-SMC: the SMC order-block node under record (the seed's 1H swing Supply OB 0.4 ATR over the BUY's entry).
+  { name: "GatingPanelSmcZoneAhead", View: gatingPanel({ sel: "smc_zone_ahead" }), fixture: { sel: "smc_zone_ahead" },
+    shows: ["SMC order block ahead", "smc_zone_ahead", "SMC_ZONE_AHEAD_MODE", "What it decided or would have", "record: would block: 1H swing Supply OB (score 1.62, mitigated 20%, dominance 70%), 0.4 ATR ahead (0.33R of the 1R needed); no trend exemption",
+      "record: would pass: no strong opposing OB ahead (nearest 15m internal Demand OB (score 0.6, mitigated 50%, no MT5 volume), 1.2 ATR away)",
+      "no trade · 0 strong Demand, 1 strong Supply OBs read · key levels unchanged", "last 7 days: 1 decisions", "side plans held: long 1, short 0 · if the trend exempted every OB: 0 trades, none: 0", "smc-zone-ahead.mjs · smcZoneAhead", "No trade right in front of a strong opposing SMC order block."], hides: [...GATING_PRICES, "Confirm change"] },
+  { name: "GatingAmd", View: ({ d }) => <GatingView d={d} canControl />, fixture: GATING_AMD,
+    shows: ["AMD manipulation guard", "AMD corroboration", "would block", "caution", "30d: 3 would block · saved 1R · missed 1.6R · net -0.6R · +0.3R per blocked trade · 1 unscored"] },
+  { name: "GatingPanelAmdGuard", View: gatingPanel({ sel: "amd_guard" }, true, GATING_AMD), fixture: { sel: "amd_guard" },
+    shows: ["AMD_MANIPULATION_GUARD_MODE", "RFC1 Cell C", "87 closed at -0.26R each", "AMD MANIPULATION, not reclaimed: record, would have blocked the BUY; on its own it closed at -0.8R"] },
+  { name: "GatingPanelAmdCorroboration", View: gatingPanel({ sel: "amd_corroboration" }, true, GATING_AMD), fixture: { sel: "amd_corroboration" },
+    shows: ["AMD_CORROBORATION_MODE", "never a block", "▲ counter-absorption · ▼ corroborated (gmi_absorption) · footprint SELL WALL LIMIT", "30d: 2 corroborated · 2 uncorroborated · 3 counter-absorption cautions"] },
+  { name: "GatingMss", View: ({ d }) => <GatingView d={d} canControl />, fixture: GATING_MSS, shows: ["MSS witness", "▼ lean"] },
+  { name: "GatingMssPanel", View: ({ d }) => <GatingView d={GATING_MSS} canControl initial={{ sel: typeof d?.sel === "string" ? d.sel : "mss_witness" }} />, fixture: { sel: "mss_witness" },
+    shows: ["MSS_WITNESS_MODE", "mss-witness.mjs · mssReading · decision-engine.mjs assess", "data-mss-table", 'data-mss-tf="15m"', 'data-mss-tf="1D"', "0 (fitted: mss-witness-study-v1)", "no significant value", "7d: 412 decisions · with a fresh MSS 288 · would change 0 (to BUY 0 · to SELL 0 · to WAIT 0)", "FS1: changes on Feature switches"] },
+  { name: "GatingIct", View: ({ d }) => <GatingView d={d} canControl />, fixture: GATING_ICT, shows: ["ICT setup", "conflict"] },
+  { name: "GatingIctPanel", View: ({ d }) => <GatingView d={GATING_ICT} canControl initial={{ sel: typeof d?.sel === "string" ? d.sel : "ict_setup" }} />, fixture: { sel: "ict_setup" },
+    shows: ["ICT_SETUP_MODE", "ict-setup.mjs · analyzeIctSetup · decision-engine.mjs assess", "ict_sweep_mss (never live)", "FS1: changes on Feature switches",
+      "▼ bearish · in FVG / OTE", "with the H1/H4 trend", "swept equal highs 4 bars ago (lens B agrees)", "kill zone london", "invalidation 3.43 ATR away", "the BUY conflicts with it (a caution in on)"] },
+  { name: "GatingAmdHeld", View: ({ d }) => <GatingView d={d} canControl />, fixture: GATING_AMD_HELD, shows: ["AMD manipulation guard", "held"] },
+  { name: "GatingPanelAmdHeld", View: gatingPanel({ sel: "amd_guard" }, true, GATING_AMD_HELD), fixture: { sel: "amd_guard" }, shows: ["held the BUY back (amd_manipulation_active)"] },
+  { name: "GatingPanelAmdHeldConfidence", View: gatingPanel({ sel: "confidence" }, true, GATING_AMD_HELD), fixture: { sel: "confidence" }, shows: ["not evaluated: the side failed a guardrail first"] },
   { name: "GatingPanelSmc", View: gatingPanel({ sel: "smc_confirm" }), fixture: { sel: "smc_confirm" }, shows: ["SMC_CONFIRM_MODE", "off: computes nothing", "Rule D1"] },
+  // PR-RFC2b: the harmonic PRZ switch and the latest decision's record, read only (gating-prz.json: the real record-mode telemetry).
+  { name: "GatingPrz", View: ({ d }) => <GatingView d={d} canControl />, fixture: gatingPrz, shows: ["Harmonic PRZ levels", "HARMONIC_PRZ_LEVEL_MODE"], hides: GATING_PRICES },
+  { name: "GatingPanelPrz", View: gatingPanel({ sel: "harmonic_prz" }, true, gatingPrz), fixture: { sel: "harmonic_prz" }, shows: ["HARMONIC_PRZ_LEVEL_MODE", "record only, the key levels as off", "1 waypoint", "10 rejected of 11", "no PRZ Caution", "FS1: changes on Feature switches"], hides: ["Confirm change"] },
+  { name: "GatingPanelPrzNone", View: gatingPanel({ sel: "harmonic_prz" }), fixture: { sel: "harmonic_prz" }, shows: ["HARMONIC_PRZ_LEVEL_MODE", "the latest decision carries no harmonic PRZ record"] },
   { name: "GatingPanelTrigger", View: gatingPanel({ sel: "entry_trigger" }), fixture: { sel: "entry_trigger" }, shows: ["the stance is WAIT", "waiting for a verified 5m (or 15m) Prophet buy confirmation", "waiting for a verified 5m (or 15m) Prophet sell confirmation"] },
   { name: "GatingPanelWitness", View: gatingPanel({ sel: "w_LIQUIDITY" }), fixture: { sel: "w_LIQUIDITY" }, shows: ["no · council only, not counted", "auto-tuned (phase 2)"] },
   { name: "GatingPanelRoomUnread", View: ({ d }) => <GatingView d={null} unread poll={gatingPoll("/api/gating 502")} initial={{ sel: typeof d?.sel === "string" ? d.sel : "room" }} />, fixture: { sel: "room" }, shows: ["The switch could not be read.", "/api/gating 502"], hides: ["Confirm change", "role=\"radio\""] },
+  // PR-RFC2b-SMC: the Decision audit's SMC order-block panel over the same payload (gating-pass: a BUY that would be blocked).
+  { name: "AuditSmcZoneAhead", View: ({ d }) => <SmcZoneAheadAuditView d={d} />, fixture: gatingPass,
+    shows: ["SMC_ZONE_AHEAD_MODE · record", "would block", "record only · stance, trade, EA and Omega as off", "BUY (zone_pullback): would block: 1H swing Supply OB (score 1.62, mitigated 20%, dominance 70%), 0.4 ATR ahead (0.57R of the 1.07R needed)", "Long side&#x27;s plan: ", "Short side&#x27;s plan: ", "1 trades blocked or would be (BUY 1, SELL 0)", "would pass: no strong opposing OB ahead (nearest 15m internal Demand OB (score 0.6, mitigated 50%, no MT5 volume), 3.8 ATR away)", "Order blocks are never an entry level."],
+    hides: [...GATING_PRICES, "No SMC order-block record"] },
+  { name: "AuditSmcZoneAheadNone", View: ({ d }) => <SmcZoneAheadAuditView d={d} />, fixture: gatingEmpty, shows: ["No SMC order-block record", "SMC_ZONE_AHEAD_MODE is off"] },
   { name: "GatingGraph", View: ({ d }) => <GatingView d={GM} canControl initial={{ view: "graph", mode: typeof d?.mode === "string" ? d.mode : "swing" }} />, fixture: { mode: "swing" }, shows: ["&gt; 60% or lean ≥ 0.20", "swing"] }
 ];
 
@@ -1132,6 +1379,14 @@ export const VIEWS: Entry[] = [
     hides: ["factor held by"] },
   { name: "FS1RowZoneHold", View: FS1_ROW_VIEW(true, true), fixture: FS1_ROW("ZONE_AIM_OFF", fs1Hold), shows: ["Zone aims", ">held<", "tp held by the zone breaker"] },
   { name: "FS1RowZoneHoldSingle", View: FS1_ROW_VIEW(true, true), fixture: FS1_ROW("ZONE_AHEAD_MODE", fs1Hold), shows: [">held<", "Held by the zone breaker since"] },
+  // PR-RFC2a: the AMD switches' live record (feature-switches.json, the seed's five stamped decisions and their ledger outcomes).
+  { name: "FS1RowAmdGuard", View: FS1_ROW_VIEW(true, true), fixture: FS1_ROW("AMD_MANIPULATION_GUARD_MODE"),
+    shows: ["AMD manipulation guard (RFC1 C)", "30d: 3 would block · saved 1R · missed 1.6R · net -0.6R · +0.3R per blocked trade · 1 unscored", "87 closed blocked decisions at -0.26R each", "Live record of 5 stamped decisions", "Rule active on 4; 2 scored, 1 unscored; 0 held back by on"], hides: ["held (on)"] },
+  { name: "FS1RowAmdCorroboration", View: FS1_ROW_VIEW(true, true), fixture: FS1_ROW("AMD_CORROBORATION_MODE"),
+    shows: ["AMD corroboration", "30d: 2 corroborated · 2 uncorroborated · 3 counter-absorption cautions · 1 counterfactual block (saved 1R · missed 0R · net +1R)", "amd_distribution_15r plans: 1 corroborated, 2 uncorroborated."] },
+  { name: "AuditAmdGuard", View: AmdGuardAuditView, fixture: fs1Owner,
+    shows: ["AMD guard and corroboration", "guard record", "corroboration record", "AMD_MANIPULATION_GUARD_MODE", "AMD_CORROBORATION_MODE", "record · config", "-0.6R", "+1R", "<b class=\"text-fg\">2</b> corroborated", "Last 30 days.", "rfc1_cell_c_own_net", "Per trade"],
+    hides: ["could not be read", "No record read"] },
   { name: "FS1TipOpen", View: ({ d }) => <SwitchesView d={d} open="CFC_MODE" />, fixture: fs1Owner, shows: ["aria-expanded=\"true\"", "aria-describedby=\"fs-tip-CFC_MODE\"", "2026-11-24 22:05 UTC · 05:05 GMT+7"] },
   { name: "FS1Saving", View: fs1Status("ENTRY_ZONE_MODE", { phase: "saving" }), fixture: fs1Owner, shows: ["saving…", "aria-busy=\"true\""] },
   { name: "FS1Saved", View: fs1Status("ENTRY_ZONE_MODE", { phase: "saved", at: FS1_SAVED_AT, changed: true, era: false }), fixture: fs1Owner, shows: ["saved", "03:41 UTC · 10:41 GMT+7 · owner"], hides: ["· new era"] },
@@ -1312,6 +1567,11 @@ export const VIEWS: Entry[] = [
   { name: "HarmonicsViewIntelOff", View: HarmonicsView, fixture: harmonicsIntelOff, shows: ["intel_views_off", "The Intelligence views are off on the AI Worker."] },
   { name: "HarmonicsUnread500", View: ({ d }) => <HarmonicsUnread poll={orbUnread(`/api/harmonics 500 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: { status: "error", error: "harmonics_unavailable" }, shows: ["/api/harmonics 500 harmonics_unavailable", "Retry now"] },
   { name: "AmdUnread500", View: ({ d }) => <AmdUnread poll={orbUnread(`/api/amd 500 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: { status: "error", error: "amd_unavailable" }, shows: ["/api/amd 500 amd_unavailable", "Retry now"] },
+  // PR-RFC2b: the Decision audit's harmonic PRZ panel over test/fixtures/nexus-harmonic-prz/*.json (the seed's real
+  // decisions: test/support/nexus-harmonic-prz-seed.mjs). No price on any of them.
+  { name: "HarmonicPrzRecord", View: HarmonicPrzView, fixture: przRecord, shows: ["HARMONIC_PRZ_LEVEL_MODE · record", "record only · key levels unchanged", "1H, 4H, 1D", "11 scanned", "target waypoint", "Gartley", "rejected by the gate", "disjoint projections", "width &gt; 1.2 ATR", "Zones near price if applied", "No PRZ Caution."], hides: ["applied to the key levels", "[level]"] },
+  { name: "HarmonicPrzOn", View: HarmonicPrzView, fixture: przOn, shows: ["HARMONIC_PRZ_LEVEL_MODE · on", "applied to the key levels", "key level", "held: no microstructure", "removed (dead)", "confirmed by GMI absorption", "GMI absorption <span class=\"text-bull\">bullish</span>", "a projected bearish Crab PRZ on the 1H chart lies 0.5 ATR away: a long runs into its reversal zone"], hides: ["record only", "would add", "[level]"] },
+  { name: "HarmonicPrzOff", View: HarmonicPrzView, fixture: przOff, shows: ["No harmonic PRZ record", "HARMONIC_PRZ_LEVEL_MODE is off on the AI Worker"], hides: ["HARMONIC_PRZ_LEVEL_MODE ·"] },
   { name: "LiquidityViewDecision", View: ({ d }) => <LiquidityView d={LIQUIDITY_FULL} lens={lens} decision={d} now={LIQUIDITY_NOW} />, fixture: decision, shows: ["Quorum", "WAIT"] },
   ...PM_VIEWS,
   ...TV6B_VIEWS,

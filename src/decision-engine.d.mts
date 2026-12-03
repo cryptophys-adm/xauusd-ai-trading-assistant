@@ -40,7 +40,7 @@ export function aimedAgentPlans(plans: Record<string, { status: string; plan: Re
 export function zoneBlockedOf(guards: any, decision?: any): { side: "long" | "short"; agent: string; plan: Record<string, any>; opposing_ahead: Record<string, any> | null } | null;
 export function sdRecordOf(strategy: any, guards: any): { sd_levels?: Array<Record<string, any>>; sd_levels_mode?: "record" | "signal"; opposing_ahead_sd?: { long: Record<string, any> | null; short: Record<string, any> | null } };
 export function validateCouncil(o: any): { valid: boolean; errors: string[] };
-export function decide(input: { answer?: any; guards: any; strategy?: any; quorum: any }): Record<string, any>;
+export function decide(input: { answer?: any; guards: any; strategy?: any; quorum: any; minConfidence?: number; guardConfidence?: number | null }): Record<string, any>;
 export function loadDecisionInputs(env: any, options?: { now?: number }): Promise<Record<string, any>>;
 export function councilContext(input: { inputs?: any; correlations?: any; regime?: any; previous?: any; market?: any; now?: number }): Record<string, any>;
 export function resetDecisionSchemaCacheForTests(): void;

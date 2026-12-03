@@ -13,6 +13,9 @@ on:
 
 permissions:
   contents: read
+  # The Gating smoke's wait reads this commit's check-runs and the AI Worker's run (read only).
+  checks: read
+  actions: read
 
 concurrency:
   group: deploy-nexus-dashboard
@@ -235,6 +238,42 @@ jobs:
           console.log(JSON.stringify({ zones: { schema: body.schema, readings: Array.isArray(body.readings) ? body.readings.length : null, breaker: body.breaker ? { checked_at: body.breaker.checked_at ?? null, held: Array.isArray(body.breaker.held) ? body.breaker.held.map((h) => h?.rule) : null } : null, stances: Array.isArray(body.stances) ? body.stances.length : null } }));
           NODE
 
+      - name: Wait for this commit's AI Worker deploy
+        # The Gating view's route lives on the AI Worker, which "Validate and deploy Cloudflare Worker" (deploy-worker.yml,
+        # job "deploy") deploys in its own workflow, in parallel: no cross-workflow needs (#807's first smoke saw 404 for
+        # about two minutes). The lookup is the commit's check-runs (actions/runs?head_sha= lists no runs for a main
+        # commit): a "deploy" check of GitHub Actions whose run is deploy-worker.yml. A commit that changes no path in
+        # deploy-worker.yml's filter deploys no AI Worker: no wait. Otherwise wait until that check completes, up to
+        # 15 minutes, and stop waiting if it has not appeared after 5 (or after 2 when the changed paths are unknown).
+        # Read only; it never fails the deploy: the Gating smoke keeps its retry and decides.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -u
+          AI_PATHS='^(src/|test/|migrations/)|^(wrangler\.jsonc|package\.json|tsconfig\.json|schema\.sql|\.github/workflows/deploy-worker\.yml)$'
+          files=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}" --jq '.files[].filename' 2>/dev/null) || files=""
+          if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -Eq "$AI_PATHS"; then
+            echo "no AI Worker path changed in ${GITHUB_SHA:0:12}: nothing to wait for"; exit 0
+          fi
+          grace=30; [ -z "$files" ] && grace=12
+          for i in $(seq 1 90); do
+            found=""
+            ids=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/check-runs?per_page=100" --jq '.check_runs[] | select(.app.slug == "github-actions" and .name == "deploy") | .details_url' 2>/dev/null | sed -n 's#.*/actions/runs/\([0-9][0-9]*\)/.*#\1#p' | sort -u) || ids=""
+            for id in $ids; do
+              r=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${id}" --jq 'select(.path == ".github/workflows/deploy-worker.yml") | .status + " " + (.conclusion // "")' 2>/dev/null) || r=""
+              if [ -n "$r" ]; then found="$r"; break; fi
+            done
+            if [ -n "$found" ]; then
+              case "$found" in completed*) echo "AI Worker deploy for ${GITHUB_SHA:0:12}: $found"; exit 0;; esac
+              echo "AI Worker deploy for ${GITHUB_SHA:0:12}: $found (waiting)"
+            else
+              if [ "$i" -ge "$grace" ]; then echo "no AI Worker deploy check for ${GITHUB_SHA:0:12} after $((grace * 10)) s: not waiting"; exit 0; fi
+              echo "AI Worker deploy check for ${GITHUB_SHA:0:12} not there yet"
+            fi
+            sleep 10
+          done
+          echo "AI Worker deploy still running after 15 minutes: the Gating smoke retries on its own"
+
       - name: Smoke test the Gating view
         # Execution › Gating (#/gating, owner 2026-12-02, and its read): GET /api/gating through the Nexus proxy answers 200
         # JSON with no-store under the CI service token (cryptophys.gating-view.v1, the schema of test/fixtures/nexus-gating/
@@ -272,12 +311,19 @@ jobs:
           if (!/\bjson\b/i.test(r.headers.get("content-type") ?? "")) { console.error(`/api/gating: not JSON (${r.headers.get("content-type")})`); process.exit(1); }
           if (!/no-store/i.test(r.headers.get("cache-control") ?? "")) { console.error(`/api/gating: cache-control ${r.headers.get("cache-control")}, expected no-store`); process.exit(1); }
           if (body?.schema !== "cryptophys.gating-view.v1") { console.error(`/api/gating: schema ${body?.schema}`); process.exit(1); }
+          // Gating phase 2, PR-G2.1 (#823, #824): the five FS1 rows the page controls, each present, written through
+          // Feature switches and holding a value its own row allows. Read only: this step never posts.
+          const FIVE = ["SQUEEZE_GUARD", "COUNCIL_SKIP_BLOCKED", "RANGE_CELL_GATE", "BLACKOUT_BEFORE_MINUTES", "BLACKOUT_AFTER_MINUTES"];
+          const rows = Array.isArray(body.switches) ? body.switches : [];
+          const rowOf = (k) => rows.find((x) => x?.key === k);
+          const badRows = FIVE.filter((k) => { const r = rowOf(k); return !r || r.write !== "feature-switch" || !Array.isArray(r.values) || !r.values.map(String).includes(String(r.value)); });
+          if (badRows.length) { console.error(`/api/gating: FS1 rows missing or out of their values: ${badRows.join(", ")}`); process.exit(1); }
           // Price-free: no price-like number in any string, and no fractional number of 100 or more anywhere.
           const PRICE_LIKE = /\b\d{1,3}(?:,\d{3})+(?:\.\d+)?\b|\b\d{3,}\.\d+\b/;
           const leaves = (v, at = "") => (v && typeof v === "object" ? Object.entries(v).flatMap(([k, x]) => leaves(x, `${at}.${k}`)) : [[at, v]]);
           const priced = leaves(body).filter(([, v]) => (typeof v === "string" && PRICE_LIKE.test(v)) || (typeof v === "number" && !Number.isInteger(v) && Math.abs(v) >= 100));
           if (priced.length) { console.error(`/api/gating: a price-like number at ${priced.slice(0, 3).map(([at]) => at).join(", ")}`); process.exit(1); }
-          console.log(JSON.stringify({ gating: { schema: body.schema, decision: body.decision ? { stance: body.decision.stance ?? null, freshness: body.decision.freshness?.status ?? null } : null, checks: Array.isArray(body.guardrails?.ids) ? body.guardrails.ids.length : null, execution: body.execution ? { source: body.execution.source ?? null, unread: body.execution.unread_reason ? true : false } : null } }));
+          console.log(JSON.stringify({ gating: { schema: body.schema, decision: body.decision ? { stance: body.decision.stance ?? null, freshness: body.decision.freshness?.status ?? null } : null, checks: Array.isArray(body.guardrails?.ids) ? body.guardrails.ids.length : null, execution: body.execution ? { source: body.execution.source ?? null, unread: body.execution.unread_reason ? true : false } : null, fs1: Object.fromEntries(FIVE.map((k) => [k, `${rowOf(k).value} (${rowOf(k).source})`])) } }));
           NODE
 
       - name: Smoke test the Opening range view
