@@ -19,6 +19,9 @@ Held-out hygiene: harmonic-prz-study-v2 holds out every bar from 2026-12-03T05:0
 | q3.mjs | study.mjs + 3 edits (stores geometry_score, Q3 output, seed 20261204) | ecb8c1b9289821d65cc671faf15a361c6259a76b282d5ad0579df006caed8c33 |
 | result-q3.json | Q3 result (price-free) | 202db92c787b5ee9706730479aa61eae4da09f1da71be0d49d5c4adbac698679 |
 | volume.mjs | events per chart per trading day, for the CTA harmonic alert estimate (prints JSON) | 6feab59af2d797471e41a09150bc7f838e759c8b74df5c76cd7670dbfad03e89 |
+| PLAN-TREND.md | HMTF-TREND (with vs against the higher-timeframe SMC trend), labelled follow-up frozen before computing | 4e087108d73ddf90f77c5885a118aff6bf854ad3b303488037420c536a7f1b8e |
+| trend.mjs | study.mjs + edits (trend class, first INVALIDATED per identity, output, seed 20261205); run at main b9178b5 | 3ef4fe3a6838e6b3f6169debb0e793c13012daf93119608240951798e8c21cc7 |
+| result-trend.json | HMTF-TREND result (price-free) | 0b3f7cfc8eef33445044022ea6690f6268c9d898ab0f6c65c64eb3015aafdd61 |
 
 Code as run: origin/main 172fd9a.
 - src/harmonic-patterns.mjs dab5258b…
@@ -40,8 +43,9 @@ Place the three data files in `scripts/studies/harmonic-mtf/data/` and check the
     node scripts/studies/harmonic-mtf/study.mjs  scripts/studies/harmonic-mtf .   # writes result.json
     node scripts/studies/harmonic-mtf/q3.mjs     scripts/studies/harmonic-mtf .   # writes result-q3.json
     node scripts/studies/harmonic-mtf/volume.mjs scripts/studies/harmonic-mtf .   # prints the volume JSON
+    node scripts/studies/harmonic-mtf/trend.mjs  scripts/studies/harmonic-mtf .   # writes result-trend.json (needs main b9178b5 or later: src/ict-setup.mjs c3745b42…, src/smc-structure.mjs 45883daa…)
 
-Both result scripts are deterministic (seeded bootstraps).
+The result scripts are deterministic (seeded bootstraps).
 
 ## Results in brief
 
@@ -56,3 +60,7 @@ Both result scripts are deterministic (seeded bootstraps).
   - Spearman with net R to T2 is "proven" by the rule (test ρ +0.26, Holm 0.024), but the test window covers only about 5 trading days, so its CI is likely too narrow.
   - The other five tests are not proven or insufficient, and the 0.70 gate is not re-tuned.
 - 4H and 1D are insufficient everywhere, and 1H effectively too: 1m coverage starts on 11-17.
+- HMTF-TREND, with vs against the higher-timeframe trend: every verdict is "insufficient" (22 with-trend events on test).
+  - On test, with-trend events did worse than against-trend ones: reversal −0.15, net R to T1 −0.36, net R to T2 −0.54, all with CIs below 0.
+  - On train the reversal sign was the opposite (+0.19).
+  - With-trend volume per day (mean / max): 5m 7.3 / 22 events and 4.6 / 12 invalidations; 15m 1.2 / 5 and 0.7 / 3; 1H, 4H and 1D 0.
