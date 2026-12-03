@@ -85,6 +85,9 @@
     // change). Only the owner moves either to "on" (Nexus Feature switches).
     "AMD_MANIPULATION_GUARD_MODE": "record",
     "AMD_CORROBORATION_MODE": "record",
+    // Gating order (src/pre-council-gates.mjs): the EA signal's gates knowable at the close, read before the council.
+    // record stamps decision.pre_gates only (no behaviour change); only the owner moves it to "on" (Feature switches).
+    "PRE_COUNCIL_GATES_MODE": "record",
     // ICT setup layer (src/ict-setup.mjs): record stores decision.ict_setup and the shadow agent ict_sweep_mss's plans; on
     // adds a caution / confluence note for the council (never a block). The owner flips it on Feature switches.
     "ICT_SETUP_MODE": "record",
