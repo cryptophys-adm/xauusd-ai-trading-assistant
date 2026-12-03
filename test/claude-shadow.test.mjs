@@ -79,7 +79,7 @@ test("CL1-1 the request: claude-haiku-5-5, adaptive thinking at low effort, the 
   assert.deepEqual(b.system, [{ type: "text", text: "You are the council. Answer in JSON.", cache_control: { type: "ephemeral" } }]);
   assert.deepEqual(b.messages, [{ role: "user", content: "Evidence: the bar." }]);
   assert.equal(b.temperature, undefined, "no sampling parameters");
-  assert.deepEqual(Object.keys(CLAUDE_ROLES), ["decision_council", "war_room_conclusion"], "the H1 Reasoner is not a shadow role (RM1 removes it)");
+  assert.ok(!("h1_reasoner" in CLAUDE_ROLES) && !("reasoner" in CLAUDE_ROLES), "the H1 Reasoner is not a shadow role (RM1 removes it); CL3-1 lists the roles");
 });
 
 test("CL1-2 the answer is read by block type (thinking first), checked by the live validator, and recorded with tokens, USD and agreement", async () => {
@@ -211,4 +211,86 @@ test("CL1-8 the live system prompt byte for byte, cached; a repeat reads the cac
   await runClaudeShadow(env(), { role: "decision_council", candleKey: "t", messages: live, schema: SCHEMA, validate, clock: () => NOW, client: spy });
   assert.deepEqual(opts, { timeout: 20_000 });
   assert.match(readFileSync(new URL("../src/claude-shadow.mjs", import.meta.url), "utf8"), /new Anthropic\(\{ apiKey: [^}]*maxRetries: 0, timeout: timeoutMs \}\)/, "the real client: no retry, the same timeout");
+});
+
+// CL1 PR3 (owner 2026-12-03): the remaining roles in shadow, the openings sampled and capped, the outbound rule.
+import { CLAUDE_OPENING_EVERY, CLAUDE_OPENINGS_PER_RUN, claudeOpeningSampled, runClaudeOpeningShadows, claudeLiveOf } from "../src/claude-shadow.mjs";
+
+test("CL3-1 the roles: the 120b conclusions think adaptively at low effort, the seats with thinking off at low effort; the cap stays USD 0.55", async () => {
+  assert.deepEqual(Object.keys(CLAUDE_ROLES), ["decision_council", "war_room_conclusion", "tf_room_conclusion", "macro_room_conclusion", "tf_room_opening", "war_room_opening"]);
+  for (const r of ["tf_room_conclusion", "macro_room_conclusion"]) assert.deepEqual([CLAUDE_ROLES[r].thinking, CLAUDE_ROLES[r].effort], ["adaptive", "low"], r);
+  for (const r of ["tf_room_opening", "war_room_opening"]) assert.deepEqual([CLAUDE_ROLES[r].thinking, CLAUDE_ROLES[r].effort, CLAUDE_ROLES[r].seat], ["disabled", "low", true], r);
+  assert.equal(CLAUDE_DAILY_CAP_USD, 0.55, "the owner's budget is not raised");
+  assert.deepEqual([CLAUDE_OPENING_EVERY, CLAUDE_OPENINGS_PER_RUN], [3, 4]);
+  const e = env(), seen = [];
+  const r = await runClaudeShadow(e, { role: "war_room_opening", candleKey: "k#technical", messages: MESSAGES, schema: SCHEMA, validate, live: { stance: "WAIT", status: "ok" }, clock: () => NOW, client: sdkClient(okMessage(JSON.stringify({ stance: "WAIT", confidence: 0.4, summary: "s", reasons: ["r"] })), seen) });
+  assert.equal(r.status, "ok");
+  assert.deepEqual(seen[0].body.thinking, { type: "disabled" });
+  assert.equal(seen[0].body.output_config.effort, "low");
+  assert.equal(seen[0].body.max_tokens, 1000);
+  const read = await readClaudeShadow(e, { now: NOW });
+  assert.ok(read.roles.includes("tf_room_opening") && read.roles.includes("macro_room_conclusion"), "the view lists the new roles");
+  assert.deepEqual(read.by_role.map((x) => [x.role, x.calls, x.agreement_rate]), [["war_room_opening", 1, 1]]);
+});
+
+test("CL3-2 the sample: each seat on every third bar of its room, deterministic, a third of the openings", () => {
+  const P = 900_000, seats = ["news", "technical", "risk", "kinetic_engine", "fabio_amt", "m15"];
+  for (const a of seats) {
+    const hits = Array.from({ length: 30 }, (_, i) => claudeOpeningSampled(a, (1000 + i) * P, P));
+    assert.equal(hits.filter(Boolean).length, 10, `${a}: every third bar`);
+    const first = hits.indexOf(true);
+    assert.ok(hits.every((h, i) => h === ((i - first) % 3 === 0)), `${a}: evenly spaced`);
+    assert.equal(claudeOpeningSampled(a, 1000 * P, P), claudeOpeningSampled(a, 1000 * P, P), "the same answer every time");
+  }
+  assert.equal(claudeOpeningSampled("news", NaN, P), false);
+  assert.equal(claudeOpeningSampled("news", 5 * P, P, 1), true, "N = 1 asks every bar");
+});
+
+test("CL3-3 a burst is capped per run: the rest of the sample is recorded as skipped, never as a failure; the order turns with the bar", async () => {
+  const e = env(), seen = [];
+  const client = sdkClient(okMessage(JSON.stringify({ stance: "WAIT", confidence: 0.4, summary: "s", reasons: ["r"] })), seen);
+  const P = 900_000, closeMs = 2000 * P;
+  const seats = ["a1", "a2", "a3", "a4", "a5"].map((agent) => ({ agent, live: claudeLiveOf({ status: "ok", stance: "WAIT", model: "@cf/google/gemma-4-26b-a4b-it", latency_ms: 900 }), prepare: () => ({ messages: MESSAGES, schema: SCHEMA, validate }) }));
+  const r = await runClaudeOpeningShadows(e, { role: "tf_room_opening", candleKey: "K", closeMs, periodMs: P, seats, clock: () => NOW, client, every: 1, perRun: 2 });
+  assert.deepEqual([r.status, r.sampled, r.asked, r.skipped], ["ok", 5, 2, 3]);
+  assert.equal(seen.length, 2);
+  const rows = e.DB.raw.prepare("SELECT candle_key, status, errors, live_stance FROM claude_shadow_outputs ORDER BY candle_key").all();
+  assert.equal(rows.filter((x) => x.status === "skipped").length, 3);
+  assert.ok(rows.filter((x) => x.status === "skipped").every((x) => x.errors === "per_run_cap" && x.live_stance === "WAIT"));
+  const read = await readClaudeShadow(e, { now: NOW });
+  assert.deepEqual(read.by_role.map((x) => [x.role, x.calls, x.skipped, x.failed, x.validity_rate]), [["tf_room_opening", 2, 3, 0, 1]], "skipped is not a call and not a failure");
+  // The next bar starts from another seat.
+  const e2 = env(), seen2 = [];
+  const r2 = await runClaudeOpeningShadows(e2, { role: "tf_room_opening", candleKey: "K2", closeMs: closeMs + P, periodMs: P, seats, clock: () => NOW, client: sdkClient(okMessage(JSON.stringify({ stance: "WAIT", confidence: 0.4, summary: "s", reasons: ["r"] })), seen2), every: 1, perRun: 2 });
+  assert.notDeepEqual(Object.keys(r2.results).slice(0, 2), Object.keys(r.results).slice(0, 2));
+  // The deadline: once it has passed, the rest are skipped.
+  let t = NOW;
+  const e3 = env();
+  const slow = { messages: { create: async () => { t += 70_000; return okMessage(JSON.stringify({ stance: "WAIT", confidence: 0.4, summary: "s", reasons: ["r"] })).body; } } };
+  const r3 = await runClaudeOpeningShadows(e3, { role: "tf_room_opening", candleKey: "K3", closeMs, periodMs: P, seats, clock: () => t, client: slow, every: 1, perRun: 4 });
+  assert.deepEqual([r3.asked, r3.skipped], [1, 4]);
+  // Not a seat role, or the switch off: nothing.
+  assert.equal((await runClaudeOpeningShadows(env(), { role: "war_room_conclusion", seats })).status, "unknown_role");
+  assert.equal((await runClaudeOpeningShadows(env({ CLAUDE_SHADOW: undefined }), { role: "tf_room_opening", seats, closeMs, periodMs: P })).status, "claude_shadow_off");
+});
+
+test("CL3-4 the outbound rule holds for every role: an account key or a secret's value in the prompt, no call", async () => {
+  const seen = [];
+  for (const role of Object.keys(CLAUDE_ROLES)) {
+    const leaky = [MESSAGES[0], { role: "user", content: 'Evidence: {"balance": 1000}' }];
+    const r = await runClaudeShadow(env(), { role, candleKey: "x", messages: leaky, clock: () => NOW, client: sdkClient(okMessage("{}"), seen) });
+    assert.deepEqual([r.status, r.reason], ["outbound_blocked", "forbidden_key:balance"], role);
+    const secret = env({ SOME_TOKEN: "abcdefgh12345678" });
+    const r2 = await runClaudeShadow(secret, { role, candleKey: "y", messages: [MESSAGES[0], { role: "user", content: "the bar abcdefgh12345678" }], clock: () => NOW, client: sdkClient(okMessage("{}"), seen) });
+    assert.equal(r2.status, "outbound_blocked", role);
+  }
+  assert.equal(seen.length, 0);
+});
+
+test("CL3-5 the live side of a room message: ok, ok after a retry, failed", () => {
+  assert.deepEqual(claudeLiveOf({ status: "ok", stance: "BUY", model: "m", latency_ms: 5 }), { model: "m", status: "ok", stance: "BUY", latency_ms: 5 });
+  assert.equal(claudeLiveOf({ status: "ok", stance: "BUY", corrections: 1 }).status, "ok_after_retry");
+  assert.deepEqual(claudeLiveOf({ status: "invalid_output", stance: "BUY" }), { model: null, status: "invalid_output", stance: null, latency_ms: null });
+  assert.equal(claudeLiveOf(null).status, "missing");
+  assert.equal(claudeLiveOf({ status: "ok", bias: "BULLISH" }, (m) => m.bias).stance, "BULLISH");
 });

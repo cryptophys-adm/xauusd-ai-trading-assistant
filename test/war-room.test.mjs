@@ -7,6 +7,10 @@ import {
   validateOpening, validateRebuttal, validateConclusion, WAR_ROOM_DEBATE_MS, WAR_ROOM_QUORUM_WAIT_MS, DESK_AGENTS, entryAllowed, ROOM_BIASES,
   majorityBias, biasSupported
 } from "../src/war-room.mjs";
+import { claudeOpeningSampled, CLAUDE_OPENINGS_PER_RUN, CLAUDE_METER_MODEL, resetClaudeShadowSchemaForTests } from "../src/claude-shadow.mjs";
+import { outboundBlock } from "../src/provider-router.mjs";
+import { recordAiUsage, resetAiUsageSchemaCacheForTests } from "../src/ai-usage.mjs";
+import { stubClaudeFetch, requestText, FAKE_CLAUDE_KEY } from "./support/claude-fetch-stub.mjs";
 
 const BAR = "2026-11-05T14:45:00.000Z";
 const H1_KEY = "OANDA:XAUUSD:60:1793883600000";
@@ -656,4 +660,81 @@ test("AU1B-1..4 warRoomMaxRebuttals bounds [0..8] and caps 15m rebuttals cleanly
 
   const cfg = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
   assert.match(cfg, /"WAR_ROOM_MAX_REBUTTALS": "3"/);
+});
+
+// CL1 PR3 (owner 2026-12-03): the war room's openings in the Claude Haiku shadow, beside the CL1 conclusion. The Messages
+// API is stubbed behind globalThis.fetch (test/support/claude-fetch-stub.mjs).
+const CLAUDE_WR_CONCLUSION = { stance: "WAIT", confidence: 0.6, summary: "Stay flat: the flush has no confirmation and the higher timeframe still says wait.", reasons: ["The 5m read gives no trigger."], dissent: [], metrics: ["the closed 15m candles"] };
+const claudeWrAnswer = (body) => {
+  const text = requestText(body);
+  if (/moderator of the XAUUSD Live War Room/.test(text)) return CLAUDE_WR_CONCLUSION;
+  const agent = (text.match(/Required JSON: \{"agent":"(\w+)"/) || [])[1];
+  return { agent, stance: "WAIT", confidence: 0.3, claim: "My own data supports waiting for the next candle.", metrics: ["my own readings of this chart"] };
+};
+const freshSchemas = () => { resetThreadSchemaCacheForTests(); resetAiUsageSchemaCacheForTests(); resetClaudeShadowSchemaForTests(); };
+const runJob = async (r) => (typeof r?.shadow_job === "function" ? r.shadow_job() : null);
+
+test("CL3-WR1 the sampled openings are asked once each after the room, with their live prompts, thinking off; the room's result is untouched", async () => {
+  freshSchemas();
+  const ai = fakeAI();
+  const e = env(ai, { CLAUDE_SHADOW: "shadow", ANTHROPIC_API_KEY: FAKE_CLAUDE_KEY });
+  const stub = stubClaudeFetch(async (body) => {
+    const row = await e.DB.prepare("SELECT status FROM agent_thread_messages WHERE step = 'conclusion'").first();
+    assert.equal(row?.status, "ok", "the shadow runs only after the live conclusion is stored");
+    return claudeWrAnswer(body);
+  });
+  try {
+    const r = await runWarRoomBar(e, task());
+    assert.equal(r.status, "complete");
+    assert.equal(stub.seen.length, 0, "nothing is asked while the room runs");
+    const shadow = await runJob(r);
+    assert.equal(shadow.claude.status, "ok", "the CL1 conclusion shadow is unchanged");
+    const roster = ["news", "technical", "risk", "kinetic_engine", "fabio_amt"];
+    const sampled = roster.filter((a) => claudeOpeningSampled(a, Date.parse(BAR), 900_000));
+    assert.ok(sampled.length > 0, "this bar samples some seats");
+    assert.equal(shadow.claude_openings.sampled, sampled.length);
+    const asked = Math.min(sampled.length, CLAUDE_OPENINGS_PER_RUN);
+    const seatReqs = stub.seen.filter((s) => !/moderator of the XAUUSD Live War Room/.test(requestText(s.body)));
+    assert.equal(seatReqs.length, asked);
+    for (const s of seatReqs) {
+      const agent = (requestText(s.body).match(/Required JSON: \{"agent":"(\w+)"/) || [])[1];
+      const live = ai.calls.find((c) => !/Consensus Discussion|moderator/.test(c.request.messages[0].content) && c.request.messages[1].content.includes(`"agent":"${agent}"`));
+      assert.equal(s.body.system[0].text, live.request.messages[0].content, `${agent}: the live opening's own prompt`);
+      assert.deepEqual([s.body.thinking, s.body.output_config.effort], [{ type: "disabled" }, "low"]);
+      assert.equal(outboundBlock(e, [{ role: "system", content: requestText(s.body) }]), null, "no account key or secret leaves");
+    }
+    const rows = e.DB.raw.prepare("SELECT candle_key, status, stance, live_stance, agree FROM claude_shadow_outputs WHERE role = 'war_room_opening'").all();
+    assert.equal(rows.length, sampled.length);
+    assert.ok(rows.filter((x) => x.status === "ok").every((x) => x.stance === "WAIT" && x.live_stance === "WAIT" && x.agree === 1));
+    const before = stub.seen.length;
+    await runJob(r);
+    assert.equal(stub.seen.length, before, "nothing is asked twice");
+  } finally { stub.restore(); }
+});
+
+test("CL3-WR2 switch off or the cap reached: no call; a Claude failure never reaches the room", async () => {
+  const stub = stubClaudeFetch(() => ({ __error: true, status: 500 }));
+  try {
+    freshSchemas();
+    const off = env(fakeAI(), { ANTHROPIC_API_KEY: FAKE_CLAUDE_KEY });
+    const rOff = await runWarRoomBar(off, task());
+    const sOff = await runJob(rOff);
+    assert.ok(!sOff || (!("claude" in sOff) && !("claude_openings" in sOff)), "no Claude job when CLAUDE_SHADOW is off");
+    freshSchemas();
+    const capped = env(fakeAI(), { CLAUDE_SHADOW: "shadow", ANTHROPIC_API_KEY: FAKE_CLAUDE_KEY });
+    await recordAiUsage(capped.DB, { source: "claude:war_room_conclusion", model: CLAUDE_METER_MODEL, prompt: 1, completion: 1, usdMicros: 550_000, now: Date.now() });
+    const sCap = await runJob(await runWarRoomBar(capped, task()));
+    assert.equal(sCap.claude.status, "cap_reached");
+    assert.ok(Object.values(sCap.claude_openings.results).every((x) => x.status === "cap_reached"));
+    assert.equal(stub.seen.length, 0, "no call behind the switch or the cap");
+    freshSchemas();
+    const failing = env(fakeAI(), { CLAUDE_SHADOW: "shadow", ANTHROPIC_API_KEY: FAKE_CLAUDE_KEY });
+    const rFail = await runWarRoomBar(failing, task());
+    assert.deepEqual(rFail, rOff, "the room's result does not depend on the shadow");
+    const sFail = await runJob(rFail);
+    assert.equal(sFail.claude.status, "agent_failed");
+    assert.ok(Object.values(sFail.claude_openings.results).every((x) => x.status === "agent_failed"));
+    const msgs = (db) => db.raw.prepare("SELECT step, status, stance FROM agent_thread_messages ORDER BY step").all();
+    assert.deepEqual(msgs(failing.DB), msgs(off.DB), "the room's messages are untouched");
+  } finally { stub.restore(); }
 });
