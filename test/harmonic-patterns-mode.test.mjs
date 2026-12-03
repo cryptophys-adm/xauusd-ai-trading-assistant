@@ -158,11 +158,11 @@ test("HPM-4 no decision or Omega path imports harmonicPatternsMode or harmonics-
   assert.match(prz, /import \{ detectHarmonicPatterns, HARMONIC_VIEW_BARS, isDeadHarmonicState \} from "\.\/harmonic-patterns\.mjs";/);
   assert.doesNotMatch(prz, /harmonicPatternsMode|HARMONIC_PATTERNS_MODE|harmonics-view/);
 
-  // Repository-wide: only the two views and index.ts routing import them.
+  // Repository-wide: only the two views, the display-only targets (PR-H1) and index.ts routing import them.
   const importers = [...walk(join(ROOT, "src")), ...walk(join(ROOT, "workers"))]
     .filter((f) => !HARMONIC_FILES.includes(f) || f.endsWith("harmonics-view.mjs"))
     .filter((f) => relImports(f).some((g) => HARMONIC_FILES.includes(g)))
     .map((f) => relative(ROOT, f).split("\\").join("/"))
     .sort();
-  assert.deepEqual(importers, ["src/chart-patterns-view.mjs", "src/harmonic-prz-levels.mjs", "src/harmonics-view.mjs", "src/index.ts"]);
+  assert.deepEqual(importers, ["src/chart-patterns-view.mjs", "src/harmonic-prz-levels.mjs", "src/harmonic-targets.mjs", "src/harmonics-view.mjs", "src/index.ts"]);
 });

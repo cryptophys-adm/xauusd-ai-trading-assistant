@@ -6,6 +6,7 @@ import {
   BC_AB_IDEAL, HARMONIC_PROFILES, HARMONIC_VIEW_BARS, detectHarmonicPatterns, harmonicPatternsMode, harmonicReading,
   isDeadHarmonicState
 } from "./harmonic-patterns.mjs";
+import { harmonicTargets } from "./harmonic-targets.mjs";
 
 export const HARMONICS_VIEW_SCHEMA = "cryptophys.harmonics-view.v1";
 const SYMBOL = "OANDA:XAUUSD";
@@ -125,6 +126,33 @@ export function unreadReason(reason, c, lastCloseMs = null, now = null) {
   return null;
 }
 
+/**
+ * PR-H1: the derived, display-only fields of a pattern, on the same closed bars the detector read (`bars`, raw prices):
+ *   targets               T1/T2 (harmonicTargets: 0.382 / 0.618 of the A-D leg, C-D for Cypher and Shark, from D) and the
+ *                         bar and time each was first touched after the reversal, before any invalidation; null targets
+ *                         without D and a confirmed reversal;
+ *   progress              "none" | "t1_reached" | "t2_reached";
+ *   geometry_provisional  true while D has not formed: the detector scores AD/XA (or CD/XC) at its ideal until then, so
+ *                         geometry_score is a ratio fit of X-A-B-C only. It is never a confidence or a win rate.
+ * The detector's own fields (state, geometry_score, the order) are left exactly as it returned them.
+ */
+export function withTargets(p, bars, ohlcv) {
+  const t = harmonicTargets(p, bars);
+  const timeOf = (idx) => (Number.isInteger(idx) && ohlcv[idx] ? ohlcv[idx].time ?? null : null);
+  return {
+    ...p,
+    geometry_provisional: !finite(p?.points?.D),
+    progress: t.progress,
+    targets: {
+      leg: t.leg,
+      t1: r2(t.t1),
+      t2: r2(t.t2),
+      t1_reached: { idx: t.t1_reached_index, time: timeOf(t.t1_reached_index) },
+      t2_reached: { idx: t.t2_reached_index, time: timeOf(t.t2_reached_index) }
+    }
+  };
+}
+
 /** Read-only Harmonics view payload (`cryptophys.harmonics-view.v1`). */
 export async function readHarmonicsView(env, { now = Date.now() } = {}) {
   const mode = harmonicPatternsMode(env);
@@ -170,7 +198,7 @@ export async function readHarmonicsView(env, { now = Date.now() } = {}) {
     }
     const ohlcv = bars.map((x) => ohlcvRow(x, c.interval_s));
     const det = detectHarmonicPatterns(bars, { timeframe: c.label });
-    const patterns = (det.patterns ?? []).map((p) => enrichPatternPivots(p, ohlcv));
+    const patterns = (det.patterns ?? []).map((p) => withTargets(enrichPatternPivots(p, ohlcv), bars, ohlcv));
     charts[c.tf] = {
       label: c.label,
       interval_s: c.interval_s,
