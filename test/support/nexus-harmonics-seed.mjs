@@ -4,14 +4,14 @@
 //   harmonics.json        HARMONIC_PATTERNS_MODE "record" over six synthetic series (160 closed bars each for 15m to
 //                         daily, the 1m and 5m charts' own windows for those, plus one bar still open at `now` that
 //                         the view leaves out):
-//                           1m     the 15m geometry on 240 fresh 1m bars (status ok);
+//                           1m     the 15m geometry on 240 fresh 1m bars (status ok), then a run to the Gartley's T2;
 //                           5m     the 1H geometry on 192 5m bars ending about two hours before `now` (unread:
 //                                  stale);
 //                           15m    a bearish Bat closed beyond X (INVALIDATED), then a bullish Gartley that touches its
 //                                  PRZ and confirms the reversal two bars after D;
 //                           1H     a bullish Cypher/Shark (C beyond A, judged on XC/XA and CD/XC) confirmed two bars
 //                                  after D;
-//                           4H     a bullish Butterfly (D beyond X allowed) confirmed after D;
+//                           4H     a bullish Butterfly (D beyond X allowed) confirmed after D, then T1 touched;
 //                           daily  a bullish Gartley that never reaches its PRZ in over 100 bars (EXPIRED);
 //   harmonics-empty.json  "record" with no feed series in KV (every chart without bars or patterns; 1m and 5m unread:
 //                         no_series);
@@ -99,7 +99,9 @@ function series240() {
     b(3972.8, 3976, 3970.6, 3973.0), // an inside bar
     b(3972.5, 3992.0, 3971.0, 3990.0) // confirmed
   ];
-  const tail = [...xabc, ...end];
+  // after the reversal, a rise whose high touches T1 (0.382 of A-D from D) and stops short of T2 (progress t1_reached)
+  const toT1 = [b(3990, 3997, 3989, 3996), b(3996, 4008, 3995, 4007), b(4007, 4021, 4006, 4016), b(4016, 4018, 4012, 4014)];
+  const tail = [...xabc, ...end, ...toT1];
   return [...flat(BARS - tail.length, 4040), ...tail];
 }
 
@@ -109,6 +111,9 @@ function seriesD() {
   const head = [...flat(4, 4040), ...xabc];
   return [...head, ...flat(BARS - head.length, 4055)];
 }
+
+/** 1m: after the 15m geometry's confirmed Gartley, price runs through T1 to T2 (0.618 of A-D from D: progress t2_reached). */
+const RUN_TO_T2 = [b(4036, 4041, 4035, 4040), b(4040, 4053, 4039, 4052), b(4052, 4060, 4051, 4059), b(4059, 4071, 4058, 4068), b(4068, 4069, 4064, 4066)];
 
 /** Pads a series at its start with flat bars at its first open, to `n` bars. */
 const padTo = (rows, n) => [...flat(n - rows.length, rows[0][0]), ...rows];
@@ -135,7 +140,7 @@ function record(rows, intervalS, end) {
 export function seedSeries() {
   const dayEnd = Date.parse("2026-12-01T00:00:00Z");
   return {
-    "1m": record(padTo(series15(), HARMONIC_FAST_BARS["1"]), INTERVALS["1m"], NOW),
+    "1m": record(padTo([...series15(), ...RUN_TO_T2], HARMONIC_FAST_BARS["1"]), INTERVALS["1m"], NOW),
     "5m": record(padTo(series60(), HARMONIC_FAST_BARS["5"]), INTERVALS["5m"], NOW - 2 * 3_600_000),
     "15m": record(series15(), INTERVALS["15m"], NOW),
     "1h": record(series60(), INTERVALS["1h"], NOW),
