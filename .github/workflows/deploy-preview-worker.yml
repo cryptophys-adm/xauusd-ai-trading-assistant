@@ -568,20 +568,33 @@ jobs:
           // (an earlier copy is overwritten), and a miss read just before that write could be cached at the edge.
           const hudKeyFor = (closeIso) => symbol + ":15:" + (Date.parse(closeIso) - 900_000);
           // #763 (cef3b1d): the last 90 bars were nearly all taken (29 draws hit a room), and after 30 draws the old
-          // code returned a taken bar anyway, so the proof read an earlier run's room. The room checks no bar age (it
-          // reads this run's own 5m context for the bar), so bars are drawn from the last 10 days (960 bars), and a run
-          // that finds no free bar in 60 draws fails saying so instead of reading someone else's room.
+          // code returned a taken bar anyway, so the proof read an earlier run's room. The room checks no bar age: the
+          // room task carries this run's own 5m context for the bar (src/agent-threads.mjs liveEvidence returns
+          // stale_bar only when that context's candle_time is not the bar), the ingress rejects only a future
+          // candle_time (src/m5-context.mjs validateM5Context), the H1 HUD fixture is keyed by the last closed hour
+          // and the second room's 15m HUD is written by this run for its own bar. So the window can be wide.
+          // 2026-12-03: the shared preview D1 had filled the last 10 days (passing runs hit 39-90 taken bars first,
+          // and PR 848 missed all 60 draws in 3 runs): bars are now drawn from the last 30 days (2,880 bars) WITHOUT
+          // replacement (a shuffled list of offsets, so no bar is probed twice), up to 300 probes, and a run that
+          // finds no free bar fails saying so instead of reading someone else's room. Nothing is written or deleted.
+          const BAR_WINDOW = 2880, MAX_PROBES = 300;
           const randomBar = async (avoid = [], { noHud = false } = {}) => {
-            for (let attempt = 1; attempt <= 60; attempt++) {
-              const t = new Date(latest15 - 900_000 * (2 + Math.floor(Math.random() * 960))).toISOString();
+            const offsets = Array.from({ length: BAR_WINDOW }, (_, i) => i + 2);
+            for (let i = offsets.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [offsets[i], offsets[j]] = [offsets[j], offsets[i]]; }
+            let probes = 0, taken = 0;
+            for (const offset of offsets) {
+              if (probes >= MAX_PROBES) break;
+              const t = new Date(latest15 - 900_000 * offset).toISOString();
               if (avoid.includes(t)) continue;
+              probes++;
               const probe = await pollFetch(base + "/api/war-room/latest?bar=" + encodeURIComponent(t));
               const roomFree = probe.status === 404;
               const hudFree = !noHud || !roomFree || (await pollFetch(base + "/api/hud/" + encodeURIComponent(hudKeyFor(t)) + "?tf=15")).status === 404;
-              if (roomFree && hudFree) return t;
-              console.log("::warning::bar " + t + (roomFree ? " already has a stored 15m HUD" : " already has a War Room") + " in the shared preview store, drawing another");
+              if (roomFree && hudFree) { console.log("free 15m bar after " + probes + " probe(s) (" + taken + " taken) in the last " + BAR_WINDOW + " bars"); return t; }
+              taken++;
+              if (taken <= 20 || taken % 50 === 0) console.log("::warning::bar " + t + (roomFree ? " already has a stored 15m HUD" : " already has a War Room") + " in the shared preview store, drawing another (" + taken + " taken so far)");
             }
-            assert.fail("no 15m bar of the last 10 days is free of a War Room (and, for the first room, a stored 15m HUD) in the shared preview store after 60 draws");
+            assert.fail("no 15m bar of the last 30 days (" + BAR_WINDOW + " bars) is free of a War Room (and, for the first room, a stored 15m HUD) in the shared preview store after " + probes + " distinct probes");
           };
           const barTime = await randomBar([], { noHud: true });
           const barsFor = (closeIso) => Array.from({ length: 12 }, (_, i) => ({ t: new Date(Date.parse(closeIso) - (11 - i) * 300_000).toISOString(), o: 4000 + i, h: 4003 + i, l: 3998 + i, c: 4002 + i, v: 100 + i }));
