@@ -539,7 +539,7 @@
     {
       "key": "MSS_WITNESS_MODE",
       "label": "MSS witness (market structure)",
-      "description": "The newest market structure shift (an internal or swing BOS, CHoCH or CHoCH+, SMC_V1) on 5m, 15m, 1H, 4H and 1D, combined into one lean by horizon weights fitted from data (scripts/studies/mss-witness: 1H 0.3, 4H 0.1, 1D 0.6; 5m and 15m 0). record stores decision.mss_witness (each timeframe's MSS, side, age, freshness and trend alignment, the lean, and the counterfactual quorum and stance with the witness, would_change) with no behaviour change; on adds the witness to the quorum at the fitted weight, outside the witness tuner (the study found no significant value, so the fitted weight is 0 and on moves no decision); a stale or missing reading drops out; off reads nothing.",
+      "description": "The newest market structure shift (an internal or swing BOS, CHoCH or CHoCH+, SMC_V1) on 5m, 15m, 1H, 4H and 1D, combined into one lean by horizon weights fitted from data (scripts/studies/mss-witness: 1H 0.3, 1D 0.7; 5m, 15m and 4H 0). record stores decision.mss_witness (each timeframe's MSS, side, age, freshness and trend alignment, the lean, and the counterfactual quorum and stance with the witness, would_change) with no behaviour change; on adds the witness to the quorum at the fitted weight, outside the witness tuner (the study found no significant value, so the fitted weight is 0 and on moves no decision); a stale or missing reading drops out; off reads nothing.",
       "group": "plans",
       "worker": "ai",
       "values": [

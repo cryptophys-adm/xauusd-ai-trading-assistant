@@ -1106,13 +1106,13 @@ const GATING_MSS = {
   ...(gatingPass as any),
   switches: [...(gatingPass as any).switches.filter((r: any) => r.key !== "MSS_WITNESS_MODE"), MSS_ROW],
   mss_witness: {
-    latest: { mode: "record", weight: 0, available: true, counted: false, applied: false, lean: -0.9, fresh: 2, htf: "down", trigger_5m: "sell",
+    latest: { mode: "record", weight: 0, available: true, counted: false, applied: false, lean: -1, fresh: 2, htf: "down", trigger_5m: "sell",
       charts: [
         { tf: "5m", side: "sell", kind: "CHoCH", tier: "internal", bars_ago: 2, fresh: true, with_trend: true, weight: 0 },
         { tf: "15m", side: "sell", kind: "BOS", tier: "internal", bars_ago: 0, fresh: true, with_trend: true, weight: 0 },
         { tf: "1H", side: "sell", kind: "BOS", tier: "swing", bars_ago: 27, fresh: true, with_trend: true, weight: 0.3 },
-        { tf: "4H", side: "sell", kind: "BOS", tier: "internal", bars_ago: 6, fresh: false, with_trend: true, weight: 0.1 },
-        { tf: "1D", side: "sell", kind: "BOS", tier: "swing", bars_ago: 3, fresh: true, with_trend: true, weight: 0.6 }
+        { tf: "4H", side: "sell", kind: "BOS", tier: "internal", bars_ago: 6, fresh: false, with_trend: true, weight: 0 },
+        { tf: "1D", side: "sell", kind: "BOS", tier: "swing", bars_ago: 3, fresh: true, with_trend: true, weight: 0.7 }
       ],
       stance: "BUY", replay_without: "BUY", replay_with: "BUY", would_change: false, to: null,
       quorum_without: { score: 0.21, long_share: 0.62, short_share: 0.38 }, quorum_with: { score: 0.21, long_share: 0.62, short_share: 0.38 } },

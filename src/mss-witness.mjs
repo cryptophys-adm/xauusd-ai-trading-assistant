@@ -49,7 +49,8 @@ export const MSS_CHARTS = Object.freeze([
  * to 2026-12-03, and checked on the newest 30%. A change is a re-run of the study and a new version, not a hand edit:
  *   max_age_bars  per chart, the freshness cap whose MSS-side hit rate stood furthest above 0.5 on train (binomial z,
  *                 n >= 30, grid 2..48 bars);
- *   tier_weight   not fitted (kept: a swing break 1, an internal 0.6);
+ *   tier_weight   a swing break 1; the internal factor fitted on train jointly with the horizon weights (grid 0.2..1):
+ *                 0.2, the grid's floor (internal breaks carry almost nothing);
  *   tf_weights    the train argmin of the Brier score of p(up) = 0.5 + a x lean over a 0.1 simplex grid, one set for
  *                 every mode (intraday, swing and range were too thin to fit apart). NOT validated: the calibration
  *                 slope on test was 0 and neither half beat the base rate, so the lean is recorded, not trusted;
@@ -57,19 +58,23 @@ export const MSS_CHARTS = Object.freeze([
  *                 discovery 200 on train, the test holdout no worse): no arm passed (Holm p 1 for every arm; every test
  *                 bootstrap CI included 0), so the fitted weight is 0. With weight 0, `on` adds no card and moves
  *                 nothing; `record` keeps storing the readings so a re-fit on more data can revisit it.
+ * w = 0 IS the fit, not a placeholder. Re-fit trigger (MSS_STUDY.refit_when): re-run the study when at least 200
+ * non-scalp (intraday, swing, range) decisions are scorable, or 60 more trading days have passed; the fit moves only
+ * through a new study version and its hashes here.
  */
 export const MSS_STUDY = Object.freeze({
   id: "mss-witness-study-v1", date: "2026-12-03",
   data_sha256: "a7e81aaa738a494b9448129e33621d4259b8b256cc7f1f13eae30525ad1b0993",
-  script_sha256: "6bf4af52f2357b6e110bc71b4a4156112f3a07f328be3ec0a10dd534ff4e8cca",
-  result_sha256: "c32759e66d3c12e321e811c0b70d9303c3c87106bda950a0ccd1608570fa3de9",
-  verdict: "adds_nothing_significant"
+  script_sha256: "681a6229074c9ce2dd7b7a75ea5a9b1082738309940f2b25ee101b0ffaadf3f9",
+  result_sha256: "b6210d7abaf1f9a9b86a4a179e53e05bbee86030e89b3f25cf982f01c9910684",
+  verdict: "adds_nothing_significant",
+  refit_when: "at least 200 non-scalp decisions scorable, or 60 more trading days"
 });
-const FITTED_TF_WEIGHTS = Object.freeze({ 5: 0, 15: 0, 60: 0.3, 240: 0.1, D: 0.6 });
+const FITTED_TF_WEIGHTS = Object.freeze({ 5: 0, 15: 0, 60: 0.3, 240: 0, D: 0.7 });
 export const MSS_RULES = Object.freeze({
   profile: "SMC_V1",
   max_age_bars: Object.freeze({ 5: 4, 15: 24, 60: 32, 240: 2, D: 8 }),
-  tier_weight: Object.freeze({ swing: 1, internal: 0.6 }),
+  tier_weight: Object.freeze({ swing: 1, internal: 0.2 }),
   tf_weights: Object.freeze({ scalp: FITTED_TF_WEIGHTS, intraday: FITTED_TF_WEIGHTS, range: FITTED_TF_WEIGHTS, swing: FITTED_TF_WEIGHTS }),
   weight: 0,
   study: MSS_STUDY

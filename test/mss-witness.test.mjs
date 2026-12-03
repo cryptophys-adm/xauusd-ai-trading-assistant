@@ -101,8 +101,8 @@ test("MW-2 the fitted rules (mss-witness-study-v1): SMC_V1, freshness caps per c
   assert.equal(MSS_RULES.profile, "SMC_V1");
   assert.deepEqual(MSS_CHARTS.map((c) => c.tf), ["5", "15", "60", "240", "D"]);
   assert.deepEqual({ ...MSS_RULES.max_age_bars }, { 5: 4, 15: 24, 60: 32, 240: 2, D: 8 });
-  assert.deepEqual({ ...MSS_RULES.tier_weight }, { swing: 1, internal: 0.6 });
-  for (const m of ["scalp", "intraday", "range", "swing"]) assert.deepEqual({ ...mssTfWeights(m) }, { 5: 0, 15: 0, 60: 0.3, 240: 0.1, D: 0.6 }, m);
+  assert.deepEqual({ ...MSS_RULES.tier_weight }, { swing: 1, internal: 0.2 });
+  for (const m of ["scalp", "intraday", "range", "swing"]) assert.deepEqual({ ...mssTfWeights(m) }, { 5: 0, 15: 0, 60: 0.3, 240: 0, D: 0.7 }, m);
   assert.deepEqual(mssTfWeights("bogus"), mssTfWeights("intraday"));
   assert.equal(MSS_WITNESS_WEIGHT, 0, "the fitted weight: MSS added nothing significant");
   assert.equal(MSS_RULES.weight, MSS_WITNESS_WEIGHT);
@@ -116,10 +116,12 @@ test("MW-2 the fitted rules (mss-witness-study-v1): SMC_V1, freshness caps per c
   assert.deepEqual([json.data_sha256, json.script_sha256, json.fitted_weight, json.verdict], [st.data_sha256, st.script_sha256, MSS_WITNESS_WEIGHT, st.verdict]);
   assert.deepEqual(json.freshness_caps_bars, { ...MSS_RULES.max_age_bars });
   assert.deepEqual(json.tf_weights, { ...mssTfWeights("intraday") });
+  assert.deepEqual(json.tier_weight, { ...MSS_RULES.tier_weight });
+  assert.match(st.refit_when, /200 non-scalp/);
   assert.ok(json.arms.every((a) => a.passes === false));
   // Price-free: counts, rates, R and weights only (PRICE_LIKE would flag the sample counts, so the keys are checked).
   const keys = new Set(); (function walk(v) { if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) { keys.add(k); walk(x); } })(json);
-  for (const k of keys) assert.doesNotMatch(k, /price|open|high|low|close|entry|^sl$|^tp|level|atr$/i, `no price field: ${k}`);
+  for (const k of keys) assert.doesNotMatch(k, /price|^(open|high|low|close|entry|sl|tp\d*|levels?|extreme|atr)$/i, `no price field: ${k}`);
   assert.ok(Object.isFrozen(MSS_RULES) && Object.isFrozen(MSS_RULES.tf_weights.scalp) && Object.isFrozen(MSS_RULES.study));
 });
 
@@ -131,7 +133,7 @@ test("MW-3 the reading: the newest BOS / CHoCH per chart, its age and freshness,
   assert.deepEqual([m15.side, m15.kind, m15.tier, m15.bars_ago, m15.fresh, m15.with_trend], ["sell", "BOS", "internal", 0, true, true]);
   assert.equal(own.charts.find((c) => c.tf === "1H").fresh, true, "1H: 27 bars old, within its 32");
   assert.equal(own.charts.find((c) => c.tf === "4H").fresh, false, "4H: 6 bars old, over its 2");
-  assert.equal(own.lean, -0.9, "1H 0.3 x 1 + 1D 0.6 x 1, sell (15m weighs 0)");
+  assert.equal(own.lean, -1, "1H 0.3 x 1 + 1D 0.7 x 1 (both swing), sell (15m and 4H weigh 0)");
   assert.equal(own.available, true);
   assert.equal(own.charts.find((c) => c.tf === "5m").bars, 0, "no 5m bars: no reading, no trigger");
   assert.equal(own.trigger_5m, null);

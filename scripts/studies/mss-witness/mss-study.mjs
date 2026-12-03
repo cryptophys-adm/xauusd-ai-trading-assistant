@@ -36,6 +36,8 @@ import { createHash } from "node:crypto";
 import { mssChartReading, MSS_CHARTS } from "../../../src/mss-witness.mjs";
 import { replayDecision, decisionFromRow } from "../../../src/witness-tuning.mjs";
 import { scoreStance } from "../../../src/outcome-scoring.mjs";
+import { liquiditySweeps } from "../../../src/ict-setup.mjs";
+import { SMC_V1, smcBars, analyzeBars } from "../../../src/smc-structure.mjs";
 import { pairedTally, holmAdjust, SHADOW_MIN_SAMPLE, SHADOW_SIGNIFICANCE } from "../../../src/shadow-versions.mjs";
 
 export const STUDY_ID = "mss-witness-study-v1";
@@ -50,7 +52,8 @@ const r3 = (x) => (Number.isFinite(x) ? Math.round(x * 1000) / 1000 : null);
 const M15 = 900_000;
 const HORIZONS = { scalp: 4, intraday: 8, swing: 16 };
 const AGE_GRID = [2, 4, 8, 12, 16, 24, 32, 48];
-const TIER = { swing: 1, internal: 0.6 };
+const TIER = { swing: 1, internal: 0.6 }; // the internal factor is fitted on train with the horizon weights (below)
+const TIER_GRID = [0.2, 0.4, 0.6, 0.8, 1];
 const ARMS = [0.02, 0.05, 0.1, 0.15, 0.2, 0.25, 0.28];
 const TF = MSS_CHARTS.map((c) => c.tf);
 
@@ -161,14 +164,16 @@ function brierFit(list, w) {
 }
 let fit = null;
 const steps = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-for (const a of steps) for (const b of steps) for (const c of steps) for (const d of steps) {
+for (const ti of TIER_GRID) for (const a of steps) for (const b of steps) for (const c of steps) for (const d of steps) {
+  TIER.internal = ti;
   const e = 10 - a - b - c - d;
   if (e < 0) continue;
   const w = { "5": a / 10, "15": b / 10, "60": c / 10, "240": d / 10, D: e / 10 };
   const f = brierFit(train, w);
-  if (!fit || f.brier < fit.f.brier) fit = { w, f };
+  if (!fit || f.brier < fit.f.brier - 1e-12) fit = { w, f, tier_internal: ti };
 }
 const tfWeights = fit.w;
+TIER.internal = fit.tier_internal;
 const tfFitTest = brierFit(test, tfWeights);
 
 // ---------------------------------------------------------------- the witness weight (the tuner's estimator)
@@ -276,11 +281,65 @@ const perMode = Object.fromEntries(modes.map((m) => {
   return [m, { train_n: tr.length, test_n: te.length, test_arm_w: w, test: pairedTally(pa), insufficient: te.length < 100 }];
 }));
 
+// ---------------------------------------------------------------- MSS after a liquidity sweep (the ICT premise)
+// An event study over every closed 15m bar (prefix only: the bars up to that bar, SMC_V1, src/ict-setup.mjs
+// liquiditySweeps for the equal-pool, swing and previous-day sweeps): an MSS breaking on that bar is
+//   after_sweep_reversal     a sweep in the last 12 bars whose reversal side is the MSS's side (the ICT premise);
+//   after_sweep_continuation a sweep in the last 12 bars against the MSS's side (price kept going the sweep's way);
+//   no_sweep                 no sweep in the last 12 bars.
+// follow_rate = the share of labelled events whose forward direction is the MSS's side (> 0.5: the MSS holds; for
+// after_sweep_reversal that is the sweep reversing, < 0.5 the sweep's move continuing).
+const SWEEP_WINDOW = 12;
+const decisionAt = new Map(usable.map((d) => [d.close_ms, d]));
+const events = [];
+for (let t = 60; t < m15.length; t += 1) {
+  const closeMs = Date.parse(m15[t].close_time);
+  let bb, an;
+  try { bb = smcBars(m15.slice(Math.max(0, t - 119), t + 1), { now: closeMs, maxBars: 120 }); an = analyzeBars(bb, { timeframe: "15m", opts: SMC_V1 }); } catch { continue; }
+  const last = bb.length - 1, e = (an.structure || []).at(-1);
+  if (!e || e.break_idx !== last) continue;
+  const d1 = smcBars(sliceTo(series.d1Bars, closeMs), { now: closeMs, maxBars: 60 });
+  const sw = liquiditySweeps(bb, an, d1).filter((x) => x.bar_idx >= last - SWEEP_WINDOW && x.bar_idx < last);
+  const kind = sw.some((x) => x.dir === e.direction) ? "after_sweep_reversal" : sw.length ? "after_sweep_continuation" : "no_sweep";
+  const y = Object.fromEntries(Object.entries(HORIZONS).map(([m, h]) => [m, dirLabel(closeMs, h)]));
+  events.push({ kind, dir: e.direction, tier: e.tier, close_ms: closeMs, mode: decisionAt.get(closeMs)?.mode ?? null, y, train: closeMs < test[0].close_ms });
+}
+function followStats(list) {
+  return Object.fromEntries(Object.keys(HORIZONS).map((h) => {
+    const ys = list.filter((e) => e.y[h] !== null && e.y[h] !== 0);
+    const k = ys.filter((e) => e.y[h] === e.dir).length;
+    return [h, { n: ys.length, follow_rate: ys.length ? r3(k / ys.length) : null, z: r3(z(k, ys.length)) }];
+  }));
+}
+const KINDS = ["after_sweep_reversal", "after_sweep_continuation", "no_sweep"];
+const sweepMss = Object.fromEntries(KINDS.map((k) => {
+  const l = events.filter((e) => e.kind === k);
+  return [k, {
+    events: l.length, all: followStats(l), train: followStats(l.filter((e) => e.train)), test: followStats(l.filter((e) => !e.train)),
+    swing_tier: followStats(l.filter((e) => e.tier === "swing")), internal_tier: followStats(l.filter((e) => e.tier === "internal")),
+    per_mode: Object.fromEntries(modes.map((m) => [m, followStats(l.filter((e) => e.mode === m))]))
+  }];
+}));
+
+// ---------------------------------------------------------------- the SMC_CONFIRM_MODE on window (labelled comparison)
+// The owner had SMC_CONFIRM_MODE on from 2026-12-02 20:18Z to 2026-12-03 03:49Z (now record). The same per-chart and
+// arm measures inside that window, against the rest of test: context only (a few dozen decisions), not a fit.
+const SMC_ON = [Date.parse("2026-12-02T20:18:00Z"), Date.parse("2026-12-03T03:49:00Z")];
+const inWin = (d) => d.close_ms >= SMC_ON[0] && d.close_ms <= SMC_ON[1];
+const winList = usable.filter(inWin), restTest = test.filter((d) => !inWin(d));
+const armIn = (list, w) => pairedTally(pairsOf(scored(list, w), scored(list, 0), list));
+const smcConfirmWindow = {
+  from: new Date(SMC_ON[0]).toISOString(), to: new Date(SMC_ON[1]).toISOString(), decisions: winList.length,
+  per_chart: Object.fromEntries(TF.map((tf) => [tf, { window: chartStats(winList, tf, caps[tf]), rest_of_test: chartStats(restTest, tf, caps[tf]) }])),
+  arm_best_train: { w: best.w, window: armIn(winList, best.w), rest_of_test: armIn(restTest, best.w) },
+  sweep_mss_in_window: Object.fromEntries(KINDS.map((k) => [k, followStats(events.filter((e) => e.kind === k && e.close_ms >= SMC_ON[0] && e.close_ms <= SMC_ON[1]))]))
+};
+
 const result = {
   study: STUDY_ID, data_sha256: dataHash, script_sha256: scriptHash,
   data: { decisions: decisions.length, usable: usable.length, train: train.length, test: test.length, first: new Date(usable[0].close_ms).toISOString(), split_at: new Date(test[0].close_ms).toISOString(), last: new Date(usable.at(-1).close_ms).toISOString(), modes: Object.fromEntries(modes.map((m) => [m, usable.filter((d) => d.mode === m).length])), bars: Object.fromEntries(TF.map((tf) => [tf, charts[tf].length])) },
   freshness_caps_bars: caps, per_chart: perChart, per_chart_test_ci: chartCI,
-  tf_weights: tfWeights, tf_fit: { train: { ...fit.f, a: r3(fit.f.a), brier: r3(fit.f.brier), log_loss: r3(fit.f.log_loss), base_brier: r3(fit.f.base_brier), base_log_loss: r3(fit.f.base_log_loss) }, test: { ...tfFitTest, a: r3(tfFitTest.a), brier: r3(tfFitTest.brier), log_loss: r3(tfFitTest.log_loss), base_brier: r3(tfFitTest.base_brier), base_log_loss: r3(tfFitTest.base_log_loss) } },
+  tf_weights: tfWeights, tier_weight: { ...TIER }, tf_fit: { train: { ...fit.f, a: r3(fit.f.a), brier: r3(fit.f.brier), log_loss: r3(fit.f.log_loss), base_brier: r3(fit.f.base_brier), base_log_loss: r3(fit.f.base_log_loss) }, test: { ...tfFitTest, a: r3(tfFitTest.a), brier: r3(tfFitTest.brier), log_loss: r3(tfFitTest.log_loss), base_brier: r3(tfFitTest.base_brier), base_log_loss: r3(tfFitTest.base_log_loss) } },
   arms: arms.map((a) => ({ w: a.w, changed_train: a.changed_train, changed_test: a.changed_test, train: a.train, p_holm: a.p_holm, test: a.test, test_accuracy_diff_ci95: armCI[a.w], passes: a.passes })),
   control: { train: pairedTally([...ctrlTrain.values()].map((s) => [s, s])).accuracy, test: pairedTally([...ctrlTest.values()].map((s) => [s, s])).accuracy },
   fitted_weight: fitted ? fitted.w : 0, best_train_arm: best.w,
@@ -288,7 +347,10 @@ const result = {
   own_outcome: { train: alignedOutcome(train), test: alignedOutcome(test) },
   plan_r: { test_live: planRs(test, "live"), test_all: planRs(test, null), train_all: planRs(train, null) },
   per_mode: perMode,
-  counterfactual_test: { fitted: counterfactual(fitted ? fitted.w : 0), best_train_arm: counterfactual(best.w) }
+  counterfactual_test: { fitted: counterfactual(fitted ? fitted.w : 0), best_train_arm: counterfactual(best.w) },
+  sweep_then_mss: sweepMss,
+  smc_confirm_on_window: smcConfirmWindow,
+  refit_trigger: "re-run when at least 200 non-scalp (intraday, swing, range) decisions are scorable, or 60 more trading days have passed"
 };
 mkdirSync(OUT, { recursive: true });
 writeFileSync(`${OUT}/mss-study.json`, JSON.stringify(result, null, 2) + "\n");
