@@ -1122,7 +1122,7 @@ The parity sweep cron also backfills `runAnalysis` for any closed H1 candle with
     - `riskChecks` (`src/strategy-engine.mjs`, `vetoesOff`): `prophet` is Prophet R38 t_enc 4 against a long (its support of a short stays); `gmi` the 1H GMI verdict -3 against a long and +3 against a short; `swing_sentiment` swing mode's composite sentiment at -0.6 or worse against the trade (the -0.6 stays code; the milder sentiment caution is unchanged). A veto left off neither blocks nor adds a caution; the result names it in `waived` and the side's guard in `waived_vetoes` (both absent when none, so the record is as before);
     - the evidence: any veto off adds `+vetoes_off:<tokens>` to `ruleVersionOf` (`vetoesOffRuleToken`); the shadow modes read the same `env`;
     - not an Omega era: no `ENGINE_CODE` function reads it; neither engine hash moves;
-    - Gating page: shown read only on the No veto node (`GATING_FS1_READ_ONLY`), changed on the Feature switches page (its token toggles and typed-key confirm). No default changes.
+    - Gating page: a control on the No veto node (`GATING_FS1_CONTROLS`): one toggle per veto, then the confirm with the key typed and the mode-evidence warning, through FS1's own POST (the on-list); the Feature switches page changes it the same way. No default changes.
 
 ### Indicator manifests and registry (RFC_INDICATOR_AGENT_PLATFORM P2, owner go 2026-11-07)
 - **Manifests** (`src/indicator-manifests.mjs`): one per agent. They cover the engines Prophet R38, Prophet R37 and GMI v12.70, the Mizan library, the 14 HUD agents, the P6 indicator agents, the desks and the moderator. Each manifest gives:

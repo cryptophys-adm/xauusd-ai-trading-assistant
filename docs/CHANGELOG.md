@@ -5,6 +5,9 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-03
+- feat(nexus): Gating phase 2, the strategy vetoes as toggles on the Gating page (the UI for PR-G2.6): `STRATEGY_VETOES_OFF` moves from `GATING_FS1_READ_ONLY` to `GATING_FS1_CONTROLS`, and the No veto node carries it as an FS1 control.
+  - One toggle per veto (`prophet`, `gmi`, `swing_sentiment`; lit is on); a tapped veto shows "off" or "back on" until the confirm, which names the change ("veto off: prophet"), needs the key typed (an emergency stop) and carries the mode-evidence warning; the write is FS1's own POST with the on-list (an empty list takes every veto off). A viewer reads the values only.
+  - `lib/gating.ts`: the FS1 change's value is a `SwitchValue` (a token row sends its on-list); `tapToken`, `sameTokens`, `tokenChangeText`, `TOKEN_HINT`. The Gating fixtures regenerated (the row's place in the switch order). Render views GatingPanelVetoes*; test GT20 (GT2, GT7 and G26-1 updated). No engine change.
 - feat(switches): Gating phase 2, PR-G2.6 (owner "Ok fase 2" and "Approve gating phase 2", relayed by the orchestrator): the strategy veto list as the FS1 token row `STRATEGY_VETOES_OFF` (prophet, gmi, swing_sentiment; all on by default; emergency stop; restarts the mode evidence), test/gating-phase2-vetoes.test.mjs G26-1..4.
   - `riskChecks` reads `vetoesOff`: a veto left off neither blocks nor adds a caution and is named in `waived` (the guard's `waived_vetoes`), absent when none, so with all on every decision is as before. The -0.6 threshold stays code.
   - Any veto off adds `+vetoes_off:<tokens>` to `ruleVersionOf`. Not an Omega era: no `ENGINE_CODE` function reads it, neither engine hash moves.

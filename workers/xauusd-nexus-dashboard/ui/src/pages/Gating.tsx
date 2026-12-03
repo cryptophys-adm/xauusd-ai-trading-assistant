@@ -6,12 +6,12 @@ import { get } from "../lib/api";
 import { usePoll, type Poll } from "../lib/usePoll";
 import { CHIP, T, TEXT, type Tone } from "../lib/tokens";
 import { GATING_READS, arr, intelGet, num, obj, str } from "../lib/intel";
-import { confirmText, errorWords, optionsOf, rowOf, type SwitchRow } from "../lib/featureSwitches";
+import { confirmText, errorWords, isTokens, optionsOf, rowOf, valueText, type SwitchRow, type SwitchValue } from "../lib/featureSwitches";
 import { gmt7ClockOf, utcClockOf } from "../lib/entryZone";
 import {
   AMD_IDS, ICT_IDS, CONTROL_HINT, CONTROL_ROUTES, ERA_WARNING, EV_WARNING, GATE_IDS, GUARD_IDS, MODE_LIST, NODE_BY_ID, OWNER_ONLY, QUORUM_PROMPT_MISMATCH, STAGES, STATE_TONE, STATE_WORD,
   WHERE_HINT, WHERE_TEXT, clockPair, directional, eaLine, eaSide, edgeOf, freshOf, leanTone, omegaSetting, omegaValueError, overallOf, pct, resultOf, sendChange,
-  signedText, smcRecordLines, mssRows, mssTallyLine, strategyLine, weightText, witnessNodeId, witnessesOf, numberOf, numberText, stepNumber,
+  signedText, smcRecordLines, mssRows, mssTallyLine, strategyLine, weightText, witnessNodeId, witnessesOf, numberOf, numberText, stepNumber, sameTokens, tapToken, tokenChangeText, TOKEN_HINT,
   MODE_LIST as ROOM_MODE_LIST, ROOM_FROZEN_TEXT, ROOM_SOURCE_WORD, previewRoomPin, roomEvidenceLines, roomErrorWords, roomOf, roomText, stepRoom,
   KNOB_IDS, knobErrorWords, knobEvidenceLines, knobOf, knobRangeText, knobRevertText, knobText, previewKnob, stepKnob,
   type Change, type Control, type EdgeState, type Knob, type NodeDef, type OwnerResult, type Result, type Setting, type StageId, type State, type Witness
@@ -598,19 +598,24 @@ const OwnerOnly = () => <div className="mt-2 flex items-center gap-1.5 text-[11.
 function Fs1Control({ k, g, canControl, pending, status: init, statusFor, onSaved, fetchImpl }: CtlProps & { k: string }) {
   const raw = arr(g?.switches).find((r: any) => r?.key === k);
   const row: SwitchRow | null = raw ? rowOf(raw) : null;
-  const [want, setWant] = useState<string | null>(pending?.kind === "fs1" ? pending.value : null);
+  const [want, setWant] = useState<SwitchValue | null>(pending?.kind === "fs1" ? pending.value : null);
   const { status, send, retry } = useSend(onSaved, fetchImpl, init, statusFor ?? null);
   if (!row) return <div className="mt-1.5 text-[12px] text-fg-2">The switch could not be read.</div>;
   const values = optionsOf(row);
-  const value = typeof row.value === "string" ? row.value : "—";
-  const ct = want ? confirmText(row, { value: want }) : null;
+  // PR-G2.6: a token row (STRATEGY_VETOES_OFF) shows one toggle per token; the draft is the on-list, sent whole.
+  const tokens = isTokens(row);
+  const inForce: string[] = Array.isArray(row.value) ? row.value : [];
+  const value = tokens ? valueText(row.value) : typeof row.value === "string" ? row.value : "—";
+  const ct = want != null ? confirmText(row, { value: want }) : null;
   // PR-G2.1: a number row (the blackout minutes) is a stepper inside its bounds and step, not a row of every step.
-  const n = numberOf(raw);
-  const shown = want ?? value;
+  const n = tokens ? null : numberOf(raw);
+  const shown = typeof want === "string" ? want : value;
+  const shownOn: string[] = Array.isArray(want) ? want : inForce;
+  const noun = k === "STRATEGY_VETOES_OFF" ? "veto" : null;
   return (
     <>
       <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11.5px] text-fg-2">
-        <span>in force <span className="mono text-fg">{value}</span></span><span>· source {row.source ?? "—"}</span><span>· allowed {n ? numberText(n) : values.join(", ")}</span>
+        <span>in force <span className="mono text-fg">{value}</span></span><span>· source {row.source ?? "—"}</span><span>· allowed {n ? numberText(n) : tokens ? `any of ${values.join(", ")}` : values.join(", ")}</span>
         {row.config_only.length ? <span>· config only {row.config_only.join(", ")}</span> : null}
         {k === "ZONE_AHEAD_MODE" ? <span>· needs ZONE_PRIORITY on</span> : null}
         {row.auto_revert || k === "ROOM_BREAKOUT_WAIVE" || k === "AGENT_VETO_RULE" ? <span>· has its own automatic revert; the owner's choice wins over it</span> : null}
@@ -619,7 +624,24 @@ function Fs1Control({ k, g, canControl, pending, status: init, statusFor, onSave
       {row.era_switch ? <Warn text={ERA_WARNING} /> : null}
       {canControl && !row.read_only ? (
         <>
-          {n ? (
+          {tokens ? (
+            <>
+              {TOKEN_HINT[k] ? <div className="mt-1.5 text-[11.5px] text-fg-2">{TOKEN_HINT[k]}</div> : null}
+              <div role="group" aria-label={`${row.label} (${row.key}), the tokens on`} className="mt-2 flex flex-wrap gap-1">
+                {values.map((t) => {
+                  const on = shownOn.includes(t), moved = on !== inForce.includes(t);
+                  return (
+                    <button key={t} type="button" aria-pressed={on} disabled={status?.phase === "saving"}
+                      onClick={() => { const next = tapToken(values, shownOn, t); setWant(sameTokens(next, inForce) ? null : next); }}
+                      className={clsx("mono h-11 rounded-md border px-3 text-[12px] sm:h-8 disabled:cursor-not-allowed", moved ? "ring-1 ring-late-fill/60" : "",
+                        on ? "border-ok-fill/50 bg-ok-fill/12 text-ok" : "border-off-fill/25 bg-off-fill/6 text-off hover:text-fg")}>
+                      {t}{moved ? <span className="ml-1 text-[10px] text-late">{on ? "· back on" : "· off"}</span> : null}
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          ) : n ? (
             <div role="group" aria-label={`${row.label} (${row.key})`} className="mt-2 inline-flex items-center rounded-lg border border-white/10 bg-black/30">
               <button type="button" aria-label={`Lower ${row.key}`} disabled={status?.phase === "saving" || Number(shown) <= n.min} onClick={() => { const v = stepNumber(shown, -1, n); setWant(v === value ? null : v); }} className={clsx(SEG, "text-fg")}><Minus className="h-3.5 w-3.5" /></button>
               <output aria-live="polite" className={clsx("mono flex h-11 min-w-16 items-center justify-center border-x border-white/10 px-2 text-[13px] sm:h-8", want ? "text-ok" : "text-fg")}>{shown}{n.unit === "minutes" ? " min" : ""}</output>
@@ -632,8 +654,9 @@ function Fs1Control({ k, g, canControl, pending, status: init, statusFor, onSave
             ))}
             {row.config_only.map((v) => <button key={v} type="button" disabled title="config only: the panel never sets it" className={clsx(SEG, "italic text-muted")}>{v}</button>)}
           </div>}
-          {ct && want ? <ConfirmBox title={ct.title} tone={ct.tone} confirmLabel="Confirm change" typed={ct.typed} busy={status?.phase === "saving"}
-            lines={[<><span className="mono">{ct.change}</span> (an owner override in FS1)</>, ...(k === "ZONE_AHEAD_MODE" && want === "all" ? ["all also blocks a with-trend long or short whose room to an opposing zone is short of what it needs; the guardrail adds one warning line per decision"] : []),
+          {ct && want != null ? <ConfirmBox title={ct.title} tone={ct.tone} confirmLabel="Confirm change" typed={ct.typed} busy={status?.phase === "saving"}
+            lines={[<><span className="mono">{ct.change}</span> (an owner override in FS1)</>, ...(Array.isArray(want) ? [tokenChangeText(inForce, want, noun)] : []),
+              ...(k === "ZONE_AHEAD_MODE" && want === "all" ? ["all also blocks a with-trend long or short whose room to an opposing zone is short of what it needs; the guardrail adds one warning line per decision"] : []),
               "takes effect within ~30 s, from the next 15m decision · one Telegram line and an audit row", ...ct.lines, ...(ct.caution ? [ct.caution] : [])]}
             onCancel={() => setWant(null)} onConfirm={() => { const v = want; setWant(null); void send({ kind: "fs1", key: k, value: v }); }} /> : null}
           <StatusLine status={status} onRetry={retry} words={(code) => errorWords(code, row)} />

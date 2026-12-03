@@ -1067,6 +1067,8 @@ const GATING_ROOM_PINNED = { ...GM, thresholds: { ...GM.thresholds, room_atr_mod
   intraday: { value: 1.2, source: "owner_pinned", learner: 1, since: "2026-12-03T02:40:00.000Z" }, swing: { value: 1.25, source: "auto_tuned", learner: 1.25, since: "2026-11-30T06:00:00.000Z" } } } };
 /** PR-G2.3: ROOM_TUNING_MODE default: every mode frozen at 1. */
 const GATING_ROOM_FROZEN = { ...GM, thresholds: { ...GM.thresholds, room_atr_modes: Object.fromEntries(Object.keys(GM_ROOMS).map((m) => [m, { value: 1, source: "frozen", learner: 1, since: null }])) } };
+/** PR-G2.6: the owner took the Prophet veto off (an FS1 override: the vetoes on are gmi and swing_sentiment). */
+const GATING_VETO_WAIVED = { ...GM, switches: GM.switches.map((r: any) => (r.key === "STRATEGY_VETOES_OFF" ? { ...r, value: ["gmi", "swing_sentiment"], values: { ...r.values, on: ["gmi", "swing_sentiment"] }, source: "override", set_by: "owner", set_at: "2026-12-03T05:10:00.000Z" } : r)) };
 /** PR-G2.3: a preview as setRoomPin answers it (room-pin.mjs: from, value, learner, bounds, the learner's replay of the mode). */
 const ROOM_PREVIEW = { mode: "intraday", from: 1, value: 1.25, learner: 1, pinned: false, min: 0.5, max: 1.5, step: 0.05, unit: "x 1H average range",
   evidence: { active: 1, decisions: 412, scored: 388, accuracy: 0.44, entries_taken: 51, arm: { value: 1.25, verdict: "not_better", accuracy: 0.43, control_accuracy: 0.44, same_decisions: 380, differing_decisions: 22 } } };
@@ -1199,6 +1201,24 @@ const GATING_VIEWS: Entry[] = [
     shows: ["Owner only", "1.2× ATR · owner pin", "Room in the other modes"], hides: [">Preview<", "aria-label=\"Raise the", ">Unpin<", "Confirm pin"] },
   { name: "GatingPanelKnobViewer", View: gatingPanel({ sel: "council" }, false, GATING_KNOB_OWNER), fixture: { sel: "council" },
     shows: ["Council knobs", "Owner only", "set by owner since 02:30 UTC · 09:30 GMT+7", "0.40–0.60, step 0.05"], hides: [">Preview<", "aria-label=\"Raise decision", ">Reset<", "Confirm change"] },
+  // PR-G2.6: STRATEGY_VETOES_OFF on the No veto node: one toggle per veto, the confirm with the key typed and the mode-evidence warning.
+  { name: "GatingPanelVetoes", View: gatingPanel({ sel: "no_veto" }), fixture: { sel: "no_veto" },
+    shows: ["STRATEGY_VETOES_OFF (vetoes on)", "FS1 · owner", "in force <span class=\"mono text-fg\">prophet,gmi,swing_sentiment</span>", "allowed any of prophet, gmi, swing_sentiment", "A lit veto is on and blocks its side",
+      "aria-pressed=\"true\"", ">swing_sentiment<", "Not an era switch."], hides: ["Type the key to confirm", "FS1: changes on Feature switches"] },
+  { name: "GatingPanelVetoesConfirm", View: gatingPanel({ sel: "no_veto", pending: { kind: "fs1", key: "STRATEGY_VETOES_OFF", value: ["gmi", "swing_sentiment"] } }), fixture: { sel: "no_veto" },
+    shows: ["Change strategy vetoes?", "STRATEGY_VETOES_OFF: prophet,gmi,swing_sentiment → gmi,swing_sentiment", "veto off: prophet", "Type the key to confirm", "placeholder=\"STRATEGY_VETOES_OFF\"", "Restarts mode evidence.", "· off", "Confirm change"] },
+  { name: "GatingPanelVetoesAllOff", View: gatingPanel({ sel: "no_veto", pending: { kind: "fs1", key: "STRATEGY_VETOES_OFF", value: [] } }), fixture: { sel: "no_veto" },
+    shows: ["STRATEGY_VETOES_OFF: prophet,gmi,swing_sentiment → none", "veto off: prophet, gmi, swing_sentiment"] },
+  { name: "GatingPanelVetoesWaived", View: gatingPanel({ sel: "no_veto" }, true, GATING_VETO_WAIVED), fixture: { sel: "no_veto" },
+    shows: ["in force <span class=\"mono text-fg\">gmi,swing_sentiment</span>", "source override", "aria-pressed=\"false\""], hides: ["Type the key to confirm"] },
+  { name: "GatingPanelVetoesBackOn", View: gatingPanel({ sel: "no_veto", pending: { kind: "fs1", key: "STRATEGY_VETOES_OFF", value: ["prophet", "gmi", "swing_sentiment"] } }, true, GATING_VETO_WAIVED), fixture: { sel: "no_veto" },
+    shows: ["STRATEGY_VETOES_OFF: gmi,swing_sentiment → prophet,gmi,swing_sentiment", "veto back on: prophet", "· back on"] },
+  { name: "GatingPanelVetoesSaved", View: gatingPanel({ sel: "no_veto", status: { phase: "saved", at: Date.parse("2026-12-03T05:10:00Z") }, statusFor: { kind: "fs1", key: "STRATEGY_VETOES_OFF", value: ["gmi", "swing_sentiment"] } }, true, GATING_VETO_WAIVED), fixture: { sel: "no_veto" },
+    shows: ["saved 05:10 UTC · 12:10 GMT+7", "in force <span class=\"mono text-fg\">gmi,swing_sentiment</span>"] },
+  { name: "GatingPanelVetoesRefused", View: gatingPanel({ sel: "no_veto", status: { phase: "failed", error: "invalid_value" }, statusFor: { kind: "fs1", key: "STRATEGY_VETOES_OFF", value: ["gmi"] } }), fixture: { sel: "no_veto" },
+    shows: ["allowed: any of prophet, gmi, swing_sentiment."] },
+  { name: "GatingPanelVetoesViewer", View: gatingPanel({ sel: "no_veto" }, false), fixture: { sel: "no_veto" },
+    shows: ["Owner only", "prophet,gmi,swing_sentiment"], hides: ["the tokens on", "Type the key to confirm", "A lit veto"] },
   // PR-RFC2b-SMC: the SMC order-block node under record (the seed's 1H swing Supply OB 0.4 ATR over the BUY's entry).
   { name: "GatingPanelSmcZoneAhead", View: gatingPanel({ sel: "smc_zone_ahead" }), fixture: { sel: "smc_zone_ahead" },
     shows: ["SMC order block ahead", "smc_zone_ahead", "SMC_ZONE_AHEAD_MODE", "What it decided or would have", "record: would block: 1H swing Supply OB (score 1.62, mitigated 20%, dominance 70%), 0.4 ATR ahead (0.33R of the 1R needed); no trend exemption",
