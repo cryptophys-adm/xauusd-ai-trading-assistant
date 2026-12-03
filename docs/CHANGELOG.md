@@ -5,6 +5,10 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-03
+- feat(nexus): Gating phase 2, the council knobs on the Gating page (the UI for PR-G2.2): the owner sets each of the six knobs where it acts (quorum, reward and confidence nodes, the mode in force's knob) and all six on the council node, through `POST /omega/api/council-knobs` (Nexus forwards `/omega/api/*` to the Omega Worker unchanged: the person's Access identity, same origin, no proxy or token of its own).
+  - Each knob shows its value in force, the code default, who set it (owner, tuner or code) and, for the owner's value, since when, the value before it and the pre-registered revert; a stepper inside the owner's bounds (`owner_min`, max, step).
+  - Preview first (`{ knob, value }`, no write): the shadow evidence (changed decisions, mean gain, newest quarter, bootstrap bound, the tuner's gate) and the revert rule; the confirm repeats `from`; `stale` shows the fresh preview, `below_floor`, `unchanged` and the other refusals in words; Reset for the owner's own value. A viewer reads the values only.
+  - The "council knob" copy no longer says proposals only. Render-check views GatingPanelKnob*; test GT18 (GT6 and GT7 extended). No server change.
 - feat(room): Gating phase 2, PR-G2.3 (owner "Ok fase 2", relayed by the orchestrator; phase2-proposal.md item 4): the owner pins the room guardrail per trading mode through `POST /api/room-pin` (Omega) and `OmegaGateway.setRoomPin` (`src/room-pin.mjs`), test/gating-phase2-room.test.mjs G23-1..6.
   - 0.5 to 1.5 times the 1H average range in steps of 0.05, owner only (checked on both Workers), a preview with the learner's value and replay then a confirm that repeats `from`; refused while `ROOM_TUNING_MODE` is default.
   - Stored in the learner's own `room_tuning_state` row (`source_json.pinned: "owner"`, the learner's value kept); `activeRoom` reports `owner_pinned`; `applyRoomTuning` pauses that mode and `readRoomTuning` keeps replaying around the pin; an unpin returns the learner's value.
