@@ -39,6 +39,13 @@ export const REASON_WORDS = Object.freeze({
 const CODE = /^[a-z]+(?:_[a-z]+)+$/;
 export const reasonWords = (code) => (REASON_WORDS[code] ?? (CODE.test(String(code ?? "")) ? String(code).replace(/_/g, " ") : String(code ?? "")));
 
+/** Dotted abbreviations whose period never ends a sentence (single letters: "U.S.", "e.g.", "i.e.", "a.m."). */
+const ABBREVIATIONS = new Set(["vs.", "approx.", "cf.", "incl.", "mr.", "mrs.", "ms.", "dr.", "st.", "no.", "fig."]);
+const isAbbreviation = (upToPeriod) => {
+  const word = (/\S+$/.exec(upToPeriod)?.[0] ?? "").replace(/^["'\u201C\u2018(\[]+/, "");
+  return /^(?:[A-Za-z]\.){2,}$/.test(word) || ABBREVIATIONS.has(word.toLowerCase());
+};
+
 /**
  * Pure: `s` at most `n` characters, never cut inside a sentence: the text up to the last sentence end that fits (however
  * early), else (one sentence longer than `n`) up to the last word that fits followed by "…". Unchanged when it fits.
@@ -47,8 +54,11 @@ export function clipText(s, n) {
   const t = String(s ?? "");
   if (t.length <= n) return t;
   const head = t.slice(0, n);
-  // A sentence end may carry closing quotes or brackets before the space ('… "done." Next …').
-  const ends = [...head.matchAll(/[.!?]["'\u201D\u2019)\]]*(?=\s|$)/g)].map((m) => m.index + m[0].length);
+  // A sentence end may carry closing quotes or brackets before the space ('… "done." Next …'); an abbreviation's period
+  // ("U.S.", "e.g.", "vs.") is not one.
+  const ends = [...head.matchAll(/[.!?]["'\u201D\u2019)\]]*(?=\s|$)/g)]
+    .filter((m) => !(head[m.index] === "." && isAbbreviation(head.slice(0, m.index + 1))))
+    .map((m) => m.index + m[0].length);
   const end = ends.at(-1);
   if (end) return t.slice(0, end);
   const room = head.slice(0, Math.max(0, n - 1));

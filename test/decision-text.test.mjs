@@ -139,6 +139,15 @@ test("DT-5: clipText never cuts inside a sentence or a word, and stays inside th
   assert.equal(clipText(quoted, 300), 'The council said "done."');
   assert.equal(clipText(`It waits (for the close.) ${"more words ".repeat(60)}end.`, 300), "It waits (for the close.)");
   assert.equal(clipText(`Kept \u201Cdone.\u201D ${"more words ".repeat(60)}end.`, 300), "Kept \u201Cdone.\u201D");
+  // An abbreviation's period is not a sentence end: the word fallback, never a fragment through "U.S." or "e.g.".
+  for (const abbr of ["U.S.", "e.g.", "i.e.", "vs."]) {
+    const t = `WAIT while the ${abbr} data ${"keeps the witnesses apart and ".repeat(20)}nothing trades.`;
+    const c = clipText(t, 300);
+    assert.ok(c.endsWith("…") && c.length <= 300, `${abbr}: ${c.slice(-30)}`);
+    assert.ok(c.length > 100, `${abbr}: not cut at the abbreviation`);
+  }
+  // A real sentence end after an abbreviation is still kept.
+  assert.equal(clipText(`The U.S. data is out. ${"Another sentence that keeps going ".repeat(20)}to the end.`, 300), "The U.S. data is out.");
   // The heartbeat with a long summary: no line ends mid-sentence, the report stays inside 1800.
   const d = { ...bar1330(), summary: long };
   const hb = heartbeatMessage(d, null).split("\n");
