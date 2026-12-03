@@ -5,6 +5,10 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-03
+- feat(room): Gating phase 2, PR-G2.3 (owner "Ok fase 2", relayed by the orchestrator; phase2-proposal.md item 4): the owner pins the room guardrail per trading mode through `POST /api/room-pin` (Omega) and `OmegaGateway.setRoomPin` (`src/room-pin.mjs`), test/gating-phase2-room.test.mjs G23-1..6.
+  - 0.5 to 1.5 times the 1H average range in steps of 0.05, owner only (checked on both Workers), a preview with the learner's value and replay then a confirm that repeats `from`; refused while `ROOM_TUNING_MODE` is default.
+  - Stored in the learner's own `room_tuning_state` row (`source_json.pinned: "owner"`, the learner's value kept); `activeRoom` reports `owner_pinned`; `applyRoomTuning` pauses that mode and `readRoomTuning` keeps replaying around the pin; an unpin returns the learner's value.
+  - Omega event and Telegram line per pin and unpin; Gating `thresholds.room_atr_modes` and `room_pin`; gating fixtures regenerated. No default changes, no engine hash moves, no new era; no EA or VPS change.
 - feat(knobs): Gating phase 2, PR-G2.2 (owner "Ok fase 2", relayed by the orchestrator): the owner's direct write of the six council knobs through `POST /api/council-knobs` (Omega) and `OmegaGateway.setCouncilKnob` (`src/council-knob-owner.mjs`), test/gating-phase2-knobs.test.mjs G22-1..8.
   - Registry bounds, owner only (checked on both Workers), two steps: the preview carries the knob's shadow evidence and the confirm repeats `from` (`stale` otherwise). `decision.min_confidence` stays at 0.40 or above unless `CONFIDENCE_CALIBRATION_MODE` is `on`.
   - Stored as `by: "owner"` in `council-knobs:v1`; the tuner never rolls it back, holds a proposal on an owner-held knob in shadow, and re-reads before its daily write (`loadKnobRows` now exported for the preview).
