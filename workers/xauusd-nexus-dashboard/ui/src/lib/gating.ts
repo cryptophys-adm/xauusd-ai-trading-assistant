@@ -949,19 +949,22 @@ export function mssTallyLine(t: any): string | null {
   return `${t.days ?? 7}d: ${t.decisions} decisions · with a fresh MSS ${num(t?.counted) ? t.counted : 0} · would change ${num(t?.would_change) ? t.would_change : 0} (to BUY ${num(to?.BUY) ? to?.BUY : 0} · to SELL ${num(to?.SELL) ? to?.SELL : 0} · to WAIT ${num(to?.WAIT) ? to?.WAIT : 0})`;
 }
 
-// ---------------------------------------------------------------- Gating phase 2, item 7 (read only): the witness weights
+// ---------------------------------------------------------------- Gating phase 2, item 7: the witness weights
 
 /**
  * The Decision Engine's witness weights as GET /api/weighting/engine gives them (src/witness-tuning.mjs readWitnessTuning):
  * the active set beside the B-11 starting set, who set it and since when, the tuner's replay of the arms around it, the
- * reverse shadow and the history. Read only: the owner's override (pin, resume) waits for its own server route.
+ * reverse shadow and the history. Since #837 the owner may pin a set and resume the tuner from it (owner_pin, below).
  */
 export const WEIGHTS_BOUNDS = { min: 0.02, max: 0.28, fixed: "SESSION" } as const;
 export const TUNER_MODE_WORD: Record<string, string> = {
-  auto: "auto-tuned: an hourly sweep may move one witness at a time",
+  auto: "auto: the tuner is running normally; an hourly sweep may move one witness at a time",
   default: "frozen at the B-11 set (WITNESS_TUNING_MODE default)",
-  off: "off: GLOBAL_DECISION_WEIGHTED is off, so the base set of 8 counts"
+  off: "off: GLOBAL_DECISION_WEIGHTED is off, so the base set of 8 counts",
+  owner_pinned: "paused: the owner pinned a set, so nothing activates or rolls back until the owner resumes it"
 };
+/** Shown beside "Set weights manually" while nothing is pinned. */
+export const WEIGHTS_UNPINNED_NOTE = "Nothing is pinned, so the tuner runs normally. To pin your own set, use Set weights manually: preview its impact, then confirm; the tuner pauses until you resume it.";
 export const WEIGHTS_SOURCE_WORD: Record<string, string> = { auto_tuned: "the tuner", default: "B-11 default", base: "base set (unweighted)", owner: "the owner" };
 export const ARM_VERDICT_WORD: Record<string, string> = {
   collecting: "collecting",
@@ -970,7 +973,8 @@ export const ARM_VERDICT_WORD: Record<string, string> = {
   "better_than_active: activated automatically": "better: activated automatically"
 };
 export const HISTORY_KIND_WORD: Record<string, string> = { activated: "activated by the tuner", rolled_back: "rolled back by the reverse shadow", owner_pinned: "pinned by the owner", owner_resumed: "resumed by the owner" };
-export const WEIGHTS_READ_ONLY_NOTE = "Read only. The owner's override (pin a set, then resume the tuner from it) waits for its own server route and the owner's OK.";
+/** An older read without owner_pin: the section stays read only. */
+export const WEIGHTS_READ_ONLY_NOTE = "Read only. This read carries no owner_pin, so the owner's pin is not offered here.";
 
 export type WeightRow = { key: string; label: string; active: number | null; def: number | null; fixed: boolean };
 export type WeightArm = { id: string; change: string; verdict: string; accuracy: number | null; control: number | null; differing: number; same: number; pHolm: number | null };
@@ -1018,7 +1022,218 @@ export function weightDelta(active: number | null, def: number | null): string {
   const d = Math.round((active - def) * 1000) / 10;
   return Math.abs(d) < 0.05 ? "" : `${d > 0 ? "+" : "−"}${Math.abs(d).toFixed(1)} pts`;
 }
-/** "55.1% against 54.2%" for an arm's replay accuracy against the active set's. */
 /** "54.2%": a replay accuracy (0..1) with one decimal, "—" when absent. */
 export const accPct = (v: number | null): string => (v == null ? "—" : `${(Math.round(v * 1000) / 10).toFixed(1)}%`);
 export const armAccuracyText = (x: WeightArm): string => (x.accuracy == null || x.control == null ? "no sample yet" : `${accPct(x.accuracy)} right against ${accPct(x.control)} for the active set, ${x.differing} of ${x.same} decided differently`);
+
+// ---------------------------------------------------------------- item 7: the owner's pin of the witness weights (owner write)
+
+/**
+ * The owner's pin (#837, src/witness-tuning.mjs; the Omega Worker's routes, a person, same origin, JSON, the owner only):
+ * POST /omega/api/witness-weights { weights } previews and { weights, confirm: true, from } pins (the tuner pauses);
+ * /resume {} previews and { confirm: true, from } hands the set back to the tuner as its seed; /replay { weights, days } is
+ * the read-only impact preview. The server checks everything again; the page's checks only spare a refused round trip.
+ */
+export const WEIGHTS_ROUTES = { pin: "/omega/api/witness-weights", resume: "/omega/api/witness-weights/resume", replay: "/omega/api/witness-weights/replay" } as const;
+/** The word the owner types to confirm a pin. */
+export const WEIGHTS_CONFIRM_WORD = "WEIGHTS";
+/** The impact preview's windows (the route takes 1 to 21 days, the tuner's window). */
+export const IMPACT_DAYS = [7, 14, 21] as const;
+export type WeightsBounds = { keys: string[]; min: number; max: number; sumTolerance: number; decimals: number; fixed: Record<string, number>; outside: string[] };
+export type OwnerPin = {
+  pinned: boolean; tuner: string; canPin: boolean; pinnedAt: string | null;
+  autoBefore: { id: string; weights: Record<string, number> } | null;
+  lastChange: { kind: string; at: string | null; id: string | null } | null;
+  cooldownUntil: string | null; bounds: WeightsBounds;
+};
+const numMap = (x: any): Record<string, number> => Object.fromEntries(Object.entries(obj(x) ?? {}).filter(([, v]) => num(v))) as Record<string, number>;
+/** Pure: the read's owner_pin (readWitnessTuning's ownerPinView), or null for an older read (the section stays read only). */
+export function ownerPinOf(w: any): OwnerPin | null {
+  const p = obj(obj(w)?.owner_pin);
+  if (!p) return null;
+  const b = obj(p.bounds), ab = obj(p.auto_before_pin), lc = obj(p.last_change);
+  const keys = arr(b?.keys).filter((k: unknown): k is string => typeof k === "string");
+  return {
+    pinned: p.pinned === true, tuner: str(p.tuner) ?? "auto", canPin: p.can_pin === true, pinnedAt: str(p.pinned_at),
+    autoBefore: ab && str(ab.id) ? { id: ab.id, weights: numMap(ab.weights) } : null,
+    lastChange: lc ? { kind: str(lc.kind) ?? "—", at: str(lc.at), id: str(lc.id) } : null,
+    cooldownUntil: str(p.cooldown_until),
+    bounds: {
+      keys: keys.length ? keys : Object.keys(obj(obj(w)?.default_weights) ?? {}),
+      min: num(b?.min) ? b!.min : WEIGHTS_BOUNDS.min, max: num(b?.max) ? b!.max : WEIGHTS_BOUNDS.max,
+      sumTolerance: num(b?.sum_tolerance) ? b!.sum_tolerance : 0.001, decimals: num(b?.decimals) ? b!.decimals : 4,
+      fixed: obj(b?.fixed) ? numMap(b!.fixed) : { [WEIGHTS_BOUNDS.fixed]: 0.02 },
+      outside: arr(b?.outside).filter((k: unknown): k is string => typeof k === "string")
+    }
+  };
+}
+/** Why the pin is not offered, per tuner state (ownerPinView: can_pin only under auto and owner_pinned). */
+export const PIN_REFUSED_WORD: Record<string, string> = {
+  frozen: "The owner's pin is refused while the tuner is frozen (WITNESS_TUNING_MODE default holds B-11); it changes through the config.",
+  off: "The owner's pin is refused while GLOBAL_DECISION_WEIGHTED is off: the engine counts the base set, unweighted."
+};
+
+export type WeightsDraft = Record<string, number>;
+/** Pure: a set as the editor holds it: the bounds' witnesses in order, each to 4 decimals. */
+export function draftOf(weights: Record<string, number>, b: WeightsBounds): WeightsDraft {
+  return Object.fromEntries(b.keys.map((k) => [k, num(weights[k]) ? r4(weights[k]) : (b.fixed[k] ?? b.min)]));
+}
+/** Pure: the set's sum to 4 decimals. */
+export const draftSum = (d: WeightsDraft): number => r4(Object.values(d).reduce((t, v) => t + (num(v) ? v : 0), 0));
+/**
+ * Pure: the set with one witness moved to `value` and every other witness that is neither fixed nor locked rescaled in
+ * proportion so the set sums to 1, each held inside the bounds (the tuner's shiftWeights, with the owner's locks). The value
+ * is held where the others can still absorb it; a fixed or locked witness, or one with nothing left to rescale, does not move.
+ */
+export function setDraftWeight(d: WeightsDraft, key: string, value: number, locked: string[], b: WeightsBounds): WeightsDraft {
+  if (!(key in d) || key in b.fixed || locked.includes(key) || !Number.isFinite(value)) return d;
+  const free = b.keys.filter((k) => k !== key && !(k in b.fixed) && !locked.includes(k));
+  if (!free.length) return d;
+  const held = b.keys.filter((k) => k !== key && !free.includes(k)).reduce((t, k) => t + d[k], 0);
+  const lo = Math.max(b.min, 1 - held - free.length * b.max), hi = Math.min(b.max, 1 - held - free.length * b.min);
+  if (lo > hi) return d;
+  const v = r4(Math.min(hi, Math.max(lo, value)));
+  const out: WeightsDraft = { ...d, [key]: v };
+  // Water-filling: share the room in proportion to the current weights; a witness pushed past a bound is held there.
+  let pool = [...free], room = 1 - held - v;
+  for (let guard = 0; guard < free.length + 1 && pool.length; guard += 1) {
+    const base = pool.reduce((t, k) => t + d[k], 0);
+    const next = pool.map((k) => [k, base > 0 ? room * d[k] / base : room / pool.length] as const);
+    const over = next.filter(([, x]) => x > b.max || x < b.min);
+    if (!over.length) { for (const [k, x] of next) out[k] = r4(x); pool = []; break; }
+    for (const [k, x] of over) { out[k] = x > b.max ? b.max : b.min; room -= out[k]; }
+    pool = pool.filter((k) => !over.some(([o]) => o === k));
+  }
+  // The rounding residual goes to the largest free witness that can take it (as the tuner does).
+  const residual = r4(1 - draftSum(out));
+  if (residual) {
+    const fit = [...free].sort((x, y) => out[y] - out[x]).find((k) => out[k] + residual >= b.min - 1e-9 && out[k] + residual <= b.max + 1e-9);
+    if (fit) out[fit] = r4(out[fit] + residual);
+  }
+  return out;
+}
+/**
+ * Pure: why the server would refuse the set (ownerWeightsProblems: the tuner's witnessWeightsProblems and the fixed
+ * witnesses), as its codes; empty when it would accept it.
+ */
+export function draftProblems(d: WeightsDraft, b: WeightsBounds): string[] {
+  const out: string[] = [];
+  for (const k of Object.keys(d)) if (!b.keys.includes(k)) out.push(`unknown_witness:${k}`);
+  for (const k of b.keys) {
+    if (!num(d[k])) out.push(`missing:${k}`);
+    else if (d[k] < b.min - 1e-9 || d[k] > b.max + 1e-9) out.push(`out_of_bounds:${k}`);
+  }
+  if (!out.length && Math.abs(b.keys.reduce((t, k) => t + d[k], 0) - 1) > b.sumTolerance) out.push("sum_not_1");
+  for (const [k, v] of Object.entries(b.fixed)) if (num(d[k]) && Math.abs(d[k] - v) > 1e-9) out.push(`fixed:${k}`);
+  return out;
+}
+/** Pure: a refusal code in words ("daily room outside 2.0%–28.0%"). */
+export function draftProblemText(code: string, b: WeightsBounds): string {
+  const [kind, key] = code.split(":");
+  const label = key ? WITNESS_LABEL[key] ?? key : "";
+  switch (kind) {
+    case "out_of_bounds": return `${label} outside ${weightPct(b.min)}–${weightPct(b.max)}`;
+    case "missing": return `${label} has no weight`;
+    case "unknown_witness": return `${label} is not a tuned witness`;
+    case "fixed": return `${label} is fixed at ${weightPct(b.fixed[key] ?? null)}`;
+    case "sum_not_1": return "the set does not sum to 1";
+    default: return code;
+  }
+}
+/** Pure: the witnesses the draft moves against a set, largest move first. */
+export function draftChanges(d: WeightsDraft, from: Record<string, number>): { key: string; from: number | null; to: number }[] {
+  return Object.keys(d).filter((k) => !num(from[k]) || Math.abs(d[k] - from[k]) >= 0.00005)
+    .map((k) => ({ key: k, from: num(from[k]) ? from[k] : null, to: d[k] }))
+    .sort((x, y) => Math.abs(y.to - (y.from ?? 0)) - Math.abs(x.to - (x.from ?? 0)));
+}
+
+/** The impact preview as the section shows it (witnessWeightsImpact's body), or null. */
+export type ImpactView = {
+  windowDays: number | null; decisions: number; replayed: number; activeId: string | null; proposedId: string | null; change: string | null;
+  modes: { mode: string; decisions: number; long: { pass: number; fail: number }; short: { pass: number; fail: number } }[];
+  differing: number; transitions: [string, number][];
+  tuner: { scored: number; better: number; worse: number; p: number | null; accuracy: number | null; activeAccuracy: number | null; entries: number | null; activeEntries: number | null; minimum: number; meetsMinimum: boolean; significant: boolean; arms: number | null };
+  fidelity: number | null; caveats: string[];
+};
+const n0 = (x: unknown) => (num(x) ? x : 0);
+const MODE_ORDER = ["scalp", "intraday", "swing", "range"];
+export function impactOf(r: any): ImpactView | null {
+  const b = obj(r);
+  if (!b || b.ok !== true || !obj(b.quorum_flips)) return null;
+  const t = obj(b.tuner) ?? {};
+  const modes = Object.entries(obj(b.quorum_flips)!).map(([mode, m]: [string, any]) => ({
+    mode, decisions: n0(m?.decisions), long: { pass: n0(m?.long?.now_pass), fail: n0(m?.long?.now_fail) }, short: { pass: n0(m?.short?.now_pass), fail: n0(m?.short?.now_fail) }
+  })).sort((x, y) => (MODE_ORDER.indexOf(x.mode) + 1 || 9) - (MODE_ORDER.indexOf(y.mode) + 1 || 9));
+  const st = obj(b.stance);
+  return {
+    windowDays: num(b.window_days) ? b.window_days : null, decisions: n0(b.decisions), replayed: n0(b.replayed),
+    activeId: str(obj(b.active)?.id), proposedId: str(obj(b.proposed)?.id), change: str(obj(b.proposed)?.change),
+    modes, differing: n0(st?.differing),
+    transitions: Object.entries(obj(st?.transitions) ?? {}).filter(([, v]) => num(v)).sort((x, y) => (y[1] as number) - (x[1] as number)) as [string, number][],
+    tuner: {
+      scored: n0(t.scored), better: n0(t.proposed_better), worse: n0(t.active_better), p: num(t.p_value) ? t.p_value : null,
+      accuracy: num(t.proposed_accuracy) ? t.proposed_accuracy : null, activeAccuracy: num(t.active_accuracy) ? t.active_accuracy : null,
+      entries: num(t.proposed_entries) ? t.proposed_entries : null, activeEntries: num(t.active_entries) ? t.active_entries : null,
+      minimum: num(t.minimum_sample) ? t.minimum_sample : 200, meetsMinimum: t.meets_minimum_sample === true, significant: t.significant === true,
+      arms: num(t.arms_around_proposed) ? t.arms_around_proposed : null
+    },
+    fidelity: num(obj(b.replay_fidelity)?.share) ? obj(b.replay_fidelity)!.share : null,
+    caveats: arr(b.caveats).filter((c: unknown): c is string => typeof c === "string")
+  };
+}
+/** "BUY → WAIT 7": a stance transition. */
+export const transitionText = ([k, n]: [string, number]) => `${k.replace("->", " → ")} ${n}`;
+/** Pure: the tuner's paired comparison in one sentence (the verdict the owner reads before the confirm). */
+export function impactVerdict(v: ImpactView): string {
+  const t = v.tuner;
+  if (t.accuracy == null || t.activeAccuracy == null) return "The tuner's replay scored no decision for this set.";
+  const d = Math.round((t.accuracy - t.activeAccuracy) * 1000) / 10;
+  const where = Math.abs(d) < 0.05 ? "level with" : d > 0 ? `${d.toFixed(1)} pts over` : `${Math.abs(d).toFixed(1)} pts under`;
+  const sample = t.meetsMinimum ? "" : ` Under the tuner's ${t.minimum}-decision minimum, so no verdict either way.`;
+  const sig = t.significant ? " Better on the tuner's sign test." : t.meetsMinimum ? " Not better on the tuner's sign test." : "";
+  return `Your set reads ${where} the active set on the tuner's own replay (${accPct(t.accuracy)} against ${accPct(t.activeAccuracy)} right over ${t.scored} paired decisions; ${t.better} better, ${t.worse} worse${t.p != null ? `, p ${t.p.toFixed(2)}` : ""}).${sig}${sample}`;
+}
+/** True when the owner's set reads worse than the active set (the page warns; nothing stops the owner). */
+export const impactWorse = (v: ImpactView) => v.tuner.accuracy != null && v.tuner.activeAccuracy != null && v.tuner.accuracy < v.tuner.activeAccuracy - 0.0005;
+
+/** The preview, impact, pin and resume requests (bodies exactly as the routes read them). */
+export const pinPreviewBody = (weights: WeightsDraft) => ({ weights });
+export const pinConfirmBody = (weights: WeightsDraft, from: string) => ({ weights, confirm: true, from });
+export const impactBody = (weights: WeightsDraft, days: number) => ({ weights, days });
+export const resumeConfirmBody = (from: string) => ({ confirm: true, from });
+/** The pin's preview (no write). Never throws. */
+export const previewPin = (weights: WeightsDraft, f: typeof fetch = fetch) => ownerPost(WEIGHTS_ROUTES.pin, pinPreviewBody(weights), f);
+/** The read-only impact preview (never writes). Never throws. */
+export const previewImpact = (weights: WeightsDraft, days: number, f: typeof fetch = fetch) => ownerPost(WEIGHTS_ROUTES.replay, impactBody(weights, days), f);
+/** The pin: `from` repeats the active set's id the preview showed (a moved set is refused as stale). Never throws. */
+export const pinWeights = (weights: WeightsDraft, from: string, f: typeof fetch = fetch) => ownerPost(WEIGHTS_ROUTES.pin, pinConfirmBody(weights, from), f);
+/** The resume's preview (no write). Never throws. */
+export const previewResume = (f: typeof fetch = fetch) => ownerPost(WEIGHTS_ROUTES.resume, {}, f);
+/** The resume: `from` repeats the pinned set's id. Never throws. */
+export const resumeWeights = (from: string, f: typeof fetch = fetch) => ownerPost(WEIGHTS_ROUTES.resume, resumeConfirmBody(from), f);
+
+/** The routes' refusals in words (omega.mjs POST /api/witness-weights*, witness-tuning.mjs ownerGate and the owner writes). */
+export const WEIGHTS_ERRORS: Record<string, string> = {
+  stale: "the set in force moved since the preview; the fresh preview is below, confirm again or cancel",
+  unchanged: "that is already the set in force",
+  invalid_weights: "the server refused the set (each tuned witness 2%–28%, Session at 2%, summing to 1). Nothing changed.",
+  not_pinned: "no owner pin holds; nothing to resume",
+  tuning_frozen: "WITNESS_TUNING_MODE is default: B-11 is frozen and a pin is refused. Nothing changed.",
+  decision_unweighted: "GLOBAL_DECISION_WEIGHTED is off: the engine counts the base set and a pin is refused. Nothing changed.",
+  owner_only: "viewer.can_control is false. Nothing changed.",
+  same_origin_only: "the request did not come from this page. Nothing changed.",
+  witness_weights_unavailable: "the AI Worker has no witness-weights route yet. Nothing changed.",
+  witness_weights_failed: "the AI Worker did not answer. Nothing changed.",
+  unavailable: "the tuner's state could not be read. Nothing changed.",
+  network: "the request did not reach the Omega Worker. Nothing changed."
+};
+export const weightsErrorWords = (code: string) => WEIGHTS_ERRORS[code] ?? "refused. Nothing changed.";
+export const WITNESS_WORD = WITNESS_LABEL;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "6 Dec 14:00 UTC · 6 Dec 21:00 GMT+7": a moment days away (the pin, the cooldown), each clock with its own day. */
+export function dayClockPair(iso: unknown): string {
+  const ms = Date.parse(String(iso ?? ""));
+  if (!Number.isFinite(ms) || ms <= 0) return "—";
+  const u = new Date(ms), g = new Date(ms + 7 * 3_600_000);
+  return `${u.getUTCDate()} ${MONTHS[u.getUTCMonth()]} ${utcClockOf(ms)} UTC · ${g.getUTCDate()} ${MONTHS[g.getUTCMonth()]} ${gmt7ClockOf(ms)} GMT+7`;
+}

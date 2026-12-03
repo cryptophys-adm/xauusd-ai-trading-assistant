@@ -285,11 +285,12 @@ test("GT7 each control posts only to its existing route (URL and method), and th
   assert.deepEqual(await u.sendChange(changes[1][0], async () => { throw new Error("down"); }), { ok: false, error: "network" });
   // Every route is an existing owner route of the Omega Worker (never a new one).
   const omega = read("workers/xauusd-omega/src/omega.mjs");
-  for (const p of ["/api/feature-switches", "/api/settings", "/api/control", "/api/trading-mode", "/api/strategy-arm", "/api/council-knobs", "/api/room-pin"]) assert.match(omega, new RegExp(`route === "POST ${p.replace(/\//g, "\\/")}"`), p);
+  for (const p of ["/api/feature-switches", "/api/settings", "/api/control", "/api/trading-mode", "/api/strategy-arm", "/api/council-knobs", "/api/room-pin", "/api/witness-weights", "/api/witness-weights/resume", "/api/witness-weights/replay"]) assert.match(omega, new RegExp(`route === "POST ${p.replace(/\//g, "\\/")}"`), p);
   // The page writes nothing else: no fetch of its own, no other POST, no other path.
   const pg = src("pages/Gating.tsx"), lib = src("lib/gating.ts");
   assert.doesNotMatch(pg, /\bfetch\(|method: "POST"/, "the page sends through lib/gating.ts only");
-  assert.deepEqual([...lib.matchAll(/"(\/omega\/api\/[a-z-]+)"/g)].map((m) => m[1]).sort(), ["/omega/api/control", "/omega/api/council-knobs", "/omega/api/room-pin", "/omega/api/settings", "/omega/api/strategy-arm", "/omega/api/strategy-arm", "/omega/api/trading-mode"], "FS1's is FS_PATH");
+  assert.deepEqual([...lib.matchAll(/"(\/omega\/api\/[a-z/-]+)"/g)].map((m) => m[1]).sort(), ["/omega/api/control", "/omega/api/council-knobs", "/omega/api/room-pin", "/omega/api/settings", "/omega/api/strategy-arm", "/omega/api/strategy-arm", "/omega/api/trading-mode",
+    "/omega/api/witness-weights", "/omega/api/witness-weights/replay", "/omega/api/witness-weights/resume"], "FS1's is FS_PATH; item 7's three are WEIGHTS_ROUTES (GT22)");
   assert.match(lib, /fs1: \{ method: "POST", path: FS_PATH \}/);
 });
 
@@ -758,7 +759,7 @@ test("GT20 PR-G2.6: STRATEGY_VETOES_OFF is a Gating control: one toggle per veto
   assert.doesNotMatch(viewer, /the tokens on|Type the key to confirm/);
 });
 
-test("GT21 item 7 (read only): the Quorum node's witness weights from GET /api/weighting/engine: the active set against B-11, who set it, the tuner's replay and history; no control and no write", { skip: NO_UI_DEPS }, async () => {
+test("GT21 item 7: the Quorum node's witness weights from GET /api/weighting/engine: the active set against B-11, who set it, the tuner's replay and history; no control and no write", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
   // The fixtures are the seed's bodies, and their shape is readWitnessTuning's (an empty env answers the same keys).
   const { seedWeights, WEIGHTS_FILES } = await import("./support/nexus-gating-weights-seed.mjs");
@@ -785,16 +786,109 @@ test("GT21 item 7 (read only): the Quorum node's witness weights from GET /api/w
   const owner = await page(MIXED, { canControl: true, initial: { sel: "quorum" }, weights: seed.auto });
   assert.match(owner, /Witness weights/);
   assert.match(owner, /set by the tuner since 14:00 UTC · 21:00 GMT\+7/);
-  assert.match(owner, /Read only\. The owner&#x27;s override/);
-  const section = owner.slice(owner.indexOf(">Witness weights"), owner.indexOf("Read only. The owner"));
-  assert.doesNotMatch(section, /<button|<input/, "no control in the section");
+  // Until the owner opens the editor (GT22) the section has one button, "Set weights manually", and no input.
+  const section = owner.slice(owner.indexOf(">Witness weights"), owner.lastIndexOf("<button", owner.indexOf(">Set weights manually<")));
+  assert.doesNotMatch(section, /<button|<input/, "no control before the editor opens");
   const viewer = await page(MIXED, { canControl: false, initial: { sel: "quorum" }, weights: seed.auto });
   assert.match(viewer, /Witness weights/);
   const council = await page(MIXED, { canControl: true, initial: { sel: "council" }, weights: seed.auto });
   assert.doesNotMatch(council, />Witness weights/);
   assert.match(await page(MIXED, { initial: { sel: "quorum" } }), /Reading the witness weights…/);
   assert.match(await page(MIXED, { initial: { sel: "quorum" }, weightsError: "HTTP 500" }), /could not be read \(HTTP 500\)/);
-  // No write: the page adds no route for the weights (CONTROL_ROUTES unchanged) and the AI Worker's read stays a GET.
+  // The node controls add no route for the weights (CONTROL_ROUTES unchanged; the owner's pin is WEIGHTS_ROUTES, GT22) and the AI Worker's read stays a GET.
   assert.equal(Object.values(u.CONTROL_ROUTES).some((r) => /weight/.test(r.path)), false);
   assert.match(read("src/index.ts"), /if \(url\.pathname === "\/api\/weighting\/engine"\) \{/);
+});
+
+test("GT22 item 7 (#837): the owner's pin of the witness weights on the Quorum node: a draft the server would accept, the impact preview, the confirm with WEIGHTS typed, the resume; a viewer and a frozen tuner get none", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const { seedWeights } = await import("./support/nexus-gating-weights-seed.mjs");
+  const { OWNER_WITNESS_BOUNDS, ownerWeightsOf, ownerWeightsProblems, shiftWeights, readWitnessTuning } = await import("../src/witness-tuning.mjs");
+  const seed = seedWeights();
+  // The pinned read keeps readWitnessTuning's keys (active adds pinned_at under a pin, #837).
+  const empty = { status: "ok", ...(await readWitnessTuning({}, { useCache: false })) };
+  assert.deepEqual(Object.keys(seed.pinned).sort(), Object.keys(empty).sort());
+  assert.deepEqual(Object.keys(seed.pinned.active).sort(), [...Object.keys(empty.active), "pinned_at"].sort());
+  // owner_pin as the page reads it; the bounds are the server's OWNER_WITNESS_BOUNDS.
+  const pa = u.ownerPinOf(seed.auto), pp = u.ownerPinOf(seed.pinned), pf = u.ownerPinOf(seed.frozen);
+  assert.deepEqual([pa.pinned, pa.tuner, pa.canPin, pa.cooldownUntil], [false, "auto", true, "2026-12-06T14:00:00.000Z"]);
+  assert.deepEqual([pp.pinned, pp.tuner, pp.canPin, pp.pinnedAt, pp.autoBefore.id], [true, "owner_pinned", true, "2026-12-02T08:15:00.000Z", seed.auto.active.id]);
+  assert.deepEqual([pf.tuner, pf.canPin], ["frozen", false]);
+  const b = pa.bounds;
+  assert.deepEqual([b.keys, b.min, b.max, b.sumTolerance, b.decimals, b.fixed, b.outside], [[...OWNER_WITNESS_BOUNDS.keys], OWNER_WITNESS_BOUNDS.min, OWNER_WITNESS_BOUNDS.max, OWNER_WITNESS_BOUNDS.sum_tolerance, OWNER_WITNESS_BOUNDS.decimals, { ...OWNER_WITNESS_BOUNDS.fixed }, [...OWNER_WITNESS_BOUNDS.outside]]);
+  assert.equal(u.ownerPinOf({ ...seed.auto, owner_pin: undefined }), null, "an older read: read only");
+  // The page's checks are the server's (ownerWeightsProblems), code for code.
+  const active = seed.auto.active.weights;
+  const cases = [active, seed.pinned.active.weights, { ...active, D1: 0.31 }, { ...active, D1: 0.0195 }, { ...active, SESSION: 0.03 }, { ...active, D1: active.D1 + 0.01 }, (({ NEWS, ...rest }) => rest)(active), { ...active, MSS: 0.05 }, { ...active, SESSION: 0.03, D1: active.D1 - 0.01 }];
+  for (const w of cases) assert.deepEqual(u.draftProblems(w, b), ownerWeightsProblems(ownerWeightsOf(w)), JSON.stringify(w));
+  for (const c of ["out_of_bounds:D1", "missing:NEWS", "unknown_witness:MSS", "fixed:SESSION", "sum_not_1"]) assert.notEqual(u.draftProblemText(c, b), c, c);
+  assert.equal(u.draftProblemText("out_of_bounds:D1", b), "Daily room outside 2.0%–28.0%");
+  // setDraftWeight: every move leaves a set the server accepts, the fixed and locked witnesses where they were.
+  let next = 7;
+  const rnd = () => { next = (next * 1103515245 + 12345) % 2147483648; return next / 2147483648; };
+  const tuned = b.keys.filter((k) => k !== "SESSION");
+  let d = u.draftOf(active, b);
+  for (let i = 0; i < 400; i += 1) {
+    const locked = tuned.filter(() => rnd() < 0.2);
+    const key = tuned[Math.floor(rnd() * tuned.length)];
+    const value = 0.005 + rnd() * 0.32;
+    const out = u.setDraftWeight(d, key, value, locked, b);
+    assert.deepEqual(ownerWeightsProblems(ownerWeightsOf(out)), [], `move ${i}: ${key} → ${value}`);
+    for (const k of [...locked, "SESSION"]) assert.equal(out[k], d[k], `move ${i}: ${k} held`);
+    if (!locked.includes(key) && out !== d) assert.ok(out[key] >= b.min && out[key] <= b.max);
+    d = out;
+  }
+  // Without locks a move is the tuner's own shiftWeights (to the rounding of 4 decimals).
+  const shifted = shiftWeights(active, "H1", 1.4);
+  const mine = u.setDraftWeight(u.draftOf(active, b), "H1", shifted.H1, [], b);
+  for (const k of b.keys) assert.ok(Math.abs(mine[k] - shifted[k]) <= 0.0002, `${k}: ${mine[k]} vs ${shifted[k]}`);
+  assert.equal(u.setDraftWeight(d, "SESSION", 0.1, [], b), d, "Session does not move");
+  assert.equal(u.setDraftWeight(d, "D1", 0.2, ["D1"], b), d, "a locked witness does not move");
+  assert.equal(u.setDraftWeight(d, "D1", 0.2, tuned.filter((k) => k !== "D1"), b), d, "nothing left to rescale");
+  assert.deepEqual(u.draftChanges(seed.pinned.active.weights, active).map((c) => c.key).slice(0, 2), ["H1", "D1"]);
+  // The requests: each the route's body, same origin, POST; a stale pin brings the fresh preview.
+  const calls = [];
+  const answer = (body, status = 200) => async (url, init) => { calls.push({ url, body: JSON.parse(init.body), method: init.method, credentials: init.credentials }); return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }); };
+  const owner = seed.pinPreview.preview.weights;
+  await u.previewPin(owner, answer(seed.pinPreview));
+  await u.previewImpact(owner, 14, answer(seed.impact));
+  const stale = await u.pinWeights(owner, seed.auto.active.id, answer({ ok: false, error: "stale", preview: { ...seed.pinPreview.preview, from: "ww:00000000" } }, 409));
+  await u.previewResume(answer(seed.resumePreview));
+  await u.resumeWeights(seed.pinned.active.id, answer({ ok: true, changed: true }));
+  assert.deepEqual(calls.map((c) => [c.url, c.method, c.credentials]), [
+    ["/omega/api/witness-weights", "POST", "same-origin"], ["/omega/api/witness-weights/replay", "POST", "same-origin"], ["/omega/api/witness-weights", "POST", "same-origin"],
+    ["/omega/api/witness-weights/resume", "POST", "same-origin"], ["/omega/api/witness-weights/resume", "POST", "same-origin"]
+  ]);
+  assert.deepEqual(calls.map((c) => c.body), [{ weights: owner }, { weights: owner, days: 14 }, { weights: owner, confirm: true, from: seed.auto.active.id }, {}, { confirm: true, from: seed.pinned.active.id }]);
+  assert.deepEqual([stale.ok, stale.error, stale.preview.from], [false, "stale", "ww:00000000"]);
+  // The routes are the Omega Worker's (#837), Nexus forwards /omega/api/* unchanged, no read path writes.
+  const omega = read("workers/xauusd-omega/src/omega.mjs");
+  for (const path of Object.values(u.WEIGHTS_ROUTES)) assert.ok(omega.includes(`route === "POST ${path.replace("/omega", "")}"`), path);
+  assert.deepEqual(u.allowedPaths(u.GATING_READS), ["/api/gating", "/omega/api/feature-switches", "/api/weighting/engine"]);
+  for (const code of ["stale", "invalid_weights", "not_pinned", "tuning_frozen", "decision_unweighted", "owner_only", "same_origin_only", "witness_weights_unavailable", "witness_weights_failed", "unavailable", "network", "unchanged"]) assert.notEqual(u.weightsErrorWords(code), "refused. Nothing changed.", code);
+  // The impact as the page reads it: witnessWeightsImpact's body (the seed's counts are the tuner's own witnessImpact).
+  const iv = u.impactOf(seed.impact);
+  assert.deepEqual(iv.modes.map((m) => m.mode), ["scalp", "intraday", "swing", "range"]);
+  assert.deepEqual([iv.replayed, iv.differing, iv.tuner.scored, iv.tuner.meetsMinimum, iv.tuner.arms], [1612, 26, 1612, true, 18]);
+  assert.equal(u.impactWorse(iv), true);
+  assert.match(u.impactVerdict(iv), /^Your set reads 0\.4 pts under the active set/);
+  assert.equal(u.impactOf({ ok: false, error: "owner_only" }), null);
+  // Pages: the owner opens the editor (13 sliders, Session fixed), confirms with WEIGHTS typed; pinned, resumes; a viewer and a frozen tuner get no control.
+  const sel = { sel: "quorum" };
+  const ownerPage = await page(MIXED, { canControl: true, initial: sel, weights: seed.auto });
+  assert.match(ownerPage, />Set weights manually</);
+  const editor = await page(MIXED, { canControl: true, initial: { ...sel, weights: { edit: true } }, weights: seed.auto });
+  assert.equal((editor.match(/type="range"/g) || []).length, 13);
+  assert.doesNotMatch(editor, /aria-label="Session weight"/);
+  const confirm = await page(MIXED, { canControl: true, initial: { ...sel, weights: { edit: true, draft: owner, preview: seed.pinPreview.preview, impact: seed.impact, confirm: true } }, weights: seed.auto });
+  assert.match(confirm, /Type WEIGHTS to confirm/);
+  assert.match(confirm, /placeholder="WEIGHTS"/);
+  const pinnedPage = await page(MIXED, { canControl: true, initial: sel, weights: seed.pinned });
+  assert.match(pinnedPage, />Resume</);
+  assert.match(pinnedPage, /Auto-tuning paused since 2 Dec 08:15 UTC · 2 Dec 15:15 GMT\+7/);
+  for (const [w, canControl, why] of [[seed.auto, false, /Owner only/], [seed.pinned, false, /Owner only/], [seed.frozen, true, /pin is refused while the tuner is frozen/]]) {
+    const html = await page(MIXED, { canControl, initial: sel, weights: w });
+    assert.match(html, why);
+    assert.doesNotMatch(html, />Set weights manually<|>Resume<|type="range"/);
+  }
 });

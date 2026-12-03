@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type WheelEvent as ReactWheelEvent } from "react";
 import clsx from "clsx";
-import { AlertTriangle, Lock, Maximize2, Minus, Network, Plus, X } from "lucide-react";
+import { AlertTriangle, Lock, LockOpen, Maximize2, Minus, Network, Pin, Plus, X } from "lucide-react";
 import { Dot, Hint, PollError, Skeleton, phaseOf } from "../components/ui";
 import { get } from "../lib/api";
 import { usePoll, type Poll } from "../lib/usePoll";
@@ -13,7 +13,10 @@ import {
   WHERE_HINT, WHERE_TEXT, clockPair, directional, eaLine, eaSide, edgeOf, freshOf, leanTone, omegaSetting, omegaValueError, overallOf, pct, resultOf, sendChange,
   signedText, smcRecordLines, mssRows, mssTallyLine, strategyLine, weightText, witnessNodeId, witnessesOf, numberOf, numberText, stepNumber, sameTokens, tapToken, tokenChangeText, TOKEN_HINT,
   MODE_LIST as ROOM_MODE_LIST, ROOM_FROZEN_TEXT, ROOM_SOURCE_WORD, previewRoomPin, roomEvidenceLines, roomErrorWords, roomOf, roomText, stepRoom,
-  ARM_VERDICT_WORD, WEIGHTS_BOUNDS, WEIGHTS_READ_ONLY_NOTE, accPct, armAccuracyText, weightDelta, weightPct, weightsOf,
+  ARM_VERDICT_WORD, WEIGHTS_BOUNDS, WEIGHTS_READ_ONLY_NOTE, WEIGHTS_UNPINNED_NOTE, accPct, armAccuracyText, weightDelta, weightPct, weightsOf,
+  IMPACT_DAYS, PIN_REFUSED_WORD, dayClockPair, WEIGHTS_CONFIRM_WORD, WEIGHTS_ROUTES, WEIGHTS_SOURCE_WORD, WITNESS_WORD, draftChanges, draftOf, draftProblemText, draftProblems, draftSum, impactOf, impactVerdict, impactWorse,
+  ownerPinOf, pinWeights, previewImpact, previewPin, previewResume, resumeWeights, setDraftWeight, transitionText, weightsErrorWords,
+  type ImpactView, type WeightsBounds, type WeightsDraft,
   KNOB_IDS, knobErrorWords, knobEvidenceLines, knobOf, knobRangeText, knobRevertText, knobText, previewKnob, stepKnob,
   type Change, type Control, type EdgeState, type Knob, type NodeDef, type OwnerResult, type Result, type Setting, type StageId, type State, type Witness
 } from "../lib/gating";
@@ -31,7 +34,9 @@ import {
 
 type Status = { phase: "saving" } | { phase: "saved"; at: number } | { phase: "failed"; error: string };
 /** `knob`: a council knob's preview on screen (the render check's views of the preview and its refusals). */
-export type Initial = { sel?: string | null; mode?: string; view?: "list" | "graph"; pending?: Change | null; status?: Status | null; statusFor?: Change | null; knob?: { id: string; draft?: number; preview?: any; error?: string } | null; room?: { mode: string; draft?: number; preview?: any; error?: string } | null };
+export type Initial = { sel?: string | null; mode?: string; view?: "list" | "graph"; pending?: Change | null; status?: Status | null; statusFor?: Change | null; knob?: { id: string; draft?: number; preview?: any; error?: string } | null; room?: { mode: string; draft?: number; preview?: any; error?: string } | null;
+  /** Item 7: the witness-weights editor's state on screen (the render check's views of the draft, the impact, the confirm and the resume). */
+  weights?: { edit?: boolean; draft?: Record<string, number>; locked?: string[]; days?: number; preview?: any; impact?: any; confirm?: boolean; resume?: any; error?: string; status?: Status } | null };
 /** `weights`: GET /api/weighting/engine's body for the Quorum node's read-only section (undefined while loading; `weightsError` when the read failed). */
 export type ViewProps = { d: any; canControl?: boolean; poll?: Poll; unread?: boolean; initial?: Initial; onSaved?: () => void; fetchImpl?: typeof fetch; weights?: any; weightsError?: string | null };
 
@@ -541,14 +546,14 @@ function StatusLine({ status, onRetry, words }: { status: Status | null; onRetry
   );
 }
 
-function ConfirmBox({ title, lines, tone, confirmLabel, typed, onCancel, onConfirm, busy }: { title: string; lines: ReactNode[]; tone: "ok" | "late" | "fault"; confirmLabel: string; typed?: string | null; onCancel: () => void; onConfirm: () => void; busy: boolean }) {
+function ConfirmBox({ title, lines, tone, confirmLabel, typed, typedLabel = "Type the key to confirm", onCancel, onConfirm, busy }: { title: string; lines: ReactNode[]; tone: "ok" | "late" | "fault"; confirmLabel: string; typed?: string | null; typedLabel?: string; onCancel: () => void; onConfirm: () => void; busy: boolean }) {
   const [text, setText] = useState("");
   const ready = !typed || text === typed;
   return (
     <div role="dialog" aria-label="Confirm the change" className={clsx("mt-2 rounded-xl border px-3 py-3", tone === "fault" ? "border-fault-fill/35 bg-fault-fill/6" : tone === "late" ? "border-late-fill/30 bg-late-fill/5" : "border-ok-fill/30 bg-ok-fill/5")}>
       <div className="text-[13px] font-semibold text-fg">{title}</div>
       <ul className="mt-1.5 list-disc pl-5 text-[12px] leading-relaxed text-fg-2">{lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
-      {typed ? <label className="mt-2 block text-[11px] text-fg-2">Type the key to confirm <input value={text} onChange={(e) => setText(e.target.value)} aria-label="Type the key to confirm" className="mono mt-1 block h-11 w-full rounded-md border border-white/10 bg-black/30 px-2 text-[12px] text-fg sm:h-8" placeholder={typed} /></label> : null}
+      {typed ? <label className="mt-2 block text-[11px] text-fg-2">{typedLabel} <input value={text} onChange={(e) => setText(e.target.value)} aria-label={typedLabel} className="mono mt-1 block h-11 w-full rounded-md border border-white/10 bg-black/30 px-2 text-[12px] text-fg sm:h-8" placeholder={typed} /></label> : null}
       <div className="mt-2.5 flex justify-end gap-2">
         <button type="button" className={clsx(BTN, "border-white/10 bg-white/4 text-fg")} onClick={onCancel}>Cancel</button>
         <button type="button" disabled={!ready || busy} className={clsx(BTN, "border-ok-fill/40 bg-ok-fill/10 text-ok")} onClick={onConfirm}>{confirmLabel}</button>
@@ -960,68 +965,297 @@ function RoomModesSection({ g, mode, canControl, unread, initial, onSaved, fetch
 
 /** PR-G2.2: the council node's knobs, all six (each also sits on its own node: quorum, reward, confidence). */
 /**
- * Gating phase 2, item 7 (read only): the Decision Engine's witness weights on the Quorum node, from GET /api/weighting/engine.
- * The active set beside B-11 per witness, who set it and since when, the tuner's replay (the arms with a sample, the reverse
- * shadow, the fidelity) and the last activations. No control: the owner's override waits for its own server route.
+ * Gating phase 2, item 7: the Decision Engine's witness weights on the Quorum node, from GET /api/weighting/engine: the
+ * active set beside B-11 (or, while pinned, beside the set before the pin), who set it and since when, the tuner's replay,
+ * the arms, the reverse shadow and the last changes. The owner (owner_pin.can_pin, viewer.can_control) may set the weights
+ * by hand (#837): sliders that rescale the unlocked others so the set sums to 1 inside the bounds, an impact preview (the
+ * read-only replay route) beside the pin's own preview, then a confirm with WEIGHTS typed; while pinned, a resume (preview,
+ * then confirm) hands the set back to the tuner. Each write is the Omega Worker's route; the server checks everything again.
  */
-function WeightsSection({ weights, error }: { weights: any; error: string | null }) {
+type WeightsStart = NonNullable<Initial["weights"]>;
+function WeightsSection({ weights, error, canControl, unread, modeInForce, onSaved, fetchImpl, start }: { weights: any; error: string | null; canControl: boolean; unread: boolean; modeInForce: string; onSaved?: () => void; fetchImpl?: typeof fetch; start?: WeightsStart | null }) {
   const v = weightsOf(weights);
-  const title = <>Witness weights <Hint text="The weight each witness carries in the quorum (src/witness-tuning.mjs). Each tuned witness stays inside 2% to 28% and the set sums to 1; Session is context only, fixed at 2%. The tuner replays the sets one step away (one witness × or ÷ 1.5) over the last 21 days and moves only when one is better on discovery (Holm) and no worse on the holdout; after a move, the reverse shadow can win the set before it back." /></>;
+  const pin = ownerPinOf(weights);
+  const activeWeights: Record<string, number> = obj(obj(weights)?.active?.weights) ?? {};
+  const [draft, setDraft] = useState<WeightsDraft | null>(start?.draft ?? (start?.edit && pin ? draftOf(activeWeights, pin.bounds) : null));
+  const [locked, setLocked] = useState<string[]>(start?.locked ?? []);
+  const [days, setDays] = useState<number>(start?.days ?? 21);
+  const [preview, setPreview] = useState<any>(obj(start?.preview) ?? null);
+  const [impact, setImpact] = useState<any>(obj(start?.impact) ?? null);
+  const [confirming, setConfirming] = useState<boolean>(start?.confirm === true);
+  const [resume, setResume] = useState<any>(obj(start?.resume) ?? null);
+  const [perr, setPerr] = useState<string | null>(start?.error ?? null);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<Status | null>(start?.status ?? null);
+  const title = <>Witness weights <Hint text="The weight each witness carries in the quorum (src/witness-tuning.mjs). Each tuned witness stays inside 2% to 28% and the set sums to 1; Session is context only, fixed at 2%. The tuner replays the sets one step away (one witness × or ÷ 1.5) over the last 21 days and moves only when one is better on discovery (Holm) and no worse on the holdout; after a move, the reverse shadow can win the set before it back. The owner may pin a set by hand; the tuner then pauses until the owner resumes it." /></>;
   if (!v) return <PanelSection title={title}><div className="text-[12px] text-fg-2">{weights === undefined && !error ? "Reading the witness weights…" : `The witness weights could not be read${error ? ` (${error})` : ""}.`}</div></PanelSection>;
+  const owner = canControl && !unread;
+  const pinned = pin?.pinned === true;
+  const cmp = pinned && pin?.autoBefore ? pin.autoBefore.weights : null;
+  const cmpWord = cmp ? "before pin" : "B-11";
   const max = Math.max(WEIGHTS_BOUNDS.max, ...v.rows.map((r) => r.active ?? 0), ...v.rows.map((r) => r.def ?? 0));
+  const iv = impactOf(impact);
+  const pv = obj(preview);
+  const saving = status?.phase === "saving";
+  const edit = () => { if (!pin) return; setDraft(draftOf(activeWeights, pin.bounds)); setLocked([]); setPreview(null); setImpact(null); setConfirming(false); setResume(null); setPerr(null); setStatus(null); };
+  const cancel = () => { setDraft(null); setLocked([]); setPreview(null); setImpact(null); setConfirming(false); setPerr(null); };
+  const ask = async () => {
+    if (!draft) return;
+    setBusy(true); setPerr(null); setStatus(null);
+    const [p, i] = await Promise.all([previewPin(draft, fetchImpl ?? fetch), previewImpact(draft, days, fetchImpl ?? fetch)]);
+    setBusy(false);
+    if (!p.ok) { setPerr(p.error); return; }
+    if (p.data?.changed === false) { setPerr("unchanged"); return; }
+    if (!obj(p.data?.preview)) { setPerr("no_preview"); return; }
+    setPreview(p.data.preview);
+    if (i.ok) setImpact(i.data); else { setImpact(null); setPerr(i.error); }
+  };
+  const pinIt = async () => {
+    if (!draft || !pv) return;
+    setStatus({ phase: "saving" });
+    const r: OwnerResult = await pinWeights(draft, String(pv.from), fetchImpl ?? fetch);
+    if (r.ok) { setStatus({ phase: "saved", at: Date.now() }); cancel(); onSaved?.(); return; }
+    setStatus({ phase: "failed", error: r.error });
+    if (r.error === "stale" && obj(r.preview)) setPreview(r.preview);
+  };
+  const askResume = async () => {
+    setBusy(true); setPerr(null); setStatus(null);
+    const r = await previewResume(fetchImpl ?? fetch);
+    setBusy(false);
+    if (r.ok && obj(r.data?.preview)) setResume(r.data.preview); else setPerr(r.ok ? "no_preview" : r.error);
+  };
+  const resumeIt = async () => {
+    const rv = obj(resume);
+    if (!rv) return;
+    setStatus({ phase: "saving" });
+    const r: OwnerResult = await resumeWeights(String(rv.active), fetchImpl ?? fetch);
+    if (r.ok) { setStatus({ phase: "saved", at: Date.now() }); setResume(null); onSaved?.(); return; }
+    setStatus({ phase: "failed", error: r.error });
+    if (r.error === "stale" && obj(r.preview)) setResume(r.preview);
+  };
   return (
     <PanelSection title={title}>
       <div className="flex flex-col gap-2 text-[12px] text-fg-2">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span>set <span className="mono text-fg">{v.id ?? "—"}</span></span>
           <span>· set by {v.sourceWord}{v.activatedAt ? ` since ${clockPair(v.activatedAt)}` : ""}</span>
+          {pinned ? <Chip tone="shadow" className={SMALL_CHIP}>owner pin</Chip> : null}
         </div>
         <div>tuner {v.modeWord}</div>
         {v.change && v.source !== "default" ? <div>against B-11: {v.change}</div> : null}
-        <div role="table" aria-label="Witness weights: active against B-11" className="rounded-lg border border-white/5 bg-black/20 px-2.5 py-2">
-          <div role="row" className="grid grid-cols-[minmax(0,1fr)_3.6rem_3.6rem_4.4rem] gap-x-2 pb-1 text-[10.5px] text-muted">
-            <span role="columnheader">witness</span><span role="columnheader" className="text-right">active</span><span role="columnheader" className="text-right">B-11</span><span role="columnheader" className="text-right">change</span>
-          </div>
-          {v.rows.map((r) => {
-            const d = weightDelta(r.active, r.def);
-            return (
-              <div role="row" key={r.key} className="grid grid-cols-[minmax(0,1fr)_3.6rem_3.6rem_4.4rem] items-center gap-x-2 py-[3px]">
-                <span role="cell" className="min-w-0">
-                  <span className="block truncate text-fg">{r.label}{r.fixed ? <span className="ml-1 text-[10.5px] text-muted">fixed</span> : null}</span>
-                  <span className="mt-0.5 block h-1 rounded-full bg-white/5" aria-hidden="true"><span className="block h-1 rounded-full bg-ok-fill/60" style={{ width: `${Math.round(((r.active ?? 0) / max) * 100)}%` }} /></span>
-                </span>
-                <span role="cell" className="mono text-right text-fg">{r.active == null ? "not counted" : weightPct(r.active)}</span>
-                <span role="cell" className="mono text-right">{weightPct(r.def)}</span>
-                <span role="cell" className={clsx("mono text-right text-[11px]", d.startsWith("+") ? "text-ok" : d ? "text-late" : "text-muted")}>{d || "·"}</span>
-              </div>
-            );
-          })}
-          <div className="mt-1 border-t border-white/5 pt-1 text-[11px] text-muted">sum {v.sum ?? "—"} · each tuned witness {weightPct(WEIGHTS_BOUNDS.min)}–{weightPct(WEIGHTS_BOUNDS.max)} · Session fixed at 2%</div>
-        </div>
-        <div>replay over {v.windowDays ?? "—"} days: {v.rooms ?? "—"} decisions, {v.scored ?? "—"} scored · the active set {accPct(v.accuracy)} right, {v.entries ?? "—"} entries · fidelity {v.fidelity == null ? "—" : accPct(v.fidelity)}</div>
-        {v.arms.length ? (
-          <div>
-            <div className="text-fg">Arms one step away: {v.arms.length}, {v.armsTested} with a sample</div>
-            <ul className="mt-1 flex flex-col gap-1">
-              {v.arms.slice(0, Math.max(3, v.armsTested)).map((x) => (
-                <li key={x.id} className="rounded-md border border-white/5 bg-black/20 px-2.5 py-1.5">
-                  <span className="text-fg">{x.change}</span> <span className={clsx("ml-1 text-[11px]", x.verdict === "collecting" ? "text-muted" : x.verdict === "not_better" ? "text-fg-2" : "text-late")}>{ARM_VERDICT_WORD[x.verdict] ?? x.verdict}</span>
-                  {x.verdict !== "collecting" ? <div className="mt-0.5 text-[11px]">{armAccuracyText(x)}{x.pHolm != null ? ` · Holm p ${x.pHolm.toFixed(2)}` : ""}</div> : null}
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : <div>No arms: the tuner does not replay while it is {v.mode === "default" ? "frozen" : "off"}.</div>}
-        {v.reverse ? <div>reverse shadow since the last move: {v.reverse.rooms} decisions, the set before {accPct(v.reverse.previousAccuracy)} right against {accPct(v.reverse.activeAccuracy)} for the active set{v.reverse.pValue != null ? ` (p ${v.reverse.pValue.toFixed(2)})` : ""}</div> : null}
-        {v.history.length ? (
-          <div>
-            <div className="text-fg">Last changes</div>
-            <ul className="mt-1 flex flex-col gap-0.5">{v.history.map((h, i) => <li key={i}><span className="mono">{h.at ? clockPair(h.at) : "—"}</span> · {h.word}{h.id ? <> · <span className="mono">{h.from ? `${h.from} → ` : ""}{h.id}</span></> : null}</li>)}</ul>
+        {pinned ? (
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-ghost-fill/35 bg-ghost-fill/8 px-2.5 py-2">
+            <Pin className="h-3.5 w-3.5 text-ghost" aria-hidden="true" />
+            <span className="min-w-0 flex-1 text-fg">Auto-tuning paused since {pin?.pinnedAt ? dayClockPair(pin.pinnedAt) : "—"}{pin?.autoBefore ? <> · the set before the pin <span className="mono">{pin.autoBefore.id}</span></> : null}</span>
+            {owner && pin?.canPin && !draft && !resume ? <button type="button" disabled={busy || saving} className={clsx(BTN, "border-ghost-fill/40 bg-ghost-fill/10 text-fg")} onClick={() => void askResume()}>{busy ? "Reading…" : "Resume"}</button> : null}
           </div>
         ) : null}
-        <div className="flex items-center gap-1.5 text-[11.5px]"><Lock className="h-3.5 w-3.5 text-muted" aria-hidden="true" /><span>{WEIGHTS_READ_ONLY_NOTE}</span></div>
+        {pin?.cooldownUntil ? <div>cooldown: the tuner&apos;s next automatic change no earlier than {dayClockPair(pin.cooldownUntil)}</div> : null}
+        {draft && pin ? (
+          <WeightsEditor draft={draft} now={activeWeights} locked={locked} b={pin.bounds} days={days} busy={busy} frozen={!!pv}
+            onDraft={(d) => { setDraft(d); setPreview(null); setImpact(null); setConfirming(false); setPerr(null); }}
+            onLock={(k) => setLocked((l) => (l.includes(k) ? l.filter((x) => x !== k) : [...l, k]))}
+            onDays={(d) => { setDays(d); setPreview(null); setImpact(null); setConfirming(false); }}
+            onReset={() => { setDraft(draftOf(activeWeights, pin.bounds)); setLocked([]); setPreview(null); setImpact(null); setConfirming(false); setPerr(null); }}
+            onCancel={cancel} onPreview={() => void ask()} />
+        ) : (
+          <div role="table" aria-label={`Witness weights: active against ${cmpWord}`} className="rounded-lg border border-white/5 bg-black/20 px-2.5 py-2">
+            <div role="row" className="grid grid-cols-[minmax(0,1fr)_3.6rem_3.6rem_4.4rem] gap-x-2 pb-1 text-[10.5px] text-muted">
+              <span role="columnheader">witness</span><span role="columnheader" className="text-right">active</span><span role="columnheader" className="text-right">{cmpWord}</span><span role="columnheader" className="text-right">change</span>
+            </div>
+            {v.rows.map((r) => {
+              const base = cmp ? (num(cmp[r.key]) ? cmp[r.key] : null) : r.def;
+              const d = weightDelta(r.active, base);
+              return (
+                <div role="row" key={r.key} className="grid grid-cols-[minmax(0,1fr)_3.6rem_3.6rem_4.4rem] items-center gap-x-2 py-[3px]">
+                  <span role="cell" className="min-w-0">
+                    <span className="block truncate text-fg">{r.label}{r.fixed ? <span className="ml-1 text-[10.5px] text-muted">fixed</span> : null}</span>
+                    <span className="mt-0.5 block h-1 rounded-full bg-white/5" aria-hidden="true"><span className={clsx("block h-1 rounded-full", pinned ? "bg-ghost-fill/70" : "bg-ok-fill/60")} style={{ width: `${Math.round(((r.active ?? 0) / max) * 100)}%` }} /></span>
+                  </span>
+                  <span role="cell" className="mono text-right text-fg">{r.active == null ? "not counted" : weightPct(r.active)}</span>
+                  <span role="cell" className="mono text-right">{weightPct(base)}</span>
+                  <span role="cell" className={clsx("mono text-right text-[11px]", d.startsWith("+") ? "text-ok" : d ? "text-late" : "text-muted")}>{d || "·"}</span>
+                </div>
+              );
+            })}
+            <div className="mt-1 border-t border-white/5 pt-1 text-[11px] text-muted">sum {v.sum ?? "—"} · each tuned witness {weightPct(WEIGHTS_BOUNDS.min)}–{weightPct(WEIGHTS_BOUNDS.max)} · Session fixed at 2%</div>
+          </div>
+        )}
+        {perr ? <div className="text-[12px]"><span className="text-fault">refused </span><span className="mono text-fg-2">{perr}: {weightsErrorWords(perr)}</span></div> : null}
+        {iv && draft ? <ImpactPanel v={iv} modeInForce={modeInForce} /> : null}
+        {pv && draft && !confirming ? (
+          <div className="flex justify-end gap-2">
+            <button type="button" className={clsx(BTN, "border-white/10 bg-white/4 text-fg")} onClick={() => { setPreview(null); setImpact(null); }}>Back to edit</button>
+            <button type="button" className={clsx(BTN, "border-ok-fill/40 bg-ok-fill/10 text-ok")} onClick={() => setConfirming(true)}>Pin this set…</button>
+          </div>
+        ) : null}
+        {pv && draft && confirming ? (
+          <ConfirmBox title="Pin the witness weights to your set?" tone="late" confirmLabel="Pin weights" typed={WEIGHTS_CONFIRM_WORD} typedLabel={`Type ${WEIGHTS_CONFIRM_WORD} to confirm`} busy={saving}
+            lines={[
+              <span key="ids" className="mono">{String(pv.from)} ({WEIGHTS_SOURCE_WORD[String(pv.from_source)] ?? String(pv.from_source)}) → {String(pv.to)} (owner) · {draftChanges(draft, obj(pv.from_weights) ?? activeWeights).length} witnesses change</span>,
+              <>what changes: {String(pv.change ?? "—")}</>,
+              ...(iv ? [<>the replay estimate over {iv.windowDays} days: {iv.modes.reduce((t, m) => t + m.long.pass + m.long.fail + m.short.pass + m.short.fail, 0)} quorum checks flip and {iv.differing} stances change; your set {accPct(iv.tuner.accuracy)} right against {accPct(iv.tuner.activeAccuracy)} for the active set{impactWorse(iv) ? " (worse on the tuner's own replay)" : ""}</>] : []),
+              "every mode's quorum uses your set from the next 15m decision (scalp, intraday, swing and range)",
+              <>auto-tuning pauses: the hourly sweep activates and rolls back nothing until you resume; its arms are drawn around your set{pinned ? "" : <> and the set in force now (<span className="mono">{String(pv.from)}</span>) is kept as the set before the pin</>}</>,
+              "not an era switch and no rule_version token: each decision records the set's id (witness_weights_id) with source owner",
+              "an Omega event (witness_weights_pinned) and one Telegram line",
+              "to return: Resume hands your set to the tuner as its seed; its next automatic change waits the 7-day cooldown"
+            ]}
+            onCancel={() => setConfirming(false)} onConfirm={() => void pinIt()} />
+        ) : null}
+        {resume ? (
+          <ConfirmBox title="Resume auto-tuning from your set?" tone="late" confirmLabel="Resume" busy={saving}
+            lines={[
+              <><span className="mono">{String(resume.active)}</span> stays active as the tuner&apos;s seed (source auto-tuned); the arms are drawn around it</>,
+              ...(obj(resume.auto_before_pin) ? [<>after 100 decisions the reverse shadow compares it with the set before the pin (<span className="mono">{String(resume.auto_before_pin.id)}</span>)</>] : []),
+              <>cooldown: the tuner&apos;s next automatic change no earlier than {str(resume.cooldown_until) ? dayClockPair(resume.cooldown_until) : "—"} ({num(resume.cooldown_days) ? resume.cooldown_days : 7} days)</>,
+              "an Omega event (witness_weights_resumed) and one Telegram line"
+            ]}
+            onCancel={() => setResume(null)} onConfirm={() => void resumeIt()} />
+        ) : null}
+        <StatusLine status={status} words={weightsErrorWords} />
+        {!draft ? (
+          <>
+            <div>replay over {v.windowDays ?? "—"} days: {v.rooms ?? "—"} decisions, {v.scored ?? "—"} scored · the active set {accPct(v.accuracy)} right, {v.entries ?? "—"} entries · fidelity {v.fidelity == null ? "—" : accPct(v.fidelity)}</div>
+            {v.arms.length ? (
+              <div>
+                <div className="text-fg">{pinned ? "Arms around the owner's set" : "Arms one step away"}: {v.arms.length}, {v.armsTested} with a sample</div>
+                <ul className="mt-1 flex flex-col gap-1">
+                  {v.arms.slice(0, Math.max(3, v.armsTested)).map((x) => (
+                    <li key={x.id} className="rounded-md border border-white/5 bg-black/20 px-2.5 py-1.5">
+                      <span className="text-fg">{x.change}</span> <span className={clsx("ml-1 text-[11px]", x.verdict === "collecting" ? "text-muted" : x.verdict === "not_better" ? "text-fg-2" : "text-late")}>{ARM_VERDICT_WORD[x.verdict] ?? x.verdict}</span>
+                      {x.verdict !== "collecting" ? <div className="mt-0.5 text-[11px]">{armAccuracyText(x)}{x.pHolm != null ? ` · Holm p ${x.pHolm.toFixed(2)}` : ""}</div> : null}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : <div>No arms: the tuner does not replay while it is {v.mode === "default" ? "frozen" : "off"}.</div>}
+            {v.reverse ? <div>reverse shadow since the last move: {v.reverse.rooms} decisions, the set before {accPct(v.reverse.previousAccuracy)} right against {accPct(v.reverse.activeAccuracy)} for the active set{v.reverse.pValue != null ? ` (p ${v.reverse.pValue.toFixed(2)})` : ""}</div> : null}
+            {v.history.length ? (
+              <div>
+                <div className="text-fg">Last changes</div>
+                <ul className="mt-1 flex flex-col gap-0.5">{v.history.map((h, i) => <li key={i}><span className="mono">{h.at ? clockPair(h.at) : "—"}</span> · {h.word}{h.id ? <> · <span className="mono">{h.from ? `${h.from} → ` : ""}{h.id}</span></> : null}</li>)}</ul>
+              </div>
+            ) : null}
+          </>
+        ) : null}
+        {!pin ? <div className="flex items-center gap-1.5 text-[11.5px]"><Lock className="h-3.5 w-3.5 text-muted" aria-hidden="true" /><span>{WEIGHTS_READ_ONLY_NOTE}</span></div>
+          : !owner ? <div className="flex items-center gap-1.5 text-[11.5px]"><Lock className="h-3.5 w-3.5 text-muted" aria-hidden="true" /><span>Owner only: viewer.can_control is false, so the pin and the resume are not shown.</span></div>
+          : !pin.canPin ? <div className="flex items-center gap-1.5 text-[11.5px]"><Lock className="h-3.5 w-3.5 text-muted" aria-hidden="true" /><span>{PIN_REFUSED_WORD[pin.tuner] ?? "The owner's pin is not offered in this tuner state."}</span></div>
+          : !draft && !resume ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {!pin.pinned ? <p className="w-full text-[11.5px] text-fg-2">{WEIGHTS_UNPINNED_NOTE}</p> : null}
+              <button type="button" disabled={saving} className={clsx(BTN, "border-white/10 bg-white/4 text-fg")} onClick={edit}>Set weights manually</button>
+              <span className="mono text-[10.5px] text-muted">writes POST {WEIGHTS_ROUTES.pin} after a preview and the confirm</span>
+            </div>
+          ) : null}
       </div>
     </PanelSection>
+  );
+}
+
+/** The owner's draft: a slider, a typed share and a lock per tuned witness; Session fixed; the sum and the bounds checked. */
+function WeightsEditor({ draft, now, locked, b, days, busy, frozen, onDraft, onLock, onDays, onReset, onCancel, onPreview }: { draft: WeightsDraft; now: Record<string, number>; locked: string[]; b: WeightsBounds; days: number; busy: boolean; frozen: boolean; onDraft: (d: WeightsDraft) => void; onLock: (k: string) => void; onDays: (d: number) => void; onReset: () => void; onCancel: () => void; onPreview: () => void }) {
+  const problems = draftProblems(draft, b);
+  const changes = draftChanges(draft, now);
+  const sum = draftSum(draft);
+  const top = changes[0];
+  return (
+    <div className="rounded-lg border border-white/10 bg-black/20 px-2.5 py-2">
+      <div className="flex flex-wrap items-center gap-2"><span className="text-[13px] font-semibold text-fg">Set weights manually</span><Chip tone="plain" className={SMALL_CHIP}>draft · not saved</Chip></div>
+      <div className="mt-1 text-[11px] text-muted">each tuned witness {weightPct(b.min)}–{weightPct(b.max)} · Session fixed at {weightPct(b.fixed.SESSION ?? null)} · moving one rescales the unlocked others so the set sums to 1; a lock holds a witness where it is</div>
+      <div className="mt-1.5 flex flex-col">
+        {b.keys.map((k) => {
+          const label = WITNESS_WORD[k] ?? k;
+          if (k in b.fixed) return <div key={k} className="flex items-center justify-between border-t border-white/5 py-1.5"><span className="text-fg">{label}</span><span className="mono text-[10.5px] text-muted">fixed {weightPct(b.fixed[k])} · context only</span></div>;
+          const isLocked = locked.includes(k);
+          const d = weightDelta(draft[k], num(now[k]) ? now[k] : null);
+          return (
+            <div key={k} className="border-t border-white/5 py-1.5">
+              <div className="flex items-center justify-between"><span className="text-fg">{label}</span><span className="mono text-[10.5px] text-muted">now {weightPct(num(now[k]) ? now[k] : null)}</span></div>
+              <div className="mt-1 grid grid-cols-[minmax(0,1fr)_4.4rem_4rem_auto] items-center gap-2">
+                <input type="range" min={Math.round(b.min * 1000)} max={Math.round(b.max * 1000)} step={1} value={Math.round(draft[k] * 1000)} disabled={isLocked || busy || frozen}
+                  aria-label={`${label} weight`} style={{ accentColor: isLocked ? T.dim : T.okFill }} className="h-6 w-full min-w-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+                  onChange={(e) => onDraft(setDraftWeight(draft, k, Number(e.target.value) / 1000, locked, b))} />
+                <PctInput value={draft[k]} label={label} disabled={isLocked || busy || frozen} min={b.min} max={b.max} onCommit={(x) => onDraft(setDraftWeight(draft, k, x, locked, b))} />
+                <span className={clsx("mono text-right text-[11px]", d.startsWith("+") ? "text-ok" : d ? "text-late" : "text-muted")}>{d || "·"}</span>
+                <button type="button" aria-pressed={isLocked} aria-label={`Lock ${label}`} title={isLocked ? "Locked: held while the others rescale" : "Lock: hold this witness while the others rescale"} disabled={busy || frozen} onClick={() => onLock(k)}
+                  className={clsx("inline-flex h-11 w-11 items-center justify-center rounded-md border sm:h-8 sm:w-8", isLocked ? "border-ok-fill/40 bg-ok-fill/10 text-ok" : "border-white/10 bg-white/4 text-muted")}>{isLocked ? <Lock className="h-3.5 w-3.5" /> : <LockOpen className="h-3.5 w-3.5" />}</button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="mt-1.5 flex flex-wrap items-center gap-2 border-t border-white/5 pt-1.5 text-[11.5px]">
+        <Chip tone={problems.length ? "fault" : "ok"} className={SMALL_CHIP}>sum {sum.toFixed(3)}</Chip>
+        <span>{changes.length} changed{top ? `, most ${WITNESS_WORD[top.key] ?? top.key} ${weightDelta(top.to, top.from)}` : ""} · {locked.length} locked</span>
+      </div>
+      {problems.length ? <ul className="mt-1 list-disc pl-5 text-[11.5px] text-fault">{problems.map((c) => <li key={c}>{draftProblemText(c, b)}</li>)}</ul> : <div className="mt-1 text-[11px] text-muted">inside the bounds and summing to 1: the server checks it again</div>}
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <span className="text-[11.5px]">replay over</span>
+        <div role="group" aria-label="Impact preview window" className="inline-flex gap-0.5 rounded-lg border border-white/10 bg-black/30 p-0.5">
+          {IMPACT_DAYS.map((d) => <button key={d} type="button" aria-pressed={d === days} disabled={busy} onClick={() => onDays(d)} className={clsx(SEG, d === days ? "bg-white/10 text-fg" : "text-fg-2")}>{d} days</button>)}
+        </div>
+      </div>
+      <div className="mt-2.5 flex flex-wrap justify-end gap-2">
+        <button type="button" disabled={busy} className={clsx(BTN, "border-white/10 bg-white/4 text-fg-2")} onClick={onReset}>Reset to current</button>
+        <button type="button" disabled={busy} className={clsx(BTN, "border-white/10 bg-white/4 text-fg")} onClick={onCancel}>Cancel</button>
+        <button type="button" disabled={busy || frozen || problems.length > 0 || changes.length === 0} className={clsx(BTN, "border-ok-fill/40 bg-ok-fill/10 text-ok")} onClick={onPreview}>{busy ? "Reading…" : "Preview impact"}</button>
+      </div>
+    </div>
+  );
+}
+
+/** A share typed in percent, committed on Enter or blur (a half-typed value is never rescaled). */
+function PctInput({ value, label, disabled, min, max, onCommit }: { value: number; label: string; disabled: boolean; min: number; max: number; onCommit: (x: number) => void }) {
+  const shown = (Math.round(value * 1000) / 10).toFixed(1);
+  const [text, setText] = useState(shown);
+  useEffect(() => setText(shown), [shown]);
+  const commit = () => { const x = Number(text); if (Number.isFinite(x) && text.trim() !== "" && x.toFixed(1) !== shown) onCommit(x / 100); else setText(shown); };
+  return (
+    <label className="relative block">
+      <input type="text" inputMode="decimal" value={text} disabled={disabled} aria-label={`${label} weight, percent (${(min * 100).toFixed(0)} to ${(max * 100).toFixed(0)})`}
+        onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") commit(); }}
+        className="mono h-11 w-full rounded-md border border-white/10 bg-black/30 pl-2 pr-5 text-right text-[12px] text-fg disabled:opacity-50 sm:h-8" />
+      <span className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-[11px] text-muted">%</span>
+    </label>
+  );
+}
+
+/** The impact preview: the quorum checks that flip per mode and side, the stance changes, the tuner's own comparison. */
+function ImpactPanel({ v, modeInForce }: { v: ImpactView; modeInForce: string }) {
+  const t = v.tuner;
+  return (
+    <div className="rounded-lg border border-late-fill/30 bg-late-fill/5 px-2.5 py-2">
+      <div className="flex flex-wrap items-center gap-2"><span className="text-[13px] font-semibold text-fg">Impact preview</span><Chip tone="late" className={SMALL_CHIP}>replay from stored decisions, an estimate</Chip></div>
+      <p className="mt-1">{v.replayed} stored decisions over the last {v.windowDays ?? "—"} days, each replayed with your set (<span className="mono">{v.proposedId ?? "—"}</span>) in place of <span className="mono">{v.activeId ?? "—"}</span>; only the quorum check is recomputed.</p>
+      <div role="table" aria-label="Quorum checks that flip per mode" className="mt-1.5">
+        <div role="row" className="grid grid-cols-[minmax(0,1fr)_3.8rem_5.2rem_5.2rem] gap-x-2 pb-1 text-[10.5px] text-muted">
+          <span role="columnheader">mode</span><span role="columnheader" className="text-right">decisions</span><span role="columnheader" className="text-right">▲ long</span><span role="columnheader" className="text-right">▼ short</span>
+        </div>
+        {v.modes.map((m) => (
+          <div role="row" key={m.mode} className={clsx("grid grid-cols-[minmax(0,1fr)_3.8rem_5.2rem_5.2rem] items-center gap-x-2 py-[3px]", m.mode === modeInForce && "rounded-sm bg-white/4")}>
+            <span role="cell" className="text-fg">{m.mode}{m.mode === modeInForce ? <span className="ml-1 text-[10px] text-ok">in force</span> : null}</span>
+            <span role="cell" className="mono text-right">{m.decisions}</span>
+            <span role="cell" className="mono text-right"><span className="text-ok">+{m.long.pass}</span> <span className="text-fault">−{m.long.fail}</span></span>
+            <span role="cell" className="mono text-right"><span className="text-ok">+{m.short.pass}</span> <span className="text-fault">−{m.short.fail}</span></span>
+          </div>
+        ))}
+        <div className="mt-0.5 text-[10.5px] text-muted">+ now passes the quorum · − now fails it</div>
+      </div>
+      <p className="mt-1.5">The stance changes on {v.differing} of {v.replayed}{v.transitions.length ? `: ${v.transitions.slice(0, 4).map(transitionText).join(" · ")}` : ""}.</p>
+      <div role="table" aria-label="The tuner's replay of both sets" className="mt-1.5">
+        <div role="row" className="grid grid-cols-[minmax(0,1fr)_3.6rem_3.6rem_3.6rem] gap-x-2 pb-1 text-[10.5px] text-muted">
+          <span role="columnheader">set</span><span role="columnheader" className="text-right">scored</span><span role="columnheader" className="text-right">right</span><span role="columnheader" className="text-right">entries</span>
+        </div>
+        <div role="row" className="grid grid-cols-[minmax(0,1fr)_3.6rem_3.6rem_3.6rem] gap-x-2 py-[2px]"><span role="cell" className="truncate">active <span className="mono">{v.activeId}</span></span><span role="cell" className="mono text-right">{t.scored}</span><span role="cell" className="mono text-right">{accPct(t.activeAccuracy)}</span><span role="cell" className="mono text-right">{t.activeEntries ?? "—"}</span></div>
+        <div role="row" className="grid grid-cols-[minmax(0,1fr)_3.6rem_3.6rem_3.6rem] gap-x-2 py-[2px] text-fg"><span role="cell" className="truncate">your set <span className="mono">{v.proposedId}</span></span><span role="cell" className="mono text-right">{t.scored}</span><span role="cell" className="mono text-right">{accPct(t.accuracy)}</span><span role="cell" className="mono text-right">{t.entries ?? "—"}</span></div>
+      </div>
+      <p className="mt-1.5">{impactVerdict(v)}</p>
+      {impactWorse(v) ? <div className="mt-1.5 flex items-start gap-1.5 rounded-md border border-late-fill/35 bg-late-fill/8 px-2 py-1.5 text-late"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span>Your set reads worse than the active set on the tuner&apos;s own replay. Nothing stops you; the confirm repeats it.</span></div> : null}
+      <div className="mt-1.5 text-[11px] text-muted">replay fidelity {v.fidelity == null ? "—" : accPct(v.fidelity)}{t.arms != null ? ` · after a pin the tuner replays ${t.arms} arms around your set` : ""}</div>
+      {v.caveats.length ? <ul className="mt-1 list-disc pl-5 text-[11px] text-muted">{v.caveats.map((c, i) => <li key={i}>{c}</li>)}</ul> : null}
+    </div>
   );
 }
 
@@ -1103,7 +1337,7 @@ function SidePanel({ sel, g, mode, canControl, unread, initial, onClose, onSaved
               {def!.id === "mss_witness" ? <MssSection g={g} unread={unread} /> : null}
               <SettingsSection def={def!} g={g} canControl={canControl} unread={unread} initial={initial} onSaved={onSaved} fetchImpl={fetchImpl} />
               {def!.id === "room" ? <RoomModesSection g={g} mode={str(obj(g?.thresholds)?.mode_in_force) ?? str(obj(g?.decision)?.trading_mode) ?? "intraday"} canControl={canControl} unread={unread} initial={initial} onSaved={onSaved} fetchImpl={fetchImpl} /> : null}
-              {def!.id === "quorum" ? <WeightsSection weights={weights} error={weightsError ?? null} /> : null}
+              {def!.id === "quorum" ? <WeightsSection weights={weights} error={weightsError ?? null} canControl={canControl} unread={unread} modeInForce={str(obj(g?.thresholds)?.mode_in_force) ?? str(obj(g?.decision)?.trading_mode) ?? "intraday"} onSaved={onSaved} fetchImpl={fetchImpl} start={initial?.weights ?? null} /> : null}
               {def!.id === "council" ? <KnobsSection g={g} canControl={canControl} unread={unread} initial={initial} onSaved={onSaved} fetchImpl={fetchImpl} /> : null}
               <PanelSection title="Source"><div className="mono rounded-lg border border-white/5 bg-black/20 px-3 py-2 text-[12px] text-fg-2">{def!.source}</div></PanelSection>
             </>
@@ -1322,7 +1556,7 @@ export default function Gating() {
   const weights = usePoll(() => intelGet(R, "weights"), R.weights.everyMs);
   const wErr = weights.data == null && phaseOf(weights) === "error" ? weights.error ?? "unread" : null;
   const canControl = obj(viewer.data)?.viewer?.can_control === true;
-  const refresh = useCallback(() => { void gating.refresh(); void viewer.refresh(); }, [gating, viewer]);
+  const refresh = useCallback(() => { void gating.refresh(); void viewer.refresh(); void weights.refresh(); }, [gating, viewer, weights]);
   if (gating.data == null && phaseOf(gating) === "loading") return <GatingLoading />;
   if (gating.data == null && phaseOf(gating) === "error") return <GatingView d={null} canControl={false} poll={gating} unread />;
   return <GatingView d={gating.data} canControl={canControl} poll={gating} onSaved={refresh} weights={weights.data ?? undefined} weightsError={wErr} />;

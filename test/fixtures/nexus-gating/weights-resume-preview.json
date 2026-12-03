@@ -1,0 +1,45 @@
+{
+  "ok": true,
+  "confirm_required": true,
+  "preview": {
+    "active": "ww:8a07a2cb",
+    "weights": {
+      "D1": 0.1793,
+      "H4": 0.1105,
+      "H1": 0.1638,
+      "M15": 0.0829,
+      "NEWS": 0.0553,
+      "MACRO": 0.0276,
+      "STRATEGY": 0.0553,
+      "KEY_LEVELS": 0.0346,
+      "REGIME": 0.0346,
+      "TREND_TF": 0.0346,
+      "MACRO_DRIVERS": 0.0207,
+      "SESSION": 0.02,
+      "CALENDAR": 0.0701,
+      "STRATEGY_AGENTS": 0.1107
+    },
+    "pinned_at": "2026-12-02T08:15:00.000Z",
+    "auto_before_pin": {
+      "id": "ww:fc13d536",
+      "weights": {
+        "D1": 0.1895,
+        "H4": 0.1168,
+        "H1": 0.117,
+        "M15": 0.0877,
+        "NEWS": 0.0585,
+        "MACRO": 0.0292,
+        "STRATEGY": 0.0585,
+        "KEY_LEVELS": 0.0366,
+        "REGIME": 0.0366,
+        "TREND_TF": 0.0366,
+        "MACRO_DRIVERS": 0.0219,
+        "SESSION": 0.02,
+        "CALENDAR": 0.0741,
+        "STRATEGY_AGENTS": 0.117
+      }
+    },
+    "cooldown_until": "2026-12-10T10:00:00.000Z",
+    "cooldown_days": 7
+  }
+}
