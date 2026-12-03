@@ -5,6 +5,24 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-03
+- feat(decision): pre-council gates, `PRE_COUNCIL_GATES_MODE` (off | record | on; code default off, wrangler "record"; FS1 group agents, not an era switch). The owner asked at 13:57Z on 2026-12-03, relayed by the orchestrator, for the gating order to change now, while the account is still demo. Before this, the EA signal's gates ran after the council: kill, pause and the event blackout as flags the EA honours (stage 5), and the range mode, cell gate and arm gate in `src/ea-signal.mjs` (stage 4). The council could be asked, and a BUY or SELL message sent, for a bar that could not be entered.
+  - `src/pre-council-gates.mjs` reads the gates knowable at the close, using the EA's own inputs and rules:
+    - the kill (`EA_SIGNALS_ENABLED`, Omega's control), the pause and the blackout (`gatedEvents` + `blackoutWindow`) hold both sides;
+    - the strategy arm (`STRATEGY_ARM_MODE` live) holds both sides when the arm state is unreadable, or a side when none of its candidates is armed;
+    - the range mode holds both sides when the 1H regime is not ranging (range_breakout), or a side with no range strategy (range_mode_agent);
+    - the cell gate (`applyCellGate` itself, same HTF trend, cells, owner's bar and probation) holds a side only when every candidate is a range strategy and every one is gated. A mixed side is left to the EA.
+  - Left to the EA, always: a change after the decision (kill, pause or disarm), a blackout window that opens during the signal's 15 minutes, and the cell gate of the agent the council picks on a mixed side. The SMC 5m confirmation, grid adaptation and the entry trigger are post-decision and not read.
+  - record: `decision.pre_gates` (price-free) holds each gate's state and held sides. It also holds `would_hold` (the gate ids, for a BUY or SELL decided while a gate would hold its side) and `council_call_would_skip`. These count the misleading BUY/SELL messages and council calls that on would remove. No behaviour change: the stance, trade, stored record (apart from `pre_gates`), EA signal, Omega plan, council call and message are byte-equal to off on the frozen 2026-11-20 capture (test/pre-council-gates.test.mjs PCG-5).
+  - on: a held gate's failing check (`pre_kill`, `pre_pause`, `pre_blackout`, `pre_arm`, `pre_range_mode`, `pre_cell_gate`) joins the held side's guardrails before the council, with a plain-words detail. With both sides closed the council is not asked (COUNCIL_SKIP_BLOCKED's `skipped_both_sides_blocked`). The decision is WAIT and its message says "Pre-council gate: … held before the council."
+  - Consequences of on:
+    - a blackout, kill or pause bar is a WAIT with no trade, so it writes no Signal Ledger row;
+    - the mode shadows get the side-independent holds (kill, pause, blackout);
+    - the witness tuner's replay (`replayDecision`) and the knob evidence (`sideUnder`) read a `pre_*` check as gating, like any failing check, so no weight or knob reopens a held side;
+    - the model dataset leaves `pre_*` out of its features (their block already shows in `g_<side>_allowed`), as it does for `amd_manipulation_active`.
+  - The EA signal's own gates and Omega's checks are unchanged: `src/ea-signal.mjs` and `src/htf-cells.mjs` are not touched. ENGINE_CODE_HASH stays 48fa04d7 and ENGINE_BEHAVIOUR_HASH 88a589e8, so there is no new era.
+  - Nexus:
+    - a read-only FS1 row on the Gating page;
+    - a "Pre-council gates" node beside the guardrails (its state, the held sides, would_hold, the council call on would remove), from `decision.pre_gates` via `/api/gating` (`preGatesPart`, price-masked).
 - feat(nexus): Gating phase 2, item 7 (a): the owner's pin of the witness weights on the Gating Quorum node, the UI for #837's routes (owner "setuju dibangun", relayed by the orchestrator). Read through the existing `GET /api/weighting/engine` (`owner_pin`); writes only through the Omega Worker's `POST /omega/api/witness-weights`, `/resume` and the read-only `/replay`.
   - Editor: a slider, a typed share and a lock per tuned witness (Session fixed). Moving one rescales the unlocked others so the set sums to 1 inside 2%–28% (`setDraftWeight`, the tuner's `shiftWeights` with locks). The sum and bounds are checked with the server's codes (`draftProblems` mirrors `ownerWeightsProblems`).
   - "Preview impact": the pin's preview and the replay (7, 14 or 21 days) together. It shows the quorum checks that flip per mode and side, the stance transitions, and the tuner's paired comparison with its verdict, plus a warning when the set reads worse.

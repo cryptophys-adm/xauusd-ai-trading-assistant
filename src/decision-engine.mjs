@@ -89,6 +89,7 @@ import { lensKnobs, readLensState } from "./lens-policy.mjs";
 import { mizanCard, mizanNow, mizanKnobs, readMizanState, mizanParityState, mizanIdentityPinned, recordMizanReading, MIZAN_PROMPT } from "./mizan-witness.mjs";
 import { readLiquidityState, sweepFor, LIQUIDITY_STATE_FRESH_MS, SWEEP_WITH_MAX_AGE_MIN } from "./liquidity-lens.mjs";
 import { RANGE_GATED_AGENTS, isRanging } from "./htf-cells.mjs";
+import { preCouncilGatesMode, preCouncilFacts, preCouncilGates, withPreGateChecks, bothSidesOnly, preGatesStamp, preGatesLine } from "./pre-council-gates.mjs";
 import { modeShadowEvidence, writeShadowPlans } from "./mode-shadow.mjs";
 import { readZoneHolds, applyZoneHolds, recordDecisionRule } from "./zone-readings.mjs";
 import { smcConfirmStamp } from "./smc-confirm.mjs";
@@ -1279,6 +1280,8 @@ export function decisionMessage(d) {
     ...(t?.strategy ? [`Strategy: ${agentCatalog().find((a) => a.id === t.strategy)?.label ?? t.strategy}${t.setup ? ` (${t.setup})` : ""}`] : []),
     clip(d.summary, 700),
     ...(d.overruled ? [`Guardrail: ${d.overruled.wanted} held back (${d.overruled.failed.map((f) => f.check).join(", ")}).`] : []),
+    // PRE_COUNCIL_GATES_MODE "on" (src/pre-council-gates.mjs): the gate that held a side before the council; none otherwise.
+    ...(preGatesLine(d.pre_gates) ? [preGatesLine(d.pre_gates)] : []),
     "Advisory only: the server places no order and gives no position size."
   ].join("\n");
 }
@@ -1648,7 +1651,7 @@ export function liquidityQuorum(cards, card, { now = Date.now(), analytics = nul
  * plans are not offered, and a trade by another agent is WAIT. Returns [{ mode, stance, agent, plans, trade, reason }]
  * (`plans`: the decided side's agent plans as the record keeps them; range: the range strategies' only).
  */
-export function shadowModeDecisions({ loaded, assessment, council = null, env = null, now = Date.now(), analytics = null, witnessWeights = null, agentRecords = null, rooms = {} }) {
+export function shadowModeDecisions({ loaded, assessment, council = null, env = null, now = Date.now(), analytics = null, witnessWeights = null, agentRecords = null, rooms = {}, preGates = null }) {
   const live = modeThresholds(env?.TRADING_MODE, env?.COUNCIL_KNOBS).mode;
   const answer = council?.answer ?? null;
   const witnesses = { cards: assessment.cards, quorum: assessment.quorum, market: assessment.market };
@@ -1659,6 +1662,8 @@ export function shadowModeDecisions({ loaded, assessment, council = null, env = 
     const envM = { ...env, TRADING_MODE: m, ...(isNum(rooms?.[m]) ? { ROOM_CORRIDOR_ATR: rooms[m] } : {}) };
     const a = assess(loaded, { now, env: envM, analytics, witnessWeights, agentRecords, witnesses });
     if (assessment.guards?.arms) a.guards.arms = assessment.guards.arms;
+    // PRE_COUNCIL_GATES_MODE "on": the live decision's side-independent holds (kill, pause, blackout) hold every mode too.
+    if (preGates) a.guards = withPreGateChecks(a.guards, preGates, "on");
     const onlyRange = (plans) => Object.fromEntries(Object.entries(plans || {}).filter(([id]) => RANGE_GATED_AGENTS.includes(id)));
     if (m === "range") {
       a.guards.long.plans = onlyRange(a.guards.long.plans); a.guards.short.plans = onlyRange(a.guards.short.plans);
@@ -2092,6 +2097,20 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
     const assessment = assess(data, { now, env, analytics: data.analytics, witnessWeights, agentRecords });
     // The strategy arm (owner 2026-11-17): the armed set read once per decision; AUTO when none is armed.
     if (strategyArmMode(env) === "live") assessment.guards.arms = await readArmState(env);
+    // PRE_COUNCIL_GATES_MODE (src/pre-council-gates.mjs): the EA signal's gates knowable at this close (kill, pause, the
+    // event blackout, the strategy arm, the range mode, the cell gate), read before the council. "on": a gate that holds
+    // joins the affected side's guardrails (so with both sides closed the council is not asked); "record": stamped only;
+    // "off": nothing read. The EA signal's own gates stay as they are, the last line.
+    const preMode = preCouncilGatesMode(env);
+    const guardsBefore = assessment.guards;
+    let preGates = null;
+    if (preMode !== "off") {
+      try {
+        const facts = await preCouncilFacts(env, { now, guards: assessment.guards, tradingMode: modeThresholds(env?.TRADING_MODE, env?.COUNCIL_KNOBS).mode, regime: typeof data.regime === "string" ? data.regime : null });
+        preGates = preCouncilGates(assessment.guards, facts);
+        if (preMode === "on") assessment.guards = withPreGateChecks(assessment.guards, preGates, "on");
+      } catch { preGates = null; }
+    }
     const context = councilContext({ inputs: data.inputs, correlations: data.correlations, regime: data.regime, previous, market: assessment.market, now });
     try {
       const doctrinePayload = await fetchEffectiveDoctrine(env, { now });
@@ -2124,6 +2143,8 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
     const record = buildDecisionRecord({ key, barClose: closeIso, loaded: data, assessment, council, previous, now, decidedAt: new Date(clock()).toISOString(), env, calibration });
     // Z5: the decision-side zone rules the breaker held for this decision ([{ rule, by }]); absent when none.
     if (zoneHeld.length) record.zone_rules_held = zoneHeld;
+    // PRE_COUNCIL_GATES_MODE record/on: each gate's state, the side(s) it holds, would_hold and the council call on removes.
+    if (preGates) { const pg = preGatesStamp(preGates, { mode: preMode, before: guardsBefore, stance: record.stance, councilSkipped: Boolean(council?.skipped), skipEnabled: councilSkipBlockedEnabled(env) }); if (pg) record.pre_gates = pg; }
     // RFC2c (src/execution-gating.mjs): the execution-gating record (price-free), and under LIMIT_FIRST_DISCIPLINE_MODE "on"
     // a mid-range council market entry as a limit. Every switch "off": nothing read, nothing added.
     try {
@@ -2176,7 +2197,7 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
           if (m === env.TRADING_MODE) continue;
           try { rooms[m] = (await (await import("./room-tuning.mjs")).activeRoom(env, m, { now })).value; } catch { /* the rule's 1 */ }
         }
-        const shadows = shadowModeDecisions({ loaded: data, assessment, council, env, now, analytics: data.analytics, witnessWeights, agentRecords, rooms });
+        const shadows = shadowModeDecisions({ loaded: data, assessment, council, env, now, analytics: data.analytics, witnessWeights, agentRecords, rooms, preGates: preMode === "on" && preGates ? bothSidesOnly(preGates) : null });
         await writeShadowPlans(ownerEnv, { record, rows: shadows, now });
       } catch { /* the live decision stands */ }
     }
