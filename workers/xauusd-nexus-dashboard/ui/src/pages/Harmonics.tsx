@@ -73,7 +73,7 @@ export const GEOMETRY_FIT_HINT =
   "Geometry fit: how closely the legs match the pattern's ideal Fibonacci ratios (AB, BC, AD). It is not a confidence and not a win rate. Provisional while D has not formed: AD is then scored at its ideal.";
 /** PR-H1: the targets' caveat, shown with T1/T2. */
 export const TARGETS_HINT =
-  "T1 and T2: the conventional harmonic targets, 0.382 and 0.618 of the A–D leg (C–D for Cypher and Shark) measured from D. Untested on XAUUSD here: a reading aid, not a plan.";
+  "T1 and T2: the conventional harmonic targets, 0.382 and 0.618 of the A–D leg (C–D for Cypher and Shark) measured from D, shown once D has formed. Untested on XAUUSD here: a reading aid, not a plan.";
 
 /** Pure: the list chip's fit text, "78% fit" or "78% fit · prov." while D has not formed. */
 export function geometryFitText(p: any): string {
@@ -84,7 +84,7 @@ export function geometryFitText(p: any): string {
 export const isProvisional = (p: any): boolean =>
   p?.geometry_provisional === true || (p?.geometry_provisional == null && !num(p?.pivots?.D?.price) && !num(p?.points?.D));
 
-/** Pure: the target progress badge of a pattern, or null (no confirmed reversal, or no target touched yet). */
+/** Pure: the target progress badge of a pattern, or null (D not formed yet, or no target touched yet). */
 export function progressBadge(p: any): { label: string; tone: Tone } | null {
   if (p?.progress === "t2_reached") return { label: "Target reached", tone: "ok" };
   if (p?.progress === "t1_reached") return { label: "Target 1 reached", tone: "shadow" };
@@ -111,8 +111,8 @@ export function totalHarmonicCount(d: any): number {
 export const deadPatternCount = (patterns: unknown): number => arr(patterns).filter((p) => !isLivePattern(p)).length;
 
 /**
- * Pure: the patterns a chart lists, live first (the detector's order within each group), so the default selection (#1)
- * is never a dead pattern while a live one exists. INVALIDATED and EXPIRED patterns are left out unless `showDead`.
+ * Pure: the patterns a chart lists, live first (the view's stage order within each group: REVERSAL_CONFIRMED, D_IN_PRZ,
+ * PRZ_PROJECTED, FORMING_XABC; PR-H3), so the default selection (#1) is the most advanced live pattern. INVALIDATED and EXPIRED patterns are left out unless `showDead`.
  */
 export function visiblePatterns(patterns: unknown, showDead = false): any[] {
   const all = arr(patterns);
@@ -290,7 +290,7 @@ export function buildHarmonicOverlays(pattern: any, bars: IntelBar[], dim = fals
     fit.push(inv.level);
   }
 
-  // T1/T2 (PR-H1): dashed lines from D's bar to the right edge, on a confirmed reversal only.
+  // T1/T2 (PR-H1; from D since PR-H3): dashed lines from D's bar to the right edge, once D has formed.
   const tg = obj(pattern.targets);
   if (tg && num(D?.time) && num(lastTime)) {
     for (const w of ["t1", "t2"] as const) {

@@ -258,3 +258,23 @@ test("HV9: the detector's runtime on the 1m window (240 bars, every profile, sca
   assert.ok(median < 50, `median ${median.toFixed(2)} ms`);
   t.diagnostic(`detectHarmonicPatterns 1m x240: median ${median.toFixed(2)} ms, max ${runs.at(-1).toFixed(2)} ms`);
 });
+
+test("HV-STAGE PR-H3: the view orders by stage, then score, then scale; the detector's own sort is unchanged", async () => {
+  const { byHarmonicStage, HARMONIC_STAGE_ORDER } = await import("../src/harmonics-view.mjs");
+  assert.deepEqual(HARMONIC_STAGE_ORDER, ["REVERSAL_CONFIRMED", "D_IN_PRZ", "PRZ_PROJECTED", "FORMING_XABC", "INVALIDATED", "EXPIRED"]);
+  const p = (state, geometry_score, scale_k = 2, tag = state) => ({ state, geometry_score, scale_k, tag });
+  // the detector's order (live before dead, then score): a provisional PRZ_PROJECTED 0.92 above a formed D_IN_PRZ 0.61
+  const detectorOrder = [p("PRZ_PROJECTED", 0.92), p("REVERSAL_CONFIRMED", 0.7), p("D_IN_PRZ", 0.61), p("PRZ_PROJECTED", 0.8, 3, "pp-k3"), p("PRZ_PROJECTED", 0.8, 2, "pp-k2"), p("EXPIRED", 0.95), p("INVALIDATED", 0.5)];
+  const ordered = byHarmonicStage(detectorOrder);
+  assert.deepEqual(ordered.map((x) => x.tag), ["REVERSAL_CONFIRMED", "D_IN_PRZ", "PRZ_PROJECTED", "pp-k3", "pp-k2", "EXPIRED", "INVALIDATED"]);
+  // a D_IN_PRZ pattern with a lower score ranks before a PRZ_PROJECTED one with a higher score
+  assert.ok(ordered.findIndex((x) => x.tag === "D_IN_PRZ") < ordered.findIndex((x) => x.tag === "PRZ_PROJECTED"));
+  // FORMING_XABC after PRZ_PROJECTED; the input is not mutated
+  assert.deepEqual(byHarmonicStage([p("FORMING_XABC", 0.99), p("PRZ_PROJECTED", 0.1)]).map((x) => x.state), ["PRZ_PROJECTED", "FORMING_XABC"]);
+  assert.equal(detectorOrder[0].tag, "PRZ_PROJECTED");
+  // the detector still sorts live before dead, then geometry_score, then scale_k
+  const det = readFileSync(new URL("../src/harmonic-patterns.mjs", import.meta.url), "utf8");
+  assert.match(det, /\.sort\(\(x, y\) => isDeadHarmonicState\(x\.state\) - isDeadHarmonicState\(y\.state\)\n\s+\|\| y\.geometry_score - x\.geometry_score \|\| y\.scale_k - x\.scale_k\)/);
+  assert.doesNotMatch(det, /byHarmonicStage|HARMONIC_STAGE_ORDER/);
+  for (const f of ["src/harmonic-prz-levels.mjs", "src/harmonic-nav.mjs"]) assert.doesNotMatch(readFileSync(new URL(`../${f}`, import.meta.url), "utf8"), /byHarmonicStage|harmonics-view/, f);
+});
