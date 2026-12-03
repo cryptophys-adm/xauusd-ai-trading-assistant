@@ -12,6 +12,7 @@ import {
   AMD_IDS, ICT_IDS, CONTROL_HINT, CONTROL_ROUTES, ERA_WARNING, EV_WARNING, GATE_IDS, GUARD_IDS, MODE_LIST, NODE_BY_ID, OWNER_ONLY, QUORUM_PROMPT_MISMATCH, STAGES, STATE_TONE, STATE_WORD,
   WHERE_HINT, WHERE_TEXT, clockPair, directional, eaLine, eaSide, edgeOf, freshOf, leanTone, omegaSetting, omegaValueError, overallOf, pct, resultOf, sendChange,
   signedText, smcRecordLines, strategyLine, weightText, witnessNodeId, witnessesOf, numberOf, numberText, stepNumber,
+  MODE_LIST as ROOM_MODE_LIST, ROOM_FROZEN_TEXT, ROOM_SOURCE_WORD, previewRoomPin, roomEvidenceLines, roomErrorWords, roomOf, roomText, stepRoom,
   KNOB_IDS, knobErrorWords, knobEvidenceLines, knobOf, knobRangeText, knobRevertText, knobText, previewKnob, stepKnob,
   type Change, type Control, type EdgeState, type Knob, type NodeDef, type OwnerResult, type Result, type Setting, type StageId, type State, type Witness
 } from "../lib/gating";
@@ -21,14 +22,15 @@ import {
 // witnesses and the EA as a node graph in the order the code applies it, with the latest decision's results, from one read
 // (GET /api/gating, src/gating-view.mjs: price-free, nothing recomputed here). The owner changes a rule only where a write
 // path already exists (lib/gating.ts CONTROL_ROUTES: FS1, the Omega settings, the control, the trading mode and the
-// strategy arm; PR-G2.2: the council knobs, previewed with their shadow evidence first), each change confirmed; everything
+// strategy arm; PR-G2.2: the council knobs, previewed with their shadow evidence first; PR-G2.3: the room pin per mode,
+// previewed with the learner's replay), each change confirmed; everything
 // else is read only with where it changes. The graph is plain SVG and
 // HTML with pan and zoom; a phone gets the same nodes as a staged list with a graph toggle, and the side panel becomes a
 // bottom sheet. GatingView is pure and null-safe (the render check renders it over test/fixtures/nexus-gating/*.json).
 
 type Status = { phase: "saving" } | { phase: "saved"; at: number } | { phase: "failed"; error: string };
 /** `knob`: a council knob's preview on screen (the render check's views of the preview and its refusals). */
-export type Initial = { sel?: string | null; mode?: string; view?: "list" | "graph"; pending?: Change | null; status?: Status | null; statusFor?: Change | null; knob?: { id: string; draft?: number; preview?: any; error?: string } | null };
+export type Initial = { sel?: string | null; mode?: string; view?: "list" | "graph"; pending?: Change | null; status?: Status | null; statusFor?: Change | null; knob?: { id: string; draft?: number; preview?: any; error?: string } | null; room?: { mode: string; draft?: number; preview?: any; error?: string } | null };
 export type ViewProps = { d: any; canControl?: boolean; poll?: Poll; unread?: boolean; initial?: Initial; onSaved?: () => void; fetchImpl?: typeof fetch };
 
 const STAGE_TITLE: Record<StageId, string> = Object.fromEntries(STAGES.map((s) => [s.id, `${s.n} ${s.title}`])) as Record<StageId, string>;
@@ -54,7 +56,7 @@ function WhereChip({ where }: { where: NonNullable<Setting["where"]> }) {
   return <span className={clsx("mono whitespace-nowrap rounded-sm border px-[5px] text-[9.5px] leading-4", where === "knob" || where === "auto" ? "border-white/10 text-fg-2" : "border-off-fill/30 text-off")} title={WHERE_HINT[where]}>{where === "config" ? "config" : where === "knob" ? "council knob" : where === "auto" ? "auto-tuned" : where === "fs1_page" ? "FS1 page" : "Omega page"}</span>;
 }
 function OwnerTag({ c }: { c: Control }) {
-  const word = c.kind === "fs1" ? "FS1 · owner" : c.kind === "omega" ? "Omega settings · owner" : c.kind === "knob" ? "council knob · owner" : "owner route";
+  const word = c.kind === "fs1" ? "FS1 · owner" : c.kind === "omega" ? "Omega settings · owner" : c.kind === "knob" ? "council knob · owner" : c.kind === "room_pin" ? "room pin · owner" : "owner route";
   return <span className="mono whitespace-nowrap rounded-sm border border-ok-fill/30 px-[5px] text-[9.5px] leading-4 text-ok" title={CONTROL_HINT[c.kind]}>{word}</span>;
 }
 const EraTag = () => <span className="mono rounded-sm border border-late-fill/35 px-1 text-[9.5px] leading-4 text-late" title="era: a change starts a new parity era.">era</span>;
@@ -549,6 +551,7 @@ function ControlBox({ s, g, canControl, initial, onSaved, fetchImpl }: { s: Sett
         : c.kind === "omega" ? <OmegaControl k={c.key} g={g} canControl={canControl} pending={pend} status={init} statusFor={init ? initial?.statusFor ?? null : null} onSaved={onSaved} fetchImpl={fetchImpl} />
         : c.kind === "control" ? <EaControl g={g} canControl={canControl} pending={pend} status={init} statusFor={init ? initial?.statusFor ?? null : null} onSaved={onSaved} fetchImpl={fetchImpl} />
         : c.kind === "trading_mode" ? <ModeControl g={g} canControl={canControl} pending={pend} status={init} statusFor={init ? initial?.statusFor ?? null : null} onSaved={onSaved} fetchImpl={fetchImpl} />
+        : c.kind === "room_pin" ? <RoomPinControl mode={c.mode} g={g} canControl={canControl} pending={pend} status={init} statusFor={init ? initial?.statusFor ?? null : null} onSaved={onSaved} fetchImpl={fetchImpl} start={initial?.room?.mode === c.mode ? initial.room : null} />
         : c.kind === "knob" ? <KnobControl id={c.id} g={g} canControl={canControl} pending={pend} status={init} statusFor={init ? initial?.statusFor ?? null : null} onSaved={onSaved} fetchImpl={fetchImpl} start={initial?.knob?.id === c.id ? initial.knob : null} />
         : <ArmControl g={g} canControl={canControl} pending={pend} status={init} statusFor={init ? initial?.statusFor ?? null : null} onSaved={onSaved} fetchImpl={fetchImpl} />}
       <div className="mono mt-2 text-[10.5px] text-muted">{CONTROL_HINT[c.kind]}</div>
@@ -556,6 +559,7 @@ function ControlBox({ s, g, canControl, initial, onSaved, fetchImpl }: { s: Sett
   );
 }
 const pendingFor = (p: Change, c: Control) => (p.kind === "knob" || p.kind === "knob_reset") ? c.kind === "knob" && c.id === p.knob
+  : (p.kind === "room_pin" || p.kind === "room_unpin") ? c.kind === "room_pin" && c.mode === p.mode
   : p.kind === c.kind && (p.kind !== "fs1" || (c.kind === "fs1" && p.key === c.key)) && (p.kind !== "omega" || (c.kind === "omega" && p.key === c.key));
 
 type CtlProps = { g: any; canControl: boolean; pending: Change | null; status: Status | null; statusFor?: Change | null; onSaved?: () => void; fetchImpl?: typeof fetch };
@@ -812,6 +816,93 @@ function KnobControl({ id, g, canControl, pending, status: init, statusFor, onSa
   );
 }
 
+/**
+ * PR-G2.3: the room guardrail's pin for one trading mode (POST /omega/api/room-pin). The value in force, who set it
+ * (default, the learner, the owner's pin), the learner's own value beside a pin; a stepper inside 0.5–1.5 in steps of
+ * 0.05; Preview reads the learner's replay of the mode (no write); the confirm repeats `from` (`stale` brings the fresh
+ * preview); Unpin returns the learner's value. Frozen (ROOM_TUNING_MODE default): no control, the reason instead.
+ */
+function RoomPinControl({ mode, g, canControl, pending, status: init, statusFor, onSaved, fetchImpl, start }: CtlProps & { mode: string; start?: Initial["room"] }) {
+  const r = roomOf(g, mode);
+  const [draft, setDraft] = useState<number | null>(pending?.kind === "room_pin" ? pending.value : num(start?.draft) ? start!.draft! : null);
+  const [preview, setPreview] = useState<any>(pending?.kind === "room_pin" ? { mode, from: pending.from, value: pending.value } : obj(start?.preview));
+  const [perr, setPerr] = useState<string | null>(start?.error ?? null);
+  const [busy, setBusy] = useState(false);
+  const [askUnpin, setAskUnpin] = useState(pending?.kind === "room_unpin");
+  const [status, setStatus] = useState<Status | null>(init);
+  const [last, setLast] = useState<Change | null>(init ? statusFor ?? null : null);
+  if (!r) return <div className="mt-1.5 text-[12px] text-fg-2">The room could not be read.</div>;
+  const shown = draft ?? r.value;
+  const pinned = r.source === "owner_pinned";
+  const send = async (c: Change) => {
+    setLast(c); setStatus({ phase: "saving" });
+    const res: OwnerResult = await sendChange(c, fetchImpl ?? fetch);
+    if (res.ok) { setStatus({ phase: "saved", at: Date.now() }); setPreview(null); setDraft(null); onSaved?.(); return; }
+    setStatus({ phase: "failed", error: res.error });
+    if (res.error === "stale" && obj(res.preview)) setPreview(res.preview);
+  };
+  const ask = async () => {
+    if (draft == null) return;
+    setBusy(true); setPerr(null); setStatus(null);
+    const res = await previewRoomPin(mode, draft, fetchImpl ?? fetch);
+    setBusy(false);
+    if (res.ok && obj(res.data?.preview)) setPreview(res.data.preview); else setPerr(res.ok ? "no_preview" : res.error);
+  };
+  const pv = obj(preview);
+  return (
+    <>
+      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11.5px] text-fg-2">
+        <span>in force <span className="mono text-fg">{roomText(r.value)}</span></span>
+        <Chip tone={pinned ? "shadow" : r.frozen ? "off" : "plain"} className={SMALL_CHIP}>{ROOM_SOURCE_WORD[r.source]}</Chip>
+        {r.since && (pinned || r.source === "auto_tuned") ? <span>since {clockPair(r.since)}</span> : null}
+        {pinned ? <span>· the learner's value <span className="mono">{roomText(r.learner)}</span></span> : null}
+        {!r.frozen ? <span>· allowed {roomText(r.min)}–{roomText(r.max)}, step {r.step}</span> : null}
+      </div>
+      {r.frozen ? <div className="mt-1.5 rounded-lg border border-white/10 bg-white/3 px-2.5 py-2 text-[12px] text-fg-2">{ROOM_FROZEN_TEXT}</div>
+        : pinned ? <div className="mt-1.5 rounded-lg border border-white/10 bg-white/3 px-2.5 py-2 text-[12px] text-fg-2">Pinned by the owner: the learner pauses for {mode} (no rollback, no activation) and keeps replaying its arms around the pin. Unpin returns the learner's value.</div> : null}
+      {r.frozen ? null : canControl ? (
+        <>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <div role="group" aria-label={`Room, ${mode} mode`} className="inline-flex items-center rounded-lg border border-white/10 bg-black/30">
+              <button type="button" aria-label={`Lower the ${mode} room`} disabled={busy || status?.phase === "saving" || shown <= r.min + 1e-9} onClick={() => { const v = stepRoom(shown, -1, r); setDraft(v === r.value ? null : v); setPreview(null); setPerr(null); }} className={clsx(SEG, "text-fg")}><Minus className="h-3.5 w-3.5" /></button>
+              <output aria-live="polite" className={clsx("mono flex h-11 min-w-20 items-center justify-center border-x border-white/10 px-2 text-[13px] sm:h-8", draft != null ? "text-ok" : "text-fg")}>{roomText(shown)}</output>
+              <button type="button" aria-label={`Raise the ${mode} room`} disabled={busy || status?.phase === "saving" || shown >= r.max - 1e-9} onClick={() => { const v = stepRoom(shown, 1, r); setDraft(v === r.value ? null : v); setPreview(null); setPerr(null); }} className={clsx(SEG, "text-fg")}><Plus className="h-3.5 w-3.5" /></button>
+            </div>
+            <button type="button" disabled={draft == null || busy || !!pv} className={clsx(BTN, "border-white/10 bg-white/4 text-fg")} onClick={() => void ask()}>{busy ? "Reading…" : "Preview"}</button>
+            {pinned ? <button type="button" disabled={askUnpin || status?.phase === "saving"} className={clsx(BTN, "border-white/10 bg-white/4 text-fg-2")} onClick={() => setAskUnpin(true)}>Unpin</button> : null}
+          </div>
+          {perr ? <div className="mt-1.5 text-[12px]"><span className="text-fault">refused </span><span className="mono text-fg-2">{perr}: {roomErrorWords(perr)}</span></div> : null}
+          {pv ? <ConfirmBox title={`Pin the ${mode} room at ${roomText(pv.value)}?`} tone="late" confirmLabel="Confirm pin" busy={status?.phase === "saving"}
+            lines={[<><span className="mono">room · {mode}: {roomText(pv.from)} → {roomText(pv.value)}</span> (the learner's value {roomText(num(pv.learner) ? pv.learner : r.learner)})</>,
+              ...(pv.evidence !== undefined ? [<span key="ev" className="font-medium text-fg">The learner's replay (from stored decisions, an estimate)</span>, ...roomEvidenceLines(pv.evidence, num(pv.value) ? pv.value : null)] : []),
+              `the learner pauses for ${mode} until the owner unpins it; it keeps replaying its arms around the pin`,
+              "not an era switch: every decision records the room it asked for · one Telegram line and an Omega event"]}
+            onCancel={() => { setPreview(null); setDraft(null); setStatus(null); }} onConfirm={() => void send({ kind: "room_pin", mode, value: Number(pv.value), from: Number(pv.from) })} /> : null}
+          {askUnpin ? <ConfirmBox title={`Unpin the ${mode} room?`} tone="late" confirmLabel="Unpin" busy={status?.phase === "saving"}
+            lines={[`room · ${mode}: ${roomText(r.value)} → ${roomText(r.learner)}, the learner's value`, "the learner adjusts it again · one Telegram line and an Omega event"]}
+            onCancel={() => setAskUnpin(false)} onConfirm={() => { setAskUnpin(false); void send({ kind: "room_unpin", mode }); }} /> : null}
+          <StatusLine status={status} onRetry={last && last.kind === "room_unpin" ? () => void send(last) : undefined} words={roomErrorWords} />
+        </>
+      ) : <OwnerOnly />}
+    </>
+  );
+}
+
+/** PR-G2.3: the room node's other trading modes (the mode in force is the node's own setting above). */
+function RoomModesSection({ g, mode, canControl, unread, initial, onSaved, fetchImpl }: { g: any; mode: string; canControl: boolean; unread: boolean; initial?: Initial; onSaved?: () => void; fetchImpl?: typeof fetch }) {
+  const list = ROOM_MODE_LIST.filter((m) => m !== mode).map((m) => roomOf(g, m)).filter((r): r is NonNullable<ReturnType<typeof roomOf>> => r != null);
+  if (!list.length) return null;
+  return (
+    <PanelSection title={<>Room in the other modes <Hint text="Each trading mode has its own room (src/room-tuning.mjs). The owner may pin any mode (Gating phase 2, PR-G2.3); each pin is previewed with the learner's replay first." /></>}>
+      <div className="flex flex-col gap-2">
+        {list.map((r) => r.ownerWrite && !r.frozen
+          ? <ControlBox key={r.mode} s={{ k: `room ATR · ${r.mode}`, v: roomText(r.value), control: { kind: "room_pin", mode: r.mode } }} g={g} canControl={canControl && !unread} initial={initial} onSaved={onSaved} fetchImpl={fetchImpl} />
+          : <div key={r.mode} className="rounded-lg border border-white/5 bg-black/20 px-3 py-2"><span className="mono text-[12px] text-fg">room ATR · {r.mode}</span> <span className="mono text-[12px] text-fg-2">{roomText(r.value)} · {ROOM_SOURCE_WORD[r.source]}</span></div>)}
+      </div>
+    </PanelSection>
+  );
+}
+
 /** PR-G2.2: the council node's knobs, all six (each also sits on its own node: quorum, reward, confidence). */
 function KnobsSection({ g, canControl, unread, initial, onSaved, fetchImpl }: { g: any; canControl: boolean; unread: boolean; initial?: Initial; onSaved?: () => void; fetchImpl?: typeof fetch }) {
   const list = KNOB_IDS.map((id) => knobOf(g, id)).filter((k): k is Knob => k != null);
@@ -889,6 +980,7 @@ function SidePanel({ sel, g, mode, canControl, unread, initial, onClose, onSaved
               <LatestSection def={def!} g={g} unread={unread} />
               {def!.id === "smc_zone_ahead" ? <SmcRecordSection g={g} unread={unread} /> : null}
               <SettingsSection def={def!} g={g} canControl={canControl} unread={unread} initial={initial} onSaved={onSaved} fetchImpl={fetchImpl} />
+              {def!.id === "room" ? <RoomModesSection g={g} mode={str(obj(g?.thresholds)?.mode_in_force) ?? str(obj(g?.decision)?.trading_mode) ?? "intraday"} canControl={canControl} unread={unread} initial={initial} onSaved={onSaved} fetchImpl={fetchImpl} /> : null}
               {def!.id === "council" ? <KnobsSection g={g} canControl={canControl} unread={unread} initial={initial} onSaved={onSaved} fetchImpl={fetchImpl} /> : null}
               <PanelSection title="Source"><div className="mono rounded-lg border border-white/5 bg-black/20 px-3 py-2 text-[12px] text-fg-2">{def!.source}</div></PanelSection>
             </>
