@@ -585,6 +585,29 @@ test("GT16 PR-G2.1: the squeeze guard, the council skip, the cell gate and the b
   }
 });
 
+test("GT17 the Gating smoke asserts, read only, the five PR-G2.1 FS1 rows: present, written through Feature switches, each holding a value its row allows", () => {
+  const wf = readFileSync(new URL("../.github/workflows/deploy-nexus-dashboard.yml", import.meta.url), "utf8");
+  const at = wf.indexOf("- name: Smoke test the Gating view");
+  const step = wf.slice(at, wf.indexOf("\n      - name: ", at + 10));
+  assert.ok(at > 0 && step.length > 0);
+  const five = ["SQUEEZE_GUARD", "COUNCIL_SKIP_BLOCKED", "RANGE_CELL_GATE", "BLACKOUT_BEFORE_MINUTES", "BLACKOUT_AFTER_MINUTES"];
+  assert.ok(step.includes(`const FIVE = ${JSON.stringify(five).replace(/,/g, ", ")};`), "the five keys");
+  assert.match(step, /r\.write !== "feature-switch"/);
+  assert.match(step, /!r\.values\.map\(String\)\.includes\(String\(r\.value\)\)/, "the value is one its row allows");
+  assert.match(step, /FS1 rows missing or out of their values/);
+  assert.match(step, /fs1: Object\.fromEntries\(FIVE\.map/, "the live values are logged (no price: on/off and minutes)");
+  // Read only: the step never posts or sends a body.
+  assert.doesNotMatch(step, /method:\s*["']POST["']|body:\s*JSON\.stringify/);
+  // The same rule passes on every seeded Gating body (the production config).
+  for (const f of ["gating.json", "gating-pass.json", "gating-noplan.json", "gating-trigger.json"]) {
+    const body = JSON.parse(readFileSync(new URL(`./fixtures/nexus-gating/${f}`, import.meta.url), "utf8"));
+    for (const k of five) {
+      const r = body.switches.find((x) => x.key === k);
+      assert.ok(r && r.write === "feature-switch" && r.values.map(String).includes(String(r.value)), `${f}: ${k}`);
+    }
+  }
+});
+
 test("GT18 PR-G2.2: the council knobs are owner controls (preview with the shadow evidence, then a confirm repeating from, a reset), read only for a viewer, through Nexus' same-origin /omega/api/* forward", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
   const { OWNER_KNOB_IDS, OWNER_KNOB_REVERT } = await import("../src/council-knob-owner.mjs");
