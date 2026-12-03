@@ -336,6 +336,7 @@ import { pollCouncilDecisions, platformStates, decisionsPollStatus } from "./cou
 import { decideSuggestion, expireStaleProposals, readCouncilArchive } from "./cfc-lifecycle.mjs";
 import { runKnobProposals } from "./council-knob-tuning.mjs";
 import { setOwnerKnob, runOwnerKnobRevert } from "./council-knob-owner.mjs";
+import { setRoomPin } from "./room-pin.mjs";
 import { readKnobOverrides } from "./council-knobs.mjs";
 import { organismStatus } from "./organism-status.mjs";
 import { organismDna } from "./organism.mjs";
@@ -1858,6 +1859,16 @@ export class OmegaGateway extends WorkerEntrypoint<Env> {
    */
   async featureSwitches(input?: { viewer_sub?: string | null }): Promise<JsonObject> {
     return featureSwitchesPayload(this.env, { canControl: ownerCheck(this.env, input?.viewer_sub ?? null) === "owner" }) as unknown as Promise<JsonObject>;
+  }
+  /**
+   * Gating phase 2, PR-G2.3: the owner's POST /api/room-pin through the Omega Worker ({ mode, value } previews with the
+   * learner's value, { mode, value, confirm: true, from } pins, { mode, reset: true } unpins); setRoomPin checks the
+   * owner again.
+   */
+  async setRoomPin(input: { mode?: string; value?: unknown; reset?: boolean; confirm?: boolean; from?: unknown; actor?: string; actor_sub?: string | null }): Promise<JsonObject> {
+    await this.fs();
+    const r = await setRoomPin(this.env, { mode: input?.mode, value: input?.value, reset: input?.reset === true, confirm: input?.confirm === true, from: input?.from ?? null, actor_sub: input?.actor_sub ?? null, send: (t: string) => sendTelegram(this.env, t) });
+    return r as unknown as JsonObject;
   }
   /**
    * Gating phase 2, PR-G2.2: the owner's POST /api/council-knobs through the Omega Worker ({ knob, value } previews with

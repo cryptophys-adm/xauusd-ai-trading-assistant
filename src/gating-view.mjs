@@ -33,6 +33,7 @@ import {
 } from "./decision-engine.mjs";
 import { KNOB_REGISTRY, readKnobOverrides } from "./council-knobs.mjs";
 import { OWNER_KNOB_IDS, ownerKnobMin, readOwnerKnobs } from "./council-knob-owner.mjs";
+import { ROOM_PIN_STEP, readRoomPins } from "./room-pin.mjs";
 import { featureSwitchesPayload } from "./feature-switch-store.mjs";
 import { OMEGA_DEFAULTS } from "./omega-engine.mjs";
 import { ERA_SWITCHES } from "./ledger-omega4.mjs";
@@ -336,7 +337,7 @@ async function smcZoneAheadRecent(env, now) {
 }
 
 /** Pure: every mode's thresholds with the live knobs (modeThresholds), the code's own, and the knob registry. */
-export function thresholdPart(env, { mode, knobs = {}, owned = {} } = {}) {
+export function thresholdPart(env, { mode, knobs = {}, owned = {}, rooms = null } = {}) {
   const modes = Object.fromEntries(Object.keys(MODE_THRESHOLDS).map((m) => {
     const t = modeThresholds(m, knobs);
     return [m, { quorum_min: t.quorum_min, min_rrr: t.min_rrr, lean: t.lean, target: t.target ?? "rrr" }];
@@ -348,6 +349,8 @@ export function thresholdPart(env, { mode, knobs = {}, owned = {} } = {}) {
     quorum_lean_band: LEAN, tp1_min_r: TP1_MIN_R,
     zone_ahead_need: { r: ZONE_NEED.risk, atr: ZONE_NEED.atr },
     room_atr_bounds: [SQUEEZE_RULE.min_atr, SQUEEZE_RULE.max_atr],
+    // PR-G2.3: each mode's room in force, who set it (default, the learner, the owner's pin) and the learner's own value.
+    room_atr_modes: rooms, room_pin: { step: ROOM_PIN_STEP, owner_write: true },
     cell_gate: { min_setups: CELL_GATE.min_setups, min_mean_r: CELL_GATE.min_mean_r, agents: [...RANGE_GATED_AGENTS] },
     knobs: KNOB_REGISTRY.map((k) => ({ id: k.id, label: k.label, code: k.current, live: num(knobs?.[k.id]), min: k.min, max: k.max, step: k.step, unit: k.unit, write: "council-proposal", owner_write: OWNER_KNOB_IDS.includes(k.id), owner_min: ownerKnobMin(k.id, env), set_by: owned?.[k.id] ? "owner" : num(knobs?.[k.id]) != null ? "tuner" : null, owner: owned?.[k.id] ? { since: owned[k.id].since ?? null, from: owned[k.id].from ?? null, revert: owned[k.id].revert ?? null } : null }))
   };
@@ -584,8 +587,8 @@ async function lastPlan(env) {
  */
 export async function readGatingView(rawEnv, { now = Date.now() } = {}) {
   const env = readOnlyEnv(rawEnv);
-  const [decision, mode, knobs, settings, plan, egRecent, smcRecent, owned] = await Promise.all([
-    latestDecision(env), tradingMode(env).catch(() => null), readKnobOverrides(env, { now }).catch(() => ({})), omegaSettings(env), lastPlan(env), recentExecutionGating(env), smcZoneAheadRecent(env, now), readOwnerKnobs(env).catch(() => ({}))
+  const [decision, mode, knobs, settings, plan, egRecent, smcRecent, owned, rooms] = await Promise.all([
+    latestDecision(env), tradingMode(env).catch(() => null), readKnobOverrides(env, { now }).catch(() => ({})), omegaSettings(env), lastPlan(env), recentExecutionGating(env), smcZoneAheadRecent(env, now), readOwnerKnobs(env).catch(() => ({})), readRoomPins(env).catch(() => null)
   ]);
   let switches = null;
   try {
@@ -604,7 +607,7 @@ export async function readGatingView(rawEnv, { now = Date.now() } = {}) {
     witnesses: witnessPart(decision),
     quorum: quorumPart(decision),
     guardrails: guardrailPart(decision),
-    thresholds: thresholdPart(env, { mode: mode ?? decision?.trading_mode ?? "intraday", knobs, owned }),
+    thresholds: thresholdPart(env, { mode: mode ?? decision?.trading_mode ?? "intraday", knobs, owned, rooms }),
     switches,
     config,
     omega,
