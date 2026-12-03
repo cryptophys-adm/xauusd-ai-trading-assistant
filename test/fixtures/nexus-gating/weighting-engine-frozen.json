@@ -82,5 +82,44 @@
   },
   "candidates": [],
   "reverse": null,
-  "history": []
+  "history": [],
+  "owner_pin": {
+    "pinned": false,
+    "tuner": "frozen",
+    "can_pin": false,
+    "pinned_at": null,
+    "auto_before_pin": null,
+    "last_change": null,
+    "cooldown_until": null,
+    "bounds": {
+      "keys": [
+        "D1",
+        "H4",
+        "H1",
+        "M15",
+        "NEWS",
+        "MACRO",
+        "STRATEGY",
+        "KEY_LEVELS",
+        "REGIME",
+        "TREND_TF",
+        "MACRO_DRIVERS",
+        "SESSION",
+        "CALENDAR",
+        "STRATEGY_AGENTS"
+      ],
+      "min": 0.02,
+      "max": 0.28,
+      "sum": 1,
+      "sum_tolerance": 0.001,
+      "decimals": 4,
+      "fixed": {
+        "SESSION": 0.02
+      },
+      "outside": [
+        "POSITIONING",
+        "MSS"
+      ]
+    }
+  }
 }
