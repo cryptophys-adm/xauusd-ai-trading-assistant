@@ -147,6 +147,31 @@ export function cellRecords(setups, { arm, gated = RANGE_GATED_AGENTS } = {}) {
     .map((c) => { const mean = r3(c.r / c.n); return { agent: c.agent, side: c.side, context: c.context, setups: c.n, mean_r: mean, status: cellStatus(c.n, mean) }; });
 }
 
+// Gating phase 2, PR-G2.4 (owner "Ok fase 2", relayed by the orchestrator): the owner's bar
+// for the live gate, two FS1 number rows: CELL_GATE_MIN_SETUPS (20 to 60, steps of 5) and CELL_GATE_MIN_MEAN_R (+0.00R to
+// +0.30R, steps of 0.05). A value outside its bounds or off its steps reads as the code's (CELL_GATE). The plan learner's
+// cells are unchanged (their stored status keeps the code's bar); the signal's gate re-reads each cell's status under
+// the bar in force (regateCells in src/ea-signal.mjs cellGateInputs).
+export const CELL_GATE_BOUNDS = Object.freeze({ min_setups: Object.freeze({ min: 20, max: 60, step: 5 }), min_mean_r: Object.freeze({ min: 0, max: 0.3, step: 0.05 }) });
+/** Pure: a bar value from its raw text: a set number inside `b` and on its steps, else `fallback`. */
+export function cellBarValueOf(raw, b, fallback) {
+  const t = raw == null ? "" : String(raw).trim();
+  const n = t === "" ? NaN : Number(t);
+  if (!Number.isFinite(n) || n < b.min - 1e-9 || n > b.max + 1e-9) return fallback;
+  const k = (n - b.min) / b.step;
+  return Math.abs(k - Math.round(k)) < 1e-6 ? Math.round(n * 1e6) / 1e6 : fallback;
+}
+export const cellGateMinSetups = (env) => cellBarValueOf(env?.CELL_GATE_MIN_SETUPS, CELL_GATE_BOUNDS.min_setups, CELL_GATE.min_setups);
+export const cellGateMinMeanR = (env) => cellBarValueOf(env?.CELL_GATE_MIN_MEAN_R, CELL_GATE_BOUNDS.min_mean_r, CELL_GATE.min_mean_r);
+/** Pure: the bar in force ({ min_setups, min_mean_r }). */
+export const cellGateOf = (env) => ({ min_setups: cellGateMinSetups(env), min_mean_r: cellGateMinMeanR(env) });
+/** Pure: the cells with their status under `gate`; the code's bar returns them as they are (byte-equal). */
+export function regateCells(cells, gate = CELL_GATE) {
+  const list = Array.isArray(cells) ? cells : [];
+  if (gate?.min_setups === CELL_GATE.min_setups && gate?.min_mean_r === CELL_GATE.min_mean_r) return list;
+  return list.map((c) => ({ ...c, status: cellStatus(c?.setups, c?.mean_r, gate) }));
+}
+
 /** Pure: "pass" (30+ setups at +0.10R or better), "collecting" (under 30) or "below_bar". */
 export function cellStatus(setups, meanR, gate = CELL_GATE) {
   if (!(setups >= gate.min_setups)) return "collecting";

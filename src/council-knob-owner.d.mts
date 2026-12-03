@@ -11,5 +11,6 @@ export function ownerKnobRevertLine(input: { knob: string; value: unknown; to: u
 export function setOwnerKnob(env: unknown, input?: { knob?: unknown; value?: unknown; reset?: boolean; confirm?: boolean; from?: unknown; actor_sub?: string | null; now?: number; send?: ((text: string) => unknown) | null; rows?: unknown[] | null }): Promise<Record<string, any>>;
 export function knobState(doc: unknown, id: string): Record<string, any>;
 export function readOwnerKnobs(env: unknown): Promise<Record<string, Record<string, any>>>;
+export function readKnobSince(env: unknown): Promise<Record<string, string>>;
 export function ownerKnobTrades(db: unknown, input?: { sinceMs?: number; mode?: string | null; limit?: number }): Promise<{ key: string; r: number; at: number }[]>;
 export function runOwnerKnobRevert(env: unknown, input?: { now?: number; send?: ((text: string) => unknown) | null }): Promise<Record<string, any>>;

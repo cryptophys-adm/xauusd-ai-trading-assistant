@@ -105,7 +105,8 @@ test("GT2 the fixtures are the seed's answers, byte for byte: the real engine's 
   assert.ok(MIXED.switches.filter((r) => r.key.endsWith("_MODE") && ["SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE", "ORB_REGIME_ROUTER_MODE"].includes(r.key)).every((r) => r.value === "record"));
   assert.ok(Array.isArray(MIXED.execution_gating));
   assert.deepEqual(GATING_FS1_CONTROLS, ["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "SMC_ZONE_AHEAD_MODE", "TP1_KEY_ZONE_MODE", "ROOM_BREAKOUT_WAIVE", "AGENT_VETO_RULE", "COUNCIL_CONF_RETRY", "SMC_CONFIRM_MODE", "AMD_MANIPULATION_GUARD_MODE", "AMD_CORROBORATION_MODE",
-    "SQUEEZE_GUARD", "COUNCIL_SKIP_BLOCKED", "RANGE_CELL_GATE", "BLACKOUT_BEFORE_MINUTES", "BLACKOUT_AFTER_MINUTES"], "PR-G2.1's five rows are Gating controls");
+    "SQUEEZE_GUARD", "COUNCIL_SKIP_BLOCKED", "RANGE_CELL_GATE", "BLACKOUT_BEFORE_MINUTES", "BLACKOUT_AFTER_MINUTES",
+    "CELL_GATE_MIN_SETUPS", "CELL_GATE_MIN_MEAN_R"], "PR-G2.1's five rows and PR-G2.4's two are Gating controls");
   for (const k of GATING_FS1_CONTROLS) assert.equal(FEATURE_SWITCHES.find((e) => e.key === k)?.write, "feature-switch", `${k} is an FS1 feature-switch row (SMC_CONFIRM_MODE since PR 794)`);
   assert.deepEqual(MIXED.omega.controls, ["be_commission_per_lot", "be_slippage_points"]);
   for (const k of GATING_OMEGA_CONTROLS) {
@@ -620,6 +621,9 @@ test("GT18 PR-G2.2: the council knobs are owner controls (preview with the shado
   const rrr = u.knobOf(MIXED, "decision.min_rrr.intraday");
   assert.deepEqual([u.knobText(1.5, rrr), u.knobText(0.5, conf), u.knobRangeText(rrr), u.stepKnob(1.5, -1, rrr), u.stepKnob(2.5, 1, rrr)], ["1.5R", "0.50", "1.0R–2.5R, step 0.1", 1.4, 2.5]);
   assert.equal(u.knobOf(MIXED, "decision.unknown"), null);
+  // PR-G2.4 add-on: a tuner-set knob carries its own since (the row's top-level since; the owner's keeps owner.since).
+  const tunerG = { thresholds: { knobs: [{ id: "decision.min_confidence", label: "x", code: 0.4, live: 0.45, min: 0.3, max: 0.6, step: 0.05, owner_min: 0.4, set_by: "tuner", since: "2026-01-02T03:04:05.000Z", owner: null }] } };
+  assert.deepEqual([u.knobOf(tunerG, "decision.min_confidence").set_by, u.knobOf(tunerG, "decision.min_confidence").since, u.knobOf(tunerG, "decision.min_confidence").from], ["tuner", "2026-01-02T03:04:05.000Z", null]);
   // The nodes: the mode in force's knob is the control; range's quorum and scalp's reward stay config.
   const ctl = (node, g) => u.NODE_BY_ID[node].settings(g).find((s) => s.k.startsWith("decision."));
   assert.deepEqual(ctl("quorum", MIXED).control, { kind: "knob", id: "decision.quorum_min.intraday" });

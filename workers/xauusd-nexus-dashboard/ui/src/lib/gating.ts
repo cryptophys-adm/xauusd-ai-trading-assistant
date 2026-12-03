@@ -271,9 +271,9 @@ export const NODES: NodeDef[] = [
     source: "htf-cells.mjs · applyRangeMode",
     settings: (g) => [{ k: "trading mode", v: inForce(g), control: { kind: "trading_mode" } }, { k: "range strategies", v: arr(obj(obj(g?.thresholds)?.cell_gate)?.agents).join(", ") || "—", where: "config" }] },
   { id: "cell_gate", stage: "gates", title: "Cell gate", code: "RANGE_CELL_GATE", rule: "A range strategy trades only with the H4/D1 trend, in a cell whose record passes.",
-    full: "For the range strategies: awaiting_reason htf_against, htf_unknown, cell_collecting (under the cell bar's setups) or cell_below_bar (under its mean R); sweep_reversal's probation adds probation_unconfirmed and probation_reverted. RANGE_CELL_GATE off stops the gate (an FS1 emergency stop: the owner types the key).",
+    full: "For the range strategies: awaiting_reason htf_against, htf_unknown, cell_collecting (under the cell bar's setups) or cell_below_bar (under its mean R); sweep_reversal's probation adds probation_unconfirmed and probation_reverted. RANGE_CELL_GATE off stops the gate (an FS1 emergency stop: the owner types the key). The bar (CELL_GATE_MIN_SETUPS 20 to 60 in steps of 5, CELL_GATE_MIN_MEAN_R +0.00 to +0.30R in steps of 0.05; code default 30 setups at +0.10R) is two FS1 rows; it changes only the live gate: the plan learner's stored cells and the Omega note keep the code's bar.",
     source: "htf-cells.mjs · applyCellGate",
-    settings: (g) => { const c = obj(obj(g?.thresholds)?.cell_gate); return [{ k: "RANGE_CELL_GATE", v: swValue(g, "RANGE_CELL_GATE"), control: { kind: "fs1", key: "RANGE_CELL_GATE" }, ev: sw(g, "RANGE_CELL_GATE")?.restarts_mode_evidence === true }, { k: "cell bar", v: num(c?.min_setups) && num(c?.min_mean_r) ? `${c?.min_setups} setups, +${fixed(c?.min_mean_r)}R` : "—", where: "config" }]; } },
+    settings: (g) => { const c = obj(obj(g?.thresholds)?.cell_gate); return [{ k: "RANGE_CELL_GATE", v: swValue(g, "RANGE_CELL_GATE"), control: { kind: "fs1", key: "RANGE_CELL_GATE" }, ev: sw(g, "RANGE_CELL_GATE")?.restarts_mode_evidence === true }, { k: "CELL_GATE_MIN_SETUPS", v: swValue(g, "CELL_GATE_MIN_SETUPS"), control: { kind: "fs1", key: "CELL_GATE_MIN_SETUPS" } }, { k: "CELL_GATE_MIN_MEAN_R", v: swValue(g, "CELL_GATE_MIN_MEAN_R"), control: { kind: "fs1", key: "CELL_GATE_MIN_MEAN_R" } }, { k: "cell bar in force", v: num(c?.min_setups) && num(c?.min_mean_r) ? `${c?.min_setups} setups, +${fixed(c?.min_mean_r)}R` : "—" }]; } },
   { id: "arm_gate", stage: "gates", title: "Arm gate", code: "strategy_disarmed", rule: "With 1 to 3 strategies armed, only an armed strategy's entry goes out.",
     full: "Read again at signal time while STRATEGY_ARM_MODE is live: awaiting_reason strategy_disarmed (the entry's strategy is not armed) or strategy_arm_unknown (the arm state could not be read; never AUTO by accident). None armed is AUTO: every strategy may trade.",
     source: "ea-signal.mjs · applyArmGate",
@@ -682,7 +682,7 @@ export type Knob = {
   /** The owner's bounds: the registry's, min raised to 0.40 for min_confidence while the calibration is not on. */
   min: number; max: number; step: number;
   set_by: "owner" | "tuner" | null; ownerWrite: boolean;
-  /** The owner's write (set_by owner): when, the value before it, and the pre-registered revert. */
+  /** When the live value was set (the owner's or, since PR-G2.4, the tuner's); for the owner's write also the value before it and the pre-registered revert. */
   since: string | null; from: number | null; revert: { losing_trades: number; net_below_r: number; mode: string } | null;
 };
 /** Pure: one knob as /api/gating's thresholds.knobs gives it (src/gating-view.mjs thresholdPart), or null. */
@@ -695,7 +695,7 @@ export function knobOf(g: any, id: string): Knob | null {
     id, label: str(k.label) ?? id, unit: str(k.unit), value: live ?? code, code, live,
     min: num(k.owner_min) ? k.owner_min : k.min, max: k.max, step: k.step,
     set_by: k.set_by === "owner" || k.set_by === "tuner" ? k.set_by : null, ownerWrite: k.owner_write === true,
-    since: str(o?.since), from: num(o?.from) ? o!.from : null,
+    since: str(o?.since) ?? str(k.since), from: num(o?.from) ? o!.from : null,
     revert: rv && num(rv.losing_trades) && num(rv.net_below_r) ? { losing_trades: rv.losing_trades, net_below_r: rv.net_below_r, mode: str(rv.mode) ?? "all" } : null
   };
 }
