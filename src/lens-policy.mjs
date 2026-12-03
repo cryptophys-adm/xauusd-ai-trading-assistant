@@ -272,6 +272,12 @@ export function floorLine(lens, score, floorShare) {
   return `${name}: weight to its floor in every mode. Hit share ${Math.round(score.share * 100)}% over the last ${score.n} readings, floor ${Math.round(floorShare * 100)}%. Aether can raise it again.`;
 }
 
+/** Pure: whether every mode's weight in force (`lensWeights`) already equals that mode's floor value. */
+export function atFloorEverywhere(lens, weights) {
+  const wk = LENS_KNOBS[WEIGHT_KNOB[lens]];
+  return LENS_MODES.every((m) => finite(weights?.[m]?.weight) && Math.abs(weights[m].weight - wk.bounds[m].min) <= 1e-12);
+}
+
 /**
  * B19: the reading kinds the automatic floor reads, per lens (null: every kind). Lens B's hold and skip readings (B19)
  * are recorded and reported only; bringing them into the floor is a separate decision (orchestrator 2026-11-26).
@@ -283,7 +289,8 @@ export const FLOOR_KINDS = Object.freeze({ liquidity: Object.freeze(["sweep", "b
  * readings; below score_floor (with LENS_SCORE_MIN_N decisive readings) the lens's weight drops to the floor of its
  * bound in every mode at once, with an omega_events row (lens_weight_floor) and one line to the owner's private chat
  * (`notify`, sendOmegaTelegram). Already floored: nothing again. A rollback never changes a hard guard and never closes
- * a position. Never throws.
+ * a position. A lens whose weights are already at the floor in every mode (Aether's pulled values are the floor) is
+ * re-anchored silently: lens_weight_floor_refresh, no line. Never throws.
  */
 export async function lensFloorStep(env, { now = Date.now(), notify = null, log = null } = {}) {
   const db = env?.DB, kv = env?.SIGNAL_CACHE;
@@ -306,13 +313,23 @@ export async function lensFloorStep(env, { now = Date.now(), notify = null, log 
       floor[lens] = { at_ms: now, doctrine_sha: state.policy?.doctrine_sha ?? null, weights_key: weightsKeyOf(WEIGHT_KNOB[lens], state.policy?.values), score: score.share, n: score.n, score_floor: k.score_floor };
       changed = true;
       out[lens].floored = true;
-      out[lens].dropped = true;
       const detail = { lens, score: score.share, n: score.n, floor: k.score_floor, modes: LENS_MODES, weights_before: Object.fromEntries(Object.entries(before).map(([m, x]) => [m, x.weight])) };
+      // Already at the floor (2026-12-03): Aether's pulled weights moved (a new weights_key lifted the old floor) but
+      // to the floor values themselves, so nothing drops. The floor is re-anchored to the new weights, logged as
+      // lens_weight_floor_refresh, and the owner is not told again (the same line came 6 times from 11-25 to 12-03).
+      if (atFloorEverywhere(lens, before)) {
+        floor[lens].refreshed = true;
+        out[lens].refreshed = true;
+        try { if (typeof log === "function") await log("lens_weight_floor_refresh", detail); else await db.prepare("INSERT INTO omega_events (ms, actor, action, detail) VALUES (?, ?, ?, ?)").bind(now, "agent:lens", "lens_weight_floor_refresh", JSON.stringify(detail)).run(); } catch { /* the KV floor stands */ }
+        continue;
+      }
+      out[lens].dropped = true;
       try { if (typeof log === "function") await log("lens_weight_floor", detail); else await db.prepare("INSERT INTO omega_events (ms, actor, action, detail) VALUES (?, ?, ?, ?)").bind(now, "agent:lens", "lens_weight_floor", JSON.stringify(detail)).run(); } catch { /* the KV floor stands */ }
       try { if (typeof notify === "function") await notify(floorLine(lens, score, k.score_floor)); } catch { /* best effort */ }
     }
     if (changed) { await kv.put(LENS_FLOOR_KEY, JSON.stringify(floor)); resetLensStateMemoForTests(); }
-    return { status: changed ? "floored" : "ok", lenses: out };
+    const dropped = Object.values(out).some((x) => x.dropped);
+    return { status: dropped ? "floored" : changed ? "refreshed" : "ok", lenses: out };
   } catch (e) {
     return { status: "failed", error: String(e?.message ?? e).slice(0, 200) };
   }
