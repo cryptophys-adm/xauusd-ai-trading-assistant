@@ -1,0 +1,14 @@
+export const HARMONICS_PUBLIC_VERSION: string;
+export const HARMONICS_KEY: string;
+export const HARMONICS_TTL_S: number;
+export function harmonicsSeriesKey(interval: string): string;
+export const PUBLIC_HARMONIC_CHARTS: ReadonlyArray<{ chart: string; interval: string; bars: number; stale_after_s: number | null }>;
+export const HARMONIC_END_REASONS: ReadonlyArray<string>;
+export function closedBars(record: unknown, options?: { bars?: number; now?: number }): Record<string, any>[];
+export function harmonicPublicId(chart: string, p: unknown, bars: unknown[]): string;
+export function harmonicEnd(p: unknown, bars: unknown[]): { reason: string; at_ms: number | null } | null;
+export function publicHarmonic(chart: string, p: unknown, bars: unknown[]): Record<string, any>;
+export function chartHarmonics(c: { chart: string; interval: string; bars: number; stale_after_s: number | null }, record: unknown, options?: { now?: number }): { status: string; reason: string | null; closed_ms: number | null; patterns: Record<string, any>[] };
+export function harmonicsValueOf(byChart: Record<string, unknown>, mode: string): Record<string, any>;
+export function runHarmonicsStep(env: unknown, options?: { now?: number }): Promise<Record<string, unknown>>;
+export function readHarmonics(env: unknown, options?: { sinceCloseMs?: number | null }): Promise<Record<string, unknown>>;
