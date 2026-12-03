@@ -1,0 +1,103 @@
+// The Decision Engine's Telegram text at message time (orchestrator 2026-12-03, owner "Ya"): the Cerebrum heartbeat of
+// the 13:30Z bar read "still WAIT … The long setup is ready at … The council did not answer (skipped_both_sides_blocked),
+// so" while both sides were blocked by amd_manipulation_active (the long otherwise clean), and clip(summary, 300) cut it
+// mid-sentence. Text only: nothing here is stored, reaches a model prompt or a decision input, or changes a stance, a
+// guard, a council call or a switch. The stored summary (fallbackText, the council's) is never rewritten; the message
+// shows it with the blocked strategy headline labelled and a reason code in words.
+import { AMD_GUARD_CHECK } from "./amd-guard.mjs";
+
+const isStr = (s) => typeof s === "string" && s.trim() !== "";
+
+/** The guardrail checks in words (guardrailsFor's ids; any other id shows with its underscores as spaces). */
+export const CHECK_WORDS = Object.freeze({
+  market_open: "market closed",
+  fresh: "15m or 1H room not current",
+  quorum: "quorum short",
+  no_veto: "veto",
+  levels: "no key-level plan",
+  reward: "reward short",
+  zone_ahead: "opposing zone ahead",
+  smc_zone_ahead: "opposing SMC order block ahead",
+  room: "no room between key zones",
+  room_liquidity: "liquidity squeeze",
+  [AMD_GUARD_CHECK]: "AMD manipulation active"
+});
+export const checkWords = (id) => CHECK_WORDS[id] ?? String(id ?? "check").replace(/_/g, " ");
+
+/** The council's skip and the fallback's reason codes in words (other reasons are already words). */
+export const REASON_WORDS = Object.freeze({
+  skipped_both_sides_blocked: "not asked: both sides were blocked"
+});
+const CODE = /^[a-z]+(?:_[a-z]+)+$/;
+export const reasonWords = (code) => (REASON_WORDS[code] ?? (CODE.test(String(code ?? "")) ? String(code).replace(/_/g, " ") : String(code ?? "")));
+
+/**
+ * Pure: `s` at most `n` characters, never cut inside a sentence: the text up to the last sentence end that fits, else up
+ * to the last word that fits followed by "…". Unchanged when it fits.
+ */
+export function clipText(s, n) {
+  const t = String(s ?? "");
+  if (t.length <= n) return t;
+  const head = t.slice(0, n);
+  const ends = [...head.matchAll(/[.!?](?=\s|$)/g)].map((m) => m.index + 1);
+  const end = ends.at(-1);
+  if (end && end >= Math.floor(n / 3)) return t.slice(0, end);
+  const room = head.slice(0, Math.max(0, n - 1));
+  const cut = room.replace(/\s+\S*$/, "").replace(/[\s,;:–-]+$/, "");
+  return `${cut || room}…`;
+}
+
+/** Pure: one failing check as a short phrase, its detail after the words (the AMD guard's in its own words). */
+export function checkPhrase(c) {
+  const words = checkWords(c?.id);
+  const detail = isStr(c?.detail) ? c.detail.trim() : "";
+  if (c?.id === AMD_GUARD_CHECK) {
+    const m = /\(([^)]*)\)\s*:?\s*(.*)$/.exec(detail);
+    return m ? `${words} (${m[1]})${m[2] ? `; ${m[2].replace(/\.$/, "")}` : ""}` : words;
+  }
+  return detail ? `${words} (${clipText(detail, 140).replace(/\.$/, "")})` : words;
+}
+
+const SIDES = [["long", "Long"], ["short", "Short"]];
+const failing = (g) => (Array.isArray(g?.checks) ? g.checks.filter((c) => c && c.pass === false) : []);
+
+/**
+ * Pure: the lines that say why a WAIT's sides are blocked, from d.guardrails, first in the message. Both sides blocked
+ * by the same check: one "Both sides blocked" line; a side's other failing checks after it; a side blocked by that one
+ * check alone: "every other check passes". Empty for a BUY or SELL, or a record without guardrails.
+ */
+export function blockedLines(d) {
+  if (d?.stance !== "WAIT" || !d?.guardrails) return [];
+  const blocked = SIDES.filter(([k]) => d.guardrails[k] && d.guardrails[k].allowed === false).map(([k, word]) => ({ k, word, fails: failing(d.guardrails[k]) }));
+  if (!blocked.length) return [];
+  const lines = [];
+  const both = blocked.length === 2;
+  const commonIds = both ? blocked[0].fails.map((c) => c.id).filter((id) => blocked[1].fails.some((c) => c.id === id)) : [];
+  if (commonIds.length) lines.push(`Both sides blocked: ${commonIds.map((id) => checkPhrase(blocked[0].fails.find((c) => c.id === id))).join("; ")}.`);
+  for (const s of blocked) {
+    const own = s.fails.filter((c) => !commonIds.includes(c.id));
+    if (own.length) lines.push(`${s.word} ${commonIds.length ? "also" : "blocked"}: ${own.map(checkPhrase).join("; ")}.`);
+    else if (s.fails.length === 1) lines.push(`${s.word}: every other check passes.`);
+  }
+  // The council's skip in words (it is asked only while a side is open), unless the summary already says it.
+  const reason = d.council_note ?? null;
+  if (reason && REASON_WORDS[reason] && !String(d.summary ?? "").includes(`(${reason})`)) lines.push(`The council was ${REASON_WORDS[reason]}.`);
+  return lines;
+}
+
+/**
+ * Pure: the stored summary as the message shows it: a reason code in words, and the strategy headline of a blocked side
+ * not presented as ready (the fallback writes the strategy's headline as its "why"). The stored summary is unchanged.
+ */
+export function summaryText(d) {
+  let s = String(d?.summary ?? "");
+  // "The council did not answer (skipped_both_sides_blocked)" -> "The council was not asked: both sides were blocked"
+  s = s.replace(/The council did not answer \(([a-z_]+)\)/g, (all, code) => (REASON_WORDS[code] ? `The council was ${REASON_WORDS[code]}` : CODE.test(code) ? `The council did not answer (${reasonWords(code)})` : all));
+  const headline = isStr(d?.strategy?.headline) ? d.strategy.headline.trim().replace(/\.$/, "") : null;
+  const dir = String(d?.strategy?.direction ?? "").toUpperCase();
+  const side = dir === "LONG" ? "long" : dir === "SHORT" ? "short" : null;
+  if (headline && side && d?.guardrails?.[side]?.allowed === false && s.includes(headline)) {
+    s = s.replace(headline, `the strategy's ${side} setup (blocked, see above)`);
+  }
+  return s;
+}

@@ -1,0 +1,102 @@
+// The Decision Engine's Telegram text at message time (src/decision-text.mjs): the 13:30Z heartbeat of 2026-12-03 rebuilt
+// as a price-free fixture (both sides blocked by AMD, the long otherwise clean, the council skipped), and the clip that
+// never cuts inside a sentence. Text only: the stored summary is not rewritten.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { decisionMessage, heartbeatMessage, heartbeatReport, COUNCIL_SKIP_REASON } from "../src/decision-engine.mjs";
+import { blockedLines, summaryText, clipText, checkPhrase, reasonWords } from "../src/decision-text.mjs";
+import { amdGuardCheck } from "../src/amd-guard.mjs";
+
+const AMD = amdGuardCheck({ state: "MANIPULATION", direction: -1, manipulation: { reclaimed: false } });
+const pass = (id, detail = "ok") => ({ id, pass: true, detail });
+const HEADLINE = "The long setup is ready at the key zone, waiting for a verified 5m (or 15m) Prophet buy confirmation.";
+// The fallback's own text (decision-engine.mjs fallbackText) for this bar, as stored.
+const SUMMARY = `Decision WAIT, bias neutral: ${HEADLINE.replace(/\.$/, "")}. The council did not answer (${COUNCIL_SKIP_REASON}), so the deterministic fallback decided.`;
+const bar1330 = () => ({
+  decision_key: "OANDA:XAUUSD:15:fixture", bar_close: "2026-12-03T13:30:00.000Z", stance: "WAIT", bias: "NEUTRAL", confidence: 0, source: "fallback",
+  council_note: COUNCIL_SKIP_REASON, fallback_reason: COUNCIL_SKIP_REASON, summary: SUMMARY,
+  strategy: { direction: "LONG", headline: HEADLINE },
+  guardrails: {
+    long: { allowed: false, checks: [pass("market_open"), pass("fresh"), pass("quorum"), pass("no_veto"), pass("levels"), pass("reward"), pass("room"), AMD] },
+    short: { allowed: false, checks: [pass("market_open"), pass("fresh"), { id: "quorum", pass: false, detail: "31% of the witnesses' weight leans bearish (more than 45% needed)" }, pass("no_veto"), pass("levels"), pass("reward"), pass("room"), AMD] }
+  },
+  trade: null, overruled: null
+});
+
+test("DT-1: the 13:30Z heartbeat says why both sides are blocked first, in words, and never calls the blocked long ready", () => {
+  const d = bar1330();
+  const msg = heartbeatMessage(d, "2026-12-03T12:45:00.000Z");
+  const lines = msg.split("\n");
+  assert.equal(lines[2], "Both sides blocked: AMD manipulation active (a buy-side sweep above the accumulation, not reclaimed); no new entry until it reclaims or resolves.");
+  assert.equal(lines[3], "Long: every other check passes.");
+  assert.equal(lines[4], "Short also: quorum short (31% of the witnesses' weight leans bearish (more than 45% needed)).");
+  assert.match(lines[5], /^Decision WAIT, bias neutral: the strategy's long setup \(blocked, see above\)\. The council was not asked: both sides were blocked, so the deterministic fallback decided\.$/);
+  assert.doesNotMatch(msg, /ready/);
+  assert.doesNotMatch(msg, /skipped_both_sides_blocked/);
+  assert.doesNotMatch(msg, /\d{3,}\.\d/, "price-free fixture, no price in the text");
+  // The decision message (a stance change) carries the same lines before its summary.
+  const dm = decisionMessage(d);
+  assert.ok(dm.indexOf("Both sides blocked:") < dm.indexOf("Decision WAIT"));
+  assert.doesNotMatch(dm, /ready|skipped_both_sides_blocked/);
+});
+
+test("DT-2: the stored record is not rewritten; the summary's words come at message time only", () => {
+  const d = bar1330();
+  const before = JSON.stringify(d);
+  heartbeatMessage(d, null); decisionMessage(d); heartbeatReport(d, null); blockedLines(d); summaryText(d);
+  assert.equal(JSON.stringify(d), before);
+  assert.equal(d.summary, SUMMARY);
+});
+
+test("DT-3: a side clean but for one check says so; a council skip absent from the summary gets its own line", () => {
+  const d = { ...bar1330(), summary: "Decision WAIT, bias neutral: no witness set gives a trade." };
+  const lines = blockedLines(d);
+  assert.deepEqual(lines.slice(-2), ["Short also: quorum short (31% of the witnesses' weight leans bearish (more than 45% needed)).", "The council was not asked: both sides were blocked."]);
+  // Different checks on each side: per side, no "both" line.
+  const e = bar1330();
+  e.guardrails.long.checks = e.guardrails.long.checks.map((c) => (c.id === AMD.id ? pass(AMD.id) : c.id === "room" ? { id: "room", pass: false, detail: "price is squeezed between two key zones" } : c));
+  e.guardrails.short.checks = e.guardrails.short.checks.map((c) => (c.id === AMD.id ? pass(AMD.id) : c));
+  assert.deepEqual(blockedLines(e).slice(0, 2), ["Long blocked: no room between key zones (price is squeezed between two key zones).", "Short blocked: quorum short (31% of the witnesses' weight leans bearish (more than 45% needed))."]);
+});
+
+test("DT-4: BUY, SELL and records without guardrails get no blocked lines; their text is as before", () => {
+  assert.deepEqual(blockedLines({ ...bar1330(), stance: "BUY" }), []);
+  assert.deepEqual(blockedLines({ stance: "WAIT" }), []);
+  const plain = { stance: "WAIT", bias: "BEARISH", confidence: 0, source: "council", bar_close: "2026-11-17T07:00:00.000Z", summary: "Decision WAIT, bias bearish: waiting for the trigger." };
+  assert.equal(summaryText(plain), plain.summary);
+  assert.match(decisionMessage(plain), /\nDecision WAIT, bias bearish: waiting for the trigger\.\n/);
+  // A headline whose side is open is left as it is.
+  const open = bar1330(); open.guardrails.long.allowed = true;
+  assert.match(summaryText(open), /The long setup is ready at the key zone/);
+});
+
+test("DT-5: clipText never cuts inside a sentence or a word, and stays inside the limit", () => {
+  const long = Array.from({ length: 30 }, (_, i) => `Sentence number ${i + 1} explains one more reason for the stance.`).join(" ");
+  for (const n of [300, 700, 1800]) {
+    const c = clipText(long, n);
+    assert.ok(c.length <= n, `${c.length} <= ${n}`);
+    assert.match(c, /[.!?]$/);
+    assert.ok(long.startsWith(c));
+  }
+  // One long sentence: a word boundary and an ellipsis.
+  const one = `Decision WAIT, bias neutral: ${"the witnesses disagree and ".repeat(30)}nothing trades.`;
+  const c = clipText(one, 300);
+  assert.ok(c.length <= 300 && c.endsWith("…"));
+  assert.ok(one.startsWith(c.slice(0, -1)));
+  assert.match(c.slice(0, -1), /[a-z]$/, "ends on a whole word");
+  assert.equal(clipText("short.", 300), "short.");
+  // The heartbeat with a long summary: no line ends mid-sentence, the report stays inside 1800.
+  const d = { ...bar1330(), summary: long };
+  const hb = heartbeatMessage(d, null).split("\n");
+  const sumLine = hb.find((l) => l.startsWith("Sentence number 1 "));
+  assert.ok(sumLine.length <= 300 && sumLine.endsWith("."));
+  const rep = heartbeatReport({ ...d, summary: long.repeat(10) }, null);
+  assert.ok(rep.body.text.length <= 1800);
+});
+
+test("DT-6: words for the codes and the AMD check", () => {
+  assert.equal(reasonWords(COUNCIL_SKIP_REASON), "not asked: both sides were blocked");
+  assert.equal(reasonWords("model failed: timeout"), "model failed: timeout");
+  assert.equal(checkPhrase(AMD), "AMD manipulation active (a buy-side sweep above the accumulation, not reclaimed); no new entry until it reclaims or resolves");
+  assert.equal(checkPhrase({ id: "some_new_check", pass: false }), "some new check");
+});

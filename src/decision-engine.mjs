@@ -95,6 +95,7 @@ import { smcConfirmStamp } from "./smc-confirm.mjs";
 // RFC2c (src/execution-gating.mjs): SL_LIQUIDITY_BUFFER_MODE, LIMIT_FIRST_DISCIPLINE_MODE, SCALP_HORIZON_WEIGHTS_MODE.
 import { orbRegimeStamp } from "./orb-regime-router.mjs";
 import { slBufferArgs, slBufferedPlans, scalpHorizonWeightsMode, scalpHorizonCards, scalpHorizonRecord, limitFirstDisciplineMode, executionGatingStamp } from "./execution-gating.mjs";
+import { blockedLines, summaryText, clipText } from "./decision-text.mjs";
 
 export const DECISION_ENGINE_VERSION = "cryptophys.decision-engine.v1";
 export const SYMBOL = "OANDA:XAUUSD";
@@ -1277,7 +1278,10 @@ export function decisionMessage(d) {
     ...(d.selection?.agent ? [selectionLine(d.selection)] : []),
     // The strategy agent the council chose, when it is not the default agent's plan.
     ...(t?.strategy ? [`Strategy: ${agentCatalog().find((a) => a.id === t.strategy)?.label ?? t.strategy}${t.setup ? ` (${t.setup})` : ""}`] : []),
-    clip(d.summary, 700),
+    // Message-time text (src/decision-text.mjs): why a WAIT's sides are blocked first, then the summary in words, never
+    // cut inside a sentence. The stored summary is unchanged.
+    ...blockedLines(d),
+    clipText(summaryText(d), 700),
     ...(d.overruled ? [`Guardrail: ${d.overruled.wanted} held back (${d.overruled.failed.map((f) => f.check).join(", ")}).`] : []),
     "Advisory only: the server places no order and gives no position size."
   ].join("\n");
@@ -1296,7 +1300,8 @@ export function heartbeatMessage(d, since) {
   return [
     `XAUUSD DECISION ENGINE · still ${d.stance}`,
     `No change ${since ? `since the 15m bar of ${at(since)}` : "to report"}. ${[`Bar closed ${at(d.bar_close)}`, `bias ${String(d.bias).toLowerCase()}`, confidenceText(d), d.source === "council" ? "AI council" : "fallback"].filter(Boolean).join(" · ")}.`,
-    clip(d.summary, 300),
+    ...blockedLines(d),
+    clipText(summaryText(d), 300),
     "Heartbeat: the engine decides every 15m bar. A stance change is posted in the Cryptophys-Nexus chat; without a change, this heartbeat comes once an hour.",
     "Advisory only: the server places no order and gives no position size."
   ].join("\n");
@@ -1320,7 +1325,7 @@ export function heartbeatReport(d, since) {
     ai_status: "deterministic",
     body: {
       telegram_topic: DECISION_HEARTBEAT_TOPIC,
-      text: heartbeatMessage(d, since).slice(0, 1800),
+      text: clipText(heartbeatMessage(d, since), 1800),
       observation: "Decision Engine hourly heartbeat: the stance holds (no trading action)",
       stance: d.stance ?? null,
       since: since ?? null,
