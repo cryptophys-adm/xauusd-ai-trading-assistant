@@ -520,7 +520,11 @@
         "max": 0.6,
         "step": 0.05,
         "unit": "share",
-        "write": "council-proposal"
+        "write": "council-proposal",
+        "owner_write": true,
+        "owner_min": 0.4,
+        "set_by": null,
+        "owner": null
       },
       {
         "id": "decision.min_rrr.intraday",
@@ -531,7 +535,11 @@
         "max": 2.5,
         "step": 0.1,
         "unit": "R",
-        "write": "council-proposal"
+        "write": "council-proposal",
+        "owner_write": true,
+        "owner_min": 1,
+        "set_by": null,
+        "owner": null
       },
       {
         "id": "decision.min_rrr.swing",
@@ -542,7 +550,11 @@
         "max": 3,
         "step": 0.1,
         "unit": "R",
-        "write": "council-proposal"
+        "write": "council-proposal",
+        "owner_write": true,
+        "owner_min": 1.5,
+        "set_by": null,
+        "owner": null
       },
       {
         "id": "decision.quorum_min.scalp",
@@ -553,7 +565,11 @@
         "max": 0.65,
         "step": 0.05,
         "unit": "share",
-        "write": "council-proposal"
+        "write": "council-proposal",
+        "owner_write": true,
+        "owner_min": 0.45,
+        "set_by": null,
+        "owner": null
       },
       {
         "id": "decision.quorum_min.intraday",
@@ -564,7 +580,11 @@
         "max": 0.7,
         "step": 0.05,
         "unit": "share",
-        "write": "council-proposal"
+        "write": "council-proposal",
+        "owner_write": true,
+        "owner_min": 0.45,
+        "set_by": null,
+        "owner": null
       },
       {
         "id": "decision.quorum_min.swing",
@@ -575,7 +595,11 @@
         "max": 0.7,
         "step": 0.05,
         "unit": "share",
-        "write": "council-proposal"
+        "write": "council-proposal",
+        "owner_write": true,
+        "owner_min": 0.45,
+        "set_by": null,
+        "owner": null
       }
     ]
   },

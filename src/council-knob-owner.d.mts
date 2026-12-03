@@ -1,0 +1,15 @@
+export const OWNER_KNOB_REVERT: Readonly<{ losing_trades: number; net_below_r: number; max_trades: number }>;
+export const OWNER_CONFIDENCE_FLOOR: number;
+export const OWNER_KNOB_IDS: readonly string[];
+export function ownerKnobMode(id: unknown): "scalp" | "intraday" | "swing" | null;
+export function isOwnerEntry(x: unknown): boolean;
+export function ownerKnobMin(id: string, env: unknown): number | null;
+export function checkOwnerKnob(env: unknown, id: unknown, value: unknown, live?: Record<string, number> | null): Record<string, any>;
+export function ownerRevertVerdict(rs: unknown, rule?: { losing_trades: number; net_below_r: number }): { n: number; losses: number; net_r: number | null; revert: boolean };
+export function ownerKnobLine(input: { knob: string; from: unknown; to: unknown; reset?: boolean; evidence?: Record<string, any> | null }): string;
+export function ownerKnobRevertLine(input: { knob: string; value: unknown; to: unknown; verdict: { n: number; losses: number; net_r: number | null } }): string;
+export function setOwnerKnob(env: unknown, input?: { knob?: unknown; value?: unknown; reset?: boolean; confirm?: boolean; from?: unknown; actor_sub?: string | null; now?: number; send?: ((text: string) => unknown) | null; rows?: unknown[] | null }): Promise<Record<string, any>>;
+export function knobState(doc: unknown, id: string): Record<string, any>;
+export function readOwnerKnobs(env: unknown): Promise<Record<string, Record<string, any>>>;
+export function ownerKnobTrades(db: unknown, input?: { sinceMs?: number; mode?: string | null; limit?: number }): Promise<{ key: string; r: number; at: number }[]>;
+export function runOwnerKnobRevert(env: unknown, input?: { now?: number; send?: ((text: string) => unknown) | null }): Promise<Record<string, any>>;

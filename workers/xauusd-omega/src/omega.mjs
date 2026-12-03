@@ -571,6 +571,23 @@ export async function handle(request, env, { fetchImpl = fetch, now } = {}) {
       const body = await res.json();
       return json(body, CORRECTION_STATUS[body?.error] ?? 400);
     }
+    // Gating phase 2, PR-G2.2: the owner's direct write of a council knob, a person, same origin, JSON; { knob, value }
+    // previews (with the shadow evidence), confirm: true with from writes, reset: true returns the value before. The AI
+    // Worker checks the owner again and keeps the registry bounds and the 0.40 confidence floor.
+    if (route === "POST /api/council-knobs") {
+      const r = await personJson(request, url, identity, 1024);
+      if (r.response) return r.response;
+      if (request.headers.get("sec-fetch-site") && request.headers.get("sec-fetch-site") !== "same-origin") return json({ error: "same_origin_only" }, 403);
+      const ownerSub = String(env.OWNER_ACCESS_SUB ?? "").trim();
+      if (!ownerSub || identity.sub !== ownerSub) return json({ error: "owner_only" }, 403);
+      const knob = typeof r.body.knob === "string" ? r.body.knob.trim().slice(0, 60) : "";
+      if (!knob) return json({ ok: false, error: "unknown_knob" }, 400);
+      const reset = r.body.reset === true;
+      const num = (x) => (typeof x === "number" && Number.isFinite(x) ? x : null);
+      if (!reset && num(r.body.value) == null) return json({ ok: false, error: "invalid_value" }, 400);
+      if (typeof env.OMEGA.setCouncilKnob !== "function") return json({ error: "council_knobs_unavailable" }, 503);
+      return rpc(() => env.OMEGA.setCouncilKnob({ knob, value: reset ? null : num(r.body.value), reset, confirm: r.body.confirm === true, from: num(r.body.from), actor: identity.subject, actor_sub: identity.sub ?? null }), "council_knob_failed");
+    }
     // FS1 (owner 2026-11-25: "panel khusus pengaturan on off untuk semua fitur ini"): the owner's feature-switch panel. The
     // read is open to anyone signed in (viewer.can_control: the owner gate below and the AI Worker's own check); a change is
     // the owner's alone, a person, same origin, JSON, like the council toggle; the AI Worker checks the owner again.
@@ -649,7 +666,7 @@ export async function handle(request, env, { fetchImpl = fetch, now } = {}) {
       if (!Number.isFinite(ticket) || ticket <= 0) return json({ error: "invalid_ticket" }, 400);
       return rpc(() => env.OMEGA.closePosition({ ticket, reason: r.body?.reason, actor: identity.subject }), "close_position_failed");
     }
-    if (["/api/control", "/api/settings", "/api/connection", "/api/bridge/key", "/api/overview", "/api/stream", "/api/deals", "/api/whoami", "/api/position/close", "/api/position/modify", "/api/position/delegate", "/api/delegate-mode", "/api/feed-fallback", "/api/trading-mode", "/api/strategy-arm", "/api/strategy-council", "/api/strategy-arm/unpin", "/api/council", "/api/shadow-mode", "/api/push", "/api/status", "/api/account-profile", "/api/probation", "/api/pm-lines", "/api/feature-switches", "/api/doctrine/owner-amendment", "/api/correction"].includes(path)) return json({ error: "method_not_allowed" }, 405);
+    if (["/api/control", "/api/settings", "/api/connection", "/api/bridge/key", "/api/overview", "/api/stream", "/api/deals", "/api/whoami", "/api/position/close", "/api/position/modify", "/api/position/delegate", "/api/delegate-mode", "/api/feed-fallback", "/api/trading-mode", "/api/strategy-arm", "/api/strategy-council", "/api/strategy-arm/unpin", "/api/council", "/api/shadow-mode", "/api/push", "/api/status", "/api/account-profile", "/api/probation", "/api/pm-lines", "/api/feature-switches", "/api/council-knobs", "/api/doctrine/owner-amendment", "/api/correction"].includes(path)) return json({ error: "method_not_allowed" }, 405);
     return json({ error: "not_found" }, 404);
   }
 
