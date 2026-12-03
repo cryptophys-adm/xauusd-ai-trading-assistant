@@ -38,6 +38,7 @@
 import { feedLabel, latestM1Close } from "./feed.mjs";
 import { goldClosedAt, nextGoldChange, SESSIONS, nyHour } from "./market-hours.mjs";
 import { harmonicPrzCautions } from "./harmonic-prz-levels.mjs";
+import { harmonicNavMode, harmonicNavStamp, navCaution, navSide, navSupport, navTargetLevels } from "./harmonic-nav.mjs";
 import { loadStrategyInputs, buildStrategy, planForDirection, zoneLevels, riskChecks, triggerOf, squeezeOf, roomAtrOf, SQUEEZE_RULE, STRATEGY_PARAMS, atr, TP1_MIN_R, tp1MinROf, tp1KeyZoneMode, entryZoneMode, squeezeGuardEnabled } from "./strategy-engine.mjs";
 import { buildGlobalConclusion } from "./global-conclusion.mjs";
 import { readMacroRoom } from "./macro-room.mjs";
@@ -1514,6 +1515,18 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
       if (n) g.supports = [...(g.supports ?? []), n];
     }
   }
+  // PR-H2 HARMONIC_NAV_MODE "on" (src/harmonic-nav.mjs): the navigator informs and never blocks. A side trading into a
+  // gated harmonic reversal zone nearer than the R it needs carries one caution; a side with a confirmed gated reversal
+  // (not at T2) one support line, both for the council. "record" and "off" add nothing here (runDecisionEngine stamps
+  // decision.harmonic_nav). No check is added or changed.
+  if (harmonicNavMode(env) === "on" && inputs?.harmonicNav) {
+    for (const [dir, g] of [[1, guards.long], [-1, guards.short]]) {
+      const reading = navSide(dir, inputs.harmonicNav, g.plan, { atrH1: strategy?.atr_h1 ?? null });
+      const c = navCaution(reading), n = navSupport(reading);
+      if (c) g.cautions = [...g.cautions, c];
+      if (n) g.supports = [...(g.supports ?? []), n];
+    }
+  }
   // Z2b: the execution copies, made here after the consensus, the agents' confidence inputs and the quorum (they read
   // `plans` as they are); the guardrails' own plan was aimed in guardrailsFor. Inert: the plans themselves.
   const aimed = (dir, g) => aimedAgentPlans(dir > 0 ? plans.long : plans.short, dir, { strategy, aim: g.zone_aim ?? null, keyZone, passes });
@@ -1848,6 +1861,41 @@ export function atrRangeRatio(bars, barClose) {
   const range = Math.max(...last.map((b) => b.high)) - Math.min(...last.map((b) => b.low));
   if (!isNum(atrNow) || !(range > 0)) return null;
   return Math.round((atrNow / range) * 1000) / 1000;
+}
+
+/**
+ * PR-H2 (HARMONIC_NAV_MODE record or on): the navigator's other arm, from the same council answer through decide(), the
+ * way MS2 replays a mode. Under "on" the arm is the navigator "off" (no harmonicNav T1/T2 among the key levels, no caution
+ * or support); under "record" it is the navigator "on". The strategy is rebuilt from the same inputs with the arm's mode
+ * (the T1/T2 key levels change the plans), assess() reuses the live witnesses and quorum, the live strategy arm and the
+ * pre-council holds carry over, and the confidence calibration applies as it did live. Caveat: the council's answer was
+ * formed on the live arm's evidence, so this arm is a replay, not an independent decision. Returns { arm, stance, trade,
+ * differs } (`differs`: the arm's stance or trade differs from the live arm's, both through the same decide()), or null.
+ */
+export function harmonicNavShadow({ loaded, assessment, council = null, env = null, now = Date.now(), analytics = null, witnessWeights = null, agentRecords = null, preGates = null, calibration = null }) {
+  const mode = harmonicNavMode(env);
+  const nav = loaded?.inputs?.harmonicNav;
+  if (mode === "off" || !nav) return null;
+  try {
+    const arm = mode === "on" ? "off" : "on";
+    const inputs = arm === "off" ? (({ harmonicNav, ...rest }) => rest)(loaded.inputs) : { ...loaded.inputs, harmonicNav: { ...nav, mode: "on" } };
+    const strategy = buildStrategy(inputs);
+    const envA = { ...env, HARMONIC_NAV_MODE: arm };
+    const a = assess({ ...loaded, inputs, strategy }, { now, env: envA, analytics, witnessWeights, agentRecords, witnesses: { cards: assessment.cards, quorum: assessment.quorum, market: assessment.market } });
+    if (assessment.guards?.arms) a.guards.arms = assessment.guards.arms;
+    if (preGates) a.guards = withPreGateChecks(a.guards, preGates, "on");
+    const answer = council?.answer ?? null;
+    const cc = calibration && answer && isNum(answer.confidence) ? calibrateFor(calibration.fits, council?.model ?? null, r2(Math.max(0, Math.min(0.95, answer.confidence)))) : null;
+    const gc = cc && calibration.mode === "on" && cc.applies ? { guardConfidence: cc.calibrated } : {};
+    const minConfidence = minConfidenceOf(env);
+    const d = decide({ answer, guards: a.guards, strategy, quorum: assessment.quorum, minConfidence, ...gc });
+    const live = decide({ answer, guards: assessment.guards, strategy: loaded.strategy ?? null, quorum: assessment.quorum, minConfidence, ...gc });
+    const tradeOf = (x) => (x.trade ? { side: x.trade.side, entry: x.trade.entry, stop: x.trade.stop, tp: x.trade.tp, action: x.trade.action } : null);
+    const trade = tradeOf(d), liveTrade = tradeOf(live);
+    return { arm, stance: d.stance, trade, differs: d.stance !== live.stance || JSON.stringify(trade) !== JSON.stringify(liveTrade) };
+  } catch {
+    return null;
+  }
 }
 
 export function buildDecisionRecord({ key, barClose, loaded, assessment = null, council = null, previous = null, now = Date.now(), decidedAt = new Date(now).toISOString(), env = null, analytics = null, calibration = null }) {
@@ -2217,6 +2265,17 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
       try {
         const check = decidePriceCheck(record.trade, await latestM1Close(env), { decidedMs: Date.parse(record.decided_at), barCloseMs: Date.parse(closeIso) });
         if (check) record.decide_price_check = check;
+      } catch { /* the record as before */ }
+    }
+    // PR-H2 HARMONIC_NAV_MODE record/on (src/harmonic-nav.mjs): each side's navigator reading (with / against / mixed /
+    // none, in R of the side's guardrail plan), the cautions, supports and T1/T2 key levels it added ("on") or would add
+    // ("record"), and the other arm (harmonicNavShadow). "off": nothing computed, the record as before.
+    if (harmonicNavMode(env) !== "off" && data.inputs?.harmonicNav) {
+      try {
+        const nav = data.inputs.harmonicNav, atrH1 = data.strategy?.atr_h1 ?? null;
+        const sides = { long: navSide(1, nav, assessment.guards.long.plan, { atrH1 }), short: navSide(-1, nav, assessment.guards.short.plan, { atrH1 }) };
+        const shadow = harmonicNavShadow({ loaded: data, assessment, council, env, now, analytics: data.analytics, witnessWeights, agentRecords, preGates: preMode === "on" ? preGates : null, calibration });
+        record.harmonic_nav = harmonicNavStamp({ mode: harmonicNavMode(env), nav, sides, targets: navTargetLevels(nav).length, shadow });
       } catch { /* the record as before */ }
     }
     // SMC_CONFIRM_MODE record/on (src/smc-confirm.mjs): the pending 5m confirmation, finished by the 5-minute step.
