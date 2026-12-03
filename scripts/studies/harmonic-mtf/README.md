@@ -25,6 +25,9 @@ Held-out hygiene: harmonic-prz-study-v2 holds out every bar from 2026-12-03T05:0
 | PLAN-RETEST.md | HMTF-RETEST (reversals that retest the PRZ), labelled follow-up frozen before computing | 2b5814a6ff84c88fd66d7e240b863e1c1cf3601536dd8d6a242e8413f934bb57 |
 | retest.mjs | HMTF-RETEST script (new; reuses HMTF helpers), run once at main b9178b5 | 2223347d332e7bd449419fb3d13c82a2e3b3408d41538268a8725b1cb1c04820 |
 | result-retest.json | HMTF-RETEST result (price-free) | eb9c4415f4b61b4bd41bc60c13e373f4ce281a4e0fa756141398f51daf6e7c53 |
+| PLAN-CP.md | HMTF-CP (harmonics with chart patterns), labelled follow-up frozen before computing | b4297e0feb930235b61026d3566eb4eecb679a387435df2a271bbc105b5cb2ea |
+| cp.mjs | study.mjs + chart-pattern reads (detectPatterns, last 60 closed bars), output, seed 20261207; run once at main b9178b5 | 07bd5845bfd51d50fcfb92121c8700033680e936fb3537d561d9fb7aa0243a37 |
+| result-cp.json | HMTF-CP result (price-free) | 8257bf16745c5e3d30907262167dbffd16e7d6a34ddfcb829a71424f0cc722b6 |
 
 Code as run: origin/main 172fd9a.
 - src/harmonic-patterns.mjs dab5258b…
@@ -48,6 +51,7 @@ Place the three data files in `scripts/studies/harmonic-mtf/data/` and check the
     node scripts/studies/harmonic-mtf/volume.mjs scripts/studies/harmonic-mtf .   # prints the volume JSON
     node scripts/studies/harmonic-mtf/trend.mjs  scripts/studies/harmonic-mtf .   # writes result-trend.json (needs main b9178b5 or later: src/ict-setup.mjs c3745b42…, src/smc-structure.mjs 45883daa…)
     node scripts/studies/harmonic-mtf/retest.mjs scripts/studies/harmonic-mtf .   # writes result-retest.json (same main requirement as trend.mjs)
+    node scripts/studies/harmonic-mtf/cp.mjs     scripts/studies/harmonic-mtf .   # writes result-cp.json (same main requirement)
 
 The result scripts are deterministic (seeded bootstraps).
 
@@ -72,3 +76,7 @@ The result scripts are deterministic (seeded bootstraps).
   - About half of reversals retest (5m 59%, 15m 46%): about 9.6 retests a day overall, 3.6 with-trend. In 89 of the 116 scored retests, T1 had already been reached before the retest.
   - Every Holm verdict is "insufficient" or "not_proven".
   - Entering at the retest does no better than entering at confirmation (paired net R to T1: −0.06 vs +0.09).
+- HMTF-CP, harmonics combined with chart patterns (15m, 1H, 4H and 1D; 5m has no chart patterns):
+  - Thin: 68 scored events, almost all 15m. Every Holm verdict is "insufficient" or "not_proven".
+  - A chart pattern in the harmonic's direction is present at 134 of 140 events, so it does not discriminate.
+  - As a take-profit, the measured target lies beyond T2 in 59 of 62 events. It is rarely hit (test hit rate 0.03–0.07) and does no better than T1 or T2.
