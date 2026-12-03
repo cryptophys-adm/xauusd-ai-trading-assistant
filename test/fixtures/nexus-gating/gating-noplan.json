@@ -1236,6 +1236,29 @@
       "emergency_stop": false,
       "read_only": false,
       "write": "feature-switch"
+    },
+    {
+      "key": "MSS_WITNESS_MODE",
+      "label": "MSS witness (market structure)",
+      "description": "The newest market structure shift (an internal or swing BOS, CHoCH or CHoCH+, SMC_V1) on 5m, 15m, 1H, 4H and 1D, combined into one lean by pre-registered horizon weights per trading mode (15m > 1H > 4H > 1D; 5m a trigger only). record stores decision.mss_witness (each timeframe's MSS, side, age, freshness and trend alignment, the lean, and the counterfactual quorum and stance with the witness, would_change) with no behaviour change; on adds the witness to the quorum at 0.25 of the weight (the others scaled by 0.75, outside the witness tuner); a stale or missing reading drops out; off reads nothing.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "config",
+      "config_value": "record",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": true,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
     }
   ],
   "config": {
@@ -1555,6 +1578,96 @@
       "variants": {
         "exempt_all": 0,
         "exempt_none": 1
+      }
+    }
+  },
+  "mss_witness": {
+    "latest": {
+      "mode": "record",
+      "weight": 0.25,
+      "counted": false,
+      "applied": false,
+      "lean": null,
+      "fresh": 0,
+      "htf": null,
+      "trigger_5m": null,
+      "charts": [
+        {
+          "tf": "5m",
+          "side": null,
+          "kind": null,
+          "tier": null,
+          "bars_ago": null,
+          "fresh": false,
+          "with_trend": null,
+          "weight": 0
+        },
+        {
+          "tf": "15m",
+          "side": null,
+          "kind": null,
+          "tier": null,
+          "bars_ago": null,
+          "fresh": false,
+          "with_trend": null,
+          "weight": 0.4
+        },
+        {
+          "tf": "1H",
+          "side": null,
+          "kind": null,
+          "tier": null,
+          "bars_ago": null,
+          "fresh": false,
+          "with_trend": null,
+          "weight": 0.3
+        },
+        {
+          "tf": "4H",
+          "side": null,
+          "kind": null,
+          "tier": null,
+          "bars_ago": null,
+          "fresh": false,
+          "with_trend": null,
+          "weight": 0.18
+        },
+        {
+          "tf": "1D",
+          "side": null,
+          "kind": null,
+          "tier": null,
+          "bars_ago": null,
+          "fresh": false,
+          "with_trend": null,
+          "weight": 0.12
+        }
+      ],
+      "stance": "BUY",
+      "replay_without": "BUY",
+      "replay_with": "BUY",
+      "would_change": false,
+      "to": null,
+      "quorum_without": {
+        "score": 0.37,
+        "long_share": 0.91,
+        "short_share": 0.09
+      },
+      "quorum_with": {
+        "score": 0.37,
+        "long_share": 0.91,
+        "short_share": 0.09
+      }
+    },
+    "recent": {
+      "days": 7,
+      "decisions": 1,
+      "counted": 0,
+      "would_change": 0,
+      "to": {
+        "BUY": 0,
+        "SELL": 0,
+        "WAIT": 0
       }
     }
   }

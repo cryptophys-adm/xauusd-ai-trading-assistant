@@ -11,7 +11,7 @@ import { gmt7ClockOf, utcClockOf } from "../lib/entryZone";
 import {
   AMD_IDS, ICT_IDS, CONTROL_HINT, CONTROL_ROUTES, ERA_WARNING, EV_WARNING, GATE_IDS, GUARD_IDS, MODE_LIST, NODE_BY_ID, OWNER_ONLY, QUORUM_PROMPT_MISMATCH, STAGES, STATE_TONE, STATE_WORD,
   WHERE_HINT, WHERE_TEXT, clockPair, directional, eaLine, eaSide, edgeOf, freshOf, leanTone, omegaSetting, omegaValueError, overallOf, pct, resultOf, sendChange,
-  signedText, smcRecordLines, strategyLine, weightText, witnessNodeId, witnessesOf, numberOf, numberText, stepNumber,
+  signedText, smcRecordLines, mssRows, mssTallyLine, strategyLine, weightText, witnessNodeId, witnessesOf, numberOf, numberText, stepNumber,
   type Change, type Control, type EdgeState, type NodeDef, type OwnerResult, type Result, type Setting, type StageId, type State, type Witness
 } from "../lib/gating";
 
@@ -305,7 +305,7 @@ const COLS = { W: { x: 0, w: 252 }, G1: { x: 330, w: 296 }, G2: { x: 660, w: 296
 type Col = keyof typeof COLS;
 const COL_GAP: Record<Col, number> = { W: 6, G1: 16, G2: 16, D: 22, X: 14, F: 60 };
 const COL_OF: Record<string, Col> = {
-  market_open: "G1", fresh: "G1", quorum: "G1", no_veto: "G1", levels: "G2", reward: "G2", zone_ahead: "G2", smc_zone_ahead: "G2", room: "G2", room_liquidity: "G2", amd_guard: "G2", amd_corroboration: "G2", ict_setup: "G2",
+  market_open: "G1", fresh: "G1", quorum: "G1", no_veto: "G1", levels: "G2", reward: "G2", zone_ahead: "G2", smc_zone_ahead: "G2", room: "G2", room_liquidity: "G2", amd_guard: "G2", amd_corroboration: "G2", ict_setup: "G2", mss_witness: "G2",
   allowed: "D", council: "D", confidence: "D", stance: "D", smc_confirm: "D", harmonic_prz: "D",
   entry_trigger: "X", grid_adapt: "X", range_mode: "X", cell_gate: "X", arm_gate: "X", final: "F", omega: "F"
 };
@@ -366,6 +366,8 @@ export function edgesOf(g: any, pos: Record<string, Box>, ws: Witness[], unread:
   if (pos.amd_corroboration) add(R("amd_corroboration"), L("council", 0.7), "unread", 1.2, 0.7);
   // The ICT setup: context for the council (a caution or a confluence note in on), never a check.
   if (pos.ict_setup) add(R("ict_setup"), L("council", 0.8), "unread", 1.2, 0.7);
+  // The MSS witness: a quorum witness in on (feeds "allowed" through the quorum), a counterfactual in record.
+  if (pos.mss_witness) add(R("mss_witness"), L("allowed", 0.5), "unread", 1.2, 0.7);
   const allowed = resultOf(g, "allowed");
   const anyAllowed = allowed.long?.state === "pass" || allowed.short?.state === "pass";
   add(R("allowed"), L("council"), unread ? "unread" : anyAllowed ? "pass" : "fail", 1.8, 0.9, unread ? undefined : anyAllowed ? "allowed" : "both blocked", true);
@@ -440,6 +442,34 @@ function LatestSection({ def, g, unread }: { def: NodeDef; g: any; unread: boole
 }
 
 /** PR-RFC2b-SMC: the SMC order-block zone_ahead record (the latest trade's verdict and the 7-day tally). No price. */
+/** The MSS witness's per-timeframe table and its 7-day counterfactual tally (price-free). */
+export function MssSection({ g, unread }: { g: any; unread: boolean }) {
+  const m = obj(obj(g?.mss_witness)?.latest);
+  const rows = mssRows(m);
+  const tally = mssTallyLine(obj(g?.mss_witness)?.recent);
+  return (
+    <PanelSection title={<>Per timeframe <Hint text="decision.mss_witness (src/mss-witness.mjs): the newest BOS / CHoCH on each chart, its age in that chart's bars, whether it is fresh and with the 4H/1D swing structure, and the chart's weight in the lean (5m is a trigger only). Under record the stance, trade, EA signal and Omega are as off." /></>} right={str(m?.mode) ? <Chip tone={m?.mode === "on" ? "ok" : m?.mode === "record" ? "shadow" : "off"} className={SMALL_CHIP}>{str(m?.mode)}</Chip> : null}>
+      {unread || (!m && !tally) ? <p className="text-[12px] text-fg-2">No record read: MSS_WITNESS_MODE off, or the latest decision predates it.</p> : (
+        <div className="flex flex-col gap-2 text-[12px] text-fg-2">
+          {rows.length ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-[12px]" data-mss-table="">
+                <thead><tr className="border-b border-white/10 text-[11px] text-muted"><th className="py-1 pr-2 font-medium">TF</th><th className="px-2 py-1 font-medium">Side</th><th className="px-2 py-1 font-medium">MSS</th><th className="px-2 py-1 font-medium">Age</th><th className="px-2 py-1 font-medium">Fresh</th><th className="px-2 py-1 font-medium">HTF</th><th className="py-1 pl-2 font-medium">Weight</th></tr></thead>
+                <tbody className="mono divide-y divide-white/5 text-slate-300">
+                  {rows.map((r) => <tr key={r.tf} data-mss-tf={r.tf}><td className="py-1 pr-2 text-fg">{r.tf}</td><td className="px-2 py-1">{r.side}</td><td className="px-2 py-1">{r.kind}</td><td className="px-2 py-1">{r.age}</td><td className="px-2 py-1">{r.fresh ? "yes" : "no"}</td><td className="px-2 py-1">{r.trend}</td><td className="py-1 pl-2">{r.weight}</td></tr>)}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+          {m ? <p>Lean <span className="mono text-fg">{num(m?.lean) ? (m.lean >= 0 ? "+" : "") + fixedTwo(m.lean) : "—"}</span> · replay without <span className="mono text-fg">{str(m?.replay_without) ?? "—"}</span> · with <span className="mono text-fg">{str(m?.replay_with) ?? "—"}</span>{m?.would_change ? <> · <span className="text-fg">would change to {str(m?.to) ?? "—"}</span></> : null}</p> : null}
+          {tally ? <p className="mono text-[11px]">{tally}</p> : null}
+        </div>
+      )}
+    </PanelSection>
+  );
+}
+const fixedTwo = (x: number) => x.toFixed(2);
+
 export function SmcRecordSection({ g, unread }: { g: any; unread: boolean }) {
   const r = smcRecordLines(g);
   return (
@@ -795,6 +825,7 @@ function SidePanel({ sel, g, mode, canControl, unread, initial, onClose, onSaved
               {def!.modes ? <ModesTable def={def!} g={g} mode={mode} /> : null}
               <LatestSection def={def!} g={g} unread={unread} />
               {def!.id === "smc_zone_ahead" ? <SmcRecordSection g={g} unread={unread} /> : null}
+              {def!.id === "mss_witness" ? <MssSection g={g} unread={unread} /> : null}
               <SettingsSection def={def!} g={g} canControl={canControl} unread={unread} initial={initial} onSaved={onSaved} fetchImpl={fetchImpl} />
               <PanelSection title="Source"><div className="mono rounded-lg border border-white/5 bg-black/20 px-3 py-2 text-[12px] text-fg-2">{def!.source}</div></PanelSection>
             </>
