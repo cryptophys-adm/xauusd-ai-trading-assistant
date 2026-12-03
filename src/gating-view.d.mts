@@ -18,7 +18,7 @@ export declare function decisionPart(d: unknown, options?: { now?: number }): Re
 export declare function witnessPart(d: unknown): Record<string, unknown> | null;
 export declare function quorumPart(d: unknown): Record<string, unknown> | null;
 export declare function guardrailPart(d: unknown): Record<string, unknown> | null;
-export declare function thresholdPart(env: unknown, options?: { mode?: unknown; knobs?: Record<string, number> }): Record<string, unknown>;
+export declare function thresholdPart(env: unknown, options?: { mode?: unknown; knobs?: Record<string, number>; owned?: Record<string, Record<string, unknown>>; rooms?: Record<string, Record<string, unknown>> | null }): Record<string, unknown>;
 export declare function configPart(env: unknown): Record<string, unknown>;
 export declare function omegaPart(stored: unknown): Record<string, unknown> | null;
 export declare function gatesOf(sig: unknown, options?: { stance?: unknown; config?: Record<string, unknown>; tradingMode?: unknown; stored?: boolean }): { id: string; state: string; words: string }[];

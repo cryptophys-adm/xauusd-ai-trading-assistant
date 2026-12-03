@@ -38,7 +38,7 @@
 import { feedLabel, latestM1Close } from "./feed.mjs";
 import { goldClosedAt, nextGoldChange, SESSIONS, nyHour } from "./market-hours.mjs";
 import { harmonicPrzCautions } from "./harmonic-prz-levels.mjs";
-import { loadStrategyInputs, buildStrategy, planForDirection, zoneLevels, riskChecks, triggerOf, squeezeOf, roomAtrOf, SQUEEZE_RULE, STRATEGY_PARAMS, atr, TP1_MIN_R, tp1KeyZoneMode, entryZoneMode } from "./strategy-engine.mjs";
+import { loadStrategyInputs, buildStrategy, planForDirection, zoneLevels, riskChecks, triggerOf, squeezeOf, roomAtrOf, SQUEEZE_RULE, STRATEGY_PARAMS, atr, TP1_MIN_R, tp1KeyZoneMode, entryZoneMode, squeezeGuardEnabled } from "./strategy-engine.mjs";
 import { buildGlobalConclusion } from "./global-conclusion.mjs";
 import { readMacroRoom } from "./macro-room.mjs";
 import { readCorrelations } from "./correlations.mjs";
@@ -92,6 +92,7 @@ import { modeShadowEvidence, writeShadowPlans } from "./mode-shadow.mjs";
 import { readZoneHolds, applyZoneHolds, recordDecisionRule } from "./zone-readings.mjs";
 import { smcConfirmStamp } from "./smc-confirm.mjs";
 // RFC2c (src/execution-gating.mjs): SL_LIQUIDITY_BUFFER_MODE, LIMIT_FIRST_DISCIPLINE_MODE, SCALP_HORIZON_WEIGHTS_MODE.
+import { orbRegimeStamp } from "./orb-regime-router.mjs";
 import { slBufferArgs, slBufferedPlans, scalpHorizonWeightsMode, scalpHorizonCards, scalpHorizonRecord, limitFirstDisciplineMode, executionGatingStamp } from "./execution-gating.mjs";
 
 export const DECISION_ENGINE_VERSION = "cryptophys.decision-engine.v1";
@@ -119,8 +120,8 @@ export function activeWitnessWeights(env) {
   }
   return decisionWeightedEnabled(env) ? EXTENDED_WITNESS_WEIGHTS : WITNESS_WEIGHTS;
 }
-/** The squeeze guardrail (owner 2026-11-13): on unless SQUEEZE_GUARD is "off". */
-export function squeezeGuardEnabled(env) { return String(env?.SQUEEZE_GUARD ?? "on").trim().toLowerCase() !== "off"; }
+/** The squeeze guardrail (owner 2026-11-13): on unless SQUEEZE_GUARD is "off" (src/strategy-engine.mjs holds the reader). */
+export { squeezeGuardEnabled };
 export function decisionWeightedEnabled(env) { return String(env?.GLOBAL_DECISION_WEIGHTED ?? "false").trim().toLowerCase() === "true"; }
 export const QUORUM_MIN = 0.5;
 export const LEAN = 0.15;
@@ -2106,6 +2107,13 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
       const eg = executionGatingStamp(record, { env, strategy: data.strategy ?? null, inputs: data.inputs ?? {}, assessment, thresholds: modeThresholds(env?.TRADING_MODE, env?.COUNCIL_KNOBS), limitFirst, entryZone: entryZoneMode(env), tp1MinR: TP1_MIN_R });
       if (eg.stamp) record.execution_gating = eg.stamp;
       if (eg.trade !== record.trade) record.trade = eg.trade;
+    } catch { /* the record as before */ }
+    // ORB_REGIME_ROUTER_MODE (src/orb-regime-router.mjs, #798 Layer 2): the session's regime from the opening range's width
+    // and the 1H regime; "on" makes a market entry a limit in rotation and defensive sessions. "off": nothing.
+    try {
+      const orb = orbRegimeStamp(record, { env, inputs: data.inputs ?? {}, atrH1: data.strategy?.atr_h1 ?? null, h1Regime: typeof data.regime === "string" ? data.regime : null });
+      if (orb.stamp) record.execution_gating = { ...(record.execution_gating ?? {}), orb_regime: orb.stamp };
+      if (orb.trade !== record.trade) record.trade = orb.trade;
     } catch { /* the record as before */ }
     // EP1 (record only): where price stood when the plan was handed out; absent with no trade, no fresh price, or "off".
     if (record.trade && decidePriceCheckMode(env) === "record") {

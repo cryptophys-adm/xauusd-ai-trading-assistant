@@ -100,11 +100,12 @@ test("GT2 the fixtures are the seed's answers, byte for byte: the real engine's 
   assert.deepEqual([EMPTY.decision, EMPTY.guardrails, EMPTY.quorum], [null, null, null]);
   assert.deepEqual(EMPTY.thresholds.modes.intraday, { quorum_min: 0.5, min_rrr: 1.5, lean: 0.15, target: "rrr" });
   // The FS1 rows: the seven controls, then the three shown read only; the two Omega controls with settingsFrom's bounds.
-  assert.deepEqual(MIXED.switches.map((r) => r.key), [...GATING_FS1_CONTROLS, "GRID_ADAPT_MODE", "HARMONIC_PRZ_LEVEL_MODE", "profit_lock_gate", "limit_first", "SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE", "ICT_SETUP_MODE"]);
+  assert.deepEqual(MIXED.switches.map((r) => r.key), [...GATING_FS1_CONTROLS, "GRID_ADAPT_MODE", "HARMONIC_PRZ_LEVEL_MODE", "profit_lock_gate", "limit_first", "SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE", "ICT_SETUP_MODE", "ORB_REGIME_ROUTER_MODE"]);
   // RFC2c: the switches read only (record by default), and the latest decision's execution-gating record, price-free.
-  assert.ok(MIXED.switches.filter((r) => r.key.endsWith("_MODE") && ["SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE"].includes(r.key)).every((r) => r.value === "record"));
+  assert.ok(MIXED.switches.filter((r) => r.key.endsWith("_MODE") && ["SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE", "ORB_REGIME_ROUTER_MODE"].includes(r.key)).every((r) => r.value === "record"));
   assert.ok(Array.isArray(MIXED.execution_gating));
-  assert.deepEqual(GATING_FS1_CONTROLS, ["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "SMC_ZONE_AHEAD_MODE", "TP1_KEY_ZONE_MODE", "ROOM_BREAKOUT_WAIVE", "AGENT_VETO_RULE", "COUNCIL_CONF_RETRY", "SMC_CONFIRM_MODE", "AMD_MANIPULATION_GUARD_MODE", "AMD_CORROBORATION_MODE"]);
+  assert.deepEqual(GATING_FS1_CONTROLS, ["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "SMC_ZONE_AHEAD_MODE", "TP1_KEY_ZONE_MODE", "ROOM_BREAKOUT_WAIVE", "AGENT_VETO_RULE", "COUNCIL_CONF_RETRY", "SMC_CONFIRM_MODE", "AMD_MANIPULATION_GUARD_MODE", "AMD_CORROBORATION_MODE",
+    "SQUEEZE_GUARD", "COUNCIL_SKIP_BLOCKED", "RANGE_CELL_GATE", "BLACKOUT_BEFORE_MINUTES", "BLACKOUT_AFTER_MINUTES"], "PR-G2.1's five rows are Gating controls");
   for (const k of GATING_FS1_CONTROLS) assert.equal(FEATURE_SWITCHES.find((e) => e.key === k)?.write, "feature-switch", `${k} is an FS1 feature-switch row (SMC_CONFIRM_MODE since PR 794)`);
   assert.deepEqual(MIXED.omega.controls, ["be_commission_per_lot", "be_slippage_points"]);
   for (const k of GATING_OMEGA_CONTROLS) {
@@ -222,17 +223,17 @@ test("GT5 a node for every check id guardrailsFor can emit, in its order (read f
 });
 
 test("GT6 a viewer gets no control: the same panels read only, \"Owner only\"; the owner gets each control", { skip: NO_UI_DEPS }, async () => {
-  const CONTROL_NODES = ["zone_ahead", "levels", "room", "council", "stance", "smc_confirm", "range_mode", "arm_gate", "omega", "flag_control"];
+  const CONTROL_NODES = ["zone_ahead", "levels", "room", "council", "stance", "smc_confirm", "range_mode", "cell_gate", "arm_gate", "omega", "flag_control", "flag_blackout"];
   for (const sel of CONTROL_NODES) {
     const viewer = await page(MIXED, { canControl: false, initial: { sel } });
     assert.match(viewer, /Owner only/, `${sel}: the viewer's note`);
     assert.doesNotMatch(viewer, /role="radio"|>Save<|Confirm change|aria-label="Raise|aria-label="Lower/, `${sel}: no control for a viewer`);
     const owner = await page(MIXED, { canControl: true, initial: { sel } });
     assert.doesNotMatch(owner, /Owner only/, `${sel}: the owner has the control`);
-    assert.match(owner, sel === "omega" ? /aria-label="Raise be_commission_per_lot"/ : sel === "arm_gate" ? /Reading the arm state/ : /role="radio"/, `${sel}: the owner's control`);
+    assert.match(owner, sel === "omega" ? /aria-label="Raise be_commission_per_lot"/ : sel === "arm_gate" ? /Reading the arm state/ : sel === "flag_blackout" ? /aria-label="Raise BLACKOUT_BEFORE_MINUTES"/ : /role="radio"/, `${sel}: the owner's control`);
   }
   // A node behind a code constant or a council knob has no control, for anyone, and says where it changes.
-  for (const sel of ["reward", "quorum", "confidence", "market_open", "cell_gate", "grid_adapt"]) {
+  for (const sel of ["reward", "quorum", "confidence", "market_open", "grid_adapt"]) {
     const h = await page(MIXED, { canControl: true, initial: { sel } });
     assert.doesNotMatch(h, /role="radio"|Confirm change/, sel);
     assert.match(h, /config: changes via PR|council knob \(proposal → shadow\)|FS1: changes on Feature switches/, sel);
@@ -257,7 +258,7 @@ test("GT7 each control posts only to its existing route (URL and method), and th
     [{ kind: "trading_mode", action: "auto" }, "/omega/api/trading-mode", { action: "auto" }],
     [{ kind: "strategy_arm", strategy_id: "range_fade", action: "arm", expected_version: 4, request_id: "r1" }, "/omega/api/strategy-arm", { strategy_id: "range_fade", action: "arm", request_id: "r1", expected_version: 4 }]
   ];
-  for (const k of GATING_FS1_CONTROLS) changes.push([{ kind: "fs1", key: k, value: "off" }, "/omega/api/feature-switches", { key: k, value: "off" }]);
+  for (const k of GATING_FS1_CONTROLS) { const v = k.startsWith("BLACKOUT_") ? "135" : "off"; changes.push([{ kind: "fs1", key: k, value: v }, "/omega/api/feature-switches", { key: k, value: v }]); }
   for (const [c, path, body] of changes) {
     const calls = [];
     const fake = async (url, init) => { calls.push({ url, method: init?.method, body: JSON.parse(init?.body ?? "null"), credentials: init?.credentials }); return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } }); };
@@ -531,4 +532,70 @@ test("GT-AMD2 the nodes: AMD manipulation guard and AMD corroboration beside the
   const html = u.render(({ d }) => u.GatingView({ d, canControl: true }), rec);
   for (const t of ["AMD manipulation guard", "AMD corroboration", "would block", "caution"]) assert.ok(html.includes(t), t);
   priceFree(rec, "rec");
+});
+
+test("GT16 PR-G2.1: the squeeze guard, the council skip, the cell gate and the blackout minutes are FS1 controls on their nodes", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const rowOf = (k) => MIXED.switches.find((r) => r.key === k);
+  // Each node names its FS1 key as an owner control (no longer "config: changes via PR"); each posts to FS1's route.
+  const owned = { room: ["SQUEEZE_GUARD"], council: ["COUNCIL_SKIP_BLOCKED"], cell_gate: ["RANGE_CELL_GATE"], flag_blackout: ["BLACKOUT_BEFORE_MINUTES", "BLACKOUT_AFTER_MINUTES"] };
+  for (const [node, keys] of Object.entries(owned)) {
+    const settings = u.NODE_BY_ID[node].settings(MIXED);
+    for (const k of keys) {
+      const s = settings.find((x) => x.k === k);
+      assert.deepEqual([s?.control, s?.where], [{ kind: "fs1", key: k }, undefined], `${node}: ${k} is an FS1 control`);
+      assert.equal(s.v, rowOf(k).value, `${k}: the row's value`);
+      assert.deepEqual(u.requestOf({ kind: "fs1", key: k, value: "x" }).path, "/omega/api/feature-switches");
+    }
+  }
+  // The rows as the registry gives them: two emergency stops, SQUEEZE_GUARD restarts the mode evidence, two number rows.
+  assert.deepEqual(["SQUEEZE_GUARD", "COUNCIL_SKIP_BLOCKED", "RANGE_CELL_GATE"].map((k) => [rowOf(k).emergency_stop, rowOf(k).restarts_mode_evidence]), [[true, true], [false, false], [true, false]]);
+  assert.deepEqual([rowOf("BLACKOUT_BEFORE_MINUTES").number, rowOf("BLACKOUT_AFTER_MINUTES").number], [{ min: 30, max: 240, step: 15, unit: "minutes" }, { min: 0, max: 90, step: 15, unit: "minutes" }]);
+  // The emergency stop's confirm asks for its key, typed (the Feature switches rule); the ev warning on SQUEEZE_GUARD.
+  const cell = await page(MIXED, { canControl: true, initial: { sel: "cell_gate", pending: { kind: "fs1", key: "RANGE_CELL_GATE", value: "off" } } });
+  for (const t of ["Turn range cell gate off?", "RANGE_CELL_GATE: on → off", "Type the key to confirm", "placeholder=\"RANGE_CELL_GATE\""]) assert.ok(cell.includes(t), t);
+  const room = await page(MIXED, { canControl: true, initial: { sel: "room", pending: { kind: "fs1", key: "SQUEEZE_GUARD", value: "off" } } });
+  for (const t of ["Turn squeeze guardrail off?", "Type the key to confirm", "Not an era switch.", "Restarts mode evidence."]) assert.ok(room.includes(t), t);
+  const council = await page(MIXED, { canControl: true, initial: { sel: "council", pending: { kind: "fs1", key: "COUNCIL_SKIP_BLOCKED", value: "off" } } });
+  assert.ok(council.includes("COUNCIL_SKIP_BLOCKED: on → off") && !council.includes("Type the key to confirm"), "not an emergency stop: no typed key");
+  // The number control: a stepper inside the row's bounds and step; the confirm as any FS1 change.
+  const n = u.numberOf(rowOf("BLACKOUT_BEFORE_MINUTES"));
+  assert.deepEqual([u.stepNumber("120", 1, n), u.stepNumber("120", -1, n), u.stepNumber("240", 1, n), u.stepNumber("30", -1, n), u.stepNumber("x", 1, n)], ["135", "105", "240", "30", "45"]);
+  const after = u.numberOf(rowOf("BLACKOUT_AFTER_MINUTES"));
+  assert.deepEqual([u.stepNumber("0", -1, after), u.stepNumber("90", 1, after)], ["0", "90"]);
+  assert.equal(u.numberText(n), "30–240 minutes, step 15");
+  assert.equal(u.numberOf(rowOf("SQUEEZE_GUARD")), null);
+  for (const v of ["105", "135"]) assert.ok(rowOf("BLACKOUT_BEFORE_MINUTES").values.includes(v), `${v} is one of the row's steps`);
+  const bl = await page(MIXED, { canControl: true, initial: { sel: "flag_blackout", pending: { kind: "fs1", key: "BLACKOUT_BEFORE_MINUTES", value: "135" } } });
+  for (const t of ["aria-label=\"Lower BLACKOUT_BEFORE_MINUTES\"", "aria-label=\"Raise BLACKOUT_AFTER_MINUTES\"", "30–240 minutes, step 15", "0–90 minutes, step 15", "BLACKOUT_BEFORE_MINUTES: 120 → 135", "Confirm change"]) assert.ok(bl.includes(t), t);
+  assert.doesNotMatch(bl, /aria-label="Event blackout: minutes before \(BLACKOUT_BEFORE_MINUTES\)"[^>]*role="radiogroup"/, "no row of every step");
+  // A viewer: the same four nodes, no control.
+  for (const sel of Object.keys(owned)) {
+    const v = await page(MIXED, { canControl: false, initial: { sel } });
+    assert.doesNotMatch(v, /role="radio"|Confirm change|aria-label="Raise|aria-label="Lower/, sel);
+    assert.match(v, /Owner only/, sel);
+  }
+});
+
+test("GT17 the Gating smoke asserts, read only, the five PR-G2.1 FS1 rows: present, written through Feature switches, each holding a value its row allows", () => {
+  const wf = readFileSync(new URL("../.github/workflows/deploy-nexus-dashboard.yml", import.meta.url), "utf8");
+  const at = wf.indexOf("- name: Smoke test the Gating view");
+  const step = wf.slice(at, wf.indexOf("\n      - name: ", at + 10));
+  assert.ok(at > 0 && step.length > 0);
+  const five = ["SQUEEZE_GUARD", "COUNCIL_SKIP_BLOCKED", "RANGE_CELL_GATE", "BLACKOUT_BEFORE_MINUTES", "BLACKOUT_AFTER_MINUTES"];
+  assert.ok(step.includes(`const FIVE = ${JSON.stringify(five).replace(/,/g, ", ")};`), "the five keys");
+  assert.match(step, /r\.write !== "feature-switch"/);
+  assert.match(step, /!r\.values\.map\(String\)\.includes\(String\(r\.value\)\)/, "the value is one its row allows");
+  assert.match(step, /FS1 rows missing or out of their values/);
+  assert.match(step, /fs1: Object\.fromEntries\(FIVE\.map/, "the live values are logged (no price: on/off and minutes)");
+  // Read only: the step never posts or sends a body.
+  assert.doesNotMatch(step, /method:\s*["']POST["']|body:\s*JSON\.stringify/);
+  // The same rule passes on every seeded Gating body (the production config).
+  for (const f of ["gating.json", "gating-pass.json", "gating-noplan.json", "gating-trigger.json"]) {
+    const body = JSON.parse(readFileSync(new URL(`./fixtures/nexus-gating/${f}`, import.meta.url), "utf8"));
+    for (const k of five) {
+      const r = body.switches.find((x) => x.key === k);
+      assert.ok(r && r.write === "feature-switch" && r.values.map(String).includes(String(r.value)), `${f}: ${k}`);
+    }
+  }
 });

@@ -32,10 +32,12 @@ import {
   squeezeGuardEnabled, councilSkipBlockedEnabled, decisionWeightedEnabled, decisionEngineEnabled, liquidityWitnessEnabled
 } from "./decision-engine.mjs";
 import { KNOB_REGISTRY, readKnobOverrides } from "./council-knobs.mjs";
+import { OWNER_KNOB_IDS, ownerKnobMin, readOwnerKnobs } from "./council-knob-owner.mjs";
+import { ROOM_PIN_STEP, readRoomPins } from "./room-pin.mjs";
 import { featureSwitchesPayload } from "./feature-switch-store.mjs";
 import { OMEGA_DEFAULTS } from "./omega-engine.mjs";
 import { ERA_SWITCHES } from "./ledger-omega4.mjs";
-import { blackoutWindow, readControl } from "./ea-signal.mjs";
+import { blackoutWindow, readControl, rangeCellGateMode } from "./ea-signal.mjs";
 import { strategyArmMode } from "./strategy-arm.mjs";
 import { strategyExecutionEnabled } from "./strategy-agents.mjs";
 import { gridAdaptMode } from "./grid-adapt.mjs";
@@ -51,10 +53,13 @@ export const GATING_VIEW_SCHEMA = "cryptophys.gating-view.v1";
  * (GRID_ADAPT_MODE and PR-RFC2b's HARMONIC_PRZ_LEVEL_MODE are changed on the Feature switches page; profit_lock_gate and
  * limit_first are Omega settings rows).
  */
-export const GATING_FS1_CONTROLS = Object.freeze(["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "SMC_ZONE_AHEAD_MODE", "TP1_KEY_ZONE_MODE", "ROOM_BREAKOUT_WAIVE", "AGENT_VETO_RULE", "COUNCIL_CONF_RETRY", "SMC_CONFIRM_MODE", "AMD_MANIPULATION_GUARD_MODE", "AMD_CORROBORATION_MODE"]);
+export const GATING_FS1_CONTROLS = Object.freeze(["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "SMC_ZONE_AHEAD_MODE", "TP1_KEY_ZONE_MODE", "ROOM_BREAKOUT_WAIVE", "AGENT_VETO_RULE", "COUNCIL_CONF_RETRY", "SMC_CONFIRM_MODE", "AMD_MANIPULATION_GUARD_MODE", "AMD_CORROBORATION_MODE",
+  // Gating phase 2, PR-G2.1 (owner "Ok fase 2"): the five FS1 rows behind the room check, the council skip, the cell gate and
+  // the event blackout (two number rows, step 15), changed here through the same FS1 POST.
+  "SQUEEZE_GUARD", "COUNCIL_SKIP_BLOCKED", "RANGE_CELL_GATE", "BLACKOUT_BEFORE_MINUTES", "BLACKOUT_AFTER_MINUTES"]);
 // RFC2c: its three switches are shown read only (changed on the Feature switches page); so is ICT_SETUP_MODE
-// (src/ict-setup.mjs), on the ICT setup node.
-export const GATING_FS1_READ_ONLY = Object.freeze(["GRID_ADAPT_MODE", "HARMONIC_PRZ_LEVEL_MODE", "profit_lock_gate", "limit_first", "SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE", "ICT_SETUP_MODE"]);
+// (src/ict-setup.mjs), on the ICT setup node; and RFC2c's follow-up ORB_REGIME_ROUTER_MODE.
+export const GATING_FS1_READ_ONLY = Object.freeze(["GRID_ADAPT_MODE", "HARMONIC_PRZ_LEVEL_MODE", "profit_lock_gate", "limit_first", "SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE", "ICT_SETUP_MODE", "ORB_REGIME_ROUTER_MODE"]);
 export const GATING_FS1_KEYS = Object.freeze([...GATING_FS1_CONTROLS, ...GATING_FS1_READ_ONLY]);
 
 /** The Omega settings the page shows; the first two are the owner's controls here (POST /omega/api/settings). */
@@ -332,7 +337,7 @@ async function smcZoneAheadRecent(env, now) {
 }
 
 /** Pure: every mode's thresholds with the live knobs (modeThresholds), the code's own, and the knob registry. */
-export function thresholdPart(env, { mode, knobs = {} } = {}) {
+export function thresholdPart(env, { mode, knobs = {}, owned = {}, rooms = null } = {}) {
   const modes = Object.fromEntries(Object.keys(MODE_THRESHOLDS).map((m) => {
     const t = modeThresholds(m, knobs);
     return [m, { quorum_min: t.quorum_min, min_rrr: t.min_rrr, lean: t.lean, target: t.target ?? "rrr" }];
@@ -344,8 +349,10 @@ export function thresholdPart(env, { mode, knobs = {} } = {}) {
     quorum_lean_band: LEAN, tp1_min_r: TP1_MIN_R,
     zone_ahead_need: { r: ZONE_NEED.risk, atr: ZONE_NEED.atr },
     room_atr_bounds: [SQUEEZE_RULE.min_atr, SQUEEZE_RULE.max_atr],
+    // PR-G2.3: each mode's room in force, who set it (default, the learner, the owner's pin) and the learner's own value.
+    room_atr_modes: rooms, room_pin: { step: ROOM_PIN_STEP, owner_write: true },
     cell_gate: { min_setups: CELL_GATE.min_setups, min_mean_r: CELL_GATE.min_mean_r, agents: [...RANGE_GATED_AGENTS] },
-    knobs: KNOB_REGISTRY.map((k) => ({ id: k.id, label: k.label, code: k.current, live: num(knobs?.[k.id]), min: k.min, max: k.max, step: k.step, unit: k.unit, write: "council-proposal" }))
+    knobs: KNOB_REGISTRY.map((k) => ({ id: k.id, label: k.label, code: k.current, live: num(knobs?.[k.id]), min: k.min, max: k.max, step: k.step, unit: k.unit, write: "council-proposal", owner_write: OWNER_KNOB_IDS.includes(k.id), owner_min: ownerKnobMin(k.id, env), set_by: owned?.[k.id] ? "owner" : num(knobs?.[k.id]) != null ? "tuner" : null, owner: owned?.[k.id] ? { since: owned[k.id].since ?? null, from: owned[k.id].from ?? null, revert: owned[k.id].revert ?? null } : null }))
   };
 }
 
@@ -362,7 +369,7 @@ export function configPart(env) {
     LIQUIDITY_WITNESS: onOff(liquidityWitnessEnabled(env)),
     EA_SIGNALS_ENABLED: String(env?.EA_SIGNALS_ENABLED ?? "true").trim().toLowerCase() === "false" ? "false" : "true",
     BLACKOUT_BEFORE_MINUTES: Math.round(beforeMs / 60_000), BLACKOUT_AFTER_MINUTES: Math.round(afterMs / 60_000),
-    RANGE_CELL_GATE: String(env?.RANGE_CELL_GATE ?? "on").trim().toLowerCase() === "off" ? "off" : "on",
+    RANGE_CELL_GATE: rangeCellGateMode(env),
     STRATEGY_ARM_MODE: strategyArmMode(env),
     GRID_ADAPT_MODE: gridAdaptMode(env)
   };
@@ -382,6 +389,7 @@ export function executionGatingRow(d) {
   const sl = e.sl_buffer && typeof e.sl_buffer === "object" ? e.sl_buffer : null;
   const lf = e.limit_first_discipline && typeof e.limit_first_discipline === "object" ? e.limit_first_discipline : null;
   const sw = e.scalp_weights && typeof e.scalp_weights === "object" ? e.scalp_weights : null;
+  const orb = e.orb_regime && typeof e.orb_regime === "object" ? e.orb_regime : null;
   const q = (x) => (x && typeof x === "object" ? { long_share: egNum(x.long_share), short_share: egNum(x.short_share), score: egNum(x.score) } : null);
   const p = (x) => (x && typeof x === "object" ? { long: egBool(x.long), short: egBool(x.short) } : null);
   return {
@@ -389,7 +397,8 @@ export function executionGatingRow(d) {
     action: str(d.trade?.action, 20), agent: str(d.trade?.agent, 60),
     sl_buffer: sl ? { mode: str(sl.mode, 10), applies: egBool(sl.applies), pools: words(sl.pools).slice(0, 6), move_atr: egNum(sl.move_atr), move_r: egNum(sl.move_r), rrr_from: egNum(sl.rrr_from), rrr_to: egNum(sl.rrr_to), min_rrr: egNum(sl.min_rrr), reward_passes_after: egBool(sl.reward_passes_after), applied: Boolean(sl.applied) } : null,
     limit_first_discipline: lf ? { mode: str(lf.mode, 10), fires: egBool(lf.fires), edge_away_atr: egNum(lf.edge_away_atr), tested: egBool(lf.tested), breakout: str(lf.breakout, 40), would: str(lf.would, 20), reason: str(lf.reason, 200) } : null,
-    scalp_weights: sw ? { mode: str(sw.mode, 10), adjusted: egBool(sw.adjusted), d1_weight_from: egNum(sw.d1_weight_from), d1_weight_to: egNum(sw.d1_weight_to), m15_weight: egNum(sw.m15_weight), quorum_from: q(sw.quorum_from), quorum_to: q(sw.quorum_to), pass_from: p(sw.pass_from), pass_to: p(sw.pass_to), changes: egBool(sw.changes) } : null
+    scalp_weights: sw ? { mode: str(sw.mode, 10), adjusted: egBool(sw.adjusted), d1_weight_from: egNum(sw.d1_weight_from), d1_weight_to: egNum(sw.d1_weight_to), m15_weight: egNum(sw.m15_weight), quorum_from: q(sw.quorum_from), quorum_to: q(sw.quorum_to), pass_from: p(sw.pass_from), pass_to: p(sw.pass_to), changes: egBool(sw.changes) } : null,
+    orb_regime: orb ? { mode: str(orb.mode, 10), regime: str(orb.regime, 30), width_atr: egNum(orb.width_atr), session: str(orb.session, 20), h1_regime: str(orb.h1_regime, 30), would: str(orb.would, 20), risk_scale_would: egNum(orb.risk_scale_would), why: str(orb.why, 200) } : null
   };
 }
 
@@ -578,8 +587,8 @@ async function lastPlan(env) {
  */
 export async function readGatingView(rawEnv, { now = Date.now() } = {}) {
   const env = readOnlyEnv(rawEnv);
-  const [decision, mode, knobs, settings, plan, egRecent, smcRecent] = await Promise.all([
-    latestDecision(env), tradingMode(env).catch(() => null), readKnobOverrides(env, { now }).catch(() => ({})), omegaSettings(env), lastPlan(env), recentExecutionGating(env), smcZoneAheadRecent(env, now)
+  const [decision, mode, knobs, settings, plan, egRecent, smcRecent, owned, rooms] = await Promise.all([
+    latestDecision(env), tradingMode(env).catch(() => null), readKnobOverrides(env, { now }).catch(() => ({})), omegaSettings(env), lastPlan(env), recentExecutionGating(env), smcZoneAheadRecent(env, now), readOwnerKnobs(env).catch(() => ({})), readRoomPins(env).catch(() => null)
   ]);
   let switches = null;
   try {
@@ -598,7 +607,7 @@ export async function readGatingView(rawEnv, { now = Date.now() } = {}) {
     witnesses: witnessPart(decision),
     quorum: quorumPart(decision),
     guardrails: guardrailPart(decision),
-    thresholds: thresholdPart(env, { mode: mode ?? decision?.trading_mode ?? "intraday", knobs }),
+    thresholds: thresholdPart(env, { mode: mode ?? decision?.trading_mode ?? "intraday", knobs, owned, rooms }),
     switches,
     config,
     omega,

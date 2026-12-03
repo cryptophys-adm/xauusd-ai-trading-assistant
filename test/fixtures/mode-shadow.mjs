@@ -46,7 +46,7 @@ export const loaded = ({ regime = "normal-ranging", news = -0.9, decision = "BUY
 /** The agents live in the fixture: the default (always) and range_fade (a range strategy). */
 // RFC2c's three switches off: these scenarios pin main's stored record byte for byte, and "record" (the default) adds
 // its own execution_gating field; test/execution-gating.test.mjs proves record leaves the stance, trade, signal and Omega as off.
-export const ENV_BASE = Object.freeze({ MODEL_RATE_LIMIT_RETRY_MS: "0", SL_LIQUIDITY_BUFFER_MODE: "off", LIMIT_FIRST_DISCIPLINE_MODE: "off", SCALP_HORIZON_WEIGHTS_MODE: "off", STRATEGY_AGENTS_LIVE: "range_fade" });
+export const ENV_BASE = Object.freeze({ MODEL_RATE_LIMIT_RETRY_MS: "0", SL_LIQUIDITY_BUFFER_MODE: "off", LIMIT_FIRST_DISCIPLINE_MODE: "off", SCALP_HORIZON_WEIGHTS_MODE: "off", ORB_REGIME_ROUTER_MODE: "off", STRATEGY_AGENTS_LIVE: "range_fade" });
 
 /** 1m bars from `from`, rising one point a minute from 4000 (the long plans reach their targets). */
 export const risingBars = (from, n = 180) => Array.from({ length: n }, (_, i) => ({ open_time: iso(from + i * M1), close_time: iso(from + (i + 1) * M1), open: 4000 + i * 0.25, high: 4000.5 + i * 0.25, low: 3999.5 + i * 0.25, close: 4000.25 + i * 0.25 }));
