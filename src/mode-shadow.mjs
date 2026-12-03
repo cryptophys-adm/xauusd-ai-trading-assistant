@@ -12,7 +12,7 @@
 //   MODE_SHADOW_EVIDENCE  "on" (default) | "off": no shadow row written or derived; the selector reads live only, as before.
 //   MODE_PROBATION        "on" (default) | "off": no probation and no risk scale.
 // Nothing here reaches a room, a council, a price in a room, the EA or a model.
-import { tp1KeyZoneMode } from "./strategy-engine.mjs";
+import { tp1KeyZoneMode, squeezeGuardEnabled, SQUEEZE_OFF_RULE } from "./strategy-engine.mjs";
 import { zoneRuleToken, zoneAimRuleToken } from "./zone-types.mjs";
 
 export function modeShadowEvidence(env) {
@@ -34,7 +34,9 @@ export function modeProbationMode(env) {
  * ":no_<token>" per rule left off): they move stops and targets in every mode, so the evidence restarts at their deploy.
  * The plans keep zone_rules (the base's distances), so a replay keeps a base arm.
  */
-export const ruleVersionOf = (env) => `tp1_kz:${tp1KeyZoneMode(env)}${[zoneRuleToken(env), zoneAimRuleToken(env)].filter(Boolean).map((t) => `+${t}`).join("")}`;
+// PR-G2.1 (Gating phase 2): SQUEEZE_GUARD "off" (an FS1 emergency stop) changes which checks exist in every mode, so it adds
+// "+squeeze_guard:off" and the evidence restarts; on (the default) adds nothing, the version as before.
+export const ruleVersionOf = (env) => `tp1_kz:${tp1KeyZoneMode(env)}${[zoneRuleToken(env), zoneAimRuleToken(env), squeezeGuardEnabled(env) ? null : SQUEEZE_OFF_RULE].filter(Boolean).map((t) => `+${t}`).join("")}`;
 
 /** The probation (owner via the orchestrator, MS2): a switch to a mode with fewer live setups is one. */
 export const MODE_PROBATION_RULES = Object.freeze({ min_live_setups: 31, fail_setups: 15, risk_scale: 0.5 });

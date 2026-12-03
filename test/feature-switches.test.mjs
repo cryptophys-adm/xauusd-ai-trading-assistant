@@ -39,6 +39,9 @@ import { councilConfRetryMode } from "../src/council-conf-retry.mjs";
 import { eventTriggerMode } from "../src/event-trigger.mjs";
 import { cfcMode, CFC_MODES } from "../src/cfc-triggers.mjs";
 import { configuredLiveAgents } from "../src/strategy-agents.mjs";
+import { squeezeGuardEnabled } from "../src/strategy-engine.mjs";
+import { councilSkipBlockedEnabled } from "../src/decision-engine.mjs";
+import { rangeCellGateMode, blackoutBeforeMinutes, blackoutAfterMinutes } from "../src/ea-signal.mjs";
 import { modeShadowEvidence, modeProbationMode } from "../src/mode-shadow.mjs";
 import { liquidityWitnessEnabled } from "../src/decision-engine.mjs";
 import { lensRoomLine, LENS_ROOM_LINES, lensLevelReadings } from "../src/lens-steps.mjs";
@@ -138,8 +141,9 @@ test("FS-1 the registry: every switch's config_value is wrangler.jsonc's, read f
   for (const e of FEATURE_SWITCHES) assert.equal(e.era_switch, ERA_SWITCHES.includes(e.key), e.key);
   // restarts_mode_evidence: TP1_KEY_ZONE_MODE and every ZONE_* switch, KEY_LEVEL_ZONE_TYPES included, but Z5's
   // ZONE_READINGS (measurement and the decision-side brake, no rule of its own); nothing else.
-  for (const e of FEATURE_SWITCHES) assert.equal(e.restarts_mode_evidence, e.key === "TP1_KEY_ZONE_MODE" || e.key === "KEY_LEVEL_ZONE_TYPES" || (e.key.startsWith("ZONE_") && e.key !== "ZONE_READINGS"), e.key);
-  assert.deepEqual(FEATURE_SWITCHES.filter((e) => e.emergency_stop).map((e) => e.key), ["ZONE_PRIORITY", "KEY_LEVEL_ZONE_TYPES", "SHADOW_KNOWLEDGE_ENABLED", "CLAUDE_SHADOW", "COUNCIL_SHADOW_MODELS", "ROUTER_DECISION", "ROUTER_TEXT"]);
+  // PR-G2.1: SQUEEZE_GUARD too (off adds "+squeeze_guard:off" to the rule version, test/gating-phase2.test.mjs G21-3).
+  for (const e of FEATURE_SWITCHES) assert.equal(e.restarts_mode_evidence, e.key === "TP1_KEY_ZONE_MODE" || e.key === "KEY_LEVEL_ZONE_TYPES" || e.key === "SQUEEZE_GUARD" || (e.key.startsWith("ZONE_") && e.key !== "ZONE_READINGS"), e.key);
+  assert.deepEqual(FEATURE_SWITCHES.filter((e) => e.emergency_stop).map((e) => e.key), ["ZONE_PRIORITY", "KEY_LEVEL_ZONE_TYPES", "SQUEEZE_GUARD", "RANGE_CELL_GATE", "SHADOW_KNOWLEDGE_ENABLED", "CLAUDE_SHADOW", "COUNCIL_SHADOW_MODELS", "ROUTER_DECISION", "ROUTER_TEXT"]);
   assert.deepEqual(FEATURE_SWITCHES.filter((e) => e.read_only).map((e) => e.key), ["METRIC_REBUTTAL"]);
   // The values the code knows: the panel's ⊆ the code's; ZONE_AHEAD_MODE's record and off are config-only.
   assert.deepEqual([...switchByKey("ZONE_AHEAD_MODE").values, ...switchByKey("ZONE_AHEAD_MODE").config_only].sort(), [...ZONE_AHEAD_MODES].sort());
@@ -192,6 +196,12 @@ const ACCESSOR = {
   EVENT_TRIGGER_MODE: (env) => eventTriggerMode(env),
   CFC_MODE: (env) => cfcMode(env),
   STRATEGY_AGENTS_LIVE: (env) => configuredLiveAgents(env),
+  // PR-G2.1 (Gating phase 2).
+  SQUEEZE_GUARD: (env) => (squeezeGuardEnabled(env) ? "on" : "off"),
+  RANGE_CELL_GATE: (env) => rangeCellGateMode(env),
+  COUNCIL_SKIP_BLOCKED: (env) => (councilSkipBlockedEnabled(env) ? "on" : "off"),
+  BLACKOUT_BEFORE_MINUTES: (env) => String(blackoutBeforeMinutes(env)),
+  BLACKOUT_AFTER_MINUTES: (env) => String(blackoutAfterMinutes(env)),
   MODE_SHADOW_EVIDENCE: (env) => modeShadowEvidence(env),
   MODE_PROBATION: (env) => modeProbationMode(env),
   LIQUIDITY_WITNESS: (env) => (liquidityWitnessEnabled(env) ? "on" : "off"),
@@ -354,7 +364,7 @@ test("FS-6 GET payload: the promised shape; no email, account or identity key; s
   assert.equal(p.switches.length, FEATURE_SWITCHES.length);
   for (const r of p.switches) {
     const keys = Object.keys(r);
-    assert.deepEqual(keys.filter((k) => !ROW_KEYS.includes(k)), r.key === "AGENT_VETO_RULE" || r.key === "ROOM_BREAKOUT_WAIVE" || r.key === "FRESH_PATTERN_MODE" ? ["auto_revert"] : r.key === "ZONE_AHEAD_MODE" || r.key === "ZONE_AIM_OFF" ? ["zone_hold"] : r.key === "AMD_MANIPULATION_GUARD_MODE" || r.key === "AMD_CORROBORATION_MODE" ? ["amd_metrics"] : [], `${r.key}: no extra key`);
+    assert.deepEqual(keys.filter((k) => !ROW_KEYS.includes(k)), r.key === "AGENT_VETO_RULE" || r.key === "ROOM_BREAKOUT_WAIVE" || r.key === "FRESH_PATTERN_MODE" ? ["auto_revert"] : r.key === "ZONE_AHEAD_MODE" || r.key === "ZONE_AIM_OFF" ? ["zone_hold"] : r.key === "AMD_MANIPULATION_GUARD_MODE" || r.key === "AMD_CORROBORATION_MODE" ? ["amd_metrics"] : r.key === "BLACKOUT_BEFORE_MINUTES" || r.key === "BLACKOUT_AFTER_MINUTES" ? ["number"] : [], `${r.key}: no extra key`);
     assert.deepEqual(ROW_KEYS.filter((k) => !keys.includes(k)), [], `${r.key}: every key`);
     assert.ok(["override", "config", "default"].includes(r.source));
     assert.ok(r.set_by === null || ["owner", "aether", "agent", "system"].includes(r.set_by), `${r.key}: set_by a role word`);
@@ -718,5 +728,8 @@ test("FS-13 ruling 2: every entry point of the AI Worker resolves the overrides 
   // The AI Worker's own modules read each key only in its accessor (one reader per key, the one FS-2 pins).
   const srcDir = new URL("../src/", import.meta.url);
   const text = readdirSync(srcDir).filter((f) => /\.(mjs|ts)$/.test(f) && !f.endsWith(".d.mts")).map((f) => readFileSync(new URL(f, srcDir), "utf8")).join("\n");
-  for (const e of AI_ROWS) assert.ok(text.match(new RegExp(`env\\??\\.${e.key}\\b`, "g"))?.length <= 1, `${e.key}: one reader`);
+  // RANGE_CELL_GATE (PR-G2.1): two readers of one rule, eaSignal's inline read (hashed: ENGINE_CODE, left untouched) and
+  // rangeCellGateMode; test/gating-phase2.test.mjs G21-6 pins them equal.
+  const READERS = { RANGE_CELL_GATE: 2 };
+  for (const e of AI_ROWS) assert.ok(text.match(new RegExp(`env\\??\\.${e.key}\\b`, "g"))?.length <= (READERS[e.key] ?? 1), `${e.key}: one reader`);
 });

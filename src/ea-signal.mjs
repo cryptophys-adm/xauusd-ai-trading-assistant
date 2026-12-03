@@ -334,12 +334,37 @@ async function liquiditySignalFields(env, { now, mode }) {
 }
 
 /** Loads the latest decision, the event gate and the feed price, and builds the signal. Never throws. */
-/** The EA's event blackout in force: BLACKOUT_MINUTES on both sides, else BLACKOUT_BEFORE_MINUTES (120) and BLACKOUT_AFTER_MINUTES (30). */
+/** The blackout's defaults, in minutes before and after an event (FS1's rows, PR-G2.1, keep them as the code default). */
+export const BLACKOUT_DEFAULTS = Object.freeze({ before: 120, after: 30 });
+/** Pure: minutes from a raw value: a set, non-empty, finite number (at least 0), else `fallback`. */
+export const blackoutMinutesOf = (raw, fallback) => {
+  const s = raw == null ? "" : String(raw).trim();
+  const n = s === "" ? NaN : Number(s);
+  return Number.isFinite(n) ? Math.max(0, n) : fallback;
+};
+/** The minutes before an event (BLACKOUT_BEFORE_MINUTES, the key's one reader; FS1 row "Blackout before an event"). */
+export const blackoutBeforeMinutes = (env) => blackoutMinutesOf(env?.BLACKOUT_BEFORE_MINUTES, BLACKOUT_DEFAULTS.before);
+/** The minutes after an event (BLACKOUT_AFTER_MINUTES, the key's one reader; FS1 row "Blackout after an event"). 0 is 0. */
+export const blackoutAfterMinutes = (env) => blackoutMinutesOf(env?.BLACKOUT_AFTER_MINUTES, BLACKOUT_DEFAULTS.after);
+/**
+ * The EA's event blackout in force: BLACKOUT_MINUTES on both sides, else BLACKOUT_BEFORE_MINUTES (120) and
+ * BLACKOUT_AFTER_MINUTES (30). PR-G2.1: an explicit 0 is now 0 (before, `Number(x) || default` read "0" as the default);
+ * neither key is set in wrangler.jsonc, so the window in force is unchanged.
+ */
 export function blackoutWindow(env) {
   const both = Number(env?.BLACKOUT_MINUTES);
-  const beforeMs = Math.max(0, (Number.isFinite(both) ? both : (Number(env?.BLACKOUT_BEFORE_MINUTES) || 120))) * 60_000;
-  const afterMs = Math.max(0, (Number.isFinite(both) ? both : (Number(env?.BLACKOUT_AFTER_MINUTES) || 30))) * 60_000;
+  const beforeMs = Math.max(0, (Number.isFinite(both) ? both : blackoutBeforeMinutes(env))) * 60_000;
+  const afterMs = Math.max(0, (Number.isFinite(both) ? both : blackoutAfterMinutes(env))) * 60_000;
   return { beforeMs, afterMs };
+}
+
+/**
+ * Range mode's cell gate: "on" unless RANGE_CELL_GATE is "off" (FS1 emergency stop, PR-G2.1; the Gating view and the panel
+ * read it here). eaSignal keeps its own inline read of the same rule: eaSignal is hashed (ENGINE_CODE), and a refactor of
+ * its text would move ENGINE_CODE_HASH for nothing. test/gating-phase2.test.mjs G21-6 pins the two rules equal.
+ */
+export function rangeCellGateMode(env) {
+  return String(env?.RANGE_CELL_GATE ?? "on").trim().toLowerCase() === "off" ? "off" : "on";
 }
 
 // K1 (cost brief 2026-11-27, orchestrator OK): the signal needs only the last closed 5m bars of the feed (the market price
