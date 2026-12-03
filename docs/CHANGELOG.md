@@ -5,6 +5,10 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-03
+- feat(nexus): Gating phase 2, the room pin per trading mode on the Gating page (the UI for PR-G2.3): the Room node carries the mode in force's room as an owner control and the other three modes below it, through `POST /omega/api/room-pin` (Nexus' unchanged `/omega/api/*` forward: the person's Access identity, same origin).
+  - Each mode shows its room in force (× the 1H average range), who set it (default, learner, owner pin; violet for the pin) and since when, and beside a pin the learner's own value; a stepper inside 0.5–1.5 in steps of 0.05.
+  - Preview first (`{ mode, value }`, no write) with the learner's replay of the mode (decisions, scored, accuracy at the value in force, and its arm at the value when it has one, else "untested"); the confirm repeats `from` (`stale` shows the fresh preview); Unpin returns the learner's value. Frozen (`ROOM_TUNING_MODE` default) shows the reason and no control; a viewer reads only.
+  - Render-check views GatingPanelRoom*; test GT19 (GT7 extended). No server change.
 - feat(switches): Gating phase 2, PR-G2.4 (owner "Ok fase 2", relayed by the orchestrator): the range cell bar as two FS1 number rows, `CELL_GATE_MIN_SETUPS` (20 to 60, step 5, default 30) and `CELL_GATE_MIN_MEAN_R` (+0.00 to +0.30R, step 0.05, default 0.1), test/gating-phase2-cell.test.mjs G24-1..4.
   - `src/htf-cells.mjs` `cellGateOf` reads them (outside the bounds or off a step: the code's `CELL_GATE`); `cellGateInputs` in `src/ea-signal.mjs` re-reads each stored cell's status under that bar (`regateCells`) before the unchanged `applyCellGate`; at the code's bar the cells pass through as they are.
   - Only the live gate: the plan learner's stored cells, the mode selector's range evidence, the range shadow and the Omega note text keep the code's bar.

@@ -265,7 +265,9 @@ test("GT7 each control posts only to its existing route (URL and method), and th
     [{ kind: "trading_mode", action: "auto" }, "/omega/api/trading-mode", { action: "auto" }],
     [{ kind: "strategy_arm", strategy_id: "range_fade", action: "arm", expected_version: 4, request_id: "r1" }, "/omega/api/strategy-arm", { strategy_id: "range_fade", action: "arm", request_id: "r1", expected_version: 4 }],
     [{ kind: "knob", knob: "decision.quorum_min.intraday", value: 0.55, from: 0.5 }, "/omega/api/council-knobs", { knob: "decision.quorum_min.intraday", value: 0.55, confirm: true, from: 0.5 }],
-    [{ kind: "knob_reset", knob: "decision.quorum_min.intraday" }, "/omega/api/council-knobs", { knob: "decision.quorum_min.intraday", reset: true }]
+    [{ kind: "knob_reset", knob: "decision.quorum_min.intraday" }, "/omega/api/council-knobs", { knob: "decision.quorum_min.intraday", reset: true }],
+    [{ kind: "room_pin", mode: "swing", value: 1.25, from: 1 }, "/omega/api/room-pin", { mode: "swing", value: 1.25, confirm: true, from: 1 }],
+    [{ kind: "room_unpin", mode: "swing" }, "/omega/api/room-pin", { mode: "swing", reset: true }]
   ];
   for (const k of GATING_FS1_CONTROLS) { const v = k.startsWith("BLACKOUT_") ? "135" : "off"; changes.push([{ kind: "fs1", key: k, value: v }, "/omega/api/feature-switches", { key: k, value: v }]); }
   for (const [c, path, body] of changes) {
@@ -274,7 +276,7 @@ test("GT7 each control posts only to its existing route (URL and method), and th
     const r = await u.sendChange(c, fake);
     assert.equal(r.ok, true, JSON.stringify(c));
     assert.deepEqual(calls, [{ url: path, method: "POST", body, credentials: "same-origin" }], `${c.kind}: one POST to ${path}`);
-    assert.equal(u.CONTROL_ROUTES[c.kind === "knob_reset" ? "knob" : c.kind].path, path);
+    assert.equal(u.CONTROL_ROUTES[c.kind === "knob_reset" ? "knob" : c.kind === "room_unpin" ? "room_pin" : c.kind].path, path);
   }
   assert.equal(u.CONTROL_ROUTES.fs1.path, u.FS_PATH, "FS1's own write path (lib/featureSwitches.ts postSwitch)");
   // A refused change reads the route's own error code.
@@ -283,11 +285,11 @@ test("GT7 each control posts only to its existing route (URL and method), and th
   assert.deepEqual(await u.sendChange(changes[1][0], async () => { throw new Error("down"); }), { ok: false, error: "network" });
   // Every route is an existing owner route of the Omega Worker (never a new one).
   const omega = read("workers/xauusd-omega/src/omega.mjs");
-  for (const p of ["/api/feature-switches", "/api/settings", "/api/control", "/api/trading-mode", "/api/strategy-arm", "/api/council-knobs"]) assert.match(omega, new RegExp(`route === "POST ${p.replace(/\//g, "\\/")}"`), p);
+  for (const p of ["/api/feature-switches", "/api/settings", "/api/control", "/api/trading-mode", "/api/strategy-arm", "/api/council-knobs", "/api/room-pin"]) assert.match(omega, new RegExp(`route === "POST ${p.replace(/\//g, "\\/")}"`), p);
   // The page writes nothing else: no fetch of its own, no other POST, no other path.
   const pg = src("pages/Gating.tsx"), lib = src("lib/gating.ts");
   assert.doesNotMatch(pg, /\bfetch\(|method: "POST"/, "the page sends through lib/gating.ts only");
-  assert.deepEqual([...lib.matchAll(/"(\/omega\/api\/[a-z-]+)"/g)].map((m) => m[1]).sort(), ["/omega/api/control", "/omega/api/council-knobs", "/omega/api/settings", "/omega/api/strategy-arm", "/omega/api/strategy-arm", "/omega/api/trading-mode"], "FS1's is FS_PATH");
+  assert.deepEqual([...lib.matchAll(/"(\/omega\/api\/[a-z-]+)"/g)].map((m) => m[1]).sort(), ["/omega/api/control", "/omega/api/council-knobs", "/omega/api/room-pin", "/omega/api/settings", "/omega/api/strategy-arm", "/omega/api/strategy-arm", "/omega/api/trading-mode"], "FS1's is FS_PATH");
   assert.match(lib, /fs1: \{ method: "POST", path: FS_PATH \}/);
 });
 
@@ -669,4 +671,53 @@ test("GT18 PR-G2.2: the council knobs are owner controls (preview with the shado
   const route = omega.slice(omega.indexOf('route === "POST /api/council-knobs"'), omega.indexOf("FS1 (owner 2026-11-25"));
   assert.match(route, /personJson\(request, url, identity, 1024\)/, "a person, same origin, JSON");
   assert.match(route, /identity\.sub !== ownerSub\) return json\(\{ error: "owner_only" \}, 403\)/);
+});
+
+test("GT19 PR-G2.3: the room pin per trading mode on the Room node (preview with the learner's replay, a confirm repeating from, unpin), frozen and viewer read only", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const { ROOM_PIN_STEP } = await import("../src/room-pin.mjs");
+  const { ROOM_MODES, ROOM_MIN, ROOM_MAX } = await import("../src/room-tuning.mjs");
+  assert.equal(u.CONTROL_ROUTES.room_pin.path, "/omega/api/room-pin");
+  assert.deepEqual(Object.keys(MIXED.thresholds.room_atr_modes), [...ROOM_MODES], "a row per mode");
+  // The rows as /api/gating gives them: the learner's bounds and the pin's step.
+  const r = u.roomOf(MIXED, "intraday");
+  assert.deepEqual([r.value, r.source, r.min, r.max, r.step, r.ownerWrite, r.frozen], [1, "default", ROOM_MIN, ROOM_MAX, ROOM_PIN_STEP, true, false]);
+  assert.deepEqual([u.stepRoom(1, 1, r), u.stepRoom(1, -1, r), u.stepRoom(1.5, 1, r), u.stepRoom(0.5, -1, r), u.stepRoom(1.15, 1, r)], [1.05, 0.95, 1.5, 0.5, 1.2]);
+  assert.deepEqual([u.roomText(1), u.roomText(1.25), u.roomText(null)], ["1× ATR", "1.25× ATR", "—"]);
+  // The node: the mode in force's room is the pin control; without room_atr_modes (an older read) read only, as before.
+  const setting = (g) => u.NODE_BY_ID.room.settings(g).find((s) => s.k.startsWith("room ATR"));
+  assert.deepEqual(setting(MIXED).control, { kind: "room_pin", mode: "intraday" });
+  const old = { ...MIXED, thresholds: { ...MIXED.thresholds, room_atr_modes: undefined } };
+  assert.deepEqual([setting(old).control, setting(old).where], [undefined, "auto"]);
+  const frozen = { ...MIXED, thresholds: { ...MIXED.thresholds, room_atr_modes: Object.fromEntries(ROOM_MODES.map((m) => [m, { value: 1, source: "frozen", learner: 1, since: null }])) } };
+  assert.deepEqual([setting(frozen).control, setting(frozen).where, setting(frozen).v], [undefined, "config", "1× ATR · frozen"]);
+  // Bodies: the preview { mode, value } only; the pin repeats from; the unpin is reset; a stale refusal brings the fresh preview.
+  const calls = [];
+  const answer = (body, status = 200) => async (url, init) => { calls.push({ url, body: JSON.parse(init.body), credentials: init.credentials, method: init.method }); return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }); };
+  const pv = await u.previewRoomPin("intraday", 1.25, answer({ ok: true, confirm_required: true, preview: { mode: "intraday", from: 1, value: 1.25, learner: 1 } }));
+  assert.deepEqual([pv.ok, calls.at(-1)], [true, { url: "/omega/api/room-pin", body: { mode: "intraday", value: 1.25 }, credentials: "same-origin", method: "POST" }]);
+  const stale = await u.sendChange({ kind: "room_pin", mode: "intraday", value: 1.25, from: 1 }, answer({ ok: false, error: "stale", preview: { from: 1.1, value: 1.25 } }, 400));
+  assert.deepEqual([stale, calls.at(-1).body], [{ ok: false, error: "stale", preview: { from: 1.1, value: 1.25 } }, { mode: "intraday", value: 1.25, confirm: true, from: 1 }]);
+  await u.sendChange({ kind: "room_unpin", mode: "swing" }, answer({ ok: true, changed: true }));
+  assert.deepEqual(calls.at(-1).body, { mode: "swing", reset: true });
+  for (const code of ["room_tuning_frozen", "stale", "unchanged", "invalid_value", "not_pinned", "owner_only", "unavailable"]) assert.notEqual(u.roomErrorWords(code), "refused. Nothing changed.", code);
+  // The replay in words; an untested value says so.
+  const ev = { active: 1, decisions: 412, scored: 388, accuracy: 0.44, entries_taken: 51, arm: { value: 1.25, verdict: "not_better", accuracy: 0.43, control_accuracy: 0.44, same_decisions: 380, differing_decisions: 22 } };
+  assert.deepEqual(u.roomEvidenceLines(ev, 1.25), ["412 decisions over the learner's last 21 days, 388 scored; at the value in force (1× ATR) 44% right, 51 entries",
+    "the learner's arm at 1.25× ATR: not better than the value in force · 43% right against 44% for the value in force, over 380 decisions (22 decided differently)"]);
+  assert.match(u.roomEvidenceLines({ ...ev, arm: null }, 1.15)[1], /no arm at 1\.15× ATR .*untested/);
+  // Pages: the owner gets a stepper per mode (the mode in force on the node, the others below); frozen and a viewer get none.
+  const owner = await page(MIXED, { canControl: true, initial: { sel: "room" } });
+  for (const m of ROOM_MODES) assert.ok(owner.includes(`aria-label="Raise the ${m} room"`), m);
+  assert.match(owner, /Room in the other modes/);
+  const fz = await page(frozen, { canControl: true, initial: { sel: "room" } });
+  assert.doesNotMatch(fz, /aria-label="Raise the|>Preview<|room pin · owner/);
+  const viewer = await page(MIXED, { canControl: false, initial: { sel: "room" } });
+  assert.doesNotMatch(viewer, /aria-label="Raise the|>Preview<|>Unpin<|Confirm pin/);
+  // The route: a person, same origin, the owner only, on the Omega Worker; Nexus forwards /omega/api/* unchanged.
+  const omega = read("workers/xauusd-omega/src/omega.mjs");
+  const route = omega.slice(omega.indexOf('route === "POST /api/room-pin"'), omega.indexOf('route === "POST /api/council-knobs"'));
+  assert.match(route, /personJson\(request, url, identity, 512\)/);
+  assert.match(route, /identity\.sub !== ownerSub\) return json\(\{ error: "owner_only" \}, 403\)/);
+  assert.doesNotMatch(read("workers/xauusd-nexus-dashboard/src/index.ts"), /room-pin/);
 });
