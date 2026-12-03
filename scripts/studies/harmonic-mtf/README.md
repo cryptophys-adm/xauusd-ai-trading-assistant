@@ -31,6 +31,9 @@ Held-out hygiene: harmonic-prz-study-v2 holds out every bar from 2026-12-03T05:0
 | PLAN-CP5.md | HMTF-CP5 (HMTF-CP with a 5m arm; 5m chart patterns are not live and uncalibrated), frozen before computing | f53ad0b18e6f9631f6253ff3397a4a707867bbbaaf128c216c4a95ec72c3d724 |
 | cp5.mjs | cp.mjs + 5m arm, Holm over {overall, 5m, 15m}, 5m with-trend table, seed 20261208; run once at main b9178b5 | b299f7f7e6b0d2be1fcb7846ec847c2b6e6c95ddc9460aa8959718e1c3afb9ca |
 | result-cp5.json | HMTF-CP5 result (price-free) | 681ed516ab055db40d562599bd35628a64b69b39640394611bb47ea277665aa2 |
+| PLAN-CP5C.md | HMTF-CP5C (5m: opposite chart-pattern projections that land in the PRZ, as co-primary; A split by branch), frozen before computing | 1fa879f92860711972f64f07d1e4582702dff4ac77cd168353ef5ea97566e75c |
+| cp5c.mjs | cp5.mjs + C − not-C family (5m only), A-line / A-target split, seed 20261209; run once at main b9178b5 | 083d236d2d19065c7f8a6bcbd0b7fc425cff5e14d7d630ecb53869085c1f66e4 |
+| result-cp5c.json | HMTF-CP5C result (price-free) | 7a87432d080771e4da8a946c2990aff5593d25633a506c5bdd71ca39aed9621e |
 
 Code as run: origin/main 172fd9a.
 - src/harmonic-patterns.mjs dab5258b…
@@ -56,6 +59,7 @@ Place the three data files in `scripts/studies/harmonic-mtf/data/` and check the
     node scripts/studies/harmonic-mtf/retest.mjs scripts/studies/harmonic-mtf .   # writes result-retest.json (same main requirement as trend.mjs)
     node scripts/studies/harmonic-mtf/cp.mjs     scripts/studies/harmonic-mtf .   # writes result-cp.json (same main requirement)
     node scripts/studies/harmonic-mtf/cp5.mjs    scripts/studies/harmonic-mtf .   # writes result-cp5.json (same main requirement)
+    node scripts/studies/harmonic-mtf/cp5c.mjs   scripts/studies/harmonic-mtf .   # writes result-cp5c.json (same main requirement)
 
 The result scripts are deterministic (seeded bootstraps).
 
@@ -88,3 +92,7 @@ The result scripts are deterministic (seeded bootstraps).
   - Every Holm verdict is "not_proven" or "insufficient".
   - On 5m, confluence A reverses more often on train (+0.21) but less often on test (−0.14), with lower net R on test.
   - The chart pattern's measured target as a take-profit has a positive but heavy-tailed mean: it is hit only about 15% of the time, but sits far away (beyond T2 in 261 of 274). Its test CIs include 0.
+- HMTF-CP5C, 5m projections into the PRZ:
+  - C is present at 197 of 227 scored 5m events, leaving only 7 not-C events on test, so every verdict is "insufficient".
+  - The train difference was positive on R (+0.68R to T1) and the test difference negative (−0.65R).
+  - The A target branch is rare (13 events); almost all of A is the line branch.
