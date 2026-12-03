@@ -22,6 +22,9 @@ Held-out hygiene: harmonic-prz-study-v2 holds out every bar from 2026-12-03T05:0
 | PLAN-TREND.md | HMTF-TREND (with vs against the higher-timeframe SMC trend), labelled follow-up frozen before computing | 4e087108d73ddf90f77c5885a118aff6bf854ad3b303488037420c536a7f1b8e |
 | trend.mjs | study.mjs + edits (trend class, first INVALIDATED per identity, output, seed 20261205); run at main b9178b5 | 3ef4fe3a6838e6b3f6169debb0e793c13012daf93119608240951798e8c21cc7 |
 | result-trend.json | HMTF-TREND result (price-free) | 0b3f7cfc8eef33445044022ea6690f6268c9d898ab0f6c65c64eb3015aafdd61 |
+| PLAN-RETEST.md | HMTF-RETEST (reversals that retest the PRZ), labelled follow-up frozen before computing | 2b5814a6ff84c88fd66d7e240b863e1c1cf3601536dd8d6a242e8413f934bb57 |
+| retest.mjs | HMTF-RETEST script (new; reuses HMTF helpers), run once at main b9178b5 | 2223347d332e7bd449419fb3d13c82a2e3b3408d41538268a8725b1cb1c04820 |
+| result-retest.json | HMTF-RETEST result (price-free) | eb9c4415f4b61b4bd41bc60c13e373f4ce281a4e0fa756141398f51daf6e7c53 |
 
 Code as run: origin/main 172fd9a.
 - src/harmonic-patterns.mjs dab5258b…
@@ -44,6 +47,7 @@ Place the three data files in `scripts/studies/harmonic-mtf/data/` and check the
     node scripts/studies/harmonic-mtf/q3.mjs     scripts/studies/harmonic-mtf .   # writes result-q3.json
     node scripts/studies/harmonic-mtf/volume.mjs scripts/studies/harmonic-mtf .   # prints the volume JSON
     node scripts/studies/harmonic-mtf/trend.mjs  scripts/studies/harmonic-mtf .   # writes result-trend.json (needs main b9178b5 or later: src/ict-setup.mjs c3745b42…, src/smc-structure.mjs 45883daa…)
+    node scripts/studies/harmonic-mtf/retest.mjs scripts/studies/harmonic-mtf .   # writes result-retest.json (same main requirement as trend.mjs)
 
 The result scripts are deterministic (seeded bootstraps).
 
@@ -64,3 +68,7 @@ The result scripts are deterministic (seeded bootstraps).
   - On test, with-trend events did worse than against-trend ones: reversal −0.15, net R to T1 −0.36, net R to T2 −0.54, all with CIs below 0.
   - On train the reversal sign was the opposite (+0.19).
   - With-trend volume per day (mean / max): 5m 7.3 / 22 events and 4.6 / 12 invalidations; 15m 1.2 / 5 and 0.7 / 3; 1H, 4H and 1D 0.
+- HMTF-RETEST, reversals that retest the PRZ (the detector does not track retests):
+  - About half of reversals retest (5m 59%, 15m 46%): about 9.6 retests a day overall, 3.6 with-trend. In 89 of the 116 scored retests, T1 had already been reached before the retest.
+  - Every Holm verdict is "insufficient" or "not_proven".
+  - Entering at the retest does no better than entering at confirmation (paired net R to T1: −0.06 vs +0.09).
