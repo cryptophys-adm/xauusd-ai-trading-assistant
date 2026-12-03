@@ -13,6 +13,7 @@ import {
   WHERE_HINT, WHERE_TEXT, clockPair, directional, eaLine, eaSide, edgeOf, freshOf, leanTone, omegaSetting, omegaValueError, overallOf, pct, resultOf, sendChange,
   signedText, smcRecordLines, mssRows, mssTallyLine, strategyLine, weightText, witnessNodeId, witnessesOf, numberOf, numberText, stepNumber, sameTokens, tapToken, tokenChangeText, TOKEN_HINT,
   MODE_LIST as ROOM_MODE_LIST, ROOM_FROZEN_TEXT, ROOM_SOURCE_WORD, previewRoomPin, roomEvidenceLines, roomErrorWords, roomOf, roomText, stepRoom,
+  ARM_VERDICT_WORD, WEIGHTS_BOUNDS, WEIGHTS_READ_ONLY_NOTE, accPct, armAccuracyText, weightDelta, weightPct, weightsOf,
   KNOB_IDS, knobErrorWords, knobEvidenceLines, knobOf, knobRangeText, knobRevertText, knobText, previewKnob, stepKnob,
   type Change, type Control, type EdgeState, type Knob, type NodeDef, type OwnerResult, type Result, type Setting, type StageId, type State, type Witness
 } from "../lib/gating";
@@ -31,7 +32,8 @@ import {
 type Status = { phase: "saving" } | { phase: "saved"; at: number } | { phase: "failed"; error: string };
 /** `knob`: a council knob's preview on screen (the render check's views of the preview and its refusals). */
 export type Initial = { sel?: string | null; mode?: string; view?: "list" | "graph"; pending?: Change | null; status?: Status | null; statusFor?: Change | null; knob?: { id: string; draft?: number; preview?: any; error?: string } | null; room?: { mode: string; draft?: number; preview?: any; error?: string } | null };
-export type ViewProps = { d: any; canControl?: boolean; poll?: Poll; unread?: boolean; initial?: Initial; onSaved?: () => void; fetchImpl?: typeof fetch };
+/** `weights`: GET /api/weighting/engine's body for the Quorum node's read-only section (undefined while loading; `weightsError` when the read failed). */
+export type ViewProps = { d: any; canControl?: boolean; poll?: Poll; unread?: boolean; initial?: Initial; onSaved?: () => void; fetchImpl?: typeof fetch; weights?: any; weightsError?: string | null };
 
 const STAGE_TITLE: Record<StageId, string> = Object.fromEntries(STAGES.map((s) => [s.id, `${s.n} ${s.title}`])) as Record<StageId, string>;
 const CODE = "mono whitespace-nowrap rounded-sm border border-white/10 bg-white/4 px-[5px] text-[10.5px] leading-4 text-slate-300";
@@ -957,6 +959,72 @@ function RoomModesSection({ g, mode, canControl, unread, initial, onSaved, fetch
 }
 
 /** PR-G2.2: the council node's knobs, all six (each also sits on its own node: quorum, reward, confidence). */
+/**
+ * Gating phase 2, item 7 (read only): the Decision Engine's witness weights on the Quorum node, from GET /api/weighting/engine.
+ * The active set beside B-11 per witness, who set it and since when, the tuner's replay (the arms with a sample, the reverse
+ * shadow, the fidelity) and the last activations. No control: the owner's override waits for its own server route.
+ */
+function WeightsSection({ weights, error }: { weights: any; error: string | null }) {
+  const v = weightsOf(weights);
+  const title = <>Witness weights <Hint text="The weight each witness carries in the quorum (src/witness-tuning.mjs). Each tuned witness stays inside 2% to 28% and the set sums to 1; Session is context only, fixed at 2%. The tuner replays the sets one step away (one witness × or ÷ 1.5) over the last 21 days and moves only when one is better on discovery (Holm) and no worse on the holdout; after a move, the reverse shadow can win the set before it back." /></>;
+  if (!v) return <PanelSection title={title}><div className="text-[12px] text-fg-2">{weights === undefined && !error ? "Reading the witness weights…" : `The witness weights could not be read${error ? ` (${error})` : ""}.`}</div></PanelSection>;
+  const max = Math.max(WEIGHTS_BOUNDS.max, ...v.rows.map((r) => r.active ?? 0), ...v.rows.map((r) => r.def ?? 0));
+  return (
+    <PanelSection title={title}>
+      <div className="flex flex-col gap-2 text-[12px] text-fg-2">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span>set <span className="mono text-fg">{v.id ?? "—"}</span></span>
+          <span>· set by {v.sourceWord}{v.activatedAt ? ` since ${clockPair(v.activatedAt)}` : ""}</span>
+        </div>
+        <div>tuner {v.modeWord}</div>
+        {v.change && v.source !== "default" ? <div>against B-11: {v.change}</div> : null}
+        <div role="table" aria-label="Witness weights: active against B-11" className="rounded-lg border border-white/5 bg-black/20 px-2.5 py-2">
+          <div role="row" className="grid grid-cols-[minmax(0,1fr)_3.6rem_3.6rem_4.4rem] gap-x-2 pb-1 text-[10.5px] text-muted">
+            <span role="columnheader">witness</span><span role="columnheader" className="text-right">active</span><span role="columnheader" className="text-right">B-11</span><span role="columnheader" className="text-right">change</span>
+          </div>
+          {v.rows.map((r) => {
+            const d = weightDelta(r.active, r.def);
+            return (
+              <div role="row" key={r.key} className="grid grid-cols-[minmax(0,1fr)_3.6rem_3.6rem_4.4rem] items-center gap-x-2 py-[3px]">
+                <span role="cell" className="min-w-0">
+                  <span className="block truncate text-fg">{r.label}{r.fixed ? <span className="ml-1 text-[10.5px] text-muted">fixed</span> : null}</span>
+                  <span className="mt-0.5 block h-1 rounded-full bg-white/5" aria-hidden="true"><span className="block h-1 rounded-full bg-ok-fill/60" style={{ width: `${Math.round(((r.active ?? 0) / max) * 100)}%` }} /></span>
+                </span>
+                <span role="cell" className="mono text-right text-fg">{r.active == null ? "not counted" : weightPct(r.active)}</span>
+                <span role="cell" className="mono text-right">{weightPct(r.def)}</span>
+                <span role="cell" className={clsx("mono text-right text-[11px]", d.startsWith("+") ? "text-ok" : d ? "text-late" : "text-muted")}>{d || "·"}</span>
+              </div>
+            );
+          })}
+          <div className="mt-1 border-t border-white/5 pt-1 text-[11px] text-muted">sum {v.sum ?? "—"} · each tuned witness {weightPct(WEIGHTS_BOUNDS.min)}–{weightPct(WEIGHTS_BOUNDS.max)} · Session fixed at 2%</div>
+        </div>
+        <div>replay over {v.windowDays ?? "—"} days: {v.rooms ?? "—"} decisions, {v.scored ?? "—"} scored · the active set {accPct(v.accuracy)} right, {v.entries ?? "—"} entries · fidelity {v.fidelity == null ? "—" : accPct(v.fidelity)}</div>
+        {v.arms.length ? (
+          <div>
+            <div className="text-fg">Arms one step away: {v.arms.length}, {v.armsTested} with a sample</div>
+            <ul className="mt-1 flex flex-col gap-1">
+              {v.arms.slice(0, Math.max(3, v.armsTested)).map((x) => (
+                <li key={x.id} className="rounded-md border border-white/5 bg-black/20 px-2.5 py-1.5">
+                  <span className="text-fg">{x.change}</span> <span className={clsx("ml-1 text-[11px]", x.verdict === "collecting" ? "text-muted" : x.verdict === "not_better" ? "text-fg-2" : "text-late")}>{ARM_VERDICT_WORD[x.verdict] ?? x.verdict}</span>
+                  {x.verdict !== "collecting" ? <div className="mt-0.5 text-[11px]">{armAccuracyText(x)}{x.pHolm != null ? ` · Holm p ${x.pHolm.toFixed(2)}` : ""}</div> : null}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : <div>No arms: the tuner does not replay while it is {v.mode === "default" ? "frozen" : "off"}.</div>}
+        {v.reverse ? <div>reverse shadow since the last move: {v.reverse.rooms} decisions, the set before {accPct(v.reverse.previousAccuracy)} right against {accPct(v.reverse.activeAccuracy)} for the active set{v.reverse.pValue != null ? ` (p ${v.reverse.pValue.toFixed(2)})` : ""}</div> : null}
+        {v.history.length ? (
+          <div>
+            <div className="text-fg">Last changes</div>
+            <ul className="mt-1 flex flex-col gap-0.5">{v.history.map((h, i) => <li key={i}><span className="mono">{h.at ? clockPair(h.at) : "—"}</span> · {h.word}{h.id ? <> · <span className="mono">{h.from ? `${h.from} → ` : ""}{h.id}</span></> : null}</li>)}</ul>
+          </div>
+        ) : null}
+        <div className="flex items-center gap-1.5 text-[11.5px]"><Lock className="h-3.5 w-3.5 text-muted" aria-hidden="true" /><span>{WEIGHTS_READ_ONLY_NOTE}</span></div>
+      </div>
+    </PanelSection>
+  );
+}
+
 function KnobsSection({ g, canControl, unread, initial, onSaved, fetchImpl }: { g: any; canControl: boolean; unread: boolean; initial?: Initial; onSaved?: () => void; fetchImpl?: typeof fetch }) {
   const list = KNOB_IDS.map((id) => knobOf(g, id)).filter((k): k is Knob => k != null);
   if (!list.length) return null;
@@ -996,7 +1064,7 @@ function WitnessPanel({ w, g, unread }: { w: Witness; g: any; unread: boolean })
   );
 }
 
-function SidePanel({ sel, g, mode, canControl, unread, initial, onClose, onSaved, fetchImpl, ws }: { sel: string; g: any; mode: string; canControl: boolean; unread: boolean; initial?: Initial; onClose: () => void; onSaved?: () => void; fetchImpl?: typeof fetch; ws: Witness[] }) {
+function SidePanel({ sel, g, mode, canControl, unread, initial, onClose, onSaved, fetchImpl, ws, weights, weightsError }: { sel: string; g: any; mode: string; canControl: boolean; unread: boolean; initial?: Initial; onClose: () => void; onSaved?: () => void; fetchImpl?: typeof fetch; ws: Witness[]; weights?: any; weightsError?: string | null }) {
   const w = ws.find((x) => witnessNodeId(x.key) === sel) ?? null;
   const def = NODE_BY_ID[sel] ?? null;
   // On a wide screen the panel sits under the page header (the mockup), its top the header's bottom; a phone's is a sheet.
@@ -1035,6 +1103,7 @@ function SidePanel({ sel, g, mode, canControl, unread, initial, onClose, onSaved
               {def!.id === "mss_witness" ? <MssSection g={g} unread={unread} /> : null}
               <SettingsSection def={def!} g={g} canControl={canControl} unread={unread} initial={initial} onSaved={onSaved} fetchImpl={fetchImpl} />
               {def!.id === "room" ? <RoomModesSection g={g} mode={str(obj(g?.thresholds)?.mode_in_force) ?? str(obj(g?.decision)?.trading_mode) ?? "intraday"} canControl={canControl} unread={unread} initial={initial} onSaved={onSaved} fetchImpl={fetchImpl} /> : null}
+              {def!.id === "quorum" ? <WeightsSection weights={weights} error={weightsError ?? null} /> : null}
               {def!.id === "council" ? <KnobsSection g={g} canControl={canControl} unread={unread} initial={initial} onSaved={onSaved} fetchImpl={fetchImpl} /> : null}
               <PanelSection title="Source"><div className="mono rounded-lg border border-white/5 bg-black/20 px-3 py-2 text-[12px] text-fg-2">{def!.source}</div></PanelSection>
             </>
@@ -1187,7 +1256,7 @@ function Page({ children }: { children: ReactNode }) {
 }
 
 /** The page over one GET /api/gating body (pure; the render check's view). `unread`: the read failed (with `poll`). */
-export function GatingView({ d, canControl = false, poll, unread: unreadIn = false, initial, onSaved, fetchImpl }: ViewProps) {
+export function GatingView({ d, canControl = false, poll, unread: unreadIn = false, initial, onSaved, fetchImpl, weights, weightsError }: ViewProps) {
   const off = obj(d)?.status === "not_found";
   const g = obj(d)?.schema ? d : null;
   const unread = unreadIn || !g;
@@ -1235,7 +1304,7 @@ export function GatingView({ d, canControl = false, poll, unread: unreadIn = fal
         </div>
         <div className={clsx(view === "list" ? "block md:hidden" : "hidden")}><ListView g={g} mode={mode} unread={unread} sel={sel} onSelect={setSel} ws={ws} /></div>
       </section>
-      {sel ? <SidePanel sel={sel} g={g} mode={mode} canControl={owner} unread={unread} initial={initial} onClose={() => setSel(null)} onSaved={onSaved} fetchImpl={fetchImpl} ws={ws} /> : null}
+      {sel ? <SidePanel sel={sel} g={g} mode={mode} canControl={owner} unread={unread} initial={initial} onClose={() => setSel(null)} onSaved={onSaved} fetchImpl={fetchImpl} ws={ws} weights={weights} weightsError={weightsError} /> : null}
     </Page>
   );
 }
@@ -1247,12 +1316,14 @@ export function GatingLoading() {
 
 export default function Gating() {
   const R = GATING_READS;
-  // Two polls (GET only, lib/intel.ts GATING_READS): the view and the owner gate (FS1's viewer.can_control).
+  // Three polls (GET only, lib/intel.ts GATING_READS): the view, the owner gate (FS1's viewer.can_control) and the witness weights.
   const gating = usePoll(() => intelGet(R, "gating"), R.gating.everyMs);
   const viewer = usePoll(() => intelGet(R, "viewer"), R.viewer.everyMs);
+  const weights = usePoll(() => intelGet(R, "weights"), R.weights.everyMs);
+  const wErr = weights.data == null && phaseOf(weights) === "error" ? weights.error ?? "unread" : null;
   const canControl = obj(viewer.data)?.viewer?.can_control === true;
   const refresh = useCallback(() => { void gating.refresh(); void viewer.refresh(); }, [gating, viewer]);
   if (gating.data == null && phaseOf(gating) === "loading") return <GatingLoading />;
   if (gating.data == null && phaseOf(gating) === "error") return <GatingView d={null} canControl={false} poll={gating} unread />;
-  return <GatingView d={gating.data} canControl={canControl} poll={gating} onSaved={refresh} />;
+  return <GatingView d={gating.data} canControl={canControl} poll={gating} onSaved={refresh} weights={weights.data ?? undefined} weightsError={wErr} />;
 }

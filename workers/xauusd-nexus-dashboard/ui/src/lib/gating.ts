@@ -948,3 +948,77 @@ export function mssTallyLine(t: any): string | null {
   const to = obj(t?.to);
   return `${t.days ?? 7}d: ${t.decisions} decisions · with a fresh MSS ${num(t?.counted) ? t.counted : 0} · would change ${num(t?.would_change) ? t.would_change : 0} (to BUY ${num(to?.BUY) ? to?.BUY : 0} · to SELL ${num(to?.SELL) ? to?.SELL : 0} · to WAIT ${num(to?.WAIT) ? to?.WAIT : 0})`;
 }
+
+// ---------------------------------------------------------------- Gating phase 2, item 7 (read only): the witness weights
+
+/**
+ * The Decision Engine's witness weights as GET /api/weighting/engine gives them (src/witness-tuning.mjs readWitnessTuning):
+ * the active set beside the B-11 starting set, who set it and since when, the tuner's replay of the arms around it, the
+ * reverse shadow and the history. Read only: the owner's override (pin, resume) waits for its own server route.
+ */
+export const WEIGHTS_BOUNDS = { min: 0.02, max: 0.28, fixed: "SESSION" } as const;
+export const TUNER_MODE_WORD: Record<string, string> = {
+  auto: "auto-tuned: an hourly sweep may move one witness at a time",
+  default: "frozen at the B-11 set (WITNESS_TUNING_MODE default)",
+  off: "off: GLOBAL_DECISION_WEIGHTED is off, so the base set of 8 counts"
+};
+export const WEIGHTS_SOURCE_WORD: Record<string, string> = { auto_tuned: "the tuner", default: "B-11 default", base: "base set (unweighted)", owner: "the owner" };
+export const ARM_VERDICT_WORD: Record<string, string> = {
+  collecting: "collecting",
+  not_better: "not better",
+  holdout_failed: "better on discovery, failed the holdout",
+  "better_than_active: activated automatically": "better: activated automatically"
+};
+export const HISTORY_KIND_WORD: Record<string, string> = { activated: "activated by the tuner", rolled_back: "rolled back by the reverse shadow", owner_pinned: "pinned by the owner", owner_resumed: "resumed by the owner" };
+export const WEIGHTS_READ_ONLY_NOTE = "Read only. The owner's override (pin a set, then resume the tuner from it) waits for its own server route and the owner's OK.";
+
+export type WeightRow = { key: string; label: string; active: number | null; def: number | null; fixed: boolean };
+export type WeightArm = { id: string; change: string; verdict: string; accuracy: number | null; control: number | null; differing: number; same: number; pHolm: number | null };
+export type WeightsView = {
+  mode: string; modeWord: string; id: string | null; source: string | null; sourceWord: string; activatedAt: string | null; change: string | null;
+  rows: WeightRow[]; sum: number | null;
+  rooms: number | null; scored: number | null; accuracy: number | null; entries: number | null; fidelity: number | null; windowDays: number | null;
+  arms: WeightArm[]; armsTested: number; reverse: { previousId: string | null; rooms: number; previousAccuracy: number | null; activeAccuracy: number | null; pValue: number | null } | null;
+  history: { kind: string; word: string; at: string | null; id: string | null; from: string | null }[];
+};
+const r4 = (x: number) => Math.round(x * 1e4) / 1e4;
+
+/** Pure: the GET body as the section reads it, or null when it is not a good read. Arms with a sample first, best accuracy first. */
+export function weightsOf(w: any): WeightsView | null {
+  const b = obj(w);
+  if (!b || b.status !== "ok" || !obj(b.active)) return null;
+  const a = obj(b.active)!, aw = obj(a.weights) ?? {}, dw = obj(b.default_weights) ?? {};
+  const keys = [...Object.keys(dw), ...Object.keys(aw).filter((k) => !(k in dw))];
+  const rows: WeightRow[] = keys.map((k) => ({ key: k, label: WITNESS_LABEL[k] ?? k, active: num(aw[k]) ? aw[k] : null, def: num(dw[k]) ? dw[k] : null, fixed: k === WEIGHTS_BOUNDS.fixed }));
+  const vals = rows.map((r) => r.active).filter((v): v is number => v != null);
+  const ctl = obj(b.control), fid = obj(b.replay_fidelity), rv = obj(b.reverse);
+  const arms: WeightArm[] = arr(b.candidates).map((c: any) => ({
+    id: str(c?.id) ?? "—", change: str(c?.change) ?? "—", verdict: str(c?.verdict) ?? "collecting",
+    accuracy: num(c?.accuracy) ? c.accuracy : null, control: num(c?.control_accuracy) ? c.control_accuracy : null,
+    differing: num(c?.differing_decisions) ? c.differing_decisions : 0, same: num(c?.same_decisions) ? c.same_decisions : 0,
+    pHolm: num(obj(c?.discovery)?.p_holm) ? obj(c?.discovery)!.p_holm : null
+  }));
+  const tested = arms.filter((x) => x.verdict !== "collecting").sort((x, y) => (y.accuracy ?? -1) - (x.accuracy ?? -1));
+  const mode = str(b.mode) ?? "auto", source = str(a.source);
+  return {
+    mode, modeWord: TUNER_MODE_WORD[mode] ?? mode, id: str(a.id), source, sourceWord: source ? WEIGHTS_SOURCE_WORD[source] ?? source : "—",
+    activatedAt: str(a.activated_at), change: str(a.change), rows, sum: vals.length ? r4(vals.reduce((s, v) => s + v, 0)) : null,
+    rooms: num(b.rooms) ? b.rooms : null, scored: num(ctl?.scored_rooms) ? ctl!.scored_rooms : null, accuracy: num(ctl?.accuracy) ? ctl!.accuracy : null,
+    entries: num(ctl?.entries_taken) ? ctl!.entries_taken : null, fidelity: num(fid?.share) ? fid!.share : null, windowDays: num(b.window_days) ? b.window_days : null,
+    arms: [...tested, ...arms.filter((x) => x.verdict === "collecting")], armsTested: tested.length,
+    reverse: rv ? { previousId: str(rv.previous_id), rooms: num(rv.rooms) ? rv.rooms : 0, previousAccuracy: num(rv.previous_accuracy) ? rv.previous_accuracy : null, activeAccuracy: num(rv.active_accuracy) ? rv.active_accuracy : null, pValue: num(rv.p_value) ? rv.p_value : null } : null,
+    history: arr(b.history).slice(-5).reverse().map((h: any) => ({ kind: str(h?.kind) ?? "—", word: HISTORY_KIND_WORD[str(h?.kind) ?? ""] ?? str(h?.kind) ?? "—", at: str(h?.at), id: str(h?.id), from: str(h?.from) }))
+  };
+}
+/** "12.6%": a weight as a share (one decimal), "—" when absent. */
+export const weightPct = (v: number | null): string => (v == null ? "—" : `${(Math.round(v * 1000) / 10).toFixed(1)}%`);
+/** "+6.3 pts" or "−0.9 pts" against the B-11 set; "" when unchanged (under 0.05 points). */
+export function weightDelta(active: number | null, def: number | null): string {
+  if (active == null || def == null) return "";
+  const d = Math.round((active - def) * 1000) / 10;
+  return Math.abs(d) < 0.05 ? "" : `${d > 0 ? "+" : "−"}${Math.abs(d).toFixed(1)} pts`;
+}
+/** "55.1% against 54.2%" for an arm's replay accuracy against the active set's. */
+/** "54.2%": a replay accuracy (0..1) with one decimal, "—" when absent. */
+export const accPct = (v: number | null): string => (v == null ? "—" : `${(Math.round(v * 1000) / 10).toFixed(1)}%`);
+export const armAccuracyText = (x: WeightArm): string => (x.accuracy == null || x.control == null ? "no sample yet" : `${accPct(x.accuracy)} right against ${accPct(x.control)} for the active set, ${x.differing} of ${x.same} decided differently`);

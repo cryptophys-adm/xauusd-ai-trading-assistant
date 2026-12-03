@@ -51,6 +51,8 @@ import { POST_ERRORS, confirmText, rowOf, type Change } from "../src/lib/feature
 import { PollError } from "../src/components/ui";
 import type { Poll } from "../src/lib/usePoll";
 import gatingMixed from "../../../../test/fixtures/nexus-gating/gating.json";
+import weightingEngine from "../../../../test/fixtures/nexus-gating/weighting-engine.json";
+import weightingFrozen from "../../../../test/fixtures/nexus-gating/weighting-engine-frozen.json";
 import gatingPass from "../../../../test/fixtures/nexus-gating/gating-pass.json";
 import gatingTrigger from "../../../../test/fixtures/nexus-gating/gating-trigger.json";
 import gatingNoPlan from "../../../../test/fixtures/nexus-gating/gating-noplan.json";
@@ -1069,6 +1071,15 @@ const GATING_ROOM_PINNED = { ...GM, thresholds: { ...GM.thresholds, room_atr_mod
 const GATING_ROOM_FROZEN = { ...GM, thresholds: { ...GM.thresholds, room_atr_modes: Object.fromEntries(Object.keys(GM_ROOMS).map((m) => [m, { value: 1, source: "frozen", learner: 1, since: null }])) } };
 /** PR-G2.6: the owner took the Prophet veto off (an FS1 override: the vetoes on are gmi and swing_sentiment). */
 const GATING_VETO_WAIVED = { ...GM, switches: GM.switches.map((r: any) => (r.key === "STRATEGY_VETOES_OFF" ? { ...r, value: ["gmi", "swing_sentiment"], values: { ...r.values, on: ["gmi", "swing_sentiment"] }, source: "override", set_by: "owner", set_at: "2026-12-03T05:10:00.000Z" } : r)) };
+/**
+ * Gating phase 2, item 7 (read only): the Quorum node's witness weights over GET /api/weighting/engine (the seed's bodies,
+ * test/support/nexus-gating-weights-seed.mjs): auto-tuned with arms, frozen at B-11, off (the base set of 8, as
+ * readWitnessTuning answers with GLOBAL_DECISION_WEIGHTED off), loading and unread.
+ */
+const WE = weightingEngine as any;
+const WEIGHTS_OFF = { ...WE, mode: "off", active: { id: "ww:cab185ae", source: "base", activated_at: null, change: "daily room up from 12.6% to 16.7%, 4-hour room up from 12.6% to 16.7%, 1-hour room up from 12.6% to 16.7%, and 10 more rescaled",
+  weights: { D1: 0.1667, H4: 0.1667, H1: 0.1667, M15: 0.125, NEWS: 0.0833, MACRO: 0.0416, STRATEGY: 0.0833, STRATEGY_AGENTS: 0.1667 } }, candidates: [], reverse: null, history: [] };
+const gatingWeights = (weights: any, canControl = true, weightsError: string | null = null) => () => <GatingView d={GM} canControl={canControl} initial={{ sel: "quorum" }} weights={weights} weightsError={weightsError} />;
 /** PR-G2.3: a preview as setRoomPin answers it (room-pin.mjs: from, value, learner, bounds, the learner's replay of the mode). */
 const ROOM_PREVIEW = { mode: "intraday", from: 1, value: 1.25, learner: 1, pinned: false, min: 0.5, max: 1.5, step: 0.05, unit: "x 1H average range",
   evidence: { active: 1, decisions: 412, scored: 388, accuracy: 0.44, entries_taken: 51, arm: { value: 1.25, verdict: "not_better", accuracy: 0.43, control_accuracy: 0.44, same_decisions: 380, differing_decisions: 22 } } };
@@ -1219,6 +1230,21 @@ const GATING_VIEWS: Entry[] = [
     shows: ["allowed: any of prophet, gmi, swing_sentiment."] },
   { name: "GatingPanelVetoesViewer", View: gatingPanel({ sel: "no_veto" }, false), fixture: { sel: "no_veto" },
     shows: ["Owner only", "prophet,gmi,swing_sentiment"], hides: ["the tokens on", "Type the key to confirm", "A lit veto"] },
+  // Gating phase 2, item 7 (read only): the witness weights on the Quorum node.
+  { name: "GatingPanelWeights", View: gatingWeights(WE), fixture: {},
+    shows: ["Witness weights", "set <span class=\"mono text-fg\">ww:", "set by the tuner since 14:00 UTC · 21:00 GMT+7", "tuner auto-tuned: an hourly sweep may move one witness at a time", "against B-11: daily room up from 12.6% to 19%",
+      "Daily room", ">19.0%<", ">12.6%<", "+6.3 pts", "Session<span class=\"ml-1 text-[10.5px] text-muted\">fixed</span>", "sum 1", "each tuned witness 2.0%–28.0%",
+      "replay over 21 days: 1612 decisions, 1540 scored · the active set 54.2% right, 402 entries · fidelity 98.6%", "Arms one step away: 23, 3 with a sample",
+      "better on discovery, failed the holdout", "56.1% right against 54.2% for the active set, 52 of 1540 decided differently · Holm p 0.05",
+      "reverse shadow since the last move: 380 decisions, the set before 53.1% right against 54.8% for the active set (p 0.31)", "activated by the tuner", "Read only. The owner&#x27;s override"],
+    hides: ["Confirm change", "Witness weights: active against B-11\" aria-pressed"] },
+  { name: "GatingPanelWeightsFrozen", View: gatingWeights(weightingFrozen), fixture: {},
+    shows: ["set by B-11 default", "tuner frozen at the B-11 set (WITNESS_TUNING_MODE default)", "No arms: the tuner does not replay while it is frozen", ">12.6%<"], hides: ["against B-11:", "reverse shadow since the last move", "Last changes"] },
+  { name: "GatingPanelWeightsOff", View: gatingWeights(WEIGHTS_OFF), fixture: {},
+    shows: ["tuner off: GLOBAL_DECISION_WEIGHTED is off, so the base set of 8 counts", "set by base set (unweighted)", ">16.7%<", "not counted", "No arms: the tuner does not replay while it is off"] },
+  { name: "GatingPanelWeightsLoading", View: gatingWeights(undefined), fixture: {}, shows: ["Reading the witness weights…"] },
+  { name: "GatingPanelWeightsUnread", View: gatingWeights(undefined, true, "HTTP 500"), fixture: {}, shows: ["The witness weights could not be read (HTTP 500)."] },
+  { name: "GatingPanelWeightsViewer", View: gatingWeights(WE, false), fixture: {}, shows: ["Witness weights", "· viewer", "Read only."] },
   // PR-RFC2b-SMC: the SMC order-block node under record (the seed's 1H swing Supply OB 0.4 ATR over the BUY's entry).
   { name: "GatingPanelSmcZoneAhead", View: gatingPanel({ sel: "smc_zone_ahead" }), fixture: { sel: "smc_zone_ahead" },
     shows: ["SMC order block ahead", "smc_zone_ahead", "SMC_ZONE_AHEAD_MODE", "What it decided or would have", "record: would block: 1H swing Supply OB (score 1.62, mitigated 20%, dominance 70%), 0.4 ATR ahead (0.33R of the 1R needed); no trend exemption",
