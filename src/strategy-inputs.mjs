@@ -101,6 +101,9 @@ export function slimInputs(inputs) {
     // PR-RFC2b: the harmonic PRZ scan and microstructure (HARMONIC_PRZ_LEVEL_MODE record or on), so a replay builds the
     // key levels and the telemetry the live strategy built; kept only when present (stored inputs unchanged while off).
     ...(inputs?.harmonicPrz && typeof inputs.harmonicPrz === "object" ? { harmonicPrz: { mode: inputs.harmonicPrz.mode ?? null, at: inputs.harmonicPrz.at ?? null, charts: inputs.harmonicPrz.charts ?? null, micro: inputs.harmonicPrz.micro ?? null } } : {}),
+    // PR-H2: the harmonic navigator's patterns (HARMONIC_NAV_MODE record or on), so a replay builds the key levels the
+    // live strategy built under "on"; kept only when present (stored inputs unchanged while off).
+    ...(inputs?.harmonicNav && typeof inputs.harmonicNav === "object" ? { harmonicNav: { mode: inputs.harmonicNav.mode ?? null, at: inputs.harmonicNav.at ?? null, charts: inputs.harmonicNav.charts ?? null } } : {}),
     now: inputs?.now ?? null
   };
 }
