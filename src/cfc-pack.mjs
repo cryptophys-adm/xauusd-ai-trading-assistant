@@ -660,7 +660,7 @@ async function enginePack(env, t, { now, asOf, refs }) {
   });
   const witness = await safe("auto_tune_runs", async () => {
     const rows = ((await db.prepare("SELECT ran_at, status, apply_status, push_status FROM auto_tune_runs WHERE step = 'witness' AND ran_at >= ? ORDER BY ran_at DESC LIMIT 60").bind(iso(now - 30 * DAY)).all()).results) || [];
-    const applied = rows.filter((r) => r.apply_status && !["unchanged", "disabled"].includes(r.apply_status));
+    const applied = rows.filter((r) => r.apply_status && !["unchanged", "disabled", "paused"].includes(r.apply_status));
     return { runs: rows.length, changes: applied.map((r) => ({ ran_at: r.ran_at, apply_status: r.apply_status })), failed: rows.filter((r) => r.status === "failed").length, note: "the witness weights' auto-tuning steps of the last 30 days (src/witness-tuning.mjs)" };
   });
   return { decisions, scores, witness_tuning: witness, prior: PRIOR };

@@ -44,7 +44,8 @@ export async function nexusFacts(env) {
   const { beforeMs, afterMs } = blackoutWindow(env);
   // The weights in force: the auto-tuned set when one is active (src/witness-tuning.mjs).
   let weights = { ...activeWitnessWeights(env) };
-  try { weights = { ...(await activeWitnessTuning(env)).weights }; } catch { /* the static set */ }
+  let witnessSource = null;
+  try { const a = await activeWitnessTuning(env); weights = { ...a.weights }; witnessSource = a.source; } catch { /* the static set */ }
   // The room guardrail in 1H ranges, per mode and for the mode in force (src/room-tuning.mjs, owner 2026-11-19): an
   // operational value the learning protocol moves inside the owner's bounds, carried here for the doctrine protocol.
   const rooms = {};
@@ -76,7 +77,8 @@ export async function nexusFacts(env) {
     "decision.engine_enabled": decisionEngineEnabled(env),
     "decision.cadence": "15m",
     "decision.witness_weights": weights,
-    "decision.witness_tuning": tuningFrozen(env) ? "default" : "auto",
+    // Item 7: "owner_pinned" while the owner's pin holds (the tuner paused); else as before.
+    "decision.witness_tuning": tuningFrozen(env) ? "default" : witnessSource === "owner" ? "owner_pinned" : "auto",
     "decision.guardrails": guards,
     "decision.confirmation_required": guards.includes("confirmation"),
     // Owner 2026-11-11: the confirmation candle is the entry trigger (src/ea-signal.mjs entryTriggerFor).
