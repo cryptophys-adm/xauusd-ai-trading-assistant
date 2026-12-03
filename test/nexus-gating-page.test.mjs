@@ -74,7 +74,7 @@ test("GT1 NAV and PAGES: Execution › Gating at /#/gating, key gating, icon Net
 test("GT2 the fixtures are the seed's answers, byte for byte: the real engine's decisions through the real readGatingView", async () => {
   const seed = await seedGating();
   for (const [name, key] of Object.entries(FILES)) assert.deepEqual(fixture(name), seed[key], `${name}: regenerate with \`node test/support/nexus-gating-seed.mjs --write\``);
-  assert.deepEqual(Object.keys(MIXED), ["status", "schema", "generated_at", "server_ms", "decision", "witnesses", "quorum", "guardrails", "thresholds", "switches", "config", "omega", "execution", "execution_gating", "harmonic_prz", "smc_zone_ahead", "mss_witness"]);
+  assert.deepEqual(Object.keys(MIXED), ["status", "schema", "generated_at", "server_ms", "decision", "witnesses", "quorum", "guardrails", "thresholds", "switches", "config", "omega", "execution", "execution_gating", "harmonic_prz", "harmonic_nav", "smc_zone_ahead", "mss_witness"]);
   assert.equal(MIXED.schema, "cryptophys.gating-view.v1");
   // PR-RFC2b-SMC: the seed's decisions carry a record-mode smc_zone_ahead (a 1H swing Supply OB 0.4 ATR over the long
   // entry): every BUY decision would have been blocked; the tally reads the one stored row.
@@ -100,7 +100,7 @@ test("GT2 the fixtures are the seed's answers, byte for byte: the real engine's 
   assert.deepEqual([EMPTY.decision, EMPTY.guardrails, EMPTY.quorum], [null, null, null]);
   assert.deepEqual(EMPTY.thresholds.modes.intraday, { quorum_min: 0.5, min_rrr: 1.5, lean: 0.15, target: "rrr" });
   // The FS1 rows: the seven controls, then the three shown read only; the two Omega controls with settingsFrom's bounds.
-  assert.deepEqual(MIXED.switches.map((r) => r.key), [...GATING_FS1_CONTROLS, "GRID_ADAPT_MODE", "HARMONIC_PRZ_LEVEL_MODE", "profit_lock_gate", "limit_first", "SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE", "ICT_SETUP_MODE", "ORB_REGIME_ROUTER_MODE", "MSS_WITNESS_MODE", "PRE_COUNCIL_GATES_MODE"]);
+  assert.deepEqual(MIXED.switches.map((r) => r.key), [...GATING_FS1_CONTROLS, "GRID_ADAPT_MODE", "HARMONIC_PRZ_LEVEL_MODE", "HARMONIC_NAV_MODE", "profit_lock_gate", "limit_first", "SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE", "ICT_SETUP_MODE", "ORB_REGIME_ROUTER_MODE", "MSS_WITNESS_MODE", "PRE_COUNCIL_GATES_MODE"]);
   // RFC2c: the switches read only (record by default), and the latest decision's execution-gating record, price-free.
   assert.ok(MIXED.switches.filter((r) => r.key.endsWith("_MODE") && ["SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE", "ORB_REGIME_ROUTER_MODE"].includes(r.key)).every((r) => r.value === "record"));
   assert.ok(Array.isArray(MIXED.execution_gating));
@@ -470,11 +470,11 @@ test("GT15 PR-RFC2b: HARMONIC_PRZ_LEVEL_MODE read only beside the latest decisio
   assert.equal("patterns" in leak, false, "only the whitelisted fields are copied");
   // The page: the node in the council column after smc_confirm, read only (fs1_page), its result from the part.
   const lib = read("workers/xauusd-nexus-dashboard/ui/src/lib/gating.ts");
-  assert.match(lib, /export const COUNCIL_IDS = \["allowed", "council", "confidence", "stance", "smc_confirm", "harmonic_prz"\] as const;/);
+  assert.match(lib, /export const COUNCIL_IDS = \["allowed", "council", "confidence", "stance", "smc_confirm", "harmonic_prz", "harmonic_nav"\] as const;/);
   assert.match(lib, /\{ k: "HARMONIC_PRZ_LEVEL_MODE", v: swValue\(g, "HARMONIC_PRZ_LEVEL_MODE"\), where: "fs1_page" \}/);
   const page = read("workers/xauusd-nexus-dashboard/ui/src/pages/Gating.tsx");
   assert.match(page, /smc_confirm: "D", harmonic_prz: "D",/);
-  assert.match(page, /cards\(\["allowed", "council", "confidence", "stance", "smc_confirm", "harmonic_prz"\]\)/);
+  assert.match(page, /cards\(\["allowed", "council", "confidence", "stance", "smc_confirm", "harmonic_prz", "harmonic_nav"\]\)/);
   // The route stays read only: readGatingView takes the part from the stored decision, through readOnlyEnv.
   assert.match(read("src/gating-view.mjs"), /harmonic_prz: harmonicPrzPart\(decision\)/);
 });

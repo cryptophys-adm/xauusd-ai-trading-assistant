@@ -27,6 +27,7 @@ import { readNewsDaily } from "./news-daily.mjs";
 import { loadHudSnapshot } from "./hud-store.mjs";
 import { buildKeyLevels, buildKeyLevelsWithHarmonic, keyLevelsByChart, keyLevelFamiliesModes, BROKER_LIQUIDITY_FAMILY } from "./key-level-agent.mjs";
 import { harmonicPrzLevelMode, harmonicPrzScan, harmonicMicroOf, harmonicPrzCautions } from "./harmonic-prz-levels.mjs";
+import { harmonicNavInputs, navTargetLevels } from "./harmonic-nav.mjs";
 import { readLiquidityState, liquidityConditionsOn } from "./liquidity-lens.mjs";
 import { readLensState, lensKnobs } from "./lens-policy.mjs";
 import { chartPatternsMode } from "./projection-agent.mjs";
@@ -442,7 +443,7 @@ export function strategyPrice({ m5Price = null, m15Bars = [], m15Snapshot = null
 }
 
 /** Pure: the Key Level Agent's arguments from the strategy's inputs (buildStrategy's reading and KM1's per-chart one). */
-function keyLevelArgs({ env, h1Snapshot, m15Snapshot, h4Snapshot, d1Snapshot, w1Snapshot = null, h1Bars, m15Bars, h4Bars, d1Bars, w1Bars, releases, patternCalibration, modes, price, atrH1, brokerLiquidity = null, harmonicPrz = null }) {
+function keyLevelArgs({ env, h1Snapshot, m15Snapshot, h4Snapshot, d1Snapshot, w1Snapshot = null, h1Bars, m15Bars, h4Bars, d1Bars, w1Bars, releases, patternCalibration, modes, price, atrH1, brokerLiquidity = null, harmonicPrz = null, navTargets = [] }) {
   return {
     // ZF2: the weekly snapshot, when there is one, types the zones only (key-level-agent.mjs levelSnapshots).
     snapshots: { "15": m15Snapshot, "60": h1Snapshot, "240": h4Snapshot, "1D": d1Snapshot, ...(w1Snapshot ? { "1W": w1Snapshot } : {}) },
@@ -466,7 +467,10 @@ function keyLevelArgs({ env, h1Snapshot, m15Snapshot, h4Snapshot, d1Snapshot, w1
     ...(brokerLiquidity ? { brokerLiquidity, familiesOff: Array.isArray(modes?.keyLevelFamiliesOff) ? modes.keyLevelFamiliesOff : [] } : {}),
     // PR-RFC2b: the harmonic PRZ scan (loadStrategyInputs, present only while HARMONIC_PRZ_LEVEL_MODE is not "off"; its
     // mode travels inside it, never env); without it the reading is as before.
-    ...(harmonicPrz ? { harmonicPrz } : {})
+    ...(harmonicPrz ? { harmonicPrz } : {}),
+    // PR-H2: the harmonic navigator's T1/T2 levels, only under HARMONIC_NAV_MODE "on" (its mode travels in the inputs'
+    // harmonicNav, never env); without them the reading is as before.
+    ...(navTargets.length ? { navTargets } : {})
   };
 }
 
@@ -496,7 +500,7 @@ export function keyLevelChartsOf({ env = null, h1Snapshot = null, m15Snapshot = 
  * Pure: the strategy from the four War Rooms (every agent's bias), News Daily, the 1H and 15m HUD
  * snapshots, the latest confirmations and the closed 1H and 15m bars.
  */
-export function buildStrategy({ rooms = {}, news = null, macro = null, macroScore = null, mode = null, tradingMode = null, env = null, h1Snapshot = null, m15Snapshot = null, h4Snapshot = null, d1Snapshot = null, w1Snapshot = null, confirmations = null, h1Bars = [], m15Bars = [], h4Bars = [], d1Bars = [], w1Bars = [], h1Chain = null, calendar = null, releases = [], m5Price = null, patternCalibration = null, modes = null, brokerLiquidity = null, harmonicPrz = null, smcOb = null, now = Date.now() } = {}, params = STRATEGY_PARAMS) {
+export function buildStrategy({ rooms = {}, news = null, macro = null, macroScore = null, mode = null, tradingMode = null, env = null, h1Snapshot = null, m15Snapshot = null, h4Snapshot = null, d1Snapshot = null, w1Snapshot = null, confirmations = null, h1Bars = [], m15Bars = [], h4Bars = [], d1Bars = [], w1Bars = [], h1Chain = null, calendar = null, releases = [], m5Price = null, patternCalibration = null, modes = null, brokerLiquidity = null, harmonicPrz = null, smcOb = null, harmonicNav = null, now = Date.now() } = {}, params = STRATEGY_PARAMS) {
   const P = params === STRATEGY_PARAMS ? params : { ...STRATEGY_PARAMS, ...params };
   const LEAN = P.lean, MIN_RRR = P.min_rrr, MIN_CONFIDENCE = P.min_confidence;
   const layers = Object.fromEntries(["D1", "H4", "H1", "M15"].map((k) => [k, roomLayer(k, rooms[k], now)]));
@@ -525,7 +529,10 @@ export function buildStrategy({ rooms = {}, news = null, macro = null, macroScor
   // Key Level Agent (owner decision 2026-11-06): the zones where the key levels of every chart stack.
   // PR-RFC2b: with the harmonic PRZ telemetry (null without harmonicPrz); "record" leaves the reading as "off" gives it.
   // PR-RFC2b-SMC: the SMC OB levels join the key levels only under SMC_ZONE_AHEAD_MODE "on" (smcOb's mode, from the inputs).
-  const { reading: keyLevelReading, harmonic: harmonicPrzReading } = buildKeyLevelsWithHarmonic({ ...keyLevelArgs({ env, h1Snapshot, m15Snapshot, h4Snapshot, d1Snapshot, w1Snapshot, h1Bars, m15Bars, h4Bars, d1Bars, w1Bars, releases, patternCalibration, modes, price, atrH1, brokerLiquidity, harmonicPrz }), ...(smcOb?.mode === "on" ? { smcOb: smcObLevels(smcOb.zones) } : {}) });
+  // PR-H2: under HARMONIC_NAV_MODE "on" (the inputs' harmonicNav.mode) a confirmed harmonic reversal's T1/T2 join the raw
+  // key levels (src/harmonic-nav.mjs navTargetLevels); "record" and "off" add none, so the reading is as before.
+  const navTargets = harmonicNav?.mode === "on" ? navTargetLevels(harmonicNav) : [];
+  const { reading: keyLevelReading, harmonic: harmonicPrzReading } = buildKeyLevelsWithHarmonic({ ...keyLevelArgs({ env, h1Snapshot, m15Snapshot, h4Snapshot, d1Snapshot, w1Snapshot, h1Bars, m15Bars, h4Bars, d1Bars, w1Bars, releases, patternCalibration, modes, price, atrH1, brokerLiquidity, harmonicPrz, navTargets }), ...(smcOb?.mode === "on" ? { smcOb: smcObLevels(smcOb.zones) } : {}) });
   const levels = zoneLevels(keyLevelReading.zones);
   const zones = { ...(m15Snapshot?.huds?.aegis_footprint?.fields || {}), ...(m15Snapshot?.huds?.gabfx_price_action?.fields || {}) };
   const inZone = dir > 0 ? zones.in_bull_order_block === true || zones.in_bull_mitigation === true || zones.in_qm_buy === true || zones.in_rbs === true
@@ -655,6 +662,9 @@ export async function loadStrategyInputs(env, { now = Date.now(), m5Context = nu
   const brokerLiquidity = (familyModes.keyLevelFamiliesOff ?? []).includes(BROKER_LIQUIDITY_FAMILY) ? null : await safe(() => brokerLiquidityInputs(env, { now }));
   // PR-RFC2b: the harmonic PRZ scan and the microstructure readings, only while HARMONIC_PRZ_LEVEL_MODE is not "off".
   const harmonicPrz = await safe(() => harmonicPrzInputs(env, { now, h1Bars, h4Bars, d1Bars, m15Bars, m15Snapshot }));
+  // PR-H2: the harmonic navigator's patterns (1H, 4H, daily, gated, with their T1/T2), only while HARMONIC_NAV_MODE is
+  // not "off"; absent, the inputs are as before.
+  const harmonicNav = await safe(async () => harmonicNavInputs(env, { now, h1Bars, h4Bars, d1Bars }));
   return {
     rooms: { D1: d1, H4: h4, H1: h1, M15: m15 }, news, h1Snapshot, m15Snapshot, h4Snapshot, d1Snapshot, ...(w1Snapshot ? { w1Snapshot } : {}),
     // The H1 confirmation from the latest 15m room; the 5m one from the latest closed 5m bar when fresh.
@@ -682,6 +692,7 @@ export async function loadStrategyInputs(env, { now = Date.now(), m5Context = nu
     modes: { chartPatterns: chartPatternsMode(env), tp1KeyZone: tp1KeyZoneMode(env), entryZone: entryZoneMode(env), zoneTypes: keyLevelZoneTypesMode(env), ...zoneSourcesModes(env), ...sdLevelsModes(env), ...orbLevelsModes(env), ...familyModes },
     ...(brokerLiquidity ? { brokerLiquidity } : {}),
     ...(harmonicPrz ? { harmonicPrz } : {}),
+    ...(harmonicNav ? { harmonicNav } : {}),
     // PR-RFC2b-SMC: the SMC OBs of the full feed series (SMC_TOOLKIT, as the Structure view), only while
     // SMC_ZONE_AHEAD_MODE is not "off" (src/smc-zone-ahead.mjs); absent, the inputs are as before.
     ...(smcOb ? { smcOb } : {}),
