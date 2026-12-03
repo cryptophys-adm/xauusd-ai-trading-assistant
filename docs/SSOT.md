@@ -1098,6 +1098,15 @@ The parity sweep cron also backfills `runAnalysis` for any closed H1 candle with
     - audit: an `omega_events` row (`council_knob` by `owner`, `council_knob_reverted` by `agent:knobs`) and one Telegram line per write, reset and revert;
     - Gating page: each knob row in `thresholds.knobs` adds `owner_write`, `owner_min`, `set_by` (`owner` | `tuner` | null) and `owner` (`since`, `from`, `revert`); `write: "council-proposal"` stays;
     - era: none. No engine hash moves; a knob value is a live parameter as the tuner's already are. No default changes.
+  - **The owner's pin of the room guardrail per trading mode (PR-G2.3, Gating phase 2).** `src/room-pin.mjs`:
+    - route: `POST /api/room-pin` on the Omega Worker (a person, same origin, JSON, the owner only), to the AI Worker's `OmegaGateway.setRoomPin`, which checks the owner again; `{ mode, value }` previews, `{ mode, value, confirm: true, from }` pins (refused as `stale` when the room in force moved since the preview), `{ mode, reset: true }` unpins;
+    - bounds: the learner's own, 0.5 to 1.5 times the 1H average range, in steps of 0.05, never clamped (a value outside is refused); the four modes (scalp, intraday, swing, range); `ROOM_TUNING_MODE` "default" refuses a pin (the freeze wins);
+    - store: the learner's own row in D1 `room_tuning_state`: `active` is the pin, `source_json` `{ pinned: "owner", learner, learner_previous, learner_source }` keeps the learner's value, and an unpin writes it back. `activeRoom` reports `owner_pinned` (with `learner`), so the decisions, the doctrine facts and the replay read the pin as any value in force;
+    - the learner pauses for a pinned mode: `applyRoomTuning` neither activates nor rolls back there (it reports `paused`), while `readRoomTuning` keeps scoring the arms around the pin and lists `pins`;
+    - the preview shows the learner's value and its replay of the mode (and of the pinned value when it is one of the learner's arms);
+    - audit: an `omega_events` row (`room_pin` by `owner`) and one Telegram line per pin and unpin; the history gains `owner_pinned` and `owner_unpinned`;
+    - Gating page: `thresholds.room_atr_modes` (each mode's value, source `default` | `auto_tuned` | `owner_pinned` | `frozen`, the learner's value and since, read with SELECT only) and `thresholds.room_pin` (step, owner_write);
+    - era: none. The decisions already record `room_atr`; no engine hash moves. No default changes.
 
 ### Indicator manifests and registry (RFC_INDICATOR_AGENT_PLATFORM P2, owner go 2026-11-07)
 - **Manifests** (`src/indicator-manifests.mjs`): one per agent. They cover the engines Prophet R38, Prophet R37 and GMI v12.70, the Mizan library, the 14 HUD agents, the P6 indicator agents, the desks and the moderator. Each manifest gives:

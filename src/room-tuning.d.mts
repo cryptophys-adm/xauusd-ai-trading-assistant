@@ -17,10 +17,12 @@ export function compareRooms(input: { decisions: any[]; outcome: (key: string, c
 export function resetRoomTuningCacheForTests(): void;
 export function roomTuningFrozen(env: unknown): boolean;
 export function roomTuningState(env: unknown, options?: { now?: number; useCache?: boolean }): Promise<Record<string, any>>;
-export function activeRoom(env: unknown, mode: unknown, options?: { now?: number }): Promise<{ mode: string; value: number; source: "default" | "auto_tuned" | "frozen"; activated_at: string | null }>;
+export function activeRoom(env: unknown, mode: unknown, options?: { now?: number }): Promise<{ mode: string; value: number; source: "default" | "auto_tuned" | "frozen" | "owner_pinned"; activated_at: string | null; learner?: number }>;
+export function roomPinned(state: unknown): boolean;
+export function writeRoomState(env: unknown, mode: string, input: { active: number; previous?: number | null; source?: Record<string, any> | null; event: Record<string, any>; now: number }): Promise<void>;
 export function roomRollbackDecision(state: any, modeReplay: any): { rollback: boolean; reason: string };
 export function roomAutoDecision(state: any, replay: any, mode: string, options?: { now?: number }): Record<string, any> & { action: "none" | "activate" };
-export function applyRoomTuning(env: unknown, options?: { replay?: any; now?: number }): Promise<{ status: string; changes: Record<string, any>[]; reason?: string; error?: string }>;
+export function applyRoomTuning(env: unknown, options?: { replay?: any; now?: number }): Promise<{ status: string; changes: Record<string, any>[]; reason?: string; error?: string; paused?: string[] }>;
 export function roomTuningMessage(change: any): string | null;
 export function roomDecisionFromRow(row: any): Record<string, any> | null;
 export function loadRoomDecisions(db: unknown, sinceIso: string): Promise<Record<string, any>[]>;

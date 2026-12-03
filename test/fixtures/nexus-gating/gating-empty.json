@@ -76,6 +76,36 @@
       0.5,
       1.5
     ],
+    "room_atr_modes": {
+      "scalp": {
+        "value": 1,
+        "source": "default",
+        "learner": 1,
+        "since": null
+      },
+      "intraday": {
+        "value": 1,
+        "source": "default",
+        "learner": 1,
+        "since": null
+      },
+      "swing": {
+        "value": 1,
+        "source": "default",
+        "learner": 1,
+        "since": null
+      },
+      "range": {
+        "value": 1,
+        "source": "default",
+        "learner": 1,
+        "since": null
+      }
+    },
+    "room_pin": {
+      "step": 0.05,
+      "owner_write": true
+    },
     "cell_gate": {
       "min_setups": 30,
       "min_mean_r": 0.1,

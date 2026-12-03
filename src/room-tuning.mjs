@@ -198,6 +198,9 @@ async function ensureSchema(db) {
 }
 export const roomTuningFrozen = (env) => String(env?.ROOM_TUNING_MODE ?? "").trim().toLowerCase() === "default";
 
+/** Pure (PR-G2.3): whether the owner pinned this mode's room (room_tuning_state.source_json.pinned "owner"). */
+export const roomPinned = (state) => state?.stored === true && state?.source?.pinned === "owner";
+
 const defaultState = (mode) => ({ mode, active: ROOM_DEFAULT, previous: null, source: null, activated_at: null, history: [], stored: false });
 
 /** The stored state of every mode ({ [mode]: { active, previous, activated_at, history, stored } }), or the defaults. Never throws. */
@@ -230,11 +233,14 @@ export async function activeRoom(env, mode, { now = Date.now() } = {}) {
   if (roomTuningFrozen(env)) return { mode: m, value: ROOM_DEFAULT, source: "frozen", activated_at: null };
   try {
     const s = (await roomTuningState(env, { now }))[m];
+    if (roomPinned(s)) return { mode: m, value: s.active, source: "owner_pinned", activated_at: s.activated_at, learner: clampRoom(s.source.learner) ?? ROOM_DEFAULT };
     const tuned = s.stored && s.active !== ROOM_DEFAULT;
     return { mode: m, value: s.active, source: tuned ? "auto_tuned" : "default", activated_at: tuned ? s.activated_at : null };
   } catch { return { mode: m, value: ROOM_DEFAULT, source: "default", activated_at: null }; }
 }
 
+/** Writes one mode's row (the tuner's changes, and PR-G2.3's owner pin and unpin); `event` joins the history. */
+export async function writeRoomState(env, mode, input) { return writeState(env, mode, input); }
 async function writeState(env, mode, { active, previous, source, event, now }) {
   await ensureSchema(env.DB);
   const at = new Date(now).toISOString();
@@ -277,8 +283,11 @@ export async function applyRoomTuning(env, { replay, now = Date.now() } = {}) {
   try {
     const states = await roomTuningState(env, { now, useCache: false });
     const changes = [];
+    const paused = [];
     for (const mode of ROOM_MODES) {
       const state = states[mode];
+      // PR-G2.3: the owner pinned this mode; the tuner neither rolls back nor activates here until the owner unpins.
+      if (roomPinned(state)) { paused.push(mode); continue; }
       const back = roomRollbackDecision(state, replay?.modes?.[mode]);
       if (back.rollback) {
         await writeState(env, mode, { active: state.previous, previous: null, source: { rolled_back_from: state.active }, event: { kind: "rolled_back", from: state.active, reason: back.reason }, now });
@@ -291,7 +300,7 @@ export async function applyRoomTuning(env, { replay, now = Date.now() } = {}) {
         changes.push({ status: "activated", mode, from: state.active, to: d.value, reason: d.reason, evidence: d.evidence });
       }
     }
-    return { status: changes.length ? "changed" : "unchanged", changes };
+    return { status: changes.length ? "changed" : "unchanged", changes, ...(paused.length ? { paused } : {}) };
   } catch (e) {
     return { status: "failed", error: String(e?.message ?? e).slice(0, 200), changes: [] };
   }
@@ -360,7 +369,8 @@ export async function readRoomTuning(env, { days = ROOM_REPLAY_DAYS, now = Date.
   const comparison = compareRooms({ decisions, outcome, weights, active, previous, activatedAt, now });
   const value = {
     window_days: days, scoring: SCORING_VERSION, mode: frozen ? "default" : "auto", ...comparison,
-    history: Object.fromEntries(ROOM_MODES.map((m) => [m, (states[m].history || []).slice(-10)]))
+    history: Object.fromEntries(ROOM_MODES.map((m) => [m, (states[m].history || []).slice(-10)])),
+    pins: Object.fromEntries(ROOM_MODES.filter((m) => !frozen && roomPinned(states[m])).map((m) => [m, { value: states[m].active, learner: clampRoom(states[m].source.learner) ?? ROOM_DEFAULT, since: states[m].activated_at }]))
   };
   if (useCache) replayCache = { at: now, value };
   return value;
