@@ -40,7 +40,8 @@ export function clipText(s, n) {
   const t = String(s ?? "");
   if (t.length <= n) return t;
   const head = t.slice(0, n);
-  const ends = [...head.matchAll(/[.!?](?=\s|$)/g)].map((m) => m.index + 1);
+  // A sentence end may carry closing quotes or brackets before the space ('… "done." Next …').
+  const ends = [...head.matchAll(/[.!?]["'\u201D\u2019)\]]*(?=\s|$)/g)].map((m) => m.index + m[0].length);
   const end = ends.at(-1);
   if (end) return t.slice(0, end);
   const room = head.slice(0, Math.max(0, n - 1));

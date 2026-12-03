@@ -117,6 +117,11 @@ test("DT-5: clipText never cuts inside a sentence or a word, and stays inside th
   // A short first sentence, then one that crosses the limit: the complete sentence, never a cut second one.
   const early = `WAIT. ${"This is a sentence that keeps going ".repeat(20)}to the end.`;
   assert.equal(clipText(early, 300), "WAIT.");
+  // A sentence ending in a closing quote or bracket is a complete sentence.
+  const quoted = `The council said "done." ${"Then another sentence keeps going ".repeat(20)}to the end.`;
+  assert.equal(clipText(quoted, 300), 'The council said "done."');
+  assert.equal(clipText(`It waits (for the close.) ${"more words ".repeat(60)}end.`, 300), "It waits (for the close.)");
+  assert.equal(clipText(`Kept \u201Cdone.\u201D ${"more words ".repeat(60)}end.`, 300), "Kept \u201Cdone.\u201D");
   // The heartbeat with a long summary: no line ends mid-sentence, the report stays inside 1800.
   const d = { ...bar1330(), summary: long };
   const hb = heartbeatMessage(d, null).split("\n");
