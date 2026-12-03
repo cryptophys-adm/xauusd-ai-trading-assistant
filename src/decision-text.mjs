@@ -5,6 +5,7 @@
 // guard, a council call or a switch. The stored summary (fallbackText, the council's) is never rewritten; the message
 // shows it with the blocked strategy headline labelled and a reason code in words.
 import { AMD_GUARD_CHECK } from "./amd-guard.mjs";
+import { PRICE_LIKE } from "./public-projection.mjs";
 
 const isStr = (s) => typeof s === "string" && s.trim() !== "";
 
@@ -20,7 +21,14 @@ export const CHECK_WORDS = Object.freeze({
   smc_zone_ahead: "opposing SMC order block ahead",
   room: "no room between key zones",
   room_liquidity: "liquidity squeeze",
-  [AMD_GUARD_CHECK]: "AMD manipulation active"
+  [AMD_GUARD_CHECK]: "AMD manipulation active",
+  // PRE_COUNCIL_GATES_MODE "on" (src/pre-council-gates.mjs PRE_GATE_CHECKS): the EA's own gates, joined to the guardrails.
+  pre_kill: "EA killed",
+  pre_pause: "EA paused",
+  pre_blackout: "event blackout",
+  pre_arm: "no armed strategy",
+  pre_range_mode: "range mode",
+  pre_cell_gate: "range cell gate"
 });
 export const checkWords = (id) => CHECK_WORDS[id] ?? String(id ?? "check").replace(/_/g, " ");
 
@@ -31,6 +39,13 @@ export const REASON_WORDS = Object.freeze({
 const CODE = /^[a-z]+(?:_[a-z]+)+$/;
 export const reasonWords = (code) => (REASON_WORDS[code] ?? (CODE.test(String(code ?? "")) ? String(code).replace(/_/g, " ") : String(code ?? "")));
 
+/** Dotted abbreviations whose period never ends a sentence (single letters: "U.S.", "e.g.", "i.e.", "a.m."). */
+const ABBREVIATIONS = new Set(["vs.", "approx.", "cf.", "incl.", "mr.", "mrs.", "ms.", "dr.", "st.", "no.", "fig."]);
+const isAbbreviation = (upToPeriod) => {
+  const word = (/\S+$/.exec(upToPeriod)?.[0] ?? "").replace(/^["'\u201C\u2018(\[]+/, "");
+  return /^(?:[A-Za-z]\.){2,}$/.test(word) || ABBREVIATIONS.has(word.toLowerCase());
+};
+
 /**
  * Pure: `s` at most `n` characters, never cut inside a sentence: the text up to the last sentence end that fits (however
  * early), else (one sentence longer than `n`) up to the last word that fits followed by "…". Unchanged when it fits.
@@ -39,7 +54,11 @@ export function clipText(s, n) {
   const t = String(s ?? "");
   if (t.length <= n) return t;
   const head = t.slice(0, n);
-  const ends = [...head.matchAll(/[.!?](?=\s|$)/g)].map((m) => m.index + 1);
+  // A sentence end may carry closing quotes or brackets before the space ('… "done." Next …'); an abbreviation's period
+  // ("U.S.", "e.g.", "vs.") is not one.
+  const ends = [...head.matchAll(/[.!?]["'\u201D\u2019)\]]*(?=\s|$)/g)]
+    .filter((m) => !(head[m.index] === "." && isAbbreviation(head.slice(0, m.index + 1))))
+    .map((m) => m.index + m[0].length);
   const end = ends.at(-1);
   if (end) return t.slice(0, end);
   const room = head.slice(0, Math.max(0, n - 1));
@@ -47,10 +66,15 @@ export function clipText(s, n) {
   return `${cut || room}…`;
 }
 
-/** Pure: one failing check as a short phrase, its detail after the words (the AMD guard's in its own words). */
+/**
+ * Pure: one failing check as a short phrase, its detail after the words (the AMD guard's in its own words). A detail with
+ * a price-like number (the room check names the key zones' prices) is left out, the words alone: the text goes to Telegram
+ * and the Cerebrum heartbeat, which carry no price levels (AGENTS.md).
+ */
 export function checkPhrase(c) {
   const words = checkWords(c?.id);
-  const detail = isStr(c?.detail) ? c.detail.trim() : "";
+  const raw = isStr(c?.detail) ? c.detail.trim() : "";
+  const detail = PRICE_LIKE.test(raw) ? "" : raw;
   if (c?.id === AMD_GUARD_CHECK) {
     const m = /\(([^)]*)\)\s*:?\s*(.*)$/.exec(detail);
     return m ? `${words} (${m[1]})${m[2] ? `; ${m[2].replace(/\.$/, "")}` : ""}` : words;

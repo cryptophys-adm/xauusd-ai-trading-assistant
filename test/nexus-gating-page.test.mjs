@@ -100,7 +100,7 @@ test("GT2 the fixtures are the seed's answers, byte for byte: the real engine's 
   assert.deepEqual([EMPTY.decision, EMPTY.guardrails, EMPTY.quorum], [null, null, null]);
   assert.deepEqual(EMPTY.thresholds.modes.intraday, { quorum_min: 0.5, min_rrr: 1.5, lean: 0.15, target: "rrr" });
   // The FS1 rows: the seven controls, then the three shown read only; the two Omega controls with settingsFrom's bounds.
-  assert.deepEqual(MIXED.switches.map((r) => r.key), [...GATING_FS1_CONTROLS, "GRID_ADAPT_MODE", "HARMONIC_PRZ_LEVEL_MODE", "profit_lock_gate", "limit_first", "SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE", "ICT_SETUP_MODE", "ORB_REGIME_ROUTER_MODE", "MSS_WITNESS_MODE"]);
+  assert.deepEqual(MIXED.switches.map((r) => r.key), [...GATING_FS1_CONTROLS, "GRID_ADAPT_MODE", "HARMONIC_PRZ_LEVEL_MODE", "profit_lock_gate", "limit_first", "SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE", "ICT_SETUP_MODE", "ORB_REGIME_ROUTER_MODE", "MSS_WITNESS_MODE", "PRE_COUNCIL_GATES_MODE"]);
   // RFC2c: the switches read only (record by default), and the latest decision's execution-gating record, price-free.
   assert.ok(MIXED.switches.filter((r) => r.key.endsWith("_MODE") && ["SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE", "ORB_REGIME_ROUTER_MODE"].includes(r.key)).every((r) => r.value === "record"));
   assert.ok(Array.isArray(MIXED.execution_gating));
@@ -916,4 +916,22 @@ test("GT22 item 7 (#837): the owner's pin of the witness weights on the Quorum n
     assert.match(html, why);
     assert.doesNotMatch(html, />Set weights manually<|>Resume<|type="range"/);
   }
+});
+
+test("GT-PCG the pre-council gates node: beside the guardrails, read only, its result per mode from decision.pre_gates", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  assert.deepEqual([...u.PRE_IDS], ["pre_council_gates"]);
+  assert.equal(u.NODE_BY_ID.pre_council_gates.stage, "guardrails");
+  assert.ok(!u.GUARD_IDS.includes("pre_council_gates"), "not a guardrailsFor check (GT5 stays exact)");
+  assert.equal(u.NODE_BY_ID.pre_council_gates.settings({ switches: [] })[0].where, "fs1_page");
+  // The seed's decisions: record, a blackout in force; the BUY it would have held, the council call on would remove.
+  assert.deepEqual(u.resultOf(PASS, "pre_council_gates"), { one: { state: "read", detail: "record: blackout (BUY, SELL) · would have held the BUY (blackout) · on would not have asked the council" }, label: "would hold" });
+  assert.deepEqual(u.resultOf(MIXED, "pre_council_gates"), { one: { state: "read", detail: "record: blackout (BUY, SELL) · on would not have asked the council" }, label: "holds a side" }, "a WAIT: nothing to hold");
+  const sw = (v) => ({ ...MIXED, switches: MIXED.switches.map((r) => (r.key === "PRE_COUNCIL_GATES_MODE" ? { ...r, value: v } : r)) });
+  assert.deepEqual(u.resultOf({ ...sw("off") }, "pre_council_gates").one, { state: "skip", detail: "off: reads nothing" });
+  const applied = { ...sw("on"), decision: { ...MIXED.decision, stance: "WAIT", pre_gates: { ...MIXED.decision.pre_gates, mode: "on", applied: true, would_hold: null }, overruled: { by: "guardrail", wanted: "BUY", failed: [{ check: "pre_blackout", detail: "the event blackout is in force" }] } } };
+  assert.deepEqual(u.resultOf(applied, "pre_council_gates"), { one: { state: "fail", detail: "held before the council: blackout (BUY, SELL)" }, label: "held" });
+  assert.equal(u.resultOf(applied, "confidence").one.detail, "not evaluated: the side failed a guardrail first");
+  const calm = { ...MIXED, decision: { ...MIXED.decision, pre_gates: { ...MIXED.decision.pre_gates, gates: { ...MIXED.decision.pre_gates.gates, blackout: { hold: false, sides: [], detail: "none" } }, held: { long: [], short: [] }, would_hold: null } } };
+  assert.deepEqual(u.resultOf(calm, "pre_council_gates").one, { state: "pass", detail: "no gate holds a side" });
 });

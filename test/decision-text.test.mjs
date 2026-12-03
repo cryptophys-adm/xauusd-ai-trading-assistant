@@ -4,8 +4,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { decisionMessage, heartbeatMessage, heartbeatReport, COUNCIL_SKIP_REASON } from "../src/decision-engine.mjs";
-import { blockedLines, summaryText, clipText, checkPhrase, reasonWords } from "../src/decision-text.mjs";
+import { blockedLines, summaryText, clipText, checkPhrase, reasonWords, CHECK_WORDS } from "../src/decision-text.mjs";
+import { PRE_GATE_CHECKS } from "../src/pre-council-gates.mjs";
 import { amdGuardCheck } from "../src/amd-guard.mjs";
+import { PRICE_LIKE } from "../src/public-projection.mjs";
 
 const AMD = amdGuardCheck({ state: "MANIPULATION", direction: -1, manipulation: { reclaimed: false } });
 const pass = (id, detail = "ok") => ({ id, pass: true, detail });
@@ -73,6 +75,36 @@ test("DT-3b: a check failing on both sides for different reasons (each side's ow
   assert.equal(blockedLines(d)[0], "Both sides blocked: quorum short (no quorum on either side); AMD manipulation active (a buy-side sweep above the accumulation, not reclaimed); no new entry until it reclaims or resolves.");
 });
 
+test("DT-3c: a check detail with a price-like number (the room check's key zones) shows as words only", () => {
+  // Synthetic zone numbers, the shape guardrailsFor's squeezed room detail has.
+  const squeezed = "price is squeezed: the key zones below (1000.00–1001.50) and above (1009.00) are 7.50 apart, less than one 1H average range (9.00)";
+  assert.equal(checkPhrase({ id: "room", pass: false, detail: squeezed }), "no room between key zones");
+  const e = bar1330();
+  e.guardrails.long.checks = e.guardrails.long.checks.map((c) => (c.id === "room" ? { id: "room", pass: false, detail: squeezed } : c));
+  e.guardrails.short.checks = e.guardrails.short.checks.map((c) => (c.id === "room" ? { id: "room", pass: false, detail: squeezed } : c));
+  const lines = blockedLines(e);
+  assert.match(lines[0], /^Both sides blocked: no room between key zones; AMD manipulation active/);
+  for (const text of [heartbeatMessage(e, null), heartbeatReport(e, null).body.text, decisionMessage(e)]) assert.doesNotMatch(text, PRICE_LIKE);
+  // A price-free detail still shows.
+  assert.equal(checkPhrase({ id: "room", pass: false, detail: "price is squeezed between two key zones" }), "no room between key zones (price is squeezed between two key zones)");
+});
+
+test("DT-3d: the pre-council gates' checks (PRE_COUNCIL_GATES_MODE on) read in words, never as a code", () => {
+  for (const id of Object.values(PRE_GATE_CHECKS)) assert.ok(CHECK_WORDS[id], `${id} has words`);
+  // A blackout on both sides (side-independent) and a range-mode hold on the short only, as preCouncilGates words them.
+  const e = bar1330();
+  const blackout = { id: PRE_GATE_CHECKS.blackout, pass: false, detail: "the event blackout is in force (US CPI): the EA enters nothing" };
+  const range = { id: PRE_GATE_CHECKS.range_mode, pass: false, detail: "range mode: no range strategy (range_fade or range_scalp) has a plan on the short side" };
+  e.guardrails.long.checks = [...e.guardrails.long.checks.filter((c) => c.id !== AMD.id), blackout];
+  e.guardrails.short.checks = [...e.guardrails.short.checks.filter((c) => c.id !== AMD.id), blackout, range];
+  const lines = blockedLines(e);
+  assert.equal(lines[0], "Both sides blocked: event blackout (the event blackout is in force (US CPI): the EA enters nothing).");
+  assert.equal(lines[1], "Long: every other check passes.");
+  assert.equal(lines[2], "Short also: quorum short (31% of the witnesses' weight leans bearish (more than 45% needed)); range mode (range mode: no range strategy (range_fade or range_scalp) has a plan on the short side).");
+  assert.doesNotMatch(lines.join("\n"), /pre_|pre (kill|pause|blackout|arm|range|cell)/);
+  assert.equal(checkPhrase({ id: PRE_GATE_CHECKS.kill, pass: false }), "EA killed");
+});
+
 test("DT-4: BUY, SELL and records without guardrails get no blocked lines; their text is as before", () => {
   assert.deepEqual(blockedLines({ ...bar1330(), stance: "BUY" }), []);
   assert.deepEqual(blockedLines({ stance: "WAIT" }), []);
@@ -102,6 +134,20 @@ test("DT-5: clipText never cuts inside a sentence or a word, and stays inside th
   // A short first sentence, then one that crosses the limit: the complete sentence, never a cut second one.
   const early = `WAIT. ${"This is a sentence that keeps going ".repeat(20)}to the end.`;
   assert.equal(clipText(early, 300), "WAIT.");
+  // A sentence ending in a closing quote or bracket is a complete sentence.
+  const quoted = `The council said "done." ${"Then another sentence keeps going ".repeat(20)}to the end.`;
+  assert.equal(clipText(quoted, 300), 'The council said "done."');
+  assert.equal(clipText(`It waits (for the close.) ${"more words ".repeat(60)}end.`, 300), "It waits (for the close.)");
+  assert.equal(clipText(`Kept \u201Cdone.\u201D ${"more words ".repeat(60)}end.`, 300), "Kept \u201Cdone.\u201D");
+  // An abbreviation's period is not a sentence end: the word fallback, never a fragment through "U.S." or "e.g.".
+  for (const abbr of ["U.S.", "e.g.", "i.e.", "vs."]) {
+    const t = `WAIT while the ${abbr} data ${"keeps the witnesses apart and ".repeat(20)}nothing trades.`;
+    const c = clipText(t, 300);
+    assert.ok(c.endsWith("…") && c.length <= 300, `${abbr}: ${c.slice(-30)}`);
+    assert.ok(c.length > 100, `${abbr}: not cut at the abbreviation`);
+  }
+  // A real sentence end after an abbreviation is still kept.
+  assert.equal(clipText(`The U.S. data is out. ${"Another sentence that keeps going ".repeat(20)}to the end.`, 300), "The U.S. data is out.");
   // The heartbeat with a long summary: no line ends mid-sentence, the report stays inside 1800.
   const d = { ...bar1330(), summary: long };
   const hb = heartbeatMessage(d, null).split("\n");

@@ -5,8 +5,12 @@ import { resetThreadSchemaCacheForTests } from "../src/agent-threads.mjs";
 import { quorumAllows, quorumRule } from "../src/reputation.mjs";
 import {
   runTimeframeThread, runPendingTimeframeThreads, readTimeframeThread, validateTfConclusion, tfEvidence,
-  tfThreadsEnabled, closedH1Key, TF_THREAD_CHARTS, TF_DESKS, TF_HUD_WAIT_MS, TF_ROOM_GAP_MS, TF_QUORUM_WAIT_MS
+  tfThreadsEnabled, closedH1Key, TF_THREAD_CHARTS, TF_DESKS, TF_HUD_WAIT_MS, TF_ROOM_GAP_MS, TF_QUORUM_WAIT_MS, runShadowJob
 } from "../src/timeframe-threads.mjs";
+import { claudeOpeningSampled, CLAUDE_OPENINGS_PER_RUN, CLAUDE_METER_MODEL, resetClaudeShadowSchemaForTests } from "../src/claude-shadow.mjs";
+import { outboundBlock } from "../src/provider-router.mjs";
+import { recordAiUsage, resetAiUsageSchemaCacheForTests } from "../src/ai-usage.mjs";
+import { stubClaudeFetch, requestText, FAKE_CLAUDE_KEY } from "./support/claude-fetch-stub.mjs";
 
 const H4_MS = 4 * 3600_000;
 // OANDA H4 bars open at 22:00 UTC (17:00 New York), so 02:00, 06:00, ... 22:00.
@@ -476,4 +480,87 @@ test("a room answer that still omits its metrics after the correction is kept, m
   const rows = (await e.DB.prepare("SELECT body_json FROM agent_thread_messages WHERE step LIKE 'open:%' AND status = 'ok'").all()).results || [];
   assert.ok(rows.length >= 3 && rows.every((r) => JSON.parse(r.body_json).metrics_inferred === true), "each kept opening is marked metrics_inferred in its stored body");
   assert.ok(thread.conclusion, "the room concludes");
+});
+
+// CL1 PR3 (owner 2026-12-03): the Claude Haiku shadow of the room's conclusion and, on a sample of bars, its openings.
+// The Messages API is stubbed behind globalThis.fetch (test/support/claude-fetch-stub.mjs).
+const CLAUDE_TF_CONCLUSION = { stance: "WAIT", confidence: 0.5, summary: "The four-hour room leans up but has no confirmation yet, so it prefers to wait.", reasons: ["Structure points up without a confirmed signal."], dissent: [], metrics: ["the closed candles of this chart"] };
+const claudeTfAnswer = (body) => {
+  const text = requestText(body);
+  if (/moderator of the XAUUSD/.test(text)) return CLAUDE_TF_CONCLUSION;
+  const agent = (text.match(/Required JSON: \{"agent":"(\w+)"/) || [])[1];
+  return { agent, stance: "WAIT", confidence: 0.35, claim: "My own data on this chart supports waiting for the next candle.", metrics: ["my own readings of this chart"] };
+};
+/** A fresh database: the schema caches of the rooms, the meter and the shadow start over. */
+const freshSchemas = () => { resetThreadSchemaCacheForTests(); resetAiUsageSchemaCacheForTests(); resetClaudeShadowSchemaForTests(); };
+const liveOpeningAgents = (ai) => [...new Set(ai.calls.filter((c) => !/moderator of the XAUUSD|Consensus Discussion/.test(c.request.messages[0].content)).map((c) => (c.request.messages[1].content.match(/Required JSON: \{"agent":"(\w+)"/) || [])[1]).filter(Boolean))];
+
+test("CL3-TF1 the conclusion is asked once after the live one, and the sampled openings once each (capped per run); the room's result is untouched", async () => {
+  const stub = stubClaudeFetch(async (body) => {
+    // After the live answer: the room's conclusion is already stored when the shadow asks.
+    const row = await e.DB.prepare("SELECT status FROM agent_thread_messages WHERE step = 'conclusion'").first();
+    assert.equal(row?.status, "ok", "the shadow runs only after the live conclusion is stored");
+    return claudeTfAnswer(body);
+  });
+  freshSchemas();
+  const ai = fakeAI();
+  const e = env(ai, { overrides: { CLAUDE_SHADOW: "shadow", ANTHROPIC_API_KEY: FAKE_CLAUDE_KEY } });
+  try {
+    const r = await runTimeframeThread(e, { chart: "H4", candleKey: H4_KEY }, { clock: fixedClock });
+    assert.equal(r.status, "complete");
+    assert.equal(stub.seen.length, 0, "nothing is asked while the room runs");
+    const shadow = await runShadowJob(r);
+    assert.equal(shadow.claude.status, "ok");
+    const agents = liveOpeningAgents(ai);
+    const closeMs = LAST_OPEN + H4_MS;
+    const sampled = agents.filter((a) => claudeOpeningSampled(a, closeMs, H4_MS));
+    assert.equal(shadow.claude_openings.sampled, sampled.length);
+    const asked = Math.min(sampled.length, CLAUDE_OPENINGS_PER_RUN);
+    assert.equal(stub.seen.length, 1 + asked, "one conclusion, one call per sampled opening up to the cap");
+    const conclusionReq = stub.seen.find((s) => /moderator of the XAUUSD/.test(requestText(s.body)));
+    const liveConclusion = ai.calls.find((c) => /moderator of the XAUUSD/.test(c.request.messages[0].content));
+    assert.equal(conclusionReq.body.system[0].text, liveConclusion.request.messages[0].content, "the live conclusion's own prompt");
+    assert.deepEqual([conclusionReq.body.thinking, conclusionReq.body.output_config.effort], [{ type: "adaptive" }, "low"]);
+    for (const s of stub.seen.filter((x) => x !== conclusionReq)) assert.deepEqual([s.body.thinking, s.body.output_config.effort], [{ type: "disabled" }, "low"], "a seat: thinking off, low effort");
+    const rows = e.DB.raw.prepare("SELECT role, candle_key, status, stance, live_stance, agree FROM claude_shadow_outputs ORDER BY role, candle_key").all();
+    assert.deepEqual(rows.filter((x) => x.role === "tf_room_conclusion").map((x) => [x.candle_key, x.status, x.stance, x.live_stance, x.agree]), [[H4_KEY, "ok", "WAIT", "WAIT", 1]]);
+    const seatRows = rows.filter((x) => x.role === "tf_room_opening");
+    assert.equal(seatRows.length, sampled.length, "every sampled opening has a row: asked, or skipped over the cap");
+    assert.equal(seatRows.filter((x) => x.status === "skipped").length, sampled.length - asked);
+    assert.ok(seatRows.every((x) => x.candle_key.startsWith(H4_KEY + "#")));
+    // Run again: nothing is asked twice.
+    await runShadowJob(r);
+    assert.equal(stub.seen.length, 1 + asked);
+    // The new prompts carry no account key and no secret: the outbound rule lets them out.
+    for (const s of stub.seen) assert.equal(outboundBlock(e, [{ role: "system", content: requestText(s.body) }]), null);
+  } finally { stub.restore(); }
+});
+
+test("CL3-TF2 switch off or the cap reached: no call; a Claude failure never reaches the room", async () => {
+  const stub = stubClaudeFetch(() => ({ __error: true, status: 500 }));
+  try {
+    // Off: no Claude job at all.
+    freshSchemas();
+    const off = env(fakeAI(), { overrides: { ANTHROPIC_API_KEY: FAKE_CLAUDE_KEY } });
+    const rOff = await runTimeframeThread(off, { chart: "H4", candleKey: H4_KEY }, { clock: fixedClock });
+    assert.equal(await runShadowJob(rOff), null, "no shadow job when CLAUDE_SHADOW is off");
+    // The cap reached (the day's Claude spend at USD 0.55): the jobs run, nothing is asked.
+    freshSchemas();
+    const capped = env(fakeAI(), { overrides: { CLAUDE_SHADOW: "shadow", ANTHROPIC_API_KEY: FAKE_CLAUDE_KEY } });
+    await recordAiUsage(capped.DB, { source: "claude:decision_council", model: CLAUDE_METER_MODEL, prompt: 1, completion: 1, usdMicros: 550_000, now: NOW });
+    const rCap = await runTimeframeThread(capped, { chart: "H4", candleKey: H4_KEY }, { clock: fixedClock });
+    const sCap = await runShadowJob(rCap);
+    assert.equal(sCap.claude.status, "cap_reached");
+    assert.equal(stub.seen.length, 0, "no call behind the switch or the cap");
+    // A failing API: the room's result and its stored messages are the same as with the shadow off.
+    freshSchemas();
+    const failing = env(fakeAI(), { overrides: { CLAUDE_SHADOW: "shadow", ANTHROPIC_API_KEY: FAKE_CLAUDE_KEY } });
+    const rFail = await runTimeframeThread(failing, { chart: "H4", candleKey: H4_KEY }, { clock: fixedClock });
+    assert.deepEqual(rFail, rOff, "the room's result does not depend on the shadow");
+    const sFail = await runShadowJob(rFail);
+    assert.equal(sFail.claude.status, "agent_failed");
+    assert.ok(stub.seen.length >= 1);
+    const msgs = (db) => db.raw.prepare("SELECT step, status, stance FROM agent_thread_messages ORDER BY step").all();
+    assert.deepEqual(msgs(failing.DB), msgs(off.DB), "the room's messages are untouched");
+  } finally { stub.restore(); }
 });

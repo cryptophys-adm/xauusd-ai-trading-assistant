@@ -23,6 +23,7 @@ import { calendarOutlook } from "./calendar-agent.mjs";
 import { calendarIntel } from "./econ-releases.mjs";
 import { readNewsDaily } from "./news-daily.mjs";
 import { matchRebuts } from "./rebut-names.mjs";
+import { claudeShadowEnabled, runClaudeShadow, claudeLiveOf } from "./claude-shadow.mjs";
 
 const { runStep, writeMessage, upsertThread, callsInLastHour, RULES_NO_REFS, clip, inUnit } = threadInternals;
 
@@ -375,13 +376,28 @@ export async function runMacroRoom(env, session, { clock = () => Date.now(), now
   // Phase 3: the macro conclusion.
   const supportBiases = new Set([...answered, ...debate].map((m) => m.bias));
   const conclude = phase(CONCLUSION_MS);
-  const c = await conclude(base("conclusion", "moderator"), {
+  const concludeOpts = {
     messages: conclusionMessages(bus, debate.map((m) => ({ id: m.agent, name: macroAgentName(m.agent), bias: m.bias, confidence: m.confidence, rebuts: m.rebuts, argument: m.argument }))),
     schemaName: "macro_room_conclusion", schema: CONCLUSION_SCHEMA, maxTokens: BUS_MAX_TOKENS.moderator, effort: "low",
     validate: (o) => validateMacroConclusion(o, { busAgents, supportBiases }),
     toBody: (o) => ({ body: { summary: clip(o.summary, 400), bias: o.bias, reasons: o.reasons.slice(0, 3).map((r) => clip(r, 200)), drivers: [...new Set(o.drivers)], majority_bias: roomBias, horizon: "next 4 to 24 hours" }, refs: [] })
-  });
-  return { status: c?.status === "ok" ? "complete" : "no_conclusion", calls, openings: answered.length, rebuttals: debate.length };
+  };
+  const c = await conclude(base("conclusion", "moderator"), concludeOpts);
+  const result = { status: c?.status === "ok" ? "complete" : "no_conclusion", calls, openings: answered.length, rebuttals: debate.length };
+  // CL1 PR3 (src/claude-shadow.mjs): the conclusion's messages go once to Claude Haiku 5.5 after the live conclusion, checked
+  // by the room's own validation; its bias is the lean compared. Handed back as a job (not enumerable) that
+  // runPendingMacroRooms runs after the session. Off unless the owner's CLAUDE_SHADOW is on.
+  if (claudeShadowEnabled(env)) {
+    Object.defineProperty(result, "shadow_job", {
+      enumerable: false,
+      value: () => runClaudeShadow(env, {
+        role: "macro_room_conclusion", candleKey: runId, statementClose: session.at, clock,
+        messages: concludeOpts.messages, schema: CONCLUSION_SCHEMA, validate: concludeOpts.validate,
+        toStance: (o) => o?.bias, live: claudeLiveOf(c, (m) => m?.bias)
+      })
+    });
+  }
+  return result;
 }
 
 /** Sweep step: runs the due sessions (at most one per sweep, the oldest first). Never throws. */
@@ -397,7 +413,13 @@ export async function runPendingMacroRooms(env, { now = Date.now(), clock = () =
     const due = dueSessions({ goldLastClose, events, now, done: new Set(rows.map((r) => r.run_id)), cadenceHours: macroCadenceHours(env), lastConclusionMs });
     if (!due.length) return { status: "idle" };
     const session = due[0];
-    return { session: session.run_id, ...(await runMacroRoom(env, session, { clock, now })) };
+    const result = await runMacroRoom(env, session, { clock, now });
+    // CL1 PR3: the room's Claude shadow after the session is stored; its failure never reaches the room's result.
+    let claude = null;
+    if (typeof result?.shadow_job === "function") {
+      try { claude = await result.shadow_job(); } catch (e) { claude = { status: "error", message: String(e?.message ?? e).slice(0, 200) }; }
+    }
+    return { session: session.run_id, ...result, ...(claude ? { claude_shadow: claude } : {}) };
   } catch (error) {
     return { status: "error", message: error instanceof Error ? error.message.slice(0, 200) : String(error) };
   }

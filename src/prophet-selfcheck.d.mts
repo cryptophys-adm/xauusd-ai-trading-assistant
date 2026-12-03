@@ -1,0 +1,18 @@
+export const PROPHET_SELFCHECK_VERSION: string;
+export const SELFCHECK_EVERY_HOURS: number;
+export const SELFCHECK_MINTICK: number;
+export const SELFCHECK_SETTLE_MS: number;
+export const SELFCHECK_STALE_TRADING_HOURS: number;
+export const SELFCHECK_SINCE: string;
+export const SELFCHECK_CHARTS: ReadonlyArray<{ id: string; tf: string; minutes: number; series: string; engine: string; window: number; min: number }>;
+export const SELFCHECK_ENGINES: ReadonlyArray<string>;
+export function prophetSelfcheckMode(env: unknown): "on" | "off";
+export function selfcheckDue(now: number): boolean;
+export function cutAt(candles: unknown[], atClose: number): any[];
+export function rebuildFromM1(m1: unknown[], startMs: number, minutes: number): Record<string, any> | null;
+export function recomputeProphetR38(bars: unknown[], options?: { minutes?: number; htf?: Record<string, unknown[]>; mintick?: number }): Record<string, any>;
+export function priceFreeDetail(comparison: unknown, extra?: Record<string, unknown>): Record<string, any>;
+export function checkBar(options: { chart: unknown; bar: unknown; record: unknown; series: Record<string, unknown[]>; broker?: unknown; mintick?: number }): { status: string; reason?: string; detail?: Record<string, any> };
+export function runProphetSelfcheck(env: unknown, options?: { now?: number; force?: boolean }): Promise<{ status: string; checked?: Array<Record<string, unknown>> }>;
+export function tradingMsBetween(startMs: number, endMs: number): number;
+export function prophetSelfcheckIssues(env: unknown, now?: number): Promise<Array<{ key: string; kind: string; subject: string; detail: Record<string, unknown> }>>;

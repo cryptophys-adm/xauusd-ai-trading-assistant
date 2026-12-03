@@ -67,7 +67,7 @@ export const GATING_FS1_CONTROLS = Object.freeze(["ZONE_PRIORITY", "ZONE_AHEAD_M
   "STRATEGY_VETOES_OFF"]);
 // RFC2c: its three switches are shown read only (changed on the Feature switches page); so is ICT_SETUP_MODE
 // (src/ict-setup.mjs), on the ICT setup node; and RFC2c's follow-up ORB_REGIME_ROUTER_MODE.
-export const GATING_FS1_READ_ONLY = Object.freeze(["GRID_ADAPT_MODE", "HARMONIC_PRZ_LEVEL_MODE", "profit_lock_gate", "limit_first", "SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE", "ICT_SETUP_MODE", "ORB_REGIME_ROUTER_MODE", "MSS_WITNESS_MODE"]);
+export const GATING_FS1_READ_ONLY = Object.freeze(["GRID_ADAPT_MODE", "HARMONIC_PRZ_LEVEL_MODE", "profit_lock_gate", "limit_first", "SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE", "ICT_SETUP_MODE", "ORB_REGIME_ROUTER_MODE", "MSS_WITNESS_MODE", "PRE_COUNCIL_GATES_MODE"]);
 export const GATING_FS1_KEYS = Object.freeze([...GATING_FS1_CONTROLS, ...GATING_FS1_READ_ONLY]);
 
 /** The Omega settings the page shows; the first two are the owner's controls here (POST /omega/api/settings). */
@@ -184,7 +184,25 @@ export function decisionPart(d, { now = Date.now() } = {}) {
     // price-free (states, sides, counts and R); null when the decision has none (the switch off, or before PR-RFC2a).
     amd_guard: amdGuardPart(d.amd_guard), amd_corroboration: amdCorroborationPart(d.amd_corroboration), amd_outcome: amdOutcomePart(d.amd_outcome),
     // ICT_SETUP_MODE (src/ict-setup.mjs): the decision's ICT setup, price-masked (states, sides, bars ago, ATR distances).
-    ict_setup: ictSetupPart(d.ict_setup)
+    ict_setup: ictSetupPart(d.ict_setup),
+    // PRE_COUNCIL_GATES_MODE (src/pre-council-gates.mjs): each gate's state and the sides it holds, price-free; null when off.
+    pre_gates: preGatesPart(d.pre_gates)
+  };
+}
+
+const PRE_GATES = ["kill", "pause", "blackout", "arm", "range_mode", "cell_gate"];
+const sideKeys = (v) => (Array.isArray(v) ? v.filter((k) => k === "long" || k === "short") : []);
+/** Pure: decision.pre_gates as the page shows it (gate states, held sides, would_hold), or null. */
+export function preGatesPart(p) {
+  if (!p || typeof p !== "object") return null;
+  const g = p.gates && typeof p.gates === "object" ? p.gates : {};
+  const ids = (v) => (Array.isArray(v) ? v.filter((x) => PRE_GATES.includes(x)) : []);
+  return {
+    mode: str(p.mode, 10),
+    gates: Object.fromEntries(PRE_GATES.map((id) => [id, g[id] && typeof g[id] === "object" ? { hold: g[id].hold === true, sides: sideKeys(g[id].sides), detail: str(g[id].detail, 240) } : null])),
+    held: { long: ids(p.held?.long), short: ids(p.held?.short) },
+    would_hold: Array.isArray(p.would_hold) ? ids(p.would_hold) : null,
+    council_call_would_skip: p.council_call_would_skip === true, applied: p.applied === true
   };
 }
 
