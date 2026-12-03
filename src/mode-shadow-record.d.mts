@@ -1,0 +1,12 @@
+export const MODE_SHADOW_RECORD_VERSION: number;
+export const MODE_SHADOW_RECORD_SCHEMA_SQL: string[];
+export function ensureModeShadowRecordSchema(db: unknown): Promise<void>;
+export function packChecks(checks: Array<{ id: string; pass: boolean }> | null | undefined): string[];
+export function sideRecord(g: Record<string, any> | null, options?: { live?: Record<string, any> | null; room?: { ra: number | null } | null; stage?: string | null }): Record<string, any>;
+export function shadowRecordOf(input: Record<string, any>): Record<string, any>;
+export function replayChecks(rec: Record<string, any>, dirKey: "L" | "S", th?: Record<string, any> | null, options?: { recompute?: boolean }): Array<{ id: string; pass: boolean }>;
+export function replayShadowStance(rec: Record<string, any>, th?: Record<string, any> | null, options?: { recompute?: boolean }): { stance: "BUY" | "SELL" | "WAIT"; reason: string | null; side: "L" | "S" | null; known: boolean };
+export function writeShadowRecords(env: unknown, input: { record: Record<string, any>; rows: Array<Record<string, any>>; now?: number }): Promise<number>;
+export const MODE_SHADOW_RECORD_KEEP_DAYS: number;
+export const MODE_SHADOW_RECORD_PRUNE_MAX: number;
+export function pruneModeShadowRecords(env: unknown, options?: { now?: number; days?: number; max?: number }): Promise<{ status: string; pruned?: number; error?: string }>;
