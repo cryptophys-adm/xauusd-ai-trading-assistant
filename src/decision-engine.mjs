@@ -38,7 +38,7 @@
 import { feedLabel, latestM1Close } from "./feed.mjs";
 import { goldClosedAt, nextGoldChange, SESSIONS, nyHour } from "./market-hours.mjs";
 import { harmonicPrzCautions } from "./harmonic-prz-levels.mjs";
-import { loadStrategyInputs, buildStrategy, planForDirection, zoneLevels, riskChecks, triggerOf, squeezeOf, roomAtrOf, SQUEEZE_RULE, STRATEGY_PARAMS, atr, TP1_MIN_R, tp1KeyZoneMode, entryZoneMode, squeezeGuardEnabled } from "./strategy-engine.mjs";
+import { loadStrategyInputs, buildStrategy, planForDirection, zoneLevels, riskChecks, triggerOf, squeezeOf, roomAtrOf, SQUEEZE_RULE, STRATEGY_PARAMS, atr, TP1_MIN_R, tp1MinROf, tp1KeyZoneMode, entryZoneMode, squeezeGuardEnabled } from "./strategy-engine.mjs";
 import { buildGlobalConclusion } from "./global-conclusion.mjs";
 import { readMacroRoom } from "./macro-room.mjs";
 import { readCorrelations } from "./correlations.mjs";
@@ -1378,6 +1378,8 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   // TP1-KZ (owner 2026-11-23): the agents' plans take TP1 at the nearest key zone, at least 1R; the guardrails keep
   // their own plan (planForDirection without keyZone) for their checks. "off": today's plans and gates.
   const keyZone = tp1KeyZoneMode(env) === "on";
+  // PR-G2.5: the owner's TP1 floor (FS1 TP1_MIN_R, 0.8 to 1.5R; the code's 1R by default), for the plans and the guards.
+  const tp1MinR = tp1MinROf(env);
   // EZ1 (owner 2026-11-23): the agents' plans carry their entry zone (src/strategy-engine.mjs ENTRY_ZONE). "off": none.
   const entryZone = entryZoneMode(env) !== "off";
   // The patterns the breaker holds back: their own trades here lost (a pattern family skips them).
@@ -1413,7 +1415,7 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
       ictAnalysis = analyzeIctSetup(inputs.amdBars ?? inputs.m15Bars ?? [], { now, d1Bars: inputs.d1Bars ?? [], h1Bars: inputs.h1Bars ?? [], h4Bars: inputs.h4Bars ?? [], m5Bars: inputs.ictM5Bars ?? null, liquidityState: loaded?.liquidity?.state ?? null, amdPhase: amdAnalysis?.state ?? null });
     } catch { ictAnalysis = null; }
   }
-  const ctxOf = (dir) => agentContext({ strategy, bars: inputs.m15Bars ?? [], regime, scalp, basePlan: planForDirection(strategy, dir, { scalp, keyZone, entryZone, slBuffer }), calibration: inputs.patternCalibration ?? null, suspendedPatterns: heldPatterns, keyZone, entryZone, events: inputs.calendar?.events ?? [], amd: amdState, ict: ictAnalysis });
+  const ctxOf = (dir) => agentContext({ strategy, bars: inputs.m15Bars ?? [], regime, scalp, basePlan: planForDirection(strategy, dir, { scalp, keyZone, entryZone, slBuffer, tp1MinR }), calibration: inputs.patternCalibration ?? null, suspendedPatterns: heldPatterns, keyZone, entryZone, tp1MinR, events: inputs.calendar?.events ?? [], amd: amdState, ict: ictAnalysis });
   const plansOf = (dir) => {
     try { const p = agentPlans(dir, ctxOf(dir), statuses); return slBuffer ? slBufferedPlans(p, dir, slBuffer) : p; } catch { return {}; }
   };
@@ -1438,7 +1440,7 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
     if (freshMode === "on" && fresh) { plans.long = withFreshPlans(plans.long, fresh.long); plans.short = withFreshPlans(plans.short, fresh.short); }
   }
   let consensus = null;
-  const passes = (plan) => agentPlanPasses(plan, { target_rule: scalp ? "nearest" : "rrr", min_rrr: thresholds.min_rrr, ...(keyZone ? { tp1_min_r: TP1_MIN_R } : {}) });
+  const passes = (plan) => agentPlanPasses(plan, { target_rule: scalp ? "nearest" : "rrr", min_rrr: thresholds.min_rrr, ...(keyZone ? { tp1_min_r: tp1MinR } : {}) });
   try { consensus = agentsConsensus(plans, { records: agentRecords, statuses, passes }); } catch { consensus = null; }
   const context = { regime, correlations, session, calendar: loaded?.calendar ?? null, independent: independentWitnesses(loaded, { now }), strategy_agents: consensus };
   // The witness weights (owner 2026-11-11: "harusnya bobot itu dinamis sesuai dengan auto tune yang ada di
@@ -1492,7 +1494,7 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   // `plans` as they are); the guardrails' own plan was aimed in guardrailsFor. Inert: the plans themselves.
   const aimed = (dir, g) => aimedAgentPlans(dir > 0 ? plans.long : plans.short, dir, { strategy, aim: g.zone_aim ?? null, keyZone, passes });
   guards.long.plans = aimed(1, guards.long); guards.short.plans = aimed(-1, guards.short);
-  if (keyZone) { guards.long.tp1_min_r = TP1_MIN_R; guards.short.tp1_min_r = TP1_MIN_R; }
+  if (keyZone) { guards.long.tp1_min_r = tp1MinR; guards.short.tp1_min_r = tp1MinR; }
   // Execution per the strategy agents (owner 2026-11-16, docs/RFC_STRATEGY_EXECUTION.md): the trade only from an
   // agent that speaks on the decision's side, and each live agent's confidence on both sides at this 15m close.
   guards.strategy_execution = strategyExecutionEnabled(env);
@@ -2104,7 +2106,7 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
       if (limitFirstDisciplineMode(env) !== "off" && record.trade?.action === "ENTER_MARKET") {
         try { const row = await env.DB.prepare("SELECT settings FROM omega_settings WHERE id = 1").first(); limitFirst = String(JSON.parse(row?.settings || "{}")?.limit_first ?? "on") !== "off"; } catch { limitFirst = true; }
       }
-      const eg = executionGatingStamp(record, { env, strategy: data.strategy ?? null, inputs: data.inputs ?? {}, assessment, thresholds: modeThresholds(env?.TRADING_MODE, env?.COUNCIL_KNOBS), limitFirst, entryZone: entryZoneMode(env), tp1MinR: TP1_MIN_R });
+      const eg = executionGatingStamp(record, { env, strategy: data.strategy ?? null, inputs: data.inputs ?? {}, assessment, thresholds: modeThresholds(env?.TRADING_MODE, env?.COUNCIL_KNOBS), limitFirst, entryZone: entryZoneMode(env), tp1MinR: tp1MinROf(env) });
       if (eg.stamp) record.execution_gating = eg.stamp;
       if (eg.trade !== record.trade) record.trade = eg.trade;
     } catch { /* the record as before */ }
