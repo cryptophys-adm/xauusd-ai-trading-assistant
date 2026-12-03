@@ -5,6 +5,7 @@
 // guard, a council call or a switch. The stored summary (fallbackText, the council's) is never rewritten; the message
 // shows it with the blocked strategy headline labelled and a reason code in words.
 import { AMD_GUARD_CHECK } from "./amd-guard.mjs";
+import { PRICE_LIKE } from "./public-projection.mjs";
 
 const isStr = (s) => typeof s === "string" && s.trim() !== "";
 
@@ -47,10 +48,15 @@ export function clipText(s, n) {
   return `${cut || room}…`;
 }
 
-/** Pure: one failing check as a short phrase, its detail after the words (the AMD guard's in its own words). */
+/**
+ * Pure: one failing check as a short phrase, its detail after the words (the AMD guard's in its own words). A detail with
+ * a price-like number (the room check names the key zones' prices) is left out, the words alone: the text goes to Telegram
+ * and the Cerebrum heartbeat, which carry no price levels (AGENTS.md).
+ */
 export function checkPhrase(c) {
   const words = checkWords(c?.id);
-  const detail = isStr(c?.detail) ? c.detail.trim() : "";
+  const raw = isStr(c?.detail) ? c.detail.trim() : "";
+  const detail = PRICE_LIKE.test(raw) ? "" : raw;
   if (c?.id === AMD_GUARD_CHECK) {
     const m = /\(([^)]*)\)\s*:?\s*(.*)$/.exec(detail);
     return m ? `${words} (${m[1]})${m[2] ? `; ${m[2].replace(/\.$/, "")}` : ""}` : words;
