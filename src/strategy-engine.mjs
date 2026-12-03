@@ -19,6 +19,7 @@
 // decision is the 1H Desk's view inside the 1H room) and is reported beside the engine's decision.
 import { slLiquidityBuffered } from "./execution-gating.mjs";
 import { ictSetupMode } from "./ict-setup.mjs";
+import { mssWitnessMode } from "./mss-witness.mjs";
 import { readTimeframeThread } from "./timeframe-threads.mjs";
 import { feedLabel } from "./feed.mjs";
 import { readWarRoom } from "./war-room.mjs";
@@ -629,6 +630,8 @@ export async function loadStrategyInputs(env, { now = Date.now(), m5Context = nu
   // PR-RFC2b-SMC: the SMC OBs of the full feed series (before the 60-bar slices below), null while SMC_ZONE_AHEAD_MODE is off.
   const smcOb = smcObSafe(env, { "15": m15Bars, "60": h1Bars, "240": h4Bars, D: d1Bars }, now);
   const live = await safe(() => liveM5Inputs(env, { now, context: m5Context }));
+  // The 5m series, read once and only for the ICT trigger or the MSS witness (neither reads it while off).
+  const m5Bars = ictSetupMode(env) !== "off" || mssWitnessMode(env) !== "off" ? await seriesCandles(env, "5m") : [];
   const familyModes = keyLevelFamiliesModes(env);
   // B18: lens B's levels on the feed's scale, only under rule 3's gates (the lens on and above its floor for the mode in
   // force, a fresh state and a known feed basis) and with KEY_LEVEL_FAMILIES_OFF not naming the family; else absent.
@@ -647,7 +650,10 @@ export async function loadStrategyInputs(env, { now = Date.now(), m5Context = nu
     amdBars: m15Bars.slice(-120),
     // ICT_SETUP_MODE (src/ict-setup.mjs): the closed 5m bars of the ICT trigger, read only while the switch is not off
     // (never stored: slimInputs keeps only what buildStrategy reads).
-    ...(ictSetupMode(env) !== "off" ? { ictM5Bars: (await seriesCandles(env, "5m")).slice(-160) } : {}),
+    ...(ictSetupMode(env) !== "off" ? { ictM5Bars: m5Bars.slice(-160) } : {}),
+    // MSS_WITNESS_MODE (src/mss-witness.mjs): the closed bars of each chart for the MSS witness, read only while the
+    // switch is not off (never stored: slimInputs keeps only what buildStrategy reads).
+    ...(mssWitnessMode(env) !== "off" ? { mssBars: { "5": m5Bars.slice(-160), "15": m15Bars.slice(-160), "60": h1Bars.slice(-160), "240": h4Bars.slice(-160), D: d1Bars.slice(-160) } } : {}),
     h1Chain: m15?.h1 ?? h1?.h1 ?? null,
     // The gated economic events around now (backlog 11.1); a missing calendar gives no caution.
     calendar: { events: await gatedEvents(env, { now }).catch(() => []) },

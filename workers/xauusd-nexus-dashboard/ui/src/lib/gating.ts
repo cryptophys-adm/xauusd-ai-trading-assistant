@@ -39,8 +39,11 @@ export const AMD_IDS = ["amd_guard", "amd_corroboration"] as const;
 /**
  * ICT setup layer (src/ict-setup.mjs, ICT_SETUP_MODE): the 15m ICT setup read as confirmation and context, beside the
  * guardrails. Never a check: in on it is a caution (a plan against a live setup) or a confluence note for the council.
+ * The MSS witness (src/mss-witness.mjs, MSS_WITNESS_MODE) beside it: the newest structure shift per timeframe, a quorum
+ * witness at its fitted weight (0: the 2026-12-03 study found no significant value); record keeps the readings and
+ * the counterfactual (the per-timeframe table, would_change).
  */
-export const ICT_IDS = ["ict_setup"] as const;
+export const ICT_IDS = ["ict_setup", "mss_witness"] as const;
 /** The execution gates, in eaSignal's order (src/gating-view.mjs GATING_GATES). */
 export const GATE_IDS = ["entry_trigger", "grid_adapt", "range_mode", "cell_gate", "arm_gate"] as const;
 export const RESULT_IDS = ["final", "omega"] as const;
@@ -262,6 +265,14 @@ export const NODES: NodeDef[] = [
     ] },
 
   // ICT setup layer (src/ict-setup.mjs): read only, price-masked (states, bars ago and ATR distances only).
+  // MSS witness (src/mss-witness.mjs): read only, price-free (sides, kinds, ages and weights).
+  { id: "mss_witness", stage: "guardrails", title: "MSS witness", code: "MSS_WITNESS_MODE", rule: "The newest BOS / CHoCH per timeframe as one quorum witness at its fitted weight (0: no significant value).",
+    full: "The newest market structure shift (an internal or swing BOS, CHoCH or CHoCH+, SMC_V1) on 5m, 15m, 1H, 4H and 1D (src/mss-witness.mjs), fresh while it is at most a fitted number of bars old on its own chart. The lean is the weighted sum of the fresh charts, with horizon weights fitted from data (scripts/studies/mss-witness: 1H 0.3, 1D 0.7; 5m, 15m and 4H 0; a swing break counts fully, an internal 0.2, fitted). The witness weight was fitted with the witness tuner's estimator: no arm beat the control, so it is 0 (the fit, not a placeholder; re-fit at 200 non-scalp decisions). record keeps the readings and the counterfactual (the quorum and the deterministic stance with the witness, would_change) with no behaviour change; on adds the witness at the fitted weight, outside the witness tuner, so at 0 it moves nothing; a missing or stale reading drops out. on restarts the mode evidence (+mss_witness@1). RFC1 (SMC confirmation removed winners; OB entries -5.50R OOS): on is the owner's flip only, after the record counterfactual.",
+    source: "mss-witness.mjs · mssReading · decision-engine.mjs assess",
+    settings: (g) => [
+      { k: "MSS_WITNESS_MODE", v: swValue(g, "MSS_WITNESS_MODE"), where: "fs1_page" },
+      { k: "weight", v: "0 (fitted: mss-witness-study-v1)", where: "config" }
+    ] },
   { id: "ict_setup", stage: "guardrails", title: "ICT setup", code: "ICT_SETUP_MODE", rule: "Liquidity sweep → displacement → MSS → retrace into the FVG or OTE: confirmation and context, never a block.",
     full: "The 15m ICT setup (src/ict-setup.mjs) at the decision's close, the 5m chart for its trigger: a liquidity sweep (equal pools, a swing, the previous day's high or low; lens B's reclaimed sweep corroborates), a displacement (one candle with a body of at least 1 ATR(15m), or a 2-3 candle impulse that leaves an FVG), a market structure shift (an internal BOS or CHoCH), then the retrace into the leg's FVG or its 0.62-0.79 OTE band; invalidated by a close beyond the sweep extreme, expired when a stage does not come in time. With or against the H1/H4 structure, and the London or New York kill zone. record stores it and the plan's agreement or conflict with no behaviour change; on gives the council a caution when the plan conflicts with a live setup and a confluence note when they agree, never a block. Its entry model is the shadow agent ict_sweep_mss, measured by the plan learner and never live.",
     source: "ict-setup.mjs · analyzeIctSetup · decision-engine.mjs assess",
@@ -456,6 +467,12 @@ export function resultOf(g: any, id: string): Result {
     const detail = `▲ ${sideTxt("long")} · ▼ ${sideTxt("short")}${fp}`;
     if (c.counter_absorption === true) return { one: { state: "read", detail: `${detail} · the ${c.side ?? "trade"} was taken against counter-absorption (a caution; counterfactual block recorded)` }, label: "caution" };
     return { one: { state: c.corroborated === true ? "pass" : "read", detail }, label: c.side ? (c.corroborated ? "corroborated" : "uncorroborated") : str(c.mode) ?? v };
+  }
+  if (id === "mss_witness") {
+    const m = obj(obj(g?.mss_witness)?.latest);
+    const v = swValue(g, "MSS_WITNESS_MODE");
+    if (!m) return { one: { state: v === "off" ? "skip" : "unread", detail: v === "off" ? "off: reads nothing" : v === "—" ? "the switch could not be read" : "not recorded on this decision" }, label: v === "—" ? "—" : v };
+    return { one: { state: m.would_change ? "read" : m.counted || m.available ? "pass" : "skip", detail: mssLine(m) }, label: mssLabel(m) };
   }
   if (id === "ict_setup") {
     const x = obj(d.ict_setup);
@@ -874,4 +891,41 @@ export function ictLine(x: any): string {
     x?.agreement === "conflict" ? `the ${str(x?.stance) ?? "plan"} conflicts with it (a caution in on)` : x?.agreement === "agree" ? `the ${str(x?.stance) ?? "plan"} agrees (confluence in on)` : null
   ];
   return parts.filter(Boolean).join(" · ");
+}
+
+// ---------------------------------------------------------------- the MSS witness node (price-free)
+
+/** The MSS record names its charts by label (5m, 15m, 1H, 4H, 1D); older forms map to them. */
+export const MSS_TF_LABEL: Record<string, string> = { "5": "5m", "15": "15m", "60": "1H", "240": "4H", D: "1D", "5m": "5m", "15m": "15m", "1H": "1H", "4H": "4H", "1D": "1D" };
+/** Pure: the MSS node's label: would change to …, the lean's side, or not counted. */
+export function mssLabel(m: any): string {
+  if (m?.would_change) return `would → ${str(m?.to) ?? "—"}`;
+  if (!m?.counted && !m?.available) return "no fresh MSS";
+  const l = num(m?.lean) ? m.lean : 0;
+  return l >= 0.15 ? "▲ lean" : l <= -0.15 ? "▼ lean" : "neutral";
+}
+/** Pure: the MSS node's line: the lean, the fresh charts, the 4H/1D structure and the counterfactual. */
+export function mssLine(m: any): string {
+  const fresh = arr(m?.charts).filter((c: any) => c?.fresh && c?.side).map((c: any) => `${MSS_TF_LABEL[c.tf] ?? c.tf} ${c.kind ?? "MSS"} ${c.side === "buy" ? "▲" : "▼"}`);
+  const lean = num(m?.lean) ? `lean ${m.lean >= 0 ? "+" : ""}${fixed(m.lean)}` : "no lean";
+  const cf = m?.would_change ? `with it the replay reads ${str(m?.replay_with) ?? "—"} instead of ${str(m?.replay_without) ?? "—"}` : `the replay is unchanged (${str(m?.replay_with) ?? "—"})`;
+  return [`${str(m?.mode) ?? "—"} · ${lean}`, fresh.length ? fresh.join(", ") : "no fresh MSS", m?.htf ? `4H/1D ${m.htf}` : null, cf].filter(Boolean).join(" · ");
+}
+/** Pure: the per-timeframe rows of the MSS table (price-free). */
+export function mssRows(m: any): { tf: string; side: string; kind: string; age: string; fresh: boolean; trend: string; weight: string }[] {
+  return arr(m?.charts).map((c: any) => ({
+    tf: MSS_TF_LABEL[c?.tf] ?? String(c?.tf ?? "—"),
+    side: c?.side === "buy" ? "▲ buy" : c?.side === "sell" ? "▼ sell" : "—",
+    kind: c?.kind ? `${c.kind}${c?.tier ? ` · ${c.tier}` : ""}` : "—",
+    age: num(c?.bars_ago) ? `${c.bars_ago} bars` : "—",
+    fresh: c?.fresh === true,
+    trend: c?.with_trend === true ? "with" : c?.with_trend === false ? "counter" : "—",
+    weight: num(c?.weight) ? fixed(c.weight) : "—"
+  }));
+}
+/** Pure: the 7-day tally's line, or null. */
+export function mssTallyLine(t: any): string | null {
+  if (!t || !num(t?.decisions)) return null;
+  const to = obj(t?.to);
+  return `${t.days ?? 7}d: ${t.decisions} decisions · with a fresh MSS ${num(t?.counted) ? t.counted : 0} · would change ${num(t?.would_change) ? t.would_change : 0} (to BUY ${num(to?.BUY) ? to?.BUY : 0} · to SELL ${num(to?.SELL) ? to?.SELL : 0} · to WAIT ${num(to?.WAIT) ? to?.WAIT : 0})`;
 }

@@ -63,7 +63,7 @@ export const GATING_FS1_CONTROLS = Object.freeze(["ZONE_PRIORITY", "ZONE_AHEAD_M
   "TP1_MIN_R"]);
 // RFC2c: its three switches are shown read only (changed on the Feature switches page); so is ICT_SETUP_MODE
 // (src/ict-setup.mjs), on the ICT setup node; and RFC2c's follow-up ORB_REGIME_ROUTER_MODE.
-export const GATING_FS1_READ_ONLY = Object.freeze(["GRID_ADAPT_MODE", "HARMONIC_PRZ_LEVEL_MODE", "profit_lock_gate", "limit_first", "SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE", "ICT_SETUP_MODE", "ORB_REGIME_ROUTER_MODE"]);
+export const GATING_FS1_READ_ONLY = Object.freeze(["GRID_ADAPT_MODE", "HARMONIC_PRZ_LEVEL_MODE", "profit_lock_gate", "limit_first", "SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE", "ICT_SETUP_MODE", "ORB_REGIME_ROUTER_MODE", "MSS_WITNESS_MODE"]);
 export const GATING_FS1_KEYS = Object.freeze([...GATING_FS1_CONTROLS, ...GATING_FS1_READ_ONLY]);
 
 /** The Omega settings the page shows; the first two are the owner's controls here (POST /omega/api/settings). */
@@ -332,6 +332,52 @@ export function smcZoneAheadTally(rows, { days = SMC_ZA_DAYS } = {}) {
   }
   return { days, decisions, outcomes, by_side: bySide, long_plan_blocks: longBlocks, short_plan_blocks: shortBlocks, variants: { exempt_all: exemptAll, exempt_none: exemptNone } };
 }
+// ---------------------------------------------------------------- the MSS witness (src/mss-witness.mjs)
+
+const MSS_SIDES = ["buy", "sell"];
+const MSS_STANCES = ["BUY", "SELL", "WAIT"];
+const MSS_TF = ["5m", "15m", "1H", "4H", "1D"];
+/** Pure: the latest decision's mss_witness as the page shows it (price-free: sides, kinds, ages, weights), or null. */
+export function mssWitnessPart(d) {
+  const m = d?.mss_witness;
+  if (!m || typeof m !== "object") return null;
+  const q = (x) => (x && typeof x === "object" ? { score: num(x.score), long_share: num(x.long_share), short_share: num(x.short_share) } : null);
+  const st = (v) => (MSS_STANCES.includes(v) ? v : null);
+  return {
+    mode: str(m.mode, 10), weight: num(m.weight), available: m.available === true || m.counted === true, counted: m.counted === true, applied: m.applied === true, lean: num(m.lean), fresh: num(m.fresh),
+    htf: ["up", "down", "mixed"].includes(m.htf) ? m.htf : null, trigger_5m: MSS_SIDES.includes(m.trigger_5m) ? m.trigger_5m : null,
+    charts: (Array.isArray(m.charts) ? m.charts : []).filter((c) => MSS_TF.includes(c?.tf)).map((c) => ({
+      tf: c.tf, side: MSS_SIDES.includes(c.side) ? c.side : null, kind: ["BOS", "CHoCH", "CHoCH+"].includes(c.kind) ? c.kind : null,
+      tier: ["internal", "swing"].includes(c.tier) ? c.tier : null, bars_ago: num(c.bars_ago), fresh: c.fresh === true, with_trend: bool(c.with_trend), weight: num(c.weight)
+    })),
+    stance: st(m.stance), replay_without: st(m.replay_without), replay_with: st(m.replay_with), would_change: m.would_change === true, to: st(m.to),
+    quorum_without: q(m.quorum_without), quorum_with: q(m.quorum_with)
+  };
+}
+/** The days the MSS tally covers. */
+export const MSS_TALLY_DAYS = 7;
+/** The tally's one SELECT (engine_decisions, the last MSS_TALLY_DAYS days): would_change x to, and the decisions with a fresh reading (`counted`: available, or counted before the fitted weight). */
+export const MSS_TALLY_SQL = `SELECT json_extract(decision_json, '$.mss_witness.would_change') AS would_change, json_extract(decision_json, '$.mss_witness.to') AS to_stance,
+    COUNT(*) AS n, SUM(CASE WHEN json_extract(decision_json, '$.mss_witness.available') = 1 OR json_extract(decision_json, '$.mss_witness.counted') = 1 THEN 1 ELSE 0 END) AS counted
+  FROM engine_decisions WHERE bar_close >= ? AND json_extract(decision_json, '$.mss_witness') IS NOT NULL GROUP BY 1, 2`;
+/** Pure: the tally from MSS_TALLY_SQL's rows: { days, decisions, counted, would_change, to: { BUY, SELL, WAIT } }. */
+export function mssWitnessTally(rows, { days = MSS_TALLY_DAYS } = {}) {
+  const to = { BUY: 0, SELL: 0, WAIT: 0 };
+  let decisions = 0, counted = 0, change = 0;
+  for (const r of Array.isArray(rows) ? rows : []) {
+    const n = Number(r?.n) || 0;
+    decisions += n; counted += Number(r?.counted) || 0;
+    if (Number(r?.would_change) === 1 || r?.would_change === true) { change += n; if (MSS_STANCES.includes(r?.to_stance)) to[r.to_stance] += n; }
+  }
+  return { days, decisions, counted, would_change: change, to };
+}
+async function mssWitnessRecent(env, now) {
+  try {
+    const res = await env.DB.prepare(MSS_TALLY_SQL).bind(new Date(now - MSS_TALLY_DAYS * 86_400_000).toISOString()).all();
+    return mssWitnessTally(res?.results ?? []);
+  } catch { return null; }
+}
+
 /** The tally through the read-only env (SELECT only); null when it cannot be read. */
 async function smcZoneAheadRecent(env, now) {
   try {
@@ -591,8 +637,8 @@ async function lastPlan(env) {
  */
 export async function readGatingView(rawEnv, { now = Date.now() } = {}) {
   const env = readOnlyEnv(rawEnv);
-  const [decision, mode, knobs, settings, plan, egRecent, smcRecent, owned, rooms, since] = await Promise.all([
-    latestDecision(env), tradingMode(env).catch(() => null), readKnobOverrides(env, { now }).catch(() => ({})), omegaSettings(env), lastPlan(env), recentExecutionGating(env), smcZoneAheadRecent(env, now), readOwnerKnobs(env).catch(() => ({})), readRoomPins(env).catch(() => null), readKnobSince(env).catch(() => ({}))
+  const [decision, mode, knobs, settings, plan, egRecent, smcRecent, owned, rooms, since, mssRecent] = await Promise.all([
+    latestDecision(env), tradingMode(env).catch(() => null), readKnobOverrides(env, { now }).catch(() => ({})), omegaSettings(env), lastPlan(env), recentExecutionGating(env), smcZoneAheadRecent(env, now), readOwnerKnobs(env).catch(() => ({})), readRoomPins(env).catch(() => null), readKnobSince(env).catch(() => ({})), mssWitnessRecent(env, now)
   ]);
   let switches = null;
   try {
@@ -621,7 +667,10 @@ export async function readGatingView(rawEnv, { now = Date.now() } = {}) {
     harmonic_prz: harmonicPrzPart(decision),
     // PR-RFC2b-SMC: what the SMC order-block zone_ahead decided or would have decided (the latest decision's record, and
     // the last SMC_ZA_DAYS days' tally); null parts when the decisions carry none (SMC_ZONE_AHEAD_MODE off) or unreadable.
-    smc_zone_ahead: { latest: smcZoneAheadPart(decision), recent: smcRecent }
+    smc_zone_ahead: { latest: smcZoneAheadPart(decision), recent: smcRecent },
+    // MSS witness (src/mss-witness.mjs): the latest decision's per-timeframe MSS and counterfactual, and the last
+    // MSS_TALLY_DAYS days' would_change (to BUY, SELL, WAIT); null parts while MSS_WITNESS_MODE is off or unreadable.
+    mss_witness: { latest: mssWitnessPart(decision), recent: mssRecent }
   });
 }
 

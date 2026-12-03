@@ -323,7 +323,9 @@ test("TK-8. only the view reads the Toolkit; nothing reaches the Decision Engine
   // pins its pivot k by value to V1 (TK-7 scans it); harmonic-prz-levels.mjs (PR-RFC2b, xauusd#798: the 15m CHoCH+ of a
   // PRZ's microstructure) calls analyzeSmc on its V1 defaults, never with a profile; ict-setup.mjs (ICT_SETUP_MODE) imports
   // the pure core pinned to SMC_V1, never the Toolkit (the users check above).
-  assert.deepEqual(importers.sort(), ["harmonic-prz-levels.mjs", "ict-setup.mjs", "index.ts", "smc-confirm.mjs", "smc-structure-view.mjs", "smc-zone-ahead.mjs"]);
+  assert.deepEqual(importers.sort(), ["harmonic-prz-levels.mjs", "ict-setup.mjs", "index.ts", "mss-witness.mjs", "smc-confirm.mjs", "smc-structure-view.mjs", "smc-zone-ahead.mjs"]);
+  // mss-witness.mjs (MSS_WITNESS_MODE) reads the pure core pinned to SMC_V1 too, never the Toolkit.
+  assert.match(read("src/mss-witness.mjs"), /import \{ SMC_V1, smcBars, analyzeBars \} from "\.\/smc-structure\.mjs";/);
   assert.match(read("src/ict-setup.mjs"), /import \{ SMC_V1, smcBars, analyzeBars, atrAt, wickSweep, knownPivots \} from "\.\/smc-structure\.mjs";/);
   assert.match(read("src/smc-zone-ahead.mjs"), /import \{ SMC_TOOLKIT, analyzeBars, smcBars \} from "\.\/smc-structure\.mjs";/);
   assert.match(read("src/harmonic-prz-levels.mjs"), /import \{ analyzeSmc \} from "\.\/smc-structure\.mjs";/);
