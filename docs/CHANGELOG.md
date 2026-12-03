@@ -4,6 +4,13 @@ This file is the single source of truth for repository changes. Topology and
 deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
+## 2026-12-03
+- feat(knobs): Gating phase 2, PR-G2.2 (owner "Ok fase 2", relayed by the orchestrator): the owner's direct write of the six council knobs through `POST /api/council-knobs` (Omega) and `OmegaGateway.setCouncilKnob` (`src/council-knob-owner.mjs`), test/gating-phase2-knobs.test.mjs G22-1..8.
+  - Registry bounds, owner only (checked on both Workers), two steps: the preview carries the knob's shadow evidence and the confirm repeats `from` (`stale` otherwise). `decision.min_confidence` stays at 0.40 or above unless `CONFIDENCE_CALIBRATION_MODE` is `on`.
+  - Stored as `by: "owner"` in `council-knobs:v1`; the tuner never rolls it back, holds a proposal on an owner-held knob in shadow, and re-reads before its daily write (`loadKnobRows` now exported for the preview).
+  - Pre-registered automatic revert: 5 losing closed Omega trades since the write (the knob's mode; all modes for min_confidence) while the net is below 0R; hourly on the ledger step; the tuner's prior or the code's value returns, with an Omega event and a Telegram line.
+  - Gating page knob rows add `owner_write`, `owner_min`, `set_by` and `owner`; gating fixtures regenerated. No default changes, no engine hash moves, no new era; no D1/KV write outside the owner's own action, no EA or VPS change.
+
 ## 2026-12-02
 - feat(nexus): Gating phase 2, the PR-G2.1 controls: the Gating page's room, Council, Cell gate and Event blackout nodes change SQUEEZE_GUARD, COUNCIL_SKIP_BLOCKED, RANGE_CELL_GATE and BLACKOUT_BEFORE/AFTER_MINUTES through FS1's own POST (postSwitch) and confirm: the two emergency stops ask for their key typed, SQUEEZE_GUARD carries the mode-evidence warning, and the blackout minutes are a stepper inside the number row's bounds and step 15 (`lib/gating.ts` numberOf, stepNumber). `GET /api/gating` reports the five rows read only through the FS1 payload (`GATING_FS1_CONTROLS`); a viewer still gets no control. The Feature switches page already offers a number row as its steps (a segmented control), unchanged. Tests: GT16, the render views GatingPanelCellGateConfirm, GatingPanelSqueezeConfirm, GatingPanelCouncilSkip, GatingPanelBlackout, GatingPanelBlackoutViewer and GatingPanelBlackoutSaved.
 - feat(switches): Gating phase 2, PR-G2.1 (owner "Ok fase 2", relayed by the orchestrator): five FS1 rows on the existing override store, defaults equal to today's values, so with no override every decision is byte-equal (test/gating-phase2.test.mjs G21-1..6).

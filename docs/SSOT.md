@@ -1088,6 +1088,16 @@ The parity sweep cron also backfills `runAnalysis` for any closed H1 candle with
     - `counts` covers the whole 90-day window: `total`, `active`, `archive`, `by_status` and `by_next_actor`;
     - no scope keeps the old behaviour;
     - new chain statuses are `veto_window` (next actor owner) and `vetoed`, and `vocab.decided_by` now includes `legacy`.
+  - **The owner's direct write of the council knobs (PR-G2.2, Gating phase 2, owner "Ok fase 2" 2026-12-02).** `src/council-knob-owner.mjs`:
+    - route: `POST /api/council-knobs` on the Omega Worker (a person, same origin, JSON, the owner only), to the AI Worker's `OmegaGateway.setCouncilKnob`, which checks the owner again; `{ knob, value }` previews, `{ knob, value, confirm: true, from }` writes (refused as `stale` when the value in force moved since the preview), `{ knob, reset: true }` returns the value before the owner's;
+    - knobs: the six of `KNOB_REGISTRY` (`decision.min_confidence`, `decision.min_rrr.intraday|swing`, `decision.quorum_min.scalp|intraday|swing`), inside the registry's min, max and step;
+    - store: the tuner's own `council-knobs:v1` `live[knob]`, marked `by: "owner"` with `from`, `since_ms`, the shadow evidence and the tuner's `prior`; every reader applies it. The daily tuner never rolls an owner value back, keeps a proposal on an owner-held knob in `shadow` (action `owner_held`), and re-reads the document before its write so an owner write made during its run wins;
+    - confidence floor: `decision.min_confidence` stays at 0.40 or above unless `CONFIDENCE_CALIBRATION_MODE` is `on` (record, the default, keeps the floor);
+    - the preview carries the knob's shadow evidence (`knobEvidence` over the tuner's 60-day window: changed decisions, mean gain, the tuner's gate verdict), and the confirm stores it;
+    - automatic revert, pre-registered (`OWNER_KNOB_REVERT`): once 5 closed Omega trades opened since the write lost (the knob's mode; every mode for `min_confidence`) while their net R is below 0, the value before the owner's returns (the tuner's prior or the code's); checked in the first five minutes of each hour on the ledger step; recorded in `owner_reverted`;
+    - audit: an `omega_events` row (`council_knob` by `owner`, `council_knob_reverted` by `agent:knobs`) and one Telegram line per write, reset and revert;
+    - Gating page: each knob row in `thresholds.knobs` adds `owner_write`, `owner_min`, `set_by` (`owner` | `tuner` | null) and `owner` (`since`, `from`, `revert`); `write: "council-proposal"` stays;
+    - era: none. No engine hash moves; a knob value is a live parameter as the tuner's already are. No default changes.
 
 ### Indicator manifests and registry (RFC_INDICATOR_AGENT_PLATFORM P2, owner go 2026-11-07)
 - **Manifests** (`src/indicator-manifests.mjs`): one per agent. They cover the engines Prophet R38, Prophet R37 and GMI v12.70, the Mizan library, the 14 HUD agents, the P6 indicator agents, the desks and the moderator. Each manifest gives:
