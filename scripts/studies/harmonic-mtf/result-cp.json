@@ -1,0 +1,578 @@
+{
+  "study": "HMTF-CP",
+  "plan_sha256": "b4297e0feb930235b61026d3566eb4eecb679a387435df2a271bbc105b5cb2ea",
+  "script_sha256": "07bd5845bfd51d50fcfb92121c8700033680e936fb3537d561d9fb7aa0243a37",
+  "data_sha256": {
+    "bars1m": "f1fc92a8f7bd38f434bd64cbca71b592bfb51ea8723f64138d0fd68270d8afaf",
+    "series": "53883564b17d3f31901ef54100552deebbd58c063ff4794f116c53b51b23ba16"
+  },
+  "code": {
+    "harmonic_patterns": "dab5258bbd03cfbc1f4702da0e8cb1bd127a75acf7055e919e6f7064dbc9a599",
+    "chart_patterns": "e2670d4287f2ff4484e8242999a514092dfad71c3b6ba9a5c6ba701cd97b3784",
+    "quant_cost_model": "2b34f25354fbce8d283ef017c984901147849bce7aeebe250637733e0015543a"
+  },
+  "split": "2026-11-27T18:00Z",
+  "volume_days": 13,
+  "counts": {
+    "overall": {
+      "events": 140,
+      "scored": 68,
+      "with_same_dir_pattern": 134,
+      "A": 54,
+      "B": 46,
+      "C": 100,
+      "A_per_day": {
+        "mean": 3,
+        "max": 16,
+        "total": 39
+      },
+      "events_per_day": {
+        "mean": 5.7,
+        "max": 23,
+        "total": 74
+      }
+    },
+    "15m": {
+      "events": 117,
+      "scored": 63,
+      "with_same_dir_pattern": 113,
+      "A": 49,
+      "B": 41,
+      "C": 86,
+      "A_per_day": {
+        "mean": 2.8,
+        "max": 16,
+        "total": 36
+      },
+      "events_per_day": {
+        "mean": 5,
+        "max": 21,
+        "total": 65
+      }
+    },
+    "1H": {
+      "events": 19,
+      "scored": 5,
+      "with_same_dir_pattern": 19,
+      "A": 5,
+      "B": 5,
+      "C": 12,
+      "A_per_day": {
+        "mean": 0.2,
+        "max": 2,
+        "total": 3
+      },
+      "events_per_day": {
+        "mean": 0.5,
+        "max": 2,
+        "total": 7
+      }
+    },
+    "4H": {
+      "events": 2,
+      "scored": 0,
+      "with_same_dir_pattern": 2,
+      "A": 0,
+      "B": 0,
+      "C": 1,
+      "A_per_day": {
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "events_per_day": {
+        "mean": 0.2,
+        "max": 1,
+        "total": 2
+      }
+    },
+    "1D": {
+      "events": 2,
+      "scored": 0,
+      "with_same_dir_pattern": 0,
+      "A": 0,
+      "B": 0,
+      "C": 1,
+      "A_per_day": {
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "events_per_day": {
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      }
+    }
+  },
+  "q1_table": {
+    "overall": {
+      "A": {
+        "n": 39,
+        "reversal": 0.441,
+        "r_t1": -0.232,
+        "r_t2": -0.188
+      },
+      "none": {
+        "n": 29,
+        "reversal": 0.393,
+        "r_t1": -0.267,
+        "r_t2": -0.317
+      },
+      "B_descriptive": {
+        "n": 17,
+        "reversal": 0.571,
+        "r_t1": 0.018,
+        "r_t2": -0.052
+      },
+      "notB": {
+        "n": 51,
+        "reversal": 0.375,
+        "r_t1": -0.325,
+        "r_t2": -0.306
+      },
+      "C_descriptive": {
+        "n": 51,
+        "reversal": 0.49,
+        "r_t1": -0.096,
+        "r_t2": -0.142
+      }
+    },
+    "15m": {
+      "A": {
+        "n": 36,
+        "reversal": 0.484,
+        "r_t1": -0.155,
+        "r_t2": -0.114
+      },
+      "none": {
+        "n": 27,
+        "reversal": 0.385,
+        "r_t1": -0.275,
+        "r_t2": -0.349
+      },
+      "B_descriptive": {
+        "n": 16,
+        "reversal": 0.615,
+        "r_t1": 0.098,
+        "r_t2": 0.013
+      },
+      "notB": {
+        "n": 47,
+        "reversal": 0.386,
+        "r_t1": -0.301,
+        "r_t2": -0.293
+      },
+      "C_descriptive": {
+        "n": 48,
+        "reversal": 0.5,
+        "r_t1": -0.075,
+        "r_t2": -0.136
+      }
+    },
+    "1H": {
+      "A": {
+        "n": 3,
+        "reversal": 0,
+        "r_t1": -1.027,
+        "r_t2": -1.027
+      },
+      "none": {
+        "n": 2,
+        "reversal": 0.5,
+        "r_t1": -0.158,
+        "r_t2": 0.121
+      },
+      "B_descriptive": {
+        "n": 1,
+        "reversal": 0,
+        "r_t1": -1.021,
+        "r_t2": -1.021
+      },
+      "notB": {
+        "n": 4,
+        "reversal": 0.25,
+        "r_t1": -0.594,
+        "r_t2": -0.455
+      },
+      "C_descriptive": {
+        "n": 3,
+        "reversal": 0.333,
+        "r_t1": -0.43,
+        "r_t2": -0.245
+      }
+    },
+    "4H": {
+      "A": {
+        "n": 0,
+        "reversal": null,
+        "r_t1": null,
+        "r_t2": null
+      },
+      "none": {
+        "n": 0,
+        "reversal": null,
+        "r_t1": null,
+        "r_t2": null
+      },
+      "B_descriptive": {
+        "n": 0,
+        "reversal": null,
+        "r_t1": null,
+        "r_t2": null
+      },
+      "notB": {
+        "n": 0,
+        "reversal": null,
+        "r_t1": null,
+        "r_t2": null
+      },
+      "C_descriptive": {
+        "n": 0,
+        "reversal": null,
+        "r_t1": null,
+        "r_t2": null
+      }
+    },
+    "1D": {
+      "A": {
+        "n": 0,
+        "reversal": null,
+        "r_t1": null,
+        "r_t2": null
+      },
+      "none": {
+        "n": 0,
+        "reversal": null,
+        "r_t1": null,
+        "r_t2": null
+      },
+      "B_descriptive": {
+        "n": 0,
+        "reversal": null,
+        "r_t1": null,
+        "r_t2": null
+      },
+      "notB": {
+        "n": 0,
+        "reversal": null,
+        "r_t1": null,
+        "r_t2": null
+      },
+      "C_descriptive": {
+        "n": 0,
+        "reversal": null,
+        "r_t1": null,
+        "r_t2": null
+      }
+    }
+  },
+  "q2_table": {
+    "overall": {
+      "n": 64,
+      "cp_hit": 0.125,
+      "cp_meanR": -0.052,
+      "cp_totalR": -3.318,
+      "t1_meanR_same": -0.281,
+      "t2_meanR_same": -0.193
+    },
+    "15m": {
+      "n": 59,
+      "cp_hit": 0.136,
+      "cp_meanR": 0.007,
+      "cp_totalR": 0.402,
+      "t1_meanR_same": -0.243,
+      "t2_meanR_same": -0.161
+    },
+    "1H": {
+      "n": 5,
+      "cp_hit": 0,
+      "cp_meanR": -0.744,
+      "cp_totalR": -3.719,
+      "t1_meanR_same": -0.68,
+      "t2_meanR_same": -0.568
+    },
+    "4H": {
+      "n": 0,
+      "cp_hit": null,
+      "cp_meanR": null,
+      "cp_totalR": 0,
+      "t1_meanR_same": null,
+      "t2_meanR_same": null
+    },
+    "1D": {
+      "n": 0,
+      "cp_hit": null,
+      "cp_meanR": null,
+      "cp_totalR": 0,
+      "t1_meanR_same": null,
+      "t2_meanR_same": null
+    }
+  },
+  "cp_position": {
+    "beyond T2": 59,
+    "before T1": 2,
+    "between T1 and T2": 1
+  },
+  "q3_ids": {
+    "A": {
+      "flag": 2,
+      "rounding_top": 6,
+      "measured_move_down": 2,
+      "three_falling_peaks": 10,
+      "scallop_descending_inverted": 2,
+      "wedge_falling": 8,
+      "triangle_descending": 1,
+      "head_and_shoulders_bottom_complex": 4,
+      "broadening_wedge_descending": 11,
+      "pipe_top": 2,
+      "double_top_eve_adam": 3,
+      "three_rising_valleys": 3,
+      "double_bottom_eve_eve": 2,
+      "measured_move_up": 1,
+      "scallop_ascending": 1,
+      "wedge_rising": 8,
+      "broadening_right_angled_ascending": 1,
+      "gap": 2,
+      "head_and_shoulders_top_complex": 1,
+      "head_and_shoulders_top": 1,
+      "double_top_eve_eve": 1,
+      "cup_with_handle_inverted": 1
+    },
+    "same_direction": {
+      "rounding_top": 33,
+      "broadening_wedge_descending": 39,
+      "flag": 22,
+      "scallop_ascending_inverted": 8,
+      "measured_move_up": 15,
+      "double_bottom_eve_adam": 5,
+      "three_falling_peaks": 35,
+      "double_top_eve_eve": 22,
+      "head_and_shoulders_bottom_complex": 14,
+      "broadening_wedge_ascending": 3,
+      "three_rising_valleys": 25,
+      "head_and_shoulders_top": 4,
+      "double_bottom_eve_eve": 8,
+      "rounding_bottom": 25,
+      "measured_move_down": 8,
+      "scallop_descending": 16,
+      "cup_with_handle_inverted": 2,
+      "gap": 6,
+      "scallop_descending_inverted": 22,
+      "wedge_falling": 12,
+      "triangle_descending": 11,
+      "scallop_ascending": 8,
+      "pipe_top": 7,
+      "double_bottom_adam_eve": 3,
+      "broadening_right_angled_ascending": 5,
+      "head_and_shoulders_bottom": 10,
+      "rectangle_top": 6,
+      "pipe_bottom": 3,
+      "double_top_eve_adam": 4,
+      "bump_and_run_bottom": 2,
+      "wedge_rising": 9,
+      "triple_bottom": 2,
+      "head_and_shoulders_top_complex": 12,
+      "double_bottom_adam_adam": 1,
+      "pennant": 2,
+      "broadening_right_angled_descending": 8
+    },
+    "C": {
+      "broadening_wedge_descending": 7,
+      "wedge_falling": 13,
+      "measured_move_down": 8,
+      "measured_move_up": 15,
+      "head_and_shoulders_top_complex": 9,
+      "triangle_ascending": 6,
+      "head_and_shoulders_bottom_complex": 6,
+      "triangle_symmetrical": 1,
+      "double_top_eve_eve": 2,
+      "double_bottom_eve_adam": 3,
+      "broadening_right_angled_ascending": 5,
+      "head_and_shoulders_top": 11,
+      "double_bottom_eve_eve": 7,
+      "wedge_rising": 14,
+      "broadening_right_angled_descending": 7,
+      "head_and_shoulders_bottom": 5,
+      "double_bottom_adam_eve": 1,
+      "double_top_eve_adam": 5,
+      "broadening_wedge_ascending": 7,
+      "triangle_descending": 7,
+      "three_falling_peaks": 5,
+      "double_bottom_adam_adam": 2,
+      "rectangle_top": 2,
+      "triple_bottom": 3,
+      "diamond_bottom": 1,
+      "scallop_descending_inverted": 1,
+      "broadening_bottom": 2,
+      "scallop_ascending": 2,
+      "rounding_top": 2,
+      "double_top_adam_eve": 1,
+      "pipe_bottom": 5,
+      "double_top_adam_adam": 4,
+      "three_rising_valleys": 6,
+      "cup_with_handle_inverted": 1
+    }
+  },
+  "family": [
+    {
+      "q": "Q1",
+      "comparison": "confluence A - none: reversal",
+      "train": {
+        "nA": 16,
+        "nB": 17,
+        "a": 0.438,
+        "b": 0.412,
+        "diff": 0.026,
+        "ci": [
+          -0.567,
+          0.381
+        ],
+        "p": 0.891
+      },
+      "test": {
+        "nA": 18,
+        "nB": 11,
+        "a": 0.444,
+        "b": 0.364,
+        "diff": 0.081,
+        "ci": [
+          -0.067,
+          0.444
+        ],
+        "p": 0.328
+      },
+      "kind": "two",
+      "holm": 1,
+      "verdict": "insufficient"
+    },
+    {
+      "q": "Q1",
+      "comparison": "confluence A - none: net R to T1",
+      "train": {
+        "nA": 16,
+        "nB": 17,
+        "a": -0.146,
+        "b": -0.271,
+        "diff": 0.126,
+        "ci": [
+          -1.136,
+          1.276
+        ],
+        "p": 0.751
+      },
+      "test": {
+        "nA": 18,
+        "nB": 11,
+        "a": -0.309,
+        "b": -0.259,
+        "diff": -0.049,
+        "ci": [
+          -0.382,
+          0.561
+        ],
+        "p": 0.859
+      },
+      "kind": "two",
+      "holm": 1,
+      "verdict": "insufficient"
+    },
+    {
+      "q": "Q1",
+      "comparison": "confluence A - none: net R to T2",
+      "train": {
+        "nA": 18,
+        "nB": 17,
+        "a": 0.016,
+        "b": -0.595,
+        "diff": 0.61,
+        "ci": [
+          0.105,
+          1.743
+        ],
+        "p": 0.028
+      },
+      "test": {
+        "nA": 19,
+        "nB": 12,
+        "a": -0.381,
+        "b": 0.076,
+        "diff": -0.457,
+        "ci": [
+          -1.124,
+          0.105
+        ],
+        "p": 0.165
+      },
+      "kind": "two",
+      "holm": 0.827,
+      "verdict": "insufficient"
+    },
+    {
+      "q": "Q2",
+      "comparison": "CP target - T1 (paired net R)",
+      "train": {
+        "n": 29,
+        "cp": 0.299,
+        "other": -0.272,
+        "cp_hit": 0.172,
+        "other_hit": 0.414,
+        "diff": 0.57,
+        "ci": [
+          -0.082,
+          2.819
+        ],
+        "p": 0.102
+      },
+      "test": {
+        "n": 29,
+        "cp": -0.467,
+        "other": -0.29,
+        "cp_hit": 0.034,
+        "other_hit": 0.414,
+        "diff": -0.177,
+        "ci": [
+          -0.384,
+          0.467
+        ],
+        "p": 0.513
+      },
+      "kind": "one",
+      "holm": 1,
+      "verdict": "insufficient"
+    },
+    {
+      "q": "Q2",
+      "comparison": "CP target - T2 (paired net R)",
+      "train": {
+        "n": 31,
+        "cp": 0.213,
+        "other": -0.183,
+        "cp_hit": 0.161,
+        "other_hit": 0.355,
+        "diff": 0.396,
+        "ci": [
+          -0.128,
+          2.003
+        ],
+        "p": 0.194
+      },
+      "test": {
+        "n": 31,
+        "cp": -0.367,
+        "other": -0.204,
+        "cp_hit": 0.065,
+        "other_hit": 0.355,
+        "diff": -0.163,
+        "ci": [
+          -0.314,
+          0.265
+        ],
+        "p": 0.389
+      },
+      "kind": "one",
+      "holm": 1,
+      "verdict": "not_proven"
+    }
+  ]
+}
