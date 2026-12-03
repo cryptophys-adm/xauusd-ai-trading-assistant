@@ -13,7 +13,7 @@ const row = FEATURE_SWITCHES.find((e) => e.key === "STRATEGY_VETOES_OFF");
 const h1 = { huds: { prophet: { fields: { t_enc: 4 } }, decision_matrix: { fields: { verdict: -3 } } } };
 const longRisk = (env, extra = {}) => riskChecks(1, { h1Snapshot: h1, m15Snapshot: null, news: null, env, ...extra });
 
-test("G26-1 the row: three tokens, all on by default, an emergency stop that restarts the mode evidence; read only on Gating", () => {
+test("G26-1 the row: three tokens, all on by default, an emergency stop that restarts the mode evidence; a Gating control since its UI", () => {
   assert.deepEqual([...STRATEGY_VETO_IDS], ["prophet", "gmi", "swing_sentiment"]);
   assert.deepEqual([row.group, row.emergency_stop, row.restarts_mode_evidence, row.era_switch, row.config_value], ["plans", true, true, false, null]);
   assert.deepEqual(row.values, { type: "tokens", tokens: ["prophet", "gmi", "swing_sentiment"] });
@@ -23,7 +23,7 @@ test("G26-1 the row: three tokens, all on by default, an emergency stop that res
   assert.equal(row.toEnv(["prophet", "swing_sentiment"]), "gmi", "the env holds the vetoes left off");
   assert.equal(row.toEnv(["prophet", "gmi", "swing_sentiment"]), "");
   assert.deepEqual([vetoesOff({}), vetoesOff({ STRATEGY_VETOES_OFF: "GMI, nonsense ,prophet" })], [[], ["prophet", "gmi"]], "known ids only, in order");
-  assert.ok(GATING_FS1_READ_ONLY.includes("STRATEGY_VETOES_OFF") && !GATING_FS1_CONTROLS.includes("STRATEGY_VETOES_OFF"), "changed on the Feature switches page");
+  assert.ok(GATING_FS1_CONTROLS.includes("STRATEGY_VETOES_OFF") && !GATING_FS1_READ_ONLY.includes("STRATEGY_VETOES_OFF"), "changed on the Gating page (its token toggles and typed-key confirm) and on Feature switches");
 });
 
 test("G26-2 the rule version: all on leaves it as before; any veto off adds +vetoes_off:<tokens>", () => {
