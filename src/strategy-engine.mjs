@@ -364,8 +364,25 @@ export function compositeSentimentLocal({ news = null, macro = null, newsLean = 
   const tw = parts.reduce((s, p) => s + p.w, 0);
   return Math.round((parts.reduce((s, p) => s + p.v * p.w, 0) / tw) * 100) / 100;
 }
+// Gating phase 2, PR-G2.6 (owner "Ok fase 2" and "Approve gating phase 2", relayed by the orchestrator): the owner's veto
+// list, FS1 token row STRATEGY_VETOES_OFF (an emergency stop). The env holds the vetoes left OFF; by default none is, so
+// all three stand. prophet: Prophet R38 t_enc 4 against a long; gmi: the GMI verdict ±3 against the side; swing_sentiment:
+// swing mode's composite sentiment at -0.6 or worse against the side (the threshold stays code). A veto left off is not a
+// veto and not a caution: the risk result names it in `waived` (absent when none). Any veto off joins the rule version
+// ("+vetoes_off:<tokens>"), because the shadow modes replay the vetoes, so the mode evidence restarts.
+export const STRATEGY_VETO_IDS = Object.freeze(["prophet", "gmi", "swing_sentiment"]);
+/** The vetoes the owner left off (known ids only, in STRATEGY_VETO_IDS' order). */
+export function vetoesOff(env) {
+  const given = new Set(String(env?.STRATEGY_VETOES_OFF ?? "").split(/[\s,]+/).map((t) => t.trim().toLowerCase()).filter(Boolean));
+  return STRATEGY_VETO_IDS.filter((t) => given.has(t));
+}
+/** The rule version's token for the vetoes left off: null with all three on (the version as before). */
+export function vetoesOffRuleToken(env) { const off = vetoesOff(env); return off.length ? `vetoes_off:${off.join(",")}` : null; }
 export function riskChecks(dir, { h1Snapshot, m15Snapshot, news, calendar = null, macro = null, macroScore = null, composite = null, mode = null, tradingMode = null, env = null, now = Date.now() }) {
-  const vetoes = [], cautions = [], supports = [];
+  const vetoes = [], cautions = [], supports = [], waived = [];
+  // PR-G2.6: each veto under its id; one left off by the owner is named in `waived` instead.
+  const off = new Set(vetoesOff(env));
+  const veto = (id, text) => (off.has(id) ? waived.push({ id, text }) : vetoes.push(text));
   const dm = h1Snapshot?.huds?.decision_matrix?.fields || {};
   const tm = h1Snapshot?.huds?.trade_management?.fields || {};
   const prophet = h1Snapshot?.huds?.prophet?.fields || {};
@@ -379,11 +396,11 @@ export function riskChecks(dir, { h1Snapshot, m15Snapshot, news, calendar = null
   // jadikan ini sebagai opportunity"): production 07:01-08:46 UTC held eight bearish decisions (quorum -0.65 to
   // -0.76, every other short guardrail passed) at WAIT because it vetoed both sides; for a short it is support.
   if (prophet.t_enc === 4) {
-    if (dir > 0) vetoes.push("Prophet signals a ruthless cut loss on the 1-hour chart: the structure broke down, so no long");
+    if (dir > 0) veto("prophet", "Prophet signals a ruthless cut loss on the 1-hour chart: the structure broke down, so no long");
     else if (dir < 0) supports.push("Prophet signals a ruthless cut loss for longs on the 1-hour chart: the structure broke down, which supports a short");
   }
-  if (dir > 0 && dm.verdict === -3) vetoes.push("the GMI verdict is a strong sell on the 1-hour chart");
-  if (dir < 0 && dm.verdict === 3) vetoes.push("the GMI verdict is a strong buy on the 1-hour chart");
+  if (dir > 0 && dm.verdict === -3) veto("gmi", "the GMI verdict is a strong sell on the 1-hour chart");
+  if (dir < 0 && dm.verdict === 3) veto("gmi", "the GMI verdict is a strong buy on the 1-hour chart");
   const chaos = [h1Snapshot, m15Snapshot].filter((s) => s?.huds?.kinetic_engine?.fields?.is_chaos === true).length;
   if (chaos === 2) cautions.push("both the 1-hour and the 15-minute regime read chaotic");
   if (dir && news?.tldr?.status === "ok" && dirOf(news.tldr.stance) === -dir && (news.tldr.confidence ?? 0) >= 0.6) cautions.push(`the last 24 hours of news lean ${String(news.tldr.stance).toLowerCase()}, against the trade`);
@@ -394,10 +411,10 @@ export function riskChecks(dir, { h1Snapshot, m15Snapshot, news, calendar = null
   const MODE = String(mode ?? tradingMode ?? env?.TRADING_MODE ?? "intraday").trim().toLowerCase();
   const cs = isNum(composite) ? composite : compositeSentimentLocal({ news, macro, macroScore });
   if (MODE === "swing" && isNum(cs) && dir) {
-    if (dir * cs <= -0.6) vetoes.push("swing mode: composite sentiment leans strongly against the trade");
+    if (dir * cs <= -0.6) veto("swing_sentiment", "swing mode: composite sentiment leans strongly against the trade");
     else if (dir * cs < 0) cautions.push("swing mode: composite sentiment leans against the trade");
   }
-  return { vetoes, cautions, supports };
+  return { vetoes, cautions, supports, ...(waived.length ? { waived } : {}) };
 }
 
 /** The entry trigger in a direction: a verified 5m confirmation or the 15m Prophet confirmation/setup state. */

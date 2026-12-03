@@ -720,6 +720,8 @@ export function guardrailsFor(dir, { cards, quorum, strategy, inputs = {}, macro
   // strategy's harmonic_prz.applied); "record" adds none, so the cautions are as "off" gives them.
   const cautions = [...risk.cautions, ...contextCautions(dir, inputs.market ?? null), ...harmonicPrzCautions(dir, strategy?.harmonic_prz ?? null)];
   return { side, allowed: checks.every((c) => c.pass), checks, plan, vetoes: risk.vetoes, cautions, supports: risk.supports ?? [], min_rrr: MIN_RRR, target_rule: nearest ? "nearest" : "rrr", entry_trigger: entryTrigger,
+    // PR-G2.6: the vetoes the owner left off that would have fired on this side (absent when none), for the record.
+    ...(Array.isArray(risk.waived) && risk.waived.length ? { waived_vetoes: risk.waived.map((w) => w.id) } : {}),
     // Z2: the zone_ahead mode the side was checked in, for the plan filter (zonePlanPasses) and the council; absent when off.
     ...(zoneMode !== "off" ? { zone_ahead: zoneMode } : {}),
     // Z2b: the zone rules in force ({ tp, stop, factor }), for the agents' copies and pickStrategy's factor; absent when inert.

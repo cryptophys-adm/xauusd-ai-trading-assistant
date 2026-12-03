@@ -12,7 +12,7 @@
 //   MODE_SHADOW_EVIDENCE  "on" (default) | "off": no shadow row written or derived; the selector reads live only, as before.
 //   MODE_PROBATION        "on" (default) | "off": no probation and no risk scale.
 // Nothing here reaches a room, a council, a price in a room, the EA or a model.
-import { tp1KeyZoneMode, squeezeGuardEnabled, SQUEEZE_OFF_RULE, tp1MinRRuleToken } from "./strategy-engine.mjs";
+import { tp1KeyZoneMode, squeezeGuardEnabled, SQUEEZE_OFF_RULE, tp1MinRRuleToken, vetoesOffRuleToken } from "./strategy-engine.mjs";
 import { zoneRuleToken, zoneAimRuleToken } from "./zone-types.mjs";
 
 export function modeShadowEvidence(env) {
@@ -37,7 +37,8 @@ export function modeProbationMode(env) {
 // PR-G2.1 (Gating phase 2): SQUEEZE_GUARD "off" (an FS1 emergency stop) changes which checks exist in every mode, so it adds
 // "+squeeze_guard:off" and the evidence restarts; on (the default) adds nothing, the version as before.
 // PR-G2.5: the owner's TP1 floor other than 1R adds "+tp1_min_r:<value>" (it moves every agent's TP1 and the reward check).
-export const ruleVersionOf = (env) => `tp1_kz:${tp1KeyZoneMode(env)}${[zoneRuleToken(env), zoneAimRuleToken(env), squeezeGuardEnabled(env) ? null : SQUEEZE_OFF_RULE, tp1MinRRuleToken(env)].filter(Boolean).map((t) => `+${t}`).join("")}`;
+// PR-G2.6: any strategy veto the owner left off adds "+vetoes_off:<tokens>" (the shadow modes replay the vetoes).
+export const ruleVersionOf = (env) => `tp1_kz:${tp1KeyZoneMode(env)}${[zoneRuleToken(env), zoneAimRuleToken(env), squeezeGuardEnabled(env) ? null : SQUEEZE_OFF_RULE, tp1MinRRuleToken(env), vetoesOffRuleToken(env)].filter(Boolean).map((t) => `+${t}`).join("")}`;
 
 /** The probation (owner via the orchestrator, MS2): a switch to a mode with fewer live setups is one. */
 export const MODE_PROBATION_RULES = Object.freeze({ min_live_setups: 31, fail_setups: 15, risk_scale: 0.5 });
