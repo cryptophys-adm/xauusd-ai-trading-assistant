@@ -31,7 +31,7 @@ import { amdMode } from "../src/amd-analyzer.mjs";
 import { smcStructureMode } from "../src/smc-structure.mjs";
 import { smcConfirmMode } from "../src/smc-confirm.mjs";
 import { smcZoneAheadMode } from "../src/smc-zone-ahead.mjs";
-import { amdManipulationGuardMode, amdCorroborationMode } from "../src/amd-guard.mjs";
+import { amdManipulationGuardMode, amdCorroborationMode, amdGuardScope } from "../src/amd-guard.mjs";
 import { ictSetupMode } from "../src/ict-setup.mjs";
 import { mssWitnessMode } from "../src/mss-witness.mjs";
 import { harmonicPatternsMode } from "../src/harmonic-patterns.mjs";
@@ -185,6 +185,7 @@ const ACCESSOR = {
   FRESH_PATTERN_MODE: (env) => freshPatternModeOf(env),
   AMD_MODE: (env) => amdMode(env),
   AMD_MANIPULATION_GUARD_MODE: (env) => amdManipulationGuardMode(env),
+  AMD_GUARD_SCOPE: (env) => amdGuardScope(env),
   AMD_CORROBORATION_MODE: (env) => amdCorroborationMode(env),
   ICT_SETUP_MODE: (env) => ictSetupMode(env),
   MSS_WITNESS_MODE: (env) => mssWitnessMode(env),

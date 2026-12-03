@@ -513,6 +513,28 @@
       "amd_metrics": null
     },
     {
+      "key": "AMD_GUARD_SCOPE",
+      "label": "AMD guard scope",
+      "description": "Which side the AMD manipulation guard holds back while it is on and the manipulation is active. all: both sides, as the guard has always done. trend: only the side against the trend; the side with the trend (the same trend reading and threshold the opposing-zone-ahead check uses) passes, noted only. With no readable trend both sides stay blocked. Has no effect while the guard is record or off.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "all",
+        "trend"
+      ],
+      "value": "all",
+      "source": "default",
+      "config_value": null,
+      "default_value": "all",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
       "key": "AMD_CORROBORATION_MODE",
       "label": "AMD corroboration",
       "description": "The 15m GMI footprint (absorption, wall limit, squeeze) and lens B's reclaimed sweep read into the decision: the same side corroborates; an opposite-side footprint is counter-absorption, an explicit caution in record and on. record writes each decision's corroboration and the counterfactual block of a trade against counter-absorption; on also gives the council the caution and keeps the amd_distribution_15r confirmation plan only on a corroborated side; off computes nothing.",

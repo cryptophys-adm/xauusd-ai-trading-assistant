@@ -7,7 +7,7 @@
 // Worker itself, PR-G2.3 POST /omega/api/room-pin; this page only posts to them). No React here.
 import { arr, num, obj, str } from "./intel";
 import { gmt7ClockOf, utcClockOf } from "./entryZone";
-import { amdMetricsLine, amdMetricsOf, FS_PATH, postSwitch, type PostResult, type SwitchValue } from "./featureSwitches";
+import { amdMetricsLine, amdOnCleanLine, amdMetricsOf, FS_PATH, postSwitch, type PostResult, type SwitchValue } from "./featureSwitches";
 import type { Tone } from "./tokens";
 
 /**
@@ -254,7 +254,10 @@ export const NODES: NodeDef[] = [
     source: "amd-guard.mjs · manipulationActive · decision-engine.mjs assess",
     settings: (g) => [
       { k: "AMD_MANIPULATION_GUARD_MODE", v: swValue(g, "AMD_MANIPULATION_GUARD_MODE"), control: { kind: "fs1", key: "AMD_MANIPULATION_GUARD_MODE" } },
-      { k: "live record", v: amdMetricsLine(amdMetricsOf(sw(g, "AMD_MANIPULATION_GUARD_MODE")?.amd_metrics, "AMD_MANIPULATION_GUARD_MODE")) ?? "not read" }
+      { k: "live record", v: amdMetricsLine(amdMetricsOf(sw(g, "AMD_MANIPULATION_GUARD_MODE")?.amd_metrics, "AMD_MANIPULATION_GUARD_MODE")) ?? "not read" },
+      // 2026-12-03: the scope (read while the guard is on) and the "on" record of the otherwise-clean sides for it.
+      { k: "AMD_GUARD_SCOPE", v: swValue(g, "AMD_GUARD_SCOPE"), control: { kind: "fs1", key: "AMD_GUARD_SCOPE" } },
+      { k: "on, otherwise clean", v: amdOnCleanLine(amdMetricsOf(sw(g, "AMD_MANIPULATION_GUARD_MODE")?.amd_metrics, "AMD_MANIPULATION_GUARD_MODE"), swValue(g, "AMD_GUARD_SCOPE") === "trend" ? "C+scope:trend" : "C") ?? "none yet" }
     ] },
   { id: "amd_corroboration", stage: "guardrails", title: "AMD corroboration", code: "AMD_CORROBORATION_MODE", rule: "GMI absorption or lens B's sweep on the side corroborates; an opposite footprint is a caution.",
     full: "The 15m GMI footprint (absorption, wall limit, squeeze) and lens B's reclaimed sweep (src/amd-inputs.mjs). The same side corroborates; an opposite-side footprint is counter-absorption, an explicit caution recorded in record and on and given to the council in on, never a block (its counterfactual block is recorded). on also keeps the amd_distribution_15r confirmation plan only on a corroborated side.",
@@ -454,7 +457,11 @@ export function resultOf(g: any, id: string): Result {
     const out = obj(d.amd_outcome);
     const scored = out && out.status === "closed" && num(out.net_r) ? `; on its own it closed at ${rText(out.net_r)}` : out ? `; its own outcome: ${str(out.status) ?? "—"}` : "";
     if (!a.active) return { one: { state: "pass", detail: `${read}: the rule is inactive` }, label: str(a.mode) ?? v };
-    if (a.applied) return { one: { state: "fail", detail: `${read}: held the ${a.side ?? "trade"} back (amd_manipulation_active)` }, label: "held" };
+    // 2026-12-03 ("on" only): the scope's exempt side and the sides held back with every other check passing.
+    const sides = (v: unknown) => arr(v).filter((x: unknown) => x === "long" || x === "short").join(" and ");
+    const onWords = a.mode === "on" ? `${sides(a.exempt_sides) ? ` · scope trend let the ${sides(a.exempt_sides)} through` : ""}${sides(a.would_block_sides) ? ` · held the ${sides(a.would_block_sides)} with every other check passing (counterfactual recorded)` : ""}` : "";
+    if (a.applied) return { one: { state: "fail", detail: `${read}: held the ${a.side ?? "trade"} back (amd_manipulation_active)${onWords}` }, label: "held" };
+    if (a.mode === "on" && onWords) return { one: { state: sides(a.would_block_sides) ? "fail" : "pass", detail: `${read}${onWords}` }, label: sides(a.would_block_sides) ? "held" : "let through" };
     return { one: { state: "read", detail: a.would_block ? `${read}: record, would have blocked the ${a.side ?? "trade"}${scored}` : `${read}: active, no BUY or SELL to block` }, label: a.would_block ? "would block" : "active" };
   }
   if (id === "amd_corroboration") {

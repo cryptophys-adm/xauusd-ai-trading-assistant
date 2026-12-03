@@ -905,6 +905,28 @@
       }
     },
     {
+      "key": "AMD_GUARD_SCOPE",
+      "label": "AMD guard scope",
+      "description": "Which side the AMD manipulation guard holds back while it is on and the manipulation is active. all: both sides, as the guard has always done. trend: only the side against the trend; the side with the trend (the same trend reading and threshold the opposing-zone-ahead check uses) passes, noted only. With no readable trend both sides stay blocked. Has no effect while the guard is record or off.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "all",
+        "trend"
+      ],
+      "value": "all",
+      "source": "config",
+      "config_value": "all",
+      "default_value": "all",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
       "key": "SQUEEZE_GUARD",
       "label": "Squeeze guardrail",
       "description": "The no-trade guardrail when price is squeezed between key zones (the corridor under 1 x 1H ATR of room): on blocks a side whose plan has no room to its target. Off removes the check from every decision and restarts the mode evidence. Emergency stop: type the key to change it.",

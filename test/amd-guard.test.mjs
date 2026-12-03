@@ -362,7 +362,10 @@ test("AG-11 hash impact: none; ENGINE_CODE_HASH 48fa04d7… (RFC2c's min_entry_r
 
 // ---------------------------------------------------------------- the outcome step: RFC1's scoring, live
 
-import { cellCOutcome, amdOutcomeStep, AMD_OUTCOME_RULE, AMD_OUTCOME_FINAL, AMD_OUTCOME_LOOKBACK_MS } from "../src/amd-guard-step.mjs";
+import { cellCOutcome, amdOutcomeStep, amdSideOutcomes, AMD_OUTCOME_RULE, AMD_OUTCOME_FINAL, AMD_OUTCOME_LOOKBACK_MS } from "../src/amd-guard-step.mjs";
+import { AMD_GUARD_SCOPES, amdGuardScope, amdGuardRuleVersion, amdGuardSideChecks, amdCleanSides } from "../src/amd-guard.mjs";
+import { AMD_ON_CLEAN_LABEL } from "../src/amd-guard-metrics.mjs";
+import { ZONE_TREND_LEAN } from "../src/zone-types.mjs";
 import { RFC1_RULES, signalOf } from "../scripts/studies/rfc1/rfc1-replay.mjs";
 import { evaluateSignals } from "../scripts/studies/amd/amd-structure-replay.mjs";
 import { runQuantExperiment } from "../scripts/quant-replay-cli.mjs";
@@ -448,7 +451,9 @@ test("AG-14 the Gating view: both switches are its FS1 controls; the decision's 
   const amdAt = GATING_FS1_CONTROLS.indexOf("AMD_MANIPULATION_GUARD_MODE");
   assert.deepEqual(GATING_FS1_CONTROLS.slice(amdAt, amdAt + 2), ["AMD_MANIPULATION_GUARD_MODE", "AMD_CORROBORATION_MODE"]);
   const g = amdGuardRecord({ mode: "on", analysis: { state: "MANIPULATION", direction: -1, manipulation: { reclaimed: false } }, stance: "WAIT", overruled: { wanted: "BUY", failed: [{ check: AMD_GUARD_CHECK }] } });
-  assert.deepEqual(amdGuardPart(g), { mode: "on", state: "MANIPULATION", direction: -1, reclaimed: false, active: true, analyzed: true, would_block: true, applied: true, side: "BUY", reason: AMD_GUARD_CHECK });
+  // "on" also carries the scope, its rule version and the otherwise-clean sides (2026-12-03; none given here: scope all).
+  assert.deepEqual(amdGuardPart(g), { mode: "on", state: "MANIPULATION", direction: -1, reclaimed: false, active: true, analyzed: true, would_block: true, applied: true, side: "BUY", reason: AMD_GUARD_CHECK,
+    scope: "all", rule_version: "C", trend_lean: null, exempt_sides: [], would_block_sides: [] });
   const c = amdCorroborationRecord({ mode: "record", corroboration: { gmi_absorption: -1, lens_b_sweep: 1 }, footprintStatus: "SELL WALL LIMIT", stance: "BUY", distribution: { long: true, short: false } });
   const part = amdCorroborationPart(c);
   assert.deepEqual([part.side, part.corroborated, part.counter_absorption, part.would_block, part.long.sources, part.distribution_15r.long], ["BUY", true, true, true, ["lens_b_sweep"], "corroborated"]);
@@ -458,4 +463,191 @@ test("AG-14 the Gating view: both switches are its FS1 controls; the decision's 
   assert.deepEqual([d.amd_guard.applied, d.amd_corroboration.counter_absorption, d.amd_outcome.status], [true, true, "open"]);
   assert.doesNotMatch(JSON.stringify({ g: d.amd_guard, c: d.amd_corroboration, o: d.amd_outcome }), PRICE_LIKE);
   assert.deepEqual([decisionPart({ decision_key: "k", stance: "WAIT" }).amd_guard, decisionPart({ decision_key: "k" }).amd_outcome], [null, null]);
+});
+
+// ---------------------------------------------------------------- 2026-12-03: the "on" counterfactual and AMD_GUARD_SCOPE
+
+const ACTIVE_BUYSIDE = Object.freeze({ state: "MANIPULATION", direction: -1, manipulation: { reclaimed: false } });
+/** One decision on the real capture with the rule active (MANIP), the strategy's trend replaced by `trend`. */
+function runOn(clock, env, { trend = STRATEGY.trend } = {}) {
+  const loaded = { ...loadedOf(clock, { amdBars: MANIP }), strategy: { ...STRATEGY, trend } };
+  const fullEnv = { ...BASE_ENV, ...clock.env, ...env };
+  const assessment = de.assess(loaded, { now: clock.now, env: fullEnv });
+  return COUNCILS.map((council) => ({ assessment, council, record: de.buildDecisionRecord({ key: keyOf(clock.close), barClose: clock.close, loaded, assessment, council, now: clock.now, decidedAt: clock.close, env: fullEnv }) }));
+}
+const failing = (g) => g.checks.filter((c) => !c.pass).map((c) => c.id);
+
+test("AG-15 AMD_GUARD_SCOPE: all | trend, code default and wrangler.jsonc all; an FS1 row in plans, no era, no mode-evidence restart; the rule versions", () => {
+  assert.deepEqual(AMD_GUARD_SCOPES, ["all", "trend"]);
+  for (const [raw, want] of [[undefined, "all"], [null, "all"], ["", "all"], ["all", "all"], ["TREND", "trend"], [" trend ", "trend"], ["on", "all"]]) assert.equal(amdGuardScope({ AMD_GUARD_SCOPE: raw }), want, String(raw));
+  const e = switchByKey("AMD_GUARD_SCOPE");
+  assert.deepEqual([e.group, e.default_value, e.config_value, e.era_switch, e.restarts_mode_evidence, e.write], ["plans", "all", "all", false, false, "feature-switch"]);
+  assert.deepEqual(e.values, ["all", "trend"]);
+  assert.doesNotMatch(e.description, /[A-Z]{3,}_[A-Z]/, "plain words, no variable names");
+  assert.match(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"), /"AMD_GUARD_SCOPE": "all"/);
+  assert.equal(amdGuardRuleVersion("all"), "C");
+  assert.equal(amdGuardRuleVersion("trend"), "C+scope:trend");
+  assert.ok(GATING_FS1_CONTROLS.includes("AMD_GUARD_SCOPE"));
+});
+
+test("AG-16 amdGuardSideChecks: all is today's one check on both sides; trend on the 13:30Z bar of 2026-12-03 (buy-side sweep, lean +0.18) lets the long through, noted only, and keeps the short blocked", () => {
+  const all = amdGuardSideChecks(ACTIVE_BUYSIDE, { scope: "all", trend: 0.18 });
+  assert.equal(all.long, all.short, "one check object on both sides, as before");
+  assert.deepEqual(all.long, amdGuardCheck(ACTIVE_BUYSIDE));
+  assert.deepEqual([all.scope, all.trend_lean, all.exempt], ["all", null, []]);
+  // The 13:30Z bar: both sides failed amd_manipulation_active, the long's every other check passed, the trend lean +0.18.
+  const t = amdGuardSideChecks(ACTIVE_BUYSIDE, { scope: "trend", trend: 0.18 });
+  assert.deepEqual([t.long.id, t.long.pass, t.short.pass, t.exempt, t.trend_lean], [AMD_GUARD_CHECK, true, false, ["long"], 0.18]);
+  assert.match(t.long.detail, /buy-side sweep above the accumulation, not reclaimed\), but the trend \(lean \+0\.18\) is with the long: noted only/);
+  assert.deepEqual(t.short, amdGuardCheck(ACTIVE_BUYSIDE));
+  assert.doesNotMatch(JSON.stringify(t), PRICE_LIKE);
+  // A lean against the long exempts the short; under the threshold, or unreadable, both stay blocked.
+  assert.deepEqual(amdGuardSideChecks(ACTIVE_BUYSIDE, { scope: "trend", trend: -0.18 }).exempt, ["short"]);
+  assert.deepEqual(amdGuardSideChecks(ACTIVE_BUYSIDE, { scope: "trend", trend: ZONE_TREND_LEAN }).exempt, ["long"], "zone_ahead's rule: dir x lean >= ZONE_TREND_LEAN");
+  for (const trend of [ZONE_TREND_LEAN - 0.02, 0, -0.1, null, undefined, NaN, "0.5"]) {
+    const x = amdGuardSideChecks(ACTIVE_BUYSIDE, { scope: "trend", trend });
+    assert.deepEqual([x.long.pass, x.short.pass, x.exempt], [false, false, []], `lean ${trend}: both blocked`);
+  }
+  // The rule inactive: both pass, whatever the scope.
+  const idle = amdGuardSideChecks(null, { scope: "trend", trend: 0.5 });
+  assert.deepEqual([idle.long.pass, idle.short.pass, idle.exempt], [true, true, []]);
+});
+
+test("AG-17 scope all under on: the guardrails, stance, trade, EA signal, Omega and the council's evidence are on's as before; record and off are unaffected by the scope byte for byte", () => {
+  for (const clock of CLOCKS) {
+    const base = run(clock, { amdBars: MANIP }, { AMD_MANIPULATION_GUARD_MODE: "on" });
+    const all = run(clock, { amdBars: MANIP }, { AMD_MANIPULATION_GUARD_MODE: "on", AMD_GUARD_SCOPE: "all" });
+    base.forEach((b, i) => {
+      assert.deepEqual(BEHAVIOUR(all[i]), BEHAVIOUR(b), `${clock.name} #${i}: scope all = the default`);
+      // Both sides carry the one failing check exactly as the guard always added it.
+      for (const side of ["long", "short"]) assert.deepEqual(b.assessment.guards[side].checks.at(-1), amdGuardCheck(amdReadingOfBars()));
+      assert.deepEqual([b.record.amd_guard.scope, b.record.amd_guard.rule_version], ["all", "C"]);
+    });
+    for (const mode of ["record", "off"]) {
+      const plain = run(clock, { amdBars: MANIP }, { AMD_MANIPULATION_GUARD_MODE: mode });
+      const scoped = run(clock, { amdBars: MANIP }, { AMD_MANIPULATION_GUARD_MODE: mode, AMD_GUARD_SCOPE: "trend" });
+      plain.forEach((p, i) => {
+        assert.equal(JSON.stringify(scoped[i].record), JSON.stringify(p.record), `${clock.name} ${mode} #${i}: the scope changes nothing`);
+        assert.deepEqual(BEHAVIOUR(scoped[i]), BEHAVIOUR(p));
+        assert.equal(p.record.amd_counterfactual, undefined);
+        if (p.record.amd_guard) for (const k of ["scope", "rule_version", "would_block_sides", "exempt_sides", "counterfactual"]) assert.ok(!(k in p.record.amd_guard), `${mode}: no ${k}`);
+      });
+    }
+  }
+});
+/** The capture's AMD analysis over MANIP, as assess reads it (the rule active). */
+function amdReadingOfBars() {
+  return analyzeAmd(MANIP, { atr1h: STRATEGY.atr_h1, htfBias: undefined, corroboration: undefined });
+}
+
+test("AG-18 the on counterfactual: recorded only for a side whose only failing check is AMD (or a trend-exempt side with none); a side failing another check records nothing; the decision is unchanged", () => {
+  const open = CLOCKS[1];
+  // The open clock: the short fails only AMD, the long also fails quorum.
+  const xs = runOn(open, { AMD_MANIPULATION_GUARD_MODE: "on" });
+  for (const { assessment, council, record } of xs) {
+    assert.deepEqual(failing(assessment.guards.short), [AMD_GUARD_CHECK]);
+    assert.ok(failing(assessment.guards.long).length > 1);
+    assert.equal(record.stance, "WAIT");
+    assert.deepEqual(record.amd_guard.would_block_sides, ["short"]);
+    assert.deepEqual(record.amd_guard.exempt_sides, []);
+    assert.equal(record.amd_guard.counterfactual.length, 1, "nothing for the long");
+    const cf = record.amd_guard.counterfactual[0];
+    assert.deepEqual([cf.side, cf.kind, cf.basis, cf.trade], ["short", "blocked", council.answer?.stance === "SELL" ? "council" : "engine_plan", true]);
+    assert.deepEqual(Object.keys(record.amd_counterfactual), ["short"]);
+    const lv = record.amd_counterfactual.short;
+    assert.equal(lv.side, "SELL");
+    assert.ok(lv.stop > lv.entry && lv.tp < lv.entry, "an ordered SELL");
+    assert.doesNotMatch(JSON.stringify(record.amd_guard), PRICE_LIKE, "amd_guard stays price-free");
+  }
+  // The council's SELL held back by the guard: its own answer is the counterfactual, the guard's applied stamp as before.
+  const sell = xs.find((x) => x.council.answer?.stance === "SELL").record;
+  assert.deepEqual([sell.amd_guard.would_block, sell.amd_guard.applied, sell.amd_guard.side, sell.trade], [true, true, "SELL", null]);
+  // The same decisions with the counterfactual stripped equal what the code produced before it existed: the stance,
+  // the trade, the overruled and the guardrails come from decide() on the live guards only.
+  const strip = (r) => { const { amd_counterfactual, ...rest } = r; const { scope, rule_version, trend_lean, exempt_sides, would_block_sides, counterfactual, ...g } = rest.amd_guard; return { ...rest, amd_guard: g }; };
+  const again = runOn(open, { AMD_MANIPULATION_GUARD_MODE: "on" });
+  again.forEach((y, i) => assert.equal(JSON.stringify(strip(y.record)), JSON.stringify(strip(xs[i].record))));
+  // amdCleanSides on its own: AMD alone -> blocked; AMD plus anything -> nothing; exempt and clean -> exempt.
+  const C = (id, pass) => ({ id, pass });
+  assert.deepEqual(amdCleanSides({ long: { checks: [C("quorum", true), C(AMD_GUARD_CHECK, false)] }, short: { checks: [C("quorum", false), C(AMD_GUARD_CHECK, false)] } }), [{ side: "long", kind: "blocked" }]);
+  assert.deepEqual(amdCleanSides({ long: { checks: [C("quorum", true), C(AMD_GUARD_CHECK, true)] }, short: { checks: [C(AMD_GUARD_CHECK, false)] } }, ["long"]), [{ side: "long", kind: "exempt" }, { side: "short", kind: "blocked" }]);
+  assert.deepEqual(amdCleanSides({ long: { checks: [C("room", false), C(AMD_GUARD_CHECK, true)] }, short: { checks: [C("quorum", true)] } }, ["long"]), [], "an exempt side failing another check, and a side without the check, record nothing");
+});
+
+test("AG-19 scope trend under on: the with-trend side passes noted only and trades for real; its outcome is recorded too; no readable trend blocks both", () => {
+  const open = CLOCKS[1];
+  const env = { AMD_MANIPULATION_GUARD_MODE: "on", AMD_GUARD_SCOPE: "trend" };
+  // Trend with the short: the short is let through; the council's SELL trades, and the decision's own trade is its record.
+  const withShort = runOn(open, env, { trend: -0.18 });
+  for (const { assessment, council, record } of withShort) {
+    const s = assessment.guards.short.checks.find((c) => c.id === AMD_GUARD_CHECK);
+    assert.deepEqual([s.pass, assessment.guards.short.allowed], [true, true]);
+    assert.match(s.detail, /noted only/);
+    assert.equal(assessment.guards.long.checks.find((c) => c.id === AMD_GUARD_CHECK).pass, false, "the long against the trend stays blocked");
+    assert.deepEqual([record.amd_guard.scope, record.amd_guard.rule_version, record.amd_guard.trend_lean, record.amd_guard.exempt_sides, record.amd_guard.would_block_sides], ["trend", "C+scope:trend", -0.18, ["short"], []]);
+    const cf = record.amd_guard.counterfactual.find((x) => x.side === "short");
+    assert.equal(cf.kind, "exempt");
+    if (council.answer?.stance === "SELL") {
+      assert.equal(record.stance, "SELL", "the exempt side trades for real");
+      assert.equal(cf.basis, "decision");
+      assert.deepEqual([record.amd_counterfactual.short.entry, record.amd_counterfactual.short.stop, record.amd_counterfactual.short.tp], [record.trade.entry, record.trade.stop, record.trade.tp]);
+    }
+  }
+  // Trend with the long on the capture (the long also fails quorum): the long is exempt but not clean, so no record for it;
+  // the short, against the trend, is blocked by AMD alone and gets its counterfactual.
+  for (const { assessment, record } of runOn(open, env, { trend: 0.18 })) {
+    assert.equal(assessment.guards.long.checks.find((c) => c.id === AMD_GUARD_CHECK).pass, true);
+    assert.deepEqual([record.amd_guard.exempt_sides, record.amd_guard.would_block_sides, record.amd_guard.counterfactual.map((x) => x.side)], [["long"], ["short"], ["short"]]);
+  }
+  // No readable trend: both blocked, as all.
+  for (const { assessment, record } of runOn(open, env, { trend: null })) {
+    for (const side of ["long", "short"]) assert.equal(assessment.guards[side].checks.find((c) => c.id === AMD_GUARD_CHECK).pass, false);
+    assert.deepEqual([record.stance, record.amd_guard.exempt_sides, record.amd_guard.trend_lean], ["WAIT", [], null]);
+  }
+});
+
+test("AG-20 the step scores each counterfactual side with cellCOutcome into amd_outcome_sides until final; the metrics keep the rule versions apart under their own label", async () => {
+  const now = Date.parse(SMOKE.at(-1).close_time);
+  const ds = smokeDecisions().filter((d) => Date.parse(d.bar_close) >= now - AMD_OUTCOME_LOOKBACK_MS).slice(0, 6);
+  // amdSideOutcomes on its own: the same outcome as cellCOutcome per side; a final side is kept; nothing moved -> null.
+  const buy = ds.find((d) => d.stance === "BUY"), sell = ds.find((d) => d.stance === "SELL");
+  const cf = { long: { ...buy.trade, side: "BUY" }, short: { ...sell.trade, side: "SELL" } };
+  const first = amdSideOutcomes(cf, null, buy.bar_close, SMOKE, { now });
+  assert.deepEqual(first.long, cellCOutcome({ stance: "BUY", bar_close: buy.bar_close, trade: cf.long }, SMOKE, { now }));
+  assert.equal(amdSideOutcomes(cf, first, buy.bar_close, SMOKE, { now }), null, "nothing moved");
+  assert.deepEqual(amdSideOutcomes({ long: { side: "BUY", entry: 10, stop: 11, tp: 12 } }, null, buy.bar_close, SMOKE, { now }).long.status, "invalid");
+  // The step on a store: two "on" rows (scope all, then trend), one record-period row; off reads nothing.
+  const db = d1();
+  de.resetDecisionSchemaCacheForTests();
+  await de.ensureDecisionSchema(db);
+  const rows = [
+    { d: ds[0], g: amdGuardRecord({ mode: "on", analysis: ACTIVE_BUYSIDE, on: { scope: "all", would_block_sides: [ds[0].stance === "BUY" ? "long" : "short"], counterfactual: [{ side: ds[0].stance === "BUY" ? "long" : "short", kind: "blocked", basis: "engine_plan", trade: true }] } }), cf: { [ds[0].stance === "BUY" ? "long" : "short"]: ds[0].trade } },
+    { d: ds[1], g: amdGuardRecord({ mode: "on", analysis: ACTIVE_BUYSIDE, on: { scope: "trend", trend_lean: 0.2, exempt: [ds[1].stance === "BUY" ? "long" : "short"], counterfactual: [{ side: ds[1].stance === "BUY" ? "long" : "short", kind: "exempt", basis: "decision", trade: true }] } }), cf: { [ds[1].stance === "BUY" ? "long" : "short"]: ds[1].trade } },
+    { d: ds[2], g: amdGuardRecord({ mode: "record", analysis: ACTIVE_BUYSIDE, stance: ds[2].stance }), cf: null }
+  ];
+  rows.forEach(({ d, g, cf: c }, i) => {
+    const key = `OANDA:XAUUSD:15:${Date.parse(d.bar_close) - M15}:${i}`;
+    const json = { ...d, stance: i < 2 ? "WAIT" : d.stance, trade: i < 2 ? null : d.trade, decision_key: key, amd_guard: g, ...(c ? { amd_counterfactual: c } : {}) };
+    db.raw.prepare("INSERT INTO engine_decisions (decision_key, bar_close, decided_at, stance, confidence, source, decision_json) VALUES (?, ?, ?, ?, 0.6, 'council', ?)").run(key, d.bar_close, d.bar_close, json.stance, JSON.stringify(json));
+  });
+  assert.deepEqual(await amdOutcomeStep({ DB: db }, { now, bars: SMOKE }), { status: "off" });
+  const env = { DB: db, AMD_MANIPULATION_GUARD_MODE: "on" };
+  const out = await amdOutcomeStep(env, { now, bars: SMOKE });
+  assert.equal(out.status, "written");
+  assert.deepEqual(out.decisions.map((x) => (x.sides ? "sides" : "outcome")), ["outcome", "sides", "sides"], "the record-period block as before, then the two on rows' sides");
+  const stored = db.raw.prepare("SELECT json_extract(decision_json, '$.amd_outcome_sides') AS os FROM engine_decisions ORDER BY rowid").all().map((r) => (r.os ? JSON.parse(r.os) : null));
+  assert.equal(stored[2], null);
+  for (const os of stored.slice(0, 2)) { const [o] = Object.values(os); assert.equal(o.rule, AMD_OUTCOME_RULE.id); assert.doesNotMatch(JSON.stringify(os), PRICE_LIKE); }
+  const again = await amdOutcomeStep(env, { now, bars: SMOKE });
+  assert.ok(["unchanged", "idle"].includes(again.status), "a final side is never rewritten");
+  const m = await readAmdGuardMetrics({ DB: db }, { now });
+  assert.equal(m.guard.on_clean.label, AMD_ON_CLEAN_LABEL);
+  assert.deepEqual(Object.keys(m.guard.on_clean.versions), ["C", "C+scope:trend"], "never pooled");
+  const rOf = (os) => { const [o] = Object.values(os); return o.status === "closed" ? o.net_r : null; };
+  const c = m.guard.on_clean.versions.C, t = m.guard.on_clean.versions["C+scope:trend"];
+  assert.deepEqual([c.blocked.sides, c.exempt.sides, t.blocked.sides, t.exempt.sides], [1, 0, 0, 1]);
+  assert.equal(c.blocked.scored, rOf(stored[0]) === null ? 0 : 1);
+  if (rOf(stored[1]) !== null) assert.equal(t.exempt.total_r, rOf(stored[1]));
+  // No on counterfactual anywhere: no on_clean key (the metrics as they were).
+  assert.equal("on_clean" in amdGuardMetricsOf([{ bar_close: "x", guard: rows[2].g, outcome: null }]).guard, false);
 });

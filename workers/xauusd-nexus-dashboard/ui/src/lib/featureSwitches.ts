@@ -50,7 +50,14 @@ export type AmdMetrics = {
   /** The corroboration: BUY/SELL decisions, split corroborated / uncorroborated; decisions with a counter-absorption caution. */
   traded: number; corroborated_count: number; uncorroborated_count: number; counter_absorption_caution: number;
   distribution_15r: { corroborated: number; uncorroborated: number };
+  /** The guard under "on" (2026-12-03): the otherwise-clean sides per rule version ("C" scope all, "C+scope:trend"); null before any. */
+  on_clean: AmdOnClean | null;
 };
+export type AmdOnCleanVersion = {
+  blocked: { sides: number; no_trade: number; scored: number; unscored: number; saved_r: number | null; missed_r: number | null; net_r: number | null; per_trade_r: number | null };
+  exempt: { sides: number; no_trade: number; scored: number; unscored: number; total_r: number | null; per_trade_r: number | null };
+};
+export type AmdOnClean = { label: string; versions: Record<string, AmdOnCleanVersion> };
 /** One hold of the zone breaker: since and until (ISO, null when missing) and why ("typing", "block", "rule:<name>", or any other word). */
 export type ZoneHoldEntry = { since: string | null; until: string | null; by: string[] };
 export type ZoneHold = { kind: "single"; hold: ZoneHoldEntry } | { kind: "tokens"; holds: [string, ZoneHoldEntry][] };
@@ -94,8 +101,27 @@ export function amdMetricsOf(m: any, key: string): AmdMetrics | null {
     would_block: count(m.would_block), scored: count(m.scored), unscored: count(m.unscored), saved_r: rOf(m.saved_r), missed_r: rOf(m.missed_r), net_r: rOf(m.net_r), per_trade_r: rOf(m.per_trade_r),
     active: count(m.active), applied: count(m.applied),
     traded: count(m.traded), corroborated_count: count(m.corroborated_count), uncorroborated_count: count(m.uncorroborated_count), counter_absorption_caution: count(m.counter_absorption_caution),
-    distribution_15r: { corroborated: count(d.corroborated), uncorroborated: count(d.uncorroborated) }
+    distribution_15r: { corroborated: count(d.corroborated), uncorroborated: count(d.uncorroborated) },
+    on_clean: onCleanOf(m.on_clean)
   };
+}
+/** The guard's on_clean, null-safe (at most 4 rule versions; unknown fields dropped). */
+export function onCleanOf(o: any): AmdOnClean | null {
+  if (!o || typeof o !== "object" || !o.versions || typeof o.versions !== "object" || Array.isArray(o.versions)) return null;
+  const entries = Object.entries(o.versions).filter(([k, v]) => k.length <= 30 && v && typeof v === "object").slice(0, 4) as [string, any][];
+  if (!entries.length) return null;
+  const b = (x: any) => ({ sides: count(x?.sides), no_trade: count(x?.no_trade), scored: count(x?.scored), unscored: count(x?.unscored), saved_r: rOf(x?.saved_r), missed_r: rOf(x?.missed_r), net_r: rOf(x?.net_r), per_trade_r: rOf(x?.per_trade_r) });
+  const e = (x: any) => ({ sides: count(x?.sides), no_trade: count(x?.no_trade), scored: count(x?.scored), unscored: count(x?.unscored), total_r: rOf(x?.total_r), per_trade_r: rOf(x?.per_trade_r) });
+  return { label: isStr(o.label) ? o.label.slice(0, 60) : "on, otherwise clean", versions: Object.fromEntries(entries.map(([k, v]) => [k, { blocked: b(v.blocked), exempt: e(v.exempt) }])) };
+}
+/** The on_clean line of one rule version ("C" or "C+scope:trend"), or null when that version has none. */
+export function amdOnCleanLine(m: AmdMetrics | null, version: string): string | null {
+  const v = m?.on_clean?.versions?.[version];
+  if (!v) return null;
+  const bl = v.blocked, ex = v.exempt;
+  const blocked = `${bl.sides} held side${bl.sides === 1 ? "" : "s"}: saved ${rText(bl.saved_r)} · missed ${rText(bl.missed_r)} · net ${rText(bl.net_r, true)}${bl.unscored ? ` · ${bl.unscored} unscored` : ""}${bl.no_trade ? ` · ${bl.no_trade} no trade` : ""}`;
+  const exempt = ex.sides ? ` · ${ex.sides} let through by the trend: ${rText(ex.total_r, true)}${ex.unscored ? ` · ${ex.unscored} unscored` : ""}` : "";
+  return `${m!.on_clean!.label} [${version}]: ${blocked}${exempt}`;
 }
 /** An R amount in words: "1.6R", a signed net "+0.4R" / "-0.6R"; "—" without one. */
 export const rText = (v: number | null, signed = false): string => (v == null ? "—" : `${signed && v > 0 ? "+" : ""}${v}R`);

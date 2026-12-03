@@ -105,7 +105,7 @@ test("GT2 the fixtures are the seed's answers, byte for byte: the real engine's 
   assert.ok(MIXED.switches.filter((r) => r.key.endsWith("_MODE") && ["SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE", "ORB_REGIME_ROUTER_MODE"].includes(r.key)).every((r) => r.value === "record"));
   assert.ok(Array.isArray(MIXED.execution_gating));
   assert.deepEqual(GATING_FS1_CONTROLS, ["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "SMC_ZONE_AHEAD_MODE", "TP1_KEY_ZONE_MODE", "ROOM_BREAKOUT_WAIVE", "AGENT_VETO_RULE", "COUNCIL_CONF_RETRY", "SMC_CONFIRM_MODE", "AMD_MANIPULATION_GUARD_MODE", "AMD_CORROBORATION_MODE",
-    "SQUEEZE_GUARD", "COUNCIL_SKIP_BLOCKED", "RANGE_CELL_GATE", "BLACKOUT_BEFORE_MINUTES", "BLACKOUT_AFTER_MINUTES",
+    "AMD_GUARD_SCOPE", "SQUEEZE_GUARD", "COUNCIL_SKIP_BLOCKED", "RANGE_CELL_GATE", "BLACKOUT_BEFORE_MINUTES", "BLACKOUT_AFTER_MINUTES",
     "CELL_GATE_MIN_SETUPS", "CELL_GATE_MIN_MEAN_R", "TP1_MIN_R", "STRATEGY_VETOES_OFF"], "PR-G2.1's five rows, PR-G2.4's two, PR-G2.5's TP1_MIN_R and PR-G2.6's token row are Gating controls");
   for (const k of GATING_FS1_CONTROLS) assert.equal(FEATURE_SWITCHES.find((e) => e.key === k)?.write, "feature-switch", `${k} is an FS1 feature-switch row (SMC_CONFIRM_MODE since PR 794)`);
   assert.deepEqual(MIXED.omega.controls, ["be_commission_per_lot", "be_slippage_points"]);
@@ -544,6 +544,31 @@ test("GT-AMD2 the nodes: AMD manipulation guard and AMD corroboration beside the
   const html = u.render(({ d }) => u.GatingView({ d, canControl: true }), rec);
   for (const t of ["AMD manipulation guard", "AMD corroboration", "would block", "caution"]) assert.ok(html.includes(t), t);
   priceFree(rec, "rec");
+});
+
+test("GT-AMD3 2026-12-03: the AMD guard node shows the scope (an FS1 control), the on record's let-through and held sides, and the on, otherwise clean record of the scope in force", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const settings = u.NODE_BY_ID.amd_guard.settings({ switches: [] });
+  assert.deepEqual(settings.map((x) => x.k), ["AMD_MANIPULATION_GUARD_MODE", "live record", "AMD_GUARD_SCOPE", "on, otherwise clean"]);
+  assert.deepEqual(settings[2].control, { kind: "fs1", key: "AMD_GUARD_SCOPE" });
+  assert.equal(settings[3].v, "none yet");
+  const active = { state: "MANIPULATION", direction: -1, manipulation: { reclaimed: false } };
+  const d = decisionOf(OPEN_ZONES, "limit");
+  const on = { ...d, stance: "WAIT", trade: null, amd_guard: amdGuardRecord({ mode: "on", analysis: active, stance: "WAIT", on: { scope: "trend", trend_lean: 0.18, exempt: ["long"], would_block_sides: ["short"], counterfactual: [{ side: "short", kind: "blocked", basis: "engine_plan", trade: true }] } }) };
+  const body = await amdBody(on, { AMD_MANIPULATION_GUARD_MODE: "on", AMD_GUARD_SCOPE: "trend" });
+  priceFree(body, "on body");
+  assert.deepEqual([body.decision.amd_guard.scope, body.decision.amd_guard.rule_version, body.decision.amd_guard.exempt_sides, body.decision.amd_guard.would_block_sides], ["trend", "C+scope:trend", ["long"], ["short"]]);
+  assert.deepEqual(u.resultOf(body, "amd_guard"), { one: { state: "fail", detail: "AMD MANIPULATION, not reclaimed · scope trend let the long through · held the short with every other check passing (counterfactual recorded)" }, label: "held" });
+  const letThrough = await amdBody({ ...on, amd_guard: amdGuardRecord({ mode: "on", analysis: active, stance: "WAIT", on: { scope: "trend", trend_lean: 0.18, exempt: ["long"] } }) }, { AMD_MANIPULATION_GUARD_MODE: "on", AMD_GUARD_SCOPE: "trend" });
+  assert.deepEqual(u.resultOf(letThrough, "amd_guard"), { one: { state: "pass", detail: "AMD MANIPULATION, not reclaimed · scope trend let the long through" }, label: "let through" });
+  // The record of the scope in force only (the versions are never pooled).
+  const metrics = { days: 30, outcome: "rfc1_cell_c_own_net", decisions: 3, active: 3, would_block: 0, applied: 0, scored: 0, unscored: 0, saved_r: 0, missed_r: 0, net_r: 0, per_trade_r: null, last_at: null,
+    on_clean: { label: "on, otherwise clean (no council choice)", versions: {
+      C: { blocked: { sides: 2, no_trade: 0, scored: 2, unscored: 0, saved_r: 1.04, missed_r: 0.46, net_r: 0.58, per_trade_r: -0.29 }, exempt: { sides: 0, no_trade: 0, scored: 0, unscored: 0, total_r: 0, per_trade_r: null } },
+      "C+scope:trend": { blocked: { sides: 1, no_trade: 1, scored: 0, unscored: 0, saved_r: 0, missed_r: 0, net_r: 0, per_trade_r: null }, exempt: { sides: 1, no_trade: 0, scored: 1, unscored: 0, total_r: 0.85, per_trade_r: 0.85 } } } } };
+  const g = (scope) => ({ switches: [{ key: "AMD_MANIPULATION_GUARD_MODE", value: "on", amd_metrics: metrics }, { key: "AMD_GUARD_SCOPE", value: scope }] });
+  assert.equal(u.NODE_BY_ID.amd_guard.settings(g("all"))[3].v, "on, otherwise clean (no council choice) [C]: 2 held sides: saved 1.04R · missed 0.46R · net +0.58R");
+  assert.equal(u.NODE_BY_ID.amd_guard.settings(g("trend"))[3].v, "on, otherwise clean (no council choice) [C+scope:trend]: 1 held side: saved 0R · missed 0R · net 0R · 1 no trade · 1 let through by the trend: +0.85R");
 });
 
 test("GT16 PR-G2.1: the squeeze guard, the council skip, the cell gate and the blackout minutes are FS1 controls on their nodes", { skip: NO_UI_DEPS }, async () => {

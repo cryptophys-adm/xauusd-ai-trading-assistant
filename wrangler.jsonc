@@ -84,6 +84,7 @@
     // PR-RFC2a (xauusd#798, src/amd-guard.mjs): RFC1 Cell C and the AMD corroboration, recording only (no behaviour
     // change). Only the owner moves either to "on" (Nexus Feature switches).
     "AMD_MANIPULATION_GUARD_MODE": "record",
+    "AMD_GUARD_SCOPE": "all",
     "AMD_CORROBORATION_MODE": "record",
     // ICT setup layer (src/ict-setup.mjs): record stores decision.ict_setup and the shadow agent ict_sweep_mss's plans; on
     // adds a caution / confluence note for the council (never a block). The owner flips it on Feature switches.
