@@ -140,7 +140,10 @@ export type SmcRead = keyof typeof SMC_READS;
  */
 export const GATING_READS = {
   gating: { path: "/api/gating", everyMs: 60_000, chart: false },
-  viewer: { path: FS_PATH, everyMs: 60_000, chart: false }
+  viewer: { path: FS_PATH, everyMs: 60_000, chart: false },
+  // Gating phase 2, item 7 (read only): the Decision Engine's witness weights on the Quorum node (src/witness-tuning.mjs
+  // readWitnessTuning; its replay is cached 5 minutes on the AI Worker, so the page reads it at the same pace).
+  weights: { path: "/api/weighting/engine", everyMs: 300_000, chart: false }
 } as const;
 export type GatingRead = keyof typeof GATING_READS;
 
