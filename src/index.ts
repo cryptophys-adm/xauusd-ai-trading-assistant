@@ -287,6 +287,7 @@ import { publicAnalysis } from "./public-analysis.mjs";
 import { readPatterns, runPatternsStep } from "./public-patterns.mjs";
 import { smcConfirmStep } from "./smc-confirm-step.mjs";
 import { amdOutcomeStep } from "./amd-guard-step.mjs";
+import { harmonicNavOutcomeStep } from "./harmonic-nav-step.mjs";
 import { readPublicWarRoom, readPublicWarRoomScene } from "./public-warroom.mjs";
 import { readPublicTrackRecord } from "./public-track-record.mjs";
 import { ownerModify, setDelegation, setDelegateMode, ensureHitlSchema } from "./omega-hitl.mjs";
@@ -3061,6 +3062,11 @@ async function runLedgerStep(env: Env): Promise<void> {
     const ao = await amdOutcomeStep(env) as { status?: string };
     if (ao?.status === "written" || ao?.status === "failed") console.log("amd_outcome", JSON.stringify(ao));
   } catch (e) { console.error("amd_outcome_failed", e instanceof Error ? e.message : String(e)); }
+  // PR-H2 (src/harmonic-nav-step.mjs): the harmonic navigator's live and shadow arms, scored as the AMD counterfactuals.
+  try {
+    const hn = await harmonicNavOutcomeStep(env) as { status?: string };
+    if (hn?.status === "written" || hn?.status === "failed") console.log("harmonic_nav_outcome", JSON.stringify(hn));
+  } catch (e) { console.error("harmonic_nav_outcome_failed", e instanceof Error ? e.message : String(e)); }
   // Range mode's breakout exit (owner 2026-11-18): back to the mode it came from once the 1H regime trends.
   try {
     const x = await rangeExitStep(env) as { status?: string };

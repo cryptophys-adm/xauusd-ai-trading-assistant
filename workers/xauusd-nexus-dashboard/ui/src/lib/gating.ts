@@ -30,7 +30,7 @@ export const STAGES: { id: StageId; n: string; title: string; hint: string }[] =
 
 /** The guardrail nodes, in guardrailsFor's order (test: every check id the code can emit has a node here). */
 export const GUARD_IDS = ["market_open", "fresh", "quorum", "no_veto", "levels", "reward", "zone_ahead", "smc_zone_ahead", "room", "room_liquidity"] as const;
-export const COUNCIL_IDS = ["allowed", "council", "confidence", "stance", "smc_confirm", "harmonic_prz"] as const;
+export const COUNCIL_IDS = ["allowed", "council", "confidence", "stance", "smc_confirm", "harmonic_prz", "harmonic_nav"] as const;
 /**
  * PR-RFC2a: the AMD guard (RFC1 Cell C; in on its check amd_manipulation_active joins both sides' guardrails, added by
  * assess, not guardrailsFor) and the AMD corroboration (a caution for the council), drawn beside the guardrails.
@@ -255,6 +255,10 @@ export const NODES: NodeDef[] = [
     full: "Gated PRZ (geometry ≥ 0.70, no disjoint projections, width ≤ 1.2 ATR) join the Key Level Agent at weight 0.6: PRZ_PROJECTED a target waypoint and a Caution against the side trading into it within 0.75 ATR; D_IN_PRZ and REVERSAL_CONFIRMED a key level only with GMI absorption, a lens B sweep or a 15m CHoCH+ on its side; INVALIDATED and EXPIRED never. record writes what would change on the decision with every gate as off; on applies it. Shown read only: changed on the Feature switches page.",
     source: "harmonic-prz-levels.mjs · key-level-agent.mjs buildKeyLevelsWithHarmonic",
     settings: (g) => [{ k: "HARMONIC_PRZ_LEVEL_MODE", v: swValue(g, "HARMONIC_PRZ_LEVEL_MODE"), where: "fs1_page" }] },
+  { id: "harmonic_nav", stage: "council", title: "Harmonic navigator", code: "HARMONIC_NAV_MODE", rule: "Each side read against the 1H, 4H and daily harmonic patterns: with, against or none (PR-H2).",
+    full: "Gated harmonic patterns (the PRZ gate) per side: with = a confirmed reversal in the side's direction, not yet at T2; against = a live reversal zone ahead nearer than the R the side needs. on informs, never blocks: one caution on an against side, one support line for the council on a with side, and the with pattern's T1/T2 as harmonic key levels; no stop is moved. record stamps it with everything as off. Both keep the other arm as a shadow, scored by the ledger step (the shadow is a replay of the same council answer). Shown read only: changed on the Feature switches page.",
+    source: "harmonic-nav.mjs · decision-engine.mjs harmonicNavShadow",
+    settings: (g) => [{ k: "HARMONIC_NAV_MODE", v: swValue(g, "HARMONIC_NAV_MODE"), where: "fs1_page" }] },
 
   // Pre-council gates (src/pre-council-gates.mjs): beside the guardrails, read only (changed on the Feature switches page).
   { id: "pre_council_gates", stage: "guardrails", title: "Pre-council gates", code: "PRE_COUNCIL_GATES_MODE", rule: "The EA's kill, pause, event blackout, strategy arm, range mode and cell gate, read before the council.",
@@ -459,6 +463,23 @@ export function resultOf(g: any, id: string): Result {
     const n = (k: string) => (num(c[k]) ? c[k] : 0);
     const cautions = arr(h.cautions).map((x: any) => `${str(x?.side) ?? "side"}: ${str(x?.text) ?? ""}`).join("; ");
     const detail = `${h.applied === true ? "applied" : "record only, the key levels as off"} · ${n("key_level")} key level, ${n("waypoint")} waypoint, ${n("held")} held, ${n("removed")} removed, ${n("rejected")} rejected of ${n("scanned")} · zones near price ${num(e.zones_without) ? e.zones_without : "—"} → ${num(e.zones_with) ? e.zones_with : "—"}, ${num(e.zones_with_prz) ? e.zones_with_prz : 0} with a PRZ · ${cautions ? `Cautions ${cautions}` : "no PRZ Caution"}`;
+    return { one: { state: "read", detail }, label: str(h.mode) ?? v };
+  }
+  if (id === "harmonic_nav") {
+    const v = swValue(g, "HARMONIC_NAV_MODE");
+    const h = obj(g?.harmonic_nav);
+    if (!h) return { one: { state: v === "off" ? "skip" : "unread", detail: v === "off" ? "off: computes nothing" : v === "—" ? "the switch could not be read" : "the latest decision carries no harmonic navigator record" }, label: v === "—" ? "—" : v };
+    const side = (k: "long" | "short") => {
+      const x = obj(h[k]) ?? {}, w = obj(x.with), a = obj(x.against);
+      const bits = [w ? `with ${str(w.tf) ?? ""} ${str(w.pattern) ?? ""} (T1 ${num(w.t1_r) ? w.t1_r : "—"}R, T2 ${num(w.t2_r) ? w.t2_r : "—"}R)` : null, a ? `against ${str(a.tf) ?? ""} ${str(a.pattern) ?? ""} ${a.inside === true ? "around the entry" : `${num(a.dist_r) ? a.dist_r : "—"}R ahead`} (needs ${num(a.need_r) ? a.need_r : "—"}R)` : null].filter(Boolean);
+      return `${k} ${str(x.label) ?? "none"}${bits.length ? `: ${bits.join(", ")}` : ""}`;
+    };
+    const sh = obj(h.shadow);
+    const m = obj(h.metrics), arms = obj(m?.arms);
+    const armLine = (k: "on" | "off") => { const a = obj(arms?.[k]); return a ? `${k} ${num(a.trades) ? a.trades : 0} trades, ${num(a.r) ? a.r : 0}R` : null; };
+    const detail = [`${h.applied === true ? "applied" : "record only, everything as off"}`, side("long"), side("short"), `${num(h.target_levels) ? h.target_levels : 0} T1/T2 key levels`,
+      sh ? `shadow (${str(sh.arm) ?? "—"}): ${str(sh.stance) ?? "—"}${sh.differs === true ? ", differs" : ", same"}` : null,
+      arms ? `30 days: ${[armLine("on"), armLine("off")].filter(Boolean).join(" · ")}` : null].filter(Boolean).join(" · ");
     return { one: { state: "read", detail }, label: str(h.mode) ?? v };
   }
   if (id === "pre_council_gates") {

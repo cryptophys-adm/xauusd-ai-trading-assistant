@@ -203,6 +203,11 @@
     // change, with the key levels, stance, trade, EA signal and Omega as "off" gives them; "on" applies them; "off" (the
     // code default) computes nothing. An FS1 switch.
     "HARMONIC_PRZ_LEVEL_MODE": "record",
+    // PR-H2 (owner 2026-12-03; src/harmonic-nav.mjs): the harmonic navigator. "record" (deployed) stamps decision.harmonic_nav
+    // (each side's with / against / none and the would-be "on" arm) with everything else as "off"; "on" (the owner's click
+    // only) adds a caution, a council support line and the confirmed pattern's T1/T2 key levels, never a block; "off" (the
+    // code default) computes nothing. An FS1 switch.
+    "HARMONIC_NAV_MODE": "record",
     // TP1 at the nearest key zone, at least 1R (TP1-KZ, owner 2026-11-23; src/strategy-engine.mjs TP1_MIN_R): "on" | "off".
     "TP1_KEY_ZONE_MODE": "on",
     // The entry zone beside the plan's entry (EZ1, owner 2026-11-23; src/strategy-engine.mjs ENTRY_ZONE): "edge" |

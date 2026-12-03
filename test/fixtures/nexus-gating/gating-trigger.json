@@ -1304,6 +1304,29 @@
       "write": "feature-switch"
     },
     {
+      "key": "HARMONIC_NAV_MODE",
+      "label": "Harmonic navigator",
+      "description": "PR-H2: the 1H, 4H and daily harmonic patterns that pass the HARMONIC_PRZ gate, read per side of each 15m decision: with (a confirmed reversal in the side's direction, not yet at T2), against (a live reversal zone ahead nearer than the R the side needs) or none. on informs and never blocks: one caution on an against side, one support line for the council on a with side, and the with pattern's T1/T2 as harmonic key levels (target candidates); no stop is moved. record stamps decision.harmonic_nav and what on would decide, with everything else as off. Both record and on keep the other arm as a shadow, scored by the ledger step. off computes nothing.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "config",
+      "config_value": "record",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
       "key": "profit_lock_gate",
       "label": "Profit-lock gate",
       "description": "SLG1: no stop moves into profit until the position's MFE on closed bars of its mode's timeframe reaches the mode's threshold; legacy: the earlier locks.",
@@ -1674,6 +1697,7 @@
     }
   ],
   "harmonic_prz": null,
+  "harmonic_nav": null,
   "smc_zone_ahead": {
     "latest": {
       "mode": "record",

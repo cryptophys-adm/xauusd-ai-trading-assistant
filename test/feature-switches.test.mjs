@@ -37,6 +37,7 @@ import { ictSetupMode } from "../src/ict-setup.mjs";
 import { mssWitnessMode } from "../src/mss-witness.mjs";
 import { harmonicPatternsMode } from "../src/harmonic-patterns.mjs";
 import { harmonicPrzLevelMode } from "../src/harmonic-prz-levels.mjs";
+import { harmonicNavMode } from "../src/harmonic-nav.mjs";
 import { councilConfRetryMode } from "../src/council-conf-retry.mjs";
 import { eventTriggerMode } from "../src/event-trigger.mjs";
 import { cfcMode, CFC_MODES } from "../src/cfc-triggers.mjs";
@@ -200,6 +201,7 @@ const ACCESSOR = {
   PRE_COUNCIL_GATES_MODE: (env) => preCouncilGatesMode(env),
   HARMONIC_PATTERNS_MODE: (env) => harmonicPatternsMode(env),
   HARMONIC_PRZ_LEVEL_MODE: (env) => harmonicPrzLevelMode(env),
+  HARMONIC_NAV_MODE: (env) => harmonicNavMode(env),
   AGENT_VETO_RULE: (env) => agentVetoRuleOf(env),
   COUNCIL_CONF_RETRY: (env) => councilConfRetryMode(env),
   EVENT_TRIGGER_MODE: (env) => eventTriggerMode(env),

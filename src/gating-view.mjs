@@ -44,6 +44,7 @@ import { gridAdaptMode } from "./grid-adapt.mjs";
 import { CELL_GATE, RANGE_GATED_AGENTS, cellGateOf } from "./htf-cells.mjs";
 import { TP1_MIN_R, tp1MinROf, SQUEEZE_RULE } from "./strategy-engine.mjs";
 import { ZONE_NEED } from "./zone-types.mjs";
+import { readHarmonicNavMetrics } from "./harmonic-nav-metrics.mjs";
 
 export const GATING_VIEW_SCHEMA = "cryptophys.gating-view.v1";
 
@@ -67,7 +68,7 @@ export const GATING_FS1_CONTROLS = Object.freeze(["ZONE_PRIORITY", "ZONE_AHEAD_M
   "STRATEGY_VETOES_OFF"]);
 // RFC2c: its three switches are shown read only (changed on the Feature switches page); so is ICT_SETUP_MODE
 // (src/ict-setup.mjs), on the ICT setup node; and RFC2c's follow-up ORB_REGIME_ROUTER_MODE.
-export const GATING_FS1_READ_ONLY = Object.freeze(["GRID_ADAPT_MODE", "HARMONIC_PRZ_LEVEL_MODE", "profit_lock_gate", "limit_first", "SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE", "ICT_SETUP_MODE", "ORB_REGIME_ROUTER_MODE", "MSS_WITNESS_MODE", "PRE_COUNCIL_GATES_MODE"]);
+export const GATING_FS1_READ_ONLY = Object.freeze(["GRID_ADAPT_MODE", "HARMONIC_PRZ_LEVEL_MODE", "HARMONIC_NAV_MODE", "profit_lock_gate", "limit_first", "SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE", "ICT_SETUP_MODE", "ORB_REGIME_ROUTER_MODE", "MSS_WITNESS_MODE", "PRE_COUNCIL_GATES_MODE"]);
 export const GATING_FS1_KEYS = Object.freeze([...GATING_FS1_CONTROLS, ...GATING_FS1_READ_ONLY]);
 
 /** The Omega settings the page shows; the first two are the owner's controls here (POST /omega/api/settings). */
@@ -602,6 +603,37 @@ export function harmonicPrzPart(d) {
   };
 }
 
+/**
+ * PR-H2: the latest decision's harmonic navigator record (decision.harmonic_nav), price-free, or null while it carries none
+ * (HARMONIC_NAV_MODE off): the mode, whether it applied, each side's label and its with / against reading in R, the
+ * cautions and supports (texts masked), the T1/T2 key levels added, and the shadow arm's stance (never its trade's
+ * prices); `metrics` the live arm against the shadow arm (src/harmonic-nav-metrics.mjs), or null.
+ */
+export function harmonicNavPart(d, metrics = null) {
+  const t = d?.harmonic_nav;
+  if (!t || typeof t !== "object" || (t.mode !== "record" && t.mode !== "on")) return null;
+  const words = ["with", "against", "mixed", "none"];
+  const sideOf = (x) => {
+    const w = x?.with && typeof x.with === "object" ? x.with : null, a = x?.against && typeof x.against === "object" ? x.against : null;
+    return {
+      label: words.includes(x?.label) ? x.label : "none",
+      with: w ? { pattern: str(w.pattern, 24), tf: str(w.tf, 8), state: str(w.state, 24), progress: str(w.progress, 16), t1_r: num(w.t1_r), t2_r: num(w.t2_r), stop_beyond_invalidation: typeof w.stop_beyond_invalidation === "boolean" ? w.stop_beyond_invalidation : null } : null,
+      against: a ? { pattern: str(a.pattern, 24), tf: str(a.tf, 8), state: str(a.state, 24), dist_r: num(a.dist_r), dist_atr: num(a.dist_atr), need_r: num(a.need_r), inside: a.inside === true } : null
+    };
+  };
+  const text = (x) => (typeof x === "string" ? maskPrices(str(x, 240) ?? "") : null);
+  const sh = t.shadow && typeof t.shadow === "object" ? t.shadow : null;
+  return {
+    mode: t.mode, applied: t.applied === true && t.mode === "on",
+    long: sideOf(t.long), short: sideOf(t.short),
+    cautions: { long: text(t.cautions?.long), short: text(t.cautions?.short) },
+    supports: { long: text(t.supports?.long), short: text(t.supports?.short) },
+    target_levels: num(t.target_levels) ?? 0,
+    shadow: sh ? { arm: sh.arm === "on" || sh.arm === "off" ? sh.arm : null, stance: str(sh.stance, 8), differs: sh.differs === true } : null,
+    metrics: metrics && typeof metrics === "object" ? metrics : null
+  };
+}
+
 /** Pure: every string in a JSON value with its price-like numbers masked (the last pass over the whole body). */
 export function maskDeep(v) {
   if (typeof v === "string") return maskPrices(v);
@@ -691,6 +723,8 @@ export async function readGatingView(rawEnv, { now = Date.now() } = {}) {
     // RFC2c: the record outcomes of the latest decisions (price-free), for the Decision Audit.
     execution_gating: egRecent,
     harmonic_prz: harmonicPrzPart(decision),
+    // PR-H2: the harmonic navigator's record on the latest decision and its live arm against its shadow arm (one SELECT).
+    harmonic_nav: harmonicNavPart(decision, decision?.harmonic_nav ? await readHarmonicNavMetrics(env, { now }).catch(() => null) : null),
     // PR-RFC2b-SMC: what the SMC order-block zone_ahead decided or would have decided (the latest decision's record, and
     // the last SMC_ZA_DAYS days' tally); null parts when the decisions carry none (SMC_ZONE_AHEAD_MODE off) or unreadable.
     smc_zone_ahead: { latest: smcZoneAheadPart(decision), recent: smcRecent },
