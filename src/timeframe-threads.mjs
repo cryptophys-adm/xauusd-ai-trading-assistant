@@ -54,6 +54,7 @@ import { gateShadowTurns } from "./shadow-switch.mjs";
 import { metricMenu } from "./metric-shadow.mjs";
 import { roomWeighting } from "./weighting.mjs";
 import { shadowKnowledgeEnabled, shadowItems, planShadowCalls, runShadowCalls } from "./shadow-knowledge.mjs";
+import { claudeShadowEnabled, runClaudeShadow, runClaudeOpeningShadows, claudeLiveOf } from "./claude-shadow.mjs";
 import { learnedBlock, learnedPackInfo, learnedKnowledgeEnabled } from "./learned-knowledge.mjs";
 import { effectiveLearnedPack } from "./learned-live.mjs";
 import { sessionOf } from "./outcome-scoring.mjs";
@@ -521,26 +522,53 @@ export async function runTimeframeThread(env, { chart, candleKey }, { clock = ()
   // Phase 3: the TLDR of this timeframe, with the crowd line (P7, RFC §7).
   const crowd = await roomCrowd(env, db, chart, finalEntries(answered, debate), Date.parse(ev.bar_close));
   const conclude = phase(WAR_ROOM_CONCLUSION_MS);
-  await conclude(base("conclusion", "moderator"), {
+  const concludeOpts = {
     messages: conclusionMessages(spec, anonBus, debate.map((m) => ({ ref: refs.toRef.get(m.agent) ?? null, stance: m.stance, bias: m.bias ?? null, confidence: m.confidence, rebuts: (m.rebuts || []).map((r) => refs.toRef.get(r) ?? r), metrics: m.metrics ?? [], argument: m.argument })), ev.confirmations, crowd, learnedFor("moderator"), conditions),
     schemaName: "tf_room_conclusion", schema: CONCLUSION_SCHEMA, maxTokens: BUS_MAX_TOKENS.moderator, effort: "low",
     validate: (o) => validateTfConclusion(o, { busAgents, crowd, forbiddenNames: deskNames(tfAgentName, Object.keys(TF_DESKS)), refs, supportStances: new Set([...answered.map((m) => m.stance), ...debate.map((m) => m.stance)]), supportBiases: new Set([...answered, ...debate].map((m) => m.bias || biasOfStance(m.stance))), roomBias }),
     toBody: (o) => ({ body: { summary: clip(o.summary, 400), bias: o.bias, reasons: o.reasons.slice(0, 3).map((r) => clip(r, 200)), dissent: [...new Set(o.dissent)], metrics: o.metrics, majority, majority_bias: roomBias, crowd }, refs: [] })
-  });
+  };
+  const concluded = await conclude(base("conclusion", "moderator"), concludeOpts);
   const result = { status: "complete", calls, openings: answered.length, rebuttals: debate.length, ...(reconvened ? { reconvened: true } : {}) };
+  // Shadow jobs, handed back to the caller to run after the room (and the H1 decision), so they never delay it.
+  const jobs = [];
   // Aether A7 (src/shadow-knowledge.mjs): the shadow calls of the approved notes, handed back as a job
   // the caller runs after the H1 decision, so they never delay it. Not enumerable: logs never show it.
   if (chart === "H1" && shadowKnowledgeEnabled(env)) {
+    jobs.push(["knowledge", async () => {
+      const plan = planShadowCalls({ items: await shadowItems(env), roster, openings: answered, chart });
+      return runShadowCalls(env, {
+        calls: plan, candleKey, statementClose: ev.bar_close, clock, schema: OPENING_SCHEMA, maxTokens: BUS_MAX_TOKENS.agent,
+        // Like for like: the live opening's prompt (its bundled notes included) plus the note under test.
+        messagesFor: (agent, note) => openingMessages(agent, agentData(agent, ev, spec, conditions), spec, roster, note, learnedFor(agent)),
+        validate: (o, agent) => validateOpening(normalizeTfNames(o, [agent]), agent)
+      });
+    }]);
+  }
+  // CL1 PR3 (src/claude-shadow.mjs): the conclusion's messages go once to Claude Haiku 5.5 after the live conclusion,
+  // checked by the room's own validation, beside it; and the seats' openings on a sample of bars, capped per run. The
+  // Workers AI shadow seats ("shadow:<agent>") are not part of it. Off unless the owner's CLAUDE_SHADOW is on.
+  if (claudeShadowEnabled(env)) {
+    jobs.push(["claude", () => runClaudeShadow(env, {
+      role: "tf_room_conclusion", candleKey, statementClose: ev.bar_close, clock,
+      messages: concludeOpts.messages, schema: CONCLUSION_SCHEMA, validate: concludeOpts.validate, live: claudeLiveOf(concluded)
+    })]);
+    const seats = answered.map((m) => ({
+      agent: m.agent, live: claudeLiveOf(m),
+      prepare: () => { const o = openingOpts(m.agent); return { messages: o.messages, schema: OPENING_SCHEMA, validate: o.validate }; }
+    }));
+    jobs.push(["claude_openings", () => runClaudeOpeningShadows(env, {
+      role: "tf_room_opening", candleKey, statementClose: ev.bar_close, closeMs: Date.parse(ev.bar_close), periodMs: spec.minutes * 60_000, seats, clock
+    })]);
+  }
+  if (jobs.length) {
     Object.defineProperty(result, "shadow_job", {
       enumerable: false,
       value: async () => {
-        const plan = planShadowCalls({ items: await shadowItems(env), roster, openings: answered, chart });
-        return runShadowCalls(env, {
-          calls: plan, candleKey, statementClose: ev.bar_close, clock, schema: OPENING_SCHEMA, maxTokens: BUS_MAX_TOKENS.agent,
-          // Like for like: the live opening's prompt (its bundled notes included) plus the note under test.
-          messagesFor: (agent, note) => openingMessages(agent, agentData(agent, ev, spec, conditions), spec, roster, note, learnedFor(agent)),
-          validate: (o, agent) => validateOpening(normalizeTfNames(o, [agent]), agent)
-        });
+        const out = {};
+        for (const [name, job] of jobs) { try { out[name] = await job(); } catch (e) { out[name] = { status: "error", message: String(e?.message ?? e).slice(0, 200) }; } }
+        // One job (the notes) keeps its old result shape for the logs that read it.
+        return jobs.length === 1 && jobs[0][0] === "knowledge" ? out.knowledge : out;
       }
     });
   }

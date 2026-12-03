@@ -8,6 +8,10 @@ import {
 } from "../src/macro-room.mjs";
 import { buildGlobalConclusion } from "../src/global-conclusion.mjs";
 import { CALENDAR_KEY } from "../src/econ-calendar.mjs";
+import { CLAUDE_METER_MODEL, resetClaudeShadowSchemaForTests } from "../src/claude-shadow.mjs";
+import { outboundBlock } from "../src/provider-router.mjs";
+import { recordAiUsage, resetAiUsageSchemaCacheForTests } from "../src/ai-usage.mjs";
+import { stubClaudeFetch, requestText, FAKE_CLAUDE_KEY } from "./support/claude-fetch-stub.mjs";
 
 const H = 3_600_000;
 const NOW = Date.parse("2026-11-10T08:25:00.000Z");
@@ -209,4 +213,56 @@ test("AU1C-1..4 macroCadenceHours gates off-cadence quiet 1h sessions while pres
 
   const cfg = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
   assert.match(cfg, /"MACRO_CADENCE_HOURS": "4"/);
+});
+
+// CL1 PR3 (owner 2026-12-03): the macro conclusion in the Claude Haiku shadow; its bias is the lean compared. The Messages
+// API is stubbed behind globalThis.fetch (test/support/claude-fetch-stub.mjs).
+const freshSchemas = () => { resetThreadSchemaCacheForTests(); resetAiUsageSchemaCacheForTests(); resetClaudeShadowSchemaForTests(); };
+const CLAUDE_MACRO = { bias: "BULLISH", confidence: 0.55, summary: "A softer dollar and lower yields support gold ahead of the inflation report.", reasons: ["The dollar slipped over the day."], drivers: ["dollar"] };
+
+test("CL3-MR1 the macro conclusion is asked once after the live one, its own prompt, adaptive thinking at low effort; the bias compared", async () => {
+  freshSchemas();
+  const env = { ...makeEnv(), CLAUDE_SHADOW: "shadow", ANTHROPIC_API_KEY: FAKE_CLAUDE_KEY };
+  const stub = stubClaudeFetch(async () => {
+    const row = await env.DB.prepare("SELECT status FROM agent_thread_messages WHERE step = 'conclusion'").first();
+    assert.equal(row?.status, "ok", "the shadow runs only after the live conclusion is stored");
+    return CLAUDE_MACRO;
+  });
+  try {
+    const r = await runPendingMacroRooms(env, { now: NOW, clock: () => NOW });
+    assert.equal(r.status, "complete");
+    assert.equal(r.claude_shadow.status, "ok");
+    assert.equal(stub.seen.length, 1);
+    const live = env.AI.calls.find((t) => /moderator of the XAUUSD Macro War Room/.test(t));
+    assert.ok(live.startsWith(stub.seen[0].body.system[0].text), "the live conclusion's own prompt");
+    assert.deepEqual([stub.seen[0].body.thinking, stub.seen[0].body.output_config.effort], [{ type: "adaptive" }, "low"]);
+    assert.equal(outboundBlock(env, [{ role: "system", content: requestText(stub.seen[0].body) }]), null, "no account key or secret leaves");
+    const rows = env.DB.raw.prepare("SELECT role, candle_key, status, stance, live_stance, agree FROM claude_shadow_outputs").all();
+    assert.deepEqual(rows.map((x) => [x.role, x.candle_key, x.status, x.stance, x.live_stance, x.agree]), [["macro_room_conclusion", r.session, "ok", "BULLISH", "BULLISH", 1]]);
+    assert.equal((await runPendingMacroRooms(env, { now: NOW, clock: () => NOW })).status, "idle");
+    assert.equal(stub.seen.length, 1, "a concluded session never asks again");
+  } finally { stub.restore(); }
+});
+
+test("CL3-MR2 switch off or the cap reached: no call; a Claude failure never reaches the room", async () => {
+  const stub = stubClaudeFetch(() => ({ __error: true, status: 500 }));
+  const strip = (r) => { const { claude_shadow, ...rest } = r; return rest; };
+  try {
+    freshSchemas();
+    const off = { ...makeEnv(), ANTHROPIC_API_KEY: FAKE_CLAUDE_KEY };
+    const rOff = await runPendingMacroRooms(off, { now: NOW, clock: () => NOW });
+    assert.equal(rOff.claude_shadow, undefined, "no Claude job when CLAUDE_SHADOW is off");
+    freshSchemas();
+    const capped = { ...makeEnv(), CLAUDE_SHADOW: "shadow", ANTHROPIC_API_KEY: FAKE_CLAUDE_KEY };
+    await recordAiUsage(capped.DB, { source: "claude:decision_council", model: CLAUDE_METER_MODEL, prompt: 1, completion: 1, usdMicros: 550_000, now: NOW });
+    assert.equal((await runPendingMacroRooms(capped, { now: NOW, clock: () => NOW })).claude_shadow.status, "cap_reached");
+    assert.equal(stub.seen.length, 0, "no call behind the switch or the cap");
+    freshSchemas();
+    const failing = { ...makeEnv(), CLAUDE_SHADOW: "shadow", ANTHROPIC_API_KEY: FAKE_CLAUDE_KEY };
+    const rFail = await runPendingMacroRooms(failing, { now: NOW, clock: () => NOW });
+    assert.equal(rFail.claude_shadow.status, "agent_failed");
+    assert.deepEqual(strip(rFail), rOff, "the room's result does not depend on the shadow");
+    const msgs = (e) => e.DB.raw.prepare("SELECT step, status, confidence FROM agent_thread_messages ORDER BY step").all();
+    assert.deepEqual(msgs(failing), msgs(off), "the room's messages are untouched");
+  } finally { stub.restore(); }
 });
