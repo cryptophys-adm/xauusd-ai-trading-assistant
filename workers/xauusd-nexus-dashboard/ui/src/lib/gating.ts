@@ -958,11 +958,13 @@ export function mssTallyLine(t: any): string | null {
  */
 export const WEIGHTS_BOUNDS = { min: 0.02, max: 0.28, fixed: "SESSION" } as const;
 export const TUNER_MODE_WORD: Record<string, string> = {
-  auto: "auto-tuned: an hourly sweep may move one witness at a time",
+  auto: "auto: the tuner is running normally; an hourly sweep may move one witness at a time",
   default: "frozen at the B-11 set (WITNESS_TUNING_MODE default)",
   off: "off: GLOBAL_DECISION_WEIGHTED is off, so the base set of 8 counts",
   owner_pinned: "paused: the owner pinned a set, so nothing activates or rolls back until the owner resumes it"
 };
+/** Shown beside "Set weights manually" while nothing is pinned. */
+export const WEIGHTS_UNPINNED_NOTE = "Nothing is pinned, so the tuner runs normally. To pin your own set, use Set weights manually: preview its impact, then confirm; the tuner pauses until you resume it.";
 export const WEIGHTS_SOURCE_WORD: Record<string, string> = { auto_tuned: "the tuner", default: "B-11 default", base: "base set (unweighted)", owner: "the owner" };
 export const ARM_VERDICT_WORD: Record<string, string> = {
   collecting: "collecting",

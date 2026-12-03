@@ -1240,7 +1240,7 @@ const GATING_VIEWS: Entry[] = [
     shows: ["Owner only", "prophet,gmi,swing_sentiment"], hides: ["the tokens on", "Type the key to confirm", "A lit veto"] },
   // Gating phase 2, item 7 (read only): the witness weights on the Quorum node.
   { name: "GatingPanelWeights", View: gatingWeights(WE), fixture: {},
-    shows: ["Witness weights", "set <span class=\"mono text-fg\">ww:", "set by the tuner since 14:00 UTC · 21:00 GMT+7", "tuner auto-tuned: an hourly sweep may move one witness at a time", "against B-11: daily room up from 12.6% to 19%",
+    shows: ["Witness weights", "set <span class=\"mono text-fg\">ww:", "set by the tuner since 14:00 UTC · 21:00 GMT+7", "tuner auto: the tuner is running normally; an hourly sweep may move one witness at a time", "Nothing is pinned, so the tuner runs normally.", "against B-11: daily room up from 12.6% to 19%",
       "Daily room", ">19.0%<", ">12.6%<", "+6.3 pts", "Session<span class=\"ml-1 text-[10.5px] text-muted\">fixed</span>", "sum 1", "each tuned witness 2.0%–28.0%",
       "replay over 21 days: 1612 decisions, 1540 scored · the active set 54.2% right, 402 entries · fidelity 98.6%", "Arms one step away: 23, 3 with a sample",
       "better on discovery, failed the holdout", "56.1% right against 54.2% for the active set, 52 of 1540 decided differently · Holm p 0.05",

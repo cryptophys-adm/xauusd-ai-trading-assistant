@@ -13,7 +13,7 @@ import {
   WHERE_HINT, WHERE_TEXT, clockPair, directional, eaLine, eaSide, edgeOf, freshOf, leanTone, omegaSetting, omegaValueError, overallOf, pct, resultOf, sendChange,
   signedText, smcRecordLines, mssRows, mssTallyLine, strategyLine, weightText, witnessNodeId, witnessesOf, numberOf, numberText, stepNumber, sameTokens, tapToken, tokenChangeText, TOKEN_HINT,
   MODE_LIST as ROOM_MODE_LIST, ROOM_FROZEN_TEXT, ROOM_SOURCE_WORD, previewRoomPin, roomEvidenceLines, roomErrorWords, roomOf, roomText, stepRoom,
-  ARM_VERDICT_WORD, WEIGHTS_BOUNDS, WEIGHTS_READ_ONLY_NOTE, accPct, armAccuracyText, weightDelta, weightPct, weightsOf,
+  ARM_VERDICT_WORD, WEIGHTS_BOUNDS, WEIGHTS_READ_ONLY_NOTE, WEIGHTS_UNPINNED_NOTE, accPct, armAccuracyText, weightDelta, weightPct, weightsOf,
   IMPACT_DAYS, PIN_REFUSED_WORD, dayClockPair, WEIGHTS_CONFIRM_WORD, WEIGHTS_ROUTES, WEIGHTS_SOURCE_WORD, WITNESS_WORD, draftChanges, draftOf, draftProblemText, draftProblems, draftSum, impactOf, impactVerdict, impactWorse,
   ownerPinOf, pinWeights, previewImpact, previewPin, previewResume, resumeWeights, setDraftWeight, transitionText, weightsErrorWords,
   type ImpactView, type WeightsBounds, type WeightsDraft,
@@ -1144,6 +1144,7 @@ function WeightsSection({ weights, error, canControl, unread, modeInForce, onSav
           : !pin.canPin ? <div className="flex items-center gap-1.5 text-[11.5px]"><Lock className="h-3.5 w-3.5 text-muted" aria-hidden="true" /><span>{PIN_REFUSED_WORD[pin.tuner] ?? "The owner's pin is not offered in this tuner state."}</span></div>
           : !draft && !resume ? (
             <div className="flex flex-wrap items-center gap-2">
+              {!pin.pinned ? <p className="w-full text-[11.5px] text-fg-2">{WEIGHTS_UNPINNED_NOTE}</p> : null}
               <button type="button" disabled={saving} className={clsx(BTN, "border-white/10 bg-white/4 text-fg")} onClick={edit}>Set weights manually</button>
               <span className="mono text-[10.5px] text-muted">writes POST {WEIGHTS_ROUTES.pin} after a preview and the confirm</span>
             </div>
