@@ -5,6 +5,7 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-03
+- fix(decision): a check's detail in the WAIT message is said whole, and a longer one ends at a clause (orchestrator 2026-12-03, after the 16:45Z live read). The zone_ahead detail (about 170 characters: distance in ATR and R, the 1R it needs, the trend's lean) was cut at 140 mid-clause ("and the trend (lean +0.01) is…"). The limit is now `CHECK_DETAIL_MAX` (220). A detail over it ends after its last whole clause that fits (`clipText(…, { clause: true })`: a comma, semicolon or dash outside brackets), else at a word as before. Numbers with a unit are kept, as before; only price-like details are left out (`PRICE_LIKE`). The 700 / 300 / 1,800 limits are unchanged. Text only: no stored field, model input, stance or switch changes (DT-7, with the day's live details).
 - feat(amd): the AMD guard's scope switch and the on-mode counterfactual record (orchestrator 2026-12-03 after AMD-ON-20261203; owner: "masih demo jadi kerjakan sekarang saja").
   - `AMD_GUARD_SCOPE` (FS1, `all` | `trend`; code default and wrangler.jsonc `all`, which keeps today's rule byte for byte). Under `trend`, while the guard is on and the rule is active, the side with the trend passes, noted only. The trend test is zone_ahead's own: `strategy.trend`, `ZONE_TREND_LEAN`. With no readable trend, both sides are blocked. Record and off ignore the scope.
   - "On" records stamp `amd_guard.scope`, `rule_version` ("C", "C+scope:trend") and `trend_lean`.
