@@ -30,7 +30,7 @@ import { readAllocationState, rosterSplit } from "./agent-allocation.mjs";
 import { gateShadowTurns } from "./shadow-switch.mjs";
 import { metricShadowEnabled, runMetricShadow, runMetricRebuttals, readMetricShadowBar, metricMenu, metricLiveAgents, metricToOpening, metricMessages, METRIC_OPENING_SCHEMA } from "./metric-shadow.mjs";
 import { arenaEnabled, isArenaBar, arenaEvery, runArenaCall } from "./model-arena.mjs";
-import { claudeShadowEnabled, runClaudeShadow } from "./claude-shadow.mjs";
+import { claudeShadowEnabled, runClaudeShadow, runClaudeOpeningShadows, claudeLiveOf } from "./claude-shadow.mjs";
 import { agentReputation, sessionOf } from "./outcome-scoring.mjs";
 import { learnedBlock, learnedPackInfo, learnedKnowledgeEnabled } from "./learned-knowledge.mjs";
 import { shadowKnowledgeEnabled, shadowItems, planShadowCalls, runShadowCalls } from "./shadow-knowledge.mjs";
@@ -832,6 +832,18 @@ export async function runWarRoomBar(env, task, { clock = () => Date.now() } = {}
       role: "war_room_conclusion", candleKey: m15KeyForClose(barTime), statementClose: barTime, clock,
       messages: concludeOpts.messages, schema: CONCLUSION_SCHEMA, validate: concludeOpts.validate,
       live: { model: concluded?.model ?? null, status: concluded?.status !== "ok" ? (concluded?.status ?? "missing") : concluded.corrections || concluded.fallback_used ? "ok_after_retry" : "ok", stance: concluded?.status === "ok" ? concluded.stance : null, latency_ms: concluded?.latency_ms ?? null }
+    })]);
+  }
+  // CL1 PR3 (src/claude-shadow.mjs): the seats' openings go to Claude Haiku 5.5 after the room, each with its own live
+  // prompt and validation, on a sample of bars and capped per run (runClaudeOpeningShadows). The metric-format seats and
+  // the Workers AI shadow seats ("shadow:<agent>") are not part of it.
+  if (claudeShadowEnabled(env)) {
+    const seats = answered.filter((m) => !metricLive.has(m.agent)).map((m) => ({
+      agent: m.agent, live: claudeLiveOf(m),
+      prepare: () => { const o = openingOpts(m.agent); return { messages: o.messages, schema: OPENING_SCHEMA, validate: o.validate }; }
+    }));
+    jobs.push(["claude_openings", () => runClaudeOpeningShadows(env, {
+      role: "war_room_opening", candleKey: m15KeyForClose(barTime), statementClose: barTime, closeMs: Date.parse(barTime), periodMs: 15 * 60_000, seats, clock
     })]);
   }
   if (jobs.length) {
