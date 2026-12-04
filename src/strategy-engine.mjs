@@ -39,7 +39,8 @@ import { readPatternCalibration } from "./pattern-calibration.mjs";
 import { eventRisk, eventCaution, gatedEvents } from "./econ-calendar.mjs";
 import { recentReleases } from "./econ-releases.mjs";
 import { verifiedM5Confirmation } from "./m5-verification.mjs";
-import { marketStructure } from "./market-structure.mjs";
+import { marketStructure, dealingRanges } from "./market-structure.mjs";
+import { structureMap } from "./structure-map.mjs";
 import { setupType } from "./level-readers.mjs";
 import { orderImbalance } from "./producer/m5-orderbook.mjs";
 import { orbLevelsMode, orbLevelsModes } from "./opening-range.mjs";
@@ -520,7 +521,7 @@ export function keyLevelChartsOf({ env = null, h1Snapshot = null, m15Snapshot = 
  * Pure: the strategy from the four War Rooms (every agent's bias), News Daily, the 1H and 15m HUD
  * snapshots, the latest confirmations and the closed 1H and 15m bars.
  */
-export function buildStrategy({ rooms = {}, news = null, macro = null, macroScore = null, mode = null, tradingMode = null, env = null, h1Snapshot = null, m15Snapshot = null, h4Snapshot = null, d1Snapshot = null, w1Snapshot = null, confirmations = null, h1Bars = [], m15Bars = [], h4Bars = [], d1Bars = [], w1Bars = [], h1Chain = null, calendar = null, releases = [], m5Price = null, patternCalibration = null, modes = null, brokerLiquidity = null, harmonicPrz = null, smcOb = null, harmonicNav = null, harmonic1m = null, klsBars = null, now = Date.now() } = {}, params = STRATEGY_PARAMS) {
+export function buildStrategy({ rooms = {}, news = null, macro = null, macroScore = null, mode = null, tradingMode = null, env = null, h1Snapshot = null, m15Snapshot = null, h4Snapshot = null, d1Snapshot = null, w1Snapshot = null, confirmations = null, h1Bars = [], m15Bars = [], h4Bars = [], d1Bars = [], w1Bars = [], h1Chain = null, calendar = null, releases = [], m5Price = null, patternCalibration = null, modes = null, brokerLiquidity = null, harmonicPrz = null, smcOb = null, harmonicNav = null, harmonic1m = null, klsBars = null, sink = null, now = Date.now() } = {}, params = STRATEGY_PARAMS) {
   const P = params === STRATEGY_PARAMS ? params : { ...STRATEGY_PARAMS, ...params };
   const LEAN = P.lean, MIN_RRR = P.min_rrr, MIN_CONFIDENCE = P.min_confidence;
   const layers = Object.fromEntries(["D1", "H4", "H1", "M15"].map((k) => [k, roomLayer(k, rooms[k], now)]));
@@ -569,6 +570,9 @@ export function buildStrategy({ rooms = {}, news = null, macro = null, macroScor
   const wzOn = wzMode === "on";
   const klSet = klMode !== "all" ? smcIctSet({ bars: klBars, price, atrH1, sdLevels: keyLevelReading.sd_levels, now }) : null;
   const allReading = keyLevelReading;
+  // SM1 (src/structure-map.mjs): readStrategyWithCharts alone passes a `sink` for the public structure map, which reads
+  // the full reading and the set beside whatever is in force; nothing is added to the strategy, which stays as before.
+  if (sink && typeof sink === "object") { sink.allReading = keyLevelReading; sink.set = klSet; }
   // smc_ict_confluence (src/key-level-confluence.mjs): the candidates that meet the set, at the band both agree on.
   const reading = klMode === "smc_ict" ? filteredReading(keyLevelReading, klSet) : klMode === "smc_ict_confluence" ? confluenceReading(keyLevelReading, klSet, atrH1) : keyLevelReading;
   const levels = zoneLevels(reading.zones);
@@ -845,7 +849,8 @@ export async function readStrategy(env, { now = Date.now(), m5Context = null } =
 export async function readStrategyWithCharts(env, { now = Date.now(), m5Context = null } = {}) {
   const mode = await strategyMode(env);
   const inputs = await loadStrategyInputs(env, { now, m5Context });
-  const strategy = buildStrategy(inputs, { mode });
+  const sink = {};
+  const strategy = buildStrategy({ ...inputs, sink }, { mode });
   let charts = null;
   try { charts = keyLevelChartsOf(inputs); } catch { charts = null; }
   // KEY_LEVEL_SET smc_ict: each chart's map is the SMC/ICT set's zones of that chart (H1, H4, D1), as the public reads them.
@@ -857,5 +862,14 @@ export async function readStrategyWithCharts(env, { now = Date.now(), m5Context 
   // and 15m with each chart's latest SMC event, from the bars already loaded here (no extra read).
   let structure = null;
   try { structure = marketStructure({ d1Bars: inputs.d1Bars ?? [], h4Bars: inputs.h4Bars ?? [], h1Bars: inputs.h1Bars ?? [], m15Bars: inputs.m15Bars ?? [], now, events: true }); } catch { structure = null; }
-  return { strategy, charts, structure };
+  // SM1 (owner 2026-12-04: the market structure as primary, the old key levels as validation, premium/discount): the
+  // structure map from the set (null under KEY_LEVEL_SET all), the full reading and each chart's dealing range.
+  let structureMapRead = null;
+  if (sink.set) {
+    // The dealing ranges read the set's own series (klsBars, the bars its zones come from), else the inputs' bars.
+    const kb = inputs.klsBars && typeof inputs.klsBars === "object" ? inputs.klsBars : { d1: inputs.d1Bars, h4: inputs.h4Bars, h1: inputs.h1Bars, m15: inputs.m15Bars };
+    const bars = { d1: kb.d1 ?? [], h4: kb.h4 ?? [], h1: kb.h1 ?? [], m15: kb.m15 ?? [] };
+    try { structureMapRead = structureMap({ set: sink.set, reading: sink.allReading, bars, ranges: dealingRanges({ d1Bars: bars.d1, h4Bars: bars.h4, h1Bars: bars.h1, m15Bars: bars.m15, now }), price: strategy?.price, atrH1: strategy?.atr_h1, now }); } catch { structureMapRead = null; }
+  }
+  return { strategy, charts, structure, structure_map: structureMapRead };
 }

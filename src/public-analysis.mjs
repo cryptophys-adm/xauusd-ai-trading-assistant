@@ -168,7 +168,7 @@ export function publicPatterns(list) {
  * `charts` (KM1, PublicProjection.analysis() always passes it) it adds zones_by_chart and closed after the other keys;
  * without, the output is what it was before KM1, byte for byte.
  */
-export function publicAnalysis(keyLevels, { structure = null, now = Date.now(), charts = undefined, smcZones = undefined } = {}) {
+export function publicAnalysis(keyLevels, { structure = null, now = Date.now(), charts = undefined, smcZones = undefined, structureMap = undefined } = {}) {
   const kl = keyLevels && typeof keyLevels === "object" ? keyLevels : {};
   // The SMC/ICT confluence (owner 2026-12-04, "cta post juga pakai filter supply/demmand yang bertemu smc/ict";
   // src/key-level-confluence.mjs, the Omega chart's selection): with SMC/ICT zones (`smcZones`, the caller's
@@ -195,19 +195,24 @@ export function publicAnalysis(keyLevels, { structure = null, now = Date.now(), 
     ...(live ? { key_level_set: kl.key_level_set, liquidity_targets: publicLiquidity(kl.liquidity_targets) } : {}),
     // zones_by_chart (CTA's hourly maps): filtered by the SMC/ICT confluence under KEY_LEVEL_SET record (the caller's
     // smcZones); under smc_ict the charts' zones are already the SMC/ICT set (readStrategyWithCharts), and under all as before.
-    ...(charts === undefined ? {} : chartMaps(charts, Array.isArray(smcZones) && !live ? smcZones : null)) };
+    ...(charts === undefined ? {} : chartMaps(charts, Array.isArray(smcZones) && !live ? smcZones : null)),
+    // SM1 (src/structure-map.mjs): the market-structure zones as primary, validated by the old key levels' names, with
+    // premium/discount; only when the caller passes one (KEY_LEVEL_SET record, smc_ict or smc_ict_confluence).
+    ...(structureMap && typeof structureMap === "object" && Array.isArray(structureMap.zones) ? { structure_map: structureMap } : {}) };
 }
 
 /**
  * MS2: a chart's latest SMC structure event as public analysis: { kind: "BOS" | "CHoCH", dir: "up" | "down", tier:
- * "swing" | "internal", bars_ago, protected_level? } (the level as every public price: 2 decimals, positive), or null.
+ * "swing" | "internal", bars_ago, protected_level?, level? (SM1: the broken pivot) } (each level as every public price: 2
+ * decimals, positive), or null.
  */
 export function publicEvent(e) {
   if (!e || !["BOS", "CHoCH"].includes(e.kind) || !["up", "down"].includes(e.dir) || !["swing", "internal"].includes(e.tier)) return null;
   const ago = Number(e.bars_ago);
   if (!Number.isInteger(ago) || ago < 0) return null;
   const level = r2(e.protected_level);
-  return { kind: e.kind, dir: e.dir, tier: e.tier, bars_ago: ago, ...(level != null && level > 0 ? { protected_level: level } : {}) };
+  const at = r2(e.level);
+  return { kind: e.kind, dir: e.dir, tier: e.tier, bars_ago: ago, ...(level != null && level > 0 ? { protected_level: level } : {}), ...(at != null && at > 0 ? { level: at } : {}) };
 }
 
 /** Keys an analysis may never carry, at any depth: the decision, the plan and private data. */
