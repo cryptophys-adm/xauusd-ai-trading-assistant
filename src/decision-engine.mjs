@@ -36,6 +36,7 @@
 // The server never sizes a position; prices come only from the key-level plan.
 
 import { feedLabel, latestM1Close } from "./feed.mjs";
+import { decidePriceGateMode, decidePriceGateStamp, applyDecidePriceGate } from "./decide-price-gate.mjs";
 import { goldClosedAt, nextGoldChange, SESSIONS, nyHour } from "./market-hours.mjs";
 import { harmonicPrzCautions } from "./harmonic-prz-levels.mjs";
 import { harmonicNavMode, harmonicNavStamp, navCaution, navSide, navSupport, navTargetLevels } from "./harmonic-nav.mjs";
@@ -2330,7 +2331,7 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
     // CONFIDENCE_CALIBRATION_MODE (FS1; default record): the cached per-model fits; off reads nothing.
     const calMode = calibrationMode(env);
     const calibration = calMode === "off" ? null : { mode: calMode, fits: await readCalibration(env) };
-    const record = buildDecisionRecord({ key, barClose: closeIso, loaded: data, assessment, council, previous, now, decidedAt: new Date(clock()).toISOString(), env, calibration });
+    let record = buildDecisionRecord({ key, barClose: closeIso, loaded: data, assessment, council, previous, now, decidedAt: new Date(clock()).toISOString(), env, calibration });
     // Z5: the decision-side zone rules the breaker held for this decision ([{ rule, by }]); absent when none.
     if (zoneHeld.length) record.zone_rules_held = zoneHeld;
     // PRE_COUNCIL_GATES_MODE record/on: each gate's state, the side(s) it holds, would_hold and the council call on removes.
@@ -2380,6 +2381,17 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
         const sides = { long: h1mSide(1, h, assessment.guards.long.plan, { atrH1 }), short: h1mSide(-1, h, assessment.guards.short.plan, { atrH1 }) };
         const shadow = harmonic1mShadow({ loaded: data, assessment, council, env, now, analytics: data.analytics, witnessWeights, agentRecords, preGates: preMode === "on" ? preGates : null, calibration });
         record.harmonic_1m = harmonic1mStamp({ mode: harmonic1mPrzMode(env), h, sides, shadow });
+      } catch { /* the record as before */ }
+    }
+    // DPG-2 DECIDE_PRICE_GATE_MODE record/on (src/decide-price-gate.mjs): the decide-time gate's verdict (price-free);
+    // "on" turns a BUY or SELL whose limit is already past price into WAIT ("price already past the entry at decide
+    // time"). "off": nothing computed, the record as before. Before the 5m confirmation, which a WAIT never carries.
+    const dpgMode = decidePriceGateMode(env);
+    if (dpgMode !== "off" && record.trade) {
+      try {
+        const check = record.decide_price_check ?? decidePriceCheck(record.trade, await latestM1Close(env), { decidedMs: Date.parse(record.decided_at), barCloseMs: Date.parse(closeIso) });
+        const stamp = decidePriceGateStamp(record, check, dpgMode);
+        if (stamp) record = { ...applyDecidePriceGate(record, stamp), decide_price_gate: stamp };
       } catch { /* the record as before */ }
     }
     // SMC_CONFIRM_MODE record/on (src/smc-confirm.mjs): the pending 5m confirmation, finished by the 5-minute step.
