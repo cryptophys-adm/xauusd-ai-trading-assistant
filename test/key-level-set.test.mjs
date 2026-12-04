@@ -9,7 +9,7 @@ import * as ea from "../src/ea-signal.mjs";
 import { planIntents, OMEGA_DEFAULTS } from "../src/omega-engine.mjs";
 import {
   KEY_LEVEL_SET_MODES, KEY_LEVEL_SET_RULE_TOKEN, KEY_LEVEL_SET_RULES, keyLevelSetMode, keyLevelSetRuleToken, smcIctSet, chartBoxes,
-  d2Target, touchesOf, filteredReading, keyLevelSetRecord
+  d2Target, touchesOf, filteredReading, keyLevelSetRecord, liquidityTaken
 } from "../src/key-level-set.mjs";
 import { switchByKey } from "../src/feature-switches.mjs";
 import { ruleVersionOf } from "../src/mode-shadow.mjs";
@@ -371,4 +371,68 @@ test("KCE-7 hashes: no ENGINE_CODE file changes, so neither hash moves under any
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
   assert.equal(ENGINE_CODE_HASH, "21cd5981988270d041781a49d5407d1ccd6baf59f4290886feeb53ac089e1608");
   assert.equal(ENGINE_BEHAVIOUR_HASH, "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4");
+});
+
+// ---------------------------------------------------------------- KLS-11: liquidity targets only while untaken
+
+/** 15m bars: a wave peaking at exactly 110 three times (equal highs) and bottoming at 100 (equal lows), then `tail`. */
+function eqSeries(tail) {
+  const start = Date.parse("2026-12-01T00:00:00Z"), out = [];
+  const push = (o, h, l, c) => { const t = start + out.length * M15; out.push({ open_time: new Date(t).toISOString(), close_time: new Date(t + M15).toISOString(), open: o, high: h, low: l, close: c, volume: 1 }); };
+  for (let i = 0; i < 72; i++) { const m = 105 - 5 * Math.cos(2 * Math.PI * (i % 24) / 24); push(m, i % 24 === 12 ? 110 : Math.min(109.5, m + 0.5), m - 0.5, m); }
+  for (const [o, h, l, c] of tail) push(o, h, l, c);
+  return out;
+}
+const FLAT = Array.from({ length: 8 }, () => [104, 104.5, 103.5, 104]);
+const kindsOf = (set) => set.liquidity_targets.map((l) => l.kind).sort();
+
+test("KLS-11 liquidity targets only while untaken: equal highs closed or traded through drop, an unswept high above price stays; PDH/PWH by side and since their close; lows mirrored", () => {
+  // Equal highs: intact above price kept; a close above (status "broken", admitted before) drops; a wick above short of
+  // the sweep ratio (status still "intact") drops; with price above them they drop.
+  const intact = eqSeries(FLAT);
+  assert.deepEqual(chartBoxes(intact, "15m").pools.map((p) => p.kind).sort(), ["EQH", "EQL"]);
+  assert.deepEqual(kindsOf(smcIctSet({ bars: { m15: intact }, price: 104, atrH1: 2 })), ["EQH", "EQL"]);
+  const closed = eqSeries([[104, 111.5, 103.5, 111], ...FLAT]);
+  assert.deepEqual(kindsOf(smcIctSet({ bars: { m15: closed }, price: 104, atrH1: 2 })), ["EQL"]);
+  const wicked = eqSeries([[104, 110.4, 103.8, 109.9], ...FLAT]);
+  assert.deepEqual(kindsOf(smcIctSet({ bars: { m15: wicked }, price: 104, atrH1: 2 })), ["EQL"]);
+  assert.deepEqual(kindsOf(smcIctSet({ bars: { m15: intact }, price: 110.5, atrH1: 2 })), ["EQL"]);
+  // Mirror: equal lows closed through drop (the highs stay).
+  const lowsClosed = eqSeries([[104, 104.5, 99, 99.5], ...FLAT]);
+  assert.deepEqual(kindsOf(smcIctSet({ bars: { m15: lowsClosed }, price: 104, atrH1: 2 })), ["EQH"]);
+
+  // PDH/PDL/PWH/PWL: from the last closed D1/W1 bar; kept only on their side of price and untaken by any closed m15 or
+  // 1H bar since that bar's close.
+  const dClose = Date.parse("2026-12-03T22:00:00Z"), wClose = Date.parse("2026-11-27T22:00:00Z");
+  const d1 = [{ open_time: new Date(dClose - 86_400_000).toISOString(), close_time: new Date(dClose).toISOString(), open: 100, high: 110, low: 96, close: 104 }];
+  const w1 = [{ open_time: new Date(wClose - 5 * 86_400_000).toISOString(), close_time: new Date(wClose).toISOString(), open: 100, high: 112, low: 94, close: 104 }];
+  const m15After = (bars) => bars.map(([h, l], i) => ({ open_time: new Date(dClose + i * M15).toISOString(), close_time: new Date(dClose + (i + 1) * M15).toISOString(), open: 104, high: h, low: l, close: 104 }));
+  const quiet = m15After(Array.from({ length: 8 }, () => [104.5, 103.5]));
+  const at = (m15, price, extra = {}) => kindsOf(smcIctSet({ bars: { m15, d1, w1, ...extra }, price, atrH1: 3, now: dClose + 8 * M15 }));
+  assert.deepEqual(at(quiet, 104), ["PDH", "PDL", "PWH", "PWL"]);
+  // A high traded above since the close drops, the low side stays; mirrored.
+  assert.deepEqual(at(m15After([[110.6, 103.5], ...Array.from({ length: 7 }, () => [104.5, 103.5])]), 104), ["PDL", "PWH", "PWL"]);
+  assert.deepEqual(at(m15After([[104.5, 95.5], ...Array.from({ length: 7 }, () => [104.5, 103.5])]), 104), ["PDH", "PWH", "PWL"]);
+  // A 1H bar counts as an m15 one; a bar before the D1 close does not.
+  const h1Above = [{ open_time: new Date(dClose).toISOString(), close_time: new Date(dClose + H1).toISOString(), open: 104, high: 113, low: 103, close: 104 }];
+  assert.deepEqual(at(quiet, 104, { h1: h1Above }), ["PDL", "PWL"]);
+  // (It opened after the W1 close, so it stays inside the week's range.)
+  const h1Before = [{ open_time: new Date(dClose - H1).toISOString(), close_time: new Date(dClose).toISOString(), open: 104, high: 111, low: 95, close: 104 }];
+  assert.deepEqual(at(quiet, 104, { h1: h1Before }), ["PDH", "PDL", "PWH", "PWL"]);
+  // The side rule: a high below price (or a low above it) never qualifies, whatever the bars say.
+  assert.deepEqual(at(quiet, 111), ["PDL", "PWH", "PWL"]);
+  assert.deepEqual(at(quiet, 95), ["PDH", "PWH", "PWL"]);
+  // The check itself: strictly beyond, closed bars only.
+  const b = (h, l, i = 0) => ({ open_time: new Date(dClose + i * M15).toISOString(), close_time: new Date(dClose + (i + 1) * M15).toISOString(), high: h, low: l });
+  assert.equal(liquidityTaken(110, true, dClose, [[b(110, 100)]]), false);
+  assert.equal(liquidityTaken(110, true, dClose, [[b(110.01, 100)]]), true);
+  assert.equal(liquidityTaken(110, true, dClose, [[b(111, 100)]], dClose + M15 - 1), false);
+  assert.equal(liquidityTaken(96, false, dClose, [[b(104, 95.99)]]), true);
+
+  // D2 then never picks a taken high as a SELL TP1: the live 16:00 case, a PWH under price, is no longer a target.
+  const set = smcIctSet({ bars: { m15: quiet, d1, w1 }, price: 113, atrH1: 3, now: dClose + 8 * M15 });
+  assert.ok(!set.liquidity_targets.some((l) => l.kind === "PWH" || l.kind === "PDH"));
+  assert.equal(d2Target({ dir: -1, entry: 113, risk: 1, targets: set.liquidity_targets, minR: 1 })?.kind ?? null, "PDL");
+  // smc_ict_confluence reads the same set: its reading carries exactly these targets.
+  assert.deepEqual(confluenceReading({ candidates: [], zones: [] }, set, 3).liquidity_targets, set.liquidity_targets);
 });
