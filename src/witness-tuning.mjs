@@ -277,7 +277,12 @@ export const withCurrentWitnesses = (w) => withStrategyAgentsWeight(withCalendar
  * source is { owner: true, pinned_at } while a pin holds: the engine uses the owner's set, the tuner pauses (no
  * rollback, no activation; applyWitnessTuning returns "paused") and its replay draws the arms around the owner's set.
  * The owner's resume keeps the set active and hands it back to the tuner as its seed (source { resumed_from_owner }),
- * and the cooldown counts the pin and the resume as changes. Without a pin nothing here is read differently.
+ * Without a pin nothing here is read differently.
+ * 2026-12-04 (owner: "Weight quorum terbukti worse, tapi maaih tunggu 7 hari, cabut aturan 7hari ini karena kita punya
+ * preview"): the owner's pin and resume no longer start the cooldown. The owner's actions are previewed (the impact
+ * preview, /replay) before they are confirmed, so after a resume the tuner may activate a better set at its next sweep,
+ * under the unchanged evidence rule. ACTIVATION_COOLDOWN_DAYS still keeps two automatic changes (an activation or a
+ * rollback) 7 days apart.
  */
 export const isOwnerPinned = (state) => state?.stored === true && state?.source?.owner === true;
 /** The witnesses the owner cannot move: SESSION (context only, it never counts) stays at its B-11 weight. */
@@ -354,13 +359,22 @@ export function witnessRollbackDecision(state, replay) {
   return { rollback: false, reason: "the active weights hold" };
 }
 
-const CHANGE_KINDS = new Set(["activated", "rolled_back", "owner_pinned", "owner_resumed"]);
+/** The tuner's own changes: the cooldown runs from the last of these only (never from the owner's pin or resume). */
+const AUTO_CHANGE_KINDS = new Set(["activated", "rolled_back"]);
+/** Every change the history shows (the page's "last change"). */
+const CHANGE_KINDS = new Set([...AUTO_CHANGE_KINDS, "owner_pinned", "owner_resumed"]);
+/** Pure: the end of the cooldown after the tuner's last own change, as an ISO time; null when none runs at `now`. */
+export function autoCooldownUntil(state, now = Date.now()) {
+  const last = (state?.history || []).filter((h) => AUTO_CHANGE_KINDS.has(h.kind)).at(-1);
+  const until = last ? Date.parse(last.at) + ACTIVATION_COOLDOWN_DAYS * DAY_MS : NaN;
+  return Number.isFinite(until) && until > now ? new Date(until).toISOString() : null;
+}
 
 /** Pure: the automatic choice: the arm better on discovery and holdout with the lowest Holm p, then the larger gain. */
 export function witnessAutoDecision(state, replay, { now = Date.now() } = {}) {
-  // The owner's pin and resume are changes too (item 7): the tuner waits the cooldown after either.
-  const last = (state?.history || []).filter((h) => CHANGE_KINDS.has(h.kind)).at(-1);
-  if (last && now - Date.parse(last.at) < ACTIVATION_COOLDOWN_DAYS * DAY_MS) return { action: "none", reason: `the last change was less than ${ACTIVATION_COOLDOWN_DAYS} days ago` };
+  // The cooldown counts the tuner's own changes only (2026-12-04): the owner's pin and resume, previewed before they
+  // were confirmed, start none.
+  if (autoCooldownUntil(state, now)) return { action: "none", reason: `the tuner's last automatic change was less than ${ACTIVATION_COOLDOWN_DAYS} days ago` };
   // Ids from before a witness was added (CALENDAR 2026-11-12, STRATEGY_AGENTS 2026-11-13) never match a
   // candidate of today; production had no stored state or history when either came (D1
   // witness_weighting_state empty on both days).
@@ -436,7 +450,7 @@ const sourceWord = (state) => (isOwnerPinned(state) ? "owner" : state.stored && 
 export function ownerWitnessLine({ kind, id, change, cooldownUntil = null }) {
   return kind === "pinned"
     ? `XAUUSD SYSTEM · Decision Engine witness weights pinned by the owner (${id}): ${change}. Auto-tuning paused until the owner resumes it.`
-    : `XAUUSD SYSTEM · Decision Engine witness weights handed back to auto-tuning by the owner (${id} stays active as its seed); the next automatic change no earlier than ${cooldownUntil}.`;
+    : `XAUUSD SYSTEM · Decision Engine witness weights handed back to auto-tuning by the owner (${id} stays active as its seed); ${cooldownUntil ? `the tuner's next automatic change no earlier than ${cooldownUntil} (${ACTIVATION_COOLDOWN_DAYS} days after its own last change)` : "the tuner may change it from its next sweep, only for a set better on discovery and holdout"}.`;
 }
 
 /**
@@ -485,7 +499,8 @@ export async function resumeWitnessTuning(env, { confirm = false, from = null, a
   try {
     const state = await witnessTuningState(env, { now, useCache: false });
     if (!isOwnerPinned(state)) return { ok: false, error: "not_pinned", http_status: 409 };
-    const cooldownUntil = new Date(now + ACTIVATION_COOLDOWN_DAYS * DAY_MS).toISOString();
+    // The cooldown after the tuner's own last change only (2026-12-04): the resume starts none.
+    const cooldownUntil = autoCooldownUntil(state, now);
     const preview = { active: state.id, weights: state.weights, pinned_at: state.source.pinned_at ?? state.activated_at, auto_before_pin: state.previous ? { id: witnessWeightsId(state.previous), weights: state.previous } : null, cooldown_until: cooldownUntil, cooldown_days: ACTIVATION_COOLDOWN_DAYS };
     if (confirm !== true) return { ok: true, confirm_required: true, preview };
     if (typeof from !== "string" || from !== state.id) return { ok: false, error: "stale", preview, http_status: 409 };
@@ -618,14 +633,14 @@ const READ_CACHE_MS = 5 * 60_000;
 export function ownerPinView(env, active, state, now = Date.now()) {
   const pinned = active?.source === "owner";
   const last = (state?.history || []).filter((h) => CHANGE_KINDS.has(h.kind)).at(-1) ?? null;
-  const until = last ? Date.parse(last.at) + ACTIVATION_COOLDOWN_DAYS * DAY_MS : NaN;
+  const cooldownUntil = autoCooldownUntil(state, now);
   const tuner = active?.source === "base" ? "off" : active?.frozen ? "frozen" : pinned ? "owner_pinned" : "auto";
   return {
     pinned, tuner, can_pin: tuner === "auto" || tuner === "owner_pinned",
     pinned_at: pinned ? (active.pinned_at ?? null) : null,
     auto_before_pin: pinned && state?.previous ? { id: witnessWeightsId(state.previous), weights: state.previous } : null,
     last_change: last ? { kind: last.kind, at: last.at, id: last.id ?? null } : null,
-    cooldown_until: Number.isFinite(until) && until > now ? new Date(until).toISOString() : null,
+    cooldown_until: cooldownUntil,
     bounds: OWNER_WITNESS_BOUNDS
   };
 }

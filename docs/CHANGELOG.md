@@ -4,6 +4,12 @@ This file is the single source of truth for repository changes. Topology and
 deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
+## 2026-12-04
+- feat(witness-tuning): the owner's pin and resume no longer start the witness tuner's 7-day cooldown (owner 2026-12-04: "Weight quorum terbukti worse, tapi maaih tunggu 7 hari, cabut aturan 7hari ini karena kita punya preview.").
+  - `autoCooldownUntil` counts only `activated` and `rolled_back`; `witnessAutoDecision` waits only on it. Two automatic changes stay 7 days apart (`ACTIVATION_COOLDOWN_DAYS` unchanged); after a resume the tuner may activate a better set from its next sweep under the unchanged evidence rule (better on discovery and holdout, Holm, never a rolled-back set).
+  - The resume preview, the `witness_weights_resumed` detail, the Telegram line and `owner_pin.cooldown_until` carry the automatic cooldown or null; the Gating pin confirm, pinned panel and resume preview no longer claim a 7-day wait after an owner action.
+  - Tests: OP-4/OP-5 updated, OP-5b (resume then an immediate better activation; the evidence rule still holds; two automatic changes 7 days apart), render case GatingPanelWeightsResumeNoCooldown. The witness module is outside ENGINE_CODE; ENGINE hashes unchanged.
+
 ## 2026-12-03
 - feat(public): PR-H4, a per-pattern `trend` `{ charts, bias, with }` in `PublicProjection.harmonics()` (owner 2026-12-03: "hanya posting yang didukung trend dan TF mulai 5m saja"; the CTA filters on it).
   - `charts`: the swing trend of the charts above the pattern's chart (5m: 15m+1H; 15m: 1H+4H; 1H: 4H+daily; 4H: daily; daily: daily; 1m: `trend: null`), read with `src/ict-setup.mjs` `trendOf` (exported, unchanged) at the pattern chart's own close; `bias` by `htfBiasOf`; `with` true / false (opposite or mixed) / null.

@@ -1054,7 +1054,7 @@ function WeightsSection({ weights, error, canControl, unread, modeInForce, onSav
             {owner && pin?.canPin && !draft && !resume ? <button type="button" disabled={busy || saving} className={clsx(BTN, "border-ghost-fill/40 bg-ghost-fill/10 text-fg")} onClick={() => void askResume()}>{busy ? "Reading…" : "Resume"}</button> : null}
           </div>
         ) : null}
-        {pin?.cooldownUntil ? <div>cooldown: the tuner&apos;s next automatic change no earlier than {dayClockPair(pin.cooldownUntil)}</div> : null}
+        {pin?.cooldownUntil ? <div>cooldown: the tuner&apos;s next automatic change no earlier than {dayClockPair(pin.cooldownUntil)} (7 days after its own last change; your pin and resume start none)</div> : null}
         {draft && pin ? (
           <WeightsEditor draft={draft} now={activeWeights} locked={locked} b={pin.bounds} days={days} busy={busy} frozen={!!pv}
             onDraft={(d) => { setDraft(d); setPreview(null); setImpact(null); setConfirming(false); setPerr(null); }}
@@ -1103,7 +1103,7 @@ function WeightsSection({ weights, error, canControl, unread, modeInForce, onSav
               <>auto-tuning pauses: the hourly sweep activates and rolls back nothing until you resume; its arms are drawn around your set{pinned ? "" : <> and the set in force now (<span className="mono">{String(pv.from)}</span>) is kept as the set before the pin</>}</>,
               "not an era switch and no rule_version token: each decision records the set's id (witness_weights_id) with source owner",
               "an Omega event (witness_weights_pinned) and one Telegram line",
-              "to return: Resume hands your set to the tuner as its seed; its next automatic change waits the 7-day cooldown"
+              "to return: Resume hands your set to the tuner as its seed; the tuner may move it from its next sweep, only for a set better on discovery and holdout (the 7-day cooldown is between its own automatic changes)"
             ]}
             onCancel={() => setConfirming(false)} onConfirm={() => void pinIt()} />
         ) : null}
@@ -1112,7 +1112,9 @@ function WeightsSection({ weights, error, canControl, unread, modeInForce, onSav
             lines={[
               <><span className="mono">{String(resume.active)}</span> stays active as the tuner&apos;s seed (source auto-tuned); the arms are drawn around it</>,
               ...(obj(resume.auto_before_pin) ? [<>after 100 decisions the reverse shadow compares it with the set before the pin (<span className="mono">{String(resume.auto_before_pin.id)}</span>)</>] : []),
-              <>cooldown: the tuner&apos;s next automatic change no earlier than {str(resume.cooldown_until) ? dayClockPair(resume.cooldown_until) : "—"} ({num(resume.cooldown_days) ? resume.cooldown_days : 7} days)</>,
+              str(resume.cooldown_until)
+                ? <>cooldown: the tuner&apos;s next automatic change no earlier than {dayClockPair(resume.cooldown_until)} ({num(resume.cooldown_days) ? resume.cooldown_days : 7} days after its own last change; the resume starts none)</>
+                : "no cooldown: the tuner may change it from its next sweep, only for a set better on discovery and holdout",
               "an Omega event (witness_weights_resumed) and one Telegram line"
             ]}
             onCancel={() => setResume(null)} onConfirm={() => void resumeIt()} />

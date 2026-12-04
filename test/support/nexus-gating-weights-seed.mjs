@@ -117,9 +117,10 @@ export function seedWeights() {
       "Stances are scored on the closed 15m bars (cryptophys.outcome-scoring.v3); not trade results in R."
     ]
   };
+  // 2026-12-04: the resume starts no cooldown; the one shown runs from the tuner's own last change (29 Nov 14:00 + 7 days).
   const resumePreview = {
     ok: true, confirm_required: true,
-    preview: { active: ownerId, weights: owner, pinned_at: pinnedAt, auto_before_pin: { id: activeId, weights: active }, cooldown_until: "2026-12-10T10:00:00.000Z", cooldown_days: 7 }
+    preview: { active: ownerId, weights: owner, pinned_at: pinnedAt, auto_before_pin: { id: activeId, weights: active }, cooldown_until: "2026-12-06T14:00:00.000Z", cooldown_days: 7 }
   };
   return { auto, frozen, pinned, pinPreview, impact, resumePreview };
 }
