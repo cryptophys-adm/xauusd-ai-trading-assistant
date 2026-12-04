@@ -181,7 +181,7 @@ export function cellStatus(setups, meanR, gate = CELL_GATE) {
 // CGE2 (owner 2026-12-04: "tuning agar semua strategy tidak perlu evidence karena sudah ada di shadow dan omega bisa
 // menggunakan"): RANGE_CELL_GATE "trend" keeps the HTF trend filter and drops only the evidence count. With or neutral to
 // the trend a range strategy trades at full risk whatever its cell's record (no cell_collecting, no cell_below_bar); its
-// cell_gate stamp still carries the status, setups and mean R, so the ledger and the Omega notes keep measuring it. An
+// cell_gate stamp still carries the status, setups and mean R (with cell_gate_mode "trend"), so the ledger keeps measuring it. An
 // unknown trend (htf_unknown) and range_fade against the trend (htf_against) still hold; sweep_reversal against the trend
 // keeps its probation unchanged (CHoCH/BOS, half risk, revert) and graduates to full risk only when its cell passes.
 export const RANGE_CELL_GATE_MODES = Object.freeze(["on", "trend", "off"]);
@@ -226,7 +226,6 @@ export function cellGateText(sig) {
   if (sig?.awaiting_reason === "range_mode_agent") return `range mode: ${sig.trade_agent || "this agent"} is not a range strategy (only ${RANGE_GATED_AGENTS.join(" and ")} trade in range mode)`;
   if (sig?.awaiting_reason === "probation_unconfirmed") return `${who} against the H4/D1 trend (${sig.htf_trend}): probation waits for a change of structure on a closed H1 or H4 candle`;
   if (sig?.awaiting_reason === "probation_reverted") return `${who} against the H4/D1 trend: probation reverted for this cell (its last ${PROBATION.revert_last_n} probation trades averaged under 0R) until its record passes`;
-  if (sig?.cell_gate_mode === "trend" && status && status !== "pass" && !sig?.awaiting_reason) return `${who} (${sig?.htf_context}): RANGE_CELL_GATE trend, no evidence needed; cell ${status}, ${setups} setups${mean && mean !== "na" ? ` at ${mean}R` : ""}`;
   return status ? `${who} (${sig?.htf_context}): cell ${status}` : "";
 }
 

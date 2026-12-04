@@ -37,7 +37,8 @@ test("CGT-1 the FS1 row: on | trend | off, default on, no wrangler value, still 
 test("CGT-2 trend lets a collecting cell and a below-bar cell trade at full risk; the stamp still carries the record", () => {
   const collecting = applyCellGate(sig("range_fade", "SELL"), { htf: down, cells: CELLS, mode: "trend" });
   assert.deepEqual([collecting.side, collecting.awaiting_reason, collecting.entry, collecting.htf_context, collecting.cell_gate, collecting.cell_gate_mode, collecting.risk_scale, collecting.probation], ["SELL", undefined, 4000, "with", "collecting:2:0.4", "trend", undefined, undefined]);
-  assert.equal(cellGateText(collecting), "range_fade SELL (with): RANGE_CELL_GATE trend, no evidence needed; cell collecting, 2 setups at 0.4R");
+  // A signal that trades gets no Omega note (Omega notes only a held signal); the Gating view's cell node says "trend".
+  assert.equal(cellGateText(collecting), "range_fade SELL (with): cell collecting");
   const below = applyCellGate(sig("range_fade", "BUY"), { htf: flat, cells: CELLS, mode: "trend" });
   assert.deepEqual([below.side, below.awaiting_reason, below.htf_context, below.cell_gate], ["BUY", undefined, "neutral", "below_bar:45:-0.05"]);
   // The owner's case: sweep_reversal BUY (neutral) at 2/30 setups, held as cell_collecting under "on", trades under "trend".
@@ -46,7 +47,7 @@ test("CGT-2 trend lets a collecting cell and a below-bar cell trade at full risk
   assert.match(cellGateText(on), /sweep_reversal BUY \(neutral\): collecting evidence, 2\/30 setups/);
   const trend = applyCellGate(sig("sweep_reversal", "BUY"), { htf: flat, cells: CELLS, mode: "trend" });
   assert.deepEqual([trend.side, trend.cell_gate, trend.risk_scale], ["BUY", "collecting:2:na", undefined]);
-  assert.equal(cellGateText(trend), "sweep_reversal BUY (neutral): RANGE_CELL_GATE trend, no evidence needed; cell collecting, 2 setups");
+  assert.equal(cellGateText(trend), "sweep_reversal BUY (neutral): cell collecting");
   // No record at all: still trades with or neutral to the trend.
   assert.equal(applyCellGate(sig("range_fade", "BUY"), { htf: { h4: "up", d1: "up", trend: "up" }, cells: [], mode: "trend" }).side, "BUY");
   // Under trend, the passing signal is the "on" signal plus the mode stamp, nothing else.
