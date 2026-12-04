@@ -124,7 +124,7 @@ test("KLS-3 TP1 by D2: the nearest qualifying opposing zone or liquidity target 
   assert.deepEqual([withLiq.entry, withLiq.stop, withLiq.tp1, withLiq.tp1_note], [off.entry, off.stop, 100, "liquidity EQH (1H)"]);
 });
 
-test("KLS-4 the strategy: record equals all but strategy.key_level_set; smc_ict puts the SMC/ICT set in force and every plan on D2", () => {
+test("KLS-4 the strategy: record equals all but strategy.key_level_set; smc_ict puts the SMC/ICT set in force and every plan on D2", async () => {
   assert.equal("key_level_set" in ALL, false);
   assert.equal(JSON.stringify(without(REC, "key_level_set")), JSON.stringify(ALL), "record: today's strategy byte for byte");
   assert.equal(REC.key_level_set.mode, "record");
@@ -139,6 +139,17 @@ test("KLS-4 the strategy: record equals all but strategy.key_level_set; smc_ict 
   assert.equal("klsBars" in slimInputs({ ...SLIM, klsBars: { m15: BOS15 } }), false);
   const viaKls = se.buildStrategy({ ...SLIM, klsBars: { m15: BOS15, h1: SLIM.h1Bars, h4: SLIM.h4Bars, d1: SLIM.d1Bars, w1: SLIM.w1Bars }, env: { KEY_LEVEL_SET: "smc_ict" } });
   assert.deepEqual(viaKls.key_levels.zones, SMC_BOS.key_levels.zones, "klsBars read in place of the inputs' bars");
+  // The production path: loadStrategyInputs carries the switch in modes, and buildStrategy(inputs) reads it without env.
+  const series = { candles: BOS15 };
+  const kv = { get: async () => JSON.stringify(series), put: async () => {} };
+  for (const mode of ["all", "record", "smc_ict"]) {
+    const inputs = await se.loadStrategyInputs({ KEY_LEVEL_SET: mode, SIGNAL_CACHE: kv, DB: null }, { now: SLIM.now });
+    assert.equal(inputs.modes.keyLevelSet, mode === "all" ? undefined : mode);
+    assert.equal("klsBars" in inputs, mode !== "all");
+    const built = se.buildStrategy({ ...inputs, env: undefined });
+    assert.equal(built.key_level_set?.mode, mode === "all" ? undefined : mode, `${mode}: built from the inputs alone`);
+    assert.equal(slimInputs(inputs)?.modes?.keyLevelSet, mode === "smc_ict" ? "smc_ict" : undefined, "smc_ict kept for the replay");
+  }
   // planForDirection under smc_ict: D2 whatever keyZone says (never TP1-KZ's no plan).
   for (const dir of [1, -1]) {
     const a = se.planForDirection(SMC, dir, { keyZone: true }), b = se.planForDirection(SMC, dir, { keyZone: false });

@@ -734,7 +734,9 @@ export async function loadStrategyInputs(env, { now = Date.now(), m5Context = nu
     // The chart patterns' calibration on gold (src/pattern-calibration.mjs), or null for the default weights.
     patternCalibration: await safe(() => readPatternCalibration(env)),
     // The owner's switches the pure build reads (it never reads env for them).
-    modes: { chartPatterns: chartPatternsMode(env), tp1KeyZone: tp1KeyZoneMode(env), entryZone: entryZoneMode(env), zoneTypes: keyLevelZoneTypesMode(env), ...zoneSourcesModes(env), ...sdLevelsModes(env), ...orbLevelsModes(env), ...familyModes },
+    modes: { chartPatterns: chartPatternsMode(env), tp1KeyZone: tp1KeyZoneMode(env), entryZone: entryZoneMode(env), zoneTypes: keyLevelZoneTypesMode(env), ...zoneSourcesModes(env), ...sdLevelsModes(env), ...orbLevelsModes(env), ...familyModes,
+      // KEY_LEVEL_SET, present only when it is not "all" (its default), so buildStrategy(inputs) without env reads it.
+      ...(keyLevelSetMode(env) !== "all" ? { keyLevelSet: keyLevelSetMode(env) } : {}) },
     ...(brokerLiquidity ? { brokerLiquidity } : {}),
     ...(harmonicPrz ? { harmonicPrz } : {}),
     ...(harmonicNav ? { harmonicNav } : {}),
