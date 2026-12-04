@@ -16,7 +16,7 @@ const M1 = 60_000, M15 = 900_000, DAY = 86_400_000;
 const PRICE_LIKE = /\d{2,}\.\d/;
 // A SELL limit at 100 with its stop at 102 (risk 2): TP1 at 99.3 pays 0.35R, TP2 at 96.2 pays 1.9R.
 const SELL = { stance: "SELL", bias: "BEARISH", source: "council", summary: "Decision SELL, bias bearish: the witnesses lean short.", trade: { side: "SELL", action: "ENTER_LIMIT", entry: 100, stop: 102, target: "tp1", tp: 99.3, tp1: 99.3, tp2: 96.2, rrr: 0.35, tp_note: "a level" } };
-const zone = (low, high) => ({ low, high, price: (low + high) / 2, candidate: true, label: "z" });
+const zone = (low, high, label = "1H swing low", tf = undefined) => ({ low, high, price: (low + high) / 2, candidate: true, label, members: [{ price: (low + high) / 2, label, kind: "swing", weight: 1, ...(tf ? { tf } : {}) }] });
 const priceFree = (st) => JSON.stringify({ ...st, from_r: 0, to_r: 0, max_r: 0, min_r: 0 });
 
 test("LR-1 the switch and the knob: off by default, record in wrangler, FS1 rows in plans, not an era switch, no engine code", () => {
@@ -30,26 +30,28 @@ test("LR-1 the switch and the knob: off by default, record in wrangler, FS1 rows
   assert.equal(Object.keys(ENGINE_CODE).includes("limit-rr"), false, "no engine code reads it: Omega reads the decision's trade");
 });
 
-test("LR-2 the stamp: keep at 1R to the max, move under 1R to the nearest level at 1R or more, wait with none; price-free", () => {
-  const keep = lr.limitRrStamp({ ...SELL, trade: { ...SELL.trade, tp: 97.6 } }, [], { mode: "record" });
-  assert.deepEqual([keep.would, keep.from_r, keep.to_r, keep.source], ["keep", 1.2, 1.2000000000000028, "plan"]);
-  // A key zone at 1.3R (its high 97.4 is a SELL's target edge) is nearer than TP2 (1.9R): it is taken.
-  const move = lr.limitRrStamp(SELL, [zone(97, 97.4)], { mode: "on" });
-  assert.deepEqual([move.would, move.from_r, Math.round(move.to_r * 1000) / 1000, move.source, move.min_r, move.max_r], ["move", 0.35, 1.3, "key_level", 1, 10]);
-  const toTp2 = lr.limitRrStamp(SELL, [], { mode: "on" });
-  assert.deepEqual([toTp2.would, Math.round(toTp2.to_r * 100) / 100, toTp2.source], ["move", 1.9, "tp2"]);
-  // Under 1R everywhere (a zone at 0.6R, TP2 at 0.9R): no plan.
-  const wait = lr.limitRrStamp({ ...SELL, trade: { ...SELL.trade, tp2: 98.2 } }, [zone(98.4, 98.8)], { mode: "on" });
-  assert.deepEqual([wait.would, wait.to_r, wait.reason], ["wait", null, lr.LIMIT_RR_REASON]);
-  // Beyond the max (a 25R target): the farthest level within it.
-  const far = lr.limitRrStamp({ ...SELL, trade: { ...SELL.trade, tp: 50 } }, [zone(90, 91)], { mode: "on", maxR: 6 });
-  assert.deepEqual([far.would, far.source, Math.round(far.to_r * 100) / 100], ["move", "key_level", 4.5]);
-  // Levels behind the entry or on the stop's side are never targets.
-  assert.deepEqual(lr.limitTargets(SELL.trade, [zone(103, 104)]).map((c) => c.kind), ["tp1", "tp2"]);
-  for (const st of [keep, move, wait, far]) assert.doesNotMatch(priceFree(st), PRICE_LIKE, "R multiples and words only");
-  assert.equal(lr.limitRrStamp(SELL, [], { mode: "off" }), null);
-  assert.equal(lr.limitRrStamp({ ...SELL, trade: { ...SELL.trade, action: "ENTER_MARKET" } }, [], { mode: "on" }), null, "a market entry is never touched");
-  assert.equal(lr.limitRrStamp({ ...SELL, stance: "WAIT" }, [], { mode: "on" }), null);
+test("LR-2 the stamp: the nearest H1-or-higher level at 1R to the max (keep, move), WAIT with none; never a 15m level; price-free", () => {
+  // TP (0.35R) is a 15m level; a 15m zone at 1.1R is skipped, the 1H swing at 1.3R is the target.
+  const zones = [zone(97.6, 97.8, "15m swing low"), zone(97, 97.4, "1H swing low"), zone(95, 95.5, "4H Camarilla L3")];
+  const move = lr.limitRrStamp(SELL, zones, { mode: "on" });
+  assert.deepEqual([move.would, move.from_r, Math.round(move.to_r * 1000) / 1000, move.source, move.min_r, move.max_r], ["move", 0.35, 1.3, "1H", 1, 10]);
+  // A TP at 1.2R from a 15m level (scalp's nearest) moves to the swing/intraday target too.
+  const scalpTp = lr.limitRrStamp({ ...SELL, trade: { ...SELL.trade, tp: 97.6 } }, zones, { mode: "on" });
+  assert.deepEqual([scalpTp.would, scalpTp.source], ["move", "1H"]);
+  const keep = lr.limitRrStamp({ ...SELL, trade: { ...SELL.trade, tp: 97.4 } }, zones, { mode: "record" });
+  assert.deepEqual([keep.would, keep.from_r, keep.source], ["keep", 1.3, "1H"]);
+  // A daily level and an SMC/ICT zone by its tf: both count; the max cuts off what lies beyond it.
+  assert.equal(lr.limitRrStamp(SELL, [zone(90, 91, "daily Camarilla L4")], { mode: "on" }).source, "1D");
+  assert.equal(lr.limitRrStamp(SELL, [zone(97, 97.4, "bearish order block", "4H")], { mode: "on" }).source, "4H");
+  const beyond = lr.limitRrStamp(SELL, [zone(80, 81, "weekly Camarilla L3")], { mode: "on", maxR: 6 });
+  assert.deepEqual([beyond.would, beyond.to_r, beyond.reason], ["wait", null, lr.LIMIT_RR_REASON]);
+  // Only 15m levels or nothing under 1R: no plan.
+  assert.equal(lr.limitRrStamp(SELL, [zone(97, 97.4, "15m swing low"), zone(99, 99.2, "1H swing low")], { mode: "on" }).would, "wait");
+  assert.deepEqual(lr.limitTargets(SELL.trade, [zone(103, 104, "1H swing high")]), [], "never behind the entry");
+  for (const st of [move, scalpTp, keep, beyond]) assert.doesNotMatch(priceFree(st), PRICE_LIKE, "R multiples and words only");
+  assert.equal(lr.limitRrStamp(SELL, zones, { mode: "off" }), null);
+  assert.equal(lr.limitRrStamp({ ...SELL, trade: { ...SELL.trade, action: "ENTER_MARKET" } }, zones, { mode: "on" }), null, "a market entry is never touched");
+  assert.equal(lr.limitRrStamp({ ...SELL, stance: "WAIT" }, zones, { mode: "on" }), null);
 });
 
 test("LR-3 apply: on moves the TP to exactly the ledger's price (entry - to_r x risk) or holds the decision; record never applies", () => {
@@ -57,7 +59,7 @@ test("LR-3 apply: on moves the TP to exactly the ledger's price (entry - to_r x 
   const on = lr.applyLimitRr(SELL, move);
   assert.deepEqual([on.stance, on.trade.tp, on.trade.rrr, on.trade.tp1, on.trade.stop, on.trade.entry], ["SELL", 97.4, 1.3, 99.3, 102, 100]);
   assert.equal(on.trade.tp, lr.limitRrTp(SELL.trade, move), "the ledger's record-mode TP is the one on sets");
-  const wait = lr.limitRrStamp({ ...SELL, trade: { ...SELL.trade, tp2: 98.2 } }, [], { mode: "on" });
+  const wait = lr.limitRrStamp(SELL, [], { mode: "on" });
   const held = lr.applyLimitRr({ ...SELL, summary_plan_note: { text: "x" } }, wait);
   assert.deepEqual([held.stance, held.trade, "summary_plan_note" in held], ["WAIT", null, false]);
   assert.deepEqual(held.overruled, { by: "limit_rr", wanted: "SELL", failed: [{ check: "reward", detail: "no target pays 1R for the limit" }] });
@@ -73,7 +75,7 @@ test("LR-4 the ledger's shadow: the moved target replayed, R and times only", ()
   // Price rests at the limit, falls past the plan's 0.35R target and on to 1.3R.
   for (let i = 0; i < 90; i += 1) { const o = i < 2 ? 100 : 100 - Math.min(3, (i - 2) * 0.05); bars.push({ open_time: new Date(close + i * M1).toISOString(), close_time: new Date(close + (i + 1) * M1).toISOString(), open: o, high: o + 0.05, low: o - 0.05, close: o }); }
   const now = close + 90 * M1;
-  const stamp = lr.limitRrStamp({ stance: "SELL", trade: { ...row, side: "SELL", action: "ENTER_LIMIT", tp: 99.3, tp2: 96.2 } }, [zone(97, 97.4)], { mode: "record" });
+  const stamp = lr.limitRrStamp({ stance: "SELL", trade: { ...row, side: "SELL", action: "ENTER_LIMIT", tp: 99.3 } }, [zone(97, 97.4)], { mode: "record" });
   const plain = simulateOmega(row, bars, { now });
   const moved = simulateOmega({ ...row, tp1: lr.limitRrTp(row, stamp) }, bars, { now });
   assert.equal(plain.omega_status, "closed");
@@ -108,7 +110,8 @@ test("LR-5 the real capture: off is byte-equal to the unset switch; record adds 
   assert.equal(st.mode, "record");
   assert.doesNotMatch(priceFree(st), PRICE_LIKE);
   const fromR = Math.abs(off.stored.trade.tp - off.stored.trade.entry) / Math.abs(off.stored.trade.entry - off.stored.trade.stop);
-  assert.equal(st.would, fromR >= 1 && fromR <= 10 ? "keep" : "move");
+  assert.ok(["keep", "move", "wait"].includes(st.would));
+  assert.ok(Math.abs(st.from_r - fromR) < 0.001);
   // A max under this plan's target forces a move (or a wait): on applies exactly what the stamp says.
   const tight = await run("on", { LIMIT_TP_MAX_R: "2" }), tightRec = await run("record", { LIMIT_TP_MAX_R: "2" });
   const s2 = tightRec.stored.limit_rr;

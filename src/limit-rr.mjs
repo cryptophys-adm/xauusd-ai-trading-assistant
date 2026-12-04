@@ -3,21 +3,21 @@
 // LIMIT_RR_MODE (off | record | on; code default "off", wrangler "record"; FS1 group plans) and LIMIT_TP_MAX_R (FS1
 // number row, default 10R, 2 to 20 in steps of 0.5). Only the owner sets "on" or the knob.
 //
-// A limit entry's target (the trade's chosen TP) must pay at least LIMIT_RR_MIN_R (1R) against the plan's stop, and at
-// most LIMIT_TP_MAX_R. Today a TP1 under 1R reaches a limit through the nearest-level fallback (TP1_KEY_ZONE_MODE off,
-// or KEY_LEVEL_SET smc_ict with no target at TP1_MIN_R) and scalp's reward guard of 0R (audit 2026-12-04: limits with
-// TP1 of 0.35 to 0.87R). Under "on", for a BUY or SELL ENTER_LIMIT decided:
-//   keep  the TP pays 1R to LIMIT_TP_MAX_R: as it is;
-//   move  under 1R: the nearest candidate level ahead at 1R or more (and at most the max); beyond the max: the farthest
-//         candidate within it. Candidates are the plan's TP1 and TP2 and the strategy's key levels ahead, each at its
-//         target edge (a BUY's the zone's low, a SELL's its high), as the plans take targets;
-//   wait  no candidate in [1R, max]: the decision becomes WAIT ("no target pays 1R for the limit"), overruled by
+// Owner's answer 2026-12-04 ~10:35Z ("Ikuti target swing/intraday"): a limit's target follows the swing/intraday
+// target, never scalp's nearest level: the nearest key level ahead with an H1-or-higher source (1H, 4H, daily, weekly,
+// the previous day's or week's levels; an SMC/ICT zone of 1H or higher) that pays at least LIMIT_RR_MIN_R (1R) against
+// the plan's stop and at most LIMIT_TP_MAX_R. Today a TP1 under 1R reaches a limit through the nearest-level fallback
+// (TP1_KEY_ZONE_MODE off, or KEY_LEVEL_SET smc_ict with no target at TP1_MIN_R) and scalp's reward guard of 0R (audit
+// 2026-12-04: limits with TP1 of 0.35 to 0.87R). Under "on", for a BUY or SELL ENTER_LIMIT decided:
+//   keep  the trade's TP is that target already;
+//   move  the TP moves to that target (its zone's target edge: a BUY's low, a SELL's high, as the plans take targets);
+//   wait  no such level in [1R, max]: the decision becomes WAIT ("no target pays 1R for the limit"), overruled by
 //         limit_rr, check reward, as the guardrails overrule.
+// TP1_MIN_R's bound, Omega's scale-out, the Position Manager and the floors are untouched (the owner's answer).
 // record: the same verdict stamped on the record (limit_rr, price-free: R multiples and the candidate's kind), nothing
 //         else changes; the Signal Ledger replays the moved TP (entry +/- to_r x risk) beside the row (omega_json.limit_rr).
 // off:    nothing is computed. A market entry is never touched. Omega, the EA and the replays read only the decision's
 // trade, so no engine code reads this switch.
-import { zoneLevels } from "./strategy-engine.mjs";
 
 export const LIMIT_RR_MODES = Object.freeze(["off", "record", "on"]);
 export const limitRrMode = (env) => { const v = String(env?.LIMIT_RR_MODE ?? "off").trim().toLowerCase(); return v === "record" || v === "on" ? v : "off"; };
@@ -38,17 +38,27 @@ const isNum = (x) => typeof x === "number" && Number.isFinite(x);
 const r2 = (x) => Math.round(x * 100) / 100;
 const r3 = (x) => Math.round(x * 1000) / 1000;
 
-/** Pure: the candidate targets of a trade ahead of its entry ({ price, kind } nearest first): TP1, TP2, key levels. */
+const HTF_LABEL = /^(1H|4H|H1|H4|D1|W1|daily|weekly|monthly|previous day|previous week)\b/i;
+const HTF_TF = /^(1H|4H|60|240|1D|D|1W|W|1440|10080)$/i;
+/** Pure: the highest timeframe word of a key level zone's H1-or-higher sources ("1W", "1D", "4H", "1H"), else null. */
+export function zoneHtf(z) {
+  const tfs = (Array.isArray(z?.members) ? z.members : []).map((m) => {
+    const t = String(m?.tf ?? "").trim(), l = String(m?.label ?? "").trim();
+    if (HTF_TF.test(t)) return /W|10080/i.test(t) ? "1W" : /D|1440/i.test(t) ? "1D" : /4H|240/i.test(t) ? "4H" : "1H";
+    if (!HTF_LABEL.test(l)) return null;
+    return /^(weekly|monthly|previous week|W1)/i.test(l) ? "1W" : /^(daily|previous day|D1)/i.test(l) ? "1D" : /^(4H|H4)/i.test(l) ? "4H" : "1H";
+  }).filter(Boolean);
+  const rank = { "1H": 1, "4H": 2, "1D": 3, "1W": 4 };
+  return tfs.sort((a, b) => rank[b] - rank[a])[0] ?? null;
+}
+
+/** Pure: the swing/intraday targets of a trade ahead of its entry ({ price, tf } nearest first): H1-or-higher key levels. */
 export function limitTargets(trade, zones = []) {
   const dir = trade?.side === "BUY" ? 1 : trade?.side === "SELL" ? -1 : 0;
   if (!dir || !isNum(trade.entry)) return [];
   const edge = (z) => (dir > 0 ? (isNum(z.low) ? z.low : z.price) : (isNum(z.high) ? z.high : z.price));
-  const list = [
-    ...(isNum(trade.tp1) ? [{ price: trade.tp1, kind: "tp1" }] : []),
-    ...(isNum(trade.tp2) ? [{ price: trade.tp2, kind: "tp2" }] : []),
-    ...zoneLevels(zones, { qualified: true }).map((z) => ({ price: edge(z), kind: "key_level" }))
-  ].filter((c) => isNum(c.price) && dir * (c.price - trade.entry) > 0);
-  return list.sort((a, b) => dir * (a.price - b.price));
+  return (Array.isArray(zones) ? zones : []).filter((z) => isNum(z?.low) && isNum(z?.high)).map((z) => ({ price: edge(z), tf: zoneHtf(z) }))
+    .filter((c) => c.tf && isNum(c.price) && dir * (c.price - trade.entry) > 0).sort((a, b) => dir * (a.price - b.price));
 }
 
 /**
@@ -66,11 +76,10 @@ export function limitRrStamp(record, zones, { mode, maxR = LIMIT_TP_MAX_R_DEFAUL
   const rOf = (p) => Math.abs(p - t.entry) / risk;
   const fromR = rOf(t.tp);
   const base = { mode, from_r: r3(fromR), min_r: LIMIT_RR_MIN_R, max_r: maxR };
-  if (fromR >= LIMIT_RR_MIN_R - 1e-9 && fromR <= maxR + 1e-9) return { ...base, would: "keep", to_r: fromR, source: "plan", reason: "the target pays 1R or more" };
-  const inside = limitTargets(t, zones).filter((c) => rOf(c.price) >= LIMIT_RR_MIN_R - 1e-9 && rOf(c.price) <= maxR + 1e-9);
-  const pick = fromR < LIMIT_RR_MIN_R ? inside[0] : inside.at(-1);
+  const pick = limitTargets(t, zones).find((c) => rOf(c.price) >= LIMIT_RR_MIN_R - 1e-9 && rOf(c.price) <= maxR + 1e-9);
   if (!pick) return { ...base, would: "wait", to_r: null, source: null, reason: LIMIT_RR_REASON };
-  return { ...base, would: "move", to_r: rOf(pick.price), source: pick.kind, reason: fromR < LIMIT_RR_MIN_R ? "the target paid under 1R: the nearest level at 1R or more" : `the target paid over ${maxR}R: the farthest level within it` };
+  if (Math.abs(pick.price - t.tp) < 0.005) return { ...base, would: "keep", to_r: fromR, source: pick.tf, reason: "the target is the swing/intraday target already" };
+  return { ...base, would: "move", to_r: rOf(pick.price), source: pick.tf, reason: `the swing/intraday target: the nearest ${pick.tf} level at 1R or more` };
 }
 
 /** Pure: the TP a stamp sets for a trade (entry +/- to_r x risk, 2 decimals), or null. The ledger's and "on"'s one rule. */
