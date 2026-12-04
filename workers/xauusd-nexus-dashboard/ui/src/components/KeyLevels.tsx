@@ -158,7 +158,7 @@ export default function KeyLevels({ levels, loading: levelsLoading, tab }: { lev
   // Owner 2026-12-04: by default only the candidates that meet an SMC/ICT zone, merged (the Omega chart's selection,
   // lib/keyZones.ts keyZoneSelection); "All" lists the six nearest as before.
   const [allZones, setAllZones] = useState(false);
-  const sel = keyZoneSelection(g?.strategy, { all: allZones });
+  const sel = keyZoneSelection(g, { all: allZones });
   const cands = hasK ? (sel.zones as any[]) : [];
   const priceRow = hasK ? cands.filter((z) => (z.low + z.high) / 2 > k.price).length : -1;
   const busy = (loading && !g) || (levelsLoading && !levels);

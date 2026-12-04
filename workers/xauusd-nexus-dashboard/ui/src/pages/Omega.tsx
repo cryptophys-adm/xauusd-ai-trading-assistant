@@ -155,22 +155,22 @@ const KEY_STRENGTH_FILL: Record<string, number> = { strong: 0.2, medium: 0.13, w
  * The War Room's key-level zones (GET /api/conclusion/global → strategy), refreshed every 60 s. Owner 2026-12-04 ("yang
  * diminta itu hanya tampilkan key level di omega yang titiknya bertemu dengan smc/ict karena kalau sekarang sangat noise
  * dan berimpitan"): by default only the candidates that meet an SMC/ICT zone, merged so none sits on another
- * (lib/keyZones.ts keyZoneSelection); `all` shows the six nearest candidates as before. Display only.
+ * (the Worker's src/key-level-confluence.mjs via lib/keyZones.ts keyZoneSelection, the public analysis's set too); `all` shows the six nearest candidates as before. Display only.
  */
 function useKeyZones(all: boolean): KeyZoneSelection {
-  const [strategy, setStrategy] = useState<any>(null);
+  const [global, setGlobal] = useState<any>(null);
   useEffect(() => {
     let alive = true;
     const load = () => {
       get<any>("/api/conclusion/global")
-        .then((r) => { if (alive) setStrategy(r?.global?.strategy ?? null); })
-        .catch(() => { if (alive) setStrategy(null); });
+        .then((r) => { if (alive) setGlobal(r?.global ?? null); })
+        .catch(() => { if (alive) setGlobal(null); });
     };
     load();
     const id = window.setInterval(load, 60_000);
     return () => { alive = false; window.clearInterval(id); };
   }, []);
-  return useMemo(() => keyZoneSelection(strategy, { all }), [strategy, all]);
+  return useMemo(() => keyZoneSelection(global, { all }), [global, all]);
 }
 
 /** The Omega chart (exported for test/nexus-chart-attribution.test.mjs CA2, which renders its caption). */

@@ -14,6 +14,7 @@
 // stop, a target for a trade, a lot, the account or Omega. Decisions stay in the recap only
 // (src/public-projection.mjs, after PUBLIC_DELAY_HOURS: 0 in production since 2026-11-25, owner "Semua sekarang"). Pure; the AI Worker serves it through PublicProjection.analysis().
 import { patternInfo } from "./chart-patterns.mjs";
+import { keyLevelConfluence, ZONE_SET } from "./key-level-confluence.mjs";
 
 export const PUBLIC_ANALYSIS_VERSION = "cryptophys.public-analysis.v1";
 /**
@@ -88,8 +89,10 @@ const isPublicZone = (z) => numOrNull(z?.low) !== null && numOrNull(z?.high) !==
 // KEY_LEVEL_SET smc_ict (src/key-level-set.mjs): a zone of the SMC/ICT set also says its basis (ob | breaker | fvg |
 // sd_confirmed), its chart and its side (demand | supply), for CTA; today's zones carry none, so their shape is as before.
 const BASES = new Set(["ob", "breaker", "fvg", "sd_confirmed"]);
+// The SMC/ICT confluence (src/key-level-confluence.mjs) also marks a zone worn (only when it is: the shape as before otherwise).
 const publicZone = (z) => ({ role: ROLE[z.role], low: r2(z.low), high: r2(z.high), strength: typeof z.strength === "string" ? z.strength : null, sources: Number(z.sources) || null, metrics: zoneMetrics(z),
-  ...(BASES.has(z.basis) ? { basis: z.basis, tf: ["15m", "1H", "4H", "1D"].includes(z.tf) ? z.tf : null, side: z.side === "demand" || z.side === "supply" ? z.side : null } : {}) });
+  ...(BASES.has(z.basis) ? { basis: z.basis, tf: ["15m", "1H", "4H", "1D"].includes(z.tf) ? z.tf : null, side: z.side === "demand" || z.side === "supply" ? z.side : null } : {}),
+  ...(z.worn === true ? { worn: true } : {}) });
 /** KEY_LEVEL_SET smc_ict: the liquidity targets (targets only, never an entry reference), price-band and kind. */
 const LIQ_KINDS = new Set(["EQH", "EQL", "PDH", "PDL", "PWH", "PWL"]);
 const publicLiquidity = (list) => (Array.isArray(list) ? list : [])
@@ -163,9 +166,14 @@ export function publicPatterns(list) {
  * `charts` (KM1, PublicProjection.analysis() always passes it) it adds zones_by_chart and closed after the other keys;
  * without, the output is what it was before KM1, byte for byte.
  */
-export function publicAnalysis(keyLevels, { structure = null, now = Date.now(), charts = undefined } = {}) {
+export function publicAnalysis(keyLevels, { structure = null, now = Date.now(), charts = undefined, smcZones = undefined } = {}) {
   const kl = keyLevels && typeof keyLevels === "object" ? keyLevels : {};
-  const zones = (Array.isArray(kl.candidates) ? kl.candidates : [])
+  // The SMC/ICT confluence (owner 2026-12-04, "cta post juga pakai filter supply/demmand yang bertemu smc/ict";
+  // src/key-level-confluence.mjs, the Omega chart's selection): with SMC/ICT zones (`smcZones`, the caller's
+  // smcIctZonesOf: KEY_LEVEL_SET record's reading, or smc_ict's live set, which the reading itself marks), zones are the
+  // candidates that meet them, merged, with zone_set; without (KEY_LEVEL_SET all), every candidate, byte for byte as before.
+  const smc = Array.isArray(smcZones) ? smcZones : kl.key_level_set === "smc_ict" && Array.isArray(kl.zones) ? kl.zones : null;
+  const zones = (smc ? keyLevelConfluence(kl, smc) : Array.isArray(kl.candidates) ? kl.candidates : [])
     .filter(isPublicZone)
     .map(publicZone)
     .sort((a, b) => b.high - a.high);
@@ -175,7 +183,7 @@ export function publicAnalysis(keyLevels, { structure = null, now = Date.now(), 
     const s = structure?.[k];
     if (s && (s.trend || s.label)) st[name] = { trend: ["up", "down", "range"].includes(s.trend) ? s.trend : null, label: typeof s.label === "string" ? s.label.slice(0, 20) : null };
   }
-  return { version: PUBLIC_ANALYSIS_VERSION, at: new Date(now).toISOString(), price: r2(kl.price), atr_h1: r2(kl.atr_h1), zones, patterns, structure: st,
+  return { version: PUBLIC_ANALYSIS_VERSION, at: new Date(now).toISOString(), price: r2(kl.price), atr_h1: r2(kl.atr_h1), zones, ...(smc ? { zone_set: ZONE_SET } : {}), patterns, structure: st,
     // KEY_LEVEL_SET smc_ict: the set in force and its liquidity targets; absent under all and record (the shape as before).
     ...(kl.key_level_set === "smc_ict" ? { key_level_set: "smc_ict", liquidity_targets: publicLiquidity(kl.liquidity_targets) } : {}),
     ...(charts === undefined ? {} : chartMaps(charts)) };
