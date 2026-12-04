@@ -120,10 +120,59 @@ export function visiblePatterns(patterns: unknown, showDead = false): any[] {
   return showDead ? [...live, ...all.filter((p) => !isLivePattern(p))] : live;
 }
 
-/** Pure: default timeframe tab — the first of 15m, 1H, 4H, daily with an active pattern, else "15" (never 1m or 5m). */
+/**
+ * The Harmonics page's three lists (owner 2026-12-04: "kumpulkan yang sudah target reached sebagai tab tersendiri sehingga
+ * yang live hanya yang sudah fit dan prov."), display only, from the view's own fields (state, progress, targets):
+ *   live     an active pattern (not INVALIDATED or EXPIRED) that has reached no target yet: the fit and the provisional ones;
+ *   reached  a pattern whose T1 or T2 was touched (progress t1_reached or t2_reached), whatever its state now, newest first
+ *            by the bar that reached its furthest target;
+ *   ended    an INVALIDATED or EXPIRED pattern that reached no target (the list the "Show invalidated" toggle showed).
+ * Every pattern is in exactly one list.
+ */
+export type HarmonicBucket = "live" | "reached" | "ended";
+export const HARMONIC_BUCKETS: readonly HarmonicBucket[] = ["live", "reached", "ended"];
+export const HARMONIC_BUCKET_LABEL: Record<HarmonicBucket, string> = { live: "Live", reached: "Target reached", ended: "Invalidated / expired" };
+/** Pure: T1 or T2 reached (the view's progress). */
+export const isTargetReached = (p: any): boolean => p?.progress === "t1_reached" || p?.progress === "t2_reached";
+/** Pure: the list a pattern belongs to. */
+export const harmonicBucket = (p: any): HarmonicBucket => (isTargetReached(p) ? "reached" : isLivePattern(p) ? "live" : "ended");
+/** Pure: the furthest target a pattern reached and the bar time (unix s) it did, or null. */
+export function reachedTarget(p: any): { which: "t1" | "t2"; time: number | null } | null {
+  if (!isTargetReached(p)) return null;
+  const which = p.progress === "t2_reached" ? "t2" : "t1";
+  const t = obj(obj(p?.targets)?.[`${which}_reached`])?.time;
+  return { which, time: num(t) ? t : null };
+}
+/** Pure: a chart's patterns in one list: live and ended in the view's order, reached newest first (unknown times last). */
+export function bucketPatterns(patterns: unknown, bucket: HarmonicBucket): any[] {
+  const inBucket = arr(patterns).filter((p) => p != null && typeof p === "object" && harmonicBucket(p) === bucket);
+  if (bucket !== "reached") return inBucket;
+  return inBucket.map((p, i) => [p, i] as const)
+    .sort(([a, i], [b, j]) => (reachedTarget(b)?.time ?? -Infinity) - (reachedTarget(a)?.time ?? -Infinity) || i - j)
+    .map(([p]) => p);
+}
+/** Pure: how many patterns of a chart each list holds. */
+export function bucketCounts(patterns: unknown): Record<HarmonicBucket, number> {
+  const out: Record<HarmonicBucket, number> = { live: 0, reached: 0, ended: 0 };
+  for (const p of arr(patterns)) if (p != null && typeof p === "object") out[harmonicBucket(p)] += 1;
+  return out;
+}
+/** Pure: a bar time (unix s) as "03 Dec 14:05 UTC" (daily: the date alone), or "". */
+export function utcBarTime(sec: unknown, daily = false): string {
+  if (!num(sec)) return "";
+  const d = new Date((sec as number) * 1000);
+  const mon = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getUTCMonth()];
+  const date = `${String(d.getUTCDate()).padStart(2, "0")} ${mon}`;
+  return daily ? date : `${date} ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")} UTC`;
+}
+
+/**
+ * Pure: default timeframe tab — the first of 15m, 1H, 4H, daily with a pattern on the Live list (active, no target reached
+ * yet; PR-H6), else "15" (never 1m or 5m), so the page never opens on an empty Live list while another chart has one.
+ */
 export function defaultHarmonicTf(d: any): TfKey {
   for (const tf of TF_KEYS) {
-    if (arr(d?.charts?.[tf]?.patterns).some(isLivePattern)) return tf;
+    if (arr(d?.charts?.[tf]?.patterns).some((p) => p != null && typeof p === "object" && harmonicBucket(p) === "live")) return tf;
   }
   return "15";
 }
@@ -364,18 +413,18 @@ function Heading({ chips }: { chips?: ReactNode }) {
   );
 }
 
-export function HarmonicsView({ d, mark = LIVE, poll, initialTf }: { d: any; mark?: Mark; poll?: Poll; initialTf?: HarmonicTf }) {
+export function HarmonicsView({ d, mark = LIVE, poll, initialTf, initialBucket }: { d: any; mark?: Mark; poll?: Poll; initialTf?: HarmonicTf; initialBucket?: HarmonicBucket }) {
   const [tf, setTf] = useState<HarmonicTf>(() => initialTf ?? defaultHarmonicTf(d));
   const [selectedIdx, setSelectedIdx] = useState(0);
-  const [showDead, setShowDead] = useState(false);
+  const [bucket, setBucket] = useState<HarmonicBucket>(() => initialBucket ?? "live");
 
   const activeTf: HarmonicTf = d?.charts?.[tf] ? tf : defaultHarmonicTf(d);
   const chartBlock = d?.charts?.[activeTf] ?? null;
   const unread = isUnreadChart(chartBlock);
   const tfLabel = HARMONIC_TF_LABEL[activeTf];
   const windowBars = num(chartBlock?.bars) ? chartBlock.bars : 160;
-  const patterns = visiblePatterns(chartBlock?.patterns, showDead);
-  const deadCount = deadPatternCount(chartBlock?.patterns);
+  const patterns = bucketPatterns(chartBlock?.patterns, bucket);
+  const counts = bucketCounts(chartBlock?.patterns);
   const safeIdx = selectedIdx < patterns.length ? selectedIdx : 0;
   const selected = patterns[safeIdx] ?? null;
   const bars = useMemo(() => barsOf({ candles: arr(chartBlock?.ohlcv) }), [chartBlock]);
@@ -420,7 +469,7 @@ export function HarmonicsView({ d, mark = LIVE, poll, initialTf }: { d: any; mar
   const tfTabs = (
     <div className="flex flex-wrap items-center gap-1.5">
       {HARMONIC_TF_KEYS.map((k) => {
-        const count = visiblePatterns(d?.charts?.[k]?.patterns, showDead).length;
+        const count = bucketPatterns(d?.charts?.[k]?.patterns, bucket).length;
         const kUnread = isUnreadChart(d?.charts?.[k]);
         const active = k === activeTf;
         return (
@@ -438,18 +487,22 @@ export function HarmonicsView({ d, mark = LIVE, poll, initialTf }: { d: any; mar
           </button>
         );
       })}
-      <button
-        type="button"
-        aria-pressed={showDead}
-        onClick={() => { setShowDead((v) => !v); setSelectedIdx(0); }}
-        className={`rounded-md border px-2.5 py-1 text-[11px] transition ${
-          showDead
-            ? "border-fault-fill/40 bg-fault-fill/10 text-fault"
-            : "border-white/10 bg-white/5 text-slate-400 hover:border-white/25 hover:text-slate-200"
-        }`}
-      >
-        Show invalidated{deadCount > 0 ? ` (${deadCount})` : ""}
-      </button>
+      <span className="mx-1 h-4 w-px bg-white/10" aria-hidden="true" />
+      {HARMONIC_BUCKETS.map((b) => {
+        const on = b === bucket;
+        const tone = b === "reached" ? "border-ok-fill/40 bg-ok-fill/10 text-ok" : b === "ended" ? "border-fault-fill/40 bg-fault-fill/10 text-fault" : "border-cyan-400/50 bg-cyan-400/15 text-cyan-200";
+        return (
+          <button
+            key={b}
+            type="button"
+            aria-pressed={on}
+            onClick={() => { setBucket(b); setSelectedIdx(0); }}
+            className={`rounded-md border px-2.5 py-1 text-[11px] transition ${on ? tone : "border-white/10 bg-white/5 text-slate-400 hover:border-white/25 hover:text-slate-200"}`}
+          >
+            {`${HARMONIC_BUCKET_LABEL[b]} (${counts[b]})`}
+          </button>
+        );
+      })}
     </div>
   );
 
@@ -483,6 +536,8 @@ export function HarmonicsView({ d, mark = LIVE, poll, initialTf }: { d: any; mar
                 const isSel = idx === safeIdx;
                 const dead = !isLivePattern(p);
                 const reached = progressBadge(p);
+                const hit = reachedTarget(p);
+                const hitWhen = hit ? utcBarTime(hit.time, activeTf === "D") : "";
                 return (
                   <button
                     key={`${p?.pattern}-${idx}`}
@@ -499,7 +554,7 @@ export function HarmonicsView({ d, mark = LIVE, poll, initialTf }: { d: any; mar
                     <span className={pDir.tone === "bull" ? "text-bull" : "text-bear"}>{p?.direction === 1 ? "▲" : "▼"}</span>
                     <span className="font-medium">{str(p?.name) ?? words(p?.pattern)}</span>
                     <span className="mono text-muted">{geometryFitText(p)}</span>
-                    {reached ? <span className="mono text-[10px] text-ok">{reached.label}</span> : null}
+                    {reached ? <span className="mono text-[10px] text-ok">{hit && hitWhen ? `${hit.which === "t2" ? "T2" : "T1"} reached · ${hitWhen}` : reached.label}</span> : null}
                     {dead ? <span className="mono text-[10px] text-fault">{str(p?.state)}</span> : null}
                   </button>
                 );
@@ -507,9 +562,13 @@ export function HarmonicsView({ d, mark = LIVE, poll, initialTf }: { d: any; mar
             </div>
           ) : (
             <div className="rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2 text-[12px] text-muted">
-              {deadCount > 0
-                ? `No live XABCD pattern in the last ${windowBars} closed ${tfLabel} bars (${deadCount} invalidated or expired hidden).`
-                : `No qualifying XABCD pattern in the last ${windowBars} closed ${tfLabel} bars.`}
+              {bucket === "reached"
+                ? `No ${tfLabel} pattern has reached T1 or T2 in the last ${windowBars} closed bars.`
+                : bucket === "ended"
+                  ? `No invalidated or expired ${tfLabel} pattern in the last ${windowBars} closed bars.`
+                  : counts.reached + counts.ended > 0
+                    ? `No live XABCD pattern in the last ${windowBars} closed ${tfLabel} bars (${counts.reached} target reached, ${counts.ended} invalidated or expired).`
+                    : `No qualifying XABCD pattern in the last ${windowBars} closed ${tfLabel} bars.`}
             </div>
           )}
 
