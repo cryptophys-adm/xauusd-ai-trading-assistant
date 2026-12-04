@@ -321,16 +321,19 @@ test("TK-8. only the view, the SMC zone-ahead check and KEY_LEVEL_SET read the T
   // supply/demmand yang sesuai SMC dan ICT saja yang akan ditampilkan di omega dan posting cta. sekaligus menjadi referensi
   // dan target posisi decision/signal/omega"): the Key Level set's SMC/ICT zones are the Structure view's own, so under
   // smc_ict the Decision Engine reads them; Omega reads them only through the signal's key_levels (no import below).
-  assert.deepEqual(users.sort(), ["key-level-set.mjs", "smc-structure-view.mjs", "smc-structure.mjs", "smc-zone-ahead.mjs"]);
+  // MS2 (src/market-structure.mjs latestStructureEvent, owner 2026-12-04 "kenapa tidak ada market structure di key level ?"):
+  // each chart's latest SMC event for the display strip and the public analysis, on the view's own profile; display only.
+  assert.deepEqual(users.sort(), ["key-level-set.mjs", "market-structure.mjs", "smc-structure-view.mjs", "smc-structure.mjs", "smc-zone-ahead.mjs"]);
   const importers = src.filter((f) => /from "\.\/smc-structure(-view)?\.mjs"/.test(read(`src/${f}`)));
   // index.ts imports the view (its read route) only; smc-confirm.mjs (SMC_CONFIRM_MODE, #794) imports the pure core and
   // pins its pivot k by value to V1 (TK-7 scans it); harmonic-prz-levels.mjs (PR-RFC2b, xauusd#798: the 15m CHoCH+ of a
   // PRZ's microstructure) calls analyzeSmc on its V1 defaults, never with a profile; ict-setup.mjs (ICT_SETUP_MODE) imports
   // the pure core pinned to SMC_V1, never the Toolkit (the users check above).
-  assert.deepEqual(importers.sort(), ["harmonic-prz-levels.mjs", "ict-setup.mjs", "index.ts", "key-level-set.mjs", "mss-witness.mjs", "smc-confirm.mjs", "smc-structure-view.mjs", "smc-zone-ahead.mjs", "trend-continuation.mjs"]);
+  assert.deepEqual(importers.sort(), ["harmonic-prz-levels.mjs", "ict-setup.mjs", "index.ts", "key-level-set.mjs", "market-structure.mjs", "mss-witness.mjs", "smc-confirm.mjs", "smc-structure-view.mjs", "smc-zone-ahead.mjs", "trend-continuation.mjs"]);
   // trend-continuation.mjs (TC1, TREND_CONTINUATION_MODE) imports the pure core as smc-confirm.mjs does (smcConfirm5m's own
   // events, the rule's pinned k), never the Toolkit.
   assert.match(read("src/trend-continuation.mjs"), /import \{ smcBars, structureEvents \} from "\.\/smc-structure\.mjs";/);
+  assert.match(read("src/market-structure.mjs"), /import \{ SMC_TOOLKIT, analyzeBars, smcBars \} from "\.\/smc-structure\.mjs";/);
   assert.match(read("src/key-level-set.mjs"), /import \{ smcBars, analyzeBars, SMC_TOOLKIT \} from "\.\/smc-structure\.mjs";/);
   for (const f of ["omega-engine.mjs", "omega-broker.mjs", "position-manager.mjs", "ea-signal.mjs", "limit-council.mjs"]) assert.doesNotMatch(read(`src/${f}`), /smc-structure|key-level-set/, f);
   // mss-witness.mjs (MSS_WITNESS_MODE) reads the pure core pinned to SMC_V1 too, never the Toolkit.

@@ -1706,7 +1706,7 @@ export class PublicProjection extends WorkerEntrypoint<Env> {
     const [read, latest] = await Promise.all([readStrategyWithCharts(this.env).catch(() => null), readLatestDecision(this.env).catch(() => null)]);
     // SMC/ICT confluence (owner 2026-12-04, src/key-level-confluence.mjs): the strategy's SMC/ICT zones, null under all.
     const smcZones = smcIctZonesOf((read as any)?.strategy ?? null);
-    return publicAnalysis((read as any)?.strategy?.key_levels ?? null, { structure: (latest as any)?.structure ?? null, charts: (read as any)?.charts ?? null, ...(smcZones ? { smcZones } : {}) }) as unknown as JsonObject;
+    return publicAnalysis((read as any)?.strategy?.key_levels ?? null, { structure: (read as any)?.structure ?? (latest as any)?.structure ?? null, charts: (read as any)?.charts ?? null, ...(smcZones ? { smcZones } : {}) }) as unknown as JsonObject;
   }
   /**
    * PT1 (2026-11-27, for CTA's fast pass: confirmed and busted patterns on every chart within about 5 minutes): the

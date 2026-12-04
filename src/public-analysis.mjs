@@ -7,7 +7,7 @@
 //     and since PT1 (2026-11-27, the owner to CTA: confirmed patterns on every chart within about 5 minutes, and their
 //     invalidation) on M15 too and busted ones too, for patterns only (zones_by_chart and closed stay H1, H4 and D1),
 //     with their breakout lines, the line that undoes them and the pattern's measured projection;
-//   - the market structure per chart (trend and swing label);
+//   - the market structure per chart (trend and swing label; MS2: D1 too, and each chart's latest SMC event);
 //   - KM1 (owner 2026-11-25): each chart's own key-level map (zones_by_chart H1, H4, D1, the agent's clustering over
 //     that chart's levels alone) and the bar close it was read at (closed), for one CTA post per close.
 // What it never holds: the system's decision (BUY, SELL, WAIT), the council's reasons, a plan, an entry, a
@@ -182,9 +182,13 @@ export function publicAnalysis(keyLevels, { structure = null, now = Date.now(), 
     .sort((a, b) => b.high - a.high);
   const patterns = publicPatterns(kl.patterns);
   const st = {};
-  for (const [k, name] of [["h4", "H4"], ["h1", "H1"], ["m15", "15m"]]) {
+  // MS2 (owner 2026-12-04: "kenapa tidak ada market structure di key level ?"): D1 joins H4, H1 and 15m, and each chart
+  // carries its latest SMC structure event (src/market-structure.mjs latestStructureEvent) when it has one; a chart
+  // without an event is { trend, label } as before.
+  for (const [k, name] of [["d1", "D1"], ["h4", "H4"], ["h1", "H1"], ["m15", "15m"]]) {
     const s = structure?.[k];
-    if (s && (s.trend || s.label)) st[name] = { trend: ["up", "down", "range"].includes(s.trend) ? s.trend : null, label: typeof s.label === "string" ? s.label.slice(0, 20) : null };
+    const ev = publicEvent(s?.event);
+    if (s && (s.trend || s.label || ev)) st[name] = { trend: ["up", "down", "range"].includes(s.trend) ? s.trend : null, label: typeof s.label === "string" ? s.label.slice(0, 20) : null, ...(ev ? { event: ev } : {}) };
   }
   return { version: PUBLIC_ANALYSIS_VERSION, at: new Date(now).toISOString(), price: r2(kl.price), atr_h1: r2(kl.atr_h1), zones, ...(smc ? { zone_set: ZONE_SET } : {}), patterns, structure: st,
     // KEY_LEVEL_SET smc_ict: the set in force and its liquidity targets; absent under all and record (the shape as before).
@@ -192,6 +196,18 @@ export function publicAnalysis(keyLevels, { structure = null, now = Date.now(), 
     // zones_by_chart (CTA's hourly maps): filtered by the SMC/ICT confluence under KEY_LEVEL_SET record (the caller's
     // smcZones); under smc_ict the charts' zones are already the SMC/ICT set (readStrategyWithCharts), and under all as before.
     ...(charts === undefined ? {} : chartMaps(charts, Array.isArray(smcZones) && !live ? smcZones : null)) };
+}
+
+/**
+ * MS2: a chart's latest SMC structure event as public analysis: { kind: "BOS" | "CHoCH", dir: "up" | "down", tier:
+ * "swing" | "internal", bars_ago, protected_level? } (the level as every public price: 2 decimals, positive), or null.
+ */
+export function publicEvent(e) {
+  if (!e || !["BOS", "CHoCH"].includes(e.kind) || !["up", "down"].includes(e.dir) || !["swing", "internal"].includes(e.tier)) return null;
+  const ago = Number(e.bars_ago);
+  if (!Number.isInteger(ago) || ago < 0) return null;
+  const level = r2(e.protected_level);
+  return { kind: e.kind, dir: e.dir, tier: e.tier, bars_ago: ago, ...(level != null && level > 0 ? { protected_level: level } : {}) };
 }
 
 /** Keys an analysis may never carry, at any depth: the decision, the plan and private data. */
