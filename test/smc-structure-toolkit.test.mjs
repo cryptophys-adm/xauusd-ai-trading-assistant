@@ -310,20 +310,26 @@ test("TK-7. studies and confirm code name their profile (V1) and never import SM
   assert.match(study, /buildExperiment\(b, \{ input, timeframe: [^}]*, opts: SMC_V1 \}\)/);
 });
 
-test("TK-8. only the view reads the Toolkit; nothing reaches the Decision Engine or Omega", () => {
+test("TK-8. only the view, the SMC zone-ahead check and KEY_LEVEL_SET read the Toolkit; Omega never imports the core", () => {
   const src = readdirSync(new URL("../src/", import.meta.url)).filter((f) => /\.(mjs|ts)$/.test(f));
   const code = (f) => read(`src/${f}`).replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
   const users = src.filter((f) => /\bSMC_TOOLKIT\b|SMC_VIEW_PROFILE/.test(code(f)));
   // PR-RFC2b-SMC (SMC_ZONE_AHEAD_MODE, the orchestrator's brief: "from analyzeSmc, the SMC_TOOLKIT profile used by the
   // Structure view"): smc-zone-ahead.mjs reads the view's own profile so its OBs are the ones the Structure page draws.
   // It is the only other reader, and only it imports the core for the Decision Engine (decision-engine.mjs never does).
-  assert.deepEqual(users.sort(), ["smc-structure-view.mjs", "smc-structure.mjs", "smc-zone-ahead.mjs"]);
+  // KEY_LEVEL_SET (src/key-level-set.mjs; owner 2026-12-04: "Key Level terlalu noise, kita akan ubah hanya key level
+  // supply/demmand yang sesuai SMC dan ICT saja yang akan ditampilkan di omega dan posting cta. sekaligus menjadi referensi
+  // dan target posisi decision/signal/omega"): the Key Level set's SMC/ICT zones are the Structure view's own, so under
+  // smc_ict the Decision Engine reads them; Omega reads them only through the signal's key_levels (no import below).
+  assert.deepEqual(users.sort(), ["key-level-set.mjs", "smc-structure-view.mjs", "smc-structure.mjs", "smc-zone-ahead.mjs"]);
   const importers = src.filter((f) => /from "\.\/smc-structure(-view)?\.mjs"/.test(read(`src/${f}`)));
   // index.ts imports the view (its read route) only; smc-confirm.mjs (SMC_CONFIRM_MODE, #794) imports the pure core and
   // pins its pivot k by value to V1 (TK-7 scans it); harmonic-prz-levels.mjs (PR-RFC2b, xauusd#798: the 15m CHoCH+ of a
   // PRZ's microstructure) calls analyzeSmc on its V1 defaults, never with a profile; ict-setup.mjs (ICT_SETUP_MODE) imports
   // the pure core pinned to SMC_V1, never the Toolkit (the users check above).
-  assert.deepEqual(importers.sort(), ["harmonic-prz-levels.mjs", "ict-setup.mjs", "index.ts", "mss-witness.mjs", "smc-confirm.mjs", "smc-structure-view.mjs", "smc-zone-ahead.mjs"]);
+  assert.deepEqual(importers.sort(), ["harmonic-prz-levels.mjs", "ict-setup.mjs", "index.ts", "key-level-set.mjs", "mss-witness.mjs", "smc-confirm.mjs", "smc-structure-view.mjs", "smc-zone-ahead.mjs"]);
+  assert.match(read("src/key-level-set.mjs"), /import \{ smcBars, analyzeBars, SMC_TOOLKIT \} from "\.\/smc-structure\.mjs";/);
+  for (const f of ["omega-engine.mjs", "omega-broker.mjs", "position-manager.mjs", "ea-signal.mjs", "limit-council.mjs"]) assert.doesNotMatch(read(`src/${f}`), /smc-structure|key-level-set/, f);
   // mss-witness.mjs (MSS_WITNESS_MODE) reads the pure core pinned to SMC_V1 too, never the Toolkit.
   assert.match(read("src/mss-witness.mjs"), /import \{ SMC_V1, smcBars, analyzeBars \} from "\.\/smc-structure\.mjs";/);
   assert.match(read("src/ict-setup.mjs"), /import \{ SMC_V1, smcBars, analyzeBars, atrAt, wickSweep, knownPivots \} from "\.\/smc-structure\.mjs";/);
