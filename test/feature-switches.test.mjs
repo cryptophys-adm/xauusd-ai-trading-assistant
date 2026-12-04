@@ -6,6 +6,7 @@ import { orbRegimeRouterMode } from "../src/orb-regime-router.mjs";
 import { preCouncilGatesMode } from "../src/pre-council-gates.mjs";
 import { decidePriceGateMode } from "../src/decide-price-gate.mjs";
 import { limitSignalMode } from "../src/limit-signal.mjs";
+import { limitRrMode, limitTpMaxR } from "../src/limit-rr.mjs";
 import { slLiquidityBufferMode, limitFirstDisciplineMode, scalpHorizonWeightsMode } from "../src/execution-gating.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -208,6 +209,8 @@ const ACCESSOR = {
   PRE_COUNCIL_GATES_MODE: (env) => preCouncilGatesMode(env),
   DECIDE_PRICE_GATE_MODE: (env) => decidePriceGateMode(env),
   LIMIT_SIGNAL_MODE: (env) => limitSignalMode(env),
+  LIMIT_RR_MODE: (env) => limitRrMode(env),
+  LIMIT_TP_MAX_R: (env) => String(limitTpMaxR(env)),
   CELL_GATE_EVIDENCE_MODE: (env) => pl.cellEvidenceMode(env),
   HARMONIC_PATTERNS_MODE: (env) => harmonicPatternsMode(env),
   HARMONIC_PRZ_LEVEL_MODE: (env) => harmonicPrzLevelMode(env),

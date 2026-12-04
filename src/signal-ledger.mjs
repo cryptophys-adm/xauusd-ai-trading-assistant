@@ -33,6 +33,7 @@ import { limitKnobs } from "./omega-limit-knobs.mjs";
 import { limitSupersedeOn } from "./limit-supersede.mjs";
 import { roomWaivedTagOf } from "./room-waive.mjs";
 import { limitWindowEnd } from "./limit-signal.mjs";
+import { limitRrTp } from "./limit-rr.mjs";
 
 export const LEDGER_VERSION = "cryptophys.signal-ledger.v1";
 /** The ledger's own schedule (owner 2026-11-12): every 5 minutes, 2 minutes past each 5m close. */
@@ -799,7 +800,7 @@ export async function ingestDecision(env, d, { now = Date.now(), maxAgeMs = OMEG
 export async function loadDecisionStream(env, sinceIso) {
   let rows = [];
   try {
-    rows = (await env.DB.prepare("SELECT decision_key, stance, decided_at, json_extract(decision_json, '$.quorum.score') AS power, json_extract(decision_json, '$.key_levels') AS levels, json_extract(decision_json, '$.trading_mode') AS mode, json_extract(decision_json, '$.trade.action') AS action, json_extract(decision_json, '$.trade.agent') AS agent, json_extract(decision_json, '$.strategy_execution') AS sx, json_extract(decision_json, '$.agent_confidence') AS conf, json_extract(decision_json, '$.agent_confidence_prev') AS conf_prev, json_extract(decision_json, '$.quorum.long_share') AS long_share, json_extract(decision_json, '$.quorum.short_share') AS short_share, json_extract(decision_json, '$.trade.entry_low') AS entry_low, json_extract(decision_json, '$.trade.entry_high') AS entry_high, json_extract(decision_json, '$.entry_zone_mode') AS zone_mode, json_extract(decision_json, '$.limit_signal') AS limit_signal FROM engine_decisions WHERE bar_close >= ? ORDER BY bar_close").bind(sinceIso).all()).results || [];
+    rows = (await env.DB.prepare("SELECT decision_key, stance, decided_at, json_extract(decision_json, '$.quorum.score') AS power, json_extract(decision_json, '$.key_levels') AS levels, json_extract(decision_json, '$.trading_mode') AS mode, json_extract(decision_json, '$.trade.action') AS action, json_extract(decision_json, '$.trade.agent') AS agent, json_extract(decision_json, '$.strategy_execution') AS sx, json_extract(decision_json, '$.agent_confidence') AS conf, json_extract(decision_json, '$.agent_confidence_prev') AS conf_prev, json_extract(decision_json, '$.quorum.long_share') AS long_share, json_extract(decision_json, '$.quorum.short_share') AS short_share, json_extract(decision_json, '$.trade.entry_low') AS entry_low, json_extract(decision_json, '$.trade.entry_high') AS entry_high, json_extract(decision_json, '$.entry_zone_mode') AS zone_mode, json_extract(decision_json, '$.limit_signal') AS limit_signal, json_extract(decision_json, '$.limit_rr') AS limit_rr FROM engine_decisions WHERE bar_close >= ? ORDER BY bar_close").bind(sinceIso).all()).results || [];
   } catch { return []; }
   const num = (v) => (v == null || !Number.isFinite(Number(v)) ? null : Number(v));
   return rows.map((r) => ({ key: r.decision_key, close_ms: decisionCloseMs(r.decision_key), at_ms: finite(toMs(r.decided_at)) ? toMs(r.decided_at) : null, stance: r.stance, power: r.power == null || !Number.isFinite(Number(r.power)) ? null : Number(r.power), levels: decisionLevels(r.levels), mode: TRADING_MODES.includes(r.mode) ? r.mode : null, action: r.action ?? null,
@@ -807,7 +808,9 @@ export async function loadDecisionStream(env, sinceIso) {
     // V3L (src/ledger-v3-limit.mjs): what the limit entry reads (the quorum's shares for its cancels, the plan's entry zone).
     quorum: { long_share: num(r.long_share), short_share: num(r.short_share) }, entry_low: num(r.entry_low), entry_high: num(r.entry_high), entry_zone_mode: typeof r.zone_mode === "string" ? r.zone_mode : null,
     // LS1 (src/limit-signal.mjs): the decision's LIMIT_SIGNAL_MODE stamp, only when it has one.
-    ...(parseJson(r.limit_signal) ? { limit_signal: parseJson(r.limit_signal) } : {}) }))
+    ...(parseJson(r.limit_signal) ? { limit_signal: parseJson(r.limit_signal) } : {}),
+    // LR1 (src/limit-rr.mjs): the decision's LIMIT_RR_MODE stamp, only when it has one.
+    ...(parseJson(r.limit_rr) ? { limit_rr: parseJson(r.limit_rr) } : {}) }))
     .filter((d) => finite(d.close_ms)).sort((a, b) => a.close_ms - b.close_ms);
 }
 
@@ -877,16 +880,27 @@ export async function evaluateOmega(env, rows, bars, { now = Date.now(), m15 = n
     // LS1 record: what the longer window would have done (no account gate: a full 1R), price-free.
     const shadow = ls?.mode === "record" && finite(lsEnd) ? limitShadowOf(simulateOmega(sig, bars, { decisions, gate: null, now, atrBars, maxAgeMs: settings.max_signal_age_ms, untilMs: lsEnd,
       entry: limitMode && v3l.councilRoute(entryOrder, verdicts?.get(v3l.entryOpenId(decisionCloseMs(s.candle_key), s.side)) ?? null) !== "market" ? v3l.limitEntry(sig, bars, { now, decisions: limitDecisions, settings, own, verdict: verdicts?.get(v3l.entryOpenId(decisionCloseMs(s.candle_key), s.side)) ?? null, entryOrder, untilMs: lsEnd }) : null }), lsEnd) : null;
+    // LR1 record: what the limit RR rule would have done with this row (move: the moved target replayed, no account gate;
+    // wait: no trade, 0R), R and times only. No stamp, or keep: nothing.
+    const lr = own?.limit_rr?.mode === "record" && sig.entry_action === "ENTER_LIMIT" ? own.limit_rr : null;
+    const rrShadow = lr?.would === "wait" ? { mode: "record", would: "wait", status: "no_trade", r: 0 }
+      : lr?.would === "move" && finite(limitRrTp(sig, lr)) ? limitRrShadowOf(simulateOmega({ ...sig, tp1: limitRrTp(sig, lr) }, bars, { decisions, gate: null, now, atrBars, maxAgeMs: settings.max_signal_age_ms, untilMs,
+        entry: limitMode && v3l.councilRoute(entryOrder, verdicts?.get(v3l.entryOpenId(decisionCloseMs(s.candle_key), s.side)) ?? null) !== "market" ? v3l.limitEntry({ ...sig, tp1: limitRrTp(sig, lr) }, bars, { now, decisions: limitDecisions, settings, own, verdict: verdicts?.get(v3l.entryOpenId(decisionCloseMs(s.candle_key), s.side)) ?? null, entryOrder, untilMs }) : null }), lr) : null;
     const traded = o.omega_status === "open" || o.omega_status === "closed";
     book.set(s.id, { id: s.id, side: s.side, filled_at: traded ? o.filled_at : null, closed_at: o.omega_status === "closed" ? o.closed_at : null, r: o.r ?? null, size: o.size ?? null, protected_at: o.protected_at ?? null });
     const prev = stored?.prev ?? (fresh ? v3Snapshot(s, stored, now) : null);
     const json = { ...(limitMode ? { version: OMEGA_V3_LIMIT_VERSION, entry_order: entryOrder } : {}), gate, protected_at: o.protected_at ?? null, sl_moves: o.sl_moves ?? 0, tp_moves: o.tp_moves ?? 0, mfe_r: o.mfe_r ?? null, mae_r: o.mae_r ?? null, open_r: o.open_r ?? null, band: o.band ?? null, bars: o.bars ?? null,
-      ...(limitMode ? { limit: entry?.limit ?? null } : {}), ...(prev ? { prev } : {}), ...(shadow ? { limit_signal: shadow } : {}) };
+      ...(limitMode ? { limit: entry?.limit ?? null } : {}), ...(prev ? { prev } : {}), ...(shadow ? { limit_signal: shadow } : {}), ...(rrShadow ? { limit_rr: rrShadow } : {}) };
     await env.DB.prepare("UPDATE signal_ledger SET trading_mode = ?, entry_action = ?, omega_status = ?, omega_gate = ?, omega_filled_at = ?, omega_closed_at = ?, omega_exit = ?, r_omega = ?, omega_size = ?, omega_json = ?, updated_at = ? WHERE id = ?")
       .bind(sig.trading_mode, sig.entry_action, o.omega_status, o.gate ?? null, traded ? o.filled_at : null, o.omega_status === "closed" ? o.closed_at : null, o.exit ?? null, o.omega_status === "closed" ? o.r : null, traded ? o.size : null, JSON.stringify(json), iso(now), s.id).run();
     if (o.omega_status !== s.omega_status) changed += 1;
   }
   return changed;
+}
+
+/** Pure (LR1 record): the moved target's shadow as omega_json keeps it: the R it moved to, status, gate, fill time and R. */
+export function limitRrShadowOf(o, stamp) {
+  return { mode: "record", would: "move", to_r: finite(stamp?.to_r) ? Math.round(stamp.to_r * 1000) / 1000 : null, source: stamp?.source ?? null, status: o?.omega_status ?? null, gate: o?.gate ?? null, filled_at: o?.filled_at ?? null, r: o?.omega_status === "closed" && finite(o?.r) ? o.r : null, open_r: finite(o?.open_r) ? o.open_r : null };
 }
 
 /** Pure (LS1 record): the shadow of the longer limit window as omega_json keeps it: status, gate, fill time and R only. */
