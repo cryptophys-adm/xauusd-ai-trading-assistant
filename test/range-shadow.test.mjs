@@ -79,7 +79,7 @@ test("RS-4 c2 in the hourly run: range_both rows of both sides, replayed on the 
   const out = await pl.runPlanLearning(env, { now, bars: rising(T0) });
   assert.equal(out.status, "ok");
   assert.deepEqual(out.range_both, { added: 2, extended: 0, resolved: 2, unavailable: 0, capped: [] });
-  const rows = env.DB.raw.prepare("SELECT setup_key, side, agent, source, rule_version, status, results_json FROM plan_setups ORDER BY setup_key").all();
+  const rows = env.DB.raw.prepare("SELECT setup_key, side, agent, source, rule_version, status, results_json FROM plan_setups WHERE source <> 'range_all' ORDER BY setup_key").all();
   assert.deepEqual(rows.map((r) => [r.setup_key.startsWith("rangeboth:"), r.side, r.agent, r.source, r.rule_version, r.status]), [
     [true, "BUY", "range_fade", "range_both", rs.rangeRuleVersionOf(env), "resolved"],
     [true, "SELL", "range_fade", "range_both", rs.rangeRuleVersionOf(env), "resolved"]
@@ -108,7 +108,7 @@ test("RS-4 c2 in the hourly run: range_both rows of both sides, replayed on the 
   assert.deepEqual(capped.range_both.capped, [{ day, count: 150, dropped: 1 }]);
   assert.deepEqual(again.range_both.capped, [{ day, count: 150, dropped: 1 }], "never silent: every run's result carries it");
   assert.deepEqual(lines.filter((l) => String(l).includes("range_both_capped")).map((l) => JSON.parse(l)), [{ event: "range_both_capped", day, count: 150, cap: 150 }]);
-  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM plan_setups WHERE agent = 'sweep_reversal' AND decision_key <> 'k'").get().n, 0);
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM plan_setups WHERE agent = 'sweep_reversal' AND decision_key <> 'k' AND source <> 'range_all'").get().n, 0);
 });
 
 test("RS-5 c2 off (the default, and previews): no range_both row, no episode, the run's result as before", async () => {
@@ -117,7 +117,7 @@ test("RS-5 c2 off (the default, and previews): no range_both row, no episode, th
   insertDecision(env.DB, T0);
   const out = await pl.runPlanLearning(env, { now: T0 + 3 * HOUR, bars: rising(T0) });
   assert.equal("range_both" in out, false);
-  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM plan_setups").get().n, 0);
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM plan_setups WHERE source <> 'range_all'").get().n, 0, "no range_both or live row (range_all is CGE1's own, test/cell-gate-evidence.test.mjs)");
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'range_episodes'").get().n, 0);
 });
 

@@ -327,7 +327,7 @@ test("Z0-16 plan_setups: the ALTERs run twice are a no-op; live and shadow setup
   const cols = db.raw.prepare("PRAGMA table_info(plan_setups)").all().map((c) => c.name);
   for (const c of pl.ZONE_SETUP_COLUMNS) assert.equal(cols.filter((x) => x === c).length, 1, c);
   const { run, record } = await zoneScenario(mods, { db: d1, kv, extraColumns: `, ${pl.ZONE_SETUP_COLUMNS.join(", ")}` });
-  const rows = run.DB.raw.prepare(`SELECT setup_key, source, agent, decision_key, mode, ${pl.ZONE_SETUP_COLUMNS.join(", ")} FROM plan_setups ORDER BY setup_key`).all();
+  const rows = run.DB.raw.prepare(`SELECT setup_key, source, agent, decision_key, mode, ${pl.ZONE_SETUP_COLUMNS.join(", ")} FROM plan_setups WHERE source <> 'range_all' ORDER BY setup_key`).all();
   assert.ok(rows.some((r) => r.source === "live") && rows.some((r) => r.source === "shadow"));
   const live = record.strategy_plans.long.zone_pullback;
   const shadow = Object.fromEntries(run.DB.raw.prepare("SELECT mode, plans_json FROM mode_shadow_plans").all().map((r) => [r.mode, JSON.parse(r.plans_json)]));

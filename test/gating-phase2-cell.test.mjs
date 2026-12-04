@@ -58,9 +58,10 @@ test("G24-3 the gate (applyCellGate, unchanged) follows the regated status: a he
 test("G24-4 wiring: the signal's gate inputs regate under the bar in force; the engine's hashed code is untouched; the Gating row", () => {
   const ea = readFileSync(new URL("../src/ea-signal.mjs", import.meta.url), "utf8");
   const fn = ea.slice(ea.indexOf("async function cellGateInputs("), ea.indexOf("async function cellGateBase("));
-  assert.match(fn, /regateCells\(base\.cells, cellGateOf\(env\)\)/);
+  // CGE1: the cells (live, or live + range_all under CELL_GATE_EVIDENCE_MODE "on") are regated under the bar in force.
+  assert.match(fn, /regateCells\(gateCellsOf\(\{ cells: base\.cells, cells_all: cellsAll \}, env\), cellGateOf\(env\)\)/);
   const hashed = Object.values(ENGINE_CODE).flatMap(([, names]) => names);
-  for (const n of ["cellGateInputs", "cellGateBase", "regateCells", "cellGateOf", "cellStatus", "cellRecords"]) assert.ok(!hashed.includes(n), `${n} is not in ENGINE_CODE`);
+  for (const n of ["cellGateInputs", "cellGateBase", "regateCells", "cellGateOf", "cellStatus", "cellRecords", "gateCellsOf"]) assert.ok(!hashed.includes(n), `${n} is not in ENGINE_CODE`);
   assert.ok(hashed.includes("applyCellGate") && hashed.includes("eaSignal"), "the gate and the signal stay hashed, as they are");
   assert.deepEqual(thresholdPart({}, { mode: "range" }).cell_gate, { min_setups: 30, min_mean_r: 0.1, code: { min_setups: 30, min_mean_r: 0.1 }, agents: ["range_fade", "sweep_reversal"] });
   assert.deepEqual(thresholdPart({ CELL_GATE_MIN_SETUPS: "45", CELL_GATE_MIN_MEAN_R: "0.2" }, { mode: "range" }).cell_gate.min_setups, 45);

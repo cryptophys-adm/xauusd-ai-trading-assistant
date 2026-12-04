@@ -37,6 +37,8 @@ import { resetKnobCache } from "../../src/council-knobs.mjs";
 import { resetStrategyArmSchemaCacheForTests, STRATEGY_ARMS_KEY } from "../../src/strategy-arm.mjs";
 import { d1, kv } from "../fixtures/mode-shadow.mjs";
 import { wranglerVars } from "./nexus-fs1-seed.mjs";
+import { PLAN_LEARNING_KEY, PLAN_LEARNING_VERSION, CONTROL_ARM, RANGE_ALL_SOURCE, RANGE_ALL_DAILY_CAP, cellEvidence } from "../../src/plan-learning.mjs";
+import { CELL_GATE } from "../../src/htf-cells.mjs";
 import { captureInputs, captureRun } from "./nexus-harmonic-prz-seed.mjs";
 
 /** The 15m bar the decisions close (a Wednesday, the market open), and the read 7 minutes later (fresh, ok). */
@@ -112,7 +114,20 @@ export async function freshEnv() {
   resetDecisionSchemaCacheForTests();
   await ensureDecisionSchema(env.DB);
   await env.SIGNAL_CACHE.put(STRATEGY_ARMS_KEY, JSON.stringify({ version: 0, ids: [], at: NOW }));
+  // CGE1 (CELL_GATE_EVIDENCE_MODE "record", wrangler.jsonc's): the plan learner's state with each range cell both ways,
+  // from the real cellEvidence over a few setups (the 2026-12-03 case: sweep_reversal SELL neutral, 0 live setups and
+  // range_all's plans from the WAIT decisions).
+  await env.SIGNAL_CACHE.put(PLAN_LEARNING_KEY, JSON.stringify(seedLearnedState()));
   return env;
+}
+
+/** CGE1: a learned state's cells and cell_evidence over seeded setups (counts and R only). */
+export function seedLearnedState() {
+  const row = (i, agent, side, htf, r, src) => ({ decision_key: `OANDA:XAUUSD:15:${1796200000000 + i * 900_000}`, agent, side, htf, source: src, results: { [CONTROL_ARM]: { r } } });
+  const live = [...Array.from({ length: 4 }, (_, i) => row(i, "sweep_reversal", "SELL", "with", 0.3, "live")), row(4, "range_fade", "BUY", "neutral", 0, "live")];
+  const all = [...Array.from({ length: 12 }, (_, i) => row(20 + i, "sweep_reversal", "SELL", "neutral", i % 3 === 0 ? 0.6 : -0.2, "range_all")), row(40, "range_fade", "BUY", "neutral", 0.4, "range_all")];
+  const ev = cellEvidence(live, all);
+  return { version: PLAN_LEARNING_VERSION, cells: ev.live, cell_gate: CELL_GATE, cells_all: ev.all, cell_evidence: { mode: "record", source: RANGE_ALL_SOURCE, daily_cap: RANGE_ALL_DAILY_CAP, cells: ev.rows } };
 }
 
 /** Omega's planner record as src/omega-broker.mjs writes it (omega_events, action "plan", actor "engine"). */

@@ -359,6 +359,12 @@ export const FEATURE_SWITCHES = Object.freeze([
     description: "Range mode: a range cell with enough setups trades only when their mean is at least this many R per setup (+0.00 to +0.30, in steps of 0.05); below it the cell is held.",
     values: { type: "number", min: 0, max: 0.3, step: 0.05, unit: "R" }, default_value: "0.1", config_value: null, read: (raw) => barOf(raw, { min: 0, max: 0.3, step: 0.05 }, "0.1")
   }),
+  entry({
+    // CGE1 (owner 2026-12-04, relayed by the orchestrator): src/plan-learning.mjs cellEvidenceMode, range_all.
+    key: "CELL_GATE_EVIDENCE_MODE", label: "Range cell evidence", group: "plans",
+    description: "Range mode: the range strategies' plans from every decision (any council stance, both sides) are recorded and replayed as evidence (range_all), never traded. on: the cell gate counts them with the live setups (the bar is unchanged). record: the gate counts live setups only, and Gating and the plan learner show each cell both ways. off: the gate counts live setups only and nothing reads range_all.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
+  }),
   // ---- Strategy agents and councils
   entry({
     key: "AGENT_VETO_RULE", label: "Strategy-agent veto rule", group: "agents", resolve: "agent-veto",
