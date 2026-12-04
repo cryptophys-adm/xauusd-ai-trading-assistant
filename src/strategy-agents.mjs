@@ -25,6 +25,7 @@
 // "on" (default) | "off" (only zone_pullback; nothing else is computed or recorded).
 
 import { d2Target } from "./key-level-set.mjs";
+import { wornSkipped, isWornZone, zoneSkip } from "./worn-zone-obstacle.mjs";
 import { planForDirection, zoneLevels, SCALP_TARGET, TP1_MIN_R, tp1KeyZoneOf, entryZoneOf } from "./strategy-engine.mjs";
 import { patternInfo, PATTERN_CATALOG } from "./chart-patterns.mjs";
 import { CONFIDENCE_STABLE_BAND } from "./agent-confidence.mjs";
@@ -59,16 +60,18 @@ const hours = (bars) => Math.round((bars * 15) / 60);
 /** The TP1 floor an agent's context carries (PR-G2.5), as the option targetsAhead and planForDirection take; {} at the code's 1R. */
 const tp1Of = (ctx) => (Number.isFinite(ctx?.tp1MinR) ? { tp1MinR: ctx.tp1MinR } : {});
 /** The context's TP1 rule for targetsAhead: "d2" under KEY_LEVEL_SET smc_ict (with the liquidity targets), else TP1-KZ's flag. */
-const kzOf = (ctx) => (ctx?.keyZone === "d2" ? { keyZone: "d2", targets: ctx.liquidityTargets ?? [] } : { keyZone: ctx?.keyZone === true });
+const kzOf = (ctx) => (ctx?.keyZone === "d2" ? { keyZone: "d2", targets: ctx.liquidityTargets ?? [], ...(wornSkipped(ctx.strategy) ? { skipWorn: true } : {}) } : { keyZone: ctx?.keyZone === true });
 
 /** Pure: the key levels ahead as targets, as tradeLevels: the nearest major zone, then one 1.5R or more away. */
-function targetsAhead({ dir, entry, risk, levels, atr, gapAtr, keyZone = false, tp1MinR = TP1_MIN_R, targets = [] }) {
+function targetsAhead({ dir, entry, risk, levels, atr, gapAtr, keyZone = false, tp1MinR = TP1_MIN_R, targets = [], skipWorn = false }) {
   const edge = (z) => (dir > 0 ? lo(z) : hi(z));
   const ahead = (levels || []).filter((z) => z.major !== false && dir * (edge(z) - entry) >= gapAtr * atr).sort((a, b) => dir * (edge(a) - edge(b)));
   // TP1-KZ (src/strategy-engine.mjs TP1_MIN_R): the nearest key zone ahead, never jumped; under 1R, no targets.
   // KEY_LEVEL_SET smc_ict (keyZone "d2"): the nearest qualifying opposing zone or liquidity target at tp1MinR or more, nearer
   // ones skipped; with none, the "off" target (src/key-level-set.mjs d2Target).
-  const t1 = keyZone === "d2" ? d2Target({ dir, entry, risk, levels, targets, minR: tp1MinR, edge }) ?? ahead[0] ?? null
+  // WORN_ZONE_OBSTACLE_MODE "on" (skipWorn): D2's TP1 choice skips worn zones (src/worn-zone-obstacle.mjs).
+  const notWorn = (list) => (skipWorn ? (list || []).filter((z) => !isWornZone(z)) : list);
+  const t1 = keyZone === "d2" ? d2Target({ dir, entry, risk, levels: notWorn(levels), targets, minR: tp1MinR, edge }) ?? notWorn(ahead)[0] ?? null
     : keyZone ? tp1KeyZoneOf(ahead, levels, { dir, entry, tgap: gapAtr * atr, edge }) : ahead[0] ?? null;
   const t2 = t1 ? ahead.find((z) => dir * (edge(z) - edge(t1)) >= 0.5 * atr && Math.abs(edge(z) - entry) / risk >= 1.5) ?? null : null;
   const tp1 = t1 ? edge(t1) : entry + dir * 2 * risk;
@@ -143,7 +146,8 @@ export function finishPlan(agent, dir, { entry, stop, atLevel, entryNote, stopNo
     ...(types ? { zone_types: types } : {})
   };
   // Z0 (recorded only): the nearest decisive opposing zone ahead, last, on the final entry and stop (src/zone-types.mjs).
-  return withZoneAhead(plan, ctx.strategy, dir);
+  const skip = zoneSkip(ctx.strategy, dir);
+  return withZoneAhead(plan, ctx.strategy, dir, skip ? { skip } : {});
 }
 
 const zonePullback = Object.freeze({

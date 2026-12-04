@@ -282,6 +282,14 @@ export const FEATURE_SWITCHES = Object.freeze([
     values: ["smc_ict", "record", "all"], default_value: "all", config_value: "record", read: (raw) => { const v = s(raw); return ["smc_ict", "record", "all"].includes(v) ? v : "all"; }
   }),
   entry({
+    // WORN_ZONE_OBSTACLE_MODE (src/worn-zone-obstacle.mjs; owner 2026-12-04, "Worn zone bukan penghalang"): a worn zone
+    // stays displayed but is no obstacle for the decision guardrails. "on" changes every mode's checks and D2's TP1:
+    // src/mode-shadow.mjs ruleVersionOf adds "+worn_zone_obstacle:on". Not an era switch (no ENGINE_CODE file changes).
+    key: "WORN_ZONE_OBSTACLE_MODE", label: "Worn zones are not obstacles", group: "plans", restarts_mode_evidence: true,
+    description: "The owner, 2026-12-04: \"Worn zone bukan penghalang\". A zone is worn when price came back into it three times or more in the last 40 closed 15m bars (the zone typing's rule; an SMC order block price closed through is already gone, a breaker or mitigated). on: a worn zone stays on the chart, in the key levels, the CTA and Omega, but it no longer blocks zone_ahead, smc_zone_ahead or room (the squeeze), and D2 never takes it as TP1; a fresh or tested zone blocks as before. With it, the owner's strong-trend exemption (\"Pengecualian trend kuat\"): on a side whose weighted quorum share is 0.70 or more, a 15m internal-tier order block or zone ahead does not block that side either (zone_ahead, smc_zone_ahead, room); swing-tier zones, every 1H, 4H, daily or weekly zone, and any zone under a weaker quorum still block. Only the decision's guardrails change; the EA signal's own gates and Omega's checks do not. Turning it on restarts the mode evidence. record: nothing changes; decision.worn_zone_obstacle records which checks would flip on each side and why (worn or trend_exempt). off: as before.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return ["on", "record", "off"].includes(v) ? v : "off"; }
+  }),
+  entry({
     // Rule D1 of the AMD structure study (scripts/studies/amd/amd-structure-replay.mjs; src/smc-confirm.mjs): the 5m
     // structure confirmation of a decision. Registered off; record and on are wired in a later PR, each needing the
     // orchestrator's verification and the owner's word.
