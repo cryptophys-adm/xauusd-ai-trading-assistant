@@ -299,7 +299,7 @@ import { reconcileLocalComputation, reconcileRecentCandles, backfillRecentAnalys
 import { loadWebhookPayloadsFromD1 } from "./webhook-payloads.mjs";
 import { webhookIngestMode, retiredWebhookResponse, indicatorSourceModeOf } from "./webhook-retirement.mjs";
 import { liveRoomEnabled, isFifteenMinuteClose, buildLiveRoomTask, listThreads, readThread, readLive, listH1Threads, readH1Thread, m15KeyForClose } from "./agent-threads.mjs";
-import { warRoomEnabled, runWarRoomBar, runMissedWarRoom, readWarRoom, readTldr, agentName } from "./war-room.mjs";
+import { warRoomEnabled, runWarRoomBar, runMissedWarRoom, MISSED_ROOM_CRON, earlySweepDecides, readWarRoom, readTldr, agentName } from "./war-room.mjs";
 import { reputationOf, familyOf, REPUTATION_VERSION, REPUTATION_PRIOR, WEIGHT_RANGE } from "./reputation.mjs";
 import { indicatorAgents } from "./indicator-registry.mjs";
 import { scoreRecentStatements, detectRecentStuckStates, scorecards, listStuckStates, outcomeSummary, ENGINE_SUBJECT, SCORING, SCORING_VERSION } from "./outcome-scoring.mjs";
@@ -3497,6 +3497,17 @@ export default {
     // FS1: the owner's feature-switch overrides, resolved once for this cron run on a copy of env (an idle ledger step
     // above reads nothing at all, as before).
     env = await withFeatureSwitches(env);
+    // DPG-3 (src/war-room.mjs MISSED_ROOM_CRON): the missed-room sweep 5 minutes after each 15m close, ahead of the +10
+    // sweep (which stays as the backstop). It runs a room the queue never started and then decides its bar; a room
+    // already started is left to its queue task and its decision (a decision now could pre-empt a slow room's).
+    if (event.cron === MISSED_ROOM_CRON) {
+      if (idle) return;
+      ctx.waitUntil(runMissedWarRoom(env).then(async (r) => {
+        if (r.status === "ran" || r.status === "failed") console.log("war_room_missed", JSON.stringify({ sweep: "early", ...r }));
+        if (earlySweepDecides(r)) await decideBar(env, null);
+      }).catch(e => console.error("war_room_missed_failed", e instanceof Error ? e.message : String(e))));
+      return;
+    }
     if (event.cron === LEDGER_CRON) {
       ctx.waitUntil(runLedgerStep(env));
       // The shadow council (src/council-shadow.mjs): the bars the queue stashed, at most two per run, in their own
