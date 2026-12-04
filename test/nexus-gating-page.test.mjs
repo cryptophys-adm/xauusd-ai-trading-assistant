@@ -290,7 +290,7 @@ test("GT7 each control posts only to its existing route (URL and method), and th
   const pg = src("pages/Gating.tsx"), lib = src("lib/gating.ts");
   assert.doesNotMatch(pg, /\bfetch\(|method: "POST"/, "the page sends through lib/gating.ts only");
   assert.deepEqual([...lib.matchAll(/"(\/omega\/api\/[a-z/-]+)"/g)].map((m) => m[1]).sort(), ["/omega/api/control", "/omega/api/council-knobs", "/omega/api/room-pin", "/omega/api/settings", "/omega/api/strategy-arm", "/omega/api/strategy-arm", "/omega/api/trading-mode",
-    "/omega/api/witness-weights", "/omega/api/witness-weights/replay", "/omega/api/witness-weights/resume"], "FS1's is FS_PATH; item 7's three are WEIGHTS_ROUTES (GT22)");
+    "/omega/api/witness-weights", "/omega/api/witness-weights/replay"], "FS1's is FS_PATH; item 7's two are WEIGHTS_ROUTES (GT22; 2026-12-04: the page no longer calls /resume)");
   assert.match(lib, /fs1: \{ method: "POST", path: FS_PATH \}/);
 });
 
@@ -828,7 +828,7 @@ test("GT21 item 7: the Quorum node's witness weights from GET /api/weighting/eng
   assert.match(read("src/index.ts"), /if \(url\.pathname === "\/api\/weighting\/engine"\) \{/);
 });
 
-test("GT22 item 7 (#837): the owner's pin of the witness weights on the Quorum node: a draft the server would accept, the impact preview, the confirm with WEIGHTS typed, the resume; a viewer and a frozen tuner get none", { skip: NO_UI_DEPS }, async () => {
+test("GT22 item 7 (#837): the owner's pin of the witness weights on the Quorum node: a draft the server would accept, the impact preview, the confirm with WEIGHTS typed; no resume (2026-12-04: the tuner keeps running from the owner's set); a viewer and a frozen tuner get none", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
   const { seedWeights } = await import("./support/nexus-gating-weights-seed.mjs");
   const { OWNER_WITNESS_BOUNDS, ownerWeightsOf, ownerWeightsProblems, shiftWeights, readWitnessTuning } = await import("../src/witness-tuning.mjs");
@@ -842,6 +842,14 @@ test("GT22 item 7 (#837): the owner's pin of the witness weights on the Quorum n
   assert.deepEqual([pa.pinned, pa.tuner, pa.canPin, pa.cooldownUntil], [false, "auto", true, "2026-12-06T14:00:00.000Z"]);
   assert.deepEqual([pp.pinned, pp.tuner, pp.canPin, pp.pinnedAt, pp.autoBefore.id], [true, "owner_pinned", true, "2026-12-02T08:15:00.000Z", seed.auto.active.id]);
   assert.deepEqual([pf.tuner, pf.canPin], ["frozen", false]);
+  assert.deepEqual([pa.ownerSeed, pp.ownerSeed], [null, null]);
+  // 2026-12-04: the tuner replaced the owner's set: the set in force is the tuner's (pinned false), the owner's seed is information.
+  const ps = u.ownerPinOf(seed.seeded);
+  assert.deepEqual([ps.pinned, ps.tuner, ps.canPin, ps.pinnedAt, ps.autoBefore, ps.cooldownUntil], [false, "auto", true, null, null, "2026-12-13T14:06:00.000Z"]);
+  assert.deepEqual(ps.ownerSeed, { id: seed.pinned.active.id, pinnedAt: "2026-12-02T08:15:00.000Z", replacedAt: "2026-12-06T14:06:00.000Z" });
+  assert.deepEqual([seed.seeded.mode, seed.seeded.active.source, u.weightsOf(seed.seeded).sourceWord], ["auto", "auto_tuned", "the tuner"]);
+  assert.deepEqual(Object.keys(seed.seeded).sort(), Object.keys(empty).sort());
+  assert.equal(seed.pinned.reverse.previous_id, seed.auto.active.id, "the reverse shadow runs on the owner's set, against the set before the pin");
   const b = pa.bounds;
   assert.deepEqual([b.keys, b.min, b.max, b.sumTolerance, b.decimals, b.fixed, b.outside], [[...OWNER_WITNESS_BOUNDS.keys], OWNER_WITNESS_BOUNDS.min, OWNER_WITNESS_BOUNDS.max, OWNER_WITNESS_BOUNDS.sum_tolerance, OWNER_WITNESS_BOUNDS.decimals, { ...OWNER_WITNESS_BOUNDS.fixed }, [...OWNER_WITNESS_BOUNDS.outside]]);
   assert.equal(u.ownerPinOf({ ...seed.auto, owner_pin: undefined }), null, "an older read: read only");
@@ -881,19 +889,17 @@ test("GT22 item 7 (#837): the owner's pin of the witness weights on the Quorum n
   await u.previewPin(owner, answer(seed.pinPreview));
   await u.previewImpact(owner, 14, answer(seed.impact));
   const stale = await u.pinWeights(owner, seed.auto.active.id, answer({ ok: false, error: "stale", preview: { ...seed.pinPreview.preview, from: "ww:00000000" } }, 409));
-  await u.previewResume(answer(seed.resumePreview));
-  await u.resumeWeights(seed.pinned.active.id, answer({ ok: true, changed: true }));
+  assert.equal("previewResume" in u || "resumeWeights" in u || "resume" in u.WEIGHTS_ROUTES, false, "the page has no resume (2026-12-04)");
   assert.deepEqual(calls.map((c) => [c.url, c.method, c.credentials]), [
-    ["/omega/api/witness-weights", "POST", "same-origin"], ["/omega/api/witness-weights/replay", "POST", "same-origin"], ["/omega/api/witness-weights", "POST", "same-origin"],
-    ["/omega/api/witness-weights/resume", "POST", "same-origin"], ["/omega/api/witness-weights/resume", "POST", "same-origin"]
+    ["/omega/api/witness-weights", "POST", "same-origin"], ["/omega/api/witness-weights/replay", "POST", "same-origin"], ["/omega/api/witness-weights", "POST", "same-origin"]
   ]);
-  assert.deepEqual(calls.map((c) => c.body), [{ weights: owner }, { weights: owner, days: 14 }, { weights: owner, confirm: true, from: seed.auto.active.id }, {}, { confirm: true, from: seed.pinned.active.id }]);
+  assert.deepEqual(calls.map((c) => c.body), [{ weights: owner }, { weights: owner, days: 14 }, { weights: owner, confirm: true, from: seed.auto.active.id }]);
   assert.deepEqual([stale.ok, stale.error, stale.preview.from], [false, "stale", "ww:00000000"]);
   // The routes are the Omega Worker's (#837), Nexus forwards /omega/api/* unchanged, no read path writes.
   const omega = read("workers/xauusd-omega/src/omega.mjs");
   for (const path of Object.values(u.WEIGHTS_ROUTES)) assert.ok(omega.includes(`route === "POST ${path.replace("/omega", "")}"`), path);
   assert.deepEqual(u.allowedPaths(u.GATING_READS), ["/api/gating", "/omega/api/feature-switches", "/api/weighting/engine"]);
-  for (const code of ["stale", "invalid_weights", "not_pinned", "tuning_frozen", "decision_unweighted", "owner_only", "same_origin_only", "witness_weights_unavailable", "witness_weights_failed", "unavailable", "network", "unchanged"]) assert.notEqual(u.weightsErrorWords(code), "refused. Nothing changed.", code);
+  for (const code of ["stale", "invalid_weights", "tuning_frozen", "decision_unweighted", "owner_only", "same_origin_only", "witness_weights_unavailable", "witness_weights_failed", "unavailable", "network", "unchanged"]) assert.notEqual(u.weightsErrorWords(code), "refused. Nothing changed.", code);
   // The impact as the page reads it: witnessWeightsImpact's body (the seed's counts are the tuner's own witnessImpact).
   const iv = u.impactOf(seed.impact);
   assert.deepEqual(iv.modes.map((m) => m.mode), ["scalp", "intraday", "swing", "range"]);
@@ -901,7 +907,7 @@ test("GT22 item 7 (#837): the owner's pin of the witness weights on the Quorum n
   assert.equal(u.impactWorse(iv), true);
   assert.match(u.impactVerdict(iv), /^Your set reads 0\.4 pts under the active set/);
   assert.equal(u.impactOf({ ok: false, error: "owner_only" }), null);
-  // Pages: the owner opens the editor (13 sliders, Session fixed), confirms with WEIGHTS typed; pinned, resumes; a viewer and a frozen tuner get no control.
+  // Pages: the owner opens the editor (13 sliders, Session fixed), confirms with WEIGHTS typed; pinned, the tuner keeps running (no resume); a viewer and a frozen tuner get no control.
   const sel = { sel: "quorum" };
   const ownerPage = await page(MIXED, { canControl: true, initial: sel, weights: seed.auto });
   assert.match(ownerPage, />Set weights manually</);
@@ -912,8 +918,11 @@ test("GT22 item 7 (#837): the owner's pin of the witness weights on the Quorum n
   assert.match(confirm, /Type WEIGHTS to confirm/);
   assert.match(confirm, /placeholder="WEIGHTS"/);
   const pinnedPage = await page(MIXED, { canControl: true, initial: sel, weights: seed.pinned });
-  assert.match(pinnedPage, />Resume</);
-  assert.match(pinnedPage, /Auto-tuning paused since 2 Dec 08:15 UTC · 2 Dec 15:15 GMT\+7/);
+  assert.doesNotMatch(pinnedPage, />Resume<|paused/);
+  assert.match(pinnedPage, /The owner&#x27;s set, active since 2 Dec 08:15 UTC · 2 Dec 15:15 GMT\+7; the tuner keeps running from it/);
+  const seededPage = await page(MIXED, { canControl: true, initial: sel, weights: seed.seeded });
+  assert.match(seededPage, /seeded by the owner&#x27;s set <span class="mono">ww:8a07a2cb<\/span>/);
+  assert.doesNotMatch(seededPage, />owner pin<|>Resume</);
   for (const [w, canControl, why] of [[seed.auto, false, /Owner only/], [seed.pinned, false, /Owner only/], [seed.frozen, true, /pin is refused while the tuner is frozen/]]) {
     const html = await page(MIXED, { canControl, initial: sel, weights: w });
     assert.match(html, why);

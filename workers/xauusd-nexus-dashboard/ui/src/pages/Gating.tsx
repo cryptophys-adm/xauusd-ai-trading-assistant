@@ -15,7 +15,7 @@ import {
   MODE_LIST as ROOM_MODE_LIST, ROOM_FROZEN_TEXT, ROOM_SOURCE_WORD, previewRoomPin, roomEvidenceLines, roomErrorWords, roomOf, roomText, stepRoom,
   ARM_VERDICT_WORD, WEIGHTS_BOUNDS, WEIGHTS_READ_ONLY_NOTE, WEIGHTS_UNPINNED_NOTE, accPct, armAccuracyText, weightDelta, weightPct, weightsOf,
   IMPACT_DAYS, PIN_REFUSED_WORD, dayClockPair, WEIGHTS_CONFIRM_WORD, WEIGHTS_ROUTES, WEIGHTS_SOURCE_WORD, WITNESS_WORD, draftChanges, draftOf, draftProblemText, draftProblems, draftSum, impactOf, impactVerdict, impactWorse,
-  ownerPinOf, pinWeights, previewImpact, previewPin, previewResume, resumeWeights, setDraftWeight, transitionText, weightsErrorWords,
+  ownerPinOf, pinWeights, previewImpact, previewPin, setDraftWeight, transitionText, weightsErrorWords,
   type ImpactView, type WeightsBounds, type WeightsDraft,
   KNOB_IDS, knobErrorWords, knobEvidenceLines, knobOf, knobRangeText, knobRevertText, knobText, previewKnob, stepKnob,
   type Change, type Control, type EdgeState, type Knob, type NodeDef, type OwnerResult, type Result, type Setting, type StageId, type State, type Witness
@@ -35,8 +35,8 @@ import {
 type Status = { phase: "saving" } | { phase: "saved"; at: number } | { phase: "failed"; error: string };
 /** `knob`: a council knob's preview on screen (the render check's views of the preview and its refusals). */
 export type Initial = { sel?: string | null; mode?: string; view?: "list" | "graph"; pending?: Change | null; status?: Status | null; statusFor?: Change | null; knob?: { id: string; draft?: number; preview?: any; error?: string } | null; room?: { mode: string; draft?: number; preview?: any; error?: string } | null;
-  /** Item 7: the witness-weights editor's state on screen (the render check's views of the draft, the impact, the confirm and the resume). */
-  weights?: { edit?: boolean; draft?: Record<string, number>; locked?: string[]; days?: number; preview?: any; impact?: any; confirm?: boolean; resume?: any; error?: string; status?: Status } | null };
+  /** Item 7: the witness-weights editor's state on screen (the render check's views of the draft, the impact and the confirm). */
+  weights?: { edit?: boolean; draft?: Record<string, number>; locked?: string[]; days?: number; preview?: any; impact?: any; confirm?: boolean; error?: string; status?: Status } | null };
 /** `weights`: GET /api/weighting/engine's body for the Quorum node's read-only section (undefined while loading; `weightsError` when the read failed). */
 export type ViewProps = { d: any; canControl?: boolean; poll?: Poll; unread?: boolean; initial?: Initial; onSaved?: () => void; fetchImpl?: typeof fetch; weights?: any; weightsError?: string | null };
 
@@ -973,8 +973,9 @@ function RoomModesSection({ g, mode, canControl, unread, initial, onSaved, fetch
  * active set beside B-11 (or, while pinned, beside the set before the pin), who set it and since when, the tuner's replay,
  * the arms, the reverse shadow and the last changes. The owner (owner_pin.can_pin, viewer.can_control) may set the weights
  * by hand (#837): sliders that rescale the unlocked others so the set sums to 1 inside the bounds, an impact preview (the
- * read-only replay route) beside the pin's own preview, then a confirm with WEIGHTS typed; while pinned, a resume (preview,
- * then confirm) hands the set back to the tuner. Each write is the Omega Worker's route; the server checks everything again.
+ * read-only replay route) beside the pin's own preview, then a confirm with WEIGHTS typed. The pin is the tuner's seed
+ * (2026-12-04): the tuner keeps running from it and a better set replaces it, so there is no resume. Each write is the
+ * Omega Worker's route; the server checks everything again.
  */
 type WeightsStart = NonNullable<Initial["weights"]>;
 function WeightsSection({ weights, error, canControl, unread, modeInForce, onSaved, fetchImpl, start }: { weights: any; error: string | null; canControl: boolean; unread: boolean; modeInForce: string; onSaved?: () => void; fetchImpl?: typeof fetch; start?: WeightsStart | null }) {
@@ -987,11 +988,10 @@ function WeightsSection({ weights, error, canControl, unread, modeInForce, onSav
   const [preview, setPreview] = useState<any>(obj(start?.preview) ?? null);
   const [impact, setImpact] = useState<any>(obj(start?.impact) ?? null);
   const [confirming, setConfirming] = useState<boolean>(start?.confirm === true);
-  const [resume, setResume] = useState<any>(obj(start?.resume) ?? null);
   const [perr, setPerr] = useState<string | null>(start?.error ?? null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status | null>(start?.status ?? null);
-  const title = <>Witness weights <Hint text="The weight each witness carries in the quorum (src/witness-tuning.mjs). Each tuned witness stays inside 2% to 28% and the set sums to 1; Session is context only, fixed at 2%. The tuner replays the sets one step away (one witness × or ÷ 1.5) over the last 21 days and moves only when one is better on discovery (Holm) and no worse on the holdout; after a move, the reverse shadow can win the set before it back. The owner may pin a set by hand; the tuner then pauses until the owner resumes it." /></>;
+  const title = <>Witness weights <Hint text="The weight each witness carries in the quorum (src/witness-tuning.mjs). Each tuned witness stays inside 2% to 28% and the set sums to 1; Session is context only, fixed at 2%. The tuner replays the sets one step away (one witness × or ÷ 1.5) over the last 21 days and moves only when one is better on discovery (Holm) and no worse on the holdout; after a move, the reverse shadow can win the set before it back. The owner may set a set by hand: it is active at once and the tuner keeps running from it, replacing it only with a set better on discovery and holdout." /></>;
   if (!v) return <PanelSection title={title}><div className="text-[12px] text-fg-2">{weights === undefined && !error ? "Reading the witness weights…" : `The witness weights could not be read${error ? ` (${error})` : ""}.`}</div></PanelSection>;
   const owner = canControl && !unread;
   const pinned = pin?.pinned === true;
@@ -1001,7 +1001,7 @@ function WeightsSection({ weights, error, canControl, unread, modeInForce, onSav
   const iv = impactOf(impact);
   const pv = obj(preview);
   const saving = status?.phase === "saving";
-  const edit = () => { if (!pin) return; setDraft(draftOf(activeWeights, pin.bounds)); setLocked([]); setPreview(null); setImpact(null); setConfirming(false); setResume(null); setPerr(null); setStatus(null); };
+  const edit = () => { if (!pin) return; setDraft(draftOf(activeWeights, pin.bounds)); setLocked([]); setPreview(null); setImpact(null); setConfirming(false); setPerr(null); setStatus(null); };
   const cancel = () => { setDraft(null); setLocked([]); setPreview(null); setImpact(null); setConfirming(false); setPerr(null); };
   const ask = async () => {
     if (!draft) return;
@@ -1022,21 +1022,6 @@ function WeightsSection({ weights, error, canControl, unread, modeInForce, onSav
     setStatus({ phase: "failed", error: r.error });
     if (r.error === "stale" && obj(r.preview)) setPreview(r.preview);
   };
-  const askResume = async () => {
-    setBusy(true); setPerr(null); setStatus(null);
-    const r = await previewResume(fetchImpl ?? fetch);
-    setBusy(false);
-    if (r.ok && obj(r.data?.preview)) setResume(r.data.preview); else setPerr(r.ok ? "no_preview" : r.error);
-  };
-  const resumeIt = async () => {
-    const rv = obj(resume);
-    if (!rv) return;
-    setStatus({ phase: "saving" });
-    const r: OwnerResult = await resumeWeights(String(rv.active), fetchImpl ?? fetch);
-    if (r.ok) { setStatus({ phase: "saved", at: Date.now() }); setResume(null); onSaved?.(); return; }
-    setStatus({ phase: "failed", error: r.error });
-    if (r.error === "stale" && obj(r.preview)) setResume(r.preview);
-  };
   return (
     <PanelSection title={title}>
       <div className="flex flex-col gap-2 text-[12px] text-fg-2">
@@ -1050,11 +1035,11 @@ function WeightsSection({ weights, error, canControl, unread, modeInForce, onSav
         {pinned ? (
           <div className="flex flex-wrap items-center gap-2 rounded-lg border border-ghost-fill/35 bg-ghost-fill/8 px-2.5 py-2">
             <Pin className="h-3.5 w-3.5 text-ghost" aria-hidden="true" />
-            <span className="min-w-0 flex-1 text-fg">Auto-tuning paused since {pin?.pinnedAt ? dayClockPair(pin.pinnedAt) : "—"}{pin?.autoBefore ? <> · the set before the pin <span className="mono">{pin.autoBefore.id}</span></> : null}</span>
-            {owner && pin?.canPin && !draft && !resume ? <button type="button" disabled={busy || saving} className={clsx(BTN, "border-ghost-fill/40 bg-ghost-fill/10 text-fg")} onClick={() => void askResume()}>{busy ? "Reading…" : "Resume"}</button> : null}
+            <span className="min-w-0 flex-1 text-fg">The owner&apos;s set, active since {pin?.pinnedAt ? dayClockPair(pin.pinnedAt) : "—"}; the tuner keeps running from it and replaces it only with a set better on discovery and holdout{pin?.autoBefore ? <> · the set before the pin <span className="mono">{pin.autoBefore.id}</span></> : null}</span>
           </div>
         ) : null}
-        {pin?.cooldownUntil ? <div>cooldown: the tuner&apos;s next automatic change no earlier than {dayClockPair(pin.cooldownUntil)} (7 days after its own last change; your pin and resume start none)</div> : null}
+        {!pinned && pin?.ownerSeed ? <div>seeded by the owner&apos;s set <span className="mono">{pin.ownerSeed.id}</span>{pin.ownerSeed.pinnedAt ? <> (set {dayClockPair(pin.ownerSeed.pinnedAt)})</> : null}; the tuner replaced it{pin.ownerSeed.replacedAt ? <> at {dayClockPair(pin.ownerSeed.replacedAt)}</> : null}</div> : null}
+        {pin?.cooldownUntil ? <div>cooldown: the tuner&apos;s next automatic change no earlier than {dayClockPair(pin.cooldownUntil)} (7 days after its own last change; your pin starts none)</div> : null}
         {draft && pin ? (
           <WeightsEditor draft={draft} now={activeWeights} locked={locked} b={pin.bounds} days={days} busy={busy} frozen={!!pv}
             onDraft={(d) => { setDraft(d); setPreview(null); setImpact(null); setConfirming(false); setPerr(null); }}
@@ -1100,24 +1085,14 @@ function WeightsSection({ weights, error, canControl, unread, modeInForce, onSav
               <>what changes: {String(pv.change ?? "—")}</>,
               ...(iv ? [<>the replay estimate over {iv.windowDays} days: {iv.modes.reduce((t, m) => t + m.long.pass + m.long.fail + m.short.pass + m.short.fail, 0)} quorum checks flip and {iv.differing} stances change; your set {accPct(iv.tuner.accuracy)} right against {accPct(iv.tuner.activeAccuracy)} for the active set{impactWorse(iv) ? " (worse on the tuner's own replay)" : ""}</>] : []),
               "every mode's quorum uses your set from the next 15m decision (scalp, intraday, swing and range)",
-              <>auto-tuning pauses: the hourly sweep activates and rolls back nothing until you resume; its arms are drawn around your set{pinned ? "" : <> and the set in force now (<span className="mono">{String(pv.from)}</span>) is kept as the set before the pin</>}</>,
+              <>the tuner keeps running from your set: its arms are drawn around it, an hourly sweep replaces it only with a set better on discovery and holdout (Holm), and the reverse shadow may roll it back to the set before the pin{pinned ? "" : <> (the set in force now, <span className="mono">{String(pv.from)}</span>)</>}</>,
+              str(pv.cooldown_until)
+                ? <>cooldown: the tuner&apos;s next automatic change no earlier than {dayClockPair(pv.cooldown_until)} (7 days after its own last change; your pin starts none)</>
+                : "no cooldown: the tuner may replace your set from its next sweep, only with a set better on discovery and holdout",
               "not an era switch and no rule_version token: each decision records the set's id (witness_weights_id) with source owner",
-              "an Omega event (witness_weights_pinned) and one Telegram line",
-              "to return: Resume hands your set to the tuner as its seed; the tuner may move it from its next sweep, only for a set better on discovery and holdout (the 7-day cooldown is between its own automatic changes)"
+              "an Omega event (witness_weights_pinned) and one Telegram line"
             ]}
             onCancel={() => setConfirming(false)} onConfirm={() => void pinIt()} />
-        ) : null}
-        {resume ? (
-          <ConfirmBox title="Resume auto-tuning from your set?" tone="late" confirmLabel="Resume" busy={saving}
-            lines={[
-              <><span className="mono">{String(resume.active)}</span> stays active as the tuner&apos;s seed (source auto-tuned); the arms are drawn around it</>,
-              ...(obj(resume.auto_before_pin) ? [<>after 100 decisions the reverse shadow compares it with the set before the pin (<span className="mono">{String(resume.auto_before_pin.id)}</span>)</>] : []),
-              str(resume.cooldown_until)
-                ? <>cooldown: the tuner&apos;s next automatic change no earlier than {dayClockPair(resume.cooldown_until)} ({num(resume.cooldown_days) ? resume.cooldown_days : 7} days after its own last change; the resume starts none)</>
-                : "no cooldown: the tuner may change it from its next sweep, only for a set better on discovery and holdout",
-              "an Omega event (witness_weights_resumed) and one Telegram line"
-            ]}
-            onCancel={() => setResume(null)} onConfirm={() => void resumeIt()} />
         ) : null}
         <StatusLine status={status} words={weightsErrorWords} />
         {!draft ? (
@@ -1146,9 +1121,9 @@ function WeightsSection({ weights, error, canControl, unread, modeInForce, onSav
           </>
         ) : null}
         {!pin ? <div className="flex items-center gap-1.5 text-[11.5px]"><Lock className="h-3.5 w-3.5 text-muted" aria-hidden="true" /><span>{WEIGHTS_READ_ONLY_NOTE}</span></div>
-          : !owner ? <div className="flex items-center gap-1.5 text-[11.5px]"><Lock className="h-3.5 w-3.5 text-muted" aria-hidden="true" /><span>Owner only: viewer.can_control is false, so the pin and the resume are not shown.</span></div>
+          : !owner ? <div className="flex items-center gap-1.5 text-[11.5px]"><Lock className="h-3.5 w-3.5 text-muted" aria-hidden="true" /><span>Owner only: viewer.can_control is false, so the pin is not shown.</span></div>
           : !pin.canPin ? <div className="flex items-center gap-1.5 text-[11.5px]"><Lock className="h-3.5 w-3.5 text-muted" aria-hidden="true" /><span>{PIN_REFUSED_WORD[pin.tuner] ?? "The owner's pin is not offered in this tuner state."}</span></div>
-          : !draft && !resume ? (
+          : !draft ? (
             <div className="flex flex-wrap items-center gap-2">
               {!pin.pinned ? <p className="w-full text-[11.5px] text-fg-2">{WEIGHTS_UNPINNED_NOTE}</p> : null}
               <button type="button" disabled={saving} className={clsx(BTN, "border-white/10 bg-white/4 text-fg")} onClick={edit}>Set weights manually</button>

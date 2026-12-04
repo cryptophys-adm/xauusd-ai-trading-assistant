@@ -77,7 +77,7 @@ export async function nexusFacts(env) {
     "decision.engine_enabled": decisionEngineEnabled(env),
     "decision.cadence": "15m",
     "decision.witness_weights": weights,
-    // Item 7: "owner_pinned" while the owner's pin holds (the tuner paused); else as before.
+    // Item 7: "owner_pinned" while the owner's set is active (the tuner keeps running from it, 2026-12-04); else as before.
     "decision.witness_tuning": tuningFrozen(env) ? "default" : witnessSource === "owner" ? "owner_pinned" : "auto",
     "decision.guardrails": guards,
     "decision.confirmation_required": guards.includes("confirmation"),

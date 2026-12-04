@@ -1127,7 +1127,16 @@
       "verdict": "collecting"
     }
   ],
-  "reverse": null,
+  "reverse": {
+    "previous_id": "ww:fc13d536",
+    "since": "2026-12-02T08:15:00.000Z",
+    "rooms": 104,
+    "previous_better": 3,
+    "active_better": 4,
+    "p_value": 1,
+    "previous_accuracy": 0.538,
+    "active_accuracy": 0.545
+  },
   "history": [
     {
       "kind": "activated",
@@ -1174,6 +1183,7 @@
       "id": "ww:8a07a2cb"
     },
     "cooldown_until": "2026-12-06T14:00:00.000Z",
+    "owner_seed": null,
     "bounds": {
       "keys": [
         "D1",

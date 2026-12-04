@@ -1451,6 +1451,7 @@
       "id": "ww:fc13d536"
     },
     "cooldown_until": "2026-12-06T14:00:00.000Z",
+    "owner_seed": null,
     "bounds": {
       "keys": [
         "D1",

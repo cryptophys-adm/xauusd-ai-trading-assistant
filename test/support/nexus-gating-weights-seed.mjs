@@ -5,21 +5,23 @@
 //                                 days, its arms with their verdicts, the reverse shadow and the history.
 //   weighting-engine-frozen.json  WITNESS_TUNING_MODE default: the B-11 set, source default, no arms.
 //   weighting-engine-pinned.json  item 7 (#837): the owner pinned a set (the 1-hour room raised, the rest rescaled by the
-//                                 tuner's own shiftWeights) on 2026-12-02; the tuner paused, its arms drawn around the
-//                                 owner's set, no reverse shadow; owner_pin from the tuner's ownerPinView.
+//                                 tuner's own shiftWeights) on 2026-12-02; the tuner keeps running from it (2026-12-04):
+//                                 its arms drawn around the owner's set, the reverse shadow against the set before the
+//                                 pin; owner_pin from the tuner's ownerPinView.
+//   weighting-engine-seeded.json  2026-12-04: the tuner replaced the owner's set at its next sweep with a better arm
+//                                 (source auto_tuned, owner_pin.pinned false, owner_seed kept as information).
 //   weights-pin-preview.json      POST /omega/api/witness-weights { weights }: setOwnerWitnessWeights' preview (no write).
 //   weights-impact.json           POST /omega/api/witness-weights/replay { weights }: witnessWeightsImpact's body, its
 //                                 counts from the tuner's own witnessImpact and replayFidelity over synthetic stored
 //                                 decisions (a seeded generator below; the real replay reads D1).
-//   weights-resume-preview.json   POST /omega/api/witness-weights/resume {}: resumeWitnessTuning's preview (no write).
 // The replay's counts are stated here (a seed, not a capture); the shape is readWitnessTuning's (test GT21 checks both).
 // Regenerate: node test/support/nexus-gating-weights-seed.mjs --write
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { EXTENDED_WITNESS_WEIGHTS } from "../../src/decision-engine.mjs";
-import { OWNER_WITNESS_BOUNDS, WITNESS_KEYS, WITNESS_TUNING_VERSION, WITNESS_TIMEFRAME, neighbourWeights, ownerPinView, ownerWeightsOf, replayFidelity, replayDecision, shiftWeights, weightsChange, witnessImpact, witnessWeightsId } from "../../src/witness-tuning.mjs";
+import { OWNER_SEED_WORD, OWNER_WITNESS_BOUNDS, WITNESS_KEYS, autoCooldownUntil, WITNESS_TUNING_VERSION, WITNESS_TIMEFRAME, neighbourWeights, ownerPinView, ownerWeightsOf, replayFidelity, replayDecision, shiftWeights, weightsChange, witnessImpact, witnessWeightsId } from "../../src/witness-tuning.mjs";
 
-export const WEIGHTS_FILES = { "weighting-engine.json": "auto", "weighting-engine-frozen.json": "frozen", "weighting-engine-pinned.json": "pinned", "weights-pin-preview.json": "pinPreview", "weights-impact.json": "impact", "weights-resume-preview.json": "resumePreview" };
+export const WEIGHTS_FILES = { "weighting-engine.json": "auto", "weighting-engine-frozen.json": "frozen", "weighting-engine-pinned.json": "pinned", "weights-pin-preview.json": "pinPreview", "weights-impact.json": "impact", "weighting-engine-seeded.json": "seeded" };
 
 const B11 = { ...EXTENDED_WITNESS_WEIGHTS };
 const head = { version: WITNESS_TUNING_VERSION, family: "witness_weighting", timeframe: WITNESS_TIMEFRAME, name: "Decision Engine witness weights" };
@@ -90,7 +92,10 @@ export function seedWeights() {
     status: "ok", window_days: 21, scoring: "cryptophys.outcome-scoring.v3", mode: "owner_pinned",
     active: pinnedActive, default_weights: B11, ...head, rooms: 1618,
     control: { id: ownerId, weights: owner, change: "none: the active weights", scored_rooms: 1546, accuracy: 0.537, entries_taken: 411 },
-    replay_fidelity: { checks: 3112, matched: 3069, share: 0.986 }, holm: holm([]), candidates: pinnedArms, reverse: null, history: pinnedHistory
+    replay_fidelity: { checks: 3112, matched: 3069, share: 0.986 }, holm: holm([]), candidates: pinnedArms,
+    // 2026-12-04: the reverse shadow compares the owner's set with the set before the pin, as for any active set.
+    reverse: { previous_id: activeId, since: pinnedAt, rooms: 104, previous_better: 3, active_better: 4, p_value: 1, previous_accuracy: 0.538, active_accuracy: 0.545 },
+    history: pinnedHistory
   };
   pinned.owner_pin = ownerPinView({}, pinnedActive, { previous: active, history: pinnedHistory }, SEED_NOW);
 
@@ -101,7 +106,7 @@ export function seedWeights() {
       from: activeId, from_weights: active, from_source: "auto_tuned", to: ownerId, weights: owner,
       sum: Math.round(WITNESS_KEYS.reduce((t, k) => t + owner[k], 0) * 1e4) / 1e4,
       change: weightsChange(owner, active), change_from_default: weightsChange(owner),
-      tuner: "pauses until the owner resumes it", bounds: OWNER_WITNESS_BOUNDS
+      tuner: OWNER_SEED_WORD, cooldown_until: autoCooldownUntil({ history: auto.history }, SEED_NOW), bounds: OWNER_WITNESS_BOUNDS
     }
   };
   const { decisions, outcome } = syntheticReplay(active);
@@ -117,12 +122,24 @@ export function seedWeights() {
       "Stances are scored on the closed 15m bars (cryptophys.outcome-scoring.v3); not trade results in R."
     ]
   };
-  // 2026-12-04: the resume starts no cooldown; the one shown runs from the tuner's own last change (29 Nov 14:00 + 7 days).
-  const resumePreview = {
-    ok: true, confirm_required: true,
-    preview: { active: ownerId, weights: owner, pinned_at: pinnedAt, auto_before_pin: { id: activeId, weights: active }, cooldown_until: "2026-12-06T14:00:00.000Z", cooldown_days: 7 }
+  // 2026-12-04: the tuner keeps running from the owner's set. Here an arm around it (the 4-hour room down) was better on
+  // discovery and holdout; the cooldown ran from the tuner's own last change (29 Nov 14:00 + 7 days), so it replaced the
+  // owner's set at its first sweep after 6 Dec 14:00. The decisions record auto_tuned from then on.
+  const tuned = neighbourWeights(owner).find((a) => a.changed === "H4" && a.direction === "down");
+  const tunedId = tuned.id, replacedAt = "2026-12-06T14:06:00.000Z", seededNow = Date.parse("2026-12-07T09:00:00.000Z");
+  const seededHistory = [...pinnedHistory, { kind: "activated", from: ownerId, reason: `${tuned.change}: better on discovery (Holm) and no worse on the holdout`, at: replacedAt, id: tunedId }];
+  const seededActive = { id: tunedId, weights: tuned.weights, source: "auto_tuned", activated_at: replacedAt, change: weightsChange(tuned.weights) };
+  const seeded = {
+    status: "ok", window_days: 21, scoring: "cryptophys.outcome-scoring.v3", mode: "auto",
+    active: seededActive, default_weights: B11, ...head, rooms: 1630,
+    control: { id: tunedId, weights: tuned.weights, change: "none: the active weights", scored_rooms: 1558, accuracy: 0.549, entries_taken: 415 },
+    replay_fidelity: { checks: 3136, matched: 3093, share: 0.986 }, holm: holm([]),
+    candidates: neighbourWeights(tuned.weights).map((arm) => ({ ...pinnedArms[0], ...arm })),
+    reverse: { previous_id: ownerId, since: replacedAt, rooms: 76, previous_better: 2, active_better: 3, p_value: 1, previous_accuracy: 0.541, active_accuracy: 0.549 },
+    history: seededHistory
   };
-  return { auto, frozen, pinned, pinPreview, impact, resumePreview };
+  seeded.owner_pin = ownerPinView({}, seededActive, { previous: owner, history: seededHistory, activated_at: replacedAt, source: { auto: true, owner_seed: { id: ownerId, pinned_at: pinnedAt } } }, seededNow);
+  return { auto, frozen, pinned, pinPreview, impact, seeded };
 }
 
 /** A seeded generator (mulberry32): the same numbers on every run. */
