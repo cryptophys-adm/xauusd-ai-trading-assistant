@@ -25,7 +25,7 @@
 // (omega.cryptophys.work, src/ea-execution.mjs) and kept in KV under EA_CONTROL_KEY.
 
 import { applyCellGate, applyRangeMode, htfAt, loadHtfBars, structureAt, probationFrom, PROBATION_KEY, cellGateOf, regateCells } from "./htf-cells.mjs";
-import { readPlanLearning } from "./plan-learning.mjs";
+import { readPlanLearning, gateCellsOf } from "./plan-learning.mjs";
 import { gridAdaptMode, applyGridChoice, readGridChoices } from "./grid-adapt.mjs";
 import { readArmState, strategyArmMode } from "./strategy-arm.mjs";
 import { readBrokerTrigger, brokerTriggerFields } from "./broker-trigger.mjs";
@@ -308,15 +308,16 @@ async function cellGateInputs(env, { now }) {
   let probation = null;
   try { probation = probationFrom((await env?.SIGNAL_CACHE?.get?.(PROBATION_KEY)) ?? null); } catch { probation = probationFrom(null); }
   // PR-G2.4: each cell's status under the owner's bar (the code's: the stored cells as they are).
-  const base = await cellGateBase(env, { now });
-  return { ...base, cells: regateCells(base.cells, cellGateOf(env)), probation };
+  const { cells_all: cellsAll, ...base } = await cellGateBase(env, { now });
+  // CGE1: CELL_GATE_EVIDENCE_MODE "on" reads the cells with every decision's range plans (src/plan-learning.mjs gateCellsOf).
+  return { ...base, cells: regateCells(gateCellsOf({ cells: base.cells, cells_all: cellsAll }, env), cellGateOf(env)), probation };
 }
 async function cellGateBase(env, { now }) {
   if (cellMemo.inputs && now - cellMemo.at < BASIS_TTL_MS) return cellMemo.inputs;
   let inputs = { htf: null, cells: [] };
   try {
     const [bars, state] = await Promise.all([loadHtfBars(env), readPlanLearning(env)]);
-    inputs = { htf: htfAt(bars, now), cells: Array.isArray(state?.cells) ? state.cells : [], structure: structureAt(bars, now) };
+    inputs = { htf: htfAt(bars, now), cells: Array.isArray(state?.cells) ? state.cells : [], structure: structureAt(bars, now), ...(Array.isArray(state?.cells_all) ? { cells_all: state.cells_all } : {}) };
   } catch { inputs = { htf: null, cells: [] }; }
   cellMemo = { at: now, inputs };
   return inputs;

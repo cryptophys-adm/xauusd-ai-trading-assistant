@@ -154,6 +154,6 @@ export async function zoneScenario({ se, de, ea, pp, pa, pl }, { db, kv, modes =
   await de.runDecisionEngine(run, { barClose: CLOSE, now: NOW, clock: () => NOW + 5_000, loaded });
   const stored = run.DB.raw.prepare("SELECT decision_json FROM engine_decisions").get()?.decision_json ?? null;
   await pl.runPlanLearning(run, { now: Date.parse(CLOSE) + 3 * H1, bars: [] });
-  const planRows = run.DB.raw.prepare(`SELECT ${PLAN_COLUMNS}${extraColumns} FROM plan_setups ORDER BY setup_key`).all().map((r) => ({ ...r }));
+  const planRows = run.DB.raw.prepare(`SELECT ${PLAN_COLUMNS}${extraColumns} FROM plan_setups WHERE source <> 'range_all' ORDER BY setup_key`).all().map((r) => ({ ...r }));
   return { strategy, guards: { long: assessment.guards.long, short: assessment.guards.short }, record, evidence, messages, signal, management, recap, analysis, stored, planRows, run };
 }

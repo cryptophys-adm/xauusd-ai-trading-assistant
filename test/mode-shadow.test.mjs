@@ -118,7 +118,7 @@ test("MSH-5 the plan learner derives shadow setups (their own keys, source, rule
   const later = Date.parse(CLOSE) + 3 * HOUR;
   const run = await runPlanLearning(env, { now: later, bars: risingBars(Date.parse(CLOSE)) });
   assert.deepEqual([run.status, run.added, run.resolved, run.shadow], ["ok", 2, 2, { added: 3, extended: 0, resolved: 3, unavailable: 0 }]);
-  const rows = env.DB.raw.prepare("SELECT setup_key, mode, agent, source, rule_version, status, results_json FROM plan_setups ORDER BY setup_key").all();
+  const rows = env.DB.raw.prepare("SELECT setup_key, mode, agent, source, rule_version, status, results_json FROM plan_setups WHERE source <> 'range_all' ORDER BY setup_key").all();
   const shadow = rows.filter((r) => r.source === "shadow");
   assert.deepEqual(shadow.map((r) => [r.setup_key, r.mode, r.agent]), [
     ["shadow:range:OANDA:XAUUSD:15:1794229200000:BUY:range_fade", "range", "range_fade"],
@@ -206,7 +206,8 @@ test("MSH-6b the plan learner's own reads (learner, referee, agents' records, ra
     return { status: out.status, setups: st.setups, learned: st.learned, walk_forward: st.walk_forward, agents: st.agents, cells: st.cells };
   // The learner's own reads (the state's rows and counts, the first-run check); the write path's reads (the keys already
   // stored, the replay queues, the HTF tagging) see every row by design.
-  }, { checked: (sql) => /status = 'resolved'|MIN\(opened_at\)|LIMIT 1/.test(sql) });
+    // CGE1: the range_all recording's own start check (where its rows begin) is a write-path read too.
+  }, { checked: (sql) => /status = 'resolved'|MIN\(opened_at\)|LIMIT 1/.test(sql) && !/WHERE source = \? LIMIT 1/.test(sql) });
   assert.deepEqual([live.setups.resolved, live.agents.map((a) => a.agent), live.cells], [12, ["zone_pullback"], []]);
   assert.notDeepEqual(unfiltered.cells, live.cells, "without the filter the shadow range setups would pass a cell");
 });
