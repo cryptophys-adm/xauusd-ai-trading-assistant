@@ -41,7 +41,8 @@ import { blackoutWindow, readControl, rangeCellGateMode } from "./ea-signal.mjs"
 import { strategyArmMode } from "./strategy-arm.mjs";
 import { strategyExecutionEnabled } from "./strategy-agents.mjs";
 import { gridAdaptMode } from "./grid-adapt.mjs";
-import { CELL_GATE, RANGE_GATED_AGENTS, cellGateOf } from "./htf-cells.mjs";
+import { CELL_GATE, RANGE_GATED_AGENTS, cellGateOf, cellStatus } from "./htf-cells.mjs";
+import { readPlanLearning, cellEvidenceMode, RANGE_ALL_SOURCE } from "./plan-learning.mjs";
 import { TP1_MIN_R, tp1MinROf, SQUEEZE_RULE } from "./strategy-engine.mjs";
 import { ZONE_NEED } from "./zone-types.mjs";
 import { readHarmonicNavMetrics } from "./harmonic-nav-metrics.mjs";
@@ -68,7 +69,9 @@ export const GATING_FS1_CONTROLS = Object.freeze(["ZONE_PRIORITY", "ZONE_AHEAD_M
   "STRATEGY_VETOES_OFF"]);
 // RFC2c: its three switches are shown read only (changed on the Feature switches page); so is ICT_SETUP_MODE
 // (src/ict-setup.mjs), on the ICT setup node; and RFC2c's follow-up ORB_REGIME_ROUTER_MODE.
-export const GATING_FS1_READ_ONLY = Object.freeze(["GRID_ADAPT_MODE", "HARMONIC_PRZ_LEVEL_MODE", "HARMONIC_NAV_MODE", "profit_lock_gate", "limit_first", "SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE", "ICT_SETUP_MODE", "ORB_REGIME_ROUTER_MODE", "MSS_WITNESS_MODE", "PRE_COUNCIL_GATES_MODE"]);
+export const GATING_FS1_READ_ONLY = Object.freeze(["GRID_ADAPT_MODE", "HARMONIC_PRZ_LEVEL_MODE", "HARMONIC_NAV_MODE", "profit_lock_gate", "limit_first", "SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE", "ICT_SETUP_MODE", "ORB_REGIME_ROUTER_MODE", "MSS_WITNESS_MODE", "PRE_COUNCIL_GATES_MODE",
+  // CGE1: the range cell evidence switch, on the Cell gate node (read only here).
+  "CELL_GATE_EVIDENCE_MODE"]);
 export const GATING_FS1_KEYS = Object.freeze([...GATING_FS1_CONTROLS, ...GATING_FS1_READ_ONLY]);
 
 /** The Omega settings the page shows; the first two are the owner's controls here (POST /omega/api/settings). */
@@ -413,6 +416,24 @@ async function smcZoneAheadRecent(env, now) {
   } catch { return null; }
 }
 
+/**
+ * Pure (CGE1): the range cells both ways from the plan learner's state, for the Cell gate node: null while
+ * CELL_GATE_EVIDENCE_MODE is off (or the state has no cell_evidence yet). Each cell's live record and its record with every
+ * decision's range plans (range_all), each with its status under the bar in force, and which one the gate reads.
+ * Counts, R and statuses only: no price.
+ */
+export function cellEvidencePart(state, env) {
+  const mode = cellEvidenceMode(env);
+  const ev = state?.cell_evidence;
+  if (mode === "off" || !ev || !Array.isArray(ev.cells)) return null;
+  const bar = cellGateOf(env);
+  const side = (x) => { const setups = num(x?.setups) ?? 0, mean = num(x?.mean_r); return { setups, mean_r: mean, status: cellStatus(setups, mean, bar) }; };
+  return {
+    mode, source: RANGE_ALL_SOURCE, gate_reads: mode === "on" ? "live+range_all" : "live", bar: { min_setups: bar.min_setups, min_mean_r: bar.min_mean_r },
+    cells: ev.cells.filter((c) => RANGE_GATED_AGENTS.includes(c?.agent)).map((c) => ({ agent: c.agent, side: c.side, context: c.context, n_live: num(c.n_live) ?? 0, n_range_all: num(c.n_range_all) ?? 0, live: side(c.live), with_range_all: side(c.with_range_all) }))
+  };
+}
+
 /** Pure: every mode's thresholds with the live knobs (modeThresholds), the code's own, and the knob registry. */
 export function thresholdPart(env, { mode, knobs = {}, owned = {}, rooms = null, since = {} } = {}) {
   const modes = Object.fromEntries(Object.keys(MODE_THRESHOLDS).map((m) => {
@@ -695,8 +716,9 @@ async function lastPlan(env) {
  */
 export async function readGatingView(rawEnv, { now = Date.now() } = {}) {
   const env = readOnlyEnv(rawEnv);
-  const [decision, mode, knobs, settings, plan, egRecent, smcRecent, owned, rooms, since, mssRecent] = await Promise.all([
-    latestDecision(env), tradingMode(env).catch(() => null), readKnobOverrides(env, { now }).catch(() => ({})), omegaSettings(env), lastPlan(env), recentExecutionGating(env), smcZoneAheadRecent(env, now), readOwnerKnobs(env).catch(() => ({})), readRoomPins(env).catch(() => null), readKnobSince(env).catch(() => ({})), mssWitnessRecent(env, now)
+  const [decision, mode, knobs, settings, plan, egRecent, smcRecent, owned, rooms, since, mssRecent, learned] = await Promise.all([
+    latestDecision(env), tradingMode(env).catch(() => null), readKnobOverrides(env, { now }).catch(() => ({})), omegaSettings(env), lastPlan(env), recentExecutionGating(env), smcZoneAheadRecent(env, now), readOwnerKnobs(env).catch(() => ({})), readRoomPins(env).catch(() => null), readKnobSince(env).catch(() => ({})), mssWitnessRecent(env, now),
+    cellEvidenceMode(env) === "off" ? Promise.resolve(null) : readPlanLearning(env).catch(() => null)
   ]);
   let switches = null;
   try {
@@ -730,7 +752,9 @@ export async function readGatingView(rawEnv, { now = Date.now() } = {}) {
     smc_zone_ahead: { latest: smcZoneAheadPart(decision), recent: smcRecent },
     // MSS witness (src/mss-witness.mjs): the latest decision's per-timeframe MSS and counterfactual, and the last
     // MSS_TALLY_DAYS days' would_change (to BUY, SELL, WAIT); null parts while MSS_WITNESS_MODE is off or unreadable.
-    mss_witness: { latest: mssWitnessPart(decision), recent: mssRecent }
+    mss_witness: { latest: mssWitnessPart(decision), recent: mssRecent },
+    // CGE1: the range cells live only and with every decision's range plans (null while CELL_GATE_EVIDENCE_MODE is off).
+    cell_evidence: cellEvidencePart(learned, env)
   });
 }
 

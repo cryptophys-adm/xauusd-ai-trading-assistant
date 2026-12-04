@@ -28,7 +28,7 @@
 // Shadow only: nothing here reaches a room, a decision, the EA signal or Omega. Applying a learned plan is
 // a later, owner-approved step. Switch: PLAN_LEARNING_MODE = "shadow" (default) | "off".
 
-import { RANGE_GATED_AGENTS, CELL_GATE, cellRecords, htfAt, htfContext, loadHtfBars, isRanging } from "./htf-cells.mjs";
+import { RANGE_GATED_AGENTS, CELL_GATE, HTF_CONTEXTS, cellRecords, cellStatus, cellKey, htfAt, htfContext, loadHtfBars, isRanging } from "./htf-cells.mjs";
 import { simulateSignal, ledgerSeries, toMs, decisionCloseMs, validSignal, FILL_WINDOW_MS, TRADING_MODES } from "./signal-ledger.mjs";
 import { signTestP, SHADOW_SIGNIFICANCE } from "./shadow-versions.mjs";
 import { modeShadowEvidence, ruleVersionOf, ensureModeShadowSchema } from "./mode-shadow.mjs";
@@ -36,6 +36,36 @@ import { FRESH_PATTERN_SOURCE, FRESH_PATTERN_PREFIX, freshPatternModeOf } from "
 import { RANGE_BOTH_SOURCE, RANGE_BOTH_PREFIX, RANGE_BOTH_DAILY_CAP, RANGE_EPISODE_BACKFILL_DAYS, rangeShadowMode, rangeKeyOf, rangeRuleVersionOf, capRangeBoth, logRangeBothCapped, rangeEpisodesFrom, writableEpisodes, ensureRangeEpisodesSchema } from "./range-shadow.mjs";
 
 export const PLAN_LEARNING_VERSION = "cryptophys.plan-learning.v2";
+
+// CGE1 (the owner 2026-12-04, verbatim: "ini juga tidak akan pernah ada setup : his range strategy's side in this H4/D1
+// context is still collecting evidence (30 replayed setups needed): no live trade yet. cell_collecting / sweep_reversal
+// SELL (neutral): collecting evidence, 0/30 setups"; relayed by the orchestrator). The range cells filled only from live
+// setups, and a live setup is recorded only from a decision whose council stance is BUY or SELL, on that side
+// (loadDecisions, decisionPlans): a range strategy's plan in a WAIT decision, or on the other side, was never counted, so a
+// new H4/D1 context could sit at 0 setups for weeks. Every decision's range plans are now recorded as plan_setups with
+// source 'range_all' (key "rangeall:" + the live rule's key): any stance, both sides, the same setup rules and replay
+// (control arm only, as range_both), the same H4/D1 context tagging, at most RANGE_ALL_DAILY_CAP a UTC day. A plan the
+// live source records (a BUY or SELL decision's own side) is not recorded again. Recording is unconditional and evidence
+// only: nothing here places a trade. CELL_GATE_EVIDENCE_MODE decides who reads it: "off" (code default) nobody;
+// "record" the plan learner's state and Nexus Gating show each cell twice (live, live + range_all) while the gate reads
+// live only; "on" the cell gate (and the pre-council gate's copy of it) reads live + range_all. The bar is unchanged.
+export const RANGE_ALL_SOURCE = "range_all";
+export const RANGE_ALL_PREFIX = "rangeall:";
+export const RANGE_ALL_DAILY_CAP = 300;
+export const CELL_GATE_EVIDENCE_MODES = Object.freeze(["off", "record", "on"]);
+/** The switch: "record" or "on" as set, anything else (the default) "off". */
+export function cellEvidenceMode(env) {
+  const v = String(env?.CELL_GATE_EVIDENCE_MODE ?? "off").trim().toLowerCase();
+  return v === "record" || v === "on" ? v : "off";
+}
+/**
+ * Pure: the cells the range cell gate reads from the learned state: live + range_all (`cells_all`) under "on" when the
+ * state carries them, else the live cells (`cells`) as before.
+ */
+export function gateCellsOf(state, env) {
+  if (cellEvidenceMode(env) === "on" && Array.isArray(state?.cells_all)) return state.cells_all;
+  return Array.isArray(state?.cells) ? state.cells : [];
+}
 export const PLAN_LEARNING_KEY = "plan-learning:state:v1";
 export const ENTRY_SHIFTS = Object.freeze([0, 0.1, 0.2, 0.3]);
 export const STOP_SCALES = Object.freeze([0.5, 0.65, 0.8, 1, 1.25]);
@@ -384,6 +414,50 @@ export function rangeBothSetupsFrom(rows, { rangeKey }) {
 }
 
 /**
+ * Pure (CGE1): the range_all setups of engine decisions of any stance (`rows`: decision_key, decided_at, stance, side =
+ * the decision's trade side, atr_h1, mode, regime, plans = its strategy_plans): the range strategies' plans on BOTH sides
+ * through the live setup rules (setupsFrom), except the plans the live source already records (a BUY or SELL decision
+ * whose trade side is its stance: that side's plans, loadDecisions and decisionPlans). Key "rangeall:" before the live
+ * rule's key; source range_all. Oldest first.
+ */
+export function rangeAllSetupsFrom(rows) {
+  const plans = [];
+  for (const r of rows || []) {
+    const liveSide = (r?.stance === "BUY" || r?.stance === "SELL") && r.side === r.stance ? r.stance : null;
+    for (const side of ["BUY", "SELL"]) {
+      if (side === liveSide) continue;
+      plans.push(...decisionPlans({ ...r, side }).filter((d) => RANGE_GATED_AGENTS.includes(d.agent)));
+    }
+  }
+  const list = plans.filter((d) => finite(d.close_ms)).sort((a, b) => a.close_ms - b.close_ms);
+  return setupsFrom(list).map((s) => ({ ...s, setup_key: `${RANGE_ALL_PREFIX}${s.setup_key}`, source: RANGE_ALL_SOURCE }))
+    .sort((a, b) => a.opened_ms - b.opened_ms || (a.setup_key < b.setup_key ? -1 : 1));
+}
+
+/**
+ * Pure (CGE1): the cells each way: `live` (the live setups, as the gate reads them today) and `all` (live + range_all,
+ * one setup per opening decision, agent and side, the live one first), and per cell both records with their status under
+ * `gate` (the bar in force): [{ agent, side, context, n_live, n_range_all, live: { setups, mean_r, status }, with_range_all:
+ * { setups, mean_r, status } }].
+ */
+export function cellEvidence(liveRows, allRows, { arm = CONTROL_ARM, gate = CELL_GATE } = {}) {
+  const live = (liveRows || []).filter((s) => RANGE_GATED_AGENTS.includes(s?.agent));
+  const seen = new Set(live.map((s) => `${s.decision_key}|${s.agent}|${s.side}`));
+  const extra = (allRows || []).filter((s) => RANGE_GATED_AGENTS.includes(s?.agent) && !seen.has(`${s.decision_key}|${s.agent}|${s.side}`));
+  const cellsLive = cellRecords(live, { arm }), cellsAll = cellRecords([...live, ...extra], { arm });
+  const keys = new Set([...cellsLive, ...cellsAll].map((c) => cellKey(c.agent, c.side, c.context)));
+  const find = (list, k) => list.find((c) => cellKey(c.agent, c.side, c.context) === k) ?? null;
+  const ctxOf = (s) => (HTF_CONTEXTS.includes(s.htf) ? s.htf : "unknown");
+  const view = (c) => ({ setups: c?.setups ?? 0, mean_r: c?.mean_r ?? null, status: cellStatus(c?.setups ?? 0, c?.mean_r ?? null, gate) });
+  const rows = [...keys].sort().map((k) => {
+    const [agent, side, context] = k.split("|");
+    const n = (list) => list.filter((s) => s.agent === agent && s.side === side && ctxOf(s) === context && finite(s.results?.[arm]?.r)).length;
+    return { agent, side, context, n_live: n(live), n_range_all: n(extra), live: view(find(cellsLive, k)), with_range_all: view(find(cellsAll, k)) };
+  });
+  return { live: cellsLive, all: cellsAll, rows };
+}
+
+/**
  * Pure (FP1, src/fresh-pattern.mjs): the pattern_fresh setups of engine decisions of any stance (`rows`: decision_key,
  * decided_at, atr_h1, mode, regime, plans = the decision's fresh_plans) through the live setup rules (setupsFrom). The
  * key is "fresh:" before the live rule's key (never another source's key); source pattern_fresh. Oldest first.
@@ -410,6 +484,19 @@ async function loadRangeDecisions(db, sinceIso) {
   return (await db.prepare(`SELECT decision_key, decided_at, json_extract(decision_json, '$.strategy.atr_h1') AS atr_h1, json_extract(decision_json, '$.trading_mode') AS mode,
       json_extract(decision_json, '$.context.regime_1h') AS regime, json_extract(decision_json, '$.strategy_plans') AS plans
     FROM engine_decisions WHERE bar_close >= ? AND json_extract(decision_json, '$.context.regime_1h') LIKE '%-ranging' ORDER BY bar_close`).bind(sinceIso).all()).results || [];
+}
+
+/** CGE1: every engine decision since `sinceIso` (any stance), as rangeAllSetupsFrom reads it. */
+async function loadAllRangeDecisions(db, sinceIso) {
+  return (await db.prepare(`SELECT decision_key, decided_at, stance, json_extract(decision_json, '$.trade.side') AS side,
+      json_extract(decision_json, '$.strategy.atr_h1') AS atr_h1, json_extract(decision_json, '$.trading_mode') AS mode,
+      json_extract(decision_json, '$.context.regime_1h') AS regime, json_extract(decision_json, '$.strategy_plans') AS plans
+    FROM engine_decisions WHERE bar_close >= ? ORDER BY bar_close`).bind(sinceIso).all()).results || [];
+}
+/** CGE1: where the range_all setups start: the window once some are stored, else the backfill (as the live setups). */
+async function rangeAllSince(db, { now }) {
+  const stored = await db.prepare("SELECT setup_key FROM plan_setups WHERE source = ? LIMIT 1").bind(RANGE_ALL_SOURCE).first();
+  return stored ? { since: now - PLAN_RULES.window_days * DAY, empty: false } : { since: now - PLAN_RULES.backfill_days * DAY, empty: true };
 }
 
 /**
@@ -575,6 +662,26 @@ export async function runPlanLearning(env, { now = Date.now(), bars = null } = {
       logRangeBothCapped(capped.capped);
       await runAll(db, bothWrites);
     }
+    // CGE1: every decision's range plans (any stance, both sides) in their own rows (source range_all), whatever the
+    // switch says; only CELL_GATE_EVIDENCE_MODE decides who reads them (buildState).
+    const allOut = { added: 0, extended: 0, resolved: 0, unavailable: 0, capped: [] };
+    {
+      const stamp = iso(now);
+      const ra = await rangeAllSince(db, { now });
+      const allKnown = new Map(((await db.prepare("SELECT setup_key, last_seen_at, status FROM plan_setups WHERE source = ? AND opened_at >= ?").bind(RANGE_ALL_SOURCE, iso(ra.since)).all()).results || []).map((r) => [r.setup_key, r]));
+      const fresh = [], allWrites = [];
+      for (const s of rangeAllSetupsFrom(await loadAllRangeDecisions(db, iso(ra.since)))) {
+        const k = allKnown.get(s.setup_key);
+        if (!k) { if (!ra.empty && s.opened_ms - ra.since < HOUR) continue; fresh.push(s); }
+        else if (k.status === "open" && toMs(k.last_seen_at) < s.last_seen_ms) { allWrites.push(setupExtend(db, s, stamp)); allOut.extended += 1; }
+      }
+      const counts = Object.fromEntries(((await db.prepare("SELECT substr(opened_at, 1, 10) AS day, COUNT(*) AS n FROM plan_setups WHERE source = ? AND opened_at >= ? GROUP BY day").bind(RANGE_ALL_SOURCE, iso(ra.since - DAY)).all()).results || []).map((r) => [r.day, Number(r.n) || 0]));
+      const capped = capRangeBoth(fresh, counts, RANGE_ALL_DAILY_CAP);
+      for (const s of capped.kept) allWrites.push(...setupInserts(db, s, { stamp, source: RANGE_ALL_SOURCE, ruleVersion: liveRule }));
+      allOut.added = capped.kept.length;
+      allOut.capped = capped.capped;
+      await runAll(db, allWrites);
+    }
     // FP1 (src/fresh-pattern.mjs): the fresh 15m pattern plans in their own rows (source pattern_fresh), whatever the
     // council chose, while FRESH_PATTERN_MODE is not "off"; replayed on the control arm only, in their own queue.
     const freshOn = freshPatternModeOf(env) !== "off";
@@ -600,19 +707,21 @@ export async function runPlanLearning(env, { now = Date.now(), bars = null } = {
     // (a limit entry fills only when a bar trades through it within fillWindowOf; an at-level plan's market band).
     const openBoth = rangeOn ? ((await db.prepare("SELECT * FROM plan_setups WHERE status = 'open' AND source = ? AND last_seen_at <= ? ORDER BY opened_at LIMIT 200").bind(RANGE_BOTH_SOURCE, iso(now - PLAN_RULES.setup_gap_ms)).all()).results || []).map((r) => ({ ...fromRow(r), source: RANGE_BOTH_SOURCE })) : [];
     const openFresh = freshOn ? ((await db.prepare("SELECT * FROM plan_setups WHERE status = 'open' AND source = ? AND last_seen_at <= ? ORDER BY opened_at LIMIT 200").bind(FRESH_PATTERN_SOURCE, iso(now - PLAN_RULES.setup_gap_ms)).all()).results || []).map((r) => ({ ...fromRow(r), source: FRESH_PATTERN_SOURCE })) : [];
+    const openAll = ((await db.prepare("SELECT * FROM plan_setups WHERE status = 'open' AND source = ? AND last_seen_at <= ? ORDER BY opened_at LIMIT 200").bind(RANGE_ALL_SOURCE, iso(now - PLAN_RULES.setup_gap_ms)).all()).results || []).map((r) => ({ ...fromRow(r), source: RANGE_ALL_SOURCE }));
     let resolved = 0, unavailable = 0;
-    if (open.length || openShadow.length || openBoth.length || openFresh.length) {
+    if (open.length || openShadow.length || openBoth.length || openFresh.length || openAll.length) {
       const series = bars ?? (await ledgerSeries(env)).bars;
       const updates = [];
       const controlOnly = PLAN_ARMS.filter((a) => a.id === CONTROL_ARM);
-      for (const s of [...open, ...openShadow, ...openBoth, ...openFresh]) {
-        const isShadow = s.source === "shadow", isBoth = s.source === RANGE_BOTH_SOURCE, isFresh = s.source === FRESH_PATTERN_SOURCE;
-        const out = replaySetup(s, series, isShadow || isBoth || isFresh ? { now, arms: controlOnly } : { now });
+      for (const s of [...open, ...openShadow, ...openBoth, ...openFresh, ...openAll]) {
+        const isShadow = s.source === "shadow", isBoth = s.source === RANGE_BOTH_SOURCE, isFresh = s.source === FRESH_PATTERN_SOURCE, isAll = s.source === RANGE_ALL_SOURCE;
+        const out = replaySetup(s, series, isShadow || isBoth || isFresh || isAll ? { now, arms: controlOnly } : { now });
         if (out.status === "open") continue;
         updates.push(db.prepare("UPDATE plan_setups SET status = ?, resolved_at = ?, results_json = ?, updated_at = ? WHERE setup_key = ?").bind(out.status, iso(out.resolved_ms ?? now), out.status === "resolved" ? JSON.stringify(out.results) : null, iso(now), s.setup_key));
         if (isShadow) shadow[out.status === "resolved" ? "resolved" : "unavailable"] += 1;
         else if (isBoth) both[out.status === "resolved" ? "resolved" : "unavailable"] += 1;
         else if (isFresh) freshOut[out.status === "resolved" ? "resolved" : "unavailable"] += 1;
+        else if (isAll) allOut[out.status === "resolved" ? "resolved" : "unavailable"] += 1;
         else if (out.status === "resolved") resolved += 1; else unavailable += 1;
       }
       await runAll(db, updates);
@@ -631,9 +740,13 @@ export async function runPlanLearning(env, { now = Date.now(), bars = null } = {
     if (rangeOn) { try { episodes = await updateRangeEpisodes(db, { now }); } catch (e) { episodes = { status: "failed", error: String(e?.message ?? e).slice(0, 200) }; } }
     const previous = await readPlanLearning(env);
     // The learned state is the live setups' only: shadow and range_both work alone leave it as it is.
-    const shadowOut = { ...(shadowOn ? { shadow } : {}), ...(rangeOn ? { range_both: both, range_episodes: episodes } : {}), ...(freshOn ? { pattern_fresh: freshOut } : {}) };
-    if (!added && !extended && !resolved && !unavailable && !tagged && previous?.version === PLAN_LEARNING_VERSION && Array.isArray(previous?.cells)) return { status: "unchanged", setups: previous.setups?.resolved ?? 0, ...shadowOut };
-    const state = await buildState(db, { now });
+    const shadowOut = { ...(shadowOn ? { shadow } : {}), ...(rangeOn ? { range_both: both, range_episodes: episodes } : {}), ...(freshOn ? { pattern_fresh: freshOut } : {}), ...(cellEvidenceMode(env) === "off" ? {} : { range_all: allOut }) };
+    // CGE1: off keeps today's state and result (no cells_all, no range_all count); record and on rebuild when range_all
+    // moved or the state lacks it.
+    const evidenceMode = cellEvidenceMode(env);
+    const evidenceStale = evidenceMode === "off" ? previous != null && "cells_all" in previous : !Array.isArray(previous?.cells_all) || previous?.cell_evidence?.mode !== evidenceMode || allOut.added > 0 || allOut.resolved > 0 || allOut.unavailable > 0;
+    if (!added && !extended && !resolved && !unavailable && !tagged && !evidenceStale && previous?.version === PLAN_LEARNING_VERSION && Array.isArray(previous?.cells)) return { status: "unchanged", setups: previous.setups?.resolved ?? 0, ...shadowOut };
+    const state = await buildState(db, { now, evidenceMode });
     await env.SIGNAL_CACHE?.put?.(PLAN_LEARNING_KEY, JSON.stringify(state));
     return { status: "ok", added, extended, resolved, unavailable, setups: state.setups.resolved, verdict: state.walk_forward.verdict, global_pick: state.learned.global.pick, ...shadowOut };
   } catch (e) {
@@ -641,7 +754,7 @@ export async function runPlanLearning(env, { now = Date.now(), bars = null } = {
   }
 }
 
-async function buildState(db, { now }) {
+async function buildState(db, { now, evidenceMode = "off" }) {
   // MS2: the learner, the referee, the agents' records and the range cells read the live setups only.
   const rows = ((await db.prepare(`SELECT * FROM plan_setups WHERE status = 'resolved' AND ${LIVE_SETUPS} AND opened_at >= ? ORDER BY opened_at`).bind(iso(now - PLAN_RULES.learn_days * DAY)).all()).results || []).map(fromRow);
   const counts = (await db.prepare(`SELECT SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END) AS open, SUM(CASE WHEN status = 'unavailable' THEN 1 ELSE 0 END) AS unavailable, MIN(opened_at) AS since FROM plan_setups WHERE ${LIVE_SETUPS}`).first()) || {};
@@ -656,8 +769,17 @@ async function buildState(db, { now }) {
     agents: agentRecords(rows),
     // The range strategies' records per cell (agent x side x H4/D1 context) and the gate's bar (src/htf-cells.mjs).
     cells: cellRecords(rows, { arm: CONTROL_ARM }),
-    cell_gate: CELL_GATE
+    cell_gate: CELL_GATE,
+    // CGE1 (record or on): the cells with every decision's range plans (cells_all) and each cell both ways.
+    ...(evidenceMode === "off" ? {} : await cellEvidenceState(db, rows, { now, evidenceMode }))
   };
+}
+
+/** CGE1: the state's cells_all and cell_evidence from the live rows and the resolved range_all setups. */
+async function cellEvidenceState(db, liveRows, { now, evidenceMode }) {
+  const allRows = ((await db.prepare(`SELECT * FROM plan_setups WHERE status = 'resolved' AND source = ? AND opened_at >= ? ORDER BY opened_at`).bind(RANGE_ALL_SOURCE, iso(now - PLAN_RULES.learn_days * DAY)).all()).results || []).map(fromRow);
+  const ev = cellEvidence(liveRows, allRows, { arm: CONTROL_ARM });
+  return { cells_all: ev.all, cell_evidence: { mode: evidenceMode, source: RANGE_ALL_SOURCE, daily_cap: RANGE_ALL_DAILY_CAP, cells: ev.rows } };
 }
 
 /** The learned state (KV), or null. */
