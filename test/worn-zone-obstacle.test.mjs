@@ -9,6 +9,7 @@ import * as de from "../src/decision-engine.mjs";
 import * as ea from "../src/ea-signal.mjs";
 import { planIntents, OMEGA_DEFAULTS } from "../src/omega-engine.mjs";
 import {
+  withQuorum, trendExempt, isInternal15, zoneSkip, TREND_EXEMPT_SHARE,
   WORN_ZONE_OBSTACLE_MODES, WORN_ZONE_OBSTACLE_RULE_TOKEN, wornZoneObstacleMode, wornZoneObstacleRuleToken, wornSkipped, isWornZone,
   wornObFlags, wornZoneObstacleReading, obstacleObs, wornZoneObstacleRecord
 } from "../src/worn-zone-obstacle.mjs";
@@ -65,8 +66,8 @@ test("WZ-2 the worn mark is the zone typing's, wherever a zone carries it; the O
   assert.deepEqual(wornObFlags(zones, [...bars, { ...bars[0], close_time: new Date(now + M15).toISOString(), high: 100.5, low: 99.5 }], 4, { now }), [true, false, false]);
   assert.deepEqual(wornObFlags(zones, bars, null, { now }), [false, false, false]);
   assert.equal(wornZoneObstacleReading("off", { smcZones: zones, m15Bars: bars, atrH1: 4, now }), null);
-  assert.deepEqual(wornZoneObstacleReading("record", { smcZones: zones, m15Bars: bars, atrH1: 4, now }), { mode: "record", ob_worn: [true, false, false] });
-  assert.deepEqual(wornZoneObstacleReading("on", { m15Bars: bars, atrH1: 4, now }), { mode: "on", ob_worn: [] });
+  assert.deepEqual(wornZoneObstacleReading("record", { smcZones: zones, m15Bars: bars, atrH1: 4, now }), { mode: "record", ob_worn: [true, false, false], internal_zones: [] });
+  assert.deepEqual(wornZoneObstacleReading("on", { m15Bars: bars, atrH1: 4, now }), { mode: "on", ob_worn: [], internal_zones: [] });
 });
 
 test("WZ-3 zone_ahead under on: the worn opposing zone ahead no longer blocks; a fresh one still does", () => {
@@ -189,14 +190,19 @@ test("WZ-8 off is byte-equal to unset; record equals off but for strategy.worn_z
 
 test("WZ-9 record's stamp: per side, the checks that flip under on (the capture's long: zone_ahead fail → pass), the worn counts, allowed today and under on", () => {
   const r = run(build("record"), { WORN_ZONE_OBSTACLE_MODE: "record" })[0].record.worn_zone_obstacle;
-  assert.ok(r.flips.long.some((f) => f.check === "zone_ahead" && f.to === "pass"), JSON.stringify(r.flips));
+  assert.ok(r.flips.long.some((f) => f.check === "zone_ahead" && f.to === "pass" && f.reason === "worn"), JSON.stringify(r.flips));
   assert.ok(r.worn.zones >= 1 && r.worn.zones <= r.worn.of_zones);
   // A flip is not a change while another check still fails: would_change reads the sides' allowed only.
   assert.equal(r.would_change, r.allowed.long !== r.allowed_on.long || r.allowed.short !== r.allowed_on.short);
   const flip = { long: [{ id: "zone_ahead", pass: false }, { id: "quorum", pass: true }], short: [{ id: "zone_ahead", pass: false }, { id: "quorum", pass: false }] };
   const flipOn = { long: [{ id: "zone_ahead", pass: true }, { id: "quorum", pass: true }], short: [{ id: "zone_ahead", pass: true }, { id: "quorum", pass: false }] };
   const fr = wornZoneObstacleRecord({ mode: "record", checks: flip, shadowChecks: flipOn });
-  assert.deepEqual(fr.flips, { long: [{ check: "zone_ahead", to: "pass" }], short: [{ check: "zone_ahead", to: "pass" }] });
+  // Without the worn-only arm a flip reads "worn" (the rule's own reason).
+  assert.deepEqual(fr.flips, { long: [{ check: "zone_ahead", to: "pass", reason: "worn" }], short: [{ check: "zone_ahead", to: "pass", reason: "worn" }] });
+  // With the worn-only arm: a flip the worn rule alone makes is "worn"; one only the exemption makes, "trend_exempt".
+  const wornOnly = { long: flipOn.long, short: flip.short };
+  const fr2 = wornZoneObstacleRecord({ mode: "record", checks: flip, shadowChecks: flipOn, wornChecks: wornOnly });
+  assert.deepEqual(fr2.flips, { long: [{ check: "zone_ahead", to: "pass", reason: "worn" }], short: [{ check: "zone_ahead", to: "pass", reason: "trend_exempt" }] });
   assert.deepEqual([fr.allowed, fr.allowed_on, fr.would_change], [{ long: false, short: false }, { long: true, short: false }, true]);
   assert.equal(typeof r.allowed.long, "boolean");
   assert.equal(typeof r.allowed_on.long, "boolean");
@@ -234,4 +240,70 @@ test("WZ-11 hashes and readers: no ENGINE_CODE file changes; the EA signal's gat
   for (const f of ["ea-signal", "omega-engine", "omega-broker", "position-manager", "limit-council", "pre-council-gates"]) {
     assert.doesNotMatch(readFileSync(new URL(`../src/${f}.mjs`, import.meta.url), "utf8"), /worn-zone-obstacle|WORN_ZONE_OBSTACLE/, f);
   }
+});
+
+// The trend exemption (owner 2026-12-04 ~10:45Z, "Pengecualian trend kuat"): under on, a side whose weighted quorum share
+// is at least 0.70 is not blocked by a 15m internal-tier zone or OB ahead; swing-tier and higher-timeframe zones, and any
+// zone under a weaker quorum, still block.
+const q = (short_share) => ({ long_share: Math.max(0, 0.9 - short_share), short_share, neutral_share: 0.1, score: -short_share });
+
+test("WZ-12 the 09:15-09:45 shape on smc_zone_ahead: a fresh 15m internal demand OB ahead of a short passes at a 0.73-0.79 short quorum, blocks at 0.65; a 1H OB at 0.79 still blocks; swing-tier 15m still blocks", () => {
+  assert.equal(TREND_EXEMPT_SHARE, 0.7);
+  // The incident's OB: 15m, internal, score 1.0 (strong), never revisited (fresh), 1.2-1.5 ATR ahead of the short (0.57-0.81R).
+  const ob = (over) => ({ state: "active", side: "demand", tier: "internal", top: 94.8, bottom: 94.4, mitigation_pct: 0, buy_pct: 0.865, vol_total: 100, origin_time: 1, ...over });
+  const plan = { entry: 100, stop: 106.4 }; // risk 6.4, need max(1R, 0.75 ATR) = 6.4; the OB 1.3 ATR (5.2) ahead = 0.81R
+  const strategyOf = (tf, over = {}) => {
+    const zones = smcObZones({ [tf]: { order_blocks: [ob(over)] } });
+    return { smc_ob: { mode: "on", zones, atr_h1: 4, trend: -0.08 }, worn_zone_obstacle: { mode: "on", ob_worn: zones.map(() => false), internal_zones: [] } };
+  };
+  const block = (s, share) => smcVerdictOf(withQuorum(s, q(share)), plan, -1).block;
+  const s15 = strategyOf("15");
+  assert.equal(s15.smc_ob.zones[0].strong, true, "the incident OB is strong");
+  for (const share of [0.73, 0.76, 0.79]) assert.equal(block(s15, share), false, `short quorum ${share}: exempt`);
+  assert.equal(block(s15, 0.65), true, "a weaker quorum: still blocks");
+  assert.equal(block(s15, 0.6999), true, "just under 0.70: still blocks");
+  assert.equal(block(strategyOf("60"), 0.79), true, "a 1H OB at 0.79: still blocks");
+  assert.equal(block(strategyOf("15", { tier: "swing" }), 0.79), true, "a swing-tier 15m OB at 0.79: still blocks");
+  // The long side is not exempt by the short's quorum; record and off never exempt.
+  assert.equal(trendExempt(withQuorum(s15, q(0.79)), 1), false);
+  const rec = { ...s15, worn_zone_obstacle: { ...s15.worn_zone_obstacle, mode: "record" } };
+  assert.equal(withQuorum(rec, q(0.79)), rec);
+  assert.equal(smcVerdictOf(withQuorum(rec, q(0.79)), plan, -1).block, true);
+});
+
+test("WZ-13 the same on zone_ahead and room: a 15m internal-tier key zone (KEY_LEVEL_SET smc_ict's internal_15m) ahead of a short is skipped at 0.76, not at 0.65; a 1H key zone at 0.79 still blocks", () => {
+  const zone = (low, high, extra = {}) => ({ low, high, price: (low + high) / 2, candidate: true, ds: { type: "demand", strength: "strong", freshness: "fresh", score: 3 }, ...extra });
+  const internal = zone(98.6, 99);
+  const strategy = (zones, internalZones) => ({ price: 100, atr_h1: 4, trend: -0.08, key_levels: { zones }, worn_zone_obstacle: { mode: "on", ob_worn: [], internal_zones: internalZones } });
+  const plan = { entry: 100, stop: 102 };
+  const s = strategy([internal], [{ low: 98.6, high: 99 }]);
+  const oa = (share) => { const sq = withQuorum(s, q(share)); return zoneAhead(plan, [{ low: 98.6, high: 99, zone_type: "demand", zone_strength: "strong", zone_freshness: "fresh", zone_rank: "candidate" }], { dir: -1, atrH1: 4, trend: -0.08, skip: zoneSkip(sq, -1) }); };
+  assert.equal(oa(0.76).o_type, null, "exempt: the internal 15m zone is skipped");
+  assert.equal(oa(0.65).would_block, true, "0.65: it blocks");
+  // Not listed as 15m internal (a 1H zone): blocks at 0.79.
+  const s1h = strategy([internal], []);
+  assert.equal(zoneAhead(plan, [{ low: 98.6, high: 99, zone_type: "demand", zone_strength: "strong", zone_freshness: "fresh", zone_rank: "candidate" }], { dir: -1, atrH1: 4, trend: -0.08, skip: zoneSkip(withQuorum(s1h, q(0.79)), -1) }).would_block, true);
+  assert.equal(isInternal15({ low: 98.6, high: 99 }, s), true);
+  assert.equal(isInternal15({ low: 98.6, high: 99 }, s1h), false);
+  // room: internal 15m walls make no squeeze on the exempt side only (the squeeze is per side once exempt).
+  const walls = strategy([zone(97, 98), zone(101.5, 102)], [{ low: 97, high: 98 }, { low: 101.5, high: 102 }]);
+  assert.equal(se.squeezeOf(withQuorum(walls, q(0.76)), { dir: -1 }).squeezed, false);
+  assert.equal(se.squeezeOf(withQuorum(walls, q(0.65)), { dir: -1 }).squeezed, true);
+  assert.equal(se.squeezeOf(withQuorum(walls, q(0.76)), { dir: 1 }).squeezed, true, "the long is not exempt");
+  assert.equal(se.squeezeOf(withQuorum(strategy([zone(97, 98), zone(101.5, 102)], []), q(0.79)), { dir: -1 }).squeezed, true, "unlisted (1H) walls still squeeze");
+});
+
+test("WZ-14 the guardrails end to end: the short's smc_zone_ahead check passes at 0.76 and fails at 0.65 under on; record never changes it", () => {
+  const ON_ENV = { ...ZONE_ON, SMC_ZONE_AHEAD_MODE: "on" };
+  const base = build("on");
+  const price = base.price, atr = base.atr_h1;
+  // A strong 15m internal demand OB 0.4 ATR under price, inside the room the short needs (its risk is under 1 ATR here).
+  const zones = smcObZones({ "15": { order_blocks: [{ state: "active", side: "demand", tier: "internal", top: price - 0.4 * atr, bottom: price - 0.6 * atr, mitigation_pct: 0, buy_pct: 0.865, vol_total: 100, origin_time: 1 }] } });
+  const withOb = (mode) => ({ ...base, smc_ob: { mode: "on", zones, atr_h1: atr, trend: base.trend }, worn_zone_obstacle: { mode, ob_worn: [false], internal_zones: [] } });
+  const smc = (s, share) => de.guardrailsFor(-1, { cards: [], quorum: q(share), strategy: withQuorum(s, q(share)), inputs: SLIM, now: SLIM.now, env: ON_ENV }).checks.find((c) => c.id === "smc_zone_ahead");
+  const atHigh = smc(withOb("on"), 0.76), atLow = smc(withOb("on"), 0.65), recHigh = smc(withOb("record"), 0.76);
+  assert.ok(atHigh && atLow && recHigh);
+  assert.equal(atLow.pass, false, atLow.detail);
+  assert.equal(recHigh.pass, atLow.pass, "record decides as today");
+  assert.equal(atHigh.pass, true, atHigh.detail);
 });

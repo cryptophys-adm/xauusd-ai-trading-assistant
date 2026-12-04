@@ -217,7 +217,7 @@ export function smcVerdictOf(strategy, plan, dir) {
   const s = strategy?.smc_ob;
   if (!s) return null;
   // WORN_ZONE_OBSTACLE_MODE "on" (src/worn-zone-obstacle.mjs): a worn OB never blocks; every OB otherwise.
-  return smcZoneAhead(plan, obstacleObs(strategy, s.zones), { dir, atrH1: s.atr_h1, trend: s.trend });
+  return smcZoneAhead(plan, obstacleObs(strategy, s.zones, dir), { dir, atrH1: s.atr_h1, trend: s.trend });
 }
 
 /**

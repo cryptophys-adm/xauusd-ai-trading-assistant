@@ -18,13 +18,19 @@
 //   smc_zone_ahead   a worn OB never blocks (smcVerdictOf);
 //   room             the squeeze's nearest key zones below and above skip worn ones (squeezeOf);
 //   D2 TP1           KEY_LEVEL_SET smc_ict's TP1 choice skips worn zones (tradeLevels' skipWorn).
-// A fresh or tested zone blocks exactly as before. Only decision guardrails narrow; the EA signal's own gates and Omega's
+// A fresh or tested zone blocks exactly as before, with one exemption (the owner, 2026-12-04 ~10:45Z, picked from options:
+// "Pengecualian trend kuat"): on a side whose weighted quorum share is at least TREND_EXEMPT_SHARE (0.70), a 15m
+// internal-tier order block or zone ahead does not block that side either (zone_ahead, smc_zone_ahead and room). A
+// swing-tier zone, any 1H, 4H, daily or weekly zone, and every fresh zone under a weaker quorum still block. Internal:
+// an SMC OB's own tier (smc_ob.zones); a key zone of KEY_LEVEL_SET smc_ict whose box is a 15m internal-tier OB or breaker
+// (smcIctSet's internal_15m). A zone of the "all" set has no tier, so it is never exempt. Only decision guardrails narrow; the EA signal's own gates and Omega's
 // checks (AGENTS.md rule 8) are untouched.
 //
 // Modes (FS1 plans row; code default "off", deployed "record"):
 //   off     nothing is computed: every output is byte-equal to before this module.
-//   record  the strategy carries worn_zone_obstacle { mode: "record", ob_worn }; decision.worn_zone_obstacle records,
-//           price-free, which checks would flip on each side under "on" (a shadow guardrailsFor), and nothing else moves.
+//   record  the strategy carries worn_zone_obstacle { mode: "record", ob_worn, internal_zones }; decision.worn_zone_obstacle
+//           records, price-free, which checks would flip on each side under "on" and why ("worn" when the worn rule alone
+//           flips it, "trend_exempt" when only the exemption does: two shadow guardrailsFor), and nothing else moves.
 //   on      the rules above are in force; the rule token +worn_zone_obstacle:on restarts the mode evidence.
 
 import { zoneTouches, freshnessOf, ZONE_RULES } from "./zone-types.mjs";
@@ -34,6 +40,8 @@ export const WORN_ZONE_OBSTACLE_MODES = Object.freeze(["off", "record", "on"]);
 export const WORN_ZONE_OBSTACLE_RULE_TOKEN = "worn_zone_obstacle:on";
 /** The checks a worn zone can decide (the record's flips are read for these only). */
 export const WORN_ZONE_CHECKS = Object.freeze(["zone_ahead", "smc_zone_ahead", "room", "reward", "levels"]);
+/** The trend exemption's quorum: the side's weighted share at least this (owner 2026-12-04, "Pengecualian trend kuat"). */
+export const TREND_EXEMPT_SHARE = 0.7;
 
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
 
@@ -71,17 +79,53 @@ export function wornObFlags(zones, m15Bars, atrH1, { now = Date.now() } = {}) {
  * Pure: the strategy's worn_zone_obstacle reading, or null under "off" (the strategy as before). `ob_worn`: the worn
  * flags of smc_ob.zones (wornObFlags), [] without an SMC reading.
  */
-export function wornZoneObstacleReading(mode, { smcZones = null, m15Bars = [], atrH1 = null, now = Date.now() } = {}) {
+export function wornZoneObstacleReading(mode, { smcZones = null, m15Bars = [], atrH1 = null, now = Date.now(), internalZones = [] } = {}) {
   if (mode !== "record" && mode !== "on") return null;
-  return { mode, ob_worn: Array.isArray(smcZones) ? wornObFlags(smcZones, m15Bars, atrH1, { now }) : [] };
+  return { mode, ob_worn: Array.isArray(smcZones) ? wornObFlags(smcZones, m15Bars, atrH1, { now }) : [], internal_zones: Array.isArray(internalZones) ? internalZones : [] };
 }
 
-/** Pure: the OB zones that can block under the strategy's mode (every zone unless "on"; then the ones not worn). */
-export function obstacleObs(strategy, zones) {
+/**
+ * Pure: the strategy with the trend exemption's sides marked from the decision's quorum (trend_exempt { long, short }:
+ * the side's weighted share at least TREND_EXEMPT_SHARE), under "on" only; the strategy itself otherwise.
+ * `exempt: false` marks no side (the record's worn-only arm).
+ */
+export function withQuorum(strategy, quorum, { exempt = true } = {}) {
+  if (!wornSkipped(strategy)) return strategy;
+  const at = (x) => exempt && isNum(x) && x >= TREND_EXEMPT_SHARE;
+  return { ...strategy, worn_zone_obstacle: { ...strategy.worn_zone_obstacle, trend_exempt: { long: at(quorum?.long_share), short: at(quorum?.short_share) } } };
+}
+/** Pure: is a side (dir 1 long, -1 short) trend-exempt on this strategy (withQuorum marked it, under "on")? */
+export const trendExempt = (strategy, dir) => wornSkipped(strategy) && strategy?.worn_zone_obstacle?.trend_exempt?.[dir > 0 ? "long" : "short"] === true;
+
+const r2 = (v) => Math.round(v * 100) / 100;
+/** Pure: a zone is a 15m internal-tier one (an SMC OB's own tier and timeframe, or a key zone listed in internal_zones). */
+export function isInternal15(z, strategy) {
+  if (z?.tf === "15" || z?.tf === "15m") { if (z.tier === "internal") return true; if (z.tier === "swing") return false; }
+  if (!isNum(z?.low) || !isNum(z?.high)) return false;
+  const list = Array.isArray(strategy?.worn_zone_obstacle?.internal_zones) ? strategy.worn_zone_obstacle.internal_zones : [];
+  return list.some((x) => x.low === r2(z.low) && x.high === r2(z.high));
+}
+
+/**
+ * Pure: zoneAhead's skip predicate for a side under "on" (a worn zone; on a trend-exempt side also a 15m internal-tier
+ * zone), or null when nothing is skipped.
+ */
+export function zoneSkip(strategy, dir) {
+  if (!wornSkipped(strategy)) return null;
+  const exempt = trendExempt(strategy, dir);
+  return (z) => isWornZone(z) || (exempt && isInternal15(z, strategy));
+}
+
+/**
+ * Pure: the OB zones that can block a side under the strategy's mode (every zone unless "on"; then the ones not worn and,
+ * on a trend-exempt side, not a 15m internal-tier OB).
+ */
+export function obstacleObs(strategy, zones, dir = 0) {
   const list = Array.isArray(zones) ? zones : [];
   if (!wornSkipped(strategy)) return list;
   const flags = Array.isArray(strategy?.worn_zone_obstacle?.ob_worn) ? strategy.worn_zone_obstacle.ob_worn : [];
-  return list.filter((z, i) => flags[i] !== true && z?.worn !== true);
+  const exempt = trendExempt(strategy, dir);
+  return list.filter((z, i) => flags[i] !== true && z?.worn !== true && !(exempt && z?.tf === "15" && z?.tier === "internal"));
 }
 
 /**
@@ -91,19 +135,26 @@ export function obstacleObs(strategy, zones) {
  * direction ("pass" when a failing check would pass, "fail" the other way); would_change: a side's allowed changes (every
  * check passing today against under "on"), so a flip that leaves another failing check in place is not a change.
  */
-export function wornZoneObstacleRecord({ mode, checks = null, shadowChecks = null, counts = null } = {}) {
+export function wornZoneObstacleRecord({ mode, checks = null, shadowChecks = null, wornChecks = null, counts = null, trendExempt: te = null } = {}) {
   if (mode !== "record" && mode !== "on") return null;
-  const out = { version: WORN_ZONE_OBSTACLE_VERSION, mode, ...(counts ? { worn: counts } : {}) };
+  const out = { version: WORN_ZONE_OBSTACLE_VERSION, mode, ...(counts ? { worn: counts } : {}), ...(te ? { trend_exempt: te } : {}) };
   if (mode !== "record" || !checks || !shadowChecks) return out;
-  const flipsOf = (live, shadow) => {
-    const by = new Map((shadow || []).map((c) => [c.id, c.pass]));
+  const passOf = (list, id) => { const c = (list || []).find((x) => x.id === id); return c ? c.pass : null; };
+  // reason: "worn" when the worn rule alone (wornChecks, the arm without the exemption) already flips the check,
+  // "trend_exempt" when only the exemption does.
+  const flipsOf = (live, shadow, wornOnly) => {
     const f = [];
-    for (const c of live || []) if (by.has(c.id) && by.get(c.id) !== c.pass) f.push({ check: c.id, to: by.get(c.id) ? "pass" : "fail" });
-    for (const c of shadow || []) if (!(live || []).some((x) => x.id === c.id)) f.push({ check: c.id, to: c.pass ? "pass" : "fail" });
+    const ids = [...new Set([...(live || []).map((c) => c.id), ...(shadow || []).map((c) => c.id)])];
+    for (const id of ids) {
+      const a = passOf(live, id), b = passOf(shadow, id);
+      if (b === null || a === b) continue;
+      const w = wornOnly ? passOf(wornOnly, id) : b;
+      f.push({ check: id, to: b ? "pass" : "fail", reason: w === b && w !== a ? "worn" : "trend_exempt" });
+    }
     return f;
   };
   const allowed = (list) => (list || []).every((c) => c.pass);
-  const long = flipsOf(checks.long, shadowChecks.long), short = flipsOf(checks.short, shadowChecks.short);
+  const long = flipsOf(checks.long, shadowChecks.long, wornChecks?.long), short = flipsOf(checks.short, shadowChecks.short, wornChecks?.short);
   const now = { long: allowed(checks.long), short: allowed(checks.short) }, on = { long: allowed(shadowChecks.long), short: allowed(shadowChecks.short) };
   return { ...out, flips: { long, short }, allowed: now, allowed_on: on, would_change: now.long !== on.long || now.short !== on.short };
 }

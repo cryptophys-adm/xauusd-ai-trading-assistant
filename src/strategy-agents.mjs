@@ -25,7 +25,7 @@
 // "on" (default) | "off" (only zone_pullback; nothing else is computed or recorded).
 
 import { d2Target } from "./key-level-set.mjs";
-import { wornSkipped, isWornZone } from "./worn-zone-obstacle.mjs";
+import { wornSkipped, isWornZone, zoneSkip } from "./worn-zone-obstacle.mjs";
 import { planForDirection, zoneLevels, SCALP_TARGET, TP1_MIN_R, tp1KeyZoneOf, entryZoneOf } from "./strategy-engine.mjs";
 import { patternInfo, PATTERN_CATALOG } from "./chart-patterns.mjs";
 import { CONFIDENCE_STABLE_BAND } from "./agent-confidence.mjs";
@@ -146,7 +146,8 @@ export function finishPlan(agent, dir, { entry, stop, atLevel, entryNote, stopNo
     ...(types ? { zone_types: types } : {})
   };
   // Z0 (recorded only): the nearest decisive opposing zone ahead, last, on the final entry and stop (src/zone-types.mjs).
-  return withZoneAhead(plan, ctx.strategy, dir);
+  const skip = zoneSkip(ctx.strategy, dir);
+  return withZoneAhead(plan, ctx.strategy, dir, skip ? { skip } : {});
 }
 
 const zonePullback = Object.freeze({

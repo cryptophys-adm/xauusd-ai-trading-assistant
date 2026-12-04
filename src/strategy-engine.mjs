@@ -26,7 +26,7 @@ import { readWarRoom } from "./war-room.mjs";
 import { readNewsDaily } from "./news-daily.mjs";
 import { loadHudSnapshot } from "./hud-store.mjs";
 import { KEY_LEVEL_SET_MODES, KEY_LEVEL_SET_RULES, keyLevelSetMode, smcIctSet, filteredReading, d2Target, keyLevelSetSummary } from "./key-level-set.mjs";
-import { WORN_ZONE_OBSTACLE_MODES, wornZoneObstacleMode, wornZoneObstacleReading, wornSkipped, isWornZone } from "./worn-zone-obstacle.mjs";
+import { WORN_ZONE_OBSTACLE_MODES, wornZoneObstacleMode, wornZoneObstacleReading, wornSkipped, isWornZone, trendExempt, isInternal15, zoneSkip } from "./worn-zone-obstacle.mjs";
 import { buildKeyLevels, buildKeyLevelsWithHarmonic, keyLevelsByChart, keyLevelFamiliesModes, BROKER_LIQUIDITY_FAMILY } from "./key-level-agent.mjs";
 import { harmonicPrzLevelMode, harmonicPrzScan, harmonicMicroOf, harmonicPrzCautions } from "./harmonic-prz-levels.mjs";
 import { harmonicNavInputs, navTargetLevels } from "./harmonic-nav.mjs";
@@ -284,13 +284,14 @@ export function roomAtrOf(v) {
  * Pure: the corridor price stands in: { squeezed, corridor, corridor_atr, needed, below, above } (the facing
  * edges of the two zones; below and above are { low, high } or null), or null without a price or a 1H range.
  */
-export function squeezeOf(strategy, { corridorAtr = SQUEEZE_RULE.corridor_atr } = {}) {
+export function squeezeOf(strategy, { corridorAtr = SQUEEZE_RULE.corridor_atr, dir = 0 } = {}) {
   const price = strategy?.price, atr = strategy?.atr_h1;
   if (!isNum(price) || !isNum(atr) || atr <= 0) return null;
   const reach = Math.max(1, 0.3 * atr) / 3;
   // WORN_ZONE_OBSTACLE_MODE "on" (src/worn-zone-obstacle.mjs): a worn key zone is no wall of the squeeze.
-  const skipWorn = wornSkipped(strategy);
-  const major = (strategy.key_levels?.zones || []).filter((z) => z?.candidate === true && isNum(z.low) && isNum(z.high) && z.low <= z.high && !(skipWorn && isWornZone(z)));
+  // On a trend-exempt side (`dir`, the guardrails' own) a 15m internal-tier zone is no wall either.
+  const skipWorn = wornSkipped(strategy), exempt = Boolean(dir) && trendExempt(strategy, dir);
+  const major = (strategy.key_levels?.zones || []).filter((z) => z?.candidate === true && isNum(z.low) && isNum(z.high) && z.low <= z.high && !(skipWorn && isWornZone(z)) && !(exempt && isInternal15(z, strategy)));
   const b = major.filter((z) => z.high < price - reach).sort((x, y) => y.high - x.high)[0] ?? null;
   const a = major.filter((z) => z.low > price + reach).sort((x, y) => x.low - y.low)[0] ?? null;
   const slim = (z) => (z ? { low: r2(z.low), high: r2(z.high) } : null);
@@ -319,7 +320,8 @@ export function planForDirection(strategy, dir, { scalp = false, keyZone = false
   const kzArgs = d2 ? { keyZone: "d2", tp1MinR, targets: strategy.key_levels?.liquidity_targets ?? [], ...(wornSkipped(strategy) ? { skipWorn: true } : {}) } : keyZone ? { keyZone: true, tp1MinR } : {};
   const plan = tradeLevels({ dir, price: strategy.price, levels: zoneLevels(strategy.key_levels?.zones, { qualified: scalp && SCALP_TARGET.qualified }), atrH1: strategy.atr_h1, inZone: Boolean(sameWay && strategy.plan?.at_level), zoneNote: setupNote, ...(scalp ? { targetGapAtr: SCALP_TARGET.targetGapAtr } : {}), ...kzArgs, ...(entryZone ? { entryZone: true } : {}) });
   // Z0 (recorded only): the nearest decisive opposing zone ahead, last, on the final entry and stop (src/zone-types.mjs).
-  const out = withZoneAhead(plan, strategy, dir);
+  const skip = zoneSkip(strategy, dir);
+  const out = withZoneAhead(plan, strategy, dir, skip ? { skip } : {});
   // RFC2c (SL_LIQUIDITY_BUFFER_MODE "on" only; src/execution-gating.mjs): the stop moved beyond an open liquidity pool it
   // sits just inside, the RRR recomputed. `slBuffer` ({ pools, atrH1 }) is passed only under "on": otherwise the plan as before.
   return slBuffer ? slLiquidityBuffered(out, dir, slBuffer) : out;
@@ -642,7 +644,7 @@ export function buildStrategy({ rooms = {}, news = null, macro = null, macroScor
     // PR-RFC2b-SMC: the SMC OBs for the smc_zone_ahead check and record, only while SMC_ZONE_AHEAD_MODE is "record" or "on".
     ...(smcOb ? { smc_ob: smcObReading(smcOb, { atrH1: r2(atrH1), trend: r2(trend) }) } : {}),
     // WORN_ZONE_OBSTACLE_MODE record / on: the mode and the SMC OBs' worn flags (smc_ob.zones' order); absent under "off".
-    ...(wzMode !== "off" ? { worn_zone_obstacle: wornZoneObstacleReading(wzMode, { smcZones: smcOb?.mode === "record" || smcOb?.mode === "on" ? smcOb.zones : null, m15Bars, atrH1, now }) } : {}),
+    ...(wzMode !== "off" ? { worn_zone_obstacle: wornZoneObstacleReading(wzMode, { smcZones: smcOb?.mode === "record" || smcOb?.mode === "on" ? smcOb.zones : null, m15Bars, atrH1, now, internalZones: klMode === "smc_ict" && klSet ? klSet.internal_15m ?? [] : [] }) } : {}),
     // PR-RFC2b: the harmonic PRZ telemetry (price-free), only while HARMONIC_PRZ_LEVEL_MODE is "record" or "on".
     ...(harmonicPrzReading ? { harmonic_prz: harmonicPrzReading } : {})
   };

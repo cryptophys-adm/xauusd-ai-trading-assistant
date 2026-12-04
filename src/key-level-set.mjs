@@ -82,7 +82,7 @@ export function touchesOf(box, m15, fromMs) {
 export function chartBoxes(candles, tf, { now = Infinity } = {}) {
   let a;
   try { a = analyzeBars(smcBars(candles, { now, maxBars: KEY_LEVEL_SET_RULES.bars }), { timeframe: tf, opts: SMC_TOOLKIT }); } catch { return { boxes: [], pools: [] }; }
-  const box = (x, basis, side) => ({ tf, basis, side, low: x.bottom, high: x.top, from_ms: Number.isFinite(Date.parse(x.break_time ?? x.born_time ?? "")) ? Date.parse(x.break_time ?? x.born_time) : -Infinity });
+  const box = (x, basis, side) => ({ tf, basis, side, ...(x.tier === "internal" || x.tier === "swing" ? { tier: x.tier } : {}), low: x.bottom, high: x.top, from_ms: Number.isFinite(Date.parse(x.break_time ?? x.born_time ?? "")) ? Date.parse(x.break_time ?? x.born_time) : -Infinity });
   const out = [];
   for (const o of a.order_blocks || []) if (isNum(o.top) && isNum(o.bottom) && o.top > o.bottom) out.push(box(o, "ob", o.side === "demand" ? "demand" : "supply"));
   for (const o of a.breakers || []) if (isNum(o.top) && isNum(o.bottom) && o.top > o.bottom) out.push(box(o, "breaker", o.side === "demand_breaker" ? "demand" : "supply"));
@@ -175,8 +175,12 @@ export function smcIctSet({ bars = {}, price = null, atrH1 = null, sdLevels = []
   const liquidity_targets = liq.filter((l) => dist(l) > 0 && dist(l) <= R.liquidity_window_atr * atrH1)
     .map((l) => ({ ...l, side: l.low > price ? "above" : "below", label: `liquidity ${l.kind} (${l.tf})` }))
     .sort((a, b) => a.low - b.low);
+  // WORN_ZONE_OBSTACLE_MODE's trend exemption (src/worn-zone-obstacle.mjs): the kept zones that are a 15m internal-tier
+  // order block or breaker (the zone's own box; a merge keeps the higher timeframe, so a 15m zone is 15m only). Never
+  // part of a zone or the reading: read only by that switch.
+  const internal_15m = kept.filter((z) => z.tf === "15m" && z.tier === "internal" && (z.basis === "ob" || z.basis === "breaker")).map((z) => ({ low: r2(z.low), high: r2(z.high) }));
   return {
-    zones, liquidity_targets,
+    zones, liquidity_targets, internal_15m,
     sd_levels: (Array.isArray(sdLevels) ? sdLevels : []).filter((s) => sdConfirmed.includes(s)),
     counts: { raw, merged: merged.length, worn, kept: zones.length, sd_confirmed: sdConfirmed.length, liquidity: liquidity_targets.length }
   };
