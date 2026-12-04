@@ -56,7 +56,7 @@ import weightingFrozen from "../../../../test/fixtures/nexus-gating/weighting-en
 import weightingPinned from "../../../../test/fixtures/nexus-gating/weighting-engine-pinned.json";
 import weightsPinPreview from "../../../../test/fixtures/nexus-gating/weights-pin-preview.json";
 import weightsImpact from "../../../../test/fixtures/nexus-gating/weights-impact.json";
-import weightsResumePreview from "../../../../test/fixtures/nexus-gating/weights-resume-preview.json";
+import weightingSeeded from "../../../../test/fixtures/nexus-gating/weighting-engine-seeded.json";
 import gatingPass from "../../../../test/fixtures/nexus-gating/gating-pass.json";
 import gatingTrigger from "../../../../test/fixtures/nexus-gating/gating-trigger.json";
 import gatingNoPlan from "../../../../test/fixtures/nexus-gating/gating-noplan.json";
@@ -1085,8 +1085,8 @@ const WEIGHTS_OFF = { ...WE, mode: "off", active: { id: "ww:cab185ae", source: "
   weights: { D1: 0.1667, H4: 0.1667, H1: 0.1667, M15: 0.125, NEWS: 0.0833, MACRO: 0.0416, STRATEGY: 0.0833, STRATEGY_AGENTS: 0.1667 } }, candidates: [], reverse: null, history: [],
   owner_pin: { ...WE.owner_pin, tuner: "off", can_pin: false, last_change: null, cooldown_until: null } };
 const gatingWeights = (weights: any, canControl = true, weightsError: string | null = null, w: any = null) => () => <GatingView d={GM} canControl={canControl} initial={{ sel: "quorum", weights: w }} weights={weights} weightsError={weightsError} />;
-/** Item 7 (#837): the owner's draft, the pin's preview, the impact and the resume preview as the routes answer them (the seed's). */
-const WP = weightingPinned as any, PP = (weightsPinPreview as any).preview, IMP = weightsImpact as any, RP = (weightsResumePreview as any).preview;
+/** Item 7 (#837): the owner's draft, the pin's preview and the impact as the routes answer them (the seed's). */
+const WP = weightingPinned as any, PP = (weightsPinPreview as any).preview, IMP = weightsImpact as any, WS = weightingSeeded as any;
 const OWNER_DRAFT = PP.weights as Record<string, number>;
 /** PR-G2.3: a preview as setRoomPin answers it (room-pin.mjs: from, value, learner, bounds, the learner's replay of the mode). */
 const ROOM_PREVIEW = { mode: "intraday", from: 1, value: 1.25, learner: 1, pinned: false, min: 0.5, max: 1.5, step: 0.05, unit: "x 1H average range",
@@ -1245,17 +1245,18 @@ const GATING_VIEWS: Entry[] = [
       "replay over 21 days: 1612 decisions, 1540 scored · the active set 54.2% right, 402 entries · fidelity 98.6%", "Arms one step away: 23, 3 with a sample",
       "better on discovery, failed the holdout", "56.1% right against 54.2% for the active set, 52 of 1540 decided differently · Holm p 0.05",
       "reverse shadow since the last move: 380 decisions, the set before 53.1% right against 54.8% for the active set (p 0.31)", "activated by the tuner", "Set weights manually", "writes POST /omega/api/witness-weights after a preview and the confirm",
-      "cooldown: the tuner&#x27;s next automatic change no earlier than 6 Dec 14:00 UTC · 6 Dec 21:00 GMT+7"],
-    hides: ["Confirm change", "Witness weights: active against B-11\" aria-pressed", "Auto-tuning paused", "Impact preview"] },
+      "cooldown: the tuner&#x27;s next automatic activation no earlier than 6 Dec 14:00 UTC · 6 Dec 21:00 GMT+7 (7 days after its own last change; your pin starts none; a rollback may still come earlier)"],
+    hides: ["Confirm change", "Witness weights: active against B-11\" aria-pressed", "Auto-tuning paused", "Impact preview", "seeded by the owner", "Resume"] },
   { name: "GatingPanelWeightsFrozen", View: gatingWeights(weightingFrozen), fixture: {},
     shows: ["set by B-11 default", "tuner frozen at the B-11 set (WITNESS_TUNING_MODE default)", "No arms: the tuner does not replay while it is frozen", ">12.6%<", "The owner&#x27;s pin is refused while the tuner is frozen"], hides: ["against B-11:", "reverse shadow since the last move", "Last changes", "Set weights manually"] },
   { name: "GatingPanelWeightsOff", View: gatingWeights(WEIGHTS_OFF), fixture: {},
     shows: ["tuner off: GLOBAL_DECISION_WEIGHTED is off, so the base set of 8 counts", "set by base set (unweighted)", ">16.7%<", "not counted", "No arms: the tuner does not replay while it is off", "The owner&#x27;s pin is refused while GLOBAL_DECISION_WEIGHTED is off"], hides: ["Set weights manually"] },
   { name: "GatingPanelWeightsLoading", View: gatingWeights(undefined), fixture: {}, shows: ["Reading the witness weights…"] },
   { name: "GatingPanelWeightsUnread", View: gatingWeights(undefined, true, "HTTP 500"), fixture: {}, shows: ["The witness weights could not be read (HTTP 500)."] },
-  { name: "GatingPanelWeightsViewer", View: gatingWeights(WE, false), fixture: {}, shows: ["Witness weights", "· viewer", "Owner only: viewer.can_control is false, so the pin and the resume are not shown."], hides: ["Set weights manually", "Resume<"] },
+  { name: "GatingPanelWeightsViewer", View: gatingWeights(WE, false), fixture: {}, shows: ["Witness weights", "· viewer", "Owner only: viewer.can_control is false, so the pin is not shown."], hides: ["Set weights manually", "Resume<"] },
   // Item 7 (#837): the owner's pin. The draft (sliders, typed shares, locks, the sum and the bounds), the impact preview beside
-  // the pin's own preview, the confirm with WEIGHTS typed, a refusal, the pinned set with its resume, and the resume confirm.
+  // the pin's own preview, the confirm with WEIGHTS typed, a refusal, the pinned set the tuner keeps running from, and the set
+  // that replaced it (2026-12-04: no resume).
   { name: "GatingPanelWeightsEdit", View: gatingWeights(WE, true, null, { edit: true, draft: OWNER_DRAFT, locked: ["CALENDAR"] }), fixture: {},
     shows: ["Set weights manually", "draft · not saved", "aria-label=\"Daily room weight\"", "aria-label=\"Lock Calendar\"", "aria-pressed=\"true\" aria-label=\"Lock Calendar\"", "fixed 2.0% · context only",
       "sum 1.000", "1 locked", "inside the bounds and summing to 1: the server checks it again", "replay over", "Preview impact", "Reset to current", "now 19.0%"],
@@ -1269,20 +1270,30 @@ const GATING_VIEWS: Entry[] = [
     hides: ["Type WEIGHTS to confirm"] },
   { name: "GatingPanelWeightsConfirm", View: gatingWeights(WE, true, null, { edit: true, draft: OWNER_DRAFT, preview: PP, impact: IMP, confirm: true }), fixture: {},
     shows: ["Pin the witness weights to your set?", "(the tuner) → ww:8a07a2cb (owner) · 13 witnesses change", "what changes: 1-hour room up from 11.7% to 16.4%",
-      "quorum checks flip and 26 stances change; your set 52.7% right against 53.1% for the active set (worse on the tuner&#x27;s own replay)", "auto-tuning pauses", "kept as the set before the pin",
-      "witness_weights_pinned", "Type WEIGHTS to confirm", "placeholder=\"WEIGHTS\"", "Pin weights"] },
+      "quorum checks flip and 26 stances change; your set 52.7% right against 53.1% for the active set (worse on the tuner&#x27;s own replay)",
+      "the tuner keeps running from your set: its arms are drawn around it, an hourly sweep replaces it only with a set better on discovery and holdout (Holm), and the reverse shadow may roll it back to the set before the pin (the set in force now,",
+      "cooldown: the tuner&#x27;s next automatic activation no earlier than 6 Dec 14:00 UTC · 6 Dec 21:00 GMT+7 (7 days after its own last change; your pin starts none; a rollback may still come earlier)",
+      "witness_weights_pinned", "Type WEIGHTS to confirm", "placeholder=\"WEIGHTS\"", "Pin weights"],
+    hides: ["auto-tuning pauses", "Resume", "no cooldown"] },
+  // 2026-12-04: no automatic change of the tuner's within 7 days: it may replace the owner's set from its next sweep.
+  { name: "GatingPanelWeightsConfirmNoCooldown", View: gatingWeights(WE, true, null, { edit: true, draft: OWNER_DRAFT, preview: { ...PP, cooldown_until: null }, impact: IMP, confirm: true }), fixture: {},
+    shows: ["no cooldown: the tuner may replace your set from its next sweep, only with a set better on discovery and holdout", "Type WEIGHTS to confirm"], hides: ["auto-tuning pauses", "Resume"] },
   { name: "GatingPanelWeightsStale", View: gatingWeights(WE, true, null, { edit: true, draft: OWNER_DRAFT, preview: { ...PP, from: "ww:0b0b0b0b" }, impact: IMP, confirm: true, status: { phase: "failed", error: "stale" } }), fixture: {},
     shows: ["stale: the set in force moved since the preview", "ww:0b0b0b0b (the tuner) → ww:8a07a2cb", "Pin weights"] },
   { name: "GatingPanelWeightsRefused", View: gatingWeights(WE, true, null, { edit: true, draft: OWNER_DRAFT, error: "tuning_frozen" }), fixture: {},
     shows: ["refused ", "tuning_frozen: WITNESS_TUNING_MODE is default"] },
   { name: "GatingPanelWeightsPinned", View: gatingWeights(WP), fixture: {},
-    shows: ["owner pin", "set by the owner since 08:15 UTC · 15:15 GMT+7", "tuner paused: the owner pinned a set", "Auto-tuning paused since 2 Dec 08:15 UTC · 2 Dec 15:15 GMT+7", "the set before the pin <span class=\"mono\">ww:fc13d536</span>",
-      ">Resume<", "cooldown: the tuner&#x27;s next automatic change no earlier than 9 Dec 08:15 UTC · 9 Dec 15:15 GMT+7", ">before pin<", ">16.4%<", "+4.7 pts", "Arms around the owner&#x27;s set: 18, 0 with a sample", "pinned by the owner", "Set weights manually"],
-    hides: ["reverse shadow since the last move"] },
-  { name: "GatingPanelWeightsResume", View: gatingWeights(WP, true, null, { resume: RP }), fixture: {},
-    shows: ["Resume auto-tuning from your set?", "stays active as the tuner&#x27;s seed (source auto-tuned)", "the reverse shadow compares it with the set before the pin (<span class=\"mono\">ww:fc13d536</span>)",
-      "no earlier than 10 Dec 10:00 UTC · 10 Dec 17:00 GMT+7 (7 days)", "witness_weights_resumed"], hides: ["Type WEIGHTS to confirm", "Set weights manually"] },
-  { name: "GatingPanelWeightsPinnedViewer", View: gatingWeights(WP, false), fixture: {}, shows: ["owner pin", "Auto-tuning paused since", "Owner only: viewer.can_control is false"], hides: [">Resume<", "Set weights manually"] },
+    shows: ["owner pin", "set by the owner since 08:15 UTC · 15:15 GMT+7", "tuner running from the owner&#x27;s set: an hourly sweep replaces it only with a set better on discovery and holdout (Holm), and the reverse shadow may roll it back to the set before the pin",
+      "The owner&#x27;s set, active since 2 Dec 08:15 UTC · 2 Dec 15:15 GMT+7; the tuner keeps running from it and replaces it only with a set better on discovery and holdout", "the set before the pin <span class=\"mono\">ww:fc13d536</span>",
+      "cooldown: the tuner&#x27;s next automatic activation no earlier than 6 Dec 14:00 UTC · 6 Dec 21:00 GMT+7 (7 days after its own last change; your pin starts none; a rollback may still come earlier)", ">before pin<", ">16.4%<", "+4.7 pts", "Arms around the owner&#x27;s set: 18, 0 with a sample",
+      "reverse shadow since the last move: 104 decisions, the set before 53.8% right against 54.5% for the active set (p 1.00)", "pinned by the owner", "Set weights manually"],
+    hides: ["Resume", "paused", "seeded by the owner"] },
+  { name: "GatingPanelWeightsPinnedViewer", View: gatingWeights(WP, false), fixture: {}, shows: ["owner pin", "The owner&#x27;s set, active since", "Owner only: viewer.can_control is false"], hides: ["Resume", "Set weights manually"] },
+  // 2026-12-04: the tuner replaced the owner's set with a better arm at its sweep; the set in force is the tuner's, the owner's seed is information.
+  { name: "GatingPanelWeightsSeeded", View: gatingWeights(WS), fixture: {},
+    shows: ["set by the tuner since 14:06 UTC · 21:06 GMT+7", "tuner auto: the tuner is running normally", "seeded by the owner&#x27;s set <span class=\"mono\">ww:8a07a2cb</span> (set 2 Dec 08:15 UTC · 2 Dec 15:15 GMT+7); the tuner replaced it at 6 Dec 14:06 UTC · 6 Dec 21:06 GMT+7",
+      "cooldown: the tuner&#x27;s next automatic activation no earlier than 13 Dec 14:06 UTC · 13 Dec 21:06 GMT+7", "Arms one step away: 22", "activated by the tuner", "reverse shadow since the last move: 76 decisions", "Set weights manually"],
+    hides: ["owner pin", "The owner&#x27;s set, active since", "Resume", ">before pin<"] },
   { name: "GatingPanelWeightsSaved", View: gatingWeights(WP, true, null, { status: { phase: "saved", at: Date.parse("2026-12-02T08:15:00Z") } }), fixture: {}, shows: ["saved 08:15 UTC · 15:15 GMT+7", "· owner"] },
   { name: "GatingPanelWeightsOlder", View: gatingWeights({ ...WE, owner_pin: undefined }), fixture: {}, shows: ["Read only. This read carries no owner_pin"], hides: ["Set weights manually"] },
   // PR-RFC2b-SMC: the SMC order-block node under record (the seed's 1H swing Supply OB 0.4 ATR over the BUY's entry).

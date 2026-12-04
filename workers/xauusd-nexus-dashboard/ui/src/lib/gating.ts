@@ -1021,17 +1021,18 @@ export function mssTallyLine(t: any): string | null {
 /**
  * The Decision Engine's witness weights as GET /api/weighting/engine gives them (src/witness-tuning.mjs readWitnessTuning):
  * the active set beside the B-11 starting set, who set it and since when, the tuner's replay of the arms around it, the
- * reverse shadow and the history. Since #837 the owner may pin a set and resume the tuner from it (owner_pin, below).
+ * reverse shadow and the history. Since #837 the owner may pin a set (owner_pin, below); since 2026-12-04 the pin is the
+ * tuner's seed: the tuner keeps running from it and a better set replaces it.
  */
 export const WEIGHTS_BOUNDS = { min: 0.02, max: 0.28, fixed: "SESSION" } as const;
 export const TUNER_MODE_WORD: Record<string, string> = {
   auto: "auto: the tuner is running normally; an hourly sweep may move one witness at a time",
   default: "frozen at the B-11 set (WITNESS_TUNING_MODE default)",
   off: "off: GLOBAL_DECISION_WEIGHTED is off, so the base set of 8 counts",
-  owner_pinned: "paused: the owner pinned a set, so nothing activates or rolls back until the owner resumes it"
+  owner_pinned: "running from the owner's set: an hourly sweep replaces it only with a set better on discovery and holdout (Holm), and the reverse shadow may roll it back to the set before the pin"
 };
 /** Shown beside "Set weights manually" while nothing is pinned. */
-export const WEIGHTS_UNPINNED_NOTE = "Nothing is pinned, so the tuner runs normally. To pin your own set, use Set weights manually: preview its impact, then confirm; the tuner pauses until you resume it.";
+export const WEIGHTS_UNPINNED_NOTE = "Nothing is pinned, so the tuner runs normally. To pin your own set, use Set weights manually: preview its impact, then confirm; your set is active at once and the tuner keeps running from it.";
 export const WEIGHTS_SOURCE_WORD: Record<string, string> = { auto_tuned: "the tuner", default: "B-11 default", base: "base set (unweighted)", owner: "the owner" };
 export const ARM_VERDICT_WORD: Record<string, string> = {
   collecting: "collecting",
@@ -1039,7 +1040,7 @@ export const ARM_VERDICT_WORD: Record<string, string> = {
   holdout_failed: "better on discovery, failed the holdout",
   "better_than_active: activated automatically": "better: activated automatically"
 };
-export const HISTORY_KIND_WORD: Record<string, string> = { activated: "activated by the tuner", rolled_back: "rolled back by the reverse shadow", owner_pinned: "pinned by the owner", owner_resumed: "resumed by the owner" };
+export const HISTORY_KIND_WORD: Record<string, string> = { activated: "activated by the tuner", rolled_back: "rolled back by the reverse shadow", owner_pinned: "pinned by the owner", owner_resumed: "resumed by the owner (before 2026-12-04)" };
 /** An older read without owner_pin: the section stays read only. */
 export const WEIGHTS_READ_ONLY_NOTE = "Read only. This read carries no owner_pin, so the owner's pin is not offered here.";
 
@@ -1097,11 +1098,12 @@ export const armAccuracyText = (x: WeightArm): string => (x.accuracy == null || 
 
 /**
  * The owner's pin (#837, src/witness-tuning.mjs; the Omega Worker's routes, a person, same origin, JSON, the owner only):
- * POST /omega/api/witness-weights { weights } previews and { weights, confirm: true, from } pins (the tuner pauses);
- * /resume {} previews and { confirm: true, from } hands the set back to the tuner as its seed; /replay { weights, days } is
- * the read-only impact preview. The server checks everything again; the page's checks only spare a refused round trip.
+ * POST /omega/api/witness-weights { weights } previews and { weights, confirm: true, from } pins (the tuner keeps running
+ * from the owner's set); /replay { weights, days } is the read-only impact preview. The /resume route stays on the Omega
+ * Worker as a no-op confirmation for compatibility (2026-12-04: nothing to resume); the page no longer calls it. The server
+ * checks everything again; the page's checks only spare a refused round trip.
  */
-export const WEIGHTS_ROUTES = { pin: "/omega/api/witness-weights", resume: "/omega/api/witness-weights/resume", replay: "/omega/api/witness-weights/replay" } as const;
+export const WEIGHTS_ROUTES = { pin: "/omega/api/witness-weights", replay: "/omega/api/witness-weights/replay" } as const;
 /** The word the owner types to confirm a pin. */
 export const WEIGHTS_CONFIRM_WORD = "WEIGHTS";
 /** The impact preview's windows (the route takes 1 to 21 days, the tuner's window). */
@@ -1112,19 +1114,22 @@ export type OwnerPin = {
   autoBefore: { id: string; weights: Record<string, number> } | null;
   lastChange: { kind: string; at: string | null; id: string | null } | null;
   cooldownUntil: string | null; bounds: WeightsBounds;
+  /** The owner's set the tuner replaced (information only), or null. */
+  ownerSeed: { id: string; pinnedAt: string | null; replacedAt: string | null } | null;
 };
 const numMap = (x: any): Record<string, number> => Object.fromEntries(Object.entries(obj(x) ?? {}).filter(([, v]) => num(v))) as Record<string, number>;
 /** Pure: the read's owner_pin (readWitnessTuning's ownerPinView), or null for an older read (the section stays read only). */
 export function ownerPinOf(w: any): OwnerPin | null {
   const p = obj(obj(w)?.owner_pin);
   if (!p) return null;
-  const b = obj(p.bounds), ab = obj(p.auto_before_pin), lc = obj(p.last_change);
+  const b = obj(p.bounds), ab = obj(p.auto_before_pin), lc = obj(p.last_change), os = obj(p.owner_seed);
   const keys = arr(b?.keys).filter((k: unknown): k is string => typeof k === "string");
   return {
     pinned: p.pinned === true, tuner: str(p.tuner) ?? "auto", canPin: p.can_pin === true, pinnedAt: str(p.pinned_at),
     autoBefore: ab && str(ab.id) ? { id: ab.id, weights: numMap(ab.weights) } : null,
     lastChange: lc ? { kind: str(lc.kind) ?? "—", at: str(lc.at), id: str(lc.id) } : null,
     cooldownUntil: str(p.cooldown_until),
+    ownerSeed: os && str(os.id) ? { id: os.id, pinnedAt: str(os.pinned_at), replacedAt: str(os.replaced_at) } : null,
     bounds: {
       keys: keys.length ? keys : Object.keys(obj(obj(w)?.default_weights) ?? {}),
       min: num(b?.min) ? b!.min : WEIGHTS_BOUNDS.min, max: num(b?.max) ? b!.max : WEIGHTS_BOUNDS.max,
@@ -1263,28 +1268,22 @@ export function impactVerdict(v: ImpactView): string {
 /** True when the owner's set reads worse than the active set (the page warns; nothing stops the owner). */
 export const impactWorse = (v: ImpactView) => v.tuner.accuracy != null && v.tuner.activeAccuracy != null && v.tuner.accuracy < v.tuner.activeAccuracy - 0.0005;
 
-/** The preview, impact, pin and resume requests (bodies exactly as the routes read them). */
+/** The preview, impact and pin requests (bodies exactly as the routes read them). */
 export const pinPreviewBody = (weights: WeightsDraft) => ({ weights });
 export const pinConfirmBody = (weights: WeightsDraft, from: string) => ({ weights, confirm: true, from });
 export const impactBody = (weights: WeightsDraft, days: number) => ({ weights, days });
-export const resumeConfirmBody = (from: string) => ({ confirm: true, from });
 /** The pin's preview (no write). Never throws. */
 export const previewPin = (weights: WeightsDraft, f: typeof fetch = fetch) => ownerPost(WEIGHTS_ROUTES.pin, pinPreviewBody(weights), f);
 /** The read-only impact preview (never writes). Never throws. */
 export const previewImpact = (weights: WeightsDraft, days: number, f: typeof fetch = fetch) => ownerPost(WEIGHTS_ROUTES.replay, impactBody(weights, days), f);
 /** The pin: `from` repeats the active set's id the preview showed (a moved set is refused as stale). Never throws. */
 export const pinWeights = (weights: WeightsDraft, from: string, f: typeof fetch = fetch) => ownerPost(WEIGHTS_ROUTES.pin, pinConfirmBody(weights, from), f);
-/** The resume's preview (no write). Never throws. */
-export const previewResume = (f: typeof fetch = fetch) => ownerPost(WEIGHTS_ROUTES.resume, {}, f);
-/** The resume: `from` repeats the pinned set's id. Never throws. */
-export const resumeWeights = (from: string, f: typeof fetch = fetch) => ownerPost(WEIGHTS_ROUTES.resume, resumeConfirmBody(from), f);
 
 /** The routes' refusals in words (omega.mjs POST /api/witness-weights*, witness-tuning.mjs ownerGate and the owner writes). */
 export const WEIGHTS_ERRORS: Record<string, string> = {
   stale: "the set in force moved since the preview; the fresh preview is below, confirm again or cancel",
   unchanged: "that is already the set in force",
   invalid_weights: "the server refused the set (each tuned witness 2%–28%, Session at 2%, summing to 1). Nothing changed.",
-  not_pinned: "no owner pin holds; nothing to resume",
   tuning_frozen: "WITNESS_TUNING_MODE is default: B-11 is frozen and a pin is refused. Nothing changed.",
   decision_unweighted: "GLOBAL_DECISION_WEIGHTED is off: the engine counts the base set and a pin is refused. Nothing changed.",
   owner_only: "viewer.can_control is false. Nothing changed.",

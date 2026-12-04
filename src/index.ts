@@ -1895,7 +1895,7 @@ export class OmegaGateway extends WorkerEntrypoint<Env> {
   }
   /**
    * Item 7: the owner's pin of the Decision Engine's witness weights, through the Omega Worker's POST /api/witness-weights
-   * ({ weights } previews, { weights, confirm: true, from } pins and pauses the tuner); setOwnerWitnessWeights checks the
+   * ({ weights } previews, { weights, confirm: true, from } pins; the tuner keeps running from the owner's set, 2026-12-04); setOwnerWitnessWeights checks the
    * owner again, writes D1 witness_weighting_state, the omega_events row and one Telegram line.
    */
   async setWitnessWeights(input: { weights?: unknown; confirm?: boolean; from?: unknown; actor?: string; actor_sub?: string | null }): Promise<JsonObject> {
@@ -1903,7 +1903,7 @@ export class OmegaGateway extends WorkerEntrypoint<Env> {
     const r = await setOwnerWitnessWeights(this.env, { weights: input?.weights, confirm: input?.confirm === true, from: typeof input?.from === "string" ? input.from : null, actor_sub: input?.actor_sub ?? null, send: (t: string) => sendTelegram(this.env, t) });
     return r as unknown as JsonObject;
   }
-  /** Item 7: the owner's POST /api/witness-weights/resume ({} previews, { confirm: true, from } hands the set back to the tuner). */
+  /** Item 7: the owner's POST /api/witness-weights/resume, a no-op confirmation since 2026-12-04 (the tuner is already running). */
   async resumeWitnessWeights(input: { confirm?: boolean; from?: unknown; actor?: string; actor_sub?: string | null }): Promise<JsonObject> {
     await this.fs();
     const r = await resumeWitnessTuning(this.env, { confirm: input?.confirm === true, from: typeof input?.from === "string" ? input.from : null, actor_sub: input?.actor_sub ?? null, send: (t: string) => sendTelegram(this.env, t) });
