@@ -125,7 +125,7 @@ export function swings(bars, { lookback = SWING_LOOKBACK, perSide = SWINGS_PER_S
  * 2026-11-06: the D1 snapshot still held the 5 November set beside the current one, and both were
  * counted as two sources). The freshest snapshot wins; "1D" is the daily set ("D").
  */
-export function rawLevels({ snapshots = {}, bars = {}, price = null, atrH1 = null, patterns = null, factorOf = () => 1, orbLevels = "on", harmonic = [], smcOb = [], navTargets = [] } = {}) {
+export function rawLevels({ snapshots = {}, bars = {}, price = null, atrH1 = null, patterns = null, factorOf = () => 1, orbLevels = "on", harmonic = [], smcOb = [], navTargets = [], m1Levels = [] } = {}) {
   const out = [], seen = new Set();
   const add = (p, kind, tf, label, weight, { unique = true, reader = null } = {}) => {
     if (!isNum(p)) return;
@@ -207,6 +207,13 @@ export function rawLevels({ snapshots = {}, bars = {}, price = null, atrH1 = nul
   for (const l of Array.isArray(navTargets) ? navTargets : []) {
     if (TF_NAME[l?.tf]) add(l.price, HARMONIC_PRZ_KIND, l.tf, `${TF_NAME[l.tf]} ${l.label}`, l.weight, { unique: false, reader: "projection" });
   }
+  // PR-H5 (HARMONIC_1M_PRZ_MODE "on" only; src/harmonic-1m-prz.mjs harmonic1mLevels): a fresh, gated 1m harmonic PRZ with
+  // microstructure on its side (low, mid, high) and a fresh confirmed 1m reversal's T1/T2, on the same path (kind
+  // "harmonic", projection family). The 1m chart has no TF_WEIGHT entry: each level carries its full weight already
+  // (HARMONIC_PRZ_WEIGHT x HARMONIC_1M_TF_WEIGHT, 0.3), which the missing entry leaves at x 1.
+  for (const l of Array.isArray(m1Levels) ? m1Levels : []) {
+    if (l?.tf === "1") add(l.price, HARMONIC_PRZ_KIND, "1", `1m ${l.label}`, l.weight, { unique: false, reader: "projection" });
+  }
   const pd = (bars.D1 || []).at(-1);
   if (pd) {
     add(pd.high, "previous", "D", "previous day high", 1);
@@ -287,11 +294,11 @@ export function chartPatterns(bars = {}, { events = [] } = {}) {
  * Pure: the agent's tolerance (0.3 x the 1H ATR, at least 1 dollar), the chart patterns of each chart's closed bars
  * and every raw level, as buildKeyLevels and keyLevelsByChart both read them.
  */
-function keyLevelRaw({ snapshots = {}, bars = {}, price = null, atrH1 = null, patterns = "on", events = [], calibration = null, orbLevels = "on", harmonicPrz = null, smcOb = [], navTargets = [] } = {}) {
+function keyLevelRaw({ snapshots = {}, bars = {}, price = null, atrH1 = null, patterns = "on", events = [], calibration = null, orbLevels = "on", harmonicPrz = null, smcOb = [], navTargets = [], m1Levels = [] } = {}) {
   const tolerance = Math.max(1, isNum(atrH1) ? 0.3 * atrH1 : 1);
   const found = patterns === "off" ? {} : chartPatterns(bars, { events });
   // The patterns' measured record on gold (src/pattern-calibration.mjs) scales their weights.
-  const args = { snapshots: levelSnapshots(snapshots), bars, price, atrH1, patterns: found, factorOf: (id) => patternFactor(calibration, id), orbLevels, smcOb, navTargets };
+  const args = { snapshots: levelSnapshots(snapshots), bars, price, atrH1, patterns: found, factorOf: (id) => patternFactor(calibration, id), orbLevels, smcOb, navTargets, ...(m1Levels.length ? { m1Levels } : {}) };
   const raw = rawLevels(args);
   // PR-RFC2b: the harmonic PRZ plan (null while HARMONIC_PRZ_LEVEL_MODE is "off" or the inputs carry none) and the raw
   // levels with its levels added (rawWith); `raw` stays the reading's own unless the mode is "on" (harmonicRawOf).
@@ -335,10 +342,11 @@ export function buildKeyLevels(args = {}) {
  * projection family). "record": the reading is the one without them, byte for byte; the telemetry's effect is the zones
  * they would make. Either way the effect compares the zones near price without and with them.
  */
-export function buildKeyLevelsWithHarmonic({ snapshots = {}, bars = {}, price = null, atrH1 = null, patterns = "on", events = [], calibration = null, zoneTypes = "on", zoneSourcesOff = [], sdLevels = "off", orbLevels = "on", brokerLiquidity = null, familiesOff = [], harmonicPrz = null, smcOb = [], navTargets = [] } = {}) {
+export function buildKeyLevelsWithHarmonic({ snapshots = {}, bars = {}, price = null, atrH1 = null, patterns = "on", events = [], calibration = null, zoneTypes = "on", zoneSourcesOff = [], sdLevels = "off", orbLevels = "on", brokerLiquidity = null, familiesOff = [], harmonicPrz = null, smcOb = [], navTargets = [], m1Levels = [] } = {}) {
   // PR-RFC2b-SMC: `smcOb` (the OB levels, given only under SMC_ZONE_AHEAD_MODE "on"); [] leaves the reading as before.
   // PR-H2: `navTargets` (the harmonic navigator's T1/T2, given only under HARMONIC_NAV_MODE "on"); [] leaves it as before.
-  const kr = keyLevelRaw({ snapshots, bars, price, atrH1, patterns, events, calibration, orbLevels, harmonicPrz, smcOb, navTargets });
+  // PR-H5: `m1Levels` (the 1m harmonic PRZ and T1/T2, given only under HARMONIC_1M_PRZ_MODE "on"); [] leaves it as before.
+  const kr = keyLevelRaw({ snapshots, bars, price, atrH1, patterns, events, calibration, orbLevels, harmonicPrz, smcOb, navTargets, m1Levels });
   const { tolerance, found } = kr;
   const raw = harmonicRawOf(kr);
   const near = nearZones(clusterLevels(raw, tolerance, price), price, atrH1);
