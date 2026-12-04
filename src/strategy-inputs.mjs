@@ -75,7 +75,7 @@ const offModes = (modes) => {
   // key_levels.management; the switch is kept for the record).
   if (Array.isArray(modes?.keyLevelFamiliesOff) && modes.keyLevelFamiliesOff.length) off.keyLevelFamiliesOff = [...modes.keyLevelFamiliesOff];
   // KEY_LEVEL_SET smc_ict, kept so the replay builds the plan the filtered set gave (record decides as all).
-  if (modes?.keyLevelSet === "smc_ict") off.keyLevelSet = "smc_ict";
+  if (modes?.keyLevelSet === "smc_ict" || modes?.keyLevelSet === "smc_ict_confluence") off.keyLevelSet = modes.keyLevelSet;
   // WORN_ZONE_OBSTACLE_MODE on, kept so the replay decides with the worn zones no obstacle (record decides as off).
   if (modes?.wornZoneObstacle === "on") off.wornZoneObstacle = "on";
   return Object.keys(off).length ? off : null;

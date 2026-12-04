@@ -81,7 +81,7 @@ import { sessionRangeReading, orbMode } from "./opening-range.mjs";
 import { analyzeAmd, amdReading, amdMode } from "./amd-analyzer.mjs";
 import { amdInputsOf, footprintStatusOf } from "./amd-inputs.mjs";
 import { mssWitnessMode, mssReading, withMssWitness, mssWitnessRecord } from "./mss-witness.mjs";
-import { keyLevelSetRecord } from "./key-level-set.mjs";
+import { keyLevelSetRecord, klsInForce } from "./key-level-set.mjs";
 import { wornZoneObstacleRecord, isWornZone, withQuorum, zoneSkip, trendExempt } from "./worn-zone-obstacle.mjs";
 import { ictSetupMode, analyzeIctSetup, ictConflictCaution, ictConfluenceNote, ictSetupRecord } from "./ict-setup.mjs";
 import {
@@ -678,7 +678,7 @@ export function guardrailsFor(dir, { cards, quorum, strategy, inputs = {}, macro
   const aim = zoneAimMode(env, inputs.modes ?? null);
   const basePlan = planForDirection(strategy, dir, { scalp: nearest, slBuffer: slBufferArgs(env, { strategy, inputs }) });
   // KEY_LEVEL_SET smc_ict (the strategy's set in force): TP1 is D2's, so the zone aim never applies TP1-KZ.
-  const plan = aim ? zoneAimHeld(basePlan, ...zoneAimArgs(strategy, dir, aim, tp1KeyZoneMode(env) === "on" && strategy?.key_level_set?.mode !== "smc_ict", DEFAULT_AGENT), (p) => agentPlanPasses(p, { target_rule: nearest ? "nearest" : "rrr", min_rrr: MIN_RRR })) : basePlan;
+  const plan = aim ? zoneAimHeld(basePlan, ...zoneAimArgs(strategy, dir, aim, tp1KeyZoneMode(env) === "on" && !klsInForce(strategy?.key_level_set?.mode), DEFAULT_AGENT), (p) => agentPlanPasses(p, { target_rule: nearest ? "nearest" : "rrr", min_rrr: MIN_RRR })) : basePlan;
   add("levels", Boolean(plan), plan ? `entry ${plan.entry_note}, stop ${plan.stop_note}` : "no key-level plan (price, 1H range or zones missing)");
   if (nearest) {
     // Scalp: the target is the nearest key level ahead (the plan's first target), whatever it pays.
@@ -1407,7 +1407,7 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   // TP1-KZ (owner 2026-11-23): the agents' plans take TP1 at the nearest key zone, at least 1R; the guardrails keep
   // their own plan (planForDirection without keyZone) for their checks. "off": today's plans and gates.
   // KEY_LEVEL_SET smc_ict: TP1 is D2's (src/key-level-set.mjs), so TP1-KZ's floor and plan rule are not applied.
-  const keyZone = tp1KeyZoneMode(env) === "on" && strategy?.key_level_set?.mode !== "smc_ict";
+  const keyZone = tp1KeyZoneMode(env) === "on" && !klsInForce(strategy?.key_level_set?.mode);
   // PR-G2.5: the owner's TP1 floor (FS1 TP1_MIN_R, 0.8 to 1.5R; the code's 1R by default), for the plans and the guards.
   const tp1MinR = tp1MinROf(env);
   // EZ1 (owner 2026-11-23): the agents' plans carry their entry zone (src/strategy-engine.mjs ENTRY_ZONE). "off": none.
@@ -1512,10 +1512,16 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   // KEY_LEVEL_SET record (src/key-level-set.mjs): the shadow arm's guardrails, the same checks on the strategy with the
   // filtered set in force (its would-be D2 plan); read only by buildDecisionRecord's decision.key_level_set. MS2's shadow
   // pass (witnesses given) computes none.
-  let klsShadow = null;
+  // A second arm (smc_ict_confluence, src/key-level-confluence.mjs): the same checks with the confluence in force. Each
+  // arm reads the live WORN_ZONE_OBSTACLE_MODE through withQuorum, as the live guardrails do.
+  let klsShadow = null, klsShadowC = null;
   if (!witnesses?.cards && strategy?.key_level_set?.mode === "record" && strategy.key_level_set.reading) {
-    const shadow = { ...strategy, key_levels: strategy.key_level_set.reading, plan: strategy.key_level_set.plan ?? null, key_level_set: { mode: "smc_ict" } };
-    try { klsShadow = { long: guardrailsFor(1, { cards, quorum, strategy: shadow, inputs: withMarket, macro, now, env: effectiveEnv, roomCorridors }), short: guardrailsFor(-1, { cards, quorum, strategy: shadow, inputs: withMarket, macro, now, env: effectiveEnv, roomCorridors }) }; } catch { klsShadow = null; }
+    const armOf = (s) => { const q = withQuorum(s, quorum); return { long: guardrailsFor(1, { cards, quorum, strategy: q, inputs: withMarket, macro, now, env: effectiveEnv, roomCorridors }), short: guardrailsFor(-1, { cards, quorum, strategy: q, inputs: withMarket, macro, now, env: effectiveEnv, roomCorridors }) }; };
+    try { klsShadow = armOf({ ...strategy, key_levels: strategy.key_level_set.reading, plan: strategy.key_level_set.plan ?? null, key_level_set: { mode: "smc_ict" } }); } catch { klsShadow = null; }
+    const c = strategy.key_level_set.confluence;
+    if (c?.reading) {
+      try { klsShadowC = armOf({ ...strategy, key_levels: c.reading, plan: c.plan ?? null, key_level_set: { mode: "smc_ict_confluence" } }); } catch { klsShadowC = null; }
+    }
   }
   // WORN_ZONE_OBSTACLE_MODE record (src/worn-zone-obstacle.mjs): each side's guardrails as "on" would decide them (a worn
   // zone no obstacle), for decision.worn_zone_obstacle's flips only; nothing else reads them. Absent under "off" and "on".
@@ -1622,7 +1628,9 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
     // PR-RFC2a: what buildDecisionRecord stamps (decision.amd_guard, decision.amd_corroboration); absent while off.
     ...(amdGuardMode !== "off" ? { amd_guard: { mode: amdGuardMode, analysis: amdAnalysis, ...(amdOn ? { scope: amdOn.scope, trend_lean: amdOn.trend_lean, exempt: amdOn.exempt } : {}) } } : {}),
     // KEY_LEVEL_SET record and smc_ict: what buildDecisionRecord stamps (decision.key_level_set); absent under "all".
-    ...(strategy?.key_level_set ? { key_level_set: { mode: strategy.key_level_set.mode, summary: strategy.key_level_set.summary ?? null, plan: strategy.key_level_set.plan ?? null, shadow: klsShadow } } : {}),
+    ...(strategy?.key_level_set ? { key_level_set: { mode: strategy.key_level_set.mode, summary: strategy.key_level_set.summary ?? null, plan: strategy.key_level_set.plan ?? null, shadow: klsShadow,
+      ...(strategy.key_level_set.confluence ? { confluence: { zones: strategy.key_level_set.confluence.zones ?? null, plan: strategy.key_level_set.confluence.plan ?? null, shadow: klsShadowC } } : {}),
+      ...(strategy.key_level_set.mode === "smc_ict_confluence" ? { confluence: { zones: strategy.key_level_set.confluence_zones ?? null } } : {}) } } : {}),
     // WORN_ZONE_OBSTACLE_MODE record and on: the worn counts and, under record, the shadow guardrails (buildDecisionRecord).
     ...(strategy?.worn_zone_obstacle ? { worn_zone_obstacle: { mode: strategy.worn_zone_obstacle.mode, counts: wornCounts(strategy), shadow: wzShadow, trend_exempt: strategyG?.worn_zone_obstacle?.trend_exempt ?? wzShadow?.trend_exempt ?? null } } : {}),
     // MSS_WITNESS_MODE record and on: what buildDecisionRecord stamps (decision.mss_witness); absent while off.
@@ -2056,7 +2064,9 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     mode: assessed.key_level_set.mode, summary: assessed.key_level_set.summary, plan: assessed.key_level_set.plan, quorum, stance: d.stance,
     checks: { long: (guards.long?.checks || []).map((c) => ({ id: c.id, pass: c.pass })), short: (guards.short?.checks || []).map((c) => ({ id: c.id, pass: c.pass })) },
     shadowChecks: assessed.key_level_set.shadow ? { long: (assessed.key_level_set.shadow.long?.checks || []).map((c) => ({ id: c.id, pass: c.pass })), short: (assessed.key_level_set.shadow.short?.checks || []).map((c) => ({ id: c.id, pass: c.pass })) } : null,
-    thresholds: { quorum_min: MODE_QUORUM_MIN, lean: MODE_LEAN }
+    thresholds: { quorum_min: MODE_QUORUM_MIN, lean: MODE_LEAN },
+    ...(assessed.key_level_set.confluence ? { confluence: { zones: assessed.key_level_set.confluence.zones ?? null, plan: assessed.key_level_set.confluence.plan ?? null,
+      shadowChecks: assessed.key_level_set.confluence.shadow ? { long: (assessed.key_level_set.confluence.shadow.long?.checks || []).map((c) => ({ id: c.id, pass: c.pass })), short: (assessed.key_level_set.confluence.shadow.short?.checks || []).map((c) => ({ id: c.id, pass: c.pass })) } : null } } : {})
   }) : null;
   // WORN_ZONE_OBSTACLE_MODE record and on (src/worn-zone-obstacle.mjs): the worn counts; under record which checks flip.
   const wzo = assessed.worn_zone_obstacle ? wornZoneObstacleRecord({

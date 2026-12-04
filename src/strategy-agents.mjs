@@ -24,7 +24,7 @@
 // negative measured record back to shadow by itself. STRATEGY_AGENTS_MODE =
 // "on" (default) | "off" (only zone_pullback; nothing else is computed or recorded).
 
-import { d2Target } from "./key-level-set.mjs";
+import { d2Target, klsInForce } from "./key-level-set.mjs";
 import { wornSkipped, isWornZone, zoneSkip } from "./worn-zone-obstacle.mjs";
 import { planForDirection, zoneLevels, SCALP_TARGET, TP1_MIN_R, tp1KeyZoneOf, entryZoneOf } from "./strategy-engine.mjs";
 import { patternInfo, PATTERN_CATALOG } from "./chart-patterns.mjs";
@@ -725,7 +725,7 @@ export function agentContext({ strategy = null, bars = [], regime = null, scalp 
     ...(ict ? { ict } : {}),
     strategy, scalp: scalp === true, regime: typeof regime === "string" ? regime : null, basePlan,
     // KEY_LEVEL_SET smc_ict: TP1 by D2 for every agent (the strategy carries the set in force and its liquidity targets).
-    ...(strategy?.key_level_set?.mode === "smc_ict" ? { keyZone: "d2", liquidityTargets: Array.isArray(strategy?.key_levels?.liquidity_targets) ? strategy.key_levels.liquidity_targets : [] } : keyZone === true ? { keyZone: true } : {}), ...(entryZone === true ? { entryZone: true } : {}),
+    ...(klsInForce(strategy?.key_level_set?.mode) ? { keyZone: "d2", liquidityTargets: Array.isArray(strategy?.key_levels?.liquidity_targets) ? strategy.key_levels.liquidity_targets : [] } : keyZone === true ? { keyZone: true } : {}), ...(entryZone === true ? { entryZone: true } : {}),
     // PR-G2.5: the owner's TP1 floor, only when it is not the code's 1R (the context as before otherwise).
     ...(Number.isFinite(tp1MinR) && tp1MinR !== TP1_MIN_R ? { tp1MinR } : {}),
     // The Projection Agent's reading (owner 2026-11-13: "libatkan Projection Agent karena dia yang punya
