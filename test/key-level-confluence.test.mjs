@@ -96,3 +96,35 @@ test("KC-5 wiring: GET /api/conclusion/global adds key_level_confluence beside t
   assert.equal(ENGINE_CODE_HASH, "21cd5981988270d041781a49d5407d1ccd6baf59f4290886feeb53ac089e1608");
   assert.equal(ENGINE_BEHAVIOUR_HASH, "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4");
 });
+
+test("KC-6 zones_by_chart (CTA's hourly maps) under record: each chart's listed zones that meet SMC/ICT, with basis, tf, side and worn; [] when none meet; smc_ict and all as before", () => {
+  const key_levels = { price: 100, atr_h1: 4, candidates: [cand(90, 92)], patterns: [] };
+  const charts = {
+    zones: {
+      H1: [cand(90, 92), { ...cand(95, 96), candidate: false, sources: 2 }, { ...cand(103, 104, "resistance"), candidate: false, sources: 1 }],
+      H4: [cand(120, 121, "resistance")],
+      D1: []
+    },
+    closed: { H1: "2026-12-04T14:00:00.000Z", H4: "2026-12-04T12:00:00.000Z", D1: null }
+  };
+  const smcZones = [smc(91, 91.5, "1H", "ob"), smc(96, 97, "4H", "fvg", "worn"), smc(103, 104, "15m", "breaker", "fresh", "supply")];
+  const rec = publicAnalysis(key_levels, { now: 0, charts, smcZones });
+  // H1: 90-92 meets the 1H OB, 95-96 (2 sources) touches the 4H FVG; 103-104 meets a breaker but has 1 source, so it was
+  // never listed on the map and stays out.
+  assert.deepEqual(rec.zones_by_chart.H1.map((z) => [z.low, z.high, z.basis, z.tf, z.side, z.worn, z.candidate]), [
+    [95, 96, "fvg", "4H", "demand", true, false],
+    [90, 92, "ob", "1H", "demand", undefined, true]
+  ]);
+  assert.deepEqual(rec.zones_by_chart.H4, [], "a chart whose zones meet nothing: empty");
+  assert.deepEqual(rec.zones_by_chart.D1, []);
+  assert.deepEqual(rec.closed, { H1: "2026-12-04T14:00:00.000Z", H4: "2026-12-04T12:00:00.000Z", D1: null });
+  assert.deepEqual(analysisLeaks(rec), []);
+  // all: byte-identical to before (no smcZones).
+  const today = publicAnalysis(key_levels, { now: 0, charts });
+  assert.equal(today.zones_by_chart.H1.length, 2, "today: the two listed zones, unfiltered");
+  assert.equal(JSON.stringify(publicAnalysis(key_levels, { now: 0, charts, smcZones: undefined })), JSON.stringify(today));
+  assert.ok(today.zones_by_chart.H1.every((z) => !("basis" in z) && !("worn" in z)));
+  // smc_ict: the charts' zones are already the SMC/ICT set; zones_by_chart is as before even with smcZones passed.
+  const live = { ...key_levels, key_level_set: "smc_ict", zones: key_levels.candidates };
+  assert.equal(JSON.stringify(publicAnalysis(live, { now: 0, charts, smcZones: live.zones }).zones_by_chart), JSON.stringify(publicAnalysis(live, { now: 0, charts }).zones_by_chart));
+});

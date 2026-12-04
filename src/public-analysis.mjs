@@ -113,12 +113,14 @@ const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/;
  * CHART_ZONE_MIN_SOURCES families (or a candidate), in the zones[] shape plus `candidate` (the agent's candidate rule and
  * cap on that chart alone), sorted as zones[]; `closed` holds bar-close times only.
  */
-function chartMaps(charts) {
+function chartMaps(charts, smc = null) {
   const zonesByChart = {}, closed = {};
   for (const chart of KEY_MAP_CHARTS) {
     const list = Array.isArray(charts?.zones?.[chart]) ? charts.zones[chart] : [];
-    zonesByChart[chart] = list
-      .filter((z) => isPublicZone(z) && (z.candidate === true || Number(z.sources) >= CHART_ZONE_MIN_SOURCES))
+    const listed = list.filter((z) => isPublicZone(z) && (z.candidate === true || Number(z.sources) >= CHART_ZONE_MIN_SOURCES));
+    // KEY_LEVEL_SET record (`smc`, the SMC/ICT zones): only the chart's listed zones that meet SMC/ICT, through the same
+    // selection as zones (src/key-level-confluence.mjs), each with basis, tf, side and worn; [] when none meet.
+    zonesByChart[chart] = (smc ? keyLevelConfluence({ candidates: listed }, smc).filter(isPublicZone) : listed)
       .map((z) => ({ ...publicZone(z), candidate: z.candidate === true }))
       .sort((a, b) => b.high - a.high);
     const t = charts?.closed?.[chart];
@@ -186,7 +188,9 @@ export function publicAnalysis(keyLevels, { structure = null, now = Date.now(), 
   return { version: PUBLIC_ANALYSIS_VERSION, at: new Date(now).toISOString(), price: r2(kl.price), atr_h1: r2(kl.atr_h1), zones, ...(smc ? { zone_set: ZONE_SET } : {}), patterns, structure: st,
     // KEY_LEVEL_SET smc_ict: the set in force and its liquidity targets; absent under all and record (the shape as before).
     ...(kl.key_level_set === "smc_ict" ? { key_level_set: "smc_ict", liquidity_targets: publicLiquidity(kl.liquidity_targets) } : {}),
-    ...(charts === undefined ? {} : chartMaps(charts)) };
+    // zones_by_chart (CTA's hourly maps): filtered by the SMC/ICT confluence under KEY_LEVEL_SET record (the caller's
+    // smcZones); under smc_ict the charts' zones are already the SMC/ICT set (readStrategyWithCharts), and under all as before.
+    ...(charts === undefined ? {} : chartMaps(charts, Array.isArray(smcZones) && kl.key_level_set !== "smc_ict" ? smcZones : null)) };
 }
 
 /** Keys an analysis may never carry, at any depth: the decision, the plan and private data. */
