@@ -36,6 +36,20 @@ export function harmonicNavOutcome(row, bars, { now = Date.now() } = {}) {
   return { rule: HARMONIC_NAV_OUTCOME_RULE, live, shadow: sh };
 }
 
+/**
+ * Pure: the SQL condition "this decision's stored outcome at `path` (e.g. '$.harmonic_nav_outcome') still needs scoring":
+ * no outcome yet, or a live arm that is not final, or a shadow arm that is neither the live one nor final. The same rule as
+ * harmonicNavOutcomeFinal, applied in the query so that finished rows never fill the step's LIMIT (Codex, #858).
+ */
+export function outcomeOpenSql(path) {
+  if (!/^\$\.[a-z0-9_]+$/.test(path)) throw new Error("bad outcome path");
+  const fin = AMD_OUTCOME_FINAL.map((s) => `'${s.replace(/'/g, "")}'`).join(", ");
+  const x = (p) => `json_extract(decision_json, '${path}${p}')`;
+  // COALESCE keeps every term TRUE or FALSE: a missing key is SQL NULL, and NULL would make the whole NOT (...) NULL (a
+  // row with a pending shadow would then be dropped instead of read).
+  return `NOT (${x("")} IS NOT NULL AND (${x(".live")} IS NULL OR COALESCE(${x(".live.status")}, '') IN (${fin})) AND (${x(".shadow")} IS NULL OR COALESCE(${x(".shadow.same_as_live")}, 0) = 1 OR COALESCE(${x(".shadow.status")}, '') IN (${fin})))`;
+}
+
 /** Pure: whether a stored outcome needs no more scoring (both arms final, or nothing to score). */
 export const harmonicNavOutcomeFinal = (o) => Boolean(o) && final(o.live) && (o.shadow == null || o.shadow.same_as_live === true || final(o.shadow));
 
@@ -49,7 +63,7 @@ export async function harmonicNavOutcomeStep(env, { now = Date.now(), bars = nul
   if (!env?.DB?.prepare) return { status: "failed", error: "no_db" };
   try {
     const since = new Date(now - AMD_OUTCOME_LOOKBACK_MS).toISOString();
-    const rows = (await env.DB.prepare("SELECT decision_key, bar_close, UPPER(stance) AS stance, json_extract(decision_json, '$.trade') AS trade, json_extract(decision_json, '$.harmonic_nav.shadow') AS shadow, json_extract(decision_json, '$.harmonic_nav_outcome') AS outcome FROM engine_decisions WHERE bar_close >= ? AND json_extract(decision_json, '$.harmonic_nav') IS NOT NULL AND (UPPER(stance) IN ('BUY', 'SELL') OR json_extract(decision_json, '$.harmonic_nav.shadow.trade') IS NOT NULL) ORDER BY bar_close LIMIT 200").bind(since).all()).results || [];
+    const rows = (await env.DB.prepare("SELECT decision_key, bar_close, UPPER(stance) AS stance, json_extract(decision_json, '$.trade') AS trade, json_extract(decision_json, '$.harmonic_nav.shadow') AS shadow, json_extract(decision_json, '$.harmonic_nav_outcome') AS outcome FROM engine_decisions WHERE bar_close >= ? AND json_extract(decision_json, '$.harmonic_nav') IS NOT NULL AND (UPPER(stance) IN ('BUY', 'SELL') OR json_extract(decision_json, '$.harmonic_nav.shadow.trade') IS NOT NULL) AND " + outcomeOpenSql("$.harmonic_nav_outcome") + " ORDER BY bar_close LIMIT 200").bind(since).all()).results || [];
     const open = rows.filter((r) => !harmonicNavOutcomeFinal(parse(r.outcome)));
     if (!open.length) return { status: "idle", decisions: [] };
     const m15 = bars ?? (await ledgerSeries(env)).m15;

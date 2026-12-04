@@ -11,7 +11,7 @@
 
 import { ledgerSeries } from "./signal-ledger.mjs";
 import { AMD_OUTCOME_LOOKBACK_MS } from "./amd-guard-step.mjs";
-import { harmonicNavOutcome, harmonicNavOutcomeFinal, HARMONIC_NAV_OUTCOME_RULE } from "./harmonic-nav-step.mjs";
+import { harmonicNavOutcome, harmonicNavOutcomeFinal, HARMONIC_NAV_OUTCOME_RULE, outcomeOpenSql } from "./harmonic-nav-step.mjs";
 import { harmonic1mPrzMode } from "./harmonic-1m-prz.mjs";
 
 /** The scoring rule (the AMD counterfactuals' own, as the navigator's, so the numbers compare). */
@@ -33,7 +33,7 @@ export async function harmonic1mOutcomeStep(env, { now = Date.now(), bars = null
   if (!env?.DB?.prepare) return { status: "failed", error: "no_db" };
   try {
     const since = new Date(now - AMD_OUTCOME_LOOKBACK_MS).toISOString();
-    const rows = (await env.DB.prepare("SELECT decision_key, bar_close, UPPER(stance) AS stance, json_extract(decision_json, '$.trade') AS trade, json_extract(decision_json, '$.harmonic_1m.shadow') AS shadow, json_extract(decision_json, '$.harmonic_1m_outcome') AS outcome FROM engine_decisions WHERE bar_close >= ? AND json_extract(decision_json, '$.harmonic_1m') IS NOT NULL AND (UPPER(stance) IN ('BUY', 'SELL') OR json_extract(decision_json, '$.harmonic_1m.shadow.trade') IS NOT NULL) ORDER BY bar_close LIMIT 200").bind(since).all()).results || [];
+    const rows = (await env.DB.prepare("SELECT decision_key, bar_close, UPPER(stance) AS stance, json_extract(decision_json, '$.trade') AS trade, json_extract(decision_json, '$.harmonic_1m.shadow') AS shadow, json_extract(decision_json, '$.harmonic_1m_outcome') AS outcome FROM engine_decisions WHERE bar_close >= ? AND json_extract(decision_json, '$.harmonic_1m') IS NOT NULL AND (UPPER(stance) IN ('BUY', 'SELL') OR json_extract(decision_json, '$.harmonic_1m.shadow.trade') IS NOT NULL) AND " + outcomeOpenSql("$.harmonic_1m_outcome") + " ORDER BY bar_close LIMIT 200").bind(since).all()).results || [];
     const open = rows.filter((r) => !harmonic1mOutcomeFinal(parse(r.outcome)));
     if (!open.length) return { status: "idle", decisions: [] };
     const m15 = bars ?? (await ledgerSeries(env)).m15;

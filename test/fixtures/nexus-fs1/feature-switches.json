@@ -815,6 +815,29 @@
       "write": "feature-switch"
     },
     {
+      "key": "DECIDE_PRICE_GATE_MODE",
+      "label": "Decide-time price gate",
+      "description": "A decision's plan is built at the 15m close and handed out up to minutes later. on makes a BUY or SELL whose limit is already past price when it is decided (a BUY limit at or above the ask, a SELL limit at or below the bid; the EA refuses such an order) a WAIT, \"price already past the entry at decide time\" (DPG-1: no alternative beat WAIT). record stores what on would do on the decision (decide_price_gate, price-free) and the Signal Ledger scores it, with no behaviour change; off computes nothing.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "config",
+      "config_value": "record",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
       "key": "SCALP_HORIZON_WEIGHTS_MODE",
       "label": "Scalp horizon weights (RFC2c)",
       "description": "In scalp mode the Daily room's witness weight never exceeds the 15m room's (the excess is dropped and the quorum renormalises). record stores the capped weights and the quorum they would give, and whether either side's quorum check would change; off computes nothing.",
@@ -1116,6 +1139,29 @@
         "step": 0.05,
         "unit": "R"
       }
+    },
+    {
+      "key": "CELL_GATE_EVIDENCE_MODE",
+      "label": "Range cell evidence",
+      "description": "Range mode: the range strategies' plans from every decision (any council stance, both sides) are recorded and replayed as evidence (range_all), never traded. on: the cell gate counts them with the live setups (the bar is unchanged). record: the gate counts live setups only, and Gating and the plan learner show each cell both ways. off: the gate counts live setups only and nothing reads range_all.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "config",
+      "config_value": "record",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
     },
     {
       "key": "AGENT_VETO_RULE",

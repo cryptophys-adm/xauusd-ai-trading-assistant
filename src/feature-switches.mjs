@@ -306,6 +306,12 @@ export const FEATURE_SWITCHES = Object.freeze([
     values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
   }),
   entry({
+    // DPG-2 (src/decide-price-gate.mjs; study docs/studies/DPG-1.md): the decide-time price gate. Not an era switch.
+    key: "DECIDE_PRICE_GATE_MODE", label: "Decide-time price gate", group: "plans",
+    description: "A decision's plan is built at the 15m close and handed out up to minutes later. on makes a BUY or SELL whose limit is already past price when it is decided (a BUY limit at or above the ask, a SELL limit at or below the bid; the EA refuses such an order) a WAIT, \"price already past the entry at decide time\" (DPG-1: no alternative beat WAIT). record stores what on would do on the decision (decide_price_gate, price-free) and the Signal Ledger scores it, with no behaviour change; off computes nothing.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
+  }),
+  entry({
     key: "SCALP_HORIZON_WEIGHTS_MODE", label: "Scalp horizon weights (RFC2c)", group: "agents",
     description: "In scalp mode the Daily room's witness weight never exceeds the 15m room's (the excess is dropped and the quorum renormalises). record stores the capped weights and the quorum they would give, and whether either side's quorum check would change; off computes nothing.",
     values: ["on", "record", "off"], default_value: "record", config_value: null, read: (raw) => { const v = s(isSet(raw) ? raw : "record"); return v === "on" || v === "off" ? v : "record"; }
@@ -358,6 +364,12 @@ export const FEATURE_SWITCHES = Object.freeze([
     key: "CELL_GATE_MIN_MEAN_R", label: "Range cell bar: mean R", group: "plans",
     description: "Range mode: a range cell with enough setups trades only when their mean is at least this many R per setup (+0.00 to +0.30, in steps of 0.05); below it the cell is held.",
     values: { type: "number", min: 0, max: 0.3, step: 0.05, unit: "R" }, default_value: "0.1", config_value: null, read: (raw) => barOf(raw, { min: 0, max: 0.3, step: 0.05 }, "0.1")
+  }),
+  entry({
+    // CGE1 (owner 2026-12-04, relayed by the orchestrator): src/plan-learning.mjs cellEvidenceMode, range_all.
+    key: "CELL_GATE_EVIDENCE_MODE", label: "Range cell evidence", group: "plans",
+    description: "Range mode: the range strategies' plans from every decision (any council stance, both sides) are recorded and replayed as evidence (range_all), never traded. on: the cell gate counts them with the live setups (the bar is unchanged). record: the gate counts live setups only, and Gating and the plan learner show each cell both ways. off: the gate counts live setups only and nothing reads range_all.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
   }),
   // ---- Strategy agents and councils
   entry({
