@@ -34,6 +34,7 @@ import { limitSupersedeOn } from "./limit-supersede.mjs";
 import { roomWaivedTagOf } from "./room-waive.mjs";
 import { limitWindowEnd } from "./limit-signal.mjs";
 import { limitRrTp } from "./limit-rr.mjs";
+import { continuationOf, fiveMinuteBars } from "./trend-continuation.mjs";
 
 export const LEDGER_VERSION = "cryptophys.signal-ledger.v1";
 /** The ledger's own schedule (owner 2026-11-12): every 5 minutes, 2 minutes past each 5m close. */
@@ -800,7 +801,7 @@ export async function ingestDecision(env, d, { now = Date.now(), maxAgeMs = OMEG
 export async function loadDecisionStream(env, sinceIso) {
   let rows = [];
   try {
-    rows = (await env.DB.prepare("SELECT decision_key, stance, decided_at, json_extract(decision_json, '$.quorum.score') AS power, json_extract(decision_json, '$.key_levels') AS levels, json_extract(decision_json, '$.trading_mode') AS mode, json_extract(decision_json, '$.trade.action') AS action, json_extract(decision_json, '$.trade.agent') AS agent, json_extract(decision_json, '$.strategy_execution') AS sx, json_extract(decision_json, '$.agent_confidence') AS conf, json_extract(decision_json, '$.agent_confidence_prev') AS conf_prev, json_extract(decision_json, '$.quorum.long_share') AS long_share, json_extract(decision_json, '$.quorum.short_share') AS short_share, json_extract(decision_json, '$.trade.entry_low') AS entry_low, json_extract(decision_json, '$.trade.entry_high') AS entry_high, json_extract(decision_json, '$.entry_zone_mode') AS zone_mode, json_extract(decision_json, '$.limit_signal') AS limit_signal, json_extract(decision_json, '$.limit_rr') AS limit_rr FROM engine_decisions WHERE bar_close >= ? ORDER BY bar_close").bind(sinceIso).all()).results || [];
+    rows = (await env.DB.prepare("SELECT decision_key, stance, decided_at, json_extract(decision_json, '$.quorum.score') AS power, json_extract(decision_json, '$.key_levels') AS levels, json_extract(decision_json, '$.trading_mode') AS mode, json_extract(decision_json, '$.trade.action') AS action, json_extract(decision_json, '$.trade.agent') AS agent, json_extract(decision_json, '$.strategy_execution') AS sx, json_extract(decision_json, '$.agent_confidence') AS conf, json_extract(decision_json, '$.agent_confidence_prev') AS conf_prev, json_extract(decision_json, '$.quorum.long_share') AS long_share, json_extract(decision_json, '$.quorum.short_share') AS short_share, json_extract(decision_json, '$.trade.entry_low') AS entry_low, json_extract(decision_json, '$.trade.entry_high') AS entry_high, json_extract(decision_json, '$.entry_zone_mode') AS zone_mode, json_extract(decision_json, '$.limit_signal') AS limit_signal, json_extract(decision_json, '$.limit_rr') AS limit_rr, json_extract(decision_json, '$.trend_continuation') AS trend_continuation, json_extract(decision_json, '$.strategy.atr_h1') AS atr_h1 FROM engine_decisions WHERE bar_close >= ? ORDER BY bar_close").bind(sinceIso).all()).results || [];
   } catch { return []; }
   const num = (v) => (v == null || !Number.isFinite(Number(v)) ? null : Number(v));
   return rows.map((r) => ({ key: r.decision_key, close_ms: decisionCloseMs(r.decision_key), at_ms: finite(toMs(r.decided_at)) ? toMs(r.decided_at) : null, stance: r.stance, power: r.power == null || !Number.isFinite(Number(r.power)) ? null : Number(r.power), levels: decisionLevels(r.levels), mode: TRADING_MODES.includes(r.mode) ? r.mode : null, action: r.action ?? null,
@@ -810,7 +811,9 @@ export async function loadDecisionStream(env, sinceIso) {
     // LS1 (src/limit-signal.mjs): the decision's LIMIT_SIGNAL_MODE stamp, only when it has one.
     ...(parseJson(r.limit_signal) ? { limit_signal: parseJson(r.limit_signal) } : {}),
     // LR1 (src/limit-rr.mjs): the decision's LIMIT_RR_MODE stamp, only when it has one.
-    ...(parseJson(r.limit_rr) ? { limit_rr: parseJson(r.limit_rr) } : {}) }))
+    ...(parseJson(r.limit_rr) ? { limit_rr: parseJson(r.limit_rr) } : {}),
+    // TC1 (src/trend-continuation.mjs): the decision's TREND_CONTINUATION_MODE stamp and its 1H ATR, only with a stamp.
+    ...(parseJson(r.trend_continuation) ? { trend_continuation: parseJson(r.trend_continuation), atr_h1: num(r.atr_h1) } : {}) }))
     .filter((d) => finite(d.close_ms)).sort((a, b) => a.close_ms - b.close_ms);
 }
 
@@ -869,6 +872,22 @@ export async function evaluateOmega(env, rows, bars, { now = Date.now(), m15 = n
       // "council" with the council's enter_market: v3's own market entry (omegaEntry), else the limit.
       if (v3l.councilRoute(entryOrder, verdict) !== "market") entry = v3l.limitEntry(sig, bars, { now, decisions: limitDecisions, settings, own, verdict, entryOrder, untilMs });
     }
+    // TC1: a left-behind limit's continuation on the 1m bars' complete 5m buckets (the live signal's rule, continuationOf).
+    // "on": the row enters there unless its own entry filled first (Omega's one id: no double entry); "record": a shadow.
+    const tcs = (own?.trend_continuation?.mode === "on" || own?.trend_continuation?.mode === "record") && sig.entry_action === "ENTER_LIMIT" ? own.trend_continuation : null;
+    let tcEntry = null, tcStatus = null;
+    if (tcs) {
+      const c = continuationOf({ side: s.side, entry: sig.entry, stop: sig.stop }, tcs, fiveMinuteBars(bars), { now, atrH1: own?.atr_h1 ?? null });
+      tcStatus = c;
+      if (c.status === "converted") {
+        const k = bars.findIndex((b) => toMs(b.open_time) >= c.at_ms);
+        if (k >= 0 && toMs(bars[k].close_time) <= now) tcEntry = { status: "filled", bar: k, fill: c.entry, filled_at: bars[k].open_time, sl: c.stop, tp: c.tp, trend_continuation: true };
+      }
+    }
+    if (tcs?.mode === "on" && tcEntry) {
+      const own0 = entry ?? omegaEntry(sig, bars, { now, maxAgeMs: settings.max_signal_age_ms, untilMs });
+      if (!(own0.status === "filled" && toMs(own0.filled_at) <= toMs(tcEntry.filled_at))) entry = tcEntry;
+    }
     // A gate is reused only from a run of the same entry (a limit row's from a limit run, a market row's as before).
     const reuse = !fresh && (limitMode ? stored?.version === OMEGA_V3_LIMIT_VERSION : stored?.version == null);
     let gate = reuse ? stored?.gate ?? null : null;
@@ -886,16 +905,23 @@ export async function evaluateOmega(env, rows, bars, { now = Date.now(), m15 = n
     const rrShadow = lr?.would === "wait" ? { mode: "record", would: "wait", status: "no_trade", r: 0 }
       : lr?.would === "move" && finite(limitRrTp(sig, lr)) ? limitRrShadowOf(simulateOmega({ ...sig, tp1: limitRrTp(sig, lr) }, bars, { decisions, gate: null, now, atrBars, maxAgeMs: settings.max_signal_age_ms, untilMs,
         entry: limitMode && v3l.councilRoute(entryOrder, verdicts?.get(v3l.entryOpenId(decisionCloseMs(s.candle_key), s.side)) ?? null) !== "market" ? v3l.limitEntry({ ...sig, tp1: limitRrTp(sig, lr) }, bars, { now, decisions: limitDecisions, settings, own, verdict: verdicts?.get(v3l.entryOpenId(decisionCloseMs(s.candle_key), s.side)) ?? null, entryOrder, untilMs }) : null }), lr) : null;
+    // TC1 record: what the continuation would have done (no account gate), R and times only; else its status.
+    const tcShadow = tcs?.mode === "record" && tcStatus ? (tcEntry ? trendContinuationShadowOf(simulateOmega(sig, bars, { decisions, gate: null, now, atrBars, entry: tcEntry }), tcStatus) : { mode: "record", status: tcStatus.status }) : null;
     const traded = o.omega_status === "open" || o.omega_status === "closed";
     book.set(s.id, { id: s.id, side: s.side, filled_at: traded ? o.filled_at : null, closed_at: o.omega_status === "closed" ? o.closed_at : null, r: o.r ?? null, size: o.size ?? null, protected_at: o.protected_at ?? null });
     const prev = stored?.prev ?? (fresh ? v3Snapshot(s, stored, now) : null);
     const json = { ...(limitMode ? { version: OMEGA_V3_LIMIT_VERSION, entry_order: entryOrder } : {}), gate, protected_at: o.protected_at ?? null, sl_moves: o.sl_moves ?? 0, tp_moves: o.tp_moves ?? 0, mfe_r: o.mfe_r ?? null, mae_r: o.mae_r ?? null, open_r: o.open_r ?? null, band: o.band ?? null, bars: o.bars ?? null,
-      ...(limitMode ? { limit: entry?.limit ?? null } : {}), ...(prev ? { prev } : {}), ...(shadow ? { limit_signal: shadow } : {}), ...(rrShadow ? { limit_rr: rrShadow } : {}) };
+      ...(limitMode ? { limit: entry?.limit ?? null } : {}), ...(prev ? { prev } : {}), ...(shadow ? { limit_signal: shadow } : {}), ...(rrShadow ? { limit_rr: rrShadow } : {}), ...(tcShadow ? { trend_continuation: tcShadow } : {}), ...(tcs?.mode === "on" && entry?.trend_continuation ? { trend_continuation: { mode: "on", status: "converted", at: entry.filled_at } } : {}) };
     await env.DB.prepare("UPDATE signal_ledger SET trading_mode = ?, entry_action = ?, omega_status = ?, omega_gate = ?, omega_filled_at = ?, omega_closed_at = ?, omega_exit = ?, r_omega = ?, omega_size = ?, omega_json = ?, updated_at = ? WHERE id = ?")
       .bind(sig.trading_mode, sig.entry_action, o.omega_status, o.gate ?? null, traded ? o.filled_at : null, o.omega_status === "closed" ? o.closed_at : null, o.exit ?? null, o.omega_status === "closed" ? o.r : null, traded ? o.size : null, JSON.stringify(json), iso(now), s.id).run();
     if (o.omega_status !== s.omega_status) changed += 1;
   }
   return changed;
+}
+
+/** Pure (TC1 record): the continuation's shadow as omega_json keeps it: when it converted, the R it paid, status and times. */
+export function trendContinuationShadowOf(o, c) {
+  return { mode: "record", status: "converted", at: Number.isFinite(c?.at_ms) ? new Date(c.at_ms).toISOString() : null, kind: c?.kind ?? null, plan_r: finite(c?.r) ? c.r : null, omega_status: o?.omega_status ?? null, gate: o?.gate ?? null, r: o?.omega_status === "closed" && finite(o?.r) ? o.r : null, open_r: finite(o?.open_r) ? o.open_r : null };
 }
 
 /** Pure (LR1 record): the moved target's shadow as omega_json keeps it: the R it moved to, status, gate, fill time and R. */

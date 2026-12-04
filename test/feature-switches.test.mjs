@@ -7,6 +7,7 @@ import { preCouncilGatesMode } from "../src/pre-council-gates.mjs";
 import { decidePriceGateMode } from "../src/decide-price-gate.mjs";
 import { limitSignalMode } from "../src/limit-signal.mjs";
 import { limitRrMode, limitTpMaxR } from "../src/limit-rr.mjs";
+import { trendContinuationMode } from "../src/trend-continuation.mjs";
 import { slLiquidityBufferMode, limitFirstDisciplineMode, scalpHorizonWeightsMode } from "../src/execution-gating.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -211,6 +212,7 @@ const ACCESSOR = {
   LIMIT_SIGNAL_MODE: (env) => limitSignalMode(env),
   LIMIT_RR_MODE: (env) => limitRrMode(env),
   LIMIT_TP_MAX_R: (env) => String(limitTpMaxR(env)),
+  TREND_CONTINUATION_MODE: (env) => trendContinuationMode(env),
   CELL_GATE_EVIDENCE_MODE: (env) => pl.cellEvidenceMode(env),
   HARMONIC_PATTERNS_MODE: (env) => harmonicPatternsMode(env),
   HARMONIC_PRZ_LEVEL_MODE: (env) => harmonicPrzLevelMode(env),
@@ -369,7 +371,7 @@ test("FS-5 no override: decisions, council messages, the EA signal and plans byt
   await store.put(FEATURE_SWITCH_OVERRIDE_KEY, JSON.stringify({ ZONE_PRIORITY: { value: "off", actor: "owner", at: "2026-11-25T09:00:00.000Z" } }));
   assert.equal(await hashOf(strip(await withFeatureSwitches(env))), await hashOf({ ...CONFIG_ENV, ZONE_PRIORITY: "off" }));
   // The engine's hashes do not move (V13/V14 recompute them).
-  assert.equal(ENGINE_CODE_HASH.slice(0, 8), "caff0635");
+  assert.equal(ENGINE_CODE_HASH.slice(0, 8), "21cd5981");
   assert.equal(ENGINE_BEHAVIOUR_HASH.slice(0, 8), "88a589e8");
 });
 

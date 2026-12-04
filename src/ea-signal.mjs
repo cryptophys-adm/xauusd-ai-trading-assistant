@@ -43,6 +43,7 @@ import { lensKnobs, readLensState } from "./lens-policy.mjs";
 import { limitFirstSignalFields } from "./limit-first.mjs";
 import { smcConfirm5m, smcConfirmMode, SMC_CONFIRM_RULE } from "./smc-confirm.mjs";
 import { limitSignalOn, entryDecisionOf, withLimitLife, smcGates } from "./limit-signal.mjs";
+import { trendContinuationOn, continuationOf, withContinuation } from "./trend-continuation.mjs";
 
 export const EA_SIGNAL_VERSION = "cryptophys.ea-signal.v1";
 const H1_MS = 3_600_000;
@@ -405,6 +406,14 @@ export async function readFeedCandles(env, { now = Date.now() } = {}) {
   return full;
 }
 
+/** TC1: the continuation of a left-behind limit on the feed's 5m bars (the series when the tail is short); as it is on any error. */
+export async function continuationSignal(env, sig, entry, tcs, feedCandles, now) {
+  try {
+    const bars = feedCandles.length >= SMC_CONFIRM_RULE.maxBars ? feedCandles : await smcSeries(env, now);
+    return withContinuation(sig, continuationOf(entry.trade, tcs, bars, { now, atrH1: entry?.strategy?.atr_h1 ?? null }), tcs);
+  } catch { return sig; }
+}
+
 /** LS1: a reader of the carried limit's own decision (by its key, one D1 read per key per isolate); never throws. */
 let carriedMemo = { key: null, db: null, d: null };
 export function resetCarriedDecisionMemoForTests() { carriedMemo = { key: null, db: null, d: null }; }
@@ -477,8 +486,13 @@ export async function eaSignal(env, { now = Date.now(), control: controlIn = nul
     // Range mode (owner 2026-11-18): only the range strategies, and only while the decision's 1H regime ranges.
     const ranged = applyRangeMode(adapted, { regime: decision?.context?.regime_1h ?? null });
     const celled = String(env?.RANGE_CELL_GATE ?? "on").trim().toLowerCase() === "off" ? ranged : applyCellGate(ranged, await cellGateInputs(env, { now }));
+    // TC1 (src/trend-continuation.mjs): under the limit's TREND_CONTINUATION_MODE "on", a limit a strong side left behind
+    // turns into a market entry (same id) once the 5m structure confirms; its own confirmation stands for the gate below.
+    const tcs = trendContinuationOn(entry);
+    const conv = tcs && celled.action === "ENTER_LIMIT" && (celled.side === "BUY" || celled.side === "SELL") && celled.signal_id === entry?.decision_key
+      ? await continuationSignal(env, celled, entry, tcs, feedCandles, now) : celled;
     // LS1: under the decision's LIMIT_SIGNAL_MODE "on" the 5m confirmation gates a market entry only (smcGates).
-    const gated = smcConfirmMode(env) === "on" && (celled.side === "BUY" || celled.side === "SELL") && smcGates(celled, decision) ? applySmcConfirmGate(celled, await smcConfirmFor(env, celled, feedCandles, now)) : celled;
+    const gated = smcConfirmMode(env) === "on" && (conv.side === "BUY" || conv.side === "SELL") && smcGates(conv, decision) && conv.trend_continuation !== true ? applySmcConfirmGate(conv, await smcConfirmFor(env, conv, feedCandles, now)) : conv;
     // The strategy arm (owner 2026-11-17): read again at signal time, so a disarm stops entries before the next decision.
     if (strategyArmMode(env) === "live") return applyArmGate(gated, await readArmState(env));
     return gated;

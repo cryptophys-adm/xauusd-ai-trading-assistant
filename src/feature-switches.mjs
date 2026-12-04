@@ -349,6 +349,13 @@ export const FEATURE_SWITCHES = Object.freeze([
     values: { type: "number", min: 2, max: 20, step: 0.5, unit: "R" }, default_value: "10", config_value: null, read: (raw) => barOf(raw, { min: 2, max: 20, step: 0.5 }, "10")
   }),
   entry({
+    // TC1 (owner 2026-12-04 "Lanjutan trend", stop "Swing struktur 5m"; src/trend-continuation.mjs). Not an era switch: each
+    // decision carries its stamp, and the live signal and the replays read the stamp, never this key at read time.
+    key: "TREND_CONTINUATION_MODE", label: "Trend continuation of a left-behind limit", group: "plans",
+    description: "on: a limit entry whose side holds at least 70% of the quorum and that price leaves behind (half an R past the entry in the trade's direction without touching it, or past price at decide time) becomes a market entry in the same direction once the 5m structure confirms (a BOS or CHoCH, the 5m confirmation's rule) inside the limit's life: the same signal (no double entry), the stop at the confirming leg's 5m swing plus 0.1 ATR(1H) and never wider than the plan's, the target re-checked at the new entry (the swing/intraday target paying 1R to the max-R row). record stores the eligibility on each decision (trend_continuation, price-free) and the Signal Ledger shows what the conversion would have done, with no behaviour change; off computes nothing.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
+  }),
+  entry({
     key: "SCALP_HORIZON_WEIGHTS_MODE", label: "Scalp horizon weights (RFC2c)", group: "agents",
     description: "In scalp mode the Daily room's witness weight never exceeds the 15m room's (the excess is dropped and the quorum renormalises). record stores the capped weights and the quorum they would give, and whether either side's quorum check would change; off computes nothing.",
     values: ["on", "record", "off"], default_value: "record", config_value: null, read: (raw) => { const v = s(isSet(raw) ? raw : "record"); return v === "on" || v === "off" ? v : "record"; }

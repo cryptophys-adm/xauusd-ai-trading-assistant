@@ -93,6 +93,7 @@
     "DECIDE_PRICE_GATE_MODE": "record",
     "LIMIT_SIGNAL_MODE": "record",
     "LIMIT_RR_MODE": "record",
+    "TREND_CONTINUATION_MODE": "record",
     // CGE1 (owner 2026-12-04): every decision's range plans as cell evidence; record shows each cell both ways, on lets
     // the cell gate count them (src/plan-learning.mjs).
     "CELL_GATE_EVIDENCE_MODE": "record",
