@@ -1,0 +1,1442 @@
+{
+  "status": "ok",
+  "window_days": 21,
+  "scoring": "cryptophys.outcome-scoring.v3",
+  "mode": "auto",
+  "active": {
+    "id": "ww:e66745db",
+    "weights": {
+      "D1": 0.1868,
+      "H4": 0.0737,
+      "H1": 0.1707,
+      "M15": 0.0864,
+      "NEWS": 0.0576,
+      "MACRO": 0.0288,
+      "STRATEGY": 0.0576,
+      "KEY_LEVELS": 0.0361,
+      "REGIME": 0.0361,
+      "TREND_TF": 0.0361,
+      "MACRO_DRIVERS": 0.0216,
+      "SESSION": 0.02,
+      "CALENDAR": 0.0731,
+      "STRATEGY_AGENTS": 0.1154
+    },
+    "source": "auto_tuned",
+    "activated_at": "2026-12-06T14:06:00.000Z",
+    "change": "daily room up from 12.6% to 18.7%, 4-hour room down from 12.6% to 7.4%, 1-hour room up from 12.6% to 17.1%, and 10 more rescaled"
+  },
+  "default_weights": {
+    "D1": 0.1263,
+    "H4": 0.1263,
+    "H1": 0.1263,
+    "M15": 0.0947,
+    "NEWS": 0.0632,
+    "MACRO": 0.0315,
+    "STRATEGY": 0.0632,
+    "KEY_LEVELS": 0.0395,
+    "REGIME": 0.0395,
+    "TREND_TF": 0.0395,
+    "MACRO_DRIVERS": 0.0237,
+    "SESSION": 0.02,
+    "CALENDAR": 0.08,
+    "STRATEGY_AGENTS": 0.1263
+  },
+  "version": "cryptophys.witness-tuning.v1",
+  "family": "witness_weighting",
+  "timeframe": "engine",
+  "name": "Decision Engine witness weights",
+  "rooms": 1630,
+  "control": {
+    "id": "ww:e66745db",
+    "weights": {
+      "D1": 0.1868,
+      "H4": 0.0737,
+      "H1": 0.1707,
+      "M15": 0.0864,
+      "NEWS": 0.0576,
+      "MACRO": 0.0288,
+      "STRATEGY": 0.0576,
+      "KEY_LEVELS": 0.0361,
+      "REGIME": 0.0361,
+      "TREND_TF": 0.0361,
+      "MACRO_DRIVERS": 0.0216,
+      "SESSION": 0.02,
+      "CALENDAR": 0.0731,
+      "STRATEGY_AGENTS": 0.1154
+    },
+    "change": "none: the active weights",
+    "scored_rooms": 1558,
+    "accuracy": 0.549,
+    "entries_taken": 415
+  },
+  "replay_fidelity": {
+    "checks": 3136,
+    "matched": 3093,
+    "share": 0.986
+  },
+  "holm": {
+    "month": "2026-12",
+    "alpha": 0.05,
+    "tests": 0,
+    "live": []
+  },
+  "candidates": [
+    {
+      "id": "ww:dea49f93",
+      "changed": "D1",
+      "direction": "down",
+      "change": "daily room down from 18.7% to 12.5%",
+      "weights": {
+        "D1": 0.1245,
+        "H4": 0.0795,
+        "H1": 0.1842,
+        "M15": 0.0932,
+        "NEWS": 0.0621,
+        "MACRO": 0.0311,
+        "STRATEGY": 0.0621,
+        "KEY_LEVELS": 0.0389,
+        "REGIME": 0.0389,
+        "TREND_TF": 0.0389,
+        "MACRO_DRIVERS": 0.0233,
+        "SESSION": 0.02,
+        "CALENDAR": 0.0788,
+        "STRATEGY_AGENTS": 0.1245
+      },
+      "same_decisions": 0,
+      "differing_decisions": 0,
+      "entries_taken": 0,
+      "paired": {
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "significance": 0.05
+      },
+      "accuracy": null,
+      "control_accuracy": null,
+      "discovery": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "p_holm": null
+      },
+      "holdout": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "required_bars": 100,
+        "complete": false
+      },
+      "criteria": {
+        "minimum_sample": false,
+        "higher_outcome_score": null,
+        "holdout_no_worse": null
+      },
+      "verdict": "collecting"
+    },
+    {
+      "id": "ww:a4c303a7",
+      "changed": "H4",
+      "direction": "up",
+      "change": "4-hour room up from 7.4% to 11.1%",
+      "weights": {
+        "D1": 0.1792,
+        "H4": 0.1106,
+        "H1": 0.1638,
+        "M15": 0.0829,
+        "NEWS": 0.0553,
+        "MACRO": 0.0276,
+        "STRATEGY": 0.0553,
+        "KEY_LEVELS": 0.0346,
+        "REGIME": 0.0346,
+        "TREND_TF": 0.0346,
+        "MACRO_DRIVERS": 0.0207,
+        "SESSION": 0.02,
+        "CALENDAR": 0.0701,
+        "STRATEGY_AGENTS": 0.1107
+      },
+      "same_decisions": 0,
+      "differing_decisions": 0,
+      "entries_taken": 0,
+      "paired": {
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "significance": 0.05
+      },
+      "accuracy": null,
+      "control_accuracy": null,
+      "discovery": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "p_holm": null
+      },
+      "holdout": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "required_bars": 100,
+        "complete": false
+      },
+      "criteria": {
+        "minimum_sample": false,
+        "higher_outcome_score": null,
+        "holdout_no_worse": null
+      },
+      "verdict": "collecting"
+    },
+    {
+      "id": "ww:c9f53e8b",
+      "changed": "H4",
+      "direction": "down",
+      "change": "4-hour room down from 7.4% to 4.9%",
+      "weights": {
+        "D1": 0.1918,
+        "H4": 0.0491,
+        "H1": 0.1753,
+        "M15": 0.0887,
+        "NEWS": 0.0592,
+        "MACRO": 0.0296,
+        "STRATEGY": 0.0592,
+        "KEY_LEVELS": 0.0371,
+        "REGIME": 0.0371,
+        "TREND_TF": 0.0371,
+        "MACRO_DRIVERS": 0.0222,
+        "SESSION": 0.02,
+        "CALENDAR": 0.0751,
+        "STRATEGY_AGENTS": 0.1185
+      },
+      "same_decisions": 0,
+      "differing_decisions": 0,
+      "entries_taken": 0,
+      "paired": {
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "significance": 0.05
+      },
+      "accuracy": null,
+      "control_accuracy": null,
+      "discovery": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "p_holm": null
+      },
+      "holdout": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "required_bars": 100,
+        "complete": false
+      },
+      "criteria": {
+        "minimum_sample": false,
+        "higher_outcome_score": null,
+        "holdout_no_worse": null
+      },
+      "verdict": "collecting"
+    },
+    {
+      "id": "ww:bee629aa",
+      "changed": "H1",
+      "direction": "down",
+      "change": "1-hour room down from 17.1% to 11.4%",
+      "weights": {
+        "D1": 0.2002,
+        "H4": 0.0789,
+        "H1": 0.1138,
+        "M15": 0.0925,
+        "NEWS": 0.0616,
+        "MACRO": 0.0308,
+        "STRATEGY": 0.0616,
+        "KEY_LEVELS": 0.0386,
+        "REGIME": 0.0386,
+        "TREND_TF": 0.0386,
+        "MACRO_DRIVERS": 0.0231,
+        "SESSION": 0.02,
+        "CALENDAR": 0.0782,
+        "STRATEGY_AGENTS": 0.1235
+      },
+      "same_decisions": 0,
+      "differing_decisions": 0,
+      "entries_taken": 0,
+      "paired": {
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "significance": 0.05
+      },
+      "accuracy": null,
+      "control_accuracy": null,
+      "discovery": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "p_holm": null
+      },
+      "holdout": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "required_bars": 100,
+        "complete": false
+      },
+      "criteria": {
+        "minimum_sample": false,
+        "higher_outcome_score": null,
+        "holdout_no_worse": null
+      },
+      "verdict": "collecting"
+    },
+    {
+      "id": "ww:71d223bb",
+      "changed": "M15",
+      "direction": "up",
+      "change": "15-minute room up from 8.6% to 13%",
+      "weights": {
+        "D1": 0.1777,
+        "H4": 0.0701,
+        "H1": 0.1624,
+        "M15": 0.1296,
+        "NEWS": 0.0548,
+        "MACRO": 0.0274,
+        "STRATEGY": 0.0548,
+        "KEY_LEVELS": 0.0344,
+        "REGIME": 0.0344,
+        "TREND_TF": 0.0344,
+        "MACRO_DRIVERS": 0.0206,
+        "SESSION": 0.02,
+        "CALENDAR": 0.0696,
+        "STRATEGY_AGENTS": 0.1098
+      },
+      "same_decisions": 0,
+      "differing_decisions": 0,
+      "entries_taken": 0,
+      "paired": {
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "significance": 0.05
+      },
+      "accuracy": null,
+      "control_accuracy": null,
+      "discovery": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "p_holm": null
+      },
+      "holdout": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "required_bars": 100,
+        "complete": false
+      },
+      "criteria": {
+        "minimum_sample": false,
+        "higher_outcome_score": null,
+        "holdout_no_worse": null
+      },
+      "verdict": "collecting"
+    },
+    {
+      "id": "ww:882951fa",
+      "changed": "M15",
+      "direction": "down",
+      "change": "15-minute room down from 8.6% to 5.8%",
+      "weights": {
+        "D1": 0.1926,
+        "H4": 0.0761,
+        "H1": 0.1762,
+        "M15": 0.0576,
+        "NEWS": 0.0595,
+        "MACRO": 0.0297,
+        "STRATEGY": 0.0595,
+        "KEY_LEVELS": 0.0373,
+        "REGIME": 0.0373,
+        "TREND_TF": 0.0373,
+        "MACRO_DRIVERS": 0.0223,
+        "SESSION": 0.02,
+        "CALENDAR": 0.0755,
+        "STRATEGY_AGENTS": 0.1191
+      },
+      "same_decisions": 0,
+      "differing_decisions": 0,
+      "entries_taken": 0,
+      "paired": {
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "significance": 0.05
+      },
+      "accuracy": null,
+      "control_accuracy": null,
+      "discovery": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "p_holm": null
+      },
+      "holdout": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "required_bars": 100,
+        "complete": false
+      },
+      "criteria": {
+        "minimum_sample": false,
+        "higher_outcome_score": null,
+        "holdout_no_worse": null
+      },
+      "verdict": "collecting"
+    },
+    {
+      "id": "ww:f690192c",
+      "changed": "NEWS",
+      "direction": "up",
+      "change": "News Daily up from 5.8% to 8.6%",
+      "weights": {
+        "D1": 0.1809,
+        "H4": 0.0714,
+        "H1": 0.1654,
+        "M15": 0.0837,
+        "NEWS": 0.0864,
+        "MACRO": 0.0279,
+        "STRATEGY": 0.0558,
+        "KEY_LEVELS": 0.035,
+        "REGIME": 0.035,
+        "TREND_TF": 0.035,
+        "MACRO_DRIVERS": 0.0209,
+        "SESSION": 0.02,
+        "CALENDAR": 0.0708,
+        "STRATEGY_AGENTS": 0.1118
+      },
+      "same_decisions": 0,
+      "differing_decisions": 0,
+      "entries_taken": 0,
+      "paired": {
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "significance": 0.05
+      },
+      "accuracy": null,
+      "control_accuracy": null,
+      "discovery": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "p_holm": null
+      },
+      "holdout": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "required_bars": 100,
+        "complete": false
+      },
+      "criteria": {
+        "minimum_sample": false,
+        "higher_outcome_score": null,
+        "holdout_no_worse": null
+      },
+      "verdict": "collecting"
+    },
+    {
+      "id": "ww:d1b7879b",
+      "changed": "NEWS",
+      "direction": "down",
+      "change": "News Daily down from 5.8% to 3.8%",
+      "weights": {
+        "D1": 0.1906,
+        "H4": 0.0752,
+        "H1": 0.1743,
+        "M15": 0.0882,
+        "NEWS": 0.0384,
+        "MACRO": 0.0294,
+        "STRATEGY": 0.0588,
+        "KEY_LEVELS": 0.0369,
+        "REGIME": 0.0369,
+        "TREND_TF": 0.0369,
+        "MACRO_DRIVERS": 0.022,
+        "SESSION": 0.02,
+        "CALENDAR": 0.0746,
+        "STRATEGY_AGENTS": 0.1178
+      },
+      "same_decisions": 0,
+      "differing_decisions": 0,
+      "entries_taken": 0,
+      "paired": {
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "significance": 0.05
+      },
+      "accuracy": null,
+      "control_accuracy": null,
+      "discovery": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "p_holm": null
+      },
+      "holdout": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "required_bars": 100,
+        "complete": false
+      },
+      "criteria": {
+        "minimum_sample": false,
+        "higher_outcome_score": null,
+        "holdout_no_worse": null
+      },
+      "verdict": "collecting"
+    },
+    {
+      "id": "ww:ad1f92fc",
+      "changed": "MACRO",
+      "direction": "up",
+      "change": "Macro room up from 2.9% to 4.3%",
+      "weights": {
+        "D1": 0.1838,
+        "H4": 0.0726,
+        "H1": 0.1681,
+        "M15": 0.0851,
+        "NEWS": 0.0567,
+        "MACRO": 0.0432,
+        "STRATEGY": 0.0567,
+        "KEY_LEVELS": 0.0356,
+        "REGIME": 0.0356,
+        "TREND_TF": 0.0356,
+        "MACRO_DRIVERS": 0.0213,
+        "SESSION": 0.02,
+        "CALENDAR": 0.072,
+        "STRATEGY_AGENTS": 0.1137
+      },
+      "same_decisions": 0,
+      "differing_decisions": 0,
+      "entries_taken": 0,
+      "paired": {
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "significance": 0.05
+      },
+      "accuracy": null,
+      "control_accuracy": null,
+      "discovery": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "p_holm": null
+      },
+      "holdout": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "required_bars": 100,
+        "complete": false
+      },
+      "criteria": {
+        "minimum_sample": false,
+        "higher_outcome_score": null,
+        "holdout_no_worse": null
+      },
+      "verdict": "collecting"
+    },
+    {
+      "id": "ww:225e0574",
+      "changed": "STRATEGY",
+      "direction": "up",
+      "change": "strategy engine up from 5.8% to 8.6%",
+      "weights": {
+        "D1": 0.1809,
+        "H4": 0.0714,
+        "H1": 0.1654,
+        "M15": 0.0837,
+        "NEWS": 0.0558,
+        "MACRO": 0.0279,
+        "STRATEGY": 0.0864,
+        "KEY_LEVELS": 0.035,
+        "REGIME": 0.035,
+        "TREND_TF": 0.035,
+        "MACRO_DRIVERS": 0.0209,
+        "SESSION": 0.02,
+        "CALENDAR": 0.0708,
+        "STRATEGY_AGENTS": 0.1118
+      },
+      "same_decisions": 0,
+      "differing_decisions": 0,
+      "entries_taken": 0,
+      "paired": {
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "significance": 0.05
+      },
+      "accuracy": null,
+      "control_accuracy": null,
+      "discovery": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "p_holm": null
+      },
+      "holdout": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "required_bars": 100,
+        "complete": false
+      },
+      "criteria": {
+        "minimum_sample": false,
+        "higher_outcome_score": null,
+        "holdout_no_worse": null
+      },
+      "verdict": "collecting"
+    },
+    {
+      "id": "ww:d635c977",
+      "changed": "STRATEGY",
+      "direction": "down",
+      "change": "strategy engine down from 5.8% to 3.8%",
+      "weights": {
+        "D1": 0.1906,
+        "H4": 0.0752,
+        "H1": 0.1743,
+        "M15": 0.0882,
+        "NEWS": 0.0588,
+        "MACRO": 0.0294,
+        "STRATEGY": 0.0384,
+        "KEY_LEVELS": 0.0369,
+        "REGIME": 0.0369,
+        "TREND_TF": 0.0369,
+        "MACRO_DRIVERS": 0.022,
+        "SESSION": 0.02,
+        "CALENDAR": 0.0746,
+        "STRATEGY_AGENTS": 0.1178
+      },
+      "same_decisions": 0,
+      "differing_decisions": 0,
+      "entries_taken": 0,
+      "paired": {
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "significance": 0.05
+      },
+      "accuracy": null,
+      "control_accuracy": null,
+      "discovery": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "p_holm": null
+      },
+      "holdout": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "required_bars": 100,
+        "complete": false
+      },
+      "criteria": {
+        "minimum_sample": false,
+        "higher_outcome_score": null,
+        "holdout_no_worse": null
+      },
+      "verdict": "collecting"
+    },
+    {
+      "id": "ww:85864101",
+      "changed": "KEY_LEVELS",
+      "direction": "up",
+      "change": "key levels up from 3.6% to 5.4%",
+      "weights": {
+        "D1": 0.1833,
+        "H4": 0.0723,
+        "H1": 0.1674,
+        "M15": 0.0847,
+        "NEWS": 0.0565,
+        "MACRO": 0.0282,
+        "STRATEGY": 0.0565,
+        "KEY_LEVELS": 0.0542,
+        "REGIME": 0.0354,
+        "TREND_TF": 0.0354,
+        "MACRO_DRIVERS": 0.0212,
+        "SESSION": 0.02,
+        "CALENDAR": 0.0717,
+        "STRATEGY_AGENTS": 0.1132
+      },
+      "same_decisions": 0,
+      "differing_decisions": 0,
+      "entries_taken": 0,
+      "paired": {
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "significance": 0.05
+      },
+      "accuracy": null,
+      "control_accuracy": null,
+      "discovery": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "p_holm": null
+      },
+      "holdout": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "required_bars": 100,
+        "complete": false
+      },
+      "criteria": {
+        "minimum_sample": false,
+        "higher_outcome_score": null,
+        "holdout_no_worse": null
+      },
+      "verdict": "collecting"
+    },
+    {
+      "id": "ww:9716473c",
+      "changed": "KEY_LEVELS",
+      "direction": "down",
+      "change": "key levels down from 3.6% to 2.4%",
+      "weights": {
+        "D1": 0.1891,
+        "H4": 0.0746,
+        "H1": 0.1729,
+        "M15": 0.0875,
+        "NEWS": 0.0583,
+        "MACRO": 0.0292,
+        "STRATEGY": 0.0583,
+        "KEY_LEVELS": 0.0241,
+        "REGIME": 0.0366,
+        "TREND_TF": 0.0366,
+        "MACRO_DRIVERS": 0.0219,
+        "SESSION": 0.02,
+        "CALENDAR": 0.074,
+        "STRATEGY_AGENTS": 0.1169
+      },
+      "same_decisions": 0,
+      "differing_decisions": 0,
+      "entries_taken": 0,
+      "paired": {
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "significance": 0.05
+      },
+      "accuracy": null,
+      "control_accuracy": null,
+      "discovery": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "p_holm": null
+      },
+      "holdout": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "required_bars": 100,
+        "complete": false
+      },
+      "criteria": {
+        "minimum_sample": false,
+        "higher_outcome_score": null,
+        "holdout_no_worse": null
+      },
+      "verdict": "collecting"
+    },
+    {
+      "id": "ww:80283451",
+      "changed": "REGIME",
+      "direction": "up",
+      "change": "regime up from 3.6% to 5.4%",
+      "weights": {
+        "D1": 0.1833,
+        "H4": 0.0723,
+        "H1": 0.1674,
+        "M15": 0.0847,
+        "NEWS": 0.0565,
+        "MACRO": 0.0282,
+        "STRATEGY": 0.0565,
+        "KEY_LEVELS": 0.0354,
+        "REGIME": 0.0542,
+        "TREND_TF": 0.0354,
+        "MACRO_DRIVERS": 0.0212,
+        "SESSION": 0.02,
+        "CALENDAR": 0.0717,
+        "STRATEGY_AGENTS": 0.1132
+      },
+      "same_decisions": 0,
+      "differing_decisions": 0,
+      "entries_taken": 0,
+      "paired": {
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "significance": 0.05
+      },
+      "accuracy": null,
+      "control_accuracy": null,
+      "discovery": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "p_holm": null
+      },
+      "holdout": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "required_bars": 100,
+        "complete": false
+      },
+      "criteria": {
+        "minimum_sample": false,
+        "higher_outcome_score": null,
+        "holdout_no_worse": null
+      },
+      "verdict": "collecting"
+    },
+    {
+      "id": "ww:c8264a40",
+      "changed": "REGIME",
+      "direction": "down",
+      "change": "regime down from 3.6% to 2.4%",
+      "weights": {
+        "D1": 0.1891,
+        "H4": 0.0746,
+        "H1": 0.1729,
+        "M15": 0.0875,
+        "NEWS": 0.0583,
+        "MACRO": 0.0292,
+        "STRATEGY": 0.0583,
+        "KEY_LEVELS": 0.0366,
+        "REGIME": 0.0241,
+        "TREND_TF": 0.0366,
+        "MACRO_DRIVERS": 0.0219,
+        "SESSION": 0.02,
+        "CALENDAR": 0.074,
+        "STRATEGY_AGENTS": 0.1169
+      },
+      "same_decisions": 0,
+      "differing_decisions": 0,
+      "entries_taken": 0,
+      "paired": {
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "significance": 0.05
+      },
+      "accuracy": null,
+      "control_accuracy": null,
+      "discovery": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "p_holm": null
+      },
+      "holdout": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "required_bars": 100,
+        "complete": false
+      },
+      "criteria": {
+        "minimum_sample": false,
+        "higher_outcome_score": null,
+        "holdout_no_worse": null
+      },
+      "verdict": "collecting"
+    },
+    {
+      "id": "ww:5c96c6e1",
+      "changed": "TREND_TF",
+      "direction": "up",
+      "change": "trend timeframes up from 3.6% to 5.4%",
+      "weights": {
+        "D1": 0.1833,
+        "H4": 0.0723,
+        "H1": 0.1674,
+        "M15": 0.0847,
+        "NEWS": 0.0565,
+        "MACRO": 0.0282,
+        "STRATEGY": 0.0565,
+        "KEY_LEVELS": 0.0354,
+        "REGIME": 0.0354,
+        "TREND_TF": 0.0542,
+        "MACRO_DRIVERS": 0.0212,
+        "SESSION": 0.02,
+        "CALENDAR": 0.0717,
+        "STRATEGY_AGENTS": 0.1132
+      },
+      "same_decisions": 0,
+      "differing_decisions": 0,
+      "entries_taken": 0,
+      "paired": {
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "significance": 0.05
+      },
+      "accuracy": null,
+      "control_accuracy": null,
+      "discovery": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "p_holm": null
+      },
+      "holdout": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "required_bars": 100,
+        "complete": false
+      },
+      "criteria": {
+        "minimum_sample": false,
+        "higher_outcome_score": null,
+        "holdout_no_worse": null
+      },
+      "verdict": "collecting"
+    },
+    {
+      "id": "ww:80946e64",
+      "changed": "TREND_TF",
+      "direction": "down",
+      "change": "trend timeframes down from 3.6% to 2.4%",
+      "weights": {
+        "D1": 0.1891,
+        "H4": 0.0746,
+        "H1": 0.1729,
+        "M15": 0.0875,
+        "NEWS": 0.0583,
+        "MACRO": 0.0292,
+        "STRATEGY": 0.0583,
+        "KEY_LEVELS": 0.0366,
+        "REGIME": 0.0366,
+        "TREND_TF": 0.0241,
+        "MACRO_DRIVERS": 0.0219,
+        "SESSION": 0.02,
+        "CALENDAR": 0.074,
+        "STRATEGY_AGENTS": 0.1169
+      },
+      "same_decisions": 0,
+      "differing_decisions": 0,
+      "entries_taken": 0,
+      "paired": {
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "significance": 0.05
+      },
+      "accuracy": null,
+      "control_accuracy": null,
+      "discovery": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "p_holm": null
+      },
+      "holdout": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "required_bars": 100,
+        "complete": false
+      },
+      "criteria": {
+        "minimum_sample": false,
+        "higher_outcome_score": null,
+        "holdout_no_worse": null
+      },
+      "verdict": "collecting"
+    },
+    {
+      "id": "ww:95db19dd",
+      "changed": "MACRO_DRIVERS",
+      "direction": "up",
+      "change": "macro drivers up from 2.2% to 3.2%",
+      "weights": {
+        "D1": 0.1845,
+        "H4": 0.0729,
+        "H1": 0.1688,
+        "M15": 0.0854,
+        "NEWS": 0.057,
+        "MACRO": 0.0285,
+        "STRATEGY": 0.057,
+        "KEY_LEVELS": 0.0357,
+        "REGIME": 0.0357,
+        "TREND_TF": 0.0357,
+        "MACRO_DRIVERS": 0.0324,
+        "SESSION": 0.02,
+        "CALENDAR": 0.0723,
+        "STRATEGY_AGENTS": 0.1141
+      },
+      "same_decisions": 0,
+      "differing_decisions": 0,
+      "entries_taken": 0,
+      "paired": {
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "significance": 0.05
+      },
+      "accuracy": null,
+      "control_accuracy": null,
+      "discovery": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "p_holm": null
+      },
+      "holdout": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "required_bars": 100,
+        "complete": false
+      },
+      "criteria": {
+        "minimum_sample": false,
+        "higher_outcome_score": null,
+        "holdout_no_worse": null
+      },
+      "verdict": "collecting"
+    },
+    {
+      "id": "ww:28869dd1",
+      "changed": "CALENDAR",
+      "direction": "up",
+      "change": "economic calendar up from 7.3% to 11%",
+      "weights": {
+        "D1": 0.1795,
+        "H4": 0.0707,
+        "H1": 0.1638,
+        "M15": 0.0829,
+        "NEWS": 0.0553,
+        "MACRO": 0.0276,
+        "STRATEGY": 0.0553,
+        "KEY_LEVELS": 0.0346,
+        "REGIME": 0.0346,
+        "TREND_TF": 0.0346,
+        "MACRO_DRIVERS": 0.0207,
+        "SESSION": 0.02,
+        "CALENDAR": 0.1097,
+        "STRATEGY_AGENTS": 0.1107
+      },
+      "same_decisions": 0,
+      "differing_decisions": 0,
+      "entries_taken": 0,
+      "paired": {
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "significance": 0.05
+      },
+      "accuracy": null,
+      "control_accuracy": null,
+      "discovery": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "p_holm": null
+      },
+      "holdout": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "required_bars": 100,
+        "complete": false
+      },
+      "criteria": {
+        "minimum_sample": false,
+        "higher_outcome_score": null,
+        "holdout_no_worse": null
+      },
+      "verdict": "collecting"
+    },
+    {
+      "id": "ww:95728d22",
+      "changed": "CALENDAR",
+      "direction": "down",
+      "change": "economic calendar down from 7.3% to 4.9%",
+      "weights": {
+        "D1": 0.1918,
+        "H4": 0.0757,
+        "H1": 0.1753,
+        "M15": 0.0887,
+        "NEWS": 0.0591,
+        "MACRO": 0.0296,
+        "STRATEGY": 0.0591,
+        "KEY_LEVELS": 0.0371,
+        "REGIME": 0.0371,
+        "TREND_TF": 0.0371,
+        "MACRO_DRIVERS": 0.0222,
+        "SESSION": 0.02,
+        "CALENDAR": 0.0487,
+        "STRATEGY_AGENTS": 0.1185
+      },
+      "same_decisions": 0,
+      "differing_decisions": 0,
+      "entries_taken": 0,
+      "paired": {
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "significance": 0.05
+      },
+      "accuracy": null,
+      "control_accuracy": null,
+      "discovery": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "p_holm": null
+      },
+      "holdout": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "required_bars": 100,
+        "complete": false
+      },
+      "criteria": {
+        "minimum_sample": false,
+        "higher_outcome_score": null,
+        "holdout_no_worse": null
+      },
+      "verdict": "collecting"
+    },
+    {
+      "id": "ww:3b30e393",
+      "changed": "STRATEGY_AGENTS",
+      "direction": "up",
+      "change": "strategy agents up from 11.5% to 17.3%",
+      "weights": {
+        "D1": 0.1742,
+        "H4": 0.0688,
+        "H1": 0.1593,
+        "M15": 0.0806,
+        "NEWS": 0.0538,
+        "MACRO": 0.0269,
+        "STRATEGY": 0.0538,
+        "KEY_LEVELS": 0.0337,
+        "REGIME": 0.0337,
+        "TREND_TF": 0.0337,
+        "MACRO_DRIVERS": 0.0202,
+        "SESSION": 0.02,
+        "CALENDAR": 0.0682,
+        "STRATEGY_AGENTS": 0.1731
+      },
+      "same_decisions": 0,
+      "differing_decisions": 0,
+      "entries_taken": 0,
+      "paired": {
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "significance": 0.05
+      },
+      "accuracy": null,
+      "control_accuracy": null,
+      "discovery": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "p_holm": null
+      },
+      "holdout": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "required_bars": 100,
+        "complete": false
+      },
+      "criteria": {
+        "minimum_sample": false,
+        "higher_outcome_score": null,
+        "holdout_no_worse": null
+      },
+      "verdict": "collecting"
+    },
+    {
+      "id": "ww:3dafbe0e",
+      "changed": "STRATEGY_AGENTS",
+      "direction": "down",
+      "change": "strategy agents down from 11.5% to 7.7%",
+      "weights": {
+        "D1": 0.195,
+        "H4": 0.077,
+        "H1": 0.1783,
+        "M15": 0.0902,
+        "NEWS": 0.0602,
+        "MACRO": 0.0301,
+        "STRATEGY": 0.0602,
+        "KEY_LEVELS": 0.0377,
+        "REGIME": 0.0377,
+        "TREND_TF": 0.0377,
+        "MACRO_DRIVERS": 0.0226,
+        "SESSION": 0.02,
+        "CALENDAR": 0.0764,
+        "STRATEGY_AGENTS": 0.0769
+      },
+      "same_decisions": 0,
+      "differing_decisions": 0,
+      "entries_taken": 0,
+      "paired": {
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "significance": 0.05
+      },
+      "accuracy": null,
+      "control_accuracy": null,
+      "discovery": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "p_holm": null
+      },
+      "holdout": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "required_bars": 100,
+        "complete": false
+      },
+      "criteria": {
+        "minimum_sample": false,
+        "higher_outcome_score": null,
+        "holdout_no_worse": null
+      },
+      "verdict": "collecting"
+    }
+  ],
+  "reverse": {
+    "previous_id": "ww:8a07a2cb",
+    "since": "2026-12-06T14:06:00.000Z",
+    "rooms": 76,
+    "previous_better": 2,
+    "active_better": 3,
+    "p_value": 1,
+    "previous_accuracy": 0.541,
+    "active_accuracy": 0.549
+  },
+  "history": [
+    {
+      "kind": "activated",
+      "from": "ww:b3d489d7",
+      "reason": "daily room up: better on discovery (Holm) and no worse on the holdout",
+      "at": "2026-11-29T14:00:00.000Z",
+      "id": "ww:fc13d536"
+    },
+    {
+      "kind": "owner_pinned",
+      "from": "ww:fc13d536",
+      "reason": "1-hour room up from 11.7% to 16.4%, daily room down from 19% to 17.9%, 4-hour room down from 11.7% to 11.1%, and 10 more rescaled",
+      "at": "2026-12-02T08:15:00.000Z",
+      "id": "ww:8a07a2cb"
+    },
+    {
+      "kind": "activated",
+      "from": "ww:8a07a2cb",
+      "reason": "4-hour room down from 11.1% to 7.4%: better on discovery (Holm) and no worse on the holdout",
+      "at": "2026-12-06T14:06:00.000Z",
+      "id": "ww:e66745db"
+    }
+  ],
+  "owner_pin": {
+    "pinned": false,
+    "tuner": "auto",
+    "can_pin": true,
+    "pinned_at": null,
+    "auto_before_pin": null,
+    "last_change": {
+      "kind": "activated",
+      "at": "2026-12-06T14:06:00.000Z",
+      "id": "ww:e66745db"
+    },
+    "cooldown_until": "2026-12-13T14:06:00.000Z",
+    "owner_seed": {
+      "id": "ww:8a07a2cb",
+      "pinned_at": "2026-12-02T08:15:00.000Z",
+      "replaced_at": "2026-12-06T14:06:00.000Z"
+    },
+    "bounds": {
+      "keys": [
+        "D1",
+        "H4",
+        "H1",
+        "M15",
+        "NEWS",
+        "MACRO",
+        "STRATEGY",
+        "KEY_LEVELS",
+        "REGIME",
+        "TREND_TF",
+        "MACRO_DRIVERS",
+        "SESSION",
+        "CALENDAR",
+        "STRATEGY_AGENTS"
+      ],
+      "min": 0.02,
+      "max": 0.28,
+      "sum": 1,
+      "sum_tolerance": 0.001,
+      "decimals": 4,
+      "fixed": {
+        "SESSION": 0.02
+      },
+      "outside": [
+        "POSITIONING",
+        "MSS"
+      ]
+    }
+  }
+}
