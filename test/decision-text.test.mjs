@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { decisionMessage, heartbeatMessage, heartbeatReport, COUNCIL_SKIP_REASON } from "../src/decision-engine.mjs";
-import { blockedLines, summaryText, clipText, checkPhrase, reasonWords, CHECK_WORDS } from "../src/decision-text.mjs";
+import { blockedLines, summaryText, clipText, checkPhrase, reasonWords, CHECK_WORDS, CHECK_DETAIL_MAX } from "../src/decision-text.mjs";
 import { PRE_GATE_CHECKS } from "../src/pre-council-gates.mjs";
 import { amdGuardCheck } from "../src/amd-guard.mjs";
 import { PRICE_LIKE } from "../src/public-projection.mjs";
@@ -162,4 +162,35 @@ test("DT-6: words for the codes and the AMD check", () => {
   assert.equal(reasonWords("model failed: timeout"), "model failed: timeout");
   assert.equal(checkPhrase(AMD), "AMD manipulation active (a buy-side sweep above the accumulation, not reclaimed); no new entry until it reclaims or resolves");
   assert.equal(checkPhrase({ id: "some_new_check", pass: false }), "some new check");
+});
+
+test("DT-7: the live zone_ahead details of 2026-12-03 (16:30Z-17:15Z) read whole, numbers with a unit kept; an over-long detail ends at a clause", () => {
+  // The guardrails' own words, as stored (zoneAheadCheck): no price, distances in ATR and R, the trend's lean.
+  const LONG = "the nearest medium worn supply zone lies 0.56 ATR ahead of the long entry (0.58R), short of the 1R it needs, and the trend (lean +0.01) is not with the trade";
+  const SHORT_IN = "the short entry sits inside a strong worn demand zone (no room), short of the 1R it needs, and the trend (lean +0.01) is not with the trade";
+  const SHORT_AHEAD = "the nearest strong worn demand zone lies 0.05 ATR ahead of the short entry (0.06R), short of the 1R it needs, and the trend (lean +0.01) is not with the trade";
+  for (const detail of [LONG, SHORT_IN, SHORT_AHEAD]) {
+    assert.doesNotMatch(detail, PRICE_LIKE, "no price-like number");
+    assert.ok(detail.length <= CHECK_DETAIL_MAX, `${detail.length} fits`);
+    assert.equal(checkPhrase({ id: "zone_ahead", pass: false, detail }), `opposing zone ahead (${detail})`);
+  }
+  const d = { ...bar1330(), council_note: COUNCIL_SKIP_REASON, summary: "Decision WAIT, bias neutral.", strategy: null, guardrails: {
+    long: { allowed: false, checks: [pass("market_open"), { id: "quorum", pass: false, detail: "27% of the witnesses' weight leans bullish (more than 50% needed)" }, { id: "zone_ahead", pass: false, detail: LONG }] },
+    short: { allowed: false, checks: [pass("market_open"), pass("quorum"), { id: "zone_ahead", pass: false, detail: SHORT_IN }] } } };
+  assert.deepEqual(blockedLines(d), [
+    `Long blocked: quorum short (27% of the witnesses' weight leans bullish (more than 50% needed)); opposing zone ahead (${LONG}).`,
+    `Short blocked: opposing zone ahead (${SHORT_IN}).`,
+    "The council was not asked: both sides were blocked."
+  ]);
+  for (const line of heartbeatMessage(d, null).split("\n")) assert.doesNotMatch(line, /\w…/, "no clause cut mid-word");
+  // Longer than the limit: it ends after the last whole clause that fits, never inside a bracket or mid-clause.
+  const over = `${LONG}, while the 1H range is narrow, the session is thin and the witnesses are split across the zone's edge`;
+  const p = checkPhrase({ id: "zone_ahead", pass: false, detail: over });
+  const inner = p.slice("opposing zone ahead (".length, -1);
+  assert.ok(inner.length <= CHECK_DETAIL_MAX, `${inner.length}`);
+  assert.equal(inner, `${LONG}, while the 1H range is narrow…`);
+  // A clause boundary inside a bracket is not used; without any boundary the word fallback stays.
+  assert.equal(clipText("aaa (bb, cc dd ee ff gg hh) ii jj", 20, { clause: true }), "aaa (bb, cc dd ee…");
+  assert.equal(clipText("one two, three four five six seven", 20, { clause: true }), "one two…");
+  assert.equal(clipText("one two three four five six seven", 20, { clause: true }), "one two three four…");
 });
