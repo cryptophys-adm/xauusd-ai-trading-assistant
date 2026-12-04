@@ -328,6 +328,19 @@ export const FEATURE_SWITCHES = Object.freeze([
     values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
   }),
   entry({
+    // LR1 (owner 2026-12-04 "RR minimum 1R untuk limit"; src/limit-rr.mjs). Not an era switch: Omega and the replays read
+    // only each decision's trade.
+    key: "LIMIT_RR_MODE", label: "Limit target: at least 1R", group: "plans",
+    description: "on: a limit entry's target must pay at least 1R against the plan's stop and at most the max-R row (no 1.5R ceiling): under 1R it moves to the nearest key level (the plan's TP1 or TP2, or a key zone ahead) that pays 1R or more, and with none the decision waits (\"no target pays 1R for the limit\"). Market entries are untouched. record stores what on would do on the decision (limit_rr, R multiples only) and the Signal Ledger replays the moved target beside the row, with no behaviour change; off computes nothing.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
+  }),
+  entry({
+    // LR1: src/limit-rr.mjs limitTpMaxR, the farthest a limit's target may lie (the owner: "client hanya menghendaki max 10R").
+    key: "LIMIT_TP_MAX_R", label: "Limit target max (R)", group: "plans",
+    description: "LIMIT_RR_MODE: the farthest a limit entry's target may lie, in R of the plan's stop (2 to 20, in steps of 0.5; 10 by default). A target beyond it moves to the farthest key level within it.",
+    values: { type: "number", min: 2, max: 20, step: 0.5, unit: "R" }, default_value: "10", config_value: null, read: (raw) => barOf(raw, { min: 2, max: 20, step: 0.5 }, "10")
+  }),
+  entry({
     key: "SCALP_HORIZON_WEIGHTS_MODE", label: "Scalp horizon weights (RFC2c)", group: "agents",
     description: "In scalp mode the Daily room's witness weight never exceeds the 15m room's (the excess is dropped and the quorum renormalises). record stores the capped weights and the quorum they would give, and whether either side's quorum check would change; off computes nothing.",
     values: ["on", "record", "off"], default_value: "record", config_value: null, read: (raw) => { const v = s(isSet(raw) ? raw : "record"); return v === "on" || v === "off" ? v : "record"; }

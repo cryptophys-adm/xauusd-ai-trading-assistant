@@ -37,6 +37,7 @@
 
 import { feedLabel, latestM1Close } from "./feed.mjs";
 import { limitSignalMode, limitSignalStamp } from "./limit-signal.mjs";
+import { limitRrMode, limitRrStamp, applyLimitRr, limitTpMaxR } from "./limit-rr.mjs";
 import { decidePriceGateMode, decidePriceGateStamp, applyDecidePriceGate } from "./decide-price-gate.mjs";
 import { goldClosedAt, nextGoldChange, SESSIONS, nyHour } from "./market-hours.mjs";
 import { harmonicPrzCautions } from "./harmonic-prz-levels.mjs";
@@ -2415,6 +2416,13 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
         const stamp = decidePriceGateStamp(record, check, dpgMode);
         if (stamp) record = { ...applyDecidePriceGate(record, stamp), decide_price_gate: stamp };
       } catch { /* the record as before */ }
+    }
+    // LR1 LIMIT_RR_MODE record/on (src/limit-rr.mjs): a limit's target pays 1R to LIMIT_TP_MAX_R; "on" moves it to the
+    // nearest key level that does, or holds the decision (WAIT) when none does. "off": nothing computed. Before LS1's
+    // stamp, which reads the stance and trade as they leave this step.
+    const lrMode = limitRrMode(env);
+    if (lrMode !== "off" && record.trade) {
+      try { const lr = limitRrStamp(record, data.strategy?.key_levels?.zones ?? [], { mode: lrMode, maxR: limitTpMaxR(env) }); if (lr) record = { ...applyLimitRr(record, lr), limit_rr: lr }; } catch { /* the record as before */ }
     }
     // LS1 LIMIT_SIGNAL_MODE record/on (src/limit-signal.mjs): the limit this decision places or carries (a WAIT keeps
     // the earlier limit alive within its life), price-free. "off": nothing computed, the record as before.
