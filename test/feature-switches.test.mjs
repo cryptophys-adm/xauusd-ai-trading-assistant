@@ -202,6 +202,7 @@ const ACCESSOR = {
   SCALP_HORIZON_WEIGHTS_MODE: (env) => scalpHorizonWeightsMode(env),
   ORB_REGIME_ROUTER_MODE: (env) => orbRegimeRouterMode(env),
   PRE_COUNCIL_GATES_MODE: (env) => preCouncilGatesMode(env),
+  CELL_GATE_EVIDENCE_MODE: (env) => pl.cellEvidenceMode(env),
   HARMONIC_PATTERNS_MODE: (env) => harmonicPatternsMode(env),
   HARMONIC_PRZ_LEVEL_MODE: (env) => harmonicPrzLevelMode(env),
   HARMONIC_NAV_MODE: (env) => harmonicNavMode(env),

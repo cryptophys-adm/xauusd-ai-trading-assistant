@@ -22,7 +22,7 @@
 // its geometry; the trading mode is read by the Decision Engine at its next 15m close.
 import { callBusModel } from "./model-call.mjs";
 import { ensureAiUsageSchema, neuronsOf, USD_PER_1K_NEURONS } from "./ai-usage.mjs";
-import { CONTROL_ARM, readPlanLearning, ensurePlanLearningSchema } from "./plan-learning.mjs";
+import { CONTROL_ARM, RANGE_ALL_SOURCE, readPlanLearning, ensurePlanLearningSchema } from "./plan-learning.mjs";
 import { modeShadowEvidence, modeProbationMode, ruleVersionOf, MODE_PROBATION_RULES } from "./mode-shadow.mjs";
 import { walkForward } from "./strategy-council.mjs";
 import { TRADING_MODE_KEY, TRADING_MODES_LIST, tradingMode, readLatestDecision } from "./decision-engine.mjs";
@@ -219,9 +219,10 @@ export function unionSetups(setups, { ruleVersion }) {
  * probation read. Not cut here: unionSetups applies the rule version.
  */
 async function loadAllSetups(db, now) {
+  // CGE1: range_all setups (every decision's range plans) are the cell gate's evidence only, never the selector's.
   try {
     await ensurePlanLearningSchema(db);
-    const rows = (await db.prepare("SELECT setup_key, decision_key, mode, regime, agent, side, htf, entry, stop, opened_at, results_json, source, rule_version FROM plan_setups WHERE status = 'resolved' AND opened_at >= ? ORDER BY opened_at, setup_key").bind(new Date(now - MODE_LEARN_DAYS * DAY).toISOString()).all()).results ?? [];
+    const rows = (await db.prepare("SELECT setup_key, decision_key, mode, regime, agent, side, htf, entry, stop, opened_at, results_json, source, rule_version FROM plan_setups WHERE status = 'resolved' AND source <> ? AND opened_at >= ? ORDER BY opened_at, setup_key").bind(RANGE_ALL_SOURCE, new Date(now - MODE_LEARN_DAYS * DAY).toISOString()).all()).results ?? [];
     return rows.map((r) => ({ setup_key: r.setup_key, decision_key: r.decision_key, mode: r.mode, regime: r.regime, agent: r.agent ?? null, side: r.side, htf: r.htf ?? null, entry: Number(r.entry), stop: Number(r.stop), opened_ms: Date.parse(r.opened_at), r: Number(parse(r.results_json)?.[CONTROL_ARM]?.r), f: Number(parse(r.results_json)?.[CONTROL_ARM]?.f) === 1 ? 1 : 0, source: r.source === "shadow" || r.source === RANGE_BOTH_SOURCE ? r.source : "live", rule_version: r.rule_version ?? null })).filter((s) => finite(s.r));
   } catch { return []; }
 }
@@ -533,7 +534,7 @@ export async function rangeShadowStatus(env, { now = Date.now() } = {}) {
     const eps = ((await db.prepare("SELECT start_ms, opened_ms, end_ms, hours, status FROM range_episodes ORDER BY start_ms DESC LIMIT ?").bind(RANGE_SHADOW_EPISODES).all()).results ?? [])
       .map((e) => ({ start_ms: Number(e.start_ms), opened_ms: Number(e.opened_ms), end_ms: e.end_ms == null ? null : Number(e.end_ms), hours: Number(e.hours), status: e.status }));
     const oldest = eps.length ? Math.min(...eps.map((e) => e.start_ms)) : now;
-    const rows = eps.length ? ((await db.prepare(`SELECT decision_key, mode, agent, side, htf, opened_at, results_json, source, rule_version FROM plan_setups WHERE agent IN (${RANGE_GATED_AGENTS.map(() => "?").join(", ")}) AND opened_at >= ? AND status IN ('open', 'resolved') ORDER BY opened_at, setup_key`).bind(...RANGE_GATED_AGENTS, new Date(oldest).toISOString()).all()).results ?? []) : [];
+    const rows = eps.length ? ((await db.prepare(`SELECT decision_key, mode, agent, side, htf, opened_at, results_json, source, rule_version FROM plan_setups WHERE agent IN (${RANGE_GATED_AGENTS.map(() => "?").join(", ")}) AND source <> ? AND opened_at >= ? AND status IN ('open', 'resolved') ORDER BY opened_at, setup_key`).bind(...RANGE_GATED_AGENTS, RANGE_ALL_SOURCE, new Date(oldest).toISOString()).all()).results ?? []) : [];
     const setups = rangeSetupsForEvidence(rows.map((r) => ({ decision_key: r.decision_key, mode: r.mode, agent: r.agent, side: r.side, htf: r.htf ?? null, opened_ms: Date.parse(r.opened_at), r: Number(parse(r.results_json)?.[CONTROL_ARM]?.r), source: r.source === "shadow" || r.source === RANGE_BOTH_SOURCE ? r.source : "live", rule_version: r.rule_version ?? null })), { rangeKey, withBoth: true });
     const at = (ms) => (finite(ms) ? new Date(ms).toISOString() : null);
     return {
