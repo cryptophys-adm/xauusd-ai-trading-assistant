@@ -85,7 +85,17 @@ export function titleOf(name) {
 
 /** A zone the public may see: its role, band, strength, number of families and metric names. */
 const isPublicZone = (z) => numOrNull(z?.low) !== null && numOrNull(z?.high) !== null && Number(z.low) > 0 && Number(z.high) > 0 && ROLE[z.role];
-const publicZone = (z) => ({ role: ROLE[z.role], low: r2(z.low), high: r2(z.high), strength: typeof z.strength === "string" ? z.strength : null, sources: Number(z.sources) || null, metrics: zoneMetrics(z) });
+// KEY_LEVEL_SET smc_ict (src/key-level-set.mjs): a zone of the SMC/ICT set also says its basis (ob | breaker | fvg |
+// sd_confirmed), its chart and its side (demand | supply), for CTA; today's zones carry none, so their shape is as before.
+const BASES = new Set(["ob", "breaker", "fvg", "sd_confirmed"]);
+const publicZone = (z) => ({ role: ROLE[z.role], low: r2(z.low), high: r2(z.high), strength: typeof z.strength === "string" ? z.strength : null, sources: Number(z.sources) || null, metrics: zoneMetrics(z),
+  ...(BASES.has(z.basis) ? { basis: z.basis, tf: ["15m", "1H", "4H", "1D"].includes(z.tf) ? z.tf : null, side: z.side === "demand" || z.side === "supply" ? z.side : null } : {}) });
+/** KEY_LEVEL_SET smc_ict: the liquidity targets (targets only, never an entry reference), price-band and kind. */
+const LIQ_KINDS = new Set(["EQH", "EQL", "PDH", "PDL", "PWH", "PWL"]);
+const publicLiquidity = (list) => (Array.isArray(list) ? list : [])
+  .filter((l) => LIQ_KINDS.has(l?.kind) && numOrNull(l.low) !== null && numOrNull(l.high) !== null && Number(l.low) > 0)
+  .map((l) => ({ kind: l.kind, low: r2(l.low), high: r2(l.high), tf: typeof l.tf === "string" ? l.tf.slice(0, 4) : null, side: l.side === "above" || l.side === "below" ? l.side : null }))
+  .sort((a, b) => b.high - a.high);
 
 /** The charts of zones_by_chart and closed (KM1). */
 export const KEY_MAP_CHARTS = Object.freeze(["H1", "H4", "D1"]);
@@ -165,7 +175,10 @@ export function publicAnalysis(keyLevels, { structure = null, now = Date.now(), 
     const s = structure?.[k];
     if (s && (s.trend || s.label)) st[name] = { trend: ["up", "down", "range"].includes(s.trend) ? s.trend : null, label: typeof s.label === "string" ? s.label.slice(0, 20) : null };
   }
-  return { version: PUBLIC_ANALYSIS_VERSION, at: new Date(now).toISOString(), price: r2(kl.price), atr_h1: r2(kl.atr_h1), zones, patterns, structure: st, ...(charts === undefined ? {} : chartMaps(charts)) };
+  return { version: PUBLIC_ANALYSIS_VERSION, at: new Date(now).toISOString(), price: r2(kl.price), atr_h1: r2(kl.atr_h1), zones, patterns, structure: st,
+    // KEY_LEVEL_SET smc_ict: the set in force and its liquidity targets; absent under all and record (the shape as before).
+    ...(kl.key_level_set === "smc_ict" ? { key_level_set: "smc_ict", liquidity_targets: publicLiquidity(kl.liquidity_targets) } : {}),
+    ...(charts === undefined ? {} : chartMaps(charts)) };
 }
 
 /** Keys an analysis may never carry, at any depth: the decision, the plan and private data. */

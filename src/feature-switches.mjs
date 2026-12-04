@@ -269,8 +269,17 @@ export const FEATURE_SWITCHES = Object.freeze([
   entry({
     // xauusd#780 (PR-SMC1, src/smc-structure.mjs): registered with its default before the route and page use it.
     key: "SMC_STRUCTURE_MODE", label: "SMC structure and volumetric zones", group: "plans",
-    description: "xauusd#780: deterministic SMC structure (BOS, CHoCH, CHoCH+), equal highs and lows, premium/equilibrium/discount, volumetric order blocks and breakers, FVGs and wick sweeps on the feed's closed bars. record and on serve the read-only view (/api/smc-structure, later PR) and the Market structure page; off serves nothing. Never read by the Decision Engine or Omega before its held-out study passes.",
+    description: "xauusd#780: deterministic SMC structure (BOS, CHoCH, CHoCH+), equal highs and lows, premium/equilibrium/discount, volumetric order blocks and breakers, FVGs and wick sweeps on the feed's closed bars. record and on serve the read-only view (/api/smc-structure) and the Market structure page; off serves nothing. This switch still feeds no decision itself, but the same structure (src/smc-structure.mjs) is the Key Level set's source under KEY_LEVEL_SET (owner 2026-12-04: \"Key Level terlalu noise, kita akan ubah hanya key level supply/demmand yang sesuai SMC dan ICT saja yang akan ditampilkan di omega dan posting cta. sekaligus menjadi referensi dan target posisi decision/signal/omega\"): under smc_ict the Decision Engine, the EA signal and Omega read its order blocks, breakers and FVGs.",
     values: ["on", "record", "off"], default_value: "off", config_value: null, read: (raw) => { const v = s(raw); return ["on", "record", "off"].includes(v) ? v : "off"; }
+  }),
+  entry({
+    // KEY_LEVEL_SET (src/key-level-set.mjs; owner 2026-12-04 "Key Level terlalu noise, kita akan ubah hanya key level
+    // supply/demmand yang sesuai SMC dan ICT saja ...", the design "Setuju sesuai rekomendasi dan lanjut"). smc_ict changes
+    // every mode's entries and targets: src/mode-shadow.mjs ruleVersionOf adds "+key_level_set:smc_ict". Not an era switch
+    // (no ENGINE_CODE file changes; Omega reads the set only through the signal's key_levels).
+    key: "KEY_LEVEL_SET", label: "Key Level set (SMC/ICT supply and demand)", group: "plans", restarts_mode_evidence: true,
+    description: "Which key levels the system uses. all: today's set (12 families clustered: Camarilla, pivots, value area, swings, sessions, Fibonacci, bands, round numbers and the rest). smc_ict: only SMC/ICT supply and demand on 15m, 1H, 4H and 1D: active order blocks, breakers, FVGs in the displacement leg of the latest structure shift, and Prophet/GMI/whale boxes confirmed by one of those; the nearest two a side within 4 ATR(1H), each with its freshness (fresh, tested or worn). Equal highs/lows and the previous day's and week's highs and lows are liquidity targets only. TP1 is the nearest qualifying opposing zone or liquidity target at TP1_MIN_R or more (nearer zones skipped), else the nearest zone or a 2R projection with the mode's reward guard; TP1_KEY_ZONE_MODE is not read. It is what the decision, the EA signal, Omega, the Nexus Omega page and the public analysis (CTA) use. Turning smc_ict on restarts the mode evidence. record: today's set stays in force; decision.key_level_set records the filtered set and a shadow arm decided with it (scored as engine:15:key_level_set).",
+    values: ["smc_ict", "record", "all"], default_value: "all", config_value: "record", read: (raw) => { const v = s(raw); return ["smc_ict", "record", "all"].includes(v) ? v : "all"; }
   }),
   entry({
     // Rule D1 of the AMD structure study (scripts/studies/amd/amd-structure-replay.mjs; src/smc-confirm.mjs): the 5m

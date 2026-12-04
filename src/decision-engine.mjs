@@ -78,6 +78,7 @@ import { sessionRangeReading, orbMode } from "./opening-range.mjs";
 import { analyzeAmd, amdReading, amdMode } from "./amd-analyzer.mjs";
 import { amdInputsOf, footprintStatusOf } from "./amd-inputs.mjs";
 import { mssWitnessMode, mssReading, withMssWitness, mssWitnessRecord } from "./mss-witness.mjs";
+import { keyLevelSetRecord } from "./key-level-set.mjs";
 import { ictSetupMode, analyzeIctSetup, ictConflictCaution, ictConfluenceNote, ictSetupRecord } from "./ict-setup.mjs";
 import {
   amdManipulationGuardMode, amdCorroborationMode, corroborationSides, counterAbsorptionCaution, gateDistributionPlans,
@@ -672,7 +673,8 @@ export function guardrailsFor(dir, { cards, quorum, strategy, inputs = {}, macro
   // quorum and the agents' consensus are already made (assess); a copy that fails the reward gate keeps the base.
   const aim = zoneAimMode(env, inputs.modes ?? null);
   const basePlan = planForDirection(strategy, dir, { scalp: nearest, slBuffer: slBufferArgs(env, { strategy, inputs }) });
-  const plan = aim ? zoneAimHeld(basePlan, ...zoneAimArgs(strategy, dir, aim, tp1KeyZoneMode(env) === "on", DEFAULT_AGENT), (p) => agentPlanPasses(p, { target_rule: nearest ? "nearest" : "rrr", min_rrr: MIN_RRR })) : basePlan;
+  // KEY_LEVEL_SET smc_ict (the strategy's set in force): TP1 is D2's, so the zone aim never applies TP1-KZ.
+  const plan = aim ? zoneAimHeld(basePlan, ...zoneAimArgs(strategy, dir, aim, tp1KeyZoneMode(env) === "on" && strategy?.key_level_set?.mode !== "smc_ict", DEFAULT_AGENT), (p) => agentPlanPasses(p, { target_rule: nearest ? "nearest" : "rrr", min_rrr: MIN_RRR })) : basePlan;
   add("levels", Boolean(plan), plan ? `entry ${plan.entry_note}, stop ${plan.stop_note}` : "no key-level plan (price, 1H range or zones missing)");
   if (nearest) {
     // Scalp: the target is the nearest key level ahead (the plan's first target), whatever it pays.
@@ -1392,7 +1394,8 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   const scalp = thresholds.target === "nearest";
   // TP1-KZ (owner 2026-11-23): the agents' plans take TP1 at the nearest key zone, at least 1R; the guardrails keep
   // their own plan (planForDirection without keyZone) for their checks. "off": today's plans and gates.
-  const keyZone = tp1KeyZoneMode(env) === "on";
+  // KEY_LEVEL_SET smc_ict: TP1 is D2's (src/key-level-set.mjs), so TP1-KZ's floor and plan rule are not applied.
+  const keyZone = tp1KeyZoneMode(env) === "on" && strategy?.key_level_set?.mode !== "smc_ict";
   // PR-G2.5: the owner's TP1 floor (FS1 TP1_MIN_R, 0.8 to 1.5R; the code's 1R by default), for the plans and the guards.
   const tp1MinR = tp1MinROf(env);
   // EZ1 (owner 2026-11-23): the agents' plans carry their entry zone (src/strategy-engine.mjs ENTRY_ZONE). "off": none.
@@ -1491,6 +1494,14 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   // RM1b: the corridors of the last hour's decisions, read by runDecisionEngine only while ROOM_BREAKOUT_WAIVE is in force.
   const roomCorridors = loaded?.room_corridors ?? null;
   const guards = { long: guardrailsFor(1, { cards, quorum, strategy, inputs: withMarket, macro, now, env: effectiveEnv, roomCorridors }), short: guardrailsFor(-1, { cards, quorum, strategy, inputs: withMarket, macro, now, env: effectiveEnv, roomCorridors }) };
+  // KEY_LEVEL_SET record (src/key-level-set.mjs): the shadow arm's guardrails, the same checks on the strategy with the
+  // filtered set in force (its would-be D2 plan); read only by buildDecisionRecord's decision.key_level_set. MS2's shadow
+  // pass (witnesses given) computes none.
+  let klsShadow = null;
+  if (!witnesses?.cards && strategy?.key_level_set?.mode === "record" && strategy.key_level_set.reading) {
+    const shadow = { ...strategy, key_levels: strategy.key_level_set.reading, plan: strategy.key_level_set.plan ?? null, key_level_set: { mode: "smc_ict" } };
+    try { klsShadow = { long: guardrailsFor(1, { cards, quorum, strategy: shadow, inputs: withMarket, macro, now, env: effectiveEnv, roomCorridors }), short: guardrailsFor(-1, { cards, quorum, strategy: shadow, inputs: withMarket, macro, now, env: effectiveEnv, roomCorridors }) }; } catch { klsShadow = null; }
+  }
   // MT5 fallback (owner 2026-11-11: trade as usual): the decision stands on the broker's bars while
   // TradingView is down; news and the macro series are stale, which the council should weigh.
   // TV-exit #2: no caution on "mt5" (the feed bridge serves, the usual venue); the degraded "mt5_executor" says so.
@@ -1579,6 +1590,8 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
     ...(amdSummary ? { amd: amdSummary } : {}),
     // PR-RFC2a: what buildDecisionRecord stamps (decision.amd_guard, decision.amd_corroboration); absent while off.
     ...(amdGuardMode !== "off" ? { amd_guard: { mode: amdGuardMode, analysis: amdAnalysis, ...(amdOn ? { scope: amdOn.scope, trend_lean: amdOn.trend_lean, exempt: amdOn.exempt } : {}) } } : {}),
+    // KEY_LEVEL_SET record and smc_ict: what buildDecisionRecord stamps (decision.key_level_set); absent under "all".
+    ...(strategy?.key_level_set ? { key_level_set: { mode: strategy.key_level_set.mode, summary: strategy.key_level_set.summary ?? null, plan: strategy.key_level_set.plan ?? null, shadow: klsShadow } } : {}),
     // MSS_WITNESS_MODE record and on: what buildDecisionRecord stamps (decision.mss_witness); absent while off.
     ...(mssQuorums ? { mss_witness: { mode: mssMode, reading: mssRead, actual: mssQuorums.actual, with: mssQuorums.with } } : {}),
     // ICT_SETUP_MODE record and on: what buildDecisionRecord stamps (decision.ict_setup); absent while off.
@@ -2005,6 +2018,13 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     checks: { long: (guards.long?.checks || []).map((c) => ({ id: c.id, pass: c.pass })), short: (guards.short?.checks || []).map((c) => ({ id: c.id, pass: c.pass })) },
     thresholds: { quorum_min: MODE_QUORUM_MIN, lean: MODE_LEAN }
   }) : null;
+  // KEY_LEVEL_SET record and smc_ict (src/key-level-set.mjs): the set's counts; under record the shadow arm's replayed stance.
+  const kls = assessed.key_level_set ? keyLevelSetRecord({
+    mode: assessed.key_level_set.mode, summary: assessed.key_level_set.summary, plan: assessed.key_level_set.plan, quorum, stance: d.stance,
+    checks: { long: (guards.long?.checks || []).map((c) => ({ id: c.id, pass: c.pass })), short: (guards.short?.checks || []).map((c) => ({ id: c.id, pass: c.pass })) },
+    shadowChecks: assessed.key_level_set.shadow ? { long: (assessed.key_level_set.shadow.long?.checks || []).map((c) => ({ id: c.id, pass: c.pass })), short: (assessed.key_level_set.shadow.short?.checks || []).map((c) => ({ id: c.id, pass: c.pass })) } : null,
+    thresholds: { quorum_min: MODE_QUORUM_MIN, lean: MODE_LEAN }
+  }) : null;
   // AMD_MANIPULATION_GUARD_MODE "on": what each otherwise-clean side would have traded (record only; amdCounterfactuals).
   const amdCf = assessed.amd_guard?.mode === "on" ? amdCounterfactuals({ guards, strategy, quorum, decision: d, answer, exempt: assessed.amd_guard.exempt ?? [], minConfidence: minConfidenceOf(env), guardConfidence: ccApplied ? cc.calibrated : null }) : null;
   const amdGuard = assessed.amd_guard ? amdGuardRecord({
@@ -2102,6 +2122,7 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     // The "on" counterfactual's levels (amd_guard stays price-free): { long?, short? } { side, action, entry, stop, tp, agent }.
     ...(amdCf && Object.keys(amdCf.levels).length ? { amd_counterfactual: amdCf.levels } : {}),
     ...(mssWitness ? { mss_witness: mssWitness } : {}),
+    ...(kls ? { key_level_set: kls } : {}),
     ...(amdCorroboration ? { amd_corroboration: amdCorroboration } : {}),
     // ICT_SETUP_MODE record and on (src/ict-setup.mjs): the 15m ICT setup, the plan's agreement or conflict with it and,
     // for a trade with a live setup on its side, the ICT invalidation and target against its stop and first target.

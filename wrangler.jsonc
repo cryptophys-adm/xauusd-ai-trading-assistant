@@ -100,6 +100,9 @@
     // MSS witness (src/mss-witness.mjs): record stores decision.mss_witness (per-timeframe MSS, lean, counterfactual);
     // on (the owner's flip, after the record counterfactual is reported) adds the witness to the quorum at 0.25.
     "MSS_WITNESS_MODE": "record",
+    // KEY_LEVEL_SET (src/key-level-set.mjs): all | record | smc_ict. record: today's key levels stay in force; the SMC/ICT
+    // set and its shadow arm are recorded (decision.key_level_set). smc_ict is the owner's flip (FS1).
+    "KEY_LEVEL_SET": "record",
     "COUNCIL_CONF_RETRY": "on",
     // AU1 (d) council skip (src/decision-engine.mjs): skip decision_council when both long and short fail guardrails
     // (100% deterministic WAIT on 427/952 D1 bars, saving ~44.9% of council calls); "off" restores calling every bar.
