@@ -289,6 +289,7 @@ import { readHarmonics, runHarmonicsStep } from "./public-harmonics.mjs";
 import { smcConfirmStep } from "./smc-confirm-step.mjs";
 import { amdOutcomeStep } from "./amd-guard-step.mjs";
 import { harmonicNavOutcomeStep } from "./harmonic-nav-step.mjs";
+import { harmonic1mOutcomeStep } from "./harmonic-1m-step.mjs";
 import { readPublicWarRoom, readPublicWarRoomScene } from "./public-warroom.mjs";
 import { readPublicTrackRecord } from "./public-track-record.mjs";
 import { ownerModify, setDelegation, setDelegateMode, ensureHitlSchema } from "./omega-hitl.mjs";
@@ -3084,6 +3085,11 @@ async function runLedgerStep(env: Env): Promise<void> {
     const hn = await harmonicNavOutcomeStep(env) as { status?: string };
     if (hn?.status === "written" || hn?.status === "failed") console.log("harmonic_nav_outcome", JSON.stringify(hn));
   } catch (e) { console.error("harmonic_nav_outcome_failed", e instanceof Error ? e.message : String(e)); }
+  // PR-H5 (src/harmonic-1m-step.mjs): the 1m harmonic PRZ's live and shadow arms, scored as the navigator's.
+  try {
+    const h1 = await harmonic1mOutcomeStep(env) as { status?: string };
+    if (h1?.status === "written" || h1?.status === "failed") console.log("harmonic_1m_outcome", JSON.stringify(h1));
+  } catch (e) { console.error("harmonic_1m_outcome_failed", e instanceof Error ? e.message : String(e)); }
   // Range mode's breakout exit (owner 2026-11-18): back to the mode it came from once the 1H regime trends.
   try {
     const x = await rangeExitStep(env) as { status?: string };

@@ -123,8 +123,10 @@ function relImports(file) {
 const PRZ_LEVELS = normalize(join(ROOT, "src/harmonic-prz-levels.mjs"));
 /** PR-H2: the harmonic navigator, the second decision-path module that reads the detector (its patterns and PR-H1 targets). */
 const NAV = normalize(join(ROOT, "src/harmonic-nav.mjs"));
+/** PR-H5: the 1m harmonic PRZ, the third decision-path module that reads the detector (the 1m chart and PR-H1 targets). */
+const H1M = normalize(join(ROOT, "src/harmonic-1m-prz.mjs"));
 
-test("HPM-4 no decision or Omega path imports harmonicPatternsMode or harmonics-view.mjs; the detector only through harmonic-prz-levels.mjs (PR-RFC2b) and harmonic-nav.mjs (PR-H2)", () => {
+test("HPM-4 no decision or Omega path imports harmonicPatternsMode or harmonics-view.mjs; the detector only through harmonic-prz-levels.mjs (PR-RFC2b), harmonic-nav.mjs (PR-H2) and harmonic-1m-prz.mjs (PR-H5)", () => {
   const srcFiles = readdirSync(join(ROOT, "src")).filter((f) => /^(decision-engine|omega|strategy-|war-room).*\.mjs$/.test(f)).map((f) => join(ROOT, "src", f));
   const omegaWorker = walk(join(ROOT, "workers/xauusd-omega"));
   const scanned = [...srcFiles, ...omegaWorker];
@@ -148,7 +150,7 @@ test("HPM-4 no decision or Omega path imports harmonicPatternsMode or harmonics-
     }
     return seen;
   };
-  const seen = reach(scanned, [PRZ_LEVELS, NAV]);
+  const seen = reach(scanned, [PRZ_LEVELS, NAV, H1M]);
   for (const h of HARMONIC_FILES) assert.ok(!seen.has(h), `${relative(ROOT, h)} is not reached from a decision or Omega path but through harmonic-prz-levels.mjs or harmonic-nav.mjs`);
   assert.ok(!seen.has(normalize(join(ROOT, "src/chart-patterns-view.mjs"))), "nor is the chart patterns view");
   const all = reach(scanned);
@@ -164,13 +166,18 @@ test("HPM-4 no decision or Omega path imports harmonicPatternsMode or harmonics-
   const nav = readFileSync(NAV, "utf8");
   assert.match(nav, /import \{ detectHarmonicPatterns, HARMONIC_VIEW_BARS, isDeadHarmonicState \} from "\.\/harmonic-patterns\.mjs";/);
   assert.doesNotMatch(nav, /harmonicPatternsMode|HARMONIC_PATTERNS_MODE|harmonics-view/);
+  // harmonic-1m-prz.mjs (PR-H5) likewise: the detector and the dead-state rule (its own 1m window), never the display
+  // mode or the view.
+  const h1m = readFileSync(H1M, "utf8");
+  assert.match(h1m, /import \{ detectHarmonicPatterns, isDeadHarmonicState \} from "\.\/harmonic-patterns\.mjs";/);
+  assert.doesNotMatch(h1m, /harmonicPatternsMode|HARMONIC_PATTERNS_MODE|harmonics-view/);
 
-  // Repository-wide: only the two views, the targets (PR-H1), the navigator (PR-H2), the public harmonics feed for CTA
+  // Repository-wide: only the two views, the targets (PR-H1), the navigator (PR-H2), the 1m PRZ (PR-H5), the public harmonics feed for CTA
   // (PH1, src/public-harmonics.mjs: the detector, the targets and the view's chart list) and index.ts routing import them.
   const importers = [...walk(join(ROOT, "src")), ...walk(join(ROOT, "workers"))]
     .filter((f) => !HARMONIC_FILES.includes(f) || f.endsWith("harmonics-view.mjs"))
     .filter((f) => relImports(f).some((g) => HARMONIC_FILES.includes(g)))
     .map((f) => relative(ROOT, f).split("\\").join("/"))
     .sort();
-  assert.deepEqual(importers, ["src/chart-patterns-view.mjs", "src/harmonic-nav.mjs", "src/harmonic-prz-levels.mjs", "src/harmonic-targets.mjs", "src/harmonics-view.mjs", "src/index.ts", "src/public-harmonics.mjs"]);
+  assert.deepEqual(importers, ["src/chart-patterns-view.mjs", "src/harmonic-1m-prz.mjs", "src/harmonic-nav.mjs", "src/harmonic-prz-levels.mjs", "src/harmonic-targets.mjs", "src/harmonics-view.mjs", "src/index.ts", "src/public-harmonics.mjs"]);
 });
