@@ -126,8 +126,13 @@ test("DPG-5 the ledger scores the shadow arm: what the gated decisions' plans an
   ];
   assert.deepEqual(decidePriceGateReport(rows, [{ decision_key: "K1" }, { decision_key: "K2" }, { decision_key: "K9" }]), {
     rule: "DECIDE_PRICE_GATE_MODE on (arm B): WAIT when the limit is already past price at decide time; its shadow is 0R per gated decision",
-    gated: 3, in_ledger: 2, plan: { closed: 1, cancelled: 1, open: 0, sum_r: -1, wins: 0 }, omega: { closed: 2, sum_r: -0.3 }, gate_value_r: { plan: 1, omega: 0.3 }
+    gated: 3, in_ledger: 2, unscored: 0, plan: { closed: 1, cancelled: 1, open: 0, sum_r: -1, wins: 0 }, omega: { closed: 2, sum_r: -0.3 }, gate_value_r: { plan: 1, omega: 0.3 }
   });
+  // Codex P2: an "on" hold has no ledger baseline (no trade, no row); it is unscored, never a neutral 0R.
+  const mixed = decidePriceGateReport(rows, [{ decision_key: "K1", mode: "record" }, { decision_key: "K3", mode: "on" }, { decision_key: "K4", mode: "on" }]);
+  assert.deepEqual([mixed.gated, mixed.in_ledger, mixed.unscored, mixed.plan.sum_r, mixed.gate_value_r.plan], [1, 1, 2, -1, 1], "K3's row is not scored: its stamp is an on-mode hold");
+  const onlyOn = decidePriceGateReport([], [{ decision_key: "K5", mode: "on" }]);
+  assert.deepEqual([onlyOn.gated, onlyOn.unscored, onlyOn.plan.closed], [0, 1, 0]);
   assert.equal("decide_price_gate" in executionReport([], { now: Date.parse("2026-12-04T04:00:00Z") }), false);
   assert.equal(executionReport(rows, { now: Date.parse("2026-12-04T04:00:00Z"), gateStamped: [{ decision_key: "K1" }] }).decide_price_gate.gated, 1);
 });
