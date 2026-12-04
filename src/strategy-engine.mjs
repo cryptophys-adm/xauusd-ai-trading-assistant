@@ -25,7 +25,8 @@ import { feedLabel } from "./feed.mjs";
 import { readWarRoom } from "./war-room.mjs";
 import { readNewsDaily } from "./news-daily.mjs";
 import { loadHudSnapshot } from "./hud-store.mjs";
-import { KEY_LEVEL_SET_MODES, KEY_LEVEL_SET_RULES, keyLevelSetMode, smcIctSet, filteredReading, d2Target, keyLevelSetSummary } from "./key-level-set.mjs";
+import { KEY_LEVEL_SET_MODES, KEY_LEVEL_SET_RULES, keyLevelSetMode, smcIctSet, filteredReading, d2Target, keyLevelSetSummary, klsInForce } from "./key-level-set.mjs";
+import { confluenceReading, confluenceInternal } from "./key-level-confluence.mjs";
 import { WORN_ZONE_OBSTACLE_MODES, wornZoneObstacleMode, wornZoneObstacleReading, wornSkipped, isWornZone, trendExempt, isInternal15, zoneSkip } from "./worn-zone-obstacle.mjs";
 import { buildKeyLevels, buildKeyLevelsWithHarmonic, keyLevelsByChart, keyLevelFamiliesModes, BROKER_LIQUIDITY_FAMILY } from "./key-level-agent.mjs";
 import { harmonicPrzLevelMode, harmonicPrzScan, harmonicMicroOf, harmonicPrzCautions } from "./harmonic-prz-levels.mjs";
@@ -316,7 +317,7 @@ export function planForDirection(strategy, dir, { scalp = false, keyZone = false
   const sameWay = (strategy.direction === "LONG" && dir > 0) || (strategy.direction === "SHORT" && dir < 0);
   const setupNote = sameWay && strategy.setup?.type && strategy.setup.type !== "none" ? `${strategy.setup.type === "continuation_pullback" ? "a pullback with the trend" : "a stretched sweep into liquidity"}: ${(strategy.setup.evidence || []).join(", ")}` : null;
   // KEY_LEVEL_SET smc_ict: the strategy carries the filtered set; TP1 by D2 whatever keyZone says (src/key-level-set.mjs).
-  const d2 = strategy.key_level_set?.mode === "smc_ict";
+  const d2 = klsInForce(strategy.key_level_set?.mode);
   const kzArgs = d2 ? { keyZone: "d2", tp1MinR, targets: strategy.key_levels?.liquidity_targets ?? [], ...(wornSkipped(strategy) ? { skipWorn: true } : {}) } : keyZone ? { keyZone: true, tp1MinR } : {};
   const plan = tradeLevels({ dir, price: strategy.price, levels: zoneLevels(strategy.key_levels?.zones, { qualified: scalp && SCALP_TARGET.qualified }), atrH1: strategy.atr_h1, inZone: Boolean(sameWay && strategy.plan?.at_level), zoneNote: setupNote, ...(scalp ? { targetGapAtr: SCALP_TARGET.targetGapAtr } : {}), ...kzArgs, ...(entryZone ? { entryZone: true } : {}) });
   // Z0 (recorded only): the nearest decisive opposing zone ahead, last, on the final entry and stop (src/zone-types.mjs).
@@ -567,7 +568,8 @@ export function buildStrategy({ rooms = {}, news = null, macro = null, macroScor
   const wzOn = wzMode === "on";
   const klSet = klMode !== "all" ? smcIctSet({ bars: klBars, price, atrH1, sdLevels: keyLevelReading.sd_levels, now }) : null;
   const allReading = keyLevelReading;
-  const reading = klMode === "smc_ict" ? filteredReading(keyLevelReading, klSet) : keyLevelReading;
+  // smc_ict_confluence (src/key-level-confluence.mjs): the candidates that meet the set, at the band both agree on.
+  const reading = klMode === "smc_ict" ? filteredReading(keyLevelReading, klSet) : klMode === "smc_ict_confluence" ? confluenceReading(keyLevelReading, klSet, atrH1) : keyLevelReading;
   const levels = zoneLevels(reading.zones);
   const zones = { ...(m15Snapshot?.huds?.aegis_footprint?.fields || {}), ...(m15Snapshot?.huds?.gabfx_price_action?.fields || {}) };
   const inZone = dir > 0 ? zones.in_bull_order_block === true || zones.in_bull_mitigation === true || zones.in_qm_buy === true || zones.in_rbs === true
@@ -580,22 +582,25 @@ export function buildStrategy({ rooms = {}, news = null, macro = null, macroScor
   // EZ1 (the switch travels in the inputs as modes.entryZone, as TP1-KZ's): the plan carries its entry zone.
   const entryZone = modes?.entryZone !== "off" && entryZoneMode(env) !== "off";
   const ez = entryZone ? { entryZone: true } : {};
-  const d2 = klMode === "smc_ict" ? { keyZone: "d2", tp1MinR: tp1MinROf(env), targets: reading.liquidity_targets ?? [], ...(wzOn ? { skipWorn: true } : {}) } : {};
+  const d2 = klsInForce(klMode) ? { keyZone: "d2", tp1MinR: tp1MinROf(env), targets: reading.liquidity_targets ?? [], ...(wzOn ? { skipWorn: true } : {}) } : {};
   const base = dir ? tradeLevels({ dir, price, levels, atrH1, inZone: inZone || setup.type !== "none", zoneNote: setupNote, nearAtr: P.near_atr, ...ez, ...d2 }) : null;
   // TP1-KZ (owner 2026-11-23; the switch travels in the inputs as modes.tp1KeyZone): the strategy's plan takes TP1 at
   // the nearest key zone, at least 1R. Under 1R the plan stays today's for its location (the guardrails read its
   // at_level), and the decision waits (state LOW_REWARD): no trade comes from a first target under 1R.
   // Under KEY_LEVEL_SET smc_ict TP1 is D2's (the base plan above): TP1_KEY_ZONE_MODE is not read.
-  const keyZone = klMode !== "smc_ict" && modes?.tp1KeyZone !== "off" && tp1KeyZoneMode(env) === "on";
+  const keyZone = !klsInForce(klMode) && modes?.tp1KeyZone !== "off" && tp1KeyZoneMode(env) === "on";
   const kz = keyZone && base ? tradeLevels({ dir, price, levels, atrH1, inZone: inZone || setup.type !== "none", zoneNote: setupNote, nearAtr: P.near_atr, keyZone: true, tp1MinR: tp1MinROf(env), ...ez }) : null;
   // Z0 (recorded only): the plan's nearest decisive opposing zone ahead, from the recorded set, on its final entry and stop.
   const plan = withZoneAhead(keyZone && kz ? kz : base, { key_levels: reading, price: r2(price), atr_h1: r2(atrH1), trend: r2(trend), ...(wzOn ? { worn_zone_obstacle: { mode: "on" } } : {}) }, dir);
   const tp1Short = keyZone && base && !kz;
   // KEY_LEVEL_SET record: the plan the filtered set would give (D2), for the shadow arm; nothing reads it otherwise.
-  let recordPlan = null;
+  let recordPlan = null, confluencePlan = null;
+  const recordConfluence = klMode === "record" && klSet ? confluenceReading(allReading, klSet, atrH1) : null;
   if (klMode === "record" && klSet && dir) {
-    const fr = filteredReading(allReading, klSet);
-    recordPlan = withZoneAhead(tradeLevels({ dir, price, levels: zoneLevels(fr.zones), atrH1, inZone: inZone || setup.type !== "none", zoneNote: setupNote, nearAtr: P.near_atr, ...ez, keyZone: "d2", tp1MinR: tp1MinROf(env), targets: fr.liquidity_targets }), { key_levels: fr, price: r2(price), atr_h1: r2(atrH1), trend: r2(trend) }, dir);
+    const shadowPlan = (fr) => withZoneAhead(tradeLevels({ dir, price, levels: zoneLevels(fr.zones), atrH1, inZone: inZone || setup.type !== "none", zoneNote: setupNote, nearAtr: P.near_atr, ...ez, keyZone: "d2", tp1MinR: tp1MinROf(env), targets: fr.liquidity_targets }), { key_levels: fr, price: r2(price), atr_h1: r2(atrH1), trend: r2(trend) }, dir);
+    recordPlan = shadowPlan(filteredReading(allReading, klSet));
+    // The second shadow arm (smc_ict_confluence): the confluence reading's plan.
+    confluencePlan = shadowPlan(recordConfluence);
   }
   const risk = riskChecks(dir, { h1Snapshot, m15Snapshot, news, macro, macroScore, mode: mode ?? tradingMode ?? env?.TRADING_MODE, env, calendar, now });
   const { vetoes, supports } = risk;
@@ -637,14 +642,18 @@ export function buildStrategy({ rooms = {}, news = null, macro = null, macroScor
     // KEY_LEVEL_SET: "smc_ict" marks the set in force (planForDirection and the agents read it for D2); "record" carries the
     // filtered reading and its would-be plan for the shadow arm (src/decision-engine.mjs); absent under "all".
     ...(klMode === "smc_ict" ? { key_level_set: { mode: "smc_ict", summary: keyLevelSetSummary(klSet) } } : {}),
-    ...(klMode === "record" && klSet ? { key_level_set: { mode: "record", summary: keyLevelSetSummary(klSet), reading: filteredReading(allReading, klSet), plan: recordPlan } } : {}),
+    // smc_ict_confluence: the confluence in force, its set's summary and the confluence's own count.
+    ...(klMode === "smc_ict_confluence" && klSet ? { key_level_set: { mode: "smc_ict_confluence", summary: keyLevelSetSummary(klSet), confluence_zones: reading.zones.length } } : {}),
+    ...(klMode === "record" && klSet ? { key_level_set: { mode: "record", summary: keyLevelSetSummary(klSet), reading: filteredReading(allReading, klSet), plan: recordPlan,
+      // The second shadow arm (smc_ict_confluence): its reading and plan, for decision.key_level_set.confluence.
+      confluence: { reading: recordConfluence, plan: confluencePlan, zones: recordConfluence.zones.length } } } : {}),
     layers: layerList, trigger, vetoes, cautions, supports,
     h1_chain: h1Chain ? { decision: h1Chain.decision ?? null, confidence: h1Chain.confidence ?? null, candle_key: h1Chain.candle_key ?? null } : null,
     advisory: "Advisory only: no orders are placed and no position size is given.",
     // PR-RFC2b-SMC: the SMC OBs for the smc_zone_ahead check and record, only while SMC_ZONE_AHEAD_MODE is "record" or "on".
     ...(smcOb ? { smc_ob: smcObReading(smcOb, { atrH1: r2(atrH1), trend: r2(trend) }) } : {}),
     // WORN_ZONE_OBSTACLE_MODE record / on: the mode and the SMC OBs' worn flags (smc_ob.zones' order); absent under "off".
-    ...(wzMode !== "off" ? { worn_zone_obstacle: wornZoneObstacleReading(wzMode, { smcZones: smcOb?.mode === "record" || smcOb?.mode === "on" ? smcOb.zones : null, m15Bars, atrH1, now, internalZones: klMode === "smc_ict" && klSet ? klSet.internal_15m ?? [] : [] }) } : {}),
+    ...(wzMode !== "off" ? { worn_zone_obstacle: wornZoneObstacleReading(wzMode, { smcZones: smcOb?.mode === "record" || smcOb?.mode === "on" ? smcOb.zones : null, m15Bars, atrH1, now, internalZones: klMode === "smc_ict" && klSet ? klSet.internal_15m ?? [] : klMode === "smc_ict_confluence" ? confluenceInternal(reading.zones) : [] }) } : {}),
     // PR-RFC2b: the harmonic PRZ telemetry (price-free), only while HARMONIC_PRZ_LEVEL_MODE is "record" or "on".
     ...(harmonicPrzReading ? { harmonic_prz: harmonicPrzReading } : {})
   };
@@ -839,7 +848,7 @@ export async function readStrategyWithCharts(env, { now = Date.now(), m5Context 
   let charts = null;
   try { charts = keyLevelChartsOf(inputs); } catch { charts = null; }
   // KEY_LEVEL_SET smc_ict: each chart's map is the SMC/ICT set's zones of that chart (H1, H4, D1), as the public reads them.
-  if (charts && strategy?.key_level_set?.mode === "smc_ict") {
+  if (charts && klsInForce(strategy?.key_level_set?.mode)) {
     const of = (tf) => (strategy.key_levels?.zones || []).filter((z) => z.tf === tf);
     charts = { ...charts, zones: { H1: of("1H"), H4: of("4H"), D1: of("1D") } };
   }
