@@ -307,3 +307,20 @@ test("WZ-14 the guardrails end to end: the short's smc_zone_ahead check passes a
   assert.equal(recHigh.pass, atLow.pass, "record decides as today");
   assert.equal(atHigh.pass, true, atHigh.detail);
 });
+
+test("WZ-15 a check assess adds after guardrailsFor (the AMD manipulation hold) keeps its live result in both arms: no flip, no change (the 12:15Z 2026-12-04 stamp read allowed_on true with no flip)", () => {
+  // Live: the short passes every guardrail but the AMD hold, added in assess; the shadow arms never carry that check.
+  const live = { long: [{ id: "quorum", pass: false }], short: [{ id: "zone_ahead", pass: true }, { id: "amd_manipulation", pass: false }] };
+  const shadow = { long: [{ id: "quorum", pass: false }], short: [{ id: "zone_ahead", pass: true }] };
+  const r = wornZoneObstacleRecord({ mode: "record", checks: live, shadowChecks: shadow, wornChecks: shadow });
+  assert.deepEqual(r.flips, { long: [], short: [] });
+  assert.deepEqual(r.allowed_on, { long: false, short: false });
+  assert.equal(r.would_change, false);
+  // A real flip beside the AMD hold still is a flip, and the hold still keeps the side closed.
+  const shadow2 = { long: shadow.long, short: [{ id: "zone_ahead", pass: true }, { id: "smc_zone_ahead", pass: true }] };
+  const live2 = { long: live.long, short: [{ id: "zone_ahead", pass: true }, { id: "smc_zone_ahead", pass: false }, { id: "amd_manipulation", pass: false }] };
+  const r2 = wornZoneObstacleRecord({ mode: "record", checks: live2, shadowChecks: shadow2, wornChecks: live2 });
+  assert.deepEqual(r2.flips.short, [{ check: "smc_zone_ahead", to: "pass", reason: "trend_exempt" }]);
+  assert.equal(r2.allowed_on.short, false);
+  assert.equal(r2.would_change, false);
+});

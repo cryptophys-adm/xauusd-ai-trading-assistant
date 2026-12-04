@@ -219,9 +219,27 @@ export function keyLevelSetSummary(set) {
  * scores as ENGINE_KLS_SUBJECT (src/outcome-scoring.mjs). Under "smc_ict": the set's counts only. Price-free: the plan by
  * its R multiples, at_level and its notes' kinds.
  */
-export function keyLevelSetRecord({ mode, summary = null, plan = null, quorum = null, stance = "WAIT", checks = null, shadowChecks = null, thresholds = {} } = {}) {
+/**
+ * Pure: a shadow arm's checks laid over the live ones ({ long, short } of [{ id, pass }]): each live check takes the
+ * shadow's pass where the shadow has it, and keeps its own where it does not (a check assess adds after guardrailsFor,
+ * such as the AMD manipulation hold, is never in a shadow arm); a check only the shadow has is added. So the arm differs
+ * from the live checks only where its rule does.
+ */
+export function overlayChecks(live, shadow) {
+  if (!live || !shadow) return shadow ?? null;
+  const side = (l, s) => {
+    const by = new Map((s || []).map((c) => [c.id, c.pass]));
+    const ids = new Set((l || []).map((c) => c.id));
+    return [...(l || []).map((c) => (by.has(c.id) ? { id: c.id, pass: by.get(c.id) } : { id: c.id, pass: c.pass })), ...(s || []).filter((c) => !ids.has(c.id)).map((c) => ({ id: c.id, pass: c.pass }))];
+  };
+  return { long: side(live.long, shadow.long), short: side(live.short, shadow.short) };
+}
+
+export function keyLevelSetRecord({ mode, summary = null, plan = null, quorum = null, stance = "WAIT", checks = null, shadowChecks: rawShadow = null, thresholds = {} } = {}) {
   const out = { version: KEY_LEVEL_SET_VERSION, mode, ...(summary ? { counts: summary.counts, by_tf_basis: summary.by_tf_basis, liquidity_kinds: summary.liquidity_kinds } : {}) };
   if (mode !== "record") return out;
+  // The shadow arm over the live checks (overlayChecks): the checks assess adds after guardrailsFor count in both arms.
+  const shadowChecks = overlayChecks(checks, rawShadow);
   const live = checks ? replayStance(quorum, checks, thresholds) : null;
   const shadow = shadowChecks ? replayStance(quorum, shadowChecks, thresholds) : null;
   const changed = Boolean(live && shadow && live.stance !== shadow.stance);
