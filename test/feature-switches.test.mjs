@@ -39,6 +39,7 @@ import { mssWitnessMode } from "../src/mss-witness.mjs";
 import { harmonicPatternsMode } from "../src/harmonic-patterns.mjs";
 import { harmonicPrzLevelMode } from "../src/harmonic-prz-levels.mjs";
 import { harmonicNavMode } from "../src/harmonic-nav.mjs";
+import { harmonic1mPrzMode } from "../src/harmonic-1m-prz.mjs";
 import { councilConfRetryMode } from "../src/council-conf-retry.mjs";
 import { eventTriggerMode } from "../src/event-trigger.mjs";
 import { cfcMode, CFC_MODES } from "../src/cfc-triggers.mjs";
@@ -204,6 +205,7 @@ const ACCESSOR = {
   HARMONIC_PATTERNS_MODE: (env) => harmonicPatternsMode(env),
   HARMONIC_PRZ_LEVEL_MODE: (env) => harmonicPrzLevelMode(env),
   HARMONIC_NAV_MODE: (env) => harmonicNavMode(env),
+  HARMONIC_1M_PRZ_MODE: (env) => harmonic1mPrzMode(env),
   AGENT_VETO_RULE: (env) => agentVetoRuleOf(env),
   COUNCIL_CONF_RETRY: (env) => councilConfRetryMode(env),
   EVENT_TRIGGER_MODE: (env) => eventTriggerMode(env),
