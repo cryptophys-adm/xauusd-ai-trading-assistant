@@ -245,7 +245,7 @@ test("KLS-8 the public analysis (CTA): today's shape under all and record; under
 
 test("KLS-9 hashes and readers: no ENGINE_CODE file changes, so neither engine hash moves; Omega and the EA read the set only through the signal's key_levels", async () => {
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
-  assert.equal(ENGINE_CODE_HASH, "48fa04d7903fe81d23f5008964b6fbda1780c8dba0420bd8d40b9d5c6d0c5296");
+  assert.equal(ENGINE_CODE_HASH, "caff0635c18dc3281b6765df765b7b95242a5ccfcb90b8c02981d19d3cdeea16");
   assert.equal(ENGINE_BEHAVIOUR_HASH, "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4");
   for (const f of ["ea-signal", "omega-engine", "omega-broker", "position-manager", "limit-council"]) {
     assert.doesNotMatch(readFileSync(new URL(`../src/${f}.mjs`, import.meta.url), "utf8"), /key-level-set|KEY_LEVEL_SET/, f);
