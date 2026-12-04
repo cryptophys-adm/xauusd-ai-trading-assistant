@@ -436,3 +436,21 @@ test("KLS-11 liquidity targets only while untaken: equal highs closed or traded 
   // smc_ict_confluence reads the same set: its reading carries exactly these targets.
   assert.deepEqual(confluenceReading({ candidates: [], zones: [] }, set, 3).liquidity_targets, set.liquidity_targets);
 });
+
+test("KLS-12 D2 takes liquidity by side: a long only buy-side (EQH, PDH, PWH), a short only sell-side (EQL, PDL, PWL); zones unaffected", () => {
+  const t = (p, kind) => ({ low: p, high: p, kind, label: `liquidity ${kind}` });
+  // A short from a pullback at 110 with an untaken PDH at 106 (above price, below the entry) and a PDL at 100: the PDL.
+  assert.equal(d2Target({ dir: -1, entry: 110, risk: 2, targets: [t(106, "PDH"), t(100, "PDL")], minR: 1 }).kind, "PDL");
+  for (const k of ["EQH", "PDH", "PWH"]) assert.equal(d2Target({ dir: -1, entry: 110, risk: 2, targets: [t(106, k)], minR: 1 }), null);
+  for (const k of ["EQL", "PDL", "PWL"]) assert.equal(d2Target({ dir: -1, entry: 110, risk: 2, targets: [t(106, k)], minR: 1 }).kind, k);
+  // Mirror: a long from 100 with an EQL at 104 and an EQH at 106: the EQH.
+  assert.equal(d2Target({ dir: 1, entry: 100, risk: 2, targets: [t(104, "EQL"), t(106, "EQH")], minR: 1 }).kind, "EQH");
+  for (const k of ["EQL", "PDL", "PWL"]) assert.equal(d2Target({ dir: 1, entry: 100, risk: 2, targets: [t(104, k)], minR: 1 }), null);
+  // A target of no known kind never qualifies; a key zone still does, whatever its side.
+  assert.equal(d2Target({ dir: 1, entry: 100, risk: 2, targets: [{ low: 104, high: 104 }], minR: 1 }), null);
+  assert.equal(d2Target({ dir: 1, entry: 100, risk: 2, levels: [{ low: 104, high: 105, key: true, ds: { type: "demand" } }], targets: [t(103, "EQL")], minR: 1 }).low, 104);
+  // Through tradeLevels: a short with only a buy-side target falls back as with none.
+  const se2 = se.tradeLevels({ dir: -1, price: 100, atrH1: 2, levels: [], keyZone: "d2", targets: [t(95, "PDH")] });
+  const none = se.tradeLevels({ dir: -1, price: 100, atrH1: 2, levels: [], keyZone: "d2", targets: [] });
+  assert.deepEqual(se2, none);
+});

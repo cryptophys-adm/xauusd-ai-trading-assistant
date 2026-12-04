@@ -112,6 +112,8 @@ export function chartBoxes(candles, tf, { now = Infinity } = {}) {
 
 /** A high-side liquidity kind (equal highs, the previous day's or week's high): the buy-side, resting above. */
 const HIGH_SIDE = new Set(["EQH", "PDH", "PWH"]);
+/** A low-side liquidity kind (equal lows, the previous day's or week's low): the sell-side, resting below. */
+const LOW_SIDE = new Set(["EQL", "PDL", "PWL"]);
 /**
  * Pure: is a liquidity level taken: has a closed bar of `charts` (m15, h1 candles) opened at or after `fromMs` traded
  * beyond it (above a high-side level, below a low-side one)? Closed at `now` only.
@@ -233,13 +235,16 @@ export function filteredReading(reading, set) {
 }
 
 /**
- * Pure, D2: TP1 at the nearest qualifying opposing zone or liquidity target paying at least `minR` (nearer ones
- * skipped); `edge` reads a zone's near edge for the side. Returns the zone or target, or null (the caller falls back).
+ * Pure, D2: TP1 at the nearest qualifying opposing zone or liquidity target of the trade's side (buy-side for a long,
+ * sell-side for a short) paying at least `minR` (nearer ones skipped); `edge` reads a zone's near edge for the side. Returns the zone or target, or null (the caller falls back).
  */
 export function d2Target({ dir, entry, risk, levels = [], targets = [], minR = 1, edge }) {
   if (!(dir === 1 || dir === -1) || !isNum(entry) || !isNum(risk) || !(risk > 0)) return null;
   const zoneEdge = edge ?? ((z) => (dir > 0 ? (isNum(z.low) ? z.low : z.price) : (isNum(z.high) ? z.high : z.price)));
-  const pool = [...(levels || []).filter((z) => z.key === true), ...(targets || []).map((t) => ({ ...t, price: (t.low + t.high) / 2 }))];
+  // Liquidity by side (the orchestrator 2026-12-04): a long targets buy-side liquidity (EQH, PDH, PWH: the stops resting
+  // above highs), a short sell-side (EQL, PDL, PWL); a target of the other side never qualifies. Zones are unaffected.
+  const sideKinds = dir > 0 ? HIGH_SIDE : LOW_SIDE;
+  const pool = [...(levels || []).filter((z) => z.key === true), ...(targets || []).filter((t) => sideKinds.has(t?.kind)).map((t) => ({ ...t, price: (t.low + t.high) / 2 }))];
   return pool.filter((z) => isNum(zoneEdge(z)) && dir * (zoneEdge(z) - entry) >= minR * risk)
     .sort((a, b) => dir * (zoneEdge(a) - zoneEdge(b)))[0] ?? null;
 }
