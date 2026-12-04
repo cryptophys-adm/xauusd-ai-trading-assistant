@@ -183,7 +183,8 @@ test("HP5 the invalidation level is the detector's own rule (harmonicInvalidatio
   // the page: the Butterfly's level and the rule in words, and its PRZ invalidation line on the chart
   const fly = RECORD.charts["240"].patterns[0];
   assert.equal(fly.pattern, "butterfly");
-  const html = await page(u.HARMONICS_4H);
+  // PR-H6: the Butterfly touched T1, so it is listed under "Target reached"
+  const html = await page(u.HARMONICS_4H, { initialBucket: "reached" });
   clean(html);
   const text = textOf(html);
   assert.ok(text.includes(u.price(fly.invalidation.level)));
@@ -285,7 +286,7 @@ test("HP8 the disjoint note states the detector's rule (computePrz), with no iss
   assert.doesNotMatch(src("pages/Harmonics.tsx"), /#723|widest cluster/);
 });
 
-test("HP9 a dead pattern is never the default #1: live first, INVALIDATED and EXPIRED hidden behind Show invalidated", { skip: NO_UI_DEPS }, async () => {
+test("HP9 a dead pattern is never the default #1: live first, INVALIDATED and EXPIRED on their own list (PR-H6)", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
   // the view's own order: the detector ranks every live pattern before the dead ones, and marks each `live`
   for (const { p } of all(RECORD)) assert.equal(p.live, !DEAD.includes(p.state));
@@ -308,24 +309,70 @@ test("HP9 a dead pattern is never the default #1: live first, INVALIDATED and EX
   assert.deepEqual(shown.slice(-dead15.length).map((p) => p.state), [...dead15].reverse().map((p) => p.state));
   assert.equal(u.deadPatternCount(ps15), dead15.length);
   assert.deepEqual([u.visiblePatterns(null), u.deadPatternCount(undefined)], [[], 0]);
-  // the page: the toggle with the dead count, no dead chip, and the selected (#1) pattern a live one
+  // the page (PR-H6): the three lists with their counts, Live open by default, no dead chip, the selected (#1) one live
   const html = await page(RECORD);
   clean(html);
   const text = textOf(html);
-  assert.ok(text.includes(`Show invalidated (${dead15.length})`), "the toggle");
-  assert.ok(html.includes('aria-pressed="false"'));
-  assert.ok(text.includes(`15m (${ps15.length - dead15.length})`), "the tab counts the listed patterns");
+  const c15 = u.bucketCounts(ps15);
+  assert.ok(text.includes(`Invalidated / expired (${dead15.length})`), "the dead list");
+  assert.ok(text.includes(`Live (${c15.live})`) && text.includes(`Target reached (${c15.reached})`));
+  assert.ok(html.includes('aria-pressed="true"') && html.includes('aria-pressed="false"'));
+  assert.ok(text.includes(`15m (${c15.live})`), "the tab counts the listed patterns");
   for (const s of DEAD) assert.ok(!text.includes(s), `${s} is not shown by default`);
   // a payload with the dead pattern first (an older detector's order) still opens on a live one
   const deadFirst = { ...RECORD, charts: { ...RECORD.charts, "15": { ...RECORD.charts["15"], patterns: reversed } } };
   const t2 = textOf(await page(deadFirst));
   for (const s of DEAD) assert.ok(!t2.includes(s));
-  assert.ok(t2.includes(reversed.find((p) => !DEAD.includes(p.state)).state));
-  // a chart with only dead patterns says so, and draws none of them
+  assert.ok(t2.includes(reversed.find((p) => !DEAD.includes(p.state) && p.progress === "none").state));
+  // a chart with only dead patterns says so on Live, and lists them on its own list
   const onlyDead = { ...RECORD, charts: { "15": { ...RECORD.charts["15"], patterns: dead15 } } };
   const t3 = textOf(await page(onlyDead));
-  assert.ok(t3.includes(`No live XABCD pattern in the last 160 closed 15m bars (${dead15.length} invalidated or expired hidden).`));
+  assert.ok(t3.includes(`No live XABCD pattern in the last 160 closed 15m bars (0 target reached, ${dead15.length} invalidated or expired).`));
   for (const s of DEAD) assert.ok(!t3.includes(s));
+  const t4 = textOf(await page(onlyDead, { initialBucket: "ended" }));
+  for (const p of dead15) assert.ok(t4.includes(p.state));
+});
+
+test("HP12 PR-H6 the three lists: live (active, no target yet), target reached (T1 or T2, newest first), invalidated / expired; each pattern in one", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  assert.deepEqual(u.HARMONIC_BUCKETS, ["live", "reached", "ended"]);
+  const P = (state, progress, t1 = null, t2 = null, tag = state) => ({ state, progress, tag, targets: { t1_reached: { idx: t1 ? 1 : null, time: t1 }, t2_reached: { idx: t2 ? 1 : null, time: t2 } } });
+  const ps = [
+    P("REVERSAL_CONFIRMED", "none", null, null, "conf-fit"),
+    P("PRZ_PROJECTED", "none", null, null, "prov"),
+    P("D_IN_PRZ", "none", null, null, "dinprz"),
+    P("REVERSAL_CONFIRMED", "t1_reached", 1000, null, "t1-old"),
+    P("REVERSAL_CONFIRMED", "t2_reached", 1500, 3000, "t2-new"),
+    P("INVALIDATED", "t1_reached", 2000, null, "t1-then-invalid"),
+    P("INVALIDATED", "none", null, null, "dead"),
+    P("EXPIRED", "none", null, null, "expired")
+  ];
+  assert.deepEqual(ps.map(u.harmonicBucket), ["live", "live", "live", "reached", "reached", "reached", "ended", "ended"]);
+  assert.deepEqual(u.bucketCounts(ps), { live: 3, reached: 3, ended: 2 });
+  // every pattern in exactly one list
+  const listed = u.HARMONIC_BUCKETS.flatMap((b) => u.bucketPatterns(ps, b).map((p) => p.tag));
+  assert.deepEqual([...listed].sort(), ps.map((p) => p.tag).sort());
+  // live keeps the view's order (fit and provisional alike); reached is newest first by its furthest target
+  assert.deepEqual(u.bucketPatterns(ps, "live").map((p) => p.tag), ["conf-fit", "prov", "dinprz"]);
+  assert.deepEqual(u.bucketPatterns(ps, "reached").map((p) => p.tag), ["t2-new", "t1-then-invalid", "t1-old"]);
+  assert.deepEqual(u.reachedTarget(ps[4]), { which: "t2", time: 3000 });
+  assert.deepEqual(u.reachedTarget(ps[3]), { which: "t1", time: 1000 });
+  assert.equal(u.reachedTarget(ps[0]), null);
+  assert.equal(u.utcBarTime(Date.UTC(2026, 11, 3, 14, 5) / 1000), "03 Dec 14:05 UTC");
+  assert.equal(u.utcBarTime(Date.UTC(2026, 11, 3) / 1000, true), "03 Dec");
+  assert.deepEqual([u.bucketPatterns(null, "live"), u.bucketCounts(undefined)], [[], { live: 0, reached: 0, ended: 0 }]);
+  // the seed: the 1m Gartley (T2) and the 4H Butterfly (T1) are listed as reached, never live
+  for (const [tf, name] of [["1", "gartley"], ["240", "butterfly"]]) {
+    const ps2 = RECORD.charts[tf].patterns;
+    assert.ok(u.bucketPatterns(ps2, "reached").some((p) => p.pattern === name), `${tf} ${name}`);
+    assert.ok(!u.bucketPatterns(ps2, "live").some((p) => p.pattern === name));
+  }
+  // the reached list on the page: which target and when
+  const g1 = RECORD.charts["1"].patterns.find((p) => p.pattern === "gartley");
+  const t = textOf(await page(RECORD, { initialTf: "1", initialBucket: "reached" }));
+  assert.ok(t.includes(`T2 reached · ${u.utcBarTime(g1.targets.t2_reached.time)}`));
+  // display only: the API, the CTA feed and the detector do not know the lists
+  for (const f of ["src/harmonics-view.mjs", "src/public-harmonics.mjs", "src/harmonic-patterns.mjs"]) assert.doesNotMatch(read(f), /bucketPatterns|harmonicBucket|Target reached \(/, f);
 });
 
 test("HP10 1m and 5m: tabs first (1m, 5m, 15m, 1H, 4H, 1D), never the default tab, and an unread chart says why", { skip: NO_UI_DEPS }, async () => {
@@ -343,7 +390,8 @@ test("HP10 1m and 5m: tabs first (1m, 5m, 15m, 1H, 4H, 1D), never the default ta
   const text = textOf(html);
   const tabs = text.filter((t) => /^(1m|5m|15m|1H|4H|1D) \(/.test(t));
   assert.deepEqual(tabs.map((t) => t.split(" ")[0]), ["1m", "5m", "15m", "1H", "4H", "1D"]);
-  assert.ok(text.includes(`1m (${m1.patterns.filter((p) => p.live).length})`));
+  // PR-H6: the tab counts the patterns of the open list (Live: active, no target reached yet)
+  assert.ok(text.includes(`1m (${m1.patterns.filter((p) => p.live && p.progress === "none").length})`));
   assert.ok(text.includes("5m (unread)"));
   assert.ok(text.includes("XABCD Chart · 15m"), "opens on 15m");
   // the counted total includes the 1m chart's live patterns
@@ -351,7 +399,7 @@ test("HP10 1m and 5m: tabs first (1m, 5m, 15m, 1H, 4H, 1D), never the default ta
   // the 1m tab: its own window and patterns
   const t1 = textOf(await page(RECORD, { initialTf: "1" }));
   assert.ok(t1.includes("XABCD Chart · 1m"));
-  assert.ok(t1.includes(m1.patterns[0].name));
+  assert.ok(t1.includes(u.bucketPatterns(m1.patterns, "live")[0].name), "Live opens on the first active pattern with no target reached");
   // the 5m tab, unread: the reason in words, no pattern, no empty-success line
   const h5 = await page(RECORD, { initialTf: "5" });
   clean(h5);
@@ -397,20 +445,23 @@ test("HP11 PR-H1: the % is \"Geometry fit\" (not a confidence), provisional befo
   const projOnly = { ...RECORD, charts: { "15": { ...RECORD.charts["15"], patterns: [proj] } } };
   assert.ok(textOf(await page(projOnly)).includes("provisional: D not formed"));
   // the 1m page: the Gartley reached T2: "Target reached" on its chip and badge, T1/T2 prices and "reached"
-  const h1 = await page(RECORD, { initialTf: "1" });
+  const h1 = await page(RECORD, { initialTf: "1", initialBucket: "reached" });
   clean(h1);
   const t1 = textOf(h1);
-  assert.ok(t1.filter((t) => t === "Target reached").length >= 2, "chip and detail badge");
+  // PR-H6: the chip says which target and when; the detail badge keeps "Target reached"
+  assert.ok(t1.some((t) => /^T2 reached · \d{2} [A-Z][a-z]{2} \d{2}:\d{2} UTC$/.test(t)), "chip");
+  assert.ok(t1.includes("Target reached"), "detail badge");
   assert.ok(t1.includes("T1 · 0.382 A–D") && t1.includes("T2 · 0.618 A–D"));
   assert.ok(t1.includes(u.price(g1.targets.t1)) && t1.includes(u.price(g1.targets.t2)));
   assert.equal(t1.filter((t) => t === "reached").length, 2);
   // a reached chip looks different from a merely confirmed one: green, selected or not; a confirmed one is not
   assert.match(h1, /border-ok-fill\/60 bg-ok-fill\/15 text-fg/, "the selected reached chip");
   assert.doesNotMatch(h15, /border-ok-fill\/(40|60) bg-ok-fill/, "the 15m Gartley is confirmed, not reached");
-  const flyFirst = { ...RECORD, charts: { "240": { ...RECORD.charts["240"], patterns: [RECORD.charts["240"].patterns.find((p) => p.pattern !== "butterfly"), fly] } } };
-  assert.match(await page(flyFirst, { initialTf: "240" }), /border-ok-fill\/40 bg-ok-fill\/10/, "an unselected reached chip");
+  // PR-H6: reached chips live on the "Target reached" list; two of them there, the second unselected
+  const twoReached = { ...RECORD, charts: { "240": { ...RECORD.charts["240"], patterns: [fly, { ...fly, name: "Butterfly (copy)" }] } } };
+  assert.match(await page(twoReached, { initialTf: "240", initialBucket: "reached" }), /border-ok-fill\/40 bg-ok-fill\/10/, "an unselected reached chip");
   // the 4H page: the Butterfly touched T1 only
-  const t4 = textOf(await page(RECORD, { initialTf: "240" }));
+  const t4 = textOf(await page(RECORD, { initialTf: "240", initialBucket: "reached" }));
   assert.ok(t4.includes("Target 1 reached"));
   assert.deepEqual([t4.filter((t) => t === "reached").length, t4.filter((t) => t === "not reached").length], [1, 1]);
   // the overlays: T1/T2 lines from D's bar, the reached one solid and ticked
