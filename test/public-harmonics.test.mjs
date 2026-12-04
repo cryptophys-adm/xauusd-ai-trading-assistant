@@ -10,6 +10,8 @@ import {
 } from "../src/public-harmonics.mjs";
 import { HARMONIC_STATES } from "../src/harmonic-patterns.mjs";
 import { seedSeries, NOW } from "./support/nexus-harmonics-seed.mjs";
+import { HARMONIC_TREND_CHARTS, chartTrend, patternTrend } from "../src/public-harmonics.mjs";
+import { htfBiasOf, trendOf } from "../src/ict-setup.mjs";
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const STEP_MS = { "1m": 60e3, "5m": 300e3, "15m": 900e3, "1h": 3_600e3, "4h": 14_400e3, "1D": 86_400e3 };
@@ -26,7 +28,7 @@ function seedKv(series = seedSeries()) {
 }
 
 const PATTERN_KEYS = ["id", "chart", "pattern", "name", "direction", "state", "live", "scale_k", "points", "prz", "invalidation", "targets", "progress",
-  "geometry_score", "geometry_provisional", "d_formed_ms", "reversal_confirmed_ms", "ended"].sort();
+  "geometry_score", "geometry_provisional", "d_formed_ms", "reversal_confirmed_ms", "ended", "trend"].sort();
 
 test("PH1 mode not on: an empty, well-formed value, no series read; the reader answers the same", async () => {
   for (const mode of ["off", "record", undefined]) {
@@ -215,7 +217,7 @@ test("PH7 the detector's reading, as the Harmonics view shows it: same patterns,
 test("PH8 wiring: the RPC reads one key, the 5-minute step writes it; never the navigator, the decision or a guard path", () => {
   const src = read("src/public-harmonics.mjs");
   const imports = src.split("\n").filter((l) => /^import /.test(l)).map((l) => /from "(.+)"/.exec(l)[1]);
-  assert.deepEqual(imports, ["./harmonic-patterns.mjs", "./harmonic-targets.mjs", "./harmonics-view.mjs"]);
+  assert.deepEqual(imports, ["./harmonic-patterns.mjs", "./harmonic-targets.mjs", "./harmonics-view.mjs", "./ict-setup.mjs"]);
   const code = src.split("\n").filter((l) => !/^\s*(\/\/|\*|\/\*\*)/.test(l)).join("\n");
   assert.doesNotMatch(code, /harmonicNav|env\.DB|\.prepare\(|withFeatureSwitches/);
   const idx = read("src/index.ts");
@@ -223,4 +225,105 @@ test("PH8 wiring: the RPC reads one key, the 5-minute step writes it; never the 
   assert.match(idx, /const ph = await runHarmonicsStep\(env\)/);
   // the detector, the PRZ level wiring and the navigator do not know this module
   for (const f of ["src/harmonic-patterns.mjs", "src/harmonic-prz-levels.mjs", "src/harmonic-nav.mjs", "src/harmonic-targets.mjs", "src/decision-engine.mjs"]) assert.doesNotMatch(read(f), /public-harmonics/, f);
+});
+
+test("PH9 PR-H4 the trend charts per pattern chart: the two above it; 4H daily alone; daily its own; 1m none", async () => {
+  assert.deepEqual(JSON.parse(JSON.stringify(HARMONIC_TREND_CHARTS)), { "1m": [], "5m": ["15m", "1H"], "15m": ["1H", "4H"], "1H": ["4H", "daily"], "4H": ["daily"], daily: ["daily"] });
+  const { kv } = seedKv();
+  const env = { SIGNAL_CACHE: kv, HARMONIC_PATTERNS_MODE: "on" };
+  await runHarmonicsStep(env, { now: NOW });
+  const r = await readHarmonics(env);
+  const seen = new Set();
+  for (const p of r.patterns) {
+    seen.add(p.chart);
+    if (p.chart === "1m") { assert.equal(p.trend, null); continue; }
+    assert.deepEqual(Object.keys(p.trend), ["charts", "bias", "with"], "exactly the keys the CTA parser reads");
+    assert.deepEqual(Object.keys(p.trend.charts), HARMONIC_TREND_CHARTS[p.chart], p.chart);
+    for (const v of Object.values(p.trend.charts)) assert.ok(v === "up" || v === "down" || v === null);
+    assert.ok(["up", "down", "mixed", null].includes(p.trend.bias));
+    assert.ok([true, false, null].includes(p.trend.with));
+    // the same reading for every pattern of a chart (read once per chart close, not per pattern)
+    const first = r.patterns.find((q) => q.chart === p.chart);
+    assert.deepEqual([p.trend.charts, p.trend.bias], [first.trend.charts, first.trend.bias]);
+  }
+  assert.deepEqual([...seen].sort(), ["15m", "1H", "1m", "4H", "daily"]);
+  // the fixture: 15m reads 1H and 4H down, so a bearish 15m pattern is with the trend and a bullish one is not
+  const p15 = r.patterns.filter((p) => p.chart === "15m");
+  assert.ok(p15.some((p) => p.direction === "bearish" && p.trend.with === true) && p15.some((p) => p.direction === "bullish" && p.trend.with === false));
+  // 5m (stale in the seed at NOW) at its own last close: 15m and 1H
+  const series = seedSeries();
+  const recs = Object.fromEntries(Object.entries(series));
+  const at5 = Date.parse(series["5m"].candles.at(-1).close_time);
+  assert.deepEqual(Object.keys(chartTrend("5m", recs, at5).charts), ["15m", "1H"]);
+});
+
+test("PH10 PR-H4 the trend is ict-setup's own reading: trendOf per chart and htfBiasOf for the bias", () => {
+  const series = seedSeries();
+  const at = Date.parse(series["15m"].candles.at(-1).close_time);
+  const t = chartTrend("15m", series, at);
+  assert.deepEqual(t.charts, { "1H": trendOf(series["1h"].candles, at), "4H": trendOf(series["4h"].candles, at) });
+  assert.equal(t.bias, htfBiasOf(t.charts["1H"], t.charts["4H"]));
+  const d = chartTrend("daily", series, at);
+  assert.deepEqual(d, { charts: { daily: trendOf(series["1D"].candles, at) }, bias: htfBiasOf(trendOf(series["1D"].candles, at), null) });
+  // no new definition: the module reads the trend only through ict-setup's exports
+  const src = read("src/public-harmonics.mjs");
+  assert.match(src, /import \{ htfBiasOf, trendOf \} from "\.\/ict-setup\.mjs";/);
+  const code = src.split("\n").filter((l) => !/^\s*(\/\/|\*|\/\*\*)/.test(l)).join("\n");
+  assert.doesNotMatch(code, /analyzeBars|smcBars|SMC_V1/);
+});
+
+test("PH11 PR-H4 with: true when the bias is the pattern's direction, false when opposite or mixed, null when unknown; a missing chart reads null", () => {
+  const r = (bias, charts = { "1H": null, "4H": null }) => ({ charts, bias });
+  assert.equal(patternTrend(r("up"), 1).with, true);
+  assert.equal(patternTrend(r("down"), -1).with, true);
+  assert.equal(patternTrend(r("down"), 1).with, false);
+  assert.equal(patternTrend(r("up"), "bearish").with, false);
+  assert.equal(patternTrend(r("mixed"), 1).with, false, "mixed is not with the trend");
+  assert.equal(patternTrend(r("mixed"), -1).with, false);
+  assert.equal(patternTrend(r(null), 1).with, null);
+  assert.equal(patternTrend(r("up"), 0).with, null);
+  assert.equal(patternTrend(null, 1), null);
+  // htfBiasOf's rule through chartTrend: one chart alone carries the bias; both disagreeing is mixed
+  assert.equal(htfBiasOf("up", null), "up");
+  assert.equal(htfBiasOf("up", "down"), "mixed");
+  // a missing chart (no series) reads null, and with no chart at all the bias and with are null
+  const none = chartTrend("15m", {}, NOW);
+  assert.deepEqual(none, { charts: { "1H": null, "4H": null }, bias: null });
+  assert.equal(patternTrend(none, 1).with, null);
+  const series = seedSeries();
+  const partial = chartTrend("15m", { "1h": series["1h"] }, Date.parse(series["1h"].candles.at(-1).close_time));
+  assert.equal(partial.charts["4H"], null);
+  assert.equal(partial.bias, partial.charts["1H"]);
+  assert.equal(chartTrend("1m", series, NOW), null);
+  assert.equal(chartTrend("15m", series, null), null);
+});
+
+test("PH12 PR-H4 no lookahead: the trend at a close reads the same with the later bars removed (prefix test)", () => {
+  const series = seedSeries();
+  const cut = (rec, at) => ({ ...rec, candles: rec.candles.filter((x) => Date.parse(x.close_time) <= at) });
+  let checked = 0, moved = 0;
+  for (const back of [1, 3, 6, 12, 24]) {
+    const at = Date.parse(series["1h"].candles.at(-1 - back).close_time);
+    const full = chartTrend("15m", series, at);
+    const prefix = chartTrend("15m", { "1h": cut(series["1h"], at), "4h": cut(series["4h"], at) }, at);
+    assert.deepEqual(full, prefix, `at ${new Date(at).toISOString()}`);
+    // and a later bar that does not exist yet at `at` never shows: changing every bar after `at` changes nothing
+    const later = (rec) => ({ ...rec, candles: rec.candles.map((x) => (Date.parse(x.close_time) > at ? { ...x, high: x.high * 2, low: x.low / 2, close: x.close * 2 } : x)) });
+    assert.deepEqual(chartTrend("15m", { "1h": later(series["1h"]), "4h": later(series["4h"]) }, at), full);
+    checked += 1;
+    if (JSON.stringify(full) !== JSON.stringify(chartTrend("15m", series, NOW))) moved += 1;
+  }
+  assert.equal(checked, 5);
+});
+
+test("PH13 PR-H4 a stored value written before the trend field is not reused: every chart is detected once", async () => {
+  const { kv, store } = seedKv();
+  const env = { SIGNAL_CACHE: kv, HARMONIC_PATTERNS_MODE: "on" };
+  await runHarmonicsStep(env, { now: NOW });
+  const v = JSON.parse(store.get(HARMONICS_KEY));
+  v.patterns = v.patterns.map(({ trend, ...rest }) => rest);
+  store.set(HARMONICS_KEY, JSON.stringify(v));
+  const again = await runHarmonicsStep(env, { now: NOW });
+  assert.deepEqual([again.status, again.detected], ["written", ["1m", "15m", "1H", "4H", "daily"]]);
+  assert.ok(JSON.parse(store.get(HARMONICS_KEY)).patterns.every((p) => Object.hasOwn(p, "trend")));
 });
