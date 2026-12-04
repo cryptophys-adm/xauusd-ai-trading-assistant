@@ -251,3 +251,14 @@ test("KLS-9 hashes and readers: no ENGINE_CODE file changes, so neither engine h
     assert.doesNotMatch(readFileSync(new URL(`../src/${f}.mjs`, import.meta.url), "utf8"), /key-level-set|KEY_LEVEL_SET/, f);
   }
 });
+
+test("KLS-10 the shadow arm keeps the checks assess adds after guardrailsFor (the AMD manipulation hold): its stance never opens a side the live checks hold", () => {
+  const q = { score: -0.6, long_share: 0.1, short_share: 0.85 };
+  const live = { long: [{ id: "quorum", pass: false }], short: [{ id: "quorum", pass: true }, { id: "zone_ahead", pass: false }, { id: "amd_manipulation", pass: false }] };
+  const shadow = { long: [{ id: "quorum", pass: false }], short: [{ id: "quorum", pass: true }, { id: "zone_ahead", pass: true }] };
+  const r = keyLevelSetRecord({ mode: "record", quorum: q, stance: "WAIT", checks: live, shadowChecks: shadow });
+  assert.equal(r.stance, "WAIT");
+  assert.equal(r.allowed.short, false);
+  assert.deepEqual(r.failed.short, ["amd_manipulation"]);
+  assert.equal(r.would_change, false);
+});

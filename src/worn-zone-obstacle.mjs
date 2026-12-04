@@ -34,6 +34,7 @@
 //   on      the rules above are in force; the rule token +worn_zone_obstacle:on restarts the mode evidence.
 
 import { zoneTouches, freshnessOf, ZONE_RULES } from "./zone-types.mjs";
+import { overlayChecks } from "./key-level-set.mjs";
 
 export const WORN_ZONE_OBSTACLE_VERSION = "cryptophys.worn-zone-obstacle.v1";
 export const WORN_ZONE_OBSTACLE_MODES = Object.freeze(["off", "record", "on"]);
@@ -135,7 +136,10 @@ export function obstacleObs(strategy, zones, dir = 0) {
  * direction ("pass" when a failing check would pass, "fail" the other way); would_change: a side's allowed changes (every
  * check passing today against under "on"), so a flip that leaves another failing check in place is not a change.
  */
-export function wornZoneObstacleRecord({ mode, checks = null, shadowChecks = null, wornChecks = null, counts = null, trendExempt: te = null } = {}) {
+export function wornZoneObstacleRecord({ mode, checks = null, shadowChecks: rawShadow = null, wornChecks: rawWorn = null, counts = null, trendExempt: te = null } = {}) {
+  // Each arm over the live checks (overlayChecks): a check assess adds after guardrailsFor (the AMD manipulation hold)
+  // keeps its live result in both arms, so allowed_on and would_change read only what the rule changes.
+  const shadowChecks = overlayChecks(checks, rawShadow), wornChecks = overlayChecks(checks, rawWorn);
   if (mode !== "record" && mode !== "on") return null;
   const out = { version: WORN_ZONE_OBSTACLE_VERSION, mode, ...(counts ? { worn: counts } : {}), ...(te ? { trend_exempt: te } : {}) };
   if (mode !== "record" || !checks || !shadowChecks) return out;

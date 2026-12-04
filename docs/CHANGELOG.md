@@ -5,6 +5,7 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-04
+- fix(records): the WORN_ZONE_OBSTACLE_MODE and KEY_LEVEL_SET record arms are laid over the live checks (`overlayChecks`), so a check assess adds after guardrailsFor (the AMD manipulation hold) keeps its live result: the first stamped bar after #866 (12:15Z) read `allowed_on.short: true`, `would_change: true` with no flip. Record only; WZ-15, KLS-10.
 - feat(guardrails): WORN_ZONE_OBSTACLE_MODE (off | record | on), worn zones are not obstacles (owner "Worn zone bukan penghalang"; `src/worn-zone-obstacle.mjs`).
   - Under on a worn zone (the zone typing's three touches on the 40 closed 15m bars) stays displayed but no longer blocks zone_ahead, smc_zone_ahead (a worn OB; an OB a close went through is already a breaker or mitigated) or room (the squeeze), and D2 never takes it as TP1; a fresh or tested zone blocks as before.
   - With it, the owner's strong-trend exemption ("Pengecualian trend kuat"): under on, a side with a weighted quorum share of 0.70 or more is not blocked by a 15m internal-tier OB or zone ahead (zone_ahead, smc_zone_ahead, room); swing-tier and 1H+ zones, and any zone under a weaker quorum, still block.
