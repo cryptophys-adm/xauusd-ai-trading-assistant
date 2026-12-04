@@ -435,15 +435,34 @@ export function rangeAllSetupsFrom(rows) {
 }
 
 /**
+ * Pure (CGE1): whether two setups of one agent and side are one plan seen by both streams: their stop and target within
+ * PLAN_RULES.same_setup_atr of the larger ATR, and each seen within PLAN_RULES.setup_gap_ms of the other (the rule
+ * setupsFrom extends a setup by). A live plan repeated on a later WAIT or opposite-stance decision lands in range_all
+ * while the live stream ends its setup (and the reverse): without this the cell would count that plan twice.
+ */
+export function sameRangePlan(a, b) {
+  if (a?.agent !== b?.agent || a?.side !== b?.side) return false;
+  if (![a.opened_ms, b.opened_ms, a.stop, b.stop, a.tp1, b.tp1, a.atr_h1, b.atr_h1].every(finite)) return false;
+  const lastA = finite(a.last_seen_ms) ? a.last_seen_ms : a.opened_ms, lastB = finite(b.last_seen_ms) ? b.last_seen_ms : b.opened_ms;
+  if (a.opened_ms - lastB > PLAN_RULES.setup_gap_ms || b.opened_ms - lastA > PLAN_RULES.setup_gap_ms) return false;
+  const tol = PLAN_RULES.same_setup_atr * Math.max(a.atr_h1, b.atr_h1);
+  return Math.abs(a.stop - b.stop) <= tol && Math.abs(a.tp1 - b.tp1) <= tol;
+}
+
+/**
  * Pure (CGE1): the cells each way: `live` (the live setups, as the gate reads them today) and `all` (live + range_all,
- * one setup per opening decision, agent and side, the live one first), and per cell both records with their status under
- * `gate` (the bar in force): [{ agent, side, context, n_live, n_range_all, live: { setups, mean_r, status }, with_range_all:
+ * one setup per opening decision, agent and side, the live one first; a range_all setup that continues a live one, or
+ * that a live one continues, sameRangePlan, counts once), and per cell both records with their status under `gate` (the
+ * bar in force): [{ agent, side, context, n_live, n_range_all, live: { setups, mean_r, status }, with_range_all:
  * { setups, mean_r, status } }].
  */
 export function cellEvidence(liveRows, allRows, { arm = CONTROL_ARM, gate = CELL_GATE } = {}) {
   const live = (liveRows || []).filter((s) => RANGE_GATED_AGENTS.includes(s?.agent));
   const seen = new Set(live.map((s) => `${s.decision_key}|${s.agent}|${s.side}`));
-  const extra = (allRows || []).filter((s) => RANGE_GATED_AGENTS.includes(s?.agent) && !seen.has(`${s.decision_key}|${s.agent}|${s.side}`));
+  const bySlot = new Map();
+  for (const s of live) { const k = `${s.agent}|${s.side}`; if (!bySlot.has(k)) bySlot.set(k, []); bySlot.get(k).push(s); }
+  const continued = (s) => (bySlot.get(`${s.agent}|${s.side}`) || []).some((l) => sameRangePlan(l, s));
+  const extra = (allRows || []).filter((s) => RANGE_GATED_AGENTS.includes(s?.agent) && !seen.has(`${s.decision_key}|${s.agent}|${s.side}`) && !continued(s));
   const cellsLive = cellRecords(live, { arm }), cellsAll = cellRecords([...live, ...extra], { arm });
   const keys = new Set([...cellsLive, ...cellsAll].map((c) => cellKey(c.agent, c.side, c.context)));
   const find = (list, k) => list.find((c) => cellKey(c.agent, c.side, c.context) === k) ?? null;

@@ -150,3 +150,24 @@ test("CGE-6 the 2026-12-03 case: sweep_reversal SELL neutral had no live setup, 
   assert.equal(st.cells_all.find((c) => c.agent === "sweep_reversal" && c.side === "SELL" && c.context === "neutral").setups, 12);
   assert.equal(CELL_GATE.min_setups, 30, "the bar is unchanged");
 });
+
+test("CGE-7 one plan seen by both streams counts once: a live plan repeated on a later WAIT (or the reverse) within the setup gap", () => {
+  const setup = (key, openedMs, lastMs, { stop = 4030, tp1 = 4005, side = "SELL", agent = "sweep_reversal", r = 1 } = {}) => ({ decision_key: key, agent, side, htf: "neutral", opened_ms: openedMs, last_seen_ms: lastMs, stop, tp1, atr_h1: 10, results: { [pl.CONTROL_ARM]: { r } } });
+  // The SELL decision at T0 records the live setup; the WAIT decisions at T0+15m and T0+30m repeat the same plan (range_all).
+  const live = [setup("k0", T0, T0)];
+  const repeat = setup("k1", T0 + M15, T0 + 2 * M15);
+  const n = (liveRows, allRows) => pl.cellEvidence(liveRows, allRows).rows.find((c) => c.side === "SELL" && c.context === "neutral");
+  assert.deepEqual([n(live, [repeat]).n_live, n(live, [repeat]).n_range_all, n(live, [repeat]).with_range_all.setups], [1, 0, 1], "the repeat continues the live setup");
+  // The reverse: the WAIT decisions first (range_all), then a SELL decision within the gap with the same plan (live).
+  const early = setup("k2", T0 - 2 * M15, T0 - M15);
+  assert.equal(n(live, [early]).n_range_all, 0, "a live setup continuing a range_all one");
+  // Not the same plan: beyond the gap, another stop or target, another side or agent.
+  assert.equal(n(live, [setup("k3", T0 + 3 * M15, T0 + 3 * M15)]).n_range_all, 1, "45 minutes later: a new setup");
+  assert.equal(n(live, [setup("k4", T0 + M15, T0 + M15, { stop: 4031 })]).n_range_all, 1, "the stop moved over 0.05 ATR");
+  assert.equal(n(live, [setup("k5", T0 + M15, T0 + M15, { tp1: 4004 })]).n_range_all, 1, "the target moved over 0.05 ATR");
+  assert.equal(pl.cellEvidence(live, [setup("k6", T0 + M15, T0 + M15, { agent: "range_fade" })]).rows.find((c) => c.agent === "range_fade").n_range_all, 1, "another agent");
+  assert.equal(pl.sameRangePlan(live[0], { ...repeat, side: "BUY" }), false, "another side");
+  assert.equal(pl.sameRangePlan(live[0], { ...repeat, stop: undefined }), false, "no prices: never merged (the decision-key rule still applies)");
+  assert.equal(pl.sameRangePlan(live[0], repeat), true);
+  assert.equal(pl.sameRangePlan(repeat, live[0]), true, "symmetric");
+});
