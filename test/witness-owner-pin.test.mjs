@@ -8,7 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import {
   WITNESS_KEYS, witnessWeightsProblems, witnessWeightsId, shiftWeights, compareWitnessWeights, applyWitnessTuning, activeWitnessTuning,
   witnessTuningState, readWitnessTuning, resetWitnessTuningCacheForTests, ownerWeightsProblems, ownerWeightsOf, isOwnerPinned,
-  setOwnerWitnessWeights, resumeWitnessTuning, witnessImpact, witnessWeightsImpact, replayFidelity, replayDecision, witnessTuningReport,
+  setOwnerWitnessWeights, resumeWitnessTuning, witnessImpact, witnessWeightsImpact, replayFidelity, replayDecision, witnessTuningReport, witnessTuningMessage,
   OWNER_WITNESS_BOUNDS, OUTSIDE_TUNER, neighbourWeights
 } from "../src/witness-tuning.mjs";
 import { EXTENDED_WITNESS_WEIGHTS, assess, resetDecisionSchemaCacheForTests } from "../src/decision-engine.mjs";
@@ -89,7 +89,8 @@ test("OP-2 owner only; refused while unweighted or frozen; an invalid set is a 4
   const bad = await setOwnerWitnessWeights(env, { weights: { ...EXTENDED_WITNESS_WEIGHTS, D1: 0.29 }, actor_sub: OWNER, confirm: true, from: witnessWeightsId(EXTENDED_WITNESS_WEIGHTS) });
   assert.deepEqual([bad.error, bad.http_status], ["invalid_weights", 400]);
   assert.ok(bad.problems.includes("out_of_bounds:D1"));
-  assert.deepEqual((await resumeWitnessTuning(env, { actor_sub: OWNER, confirm: true })).error, "not_pinned");
+  const noop = await resumeWitnessTuning(env, { actor_sub: OWNER, confirm: true });
+  assert.deepEqual([noop.ok, noop.changed, noop.tuner], [true, false, "running"], "the resume is a no-op: the tuner is already running (2026-12-04)");
   assert.equal(events(env).length, 0);
   assert.equal(stateRows(env).length, 0);
 });
@@ -129,7 +130,10 @@ test("OP-3 preview (no write), stale refusal, pin: the engine uses the owner's s
   assert.deepEqual([ev[0].actor, ev[0].action], ["owner", "witness_weights_pinned"]);
   assert.deepEqual([ev[0].detail.from_id, ev[0].detail.to_id], [B11, witnessWeightsId(NEWS_UP)]);
   assert.equal(sent.length, 1);
-  assert.match(sent[0], /^XAUUSD SYSTEM · Decision Engine witness weights pinned by the owner \(ww:[0-9a-f]{8}\): News Daily up .*Auto-tuning paused until the owner resumes it\.$/);
+  assert.match(sent[0], /^XAUUSD SYSTEM · Decision Engine witness weights set by the owner \(ww:[0-9a-f]{8}\): News Daily up .*Active now; the tuner keeps running from this set: an hourly sweep replaces it only with a set better on discovery and holdout \(Holm\), and the reverse shadow may roll it back to the set before the pin\.$/);
+  assert.doesNotMatch(sent[0], /paused|resume/);
+  assert.match(pin.preview.tuner, /^the tuner keeps running from this set/);
+  assert.equal(pin.preview.cooldown_until, null);
   assert.doesNotMatch(sent[0], /\n/);
   // The engine weighs its witnesses with the owner's set and records the source.
   const a = assess({ inputs: { calendar: { events: [] } }, strategy: null, global: { timeframes: [] } }, { now: T0, env: ON, witnessWeights: active });
@@ -144,76 +148,131 @@ test("OP-3 preview (no write), stale refusal, pin: the engine uses the owner's s
   assert.equal((await nexusFacts({ ...env, WITNESS_TUNING_MODE: "default" }))["decision.witness_tuning"], "default");
 });
 
-test("OP-4 while pinned the tuner pauses: no activation, no rollback; the replay draws its arms around the owner's set", async () => {
+test("OP-4 2026-12-04 the pin is the tuner's seed: a better arm around the owner's set replaces it at the next sweep; the active set is the real one", async () => {
+  // Owner: "auto tuner juga harus tetap jalan dengan konfig yang baru, dan setiap perubahan auto tuning juga harus override
+  // yang active sehingga nilai yang active adalah nilai yang riil."
   const env = env0({ SIGNAL_CACHE: { async get() { return null; } } });
   const now = T0 + 401 * M15;
   await setOwnerWitnessWeights(env, { weights: H4_UP, actor_sub: OWNER, confirm: true, from: witnessWeightsId(EXTENDED_WITNESS_WEIGHTS), now });
-  const decisions = Array.from({ length: 400 }, (_, i) => decision(i));
-  const better = compareWitnessWeights({ decisions, outcome, active: H4_UP, now });
-  assert.ok(better.candidates.some((c) => String(c.verdict).startsWith("better_than_active")), "a candidate the tuner would activate");
-  const paused = await applyWitnessTuning(env, { replay: better, now: now + 30 * DAY });
-  assert.deepEqual([paused.status, paused.reason, paused.id], ["paused", "owner_pinned", witnessWeightsId(H4_UP)]);
-  const worse = { ...better, reverse: { rooms: 500, previous_better: 300, active_better: 5, p_value: 0.0001 } };
-  assert.equal((await applyWitnessTuning(env, { replay: worse, now: now + 30 * DAY })).status, "paused", "no rollback either");
-  assert.deepEqual((await activeWitnessTuning(env, { now: now + 31 * DAY })).weights, H4_UP);
-  assert.deepEqual((await witnessTuningState(env, { now, useCache: false })).history.map((h) => h.kind), ["owner_pinned"]);
   const read = await readWitnessTuning(env, { now, useCache: false });
   assert.equal(read.mode, "owner_pinned");
   assert.equal(read.active.source, "owner");
   assert.equal(read.control.id, witnessWeightsId(H4_UP), "the arms are drawn around the owner's set");
   assert.deepEqual(read.candidates.map((c) => c.id), neighbourWeights(H4_UP).map((c) => c.id));
-  assert.equal(read.reverse, null, "no reverse shadow while paused");
-  assert.equal(read.owner_pin.pinned, true);
-  assert.equal(read.owner_pin.tuner, "owner_pinned");
+  assert.equal(read.reverse?.previous_id, witnessWeightsId(EXTENDED_WITNESS_WEIGHTS), "the reverse shadow compares the owner's set with the set before the pin");
+  assert.deepEqual([read.owner_pin.pinned, read.owner_pin.tuner, read.owner_pin.owner_seed], [true, "owner_pinned", null]);
   assert.equal(read.owner_pin.auto_before_pin.id, witnessWeightsId(EXTENDED_WITNESS_WEIGHTS));
-  assert.equal(read.owner_pin.cooldown_until, new Date(now + 7 * DAY).toISOString());
-  assert.equal(witnessTuningReport(read).mode, "owner_pinned", "Aether's report says the tuner is paused");
+  assert.equal(read.owner_pin.cooldown_until, null, "the owner's pin starts no cooldown (2026-12-04); the tuner had no change of its own");
+  assert.equal(read.owner_pin.last_change.kind, "owner_pinned");
+  const decisions = Array.from({ length: 400 }, (_, i) => decision(i));
+  const better = compareWitnessWeights({ decisions, outcome, active: H4_UP, now });
+  assert.ok(better.candidates.some((c) => String(c.verdict).startsWith("better_than_active")), "a candidate the tuner activates");
+  // The next hourly sweep: no pause; the better arm replaces the owner's set.
+  const sweep = now + 3_600_000;
+  const applied = await applyWitnessTuning(env, { replay: better, now: sweep });
+  assert.equal(applied.status, "activated", JSON.stringify(applied));
+  assert.equal(applied.from, witnessWeightsId(H4_UP));
+  assert.ok(neighbourWeights(H4_UP).some((c) => c.id === applied.id), "one of the arms around the owner's set");
+  assert.deepEqual(applied.replaced_owner, { id: witnessWeightsId(H4_UP), pinned_at: new Date(now).toISOString() });
+  assert.match(witnessTuningMessage(applied), /new weights active\. .* They replace the owner's set ww:[0-9a-f]{8} \(pinned 2026-11-06T04:15:00\.000Z\)\. They roll back by themselves if they do worse\.$/);
+  // Active is real: D1, the engine, the decision record, the doctrine fact and the read all name the tuner's set.
+  const state = await witnessTuningState(env, { useCache: false });
+  assert.equal(isOwnerPinned(state), false);
+  assert.equal(state.id, applied.id);
+  assert.deepEqual(state.previous, H4_UP, "the owner's set is the one before: the reverse shadow can bring it back");
+  assert.deepEqual(state.source.owner_seed, { id: witnessWeightsId(H4_UP), pinned_at: new Date(now).toISOString() });
+  assert.deepEqual(state.history.map((h) => h.kind), ["owner_pinned", "activated"]);
+  const active = await activeWitnessTuning(env, { now: sweep + 1 });
+  assert.deepEqual([active.source, active.id, "pinned_at" in active], ["auto_tuned", applied.id, false]);
+  const a = assess({ inputs: { calendar: { events: [] } }, strategy: null, global: { timeframes: [] } }, { now: T0, env: ON, witnessWeights: active });
+  assert.equal(a.witness_weights_source, "auto_tuned");
+  assert.deepEqual(a.witness_weights, applied.weights);
+  assert.equal((await nexusFacts(env))["decision.witness_tuning"], "auto");
+  const after = await readWitnessTuning(env, { now: sweep + 1, useCache: false });
+  assert.deepEqual([after.mode, after.active.id, after.active.source, "pinned_at" in after.active], ["auto", applied.id, "auto_tuned", false]);
+  assert.equal(after.owner_pin.pinned, false, "pinned is false once the tuner has replaced the owner's set");
+  assert.equal(after.owner_pin.tuner, "auto");
+  assert.deepEqual(after.owner_pin.owner_seed, { id: witnessWeightsId(H4_UP), pinned_at: new Date(now).toISOString(), replaced_at: new Date(sweep).toISOString() }, "who seeded it, information only");
+  assert.equal(after.owner_pin.cooldown_until, new Date(sweep + 7 * DAY).toISOString(), "two automatic activations stay 7 days apart");
+  assert.equal(witnessTuningReport(after).mode, "auto");
 });
 
-test("OP-5 resume: preview, stale, the owner's set stays active as the tuner's seed; the 7-day cooldown counts the pin and the resume", async () => {
+test("OP-5 a pin with no better arm keeps the owner's set; the reverse shadow can roll it back; re-pins keep the set before the first pin; the resume is a no-op", async () => {
   const env = env0();
   const now = T0 + 401 * M15;
   // An auto-tuned set first, then the owner's pin over it, then a re-pin: the set before the first pin stays `previous`.
   const auto = compareWitnessWeights({ decisions: Array.from({ length: 400 }, (_, i) => decision(i)), outcome, now });
   const activated = await applyWitnessTuning(env, { replay: auto, now });
   assert.equal(activated.status, "activated");
+  assert.equal(activated.replaced_owner, undefined, "no owner's set replaced on the unpinned path");
   const autoId = activated.id;
-  await setOwnerWitnessWeights(env, { weights: H4_UP, actor_sub: OWNER, confirm: true, from: autoId, now: now + DAY });
+  const { sent, send } = lines();
+  await setOwnerWitnessWeights(env, { weights: H4_UP, actor_sub: OWNER, confirm: true, from: autoId, now: now + DAY, send });
+  assert.match(sent[0], /The tuner's next automatic activation no earlier than \S+ \(7 days after its own last change\); a reverse-shadow rollback may still come earlier\.$/, "the cooldown of the tuner's own activation, said in the pin's line");
   const H4_H1_UP = shiftWeights(H4_UP, "H1", 1.5);
   await setOwnerWitnessWeights(env, { weights: H4_H1_UP, actor_sub: OWNER, confirm: true, from: witnessWeightsId(H4_UP), now: now + 2 * DAY });
   let state = await witnessTuningState(env, { useCache: false });
   assert.equal(witnessWeightsId(state.previous), autoId, "a re-pin keeps the tuner's own set as the one before the pin");
   assert.equal(state.source.pinned_at, new Date(now + DAY).toISOString(), "pinned since the first pin");
-  const pre = await resumeWitnessTuning(env, { actor_sub: OWNER, now: now + 3 * DAY });
-  assert.equal(pre.confirm_required, true);
-  assert.deepEqual([pre.preview.active, pre.preview.auto_before_pin.id], [witnessWeightsId(H4_H1_UP), autoId]);
-  assert.equal(pre.preview.cooldown_until, new Date(now + 10 * DAY).toISOString());
-  assert.equal((await resumeWitnessTuning(env, { actor_sub: OWNER, confirm: true, from: witnessWeightsId(H4_UP), now: now + 3 * DAY })).error, "stale");
-  const { sent, send } = lines();
-  const res = await resumeWitnessTuning(env, { actor_sub: OWNER, confirm: true, from: witnessWeightsId(H4_H1_UP), now: now + 3 * DAY, send });
-  assert.equal(res.ok, true, JSON.stringify(res));
-  assert.equal(res.active.source, "auto_tuned");
-  const active = await activeWitnessTuning(env, { now: now + 3 * DAY + 1 });
-  assert.deepEqual([active.source, active.id], ["auto_tuned", witnessWeightsId(H4_H1_UP)], "the owner's set stays active, the tuner's again");
-  state = await witnessTuningState(env, { useCache: false });
-  assert.equal(isOwnerPinned(state), false);
-  assert.deepEqual(state.history.map((h) => h.kind), ["activated", "owner_pinned", "owner_pinned", "owner_resumed"]);
-  assert.deepEqual(events(env).map((e) => e.action), ["witness_weights_pinned", "witness_weights_pinned", "witness_weights_resumed"]);
-  assert.deepEqual(events(env).at(-1).detail, { active_id: witnessWeightsId(H4_H1_UP), auto_before_id: autoId, cooldown_until: new Date(now + 10 * DAY).toISOString() });
-  assert.equal(sent.length, 1);
-  assert.match(sent[0], /^XAUUSD SYSTEM · Decision Engine witness weights handed back to auto-tuning by the owner/);
-  assert.equal((await nexusFacts(env))["decision.witness_tuning"], "auto");
-  // The seed: the arms around the owner's set; within 7 days of the resume nothing moves, after it the tuner acts.
+  // The resume: a no-op confirmation, for any body; nothing written, no event, no line.
+  const before = JSON.stringify(stateRows(env));
+  const { sent: sent2, send: send2 } = lines();
+  for (const body of [{}, { confirm: true, from: witnessWeightsId(H4_H1_UP) }, { confirm: true, from: "ww:00000000" }]) {
+    const r = await resumeWitnessTuning(env, { actor_sub: OWNER, ...body, now: now + 3 * DAY, send: send2 });
+    assert.deepEqual([r.ok, r.changed, r.tuner], [true, false, "running"]);
+    assert.match(r.detail, /already running/);
+  }
+  assert.equal(JSON.stringify(stateRows(env)), before);
+  assert.deepEqual(events(env).map((e) => e.action), ["witness_weights_pinned", "witness_weights_pinned"]);
+  assert.equal(sent2.length, 0);
+  // No better arm: the owner's set stays active, the source stays the owner's.
   const around = compareWitnessWeights({ decisions: Array.from({ length: 400 }, (_, i) => decision(i)), outcome, active: H4_H1_UP, now });
-  assert.ok(around.candidates.some((c) => String(c.verdict).startsWith("better_than_active")));
-  const soon = await applyWitnessTuning(env, { replay: around, now: now + 9 * DAY });
-  assert.equal(soon.status, "unchanged");
-  assert.match(soon.reason, /7 days/);
-  const later = await applyWitnessTuning(env, { replay: around, now: now + 11 * DAY });
-  assert.equal(later.status, "activated");
-  assert.equal(later.from, witnessWeightsId(H4_H1_UP));
-  assert.ok(neighbourWeights(H4_H1_UP).some((c) => c.id === later.id), "the next set is one of the arms around the owner's");
-  assert.equal((await resumeWitnessTuning(env, { actor_sub: OWNER, confirm: true, from: later.id, now: now + 12 * DAY })).error, "not_pinned");
+  const none = await applyWitnessTuning(env, { replay: { ...around, candidates: around.candidates.map((c) => ({ ...c, verdict: "not_better" })) }, now: now + 8 * DAY });
+  assert.deepEqual([none.status, none.reason], ["unchanged", "no candidate is better than the active weights on discovery and holdout"]);
+  assert.deepEqual([(await activeWitnessTuning(env, { now: now + 8 * DAY })).source, (await activeWitnessTuning(env, { now: now + 8 * DAY })).id], ["owner", witnessWeightsId(H4_H1_UP)]);
+  // Within 7 days of the tuner's own activation its next change waits, even with a better arm (the pins added no wait).
+  const soon = await applyWitnessTuning(env, { replay: around, now: now + 7 * DAY - 1 });
+  assert.deepEqual([soon.status, soon.reason], ["unchanged", "the tuner's last automatic change was less than 7 days ago"]);
+  // The reverse shadow works as for any active set: the set before the pin was significantly better, so it comes back.
+  const worse = { ...around, reverse: { rooms: 500, previous_better: 300, active_better: 5, p_value: 0.0001 } };
+  const back = await applyWitnessTuning(env, { replay: worse, now: now + 8 * DAY });
+  assert.equal(back.status, "rolled_back");
+  assert.deepEqual([back.from, back.to], [witnessWeightsId(H4_H1_UP), autoId]);
+  assert.deepEqual(back.replaced_owner, { id: witnessWeightsId(H4_H1_UP), pinned_at: new Date(now + DAY).toISOString() });
+  assert.match(witnessTuningMessage(back), /rolled back to the previous set\. .* This replaces the owner's set ww:[0-9a-f]{8} \(pinned \S+\) with the set before the pin\.$/);
+  state = await witnessTuningState(env, { useCache: false });
+  assert.deepEqual([isOwnerPinned(state), state.id], [false, autoId]);
+  assert.deepEqual(state.history.map((h) => h.kind), ["activated", "owner_pinned", "owner_pinned", "rolled_back"]);
+  assert.equal((await activeWitnessTuning(env, { now: now + 8 * DAY })).source, "auto_tuned");
+  // A rolled-back owner's set is never activated again by the tuner.
+  const back2 = compareWitnessWeights({ decisions: Array.from({ length: 400 }, (_, i) => decision(i)), outcome, active: state.weights, now });
+  const rejected = { ...back2, candidates: [{ ...back2.candidates[0], id: witnessWeightsId(H4_H1_UP), weights: H4_H1_UP, verdict: "better_than_active: activated automatically" }] };
+  assert.equal((await applyWitnessTuning(env, { replay: rejected, now: now + 30 * DAY })).status, "unchanged");
+});
+
+test("OP-5b 2026-12-04 the owner's pin starts no cooldown: a better set replaces it at the next sweep (evidence rule unchanged); the tuner's next own change waits 7 days", async () => {
+  // Owner: "Weight quorum terbukti worse, tapi maaih tunggu 7 hari, cabut aturan 7hari ini karena kita punya preview."
+  const env = env0();
+  const now = T0 + 401 * M15;
+  await setOwnerWitnessWeights(env, { weights: H4_UP, actor_sub: OWNER, confirm: true, from: witnessWeightsId(EXTENDED_WITNESS_WEIGHTS), now });
+  const around = compareWitnessWeights({ decisions: Array.from({ length: 400 }, (_, i) => decision(i)), outcome, active: H4_UP, now });
+  // The evidence rule is unchanged: nothing better on discovery and holdout, nothing moves.
+  const none = await applyWitnessTuning(env, { replay: { ...around, candidates: around.candidates.map((c) => ({ ...c, verdict: "not_better" })) }, now: now + 60_000 });
+  assert.equal(none.status, "unchanged");
+  assert.match(none.reason, /no candidate is better/);
+  // The next sweep, a minute after the pin: the better set activates.
+  const next = await applyWitnessTuning(env, { replay: around, now: now + 60_000 });
+  assert.equal(next.status, "activated", JSON.stringify(next));
+  assert.equal(next.from, witnessWeightsId(H4_UP));
+  // Two automatic activations stay 7 days apart.
+  const again = compareWitnessWeights({ decisions: Array.from({ length: 400 }, (_, i) => decision(i)), outcome, active: (await activeWitnessTuning(env, { now: now + 2 * 60_000 })).weights, now });
+  const day6 = await applyWitnessTuning(env, { replay: again, now: now + 60_000 + 6 * DAY });
+  assert.equal(day6.status, "unchanged");
+  assert.match(day6.reason, /the tuner's last automatic change was less than 7 days ago/);
+  // A pin after the tuner's change starts no wait of its own: the cooldown still ends 7 days after the activation.
+  await setOwnerWitnessWeights(env, { weights: NEWS_UP, actor_sub: OWNER, confirm: true, from: next.id, now: now + 2 * DAY });
+  assert.equal((await readWitnessTuning(env, { now: now + 2 * DAY, useCache: false })).owner_pin.cooldown_until, new Date(now + 60_000 + 7 * DAY).toISOString());
+  assert.deepEqual((await witnessTuningState(env, { useCache: false })).history.map((h) => h.kind), ["owner_pinned", "activated", "owner_pinned"]);
 });
 
 test("OP-6 the impact preview: quorum flips per mode and side, stance transitions, the tuner's paired comparison; read only", async () => {
@@ -323,7 +382,7 @@ test("OP-9 POST /api/witness-weights, /resume, /replay: a person, the owner, sam
   assert.deepEqual(calls.at(-1), { name: "witnessWeightsImpact", input: { weights: NEWS_UP, days: 7, actor: "owner@example.com", actor_sub: OWNER } });
   const noWeights = await handle(req("POST", "/api/witness-weights", { token: owner, body: { weights: [1, 2] } }), env, opts);
   assert.deepEqual([noWeights.status, (await noWeights.json()).error], [400, "invalid_weights"]);
-  // The AI Worker's refusals keep their status (409 stale, 409 not_pinned, 403 owner_only).
+  // The AI Worker's refusals keep their status (409 stale, 403 owner_only).
   const refuse = gateway(() => ({ ok: false, error: "stale", http_status: 409 }));
   const stale = await handle(req("POST", "/api/witness-weights", { token: owner, body }), { ...env, OMEGA: refuse.O }, opts);
   assert.deepEqual([stale.status, (await stale.json()).error], [409, "stale"]);

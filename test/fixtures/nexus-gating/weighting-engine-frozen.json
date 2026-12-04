@@ -91,6 +91,7 @@
     "auto_before_pin": null,
     "last_change": null,
     "cooldown_until": null,
+    "owner_seed": null,
     "bounds": {
       "keys": [
         "D1",

@@ -46,11 +46,19 @@ const isAbbreviation = (upToPeriod) => {
   return /^(?:[A-Za-z]\.){2,}$/.test(word) || ABBREVIATIONS.has(word.toLowerCase());
 };
 
+/** The bracket depth at index `i` of `t` (round and square brackets). */
+const depthAt = (t, i) => { let d = 0; for (let j = 0; j < i; j++) { if (t[j] === "(" || t[j] === "[") d++; else if ((t[j] === ")" || t[j] === "]") && d > 0) d--; } return d; };
+
+/** A check detail's limit in the message (the zone_ahead detail runs to about 170 characters: it is said whole). */
+export const CHECK_DETAIL_MAX = 220;
+
 /**
  * Pure: `s` at most `n` characters, never cut inside a sentence: the text up to the last sentence end that fits (however
- * early), else (one sentence longer than `n`) up to the last word that fits followed by "…". Unchanged when it fits.
+ * early), else (one sentence longer than `n`) up to the last word that fits followed by "…". With `clause`, that one
+ * sentence ends at its last clause boundary that fits (a comma, semicolon or dash before a space) when there is one, so a
+ * clause is never left half said. Unchanged when it fits.
  */
-export function clipText(s, n) {
+export function clipText(s, n, { clause = false } = {}) {
   const t = String(s ?? "");
   if (t.length <= n) return t;
   const head = t.slice(0, n);
@@ -62,6 +70,13 @@ export function clipText(s, n) {
   const end = ends.at(-1);
   if (end) return t.slice(0, end);
   const room = head.slice(0, Math.max(0, n - 1));
+  if (clause) {
+    // The last clause boundary that fits ("…, short of the 1R it needs, and the trend …" ends after "needs"); a comma
+    // inside a bracket is not one.
+    const bounds = [...room.matchAll(/\s*[,;]\s|\s[–—-]\s/g)].filter((m) => depthAt(room, m.index) === 0).map((m) => m.index);
+    const at = bounds.at(-1);
+    if (at) return `${room.slice(0, at)}…`;
+  }
   const cut = room.replace(/\s+\S*$/, "").replace(/[\s,;:–-]+$/, "");
   return `${cut || room}…`;
 }
@@ -79,7 +94,7 @@ export function checkPhrase(c) {
     const m = /\(([^)]*)\)\s*:?\s*(.*)$/.exec(detail);
     return m ? `${words} (${m[1]})${m[2] ? `; ${m[2].replace(/\.$/, "")}` : ""}` : words;
   }
-  return detail ? `${words} (${clipText(detail, 140).replace(/\.$/, "")})` : words;
+  return detail ? `${words} (${clipText(detail, CHECK_DETAIL_MAX, { clause: true }).replace(/\.$/, "")})` : words;
 }
 
 const SIDES = [["long", "Long"], ["short", "Short"]];

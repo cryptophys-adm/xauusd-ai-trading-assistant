@@ -1,0 +1,706 @@
+{
+  "study": "OMEGA-ENTRY-TP",
+  "plan_sha256": "b54ae4dd7dc0f97d4587ecd046425497897b4d38b7274a3bc78d1e4aa01a9f89",
+  "script_sha256": "7b2e4c238870ce072ab437abfd93f3b65b61edf98b83a5c0b4bd869ff50e4fad",
+  "data_sha256": {
+    "trades": "ca0979ca44f59ff1850f0939d243a83c308c282537ff3901ca39c4bd9224d8fc",
+    "decisions": "cfefd7b8ac91270713f774a59e50012ac6822c570afb28492004eac70cfa80cd",
+    "bars1m": "f1fc92a8f7bd38f434bd64cbca71b592bfb51ea8723f64138d0fd68270d8afaf"
+  },
+  "cost_model": "2b34f25354fbce8d283ef017c984901147849bce7aeebe250637733e0015543a",
+  "coverage": {
+    "closed_trades": 176,
+    "scored": 124,
+    "excluded": {
+      "filled before 1m coverage (11-17T23:04Z)": 43,
+      "replay window or close at/after the held-out cutoff": 9
+    },
+    "split_at": "2026-11-27T16:03",
+    "train": 87,
+    "test": 37,
+    "by_exit": {
+      "target": 15,
+      "sl_plus": 15,
+      "trailed_target": 5,
+      "stop": 24,
+      "confidence_drop": 65
+    },
+    "by_mode": {
+      "scalp": 117,
+      "intraday": 7
+    },
+    "ttd_notes": {}
+  },
+  "q1": {
+    "family": [
+      {
+        "metric": "winners - stop: m15 move (R)",
+        "train": {
+          "nWin": 29,
+          "nStop": 16,
+          "win": 0.594,
+          "stop": 0.193,
+          "diff": 0.4,
+          "ci": [
+            -0.818,
+            1.882
+          ],
+          "p": 0.59
+        },
+        "test": {
+          "nWin": 6,
+          "nStop": 8,
+          "win": -0.15,
+          "stop": 0.126,
+          "diff": -0.276,
+          "ci": [
+            -1.211,
+            1.025
+          ],
+          "p": 0.553
+        },
+        "holm": 0.651,
+        "verdict": "insufficient"
+      },
+      {
+        "metric": "winners - stop: h1 move (R)",
+        "train": {
+          "nWin": 25,
+          "nStop": 16,
+          "win": 0.677,
+          "stop": 1.238,
+          "diff": -0.561,
+          "ci": [
+            -1.362,
+            0.347
+          ],
+          "p": 0.179
+        },
+        "test": {
+          "nWin": 6,
+          "nStop": 8,
+          "win": -1.466,
+          "stop": -0.021,
+          "diff": -1.445,
+          "ci": [
+            -4.675,
+            1.486
+          ],
+          "p": 0.277
+        },
+        "holm": 0.651,
+        "verdict": "insufficient"
+      },
+      {
+        "metric": "winners - stop: swing distance (R)",
+        "train": {
+          "nWin": 26,
+          "nStop": 16,
+          "win": 2.388,
+          "stop": 1.928,
+          "diff": 0.46,
+          "ci": [
+            -0.299,
+            1.925
+          ],
+          "p": 0.343
+        },
+        "test": {
+          "nWin": 6,
+          "nStop": 8,
+          "win": 2.031,
+          "stop": 1.397,
+          "diff": 0.634,
+          "ci": [
+            -0.052,
+            1.547
+          ],
+          "p": 0.065
+        },
+        "holm": 0.261,
+        "verdict": "insufficient"
+      },
+      {
+        "metric": "winners - stop: time-to-decision (min)",
+        "train": {
+          "nWin": 29,
+          "nStop": 16,
+          "win": 56.379,
+          "stop": 54.375,
+          "diff": 2.004,
+          "ci": [
+            -48.811,
+            53.463
+          ],
+          "p": 0.869
+        },
+        "test": {
+          "nWin": 6,
+          "nStop": 8,
+          "win": 27.5,
+          "stop": 54.375,
+          "diff": -26.875,
+          "ci": [
+            -48.75,
+            11.25
+          ],
+          "p": 0.217
+        },
+        "holm": 0.651,
+        "verdict": "insufficient"
+      }
+    ],
+    "descriptive": {
+      "m15 move (ATR)": {
+        "stop": {
+          "n": 24,
+          "mean": 0.136,
+          "median": 0.048
+        },
+        "winners": {
+          "n": 35,
+          "mean": 0.346,
+          "median": 0.509
+        }
+      },
+      "h1 move (ATR)": {
+        "stop": {
+          "n": 24,
+          "mean": 0.677,
+          "median": 0.526
+        },
+        "winners": {
+          "n": 31,
+          "mean": 0.606,
+          "median": 0.94
+        }
+      },
+      "swing distance (ATR)": {
+        "stop": {
+          "n": 24,
+          "mean": 1.367,
+          "median": 1.116
+        },
+        "winners": {
+          "n": 32,
+          "mean": 1.612,
+          "median": 1.573
+        }
+      },
+      "m15 (R)": {
+        "stop": {
+          "n": 24,
+          "mean": 0.171,
+          "median": 0.058
+        },
+        "winners": {
+          "n": 35,
+          "mean": 0.466,
+          "median": 0.697
+        }
+      },
+      "h1 (R)": {
+        "stop": {
+          "n": 24,
+          "mean": 0.819,
+          "median": 0.662
+        },
+        "winners": {
+          "n": 31,
+          "mean": 0.262,
+          "median": 1.013
+        }
+      },
+      "swing (R)": {
+        "stop": {
+          "n": 24,
+          "mean": 1.751,
+          "median": 1.475
+        },
+        "winners": {
+          "n": 32,
+          "mean": 2.321,
+          "median": 2.237
+        }
+      },
+      "time-to-decision (min)": {
+        "stop": {
+          "n": 24,
+          "mean": 54.375,
+          "median": 30
+        },
+        "winners": {
+          "n": 35,
+          "mean": 51.429,
+          "median": 30
+        }
+      }
+    },
+    "m15_tercile_cuts_R": [
+      -0.147,
+      0.758
+    ],
+    "stop_rate_by_m15_tercile": {
+      "low": {
+        "n": 42,
+        "stop_rate": 0.214,
+        "mean_actual_net_R": 0.103
+      },
+      "mid": {
+        "n": 41,
+        "stop_rate": 0.22,
+        "mean_actual_net_R": -0.047
+      },
+      "high": {
+        "n": 41,
+        "stop_rate": 0.146,
+        "mean_actual_net_R": 0.481
+      }
+    }
+  },
+  "q2": {
+    "tp_plan_distance_by_mode": {
+      "unknown": {
+        "n": 2,
+        "tp1R": {
+          "q25": 1.715,
+          "median": 1.715,
+          "q75": 1.715
+        },
+        "tp2R": {
+          "q25": 2.999,
+          "median": 2.999,
+          "q75": 2.999
+        },
+        "tp_moved": 0
+      },
+      "scalp": {
+        "n": 165,
+        "tp1R": {
+          "q25": 0.562,
+          "median": 1.065,
+          "q75": 1.565
+        },
+        "tp2R": {
+          "q25": 1.856,
+          "median": 2.563,
+          "q75": 3.229
+        },
+        "tp_moved": 18
+      },
+      "swing": {
+        "n": 2,
+        "tp1R": {
+          "q25": 2.484,
+          "median": 2.484,
+          "q75": 2.484
+        },
+        "tp2R": {
+          "q25": null,
+          "median": null,
+          "q75": null
+        },
+        "tp_moved": 0
+      },
+      "intraday": {
+        "n": 7,
+        "tp1R": {
+          "q25": 1.999,
+          "median": 2.499,
+          "q75": 2.999
+        },
+        "tp2R": {
+          "q25": 3.001,
+          "median": 3.293,
+          "q75": 3.499
+        },
+        "tp_moved": 1
+      }
+    },
+    "actual": {
+      "n": 124,
+      "mean_net_R": 0.179,
+      "total_net_R": 22.146,
+      "stop_rate": 0.194,
+      "mean_gross_r_omega": 0.214
+    },
+    "arms": {
+      "TP 0.5R": {
+        "n": 124,
+        "hit_rate": 0.734,
+        "sl_rate": 0.258,
+        "timeout_rate": 0.008,
+        "mean_net_R": 0.072,
+        "total_net_R": 8.99,
+        "win_rate": 0.734,
+        "breakeven_win_rate_realized": 0.685,
+        "breakeven_cost_free": 0.667
+      },
+      "TP 0.75R": {
+        "n": 124,
+        "hit_rate": 0.653,
+        "sl_rate": 0.323,
+        "timeout_rate": 0.024,
+        "mean_net_R": 0.135,
+        "total_net_R": 16.757,
+        "win_rate": 0.661,
+        "breakeven_win_rate_realized": 0.582,
+        "breakeven_cost_free": 0.571
+      },
+      "TP 1R": {
+        "n": 124,
+        "hit_rate": 0.573,
+        "sl_rate": 0.395,
+        "timeout_rate": 0.032,
+        "mean_net_R": 0.148,
+        "total_net_R": 18.343,
+        "win_rate": 0.589,
+        "breakeven_win_rate_realized": 0.513,
+        "breakeven_cost_free": 0.5
+      },
+      "TP 1.5R": {
+        "n": 124,
+        "hit_rate": 0.435,
+        "sl_rate": 0.484,
+        "timeout_rate": 0.081,
+        "mean_net_R": 0.17,
+        "total_net_R": 21.092,
+        "win_rate": 0.492,
+        "breakeven_win_rate_realized": 0.42,
+        "breakeven_cost_free": 0.4
+      },
+      "TP 2R": {
+        "n": 124,
+        "hit_rate": 0.379,
+        "sl_rate": 0.5,
+        "timeout_rate": 0.121,
+        "mean_net_R": 0.294,
+        "total_net_R": 36.453,
+        "win_rate": 0.468,
+        "breakeven_win_rate_realized": 0.36,
+        "breakeven_cost_free": 0.333
+      },
+      "plan TP1": {
+        "n": 124,
+        "hit_rate": 0.452,
+        "sl_rate": 0.468,
+        "timeout_rate": 0.081,
+        "mean_net_R": 0.089,
+        "total_net_R": 11.01,
+        "win_rate": 0.516,
+        "breakeven_win_rate_realized": 0.474,
+        "breakeven_cost_free": null
+      },
+      "plan TP2": {
+        "n": 123,
+        "hit_rate": 0.228,
+        "sl_rate": 0.553,
+        "timeout_rate": 0.22,
+        "mean_net_R": 0.284,
+        "total_net_R": 34.901,
+        "win_rate": 0.415,
+        "breakeven_win_rate_realized": 0.322,
+        "breakeven_cost_free": null
+      },
+      "SL x1.25 TP1": {
+        "n": 124,
+        "hit_rate": 0.476,
+        "sl_rate": 0.387,
+        "timeout_rate": 0.137,
+        "mean_net_R": 0.089,
+        "total_net_R": 11.077,
+        "win_rate": 0.581,
+        "breakeven_win_rate_realized": 0.532,
+        "breakeven_cost_free": null
+      },
+      "SL x1.5 TP1": {
+        "n": 124,
+        "hit_rate": 0.476,
+        "sl_rate": 0.355,
+        "timeout_rate": 0.169,
+        "mean_net_R": 0.032,
+        "total_net_R": 4.009,
+        "win_rate": 0.597,
+        "breakeven_win_rate_realized": 0.577,
+        "breakeven_cost_free": null
+      },
+      "SL x1.25 TP 1R(orig)": {
+        "n": 124,
+        "hit_rate": 0.621,
+        "sl_rate": 0.323,
+        "timeout_rate": 0.056,
+        "mean_net_R": 0.144,
+        "total_net_R": 17.867,
+        "win_rate": 0.645,
+        "breakeven_win_rate_realized": 0.561,
+        "breakeven_cost_free": null
+      },
+      "SL x1.5 TP 1R(orig)": {
+        "n": 124,
+        "hit_rate": 0.637,
+        "sl_rate": 0.282,
+        "timeout_rate": 0.081,
+        "mean_net_R": 0.106,
+        "total_net_R": 13.159,
+        "win_rate": 0.669,
+        "breakeven_win_rate_realized": 0.601,
+        "breakeven_cost_free": null
+      }
+    },
+    "family": [
+      {
+        "arm": "TP 0.5R",
+        "train": {
+          "n": 87,
+          "arm": 0.174,
+          "actual": 0.252,
+          "diff": -0.079,
+          "ci": [
+            -0.234,
+            0.077
+          ],
+          "p": 0.389
+        },
+        "test": {
+          "n": 37,
+          "arm": -0.165,
+          "actual": 0.006,
+          "diff": -0.171,
+          "ci": [
+            -0.5,
+            -0.004
+          ],
+          "p": 0.037
+        },
+        "holm": 0.333,
+        "verdict": "not_proven"
+      },
+      {
+        "arm": "TP 0.75R",
+        "train": {
+          "n": 87,
+          "arm": 0.243,
+          "actual": 0.252,
+          "diff": -0.009,
+          "ci": [
+            -0.153,
+            0.143
+          ],
+          "p": 0.965
+        },
+        "test": {
+          "n": 37,
+          "arm": -0.118,
+          "actual": 0.006,
+          "diff": -0.123,
+          "ci": [
+            -0.455,
+            0.159
+          ],
+          "p": 0.365
+        },
+        "holm": 1,
+        "verdict": "not_proven"
+      },
+      {
+        "arm": "TP 1R",
+        "train": {
+          "n": 87,
+          "arm": 0.298,
+          "actual": 0.252,
+          "diff": 0.046,
+          "ci": [
+            -0.107,
+            0.24
+          ],
+          "p": 0.563
+        },
+        "test": {
+          "n": 37,
+          "arm": -0.206,
+          "actual": 0.006,
+          "diff": -0.211,
+          "ci": [
+            -0.602,
+            0.232
+          ],
+          "p": 0.318
+        },
+        "holm": 1,
+        "verdict": "not_proven"
+      },
+      {
+        "arm": "TP 1.5R",
+        "train": {
+          "n": 87,
+          "arm": 0.335,
+          "actual": 0.252,
+          "diff": 0.083,
+          "ci": [
+            -0.178,
+            0.374
+          ],
+          "p": 0.571
+        },
+        "test": {
+          "n": 37,
+          "arm": -0.217,
+          "actual": 0.006,
+          "diff": -0.223,
+          "ci": [
+            -0.633,
+            0.165
+          ],
+          "p": 0.488
+        },
+        "holm": 1,
+        "verdict": "not_proven"
+      },
+      {
+        "arm": "TP 2R",
+        "train": {
+          "n": 87,
+          "arm": 0.479,
+          "actual": 0.252,
+          "diff": 0.227,
+          "ci": [
+            -0.072,
+            0.589
+          ],
+          "p": 0.159
+        },
+        "test": {
+          "n": 37,
+          "arm": -0.141,
+          "actual": 0.006,
+          "diff": -0.147,
+          "ci": [
+            -0.676,
+            0.348
+          ],
+          "p": 0.653
+        },
+        "holm": 1,
+        "verdict": "not_proven"
+      },
+      {
+        "arm": "plan TP1",
+        "train": {
+          "n": 87,
+          "arm": 0.238,
+          "actual": 0.252,
+          "diff": -0.014,
+          "ci": [
+            -0.295,
+            0.195
+          ],
+          "p": 0.97
+        },
+        "test": {
+          "n": 37,
+          "arm": -0.262,
+          "actual": 0.006,
+          "diff": -0.267,
+          "ci": [
+            -0.67,
+            0.374
+          ],
+          "p": 0.391
+        },
+        "holm": 1,
+        "verdict": "not_proven"
+      },
+      {
+        "arm": "plan TP2",
+        "train": {
+          "n": 87,
+          "arm": 0.464,
+          "actual": 0.252,
+          "diff": 0.212,
+          "ci": [
+            -0.166,
+            0.629
+          ],
+          "p": 0.308
+        },
+        "test": {
+          "n": 36,
+          "arm": -0.153,
+          "actual": 0.006,
+          "diff": -0.159,
+          "ci": [
+            -0.442,
+            0.342
+          ],
+          "p": 0.566
+        },
+        "holm": 1,
+        "verdict": "not_proven"
+      },
+      {
+        "arm": "SL x1.25 TP1",
+        "train": {
+          "n": 87,
+          "arm": 0.218,
+          "actual": 0.252,
+          "diff": -0.034,
+          "ci": [
+            -0.257,
+            0.149
+          ],
+          "p": 0.749
+        },
+        "test": {
+          "n": 37,
+          "arm": -0.213,
+          "actual": 0.006,
+          "diff": -0.218,
+          "ci": [
+            -0.521,
+            0.303
+          ],
+          "p": 0.346
+        },
+        "holm": 1,
+        "verdict": "not_proven"
+      },
+      {
+        "arm": "SL x1.5 TP1",
+        "train": {
+          "n": 87,
+          "arm": 0.148,
+          "actual": 0.252,
+          "diff": -0.104,
+          "ci": [
+            -0.317,
+            0.085
+          ],
+          "p": 0.288
+        },
+        "test": {
+          "n": 37,
+          "arm": -0.24,
+          "actual": 0.006,
+          "diff": -0.246,
+          "ci": [
+            -0.527,
+            0.149
+          ],
+          "p": 0.241
+        },
+        "holm": 1,
+        "verdict": "not_proven"
+      }
+    ]
+  },
+  "q4": {
+    "actual_stops": {
+      "n": 24,
+      "reached_plus_0_3R_first": 0.333
+    },
+    "plan_tp1_counterfactual_sl_hits": {
+      "n": 58,
+      "reached_plus_0_3R_first": 0.603
+    }
+  }
+}
