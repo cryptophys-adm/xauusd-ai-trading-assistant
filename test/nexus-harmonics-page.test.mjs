@@ -371,6 +371,14 @@ test("HP12 PR-H6 the three lists: live (active, no target yet), target reached (
   const g1 = RECORD.charts["1"].patterns.find((p) => p.pattern === "gartley");
   const t = textOf(await page(RECORD, { initialTf: "1", initialBucket: "reached" }));
   assert.ok(t.includes(`T2 reached · ${u.utcBarTime(g1.targets.t2_reached.time)}`));
+  // the default tab opens on a chart with a Live pattern: a 15m chart whose active patterns all reached a target is
+  // skipped for a later chart with a live one (Codex review on #863)
+  const reachedOnly = (tf) => ({ ...RECORD.charts[tf], patterns: RECORD.charts[tf].patterns.map((p) => ({ ...p, state: "REVERSAL_CONFIRMED", progress: "t1_reached" })) });
+  const d2 = { ...RECORD, charts: { "15": reachedOnly("15"), "60": RECORD.charts["60"] } };
+  assert.ok(u.bucketPatterns(d2.charts["60"].patterns, "live").length > 0);
+  assert.equal(u.defaultHarmonicTf(d2), "60");
+  assert.ok(textOf(await page(d2)).includes("XABCD Chart · 1H"));
+  assert.equal(u.defaultHarmonicTf({ charts: { "15": reachedOnly("15") } }), "15", "no chart with a live pattern: 15m");
   // display only: the API, the CTA feed and the detector do not know the lists
   for (const f of ["src/harmonics-view.mjs", "src/public-harmonics.mjs", "src/harmonic-patterns.mjs"]) assert.doesNotMatch(read(f), /bucketPatterns|harmonicBucket|Target reached \(/, f);
 });

@@ -166,10 +166,13 @@ export function utcBarTime(sec: unknown, daily = false): string {
   return daily ? date : `${date} ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")} UTC`;
 }
 
-/** Pure: default timeframe tab — the first of 15m, 1H, 4H, daily with an active pattern, else "15" (never 1m or 5m). */
+/**
+ * Pure: default timeframe tab — the first of 15m, 1H, 4H, daily with a pattern on the Live list (active, no target reached
+ * yet; PR-H6), else "15" (never 1m or 5m), so the page never opens on an empty Live list while another chart has one.
+ */
 export function defaultHarmonicTf(d: any): TfKey {
   for (const tf of TF_KEYS) {
-    if (arr(d?.charts?.[tf]?.patterns).some(isLivePattern)) return tf;
+    if (arr(d?.charts?.[tf]?.patterns).some((p) => p != null && typeof p === "object" && harmonicBucket(p) === "live")) return tf;
   }
   return "15";
 }
