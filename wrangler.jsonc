@@ -90,6 +90,9 @@
     // record stamps decision.pre_gates only (no behaviour change); only the owner moves it to "on" (Feature switches).
     "PRE_COUNCIL_GATES_MODE": "record",
     "DECIDE_PRICE_GATE_MODE": "record",
+    // CGE1 (owner 2026-12-04): every decision's range plans as cell evidence; record shows each cell both ways, on lets
+    // the cell gate count them (src/plan-learning.mjs).
+    "CELL_GATE_EVIDENCE_MODE": "record",
     // ICT setup layer (src/ict-setup.mjs): record stores decision.ict_setup and the shadow agent ict_sweep_mss's plans; on
     // adds a caution / confluence note for the council (never a block). The owner flips it on Feature switches.
     "ICT_SETUP_MODE": "record",

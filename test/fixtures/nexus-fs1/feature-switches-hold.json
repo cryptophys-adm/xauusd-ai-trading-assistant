@@ -1162,6 +1162,29 @@
       }
     },
     {
+      "key": "CELL_GATE_EVIDENCE_MODE",
+      "label": "Range cell evidence",
+      "description": "Range mode: the range strategies' plans from every decision (any council stance, both sides) are recorded and replayed as evidence (range_all), never traded. on: the cell gate counts them with the live setups (the bar is unchanged). record: the gate counts live setups only, and Gating and the plan learner show each cell both ways. off: the gate counts live setups only and nothing reads range_all.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "config",
+      "config_value": "record",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
       "key": "AGENT_VETO_RULE",
       "label": "Strategy-agent veto rule",
       "description": "SV1b: two_sided lets an agent that speaks on both sides no longer count against the side it also speaks for (A6, A7); it goes back to classic by itself for 7 days when its softened trades lose. The owner's choice here wins over that revert; reset hands it back to the revert and the config.",
