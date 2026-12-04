@@ -5,6 +5,7 @@
 
 import { decisionKeyFromIssuedMs } from "./decision-key.mjs";
 import { goldCheckOf } from "./gold-symbol.mjs";
+import { signalMaxAgeMs } from "./limit-signal.mjs";
 import { openRiskAtStops, pendingRiskAtStops, omegaPendingOrders, OMEGA_DEFAULTS, signalEntryZone } from "./omega-engine.mjs";
 
 export const PLAN_GUARD_BLOCKED_ACTION = "plan_guard_blocked";
@@ -109,7 +110,9 @@ export function validateEntryPlanBoundary({ intent, signal = null, executor = nu
       return fail("plan_expired", "Trade Plan signal has expired");
     }
     const decided = finite(signal.decided_ms) ? signal.decided_ms : signal.issued_ms;
-    if (finite(cfg.max_signal_age_ms) && finite(decided) && now - decided > cfg.max_signal_age_ms) {
+    // LS1 (src/limit-signal.mjs): the same age limit as planIntents' signal_too_old (an ENTER_LIMIT of a LIMIT_SIGNAL_MODE
+    // "on" decision is as old as its limit life allows); without limit_life_ms exactly as before.
+    if (finite(cfg.max_signal_age_ms) && finite(decided) && now - decided > signalMaxAgeMs(signal, cfg.max_signal_age_ms)) {
       return fail("plan_stale", `Trade Plan age ${Math.round((now - decided) / 1000)}s exceeds max_signal_age_ms`);
     }
   }
