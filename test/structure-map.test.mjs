@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { structureMap, validatorsOf, structureType, pdOf, nameRank, STRUCTURE_MAP_RULES, STRUCTURE_MAP_VERSION } from "../src/structure-map.mjs";
+import { structureMap, validatorsOf, structureType, pdOf, nameRank, whereOf, extremeOf, STRUCTURE_MAP_RULES, STRUCTURE_MAP_VERSION } from "../src/structure-map.mjs";
 import { dealingRanges, structureRead, latestStructureEvent, marketStructure } from "../src/market-structure.mjs";
 import { publicAnalysis, analysisLeaks } from "../src/public-analysis.mjs";
 import { buildStrategy, readStrategyWithCharts } from "../src/strategy-engine.mjs";
@@ -75,33 +75,23 @@ test("SM1-2 validators: the old key levels on the zone, names only, deduplicated
   assert.deepEqual(validatorsOf(ZA, { reading: { zones: [{ members: [{ price: 3601, label: "1H SMC OB", kind: "smc ob", weight: 9 }] }] } }), [], "no SMC/ICT naming");
 });
 
-test("SM1-3 structureMap: the structure zone's own band, validated (none: not listed), per chart, premium/discount, ranges price-free", () => {
-  const set = { zones: [
-    ZA,
-    { low: 3540, high: 3545, tf: "4H", side: "demand", basis: "breaker", ds: { freshness: "tested", strength: "strong" }, role: "support" },
-    { low: 3548, high: 3552, tf: "15m", side: "demand", basis: "fvg", ds: { freshness: "worn", strength: "weak" }, role: "support" },
-    { low: 3700, high: 3702, tf: "1D", side: "supply", basis: "sd_confirmed", ds: { freshness: "fresh", strength: "strong" }, role: "resistance" }
-  ], liquidity_targets: [] };
-  const ranges = { d1: { high: 3800, low: 3400, mid: 3600, location: "discount" }, h4: { high: 3620, low: 3500, mid: 3560, location: "equilibrium" }, h1: { high: 3610, low: 3560, mid: 3585, location: "premium" }, m15: null };
-  const m = structureMap({ set, reading, ranges, atrH1: 20 });
-  assert.equal(m.version, STRUCTURE_MAP_VERSION);
-  assert.deepEqual(Object.keys(m), ["version", "zones", "zones_by_chart", "range"]);
-  // The 4H breaker meets nothing of the old reading (the 4H pivot at 3550 is 5 off, beyond 0.1 x 20): not listed.
-  assert.deepEqual(m.zones.map((z) => z.name), ["D1 Supply Zone", "H1 Supply Order Block", "15m Demand Fair Value Gap"]);
-  const h1 = m.zones[1];
-  assert.deepEqual(h1, { chart: "H1", type: "Order Block", name: "H1 Supply Order Block", side: "supply", low: 3600, high: 3606, strength: "medium", freshness: "fresh", pd: "premium",
-    validators: ["daily Camarilla H4", "1H swing high", "round number"] });
-  assert.equal(m.zones[0].pd, "premium");
-  assert.deepEqual(m.zones[0].validators, ["weekly Camarilla H5"]);
-  assert.equal(m.zones[2].pd, null, "no 15m range: unknown");
-  assert.deepEqual(m.zones[2].validators, ["4H pivot S1"]);
-  assert.deepEqual(Object.keys(m.zones_by_chart), ["D1", "H4", "H1", "15m"]);
-  assert.deepEqual(m.zones_by_chart.H4, []);
-  assert.deepEqual(m.zones_by_chart.H1, [h1]);
-  assert.deepEqual(m.range, { D1: { pd_of_price: "discount" }, H4: { pd_of_price: "equilibrium" }, H1: { pd_of_price: "premium" }, "15m": { pd_of_price: null } });
-  assert.doesNotMatch(JSON.stringify(m), /smc|ict|3800|3400|3620|3560|3585/i, "no SMC/ICT naming, no range price");
-  assert.equal(structureMap({ set: null, reading, ranges }), null, "no set (KEY_LEVEL_SET all): no map");
-  assert.deepEqual(structureMap({ set: { zones: [] } }).zones, []);
+test("SM1-3 where: inside, passed (crossed or left within the last 20 closed bars), else above or below; the high/low a level stands for", () => {
+  const z = { low: 100, high: 102 };
+  const b = (closes) => closes.map((close) => ({ close }));
+  assert.deepEqual(whereOf(z, 101, b([90, 91])), { where: "inside" });
+  assert.deepEqual(whereOf(z, 110, b([95, 99, 101, 105, 108])), { where: "passed", passed: { dir: "up", bars_ago: 2 } }, "the last close not above the zone, 2 bars ago");
+  assert.deepEqual(whereOf(z, 95, b([108, 103, 99, 97])), { where: "passed", passed: { dir: "down", bars_ago: 2 } });
+  assert.deepEqual(whereOf(z, 110, b([105, 106])), { where: "below" }, "price above it all along: the zone is ahead below");
+  assert.deepEqual(whereOf(z, 95, b([90, 91])), { where: "above" });
+  assert.deepEqual(whereOf(z, 110, b([101, ...Array(20).fill(108)])), { where: "below" }, "crossed more than 20 bars ago: ahead again");
+  assert.deepEqual(whereOf(z, 110, b([101, ...Array(19).fill(108)])), { where: "passed", passed: { dir: "up", bars_ago: 19 } });
+  assert.deepEqual(whereOf(z, 110, b([108, 101])), { where: "passed", passed: { dir: "up", bars_ago: 0 } }, "the last closed bar: 0");
+  assert.equal(whereOf(z, null, []), null);
+  assert.equal(STRUCTURE_MAP_RULES.passed_bars, 20);
+  assert.equal(extremeOf({ kind: "EQH" }), "high");
+  assert.equal(extremeOf({ kind: "previous", label: "previous day low" }), "low");
+  assert.equal(extremeOf({ kind: "swing", label: "1H swing high" }), "high");
+  assert.equal(extremeOf({ kind: "camarilla", label: "daily Camarilla H4" }), null);
 });
 
 test("SM1-4 publicAnalysis: structure_map only when given, leak-free; without it the analysis is byte-identical", () => {
@@ -110,11 +100,13 @@ test("SM1-4 publicAnalysis: structure_map only when given, leak-free; without it
   const before = publicAnalysis(kl, { now });
   assert.equal(JSON.stringify(publicAnalysis(kl, { now, structureMap: null })), JSON.stringify(before));
   assert.equal(JSON.stringify(publicAnalysis(kl, { now, structureMap: { zones: "x" } })), JSON.stringify(before));
-  const m = structureMap({ set: { zones: [ZA], liquidity_targets: [] }, reading, ranges: { h1: { mid: 3585, location: "premium" } }, atrH1: 20 });
+  const m = { version: STRUCTURE_MAP_VERSION, zones: [], zones_by_chart: { D1: [], H4: [], H1: [], "15m": [] }, range: {}, levels_to_watch: [] };
   const out = publicAnalysis(kl, { now, structureMap: m });
   assert.deepEqual(out.structure_map, m);
   assert.deepEqual(Object.keys(out).slice(0, -1), Object.keys(before));
   assert.deepEqual(analysisLeaks(out), []);
+  assert.equal(structureMap({ set: null, reading, price: 3580 }), null, "no set (KEY_LEVEL_SET all): no map");
+  assert.equal(structureMap({ set: { zones: [] }, reading, price: null }), null, "no price: no map");
 });
 
 test("SM1-5 dealing ranges: the Toolkit's swing leg of closed bars, the same pass as the event; MS2's structure unchanged", () => {
@@ -134,8 +126,10 @@ test("SM1-5 dealing ranges: the Toolkit's swing leg of closed bars, the same pas
   for (const v of Object.values(st)) assert.ok(!("range" in (v ?? {})));
 });
 
-test("SM1-6 the real capture: the sink sees the full reading and the set under record, smc_ict and smc_ict_confluence; the strategy unchanged", async () => {
+test("SM1-6 the real capture: every chart's zones (where, pd, validators), the range, levels to watch; the strategy unchanged", async () => {
   const slim = await gunzipJson(CAPTURE_2026_11_20_22);
+  const bars = { d1: slim.d1Bars, h4: slim.h4Bars, h1: slim.h1Bars, m15: slim.m15Bars };
+  const R = STRUCTURE_MAP_RULES;
   for (const mode of ["record", "smc_ict", "smc_ict_confluence", "all"]) {
     const sink = {};
     const withSink = buildStrategy({ ...slim, sink, modes: { keyLevelSet: mode } });
@@ -143,15 +137,57 @@ test("SM1-6 the real capture: the sink sees the full reading and the set under r
     assert.equal(JSON.stringify(withSink), JSON.stringify(plain), `${mode}: the strategy as before`);
     assert.ok(Array.isArray(sink.allReading?.zones), mode);
     if (mode === "all") { assert.equal(sink.set, null); continue; }
-    assert.ok(Array.isArray(sink.set?.zones));
-    const m = structureMap({ set: sink.set, reading: sink.allReading, ranges: dealingRanges({ d1Bars: slim.d1Bars, h4Bars: slim.h4Bars, h1Bars: slim.h1Bars, m15Bars: slim.m15Bars, now: slim.now }), atrH1: plain.atr_h1 });
-    assert.ok(m.zones.length > 0, `${mode}: the capture's zones are validated`);
-    // The zone's own band (the set's), never the confluence's intersection.
-    for (const z of m.zones) assert.ok(sink.set.zones.some((s) => Math.round(s.low * 100) / 100 === z.low && Math.round(s.high * 100) / 100 === z.high));
-    for (const z of m.zones) assert.ok(z.validators.length >= 1 && z.validators.length <= 4);
+    const price = plain.price;
+    const m = structureMap({ set: sink.set, reading: sink.allReading, bars, ranges: dealingRanges({ d1Bars: bars.d1, h4Bars: bars.h4, h1Bars: bars.h1, m15Bars: bars.m15, now: slim.now }), price, atrH1: plain.atr_h1, now: slim.now });
+    assert.equal(m.version, STRUCTURE_MAP_VERSION);
+    assert.deepEqual(Object.keys(m), ["version", "zones", "zones_by_chart", "range", "levels_to_watch"]);
+    assert.deepEqual(Object.keys(m.zones_by_chart), ["D1", "H4", "H1", "15m"]);
+    const wheres = new Set();
+    for (const [chart, list] of Object.entries(m.zones_by_chart)) {
+      for (const w of ["above", "below"]) assert.ok(list.filter((z) => z.where === w).length <= R.ahead_per_side, `${chart} ${w}`);
+      assert.ok(list.filter((z) => z.where === "passed").length <= R.passed_per_chart, chart);
+      const d = list.map((z) => (price < z.low ? z.low - price : price > z.high ? price - z.high : 0));
+      assert.deepEqual(d, [...d].sort((x, y) => x - y), `${chart}: nearest first`);
+      for (const z of list) {
+        wheres.add(z.where);
+        assert.equal(z.chart, chart);
+        assert.ok(["Order Block", "Breaker", "Fair Value Gap", "Supply/Demand"].includes(z.type) && z.name.startsWith(`${chart} `));
+        assert.ok(z.validators.length <= R.max_validators);
+        if (z.where === "passed") assert.ok(["up", "down"].includes(z.passed.dir) && z.passed.bars_ago >= 0 && z.passed.bars_ago < R.passed_bars);
+        else assert.ok(!("passed" in z));
+        if (z.where === "above") assert.ok(z.low > price);
+        if (z.where === "below") assert.ok(z.high < price);
+      }
+    }
+    assert.ok(wheres.has("above") && wheres.has("passed"), "the capture has zones ahead and passed");
+    assert.equal(m.zones.length, Object.values(m.zones_by_chart).flat().length);
+    assert.ok(m.zones.some((z) => z.validators.length === 0), "zones without validators stay listed");
+    assert.ok(m.zones.some((z) => z.validators.length > 0));
+    for (const r of Object.values(m.range)) assert.deepEqual(Object.keys(r), ["pd_of_price", "high", "low", "eq"]);
+    // Levels to watch: the owner's families, untaken, inside no listed zone, the nearest 3 a side.
+    assert.ok(m.levels_to_watch.length > 0);
+    for (const side of ["above", "below"]) assert.ok(m.levels_to_watch.filter((l) => l.side === side).length <= R.levels_per_side);
+    for (const l of m.levels_to_watch) {
+      assert.deepEqual(Object.keys(l), ["name", "price", "side"]);
+      assert.equal(l.side, l.price > price ? "above" : "below");
+      if (/\bhighs?\b|EQH/.test(l.name)) assert.equal(l.side, "above", l.name);
+      if (/\blows?\b|EQL/.test(l.name)) assert.equal(l.side, "below", l.name);
+      assert.ok(!m.zones.some((z) => l.price >= z.low - 0.1 * plain.atr_h1 && l.price <= z.high + 0.1 * plain.atr_h1), l.name);
+      assert.doesNotMatch(l.name, /trendline|KWW|cone|Supertrend|\d{3,}/, l.name);
+    }
     assert.doesNotMatch(JSON.stringify(m), /smc|ict/i);
     assert.deepEqual(analysisLeaks(publicAnalysis(plain.key_levels, { structureMap: m, now: slim.now })), []);
   }
+});
+
+test("SM1-6b the range: the dealing range's extremes and equilibrium, two decimals; zones' pd against it", () => {
+  const b = longBars();
+  const ranges = dealingRanges({ m15Bars: b });
+  const m = structureMap({ set: { zones: [], liquidity_targets: [] }, reading, bars: { m15: b }, ranges, price: b.at(-1).close, atrH1: 1 });
+  const r = ranges.m15;
+  assert.deepEqual(m.range["15m"], { pd_of_price: r.location, high: Math.round(r.high * 100) / 100, low: Math.round(r.low * 100) / 100, eq: Math.round(r.mid * 100) / 100 });
+  assert.deepEqual(m.range.D1, { pd_of_price: null, high: null, low: null, eq: null });
+  for (const z of m.zones_by_chart["15m"]) assert.equal(z.pd, pdOf(z, r));
 });
 
 test("SM1-7 wiring: readStrategyWithCharts returns structure_map (null without a set), analysis() passes it; display only", async () => {

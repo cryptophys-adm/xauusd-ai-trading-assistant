@@ -26,7 +26,8 @@ export function swingStructure(bars) {
  * structure event of closed bars (src/smc-structure.mjs, the Structure view's own SMC_TOOLKIT profile), or null:
  * { kind: "BOS" | "CHoCH" (a CHoCH+ is a CHoCH), dir: "up" | "down", tier: "swing" | "internal", bars_ago (closed bars
  * since the breaking bar's close, 0 for the last), protected_level (the leg's protected swing: an up break's lowest low,
- * a down break's highest high, from the broken pivot to the break; 2 decimals, only when positive) }.
+ * a down break's highest high, from the broken pivot to the break; 2 decimals, only when positive), level (SM1: the
+ * broken pivot's price, 2 decimals, only when positive) }.
  */
 export function latestStructureEvent(bars, { now = Infinity } = {}) {
   return structureRead(bars, { now }).event;
@@ -53,7 +54,9 @@ export function structureRead(bars, { now = Infinity } = {}) {
   return {
     event: {
       kind: String(ev.kind).startsWith("CHoCH") ? "CHoCH" : "BOS", dir: ev.direction > 0 ? "up" : "down", tier: ev.tier === "swing" ? "swing" : "internal",
-      bars_ago: b.length - 1 - ev.break_idx, ...(level != null ? { protected_level: level } : {})
+      bars_ago: b.length - 1 - ev.break_idx, ...(level != null ? { protected_level: level } : {}),
+      // SM1: the broken pivot's price (where the BOS / CHoCH line sits), for CTA's card marker.
+      ...(Number.isFinite(ev.price) && ev.price > 0 ? { level: Math.round(ev.price * 100) / 100 } : {})
     },
     range
   };

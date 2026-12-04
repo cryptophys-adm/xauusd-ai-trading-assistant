@@ -868,7 +868,8 @@ export async function readStrategyWithCharts(env, { now = Date.now(), m5Context 
   if (sink.set) {
     // The dealing ranges read the set's own series (klsBars, the bars its zones come from), else the inputs' bars.
     const kb = inputs.klsBars && typeof inputs.klsBars === "object" ? inputs.klsBars : { d1: inputs.d1Bars, h4: inputs.h4Bars, h1: inputs.h1Bars, m15: inputs.m15Bars };
-    try { structureMapRead = structureMap({ set: sink.set, reading: sink.allReading, ranges: dealingRanges({ d1Bars: kb.d1 ?? [], h4Bars: kb.h4 ?? [], h1Bars: kb.h1 ?? [], m15Bars: kb.m15 ?? [], now }), atrH1: strategy?.atr_h1 }); } catch { structureMapRead = null; }
+    const bars = { d1: kb.d1 ?? [], h4: kb.h4 ?? [], h1: kb.h1 ?? [], m15: kb.m15 ?? [] };
+    try { structureMapRead = structureMap({ set: sink.set, reading: sink.allReading, bars, ranges: dealingRanges({ d1Bars: bars.d1, h4Bars: bars.h4, h1Bars: bars.h1, m15Bars: bars.m15, now }), price: strategy?.price, atrH1: strategy?.atr_h1, now }); } catch { structureMapRead = null; }
   }
   return { strategy, charts, structure, structure_map: structureMapRead };
 }

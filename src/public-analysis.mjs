@@ -203,14 +203,16 @@ export function publicAnalysis(keyLevels, { structure = null, now = Date.now(), 
 
 /**
  * MS2: a chart's latest SMC structure event as public analysis: { kind: "BOS" | "CHoCH", dir: "up" | "down", tier:
- * "swing" | "internal", bars_ago, protected_level? } (the level as every public price: 2 decimals, positive), or null.
+ * "swing" | "internal", bars_ago, protected_level?, level? (SM1: the broken pivot) } (each level as every public price: 2
+ * decimals, positive), or null.
  */
 export function publicEvent(e) {
   if (!e || !["BOS", "CHoCH"].includes(e.kind) || !["up", "down"].includes(e.dir) || !["swing", "internal"].includes(e.tier)) return null;
   const ago = Number(e.bars_ago);
   if (!Number.isInteger(ago) || ago < 0) return null;
   const level = r2(e.protected_level);
-  return { kind: e.kind, dir: e.dir, tier: e.tier, bars_ago: ago, ...(level != null && level > 0 ? { protected_level: level } : {}) };
+  const at = r2(e.level);
+  return { kind: e.kind, dir: e.dir, tier: e.tier, bars_ago: ago, ...(level != null && level > 0 ? { protected_level: level } : {}), ...(at != null && at > 0 ? { level: at } : {}) };
 }
 
 /** Keys an analysis may never carry, at any depth: the decision, the plan and private data. */
