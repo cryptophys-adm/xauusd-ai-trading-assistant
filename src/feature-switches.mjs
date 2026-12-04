@@ -195,6 +195,15 @@ export const FEATURE_SWITCHES = Object.freeze([
     description: "PR-H2: the 1H, 4H and daily harmonic patterns that pass the HARMONIC_PRZ gate, read per side of each 15m decision: with (a confirmed reversal in the side's direction, not yet at T2), against (a live reversal zone ahead nearer than the R the side needs) or none. on informs and never blocks: one caution on an against side, one support line for the council on a with side, and the with pattern's T1/T2 as harmonic key levels (target candidates); no stop is moved. record stamps decision.harmonic_nav and what on would decide, with everything else as off. Both record and on keep the other arm as a shadow, scored by the ledger step. off computes nothing.",
     values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
   }),
+  // PR-H5 (owner 2026-12-04: "jadikan harmonic 1m PRZ sebagai inputan council untuk menentukan entry key level dan TP,
+  // termasuk reversal"; src/harmonic-1m-prz.mjs). The rule is harmonic1mPrzMode's, written here so this pure registry loads
+  // no detector; test H5-FS pins the two equal. Not an era switch and no mode-evidence restart, as HARMONIC_NAV_MODE: it
+  // changes the AI Worker's key levels, cautions and council evidence, never Omega or the EA signal.
+  entry({
+    key: "HARMONIC_1M_PRZ_MODE", label: "Harmonic 1m PRZ", group: "plans",
+    description: "PR-H5: the 1m harmonic patterns (the feed's closed 1m bars, the Harmonics page's 240-bar window) that pass the gate (geometry >= 0.70, no disjoint projections, width <= 1.2 in the 1m ATR), with D formed at most 15 closed 1m bars ago; INVALIDATED and EXPIRED never count, and a stale or failed 1m chart gives nothing. on: a D_IN_PRZ or confirmed reversal with GMI absorption, a lens B sweep or a 15m CHoCH+ on its side adds its PRZ low, mid and high as key levels (weight 0.6 x the 1m weight 0.5), a confirmed reversal adds its T1/T2 as target candidates, and per side one support line (a confirmed 1m reversal with it) or one caution (a live 1m PRZ against it, nearer than the R it needs) for the council; it informs and never blocks, and no stop is moved. record stamps decision.harmonic_1m and what on would change, with everything else as off; both keep the other arm as a shadow, scored by the ledger step. off computes nothing.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
+  }),
   entry({
     key: "GRID_ADAPT_MODE", label: "Grid adaptation", group: "plans",
     description: "The grid's automatic entry and stop per strategy and regime, chosen once a UTC day; off keeps every plan's own entry and stop.",
