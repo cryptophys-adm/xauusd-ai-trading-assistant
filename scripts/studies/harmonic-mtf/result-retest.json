@@ -1,0 +1,944 @@
+{
+  "study": "HMTF-RETEST",
+  "plan_sha256": "2b5814a6ff84c88fd66d7e240b863e1c1cf3601536dd8d6a242e8413f934bb57",
+  "script_sha256": "2223347d332e7bd449419fb3d13c82a2e3b3408d41538268a8725b1cb1c04820",
+  "data_sha256": {
+    "bars1m": "f1fc92a8f7bd38f434bd64cbca71b592bfb51ea8723f64138d0fd68270d8afaf",
+    "series": "53883564b17d3f31901ef54100552deebbd58c063ff4794f116c53b51b23ba16"
+  },
+  "code": {
+    "harmonic_patterns": "dab5258bbd03cfbc1f4702da0e8cb1bd127a75acf7055e919e6f7064dbc9a599",
+    "quant_cost_model": "2b34f25354fbce8d283ef017c984901147849bce7aeebe250637733e0015543a",
+    "ict_setup": "c3745b426a3b2763d6d85edda1d1b71489921902377bfec8ae7b5ebbeb49110b",
+    "smc_structure": "45883daaa9fdcb57080c87711138ff1ffa65d8ee66b06dda0bcd099d32759b10"
+  },
+  "split": "2026-11-27T18:00Z",
+  "volume_days": 13,
+  "unscored": {
+    "window not covered by 1m": {
+      "5m": 5,
+      "15m": 46,
+      "1H": 10,
+      "4H": 2,
+      "1D": 2
+    }
+  },
+  "q1_frequency": {
+    "overall": {
+      "reversals": 289,
+      "decided": 282,
+      "retested": 154,
+      "share_retested": 0.546,
+      "status": {
+        "retested": 154,
+        "expired": 52,
+        "invalidated": 76,
+        "censored": 7
+      },
+      "retest_before_sighting": 2,
+      "per_day": {
+        "reversals": {
+          "mean": 17.8,
+          "max": 34,
+          "total": 231
+        },
+        "retests_all": {
+          "mean": 9.6,
+          "max": 18,
+          "total": 125
+        },
+        "retests_with_trend": {
+          "mean": 3.6,
+          "max": 14,
+          "total": 47
+        }
+      }
+    },
+    "5m": {
+      "reversals": 176,
+      "decided": 175,
+      "retested": 104,
+      "share_retested": 0.594,
+      "status": {
+        "retested": 104,
+        "expired": 34,
+        "invalidated": 37,
+        "censored": 1
+      },
+      "retest_before_sighting": 1,
+      "per_day": {
+        "reversals": {
+          "mean": 13.3,
+          "max": 27,
+          "total": 173
+        },
+        "retests_all": {
+          "mean": 7.8,
+          "max": 14,
+          "total": 101
+        },
+        "retests_with_trend": {
+          "mean": 3.2,
+          "max": 11,
+          "total": 41
+        }
+      }
+    },
+    "15m": {
+      "reversals": 95,
+      "decided": 93,
+      "retested": 43,
+      "share_retested": 0.462,
+      "status": {
+        "invalidated": 33,
+        "retested": 43,
+        "expired": 17,
+        "censored": 2
+      },
+      "retest_before_sighting": 1,
+      "per_day": {
+        "reversals": {
+          "mean": 3.8,
+          "max": 17,
+          "total": 50
+        },
+        "retests_all": {
+          "mean": 1.5,
+          "max": 6,
+          "total": 20
+        },
+        "retests_with_trend": {
+          "mean": 0.5,
+          "max": 3,
+          "total": 6
+        }
+      }
+    },
+    "1H": {
+      "reversals": 14,
+      "decided": 13,
+      "retested": 6,
+      "share_retested": 0.462,
+      "status": {
+        "retested": 6,
+        "invalidated": 6,
+        "expired": 1,
+        "censored": 1
+      },
+      "retest_before_sighting": 0,
+      "per_day": {
+        "reversals": {
+          "mean": 0.5,
+          "max": 2,
+          "total": 6
+        },
+        "retests_all": {
+          "mean": 0.2,
+          "max": 1,
+          "total": 3
+        },
+        "retests_with_trend": {
+          "mean": 0,
+          "max": 0,
+          "total": 0
+        }
+      }
+    },
+    "4H": {
+      "reversals": 2,
+      "decided": 1,
+      "retested": 1,
+      "share_retested": 1,
+      "status": {
+        "retested": 1,
+        "censored": 1
+      },
+      "retest_before_sighting": 0,
+      "per_day": {
+        "reversals": {
+          "mean": 0.2,
+          "max": 1,
+          "total": 2
+        },
+        "retests_all": {
+          "mean": 0.1,
+          "max": 1,
+          "total": 1
+        },
+        "retests_with_trend": {
+          "mean": 0,
+          "max": 0,
+          "total": 0
+        }
+      }
+    },
+    "1D": {
+      "reversals": 2,
+      "decided": 0,
+      "retested": 0,
+      "share_retested": null,
+      "status": {
+        "censored": 2
+      },
+      "retest_before_sighting": 0,
+      "per_day": {
+        "reversals": {
+          "mean": 0,
+          "max": 0,
+          "total": 0
+        },
+        "retests_all": {
+          "mean": 0,
+          "max": 0,
+          "total": 0
+        },
+        "retests_with_trend": {
+          "mean": 0,
+          "max": 0,
+          "total": 0
+        }
+      }
+    }
+  },
+  "q2_hold": {
+    "overall": {
+      "retested_from_retest": {
+        "n": 116,
+        "target_first": 0.466,
+        "stop_first": 0.483,
+        "neither": 0.052,
+        "meanR": -0.121
+      },
+      "never_from_reversal": {
+        "n": 71,
+        "target_first": 0.465,
+        "stop_first": 0.535,
+        "neither": 0,
+        "meanR": -0.397
+      },
+      "with_trend": {
+        "retested": {
+          "n": 46,
+          "target_first": 0.413,
+          "stop_first": 0.565,
+          "neither": 0.022,
+          "meanR": -0.363
+        },
+        "never": {
+          "n": 28,
+          "target_first": 0.607,
+          "stop_first": 0.393,
+          "neither": 0,
+          "meanR": -0.178
+        }
+      }
+    },
+    "5m": {
+      "retested_from_retest": {
+        "n": 98,
+        "target_first": 0.459,
+        "stop_first": 0.49,
+        "neither": 0.051,
+        "meanR": -0.154
+      },
+      "never_from_reversal": {
+        "n": 54,
+        "target_first": 0.5,
+        "stop_first": 0.5,
+        "neither": 0,
+        "meanR": -0.354
+      },
+      "with_trend": {
+        "retested": {
+          "n": 40,
+          "target_first": 0.375,
+          "stop_first": 0.6,
+          "neither": 0.025,
+          "meanR": -0.517
+        },
+        "never": {
+          "n": 25,
+          "target_first": 0.6,
+          "stop_first": 0.4,
+          "neither": 0,
+          "meanR": -0.163
+        }
+      }
+    },
+    "15m": {
+      "retested_from_retest": {
+        "n": 17,
+        "target_first": 0.471,
+        "stop_first": 0.471,
+        "neither": 0.059,
+        "meanR": 0.026
+      },
+      "never_from_reversal": {
+        "n": 14,
+        "target_first": 0.429,
+        "stop_first": 0.571,
+        "neither": 0,
+        "meanR": -0.426
+      },
+      "with_trend": {
+        "retested": {
+          "n": 6,
+          "target_first": 0.667,
+          "stop_first": 0.333,
+          "neither": 0,
+          "meanR": 0.662
+        },
+        "never": {
+          "n": 3,
+          "target_first": 0.667,
+          "stop_first": 0.333,
+          "neither": 0,
+          "meanR": -0.304
+        }
+      }
+    },
+    "1H": {
+      "retested_from_retest": {
+        "n": 1,
+        "target_first": 1,
+        "stop_first": 0,
+        "neither": 0,
+        "meanR": 0.621
+      },
+      "never_from_reversal": {
+        "n": 3,
+        "target_first": 0,
+        "stop_first": 1,
+        "neither": 0,
+        "meanR": -1.023
+      },
+      "with_trend": {
+        "retested": {
+          "n": 0,
+          "target_first": null,
+          "stop_first": null,
+          "neither": null,
+          "meanR": null
+        },
+        "never": {
+          "n": 0,
+          "target_first": null,
+          "stop_first": null,
+          "neither": null,
+          "meanR": null
+        }
+      }
+    },
+    "4H": {
+      "retested_from_retest": {
+        "n": 0,
+        "target_first": null,
+        "stop_first": null,
+        "neither": null,
+        "meanR": null
+      },
+      "never_from_reversal": {
+        "n": 0,
+        "target_first": null,
+        "stop_first": null,
+        "neither": null,
+        "meanR": null
+      },
+      "with_trend": {
+        "retested": {
+          "n": 0,
+          "target_first": null,
+          "stop_first": null,
+          "neither": null,
+          "meanR": null
+        },
+        "never": {
+          "n": 0,
+          "target_first": null,
+          "stop_first": null,
+          "neither": null,
+          "meanR": null
+        }
+      }
+    },
+    "1D": {
+      "retested_from_retest": {
+        "n": 0,
+        "target_first": null,
+        "stop_first": null,
+        "neither": null,
+        "meanR": null
+      },
+      "never_from_reversal": {
+        "n": 0,
+        "target_first": null,
+        "stop_first": null,
+        "neither": null,
+        "meanR": null
+      },
+      "with_trend": {
+        "retested": {
+          "n": 0,
+          "target_first": null,
+          "stop_first": null,
+          "neither": null,
+          "meanR": null
+        },
+        "never": {
+          "n": 0,
+          "target_first": null,
+          "stop_first": null,
+          "neither": null,
+          "meanR": null
+        }
+      }
+    }
+  },
+  "q3_retest_entry": {
+    "overall": {
+      "t1": {
+        "n": 116,
+        "target_first": 0.466,
+        "stop_first": 0.483,
+        "neither": 0.052,
+        "meanR": -0.121
+      },
+      "t2": {
+        "n": 116,
+        "target_first": 0.345,
+        "stop_first": 0.578,
+        "neither": 0.078,
+        "meanR": -0.025
+      },
+      "with_trend_t1": {
+        "n": 46,
+        "target_first": 0.413,
+        "stop_first": 0.565,
+        "neither": 0.022,
+        "meanR": -0.363
+      },
+      "with_trend_t2": {
+        "n": 46,
+        "target_first": 0.283,
+        "stop_first": 0.696,
+        "neither": 0.022,
+        "meanR": -0.371
+      }
+    },
+    "5m": {
+      "t1": {
+        "n": 98,
+        "target_first": 0.459,
+        "stop_first": 0.49,
+        "neither": 0.051,
+        "meanR": -0.154
+      },
+      "t2": {
+        "n": 98,
+        "target_first": 0.327,
+        "stop_first": 0.592,
+        "neither": 0.082,
+        "meanR": -0.071
+      },
+      "with_trend_t1": {
+        "n": 40,
+        "target_first": 0.375,
+        "stop_first": 0.6,
+        "neither": 0.025,
+        "meanR": -0.517
+      },
+      "with_trend_t2": {
+        "n": 40,
+        "target_first": 0.25,
+        "stop_first": 0.725,
+        "neither": 0.025,
+        "meanR": -0.528
+      }
+    },
+    "15m": {
+      "t1": {
+        "n": 17,
+        "target_first": 0.471,
+        "stop_first": 0.471,
+        "neither": 0.059,
+        "meanR": 0.026
+      },
+      "t2": {
+        "n": 17,
+        "target_first": 0.412,
+        "stop_first": 0.529,
+        "neither": 0.059,
+        "meanR": 0.166
+      },
+      "with_trend_t1": {
+        "n": 6,
+        "target_first": 0.667,
+        "stop_first": 0.333,
+        "neither": 0,
+        "meanR": 0.662
+      },
+      "with_trend_t2": {
+        "n": 6,
+        "target_first": 0.5,
+        "stop_first": 0.5,
+        "neither": 0,
+        "meanR": 0.679
+      }
+    },
+    "1H": {
+      "t1": {
+        "n": 1,
+        "target_first": 1,
+        "stop_first": 0,
+        "neither": 0,
+        "meanR": 0.621
+      },
+      "t2": {
+        "n": 1,
+        "target_first": 1,
+        "stop_first": 0,
+        "neither": 0,
+        "meanR": 1.187
+      },
+      "with_trend_t1": {
+        "n": 0,
+        "target_first": null,
+        "stop_first": null,
+        "neither": null,
+        "meanR": null
+      },
+      "with_trend_t2": {
+        "n": 0,
+        "target_first": null,
+        "stop_first": null,
+        "neither": null,
+        "meanR": null
+      }
+    },
+    "4H": {
+      "t1": {
+        "n": 0,
+        "target_first": null,
+        "stop_first": null,
+        "neither": null,
+        "meanR": null
+      },
+      "t2": {
+        "n": 0,
+        "target_first": null,
+        "stop_first": null,
+        "neither": null,
+        "meanR": null
+      },
+      "with_trend_t1": {
+        "n": 0,
+        "target_first": null,
+        "stop_first": null,
+        "neither": null,
+        "meanR": null
+      },
+      "with_trend_t2": {
+        "n": 0,
+        "target_first": null,
+        "stop_first": null,
+        "neither": null,
+        "meanR": null
+      }
+    },
+    "1D": {
+      "t1": {
+        "n": 0,
+        "target_first": null,
+        "stop_first": null,
+        "neither": null,
+        "meanR": null
+      },
+      "t2": {
+        "n": 0,
+        "target_first": null,
+        "stop_first": null,
+        "neither": null,
+        "meanR": null
+      },
+      "with_trend_t1": {
+        "n": 0,
+        "target_first": null,
+        "stop_first": null,
+        "neither": null,
+        "meanR": null
+      },
+      "with_trend_t2": {
+        "n": 0,
+        "target_first": null,
+        "stop_first": null,
+        "neither": null,
+        "meanR": null
+      }
+    }
+  },
+  "q3_paired_vs_reversal_entry": {
+    "overall": {
+      "t1": {
+        "n": 88,
+        "retest_entry": -0.061,
+        "reversal_entry": 0.088,
+        "diff": -0.149,
+        "ci": [
+          -0.42,
+          0.191
+        ]
+      },
+      "t2": {
+        "n": 110,
+        "retest_entry": -0.057,
+        "reversal_entry": 0.022,
+        "diff": -0.079,
+        "ci": [
+          -0.365,
+          0.279
+        ]
+      }
+    },
+    "5m": {
+      "t1": {
+        "n": 78,
+        "retest_entry": -0.075,
+        "reversal_entry": 0.045,
+        "diff": -0.12,
+        "ci": [
+          -0.36,
+          0.153
+        ]
+      },
+      "t2": {
+        "n": 94,
+        "retest_entry": -0.106,
+        "reversal_entry": 0.021,
+        "diff": -0.127,
+        "ci": [
+          -0.394,
+          0.189
+        ]
+      }
+    },
+    "15m": {
+      "t1": {
+        "n": 9,
+        "retest_entry": -0.02,
+        "reversal_entry": 0.41,
+        "diff": -0.43,
+        "ci": [
+          -1.383,
+          1.01
+        ]
+      },
+      "t2": {
+        "n": 15,
+        "retest_entry": 0.165,
+        "reversal_entry": -0.042,
+        "diff": 0.207,
+        "ci": [
+          -0.324,
+          1.368
+        ]
+      }
+    },
+    "1H": {
+      "t1": {
+        "n": 1,
+        "retest_entry": 0.621,
+        "reversal_entry": 0.514,
+        "diff": 0.107,
+        "ci": null
+      },
+      "t2": {
+        "n": 1,
+        "retest_entry": 1.187,
+        "reversal_entry": 1.041,
+        "diff": 0.146,
+        "ci": null
+      }
+    },
+    "4H": {
+      "t1": {
+        "n": 0,
+        "retest_entry": null,
+        "reversal_entry": null,
+        "diff": null,
+        "ci": null
+      },
+      "t2": {
+        "n": 0,
+        "retest_entry": null,
+        "reversal_entry": null,
+        "diff": null,
+        "ci": null
+      }
+    },
+    "1D": {
+      "t1": {
+        "n": 0,
+        "retest_entry": null,
+        "reversal_entry": null,
+        "diff": null,
+        "ci": null
+      },
+      "t2": {
+        "n": 0,
+        "retest_entry": null,
+        "reversal_entry": null,
+        "diff": null,
+        "ci": null
+      }
+    }
+  },
+  "t1_touched_before_retest": 89,
+  "family": [
+    {
+      "scope": "overall",
+      "metric": "H: T1-first rate, retested - never retested",
+      "train": {
+        "nA": 80,
+        "nB": 50,
+        "a": 0.463,
+        "b": 0.56,
+        "diff": -0.098,
+        "ci": [
+          -0.259,
+          0.106
+        ],
+        "p": 0.345
+      },
+      "test": {
+        "nA": 36,
+        "nB": 21,
+        "a": 0.472,
+        "b": 0.238,
+        "diff": 0.234,
+        "ci": [
+          0.032,
+          0.296
+        ],
+        "p": 0.039
+      },
+      "holm": 0.313,
+      "verdict": "insufficient"
+    },
+    {
+      "scope": "overall",
+      "metric": "R1: net R to T1 at retest entry",
+      "train": {
+        "n": 80,
+        "diff": -0.151,
+        "hit": 0.463,
+        "ci": [
+          -0.443,
+          0.297
+        ],
+        "p": 0.446
+      },
+      "test": {
+        "n": 36,
+        "diff": -0.054,
+        "hit": 0.472,
+        "ci": [
+          -0.748,
+          0.567
+        ],
+        "p": 0.735
+      },
+      "holm": 1,
+      "verdict": "not_proven"
+    },
+    {
+      "scope": "overall",
+      "metric": "R2: net R to T2 at retest entry",
+      "train": {
+        "n": 80,
+        "diff": -0.096,
+        "hit": 0.325,
+        "ci": [
+          -0.506,
+          0.57
+        ],
+        "p": 0.713
+      },
+      "test": {
+        "n": 36,
+        "diff": 0.132,
+        "hit": 0.389,
+        "ci": [
+          -0.63,
+          0.685
+        ],
+        "p": 0.648
+      },
+      "holm": 1,
+      "verdict": "not_proven"
+    },
+    {
+      "scope": "5m",
+      "metric": "H: T1-first rate, retested - never retested",
+      "train": {
+        "nA": 71,
+        "nB": 39,
+        "a": 0.465,
+        "b": 0.59,
+        "diff": -0.125,
+        "ci": [
+          -0.301,
+          0.13
+        ],
+        "p": 0.277
+      },
+      "test": {
+        "nA": 27,
+        "nB": 15,
+        "a": 0.444,
+        "b": 0.267,
+        "diff": 0.178,
+        "ci": [
+          -0.143,
+          0.238
+        ],
+        "p": 0.152
+      },
+      "holm": 1,
+      "verdict": "insufficient"
+    },
+    {
+      "scope": "5m",
+      "metric": "R1: net R to T1 at retest entry",
+      "train": {
+        "n": 71,
+        "diff": -0.202,
+        "hit": 0.465,
+        "ci": [
+          -0.549,
+          0.204
+        ],
+        "p": 0.342
+      },
+      "test": {
+        "n": 27,
+        "diff": -0.03,
+        "hit": 0.444,
+        "ci": [
+          -0.977,
+          0.767
+        ],
+        "p": 0.822
+      },
+      "holm": 1,
+      "verdict": "insufficient"
+    },
+    {
+      "scope": "5m",
+      "metric": "R2: net R to T2 at retest entry",
+      "train": {
+        "n": 71,
+        "diff": -0.141,
+        "hit": 0.324,
+        "ci": [
+          -0.569,
+          0.468
+        ],
+        "p": 0.561
+      },
+      "test": {
+        "n": 27,
+        "diff": 0.113,
+        "hit": 0.333,
+        "ci": [
+          -0.977,
+          0.863
+        ],
+        "p": 0.806
+      },
+      "holm": 1,
+      "verdict": "insufficient"
+    },
+    {
+      "scope": "15m",
+      "metric": "H: T1-first rate, retested - never retested",
+      "train": {
+        "nA": 9,
+        "nB": 8,
+        "a": 0.444,
+        "b": 0.625,
+        "diff": -0.181,
+        "ci": [
+          -0.625,
+          0.089
+        ],
+        "p": 0.197
+      },
+      "test": {
+        "nA": 8,
+        "nB": 6,
+        "a": 0.5,
+        "b": 0.167,
+        "diff": 0.333,
+        "ci": [
+          0.125,
+          1
+        ],
+        "p": 0.001
+      },
+      "holm": 0.005,
+      "verdict": "insufficient"
+    },
+    {
+      "scope": "15m",
+      "metric": "R1: net R to T1 at retest entry",
+      "train": {
+        "n": 9,
+        "diff": 0.246,
+        "hit": 0.444,
+        "ci": [
+          -0.868,
+          1.24
+        ],
+        "p": 0.59
+      },
+      "test": {
+        "n": 8,
+        "diff": -0.22,
+        "hit": 0.5,
+        "ci": [
+          -1.032,
+          0.785
+        ],
+        "p": 0.519
+      },
+      "holm": 1,
+      "verdict": "insufficient"
+    },
+    {
+      "scope": "15m",
+      "metric": "R2: net R to T2 at retest entry",
+      "train": {
+        "n": 9,
+        "diff": 0.257,
+        "hit": 0.333,
+        "ci": [
+          -0.868,
+          2.164
+        ],
+        "p": 0.709
+      },
+      "test": {
+        "n": 8,
+        "diff": 0.063,
+        "hit": 0.5,
+        "ci": [
+          -1.032,
+          1.452
+        ],
+        "p": 0.744
+      },
+      "holm": 1,
+      "verdict": "insufficient"
+    }
+  ]
+}

@@ -38,6 +38,8 @@
 import { feedLabel, latestM1Close } from "./feed.mjs";
 import { goldClosedAt, nextGoldChange, SESSIONS, nyHour } from "./market-hours.mjs";
 import { harmonicPrzCautions } from "./harmonic-prz-levels.mjs";
+import { harmonicNavMode, harmonicNavStamp, navCaution, navSide, navSupport, navTargetLevels } from "./harmonic-nav.mjs";
+import { harmonic1mPrzMode, harmonic1mStamp, h1mCaution, h1mSide, h1mSupport } from "./harmonic-1m-prz.mjs";
 import { loadStrategyInputs, buildStrategy, planForDirection, zoneLevels, riskChecks, triggerOf, squeezeOf, roomAtrOf, SQUEEZE_RULE, STRATEGY_PARAMS, atr, TP1_MIN_R, tp1MinROf, tp1KeyZoneMode, entryZoneMode, squeezeGuardEnabled } from "./strategy-engine.mjs";
 import { buildGlobalConclusion } from "./global-conclusion.mjs";
 import { readMacroRoom } from "./macro-room.mjs";
@@ -77,8 +79,8 @@ import { amdInputsOf, footprintStatusOf } from "./amd-inputs.mjs";
 import { mssWitnessMode, mssReading, withMssWitness, mssWitnessRecord } from "./mss-witness.mjs";
 import { ictSetupMode, analyzeIctSetup, ictConflictCaution, ictConfluenceNote, ictSetupRecord } from "./ict-setup.mjs";
 import {
-  amdManipulationGuardMode, amdCorroborationMode, amdGuardCheck, corroborationSides, counterAbsorptionCaution, gateDistributionPlans,
-  amdGuardRecord, amdCorroborationRecord, AMD_DISTRIBUTION_AGENT
+  amdManipulationGuardMode, amdCorroborationMode, corroborationSides, counterAbsorptionCaution, gateDistributionPlans,
+  amdGuardRecord, amdCorroborationRecord, AMD_DISTRIBUTION_AGENT, amdGuardScope, amdGuardSideChecks, amdCleanSides, AMD_GUARD_CHECK
 } from "./amd-guard.mjs";
 import { freshPatternPlans, withFreshPlans, agentStatuses, agentContext, agentPlans, agentCatalog, agentsConsensus, priceActionReading, suspendedPatterns, slimPlan, AGENT_IDS, DEFAULT_AGENT, strategyExecutionEnabled, agentConfidences, keyLevelTargets } from "./strategy-agents.mjs";
 import { readPlanLearning, contextOf } from "./plan-learning.mjs";
@@ -89,6 +91,7 @@ import { lensKnobs, readLensState } from "./lens-policy.mjs";
 import { mizanCard, mizanNow, mizanKnobs, readMizanState, mizanParityState, mizanIdentityPinned, recordMizanReading, MIZAN_PROMPT } from "./mizan-witness.mjs";
 import { readLiquidityState, sweepFor, LIQUIDITY_STATE_FRESH_MS, SWEEP_WITH_MAX_AGE_MIN } from "./liquidity-lens.mjs";
 import { RANGE_GATED_AGENTS, isRanging } from "./htf-cells.mjs";
+import { preCouncilGatesMode, preCouncilFacts, preCouncilGates, withPreGateChecks, bothSidesOnly, preGatesStamp, preGatesLine } from "./pre-council-gates.mjs";
 import { modeShadowEvidence, writeShadowPlans } from "./mode-shadow.mjs";
 import { shadowRecordOf, sideRecord, writeShadowRecords } from "./mode-shadow-record.mjs";
 import { readZoneHolds, applyZoneHolds, recordDecisionRule } from "./zone-readings.mjs";
@@ -96,6 +99,7 @@ import { smcConfirmStamp } from "./smc-confirm.mjs";
 // RFC2c (src/execution-gating.mjs): SL_LIQUIDITY_BUFFER_MODE, LIMIT_FIRST_DISCIPLINE_MODE, SCALP_HORIZON_WEIGHTS_MODE.
 import { orbRegimeStamp } from "./orb-regime-router.mjs";
 import { slBufferArgs, slBufferedPlans, scalpHorizonWeightsMode, scalpHorizonCards, scalpHorizonRecord, limitFirstDisciplineMode, executionGatingStamp } from "./execution-gating.mjs";
+import { blockedLines, summaryText, clipText } from "./decision-text.mjs";
 
 export const DECISION_ENGINE_VERSION = "cryptophys.decision-engine.v1";
 export const SYMBOL = "OANDA:XAUUSD";
@@ -1278,8 +1282,13 @@ export function decisionMessage(d) {
     ...(d.selection?.agent ? [selectionLine(d.selection)] : []),
     // The strategy agent the council chose, when it is not the default agent's plan.
     ...(t?.strategy ? [`Strategy: ${agentCatalog().find((a) => a.id === t.strategy)?.label ?? t.strategy}${t.setup ? ` (${t.setup})` : ""}`] : []),
-    clip(d.summary, 700),
+    // Message-time text (src/decision-text.mjs): why a WAIT's sides are blocked first, then the summary in words, never
+    // cut inside a sentence. The stored summary is unchanged.
+    ...blockedLines(d),
+    clipText(summaryText(d), 700),
     ...(d.overruled ? [`Guardrail: ${d.overruled.wanted} held back (${d.overruled.failed.map((f) => f.check).join(", ")}).`] : []),
+    // PRE_COUNCIL_GATES_MODE "on" (src/pre-council-gates.mjs): the gate that held a side before the council; none otherwise.
+    ...(preGatesLine(d.pre_gates) ? [preGatesLine(d.pre_gates)] : []),
     "Advisory only: the server places no order and gives no position size."
   ].join("\n");
 }
@@ -1297,7 +1306,8 @@ export function heartbeatMessage(d, since) {
   return [
     `XAUUSD DECISION ENGINE · still ${d.stance}`,
     `No change ${since ? `since the 15m bar of ${at(since)}` : "to report"}. ${[`Bar closed ${at(d.bar_close)}`, `bias ${String(d.bias).toLowerCase()}`, confidenceText(d), d.source === "council" ? "AI council" : "fallback"].filter(Boolean).join(" · ")}.`,
-    clip(d.summary, 300),
+    ...blockedLines(d),
+    clipText(summaryText(d), 300),
     "Heartbeat: the engine decides every 15m bar. A stance change is posted in the Cryptophys-Nexus chat; without a change, this heartbeat comes once an hour.",
     "Advisory only: the server places no order and gives no position size."
   ].join("\n");
@@ -1321,7 +1331,7 @@ export function heartbeatReport(d, since) {
     ai_status: "deterministic",
     body: {
       telegram_topic: DECISION_HEARTBEAT_TOPIC,
-      text: heartbeatMessage(d, since).slice(0, 1800),
+      text: clipText(heartbeatMessage(d, since), 1800),
       observation: "Decision Engine hourly heartbeat: the stance holds (no trading action)",
       stance: d.stance ?? null,
       since: since ?? null,
@@ -1487,9 +1497,11 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   if (feedCaution) for (const g of [guards.long, guards.short]) g.cautions = [...g.cautions, feedCaution];
   // AMD_MANIPULATION_GUARD_MODE "on" (RFC1 Cell C): the check on both sides; while the rule is active no side is allowed.
   // "record" and "off" add nothing here (the record's amd_guard is written by buildDecisionRecord).
-  if (amdGuardMode === "on") {
-    const c = amdGuardCheck(amdAnalysis);
-    for (const g of [guards.long, guards.short]) { g.checks = [...g.checks, c]; if (!c.pass) g.allowed = false; }
+  // AMD_GUARD_SCOPE (read in "on" only): "all" is the rule as it has been (one check, both sides); "trend" lets the side
+  // with the strategy's trend through, noted only (zone_ahead's rule, src/amd-guard.mjs amdGuardSideChecks).
+  const amdOn = amdGuardMode === "on" ? amdGuardSideChecks(amdAnalysis, { scope: amdGuardScope(env), trend: strategy?.trend ?? null }) : null;
+  if (amdOn) {
+    for (const [g, c] of [[guards.long, amdOn.long], [guards.short, amdOn.short]]) { g.checks = [...g.checks, c]; if (!c.pass) g.allowed = false; }
   }
   // AMD_CORROBORATION_MODE "on": the counter-absorption caution on its side, for the council. "record" keeps it out of
   // the council's evidence (buildDecisionRecord adds it to the recorded cautions only).
@@ -1502,6 +1514,30 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   if (ictMode === "on" && ictAnalysis) {
     for (const [dir, g] of [[1, guards.long], [-1, guards.short]]) {
       const c = ictConflictCaution(dir, ictAnalysis), n = ictConfluenceNote(dir, ictAnalysis);
+      if (c) g.cautions = [...g.cautions, c];
+      if (n) g.supports = [...(g.supports ?? []), n];
+    }
+  }
+  // PR-H2 HARMONIC_NAV_MODE "on" (src/harmonic-nav.mjs): the navigator informs and never blocks. A side trading into a
+  // gated harmonic reversal zone nearer than the R it needs carries one caution; a side with a confirmed gated reversal
+  // (not at T2) one support line, both for the council. "record" and "off" add nothing here (runDecisionEngine stamps
+  // decision.harmonic_nav). No check is added or changed.
+  if (harmonicNavMode(env) === "on" && inputs?.harmonicNav) {
+    for (const [dir, g] of [[1, guards.long], [-1, guards.short]]) {
+      const reading = navSide(dir, inputs.harmonicNav, g.plan, { atrH1: strategy?.atr_h1 ?? null });
+      const c = navCaution(reading), n = navSupport(reading);
+      if (c) g.cautions = [...g.cautions, c];
+      if (n) g.supports = [...(g.supports ?? []), n];
+    }
+  }
+  // PR-H5 HARMONIC_1M_PRZ_MODE "on" (src/harmonic-1m-prz.mjs): the 1m harmonic PRZ informs and never blocks, as the
+  // navigator does. A side trading into a live gated 1m reversal zone nearer than the R it needs carries one caution; a
+  // side with a fresh confirmed gated 1m reversal (not at T2) one support line, both for the council. "record" and "off"
+  // add nothing here (runDecisionEngine stamps decision.harmonic_1m). No check is added or changed.
+  if (harmonic1mPrzMode(env) === "on" && inputs?.harmonic1m?.mode === "on") {
+    for (const [dir, g] of [[1, guards.long], [-1, guards.short]]) {
+      const reading = h1mSide(dir, inputs.harmonic1m, g.plan, { atrH1: strategy?.atr_h1 ?? null });
+      const c = h1mCaution(reading), n = h1mSupport(reading);
       if (c) g.cautions = [...g.cautions, c];
       if (n) g.supports = [...(g.supports ?? []), n];
     }
@@ -1541,7 +1577,7 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
     ...(sessionRange ? { session_range: sessionRange } : {}),
     ...(amdSummary ? { amd: amdSummary } : {}),
     // PR-RFC2a: what buildDecisionRecord stamps (decision.amd_guard, decision.amd_corroboration); absent while off.
-    ...(amdGuardMode !== "off" ? { amd_guard: { mode: amdGuardMode, analysis: amdAnalysis } } : {}),
+    ...(amdGuardMode !== "off" ? { amd_guard: { mode: amdGuardMode, analysis: amdAnalysis, ...(amdOn ? { scope: amdOn.scope, trend_lean: amdOn.trend_lean, exempt: amdOn.exempt } : {}) } } : {}),
     // MSS_WITNESS_MODE record and on: what buildDecisionRecord stamps (decision.mss_witness); absent while off.
     ...(mssQuorums ? { mss_witness: { mode: mssMode, reading: mssRead, actual: mssQuorums.actual, with: mssQuorums.with } } : {}),
     // ICT_SETUP_MODE record and on: what buildDecisionRecord stamps (decision.ict_setup); absent while off.
@@ -1649,7 +1685,7 @@ export function liquidityQuorum(cards, card, { now = Date.now(), analytics = nul
  * plans are not offered, and a trade by another agent is WAIT. Returns [{ mode, stance, agent, plans, trade, reason }]
  * (`plans`: the decided side's agent plans as the record keeps them; range: the range strategies' only).
  */
-export function shadowModeDecisions({ loaded, assessment, council = null, env = null, now = Date.now(), analytics = null, witnessWeights = null, agentRecords = null, rooms = {}, full = false }) {
+export function shadowModeDecisions({ loaded, assessment, council = null, env = null, now = Date.now(), analytics = null, witnessWeights = null, agentRecords = null, rooms = {}, full = false, preGates = null }) {
   const live = modeThresholds(env?.TRADING_MODE, env?.COUNCIL_KNOBS).mode;
   const answer = council?.answer ?? null;
   const witnesses = { cards: assessment.cards, quorum: assessment.quorum, market: assessment.market };
@@ -1660,6 +1696,8 @@ export function shadowModeDecisions({ loaded, assessment, council = null, env = 
     const envM = { ...env, TRADING_MODE: m, ...(isNum(rooms?.[m]) ? { ROOM_CORRIDOR_ATR: rooms[m] } : {}) };
     const a = assess(loaded, { now, env: envM, analytics, witnessWeights, agentRecords, witnesses });
     if (assessment.guards?.arms) a.guards.arms = assessment.guards.arms;
+    // PRE_COUNCIL_GATES_MODE "on": the live decision's side-independent holds (kill, pause, blackout) hold every mode too.
+    if (preGates) a.guards = withPreGateChecks(a.guards, preGates, "on");
     const onlyRange = (plans) => Object.fromEntries(Object.entries(plans || {}).filter(([id]) => RANGE_GATED_AGENTS.includes(id)));
     if (m === "range") {
       a.guards.long.plans = onlyRange(a.guards.long.plans); a.guards.short.plans = onlyRange(a.guards.short.plans);
@@ -1840,6 +1878,112 @@ export function atrRangeRatio(bars, barClose) {
   return Math.round((atrNow / range) * 1000) / 1000;
 }
 
+/**
+ * Pure, record only (AMD_MANIPULATION_GUARD_MODE "on"): for each otherwise-clean side (src/amd-guard.mjs amdCleanSides:
+ * held back by the AMD check alone, or let through by its trend scope with no failing check), the trade it would have
+ * taken. The decision's own trade when it traded that side (basis "decision"); else decide()'s own selection on a copy
+ * of the guards with that side's AMD check lifted: with the council's own answer when it wanted that side ("council";
+ * its calibrated confidence, as live, when CONFIDENCE_CALIBRATION_MODE applied one),
+ * otherwise as if the council chose the side at the confidence floor with the default entry and target and no strategy
+ * preference ("engine_plan"). decide() may still hold it (the agents' lean, the arm, the reward, the SMC block): then no
+ * levels, and held_by names the check. Returns { list (price-free), levels: { long?, short? } }. Never changes `decision`.
+ */
+export function amdCounterfactuals({ guards, strategy = null, quorum, decision, answer = null, exempt = [], minConfidence = MIN_CONFIDENCE, guardConfidence = null }) {
+  const list = [], levels = {};
+  for (const { side, kind } of amdCleanSides(guards, exempt)) {
+    const stance = side === "long" ? "BUY" : "SELL";
+    let t = null, basis = "engine_plan", heldBy = null;
+    if (decision?.stance === stance && decision?.trade) { t = decision.trade; basis = "decision"; }
+    else {
+      const g = guards[side];
+      const lifted = { ...guards, [side]: { ...g, allowed: true, checks: g.checks.filter((c) => c.id !== AMD_GUARD_CHECK) } };
+      // The council's own answer when it wanted this side (its entry type, target, strategy and confidence).
+      const own = answer?.stance === stance;
+      if (own) basis = "council";
+      try {
+        // The council's answer is read as live: its calibrated confidence when CONFIDENCE_CALIBRATION_MODE applied one.
+        const gc = own && isNum(guardConfidence) ? { guardConfidence } : {};
+        const r = decide({ answer: own ? answer : { stance, bias: side === "long" ? "BULLISH" : "BEARISH", confidence: minConfidence, entry_type: "limit", target: "tp1", strategy: null }, guards: lifted, strategy, quorum, minConfidence, ...gc });
+        t = r.trade ?? null;
+        heldBy = r.overruled?.failed?.[0]?.check ?? (t ? null : "no_trade");
+      } catch { heldBy = "error"; }
+    }
+    const tp = isNum(t?.tp) ? t.tp : t?.tp1;
+    const ok = Boolean(t) && [t.entry, t.stop, tp].every(isNum);
+    list.push({ side, kind, basis, trade: ok, agent: ok ? (t.agent ?? null) : null, held_by: ok ? null : heldBy ?? "no_trade" });
+    if (ok) levels[side] = { side: stance, action: t.action ?? null, entry: t.entry, stop: t.stop, tp, agent: t.agent ?? null };
+  }
+  return { list, levels };
+}
+
+/**
+ * PR-H2 (HARMONIC_NAV_MODE record or on): the navigator's other arm, from the same council answer through decide(), the
+ * way MS2 replays a mode. Under "on" the arm is the navigator "off" (no harmonicNav T1/T2 among the key levels, no caution
+ * or support); under "record" it is the navigator "on". The strategy is rebuilt from the same inputs with the arm's mode
+ * (the T1/T2 key levels change the plans), assess() reuses the live witnesses and quorum, the live strategy arm and the
+ * pre-council holds carry over, and the confidence calibration applies as it did live. Caveat: the council's answer was
+ * formed on the live arm's evidence, so this arm is a replay, not an independent decision. Returns { arm, stance, trade,
+ * differs } (`differs`: the arm's stance or trade differs from the live arm's, both through the same decide()), or null.
+ */
+export function harmonicNavShadow({ loaded, assessment, council = null, env = null, now = Date.now(), analytics = null, witnessWeights = null, agentRecords = null, preGates = null, calibration = null }) {
+  const mode = harmonicNavMode(env);
+  const nav = loaded?.inputs?.harmonicNav;
+  if (mode === "off" || !nav) return null;
+  try {
+    const arm = mode === "on" ? "off" : "on";
+    const inputs = arm === "off" ? (({ harmonicNav, ...rest }) => rest)(loaded.inputs) : { ...loaded.inputs, harmonicNav: { ...nav, mode: "on" } };
+    const strategy = buildStrategy(inputs);
+    const envA = { ...env, HARMONIC_NAV_MODE: arm };
+    const a = assess({ ...loaded, inputs, strategy }, { now, env: envA, analytics, witnessWeights, agentRecords, witnesses: { cards: assessment.cards, quorum: assessment.quorum, market: assessment.market } });
+    if (assessment.guards?.arms) a.guards.arms = assessment.guards.arms;
+    if (preGates) a.guards = withPreGateChecks(a.guards, preGates, "on");
+    const answer = council?.answer ?? null;
+    const cc = calibration && answer && isNum(answer.confidence) ? calibrateFor(calibration.fits, council?.model ?? null, r2(Math.max(0, Math.min(0.95, answer.confidence)))) : null;
+    const gc = cc && calibration.mode === "on" && cc.applies ? { guardConfidence: cc.calibrated } : {};
+    const minConfidence = minConfidenceOf(env);
+    const d = decide({ answer, guards: a.guards, strategy, quorum: assessment.quorum, minConfidence, ...gc });
+    const live = decide({ answer, guards: assessment.guards, strategy: loaded.strategy ?? null, quorum: assessment.quorum, minConfidence, ...gc });
+    const tradeOf = (x) => (x.trade ? { side: x.trade.side, entry: x.trade.entry, stop: x.trade.stop, tp: x.trade.tp, action: x.trade.action } : null);
+    const trade = tradeOf(d), liveTrade = tradeOf(live);
+    return { arm, stance: d.stance, trade, differs: d.stance !== live.stance || JSON.stringify(trade) !== JSON.stringify(liveTrade) };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * PR-H5 (HARMONIC_1M_PRZ_MODE record or on): the 1m harmonic PRZ's other arm, exactly as harmonicNavShadow replays the
+ * navigator's: under "on" the arm is the 1m PRZ "off" (no 1m levels, no caution or support), under "record" it is "on";
+ * the strategy rebuilt from the same inputs with the arm's mode, assess() on the live witnesses and quorum, decide() on the
+ * same council answer with the live confidence calibration. A replay, not an independent decision. { arm, stance, trade,
+ * differs }, or null.
+ */
+export function harmonic1mShadow({ loaded, assessment, council = null, env = null, now = Date.now(), analytics = null, witnessWeights = null, agentRecords = null, preGates = null, calibration = null }) {
+  const mode = harmonic1mPrzMode(env);
+  const h = loaded?.inputs?.harmonic1m;
+  if (mode === "off" || !h) return null;
+  try {
+    const arm = mode === "on" ? "off" : "on";
+    const inputs = arm === "off" ? (({ harmonic1m, ...rest }) => rest)(loaded.inputs) : { ...loaded.inputs, harmonic1m: { ...h, mode: "on" } };
+    const strategy = buildStrategy(inputs);
+    const envA = { ...env, HARMONIC_1M_PRZ_MODE: arm };
+    const a = assess({ ...loaded, inputs, strategy }, { now, env: envA, analytics, witnessWeights, agentRecords, witnesses: { cards: assessment.cards, quorum: assessment.quorum, market: assessment.market } });
+    if (assessment.guards?.arms) a.guards.arms = assessment.guards.arms;
+    if (preGates) a.guards = withPreGateChecks(a.guards, preGates, "on");
+    const answer = council?.answer ?? null;
+    const cc = calibration && answer && isNum(answer.confidence) ? calibrateFor(calibration.fits, council?.model ?? null, r2(Math.max(0, Math.min(0.95, answer.confidence)))) : null;
+    const gc = cc && calibration.mode === "on" && cc.applies ? { guardConfidence: cc.calibrated } : {};
+    const minConfidence = minConfidenceOf(env);
+    const d = decide({ answer, guards: a.guards, strategy, quorum: assessment.quorum, minConfidence, ...gc });
+    const live = decide({ answer, guards: assessment.guards, strategy: loaded.strategy ?? null, quorum: assessment.quorum, minConfidence, ...gc });
+    const tradeOf = (x) => (x.trade ? { side: x.trade.side, entry: x.trade.entry, stop: x.trade.stop, tp: x.trade.tp, action: x.trade.action } : null);
+    const trade = tradeOf(d), liveTrade = tradeOf(live);
+    return { arm, stance: d.stance, trade, differs: d.stance !== live.stance || JSON.stringify(trade) !== JSON.stringify(liveTrade) };
+  } catch {
+    return null;
+  }
+}
+
 export function buildDecisionRecord({ key, barClose, loaded, assessment = null, council = null, previous = null, now = Date.now(), decidedAt = new Date(now).toISOString(), env = null, analytics = null, calibration = null }) {
   const { inputs = {}, strategy = null } = loaded || {};
   const { mode: MODE, quorum_min: MODE_QUORUM_MIN, min_rrr: MODE_MIN_RRR, lean: MODE_LEAN } = modeThresholds(env?.TRADING_MODE, env?.COUNCIL_KNOBS);
@@ -1860,7 +2004,12 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     checks: { long: (guards.long?.checks || []).map((c) => ({ id: c.id, pass: c.pass })), short: (guards.short?.checks || []).map((c) => ({ id: c.id, pass: c.pass })) },
     thresholds: { quorum_min: MODE_QUORUM_MIN, lean: MODE_LEAN }
   }) : null;
-  const amdGuard = assessed.amd_guard ? amdGuardRecord({ mode: assessed.amd_guard.mode, analysis: assessed.amd_guard.analysis, stance: d.stance, overruled: d.overruled }) : null;
+  // AMD_MANIPULATION_GUARD_MODE "on": what each otherwise-clean side would have traded (record only; amdCounterfactuals).
+  const amdCf = assessed.amd_guard?.mode === "on" ? amdCounterfactuals({ guards, strategy, quorum, decision: d, answer, exempt: assessed.amd_guard.exempt ?? [], minConfidence: minConfidenceOf(env), guardConfidence: ccApplied ? cc.calibrated : null }) : null;
+  const amdGuard = assessed.amd_guard ? amdGuardRecord({
+    mode: assessed.amd_guard.mode, analysis: assessed.amd_guard.analysis, stance: d.stance, overruled: d.overruled,
+    ...(amdCf ? { on: { scope: assessed.amd_guard.scope, trend_lean: assessed.amd_guard.trend_lean, exempt: assessed.amd_guard.exempt, would_block_sides: amdCf.list.filter((x) => x.kind === "blocked").map((x) => x.side), counterfactual: amdCf.list } } : {})
+  }) : null;
   const ac = assessed.amd_corroboration;
   const amdCorroboration = ac ? amdCorroborationRecord({ mode: ac.mode, corroboration: ac.corroboration, footprintStatus: ac.footprint_status, stance: d.stance, distribution: ac.distribution, dropped: ac.dropped }) : null;
   let text;
@@ -1949,6 +2098,8 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     ...(assessment?.amd ? { amd: assessment.amd } : {}),
     // PR-RFC2a: AMD_MANIPULATION_GUARD_MODE and AMD_CORROBORATION_MODE record/on (price-free; src/amd-guard.mjs).
     ...(amdGuard ? { amd_guard: amdGuard } : {}),
+    // The "on" counterfactual's levels (amd_guard stays price-free): { long?, short? } { side, action, entry, stop, tp, agent }.
+    ...(amdCf && Object.keys(amdCf.levels).length ? { amd_counterfactual: amdCf.levels } : {}),
     ...(mssWitness ? { mss_witness: mssWitness } : {}),
     ...(amdCorroboration ? { amd_corroboration: amdCorroboration } : {}),
     // ICT_SETUP_MODE record and on (src/ict-setup.mjs): the 15m ICT setup, the plan's agreement or conflict with it and,
@@ -2136,6 +2287,20 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
     const assessment = assess(data, { now, env, analytics: data.analytics, witnessWeights, agentRecords });
     // The strategy arm (owner 2026-11-17): the armed set read once per decision; AUTO when none is armed.
     if (strategyArmMode(env) === "live") assessment.guards.arms = await readArmState(env);
+    // PRE_COUNCIL_GATES_MODE (src/pre-council-gates.mjs): the EA signal's gates knowable at this close (kill, pause, the
+    // event blackout, the strategy arm, the range mode, the cell gate), read before the council. "on": a gate that holds
+    // joins the affected side's guardrails (so with both sides closed the council is not asked); "record": stamped only;
+    // "off": nothing read. The EA signal's own gates stay as they are, the last line.
+    const preMode = preCouncilGatesMode(env);
+    const guardsBefore = assessment.guards;
+    let preGates = null;
+    if (preMode !== "off") {
+      try {
+        const facts = await preCouncilFacts(env, { now, guards: assessment.guards, tradingMode: modeThresholds(env?.TRADING_MODE, env?.COUNCIL_KNOBS).mode, regime: typeof data.regime === "string" ? data.regime : null });
+        preGates = preCouncilGates(assessment.guards, facts);
+        if (preMode === "on") assessment.guards = withPreGateChecks(assessment.guards, preGates, "on");
+      } catch { preGates = null; }
+    }
     const context = councilContext({ inputs: data.inputs, correlations: data.correlations, regime: data.regime, previous, market: assessment.market, now });
     try {
       const doctrinePayload = await fetchEffectiveDoctrine(env, { now });
@@ -2168,6 +2333,8 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
     const record = buildDecisionRecord({ key, barClose: closeIso, loaded: data, assessment, council, previous, now, decidedAt: new Date(clock()).toISOString(), env, calibration });
     // Z5: the decision-side zone rules the breaker held for this decision ([{ rule, by }]); absent when none.
     if (zoneHeld.length) record.zone_rules_held = zoneHeld;
+    // PRE_COUNCIL_GATES_MODE record/on: each gate's state, the side(s) it holds, would_hold and the council call on removes.
+    if (preGates) { const pg = preGatesStamp(preGates, { mode: preMode, before: guardsBefore, stance: record.stance, councilSkipped: Boolean(council?.skipped), skipEnabled: councilSkipBlockedEnabled(env) }); if (pg) record.pre_gates = pg; }
     // RFC2c (src/execution-gating.mjs): the execution-gating record (price-free), and under LIMIT_FIRST_DISCIPLINE_MODE "on"
     // a mid-range council market entry as a limit. Every switch "off": nothing read, nothing added.
     try {
@@ -2191,6 +2358,28 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
       try {
         const check = decidePriceCheck(record.trade, await latestM1Close(env), { decidedMs: Date.parse(record.decided_at), barCloseMs: Date.parse(closeIso) });
         if (check) record.decide_price_check = check;
+      } catch { /* the record as before */ }
+    }
+    // PR-H2 HARMONIC_NAV_MODE record/on (src/harmonic-nav.mjs): each side's navigator reading (with / against / mixed /
+    // none, in R of the side's guardrail plan), the cautions, supports and T1/T2 key levels it added ("on") or would add
+    // ("record"), and the other arm (harmonicNavShadow). "off": nothing computed, the record as before.
+    if (harmonicNavMode(env) !== "off" && data.inputs?.harmonicNav) {
+      try {
+        const nav = data.inputs.harmonicNav, atrH1 = data.strategy?.atr_h1 ?? null;
+        const sides = { long: navSide(1, nav, assessment.guards.long.plan, { atrH1 }), short: navSide(-1, nav, assessment.guards.short.plan, { atrH1 }) };
+        const shadow = harmonicNavShadow({ loaded: data, assessment, council, env, now, analytics: data.analytics, witnessWeights, agentRecords, preGates: preMode === "on" ? preGates : null, calibration });
+        record.harmonic_nav = harmonicNavStamp({ mode: harmonicNavMode(env), nav, sides, targets: navTargetLevels(nav).length, shadow });
+      } catch { /* the record as before */ }
+    }
+    // PR-H5 HARMONIC_1M_PRZ_MODE record/on (src/harmonic-1m-prz.mjs): each side's 1m reading (with / against / mixed /
+    // none, in R of the side's guardrail plan), the cautions, supports and 1m key levels it added ("on") or would add
+    // ("record"), and the other arm (harmonic1mShadow). "off": nothing computed, the record as before.
+    if (harmonic1mPrzMode(env) !== "off" && data.inputs?.harmonic1m) {
+      try {
+        const h = data.inputs.harmonic1m, atrH1 = data.strategy?.atr_h1 ?? null;
+        const sides = { long: h1mSide(1, h, assessment.guards.long.plan, { atrH1 }), short: h1mSide(-1, h, assessment.guards.short.plan, { atrH1 }) };
+        const shadow = harmonic1mShadow({ loaded: data, assessment, council, env, now, analytics: data.analytics, witnessWeights, agentRecords, preGates: preMode === "on" ? preGates : null, calibration });
+        record.harmonic_1m = harmonic1mStamp({ mode: harmonic1mPrzMode(env), h, sides, shadow });
       } catch { /* the record as before */ }
     }
     // SMC_CONFIRM_MODE record/on (src/smc-confirm.mjs): the pending 5m confirmation, finished by the 5-minute step.
@@ -2223,7 +2412,7 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
           if (m === env.TRADING_MODE) continue;
           try { rooms[m] = (await (await import("./room-tuning.mjs")).activeRoom(env, m, { now })).value; } catch { /* the rule's 1 */ }
         }
-        const shadows = shadowModeDecisions({ loaded: data, assessment, council, env, now, analytics: data.analytics, witnessWeights, agentRecords, rooms, full: true });
+        const shadows = shadowModeDecisions({ loaded: data, assessment, council, env, now, analytics: data.analytics, witnessWeights, agentRecords, rooms, full: true, preGates: preMode === "on" && preGates ? bothSidesOnly(preGates) : null });
         if (!council?.skipped) await writeShadowPlans(ownerEnv, { record, rows: shadows, now });
         await writeShadowRecords(ownerEnv, { record, rows: shadows, now });
       } catch { /* the live decision stands */ }

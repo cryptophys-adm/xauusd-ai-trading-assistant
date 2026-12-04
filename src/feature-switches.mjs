@@ -186,6 +186,24 @@ export const FEATURE_SWITCHES = Object.freeze([
     description: "xauusd#798 PR-RFC2b: the 1H, 4H and daily harmonic PRZ (geometry >= 0.70, no disjoint projections, width <= 1.2 ATR) in the Key Level Agent at weight 0.6 (projection family): PRZ_PROJECTED a target waypoint and a Caution against the side trading into it within 0.75 ATR; D_IN_PRZ and REVERSAL_CONFIRMED a key level only with GMI absorption, a lens B sweep or a 15m CHoCH+ on its side; INVALIDATED and EXPIRED never. record writes what would change on each decision (decision.harmonic_prz) with the key levels, stance, trade, EA signal and Omega as off; on applies it; off computes nothing.",
     values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
   }),
+  // PR-H2 (owner 2026-12-03: "ya", then "jadikan live dan shadow"; src/harmonic-nav.mjs). The rule is harmonicNavMode's,
+  // written here so this pure registry loads no detector; test HN-FS pins the two equal. Not an era switch (ERA_SWITCHES
+  // are the Omega settings only) and no mode-evidence restart (the rule version does not read it), as HARMONIC_PRZ_LEVEL_MODE
+  // and ICT_SETUP_MODE: it changes the AI Worker's cautions, council evidence and key levels, never Omega or the EA signal.
+  entry({
+    key: "HARMONIC_NAV_MODE", label: "Harmonic navigator", group: "plans",
+    description: "PR-H2: the 1H, 4H and daily harmonic patterns that pass the HARMONIC_PRZ gate, read per side of each 15m decision: with (a confirmed reversal in the side's direction, not yet at T2), against (a live reversal zone ahead nearer than the R the side needs) or none. on informs and never blocks: one caution on an against side, one support line for the council on a with side, and the with pattern's T1/T2 as harmonic key levels (target candidates); no stop is moved. record stamps decision.harmonic_nav and what on would decide, with everything else as off. Both record and on keep the other arm as a shadow, scored by the ledger step. off computes nothing.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
+  }),
+  // PR-H5 (owner 2026-12-04: "jadikan harmonic 1m PRZ sebagai inputan council untuk menentukan entry key level dan TP,
+  // termasuk reversal"; src/harmonic-1m-prz.mjs). The rule is harmonic1mPrzMode's, written here so this pure registry loads
+  // no detector; test H5-FS pins the two equal. Not an era switch and no mode-evidence restart, as HARMONIC_NAV_MODE: it
+  // changes the AI Worker's key levels, cautions and council evidence, never Omega or the EA signal.
+  entry({
+    key: "HARMONIC_1M_PRZ_MODE", label: "Harmonic 1m PRZ", group: "plans",
+    description: "PR-H5: the 1m harmonic patterns (the feed's closed 1m bars, the Harmonics page's 240-bar window) that pass the gate (geometry >= 0.70, no disjoint projections, width <= 1.2 in the 1m ATR), with D formed at most 15 closed 1m bars ago; INVALIDATED and EXPIRED never count, and a stale or failed 1m chart gives nothing. on: a D_IN_PRZ or confirmed reversal with GMI absorption, a lens B sweep or a 15m CHoCH+ on its side adds its PRZ low, mid and high as key levels (weight 0.6 x the 1m weight 0.5), a confirmed reversal adds its T1/T2 as target candidates, and per side one support line (a confirmed 1m reversal with it) or one caution (a live 1m PRZ against it, nearer than the R it needs) for the council; it informs and never blocks, and no stop is moved. record stamps decision.harmonic_1m and what on would change, with everything else as off; both keep the other arm as a shadow, scored by the ledger step. off computes nothing.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
+  }),
   entry({
     key: "GRID_ADAPT_MODE", label: "Grid adaptation", group: "plans",
     description: "The grid's automatic entry and stop per strategy and regime, chosen once a UTC day; off keeps every plan's own entry and stop.",
@@ -217,6 +235,14 @@ export const FEATURE_SWITCHES = Object.freeze([
     key: "AMD_MANIPULATION_GUARD_MODE", label: "AMD manipulation guard (RFC1 C)", group: "plans", amd_metrics: "guard",
     description: "RFC1 Cell C: while the point-in-time AMD phase is MANIPULATION with the sweep not reclaimed (either direction), on blocks new entries (both sides fail the amd_manipulation_active check, so a BUY or SELL becomes WAIT; open positions are untouched); record changes nothing and records what would have been blocked, scored later from the ledger (saved R, missed R); off computes nothing.",
     values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return ["on", "record", "off"].includes(v) ? v : "off"; }
+  }),
+  entry({
+    // The AMD guard's scope (owner 2026-12-03, relayed: "masih demo jadi kerjakan sekarang saja"; src/amd-guard.mjs
+    // amdGuardScope). Read only while the guard is "on". Not an era switch (the decision engine is outside ENGINE_CODE);
+    // "on" records stamp its rule version (amd_guard.rule_version) so the metrics never pool the two scopes.
+    key: "AMD_GUARD_SCOPE", label: "AMD guard scope", group: "plans",
+    description: "Which side the AMD manipulation guard holds back while it is on and the manipulation is active. all: both sides, as the guard has always done. trend: only the side against the trend; the side with the trend (the same trend reading and threshold the opposing-zone-ahead check uses) passes, noted only. With no readable trend both sides stay blocked. Has no effect while the guard is record or off.",
+    values: ["all", "trend"], default_value: "all", config_value: "all", read: (raw) => (s(raw) === "trend" ? "trend" : "all")
   }),
   entry({
     // PR-RFC2a (src/amd-guard.mjs): the AMD analyzer's corroboration (GMI footprint, lens B's sweep) in the decision.
@@ -272,6 +298,12 @@ export const FEATURE_SWITCHES = Object.freeze([
     key: "ORB_REGIME_ROUTER_MODE", label: "ORB regime router (RFC2c)", group: "plans",
     description: "The session's regime from the opening range's width in ATR(1H) and the 1H regime: compression_trend (narrower than 1.2 ATR and trending), rotation (wider than 2.0 ATR, or a ranging 1H), defensive (the 1H and 15m both chaotic), else neutral. on turns a market entry into a limit at the same prices in rotation and defensive sessions (Omega rests it at the zone's edge); the 0.5x defensive risk is recorded only. record stores the regime and what on would do; off computes nothing.",
     values: ["on", "record", "off"], default_value: "record", config_value: null, read: (raw) => { const v = s(isSet(raw) ? raw : "record"); return v === "on" || v === "off" ? v : "record"; }
+  }),
+  entry({
+    // Gating order (owner 2026-12-03, src/pre-council-gates.mjs): the EA signal's gates read before the council.
+    key: "PRE_COUNCIL_GATES_MODE", label: "Pre-council gates", group: "agents",
+    description: "The EA signal's gates that are knowable at the 15m close (the kill switch, Omega's pause, the event blackout, the strategy arm, the range mode and the range strategies' cell gate), read before the council. on adds a held gate's failing check (pre_kill, pre_pause, pre_blackout, pre_arm, pre_range_mode, pre_cell_gate) to the side(s) it holds, so a BUY or SELL that could not be entered becomes WAIT and, with both sides closed, the council is not asked; a blackout bar is then a WAIT and sends no signal to the Signal Ledger. record stores each gate's state, would_hold and the council call on would remove, with no behaviour change; off reads nothing. The EA signal keeps its own gates either way.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
   }),
   entry({
     key: "SCALP_HORIZON_WEIGHTS_MODE", label: "Scalp horizon weights (RFC2c)", group: "agents",

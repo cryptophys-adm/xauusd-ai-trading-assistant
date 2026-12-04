@@ -74,7 +74,7 @@ test("GT1 NAV and PAGES: Execution › Gating at /#/gating, key gating, icon Net
 test("GT2 the fixtures are the seed's answers, byte for byte: the real engine's decisions through the real readGatingView", async () => {
   const seed = await seedGating();
   for (const [name, key] of Object.entries(FILES)) assert.deepEqual(fixture(name), seed[key], `${name}: regenerate with \`node test/support/nexus-gating-seed.mjs --write\``);
-  assert.deepEqual(Object.keys(MIXED), ["status", "schema", "generated_at", "server_ms", "decision", "witnesses", "quorum", "guardrails", "thresholds", "switches", "config", "omega", "execution", "execution_gating", "harmonic_prz", "smc_zone_ahead", "mss_witness"]);
+  assert.deepEqual(Object.keys(MIXED), ["status", "schema", "generated_at", "server_ms", "decision", "witnesses", "quorum", "guardrails", "thresholds", "switches", "config", "omega", "execution", "execution_gating", "harmonic_prz", "harmonic_nav", "smc_zone_ahead", "mss_witness"]);
   assert.equal(MIXED.schema, "cryptophys.gating-view.v1");
   // PR-RFC2b-SMC: the seed's decisions carry a record-mode smc_zone_ahead (a 1H swing Supply OB 0.4 ATR over the long
   // entry): every BUY decision would have been blocked; the tally reads the one stored row.
@@ -100,12 +100,12 @@ test("GT2 the fixtures are the seed's answers, byte for byte: the real engine's 
   assert.deepEqual([EMPTY.decision, EMPTY.guardrails, EMPTY.quorum], [null, null, null]);
   assert.deepEqual(EMPTY.thresholds.modes.intraday, { quorum_min: 0.5, min_rrr: 1.5, lean: 0.15, target: "rrr" });
   // The FS1 rows: the seven controls, then the three shown read only; the two Omega controls with settingsFrom's bounds.
-  assert.deepEqual(MIXED.switches.map((r) => r.key), [...GATING_FS1_CONTROLS, "GRID_ADAPT_MODE", "HARMONIC_PRZ_LEVEL_MODE", "profit_lock_gate", "limit_first", "SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE", "ICT_SETUP_MODE", "ORB_REGIME_ROUTER_MODE", "MSS_WITNESS_MODE"]);
+  assert.deepEqual(MIXED.switches.map((r) => r.key), [...GATING_FS1_CONTROLS, "GRID_ADAPT_MODE", "HARMONIC_PRZ_LEVEL_MODE", "HARMONIC_NAV_MODE", "HARMONIC_1M_PRZ_MODE", "profit_lock_gate", "limit_first", "SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE", "ICT_SETUP_MODE", "ORB_REGIME_ROUTER_MODE", "MSS_WITNESS_MODE", "PRE_COUNCIL_GATES_MODE"]);
   // RFC2c: the switches read only (record by default), and the latest decision's execution-gating record, price-free.
   assert.ok(MIXED.switches.filter((r) => r.key.endsWith("_MODE") && ["SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE", "ORB_REGIME_ROUTER_MODE"].includes(r.key)).every((r) => r.value === "record"));
   assert.ok(Array.isArray(MIXED.execution_gating));
   assert.deepEqual(GATING_FS1_CONTROLS, ["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "SMC_ZONE_AHEAD_MODE", "TP1_KEY_ZONE_MODE", "ROOM_BREAKOUT_WAIVE", "AGENT_VETO_RULE", "COUNCIL_CONF_RETRY", "SMC_CONFIRM_MODE", "AMD_MANIPULATION_GUARD_MODE", "AMD_CORROBORATION_MODE",
-    "SQUEEZE_GUARD", "COUNCIL_SKIP_BLOCKED", "RANGE_CELL_GATE", "BLACKOUT_BEFORE_MINUTES", "BLACKOUT_AFTER_MINUTES",
+    "AMD_GUARD_SCOPE", "SQUEEZE_GUARD", "COUNCIL_SKIP_BLOCKED", "RANGE_CELL_GATE", "BLACKOUT_BEFORE_MINUTES", "BLACKOUT_AFTER_MINUTES",
     "CELL_GATE_MIN_SETUPS", "CELL_GATE_MIN_MEAN_R", "TP1_MIN_R", "STRATEGY_VETOES_OFF"], "PR-G2.1's five rows, PR-G2.4's two, PR-G2.5's TP1_MIN_R and PR-G2.6's token row are Gating controls");
   for (const k of GATING_FS1_CONTROLS) assert.equal(FEATURE_SWITCHES.find((e) => e.key === k)?.write, "feature-switch", `${k} is an FS1 feature-switch row (SMC_CONFIRM_MODE since PR 794)`);
   assert.deepEqual(MIXED.omega.controls, ["be_commission_per_lot", "be_slippage_points"]);
@@ -290,7 +290,7 @@ test("GT7 each control posts only to its existing route (URL and method), and th
   const pg = src("pages/Gating.tsx"), lib = src("lib/gating.ts");
   assert.doesNotMatch(pg, /\bfetch\(|method: "POST"/, "the page sends through lib/gating.ts only");
   assert.deepEqual([...lib.matchAll(/"(\/omega\/api\/[a-z/-]+)"/g)].map((m) => m[1]).sort(), ["/omega/api/control", "/omega/api/council-knobs", "/omega/api/room-pin", "/omega/api/settings", "/omega/api/strategy-arm", "/omega/api/strategy-arm", "/omega/api/trading-mode",
-    "/omega/api/witness-weights", "/omega/api/witness-weights/replay", "/omega/api/witness-weights/resume"], "FS1's is FS_PATH; item 7's three are WEIGHTS_ROUTES (GT22)");
+    "/omega/api/witness-weights", "/omega/api/witness-weights/replay"], "FS1's is FS_PATH; item 7's two are WEIGHTS_ROUTES (GT22; 2026-12-04: the page no longer calls /resume)");
   assert.match(lib, /fs1: \{ method: "POST", path: FS_PATH \}/);
 });
 
@@ -470,11 +470,11 @@ test("GT15 PR-RFC2b: HARMONIC_PRZ_LEVEL_MODE read only beside the latest decisio
   assert.equal("patterns" in leak, false, "only the whitelisted fields are copied");
   // The page: the node in the council column after smc_confirm, read only (fs1_page), its result from the part.
   const lib = read("workers/xauusd-nexus-dashboard/ui/src/lib/gating.ts");
-  assert.match(lib, /export const COUNCIL_IDS = \["allowed", "council", "confidence", "stance", "smc_confirm", "harmonic_prz"\] as const;/);
+  assert.match(lib, /export const COUNCIL_IDS = \["allowed", "council", "confidence", "stance", "smc_confirm", "harmonic_prz", "harmonic_nav"\] as const;/);
   assert.match(lib, /\{ k: "HARMONIC_PRZ_LEVEL_MODE", v: swValue\(g, "HARMONIC_PRZ_LEVEL_MODE"\), where: "fs1_page" \}/);
   const page = read("workers/xauusd-nexus-dashboard/ui/src/pages/Gating.tsx");
   assert.match(page, /smc_confirm: "D", harmonic_prz: "D",/);
-  assert.match(page, /cards\(\["allowed", "council", "confidence", "stance", "smc_confirm", "harmonic_prz"\]\)/);
+  assert.match(page, /cards\(\["allowed", "council", "confidence", "stance", "smc_confirm", "harmonic_prz", "harmonic_nav"\]\)/);
   // The route stays read only: readGatingView takes the part from the stored decision, through readOnlyEnv.
   assert.match(read("src/gating-view.mjs"), /harmonic_prz: harmonicPrzPart\(decision\)/);
 });
@@ -544,6 +544,34 @@ test("GT-AMD2 the nodes: AMD manipulation guard and AMD corroboration beside the
   const html = u.render(({ d }) => u.GatingView({ d, canControl: true }), rec);
   for (const t of ["AMD manipulation guard", "AMD corroboration", "would block", "caution"]) assert.ok(html.includes(t), t);
   priceFree(rec, "rec");
+});
+
+test("GT-AMD3 2026-12-03: the AMD guard node shows the scope (an FS1 control), the on record's let-through and held sides, and the on, otherwise clean record of the scope in force", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const settings = u.NODE_BY_ID.amd_guard.settings({ switches: [] });
+  assert.deepEqual(settings.map((x) => x.k), ["AMD_MANIPULATION_GUARD_MODE", "live record", "AMD_GUARD_SCOPE", "on, otherwise clean"]);
+  assert.deepEqual(settings[2].control, { kind: "fs1", key: "AMD_GUARD_SCOPE" });
+  assert.equal(settings[3].v, "none yet");
+  const active = { state: "MANIPULATION", direction: -1, manipulation: { reclaimed: false } };
+  const d = decisionOf(OPEN_ZONES, "limit");
+  const on = { ...d, stance: "WAIT", trade: null, amd_guard: amdGuardRecord({ mode: "on", analysis: active, stance: "WAIT", on: { scope: "trend", trend_lean: 0.18, exempt: ["long"], would_block_sides: ["short"], counterfactual: [{ side: "short", kind: "blocked", basis: "engine_plan", trade: true }] } }) };
+  const body = await amdBody(on, { AMD_MANIPULATION_GUARD_MODE: "on", AMD_GUARD_SCOPE: "trend" });
+  priceFree(body, "on body");
+  assert.deepEqual([body.decision.amd_guard.scope, body.decision.amd_guard.rule_version, body.decision.amd_guard.exempt_sides, body.decision.amd_guard.would_block_sides], ["trend", "C+scope:trend", ["long"], ["short"]]);
+  assert.deepEqual(u.resultOf(body, "amd_guard"), { one: { state: "fail", detail: "AMD MANIPULATION, not reclaimed · scope trend let the long through · held the short with every other check passing (counterfactual recorded)" }, label: "held" });
+  const letThrough = await amdBody({ ...on, amd_guard: amdGuardRecord({ mode: "on", analysis: active, stance: "WAIT", on: { scope: "trend", trend_lean: 0.18, exempt: ["long"] } }) }, { AMD_MANIPULATION_GUARD_MODE: "on", AMD_GUARD_SCOPE: "trend" });
+  assert.deepEqual(u.resultOf(letThrough, "amd_guard"), { one: { state: "pass", detail: "AMD MANIPULATION, not reclaimed · scope trend let the long through" }, label: "let through" });
+  // The record of the scope in force only (the versions are never pooled).
+  const metrics = { days: 30, outcome: "rfc1_cell_c_own_net", decisions: 3, active: 3, would_block: 0, applied: 0, scored: 0, unscored: 0, saved_r: 0, missed_r: 0, net_r: 0, per_trade_r: null, last_at: null,
+    on_clean: { label: "on, otherwise clean (counterfactual)", versions: {
+      C: { blocked: { sides: 2, no_trade: 0, scored: 2, unscored: 0, saved_r: 1.04, missed_r: 0.46, net_r: 0.58, per_trade_r: -0.29,
+        by_basis: { council: { sides: 1, no_trade: 0, scored: 1, unscored: 0, saved_r: 0, missed_r: 0.46, net_r: -0.46, per_trade_r: 0.46 }, engine_plan: { sides: 1, no_trade: 0, scored: 1, unscored: 0, saved_r: 1.04, missed_r: 0, net_r: 1.04, per_trade_r: -1.04 } } },
+        exempt: { sides: 0, no_trade: 0, scored: 0, unscored: 0, total_r: 0, per_trade_r: null, by_basis: {} } },
+      "C+scope:trend": { blocked: { sides: 1, no_trade: 1, scored: 0, unscored: 0, saved_r: 0, missed_r: 0, net_r: 0, per_trade_r: null, by_basis: { engine_plan: { sides: 1, no_trade: 1, scored: 0, unscored: 0, saved_r: 0, missed_r: 0, net_r: 0, per_trade_r: null } } },
+        exempt: { sides: 1, no_trade: 0, scored: 1, unscored: 0, total_r: 0.85, per_trade_r: 0.85, by_basis: { decision: { sides: 1, no_trade: 0, scored: 1, unscored: 0, total_r: 0.85, per_trade_r: 0.85 } } } } } } };
+  const g = (scope) => ({ switches: [{ key: "AMD_MANIPULATION_GUARD_MODE", value: "on", amd_metrics: metrics }, { key: "AMD_GUARD_SCOPE", value: scope }] });
+  assert.equal(u.NODE_BY_ID.amd_guard.settings(g("all"))[3].v, "on, otherwise clean (counterfactual) [C]: 2 held sides: saved 1.04R · missed 0.46R · net +0.58R (the council's answer 1: net -0.46R; the engine's plan 1: net +1.04R)");
+  assert.equal(u.NODE_BY_ID.amd_guard.settings(g("trend"))[3].v, "on, otherwise clean (counterfactual) [C+scope:trend]: 1 held side: saved 0R · missed 0R · net 0R · 1 no trade (the engine's plan 1: net 0R) · 1 let through by the trend: +0.85R (the decision's trade 1: +0.85R)");
 });
 
 test("GT16 PR-G2.1: the squeeze guard, the council skip, the cell gate and the blackout minutes are FS1 controls on their nodes", { skip: NO_UI_DEPS }, async () => {
@@ -800,7 +828,7 @@ test("GT21 item 7: the Quorum node's witness weights from GET /api/weighting/eng
   assert.match(read("src/index.ts"), /if \(url\.pathname === "\/api\/weighting\/engine"\) \{/);
 });
 
-test("GT22 item 7 (#837): the owner's pin of the witness weights on the Quorum node: a draft the server would accept, the impact preview, the confirm with WEIGHTS typed, the resume; a viewer and a frozen tuner get none", { skip: NO_UI_DEPS }, async () => {
+test("GT22 item 7 (#837): the owner's pin of the witness weights on the Quorum node: a draft the server would accept, the impact preview, the confirm with WEIGHTS typed; no resume (2026-12-04: the tuner keeps running from the owner's set); a viewer and a frozen tuner get none", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
   const { seedWeights } = await import("./support/nexus-gating-weights-seed.mjs");
   const { OWNER_WITNESS_BOUNDS, ownerWeightsOf, ownerWeightsProblems, shiftWeights, readWitnessTuning } = await import("../src/witness-tuning.mjs");
@@ -814,6 +842,14 @@ test("GT22 item 7 (#837): the owner's pin of the witness weights on the Quorum n
   assert.deepEqual([pa.pinned, pa.tuner, pa.canPin, pa.cooldownUntil], [false, "auto", true, "2026-12-06T14:00:00.000Z"]);
   assert.deepEqual([pp.pinned, pp.tuner, pp.canPin, pp.pinnedAt, pp.autoBefore.id], [true, "owner_pinned", true, "2026-12-02T08:15:00.000Z", seed.auto.active.id]);
   assert.deepEqual([pf.tuner, pf.canPin], ["frozen", false]);
+  assert.deepEqual([pa.ownerSeed, pp.ownerSeed], [null, null]);
+  // 2026-12-04: the tuner replaced the owner's set: the set in force is the tuner's (pinned false), the owner's seed is information.
+  const ps = u.ownerPinOf(seed.seeded);
+  assert.deepEqual([ps.pinned, ps.tuner, ps.canPin, ps.pinnedAt, ps.autoBefore, ps.cooldownUntil], [false, "auto", true, null, null, "2026-12-13T14:06:00.000Z"]);
+  assert.deepEqual(ps.ownerSeed, { id: seed.pinned.active.id, pinnedAt: "2026-12-02T08:15:00.000Z", replacedAt: "2026-12-06T14:06:00.000Z" });
+  assert.deepEqual([seed.seeded.mode, seed.seeded.active.source, u.weightsOf(seed.seeded).sourceWord], ["auto", "auto_tuned", "the tuner"]);
+  assert.deepEqual(Object.keys(seed.seeded).sort(), Object.keys(empty).sort());
+  assert.equal(seed.pinned.reverse.previous_id, seed.auto.active.id, "the reverse shadow runs on the owner's set, against the set before the pin");
   const b = pa.bounds;
   assert.deepEqual([b.keys, b.min, b.max, b.sumTolerance, b.decimals, b.fixed, b.outside], [[...OWNER_WITNESS_BOUNDS.keys], OWNER_WITNESS_BOUNDS.min, OWNER_WITNESS_BOUNDS.max, OWNER_WITNESS_BOUNDS.sum_tolerance, OWNER_WITNESS_BOUNDS.decimals, { ...OWNER_WITNESS_BOUNDS.fixed }, [...OWNER_WITNESS_BOUNDS.outside]]);
   assert.equal(u.ownerPinOf({ ...seed.auto, owner_pin: undefined }), null, "an older read: read only");
@@ -853,19 +889,17 @@ test("GT22 item 7 (#837): the owner's pin of the witness weights on the Quorum n
   await u.previewPin(owner, answer(seed.pinPreview));
   await u.previewImpact(owner, 14, answer(seed.impact));
   const stale = await u.pinWeights(owner, seed.auto.active.id, answer({ ok: false, error: "stale", preview: { ...seed.pinPreview.preview, from: "ww:00000000" } }, 409));
-  await u.previewResume(answer(seed.resumePreview));
-  await u.resumeWeights(seed.pinned.active.id, answer({ ok: true, changed: true }));
+  assert.equal("previewResume" in u || "resumeWeights" in u || "resume" in u.WEIGHTS_ROUTES, false, "the page has no resume (2026-12-04)");
   assert.deepEqual(calls.map((c) => [c.url, c.method, c.credentials]), [
-    ["/omega/api/witness-weights", "POST", "same-origin"], ["/omega/api/witness-weights/replay", "POST", "same-origin"], ["/omega/api/witness-weights", "POST", "same-origin"],
-    ["/omega/api/witness-weights/resume", "POST", "same-origin"], ["/omega/api/witness-weights/resume", "POST", "same-origin"]
+    ["/omega/api/witness-weights", "POST", "same-origin"], ["/omega/api/witness-weights/replay", "POST", "same-origin"], ["/omega/api/witness-weights", "POST", "same-origin"]
   ]);
-  assert.deepEqual(calls.map((c) => c.body), [{ weights: owner }, { weights: owner, days: 14 }, { weights: owner, confirm: true, from: seed.auto.active.id }, {}, { confirm: true, from: seed.pinned.active.id }]);
+  assert.deepEqual(calls.map((c) => c.body), [{ weights: owner }, { weights: owner, days: 14 }, { weights: owner, confirm: true, from: seed.auto.active.id }]);
   assert.deepEqual([stale.ok, stale.error, stale.preview.from], [false, "stale", "ww:00000000"]);
   // The routes are the Omega Worker's (#837), Nexus forwards /omega/api/* unchanged, no read path writes.
   const omega = read("workers/xauusd-omega/src/omega.mjs");
   for (const path of Object.values(u.WEIGHTS_ROUTES)) assert.ok(omega.includes(`route === "POST ${path.replace("/omega", "")}"`), path);
   assert.deepEqual(u.allowedPaths(u.GATING_READS), ["/api/gating", "/omega/api/feature-switches", "/api/weighting/engine"]);
-  for (const code of ["stale", "invalid_weights", "not_pinned", "tuning_frozen", "decision_unweighted", "owner_only", "same_origin_only", "witness_weights_unavailable", "witness_weights_failed", "unavailable", "network", "unchanged"]) assert.notEqual(u.weightsErrorWords(code), "refused. Nothing changed.", code);
+  for (const code of ["stale", "invalid_weights", "tuning_frozen", "decision_unweighted", "owner_only", "same_origin_only", "witness_weights_unavailable", "witness_weights_failed", "unavailable", "network", "unchanged"]) assert.notEqual(u.weightsErrorWords(code), "refused. Nothing changed.", code);
   // The impact as the page reads it: witnessWeightsImpact's body (the seed's counts are the tuner's own witnessImpact).
   const iv = u.impactOf(seed.impact);
   assert.deepEqual(iv.modes.map((m) => m.mode), ["scalp", "intraday", "swing", "range"]);
@@ -873,7 +907,7 @@ test("GT22 item 7 (#837): the owner's pin of the witness weights on the Quorum n
   assert.equal(u.impactWorse(iv), true);
   assert.match(u.impactVerdict(iv), /^Your set reads 0\.4 pts under the active set/);
   assert.equal(u.impactOf({ ok: false, error: "owner_only" }), null);
-  // Pages: the owner opens the editor (13 sliders, Session fixed), confirms with WEIGHTS typed; pinned, resumes; a viewer and a frozen tuner get no control.
+  // Pages: the owner opens the editor (13 sliders, Session fixed), confirms with WEIGHTS typed; pinned, the tuner keeps running (no resume); a viewer and a frozen tuner get no control.
   const sel = { sel: "quorum" };
   const ownerPage = await page(MIXED, { canControl: true, initial: sel, weights: seed.auto });
   assert.match(ownerPage, />Set weights manually</);
@@ -884,11 +918,32 @@ test("GT22 item 7 (#837): the owner's pin of the witness weights on the Quorum n
   assert.match(confirm, /Type WEIGHTS to confirm/);
   assert.match(confirm, /placeholder="WEIGHTS"/);
   const pinnedPage = await page(MIXED, { canControl: true, initial: sel, weights: seed.pinned });
-  assert.match(pinnedPage, />Resume</);
-  assert.match(pinnedPage, /Auto-tuning paused since 2 Dec 08:15 UTC · 2 Dec 15:15 GMT\+7/);
+  assert.doesNotMatch(pinnedPage, />Resume<|paused/);
+  assert.match(pinnedPage, /The owner&#x27;s set, active since 2 Dec 08:15 UTC · 2 Dec 15:15 GMT\+7; the tuner keeps running from it/);
+  const seededPage = await page(MIXED, { canControl: true, initial: sel, weights: seed.seeded });
+  assert.match(seededPage, /seeded by the owner&#x27;s set <span class="mono">ww:8a07a2cb<\/span>/);
+  assert.doesNotMatch(seededPage, />owner pin<|>Resume</);
   for (const [w, canControl, why] of [[seed.auto, false, /Owner only/], [seed.pinned, false, /Owner only/], [seed.frozen, true, /pin is refused while the tuner is frozen/]]) {
     const html = await page(MIXED, { canControl, initial: sel, weights: w });
     assert.match(html, why);
     assert.doesNotMatch(html, />Set weights manually<|>Resume<|type="range"/);
   }
+});
+
+test("GT-PCG the pre-council gates node: beside the guardrails, read only, its result per mode from decision.pre_gates", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  assert.deepEqual([...u.PRE_IDS], ["pre_council_gates"]);
+  assert.equal(u.NODE_BY_ID.pre_council_gates.stage, "guardrails");
+  assert.ok(!u.GUARD_IDS.includes("pre_council_gates"), "not a guardrailsFor check (GT5 stays exact)");
+  assert.equal(u.NODE_BY_ID.pre_council_gates.settings({ switches: [] })[0].where, "fs1_page");
+  // The seed's decisions: record, a blackout in force; the BUY it would have held, the council call on would remove.
+  assert.deepEqual(u.resultOf(PASS, "pre_council_gates"), { one: { state: "read", detail: "record: blackout (BUY, SELL) · would have held the BUY (blackout) · on would not have asked the council" }, label: "would hold" });
+  assert.deepEqual(u.resultOf(MIXED, "pre_council_gates"), { one: { state: "read", detail: "record: blackout (BUY, SELL) · on would not have asked the council" }, label: "holds a side" }, "a WAIT: nothing to hold");
+  const sw = (v) => ({ ...MIXED, switches: MIXED.switches.map((r) => (r.key === "PRE_COUNCIL_GATES_MODE" ? { ...r, value: v } : r)) });
+  assert.deepEqual(u.resultOf({ ...sw("off") }, "pre_council_gates").one, { state: "skip", detail: "off: reads nothing" });
+  const applied = { ...sw("on"), decision: { ...MIXED.decision, stance: "WAIT", pre_gates: { ...MIXED.decision.pre_gates, mode: "on", applied: true, would_hold: null }, overruled: { by: "guardrail", wanted: "BUY", failed: [{ check: "pre_blackout", detail: "the event blackout is in force" }] } } };
+  assert.deepEqual(u.resultOf(applied, "pre_council_gates"), { one: { state: "fail", detail: "held before the council: blackout (BUY, SELL)" }, label: "held" });
+  assert.equal(u.resultOf(applied, "confidence").one.detail, "not evaluated: the side failed a guardrail first");
+  const calm = { ...MIXED, decision: { ...MIXED.decision, pre_gates: { ...MIXED.decision.pre_gates, gates: { ...MIXED.decision.pre_gates.gates, blackout: { hold: false, sides: [], detail: "none" } }, held: { long: [], short: [] }, would_hold: null } } };
+  assert.deepEqual(u.resultOf(calm, "pre_council_gates").one, { state: "pass", detail: "no gate holds a side" });
 });

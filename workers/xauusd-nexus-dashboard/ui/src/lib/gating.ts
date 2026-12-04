@@ -7,7 +7,7 @@
 // Worker itself, PR-G2.3 POST /omega/api/room-pin; this page only posts to them). No React here.
 import { arr, num, obj, str } from "./intel";
 import { gmt7ClockOf, utcClockOf } from "./entryZone";
-import { amdMetricsLine, amdMetricsOf, FS_PATH, postSwitch, type PostResult, type SwitchValue } from "./featureSwitches";
+import { amdMetricsLine, amdOnCleanLine, amdMetricsOf, FS_PATH, postSwitch, type PostResult, type SwitchValue } from "./featureSwitches";
 import type { Tone } from "./tokens";
 
 /**
@@ -30,12 +30,20 @@ export const STAGES: { id: StageId; n: string; title: string; hint: string }[] =
 
 /** The guardrail nodes, in guardrailsFor's order (test: every check id the code can emit has a node here). */
 export const GUARD_IDS = ["market_open", "fresh", "quorum", "no_veto", "levels", "reward", "zone_ahead", "smc_zone_ahead", "room", "room_liquidity"] as const;
-export const COUNCIL_IDS = ["allowed", "council", "confidence", "stance", "smc_confirm", "harmonic_prz"] as const;
+export const COUNCIL_IDS = ["allowed", "council", "confidence", "stance", "smc_confirm", "harmonic_prz", "harmonic_nav"] as const;
 /**
  * PR-RFC2a: the AMD guard (RFC1 Cell C; in on its check amd_manipulation_active joins both sides' guardrails, added by
  * assess, not guardrailsFor) and the AMD corroboration (a caution for the council), drawn beside the guardrails.
  */
 export const AMD_IDS = ["amd_guard", "amd_corroboration"] as const;
+/**
+ * The pre-council gates (src/pre-council-gates.mjs, PRE_COUNCIL_GATES_MODE): the EA signal's gates knowable at the close,
+ * read before the council; in on their pre_* checks join the held side's guardrails (added by runDecisionEngine, not
+ * guardrailsFor), so they are drawn beside the guardrails, not among GUARD_IDS.
+ */
+export const PRE_IDS = ["pre_council_gates"] as const;
+/** The check ids the pre-council gates add in on. */
+export const PRE_CHECK_IDS = ["pre_kill", "pre_pause", "pre_blackout", "pre_arm", "pre_range_mode", "pre_cell_gate"] as const;
 /**
  * ICT setup layer (src/ict-setup.mjs, ICT_SETUP_MODE): the 15m ICT setup read as confirmation and context, beside the
  * guardrails. Never a check: in on it is a caution (a plan against a live setup) or a confluence note for the council.
@@ -247,14 +255,26 @@ export const NODES: NodeDef[] = [
     full: "Gated PRZ (geometry ≥ 0.70, no disjoint projections, width ≤ 1.2 ATR) join the Key Level Agent at weight 0.6: PRZ_PROJECTED a target waypoint and a Caution against the side trading into it within 0.75 ATR; D_IN_PRZ and REVERSAL_CONFIRMED a key level only with GMI absorption, a lens B sweep or a 15m CHoCH+ on its side; INVALIDATED and EXPIRED never. record writes what would change on the decision with every gate as off; on applies it. Shown read only: changed on the Feature switches page.",
     source: "harmonic-prz-levels.mjs · key-level-agent.mjs buildKeyLevelsWithHarmonic",
     settings: (g) => [{ k: "HARMONIC_PRZ_LEVEL_MODE", v: swValue(g, "HARMONIC_PRZ_LEVEL_MODE"), where: "fs1_page" }] },
+  { id: "harmonic_nav", stage: "council", title: "Harmonic navigator", code: "HARMONIC_NAV_MODE", rule: "Each side read against the 1H, 4H and daily harmonic patterns: with, against or none (PR-H2).",
+    full: "Gated harmonic patterns (the PRZ gate) per side: with = a confirmed reversal in the side's direction, not yet at T2; against = a live reversal zone ahead nearer than the R the side needs. on informs, never blocks: one caution on an against side, one support line for the council on a with side, and the with pattern's T1/T2 as harmonic key levels; no stop is moved. record stamps it with everything as off. Both keep the other arm as a shadow, scored by the ledger step (the shadow is a replay of the same council answer). Shown read only: changed on the Feature switches page.",
+    source: "harmonic-nav.mjs · decision-engine.mjs harmonicNavShadow",
+    settings: (g) => [{ k: "HARMONIC_NAV_MODE", v: swValue(g, "HARMONIC_NAV_MODE"), where: "fs1_page" }] },
 
+  // Pre-council gates (src/pre-council-gates.mjs): beside the guardrails, read only (changed on the Feature switches page).
+  { id: "pre_council_gates", stage: "guardrails", title: "Pre-council gates", code: "PRE_COUNCIL_GATES_MODE", rule: "The EA's kill, pause, event blackout, strategy arm, range mode and cell gate, read before the council.",
+    full: "The execution gates the EA signal applies after the council (stage 4, and the kill, pause and blackout flags on the Omega node) that are already knowable at the 15m close. on adds a held gate's failing check (pre_kill, pre_pause, pre_blackout, pre_arm, pre_range_mode, pre_cell_gate) to the side(s) it holds, so a BUY or SELL that could not be entered becomes WAIT and, with both sides closed, the council is not asked; a blackout bar then sends no signal to the Signal Ledger. record stores each gate's state, would_hold and the council call on would remove, with no behaviour change; off reads nothing. The EA signal keeps its own gates either way (defence in depth). Only the owner moves it to on.",
+    source: "pre-council-gates.mjs · preCouncilGates · decision-engine.mjs runDecisionEngine",
+    settings: (g) => [{ k: "PRE_COUNCIL_GATES_MODE", v: swValue(g, "PRE_COUNCIL_GATES_MODE"), where: "fs1_page" }] },
   // PR-RFC2a (src/amd-guard.mjs): beside the guardrails; their FS1 rows carry the live record (amd_metrics).
   { id: "amd_guard", stage: "guardrails", title: "AMD manipulation guard", code: "AMD_MANIPULATION_GUARD_MODE", rule: "RFC1 Cell C: no new entry while the AMD phase is an unreclaimed manipulation.",
     full: "RFC1 Cell C (src/amd-guard.mjs): while the point-in-time AMD phase at the 15m close is MANIPULATION with the sweep not reclaimed (either direction), on adds the failing check amd_manipulation_active to both sides, so a BUY or SELL is held back to WAIT; open positions are untouched. record changes nothing and records what it would have blocked; the 5-minute ledger step scores each such decision on its own, net of costs, as RFC1 did (87 closed at -0.26R each in the study). off computes nothing. RFC1's verdict is hold: only the owner moves it on.",
     source: "amd-guard.mjs · manipulationActive · decision-engine.mjs assess",
     settings: (g) => [
       { k: "AMD_MANIPULATION_GUARD_MODE", v: swValue(g, "AMD_MANIPULATION_GUARD_MODE"), control: { kind: "fs1", key: "AMD_MANIPULATION_GUARD_MODE" } },
-      { k: "live record", v: amdMetricsLine(amdMetricsOf(sw(g, "AMD_MANIPULATION_GUARD_MODE")?.amd_metrics, "AMD_MANIPULATION_GUARD_MODE")) ?? "not read" }
+      { k: "live record", v: amdMetricsLine(amdMetricsOf(sw(g, "AMD_MANIPULATION_GUARD_MODE")?.amd_metrics, "AMD_MANIPULATION_GUARD_MODE")) ?? "not read" },
+      // 2026-12-03: the scope (read while the guard is on) and the "on" record of the otherwise-clean sides for it.
+      { k: "AMD_GUARD_SCOPE", v: swValue(g, "AMD_GUARD_SCOPE"), control: { kind: "fs1", key: "AMD_GUARD_SCOPE" } },
+      { k: "on, otherwise clean", v: amdOnCleanLine(amdMetricsOf(sw(g, "AMD_MANIPULATION_GUARD_MODE")?.amd_metrics, "AMD_MANIPULATION_GUARD_MODE"), swValue(g, "AMD_GUARD_SCOPE") === "trend" ? "C+scope:trend" : "C") ?? "none yet" }
     ] },
   { id: "amd_corroboration", stage: "guardrails", title: "AMD corroboration", code: "AMD_CORROBORATION_MODE", rule: "GMI absorption or lens B's sweep on the side corroborates; an opposite footprint is a caution.",
     full: "The 15m GMI footprint (absorption, wall limit, squeeze) and lens B's reclaimed sweep (src/amd-inputs.mjs). The same side corroborates; an opposite-side footprint is counter-absorption, an explicit caution recorded in record and on and given to the council in on, never a block (its counterfactual block is recorded). on also keeps the amd_distribution_15r confirmation plan only on a corroborated side.",
@@ -424,7 +444,7 @@ export function resultOf(g: any, id: string): Result {
     if (!wanted) return { one: { state: "unread", detail: "not evaluated: no BUY or SELL was wanted" }, label: "not evaluated" };
     const failed = arr(o?.failed).map((f: any) => str(f?.check));
     if (failed.includes("confidence")) return { one: { state: "fail", detail: str(arr(o?.failed).find((f: any) => f?.check === "confidence")?.detail) ?? "below the floor" } };
-    if (o?.by === "guardrail" && failed.some((c) => c && ((GUARD_IDS as readonly string[]).includes(c) || c === "amd_manipulation_active"))) return { one: { state: "unread", detail: "not evaluated: the side failed a guardrail first" }, label: "not evaluated" };
+    if (o?.by === "guardrail" && failed.some((c) => c && ((GUARD_IDS as readonly string[]).includes(c) || c === "amd_manipulation_active" || (PRE_CHECK_IDS as readonly string[]).includes(c)))) return { one: { state: "unread", detail: "not evaluated: the side failed a guardrail first" }, label: "not evaluated" };
     return { one: { state: "pass", detail: `${pctText(d.confidence)} against the floor of ${pctText(floor)}` } };
   }
   if (id === "stance") {
@@ -445,6 +465,37 @@ export function resultOf(g: any, id: string): Result {
     const detail = `${h.applied === true ? "applied" : "record only, the key levels as off"} · ${n("key_level")} key level, ${n("waypoint")} waypoint, ${n("held")} held, ${n("removed")} removed, ${n("rejected")} rejected of ${n("scanned")} · zones near price ${num(e.zones_without) ? e.zones_without : "—"} → ${num(e.zones_with) ? e.zones_with : "—"}, ${num(e.zones_with_prz) ? e.zones_with_prz : 0} with a PRZ · ${cautions ? `Cautions ${cautions}` : "no PRZ Caution"}`;
     return { one: { state: "read", detail }, label: str(h.mode) ?? v };
   }
+  if (id === "harmonic_nav") {
+    const v = swValue(g, "HARMONIC_NAV_MODE");
+    const h = obj(g?.harmonic_nav);
+    if (!h) return { one: { state: v === "off" ? "skip" : "unread", detail: v === "off" ? "off: computes nothing" : v === "—" ? "the switch could not be read" : "the latest decision carries no harmonic navigator record" }, label: v === "—" ? "—" : v };
+    const side = (k: "long" | "short") => {
+      const x = obj(h[k]) ?? {}, w = obj(x.with), a = obj(x.against);
+      const bits = [w ? `with ${str(w.tf) ?? ""} ${str(w.pattern) ?? ""} (T1 ${num(w.t1_r) ? w.t1_r : "—"}R, T2 ${num(w.t2_r) ? w.t2_r : "—"}R)` : null, a ? `against ${str(a.tf) ?? ""} ${str(a.pattern) ?? ""} ${a.inside === true ? "around the entry" : `${num(a.dist_r) ? a.dist_r : "—"}R ahead`} (needs ${num(a.need_r) ? a.need_r : "—"}R)` : null].filter(Boolean);
+      return `${k} ${str(x.label) ?? "none"}${bits.length ? `: ${bits.join(", ")}` : ""}`;
+    };
+    const sh = obj(h.shadow);
+    const m = obj(h.metrics), arms = obj(m?.arms);
+    const armLine = (k: "on" | "off") => { const a = obj(arms?.[k]); return a ? `${k} ${num(a.trades) ? a.trades : 0} trades, ${num(a.r) ? a.r : 0}R` : null; };
+    const detail = [`${h.applied === true ? "applied" : "record only, everything as off"}`, side("long"), side("short"), `${num(h.target_levels) ? h.target_levels : 0} T1/T2 key levels`,
+      sh ? `shadow (${str(sh.arm) ?? "—"}): ${str(sh.stance) ?? "—"}${sh.differs === true ? ", differs" : ", same"}` : null,
+      arms ? `30 days: ${[armLine("on"), armLine("off")].filter(Boolean).join(" · ")}` : null].filter(Boolean).join(" · ");
+    return { one: { state: "read", detail }, label: str(h.mode) ?? v };
+  }
+  if (id === "pre_council_gates") {
+    const v = swValue(g, "PRE_COUNCIL_GATES_MODE");
+    if (v === "off") return { one: { state: "skip", detail: "off: reads nothing" }, label: "off" };
+    const p = obj(d.pre_gates);
+    if (!p) return { one: { state: "unread", detail: v === "—" ? "the switch could not be read" : "not recorded on this decision" }, label: v === "—" ? "—" : v };
+    const gates = obj(p.gates) ?? {};
+    const holding = Object.keys(gates).filter((k) => obj(gates[k])?.hold === true);
+    const sideTxt = (k: string) => arr(obj(gates[k])?.sides).map((s: any) => (s === "long" ? "BUY" : "SELL")).join(", ");
+    const list = holding.map((k) => `${k.replace("_", " ")} (${sideTxt(k)})`).join("; ");
+    if (!holding.length) return { one: { state: "pass", detail: "no gate holds a side" }, label: str(p.mode) ?? v };
+    if (p.applied === true) return { one: { state: "fail", detail: `held before the council: ${list}` }, label: "held" };
+    const wh = arr(p.would_hold);
+    return { one: { state: "read", detail: `record: ${list}${wh.length ? ` · would have held the ${d.stance} (${wh.join(", ")})` : ""}${p.council_call_would_skip === true ? " · on would not have asked the council" : ""}` }, label: wh.length ? "would hold" : "holds a side" };
+  }
   if (id === "amd_guard") {
     const v = swValue(g, "AMD_MANIPULATION_GUARD_MODE");
     if (v === "off") return { one: { state: "skip", detail: "off: computes nothing" }, label: "off" };
@@ -454,7 +505,11 @@ export function resultOf(g: any, id: string): Result {
     const out = obj(d.amd_outcome);
     const scored = out && out.status === "closed" && num(out.net_r) ? `; on its own it closed at ${rText(out.net_r)}` : out ? `; its own outcome: ${str(out.status) ?? "—"}` : "";
     if (!a.active) return { one: { state: "pass", detail: `${read}: the rule is inactive` }, label: str(a.mode) ?? v };
-    if (a.applied) return { one: { state: "fail", detail: `${read}: held the ${a.side ?? "trade"} back (amd_manipulation_active)` }, label: "held" };
+    // 2026-12-03 ("on" only): the scope's exempt side and the sides held back with every other check passing.
+    const sides = (v: unknown) => arr(v).filter((x: unknown) => x === "long" || x === "short").join(" and ");
+    const onWords = a.mode === "on" ? `${sides(a.exempt_sides) ? ` · scope trend let the ${sides(a.exempt_sides)} through` : ""}${sides(a.would_block_sides) ? ` · held the ${sides(a.would_block_sides)} with every other check passing (counterfactual recorded)` : ""}` : "";
+    if (a.applied) return { one: { state: "fail", detail: `${read}: held the ${a.side ?? "trade"} back (amd_manipulation_active)${onWords}` }, label: "held" };
+    if (a.mode === "on" && onWords) return { one: { state: sides(a.would_block_sides) ? "fail" : "pass", detail: `${read}${onWords}` }, label: sides(a.would_block_sides) ? "held" : "let through" };
     return { one: { state: "read", detail: a.would_block ? `${read}: record, would have blocked the ${a.side ?? "trade"}${scored}` : `${read}: active, no BUY or SELL to block` }, label: a.would_block ? "would block" : "active" };
   }
   if (id === "amd_corroboration") {
@@ -954,17 +1009,18 @@ export function mssTallyLine(t: any): string | null {
 /**
  * The Decision Engine's witness weights as GET /api/weighting/engine gives them (src/witness-tuning.mjs readWitnessTuning):
  * the active set beside the B-11 starting set, who set it and since when, the tuner's replay of the arms around it, the
- * reverse shadow and the history. Since #837 the owner may pin a set and resume the tuner from it (owner_pin, below).
+ * reverse shadow and the history. Since #837 the owner may pin a set (owner_pin, below); since 2026-12-04 the pin is the
+ * tuner's seed: the tuner keeps running from it and a better set replaces it.
  */
 export const WEIGHTS_BOUNDS = { min: 0.02, max: 0.28, fixed: "SESSION" } as const;
 export const TUNER_MODE_WORD: Record<string, string> = {
   auto: "auto: the tuner is running normally; an hourly sweep may move one witness at a time",
   default: "frozen at the B-11 set (WITNESS_TUNING_MODE default)",
   off: "off: GLOBAL_DECISION_WEIGHTED is off, so the base set of 8 counts",
-  owner_pinned: "paused: the owner pinned a set, so nothing activates or rolls back until the owner resumes it"
+  owner_pinned: "running from the owner's set: an hourly sweep replaces it only with a set better on discovery and holdout (Holm), and the reverse shadow may roll it back to the set before the pin"
 };
 /** Shown beside "Set weights manually" while nothing is pinned. */
-export const WEIGHTS_UNPINNED_NOTE = "Nothing is pinned, so the tuner runs normally. To pin your own set, use Set weights manually: preview its impact, then confirm; the tuner pauses until you resume it.";
+export const WEIGHTS_UNPINNED_NOTE = "Nothing is pinned, so the tuner runs normally. To pin your own set, use Set weights manually: preview its impact, then confirm; your set is active at once and the tuner keeps running from it.";
 export const WEIGHTS_SOURCE_WORD: Record<string, string> = { auto_tuned: "the tuner", default: "B-11 default", base: "base set (unweighted)", owner: "the owner" };
 export const ARM_VERDICT_WORD: Record<string, string> = {
   collecting: "collecting",
@@ -972,7 +1028,7 @@ export const ARM_VERDICT_WORD: Record<string, string> = {
   holdout_failed: "better on discovery, failed the holdout",
   "better_than_active: activated automatically": "better: activated automatically"
 };
-export const HISTORY_KIND_WORD: Record<string, string> = { activated: "activated by the tuner", rolled_back: "rolled back by the reverse shadow", owner_pinned: "pinned by the owner", owner_resumed: "resumed by the owner" };
+export const HISTORY_KIND_WORD: Record<string, string> = { activated: "activated by the tuner", rolled_back: "rolled back by the reverse shadow", owner_pinned: "pinned by the owner", owner_resumed: "resumed by the owner (before 2026-12-04)" };
 /** An older read without owner_pin: the section stays read only. */
 export const WEIGHTS_READ_ONLY_NOTE = "Read only. This read carries no owner_pin, so the owner's pin is not offered here.";
 
@@ -1030,11 +1086,12 @@ export const armAccuracyText = (x: WeightArm): string => (x.accuracy == null || 
 
 /**
  * The owner's pin (#837, src/witness-tuning.mjs; the Omega Worker's routes, a person, same origin, JSON, the owner only):
- * POST /omega/api/witness-weights { weights } previews and { weights, confirm: true, from } pins (the tuner pauses);
- * /resume {} previews and { confirm: true, from } hands the set back to the tuner as its seed; /replay { weights, days } is
- * the read-only impact preview. The server checks everything again; the page's checks only spare a refused round trip.
+ * POST /omega/api/witness-weights { weights } previews and { weights, confirm: true, from } pins (the tuner keeps running
+ * from the owner's set); /replay { weights, days } is the read-only impact preview. The /resume route stays on the Omega
+ * Worker as a no-op confirmation for compatibility (2026-12-04: nothing to resume); the page no longer calls it. The server
+ * checks everything again; the page's checks only spare a refused round trip.
  */
-export const WEIGHTS_ROUTES = { pin: "/omega/api/witness-weights", resume: "/omega/api/witness-weights/resume", replay: "/omega/api/witness-weights/replay" } as const;
+export const WEIGHTS_ROUTES = { pin: "/omega/api/witness-weights", replay: "/omega/api/witness-weights/replay" } as const;
 /** The word the owner types to confirm a pin. */
 export const WEIGHTS_CONFIRM_WORD = "WEIGHTS";
 /** The impact preview's windows (the route takes 1 to 21 days, the tuner's window). */
@@ -1045,19 +1102,22 @@ export type OwnerPin = {
   autoBefore: { id: string; weights: Record<string, number> } | null;
   lastChange: { kind: string; at: string | null; id: string | null } | null;
   cooldownUntil: string | null; bounds: WeightsBounds;
+  /** The owner's set the tuner replaced (information only), or null. */
+  ownerSeed: { id: string; pinnedAt: string | null; replacedAt: string | null } | null;
 };
 const numMap = (x: any): Record<string, number> => Object.fromEntries(Object.entries(obj(x) ?? {}).filter(([, v]) => num(v))) as Record<string, number>;
 /** Pure: the read's owner_pin (readWitnessTuning's ownerPinView), or null for an older read (the section stays read only). */
 export function ownerPinOf(w: any): OwnerPin | null {
   const p = obj(obj(w)?.owner_pin);
   if (!p) return null;
-  const b = obj(p.bounds), ab = obj(p.auto_before_pin), lc = obj(p.last_change);
+  const b = obj(p.bounds), ab = obj(p.auto_before_pin), lc = obj(p.last_change), os = obj(p.owner_seed);
   const keys = arr(b?.keys).filter((k: unknown): k is string => typeof k === "string");
   return {
     pinned: p.pinned === true, tuner: str(p.tuner) ?? "auto", canPin: p.can_pin === true, pinnedAt: str(p.pinned_at),
     autoBefore: ab && str(ab.id) ? { id: ab.id, weights: numMap(ab.weights) } : null,
     lastChange: lc ? { kind: str(lc.kind) ?? "—", at: str(lc.at), id: str(lc.id) } : null,
     cooldownUntil: str(p.cooldown_until),
+    ownerSeed: os && str(os.id) ? { id: os.id, pinnedAt: str(os.pinned_at), replacedAt: str(os.replaced_at) } : null,
     bounds: {
       keys: keys.length ? keys : Object.keys(obj(obj(w)?.default_weights) ?? {}),
       min: num(b?.min) ? b!.min : WEIGHTS_BOUNDS.min, max: num(b?.max) ? b!.max : WEIGHTS_BOUNDS.max,
@@ -1196,28 +1256,22 @@ export function impactVerdict(v: ImpactView): string {
 /** True when the owner's set reads worse than the active set (the page warns; nothing stops the owner). */
 export const impactWorse = (v: ImpactView) => v.tuner.accuracy != null && v.tuner.activeAccuracy != null && v.tuner.accuracy < v.tuner.activeAccuracy - 0.0005;
 
-/** The preview, impact, pin and resume requests (bodies exactly as the routes read them). */
+/** The preview, impact and pin requests (bodies exactly as the routes read them). */
 export const pinPreviewBody = (weights: WeightsDraft) => ({ weights });
 export const pinConfirmBody = (weights: WeightsDraft, from: string) => ({ weights, confirm: true, from });
 export const impactBody = (weights: WeightsDraft, days: number) => ({ weights, days });
-export const resumeConfirmBody = (from: string) => ({ confirm: true, from });
 /** The pin's preview (no write). Never throws. */
 export const previewPin = (weights: WeightsDraft, f: typeof fetch = fetch) => ownerPost(WEIGHTS_ROUTES.pin, pinPreviewBody(weights), f);
 /** The read-only impact preview (never writes). Never throws. */
 export const previewImpact = (weights: WeightsDraft, days: number, f: typeof fetch = fetch) => ownerPost(WEIGHTS_ROUTES.replay, impactBody(weights, days), f);
 /** The pin: `from` repeats the active set's id the preview showed (a moved set is refused as stale). Never throws. */
 export const pinWeights = (weights: WeightsDraft, from: string, f: typeof fetch = fetch) => ownerPost(WEIGHTS_ROUTES.pin, pinConfirmBody(weights, from), f);
-/** The resume's preview (no write). Never throws. */
-export const previewResume = (f: typeof fetch = fetch) => ownerPost(WEIGHTS_ROUTES.resume, {}, f);
-/** The resume: `from` repeats the pinned set's id. Never throws. */
-export const resumeWeights = (from: string, f: typeof fetch = fetch) => ownerPost(WEIGHTS_ROUTES.resume, resumeConfirmBody(from), f);
 
 /** The routes' refusals in words (omega.mjs POST /api/witness-weights*, witness-tuning.mjs ownerGate and the owner writes). */
 export const WEIGHTS_ERRORS: Record<string, string> = {
   stale: "the set in force moved since the preview; the fresh preview is below, confirm again or cancel",
   unchanged: "that is already the set in force",
   invalid_weights: "the server refused the set (each tuned witness 2%–28%, Session at 2%, summing to 1). Nothing changed.",
-  not_pinned: "no owner pin holds; nothing to resume",
   tuning_frozen: "WITNESS_TUNING_MODE is default: B-11 is frozen and a pin is refused. Nothing changed.",
   decision_unweighted: "GLOBAL_DECISION_WEIGHTED is off: the engine counts the base set and a pin is refused. Nothing changed.",
   owner_only: "viewer.can_control is false. Nothing changed.",

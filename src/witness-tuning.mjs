@@ -274,10 +274,17 @@ export const withCurrentWitnesses = (w) => withStrategyAgentsWeight(withCalendar
 
 /**
  * Item 7 (owner "setuju dibangun", relayed 2026-12-03): the owner's pin of the active witness set. The stored state's
- * source is { owner: true, pinned_at } while a pin holds: the engine uses the owner's set, the tuner pauses (no
- * rollback, no activation; applyWitnessTuning returns "paused") and its replay draws the arms around the owner's set.
- * The owner's resume keeps the set active and hands it back to the tuner as its seed (source { resumed_from_owner }),
- * and the cooldown counts the pin and the resume as changes. Without a pin nothing here is read differently.
+ * source is { owner: true, pinned_at } while the owner's set is active: the engine uses it (source "owner") and the
+ * replay draws the arms around it.
+ * 2026-12-04 (owner: "Weight quorum terbukti worse, tapi maaih tunggu 7 hari, cabut aturan 7hari ini karena kita punya
+ * preview"): the owner's pin and resume no longer start the cooldown. ACTIVATION_COOLDOWN_DAYS still keeps two automatic
+ * changes (an activation or a rollback) 7 days apart.
+ * 2026-12-04 (owner: "auto tuner juga harus tetap jalan dengan konfig yang baru, dan setiap perubahan auto tuning juga
+ * harus override yang active sehingga nilai yang active adalah nilai yang riil."): the pin no longer pauses the tuner; the
+ * owner's set is its seed. Each hourly sweep runs as for any active set: the reverse shadow may roll it back to the set
+ * before the pin, and an arm better on discovery and holdout (Holm, never a rolled-back set) replaces it (source
+ * auto_tuned, { owner_seed } kept as information only). The active set in D1 is always what the engine uses. The resume
+ * is a no-op confirmation: there is nothing to resume.
  */
 export const isOwnerPinned = (state) => state?.stored === true && state?.source?.owner === true;
 /** The witnesses the owner cannot move: SESSION (context only, it never counts) stays at its B-11 weight. */
@@ -354,13 +361,22 @@ export function witnessRollbackDecision(state, replay) {
   return { rollback: false, reason: "the active weights hold" };
 }
 
-const CHANGE_KINDS = new Set(["activated", "rolled_back", "owner_pinned", "owner_resumed"]);
+/** The tuner's own changes: the cooldown runs from the last of these only (never from the owner's pin or resume). */
+const AUTO_CHANGE_KINDS = new Set(["activated", "rolled_back"]);
+/** Every change the history shows (the page's "last change"). */
+const CHANGE_KINDS = new Set([...AUTO_CHANGE_KINDS, "owner_pinned", "owner_resumed"]);
+/** Pure: the end of the cooldown after the tuner's last own change, as an ISO time; null when none runs at `now`. */
+export function autoCooldownUntil(state, now = Date.now()) {
+  const last = (state?.history || []).filter((h) => AUTO_CHANGE_KINDS.has(h.kind)).at(-1);
+  const until = last ? Date.parse(last.at) + ACTIVATION_COOLDOWN_DAYS * DAY_MS : NaN;
+  return Number.isFinite(until) && until > now ? new Date(until).toISOString() : null;
+}
 
 /** Pure: the automatic choice: the arm better on discovery and holdout with the lowest Holm p, then the larger gain. */
 export function witnessAutoDecision(state, replay, { now = Date.now() } = {}) {
-  // The owner's pin and resume are changes too (item 7): the tuner waits the cooldown after either.
-  const last = (state?.history || []).filter((h) => CHANGE_KINDS.has(h.kind)).at(-1);
-  if (last && now - Date.parse(last.at) < ACTIVATION_COOLDOWN_DAYS * DAY_MS) return { action: "none", reason: `the last change was less than ${ACTIVATION_COOLDOWN_DAYS} days ago` };
+  // The cooldown counts the tuner's own changes only (2026-12-04): the owner's pin and resume, previewed before they
+  // were confirmed, start none.
+  if (autoCooldownUntil(state, now)) return { action: "none", reason: `the tuner's last automatic change was less than ${ACTIVATION_COOLDOWN_DAYS} days ago` };
   // Ids from before a witness was added (CALENDAR 2026-11-12, STRATEGY_AGENTS 2026-11-13) never match a
   // candidate of today; production had no stored state or history when either came (D1
   // witness_weighting_state empty on both days).
@@ -381,17 +397,19 @@ export async function applyWitnessTuning(env, { replay, now = Date.now() } = {})
   if (tuningFrozen(env)) return { status: "frozen", reason: "WITNESS_TUNING_MODE default" };
   try {
     const state = await witnessTuningState(env, { now, useCache: false });
-    // The owner's pin pauses the tuner: no rollback, no activation, until the owner resumes it.
-    if (isOwnerPinned(state)) return { status: "paused", reason: "owner_pinned", id: state.id, pinned_at: state.source.pinned_at ?? state.activated_at };
+    // The owner's set is the tuner's seed (2026-12-04): the sweep runs as for any active set, and a change it makes
+    // replaces the owner's set (the decisions record "auto_tuned" from then on); who seeded it stays as information.
+    const ownerSeed = isOwnerPinned(state) ? { id: state.id, pinned_at: state.source.pinned_at ?? state.activated_at } : null;
+    const seeded = ownerSeed ? { owner_seed: ownerSeed } : {};
     const back = witnessRollbackDecision(state, replay);
     if (back.rollback) {
-      await writeState(env, { weights: state.previous, previous: null, source: { rolled_back_from: state.id }, event: { kind: "rolled_back", from: state.id, reason: back.reason }, now });
-      return { status: "rolled_back", from: state.id, to: witnessWeightsId(state.previous), reason: back.reason, weights: state.previous };
+      await writeState(env, { weights: state.previous, previous: null, source: { rolled_back_from: state.id, ...seeded }, event: { kind: "rolled_back", from: state.id, reason: back.reason }, now });
+      return { status: "rolled_back", from: state.id, to: witnessWeightsId(state.previous), reason: back.reason, weights: state.previous, ...(ownerSeed ? { replaced_owner: ownerSeed } : {}) };
     }
     const d = witnessAutoDecision(state, replay, { now });
     if (d.action === "activate") {
-      await writeState(env, { weights: d.weights, previous: state.weights, source: { auto: true, evidence: d.evidence }, event: { kind: "activated", from: state.id, reason: d.reason, evidence: d.evidence }, now });
-      return { status: "activated", id: d.id, from: state.id, reason: d.reason, evidence: d.evidence, weights: d.weights };
+      await writeState(env, { weights: d.weights, previous: state.weights, source: { auto: true, evidence: d.evidence, ...seeded }, event: { kind: "activated", from: state.id, reason: d.reason, evidence: d.evidence }, now });
+      return { status: "activated", id: d.id, from: state.id, reason: d.reason, evidence: d.evidence, weights: d.weights, ...(ownerSeed ? { replaced_owner: ownerSeed } : {}) };
     }
     return { status: "unchanged", reason: d.reason };
   } catch (e) {
@@ -405,9 +423,11 @@ export function witnessTuningMessage(result) {
   if (result.status === "activated") {
     const e = result.evidence || {};
     const p = (x) => (isNum(x) ? Math.round(x * 100) + "%" : "?");
-    return `Auto-tuning (Decision Engine witnesses): new weights active. Change: ${result.reason}. Replay: right in ${p(e.accuracy)} of decided calls against ${p(e.control_accuracy)} before (holdout ${p(e.holdout_accuracy)}). They roll back by themselves if they do worse.`;
+    const owner = result.replaced_owner ? ` They replace the owner's set ${result.replaced_owner.id} (pinned ${result.replaced_owner.pinned_at}).` : "";
+    return `Auto-tuning (Decision Engine witnesses): new weights active. Change: ${result.reason}. Replay: right in ${p(e.accuracy)} of decided calls against ${p(e.control_accuracy)} before (holdout ${p(e.holdout_accuracy)}).${owner} They roll back by themselves if they do worse.`;
   }
-  return `Auto-tuning (Decision Engine witnesses): the weights were rolled back to the previous set. Reason: ${result.reason}.`;
+  const owner = result.replaced_owner ? ` This replaces the owner's set ${result.replaced_owner.id} (pinned ${result.replaced_owner.pinned_at}) with the set before the pin.` : "";
+  return `Auto-tuning (Decision Engine witnesses): the weights were rolled back to the previous set. Reason: ${result.reason}.${owner}`;
 }
 
 // ---------------------------------------------------------------- the owner's pin (item 7)
@@ -432,11 +452,12 @@ function ownerGate(env, actor_sub) {
 }
 const sourceWord = (state) => (isOwnerPinned(state) ? "owner" : state.stored && state.id !== witnessWeightsId(EXTENDED_WITNESS_WEIGHTS) ? "auto_tuned" : "default");
 
-/** The Telegram line of the owner's pin or resume (plain words, no price). */
-export function ownerWitnessLine({ kind, id, change, cooldownUntil = null }) {
-  return kind === "pinned"
-    ? `XAUUSD SYSTEM · Decision Engine witness weights pinned by the owner (${id}): ${change}. Auto-tuning paused until the owner resumes it.`
-    : `XAUUSD SYSTEM · Decision Engine witness weights handed back to auto-tuning by the owner (${id} stays active as its seed); the next automatic change no earlier than ${cooldownUntil}.`;
+/** What the tuner does with the owner's set (2026-12-04): it keeps running from it. */
+export const OWNER_SEED_WORD = "the tuner keeps running from this set: an hourly sweep replaces it only with a set better on discovery and holdout (Holm), and the reverse shadow may roll it back to the set before the pin";
+/** The Telegram line of the owner's pin (plain words, no price). */
+export function ownerWitnessLine({ id, change, cooldownUntil = null }) {
+  const wait = cooldownUntil ? ` The tuner's next automatic activation no earlier than ${cooldownUntil} (${ACTIVATION_COOLDOWN_DAYS} days after its own last change); a reverse-shadow rollback may still come earlier.` : "";
+  return `XAUUSD SYSTEM · Decision Engine witness weights set by the owner (${id}): ${change}. Active now; ${OWNER_SEED_WORD}.${wait}`;
 }
 
 /**
@@ -457,7 +478,7 @@ export async function setOwnerWitnessWeights(env, { weights, confirm = false, fr
     const preview = {
       from: state.id, from_weights: state.weights, from_source: sourceWord(state),
       to: toId, weights: to, sum, change: weightsChange(to, state.weights), change_from_default: weightsChange(to),
-      tuner: pinned ? "paused (already pinned)" : "pauses until the owner resumes it", bounds: OWNER_WITNESS_BOUNDS
+      tuner: OWNER_SEED_WORD, cooldown_until: autoCooldownUntil(state, now), bounds: OWNER_WITNESS_BOUNDS
     };
     if (pinned && toId === state.id) return { ok: true, changed: false, preview };
     if (confirm !== true) return { ok: true, confirm_required: true, preview };
@@ -467,7 +488,7 @@ export async function setOwnerWitnessWeights(env, { weights, confirm = false, fr
     await writeState(env, { weights: to, previous: pinned ? state.previous : state.weights, source: { owner: true, pinned_at: pinned ? (state.source.pinned_at ?? at) : at }, event: { kind: "owner_pinned", from: state.id, reason: preview.change }, now });
     replayCache = null;
     await omegaEvent(env.DB, now, "owner", "witness_weights_pinned", { from_id: state.id, to_id: toId, from: state.weights, to, change: preview.change });
-    await tell(send, ownerWitnessLine({ kind: "pinned", id: toId, change: preview.change }));
+    await tell(send, ownerWitnessLine({ id: toId, change: preview.change, cooldownUntil: preview.cooldown_until }));
     return { ok: true, changed: true, active: { id: toId, weights: to, source: "owner", pinned_at: at }, preview };
   } catch (e) {
     return { ok: false, error: "unavailable", detail: String(e?.message ?? e).slice(0, 160) };
@@ -475,28 +496,14 @@ export async function setOwnerWitnessWeights(env, { weights, confirm = false, fr
 }
 
 /**
- * The owner's resume: {} previews; { confirm: true, from } hands the pinned set back to the tuner as its seed (it stays
- * active; the arms are drawn around it; the reverse shadow compares it with the set before the pin). Refused as
- * "not_pinned" without a pin and "stale" when the active set is no longer `from`.
+ * The owner's resume, kept for compatibility (2026-12-04): the pin no longer pauses the tuner, so there is nothing to
+ * resume. Any call (preview or confirm) answers that the tuner is already running; nothing is written, no Omega event,
+ * no Telegram line. The owner is checked as for every owner route.
  */
-export async function resumeWitnessTuning(env, { confirm = false, from = null, actor_sub = null, now = Date.now(), send = null } = {}) {
+export async function resumeWitnessTuning(env, { actor_sub = null } = {}) {
   const refused = ownerGate(env, actor_sub);
   if (refused) return refused;
-  try {
-    const state = await witnessTuningState(env, { now, useCache: false });
-    if (!isOwnerPinned(state)) return { ok: false, error: "not_pinned", http_status: 409 };
-    const cooldownUntil = new Date(now + ACTIVATION_COOLDOWN_DAYS * DAY_MS).toISOString();
-    const preview = { active: state.id, weights: state.weights, pinned_at: state.source.pinned_at ?? state.activated_at, auto_before_pin: state.previous ? { id: witnessWeightsId(state.previous), weights: state.previous } : null, cooldown_until: cooldownUntil, cooldown_days: ACTIVATION_COOLDOWN_DAYS };
-    if (confirm !== true) return { ok: true, confirm_required: true, preview };
-    if (typeof from !== "string" || from !== state.id) return { ok: false, error: "stale", preview, http_status: 409 };
-    await writeState(env, { weights: state.weights, previous: state.previous, source: { resumed_from_owner: true, pinned_at: preview.pinned_at }, event: { kind: "owner_resumed", from: state.id, reason: "the owner handed the set back to auto-tuning" }, now });
-    replayCache = null;
-    await omegaEvent(env.DB, now, "owner", "witness_weights_resumed", { active_id: state.id, auto_before_id: preview.auto_before_pin?.id ?? null, cooldown_until: cooldownUntil });
-    await tell(send, ownerWitnessLine({ kind: "resumed", id: state.id, cooldownUntil }));
-    return { ok: true, changed: true, active: { id: state.id, weights: state.weights, source: sourceWord({ ...state, source: { resumed_from_owner: true } }) }, preview };
-  } catch (e) {
-    return { ok: false, error: "unavailable", detail: String(e?.message ?? e).slice(0, 160) };
-  }
+  return { ok: true, changed: false, tuner: "running", detail: "the tuner is already running: the owner's pin no longer pauses it (2026-12-04), so there is nothing to resume" };
 }
 
 /** Pure: how often the replay, with the weights each decision was made with, matches the recorded quorum check. */
@@ -614,18 +621,24 @@ export async function loadDecisions(db, sinceIso) {
 let replayCache = null;
 const READ_CACHE_MS = 5 * 60_000;
 
-/** Pure: the owner's pin as the page shows it: whether a pin holds, the tuner's state, the cooldown and the bounds. */
+/**
+ * Pure: the owner's pin as the page shows it: whether the owner's set is active, the tuner's state, the cooldown and the
+ * bounds. `pinned` is false once the tuner has replaced the owner's set; `owner_seed` then says which set of the owner's
+ * it replaced (information only).
+ */
 export function ownerPinView(env, active, state, now = Date.now()) {
   const pinned = active?.source === "owner";
+  const seed = !pinned && active?.source === "auto_tuned" && state?.source?.owner_seed?.id ? state.source.owner_seed : null;
   const last = (state?.history || []).filter((h) => CHANGE_KINDS.has(h.kind)).at(-1) ?? null;
-  const until = last ? Date.parse(last.at) + ACTIVATION_COOLDOWN_DAYS * DAY_MS : NaN;
+  const cooldownUntil = autoCooldownUntil(state, now);
   const tuner = active?.source === "base" ? "off" : active?.frozen ? "frozen" : pinned ? "owner_pinned" : "auto";
   return {
     pinned, tuner, can_pin: tuner === "auto" || tuner === "owner_pinned",
     pinned_at: pinned ? (active.pinned_at ?? null) : null,
     auto_before_pin: pinned && state?.previous ? { id: witnessWeightsId(state.previous), weights: state.previous } : null,
     last_change: last ? { kind: last.kind, at: last.at, id: last.id ?? null } : null,
-    cooldown_until: Number.isFinite(until) && until > now ? new Date(until).toISOString() : null,
+    cooldown_until: cooldownUntil,
+    owner_seed: seed ? { id: seed.id, pinned_at: seed.pinned_at ?? null, replaced_at: state.activated_at ?? null } : null,
     bounds: OWNER_WITNESS_BOUNDS
   };
 }
@@ -658,8 +671,10 @@ export async function readWitnessTuning(env, { days = WITNESS_REPLAY_DAYS, now =
   const active = await activeWitnessTuning(env, { now });
   const state = await witnessTuningState(env, { now });
   const { decisions, outcome } = await loadReplayInputs(env, { days, now });
-  // While the owner's pin holds, the arms are drawn around the owner's set and there is no reverse shadow (paused).
-  const comparison = compareWitnessWeights({ decisions, outcome, active: active.weights, previous: active.source === "auto_tuned" ? state.previous : null, activatedAt: active.source === "auto_tuned" ? state.activated_at : null, now });
+  // The arms are drawn around the active set; the reverse shadow compares it with the set before it, the owner's set
+  // as any other (2026-12-04: the pin no longer pauses the tuner).
+  const shadow = active.source === "auto_tuned" || active.source === "owner";
+  const comparison = compareWitnessWeights({ decisions, outcome, active: active.weights, previous: shadow ? state.previous : null, activatedAt: shadow ? state.activated_at : null, now });
   const owner = active.source === "owner";
   const value = {
     window_days: days, scoring: SCORING_VERSION, mode: active.frozen ? "default" : active.source === "base" ? "off" : owner ? "owner_pinned" : "auto",

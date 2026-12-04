@@ -31,9 +31,29 @@
 //     confirmation amd_distribution_15r keeps its plan on a side only when that side is corroborated (an uncorroborated
 //     plan is dropped before the consensus). Counter-absorption is a caution, never a block, in every mode.
 //
+// AMD_GUARD_SCOPE  all | trend (code default and wrangler.jsonc "all"; owner 2026-12-03, relayed: "masih demo jadi
+//   kerjakan sekarang"). Read only while the guard is "on"; record and off ignore it.
+//   - all: today's rule byte for byte: while active, both sides fail the check.
+//   - trend: while active, the side with the trend passes with a "noted only" detail and the other side fails. With the
+//     trend is zone_ahead's own rule (src/zone-types.mjs zoneAhead): dir x strategy.trend >= ZONE_TREND_LEAN. No readable
+//     trend: both sides fail, as all.
+//   The scope changes what the guard's evidence means, so "on" records stamp `rule_version` ("C", or "C+scope:trend") and
+//   the metrics keep the versions apart.
+//
+// The "on" counterfactual (record only; owner via the orchestrator 2026-12-03 after AMD-ON-20261203): under "on" the
+// council is skipped while both sides are blocked, so a side held back by this check alone left no record to score.
+// buildDecisionRecord now records, for each side whose every other check passes ("otherwise clean"), what it would have
+// traded: `amd_guard.would_block_sides` (blocked by this check alone), `amd_guard.exempt_sides` (let through by the
+// trend scope), `amd_guard.counterfactual` (price-free: side, kind, basis, agent) and the levels in the sibling
+// `amd_counterfactual` (decide()'s own selection with the side's check lifted, or the decision's own trade on an exempt
+// side it traded). The 5-minute step scores each with the unchanged cellCOutcome into `amd_outcome_sides`. Nothing here
+// changes a stance, a guardrail, a council call, the EA signal or Omega.
+//
 // Hash impact: none of this is in ENGINE_CODE (src/ledger-omega4.mjs), and src/ea-signal.mjs is unchanged, so
 // ENGINE_CODE_HASH and ENGINE_BEHAVIOUR_HASH stay as they are and neither switch is an era switch: v4 replays each
 // recorded signal, so a decision the guard makes WAIT is simply not a signal there either.
+
+import { ZONE_TREND_LEAN } from "./zone-types.mjs";
 
 export const AMD_GUARD_VERSION = "cryptophys.amd-guard.v1";
 export const AMD_GUARD_MODES = Object.freeze(["off", "record", "on"]);
@@ -59,6 +79,13 @@ const modeOf = (raw) => { const v = String(raw ?? "").trim().toLowerCase(); retu
 export const amdManipulationGuardMode = (env) => modeOf(env?.AMD_MANIPULATION_GUARD_MODE);
 /** Pure: AMD_CORROBORATION_MODE ("off" unless "record" or "on"). */
 export const amdCorroborationMode = (env) => modeOf(env?.AMD_CORROBORATION_MODE);
+export const AMD_GUARD_SCOPES = Object.freeze(["all", "trend"]);
+/** Pure: AMD_GUARD_SCOPE ("all" unless "trend"). */
+export const amdGuardScope = (env) => (String(env?.AMD_GUARD_SCOPE ?? "").trim().toLowerCase() === "trend" ? "trend" : "all");
+/** Pure: the rule version an "on" record carries: "C" (scope all, the rule as it has been) or "C+scope:trend". */
+export const amdGuardRuleVersion = (scope) => (scope === "trend" ? `${AMD_GUARD_RULE.cell}+scope:trend` : AMD_GUARD_RULE.cell);
+/** The rule version of an "on" record stored before the scope existed (always scope all). */
+export const AMD_GUARD_RULE_VERSION_ALL = AMD_GUARD_RULE.cell;
 
 const sign = (v) => (typeof v === "number" && Number.isFinite(v) ? Math.sign(v) : 0);
 const sideWord = (dir) => (dir > 0 ? "BUY" : "SELL");
@@ -80,6 +107,28 @@ export function amdGuardCheck(a) {
   const dir = sign(a.direction);
   const swept = dir > 0 ? "a sell-side sweep below the accumulation" : dir < 0 ? "a buy-side sweep above the accumulation" : "a sweep of the accumulation";
   return { id: AMD_GUARD_CHECK, pass: false, detail: `the AMD phase reads MANIPULATION (${swept}, not reclaimed): no new entry until it reclaims or resolves` };
+}
+
+const isNum = (v) => typeof v === "number" && Number.isFinite(v);
+const r2 = (x) => Math.round(x * 100) / 100;
+
+/**
+ * Pure, price-free: the check each side carries in "on" under `scope`, with `trend` the strategy's trend lean
+ * (strategy.trend). Scope all, or the rule inactive: amdGuardCheck's one check on both sides (today's object). Scope
+ * trend while active: the side with the trend (dir x lean >= ZONE_TREND_LEAN, zone_ahead's rule) passes, noted only;
+ * the other side fails; no readable lean, both fail. Returns { long, short, scope, trend_lean, exempt }.
+ */
+export function amdGuardSideChecks(a, { scope = "all", trend = null } = {}) {
+  const c = amdGuardCheck(a);
+  const lean = isNum(trend) ? r2(trend) : null;
+  if (c.pass || scope !== "trend") return { long: c, short: c, scope: scope === "trend" ? "trend" : "all", trend_lean: scope === "trend" ? lean : null, exempt: [] };
+  const read = c.detail.replace(/:\s*no new entry.*$/, "");
+  const leanWord = lean === null ? null : `${lean > 0 ? "+" : ""}${lean}`;
+  const of = (dir, word) => (lean !== null && dir * lean >= ZONE_TREND_LEAN
+    ? { id: AMD_GUARD_CHECK, pass: true, detail: `${read}, but the trend (lean ${leanWord}) is with the ${word}: noted only (AMD guard scope trend)` }
+    : c);
+  const long = of(1, "long"), short = of(-1, "short");
+  return { long, short, scope: "trend", trend_lean: lean, exempt: [...(long.pass ? ["long"] : []), ...(short.pass ? ["short"] : [])] };
 }
 
 /**
@@ -125,7 +174,7 @@ function readingOf(a) {
  * Pure: decision.amd_guard ("record" or "on"), price-free. `would_block`: the guard holds (on) or would have held
  * (record) a BUY or SELL; `side` that side. In "on" a held decision is a WAIT whose overruled names AMD_GUARD_CHECK.
  */
-export function amdGuardRecord({ mode, analysis = null, stance = "WAIT", overruled = null } = {}) {
+export function amdGuardRecord({ mode, analysis = null, stance = "WAIT", overruled = null, on = null } = {}) {
   const active = manipulationActive(analysis);
   const heldOn = mode === "on" && Array.isArray(overruled?.failed) && overruled.failed.some((f) => f?.check === AMD_GUARD_CHECK);
   const wanted = heldOn ? overruled.wanted : stance;
@@ -134,8 +183,43 @@ export function amdGuardRecord({ mode, analysis = null, stance = "WAIT", overrul
   return {
     version: AMD_GUARD_VERSION, mode, rule: AMD_GUARD_RULE.cell, reason: AMD_GUARD_CHECK,
     ...readingOf(analysis), active, analyzed: Boolean(analysis && typeof analysis === "object"),
-    would_block: would, applied: would && mode === "on", side: would ? sideWord(dir) : null
+    would_block: would, applied: would && mode === "on", side: would ? sideWord(dir) : null,
+    // "on" only (record and off stay as they were): the scope, its rule version and the otherwise-clean sides.
+    ...(mode === "on" ? amdGuardOnPart(on) : {})
   };
+}
+
+const SIDE_KEYS = ["long", "short"];
+/** Pure, price-free: the "on" part of decision.amd_guard (scope, rule version, the otherwise-clean sides). */
+function amdGuardOnPart(on) {
+  const scope = on?.scope === "trend" ? "trend" : "all";
+  const sides = (v) => (Array.isArray(v) ? SIDE_KEYS.filter((k) => v.includes(k)) : []);
+  const cf = Array.isArray(on?.counterfactual) ? on.counterfactual.filter((x) => x && SIDE_KEYS.includes(x.side)).map((x) => ({
+    side: x.side, kind: x.kind === "exempt" ? "exempt" : "blocked", basis: x.basis === "decision" || x.basis === "council" ? x.basis : "engine_plan",
+    trade: x.trade === true, agent: typeof x.agent === "string" ? x.agent : null, held_by: typeof x.held_by === "string" ? x.held_by : null
+  })) : [];
+  return {
+    scope, rule_version: amdGuardRuleVersion(scope), trend_lean: isNum(on?.trend_lean) ? r2(on.trend_lean) : null,
+    exempt_sides: sides(on?.exempt), would_block_sides: sides(on?.would_block_sides), counterfactual: cf
+  };
+}
+
+/**
+ * Pure: the "on" sides worth a counterfactual from the side guardrails ({ long, short }, each { checks }) and the
+ * scope's exempt sides: "blocked" when this check is the side's only failing check, "exempt" when the scope let the side
+ * through and no check fails. A side failing any other check gives nothing.
+ */
+export function amdCleanSides(guards, exempt = []) {
+  const out = [];
+  for (const k of SIDE_KEYS) {
+    const checks = Array.isArray(guards?.[k]?.checks) ? guards[k].checks : [];
+    const amd = checks.find((c) => c?.id === AMD_GUARD_CHECK);
+    if (!amd) continue;
+    const failing = checks.filter((c) => c && c.pass === false);
+    if (amd.pass === false && failing.length === 1) out.push({ side: k, kind: "blocked" });
+    else if (amd.pass === true && failing.length === 0 && exempt.includes(k)) out.push({ side: k, kind: "exempt" });
+  }
+  return out;
 }
 
 /**

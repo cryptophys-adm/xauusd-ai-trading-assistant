@@ -285,8 +285,11 @@ import { pruneModeShadowRecords } from "./mode-shadow-record.mjs";
 import { readPublicProjection, recapsLimit } from "./public-projection.mjs";
 import { publicAnalysis } from "./public-analysis.mjs";
 import { readPatterns, runPatternsStep } from "./public-patterns.mjs";
+import { readHarmonics, runHarmonicsStep } from "./public-harmonics.mjs";
 import { smcConfirmStep } from "./smc-confirm-step.mjs";
 import { amdOutcomeStep } from "./amd-guard-step.mjs";
+import { harmonicNavOutcomeStep } from "./harmonic-nav-step.mjs";
+import { harmonic1mOutcomeStep } from "./harmonic-1m-step.mjs";
 import { readPublicWarRoom, readPublicWarRoomScene } from "./public-warroom.mjs";
 import { readPublicTrackRecord } from "./public-track-record.mjs";
 import { ownerModify, setDelegation, setDelegateMode, ensureHitlSchema } from "./omega-hitl.mjs";
@@ -1709,6 +1712,15 @@ export class PublicProjection extends WorkerEntrypoint<Env> {
     return readPatterns(this.env, { sinceCloseMs: input?.sinceCloseMs ?? null }) as Promise<JsonObject>;
   }
   /**
+   * PH1 (owner 2026-12-03, for CTA's harmonic signals on every chart): the harmonic XABCD patterns of 1m, 5m, 15m, 1H, 4H
+   * and daily the 5-minute step wrote, from one KV key and nothing else (no detector run, strategy, decision or
+   * feature-switch read per call; src/public-harmonics.mjs). Empty unless HARMONIC_PATTERNS_MODE is "on". `sinceCloseMs`
+   * equal to the stored at_close_ms answers { unchanged: true }.
+   */
+  async harmonics(input?: { sinceCloseMs?: number }): Promise<JsonObject> {
+    return readHarmonics(this.env, { sinceCloseMs: input?.sinceCloseMs ?? null }) as Promise<JsonObject>;
+  }
+  /**
    * The latest War Room reading of one source (owner 2026-11-18, confirmed: "Real-time analysis"): "15m", "1h", "4h",
    * "1d" (a room's bias, reasons and metrics) or "news" (the 24-hour digest). Never the decision, its confidence or a
    * price (src/public-warroom.mjs).
@@ -1884,7 +1896,7 @@ export class OmegaGateway extends WorkerEntrypoint<Env> {
   }
   /**
    * Item 7: the owner's pin of the Decision Engine's witness weights, through the Omega Worker's POST /api/witness-weights
-   * ({ weights } previews, { weights, confirm: true, from } pins and pauses the tuner); setOwnerWitnessWeights checks the
+   * ({ weights } previews, { weights, confirm: true, from } pins; the tuner keeps running from the owner's set, 2026-12-04); setOwnerWitnessWeights checks the
    * owner again, writes D1 witness_weighting_state, the omega_events row and one Telegram line.
    */
   async setWitnessWeights(input: { weights?: unknown; confirm?: boolean; from?: unknown; actor?: string; actor_sub?: string | null }): Promise<JsonObject> {
@@ -1892,7 +1904,7 @@ export class OmegaGateway extends WorkerEntrypoint<Env> {
     const r = await setOwnerWitnessWeights(this.env, { weights: input?.weights, confirm: input?.confirm === true, from: typeof input?.from === "string" ? input.from : null, actor_sub: input?.actor_sub ?? null, send: (t: string) => sendTelegram(this.env, t) });
     return r as unknown as JsonObject;
   }
-  /** Item 7: the owner's POST /api/witness-weights/resume ({} previews, { confirm: true, from } hands the set back to the tuner). */
+  /** Item 7: the owner's POST /api/witness-weights/resume, a no-op confirmation since 2026-12-04 (the tuner is already running). */
   async resumeWitnessWeights(input: { confirm?: boolean; from?: unknown; actor?: string; actor_sub?: string | null }): Promise<JsonObject> {
     await this.fs();
     const r = await resumeWitnessTuning(this.env, { confirm: input?.confirm === true, from: typeof input?.from === "string" ? input.from : null, actor_sub: input?.actor_sub ?? null, send: (t: string) => sendTelegram(this.env, t) });
@@ -3051,6 +3063,13 @@ async function runLedgerStep(env: Env): Promise<void> {
     const pt = await runPatternsStep(env) as { status?: string };
     if (pt?.status === "written" || pt?.status === "failed") console.log("public_patterns", JSON.stringify(pt));
   } catch (e) { console.error("public_patterns_failed", e instanceof Error ? e.message : String(e)); }
+  // PH1 (src/public-harmonics.mjs, 2026-12-03): the public harmonic patterns of 1m, 5m, 15m, 1H, 4H and daily for CTA,
+  // detected on a new close of each chart only, written to one KV key only when they changed; empty unless
+  // HARMONIC_PATTERNS_MODE is "on".
+  try {
+    const ph = await runHarmonicsStep(env) as { status?: string };
+    if (ph?.status === "written" || ph?.status === "failed") console.log("public_harmonics", JSON.stringify(ph));
+  } catch (e) { console.error("public_harmonics_failed", e instanceof Error ? e.message : String(e)); }
   // SMC_CONFIRM_MODE record/on (src/smc-confirm-step.mjs): finishes each recent decision's 5m confirmation.
   try {
     const sc = await smcConfirmStep(env) as { status?: string };
@@ -3061,6 +3080,16 @@ async function runLedgerStep(env: Env): Promise<void> {
     const ao = await amdOutcomeStep(env) as { status?: string };
     if (ao?.status === "written" || ao?.status === "failed") console.log("amd_outcome", JSON.stringify(ao));
   } catch (e) { console.error("amd_outcome_failed", e instanceof Error ? e.message : String(e)); }
+  // PR-H2 (src/harmonic-nav-step.mjs): the harmonic navigator's live and shadow arms, scored as the AMD counterfactuals.
+  try {
+    const hn = await harmonicNavOutcomeStep(env) as { status?: string };
+    if (hn?.status === "written" || hn?.status === "failed") console.log("harmonic_nav_outcome", JSON.stringify(hn));
+  } catch (e) { console.error("harmonic_nav_outcome_failed", e instanceof Error ? e.message : String(e)); }
+  // PR-H5 (src/harmonic-1m-step.mjs): the 1m harmonic PRZ's live and shadow arms, scored as the navigator's.
+  try {
+    const h1 = await harmonic1mOutcomeStep(env) as { status?: string };
+    if (h1?.status === "written" || h1?.status === "failed") console.log("harmonic_1m_outcome", JSON.stringify(h1));
+  } catch (e) { console.error("harmonic_1m_outcome_failed", e instanceof Error ? e.message : String(e)); }
   // Range mode's breakout exit (owner 2026-11-18): back to the mode it came from once the 1H regime trends.
   try {
     const x = await rangeExitStep(env) as { status?: string };

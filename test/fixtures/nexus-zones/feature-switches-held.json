@@ -410,6 +410,52 @@
       "write": "feature-switch"
     },
     {
+      "key": "HARMONIC_NAV_MODE",
+      "label": "Harmonic navigator",
+      "description": "PR-H2: the 1H, 4H and daily harmonic patterns that pass the HARMONIC_PRZ gate, read per side of each 15m decision: with (a confirmed reversal in the side's direction, not yet at T2), against (a live reversal zone ahead nearer than the R the side needs) or none. on informs and never blocks: one caution on an against side, one support line for the council on a with side, and the with pattern's T1/T2 as harmonic key levels (target candidates); no stop is moved. record stamps decision.harmonic_nav and what on would decide, with everything else as off. Both record and on keep the other arm as a shadow, scored by the ledger step. off computes nothing.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "config",
+      "config_value": "record",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
+      "key": "HARMONIC_1M_PRZ_MODE",
+      "label": "Harmonic 1m PRZ",
+      "description": "PR-H5: the 1m harmonic patterns (the feed's closed 1m bars, the Harmonics page's 240-bar window) that pass the gate (geometry >= 0.70, no disjoint projections, width <= 1.2 in the 1m ATR), with D formed at most 15 closed 1m bars ago; INVALIDATED and EXPIRED never count, and a stale or failed 1m chart gives nothing. on: a D_IN_PRZ or confirmed reversal with GMI absorption, a lens B sweep or a 15m CHoCH+ on its side adds its PRZ low, mid and high as key levels (weight 0.6 x the 1m weight 0.5), a confirmed reversal adds its T1/T2 as target candidates, and per side one support line (a confirmed 1m reversal with it) or one caution (a live 1m PRZ against it, nearer than the R it needs) for the council; it informs and never blocks, and no stop is moved. record stamps decision.harmonic_1m and what on would change, with everything else as off; both keep the other arm as a shadow, scored by the ledger step. off computes nothing.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "config",
+      "config_value": "record",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
       "key": "GRID_ADAPT_MODE",
       "label": "Grid adaptation",
       "description": "The grid's automatic entry and stop per strategy and regime, chosen once a UTC day; off keeps every plan's own entry and stop.",
@@ -538,6 +584,28 @@
         "per_trade_r": null,
         "last_at": null
       }
+    },
+    {
+      "key": "AMD_GUARD_SCOPE",
+      "label": "AMD guard scope",
+      "description": "Which side the AMD manipulation guard holds back while it is on and the manipulation is active. all: both sides, as the guard has always done. trend: only the side against the trend; the side with the trend (the same trend reading and threshold the opposing-zone-ahead check uses) passes, noted only. With no readable trend both sides stay blocked. Has no effect while the guard is record or off.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "all",
+        "trend"
+      ],
+      "value": "all",
+      "source": "config",
+      "config_value": "all",
+      "default_value": "all",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
     },
     {
       "key": "AMD_CORROBORATION_MODE",
@@ -736,6 +804,29 @@
       "source": "default",
       "config_value": null,
       "default_value": "record",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
+      "key": "PRE_COUNCIL_GATES_MODE",
+      "label": "Pre-council gates",
+      "description": "The EA signal's gates that are knowable at the 15m close (the kill switch, Omega's pause, the event blackout, the strategy arm, the range mode and the range strategies' cell gate), read before the council. on adds a held gate's failing check (pre_kill, pre_pause, pre_blackout, pre_arm, pre_range_mode, pre_cell_gate) to the side(s) it holds, so a BUY or SELL that could not be entered becomes WAIT and, with both sides closed, the council is not asked; a blackout bar is then a WAIT and sends no signal to the Signal Ledger. record stores each gate's state, would_hold and the council call on would remove, with no behaviour change; off reads nothing. The EA signal keeps its own gates either way.",
+      "group": "agents",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "config",
+      "config_value": "record",
+      "default_value": "off",
       "set_by": null,
       "set_at": null,
       "era_switch": false,

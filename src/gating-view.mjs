@@ -44,6 +44,7 @@ import { gridAdaptMode } from "./grid-adapt.mjs";
 import { CELL_GATE, RANGE_GATED_AGENTS, cellGateOf } from "./htf-cells.mjs";
 import { TP1_MIN_R, tp1MinROf, SQUEEZE_RULE } from "./strategy-engine.mjs";
 import { ZONE_NEED } from "./zone-types.mjs";
+import { readHarmonicNavMetrics } from "./harmonic-nav-metrics.mjs";
 
 export const GATING_VIEW_SCHEMA = "cryptophys.gating-view.v1";
 
@@ -54,6 +55,8 @@ export const GATING_VIEW_SCHEMA = "cryptophys.gating-view.v1";
  * limit_first are Omega settings rows).
  */
 export const GATING_FS1_CONTROLS = Object.freeze(["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "SMC_ZONE_AHEAD_MODE", "TP1_KEY_ZONE_MODE", "ROOM_BREAKOUT_WAIVE", "AGENT_VETO_RULE", "COUNCIL_CONF_RETRY", "SMC_CONFIRM_MODE", "AMD_MANIPULATION_GUARD_MODE", "AMD_CORROBORATION_MODE",
+  // The AMD guard's scope (2026-12-03), on the AMD guard node.
+  "AMD_GUARD_SCOPE",
   // Gating phase 2, PR-G2.1 (owner "Ok fase 2"): the five FS1 rows behind the room check, the council skip, the cell gate and
   // the event blackout (two number rows, step 15), changed here through the same FS1 POST.
   "SQUEEZE_GUARD", "COUNCIL_SKIP_BLOCKED", "RANGE_CELL_GATE", "BLACKOUT_BEFORE_MINUTES", "BLACKOUT_AFTER_MINUTES",
@@ -65,7 +68,7 @@ export const GATING_FS1_CONTROLS = Object.freeze(["ZONE_PRIORITY", "ZONE_AHEAD_M
   "STRATEGY_VETOES_OFF"]);
 // RFC2c: its three switches are shown read only (changed on the Feature switches page); so is ICT_SETUP_MODE
 // (src/ict-setup.mjs), on the ICT setup node; and RFC2c's follow-up ORB_REGIME_ROUTER_MODE.
-export const GATING_FS1_READ_ONLY = Object.freeze(["GRID_ADAPT_MODE", "HARMONIC_PRZ_LEVEL_MODE", "profit_lock_gate", "limit_first", "SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE", "ICT_SETUP_MODE", "ORB_REGIME_ROUTER_MODE", "MSS_WITNESS_MODE"]);
+export const GATING_FS1_READ_ONLY = Object.freeze(["GRID_ADAPT_MODE", "HARMONIC_PRZ_LEVEL_MODE", "HARMONIC_NAV_MODE", "HARMONIC_1M_PRZ_MODE", "profit_lock_gate", "limit_first", "SL_LIQUIDITY_BUFFER_MODE", "LIMIT_FIRST_DISCIPLINE_MODE", "SCALP_HORIZON_WEIGHTS_MODE", "ICT_SETUP_MODE", "ORB_REGIME_ROUTER_MODE", "MSS_WITNESS_MODE", "PRE_COUNCIL_GATES_MODE"]);
 export const GATING_FS1_KEYS = Object.freeze([...GATING_FS1_CONTROLS, ...GATING_FS1_READ_ONLY]);
 
 /** The Omega settings the page shows; the first two are the owner's controls here (POST /omega/api/settings). */
@@ -182,7 +185,25 @@ export function decisionPart(d, { now = Date.now() } = {}) {
     // price-free (states, sides, counts and R); null when the decision has none (the switch off, or before PR-RFC2a).
     amd_guard: amdGuardPart(d.amd_guard), amd_corroboration: amdCorroborationPart(d.amd_corroboration), amd_outcome: amdOutcomePart(d.amd_outcome),
     // ICT_SETUP_MODE (src/ict-setup.mjs): the decision's ICT setup, price-masked (states, sides, bars ago, ATR distances).
-    ict_setup: ictSetupPart(d.ict_setup)
+    ict_setup: ictSetupPart(d.ict_setup),
+    // PRE_COUNCIL_GATES_MODE (src/pre-council-gates.mjs): each gate's state and the sides it holds, price-free; null when off.
+    pre_gates: preGatesPart(d.pre_gates)
+  };
+}
+
+const PRE_GATES = ["kill", "pause", "blackout", "arm", "range_mode", "cell_gate"];
+const sideKeys = (v) => (Array.isArray(v) ? v.filter((k) => k === "long" || k === "short") : []);
+/** Pure: decision.pre_gates as the page shows it (gate states, held sides, would_hold), or null. */
+export function preGatesPart(p) {
+  if (!p || typeof p !== "object") return null;
+  const g = p.gates && typeof p.gates === "object" ? p.gates : {};
+  const ids = (v) => (Array.isArray(v) ? v.filter((x) => PRE_GATES.includes(x)) : []);
+  return {
+    mode: str(p.mode, 10),
+    gates: Object.fromEntries(PRE_GATES.map((id) => [id, g[id] && typeof g[id] === "object" ? { hold: g[id].hold === true, sides: sideKeys(g[id].sides), detail: str(g[id].detail, 240) } : null])),
+    held: { long: ids(p.held?.long), short: ids(p.held?.short) },
+    would_hold: Array.isArray(p.would_hold) ? ids(p.would_hold) : null,
+    council_call_would_skip: p.council_call_would_skip === true, applied: p.applied === true
   };
 }
 
@@ -214,11 +235,15 @@ export function ictSetupPart(x) {
 
 const bool = (v) => (v === true ? true : v === false ? false : null);
 const sideWord = (v) => (v === "BUY" || v === "SELL" ? v : null);
+const sidesOf = (v) => (Array.isArray(v) ? ["long", "short"].filter((k) => v.includes(k)) : []);
 /** Pure: decision.amd_guard as the page shows it, or null. */
 export function amdGuardPart(g) {
   if (!g || typeof g !== "object") return null;
   return { mode: str(g.mode, 10), state: str(g.state, 20), direction: num(g.direction), reclaimed: bool(g.reclaimed), active: g.active === true, analyzed: g.analyzed !== false,
-    would_block: g.would_block === true, applied: g.applied === true, side: sideWord(g.side), reason: str(g.reason, 40) };
+    would_block: g.would_block === true, applied: g.applied === true, side: sideWord(g.side), reason: str(g.reason, 40),
+    // "on" only (2026-12-03): the scope, its rule version and the otherwise-clean sides (price-free words).
+    ...(g.mode === "on" ? { scope: g.scope === "trend" ? "trend" : "all", rule_version: str(g.rule_version, 30), trend_lean: num(g.trend_lean),
+      exempt_sides: sidesOf(g.exempt_sides), would_block_sides: sidesOf(g.would_block_sides) } : {}) };
 }
 /** Pure: decision.amd_corroboration as the page shows it (each side's corroboration and counter-absorption), or null. */
 export function amdCorroborationPart(c) {
@@ -578,6 +603,37 @@ export function harmonicPrzPart(d) {
   };
 }
 
+/**
+ * PR-H2: the latest decision's harmonic navigator record (decision.harmonic_nav), price-free, or null while it carries none
+ * (HARMONIC_NAV_MODE off): the mode, whether it applied, each side's label and its with / against reading in R, the
+ * cautions and supports (texts masked), the T1/T2 key levels added, and the shadow arm's stance (never its trade's
+ * prices); `metrics` the live arm against the shadow arm (src/harmonic-nav-metrics.mjs), or null.
+ */
+export function harmonicNavPart(d, metrics = null) {
+  const t = d?.harmonic_nav;
+  if (!t || typeof t !== "object" || (t.mode !== "record" && t.mode !== "on")) return null;
+  const words = ["with", "against", "mixed", "none"];
+  const sideOf = (x) => {
+    const w = x?.with && typeof x.with === "object" ? x.with : null, a = x?.against && typeof x.against === "object" ? x.against : null;
+    return {
+      label: words.includes(x?.label) ? x.label : "none",
+      with: w ? { pattern: str(w.pattern, 24), tf: str(w.tf, 8), state: str(w.state, 24), progress: str(w.progress, 16), t1_r: num(w.t1_r), t2_r: num(w.t2_r), stop_beyond_invalidation: typeof w.stop_beyond_invalidation === "boolean" ? w.stop_beyond_invalidation : null } : null,
+      against: a ? { pattern: str(a.pattern, 24), tf: str(a.tf, 8), state: str(a.state, 24), dist_r: num(a.dist_r), dist_atr: num(a.dist_atr), need_r: num(a.need_r), inside: a.inside === true } : null
+    };
+  };
+  const text = (x) => (typeof x === "string" ? maskPrices(str(x, 240) ?? "") : null);
+  const sh = t.shadow && typeof t.shadow === "object" ? t.shadow : null;
+  return {
+    mode: t.mode, applied: t.applied === true && t.mode === "on",
+    long: sideOf(t.long), short: sideOf(t.short),
+    cautions: { long: text(t.cautions?.long), short: text(t.cautions?.short) },
+    supports: { long: text(t.supports?.long), short: text(t.supports?.short) },
+    target_levels: num(t.target_levels) ?? 0,
+    shadow: sh ? { arm: sh.arm === "on" || sh.arm === "off" ? sh.arm : null, stance: str(sh.stance, 8), differs: sh.differs === true } : null,
+    metrics: metrics && typeof metrics === "object" ? metrics : null
+  };
+}
+
 /** Pure: every string in a JSON value with its price-like numbers masked (the last pass over the whole body). */
 export function maskDeep(v) {
   if (typeof v === "string") return maskPrices(v);
@@ -667,6 +723,8 @@ export async function readGatingView(rawEnv, { now = Date.now() } = {}) {
     // RFC2c: the record outcomes of the latest decisions (price-free), for the Decision Audit.
     execution_gating: egRecent,
     harmonic_prz: harmonicPrzPart(decision),
+    // PR-H2: the harmonic navigator's record on the latest decision and its live arm against its shadow arm (one SELECT).
+    harmonic_nav: harmonicNavPart(decision, decision?.harmonic_nav ? await readHarmonicNavMetrics(env, { now }).catch(() => null) : null),
     // PR-RFC2b-SMC: what the SMC order-block zone_ahead decided or would have decided (the latest decision's record, and
     // the last SMC_ZA_DAYS days' tally); null parts when the decisions carry none (SMC_ZONE_AHEAD_MODE off) or unreadable.
     smc_zone_ahead: { latest: smcZoneAheadPart(decision), recent: smcRecent },

@@ -364,3 +364,63 @@ test("HP10 1m and 5m: tabs first (1m, 5m, 15m, 1H, 4H, 1D), never the default ta
   assert.ok(te.includes("1m unread: No 1m broker series in the cache"));
   assert.deepEqual([EMPTY.charts["1"].reason, EMPTY.charts["5"].reason], ["no_series", "no_series"]);
 });
+
+test("HP11 PR-H1: the % is \"Geometry fit\" (not a confidence), provisional before D, and T1/T2 with the target progress", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  assert.match(u.GEOMETRY_FIT_HINT, /not a confidence and not a win rate/);
+  assert.match(u.TARGETS_HINT, /Untested on XAUUSD/);
+  const g1 = RECORD.charts["1"].patterns.find((p) => p.pattern === "gartley");
+  const fly = RECORD.charts["240"].patterns.find((p) => p.pattern === "butterfly");
+  const proj = RECORD.charts["15"].patterns.find((p) => p.state === "PRZ_PROJECTED");
+  const g15 = RECORD.charts["15"].patterns.find((p) => p.pattern === "gartley" && p.state === "REVERSAL_CONFIRMED");
+  assert.deepEqual([g1.progress, fly.progress, g15.progress, proj.geometry_provisional], ["t2_reached", "t1_reached", "none", true]);
+  // the pure helpers
+  assert.deepEqual(u.progressBadge(g1), { label: "Target reached", tone: "ok" });
+  assert.deepEqual(u.progressBadge(fly), { label: "Target 1 reached", tone: "shadow" });
+  assert.equal(u.progressBadge(g15), null);
+  assert.equal(u.isProvisional(proj), true);
+  assert.equal(u.isProvisional(g15), false);
+  assert.equal(u.geometryFitText(proj), `${Math.round(proj.geometry_score * 100)}% fit · prov.`);
+  assert.equal(u.geometryFitText(g15), `${Math.round(g15.geometry_score * 100)}% fit`);
+  assert.equal(u.targetLabel("t1", "AD"), "T1 · 0.382 A–D");
+  assert.equal(u.targetLabel("t2", "CD"), "T2 · 0.618 C–D");
+  // the 15m page (#1 the confirmed Gartley): "Geometry fit" with its hint, the chips' fit text, no old "Geometry score" label
+  const h15 = await page(RECORD);
+  clean(h15);
+  const t15 = textOf(h15);
+  assert.ok(t15.includes("Geometry fit"));
+  assert.ok(!t15.includes("Geometry score"));
+  assert.ok(!t15.includes("provisional: D not formed"), "D has formed on the selected Gartley");
+  assert.ok(t15.includes(u.geometryFitText(proj)) && t15.includes(u.geometryFitText(g15)));
+  assert.ok(h15.includes("not a confidence and not a win rate"), "the hint");
+  // a projected pattern selected: provisional
+  const projOnly = { ...RECORD, charts: { "15": { ...RECORD.charts["15"], patterns: [proj] } } };
+  assert.ok(textOf(await page(projOnly)).includes("provisional: D not formed"));
+  // the 1m page: the Gartley reached T2: "Target reached" on its chip and badge, T1/T2 prices and "reached"
+  const h1 = await page(RECORD, { initialTf: "1" });
+  clean(h1);
+  const t1 = textOf(h1);
+  assert.ok(t1.filter((t) => t === "Target reached").length >= 2, "chip and detail badge");
+  assert.ok(t1.includes("T1 · 0.382 A–D") && t1.includes("T2 · 0.618 A–D"));
+  assert.ok(t1.includes(u.price(g1.targets.t1)) && t1.includes(u.price(g1.targets.t2)));
+  assert.equal(t1.filter((t) => t === "reached").length, 2);
+  // a reached chip looks different from a merely confirmed one: green, selected or not; a confirmed one is not
+  assert.match(h1, /border-ok-fill\/60 bg-ok-fill\/15 text-fg/, "the selected reached chip");
+  assert.doesNotMatch(h15, /border-ok-fill\/(40|60) bg-ok-fill/, "the 15m Gartley is confirmed, not reached");
+  const flyFirst = { ...RECORD, charts: { "240": { ...RECORD.charts["240"], patterns: [RECORD.charts["240"].patterns.find((p) => p.pattern !== "butterfly"), fly] } } };
+  assert.match(await page(flyFirst, { initialTf: "240" }), /border-ok-fill\/40 bg-ok-fill\/10/, "an unselected reached chip");
+  // the 4H page: the Butterfly touched T1 only
+  const t4 = textOf(await page(RECORD, { initialTf: "240" }));
+  assert.ok(t4.includes("Target 1 reached"));
+  assert.deepEqual([t4.filter((t) => t === "reached").length, t4.filter((t) => t === "not reached").length], [1, 1]);
+  // the overlays: T1/T2 lines from D's bar, the reached one solid and ticked
+  const bars1 = RECORD.charts["1"].ohlcv.map((b) => ({ time: b.time, open: b.open, high: b.high, low: b.low, close: b.close }));
+  const lines = u.buildHarmonicOverlays(g1, bars1).lines.filter((l) => /^T[12]/.test(l.label ?? ""));
+  assert.deepEqual(lines.map((l) => [l.label, l.p0, l.from, l.dash]), [
+    [`T1 ✓ ${u.price(g1.targets.t1)}`, g1.targets.t1, g1.pivots.D.time, undefined],
+    [`T2 ✓ ${u.price(g1.targets.t2)}`, g1.targets.t2, g1.pivots.D.time, undefined]
+  ]);
+  const flyLines = u.buildHarmonicOverlays(fly, RECORD.charts["240"].ohlcv).lines.filter((l) => /^T[12]/.test(l.label ?? ""));
+  assert.deepEqual(flyLines.map((l) => l.dash), [undefined, [2, 3]]);
+  assert.equal(u.buildHarmonicOverlays(proj, RECORD.charts["15"].ohlcv).lines.filter((l) => /^T[12]/.test(l.label ?? "")).length, 0);
+});

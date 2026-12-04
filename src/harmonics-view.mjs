@@ -6,6 +6,7 @@ import {
   BC_AB_IDEAL, HARMONIC_PROFILES, HARMONIC_VIEW_BARS, detectHarmonicPatterns, harmonicPatternsMode, harmonicReading,
   isDeadHarmonicState
 } from "./harmonic-patterns.mjs";
+import { harmonicTargets } from "./harmonic-targets.mjs";
 
 export const HARMONICS_VIEW_SCHEMA = "cryptophys.harmonics-view.v1";
 const SYMBOL = "OANDA:XAUUSD";
@@ -125,6 +126,58 @@ export function unreadReason(reason, c, lastCloseMs = null, now = null) {
   return null;
 }
 
+/**
+ * PR-H1: the derived, display-only fields of a pattern, on the same closed bars the detector read (`bars`, raw prices):
+ *   targets               T1/T2 (harmonicTargets: 0.382 / 0.618 of the A-D leg, C-D for Cypher and Shark, from D) and the
+ *                         bar and time each was first touched after D's bar (PR-H3: from D, so a D_IN_PRZ pattern has
+ *                         them too; harmonicTargets { from: "d" }), before any invalidation and within the detector's
+ *                         window; null targets until D has formed;
+ *   progress              "none" | "t1_reached" | "t2_reached";
+ *   geometry_provisional  true while D has not formed: the detector scores AD/XA (or CD/XC) at its ideal until then, so
+ *                         geometry_score is a ratio fit of X-A-B-C only. It is never a confidence or a win rate.
+ * The detector's own fields (state, geometry_score, the order) are left exactly as it returned them.
+ */
+export function withTargets(p, bars, ohlcv) {
+  const t = harmonicTargets(p, bars, { from: "d" });
+  const timeOf = (idx) => (Number.isInteger(idx) && ohlcv[idx] ? ohlcv[idx].time ?? null : null);
+  return {
+    ...p,
+    geometry_provisional: !finite(p?.points?.D),
+    progress: t.progress,
+    targets: {
+      leg: t.leg,
+      t1: r2(t.t1),
+      t2: r2(t.t2),
+      t1_reached: { idx: t.t1_reached_index, time: timeOf(t.t1_reached_index) },
+      t2_reached: { idx: t.t2_reached_index, time: timeOf(t.t2_reached_index) }
+    }
+  };
+}
+
+/**
+ * PR-H3 (owner 2026-12-03, via the orchestrator: "why the patterns with the highest % sit first instead of the ones that
+ * have actually formed"): the order the Harmonics page and PublicProjection.harmonics() list a chart's patterns in, by
+ * stage first: REVERSAL_CONFIRMED, D_IN_PRZ, PRZ_PROJECTED, FORMING_XABC, then INVALIDATED and EXPIRED; within a stage
+ * geometry_score (highest first), then scale_k (highest first), then the detector's own order. A provisional score
+ * (D not formed: AD scored at its ideal) is so never compared with a formed pattern's. View only: the detector's own sort
+ * (detectHarmonicPatterns: live before dead, then geometry_score, then scale_k) is unchanged, and
+ * src/harmonic-prz-levels.mjs, src/harmonic-nav.mjs and the frozen harmonic v2 study read that one.
+ */
+export const HARMONIC_STAGE_ORDER = Object.freeze(["REVERSAL_CONFIRMED", "D_IN_PRZ", "PRZ_PROJECTED", "FORMING_XABC", "INVALIDATED", "EXPIRED"]);
+const stageRank = (state) => {
+  const i = HARMONIC_STAGE_ORDER.indexOf(state);
+  return i < 0 ? HARMONIC_STAGE_ORDER.length : Math.min(i, 4);
+};
+/** Pure: a copy of `patterns` in stage order (HARMONIC_STAGE_ORDER), then geometry_score, then scale_k; stable. */
+export function byHarmonicStage(patterns = []) {
+  const num = (v) => (finite(v) ? v : -Infinity);
+  return (Array.isArray(patterns) ? patterns : [])
+    .map((p, i) => [p, i])
+    .sort(([x, i], [y, j]) => stageRank(x?.state) - stageRank(y?.state)
+      || num(y?.geometry_score) - num(x?.geometry_score) || num(y?.scale_k) - num(x?.scale_k) || i - j)
+    .map(([p]) => p);
+}
+
 /** Read-only Harmonics view payload (`cryptophys.harmonics-view.v1`). */
 export async function readHarmonicsView(env, { now = Date.now() } = {}) {
   const mode = harmonicPatternsMode(env);
@@ -170,7 +223,7 @@ export async function readHarmonicsView(env, { now = Date.now() } = {}) {
     }
     const ohlcv = bars.map((x) => ohlcvRow(x, c.interval_s));
     const det = detectHarmonicPatterns(bars, { timeframe: c.label });
-    const patterns = (det.patterns ?? []).map((p) => enrichPatternPivots(p, ohlcv));
+    const patterns = byHarmonicStage(det.patterns).map((p) => withTargets(enrichPatternPivots(p, ohlcv), bars, ohlcv));
     charts[c.tf] = {
       label: c.label,
       interval_s: c.interval_s,

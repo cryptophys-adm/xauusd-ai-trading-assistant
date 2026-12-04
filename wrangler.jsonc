@@ -84,7 +84,11 @@
     // PR-RFC2a (xauusd#798, src/amd-guard.mjs): RFC1 Cell C and the AMD corroboration, recording only (no behaviour
     // change). Only the owner moves either to "on" (Nexus Feature switches).
     "AMD_MANIPULATION_GUARD_MODE": "record",
+    "AMD_GUARD_SCOPE": "all",
     "AMD_CORROBORATION_MODE": "record",
+    // Gating order (src/pre-council-gates.mjs): the EA signal's gates knowable at the close, read before the council.
+    // record stamps decision.pre_gates only (no behaviour change); only the owner moves it to "on" (Feature switches).
+    "PRE_COUNCIL_GATES_MODE": "record",
     // ICT setup layer (src/ict-setup.mjs): record stores decision.ict_setup and the shadow agent ict_sweep_mss's plans; on
     // adds a caution / confluence note for the council (never a block). The owner flips it on Feature switches.
     "ICT_SETUP_MODE": "record",
@@ -199,6 +203,16 @@
     // change, with the key levels, stance, trade, EA signal and Omega as "off" gives them; "on" applies them; "off" (the
     // code default) computes nothing. An FS1 switch.
     "HARMONIC_PRZ_LEVEL_MODE": "record",
+    // PR-H2 (owner 2026-12-03; src/harmonic-nav.mjs): the harmonic navigator. "record" (deployed) stamps decision.harmonic_nav
+    // (each side's with / against / none and the would-be "on" arm) with everything else as "off"; "on" (the owner's click
+    // only) adds a caution, a council support line and the confirmed pattern's T1/T2 key levels, never a block; "off" (the
+    // code default) computes nothing. An FS1 switch.
+    "HARMONIC_NAV_MODE": "record",
+    // PR-H5 (owner 2026-12-04; src/harmonic-1m-prz.mjs): the 1m harmonic PRZ as a council input. "record" (deployed) stamps
+    // decision.harmonic_1m (each side's with / against / none, the 1m key levels and T1/T2 it would add, and the would-be
+    // "on" arm) with everything else as "off"; "on" (the owner's click only) adds them, a caution and a council support
+    // line, never a block; "off" (the code default) computes nothing. An FS1 switch.
+    "HARMONIC_1M_PRZ_MODE": "record",
     // TP1 at the nearest key zone, at least 1R (TP1-KZ, owner 2026-11-23; src/strategy-engine.mjs TP1_MIN_R): "on" | "off".
     "TP1_KEY_ZONE_MODE": "on",
     // The entry zone beside the plan's entry (EZ1, owner 2026-11-23; src/strategy-engine.mjs ENTRY_ZONE): "edge" |

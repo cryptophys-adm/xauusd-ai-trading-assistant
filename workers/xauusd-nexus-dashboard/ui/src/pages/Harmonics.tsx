@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CandlestickChart, Layers, ShieldAlert, Triangle } from "lucide-react";
 import type { Time } from "lightweight-charts";
-import { Badge, Empty, Panel, PollBody } from "../components/ui";
+import { Badge, Empty, Hint, Panel, PollBody } from "../components/ui";
 import IntelChart, { barsOf, type IntelBar, type IntelMarker } from "../components/IntelChart";
 import type { ChartLine } from "../lib/lines-primitive";
 import type { ChartZone } from "../lib/zones-primitive";
@@ -56,14 +56,44 @@ const fmtRange = (r: unknown): string =>
 const fmtScore = (x: unknown): string => (num(x) ? `${Math.round(x * 100)}%` : "—");
 const fmtAtr = (x: unknown): string => (num(x) ? `${x.toFixed(2)} ATR` : "—");
 
-function Kv({ k, children }: { k: string; children: ReactNode }) {
+function Kv({ k, hint, children }: { k: string; hint?: string; children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
-      <span className="text-[11px] text-muted">{k}</span>
+      <span className="flex items-center gap-1 text-[11px] text-muted">{k}{hint ? <Hint text={hint} /> : null}</span>
       <span className="mono text-[12px] leading-normal text-slate-300">{children}</span>
     </div>
   );
 }
+
+/**
+ * PR-H1: what the % means. geometry_score is the detector's ratio fit (0.45 AB/XA, 0.25 BC/AB or XC/XA, 0.30 AD/XA or
+ * CD/XC, less 0.15 for disjoint projections); it is not a confidence and not a win rate.
+ */
+export const GEOMETRY_FIT_HINT =
+  "Geometry fit: how closely the legs match the pattern's ideal Fibonacci ratios (AB, BC, AD). It is not a confidence and not a win rate. Provisional while D has not formed: AD is then scored at its ideal.";
+/** PR-H1: the targets' caveat, shown with T1/T2. */
+export const TARGETS_HINT =
+  "T1 and T2: the conventional harmonic targets, 0.382 and 0.618 of the A–D leg (C–D for Cypher and Shark) measured from D, shown once D has formed. Untested on XAUUSD here: a reading aid, not a plan.";
+
+/** Pure: the list chip's fit text, "78% fit" or "78% fit · prov." while D has not formed. */
+export function geometryFitText(p: any): string {
+  const s = fmtScore(p?.geometry_score);
+  return isProvisional(p) ? `${s} fit · prov.` : `${s} fit`;
+}
+/** Pure: D has not formed (the view's geometry_provisional, else no D price). */
+export const isProvisional = (p: any): boolean =>
+  p?.geometry_provisional === true || (p?.geometry_provisional == null && !num(p?.pivots?.D?.price) && !num(p?.points?.D));
+
+/** Pure: the target progress badge of a pattern, or null (D not formed yet, or no target touched yet). */
+export function progressBadge(p: any): { label: string; tone: Tone } | null {
+  if (p?.progress === "t2_reached") return { label: "Target reached", tone: "ok" };
+  if (p?.progress === "t1_reached") return { label: "Target 1 reached", tone: "shadow" };
+  return null;
+}
+
+/** Pure: a target's row label, e.g. "T1 · 0.382 A–D". */
+export const targetLabel = (which: "t1" | "t2", leg: unknown): string =>
+  `T${which === "t1" ? 1 : 2} · ${which === "t1" ? "0.382" : "0.618"} ${leg === "CD" ? "C–D" : "A–D"}`;
 
 /** The states of a pattern that is over: never counted as active. */
 export const DEAD_STATES: readonly string[] = ["INVALIDATED", "EXPIRED"];
@@ -81,8 +111,8 @@ export function totalHarmonicCount(d: any): number {
 export const deadPatternCount = (patterns: unknown): number => arr(patterns).filter((p) => !isLivePattern(p)).length;
 
 /**
- * Pure: the patterns a chart lists, live first (the detector's order within each group), so the default selection (#1)
- * is never a dead pattern while a live one exists. INVALIDATED and EXPIRED patterns are left out unless `showDead`.
+ * Pure: the patterns a chart lists, live first (the view's stage order within each group: REVERSAL_CONFIRMED, D_IN_PRZ,
+ * PRZ_PROJECTED, FORMING_XABC; PR-H3), so the default selection (#1) is the most advanced live pattern. INVALIDATED and EXPIRED patterns are left out unless `showDead`.
  */
 export function visiblePatterns(patterns: unknown, showDead = false): any[] {
   const all = arr(patterns);
@@ -260,6 +290,22 @@ export function buildHarmonicOverlays(pattern: any, bars: IntelBar[], dim = fals
     fit.push(inv.level);
   }
 
+  // T1/T2 (PR-H1; from D since PR-H3): dashed lines from D's bar to the right edge, once D has formed.
+  const tg = obj(pattern.targets);
+  if (tg && num(D?.time) && num(lastTime)) {
+    for (const w of ["t1", "t2"] as const) {
+      const lvl = tg[w];
+      if (!num(lvl)) continue;
+      const reached = num(obj(tg[`${w}_reached`])?.idx);
+      lines.push({
+        from: D.time as Time, to: lastTime as Time, p0: lvl, p1: lvl,
+        color: T.ok, alpha: dim ? DIM : reached ? 0.9 : 0.6, width: 1, dash: reached ? undefined : [2, 3],
+        label: `${w === "t1" ? "T1" : "T2"}${reached ? " ✓" : ""} ${price(lvl)}`, text: T.ok, place: "level"
+      });
+      fit.push(lvl);
+    }
+  }
+
   // PRZ zone band from C bar to right edge
   const zones: ChartZone[] = [];
   const prz = obj(pattern.prz);
@@ -413,6 +459,8 @@ export function HarmonicsView({ d, mark = LIVE, poll, initialTf }: { d: any; mar
   const inv = obj(selected?.invalidation);
   const invRule = invalidationRule(inv, selected?.direction);
   const disjoint = disjointNote(selected);
+  const progress = progressBadge(selected);
+  const targets = obj(selected?.targets);
 
   return (
     <Page heading={<Heading chips={chips} />}>
@@ -434,18 +482,24 @@ export function HarmonicsView({ d, mark = LIVE, poll, initialTf }: { d: any; mar
                 const pDir = DIR_WORD(p?.direction);
                 const isSel = idx === safeIdx;
                 const dead = !isLivePattern(p);
+                const reached = progressBadge(p);
                 return (
                   <button
                     key={`${p?.pattern}-${idx}`}
                     type="button"
                     onClick={() => setSelectedIdx(idx)}
                     className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] transition ${
-                      isSel ? "border-cyan-400/50 bg-cyan-400/10 text-fg" : "border-white/10 bg-white/5 text-slate-400 hover:border-white/25"
+                      isSel && reached ? "border-ok-fill/60 bg-ok-fill/15 text-fg"
+                        : isSel ? "border-cyan-400/50 bg-cyan-400/10 text-fg"
+                        : reached ? "border-ok-fill/40 bg-ok-fill/10 text-slate-300 hover:border-ok-fill/60"
+                          : "border-white/10 bg-white/5 text-slate-400 hover:border-white/25"
                     }`}
+                    title={GEOMETRY_FIT_HINT}
                   >
                     <span className={pDir.tone === "bull" ? "text-bull" : "text-bear"}>{p?.direction === 1 ? "▲" : "▼"}</span>
                     <span className="font-medium">{str(p?.name) ?? words(p?.pattern)}</span>
-                    <span className="mono text-muted">{fmtScore(p?.geometry_score)}</span>
+                    <span className="mono text-muted">{geometryFitText(p)}</span>
+                    {reached ? <span className="mono text-[10px] text-ok">{reached.label}</span> : null}
                     {dead ? <span className="mono text-[10px] text-fault">{str(p?.state)}</span> : null}
                   </button>
                 );
@@ -485,13 +539,17 @@ export function HarmonicsView({ d, mark = LIVE, poll, initialTf }: { d: any; mar
               <div className="flex items-center gap-1.5">
                 {dir ? <Badge tone={dir.tone}>{dir.label}</Badge> : null}
                 <Badge tone={STATE_TONE[st] ?? "plain"}>{st}</Badge>
+                {progress ? <Badge tone={progress.tone}>{progress.label}</Badge> : null}
               </div>
             }
           >
             <div className="flex flex-col gap-3">
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <Kv k="Pattern">{str(selected.name) ?? words(selected.pattern)}</Kv>
-                <Kv k="Geometry score">{fmtScore(selected.geometry_score)}</Kv>
+                <Kv k="Geometry fit" hint={GEOMETRY_FIT_HINT}>
+                  {fmtScore(selected.geometry_score)}
+                  {isProvisional(selected) ? <span className="block text-[11px] text-muted">provisional: D not formed</span> : null}
+                </Kv>
                 <Kv k="Reversal score">{fmtScore(selected.reversal_confirmation_score)}</Kv>
                 <Kv k="Zigzag scale">k = {num(selected.scale_k) ? selected.scale_k : "—"}</Kv>
               </div>
@@ -538,6 +596,16 @@ export function HarmonicsView({ d, mark = LIVE, poll, initialTf }: { d: any; mar
                 <Kv k="Point C">{price(selected?.pivots?.C?.price)}</Kv>
                 <Kv k="Point D">{num(selected?.pivots?.D?.price) ? price(selected.pivots.D.price) : `Target ${price(prz?.prz_mid)}`}</Kv>
               </div>
+              {num(targets?.t1) || num(targets?.t2) ? (
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  {(["t1", "t2"] as const).map((w) => (
+                    <Kv key={w} k={targetLabel(w, targets?.leg)} hint={TARGETS_HINT}>
+                      {price(targets?.[w])}
+                      <span className="block text-[11px] text-muted">{num(obj(targets?.[`${w}_reached`])?.idx) ? "reached" : "not reached"}</span>
+                    </Kv>
+                  ))}
+                </div>
+              ) : null}
               {disjoint ? (
                 <div className="rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-[11px] text-amber-200">{disjoint}</div>
               ) : null}

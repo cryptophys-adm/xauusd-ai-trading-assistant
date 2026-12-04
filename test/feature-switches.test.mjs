@@ -3,6 +3,7 @@
 // copy, the GET payload and the owner's POST (src/feature-switch-store.mjs), SV1b's single store (src/agent-veto.mjs), the
 // Omega settings rows through the settings page's own write path, the Omega Worker's routes and the AI Worker's wiring.
 import { orbRegimeRouterMode } from "../src/orb-regime-router.mjs";
+import { preCouncilGatesMode } from "../src/pre-council-gates.mjs";
 import { slLiquidityBufferMode, limitFirstDisciplineMode, scalpHorizonWeightsMode } from "../src/execution-gating.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -31,11 +32,13 @@ import { amdMode } from "../src/amd-analyzer.mjs";
 import { smcStructureMode } from "../src/smc-structure.mjs";
 import { smcConfirmMode } from "../src/smc-confirm.mjs";
 import { smcZoneAheadMode } from "../src/smc-zone-ahead.mjs";
-import { amdManipulationGuardMode, amdCorroborationMode } from "../src/amd-guard.mjs";
+import { amdManipulationGuardMode, amdCorroborationMode, amdGuardScope } from "../src/amd-guard.mjs";
 import { ictSetupMode } from "../src/ict-setup.mjs";
 import { mssWitnessMode } from "../src/mss-witness.mjs";
 import { harmonicPatternsMode } from "../src/harmonic-patterns.mjs";
 import { harmonicPrzLevelMode } from "../src/harmonic-prz-levels.mjs";
+import { harmonicNavMode } from "../src/harmonic-nav.mjs";
+import { harmonic1mPrzMode } from "../src/harmonic-1m-prz.mjs";
 import { councilConfRetryMode } from "../src/council-conf-retry.mjs";
 import { eventTriggerMode } from "../src/event-trigger.mjs";
 import { cfcMode, CFC_MODES } from "../src/cfc-triggers.mjs";
@@ -185,6 +188,7 @@ const ACCESSOR = {
   FRESH_PATTERN_MODE: (env) => freshPatternModeOf(env),
   AMD_MODE: (env) => amdMode(env),
   AMD_MANIPULATION_GUARD_MODE: (env) => amdManipulationGuardMode(env),
+  AMD_GUARD_SCOPE: (env) => amdGuardScope(env),
   AMD_CORROBORATION_MODE: (env) => amdCorroborationMode(env),
   ICT_SETUP_MODE: (env) => ictSetupMode(env),
   MSS_WITNESS_MODE: (env) => mssWitnessMode(env),
@@ -195,8 +199,11 @@ const ACCESSOR = {
   LIMIT_FIRST_DISCIPLINE_MODE: (env) => limitFirstDisciplineMode(env),
   SCALP_HORIZON_WEIGHTS_MODE: (env) => scalpHorizonWeightsMode(env),
   ORB_REGIME_ROUTER_MODE: (env) => orbRegimeRouterMode(env),
+  PRE_COUNCIL_GATES_MODE: (env) => preCouncilGatesMode(env),
   HARMONIC_PATTERNS_MODE: (env) => harmonicPatternsMode(env),
   HARMONIC_PRZ_LEVEL_MODE: (env) => harmonicPrzLevelMode(env),
+  HARMONIC_NAV_MODE: (env) => harmonicNavMode(env),
+  HARMONIC_1M_PRZ_MODE: (env) => harmonic1mPrzMode(env),
   AGENT_VETO_RULE: (env) => agentVetoRuleOf(env),
   COUNCIL_CONF_RETRY: (env) => councilConfRetryMode(env),
   EVENT_TRIGGER_MODE: (env) => eventTriggerMode(env),
@@ -718,8 +725,10 @@ test("FS-13 ruling 2: every entry point of the AI Worker resolves the overrides 
   assert.match(idx, /if \(event\.cron === LEDGER_CRON && idle\) return;\n(?:\s*\/\/[^\n]*\n)+\s*env = await withFeatureSwitches\(env\);/);
   // The RPC entrypoints that reach a switch's reader: every method resolves first (the FS1 methods read the store fresh).
   // patterns (PT1, 2026-11-27) reads one KV key and no switch reader (src/public-patterns.mjs; its writer runs in the ledger
-  // step, after that step's withFeatureSwitches): test/public-patterns.test.mjs PT1-6 pins its one line.
-  const exempt = new Set(["setAgentVetoRule", "featureSwitches", "setFeatureSwitch", "fs", "patterns"]);
+  // step, after that step's withFeatureSwitches): test/public-patterns.test.mjs PT1-6 pins its one line. harmonics (PH1,
+  // 2026-12-03) likewise: one KV key, the mode its writer stored after the ledger step's withFeatureSwitches
+  // (test/public-harmonics.test.mjs PH8 pins its one line).
+  const exempt = new Set(["setAgentVetoRule", "featureSwitches", "setFeatureSwitch", "fs", "patterns", "harmonics"]);
   for (const cls of ["LocalComputationIngress", "PublicProjection", "OmegaGateway"]) {
     const start = idx.indexOf(`export class ${cls} extends WorkerEntrypoint<Env> {`);
     const body = idx.slice(start, idx.indexOf("\n}\n", start));

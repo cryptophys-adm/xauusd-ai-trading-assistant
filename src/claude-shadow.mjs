@@ -2,9 +2,11 @@
 // same input as two live callers (decision_council, war_room_conclusion; the H1 Reasoner is removed by RM1) goes to Claude Haiku 5.5 once,
 // after the live answer is stored, and its answer is recorded beside the live one: valid or not, the stance it implies,
 // whether it agrees, its tokens and its USD. Nothing reads the shadow answer but the comparison; the live result never
-// changes. Guards before every call: the owner's FS1 switch CLAUDE_SHADOW ("shadow"; default off), the shadow kill
+// changes. CL1 PR3 (owner 2026-12-03): also the 1H/4H/D1 and macro conclusions and, on a sample of bars and capped per
+// run, the war room's and the timeframe rooms' openings (runClaudeOpeningShadows). Guards before every call: the owner's FS1 switch CLAUDE_SHADOW ("shadow"; default off), the shadow kill
 // switch, the Worker secret ANTHROPIC_API_KEY (none: no call), a hard daily cap in USD read from ai_usage_daily, and a
-// breaker (402 / 401 / 403 / billing: until the next UTC day; 429: an hour; three timeouts in a row: an hour).
+// breaker (402 / 401 / 403 / billing: until the next UTC day; 429: an hour; three timeouts in a row: an hour), and the
+// live router's outbound rule (no account key, no secret's value leaves the account).
 import Anthropic from "@anthropic-ai/sdk";
 import { recordAiUsage, ensureAiUsageSchema } from "./ai-usage.mjs";
 import { shadowAllowed } from "./shadow-switch.mjs";
@@ -33,12 +35,30 @@ const HOUR = 3_600_000;
 
 /**
  * The roles in shadow and how each is asked. The 120b roles (moderator, conclusion, reasoner) think adaptively at low
- * effort; the seat roles (gemma's, not in PR1) run with thinking off at low effort.
+ * effort; the seat roles (gemma's openings) run with thinking off at low effort.
+ * CL1 PR3 (owner 2026-12-03, via the orchestrator): the 1H/4H/D1 and macro conclusions, and the two rooms' openings.
  */
 export const CLAUDE_ROLES = Object.freeze({
   decision_council: Object.freeze({ thinking: "adaptive", effort: "low", maxTokens: 8000, json: true }),
-  war_room_conclusion: Object.freeze({ thinking: "adaptive", effort: "low", maxTokens: 6000, json: true })
+  war_room_conclusion: Object.freeze({ thinking: "adaptive", effort: "low", maxTokens: 6000, json: true }),
+  tf_room_conclusion: Object.freeze({ thinking: "adaptive", effort: "low", maxTokens: 6000, json: true }),
+  macro_room_conclusion: Object.freeze({ thinking: "adaptive", effort: "low", maxTokens: 6000, json: true }),
+  tf_room_opening: Object.freeze({ thinking: "disabled", effort: "low", maxTokens: 1000, json: true, seat: true, cache: false }),
+  war_room_opening: Object.freeze({ thinking: "disabled", effort: "low", maxTokens: 1000, json: true, seat: true, cache: false })
 });
+// CL1 PR4 (owner via the orchestrator 2026-12-03): the seat roles send their system block without the prompt-cache marker.
+// Each seat is asked on one bar in three, 45 minutes to 72 hours apart, past the 5-minute cache, so every write (1.25x the
+// input rate) was paid and never read (production 16:18-17:10Z: about 600 cache-write tokens a call, no cache read). The
+// conclusions keep the marker: their prefix is read again.
+/**
+ * CL1 PR3: the openings come in bursts (one per seat per room), so they are sampled and capped. Each seat is asked on
+ * every CLAUDE_OPENING_EVERY-th bar of its room (deterministic: the bar's index plus the seat's own offset), at most
+ * CLAUDE_OPENINGS_PER_RUN a room run, one after another and within CLAUDE_OPENINGS_DEADLINE_MS; a sampled opening not
+ * asked is recorded as skipped (never a failure of the room). N = 3 keeps the day under about $0.45 (CHANGELOG, PR3).
+ */
+export const CLAUDE_OPENING_EVERY = 3;
+export const CLAUDE_OPENINGS_PER_RUN = 4;
+export const CLAUDE_OPENINGS_DEADLINE_MS = 60_000;
 
 export const CLAUDE_SCHEMA_SQL = `CREATE TABLE IF NOT EXISTS claude_shadow_outputs (
   role TEXT NOT NULL,
@@ -205,9 +225,15 @@ export async function runClaudeShadow(env, { role, candleKey, statementClose = n
 
     const req = toClaudeRequest(messages);
     if (!req.messages.length) return { status: "no_input" };
+    // The outbound rule of the live router (src/provider-router.mjs outboundBlock): a prompt with an account key or a
+    // secret's value never leaves the account. Imported when used: provider-router imports this module.
+    const { outboundBlock } = await import("./provider-router.mjs");
+    const blocked = outboundBlock(env, messages);
+    if (blocked) return { status: "outbound_blocked", reason: blocked };
     const api = client ?? new Anthropic({ apiKey: String(env.ANTHROPIC_API_KEY).trim(), maxRetries: 0, timeout: timeoutMs });
     const params = {
-      model: CLAUDE_MODEL, max_tokens: cfg.maxTokens, messages: req.messages, ...(req.system ? { system: req.system } : {}),
+      model: CLAUDE_MODEL, max_tokens: cfg.maxTokens, messages: req.messages,
+      ...(req.system ? { system: cfg.cache === false ? req.system.map(({ cache_control, ...block }) => block) : req.system } : {}),
       thinking: cfg.thinking === "disabled" ? { type: "disabled" } : { type: "adaptive" },
       output_config: { effort: cfg.effort, ...(cfg.json && schema ? { format: { type: "json_schema", schema: claudeSchema(schema) } } : {}) }
     };
@@ -262,6 +288,74 @@ export async function runClaudeShadow(env, { role, candleKey, statementClose = n
   }
 }
 
+/** Pure: a small stable number for a seat (its offset in the sampling). */
+const seatOffset = (agent) => [...String(agent ?? "")].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+
+/** Pure: whether a seat's opening on the bar that closes at `closeMs` (bars of `periodMs`) is sampled for the shadow. */
+export function claudeOpeningSampled(agent, closeMs, periodMs, every = CLAUDE_OPENING_EVERY) {
+  const n = Math.max(1, Math.round(Number(every) || 1));
+  const bar = Math.floor(Number(closeMs) / Number(periodMs));
+  if (!Number.isFinite(bar)) return false;
+  return (((bar + seatOffset(agent)) % n) + n) % n === 0;
+}
+
+/** The comparison row of a sampled opening that was not asked (a cap or the deadline). Never throws. */
+async function recordSkipped(env, { role, candleKey, statementClose, reason, live = {}, now }) {
+  try {
+    await ensureSchema(env.DB);
+    const cfg = CLAUDE_ROLES[role];
+    await env.DB.prepare(
+      "INSERT INTO claude_shadow_outputs (role, candle_key, statement_close, model, thinking, effort, status, errors, live_stance, live_model, live_status, version, created_at) " +
+      "VALUES (?, ?, ?, ?, ?, ?, 'skipped', ?, ?, ?, ?, ?, ?) ON CONFLICT(role, candle_key) DO NOTHING"
+    ).bind(role, candleKey, statementClose, CLAUDE_MODEL, cfg?.thinking ?? null, cfg?.effort ?? null, clip(reason, 120), live.stance == null ? null : clip(live.stance, 24), live.model ?? null, live.status ?? null, CLAUDE_SHADOW_VERSION, new Date(now).toISOString()).run();
+  } catch { /* best effort */ }
+}
+
+/** Pure: the live side of a room message (src/agent-threads.mjs) as the comparison records it. */
+export function claudeLiveOf(msg, stanceOf = (m) => m?.stance) {
+  if (!msg) return { model: null, status: "missing", stance: null, latency_ms: null };
+  const status = msg.status !== "ok" ? (msg.status ?? "missing") : msg.corrections || msg.fallback_used ? "ok_after_retry" : "ok";
+  return { model: msg.model ?? null, status, stance: msg.status === "ok" ? (stanceOf(msg) ?? null) : null, latency_ms: msg.latency_ms ?? null };
+}
+
+/**
+ * CL1 PR3: the shadow of a room's openings, after the room is stored. `seats` is [{ agent, live, prepare }] for the seats
+ * that answered live, `prepare()` -> { messages, schema, validate } (or those fields on the seat itself); only the sampled ones are asked (claudeOpeningSampled), one after another,
+ * at most CLAUDE_OPENINGS_PER_RUN and within the deadline; the rest of the sampled are recorded as skipped. Each call is
+ * runClaudeShadow (every guard of CL1). Never throws.
+ */
+export async function runClaudeOpeningShadows(env, { role, candleKey, statementClose = null, closeMs, periodMs, seats = [], clock = () => Date.now(), client = null, every = CLAUDE_OPENING_EVERY, perRun = CLAUDE_OPENINGS_PER_RUN, deadlineMs = CLAUDE_OPENINGS_DEADLINE_MS } = {}) {
+  const out = { status: "ok", sampled: 0, asked: 0, skipped: 0, results: {} };
+  try {
+    if (!CLAUDE_ROLES[role]?.seat) return { status: "unknown_role" };
+    if (!claudeShadowEnabled(env)) return { status: "claude_shadow_off" };
+    const picked = (Array.isArray(seats) ? seats : []).filter((s) => s?.agent && claudeOpeningSampled(s.agent, closeMs, periodMs, every));
+    // The order turns with the bar, so a cap never skips the same seat every time.
+    const turn = picked.length ? Math.abs(Math.floor(Number(closeMs) / Number(periodMs)) || 0) % picked.length : 0;
+    const sampled = [...picked.slice(turn), ...picked.slice(0, turn)];
+    out.sampled = sampled.length;
+    const end = clock() + deadlineMs;
+    for (const seat of sampled) {
+      const key = `${candleKey}#${seat.agent}`;
+      const reason = out.asked >= perRun ? "per_run_cap" : clock() >= end ? "deadline" : null;
+      if (reason) {
+        await recordSkipped(env, { role, candleKey: key, statementClose, reason, live: seat.live ?? {}, now: clock() });
+        out.skipped += 1; out.results[seat.agent] = { status: "skipped", reason };
+        continue;
+      }
+      // The seat's prompt is built only when it is asked (`prepare`), so the bars not sampled cost no CPU.
+      const ask = typeof seat.prepare === "function" ? seat.prepare() : seat;
+      const r = await runClaudeShadow(env, { role, candleKey: key, statementClose, messages: ask?.messages, schema: ask?.schema ?? null, validate: ask?.validate, live: seat.live ?? {}, clock, client, timeoutMs: Math.max(1000, Math.min(CLAUDE_TIMEOUT_MS, end - clock())) });
+      // Only a call that reached the API counts toward the per-run cap; a gate (switch, cap, breaker) asks nobody.
+      if (r && !String(r.status).match(/^(claude_shadow_off|shadow_off|no_key|breaker_|cap_reached|already_done|no_input|outbound_blocked|unavailable|unknown_role)/)) out.asked += 1;
+      out.results[seat.agent] = { status: r?.status ?? "error", ...(r?.agree != null ? { agree: r.agree } : {}) };
+    }
+    return out;
+  } catch (error) {
+    return { ...out, status: "error", message: clip(error?.message ?? error, 200) };
+  }
+}
+
 /**
  * GET /api/claude-shadow: the switch, the key's presence (never its value), the breaker, today's spend against the cap,
  * and per role over `days`: calls, validity, agreement with the live answer, tokens, USD and latency.
@@ -280,7 +374,7 @@ export async function readClaudeShadow(env, { days = 14, now = Date.now() } = {}
     const breaker = await readClaudeBreaker(env);
     const since = new Date(now - (n - 1) * 86_400_000).toISOString().slice(0, 10);
     const rows = (await env.DB.prepare(
-      "SELECT role, COUNT(*) AS calls, SUM(status = 'ok') AS ok, SUM(status = 'invalid_output') AS invalid, SUM(status = 'refusal') AS refusals, SUM(status = 'timeout') AS timeouts, SUM(status = 'agent_failed') AS failed, " +
+      "SELECT role, SUM(status <> 'skipped') AS calls, SUM(status = 'skipped') AS skipped, SUM(status = 'ok') AS ok, SUM(status = 'invalid_output') AS invalid, SUM(status = 'refusal') AS refusals, SUM(status = 'timeout') AS timeouts, SUM(status = 'agent_failed') AS failed, " +
       "SUM(agree IS NOT NULL) AS compared, SUM(agree = 1) AS agreed, SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens, SUM(cache_read_tokens) AS cache_read_tokens, SUM(cache_write_tokens) AS cache_write_tokens, " +
       "SUM(status = 'ok' AND COALESCE(live_status, '') NOT IN ('ok', 'ok_after_retry')) AS claude_valid_live_invalid, SUM(status <> 'ok' AND live_status IN ('ok', 'ok_after_retry')) AS claude_invalid_live_valid, " +
       "SUM(usd_micros) AS usd_micros, AVG(latency_ms) AS avg_latency_ms, AVG(live_latency_ms) AS avg_live_latency_ms FROM claude_shadow_outputs WHERE substr(created_at, 1, 10) >= ? GROUP BY role ORDER BY role"
@@ -288,7 +382,7 @@ export async function readClaudeShadow(env, { days = 14, now = Date.now() } = {}
     const byRole = rows.map((r) => {
       const calls = Number(r.calls) || 0, ok = Number(r.ok) || 0, compared = Number(r.compared) || 0;
       return {
-        role: r.role, calls, ok, invalid: Number(r.invalid) || 0, refusals: Number(r.refusals) || 0, timeouts: Number(r.timeouts) || 0, failed: Number(r.failed) || 0,
+        role: r.role, calls, skipped: Number(r.skipped) || 0, ok, invalid: Number(r.invalid) || 0, refusals: Number(r.refusals) || 0, timeouts: Number(r.timeouts) || 0, failed: Number(r.failed) || 0,
         validity_rate: calls ? Math.round((ok / calls) * 1000) / 1000 : null,
         // The number that decides a move: Claude valid where the live answer was not, and the reverse.
         claude_valid_live_invalid: Number(r.claude_valid_live_invalid) || 0, claude_invalid_live_valid: Number(r.claude_invalid_live_valid) || 0, compared, agreement_rate: compared ? Math.round(((Number(r.agreed) || 0) / compared) * 1000) / 1000 : null,

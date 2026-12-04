@@ -1,0 +1,1000 @@
+{
+  "study": "HMTF-20261203",
+  "plan_sha256": "279f5e5f04a9df05c92baf2f5c6f28fae89511520e06badbc638db91148c11e3",
+  "script_sha256": "e290d77f3d5a351a7e1232a31c7603b23b30d6b57ecf0cfaf406dabdf875974f",
+  "data_sha256": {
+    "bars1m": "f1fc92a8f7bd38f434bd64cbca71b592bfb51ea8723f64138d0fd68270d8afaf",
+    "series": "53883564b17d3f31901ef54100552deebbd58c063ff4794f116c53b51b23ba16",
+    "keylevels": "26fc00cc747d394e6644177f5ad043979b4d20c1f94ac514d94f21a209e11a09"
+  },
+  "code": {
+    "main": "172fd9a",
+    "harmonic_patterns": "dab5258bbd03cfbc1f4702da0e8cb1bd127a75acf7055e919e6f7064dbc9a599",
+    "harmonic_targets": "9b6f6854db825013407e616ba5bb2974fc80e3b4ec5c37dc06866e211a544e42",
+    "quant_cost_model": "2b34f25354fbce8d283ef017c984901147849bce7aeebe250637733e0015543a"
+  },
+  "split_cut": "2026-11-27T18:00",
+  "counts": {
+    "5m": {
+      "bars": 3008,
+      "events": 232,
+      "scored": 227,
+      "groups": {
+        "single": 138,
+        "2 charts": 72,
+        "3+ charts": 17
+      },
+      "conflict": 58,
+      "groupsWithProjected": {
+        "single": 70,
+        "2 charts": 133,
+        "3+ charts": 24
+      }
+    },
+    "15m": {
+      "bars": 1705,
+      "events": 117,
+      "scored": 63,
+      "groups": {
+        "single": 6,
+        "2 charts": 42,
+        "3+ charts": 15
+      },
+      "conflict": 11,
+      "groupsWithProjected": {
+        "single": 4,
+        "2 charts": 41,
+        "3+ charts": 18
+      }
+    },
+    "1H": {
+      "bars": 475,
+      "events": 19,
+      "scored": 5,
+      "groups": {
+        "single": 3,
+        "2 charts": 1,
+        "3+ charts": 1
+      },
+      "conflict": 0,
+      "groupsWithProjected": {
+        "single": 2,
+        "2 charts": 2,
+        "3+ charts": 1
+      }
+    },
+    "4H": {
+      "bars": 169,
+      "events": 3,
+      "scored": 0,
+      "groups": {
+        "single": 0,
+        "2 charts": 0,
+        "3+ charts": 0
+      },
+      "conflict": 0,
+      "groupsWithProjected": {
+        "single": 0,
+        "2 charts": 0,
+        "3+ charts": 0
+      }
+    },
+    "1D": {
+      "bars": 78,
+      "events": 2,
+      "scored": 0,
+      "groups": {
+        "single": 0,
+        "2 charts": 0,
+        "3+ charts": 0
+      },
+      "conflict": 0,
+      "groupsWithProjected": {
+        "single": 0,
+        "2 charts": 0,
+        "3+ charts": 0
+      }
+    }
+  },
+  "unscored": {
+    "no 1H ATR": {
+      "4H": 1
+    },
+    "before 1m coverage": {
+      "1D": 2,
+      "1H": 12,
+      "15m": 50
+    },
+    "window past export end": {
+      "4H": 2,
+      "1H": 2,
+      "15m": 4,
+      "5m": 5
+    }
+  },
+  "clusters": {
+    "n": 50,
+    "multi_member": 39
+  },
+  "q1_event": [
+    {
+      "comparison": "2 charts vs single",
+      "metric": "reversal rate",
+      "train": {
+        "nA": 72,
+        "nB": 115,
+        "a": 0.528,
+        "b": 0.435,
+        "diff": 0.093,
+        "ci": [
+          -0.061,
+          0.294
+        ],
+        "p": 0.215
+      },
+      "test": {
+        "nA": 35,
+        "nB": 29,
+        "a": 0.457,
+        "b": 0.379,
+        "diff": 0.078,
+        "ci": [
+          -0.221,
+          0.412
+        ],
+        "p": 0.447
+      },
+      "holm": 1,
+      "verdict": "insufficient"
+    },
+    {
+      "comparison": "2 charts vs single",
+      "metric": "mean net R (a)",
+      "train": {
+        "nA": 72,
+        "nB": 115,
+        "a": -0.09,
+        "b": 0.394,
+        "diff": -0.484,
+        "ci": [
+          -1.424,
+          0.307
+        ],
+        "p": 0.286
+      },
+      "test": {
+        "nA": 35,
+        "nB": 29,
+        "a": -0.205,
+        "b": -0.339,
+        "diff": 0.134,
+        "ci": [
+          -0.302,
+          0.774
+        ],
+        "p": 0.539
+      },
+      "holm": 1,
+      "verdict": "insufficient"
+    },
+    {
+      "comparison": "3+ charts vs single",
+      "metric": "reversal rate",
+      "train": {
+        "nA": 8,
+        "nB": 115,
+        "a": 0,
+        "b": 0.435,
+        "diff": -0.435,
+        "ci": [
+          -0.527,
+          -0.36
+        ],
+        "p": 0.001
+      },
+      "test": {
+        "nA": 18,
+        "nB": 29,
+        "a": 0.444,
+        "b": 0.379,
+        "diff": 0.065,
+        "ci": [
+          -0.221,
+          0.357
+        ],
+        "p": 0.368
+      },
+      "holm": 1,
+      "verdict": "insufficient"
+    },
+    {
+      "comparison": "3+ charts vs single",
+      "metric": "mean net R (a)",
+      "train": {
+        "nA": 8,
+        "nB": 115,
+        "a": -1.071,
+        "b": 0.394,
+        "diff": -1.464,
+        "ci": [
+          -2.42,
+          -0.91
+        ],
+        "p": 0.001
+      },
+      "test": {
+        "nA": 18,
+        "nB": 29,
+        "a": -0.34,
+        "b": -0.339,
+        "diff": -0.001,
+        "ci": [
+          -0.507,
+          0.591
+        ],
+        "p": 0.753
+      },
+      "holm": 1,
+      "verdict": "insufficient"
+    },
+    {
+      "comparison": "conflict vs no conflict",
+      "metric": "reversal rate",
+      "train": {
+        "nA": 39,
+        "nB": 156,
+        "a": 0.462,
+        "b": 0.449,
+        "diff": 0.013,
+        "ci": [
+          -0.283,
+          0.242
+        ],
+        "p": 0.995
+      },
+      "test": {
+        "nA": 27,
+        "nB": 55,
+        "a": 0.222,
+        "b": 0.527,
+        "diff": -0.305,
+        "ci": [
+          -0.461,
+          -0.152
+        ],
+        "p": 0.001
+      },
+      "holm": 0.003,
+      "verdict": "insufficient"
+    },
+    {
+      "comparison": "conflict vs no conflict",
+      "metric": "mean net R (a)",
+      "train": {
+        "nA": 39,
+        "nB": 156,
+        "a": -0.2,
+        "b": 0.244,
+        "diff": -0.443,
+        "ci": [
+          -1.519,
+          0.08
+        ],
+        "p": 0.136
+      },
+      "test": {
+        "nA": 27,
+        "nB": 55,
+        "a": -0.636,
+        "b": -0.109,
+        "diff": -0.527,
+        "ci": [
+          -0.83,
+          -0.203
+        ],
+        "p": 0.001
+      },
+      "holm": 0.003,
+      "verdict": "insufficient"
+    }
+  ],
+  "q1_cluster": [
+    {
+      "comparison": "2 charts vs single",
+      "metric": "reversal rate",
+      "train": {
+        "nA": 15,
+        "nB": 18,
+        "a": 0.667,
+        "b": 0.5,
+        "diff": 0.167,
+        "ci": [
+          -0.169,
+          0.386
+        ],
+        "p": 0.311
+      },
+      "test": {
+        "nA": 6,
+        "nB": 4,
+        "a": 0.5,
+        "b": 0.5,
+        "diff": 0,
+        "ci": [
+          -0.667,
+          0.8
+        ],
+        "p": 1
+      },
+      "holm": 1,
+      "verdict": "insufficient"
+    },
+    {
+      "comparison": "2 charts vs single",
+      "metric": "mean net R (a)",
+      "train": {
+        "nA": 15,
+        "nB": 18,
+        "a": 0.018,
+        "b": -0.08,
+        "diff": 0.098,
+        "ci": [
+          -0.488,
+          0.577
+        ],
+        "p": 0.753
+      },
+      "test": {
+        "nA": 6,
+        "nB": 4,
+        "a": -0.188,
+        "b": -0.119,
+        "diff": -0.069,
+        "ci": [
+          -1.627,
+          1.773
+        ],
+        "p": 0.877
+      },
+      "holm": 1,
+      "verdict": "insufficient"
+    },
+    {
+      "comparison": "3+ charts vs single",
+      "metric": "reversal rate",
+      "train": {
+        "nA": 1,
+        "nB": 18,
+        "a": 1,
+        "b": 0.5,
+        "diff": 0.5,
+        "ci": [
+          0.125,
+          0.737
+        ],
+        "p": 0.023
+      },
+      "test": {
+        "nA": 5,
+        "nB": 4,
+        "a": 0.2,
+        "b": 0.5,
+        "diff": -0.3,
+        "ci": [
+          -1,
+          0.5
+        ],
+        "p": 0.514
+      },
+      "holm": 1,
+      "verdict": "insufficient"
+    },
+    {
+      "comparison": "3+ charts vs single",
+      "metric": "mean net R (a)",
+      "train": {
+        "nA": 1,
+        "nB": 18,
+        "a": 0.999,
+        "b": -0.08,
+        "diff": 1.078,
+        "ci": [
+          0.485,
+          1.485
+        ],
+        "p": 0.001
+      },
+      "test": {
+        "nA": 5,
+        "nB": 4,
+        "a": -0.738,
+        "b": -0.119,
+        "diff": -0.618,
+        "ci": [
+          -1.905,
+          0.752
+        ],
+        "p": 0.414
+      },
+      "holm": 1,
+      "verdict": "insufficient"
+    },
+    {
+      "comparison": "conflict vs no conflict",
+      "metric": "reversal rate",
+      "train": {
+        "nA": 11,
+        "nB": 23,
+        "a": 0.636,
+        "b": 0.565,
+        "diff": 0.071,
+        "ci": [
+          -0.288,
+          0.409
+        ],
+        "p": 0.776
+      },
+      "test": {
+        "nA": 8,
+        "nB": 7,
+        "a": 0.25,
+        "b": 0.571,
+        "diff": -0.321,
+        "ci": [
+          -0.571,
+          0
+        ],
+        "p": 0.083
+      },
+      "holm": 0.413,
+      "verdict": "insufficient"
+    },
+    {
+      "comparison": "conflict vs no conflict",
+      "metric": "mean net R (a)",
+      "train": {
+        "nA": 11,
+        "nB": 23,
+        "a": -0.038,
+        "b": 0.012,
+        "diff": -0.05,
+        "ci": [
+          -0.792,
+          0.656
+        ],
+        "p": 0.79
+      },
+      "test": {
+        "nA": 8,
+        "nB": 7,
+        "a": -0.763,
+        "b": 0.115,
+        "diff": -0.878,
+        "ci": [
+          -1.403,
+          -0.17
+        ],
+        "p": 0.012
+      },
+      "holm": 0.073,
+      "verdict": "insufficient"
+    }
+  ],
+  "q1_describe": {
+    "single": {
+      "n": 144,
+      "reversal": 0.424,
+      "meanR_a": 0.246,
+      "mfe": 3.593,
+      "mae": 0.906
+    },
+    "2 charts": {
+      "n": 107,
+      "reversal": 0.505,
+      "meanR_a": -0.128,
+      "mfe": 2.639,
+      "mae": 0.831
+    },
+    "3+ charts": {
+      "n": 26,
+      "reversal": 0.308,
+      "meanR_a": -0.565,
+      "mfe": 1.447,
+      "mae": 0.92
+    },
+    "conflict": {
+      "n": 66,
+      "reversal": 0.364,
+      "meanR_a": -0.378,
+      "mfe": 1.992,
+      "mae": 0.876
+    }
+  },
+  "q1_secondary_projected": {
+    "single": {
+      "n": 74,
+      "reversal": 0.459,
+      "meanR_a": 0.527
+    },
+    "2 charts": {
+      "n": 167,
+      "reversal": 0.455,
+      "meanR_a": -0.104
+    },
+    "3+ charts": {
+      "n": 36,
+      "reversal": 0.361,
+      "meanR_a": -0.405
+    }
+  },
+  "q2": {
+    "family_A_vs_zero": [
+      {
+        "target": "a",
+        "train": {
+          "n": 195,
+          "mean": 0.155,
+          "total": 30.22,
+          "ci": [
+            -0.253,
+            0.872
+          ],
+          "p": 0.58,
+          "diff": 0.155
+        },
+        "test": {
+          "n": 82,
+          "mean": -0.282,
+          "total": -23.129,
+          "ci": [
+            -0.682,
+            0.21
+          ],
+          "p": 0.262,
+          "diff": -0.282
+        },
+        "hit": {
+          "train": 0.451,
+          "test": 0.427
+        },
+        "holm": 0.696,
+        "verdict": "not_proven"
+      },
+      {
+        "target": "b",
+        "train": {
+          "n": 202,
+          "mean": 0.256,
+          "total": 51.698,
+          "ci": [
+            -0.39,
+            1.444
+          ],
+          "p": 0.639,
+          "diff": 0.256
+        },
+        "test": {
+          "n": 85,
+          "mean": -0.244,
+          "total": -20.726,
+          "ci": [
+            -0.725,
+            0.27
+          ],
+          "p": 0.345,
+          "diff": -0.244
+        },
+        "hit": {
+          "train": 0.347,
+          "test": 0.329
+        },
+        "holm": 0.696,
+        "verdict": "not_proven"
+      },
+      {
+        "target": "c",
+        "train": {
+          "n": 136,
+          "mean": 0.545,
+          "total": 74.146,
+          "ci": [
+            -0.69,
+            2.335
+          ],
+          "p": 0.46,
+          "diff": 0.545
+        },
+        "test": {
+          "n": 58,
+          "mean": -0.794,
+          "total": -46.031,
+          "ci": [
+            -0.97,
+            -0.458
+          ],
+          "p": 0.001,
+          "diff": -0.794
+        },
+        "hit": {
+          "train": 0.235,
+          "test": 0.103
+        },
+        "holm": 0.002,
+        "verdict": "not_proven"
+      },
+      {
+        "target": "d",
+        "train": {
+          "n": 195,
+          "mean": 0.155,
+          "total": 30.22,
+          "ci": [
+            -0.227,
+            0.781
+          ],
+          "p": 0.577,
+          "diff": 0.155
+        },
+        "test": {
+          "n": 82,
+          "mean": -0.284,
+          "total": -23.276,
+          "ci": [
+            -0.683,
+            0.206
+          ],
+          "p": 0.232,
+          "diff": -0.284
+        },
+        "hit": {
+          "train": 0.451,
+          "test": 0.427
+        },
+        "holm": 0.696,
+        "verdict": "not_proven"
+      }
+    ],
+    "family_B_vs_T1": [
+      {
+        "comparison": "b - a",
+        "train": {
+          "n": 195,
+          "mean": 0.105,
+          "total": 20.562,
+          "ci": [
+            -0.298,
+            0.789
+          ],
+          "p": 0.724,
+          "diff": 0.105
+        },
+        "test": {
+          "n": 82,
+          "mean": 0.022,
+          "total": 1.829,
+          "ci": [
+            -0.082,
+            0.096
+          ],
+          "p": 0.604,
+          "diff": 0.022
+        },
+        "holm": 1,
+        "verdict": "not_proven"
+      },
+      {
+        "comparison": "c - a",
+        "train": {
+          "n": 126,
+          "mean": 0.258,
+          "total": 32.456,
+          "ci": [
+            -0.367,
+            1.349
+          ],
+          "p": 0.538,
+          "diff": 0.258
+        },
+        "test": {
+          "n": 55,
+          "mean": -0.1,
+          "total": -5.499,
+          "ci": [
+            -0.528,
+            4.247
+          ],
+          "p": 0.589,
+          "diff": -0.1
+        },
+        "holm": 1,
+        "verdict": "not_proven"
+      },
+      {
+        "comparison": "d - a",
+        "train": {
+          "n": 195,
+          "mean": 0,
+          "total": 0,
+          "ci": [
+            0,
+            0
+          ],
+          "p": 1,
+          "diff": 0
+        },
+        "test": {
+          "n": 82,
+          "mean": -0.002,
+          "total": -0.147,
+          "ci": [
+            -0.005,
+            0
+          ],
+          "p": 0.119,
+          "diff": -0.002
+        },
+        "holm": 0.357,
+        "verdict": "not_proven"
+      }
+    ],
+    "unscored_by_target": {
+      "a": {
+        "already beyond entry": 18
+      },
+      "b": {
+        "already beyond entry": 8
+      },
+      "c": {
+        "no zone rank recorded": 97,
+        "no decision within 30 min": 4
+      },
+      "d": {
+        "no T1 (d)": 18
+      }
+    },
+    "c_position": {
+      "beyond T2": 129,
+      "between T1 and T2": 35,
+      "before T1": 17
+    },
+    "d_used_c": 15,
+    "by_chart": {
+      "5m": {
+        "a": {
+          "n": 215,
+          "hit": 0.451,
+          "meanR": 0.104,
+          "insufficient": false
+        },
+        "b": {
+          "n": 221,
+          "hit": 0.344,
+          "meanR": 0.213,
+          "insufficient": false
+        },
+        "c": {
+          "n": 139,
+          "hit": 0.201,
+          "meanR": 0.427,
+          "insufficient": false
+        },
+        "d": {
+          "n": 215,
+          "hit": 0.451,
+          "meanR": 0.104,
+          "insufficient": false
+        }
+      },
+      "15m": {
+        "a": {
+          "n": 57,
+          "hit": 0.439,
+          "meanR": -0.21,
+          "insufficient": false
+        },
+        "b": {
+          "n": 61,
+          "hit": 0.344,
+          "meanR": -0.218,
+          "insufficient": false
+        },
+        "c": {
+          "n": 50,
+          "hit": 0.18,
+          "meanR": -0.549,
+          "insufficient": false
+        },
+        "d": {
+          "n": 57,
+          "hit": 0.439,
+          "meanR": -0.212,
+          "insufficient": false
+        }
+      },
+      "1H": {
+        "a": {
+          "n": 5,
+          "hit": 0.2,
+          "meanR": -0.68,
+          "insufficient": true
+        },
+        "b": {
+          "n": 5,
+          "hit": 0.2,
+          "meanR": -0.568,
+          "insufficient": true
+        },
+        "c": {
+          "n": 5,
+          "hit": 0.2,
+          "meanR": -0.767,
+          "insufficient": true
+        },
+        "d": {
+          "n": 5,
+          "hit": 0.2,
+          "meanR": -0.68,
+          "insufficient": true
+        }
+      },
+      "4H": {
+        "a": {
+          "n": 0,
+          "hit": null,
+          "meanR": null,
+          "insufficient": true
+        },
+        "b": {
+          "n": 0,
+          "hit": null,
+          "meanR": null,
+          "insufficient": true
+        },
+        "c": {
+          "n": 0,
+          "hit": null,
+          "meanR": null,
+          "insufficient": true
+        },
+        "d": {
+          "n": 0,
+          "hit": null,
+          "meanR": null,
+          "insufficient": true
+        }
+      },
+      "1D": {
+        "a": {
+          "n": 0,
+          "hit": null,
+          "meanR": null,
+          "insufficient": true
+        },
+        "b": {
+          "n": 0,
+          "hit": null,
+          "meanR": null,
+          "insufficient": true
+        },
+        "c": {
+          "n": 0,
+          "hit": null,
+          "meanR": null,
+          "insufficient": true
+        },
+        "d": {
+          "n": 0,
+          "hit": null,
+          "meanR": null,
+          "insufficient": true
+        }
+      }
+    },
+    "by_group": {
+      "single": {
+        "a": {
+          "n": 144,
+          "hit": 0.424,
+          "meanR": 0.246,
+          "insufficient": false
+        },
+        "b": {
+          "n": 146,
+          "hit": 0.281,
+          "meanR": 0.301,
+          "insufficient": false
+        },
+        "c": {
+          "n": 81,
+          "hit": 0.185,
+          "meanR": 0.824,
+          "insufficient": false
+        },
+        "d": {
+          "n": 144,
+          "hit": 0.424,
+          "meanR": 0.245,
+          "insufficient": false
+        }
+      },
+      "2 charts": {
+        "a": {
+          "n": 107,
+          "hit": 0.505,
+          "meanR": -0.128,
+          "insufficient": false
+        },
+        "b": {
+          "n": 111,
+          "hit": 0.423,
+          "meanR": 0.002,
+          "insufficient": false
+        },
+        "c": {
+          "n": 80,
+          "hit": 0.2,
+          "meanR": -0.318,
+          "insufficient": false
+        },
+        "d": {
+          "n": 107,
+          "hit": 0.505,
+          "meanR": -0.128,
+          "insufficient": false
+        }
+      },
+      "3+ charts": {
+        "a": {
+          "n": 26,
+          "hit": 0.308,
+          "meanR": -0.565,
+          "insufficient": true
+        },
+        "b": {
+          "n": 30,
+          "hit": 0.333,
+          "meanR": -0.438,
+          "insufficient": false
+        },
+        "c": {
+          "n": 33,
+          "hit": 0.212,
+          "meanR": -0.401,
+          "insufficient": false
+        },
+        "d": {
+          "n": 26,
+          "hit": 0.308,
+          "meanR": -0.565,
+          "insufficient": true
+        }
+      },
+      "conflict": {
+        "a": {
+          "n": 66,
+          "hit": 0.364,
+          "meanR": -0.378,
+          "insufficient": false
+        },
+        "b": {
+          "n": 68,
+          "hit": 0.25,
+          "meanR": -0.445,
+          "insufficient": false
+        },
+        "c": {
+          "n": 60,
+          "hit": 0.217,
+          "meanR": -0.333,
+          "insufficient": false
+        },
+        "d": {
+          "n": 66,
+          "hit": 0.364,
+          "meanR": -0.378,
+          "insufficient": false
+        }
+      }
+    }
+  }
+}
