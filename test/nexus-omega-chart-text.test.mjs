@@ -76,7 +76,8 @@ test("OT2 every line is drawn as before, in its colour and style; a short label 
   // No title or label is a template with a price or a scale any more.
   for (const old of ["BID broker", "ASK broker", ">Bid<", ">Ask<", "spreadPoints", "· broker", "PLAN ${", "PLAN SL", "PLAN TP1", "quoteTitle", "limitTitle", "chartZoneLabel", "Entry zone · feed", "const narrow"]) assert.ok(!canvas.includes(old), old);
   // The key levels keep their label (role, strength and the price range: owner 2026-11-12; a band has no axis tag).
-  assert.match(canvas, /label: `KL \$\{KEY_ROLE_SHORT\[z\.role \?\? ""\] \?\? "zone"\} · \$\{z\.strength \?\? "—"\} · /);
+  // Owner 2026-12-04: the role in full and, for an SMC/ICT confluence band, its basis and timeframe (else the strength).
+  assert.match(canvas, /label: `KL \$\{KEY_ROLE_WORD\[z\.role \?\? ""\] \?\? "zone"\} · \$\{confluenceWords\(z\) \|\| \(z\.strength \?\? "—"\)\} · /);
 });
 
 test("OT3 around the chart: the scale once in the caption, no footer prose, no quote, no \"broker\"; the credit kept", () => {

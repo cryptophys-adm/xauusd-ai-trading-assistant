@@ -5,7 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { nearestCandidates, withAlpha } from "../workers/xauusd-nexus-dashboard/ui/src/lib/keyZones.ts";
+import { nearestCandidates, withAlpha, smcIctZones, smcTag, confluenceZones, keyZoneSelection, confluenceWords, NO_CONFLUENCE_NOTE } from "../workers/xauusd-nexus-dashboard/ui/src/lib/keyZones.ts";
 
 const ui = (p) => readFileSync(new URL(`../workers/xauusd-nexus-dashboard/ui/src/${p}`, import.meta.url), "utf8");
 
@@ -20,11 +20,13 @@ test("K1. the six candidates nearest to price, listed highest first; nothing wit
   assert.equal(withAlpha("#34d399", 0.5), "rgba(52, 211, 153, 0.5)");
 });
 
-test("K2. the War Room panel and the Omega chart use the same selection", () => {
-  assert.match(ui("components/KeyLevels.tsx"), /nearestCandidates\(k, 6\)/);
+test("K2. the War Room panel and the Omega chart use the same selection (keyZoneSelection: SMC/ICT confluence by default, All on request)", () => {
+  const warRoom = ui("components/KeyLevels.tsx");
+  assert.match(warRoom, /keyZoneSelection\(g\?\.strategy, \{ all: allZones \}\)/);
   const omega = ui("pages/Omega.tsx");
   assert.match(omega, /get<any>\("\/api\/conclusion\/global"\)/);
-  assert.match(omega, /nearestCandidates\(r\?\.global\?\.strategy\?\.key_levels, 6\)/);
+  assert.match(omega, /keyZoneSelection\(strategy, \{ all \}\)/);
+  for (const src of [warRoom, omega]) assert.match(src, />\s*All\s*</, "an All toggle (English UI, AGENTS.md rule 9)");
 });
 
 test("K3. the Omega chart draws each zone as a transparent block, never a line, behind a Key Levels toggle, and says which prices they are on", () => {
@@ -32,7 +34,7 @@ test("K3. the Omega chart draws each zone as a transparent block, never a line, 
   // ambigu dengan garis posisi".
   const omega = ui("pages/Omega.tsx");
   assert.match(omega, /const \[showKeyLevels, setShowKeyLevels\] = useState\(true\)/, "on by default");
-  assert.match(omega, /Key Levels \(\{keyZones\.length\}\)/);
+  assert.match(omega, /"Key Levels SMC\/ICT" : "Key Levels"\} \(\{keyZones\.length\}\)/);
   assert.match(omega, /series\.attachPrimitive\(bands\)/);
   assert.match(omega, /bandsRef\.current\?\.setZones\(showKeyLevels \? keyZones\.map/);
   assert.match(omega, /KEY_STRENGTH_FILL/);
@@ -77,4 +79,63 @@ test("K4. the blocks: a translucent band from low to high behind the candles, a 
   r.drawBackground(target);
   r.draw(target);
   assert.equal(ops.length, 0, "detached: nothing drawn");
+});
+
+// Owner 2026-12-04: "yang diminta itu hanya tampilkan key level di omega yang titiknya bertemu dengan smc/ict karena kalau
+// sekarang sangat noise dan berimpitan". Display only.
+const cand = (low, high, role = "support", strength = "medium") => ({ low, high, price: (low + high) / 2, role, strength, candidate: true, label: `zone ${low}` });
+const smc = (low, high, tf, basis, freshness = "fresh") => ({ low, high, tf, basis, side: "demand", ds: { freshness } });
+
+test("K5. confluence: a candidate shows only when its band meets an SMC/ICT zone (adjacent counts), tagged with basis and timeframe, worn when the zone is", () => {
+  const k = { price: 100, candidates: [cand(90, 92), cand(95, 96), cand(103, 104, "resistance"), cand(110, 111, "resistance")] };
+  const zones = [smc(91, 91.5, "1H", "ob"), smc(96, 97, "4H", "fvg", "worn"), smc(105, 106, "15m", "breaker")];
+  const out = confluenceZones(k, zones);
+  // 90-92 meets the 1H OB (overlap); 95-96 touches the 4H FVG at 96 (adjacent counts); 103-104 and 110-111 meet nothing.
+  assert.deepEqual(out.map((z) => [z.low, z.high, z.tags, z.worn]), [[95, 96, ["4H FVG"], true], [90, 92, ["1H OB"], false]]);
+  assert.equal(confluenceWords(out[0]), "4H FVG · worn");
+  assert.equal(confluenceWords(out[1]), "1H OB");
+  assert.equal(confluenceWords({ label: "plain" }), "");
+  assert.equal(smcTag({ tf: "15m", basis: "breaker" }), "15m breaker");
+  assert.equal(smcTag({ basis: "sd_confirmed" }), "OB+SD");
+  // No overlap at all: nothing.
+  assert.deepEqual(confluenceZones(k, [smc(200, 201, "1D", "ob")]), []);
+  // A candidate meeting several zones lists them highest timeframe first.
+  const many = confluenceZones({ price: 100, candidates: [cand(90, 95)] }, [smc(90, 91, "15m", "ob"), smc(94, 96, "1D", "fvg")]);
+  assert.deepEqual(many[0].tags, ["1D FVG", "15m OB"]);
+});
+
+test("K6. merge: same-role bands that meet become one band (low to high, the stronger strength, tags joined); other roles never merge; the nearest six, highest first", () => {
+  const k = { price: 100, candidates: [cand(90, 92, "support", "medium"), cand(91.5, 93, "support", "strong"), cand(93, 94, "support"), cand(92, 93, "resistance")] };
+  const zones = [smc(90, 94, "1H", "ob"), smc(92.5, 93.5, "4H", "fvg")];
+  const out = confluenceZones(k, zones);
+  const sup = out.filter((z) => z.role === "support");
+  assert.equal(sup.length, 1, "the three support bands chain into one (90-92, 91.5-93, 93-94: adjacent at 93)");
+  assert.deepEqual([sup[0].low, sup[0].high, sup[0].strength, sup[0].merged], [90, 94, "strong", 3]);
+  assert.deepEqual(sup[0].tags.sort(), ["1H OB", "4H FVG"]);
+  assert.equal(out.filter((z) => z.role === "resistance").length, 1, "a resistance band over a support band stays apart");
+  // At most six, nearest to price, listed highest first.
+  const wide = { price: 100, candidates: Array.from({ length: 9 }, (_, i) => cand(80 + i * 4, 81 + i * 4)) };
+  const sel = confluenceZones(wide, [smc(70, 130, "1D", "ob")]);
+  assert.equal(sel.length, 6);
+  assert.ok(sel.every((z, i) => i === 0 || sel[i - 1].high >= z.high));
+});
+
+test("K7. the selection: SMC/ICT zones from KEY_LEVEL_SET record (key_level_set.reading) or smc_ict (key_levels itself); none (all, or an empty reading) shows nothing with the note; All is today's six", () => {
+  const key_levels = { price: 100, candidates: [cand(90, 92), cand(103, 104, "resistance")] };
+  const record = { key_levels, key_level_set: { mode: "record", reading: { zones: [smc(91, 91.5, "1H", "ob")] } } };
+  assert.equal(smcIctZones(record).length, 1);
+  const r = keyZoneSelection(record);
+  assert.deepEqual([r.mode, r.zones.length, r.note, r.total], ["smc_ict", 1, null, 2]);
+  // smc_ict: the live set is the SMC/ICT set; every candidate is its own confluence.
+  const live = { key_levels: { price: 100, key_level_set: "smc_ict", zones: [{ ...cand(90, 92), tf: "4H", basis: "breaker" }], candidates: [{ ...cand(90, 92), tf: "4H", basis: "breaker" }] } };
+  assert.deepEqual(keyZoneSelection(live).zones.map((z) => z.tags), [["4H breaker"]]);
+  // "all" (no SMC/ICT set) and an empty reading: nothing, with the note.
+  for (const s of [{ key_levels }, { key_levels, key_level_set: { mode: "record", reading: { zones: [] } } }, null]) {
+    const e = keyZoneSelection(s);
+    assert.deepEqual([e.zones.length, e.note], [0, NO_CONFLUENCE_NOTE]);
+  }
+  // All: today's six nearest, no note.
+  const a = keyZoneSelection(record, { all: true });
+  assert.deepEqual([a.mode, a.zones.length, a.note], ["all", 2, null]);
+  assert.deepEqual(a.zones, nearestCandidates(key_levels, 6));
 });

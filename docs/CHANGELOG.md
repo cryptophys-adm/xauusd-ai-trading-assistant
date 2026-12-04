@@ -5,6 +5,10 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-04
+- feat(nexus): the Omega chart and the War Room key-level list show only the key levels that meet an SMC/ICT zone (owner: "yang diminta itu hanya tampilkan key level di omega yang titiknya bertemu dengan smc/ict karena kalau sekarang sangat noise dan berimpitan"). Display only: no engine, decision, plan or switch change; ENGINE hashes unchanged.
+  - `ui/src/lib/keyZones.ts` keyZoneSelection: the Key Level Agent's candidates whose band meets (inclusive) a KEY_LEVEL_SET SMC/ICT zone (record: `strategy.key_level_set.reading.zones`; smc_ict: `strategy.key_levels` itself), same-role bands that meet merged into one, the nearest six; none: "no SMC/ICT confluence". GET /api/conclusion/global already carries the strategy, so no Worker change.
+  - Labels name the basis and timeframe ("KL support · 1H OB · worn"); the button reads "Key Levels SMC/ICT (n)", with an "All" toggle for the six nearest as before (English UI, AGENTS.md rule 9). The War Room list shares the selection and the toggle.
+  - Tests: test/omega-key-levels.test.mjs K5-K7 (overlap, none, adjacent, worn, merge, the selection's sources and the empty note).
 - fix(records): the WORN_ZONE_OBSTACLE_MODE and KEY_LEVEL_SET record arms are laid over the live checks (`overlayChecks`), so a check assess adds after guardrailsFor (the AMD manipulation hold) keeps its live result: the first stamped bar after #866 (12:15Z) read `allowed_on.short: true`, `would_change: true` with no flip. Record only; WZ-15, KLS-10.
 - feat(guardrails): WORN_ZONE_OBSTACLE_MODE (off | record | on), worn zones are not obstacles (owner "Worn zone bukan penghalang"; `src/worn-zone-obstacle.mjs`).
   - Under on a worn zone (the zone typing's three touches on the 40 closed 15m bars) stays displayed but no longer blocks zone_ahead, smc_zone_ahead (a worn OB; an OB a close went through is already a breaker or mitigated) or room (the squeeze), and D2 never takes it as TP1; a fresh or tested zone blocks as before.
