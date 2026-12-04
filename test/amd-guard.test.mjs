@@ -350,9 +350,9 @@ test("AG-10 the GET rows carry amd_metrics (null when the store is unreadable); 
 
 // ---------------------------------------------------------------- the hashes
 
-test("AG-11 hash impact: none; ENGINE_CODE_HASH 48fa04d7… (RFC2c's min_entry_rrr_by_mode moved it from 3973a408…) and ENGINE_BEHAVIOUR_HASH 88a589e8…, no ENGINE_CODE module reads the AMD switches, neither is an era switch", async () => {
+test("AG-11 hash impact: none; ENGINE_CODE_HASH 7e8adfa1… (CGE2's RANGE_CELL_GATE trend moved it from 48fa04d7…) and ENGINE_BEHAVIOUR_HASH 88a589e8…, no ENGINE_CODE module reads the AMD switches, neither is an era switch", async () => {
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
-  assert.equal(ENGINE_CODE_HASH, "48fa04d7903fe81d23f5008964b6fbda1780c8dba0420bd8d40b9d5c6d0c5296");
+  assert.equal(ENGINE_CODE_HASH, "7e8adfa1de88d9026426a5fa901b9f25c981b4d29fc1df3561a0d153c4c38bf1");
   assert.equal(ENGINE_BEHAVIOUR_HASH, "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4");
   assert.ok(!/amd_guard|amd-guard|AMD_MANIPULATION_GUARD_MODE|AMD_CORROBORATION_MODE|amd_corroboration/.test(engineCodeSource()));
   assert.equal("amd-guard" in ENGINE_CODE, false);

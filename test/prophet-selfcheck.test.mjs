@@ -179,7 +179,7 @@ test("PSC-7 health: stale after 24 trading hours without a compared bar (weekend
 
 test("PSC-8 nothing that trades reads it: the entry trigger, the decision, the EA signal, Omega and the hashes are untouched", async () => {
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
-  assert.equal(ENGINE_CODE_HASH, "48fa04d7903fe81d23f5008964b6fbda1780c8dba0420bd8d40b9d5c6d0c5296");
+  assert.equal(ENGINE_CODE_HASH, "7e8adfa1de88d9026426a5fa901b9f25c981b4d29fc1df3561a0d153c4c38bf1");
   assert.equal(ENGINE_BEHAVIOUR_HASH, "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4");
   for (const f of ["ea-signal", "decision-engine", "strategy-engine", "omega-engine", "omega-broker", "m5-verification", "parity-sweep", "trusted-identities"]) {
     assert.doesNotMatch(readFileSync(new URL(`../src/${f}.mjs`, import.meta.url), "utf8"), /prophet-selfcheck|selfcheck/i, f);

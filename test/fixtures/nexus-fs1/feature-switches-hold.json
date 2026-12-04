@@ -955,11 +955,12 @@
     {
       "key": "RANGE_CELL_GATE",
       "label": "Range cell gate",
-      "description": "Range mode: a range strategy trades only with the H4/D1 trend and only in a cell whose evidence passes (its bar of setups and mean R). Off lets the signal trade every range cell, proven or not. Emergency stop: type the key to change it.",
+      "description": "Range mode: a range strategy trades only with the H4/D1 trend and only in a cell whose evidence passes (its bar of setups and mean R). Trend keeps the H4/D1 trend filter and sweep_reversal's counter-trend probation but drops the evidence count: a cell with or neutral to the trend trades at full risk whatever its record (the record is still stamped and measured). Off lets the signal trade every range cell, proven or not, with no trend filter and no probation. Emergency stop: type the key to change it.",
       "group": "plans",
       "worker": "ai",
       "values": [
         "on",
+        "trend",
         "off"
       ],
       "value": "on",
