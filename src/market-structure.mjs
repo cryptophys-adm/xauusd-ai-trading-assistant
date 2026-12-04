@@ -41,8 +41,9 @@ export function latestStructureEvent(bars, { now = Infinity } = {}) {
   };
 }
 /** Pure: a timeframe's swing structure with its latest SMC event (`event`) when it has one; null when neither is known. */
-function withEvent(bars, now) {
+function withEvent(bars, now, events) {
   const base = swingStructure(bars);
+  if (!events) return base;
   let event = null;
   try { event = latestStructureEvent(bars, { now }); } catch { event = null; }
   if (!event) return base;
@@ -51,8 +52,10 @@ function withEvent(bars, now) {
 
 /**
  * Pure: the structure of the engine's 4H, 1H and 15m bars ({ h4, h1, m15 }, each null when unknown), and the daily's
- * (d1) when `d1Bars` is given; MS2: each with its latest SMC event (closed bars by `now`) when it has one.
+ * (d1) when `d1Bars` is given. MS2: with `events`, each carries its latest SMC event (closed bars by `now`) when it has
+ * one. The decision record's strip calls it without either (its record as before); the public analysis with both
+ * (src/strategy-engine.mjs readStrategyWithCharts).
  */
-export function marketStructure({ d1Bars = undefined, h4Bars = [], h1Bars = [], m15Bars = [], now = Infinity } = {}) {
-  return { h4: withEvent(h4Bars, now), h1: withEvent(h1Bars, now), m15: withEvent(m15Bars, now), ...(d1Bars !== undefined ? { d1: withEvent(d1Bars, now) } : {}) };
+export function marketStructure({ d1Bars = undefined, h4Bars = [], h1Bars = [], m15Bars = [], now = Infinity, events = false } = {}) {
+  return { h4: withEvent(h4Bars, now, events), h1: withEvent(h1Bars, now, events), m15: withEvent(m15Bars, now, events), ...(d1Bars !== undefined ? { d1: withEvent(d1Bars, now, events) } : {}) };
 }

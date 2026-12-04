@@ -38,6 +38,7 @@ import { readPatternCalibration } from "./pattern-calibration.mjs";
 import { eventRisk, eventCaution, gatedEvents } from "./econ-calendar.mjs";
 import { recentReleases } from "./econ-releases.mjs";
 import { verifiedM5Confirmation } from "./m5-verification.mjs";
+import { marketStructure } from "./market-structure.mjs";
 import { setupType } from "./level-readers.mjs";
 import { orderImbalance } from "./producer/m5-orderbook.mjs";
 import { orbLevelsMode, orbLevelsModes } from "./opening-range.mjs";
@@ -843,5 +844,9 @@ export async function readStrategyWithCharts(env, { now = Date.now(), m5Context 
     const of = (tf) => (strategy.key_levels?.zones || []).filter((z) => z.tf === tf);
     charts = { ...charts, zones: { H1: of("1H"), H4: of("4H"), D1: of("1D") } };
   }
-  return { strategy, charts };
+  // MS2 (owner 2026-12-04: "kenapa tidak ada market structure di key level ?"): the public analysis' structure, D1, H4, H1
+  // and 15m with each chart's latest SMC event, from the bars already loaded here (no extra read).
+  let structure = null;
+  try { structure = marketStructure({ d1Bars: inputs.d1Bars ?? [], h4Bars: inputs.h4Bars ?? [], h1Bars: inputs.h1Bars ?? [], m15Bars: inputs.m15Bars ?? [], now, events: true }); } catch { structure = null; }
+  return { strategy, charts, structure };
 }

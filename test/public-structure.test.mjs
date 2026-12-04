@@ -35,14 +35,17 @@ test("MS2-1 latestStructureEvent: the last SMC event of closed bars, its kind, d
   assert.equal(latestStructureEvent(bars(10)), null, "too few bars: no event");
 });
 
-test("MS2-2 marketStructure: d1 only when its bars are given; a chart without an event is as before", () => {
+test("MS2-2 marketStructure: d1 only when its bars are given, events only when asked; the decision record's strip as before", () => {
   const short = bars(10);
   const old = marketStructure({ h4Bars: short, h1Bars: short, m15Bars: short });
   assert.deepEqual(Object.keys(old), ["h4", "h1", "m15"], "no d1 key without d1Bars");
   assert.deepEqual(old.h4, swingStructure(short), "no event: the swing structure as before");
-  const all = marketStructure({ d1Bars: bars(160, [104, 108]), h4Bars: short, h1Bars: short, m15Bars: short });
+  const all = marketStructure({ d1Bars: bars(160, [104, 108]), h4Bars: short, h1Bars: short, m15Bars: short, events: true });
   assert.deepEqual(Object.keys(all), ["h4", "h1", "m15", "d1"]);
   assert.ok(all.d1.event);
+  // Without `events` (the decision record's strip): no event, the record as before.
+  const strip = marketStructure({ h4Bars: bars(160, [104, 108]), h1Bars: short, m15Bars: short });
+  assert.deepEqual(strip.h4, swingStructure(bars(160, [104, 108])));
 });
 
 test("MS2-3 publicAnalysis: D1 first, events per chart; without D1 and events the structure is byte-identical to before", () => {
@@ -65,7 +68,7 @@ test("MS2-3 publicAnalysis: D1 first, events per chart; without D1 and events th
 
 test("MS2-4 the real capture: every chart's event reaches the public analysis, and it leaks nothing", async () => {
   const slim = await gunzipJson(CAPTURE_2026_11_20_22);
-  const structure = marketStructure({ d1Bars: slim.d1Bars, h4Bars: slim.h4Bars, h1Bars: slim.h1Bars, m15Bars: slim.m15Bars });
+  const structure = marketStructure({ d1Bars: slim.d1Bars, h4Bars: slim.h4Bars, h1Bars: slim.h1Bars, m15Bars: slim.m15Bars, events: true });
   const out = publicAnalysis({ price: 100, atr_h1: 2, candidates: [], patterns: [] }, { structure, now: slim.now });
   assert.deepEqual(Object.keys(out.structure), ["D1", "H4", "H1", "15m"]);
   for (const v of Object.values(out.structure)) assert.deepEqual(Object.keys(v.event).slice(0, 4), ["kind", "dir", "tier", "bars_ago"]);
