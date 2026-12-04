@@ -22,13 +22,15 @@
 // from the bar after D (src/harmonic-targets.mjs { from: "d" }, the same reading as the Harmonics page, so a D_IN_PRZ
 // pattern already carries them), the geometry score
 // and whether it is provisional, when D formed and when the reversal confirmed, and for a dead pattern when and why it
-// ended. Each chart's patterns are in the Harmonics page's stage order (byHarmonicStage: REVERSAL_CONFIRMED, D_IN_PRZ,
+// ended, and (PR-H4) `trend`: the swing trend of the charts above its chart at its chart's latest close (chartTrend).
+// Each chart's patterns are in the Harmonics page's stage order (byHarmonicStage: REVERSAL_CONFIRMED, D_IN_PRZ,
 // PRZ_PROJECTED, FORMING_XABC, then INVALIDATED / EXPIRED; geometry_score then scale_k within a stage). Never a decision, a plan, a guardrail, a Nexus or Omega field, and nothing from the harmonic navigator
 // (src/harmonic-nav.mjs). The targets are the conventional harmonic ones and UNTESTED here: a reading aid, never a
 // signal this system trades.
 import { HARMONIC_VIEW_BARS, detectHarmonicPatterns, harmonicPatternsMode, isDeadHarmonicState } from "./harmonic-patterns.mjs";
 import { harmonicTargets } from "./harmonic-targets.mjs";
 import { HARMONICS_CHARTS, byHarmonicStage } from "./harmonics-view.mjs";
+import { htfBiasOf, trendOf } from "./ict-setup.mjs";
 
 export const HARMONICS_PUBLIC_VERSION = "cryptophys.public-harmonics.v1";
 /** The one KV key (SIGNAL_CACHE) the writer writes and the reader reads. */
@@ -98,8 +100,51 @@ export function harmonicEnd(p, bars) {
   return { reason: "expired", at_ms: anchor === null ? null : at(anchor + k * 20 + 1) };
 }
 
+/**
+ * PR-H4 (owner 2026-12-03, via the orchestrator: "hanya posting yang didukung trend dan TF mulai 5m saja"; the CTA
+ * filters, this feed supplies the trend): the charts whose swing trend a pattern's chart is read against, the two above
+ * it. 1m has none (its patterns carry `trend: null`); 4H has daily alone; daily reads its own.
+ */
+export const HARMONIC_TREND_CHARTS = Object.freeze({
+  "1m": Object.freeze([]),
+  "5m": Object.freeze(["15m", "1H"]),
+  "15m": Object.freeze(["1H", "4H"]),
+  "1H": Object.freeze(["4H", "daily"]),
+  "4H": Object.freeze(["daily"]),
+  daily: Object.freeze(["daily"])
+});
+const INTERVAL_OF = Object.freeze(Object.fromEntries(PUBLIC_HARMONIC_CHARTS.map((c) => [c.chart, c.interval])));
+
+/**
+ * Pure: a chart's trend reading at `atMs` (its own latest close: closed bars only, no lookahead), from the series
+ * records by interval: { charts: { <label>: "up" | "down" | null }, bias } with each chart's swing trend exactly as
+ * src/ict-setup.mjs reads it (trendOf: SMC_V1 swing trend of the newest 160 closed bars) and the bias by its rule
+ * (htfBiasOf: both agree, or one alone, else "mixed", or null). Null for a chart without trend charts (1m).
+ */
+export function chartTrend(chart, recordsByInterval, atMs) {
+  const above = HARMONIC_TREND_CHARTS[chart];
+  if (!above?.length || !Number.isFinite(atMs)) return null;
+  const charts = {};
+  for (const c of above) {
+    const candles = recordsByInterval?.[INTERVAL_OF[c]]?.candles;
+    const t = Array.isArray(candles) ? trendOf(candles, atMs) : null;
+    charts[c] = t === "up" || t === "down" ? t : null;
+  }
+  const [a, b] = above.map((c) => charts[c]);
+  const bias = htfBiasOf(a ?? null, b ?? null);
+  return { charts, bias: bias === "up" || bias === "down" || bias === "mixed" ? bias : null };
+}
+
+/** Pure: a pattern's trend from its chart's reading: { charts, bias, with } (with: bias is the pattern's direction). */
+export function patternTrend(reading, direction) {
+  if (!reading) return null;
+  const dir = direction === 1 || direction === "bullish" ? "up" : direction === -1 || direction === "bearish" ? "down" : null;
+  const withTrend = reading.bias === null || dir === null ? null : reading.bias === dir;
+  return { charts: { ...reading.charts }, bias: reading.bias, with: withTrend };
+}
+
 /** Pure: one detected pattern (detectHarmonicPatterns on `bars`) as its public fields. */
-export function publicHarmonic(chart, p, bars) {
+export function publicHarmonic(chart, p, bars, { trend = null } = {}) {
   const pts = p?.points ?? {};
   const timeOf = (idx) => (Number.isInteger(idx) && idx >= 0 && bars[idx] ? isoMs(bars[idx].close_time) : null);
   const point = (idx, price) => ({ price: r2(price), time_ms: timeOf(idx) });
@@ -138,7 +183,9 @@ export function publicHarmonic(chart, p, bars) {
     geometry_provisional: !hasD,
     d_formed_ms: hasD ? timeOf(pts.d_idx) : null,
     reversal_confirmed_ms: confirmed,
-    ended: harmonicEnd(p, bars)
+    ended: harmonicEnd(p, bars),
+    // PR-H4: the trend of the charts above this one at this chart's latest close (null on 1m)
+    trend: patternTrend(trend, p?.direction)
   };
 }
 
@@ -147,14 +194,16 @@ export function publicHarmonic(chart, p, bars) {
  * "unread" (no patterns) when the series is missing, has no closed bar, or its newest closed bar is older than the
  * view's stale mark (600 s and 900 s), as the Harmonics page does.
  */
-export function chartHarmonics(c, record, { now = Date.now() } = {}) {
+export function chartHarmonics(c, record, { now = Date.now(), records = null } = {}) {
   const bars = closedBars(record, { bars: c.bars, now });
   const closedMs = bars.length ? isoMs(bars.at(-1).close_time) : null;
   const reason = !Array.isArray(record?.candles) ? "no_series" : !bars.length ? "no_closed_bars"
     : c.stale_after_s && now - closedMs > c.stale_after_s * 1000 ? "stale" : null;
   if (reason) return { status: "unread", reason, closed_ms: closedMs, patterns: [] };
   const det = detectHarmonicPatterns(bars, { timeframe: c.chart });
-  return { status: "ok", reason: null, closed_ms: closedMs, patterns: byHarmonicStage(det.patterns).map((p) => publicHarmonic(c.chart, p, bars)) };
+  // PR-H4: the trend charts read once per chart close (not per pattern), at this chart's own close.
+  const trend = det.patterns?.length ? chartTrend(c.chart, records ?? { [c.interval]: record }, closedMs) : null;
+  return { status: "ok", reason: null, closed_ms: closedMs, patterns: byHarmonicStage(det.patterns).map((p) => publicHarmonic(c.chart, p, bars, { trend })) };
 }
 
 /** Pure: the stored value from each chart's reading ({ "1m": {...}, ... }), in the view's chart order. */
@@ -197,7 +246,10 @@ export async function runHarmonicsStep(env, { now = Date.now() } = {}) {
     }
     const records = await Promise.all([...PUBLIC_HARMONIC_CHARTS.map((c) => readJson(kv, harmonicsSeriesKey(c.interval))), readJson(kv, HARMONICS_KEY)]);
     const stored = records.pop();
-    const reuse = stored?.version === HARMONICS_PUBLIC_VERSION && stored.mode === "on" && stored.charts && Array.isArray(stored.patterns);
+    // PR-H4: a value written before the trend field (a pattern without `trend`) is not reused: every chart is detected once.
+    const reuse = stored?.version === HARMONICS_PUBLIC_VERSION && stored.mode === "on" && stored.charts && Array.isArray(stored.patterns)
+      && stored.patterns.every((p) => p && typeof p === "object" && Object.hasOwn(p, "trend"));
+    const recordsByInterval = Object.fromEntries(PUBLIC_HARMONIC_CHARTS.map((c, i) => [c.interval, records[i]]));
     const byChart = {};
     const detected = [];
     PUBLIC_HARMONIC_CHARTS.forEach((c, i) => {
@@ -209,7 +261,7 @@ export async function runHarmonicsStep(env, { now = Date.now() } = {}) {
         byChart[c.chart] = { ...prev, patterns: stored.patterns.filter((p) => p?.chart === c.chart) };
         return;
       }
-      byChart[c.chart] = chartHarmonics(c, records[i], { now });
+      byChart[c.chart] = chartHarmonics(c, records[i], { now, records: recordsByInterval });
       if (byChart[c.chart].status === "ok") detected.push(c.chart);
     });
     const value = harmonicsValueOf(byChart, "on");

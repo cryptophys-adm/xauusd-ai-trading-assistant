@@ -294,3 +294,25 @@ test("CL3-5 the live side of a room message: ok, ok after a retry, failed", () =
   assert.equal(claudeLiveOf(null).status, "missing");
   assert.equal(claudeLiveOf({ status: "ok", bias: "BULLISH" }, (m) => m.bias).stance, "BULLISH");
 });
+
+test("CL4-1 the seat roles send the system block without the cache marker (never read at 1-in-3 sampling); the conclusions keep it; the shared request helper is unchanged", async () => {
+  const answer = okMessage(JSON.stringify({ stance: "WAIT", confidence: 0.4, summary: "s", reasons: ["r"] }), { cache_read_input_tokens: 0, cache_creation_input_tokens: 0 });
+  for (const role of ["tf_room_opening", "war_room_opening"]) {
+    const seen = [];
+    assert.equal(CLAUDE_ROLES[role].cache, false, role);
+    const r = await runClaudeShadow(env(), { role, candleKey: "k#a", messages: MESSAGES, schema: SCHEMA, validate, clock: () => NOW, client: sdkClient(answer, seen) });
+    assert.equal(r.status, "ok", role);
+    assert.deepEqual(seen[0].body.system, [{ type: "text", text: MESSAGES[0].content }], `${role}: the same text, no cache_control`);
+  }
+  for (const role of ["decision_council", "war_room_conclusion", "tf_room_conclusion", "macro_room_conclusion"]) {
+    const seen = [];
+    assert.notEqual(CLAUDE_ROLES[role].cache, false, role);
+    await runClaudeShadow(env(), { role, candleKey: "k", messages: MESSAGES, schema: SCHEMA, validate, clock: () => NOW, client: sdkClient(answer, seen) });
+    assert.deepEqual(seen[0].body.system, [{ type: "text", text: MESSAGES[0].content, cache_control: { type: "ephemeral" } }], `${role}: the cached prefix is kept`);
+  }
+  // toClaudeRequest is shared with the live router and the council shadow: it still marks the system block.
+  assert.deepEqual(toClaudeRequest(MESSAGES).system[0].cache_control, { type: "ephemeral" });
+  // The card: a production-like opening (1,015 in, 595 written to the cache, 186 out) before, and the same tokens as input after.
+  assert.equal(claudeUsdMicros({ input: 1015, cacheWrite: 595, output: 186 }), 269);
+  assert.equal(claudeUsdMicros({ input: 1015 + 595, output: 186 }), 254);
+});
