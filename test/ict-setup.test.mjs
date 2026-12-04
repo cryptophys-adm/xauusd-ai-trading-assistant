@@ -349,7 +349,7 @@ test("IS-10 on: a caution on the side against a live setup and a confluence note
 
 test("IS-11 hash impact: none; ENGINE_CODE_HASH and ENGINE_BEHAVIOUR_HASH are main's, no ENGINE_CODE module reads the ICT switch, not an era switch", async () => {
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
-  assert.equal(ENGINE_CODE_HASH, "caff0635c18dc3281b6765df765b7b95242a5ccfcb90b8c02981d19d3cdeea16");
+  assert.equal(ENGINE_CODE_HASH, "21cd5981988270d041781a49d5407d1ccd6baf59f4290886feeb53ac089e1608");
   assert.equal(ENGINE_BEHAVIOUR_HASH, "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4");
   assert.ok(!/ict_setup|ict-setup|ICT_SETUP_MODE|ict_sweep_mss/.test(engineCodeSource()));
   assert.equal("ict-setup" in ENGINE_CODE, false);

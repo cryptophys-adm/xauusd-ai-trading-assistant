@@ -970,6 +970,29 @@
       }
     },
     {
+      "key": "TREND_CONTINUATION_MODE",
+      "label": "Trend continuation of a left-behind limit",
+      "description": "on: a limit entry whose side holds at least 70% of the quorum and that price leaves behind (half an R past the entry in the trade's direction without touching it, or past price at decide time) becomes a market entry in the same direction once the 5m structure confirms (a BOS or CHoCH, the 5m confirmation's rule) inside the limit's life: the same signal (no double entry), the stop at the confirming leg's 5m swing plus 0.1 ATR(1H) and never wider than the plan's, the target re-checked at the new entry (the swing/intraday target paying 1R to the max-R row). record stores the eligibility on each decision (trend_continuation, price-free) and the Signal Ledger shows what the conversion would have done, with no behaviour change; off computes nothing.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "config",
+      "config_value": "record",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
       "key": "SCALP_HORIZON_WEIGHTS_MODE",
       "label": "Scalp horizon weights (RFC2c)",
       "description": "In scalp mode the Daily room's witness weight never exceeds the 15m room's (the excess is dropped and the quorum renormalises). record stores the capped weights and the quorum they would give, and whether either side's quorum check would change; off computes nothing.",

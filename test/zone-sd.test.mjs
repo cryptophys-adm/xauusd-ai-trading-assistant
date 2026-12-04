@@ -414,7 +414,7 @@ test("ZS-15 v4 replays the box levels from each decision's record: zone_sd off i
   const row = { decision_key: d0.decision_key, stance: "SELL", bar_close: d0.bar_close, decided_at: d0.decided_at, key_levels: JSON.stringify(typed), quorum: JSON.stringify(d0.quorum) };
   assert.equal("sd_levels" in decisionFromRow(row), false);
   assert.deepEqual(decisionFromRow({ ...row, sd_levels: JSON.stringify(sdBox), sd_mode: "signal" }).sd_levels, sdBox);
-  assert.match(DECISION_SQL, /json_extract\(decision_json, '\$\.sd_levels'\) AS sd_levels, json_extract\(decision_json, '\$\.sd_levels_mode'\) AS sd_mode(, json_extract\(decision_json, '\$\.limit_signal'\) AS limit_signal)? FROM/);
+  assert.match(DECISION_SQL, /json_extract\(decision_json, '\$\.sd_levels'\) AS sd_levels, json_extract\(decision_json, '\$\.sd_levels_mode'\) AS sd_mode(, json_extract\(decision_json, '\$\.limit_signal'\) AS limit_signal)?(, json_extract\(decision_json, '\$\.trend_continuation'\) AS trend_continuation)? FROM/);
 });
 
 // ------------------------------------------------------------------ the setting, the era, the hashes

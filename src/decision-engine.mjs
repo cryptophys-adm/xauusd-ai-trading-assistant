@@ -38,6 +38,7 @@
 import { feedLabel, latestM1Close } from "./feed.mjs";
 import { limitSignalMode, limitSignalStamp } from "./limit-signal.mjs";
 import { limitRrMode, limitRrStamp, applyLimitRr, limitTpMaxR } from "./limit-rr.mjs";
+import { trendContinuationMode, trendContinuationStamp } from "./trend-continuation.mjs";
 import { decidePriceGateMode, decidePriceGateStamp, applyDecidePriceGate } from "./decide-price-gate.mjs";
 import { goldClosedAt, nextGoldChange, SESSIONS, nyHour } from "./market-hours.mjs";
 import { harmonicPrzCautions } from "./harmonic-prz-levels.mjs";
@@ -2429,6 +2430,12 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
     const lsMode = limitSignalMode(env);
     if (lsMode !== "off") {
       try { const ls = limitSignalStamp(record, previous, lsMode); if (ls) record = { ...record, limit_signal: ls }; } catch { /* the record as before */ }
+    }
+    // TC1 TREND_CONTINUATION_MODE record/on (src/trend-continuation.mjs): a limit's eligibility to convert to a market
+    // entry once a strong side leaves it behind and the 5m structure confirms (price-free). After LS1's stamp (its life).
+    const tcMode = trendContinuationMode(env);
+    if (tcMode !== "off" && record.trade) {
+      try { const tc = trendContinuationStamp(record, data.strategy?.key_levels?.zones ?? [], { mode: tcMode, maxR: limitTpMaxR(env) }); if (tc) record = { ...record, trend_continuation: tc }; } catch { /* the record as before */ }
     }
     // SMC_CONFIRM_MODE record/on (src/smc-confirm.mjs): the pending 5m confirmation, finished by the 5-minute step.
     const smcStamp = smcConfirmStamp(record, env);

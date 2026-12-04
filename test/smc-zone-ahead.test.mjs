@@ -313,6 +313,6 @@ test("SZA-11 Gating: readGatingView carries smc_zone_ahead through the read-only
 
 test("SZA-12 the hashes: this PR moves neither (no hashed engine function changes; no new era): ENGINE_CODE_HASH 48fa04d7… (RFC2c's min_entry_rrr_by_mode moved it from 3973a408…) and ENGINE_BEHAVIOUR_HASH 88a589e8…", async () => {
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
-  assert.equal(ENGINE_CODE_HASH, "caff0635c18dc3281b6765df765b7b95242a5ccfcb90b8c02981d19d3cdeea16");
+  assert.equal(ENGINE_CODE_HASH, "21cd5981988270d041781a49d5407d1ccd6baf59f4290886feeb53ac089e1608");
   assert.equal(ENGINE_BEHAVIOUR_HASH, "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4");
 });
