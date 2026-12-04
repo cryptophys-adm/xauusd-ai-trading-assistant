@@ -28,7 +28,7 @@
 // "off": nothing is read or added.
 import { gatedEvents } from "./econ-calendar.mjs";
 import { applyCellGate, htfAt, loadHtfBars, structureAt, probationFrom, PROBATION_KEY, cellGateOf, regateCells, isRanging, RANGE_GATED_AGENTS } from "./htf-cells.mjs";
-import { readPlanLearning } from "./plan-learning.mjs";
+import { readPlanLearning, gateCellsOf } from "./plan-learning.mjs";
 import { strategyArmMode } from "./strategy-arm.mjs";
 import { DEFAULT_AGENT } from "./strategy-agents.mjs";
 
@@ -147,7 +147,7 @@ export async function preCouncilFacts(env, { now = Date.now(), guards = null, tr
       let probation = null;
       try { probation = probationFrom((await env?.SIGNAL_CACHE?.get?.(PROBATION_KEY)) ?? null); } catch { probation = probationFrom(null); }
       const [bars, state] = await Promise.all([(readers.htfBars ?? loadHtfBars)(env), (readers.planLearning ?? readPlanLearning)(env)]);
-      cellInputs = { htf: htfAt(bars, now), cells: regateCells(Array.isArray(state?.cells) ? state.cells : [], cellGateOf(env)), structure: structureAt(bars, now), probation };
+      cellInputs = { htf: htfAt(bars, now), cells: regateCells(gateCellsOf(state, env), cellGateOf(env)), structure: structureAt(bars, now), probation };
     } catch { cellInputs = null; }
   }
   return { kill, killSource: envKill ? "env" : kill ? "omega" : "", paused: control?.mode === "paused", blackout, blackoutReason, blackoutRead, tradingMode, regime, arms, cellGate, cellInputs };
