@@ -46,11 +46,15 @@ test("DPG-2 the stamp: WAIT only for a wrong-side limit, pass otherwise or with 
 });
 
 test("DPG-3 apply: on and WAIT only; stance WAIT, no trade, overruled with the decide_price check, the summary led by the hold", () => {
-  const rec = { stance: "SELL", bias: "BEARISH", summary: "Decision SELL, bias bearish: the witnesses lean short.", trade: { side: "SELL" }, summary_plan_note: { text: "x" }, smc_confirm: { status: "waiting" }, confidence: 0.6 };
+  const rec = { stance: "SELL", bias: "BEARISH", source: "council", summary: "Decision SELL, bias bearish: the witnesses lean short.", trade: { side: "SELL" }, summary_plan_note: { text: "x" }, smc_confirm: { status: "waiting" }, confidence: 0.6 };
   const on = dpg.applyDecidePriceGate(rec, { mode: "on", would: "WAIT", wanted: "SELL" });
   assert.deepEqual([on.stance, on.trade, on.confidence, "summary_plan_note" in on, "smc_confirm" in on], ["WAIT", null, 0.6, false, false]);
   assert.deepEqual(on.overruled, { by: "decide_price_gate", wanted: "SELL", failed: [{ check: "decide_price", detail: "price already past the entry at decide time" }] });
   assert.equal(on.summary, "Decision WAIT, bias bearish: the council's SELL was held back (price already past the entry at decide time). the witnesses lean short.");
+  // Codex P2: a fallback decision (no council answer) is held back as the strategy's, never the council's.
+  const fb = dpg.applyDecidePriceGate({ ...rec, source: "fallback", summary: "Decision SELL, bias bearish: the strategy's setup." }, { mode: "on", would: "WAIT", wanted: "SELL" });
+  assert.equal(fb.summary, "Decision WAIT, bias bearish: the strategy's SELL was held back (price already past the entry at decide time). the strategy's setup.");
+  assert.doesNotMatch(fb.summary, /council/);
   assert.equal(dpg.applyDecidePriceGate(rec, { mode: "record", would: "WAIT", wanted: "SELL" }), rec, "record never applies");
   assert.equal(dpg.applyDecidePriceGate(rec, { mode: "on", would: "pass", wanted: "SELL" }), rec);
 });

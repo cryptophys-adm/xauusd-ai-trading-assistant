@@ -60,6 +60,8 @@ export function applyDecidePriceGate(record, stamp) {
     stance: "WAIT", trade: null,
     overruled: { by: "decide_price_gate", wanted: stamp.wanted, failed: [{ check: DECIDE_PRICE_CHECK_ID, detail: DECIDE_PRICE_GATE_REASON }] },
     fallback_reason: record.fallback_reason ?? null,
-    summary: `Decision WAIT, bias ${String(record.bias ?? "neutral").toLowerCase()}: the council's ${stamp.wanted} was held back (${DECIDE_PRICE_GATE_REASON}). ${body}`.trim()
+    // Codex P2 on #859: a decision the deterministic fallback made (no council answer) is the strategy's, as
+    // buildDecisionRecord's fallbackText words its own overrules.
+    summary: `Decision WAIT, bias ${String(record.bias ?? "neutral").toLowerCase()}: the ${record.source === "council" ? "council's" : "strategy's"} ${stamp.wanted} was held back (${DECIDE_PRICE_GATE_REASON}). ${body}`.trim()
   };
 }
