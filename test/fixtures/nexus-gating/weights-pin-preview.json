@@ -40,7 +40,8 @@
     "sum": 1,
     "change": "1-hour room up from 11.7% to 16.4%, daily room down from 19% to 17.9%, 4-hour room down from 11.7% to 11.1%, and 10 more rescaled",
     "change_from_default": "daily room up from 12.6% to 17.9%, 1-hour room up from 12.6% to 16.4%, 4-hour room down from 12.6% to 11.1%, and 10 more rescaled",
-    "tuner": "pauses until the owner resumes it",
+    "tuner": "the tuner keeps running from this set: an hourly sweep replaces it only with a set better on discovery and holdout (Holm), and the reverse shadow may roll it back to the set before the pin",
+    "cooldown_until": "2026-12-06T14:00:00.000Z",
     "bounds": {
       "keys": [
         "D1",
