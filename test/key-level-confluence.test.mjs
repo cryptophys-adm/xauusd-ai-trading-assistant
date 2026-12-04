@@ -89,8 +89,10 @@ test("KC-5 wiring: GET /api/conclusion/global adds key_level_confluence beside t
   const index = readFileSync(new URL("../src/index.ts", import.meta.url), "utf8");
   assert.match(index, /key_level_confluence: confluence/);
   assert.match(index, /const smcZones = smcIctZonesOf\(\(read as any\)\?\.strategy \?\? null\)/);
-  for (const f of ["decision-engine", "strategy-engine", "strategy-agents", "ea-signal", "omega-engine", "pre-council-gates"]) {
-    assert.doesNotMatch(readFileSync(new URL(`../src/${f}.mjs`, import.meta.url), "utf8"), /key-level-confluence/, f);
+  // Since KEY_LEVEL_SET smc_ict_confluence the strategy builds its zones from it (only under that mode; KCE tests);
+  // the decision, the EA signal, Omega and the gates still read only the strategy's key_levels.
+  for (const f of ["decision-engine", "strategy-agents", "ea-signal", "omega-engine", "pre-council-gates"]) {
+    assert.doesNotMatch(readFileSync(new URL(`../src/${f}.mjs`, import.meta.url), "utf8"), /from "\.\/key-level-confluence\.mjs"/, f);
   }
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
   assert.equal(ENGINE_CODE_HASH, "21cd5981988270d041781a49d5407d1ccd6baf59f4290886feeb53ac089e1608");

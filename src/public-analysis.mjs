@@ -174,7 +174,8 @@ export function publicAnalysis(keyLevels, { structure = null, now = Date.now(), 
   // src/key-level-confluence.mjs, the Omega chart's selection): with SMC/ICT zones (`smcZones`, the caller's
   // smcIctZonesOf: KEY_LEVEL_SET record's reading, or smc_ict's live set, which the reading itself marks), zones are the
   // candidates that meet them, merged, with zone_set; without (KEY_LEVEL_SET all), every candidate, byte for byte as before.
-  const smc = Array.isArray(smcZones) ? smcZones : kl.key_level_set === "smc_ict" && Array.isArray(kl.zones) ? kl.zones : null;
+  const live = kl.key_level_set === "smc_ict" || kl.key_level_set === "smc_ict_confluence";
+  const smc = Array.isArray(smcZones) ? smcZones : live && Array.isArray(kl.zones) ? kl.zones : null;
   const zones = (smc ? keyLevelConfluence(kl, smc) : Array.isArray(kl.candidates) ? kl.candidates : [])
     .filter(isPublicZone)
     .map(publicZone)
@@ -191,10 +192,10 @@ export function publicAnalysis(keyLevels, { structure = null, now = Date.now(), 
   }
   return { version: PUBLIC_ANALYSIS_VERSION, at: new Date(now).toISOString(), price: r2(kl.price), atr_h1: r2(kl.atr_h1), zones, ...(smc ? { zone_set: ZONE_SET } : {}), patterns, structure: st,
     // KEY_LEVEL_SET smc_ict: the set in force and its liquidity targets; absent under all and record (the shape as before).
-    ...(kl.key_level_set === "smc_ict" ? { key_level_set: "smc_ict", liquidity_targets: publicLiquidity(kl.liquidity_targets) } : {}),
+    ...(live ? { key_level_set: kl.key_level_set, liquidity_targets: publicLiquidity(kl.liquidity_targets) } : {}),
     // zones_by_chart (CTA's hourly maps): filtered by the SMC/ICT confluence under KEY_LEVEL_SET record (the caller's
     // smcZones); under smc_ict the charts' zones are already the SMC/ICT set (readStrategyWithCharts), and under all as before.
-    ...(charts === undefined ? {} : chartMaps(charts, Array.isArray(smcZones) && kl.key_level_set !== "smc_ict" ? smcZones : null)) };
+    ...(charts === undefined ? {} : chartMaps(charts, Array.isArray(smcZones) && !live ? smcZones : null)) };
 }
 
 /**

@@ -34,8 +34,13 @@ import { replayStance } from "./mss-witness.mjs";
 import { zoneTouches, freshnessOf, ZONE_RULES } from "./zone-types.mjs";
 
 export const KEY_LEVEL_SET_VERSION = "cryptophys.key-level-set.v1";
-export const KEY_LEVEL_SET_MODES = Object.freeze(["all", "record", "smc_ict"]);
+// "smc_ict_confluence" (owner 2026-12-04, "key level filter baru ini menjadi zona bagi decision/signal/omega/position"):
+// the Key Level Agent's candidates that meet the SMC/ICT set, as the engine's zones (src/key-level-confluence.mjs).
+export const KEY_LEVEL_SET_MODES = Object.freeze(["all", "record", "smc_ict", "smc_ict_confluence"]);
 export const KEY_LEVEL_SET_RULE_TOKEN = "key_level_set:smc_ict";
+export const KEY_LEVEL_SET_CONFLUENCE_RULE_TOKEN = "key_level_set:smc_ict_confluence";
+/** Pure: is a filtered set in force (smc_ict or smc_ict_confluence: TP1 by D2, TP1-KZ not read)? */
+export const klsInForce = (mode) => mode === "smc_ict" || mode === "smc_ict_confluence";
 export const KEY_LEVEL_SET_RULES = Object.freeze({
   charts: Object.freeze([["15m", "m15"], ["1H", "h1"], ["4H", "h4"], ["1D", "d1"]]),
   bars: 500, window_atr: 4, per_side: 2, overlap: 0.5, worn_touches: 3,
@@ -51,13 +56,16 @@ const BASIS_WORD = Object.freeze({ ob: "order block", breaker: "breaker", fvg: "
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
 const r2 = (v) => Math.round(v * 100) / 100;
 
-/** KEY_LEVEL_SET: "all" unless "record" or "smc_ict". */
+/** KEY_LEVEL_SET: "all" unless "record", "smc_ict" or "smc_ict_confluence". */
 export function keyLevelSetMode(env) {
   const v = String(env?.KEY_LEVEL_SET ?? "").trim().toLowerCase();
   return KEY_LEVEL_SET_MODES.includes(v) ? v : "all";
 }
-/** The rule version's token (src/mode-shadow.mjs): only under smc_ict. */
-export const keyLevelSetRuleToken = (env) => (keyLevelSetMode(env) === "smc_ict" ? KEY_LEVEL_SET_RULE_TOKEN : null);
+/** The rule version's token (src/mode-shadow.mjs): only while a filtered set is in force, one token per set. */
+export const keyLevelSetRuleToken = (env) => {
+  const m = keyLevelSetMode(env);
+  return m === "smc_ict" ? KEY_LEVEL_SET_RULE_TOKEN : m === "smc_ict_confluence" ? KEY_LEVEL_SET_CONFLUENCE_RULE_TOKEN : null;
+};
 
 const overlapShare = (a, b) => {
   const inter = Math.min(a.high, b.high) - Math.max(a.low, b.low);
@@ -235,22 +243,29 @@ export function overlayChecks(live, shadow) {
   return { long: side(live.long, shadow.long), short: side(live.short, shadow.short) };
 }
 
-export function keyLevelSetRecord({ mode, summary = null, plan = null, quorum = null, stance = "WAIT", checks = null, shadowChecks: rawShadow = null, thresholds = {} } = {}) {
-  const out = { version: KEY_LEVEL_SET_VERSION, mode, ...(summary ? { counts: summary.counts, by_tf_basis: summary.by_tf_basis, liquidity_kinds: summary.liquidity_kinds } : {}) };
+export function keyLevelSetRecord({ mode, summary = null, plan = null, quorum = null, stance = "WAIT", checks = null, shadowChecks: rawShadow = null, thresholds = {}, confluence = null } = {}) {
+  const out = { version: KEY_LEVEL_SET_VERSION, mode, ...(summary ? { counts: summary.counts, by_tf_basis: summary.by_tf_basis, liquidity_kinds: summary.liquidity_kinds } : {}), ...(mode === "smc_ict_confluence" && isNum(confluence?.zones) ? { confluence_zones: confluence.zones } : {}) };
   if (mode !== "record") return out;
-  // The shadow arm over the live checks (overlayChecks): the checks assess adds after guardrailsFor count in both arms.
-  const shadowChecks = overlayChecks(checks, rawShadow);
   const live = checks ? replayStance(quorum, checks, thresholds) : null;
-  const shadow = shadowChecks ? replayStance(quorum, shadowChecks, thresholds) : null;
-  const changed = Boolean(live && shadow && live.stance !== shadow.stance);
+  // A shadow arm over the live checks (overlayChecks): the checks assess adds after guardrailsFor count in every arm.
+  const armOf = (raw, armPlan) => {
+    const shadowChecks = overlayChecks(checks, raw);
+    const shadow = shadowChecks ? replayStance(quorum, shadowChecks, thresholds) : null;
+    const changed = Boolean(live && shadow && live.stance !== shadow.stance);
+    return {
+      stance: shadow ? shadow.stance : null,
+      allowed: shadow ? { long: shadow.long, short: shadow.short } : null,
+      failed: shadowChecks ? { long: shadowChecks.long.filter((c) => !c.pass).map((c) => c.id), short: shadowChecks.short.filter((c) => !c.pass).map((c) => c.id) } : null,
+      would_change: changed, to: changed ? shadow.stance : null,
+      plan: armPlan ? { at_level: armPlan.at_level === true, rrr: armPlan.rrr ?? null, tp1_kind: /liquidity/.test(String(armPlan.tp1_note)) ? "liquidity" : armPlan.tp1_note === "a 2R projection" ? "projection" : "zone" } : null
+    };
+  };
   return {
     ...out,
     decision_stance: ["BUY", "SELL"].includes(stance) ? stance : "WAIT",
     replay_live: live ? live.stance : null,
-    stance: shadow ? shadow.stance : null,
-    allowed: shadow ? { long: shadow.long, short: shadow.short } : null,
-    failed: shadowChecks ? { long: shadowChecks.long.filter((c) => !c.pass).map((c) => c.id), short: shadowChecks.short.filter((c) => !c.pass).map((c) => c.id) } : null,
-    would_change: changed, to: changed ? shadow.stance : null,
-    plan: plan ? { at_level: plan.at_level === true, rrr: plan.rrr ?? null, tp1_kind: /liquidity/.test(String(plan.tp1_note)) ? "liquidity" : plan.tp1_note === "a 2R projection" ? "projection" : "zone" } : null
+    ...armOf(rawShadow, plan),
+    // The second arm (smc_ict_confluence; scored as engine:15:key_level_set_confluence): the same price-free shape.
+    ...(confluence ? { confluence: { zones: isNum(confluence.zones) ? confluence.zones : null, ...armOf(confluence.shadowChecks ?? null, confluence.plan ?? null) } } : {})
   };
 }

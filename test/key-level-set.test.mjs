@@ -46,7 +46,7 @@ function bullishBos({ start = Date.parse("2026-11-30T00:00:00Z"), base = 2650, n
 }
 
 test("KLS-1 the switch: all (code default) | record (wrangler) | smc_ict (the owner's flip); FS1 plans row; smc_ict alone restarts the mode evidence; not an era switch", () => {
-  assert.deepEqual([...KEY_LEVEL_SET_MODES], ["all", "record", "smc_ict"]);
+  assert.deepEqual([...KEY_LEVEL_SET_MODES], ["all", "record", "smc_ict", "smc_ict_confluence"]);
   assert.equal(keyLevelSetMode({}), "all");
   assert.equal(keyLevelSetMode({ KEY_LEVEL_SET: " SMC_ICT " }), "smc_ict");
   assert.equal(keyLevelSetMode({ KEY_LEVEL_SET: "bogus" }), "all");
@@ -57,6 +57,7 @@ test("KLS-1 the switch: all (code default) | record (wrangler) | smc_ict (the ow
   assert.equal(keyLevelSetRuleToken({ KEY_LEVEL_SET: "record" }), null);
   assert.equal(ruleVersionOf({ KEY_LEVEL_SET: "record" }), ruleVersionOf({}));
   assert.equal(ruleVersionOf({ KEY_LEVEL_SET: "smc_ict" }), `${ruleVersionOf({})}+${KEY_LEVEL_SET_RULE_TOKEN}`);
+  assert.equal(ruleVersionOf({ KEY_LEVEL_SET: "smc_ict_confluence" }), `${ruleVersionOf({})}+key_level_set:smc_ict_confluence`);
   assert.ok(!ERA_SWITCHES.includes("KEY_LEVEL_SET"));
   // The owner's words where the readers meet them.
   assert.match(switchByKey("SMC_STRUCTURE_MODE").description, /Key Level terlalu noise/);
@@ -261,4 +262,113 @@ test("KLS-10 the shadow arm keeps the checks assess adds after guardrailsFor (th
   assert.equal(r.allowed.short, false);
   assert.deepEqual(r.failed.short, ["amd_manipulation"]);
   assert.equal(r.would_change, false);
+});
+
+// ---------------------------------------------------------------- KEY_LEVEL_SET smc_ict_confluence (the engine's zones)
+// The owner, 2026-12-04: "key level filter baru ini menjadi zona bagi decision/signal/omega/position".
+import { confluenceZones, confluenceReading, confluenceInternal, CONFLUENCE_RULES } from "../src/key-level-confluence.mjs";
+import { ENGINE_KLSC_SUBJECT } from "../src/outcome-scoring.mjs";
+import { klsInForce, KEY_LEVEL_SET_CONFLUENCE_RULE_TOKEN } from "../src/key-level-set.mjs";
+
+test("KCE-1 geometry: the intersection of the candidate and its highest-timeframe SMC/ICT zone; under 0.1 ATR(1H) the SMC/ICT zone's band; type, freshness and tier from the SMC/ICT zone; same-role zones merge", () => {
+  assert.equal(CONFLUENCE_RULES.min_width_atr, 0.1);
+  const c = (low, high, role = "support") => ({ low, high, price: (low + high) / 2, role, strength: "medium", candidate: true, sources: 3, label: `zone ${low}`, members: [], ds: { type: "demand", strength: "medium", freshness: "fresh", sources: ["camarilla@1H"] } });
+  const s = (low, high, tf, basis, freshness = "fresh", side = "demand") => ({ low, high, tf, basis, side, ds: { type: side, strength: "strong", freshness, sources: [`smc_${basis}@${tf}`] } });
+  const set = { zones: [s(90.5, 92.5, "1H", "ob"), s(95.9, 96.5, "15m", "fvg", "worn")], internal_15m: [{ low: 95.9, high: 96.5 }] };
+  const out = confluenceZones({ candidates: [c(90, 91.5), c(95, 96)] }, set, 4);
+  // 90-91.5 ∩ 90.5-92.5 = 90.5-91.5 (1.0 wide >= 0.4); 95-96 ∩ 95.9-96.5 = 95.9-96 (0.1 < 0.4): the FVG's own band.
+  assert.deepEqual(out.map((z) => [z.low, z.high, z.basis, z.tf, z.ds.type, z.ds.freshness, z.ds.strength, z.tier ?? null]), [
+    [90.5, 91.5, "ob", "1H", "demand", "fresh", "strong", null],
+    [95.9, 96.5, "fvg", "15m", "demand", "worn", "strong", "internal"]
+  ]);
+  assert.ok(out.every((z) => z.candidate === true && z.members && z.label));
+  assert.deepEqual(confluenceInternal(out), [{ low: 95.9, high: 96.5 }]);
+  assert.deepEqual(confluenceZones({ candidates: [c(90, 91)] }, { zones: [] }, 4), []);
+  assert.deepEqual(confluenceZones({ candidates: [c(90, 91)] }, set, null), []);
+  // Same-role zones whose bands meet merge into one.
+  const merged = confluenceZones({ candidates: [c(90, 91.5), c(91.4, 92.4)] }, set, 4);
+  assert.equal(merged.length, 1);
+  assert.deepEqual([merged[0].low, merged[0].high, merged[0].merged], [90.5, 92.4, 2]);
+  const r = confluenceReading({ price: 100, candidates: [c(90, 91.5)], zones: [], patterns: ["p"] }, { ...set, liquidity_targets: [{ kind: "PDH" }], sd_levels: [] }, 4);
+  assert.deepEqual([r.key_level_set, r.zones.length, r.candidates, r.liquidity_targets.length, r.patterns], ["smc_ict_confluence", 1, r.zones, 1, ["p"]]);
+});
+
+test("KCE-2 the switch: a fourth value, smc_ict_confluence, with its own rule token; a filtered set in force (D2); the inputs carry it and the stored inputs keep it", async () => {
+  assert.equal(keyLevelSetMode({ KEY_LEVEL_SET: "SMC_ICT_CONFLUENCE" }), "smc_ict_confluence");
+  assert.equal(keyLevelSetRuleToken({ KEY_LEVEL_SET: "smc_ict_confluence" }), KEY_LEVEL_SET_CONFLUENCE_RULE_TOKEN);
+  assert.deepEqual(["all", "record", "smc_ict", "smc_ict_confluence"].map(klsInForce), [false, false, true, true]);
+  assert.deepEqual(switchByKey("KEY_LEVEL_SET").values, ["smc_ict_confluence", "smc_ict", "record", "all"]);
+  assert.match(switchByKey("KEY_LEVEL_SET").description, /menjadi zona bagi decision\/signal\/omega\/position/);
+  assert.equal(slimInputs({ ...SLIM, modes: { ...(SLIM.modes || {}), keyLevelSet: "smc_ict_confluence" } }).modes.keyLevelSet, "smc_ict_confluence");
+});
+
+const CONF_BOS = se.buildStrategy({ ...SLIM, m15Bars: BOS15, env: { KEY_LEVEL_SET: "smc_ict_confluence" } });
+const REC_BOS = se.buildStrategy({ ...SLIM, m15Bars: BOS15, env: { KEY_LEVEL_SET: "record" } });
+const ALL_BOS = se.buildStrategy({ ...SLIM, m15Bars: BOS15 });
+
+test("KCE-3 the strategy under smc_ict_confluence: key_levels is the confluence (zones = candidates, from the Key Level Agent's candidates that meet the set), every plan by D2, the set marked", () => {
+  assert.equal(CONF_BOS.key_level_set.mode, "smc_ict_confluence");
+  assert.equal(CONF_BOS.key_levels.key_level_set, "smc_ict_confluence");
+  assert.deepEqual(CONF_BOS.key_levels.candidates, CONF_BOS.key_levels.zones);
+  assert.equal(CONF_BOS.key_level_set.confluence_zones, CONF_BOS.key_levels.zones.length);
+  assert.ok(CONF_BOS.key_levels.zones.length >= 1, `the fixture keeps a confluence zone (${CONF_BOS.key_levels.zones.length})`);
+  // Each zone lies inside (or is) an SMC/ICT zone and meets one of today's candidates.
+  const smcZones = SMC_BOS.key_levels.zones;
+  for (const z of CONF_BOS.key_levels.zones) {
+    assert.ok(smcZones.some((s) => z.low >= s.low - 1e-6 && z.high <= s.high + 1e-6), "inside its SMC/ICT zone");
+    assert.ok(ALL_BOS.key_levels.candidates.some((k) => k.low <= z.high && z.low <= k.high), "meets a Key Level Agent candidate");
+    assert.ok(["ob", "breaker", "fvg", "sd_confirmed"].includes(z.basis));
+  }
+  // D2 whatever keyZone says.
+  for (const dir of [1, -1]) assert.deepEqual(se.planForDirection(CONF_BOS, dir, { keyZone: true }), se.planForDirection(CONF_BOS, dir, { keyZone: false }));
+});
+
+test("KCE-4 record: the strategy and the decision equal all but key_level_set, which now carries the confluence arm; the stamp has it in the smc_ict arm's price-free shape; scored as its own subject", async () => {
+  assert.equal(JSON.stringify(without(REC_BOS, "key_level_set")), JSON.stringify(ALL_BOS));
+  const c = REC_BOS.key_level_set.confluence;
+  assert.ok(c && c.reading.key_level_set === "smc_ict_confluence" && Number.isInteger(c.zones));
+  const all = run(ALL_BOS, { KEY_LEVEL_SET: "all" }), rec = run(REC_BOS, { KEY_LEVEL_SET: "record" });
+  for (let i = 0; i < COUNCILS.length; i++) {
+    const { key_level_set: kls, ...rest } = rec[i].record;
+    assert.equal(JSON.stringify(rest), JSON.stringify(all[i].record), `council ${i}: only decision.key_level_set is new`);
+    for (const k of ["signal", "omega", "management", "evidence"]) assert.equal(JSON.stringify(rec[i][k]), JSON.stringify(all[i][k]), k);
+    assert.ok(kls.confluence, "the confluence arm");
+    assert.ok(["BUY", "SELL", "WAIT"].includes(kls.confluence.stance));
+    assert.equal(kls.confluence.would_change, kls.confluence.stance !== kls.replay_live);
+    assert.ok(Array.isArray(kls.confluence.failed.long));
+    assert.doesNotMatch(JSON.stringify(kls), /"(low|high|entry|stop|price)":\s*\d/, "price-free");
+  }
+  const db = d1();
+  db.raw.exec("CREATE TABLE engine_decisions (decision_key TEXT, bar_close TEXT, stance TEXT, confidence REAL, decision_json TEXT)");
+  db.raw.prepare("INSERT INTO engine_decisions VALUES (?, ?, ?, ?, ?)").run("c", "2026-12-04T10:15:00.000Z", "WAIT", 0.4, JSON.stringify({ stance: "WAIT", key_level_set: { mode: "record", stance: "SELL", confluence: { stance: "WAIT" } } }));
+  const by = await engineStatements({ DB: db }, "2026-12-04T00:00:00.000Z");
+  assert.deepEqual(by.get(Date.parse("2026-12-04T10:15:00.000Z")).map((s) => [s.subject, s.stance]), [[ENGINE_SUBJECT, "WAIT"], [ENGINE_KLS_SUBJECT, "SELL"], [ENGINE_KLSC_SUBJECT, "WAIT"]]);
+});
+
+test("KCE-5 the confluence arm keeps the checks assess adds after guardrailsFor (the AMD hold), like the smc_ict arm", () => {
+  const q = { score: -0.6, long_share: 0.1, short_share: 0.85 };
+  const live = { long: [{ id: "quorum", pass: false }], short: [{ id: "quorum", pass: true }, { id: "zone_ahead", pass: false }, { id: "amd_manipulation", pass: false }] };
+  const arm = { long: [{ id: "quorum", pass: false }], short: [{ id: "quorum", pass: true }, { id: "zone_ahead", pass: true }] };
+  const r = keyLevelSetRecord({ mode: "record", quorum: q, stance: "WAIT", checks: live, shadowChecks: arm, confluence: { zones: 2, shadowChecks: arm, plan: null } });
+  assert.deepEqual([r.confluence.stance, r.confluence.allowed.short, r.confluence.would_change, r.confluence.zones], ["WAIT", false, false, 2]);
+  assert.deepEqual(r.confluence.failed.short, ["amd_manipulation"]);
+});
+
+test("KCE-6 the decision under smc_ict_confluence: the signal's key levels are the confluence zones; the public analysis shows the same set", () => {
+  const conf = run(CONF_BOS, { KEY_LEVEL_SET: "smc_ict_confluence" });
+  const bands = new Set(CONF_BOS.key_levels.zones.map((z) => `${z.low}:${z.high}`));
+  for (const x of conf) {
+    assert.equal(x.record.key_level_set.mode, "smc_ict_confluence");
+    for (const kl of (x.record.key_levels || [])) assert.ok(bands.has(`${kl.low}:${kl.high}`), "every recorded key level is a confluence zone");
+  }
+  const p = publicAnalysis(CONF_BOS.key_levels, { now: 0 });
+  assert.equal(p.key_level_set, "smc_ict_confluence");
+  assert.equal(p.zone_set, "smc_ict_confluence");
+  assert.deepEqual(analysisLeaks(p), []);
+});
+
+test("KCE-7 hashes: no ENGINE_CODE file changes, so neither hash moves under any KEY_LEVEL_SET value", async () => {
+  assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
+  assert.equal(ENGINE_CODE_HASH, "21cd5981988270d041781a49d5407d1ccd6baf59f4290886feeb53ac089e1608");
+  assert.equal(ENGINE_BEHAVIOUR_HASH, "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4");
 });
