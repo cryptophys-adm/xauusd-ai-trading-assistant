@@ -16,7 +16,8 @@
 // bars, fresh / tested / worn); a worn zone stays, marked worn (R.drop_worn false: dropping it left a plan on 15% of the
 // directional replays against 67%). Kept: the nearest
 // KEY_LEVEL_SET_RULES.per_side per side within window_atr x ATR(1H), plus any zone price is in.
-// Liquidity targets (equal highs/lows pools not yet swept, the previous day's and week's highs and lows) are TARGETS only,
+// Liquidity targets (equal highs/lows pools, the previous day's and week's highs and lows, each only while untaken: a high
+// above price that no closed bar since it formed has traded above, a low mirrored) are TARGETS only,
 // in their own list (liquidity_targets): never an entry or stop reference. Everything else (Camarilla, pivots, value
 // area, round numbers, bands, HVN/LVN, Fibonacci, cones, trendlines, chart patterns, harmonics, session levels) drops.
 //
@@ -89,7 +90,7 @@ export function touchesOf(box, m15, fromMs) {
 /** Pure: one chart's SMC/ICT boxes: { boxes: [(a), (b), (c)], pools: [unswept equal highs/lows] }. */
 export function chartBoxes(candles, tf, { now = Infinity } = {}) {
   let a;
-  try { a = analyzeBars(smcBars(candles, { now, maxBars: KEY_LEVEL_SET_RULES.bars }), { timeframe: tf, opts: SMC_TOOLKIT }); } catch { return { boxes: [], pools: [] }; }
+  try { const sb = smcBars(candles, { now, maxBars: KEY_LEVEL_SET_RULES.bars }); a = { ...analyzeBars(sb, { timeframe: tf, opts: SMC_TOOLKIT }), bars_used: sb }; } catch { return { boxes: [], pools: [] }; }
   const box = (x, basis, side) => ({ tf, basis, side, ...(x.tier === "internal" || x.tier === "swing" ? { tier: x.tier } : {}), low: x.bottom, high: x.top, from_ms: Number.isFinite(Date.parse(x.break_time ?? x.born_time ?? "")) ? Date.parse(x.break_time ?? x.born_time) : -Infinity });
   const out = [];
   for (const o of a.order_blocks || []) if (isNum(o.top) && isNum(o.bottom) && o.top > o.bottom) out.push(box(o, "ob", o.side === "demand" ? "demand" : "supply"));
@@ -99,9 +100,31 @@ export function chartBoxes(candles, tf, { now = Infinity } = {}) {
     const from = Number.isInteger(e.pivot_idx) ? e.pivot_idx : e.break_idx;
     for (const f of a.fvgs || []) if (f.born_idx >= from && f.born_idx <= e.break_idx + 1 && isNum(f.top) && isNum(f.bottom) && f.top > f.bottom) out.push(box(f, "fvg", f.direction === 1 ? "demand" : "supply"));
   }
-  const pools = (a.eq_pools || []).filter((p) => p.status !== "swept" && isNum(p.price_low) && isNum(p.price_high))
-    .map((p) => ({ low: p.price_low, high: p.price_high, kind: String(p.kind ?? "EQ"), tf }));
+  // Pools: intact only (not wick-swept, not closed through) and, on the chart's own closed bars since the last member
+  // pivot, never traded beyond (a wick past the pool short of the sweep ratio takes it too). from_ms: the last member
+  // pivot bar's close, for the finer charts' check in smcIctSet (liquidityTaken).
+  const bars = a.bars_used ?? null;
+  const pools = (a.eq_pools || []).filter((p) => p.status === "intact" && isNum(p.price_low) && isNum(p.price_high))
+    .filter((p) => !(Array.isArray(bars) && Number.isInteger(p.last_idx) && bars.slice(p.last_idx + 1).some((x) => (/H/i.test(p.kind) ? x.h > p.price_high : x.l < p.price_low))))
+    .map((p) => ({ low: p.price_low, high: p.price_high, kind: String(p.kind ?? "EQ"), tf, from_ms: Number.isFinite(Date.parse(p.last_time ?? "")) ? Date.parse(p.last_time) : isNum(p.last_time) ? p.last_time : -Infinity }));
   return { boxes: out, pools };
+}
+
+/** A high-side liquidity kind (equal highs, the previous day's or week's high): the buy-side, resting above. */
+const HIGH_SIDE = new Set(["EQH", "PDH", "PWH"]);
+/** A low-side liquidity kind (equal lows, the previous day's or week's low): the sell-side, resting below. */
+const LOW_SIDE = new Set(["EQL", "PDL", "PWL"]);
+/**
+ * Pure: is a liquidity level taken: has a closed bar of `charts` (m15, h1 candles) opened at or after `fromMs` traded
+ * beyond it (above a high-side level, below a low-side one)? Closed at `now` only.
+ */
+export function liquidityTaken(level, highSide, fromMs, charts = [], now = Infinity) {
+  for (const list of charts) for (const b of Array.isArray(list) ? list : []) {
+    const ot = Date.parse(b?.open_time ?? ""), ct = Date.parse(b?.close_time ?? "");
+    if (!Number.isFinite(ot) || !(ot >= fromMs) || !(ct <= now) || ![b.high, b.low].every(isNum)) continue;
+    if (highSide ? b.high > level : b.low < level) return true;
+  }
+  return false;
 }
 
 function lastClosed(bars, now) {
@@ -174,13 +197,24 @@ export function smcIctSet({ bars = {}, price = null, atrH1 = null, sdLevels = []
       basis, tf: z.tf, side: z.side
     };
   }).sort((a, b) => a.low - b.low);
-  // Liquidity targets: unswept equal highs/lows, the previous day's and week's highs and lows.
+  // Liquidity targets: equal highs/lows, the previous day's and week's highs and lows, each only while untaken (the
+  // orchestrator 2026-12-04, live under smc_ict: a high below price has been traded through, it is not liquidity). A
+  // high-side level (EQH, PDH, PWH) qualifies only above price and when no closed m15 or 1H bar since it formed (the
+  // pool's last member pivot; the D1/W1 bar's close) has traded above it; a low-side one mirrored.
   const liq = [];
-  for (const p of pools) liq.push({ low: r2(p.low), high: r2(p.high), kind: /H/i.test(p.kind) ? "EQH" : "EQL", tf: p.tf });
+  for (const p of pools) liq.push({ low: p.low, high: p.high, kind: /H/i.test(p.kind) ? "EQH" : "EQL", tf: p.tf, from_ms: p.from_ms });
   const d = lastClosed(bars.d1, now), w = lastClosed(bars.w1, now);
-  if (d) liq.push({ low: r2(d.high), high: r2(d.high), kind: "PDH", tf: "1D" }, { low: r2(d.low), high: r2(d.low), kind: "PDL", tf: "1D" });
-  if (w) liq.push({ low: r2(w.high), high: r2(w.high), kind: "PWH", tf: "1W" }, { low: r2(w.low), high: r2(w.low), kind: "PWL", tf: "1W" });
-  const liquidity_targets = liq.filter((l) => dist(l) > 0 && dist(l) <= R.liquidity_window_atr * atrH1)
+  const closeMs = (b) => (Number.isFinite(Date.parse(b?.close_time ?? "")) ? Date.parse(b.close_time) : Infinity);
+  if (d) liq.push({ low: d.high, high: d.high, kind: "PDH", tf: "1D", from_ms: closeMs(d) }, { low: d.low, high: d.low, kind: "PDL", tf: "1D", from_ms: closeMs(d) });
+  if (w) liq.push({ low: w.high, high: w.high, kind: "PWH", tf: "1W", from_ms: closeMs(w) }, { low: w.low, high: w.low, kind: "PWL", tf: "1W", from_ms: closeMs(w) });
+  const fine = [bars.m15, bars.h1];
+  const untaken = (l) => {
+    const high = HIGH_SIDE.has(l.kind);
+    if (high ? !(l.low > price) : !(l.high < price)) return false;
+    return !liquidityTaken(high ? l.high : l.low, high, l.from_ms, fine, now);
+  };
+  const liquidity_targets = liq.filter((l) => untaken(l) && dist(l) > 0 && dist(l) <= R.liquidity_window_atr * atrH1)
+    .map(({ from_ms, ...l }) => ({ ...l, low: r2(l.low), high: r2(l.high) }))
     .map((l) => ({ ...l, side: l.low > price ? "above" : "below", label: `liquidity ${l.kind} (${l.tf})` }))
     .sort((a, b) => a.low - b.low);
   // WORN_ZONE_OBSTACLE_MODE's trend exemption (src/worn-zone-obstacle.mjs): the kept zones that are a 15m internal-tier
@@ -201,13 +235,16 @@ export function filteredReading(reading, set) {
 }
 
 /**
- * Pure, D2: TP1 at the nearest qualifying opposing zone or liquidity target paying at least `minR` (nearer ones
- * skipped); `edge` reads a zone's near edge for the side. Returns the zone or target, or null (the caller falls back).
+ * Pure, D2: TP1 at the nearest qualifying opposing zone or liquidity target of the trade's side (buy-side for a long,
+ * sell-side for a short) paying at least `minR` (nearer ones skipped); `edge` reads a zone's near edge for the side. Returns the zone or target, or null (the caller falls back).
  */
 export function d2Target({ dir, entry, risk, levels = [], targets = [], minR = 1, edge }) {
   if (!(dir === 1 || dir === -1) || !isNum(entry) || !isNum(risk) || !(risk > 0)) return null;
   const zoneEdge = edge ?? ((z) => (dir > 0 ? (isNum(z.low) ? z.low : z.price) : (isNum(z.high) ? z.high : z.price)));
-  const pool = [...(levels || []).filter((z) => z.key === true), ...(targets || []).map((t) => ({ ...t, price: (t.low + t.high) / 2 }))];
+  // Liquidity by side (the orchestrator 2026-12-04): a long targets buy-side liquidity (EQH, PDH, PWH: the stops resting
+  // above highs), a short sell-side (EQL, PDL, PWL); a target of the other side never qualifies. Zones are unaffected.
+  const sideKinds = dir > 0 ? HIGH_SIDE : LOW_SIDE;
+  const pool = [...(levels || []).filter((z) => z.key === true), ...(targets || []).filter((t) => sideKinds.has(t?.kind)).map((t) => ({ ...t, price: (t.low + t.high) / 2 }))];
   return pool.filter((z) => isNum(zoneEdge(z)) && dir * (zoneEdge(z) - entry) >= minR * risk)
     .sort((a, b) => dir * (zoneEdge(a) - zoneEdge(b)))[0] ?? null;
 }
