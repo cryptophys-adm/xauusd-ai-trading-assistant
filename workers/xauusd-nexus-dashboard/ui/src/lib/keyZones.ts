@@ -28,3 +28,34 @@ export function withAlpha(hex: string, alpha: number): string {
   const n = parseInt(m[1], 16);
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
 }
+
+/**
+ * SMC/ICT confluence (owner 2026-12-04: "yang diminta itu hanya tampilkan key level di omega yang titiknya bertemu
+ * dengan smc/ict karena kalau sekarang sangat noise dan berimpitan"; then "cta post juga pakai filter supply/demmand yang
+ * bertemu smc/ict"). The selection is the Worker's (src/key-level-confluence.mjs, GET /api/conclusion/global →
+ * global.key_level_confluence), the same one the public analysis posts; the page only draws it. Display only.
+ */
+export interface ConfluenceZone extends KeyZone { basis?: string | null; tf?: string | null; side?: string | null; tags?: string[]; worn?: boolean; merged?: number }
+export interface KeyZoneSelection { zones: KeyZone[]; mode: "smc_ict" | "all"; note: string | null; total: number }
+
+export const NO_CONFLUENCE_NOTE = "no SMC/ICT confluence";
+
+/**
+ * Pure: what the War Room list and the Omega chart show, from GET /api/conclusion/global's `global`. Default: the
+ * Worker's SMC/ICT confluence (key_level_confluence.zones, the `n` nearest to price, highest first), with the note when
+ * none meet or the Worker sends none (KEY_LEVEL_SET all); `all`: the six nearest candidates as before. `total` counts
+ * every candidate.
+ */
+export function keyZoneSelection(global: any, { all = false, n = 6 }: { all?: boolean; n?: number } = {}): KeyZoneSelection {
+  const k = global?.strategy?.key_levels ?? null;
+  const total = Array.isArray(k?.candidates) ? k.candidates.length : 0;
+  if (all) return { zones: nearestCandidates(k, n), mode: "all", note: null, total };
+  const list = global?.key_level_confluence?.zones;
+  const zones = Array.isArray(list) && k && isNum(k.price) ? nearestCandidates({ price: k.price, candidates: list }, n) : [];
+  return { zones, mode: "smc_ict", note: zones.length ? null : (global?.key_level_confluence?.note ?? NO_CONFLUENCE_NOTE), total };
+}
+
+/** Pure: a confluence band's words after its role ("1H OB · 4H FVG · worn"), "" for a plain candidate. */
+export function confluenceWords(z: any): string {
+  return Array.isArray(z?.tags) && z.tags.length ? [...z.tags, ...(z.worn ? ["worn"] : [])].join(" · ") : "";
+}

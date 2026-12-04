@@ -284,6 +284,7 @@ import { pruneModeShadowPlans } from "./mode-shadow.mjs";
 import { pruneModeShadowRecords } from "./mode-shadow-record.mjs";
 import { readPublicProjection, recapsLimit } from "./public-projection.mjs";
 import { publicAnalysis } from "./public-analysis.mjs";
+import { smcIctZonesOf, keyLevelConfluenceOf } from "./key-level-confluence.mjs";
 import { readPatterns, runPatternsStep } from "./public-patterns.mjs";
 import { readHarmonics, runHarmonicsStep } from "./public-harmonics.mjs";
 import { smcConfirmStep } from "./smc-confirm-step.mjs";
@@ -1480,7 +1481,10 @@ async function globalConclusionBody(env: Env): Promise<JsonObject> {
   const on = decisionEngineEnabled(env);
   // The live setups with their locked levels and lifecycle (src/signal-ledger.mjs activeSetups).
   const [global, engine, setups] = await Promise.all([readGlobalConclusion(env), on ? readLatestDecision(env) : Promise.resolve(null), on ? activeSetups(env) : Promise.resolve([])]);
-  return { status: "ok", global, engine, setups } as JsonObject;
+  // The Omega chart's and the War Room's key levels (owner 2026-12-04, src/key-level-confluence.mjs): the candidates that
+  // meet an SMC/ICT zone, merged; the same selection the public analysis posts. Absent under KEY_LEVEL_SET all.
+  const confluence = global && typeof global === "object" ? keyLevelConfluenceOf((global as any).strategy ?? null) : null;
+  return { status: "ok", global: confluence ? { ...(global as any), key_level_confluence: confluence } : global, engine, setups } as JsonObject;
 }
 
 /** GET /api/threads/timeframe?chart=…'s body for one of the 1H, 4H and D1 tabs of the Nexus right panel. */
@@ -1700,7 +1704,9 @@ export class PublicProjection extends WorkerEntrypoint<Env> {
   async analysis(): Promise<JsonObject> {
     await this.fs();
     const [read, latest] = await Promise.all([readStrategyWithCharts(this.env).catch(() => null), readLatestDecision(this.env).catch(() => null)]);
-    return publicAnalysis((read as any)?.strategy?.key_levels ?? null, { structure: (latest as any)?.structure ?? null, charts: (read as any)?.charts ?? null }) as unknown as JsonObject;
+    // SMC/ICT confluence (owner 2026-12-04, src/key-level-confluence.mjs): the strategy's SMC/ICT zones, null under all.
+    const smcZones = smcIctZonesOf((read as any)?.strategy ?? null);
+    return publicAnalysis((read as any)?.strategy?.key_levels ?? null, { structure: (latest as any)?.structure ?? null, charts: (read as any)?.charts ?? null, ...(smcZones ? { smcZones } : {}) }) as unknown as JsonObject;
   }
   /**
    * PT1 (2026-11-27, for CTA's fast pass: confirmed and busted patterns on every chart within about 5 minutes): the

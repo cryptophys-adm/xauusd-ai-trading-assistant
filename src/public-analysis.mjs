@@ -14,6 +14,7 @@
 // stop, a target for a trade, a lot, the account or Omega. Decisions stay in the recap only
 // (src/public-projection.mjs, after PUBLIC_DELAY_HOURS: 0 in production since 2026-11-25, owner "Semua sekarang"). Pure; the AI Worker serves it through PublicProjection.analysis().
 import { patternInfo } from "./chart-patterns.mjs";
+import { keyLevelConfluence, ZONE_SET } from "./key-level-confluence.mjs";
 
 export const PUBLIC_ANALYSIS_VERSION = "cryptophys.public-analysis.v1";
 /**
@@ -88,8 +89,10 @@ const isPublicZone = (z) => numOrNull(z?.low) !== null && numOrNull(z?.high) !==
 // KEY_LEVEL_SET smc_ict (src/key-level-set.mjs): a zone of the SMC/ICT set also says its basis (ob | breaker | fvg |
 // sd_confirmed), its chart and its side (demand | supply), for CTA; today's zones carry none, so their shape is as before.
 const BASES = new Set(["ob", "breaker", "fvg", "sd_confirmed"]);
+// The SMC/ICT confluence (src/key-level-confluence.mjs) also marks a zone worn (only when it is: the shape as before otherwise).
 const publicZone = (z) => ({ role: ROLE[z.role], low: r2(z.low), high: r2(z.high), strength: typeof z.strength === "string" ? z.strength : null, sources: Number(z.sources) || null, metrics: zoneMetrics(z),
-  ...(BASES.has(z.basis) ? { basis: z.basis, tf: ["15m", "1H", "4H", "1D"].includes(z.tf) ? z.tf : null, side: z.side === "demand" || z.side === "supply" ? z.side : null } : {}) });
+  ...(BASES.has(z.basis) ? { basis: z.basis, tf: ["15m", "1H", "4H", "1D"].includes(z.tf) ? z.tf : null, side: z.side === "demand" || z.side === "supply" ? z.side : null } : {}),
+  ...(z.worn === true ? { worn: true } : {}) });
 /** KEY_LEVEL_SET smc_ict: the liquidity targets (targets only, never an entry reference), price-band and kind. */
 const LIQ_KINDS = new Set(["EQH", "EQL", "PDH", "PDL", "PWH", "PWL"]);
 const publicLiquidity = (list) => (Array.isArray(list) ? list : [])
@@ -110,12 +113,14 @@ const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/;
  * CHART_ZONE_MIN_SOURCES families (or a candidate), in the zones[] shape plus `candidate` (the agent's candidate rule and
  * cap on that chart alone), sorted as zones[]; `closed` holds bar-close times only.
  */
-function chartMaps(charts) {
+function chartMaps(charts, smc = null) {
   const zonesByChart = {}, closed = {};
   for (const chart of KEY_MAP_CHARTS) {
     const list = Array.isArray(charts?.zones?.[chart]) ? charts.zones[chart] : [];
-    zonesByChart[chart] = list
-      .filter((z) => isPublicZone(z) && (z.candidate === true || Number(z.sources) >= CHART_ZONE_MIN_SOURCES))
+    const listed = list.filter((z) => isPublicZone(z) && (z.candidate === true || Number(z.sources) >= CHART_ZONE_MIN_SOURCES));
+    // KEY_LEVEL_SET record (`smc`, the SMC/ICT zones): only the chart's listed zones that meet SMC/ICT, through the same
+    // selection as zones (src/key-level-confluence.mjs), each with basis, tf, side and worn; [] when none meet.
+    zonesByChart[chart] = (smc ? keyLevelConfluence({ candidates: listed }, smc).filter(isPublicZone) : listed)
       .map((z) => ({ ...publicZone(z), candidate: z.candidate === true }))
       .sort((a, b) => b.high - a.high);
     const t = charts?.closed?.[chart];
@@ -163,9 +168,14 @@ export function publicPatterns(list) {
  * `charts` (KM1, PublicProjection.analysis() always passes it) it adds zones_by_chart and closed after the other keys;
  * without, the output is what it was before KM1, byte for byte.
  */
-export function publicAnalysis(keyLevels, { structure = null, now = Date.now(), charts = undefined } = {}) {
+export function publicAnalysis(keyLevels, { structure = null, now = Date.now(), charts = undefined, smcZones = undefined } = {}) {
   const kl = keyLevels && typeof keyLevels === "object" ? keyLevels : {};
-  const zones = (Array.isArray(kl.candidates) ? kl.candidates : [])
+  // The SMC/ICT confluence (owner 2026-12-04, "cta post juga pakai filter supply/demmand yang bertemu smc/ict";
+  // src/key-level-confluence.mjs, the Omega chart's selection): with SMC/ICT zones (`smcZones`, the caller's
+  // smcIctZonesOf: KEY_LEVEL_SET record's reading, or smc_ict's live set, which the reading itself marks), zones are the
+  // candidates that meet them, merged, with zone_set; without (KEY_LEVEL_SET all), every candidate, byte for byte as before.
+  const smc = Array.isArray(smcZones) ? smcZones : kl.key_level_set === "smc_ict" && Array.isArray(kl.zones) ? kl.zones : null;
+  const zones = (smc ? keyLevelConfluence(kl, smc) : Array.isArray(kl.candidates) ? kl.candidates : [])
     .filter(isPublicZone)
     .map(publicZone)
     .sort((a, b) => b.high - a.high);
@@ -175,10 +185,12 @@ export function publicAnalysis(keyLevels, { structure = null, now = Date.now(), 
     const s = structure?.[k];
     if (s && (s.trend || s.label)) st[name] = { trend: ["up", "down", "range"].includes(s.trend) ? s.trend : null, label: typeof s.label === "string" ? s.label.slice(0, 20) : null };
   }
-  return { version: PUBLIC_ANALYSIS_VERSION, at: new Date(now).toISOString(), price: r2(kl.price), atr_h1: r2(kl.atr_h1), zones, patterns, structure: st,
+  return { version: PUBLIC_ANALYSIS_VERSION, at: new Date(now).toISOString(), price: r2(kl.price), atr_h1: r2(kl.atr_h1), zones, ...(smc ? { zone_set: ZONE_SET } : {}), patterns, structure: st,
     // KEY_LEVEL_SET smc_ict: the set in force and its liquidity targets; absent under all and record (the shape as before).
     ...(kl.key_level_set === "smc_ict" ? { key_level_set: "smc_ict", liquidity_targets: publicLiquidity(kl.liquidity_targets) } : {}),
-    ...(charts === undefined ? {} : chartMaps(charts)) };
+    // zones_by_chart (CTA's hourly maps): filtered by the SMC/ICT confluence under KEY_LEVEL_SET record (the caller's
+    // smcZones); under smc_ict the charts' zones are already the SMC/ICT set (readStrategyWithCharts), and under all as before.
+    ...(charts === undefined ? {} : chartMaps(charts, Array.isArray(smcZones) && kl.key_level_set !== "smc_ict" ? smcZones : null)) };
 }
 
 /** Keys an analysis may never carry, at any depth: the decision, the plan and private data. */
