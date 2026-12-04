@@ -36,6 +36,7 @@
 // The server never sizes a position; prices come only from the key-level plan.
 
 import { feedLabel, latestM1Close } from "./feed.mjs";
+import { limitSignalMode, limitSignalStamp } from "./limit-signal.mjs";
 import { decidePriceGateMode, decidePriceGateStamp, applyDecidePriceGate } from "./decide-price-gate.mjs";
 import { goldClosedAt, nextGoldChange, SESSIONS, nyHour } from "./market-hours.mjs";
 import { harmonicPrzCautions } from "./harmonic-prz-levels.mjs";
@@ -2414,6 +2415,12 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
         const stamp = decidePriceGateStamp(record, check, dpgMode);
         if (stamp) record = { ...applyDecidePriceGate(record, stamp), decide_price_gate: stamp };
       } catch { /* the record as before */ }
+    }
+    // LS1 LIMIT_SIGNAL_MODE record/on (src/limit-signal.mjs): the limit this decision places or carries (a WAIT keeps
+    // the earlier limit alive within its life), price-free. "off": nothing computed, the record as before.
+    const lsMode = limitSignalMode(env);
+    if (lsMode !== "off") {
+      try { const ls = limitSignalStamp(record, previous, lsMode); if (ls) record = { ...record, limit_signal: ls }; } catch { /* the record as before */ }
     }
     // SMC_CONFIRM_MODE record/on (src/smc-confirm.mjs): the pending 5m confirmation, finished by the 5-minute step.
     const smcStamp = smcConfirmStamp(record, env);

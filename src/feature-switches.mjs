@@ -321,6 +321,13 @@ export const FEATURE_SWITCHES = Object.freeze([
     values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
   }),
   entry({
+    // LS1 (owner 2026-12-04 "Limit tanpa konfirmasi 5m"; src/limit-signal.mjs). Not an era switch: each decision carries
+    // its stamp, and the live signal, Omega and the v4 replay read the stamp, never this key at read time.
+    key: "LIMIT_SIGNAL_MODE", label: "Limit signal life and 5m confirmation", group: "plans",
+    description: "on: the 5m structure confirmation gates market entries only, a limit entry passes it (limit_first and Omega's checks stay); an ENTER_LIMIT signal stays valid for its mode's limit life (scalp 30, intraday 60, swing 240, range 60 minutes) from its decision, and a later WAIT keeps it alive within that life (a new BUY or SELL, or a WAIT whose council wanted the other side, ends it). record stores what on would place or keep on each decision (limit_signal, price-free) and the Signal Ledger shows what the longer window would have filled, with no behaviour change; off computes nothing.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
+  }),
+  entry({
     key: "SCALP_HORIZON_WEIGHTS_MODE", label: "Scalp horizon weights (RFC2c)", group: "agents",
     description: "In scalp mode the Daily room's witness weight never exceeds the 15m room's (the excess is dropped and the quorum renormalises). record stores the capped weights and the quorum they would give, and whether either side's quorum check would change; off computes nothing.",
     values: ["on", "record", "off"], default_value: "record", config_value: null, read: (raw) => { const v = s(isSet(raw) ? raw : "record"); return v === "on" || v === "off" ? v : "record"; }

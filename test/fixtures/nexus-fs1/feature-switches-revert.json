@@ -861,6 +861,29 @@
       "write": "feature-switch"
     },
     {
+      "key": "LIMIT_SIGNAL_MODE",
+      "label": "Limit signal life and 5m confirmation",
+      "description": "on: the 5m structure confirmation gates market entries only, a limit entry passes it (limit_first and Omega's checks stay); an ENTER_LIMIT signal stays valid for its mode's limit life (scalp 30, intraday 60, swing 240, range 60 minutes) from its decision, and a later WAIT keeps it alive within that life (a new BUY or SELL, or a WAIT whose council wanted the other side, ends it). record stores what on would place or keep on each decision (limit_signal, price-free) and the Signal Ledger shows what the longer window would have filled, with no behaviour change; off computes nothing.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "config",
+      "config_value": "record",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
       "key": "SCALP_HORIZON_WEIGHTS_MODE",
       "label": "Scalp horizon weights (RFC2c)",
       "description": "In scalp mode the Daily room's witness weight never exceeds the 15m room's (the excess is dropped and the quorum renormalises). record stores the capped weights and the quorum they would give, and whether either side's quorum check would change; off computes nothing.",

@@ -284,7 +284,7 @@ test("HPZ-9 the Decision audit panel: one GET (/api/engine/decision), the decisi
 
 test("HPZ-10 no ENGINE_CODE function changes: ENGINE_CODE_HASH 48fa04d7… (main's, RFC2c #818 moved it from 3973a408…) and ENGINE_BEHAVIOUR_HASH 88a589e8… hold (this PR starts no era)", async () => {
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
-  assert.equal(ENGINE_CODE_HASH, "48fa04d7903fe81d23f5008964b6fbda1780c8dba0420bd8d40b9d5c6d0c5296");
+  assert.equal(ENGINE_CODE_HASH, "caff0635c18dc3281b6765df765b7b95242a5ccfcb90b8c02981d19d3cdeea16");
   assert.equal(ENGINE_BEHAVIOUR_HASH, "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4");
   assert.doesNotMatch(engineCodeSource(), /harmonic/i, "no hashed function reads the PRZ");
   void ROOT;

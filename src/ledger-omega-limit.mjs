@@ -30,7 +30,7 @@
 // nothing; the Decision Engine veto (de_veto) and disarm (the replay keeps the arm on, as v4); the fill-time re-check of
 // the hard guards (the daily loss floor is checked every minute while the order rests).
 // It never feeds a room, a prompt or a decision. R multiples and times only reach Aether (executionReport's limit block).
-import { replayOmega4, minuteBars, decisionFromRow, DECISION_SQL, loadOmega4Context, windowBars, MAX_REPLAY_MINUTES, OMEGA4_SIM, OMEGA4_CHECKPOINT_KEY } from "./ledger-omega4.mjs";
+import { replayOmega4, minuteBars, decisionFromRow, DECISION_SQL, DECISION_LOOKBACK_MS, loadOmega4Context, windowBars, MAX_REPLAY_MINUTES, OMEGA4_SIM, OMEGA4_CHECKPOINT_KEY } from "./ledger-omega4.mjs";
 import { effectiveLimits } from "./account-spec.mjs";
 import { signalEntryZone, zoneLimit, zoneEdgeLimit } from "./omega-engine.mjs";
 import { LIMIT_KNOB_START, LIMIT_KNOB_BOUNDS, LIMIT_KNOB_FACTS, LIMIT_KNOBS_SOURCE, limitKnobs } from "./omega-limit-knobs.mjs";
@@ -301,13 +301,13 @@ export async function runOmegaLimit(env, { now = Date.now(), bars = null, maxMin
     }
     const from = cp ? cp.at_ms : earliest;
     if (!reuse) {
-      const rows = (await env.DB.prepare(LIMIT_DECISION_SQL).bind(iso(from - 2 * 3600_000)).all()).results ?? [];
+      const rows = (await env.DB.prepare(LIMIT_DECISION_SQL).bind(iso(from - DECISION_LOOKBACK_MS)).all()).results ?? [];
       decisions = withZoneModes(rows.map(decisionFromRow).filter(Boolean), rows);
       ctx = await loadOmega4Context(env, { sinceMs: from, now });
     } else {
       // v4's decisions (its DECISION_SQL has no entry_zone_mode): EZ1b's switch joined in, v4's own list left untouched.
       let zm = [];
-      try { zm = (await env.DB.prepare(LIMIT_ZONE_MODE_SQL).bind(iso(from - 2 * 3600_000)).all()).results ?? []; } catch { zm = []; }
+      try { zm = (await env.DB.prepare(LIMIT_ZONE_MODE_SQL).bind(iso(from - DECISION_LOOKBACK_MS)).all()).results ?? []; } catch { zm = []; }
       decisions = withZoneModes(decisions, zm);
     }
     const run = replayOmegaLimit({ bars: m1, decisions, from, to: until, state: cp, maxSteps: maxMinutes, ...ctx });
