@@ -26,6 +26,7 @@ import { readWarRoom } from "./war-room.mjs";
 import { readNewsDaily } from "./news-daily.mjs";
 import { loadHudSnapshot } from "./hud-store.mjs";
 import { KEY_LEVEL_SET_MODES, KEY_LEVEL_SET_RULES, keyLevelSetMode, smcIctSet, filteredReading, d2Target, keyLevelSetSummary } from "./key-level-set.mjs";
+import { WORN_ZONE_OBSTACLE_MODES, wornZoneObstacleMode, wornZoneObstacleReading, wornSkipped, isWornZone } from "./worn-zone-obstacle.mjs";
 import { buildKeyLevels, buildKeyLevelsWithHarmonic, keyLevelsByChart, keyLevelFamiliesModes, BROKER_LIQUIDITY_FAMILY } from "./key-level-agent.mjs";
 import { harmonicPrzLevelMode, harmonicPrzScan, harmonicMicroOf, harmonicPrzCautions } from "./harmonic-prz-levels.mjs";
 import { harmonicNavInputs, navTargetLevels } from "./harmonic-nav.mjs";
@@ -120,7 +121,7 @@ function roomLayer(key, room, now) {
  * tp1, tp2 }: the words { type, strength, freshness } of the zone each came from, or null (a projection, the 1.5 ATR
  * stop, an entry at price with no key zone behind it). Its prices never change.
  */
-export function tradeLevels({ dir, price, levels, atrH1, inZone = false, zoneNote = null, nearAtr = STRATEGY_PARAMS.near_atr, targetGapAtr = 0.5, keyZone = false, entryZone = false, tp1MinR = TP1_MIN_R, targets = [] }) {
+export function tradeLevels({ dir, price, levels, atrH1, inZone = false, zoneNote = null, nearAtr = STRATEGY_PARAMS.near_atr, targetGapAtr = 0.5, keyZone = false, entryZone = false, tp1MinR = TP1_MIN_R, targets = [], skipWorn = false }) {
   if (!dir || !isNum(price) || !isNum(atrH1) || atrH1 <= 0) return null;
   const near = nearAtr * atrH1, gap = 0.5 * atrH1, pad = 0.2 * atrH1;
   // How far beyond the entry the first target must lie (0.5 ATR; scalp 0.25 ATR, owner 2026-11-12).
@@ -146,7 +147,9 @@ export function tradeLevels({ dir, price, levels, atrH1, inZone = false, zoneNot
   // TP1-KZ (keyZone): the first target is the nearest key zone ahead, else today's nearest level; under TP1_MIN_R, no plan.
   // KEY_LEVEL_SET smc_ict (keyZone "d2", src/key-level-set.mjs): the nearest qualifying opposing zone or liquidity target
   // (`targets`) paying at least tp1MinR, nearer ones skipped; with none, the "off" target (ahead[0], else the projection).
-  const t1 = keyZone === "d2" ? d2Target({ dir, entry, risk, levels, targets, minR: tp1MinR, edge: targetEdge }) ?? ahead[0] ?? null
+  // WORN_ZONE_OBSTACLE_MODE "on" (skipWorn): D2's TP1 choice skips worn zones (src/worn-zone-obstacle.mjs).
+  const d2Levels = skipWorn ? levels.filter((z) => !isWornZone(z)) : levels, d2Ahead = skipWorn ? ahead.filter((z) => !isWornZone(z)) : ahead;
+  const t1 = keyZone === "d2" ? d2Target({ dir, entry, risk, levels: d2Levels, targets, minR: tp1MinR, edge: targetEdge }) ?? d2Ahead[0] ?? null
     : keyZone ? tp1KeyZoneOf(ahead, levels, { dir, entry, tgap, edge: targetEdge }) ?? null : ahead[0] ?? null;
   const t2 = t1
     ? ahead.find((z) => dir * (targetEdge(z) - targetEdge(t1)) >= gap && Math.abs(targetEdge(z) - entry) / risk >= 1.5) ?? null
@@ -285,7 +288,9 @@ export function squeezeOf(strategy, { corridorAtr = SQUEEZE_RULE.corridor_atr } 
   const price = strategy?.price, atr = strategy?.atr_h1;
   if (!isNum(price) || !isNum(atr) || atr <= 0) return null;
   const reach = Math.max(1, 0.3 * atr) / 3;
-  const major = (strategy.key_levels?.zones || []).filter((z) => z?.candidate === true && isNum(z.low) && isNum(z.high) && z.low <= z.high);
+  // WORN_ZONE_OBSTACLE_MODE "on" (src/worn-zone-obstacle.mjs): a worn key zone is no wall of the squeeze.
+  const skipWorn = wornSkipped(strategy);
+  const major = (strategy.key_levels?.zones || []).filter((z) => z?.candidate === true && isNum(z.low) && isNum(z.high) && z.low <= z.high && !(skipWorn && isWornZone(z)));
   const b = major.filter((z) => z.high < price - reach).sort((x, y) => y.high - x.high)[0] ?? null;
   const a = major.filter((z) => z.low > price + reach).sort((x, y) => x.low - y.low)[0] ?? null;
   const slim = (z) => (z ? { low: r2(z.low), high: r2(z.high) } : null);
@@ -311,7 +316,7 @@ export function planForDirection(strategy, dir, { scalp = false, keyZone = false
   const setupNote = sameWay && strategy.setup?.type && strategy.setup.type !== "none" ? `${strategy.setup.type === "continuation_pullback" ? "a pullback with the trend" : "a stretched sweep into liquidity"}: ${(strategy.setup.evidence || []).join(", ")}` : null;
   // KEY_LEVEL_SET smc_ict: the strategy carries the filtered set; TP1 by D2 whatever keyZone says (src/key-level-set.mjs).
   const d2 = strategy.key_level_set?.mode === "smc_ict";
-  const kzArgs = d2 ? { keyZone: "d2", tp1MinR, targets: strategy.key_levels?.liquidity_targets ?? [] } : keyZone ? { keyZone: true, tp1MinR } : {};
+  const kzArgs = d2 ? { keyZone: "d2", tp1MinR, targets: strategy.key_levels?.liquidity_targets ?? [], ...(wornSkipped(strategy) ? { skipWorn: true } : {}) } : keyZone ? { keyZone: true, tp1MinR } : {};
   const plan = tradeLevels({ dir, price: strategy.price, levels: zoneLevels(strategy.key_levels?.zones, { qualified: scalp && SCALP_TARGET.qualified }), atrH1: strategy.atr_h1, inZone: Boolean(sameWay && strategy.plan?.at_level), zoneNote: setupNote, ...(scalp ? { targetGapAtr: SCALP_TARGET.targetGapAtr } : {}), ...kzArgs, ...(entryZone ? { entryZone: true } : {}) });
   // Z0 (recorded only): the nearest decisive opposing zone ahead, last, on the final entry and stop (src/zone-types.mjs).
   const out = withZoneAhead(plan, strategy, dir);
@@ -554,6 +559,10 @@ export function buildStrategy({ rooms = {}, news = null, macro = null, macroScor
   // The set reads the full feed series (klsBars, loadStrategyInputs: the newest KEY_LEVEL_SET_RULES.bars per chart, never
   // stored with the inputs); without them (a replay of stored inputs) the inputs' own bars.
   const klBars = klsBars && typeof klsBars === "object" ? klsBars : { m15: m15Bars, h1: h1Bars, h4: h4Bars, d1: d1Bars, w1: w1Bars };
+  // WORN_ZONE_OBSTACLE_MODE (src/worn-zone-obstacle.mjs; the mode travels in the inputs as modes.wornZoneObstacle, else
+  // env): "on" makes a worn zone no obstacle (zone_ahead, smc_zone_ahead, room, D2's TP1); "record" only marks the OBs.
+  const wzMode = WORN_ZONE_OBSTACLE_MODES.includes(modes?.wornZoneObstacle) ? modes.wornZoneObstacle : wornZoneObstacleMode(env);
+  const wzOn = wzMode === "on";
   const klSet = klMode !== "all" ? smcIctSet({ bars: klBars, price, atrH1, sdLevels: keyLevelReading.sd_levels, now }) : null;
   const allReading = keyLevelReading;
   const reading = klMode === "smc_ict" ? filteredReading(keyLevelReading, klSet) : keyLevelReading;
@@ -569,7 +578,7 @@ export function buildStrategy({ rooms = {}, news = null, macro = null, macroScor
   // EZ1 (the switch travels in the inputs as modes.entryZone, as TP1-KZ's): the plan carries its entry zone.
   const entryZone = modes?.entryZone !== "off" && entryZoneMode(env) !== "off";
   const ez = entryZone ? { entryZone: true } : {};
-  const d2 = klMode === "smc_ict" ? { keyZone: "d2", tp1MinR: tp1MinROf(env), targets: reading.liquidity_targets ?? [] } : {};
+  const d2 = klMode === "smc_ict" ? { keyZone: "d2", tp1MinR: tp1MinROf(env), targets: reading.liquidity_targets ?? [], ...(wzOn ? { skipWorn: true } : {}) } : {};
   const base = dir ? tradeLevels({ dir, price, levels, atrH1, inZone: inZone || setup.type !== "none", zoneNote: setupNote, nearAtr: P.near_atr, ...ez, ...d2 }) : null;
   // TP1-KZ (owner 2026-11-23; the switch travels in the inputs as modes.tp1KeyZone): the strategy's plan takes TP1 at
   // the nearest key zone, at least 1R. Under 1R the plan stays today's for its location (the guardrails read its
@@ -578,7 +587,7 @@ export function buildStrategy({ rooms = {}, news = null, macro = null, macroScor
   const keyZone = klMode !== "smc_ict" && modes?.tp1KeyZone !== "off" && tp1KeyZoneMode(env) === "on";
   const kz = keyZone && base ? tradeLevels({ dir, price, levels, atrH1, inZone: inZone || setup.type !== "none", zoneNote: setupNote, nearAtr: P.near_atr, keyZone: true, tp1MinR: tp1MinROf(env), ...ez }) : null;
   // Z0 (recorded only): the plan's nearest decisive opposing zone ahead, from the recorded set, on its final entry and stop.
-  const plan = withZoneAhead(keyZone && kz ? kz : base, { key_levels: reading, price: r2(price), atr_h1: r2(atrH1), trend: r2(trend) }, dir);
+  const plan = withZoneAhead(keyZone && kz ? kz : base, { key_levels: reading, price: r2(price), atr_h1: r2(atrH1), trend: r2(trend), ...(wzOn ? { worn_zone_obstacle: { mode: "on" } } : {}) }, dir);
   const tp1Short = keyZone && base && !kz;
   // KEY_LEVEL_SET record: the plan the filtered set would give (D2), for the shadow arm; nothing reads it otherwise.
   let recordPlan = null;
@@ -632,6 +641,8 @@ export function buildStrategy({ rooms = {}, news = null, macro = null, macroScor
     advisory: "Advisory only: no orders are placed and no position size is given.",
     // PR-RFC2b-SMC: the SMC OBs for the smc_zone_ahead check and record, only while SMC_ZONE_AHEAD_MODE is "record" or "on".
     ...(smcOb ? { smc_ob: smcObReading(smcOb, { atrH1: r2(atrH1), trend: r2(trend) }) } : {}),
+    // WORN_ZONE_OBSTACLE_MODE record / on: the mode and the SMC OBs' worn flags (smc_ob.zones' order); absent under "off".
+    ...(wzMode !== "off" ? { worn_zone_obstacle: wornZoneObstacleReading(wzMode, { smcZones: smcOb?.mode === "record" || smcOb?.mode === "on" ? smcOb.zones : null, m15Bars, atrH1, now }) } : {}),
     // PR-RFC2b: the harmonic PRZ telemetry (price-free), only while HARMONIC_PRZ_LEVEL_MODE is "record" or "on".
     ...(harmonicPrzReading ? { harmonic_prz: harmonicPrzReading } : {})
   };
@@ -736,7 +747,9 @@ export async function loadStrategyInputs(env, { now = Date.now(), m5Context = nu
     // The owner's switches the pure build reads (it never reads env for them).
     modes: { chartPatterns: chartPatternsMode(env), tp1KeyZone: tp1KeyZoneMode(env), entryZone: entryZoneMode(env), zoneTypes: keyLevelZoneTypesMode(env), ...zoneSourcesModes(env), ...sdLevelsModes(env), ...orbLevelsModes(env), ...familyModes,
       // KEY_LEVEL_SET, present only when it is not "all" (its default), so buildStrategy(inputs) without env reads it.
-      ...(keyLevelSetMode(env) !== "all" ? { keyLevelSet: keyLevelSetMode(env) } : {}) },
+      ...(keyLevelSetMode(env) !== "all" ? { keyLevelSet: keyLevelSetMode(env) } : {}),
+      // WORN_ZONE_OBSTACLE_MODE, present only when it is not "off" (its default), for the same reason.
+      ...(wornZoneObstacleMode(env) !== "off" ? { wornZoneObstacle: wornZoneObstacleMode(env) } : {}) },
     ...(brokerLiquidity ? { brokerLiquidity } : {}),
     ...(harmonicPrz ? { harmonicPrz } : {}),
     ...(harmonicNav ? { harmonicNav } : {}),

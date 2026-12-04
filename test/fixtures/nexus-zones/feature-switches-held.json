@@ -744,6 +744,29 @@
       "write": "feature-switch"
     },
     {
+      "key": "WORN_ZONE_OBSTACLE_MODE",
+      "label": "Worn zones are not obstacles",
+      "description": "The owner, 2026-12-04: \"Worn zone bukan penghalang\". A zone is worn when price came back into it three times or more in the last 40 closed 15m bars (the zone typing's rule; an SMC order block price closed through is already gone, a breaker or mitigated). on: a worn zone stays on the chart, in the key levels, the CTA and Omega, but it no longer blocks zone_ahead, smc_zone_ahead or room (the squeeze), and D2 never takes it as TP1; a fresh or tested zone blocks as before. Only the decision's guardrails change; the EA signal's own gates and Omega's checks do not. Turning it on restarts the mode evidence. record: nothing changes; decision.worn_zone_obstacle records which checks would flip on each side. off: as before.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "config",
+      "config_value": "record",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": true,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
       "key": "SMC_CONFIRM_MODE",
       "label": "5m structure confirmation (D1)",
       "description": "Rule D1: a decision is taken only after the 5m chart prints a BOS or CHoCH in its direction within 3 closed 5m bars of its 15m close. record writes the confirmation status on each decision with no behaviour change; on holds the decision's side until it confirms and makes it WAIT when it does not (or when the 5m series cannot be read); off computes nothing.",

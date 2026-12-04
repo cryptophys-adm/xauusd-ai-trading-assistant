@@ -104,6 +104,9 @@
     // KEY_LEVEL_SET (src/key-level-set.mjs): all | record | smc_ict. record: today's key levels stay in force; the SMC/ICT
     // set and its shadow arm are recorded (decision.key_level_set). smc_ict is the owner's flip (FS1).
     "KEY_LEVEL_SET": "record",
+    // WORN_ZONE_OBSTACLE_MODE (src/worn-zone-obstacle.mjs): off | record | on. record: nothing changes; decision.
+    // worn_zone_obstacle records which checks a worn zone decides. on is the owner's flip (FS1).
+    "WORN_ZONE_OBSTACLE_MODE": "record",
     "COUNCIL_CONF_RETRY": "on",
     // AU1 (d) council skip (src/decision-engine.mjs): skip decision_council when both long and short fail guardrails
     // (100% deterministic WAIT on 427/952 D1 bars, saving ~44.9% of council calls); "off" restores calling every bar.

@@ -80,6 +80,7 @@ import { analyzeAmd, amdReading, amdMode } from "./amd-analyzer.mjs";
 import { amdInputsOf, footprintStatusOf } from "./amd-inputs.mjs";
 import { mssWitnessMode, mssReading, withMssWitness, mssWitnessRecord } from "./mss-witness.mjs";
 import { keyLevelSetRecord } from "./key-level-set.mjs";
+import { wornZoneObstacleRecord, isWornZone } from "./worn-zone-obstacle.mjs";
 import { ictSetupMode, analyzeIctSetup, ictConflictCaution, ictConfluenceNote, ictSetupRecord } from "./ict-setup.mjs";
 import {
   amdManipulationGuardMode, amdCorroborationMode, corroborationSides, counterAbsorptionCaution, gateDistributionPlans,
@@ -745,9 +746,16 @@ export function guardrailsFor(dir, { cards, quorum, strategy, inputs = {}, macro
  * as decision.key_levels keeps it), its 1H ATR and trend, every zone for the stop's search, TP1-KZ's switch, and the
  * agent's geometry (key-level targets: tp_typed; the tradeLevels stop of the default agent: stop_skip).
  */
+/** Pure: how many key zones (the candidates) and SMC OBs the strategy marks worn (WORN_ZONE_OBSTACLE_MODE record and on). */
+function wornCounts(strategy) {
+  const zones = (strategy?.key_levels?.zones || []).filter((z) => z?.candidate === true);
+  const ob = Array.isArray(strategy?.worn_zone_obstacle?.ob_worn) ? strategy.worn_zone_obstacle.ob_worn : [];
+  return { zones: zones.filter(isWornZone).length, of_zones: zones.length, obs: ob.filter((x) => x === true).length, of_obs: ob.length };
+}
+
 function zoneAimArgs(strategy, dir, aim, keyZone, id) {
   const zones = strategy?.key_levels?.zones;
-  return [aroundSet(zones, strategy?.price), { dir, atrH1: strategy?.atr_h1, trend: strategy?.trend ?? null, aim, keyZone, typedTargets: keyLevelTargets(id), stopFromZones: id === DEFAULT_AGENT, levels: zoneLevels(zones) }];
+  return [aroundSet(zones, strategy?.price), { dir, atrH1: strategy?.atr_h1, trend: strategy?.trend ?? null, aim, keyZone, typedTargets: keyLevelTargets(id), stopFromZones: id === DEFAULT_AGENT, levels: zoneLevels(zones), ...(strategy?.worn_zone_obstacle?.mode === "on" ? { skipWorn: true } : {}) }];
 }
 
 /**
@@ -1503,6 +1511,13 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
     const shadow = { ...strategy, key_levels: strategy.key_level_set.reading, plan: strategy.key_level_set.plan ?? null, key_level_set: { mode: "smc_ict" } };
     try { klsShadow = { long: guardrailsFor(1, { cards, quorum, strategy: shadow, inputs: withMarket, macro, now, env: effectiveEnv, roomCorridors }), short: guardrailsFor(-1, { cards, quorum, strategy: shadow, inputs: withMarket, macro, now, env: effectiveEnv, roomCorridors }) }; } catch { klsShadow = null; }
   }
+  // WORN_ZONE_OBSTACLE_MODE record (src/worn-zone-obstacle.mjs): each side's guardrails as "on" would decide them (a worn
+  // zone no obstacle), for decision.worn_zone_obstacle's flips only; nothing else reads them. Absent under "off" and "on".
+  let wzShadow = null;
+  if (!witnesses?.cards && strategy?.worn_zone_obstacle?.mode === "record") {
+    const shadow = { ...strategy, worn_zone_obstacle: { ...strategy.worn_zone_obstacle, mode: "on" } };
+    try { wzShadow = { long: guardrailsFor(1, { cards, quorum, strategy: shadow, inputs: withMarket, macro, now, env: effectiveEnv, roomCorridors }), short: guardrailsFor(-1, { cards, quorum, strategy: shadow, inputs: withMarket, macro, now, env: effectiveEnv, roomCorridors }) }; } catch { wzShadow = null; }
+  }
   // MT5 fallback (owner 2026-11-11: trade as usual): the decision stands on the broker's bars while
   // TradingView is down; news and the macro series are stale, which the council should weigh.
   // TV-exit #2: no caution on "mt5" (the feed bridge serves, the usual venue); the degraded "mt5_executor" says so.
@@ -1593,6 +1608,8 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
     ...(amdGuardMode !== "off" ? { amd_guard: { mode: amdGuardMode, analysis: amdAnalysis, ...(amdOn ? { scope: amdOn.scope, trend_lean: amdOn.trend_lean, exempt: amdOn.exempt } : {}) } } : {}),
     // KEY_LEVEL_SET record and smc_ict: what buildDecisionRecord stamps (decision.key_level_set); absent under "all".
     ...(strategy?.key_level_set ? { key_level_set: { mode: strategy.key_level_set.mode, summary: strategy.key_level_set.summary ?? null, plan: strategy.key_level_set.plan ?? null, shadow: klsShadow } } : {}),
+    // WORN_ZONE_OBSTACLE_MODE record and on: the worn counts and, under record, the shadow guardrails (buildDecisionRecord).
+    ...(strategy?.worn_zone_obstacle ? { worn_zone_obstacle: { mode: strategy.worn_zone_obstacle.mode, counts: wornCounts(strategy), shadow: wzShadow } } : {}),
     // MSS_WITNESS_MODE record and on: what buildDecisionRecord stamps (decision.mss_witness); absent while off.
     ...(mssQuorums ? { mss_witness: { mode: mssMode, reading: mssRead, actual: mssQuorums.actual, with: mssQuorums.with } } : {}),
     // ICT_SETUP_MODE record and on: what buildDecisionRecord stamps (decision.ict_setup); absent while off.
@@ -2026,6 +2043,12 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     shadowChecks: assessed.key_level_set.shadow ? { long: (assessed.key_level_set.shadow.long?.checks || []).map((c) => ({ id: c.id, pass: c.pass })), short: (assessed.key_level_set.shadow.short?.checks || []).map((c) => ({ id: c.id, pass: c.pass })) } : null,
     thresholds: { quorum_min: MODE_QUORUM_MIN, lean: MODE_LEAN }
   }) : null;
+  // WORN_ZONE_OBSTACLE_MODE record and on (src/worn-zone-obstacle.mjs): the worn counts; under record which checks flip.
+  const wzo = assessed.worn_zone_obstacle ? wornZoneObstacleRecord({
+    mode: assessed.worn_zone_obstacle.mode, counts: assessed.worn_zone_obstacle.counts,
+    checks: { long: (guards.long?.checks || []).map((c) => ({ id: c.id, pass: c.pass })), short: (guards.short?.checks || []).map((c) => ({ id: c.id, pass: c.pass })) },
+    shadowChecks: assessed.worn_zone_obstacle.shadow ? { long: (assessed.worn_zone_obstacle.shadow.long?.checks || []).map((c) => ({ id: c.id, pass: c.pass })), short: (assessed.worn_zone_obstacle.shadow.short?.checks || []).map((c) => ({ id: c.id, pass: c.pass })) } : null
+  }) : null;
   // AMD_MANIPULATION_GUARD_MODE "on": what each otherwise-clean side would have traded (record only; amdCounterfactuals).
   const amdCf = assessed.amd_guard?.mode === "on" ? amdCounterfactuals({ guards, strategy, quorum, decision: d, answer, exempt: assessed.amd_guard.exempt ?? [], minConfidence: minConfidenceOf(env), guardConfidence: ccApplied ? cc.calibrated : null }) : null;
   const amdGuard = assessed.amd_guard ? amdGuardRecord({
@@ -2124,6 +2147,7 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     ...(amdCf && Object.keys(amdCf.levels).length ? { amd_counterfactual: amdCf.levels } : {}),
     ...(mssWitness ? { mss_witness: mssWitness } : {}),
     ...(kls ? { key_level_set: kls } : {}),
+    ...(wzo ? { worn_zone_obstacle: wzo } : {}),
     ...(amdCorroboration ? { amd_corroboration: amdCorroboration } : {}),
     // ICT_SETUP_MODE record and on (src/ict-setup.mjs): the 15m ICT setup, the plan's agreement or conflict with it and,
     // for a trade with a live setup on its side, the ICT invalidation and target against its stop and first target.

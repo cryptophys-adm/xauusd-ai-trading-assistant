@@ -37,6 +37,7 @@
 
 import { SMC_TOOLKIT, analyzeBars, smcBars } from "./smc-structure.mjs";
 import { zoneNeed, ZONE_NEED, ZONE_TREND_LEAN } from "./zone-types.mjs";
+import { obstacleObs } from "./worn-zone-obstacle.mjs";
 
 export const SMC_ZONE_AHEAD_VERSION = "cryptophys.smc-zone-ahead.v1";
 export const SMC_ZONE_AHEAD_MODES = Object.freeze(["off", "record", "on"]);
@@ -215,7 +216,8 @@ export function smcObReading(smcOb, { atrH1 = null, trend = null } = {}) {
 export function smcVerdictOf(strategy, plan, dir) {
   const s = strategy?.smc_ob;
   if (!s) return null;
-  return smcZoneAhead(plan, s.zones, { dir, atrH1: s.atr_h1, trend: s.trend });
+  // WORN_ZONE_OBSTACLE_MODE "on" (src/worn-zone-obstacle.mjs): a worn OB never blocks; every OB otherwise.
+  return smcZoneAhead(plan, obstacleObs(strategy, s.zones), { dir, atrH1: s.atr_h1, trend: s.trend });
 }
 
 /**
