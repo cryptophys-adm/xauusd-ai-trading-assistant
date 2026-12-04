@@ -456,7 +456,7 @@ const sourceWord = (state) => (isOwnerPinned(state) ? "owner" : state.stored && 
 export const OWNER_SEED_WORD = "the tuner keeps running from this set: an hourly sweep replaces it only with a set better on discovery and holdout (Holm), and the reverse shadow may roll it back to the set before the pin";
 /** The Telegram line of the owner's pin (plain words, no price). */
 export function ownerWitnessLine({ id, change, cooldownUntil = null }) {
-  const wait = cooldownUntil ? ` The tuner's next automatic change no earlier than ${cooldownUntil} (${ACTIVATION_COOLDOWN_DAYS} days after its own last change).` : "";
+  const wait = cooldownUntil ? ` The tuner's next automatic activation no earlier than ${cooldownUntil} (${ACTIVATION_COOLDOWN_DAYS} days after its own last change); a reverse-shadow rollback may still come earlier.` : "";
   return `XAUUSD SYSTEM · Decision Engine witness weights set by the owner (${id}): ${change}. Active now; ${OWNER_SEED_WORD}.${wait}`;
 }
 

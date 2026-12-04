@@ -1039,7 +1039,7 @@ function WeightsSection({ weights, error, canControl, unread, modeInForce, onSav
           </div>
         ) : null}
         {!pinned && pin?.ownerSeed ? <div>seeded by the owner&apos;s set <span className="mono">{pin.ownerSeed.id}</span>{pin.ownerSeed.pinnedAt ? <> (set {dayClockPair(pin.ownerSeed.pinnedAt)})</> : null}; the tuner replaced it{pin.ownerSeed.replacedAt ? <> at {dayClockPair(pin.ownerSeed.replacedAt)}</> : null}</div> : null}
-        {pin?.cooldownUntil ? <div>cooldown: the tuner&apos;s next automatic change no earlier than {dayClockPair(pin.cooldownUntil)} (7 days after its own last change; your pin starts none)</div> : null}
+        {pin?.cooldownUntil ? <div>cooldown: the tuner&apos;s next automatic activation no earlier than {dayClockPair(pin.cooldownUntil)} (7 days after its own last change; your pin starts none; a rollback may still come earlier)</div> : null}
         {draft && pin ? (
           <WeightsEditor draft={draft} now={activeWeights} locked={locked} b={pin.bounds} days={days} busy={busy} frozen={!!pv}
             onDraft={(d) => { setDraft(d); setPreview(null); setImpact(null); setConfirming(false); setPerr(null); }}
@@ -1087,7 +1087,7 @@ function WeightsSection({ weights, error, canControl, unread, modeInForce, onSav
               "every mode's quorum uses your set from the next 15m decision (scalp, intraday, swing and range)",
               <>the tuner keeps running from your set: its arms are drawn around it, an hourly sweep replaces it only with a set better on discovery and holdout (Holm), and the reverse shadow may roll it back to the set before the pin{pinned ? "" : <> (the set in force now, <span className="mono">{String(pv.from)}</span>)</>}</>,
               str(pv.cooldown_until)
-                ? <>cooldown: the tuner&apos;s next automatic change no earlier than {dayClockPair(pv.cooldown_until)} (7 days after its own last change; your pin starts none)</>
+                ? <>cooldown: the tuner&apos;s next automatic activation no earlier than {dayClockPair(pv.cooldown_until)} (7 days after its own last change; your pin starts none; a rollback may still come earlier)</>
                 : "no cooldown: the tuner may replace your set from its next sweep, only with a set better on discovery and holdout",
               "not an era switch and no rule_version token: each decision records the set's id (witness_weights_id) with source owner",
               "an Omega event (witness_weights_pinned) and one Telegram line"

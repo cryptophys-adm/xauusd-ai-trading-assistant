@@ -193,7 +193,7 @@ test("OP-4 2026-12-04 the pin is the tuner's seed: a better arm around the owner
   assert.equal(after.owner_pin.pinned, false, "pinned is false once the tuner has replaced the owner's set");
   assert.equal(after.owner_pin.tuner, "auto");
   assert.deepEqual(after.owner_pin.owner_seed, { id: witnessWeightsId(H4_UP), pinned_at: new Date(now).toISOString(), replaced_at: new Date(sweep).toISOString() }, "who seeded it, information only");
-  assert.equal(after.owner_pin.cooldown_until, new Date(sweep + 7 * DAY).toISOString(), "two automatic changes stay 7 days apart");
+  assert.equal(after.owner_pin.cooldown_until, new Date(sweep + 7 * DAY).toISOString(), "two automatic activations stay 7 days apart");
   assert.equal(witnessTuningReport(after).mode, "auto");
 });
 
@@ -208,7 +208,7 @@ test("OP-5 a pin with no better arm keeps the owner's set; the reverse shadow ca
   const autoId = activated.id;
   const { sent, send } = lines();
   await setOwnerWitnessWeights(env, { weights: H4_UP, actor_sub: OWNER, confirm: true, from: autoId, now: now + DAY, send });
-  assert.match(sent[0], /The tuner's next automatic change no earlier than \S+ \(7 days after its own last change\)\.$/, "the cooldown of the tuner's own activation, said in the pin's line");
+  assert.match(sent[0], /The tuner's next automatic activation no earlier than \S+ \(7 days after its own last change\); a reverse-shadow rollback may still come earlier\.$/, "the cooldown of the tuner's own activation, said in the pin's line");
   const H4_H1_UP = shiftWeights(H4_UP, "H1", 1.5);
   await setOwnerWitnessWeights(env, { weights: H4_H1_UP, actor_sub: OWNER, confirm: true, from: witnessWeightsId(H4_UP), now: now + 2 * DAY });
   let state = await witnessTuningState(env, { useCache: false });
@@ -264,7 +264,7 @@ test("OP-5b 2026-12-04 the owner's pin starts no cooldown: a better set replaces
   const next = await applyWitnessTuning(env, { replay: around, now: now + 60_000 });
   assert.equal(next.status, "activated", JSON.stringify(next));
   assert.equal(next.from, witnessWeightsId(H4_UP));
-  // Two automatic changes stay 7 days apart.
+  // Two automatic activations stay 7 days apart.
   const again = compareWitnessWeights({ decisions: Array.from({ length: 400 }, (_, i) => decision(i)), outcome, active: (await activeWitnessTuning(env, { now: now + 2 * 60_000 })).weights, now });
   const day6 = await applyWitnessTuning(env, { replay: again, now: now + 60_000 + 6 * DAY });
   assert.equal(day6.status, "unchanged");
