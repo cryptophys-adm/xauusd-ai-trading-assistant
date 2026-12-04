@@ -168,7 +168,7 @@ export function publicPatterns(list) {
  * `charts` (KM1, PublicProjection.analysis() always passes it) it adds zones_by_chart and closed after the other keys;
  * without, the output is what it was before KM1, byte for byte.
  */
-export function publicAnalysis(keyLevels, { structure = null, now = Date.now(), charts = undefined, smcZones = undefined } = {}) {
+export function publicAnalysis(keyLevels, { structure = null, now = Date.now(), charts = undefined, smcZones = undefined, structureMap = undefined } = {}) {
   const kl = keyLevels && typeof keyLevels === "object" ? keyLevels : {};
   // The SMC/ICT confluence (owner 2026-12-04, "cta post juga pakai filter supply/demmand yang bertemu smc/ict";
   // src/key-level-confluence.mjs, the Omega chart's selection): with SMC/ICT zones (`smcZones`, the caller's
@@ -195,7 +195,10 @@ export function publicAnalysis(keyLevels, { structure = null, now = Date.now(), 
     ...(live ? { key_level_set: kl.key_level_set, liquidity_targets: publicLiquidity(kl.liquidity_targets) } : {}),
     // zones_by_chart (CTA's hourly maps): filtered by the SMC/ICT confluence under KEY_LEVEL_SET record (the caller's
     // smcZones); under smc_ict the charts' zones are already the SMC/ICT set (readStrategyWithCharts), and under all as before.
-    ...(charts === undefined ? {} : chartMaps(charts, Array.isArray(smcZones) && !live ? smcZones : null)) };
+    ...(charts === undefined ? {} : chartMaps(charts, Array.isArray(smcZones) && !live ? smcZones : null)),
+    // SM1 (src/structure-map.mjs): the market-structure zones as primary, validated by the old key levels' names, with
+    // premium/discount; only when the caller passes one (KEY_LEVEL_SET record, smc_ict or smc_ict_confluence).
+    ...(structureMap && typeof structureMap === "object" && Array.isArray(structureMap.zones) ? { structure_map: structureMap } : {}) };
 }
 
 /**
