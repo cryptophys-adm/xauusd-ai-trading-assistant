@@ -315,6 +315,12 @@ export const FEATURE_SWITCHES = Object.freeze([
     values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
   }),
   entry({
+    // DPG-2 (src/decide-price-gate.mjs; study docs/studies/DPG-1.md): the decide-time price gate. Not an era switch.
+    key: "DECIDE_PRICE_GATE_MODE", label: "Decide-time price gate", group: "plans",
+    description: "A decision's plan is built at the 15m close and handed out up to minutes later. on makes a BUY or SELL whose limit is already past price when it is decided (a BUY limit at or above the ask, a SELL limit at or below the bid; the EA refuses such an order) a WAIT, \"price already past the entry at decide time\" (DPG-1: no alternative beat WAIT). record stores what on would do on the decision (decide_price_gate, price-free) and the Signal Ledger scores it, with no behaviour change; off computes nothing.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
+  }),
+  entry({
     key: "SCALP_HORIZON_WEIGHTS_MODE", label: "Scalp horizon weights (RFC2c)", group: "agents",
     description: "In scalp mode the Daily room's witness weight never exceeds the 15m room's (the excess is dropped and the quorum renormalises). record stores the capped weights and the quorum they would give, and whether either side's quorum check would change; off computes nothing.",
     values: ["on", "record", "off"], default_value: "record", config_value: null, read: (raw) => { const v = s(isSet(raw) ? raw : "record"); return v === "on" || v === "off" ? v : "record"; }

@@ -28,7 +28,9 @@ export const CHECK_WORDS = Object.freeze({
   pre_blackout: "event blackout",
   pre_arm: "no armed strategy",
   pre_range_mode: "range mode",
-  pre_cell_gate: "range cell gate"
+  pre_cell_gate: "range cell gate",
+  // DPG-2 DECIDE_PRICE_GATE_MODE "on" (src/decide-price-gate.mjs): the limit already past price when the decision was made.
+  decide_price: "price already past the entry at decide time"
 });
 export const checkWords = (id) => CHECK_WORDS[id] ?? String(id ?? "check").replace(/_/g, " ");
 
