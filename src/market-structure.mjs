@@ -1,9 +1,10 @@
 // Swing structure per timeframe (owner 2026-11-12: "ya kerjakan semua nomor jika memang lebih baik"; the
 // strip "H4 LH/LL · H1 LH/LL · 15m HH/HL" beside the Decision Engine's decision). Display only: it is
-// neither a witness nor a guardrail, the council does not read it, and no price leaves this module: only
-// the labels of the last two confirmed swing highs and lows (src/chart-patterns.mjs zigzag, the same turns
+// neither a witness nor a guardrail, the council does not read it. The labels of the last two confirmed swing highs and
+// lows; MS2 adds each chart's latest SMC structure event and its protected swing level (public: src/public-analysis.mjs) (src/chart-patterns.mjs zigzag, the same turns
 // the Projection Agent reads).
 import { normBars, zigzag } from "./chart-patterns.mjs";
+import { SMC_TOOLKIT, analyzeBars, smcBars } from "./smc-structure.mjs";
 
 export const STRUCTURE_LABELS = Object.freeze({ "HH/HL": "up", "LH/LL": "down", "HH/LL": "expanding", "LH/HL": "contracting" });
 
@@ -20,7 +21,38 @@ export function swingStructure(bars) {
   return { label, trend: STRUCTURE_LABELS[label] };
 }
 
-/** Pure: the structure of the engine's 4H, 1H and 15m bars ({ h4, h1, m15 }, each null when unknown). */
-export function marketStructure({ h4Bars = [], h1Bars = [], m15Bars = [] } = {}) {
-  return { h4: swingStructure(h4Bars), h1: swingStructure(h1Bars), m15: swingStructure(m15Bars) };
+/**
+ * MS2 (owner 2026-12-04 via the orchestrator: "kenapa tidak ada market structure di key level ?"): the latest SMC
+ * structure event of closed bars (src/smc-structure.mjs, the Structure view's own SMC_TOOLKIT profile), or null:
+ * { kind: "BOS" | "CHoCH" (a CHoCH+ is a CHoCH), dir: "up" | "down", tier: "swing" | "internal", bars_ago (closed bars
+ * since the breaking bar's close, 0 for the last), protected_level (the leg's protected swing: an up break's lowest low,
+ * a down break's highest high, from the broken pivot to the break; 2 decimals, only when positive) }.
+ */
+export function latestStructureEvent(bars, { now = Infinity } = {}) {
+  const b = smcBars(bars, { now, maxBars: SMC_TOOLKIT.analyzeBars });
+  const ev = analyzeBars(b, { opts: SMC_TOOLKIT }).structure.at(-1);
+  if (!ev || !(ev.direction === 1 || ev.direction === -1) || !Number.isInteger(ev.break_idx) || !Number.isInteger(ev.pivot_idx)) return null;
+  const leg = b.slice(ev.pivot_idx, ev.break_idx + 1);
+  const swing = leg.length ? (ev.direction > 0 ? Math.min(...leg.map((x) => x.l)) : Math.max(...leg.map((x) => x.h))) : NaN;
+  const level = Number.isFinite(swing) && swing > 0 ? Math.round(swing * 100) / 100 : null;
+  return {
+    kind: String(ev.kind).startsWith("CHoCH") ? "CHoCH" : "BOS", dir: ev.direction > 0 ? "up" : "down", tier: ev.tier === "swing" ? "swing" : "internal",
+    bars_ago: b.length - 1 - ev.break_idx, ...(level != null ? { protected_level: level } : {})
+  };
+}
+/** Pure: a timeframe's swing structure with its latest SMC event (`event`) when it has one; null when neither is known. */
+function withEvent(bars, now) {
+  const base = swingStructure(bars);
+  let event = null;
+  try { event = latestStructureEvent(bars, { now }); } catch { event = null; }
+  if (!event) return base;
+  return { ...(base ?? { label: null, trend: null }), event };
+}
+
+/**
+ * Pure: the structure of the engine's 4H, 1H and 15m bars ({ h4, h1, m15 }, each null when unknown), and the daily's
+ * (d1) when `d1Bars` is given; MS2: each with its latest SMC event (closed bars by `now`) when it has one.
+ */
+export function marketStructure({ d1Bars = undefined, h4Bars = [], h1Bars = [], m15Bars = [], now = Infinity } = {}) {
+  return { h4: withEvent(h4Bars, now), h1: withEvent(h1Bars, now), m15: withEvent(m15Bars, now), ...(d1Bars !== undefined ? { d1: withEvent(d1Bars, now) } : {}) };
 }

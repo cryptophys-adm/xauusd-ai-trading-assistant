@@ -2173,7 +2173,7 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     chart_patterns: (strategy?.key_levels?.patterns || []).slice(0, 16).map((p) => ({ tf: p.tf, id: p.id, status: p.status, direction: p.direction, upper: p.upper, lower: p.lower, target: p.target })),
     // The swing structure of the 4H, 1H and 15m bars (src/market-structure.mjs): labels only, shown beside
     // the decision; not a witness, not read by the council.
-    structure: marketStructure({ h4Bars: inputs.h4Bars ?? [], h1Bars: inputs.h1Bars ?? [], m15Bars: inputs.m15Bars ?? [] }),
+    structure: marketStructure({ d1Bars: inputs.d1Bars ?? [], h4Bars: inputs.h4Bars ?? [], h1Bars: inputs.h1Bars ?? [], m15Bars: inputs.m15Bars ?? [], now }),
     // CDG measurement (orchestrator 2026-11-25): ATR(14) over the 16-bar 15m range (atrRangeRatio), a number only;
     // nothing reads it for a decision. Absent when it cannot be measured (fewer than 16 closed 15m bars).
     ...(atrRangeRatio(inputs.m15Bars, barClose) != null ? { atr_range_ratio: atrRangeRatio(inputs.m15Bars, barClose) } : {}),
@@ -2377,7 +2377,7 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
     const advice = await modelAdvice(env, {
       barClose: closeIso, witnesses: assessment.cards, quorum: assessment.quorum,
       guardrails: { long: { allowed: assessment.guards.long.allowed, checks: assessment.guards.long.checks, entry_trigger: assessment.guards.long.entry_trigger ?? null }, short: { allowed: assessment.guards.short.allowed, checks: assessment.guards.short.checks, entry_trigger: assessment.guards.short.entry_trigger ?? null } },
-      structure: marketStructure({ h4Bars: inputs.h4Bars ?? [], h1Bars: inputs.h1Bars ?? [], m15Bars: inputs.m15Bars ?? [] }),
+      structure: marketStructure({ d1Bars: inputs.d1Bars ?? [], h4Bars: inputs.h4Bars ?? [], h1Bars: inputs.h1Bars ?? [], m15Bars: inputs.m15Bars ?? [], now }),
       context, feed: feedLabel(inputs.m5Feed), tradingMode: modeThresholds(env?.TRADING_MODE, env?.COUNCIL_KNOBS).mode
     });
     if (advice) context.model = advice;
