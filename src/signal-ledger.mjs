@@ -1127,7 +1127,27 @@ export function limitReport(omega4 = [], { since = -Infinity } = {}) {
 }
 
 /** Pure: the execution report of the ledger rows (any source; only Decision Engine rows count) and the ledger_omega4 rows (`omega4`). */
-export function executionReport(rows, { now = Date.now(), days = EXECUTION_REPORT_DAYS, omega4 = [] } = {}) {
+/**
+ * Pure (DPG-2, DECIDE_PRICE_GATE_MODE "record"): the shadow arm of the decide-time gate scored by the ledger. `stamped` is
+ * the decisions whose record carries decide_price_gate.would "WAIT" ([{ decision_key }]); `rows` the ledger's decision
+ * rows. "on" would have made each of them a WAIT (0R): the report says what the plan's own outcome (r_tp1) and Omega's
+ * paper policy (r_omega x omega_size) gave instead, so the gate's value is minus their sums. R and counts only.
+ */
+export function decidePriceGateReport(rows = [], stamped = []) {
+  const ids = new Set((Array.isArray(stamped) ? stamped : []).map((x) => `decision:${x?.decision_key}`));
+  const hit = (Array.isArray(rows) ? rows : []).filter((r) => ids.has(r?.id));
+  const plan = hit.filter((r) => r.status === "closed" && finite(r.r_tp1)), omega = hit.filter((r) => r.omega_status === "closed" && finite(r.r_omega));
+  const sum = (xs) => r3(xs.reduce((a, b) => a + b, 0)) ?? 0;
+  return {
+    rule: "DECIDE_PRICE_GATE_MODE on (arm B): WAIT when the limit is already past price at decide time; its shadow is 0R per gated decision",
+    gated: ids.size, in_ledger: hit.length,
+    plan: { closed: plan.length, cancelled: hit.filter((r) => r.status === "cancelled").length, open: hit.filter((r) => r.status === "pending" || r.status === "open").length, sum_r: sum(plan.map((r) => r.r_tp1)), wins: plan.filter((r) => r.r_tp1 > 0).length },
+    omega: { closed: omega.length, sum_r: sum(omega.map((r) => r.r_omega * (finite(r.omega_size) ? r.omega_size : 1))) },
+    gate_value_r: { plan: r3(-sum(plan.map((r) => r.r_tp1))) ?? 0, omega: r3(-sum(omega.map((r) => r.r_omega * (finite(r.omega_size) ? r.omega_size : 1)))) ?? 0 }
+  };
+}
+
+export function executionReport(rows, { now = Date.now(), days = EXECUTION_REPORT_DAYS, omega4 = [], gateStamped = [] } = {}) {
   const since = now - days * 86_400_000;
   const decisions = rows.filter((x) => x.source === "decision" && TRADING_MODES.includes(x.trading_mode) && toMs(x.opened_at) >= since);
   const trades = decisions
@@ -1163,7 +1183,9 @@ export function executionReport(rows, { now = Date.now(), days = EXECUTION_REPOR
     schema: EXECUTION_REPORT_SCHEMA, generated_at: iso(now), window_days: days, ledger_version: LEDGER_VERSION, omega_policy_version: OMEGA_POLICY_VERSION,
     rules: { unit: "R", plan: "limit at the plan's entry, held to the chosen target or the stop", omega: "src/signal-ledger.mjs simulateOmega", same_bar: "stop first" },
     modes, trades,
-    limit: limitReport(omega4, { since })
+    limit: limitReport(omega4, { since }),
+    // DPG-2: only once a decision carries the gate's WAIT stamp (DECIDE_PRICE_GATE_MODE record or on); absent otherwise.
+    ...(gateStamped.length ? { decide_price_gate: decidePriceGateReport(rows, gateStamped) } : {})
   };
 }
 
@@ -1172,7 +1194,9 @@ export async function readExecutionReport(env, { now = Date.now() } = {}) {
   await ensureLedgerSchema(env.DB);
   const rows = (await env.DB.prepare("SELECT * FROM signal_ledger WHERE source = 'decision' AND opened_at >= ?").bind(iso(now - EXECUTION_REPORT_DAYS * 86_400_000)).all()).results || [];
   const omega4 = (await env.DB.prepare("SELECT issued_ms, trading_mode, regime, omega4_status, omega4_closed_at, r_omega4, limit_status, limit_gate, limit_closed_at, r_limit FROM ledger_omega4 WHERE issued_ms >= ?").bind(now - EXECUTION_REPORT_DAYS * 86_400_000).all()).results || [];
-  return executionReport(rows, { now, omega4 });
+  let gateStamped = [];
+  try { gateStamped = (await env.DB.prepare("SELECT decision_key FROM engine_decisions WHERE bar_close >= ? AND json_extract(decision_json, '$.decide_price_gate.would') = 'WAIT'").bind(iso(now - EXECUTION_REPORT_DAYS * 86_400_000)).all()).results || []; } catch { gateStamped = []; }
+  return executionReport(rows, { now, omega4, gateStamped });
 }
 
 // ---------------------------------------------------------------------------
