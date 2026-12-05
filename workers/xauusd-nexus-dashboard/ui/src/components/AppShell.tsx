@@ -1,7 +1,11 @@
-import { useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { motion } from "framer-motion";
 import { Activity, BellRing, BookOpenCheck, Brain, CalendarDays, ChevronDown, ChevronRight, Droplets, ExternalLink, FlaskConical, GitCompareArrows, GraduationCap, Home, Layers, LineChart, Menu, Network, Puzzle, RadioTower, Shapes, Sunrise, Swords, ToggleRight, Triangle, Trophy, Users, Waypoints, X, Zap, Cpu } from "lucide-react";
-import { StatusRow, StatusStrip } from "./HeaderStatus";
+import { StatusRow, StatusStrip, useNow } from "./HeaderStatus";
+import { AccountMenu } from "./AccountMenu";
+import { PriceTicker } from "./PriceTicker";
+import { ownerView, useRole, type Role } from "../lib/access";
+import { tickerOf, useTickerBody } from "../lib/ticker";
 import { omegaCell, roomCell } from "../lib/headerStatus";
 import { useWarRoom } from "../lib/warroom";
 import { useOmegaStatus } from "../lib/omega";
@@ -18,7 +22,7 @@ import { groupHeader, groupOpen, readChoices, toggleGroup, writeChoices, type Na
 // measure, run) and the canonical labels. Every href and key is unchanged, so bookmarks and Telegram links keep working.
 // Command and Execution open by default; the group of the page on screen is always open (lib/navCollapse.ts).
 type NavItem = { label: string; href: string; key: string; icon: typeof Swords; soon?: boolean };
-export const NAV_GROUPS: { title: string; defaultOpen?: boolean; items: NavItem[] }[] = [
+export const NAV_GROUPS: { title: string; defaultOpen?: boolean; ownerOnly?: boolean; items: NavItem[] }[] = [
   // Councils (owner 2026-11-16: its own navigator item, never part of the Omega page; docs/RFC_CALL_FOR_COUNCILS.md).
   { title: "Command", defaultOpen: true, items: [
     { label: "War Room", href: "/#/", key: "", icon: Swords },
@@ -28,7 +32,8 @@ export const NAV_GROUPS: { title: string; defaultOpen?: boolean; items: NavItem[
   // Omega (owner decisions 2026-11-09): rendered in the main pane beside the left sidebar (#/omega and /omega/) behind the
   // same Cloudflare Access sign-in; /omega/api/* forwards to xauusd-omega. Risk Gates (owner 2026-12-02, then "Gating"):
   // every rule between the witnesses and the EA as a node graph, directly after Omega.
-  { title: "Execution", defaultOpen: true, items: [
+  // N1-B (owner 2026-12-05: "Execution agar di hide dari user view only"): shown only to the confirmed owner (lib/access.ts).
+  { title: "Execution", defaultOpen: true, ownerOnly: true, items: [
     { label: "Omega", href: "/#/omega", key: "omega", icon: Zap },
     { label: "Risk Gates", href: "/#/gating", key: "gating", icon: Network }
   ] },
@@ -74,12 +79,12 @@ type NavGroup = (typeof NAV_GROUPS)[number];
  * N1: the grouped sidebar, desktop and mobile alike: each group's header a button (aria-expanded, aria-controls) that
  * opens or closes it, its words from groupHeader (a closed group counts its items); the current page's group always open.
  */
-export function SideNav({ current, mobile, choices, onToggle, navigate }: {
-  current: string; mobile: boolean; choices: NavChoices; onToggle: (g: NavGroup) => void; navigate: (e: MouseEvent<HTMLAnchorElement>, href: string) => void;
+export function SideNav({ current, mobile, choices, onToggle, navigate, role = "checking" }: {
+  current: string; mobile: boolean; choices: NavChoices; onToggle: (g: NavGroup) => void; navigate: (e: MouseEvent<HTMLAnchorElement>, href: string) => void; role?: Role;
 }) {
   return (
     <div className="flex flex-col gap-2">
-      {NAV_GROUPS.map((g) => {
+      {NAV_GROUPS.filter((g) => !g.ownerOnly || ownerView(role)).map((g) => {
         const shown = groupOpen(g, current, choices);
         const id = `nav-${mobile ? "m" : "d"}-${g.title.toLowerCase()}`;
         return (
@@ -127,7 +132,24 @@ export default function AppShell({ current, children }: { current: string; child
   const roomStatus = roomCell({ barMs: roomMs, hasRoom: !!room, error: !!error, closed: marketClosed() });
   // DEF-10 (UI audit 2026-11-14): the Omega badge from a light status read (one bridge row), every 60 s while
   // the page is visible; never the full overview (ADR-0015 resource audit).
-  const omega = omegaCell(useOmegaStatus());
+  // N1-B: the owner check, fail closed; anyone else gets no Omega cell and sends no Omega status read.
+  const role = useRole();
+  const owner = ownerView(role);
+  const omegaStatus = useOmegaStatus(owner);
+  const omega = owner ? omegaCell(omegaStatus) : null;
+  // N1-C: the XAUUSD ticker, one shared read for the page (lib/ticker.ts), aged by the header's one-second clock.
+  const now = useNow().getTime();
+  const ticker = tickerOf(useTickerBody().body, now);
+  // The sticky header's height, so the desktop sidebar sits under it.
+  const head = useRef<HTMLElement>(null);
+  const [hdr, setHdr] = useState(0);
+  useEffect(() => {
+    const el = head.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setHdr(el.offsetHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   const navigate = (e: MouseEvent<HTMLAnchorElement>, href: string) => {
     setOpen(false);
@@ -137,11 +159,11 @@ export default function AppShell({ current, children }: { current: string; child
     window.dispatchEvent(new Event("popstate"));
   };
 
-  const sideNav = (mobile: boolean) => <SideNav current={current} mobile={mobile} choices={choices} onToggle={toggle} navigate={navigate} />;
+  const sideNav = (mobile: boolean) => <SideNav current={current} mobile={mobile} choices={choices} onToggle={toggle} navigate={navigate} role={role} />;
 
   return (
-    <div className="min-h-screen text-slate-100">
-      <header className="border-b border-white/10 bg-obsidian-panel/90 backdrop-blur-sm">
+    <div className="min-h-screen text-slate-100" style={{ ["--hdr" as string]: `${hdr}px` }}>
+      <header ref={head} className="sticky top-0 z-30 border-b border-white/10 bg-obsidian-panel/95 backdrop-blur-sm">
         <div className="mx-auto flex max-w-[1680px] items-center gap-3 px-3 py-3 sm:px-6 sm:py-4">
           <a href="/#/" onClick={(e) => navigate(e, "/#/")} className="flex items-center gap-3" aria-label="Nexus War Room">
             <motion.div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-cyan-400/40 bg-cyan-400/10 sm:h-11 sm:w-11"
@@ -154,27 +176,35 @@ export default function AppShell({ current, children }: { current: string; child
               <span className="hidden text-[13px] text-slate-400 min-[420px]:inline">XAUUSD War Room</span>
             </div>
           </a>
-          <div className="ml-auto hidden sm:flex">
-            <StatusStrip room={roomStatus} omega={omega} omegaActive={current === "omega"} navigate={navigate} />
+          <div className="ml-auto hidden min-w-0 items-center gap-2.5 sm:flex">
+            <PriceTicker t={ticker} />
+            <div className="hidden xl:flex"><StatusStrip room={roomStatus} omega={omega} omegaActive={current === "omega"} navigate={navigate} /></div>
+            <AccountMenu role={role} variant="header" />
           </div>
-          <button type="button" className="ml-auto flex h-[44px] w-[44px] items-center justify-center rounded-lg border border-white/10 bg-white/4 text-slate-300 hover:text-white sm:ml-0 md:hidden"
+          <div className="ml-auto min-w-0 sm:hidden"><PriceTicker t={ticker} compact /></div>
+          <button type="button" className="flex h-[44px] w-[44px] items-center justify-center rounded-lg border border-white/10 bg-white/4 text-slate-300 hover:text-white sm:ml-0 md:hidden"
             onClick={() => setOpen((o) => !o)} aria-label="Toggle navigation" aria-expanded={open}>
             {open ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
         </div>
         <StatusRow room={roomStatus} omega={omega} omegaActive={current === "omega"} navigate={navigate} />
+        <div className="hidden border-t border-white/10 px-6 py-2 sm:flex sm:justify-end xl:hidden">
+          <StatusStrip room={roomStatus} omega={omega} omegaActive={current === "omega"} navigate={navigate} />
+        </div>
       </header>
 
       {open && (
         <nav className="border-b border-white/10 bg-obsidian-bar px-3 py-3 md:hidden" aria-label="Nexus">
           {sideNav(true)}
+          <div className="mt-3"><AccountMenu role={role} variant="mobile" /></div>
           <a href="https://nexus.cryptophys.work/console/" className="mt-2 inline-flex items-center gap-3 rounded-md px-4 py-3 text-[13px] font-semibold text-slate-400 hover:text-white"><Home className="h-4 w-4 text-slate-500" />Cerebrum Console</a>
         </nav>
       )}
 
       <div className="flex">
-        <aside className="sticky top-0 hidden h-screen w-56 shrink-0 flex-col justify-between overflow-y-auto border-r border-white/10 bg-obsidian-bar px-2 py-4 md:flex" aria-label="Nexus">
+        <aside className="sticky top-[var(--hdr,0px)] hidden h-[calc(100vh-var(--hdr,0px))] w-56 shrink-0 flex-col justify-between gap-4 overflow-y-auto border-r border-white/10 bg-obsidian-bar px-2 pb-16 pt-4 md:flex" aria-label="Nexus">
           {sideNav(false)}
+          <AccountMenu role={role} variant="sidebar" />
         </aside>
         <main className="min-w-0 flex-1">{children}</main>
       </div>

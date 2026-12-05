@@ -22,7 +22,7 @@ async function ui() {
   const { build } = req("esbuild");
   const out = await build({
     absWorkingDir: UI, bundle: true, platform: "node", format: "cjs", target: ["node20"], jsx: "automatic", write: false, logLevel: "silent",
-    stdin: { contents: 'export * from "./src/lib/navCollapse"; export { NAV_GROUPS, NAV, SideNav } from "./src/components/AppShell"; export { createElement } from "react"; export { renderToStaticMarkup } from "react-dom/server";', resolveDir: UI, loader: "tsx" },
+    stdin: { contents: 'export * from "./src/lib/navCollapse"; export * from "./src/lib/access"; export * from "./src/lib/ticker"; export { OWNER_PAGES } from "./src/App"; export { NAV_GROUPS, NAV, SideNav } from "./src/components/AppShell"; export { createElement } from "react"; export { renderToStaticMarkup } from "react-dom/server";', resolveDir: UI, loader: "tsx" },
     alias: { "lightweight-charts": "./scripts/lw-stub.mjs" }, loader: { ".css": "empty" }, define: { "process.env.NODE_ENV": '"production"' }
   });
   const m = { exports: {} };
@@ -85,7 +85,8 @@ test("N1-2 collapse rules: the current page's group always open, the viewer's ch
 
 test("N1-3 the rendered sidebar: each header a button with aria-expanded, closed groups show their count, the page's group open, desktop and mobile alike", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
-  const html = (current, mobile = false, choices = {}) => u.renderToStaticMarkup(u.createElement(u.SideNav, { current, mobile, choices, onToggle: () => {}, navigate: () => {} }));
+  // The owner's sidebar (N1-B: the Execution group only for the confirmed owner; the viewer's is N1-5 and render-check).
+  const html = (current, mobile = false, choices = {}, role = "owner") => u.renderToStaticMarkup(u.createElement(u.SideNav, { current, mobile, choices, onToggle: () => {}, navigate: () => {}, role }));
   const war = html("");
   for (const t of MENU.map(([t]) => t)) assert.ok(war.includes(t), t);
   assert.equal((war.match(/aria-expanded="true" aria-controls="nav-d-/g) ?? []).length, 2, "Command and Execution open on the desktop sidebar");
@@ -104,6 +105,12 @@ test("N1-3 the rendered sidebar: each header a button with aria-expanded, closed
   const mobile = html("zones", true);
   assert.equal((mobile.match(/aria-controls="nav-m-/g) ?? []).length, 7);
   assert.ok(mobile.includes('aria-expanded="true" aria-controls="nav-m-technical"') && mobile.includes("min-h-[44px]"));
+  // A viewer (and the in-flight check) gets six groups, no Execution, no Omega or Risk Gates link.
+  for (const role of ["viewer", "checking"]) {
+    const v = html("", false, {}, role);
+    assert.equal((v.match(/aria-controls="nav-d-/g) ?? []).length, 6, role);
+    assert.ok(!v.includes("Execution") && !v.includes("Risk Gates") && !v.includes("#/omega") && !v.includes("#/gating"), role);
+  }
   const shell = src("components/AppShell.tsx");
   assert.match(shell, /\{sideNav\(true\)\}/);
   assert.match(shell, /\{sideNav\(false\)\}/);
@@ -131,4 +138,94 @@ test("N1-4 page titles follow the menu; the group words in subtitles and links; 
     for (const old of ["Settings ›", "Feature switches", "System status", "Neuron allocation"]) assert.ok(!s.includes(old), `${f}: ${old}`);
   }
   assert.ok(code(src("components/Correction.tsx")).includes("System › Feature Switches"));
+});
+
+// ---------------------------------------------------------------- N1-B: the owner gate and the account menu
+
+test("N1-5 the owner gate fails closed: owner only on is_owner === true from /omega/api/whoami; loading, errors and any other answer are a viewer", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  assert.equal(u.WHOAMI_PATH, "/omega/api/whoami");
+  assert.equal(u.roleOf({ is_owner: true }), "owner");
+  for (const b of [null, undefined, {}, { is_owner: "true" }, { is_owner: 1 }, { can_control: true }, { is_owner: false, can_control: true }, [], "owner"]) assert.equal(u.roleOf(b), "viewer", JSON.stringify(b));
+  const reply = (status, body) => async (path, init) => { assert.equal(path, "/omega/api/whoami"); assert.equal(init.credentials, "same-origin"); return { ok: status >= 200 && status < 300, status, json: async () => body }; };
+  assert.equal(await u.readRole(reply(200, { is_owner: true, subject: "x" })), "owner");
+  assert.equal(await u.readRole(reply(200, { is_owner: false })), "viewer");
+  assert.equal(await u.readRole(reply(403, { error: "access_denied" })), "viewer");
+  assert.equal(await u.readRole(reply(503, { is_owner: true })), "viewer", "a non-2xx never makes an owner");
+  assert.equal(await u.readRole(async () => { throw new Error("network"); }), "viewer");
+  assert.equal(await u.readRole(async () => ({ ok: true, json: async () => { throw new SyntaxError("bad json"); } })), "viewer");
+  assert.deepEqual(["owner", "viewer", "checking"].map(u.ownerView), [true, false, false], "checking hides like a viewer");
+  assert.deepEqual(["owner", "viewer", "checking"].map(u.roleWord), ["Owner", "Viewer", "Checking"]);
+  assert.equal(u.SIGN_OUT_PATH, "/cdn-cgi/access/logout");
+  assert.deepEqual(u.OWNER_PAGES, { omega: "Omega", gating: "Risk Gates" });
+  assert.deepEqual(u.NAV_GROUPS.filter((g) => g.ownerOnly).map((g) => g.title), ["Execution"]);
+});
+
+test("N1-6 the Execution pages and Omega reads are owner-only in the UI: the guard renders before the page, the header's Omega read is gated, no email anywhere", () => {
+  const app = src("App.tsx");
+  const guard = app.indexOf("if (current in OWNER_PAGES && !ownerView(role)) return");
+  assert.ok(guard > 0 && guard < app.indexOf("const Page = PAGES[current] ?? WarRoom;"), "OwnerOnly replaces Omega and Gating before either renders (no read sent)");
+  const shell = src("components/AppShell.tsx");
+  assert.match(shell, /const omegaStatus = useOmegaStatus\(owner\);/);
+  assert.match(shell, /const omega = owner \? omegaCell\(omegaStatus\) : null;/);
+  assert.match(src("lib/omega.ts"), /usePoll\(enabled \? readStatus : NONE, enabled \? 60_000 : 0, \[enabled\]\)/);
+  assert.match(src("components/PlanLadder.tsx"), /\{owner \? <> <a href="\/#\/omega"/);
+  // The account menu names the role only: no subject or email reaches the UI from whoami.
+  for (const f of ["lib/access.ts", "components/AccountMenu.tsx", "components/OwnerOnly.tsx"]) assert.doesNotMatch(src(f), /\.subject|\.email|identity\./, f);
+  // AccountMenu in the header, at the foot of the sidebar and in the phone menu.
+  for (const v of ['variant="header"', 'variant="sidebar"', 'variant="mobile"']) assert.ok(shell.includes(`<AccountMenu role={role} ${v} />`), v);
+});
+
+// ---------------------------------------------------------------- N1-C: the header ticker
+
+const bar = (iso, o, c, src = "mt5") => ({ time: Date.parse(iso) / 1000, open: o, high: Math.max(o, c), low: Math.min(o, c), close: c, src });
+const BODY = { interval_seconds: 300, candles: [bar("2026-12-04T21:55:00Z", 2648.9, 2649.6), bar("2026-12-04T22:00:00Z", 2650, 2650.8), bar("2026-12-05T13:55:00Z", 2661.9, 2662.4)] };
+
+test("N1-7 ticker: the last closed M5 close, the change since 17:00 New York, Live / Delayed / Market closed / none, never a throw", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  assert.equal(u.TICKER_PATH, "/api/ohlcv?timeframe=M5&limit=300");
+  assert.ok(u.TICKER_POLL_MS >= 5_000 && u.TICKER_POLL_MS <= 15_000);
+  const live = u.tickerOf(BODY, Date.parse("2026-12-05T14:03:00Z"), false);
+  assert.equal(live.state, "live");
+  assert.equal(live.price, 2662.4);
+  assert.equal(Math.round(live.change * 100) / 100, 12.4);
+  assert.equal(Math.round(live.pct * 1000) / 1000, 0.468);
+  assert.deepEqual([live.dir, live.source, live.closeMs, live.ageMs], [1, "MT5", Date.parse("2026-12-05T14:00:00Z"), 3 * 60_000]);
+  assert.equal(u.tickerOf(BODY, Date.parse("2026-12-05T14:10:00Z"), false).state, "live", "10 minutes after the close is still live");
+  assert.equal(u.tickerOf(BODY, Date.parse("2026-12-05T14:10:01Z"), false).state, "delayed");
+  const closed = u.tickerOf(BODY, Date.parse("2026-12-06T10:00:00Z"), true);
+  assert.deepEqual([closed.state, closed.price], ["closed", 2662.4], "closed shows the last close");
+  for (const b of [null, undefined, {}, { candles: null }, { candles: [] }, { candles: [{ time: "x" }] }, "nope"]) assert.deepEqual(u.tickerOf(b, Date.now(), false), u.NO_TICKER);
+  // Without a bar in the day (the first bar of the day not in the window), no change is claimed.
+  const noOpen = u.tickerOf({ candles: [bar("2026-12-05T13:55:00Z", 1, 2)] }, Date.parse("2026-12-05T14:01:00Z"), false);
+  assert.equal(noOpen.price, 2);
+  assert.ok(noOpen.change === 1, "the day's first bar is the bar itself");
+  assert.equal(u.tickerOf({ candles: [bar("2026-12-05T13:55:00Z", 1, 2, "tradingview")] }, 0, false).source, "TradingView (retained history)");
+  assert.deepEqual(["live", "delayed", "closed", "none"].map((k) => u.STATE_WORD[k]), ["Live", "Delayed", "Market closed", "No data"]);
+  assert.deepEqual([u.ageText(40_000), u.ageText(4 * 60_000), u.ageText(125 * 60_000), u.ageText(3 * 86_400_000), u.ageText(null)], ["40s", "4m", "2h 5m", "3d", "—"]);
+});
+
+test("N1-8 tradingDayStart: the latest 17:00 New York, in winter and summer time and across midnight", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const iso = (ms) => new Date(ms).toISOString();
+  assert.equal(iso(u.tradingDayStart(Date.parse("2026-12-05T14:00:00Z"))), "2026-12-04T22:00:00.000Z", "EST: 17:00 New York is 22:00 UTC");
+  assert.equal(iso(u.tradingDayStart(Date.parse("2026-12-04T22:00:00Z"))), "2026-12-04T22:00:00.000Z", "a bar at the boundary starts the day");
+  assert.equal(iso(u.tradingDayStart(Date.parse("2026-12-04T21:59:00Z"))), "2026-12-03T22:00:00.000Z");
+  assert.equal(iso(u.tradingDayStart(Date.parse("2026-12-05T03:00:00Z"))), "2026-12-04T22:00:00.000Z", "after UTC midnight, still the day that opened at 22:00");
+  assert.equal(iso(u.tradingDayStart(Date.parse("2026-07-15T12:00:00Z"))), "2026-07-14T21:00:00.000Z", "EDT: 17:00 New York is 21:00 UTC");
+});
+
+test("N1-9 the ticker is one shared read for the page, paused while hidden; the header stays sticky; no new endpoint", () => {
+  const t = src("lib/ticker.ts");
+  assert.match(t, /listeners\.size === 1/, "the poll starts with the first subscriber only");
+  assert.match(t, /document\.hidden/);
+  assert.match(t, /visibilitychange/);
+  assert.doesNotMatch(t, /\/omega\//, "the ticker never reads Omega: viewers see it too");
+  const shell = src("components/AppShell.tsx");
+  assert.match(shell, /<header ref=\{head\} className="sticky top-0 z-30/);
+  assert.match(shell, /<PriceTicker t=\{ticker\} \/>/);
+  assert.match(shell, /<PriceTicker t=\{ticker\} compact \/>/);
+  assert.match(shell, /top-\[var\(--hdr,0px\)\]/, "the sidebar sits under the sticky header");
+  // GET /api/ohlcv already exists on the Nexus Worker (no new route).
+  assert.match(read("workers/xauusd-nexus-dashboard/src/index.ts"), /url\.pathname === "\/api\/ohlcv"/);
 });

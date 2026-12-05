@@ -25,6 +25,11 @@ import Neurons from "./pages/Neurons";
 import Councils from "./pages/Councils";
 import Switches from "./pages/Switches";
 import Feeds from "./pages/Feeds";
+import { OwnerOnly } from "./components/OwnerOnly";
+import { ownerView, useRole } from "./lib/access";
+
+/** N1-B: the owner-only pages (Execution) and their names on the Owner only page. */
+export const OWNER_PAGES: Record<string, string> = { omega: "Omega", gating: "Risk Gates" };
 
 const first = (s: string) => s.split("/").filter(Boolean)[0] ?? "";
 // A hash route (#/shadow) wins; without a hash, the path names the page (nexus.cryptophys.work/omega/ or /aether).
@@ -43,6 +48,10 @@ export default function App() {
   }, []);
   const PAGES: Record<string, () => JSX.Element> = { shadow: Shadow, scorecards: Scorecards, performance: Performance, correlations: Correlations, calendar: Calendar, alerts: Alerts, audit: Audit, status: Status, feeds: Feeds, aether: Aether, omega: Omega, gating: Gating, model: Model, amd: Amd, harmonics: Harmonics, structure: Structure, strategy: Strategy, orb: Orb, patterns: Patterns, liquidity: Liquidity, zones: Zones, neurons: Neurons, councils: Councils, switches: Switches };
   const current = route in PAGES ? route : "";
+  // N1-B: #/omega, /omega/ and #/gating render only for the confirmed owner (fail closed); otherwise OwnerOnly in their
+  // place, so none of their reads is ever sent.
+  const role = useRole();
+  if (current in OWNER_PAGES && !ownerView(role)) return <AppShell current={current}><OwnerOnly role={role} page={OWNER_PAGES[current]} /></AppShell>;
   const Page = PAGES[current] ?? WarRoom;
   return <AppShell current={current}><Page /></AppShell>;
 }
