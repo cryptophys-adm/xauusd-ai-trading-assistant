@@ -4,6 +4,22 @@ This file is the single source of truth for repository changes. Topology and
 deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
+## 2026-12-05
+- feat(security): N1b, owner-only reads on the server and a CSP for Nexus. The owner said "ya" on 2026-12-05 to "close viewer read access on the server (403 for Omega overview/stream/deals/positions) plus a CSP for Nexus, as a separate PR".
+  - Who reads: the owner, or an Access service token (CI, the EA, the bridges). Any other signed-in person gets an allow-listed subset or 403 owner_only. It fails closed.
+  - Omega Worker:
+    - overview (a viewer gets the feed rows only) and status (a viewer gets the header fields only);
+    - stream, push, deals and bridge/key: owner or service token, else 403;
+    - feed-fallback, shadow-mode, strategy-arm, feature-switches and whoami are unchanged.
+  - AI Worker:
+    - verifies the Access JWT itself (`src/access-jwt.mjs`; `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` vars);
+    - `/api/omega/position-manager` and `/api/deals`: owner or service token, else 403;
+    - `/api/ledger`'s `omega` part is null for anyone else;
+    - `/api/ea/*` is untouched (the executor path). Known gap: a viewer can still read `/api/ea/signal` directly.
+  - Nexus: its proxy passes the Access JWT on those three paths only. A CSP on the SPA and assets: same-origin scripts, this host's sockets, and the TradingView widget frame only.
+  - Engine hashes unchanged: f655bd9f / 88a589e8. No trading, risk, sizing or signal behaviour changes.
+  - Tests N1B-1..6; the Omega worker tests updated for the new read rule.
+
 ## 2026-12-04
 - fix(key-level-set): D2 takes liquidity by side. Under KEY_LEVEL_SET smc_ict / smc_ict_confluence a long's TP1 may be only a buy-side liquidity target (EQH, PDH, PWH) and a short's only a sell-side one (EQL, PDL, PWL); zones are unaffected. Before, `d2Target` took any kind in the trade's direction, so a pullback short from above an untaken high could target that high (seen live 2026-12-04 16:15 and 16:30Z, short side plans on PDH).
   - Replay (last 5 trading days, 452 decisions, 245 directional, with the untaken-liquidity rule applied): plans that pass the gates change 0 of 75 (smc_ict) and 0 of 107 (smc_ict_confluence); over every directional plan including pullbacks, 1 of 245 (smc_ict: a pullback short off an EQH, now a sell-side target) and 0 (smc_ict_confluence). The replay's bars carry no W1 series (no PWH/PWL).
