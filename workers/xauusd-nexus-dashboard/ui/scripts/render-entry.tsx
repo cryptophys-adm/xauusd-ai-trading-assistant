@@ -13,6 +13,9 @@ import { AccountMenu } from "../src/components/AccountMenu";
 import { OwnerOnly } from "../src/components/OwnerOnly";
 import { SideNav } from "../src/components/AppShell";
 import { TvQuote } from "../src/components/TvQuote";
+import { NextEventView } from "../src/components/NextEventCard";
+import { StatusMarqueeView } from "../src/components/StatusMarquee";
+import { tickerItems } from "../src/lib/statusTicker";
 import { createElement, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import lens from "../../../../test/fixtures/nexus-intel/lens.json";
@@ -1346,6 +1349,28 @@ const GATING_VIEWS: Entry[] = [
  * (the quote and the tape; the real widget does not render in a static render: the frame, its URL and the attribution do).
  */
 const N1_NOOP = () => {};
+/** War Room 2026-12-05: the next-event card over an /api/calendar body, and the header's running line over its items. */
+const WR_NOW = Date.parse("2026-12-04T14:03:00Z");
+const wrIso = (m: number) => new Date(WR_NOW + m * 60_000).toISOString();
+const WR_CAL = { fetched_at: wrIso(-30), risk: { active: [] }, events: [
+  { title: "ISM Services PMI", time: wrIso(-120), currency: "USD", impact: "High", forecast: "52.0", previous: "51.5" },
+  { title: "Non-Farm Employment Change", time: wrIso(87), currency: "USD", impact: "High", forecast: "180K", previous: "227K", projection: { gold_if_above_forecast: -1, gold_if_below_forecast: 1 } },
+  { title: "German Factory Orders", time: wrIso(30), currency: "EUR", impact: "High", forecast: "0.5%", previous: "1.1%" }
+] };
+const WR_ORG = { status: "ok", organism: { market_state: "open", decision_engine: { enabled: true, latest_decided_at: wrIso(-3) }, omega: { control_mode: "active", ea_connected: true, ea_heartbeat_age_ms: 12_000, bridge_connected: true, bridge_sync_age_ms: 8_000 } } };
+const WR_ALERTS = { open: [{ kind: "calendar_value_missing", severity: "late" }], resolved_24h: [] };
+const WR_LANES = [{ key: "pull", label: "Pull adapter", tone: "late" as const, detail: "last bar 9m ago" }, { key: "ai", label: "AI Worker", tone: "ok" as const, detail: "ok" }];
+const WR_VIEWS: Entry[] = [
+  { name: "WrNextEvent", View: ({ d }) => <NextEventView v={d} now={WR_NOW} />, fixture: WR_CAL, shows: ["Next event", "Non-Farm Employment Change", "in 1h 27m", "Fri 04 Dec 15:30 UTC · USD · High", "180K", "227K", "gold ▼", "gold ▲", "no event risk", 'href="/#/calendar"'], hides: ["ISM Services PMI", "German Factory Orders"] },
+  { name: "WrNextEventRisk", View: ({ d }) => <NextEventView v={d} now={WR_NOW} />, fixture: { ...WR_CAL, risk: { active: [WR_CAL.events[1]] } }, shows: ["event risk"], hides: ["no event risk"] },
+  { name: "WrNextEventNone", View: ({ d }) => <NextEventView v={d} now={WR_NOW} />, fixture: { fetched_at: wrIso(-30), events: [WR_CAL.events[0]] }, shows: ["No high-impact USD event ahead this week."] },
+  { name: "WrMarqueeOwner", View: ({ d }) => <StatusMarqueeView items={tickerItems({ now: WR_NOW, owner: true, organism: d, alerts: WR_ALERTS, health: { items: WR_LANES, readFailed: [] }, feedFallback: { mode: "auto" }, shadow: { mode: "on" } })} />, fixture: WR_ORG,
+    shows: ['role="status"', "Market open", "Decision Engine on · last decision 3m ago", "Omega control active", "EA heartbeat fresh · 12s", "Bridge synced 8s ago", "MT5 fallback auto", "Shadow mode on", "Priority Queue 1 open · Calendar value missing", "Pull adapter last bar 9m ago", "nexus-marquee-track", 'aria-hidden="true"'], hides: ["AI Worker"] },
+  { name: "WrMarqueeViewer", View: ({ d }) => <StatusMarqueeView items={tickerItems({ now: WR_NOW, owner: false, organism: d, alerts: { open: [] }, health: { items: [WR_LANES[1]], readFailed: [] } })} />, fixture: WR_ORG,
+    shows: ["Market open", "Decision Engine on", "Priority Queue clear", "All lanes healthy"], hides: ["Omega", "EA heartbeat", "Bridge", "MT5 fallback", "Shadow mode"] },
+  { name: "WrMarqueeEmpty", View: () => <StatusMarqueeView items={[]} />, fixture: {}, shows: ["System status loading"], hides: ["nexus-marquee-track"] }
+];
+
 const N1_VIEWS: Entry[] = [
   { name: "N1AccountOwner", View: () => <AccountMenu role="owner" variant="header" initialOpen />, fixture: {}, shows: ["Owner", "Switch account", "Sign out", 'href="/cdn-cgi/access/logout"', 'role="menu"', 'aria-expanded="true"', "Signed in as owner"], hides: ["@", "Viewer"] },
   { name: "N1AccountViewer", View: () => <AccountMenu role="viewer" variant="sidebar" initialOpen />, fixture: {}, shows: ["Viewer", "Switch account", "Sign out", "Signed in as viewer"], hides: ["@", "Owner"] },
@@ -1627,7 +1652,8 @@ export const VIEWS: Entry[] = [
   ...SMC_VIEWS,
   ...AMD_TF_VIEWS,
   ...GATING_VIEWS,
-  ...N1_VIEWS
+  ...N1_VIEWS,
+  ...WR_VIEWS
 ];
 
 /**

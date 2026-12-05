@@ -12,10 +12,28 @@ import GlobalDecision from "./GlobalDecision";
 import KeyLevels from "./KeyLevels";
 
 
-function SentimentCard() {
+/**
+ * Market sentiment. War Room (owner 2026-12-05: "pindah sebelah atas chart ... session clock, dan sentiment dengan ukuran
+ * proporsional"): `compact` is the strip above the chart, the gauge and one line of the 24h headline counts.
+ */
+export function SentimentCard({ compact = false }: { compact?: boolean }) {
   const { global: g, news, loading } = useMarket();
   const c = news?.counts ?? {};
   const score = g?.score ?? null;
+  if (compact) return (
+    <Panel title="Market sentiment" icon={<Gauge className="h-3.5 w-3.5 text-cyan-300" />} hint="Room weights: D1 30 · 4H 25 · 1H 20 · 15m 15 · News 10" className="h-full">
+      {loading && !g ? <Skeleton rows={2} /> : (
+        <div data-compact="sentiment">
+          <div className="mx-auto max-w-[190px]"><SentimentGauge value={score} label={leanLabel(score)} /></div>
+          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-slate-400">
+            <span className="eyebrow">News 24h</span>
+            <span className="mono"><i className="mr-1 inline-block h-2 w-2 rounded-full" style={{ background: C.bullFill }} />{c.bullish ?? 0} <i className="ml-2 mr-1 inline-block h-2 w-2 rounded-full" style={{ background: C.bearFill }} />{c.bearish ?? 0} <i className="ml-2 mr-1 inline-block h-2 w-2 rounded-full" style={{ background: C.neutralFill }} />{c.neutral ?? 0}</span>
+            {news?.tldr?.status === "ok" && <Stance value={news.tldr.stance} />}
+          </div>
+        </div>
+      )}
+    </Panel>
+  );
   return (
     <Panel title="Market sentiment" icon={<Gauge className="h-3.5 w-3.5 text-cyan-300" />} hint="Room weights: D1 30 · 4H 25 · 1H 20 · 15m 15 · News 10">
       {loading && !g ? <Skeleton rows={3} /> : (
@@ -200,7 +218,8 @@ function nextChange(d: Date, open: boolean): Date {
 }
 const inHours = (ms: number) => { const m = Math.max(0, Math.round(ms / 60_000)); return m >= 1440 ? `${Math.floor(m / 1440)}d ${Math.floor((m % 1440) / 60)}h` : `${Math.floor(m / 60)}h ${m % 60}m`; };
 
-function SessionClock() {
+/** Session clock; `compact` (the War Room strip above the chart) draws the dial smaller. */
+export function SessionClock({ compact = false }: { compact?: boolean }) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const t = window.setInterval(() => setNow(new Date()), 60_000); return () => window.clearInterval(t); }, []);
   const h = nyHour(now);
@@ -211,13 +230,13 @@ function SessionClock() {
   const day = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "long", day: "numeric", month: "short", year: "numeric" }).format(now);
   const time = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now);
   return (
-    <Panel title="Session clock" icon={<Clock3 className="h-3.5 w-3.5 text-cyan-300" />} hint="Session hours in New York time." right={<Badge tone={open ? "ok" : "off"}>{open ? "market open" : "market closed"}</Badge>}>
+    <Panel title="Session clock" icon={<Clock3 className="h-3.5 w-3.5 text-cyan-300" />} hint="Session hours in New York time." right={<Badge tone={open ? "ok" : "off"}>{open ? "market open" : "market closed"}</Badge>} className={compact ? "h-full" : undefined}>
       <div className="mb-2 flex items-baseline justify-between text-[11px]">
         <span className="text-slate-200">{day}</span>
         <span className="mono text-slate-400">{time} UTC</span>
       </div>
       <div className="flex items-center gap-3">
-        <svg viewBox="0 0 120 120" width={112} height={112} role="img" aria-label={`Active sessions: ${active.map((s) => s.name).join(", ") || "none"}`}>
+        <svg viewBox="0 0 120 120" width={compact ? 84 : 112} height={compact ? 84 : 112} role="img" aria-label={`Active sessions: ${active.map((s) => s.name).join(", ") || "none"}`}>
           {SESSIONS.map((s) => <path key={s.name} d={arcH(s.r, s.from, s.to)} stroke={s.color} strokeWidth="6" fill="none" strokeLinecap="round" opacity={active.includes(s) ? 1 : 0.3} />)}
           {[0, 6, 12, 18].map((t) => { const [x, y] = pt(53, t); return <text key={t} x={x} y={y + 3} textAnchor="middle" fontSize="7" fill={C.muted}>{t}</text>; })}
           <line x1="60" y1="60" x2={nx} y2={ny} stroke="#e2e8f0" strokeWidth="2" strokeLinecap="round" />
@@ -311,10 +330,10 @@ export default function AssistantPanel({ className, hideGlobalDecision }: { clas
 
         {/* Section 2: Market Structure & Regime */}
         <div className="space-y-3">
-          <SectionToggle title="Structure & regime" count={3} open={openSections.structure} onToggle={() => toggle("structure")} />
+          {/* War Room (owner 2026-12-05): sentiment and the session clock moved to the strip above the chart. */}
+          <SectionToggle title="Structure & regime" count={2} open={openSections.structure} onToggle={() => toggle("structure")} />
           {openSections.structure && (
             <div className="space-y-4">
-              <SentimentCard />
               <TrendLadder ladder={ladder} />
               <RegimeCard levels={levels} loading={loading} tab={tab} />
             </div>
@@ -323,12 +342,11 @@ export default function AssistantPanel({ className, hideGlobalDecision }: { clas
 
         {/* Section 3: Macro Context & Sessions */}
         <div className="space-y-3">
-          <SectionToggle title="Macro & sessions" count={3} open={openSections.macro} onToggle={() => toggle("macro")} />
+          <SectionToggle title="Macro & consensus" count={2} open={openSections.macro} onToggle={() => toggle("macro")} />
           {openSections.macro && (
             <div className="space-y-4">
               <ConsensusCard ladder={ladder} />
               <MacroDrivers />
-              <SessionClock />
             </div>
           )}
         </div>

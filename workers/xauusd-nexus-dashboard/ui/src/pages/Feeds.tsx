@@ -5,6 +5,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { usePoll, type Poll } from "../lib/usePoll";
 import { TEXT } from "../lib/tokens";
 import { buildEnvelope } from "./Omega";
+import FeedFallbackCard from "../components/FeedFallbackCard";
 import {
   FEEDS_READS, barsStoppedOf, canControlOf, disconnectFeed, errorWords, feedsOf, lastBarOf, loginOf, loginWhen, oldKey, readFeeds, submitFeedLogin, syncOf, terminalOf,
   type Feed, type FeedForm, type WriteResult
@@ -203,6 +204,8 @@ export default function Feeds() {
       ) : (
         <FeedsView d={poll.data} ui={ui} onSubmit={submit} onDisconnect={(f) => setAsking(f)} poll={poll} />
       )}
+      {/* The MT5 data-source fallback switch, moved here from the War Room's left column (owner 2026-12-05). */}
+      <div className="max-w-xl"><FeedFallbackCard /></div>
       {asking ? <DisconnectDialog feed={asking} onDone={done} /> : null}
     </div>
   );

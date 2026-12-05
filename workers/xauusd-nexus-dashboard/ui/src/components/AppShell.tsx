@@ -4,6 +4,7 @@ import { Activity, BellRing, BookOpenCheck, Brain, CalendarDays, ChevronDown, Ch
 import { StatusRow, StatusStrip } from "./HeaderStatus";
 import { AccountMenu } from "./AccountMenu";
 import { TvQuote } from "./TvQuote";
+import StatusMarquee from "./StatusMarquee";
 import { ownerView, useRole, type Role } from "../lib/access";
 import { omegaCell, roomCell } from "../lib/headerStatus";
 import { useWarRoom } from "../lib/warroom";
@@ -188,6 +189,8 @@ export default function AppShell({ current, children }: { current: string; child
         <div className="hidden border-t border-white/10 px-6 py-2 sm:flex sm:justify-end xl:hidden">
           <StatusStrip room={roomStatus} omega={omega} omegaActive={current === "omega"} navigate={navigate} />
         </div>
+        {/* The second layer (owner 2026-12-05): the system status as one running line, right to left. */}
+        <StatusMarquee owner={owner} />
       </header>
 
       {open && (
