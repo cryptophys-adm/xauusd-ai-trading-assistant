@@ -12,7 +12,7 @@ export function liveM5Inputs(env: any, options?: { now?: number; context?: any }
 export function loadStrategyInputs(env: any, options?: { now?: number; m5Context?: any }): Promise<Record<string, any>>;
 export function strategyMode(env: any): Promise<string>;
 export function readStrategy(env: any, options?: { now?: number; m5Context?: any }): Promise<Record<string, any>>;
-export function readStrategyWithCharts(env: any, options?: { now?: number; m5Context?: any }): Promise<{ strategy: Record<string, any>; charts: { zones: Record<string, Array<Record<string, any>>>; closed: Record<string, string | null> } | null }>;
+export function readStrategyWithCharts(env: any, options?: { now?: number; m5Context?: any }): Promise<{ strategy: Record<string, any>; charts: { zones: Record<string, Array<Record<string, any>>>; closed: Record<string, string | null> } | null; structure?: Record<string, any> | null; structure_map?: Record<string, any> | null }>;
 export function strategyPrice(input?: Record<string, any>): number | null;
 export function keyLevelChartsOf(input?: Record<string, any>): { zones: Record<string, Array<Record<string, any>>>; closed: Record<string, string | null> };
 export function planForDirection(strategy: any, dir: number, options?: { scalp?: boolean; keyZone?: boolean; entryZone?: boolean; slBuffer?: unknown; tp1MinR?: number }): Record<string, any> | null;

@@ -26,7 +26,9 @@ test("MS2-1 latestStructureEvent: the last SMC event of closed bars, its kind, d
   const b = bars(160, [104, 108]);
   const e = latestStructureEvent(b);
   assert.ok(e, "a break up after the zigzag");
-  assert.deepEqual(Object.keys(e).filter((k) => k !== "protected_level"), ["kind", "dir", "tier", "bars_ago"]);
+  assert.deepEqual(Object.keys(e).filter((k) => k !== "protected_level" && k !== "level" && k !== "pivot_time"), ["kind", "dir", "tier", "bars_ago"]);
+  // SM1: the broken pivot's price, two decimals, positive.
+  assert.ok(e.level > 0 && Math.round(e.level * 100) === e.level * 100);
   assert.ok(["BOS", "CHoCH"].includes(e.kind) && ["up", "down"].includes(e.dir) && ["swing", "internal"].includes(e.tier) && Number.isInteger(e.bars_ago) && e.bars_ago >= 0);
   assert.ok(e.protected_level > 0 && Math.round(e.protected_level * 100) === e.protected_level * 100, "two decimals, positive");
   // Closed bars only: a bar closing after `now` is not read.
@@ -64,6 +66,8 @@ test("MS2-3 publicAnalysis: D1 first, events per chart; without D1 and events th
   assert.deepEqual(publicAnalysis(kl, { structure: { m15: { label: null, trend: null, event: { ...ev, kind: "MSS" } } }, now }).structure, {});
   assert.equal(publicEvent({ ...ev, bars_ago: -1 }), null);
   assert.deepEqual(publicEvent({ ...ev, protected_level: 0 }), { kind: "CHoCH", dir: "up", tier: "swing", bars_ago: 3 }, "no level unless positive");
+  assert.deepEqual(publicEvent({ ...ev, level: 3600.004 }), { kind: "CHoCH", dir: "up", tier: "swing", bars_ago: 3, protected_level: 3612.46, level: 3600 }, "SM1: the broken pivot");
+  assert.equal("level" in publicEvent({ ...ev, level: -1 }), false);
 });
 
 test("MS2-4 the real capture: every chart's event reaches the public analysis, and it leaks nothing", async () => {
@@ -76,5 +80,5 @@ test("MS2-4 the real capture: every chart's event reaches the public analysis, a
 });
 
 test("MS2-5 the engine hashes do not move (display only, no engine code)", () => {
-  assert.deepEqual([ENGINE_CODE_HASH.slice(0, 8), ENGINE_BEHAVIOUR_HASH.slice(0, 8)], ["21cd5981", "88a589e8"]);
+  assert.deepEqual([ENGINE_CODE_HASH.slice(0, 8), ENGINE_BEHAVIOUR_HASH.slice(0, 8)], ["f655bd9f", "88a589e8"]);
 });

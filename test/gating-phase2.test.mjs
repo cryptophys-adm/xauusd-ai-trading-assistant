@@ -111,10 +111,13 @@ test("G21-6 RANGE_CELL_GATE: eaSignal's inline read (hashed, ENGINE_CODE, unchan
   const ea = readFileSync(new URL("../src/ea-signal.mjs", import.meta.url), "utf8");
   const inline = 'String(env?.RANGE_CELL_GATE ?? "on").trim().toLowerCase() === "off"';
   assert.ok(ea.includes(`const celled = ${inline} ? ranged : applyCellGate(ranged, await cellGateInputs(env, { now }));`), "eaSignal's line as on main");
-  assert.ok(ea.includes(`return ${inline} ? "off" : "on";`), "the accessor's rule is the same expression");
+  // CGE2: the accessor adds "trend" (which the inline read, like any value but "off", sends through applyCellGate).
+  assert.ok(ea.includes('const v = String(env?.RANGE_CELL_GATE ?? "on").trim().toLowerCase();\n  return v === "off" ? "off" : v === "trend" ? "trend" : "on";'), "the accessor's rule is the same expression");
   // Both see the run's env copy (withFeatureSwitches at every entry point), so an override reaches the signal.
-  for (const raw of [undefined, null, "", "on", "off", " OFF ", "Off", "bogus"]) {
+  for (const raw of [undefined, null, "", "on", "off", " OFF ", "Off", "bogus", "trend", " Trend "]) {
     const env = raw === undefined ? {} : { RANGE_CELL_GATE: raw };
-    assert.equal(rangeCellGateMode(env), String(env?.RANGE_CELL_GATE ?? "on").trim().toLowerCase() === "off" ? "off" : "on", String(raw));
+    const inlineOff = String(env?.RANGE_CELL_GATE ?? "on").trim().toLowerCase() === "off";
+    assert.equal(rangeCellGateMode(env) === "off", inlineOff, String(raw));
+    assert.equal(rangeCellGateMode(env), inlineOff ? "off" : String(raw ?? "").trim().toLowerCase() === "trend" ? "trend" : "on", String(raw));
   }
 });

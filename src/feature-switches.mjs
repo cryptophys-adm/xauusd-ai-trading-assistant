@@ -379,8 +379,8 @@ export const FEATURE_SWITCHES = Object.freeze([
   entry({
     // PR-G2.1: src/ea-signal.mjs rangeCellGateMode, the signal's range-mode cell gate (src/htf-cells.mjs applyCellGate).
     key: "RANGE_CELL_GATE", label: "Range cell gate", group: "plans", emergency_stop: true,
-    description: "Range mode: a range strategy trades only with the H4/D1 trend and only in a cell whose evidence passes (its bar of setups and mean R). Off lets the signal trade every range cell, proven or not. Emergency stop: type the key to change it.",
-    values: ["on", "off"], default_value: "on", config_value: null, read: onUnlessOff
+    description: "Range mode: a range strategy trades only with the H4/D1 trend and only in a cell whose evidence passes (its bar of setups and mean R). Trend keeps the H4/D1 trend filter and sweep_reversal's counter-trend probation but drops the evidence count: a cell with or neutral to the trend trades at full risk whatever its record (the record is still stamped and measured). Off lets the signal trade every range cell, proven or not, with no trend filter and no probation. Emergency stop: type the key to change it.",
+    values: ["on", "trend", "off"], default_value: "on", config_value: null, read: (raw) => { const v = s(raw); return v === "off" || v === "trend" ? v : "on"; }
   }),
   entry({
     // PR-G2.6: src/strategy-engine.mjs vetoesOff, riskChecks' three vetoes; the env holds the vetoes left OFF.

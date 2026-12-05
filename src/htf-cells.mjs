@@ -178,18 +178,28 @@ export function cellStatus(setups, meanR, gate = CELL_GATE) {
   return isNum(meanR) && meanR >= gate.min_mean_r ? "pass" : "below_bar";
 }
 
+// CGE2 (owner 2026-12-04: "tuning agar semua strategy tidak perlu evidence karena sudah ada di shadow dan omega bisa
+// menggunakan"): RANGE_CELL_GATE "trend" keeps the HTF trend filter and drops only the evidence count. With or neutral to
+// the trend a range strategy trades at full risk whatever its cell's record (no cell_collecting, no cell_below_bar); its
+// cell_gate stamp still carries the status, setups and mean R (with cell_gate_mode "trend"), so the ledger keeps measuring it. An
+// unknown trend (htf_unknown) and range_fade against the trend (htf_against) still hold; sweep_reversal against the trend
+// keeps its probation unchanged (CHoCH/BOS, half risk, revert) and graduates to full risk only when its cell passes.
+export const RANGE_CELL_GATE_MODES = Object.freeze(["on", "trend", "off"]);
+
 /**
  * Pure: the gate on a signal (the EA signal of src/ea-signal.mjs). For a range strategy's BUY or SELL it adds `htf_trend`,
  * `htf_context` and `cell_gate`, and when the trade may not go live it has no side (awaiting_reason htf_against,
  * htf_unknown, cell_collecting or cell_below_bar), as the strategy arm does. Any other signal is unchanged.
+ * `mode` "trend" (CGE2) lets a with or neutral cell trade whatever its record and stamps `cell_gate_mode: "trend"`.
  */
-export function applyCellGate(sig, { htf = null, cells = [], gated = RANGE_GATED_AGENTS, structure = null, probation = null } = {}) {
+export function applyCellGate(sig, { htf = null, cells = [], gated = RANGE_GATED_AGENTS, structure = null, probation = null, mode = "on" } = {}) {
   if (!sig || (sig.side !== "BUY" && sig.side !== "SELL") || !gated.includes(sig.trade_agent)) return sig;
   const context = htfContext(sig.side, htf?.trend ?? null);
   const cell = (Array.isArray(cells) ? cells : []).find((c) => c.agent === sig.trade_agent && c.side === sig.side && c.context === context) ?? null;
   const gate = { agent: sig.trade_agent, side: sig.side, context, setups: cell?.setups ?? 0, mean_r: cell?.mean_r ?? null, status: cell?.status ?? "collecting" };
   const out = { ...sig, htf_trend: htf?.trend ?? "unknown", htf_h4: htf?.h4 ?? "unknown", htf_d1: htf?.d1 ?? "unknown", htf_context: context, cell_gate: `${gate.status}:${gate.setups}:${gate.mean_r ?? "na"}` };
-  let reason = context === "unknown" ? "htf_unknown" : context === "against" ? "htf_against" : gate.status === "pass" ? null : gate.status === "collecting" ? "cell_collecting" : "cell_below_bar";
+  if (mode === "trend") out.cell_gate_mode = "trend";
+  let reason = context === "unknown" ? "htf_unknown" : context === "against" ? "htf_against" : gate.status === "pass" || mode === "trend" ? null : gate.status === "collecting" ? "cell_collecting" : "cell_below_bar";
   if (context === "against" && PROBATION.agents.includes(sig.trade_agent)) {
     // The reversal strategy against the trend: full risk once its cell passes, else the probation's checks.
     const p = probationFrom(probation);

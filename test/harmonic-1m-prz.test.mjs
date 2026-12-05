@@ -201,7 +201,7 @@ test("H5-6 record vs off, byte for byte: the strategy, the guardrails, the counc
   assert.deepEqual(Object.keys(slimInputs(rec.inputs).harmonic1m), ["mode", "at", "chart", "micro"]);
   assert.equal("harmonic1m" in slimInputs(off.inputs), false);
   // the engine files are untouched
-  assert.equal(ENGINE_CODE_HASH.slice(0, 8), "21cd5981");
+  assert.equal(ENGINE_CODE_HASH.slice(0, 8), "f655bd9f");
   assert.equal(ENGINE_BEHAVIOUR_HASH.slice(0, 8), "88a589e8");
 });
 

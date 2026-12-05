@@ -593,7 +593,7 @@ test("GT16 PR-G2.1: the squeeze guard, the council skip, the cell gate and the b
   assert.deepEqual([rowOf("BLACKOUT_BEFORE_MINUTES").number, rowOf("BLACKOUT_AFTER_MINUTES").number], [{ min: 30, max: 240, step: 15, unit: "minutes" }, { min: 0, max: 90, step: 15, unit: "minutes" }]);
   // The emergency stop's confirm asks for its key, typed (the Feature switches rule); the ev warning on SQUEEZE_GUARD.
   const cell = await page(MIXED, { canControl: true, initial: { sel: "cell_gate", pending: { kind: "fs1", key: "RANGE_CELL_GATE", value: "off" } } });
-  for (const t of ["Turn range cell gate off?", "RANGE_CELL_GATE: on → off", "Type the key to confirm", "placeholder=\"RANGE_CELL_GATE\""]) assert.ok(cell.includes(t), t);
+  for (const t of ["Set range cell gate to off?", "RANGE_CELL_GATE: on → off", "Type the key to confirm", "placeholder=\"RANGE_CELL_GATE\""]) assert.ok(cell.includes(t), t);
   const room = await page(MIXED, { canControl: true, initial: { sel: "room", pending: { kind: "fs1", key: "SQUEEZE_GUARD", value: "off" } } });
   for (const t of ["Turn squeeze guardrail off?", "Type the key to confirm", "Not an era switch.", "Restarts mode evidence."]) assert.ok(room.includes(t), t);
   const council = await page(MIXED, { canControl: true, initial: { sel: "council", pending: { kind: "fs1", key: "COUNCIL_SKIP_BLOCKED", value: "off" } } });
