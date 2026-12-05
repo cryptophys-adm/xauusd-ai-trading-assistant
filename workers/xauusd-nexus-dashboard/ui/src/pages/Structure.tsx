@@ -92,9 +92,9 @@ function Heading({ chips, note }: { chips?: ReactNode; note?: ReactNode }) {
       <div className="flex flex-wrap items-center gap-2.5">
         <h1 className="flex items-center gap-2.5 text-[20px] font-semibold text-fg">
           <Waypoints className="h-[18px] w-[18px] text-cyan-300" />
-          Market structure
+          Market Structure
         </h1>
-        <span className="text-[11px] text-muted">Intelligence · SMC structure · 160 closed bars · Read-only</span>
+        <span className="text-[11px] text-muted">Technical · SMC structure · 160 closed bars · Read-only</span>
       </div>
       {chips ? <div className="flex flex-wrap items-center gap-1.5">{chips}</div> : null}
       {note}

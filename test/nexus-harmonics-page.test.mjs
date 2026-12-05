@@ -84,9 +84,9 @@ test("HP1 the fixtures are the seed's answers, byte for byte, and cover every st
 
 test("HP2 NAV and PAGES: Harmonics at /#/harmonics directly after Chart patterns; one GET read from HARMONICS_READS", { skip: NO_UI_DEPS }, async () => {
   const shell = src("components/AppShell.tsx");
-  const intel = shell.slice(shell.indexOf('{ title: "Intelligence"'), shell.indexOf('{ title: "Settings"'));
+  const intel = shell.slice(shell.indexOf('{ title: "Technical"'), shell.indexOf('{ title: "Intelligence"'));
   const labels = [...intel.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]);
-  assert.equal(labels[labels.indexOf("Chart patterns") + 1], "Harmonics");
+  assert.equal(labels[labels.indexOf("Chart Patterns") + 1], "Harmonics");
   assert.match(intel, /\{ label: "Harmonics", href: "\/#\/harmonics", key: "harmonics", icon: Triangle \}/);
   assert.match(src("App.tsx"), /harmonics: Harmonics/);
   const u = await ui();

@@ -58,13 +58,14 @@ async function ui() {
 }
 const page = async (d, props = {}) => { const u = await ui(); return u.render(() => u.GatingView({ d, ...props }), d); };
 
-test("GT1 NAV and PAGES: Execution › Gating at /#/gating, key gating, icon Network, directly after Omega", () => {
+test("GT1 NAV and PAGES: Execution › Risk Gates at /#/gating, key gating, icon Network, directly after Omega", () => {
   const shell = src("components/AppShell.tsx");
   const nav = shell.slice(shell.indexOf("export const NAV_GROUPS"), shell.indexOf("export const NAV ="));
-  assert.deepEqual([...nav.matchAll(/\{ title: "([^"]+)"/g)].map((m) => m[1]), ["Live", "Execution", "Councils", "Analytics", "Market", "Intelligence", "Settings"]);
-  const exec = nav.slice(nav.indexOf('{ title: "Execution"'), nav.indexOf('{ title: "Councils"'));
-  assert.deepEqual([...exec.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Omega", "Gating"]);
-  assert.match(exec, /\{ label: "Gating", href: "\/#\/gating", key: "gating", icon: Network \}/);
+  // N1 (owner 2026-12-05): "Risk Gates", the route and key unchanged.
+  assert.deepEqual([...nav.matchAll(/\{ title: "([^"]+)"/g)].map((m) => m[1]), ["Command", "Execution", "Fundamental", "Technical", "Intelligence", "Analytics", "System"]);
+  const exec = nav.slice(nav.indexOf('{ title: "Execution"'), nav.indexOf('{ title: "Fundamental"'));
+  assert.deepEqual([...exec.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Omega", "Risk Gates"]);
+  assert.match(exec, /\{ label: "Risk Gates", href: "\/#\/gating", key: "gating", icon: Network \}/);
   assert.match(shell, /import \{[^}]*\bNetwork\b[^}]*\} from "lucide-react";/);
   const app = src("App.tsx");
   assert.match(app, /import Gating from "\.\/pages\/Gating";/);
@@ -237,7 +238,7 @@ test("GT6 a viewer gets no control: the same panels read only, \"Owner only\"; t
   for (const sel of ["market_open", "grid_adapt"]) {
     const h = await page(MIXED, { canControl: true, initial: { sel } });
     assert.doesNotMatch(h, /role="radio"|Confirm change|aria-label="Raise/, sel);
-    assert.match(h, /config: changes via PR|FS1: changes on Feature switches/, sel);
+    assert.match(h, /config: changes via PR|FS1: changes on Feature Switches/, sel);
   }
   // PR-G2.2: the three knob nodes carry the mode in force's council knob as an owner control (GT18), the modes table where each changes.
   for (const sel of ["reward", "quorum", "confidence"]) {

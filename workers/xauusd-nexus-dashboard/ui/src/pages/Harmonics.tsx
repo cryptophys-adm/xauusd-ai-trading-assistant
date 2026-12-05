@@ -406,7 +406,7 @@ function Heading({ chips }: { chips?: ReactNode }) {
           <Triangle className="h-[18px] w-[18px] text-cyan-300" />
           Harmonics
         </h1>
-        <span className="text-[11px] text-muted">Intelligence · Geometric XABCD · 160 closed bars (1m 240, 5m 192) · Read-only</span>
+        <span className="text-[11px] text-muted">Technical · Geometric XABCD · 160 closed bars (1m 240, 5m 192) · Read-only</span>
       </div>
       {chips ? <div className="flex flex-wrap items-center gap-1.5">{chips}</div> : null}
     </div>

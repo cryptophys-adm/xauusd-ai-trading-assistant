@@ -524,7 +524,7 @@ function SettingsSection({ def, g, canControl, unread, initial, onSaved, fetchIm
           : (
             <div key={s.k} className="rounded-lg border border-white/5 bg-black/20 px-3 py-2">
               <div className="flex flex-wrap items-center gap-2"><span className="mono text-[12px] text-fg">{s.k}</span><span className="mono text-[12px] text-fg-2">{s.v}</span>{s.era ? <EraTag /> : null}</div>
-              {s.where ? <div className="mt-1.5 flex flex-wrap items-center gap-1.5"><Chip tone={s.where === "config" ? "off" : "plain"} className={SMALL_CHIP}>{WHERE_TEXT[s.where]}</Chip><Hint text={WHERE_HINT[s.where]} />{s.where === "fs1_page" ? <a href="/#/switches" className="text-[11px] text-ok underline decoration-white/20">Feature switches</a> : s.where === "omega_page" ? <a href="/#/omega" className="text-[11px] text-ok underline decoration-white/20">Omega</a> : null}</div> : null}
+              {s.where ? <div className="mt-1.5 flex flex-wrap items-center gap-1.5"><Chip tone={s.where === "config" ? "off" : "plain"} className={SMALL_CHIP}>{WHERE_TEXT[s.where]}</Chip><Hint text={WHERE_HINT[s.where]} />{s.where === "fs1_page" ? <a href="/#/switches" className="text-[11px] text-ok underline decoration-white/20">Feature Switches</a> : s.where === "omega_page" ? <a href="/#/omega" className="text-[11px] text-ok underline decoration-white/20">Omega</a> : null}</div> : null}
             </div>
           ))}
       </div>
@@ -1432,9 +1432,9 @@ function Heading({ g, canControl, unread }: { g: any; canControl: boolean; unrea
   const f = freshOf(g);
   return (
     <div className="flex flex-col gap-1">
-      <div className="text-[12px] text-muted">Execution › Gating</div>
+      <div className="text-[12px] text-muted">Execution › Risk Gates</div>
       <div className="flex flex-wrap items-center gap-2.5">
-        <h1 className="flex items-center gap-2.5 text-[20px] font-semibold text-fg"><Network className="h-[18px] w-[18px] text-cyan-300" aria-hidden="true" />Gating</h1>
+        <h1 className="flex items-center gap-2.5 text-[20px] font-semibold text-fg"><Network className="h-[18px] w-[18px] text-cyan-300" aria-hidden="true" />Risk Gates</h1>
         <Hint text="Every rule between the witnesses and the EA, in the order the code applies it, with the latest decision's results. Read from GET /api/gating; nothing is recomputed here. The owner changes a rule only through its existing write path." />
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <span className="mono text-[11.5px] text-fg-2">decision {unread || !d ? "—" : clockPair(d.bar_close)}</span>

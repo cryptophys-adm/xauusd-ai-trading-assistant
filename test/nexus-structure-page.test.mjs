@@ -35,12 +35,13 @@ async function ui() {
 }
 const clean = (html) => assert.doesNotMatch(html, /\bNaN\b|\bundefined\b|\[object Object\]/);
 
-test("SP-1 NAV, PAGES and the read: Market structure at /#/structure after Harmonics; one GET path", () => {
+test("SP-1 NAV, PAGES and the read: Market Structure at /#/structure, first in Technical (N1); one GET path", () => {
   const shell = src("components/AppShell.tsx");
-  const intel = shell.slice(shell.indexOf('{ title: "Intelligence"'), shell.indexOf('{ title: "Settings"'));
+  // N1 (owner 2026-12-05): Market Structure opens the Technical group.
+  const intel = shell.slice(shell.indexOf('{ title: "Technical"'), shell.indexOf('{ title: "Intelligence"'));
   const labels = [...intel.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]);
-  assert.equal(labels[labels.indexOf("Harmonics") + 1], "Market structure");
-  assert.match(shell, /\{ label: "Market structure", href: "\/#\/structure", key: "structure", icon: Waypoints \}/);
+  assert.equal(labels[0], "Market Structure");
+  assert.match(shell, /\{ label: "Market Structure", href: "\/#\/structure", key: "structure", icon: Waypoints \}/);
   const app = src("App.tsx");
   assert.match(app, /import Structure from "\.\/pages\/Structure";/);
   assert.match(app, /structure: Structure/);
