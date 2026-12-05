@@ -5,7 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { nearestCandidates, withAlpha } from "../workers/xauusd-nexus-dashboard/ui/src/lib/keyZones.ts";
+import { nearestCandidates, withAlpha, keyZoneSelection, confluenceWords, NO_CONFLUENCE_NOTE } from "../workers/xauusd-nexus-dashboard/ui/src/lib/keyZones.ts";
 
 const ui = (p) => readFileSync(new URL(`../workers/xauusd-nexus-dashboard/ui/src/${p}`, import.meta.url), "utf8");
 
@@ -20,11 +20,13 @@ test("K1. the six candidates nearest to price, listed highest first; nothing wit
   assert.equal(withAlpha("#34d399", 0.5), "rgba(52, 211, 153, 0.5)");
 });
 
-test("K2. the War Room panel and the Omega chart use the same selection", () => {
-  assert.match(ui("components/KeyLevels.tsx"), /nearestCandidates\(k, 6\)/);
+test("K2. the War Room panel and the Omega chart use the same selection (keyZoneSelection: SMC/ICT confluence by default, All on request)", () => {
+  const warRoom = ui("components/KeyLevels.tsx");
+  assert.match(warRoom, /keyZoneSelection\(g, \{ all: allZones \}\)/);
   const omega = ui("pages/Omega.tsx");
   assert.match(omega, /get<any>\("\/api\/conclusion\/global"\)/);
-  assert.match(omega, /nearestCandidates\(r\?\.global\?\.strategy\?\.key_levels, 6\)/);
+  assert.match(omega, /keyZoneSelection\(global, \{ all \}\)/);
+  for (const src of [warRoom, omega]) assert.match(src, />\s*All\s*</, "an All toggle (English UI, AGENTS.md rule 9)");
 });
 
 test("K3. the Omega chart draws each zone as a transparent block, never a line, behind a Key Levels toggle, and says which prices they are on", () => {
@@ -32,7 +34,7 @@ test("K3. the Omega chart draws each zone as a transparent block, never a line, 
   // ambigu dengan garis posisi".
   const omega = ui("pages/Omega.tsx");
   assert.match(omega, /const \[showKeyLevels, setShowKeyLevels\] = useState\(true\)/, "on by default");
-  assert.match(omega, /Key Levels \(\{keyZones\.length\}\)/);
+  assert.match(omega, /"Key Levels SMC\/ICT" : "Key Levels"\} \(\{keyZones\.length\}\)/);
   assert.match(omega, /series\.attachPrimitive\(bands\)/);
   assert.match(omega, /bandsRef\.current\?\.setZones\(showKeyLevels \? keyZones\.map/);
   assert.match(omega, /KEY_STRENGTH_FILL/);
@@ -77,4 +79,31 @@ test("K4. the blocks: a translucent band from low to high behind the candles, a 
   r.drawBackground(target);
   r.draw(target);
   assert.equal(ops.length, 0, "detached: nothing drawn");
+});
+
+// Owner 2026-12-04: "yang diminta itu hanya tampilkan key level di omega yang titiknya bertemu dengan smc/ict ...". The
+// selection is the Worker's (src/key-level-confluence.mjs, test/key-level-confluence.test.mjs); the page draws it.
+const cand = (low, high, role = "support") => ({ low, high, price: (low + high) / 2, role, strength: "medium", candidate: true });
+
+test("K5. the page draws the Worker's confluence: the nearest six, highest first; the note when there is none; All is today's six", () => {
+  const key_levels = { price: 100, candidates: [cand(90, 92), cand(103, 104, "resistance")] };
+  const conf = { zone_set: "smc_ict_confluence", zones: [{ ...cand(90, 92), basis: "ob", tf: "1H", side: "demand", tags: ["1H OB"], worn: true, merged: 1 }], note: null };
+  const r = keyZoneSelection({ strategy: { key_levels }, key_level_confluence: conf });
+  assert.deepEqual([r.mode, r.zones.length, r.note, r.total], ["smc_ict", 1, null, 2]);
+  assert.equal(confluenceWords(r.zones[0]), "1H OB · worn");
+  assert.equal(confluenceWords(cand(1, 2)), "");
+  // None meet, or no confluence sent (KEY_LEVEL_SET all), or no global: nothing, with the note.
+  for (const g of [{ strategy: { key_levels }, key_level_confluence: { zones: [], note: NO_CONFLUENCE_NOTE } }, { strategy: { key_levels } }, null]) {
+    const e = keyZoneSelection(g);
+    assert.deepEqual([e.zones.length, e.note], [0, NO_CONFLUENCE_NOTE]);
+  }
+  // At most six, nearest to price, highest first.
+  const many = { strategy: { key_levels }, key_level_confluence: { zones: Array.from({ length: 9 }, (_, i) => cand(80 + i * 4, 81 + i * 4)) } };
+  const six = keyZoneSelection(many).zones;
+  assert.equal(six.length, 6);
+  assert.ok(six.every((z, i) => i === 0 || six[i - 1].high >= z.high));
+  // All: today's six nearest candidates, no note.
+  const a = keyZoneSelection({ strategy: { key_levels }, key_level_confluence: conf }, { all: true });
+  assert.deepEqual([a.mode, a.note], ["all", null]);
+  assert.deepEqual(a.zones, nearestCandidates(key_levels, 6));
 });

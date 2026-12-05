@@ -201,7 +201,7 @@ test("H5-6 record vs off, byte for byte: the strategy, the guardrails, the counc
   assert.deepEqual(Object.keys(slimInputs(rec.inputs).harmonic1m), ["mode", "at", "chart", "micro"]);
   assert.equal("harmonic1m" in slimInputs(off.inputs), false);
   // the engine files are untouched
-  assert.equal(ENGINE_CODE_HASH.slice(0, 8), "7e8adfa1");
+  assert.equal(ENGINE_CODE_HASH.slice(0, 8), "f655bd9f");
   assert.equal(ENGINE_BEHAVIOUR_HASH.slice(0, 8), "88a589e8");
 });
 
@@ -293,4 +293,35 @@ test("H5-11 the cost: off reads no 1m series; record reads it once (one KV get) 
   assert.equal(b.harmonic1m.mode, "record");
   assert.equal(b.harmonic1m.chart.status, "no_data", "an empty series fails closed");
   assert.deepEqual(b.harmonic1m.micro, b.harmonicPrz.micro);
+});
+
+test("H5-12 both ledger steps drop finished outcomes in SQL before their LIMIT, by the same rule as the JS check (Codex on #858)", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const { outcomeOpenSql, harmonicNavOutcomeFinal, harmonicNavOutcomeStep } = await import("../src/harmonic-nav-step.mjs");
+  const db = new DatabaseSync(":memory:");
+  db.exec("CREATE TABLE engine_decisions (decision_key TEXT PRIMARY KEY, bar_close TEXT, decided_at TEXT, stance TEXT, confidence REAL, source TEXT, decision_json TEXT)");
+  const d1 = { prepare: (sql) => { const st = (params = []) => ({ bind: (...a) => st(a), async all() { return { results: db.prepare(sql).all(...params) }; }, async run() { return { meta: { changes: Number(db.prepare(sql).run(...params).changes) } }; } }); return st(); } };
+  // The SQL condition agrees with harmonicNavOutcomeFinal on every shape an outcome can take.
+  const shapes = [undefined, { live: null, shadow: null }, { live: { status: "closed" }, shadow: null }, { live: { status: "open" }, shadow: null },
+    { live: { status: "cancelled" }, shadow: { same_as_live: true } }, { live: { status: "closed" }, shadow: { status: "pending" } },
+    { live: { status: "closed" }, shadow: { status: "closed" } }, { live: null, shadow: { status: "open" } }, { live: { status: "filled" }, shadow: { same_as_live: true } }];
+  for (const [path, field] of [["$.harmonic_nav_outcome", "harmonic_nav_outcome"], ["$.harmonic_1m_outcome", "harmonic_1m_outcome"]]) {
+    db.exec("DELETE FROM engine_decisions");
+    shapes.forEach((o, i) => db.prepare("INSERT INTO engine_decisions VALUES (?, ?, ?, ?, ?, ?, ?)").run(`k${i}`, "2026-12-01T00:00:00.000Z", null, "BUY", null, "t", JSON.stringify(o === undefined ? {} : { [field]: o })));
+    const open = db.prepare(`SELECT decision_key FROM engine_decisions WHERE ${outcomeOpenSql(path)} ORDER BY decision_key`).all().map((r) => r.decision_key);
+    const expected = shapes.map((o, i) => [o, `k${i}`]).filter(([o]) => !harmonicNavOutcomeFinal(o ?? null)).map(([, k]) => k).sort();
+    assert.deepEqual(open, expected, path);
+  }
+  assert.throws(() => outcomeOpenSql("$.x'; DROP TABLE t; --"), /bad outcome path/);
+  // 210 finished rows older than one open row: the open row is still read (it used to fall past LIMIT 200).
+  for (const [env, step, key, field] of [[{ HARMONIC_NAV_MODE: "record" }, harmonicNavOutcomeStep, "harmonic_nav", "harmonic_nav_outcome"], [{ HARMONIC_1M_PRZ_MODE: "record" }, harmonic1mOutcomeStep, "harmonic_1m", "harmonic_1m_outcome"]]) {
+    db.exec("DELETE FROM engine_decisions");
+    const t0 = NOW - 3 * 86_400_000;
+    const trade = { side: "BUY", entry: 4000, stop: 3990, tp: 4012, action: "ENTER_LIMIT" };
+    for (let i = 0; i < 210; i++) db.prepare("INSERT INTO engine_decisions VALUES (?, ?, ?, ?, ?, ?, ?)").run(`old${i}`, new Date(t0 + i * 60_000).toISOString(), null, "BUY", null, "t", JSON.stringify({ trade, [key]: { shadow: null }, [field]: { rule: "x", live: { status: "closed", r: 1 }, shadow: null } }));
+    db.prepare("INSERT INTO engine_decisions VALUES (?, ?, ?, ?, ?, ?, ?)").run("new", new Date(t0 + 86_400_000).toISOString(), null, "BUY", null, "t", JSON.stringify({ trade, [key]: { shadow: null } }));
+    const out = await step({ ...env, DB: d1 }, { now: NOW, bars: [] });
+    assert.ok(out.decisions?.some((d) => d.decision_key === "new"), `${key}: the newer open row is scored (${JSON.stringify(out)})`);
+    assert.ok(!out.decisions.some((d) => d.decision_key.startsWith("old")), `${key}: finished rows untouched`);
+  }
 });

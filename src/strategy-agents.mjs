@@ -24,6 +24,8 @@
 // negative measured record back to shadow by itself. STRATEGY_AGENTS_MODE =
 // "on" (default) | "off" (only zone_pullback; nothing else is computed or recorded).
 
+import { d2Target, klsInForce } from "./key-level-set.mjs";
+import { wornSkipped, isWornZone, zoneSkip } from "./worn-zone-obstacle.mjs";
 import { planForDirection, zoneLevels, SCALP_TARGET, TP1_MIN_R, tp1KeyZoneOf, entryZoneOf } from "./strategy-engine.mjs";
 import { patternInfo, PATTERN_CATALOG } from "./chart-patterns.mjs";
 import { CONFIDENCE_STABLE_BAND } from "./agent-confidence.mjs";
@@ -57,16 +59,23 @@ const hours = (bars) => Math.round((bars * 15) / 60);
 
 /** The TP1 floor an agent's context carries (PR-G2.5), as the option targetsAhead and planForDirection take; {} at the code's 1R. */
 const tp1Of = (ctx) => (Number.isFinite(ctx?.tp1MinR) ? { tp1MinR: ctx.tp1MinR } : {});
+/** The context's TP1 rule for targetsAhead: "d2" under KEY_LEVEL_SET smc_ict (with the liquidity targets), else TP1-KZ's flag. */
+const kzOf = (ctx) => (ctx?.keyZone === "d2" ? { keyZone: "d2", targets: ctx.liquidityTargets ?? [], ...(wornSkipped(ctx.strategy) ? { skipWorn: true } : {}) } : { keyZone: ctx?.keyZone === true });
 
 /** Pure: the key levels ahead as targets, as tradeLevels: the nearest major zone, then one 1.5R or more away. */
-function targetsAhead({ dir, entry, risk, levels, atr, gapAtr, keyZone = false, tp1MinR = TP1_MIN_R }) {
+function targetsAhead({ dir, entry, risk, levels, atr, gapAtr, keyZone = false, tp1MinR = TP1_MIN_R, targets = [], skipWorn = false }) {
   const edge = (z) => (dir > 0 ? lo(z) : hi(z));
   const ahead = (levels || []).filter((z) => z.major !== false && dir * (edge(z) - entry) >= gapAtr * atr).sort((a, b) => dir * (edge(a) - edge(b)));
   // TP1-KZ (src/strategy-engine.mjs TP1_MIN_R): the nearest key zone ahead, never jumped; under 1R, no targets.
-  const t1 = keyZone ? tp1KeyZoneOf(ahead, levels, { dir, entry, tgap: gapAtr * atr, edge }) : ahead[0] ?? null;
+  // KEY_LEVEL_SET smc_ict (keyZone "d2"): the nearest qualifying opposing zone or liquidity target at tp1MinR or more, nearer
+  // ones skipped; with none, the "off" target (src/key-level-set.mjs d2Target).
+  // WORN_ZONE_OBSTACLE_MODE "on" (skipWorn): D2's TP1 choice skips worn zones (src/worn-zone-obstacle.mjs).
+  const notWorn = (list) => (skipWorn ? (list || []).filter((z) => !isWornZone(z)) : list);
+  const t1 = keyZone === "d2" ? d2Target({ dir, entry, risk, levels: notWorn(levels), targets, minR: tp1MinR, edge }) ?? notWorn(ahead)[0] ?? null
+    : keyZone ? tp1KeyZoneOf(ahead, levels, { dir, entry, tgap: gapAtr * atr, edge }) : ahead[0] ?? null;
   const t2 = t1 ? ahead.find((z) => dir * (edge(z) - edge(t1)) >= 0.5 * atr && Math.abs(edge(z) - entry) / risk >= 1.5) ?? null : null;
   const tp1 = t1 ? edge(t1) : entry + dir * 2 * risk;
-  if (keyZone && Math.abs(tp1 - entry) / risk < tp1MinR) return null;
+  if (keyZone === true && Math.abs(tp1 - entry) / risk < tp1MinR) return null;
   return {
     tp1, tp1_note: t1 ? t1.label : PROJECTION_NOTE,
     tp2: t2 ? edge(t2) : entry + dir * Math.max(3 * risk, Math.abs(tp1 - entry) + risk), tp2_note: t2 ? t2.label : "a projection beyond the first target",
@@ -123,8 +132,8 @@ export function finishPlan(agent, dir, { entry, stop, atLevel, entryNote, stopNo
   const gapAtr = ctx.scalp ? SCALP_TARGET.targetGapAtr : AGENT_RULES.target_gap_atr;
   // TP1-KZ2 (owner 2026-11-23, "setuju"): an agent with its own targets takes TP1 at the key zone too (ownTargetsUnderKeyZone).
   const t = targets
-    ? (ctx.keyZone === true ? ownTargetsUnderKeyZone(dir, targets, targetsAhead({ dir, entry, risk, levels: ctx.levels, atr, gapAtr, keyZone: true, ...tp1Of(ctx) })) : targets)
-    : targetsAhead({ dir, entry, risk, levels: ctx.levels, atr, gapAtr, keyZone: ctx.keyZone === true, ...tp1Of(ctx) });
+    ? (ctx.keyZone === true || ctx.keyZone === "d2" ? ownTargetsUnderKeyZone(dir, targets, targetsAhead({ dir, entry, risk, levels: ctx.levels, atr, gapAtr, ...(ctx.keyZone === "d2" ? kzOf(ctx) : { keyZone: true }), ...tp1Of(ctx) })) : targets)
+    : targetsAhead({ dir, entry, risk, levels: ctx.levels, atr, gapAtr, ...kzOf(ctx), ...tp1Of(ctx) });
   if (!t) return null;
   if (!(dir * (t.tp1 - entry) > 0) || !(dir * (t.tp2 - t.tp1) >= 0)) return null;
   const rr = (tp) => r2(Math.abs(tp - entry) / risk);
@@ -137,7 +146,8 @@ export function finishPlan(agent, dir, { entry, stop, atLevel, entryNote, stopNo
     ...(types ? { zone_types: types } : {})
   };
   // Z0 (recorded only): the nearest decisive opposing zone ahead, last, on the final entry and stop (src/zone-types.mjs).
-  return withZoneAhead(plan, ctx.strategy, dir);
+  const skip = zoneSkip(ctx.strategy, dir);
+  return withZoneAhead(plan, ctx.strategy, dir, skip ? { skip } : {});
 }
 
 const zonePullback = Object.freeze({
@@ -713,7 +723,9 @@ export function agentContext({ strategy = null, bars = [], regime = null, scalp 
     ...(amd ? { amd } : {}),
     // ICT_SETUP_MODE record and on (src/ict-setup.mjs): the 15m ICT setup, for the shadow agent ict_sweep_mss only.
     ...(ict ? { ict } : {}),
-    strategy, scalp: scalp === true, regime: typeof regime === "string" ? regime : null, basePlan, ...(keyZone === true ? { keyZone: true } : {}), ...(entryZone === true ? { entryZone: true } : {}),
+    strategy, scalp: scalp === true, regime: typeof regime === "string" ? regime : null, basePlan,
+    // KEY_LEVEL_SET smc_ict: TP1 by D2 for every agent (the strategy carries the set in force and its liquidity targets).
+    ...(klsInForce(strategy?.key_level_set?.mode) ? { keyZone: "d2", liquidityTargets: Array.isArray(strategy?.key_levels?.liquidity_targets) ? strategy.key_levels.liquidity_targets : [] } : keyZone === true ? { keyZone: true } : {}), ...(entryZone === true ? { entryZone: true } : {}),
     // PR-G2.5: the owner's TP1 floor, only when it is not the code's 1R (the context as before otherwise).
     ...(Number.isFinite(tp1MinR) && tp1MinR !== TP1_MIN_R ? { tp1MinR } : {}),
     // The Projection Agent's reading (owner 2026-11-13: "libatkan Projection Agent karena dia yang punya

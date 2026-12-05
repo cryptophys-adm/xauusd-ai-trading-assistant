@@ -284,6 +284,7 @@ import { pruneModeShadowPlans } from "./mode-shadow.mjs";
 import { pruneModeShadowRecords } from "./mode-shadow-record.mjs";
 import { readPublicProjection, recapsLimit } from "./public-projection.mjs";
 import { publicAnalysis } from "./public-analysis.mjs";
+import { smcIctZonesOf, keyLevelConfluenceOf } from "./key-level-confluence.mjs";
 import { readPatterns, runPatternsStep } from "./public-patterns.mjs";
 import { readHarmonics, runHarmonicsStep } from "./public-harmonics.mjs";
 import { smcConfirmStep } from "./smc-confirm-step.mjs";
@@ -299,7 +300,7 @@ import { reconcileLocalComputation, reconcileRecentCandles, backfillRecentAnalys
 import { loadWebhookPayloadsFromD1 } from "./webhook-payloads.mjs";
 import { webhookIngestMode, retiredWebhookResponse, indicatorSourceModeOf } from "./webhook-retirement.mjs";
 import { liveRoomEnabled, isFifteenMinuteClose, buildLiveRoomTask, listThreads, readThread, readLive, listH1Threads, readH1Thread, m15KeyForClose } from "./agent-threads.mjs";
-import { warRoomEnabled, runWarRoomBar, runMissedWarRoom, readWarRoom, readTldr, agentName } from "./war-room.mjs";
+import { warRoomEnabled, runWarRoomBar, runMissedWarRoom, MISSED_ROOM_CRON, earlySweepDecides, readWarRoom, readTldr, agentName } from "./war-room.mjs";
 import { reputationOf, familyOf, REPUTATION_VERSION, REPUTATION_PRIOR, WEIGHT_RANGE } from "./reputation.mjs";
 import { indicatorAgents } from "./indicator-registry.mjs";
 import { scoreRecentStatements, detectRecentStuckStates, scorecards, listStuckStates, outcomeSummary, ENGINE_SUBJECT, SCORING, SCORING_VERSION } from "./outcome-scoring.mjs";
@@ -1480,7 +1481,10 @@ async function globalConclusionBody(env: Env): Promise<JsonObject> {
   const on = decisionEngineEnabled(env);
   // The live setups with their locked levels and lifecycle (src/signal-ledger.mjs activeSetups).
   const [global, engine, setups] = await Promise.all([readGlobalConclusion(env), on ? readLatestDecision(env) : Promise.resolve(null), on ? activeSetups(env) : Promise.resolve([])]);
-  return { status: "ok", global, engine, setups } as JsonObject;
+  // The Omega chart's and the War Room's key levels (owner 2026-12-04, src/key-level-confluence.mjs): the candidates that
+  // meet an SMC/ICT zone, merged; the same selection the public analysis posts. Absent under KEY_LEVEL_SET all.
+  const confluence = global && typeof global === "object" ? keyLevelConfluenceOf((global as any).strategy ?? null) : null;
+  return { status: "ok", global: confluence ? { ...(global as any), key_level_confluence: confluence } : global, engine, setups } as JsonObject;
 }
 
 /** GET /api/threads/timeframe?chart=…'s body for one of the 1H, 4H and D1 tabs of the Nexus right panel. */
@@ -1700,7 +1704,9 @@ export class PublicProjection extends WorkerEntrypoint<Env> {
   async analysis(): Promise<JsonObject> {
     await this.fs();
     const [read, latest] = await Promise.all([readStrategyWithCharts(this.env).catch(() => null), readLatestDecision(this.env).catch(() => null)]);
-    return publicAnalysis((read as any)?.strategy?.key_levels ?? null, { structure: (latest as any)?.structure ?? null, charts: (read as any)?.charts ?? null }) as unknown as JsonObject;
+    // SMC/ICT confluence (owner 2026-12-04, src/key-level-confluence.mjs): the strategy's SMC/ICT zones, null under all.
+    const smcZones = smcIctZonesOf((read as any)?.strategy ?? null);
+    return publicAnalysis((read as any)?.strategy?.key_levels ?? null, { structure: (read as any)?.structure ?? (latest as any)?.structure ?? null, charts: (read as any)?.charts ?? null, ...(smcZones ? { smcZones } : {}), structureMap: (read as any)?.structure_map ?? null }) as unknown as JsonObject;
   }
   /**
    * PT1 (2026-11-27, for CTA's fast pass: confirmed and busted patterns on every chart within about 5 minutes): the
@@ -3497,6 +3503,17 @@ export default {
     // FS1: the owner's feature-switch overrides, resolved once for this cron run on a copy of env (an idle ledger step
     // above reads nothing at all, as before).
     env = await withFeatureSwitches(env);
+    // DPG-3 (src/war-room.mjs MISSED_ROOM_CRON): the missed-room sweep 5 minutes after each 15m close, ahead of the +10
+    // sweep (which stays as the backstop). It runs a room the queue never started and then decides its bar; a room
+    // already started is left to its queue task and its decision (a decision now could pre-empt a slow room's).
+    if (event.cron === MISSED_ROOM_CRON) {
+      if (idle) return;
+      ctx.waitUntil(runMissedWarRoom(env).then(async (r) => {
+        if (r.status === "ran" || r.status === "failed") console.log("war_room_missed", JSON.stringify({ sweep: "early", ...r }));
+        if (earlySweepDecides(r)) await decideBar(env, null);
+      }).catch(e => console.error("war_room_missed_failed", e instanceof Error ? e.message : String(e))));
+      return;
+    }
     if (event.cron === LEDGER_CRON) {
       ctx.waitUntil(runLedgerStep(env));
       // The shadow council (src/council-shadow.mjs): the bars the queue stashed, at most two per run, in their own

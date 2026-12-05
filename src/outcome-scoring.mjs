@@ -340,13 +340,23 @@ async function messageStatements(env, timeframe, sinceIso, { now = Date.now() } 
  * subject beside chain:h1), as "engine:15", by the 15m bar's close time in ms. Its WAIT is scored like any WAIT.
  */
 export const ENGINE_SUBJECT = "engine:15";
+/** KEY_LEVEL_SET record: the shadow arm decided with the SMC/ICT key-level set, scored beside the engine. */
+export const ENGINE_KLS_SUBJECT = "engine:15:key_level_set";
+/** KEY_LEVEL_SET record's second shadow arm (smc_ict_confluence, decision.key_level_set.confluence.stance). */
+export const ENGINE_KLSC_SUBJECT = "engine:15:key_level_set_confluence";
 export async function engineStatements(env, sinceIso) {
   const byClose = new Map();
   try {
-    const rows = (await env.DB.prepare("SELECT bar_close, stance, confidence FROM engine_decisions WHERE bar_close >= ? ORDER BY bar_close").bind(sinceIso).all()).results || [];
+    const rows = (await env.DB.prepare("SELECT bar_close, stance, confidence, json_extract(decision_json, '$.key_level_set.stance') AS kls_stance, json_extract(decision_json, '$.key_level_set.confluence.stance') AS klsc_stance FROM engine_decisions WHERE bar_close >= ? ORDER BY bar_close").bind(sinceIso).all()).results || [];
     for (const r of rows) {
       const ms = Date.parse(r.bar_close);
-      if (Number.isFinite(ms) && r.stance) byClose.set(ms, [{ subject: ENGINE_SUBJECT, source: "engine", stance: r.stance, confidence: r.confidence ?? null }]);
+      if (!Number.isFinite(ms) || !r.stance) continue;
+      const list = [{ subject: ENGINE_SUBJECT, source: "engine", stance: r.stance, confidence: r.confidence ?? null }];
+      // KEY_LEVEL_SET record (src/key-level-set.mjs): the shadow arm's stance, decided with the SMC/ICT set, scored the same way.
+      if (["BUY", "SELL", "WAIT"].includes(r.kls_stance)) list.push({ subject: ENGINE_KLS_SUBJECT, source: "shadow", stance: r.kls_stance, confidence: null });
+      // Its second arm (smc_ict_confluence), so the owner can compare all, smc_ict and the confluence.
+      if (["BUY", "SELL", "WAIT"].includes(r.klsc_stance)) list.push({ subject: ENGINE_KLSC_SUBJECT, source: "shadow", stance: r.klsc_stance, confidence: null });
+      byClose.set(ms, list);
     }
   } catch { /* the engine table is absent until the engine first decides */ }
   return byClose;

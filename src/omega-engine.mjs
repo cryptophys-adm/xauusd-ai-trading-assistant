@@ -24,6 +24,7 @@ import { changeTokens, changeOn, normalizeChangeThresholds, pendingShareFall, CH
 import { goldCheckOf, goldPriceProblem } from "./gold-symbol.mjs";
 import { versionAtLeast, EXECUTOR_ENTRY_MIN_VERSION, effectiveLimits, PROFILES, CUSTOM_CAPS } from "./account-spec.mjs";
 import { limitKnobs } from "./omega-limit-knobs.mjs";
+import { signalMaxAgeMs } from "./limit-signal.mjs";
 import { pmLoosenKnobs } from "./pm-loosen-knobs.mjs";
 import { signalLiquidityLevels, liveSpreadSpike, deferModifications } from "./liquidity-lens.mjs";
 import { profitLockGateOn, gateBreakEven, gateAtrM5, stopInProfit, gateText, GATE_UNMEASURED, PROFIT_LOCK_GATE_MODES, positionCostPx, ceilToPoint, BE_COMMISSION_PER_LOT, BE_SLIPPAGE_POINTS } from "./profit-lock-gate.mjs";
@@ -1965,7 +1966,7 @@ export function planIntents({ signal = null, control = null, settings = OMEGA_DE
   // be (already opened, expired or too old): the latest decision's fresh entry goes first. "off": never.
   const decided0 = finite(signal.decided_ms) ? signal.decided_ms : issued;
   const re1 = reentry1m && reentryOn(S) && !leg && reentry1m.side === side && isReentryId(reentry1m.id) && positive(reentry1m.sl) && positive(reentry1m.tp)
-    && (recent.has(id) || positions.some((p) => p.intent_id === id) || now >= signal.expires_ms || now - decided0 > S.max_signal_age_ms) ? reentry1m : null;
+    && (recent.has(id) || positions.some((p) => p.intent_id === id) || now >= signal.expires_ms || now - decided0 > signalMaxAgeMs(signal, S.max_signal_age_ms)) ? reentry1m : null;
   if (re1) id = re1.id;
   const sameSide = [...positions, ...pendingGate.map(pendingAsPosition)].filter((p) => p.side === side);
   const decided = finite(signal.decided_ms) ? signal.decided_ms : issued;
@@ -2000,7 +2001,9 @@ export function planIntents({ signal = null, control = null, settings = OMEGA_DE
     [eaGate === true && !versionAtLeast(executor.executor?.version ?? null, EXECUTOR_ENTRY_MIN_VERSION), "ea_outdated"],
     [!finite(issued) || !finite(signal.expires_ms), "bad_signal"],
     [!re1 && now >= signal.expires_ms, "expired"],
-    [!re1 && now - decided > S.max_signal_age_ms, "signal_too_old"],
+    // LS1 (src/limit-signal.mjs): an ENTER_LIMIT signal of a LIMIT_SIGNAL_MODE "on" decision (limit_life_ms) is as old as
+    // its limit life allows; every other signal as before.
+    [!re1 && now - decided > signalMaxAgeMs(signal, S.max_signal_age_ms), "signal_too_old"],
     [signal.blackout === true, "blackout"],
     [signal.paused === true || control?.mode === "paused", "paused"],
     [account.trade_mode !== "demo" && S.live_armed !== true, "live_not_armed"],

@@ -1,5 +1,5 @@
 import OmegaProfile from "../components/OmegaProfile";
-import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { usePushMany } from "../lib/push";
 import {
   Activity,
@@ -27,7 +27,7 @@ import { CHART_READ, get } from "../lib/api";
 import { C } from "../components/charts";
 import { CANDLE, T, tagText, volumeColor } from "../lib/tokens";
 import { LAST_BAR_ANCHOR, anchoredRange } from "../lib/chartViewport";
-import { nearestCandidates, withAlpha, type KeyZone } from "../lib/keyZones";
+import { keyZoneSelection, confluenceWords, withAlpha, type KeyZone, type KeyZoneSelection } from "../lib/keyZones";
 import { KeyZoneBands } from "../lib/keyZoneBands";
 import { appliedNotes, engineDefaultsFor } from "../lib/engineDefaults";
 import { ZonesPrimitive, type ChartZone } from "../lib/zones-primitive";
@@ -146,25 +146,31 @@ async function omegaJson(path: string, method = "GET", body?: unknown) {
 const KEY_ROLE_COLOR: Record<string, string> = { support: C.bullFill, resistance: C.bearFill, "at price": C.cyan };
 /** The zone labels (9.5 px) in the text tokens at full strength: the bear fill at 85% was 4.0 to 1 on the ground. */
 const KEY_ROLE_TEXT: Record<string, string> = { support: T.bull, resistance: T.bear, "at price": T.ok };
-const KEY_ROLE_SHORT: Record<string, string> = { support: "S", resistance: "R", "at price": "at price" };
+// The label names the role in full and, for an SMC/ICT confluence band, its basis and timeframe ("KL support · 1H OB · worn").
+const KEY_ROLE_WORD: Record<string, string> = { support: "support", resistance: "resistance", "at price": "at price" };
 // Transparent blocks (owner 2026-11-12): the fill's opacity by strength, the label's readable.
 const KEY_STRENGTH_FILL: Record<string, number> = { strong: 0.2, medium: 0.13, weak: 0.08 };
 
-/** The War Room's key-level zones (GET /api/conclusion/global → strategy.key_levels), refreshed every 60 s. */
-function useKeyZones(): KeyZone[] {
-  const [zones, setZones] = useState<KeyZone[]>([]);
+/**
+ * The War Room's key-level zones (GET /api/conclusion/global → strategy), refreshed every 60 s. Owner 2026-12-04 ("yang
+ * diminta itu hanya tampilkan key level di omega yang titiknya bertemu dengan smc/ict karena kalau sekarang sangat noise
+ * dan berimpitan"): by default only the candidates that meet an SMC/ICT zone, merged so none sits on another
+ * (the Worker's src/key-level-confluence.mjs via lib/keyZones.ts keyZoneSelection, the public analysis's set too); `all` shows the six nearest candidates as before. Display only.
+ */
+function useKeyZones(all: boolean): KeyZoneSelection {
+  const [global, setGlobal] = useState<any>(null);
   useEffect(() => {
     let alive = true;
     const load = () => {
       get<any>("/api/conclusion/global")
-        .then((r) => { if (alive) setZones(nearestCandidates(r?.global?.strategy?.key_levels, 6)); })
-        .catch(() => { if (alive) setZones([]); });
+        .then((r) => { if (alive) setGlobal(r?.global ?? null); })
+        .catch(() => { if (alive) setGlobal(null); });
     };
     load();
     const id = window.setInterval(load, 60_000);
     return () => { alive = false; window.clearInterval(id); };
   }, []);
-  return zones;
+  return useMemo(() => keyZoneSelection(global, { all }), [global, all]);
 }
 
 /** The Omega chart (exported for test/nexus-chart-attribution.test.mjs CA2, which renders its caption). */
@@ -386,7 +392,7 @@ export function Mt5ChartCanvas({
     // MT5 bars, series id OANDA:XAUUSD), like the candles; the executor broker's bid, ask and positions may differ by a few cents.
     bandsRef.current?.setZones(showKeyLevels ? keyZones.map((z) => {
       const base = KEY_ROLE_COLOR[z.role ?? ""] ?? C.muted;
-      return { low: z.low, high: z.high, fill: withAlpha(base, KEY_STRENGTH_FILL[z.strength ?? ""] ?? 0.1), text: KEY_ROLE_TEXT[z.role ?? ""] ?? T.fg2, label: `KL ${KEY_ROLE_SHORT[z.role ?? ""] ?? "zone"} · ${z.strength ?? "—"} · ${z.low === z.high ? num(z.low, digits) : `${num(z.low, digits)}–${num(z.high, digits)}`}` };
+      return { low: z.low, high: z.high, fill: withAlpha(base, KEY_STRENGTH_FILL[z.strength ?? ""] ?? 0.1), text: KEY_ROLE_TEXT[z.role ?? ""] ?? T.fg2, label: `KL ${KEY_ROLE_WORD[z.role ?? ""] ?? "zone"} · ${confluenceWords(z) || (z.strength ?? "—")} · ${z.low === z.high ? num(z.low, digits) : `${num(z.low, digits)}–${num(z.high, digits)}`}` };
     }) : []);
     // EZ1 (the reviewer's ruling 4): the terminal's bid, ask, resting limit and entry zone on the feed chart, converted
     // (MT5 − feed_basis). Each line carries one short label (CHART_LABEL) and its price only on the axis tag; the
@@ -527,7 +533,10 @@ export default function Omega() {
   const [showPlan, setShowPlan] = useState(true);
   const [showPositions, setShowPositions] = useState(true);
   const [showKeyLevels, setShowKeyLevels] = useState(true);
-  const keyZones = useKeyZones();
+  // Default SMC/ICT confluence; "All" shows the six nearest candidates as before (AGENTS.md rule 9: the UI is English).
+  const [allKeyLevels, setAllKeyLevels] = useState(false);
+  const keySel = useKeyZones(allKeyLevels);
+  const keyZones = keySel.zones as KeyZone[];
   const [streamLive, setStreamLive] = useState(false);
   const [tickDir, setTickDir] = useState<"up" | "down" | null>(null);
   const lastBidRef = useRef<number | null>(null);
@@ -1169,15 +1178,29 @@ export default function Omega() {
                 type="button"
                 onClick={() => setShowKeyLevels((v) => !v)}
                 // The legend lives here, not over the chart's volume (owner 2026-11-12: "hilangkan label yang menutupi volume").
-                title="Six nearest key-level zones: green support, red resistance, cyan at price; on feed prices (OANDA); broker prices may differ"
+                title={keySel.mode === "smc_ict"
+                  ? `Key levels that meet an SMC/ICT zone (order block, breaker, FVG), overlapping bands merged; each labelled with its basis and timeframe, worn when price has worn it; green support, red resistance, cyan at price; on feed prices (OANDA); broker prices may differ${keySel.note ? `. Now: ${keySel.note}` : ""}`
+                  : "All: the six nearest key-level zones: green support, red resistance, cyan at price; on feed prices (OANDA); broker prices may differ"}
                 className={`rounded border px-2 py-0.5 text-[11px] transition ${
                   showKeyLevels
                     ? "border-violet-400/35 bg-violet-500/10 text-violet-200"
                     : "border-white/10 bg-black/30 text-slate-400"
                 }`}
               >
-                Key Levels ({keyZones.length})
+                {keySel.mode === "smc_ict" ? "Key Levels SMC/ICT" : "Key Levels"} ({keyZones.length})
               </button>
+              <button
+                type="button"
+                onClick={() => setAllKeyLevels((v) => !v)}
+                aria-pressed={allKeyLevels}
+                title={allKeyLevels ? "Showing every candidate key level; click for the SMC/ICT confluence only" : `Show every candidate key level (${keySel.total}), not only the SMC/ICT confluence`}
+                className={`rounded border px-1.5 py-0.5 text-[10px] transition ${
+                  allKeyLevels ? "border-violet-400/35 bg-violet-500/10 text-violet-200" : "border-white/10 bg-black/30 text-slate-500"
+                }`}
+              >
+                All
+              </button>
+              {showKeyLevels && keySel.note ? <span className="text-[10px] text-slate-500">{keySel.note}</span> : null}
               <button
                 type="button"
                 onClick={() => setToolboxTab("state_machine")}

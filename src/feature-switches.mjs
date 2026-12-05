@@ -269,8 +269,25 @@ export const FEATURE_SWITCHES = Object.freeze([
   entry({
     // xauusd#780 (PR-SMC1, src/smc-structure.mjs): registered with its default before the route and page use it.
     key: "SMC_STRUCTURE_MODE", label: "SMC structure and volumetric zones", group: "plans",
-    description: "xauusd#780: deterministic SMC structure (BOS, CHoCH, CHoCH+), equal highs and lows, premium/equilibrium/discount, volumetric order blocks and breakers, FVGs and wick sweeps on the feed's closed bars. record and on serve the read-only view (/api/smc-structure, later PR) and the Market structure page; off serves nothing. Never read by the Decision Engine or Omega before its held-out study passes.",
+    description: "xauusd#780: deterministic SMC structure (BOS, CHoCH, CHoCH+), equal highs and lows, premium/equilibrium/discount, volumetric order blocks and breakers, FVGs and wick sweeps on the feed's closed bars. record and on serve the read-only view (/api/smc-structure) and the Market structure page; off serves nothing. This switch still feeds no decision itself, but the same structure (src/smc-structure.mjs) is the Key Level set's source under KEY_LEVEL_SET (owner 2026-12-04: \"Key Level terlalu noise, kita akan ubah hanya key level supply/demmand yang sesuai SMC dan ICT saja yang akan ditampilkan di omega dan posting cta. sekaligus menjadi referensi dan target posisi decision/signal/omega\"): under smc_ict the Decision Engine, the EA signal and Omega read its order blocks, breakers and FVGs.",
     values: ["on", "record", "off"], default_value: "off", config_value: null, read: (raw) => { const v = s(raw); return ["on", "record", "off"].includes(v) ? v : "off"; }
+  }),
+  entry({
+    // KEY_LEVEL_SET (src/key-level-set.mjs; owner 2026-12-04 "Key Level terlalu noise, kita akan ubah hanya key level
+    // supply/demmand yang sesuai SMC dan ICT saja ...", the design "Setuju sesuai rekomendasi dan lanjut"). smc_ict changes
+    // every mode's entries and targets: src/mode-shadow.mjs ruleVersionOf adds "+key_level_set:smc_ict". Not an era switch
+    // (no ENGINE_CODE file changes; Omega reads the set only through the signal's key_levels).
+    key: "KEY_LEVEL_SET", label: "Key Level set (SMC/ICT supply and demand)", group: "plans", restarts_mode_evidence: true,
+    description: "Which key levels the system uses. all: today's set (12 families clustered: Camarilla, pivots, value area, swings, sessions, Fibonacci, bands, round numbers and the rest). smc_ict: only SMC/ICT supply and demand on 15m, 1H, 4H and 1D: active order blocks, breakers, FVGs in the displacement leg of the latest structure shift, and Prophet/GMI/whale boxes confirmed by one of those; the nearest two a side within 4 ATR(1H), each with its freshness (fresh, tested or worn). Equal highs/lows and the previous day's and week's highs and lows are liquidity targets only. TP1 is the nearest qualifying opposing zone or liquidity target at TP1_MIN_R or more (nearer zones skipped), else the nearest zone or a 2R projection with the mode's reward guard; TP1_KEY_ZONE_MODE is not read. It is what the decision, the EA signal, Omega, the Nexus Omega page and the public analysis (CTA) use. Turning smc_ict on restarts the mode evidence. smc_ict_confluence (the owner, 2026-12-04: \"key level filter baru ini menjadi zona bagi decision/signal/omega/position\"): only the key levels that meet an SMC/ICT zone, at the band where both agree, are the zones of the decision, the EA signal, Omega and the Position Manager (TP1 by D2, as smc_ict); the same set the Omega chart and the CTA posts show. Turning it on restarts the mode evidence. record: today's set stays in force; decision.key_level_set records the filtered set and a shadow arm decided with it (scored as engine:15:key_level_set).",
+    values: ["smc_ict_confluence", "smc_ict", "record", "all"], default_value: "all", config_value: "record", read: (raw) => { const v = s(raw); return ["smc_ict_confluence", "smc_ict", "record", "all"].includes(v) ? v : "all"; }
+  }),
+  entry({
+    // WORN_ZONE_OBSTACLE_MODE (src/worn-zone-obstacle.mjs; owner 2026-12-04, "Worn zone bukan penghalang"): a worn zone
+    // stays displayed but is no obstacle for the decision guardrails. "on" changes every mode's checks and D2's TP1:
+    // src/mode-shadow.mjs ruleVersionOf adds "+worn_zone_obstacle:on". Not an era switch (no ENGINE_CODE file changes).
+    key: "WORN_ZONE_OBSTACLE_MODE", label: "Worn zones are not obstacles", group: "plans", restarts_mode_evidence: true,
+    description: "The owner, 2026-12-04: \"Worn zone bukan penghalang\". A zone is worn when price came back into it three times or more in the last 40 closed 15m bars (the zone typing's rule; an SMC order block price closed through is already gone, a breaker or mitigated). on: a worn zone stays on the chart, in the key levels, the CTA and Omega, but it no longer blocks zone_ahead, smc_zone_ahead or room (the squeeze), and D2 never takes it as TP1; a fresh or tested zone blocks as before. With it, the owner's strong-trend exemption (\"Pengecualian trend kuat\"): on a side whose weighted quorum share is 0.70 or more, a 15m internal-tier order block or zone ahead does not block that side either (zone_ahead, smc_zone_ahead, room); swing-tier zones, every 1H, 4H, daily or weekly zone, and any zone under a weaker quorum still block. Only the decision's guardrails change; the EA signal's own gates and Omega's checks do not. Turning it on restarts the mode evidence. record: nothing changes; decision.worn_zone_obstacle records which checks would flip on each side and why (worn or trend_exempt). off: as before.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return ["on", "record", "off"].includes(v) ? v : "off"; }
   }),
   entry({
     // Rule D1 of the AMD structure study (scripts/studies/amd/amd-structure-replay.mjs; src/smc-confirm.mjs): the 5m
@@ -303,6 +320,39 @@ export const FEATURE_SWITCHES = Object.freeze([
     // Gating order (owner 2026-12-03, src/pre-council-gates.mjs): the EA signal's gates read before the council.
     key: "PRE_COUNCIL_GATES_MODE", label: "Pre-council gates", group: "agents",
     description: "The EA signal's gates that are knowable at the 15m close (the kill switch, Omega's pause, the event blackout, the strategy arm, the range mode and the range strategies' cell gate), read before the council. on adds a held gate's failing check (pre_kill, pre_pause, pre_blackout, pre_arm, pre_range_mode, pre_cell_gate) to the side(s) it holds, so a BUY or SELL that could not be entered becomes WAIT and, with both sides closed, the council is not asked; a blackout bar is then a WAIT and sends no signal to the Signal Ledger. record stores each gate's state, would_hold and the council call on would remove, with no behaviour change; off reads nothing. The EA signal keeps its own gates either way.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
+  }),
+  entry({
+    // DPG-2 (src/decide-price-gate.mjs; study docs/studies/DPG-1.md): the decide-time price gate. Not an era switch.
+    key: "DECIDE_PRICE_GATE_MODE", label: "Decide-time price gate", group: "plans",
+    description: "A decision's plan is built at the 15m close and handed out up to minutes later. on makes a BUY or SELL whose limit is already past price when it is decided (a BUY limit at or above the ask, a SELL limit at or below the bid; the EA refuses such an order) a WAIT, \"price already past the entry at decide time\" (DPG-1: no alternative beat WAIT). record stores what on would do on the decision (decide_price_gate, price-free) and the Signal Ledger scores it, with no behaviour change; off computes nothing.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
+  }),
+  entry({
+    // LS1 (owner 2026-12-04 "Limit tanpa konfirmasi 5m"; src/limit-signal.mjs). Not an era switch: each decision carries
+    // its stamp, and the live signal, Omega and the v4 replay read the stamp, never this key at read time.
+    key: "LIMIT_SIGNAL_MODE", label: "Limit signal life and 5m confirmation", group: "plans",
+    description: "on: the 5m structure confirmation gates market entries only, a limit entry passes it (limit_first and Omega's checks stay); an ENTER_LIMIT signal stays valid for its mode's limit life (scalp 30, intraday 60, swing 240, range 60 minutes) from its decision, and a later WAIT keeps it alive within that life (a new BUY or SELL, or a WAIT whose council wanted the other side, ends it). record stores what on would place or keep on each decision (limit_signal, price-free) and the Signal Ledger shows what the longer window would have filled, with no behaviour change; off computes nothing.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
+  }),
+  entry({
+    // LR1 (owner 2026-12-04 "RR minimum 1R untuk limit"; src/limit-rr.mjs). Not an era switch: Omega and the replays read
+    // only each decision's trade.
+    key: "LIMIT_RR_MODE", label: "Limit target: swing/intraday, at least 1R", group: "plans",
+    description: "on: a limit entry's target follows the swing/intraday target, never scalp's nearest level: the nearest key level ahead with a 1H-or-higher source (1H, 4H, daily, weekly) that pays at least 1R against the plan's stop and at most the max-R row (no 1.5R ceiling); with none the decision waits (\"no target pays 1R for the limit\"). Market entries are untouched. record stores what on would do on the decision (limit_rr, R multiples only) and the Signal Ledger replays the moved target beside the row, with no behaviour change; off computes nothing.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
+  }),
+  entry({
+    // LR1: src/limit-rr.mjs limitTpMaxR, the farthest a limit's target may lie (the owner: "client hanya menghendaki max 10R").
+    key: "LIMIT_TP_MAX_R", label: "Limit target max (R)", group: "plans",
+    description: "LIMIT_RR_MODE: the farthest a limit entry's target may lie, in R of the plan's stop (2 to 20, in steps of 0.5; 10 by default). Levels beyond it are not targets.",
+    values: { type: "number", min: 2, max: 20, step: 0.5, unit: "R" }, default_value: "10", config_value: null, read: (raw) => barOf(raw, { min: 2, max: 20, step: 0.5 }, "10")
+  }),
+  entry({
+    // TC1 (owner 2026-12-04 "Lanjutan trend", stop "Swing struktur 5m"; src/trend-continuation.mjs). Not an era switch: each
+    // decision carries its stamp, and the live signal and the replays read the stamp, never this key at read time.
+    key: "TREND_CONTINUATION_MODE", label: "Trend continuation of a left-behind limit", group: "plans",
+    description: "on: a limit entry whose side holds at least 70% of the quorum and that price leaves behind (half an R past the entry in the trade's direction without touching it, or past price at decide time) becomes a market entry in the same direction once the 5m structure confirms (a BOS or CHoCH, the 5m confirmation's rule) inside the limit's life: the same signal (no double entry), the stop at the confirming leg's 5m swing plus 0.1 ATR(1H) and never wider than the plan's, the target re-checked at the new entry (the swing/intraday target paying 1R to the max-R row). record stores the eligibility on each decision (trend_continuation, price-free) and the Signal Ledger shows what the conversion would have done, with no behaviour change; off computes nothing.",
     values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
   }),
   entry({

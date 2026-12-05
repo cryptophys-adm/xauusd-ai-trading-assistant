@@ -4,6 +4,10 @@
 // Omega settings rows through the settings page's own write path, the Omega Worker's routes and the AI Worker's wiring.
 import { orbRegimeRouterMode } from "../src/orb-regime-router.mjs";
 import { preCouncilGatesMode } from "../src/pre-council-gates.mjs";
+import { decidePriceGateMode } from "../src/decide-price-gate.mjs";
+import { limitSignalMode } from "../src/limit-signal.mjs";
+import { limitRrMode, limitTpMaxR } from "../src/limit-rr.mjs";
+import { trendContinuationMode } from "../src/trend-continuation.mjs";
 import { slLiquidityBufferMode, limitFirstDisciplineMode, scalpHorizonWeightsMode } from "../src/execution-gating.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -35,6 +39,8 @@ import { smcZoneAheadMode } from "../src/smc-zone-ahead.mjs";
 import { amdManipulationGuardMode, amdCorroborationMode, amdGuardScope } from "../src/amd-guard.mjs";
 import { ictSetupMode } from "../src/ict-setup.mjs";
 import { mssWitnessMode } from "../src/mss-witness.mjs";
+import { keyLevelSetMode } from "../src/key-level-set.mjs";
+import { wornZoneObstacleMode } from "../src/worn-zone-obstacle.mjs";
 import { harmonicPatternsMode } from "../src/harmonic-patterns.mjs";
 import { harmonicPrzLevelMode } from "../src/harmonic-prz-levels.mjs";
 import { harmonicNavMode } from "../src/harmonic-nav.mjs";
@@ -149,7 +155,7 @@ test("FS-1 the registry: every switch's config_value is wrangler.jsonc's, read f
   // PR-G2.1: SQUEEZE_GUARD too (off adds "+squeeze_guard:off" to the rule version, test/gating-phase2.test.mjs G21-3).
   // PR-G2.5: TP1_MIN_R too (any value but 1 adds "+tp1_min_r:<value>", test/gating-phase2-tp1.test.mjs G25-2).
   // PR-G2.6: STRATEGY_VETOES_OFF too (a veto off adds "+vetoes_off:<tokens>", test/gating-phase2-vetoes.test.mjs G26-2).
-  for (const e of FEATURE_SWITCHES) assert.equal(e.restarts_mode_evidence, e.key === "TP1_KEY_ZONE_MODE" || e.key === "KEY_LEVEL_ZONE_TYPES" || e.key === "SQUEEZE_GUARD" || e.key === "TP1_MIN_R" || e.key === "MSS_WITNESS_MODE" || e.key === "STRATEGY_VETOES_OFF" || (e.key.startsWith("ZONE_") && e.key !== "ZONE_READINGS"), e.key);
+  for (const e of FEATURE_SWITCHES) assert.equal(e.restarts_mode_evidence, e.key === "TP1_KEY_ZONE_MODE" || e.key === "KEY_LEVEL_ZONE_TYPES" || e.key === "SQUEEZE_GUARD" || e.key === "TP1_MIN_R" || e.key === "MSS_WITNESS_MODE" || e.key === "KEY_LEVEL_SET" || e.key === "WORN_ZONE_OBSTACLE_MODE" || e.key === "STRATEGY_VETOES_OFF" || (e.key.startsWith("ZONE_") && e.key !== "ZONE_READINGS"), e.key);
   assert.deepEqual(FEATURE_SWITCHES.filter((e) => e.emergency_stop).map((e) => e.key), ["ZONE_PRIORITY", "KEY_LEVEL_ZONE_TYPES", "SQUEEZE_GUARD", "RANGE_CELL_GATE", "STRATEGY_VETOES_OFF", "SHADOW_KNOWLEDGE_ENABLED", "CLAUDE_SHADOW", "COUNCIL_SHADOW_MODELS", "ROUTER_DECISION", "ROUTER_TEXT"]);
   assert.deepEqual(FEATURE_SWITCHES.filter((e) => e.read_only).map((e) => e.key), ["METRIC_REBUTTAL"]);
   // The values the code knows: the panel's ⊆ the code's; ZONE_AHEAD_MODE's record and off are config-only.
@@ -192,6 +198,8 @@ const ACCESSOR = {
   AMD_CORROBORATION_MODE: (env) => amdCorroborationMode(env),
   ICT_SETUP_MODE: (env) => ictSetupMode(env),
   MSS_WITNESS_MODE: (env) => mssWitnessMode(env),
+  KEY_LEVEL_SET: (env) => keyLevelSetMode(env),
+  WORN_ZONE_OBSTACLE_MODE: (env) => wornZoneObstacleMode(env),
   SMC_STRUCTURE_MODE: (env) => smcStructureMode(env),
   SMC_CONFIRM_MODE: (env) => smcConfirmMode(env),
   SMC_ZONE_AHEAD_MODE: (env) => smcZoneAheadMode(env),
@@ -200,6 +208,11 @@ const ACCESSOR = {
   SCALP_HORIZON_WEIGHTS_MODE: (env) => scalpHorizonWeightsMode(env),
   ORB_REGIME_ROUTER_MODE: (env) => orbRegimeRouterMode(env),
   PRE_COUNCIL_GATES_MODE: (env) => preCouncilGatesMode(env),
+  DECIDE_PRICE_GATE_MODE: (env) => decidePriceGateMode(env),
+  LIMIT_SIGNAL_MODE: (env) => limitSignalMode(env),
+  LIMIT_RR_MODE: (env) => limitRrMode(env),
+  LIMIT_TP_MAX_R: (env) => String(limitTpMaxR(env)),
+  TREND_CONTINUATION_MODE: (env) => trendContinuationMode(env),
   CELL_GATE_EVIDENCE_MODE: (env) => pl.cellEvidenceMode(env),
   HARMONIC_PATTERNS_MODE: (env) => harmonicPatternsMode(env),
   HARMONIC_PRZ_LEVEL_MODE: (env) => harmonicPrzLevelMode(env),
@@ -358,7 +371,7 @@ test("FS-5 no override: decisions, council messages, the EA signal and plans byt
   await store.put(FEATURE_SWITCH_OVERRIDE_KEY, JSON.stringify({ ZONE_PRIORITY: { value: "off", actor: "owner", at: "2026-11-25T09:00:00.000Z" } }));
   assert.equal(await hashOf(strip(await withFeatureSwitches(env))), await hashOf({ ...CONFIG_ENV, ZONE_PRIORITY: "off" }));
   // The engine's hashes do not move (V13/V14 recompute them).
-  assert.equal(ENGINE_CODE_HASH.slice(0, 8), "7e8adfa1");
+  assert.equal(ENGINE_CODE_HASH.slice(0, 8), "f655bd9f");
   assert.equal(ENGINE_BEHAVIOUR_HASH.slice(0, 8), "88a589e8");
 });
 

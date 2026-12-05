@@ -4,7 +4,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { applyCellGate, cellGateText, probationFrom, RANGE_CELL_GATE_MODES } from "../src/htf-cells.mjs";
+import { applyCellGate, cellGateText, probationFrom, RANGE_CELL_GATE_MODES, regateCells, cellGateOf } from "../src/htf-cells.mjs";
+import { gateCellsOf } from "../src/plan-learning.mjs";
 import { rangeCellGateMode } from "../src/ea-signal.mjs";
 import { switchByKey, readSwitch } from "../src/feature-switches.mjs";
 import { ENGINE_BEHAVIOUR_HASH } from "../src/ledger-omega4.mjs";
@@ -120,4 +121,31 @@ test("CGT-6 the pre-council gates read the same mode: trend holds no side for th
   const trend = await pg.preCouncilFacts({ SIGNAL_CACHE: kv, RANGE_CELL_GATE: "trend" }, { now, guards, readers });
   assert.deepEqual([trend.cellGate, trend.cellInputs.mode], [true, "trend"]);
   assert.deepEqual([(await pg.preCouncilFacts({ SIGNAL_CACHE: kv, RANGE_CELL_GATE: "off" }, { now, guards, readers })).cellGate], [false]);
+});
+
+test("CGT-7 trend composes with CELL_GATE_EVIDENCE_MODE on (#857): evidence picks the cells, trend drops only their count", async () => {
+  // The learned state: the live cells and the cells with every decision's range plans (cells_all).
+  const state = {
+    cells: [cell("range_fade", "SELL", "with", 2, 0.4, "collecting"), cell("sweep_reversal", "BUY", "against", 3, 0.5, "collecting")],
+    cells_all: [cell("range_fade", "SELL", "with", 33, 0.2, "pass"), cell("sweep_reversal", "BUY", "against", 40, 0.25, "pass")]
+  };
+  const gate = (sig, env, extra = {}) => applyCellGate(sig, { htf: down, cells: regateCells(gateCellsOf(state, env), cellGateOf(env)), structure: confirmed, probation: probationFrom(null), ...(rangeCellGateMode(env) === "trend" ? { mode: "trend" } : {}), ...extra });
+  const envs = { on_off: {}, on_on: { CELL_GATE_EVIDENCE_MODE: "on" }, trend_off: { RANGE_CELL_GATE: "trend" }, trend_on: { RANGE_CELL_GATE: "trend", CELL_GATE_EVIDENCE_MODE: "on" } };
+  // A with cell: held only under on + live cells; trend trades it whichever cells; the stamp follows the evidence mode.
+  const fade = Object.fromEntries(Object.entries(envs).map(([k, e]) => { const g = gate(sig("range_fade", "SELL"), e); return [k, [g.side, g.cell_gate]]; }));
+  assert.deepEqual(fade, { on_off: ["NONE", "collecting:2:0.4"], on_on: ["SELL", "pass:33:0.2"], trend_off: ["SELL", "collecting:2:0.4"], trend_on: ["SELL", "pass:33:0.2"] });
+  // A counter-trend reversal: trend never graduates it by itself; it graduates when the cell the evidence mode reads passes.
+  const rev = Object.fromEntries(Object.entries(envs).map(([k, e]) => { const g = gate(sig("sweep_reversal", "BUY"), e); return [k, [g.side, g.probation_state, g.risk_scale ?? 1]]; }));
+  assert.deepEqual(rev, { on_off: ["BUY", "probation", 0.5], on_on: ["BUY", "graduated", 1], trend_off: ["BUY", "probation", 0.5], trend_on: ["BUY", "graduated", 1] });
+  // The owner's bar applies to the evidence cells under trend too (a 40-setup bar: cells_all's fade cell collects, still trades).
+  const bar = { RANGE_CELL_GATE: "trend", CELL_GATE_EVIDENCE_MODE: "on", CELL_GATE_MIN_SETUPS: "40" };
+  assert.deepEqual([gate(sig("range_fade", "SELL"), bar).side, gate(sig("range_fade", "SELL"), bar).cell_gate], ["SELL", "collecting:33:0.2"]);
+  // A range fade against the trend still holds in every combination.
+  for (const e of Object.values(envs)) assert.equal(gate(sig("range_fade", "BUY"), e).awaiting_reason, "htf_against");
+  // The pre-council gates read both: the evidence cells (gateCellsOf) and the trend mode.
+  const readers = { events: async () => [], htfBars: async () => ({ h4: [], d1: [], h1: [] }), planLearning: async () => state };
+  const plan = { entry: 1, stop: 0, tp1: 2, rrr: { tp1: 1 } };
+  const guards = { strategy_execution: true, consensus: { long: [], short: [{ id: "range_fade", voice: 1 }] }, long: { allowed: true, checks: [], plans: {}, plan: null }, short: { allowed: true, checks: [], plans: { range_fade: { status: "live", plan } }, plan } };
+  const f = await pg.preCouncilFacts({ SIGNAL_CACHE: { get: async () => null }, ...envs.trend_on }, { now: Date.parse("2026-12-05T06:00:00Z"), guards, readers });
+  assert.deepEqual([f.cellInputs.mode, f.cellInputs.cells.map((c) => c.setups)], ["trend", [33, 40]]);
 });

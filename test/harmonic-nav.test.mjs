@@ -166,7 +166,7 @@ test("HN5 off is today byte for byte; record is off plus nothing on the decision
   assert.deepEqual(Object.keys(slimInputs(rec.inputs).harmonicNav), ["mode", "at", "charts"]);
   assert.equal("harmonicNav" in slimInputs(off.inputs), false);
   // the engine files are untouched
-  assert.equal(ENGINE_CODE_HASH.slice(0, 8), "7e8adfa1");
+  assert.equal(ENGINE_CODE_HASH.slice(0, 8), "f655bd9f");
   assert.equal(ENGINE_BEHAVIOUR_HASH.slice(0, 8), "88a589e8");
 });
 

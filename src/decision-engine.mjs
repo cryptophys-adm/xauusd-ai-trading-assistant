@@ -36,6 +36,10 @@
 // The server never sizes a position; prices come only from the key-level plan.
 
 import { feedLabel, latestM1Close } from "./feed.mjs";
+import { limitSignalMode, limitSignalStamp } from "./limit-signal.mjs";
+import { limitRrMode, limitRrStamp, applyLimitRr, limitTpMaxR } from "./limit-rr.mjs";
+import { trendContinuationMode, trendContinuationStamp } from "./trend-continuation.mjs";
+import { decidePriceGateMode, decidePriceGateStamp, applyDecidePriceGate } from "./decide-price-gate.mjs";
 import { goldClosedAt, nextGoldChange, SESSIONS, nyHour } from "./market-hours.mjs";
 import { harmonicPrzCautions } from "./harmonic-prz-levels.mjs";
 import { harmonicNavMode, harmonicNavStamp, navCaution, navSide, navSupport, navTargetLevels } from "./harmonic-nav.mjs";
@@ -72,11 +76,13 @@ import { agentVetoRuleOf, resolveAgentVetoRule, A6_MIN_ONE_SIDED } from "./agent
 import { roomBreakoutWaiveOf, roomWaiverFor, resolveRoomBreakoutWaive, loadRoomCorridors } from "./room-waive.mjs";
 import { freshPatternModeOf, resolveFreshPatternMode, freshPlansRecord } from "./fresh-pattern.mjs";
 import { smcZoneAheadMode, smcVerdictOf, smcZoneAheadCheck, smcZoneAheadRecord, SMC_ZONE_AHEAD_CHECK } from "./smc-zone-ahead.mjs";
-import { aroundSet, zoneAheadMode, zoneAheadChecks, zoneAheadCheck, zonePlanPasses, zoneAimMode, zoneAimHeld, zoneFactorOf, zoneAheadSd } from "./zone-types.mjs";
+import { aroundSet, zoneAheadMode, zoneAheadChecks, zoneAheadCheck, zonePlanPasses, zoneAimMode, zoneAimHeld, zoneFactorOf, zoneAheadSd, withZoneAhead } from "./zone-types.mjs";
 import { sessionRangeReading, orbMode } from "./opening-range.mjs";
 import { analyzeAmd, amdReading, amdMode } from "./amd-analyzer.mjs";
 import { amdInputsOf, footprintStatusOf } from "./amd-inputs.mjs";
 import { mssWitnessMode, mssReading, withMssWitness, mssWitnessRecord } from "./mss-witness.mjs";
+import { keyLevelSetRecord, klsInForce } from "./key-level-set.mjs";
+import { wornZoneObstacleRecord, isWornZone, withQuorum, zoneSkip, trendExempt } from "./worn-zone-obstacle.mjs";
 import { ictSetupMode, analyzeIctSetup, ictConflictCaution, ictConfluenceNote, ictSetupRecord } from "./ict-setup.mjs";
 import {
   amdManipulationGuardMode, amdCorroborationMode, corroborationSides, counterAbsorptionCaution, gateDistributionPlans,
@@ -671,7 +677,8 @@ export function guardrailsFor(dir, { cards, quorum, strategy, inputs = {}, macro
   // quorum and the agents' consensus are already made (assess); a copy that fails the reward gate keeps the base.
   const aim = zoneAimMode(env, inputs.modes ?? null);
   const basePlan = planForDirection(strategy, dir, { scalp: nearest, slBuffer: slBufferArgs(env, { strategy, inputs }) });
-  const plan = aim ? zoneAimHeld(basePlan, ...zoneAimArgs(strategy, dir, aim, tp1KeyZoneMode(env) === "on", DEFAULT_AGENT), (p) => agentPlanPasses(p, { target_rule: nearest ? "nearest" : "rrr", min_rrr: MIN_RRR })) : basePlan;
+  // KEY_LEVEL_SET smc_ict (the strategy's set in force): TP1 is D2's, so the zone aim never applies TP1-KZ.
+  const plan = aim ? zoneAimHeld(basePlan, ...zoneAimArgs(strategy, dir, aim, tp1KeyZoneMode(env) === "on" && !klsInForce(strategy?.key_level_set?.mode), DEFAULT_AGENT), (p) => agentPlanPasses(p, { target_rule: nearest ? "nearest" : "rrr", min_rrr: MIN_RRR })) : basePlan;
   add("levels", Boolean(plan), plan ? `entry ${plan.entry_note}, stop ${plan.stop_note}` : "no key-level plan (price, 1H range or zones missing)");
   if (nearest) {
     // Scalp: the target is the nearest key level ahead (the plan's first target), whatever it pays.
@@ -699,7 +706,7 @@ export function guardrailsFor(dir, { cards, quorum, strategy, inputs = {}, macro
     const roomAtr = roomAtrOf(env?.ROOM_CORRIDOR_ATR);
     const ranges = roomAtr === 1 ? "one 1H average range" : `${roomAtr} times the 1H average range`;
     let sq = null;
-    try { sq = squeezeOf(strategy, { corridorAtr: roomAtr }); } catch { sq = null; }
+    try { sq = squeezeOf(strategy, { corridorAtr: roomAtr, ...(trendExempt(strategy, dir) ? { dir } : {}) }); } catch { sq = null; }
     const zone = (z) => (z.low === z.high ? z.low.toFixed(2) : `${z.low.toFixed(2)}–${z.high.toFixed(2)}`);
     const roomDetail = !sq ? "no price or 1H range to measure the room with"
       : sq.corridor == null ? `no key zone ${sq.below ? "above" : sq.above ? "below" : "above or below"} price within reach: there is room to move`
@@ -741,9 +748,17 @@ export function guardrailsFor(dir, { cards, quorum, strategy, inputs = {}, macro
  * as decision.key_levels keeps it), its 1H ATR and trend, every zone for the stop's search, TP1-KZ's switch, and the
  * agent's geometry (key-level targets: tp_typed; the tradeLevels stop of the default agent: stop_skip).
  */
+/** Pure: how many key zones (the candidates) and SMC OBs the strategy marks worn (WORN_ZONE_OBSTACLE_MODE record and on). */
+function wornCounts(strategy) {
+  const zones = (strategy?.key_levels?.zones || []).filter((z) => z?.candidate === true);
+  const ob = Array.isArray(strategy?.worn_zone_obstacle?.ob_worn) ? strategy.worn_zone_obstacle.ob_worn : [];
+  return { zones: zones.filter(isWornZone).length, of_zones: zones.length, obs: ob.filter((x) => x === true).length, of_obs: ob.length };
+}
+
 function zoneAimArgs(strategy, dir, aim, keyZone, id) {
   const zones = strategy?.key_levels?.zones;
-  return [aroundSet(zones, strategy?.price), { dir, atrH1: strategy?.atr_h1, trend: strategy?.trend ?? null, aim, keyZone, typedTargets: keyLevelTargets(id), stopFromZones: id === DEFAULT_AGENT, levels: zoneLevels(zones) }];
+  const skip = zoneSkip(strategy, dir);
+  return [aroundSet(zones, strategy?.price), { dir, atrH1: strategy?.atr_h1, trend: strategy?.trend ?? null, aim, keyZone, typedTargets: keyLevelTargets(id), stopFromZones: id === DEFAULT_AGENT, levels: zoneLevels(zones), ...(skip ? { skip } : {}) }];
 }
 
 /**
@@ -1117,7 +1132,7 @@ export function decide({ answer = null, guards, strategy = null, quorum, minConf
     // PR-RFC2b-SMC (strategy.smc_ob in mode "on" only): the trade itself, whichever plan it took (an agent's at market
     // too), never enters right in front of a strong opposing SMC order block; "record" leaves the decision as "off".
     if (!overruled && trade && strategy?.smc_ob?.mode === "on") {
-      const v = smcVerdictOf(strategy, trade, dir);
+      const v = smcVerdictOf(withQuorum(strategy, quorum), trade, dir);
       if (v?.block) { smcHeld = { side: stance, agent: trade.agent ?? null, verdict: v }; overruled = { by: "guardrail", wanted: stance, failed: [{ check: SMC_ZONE_AHEAD_CHECK, detail: smcZoneAheadCheck(v, dir).detail }] }; trade = null; }
     }
     if (overruled) stance = "WAIT";
@@ -1391,7 +1406,8 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   const scalp = thresholds.target === "nearest";
   // TP1-KZ (owner 2026-11-23): the agents' plans take TP1 at the nearest key zone, at least 1R; the guardrails keep
   // their own plan (planForDirection without keyZone) for their checks. "off": today's plans and gates.
-  const keyZone = tp1KeyZoneMode(env) === "on";
+  // KEY_LEVEL_SET smc_ict: TP1 is D2's (src/key-level-set.mjs), so TP1-KZ's floor and plan rule are not applied.
+  const keyZone = tp1KeyZoneMode(env) === "on" && !klsInForce(strategy?.key_level_set?.mode);
   // PR-G2.5: the owner's TP1 floor (FS1 TP1_MIN_R, 0.8 to 1.5R; the code's 1R by default), for the plans and the guards.
   const tp1MinR = tp1MinROf(env);
   // EZ1 (owner 2026-11-23): the agents' plans carry their entry zone (src/strategy-engine.mjs ENTRY_ZONE). "off": none.
@@ -1489,7 +1505,33 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   const withMarket = { ...inputs, market };
   // RM1b: the corridors of the last hour's decisions, read by runDecisionEngine only while ROOM_BREAKOUT_WAIVE is in force.
   const roomCorridors = loaded?.room_corridors ?? null;
-  const guards = { long: guardrailsFor(1, { cards, quorum, strategy, inputs: withMarket, macro, now, env: effectiveEnv, roomCorridors }), short: guardrailsFor(-1, { cards, quorum, strategy, inputs: withMarket, macro, now, env: effectiveEnv, roomCorridors }) };
+  // WORN_ZONE_OBSTACLE_MODE "on" (src/worn-zone-obstacle.mjs): the strategy with the trend exemption's sides marked from
+  // this quorum (a side's weighted share at least 0.70); the strategy itself under "off" and "record".
+  const strategyG = withQuorum(strategy, quorum);
+  const guards = { long: guardrailsFor(1, { cards, quorum, strategy: strategyG, inputs: withMarket, macro, now, env: effectiveEnv, roomCorridors }), short: guardrailsFor(-1, { cards, quorum, strategy: strategyG, inputs: withMarket, macro, now, env: effectiveEnv, roomCorridors }) };
+  // KEY_LEVEL_SET record (src/key-level-set.mjs): the shadow arm's guardrails, the same checks on the strategy with the
+  // filtered set in force (its would-be D2 plan); read only by buildDecisionRecord's decision.key_level_set. MS2's shadow
+  // pass (witnesses given) computes none.
+  // A second arm (smc_ict_confluence, src/key-level-confluence.mjs): the same checks with the confluence in force. Each
+  // arm reads the live WORN_ZONE_OBSTACLE_MODE through withQuorum, as the live guardrails do.
+  let klsShadow = null, klsShadowC = null;
+  if (!witnesses?.cards && strategy?.key_level_set?.mode === "record" && strategy.key_level_set.reading) {
+    const armOf = (s) => { const q = withQuorum(s, quorum); return { long: guardrailsFor(1, { cards, quorum, strategy: q, inputs: withMarket, macro, now, env: effectiveEnv, roomCorridors }), short: guardrailsFor(-1, { cards, quorum, strategy: q, inputs: withMarket, macro, now, env: effectiveEnv, roomCorridors }) }; };
+    try { klsShadow = armOf({ ...strategy, key_levels: strategy.key_level_set.reading, plan: strategy.key_level_set.plan ?? null, key_level_set: { mode: "smc_ict" } }); } catch { klsShadow = null; }
+    const c = strategy.key_level_set.confluence;
+    if (c?.reading) {
+      try { klsShadowC = armOf({ ...strategy, key_levels: c.reading, plan: c.plan ?? null, key_level_set: { mode: "smc_ict_confluence" } }); } catch { klsShadowC = null; }
+    }
+  }
+  // WORN_ZONE_OBSTACLE_MODE record (src/worn-zone-obstacle.mjs): each side's guardrails as "on" would decide them (a worn
+  // zone no obstacle), for decision.worn_zone_obstacle's flips only; nothing else reads them. Absent under "off" and "on".
+  // Two arms: "on" in full (with the trend exemption) and the worn rule alone, so each flip carries its reason.
+  let wzShadow = null;
+  if (!witnesses?.cards && strategy?.worn_zone_obstacle?.mode === "record") {
+    const on = { ...strategy, worn_zone_obstacle: { ...strategy.worn_zone_obstacle, mode: "on" } };
+    const arm = (s) => ({ long: guardrailsFor(1, { cards, quorum, strategy: s, inputs: withMarket, macro, now, env: effectiveEnv, roomCorridors }), short: guardrailsFor(-1, { cards, quorum, strategy: s, inputs: withMarket, macro, now, env: effectiveEnv, roomCorridors }) });
+    try { const full = withQuorum(on, quorum); wzShadow = { ...arm(full), worn: arm(withQuorum(on, quorum, { exempt: false })), trend_exempt: full.worn_zone_obstacle.trend_exempt }; } catch { wzShadow = null; }
+  }
   // MT5 fallback (owner 2026-11-11: trade as usual): the decision stands on the broker's bars while
   // TradingView is down; news and the macro series are stale, which the council should weigh.
   // TV-exit #2: no caution on "mt5" (the feed bridge serves, the usual venue); the degraded "mt5_executor" says so.
@@ -1544,8 +1586,15 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   }
   // Z2b: the execution copies, made here after the consensus, the agents' confidence inputs and the quorum (they read
   // `plans` as they are); the guardrails' own plan was aimed in guardrailsFor. Inert: the plans themselves.
-  const aimed = (dir, g) => aimedAgentPlans(dir > 0 ? plans.long : plans.short, dir, { strategy, aim: g.zone_aim ?? null, keyZone, passes });
+  const aimed = (dir, g) => aimedAgentPlans(dir > 0 ? plans.long : plans.short, dir, { strategy: strategyG, aim: g.zone_aim ?? null, keyZone, passes });
   guards.long.plans = aimed(1, guards.long); guards.short.plans = aimed(-1, guards.short);
+  // WORN_ZONE_OBSTACLE_MODE "on", a trend-exempt side: the agents' plans were built before the quorum, so their recorded
+  // opposing zone is read again with the side's exemption (the strategy pick's zone rule reads it). Other sides as built.
+  for (const [dir, key] of [[1, "long"], [-1, "short"]]) {
+    if (!trendExempt(strategyG, dir) || !guards[key].plans) continue;
+    const skip = zoneSkip(strategyG, dir);
+    guards[key].plans = Object.fromEntries(Object.entries(guards[key].plans).map(([id, a]) => [id, a?.plan ? { ...a, plan: withZoneAhead(a.plan, strategyG, dir, { skip }) } : a]));
+  }
   if (keyZone) { guards.long.tp1_min_r = tp1MinR; guards.short.tp1_min_r = tp1MinR; }
   // Execution per the strategy agents (owner 2026-11-16, docs/RFC_STRATEGY_EXECUTION.md): the trade only from an
   // agent that speaks on the decision's side, and each live agent's confidence on both sides at this 15m close.
@@ -1578,6 +1627,12 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
     ...(amdSummary ? { amd: amdSummary } : {}),
     // PR-RFC2a: what buildDecisionRecord stamps (decision.amd_guard, decision.amd_corroboration); absent while off.
     ...(amdGuardMode !== "off" ? { amd_guard: { mode: amdGuardMode, analysis: amdAnalysis, ...(amdOn ? { scope: amdOn.scope, trend_lean: amdOn.trend_lean, exempt: amdOn.exempt } : {}) } } : {}),
+    // KEY_LEVEL_SET record and smc_ict: what buildDecisionRecord stamps (decision.key_level_set); absent under "all".
+    ...(strategy?.key_level_set ? { key_level_set: { mode: strategy.key_level_set.mode, summary: strategy.key_level_set.summary ?? null, plan: strategy.key_level_set.plan ?? null, shadow: klsShadow,
+      ...(strategy.key_level_set.confluence ? { confluence: { zones: strategy.key_level_set.confluence.zones ?? null, plan: strategy.key_level_set.confluence.plan ?? null, shadow: klsShadowC } } : {}),
+      ...(strategy.key_level_set.mode === "smc_ict_confluence" ? { confluence: { zones: strategy.key_level_set.confluence_zones ?? null } } : {}) } } : {}),
+    // WORN_ZONE_OBSTACLE_MODE record and on: the worn counts and, under record, the shadow guardrails (buildDecisionRecord).
+    ...(strategy?.worn_zone_obstacle ? { worn_zone_obstacle: { mode: strategy.worn_zone_obstacle.mode, counts: wornCounts(strategy), shadow: wzShadow, trend_exempt: strategyG?.worn_zone_obstacle?.trend_exempt ?? wzShadow?.trend_exempt ?? null } } : {}),
     // MSS_WITNESS_MODE record and on: what buildDecisionRecord stamps (decision.mss_witness); absent while off.
     ...(mssQuorums ? { mss_witness: { mode: mssMode, reading: mssRead, actual: mssQuorums.actual, with: mssQuorums.with } } : {}),
     // ICT_SETUP_MODE record and on: what buildDecisionRecord stamps (decision.ict_setup); absent while off.
@@ -2004,6 +2059,22 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     checks: { long: (guards.long?.checks || []).map((c) => ({ id: c.id, pass: c.pass })), short: (guards.short?.checks || []).map((c) => ({ id: c.id, pass: c.pass })) },
     thresholds: { quorum_min: MODE_QUORUM_MIN, lean: MODE_LEAN }
   }) : null;
+  // KEY_LEVEL_SET record and smc_ict (src/key-level-set.mjs): the set's counts; under record the shadow arm's replayed stance.
+  const kls = assessed.key_level_set ? keyLevelSetRecord({
+    mode: assessed.key_level_set.mode, summary: assessed.key_level_set.summary, plan: assessed.key_level_set.plan, quorum, stance: d.stance,
+    checks: { long: (guards.long?.checks || []).map((c) => ({ id: c.id, pass: c.pass })), short: (guards.short?.checks || []).map((c) => ({ id: c.id, pass: c.pass })) },
+    shadowChecks: assessed.key_level_set.shadow ? { long: (assessed.key_level_set.shadow.long?.checks || []).map((c) => ({ id: c.id, pass: c.pass })), short: (assessed.key_level_set.shadow.short?.checks || []).map((c) => ({ id: c.id, pass: c.pass })) } : null,
+    thresholds: { quorum_min: MODE_QUORUM_MIN, lean: MODE_LEAN },
+    ...(assessed.key_level_set.confluence ? { confluence: { zones: assessed.key_level_set.confluence.zones ?? null, plan: assessed.key_level_set.confluence.plan ?? null,
+      shadowChecks: assessed.key_level_set.confluence.shadow ? { long: (assessed.key_level_set.confluence.shadow.long?.checks || []).map((c) => ({ id: c.id, pass: c.pass })), short: (assessed.key_level_set.confluence.shadow.short?.checks || []).map((c) => ({ id: c.id, pass: c.pass })) } : null } } : {})
+  }) : null;
+  // WORN_ZONE_OBSTACLE_MODE record and on (src/worn-zone-obstacle.mjs): the worn counts; under record which checks flip.
+  const wzo = assessed.worn_zone_obstacle ? wornZoneObstacleRecord({
+    mode: assessed.worn_zone_obstacle.mode, counts: assessed.worn_zone_obstacle.counts, trendExempt: assessed.worn_zone_obstacle.trend_exempt ?? null,
+    wornChecks: assessed.worn_zone_obstacle.shadow?.worn ? { long: (assessed.worn_zone_obstacle.shadow.worn.long?.checks || []).map((c) => ({ id: c.id, pass: c.pass })), short: (assessed.worn_zone_obstacle.shadow.worn.short?.checks || []).map((c) => ({ id: c.id, pass: c.pass })) } : null,
+    checks: { long: (guards.long?.checks || []).map((c) => ({ id: c.id, pass: c.pass })), short: (guards.short?.checks || []).map((c) => ({ id: c.id, pass: c.pass })) },
+    shadowChecks: assessed.worn_zone_obstacle.shadow ? { long: (assessed.worn_zone_obstacle.shadow.long?.checks || []).map((c) => ({ id: c.id, pass: c.pass })), short: (assessed.worn_zone_obstacle.shadow.short?.checks || []).map((c) => ({ id: c.id, pass: c.pass })) } : null
+  }) : null;
   // AMD_MANIPULATION_GUARD_MODE "on": what each otherwise-clean side would have traded (record only; amdCounterfactuals).
   const amdCf = assessed.amd_guard?.mode === "on" ? amdCounterfactuals({ guards, strategy, quorum, decision: d, answer, exempt: assessed.amd_guard.exempt ?? [], minConfidence: minConfidenceOf(env), guardConfidence: ccApplied ? cc.calibrated : null }) : null;
   const amdGuard = assessed.amd_guard ? amdGuardRecord({
@@ -2101,6 +2172,8 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     // The "on" counterfactual's levels (amd_guard stays price-free): { long?, short? } { side, action, entry, stop, tp, agent }.
     ...(amdCf && Object.keys(amdCf.levels).length ? { amd_counterfactual: amdCf.levels } : {}),
     ...(mssWitness ? { mss_witness: mssWitness } : {}),
+    ...(kls ? { key_level_set: kls } : {}),
+    ...(wzo ? { worn_zone_obstacle: wzo } : {}),
     ...(amdCorroboration ? { amd_corroboration: amdCorroboration } : {}),
     // ICT_SETUP_MODE record and on (src/ict-setup.mjs): the 15m ICT setup, the plan's agreement or conflict with it and,
     // for a trade with a live setup on its side, the ICT invalidation and target against its stop and first target.
@@ -2330,7 +2403,7 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
     // CONFIDENCE_CALIBRATION_MODE (FS1; default record): the cached per-model fits; off reads nothing.
     const calMode = calibrationMode(env);
     const calibration = calMode === "off" ? null : { mode: calMode, fits: await readCalibration(env) };
-    const record = buildDecisionRecord({ key, barClose: closeIso, loaded: data, assessment, council, previous, now, decidedAt: new Date(clock()).toISOString(), env, calibration });
+    let record = buildDecisionRecord({ key, barClose: closeIso, loaded: data, assessment, council, previous, now, decidedAt: new Date(clock()).toISOString(), env, calibration });
     // Z5: the decision-side zone rules the breaker held for this decision ([{ rule, by }]); absent when none.
     if (zoneHeld.length) record.zone_rules_held = zoneHeld;
     // PRE_COUNCIL_GATES_MODE record/on: each gate's state, the side(s) it holds, would_hold and the council call on removes.
@@ -2381,6 +2454,36 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
         const shadow = harmonic1mShadow({ loaded: data, assessment, council, env, now, analytics: data.analytics, witnessWeights, agentRecords, preGates: preMode === "on" ? preGates : null, calibration });
         record.harmonic_1m = harmonic1mStamp({ mode: harmonic1mPrzMode(env), h, sides, shadow });
       } catch { /* the record as before */ }
+    }
+    // DPG-2 DECIDE_PRICE_GATE_MODE record/on (src/decide-price-gate.mjs): the decide-time gate's verdict (price-free);
+    // "on" turns a BUY or SELL whose limit is already past price into WAIT ("price already past the entry at decide
+    // time"). "off": nothing computed, the record as before. Before the 5m confirmation, which a WAIT never carries.
+    const dpgMode = decidePriceGateMode(env);
+    if (dpgMode !== "off" && record.trade) {
+      try {
+        const check = record.decide_price_check ?? decidePriceCheck(record.trade, await latestM1Close(env), { decidedMs: Date.parse(record.decided_at), barCloseMs: Date.parse(closeIso) });
+        const stamp = decidePriceGateStamp(record, check, dpgMode);
+        if (stamp) record = { ...applyDecidePriceGate(record, stamp), decide_price_gate: stamp };
+      } catch { /* the record as before */ }
+    }
+    // LR1 LIMIT_RR_MODE record/on (src/limit-rr.mjs): a limit's target pays 1R to LIMIT_TP_MAX_R; "on" moves it to the
+    // nearest key level that does, or holds the decision (WAIT) when none does. "off": nothing computed. Before LS1's
+    // stamp, which reads the stance and trade as they leave this step.
+    const lrMode = limitRrMode(env);
+    if (lrMode !== "off" && record.trade) {
+      try { const lr = limitRrStamp(record, data.strategy?.key_levels?.zones ?? [], { mode: lrMode, maxR: limitTpMaxR(env) }); if (lr) record = { ...applyLimitRr(record, lr), limit_rr: lr }; } catch { /* the record as before */ }
+    }
+    // LS1 LIMIT_SIGNAL_MODE record/on (src/limit-signal.mjs): the limit this decision places or carries (a WAIT keeps
+    // the earlier limit alive within its life), price-free. "off": nothing computed, the record as before.
+    const lsMode = limitSignalMode(env);
+    if (lsMode !== "off") {
+      try { const ls = limitSignalStamp(record, previous, lsMode); if (ls) record = { ...record, limit_signal: ls }; } catch { /* the record as before */ }
+    }
+    // TC1 TREND_CONTINUATION_MODE record/on (src/trend-continuation.mjs): a limit's eligibility to convert to a market
+    // entry once a strong side leaves it behind and the 5m structure confirms (price-free). After LS1's stamp (its life).
+    const tcMode = trendContinuationMode(env);
+    if (tcMode !== "off" && record.trade) {
+      try { const tc = trendContinuationStamp(record, data.strategy?.key_levels?.zones ?? [], { mode: tcMode, maxR: limitTpMaxR(env) }); if (tc) record = { ...record, trend_continuation: tc }; } catch { /* the record as before */ }
     }
     // SMC_CONFIRM_MODE record/on (src/smc-confirm.mjs): the pending 5m confirmation, finished by the 5-minute step.
     const smcStamp = smcConfirmStamp(record, env);

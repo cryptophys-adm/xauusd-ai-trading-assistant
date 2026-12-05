@@ -74,6 +74,10 @@ const offModes = (modes) => {
   // B18: KEY_LEVEL_FAMILIES_OFF, kept only when a family is off (the capture keeps no lens B input, so it never builds
   // key_levels.management; the switch is kept for the record).
   if (Array.isArray(modes?.keyLevelFamiliesOff) && modes.keyLevelFamiliesOff.length) off.keyLevelFamiliesOff = [...modes.keyLevelFamiliesOff];
+  // KEY_LEVEL_SET smc_ict, kept so the replay builds the plan the filtered set gave (record decides as all).
+  if (modes?.keyLevelSet === "smc_ict" || modes?.keyLevelSet === "smc_ict_confluence") off.keyLevelSet = modes.keyLevelSet;
+  // WORN_ZONE_OBSTACLE_MODE on, kept so the replay decides with the worn zones no obstacle (record decides as off).
+  if (modes?.wornZoneObstacle === "on") off.wornZoneObstacle = "on";
   return Object.keys(off).length ? off : null;
 };
 /** Pure: the inputs buildStrategy reads, without the room texts or other unused fields. */
