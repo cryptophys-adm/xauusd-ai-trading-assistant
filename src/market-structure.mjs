@@ -27,7 +27,7 @@ export function swingStructure(bars) {
  * { kind: "BOS" | "CHoCH" (a CHoCH+ is a CHoCH), dir: "up" | "down", tier: "swing" | "internal", bars_ago (closed bars
  * since the breaking bar's close, 0 for the last), protected_level (the leg's protected swing: an up break's lowest low,
  * a down break's highest high, from the broken pivot to the break; 2 decimals, only when positive), level (SM1: the
- * broken pivot's price, 2 decimals, only when positive) }.
+ * broken pivot's price, 2 decimals, only when positive), pivot_time (SM2: the broken pivot's bar close, ISO) }.
  */
 export function latestStructureEvent(bars, { now = Infinity } = {}) {
   return structureRead(bars, { now }).event;
@@ -46,6 +46,13 @@ export function structureRead(bars, { now = Infinity } = {}) {
   const r = a.range;
   const range = r && [r.swing_high, r.swing_low, r.mid].every(Number.isFinite) && r.swing_high > r.swing_low && ["premium", "equilibrium", "discount"].includes(r.location)
     ? { high: r.swing_high, low: r.swing_low, mid: r.mid, location: r.location } : null;
+  // SM2: the last BOS's direction (the swing tier's, else any tier's): an up break makes the range's low the strong
+  // extreme (it caused the break) and its high the weak one; a down break the reverse.
+  if (range) {
+    const bos = [...a.structure].reverse().filter((e) => !String(e.kind).startsWith("CHoCH") && (e.direction === 1 || e.direction === -1));
+    const last = bos.find((e) => e.tier === "swing") ?? bos[0];
+    range.last_bos = last ? (last.direction > 0 ? "up" : "down") : null;
+  }
   const ev = a.structure.at(-1);
   if (!ev || !(ev.direction === 1 || ev.direction === -1) || !Number.isInteger(ev.break_idx) || !Number.isInteger(ev.pivot_idx)) return { event: null, range };
   const leg = b.slice(ev.pivot_idx, ev.break_idx + 1);
@@ -56,7 +63,9 @@ export function structureRead(bars, { now = Infinity } = {}) {
       kind: String(ev.kind).startsWith("CHoCH") ? "CHoCH" : "BOS", dir: ev.direction > 0 ? "up" : "down", tier: ev.tier === "swing" ? "swing" : "internal",
       bars_ago: b.length - 1 - ev.break_idx, ...(level != null ? { protected_level: level } : {}),
       // SM1: the broken pivot's price (where the BOS / CHoCH line sits), for CTA's card marker.
-      ...(Number.isFinite(ev.price) && ev.price > 0 ? { level: Math.round(ev.price * 100) / 100 } : {})
+      ...(Number.isFinite(ev.price) && ev.price > 0 ? { level: Math.round(ev.price * 100) / 100 } : {}),
+      // SM2: the broken pivot's bar (its close time, ISO), so the line is drawn from the pivot to the break.
+      ...(Number.isFinite(b[ev.pivot_idx]?.t) ? { pivot_time: new Date(b[ev.pivot_idx].t).toISOString() } : {})
     },
     range
   };

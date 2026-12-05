@@ -26,7 +26,7 @@ test("MS2-1 latestStructureEvent: the last SMC event of closed bars, its kind, d
   const b = bars(160, [104, 108]);
   const e = latestStructureEvent(b);
   assert.ok(e, "a break up after the zigzag");
-  assert.deepEqual(Object.keys(e).filter((k) => k !== "protected_level" && k !== "level"), ["kind", "dir", "tier", "bars_ago"]);
+  assert.deepEqual(Object.keys(e).filter((k) => k !== "protected_level" && k !== "level" && k !== "pivot_time"), ["kind", "dir", "tier", "bars_ago"]);
   // SM1: the broken pivot's price, two decimals, positive.
   assert.ok(e.level > 0 && Math.round(e.level * 100) === e.level * 100);
   assert.ok(["BOS", "CHoCH"].includes(e.kind) && ["up", "down"].includes(e.dir) && ["swing", "internal"].includes(e.tier) && Number.isInteger(e.bars_ago) && e.bars_ago >= 0);

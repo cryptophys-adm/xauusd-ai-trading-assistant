@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { structureMap, validatorsOf, structureType, pdOf, nameRank, whereOf, extremeOf, STRUCTURE_MAP_RULES, STRUCTURE_MAP_VERSION } from "../src/structure-map.mjs";
 import { dealingRanges, structureRead, latestStructureEvent, marketStructure } from "../src/market-structure.mjs";
-import { publicAnalysis, analysisLeaks } from "../src/public-analysis.mjs";
+import { publicAnalysis, analysisLeaks, publicEvent } from "../src/public-analysis.mjs";
 import { buildStrategy, readStrategyWithCharts } from "../src/strategy-engine.mjs";
 import { ENGINE_CODE_HASH, ENGINE_BEHAVIOUR_HASH } from "../src/ledger-omega4.mjs";
 import { gunzipJson } from "../src/strategy-inputs.mjs";
@@ -114,7 +114,7 @@ test("SM1-5 dealing ranges: the Toolkit's swing leg of closed bars, the same pas
   const r = dealingRanges({ m15Bars: b });
   assert.deepEqual(Object.keys(r), ["d1", "h4", "h1", "m15"]);
   assert.equal(r.d1, null, "no bars: no range");
-  assert.deepEqual(Object.keys(r.m15), ["high", "low", "mid", "location"]);
+  assert.deepEqual(Object.keys(r.m15), ["high", "low", "mid", "location", "last_bos"]);
   assert.ok(r.m15.high > r.m15.mid && r.m15.mid > r.m15.low && Math.abs(r.m15.mid - (r.m15.high + r.m15.low) / 2) < 1e-9);
   assert.ok(["premium", "equilibrium", "discount"].includes(r.m15.location));
   assert.deepEqual(structureRead(b).event, latestStructureEvent(b));
@@ -163,7 +163,7 @@ test("SM1-6 the real capture: every chart's zones (where, pd, validators), the r
     assert.equal(m.zones.length, Object.values(m.zones_by_chart).flat().length);
     assert.ok(m.zones.some((z) => z.validators.length === 0), "zones without validators stay listed");
     assert.ok(m.zones.some((z) => z.validators.length > 0));
-    for (const r of Object.values(m.range)) assert.deepEqual(Object.keys(r), ["pd_of_price", "high", "low", "eq"]);
+    for (const r of Object.values(m.range)) assert.deepEqual(Object.keys(r), ["pd_of_price", "high", "low", "eq", "high_kind", "low_kind"]);
     // Levels to watch: the owner's families, untaken, inside no listed zone, the nearest 3 a side.
     assert.ok(m.levels_to_watch.length > 0);
     for (const side of ["above", "below"]) assert.ok(m.levels_to_watch.filter((l) => l.side === side).length <= R.levels_per_side);
@@ -185,8 +185,9 @@ test("SM1-6b the range: the dealing range's extremes and equilibrium, two decima
   const ranges = dealingRanges({ m15Bars: b });
   const m = structureMap({ set: { zones: [], liquidity_targets: [] }, reading, bars: { m15: b }, ranges, price: b.at(-1).close, atrH1: 1 });
   const r = ranges.m15;
-  assert.deepEqual(m.range["15m"], { pd_of_price: r.location, high: Math.round(r.high * 100) / 100, low: Math.round(r.low * 100) / 100, eq: Math.round(r.mid * 100) / 100 });
-  assert.deepEqual(m.range.D1, { pd_of_price: null, high: null, low: null, eq: null });
+  const kinds = r.last_bos === "up" ? ["weak", "strong"] : r.last_bos === "down" ? ["strong", "weak"] : [null, null];
+  assert.deepEqual(m.range["15m"], { pd_of_price: r.location, high: Math.round(r.high * 100) / 100, low: Math.round(r.low * 100) / 100, eq: Math.round(r.mid * 100) / 100, high_kind: kinds[0], low_kind: kinds[1] });
+  assert.deepEqual(m.range.D1, { pd_of_price: null, high: null, low: null, eq: null, high_kind: null, low_kind: null });
   for (const z of m.zones_by_chart["15m"]) assert.equal(z.pd, pdOf(z, r));
 });
 
@@ -198,4 +199,28 @@ test("SM1-7 wiring: readStrategyWithCharts returns structure_map (null without a
   // No decision, plan, guardrail or Omega code reads it.
   for (const f of ["decision-engine.mjs", "omega-engine.mjs", "ea-signal.mjs", "position-manager.mjs", "key-level-set.mjs", "key-level-confluence.mjs"]) assert.doesNotMatch(read(`src/${f}`), /structure-map|structureMap|dealingRanges/, f);
   assert.deepEqual([ENGINE_CODE_HASH.slice(0, 8), ENGINE_BEHAVIOUR_HASH.slice(0, 8)], ["21cd5981", "88a589e8"]);
+});
+
+test("SM2-1 the range's strong and weak extremes follow the last BOS; the event's pivot_time is the broken pivot's bar", () => {
+  const b = longBars();
+  const r = dealingRanges({ m15Bars: b }).m15;
+  // The sine's last swing break is up (BOS up, MS2's event): the low that caused it is strong, the high weak.
+  assert.equal(r.last_bos, "up");
+  const m = structureMap({ set: { zones: [], liquidity_targets: [] }, bars: { m15: b }, ranges: { m15: r }, price: b.at(-1).close, atrH1: 1 });
+  assert.equal(m.range["15m"].high_kind, "weak");
+  assert.equal(m.range["15m"].low_kind, "strong");
+  const down = structureMap({ set: { zones: [] }, ranges: { m15: { ...r, last_bos: "down" } }, price: 100 }).range["15m"];
+  assert.deepEqual([down.high_kind, down.low_kind], ["strong", "weak"]);
+  const none = structureMap({ set: { zones: [] }, ranges: { m15: { ...r, last_bos: null } }, price: 100 }).range["15m"];
+  assert.deepEqual([none.high_kind, none.low_kind], [null, null]);
+  // pivot_time: an ISO close time of a bar at or before the break, inside the series.
+  const e = structureRead(b).event;
+  assert.match(e.pivot_time, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+  assert.ok(b.some((x) => x.close_time === e.pivot_time));
+  const breakAt = Date.parse(b.at(-1 - e.bars_ago).close_time);
+  assert.ok(Date.parse(e.pivot_time) < breakAt, "the pivot comes before the break");
+  // publicEvent keeps it (ISO), drops anything else.
+  assert.equal(publicEvent({ ...e }).pivot_time, e.pivot_time);
+  assert.equal("pivot_time" in publicEvent({ ...e, pivot_time: "soon" }), false);
+  assert.deepEqual(analysisLeaks(publicAnalysis({ price: 100 }, { structure: { m15: { label: null, trend: null, event: e } }, structureMap: m })), []);
 });
