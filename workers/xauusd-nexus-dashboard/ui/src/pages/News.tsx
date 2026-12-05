@@ -54,7 +54,7 @@ export function HeadlinesView({ d, filter = "all", onFilter = () => {} }: { d: a
           </button>
         ))}
       </div>
-      {!all.length ? <Empty>No headlines in this window.</Empty> : !list.length ? <Empty>No headline with this bias.</Empty> : (
+      {!all.length ? <Empty>No headlines in this window.</Empty> : !list.length ? <Empty>{filter === "geopolitics" ? "No geopolitical headline in this window." : "No headline with this bias."}</Empty> : (
         <div className="space-y-1.5">
           {list.map((i: any, k: number) => (
             <div key={k} className="glass-inner px-3 py-2.5">

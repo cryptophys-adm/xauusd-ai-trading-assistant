@@ -55,7 +55,6 @@ const TLDR_SCHEMA = Object.freeze({
 
 const RULES = [
   "A bias is the likely effect of the news on the gold price: BULLISH (supports gold), BEARISH (weighs on gold) or NEUTRAL (no clear effect, or mixed).",
-  "Geopolitical risk is gold news: war, military escalation, sanctions or attacks usually support gold as a safe haven (BULLISH); a ceasefire, a peace deal or de-escalation usually weighs on it (BEARISH). Judge each headline on its own.",
   "Judge only from the headline and what it reports; say so when a headline is only loosely related to gold. Never give entry, stop loss, take profit, position size or an order."
 ].join("\n");
 

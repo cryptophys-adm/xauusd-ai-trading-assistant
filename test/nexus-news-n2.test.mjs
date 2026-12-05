@@ -82,6 +82,10 @@ test("N2-4 the views: Today's TLDR without a correction control, headlines filte
   const geo = html(u, u.HeadlinesView, { d, filter: "geopolitics" });
   for (const t of ["Missile strikes in the Middle East", ">Geopolitics</span>", "Escalation supports gold as a safe haven."]) assert.ok(geo.includes(t), t);
   assert.ok(!geo.includes("Dollar steadies"));
+  // Before the news Worker tags anything GEOPOLITICS (NEWS_GEOPOLITICS_MODE off), the filter and badge are harmless.
+  const plain = { ...d, items: d.items.filter((i) => !i.symbols.includes("GEOPOLITICS")) };
+  assert.ok(html(u, u.HeadlinesView, { d: plain, filter: "geopolitics" }).includes("No geopolitical headline in this window."));
+  assert.ok(!html(u, u.NewsTodayView, { d: plain }).includes("geopolitical"), "no badge at 0");
   const bear = html(u, u.HeadlinesView, { d, filter: "BEARISH" });
   assert.ok(bear.includes("Dollar steadies ahead of payrolls"));
   assert.ok(!bear.includes("Fed officials"));
