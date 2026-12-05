@@ -1372,7 +1372,7 @@ const WR_VIEWS: Entry[] = [
 ];
 
 const N1_VIEWS: Entry[] = [
-  { name: "N1AccountOwner", View: () => <AccountMenu role="owner" variant="header" initialOpen />, fixture: {}, shows: ["Owner", "Switch account", "Sign out", 'href="/cdn-cgi/access/logout"', 'role="menu"', 'aria-expanded="true"', "Signed in as owner"], hides: ["@", "Viewer"] },
+  { name: "N1AccountOwner", View: () => <AccountMenu role="owner" variant="header" initialOpen />, fixture: {}, shows: ["Owner", "Switch account", "Sign out", 'href="/cdn-cgi/access/logout"', 'href="/account/switch"', 'role="menu"', 'aria-expanded="true"', "Signed in as owner"], hides: ["@", "Viewer"] },
   { name: "N1AccountViewer", View: () => <AccountMenu role="viewer" variant="sidebar" initialOpen />, fixture: {}, shows: ["Viewer", "Switch account", "Sign out", "Signed in as viewer"], hides: ["@", "Owner"] },
   { name: "N1AccountClosed", View: () => <AccountMenu role="checking" variant="mobile" />, fixture: {}, shows: ["Checking", 'aria-expanded="false"'], hides: ['role="menu"'] },
   { name: "N1SideNavViewer", View: () => <SideNav current="" mobile={false} choices={{}} onToggle={N1_NOOP} navigate={N1_NOOP} role="viewer" />, fixture: {}, shows: ["Command", "War Room", "Fundamental · 2", "System · 4"], hides: ["Execution", "Omega", "Risk Gates", "#/gating"] },

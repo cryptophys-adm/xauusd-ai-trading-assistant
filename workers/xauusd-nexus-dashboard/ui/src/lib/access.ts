@@ -13,10 +13,10 @@ export const WHOAMI_PATH = "/omega/api/whoami";
 /** The Access logout of this app (same origin: the Nexus host, /omega included): Access then asks for a sign-in. */
 export const SIGN_OUT_PATH = "/cdn-cgi/access/logout";
 /**
- * Switch account: the same app logout for now (option b; the team-domain logout needs ACCESS_TEAM_DOMAIN on Nexus,
- * pending the owner's choice). After it the Access sign-in offers the identity providers again.
+ * Switch account (option a, owner 2026-12-05): the Nexus Worker's /account/switch ends this app's session and the Access
+ * team session, so the sign-in offers the identity providers again (workers/xauusd-nexus-dashboard/src/account-switch.mjs).
  */
-export const SWITCH_ACCOUNT_PATH = SIGN_OUT_PATH;
+export const SWITCH_ACCOUNT_PATH = "/account/switch";
 
 /** Pure: the role from a whoami answer; anything but is_owner === true is a viewer. */
 export const roleOf = (body: unknown): Exclude<Role, "checking"> =>
