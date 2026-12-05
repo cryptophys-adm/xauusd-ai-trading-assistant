@@ -212,7 +212,8 @@ export function publicEvent(e) {
   if (!Number.isInteger(ago) || ago < 0) return null;
   const level = r2(e.protected_level);
   const at = r2(e.level);
-  return { kind: e.kind, dir: e.dir, tier: e.tier, bars_ago: ago, ...(level != null && level > 0 ? { protected_level: level } : {}), ...(at != null && at > 0 ? { level: at } : {}) };
+  const pt = typeof e.pivot_time === "string" && Number.isFinite(Date.parse(e.pivot_time)) ? new Date(Date.parse(e.pivot_time)).toISOString() : null;
+  return { kind: e.kind, dir: e.dir, tier: e.tier, bars_ago: ago, ...(level != null && level > 0 ? { protected_level: level } : {}), ...(at != null && at > 0 ? { level: at } : {}), ...(pt ? { pivot_time: pt } : {}) };
 }
 
 /** Keys an analysis may never carry, at any depth: the decision, the plan and private data. */

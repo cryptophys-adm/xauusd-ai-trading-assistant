@@ -204,7 +204,10 @@ export function structureMap({ set = null, reading = null, bars = {}, ranges = n
     zonesByChart[chart] = keep;
     listed.push(...keep);
     const r = ranges?.[key];
-    range[chart] = { pd_of_price: PD.has(r?.location) ? r.location : null, high: r2n(r?.high), low: r2n(r?.low), eq: r2n(r?.mid) };
+    // SM2: strong = the extreme that caused the last BOS (an up break's low, a down break's high), weak = the other.
+    const lb = r?.last_bos === "up" || r?.last_bos === "down" ? r.last_bos : null;
+    range[chart] = { pd_of_price: PD.has(r?.location) ? r.location : null, high: r2n(r?.high), low: r2n(r?.low), eq: r2n(r?.mid),
+      high_kind: lb ? (lb === "down" ? "strong" : "weak") : null, low_kind: lb ? (lb === "up" ? "strong" : "weak") : null };
   }
   // Levels to watch: inside no listed zone, untaken, the nearest a side; one name at one price.
   const seen = new Set(), sides = { above: [], below: [] };
