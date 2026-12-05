@@ -319,6 +319,7 @@ import { runPendingMacroRooms, readMacroRoom } from "./macro-room.mjs";
 import { readCrowdReplay } from "./tuning-replay.mjs";
 import { applyWeighting, weightingMessage, WEIGHTING_TIMEFRAMES } from "./weighting.mjs";
 import { eaSignal, eaStatus, storeHeartbeat, readControl } from "./ea-signal.mjs";
+import { ownerReader, OWNER_READ_PATHS } from "./access-jwt.mjs";
 import { dedupeDeals, listDeals, omegaOverview, setControl, storeDeal } from "./ea-execution.mjs";
 import { closeReconcileBackfill } from "./close-reconcile.mjs";
 import { omegaHealth } from "./omega-health.mjs";
@@ -2148,6 +2149,12 @@ const INTEL_VIEW_PATHS: readonly string[] = ["/api/liquidity", "/api/chart-patte
  */
 async function handleDashboardApi(request: Request, env: Env, url: URL): Promise<Response | null> {
   if (request.method !== "GET" || !url.pathname.startsWith("/api/")) return null;
+  // N1b (owner "ya", 2026-12-05): account, positions, deals and execution state are the owner's (or an Access service
+  // token's: CI, the EA, the bridges). The Access JWT is verified here (src/access-jwt.mjs), fail closed; every other
+  // read is unchanged and needs no JWT. /api/ea/* is left as it is (the executor path).
+  if (OWNER_READ_PATHS.includes(url.pathname) && !(await ownerReader(request, env as unknown as Record<string, unknown>)).reader) {
+    return dashboardJson({ status: "error", error: "owner_only" }, 403);
+  }
   const limitParam = () => Math.min(50, Math.max(1, Number(url.searchParams.get("limit") || "20") || 20));
   if (url.pathname === "/api/status") {
     let ingestion: unknown = { error: "unreachable" };
@@ -2351,9 +2358,11 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
     // Plus synchronized Omega MT5 broker execution & TCA telemetry.
     try {
       const days = Math.min(90, Math.max(1, Number(url.searchParams.get("days") || "30") || 30));
+      // N1b: the broker state (positions, account) only for the owner or a service token; null for anyone else.
+      const brokerReader = (await ownerReader(request, env as unknown as Record<string, unknown>)).reader;
       const [ledger, omega] = await Promise.all([
         readLedger(env, { days }),
-        brokerOverview(env).catch((err) => {
+        !brokerReader ? Promise.resolve(null) : brokerOverview(env).catch((err) => {
           console.warn("brokerOverview in ledger endpoint failed:", err);
           return null;
         })

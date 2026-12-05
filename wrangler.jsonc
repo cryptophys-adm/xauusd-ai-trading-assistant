@@ -122,6 +122,11 @@
     // platform's V3 was live on the Forge and the AI Kernel (83a352e) and organism.json granted the capability.
     "COUNCIL_DECISIONS_POLL": "on",
     "OWNER_ACCESS_SUB": "6d015218-6ea2-5fc3-b4aa-cc98c5ced21a",
+    // N1b (owner "ya", 2026-12-05): the AI Worker verifies the Access JWT itself on its owner-only reads
+    // (src/access-jwt.mjs): the team's signing keys and the audience of the Access application that covers /api/*.
+    // Not secrets (the audience appears in Access's own login redirect). Unset: every owner-only read is refused.
+    "ACCESS_TEAM_DOMAIN": "cryptophys.cloudflareaccess.com",
+    "ACCESS_AUD": "33c6d911ba06a57f6dbe2fa3c1c62a5850dba526b4458fc92bad394136668965",
     "POSITION_COUNCIL_DAILY_USD": "5",
     // Decision Engine (owner 2026-11-10: "nyalakan GLOBAL_DECISION_WEIGHTED"): the B-11 extended witnesses
     // (key levels, regime, cross-timeframe trend, macro drivers; session as context) count in the quorum
