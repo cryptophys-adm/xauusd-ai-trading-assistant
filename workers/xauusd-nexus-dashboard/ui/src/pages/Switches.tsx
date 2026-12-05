@@ -12,8 +12,8 @@ import {
   type Change, type ConfirmText, type Source, type SwitchGroup, type SwitchRow
 } from "../lib/featureSwitches";
 
-// Settings › Feature switches (FS1; owner 2026-11-25, relayed: "supaya bisa dikontrol perlu panel khusus pengaturan on off
-// untuk semua fitur ini"; the owner-reviewed mockup "Nexus FS1 Feature switches"). Every owner-facing switch from GET
+// System › Feature Switches (FS1; owner 2026-11-25, relayed: "supaya bisa dikontrol perlu panel khusus pengaturan on off
+// untuk semua fitur ini"; the owner-reviewed mockup "Nexus FS1 Feature Switches"). Every owner-facing switch from GET
 // /omega/api/feature-switches (src/feature-switch-store.mjs), each row only its label and key, its control on the same
 // line, a source chip and the era / ev / emergency-stop marks; everything else in its ⓘ tooltip (owner: no cosmetic
 // text). Controls only when viewer.can_control, never on a read-only row; every change confirms, and the one write is
@@ -211,8 +211,8 @@ export function SwitchesHeading({ d, right }: { d: any; right?: ReactNode }) {
     <div className="flex flex-col gap-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="flex items-center gap-2.5 text-[20px] font-semibold text-fg"><ToggleRight className="h-[18px] w-[18px] text-ok" aria-hidden="true" />Feature switches</h1>
-          <span className="text-[11px] text-muted">Settings{loaded ? ` · ${sw.canControl ? "owner" : "viewer"}` : ""}</span>
+          <h1 className="flex items-center gap-2.5 text-[20px] font-semibold text-fg"><ToggleRight className="h-[18px] w-[18px] text-ok" aria-hidden="true" />Feature Switches</h1>
+          <span className="text-[11px] text-muted">System{loaded ? ` · ${sw.canControl ? "owner" : "viewer"}` : ""}</span>
         </div>
         {right}
       </div>

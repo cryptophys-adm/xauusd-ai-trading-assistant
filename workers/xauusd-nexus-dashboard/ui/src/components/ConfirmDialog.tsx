@@ -14,7 +14,7 @@ export interface ConfirmOptions {
    */
   tone?: "ok" | "late" | "fault";
   /**
-   * FS1: text the person types before the confirm button works (an emergency stop's key on the Feature switches page).
+   * FS1: text the person types before the confirm button works (an emergency stop's key on the Feature Switches page).
    * Absent: the dialog is as before.
    */
   typed?: string;

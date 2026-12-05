@@ -169,7 +169,9 @@ test("NF10 sentence-case labels without letter spacing, in the label grey; acron
   const header = shell.slice(shell.indexOf("<header"), shell.indexOf("</header>") + 9);
   const outside = shell.replace(header, "");
   assert.doesNotMatch(outside, /\buppercase\b|\btracking-/, "the sidebar group headings, the soon tag and the footer");
-  assert.match(shell, /<div className="mb-1\.5 px-3 text-\[11px\] font-medium text-muted">\{g\.title\}<\/div>/);
+  // N1: the group heading is a button (aria-expanded) in the same label grey; its words from groupHeader.
+  assert.match(shell, /<button type="button" onClick=\{\(\) => onToggle\(g\)\} aria-expanded=\{shown\}[^>]*text-\[11px\] font-medium text-muted[^>]*>/);
+  assert.match(shell, /<span>\{groupHeader\(g, shown\)\}<\/span>/);
   for (const f of ["pages/Scorecards.tsx", "pages/Shadow.tsx"]) {
     assert.equal((src(f).match(/<div className="flex items-center gap-1\.5 text-\[11px\] font-medium text-muted">/g) ?? []).length, 4, `${f}: the four KPI labels`);
   }

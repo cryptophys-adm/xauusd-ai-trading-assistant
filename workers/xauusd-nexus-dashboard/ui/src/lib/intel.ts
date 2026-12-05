@@ -134,7 +134,7 @@ export type SmcRead = keyof typeof SMC_READS;
 
 /**
  * The Gating page's reads (Execution › Gating, owner 2026-12-02; GET only, one poll each at 60 s): its own view,
- * GET /api/gating (src/gating-view.mjs, through the Nexus /api/* proxy), and the Feature switches page's own read
+ * GET /api/gating (src/gating-view.mjs, through the Nexus /api/* proxy), and the Feature Switches page's own read
  * (FS_PATH) for its viewer.can_control, the owner gate of FS1 and Omega (the AI Worker's read API has
  * no viewer). The page's changes go only through the owner's existing routes (lib/gating.ts CONTROL_ROUTES).
  */

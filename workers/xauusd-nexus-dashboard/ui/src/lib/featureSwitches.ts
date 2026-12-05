@@ -1,5 +1,5 @@
-// FS1, the owner's Feature switches page (owner 2026-11-25, relayed: "supaya bisa dikontrol perlu panel khusus pengaturan
-// on off untuk semua fitur ini"; owner-reviewed mockup "Nexus FS1 Feature switches"). Pure: the GET payload of
+// FS1, the owner's Feature Switches page (owner 2026-11-25, relayed: "supaya bisa dikontrol perlu panel khusus pengaturan
+// on off untuk semua fitur ini"; owner-reviewed mockup "Nexus FS1 Feature Switches"). Pure: the GET payload of
 // /omega/api/feature-switches read null-safely (src/feature-switch-store.mjs featureSwitchesPayload is the contract), the
 // control of each row, the confirm of each change, the text of each POST error, the two desktop columns, and the one
 // write: POST /omega/api/feature-switches (the Omega Worker's owner-only route; an Omega setting row goes through the

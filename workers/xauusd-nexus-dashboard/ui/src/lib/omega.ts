@@ -31,6 +31,9 @@ async function readStatus(): Promise<OmegaStatus | null> {
   }
 }
 
-export function useOmegaStatus(): OmegaStatus | null {
-  return usePoll(readStatus, 60_000).data ?? null;
+/** N1-B: `enabled` false (anyone but the confirmed owner) sends no read and gives null. */
+const NONE = async (): Promise<OmegaStatus | null> => null;
+export function useOmegaStatus(enabled = true): OmegaStatus | null {
+  const data = usePoll(enabled ? readStatus : NONE, enabled ? 60_000 : 0, [enabled]).data ?? null;
+  return enabled ? data : null;
 }

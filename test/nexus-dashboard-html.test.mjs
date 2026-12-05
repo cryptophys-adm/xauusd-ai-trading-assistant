@@ -83,7 +83,8 @@ test("the UI keeps the Console's obsidian palette and calls only same-origin rea
   // The plan ladder moved to its own pure file with the EZ1 entry zone (components/PlanLadder.tsx, 2026-11-23).
   const decision = ui("src/components/GlobalDecision.tsx") + ui("src/components/PlanLadder.tsx");
   for (const word of ["Global decision", "Decision", "Bias", "Direction", "TP1", "TP2", "Stop", "Entry", "R</span>", "H1 chain"]) assert.ok(decision.includes(word), word);
-  assert.ok(assistant.indexOf("<GlobalDecision") >= 0 && assistant.indexOf("<GlobalDecision") < assistant.indexOf("<SentimentCard"), "the global decision leads the right panel");
+  // War Room 2026-12-05: sentiment and the session clock moved to the strip above the chart; the decision still leads.
+  assert.ok(assistant.indexOf("<GlobalDecision") >= 0 && assistant.indexOf("<GlobalDecision") < assistant.indexOf("<TrendLadder"), "the global decision leads the right panel");
   assert.doesNotMatch(assistant, /GlobalConclusion|StrategyPanel/, "the two former cards are merged");
   // Key Level Agent (owner decision 2026-11-06): the candidate zones of every chart's key levels.
   // Backlog item 18 (owner approval 2026-11-09): one Key levels panel with the active tab's
@@ -106,7 +107,7 @@ test("the UI keeps the Console's obsidian palette and calls only same-origin rea
   for (const word of ["key_levels?.candidates", "createPriceLine", "\"Stop\"", "TP1", "TP2", ">Zones<"]) assert.ok(chartSrc.includes(word), word);
   assert.match(ui("src/lib/zones-primitive.ts"), /drawBackground/, "the bands sit behind the candles");
   for (const card of ["Market sentiment", "Trend by timeframe", "Macro trend", "Intraday trend", "Swing trend", "Structure", "Confirmation", "Levels", "Regime", "Agent consensus", "Macro drivers", "Session clock"]) assert.ok(assistant.includes(card), card);
-  assert.ok(assistant.indexOf("<GlobalConclusion />") < assistant.indexOf("<SentimentCard />"), "the Global Conclusion comes first");
+  assert.ok(assistant.indexOf("<GlobalConclusion />") < assistant.indexOf("<TrendLadder"), "the Global Conclusion comes first");
   const api = ui("src/lib/api.ts");
   assert.doesNotMatch(api, /method:\s*"(POST|PUT|DELETE)"/);
   const wrangler = readFileSync(join(root, "workers/xauusd-nexus-dashboard/wrangler.jsonc"), "utf8");
@@ -116,7 +117,7 @@ test("the UI keeps the Console's obsidian palette and calls only same-origin rea
 test("a grouped left sidebar routes the analytic layers; the Performance page reads the Signal Ledger in R", () => {
   const ui = (p) => readFileSync(join(root, "workers/xauusd-nexus-dashboard/ui", p), "utf8");
   const shell = ui("src/components/AppShell.tsx");
-  for (const group of ['title: "Live"', 'title: "Analytics"', 'title: "Market"', 'title: "Intelligence"']) assert.ok(shell.includes(group), group);
+  for (const group of ['title: "Command"', 'title: "Execution"', 'title: "Fundamental"', 'title: "Technical"', 'title: "Intelligence"', 'title: "Analytics"', 'title: "System"']) assert.ok(shell.includes(group), group);
   assert.match(shell, /<aside[^>]*aria-label="Nexus"/);
   assert.match(shell, /key: "performance"/);
   assert.match(ui("src/App.tsx"), /performance: Performance/);

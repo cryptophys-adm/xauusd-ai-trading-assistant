@@ -54,6 +54,11 @@
       { "name": "PUSH_HUB", "class_name": "PushHub" }
     ]
   },
+  // N1-B Switch account (owner 2026-12-05): the Access team domain, the same value as the Omega Worker's
+  // ACCESS_TEAM_DOMAIN; GET /account/switch redirects to its logout (src/account-switch.mjs).
+  "vars": {
+    "ACCESS_TEAM_DOMAIN": "cryptophys.cloudflareaccess.com"
+  },
   "migrations": [
     { "tag": "v1-push-hub", "new_sqlite_classes": ["PushHub"] }
   ],

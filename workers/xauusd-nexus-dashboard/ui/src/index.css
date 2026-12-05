@@ -84,3 +84,12 @@
   .chart-swatch { opacity: 1 !important; }
   .chart-swatch-peak { forced-color-adjust: none; border-top-color: GrayText !important; }
 }
+
+/* The header's running line (components/StatusMarquee.tsx): right to left, paused under the pointer, still for reduced motion. */
+@keyframes nexus-marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.nexus-marquee-track { animation-name: nexus-marquee; animation-timing-function: linear; animation-iteration-count: infinite; }
+.nexus-marquee:hover .nexus-marquee-track, .nexus-marquee:focus-within .nexus-marquee-track { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .nexus-marquee { overflow-x: auto; }
+  .nexus-marquee-track { animation: none; padding-left: 1.5rem; }
+}

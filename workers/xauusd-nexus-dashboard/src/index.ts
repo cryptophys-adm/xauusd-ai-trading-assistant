@@ -19,6 +19,7 @@
 import { DurableObject } from "cloudflare:workers";
 // @ts-ignore: plain ES module, typed by its JSDoc
 import { PushHubCore, PUSH_HUB_NAME, nexusStreamRequest } from "./push-hub.mjs";
+import { ACCOUNT_SWITCH_PATH, accountSwitchResponse } from "./account-switch.mjs";
 
 /**
  * The push hub (ADR-0015 "Organs as cells", phase 1; owner 2026-11-14: "C. mulai kerjakan"; src/push-hub.mjs):
@@ -106,11 +107,17 @@ interface Env {
   OMEGA_PAGE?: { fetch(request: Request): Promise<Response> };
   ASSETS?: { fetch(request: Request): Promise<Response> };
   PUSH_HUB?: { getByName(name: string): { fetch(request: Request): Promise<Response> } };
+  /** The Access team domain (<team>.cloudflareaccess.com), copied from the Omega Worker's config: Switch account. */
+  ACCESS_TEAM_DOMAIN?: string;
 }
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+
+    // N1-B Switch account (owner 2026-12-05, option a): end this app's Access session and the team session, then the
+    // Access sign-in offers the identity providers again (src/account-switch.mjs; fail closed to the app's sign-out).
+    if (url.pathname === ACCOUNT_SWITCH_PATH) return accountSwitchResponse(request, env);
 
     // The push hub's WebSocket (behind the same Access sign-in as every page): the snapshots of the topics the
     // page subscribes to, as they change. Without the binding the page keeps polling.

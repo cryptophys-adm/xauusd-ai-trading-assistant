@@ -47,14 +47,15 @@ const clean = (html) => assert.doesNotMatch(html, /\bNaN\b|\bundefined\b|\[objec
 /** The page's text, one text node per line (the tags removed). */
 const textOf = (html) => html.replace(/<[^>]+>/g, "\n").split("\n").map((t) => t.trim()).filter(Boolean);
 
-test("LQ1 NAV and PAGES: Liquidity at /#/liquidity, key liquidity, icon Droplets, after Strategy agents, Opening range (C4) and Chart patterns (C3)", () => {
+test("LQ1 NAV and PAGES: Liquidity at /#/liquidity, key liquidity, icon Droplets, in Technical (N1)", () => {
   const shell = src("components/AppShell.tsx");
-  const intel = shell.slice(shell.indexOf('{ title: "Intelligence"'), shell.indexOf('{ title: "Settings"'));
+  // N1 (owner 2026-12-05): the Technical group.
+  const intel = shell.slice(shell.indexOf('{ title: "Technical"'), shell.indexOf('{ title: "Intelligence"'));
   const labels = [...intel.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(labels, ["Aether", "Model & Learning", "Strategy agents", "Opening range", "Chart patterns", "Harmonics", "Market structure", "Liquidity", "Zones", "AMD structure", "Neuron allocation", "Decision audit", "Alerts"]);
+  assert.deepEqual(labels, ["Market Structure", "Supply & Demand", "Liquidity", "AMD Cycle", "Opening Range (ORB)", "Chart Patterns", "Harmonics"]);
   assert.match(intel, /\{ label: "Liquidity", href: "\/#\/liquidity", key: "liquidity", icon: Droplets \}/);
   assert.match(shell, /import \{[^}]*\bDroplets\b[^}]*\} from "lucide-react";/);
-  assert.match(intel, /\{ label: "Opening range", href: "\/#\/orb", key: "orb", icon: Sunrise \}/, "Opening range came with its own track (C4)");
+  assert.match(intel, /\{ label: "Opening Range \(ORB\)", href: "\/#\/orb", key: "orb", icon: Sunrise \}/, "Opening range came with its own track (C4)");
   const app = src("App.tsx");
   assert.match(app, /import Liquidity from "\.\/pages\/Liquidity";/);
   assert.match(app, /strategy: Strategy, orb: Orb, patterns: Patterns, liquidity: Liquidity,/);
@@ -212,7 +213,7 @@ test("LQ5d LENS_LEVEL_READINGS off (the seed's answer): the level moves and the 
   const op = effects(off);
   // The level moves: the heading and its hint as when filled, then the off line in grey and the link to the switch.
   assert.match(op, /Level moves<span tabindex="0" role="note" aria-label="Each row is a protective lock/, "the heading with its hint");
-  assert.match(op, /<span class="min-w-0 text-\[12px\] text-off">Not recorded: LENS_LEVEL_READINGS is off\.<\/span><a href="\/#\/switches" [^>]*>(?:<svg(?:(?!<\/svg>).)*<\/svg>)Feature switches<\/a>/s, "the off line in grey, the link to Feature switches");
+  assert.match(op, /<span class="min-w-0 text-\[12px\] text-off">Not recorded: LENS_LEVEL_READINGS is off\.<\/span><a href="\/#\/switches" [^>]*>(?:<svg(?:(?!<\/svg>).)*<\/svg>)Feature Switches<\/a>/s, "the off line in grey, the link to Feature switches");
   assert.equal((op.match(/href="\/#\/switches"/g) ?? []).length, 1);
   // The skip: not scored, the switch named, in grey; never an outcome colour.
   assert.match(op, /<td[^>]*>skip<\/td>(?:(?!<\/tr>).)*<td[^>]*>1<\/td>(?:(?!<\/tr>).)*class="chip border-white\/10 bg-white\/4 text-fg-2">not scored<\/span><span class="text-muted">LENS_LEVEL_READINGS off<\/span>/s);

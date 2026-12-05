@@ -187,7 +187,8 @@ test("EZ1-6 render-check variants: zone with the engine on, the engine off (the 
   assert.ok(on.includes("Entry zone 2684.20–2685.60 · feed scale"), on);
   assert.ok(on.includes("Entry 2684.20–2685.60 zone · feed scale plan 2684.90 · key zone 2683.60–2686.60 · pullback"), on);
   assert.ok(on.includes("rule EZ1 in the zone · EZ1b near edge 2685.60 feed · allowed"), on);
-  assert.ok(on.includes("needs planner.codes · intents[].entry_zone, zone_from, entry_basis from GET /omega/api/overview Omega page"), on);
+  // N1-B: the "Omega page" link only for the confirmed owner; a server render has no role yet (checking), so no link.
+  assert.ok(on.includes("needs planner.codes · intents[].entry_zone, zone_from, entry_basis from GET /omega/api/overview") && !on.includes(">Omega page</a>"), on);
   // Engine off: the strategy plan's zone, and no EZ1b (the strategy plan carries no entry_zone_mode).
   const off = textOf(u.render(view("EZ1DecisionEngineOff").View, u.EZ1_ENGINE_OFF));
   assert.ok(off.includes("Entry zone 2684.30–2685.50 · feed scale") && !off.includes("EZ1b"), off);
