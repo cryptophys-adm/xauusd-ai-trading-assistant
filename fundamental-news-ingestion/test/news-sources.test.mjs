@@ -30,6 +30,15 @@ test("a headline is tagged with the system's symbols; the Fed's own feeds are ab
   assert.deepEqual(symbolsOf("Oil extends losses on OPEC supply worries"), ["TVC:USOIL"]);
   assert.deepEqual(symbolsOf("EUR/JPY consolidates near highs"), []);
   assert.deepEqual(symbolsOf("Board announces a new member", "fed"), ["TVC:DXY"]);
+  // Owner 2026-12-05: geopolitics is gold news too (the safe-haven bid), relevant on its own.
+  assert.deepEqual(symbolsOf("Missile strikes hit Kyiv as Russia escalates"), ["GEOPOLITICS"]);
+  assert.deepEqual(symbolsOf("EU agrees new sanctions package"), ["GEOPOLITICS"]);
+  assert.deepEqual(symbolsOf("Gold jumps on safe-haven demand after Middle East air strikes"), ["OANDA:XAUUSD", "GEOPOLITICS"]);
+  assert.deepEqual(symbolsOf("Oil rises as Houthi attacks disrupt Red Sea shipping"), ["TVC:USOIL", "GEOPOLITICS"]);
+  assert.deepEqual(symbolsOf("Ceasefire talks resume in Gaza"), ["GEOPOLITICS"]);
+  for (const t of ["Dock workers strike at Rotterdam", "Trade tension eases in equity markets", "Strike price data for options"]) assert.deepEqual(symbolsOf(t), [], t);
+  const gdelt = NEWS_SOURCES.find((x) => x.id === "gdelt");
+  for (const w of ["geopolitical", "sanctions", '"safe haven"']) assert.ok(decodeURIComponent(gdelt.url).includes(w), w);
   assert.ok(similarity("Gold climbs as dollar slips", "Gold climbs while the dollar slips") >= 0.5);
   assert.ok(similarity("Gold climbs", "Oil falls") < 0.5);
 });

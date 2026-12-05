@@ -55,8 +55,13 @@ test("N2-2 the reads are the AI Worker's existing news routes only (no new feed,
 test("N2-3 the pure helpers: bias filter, articles by source, model output, percent", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
   const items = fx("daily").daily.items;
-  assert.equal(u.filterHeadlines(items, "all").length, 5);
-  assert.deepEqual(u.filterHeadlines(items, "BULLISH").map((i) => i.bias), ["BULLISH", "BULLISH"]);
+  assert.equal(u.filterHeadlines(items, "all").length, 6);
+  assert.deepEqual(u.filterHeadlines(items, "BULLISH").map((i) => i.bias), ["BULLISH", "BULLISH", "BULLISH"]);
+  // Owner 2026-12-05 ("pastikan geo politic juga menjadi issue related"): the news Worker's GEOPOLITICS topic tag.
+  assert.deepEqual(u.filterHeadlines(items, "geopolitics").map((i) => i.title), ["Missile strikes in the Middle East lift safe-haven demand"]);
+  assert.equal(u.isGeopolitical({ symbols: ["OANDA:XAUUSD", "GEOPOLITICS"] }), true);
+  assert.equal(u.isGeopolitical({ symbols: ["TVC:DXY"] }), false);
+  assert.equal(u.isGeopolitical(null), false);
   assert.deepEqual(u.filterHeadlines(items, "untagged").map((i) => i.title), ["Markets await US jobs report"]);
   assert.deepEqual(u.filterHeadlines([null, 3, { title: 7 }, { title: "x", bias: "BEARISH" }], "all"), [{ title: "x", bias: "BEARISH" }]);
   assert.deepEqual(u.filterHeadlines(undefined, "all"), []);
@@ -73,7 +78,10 @@ test("N2-4 the views: Today's TLDR without a correction control, headlines filte
   const u = await ui();
   const d = fx("daily").daily;
   const today = html(u, u.NewsTodayView, { d });
-  for (const t of ["Today&#x27;s news", "Gold leans bullish", "Central bank buying stays firm", "Gold ▲ +0.8%", "DXY ▼ -0.3%", "USDT mcap —", "never an order", 'href="/#/calendar"']) assert.ok(today.includes(t), t);
+  for (const t of ["Today&#x27;s news", "Gold leans bullish", "Central bank buying stays firm", "Gold ▲ +0.8%", "DXY ▼ -0.3%", "USDT mcap —", "never an order", 'href="/#/calendar"', "1 geopolitical"]) assert.ok(today.includes(t), t);
+  const geo = html(u, u.HeadlinesView, { d, filter: "geopolitics" });
+  for (const t of ["Missile strikes in the Middle East", ">Geopolitics</span>", "Escalation supports gold as a safe haven."]) assert.ok(geo.includes(t), t);
+  assert.ok(!geo.includes("Dollar steadies"));
   const bear = html(u, u.HeadlinesView, { d, filter: "BEARISH" });
   assert.ok(bear.includes("Dollar steadies ahead of payrolls"));
   assert.ok(!bear.includes("Fed officials"));

@@ -8,7 +8,7 @@ import { get } from "../lib/api";
 import { usePoll } from "../lib/usePoll";
 import { ago } from "../lib/format";
 import { useSystemHealth } from "../lib/health";
-import { BIAS_FILTERS, NEWS_READS, NEWS_TABS, SHADOW_STATUS, bySource, filterHeadlines, hasModelOutput, newsHref, newsTabOf, pct, type BiasFilter, type NewsTab } from "../lib/news";
+import { BIAS_FILTERS, NEWS_READS, isGeopolitical, NEWS_TABS, SHADOW_STATUS, bySource, filterHeadlines, hasModelOutput, newsHref, newsTabOf, pct, type BiasFilter, type NewsTab } from "../lib/news";
 import { NewsSourcesView } from "./Status";
 
 // N2, Fundamental › News (#/news, the doc's section "New page: Fundamental › News"): five tabs over the AI Worker's
@@ -28,10 +28,11 @@ export function NewsTodayView({ d }: { d: any }) {
   if (!d) return <Empty>No news analysis yet.</Empty>;
   const c = d.counts ?? {};
   const ctx = d.context ?? {};
+  const geo = Array.isArray(d.items) ? d.items.filter(isGeopolitical).length : 0;
   return (
     <div className="space-y-3" data-news-tab="today">
       <ConclusionHero c={d.tldr} title="Today's news" waiting="No TLDR yet."
-        badges={<><Badge tone="slate">updated {ago(d.run_at)}</Badge><Badge tone="ok">{Array.isArray(d.items) ? d.items.length : 0} headlines</Badge></>}
+        badges={<><Badge tone="slate">updated {ago(d.run_at)}</Badge><Badge tone="ok">{Array.isArray(d.items) ? d.items.length : 0} headlines</Badge>{geo ? <Badge tone="late">{geo} geopolitical</Badge> : null}</>}
         constraint={<><span className="eyebrow">Headlines</span><Stance value="BULLISH" />{c.bullish ?? 0}<Stance value="BEARISH" />{c.bearish ?? 0}<Stance value="NEUTRAL" />{c.neutral ?? 0}</>}
         confirmation={<div className="flex flex-wrap items-center gap-3"><span className="eyebrow">24h</span><Move x={ctx.gold} name="Gold" /><Move x={ctx.dollar} name="DXY" /><Move x={ctx.oil} name="WTI" /><Move x={ctx.usdt} name="USDT mcap" /></div>} />
       <p className="text-[11px] text-muted">A fundamental reading, never an order. Release times and the news blackout are on <a href="/#/calendar" className="text-cyan-300 hover:underline">Economic Calendar</a>.</p>
@@ -45,7 +46,7 @@ export function HeadlinesView({ d, filter = "all", onFilter = () => {} }: { d: a
   const list = filterHeadlines(d?.items, filter);
   return (
     <div className="space-y-3" data-news-tab="headlines">
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by gold bias">
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter headlines">
         {BIAS_FILTERS.map(([k, label]) => (
           <button key={k} type="button" aria-pressed={filter === k} onClick={() => onFilter(k)}
             className={clsx("min-h-[32px] rounded-md border px-2.5 text-[12px]", filter === k ? "border-cyan-400/40 bg-cyan-400/10 text-white" : "border-white/10 text-fg-2 hover:text-fg")}>
@@ -57,7 +58,7 @@ export function HeadlinesView({ d, filter = "all", onFilter = () => {} }: { d: a
         <div className="space-y-1.5">
           {list.map((i: any, k: number) => (
             <div key={k} className="glass-inner px-3 py-2.5">
-              <div className="mb-1 flex items-center gap-2 text-[11px] text-muted">{i.bias ? <Stance value={i.bias} /> : <span>untagged</span>}<span>{ago(i.published_at)}</span></div>
+              <div className="mb-1 flex items-center gap-2 text-[11px] text-muted">{i.bias ? <Stance value={i.bias} /> : <span>untagged</span>}{isGeopolitical(i) ? <Badge tone="late">Geopolitics</Badge> : null}<span>{ago(i.published_at)}</span></div>
               {typeof i.url === "string" && /^https?:\/\//.test(i.url) ? <a href={i.url} target="_blank" rel="noopener noreferrer" className="text-[12.5px] leading-snug text-slate-200 hover:text-cyan-200">{i.title}</a> : <span className="text-[12.5px] leading-snug text-slate-200">{i.title}</span>}
               {i.why ? <p className="mt-1 text-[11.5px] text-fg-2">{i.why}</p> : null}
             </div>

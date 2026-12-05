@@ -30,7 +30,7 @@
       }
     },
     "counts": {
-      "bullish": 2,
+      "bullish": 3,
       "bearish": 1,
       "neutral": 1,
       "untagged": 1
@@ -45,6 +45,16 @@
         ],
         "bias": "BULLISH",
         "why": "A slower path for real yields supports gold."
+      },
+      {
+        "title": "Missile strikes in the Middle East lift safe-haven demand",
+        "url": "https://example.com/g",
+        "published_at": "2026-12-04T11:00:00.000Z",
+        "symbols": [
+          "GEOPOLITICS"
+        ],
+        "bias": "BULLISH",
+        "why": "Escalation supports gold as a safe haven."
       },
       {
         "title": "Central bank gold buying stays firm in November",

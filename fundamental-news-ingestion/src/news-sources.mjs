@@ -22,7 +22,9 @@ export const BACKOFF_AFTER_FAILURES = 3;
 export const BACKOFF_EVERY_HOURS = 6;
 const HOUR_MS = 3_600_000;
 const MAX_KEPT = 30;
-const GDELT_QUERY = '(gold OR bullion OR XAUUSD OR "Federal Reserve" OR "Treasury yields" OR "dollar index" OR "crude oil")';
+// Owner 2026-12-05 ("pastikan geo politic juga menjadi issue related"): geopolitical risk is gold news too (the
+// safe-haven bid), so GDELT is also asked for it, in a few precise terms that do not flood its 75 records.
+const GDELT_QUERY = '(gold OR bullion OR XAUUSD OR "Federal Reserve" OR "Treasury yields" OR "dollar index" OR "crude oil" OR geopolitical OR sanctions OR "safe haven")';
 
 /** The sources, by id. A change is a reviewed PR. */
 export const NEWS_SOURCES = Object.freeze([
@@ -94,7 +96,11 @@ export function parseGdelt(json) {
 const SYMBOL_WORDS = Object.freeze([
   ["OANDA:XAUUSD", /\b(gold|bullion|xau|precious metals?)\b/i],
   ["TVC:USOIL", /\b(oil|crude|wti|brent|opec)\b/i],
-  ["TVC:DXY", /\b(dollar|usd|dxy|fed|fomc|federal reserve|powell|treasur(y|ies)|yields?|cpi|inflation|payrolls?|nfp|jobless|pce|gdp)\b/i]
+  ["TVC:DXY", /\b(dollar|usd|dxy|fed|fomc|federal reserve|powell|treasur(y|ies)|yields?|cpi|inflation|payrolls?|nfp|jobless|pce|gdp)\b/i],
+  // Owner 2026-12-05 ("pastikan geo politic juga menjadi issue related"): a geopolitical headline is relevant on its own
+  // (war, sanctions, military escalation or a ceasefire move the safe-haven bid), tagged GEOPOLITICS (a topic, not a
+  // market symbol). Words chosen to stay specific: no bare "strike" (labour) or "tension" (a market word).
+  ["GEOPOLITICS", /\b(geopolitic(s|al)|wars?|warfare|invasion|invades?|missiles?|air ?strikes?|drone strikes?|bombing|shelling|military|troops|sanctions?|embargo|ceasefire|truce|nuclear|coup|terror(ist|ism)? attacks?|escalation|hostilities|nato|safe[- ]haven|red sea|houthis?|hezbollah|hamas|gaza|ukraine|kremlin|taiwan strait|north korea)\b/i]
 ]);
 // A source's topic: the symbol its every item is about (the Fed's and the ECB's own feeds are about the dollar).
 const TOPIC_SYMBOL = Object.freeze({ fed: "TVC:DXY", ecb: "TVC:DXY" });
@@ -160,7 +166,7 @@ async function fetchSource(source, fetcher) {
 }
 
 /**
- * One hourly shadow run: reads every source, keeps the relevant headlines (those about gold, oil or the dollar),
+ * One hourly shadow run: reads every source, keeps the relevant headlines (those about gold, oil, the dollar or geopolitics),
  * de-duplicates them, compares the last hour with TradingView's headlines, and stores the result (KV
  * news:shadow:last and the day's totals). Never throws; never touches what the rooms read.
  */

@@ -22,13 +22,19 @@ export function newsTabOf(hash: string): NewsTab {
 }
 export const newsHref = (t: NewsTab) => (t === "today" ? "/#/news" : `/#/news/${t}`);
 
-export type BiasFilter = "all" | "BULLISH" | "BEARISH" | "NEUTRAL" | "untagged";
-export const BIAS_FILTERS: readonly [BiasFilter, string][] = [["all", "All"], ["BULLISH", "Bullish"], ["BEARISH", "Bearish"], ["NEUTRAL", "Neutral"], ["untagged", "Untagged"]];
+/** The news Worker's topic tag for a geopolitical headline (owner 2026-12-05: "pastikan geo politic juga menjadi issue related"). */
+export const GEOPOLITICS = "GEOPOLITICS";
+/** Pure: whether a headline is tagged geopolitical (war, sanctions, escalation, a ceasefire). */
+export const isGeopolitical = (i: any): boolean => Array.isArray(i?.symbols) && i.symbols.includes(GEOPOLITICS);
 
-/** Pure: the daily headlines that pass a bias filter (untagged: no bias). Null-safe. */
+export type BiasFilter = "all" | "BULLISH" | "BEARISH" | "NEUTRAL" | "untagged" | "geopolitics";
+export const BIAS_FILTERS: readonly [BiasFilter, string][] = [["all", "All"], ["BULLISH", "Bullish"], ["BEARISH", "Bearish"], ["NEUTRAL", "Neutral"], ["untagged", "Untagged"], ["geopolitics", "Geopolitics"]];
+
+/** Pure: the daily headlines that pass a filter (a bias; untagged: no bias; geopolitics: the topic tag). Null-safe. */
 export function filterHeadlines(items: unknown, f: BiasFilter): any[] {
   const list = (Array.isArray(items) ? items : []).filter((i) => i && typeof i === "object" && typeof i.title === "string");
   if (f === "all") return list;
+  if (f === "geopolitics") return list.filter(isGeopolitical);
   if (f === "untagged") return list.filter((i) => i.bias !== "BULLISH" && i.bias !== "BEARISH" && i.bias !== "NEUTRAL");
   return list.filter((i) => i.bias === f);
 }
