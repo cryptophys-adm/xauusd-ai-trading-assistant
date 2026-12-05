@@ -12,8 +12,7 @@
 import { AccountMenu } from "../src/components/AccountMenu";
 import { OwnerOnly } from "../src/components/OwnerOnly";
 import { SideNav } from "../src/components/AppShell";
-import { PriceTicker } from "../src/components/PriceTicker";
-import { tickerOf } from "../src/lib/ticker";
+import { TvQuote } from "../src/components/TvQuote";
 import { createElement, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import lens from "../../../../test/fixtures/nexus-intel/lens.json";
@@ -1343,17 +1342,10 @@ const GATING_VIEWS: Entry[] = [
 
 /**
  * N1-B and N1-C (owner 2026-12-05, relayed): the account menu (Owner and Viewer, open), the sidebar as a viewer (no
- * Execution) and as the owner, the Owner only page (denied and checking), and the header ticker in each state over a
- * synthetic /api/ohlcv M5 body (the day's first bar at 22:00 UTC, 17:00 New York; the last bar closing 14:00 UTC).
+ * Execution) and as the owner, the Owner only page (denied and checking), and the header's TradingView widget frames
+ * (the quote and the tape; the real widget does not render in a static render: the frame, its URL and the attribution do).
  */
 const N1_NOOP = () => {};
-const n1Bar = (iso: string, o: number, c: number) => { const t = Date.parse(iso) / 1000; return { time: t, open: o, high: Math.max(o, c) + 0.4, low: Math.min(o, c) - 0.4, close: c, volume: 120, src: "mt5" }; };
-const N1_OHLCV = {
-  symbol: "XAUUSD", timeframe: "M5", interval_seconds: 300, provider: "fixture", basis: "MT5 broker closed bars (forming bar excluded)", sources: { mt5: 5, tradingview: 0 },
-  candles: [n1Bar("2026-12-04T21:50:00Z", 2648.1, 2648.9), n1Bar("2026-12-04T21:55:00Z", 2648.9, 2649.6), n1Bar("2026-12-04T22:00:00Z", 2650.0, 2650.8), n1Bar("2026-12-05T13:50:00Z", 2661.2, 2661.9), n1Bar("2026-12-05T13:55:00Z", 2661.9, 2662.4)]
-};
-const N1_DOWN = { ...N1_OHLCV, candles: [...N1_OHLCV.candles.slice(0, 4), n1Bar("2026-12-05T13:55:00Z", 2661.9, 2646.5)] };
-const tickerView = (now: string, closed: boolean, compact = false) => ({ d }: { d: any }) => <PriceTicker t={tickerOf(d, Date.parse(now), closed)} compact={compact} />;
 const N1_VIEWS: Entry[] = [
   { name: "N1AccountOwner", View: () => <AccountMenu role="owner" variant="header" initialOpen />, fixture: {}, shows: ["Owner", "Switch account", "Sign out", 'href="/cdn-cgi/access/logout"', 'role="menu"', 'aria-expanded="true"', "Signed in as owner"], hides: ["@", "Viewer"] },
   { name: "N1AccountViewer", View: () => <AccountMenu role="viewer" variant="sidebar" initialOpen />, fixture: {}, shows: ["Viewer", "Switch account", "Sign out", "Signed in as viewer"], hides: ["@", "Owner"] },
@@ -1363,13 +1355,9 @@ const N1_VIEWS: Entry[] = [
   { name: "N1SideNavOwner", View: () => <SideNav current="gating" mobile={false} choices={{}} onToggle={N1_NOOP} navigate={N1_NOOP} role="owner" />, fixture: {}, shows: ["Execution", ">Omega</a>", ">Risk Gates</a>", 'aria-current="page"'] },
   { name: "N1OwnerOnly", View: () => <OwnerOnly role="viewer" page="Risk Gates" />, fixture: {}, shows: ["Owner only", "Execution › Risk Gates", "Risk Gates is for the owner", "Back to War Room", "Sign out", "Switch account"], hides: ["Checking access"] },
   { name: "N1OwnerOnlyOmega", View: () => <OwnerOnly role="viewer" page="Omega" />, fixture: {}, shows: ["Owner only", "Omega is for the owner"] },
+  { name: "N1TvQuote", View: () => <TvQuote />, fixture: {}, shows: ['<iframe src="https://www.tradingview-widget.com/embed-widget/single-quote/?locale=en#', "OANDA%3AXAUUSD", "%22colorTheme%22%3A%22dark%22", "%22isTransparent%22%3Atrue", "%22page-uri%22", 'title="XAUUSD quote by TradingView"', ">XAUUSD quote by TradingView</a>", 'href="https://www.tradingview.com/symbols/XAUUSD/?exchange=OANDA"', 'rel="noopener nofollow"', 'data-tv-widget="quote"'], hides: ["<script", "/api/ohlcv"] },
+  { name: "N1TvTape", View: () => <TvQuote kind="tape" />, fixture: {}, shows: ["/embed-widget/ticker-tape/?locale=en#", "TVC%3ADXY", "TVC%3AUS10Y", "TVC%3AUSOIL", 'data-tv-widget="tape"'], hides: ["<script"] },
   { name: "N1OwnerChecking", View: () => <OwnerOnly role="checking" page="Omega" />, fixture: {}, shows: ["Checking access", 'data-owner-only="checking"'], hides: ["Owner only", "Sign out"] },
-  { name: "N1TickerLive", View: tickerView("2026-12-05T14:03:00Z", false), fixture: N1_OHLCV, shows: ["XAUUSD", "2,662.40", "+12.40", "+0.47%", "▲", "Live", "· 3m", 'data-ticker="live"', "source MT5", "text-bull"] },
-  { name: "N1TickerDown", View: tickerView("2026-12-05T14:03:00Z", false), fixture: N1_DOWN, shows: ["2,646.50", "−3.50", "−0.13%", "▼", "text-bear"] },
-  { name: "N1TickerDelayed", View: tickerView("2026-12-05T14:30:00Z", false), fixture: N1_OHLCV, shows: ["Delayed", "· 30m", 'data-ticker="delayed"', "text-amber-300"] },
-  { name: "N1TickerClosed", View: tickerView("2026-12-06T10:00:00Z", true), fixture: N1_OHLCV, shows: ["Market closed", "2,662.40", 'data-ticker="closed"'] },
-  { name: "N1TickerNone", View: tickerView("2026-12-05T14:03:00Z", false), fixture: { candles: [] }, shows: ["XAUUSD", "—", "No data", 'data-ticker="none"'], hides: ["Live", "%"] },
-  { name: "N1TickerCompact", View: tickerView("2026-12-05T14:03:00Z", false, true), fixture: N1_OHLCV, shows: ["2,662.40", "+0.47%", "sr-only"], hides: ["+12.40"] }
 ];
 
 export const VIEWS: Entry[] = [

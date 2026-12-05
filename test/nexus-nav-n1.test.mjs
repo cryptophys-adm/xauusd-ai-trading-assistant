@@ -22,7 +22,7 @@ async function ui() {
   const { build } = req("esbuild");
   const out = await build({
     absWorkingDir: UI, bundle: true, platform: "node", format: "cjs", target: ["node20"], jsx: "automatic", write: false, logLevel: "silent",
-    stdin: { contents: 'export * from "./src/lib/navCollapse"; export * from "./src/lib/access"; export * from "./src/lib/ticker"; export { OWNER_PAGES } from "./src/App"; export { NAV_GROUPS, NAV, SideNav } from "./src/components/AppShell"; export { createElement } from "react"; export { renderToStaticMarkup } from "react-dom/server";', resolveDir: UI, loader: "tsx" },
+    stdin: { contents: 'export * from "./src/lib/navCollapse"; export * from "./src/lib/access"; export * from "./src/lib/tvWidget"; export { OWNER_PAGES } from "./src/App"; export { NAV_GROUPS, NAV, SideNav } from "./src/components/AppShell"; export { createElement } from "react"; export { renderToStaticMarkup } from "react-dom/server";', resolveDir: UI, loader: "tsx" },
     alias: { "lightweight-charts": "./scripts/lw-stub.mjs" }, loader: { ".css": "empty" }, define: { "process.env.NODE_ENV": '"production"' }
   });
   const m = { exports: {} };
@@ -176,56 +176,55 @@ test("N1-6 the Execution pages and Omega reads are owner-only in the UI: the gua
   for (const v of ['variant="header"', 'variant="sidebar"', 'variant="mobile"']) assert.ok(shell.includes(`<AccountMenu role={role} ${v} />`), v);
 });
 
-// ---------------------------------------------------------------- N1-C: the header ticker
+// ---------------------------------------------------------------- N1-C: TradingView's quote in the header
 
-const bar = (iso, o, c, src = "mt5") => ({ time: Date.parse(iso) / 1000, open: o, high: Math.max(o, c), low: Math.min(o, c), close: c, src });
-const BODY = { interval_seconds: 300, candles: [bar("2026-12-04T21:55:00Z", 2648.9, 2649.6), bar("2026-12-04T22:00:00Z", 2650, 2650.8), bar("2026-12-05T13:55:00Z", 2661.9, 2662.4)] };
-
-test("N1-7 ticker: the last closed M5 close, the change since 17:00 New York, Live / Delayed / Market closed / none, never a throw", { skip: NO_UI_DEPS }, async () => {
+test("N1-7 the widget URL as TradingView's embed script builds it: the widget host, locale in the query only, the settings and page-uri as URI-encoded JSON in the fragment", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
-  assert.equal(u.TICKER_PATH, "/api/ohlcv?timeframe=M5&limit=300");
-  assert.ok(u.TICKER_POLL_MS >= 5_000 && u.TICKER_POLL_MS <= 15_000);
-  const live = u.tickerOf(BODY, Date.parse("2026-12-05T14:03:00Z"), false);
-  assert.equal(live.state, "live");
-  assert.equal(live.price, 2662.4);
-  assert.equal(Math.round(live.change * 100) / 100, 12.4);
-  assert.equal(Math.round(live.pct * 1000) / 1000, 0.468);
-  assert.deepEqual([live.dir, live.source, live.closeMs, live.ageMs], [1, "MT5", Date.parse("2026-12-05T14:00:00Z"), 3 * 60_000]);
-  assert.equal(u.tickerOf(BODY, Date.parse("2026-12-05T14:10:00Z"), false).state, "live", "10 minutes after the close is still live");
-  assert.equal(u.tickerOf(BODY, Date.parse("2026-12-05T14:10:01Z"), false).state, "delayed");
-  const closed = u.tickerOf(BODY, Date.parse("2026-12-06T10:00:00Z"), true);
-  assert.deepEqual([closed.state, closed.price], ["closed", 2662.4], "closed shows the last close");
-  for (const b of [null, undefined, {}, { candles: null }, { candles: [] }, { candles: [{ time: "x" }] }, "nope"]) assert.deepEqual(u.tickerOf(b, Date.now(), false), u.NO_TICKER);
-  // Without a bar in the day (the first bar of the day not in the window), no change is claimed.
-  const noOpen = u.tickerOf({ candles: [bar("2026-12-05T13:55:00Z", 1, 2)] }, Date.parse("2026-12-05T14:01:00Z"), false);
-  assert.equal(noOpen.price, 2);
-  assert.ok(noOpen.change === 1, "the day's first bar is the bar itself");
-  assert.equal(u.tickerOf({ candles: [bar("2026-12-05T13:55:00Z", 1, 2, "tradingview")] }, 0, false).source, "TradingView (retained history)");
-  assert.deepEqual(["live", "delayed", "closed", "none"].map((k) => u.STATE_WORD[k]), ["Live", "Delayed", "Market closed", "No data"]);
-  assert.deepEqual([u.ageText(40_000), u.ageText(4 * 60_000), u.ageText(125 * 60_000), u.ageText(3 * 86_400_000), u.ageText(null)], ["40s", "4m", "2h 5m", "3d", "—"]);
+  assert.equal(u.TV_WIDGET_ORIGIN, "https://www.tradingview-widget.com");
+  const q = u.singleQuoteUrl("nexus.example/");
+  assert.ok(q.startsWith("https://www.tradingview-widget.com/embed-widget/single-quote/?locale=en#"), q);
+  const settings = JSON.parse(decodeURIComponent(q.slice(q.indexOf("#") + 1)));
+  assert.deepEqual(settings, { symbol: "OANDA:XAUUSD", width: "100%", colorTheme: "dark", isTransparent: true, "page-uri": "nexus.example/" });
+  assert.equal(u.singleQuoteUrl("nexus.example/"), q, "stable: the iframe never reloads on a re-render");
+  // A locale passed in the settings goes to the query only, never the fragment (propertiesToSkipInHash).
+  const x = u.tvWidgetUrl("single-quote", { symbol: "OANDA:XAUUSD", locale: "de" }, "h/");
+  assert.ok(!decodeURIComponent(x.split("#")[1]).includes("locale"));
+  const t = u.tickerTapeUrl("h/");
+  assert.ok(t.startsWith("https://www.tradingview-widget.com/embed-widget/ticker-tape/?locale=en#"));
+  assert.deepEqual(JSON.parse(decodeURIComponent(t.split("#")[1])).symbols.map((s) => s.proName), ["OANDA:XAUUSD", "TVC:DXY", "TVC:US10Y", "TVC:USOIL"]);
+  assert.deepEqual([u.pageUriOf({ host: "nexus.example", pathname: "/omega/" }), u.pageUriOf(null)], ["nexus.example/omega/", "nexus/"]);
+  assert.deepEqual(u.TV_ATTRIBUTION, { href: "https://www.tradingview.com/symbols/XAUUSD/?exchange=OANDA", text: "XAUUSD quote by TradingView" });
+  assert.ok(u.QUOTE_SHOWN_PX < u.QUOTE_FRAME_PX);
 });
 
-test("N1-8 tradingDayStart: the latest 17:00 New York, in winter and summer time and across midnight", { skip: NO_UI_DEPS }, async () => {
-  const u = await ui();
-  const iso = (ms) => new Date(ms).toISOString();
-  assert.equal(iso(u.tradingDayStart(Date.parse("2026-12-05T14:00:00Z"))), "2026-12-04T22:00:00.000Z", "EST: 17:00 New York is 22:00 UTC");
-  assert.equal(iso(u.tradingDayStart(Date.parse("2026-12-04T22:00:00Z"))), "2026-12-04T22:00:00.000Z", "a bar at the boundary starts the day");
-  assert.equal(iso(u.tradingDayStart(Date.parse("2026-12-04T21:59:00Z"))), "2026-12-03T22:00:00.000Z");
-  assert.equal(iso(u.tradingDayStart(Date.parse("2026-12-05T03:00:00Z"))), "2026-12-04T22:00:00.000Z", "after UTC midnight, still the day that opened at 22:00");
-  assert.equal(iso(u.tradingDayStart(Date.parse("2026-07-15T12:00:00Z"))), "2026-07-14T21:00:00.000Z", "EDT: 17:00 New York is 21:00 UTC");
-});
-
-test("N1-9 the ticker is one shared read for the page, paused while hidden; the header stays sticky; no new endpoint", () => {
-  const t = src("lib/ticker.ts");
-  assert.match(t, /listeners\.size === 1/, "the poll starts with the first subscriber only");
-  assert.match(t, /document\.hidden/);
-  assert.match(t, /visibilitychange/);
-  assert.doesNotMatch(t, /\/omega\//, "the ticker never reads Omega: viewers see it too");
+test("N1-8 the header quote: mounted once in AppShell, an iframe only (no TradingView script), no price of ours, the attribution kept, viewers too", () => {
   const shell = src("components/AppShell.tsx");
+  assert.equal((shell.match(/<TvQuote /g) ?? []).length, 2, "one desktop and one phone slot, both in the header");
+  const header = shell.slice(shell.indexOf("<header"), shell.indexOf("</header>"));
+  assert.ok(header.includes("<TvQuote />") && header.includes('<TvQuote className="items-end" />'));
+  assert.doesNotMatch(shell, /ownerView\(role\)[^\n]*TvQuote|owner &&[^\n]*TvQuote/, "not gated: viewers see it");
+  // The planned /api/ohlcv ticker is gone.
+  for (const f of ["components/AppShell.tsx", "components/TvQuote.tsx", "lib/tvWidget.ts"]) assert.doesNotMatch(src(f), /\/api\/ohlcv|useTickerBody|PriceTicker/, f);
+  assert.ok(!existsSync(`${UI}src/lib/ticker.ts`) && !existsSync(`${UI}src/components/PriceTicker.tsx`));
+  const q = src("components/TvQuote.tsx");
+  assert.match(q, /<iframe src=\{src\}/);
+  assert.match(q, /colorScheme: "light"/, "the frame's scheme: no opaque white backdrop under the page's dark scheme");
+  assert.match(q, /TV_ATTRIBUTION\.href[^>]*target="_blank" rel="noopener nofollow"/);
+  assert.match(q, /export const TvQuote = memo\(/);
+  // No TradingView script anywhere in the UI, and the widget host is the UI's only third-party frame.
+  const files = ["index.html", ...["components/AppShell.tsx", "components/TvQuote.tsx", "lib/tvWidget.ts"].map((f) => `src/${f}`)];
+  for (const f of files) assert.doesNotMatch(readFileSync(`${UI}${f}`, "utf8"), /s3\.tradingview\.com|tv\.js|embed-widget-[a-z-]+\.js/, f);
+  // The header stays sticky; the desktop sidebar sits under it.
   assert.match(shell, /<header ref=\{head\} className="sticky top-0 z-30/);
-  assert.match(shell, /<PriceTicker t=\{ticker\} \/>/);
-  assert.match(shell, /<PriceTicker t=\{ticker\} compact \/>/);
-  assert.match(shell, /top-\[var\(--hdr,0px\)\]/, "the sidebar sits under the sticky header");
-  // GET /api/ohlcv already exists on the Nexus Worker (no new route).
-  assert.match(read("workers/xauusd-nexus-dashboard/src/index.ts"), /url\.pathname === "\/api\/ohlcv"/);
+  assert.match(shell, /top-\[var\(--hdr,0px\)\]/);
+});
+
+test("N1-9 Nexus serves no Content-Security-Policy today, so the widget frame needs none; Omega's own CSP is untouched", () => {
+  // The owner's brief asked for frame-src https://www.tradingview-widget.com in the Nexus CSP; Nexus sets none (only
+  // nosniff and the referrer policy on its assets), so N1 adds none: a first CSP is its own decision.
+  const nexus = read("workers/xauusd-nexus-dashboard/src/index.ts");
+  assert.doesNotMatch(nexus, /content-security-policy/i);
+  assert.doesNotMatch(readFileSync(`${UI}index.html`, "utf8"), /http-equiv="Content-Security-Policy"/i);
+  assert.match(read("workers/xauusd-omega/src/omega.mjs"), /"content-security-policy": "default-src 'none'; script-src 'self';[^"]*frame-ancestors 'none'"/);
+  assert.doesNotMatch(read("workers/xauusd-omega/src/omega.mjs"), /tradingview/i);
 });

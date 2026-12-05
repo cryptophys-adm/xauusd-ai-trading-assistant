@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { motion } from "framer-motion";
 import { Activity, BellRing, BookOpenCheck, Brain, CalendarDays, ChevronDown, ChevronRight, Droplets, ExternalLink, FlaskConical, GitCompareArrows, GraduationCap, Home, Layers, LineChart, Menu, Network, Puzzle, RadioTower, Shapes, Sunrise, Swords, ToggleRight, Triangle, Trophy, Users, Waypoints, X, Zap, Cpu } from "lucide-react";
-import { StatusRow, StatusStrip, useNow } from "./HeaderStatus";
+import { StatusRow, StatusStrip } from "./HeaderStatus";
 import { AccountMenu } from "./AccountMenu";
-import { PriceTicker } from "./PriceTicker";
+import { TvQuote } from "./TvQuote";
 import { ownerView, useRole, type Role } from "../lib/access";
-import { tickerOf, useTickerBody } from "../lib/ticker";
 import { omegaCell, roomCell } from "../lib/headerStatus";
 import { useWarRoom } from "../lib/warroom";
 import { useOmegaStatus } from "../lib/omega";
@@ -137,9 +136,6 @@ export default function AppShell({ current, children }: { current: string; child
   const owner = ownerView(role);
   const omegaStatus = useOmegaStatus(owner);
   const omega = owner ? omegaCell(omegaStatus) : null;
-  // N1-C: the XAUUSD ticker, one shared read for the page (lib/ticker.ts), aged by the header's one-second clock.
-  const now = useNow().getTime();
-  const ticker = tickerOf(useTickerBody().body, now);
   // The sticky header's height, so the desktop sidebar sits under it.
   const head = useRef<HTMLElement>(null);
   const [hdr, setHdr] = useState(0);
@@ -177,11 +173,12 @@ export default function AppShell({ current, children }: { current: string; child
             </div>
           </a>
           <div className="ml-auto hidden min-w-0 items-center gap-2.5 sm:flex">
-            <PriceTicker t={ticker} />
+            {/* N1-C (owner: "live aja dari TVC trading view widget, seperti di cta"): TradingView's quote, mounted once here. */}
+            <TvQuote />
             <div className="hidden xl:flex"><StatusStrip room={roomStatus} omega={omega} omegaActive={current === "omega"} navigate={navigate} /></div>
             <AccountMenu role={role} variant="header" />
           </div>
-          <div className="ml-auto min-w-0 sm:hidden"><PriceTicker t={ticker} compact /></div>
+          <div className="ml-auto min-w-0 flex-1 sm:hidden"><TvQuote className="items-end" /></div>
           <button type="button" className="flex h-[44px] w-[44px] items-center justify-center rounded-lg border border-white/10 bg-white/4 text-slate-300 hover:text-white sm:ml-0 md:hidden"
             onClick={() => setOpen((o) => !o)} aria-label="Toggle navigation" aria-expanded={open}>
             {open ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
