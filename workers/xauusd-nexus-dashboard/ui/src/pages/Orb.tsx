@@ -200,8 +200,8 @@ function Heading({ chips }: { chips?: ReactNode }) {
   return (
     <div className="flex flex-col gap-2.5">
       <div className="flex flex-wrap items-center gap-2.5">
-        <h1 className="flex items-center gap-2.5 text-[20px] font-semibold text-fg"><Sunrise className="h-[18px] w-[18px] text-cyan-300" />Opening range</h1>
-        <span className="text-[11px] text-muted">Intelligence · ORB agent · London and New York · 15m</span>
+        <h1 className="flex items-center gap-2.5 text-[20px] font-semibold text-fg"><Sunrise className="h-[18px] w-[18px] text-cyan-300" />Opening Range (ORB)</h1>
+        <span className="text-[11px] text-muted">Technical · ORB agent · London and New York · 15m</span>
       </div>
       {chips ? <div className="flex flex-wrap items-center gap-1.5">{chips}</div> : null}
     </div>

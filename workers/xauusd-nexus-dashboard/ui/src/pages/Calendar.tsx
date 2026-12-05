@@ -49,7 +49,7 @@ export function CalendarView({ v, poll, all = false, onAll = () => {}, now = Dat
   const hint = gate && Array.isArray(gate.impacts) && Array.isArray(gate.currencies) ? `${gate.impacts.join("/")}-impact ${gate.currencies.join("/")} events: Decision Engine caution from ${Number(gate.before_minutes) / 60}h before to ${gate.after_minutes}m after. Times in UTC.` : "ForexFactory export, refreshed hourly. Times in UTC.";
   return (
     <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">
-      <Panel title="Economic calendar" icon={<CalendarDays className="h-3.5 w-3.5 text-cyan-300" />} hint={hint} poll={poll} live
+      <Panel title="Economic Calendar" icon={<CalendarDays className="h-3.5 w-3.5 text-cyan-300" />} hint={hint} poll={poll} live
         right={<span className="flex items-center gap-2"><span className="mono text-[10.5px] text-slate-500">updated {v?.fetched_at ? `${v.fetched_at.slice(5, 16).replace("T", " ")} UTC` : "—"}</span>{v?.risk?.active?.length ? <Badge tone="late">event risk</Badge> : v?.fetched_at ? <Badge tone="ok">no event risk</Badge> : null}</span>}>
         <label className="inline-flex cursor-pointer items-center gap-2 text-[12px] text-slate-300"><input type="checkbox" checked={all} onChange={(e) => onAll(e.target.checked)} /> All currencies and impacts</label>
       </Panel>

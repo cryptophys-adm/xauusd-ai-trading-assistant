@@ -531,7 +531,7 @@ export const H3F_VIEWS: Entry[] = [
   { name: "H3fPanelOver500", View: panelOf(LONG, "idle"), fixture: H3F_ENGINE, shows: ["512/500", "Over 500 characters: shorten to send.", "text-fault", 'aria-invalid="true"'] },
   { name: "H3fPanelSheet", View: panelOf({ ...CORRECTING, category: "evidence_missing", text: "" }, "idle", { sheet: true }), fixture: H3F_ENGINE, shows: ["rounded-t-[16px]", "h-[44px]", "flex-1", "Send correction"] },
   { name: "H3fPanelSheetRate", View: panelOf(RATED, "idle", { sheet: true }), fixture: H3F_ENGINE, shows: ["rounded-t-[16px]", "Send rating"] },
-  { name: "H3fPanelOff", View: panelOf(emptyDraft("rate"), "idle", { reply: true }), fixture: H3F_REPLIES.disabled, shows: ["409 disabled", "Owner corrections are off. Turn them on in", 'href="/#/switches"', "Settings › Feature switches"], hides: ["Send rating"] },
+  { name: "H3fPanelOff", View: panelOf(emptyDraft("rate"), "idle", { reply: true }), fixture: H3F_REPLIES.disabled, shows: ["409 disabled", "Owner corrections are off. Turn them on in", 'href="/#/switches"', "System › Feature Switches"], hides: ["Send rating"] },
   ...H3F_ERRORS.map(([k, r]) => ({
     name: `H3fError_${k}`, View: panelOf(k.includes("category") || k === "empty" || k.includes("text") || k === "body_too_large" ? CORRECTING : RATED, "idle", { reply: true }), fixture: r,
     shows: ['role="alert"', `${r.status} ${String(r.body.error).replace(/'/g, "&#x27;")}`, errorOf(r.status, r.body.error).words.replace(/'/g, "&#x27;"), ...(r.status === 429 ? ["border-late-fill/35"] : ["border-fault-fill/35"])]
@@ -619,10 +619,10 @@ const f4Msg = (r: any, cleared = false): FeedMsg => { const x = feedReply(Number
 const feedsOnly = (base: any) => ({ d }: { d: any }) => <FeedsView d={{ ...base, broker: { ...(base as any).broker, feeds: d?.feeds }, viewer: d?.viewer }} />;
 // The panel's own entry animation (framer-motion) is the only style in the markup; the browser sets it through the CSSOM.
 const F4_NO_DIRECTION = ["text-bull", "text-bear", "emerald", "green", "rose-", "value=\"", "Balance", "Equity", "balance", "equity"];
-const F4_FRESH_SHOWS = ["Data feeds", "oanda", "Data feed (no trading)", ">fresh<", "synced 12s ago", ">connected<", "OANDA-Demo-1", "XAUUSD", "stored · v1", "Fri 27 Nov 04:59 UTC · 11:59 GMT+7", "ccd56eb1e2d15266", "1.9.0", "text-ok"];
+const F4_FRESH_SHOWS = ["Data Feeds", "oanda", "Data feed (no trading)", ">fresh<", "synced 12s ago", ">connected<", "OANDA-Demo-1", "XAUUSD", "stored · v1", "Fri 27 Nov 04:59 UTC · 11:59 GMT+7", "ccd56eb1e2d15266", "1.9.0", "text-ok"];
 const F4_ERROR_FIXTURES: [string, F4Reply, any][] = Object.entries(F4_REPLIES).filter(([, r]) => r.status !== 200).map(([k, r]) => [k, r, k === "kid_mismatch" ? f4Stale : f4Fresh]);
 export const F4_VIEWS: Entry[] = [
-  { name: "F4Empty", View: FeedsView, fixture: f4Empty, shows: ["Data feeds", "No feed bridge has connected yet", "A feed bridge shows here after its first sync from the VPS.", "owner"], hides: ["Save feed login", "<form", ...F4_NO_DIRECTION] },
+  { name: "F4Empty", View: FeedsView, fixture: f4Empty, shows: ["Data Feeds", "No feed bridge has connected yet", "A feed bridge shows here after its first sync from the VPS.", "owner"], hides: ["Save feed login", "<form", ...F4_NO_DIRECTION] },
   { name: "F4Fresh", View: FeedsView, fixture: f4Fresh,
     shows: [...F4_FRESH_SHOWS, "owner", "Feed login · data only", "Save feed login", ">Disconnect<", 'type="password"', 'autoComplete="new-password"', 'name="login"', 'name="server"', 'placeholder="OANDA-Demo-1"'],
     hides: ["Login sealed to an old key", "Refused", "read only", ...F4_NO_DIRECTION] },
@@ -1143,7 +1143,7 @@ const GATING_MSS = {
 const GATING_PRICES = ["3990", "3997", "4004", "4010", "4000.00", "7.00 apart"];
 const GATING_VIEWS: Entry[] = [
   { name: "GatingMixed", View: ({ d }) => <GatingView d={d} canControl />, fixture: gatingMixed,
-    shows: ["Execution › Gating", "Gating", "fresh · 7m", "owner", "08:45 UTC · 15:45 GMT+7", "Thresholds for", "in force", "Pipeline", "WAIT", "BUY held back: room",
+    shows: ["Execution › Risk Gates", "Risk Gates", "fresh · 7m", "owner", "08:45 UTC · 15:45 GMT+7", "Thresholds for", "in force", "Pipeline", "WAIT", "BUY held back: room",
       "Market open", "Rooms current", "Quorum", "No veto", "Key-level plan", "Reward", "Zone ahead", "SMC order block ahead", "Room between zones", "Room with lens B", "All guardrails", "Council", "Confidence", "Stance",
       "5m confirmation", "Entry trigger", "Grid adaptation", "Range mode", "Cell gate", "Arm gate", "Final result", "Omega and the EA", "Kill and pause", "Event blackout",
       "Liquidity (lens B)", "council only", "not counted", "side NONE", "— (a WAIT has none)", "FS1 · owner", "Omega settings · owner", "council knob", "auto-tuned", "config"],
@@ -1157,14 +1157,14 @@ const GATING_VIEWS: Entry[] = [
   { name: "GatingUnread500", View: ({ d }) => <GatingView d={null} unread poll={gatingPoll(`/api/gating 500 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: gatingError, shows: ["/api/gating 500 gating_unavailable"] },
   // RFC2c: the Decision Audit's execution-gating panel over the trigger fixture's records (price-free); empty without any.
   { name: "AuditExecutionGating", View: ({ d }) => <ExecutionGatingAudit rows={d?.execution_gating} />, fixture: gatingTrigger, shows: ["Execution gating (RFC2c)", "record: clear of every pool", "record: no change", "edge 0.20 ATR away"], hides: GATING_PRICES },
-  { name: "GatingLoading", View: () => <GatingLoading />, fixture: {}, shows: ["Gating", "animate-pulse"] },
+  { name: "GatingLoading", View: () => <GatingLoading />, fixture: {}, shows: ["Risk Gates", "animate-pulse"] },
   { name: "GatingPanelConstant", View: gatingPanel({ sel: "reward" }), fixture: { sel: "reward" }, shows: ["Thresholds per mode", "nearest key level, no minimum", "≥ 1.5R", "≥ 2R", "council knob (owner or proposal → shadow)", "config: changes via PR", "decision-engine.mjs · guardrailsFor · MODE_THRESHOLDS", "Latest decision"] },
   { name: "GatingPanelQuorum", View: gatingPanel({ sel: "quorum" }), fixture: { sel: "quorum" }, shows: ["share_needed_above", "or lean ≥", "&gt; 45% · or lean ≥ 0.10", "&gt; 60% · or lean ≥ 0.20"] },
   { name: "GatingPanelOwnerConfirm", View: gatingPanel({ sel: "zone_ahead", pending: { kind: "fs1", key: "ZONE_AHEAD_MODE", value: "all" } }), fixture: { sel: "zone_ahead" },
     shows: ["Set zone-ahead check to all?", "ZONE_AHEAD_MODE: trend → all", "Confirm change", "Not an era switch.", "restarts the mode evidence", "Restarts mode evidence.", "all also blocks a with-trend", "role=\"radio\"", "writes POST /omega/api/feature-switches"], hides: ["Type the key to confirm"] },
   { name: "GatingPanelViewer", View: gatingPanel({ sel: "zone_ahead" }, false), fixture: { sel: "zone_ahead" }, shows: ["viewer · read only", "Owner only", "ZONE_AHEAD_MODE", "ZONE_PRIORITY", "Not an era switch."], hides: ["Confirm change", "role=\"radio\"", "Save<"] },
   { name: "GatingPanelOmega", View: gatingPanel({ sel: "omega", pending: { kind: "omega", key: "be_commission_per_lot", value: 6 } }), fixture: { sel: "omega" },
-    shows: ["Set be_commission_per_lot from 7 to 6?", "Changing this starts a new parity era.", "ERA_SWITCHES", "0–50", "0–200", "writes POST /omega/api/settings", "Omega setting: changes on the Omega page", "FS1: changes on Feature switches"] },
+    shows: ["Set be_commission_per_lot from 7 to 6?", "Changing this starts a new parity era.", "ERA_SWITCHES", "0–50", "0–200", "writes POST /omega/api/settings", "Omega setting: changes on the Omega page", "FS1: changes on Feature Switches"] },
   { name: "GatingPanelOmegaSaved", View: gatingPanel({ sel: "omega", status: { phase: "saved", at: Date.parse("2026-12-02T08:53:00Z") }, statusFor: { kind: "omega", key: "be_commission_per_lot", value: 6 } }), fixture: { sel: "omega" }, shows: ["saved 08:53 UTC · 15:53 GMT+7"] },
   { name: "GatingPanelOmegaFailed", View: gatingPanel({ sel: "omega", status: { phase: "failed", error: "be_slippage_points must be a number from 0 to 200" }, statusFor: { kind: "omega", key: "be_slippage_points", value: 250 } }), fixture: { sel: "omega" }, shows: ["failed", "be_slippage_points must be a number from 0 to 200", "Retry"] },
   { name: "GatingPanelFs1Failed", View: gatingPanel({ sel: "room", status: { phase: "failed", error: "owner_only" }, statusFor: { kind: "fs1", key: "ROOM_BREAKOUT_WAIVE", value: "off" } }), fixture: { sel: "room" }, shows: ["owner_only: viewer.can_control is false. Nothing changed.", "auto-tuned (phase 2)"] },
@@ -1225,7 +1225,7 @@ const GATING_VIEWS: Entry[] = [
   // PR-G2.6: STRATEGY_VETOES_OFF on the No veto node: one toggle per veto, the confirm with the key typed and the mode-evidence warning.
   { name: "GatingPanelVetoes", View: gatingPanel({ sel: "no_veto" }), fixture: { sel: "no_veto" },
     shows: ["STRATEGY_VETOES_OFF (vetoes on)", "FS1 · owner", "in force <span class=\"mono text-fg\">prophet,gmi,swing_sentiment</span>", "allowed any of prophet, gmi, swing_sentiment", "A lit veto is on and blocks its side",
-      "aria-pressed=\"true\"", ">swing_sentiment<", "Not an era switch."], hides: ["Type the key to confirm", "FS1: changes on Feature switches"] },
+      "aria-pressed=\"true\"", ">swing_sentiment<", "Not an era switch."], hides: ["Type the key to confirm", "FS1: changes on Feature Switches"] },
   { name: "GatingPanelVetoesConfirm", View: gatingPanel({ sel: "no_veto", pending: { kind: "fs1", key: "STRATEGY_VETOES_OFF", value: ["gmi", "swing_sentiment"] } }), fixture: { sel: "no_veto" },
     shows: ["Change strategy vetoes?", "STRATEGY_VETOES_OFF: prophet,gmi,swing_sentiment → gmi,swing_sentiment", "veto off: prophet", "Type the key to confirm", "placeholder=\"STRATEGY_VETOES_OFF\"", "Restarts mode evidence.", "· off", "Confirm change"] },
   { name: "GatingPanelVetoesAllOff", View: gatingPanel({ sel: "no_veto", pending: { kind: "fs1", key: "STRATEGY_VETOES_OFF", value: [] } }), fixture: { sel: "no_veto" },
@@ -1311,10 +1311,10 @@ const GATING_VIEWS: Entry[] = [
     shows: ["AMD_CORROBORATION_MODE", "never a block", "▲ counter-absorption · ▼ corroborated (gmi_absorption) · footprint SELL WALL LIMIT", "30d: 2 corroborated · 2 uncorroborated · 3 counter-absorption cautions"] },
   { name: "GatingMss", View: ({ d }) => <GatingView d={d} canControl />, fixture: GATING_MSS, shows: ["MSS witness", "▼ lean"] },
   { name: "GatingMssPanel", View: ({ d }) => <GatingView d={GATING_MSS} canControl initial={{ sel: typeof d?.sel === "string" ? d.sel : "mss_witness" }} />, fixture: { sel: "mss_witness" },
-    shows: ["MSS_WITNESS_MODE", "mss-witness.mjs · mssReading · decision-engine.mjs assess", "data-mss-table", 'data-mss-tf="15m"', 'data-mss-tf="1D"', "0 (fitted: mss-witness-study-v1)", "no significant value", "7d: 412 decisions · with a fresh MSS 288 · would change 0 (to BUY 0 · to SELL 0 · to WAIT 0)", "FS1: changes on Feature switches"] },
+    shows: ["MSS_WITNESS_MODE", "mss-witness.mjs · mssReading · decision-engine.mjs assess", "data-mss-table", 'data-mss-tf="15m"', 'data-mss-tf="1D"', "0 (fitted: mss-witness-study-v1)", "no significant value", "7d: 412 decisions · with a fresh MSS 288 · would change 0 (to BUY 0 · to SELL 0 · to WAIT 0)", "FS1: changes on Feature Switches"] },
   { name: "GatingIct", View: ({ d }) => <GatingView d={d} canControl />, fixture: GATING_ICT, shows: ["ICT setup", "conflict"] },
   { name: "GatingIctPanel", View: ({ d }) => <GatingView d={GATING_ICT} canControl initial={{ sel: typeof d?.sel === "string" ? d.sel : "ict_setup" }} />, fixture: { sel: "ict_setup" },
-    shows: ["ICT_SETUP_MODE", "ict-setup.mjs · analyzeIctSetup · decision-engine.mjs assess", "ict_sweep_mss (never live)", "FS1: changes on Feature switches",
+    shows: ["ICT_SETUP_MODE", "ict-setup.mjs · analyzeIctSetup · decision-engine.mjs assess", "ict_sweep_mss (never live)", "FS1: changes on Feature Switches",
       "▼ bearish · in FVG / OTE", "with the H1/H4 trend", "swept equal highs 4 bars ago (lens B agrees)", "kill zone london", "invalidation 3.43 ATR away", "the BUY conflicts with it (a caution in on)"] },
   { name: "GatingAmdHeld", View: ({ d }) => <GatingView d={d} canControl />, fixture: GATING_AMD_HELD, shows: ["AMD manipulation guard", "held"] },
   { name: "GatingPanelAmdHeld", View: gatingPanel({ sel: "amd_guard" }, true, GATING_AMD_HELD), fixture: { sel: "amd_guard" }, shows: ["held the BUY back (amd_manipulation_active)"] },
@@ -1322,7 +1322,7 @@ const GATING_VIEWS: Entry[] = [
   { name: "GatingPanelSmc", View: gatingPanel({ sel: "smc_confirm" }), fixture: { sel: "smc_confirm" }, shows: ["SMC_CONFIRM_MODE", "off: computes nothing", "Rule D1"] },
   // PR-RFC2b: the harmonic PRZ switch and the latest decision's record, read only (gating-prz.json: the real record-mode telemetry).
   { name: "GatingPrz", View: ({ d }) => <GatingView d={d} canControl />, fixture: gatingPrz, shows: ["Harmonic PRZ levels", "HARMONIC_PRZ_LEVEL_MODE"], hides: GATING_PRICES },
-  { name: "GatingPanelPrz", View: gatingPanel({ sel: "harmonic_prz" }, true, gatingPrz), fixture: { sel: "harmonic_prz" }, shows: ["HARMONIC_PRZ_LEVEL_MODE", "record only, the key levels as off", "1 waypoint", "10 rejected of 11", "no PRZ Caution", "FS1: changes on Feature switches"], hides: ["Confirm change"] },
+  { name: "GatingPanelPrz", View: gatingPanel({ sel: "harmonic_prz" }, true, gatingPrz), fixture: { sel: "harmonic_prz" }, shows: ["HARMONIC_PRZ_LEVEL_MODE", "record only, the key levels as off", "1 waypoint", "10 rejected of 11", "no PRZ Caution", "FS1: changes on Feature Switches"], hides: ["Confirm change"] },
   { name: "GatingPanelPrzNone", View: gatingPanel({ sel: "harmonic_prz" }), fixture: { sel: "harmonic_prz" }, shows: ["HARMONIC_PRZ_LEVEL_MODE", "the latest decision carries no harmonic PRZ record"] },
   { name: "GatingPanelTrigger", View: gatingPanel({ sel: "entry_trigger" }), fixture: { sel: "entry_trigger" }, shows: ["the stance is WAIT", "waiting for a verified 5m (or 15m) Prophet buy confirmation", "waiting for a verified 5m (or 15m) Prophet sell confirmation"] },
   { name: "GatingPanelWitness", View: gatingPanel({ sel: "w_LIQUIDITY" }), fixture: { sel: "w_LIQUIDITY" }, shows: ["no · council only, not counted", "auto-tuned (phase 2)"] },
@@ -1338,8 +1338,8 @@ const GATING_VIEWS: Entry[] = [
 export const VIEWS: Entry[] = [
   {
     name: "ZonesHeld", View: ({ d }) => <ZonesView d={d} switches={zonesSwitches} />, fixture: zonesHeld,
-    shows: [...ZONES_PANELS, ...HELD_SPAN, "Zones", "Intelligence · Z5 · demand and supply zones", "zone readings on", "cryptophys.zones-view.v1", "03:40 UTC · 10:40 GMT+7",
-      "checked 11-24 07:22 UTC · 14:22 GMT+7", "Feature switches", "href=\"/#/switches\"", "bg-late-fill", ">clear<", "no hold", "rule:tp_typed", "rule:stop_skip", ">block<",
+    shows: [...ZONES_PANELS, ...HELD_SPAN, "Supply &amp; Demand", "Technical · Z5 · demand and supply zones", "zone readings on", "cryptophys.zones-view.v1", "03:40 UTC · 10:40 GMT+7",
+      "checked 11-24 07:22 UTC · 14:22 GMT+7", "Feature Switches", "href=\"/#/switches\"", "bg-late-fill", ">clear<", "no hold", "rule:tp_typed", "rule:stop_skip", ">block<",
       "edge +0.059", "own 43% n153 · untyped 37% n86", "+0.15R", "+0.10R vs +0.30R", "+0.05R vs +0.20R", "tripped", "Rule version tp1_kz:on+zone_ahead@1.",
       "30 days · prior 20", "▲</span> demand", "▼</span> supply", "untyped", "from_above", "All readings", ">245<", ">40%<", ">0.62<", ">0.51<", "aria-sort=\"ascending\"",
       "▲ BUY", "▼ SELL", "−0.15R", "75%", "100%", "−0.1 · 0 · +0.4R", "−0.20R", "7 days · 672 decisions", "WAIT", ">24<",
@@ -1358,11 +1358,11 @@ export const VIEWS: Entry[] = [
     shows: [...ZONES_PANELS, "zone readings on", "no breaker tick yet", "The breaker ticks hourly once ZONE_READINGS is on.", "0 readings · 30 days", "Readings arrive once a decision&#x27;s 8 closed 15m bars are in.",
       "0 decisions · 7 days", "Fills from the Decision Engine&#x27;s records.", "0 zone-attributed closes · 30 days", "Fills when Omega closes a trade a zone placed or managed.", "no advisory"],
     hides: ["Checks", "All readings", "checked "] },
-  { name: "ZonesOff", View: ZonesView, fixture: zonesOffBody, shows: ["Zones", "zone readings off", "ZONE_READINGS off · nothing recorded, no hold reaches a decision", "/api/zones 404 · zone_readings_off", "Feature switches", "href=\"/#/switches\""], hides: ["zone readings on", "Zone breaker"] },
+  { name: "ZonesOff", View: ZonesView, fixture: zonesOffBody, shows: ["Supply &amp; Demand", "zone readings off", "ZONE_READINGS off · nothing recorded, no hold reaches a decision", "/api/zones 404 · zone_readings_off", "Feature Switches", "href=\"/#/switches\""], hides: ["zone readings on", "Zone breaker"] },
   { name: "ZonesUnread500", View: ({ d }) => <ZonesUnread poll={zonesUnread(`/api/zones 500 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: zonesErrorBody, shows: ["/api/zones 500 zones_unavailable", "retry 2m", "last ok", "Retry now", "zone readings on"] },
   { name: "ZonesUnread502", View: ({ d }) => <ZonesUnread poll={zonesUnread(`/api/zones 502 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: { error: "proxy_failed" }, shows: ["/api/zones 502 proxy_failed", "Retry now"], hides: ["zone readings on"] },
   { name: "ZonesStale", View: ({ d }) => <ZonesView d={d} switches={zonesSwitches} poll={zonesStale} />, fixture: zonesHeld, shows: ["stale", "Retry now", "Zone breaker", "rule:tp_typed"] },
-  { name: "ZonesLoading", View: () => <ZonesLoading />, fixture: zonesHeld, shows: ["Zones", "animate-pulse"], hides: ["zone readings"] },
+  { name: "ZonesLoading", View: () => <ZonesLoading />, fixture: zonesHeld, shows: ["Supply &amp; Demand", "animate-pulse"], hides: ["zone readings"] },
   { name: "ZonesSortedByN", View: ({ d }) => <ZonesView d={d} initialSort={{ key: "n", dir: "desc" }} />, fixture: zonesHeld, shows: ["aria-sort=\"descending\"", "All readings"] },
   // The breaker and the switches' body as the varied body, so each of their paths is nulled (the page's variants are capped).
   { name: "ZonesBreaker", View: ({ d }) => <BreakerPanel b={breakerOf({ breaker: d }, zonesSwitches)} />, fixture: ZH.breaker, shows: [...HELD_SPAN, "rule:stop_skip", "tripped"] },
@@ -1370,14 +1370,14 @@ export const VIEWS: Entry[] = [
 
   {
     name: "FS1Owner", View: SwitchesView, fixture: fs1Owner,
-    shows: [...FS1_GROUPS, "Feature switches", "Settings · owner", "3 overrides", "as of 03:40 UTC · 10:40 GMT+7", "omega_settings", "role=\"switch\"", "aria-pressed=\"true\"",
+    shows: [...FS1_GROUPS, "Feature Switches", "System · owner", "3 overrides", "as of 03:40 UTC · 10:40 GMT+7", "omega_settings", "role=\"switch\"", "aria-pressed=\"true\"",
       "Reset to config: ENTRY_ZONE_MODE", "Reset to config: CFC_MODE", "Reset to default: change_thresholds", "ZONE_SOURCES_OFF", "LIQUIDITY_WITNESS", "LENS_ROOM_LINE", "CALENDAR_CONTRARIAN",
       "aria-label=\"Emergency stop\"", ">era<", ">ev<", "2026-11-25 02:14 UTC · 09:14 GMT+7", "deploy (wrangler.jsonc)", "OMEGA_DEFAULTS"],
     hides: ["read only", "sample", "provisional", "owner@", ".com", "Reset to config: METRIC_REBUTTAL", "Reset to config: ZONE_PRIORITY", "bull"]
   },
   {
     name: "FS1Viewer", View: SwitchesView, fixture: fs1Viewer,
-    shows: [...FS1_GROUPS, "Settings · viewer", "read only", "as of 03:40 UTC · 10:40 GMT+7", "none on", "conf,tpw,limit,skip", "prophet_zone,prophet_best,whale,gabfx,gmi_flag"],
+    shows: [...FS1_GROUPS, "System · viewer", "read only", "as of 03:40 UTC · 10:40 GMT+7", "none on", "conf,tpw,limit,skip", "prophet_zone,prophet_best,whale,gabfx,gmi_flag"],
     hides: ["role=\"switch\"", "aria-pressed", "Reset to", "overrides"]
   },
   { name: "FS1Revert", View: SwitchesView, fixture: fs1Revert, shows: ["Automatic revert to classic: since 2026-11-24 08:00 UTC · 15:00 GMT+7, until 2026-12-01 08:00 UTC · 15:00 GMT+7."] },
@@ -1407,7 +1407,7 @@ export const VIEWS: Entry[] = [
   { name: "FS1SavedOmega", View: fs1Status("change_thresholds", { phase: "saved", at: FS1_SAVED_AT, changed: true, era: true }), fixture: fs1Owner, shows: ["saved", "03:41 UTC · 10:41 GMT+7 · owner · new era"] },
   ...POST_ERRORS.map((code) => ({ name: `FS1Failed_${code}`, View: fs1Status("ENTRY_ZONE_MODE", { phase: "failed", error: code }), fixture: fs1Owner, shows: [code, "role=\"alert\""] })),
   { name: "FS1FailedReply", View: ({ d }: { d: any }) => <SwitchesView d={fs1Owner} status={{ ENTRY_ZONE_MODE: { phase: "failed", error: String(d?.error ?? "read failed") } }} />, fixture: (fs1Replies as any).invalid_value, shows: ["invalid_value", "allowed: edge, on, off."] },
-  { name: "FS1Loading", View: () => <SwitchesLoading />, fixture: fs1Owner, shows: ["Feature switches", "animate-pulse"] },
+  { name: "FS1Loading", View: () => <SwitchesLoading />, fixture: fs1Owner, shows: ["Feature Switches", "animate-pulse"] },
   { name: "FS1GetError", View: ({ d }) => <PollError poll={fs1Unread(`/omega/api/feature-switches 502 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: { error: "feature_switches_failed" }, shows: ["/omega/api/feature-switches 502 feature_switches_failed", "Retry now"] },
   { name: "FS1ConfirmNormal", View: fs1Confirm(() => ({ value: "off" })), fixture: FS1_ROW("CHART_PATTERNS_MODE"), shows: ["Turn chart patterns off?", "CHART_PATTERNS_MODE: on → off", "Turn off"], hides: ["Starts a new era.", "Restarts mode evidence.", "Type the key to confirm"] },
   { name: "FS1ConfirmEra", View: fs1Confirm(() => ({ value: "off" })), fixture: FS1_ROW("reentry_1m"), shows: ["Turn 1m re-entry after a lock stop off?", "reentry_1m: on → off", "Starts a new era."] },
@@ -1498,7 +1498,7 @@ export const VIEWS: Entry[] = [
   // switch, the skip not scored with the switch named.
   {
     name: "LiquidityViewLevelReadingsOff", View: ({ d }) => <LiquidityView d={d} lens={lens} decision={decision} now={LIQUIDITY_NOW} />, fixture: levelReadingsOff,
-    shows: [...PANELS, "Level moves", LEVEL_MOVES_HINT, READINGS_OFF, 'href="/#/switches"', "Feature switches", "not scored", "LENS_LEVEL_READINGS off", "Position Manager actions"],
+    shows: [...PANELS, "Level moves", LEVEL_MOVES_HINT, READINGS_OFF, 'href="/#/switches"', "Feature Switches", "not scored", "LENS_LEVEL_READINGS off", "Position Manager actions"],
     hides: ["ladder lock", "past a lens B level", "No level move in the last 7 days.", "Not scored yet", "Not in this answer", ...PRE_BACKEND],
     missing: [NOT_FOUND]
   },
@@ -1538,7 +1538,7 @@ export const VIEWS: Entry[] = [
   { name: "PatternsUnread404", View: ({ d }) => <PatternsUnread poll={unread(`/api/chart-patterns 404 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: { error: "Not found" }, shows: ["/api/chart-patterns 404 Not found"] },
   {
     name: "OrbView", View: orbView(), fixture: orb,
-    shows: [...ORB_PANELS, "Opening range", "Intelligence · ORB agent · London and New York · 15m", ">live<", "ORB levels on", "feed scale · ATR (1H) 8.00", "window · 27 bars left", "03:00–03:45 NY", "08:00–08:45 UTC · 15:00–15:45 GMT+7", "11:45 NY",
+    shows: [...ORB_PANELS, "Opening Range (ORB)", "Technical · ORB agent · London and New York · 15m", ">live<", "ORB levels on", "feed scale · ATR (1H) 8.00", "window · 27 bars left", "03:00–03:45 NY", "08:00–08:45 UTC · 15:00–15:45 GMT+7", "11:45 NY",
       "1.25 ATR", "retesting", "2,605.50", "at price", "picked", "range event (high-impact USD 08:30 NY)", "not traded: an event inside the range", "held back", "−0.20R", "stop", "target before entry", "Charts by TradingView", "No strategy pick in the latest decision", "London high", "candidate"],
     hides: ["sample data", "provisional", "armed<", "No ORB setup yet", "undefined"],
     missing: [NOT_FOUND]

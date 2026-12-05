@@ -64,9 +64,9 @@ function Heading({ chips, tabs, tf = "15" }: { chips?: ReactNode; tabs?: ReactNo
       <div className="flex flex-wrap items-center gap-2.5">
         <h1 className="flex items-center gap-2.5 text-[20px] font-semibold text-fg">
           <Activity className="h-[18px] w-[18px] text-cyan-300" />
-          AMD structure
+          AMD Cycle
         </h1>
-        <span className="text-[11px] text-muted">Intelligence · ICT/SMC Power of 3 · {CHART_TF_LABEL[tf]} · Read-only</span>
+        <span className="text-[11px] text-muted">Technical · ICT/SMC Power of 3 · {CHART_TF_LABEL[tf]} · Read-only</span>
       </div>
       {tabs ?? null}
       {chips ? <div className="flex flex-wrap items-center gap-1.5">{chips}</div> : null}

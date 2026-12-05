@@ -51,12 +51,11 @@ const textOf = (html) => html.replace(/<[^>]+>/g, "\n").split("\n").map((t) => t
 const LIVE = { show: true, dim: false, suffix: "", note: null };
 const sec = (iso) => Date.parse(iso) / 1000;
 
-test("OR1 NAV and PAGES: Opening range at /#/orb, key orb, icon Sunrise; the final Intelligence order", () => {
+test("OR1 NAV and PAGES: Opening Range (ORB) at /#/orb, key orb, icon Sunrise; the Technical order (N1)", () => {
   const shell = src("components/AppShell.tsx");
-  const intel = shell.slice(shell.indexOf('{ title: "Intelligence"'), shell.indexOf('{ title: "Settings"'));
-  assert.deepEqual([...intel.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]),
-    ["Aether", "Model & Learning", "Strategy agents", "Opening range", "Chart patterns", "Harmonics", "Market structure", "Liquidity", "Zones", "AMD structure", "Neuron allocation", "Decision audit", "Alerts"]);
-  assert.match(intel, /\{ label: "Opening range", href: "\/#\/orb", key: "orb", icon: Sunrise \}/);
+  const intel = shell.slice(shell.indexOf('{ title: "Technical"'), shell.indexOf('{ title: "Intelligence"'));
+  assert.deepEqual([...intel.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Market Structure", "Supply & Demand", "Liquidity", "AMD Cycle", "Opening Range (ORB)", "Chart Patterns", "Harmonics"]);
+  assert.match(intel, /\{ label: "Opening Range \(ORB\)", href: "\/#\/orb", key: "orb", icon: Sunrise \}/);
   assert.match(shell, /import \{[^}]*\bSunrise\b[^}]*\} from "lucide-react";/);
   const app = src("App.tsx");
   assert.match(app, /import Orb from "\.\/pages\/Orb";/);

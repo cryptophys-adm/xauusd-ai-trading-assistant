@@ -23,12 +23,12 @@ const GRID = "grid grid-cols-[minmax(0,1fr)_28px_56px_56px_40px] items-baseline 
 export const PANEL_HINT = "Each line is one Position Manager rule at its version. Its breaker turns it off when the mean R of its last 15 closes is below 0R; the Position Manager then acts as if the rule had not fired. A line comes back with a new version, or when the owner turns it back on (a fresh window of 15 closes starts). PM_LINES_OFF in the AI Worker switches lines off by hand.";
 export const LAST15_TITLE = "Mean R of the line's last 15 closes (of all, while it has fewer); — before its first close.";
 export const VS_HOLD_TITLE = "Mean R of those closes against holding to the plan's original stop and target, over the closes whose hold has settled; — before any has.";
-export const HAND_HINT = "The switch PM_LINES_OFF (Settings › Feature switches, Position Manager lines) names this line: it is off by hand, and no button here turns it on. It comes back when the switch no longer names it.";
+export const HAND_HINT = "The switch PM_LINES_OFF (System › Feature Switches, Position Manager lines) names this line: it is off by hand, and no button here turns it on. It comes back when the switch no longer names it.";
 export const ALSO_HINT = "Its breaker turned it off, and the switch PM_LINES_OFF names it too: it stays off until the switch no longer names it.";
 
-/** The way to the switch: Settings › Feature switches (FS1's PM_LINES_OFF row). */
+/** The way to the switch: System › Feature Switches (FS1's PM_LINES_OFF row). */
 function SwitchLink({ children }: { children: ReactNode }) {
-  return <a href="/#/switches" title="Settings › Feature switches: PM_LINES_OFF" className="text-ok hover:underline">{children}</a>;
+  return <a href="/#/switches" title="System › Feature Switches: PM_LINES_OFF" className="text-ok hover:underline">{children}</a>;
 }
 
 /** The block's frame: the rule above it, its label with the ⓘ, a poll's stale tag, and its body. */

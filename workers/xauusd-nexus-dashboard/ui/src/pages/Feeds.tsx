@@ -129,7 +129,7 @@ export function FeedsView({ d, ui = {}, onSubmit, onDisconnect, poll }: FeedsVie
   const feeds = feedsOf(d);
   const canControl = canControlOf(d);
   return (
-    <Panel title="Data feeds" icon={<RadioTower className="h-3.5 w-3.5 text-cyan-300" />} hint={CARD_HINT} poll={poll}
+    <Panel title="Data Feeds" icon={<RadioTower className="h-3.5 w-3.5 text-cyan-300" />} hint={CARD_HINT} poll={poll}
       right={<span className="text-[11px] text-muted">{canControl ? "owner" : "read only"}</span>}>
       {!feeds ? (
         <Empty when="The Omega overview sent no feed list.">No feed data</Empty>
@@ -197,9 +197,9 @@ export default function Feeds() {
   return (
     <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">
       {ph === "error" ? (
-        <Panel title="Data feeds" icon={<RadioTower className="h-3.5 w-3.5 text-cyan-300" />} hint={CARD_HINT}><PollError poll={poll} /></Panel>
+        <Panel title="Data Feeds" icon={<RadioTower className="h-3.5 w-3.5 text-cyan-300" />} hint={CARD_HINT}><PollError poll={poll} /></Panel>
       ) : ph === "loading" || poll.data == null ? (
-        <Panel title="Data feeds" icon={<RadioTower className="h-3.5 w-3.5 text-cyan-300" />} hint={CARD_HINT}><Skeleton rows={3} /></Panel>
+        <Panel title="Data Feeds" icon={<RadioTower className="h-3.5 w-3.5 text-cyan-300" />} hint={CARD_HINT}><Skeleton rows={3} /></Panel>
       ) : (
         <FeedsView d={poll.data} ui={ui} onSubmit={submit} onDisconnect={(f) => setAsking(f)} poll={poll} />
       )}

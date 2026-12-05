@@ -45,20 +45,20 @@ async function page(d, props = {}) {
 const clean = (html) => assert.doesNotMatch(html, /\bNaN\b|\bundefined\b|\[object Object\]/);
 const count = (s, re) => (s.match(re) ?? []).length;
 
-test("FSU1 NAV: Settings › Feature switches is the last group, at /#/switches, key switches, icon ToggleRight; the route in PAGES", () => {
+test("FSU1 NAV: System › Feature Switches is the last item of the last group, at /#/switches, key switches, icon ToggleRight; the route in PAGES", () => {
   const shell = src("components/AppShell.tsx");
   const nav = shell.slice(shell.indexOf("export const NAV_GROUPS"), shell.indexOf("export const NAV ="));
-  assert.deepEqual([...nav.matchAll(/\{ title: "([^"]+)"/g)].map((m) => m[1]), ["Live", "Execution", "Councils", "Analytics", "Market", "Intelligence", "Settings"]);
-  const settings = nav.slice(nav.indexOf('{ title: "Settings"'));
-  assert.deepEqual([...settings.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Feature switches"], "one item in the group");
-  assert.match(settings, /\{ title: "Settings", items: \[\{ label: "Feature switches", href: "\/#\/switches", key: "switches", icon: ToggleRight \}\] \}\n\];/);
+  // N1 (owner 2026-12-05): seven groups; System ends with Feature Switches.
+  assert.deepEqual([...nav.matchAll(/\{ title: "([^"]+)"/g)].map((m) => m[1]), ["Command", "Execution", "Fundamental", "Technical", "Intelligence", "Analytics", "System"]);
+  const settings = nav.slice(nav.indexOf('{ title: "System"'));
+  assert.deepEqual([...settings.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["System Health", "Data Feeds", "Alerts", "Feature Switches"]);
+  assert.match(settings, /\{ label: "Feature Switches", href: "\/#\/switches", key: "switches", icon: ToggleRight \}\n  \] \}\n\];/);
   assert.match(shell, /import \{[^}]*\bToggleRight\b[^}]*\} from "lucide-react";/);
-  // Execution: Omega, then Gating (owner 2026-12-02).
-  const exec = nav.slice(nav.indexOf('{ title: "Execution"'), nav.indexOf('{ title: "Councils"'));
-  assert.deepEqual([...exec.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Omega", "Gating"]);
-  // The Intelligence group still ends with Alerts (ZN1 added Zones after Liquidity, C4 Opening range after Strategy agents).
-  const intel = nav.slice(nav.indexOf('{ title: "Intelligence"'), nav.indexOf('{ title: "Settings"'));
-  assert.deepEqual([...intel.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Aether", "Model & Learning", "Strategy agents", "Opening range", "Chart patterns", "Harmonics", "Market structure", "Liquidity", "Zones", "AMD structure", "Neuron allocation", "Decision audit", "Alerts"]);
+  // Execution: Omega, then Risk Gates (owner 2026-12-02; N1's name).
+  const exec = nav.slice(nav.indexOf('{ title: "Execution"'), nav.indexOf('{ title: "Fundamental"'));
+  assert.deepEqual([...exec.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Omega", "Risk Gates"]);
+  const intel = nav.slice(nav.indexOf('{ title: "Intelligence"'), nav.indexOf('{ title: "Analytics"'));
+  assert.deepEqual([...intel.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Aether", "Strategy Agents", "Model Lab", "Neuron Budget"]);
   const app = src("App.tsx");
   assert.match(app, /import Switches from "\.\/pages\/Switches";/);
   assert.match(app, /neurons: Neurons, councils: Councils, switches: Switches \};/);
@@ -131,7 +131,7 @@ test("FSU4 the pure view over the fixture: groups in the payload's order, one co
   const html = await page(OWNER);
   clean(html);
   for (const g of OWNER.groups) assert.ok(html.includes(g.label.replace(/&/g, "&amp;")), g.label);
-  for (const t of ["Feature switches", "Settings · owner", "3 overrides", "as of 03:40 UTC · 10:40 GMT+7"]) assert.ok(html.includes(t), t);
+  for (const t of ["Feature Switches", "System · owner", "3 overrides", "as of 03:40 UTC · 10:40 GMT+7"]) assert.ok(html.includes(t), t);
   for (const r of OWNER.switches) assert.ok(html.includes(r.key) && html.includes(r.label.replace(/'/g, "&#x27;")), r.key);
   assert.ok(!html.includes("sample") && !html.includes("provisional"), "the mockup's sample chip labelled invented data");
   assert.equal(count(html, /role="tooltip"/g), FEATURE_SWITCHES.length, "every row has its tooltip");
@@ -147,7 +147,7 @@ test("FSU5 owner against read only: controls only when viewer.can_control, never
   assert.equal(count(owner, /role="group"/g), 53, "47 segmented (CGE2's RANGE_CELL_GATE on | trend | off the forty-seventh; WORN_ZONE_OBSTACLE_MODE the forty-sixth; TC1's TREND_CONTINUATION_MODE the forty-fifth; LR1's LIMIT_RR_MODE and its LIMIT_TP_MAX_R number row the forty-third and forty-fourth; LS1's LIMIT_SIGNAL_MODE the forty-second; KEY_LEVEL_SET the forty-first; DPG-2's DECIDE_PRICE_GATE_MODE the fortieth; CGE1's CELL_GATE_EVIDENCE_MODE the thirty-ninth; PR-H5's HARMONIC_1M_PRZ_MODE the thirty-eighth; the AMD guard's scope AMD_GUARD_SCOPE the thirty-seventh; PR-H2's HARMONIC_NAV_MODE the thirty-sixth; the pre-council gates' PRE_COUNCIL_GATES_MODE the thirty-fifth; the MSS witness's MSS_WITNESS_MODE the thirty-fourth; PR-G2.5's TP1_MIN_R number row the thirty-third; PR-G2.4's two cell bar number rows the thirty-first and thirty-second; PR-G2.1's two blackout number rows the twenty-ninth and thirtieth, offered as their steps; PR-RFC2b-SMC's SMC_ZONE_AHEAD_MODE the twenty-fifth; Z3a's zone_mgmt the ninth, Z6's SD_LEVELS the tenth, FP1's FRESH_PATTERN_MODE the eleventh, ET1's EVENT_TRIGGER_MODE the twelfth, CL1's CLAUDE_SHADOW the thirteenth, #731's AMD_MODE the fourteenth, #780's SMC_STRUCTURE_MODE the fifteenth, #710's HARMONIC_PATTERNS_MODE the sixteenth, D1's SMC_CONFIRM_MODE the seventeenth, the shadow council's COUNCIL_SHADOW_MODELS the eighteenth, PR-RFC2a's AMD_MANIPULATION_GUARD_MODE and AMD_CORROBORATION_MODE the nineteenth and twentieth, RFC2c's SL_LIQUIDITY_BUFFER_MODE, LIMIT_FIRST_DISCIPLINE_MODE and SCALP_HORIZON_WEIGHTS_MODE the twenty-first to twenty-third, the calibration's CONFIDENCE_CALIBRATION_MODE the twenty-fourth, PR-RFC2b's HARMONIC_PRZ_LEVEL_MODE the twenty-sixth, the ICT layer's ICT_SETUP_MODE the twenty-seventh, RFC2c's follow-up ORB_REGIME_ROUTER_MODE the twenty-eighth) and 6 token lists (B5's PM_LINES_OFF the fourth, PR-RFC3's STRATEGY_AGENTS_LIVE the fifth, PR-G2.6's STRATEGY_VETOES_OFF the sixth)");
   assert.ok(!owner.includes('aria-label="Metric rebuttals (METRIC_REBUTTAL)"'), "a read-only row never shows a control, even for the owner");
   for (const t of ["role=\"switch\"", "aria-pressed", "Reset to", "role=\"group\""]) assert.ok(!viewer.includes(t), `viewer: ${t}`);
-  for (const t of ["Settings · viewer", "read only", "none on", "conf,tpw,limit,skip", "two_sided", "suggest"]) assert.ok(viewer.includes(t), `viewer: ${t}`);
+  for (const t of ["System · viewer", "read only", "none on", "conf,tpw,limit,skip", "two_sided", "suggest"]) assert.ok(viewer.includes(t), `viewer: ${t}`);
   assert.ok(!viewer.includes("overrides"), "the overrides chip is the owner's");
   assert.ok(!owner.includes(">read only<"));
   clean(viewer);

@@ -96,7 +96,8 @@ test("Nexus proxies the council routes to the AI Worker over its binding, GET on
 test("the Call for Councils page has its own navigator item and nothing of it is on the Omega page", () => {
   const ui = (p) => readFileSync(join(root, "workers/xauusd-nexus-dashboard/ui/src", p), "utf8");
   const shell = ui("components/AppShell.tsx");
-  assert.match(shell, /title: "Councils", items: \[\{ label: "Call for Councils", href: "\/#\/councils", key: "councils"/);
+  // N1 (owner 2026-12-05): Councils, under Command after the War Room (the route and key unchanged).
+  assert.match(shell, /title: "Command", defaultOpen: true, items: \[\n    \{ label: "War Room"[^\n]*\n    \{ label: "Councils", href: "\/#\/councils", key: "councils"/);
   assert.match(ui("App.tsx"), /councils: Councils/);
   // CF2 (owner-approved mockup 2026-11-28): the page and its one adapter (lib/councilArchive.ts); the topic picker and its
   // strategy-agent read are gone (the owner approves suggested topics).

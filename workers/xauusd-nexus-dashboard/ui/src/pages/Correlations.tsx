@@ -38,7 +38,7 @@ function MacroRoom() {
   const macroWeight: number | null = (latest as any)?.decisions?.[0]?.weights?.MACRO ?? null;
   const c = m?.conclusion?.status === "ok" ? m.conclusion : null;
   return (
-    <Panel title="Macro War Room" icon={<Globe2 className="h-3.5 w-3.5 text-cyan-300" />} hint="Meets 20 min after each 1H close and 30 min after high-impact US events. Concludes the 4–24h macro bias."
+    <Panel title="Macro Room" icon={<Globe2 className="h-3.5 w-3.5 text-cyan-300" />} hint="Meets 20 min after each 1H close and 30 min after high-impact US events. Concludes the 4–24h macro bias."
       right={<span className="flex gap-1">{m?.stale ? <Badge tone="amber">stale</Badge> : null}{macroWeight != null ? <Badge tone="cyan">weight {Math.round(macroWeight * 1000) / 10}%</Badge> : null}</span>}>
       {loading && !data ? <Skeleton rows={4} /> : !m ? (
         <div className="space-y-3">

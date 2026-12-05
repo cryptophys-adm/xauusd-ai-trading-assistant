@@ -116,7 +116,7 @@ test("the UI keeps the Console's obsidian palette and calls only same-origin rea
 test("a grouped left sidebar routes the analytic layers; the Performance page reads the Signal Ledger in R", () => {
   const ui = (p) => readFileSync(join(root, "workers/xauusd-nexus-dashboard/ui", p), "utf8");
   const shell = ui("src/components/AppShell.tsx");
-  for (const group of ['title: "Live"', 'title: "Analytics"', 'title: "Market"', 'title: "Intelligence"']) assert.ok(shell.includes(group), group);
+  for (const group of ['title: "Command"', 'title: "Execution"', 'title: "Fundamental"', 'title: "Technical"', 'title: "Intelligence"', 'title: "Analytics"', 'title: "System"']) assert.ok(shell.includes(group), group);
   assert.match(shell, /<aside[^>]*aria-label="Nexus"/);
   assert.match(shell, /key: "performance"/);
   assert.match(ui("src/App.tsx"), /performance: Performance/);

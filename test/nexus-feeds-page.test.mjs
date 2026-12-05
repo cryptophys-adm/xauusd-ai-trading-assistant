@@ -86,13 +86,14 @@ test("F4-1 the fixtures are the seed's answers, byte for byte; each feed row has
   assert.equal(BRIDGE_KEY.kid, FRESH.broker.bridge.kid);
 });
 
-test("F4-2 NAV: Live › Data feeds after System status, at /#/feeds, key feeds, icon RadioTower; the route in PAGES; the Omega page holds no feed card", () => {
+test("F4-2 NAV: System › Data Feeds after System Health, at /#/feeds, key feeds, icon RadioTower; the route in PAGES; the Omega page holds no feed card", () => {
   const shell = src("components/AppShell.tsx");
   const nav = shell.slice(shell.indexOf("export const NAV_GROUPS"), shell.indexOf("export const NAV ="));
-  assert.deepEqual([...nav.matchAll(/\{ title: "([^"]+)"/g)].map((m) => m[1]), ["Live", "Execution", "Councils", "Analytics", "Market", "Intelligence", "Settings"]);
-  const live = nav.slice(nav.indexOf('{ title: "Live"'), nav.indexOf('{ title: "Execution"'));
-  assert.deepEqual([...live.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["War Room", "System status", "Data feeds"]);
-  assert.match(live, /\{ label: "Data feeds", href: "\/#\/feeds", key: "feeds", icon: RadioTower \}/);
+  // N1 (owner 2026-12-05): Data Feeds in System, after System Health.
+  assert.deepEqual([...nav.matchAll(/\{ title: "([^"]+)"/g)].map((m) => m[1]), ["Command", "Execution", "Fundamental", "Technical", "Intelligence", "Analytics", "System"]);
+  const live = nav.slice(nav.indexOf('{ title: "System"'));
+  assert.deepEqual([...live.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]).slice(0, 2), ["System Health", "Data Feeds"]);
+  assert.match(live, /\{ label: "Data Feeds", href: "\/#\/feeds", key: "feeds", icon: RadioTower \}/);
   assert.match(shell, /import \{[^}]*\bRadioTower\b[^}]*\} from "lucide-react";/);
   const app = src("App.tsx");
   assert.match(app, /import Feeds from "\.\/pages\/Feeds";/);
