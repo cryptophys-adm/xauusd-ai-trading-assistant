@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { motion } from "framer-motion";
-import { Activity, BellRing, BookOpenCheck, Brain, CalendarDays, ChevronDown, ChevronRight, Droplets, ExternalLink, FlaskConical, GitCompareArrows, GraduationCap, Home, Layers, LineChart, Menu, Network, Puzzle, RadioTower, Shapes, Sunrise, Swords, ToggleRight, Triangle, Trophy, Users, Waypoints, X, Zap, Cpu } from "lucide-react";
+import { Activity, BellRing, BookOpenCheck, Brain, CalendarDays, ChevronDown, ChevronRight, Newspaper, Droplets, ExternalLink, FlaskConical, GitCompareArrows, GraduationCap, Home, Layers, LineChart, Menu, Network, Puzzle, RadioTower, Shapes, Sunrise, Swords, ToggleRight, Triangle, Trophy, Users, Waypoints, X, Zap, Cpu } from "lucide-react";
 import { StatusRow, StatusStrip } from "./HeaderStatus";
 import { AccountMenu } from "./AccountMenu";
 import { TvQuote } from "./TvQuote";
@@ -37,7 +37,9 @@ export const NAV_GROUPS: { title: string; defaultOpen?: boolean; ownerOnly?: boo
     { label: "Omega", href: "/#/omega", key: "omega", icon: Zap },
     { label: "Risk Gates", href: "/#/gating", key: "gating", icon: Network }
   ] },
+  // N2 (the doc's "New page: Fundamental › News"): News first in Fundamental.
   { title: "Fundamental", items: [
+    { label: "News", href: "/#/news", key: "news", icon: Newspaper },
     { label: "Economic Calendar", href: "/#/calendar", key: "calendar", icon: CalendarDays },
     { label: "Macro Room", href: "/#/correlations", key: "correlations", icon: GitCompareArrows }
   ] },

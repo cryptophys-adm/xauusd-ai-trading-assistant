@@ -138,11 +138,6 @@ export function PullAdapterView({ lane, poll, us10y = null }: { lane: any; poll?
  */
 export const NEWS_SOURCES_HINT = "Publisher RSS feeds and GDELT, read every hour. Their headlines about gold, oil or the dollar are the hour's news.";
 
-function NewsSources() {
-  const { status, poll } = useSystemHealth();
-  return <NewsSourcesView shadow={status?.ingestion_worker?.news_shadow ?? null} poll={poll} />;
-}
-
 /** Pure and null-safe: the sources panel over news_shadow { last, today }; nothing before the first run. */
 export function NewsSourcesView({ shadow, poll }: { shadow: any; poll?: Parameters<typeof Panel>[0]["poll"] }) {
   const last = shadow?.last ?? null, today = shadow?.today ?? null;
@@ -186,7 +181,8 @@ export default function Status() {
       <ModelRouterCard />
       <PriorityQueue />
       <PullAdapter />
-      <NewsSources />
+      {/* N2: the News sources panel moved to Fundamental › News › Sources. */}
+      <p className="text-[12px] text-muted">News sources: <a href="/#/news/sources" className="text-cyan-300 hover:underline">Fundamental › News › Sources</a></p>
     </div>
   );
 }

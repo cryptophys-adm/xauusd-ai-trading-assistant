@@ -2206,8 +2206,9 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
     return dashboardJson({ status: "ok", count: items.length, items });
   }
   // Exact routes under a prefix route are excluded here, or the prefix route would answer them
-  // as an id (production 2026-11-06: /api/news/daily and /api/threads/timeframe read as ids).
-  if (url.pathname.startsWith("/api/news/") && url.pathname !== "/api/news/daily") {
+  // as an id (production 2026-11-06: /api/news/daily and /api/threads/timeframe read as ids; N2 2026-12-05:
+  // /api/news/shadow-compare too).
+  if (url.pathname.startsWith("/api/news/") && url.pathname !== "/api/news/daily" && url.pathname !== "/api/news/shadow-compare") {
     const key = decodeURIComponent(url.pathname.slice("/api/news/".length));
     const row = await env.DB.prepare("SELECT analysis_key, fetched_at, analyzed_at, article_count, evidence_json, analyst_output, counselor_output, reasoner_output, recommendation_json FROM news_analyses WHERE analysis_key = ? LIMIT 1").bind(key).first<JsonObject>();
     if (!row) return dashboardJson({ status: "not_found" }, 404);

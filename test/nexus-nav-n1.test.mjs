@@ -35,7 +35,7 @@ async function ui() {
 const MENU = [
   ["Command", [["War Room", "/#/", ""], ["Councils", "/#/councils", "councils"], ["Decision Journal", "/#/audit", "audit"]]],
   ["Execution", [["Omega", "/#/omega", "omega"], ["Risk Gates", "/#/gating", "gating"]]],
-  ["Fundamental", [["Economic Calendar", "/#/calendar", "calendar"], ["Macro Room", "/#/correlations", "correlations"]]],
+  ["Fundamental", [["News", "/#/news", "news"], ["Economic Calendar", "/#/calendar", "calendar"], ["Macro Room", "/#/correlations", "correlations"]]],
   ["Technical", [["Market Structure", "/#/structure", "structure"], ["Supply & Demand", "/#/zones", "zones"], ["Liquidity", "/#/liquidity", "liquidity"], ["AMD Cycle", "/#/amd", "amd"], ["Opening Range (ORB)", "/#/orb", "orb"], ["Chart Patterns", "/#/patterns", "patterns"], ["Harmonics", "/#/harmonics", "harmonics"]]],
   ["Intelligence", [["Aether", "/#/aether", "aether"], ["Strategy Agents", "/#/strategy", "strategy"], ["Model Lab", "/#/model", "model"], ["Neuron Budget", "/#/neurons", "neurons"]]],
   ["Analytics", [["Performance", "/#/performance", "performance"], ["Signal Scorecards", "/#/scorecards", "scorecards"], ["Shadow Testing", "/#/shadow", "shadow"]]],
@@ -48,12 +48,12 @@ test("N1-1 the menu: seven groups in order, the canonical labels, every route an
   const u = await ui();
   assert.deepEqual(u.NAV_GROUPS.map((g) => [g.title, g.items.map((i) => [i.label, i.href, i.key])]), MENU);
   assert.deepEqual(u.NAV_GROUPS.filter((g) => g.defaultOpen === true).map((g) => g.title), ["Command", "Execution"]);
-  assert.equal(u.NAV.length, 25);
-  assert.deepEqual(u.NAV.map((i) => i.key).sort(), [...OLD_ROUTES].sort(), "the same 25 routes as before N1 (News comes in N2)");
+  assert.equal(u.NAV.length, 26, "N2 adds Fundamental › News");
+  assert.deepEqual(u.NAV.map((i) => i.key).sort(), [...OLD_ROUTES, "news"].sort(), "the same 25 routes as before N1, plus N2's news");
   for (const i of u.NAV) assert.equal(i.href, i.key ? `/#/${i.key}` : "/#/");
-  // PAGES still routes each key (App.tsx is untouched by N1).
+  // PAGES still routes each key (App.tsx is untouched by N1; N2 adds news).
   const app = src("App.tsx");
-  for (const k of OLD_ROUTES.filter(Boolean)) assert.match(app, new RegExp(`\\b${k}: [A-Z]\\w+`), k);
+  for (const k of [...OLD_ROUTES.filter(Boolean), "news"]) assert.match(app, new RegExp(`\\b${k}: [A-Z]\\w+`), k);
 });
 
 test("N1-2 collapse rules: the current page's group always open, the viewer's choice kept, defaults otherwise; the closed header counts", { skip: NO_UI_DEPS }, async () => {
@@ -91,7 +91,7 @@ test("N1-3 the rendered sidebar: each header a button with aria-expanded, closed
   for (const t of MENU.map(([t]) => t)) assert.ok(war.includes(t), t);
   assert.equal((war.match(/aria-expanded="true" aria-controls="nav-d-/g) ?? []).length, 2, "Command and Execution open on the desktop sidebar");
   assert.equal((war.match(/aria-expanded="false" aria-controls="nav-d-/g) ?? []).length, 5);
-  for (const t of ["Fundamental · 2", "Technical · 7", "Intelligence · 4", "Analytics · 3", "System · 4"]) assert.ok(war.includes(`<span>${t}</span>`), t);
+  for (const t of ["Fundamental · 3", "Technical · 7", "Intelligence · 4", "Analytics · 3", "System · 4"]) assert.ok(war.includes(`<span>${t}</span>`), t);
   for (const l of ["War Room", "Councils", "Decision Journal", "Omega", "Risk Gates"]) assert.ok(war.includes(`>${l}</a>`), l);
   assert.ok(!war.includes(">Market Structure</a>"), "a closed group lists no item");
   const zones = html("zones");

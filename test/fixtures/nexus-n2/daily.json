@@ -1,0 +1,100 @@
+{
+  "status": "ok",
+  "enabled": true,
+  "daily": {
+    "run_at": "2026-12-04T13:50:00.000Z",
+    "checked_at": "2026-12-04T13:50:00.000Z",
+    "digest": "n2-fixture",
+    "window_from": "2026-12-03T14:00:00.000Z",
+    "window_to": "2026-12-04T14:00:00.000Z",
+    "context": {
+      "gold": {
+        "market": "gold",
+        "change_24h_percent": 0.8,
+        "as_of": "2026-12-04T13:45:00.000Z"
+      },
+      "dollar": {
+        "market": "dollar",
+        "change_24h_percent": -0.3,
+        "as_of": "2026-12-04T13:45:00.000Z"
+      },
+      "oil": {
+        "market": "oil",
+        "change_24h_percent": 0,
+        "as_of": "2026-12-04T13:45:00.000Z"
+      },
+      "usdt": {
+        "market": "usdt",
+        "change_24h_percent": null,
+        "stale": true
+      }
+    },
+    "counts": {
+      "bullish": 2,
+      "bearish": 1,
+      "neutral": 1,
+      "untagged": 1
+    },
+    "items": [
+      {
+        "title": "Fed officials signal patience on further rate cuts",
+        "url": "https://example.com/a",
+        "published_at": "2026-12-04T12:10:00.000Z",
+        "symbols": [
+          "XAUUSD"
+        ],
+        "bias": "BULLISH",
+        "why": "A slower path for real yields supports gold."
+      },
+      {
+        "title": "Central bank gold buying stays firm in November",
+        "url": "https://example.com/b",
+        "published_at": "2026-12-04T09:30:00.000Z",
+        "symbols": [
+          "XAUUSD"
+        ],
+        "bias": "BULLISH",
+        "why": "Steady official demand underpins prices."
+      },
+      {
+        "title": "Dollar steadies ahead of payrolls",
+        "url": "https://example.com/c",
+        "published_at": "2026-12-04T08:00:00.000Z",
+        "symbols": [
+          "DXY"
+        ],
+        "bias": "BEARISH",
+        "why": "A firmer dollar weighs on gold."
+      },
+      {
+        "title": "Oil flat as OPEC+ holds output",
+        "url": "javascript:alert(1)",
+        "published_at": "2026-12-04T07:00:00.000Z",
+        "symbols": [
+          "USOIL"
+        ],
+        "bias": "NEUTRAL",
+        "why": "No clear read-through to gold."
+      },
+      {
+        "title": "Markets await US jobs report",
+        "url": "https://example.com/e",
+        "published_at": "2026-12-04T06:00:00.000Z",
+        "symbols": [],
+        "bias": null,
+        "why": null
+      }
+    ],
+    "tldr": {
+      "status": "ok",
+      "stance": "BULLISH",
+      "confidence": 0.62,
+      "summary": "Gold leans bullish: softer rate expectations and steady central bank demand outweigh a steadier dollar.",
+      "reasons": [
+        "Fed officials signal patience on cuts",
+        "Central bank buying stays firm",
+        "The dollar is steady, not rising"
+      ]
+    }
+  }
+}

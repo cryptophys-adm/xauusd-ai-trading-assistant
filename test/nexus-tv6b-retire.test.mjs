@@ -101,7 +101,9 @@ test("TV6B-3 the quota panel and the OAuth and budget rows are gone, and their f
   const status = src("pages/Status.tsx");
   assert.deepEqual([...status.matchAll(/get\("([^"]+)"\)/g)].map((m) => m[1]), ["/api/correlations"]);
   assert.deepEqual([...src("lib/health.ts").matchAll(/get\("([^"]+)"\)/g)].map((m) => m[1]), ["/api/status", "/api/local-lane"]);
-  assert.match(status, /<Overview \/>\n\s+<ModelRouterCard \/>\n\s+<PriorityQueue \/>\n\s+<PullAdapter \/>\n\s+<NewsSources \/>/);
+  // N2: the News sources panel moved to Fundamental › News › Sources; System status keeps a link to it.
+  assert.match(status, /<Overview \/>\n\s+<ModelRouterCard \/>\n\s+<PriorityQueue \/>\n\s+<PullAdapter \/>\n\s+\{\/\* N2: [^\n]+\*\/\}\n\s+<p className="text-\[12px\] text-muted">News sources: <a href="\/#\/news\/sources"/);
+  assert.match(src("pages/News.tsx"), /const shadow = status\?\.ingestion_worker\?\.news_shadow \?\? null;\n\s+return shadow\?\.last \? <NewsSourcesView shadow=\{shadow\} poll=\{poll\} \/>/);
 });
 
 test("TV6B-4 the War Room chart caption names the broker feed (MT5) from /api/ohlcv's sources; the attribution stays", { skip: NO_UI_DEPS }, async () => {
