@@ -93,6 +93,14 @@ export function datasetFeatures(decision, { atr = null, bars = {} } = {}) {
     if (w.state) f[`${k}_state_${slug(w.state)}`] = 1;
     if (w.phase) f[`${k}_phase_${slug(w.phase)}`] = 1;
   }
+  // SW1b (src/macro-witness.mjs): the dollar and yields are a part of the MACRO card, no card of their own; their features
+  // keep coming from the part (an older record's own MACRO_DRIVERS card is read as before).
+  const md = witnesses.find((x) => x?.key === "MACRO_DRIVERS") ?? null;
+  const mdPart = md ? null : witnesses.find((x) => x?.key === "MACRO")?.parts?.drivers ?? null;
+  const mdCard = md ?? (mdPart ? { available: mdPart.available, stale: mdPart.stale, lean: mdPart.lean } : null);
+  put("w_macro_drivers_available", mdCard?.available && !mdCard?.stale ? 1 : 0);
+  if (mdCard) put("w_macro_drivers_lean", mdCard.available && !mdCard.stale ? (num(mdCard.lean) ? mdCard.lean : 0) : 0);
+  if (md) { put("w_macro_drivers_weight", md.weight); put("w_macro_drivers_confidence", md.confidence); put("w_macro_drivers_decision", dir(md.decision)); }
   const q = d.quorum || {};
   for (const k of ["score", "long_share", "short_share", "neutral_share", "weight", "witnesses"]) put(`quorum_${k}`, q[k]);
   // The guardrails of both sides: each check, whether the side was allowed, the entry trigger.

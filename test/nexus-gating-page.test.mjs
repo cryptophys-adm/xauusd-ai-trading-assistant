@@ -800,7 +800,7 @@ test("GT21 item 7: the Quorum node's witness weights from GET /api/weighting/eng
   assert.deepEqual(Object.keys(seed.auto.active).sort(), Object.keys(empty.active).sort());
   // weightsOf: the rows in B-11's order, the active set summing to 1, the arms with a sample first (best accuracy first).
   const v = u.weightsOf(seed.auto);
-  assert.equal(v.rows.length, 14);
+  assert.equal(v.rows.length, 13); // SW1b: MACRO_DRIVERS folded into MACRO
   assert.deepEqual(v.rows.map((r) => r.key), Object.keys(seed.auto.default_weights));
   assert.deepEqual([v.mode, v.source, v.sourceWord, v.sum, v.rows.find((r) => r.key === "SESSION").fixed], ["auto", "auto_tuned", "the tuner", 1, true]);
   assert.deepEqual([u.weightPct(0.1895), u.weightDelta(0.1895, 0.1263), u.weightDelta(0.1263, 0.1263), u.weightDelta(0.117, 0.1263)], ["19.0%", "+6.3 pts", "", "−0.9 pts"]);
@@ -905,16 +905,18 @@ test("GT22 item 7 (#837): the owner's pin of the witness weights on the Quorum n
   const iv = u.impactOf(seed.impact);
   assert.deepEqual(iv.modes.map((m) => m.mode), ["scalp", "intraday", "swing", "range"]);
   // SW1 (2026-12-06): the replay leaves the STRATEGY card out and gives its weight to the TF rooms, as the engine: 26 -> 36 differ.
-  assert.deepEqual([iv.replayed, iv.differing, iv.tuner.scored, iv.tuner.meetsMinimum, iv.tuner.arms], [1612, 36, 1612, true, 18]);
-  assert.equal(u.impactWorse(iv), true);
-  assert.match(u.impactVerdict(iv), /^Your set reads 0\.5 pts under the active set/, "SW1: replayed under the STRATEGY-out rule");
+  // SW1b (2026-12-06): MACRO is the macro room and the dollar and yields in one witness at both weights (the seed's proposed
+  // set folds its MACRO_DRIVERS into MACRO, 13 witnesses, more arms inside the bounds): 36 -> 22 differ, level on the replay.
+  assert.deepEqual([iv.replayed, iv.differing, iv.tuner.scored, iv.tuner.meetsMinimum, iv.tuner.arms], [1612, 22, 1612, true, 24]);
+  assert.equal(u.impactWorse(iv), false);
+  assert.match(u.impactVerdict(iv), /^Your set reads level with the active set/, "SW1b: replayed with the one MACRO witness");
   assert.equal(u.impactOf({ ok: false, error: "owner_only" }), null);
-  // Pages: the owner opens the editor (13 sliders, Session fixed), confirms with WEIGHTS typed; pinned, the tuner keeps running (no resume); a viewer and a frozen tuner get no control.
+  // Pages: the owner opens the editor (12 sliders since SW1b, Session fixed), confirms with WEIGHTS typed; pinned, the tuner keeps running (no resume); a viewer and a frozen tuner get no control.
   const sel = { sel: "quorum" };
   const ownerPage = await page(MIXED, { canControl: true, initial: sel, weights: seed.auto });
   assert.match(ownerPage, />Set weights manually</);
   const editor = await page(MIXED, { canControl: true, initial: { ...sel, weights: { edit: true } }, weights: seed.auto });
-  assert.equal((editor.match(/type="range"/g) || []).length, 13);
+  assert.equal((editor.match(/type="range"/g) || []).length, 12); // SW1b: 13 witnesses, Session fixed
   assert.doesNotMatch(editor, /aria-label="Session weight"/);
   const confirm = await page(MIXED, { canControl: true, initial: { ...sel, weights: { edit: true, draft: owner, preview: seed.pinPreview.preview, impact: seed.impact, confirm: true } }, weights: seed.auto });
   assert.match(confirm, /Type WEIGHTS to confirm/);
@@ -923,7 +925,7 @@ test("GT22 item 7 (#837): the owner's pin of the witness weights on the Quorum n
   assert.doesNotMatch(pinnedPage, />Resume<|paused/);
   assert.match(pinnedPage, /The owner&#x27;s set, active since 2 Dec 08:15 UTC · 2 Dec 15:15 GMT\+7; the tuner keeps running from it/);
   const seededPage = await page(MIXED, { canControl: true, initial: sel, weights: seed.seeded });
-  assert.match(seededPage, /seeded by the owner&#x27;s set <span class="mono">ww:8a07a2cb<\/span>/);
+  assert.match(seededPage, /seeded by the owner&#x27;s set <span class="mono">ww:ccc6e750<\/span>/);
   assert.doesNotMatch(seededPage, />owner pin<|>Resume</);
   for (const [w, canControl, why] of [[seed.auto, false, /Owner only/], [seed.pinned, false, /Owner only/], [seed.frozen, true, /pin is refused while the tuner is frozen/]]) {
     const html = await page(MIXED, { canControl, initial: sel, weights: w });

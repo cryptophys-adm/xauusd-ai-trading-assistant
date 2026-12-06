@@ -82,6 +82,7 @@ import { analyzeAmd, amdReading, amdMode } from "./amd-analyzer.mjs";
 import { amdInputsOf, footprintStatusOf } from "./amd-inputs.mjs";
 import { mssWitnessMode, mssReading, withMssWitness, mssWitnessRecord } from "./mss-witness.mjs";
 import { withoutStrategyWitness } from "./strategy-witness.mjs";
+import { foldMacroWeights, macroPartWeights, macroQuorumParts, mergeMacroCards } from "./macro-witness.mjs";
 import { keyLevelSetRecord, klsInForce } from "./key-level-set.mjs";
 import { wornZoneObstacleRecord, isWornZone, withQuorum, zoneSkip, trendExempt } from "./worn-zone-obstacle.mjs";
 import { ictSetupMode, analyzeIctSetup, ictConflictCaution, ictConfluenceNote, ictSetupRecord } from "./ict-setup.mjs";
@@ -122,14 +123,17 @@ export const WITNESS_WEIGHTS = Object.freeze({ D1: 0.1667, H4: 0.1667, H1: 0.166
 // CALENDAR (owner 2026-11-12: "horizon news release mempengaruhi bobot", 0.08): the economic calendar
 // counts only inside a release's horizon. The other witnesses gave it 0.08 in proportion (the session's
 // 0.02 floor kept), so outside a horizon, when CALENDAR drops out, their shares are the B-11 ones.
-export const EXTENDED_WITNESS_WEIGHTS = Object.freeze({ D1: 0.1263, H4: 0.1263, H1: 0.1263, M15: 0.0947, NEWS: 0.0632, MACRO: 0.0315, STRATEGY: 0.0632, KEY_LEVELS: 0.0395, REGIME: 0.0395, TREND_TF: 0.0395, MACRO_DRIVERS: 0.0237, SESSION: 0.02, CALENDAR: 0.08, STRATEGY_AGENTS: 0.1263 });
+// SW1b (owner 2026-12-06: "kompromikan sebagai witness dan evidencenya di fundamental"): MACRO is the macro room and the
+// dollar and yields in one witness (src/macro-witness.mjs), at their two weights together (0.0315 + 0.0237).
+export const EXTENDED_WITNESS_WEIGHTS = Object.freeze({ D1: 0.1263, H4: 0.1263, H1: 0.1263, M15: 0.0947, NEWS: 0.0632, MACRO: 0.0552, STRATEGY: 0.0632, KEY_LEVELS: 0.0395, REGIME: 0.0395, TREND_TF: 0.0395, SESSION: 0.02, CALENDAR: 0.08, STRATEGY_AGENTS: 0.1263 });
 /**
  * The witness weights in force: the auto-tuned set the run loaded (env.DYNAMIC_WITNESS_WEIGHTS, from
  * src/witness-tuning.mjs) when present, else the B-11 set while GLOBAL_DECISION_WEIGHTED is on, else the base set.
  */
 export function activeWitnessWeights(env) {
   if (env?.DYNAMIC_WITNESS_WEIGHTS && typeof env.DYNAMIC_WITNESS_WEIGHTS === "object") {
-    return env.DYNAMIC_WITNESS_WEIGHTS;
+    // A set stored before SW1b still holds MACRO_DRIVERS: it folds into MACRO (src/macro-witness.mjs).
+    return foldMacroWeights(env.DYNAMIC_WITNESS_WEIGHTS);
   }
   return decisionWeightedEnabled(env) ? EXTENDED_WITNESS_WEIGHTS : WITNESS_WEIGHTS;
 }
@@ -261,11 +265,14 @@ export function witnessCards({ global = null, strategy = null, context = {}, env
   // extended witnesses hold their designed 20 % instead of being added on top of a full set.
   const W = activeWitnessWeights(env);
   const cards = [];
+  // SW1b: under the weighted set the MACRO row is the room's part of the merged MACRO witness, at the room's own weight
+  // (macroPartWeights); the drivers' part joins it below.
+  const macroW = decisionWeightedEnabled(env) ? macroPartWeights(W) : null;
   for (const key of ["D1", "H4", "H1", "M15", "NEWS", "MACRO"]) {
     const t = rows.get(key);
     const lean = isNum(t?.lean) ? r2(t.lean) : null;
     cards.push({
-      key, label: t?.label ?? key, role: t?.role ?? null, weight: W[key],
+      key, label: t?.label ?? key, role: t?.role ?? null, weight: key === "MACRO" && macroW ? macroW.room : W[key],
       available: Boolean(t?.available) && lean != null, stale: Boolean(t?.stale), lean, side: sideOf(lean),
       decision: t?.action ?? null, confidence: isNum(t?.confidence) ? r2(t.confidence) : null, summary: clip(t?.summary, 400) || null, at: t?.at ?? null
     });
@@ -296,7 +303,11 @@ export function witnessCards({ global = null, strategy = null, context = {}, env
     push("KEY_LEVELS", "Key levels", "price vs zones", ind.key_levels);
     push("REGIME", "Regime", "1H trend quality", ind.regime);
     push("TREND_TF", "Trend TF", "price vs averages", ind.trend_tf);
-    push("MACRO_DRIVERS", "Macro drivers", "dollar and yields", ind.macro_drivers);
+    // SW1b: the dollar and yields are the second part of the MACRO witness, no card of their own (src/macro-witness.mjs).
+    const md = ind.macro_drivers;
+    const drivers = { key: "MACRO_DRIVERS", weight: macroW?.drivers ?? 0, available: isNum(md?.lean), stale: md?.stale === true, lean: isNum(md?.lean) ? md.lean : null, summary: md?.summary ?? null };
+    const mi = cards.findIndex((c) => c.key === "MACRO");
+    if (mi >= 0) cards[mi] = mergeMacroCards(cards[mi], drivers, { driversAsOf: md?.as_of ?? null });
     const cw = calendarWitness(context?.calendar ?? null);
     cards.push({ key: "CALENDAR", label: "Calendar", role: "release horizon", weight: W.CALENDAR ?? EXTENDED_WITNESS_WEIGHTS.CALENDAR, available: isNum(cw?.lean), stale: false, lean: isNum(cw?.lean) ? cw.lean : null, side: sideOf(cw?.lean), decision: null, confidence: null, summary: cw?.summary ?? null, at: null, phase: cw?.phase ?? null });
     const se = context?.session;
@@ -319,7 +330,20 @@ export function quorumOf(cards, { now = Date.now(), decayPerHour = QUORUM_DECAY_
   // SW1 (src/strategy-witness.mjs): a card marked quorum: false (the STRATEGY card, context only) stays for the council and
   // the record but never counts; no other card carries the mark.
   const counting = (cards || []).filter((c) => c.available && !c.stale && isNum(c.lean) && c.quorum !== false);
+  const discounts = analytics?.quorum_weighting_input?.agent_weight_discounts;
   const decayed = counting.map((c) => {
+    // SW1b: the merged MACRO card counts each part at its share of the card's weight, its own age and its own discount
+    // (keyed MACRO and MACRO_DRIVERS, as the two cards were), so with both parts counting the score is the two cards'.
+    const parts = macroQuorumParts(c);
+    if (parts && parts.length) {
+      let pw = 0, pl = 0;
+      for (const [k, w0, lean, p] of parts) {
+        let w = w0 * _decayFactor(p, now, decayPerHour);
+        if (discounts?.[k] !== undefined) w *= discounts[k];
+        pw += w; pl += w * lean;
+      }
+      return { ...c, lean: pw > 0 ? pl / pw : c.lean, _w: pw };
+    }
     let w = c.weight * _decayFactor(c, now, decayPerHour);
     // Apply agent-level compliance discount or stuck disqualification from Nexus Analytics & Intelligent Aether
     if (analytics?.quorum_weighting_input?.agent_weight_discounts?.[c.key] !== undefined) {
@@ -957,7 +981,7 @@ export function councilEvidence({ barClose, cards, quorum, guards, context = {},
   return {
     bar_close: barClose,
     // A card that never counts (B15's LIQUIDITY: council only) says so; every other card counts while available and fresh.
-    witnesses: cards.map((c) => ({ key: c.key, name: c.label, role: c.role, weight: c.weight, counts: c.counts === false ? false : c.available && !c.stale, lean: c.lean, own_decision: c.decision, state: c.state ?? undefined, confidence: c.confidence, summary: c.summary })),
+    witnesses: cards.map((c) => ({ key: c.key, name: c.label, role: c.role, weight: c.weight, counts: c.counts === false ? false : c.available && !c.stale, lean: c.lean, own_decision: c.decision, state: c.state ?? undefined, confidence: c.confidence, summary: c.summary, ...(c.key === "MACRO" && c.parts ? { parts: { room: { lean: c.parts.room?.lean ?? null, counts: c.parts.room?.share > 0 }, dollar_and_yields: { lean: c.parts.drivers?.lean ?? null, counts: c.parts.drivers?.share > 0 } } } : {}) })),
     // Production 2026-11-09 13:15: the council read the weighted lean (0.42) as the quorum. The quorum
     // is the share of weight leaning one way; the lean is only its strength.
     quorum: { bullish_share: quorum.long_share, bearish_share: quorum.short_share, neutral_share: quorum.neutral_share, share_needed_above: qt.quorum_min, or_lean_at_least: qt.lean, weighted_lean: quorum.score, lean_bias: quorum.bias },
@@ -988,7 +1012,7 @@ export function councilMessages(evidence, { learned = null } = {}) {
   const doctrineSnippet = (evidence?.context?.doctrine ? `\n\n${evidence.context.doctrine}` : "") + (learned ? `\n\n${learned}` : "");
   const system = [
     "You are the AI Decision Council of the XAUUSD system: the ONE decision for the trader, made at the close of each 15-minute bar.",
-    "Witnesses each speak from their own data: the D1, 4H, 1H and 15m War Rooms (their agents' bias as a lean from -1 bearish to +1 bullish, and the room's own decision), News Daily, the Macro War Room and the strategy engine (the multi-timeframe confluence, the key-level plan and the entry trigger). The strategy agents are one more witness, weighted like a timeframe room: the consensus of the agents that see their own setup on the chart now (its summary names who speaks for the buy side and who for the sell side; it does not count while no agent sees a setup). You are the only one who reads across them.",
+    "Witnesses each speak from their own data: the D1, 4H, 1H and 15m War Rooms (their agents' bias as a lean from -1 bearish to +1 bullish, and the room's own decision), News Daily, the Macro witness (the Macro War Room and the dollar and yields as one witness; its parts give each one's lean and whether it counts, and with one out the other carries it) and the strategy engine (the multi-timeframe confluence, the key-level plan and the entry trigger). The strategy agents are one more witness, weighted like a timeframe room: the consensus of the agents that see their own setup on the chart now (its summary names who speaks for the buy side and who for the sell side; it does not count while no agent sees a setup). You are the only one who reads across them.",
     "Decide the stance: BUY, SELL or WAIT. A BUY is possible only when long.allowed is true, a SELL only when short.allowed is true; otherwise the guardrails turn it into WAIT, so choose WAIT yourself and say which check is missing. WAIT is always allowed.",
     `The quorum guardrail is already evaluated in long.checks and short.checks: it compares quorum.bullish_share or quorum.bearish_share (the share of the witnesses' weight leaning that way) with quorum.share_needed_above, or passes a side whose quorum.weighted_lean reaches quorum.or_lean_at_least toward it while its share is above the other side's. quorum.weighted_lean is the strength of the lean from -1 to +1, not the quorum; never compare it with quorum.share_needed_above.`,
     "context.market.calendar is the Calendar Agent: each release still inside its horizon with its actual against the forecast, the surprise in standard deviations, the rule's effect on gold (gold_direction +1 up, -1 down) and, when enough past releases are measured, the learned horizon and how often gold followed the rule. A large surprise inside its horizon outweighs a weak technical lean; a release gold has not followed reliably weighs less. Before a release (owner 2026-11-12), pre_release says how often gold drifted the consensus way in the hours before past releases of the kind and the consensus lean's strength from it (contrarian: gold drifted against it significantly, so the lean is the other way); horizon_hours_before is the learned window. The CALENDAR witness weighs the calendar only inside a release's horizon (the consensus before, the surprise after) and is out of the quorum otherwise.",

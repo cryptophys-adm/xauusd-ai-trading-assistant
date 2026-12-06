@@ -17,10 +17,16 @@
 //     - Strict clamp: every witness bounded within [w_min = 0.02, w_max = 0.28].
 //     - DOCTRINE_BOUNDS compliance: no single witness can exceed max_each = 0.30.
 //     - Re-normalization: sum of active weights strictly equals 1.000.
+//
+// SW1b (owner 2026-12-06: "kompromikan sebagai witness dan evidencenya di fundamental"): MACRO is the macro room and the
+// dollar and yields in one witness (src/macro-witness.mjs); MACRO_DRIVERS is no key of its own. A set stored with it
+// (the KV cache, an injected set) folds it into MACRO before validation; a score keyed MACRO_DRIVERS is not read.
+
+import { foldMacroWeights } from "./macro-witness.mjs";
 
 export const WITNESS_KEYS = Object.freeze([
   "D1", "H4", "H1", "M15", "NEWS", "MACRO", "STRATEGY",
-  "KEY_LEVELS", "REGIME", "TREND_TF", "MACRO_DRIVERS", "SESSION", "CALENDAR", "STRATEGY_AGENTS"
+  "KEY_LEVELS", "REGIME", "TREND_TF", "SESSION", "CALENDAR", "STRATEGY_AGENTS"
 ]);
 
 export const WITNESS_PRIORS = Object.freeze({
@@ -29,12 +35,12 @@ export const WITNESS_PRIORS = Object.freeze({
   H1: 0.1263,
   M15: 0.0947,
   NEWS: 0.0632,
-  MACRO: 0.0315,
+  // The macro room (0.0315) and the dollar and yields (0.0237), one witness since SW1b.
+  MACRO: 0.0552,
   STRATEGY: 0.0632,
   KEY_LEVELS: 0.0395,
   REGIME: 0.0395,
   TREND_TF: 0.0395,
-  MACRO_DRIVERS: 0.0237,
   SESSION: 0.02,
   // The economic calendar inside a release's horizon (owner 2026-11-12); src/decision-engine.mjs.
   CALENDAR: 0.08,
@@ -52,9 +58,10 @@ const round4 = (x) => Math.round(x * 10_000) / 10_000;
 
 /**
  * Validates and normalises a witness weights dictionary.
- * Ensures all 14 keys exist, values are within [min, max], and sum = 1.0.
+ * Ensures all 13 keys exist (MACRO_DRIVERS folded into MACRO first, SW1b), values are within [min, max], and sum = 1.0.
  */
-export function validateWitnessWeights(weights) {
+export function validateWitnessWeights(input) {
+  const weights = foldMacroWeights(input);
   if (!weights || typeof weights !== "object" || Array.isArray(weights)) {
     return { valid: false, errors: ["not_an_object"], normalised: { ...WITNESS_PRIORS } };
   }
@@ -133,8 +140,8 @@ export function deriveWitnessWeights({
     // C. High Volatility / Event Expansion
     if (volatility === "high" || state.includes("chaos") || state.includes("expansion")) {
       multipliers.NEWS *= 1.35;        // Fundamental headlines carry heavy impact
-      multipliers.MACRO *= 1.30;       // Macro driver shift
-      multipliers.MACRO_DRIVERS *= 1.25; // Dollar/Yields disparity
+      // Macro driver shift: the room's 1.30 and the dollar and yields' 1.25, blended by their B-11 weights (SW1b).
+      multipliers.MACRO *= (0.0315 * 1.30 + 0.0237 * 1.25) / 0.0552;
       multipliers.STRATEGY *= 0.80;    // Technical triggers experience higher false slippage
     }
   }

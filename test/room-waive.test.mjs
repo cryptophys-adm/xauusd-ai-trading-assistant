@@ -30,9 +30,10 @@ const roomCheck = (g) => g.checks.find((c) => c.id === "room");
 const DAY = 86_400_000;
 const OWNER = "owner-sub-0001";
 /** The hash of roomScenario's outputs taken with main 738960c's modules (a git-archive of main, the same scenario code). */
+// SW1b (2026-12-06, owner: "kompromikan sebagai witness dan evidencenya di fundamental"): re-pinned again. MACRO is the macro room and the dollar and yields in one witness at both weights: the record holds one MACRO card with its parts instead of two cards, and where the dollar and yields do not count the room carries 0.0552, which moves the quorum and what reads it; see test/macro-witness.test.mjs.
 // SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
 // quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
-const MAIN_HASH = "5c61818c176ce76489136efc3207a045c318ed29032135605eba4383cc4f01bd";
+const MAIN_HASH = "7bd39338b6230d90c3eec241531fb45472b39fc4348678103b810f7fbed096a3";
 
 test("RW-1 the switch: only \"on\" turns it on; wrangler.jsonc sets it with the owner's words; the FS1 row", () => {
   assert.deepEqual([roomBreakoutWaiveOf({}), roomBreakoutWaiveOf({ ROOM_BREAKOUT_WAIVE: "bogus" }), roomBreakoutWaiveOf({ ROOM_BREAKOUT_WAIVE: " On " }), roomBreakoutWaiveOf({ ROOM_BREAKOUT_WAIVE: "off" })], ["off", "off", "on", "off"]);

@@ -136,7 +136,9 @@ test("the weights: CALENDAR 0.08, the others' B-11 shares kept outside a horizon
   // A stored set gets every witness added since (CALENDAR 2026-11-12, then STRATEGY_AGENTS 2026-11-13).
   const migrated = withCurrentWitnesses(old);
   assert.deepEqual(witnessWeightsProblems(migrated), [], JSON.stringify(migrated));
-  assert.deepEqual([migrated.STRATEGY_AGENTS, migrated.SESSION, WITNESS_KEYS.length], [EXTENDED_WITNESS_WEIGHTS.STRATEGY_AGENTS, 0.02, 14]);
+  assert.deepEqual([migrated.STRATEGY_AGENTS, migrated.SESSION, WITNESS_KEYS.length], [EXTENDED_WITNESS_WEIGHTS.STRATEGY_AGENTS, 0.02, 13]);
+  // SW1b: the old MACRO_DRIVERS weight folds into MACRO (the macro room and the dollar and yields, one witness).
+  assert.ok(!("MACRO_DRIVERS" in migrated));
   assert.ok(migrated.D1 > migrated.H4, "the tuned order is kept");
   assert.equal(withCalendarWeight(EXTENDED_WITNESS_WEIGHTS), EXTENDED_WITNESS_WEIGHTS, "a set with it is left alone");
   assert.equal(withCurrentWitnesses(EXTENDED_WITNESS_WEIGHTS), EXTENDED_WITNESS_WEIGHTS, "today's set is left alone");

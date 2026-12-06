@@ -187,9 +187,10 @@ test("ZS-7 medium or stronger only in the signal: weak boxes are recorded, never
 // ------------------------------------------------------------------ the scenario: off, record, signal
 
 test("ZS-8 SD_LEVELS off (unset or 'off'): the strategy, record, council, EA signal, management, public output and plan_setups are main's byte for byte (hash on main e7c055b)", async () => {
+  // SW1b (2026-12-06, owner: "kompromikan sebagai witness dan evidencenya di fundamental"): re-pinned again. MACRO is the macro room and the dollar and yields in one witness at both weights: the record holds one MACRO card with its parts instead of two cards, and where the dollar and yields do not count the room carries 0.0552, which moves the quorum and what reads it; see test/macro-witness.test.mjs.
   // SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
   // quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
-  for (const [opts, pin] of [[{}, "20dfdf138c00657b475ba86ab0541c74f592f2964a1d196e6f030b238d25ec23"], [{ prophet: true, aegis: true }, "77ac2c318dcc640517857d0b6a4a4278b1f8569bc0862ec189527bd21c6b5be3"]]) {
+  for (const [opts, pin] of [[{}, "dab055616e81b548c51b898c308f4c429cb729cfa16043f3533dda1847660d76"], [{ prophet: true, aegis: true }, "d1fb91a288d5c9a0b90fb4bf453de421e46811374417d76fe99363ade73f4372"]]) {
     for (const modes of [undefined, { sdLevels: "off" }]) {
       const { run, ...rest } = await zoneScenario(mods, { db: d1, kv, ...opts, ...(modes ? { modes } : {}) });
       assert.equal(sha(rest), pin, `${JSON.stringify(opts)} ${JSON.stringify(modes)}`);
