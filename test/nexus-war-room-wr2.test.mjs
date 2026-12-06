@@ -115,7 +115,9 @@ test("WR2-5 the War Room's structure: decision → why → plan → context; no 
   const ap = src("components/AssistantPanel.tsx");
   for (const gone of ["function TrendLadder", "function ConsensusCard", "function MacroDrivers", "function useLadder", "SentimentGauge", "Donut"]) assert.ok(!ap.includes(gone), gone);
   const tp = src("components/ThreadsPanel.tsx");
-  assert.match(tp, /\{ROOM_TABS\.map\(/);
+  // N2a (owner 2026-12-06): the tab bar stays News | 15m | 1H | 4H | D1, opening on News; WR2 adds each room's call.
+  assert.match(tp, /\{TABS\.map\(/);
+  assert.doesNotMatch(tp, /ROOM_TABS|>Open News</);
   assert.match(tp, /function useRoomCalls\(\)/, "each room tab carries its call");
   const corr = src("pages/Correlations.tsx");
   assert.ok(corr.indexOf("<MacroWitness />") > 0 && corr.indexOf("<MacroWitness />") < corr.indexOf("<MacroRoom />"), "the Macro witness first");

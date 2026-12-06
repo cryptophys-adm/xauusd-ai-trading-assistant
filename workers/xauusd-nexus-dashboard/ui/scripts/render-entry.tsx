@@ -81,7 +81,7 @@ import h3fSession from "../../../../test/fixtures/nexus-h3f/council-session.json
 import h3fWar from "../../../../test/fixtures/nexus-h3f/war-room.json";
 import h3fH1 from "../../../../test/fixtures/nexus-h3f/thread-h1.json";
 import h3fVerdicts from "../../../../test/fixtures/nexus-h3f/strategy-verdicts.json";
-import { ConclusionHero } from "../src/components/ThreadsPanel";
+import { ConclusionHero, NewsTab } from "../src/components/ThreadsPanel";
 import wr2Before from "../../../../test/fixtures/nexus-wr2/conclusion-before-sw1.json";
 import wr2After from "../../../../test/fixtures/nexus-wr2/conclusion-after-sw1.json";
 import wr2Stale from "../../../../test/fixtures/nexus-wr2/conclusion-after-sw1-stale-drivers.json";
@@ -1413,6 +1413,12 @@ const N2_VIEWS: Entry[] = [
   { name: "N2ShadowNone", View: () => <ShadowView s={null} />, fixture: {}, shows: ["not compared yet", "No comparison yet."] }
 ];
 
+// N2a (owner 2026-12-06: "tab news juga harus tetap ada seperti sebelumnya ... History news sekarang malah hilang"): the War
+// Room's News tab, first and open on load, with the day's whole headline history; Fundamental › News is the breakdown.
+const N2A_VIEWS: Entry[] = [
+  { name: "N2aWarRoomNewsTab", View: ({ d }) => (d?.daily ? <NewsTab d={d.daily} /> : null), fixture: n2Daily, shows: ["News conclusion", "Gold leans bullish", "6 headlines", "Fed officials signal patience", "Markets await US jobs report", "A slower path for real yields supports gold.", "untagged", 'href="/#/news"'] }
+];
+
 // WR2 (owner "Ok semua", 2026-12-06): the witness board and the Macro witness over synthetic decisions (no price), before
 // and after the engine's SW1/SW1b (STRATEGY as context; MACRO and MACRO_DRIVERS merged): the UI reads counts and parts.
 const WR2_VIEWS: Entry[] = [
@@ -1694,6 +1700,7 @@ export const VIEWS: Entry[] = [
   ...N1_VIEWS,
   ...WR_VIEWS,
   ...N2_VIEWS,
+  ...N2A_VIEWS,
   ...WR2_VIEWS
 ];
 

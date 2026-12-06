@@ -61,7 +61,7 @@ test("the UI keeps the Console's obsidian palette and calls only same-origin rea
   // conclusion, and the active tab drives the agents panel and the timeframe charts.
   const tabs = ui("src/lib/tab.tsx");
   assert.match(tabs, /\[\["NEWS", "News"\], \["M15", "15m"\], \["H1", "1H"\], \["H4", "4H"\], \["D1", "D1"\]\]/);
-  assert.match(tabs, /useState<Tab>\("M15"\)/); // N2: the News tab moved to Fundamental › News
+  assert.match(tabs, /useState<Tab>\("NEWS"\)/); // owner 2026-12-06: the News tab stays first and opens the War Room
   assert.doesNotMatch(tabs, /localStorage/, "the tab is not remembered: each load opens on News");
   const panel = ui("src/components/ThreadsPanel.tsx");
   assert.match(panel, /useTab\(\)/);
