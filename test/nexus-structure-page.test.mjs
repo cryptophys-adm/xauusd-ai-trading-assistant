@@ -37,10 +37,10 @@ const clean = (html) => assert.doesNotMatch(html, /\bNaN\b|\bundefined\b|\[objec
 
 test("SP-1 NAV, PAGES and the read: Market Structure at /#/structure, first in Technical (N1); one GET path", () => {
   const shell = src("components/AppShell.tsx");
-  // N1 (owner 2026-12-05): Market Structure opens the Technical group.
+  // N1 (owner 2026-12-05): Market Structure opens the Technical group; N3 (owner 2026-12-06) puts Technical › Analysis before it.
   const intel = shell.slice(shell.indexOf('{ title: "Technical"'), shell.indexOf('{ title: "Intelligence"'));
   const labels = [...intel.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]);
-  assert.equal(labels[0], "Market Structure");
+  assert.deepEqual(labels.slice(0, 2), ["Analysis", "Market Structure"]);
   assert.match(shell, /\{ label: "Market Structure", href: "\/#\/structure", key: "structure", icon: Waypoints \}/);
   const app = src("App.tsx");
   assert.match(app, /import Structure from "\.\/pages\/Structure";/);

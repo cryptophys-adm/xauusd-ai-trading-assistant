@@ -53,7 +53,7 @@ test("CP1 NAV and PAGES: Chart patterns at /#/patterns, key patterns, icon Shape
   // N1 (owner 2026-12-05): Chart Patterns in Technical, after Opening Range (ORB) and before Harmonics.
   const intel = shell.slice(shell.indexOf('{ title: "Technical"'), shell.indexOf('{ title: "Intelligence"'));
   const labels = [...intel.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(labels.slice(4, 7), ["Opening Range (ORB)", "Chart Patterns", "Harmonics"]);
+  assert.deepEqual(labels.slice(5, 8), ["Opening Range (ORB)", "Chart Patterns", "Harmonics"]); // N3: Analysis first
   assert.match(intel, /\{ label: "Chart Patterns", href: "\/#\/patterns", key: "patterns", icon: Shapes \}/);
   assert.match(shell, /import \{[^}]*\bShapes\b[^}]*\} from "lucide-react";/);
   const app = src("App.tsx");

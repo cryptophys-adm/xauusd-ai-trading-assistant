@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { motion } from "framer-motion";
-import { Activity, BellRing, BookOpenCheck, Brain, CalendarDays, ChevronDown, ChevronRight, Newspaper, Droplets, ExternalLink, FlaskConical, GitCompareArrows, GraduationCap, Home, Layers, LineChart, Menu, Network, Puzzle, RadioTower, Shapes, Sunrise, Swords, ToggleRight, Triangle, Trophy, Users, Waypoints, X, Zap, Cpu } from "lucide-react";
+import { Activity, BellRing, BookOpenCheck, Brain, CalendarDays, CandlestickChart, Scale, ChevronDown, ChevronRight, Newspaper, Droplets, ExternalLink, FlaskConical, GitCompareArrows, GraduationCap, Home, Layers, LineChart, Menu, Network, Puzzle, RadioTower, Shapes, Sunrise, Swords, ToggleRight, Triangle, Trophy, Users, Waypoints, X, Zap, Cpu } from "lucide-react";
 import { StatusRow, StatusStrip } from "./HeaderStatus";
 import { AccountMenu } from "./AccountMenu";
 import { TvQuote } from "./TvQuote";
@@ -40,11 +40,15 @@ export const NAV_GROUPS: { title: string; defaultOpen?: boolean; ownerOnly?: boo
   // N2 (the doc's "New page: Fundamental › News"): News first in Fundamental.
   { title: "Fundamental", items: [
     { label: "News", href: "/#/news", key: "news", icon: Newspaper },
+    // N3a (owner 2026-12-06): the Macro witness's breakdown.
+    { label: "Analysis", href: "/#/fundamental-analysis", key: "fundamental-analysis", icon: Scale },
     { label: "Economic Calendar", href: "/#/calendar", key: "calendar", icon: CalendarDays },
     { label: "Macro Room", href: "/#/correlations", key: "correlations", icon: GitCompareArrows }
   ] },
   // Track C (owner 2026-11-22), issue 710, issue 780 PR-SMC3, ZN1 (owner 2026-11-25): the chart readings, each on its own page.
   { title: "Technical", items: [
+    // N3b (owner 2026-12-06): the Technical witness's breakdown, a chart per timeframe.
+    { label: "Analysis", href: "/#/technical-analysis", key: "technical-analysis", icon: CandlestickChart },
     { label: "Market Structure", href: "/#/structure", key: "structure", icon: Waypoints },
     { label: "Supply & Demand", href: "/#/zones", key: "zones", icon: Layers },
     { label: "Liquidity", href: "/#/liquidity", key: "liquidity", icon: Droplets },

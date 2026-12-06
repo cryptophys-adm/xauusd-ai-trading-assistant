@@ -1,5 +1,8 @@
+import type { ReactNode } from "react";
 import { Scale } from "lucide-react";
 import { Panel, Skeleton, PollError, phaseOf } from "./ui";
+import { ShareBar } from "./PartShares";
+import { DECISION_PARTS_READ, PART_PAGE, decisionPartsOf } from "../lib/witnessParts";
 import { DivergingBar } from "./charts";
 import { leanLabel } from "../lib/market";
 import { pct, ago } from "../lib/format";
@@ -7,16 +10,18 @@ import { macroEvidence, type MacroPart } from "../lib/macroWitness";
 import { get } from "../lib/api";
 import { usePoll } from "../lib/usePoll";
 
-// WR2 (owner 2026-12-06, relayed: "kompromikan sebagai witness dan evidencenya di fundamental"): the Macro witness at the
-// top of Fundamental › Macro Room. The combined lean and its share of the vote (and whether it counts), then its two parts
+// WR2 (owner 2026-12-06, relayed: "kompromikan sebagai witness dan evidencenya di fundamental"): the Macro witness. N3a
+// (owner 2026-12-06: the breakdown on "fundamental > analysis") moves it from Macro Room to Fundamental › Analysis, adds
+// the weight split as one bar, each part's page and the calendar's releases; it reads GET /api/decision/parts (SW2) first. The combined lean and its share of the vote (and whether it counts), then its two parts
 // with their own evidence: the Macro War Room's conclusion and the drivers' DXY and US 10Y summary. A stale part is greyed
 // and left out. Read from the Decision Engine's record (GET /api/conclusion/global), which the War Room already reads.
 
 const signed = (x: number | null) => (x == null ? "—" : `${Math.round(x * 100) > 0 ? "+" : ""}${Math.round(x * 100)}`);
 const STATUS_WORD: Record<string, string> = { stale: "left out, stale", absent: "no data", voted_elsewhere: "voted via Strategy agents", context: "narrative, not counted" };
 
-function Part({ p }: { p: MacroPart }) {
+function Part({ p, extra }: { p: MacroPart; extra?: ReactNode }) {
   const out = !p.counts;
+  const page = PART_PAGE[p.key];
   return (
     <div className={p.stale || p.status === "absent" ? "opacity-50" : ""} data-macro-part={p.name} data-counts={p.counts ? "yes" : "no"}>
       <div className="mb-1.5 flex items-baseline justify-between gap-2 text-[12px]">
@@ -35,6 +40,8 @@ function Part({ p }: { p: MacroPart }) {
           {p.when && p.status !== "absent" ? <span className="ml-2">{ago(p.when)}</span> : null}
         </span>
       </div>
+      {extra}
+      {page ? <a href={page.href} className="mt-1 inline-block text-[11px] text-cyan-300 hover:underline">Open {page.label}</a> : null}
     </div>
   );
 }
@@ -44,7 +51,7 @@ function Part({ p }: { p: MacroPart }) {
  * whatever parts the record has, reading `counts` per part: the voting parts, then the context ones (owner "B", SW2: the
  * Macro War Room is the narrative, not a vote) set apart under "Narrative, not counted".
  */
-export function MacroWitnessView({ witnesses, band, poll }: { witnesses: unknown; band?: number; poll?: Parameters<typeof Panel>[0]["poll"] }) {
+export function MacroWitnessView({ witnesses, band, poll, extras = {} }: { witnesses: unknown; band?: number; poll?: Parameters<typeof Panel>[0]["poll"]; extras?: Record<string, ReactNode> }) {
   const m = macroEvidence(witnesses, band);
   if (!m) return null;
   const voting = m.parts.filter((p) => p.status !== "context");
@@ -62,13 +69,17 @@ export function MacroWitnessView({ witnesses, band, poll }: { witnesses: unknown
           <p className="mt-2.5 text-[12px] text-fg-2">
             {m.counts ? <>Counts in the quorum, weight <span className="mono text-fg">{pct(m.weight)}</span>.</> : <span className="text-late">Not counted in this decision ({m.status === "stale" ? "stale" : "no direction or no data"}).</span>}
           </p>
+          <div className="mt-4">
+            <div className="mb-1.5 text-[11px] font-medium text-muted">Weight split</div>
+            <ShareBar items={m.parts.map((x) => ({ key: x.key, name: x.name, share: x.share, lean: x.lean, counts: x.counts }))} />
+          </div>
         </div>
         <div className="space-y-4">
-          {voting.map((p) => <Part key={p.key} p={p} />)}
+          {voting.map((p) => <Part key={p.key} p={p} extra={extras[p.key]} />)}
           {context.length ? (
             <div className="space-y-3 rounded-md border border-dashed border-white/10 p-3" data-macro-context>
               <div className="text-[11px] font-medium text-muted">Narrative, not counted</div>
-              {context.map((p) => <Part key={p.key} p={p} />)}
+              {context.map((p) => <Part key={p.key} p={p} extra={extras[p.key]} />)}
             </div>
           ) : null}
           <p className="border-t border-white/8 pt-2.5 text-[11px] text-muted">
@@ -80,12 +91,18 @@ export function MacroWitnessView({ witnesses, band, poll }: { witnesses: unknown
   );
 }
 
-/** Fundamental › Macro Room: the Macro witness of the latest decision. */
-export default function MacroWitness() {
+/**
+ * Fundamental › Analysis: the Macro witness of the latest decision. SW2's GET /api/decision/parts when it answers (its
+ * Macro card with every part); until then, and on any failure of it, the decision record the War Room reads.
+ */
+export default function MacroWitness({ extras }: { extras?: Record<string, ReactNode> }) {
+  const parts = usePoll(() => get(DECISION_PARTS_READ.path), DECISION_PARTS_READ.everyMs);
   const poll = usePoll(() => get("/api/conclusion/global"), 60_000);
+  const sw2 = decisionPartsOf(parts.data)?.macro ?? null;
+  if (sw2) return <MacroWitnessView witnesses={[sw2]} poll={parts} extras={extras} />;
   const ph = phaseOf(poll);
   const e = (poll.data as any)?.engine;
   if (ph === "error" && !poll.data) return <Panel title="Macro witness"><PollError poll={poll} /></Panel>;
   if (ph === "loading") return <Panel title="Macro witness"><Skeleton rows={3} /></Panel>;
-  return <MacroWitnessView witnesses={e?.witnesses} band={e?.rules?.quorum_lean_band} poll={poll} />;
+  return <MacroWitnessView witnesses={e?.witnesses} band={e?.rules?.quorum_lean_band} poll={poll} extras={extras} />;
 }

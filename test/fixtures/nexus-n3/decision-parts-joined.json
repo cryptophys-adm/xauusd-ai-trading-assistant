@@ -1,0 +1,324 @@
+{
+  "decision_key": "OANDA:XAUUSD:15:1796305500000",
+  "bar_close": "2026-12-04T14:00:00.000Z",
+  "witness_rule": "sw2",
+  "macro": {
+    "key": "MACRO",
+    "label": "Macro",
+    "role": "fundamental voice: dollar and yields, the economic calendar, the news",
+    "weight": 0.2252,
+    "available": true,
+    "stale": false,
+    "lean": -0.29,
+    "side": "BEARISH",
+    "counts": true,
+    "summary": "Macro: 3 parts count.",
+    "at": "2026-12-04T14:00:00.000Z",
+    "parts": {
+      "drivers": {
+        "lean": -0.42,
+        "side": "BEARISH",
+        "weight": 0.159,
+        "share": 0.706,
+        "status": "fresh",
+        "counts": true,
+        "at": "2026-12-04T14:00:00.000Z",
+        "reason": "The dollar is up over the day and the 10-year yield is higher.",
+        "tf": [
+          "4H",
+          "1D"
+        ],
+        "refs": [],
+        "key": "MACRO_DRIVERS"
+      },
+      "calendar": {
+        "lean": -0.18,
+        "side": "BEARISH",
+        "weight": 0.0196,
+        "share": 0.087,
+        "status": "fresh",
+        "counts": true,
+        "at": "2026-12-04T14:00:00.000Z",
+        "reason": "Two medium-impact US releases beat consensus; one high-impact release is due.",
+        "tf": [],
+        "refs": [],
+        "key": "MACRO_CALENDAR"
+      },
+      "news": {
+        "lean": 0.12,
+        "side": "NEUTRAL",
+        "weight": 0.0466,
+        "share": 0.2069,
+        "status": "fresh",
+        "counts": true,
+        "at": "2026-12-04T14:00:00.000Z",
+        "reason": "News Daily leans mildly bullish on safe-haven demand.",
+        "tf": [],
+        "refs": [],
+        "key": "NEWS"
+      },
+      "room": {
+        "lean": -0.3,
+        "side": "BEARISH",
+        "weight": 0,
+        "share": 0,
+        "status": "context",
+        "counts": false,
+        "at": "2026-12-04T14:00:00.000Z",
+        "reason": "The Macro War Room expects a firmer dollar into the US session (narrative, not counted).",
+        "tf": [
+          "4H",
+          "1D"
+        ],
+        "refs": [],
+        "key": "MACRO"
+      }
+    }
+  },
+  "technical": {
+    "key": "TECHNICAL",
+    "label": "Technical",
+    "role": "rule-based chart reading: trend, zones, regime, session, structure, liquidity, AMD, patterns, harmonics",
+    "weight": 0.1689,
+    "available": true,
+    "stale": false,
+    "lean": 0.17,
+    "side": "BULLISH",
+    "counts": true,
+    "summary": "Technical: 8 parts count.",
+    "at": "2026-12-04T14:00:00.000Z",
+    "parts": {
+      "trend_tf": {
+        "lean": 0.38,
+        "side": "BULLISH",
+        "weight": 0.0319,
+        "share": 0.1889,
+        "status": "fresh",
+        "counts": true,
+        "at": "2026-12-04T14:00:00.000Z",
+        "reason": "Price is above its 20-bar mean on 4H and 1H, below on D1.",
+        "tf": [
+          "1H",
+          "4H",
+          "1D"
+        ],
+        "refs": [],
+        "key": "TREND_TF"
+      },
+      "zones": {
+        "lean": 0.1,
+        "side": "NEUTRAL",
+        "weight": 0,
+        "share": 0,
+        "status": "stale",
+        "counts": false,
+        "at": "2026-12-04T14:00:00.000Z",
+        "reason": "The zone reading is older than its window: left out.",
+        "tf": [
+          "15m",
+          "1H"
+        ],
+        "refs": [
+          {
+            "view": "zones",
+            "tf": "1H",
+            "id": "zone:1H:demand:placeholder-1"
+          }
+        ],
+        "key": "KEY_LEVELS"
+      },
+      "regime": {
+        "lean": 0,
+        "side": "NEUTRAL",
+        "weight": 0.0376,
+        "share": 0.2226,
+        "status": "fresh",
+        "counts": true,
+        "at": "2026-12-04T14:00:00.000Z",
+        "reason": "The 1H regime is choppy: no direction.",
+        "tf": [
+          "1H"
+        ],
+        "refs": [],
+        "key": "REGIME"
+      },
+      "session": {
+        "lean": 0.45,
+        "side": "BULLISH",
+        "weight": 0.0142,
+        "share": 0.0841,
+        "status": "fresh",
+        "counts": true,
+        "at": "2026-12-04T14:00:00.000Z",
+        "reason": "New York: the close is above the opening range midpoint and drifting up.",
+        "tf": [
+          "15m"
+        ],
+        "refs": [
+          {
+            "view": "orb",
+            "session": "new_york",
+            "date": "2026-12-04"
+          }
+        ],
+        "key": "SESSION"
+      },
+      "structure": {
+        "lean": 0.3,
+        "side": "BULLISH",
+        "weight": 0.0098,
+        "share": 0.058,
+        "status": "fresh",
+        "counts": true,
+        "at": "2026-12-04T14:00:00.000Z",
+        "reason": "1H printed a bullish CHoCH; 15m continues with a BOS.",
+        "tf": [
+          "15m",
+          "1H"
+        ],
+        "tf_leans": {
+          "15m": 0.5,
+          "1H": 1
+        },
+        "refs": [
+          {
+            "view": "structure",
+            "tf": "1H",
+            "event": "CHoCH",
+            "bar_time": "2026-12-04T11:00:00.000Z",
+            "lean": 1
+          },
+          {
+            "view": "structure",
+            "tf": "15m",
+            "event": "BOS",
+            "bar_time": "2026-12-04T13:30:00.000Z",
+            "lean": 0.5
+          }
+        ],
+        "key": "TECH_STRUCTURE"
+      },
+      "liquidity": {
+        "lean": null,
+        "side": "NEUTRAL",
+        "weight": 0,
+        "share": 0,
+        "status": "absent",
+        "counts": false,
+        "at": "2026-12-04T14:00:00.000Z",
+        "reason": "No reclaimed sweep in the last 15 minutes.",
+        "tf": [
+          "1m"
+        ],
+        "refs": [],
+        "key": "TECH_LIQUIDITY"
+      },
+      "amd": {
+        "lean": 0,
+        "side": "NEUTRAL",
+        "weight": 0.0098,
+        "share": 0.058,
+        "status": "fresh",
+        "counts": true,
+        "at": "2026-12-04T14:00:00.000Z",
+        "reason": "Accumulation: no side yet.",
+        "tf": [
+          "15m"
+        ],
+        "refs": [
+          {
+            "view": "amd",
+            "phase": "ACCUMULATION",
+            "bar_time": "2026-12-04T13:45:00.000Z"
+          }
+        ],
+        "key": "TECH_AMD"
+      },
+      "patterns": {
+        "lean": 0.33,
+        "side": "BULLISH",
+        "weight": 0.0098,
+        "share": 0.058,
+        "status": "fresh",
+        "counts": true,
+        "at": "2026-12-04T14:00:00.000Z",
+        "reason": "A confirmed 4H double bottom and a forming 15m flag point up; a 1H rising wedge broke down.",
+        "tf": [
+          "15m",
+          "1H",
+          "4H",
+          "1D"
+        ],
+        "tf_leans": {
+          "15m": 1,
+          "1H": -1,
+          "4H": -0.4,
+          "1D": 0
+        },
+        "refs": [
+          {
+            "view": "patterns",
+            "tf": "4H",
+            "id": "pattern:4H:measured_move_down:1",
+            "status": "forming",
+            "lean": -0.4
+          },
+          {
+            "view": "patterns",
+            "tf": "15m",
+            "id": "pattern:15m:triangle_ascending:2",
+            "status": "confirmed",
+            "lean": 1
+          },
+          {
+            "view": "patterns",
+            "tf": "1H",
+            "id": "pattern:1H:wedge_rising:3",
+            "status": "confirmed",
+            "lean": -1
+          }
+        ],
+        "key": "TECH_PATTERNS"
+      },
+      "harmonics": {
+        "lean": -0.14,
+        "side": "NEUTRAL",
+        "weight": 0.0098,
+        "share": 0.058,
+        "status": "fresh",
+        "counts": true,
+        "at": "2026-12-04T14:00:00.000Z",
+        "reason": "A 4H bearish Gartley has its D in the PRZ; the fast charts are unread.",
+        "tf": [
+          "1m",
+          "5m",
+          "15m",
+          "1H",
+          "4H",
+          "1D"
+        ],
+        "tf_leans": {
+          "4H": 0.7,
+          "1H": -0.3
+        },
+        "refs": [
+          {
+            "view": "harmonics",
+            "tf": "4H",
+            "id": "harmonic:4H:butterfly:1",
+            "stage": "REVERSAL_CONFIRMED",
+            "lean": 0.7
+          },
+          {
+            "view": "harmonics",
+            "tf": "1H",
+            "id": "harmonic:1H:shark:2",
+            "stage": "PRZ_PROJECTED",
+            "lean": -0.3
+          }
+        ],
+        "key": "TECH_HARMONICS"
+      }
+    }
+  }
+}

@@ -4,7 +4,6 @@ import { Badge, Empty, Hint, Panel, PollError, Skeleton, phaseOf } from "../comp
 import { get } from "../lib/api";
 import { cadenceOf } from "../lib/correlations";
 import { usePoll } from "../lib/usePoll";
-import MacroWitness from "../components/MacroWitness";
 
 const chg = (x: number | null | undefined, unit: string) => (x == null ? "n/a" : `${x > 0 ? "+" : ""}${x}${unit === "bp" ? " bp" : "%"}`);
 const tone = (x?: number | null) => (x == null ? "text-muted" : x > 0 ? "text-bull" : x < 0 ? "text-bear" : "text-slate-300");
@@ -118,8 +117,8 @@ export default function Correlations() {
   const v = data as any;
   return (
     <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">
-      {/* WR2 (owner 2026-12-06): the Macro witness and its evidence, first. */}
-      <MacroWitness />
+      {/* N3a (owner 2026-12-06): the Macro witness's breakdown moved to Fundamental › Analysis; the room keeps its narrative. */}
+      <p className="text-[12px] text-fg-2">The Macro witness and how its parts vote: <a href="/#/fundamental-analysis" className="text-cyan-300 hover:underline">Fundamental › Analysis</a></p>
       <MacroRoom />
       {phase === "error" ? <Panel><PollError poll={poll} /></Panel> : phase === "loading" ? <Panel><Skeleton rows={4} /></Panel> : !v ? <Panel><Empty>No data yet.</Empty></Panel> : <CorrelationsView v={v} poll={poll} />}
     </div>
