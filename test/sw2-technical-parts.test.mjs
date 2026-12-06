@@ -64,3 +64,21 @@ test("TP-5 structure: 15m 0.4 and 1H 0.6 by the last confirmed break (an older o
   assert.deepEqual([none.lean, none.refs], [0, []]);
   assert.deepEqual(tp.STRUCTURE_TF_WEIGHTS, { "15": 0.4, "60": 0.6 });
 });
+
+test("TP-6 one source: the harmonics part reads the Harmonics page's charts, windows and fast-chart rule, through the same detector", async () => {
+  const { HARMONICS_CHARTS } = await import("../src/harmonics-view.mjs");
+  const { HARMONIC_VIEW_BARS, detectHarmonicPatterns } = await import("../src/harmonic-patterns.mjs");
+  assert.deepEqual(tp.TECH_HARMONIC_CHARTS.map((c) => [c.tf, c.bars, c.stale_after_s ?? null]), HARMONICS_CHARTS.map((c) => [c.tf, c.bars ?? HARMONIC_VIEW_BARS, c.stale_after_s ?? null]));
+  // A zig-zag series that the detector reads; 300 bars given, the page's 160 used.
+  const M = 3_600_000, t0 = NOW - 300 * M;
+  const zz = (i) => 100 + 10 * Math.sin(i / 6) + 4 * Math.sin(i / 2.3);
+  const bars = Array.from({ length: 300 }, (_, i) => ({ open_time: new Date(t0 + i * M).toISOString(), close_time: new Date(t0 + (i + 1) * M).toISOString(), open: zz(i - 1), high: Math.max(zz(i - 1), zz(i)) + 0.5, low: Math.min(zz(i - 1), zz(i)) - 0.5, close: zz(i) }));
+  const r = tp.harmonicsFromBars({ "60": bars }, NOW);
+  const page = detectHarmonicPatterns(bars.slice(-HARMONIC_VIEW_BARS), { timeframe: "1H" });
+  assert.deepEqual(r.tf, ["1H"]);
+  assert.equal(r.refs.length, Math.min(24, (page.patterns ?? []).length), "the page's detections, one ref each");
+  // A 1m series whose last close is 11 minutes old is unread (the page's 600 s), so it drops out of the shares.
+  const m1 = Array.from({ length: 60 }, (_, i) => ({ open_time: new Date(NOW - (71 - i) * 60_000).toISOString(), close_time: new Date(NOW - (70 - i) * 60_000 - 600_000).toISOString(), open: 1, high: 2, low: 0.5, close: 1.5 }));
+  assert.deepEqual(tp.harmonicsFromBars({ "1": m1, "60": bars }, NOW).tf, ["1H"]);
+  assert.deepEqual(tp.harmonicsFromBars({}, NOW).tf, []);
+});

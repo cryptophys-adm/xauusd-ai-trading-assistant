@@ -10,7 +10,7 @@ import { patternFactor } from "./pattern-calibration.mjs";
 // The harmonic detector: the one decision-path import of it besides harmonic-prz-levels, harmonic-nav and harmonic-1m-prz (owner
 // 2026-12-06: "harmonic juga semua TF baik yang masih forming maupun sudah fit"; test/harmonic-patterns-mode.test.mjs HPM-4).
 // The detector and its reading only, never the display mode or the view.
-import { detectHarmonicPatterns, harmonicReading } from "./harmonic-patterns.mjs";
+import { detectHarmonicPatterns, HARMONIC_VIEW_BARS } from "./harmonic-patterns.mjs";
 
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
 const r2 = (v) => Math.round(v * 100) / 100 + 0; // + 0: never -0 in the record
@@ -143,16 +143,38 @@ export function harmonicsPart(patterns, now, { read = null } = {}) {
 }
 
 /**
- * harmonics from the bars of every chart the decision holds ({ "1m": bars, ..., "1D": bars }; a chart with fewer than 40 bars
- * is unread and drops out of the shares): the detector's reading per chart (its own window), then harmonicsPart.
+ * The Harmonics page's charts (its HARMONICS_CHARTS), mirrored so the vote and the page read the same
+ * detections: the same closed-bar windows (1m 240, 5m 192, the rest HARMONIC_VIEW_BARS) and the same rule for the fast
+ * charts (1m unread when its last close is more than 600 s old, 5m 900 s). Not imported from the view: the decision path
+ * never reaches the page's module (test/sw2-technical-parts.test.mjs TP-6 holds the two equal).
+ */
+export const TECH_HARMONIC_CHARTS = Object.freeze([
+  Object.freeze({ tf: "1", label: "1m", bars: 240, stale_after_s: 600 }),
+  Object.freeze({ tf: "5", label: "5m", bars: 192, stale_after_s: 900 }),
+  Object.freeze({ tf: "15", label: "15m", bars: HARMONIC_VIEW_BARS }),
+  Object.freeze({ tf: "60", label: "1H", bars: HARMONIC_VIEW_BARS }),
+  Object.freeze({ tf: "240", label: "4H", bars: HARMONIC_VIEW_BARS }),
+  Object.freeze({ tf: "D", label: "1D", bars: HARMONIC_VIEW_BARS })
+]);
+const msOf = (v) => (typeof v === "number" ? v : Date.parse(v));
+/**
+ * harmonics from the feed's closed bars per chart ({ "1": bars, "5", "15", "60", "240", D }): per chart the page's window,
+ * through the unchanged detector (its patterns, as the page lists them); a fast chart past its staleness, or a chart with
+ * no closed bar, is unread and drops out of the shares. Then harmonicsPart.
  */
 export function harmonicsFromBars(barsByTf, now) {
-  const read = Object.entries(barsByTf || {}).filter(([tf, b]) => tf in HARMONIC_TF_WEIGHTS && Array.isArray(b) && b.length >= 40);
-  const patterns = [];
-  for (const [tf, b] of read) {
-    let r;
-    try { r = harmonicReading(detectHarmonicPatterns(b.slice(-300), { timeframe: tf })); } catch { r = null; }
-    for (const p of r?.patterns ?? []) patterns.push({ ...p, tf });
+  const read = [], patterns = [];
+  for (const c of TECH_HARMONIC_CHARTS) {
+    const bars = (Array.isArray(barsByTf?.[c.tf]) ? barsByTf[c.tf] : [])
+      .filter((x) => isNum(x?.close) && x.close > 0 && isNum(msOf(x.close_time)) && msOf(x.close_time) <= now)
+      .sort((a, b) => msOf(a.close_time) - msOf(b.close_time))
+      .slice(-c.bars);
+    if (!bars.length) continue;
+    if (c.stale_after_s && now - msOf(bars.at(-1).close_time) > c.stale_after_s * 1000) continue;
+    read.push(c.label);
+    let det;
+    try { det = detectHarmonicPatterns(bars, { timeframe: c.label }); } catch { det = null; }
+    for (const p of det?.patterns ?? []) patterns.push({ ...p, tf: c.label });
   }
-  return harmonicsPart(patterns, now, { read: read.map(([tf]) => tf) });
+  return harmonicsPart(patterns, now, { read });
 }

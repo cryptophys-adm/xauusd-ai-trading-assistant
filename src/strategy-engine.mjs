@@ -719,6 +719,12 @@ export async function loadStrategyInputs(env, { now = Date.now(), m5Context = nu
   const live = await safe(() => liveM5Inputs(env, { now, context: m5Context }));
   // The 5m series, read once and only for the ICT trigger or the MSS witness (neither reads it while off).
   const m5Bars = ictSetupMode(env) !== "off" || mssWitnessMode(env) !== "off" ? await seriesCandles(env, "5m") : [];
+  // SW2 (orchestrator 2026-12-06, "one source"): the Technical card's harmonics and structure read the same windows as the
+  // Harmonics and SMC pages (1m 240, 5m 192, the rest 160 closed bars), always,
+  // whatever any switch says (never in slimInputs, so the stored inputs are unchanged). One 1m and one 5m read per decision,
+  // shared with the 1m PRZ (PR-H5), the ICT trigger and the MSS witness.
+  const [m1Tech, m5Tech] = await Promise.all([seriesCandles(env, "1m"), ictSetupMode(env) !== "off" || mssWitnessMode(env) !== "off" ? Promise.resolve(m5Bars) : seriesCandles(env, "5m")]);
+  const technicalBars = { "1": m1Tech.slice(-240), "5": m5Tech.slice(-192), "15": m15Bars.slice(-160), "60": h1Bars.slice(-160), "240": h4Bars.slice(-160), D: d1Bars.slice(-160) };
   const familyModes = keyLevelFamiliesModes(env);
   // B18: lens B's levels on the feed's scale, only under rule 3's gates (the lens on and above its floor for the mode in
   // force, a fresh state and a known feed basis) and with KEY_LEVEL_FAMILIES_OFF not naming the family; else absent.
@@ -731,7 +737,7 @@ export async function loadStrategyInputs(env, { now = Date.now(), m5Context = nu
   // PR-H5: the 1m harmonic PRZ (the feed's closed 1m series, one KV read; the microstructure readings of harmonicPrz when
   // present, else read once here), only while HARMONIC_1M_PRZ_MODE is not "off"; absent, the inputs are as before.
   const harmonic1m = harmonic1mPrzMode(env) === "off" ? null : await safe(async () => harmonic1mInputs(env, {
-    now, m1Bars: await seriesCandles(env, "1m"),
+    now, m1Bars: m1Tech,
     micro: harmonicPrz?.micro ?? await harmonicMicroInputs(env, { now, m15Bars, m15Snapshot })
   }));
   return {
@@ -742,6 +748,7 @@ export async function loadStrategyInputs(env, { now = Date.now(), m5Context = nu
     m5Feed: live?.feed ?? null,
     // Enough closed bars for the ATR and the Key Level Agent's swings; the last week for its high and low.
     h1Bars: h1Bars.slice(-60), m15Bars: m15Bars.slice(-60), h4Bars: h4Bars.slice(-60), d1Bars: d1Bars.slice(-60), w1Bars: w1Bars.slice(-2),
+    technicalBars,
     // KEY_LEVEL_SET record / smc_ict (src/key-level-set.mjs): the SMC/ICT set reads the full feed series, as the SMC OBs do
     // (never in slimInputs, so the stored inputs are unchanged); "all" reads nothing more.
     ...(keyLevelSetMode(env) !== "all" ? { klsBars: { m15: m15Bars.slice(-KEY_LEVEL_SET_RULES.bars), h1: h1Bars.slice(-KEY_LEVEL_SET_RULES.bars), h4: h4Bars.slice(-KEY_LEVEL_SET_RULES.bars), d1: d1Bars.slice(-KEY_LEVEL_SET_RULES.bars), w1: w1Bars.slice(-3) } } : {}),

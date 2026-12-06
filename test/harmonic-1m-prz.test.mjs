@@ -280,16 +280,16 @@ test("H5-10 record only: decision.harmonic_1m and harmonic_1m_outcome are read b
   assert.match(read("AGENTS.md"), /decision\.harmonic_1m/);
 });
 
-test("H5-11 the cost: off reads no 1m series; record reads it once (one KV get) and no extra microstructure read when harmonicPrz supplies it", async () => {
+test("H5-11 the cost: the 1m series is read once per decision (SW2: the Technical card's harmonics), off or record, shared with the 1m PRZ (one KV get) and no extra microstructure read when harmonicPrz supplies it", async () => {
   const gets = (env) => { const keys = []; return { keys, env: { ...env, SIGNAL_CACHE: { get: async (k) => { keys.push(k); return null; } }, DB: null } }; };
   const off = gets({ HARMONIC_1M_PRZ_MODE: "off", HARMONIC_PRZ_LEVEL_MODE: "record" });
   const a = await se.loadStrategyInputs(off.env, { now: NOW });
-  assert.equal(off.keys.filter((k) => k.endsWith("|1m")).length, 0, "off: the 1m series is not read");
+  assert.equal(off.keys.filter((k) => k.endsWith("|1m")).length, 1, "off: one 1m read, the Technical card's harmonics only (SW2)");
   assert.equal("harmonic1m" in a, false);
   const rec = gets({ HARMONIC_1M_PRZ_MODE: "record", HARMONIC_PRZ_LEVEL_MODE: "record" });
   const b = await se.loadStrategyInputs(rec.env, { now: NOW });
-  assert.equal(rec.keys.filter((k) => k.endsWith("|1m")).length, 1, "record: one 1m series read");
-  assert.equal(rec.keys.length, off.keys.length + 1, "and nothing else: the microstructure comes from harmonicPrz");
+  assert.equal(rec.keys.filter((k) => k.endsWith("|1m")).length, 1, "record: one 1m series read, shared");
+  assert.equal(rec.keys.length, off.keys.length, "and nothing else: the microstructure comes from harmonicPrz");
   assert.equal(b.harmonic1m.mode, "record");
   assert.equal(b.harmonic1m.chart.status, "no_data", "an empty series fails closed");
   assert.deepEqual(b.harmonic1m.micro, b.harmonicPrz.micro);

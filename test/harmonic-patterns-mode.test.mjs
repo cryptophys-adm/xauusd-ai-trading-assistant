@@ -176,7 +176,7 @@ test("HPM-4 no decision or Omega path imports harmonicPatternsMode or harmonics-
   assert.doesNotMatch(h1m, /harmonicPatternsMode|HARMONIC_PATTERNS_MODE|harmonics-view/);
   // technical-parts.mjs (SW2) likewise: the detector and its reading, never the display mode or the view.
   const tp = readFileSync(TECH_PARTS, "utf8");
-  assert.match(tp, /import \{ detectHarmonicPatterns, harmonicReading \} from "\.\/harmonic-patterns\.mjs";/);
+  assert.match(tp, /import \{ detectHarmonicPatterns, HARMONIC_VIEW_BARS \} from "\.\/harmonic-patterns\.mjs";/);
   assert.doesNotMatch(tp, /harmonicPatternsMode|HARMONIC_PATTERNS_MODE|harmonics-view/);
 
   // Repository-wide: only the two views, the targets (PR-H1), the navigator (PR-H2), the 1m PRZ (PR-H5), the Technical card's harmonics part (SW2), the public harmonics feed for CTA

@@ -14,6 +14,7 @@ what changed and when, by merge commit and PR.
     - session (SW2c, London and New York);
     - structure, liquidity, AMD, patterns (four TFs, forming and fit) and harmonics (six TFs, by stage), each on a new `TECH_*` key at 1.00 %.
     - The four old parts are scaled so the card total is kept. Part floor 0.5 %, card cap 0.28.
+  - **One source.** Patterns read the Key Level Agent's patterns (as the Chart Patterns page does). Harmonics run the unchanged detector over the Harmonics page's windows: 1m 240, 5m 192, the rest 160 closed bars, with 1m/5m unread past 600/900 s. Structure reads 160 bars. Each decision loads these windows (`technicalBars`) whatever the switches say; they are never stored. One 1m and one 5m read per decision, shared with the 1m PRZ, ICT and MSS. Measured cost: p50 2 ms, p95 4 ms per assessment.
   - **One object, one vote.** Plans carry `source_refs`. An object a speaking live agent trades leaves the matching Technical part and is marked `excluded_by` in its refs. A part with every object excluded is `voted_elsewhere`. Shadow agents exclude nothing.
   - **Weights.** Every stored or tuned set is folded on read (`sw2Weights`); nothing is written. The tuner tunes 18 keys with per-part floors and card bounds.
   - **Record and read.** Each part records lean, side, weight, share, status, counts, at, reason, tf, tf_leans and refs (`src/witness-parts.d.mts`). `GET /api/decision/parts` serves both cards, viewer-safe.

@@ -411,14 +411,16 @@ export function technicalReadings({ inputs = {}, strategy = null, liquidity = nu
   const safe = (fn) => { try { return fn() ?? undefined; } catch { return undefined; } };
   // Each reading computed here from the bars, as its Nexus page computes it, never from a switch's "record" output: a switch
   // left at "record" (MSS_WITNESS_MODE, the AMD modes, HARMONIC_PRZ_LEVELS) changes no decision, the card's parts included.
-  const bars = { "15": (inputs?.m15Bars ?? []).slice(-160), "60": (inputs?.h1Bars ?? []).slice(-160) };
+  // SW2 "one source": the pages' windows (inputs.technicalBars, src/strategy-engine.mjs), else the bars the inputs hold.
+  const tb = inputs?.technicalBars ?? null;
+  const bars = { "15": (tb?.["15"] ?? inputs?.m15Bars ?? []).slice(-160), "60": (tb?.["60"] ?? inputs?.h1Bars ?? []).slice(-160) };
   const amd = safe(() => { const a = amdInputsOf({ strategy, liquidityState: liquidity?.state ?? null, m15Snapshot: inputs?.m15Snapshot ?? null, now }); return analyzeAmd(inputs?.amdBars ?? inputs?.m15Bars ?? [], { atr1h: strategy?.atr_h1 ?? null, htfBias: a.htfBias, corroboration: a.corroboration }); });
   const out = {
     structure: safe(() => structurePart(bars, now, { exclude: exclusions?.structure ?? null })),
     liquidity: safe(() => liquidityPart(liquidity, now)),
     amd: safe(() => amdPart(amd, now)),
     patterns: safe(() => patternsPart(strategy?.key_levels?.patterns ?? null, now, { calibration: inputs?.patternCalibration ?? null, exclude: exclusions?.patterns ?? null })),
-    harmonics: safe(() => harmonicsFromBars({ "1m": inputs?.m1Bars, "5m": inputs?.m5Bars, "15m": inputs?.m15Bars, "1H": inputs?.h1Bars, "4H": inputs?.h4Bars, "1D": inputs?.d1Bars }, now))
+    harmonics: safe(() => harmonicsFromBars(tb ?? { "15": inputs?.m15Bars, "60": inputs?.h1Bars, "240": inputs?.h4Bars, D: inputs?.d1Bars }, now))
   };
   // SW2 addendum 5: a single-object part whose object a speaking agent trades (the sweep, the distribution) votes there.
   for (const name of ["liquidity", "amd"]) { const by = singleExclusion(name, out[name], exclusions); if (by) out[name] = excludeWhole(out[name], by, name); }

@@ -357,17 +357,18 @@ test("IS-11 hash impact: none; ENGINE_CODE_HASH and ENGINE_BEHAVIOUR_HASH are ma
   assert.ok(!ERA_SWITCHES.some((s) => /ict/i.test(s)));
 });
 
-test("IS-12 the 5m bars are read only while the switch is not off and never stored with the inputs", async () => {
+test("IS-12 the 5m bars reach the ICT trigger only while the switch is not off (off: one read, the Technical card's harmonics alone; SW2) and are never stored with the inputs", async () => {
   const series = { candles: Array.from({ length: 200 }, (_, i) => ({ open_time: new Date(i * 300_000).toISOString(), close_time: new Date((i + 1) * 300_000).toISOString(), open: 1, high: 2, low: 0.5, close: 1.5 })) };
   const reads = [];
   const env = (mode) => ({ ICT_SETUP_MODE: mode, SIGNAL_CACHE: { get: async (k) => { reads.push(k); return k.endsWith("|5m") ? JSON.stringify(series) : null; }, put: async () => {} }, DB: null });
   const on = await se.loadStrategyInputs(env("record"), { now: 1e12 });
   assert.equal(on.ictM5Bars.length, 160);
-  assert.ok(reads.some((k) => k.endsWith("|5m")));
+  assert.equal(reads.filter((k) => k.endsWith("|5m")).length, 1, "on: one 5m read, shared with the Technical card (SW2)");
+  assert.equal("technicalBars" in slimInputs(on), false, "the Technical card's bars are never stored either");
   reads.length = 0;
   const off = await se.loadStrategyInputs(env("off"), { now: 1e12 });
   assert.equal("ictM5Bars" in off, false);
-  assert.ok(!reads.some((k) => k.endsWith("|5m")), "off: no 5m read");
+  assert.equal(reads.filter((k) => k.endsWith("|5m")).length, 1, "off: one 5m read, for the Technical card's harmonics only (SW2)");
   assert.equal("ictM5Bars" in slimInputs(on), false, "never stored in strategy_inputs");
 });
 
