@@ -6,7 +6,8 @@ import {
 import { tradeLevels, planForDirection } from "../src/strategy-engine.mjs";
 import { PATTERN_CATALOG } from "../src/chart-patterns.mjs";
 import { assess, quorumOf, witnessCards, WITNESS_WEIGHTS, EXTENDED_WITNESS_WEIGHTS, buildDecisionRecord, decisionKeyFor, decisionMessage, decide, councilEvidence, councilMessages, validateCouncil, liveAgentPlans, agentPlanPasses, strategyPlansOf, tradeFor, TP1_PROJECTION, COUNCIL_JSON_SCHEMA } from "../src/decision-engine.mjs";
-import { decisionPlans, setupsFrom, agentRecords, CONTROL_ARM } from "../src/plan-learning.mjs";
+import { decisionPlans, setupsFrom, agentRecords, CONTROL_ARM } from "../src/plan-learning.mjs";import { zoneId } from "../src/technical-exclusions.mjs";
+
 
 const agent = (id) => STRATEGY_AGENTS.find((a) => a.id === id);
 const zone = (low, high, label, major = true) => ({ low, high, price: (low + high) / 2, major, label });
@@ -57,7 +58,7 @@ test("sweep reversal: a new 3-hour low through a zone, reclaimed at the close; t
   const rows = [...flat(10, 100.6, 102, 101), [98.2, 101, 99.4], [98.9, 100.6, 100.4]];
   const ctx = { price: 100.4, atr: 10, levels, bars: bars(rows), scalp: false };
   const plan = agent("sweep_reversal").plan(1, ctx);
-  assert.deepEqual(slimPlan(plan), { entry: 100.4, stop: 97.2, tp1: 106, tp2: 110, at_level: true, rrr: { tp1: 1.75, tp2: 3 }, setup: "a sweep of the 99.00–100.00 key zone reclaimed at the 15m close" });
+  assert.deepEqual(slimPlan(plan), { entry: 100.4, stop: 97.2, tp1: 106, tp2: 110, at_level: true, rrr: { tp1: 1.75, tp2: 3 }, setup: "a sweep of the 99.00–100.00 key zone reclaimed at the 15m close", source_refs: [{ view: "liquidity", dir: 1 }] });
   assert.equal(plan.stop_note, "beyond the sweep's low");
   assert.equal(plan.tp1_note, "the 106.00–107.00 key zone");
   assert.equal(plan.progressive_stop, 100.4);
@@ -79,7 +80,7 @@ test("breakout retest: a 15m close beyond a zone that held; the entry at the bro
   const rows = [...flat(6, 99.8, 101, 100.9), [100.7, 101.8, 101.6], [101.2, 101.9, 101.5], [101.1, 101.7, 101.4]];
   const ctx = { price: 101.4, atr: 4, levels, bars: bars(rows), scalp: false };
   const plan = agent("breakout_retest").plan(1, ctx);
-  assert.deepEqual(slimPlan(plan), { entry: 101.4, stop: 100.3, tp1: 104, tp2: 105.1, at_level: true, rrr: { tp1: 2.36, tp2: 3.36 }, setup: "a 15m close above the 100.00–101.00 key zone that held" });
+  assert.deepEqual(slimPlan(plan), { entry: 101.4, stop: 100.3, tp1: 104, tp2: 105.1, at_level: true, rrr: { tp1: 2.36, tp2: 3.36 }, setup: "a 15m close above the 100.00–101.00 key zone that held", source_refs: [{ view: "structure", tf: "15m", dir: 1 }, { view: "zones", id: zoneId({ low: 100, high: 101 }) }] });
   assert.equal(plan.stop_note, "behind the breakout bar");
   // Price ran on: a limit waits at the broken edge; the structure is closer than the minimum risk.
   const away = agent("breakout_retest").plan(1, { ...ctx, price: 103 });
@@ -225,7 +226,7 @@ test("end to end: a sweep on the 15m bars reaches the record in shadow, and the 
   const shadow = record({}, "sweep_reversal");
   assert.deepEqual(Object.keys(shadow.strategy_plans.long), ["zone_pullback", "sweep_reversal"]);
   // EZ1 (ENTRY_ZONE_MODE on by default): the structural plan carries its entry zone, entry +/- 0.15 x ATR(1H).
-  assert.deepEqual(shadow.strategy_plans.long.sweep_reversal, { status: "shadow", entry: 4000, entry_low: 3998.5, entry_high: 4001.5, stop: 3992.5, tp1: 4030, tp2: 4050, at_level: true, rrr: { tp1: 4, tp2: 6.67 }, setup: shadow.strategy_plans.long.sweep_reversal.setup });
+  assert.deepEqual(shadow.strategy_plans.long.sweep_reversal, { status: "shadow", entry: 4000, entry_low: 3998.5, entry_high: 4001.5, stop: 3992.5, tp1: 4030, tp2: 4050, at_level: true, rrr: { tp1: 4, tp2: 6.67 }, setup: shadow.strategy_plans.long.sweep_reversal.setup, source_refs: [{ view: "liquidity", dir: 1 }] });
   assert.match(shadow.strategy_plans.long.sweep_reversal.setup, /^a sweep of the 3995\.00–3998\.00 key zone/);
   assert.equal(shadow.stance, "BUY");
   assert.equal("strategy" in shadow.trade, false);

@@ -307,7 +307,7 @@ test("EZ10 the public recap carries no zone, and the zone keys are forbidden at 
 test("EZ11 off is byte-identical to main: the seeded plan sample hashes as on main; on, it only adds the zone keys", () => {
   const off = tp1OffSample();
   // The hash of this sample on main before TP1-KZ and EZ1 (test/tp1-key-zone.test.mjs TK5).
-  assert.equal(createHash("sha256").update(off).digest("hex"), "e71b8114bfb67ea5301f75d0377d4956a4f705b67689cca24bf6ff6d69d77c2c");
+  assert.equal(createHash("sha256").update(off).digest("hex"), "5082ca321a8d823f8a299d82a20845aae0954f70d1e0d8329e57029a988f4472");
   const on = tp1OffSample({ entryZone: true });
   assert.notEqual(on, off);
   let zoned = 0;

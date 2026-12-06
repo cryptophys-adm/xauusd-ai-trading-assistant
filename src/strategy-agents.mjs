@@ -31,6 +31,7 @@ import { patternInfo, PATTERN_CATALOG } from "./chart-patterns.mjs";
 import { CONFIDENCE_STABLE_BAND } from "./agent-confidence.mjs";
 import { zoneWords, typedZones, withZoneAhead } from "./zone-types.mjs";
 import { openingRanges } from "./opening-range.mjs";
+import { zoneId } from "./technical-exclusions.mjs";
 import { FRESH_PATTERN, breakoutAgeBars, breakoutAfterPause, freshPatternRecord } from "./fresh-pattern.mjs";
 export { confidenceTrend, flatConfidences, parseConfidences } from "./agent-confidence.mjs";
 
@@ -175,12 +176,14 @@ const sweepReversal = Object.freeze({
     const zone = (ctx.levels || []).filter((z) => dir * (far(z) - extreme) >= R.through_atr * ctx.atr && dir * (last.close - far(z)) > 0)
       .sort((a, b) => dir * (far(a) - far(b)))[0];
     if (!zone) return null;
-    return finishPlan(this.id, dir, {
+    const plan = finishPlan(this.id, dir, {
       entry: ctx.price, atLevel: true, stop: extreme - dir * AGENT_RULES.pad_atr * ctx.atr,
       entryNote: `price swept ${dir > 0 ? "below" : "above"} ${zone.label} and closed back ${dir > 0 ? "above" : "below"} it`,
       stopNote: `beyond the sweep's ${dir > 0 ? "low" : "high"}`,
       setup: `a sweep of ${zone.label} reclaimed at the 15m close`
     }, ctx);
+    // SW2 addendum 5 (src/technical-exclusions.mjs): the sweep it trades, ids only.
+    return plan ? { ...plan, source_refs: [{ view: "liquidity", dir }] } : null;
   }
 });
 
@@ -204,12 +207,14 @@ const breakoutRetest = Object.freeze({
         const barEdge = dir > 0 ? bars[i].low : bars[i].high;
         // The tighter of the zone's far edge and the breakout bar's own extreme.
         const base = dir * (barEdge - far(z)) > 0 ? barEdge : far(z);
-        return finishPlan(this.id, dir, {
+        const plan = finishPlan(this.id, dir, {
           entry: retesting ? ctx.price : near(z), atLevel: retesting, stop: base - dir * AGENT_RULES.pad_atr * ctx.atr,
           entryNote: retesting ? `price retests ${z.label} after the break` : `a retest of ${z.label} after the break`,
           stopNote: base === far(z) ? `behind ${z.label}` : "behind the breakout bar",
           setup: `a 15m close ${dir > 0 ? "above" : "below"} ${z.label} that held`
         }, ctx);
+        // SW2 addendum 5 (src/technical-exclusions.mjs): the 15m break and the zone it broke, ids only.
+        return plan ? { ...plan, source_refs: [{ view: "structure", tf: "15m", dir }, { view: "zones", id: zoneId(z) }] } : null;
       }
     }
     return null;
@@ -870,7 +875,7 @@ export function priceActionReading(patterns, calibration = null) {
 
 /** Pure: an agent's plan as the decision record keeps it (levels and why; the notes stay in the trade). */
 // Z0: zone_types and opposing_ahead only when the plan has them (KEY_LEVEL_ZONE_TYPES on).
-export const slimPlan = (p) => ({ entry: p.entry, ...(isNum(p.entry_low) && isNum(p.entry_high) ? { entry_low: p.entry_low, entry_high: p.entry_high } : {}), stop: p.stop, tp1: p.tp1, tp2: p.tp2, at_level: p.at_level === true, rrr: p.rrr ?? null, setup: p.setup ?? null, ...(p.pattern ? { pattern: p.pattern } : {}), ...(p.pattern && typeof p.chart === "string" ? { chart: p.chart } : {}), ...(isNum(p.valid_until_ms) ? { valid_until_ms: p.valid_until_ms } : {}), ...(p.zone_types ? { zone_types: p.zone_types } : {}), ...(p.opposing_ahead ? { opposing_ahead: p.opposing_ahead } : {}), ...(p.fresh_pattern ? { fresh_pattern: p.fresh_pattern } : {}) });
+export const slimPlan = (p) => ({ entry: p.entry, ...(isNum(p.entry_low) && isNum(p.entry_high) ? { entry_low: p.entry_low, entry_high: p.entry_high } : {}), stop: p.stop, tp1: p.tp1, tp2: p.tp2, at_level: p.at_level === true, rrr: p.rrr ?? null, setup: p.setup ?? null, ...(p.pattern ? { pattern: p.pattern } : {}), ...(p.pattern && typeof p.chart === "string" ? { chart: p.chart } : {}), ...(isNum(p.valid_until_ms) ? { valid_until_ms: p.valid_until_ms } : {}), ...(p.zone_types ? { zone_types: p.zone_types } : {}), ...(p.opposing_ahead ? { opposing_ahead: p.opposing_ahead } : {}), ...(p.fresh_pattern ? { fresh_pattern: p.fresh_pattern } : {}), ...(Array.isArray(p.source_refs) && p.source_refs.length ? { source_refs: p.source_refs } : {}) });
 
 /**
  * Execution per the strategy agents (owner 2026-11-16, docs/RFC_STRATEGY_EXECUTION.md): a BUY or SELL trades only

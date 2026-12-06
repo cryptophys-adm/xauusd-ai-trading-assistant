@@ -51,38 +51,38 @@ const MAIN = {
   // SW1b (2026-12-06): re-pinned again. Every decision record carries `witness_rule` "sw1b" (the witness era token), and the mode evidence restarts (the owner: "Restart"): MS2's rows carry rule_version ...+witness_rule@sw1b; nothing else in this output moved.
   // SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
   // quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
-  buy: ["6639573152b0ef2b6bc9a5398b5ead740646305883f25af4f9b296914e680f0b", "b9b72bbd9ecad25ca4773ee3ca46d34370d0af3bdbee1da0f0aabc2fc2305bd0", 2],
+  buy: ["2d9282cb296daabb86a2605fa0f8356ce9b17111caf45d0872be6e7e87ea3e47", "ea0d832c52a1a073f7afd802a880a37ad04bfe48c55b5ca4d716f259a3653eaf", 2],
   // SW1b (2026-12-06): re-pinned again. Every decision record carries `witness_rule` "sw1b" (the witness era token), and the mode evidence restarts (the owner: "Restart"): MS2's rows carry rule_version ...+witness_rule@sw1b; nothing else in this output moved.
   // SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
   // quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
-  wait: ["98dea3a75355d901333407a64a77059bcaa75491aff5e125bc9ad8fc2a190587", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945", 0],
+  wait: ["506894b9127b3123b370a2b03736b58989a446f33e1c636c7c38c4efc9b8c47c", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945", 0],
   // SW1b (2026-12-06): re-pinned again. Every decision record carries `witness_rule` "sw1b" (the witness era token), and the mode evidence restarts (the owner: "Restart"): MS2's rows carry rule_version ...+witness_rule@sw1b; nothing else in this output moved.
   // SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
   // quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
-  skip: ["37e0bbbec00f1fe290507c76e4970d95260a7d6a835a232de416afcdf52cf1fe", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945", 0],
+  skip: ["35fdf69fe693ae4ade4647e857585360571202867f82fd143fd8cdb3284cea07", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945", 0],
   // SW1b (2026-12-06): re-pinned again. Every decision record carries `witness_rule` "sw1b" (the witness era token), and the mode evidence restarts (the owner: "Restart"): MS2's rows carry rule_version ...+witness_rule@sw1b; nothing else in this output moved.
   // SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
   // quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
-  asked: ["18b3d91f5b0919a19992a3eb56467d106d44bd71a2d4ae46ce95f22ce78c99a6", "59bc9a59e40de09f2a6847deba07f8fab58477e9259947e642cb84851f1b558b", 3],
+  asked: ["ec9a365f3e879beaca4ed1e3b2a8e1b7acc778d6ed7522d1e6a15c000e5932a1", "318fbfe199d53af1e79a714cfa13e3bde4466492574cf579d6076107bb7fb855", 3],
   // SW1b (2026-12-06): re-pinned again. Every decision record carries `witness_rule` "sw1b" (the witness era token), and the mode evidence restarts (the owner: "Restart"): MS2's rows carry rule_version ...+witness_rule@sw1b; nothing else in this output moved.
   // SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
   // quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
-  scalp: ["735a7dc52c7241fbe4c9be9dbd0c653c1ccaca483ebfef04a1ed200bcaea4a8d", "f3b8644d1f4ff192cf9ed3f54629603b6cb41928a85eefbbd96604521370c20f", 2],
+  scalp: ["9204029c01b452e293b956e4d9febaf860601ec38cd93d3f00e1a75aa3f1ceb2", "5390333f27d2c4fa4f4d6b7bb861497f86462a143878cdcb10620ddbcdc8f194", 2],
   // SW1b (2026-12-06): re-pinned again. Every decision record carries `witness_rule` "sw1b" (the witness era token), and the mode evidence restarts (the owner: "Restart"): MS2's rows carry rule_version ...+witness_rule@sw1b; nothing else in this output moved.
   // SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
   // quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
-  trend: ["ba8192a5f011ba04180baf3fab685d512bdd4a6baa4e9dceaf1748ca76d9df0f", "c938627bb009f19b542bd4d6e94c9b7ce00d0cbbb17fd07b22c6d83957c326eb", 1]
+  trend: ["3feb3d55d8b956f79d519e6309a70b0970e75f731c7d2b51815903fd25c069b8", "76b065f8b04b88f51d7ff2b6e366777d0b6c09888e59ab61fa49fe82c227498d", 1]
 };
 // shadowModeDecisions' output without `full`, hashed on main 8548865.
 const PURE_MAIN = {
-  "i-null": ["intraday", null, {}, "026a126ed1dd5b0e0be03d6baba85bcb0171d134c716c0ce16008911771c4540"],
-  "i-buy": ["intraday", answer("BUY"), {}, "026a126ed1dd5b0e0be03d6baba85bcb0171d134c716c0ce16008911771c4540"],
+  "i-null": ["intraday", null, {}, "927601bc32145989c61291bc4c3bad9270f4b4c959ff146c2ecf870b17fb4fb3"],
+  "i-buy": ["intraday", answer("BUY"), {}, "927601bc32145989c61291bc4c3bad9270f4b4c959ff146c2ecf870b17fb4fb3"],
   "i-wait": ["intraday", answer("WAIT"), {}, "5903dd6f6aac63f018e5ee72d55d47c737ac14ecc81417c5843fd26a43eff2ea"],
   "i-low": ["intraday", answer("BUY", 0.3), {}, "404ae038dec05dd3f6bb89c86048cac8d4372d3cc94cd6fe0be07b8ca384bd6b"],
   "i-sell": ["intraday", answer("SELL"), {}, "86eb9e29c20d72d30434a61c16132792ebb8b5a046f1e572d6852ae542dd9d58"],
-  "s-wait": ["swing", answer("WAIT"), {}, "d35472fd707e0a52f213e6000f0521eb587b047402b652587deb4b87b8acaee1"],
-  "sc-buy": ["scalp", answer("BUY"), {}, "3231e495e2e0c55b41222aaec7c5ccbdbb64a164ffafeacab159079d421fecc7"],
-  "i-trend": ["intraday", null, { regime: "normal-trending" }, "09885198b33bf8691c0f810f0df8cc33df7fb765791c8b662f31f6ba4c80ea3e"]
+  "s-wait": ["swing", answer("WAIT"), {}, "46222209208635dce690db77d172f044387c3c77256fe4ea881bd3905ff87c1b"],
+  "sc-buy": ["scalp", answer("BUY"), {}, "bd287f078b00c8dd8482d51e1f1a01c08f3438eccbe3be75d91af97c48058a7c"],
+  "i-trend": ["intraday", null, { regime: "normal-trending" }, "3241da6aa2aaa2488bd2ebabd30fb61cb9d67032dd1ecdb689a927030938193a"]
 };
 
 test("MSR-1 byte for byte: the live decision and the mode_shadow_plans rows equal main's in every scenario; the pure pass without `full` is main's, and `full` only adds `record`", async () => {

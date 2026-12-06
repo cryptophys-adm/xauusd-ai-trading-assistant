@@ -49,6 +49,14 @@ export function partOf(key, weight, input = {}) {
 }
 
 /**
+ * Pure (SW2 addendum 5, src/technical-exclusions.mjs): a part whose objects all vote via Strategy agents (one object, one
+ * vote): status "voted_elsewhere", it does not count, its refs kept (each marked excluded_by) for the UI to draw.
+ */
+export function votedElsewhere(part, agent) {
+  return { ...part, lean: null, side: sideOf(null), weight: 0, share: 0, status: "voted_elsewhere", counts: false, voted_elsewhere: String(agent) };
+}
+
+/**
  * Pure: a composite card from its parts ({ name: part } from partOf). Its weight is the sum of the counting parts' weights,
  * capped at CARD_MAX_WEIGHT (the parts scaled down in proportion); its lean the weight-blended mean of the counting parts.
  * With no part counting the card does not count (available while some part is there, stale while one is stale).

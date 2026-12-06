@@ -82,9 +82,10 @@ import { analyzeAmd, amdReading, amdMode } from "./amd-analyzer.mjs";
 import { amdInputsOf, footprintStatusOf } from "./amd-inputs.mjs";
 import { mssWitnessMode, mssReading, withMssWitness, mssWitnessRecord } from "./mss-witness.mjs";
 import { withoutStrategyWitness, WITNESS_RULE } from "./strategy-witness.mjs";
-import { compositeCard, compositeQuorumParts, partOf, sw2Weights, MACRO_PARTS, TECHNICAL_PARTS } from "./composite-witness.mjs";
+import { compositeCard, compositeQuorumParts, partOf, votedElsewhere, sw2Weights, MACRO_PARTS, TECHNICAL_PARTS } from "./composite-witness.mjs";
 import { sessionLean } from "./session-lean.mjs";
 import { amdPart, harmonicsFromBars, liquidityPart, patternsPart, structurePart } from "./technical-parts.mjs";
+import { planSourceRefs, speakingSourceRefs, exclusionsOf, singleExclusion, excludeWhole, zoneId } from "./technical-exclusions.mjs";
 import { keyLevelSetRecord, klsInForce } from "./key-level-set.mjs";
 import { wornZoneObstacleRecord, isWornZone, withQuorum, zoneSkip, trendExempt } from "./worn-zone-obstacle.mjs";
 import { ictSetupMode, analyzeIctSetup, ictConflictCaution, ictConfluenceNote, ictSetupRecord } from "./ict-setup.mjs";
@@ -309,13 +310,16 @@ export function witnessCards({ global = null, strategy = null, context = {}, env
     // KEY_LEVELS, REGIME and SESSION cards.
     const tech = context?.technical ?? {};
     const sl = Array.isArray(context?.m15Bars) ? sessionLean(context.m15Bars, context?.now ?? Date.now(), { events: context?.calendar?.events ?? [] }) : null;
-    const indPart = (key, w, tf, ref) => partOf(key, W[key], { lean: w?.lean, available: isNum(w?.lean), stale: w?.stale === true, at: context?.now ? new Date(context.now).toISOString() : null, reason: w?.summary ?? "no reading", tf, refs: ref ? [ref] : [] });
-    const techPart = (name) => { const t = tech[name]; return partOf(TECHNICAL_PARTS[name], W[TECHNICAL_PARTS[name]], t ? { lean: t.lean, available: isNum(t.lean), stale: t.stale === true, at: t.at ?? null, reason: t.reason ?? "", tf: t.tf ?? [], tf_leans: t.tf_leans, refs: t.refs ?? [] } : { lean: null, available: false, reason: "no reading" }); };
+    const indPart = (key, w, tf, ref) => partOf(key, W[key], { lean: w?.lean, available: isNum(w?.lean), stale: w?.stale === true, at: context?.now ? new Date(context.now).toISOString() : null, reason: w?.summary ?? "no reading", tf, refs: ref ? [ref] : Array.isArray(w?.refs) ? w.refs : [] });
+    // SW2 addendum 5: a part whose objects all vote via Strategy agents (src/technical-exclusions.mjs) says so; it does not count.
+    const exclPart = (p, w) => (w?.voted_elsewhere ? votedElsewhere(p, w.voted_elsewhere) : p);
+    const techPart = (name) => { const t = tech[name]; return exclPart(partOf(TECHNICAL_PARTS[name], W[TECHNICAL_PARTS[name]], t ? { lean: t.lean, available: isNum(t.lean), stale: t.stale === true, at: t.at ?? null, reason: t.reason ?? "", tf: t.tf ?? [], tf_leans: t.tf_leans, refs: t.refs ?? [] } : { lean: null, available: false, reason: "no reading" }), t); };
+    const slBy = sl ? singleExclusion("session", { lean: sl.lean, ref: sl.ref }, context?.exclusions ?? null) : null;
     const technicalCard = compositeCard({ key: "TECHNICAL", label: "Technical", role: "the rule-based chart-reading voice: trend, zones and key levels, regime, session, structure, liquidity, AMD, patterns, harmonics", parts: {
       trend_tf: indPart("TREND_TF", ind.trend_tf, ["1H", "4H", "1D"], ind.trend_tf ? { view: "structure", tf: "1H" } : null),
-      zones: indPart("KEY_LEVELS", ind.key_levels, ["15m", "1H"], null),
+      zones: exclPart(indPart("KEY_LEVELS", ind.key_levels, ["15m", "1H"], null), ind.key_levels),
       regime: indPart("REGIME", ind.regime, ["1H"], null),
-      session: partOf(TECHNICAL_PARTS.session, W.SESSION, sl ? { lean: sl.lean, available: true, at: context?.now ? new Date(context.now).toISOString() : null, reason: sl.reason, tf: sl.tf, refs: [sl.ref], inputs: sl.inputs } : { lean: null, available: false, reason: "outside the London and New York sessions" }),
+      session: slBy ? votedElsewhere(partOf(TECHNICAL_PARTS.session, W.SESSION, { lean: null, available: false, at: context?.now ? new Date(context.now).toISOString() : null, reason: sl.reason, tf: sl.tf, refs: [{ ...sl.ref, excluded_by: slBy }] }), slBy) : partOf(TECHNICAL_PARTS.session, W.SESSION, sl ? { lean: sl.lean, available: true, at: context?.now ? new Date(context.now).toISOString() : null, reason: sl.reason, tf: sl.tf, refs: [sl.ref], inputs: sl.inputs } : { lean: null, available: false, reason: "outside the London and New York sessions" }),
       structure: techPart("structure"), liquidity: techPart("liquidity"), amd: techPart("amd"), patterns: techPart("patterns"), harmonics: techPart("harmonics")
     } });
     if (sl && technicalCard.parts.session) technicalCard.parts.session.inputs = sl.inputs;
@@ -403,19 +407,21 @@ export function quorumOf(cards, { now = Date.now(), decayPerHour = QUORUM_DECAY_
  * state the engine already holds at the decision: the MSS bars (structure), lens B's state (liquidity), the AMD analysis, the
  * key-level agent's patterns with their calibration (patterns) and the harmonic PRZ reading (harmonics). Never throws.
  */
-export function technicalReadings({ inputs = {}, strategy = null, liquidity = null, now = Date.now() } = {}) {
+export function technicalReadings({ inputs = {}, strategy = null, liquidity = null, now = Date.now(), exclusions = null } = {}) {
   const safe = (fn) => { try { return fn() ?? undefined; } catch { return undefined; } };
   // Each reading computed here from the bars, as its Nexus page computes it, never from a switch's "record" output: a switch
   // left at "record" (MSS_WITNESS_MODE, the AMD modes, HARMONIC_PRZ_LEVELS) changes no decision, the card's parts included.
   const bars = { "15": (inputs?.m15Bars ?? []).slice(-160), "60": (inputs?.h1Bars ?? []).slice(-160) };
   const amd = safe(() => { const a = amdInputsOf({ strategy, liquidityState: liquidity?.state ?? null, m15Snapshot: inputs?.m15Snapshot ?? null, now }); return analyzeAmd(inputs?.amdBars ?? inputs?.m15Bars ?? [], { atr1h: strategy?.atr_h1 ?? null, htfBias: a.htfBias, corroboration: a.corroboration }); });
   const out = {
-    structure: safe(() => structurePart(bars, now)),
+    structure: safe(() => structurePart(bars, now, { exclude: exclusions?.structure ?? null })),
     liquidity: safe(() => liquidityPart(liquidity, now)),
     amd: safe(() => amdPart(amd, now)),
-    patterns: safe(() => patternsPart(strategy?.key_levels?.patterns ?? null, now, { calibration: inputs?.patternCalibration ?? null })),
+    patterns: safe(() => patternsPart(strategy?.key_levels?.patterns ?? null, now, { calibration: inputs?.patternCalibration ?? null, exclude: exclusions?.patterns ?? null })),
     harmonics: safe(() => harmonicsFromBars({ "1m": inputs?.m1Bars, "5m": inputs?.m5Bars, "15m": inputs?.m15Bars, "1H": inputs?.h1Bars, "4H": inputs?.h4Bars, "1D": inputs?.d1Bars }, now))
   };
+  // SW2 addendum 5: a single-object part whose object a speaking agent trades (the sweep, the distribution) votes there.
+  for (const name of ["liquidity", "amd"]) { const by = singleExclusion(name, out[name], exclusions); if (by) out[name] = excludeWhole(out[name], by, name); }
   return Object.fromEntries(Object.entries(out).filter(([, v]) => v));
 }
 
@@ -596,15 +602,23 @@ const closesOf = (bars) => (bars || []).filter((b) => isNum(b?.close));
  * (a bounce), near resistance bearish, scaled to at most 0.6: 0.6 x (distance to resistance - distance
  * to support) / (sum). A zone at price counts as the side price holds (above its centre: support).
  */
-export function keyLevelsLean({ price = null, zones = [], atrH1 = null } = {}) {
+export function keyLevelsLean({ price = null, zones = [], atrH1 = null, exclude = null } = {}) {
   if (!isNum(price)) return null;
   const zs = (zones || []).filter((z) => isNum(z?.low) && isNum(z?.high));
-  const major = zs.some((z) => z.candidate) ? zs.filter((z) => z.candidate) : zs;
-  const sup = major.filter((z) => z.role === "support" || (z.role === "at price" && price >= (z.price ?? (z.low + z.high) / 2)));
-  const res = major.filter((z) => z.role === "resistance" || (z.role === "at price" && price < (z.price ?? (z.low + z.high) / 2)));
-  const dSup = sup.length ? Math.min(...sup.map((z) => Math.max(0, price - z.high))) : null;
-  const dRes = res.length ? Math.min(...res.map((z) => Math.max(0, z.low - price))) : null;
-  if (dSup == null && dRes == null) return null;
+  const all = zs.some((z) => z.candidate) ? zs.filter((z) => z.candidate) : zs;
+  // SW2 addendum 5 (src/technical-exclusions.mjs): a zone a speaking agent trades votes there; the lean reads the others.
+  const byOf = (z) => exclude?.get?.(zoneId(z)) ?? null;
+  const major = all.filter((z) => !byOf(z));
+  const roleOf = (z) => (z.role === "support" || (z.role === "at price" && price >= (z.price ?? (z.low + z.high) / 2)) ? "support" : "resistance");
+  const out = all.filter(byOf).map((z) => ({ view: "zones", id: zoneId(z), role: roleOf(z), excluded_by: byOf(z) }));
+  const sup = major.filter((z) => roleOf(z) === "support");
+  const res = major.filter((z) => roleOf(z) === "resistance");
+  const nearest = (list, d) => list.slice().sort((a, b) => d(a) - d(b))[0];
+  const dS = (z) => Math.max(0, price - z.high), dR = (z) => Math.max(0, z.low - price);
+  const dSup = sup.length ? Math.min(...sup.map(dS)) : null;
+  const dRes = res.length ? Math.min(...res.map(dR)) : null;
+  const refs = [...out, ...(sup.length ? [{ view: "zones", id: zoneId(nearest(sup, dS)), role: "support" }] : []), ...(res.length ? [{ view: "zones", id: zoneId(nearest(res, dR)), role: "resistance" }] : [])];
+  if (dSup == null && dRes == null) return out.length ? { lean: null, voted_elsewhere: out[0].excluded_by, refs, summary: "The key zone near price votes via Strategy agents." } : null;
   const unit = isNum(atrH1) && atrH1 > 0 ? atrH1 : null;
   const fmt = (d) => (unit ? `${r2(d / unit)} ATR` : r2(d));
   let lean;
@@ -614,7 +628,7 @@ export function keyLevelsLean({ price = null, zones = [], atrH1 = null } = {}) {
   else if (dSup != null) lean = unit && dSup <= unit ? 0.3 : 0;
   else lean = unit && dRes <= unit ? -0.3 : 0;
   const parts = [dSup != null ? `${fmt(dSup)} above support` : null, dRes != null ? `${fmt(dRes)} below resistance` : null].filter(Boolean);
-  return { lean: r2(lean), summary: `price is ${parts.join(" and ")}` };
+  return { lean: r2(lean), summary: `price is ${parts.join(" and ")}`, refs };
 }
 
 /**
@@ -698,13 +712,13 @@ export function macroDriversLean({ newsContext = null, correlations = null, now 
 }
 
 /** Pure: the four independent extended witnesses from the loaded inputs. */
-export function independentWitnesses(loaded = {}, { now = Date.now() } = {}) {
+export function independentWitnesses(loaded = {}, { now = Date.now(), exclusions = null } = {}) {
   const { inputs = {}, strategy = null, correlations = null } = loaded || {};
   const h1Regime = regimeOf(inputs.h1Snapshot ?? null);
   const price = isNum(strategy?.price) ? strategy.price : closesOf(inputs.m15Bars).at(-1)?.close ?? closesOf(inputs.h1Bars).at(-1)?.close ?? null;
   const atrH1 = isNum(strategy?.atr_h1) ? strategy.atr_h1 : atr(closesOf(inputs.h1Bars));
   return {
-    key_levels: keyLevelsLean({ price, zones: strategy?.key_levels?.zones ?? [], atrH1 }),
+    key_levels: keyLevelsLean({ price, zones: strategy?.key_levels?.zones ?? [], atrH1, exclude: exclusions?.zones ?? null }),
     regime: regimeLean({ h1Bars: inputs.h1Bars ?? [], regime: h1Regime }),
     trend_tf: trendTfLean({ d1Bars: inputs.d1Bars ?? [], h4Bars: inputs.h4Bars ?? [], h1Bars: inputs.h1Bars ?? [] }),
     macro_drivers: macroDriversLean({ newsContext: inputs.news?.context ?? null, correlations, now })
@@ -1553,7 +1567,12 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   let consensus = null;
   const passes = (plan) => agentPlanPasses(plan, { target_rule: scalp ? "nearest" : "rrr", min_rrr: thresholds.min_rrr, ...(keyZone ? { tp1_min_r: tp1MinR } : {}) });
   try { consensus = agentsConsensus(plans, { records: agentRecords, statuses, passes }); } catch { consensus = null; }
-  const context = { regime, correlations, session, calendar: loaded?.calendar ?? null, calendar_all: loaded?.calendar_all ?? null, now, m15Bars: loaded?.inputs?.m15Bars ?? null, technical: loaded?.technical ?? technicalReadings({ inputs, strategy, liquidity: loaded?.liquidity ?? null, now }), independent: independentWitnesses(loaded, { now }), strategy_agents: consensus };
+  // SW2 addendum 5 (src/technical-exclusions.mjs): the objects the speaking live agents trade, left out of the matching
+  // Technical part (one object, one vote). Each plan carries its objects' ids (source_refs).
+  const atrOf = isNum(strategy?.atr_h1) ? strategy.atr_h1 : null;
+  for (const [k, dir] of [["long", 1], ["short", -1]]) for (const [id, a] of Object.entries(plans[k] || {})) if (a?.plan && !Array.isArray(a.plan.source_refs)) a.plan = { ...a.plan, source_refs: planSourceRefs(id, a.plan, { zones: strategy?.key_levels?.zones ?? [], atr: atrOf, now, dir }) };
+  const exclusions = exclusionsOf(speakingSourceRefs(plans, consensus));
+  const context = { regime, correlations, session, calendar: loaded?.calendar ?? null, calendar_all: loaded?.calendar_all ?? null, now, m15Bars: loaded?.inputs?.m15Bars ?? null, technical: loaded?.technical ?? technicalReadings({ inputs, strategy, liquidity: loaded?.liquidity ?? null, now, exclusions }), independent: independentWitnesses(loaded, { now, exclusions }), strategy_agents: consensus, exclusions };
   // The witness weights (owner 2026-11-11: "harusnya bobot itu dinamis sesuai dengan auto tune yang ada di
   // aether"): the set the auto-tuning activated (src/witness-tuning.mjs: replay, discovery and holdout,
   // reverse shadow), loaded by runDecisionEngine; else B-11 (source "default") or the base set ("base").

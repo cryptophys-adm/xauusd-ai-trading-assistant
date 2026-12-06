@@ -23,7 +23,9 @@ const iso = (ms) => (isNum(ms) ? new Date(ms).toISOString() : null);
  * bars), each TF its direction (a fresh break whole, an older one half), 15m 0.4 and 1H 0.6.
  */
 export const STRUCTURE_TF_WEIGHTS = Object.freeze({ "15": 0.4, "60": 0.6 });
-export function structurePart(mssBars, now) {
+/** A 15m break no older than this many bars is the break a speaking breakout_retest or ict_sweep_mss trades (SW2 addendum 5). */
+export const STRUCTURE_EXCLUDE_MAX_BARS = 8;
+export function structurePart(mssBars, now, { exclude = null } = {}) {
   if (!mssBars || typeof mssBars !== "object") return null;
   const tf_leans = {}, refs = [];
   let lean = 0, any = false;
@@ -31,14 +33,19 @@ export function structurePart(mssBars, now) {
     let r;
     try { r = mssChartReading(mssBars[c.tf] ?? [], c, { now }); } catch { r = null; }
     if (!r || !r.dir) continue;
-    any = true;
     const v = r.dir * (r.fresh ? 1 : 0.5);
+    // SW2 addendum 5: the break a speaking agent trades votes there, not here (kept in refs, marked).
+    const by = exclude?.get?.(`${c.label}|${r.dir}`) ?? null;
+    const ref = { view: "structure", tf: c.label, event: r.kind, bar_time: isNum(r.bars_ago) ? iso(Math.floor(now / TF_MS[c.tf]) * TF_MS[c.tf] - r.bars_ago * TF_MS[c.tf]) : null, lean: v };
+    if (by && isNum(r.bars_ago) && r.bars_ago <= STRUCTURE_EXCLUDE_MAX_BARS) { refs.push({ ...ref, excluded_by: by }); continue; }
+    any = true;
     tf_leans[c.label] = v;
     lean += STRUCTURE_TF_WEIGHTS[c.tf] * v;
-    refs.push({ view: "structure", tf: c.label, event: r.kind, bar_time: isNum(r.bars_ago) ? iso(Math.floor(now / TF_MS[c.tf]) * TF_MS[c.tf] - r.bars_ago * TF_MS[c.tf]) : null, lean: v });
+    refs.push(ref);
   }
+  if (!any && refs.some((x) => x.excluded_by)) return { lean: null, voted_elsewhere: refs.find((x) => x.excluded_by).excluded_by, at: iso(now), reason: "The structure break votes via Strategy agents.", tf: ["15m", "1H"], tf_leans, refs };
   if (!any) return { lean: 0, at: iso(now), reason: "No confirmed structure break on 15m or 1H.", tf: ["15m", "1H"], tf_leans, refs };
-  return { lean: r2(clamp1(lean)), at: iso(now), reason: refs.map((x) => `${x.tf} ${x.event} ${x.lean > 0 ? "up" : "down"}${Math.abs(x.lean) < 1 ? " (older)" : ""}`).join(", "), tf: ["15m", "1H"], tf_leans, refs };
+  return { lean: r2(clamp1(lean)), at: iso(now), reason: refs.filter((x) => !x.excluded_by).map((x) => `${x.tf} ${x.event} ${x.lean > 0 ? "up" : "down"}${Math.abs(x.lean) < 1 ? " (older)" : ""}`).join(", "), tf: ["15m", "1H"], tf_leans, refs };
 }
 
 /**
@@ -81,7 +88,7 @@ export function amdPart(analysis, now) {
 export const PATTERN_TF_WEIGHTS = Object.freeze({ "15": 0.15, "60": 0.25, "240": 0.3, D: 0.3 });
 export const PATTERN_STATUS_FACTOR = Object.freeze({ confirmed: 1, forming: 0.4 });
 const TF_LABEL = Object.freeze({ "1": "1m", "5": "5m", "15": "15m", "60": "1H", "240": "4H", D: "1D" });
-export function patternsPart(patterns, now, { calibration = null } = {}) {
+export function patternsPart(patterns, now, { calibration = null, exclude = null } = {}) {
   if (!Array.isArray(patterns)) return null;
   const byTf = new Map(), refs = [];
   for (const p of patterns) {
@@ -89,8 +96,10 @@ export function patternsPart(patterns, now, { calibration = null } = {}) {
     const f = (PATTERN_STATUS_FACTOR[p.status] ?? 0) * patternFactor(calibration, p.id);
     const dir = Math.sign(Number(p.direction) || 0);
     const v = dir ? dir * f : 0;
-    refs.push({ view: "patterns", tf: TF_LABEL[p.tf], id: String(p.id), status: String(p.status), lean: r2(v) });
-    if (!v) continue;
+    // SW2 addendum 5: a pattern a speaking pattern agent trades votes there (kept in refs, marked; one object, one vote).
+    const by = exclude?.get?.(`${TF_LABEL[p.tf]}|${p.id}`) ?? null;
+    refs.push({ view: "patterns", tf: TF_LABEL[p.tf], id: String(p.id), status: String(p.status), lean: r2(v), ...(by ? { excluded_by: by } : {}) });
+    if (!v || by) continue;
     const t = byTf.get(p.tf) ?? { bull: 0, bear: 0 };
     if (v > 0) t.bull = Math.max(t.bull, v); else t.bear = Math.max(t.bear, -v);
     byTf.set(p.tf, t);
@@ -98,7 +107,10 @@ export function patternsPart(patterns, now, { calibration = null } = {}) {
   const tf_leans = {};
   let lean = 0;
   for (const [tf, t] of byTf) { const l = r2(t.bull - t.bear); tf_leans[TF_LABEL[tf]] = l; lean += PATTERN_TF_WEIGHTS[tf] * l; }
-  return { lean: r2(clamp1(lean)), at: iso(now), tf: ["15m", "1H", "4H", "1D"], tf_leans, refs: refs.slice(0, 24), reason: byTf.size ? Object.entries(tf_leans).map(([tf, l]) => `${tf} ${l > 0 ? "+" : ""}${l}`).join(", ") : "No pattern with a side on 15m, 1H, 4H or D1." };
+  // The marked refs first (always drawn), then the rest, 24 at most.
+  const shown = [...refs.filter((x) => x.excluded_by), ...refs.filter((x) => !x.excluded_by)].slice(0, 24);
+  if (!byTf.size && refs.some((x) => x.excluded_by && x.lean)) return { lean: null, voted_elsewhere: refs.find((x) => x.excluded_by).excluded_by, at: iso(now), tf: ["15m", "1H", "4H", "1D"], tf_leans, refs: shown, reason: "Every pattern with a side votes via Strategy agents." };
+  return { lean: r2(clamp1(lean)), at: iso(now), tf: ["15m", "1H", "4H", "1D"], tf_leans, refs: shown, reason: byTf.size ? Object.entries(tf_leans).map(([tf, l]) => `${tf} ${l > 0 ? "+" : ""}${l}`).join(", ") : "No pattern with a side on 15m, 1H, 4H or D1." };
 }
 
 /**

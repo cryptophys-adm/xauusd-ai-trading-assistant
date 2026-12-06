@@ -4,7 +4,8 @@
 // is a lean, a weight, a word, a timeframe, an id or a bar time; the UI joins `refs` to the existing view endpoints to draw.
 
 /** A part's state at the decision: counted fresh, too old, not there, or shown as context only. */
-export type WitnessPartStatus = "fresh" | "stale" | "absent" | "context";
+/** "voted_elsewhere" (SW2 addendum 5): every object of the part votes via Strategy agents; it does not count. */
+export type WitnessPartStatus = "fresh" | "stale" | "absent" | "context" | "voted_elsewhere";
 
 /** The timeframes a part reads. */
 export type WitnessTf = "1m" | "5m" | "15m" | "1H" | "4H" | "1D";
@@ -36,6 +37,8 @@ export interface WitnessRef {
   /** patterns: "confirmed" | "forming" | "invalidated" | "expired" ...; harmonics: the stage. */
   status?: string;
   stage?: string;
+  /** zones: "support" | "resistance" (the nearest each side decides the lean). */
+  role?: string;
   /** This object's own contribution to the part's lean, before the part's TF weight. */
   lean?: number;
   /** The live agent whose plan trades it at this decision; absent when it votes here. */
@@ -65,7 +68,8 @@ export interface WitnessPart {
   /** The objects that decided it (one per contributing object). */
   refs: WitnessRef[];
   /** The tuner's key for this part's weight (Aether tunes it). */
-  key: string;
+  key: string;  /** SW2 addendum 5: the strategy agent its objects vote through, when status is "voted_elsewhere". */
+  voted_elsewhere?: string;
 }
 
 /** The Macro card's parts: hard data votes; the room is the narrative (context, counts: false). */
