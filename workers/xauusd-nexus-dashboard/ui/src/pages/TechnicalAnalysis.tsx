@@ -15,7 +15,7 @@ import { ago, pct } from "../lib/format";
 import { leanLabel } from "../lib/market";
 import {
   CHART_TFS, DECISION_PARTS_READ, PART_PAGE, STATUS_WORD, TECHNICAL_ORDER, TF_KEY, decisionPartsOf, harmonicStyle, harmonicsForRef, partRows,
-  partsOnTf, patternStyle, patternsForRef, refsOnTf, signed100, stageWord, trendBand, type PartRow, type WitnessRef, type WitnessTf
+  partsOnTf, patternStyle, patternsForRef, refsOnTf, signed100, stageWord, trendBand, zoneForRef, type PartRow, type WitnessRef, type WitnessTf
 } from "../lib/witnessParts";
 import { patternDrawing } from "./Patterns";
 import { buildHarmonicOverlays } from "./Harmonics";
@@ -31,8 +31,11 @@ import { orbBoxes } from "./Orb";
 // not carry draws nothing and its legend says so.
 
 export const TECHNICAL_ANALYSIS_READS = {
-  parts: DECISION_PARTS_READ.path, patterns: "/api/chart-patterns", harmonics: "/api/harmonics", orb: "/api/orb"
+  parts: DECISION_PARTS_READ.path, patterns: "/api/chart-patterns", harmonics: "/api/harmonics", orb: "/api/orb", decision: "/api/conclusion/global"
 } as const;
+/** The Key Level Agent's zones as the strategy memo serves them (zones refs are their ids, lib/witnessParts.ts zoneId). */
+export const keyZonesOf = (global: unknown): unknown[] => arr(obj(obj(obj(obj(global)?.global)?.strategy)?.key_levels)?.zones);
+export type AnalysisViews = { patterns: unknown; harmonics: unknown; orb: unknown; zones?: unknown[] };
 
 const DIM = 0.35;
 const sideFill = (lean: number | null | undefined) => (lean == null || Math.abs(lean) < 0.15 ? T.neutralFill : lean > 0 ? T.bullFill : T.bearFill);
@@ -56,7 +59,7 @@ export type LegendRow = { part: PartRow; tfLean: number | null; notes: string[];
  * BOS/CHoCH, AMD's phase, the sweep, the session's opening range) and trend_tf's band. A ref the views do not carry
  * draws nothing and counts as missing in the legend.
  */
-export function chartDrawing(rows: PartRow[], tf: WitnessTf, views: { patterns: unknown; harmonics: unknown; orb: unknown }, bars: IntelBar[]): {
+export function chartDrawing(rows: PartRow[], tf: WitnessTf, views: AnalysisViews, bars: IntelBar[]): {
   lines: ChartLine[]; zones: ChartZone[]; boxes: ChartBox[]; markers: IntelMarker[]; fit: number[]; legend: LegendRow[];
 } {
   const lines: ChartLine[] = [], zones: ChartZone[] = [], boxes: ChartBox[] = [], markers: IntelMarker[] = [], fit: number[] = [];
@@ -98,8 +101,16 @@ export function chartDrawing(rows: PartRow[], tf: WitnessTf, views: { patterns: 
       if (b.length) notes.push("the opening range");
     }
     if (part.partKey === "zones") {
-      // The zone view's ids join on Supply & Demand; here the legend names the zone the part read.
-      for (const r of refs) notes.push(`${r.role ?? "zone"} ${r.id ? `(${r.id.split(":").slice(1, 3).join(" ")})` : ""}`.trim());
+      // The Key Level Agent's zone each ref names (the engine's id of its edges), drawn as a band in its role's colour.
+      for (const r of refs) {
+        const z = zoneForRef(views.zones, r);
+        if (!z) { missing++; continue; }
+        const role = r.role ?? z.role ?? "zone";
+        const color = dim ? T.offFill : role === "support" ? T.bullFill : role === "resistance" ? T.bearFill : T.neutralFill;
+        zones.push({ low: z.low, high: z.high, color, alpha: dim ? 0.08 : 0.16, label: `${role} zone${dim ? ` · ${STATUS_WORD[part.status]}` : ""}${r.excluded_by ? " · voted via Strategy agents" : ""}` } as ChartZone);
+        fit.push(z.low, z.high);
+        notes.push(`the ${role} zone${r.excluded_by ? ` (voted via ${r.excluded_by})` : ""}`);
+      }
     }
     if (part.partKey === "patterns" || part.partKey === "harmonics") {
       for (const r of refs) {
@@ -218,7 +229,7 @@ function StyleKey() {
   );
 }
 
-export function TfChartView({ tf, rows, views, poll }: { tf: WitnessTf; rows: PartRow[]; views: { patterns: unknown; harmonics: unknown; orb: unknown }; poll?: Poll }) {
+export function TfChartView({ tf, rows, views, poll }: { tf: WitnessTf; rows: PartRow[]; views: AnalysisViews; poll?: Poll }) {
   const bars = useMemo(() => analysisBars(views.harmonics, views.patterns, tf), [views.harmonics, views.patterns, tf]);
   const d = useMemo(() => chartDrawing(rows, tf, views, bars), [rows, tf, views, bars]);
   return (
@@ -249,10 +260,10 @@ export function FastHarmonicsRow({ view }: { view: unknown }) {
 }
 
 /** Pure: the whole page over its reads (render check; the page passes its polls). */
-export function TechnicalAnalysisView({ parts, patterns, harmonics, orb, polls = {} }: { parts: unknown; patterns: unknown; harmonics: unknown; orb: unknown; polls?: { parts?: Poll; charts?: Poll } }) {
+export function TechnicalAnalysisView({ parts, patterns, harmonics, orb, decision = null, polls = {} }: { parts: unknown; patterns: unknown; harmonics: unknown; orb: unknown; decision?: unknown; polls?: { parts?: Poll; charts?: Poll } }) {
   const card = decisionPartsOf(parts)?.technical ?? null;
   const rows = partRows(card, TECHNICAL_ORDER);
-  const views = useMemo(() => ({ patterns, harmonics, orb }), [patterns, harmonics, orb]);
+  const views = useMemo(() => ({ patterns, harmonics, orb, zones: keyZonesOf(decision) }), [patterns, harmonics, orb, decision]);
   let top: ReactNode;
   if (card) top = <TechnicalCardView card={card} />;
   else if (polls.parts && phaseOf(polls.parts) === "loading") top = <Panel title="Technical witness"><Skeleton rows={3} /></Panel>;
@@ -274,6 +285,7 @@ export default function TechnicalAnalysis() {
   const harmonics = usePoll(() => get(TECHNICAL_ANALYSIS_READS.harmonics), 120_000);
   const patterns = usePoll(() => get(TECHNICAL_ANALYSIS_READS.patterns), 120_000);
   const orb = usePoll(() => get(TECHNICAL_ANALYSIS_READS.orb), 120_000);
+  const decision = usePoll(() => get(TECHNICAL_ANALYSIS_READS.decision), 60_000);
   return (
     <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">
       <div className="flex flex-col gap-1">
@@ -281,7 +293,7 @@ export default function TechnicalAnalysis() {
         <p className="text-[12px] text-fg-2">How the charts vote in the latest decision: the Technical witness, its parts, and what each part read on each timeframe.</p>
       </div>
       {phaseOf(harmonics) === "error" && !harmonics.data ? <Panel><PollError poll={harmonics} /></Panel> : null}
-      <TechnicalAnalysisView parts={parts.data} patterns={patterns.data} harmonics={harmonics.data} orb={orb.data} polls={{ parts, charts: harmonics }} />
+      <TechnicalAnalysisView parts={parts.data} patterns={patterns.data} harmonics={harmonics.data} orb={orb.data} decision={decision.data} polls={{ parts, charts: harmonics }} />
     </div>
   );
 }

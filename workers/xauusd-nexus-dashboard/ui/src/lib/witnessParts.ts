@@ -120,6 +120,23 @@ export function harmonicsForRef(view: unknown, ref: WitnessRef): any[] {
   return atStage.length ? atStage : list;
 }
 
+/**
+ * The engine's zone id (src/technical-exclusions.mjs zoneId, #882): FNV-1a over "<low>|<high>" of the Key Level Agent's
+ * zone as the strategy memo serves it (GET /api/conclusion/global → global.strategy.key_levels.zones), the edges as the
+ * raw JSON numbers, never rounded or rescaled here.
+ */
+export function zoneId(z: { low: number; high: number }): string {
+  const s = `${z.low}|${z.high}`;
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return `z${h.toString(16).padStart(8, "0")}`;
+}
+/** Pure: the Key Level Agent's zone a zones ref names (by the engine's id), or null. */
+export function zoneForRef(zones: unknown, ref: WitnessRef): { low: number; high: number; role?: string } | null {
+  if (!ref.id) return null;
+  return (arr(zones).find((z) => obj(z) && num(z.low) && num(z.high) && zoneId(z) === ref.id) as any) ?? null;
+}
+
 // ---------------------------------------------------------------- how a pattern or a harmonic is drawn
 
 /** Harmonic stages: "fit" (D formed in the PRZ, or the reversal confirmed) solid; "forming" dashed; dead not drawn. */

@@ -149,7 +149,32 @@ test("N3-7 read-only, existing reads, no new chart library, fonts unchanged, no 
     assert.doesNotMatch(f, /\bpost\(|method: "POST"|fetch\(/);
     assert.doesNotMatch(f, /font-sans|font-serif|fontFamily|--font-|tabular-nums|font-family/);
   }
-  assert.match(ta, /parts: DECISION_PARTS_READ\.path, patterns: "\/api\/chart-patterns", harmonics: "\/api\/harmonics", orb: "\/api\/orb"/);
+  assert.match(ta, /parts: DECISION_PARTS_READ\.path, patterns: "\/api\/chart-patterns", harmonics: "\/api\/harmonics", orb: "\/api\/orb", decision: "\/api\/conclusion\/global"/);
   assert.doesNotMatch(ta, /from "(?!lightweight-charts)[^".]*chart[^".]*"/i, "no new chart package");
   for (const f of ["decision-parts-sample", "decision-parts-joined"]) assert.doesNotMatch(read(`test/fixtures/nexus-n3/${f}.json`), /\d{4}\.\d/, f);
+});
+
+// The zones part (orchestrator relay of mHVSq, 2026-12-06): a zones ref's id is the engine's zoneId (src/technical-
+// exclusions.mjs, #882) of the Key Level Agent's zone as the strategy memo serves it, so the UI derives it the same way.
+test("N3-8 zones: the engine's zoneId (its test vectors), the zone drawn as a band in its role's colour, a missing one said", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  assert.equal(u.zoneId({ low: 100, high: 101 }), "zd246ff28");
+  assert.equal(u.zoneId({ low: 99.5, high: 100.25 }), "z4da3c688");
+  const zones = [{ low: 99.5, high: 100.25, role: "support" }, { low: 100, high: 101, role: "resistance" }];
+  assert.deepEqual(u.zoneForRef(zones, { view: "zones", id: "z4da3c688" }), zones[0]);
+  assert.equal(u.zoneForRef(zones, { view: "zones", id: "z00000000" }), null);
+  assert.equal(u.zoneForRef(null, { view: "zones", id: "z4da3c688" }), null);
+  assert.deepEqual(u.keyZonesOf({ global: { strategy: { key_levels: { zones } } } }), zones);
+  const card = { key: "TECHNICAL", parts: { zones: { lean: 0.2, status: "fresh", counts: true, tf: ["15m", "1H"], refs: [{ view: "zones", id: "z4da3c688", role: "support" }, { view: "zones", id: "z00000000" }] } } };
+  const rows = u.partRows(card, u.TECHNICAL_ORDER);
+  const v = { ...VIEWS(), zones };
+  const d = u.chartDrawing(rows, "1H", v, u.analysisBars(v.harmonics, v.patterns, "1H"));
+  assert.deepEqual(d.zones.filter((z) => z.label.startsWith("support zone")).map((z) => [z.low, z.high]), [[99.5, 100.25]]);
+  const leg = d.legend.find((l) => l.part.partKey === "zones");
+  assert.equal(leg.missing, 1);
+  assert.ok(leg.notes.includes("the support zone"));
+  // Not counting: faded and labelled on the band too.
+  const stale = u.partRows({ parts: { zones: { ...card.parts.zones, status: "stale", counts: false } } }, u.TECHNICAL_ORDER);
+  const ds = u.chartDrawing(stale, "15m", v, u.analysisBars(v.harmonics, v.patterns, "15m"));
+  assert.ok(ds.zones.some((z) => /stale, left out/.test(z.label) && z.alpha < 0.16));
 });
