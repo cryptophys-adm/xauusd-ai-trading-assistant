@@ -43,6 +43,20 @@ export function splitGeopolitics(articles, mode) {
   return { engine, geopolitics: mode === "record" ? list.filter(isGeopolitical) : [] };
 }
 
+/**
+ * Pure: the hour's articles from the news Worker's pull body, as the hourly ingest stores them (src/index.ts fetchNews).
+ * `engine` is the stored articles (filterRecentUniqueArticles over `articles`, then splitGeopolitics); under record,
+ * `geopolitics` is the pull's separate geopolitical list (the news Worker under record) plus any tagged article the split
+ * took out (the news Worker under on), recent and unique. The engine side never reads the pull's `geopolitics`.
+ */
+export function hourArticles(rawArticles, pulledGeopolitics, mode, now, filterRecentUniqueArticles) {
+  const split = splitGeopolitics(filterRecentUniqueArticles(rawArticles, now), mode);
+  if (mode !== "record") return split;
+  const extra = filterRecentUniqueArticles(Array.isArray(pulledGeopolitics) ? pulledGeopolitics : [], now);
+  const seen = new Set(split.geopolitics.map((a) => a?.id ?? a?.url ?? a?.title));
+  return { engine: split.engine, geopolitics: [...split.geopolitics, ...extra.filter((a) => !seen.has(a?.id ?? a?.url ?? a?.title))] };
+}
+
 /** The News Analyst's rule under "on" (tags and TLDR); never sent under off or record. */
 export const GEOPOLITICS_RULE = "Geopolitical risk is gold news: war, military escalation, sanctions or attacks usually support gold as a safe haven (BULLISH); a ceasefire, a peace deal or de-escalation usually weighs on it (BEARISH). Judge each headline on its own.";
 

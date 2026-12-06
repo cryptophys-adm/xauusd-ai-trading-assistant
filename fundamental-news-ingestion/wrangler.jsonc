@@ -17,8 +17,8 @@
   "vars": {
     // TV-exit #4: news comes from publishers' RSS feeds and GDELT (src/news-sources.mjs).
     "NEWS_SOURCE": "rss",
-    // Owner 2026-12-05 ("pastikan geo politic juga menjadi issue related"): geopolitical headlines are tagged GEOPOLITICS and
-    // kept (record and on are the same here). Code default off. What reaches the engine is the AI Worker's own switch.
+    // Owner 2026-12-05 ("pastikan geo politic juga menjadi issue related"): record tags geopolitical headlines GEOPOLITICS and
+    // keeps them in a list of their own (the market list is off's exactly); on makes them one list. Code default off.
     "NEWS_GEOPOLITICS_MODE": "record"
   },
   "previews": {

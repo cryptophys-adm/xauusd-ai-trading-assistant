@@ -2,7 +2,7 @@ import { WorkerEntrypoint, tracing } from "cloudflare:workers";
 import { buildEvidenceFusion, indicatorPayloadsFromLocal, analysisAllowedForTimeframe, isHudSource, LOCAL_ENGINES, INGEST_ENGINES, validateLocalCalculation, WEBHOOK_EVIDENCE_CONTRACT_VERSION, NEWS_ANALYSIS_CONTRACT_VERSION, NEWS_MAX_AGE_MS, containsCredentialFields, stripCredentialFields } from "./evidence-fusion.mjs";
 import { validateM5Context, freshM5Context } from "./m5-context.mjs";
 import { filterRecentUniqueArticles } from "./news-filter.mjs";
-import { newsGeopoliticsModeOf, splitGeopolitics, withGeopoliticsForDisplay } from "./news-geopolitics.mjs";
+import { hourArticles, newsGeopoliticsModeOf } from "./news-geopolitics.mjs";
 import { parseTradingViewJson } from "./tradingview-json.mjs";
 import { chatMessages, cleanModelText, extractJsonObject, extractModelText, MAX_TOKENS, runModel } from "./model-text.mjs";
 import { knowledgeForPrompt } from "./knowledge-prompt.mjs";
@@ -519,9 +519,10 @@ async function fetchNews(env: Env): Promise<{ available: boolean; articles: unkn
     if (Array.isArray(body[key])) { rawArticles = body[key] as unknown[]; break; }
   }
   if (!rawArticles || rawArticles.length === 0) return { available: false, articles: [], article_count: 0, reason: "Ingestion service returned no articles.", fetched_at: fetchedAt };
-  // NEWS_GEOPOLITICS_MODE (src/news-geopolitics.mjs): off and record keep the hour's articles as before (a GEOPOLITICS-only
-  // headline left out, the tag dropped from a mixed one); record keeps the tagged ones beside them, for Nexus only.
-  const split = splitGeopolitics(filterRecentUniqueArticles(rawArticles, Date.now()), newsGeopoliticsModeOf(env));
+  // NEWS_GEOPOLITICS_MODE (src/news-geopolitics.mjs hourArticles): off and record store the hour's articles as before (a
+  // GEOPOLITICS-only headline left out, the tag dropped from a mixed one); record keeps the pull's separate geopolitical list
+  // beside them, for Nexus only.
+  const split = hourArticles(rawArticles, (body as { geopolitics?: unknown }).geopolitics, newsGeopoliticsModeOf(env), Date.now(), filterRecentUniqueArticles);
   const articles = split.engine;
   if (articles.length === 0) return { available: false, articles: [], article_count: 0, reason: "No unique articles with a valid publication timestamp from the last hour were available.", fetched_at: fetchedAt };
   return { available: true, articles, article_count: articles.length, fetched_at: fetchedAt, ...(split.geopolitics.length ? { geopolitics: split.geopolitics } : {}) };

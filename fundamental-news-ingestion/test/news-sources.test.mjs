@@ -322,34 +322,77 @@ test("TV-exit #4: the new sources, their topics, and a feed item's description a
 });
 
 // NEWS_GEOPOLITICS_MODE (owner 2026-12-05: "pastikan geo politic juga menjadi issue related"; code default off, wrangler
-// "record"): record and on tag geopolitical headlines GEOPOLITICS and ask GDELT for them; off is today's run exactly.
-test("NEWS_GEOPOLITICS_MODE: off by default; record and on tag geopolitics and widen GDELT; off is unchanged", async () => {
+// "record"): record keeps the market list on off's path exactly and the geopolitical headlines in a list of their own;
+// on makes them one list and widens GDELT.
+test("NEWS_GEOPOLITICS_MODE: off by default; the tags; GDELT widens under on only", () => {
   assert.deepEqual(["", undefined, "nope", "OFF", "record", " On "].map((v) => geopoliticsModeOf({ NEWS_GEOPOLITICS_MODE: v })), ["off", "off", "off", "off", "record", "on"]);
   assert.equal(geopoliticsModeOf({}), "off");
   const geo = { geopolitics: true };
-  // Off (no flag): never tagged, so a geopolitical-only headline stays irrelevant, as before.
-  assert.deepEqual(symbolsOf("Missile strikes hit Kyiv as Russia escalates"), []);
+  assert.deepEqual(symbolsOf("Missile strikes hit Kyiv as Russia escalates"), [], "off: never tagged");
   assert.deepEqual(symbolsOf("Missile strikes hit Kyiv as Russia escalates", null, geo), [GEOPOLITICS]);
   assert.deepEqual(symbolsOf("EU agrees new sanctions package", null, geo), [GEOPOLITICS]);
   assert.deepEqual(symbolsOf("Gold jumps on safe-haven demand after Middle East air strikes", null, geo), ["OANDA:XAUUSD", GEOPOLITICS]);
   assert.deepEqual(symbolsOf("Oil rises as Houthi attacks disrupt Red Sea shipping", null, geo), ["TVC:USOIL", GEOPOLITICS]);
   assert.deepEqual(symbolsOf("Ceasefire talks resume in Gaza", null, geo), [GEOPOLITICS]);
   for (const t of ["Dock workers strike at Rotterdam", "Trade tension eases in equity markets", "Strike price data for options"]) assert.deepEqual(symbolsOf(t, null, geo), [], t);
-  // GDELT: off asks exactly what it asked; record and on also ask for geopolitics.
+  // GDELT: off and record ask exactly the same; only on asks for geopolitics too.
   assert.equal(newsSourcesFor("off"), NEWS_SOURCES);
-  const url = (mode) => decodeURIComponent(newsSourcesFor(mode).find((x) => x.id === "gdelt").url);
-  assert.ok(!/geopolitical|sanctions|safe haven/.test(url("off")));
-  for (const mode of ["record", "on"]) for (const w of ["geopolitical", "sanctions", '"safe haven"']) assert.ok(url(mode).includes(w), `${mode}: ${w}`);
-  assert.deepEqual(newsSourcesFor("record").filter((x) => x.id !== "gdelt"), NEWS_SOURCES.filter((x) => x.id !== "gdelt"), "the feeds are the same");
-  // A run: the geopolitical-only headline is kept under record only; the rest of the run is identical.
-  const GEO_RSS = `<rss><channel><item><title>Gold climbs as the dollar slips</title><link>https://a.example/1</link><pubDate>${new Date(NOW - 10 * 60_000).toUTCString()}</pubDate></item><item><title>Missile strikes hit Kyiv overnight</title><link>https://a.example/2</link><pubDate>${new Date(NOW - 20 * 60_000).toUTCString()}</pubDate></item></channel></rss>`;
-  const run = async (mode) => {
-    const kv = new MemoryKV();
-    const r = await runNewsShadow({ OAUTH_STORE: kv, ...(mode ? { NEWS_GEOPOLITICS_MODE: mode } : {}) }, { now: NOW, fetcher: async () => new Response(GEO_RSS), sources: [{ id: "a", kind: "rss", url: "https://a.example/rss" }] });
-    return { r, last: JSON.parse(await kv.get("news:shadow:last")) };
-  };
-  const off = await run(null), rec = await run("record");
-  assert.deepEqual(off.last.headlines.map((h) => h.title), ["Gold climbs as the dollar slips"]);
-  assert.deepEqual(rec.last.headlines.map((h) => h.title), ["Gold climbs as the dollar slips", "Missile strikes hit Kyiv overnight"]);
-  assert.deepEqual([off.r.sources.a.relevant, rec.r.sources.a.relevant], [1, 2]);
+  assert.equal(newsSourcesFor("record"), NEWS_SOURCES, "record: off's GDELT query (no crowding of its 75 records)");
+  const url = decodeURIComponent(newsSourcesFor("on").find((x) => x.id === "gdelt").url);
+  for (const w of ["geopolitical", "sanctions", '"safe haven"']) assert.ok(url.includes(w), w);
+  assert.deepEqual(newsSourcesFor("on").filter((x) => x.id !== "gdelt"), NEWS_SOURCES.filter((x) => x.id !== "gdelt"));
+});
+
+/** A feed of 40 market headlines (older) and 25 geopolitical ones (newer), 5 of them mixed with gold. */
+const WORDS = ["amber", "birch", "cedar", "delta", "ember", "fjord", "grove", "harbor", "island", "jasper", "kestrel", "lagoon", "meadow", "nectar", "orchid", "prairie", "quartz", "raven", "summit", "tundra", "umber", "valley", "willow", "xenon", "yarrow", "zephyr", "alder", "basalt", "canyon", "dune", "estuary", "falcon", "glacier", "heron", "iris", "juniper", "kelp", "lichen", "marsh", "nimbus", "onyx", "pebble", "quill", "reef", "sable"];
+const uniq = (k) => `${WORDS[k % WORDS.length]} ${WORDS[(k * 7 + 3) % WORDS.length]} ${WORDS[(k * 11 + 5) % WORDS.length]}`;
+function crowdedFeed() {
+  const item = (title, url, minsAgo) => `<item><title>${title}</title><link>${url}</link><pubDate>${new Date(NOW - minsAgo * 60_000).toUTCString()}</pubDate></item>`;
+  const market = Array.from({ length: 40 }, (_, k) => item(`Gold ${uniq(k)} bullion`, `https://a.example/m${k}`, 30 + k));
+  const geo = Array.from({ length: 20 }, (_, k) => item(`Missile strikes ${uniq(k + 20)} region`, `https://a.example/g${k}`, 1 + k));
+  const mixed = Array.from({ length: 5 }, (_, k) => item(`Gold air strikes ${uniq(k + 40)} zone`, `https://a.example/x${k}`, 22 + k));
+  return `<rss><channel>${[...geo, ...mixed, ...market].join("")}</channel></rss>`;
+}
+const runMode = async (mode, fetcher, sources) => {
+  const kv = new MemoryKV();
+  const r = await runNewsShadow({ OAUTH_STORE: kv, NEWS_SOURCE: "rss", ...(mode ? { NEWS_GEOPOLITICS_MODE: mode } : {}) }, { now: NOW, fetcher, sources });
+  return { r, kv, last: JSON.parse(await kv.get("news:shadow:last")), pull: JSON.parse(await kv.get(RSS_LAST_KEY)) };
+};
+
+test("record: more than 30 relevant headlines, the geopolitical ones newer: the market list, the summary and the pull equal off's, item for item", async () => {
+  const fetcher = async () => new Response(crowdedFeed());
+  const sources = [{ id: "a", kind: "rss", url: "https://a.example/rss" }];
+  const off = await runMode(null, fetcher, sources), rec = await runMode("record", fetcher, sources), on = await runMode("on", fetcher, sources);
+  // The market list: off's 30 newest market headlines (the mixed ones as off tags them), in record too.
+  assert.equal(off.last.headlines.length, 30);
+  assert.deepEqual(rec.last.headlines, off.last.headlines, "news:shadow:last headlines");
+  assert.ok(off.last.headlines.every((h) => !h.symbols.includes(GEOPOLITICS)));
+  assert.deepEqual(rec.pull.articles, off.pull.articles, "the pull's articles (what the AI Worker stores)");
+  const { geopolitics: g, ...recSummary } = rec.r;
+  // The run's own timing (each source's ms) is diagnostics, not content: compared without it.
+  const strip = ({ rss, sources, ...x }) => ({ ...x, sources: Object.fromEntries(Object.entries(sources).map(([id, { ms, ...v }]) => [id, v])) });
+  assert.deepEqual(strip(recSummary), strip(off.r), "the run's summary, sources and comparison");
+  // The geopolitical list, beside: the GEOPOLITICS-only and mixed headlines, its own cap.
+  assert.equal(g, 25);
+  assert.equal(rec.last.geopolitics.length, 20, "its own cap");
+  assert.ok(rec.last.geopolitics.every((h) => h.symbols.includes(GEOPOLITICS)));
+  assert.ok(rec.pull.geopolitics.length > 0 && rec.pull.geopolitics.every((a) => a.symbols.includes(GEOPOLITICS)));
+  assert.equal("geopolitics" in off.last, false);
+  assert.equal("geopolitics" in off.pull, false);
+  // on: one list; the newer geopolitical headlines take places in the 30 (by design, the owner's flip).
+  assert.equal(on.last.headlines.length, 30);
+  assert.ok(on.last.headlines.some((h) => h.symbols.includes(GEOPOLITICS)));
+  assert.notDeepEqual(on.pull.articles, off.pull.articles);
+});
+
+test("record: the GDELT request is off's, byte for byte", async () => {
+  const asked = { off: [], record: [], on: [] };
+  for (const mode of ["off", "record", "on"]) {
+    const fetcher = async (url) => { asked[mode].push(url); return new Response(JSON.stringify({ articles: [] })); };
+    await runMode(mode === "off" ? null : mode, fetcher, undefined);
+  }
+  const gd = (list) => list.find((u) => u.includes("gdeltproject"));
+  assert.equal(gd(asked.record), gd(asked.off));
+  assert.notEqual(gd(asked.on), gd(asked.off));
+  assert.deepEqual(asked.record, asked.off, "every request");
 });

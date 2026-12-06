@@ -109,8 +109,8 @@
     // WORN_ZONE_OBSTACLE_MODE (src/worn-zone-obstacle.mjs): off | record | on. record: nothing changes; decision.
     // worn_zone_obstacle records which checks a worn zone decides. on is the owner's flip (FS1).
     "WORN_ZONE_OBSTACLE_MODE": "record",
-    // NEWS_GEOPOLITICS_MODE (src/news-geopolitics.mjs): off | record | on. record: the geopolitical headlines are stored and
-    // shown on Nexus only; the hour's articles, News Daily's tags and the TLDR input are as under off. on is the owner's flip (FS1).
+    // NEWS_GEOPOLITICS_MODE (src/news-geopolitics.mjs): off | record | on. record: the news Worker's separate geopolitical list
+    // is stored and shown on Nexus only; the hour's articles, News Daily's tags and the TLDR input are as under off. on is the owner's flip (FS1).
     "NEWS_GEOPOLITICS_MODE": "record",
     "COUNCIL_CONF_RETRY": "on",
     // AU1 (d) council skip (src/decision-engine.mjs): skip decision_council when both long and short fail guardrails

@@ -22,6 +22,8 @@ export const BACKOFF_AFTER_FAILURES = 3;
 export const BACKOFF_EVERY_HOURS = 6;
 const HOUR_MS = 3_600_000;
 const MAX_KEPT = 30;
+/** NEWS_GEOPOLITICS_MODE record: the geopolitical list's own cap (it never shares the market list's). */
+const MAX_KEPT_GEOPOLITICS = 20;
 const GDELT_QUERY = '(gold OR bullion OR XAUUSD OR "Federal Reserve" OR "Treasury yields" OR "dollar index" OR "crude oil")';
 // NEWS_GEOPOLITICS_MODE record and on: GDELT is also asked for geopolitics, in a few precise terms that do not flood its 75
 // records (owner 2026-12-05: "pastikan geo politic juga menjadi issue related").
@@ -31,9 +33,14 @@ const gdeltUrl = (query) => `https://api.gdeltproject.org/api/v2/doc/doc?query=$
 /**
  * NEWS_GEOPOLITICS_MODE (owner 2026-12-05: "pastikan geo politic juga menjadi issue related"; the orchestrator's review:
  * code default off, wrangler "record", the owner flips it): "off" (the code default; an unknown value reads off) | "record"
- * | "on". record and on are the same here: geopolitical headlines are tagged GEOPOLITICS and kept, and GDELT is asked for
- * them. What reaches the engine is the AI Worker's own NEWS_GEOPOLITICS_MODE (src/news-geopolitics.mjs): under record they
- * are shown on Nexus only.
+ * | "on".
+ *   off:    the run before, exactly.
+ *   record: the market headlines (gold, oil, the dollar) take exactly off's path (the same GDELT query, the same dedup and
+ *           the same MAX_KEPT cap; the tag never touches them), so what the AI Worker reads as articles is off's. The
+ *           geopolitical headlines (GEOPOLITICS-only and mixed) are a separate list with its own dedup, cap and seen keys,
+ *           stored beside the market list and served as `geopolitics` beside `articles` (Nexus shows them; the engine never
+ *           reads them). GDELT keeps off's query: a second request would risk the slow, rate-limited source's health.
+ *   on:     one list: geopolitical headlines are relevant on their own, and GDELT is also asked for them.
  */
 export const NEWS_GEOPOLITICS_MODES = Object.freeze(["off", "record", "on"]);
 export function geopoliticsModeOf(env) {
@@ -59,9 +66,9 @@ export const NEWS_SOURCES = Object.freeze([
   Object.freeze({ id: "gdelt", kind: "gdelt", timeoutMs: 20_000, backoff: true, url: gdeltUrl(GDELT_QUERY) })
 ]);
 
-/** The sources of a run: NEWS_SOURCES, with GDELT also asked for geopolitics when tagging (record and on). */
+/** The sources of a run: NEWS_SOURCES, with GDELT also asked for geopolitics under "on" only (record asks what off asks). */
 export function newsSourcesFor(mode) {
-  if (mode !== "record" && mode !== "on") return NEWS_SOURCES;
+  if (mode !== "on") return NEWS_SOURCES;
   return Object.freeze(NEWS_SOURCES.map((s) => (s.id === "gdelt" ? Object.freeze({ ...s, url: gdeltUrl(GDELT_QUERY_GEOPOLITICS) }) : s)));
 }
 
@@ -196,8 +203,11 @@ async function fetchSource(source, fetcher, geopolitics = false) {
  * news:shadow:last and the day's totals). Never throws; never touches what the rooms read.
  */
 export async function runNewsShadow(env, { tvArticles = [], tvStatus = null, now = Date.now(), fetcher = (...a) => fetch(...a), sources = null } = {}) {
-  const geopolitics = geopoliticsModeOf(env) !== "off";
-  sources = sources ?? newsSourcesFor(geopoliticsModeOf(env));
+  const geoMode = geopoliticsModeOf(env);
+  const geopolitics = geoMode !== "off";
+  sources = sources ?? newsSourcesFor(geoMode);
+  // NEWS_GEOPOLITICS_MODE record: the market list never sees the tag (off's path exactly); the tagged headlines are their own list.
+  const market = (i) => (geoMode === "record" && i.symbols.includes(GEOPOLITICS) ? { ...i, symbols: i.symbols.filter((x) => x !== GEOPOLITICS) } : i);
   const primary = newsSource(env) === "rss";
   // The switch turns the shadow off only while TradingView is the source: in rss mode this run is the news.
   if (!primary && String(env?.NEWS_SHADOW_MODE ?? "on").trim().toLowerCase() === "off") return { status: "off" };
@@ -214,7 +224,8 @@ export async function runNewsShadow(env, { tvArticles = [], tvStatus = null, now
   const items = [];
   let dupes = 0;
   for (const r of results) {
-    for (const i of r.items) {
+    for (const raw of r.items) {
+      const i = market(raw);
       if (!i.symbols.length) continue;
       const key = fnv(i.url || i.title.toLowerCase());
       if (seen.has(key) || items.some((x) => similarity(x.title, i.title) >= 0.8)) { dupes++; continue; }
@@ -223,17 +234,33 @@ export async function runNewsShadow(env, { tvArticles = [], tvStatus = null, now
     }
   }
   items.sort((a, b) => Date.parse(b.published_at ?? 0) - Date.parse(a.published_at ?? 0));
+  // record: the geopolitical headlines (GEOPOLITICS-only and mixed), de-duplicated among themselves, newest first.
+  const geo = [];
+  if (geoMode === "record") {
+    const seenGeo = new Set();
+    for (const r of results) {
+      for (const i of r.items) {
+        if (!i.symbols.includes(GEOPOLITICS)) continue;
+        const key = fnv(i.url || i.title.toLowerCase());
+        if (seenGeo.has(key) || geo.some((x) => similarity(x.title, i.title) >= 0.8)) continue;
+        seenGeo.add(key);
+        geo.push({ id: key, ...i });
+      }
+    }
+    geo.sort((a, b) => Date.parse(b.published_at ?? 0) - Date.parse(a.published_at ?? 0));
+  }
   const tv = (Array.isArray(tvArticles) ? tvArticles : []).map((a) => ({ title: String(a?.title ?? ""), url: String(a?.url ?? ""), published_at: a?.published_at ?? a?.published ?? null }));
   const comparison = compareWithTradingView(items, tv, { now });
   const lastHour = (list) => list.filter((i) => now - Date.parse(i.published_at ?? "") <= HOUR_MS).length;
   const summary = {
     version: NEWS_SHADOW_VERSION, at: new Date(now).toISOString(),
-    sources: Object.fromEntries(results.map((r) => [r.id, { ok: r.ok, status: r.status, ...(r.error ? { error: r.error } : {}), ...(r.skipped ? { skipped: r.skipped } : {}), ...(r.consecutive_failures ? { consecutive_failures: r.consecutive_failures } : {}), ms: r.ms, items: r.items.length, relevant: r.items.filter((i) => i.symbols.length).length, last_hour: lastHour(r.items.filter((i) => i.symbols.length)) }])),
-    ...comparison
+    sources: Object.fromEntries(results.map((r) => [r.id, { ok: r.ok, status: r.status, ...(r.error ? { error: r.error } : {}), ...(r.skipped ? { skipped: r.skipped } : {}), ...(r.consecutive_failures ? { consecutive_failures: r.consecutive_failures } : {}), ms: r.ms, items: r.items.length, relevant: r.items.filter((i) => market(i).symbols.length).length, last_hour: lastHour(r.items.filter((i) => market(i).symbols.length)) }])),
+    ...comparison,
+    ...(geoMode === "record" ? { geopolitics: geo.length } : {})
   };
   if (kv) {
     try {
-      await kv.put(NEWS_SHADOW_LAST_KEY, JSON.stringify({ ...summary, headlines: items.slice(0, MAX_KEPT).map(({ title, url, published_at, source, symbols }) => ({ title, url, published_at, source, symbols })) }), { expirationTtl: 7 * 86_400 });
+      await kv.put(NEWS_SHADOW_LAST_KEY, JSON.stringify({ ...summary, headlines: items.slice(0, MAX_KEPT).map(({ title, url, published_at, source, symbols }) => ({ title, url, published_at, source, symbols })), ...(geoMode === "record" ? { geopolitics: geo.slice(0, MAX_KEPT_GEOPOLITICS).map(({ title, url, published_at, source, symbols }) => ({ title, url, published_at, source, symbols })) } : {}) }), { expirationTtl: 7 * 86_400 });
       const dayKey = DAY_PREFIX + summary.at.slice(0, 10);
       const day = JSON.parse((await kv.get(dayKey)) || "null") || { date: summary.at.slice(0, 10), runs: 0, shadow_recent: 0, tv_recent: 0, overlap: 0, shadow_only: 0, tv_only: 0, sources: {} };
       day.runs += 1;
@@ -258,7 +285,7 @@ export async function runNewsShadow(env, { tvArticles = [], tvStatus = null, now
   // TV-exit #4: in rss mode the headlines first seen in this run are the hour's news (POST /pull serves them).
   let rss = null;
   if (primary && kv) {
-    try { rss = await recordRssPull(kv, { items, results, now }); }
+    try { rss = await recordRssPull(kv, { items, results, now, geopolitics: geoMode === "record" ? geo.slice(0, MAX_KEPT_GEOPOLITICS) : null }); }
     catch (error) { rss = { status: "failed", error: String(error?.message ?? error).slice(0, 80) }; }
   }
   return { status: "ok", ...summary, ...(rss ? { rss } : {}) };
@@ -276,6 +303,9 @@ export function shadowStore(env) {
 export const RSS_LAST_KEY = "news:shadow:rss:last";
 export const RSS_SEEN_KEY = "news:shadow:rss:seen";
 export const RSS_CONSUMED_KEY = "news:shadow:rss:consumed";
+// NEWS_GEOPOLITICS_MODE record: the geopolitical list's own seen and consumed keys (the market list's stay off's).
+export const RSS_GEO_SEEN_KEY = "news:shadow:rss:geo:seen";
+export const RSS_GEO_CONSUMED_KEY = "news:shadow:rss:geo:consumed";
 export const RSS_PROVIDER = "RSS/GDELT";
 /**
  * An item first seen now but published longer ago than this is not the hour's news: a feed re-surfacing an old story, or
@@ -313,14 +343,23 @@ export function rssArticles(items, seen, now = Date.now()) {
   return { articles, seen: next };
 }
 
-async function recordRssPull(kv, { items, results, now }) {
+async function recordRssPull(kv, { items, results, now, geopolitics = null }) {
   let seen = null;
   try { seen = JSON.parse((await kv.get(RSS_SEEN_KEY)) || "null"); } catch { seen = null; }
   const { articles, seen: next } = rssArticles(items, seen && typeof seen === "object" ? seen : null, now);
   const at = new Date(now).toISOString();
   const okSources = results.filter((r) => r.ok).length;
   await kv.put(RSS_SEEN_KEY, JSON.stringify(next), { expirationTtl: 4 * 86_400 });
-  await kv.put(RSS_LAST_KEY, JSON.stringify({ version: NEWS_SHADOW_VERSION, at, provider: RSS_PROVIDER, sources_ok: okSources, sources: results.length, count: articles.length, articles }), { expirationTtl: 3 * 3600 });
+  // NEWS_GEOPOLITICS_MODE record: the geopolitical list, first-seen by its own key, beside the articles.
+  let geo = null;
+  if (Array.isArray(geopolitics)) {
+    let gseen = null;
+    try { gseen = JSON.parse((await kv.get(RSS_GEO_SEEN_KEY)) || "null"); } catch { gseen = null; }
+    const g = rssArticles(geopolitics, gseen && typeof gseen === "object" ? gseen : null, now);
+    await kv.put(RSS_GEO_SEEN_KEY, JSON.stringify(g.seen), { expirationTtl: 4 * 86_400 });
+    geo = g.articles;
+  }
+  await kv.put(RSS_LAST_KEY, JSON.stringify({ version: NEWS_SHADOW_VERSION, at, provider: RSS_PROVIDER, sources_ok: okSources, sources: results.length, count: articles.length, articles, ...(geo?.length ? { geopolitics: geo } : {}) }), { expirationTtl: 3 * 3600 });
   return { status: "ok", count: articles.length, sources_ok: okSources, first_run: seen == null };
 }
 

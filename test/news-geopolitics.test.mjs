@@ -8,8 +8,10 @@ import { DatabaseSync } from "node:sqlite";
 import { resetThreadSchemaCacheForTests } from "../src/agent-threads.mjs";
 import { runNewsDaily, readNewsDaily, newsDeskEvidence } from "../src/news-daily.mjs";
 import {
-  NEWS_GEOPOLITICS_MODES, GEOPOLITICS, GEOPOLITICS_RULE, newsGeopoliticsModeOf, splitGeopolitics, isGeopoliticsOnly, withGeopoliticsForDisplay
+  NEWS_GEOPOLITICS_MODES, GEOPOLITICS, GEOPOLITICS_RULE, newsGeopoliticsModeOf, splitGeopolitics, isGeopoliticsOnly, withGeopoliticsForDisplay, hourArticles
 } from "../src/news-geopolitics.mjs";
+import { runNewsShadow, RSS_LAST_KEY } from "../fundamental-news-ingestion/src/news-sources.mjs";
+import { filterRecentUniqueArticles } from "../src/news-filter.mjs";
 
 const NOW = Date.parse("2026-11-06T01:06:00.000Z");
 const H = 3600_000;
@@ -69,7 +71,7 @@ function fakeD1() {
   });
   return { prepare: (sql) => wrap(sql), raw: db };
 }
-const kv = () => { const m = new Map(); return { get: async (k) => (m.has(k) ? m.get(k) : null), put: async (k, v) => { m.set(k, String(v)); } }; };
+const kvStore = () => { const m = new Map(); return { get: async (k) => (m.has(k) ? m.get(k) : null), put: async (k, v) => { m.set(k, String(v)); } }; };
 function fakeAI() {
   const calls = [];
   return {
@@ -96,7 +98,7 @@ function envFor(mode) {
       .run(`k${hoursAgo}`, new Date(NOW - hoursAgo * H).toISOString(), engine.length, JSON.stringify({ articles: engine, ...(geopolitics.length ? { geopolitics } : {}) }));
   }
   const ai = fakeAI();
-  return { ai, env: { DB: db, AI: ai, SIGNAL_CACHE: kv(), NEWS_DAILY_ENABLED: "true", NEWS_DAILY_MAX_CALLS_PER_HOUR: "6", ...(mode ? { NEWS_GEOPOLITICS_MODE: mode } : {}) } };
+  return { ai, env: { DB: db, AI: ai, SIGNAL_CACHE: kvStore(), NEWS_DAILY_ENABLED: "true", NEWS_DAILY_MAX_CALLS_PER_HOUR: "6", ...(mode ? { NEWS_GEOPOLITICS_MODE: mode } : {}) } };
 }
 const fixedClock = () => NOW;
 
@@ -139,4 +141,53 @@ test("on: geopolitical headlines are news (tagged, in the TLDR) and the News Ana
   const d = await readNewsDaily(on.env.DB);
   assert.equal(d.counts.bullish, 4);
   assert.ok(d.items.some((i) => i.symbols.includes(GEOPOLITICS) && i.bias === "BULLISH"));
+});
+
+// ---- End to end (the orchestrator's review of #879): the news Worker's record output, through the hourly ingest's
+// hourArticles, into News Daily: every model request equals off's, byte for byte, even when geopolitical headlines are
+// newer than the market ones and the market list is full.
+
+class MemKV { constructor() { this.map = new Map(); } async get(k) { return this.map.has(k) ? this.map.get(k) : null; } async put(k, v) { this.map.set(k, v); } }
+const W = ["amber", "birch", "cedar", "delta", "ember", "fjord", "grove", "harbor", "island", "jasper", "kestrel", "lagoon", "meadow", "nectar", "orchid", "prairie", "quartz", "raven", "summit", "tundra", "umber", "valley", "willow", "xenon", "yarrow", "zephyr", "alder", "basalt", "canyon", "dune", "estuary", "falcon", "glacier", "heron", "iris", "juniper", "kelp", "lichen", "marsh", "nimbus", "onyx", "pebble", "quill", "reef", "sable"];
+const u3 = (k) => `${W[k % W.length]} ${W[(k * 7 + 3) % W.length]} ${W[(k * 11 + 5) % W.length]}`;
+function feedAt(t) {
+  const item = (title, url, minsAgo) => `<item><title>${title}</title><link>${url}</link><pubDate>${new Date(t - minsAgo * 60_000).toUTCString()}</pubDate></item>`;
+  return `<rss><channel>${[
+    ...Array.from({ length: 20 }, (_, k) => item(`Missile strikes ${u3(k + 20)} region`, `https://a.example/g${k}`, 1 + k)),
+    ...Array.from({ length: 5 }, (_, k) => item(`Gold air strikes ${u3(k + 40)} zone`, `https://a.example/x${k}`, 22 + k)),
+    ...Array.from({ length: 40 }, (_, k) => item(`Gold ${u3(k)} bullion`, `https://a.example/m${k}`, 30 + k))
+  ].join("")}</channel></rss>`;
+}
+
+/** One news-Worker run at `t` under `mode`, its pull, the AI Worker's hour (hourArticles), stored as fetchNews stores it. */
+async function pipeline(mode) {
+  const t = NOW - 30 * 60_000;
+  const kv = new MemKV();
+  await runNewsShadow({ OAUTH_STORE: kv, NEWS_SOURCE: "rss", ...(mode ? { NEWS_GEOPOLITICS_MODE: mode } : {}) }, { now: t, fetcher: async () => new Response(feedAt(t)), sources: [{ id: "a", kind: "rss", url: "https://a.example/rss" }] });
+  const pull = JSON.parse(await kv.get(RSS_LAST_KEY));
+  const hour = hourArticles(pull.articles, pull.geopolitics, mode ?? "off", t, filterRecentUniqueArticles);
+  const db = fakeD1();
+  db.raw.prepare("INSERT INTO news_analyses (analysis_key, analyzed_at, article_count, evidence_json) VALUES (?, ?, ?, ?)")
+    .run("k", new Date(t).toISOString(), hour.engine.length, JSON.stringify({ articles: hour.engine, ...(hour.geopolitics.length ? { geopolitics: hour.geopolitics } : {}) }));
+  const ai = fakeAI();
+  return { hour, ai, env: { DB: db, AI: ai, SIGNAL_CACHE: kvStore(), NEWS_DAILY_ENABLED: "true", NEWS_DAILY_MAX_CALLS_PER_HOUR: "6", ...(mode ? { NEWS_GEOPOLITICS_MODE: mode } : {}) } };
+}
+
+test("end to end, record against off: the news Worker's pull, the stored hour and every News Daily model request are off's", async () => {
+  const off = await pipeline(undefined);
+  resetThreadSchemaCacheForTests();
+  const rec = await pipeline("record");
+  assert.ok(off.hour.engine.length >= 30, "a full market list");
+  assert.deepEqual(rec.hour.engine, off.hour.engine, "the hour's articles");
+  assert.ok(rec.hour.geopolitics.length > 0 && off.hour.geopolitics.length === 0, "record keeps the geopolitical list beside");
+  resetThreadSchemaCacheForTests();
+  const r0 = await runNewsDaily(off.env, { now: NOW, clock: fixedClock });
+  resetThreadSchemaCacheForTests();
+  const r1 = await runNewsDaily(rec.env, { now: NOW, clock: fixedClock });
+  assert.equal(r0.status, "complete");
+  assert.deepEqual(r1, r0);
+  assert.deepEqual(rec.ai.calls, off.ai.calls, "every model request, byte for byte");
+  assert.deepEqual(await newsDeskEvidence(rec.env.DB), await newsDeskEvidence(off.env.DB));
+  const shown = (await readNewsDaily(rec.env.DB, { geopoliticsForDisplay: true })).items;
+  assert.ok(shown.some((i) => i.symbols.includes(GEOPOLITICS) && i.bias === null), "Nexus shows the geopolitical headlines");
 });
