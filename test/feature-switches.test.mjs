@@ -41,6 +41,7 @@ import { ictSetupMode } from "../src/ict-setup.mjs";
 import { mssWitnessMode } from "../src/mss-witness.mjs";
 import { keyLevelSetMode } from "../src/key-level-set.mjs";
 import { wornZoneObstacleMode } from "../src/worn-zone-obstacle.mjs";
+import { newsGeopoliticsModeOf } from "../src/news-geopolitics.mjs";
 import { harmonicPatternsMode } from "../src/harmonic-patterns.mjs";
 import { harmonicPrzLevelMode } from "../src/harmonic-prz-levels.mjs";
 import { harmonicNavMode } from "../src/harmonic-nav.mjs";
@@ -200,6 +201,7 @@ const ACCESSOR = {
   MSS_WITNESS_MODE: (env) => mssWitnessMode(env),
   KEY_LEVEL_SET: (env) => keyLevelSetMode(env),
   WORN_ZONE_OBSTACLE_MODE: (env) => wornZoneObstacleMode(env),
+  NEWS_GEOPOLITICS_MODE: (env) => newsGeopoliticsModeOf(env),
   SMC_STRUCTURE_MODE: (env) => smcStructureMode(env),
   SMC_CONFIRM_MODE: (env) => smcConfirmMode(env),
   SMC_ZONE_AHEAD_MODE: (env) => smcZoneAheadMode(env),

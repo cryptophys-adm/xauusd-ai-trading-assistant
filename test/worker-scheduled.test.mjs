@@ -469,3 +469,29 @@ test("/api/trading-mode is read only (owner 2026-11-13): a GET with ?mode= chang
   assert.equal(write.body.error, "read_only");
   assert.equal((await get("/api/trading-mode")).body.mode, before.body.mode, "the mode did not change");
 });
+
+test("NEWS_GEOPOLITICS_MODE at the hourly ingest: off and record store the same articles and key; record keeps the tagged beside; on stores them all", async () => {
+  // Owner 2026-12-05 ("pastikan geo politic juga menjadi issue related"), behind the switch (src/news-geopolitics.mjs).
+  const at = new Date(Date.now() - 20 * 60_000).toISOString();
+  const pulled = [
+    { id: "g1", title: "Gold climbs as the dollar slips", url: "https://news.example/g1", published_at: at, symbols: ["OANDA:XAUUSD"] },
+    { id: "m1", title: "Gold jumps after missile strikes", url: "https://news.example/m1", published_at: at, symbols: ["OANDA:XAUUSD", "GEOPOLITICS"] },
+    { id: "x1", title: "Missile strikes hit the capital overnight", url: "https://news.example/x1", published_at: at, symbols: ["GEOPOLITICS"] }
+  ];
+  const ingest = async (mode) => {
+    const { env } = await workerEnv();
+    if (mode) env.NEWS_GEOPOLITICS_MODE = mode;
+    env.NEWS_INGESTION = { pull: async () => ({ articles: pulled }) };
+    const r = await worker.fetch(new Request("https://worker.test/news/analyze", { method: "POST", headers: { "x-webhook-secret": SECRET } }), env, execution().ctx);
+    assert.equal(r.status, 200, mode ?? "off");
+    const row = env.DB.db.prepare("SELECT analysis_key, article_count, evidence_json FROM news_analyses").get();
+    return { key: row.analysis_key, count: row.article_count, evidence: JSON.parse(row.evidence_json) };
+  };
+  const off = await ingest(null), rec = await ingest("record"), on = await ingest("on");
+  assert.deepEqual(off.evidence.articles.map((a) => [a.id, a.symbols]), [["g1", ["OANDA:XAUUSD"]], ["m1", ["OANDA:XAUUSD"]]]);
+  assert.equal("geopolitics" in off.evidence, false, "off: nothing beside");
+  assert.deepEqual([rec.key, rec.count, rec.evidence.articles], [off.key, off.count, off.evidence.articles], "record's hour is off's");
+  assert.deepEqual(rec.evidence.geopolitics.map((a) => a.id), ["m1", "x1"]);
+  assert.deepEqual([on.count, on.evidence.articles.map((a) => a.id)], [3, ["g1", "m1", "x1"]]);
+  assert.notEqual(on.key, off.key);
+});
