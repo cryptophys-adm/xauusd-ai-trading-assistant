@@ -5,6 +5,7 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-06
+- docs(ns1): `docs/NO_SHADOW_PLAN.md`, the no-shadow inventory for the owner's 2026-12-06 decision ("tidak ada lagi agent shadow … sebelum 20 dec … kecuali aether tuning"). One row per item still in record or shadow on main. Each row gives what on does, its execution impact, the read-only record evidence (price-free), readiness, the proposed wave (W1 9 Dec, W2 14 Dec, W3 17 Dec) and whether an Aether-managed setting fits better. Most listed items are already on in production through the owner's FS1 overrides, so the remaining work is a config catch-up. Documentation only: no switch, config or code change.
 - feat(decision): SW1b, MACRO and MACRO_DRIVERS are one witness; its evidence goes under Fundamental > Macro Room. Owner 2026-12-06, ~01:40Z: "kompromikan sebagai witness dan evidencenya di fundamental" (live, no switch, as SW1). The Macro War Room's Dollar and Rates analysts read the same DXY and US 10-year as the dollar-and-yields lean.
   - **One card.** Key `MACRO`, "Macro", "macro room + dollar and yields", weighing w_MACRO + w_MACRO_DRIVERS of the weights in force: B-11 0.0315 + 0.0237 = 0.0552; the live tuned set 0.0383 + 0.112 = 0.1503.
   - **Weight keys.** The sets keep one key per part, so a stored or tuned set keeps its own split: the tuner state, owner pin, Aether KV set, an injected set. Aether's per-part scores keep reading. No key list changes: 14 keys, sum 1. The base set keeps MACRO as it was.
