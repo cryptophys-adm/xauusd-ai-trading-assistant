@@ -1,0 +1,59 @@
+{
+  "status": "ok",
+  "version": "news-shadow-compare.v1",
+  "compared": 1,
+  "agreement_rate": {
+    "gold": 1,
+    "dollar": 0.5,
+    "impact": null
+  },
+  "rows": [
+    {
+      "day": "2026-12-04",
+      "at": "2026-12-04T13:00:00.000Z",
+      "status": "no_tv_headlines",
+      "tv_n": 0,
+      "shadow_n": 14,
+      "tv": null,
+      "shadow": {
+        "gold_bias": "BULLISH",
+        "dollar_bias": "BEARISH",
+        "impact": "medium",
+        "catalysts": [
+          "Fed patience",
+          "CB buying"
+        ]
+      },
+      "agree": null
+    },
+    {
+      "day": "2026-11-20",
+      "at": "2026-11-20T13:00:00.000Z",
+      "status": "compared",
+      "tv_n": 9,
+      "shadow_n": 12,
+      "tv": {
+        "gold_bias": "BULLISH",
+        "dollar_bias": "NEUTRAL",
+        "impact": "high",
+        "catalysts": [
+          "CPI"
+        ]
+      },
+      "shadow": {
+        "gold_bias": "BULLISH",
+        "dollar_bias": "BEARISH",
+        "impact": "high",
+        "catalysts": [
+          "CPI",
+          "yields"
+        ]
+      },
+      "agree": {
+        "gold": true,
+        "dollar": false,
+        "impact": true
+      }
+    }
+  ]
+}
