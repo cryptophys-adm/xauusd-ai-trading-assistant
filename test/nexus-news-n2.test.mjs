@@ -21,7 +21,7 @@ async function ui() {
   const { build } = req("esbuild");
   const out = await build({
     absWorkingDir: UI, bundle: true, platform: "node", format: "cjs", target: ["node20"], jsx: "automatic", write: false, logLevel: "silent",
-    stdin: { contents: 'export * from "./src/lib/news"; export { ROOM_TABS, TABS } from "./src/lib/tab"; export { NewsTodayView, HeadlinesView, HourlyView, ShadowView, NewsTabs } from "./src/pages/News"; export { createElement } from "react"; export { renderToStaticMarkup } from "react-dom/server";', resolveDir: UI, loader: "tsx" },
+    stdin: { contents: 'export * from "./src/lib/news"; export { TABS } from "./src/lib/tab"; export { NewsTab } from "./src/components/ThreadsPanel"; export { NewsTodayView, HeadlinesView, HourlyView, ShadowView, NewsTabs } from "./src/pages/News"; export { createElement } from "react"; export { renderToStaticMarkup } from "react-dom/server";', resolveDir: UI, loader: "tsx" },
     alias: { "lightweight-charts": "./scripts/lw-stub.mjs" }, loader: { ".css": "empty" }, define: { "process.env.NODE_ENV": '"production"' }
   });
   const m = { exports: {} };
@@ -98,17 +98,26 @@ test("N2-4 the views: Today's TLDR without a correction control, headlines filte
   assert.ok(html(u, u.ShadowView, { s: null }).includes("No comparison yet."));
 });
 
-test("N2-5 the moves: the route, the menu, the War Room's tabs, System Health's sources link", { skip: NO_UI_DEPS }, async () => {
+test("N2-5 the moves: the route, the menu, System Health's sources link; the War Room keeps its News tab first (owner 2026-12-06)", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
   assert.match(src("App.tsx"), /import News from "\.\/pages\/News";/);
   assert.match(src("App.tsx"), /\bnews: News \};/);
   assert.match(src("components/AppShell.tsx"), /\{ title: "Fundamental", items: \[\n\s+\{ label: "News", href: "\/#\/news", key: "news", icon: Newspaper \},\n\s+\{ label: "Economic Calendar"/);
-  assert.deepEqual(u.ROOM_TABS.map(([k]) => k), ["M15", "H1", "H4", "D1"], "the War Room shows the rooms only");
-  assert.deepEqual(u.TABS.map(([k]) => k), ["NEWS", "M15", "H1", "H4", "D1"], "NEWS stays a Tab for its readers");
+  // Owner 2026-12-06 ("tab news juga harus tetap ada seperti sebelumnya dengan urutan default: news, 15m, 1h, 4h, D1"):
+  // the War Room's tab bar is News | 15m | 1H | 4H | D1 and every page load opens on News.
+  assert.deepEqual(u.TABS.map(([k]) => k), ["NEWS", "M15", "H1", "H4", "D1"]);
+  const tab = src("lib/tab.tsx");
+  assert.match(tab, /createContext<\{ tab: Tab; setTab: \(t: Tab\) => void \}>\(\{ tab: "NEWS"/);
+  assert.match(tab, /useState<Tab>\("NEWS"\)/);
+  assert.doesNotMatch(tab, /ROOM_TABS/);
   const tp = src("components/ThreadsPanel.tsx");
-  assert.match(tp, /\{ROOM_TABS\.map\(/);
-  assert.match(tp, /<a href="\/#\/news"[^>]*>News ›<\/a>/);
-  assert.doesNotMatch(tp, /function NewsTab\(|<NewsTab /, "the War Room's News tab view is gone");
+  assert.match(tp, /\{TABS\.map\(/);
+  assert.doesNotMatch(tp, /The news reading moved to|>News ›</, "no stub, no link at the end of the tab bar");
+  // The War Room's News tab: the TLDR, the bias counts, the 24h moves and the whole headline history.
+  const d = fx("daily").daily;
+  const tabHtml = html(u, u.NewsTab, { d });
+  for (const t of ["News conclusion", "Gold leans bullish", "Gold ▲ +0.8%", "6 headlines", "Fed officials signal patience", "Dollar steadies ahead of payrolls", "Markets await US jobs report", "A slower path for real yields supports gold.", "untagged", 'href="/#/news"', "Breakdown"]) assert.ok(tabHtml.includes(t), t);
+  assert.equal((tabHtml.match(/class="glass-inner px-3 py-2\.5"/g) ?? []).length, d.items.length, "every headline of the day, one row each");
   const st = src("pages/Status.tsx");
   assert.doesNotMatch(st, /<NewsSources \/>/);
   assert.match(st, /<a href="\/#\/news\/sources"[^>]*>Fundamental › News › Sources<\/a>/);

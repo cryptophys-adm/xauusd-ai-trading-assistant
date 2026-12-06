@@ -81,7 +81,7 @@ import h3fSession from "../../../../test/fixtures/nexus-h3f/council-session.json
 import h3fWar from "../../../../test/fixtures/nexus-h3f/war-room.json";
 import h3fH1 from "../../../../test/fixtures/nexus-h3f/thread-h1.json";
 import h3fVerdicts from "../../../../test/fixtures/nexus-h3f/strategy-verdicts.json";
-import { ConclusionHero } from "../src/components/ThreadsPanel";
+import { ConclusionHero, NewsTab } from "../src/components/ThreadsPanel";
 import n2Daily from "../../../../test/fixtures/nexus-n2/daily.json";
 import n2Hourly from "../../../../test/fixtures/nexus-n2/hourly.json";
 import n2Analysis from "../../../../test/fixtures/nexus-n2/analysis.json";
@@ -1408,6 +1408,12 @@ const N2_VIEWS: Entry[] = [
   { name: "N2ShadowNone", View: () => <ShadowView s={null} />, fixture: {}, shows: ["not compared yet", "No comparison yet."] }
 ];
 
+// N2a (owner 2026-12-06: "tab news juga harus tetap ada seperti sebelumnya ... History news sekarang malah hilang"): the War
+// Room's News tab, first and open on load, with the day's whole headline history; Fundamental › News is the breakdown.
+const N2A_VIEWS: Entry[] = [
+  { name: "N2aWarRoomNewsTab", View: ({ d }) => (d?.daily ? <NewsTab d={d.daily} /> : null), fixture: n2Daily, shows: ["News conclusion", "Gold leans bullish", "6 headlines", "Fed officials signal patience", "Markets await US jobs report", "A slower path for real yields supports gold.", "untagged", 'href="/#/news"'] }
+];
+
 export const VIEWS: Entry[] = [
   {
     name: "ZonesHeld", View: ({ d }) => <ZonesView d={d} switches={zonesSwitches} />, fixture: zonesHeld,
@@ -1677,7 +1683,8 @@ export const VIEWS: Entry[] = [
   ...GATING_VIEWS,
   ...N1_VIEWS,
   ...WR_VIEWS,
-  ...N2_VIEWS
+  ...N2_VIEWS,
+  ...N2A_VIEWS
 ];
 
 /**
