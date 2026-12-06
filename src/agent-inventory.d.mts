@@ -6,6 +6,7 @@ export const ROOMS: Readonly<Record<string, { name: string; flag: string; thread
 export const ENGINE_LOGIC: Readonly<Record<string, Record<string, any>>>;
 export function meterLabels(engine: string): string[];
 export function agentRoster(env?: unknown): Array<Record<string, any>>;
-export function inventoryLayers(env?: unknown, options?: { roomSeatCount?: number | null; records?: unknown }): Record<string, any>;
+export function inventoryLayers(env?: unknown, options?: { roomSeatCount?: number | null; records?: unknown; policy?: unknown; now?: number }): Record<string, any>;
+export function statusReason(id: string, status: string, options?: { pinned?: boolean; held?: unknown; view?: unknown; policyOn?: boolean; mode?: string }): string;
 export function agentInventory(env: unknown, options?: { now?: number }): Promise<Record<string, any>>;
 export function aiLogic(env: unknown, options?: { now?: number; days?: number }): Promise<Record<string, any>>;

@@ -57,7 +57,7 @@ test("every strategy agent and every pattern it trades is covered; an agent that
   }
   // A shadow agent trades nothing: the plan learner's replay of its own plan counts for it.
   const shadow = agentStatuses({});
-  assert.equal(shadow.breakout_retest, "shadow");
+  assert.equal(shadow.breakout_retest, "suspended");
   const setups = Array.from({ length: 20 }, (_, i) => ({ agent: "breakout_retest", pattern: null, s: i < 15 ? "stop" : "target", f: 1 }));
   const viaReplay = strategyFlags({ trades: [], setups, statuses: shadow, wanted: shadow });
   assert.deepEqual(keys(viaReplay), ["strategy:breakout_retest:exits"]);
