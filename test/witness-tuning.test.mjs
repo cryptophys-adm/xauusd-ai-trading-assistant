@@ -1,6 +1,7 @@
 // Auto-tuning of the Decision Engine's witness weights (owner 2026-11-11: "harusnya bobot itu dinamis
 // sesuai dengan auto tune yang ada di aether"). src/witness-tuning.mjs.
 import test from "node:test";
+import { keyFloor } from "../src/composite-witness.mjs";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import {
@@ -37,9 +38,10 @@ const IDS = ["market_open", "fresh", "quorum", "confirmation", "no_veto", "level
  * long holds 57% of the weight (BUY); with News Daily's weight up it falls under half (the short
  * has no key-level plan, so WAIT). A recorded "confirmation" check no longer gates (owner 2026-11-11).
  */
+// SW2: the Macro War Room is the Macro card's narrative and never votes; the bearish macro lean is the dollar and yields'.
 const decision = (i, over = {}) => ({
   key: `OANDA:XAUUSD:15:${T0 + i * M15}`, close_ms: T0 + (i + 1) * M15, mode: "intraday", decided_ms: T0 + (i + 1) * M15 + 60_000,
-  witnesses: [{ key: "D1", available: true, stale: false, lean: 0.5, at: null }, { key: "NEWS", available: true, stale: false, lean: -0.5, at: null }, { key: "MACRO", available: true, stale: false, lean: -0.5, at: null }, { key: "SESSION", available: false, stale: false, lean: null, at: null }],
+  witnesses: [{ key: "D1", available: true, stale: false, lean: 0.5, at: null }, { key: "NEWS", available: true, stale: false, lean: -0.5, at: null }, { key: "MACRO_DRIVERS", available: true, stale: false, lean: -0.5, at: null }, { key: "SESSION", available: false, stale: false, lean: null, at: null }],
   checks: { long: PASS(IDS), short: IDS.map((id) => ({ id, pass: id !== "levels" && id !== "quorum" })) },
   recorded_weights: { ...EXTENDED_WITNESS_WEIGHTS }, recorded_quorum: { long: true, short: false },
   ...over
@@ -47,25 +49,26 @@ const decision = (i, over = {}) => ({
 // The truth of the synthetic market: every BUY misses, every WAIT is right.
 const outcome = (_key, _close, stance) => (stance === "WAIT" ? "hit" : "miss");
 
-test("W1. the B-11 set is the prior; every tuned set keeps 14 witnesses inside 0.02-0.28 and sums to 1", () => {
+test("W1. the B-11 set is the prior; every tuned set keeps 13 witnesses inside 0.02-0.28 and sums to 1", () => {
   assert.deepEqual({ ...WITNESS_PRIORS }, { ...EXTENDED_WITNESS_WEIGHTS });
   assert.deepEqual(witnessWeightsProblems(EXTENDED_WITNESS_WEIGHTS), []);
-  assert.equal(WITNESS_KEYS.length, 14);
-  assert.ok(!TUNED_WITNESSES.includes("SESSION"), "the session is context only, its weight is not tuned");
+  assert.equal(WITNESS_KEYS.length, 18); // SW2: MACRO and CALENDAR folded, MACRO_CALENDAR and the five TECH_ parts added
+  // SW2: SESSION is a part of the Technical card with a lean of its own, tuned like every key.
+  assert.deepEqual([...TUNED_WITNESSES], [...WITNESS_KEYS]);
   const arms = neighbourWeights(EXTENDED_WITNESS_WEIGHTS);
   // An arm up and down per tuned witness (13: CALENDAR since 2026-11-12, STRATEGY_AGENTS since 2026-11-13), less those a bound refuses.
   assert.ok(arms.length >= 2 * TUNED_WITNESSES.length - 4 && arms.length <= 2 * TUNED_WITNESSES.length, `${arms.length} arms`);
   for (const a of arms) {
     assert.deepEqual(witnessWeightsProblems(a.weights), [], a.change);
     assert.ok(Math.abs(sum(a.weights) - 1) <= 0.001);
-    assert.equal(a.weights.SESSION, EXTENDED_WITNESS_WEIGHTS.SESSION);
-    assert.ok(Object.values(a.weights).every((w) => w >= WITNESS_MIN && w <= WITNESS_MAX));
+    // SW2: a composite card's part keeps its own floor (PART_MIN_WEIGHT); every other key the per-witness bounds.
+    assert.ok(Object.entries(a.weights).every(([k, w]) => w >= keyFloor(k, WITNESS_MIN) && w <= WITNESS_MAX));
     assert.doesNotMatch(a.change, /_/);
   }
   const up = shiftWeights(EXTENDED_WITNESS_WEIGHTS, "NEWS", 1.5);
-  assert.equal(up.NEWS, 0.0948);
-  assert.ok(up.D1 < 0.1263 && up.D1 > 0.12, "the others are rescaled");
-  assert.equal(shiftWeights(EXTENDED_WITNESS_WEIGHTS, "SESSION", 1.5), null);
+  assert.equal(up.NEWS, Math.round(EXTENDED_WITNESS_WEIGHTS.NEWS * 1.5 * 10000) / 10000);
+  assert.ok(up.D1 < EXTENDED_WITNESS_WEIGHTS.D1 && up.D1 > 0.12, "the others are rescaled");
+  assert.notEqual(shiftWeights(EXTENDED_WITNESS_WEIGHTS, "SESSION", 1.5), null, "SW2: the session part is tuned");
   assert.equal(shiftWeights({ ...EXTENDED_WITNESS_WEIGHTS, D1: 0.24, H4: 0.08 }, "D1", 1.5), null, "0.36 is out of bounds");
   assert.match(witnessWeightsProblems({ ...EXTENDED_WITNESS_WEIGHTS, D1: 0.3, H4: 0.02 }).join(), /out_of_bounds:D1/);
   assert.match(witnessWeightsProblems({ ...EXTENDED_WITNESS_WEIGHTS, D1: 0.2 }).join(), /sum_not_1/);
@@ -73,7 +76,7 @@ test("W1. the B-11 set is the prior; every tuned set keeps 14 witnesses inside 0
   assert.equal(witnessWeightsId(EXTENDED_WITNESS_WEIGHTS), witnessWeightsId({ ...EXTENDED_WITNESS_WEIGHTS }));
   assert.notEqual(witnessWeightsId(up), witnessWeightsId(EXTENDED_WITNESS_WEIGHTS));
   assert.equal(weightsChange(EXTENDED_WITNESS_WEIGHTS), "none: the B-11 weights");
-  assert.match(weightsChange(up), /^News Daily up from 6\.3% to 9\.5%/);
+  assert.match(weightsChange(up), /^News Daily up from 6\.7% to 10\.1%/);
 });
 
 test("W2. the replay recomputes the quorum check under other weights; every other check keeps its record", () => {
@@ -169,12 +172,14 @@ test("W6. the engine weighs its witnesses with the tuned set and records where i
   const loaded = { inputs: { calendar: { events: [] } }, strategy: null, global: { timeframes: [] } };
   const a = assess(loaded, { now: T0, env: ON, witnessWeights: tuned });
   assert.equal(a.witness_weights_source, "auto_tuned");
-  assert.equal(a.cards.find((c) => c.key === "NEWS").weight, 0.0948, "1.5 x 0.0632");
-  assert.equal(a.witness_weights.NEWS, 0.0948);
+  // SW2: News Daily is a part of the Macro card (its key NEWS); the set in force carries the tuned weight.
+  assert.equal(a.witness_weights.NEWS, tuned.weights.NEWS);
+  assert.equal(tuned.weights.NEWS, Math.round(EXTENDED_WITNESS_WEIGHTS.NEWS * 1.5 * 10000) / 10000, "1.5 x the prior");
+  assert.equal(a.cards.find((c) => c.key === "NEWS"), undefined, "no NEWS card of its own");
   const b = assess(loaded, { now: T0, env: ON });
   assert.equal(b.witness_weights_source, "default");
   assert.deepEqual(b.witness_weights, { ...EXTENDED_WITNESS_WEIGHTS });
-  assert.equal(b.cards.find((c) => c.key === "NEWS").weight, 0.0632, "no hand-made regime multipliers");
+  assert.equal(b.witness_weights.NEWS, EXTENDED_WITNESS_WEIGHTS.NEWS, "no hand-made regime multipliers");
   assert.equal(assess(loaded, { now: T0, env: {} }).witness_weights_source, "base");
   const facts = await nexusFacts({ ...ON });
   assert.deepEqual(facts["decision.witness_weights"], { ...EXTENDED_WITNESS_WEIGHTS });

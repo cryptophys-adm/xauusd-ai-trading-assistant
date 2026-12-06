@@ -138,7 +138,7 @@ function selectorEnv(over = {}) {
   return { DB: db, SIGNAL_CACHE: kv(), ...over };
 }
 const T = Date.parse("2026-11-18T12:00:00Z");
-const insert = (e, key, mode, r, openedMs, stop = 5) => e.DB.raw.prepare("INSERT INTO plan_setups (setup_key, mode, regime, entry, stop, status, opened_at, results_json, rule_version) VALUES (?, ?, 'trend', 4000, ?, 'resolved', ?, ?, 'tp1_kz:on+witness_rule@sw1b')")
+const insert = (e, key, mode, r, openedMs, stop = 5) => e.DB.raw.prepare("INSERT INTO plan_setups (setup_key, mode, regime, entry, stop, status, opened_at, results_json, rule_version) VALUES (?, ?, 'trend', 4000, ?, 'resolved', ?, ?, 'tp1_kz:on+witness_rule@sw2')")
   .run(key, mode, 4000 - stop, new Date(openedMs).toISOString(), JSON.stringify({ "e0@s1": { r } }));
 const seed = (e, mode, n, r, stop = 5) => { for (let i = 0; i < n; i++) insert(e, `${mode}${String(i).padStart(3, "0")}`, mode, r + (i % 2 ? 0.05 : -0.05), T - 10 * DAY + i * 60_000, stop); };
 const seats = (verdict) => async (_e, req) => ({ status: "answered", obj: { verdict, reason: `${verdict} ${req.messages.length}` } });

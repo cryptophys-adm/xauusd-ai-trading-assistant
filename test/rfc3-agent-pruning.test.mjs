@@ -73,7 +73,7 @@ test("R3-2 the consensus with fewer live agents: shadow plans never speak; the l
 
 test("R3-3 the quorum: STRATEGY_AGENTS is one witness with a fixed weight; fewer live agents change only its lean, and an absent lean drops it from the normalisation", () => {
   assert.equal(WITNESS_WEIGHTS.STRATEGY_AGENTS, 0.1667);
-  assert.equal(EXTENDED_WITNESS_WEIGHTS.STRATEGY_AGENTS, 0.1263);
+  assert.equal(EXTENDED_WITNESS_WEIGHTS.STRATEGY_AGENTS, 0.1345); // SW2: CALENDAR's rest spread in proportion
   // The weights the witnesses count with sum to 1 (to the rounding of the stored weights), whatever the agents' count.
   const sum = (w) => Object.values(w).reduce((a, b) => a + b, 0);
   assert.ok(Math.abs(sum(WITNESS_WEIGHTS) - 1) < 0.002);

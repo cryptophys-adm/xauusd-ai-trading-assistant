@@ -37,9 +37,10 @@ test.beforeEach(() => { resetWitnessTuningCacheForTests(); resetDecisionSchemaCa
 const PASS = (ids) => ids.map((id) => ({ id, pass: true }));
 const IDS = ["market_open", "fresh", "quorum", "confirmation", "no_veto", "levels", "reward"];
 // The decision of test/witness-tuning.test.mjs: under B-11 the long holds the quorum (BUY); with News Daily up it does not (WAIT).
+// SW2: the Macro War Room is the Macro card's narrative and never votes; the bearish macro lean is the dollar and yields'.
 const decision = (i, over = {}) => ({
   key: `OANDA:XAUUSD:15:${T0 + i * M15}`, close_ms: T0 + (i + 1) * M15, mode: "intraday", decided_ms: T0 + (i + 1) * M15 + 60_000,
-  witnesses: [{ key: "D1", available: true, stale: false, lean: 0.5, at: null }, { key: "NEWS", available: true, stale: false, lean: -0.5, at: null }, { key: "MACRO", available: true, stale: false, lean: -0.5, at: null }, { key: "SESSION", available: false, stale: false, lean: null, at: null }],
+  witnesses: [{ key: "D1", available: true, stale: false, lean: 0.5, at: null }, { key: "NEWS", available: true, stale: false, lean: -0.5, at: null }, { key: "MACRO_DRIVERS", available: true, stale: false, lean: -0.5, at: null }, { key: "SESSION", available: false, stale: false, lean: null, at: null }],
   checks: { long: PASS(IDS), short: IDS.map((id) => ({ id, pass: id !== "levels" && id !== "quorum" })) },
   recorded_weights: { ...EXTENDED_WITNESS_WEIGHTS }, recorded_quorum: { long: true, short: false },
   ...over
@@ -52,15 +53,19 @@ const events = (env) => env.DB.raw.prepare("SELECT actor, action, detail FROM om
 const stateRows = (env) => { try { return env.DB.raw.prepare("SELECT * FROM witness_weighting_state").all(); } catch { return []; } };
 const lines = () => { const sent = []; return { sent, send: async (t) => { sent.push(t); } }; };
 
-test("OP-1 validation: 14 witnesses, each 0.02 to 0.28, sum 1, SESSION fixed at 0.02; POSITIONING and MSS are not the owner's", () => {
+test("OP-1 validation: 13 witnesses (SW2), each 0.02 to 0.28 (a composite card's part from 0.005, its card within the bounds), sum 1, nothing fixed; POSITIONING and MSS are not the owner's", () => {
   assert.deepEqual(ownerWeightsProblems({ ...EXTENDED_WITNESS_WEIGHTS }), []);
   assert.deepEqual(ownerWeightsProblems(NEWS_UP), []);
-  assert.equal(WITNESS_KEYS.length, 14);
-  assert.deepEqual(OWNER_WITNESS_BOUNDS.fixed, { SESSION: 0.02 });
+  assert.equal(WITNESS_KEYS.length, 18);
+  assert.deepEqual(OWNER_WITNESS_BOUNDS.fixed, {}, "SW2: SESSION is a tuned part of the Technical card");
   assert.deepEqual(OWNER_WITNESS_BOUNDS.outside.sort(), [...OUTSIDE_TUNER].sort());
-  const moved = { ...EXTENDED_WITNESS_WEIGHTS, SESSION: 0.03, D1: EXTENDED_WITNESS_WEIGHTS.D1 - 0.01 };
+  const moved = { ...EXTENDED_WITNESS_WEIGHTS, SESSION: EXTENDED_WITNESS_WEIGHTS.SESSION + 0.01, D1: EXTENDED_WITNESS_WEIGHTS.D1 - 0.01 };
   assert.deepEqual(witnessWeightsProblems(moved), [], "a valid tuner set");
-  assert.deepEqual(ownerWeightsProblems(moved), ["fixed:SESSION"], "but SESSION is fixed for the owner");
+  assert.deepEqual(ownerWeightsProblems(moved), [], "SW2: and the owner may move SESSION too");
+  // A set written before SW2 (MACRO, CALENDAR) folds into today's keys.
+  const old = { ...EXTENDED_WITNESS_WEIGHTS, MACRO: 0.0315, CALENDAR: 0.08 };
+  delete old.MACRO_CALENDAR;
+  assert.equal(ownerWeightsOf(old).MACRO_CALENDAR, 0.02);
   assert.ok(ownerWeightsProblems({ ...EXTENDED_WITNESS_WEIGHTS, POSITIONING: 0.05 }).includes("unknown_witness:POSITIONING"));
   assert.ok(ownerWeightsProblems({ ...EXTENDED_WITNESS_WEIGHTS, MSS: 0.05 }).includes("unknown_witness:MSS"));
   assert.ok(ownerWeightsProblems({ ...EXTENDED_WITNESS_WEIGHTS, D1: 0.3 }).includes("out_of_bounds:D1"));
@@ -284,17 +289,19 @@ test("OP-6 the impact preview: quorum flips per mode and side, stance transition
   for (const m of Object.values(same.quorum_flips)) assert.deepEqual([m.long, m.short], [{ now_pass: 0, now_fail: 0 }, { now_pass: 0, now_fail: 0 }]);
   const imp = witnessImpact({ decisions, outcome, active: EXTENDED_WITNESS_WEIGHTS, proposed: NEWS_UP });
   assert.deepEqual(imp.quorum_flips.intraday, { decisions: 6, long: { now_pass: 0, now_fail: 6 }, short: { now_pass: 6, now_fail: 0 } }, "the short quorum passes, its key levels still hold it back");
-  // Per mode: scalp's lower quorum minimum (0.45) keeps the long there.
-  assert.deepEqual(imp.quorum_flips.scalp, { decisions: 4, long: { now_pass: 0, now_fail: 0 }, short: { now_pass: 4, now_fail: 0 } });
-  assert.deepEqual(imp.stance, { differing: 6, transitions: { "BUY->WAIT": 6 } });
-  assert.deepEqual([imp.tuner.scored, imp.tuner.proposed_better, imp.tuner.active_better, imp.tuner.proposed_entries, imp.tuner.active_entries], [10, 6, 0, 4, 10]);
+  // Per mode. SW2: the bearish macro lean is the dollar and yields' (the room no longer votes): under B-11 scalp's lower quorum
+  // minimum (0.45) already lets the short through and News Daily up takes the long below it.
+  assert.deepEqual(imp.quorum_flips.scalp, { decisions: 4, long: { now_pass: 0, now_fail: 4 }, short: { now_pass: 0, now_fail: 0 } });
+  assert.deepEqual(imp.stance, { differing: 10, transitions: { "BUY->WAIT": 10 } });
+  assert.deepEqual([imp.tuner.scored, imp.tuner.proposed_better, imp.tuner.active_better, imp.tuner.proposed_entries, imp.tuner.active_entries], [10, 10, 0, 0, 10]);
   assert.equal(imp.tuner.meets_minimum_sample, false);
   assert.ok(imp.tuner.arms_around_proposed > 0);
   assert.doesNotMatch(JSON.stringify(imp), /\d{4}\.\d/, "no price");
   // Through D1: owner only, validated, and nothing written.
   const env = env0({ SIGNAL_CACHE: { async get() { return null; } } });
-  const bad = await witnessWeightsImpact(env, { weights: { ...EXTENDED_WITNESS_WEIGHTS, SESSION: 0.03, D1: EXTENDED_WITNESS_WEIGHTS.D1 - 0.01 }, actor_sub: OWNER });
-  assert.deepEqual([bad.error, bad.http_status, bad.problems], ["invalid_weights", 400, ["fixed:SESSION"]]);
+  // SW2: nothing is fixed any more; an out-of-bounds weight is the refusal here.
+  const bad = await witnessWeightsImpact(env, { weights: { ...EXTENDED_WITNESS_WEIGHTS, D1: 0.3, H4: EXTENDED_WITNESS_WEIGHTS.H4 - (0.3 - EXTENDED_WITNESS_WEIGHTS.D1) }, actor_sub: OWNER });
+  assert.deepEqual([bad.error, bad.http_status, bad.problems.includes("out_of_bounds:D1")], ["invalid_weights", 400, true]);
   const ok = await witnessWeightsImpact(env, { weights: NEWS_UP, actor_sub: OWNER, days: 99, now: T0 + 30 * M15 });
   assert.equal(ok.ok, true, JSON.stringify(ok));
   assert.equal(ok.window_days, 21, "at most the tuner's window");

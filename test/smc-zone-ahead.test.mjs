@@ -55,7 +55,7 @@ test("SZA-1 the switch: off by default, record deployed (wrangler.jsonc), an FS1
   assert.deepEqual([e.group, [...e.values], e.default_value, e.config_value, e.write, e.zone_hold, e.era_switch], ["zones", ["on", "record", "off"], "off", "record", "feature-switch", null, false]);
   assert.ok(GATING_FS1_CONTROLS.includes("SMC_ZONE_AHEAD_MODE"));
   assert.ok(!ZONE_HOLDABLE.includes(SMC_ZONE_AHEAD_CHECK), "the zone-priority breaker cannot hold it");
-  for (const m of ["off", "record", "on"]) assert.equal(ruleVersionOf({ ...Z2, SMC_ZONE_AHEAD_MODE: m }), "tp1_kz:on+zone_ahead@1+witness_rule@sw1b", `${m}: the breaker's rule version is untouched`);
+  for (const m of ["off", "record", "on"]) assert.equal(ruleVersionOf({ ...Z2, SMC_ZONE_AHEAD_MODE: m }), "tp1_kz:on+zone_ahead@1+witness_rule@sw2", `${m}: the breaker's rule version is untouched`);
   // The Key Level Agent's timeframe weights, and the Structure view's charts without 5m.
   for (const [tf, w] of Object.entries(SMC_OB_TF_WEIGHT)) assert.equal(TF_WEIGHT[tf], w, tf);
   assert.deepEqual(SMC_OB_CHARTS.map((c) => c.interval), ["15m", "1h", "4h", "1D"]);

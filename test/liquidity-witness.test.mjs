@@ -94,9 +94,10 @@ test("LW2. the lean: +-0.6 only from a fresh reclaimed sweep with another counti
 });
 
 test("LW3. no witness-weighting or witness-tuning key: WITNESS_KEYS and WITNESS_PRIORS as today; LIQUIDITY only in the council's weighed list", () => {
-  assert.deepEqual([...WEIGHTING_KEYS], ["D1", "H4", "H1", "M15", "NEWS", "MACRO", "STRATEGY", "KEY_LEVELS", "REGIME", "TREND_TF", "MACRO_DRIVERS", "SESSION", "CALENDAR", "STRATEGY_AGENTS"]);
-  assert.deepEqual({ ...WITNESS_PRIORS }, { D1: 0.1263, H4: 0.1263, H1: 0.1263, M15: 0.0947, NEWS: 0.0632, MACRO: 0.0315, STRATEGY: 0.0632, KEY_LEVELS: 0.0395, REGIME: 0.0395, TREND_TF: 0.0395, MACRO_DRIVERS: 0.0237, SESSION: 0.02, CALENDAR: 0.08, STRATEGY_AGENTS: 0.1263 });
-  assert.deepEqual([...TUNING_KEYS], ["D1", "H4", "H1", "M15", "NEWS", "MACRO", "STRATEGY", "KEY_LEVELS", "REGIME", "TREND_TF", "MACRO_DRIVERS", "SESSION", "CALENDAR", "STRATEGY_AGENTS"]);
+  assert.deepEqual([...WEIGHTING_KEYS], ["D1", "H4", "H1", "M15", "NEWS", "STRATEGY", "KEY_LEVELS", "REGIME", "TREND_TF", "MACRO_DRIVERS", "SESSION", "STRATEGY_AGENTS", "MACRO_CALENDAR", "TECH_STRUCTURE", "TECH_LIQUIDITY", "TECH_AMD", "TECH_PATTERNS", "TECH_HARMONICS"]);
+  // SW2: the B-11 set of SW1b read the SW2 way (src/composite-witness.mjs sw2Weights: Macro and Technical parts).
+  assert.deepEqual({ ...WITNESS_PRIORS }, { D1: 0.1345, H4: 0.1345, H1: 0.1345, M15: 0.1009, NEWS: 0.0673, STRATEGY: 0.0673, KEY_LEVELS: 0.035, REGIME: 0.025, TREND_TF: 0.025, MACRO_DRIVERS: 0.0589, SESSION: 0.0126, STRATEGY_AGENTS: 0.1345, MACRO_CALENDAR: 0.02, TECH_STRUCTURE: 0.01, TECH_LIQUIDITY: 0.01, TECH_AMD: 0.01, TECH_PATTERNS: 0.01, TECH_HARMONICS: 0.01 });
+  assert.deepEqual([...TUNING_KEYS], ["D1", "H4", "H1", "M15", "NEWS", "STRATEGY", "KEY_LEVELS", "REGIME", "TREND_TF", "MACRO_DRIVERS", "SESSION", "STRATEGY_AGENTS", "MACRO_CALENDAR", "TECH_STRUCTURE", "TECH_LIQUIDITY", "TECH_AMD", "TECH_PATTERNS", "TECH_HARMONICS"]);
   assert.ok(!TUNED_WITNESSES.includes("LIQUIDITY"));
   // The council may name it in weighed (its own local list).
   const o = { stance: "WAIT", bias: "NEUTRAL", confidence: 0.5, entry_type: "limit", target: "tp1", summary: "Decision WAIT, bias neutral: the rooms disagree.", reasons: ["The rooms disagree."], risks: [], weighed: ["liquidity", "H1", "NOPE"] };

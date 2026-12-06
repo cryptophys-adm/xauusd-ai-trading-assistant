@@ -61,7 +61,7 @@ export const FLAG_IDS = ["flag_control", "flag_blackout"] as const;
 // SW1b: one MACRO witness card (the macro room and the dollar and yields, card label "Macro"); the weight rows keep a key per
 // part (MACRO the room, MACRO_DRIVERS the dollar and yields), and MACRO_DRIVERS keeps its label for them and for older records.
 export const WITNESS_KEYS = ["D1", "H4", "H1", "M15", "NEWS", "MACRO", "STRATEGY", "STRATEGY_AGENTS", "KEY_LEVELS", "REGIME", "TREND_TF", "CALENDAR", "SESSION"] as const;
-const WITNESS_LABEL: Record<string, string> = { D1: "Daily room", H4: "4H room", H1: "1H room", M15: "15m room", NEWS: "News Daily", MACRO: "Macro room", STRATEGY: "Strategy", STRATEGY_AGENTS: "Strategy agents", KEY_LEVELS: "Key levels", REGIME: "Regime", TREND_TF: "Trend TF", MACRO_DRIVERS: "Macro drivers", CALENDAR: "Calendar", SESSION: "Session", LIQUIDITY: "Liquidity (lens B)" };
+const WITNESS_LABEL: Record<string, string> = { D1: "Daily room", H4: "4H room", H1: "1H room", M15: "15m room", NEWS: "News Daily", MACRO: "Macro room", STRATEGY: "Strategy", STRATEGY_AGENTS: "Strategy agents", KEY_LEVELS: "Key levels", REGIME: "Regime", TREND_TF: "Trend TF", MACRO_DRIVERS: "Macro drivers", MACRO_CALENDAR: "Macro: calendar", TECH_STRUCTURE: "Technical: structure", TECH_LIQUIDITY: "Technical: liquidity", TECH_AMD: "Technical: AMD", TECH_PATTERNS: "Technical: patterns", TECH_HARMONICS: "Technical: harmonics", TECHNICAL: "Technical", CALENDAR: "Calendar", SESSION: "Session", LIQUIDITY: "Liquidity (lens B)" };
 
 /** Where a read-only knob changes (the rulings' three words, plus the two existing pages a row already has). */
 export type Where = "config" | "knob" | "auto" | "fs1_page" | "omega_page";
@@ -1026,7 +1026,8 @@ export function mssTallyLine(t: any): string | null {
  * reverse shadow and the history. Since #837 the owner may pin a set (owner_pin, below); since 2026-12-04 the pin is the
  * tuner's seed: the tuner keeps running from it and a better set replaces it.
  */
-export const WEIGHTS_BOUNDS = { min: 0.02, max: 0.28, fixed: "SESSION" } as const;
+// SW2: no witness is fixed any more (SESSION is a tuned part of the Technical card); the server's bounds say so.
+export const WEIGHTS_BOUNDS = { min: 0.02, max: 0.28, fixed: "" } as const;
 export const TUNER_MODE_WORD: Record<string, string> = {
   auto: "auto: the tuner is running normally; an hourly sweep may move one witness at a time",
   default: "frozen at the B-11 set (WITNESS_TUNING_MODE default)",
@@ -1110,7 +1111,7 @@ export const WEIGHTS_ROUTES = { pin: "/omega/api/witness-weights", replay: "/ome
 export const WEIGHTS_CONFIRM_WORD = "WEIGHTS";
 /** The impact preview's windows (the route takes 1 to 21 days, the tuner's window). */
 export const IMPACT_DAYS = [7, 14, 21] as const;
-export type WeightsBounds = { keys: string[]; min: number; max: number; sumTolerance: number; decimals: number; fixed: Record<string, number>; outside: string[] };
+export type WeightsBounds = { keys: string[]; min: number; max: number; sumTolerance: number; decimals: number; fixed: Record<string, number>; outside: string[]; partMin?: number; groups?: Record<string, string[]> };
 export type OwnerPin = {
   pinned: boolean; tuner: string; canPin: boolean; pinnedAt: string | null;
   autoBefore: { id: string; weights: Record<string, number> } | null;
@@ -1136,8 +1137,11 @@ export function ownerPinOf(w: any): OwnerPin | null {
       keys: keys.length ? keys : Object.keys(obj(obj(w)?.default_weights) ?? {}),
       min: num(b?.min) ? b!.min : WEIGHTS_BOUNDS.min, max: num(b?.max) ? b!.max : WEIGHTS_BOUNDS.max,
       sumTolerance: num(b?.sum_tolerance) ? b!.sum_tolerance : 0.001, decimals: num(b?.decimals) ? b!.decimals : 4,
-      fixed: obj(b?.fixed) ? numMap(b!.fixed) : { [WEIGHTS_BOUNDS.fixed]: 0.02 },
-      outside: arr(b?.outside).filter((k: unknown): k is string => typeof k === "string")
+      fixed: obj(b?.fixed) ? numMap(b!.fixed) : {},
+      outside: arr(b?.outside).filter((k: unknown): k is string => typeof k === "string"),
+      // SW2: a composite card's part keys have their own floor; each card's parts together keep min to max.
+      ...(num(b?.part_min) ? { partMin: b!.part_min } : {}),
+      ...(obj(b?.groups) ? { groups: Object.fromEntries(Object.entries(b!.groups as Record<string, unknown>).map(([g, ks]) => [g, arr(ks).filter((k: unknown): k is string => typeof k === "string")])) } : {})
     }
   };
 }
@@ -1163,8 +1167,11 @@ export function setDraftWeight(d: WeightsDraft, key: string, value: number, lock
   if (!(key in d) || key in b.fixed || locked.includes(key) || !Number.isFinite(value)) return d;
   const free = b.keys.filter((k) => k !== key && !(k in b.fixed) && !locked.includes(k));
   if (!free.length) return d;
+  // SW2: a composite card's part key has its own floor (partMin); every other key the per-witness one.
+  const parts = new Set(Object.values(b.groups ?? {}).flat());
+  const floor = (k: string) => (parts.has(k) && num(b.partMin) ? b.partMin : b.min);
   const held = b.keys.filter((k) => k !== key && !free.includes(k)).reduce((t, k) => t + d[k], 0);
-  const lo = Math.max(b.min, 1 - held - free.length * b.max), hi = Math.min(b.max, 1 - held - free.length * b.min);
+  const lo = Math.max(floor(key), 1 - held - free.length * b.max), hi = Math.min(b.max, 1 - held - free.reduce((t, k) => t + floor(k), 0));
   if (lo > hi) return d;
   const v = r4(Math.min(hi, Math.max(lo, value)));
   const out: WeightsDraft = { ...d, [key]: v };
@@ -1173,18 +1180,19 @@ export function setDraftWeight(d: WeightsDraft, key: string, value: number, lock
   for (let guard = 0; guard < free.length + 1 && pool.length; guard += 1) {
     const base = pool.reduce((t, k) => t + d[k], 0);
     const next = pool.map((k) => [k, base > 0 ? room * d[k] / base : room / pool.length] as const);
-    const over = next.filter(([, x]) => x > b.max || x < b.min);
+    const over = next.filter(([k, x]) => x > b.max || x < floor(k));
     if (!over.length) { for (const [k, x] of next) out[k] = r4(x); pool = []; break; }
-    for (const [k, x] of over) { out[k] = x > b.max ? b.max : b.min; room -= out[k]; }
+    for (const [k, x] of over) { out[k] = x > b.max ? b.max : floor(k); room -= out[k]; }
     pool = pool.filter((k) => !over.some(([o]) => o === k));
   }
   // The rounding residual goes to the largest free witness that can take it (as the tuner does).
   const residual = r4(1 - draftSum(out));
   if (residual) {
-    const fit = [...free].sort((x, y) => out[y] - out[x]).find((k) => out[k] + residual >= b.min - 1e-9 && out[k] + residual <= b.max + 1e-9);
+    const fit = [...free].sort((x, y) => out[y] - out[x]).find((k) => out[k] + residual >= floor(k) - 1e-9 && out[k] + residual <= b.max + 1e-9);
     if (fit) out[fit] = r4(out[fit] + residual);
   }
-  return out;
+  // A move the server would refuse (a card's parts together out of bounds) is not made.
+  return draftProblems(out, b).length ? d : out;
 }
 /**
  * Pure: why the server would refuse the set (ownerWeightsProblems: the tuner's witnessWeightsProblems and the fixed
@@ -1193,9 +1201,16 @@ export function setDraftWeight(d: WeightsDraft, key: string, value: number, lock
 export function draftProblems(d: WeightsDraft, b: WeightsBounds): string[] {
   const out: string[] = [];
   for (const k of Object.keys(d)) if (!b.keys.includes(k)) out.push(`unknown_witness:${k}`);
+  const parts = new Set(Object.values(b.groups ?? {}).flat());
   for (const k of b.keys) {
+    const floor = parts.has(k) && num(b.partMin) ? b.partMin : b.min;
     if (!num(d[k])) out.push(`missing:${k}`);
-    else if (d[k] < b.min - 1e-9 || d[k] > b.max + 1e-9) out.push(`out_of_bounds:${k}`);
+    else if (d[k] < floor - 1e-9 || d[k] > b.max + 1e-9) out.push(`out_of_bounds:${k}`);
+  }
+  for (const [g, ks] of Object.entries(b.groups ?? {})) {
+    if (!ks.every((k) => num(d[k]))) continue;
+    const s = ks.reduce((t, k) => t + d[k], 0);
+    if (s < b.min - 1e-9 || s > b.max + 1e-9) out.push(`card_bounds:${g}`);
   }
   if (!out.length && Math.abs(b.keys.reduce((t, k) => t + d[k], 0) - 1) > b.sumTolerance) out.push("sum_not_1");
   for (const [k, v] of Object.entries(b.fixed)) if (num(d[k]) && Math.abs(d[k] - v) > 1e-9) out.push(`fixed:${k}`);
@@ -1206,7 +1221,8 @@ export function draftProblemText(code: string, b: WeightsBounds): string {
   const [kind, key] = code.split(":");
   const label = key ? WITNESS_LABEL[key] ?? key : "";
   switch (kind) {
-    case "out_of_bounds": return `${label} outside ${weightPct(b.min)}–${weightPct(b.max)}`;
+    case "out_of_bounds": return `${label} outside ${weightPct(key && num(b.partMin) && Object.values(b.groups ?? {}).flat().includes(key) ? b.partMin : b.min)}–${weightPct(b.max)}`;
+    case "card_bounds": return `the ${key === "MACRO" ? "Macro" : key === "TECHNICAL" ? "Technical" : key} card's parts together outside ${weightPct(b.min)}–${weightPct(b.max)}`;
     case "missing": return `${label} has no weight`;
     case "unknown_witness": return `${label} is not a tuned witness`;
     case "fixed": return `${label} is fixed at ${weightPct(b.fixed[key] ?? null)}`;

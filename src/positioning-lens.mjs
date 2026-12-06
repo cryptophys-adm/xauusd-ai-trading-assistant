@@ -293,7 +293,8 @@ export function positioningCard(f, { weight, knobs = {} } = {}) {
   const lean = positioningLean(f, knobs);
   const side = !finite(lean) || Math.abs(lean) < 0.15 ? "NEUTRAL" : lean > 0 ? "BULLISH" : "BEARISH";
   return {
-    key: "POSITIONING", label: "Positioning", role: "CFTC managed-money positioning", weight,
+    // SW2 (owner 2026-12-06: "position diubah jadi Risk Management"): the label and the role; the key and the reading stay.
+    key: "POSITIONING", label: "Risk Management", role: "crowding and flow risk (CFTC COT)", weight,
     available: Boolean(f) && finite(lean), stale: Boolean(f?.stale), lean: finite(lean) ? lean : null, side, decision: null, confidence: null,
     summary: f ? positioningLine(f) : null, at: null, crowding: f?.crowding ?? null, divergence: f?.divergence ?? null
   };

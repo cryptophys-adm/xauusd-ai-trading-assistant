@@ -27,11 +27,11 @@ test("G25-1 the bounds and steps; anything outside or off a step reads as the co
 });
 
 test("G25-2 the rule version: the code's 1R leaves it as before; any other value adds +tp1_min_r:<value> (the mode evidence restarts)", () => {
-  assert.equal(ruleVersionOf({}), "tp1_kz:on+witness_rule@sw1b");
-  assert.equal(ruleVersionOf({ TP1_MIN_R: "1" }), "tp1_kz:on+witness_rule@sw1b", "1 is the code's value: the version as before");
-  assert.equal(ruleVersionOf({ TP1_MIN_R: "1.6" }), "tp1_kz:on+witness_rule@sw1b", "out of bounds reads as 1");
-  assert.equal(ruleVersionOf({ TP1_MIN_R: "1.2" }), "tp1_kz:on+tp1_min_r:1.2+witness_rule@sw1b");
-  assert.equal(ruleVersionOf({ TP1_MIN_R: "0.8", SQUEEZE_GUARD: "off" }), "tp1_kz:on+squeeze_guard:off+tp1_min_r:0.8+witness_rule@sw1b");
+  assert.equal(ruleVersionOf({}), "tp1_kz:on+witness_rule@sw2");
+  assert.equal(ruleVersionOf({ TP1_MIN_R: "1" }), "tp1_kz:on+witness_rule@sw2", "1 is the code's value: the version as before");
+  assert.equal(ruleVersionOf({ TP1_MIN_R: "1.6" }), "tp1_kz:on+witness_rule@sw2", "out of bounds reads as 1");
+  assert.equal(ruleVersionOf({ TP1_MIN_R: "1.2" }), "tp1_kz:on+tp1_min_r:1.2+witness_rule@sw2");
+  assert.equal(ruleVersionOf({ TP1_MIN_R: "0.8", SQUEEZE_GUARD: "off" }), "tp1_kz:on+squeeze_guard:off+tp1_min_r:0.8+witness_rule@sw2");
   assert.deepEqual([tp1MinRRuleToken({}), tp1MinRRuleToken({ TP1_MIN_R: "0.9" })], [null, "tp1_min_r:0.9"]);
 });
 
