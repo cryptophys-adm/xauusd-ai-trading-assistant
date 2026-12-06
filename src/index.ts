@@ -289,6 +289,9 @@ import { publicAnalysis } from "./public-analysis.mjs";
 import { smcIctZonesOf, keyLevelConfluenceOf } from "./key-level-confluence.mjs";
 import { readPatterns, runPatternsStep } from "./public-patterns.mjs";
 import { readHarmonics, runHarmonicsStep } from "./public-harmonics.mjs";
+import { closeDueImprovements, readRsiReport, runRsiReportStep } from "./rsi-report.mjs";
+import { recordLoopResult, type RsiLoop } from "./rsi-adapters.mjs";
+import { pruneImprovementLedger } from "./improvement-ledger.mjs";
 import { smcConfirmStep } from "./smc-confirm-step.mjs";
 import { amdOutcomeStep } from "./amd-guard-step.mjs";
 import { harmonicNavOutcomeStep } from "./harmonic-nav-step.mjs";
@@ -2903,6 +2906,12 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
       catch (error) { console.error("harmonics_view_failed", error instanceof Error ? error.message : String(error)); return dashboardJson({ status: "error", error: "harmonics_unavailable" }, 500); }
     }
   }
+  if (url.pathname === "/api/rsi/report") {
+    // RSI-1 P1 (src/rsi-report.mjs): the weekly self-improvement report from one KV key. Price-free and actor-free
+    // (loop names, counts, R multiples, timestamps), so any dashboard viewer may read it.
+    try { return dashboardJson({ status: "ok", ...(await readRsiReport(env)) }); }
+    catch (error) { console.error("rsi_report_failed", error instanceof Error ? error.message : String(error)); return dashboardJson({ status: "error", error: "rsi_report_unavailable" }, 500); }
+  }
   if (url.pathname === "/api/corpus/status") {
     // Corpus Oracle phase 1 (owner 2026-11-11, src/corpus-oracle.mjs): the broker corpus from Omega's
     // active broker, pair and user; freshness, completeness and the basis against the TradingView feed.
@@ -3068,6 +3077,16 @@ async function armBlocked(env: Env): Promise<string | null> {
   return null;
 }
 
+// RSI-1 P1 (src/rsi-adapters.mjs): after a self-improvement loop has returned, its result is read and turned into
+// improvement-ledger rows (RSI_MODE "record" only). Reads the result only and never throws, so the loop's decision and
+// cadence are unchanged; one log line when a row was written or closed, or the write failed.
+async function rsiRecord(env: Env, loop: RsiLoop, result: unknown): Promise<void> {
+  try {
+    const r = await recordLoopResult(env, loop, result) as { status?: string; written?: number; closed?: number };
+    if (r.status === "failed" || Number(r.written) || Number(r.closed)) console.log("rsi_ledger", JSON.stringify({ loop, ...r }));
+  } catch (e) { console.error("rsi_ledger_failed", e instanceof Error ? e.message : String(e)); }
+}
+
 async function runLedgerStep(env: Env): Promise<void> {
   await runEaHeartbeatRelay(env);
   // ES1 (orchestrator 2026-11-27): the executor bridge that stops syncing in trading hours, once per episode on the
@@ -3101,6 +3120,14 @@ async function runLedgerStep(env: Env): Promise<void> {
     const ph = await runHarmonicsStep(env) as { status?: string };
     if (ph?.status === "written" || ph?.status === "failed") console.log("public_harmonics", JSON.stringify(ph));
   } catch (e) { console.error("public_harmonics_failed", e instanceof Error ? e.message : String(e)); }
+  // RSI-1 P1 (src/rsi-report.mjs, RSI_MODE record): close the improvement-ledger rows whose attribution window ended with
+  // their observational realised effect, and on a Monday (UTC) build last week's RSI report once. Records only.
+  try {
+    const rc = await closeDueImprovements(env) as { status?: string; closed?: number };
+    if ((rc?.closed ?? 0) > 0 || rc?.status === "failed") console.log("rsi_close", JSON.stringify(rc));
+    const rr = await runRsiReportStep(env) as { status?: string };
+    if (rr?.status === "written" || rr?.status === "failed") console.log("rsi_report", JSON.stringify(rr));
+  } catch (e) { console.error("rsi_step_failed", e instanceof Error ? e.message : String(e)); }
   // SMC_CONFIRM_MODE record/on (src/smc-confirm-step.mjs): finishes each recent decision's 5m confirmation.
   try {
     const sc = await smcConfirmStep(env) as { status?: string };
@@ -3135,6 +3162,7 @@ async function runLedgerStep(env: Env): Promise<void> {
   try {
     const b = await pmLineBreakerTick(env, { send: (t: string) => sendOmegaTelegram(env, t) }) as { status?: string };
     if (b?.status === "changed" || b?.status === "failed") console.log("pm_line_breaker", JSON.stringify(b));
+    await rsiRecord(env, "pm_line_breaker", b);
   } catch (e) { console.error("pm_line_breaker_failed", e instanceof Error ? e.message : String(e)); }
   try {
     const relay = await relayProfileChanges(env) as { status?: string };
@@ -3155,6 +3183,7 @@ async function runLedgerStep(env: Env): Promise<void> {
   try {
     const lens = await runLensStep(env, { notify: (text: string) => sendOmegaTelegram(env, text) }) as { liquidity?: { status?: string }; floor?: { status?: string } };
     if (lens.floor?.status === "floored" || lens.floor?.status === "failed" || lens.liquidity?.status === "failed") console.log("lens_step", JSON.stringify(lens));
+    await rsiRecord(env, "lens_floor", lens);
   } catch (e) { console.error("lens_step_failed", e instanceof Error ? e.message : String(e)); }
   // The 5-minute Position Manager (owner 2026-11-17, src/position-manager.mjs): each open Omega position once a 5m
   // bar; risk-reducing only; POSITION_MANAGER_MODE "off" stops it. Then its daily report after 21:00 UTC.
@@ -3196,6 +3225,7 @@ async function runLedgerStep(env: Env): Promise<void> {
   // entries and stops on the bars that followed. Shadow only; it reads decisions and never writes one.
   const plans = await runPlanLearning(env);
   if (plans.status !== "unchanged" && plans.status !== "disabled") console.log("plan_learning", JSON.stringify(plans));
+  await rsiRecord(env, "plan_learning", plans);
   // Z5 (src/zone-readings.mjs): the zone readings behind their cursor (at most 200 decisions a run) and the counterfactual
   // tables (zone_blocked_setups, zone_rule_arms; never plan_setups), after the plan learner. ZONE_READINGS "off": nothing.
   try {
@@ -3207,9 +3237,11 @@ async function runLedgerStep(env: Env): Promise<void> {
   if (plans.status === "ok") {
     const breaker = await syncAgentBreaker(env, ((await readPlanLearning(env)) as Record<string, any> | null)?.agents ?? [], { send: (text: string) => sendTelegram(env, text) });
     if (breaker.status !== "unchanged" || breaker.roster) console.log("strategy_agents_breaker", JSON.stringify(breaker));
+    await rsiRecord(env, "agent_breaker", breaker);
     // AG1 (src/agent-policy.mjs): the pool's statuses, computed and stored beside today's ("record"), decisive in "on".
     const policy = await agentPolicyStep(env, { send: (text: string) => sendTelegram(env, text) });
     if (policy.status !== "unchanged" && policy.status !== "off") console.log("agent_policy", JSON.stringify(policy));
+    await rsiRecord(env, "agent_policy", policy);
   }
   // Z5's zone breaker, beside it, hourly: decision-side holds of Z2/Z2b's rules in KV (one 'XAUUSD ZONES' line per change)
   // and the daily alarm lines. It never writes an owner switch, omega_settings or any Omega/PM state.
@@ -3270,6 +3302,7 @@ async function runLedgerStep(env: Env): Promise<void> {
   // an accepted knob change is tested in shadow, goes live when it proves better, and rolls back by itself. Daily.
   const knobs = await runKnobProposals(env, { send: (text: string) => sendTelegram(env, text) });
   if (knobs.status === "failed" || (knobs.status === "ok" && knobs.actions?.length)) console.log("council_knobs", JSON.stringify(knobs));
+  await rsiRecord(env, "council_knobs", knobs);
   // The custom model's dataset (owner 2026-11-13, docs/RFC_CUSTOM_MODEL.md): features and labels per decision.
   const dataset = await runModelDataset(env);
   if (dataset.status === "failed" || Number(dataset.added) || Number(dataset.labeled) || Number(dataset.wide) || Number(dataset.unavailable)) console.log("model_dataset", JSON.stringify(dataset));
@@ -3549,8 +3582,9 @@ export default {
       // Per-model confidence calibration (src/confidence-calibration.mjs): refitted once an hour (the first run after
       // the hour), cached in KV for the decision; off reads and writes nothing.
       if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() < 5) {
-        ctx.waitUntil(refreshCalibration(env, { now: event.scheduledTime || Date.now() }).then(r => {
+        ctx.waitUntil(refreshCalibration(env, { now: event.scheduledTime || Date.now() }).then(async r => {
           if (r?.status !== "off") console.log("confidence_calibration", JSON.stringify(r));
+          await rsiRecord(env, "confidence_calibration", r);
         }).catch(e => console.error("confidence_calibration_failed", e instanceof Error ? e.message : String(e))));
       }
       ctx.waitUntil(runCouncilShadowSweep(env).then(r => {
@@ -3676,6 +3710,7 @@ export default {
           try {
             const promoted = await runLearnedPromotion(env, { knowledge: await readShadowKnowledge(env) });
             if (promoted.status !== "no_pack" && (promoted.status !== "ok" || Number(promoted.promoted) || Number(promoted.retired))) console.log("learned_promotion", JSON.stringify({ ...promoted, message: undefined }));
+            await rsiRecord(env, "learned_promotion", { ...promoted, message: undefined });
             if (promoted.message) await sendTelegram(env, String(promoted.message)).catch((e) => console.error("learned_promotion_telegram_failed", e instanceof Error ? e.message : String(e)));
           } catch (e) { console.error("learned_promotion_failed", e instanceof Error ? e.message : String(e)); }
           // KA1 (owner 2026-11-24: "buka arm, biarkan system menilai dirinya sendiri"): after the promotion, an item whose
@@ -3686,6 +3721,7 @@ export default {
             const closures = await runShadowClosures(env);
             if (closures.status === "ok") closurePlan = closures.plan ?? null;
             if (closures.status !== "disabled" && (closures.status !== "ok" || closures.closed?.length || closures.settle)) console.log("shadow_knowledge_closures", JSON.stringify({ ...closures, message: undefined }));
+            await rsiRecord(env, "shadow_closures", { status: closures.status, closed: closures.closed });
             if (closures.message) await sendTelegram(env, String(closures.message)).catch((e) => console.error("shadow_knowledge_closures_telegram_failed", e instanceof Error ? e.message : String(e)));
           } catch (e) { console.error("shadow_knowledge_closures_failed", e instanceof Error ? e.message : String(e)); }
           // KA2 (platform PF3, knowledge.verdict): the arm's verdicts posted to the platform as the shadow-knowledge agent,
@@ -3736,6 +3772,7 @@ export default {
               return { replay, applied, pushed };
             });
             if (run.error) console.error("weighting_failed", JSON.stringify({ timeframe, message: run.error }));
+            await rsiRecord(env, "weighting", run.applied);
           }
           // The Decision Engine's witness weights, the same protocol (owner 2026-11-11: "harusnya bobot itu
           // dinamis sesuai dengan auto tune yang ada di aether"): replay the stored decisions under the sets
@@ -3755,6 +3792,7 @@ export default {
               return { replay, applied, pushed };
             });
             if (run.error) console.error("witness_tuning_failed", run.error);
+            await rsiRecord(env, "witness_tuning", run.applied);
           }
           // The room guardrail per trading mode, the same protocol (owner 2026-11-19: "guardrail room biarkan protocol
           // learning dan knowledge yang melakukan adjustment secara dinamis"; bounds 0.5 to 1.5 times the 1H range).
@@ -3776,6 +3814,7 @@ export default {
               return { replay, applied, pushed };
             });
             if (run.error) console.error("room_tuning_failed", run.error);
+            await rsiRecord(env, "room_tuning", run.applied);
           }
         }
         // The Signal Ledger runs on its own 5-minute schedule (LEDGER_CRON, runLedgerStep below).
@@ -3783,6 +3822,7 @@ export default {
         if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() < 25) {
           const calibrated = await runPatternCalibration(env);
           if (calibrated.status !== "disabled") console.log("pattern_calibration", JSON.stringify(calibrated));
+          await rsiRecord(env, "pattern_calibration", calibrated);
         }
         // Aether A8 (owner go 2026-11-08): the strategy engine's inputs once per closed H1 bar (from 40
         // minutes after the close), and the outcomes of earlier captures, for the threshold replay.
@@ -3821,7 +3861,8 @@ export default {
           // MS2: the shadow modes' plans (mode_shadow_plans) older than 90 days dropped, bounded (src/mode-shadow.mjs); MS3:
           // their full record (mode_shadow_record) the same way (src/mode-shadow-record.mjs).
           // The shadow council (src/council-shadow.mjs): its answers and would-be trades older than 180 days dropped.
-          if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() < 25) { await pruneShadowKnowledge(env); await pruneModelArena(env); await pruneModeShadowPlans(env); await pruneModeShadowRecords(env); await pruneCouncilShadow(env); }
+          // RSI-1 (src/improvement-ledger.mjs): improvement-ledger rows closed more than 400 days ago dropped; open rows kept.
+          if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() < 25) { await pruneShadowKnowledge(env); await pruneModelArena(env); await pruneModeShadowPlans(env); await pruneModeShadowRecords(env); await pruneCouncilShadow(env); await pruneImprovementLedger(env); }
           if (captured.status === "captured" || Number(scoredInputs.scored) || Number(replayed.hours) || Number(replayed.failed)) console.log("strategy_inputs", JSON.stringify({ captured, scored: scoredInputs, replayed }));
         } catch (e) { console.error("strategy_inputs_failed", e instanceof Error ? e.message : String(e)); }
         // Agent compliance (RFC_AETHER_KNOWLEDGE_GUARDIAN A1): deterministic rule checks of the room
@@ -3876,6 +3917,7 @@ export default {
           if (pulled.status !== "fresh" && pulled.status !== "unavailable") console.log("omega_policy_pull", JSON.stringify(pulled));
           const omegaPolicy = await applyOmegaPolicy(env, { notify: (text: string) => sendTelegram(env, text) });
           if (omegaPolicy.status === "applied" || omegaPolicy.status === "rolled_back") console.log("omega_policy", JSON.stringify(omegaPolicy));
+          await rsiRecord(env, "omega_policy", omegaPolicy);
         } catch (e) { console.error("omega_policy_failed", e instanceof Error ? e.message : String(e)); }
         // RFC_INDICATOR_AGENT_PLATFORM P4: advisory reports to the Cryptophys Platform kernel.
         // Non-fatal by design; a no-op without the AGENTS binding (preview, tests).

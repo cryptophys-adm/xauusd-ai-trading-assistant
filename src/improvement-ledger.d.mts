@@ -1,0 +1,16 @@
+export const RSI_LEDGER_VERSION: string;
+export const RSI_MODES: ReadonlyArray<string>;
+export const RSI_LEVELS: ReadonlyArray<string>;
+export const RSI_SUBSYSTEMS: ReadonlyArray<string>;
+export function rsiMode(env: unknown): "record" | "off";
+export const IMPROVEMENT_LEDGER_SCHEMA_SQL: ReadonlyArray<string>;
+export function ensureImprovementLedgerSchema(db: unknown): Promise<void>;
+export function canonicalJson(value: unknown): string;
+export function stateHash(value: unknown): Promise<string | null>;
+export function summaryOf(text: unknown): string;
+export function validationOf(v: unknown): unknown;
+export function recordImprovement(env: unknown, row?: { loop?: string; level?: string; subsystem?: string; before?: unknown; after?: unknown; summary?: string; validation?: unknown; windowDays?: number; now?: number; key?: string | null; beforeHash?: string | null }): Promise<Record<string, unknown>>;
+export function recordRollback(env: unknown, row?: { loop?: string; key?: string | null; reason?: string; now?: number }): Promise<Record<string, unknown>>;
+export const IMPROVEMENT_LEDGER_KEEP_DAYS: number;
+export const IMPROVEMENT_LEDGER_PRUNE_MAX: number;
+export function pruneImprovementLedger(env: unknown, options?: { now?: number; days?: number; max?: number }): Promise<Record<string, unknown>>;
