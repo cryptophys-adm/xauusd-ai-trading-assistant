@@ -187,8 +187,18 @@ function TabBody({ tab }: { tab: Tab }) {
  * tab bar 15m | 1H | 4H | D1, then the active tab's conclusion, then its discussion. Every page load opens on 15m
  * (N2: the News tab moved to Fundamental › News, linked at the end of the bar).
  */
+/** WR2: each room tab carries its room's call (the conclusion's stance), so the tab bar is the per-timeframe overview. */
+function useRoomCalls(): Partial<Record<Tab, string | null>> {
+  const { threads } = useMarket();
+  const { room } = useWarRoom();
+  const call = (t: any) => (t?.conclusion?.status === "ok" ? String(t.conclusion.stance ?? "") || null : null);
+  return { M15: call(room), H1: call(threads.H1), H4: call(threads.H4), D1: call(threads.D1) };
+}
+const CALL_TONE: Record<string, string> = { BUY: "bg-bull-fill", SELL: "bg-bear-fill", WAIT: "bg-neutral-fill", HOLD: "bg-neutral-fill" };
+
 export default function ThreadsPanel({ className }: { className?: string }) {
   const { tab, setTab } = useTab();
+  const calls = useRoomCalls();
   return (
     <section className={clsx("glass flex min-h-0 flex-col overflow-hidden", className)} aria-label="War Rooms">
       <div className="flex items-center border-b border-white/10 bg-white/2" role="tablist" aria-label="War Room timeframe">
@@ -196,9 +206,11 @@ export default function ThreadsPanel({ className }: { className?: string }) {
         {ROOM_TABS.map(([key, label]) => (
           <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
             className={clsx("flex-1 border-b-2 px-2 py-3 text-[12px] font-semibold transition",
-              tab === key ? "border-cyan-400 bg-cyan-400/6 text-white" : "border-transparent text-fg-2 hover:bg-white/3 hover:text-fg")}>{label}</button>
+              tab === key ? "border-cyan-400 bg-cyan-400/6 text-white" : "border-transparent text-fg-2 hover:bg-white/3 hover:text-fg")}>
+            <span className="inline-flex items-center justify-center gap-1.5">{label}{calls[key] ? <span className="inline-flex items-center gap-1 text-[10px] font-medium text-fg-2" title={`${label} room: ${calls[key]}`}><i className={clsx("h-1.5 w-1.5 rounded-full", CALL_TONE[calls[key] as string] ?? "bg-white/30")} aria-hidden="true" /><span className="hidden md:inline">{calls[key]}</span></span> : null}</span>
+          </button>
         ))}
-        <a href="/#/news" className="hidden whitespace-nowrap px-3 text-[12px] font-medium text-cyan-300 hover:underline sm:inline-flex">News ›</a>
+        <a href="/#/news" className="hidden whitespace-nowrap px-3 text-[12px] font-medium text-cyan-300 hover:underline sm:inline-flex" title="Fundamental › News">Open News</a>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-3"><TabBody key={tab} tab={tab} /></div>
     </section>
