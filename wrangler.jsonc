@@ -103,6 +103,8 @@
     // MSS witness (src/mss-witness.mjs): record stores decision.mss_witness (per-timeframe MSS, lean, counterfactual);
     // on (the owner's flip, after the record counterfactual is reported) adds the witness to the quorum at 0.25.
     "MSS_WITNESS_MODE": "record",
+    // SW1 (owner 2026-12-06): the STRATEGY witness out of the quorum; "record" stores the counterfactual only (src/strategy-witness.mjs).
+    "STRATEGY_WITNESS_MODE": "record",
     // KEY_LEVEL_SET (src/key-level-set.mjs): all | record | smc_ict. record: today's key levels stay in force; the SMC/ICT
     // set and its shadow arm are recorded (decision.key_level_set). smc_ict is the owner's flip (FS1).
     "KEY_LEVEL_SET": "record",

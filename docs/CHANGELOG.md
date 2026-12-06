@@ -4,6 +4,13 @@ This file is the single source of truth for repository changes. Topology and
 deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
+## 2026-12-06
+- feat(decision): SW1, the STRATEGY witness out of the quorum, its weight to the timeframe rooms (`STRATEGY_WITNESS_MODE` off | record | on; code default off, wrangler record). Owner 2026-12-06: "keluarkan dan distribusi ke masing masing TF".
+  - Evidence (read-only, 952 engine decisions, 22 Nov to 4 Dec): the STRATEGY lean correlates 0.90 with the weighted D1/H4/H1/M15 room lean and agrees in sign 457/457. Without it 0 of 272 BUY/SELL lose the quorum, and 13 of 1904 side checks change (7 lost, 6 gained). Its weight in that period was 0.061 to 0.110.
+  - `on`: the STRATEGY card stays for the council (`counts: false`) but leaves the quorum. Each TF weight becomes w_tf × (1 + w_S / Σw_TF) on the effective weights, so the total is unchanged. `record`: unchanged decisions plus a price-free `decision.strategy_witness` (alt quorum and each side's check). `off`: as before, byte for byte.
+  - The strategy engine and everything that reads it are untouched. No configured weight changes; this is separate from Aether's pending witness-weights drift. FS1 row in plans (restarts the mode evidence when on: `+strategy_witness_out@1`). ENGINE hashes unchanged (f655bd9f / 88a589e8): the decision engine is outside ENGINE_CODE.
+  - Tests SW-1..5; ZA-18, FS-1/FS-2 and the FS1 UI pins updated; FS1, H3F, Gating and Zones fixtures regenerated.
+
 ## 2026-12-05
 - feat(nexus): the War Room without its left column, a strip above the chart and the header's running status line (owner 2026-12-05: "Panel kiri war room tidak perlu news desk ... diganti dengan running text one liner di header jadi header ada 2 layer ... hanya perlu ada 1 kartu event saja untuk rekomendasi owner, session clock, dan sentiment ... sisanya pertahankan dulu"; the owner chose the next calendar event for the event card, and moving the controls to other pages). UI only.
   - `pages/WarRoom.tsx`: no left column; above the chart Next event (`components/NextEventCard.tsx`, GET `/api/calendar`), the session clock and market sentiment (compact, moved from the right panel). The chart, the rooms and the right panel stay.
