@@ -35,7 +35,7 @@ test("amd_distribution agent stays shadow under wrangler config and builds plans
   const liveMatch = wranglerRaw.match(/"STRATEGY_AGENTS_LIVE"\s*:\s*"([^"]*)"/);
   assert.ok(liveMatch);
   const statuses = agentStatuses({ STRATEGY_AGENTS_LIVE: liveMatch[1], STRATEGY_AGENTS_MODE: "on" });
-  assert.equal(statuses.amd_distribution, "shadow");
+  assert.equal(statuses.amd_distribution, "suspended");
   assert.ok(STRATEGY_AGENTS.some((a) => a.id === "amd_distribution"));
 
   const accBars = buildAccumulationBars(40, 2650);
@@ -63,7 +63,7 @@ test("amd_distribution agent stays shadow under wrangler config and builds plans
   const longPlans = agentPlans(1, distCtx, statuses);
   const shortPlans = agentPlans(-1, distCtx, statuses);
   assert.ok(longPlans.amd_distribution);
-  assert.equal(longPlans.amd_distribution.status, "shadow");
+  assert.equal(longPlans.amd_distribution.status, "suspended");
   assert.equal(longPlans.amd_distribution.plan.chart, "15m");
   assert.ok(longPlans.amd_distribution.plan.stop < longPlans.amd_distribution.plan.entry);
   assert.ok(longPlans.amd_distribution.plan.tp1 > longPlans.amd_distribution.plan.entry);
@@ -99,7 +99,7 @@ test("amd_distribution_15r (owner 2026-12-01): amd_distribution's plan only when
   const wranglerRaw = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
   const live = wranglerRaw.match(/"STRATEGY_AGENTS_LIVE"\s*:\s*"([^"]*)"/)[1];
   const statuses = agentStatuses({ STRATEGY_AGENTS_LIVE: live, STRATEGY_AGENTS_MODE: "on" });
-  assert.equal(statuses.amd_distribution_15r, "shadow", "recorded, never picked");
+  assert.equal(statuses.amd_distribution_15r, "suspended", "recorded, never picked");
   const base = STRATEGY_AGENTS.find((a) => a.id === "amd_distribution"), v = STRATEGY_AGENTS.find((a) => a.id === "amd_distribution_15r");
   const accBars = buildAccumulationBars(40, 2650);
   const distBars = [...accBars, bar(40, 2649.0, 2649.2, 2645.5, 2648.8), bar(41, 2649.0, 2653.0, 2649.0, 2652.8), bar(42, 2652.8, 2654.0, 2650.5, 2653.6)];
@@ -127,14 +127,14 @@ test("amd_distribution_15r: recorded under strategy_plans and never picked; its 
   const de = await import("../src/decision-engine.mjs");
   const { agentRecords, CONTROL_ARM } = await import("../src/plan-learning.mjs");
   const statuses = agentStatuses({ AMD_MODE: "record" });
-  assert.equal(statuses.amd_distribution_15r, "shadow", "the default env");
+  assert.equal(statuses.amd_distribution_15r, "suspended", "the default env");
   const accBars = buildAccumulationBars(40, 2650);
   const distBars = [...accBars, bar(40, 2649.0, 2649.2, 2645.5, 2648.8), bar(41, 2649.0, 2653.0, 2649.0, 2652.8), bar(42, 2652.8, 2654.0, 2650.5, 2653.6)];
   const amd = analyzeAmd(distBars, { atr15: 4.0, atr1h: 8.0, htfBias: "BULLISH", corroboration: { gmi_absorption: 1 } });
   const ctx = agentContext({ strategy: { price: 2651.0, atr_h1: 8.0, key_levels: { zones: [{ low: 2670, high: 2674, label: "R2", major: true }] } }, bars: distBars, amd: { ...amd, distribution: { ...amd.distribution, draw_target: 2700 } } });
   const guards = { long: { plans: agentPlans(1, ctx, statuses) }, short: { plans: {} } };
   const recorded = de.strategyPlansOf(guards);
-  assert.equal(recorded.long.amd_distribution_15r.status, "shadow", "recorded under strategy_plans");
+  assert.equal(recorded.long.amd_distribution_15r.status, "suspended", "recorded under strategy_plans");
   assert.ok(!de.liveAgentPlans(guards.long).some(([id]) => id === "amd_distribution_15r"), "never a live plan, so never the trade");
   // learning: a resolved setup of each AMD agent lands in its own record
   const setup = (agent, r, s) => ({ agent, context: "trend", results: { [CONTROL_ARM]: { r, f: 1, s } } });
@@ -143,7 +143,7 @@ test("amd_distribution_15r: recorded under strategy_plans and never picked; its 
   // a strong positive record never promotes it: only STRATEGY_AGENTS_LIVE does
   const strong = agentRecords(Array.from({ length: 40 }, () => setup("amd_distribution_15r", 2, "target")));
   assert.equal(strong[0].mean_r, 2);
-  assert.equal(agentStatuses({ AMD_MODE: "record" }, { records: strong }).amd_distribution_15r, "shadow", "a positive record leaves it shadow");
+  assert.equal(agentStatuses({ AMD_MODE: "record" }, { records: strong }).amd_distribution_15r, "suspended", "a positive record leaves it suspended (the pool's policy decides in on)");
   const withRecord = { long: { plans: agentPlans(1, ctx, agentStatuses({ AMD_MODE: "record" }, { records: strong })) }, short: { plans: {} } };
   assert.ok(!de.liveAgentPlans(withRecord.long).some(([id]) => id === "amd_distribution_15r"), "still never picked");
 });

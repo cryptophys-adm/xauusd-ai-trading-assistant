@@ -74,7 +74,7 @@ test("the inventory reads each agent's last message; the matrix sums live and sh
   assert.equal(inv.layers.strategy_agents.count, STRATEGY_AGENTS.length);
   assert.equal(inv.layers.strategy_agents.mode, "on");
   for (const a of inv.layers.strategy_agents.items) {
-    assert.ok(["live", "shadow", "off"].includes(a.status), a.id);
+    assert.ok(["live", "suspended", "off"].includes(a.status), a.id);
   }
   const by = Object.fromEntries(inv.agents.map((a) => [a.id, a]));
   assert.deepEqual([by.prophet.state, by.prophet.messages_7d, by.prophet.last_message_at], ["active", 1, "2026-11-13T20:00:00Z"]);
@@ -102,7 +102,7 @@ test("BRK-1. a live-by-config agent the breaker holds reads shadow, with why; th
   const held = [{ agent: id, setups: AGENT_BREAKER.min_setups, mean_r: -0.21 }];
   const item = (layers) => layers.strategy_agents.items.find((a) => a.id === id);
   const on = inventoryLayers(env, { roomSeatCount: 0, records: held });
-  assert.deepEqual(item(on), { ...item(on), status: "shadow", suspended: { by: "breaker", configured: "live", setups: AGENT_BREAKER.min_setups, mean_r: -0.21 } });
+  assert.deepEqual(item(on), { ...item(on), status: "suspended", suspended: { by: "breaker", configured: "live", setups: AGENT_BREAKER.min_setups, mean_r: -0.21 } });
   assert.deepEqual(on.strategy_agents.breaker, { min_setups: AGENT_BREAKER.min_setups, read: true, suspended: 1 });
   // Below the minimum, or a non-negative record: live, no suspension.
   for (const records of [[{ agent: id, setups: AGENT_BREAKER.min_setups - 1, mean_r: -0.5 }], [{ agent: id, setups: 40, mean_r: 0 }], []]) {
@@ -118,7 +118,7 @@ test("BRK-1. a live-by-config agent the breaker holds reads shadow, with why; th
   // A shadow-by-config agent with a negative record is not "suspended": the breaker moved nothing.
   const shadowId = STRATEGY_AGENTS.map((a) => a.id).find((x) => x !== DEFAULT_AGENT && x !== id);
   const s2 = inventoryLayers(env, { roomSeatCount: 0, records: [{ agent: shadowId, setups: 50, mean_r: -1 }] });
-  assert.equal(s2.strategy_agents.items.find((a) => a.id === shadowId).status, "shadow");
+  assert.equal(s2.strategy_agents.items.find((a) => a.id === shadowId).status, "suspended");
   assert.equal("suspended" in s2.strategy_agents.items.find((a) => a.id === shadowId), false);
   // The default agent is never suspended.
   const d = inventoryLayers({}, { roomSeatCount: 0, records: [{ agent: DEFAULT_AGENT, setups: 99, mean_r: -1 }] });
@@ -131,7 +131,7 @@ test("BRK-2. GET /api/agents/inventory reads the plan learner's records from SIG
   const kv = { get: async (k) => (k === PLAN_LEARNING_KEY ? JSON.stringify(state) : null) };
   const inv = await agentInventory({ DB: d1(), SIGNAL_CACHE: kv, STRATEGY_AGENTS_LIVE: id }, { now: Date.parse("2026-12-01T00:00:00Z") });
   const a = inv.layers.strategy_agents.items.find((x) => x.id === id);
-  assert.deepEqual([a.status, a.suspended?.by, a.suspended?.setups], ["shadow", "breaker", 31]);
+  assert.deepEqual([a.status, a.suspended?.by, a.suspended?.setups], ["suspended", "breaker", 31]);
   assert.equal(inv.layers.strategy_agents.breaker.read, true);
   const broken = await agentInventory({ DB: d1(), SIGNAL_CACHE: { get: async () => { throw new Error("kv down"); } }, STRATEGY_AGENTS_LIVE: id }, { now: Date.parse("2026-12-01T00:00:00Z") });
   assert.equal(broken.layers.strategy_agents.items.find((x) => x.id === id).status, "live", "unreadable KV: the switches' status");

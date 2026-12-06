@@ -443,11 +443,18 @@ export const FEATURE_SWITCHES = Object.freeze([
     // PR-RFC3 (owner-approved 2026-12-02): the live set of src/strategy-agents.mjs agentStatuses, so a later re-promotion
     // or demotion needs no PR. The env holds the live ids, comma-separated, exactly as wrangler.jsonc does.
     key: "STRATEGY_AGENTS_LIVE", label: "Live strategy agents", group: "agents",
-    description: "The strategy agents the council may choose (and the strategy arm may arm) beside zone_pullback, which is always live; the tokens listed are the agents LIVE. An agent not listed stays in shadow: its plans are still recorded and measured by the plan learner, never chosen. The breaker still sends a listed agent with a negative record over 30 setups back to shadow by itself; STRATEGY_AGENTS_OFF (config only) still wins. Not set: only zone_pullback is live.",
+    description: "The owner's pin list (AG1): the agents listed are always live beside zone_pullback (always live), never moved by the agent policy; only the breaker suspends a pin, when its record is negative over 30 setups, and lets it back when the record recovers. An agent not listed is the agent policy's (AGENT_POLICY_MODE): suspended until its fresh record earns its return, then live, and suspended again by the breaker; a suspended agent is still recorded and measured by the plan learner, never voted or chosen. STRATEGY_AGENTS_OFF (config only) still wins. Not set: only zone_pullback is pinned.",
     values: { tokens: LIVE_AGENT_TOKENS }, default_value: [], config_value: ["sweep_reversal", "breakout_retest", "pattern_peaks", "pattern_lines", "pattern_pole", "pattern_gaps", "pattern_legs", "pattern_event"],
     // The accessor's rule (strategy-agents.mjs idList): comma-separated, trimmed, lower case, unknown ids dropped.
     read: (raw) => { const on = new Set(String(raw ?? "").split(",").map((t) => t.trim().toLowerCase())); return LIVE_AGENT_TOKENS.filter((t) => on.has(t)); },
     toEnv: (on) => LIVE_AGENT_TOKENS.filter((t) => on.includes(t)).join(",")
+  }),
+  entry({
+    // AG1 (the owner 2026-12-06, via the orchestrator: "tidak ada lagi agent shadow ... kecuali aether tuning"): src/agent-policy.mjs.
+    // record by default and in wrangler; the owner flips it to on (wave W3), never an agent.
+    key: "AGENT_POLICY_MODE", label: "Strategy agent policy (Aether)", group: "agents",
+    description: "Every strategy agent outside the owner's pins is moved between live and suspended by a policy Aether tunes within hard bounds: suspended by the breaker (a negative record over 30 setups since it went live), live again after its last 20 fresh setups (15 to 40, Aether's) average 0R or better; at most 3 returns per week (never more than 6); never on fewer than 15 setups. zone_pullback and the pins are never moved by it. record computes and stores the policy's statuses beside today's with no behaviour change; on makes the council and the decision read them; off computes nothing.",
+    values: ["on", "record", "off"], default_value: "record", config_value: "record", read: (raw) => { const v = s(isSet(raw) ? raw : "record"); return v === "on" || v === "off" ? v : "record"; }
   }),
   entry({
     // PR-G2.1: src/decision-engine.mjs councilSkipBlockedEnabled.
