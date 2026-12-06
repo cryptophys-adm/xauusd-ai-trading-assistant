@@ -69,7 +69,7 @@ test("ZN1-3 zoneHoldEffective: each holdable rule under its switch on and off, t
   // The rule version: a hold made on another one is not applied (the owner's change wins); none, or the same, is.
   const rv = ruleVersionOf(on);
   assert.equal(zoneHoldEffective(on, "zone_ahead", { ...h, rule_version: rv }), true);
-  assert.equal(zoneHoldEffective(on, "zone_ahead", { ...h, rule_version: "tp1_kz:on+witness_rule@sw1b" }), false);
+  assert.equal(zoneHoldEffective(on, "zone_ahead", { ...h, rule_version: "tp1_kz:on+witness_rule@sw2" }), false);
   // ZONE_READINGS off: no hold reaches a decision. Unknown rules and empty holds: false.
   for (const rule of ZONE_HOLDABLE) assert.equal(zoneHoldEffective({ ...on, ZONE_READINGS: "off" }, rule, h), false, rule);
   assert.equal(zoneHoldEffective(on, "something_else", h), false);
@@ -89,7 +89,7 @@ test("ZN1-3 zoneHoldEffective: each holdable rule under its switch on and off, t
 });
 
 test("ZN1-4 a hold made on an older rule version shows in neither zonesView.held[] nor FS1's zone_hold (one filter: zoneHoldCurrent); a hold with no rule_version shows in both", async () => {
-  const rv = ruleVersionOf(BASE), old = "tp1_kz:on+witness_rule@sw1b";
+  const rv = ruleVersionOf(BASE), old = "tp1_kz:on+witness_rule@sw2";
   assert.notEqual(rv, old);
   const store = kv();
   await store.put(ZONE_BREAKER_KEY, JSON.stringify({ checked_at: iso(NOW - HOUR), rule_version: rv, held: { zone_ahead: hold(["typing"], old), tp: hold(["rule:tp_typed"], rv), stop: { by: ["rule:stop_typed"], since: iso(NOW - HOUR), until: iso(NOW - HOUR + 7 * DAY) } }, checks: null }));

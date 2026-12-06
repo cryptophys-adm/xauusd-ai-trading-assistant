@@ -113,3 +113,13 @@ test("ST-5 the weights: the card keeps its total; six new parts start at 1.00 % 
   const big = cw.compositeCard({ key: "TECHNICAL", label: "Technical", role: "r", parts: { a: cw.partOf("TREND_TF", 0.2, { lean: 1 }), b: cw.partOf("KEY_LEVELS", 0.2, { lean: 1 }) } });
   assert.equal(big.weight, 0.28);
 });
+
+test("ST-6 Risk Management (owner: \"position diubah jadi Risk Management\"): the POSITIONING card's label and role; the key and its reading stay. witness_rule sw2 and the mode evidence's restart token", async () => {
+  const { positioningCard } = await import("../src/positioning-lens.mjs");
+  const { WITNESS_RULE, WITNESS_RULE_TOKEN } = await import("../src/strategy-witness.mjs");
+  const { ruleVersionOf } = await import("../src/mode-shadow.mjs");
+  const c = positioningCard(null, { weight: 0.03 });
+  assert.deepEqual([c.key, c.label, c.role, c.weight, c.lean], ["POSITIONING", "Risk Management", "crowding and flow risk (CFTC COT)", 0.03, null]);
+  assert.deepEqual([WITNESS_RULE, WITNESS_RULE_TOKEN], ["sw2", "witness_rule@sw2"]);
+  assert.match(ruleVersionOf({}), /\+witness_rule@sw2$/);
+});

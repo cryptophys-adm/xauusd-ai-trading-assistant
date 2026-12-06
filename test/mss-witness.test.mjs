@@ -92,7 +92,7 @@ test("MW-1 the switch: off | record | on, code default off, wrangler record; FS1
   assert.equal(ruleVersionOf(OFF), ruleVersionOf({}));
   assert.equal(ruleVersionOf(RECORD), ruleVersionOf({}));
   // SW1 / SW1b (owner "Restart"): every version ends with the witness rule's token, after the switches' own.
-  assert.equal(ruleVersionOf(ON), `${ruleVersionOf({}).replace(/\+witness_rule@sw1b$/, "")}+${MSS_RULE_TOKEN}+witness_rule@sw1b`);
+  assert.equal(ruleVersionOf(ON), `${ruleVersionOf({}).replace(/\+witness_rule@sw2$/, "")}+${MSS_RULE_TOKEN}+witness_rule@sw2`);
   assert.ok(GATING_FS1_READ_ONLY.includes("MSS_WITNESS_MODE"), "the Gating page shows it read only");
 });
 

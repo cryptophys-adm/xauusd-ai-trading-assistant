@@ -238,3 +238,26 @@ export function witnessByKey(cards, key) {
   }
   return null;
 }
+
+// ---------------------------------------------------------------- the read path (GET /api/decision/parts)
+const PART_FIELDS = Object.freeze(["lean", "side", "weight", "share", "status", "counts", "at", "reason", "tf", "tf_leans", "refs", "key", "voted_elsewhere", "impacts", "n_releases", "n_consensus", "inputs", "confidence", "as_of", "stored_weight"]);
+const REF_FIELDS = Object.freeze(["view", "tf", "id", "event", "bar_time", "sweep_time", "phase", "session", "date", "status", "stage", "role", "lean", "excluded_by"]);
+const CARD_FIELDS = Object.freeze(["key", "label", "role", "weight", "available", "stale", "lean", "side", "counts", "summary", "at"]);
+const pick = (o, fields) => Object.fromEntries(fields.filter((f) => o?.[f] !== undefined).map((f) => [f, o[f]]));
+/** Pure: a composite card as the read path serves it: the listed fields only (ids, words, leans, weights; never a price). */
+export function slimCompositeCard(card) {
+  if (!card || !card.parts || typeof card.parts !== "object") return null;
+  const parts = Object.fromEntries(Object.entries(card.parts).map(([n, p]) => [n, { ...pick(p, PART_FIELDS), refs: (Array.isArray(p?.refs) ? p.refs : []).map((r) => pick(r, REF_FIELDS)) }]));
+  return { ...pick(card, CARD_FIELDS), counts: card.counts === true || (card.counts !== false && card.available === true && card.stale !== true && Number(card.weight) > 0), parts };
+}
+/**
+ * Pure (SW2, viewer-safe): the latest decision's Macro and Technical cards with their parts, for the panels Fundamental >
+ * Analysis and Technical > Analysis (owner 2026-12-06: "breakdownnya harus ditampilkan di panel baru"). Null without a
+ * decision; a card the record does not hold (a decision before SW2) is null.
+ */
+export function decisionPartsOf(decision) {
+  if (!decision || typeof decision !== "object") return null;
+  const cards = Array.isArray(decision.witnesses) ? decision.witnesses : [];
+  const card = (key) => slimCompositeCard(cards.find((c) => c?.key === key && c.parts) ?? null);
+  return { decision_key: decision.decision_key ?? null, bar_close: decision.bar_close ?? null, witness_rule: decision.witness_rule ?? null, macro: card("MACRO"), technical: card("TECHNICAL") };
+}
