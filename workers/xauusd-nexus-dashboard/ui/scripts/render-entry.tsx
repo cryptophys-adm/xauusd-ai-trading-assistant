@@ -85,6 +85,7 @@ import { ConclusionHero, NewsTab } from "../src/components/ThreadsPanel";
 import wr2Before from "../../../../test/fixtures/nexus-wr2/conclusion-before-sw1.json";
 import wr2After from "../../../../test/fixtures/nexus-wr2/conclusion-after-sw1.json";
 import wr2Stale from "../../../../test/fixtures/nexus-wr2/conclusion-after-sw1-stale-drivers.json";
+import wr2Sw2 from "../../../../test/fixtures/nexus-wr2/conclusion-after-sw2.json";
 import { QuorumMeter, WitnessBoard } from "../src/components/WitnessBoard";
 import { MacroWitnessView } from "../src/components/MacroWitness";
 import n2Daily from "../../../../test/fixtures/nexus-n2/daily.json";
@@ -1427,6 +1428,7 @@ const WR2_VIEWS: Entry[] = [
   { name: "Wr2Quorum", View: ({ d }) => <QuorumMeter q={d?.engine?.quorum} need={d?.engine?.quorum?.share_needed_above} />, fixture: wr2After, shows: ["Quorum", "+24", "▲ 71%", "▼ 29%", "needs &gt; 50% a side", "bg-bull-fill", "bg-neutral-fill", "bg-bear-fill"] },
   { name: "Wr2MacroMerged", View: ({ d }) => <MacroWitnessView witnesses={d?.engine?.witnesses} />, fixture: wr2After, shows: ["Macro witness", 'data-macro-witness="merged"', "Macro War Room", "confidence", "Drivers: DXY and US 10Y", "DXY −0.3% over 24h, US 10Y −4 bp", "Counts in the quorum"], hides: ["left out, stale", "predates the merge"] },
   { name: "Wr2MacroStale", View: ({ d }) => <MacroWitnessView witnesses={d?.engine?.witnesses} />, fixture: wr2Stale, shows: ["left out, stale", 'data-macro-part="Drivers: DXY and US 10Y"', "opacity-50"] },
+  { name: "Wr2MacroSw2", View: ({ d }) => <MacroWitnessView witnesses={d?.engine?.witnesses} />, fixture: wr2Sw2, shows: ["Economic calendar", "Narrative, not counted", "data-macro-context", "Drivers: DXY and US 10Y"] },
   { name: "Wr2MacroTwoCards", View: ({ d }) => <MacroWitnessView witnesses={d?.engine?.witnesses} />, fixture: wr2Before, shows: ['data-macro-witness="two-cards"', "predates the merge", "Macro War Room", "Drivers: DXY and US 10Y"] }
 ];
 

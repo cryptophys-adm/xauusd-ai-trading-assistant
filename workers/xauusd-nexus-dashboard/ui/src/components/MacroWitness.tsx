@@ -13,31 +13,45 @@ import { usePoll } from "../lib/usePoll";
 // and left out. Read from the Decision Engine's record (GET /api/conclusion/global), which the War Room already reads.
 
 const signed = (x: number | null) => (x == null ? "—" : `${Math.round(x * 100) > 0 ? "+" : ""}${Math.round(x * 100)}`);
+const STATUS_WORD: Record<string, string> = { stale: "left out, stale", absent: "no data", voted_elsewhere: "voted via Strategy agents", context: "narrative, not counted" };
 
-function Part({ name, p, detail }: { name: string; p: MacroPart | null; detail: React.ReactNode }) {
-  if (!p) return null;
+function Part({ p }: { p: MacroPart }) {
+  const out = !p.counts;
   return (
-    <div className={p.stale ? "opacity-50" : ""} data-macro-part={name}>
+    <div className={p.stale || p.status === "absent" ? "opacity-50" : ""} data-macro-part={p.name} data-counts={p.counts ? "yes" : "no"}>
       <div className="mb-1.5 flex items-baseline justify-between gap-2 text-[12px]">
-        <span className="font-semibold text-fg">{name}</span>
+        <span className="font-semibold text-fg">{p.name}</span>
         <span className="mono text-fg">{signed(p.lean)}<span className="ml-1.5 text-fg-2">{leanLabel(p.lean)}</span></span>
       </div>
       <DivergingBar value={p.lean} height={6} />
       <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-[11px] text-fg-2">
-        <span className="min-w-0">{detail}</span>
-        <span className="shrink-0">{p.stale ? <span className="text-late">left out, stale</span> : p.when ? ago(p.when) : ""}</span>
+        <span className="min-w-0">
+          {p.summary ?? (p.key === "room" ? "the room's conclusion" : p.key === "drivers" ? "the DXY 24h move and the US 10Y change in basis points" : "")}
+          {p.confidence != null ? <>{p.summary ? "; " : ", "}confidence <span className="mono text-fg">{pct(p.confidence)}</span></> : null}
+        </span>
+        <span className="shrink-0">
+          {out ? <span className={p.status === "context" ? "text-muted" : "text-late"}>{STATUS_WORD[p.status] ?? "not counted"}</span>
+            : p.share != null ? <>share <span className="mono text-fg">{pct(p.share)}</span></> : null}
+          {p.when && p.status !== "absent" ? <span className="ml-2">{ago(p.when)}</span> : null}
+        </span>
       </div>
     </div>
   );
 }
 
-/** Pure: the panel over a decision's witnesses (null-safe; nothing when the record has no Macro witness). */
+/**
+ * Pure: the panel over a decision's witnesses (null-safe; nothing when the record has no Macro witness). It renders
+ * whatever parts the record has, reading `counts` per part: the voting parts, then the context ones (owner "B", SW2: the
+ * Macro War Room is the narrative, not a vote) set apart under "Narrative, not counted".
+ */
 export function MacroWitnessView({ witnesses, band, poll }: { witnesses: unknown; band?: number; poll?: Parameters<typeof Panel>[0]["poll"] }) {
   const m = macroEvidence(witnesses, band);
   if (!m) return null;
+  const voting = m.parts.filter((p) => p.status !== "context");
+  const context = m.parts.filter((p) => p.status === "context");
   return (
     <Panel title="Macro witness" icon={<Scale className="h-3.5 w-3.5 text-cyan-300" />} poll={poll}
-      hint="What the Decision Engine counts from the macro side: one witness, blended from the Macro War Room and the DXY and US 10Y drivers by their weights.">
+      hint="What the Decision Engine counts from the macro side: one witness, blended from its parts by their weights.">
       <div className="grid grid-cols-1 gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]" data-macro-witness={m.merged ? "merged" : "two-cards"}>
         <div>
           <div className="flex items-baseline gap-3">
@@ -50,10 +64,15 @@ export function MacroWitnessView({ witnesses, band, poll }: { witnesses: unknown
           </p>
         </div>
         <div className="space-y-4">
-          <Part name="Macro War Room" p={m.room} detail={<>the room's conclusion{m.room?.confidence != null ? <>, confidence <span className="mono text-fg">{pct(m.room.confidence)}</span></> : null}</>} />
-          <Part name="Drivers: DXY and US 10Y" p={m.drivers} detail={m.drivers?.summary ?? "the DXY 24h move and the US 10Y change in basis points"} />
+          {voting.map((p) => <Part key={p.key} p={p} />)}
+          {context.length ? (
+            <div className="space-y-3 rounded-md border border-dashed border-white/10 p-3" data-macro-context>
+              <div className="text-[11px] font-medium text-muted">Narrative, not counted</div>
+              {context.map((p) => <Part key={p.key} p={p} />)}
+            </div>
+          ) : null}
           <p className="border-t border-white/8 pt-2.5 text-[11px] text-muted">
-            {m.merged ? "One witness: its weight is the two parts' sum, its lean their weight-blended mean over the parts that count; a stale part is left out." : "This decision predates the merge: the room and the drivers were two witnesses, each counted on its own; the lean above is their weight-blended mean."}
+            {m.merged ? "One witness: its weight is the counting parts' sum, its lean their weight-blended mean; a stale or absent part is left out." : "This decision predates the merge: the room and the drivers were two witnesses, each counted on its own; the lean above is their weight-blended mean."}
           </p>
         </div>
       </div>

@@ -158,3 +158,26 @@ test("WR2-7 fonts unchanged from main: the body face, no font token or family ov
   }
   assert.match(src("components/NextEventCard.tsx"), /<div className="mono mt-0\.5 [^"]*text-\[11px\] text-slate-400">/, "the event's meta line in mono, as main");
 });
+
+// Owner "B" (2026-12-06, no macro dualism; SW2, the shape of #882's src/witness-parts.d.mts): drivers, calendar and news
+// vote, the Macro War Room is the narrative (status "context", counts false). The panel renders whatever parts the record
+// has and reads `counts` per part; a record from #880 (room and drivers, both counting) still renders.
+test("WR2-8 the Macro panel over any parts: SW2's three voting parts and the room as narrative, not counted; #880's two", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const sw2 = u.macroEvidence(fx("conclusion-after-sw2").engine.witnesses);
+  assert.deepEqual(sw2.parts.map((p) => [p.key, p.status, p.counts]), [["drivers", "fresh", true], ["calendar", "fresh", true], ["news", "fresh", true], ["room", "context", false]]);
+  assert.equal(sw2.room.counts, false);
+  const sw1b = u.macroEvidence(fx("conclusion-after-sw1").engine.witnesses);
+  assert.deepEqual(sw1b.parts.map((p) => [p.key, p.counts]), [["drivers", true], ["room", true]], "#880: both parts count");
+  // A part's own counts:false is kept, and a stale part never counts whatever it says.
+  assert.equal(u.macroPart("calendar", { lean: 0.1, status: "fresh", counts: false }).counts, false);
+  assert.equal(u.macroPart("calendar", { lean: 0.1, status: "stale", counts: true }).counts, false);
+  assert.equal(u.macroPart("x", null), null);
+  assert.equal(u.macroPart("future_part", { lean: 0.2 }).name, "future part", "an unknown part still renders");
+  const panel = html(u, u.MacroWitnessView, { witnesses: fx("conclusion-after-sw2").engine.witnesses });
+  for (const t of ["Economic calendar", "Two medium-impact US releases beat consensus", 'data-macro-part="News"', "Narrative, not counted", "data-macro-context", "narrative, not counted", "share "]) assert.ok(panel.includes(t), t);
+  const ctx = panel.slice(panel.indexOf("data-macro-context"));
+  assert.ok(ctx.includes('data-macro-part="Macro War Room"') && !ctx.includes('data-macro-part="Economic calendar"'), "only the room is set apart");
+  assert.ok(!html(u, u.MacroWitnessView, { witnesses: fx("conclusion-after-sw1").engine.witnesses }).includes("data-macro-context"), "#880: no context group");
+  assert.ok(!/\d{4}\.\d/.test(JSON.stringify(fx("conclusion-after-sw2"))), "no price in the fixture");
+});
