@@ -1,0 +1,22 @@
+{
+  "status": "ok",
+  "count": 2,
+  "items": [
+    {
+      "analysis_key": "news:2026-12-04T13",
+      "fetched_at": "2026-12-04T13:00:12.000Z",
+      "analyzed_at": "2026-12-04T13:00:12.000Z",
+      "article_count": 7,
+      "recommendation": null,
+      "confidence": null
+    },
+    {
+      "analysis_key": "news:2026-12-04T12",
+      "fetched_at": "2026-12-04T12:00:09.000Z",
+      "analyzed_at": "2026-12-04T12:00:09.000Z",
+      "article_count": 5,
+      "recommendation": null,
+      "confidence": null
+    }
+  ]
+}

@@ -82,6 +82,11 @@ import h3fWar from "../../../../test/fixtures/nexus-h3f/war-room.json";
 import h3fH1 from "../../../../test/fixtures/nexus-h3f/thread-h1.json";
 import h3fVerdicts from "../../../../test/fixtures/nexus-h3f/strategy-verdicts.json";
 import { ConclusionHero } from "../src/components/ThreadsPanel";
+import n2Daily from "../../../../test/fixtures/nexus-n2/daily.json";
+import n2Hourly from "../../../../test/fixtures/nexus-n2/hourly.json";
+import n2Analysis from "../../../../test/fixtures/nexus-n2/analysis.json";
+import n2Shadow from "../../../../test/fixtures/nexus-n2/shadow.json";
+import { HeadlinesView, HourlyView, NewsTabs, NewsTodayView, ShadowView } from "../src/pages/News";
 import { Post } from "../src/components/Post";
 import { VerdictLine } from "../src/pages/Strategy";
 import { CorrectionControl, CorrectionFooter, CorrectionPanel, GateOverride, ROW, type Phase } from "../src/components/Correction";
@@ -1375,7 +1380,7 @@ const N1_VIEWS: Entry[] = [
   { name: "N1AccountOwner", View: () => <AccountMenu role="owner" variant="header" initialOpen />, fixture: {}, shows: ["Owner", "Switch account", "Sign out", 'href="/cdn-cgi/access/logout"', 'href="/account/switch"', 'role="menu"', 'aria-expanded="true"', "Signed in as owner"], hides: ["@", "Viewer"] },
   { name: "N1AccountViewer", View: () => <AccountMenu role="viewer" variant="sidebar" initialOpen />, fixture: {}, shows: ["Viewer", "Switch account", "Sign out", "Signed in as viewer"], hides: ["@", "Owner"] },
   { name: "N1AccountClosed", View: () => <AccountMenu role="checking" variant="mobile" />, fixture: {}, shows: ["Checking", 'aria-expanded="false"'], hides: ['role="menu"'] },
-  { name: "N1SideNavViewer", View: () => <SideNav current="" mobile={false} choices={{}} onToggle={N1_NOOP} navigate={N1_NOOP} role="viewer" />, fixture: {}, shows: ["Command", "War Room", "Fundamental · 2", "System · 4"], hides: ["Execution", "Omega", "Risk Gates", "#/gating"] },
+  { name: "N1SideNavViewer", View: () => <SideNav current="" mobile={false} choices={{}} onToggle={N1_NOOP} navigate={N1_NOOP} role="viewer" />, fixture: {}, shows: ["Command", "War Room", "Fundamental · 3", "System · 4"], hides: ["Execution", "Omega", "Risk Gates", "#/gating"] },
   { name: "N1SideNavChecking", View: () => <SideNav current="" mobile={true} choices={{}} onToggle={N1_NOOP} navigate={N1_NOOP} role="checking" />, fixture: {}, shows: ["Command"], hides: ["Execution", "Risk Gates"] },
   { name: "N1SideNavOwner", View: () => <SideNav current="gating" mobile={false} choices={{}} onToggle={N1_NOOP} navigate={N1_NOOP} role="owner" />, fixture: {}, shows: ["Execution", ">Omega</a>", ">Risk Gates</a>", 'aria-current="page"'] },
   { name: "N1OwnerOnly", View: () => <OwnerOnly role="viewer" page="Risk Gates" />, fixture: {}, shows: ["Owner only", "Execution › Risk Gates", "Risk Gates is for the owner", "Back to War Room", "Sign out", "Switch account"], hides: ["Checking access"] },
@@ -1383,6 +1388,24 @@ const N1_VIEWS: Entry[] = [
   { name: "N1TvQuote", View: () => <TvQuote />, fixture: {}, shows: ['<iframe src="https://www.tradingview-widget.com/embed-widget/single-quote/?locale=en#', "OANDA%3AXAUUSD", "%22colorTheme%22%3A%22dark%22", "%22isTransparent%22%3Atrue", "%22page-uri%22", 'title="XAUUSD quote by TradingView"', ">XAUUSD quote by TradingView</a>", 'href="https://www.tradingview.com/symbols/XAUUSD/?exchange=OANDA"', 'rel="noopener nofollow"', 'data-tv-widget="quote"'], hides: ["<script", "/api/ohlcv"] },
   { name: "N1TvTape", View: () => <TvQuote kind="tape" />, fixture: {}, shows: ["/embed-widget/ticker-tape/?locale=en#", "TVC%3ADXY", "TVC%3AUS10Y", "TVC%3AUSOIL", 'data-tv-widget="tape"'], hides: ["<script"] },
   { name: "N1OwnerChecking", View: () => <OwnerOnly role="checking" page="Omega" />, fixture: {}, shows: ["Checking access", 'data-owner-only="checking"'], hides: ["Owner only", "Sign out"] },
+];
+
+// N2, Fundamental › News: the five tabs' pure views over synthetic bodies of the AI Worker's news reads.
+const N2_VIEWS: Entry[] = [
+  { name: "N2Tabs", View: () => <NewsTabs tab="headlines" />, fixture: {}, shows: ['aria-label="News"', 'href="/#/news"', 'href="/#/news/headlines"', 'href="/#/news/hourly"', 'href="/#/news/shadow"', 'href="/#/news/sources"', 'aria-current="page"', ">Headlines</a>"] },
+  { name: "N2Today", View: ({ d }) => <NewsTodayView d={d?.daily} />, fixture: n2Daily, shows: ['data-news-tab="today"', "Today&#x27;s news", "Gold leans bullish", "Central bank buying stays firm", "Gold ▲ +0.8%", "DXY ▼ -0.3%", "WTI · 0%", "USDT mcap —", "6 headlines", "1 geopolitical", "never an order", 'href="/#/calendar"'], hides: ["CorrectionControl", "ev:"] },
+  { name: "N2TodayNone", View: () => <NewsTodayView d={null} />, fixture: {}, shows: ["No news analysis yet."] },
+  { name: "N2HeadlinesAll", View: ({ d }) => <HeadlinesView d={d?.daily} />, fixture: n2Daily, shows: ['data-news-tab="headlines"', 'aria-pressed="true"', "Fed officials signal patience", "A slower path for real yields supports gold.", "Markets await US jobs report", "untagged", 'rel="noopener noreferrer"', "Oil flat as OPEC+ holds output"], hides: ["javascript:"] },
+  { name: "N2HeadlinesBear", View: ({ d }) => <HeadlinesView d={d?.daily} filter="BEARISH" />, fixture: n2Daily, shows: ["Dollar steadies ahead of payrolls"], hides: ["Fed officials signal patience", "Markets await US jobs report"] },
+  { name: "N2HeadlinesGeo", View: ({ d }) => <HeadlinesView d={d?.daily} filter="geopolitics" />, fixture: n2Daily, shows: ["Missile strikes in the Middle East lift safe-haven demand", "Geopolitics", "Escalation supports gold as a safe haven."], hides: ["Dollar steadies ahead of payrolls"] },
+  { name: "N2HeadlinesGeoNone", View: ({ d }) => <HeadlinesView d={{ ...d?.daily, items: (d?.daily?.items ?? []).filter((i: any) => !i?.symbols?.includes?.("GEOPOLITICS")) }} filter="geopolitics" />, fixture: n2Daily, shows: ["No geopolitical headline in this window.", "Geopolitics <span"], hides: ["Missile strikes"] },
+  { name: "N2HeadlinesEmpty", View: () => <HeadlinesView d={{ items: [] }} />, fixture: {}, shows: ["No headlines in this window."] },
+  { name: "N2Hourly", View: ({ d }) => <HourlyView list={d} />, fixture: n2Hourly, shows: ['data-news-tab="hourly"', "12-04 13:00 UTC", "none (ingest only)", ">7<", 'aria-expanded="false"'], hides: ["data-news-detail"] },
+  { name: "N2HourlyOpen", View: ({ d }) => <HourlyView list={n2Hourly} open="news:2026-12-04T13" detail={d} />, fixture: n2Analysis, shows: ['data-news-detail="news:2026-12-04T13"', ">Hide<", "stores its headlines only", "rss:fed-watch · 2", "gdelt · 1", "Gold holds gains in Asia"], hides: ["Analyst ·"] },
+  { name: "N2HourlyModel", View: ({ d }) => <HourlyView list={n2Hourly} open="news:2026-12-04T13" detail={{ ...d, analyst_model: "analyst-model", analyst_output: "Gold bid on softer yields." }} />, fixture: n2Analysis, shows: ["Analyst · analyst-model", "Gold bid on softer yields."], hides: ["stores its headlines only", "Counselor"] },
+  { name: "N2HourlyNone", View: () => <HourlyView list={{ items: [] }} />, fixture: {}, shows: ["No hourly news ingest yet."] },
+  { name: "N2Shadow", View: ({ d }) => <ShadowView s={d} />, fixture: n2Shadow, shows: ['data-news-tab="shadow"', "1 day compared", "gold <b", ">100%<", ">50%<", "no live TradingView headlines (the news no longer reads them: RSS and GDELT)", "compared", "Fed patience · CB buying", "2026-11-20"] },
+  { name: "N2ShadowNone", View: () => <ShadowView s={null} />, fixture: {}, shows: ["not compared yet", "No comparison yet."] }
 ];
 
 export const VIEWS: Entry[] = [
@@ -1653,7 +1676,8 @@ export const VIEWS: Entry[] = [
   ...AMD_TF_VIEWS,
   ...GATING_VIEWS,
   ...N1_VIEWS,
-  ...WR_VIEWS
+  ...WR_VIEWS,
+  ...N2_VIEWS
 ];
 
 /**
