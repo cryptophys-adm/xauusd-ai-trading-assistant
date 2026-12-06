@@ -5,3 +5,6 @@ export function parseValue(v: unknown): number | null;
 export function ruleOf(title: unknown): Record<string, any>;
 export function projectEvent(e: Record<string, any>, now?: number): Record<string, any> | null;
 export function calendarOutlook(events: unknown[], now?: number, options?: { impacts?: string[] }): Record<string, any>;
+export const CALENDAR_PART_IMPACTS: readonly string[];
+export const CALENDAR_PART_IMPACT_WEIGHT: Readonly<Record<string, number>>;
+export function calendarPartLean(outlook: unknown, now?: number): { lean: number; impacts: string[]; n_releases: number; n_consensus: number; as_of: string; contributing: unknown[]; summary: string } | null;

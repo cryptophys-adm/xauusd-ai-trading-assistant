@@ -92,7 +92,7 @@ test("MW-1 the switch: off | record | on, code default off, wrangler record; FS1
   assert.equal(ruleVersionOf(OFF), ruleVersionOf({}));
   assert.equal(ruleVersionOf(RECORD), ruleVersionOf({}));
   // SW1 / SW1b (owner "Restart"): every version ends with the witness rule's token, after the switches' own.
-  assert.equal(ruleVersionOf(ON), `${ruleVersionOf({}).replace(/\+witness_rule@sw1b$/, "")}+${MSS_RULE_TOKEN}+witness_rule@sw1b`);
+  assert.equal(ruleVersionOf(ON), `${ruleVersionOf({}).replace(/\+witness_rule@sw2$/, "")}+${MSS_RULE_TOKEN}+witness_rule@sw2`);
   assert.ok(GATING_FS1_READ_ONLY.includes("MSS_WITNESS_MODE"), "the Gating page shows it read only");
 });
 
@@ -306,7 +306,7 @@ test("MW-11 hash impact: none; no ENGINE_CODE module reads the witness; not an e
   assert.ok(!ERA_SWITCHES.some((s) => /mss/i.test(s)));
 });
 
-test("MW-12 the charts are read only while the switch is not off, the 5m series once (shared with the ICT trigger), and never stored with the inputs", async () => {
+test("MW-12 the charts reach the MSS witness only while the switch is not off (off: the 5m series read once, for the Technical card's harmonics; SW2), the 5m series once (shared with the ICT trigger), and never stored with the inputs", async () => {
   const series = { candles: Array.from({ length: 200 }, (_, i) => ({ open_time: new Date(i * 300_000).toISOString(), close_time: new Date((i + 1) * 300_000).toISOString(), open: 1, high: 2, low: 0.5, close: 1.5 })) };
   const reads = [];
   const env = (mss, ict = "off") => ({ MSS_WITNESS_MODE: mss, ICT_SETUP_MODE: ict, SIGNAL_CACHE: { get: async (k) => { reads.push(k); return JSON.stringify(series); }, put: async () => {} }, DB: null });
@@ -321,7 +321,7 @@ test("MW-12 the charts are read only while the switch is not off, the 5m series 
   reads.length = 0;
   const off = await se.loadStrategyInputs(env("off"), { now: 1e12 });
   assert.equal("mssBars" in off, false);
-  assert.ok(!reads.some((k) => k.endsWith("|5m")), "off: no 5m read");
+  assert.equal(reads.filter((k) => k.endsWith("|5m")).length, 1, "off: one 5m read, for the Technical card's harmonics only (SW2)");
 });
 
 test("MW-13 the Gating node: decision.mss_witness passes price-free (sides, kinds, ages, weights); the 7-day tally counts would_change to BUY, SELL and WAIT", () => {

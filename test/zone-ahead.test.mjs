@@ -286,12 +286,12 @@ test("Z2-12 'all' logs one warning line per decision; trend logs none", async ()
 
 test("Z2-13 rule_version gains zone_ahead@1 while the check is in the guardrails; off and record are as before", () => {
   assert.equal(ZONE_AHEAD_RULE, "zone_ahead@1");
-  assert.equal(ruleVersionOf({}), "tp1_kz:on+witness_rule@sw1b");
-  assert.equal(ruleVersionOf({ ZONE_PRIORITY: "off" }), "tp1_kz:on+witness_rule@sw1b");
-  assert.equal(ruleVersionOf(ON), "tp1_kz:on+zone_ahead@1+witness_rule@sw1b");
-  assert.equal(ruleVersionOf({ ...ON, TP1_KEY_ZONE_MODE: "off" }), "tp1_kz:off+zone_ahead@1+witness_rule@sw1b");
-  assert.equal(ruleVersionOf({ ZONE_PRIORITY: "on", ZONE_AIM_OFF: Z2B_OFF, ZONE_AHEAD_MODE: "all" }), "tp1_kz:on+zone_ahead@1:all+witness_rule@sw1b");
-  assert.equal(ruleVersionOf({ ZONE_PRIORITY: "on", ZONE_AIM_OFF: Z2B_OFF, ZONE_AHEAD_MODE: "record" }), "tp1_kz:on+witness_rule@sw1b");
+  assert.equal(ruleVersionOf({}), "tp1_kz:on+witness_rule@sw2");
+  assert.equal(ruleVersionOf({ ZONE_PRIORITY: "off" }), "tp1_kz:on+witness_rule@sw2");
+  assert.equal(ruleVersionOf(ON), "tp1_kz:on+zone_ahead@1+witness_rule@sw2");
+  assert.equal(ruleVersionOf({ ...ON, TP1_KEY_ZONE_MODE: "off" }), "tp1_kz:off+zone_ahead@1+witness_rule@sw2");
+  assert.equal(ruleVersionOf({ ZONE_PRIORITY: "on", ZONE_AIM_OFF: Z2B_OFF, ZONE_AHEAD_MODE: "all" }), "tp1_kz:on+zone_ahead@1:all+witness_rule@sw2");
+  assert.equal(ruleVersionOf({ ZONE_PRIORITY: "on", ZONE_AIM_OFF: Z2B_OFF, ZONE_AHEAD_MODE: "record" }), "tp1_kz:on+witness_rule@sw2");
   assert.equal(zoneRuleToken({ ...ON, KEY_LEVEL_ZONE_TYPES: "off" }), null);
 });
 
@@ -335,7 +335,7 @@ test("Z2-15 ZONE_PRIORITY off: the whole scenario is byte-identical to TP1-KZ's 
   assert.equal(on.record.stance, "BUY");
   for (const k of ["signal", "management", "recap", "analysis"]) assert.equal(JSON.stringify(on[k]), JSON.stringify(base[k]), k);
   assert.deepEqual(on.planRows.map(({ rule_version, ...r }) => r), base.planRows.map(({ rule_version, ...r }) => r));
-  assert.ok(on.planRows.every((r) => r.rule_version === "tp1_kz:on+zone_ahead@1+witness_rule@sw1b"));
+  assert.ok(on.planRows.every((r) => r.rule_version === "tp1_kz:on+zone_ahead@1+witness_rule@sw2"));
 });
 
 test("Z2-16 the frozen 2026-11-20 22:00 capture (production, SELECT only) gives the expected check", async () => {

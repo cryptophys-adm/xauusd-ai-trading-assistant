@@ -16,10 +16,13 @@
 /**
  * The witness rule each decision record carries (`witness_rule`, src/decision-engine.mjs), so a reader that replays or compares
  * decisions can tell the eras apart (orchestrator 2026-12-06): "sw1" the STRATEGY card is context only, "sw1b" also the one
- * MACRO witness (src/macro-witness.mjs). A record without it is from before. The owner chose to restart the mode evidence for
- * it ("Restart", 2026-12-06): src/mode-shadow.mjs ruleVersionOf ends with WITNESS_RULE_TOKEN.
+ * MACRO witness (src/macro-witness.mjs), "sw2" the Macro and Technical cards with their parts (src/composite-witness.mjs: the
+ * calendar and the news into Macro; trend, zones & key levels, regime, session and the Technical group's readings into
+ * Technical; one object, one vote with the strategy agents, src/technical-exclusions.mjs). A record without it is from before.
+ * The owner chose to restart the mode evidence for each ("Restart", 2026-12-06): src/mode-shadow.mjs ruleVersionOf ends with
+ * WITNESS_RULE_TOKEN.
  */
-export const WITNESS_RULE = "sw1b";
+export const WITNESS_RULE = "sw2";
 export const WITNESS_RULE_TOKEN = `witness_rule@${WITNESS_RULE}`;
 
 /** The timeframe rooms that take the STRATEGY weight. */

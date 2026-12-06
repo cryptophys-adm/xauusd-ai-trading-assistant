@@ -36,7 +36,7 @@ function env() {
   db.raw.exec("CREATE TABLE plan_setups (setup_key TEXT PRIMARY KEY, mode TEXT, regime TEXT, entry REAL, stop REAL, status TEXT, opened_at TEXT, results_json TEXT, agent TEXT, decision_key TEXT, side TEXT, source TEXT NOT NULL DEFAULT 'live', rule_version TEXT)");
   return { DB: db, SIGNAL_CACHE: kv() };
 }
-const seed = (e, rows) => { let i = 0; for (const s of rows) e.DB.raw.prepare("INSERT INTO plan_setups (setup_key, mode, regime, entry, stop, status, opened_at, results_json, rule_version) VALUES (?, ?, ?, ?, ?, 'resolved', ?, ?, 'tp1_kz:on+witness_rule@sw1b')").run(`k${i++}`, s.mode, s.regime, s.entry, s.stop, new Date(NOW - 10 * DAY + i * 60_000).toISOString(), JSON.stringify({ "e0@s1": { r: s.r } })); };
+const seed = (e, rows) => { let i = 0; for (const s of rows) e.DB.raw.prepare("INSERT INTO plan_setups (setup_key, mode, regime, entry, stop, status, opened_at, results_json, rule_version) VALUES (?, ?, ?, ?, ?, 'resolved', ?, ?, 'tp1_kz:on+witness_rule@sw2')").run(`k${i++}`, s.mode, s.regime, s.entry, s.stop, new Date(NOW - 10 * DAY + i * 60_000).toISOString(), JSON.stringify({ "e0@s1": { r: s.r } })); };
 const call = (bySeat) => async (_e, req) => {
   const seat = ["strategy", "technical", "risk", "trade_management"].find((s) => req.messages[0].content.includes(`as the ${s.replace("_", " ")} seat`));
   return bySeat[seat] ? { status: "answered", obj: { verdict: bySeat[seat], reason: `${seat} ${bySeat[seat]}` } } : { status: "failed" };

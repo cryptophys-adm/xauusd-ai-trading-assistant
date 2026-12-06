@@ -174,7 +174,8 @@ test("EG-7 scalp weights: record keeps the cards and stores the counterfactual; 
   assert.deepEqual(rec.cards, off.cards);
   assert.deepEqual(rec.quorum, off.quorum);
   assert.equal("scalp_weights" in off, false);
-  assert.deepEqual([rec.scalp_weights.adjusted, rec.scalp_weights.d1_weight_from, rec.scalp_weights.d1_weight_to, rec.scalp_weights.m15_weight], [true, 0.126, 0.095, 0.095]);
+  // SW2: the B-11 set read the SW2 way (CALENDAR's rest spread in proportion): D1 0.1345, M15 0.1009.
+  assert.deepEqual([rec.scalp_weights.adjusted, rec.scalp_weights.d1_weight_from, rec.scalp_weights.d1_weight_to, rec.scalp_weights.m15_weight], [true, 0.135, 0.101, 0.101]);
   assert.equal(w(on, "D1"), w(on, "M15"));
   assert.ok(w(off, "D1") > w(off, "M15"));
   // SW1 (2026-12-06): the live cards carry the redistribution (the STRATEGY card out, its weight to the TF rooms), applied

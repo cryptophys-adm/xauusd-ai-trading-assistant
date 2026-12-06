@@ -57,8 +57,8 @@ test("KLS-1 the switch: all (code default) | record (wrangler) | smc_ict (the ow
   assert.equal(keyLevelSetRuleToken({ KEY_LEVEL_SET: "record" }), null);
   assert.equal(ruleVersionOf({ KEY_LEVEL_SET: "record" }), ruleVersionOf({}));
   // SW1 / SW1b (owner "Restart"): every version ends with the witness rule's token, after the switches' own.
-  assert.equal(ruleVersionOf({ KEY_LEVEL_SET: "smc_ict" }), `${ruleVersionOf({}).replace(/\+witness_rule@sw1b$/, "")}+${KEY_LEVEL_SET_RULE_TOKEN}+witness_rule@sw1b`);
-  assert.equal(ruleVersionOf({ KEY_LEVEL_SET: "smc_ict_confluence" }), `${ruleVersionOf({}).replace(/\+witness_rule@sw1b$/, "")}+key_level_set:smc_ict_confluence+witness_rule@sw1b`);
+  assert.equal(ruleVersionOf({ KEY_LEVEL_SET: "smc_ict" }), `${ruleVersionOf({}).replace(/\+witness_rule@sw2$/, "")}+${KEY_LEVEL_SET_RULE_TOKEN}+witness_rule@sw2`);
+  assert.equal(ruleVersionOf({ KEY_LEVEL_SET: "smc_ict_confluence" }), `${ruleVersionOf({}).replace(/\+witness_rule@sw2$/, "")}+key_level_set:smc_ict_confluence+witness_rule@sw2`);
   assert.ok(!ERA_SWITCHES.includes("KEY_LEVEL_SET"));
   // The owner's words where the readers meet them.
   assert.match(switchByKey("SMC_STRUCTURE_MODE").description, /Key Level terlalu noise/);

@@ -340,18 +340,25 @@ test("a closed market never trades; the record and the council carry the market 
   assert.match(text, /"session":\{"day":"Monday"/);
   assert.equal(marketContextOf(loaded, open.quorum, NOW).session.market_open, true);
   const weighted = witnessCards({ global: globalOf(), strategy: STRATEGY, context: { session: sessionAt(NOW), independent: { macro_drivers: { lean: 0.84, summary: "DXY -0.42% in 24h" } } }, env: { GLOBAL_DECISION_WEIGHTED: "true" } });
-  assert.match(weighted.find((c) => c.key === "SESSION").summary, /^Monday 2026-11-09 13:16 UTC, market open, London and New York \(high liquidity\)/);
+  // SW2: no SESSION card; the session is the Technical card's part (here without 15m bars: absent). The council still reads the
+  // session clock in context.market.session (above).
+  assert.equal(weighted.find((c) => c.key === "SESSION"), undefined);
+  assert.deepEqual([weighted.find((c) => c.key === "TECHNICAL").parts.session.status, weighted.find((c) => c.key === "TECHNICAL").parts.session.key], ["absent", "SESSION"]);
   // SW1b: the dollar and yields are the MACRO witness's second part, no card of their own.
   assert.equal(weighted.find((c) => c.key === "MACRO").parts.drivers.lean, 0.84);
   assert.equal(weighted.find((c) => c.key === "MACRO_DRIVERS"), undefined);
-  assert.equal(weighted.find((c) => c.key === "REGIME").available, false, "no data of its own: the witness drops out");
+  assert.equal(weighted.find((c) => c.key === "TECHNICAL").parts.regime.status, "absent", "SW2: no data of its own: the regime part drops out");
 });
 
 test("GLOBAL_DECISION_WEIGHTED: every witness takes its B-11 weight (sum 1), and production turns it on", async () => {
   const { activeWitnessWeights, EXTENDED_WITNESS_WEIGHTS } = await import("../src/decision-engine.mjs");
   const on = { GLOBAL_DECISION_WEIGHTED: "true" };
   const cards = witnessCards({ global: globalOf(), strategy: STRATEGY, context: { session: sessionAt(NOW), macroLean: 0.84, regime: "normal-trending" }, env: on });
-  assert.equal(cards.reduce((t, c) => t + c.weight, 0).toFixed(6), "1.000000", "the B-11 weights sum to 1");
+  // SW2: a composite card weighs its counting parts; with every part key of the set the weights sum to 1.
+  const macro = cards.find((c) => c.key === "MACRO");
+  const absentParts = cards.filter((c) => c.parts).flatMap((c) => Object.values(c.parts)).filter((p) => !p.counts && p.status !== "context").reduce((t, p) => t + (EXTENDED_WITNESS_WEIGHTS[p.key] ?? 0), 0);
+  assert.equal((cards.reduce((t, c) => t + c.weight, 0) + absentParts).toFixed(4), "1.0000", "the B-11 weights sum to 1");
+  assert.equal(macro.weight, Object.values(macro.parts).filter((p) => p.counts).reduce((t, p) => t + p.weight, 0));
   assert.equal(cards.find((c) => c.key === "D1").weight, EXTENDED_WITNESS_WEIGHTS.D1);
   assert.equal(witnessCards({ global: globalOf(), strategy: STRATEGY }).find((c) => c.key === "D1").weight, WITNESS_WEIGHTS.D1, "off: the base weights");
   assert.equal(activeWitnessWeights({}), WITNESS_WEIGHTS);
@@ -393,10 +400,12 @@ test("the extended witnesses are independent: price vs zones, 1H trend quality, 
   assert.deepEqual([both.lean, both.stale], [null, true], "both stale: the witness is stale");
   assert.equal(macroDriversLean({ newsContext: { dollar: { change_24h_percent: 0.25 } }, now: T }).stale, true, "no time: stale");
   const cards = witnessCards({ global: globalOf(), strategy: STRATEGY, context: { session: sessionAt(T), independent: { macro_drivers: both } }, env: { GLOBAL_DECISION_WEIGHTED: "true" } });
-  // SW1b: the stale drivers are the MACRO witness's part, shown stale and not counted; the room carries the card.
+  // SW2: the stale drivers are the Macro card's part, shown stale and not counted; the room is the narrative (context, never
+  // counted); News Daily carries the card here.
   const card = cards.find((c) => c.key === "MACRO");
-  assert.deepEqual([card.parts.drivers.available, card.parts.drivers.stale, card.parts.drivers.share], [false, true, 0], "shown stale, not counted");
-  assert.deepEqual([card.parts.room.share, card.lean], [1, card.parts.room.lean]);
+  assert.deepEqual([card.parts.drivers.status, card.parts.drivers.counts, card.parts.drivers.share], ["stale", false, 0], "shown stale, not counted");
+  assert.deepEqual([card.parts.room.status, card.parts.room.counts, card.parts.room.weight], ["context", false, 0]);
+  assert.equal(card.lean, card.parts.news.lean);
   // Independence: flipping the strategy engine's direction changes none of them.
   const loaded = { inputs: { h1Bars: up, d1Bars: bars(30, 5), h4Bars: bars(30, 2), news: { context: { dollar: { change_24h_percent: -0.2 } } } }, strategy: { ...STRATEGY, direction: "LONG", alignment: 0.9 } };
   const a = independentWitnesses(loaded), b = independentWitnesses({ ...loaded, strategy: { ...loaded.strategy, direction: "SHORT", alignment: 0.1, plan: null } });
