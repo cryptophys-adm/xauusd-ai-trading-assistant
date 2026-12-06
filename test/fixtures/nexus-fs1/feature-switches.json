@@ -435,6 +435,29 @@
       "write": "feature-switch"
     },
     {
+      "key": "TECH_CONFLUENCE_MODE",
+      "label": "Technical confluence",
+      "description": "SW3: where the Technical card's anchored parts meet (zones & key levels, harmonic PRZs, pattern levels, structure breaks, the reclaimed sweep, the session's opening range) within 0.25 x ATR(1H), the cluster in play (around the price or within 1 x ATR(1H)) scales the Technical lean: each independent part agreeing beyond the first x1.25 (capped x1.5) with the lean, /0.75 (floored x0.5) against it; the card's weight never moves. An object that votes via Strategy agents never counts here. record stamps decision.technical_confluence (price-free) and the card's confluence, with the lean as off; on applies the multiplier. off computes nothing.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "config",
+      "config_value": "record",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": true,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
       "key": "GRID_ADAPT_MODE",
       "label": "Grid adaptation",
       "description": "The grid's automatic entry and stop per strategy and regime, chosen once a UTC day; off keeps every plan's own entry and stop.",

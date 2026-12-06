@@ -1,3 +1,4 @@
+import type { ConfluenceRecord } from "./technical-confluence.d.mts";
 // SW2 (owner 2026-12-06): the record shape of the two composite witness cards, Macro (the fundamental voice) and Technical
 // (the rule-based chart-reading voice), published ahead of the engine change so Nexus can build Fundamental > Analysis and
 // Technical > Analysis against it (khu7). A sample record: test/fixtures/witness-parts-sample.json. Price-free: every field
@@ -113,7 +114,8 @@ export interface CompositeWitnessCard<P> {
 }
 
 export type MacroCard = CompositeWitnessCard<MacroParts>;
-export type TechnicalCard = CompositeWitnessCard<TechnicalParts>;
+/** SW3 step 2: the Technical card carries its confluence (price-free) while TECH_CONFLUENCE_MODE is record or on. */
+export type TechnicalCard = CompositeWitnessCard<TechnicalParts> & { confluence?: ConfluenceRecord };
 
 /** The slim viewer-safe read of the latest decision's two cards (GET /api/decision/parts). */
 export interface DecisionParts {

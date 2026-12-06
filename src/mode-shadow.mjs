@@ -12,6 +12,7 @@
 //   MODE_SHADOW_EVIDENCE  "on" (default) | "off": no shadow row written or derived; the selector reads live only, as before.
 //   MODE_PROBATION        "on" (default) | "off": no probation and no risk scale.
 // Nothing here reaches a room, a council, a price in a room, the EA or a model.
+import { techConfluenceMode } from "./technical-confluence.mjs";
 import { mssWitnessMode, MSS_RULE_TOKEN } from "./mss-witness.mjs";
 import { WITNESS_RULE_TOKEN } from "./strategy-witness.mjs";
 import { keyLevelSetRuleToken } from "./key-level-set.mjs";
@@ -50,7 +51,10 @@ export function modeProbationMode(env) {
 // and Technical cards) moves it again: "+witness_rule@sw2".
 // KEY_LEVEL_SET (src/key-level-set.mjs): "smc_ict" changes every mode's entries and targets, so it adds
 // "+key_level_set:smc_ict" and the evidence restarts; "all" and "record" (no decision changes) add nothing.
-export const ruleVersionOf = (env) => `tp1_kz:${tp1KeyZoneMode(env)}${[zoneRuleToken(env), zoneAimRuleToken(env), squeezeGuardEnabled(env) ? null : SQUEEZE_OFF_RULE, tp1MinRRuleToken(env), mssWitnessMode(env) === "on" ? MSS_RULE_TOKEN : null, vetoesOffRuleToken(env), keyLevelSetRuleToken(env), wornZoneObstacleRuleToken(env), WITNESS_RULE_TOKEN].filter(Boolean).map((t) => `+${t}`).join("")}`;
+// SW3 step 2 (TECH_CONFLUENCE_MODE "on"): the Technical lean moves with the confluence, unevenly across the modes, so the
+// version adds "+tech_confluence@v1" before the witness rule and the evidence restarts; off and record add nothing.
+export const TECH_CONFLUENCE_RULE_TOKEN = "tech_confluence@v1";
+export const ruleVersionOf = (env) => `tp1_kz:${tp1KeyZoneMode(env)}${[zoneRuleToken(env), zoneAimRuleToken(env), squeezeGuardEnabled(env) ? null : SQUEEZE_OFF_RULE, tp1MinRRuleToken(env), mssWitnessMode(env) === "on" ? MSS_RULE_TOKEN : null, vetoesOffRuleToken(env), keyLevelSetRuleToken(env), wornZoneObstacleRuleToken(env), techConfluenceMode(env) === "on" ? TECH_CONFLUENCE_RULE_TOKEN : null, WITNESS_RULE_TOKEN].filter(Boolean).map((t) => `+${t}`).join("")}`;
 
 /** The probation (owner via the orchestrator, MS2): a switch to a mode with fewer live setups is one. */
 export const MODE_PROBATION_RULES = Object.freeze({ min_live_setups: 31, fail_setups: 15, risk_scale: 0.5 });

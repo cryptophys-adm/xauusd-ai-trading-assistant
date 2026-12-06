@@ -123,9 +123,10 @@ test("SW3-13 Omega's risk scale only reduces: against a cluster of k >= 1 it is 
   assert.ok(CONFLUENCE_RISK.against_scale > 0 && CONFLUENCE_RISK.against_scale < 1);
 });
 
-test("SW3-11 step 1 only: nothing in the decision path imports the module yet", () => {
-  for (const f of ["src/decision-engine.mjs", "src/index.ts", "src/composite-witness.mjs"]) {
-    assert.ok(!readFileSync(new URL(`../${f}`, import.meta.url), "utf8").includes("technical-confluence"), `${f} must not import SW3 before step 2`);
+test("SW3-11 step 2: the decision engine imports the module (behind TECH_CONFLUENCE_MODE); the read path and the omega engine do not", () => {
+  assert.match(readFileSync(new URL("../src/decision-engine.mjs", import.meta.url), "utf8"), /from "\.\/technical-confluence\.mjs"/);
+  for (const f of ["src/index.ts", "src/composite-witness.mjs", "src/omega-engine.mjs"]) {
+    assert.ok(!readFileSync(new URL(`../${f}`, import.meta.url), "utf8").includes("technical-confluence"), `${f} must not import SW3 in step 2`);
   }
 });
 

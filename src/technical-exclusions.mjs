@@ -96,7 +96,8 @@ export function exclusionsOf(srcs) {
 export function excludeWhole(part, agent, why) {
   if (!part || !agent) return part;
   const refs = (part.refs?.length ? part.refs : [{ view: why }]).map((r) => ({ ...r, excluded_by: agent }));
-  return { ...part, lean: null, voted_elsewhere: agent, refs, reason: `${part.reason} Voted via Strategy agents (${agent}).`.trim() };
+  const anchors = Array.isArray(part.anchors) ? part.anchors.map((a) => ({ ...a, excluded_by: agent })) : undefined;
+  return { ...part, ...(anchors ? { anchors } : {}), lean: null, voted_elsewhere: agent, refs, reason: `${part.reason} Voted via Strategy agents (${agent}).`.trim() };
 }
 
 /** Pure: the agent whose object a single-object part holds (same side; the session's range by session and date), or null. */

@@ -243,7 +243,7 @@ export function witnessByKey(cards, key) {
 // ---------------------------------------------------------------- the read path (GET /api/decision/parts)
 const PART_FIELDS = Object.freeze(["lean", "side", "weight", "share", "status", "counts", "at", "reason", "tf", "tf_leans", "refs", "key", "voted_elsewhere", "impacts", "n_releases", "n_consensus", "inputs", "confidence", "as_of", "stored_weight"]);
 const REF_FIELDS = Object.freeze(["view", "tf", "id", "event", "bar_time", "sweep_time", "phase", "session", "date", "status", "stage", "role", "lean", "excluded_by"]);
-const CARD_FIELDS = Object.freeze(["key", "label", "role", "weight", "available", "stale", "lean", "side", "counts", "summary", "at"]);
+const CARD_FIELDS = Object.freeze(["key", "label", "role", "weight", "available", "stale", "lean", "side", "counts", "summary", "at", "confluence"]);
 const pick = (o, fields) => Object.fromEntries(fields.filter((f) => o?.[f] !== undefined).map((f) => [f, o[f]]));
 /** Pure: a composite card as the read path serves it: the listed fields only (ids, words, leans, weights; never a price). */
 export function slimCompositeCard(card) {

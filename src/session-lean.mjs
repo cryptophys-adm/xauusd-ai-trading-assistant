@@ -78,9 +78,12 @@ export function sessionLean(bars15, now, { events = [] } = {}) {
   else { blend = B.orb * orb + B.drift * (drift ?? 0) + B.asia * (asia ?? 0); status = "ok"; }
   if (blend == null) return null;
   const lean = r2(clamp1(v * blend));
+  // SW3 anchor (internal, with prices; the card never copies it): the opening range's band, on the side price broke out of
+  // it (a close beyond an edge); none inside the range, before it forms or on a range_event.
+  const anchor = status === "ok" && isNum(r.high) && isNum(r.low) && (c > r.high || c < r.low) ? { part: "session", tf: "15m", id: `${sessionWord}:${ref.date}`, dir: c > r.high ? 1 : -1, low: r.low, high: r.high } : null;
   const word = (x) => (x == null ? "n/a" : `${x > 0 ? "+" : ""}${r2(x)}`);
   return {
-    ...base, lean, status, inputs: { orb: orb == null ? null : r2(orb), drift: drift == null ? null : r2(drift), asia, v: r2(v) }, v_sessions: sorted.length,
+    ...base, ...(anchor ? { anchor } : {}), lean, status, inputs: { orb: orb == null ? null : r2(orb), drift: drift == null ? null : r2(drift), asia, v: r2(v) }, v_sessions: sorted.length,
     reason: status === "pre_range" ? `${name}: the opening range is still forming; the drift since the open ${word(drift)} at half weight.` : `${name}: against the opening range ${word(orb)}, drift ${word(drift)}${name === "London" ? `, Asia range ${word(asia)}` : ""}; volatility x${r2(v)}.`
   };
 }
