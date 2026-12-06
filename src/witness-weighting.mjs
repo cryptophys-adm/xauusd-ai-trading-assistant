@@ -17,6 +17,10 @@
 //     - Strict clamp: every witness bounded within [w_min = 0.02, w_max = 0.28].
 //     - DOCTRINE_BOUNDS compliance: no single witness can exceed max_each = 0.30.
 //     - Re-normalization: sum of active weights strictly equals 1.000.
+//
+// SW1b (owner 2026-12-06: "kompromikan sebagai witness dan evidencenya di fundamental"): the macro room (MACRO) and the
+// dollar and yields (MACRO_DRIVERS) are one witness card (src/macro-witness.mjs) whose weight is the sum of these two keys;
+// each key stays tuned on its own, so a set keeps its own split.
 
 export const WITNESS_KEYS = Object.freeze([
   "D1", "H4", "H1", "M15", "NEWS", "MACRO", "STRATEGY",

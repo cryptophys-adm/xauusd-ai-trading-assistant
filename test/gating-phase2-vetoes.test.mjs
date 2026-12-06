@@ -27,10 +27,10 @@ test("G26-1 the row: three tokens, all on by default, an emergency stop that res
 });
 
 test("G26-2 the rule version: all on leaves it as before; any veto off adds +vetoes_off:<tokens>", () => {
-  assert.equal(ruleVersionOf({}), "tp1_kz:on");
-  assert.equal(ruleVersionOf({ STRATEGY_VETOES_OFF: "" }), "tp1_kz:on");
-  assert.equal(ruleVersionOf({ STRATEGY_VETOES_OFF: "gmi" }), "tp1_kz:on+vetoes_off:gmi");
-  assert.equal(ruleVersionOf({ STRATEGY_VETOES_OFF: "swing_sentiment,prophet", TP1_MIN_R: "1.2" }), "tp1_kz:on+tp1_min_r:1.2+vetoes_off:prophet,swing_sentiment");
+  assert.equal(ruleVersionOf({}), "tp1_kz:on+witness_rule@sw1b");
+  assert.equal(ruleVersionOf({ STRATEGY_VETOES_OFF: "" }), "tp1_kz:on+witness_rule@sw1b");
+  assert.equal(ruleVersionOf({ STRATEGY_VETOES_OFF: "gmi" }), "tp1_kz:on+vetoes_off:gmi+witness_rule@sw1b");
+  assert.equal(ruleVersionOf({ STRATEGY_VETOES_OFF: "swing_sentiment,prophet", TP1_MIN_R: "1.2" }), "tp1_kz:on+tp1_min_r:1.2+vetoes_off:prophet,swing_sentiment+witness_rule@sw1b");
   assert.deepEqual([vetoesOffRuleToken({}), vetoesOffRuleToken({ STRATEGY_VETOES_OFF: "x" })], [null, null]);
 });
 
