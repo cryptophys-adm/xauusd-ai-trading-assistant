@@ -85,6 +85,13 @@ import { ConclusionHero, NewsTab } from "../src/components/ThreadsPanel";
 import wr2Before from "../../../../test/fixtures/nexus-wr2/conclusion-before-sw1.json";
 import wr2After from "../../../../test/fixtures/nexus-wr2/conclusion-after-sw1.json";
 import wr2Stale from "../../../../test/fixtures/nexus-wr2/conclusion-after-sw1-stale-drivers.json";
+import n3Sample from "../../../../test/fixtures/nexus-n3/decision-parts-sample.json";
+import n3Joined from "../../../../test/fixtures/nexus-n3/decision-parts-joined.json";
+import n3Patterns from "../../../../test/fixtures/nexus-intel/chart-patterns.json";
+import n3Harmonics from "../../../../test/fixtures/nexus-harmonics/harmonics.json";
+import n3Orb from "../../../../test/fixtures/nexus-intel/orb.json";
+import { TechnicalAnalysisView, FastHarmonicsRow } from "../src/pages/TechnicalAnalysis";
+import { CalendarReleasesView } from "../src/pages/FundamentalAnalysis";
 import wr2Sw2 from "../../../../test/fixtures/nexus-wr2/conclusion-after-sw2.json";
 import { QuorumMeter, WitnessBoard } from "../src/components/WitnessBoard";
 import { MacroWitnessView } from "../src/components/MacroWitness";
@@ -1386,7 +1393,7 @@ const N1_VIEWS: Entry[] = [
   { name: "N1AccountOwner", View: () => <AccountMenu role="owner" variant="header" initialOpen />, fixture: {}, shows: ["Owner", "Switch account", "Sign out", 'href="/cdn-cgi/access/logout"', 'href="/account/switch"', 'role="menu"', 'aria-expanded="true"', "Signed in as owner"], hides: ["@", "Viewer"] },
   { name: "N1AccountViewer", View: () => <AccountMenu role="viewer" variant="mobile" initialOpen />, fixture: {}, shows: ["Viewer", "Switch account", "Sign out", "Signed in as viewer"], hides: ["@", "Owner"] },
   { name: "N1AccountClosed", View: () => <AccountMenu role="checking" variant="mobile" />, fixture: {}, shows: ["Checking", 'aria-expanded="false"'], hides: ['role="menu"'] },
-  { name: "N1SideNavViewer", View: () => <SideNav current="" mobile={false} choices={{}} onToggle={N1_NOOP} navigate={N1_NOOP} role="viewer" />, fixture: {}, shows: ["Command", "War Room", "Fundamental · 3", "System · 4"], hides: ["Execution", "Omega", "Risk Gates", "#/gating"] },
+  { name: "N1SideNavViewer", View: () => <SideNav current="" mobile={false} choices={{}} onToggle={N1_NOOP} navigate={N1_NOOP} role="viewer" />, fixture: {}, shows: ["Command", "War Room", "Fundamental · 4", "System · 4"], hides: ["Execution", "Omega", "Risk Gates", "#/gating"] },
   { name: "N1SideNavChecking", View: () => <SideNav current="" mobile={true} choices={{}} onToggle={N1_NOOP} navigate={N1_NOOP} role="checking" />, fixture: {}, shows: ["Command"], hides: ["Execution", "Risk Gates"] },
   { name: "N1SideNavOwner", View: () => <SideNav current="gating" mobile={false} choices={{}} onToggle={N1_NOOP} navigate={N1_NOOP} role="owner" />, fixture: {}, shows: ["Execution", ">Omega</a>", ">Risk Gates</a>", 'aria-current="page"'] },
   { name: "N1OwnerOnly", View: () => <OwnerOnly role="viewer" page="Risk Gates" />, fixture: {}, shows: ["Owner only", "Execution › Risk Gates", "Risk Gates is for the owner", "Back to War Room", "Sign out", "Switch account"], hides: ["Checking access"] },
@@ -1422,9 +1429,19 @@ const N2A_VIEWS: Entry[] = [
 
 // WR2 (owner "Ok semua", 2026-12-06): the witness board and the Macro witness over synthetic decisions (no price), before
 // and after the engine's SW1/SW1b (STRATEGY as context; MACRO and MACRO_DRIVERS merged): the UI reads counts and parts.
+// N3 (owner 2026-12-06): Fundamental › Analysis and Technical › Analysis over #882's sample record (placeholder ids, no
+// price) and the views' own fixtures: the parts, each chart's drawing and legend, a missing ref, the 1m/5m harmonics.
+const N3_VIEWS: Entry[] = [
+  { name: "N3TechnicalSw2", View: ({ d }) => <TechnicalAnalysisView parts={d} patterns={n3Patterns} harmonics={n3Harmonics} orb={n3Orb} />, fixture: n3Sample, shows: ["Technical witness", "Weight split", "Trend by timeframe", 'data-tf-chart="15m"', 'data-tf-chart="1D"', "1m and 5m harmonics"] },
+  { name: "N3TechnicalJoined", View: ({ d }) => <TechnicalAnalysisView parts={d} patterns={n3Patterns} harmonics={n3Harmonics} orb={n3Orb} />, fixture: n3Joined, shows: ["stale, left out", "not in the view now: nothing drawn"] },
+  { name: "N3TechnicalBeforeSw2", View: () => <TechnicalAnalysisView parts={{ error: "Not found" }} patterns={n3Patterns} harmonics={n3Harmonics} orb={n3Orb} />, fixture: {}, shows: ["arrives with the engine&#x27;s SW2", 'data-tf-chart="4H"'] },
+  { name: "N3FastHarmonics", View: () => <FastHarmonicsRow view={n3Harmonics} />, fixture: {}, shows: ["1m and 5m harmonics", 'href="/#/harmonics"'] },
+  { name: "N3MacroSw2", View: ({ d }) => <MacroWitnessView witnesses={[d?.macro]} extras={{ calendar: <CalendarReleasesView cal={null} /> }} />, fixture: n3Sample, shows: ["Weight split", "Narrative, not counted", 'href="/#/news"', "Economic calendar"] }
+];
+
 const WR2_VIEWS: Entry[] = [
-  { name: "Wr2BoardBeforeSw1", View: ({ d }) => <WitnessBoard witnesses={d?.engine?.witnesses} band={d?.engine?.rules?.quorum_lean_band} />, fixture: wr2Before, shows: ["Witnesses that vote (12)", "Context, not counted (2)", ">Strategy<", "Macro 24h", 'href="/#/correlations"', "data-witness-context"], hides: ["context, not counted"] },
-  { name: "Wr2BoardAfterSw1", View: ({ d }) => <WitnessBoard witnesses={d?.engine?.witnesses} band={d?.engine?.rules?.quorum_lean_band} />, fixture: wr2After, shows: ["Witnesses that vote (10)", "Context, not counted (3)", "context, not counted", 'href="/#/correlations"'], hides: ["Macro 24h"] },
+  { name: "Wr2BoardBeforeSw1", View: ({ d }) => <WitnessBoard witnesses={d?.engine?.witnesses} band={d?.engine?.rules?.quorum_lean_band} />, fixture: wr2Before, shows: ["Witnesses that vote (12)", "Context, not counted (2)", ">Strategy<", "Macro 24h", 'href="/#/fundamental-analysis"', "data-witness-context"], hides: ["context, not counted"] },
+  { name: "Wr2BoardAfterSw1", View: ({ d }) => <WitnessBoard witnesses={d?.engine?.witnesses} band={d?.engine?.rules?.quorum_lean_band} />, fixture: wr2After, shows: ["Witnesses that vote (10)", "Context, not counted (3)", "context, not counted", 'href="/#/fundamental-analysis"'], hides: ["Macro 24h"] },
   { name: "Wr2Quorum", View: ({ d }) => <QuorumMeter q={d?.engine?.quorum} need={d?.engine?.quorum?.share_needed_above} />, fixture: wr2After, shows: ["Quorum", "+24", "▲ 71%", "▼ 29%", "needs &gt; 50% a side", "bg-bull-fill", "bg-neutral-fill", "bg-bear-fill"] },
   { name: "Wr2MacroMerged", View: ({ d }) => <MacroWitnessView witnesses={d?.engine?.witnesses} />, fixture: wr2After, shows: ["Macro witness", 'data-macro-witness="merged"', "Macro War Room", "confidence", "Drivers: DXY and US 10Y", "DXY −0.3% over 24h, US 10Y −4 bp", "Counts in the quorum"], hides: ["left out, stale", "predates the merge"] },
   { name: "Wr2MacroStale", View: ({ d }) => <MacroWitnessView witnesses={d?.engine?.witnesses} />, fixture: wr2Stale, shows: ["left out, stale", 'data-macro-part="Drivers: DXY and US 10Y"', "opacity-50"] },
@@ -1703,7 +1720,8 @@ export const VIEWS: Entry[] = [
   ...WR_VIEWS,
   ...N2_VIEWS,
   ...N2A_VIEWS,
-  ...WR2_VIEWS
+  ...WR2_VIEWS,
+  ...N3_VIEWS
 ];
 
 /**

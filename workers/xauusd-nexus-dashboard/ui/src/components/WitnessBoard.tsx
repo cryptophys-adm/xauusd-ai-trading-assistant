@@ -10,6 +10,12 @@ import { STATUS_WORD, witnessBoard, type WitnessRow } from "../lib/witnesses";
 const signed = (x: number) => { const n = Math.round(x * 100); return n > 0 ? `+${n}` : `${n}`; };
 
 /** Pure: the quorum meter. Shares are of the directional weight, scaled here by it (1 - the neutral share). */
+/** N3 (owner 2026-12-06): a composite card's breakdown is its Analysis page. */
+const ANALYSIS_PAGE: Record<string, { href: string; title: string }> = {
+  MACRO: { href: "/#/fundamental-analysis", title: "The Macro witness and its parts: Fundamental › Analysis" },
+  TECHNICAL: { href: "/#/technical-analysis", title: "The Technical witness and its parts: Technical › Analysis" }
+};
+
 export function QuorumMeter({ q, need }: { q: any; need?: number | null }) {
   const n = Number(q?.neutral_share ?? 0), dir = Math.max(0, 1 - n);
   const lo = Number(q?.long_share ?? 0) * dir, sh = Number(q?.short_share ?? 0) * dir;
@@ -44,7 +50,7 @@ export function QuorumMeter({ q, need }: { q: any; need?: number | null }) {
 function Row({ r }: { r: WitnessRow }) {
   return (
     <li className="grid grid-cols-[5.5rem_2.6rem_minmax(0,1fr)_2.6rem] items-center gap-2 text-[11.5px]" title={r.note}>
-      {r.key === "MACRO" ? <a href="/#/correlations" className="truncate font-semibold text-fg underline decoration-white/25 underline-offset-2 hover:text-cyan-200" title="The Macro witness and its evidence: Fundamental › Macro Room">{r.name}</a> : <span className="truncate font-semibold text-fg">{r.name}</span>}
+      {ANALYSIS_PAGE[r.key] ? <a href={ANALYSIS_PAGE[r.key].href} className="truncate font-semibold text-fg underline decoration-white/25 underline-offset-2 hover:text-cyan-200" title={ANALYSIS_PAGE[r.key].title}>{r.name}</a> : <span className="truncate font-semibold text-fg">{r.name}</span>}
       <span className="text-right text-[10.5px] mono text-fg-2">{r.share != null ? pct(r.share) : "—"}</span>
       <DivergingBar value={r.lean} height={6} />
       <span className="text-right text-[11px] mono text-fg" title={leanLabel(r.lean)}>{r.lean == null ? "—" : signed(r.lean)}</span>

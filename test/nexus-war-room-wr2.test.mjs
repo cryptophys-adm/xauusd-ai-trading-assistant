@@ -92,7 +92,7 @@ test("WR2-3 the Macro evidence: merged (parts), a stale part left out, and a rec
 test("WR2-4 the views: the voters with their shares, context set apart (Strategy with its lean), Macro linking to the Macro Room; the panel's parts", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
   const after = html(u, u.WitnessBoard, { witnesses: fx("conclusion-after-sw1").engine.witnesses });
-  for (const t of ["Witnesses that vote (", "Context, not counted (", "context, not counted", 'href="/#/correlations"', "data-witness-context"]) assert.ok(after.includes(t), t);
+  for (const t of ["Witnesses that vote (", "Context, not counted (", "context, not counted", 'href="/#/fundamental-analysis"', "data-witness-context"]) assert.ok(after.includes(t), t);
   assert.ok(!after.includes("Macro 24h"));
   const before = html(u, u.WitnessBoard, { witnesses: fx("conclusion-before-sw1").engine.witnesses });
   assert.ok(before.includes("Macro 24h") && before.includes(">Strategy<"), "the old record's own cards");
@@ -120,7 +120,10 @@ test("WR2-5 the War Room's structure: decision → why → plan → context; no 
   assert.doesNotMatch(tp, /ROOM_TABS|>Open News</);
   assert.match(tp, /function useRoomCalls\(\)/, "each room tab carries its call");
   const corr = src("pages/Correlations.tsx");
-  assert.ok(corr.indexOf("<MacroWitness />") > 0 && corr.indexOf("<MacroWitness />") < corr.indexOf("<MacroRoom />"), "the Macro witness first");
+  // N3a (owner 2026-12-06): the Macro witness moved to Fundamental › Analysis; Macro Room links to it and keeps its narrative.
+  assert.doesNotMatch(corr, /<MacroWitness/);
+  assert.match(corr, /href="\/#\/fundamental-analysis"/);
+  assert.match(src("pages/FundamentalAnalysis.tsx"), /<MacroWitness extras=/);
   assert.match(src("components/MacroWitness.tsx"), /get\("\/api\/conclusion\/global"\)/, "an existing read");
 });
 

@@ -26,6 +26,8 @@ import Councils from "./pages/Councils";
 import Switches from "./pages/Switches";
 import Feeds from "./pages/Feeds";
 import News from "./pages/News";
+import FundamentalAnalysis from "./pages/FundamentalAnalysis";
+import TechnicalAnalysis from "./pages/TechnicalAnalysis";
 import { OwnerOnly } from "./components/OwnerOnly";
 import { ownerView, useRole } from "./lib/access";
 
@@ -47,7 +49,7 @@ export default function App() {
       window.removeEventListener("popstate", on);
     };
   }, []);
-  const PAGES: Record<string, () => JSX.Element> = { shadow: Shadow, scorecards: Scorecards, performance: Performance, correlations: Correlations, calendar: Calendar, alerts: Alerts, audit: Audit, status: Status, feeds: Feeds, aether: Aether, omega: Omega, gating: Gating, model: Model, amd: Amd, harmonics: Harmonics, structure: Structure, strategy: Strategy, orb: Orb, patterns: Patterns, liquidity: Liquidity, zones: Zones, neurons: Neurons, councils: Councils, switches: Switches, news: News };
+  const PAGES: Record<string, () => JSX.Element> = { shadow: Shadow, scorecards: Scorecards, performance: Performance, correlations: Correlations, calendar: Calendar, alerts: Alerts, audit: Audit, status: Status, feeds: Feeds, aether: Aether, omega: Omega, gating: Gating, model: Model, amd: Amd, harmonics: Harmonics, structure: Structure, strategy: Strategy, orb: Orb, patterns: Patterns, liquidity: Liquidity, zones: Zones, neurons: Neurons, councils: Councils, switches: Switches, news: News, "fundamental-analysis": FundamentalAnalysis, "technical-analysis": TechnicalAnalysis };
   const current = route in PAGES ? route : "";
   // N1-B: #/omega, /omega/ and #/gating render only for the confirmed owner (fail closed); otherwise OwnerOnly in their
   // place, so none of their reads is ever sent.

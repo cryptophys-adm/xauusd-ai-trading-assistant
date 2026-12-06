@@ -101,8 +101,8 @@ test("N2-4 the views: Today's TLDR without a correction control, headlines filte
 test("N2-5 the moves: the route, the menu, System Health's sources link; the War Room keeps its News tab first (owner 2026-12-06)", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
   assert.match(src("App.tsx"), /import News from "\.\/pages\/News";/);
-  assert.match(src("App.tsx"), /\bnews: News \};/);
-  assert.match(src("components/AppShell.tsx"), /\{ title: "Fundamental", items: \[\n\s+\{ label: "News", href: "\/#\/news", key: "news", icon: Newspaper \},\n\s+\{ label: "Economic Calendar"/);
+  assert.match(src("App.tsx"), /\bnews: News[,}]/);
+  assert.match(src("components/AppShell.tsx"), /\{ title: "Fundamental", items: \[\n\s+\{ label: "News", href: "\/#\/news", key: "news", icon: Newspaper \},\n[\s\S]*?\{ label: "Economic Calendar"/);
   // Owner 2026-12-06 ("tab news juga harus tetap ada seperti sebelumnya dengan urutan default: news, 15m, 1h, 4h, D1"):
   // the War Room's tab bar is News | 15m | 1H | 4H | D1 and every page load opens on News.
   assert.deepEqual(u.TABS.map(([k]) => k), ["NEWS", "M15", "H1", "H4", "D1"]);

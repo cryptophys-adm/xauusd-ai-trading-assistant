@@ -61,7 +61,7 @@ test("FSU1 NAV: System › Feature Switches is the last item of the last group, 
   assert.deepEqual([...intel.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Aether", "Strategy Agents", "Model Lab", "Neuron Budget"]);
   const app = src("App.tsx");
   assert.match(app, /import Switches from "\.\/pages\/Switches";/);
-  assert.match(app, /neurons: Neurons, councils: Councils, switches: Switches, news: News \};/); // N2: news last
+  assert.match(app, /neurons: Neurons, councils: Councils, switches: Switches, news: News, "fundamental-analysis": FundamentalAnalysis, "technical-analysis": TechnicalAnalysis \};/); // N2: news; N3: the Analysis pages last
   // The Omega page is not touched by FS1's page: it neither imports it nor posts to the feature-switch route.
   assert.doesNotMatch(src("pages/Omega.tsx"), /feature-switches|featureSwitches|Switches/);
 });
