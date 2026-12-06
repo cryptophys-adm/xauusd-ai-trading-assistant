@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { Check, Minus, ShieldAlert, Target, X } from "lucide-react";
 import { Badge, Hint, Panel, PollError, Skeleton, phaseOf } from "./ui";
 import { Stance, stanceColor } from "./Stance";
-import { DivergingBar, leanColor } from "./charts";
+import { DivergingBar } from "./charts";
 import { GLOBAL_PATH, useMarket, leanLabel } from "../lib/market";
 import { useWarRoom } from "../lib/warroom";
 import { candleWhen, pct, utc } from "../lib/format";
@@ -41,21 +41,6 @@ function checkLabel(id: string, rules: any): string {
   if (id === "quorum" && rules?.quorum_min != null) return `quorum > ${Math.round(Number(rules.quorum_min) * 100)}%`;
   if (id === "confidence" && rules?.min_confidence != null) return `confidence ≥ ${Math.round(Number(rules.min_confidence) * 100)}%`;
   return CHECK_TEXT[id] ?? id;
-}
-
-/** The Decision Engine's guardrails for one side: one chip per check. */
-function Guardrails({ side, g, rules }: { side: string; g: any; rules?: any }) {
-  if (!g) return null;
-  return (
-    <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
-      <span className={`mono w-10 shrink-0 font-bold ${side === "BUY" ? "text-bull" : "text-bear"}`}>{side}</span>
-      {(g.checks ?? []).map((c: any) => (
-        <span key={c.id} title={c.detail} className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 ${c.pass ? "border-ok-fill/30 text-ok" : "border-fault-fill/30 text-fault"}`}>
-          {c.pass ? <Check className="h-3 w-3" /> : <X className="h-3 w-3" />}{checkLabel(c.id, rules)}
-        </span>
-      ))}
-    </div>
-  );
 }
 
 /** A witness's lean as its row shows it: "slightly bullish +22". The row cuts it to w-32; the title holds it whole. */
@@ -212,7 +197,10 @@ function EngineView({ e, decision, left, leanBand, lead, band, zoneSuffix, shown
         <div className="min-w-[150px] flex-1 space-y-2 sm:max-w-[190px]">
           <ConfidenceMeter value={e.confidence} floor={e.rules?.min_confidence ?? null} />
           <div className="text-right text-[11px] tabular-nums text-fg-2">
-            15m close {e.bar_close ? String(e.bar_close).slice(11, 16) : "—"} UTC{e.bar_close && Number.isFinite(Date.parse(e.bar_close)) ? ` · ${gmt7ClockOf(Date.parse(e.bar_close))} GMT+7` : ""}
+            <div>15m close {e.bar_close ? String(e.bar_close).slice(11, 16) : "—"} UTC{e.bar_close && Number.isFinite(Date.parse(e.bar_close)) ? `, ${gmt7ClockOf(Date.parse(e.bar_close))} GMT+7` : ""}</div>
+            <div>decided in {e.latency_seconds ?? "—"}s</div>
+            {/* EZ1 (owner-approved 2026-11-23): the meta line carries the feed's scale. */}
+            {e.strategy?.price != null ? <div>{`price ${e.strategy.price.toFixed(2)} feed`}</div> : null}
             {left != null ? <div className={left > 0 ? "text-fg" : "text-muted"}>next decision {left > 0 ? mmss(left) : "due"}</div> : null}
           </div>
         </div>
@@ -275,7 +263,7 @@ function EngineView({ e, decision, left, leanBand, lead, band, zoneSuffix, shown
         <MarketContext c={e.context?.market} calendar={(e.witnesses ?? []).find((w: any) => w.key === "CALENDAR")} />
       </details>
 
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-white/8 pt-3">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-white/8 pt-3" data-decision-footer="">
         {modeRow}
         <CorrectionControl target={engineTarget(e)} />
       </div>

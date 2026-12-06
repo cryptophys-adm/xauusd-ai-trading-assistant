@@ -176,7 +176,8 @@ test("NR10 the nits: the bar's colour from the scaled value, SL+ its own hue, th
   assert.doesNotMatch(charts526, /emerald|rose|#fb7185|#34d399/i, "never emerald or rose");
   for (const t of ["Last sync", "Risk / trade", "Profit factor"]) assert.ok(perf.includes(t), t);
   for (const t of ["Last Sync", "Risk / Trade", "Profit Factor"]) assert.ok(!perf.includes(t), t);
-  assert.match(src("components/AssistantPanel.tsx"), /<SectionToggle title="Decision & plan"/);
-  // Follow-up of #518: w-36 hid the lean bar beside a status tag; w-32, cut with its full text in the title.
-  assert.match(src("components/GlobalDecision.tsx"), /<span className="w-32 shrink-0 truncate text-right text-\[11px\]" style=\{\{ color: leanColor\(r\.lean\) \}\} title=\{leanText\(r\.lean\)\}>\{leanText\(r\.lean\)\}<\/span>/);
+  // WR2 (owner "Ok semua", 2026-12-06): the decision leads unfolded; the one toggle left is "More context" (the regime).
+  assert.match(src("components/AssistantPanel.tsx"), /<SectionToggle title="More context"/);
+  // The witness lean (since WR2 on the witness board): the signed number in ink, its words in the title (see NF3).
+  assert.match(src("components/WitnessBoard.tsx"), /title=\{leanLabel\(r\.lean\)\}>\{r\.lean == null \? "—" : signed\(r\.lean\)\}<\/span>/);
 });

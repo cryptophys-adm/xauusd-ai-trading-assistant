@@ -82,6 +82,11 @@ import h3fWar from "../../../../test/fixtures/nexus-h3f/war-room.json";
 import h3fH1 from "../../../../test/fixtures/nexus-h3f/thread-h1.json";
 import h3fVerdicts from "../../../../test/fixtures/nexus-h3f/strategy-verdicts.json";
 import { ConclusionHero } from "../src/components/ThreadsPanel";
+import wr2Before from "../../../../test/fixtures/nexus-wr2/conclusion-before-sw1.json";
+import wr2After from "../../../../test/fixtures/nexus-wr2/conclusion-after-sw1.json";
+import wr2Stale from "../../../../test/fixtures/nexus-wr2/conclusion-after-sw1-stale-drivers.json";
+import { QuorumMeter, WitnessBoard } from "../src/components/WitnessBoard";
+import { MacroWitnessView } from "../src/components/MacroWitness";
 import n2Daily from "../../../../test/fixtures/nexus-n2/daily.json";
 import n2Hourly from "../../../../test/fixtures/nexus-n2/hourly.json";
 import n2Analysis from "../../../../test/fixtures/nexus-n2/analysis.json";
@@ -1366,7 +1371,7 @@ const WR_ORG = { status: "ok", organism: { market_state: "open", decision_engine
 const WR_ALERTS = { open: [{ kind: "calendar_value_missing", severity: "late" }], resolved_24h: [] };
 const WR_LANES = [{ key: "pull", label: "Pull adapter", tone: "late" as const, detail: "last bar 9m ago" }, { key: "ai", label: "AI Worker", tone: "ok" as const, detail: "ok" }];
 const WR_VIEWS: Entry[] = [
-  { name: "WrNextEvent", View: ({ d }) => <NextEventView v={d} now={WR_NOW} />, fixture: WR_CAL, shows: ["Next event", "Non-Farm Employment Change", "in 1h 27m", "Fri 04 Dec 15:30 UTC · USD · High", "180K", "227K", "gold ▼", "gold ▲", "no event risk", 'href="/#/calendar"'], hides: ["ISM Services PMI", "German Factory Orders"] },
+  { name: "WrNextEvent", View: ({ d }) => <NextEventView v={d} now={WR_NOW} />, fixture: WR_CAL, shows: ["Next event", "Non-Farm Employment Change", "in 1h 27m", "Fri 04 Dec 15:30 UTC</span><span>USD</span><span>high impact", "180K", "227K", "gold ▼", "gold ▲", "no event risk", 'href="/#/calendar"'], hides: ["ISM Services PMI", "German Factory Orders"] },
   { name: "WrNextEventRisk", View: ({ d }) => <NextEventView v={d} now={WR_NOW} />, fixture: { ...WR_CAL, risk: { active: [WR_CAL.events[1]] } }, shows: ["event risk"], hides: ["no event risk"] },
   { name: "WrNextEventNone", View: ({ d }) => <NextEventView v={d} now={WR_NOW} />, fixture: { fetched_at: wrIso(-30), events: [WR_CAL.events[0]] }, shows: ["No high-impact USD event ahead this week."] },
   { name: "WrMarqueeOwner", View: ({ d }) => <StatusMarqueeView items={tickerItems({ now: WR_NOW, owner: true, organism: d, alerts: WR_ALERTS, health: { items: WR_LANES, readFailed: [] }, feedFallback: { mode: "auto" }, shadow: { mode: "on" } })} />, fixture: WR_ORG,
@@ -1406,6 +1411,17 @@ const N2_VIEWS: Entry[] = [
   { name: "N2HourlyNone", View: () => <HourlyView list={{ items: [] }} />, fixture: {}, shows: ["No hourly news ingest yet."] },
   { name: "N2Shadow", View: ({ d }) => <ShadowView s={d} />, fixture: n2Shadow, shows: ['data-news-tab="shadow"', "1 day compared", "gold <b", ">100%<", ">50%<", "no live TradingView headlines (the news no longer reads them: RSS and GDELT)", "compared", "Fed patience · CB buying", "2026-11-20"] },
   { name: "N2ShadowNone", View: () => <ShadowView s={null} />, fixture: {}, shows: ["not compared yet", "No comparison yet."] }
+];
+
+// WR2 (owner "Ok semua", 2026-12-06): the witness board and the Macro witness over synthetic decisions (no price), before
+// and after the engine's SW1/SW1b (STRATEGY as context; MACRO and MACRO_DRIVERS merged): the UI reads counts and parts.
+const WR2_VIEWS: Entry[] = [
+  { name: "Wr2BoardBeforeSw1", View: ({ d }) => <WitnessBoard witnesses={d?.engine?.witnesses} band={d?.engine?.rules?.quorum_lean_band} />, fixture: wr2Before, shows: ["Witnesses that vote (12)", "Context, not counted (2)", ">Strategy<", "Macro 24h", 'href="/#/correlations"', "data-witness-context"], hides: ["context, not counted"] },
+  { name: "Wr2BoardAfterSw1", View: ({ d }) => <WitnessBoard witnesses={d?.engine?.witnesses} band={d?.engine?.rules?.quorum_lean_band} />, fixture: wr2After, shows: ["Witnesses that vote (10)", "Context, not counted (3)", "context, not counted", 'href="/#/correlations"'], hides: ["Macro 24h"] },
+  { name: "Wr2Quorum", View: ({ d }) => <QuorumMeter q={d?.engine?.quorum} need={d?.engine?.quorum?.share_needed_above} />, fixture: wr2After, shows: ["Quorum", "+24", "▲ 71%", "▼ 29%", "needs &gt; 50% a side", "bg-bull-fill", "bg-neutral-fill", "bg-bear-fill"] },
+  { name: "Wr2MacroMerged", View: ({ d }) => <MacroWitnessView witnesses={d?.engine?.witnesses} />, fixture: wr2After, shows: ["Macro witness", 'data-macro-witness="merged"', "Macro War Room", "confidence", "Drivers: DXY and US 10Y", "DXY −0.3% over 24h, US 10Y −4 bp", "Counts in the quorum"], hides: ["left out, stale", "predates the merge"] },
+  { name: "Wr2MacroStale", View: ({ d }) => <MacroWitnessView witnesses={d?.engine?.witnesses} />, fixture: wr2Stale, shows: ["left out, stale", 'data-macro-part="Drivers: DXY and US 10Y"', "opacity-50"] },
+  { name: "Wr2MacroTwoCards", View: ({ d }) => <MacroWitnessView witnesses={d?.engine?.witnesses} />, fixture: wr2Before, shows: ['data-macro-witness="two-cards"', "predates the merge", "Macro War Room", "Drivers: DXY and US 10Y"] }
 ];
 
 export const VIEWS: Entry[] = [
@@ -1677,7 +1693,8 @@ export const VIEWS: Entry[] = [
   ...GATING_VIEWS,
   ...N1_VIEWS,
   ...WR_VIEWS,
-  ...N2_VIEWS
+  ...N2_VIEWS,
+  ...WR2_VIEWS
 ];
 
 /**

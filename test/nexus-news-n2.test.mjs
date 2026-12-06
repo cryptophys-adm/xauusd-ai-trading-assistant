@@ -107,7 +107,7 @@ test("N2-5 the moves: the route, the menu, the War Room's tabs, System Health's 
   assert.deepEqual(u.TABS.map(([k]) => k), ["NEWS", "M15", "H1", "H4", "D1"], "NEWS stays a Tab for its readers");
   const tp = src("components/ThreadsPanel.tsx");
   assert.match(tp, /\{ROOM_TABS\.map\(/);
-  assert.match(tp, /<a href="\/#\/news"[^>]*>News ›<\/a>/);
+  assert.match(tp, /<a href="\/#\/news"[^>]*>Open News<\/a>/, "WR2: a verb, no glued arrow (Hallmark floor 10)");
   assert.doesNotMatch(tp, /function NewsTab\(|<NewsTab /, "the War Room's News tab view is gone");
   const st = src("pages/Status.tsx");
   assert.doesNotMatch(st, /<NewsSources \/>/);

@@ -4,6 +4,13 @@ This file is the single source of truth for repository changes. Topology and
 deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
+## 2026-12-06
+- feat(nexus): WR2, the War Room cleaned up and the Macro witness under Fundamental (owner "Ok semua", 2026-12-06, after the mockup; "Clean up juga di war room dan beautify nexus > war room", "kompromikan sebagai witness dan evidencenya di fundamental"). UI only: no engine file, no new read.
+  - The Decision Engine card reads decision → why → plan → context; the witness board (`lib/witnesses.ts`, `components/WitnessBoard.tsx`) reads `counts` from the record (STRATEGY as context after SW1; a record before it counts as before); the technical split leaves out `counts: false`.
+  - Fundamental › Macro Room opens with the Macro witness (`lib/macroWitness.ts`, `components/MacroWitness.tsx`): the merged card's `parts` or the older two cards; a stale part left out.
+  - Dropped: the per-timeframe trend, agents' consensus and 24h drivers cards, the gauge, the old footer lines; the room tabs carry each room's call. Hallmark floor: bars by `transform: scaleX`, `:root` tokens for the font, scrollbar and focus colours, `.btn:active`.
+  - Tests: test/nexus-war-room-wr2.test.mjs WR2-1 to WR2-6; render-check Wr2* (6); the pinned tests of the old layout updated (EP4, HC6, the dashboard test, EZ1-8, N2-5, NF3, NR10, NT10, VAL1B-3/5, WR1).
+
 ## 2026-12-05
 - feat(nexus): N2, Fundamental › News (`#/news`; the doc's section "New page: Fundamental › News", relayed by the orchestrator 2026-12-05). Read-only, over the AI Worker's existing news routes: no new feed, cron or model call.
   - `pages/News.tsx`, `lib/news.ts`: five linkable tabs, Today (News Daily's TLDR, counts, 24h moves), Headlines (filterable by bias), Hourly (the ingests, each opening its headlines by source), Shadow (`/api/news/shadow-compare`), Sources (the News sources panel, moved from System Health, which keeps a link). Menu: Fundamental is News, Economic Calendar, Macro Room (26 items).

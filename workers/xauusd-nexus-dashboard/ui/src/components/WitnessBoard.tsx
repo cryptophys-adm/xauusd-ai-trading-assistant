@@ -27,7 +27,7 @@ export function QuorumMeter({ q, need }: { q: any; need?: number | null }) {
       <div className="relative">
         <div className="flex h-2.5 gap-px overflow-hidden rounded-full bg-white/5" role="img" aria-label={`of all the witnesses' weight: ${pct(lo)} long, ${pct(n)} neither way, ${pct(sh)} short`}>
           <span className="bg-bull-fill" style={{ width: `${lo * 100}%` }} />
-          <span className="bg-neutral-fill/70" style={{ width: `${n * 100}%` }} />
+          <span className="bg-neutral-fill" style={{ width: `${n * 100}%` }} />
           <span className="bg-bear-fill" style={{ width: `${sh * 100}%` }} />
         </div>
         {typeof need === "number" && need > 0 && need < 1 ? (

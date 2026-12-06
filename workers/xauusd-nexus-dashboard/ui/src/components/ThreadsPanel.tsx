@@ -9,7 +9,7 @@ import { Badge, Hint, PollError, PollStrip, Skeleton } from "./ui";
 import { useWarRoom } from "../lib/warroom";
 import { threadPath, useMarket } from "../lib/market";
 import { ROOM_TABS, useTab, tabLabel, type Tab } from "../lib/tab";
-import { ago, candleWhen, pct, utc } from "../lib/format";
+import { candleWhen, pct, utc } from "../lib/format";
 import { CorrectionControl, ROW } from "./Correction";
 import { roomConclusionTarget, roomMessageTarget } from "../lib/corrections";
 

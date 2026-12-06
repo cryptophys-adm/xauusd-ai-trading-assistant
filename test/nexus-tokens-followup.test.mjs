@@ -42,10 +42,12 @@ test("NF2 the shadow switch: OFF by the owner is off (grey, no pulse); only the 
   assert.doesNotMatch(s, /pulse=\{known && !state\.allowed\}/);
 });
 
-test("NF3 the witness lean label: w-32, cut, its full text in the title (the lean bar stays beside a status tag)", () => {
-  const gd = src("components/GlobalDecision.tsx");
-  assert.match(gd, /<span className="w-32 shrink-0 truncate text-right text-\[11px\]" style=\{\{ color: leanColor\(r\.lean\) \}\} title=\{leanText\(r\.lean\)\}>\{leanText\(r\.lean\)\}<\/span>/);
-  assert.doesNotMatch(gd, /w-36 shrink-0 whitespace-nowrap/);
+test("NF3 the witness lean label: since WR2 the signed lean in ink (the bar carries the colour), its words in the title", () => {
+  // WR2 (owner "Ok semua", 2026-12-06; Hallmark data-viz: text never wears the data colour): the witness board's row.
+  const wb = src("components/WitnessBoard.tsx");
+  assert.match(wb, /<span className="text-right text-\[11px\] tabular-nums text-fg" title=\{leanLabel\(r\.lean\)\}>\{r\.lean == null \? "—" : signed\(r\.lean\)\}<\/span>/);
+  assert.doesNotMatch(wb, /style=\{\{ color: leanColor/, "no lean-coloured text");
+  assert.doesNotMatch(src("components/GlobalDecision.tsx"), /w-36 shrink-0 whitespace-nowrap/);
 });
 
 test("NF4 Performance: the terminal \"not connected\" is off grey, \"connected\" ok", () => {
