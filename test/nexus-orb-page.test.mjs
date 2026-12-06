@@ -54,7 +54,7 @@ const sec = (iso) => Date.parse(iso) / 1000;
 test("OR1 NAV and PAGES: Opening Range (ORB) at /#/orb, key orb, icon Sunrise; the Technical order (N1)", () => {
   const shell = src("components/AppShell.tsx");
   const intel = shell.slice(shell.indexOf('{ title: "Technical"'), shell.indexOf('{ title: "Intelligence"'));
-  assert.deepEqual([...intel.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Market Structure", "Supply & Demand", "Liquidity", "AMD Cycle", "Opening Range (ORB)", "Chart Patterns", "Harmonics"]);
+  assert.deepEqual([...intel.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Analysis", "Market Structure", "Supply & Demand", "Liquidity", "AMD Cycle", "Opening Range (ORB)", "Chart Patterns", "Harmonics"] /* N3 (owner 2026-12-06): Technical › Analysis first */);
   assert.match(intel, /\{ label: "Opening Range \(ORB\)", href: "\/#\/orb", key: "orb", icon: Sunrise \}/);
   assert.match(shell, /import \{[^}]*\bSunrise\b[^}]*\} from "lucide-react";/);
   const app = src("App.tsx");
