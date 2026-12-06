@@ -145,6 +145,12 @@ export const LEAN = 0.15;
 export const QUORUM_DECAY_PER_HOUR = 0.9;
 export const MIN_RRR = STRATEGY_PARAMS.min_rrr;
 export const MIN_CONFIDENCE = STRATEGY_PARAMS.min_confidence;
+/**
+ * The witness rule each decision record carries (`witness_rule`), as `confidence_prompt` carries its wording, so a reader that
+ * replays or compares decisions can tell the eras apart (orchestrator 2026-12-06): "sw1" the STRATEGY card is context only
+ * (src/strategy-witness.mjs), "sw1b" also the one MACRO witness (src/macro-witness.mjs). A record without it is from before.
+ */
+export const WITNESS_RULE = "sw1b";
 /** The council's confidence wording: "v2" defines it as its own judgement of the stance (owner 2026-11-17, fix b). */
 export const COUNCIL_CONFIDENCE_PROMPT = "v2";
 export const COUNCIL_DEADLINE_MS = 90_000;
@@ -2163,7 +2169,7 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     strategy_execution: guards.strategy_execution === true,
     agent_confidence: guards.agent_confidence ?? null,
     agent_confidence_prev: previous && previous.decision_key !== key && Date.parse(barClose) - Date.parse(previous.bar_close) === 15 * 60_000 ? previous.agent_confidence ?? null : null,
-    quorum, witnesses: cards,
+    quorum, witnesses: cards, witness_rule: WITNESS_RULE,
     guardrails: { long: { allowed: guards.long.allowed, checks: guards.long.checks, entry_trigger: guards.long.entry_trigger ?? null }, short: { allowed: guards.short.allowed, checks: guards.short.checks, entry_trigger: guards.short.entry_trigger ?? null } },
     // Z2: the side the zone_ahead check alone held back, with its plan and the opposing zone ahead; absent otherwise.
     ...(zoneBlockedOf(guards, d) ? { zone_blocked: zoneBlockedOf(guards, d) } : {}),

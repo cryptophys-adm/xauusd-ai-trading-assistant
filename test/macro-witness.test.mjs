@@ -137,6 +137,8 @@ test("MW-7 the real capture: one MACRO card in the record, no MACRO_DRIVERS card
   const d = JSON.parse(env.DB.raw.prepare("SELECT decision_json FROM engine_decisions").get().decision_json);
   assert.deepEqual(d.witnesses.filter((c) => c.key.startsWith("MACRO")).map((c) => [c.key, c.label, c.weight]), [["MACRO", "Macro", 0.0552]]);
   assert.ok(d.witnesses.find((c) => c.key === "MACRO").parts, "the parts are stored");
+  // The era token (orchestrator 2026-12-06): every record names the witness rule it was decided under, price-free.
+  assert.deepEqual([d.witness_rule, de.WITNESS_RULE], ["sw1b", "sw1b"]);
   assert.deepEqual(d.quorum, de.quorumOf(d.witnesses, { now: Date.parse(d.decided_at) - 5_000 }));
   for (const k of ["MACRO_WITNESS_MODE", "SW1B_MODE", "MACRO_MERGE_MODE"]) assert.equal(switchByKey(k) ?? null, null, "the owner: live, no switch");
 });

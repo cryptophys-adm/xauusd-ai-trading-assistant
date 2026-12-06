@@ -48,24 +48,30 @@ const SCENARIOS = [
   ["trend", {}, "intraday", () => loaded({ regime: "normal-trending" })]
 ];
 const MAIN = {
+  // SW1b (2026-12-06): re-pinned again. Every decision record carries `witness_rule` "sw1b" (the witness era token); nothing else in this output moved.
   // SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
   // quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
-  buy: ["7a382bb3ef9ab3f79b1224b952af0d31d131043ec229d1220a8259ca26f32c1a", "ef6b64b10efe9b80f4905a7756e853d3e5897b009a5c0dcb06d162c9e33d8214", 2],
+  buy: ["6639573152b0ef2b6bc9a5398b5ead740646305883f25af4f9b296914e680f0b", "ef6b64b10efe9b80f4905a7756e853d3e5897b009a5c0dcb06d162c9e33d8214", 2],
+  // SW1b (2026-12-06): re-pinned again. Every decision record carries `witness_rule` "sw1b" (the witness era token); nothing else in this output moved.
   // SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
   // quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
-  wait: ["4c1007ce4d60bfe54f48b812dd4e36df2388fb104979ecd59d6606db21d2c5f4", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945", 0],
+  wait: ["98dea3a75355d901333407a64a77059bcaa75491aff5e125bc9ad8fc2a190587", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945", 0],
+  // SW1b (2026-12-06): re-pinned again. Every decision record carries `witness_rule` "sw1b" (the witness era token); nothing else in this output moved.
   // SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
   // quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
-  skip: ["3216b7d82e39ecc9a71377cd7bcbfa2fb5523bcdc4ebc2049141bde3f7aee565", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945", 0],
+  skip: ["37e0bbbec00f1fe290507c76e4970d95260a7d6a835a232de416afcdf52cf1fe", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945", 0],
+  // SW1b (2026-12-06): re-pinned again. Every decision record carries `witness_rule` "sw1b" (the witness era token); nothing else in this output moved.
   // SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
   // quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
-  asked: ["3ac7e9039a6c672129deba21290479751295abdd4d3ba5f9afa00ab93efbf742", "d8fda0059bc69b8604fdbd241085432c053564459fc1e47691e1a63b3802e872", 3],
+  asked: ["18b3d91f5b0919a19992a3eb56467d106d44bd71a2d4ae46ce95f22ce78c99a6", "d8fda0059bc69b8604fdbd241085432c053564459fc1e47691e1a63b3802e872", 3],
+  // SW1b (2026-12-06): re-pinned again. Every decision record carries `witness_rule` "sw1b" (the witness era token); nothing else in this output moved.
   // SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
   // quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
-  scalp: ["944059273e341d19353def72f35f726383bf93ffcd5a73fe3d471f4c0ed7b162", "549ff583be963b22aa2ff76ce475357417125e8a27e6860ffa5dc3a265ae8752", 2],
+  scalp: ["735a7dc52c7241fbe4c9be9dbd0c653c1ccaca483ebfef04a1ed200bcaea4a8d", "549ff583be963b22aa2ff76ce475357417125e8a27e6860ffa5dc3a265ae8752", 2],
+  // SW1b (2026-12-06): re-pinned again. Every decision record carries `witness_rule` "sw1b" (the witness era token); nothing else in this output moved.
   // SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
   // quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
-  trend: ["95d06c5ffe11bd4242c17984d275160a711f909f34068aa90af33a30f0344005", "37fe05f53c7db0805ddb2f76af3898cd6c6af3c7f7d41a7f5167d9a2109d9f0c", 1]
+  trend: ["ba8192a5f011ba04180baf3fab685d512bdd4a6baa4e9dceaf1748ca76d9df0f", "37fe05f53c7db0805ddb2f76af3898cd6c6af3c7f7d41a7f5167d9a2109d9f0c", 1]
 };
 // shadowModeDecisions' output without `full`, hashed on main 8548865.
 const PURE_MAIN = {

@@ -461,9 +461,10 @@ test("MSH-15 off is byte-identical: the decision record, the plan setups and sta
   assert.deepEqual(off.decided, { status: "decided", stance: "BUY", source: "fallback" });
   assert.deepEqual(off.selector.runs.map((r) => r.status), ["unchanged", "unchanged", "changed"]);
   assert.deepEqual({ decision: sha(off.decision_json), plan_rows: sha(off.plan_rows), plan_state: sha(off.plan_state), selector: sha(off.selector), learning: off.learning }, {
+    // SW1b (2026-12-06): re-pinned again. Every decision record carries `witness_rule` "sw1b" (the witness era token); nothing else in this output moved.
     // SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
     // quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
-    decision: "fe1bc293cada4a4952dda395bf43080f9bd988c14f5ea27991d607afc780ce8c",
+    decision: "4c3a55d735e48c64442737983d1ed77a394ef875d745bdbe29fb9e9838234f48",
     plan_rows: "663c461aa4ea51a3a8e201fbc690743c5ba34e602cc0c32e7260c40af111e8ac",
     plan_state: "2fa572e5ba680b30248fc0a1e125bd8ccc0f4257b0eb9f47760a98746b1a406f",
     selector: "5f17a243940b818b803c566632af458bebd87b56420d86faff09e5e78d11fa31",
