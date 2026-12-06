@@ -84,6 +84,7 @@ import { mssWitnessMode, mssReading, withMssWitness, mssWitnessRecord } from "./
 import { withoutStrategyWitness, WITNESS_RULE } from "./strategy-witness.mjs";
 import { compositeCard, compositeQuorumParts, partOf, sw2Weights, MACRO_PARTS, TECHNICAL_PARTS } from "./composite-witness.mjs";
 import { sessionLean } from "./session-lean.mjs";
+import { amdPart, harmonicsFromBars, liquidityPart, patternsPart, structurePart } from "./technical-parts.mjs";
 import { keyLevelSetRecord, klsInForce } from "./key-level-set.mjs";
 import { wornZoneObstacleRecord, isWornZone, withQuorum, zoneSkip, trendExempt } from "./worn-zone-obstacle.mjs";
 import { ictSetupMode, analyzeIctSetup, ictConflictCaution, ictConfluenceNote, ictSetupRecord } from "./ict-setup.mjs";
@@ -394,6 +395,28 @@ export function quorumOf(cards, { now = Date.now(), decayPerHour = QUORUM_DECAY_
     witnesses: counting.length, weight: r2(allWeight),
     share_needed_above: shareNeededAbove
   };
+}
+
+// ---------------------------------------------------------------- the Technical card's readings
+/**
+ * Pure (SW2): the readings of the Technical group the Technical card's new parts vote with (src/technical-parts.mjs), from
+ * state the engine already holds at the decision: the MSS bars (structure), lens B's state (liquidity), the AMD analysis, the
+ * key-level agent's patterns with their calibration (patterns) and the harmonic PRZ reading (harmonics). Never throws.
+ */
+export function technicalReadings({ inputs = {}, strategy = null, liquidity = null, now = Date.now() } = {}) {
+  const safe = (fn) => { try { return fn() ?? undefined; } catch { return undefined; } };
+  // Each reading computed here from the bars, as its Nexus page computes it, never from a switch's "record" output: a switch
+  // left at "record" (MSS_WITNESS_MODE, the AMD modes, HARMONIC_PRZ_LEVELS) changes no decision, the card's parts included.
+  const bars = { "15": (inputs?.m15Bars ?? []).slice(-160), "60": (inputs?.h1Bars ?? []).slice(-160) };
+  const amd = safe(() => { const a = amdInputsOf({ strategy, liquidityState: liquidity?.state ?? null, m15Snapshot: inputs?.m15Snapshot ?? null, now }); return analyzeAmd(inputs?.amdBars ?? inputs?.m15Bars ?? [], { atr1h: strategy?.atr_h1 ?? null, htfBias: a.htfBias, corroboration: a.corroboration }); });
+  const out = {
+    structure: safe(() => structurePart(bars, now)),
+    liquidity: safe(() => liquidityPart(liquidity, now)),
+    amd: safe(() => amdPart(amd, now)),
+    patterns: safe(() => patternsPart(strategy?.key_levels?.patterns ?? null, now, { calibration: inputs?.patternCalibration ?? null })),
+    harmonics: safe(() => harmonicsFromBars({ "1m": inputs?.m1Bars, "5m": inputs?.m5Bars, "15m": inputs?.m15Bars, "1H": inputs?.h1Bars, "4H": inputs?.h4Bars, "1D": inputs?.d1Bars }, now))
+  };
+  return Object.fromEntries(Object.entries(out).filter(([, v]) => v));
 }
 
 // ---------------------------------------------------------------- composite sentiment
@@ -1530,7 +1553,7 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   let consensus = null;
   const passes = (plan) => agentPlanPasses(plan, { target_rule: scalp ? "nearest" : "rrr", min_rrr: thresholds.min_rrr, ...(keyZone ? { tp1_min_r: tp1MinR } : {}) });
   try { consensus = agentsConsensus(plans, { records: agentRecords, statuses, passes }); } catch { consensus = null; }
-  const context = { regime, correlations, session, calendar: loaded?.calendar ?? null, calendar_all: loaded?.calendar_all ?? null, now, m15Bars: loaded?.inputs?.m15Bars ?? null, technical: loaded?.technical ?? null, independent: independentWitnesses(loaded, { now }), strategy_agents: consensus };
+  const context = { regime, correlations, session, calendar: loaded?.calendar ?? null, calendar_all: loaded?.calendar_all ?? null, now, m15Bars: loaded?.inputs?.m15Bars ?? null, technical: loaded?.technical ?? technicalReadings({ inputs, strategy, liquidity: loaded?.liquidity ?? null, now }), independent: independentWitnesses(loaded, { now }), strategy_agents: consensus };
   // The witness weights (owner 2026-11-11: "harusnya bobot itu dinamis sesuai dengan auto tune yang ada di
   // aether"): the set the auto-tuning activated (src/witness-tuning.mjs: replay, discovery and holdout,
   // reverse shadow), loaded by runDecisionEngine; else B-11 (source "default") or the base set ("base").

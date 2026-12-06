@@ -252,15 +252,15 @@
         "key": "TECHNICAL",
         "label": "Technical",
         "role": "the rule-based chart-reading voice: trend, zones and key levels, regime, session",
-        "weight": 0,
-        "counts": false,
-        "available": false,
+        "weight": 0.03,
+        "counts": true,
+        "available": true,
         "stale": false,
-        "lean": null,
+        "lean": 0,
         "side": "NEUTRAL",
         "decision": null,
         "confidence": null,
-        "at": null,
+        "at": "2026-12-02T08:52:00.000Z",
         "state": null,
         "phase": null
       }
@@ -268,13 +268,13 @@
     "liquidity": null
   },
   "quorum": {
-    "score": 0.36,
+    "score": 0.34,
     "bias": "BULLISH",
     "long_share": 0.91,
     "short_share": 0.09,
-    "neutral_share": 0,
-    "witnesses": 6,
-    "weight": 0.77,
+    "neutral_share": 0.04,
+    "witnesses": 7,
+    "weight": 0.8,
     "share_needed_above": 0.5,
     "quorum_min": 0.5,
     "lean": 0.15
@@ -1873,12 +1873,12 @@
       "would_change": false,
       "to": null,
       "quorum_without": {
-        "score": 0.36,
+        "score": 0.34,
         "long_share": 0.91,
         "short_share": 0.09
       },
       "quorum_with": {
-        "score": 0.36,
+        "score": 0.34,
         "long_share": 0.91,
         "short_share": 0.09
       }
