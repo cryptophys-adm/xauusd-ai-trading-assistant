@@ -468,6 +468,14 @@ export const FEATURE_SWITCHES = Object.freeze([
   }),
   // ---- Liquidity lens and calendar
   entry({
+    // NEWS_GEOPOLITICS_MODE (src/news-geopolitics.mjs; owner 2026-12-05, "pastikan geo politic juga menjadi issue
+    // related"): News Daily's TLDR feeds the strategy engine (riskChecks, the swing sentiment veto), so "on" changes its
+    // news input. Not an era switch (no ENGINE_CODE file changes). The news Worker tags the headlines under its own var.
+    key: "NEWS_GEOPOLITICS_MODE", label: "Geopolitical news", group: "lens",
+    description: "The owner, 2026-12-05: \"pastikan geo politic juga menjadi issue related\". The news Worker tags a headline about war, military escalation, sanctions, attacks or a ceasefire GEOPOLITICS (before, such a headline was dropped unless it named gold, oil or the dollar), and keeps them in a list of their own beside the market headlines (under on, one list, and GDELT is also asked for geopolitical, sanctions and safe haven). on: those headlines are news like any other: they enter the hour's articles, News Daily's tags and its TLDR (which the strategy engine reads), and the News Analyst reads geopolitical risk as gold news (escalation usually supports gold as a safe haven, de-escalation usually weighs on it). record: nothing the engine reads changes (the hour's articles, the tags and the TLDR input are as under off); the headlines are stored beside them and shown on Nexus (Fundamental › News › Headlines, the Geopolitics filter). off: as before; geopolitical-only headlines are left out.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return ["on", "record", "off"].includes(v) ? v : "off"; }
+  }),
+  entry({
     key: "LIQUIDITY_WITNESS", label: "Liquidity card for the council", group: "lens",
     description: "B15: lens B's LIQUIDITY card beside the witnesses, for the council only (never the quorum, the guardrails or the weights); off: no card and the council's prompt as before.",
     values: ["on", "off"], default_value: "on", config_value: "on", read: onUnlessOff

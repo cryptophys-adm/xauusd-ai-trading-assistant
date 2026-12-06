@@ -32,68 +32,68 @@
     "intraday": {
       "decisions": 807,
       "long": {
-        "now_pass": 11,
-        "now_fail": 7
+        "now_pass": 17,
+        "now_fail": 10
       },
       "short": {
-        "now_pass": 6,
-        "now_fail": 9
+        "now_pass": 10,
+        "now_fail": 17
       }
     },
     "scalp": {
       "decisions": 403,
       "long": {
-        "now_pass": 1,
-        "now_fail": 7
+        "now_pass": 5,
+        "now_fail": 5
       },
       "short": {
-        "now_pass": 1,
-        "now_fail": 10
+        "now_pass": 8,
+        "now_fail": 9
       }
     },
     "swing": {
       "decisions": 201,
       "long": {
-        "now_pass": 4,
+        "now_pass": 0,
         "now_fail": 5
       },
       "short": {
         "now_pass": 1,
-        "now_fail": 2
+        "now_fail": 0
       }
     },
     "range": {
       "decisions": 201,
       "long": {
         "now_pass": 2,
-        "now_fail": 1
+        "now_fail": 4
       },
       "short": {
-        "now_pass": 2,
-        "now_fail": 2
+        "now_pass": 4,
+        "now_fail": 1
       }
     }
   },
   "stance": {
-    "differing": 26,
+    "differing": 42,
     "transitions": {
-      "SELL->BUY": 4,
-      "SELL->WAIT": 7,
-      "WAIT->BUY": 2,
-      "WAIT->SELL": 3,
-      "BUY->WAIT": 7,
-      "BUY->SELL": 3
+      "WAIT->BUY": 4,
+      "SELL->BUY": 6,
+      "WAIT->SELL": 7,
+      "BUY->WAIT": 11,
+      "SELL->WAIT": 10,
+      "BUY->SELL": 4
     }
   },
   "tuner": {
     "scored": 1612,
-    "proposed_better": 2,
-    "active_better": 10,
-    "p_value": 0.9968,
+    "proposed_better": 5,
+    "active_better": 13,
+    "p_value": 0.9846,
     "proposed_accuracy": 0.527,
     "active_accuracy": 0.531,
-    "proposed_entries": 663,
-    "active_entries": 672,
+    "proposed_entries": 661,
+    "active_entries": 671,
     "minimum_sample": 200,
     "meets_minimum_sample": true,
     "significance": 0.05,
