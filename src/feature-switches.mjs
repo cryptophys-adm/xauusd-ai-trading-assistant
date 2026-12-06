@@ -571,6 +571,14 @@ export const FEATURE_SWITCHES = Object.freeze([
     description: "MA1 (b): the daily decision model (LightGBM) may reach the Decision Engine council as advice once its own prospective record passes the baseline's gate (300 decisions per side, p < 0.05, AUC ≥ 0.55; a model older than 48 hours never). off: the gate still runs and records would_promote, nothing reaches the council. With both models connected, the one with the higher worse-side skill advises (a tie: the baseline). The guardrails still decide what can trade.",
     values: ["on", "off"], default_value: "off", config_value: null, read: offUnlessOn
   }),
+  // RSI-1 P1 (docs/RFC_RSI1_RECURSIVE_SELF_IMPROVEMENT.md, owner 2026-12-06): the improvement ledger's switch. The rule is
+  // rsiMode's (src/improvement-ledger.mjs); test RSI-FS pins the two equal. Not an era switch and no mode-evidence restart:
+  // it only records, it changes no loop, decision or timing.
+  entry({
+    key: "RSI_MODE", label: "Self-improvement ledger (RSI-1)", group: "knowledge",
+    description: "RSI-1 P1: record writes one improvement_ledger row each time a self-improvement loop (witness weights, council knobs, room guardrail, lens weights, agent status, confidence and pattern calibration, plan learner, Omega policy, learned knowledge, breakers) applies or rolls back a change, closes each row with its realised effect once its window ends, and builds the weekly RSI report (Monday, GET /api/rsi/report). Records only: no loop, decision or timing changes. off writes nothing.",
+    values: ["record", "off"], default_value: "off", config_value: "record", read: (raw) => (s(raw) === "record" ? "record" : "off")
+  }),
   // ---- Omega engine, the owner's settings (D1 omega_settings; the Omega settings page's write path)
   entry({
     key: "profit_lock_gate", label: "Profit-lock gate", group: "omega", worker: "omega", write: "omega-settings", resolve: "omega-settings", era_switch: true,
