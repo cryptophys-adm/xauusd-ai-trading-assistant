@@ -241,6 +241,7 @@ import { runSignalLedger, readLedger, ingestStrategy, ingestDecision, ensureLedg
 import { runPatternCalibration, readPatternCalibration } from "./pattern-calibration.mjs";
 import { runPlanLearning, readPlanLearning, planAdviceFor, planLearningMode } from "./plan-learning.mjs";
 import { agentStatuses, agentCatalog, strategyAgentsMode, suspendedAgents, suspendedPatterns, syncAgentBreaker, DEFAULT_AGENT } from "./strategy-agents.mjs";
+import { agentPolicyMode, agentPolicyStep, readAgentPolicy, policyView, policyStatuses, withAgentPolicy } from "./agent-policy.mjs";
 import { runModelDataset, readModelDataset, readModelDatasetSummary, loadLabeledRows } from "./model-dataset.mjs";
 import { runModelBaseline, readBaseline, baselineStatus, prospectiveRecord } from "./model-baseline.mjs";
 import { readGbm, gbmStatus, readGbmPromotion } from "./model-gbm.mjs";
@@ -1532,7 +1533,9 @@ async function decideBar(env: Env, barClose: string | null, now = Date.now()): P
     recordSignal: async (d: unknown) => { await ensureLedgerSchema(env.DB); return ingestDecision(env, d); }
   };
   try {
-    const result = barClose ? await runDecisionEngine(env, { barClose, now, ...deps }) : await runPendingDecision(env, { now, ...deps });
+    // AG1 (src/agent-policy.mjs): with AGENT_POLICY_MODE "on" the run reads the policy's agent statuses (env.AGENT_POLICY_STATE).
+    const runEnv = await withAgentPolicy(env);
+    const result = barClose ? await runDecisionEngine(runEnv, { barClose, now, ...deps }) : await runPendingDecision(runEnv, { now, ...deps });
     const decided = result.status !== "disabled" && result.status !== "already_decided" && result.status !== "too_soon" && result.status !== "market_closed";
     if (decided) console.log("decision_engine", JSON.stringify(result));
     // ADR-0015: the new decision to the open pages at once.
@@ -2538,7 +2541,10 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
     // made for, its measured record from the plan learner, and for the latest decision each agent's plan
     // and the one the trade took.
     try {
-      const [state, latest, reco, council, veto, cdGate] = await Promise.all([readPlanLearning(env), decisionEngineEnabled(env) ? readLatestDecision(env) : Promise.resolve(null), readRecommendations(env), readCouncilVerdicts(env), agentVetoStatus(env).catch(() => null), cdGateStatus(env).catch(() => null)]);
+      const [state, latest, reco, council, veto, cdGate, policyState] = await Promise.all([readPlanLearning(env), decisionEngineEnabled(env) ? readLatestDecision(env) : Promise.resolve(null), readRecommendations(env), readCouncilVerdicts(env), agentVetoStatus(env).catch(() => null), cdGateStatus(env).catch(() => null), readAgentPolicy(env)]);
+      // AG1: the policy's statuses and reasons beside the status in force (equal in "on"; recorded only in "record").
+      const pview = policyView(policyState) as Record<string, any> | null;
+      const statusEnv = agentPolicyMode(env) === "on" && policyState ? { ...env, AGENT_POLICY_STATE: policyState } : env;
       const verdicts = (((council as Record<string, any> | null)?.verdicts ?? {}) as Record<string, any>);
       const d = latest as Record<string, any> | null;
       const records = ((state as Record<string, any> | null)?.agents ?? []) as Array<Record<string, any>>;
@@ -2547,7 +2553,8 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
         status: "ok", mode: strategyAgentsMode(env), default_agent: DEFAULT_AGENT,
         // The recommendation cards (RFC §3), from KV: computed on the ledger step, never on this poll.
         recommendations: reco ? { computed_at: (reco as Record<string, any>).computed_at ?? null, context: (reco as Record<string, any>).context ?? null } : null,
-        agents: agentCatalog(agentStatuses(env, { records }), { suspended: suspendedAgents(records).map((x) => x.id) }).map((a) => { const c = cards.find((x) => x.id === a.id) ?? null; return { ...a, record: records.find((r) => r.agent === a.id) ?? null, card: c, recommendation: c?.recommendation ?? null, arm: c?.arm ?? null, verdicts: verdicts[a.id] ?? null }; }),
+        agents: agentCatalog(agentStatuses(statusEnv, { records }), { suspended: suspendedAgents(records).map((x) => x.id) }).map((a) => { const c = cards.find((x) => x.id === a.id) ?? null; return { ...a, record: records.find((r) => r.agent === a.id) ?? null, card: c, recommendation: c?.recommendation ?? null, arm: c?.arm ?? null, verdicts: verdicts[a.id] ?? null, policy: pview?.[a.id] ?? null }; }),
+        agent_policy: { mode: agentPolicyMode(env), computed_at: (policyState as Record<string, any> | null)?.computed_at ?? null, knobs: (policyState as Record<string, any> | null)?.knobs ?? null, bounds: (policyState as Record<string, any> | null)?.bounds ?? null, statuses: policyStatuses(policyState), moves: ((policyState as Record<string, any> | null)?.moves ?? []).slice(-10).map((m: Record<string, any>) => ({ id: m.id, from: m.from, to: m.to, at: new Date(m.at_ms).toISOString(), kind: m.kind, reason: m.reason })) },
         council: council ? { day: (council as Record<string, any>).day ?? null, acting: (council as Record<string, any>).acting ?? false } : null,
         // The patterns the breaker holds back (their own trades here lost; the rest of the family trades on).
         suspended_patterns: suspendedPatterns(records),
@@ -3196,10 +3203,13 @@ async function runLedgerStep(env: Env): Promise<void> {
     if (zr.readings?.status === "failed" || zr.counterfactuals?.status === "failed" || Number(zr.readings?.written) || Number(zr.counterfactuals?.added) || Number(zr.counterfactuals?.resolved)) console.log("zone_readings", JSON.stringify(zr));
   } catch (e) { console.error("zone_readings_failed", e instanceof Error ? e.message : String(e)); }
   // The strategy agents' breaker (src/strategy-agents.mjs): the owner hears once when a live agent's
-  // measured record turns negative (it goes back to shadow) and when it is live again.
+  // measured record turns negative (it is suspended, still recorded and measured) and when it is live again.
   if (plans.status === "ok") {
     const breaker = await syncAgentBreaker(env, ((await readPlanLearning(env)) as Record<string, any> | null)?.agents ?? [], { send: (text: string) => sendTelegram(env, text) });
     if (breaker.status !== "unchanged" || breaker.roster) console.log("strategy_agents_breaker", JSON.stringify(breaker));
+    // AG1 (src/agent-policy.mjs): the pool's statuses, computed and stored beside today's ("record"), decisive in "on".
+    const policy = await agentPolicyStep(env, { send: (text: string) => sendTelegram(env, text) });
+    if (policy.status !== "unchanged" && policy.status !== "off") console.log("agent_policy", JSON.stringify(policy));
   }
   // Z5's zone breaker, beside it, hourly: decision-side holds of Z2/Z2b's rules in KV (one 'XAUUSD ZONES' line per change)
   // and the daily alarm lines. It never writes an owner switch, omega_settings or any Omega/PM state.

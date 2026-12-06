@@ -16,7 +16,8 @@ import { roleModels } from "./model-call.mjs";
 import { HUD_NAMES, hudAgentsIn } from "./hud-reading.mjs";
 import { HUD_PLATFORM_IDS } from "./platform-reports.mjs";
 import { MANIFESTS } from "./indicator-manifests.mjs";
-import { STRATEGY_AGENTS, AGENT_BREAKER, agentStatuses, strategyAgentsMode, suspendedAgents } from "./strategy-agents.mjs";
+import { STRATEGY_AGENTS, AGENT_BREAKER, DEFAULT_AGENT, agentStatuses, agentPolicyMode, configuredLiveAgents, strategyAgentsMode, suspendedAgents } from "./strategy-agents.mjs";
+import { readAgentPolicy, policyView } from "./agent-policy.mjs";
 import { readPlanLearning } from "./plan-learning.mjs";
 
 export const INVENTORY_SCHEMA = "xauusd-agents-inventory.v1";
@@ -96,11 +97,16 @@ export function agentRoster(env = {}) {
  * Pure: non-additive summary of the three distinct agent layers (room seats, indicator manifests, strategy agents).
  * `records` are the plan learner's agent records (readPlanLearning(env).agents), as the decision path passes them: with
  * them a strategy agent's status is its runtime one, so a live-by-config agent the breaker holds (at least
- * AGENT_BREAKER.min_setups resolved setups, negative mean R) reads "shadow" with `suspended` saying why (#718 review).
+ * AGENT_BREAKER.min_setups resolved setups, negative mean R) reads "suspended" with `suspended` saying why (#718 review).
  * Without them (null: the KV unreadable or never written) the status is the switches' and `breaker.read` says so.
  */
-export function inventoryLayers(env = {}, { roomSeatCount = null, records = null } = {}) {
-  const statuses = agentStatuses(env, { records });
+export function inventoryLayers(env = {}, { roomSeatCount = null, records = null, policy = null, now = Date.now() } = {}) {
+  // AG1 (src/agent-policy.mjs): the same vocabulary as the strategy-agents API: live, suspended or off with the reason; in
+  // AGENT_POLICY_MODE "on" the policy's statuses (its stored state, `policy`), as the decision run reads them.
+  const policyOn = agentPolicyMode(env) === "on" && policy;
+  const statuses = agentStatuses(policyOn ? { ...env, AGENT_POLICY_STATE: policy } : env, { records, now });
+  const view = policyView(policy);
+  const pins = new Set(configuredLiveAgents(env));
   const configured = agentStatuses(env);
   const held = new Map(suspendedAgents(records).map((x) => [x.id, x]));
   const manifests = MANIFESTS.map((x) => ({
@@ -116,7 +122,9 @@ export function inventoryLayers(env = {}, { roomSeatCount = null, records = null
     id: a.id,
     label: a.label,
     version: a.version,
-    status: statuses[a.id] ?? "shadow",
+    status: statuses[a.id] ?? "suspended",
+    reason: statusReason(a.id, statuses[a.id] ?? "suspended", { pinned: pins.has(a.id), held: held.get(a.id), view: view?.[a.id] ?? null, policyOn: Boolean(policyOn), mode: agentPolicyMode(env) }),
+    ...(view?.[a.id] ? { policy: { status: view[a.id].status, label: view[a.id].label, reason: view[a.id].reason, last_move: view[a.id].last_move } } : {}),
     ...(configured[a.id] === "live" && held.has(a.id)
       ? { suspended: { by: "breaker", configured: "live", setups: held.get(a.id).setups, mean_r: held.get(a.id).mean_r } }
       : {})
@@ -129,9 +137,19 @@ export function inventoryLayers(env = {}, { roomSeatCount = null, records = null
     strategy_agents: {
       count: strategyAgents.length, mode: strategyAgentsMode(env),
       breaker: { min_setups: AGENT_BREAKER.min_setups, read: Array.isArray(records), suspended },
+      agent_policy: { mode: agentPolicyMode(env), read: Boolean(policy), computed_at: policy?.computed_at ?? null },
       items: strategyAgents
     }
   };
+}
+
+/** Pure: why an agent has its status, in the AG1 words (never "shadow"). */
+export function statusReason(id, status, { pinned = false, held = null, view = null, policyOn = false, mode = "record" } = {}) {
+  if (id === DEFAULT_AGENT) return "the default agent: always live";
+  if (status === "off") return "off by the owner's switches (STRATEGY_AGENTS_OFF or STRATEGY_AGENTS_MODE)";
+  if (pinned) return status === "live" ? "the owner's pin (STRATEGY_AGENTS_LIVE)" : held ? `breaker: ${held.mean_r}R per setup over ${held.setups} setups (the owner's pin)` : "the owner's pin, held by the breaker";
+  if (policyOn && view?.reason) return view.reason;
+  return mode === "on" ? "not pinned: suspended (no fresh agent policy state)" : "not pinned: suspended until the agent policy returns it (AGENT_POLICY_MODE " + mode + ": the policy records only)";
 }
 
 /** The inventory: the roster plus each agent's last message and 7-day count (one indexed read). */
@@ -139,7 +157,8 @@ export async function agentInventory(env, { now = Date.now() } = {}) {
   const roster = agentRoster(env);
   let records = null;
   try { records = (await readPlanLearning(env))?.agents ?? null; } catch { records = null; }
-  const layers = inventoryLayers(env, { roomSeatCount: roster.length, records });
+  const policy = await readAgentPolicy(env);
+  const layers = inventoryLayers(env, { roomSeatCount: roster.length, records, policy, now });
   const since = new Date(now - DORMANT_AFTER_DAYS * DAY_MS).toISOString();
   let seen = new Map(), lastAny = new Map(), error = null;
   try {

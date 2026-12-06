@@ -5,6 +5,7 @@ import { Badge, Empty, Hint, Panel, PollBody } from "../components/ui";
 import IntelChart, { barsOf } from "../components/IntelChart";
 import TfTabs from "../components/TfTabs";
 import type { ChartBox } from "../lib/boxes-primitive";
+import { agentStatusText } from "../lib/agentStatus";
 import type { ChartLine } from "../lib/lines-primitive";
 import type { ChartZone } from "../lib/zones-primitive";
 import { usePoll, type Poll } from "../lib/usePoll";
@@ -95,7 +96,7 @@ function headingChips(d: any, agents: any) {
   const dir = DIR_LABEL(analysis?.direction);
   const mode = str(d?.mode) ?? "off";
   const agent = amdAgent(agents);
-  const agentSt = str(agent?.status) ?? "shadow";
+  const agentSt = agentStatusText(str(agent?.status));
   const scaleSym = str(d?.scale?.symbol) ?? "OANDA:XAUUSD";
   const scalePrice = str(d?.scale?.prices) ?? "feed";
 
