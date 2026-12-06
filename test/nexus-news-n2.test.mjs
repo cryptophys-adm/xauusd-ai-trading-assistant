@@ -112,7 +112,8 @@ test("N2-5 the moves: the route, the menu, System Health's sources link; the War
   assert.doesNotMatch(tab, /ROOM_TABS/);
   const tp = src("components/ThreadsPanel.tsx");
   assert.match(tp, /\{TABS\.map\(/);
-  assert.doesNotMatch(tp, /The news reading moved to|>News ›</, "no stub, no link at the end of the tab bar");
+  assert.doesNotMatch(tp, /The news reading moved to|>News ›<|>Open News</, "no stub, no link at the end of the tab bar");
+  assert.match(tp, /function useRoomCalls\(\)/, "WR2: the room tabs carry their calls; News stays first");
   // The War Room's News tab: the TLDR, the bias counts, the 24h moves and the whole headline history.
   const d = fx("daily").daily;
   const tabHtml = html(u, u.NewsTab, { d });
