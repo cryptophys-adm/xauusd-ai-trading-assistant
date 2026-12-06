@@ -191,3 +191,45 @@ export function calendarOutlook(events, now = Date.now(), { impacts = ["High"], 
       : `No high-impact USD event in the next 24 hours; ${list.length} within 48 hours or just released.`
   };
 }
+
+/**
+ * SW2 (owner 2026-12-06: "calendar lean harusnya selalu update dengan data data fundamental jadi tidak hanya yang high impact
+ * saja"): the calendar part of the Macro card, always on and over every impact. Its inputs are the USD events of an outlook
+ * read with every impact (calendarOutlook(..., { impacts: CALENDAR_PART_IMPACTS })):
+ *   - each release of the last 24 hours with a stored surprise: surprisePull x surpriseStrength (the measured reaction, as the
+ *     CALENDAR witness weighed it) x its impact weight x 0.5^(age / 6 hours);
+ *   - each event of the next 24 hours with a consensus lean: that lean (already scaled by its measured pre-release drift) x
+ *     its impact weight x 0.5 (an expectation counts half a surprise);
+ * lean = the sum over the sum of the contributing weights (impact x decay, and x 0.5 for expectations), within [-1, 1]; with
+ * no event that leans it is 0 (the part counts, flat). Null only when no outlook was read. Price-free.
+ */
+export const CALENDAR_PART_IMPACTS = Object.freeze(["High", "Medium", "Low"]);
+export const CALENDAR_PART_IMPACT_WEIGHT = Object.freeze({ High: 1, Medium: 0.5, Low: 0.25 });
+export const CALENDAR_PART_HALF_LIFE_HOURS = 6;
+export const CALENDAR_PART_EXPECTATION = 0.5;
+export function calendarPartLean(outlook, now = Date.now()) {
+  if (!outlook || !Array.isArray(outlook.events)) return null;
+  let num = 0, den = 0;
+  const used = new Set(), contributing = [];
+  for (const p of outlook.events) {
+    const iw = CALENDAR_PART_IMPACT_WEIGHT[p.impact] ?? 0;
+    const t = Date.parse(p.time);
+    if (!iw || !Number.isFinite(t)) continue;
+    if (p.release && p.release.gold_direction && t <= now && now - t <= 24 * 3_600_000) {
+      const decay = Math.pow(0.5, (now - t) / 3_600_000 / CALENDAR_PART_HALF_LIFE_HOURS);
+      const v = surprisePull(p.release) * surpriseStrength(p.history ? { horizon_hours: p.history.horizon_hours, hit_rate: p.history.hit_rate } : null);
+      if (!v) continue;
+      num += v * iw * decay; den += iw * decay; used.add(p.impact); contributing.push({ title: p.title, impact: p.impact, kind: "release", lean: Math.round(v * 100) / 100, time: p.time });
+    } else if (t > now && t - now <= 24 * 3_600_000 && p.consensus_lean) {
+      const w = iw * CALENDAR_PART_EXPECTATION;
+      num += p.consensus_lean * w; den += w; used.add(p.impact); contributing.push({ title: p.title, impact: p.impact, kind: "consensus", lean: p.consensus_lean, time: p.time });
+    }
+  }
+  const lean = den > 0 ? Math.round(Math.max(-1, Math.min(1, num / den)) * 100) / 100 : 0;
+  const n = contributing.length;
+  return {
+    lean, impacts: CALENDAR_PART_IMPACTS.filter((i) => used.has(i)), n_releases: contributing.filter((c) => c.kind === "release").length, n_consensus: contributing.filter((c) => c.kind === "consensus").length,
+    as_of: new Date(now).toISOString(), contributing: contributing.slice(0, 8),
+    summary: n ? `${n} USD event${n > 1 ? "s" : ""} lean${n > 1 ? "" : "s"} ${lean > 0 ? "gold up" : lean < 0 ? "gold down" : "neither way"} (${[...used].join(", ")} impact).` : "No USD release or consensus leans in the last or next 24 hours."
+  };
+}

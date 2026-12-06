@@ -29,7 +29,8 @@ import { ACTIVATION_COOLDOWN_DAYS, ROLLBACK_MIN_ROOMS, ROLLBACK_SIGNIFICANCE } f
 // decision-engine.mjs imports this module too: its bindings are read only inside functions here.
 import { EXTENDED_WITNESS_WEIGHTS, WITNESS_WEIGHTS, decisionWeightedEnabled, ensureDecisionSchema, keyCloseMs, modeThresholds, quorumOf } from "./decision-engine.mjs";
 import { withoutStrategyWitness } from "./strategy-witness.mjs";
-import { splitMacroCard, withMergedMacro } from "./macro-witness.mjs";
+import { splitMacroCard } from "./macro-witness.mjs";
+import { assembleMacro, compositeBoundsProblems, keyFloor, splitComposite, sw2Weights, COMPOSITE_GROUPS, PART_MIN_WEIGHT } from "./composite-witness.mjs";
 import { WITNESS_PRIORS } from "./witness-weighting.mjs";
 import { ownerCheck } from "./strategy-arm.mjs";
 
@@ -40,7 +41,9 @@ export const WITNESS_TIMEFRAME = "engine";
 /** The B-11 witnesses (WITNESS_PRIORS equals EXTENDED_WITNESS_WEIGHTS; a test pins it). */
 export const WITNESS_KEYS = Object.freeze(Object.keys(WITNESS_PRIORS));
 /** SESSION is context only (it never counts in the quorum), so its weight is not tuned. */
-export const TUNED_WITNESSES = Object.freeze(WITNESS_KEYS.filter((k) => k !== "SESSION"));
+// SW2 (orchestrator 2026-12-06, the owner's "nanti dituning oleh aether"): SESSION is a part of the Technical card with a lean
+// of its own, so it is tuned like every other key (it was context only, fixed at 0.02, before).
+export const TUNED_WITNESSES = Object.freeze([...WITNESS_KEYS]);
 export const WITNESS_STEP = 1.5;
 export const WITNESS_MIN = 0.02;
 export const WITNESS_MAX = 0.28;
@@ -48,7 +51,7 @@ export const WITNESS_MAX = 0.28;
 export const WITNESS_REPLAY_DAYS = 21;
 const DAY_MS = 86_400_000;
 const SERIES_KEY = "market-data:v2:series:OANDA:XAUUSD|15m";
-const LABEL = Object.freeze({ D1: "daily room", H4: "4-hour room", H1: "1-hour room", M15: "15-minute room", NEWS: "News Daily", MACRO: "Macro room", STRATEGY: "strategy engine", KEY_LEVELS: "key levels", REGIME: "regime", TREND_TF: "trend timeframes", MACRO_DRIVERS: "macro drivers", SESSION: "session", CALENDAR: "economic calendar", STRATEGY_AGENTS: "strategy agents" });
+const LABEL = Object.freeze({ D1: "daily room", H4: "4-hour room", H1: "1-hour room", M15: "15-minute room", NEWS: "News Daily", MACRO: "Macro room", STRATEGY: "strategy engine", KEY_LEVELS: "key levels", REGIME: "regime", TREND_TF: "trend timeframes", MACRO_DRIVERS: "dollar and yields", MACRO_CALENDAR: "economic calendar", SESSION: "session", CALENDAR: "economic calendar", STRATEGY_AGENTS: "strategy agents" });
 const SCORED = new Set(["hit", "miss", "neutral", "missed_opportunity"]);
 /** Recorded checks that no longer gate a decision. */
 export const NON_GATING = Object.freeze(new Set(["confirmation"]));
@@ -68,8 +71,10 @@ export function witnessWeightsProblems(w) {
   for (const k of Object.keys(w)) if (!WITNESS_KEYS.includes(k)) out.push(`unknown_witness:${k}`);
   for (const k of WITNESS_KEYS) {
     if (!isNum(w[k])) out.push(`missing:${k}`);
-    else if (w[k] < WITNESS_MIN - 1e-9 || w[k] > WITNESS_MAX + 1e-9) out.push(`out_of_bounds:${k}`);
+    // SW2: a composite card's part has its own floor (keyFloor); the card's parts together keep the per-witness bounds.
+    else if (w[k] < keyFloor(k, WITNESS_MIN) - 1e-9 || w[k] > WITNESS_MAX + 1e-9) out.push(`out_of_bounds:${k}`);
   }
+  out.push(...compositeBoundsProblems(w, { min: WITNESS_MIN, max: WITNESS_MAX }));
   if (!out.length) {
     const sum = WITNESS_KEYS.reduce((s, k) => s + w[k], 0);
     if (Math.abs(sum - 1) > 0.001) out.push("sum_not_1");
@@ -139,9 +144,10 @@ export function replayDecision(d, weights) {
   // scales by 1 - (the fixed witnesses' recorded weights), which is the live engine's (1 - pw)(1 - mw).
   const fixed = (d.witnesses || []).filter((c) => OUTSIDE_TUNER.has(c.key) && isNum(c.weight));
   const pw = fixed.reduce((sum, c) => sum + c.weight, 0);
-  // SW1b (src/macro-witness.mjs): the one MACRO card splits into its two parts, each takes the arm's weight of its key (MACRO
-  // the room, MACRO_DRIVERS the dollar and yields) and they merge again; a record from before SW1b holds the two cards already.
-  const cards = withMergedMacro((d.witnesses || []).flatMap(splitMacroCard).map((c) => ({ ...c, weight: OUTSIDE_TUNER.has(c.key) ? (isNum(c.weight) ? c.weight : 0) : isNum(weights?.[c.key]) ? weights[c.key] * (1 - pw) : 0 })));
+  // SW1b / SW2 (src/composite-witness.mjs): a composite card splits into its parts by key (an SW1b card into MACRO and
+  // MACRO_DRIVERS, an older CALENDAR card into the calendar part), each takes the arm's weight of its key and the Macro card is
+  // rebuilt under today's rule (the room as context); a record from before holds the per-key cards already.
+  const cards = assembleMacro((d.witnesses || []).flatMap((c) => (c?.parts?.calendar ? splitComposite(c) : splitMacroCard(c).flatMap(splitComposite))).map((c) => ({ ...c, weight: OUTSIDE_TUNER.has(c.key) ? (isNum(c.weight) ? c.weight : 0) : isNum(weights?.[c.key]) ? weights[c.key] * (1 - pw) : 0 })));
   // SW1 (src/strategy-witness.mjs): as the live engine, the STRATEGY card is context only and its weight goes to the TF rooms
   // (every decision replayed under today's rule, older records included).
   const q = quorumOf(withoutStrategyWitness(cards), { now: d.decided_ms });
@@ -272,11 +278,11 @@ function addWitness(w, key, prior, before, next) {
 const B11_BEFORE_CALENDAR = Object.freeze({ D1: 0.16, H4: 0.16, H1: 0.16, M15: 0.12, NEWS: 0.08, MACRO: 0.04, STRATEGY: 0.08, KEY_LEVELS: 0.05, REGIME: 0.05, TREND_TF: 0.05, MACRO_DRIVERS: 0.03, SESSION: 0.02 });
 const B11_BEFORE_AGENTS = Object.freeze({ D1: 0.1469, H4: 0.1469, H1: 0.1469, M15: 0.1103, NEWS: 0.0735, MACRO: 0.0367, STRATEGY: 0.0735, KEY_LEVELS: 0.0459, REGIME: 0.0459, TREND_TF: 0.0459, MACRO_DRIVERS: 0.0276, SESSION: 0.02, CALENDAR: 0.08 });
 /** Pure: a set stored before the CALENDAR witness, with it (0.08, its prior then). */
-export function withCalendarWeight(w) { return addWitness(w, "CALENDAR", B11_BEFORE_AGENTS.CALENDAR, B11_BEFORE_CALENDAR, B11_BEFORE_AGENTS); }
+export function withCalendarWeight(w) { return w && typeof w === "object" && "MACRO_CALENDAR" in w ? w : addWitness(w, "CALENDAR", B11_BEFORE_AGENTS.CALENDAR, B11_BEFORE_CALENDAR, B11_BEFORE_AGENTS); }
 /** Pure: a set stored before the strategy agents' witness, with it at its prior. */
 export function withStrategyAgentsWeight(w) { return addWitness(w, "STRATEGY_AGENTS", WITNESS_PRIORS.STRATEGY_AGENTS, B11_BEFORE_AGENTS, WITNESS_PRIORS); }
 /** Pure: a stored set with every witness added since it was stored. */
-export const withCurrentWitnesses = (w) => withStrategyAgentsWeight(withCalendarWeight(w));
+export const withCurrentWitnesses = (w) => sw2Weights(withStrategyAgentsWeight(withCalendarWeight(w)));
 
 /**
  * Item 7 (owner "setuju dibangun", relayed 2026-12-03): the owner's pin of the active witness set. The stored state's
@@ -294,7 +300,7 @@ export const withCurrentWitnesses = (w) => withStrategyAgentsWeight(withCalendar
  */
 export const isOwnerPinned = (state) => state?.stored === true && state?.source?.owner === true;
 /** The witnesses the owner cannot move: SESSION (context only, it never counts) stays at its B-11 weight. */
-export const WITNESS_FIXED = Object.freeze({ SESSION: 0.02 });
+export const WITNESS_FIXED = Object.freeze({});
 
 /** Pure: why an owner's set may not be pinned (empty when it may): the tuner's checks and SESSION at 0.02. */
 export function ownerWeightsProblems(w) {
@@ -305,8 +311,10 @@ export function ownerWeightsProblems(w) {
 }
 
 /** Pure: the owner's set as stored (each weight to 4 decimals, the witnesses in B-11 order); null when not an object. */
-export function ownerWeightsOf(input) {
-  if (!input || typeof input !== "object" || Array.isArray(input)) return null;
+export function ownerWeightsOf(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  // A set written with the keys before SW2 (MACRO, CALENDAR) folds into today's (sw2Weights).
+  const input = sw2Weights(raw);
   const out = {};
   for (const k of WITNESS_KEYS) if (k in input) out[k] = isNum(input[k]) ? r4(input[k]) : input[k];
   for (const k of Object.keys(input)) if (!(k in out)) out[k] = input[k];
@@ -439,7 +447,8 @@ export function witnessTuningMessage(result) {
 // ---------------------------------------------------------------- the owner's pin (item 7)
 
 /** The bounds an owner's set is checked against (the page shows them). */
-export const OWNER_WITNESS_BOUNDS = Object.freeze({ keys: WITNESS_KEYS, min: WITNESS_MIN, max: WITNESS_MAX, sum: 1, sum_tolerance: 0.001, decimals: 4, fixed: WITNESS_FIXED, outside: [...OUTSIDE_TUNER] });
+// SW2: a composite card's part keys have their own floor (part_min); each card's parts together keep min to max (groups).
+export const OWNER_WITNESS_BOUNDS = Object.freeze({ keys: WITNESS_KEYS, min: WITNESS_MIN, max: WITNESS_MAX, sum: 1, sum_tolerance: 0.001, decimals: 4, fixed: WITNESS_FIXED, outside: [...OUTSIDE_TUNER], part_min: PART_MIN_WEIGHT, groups: COMPOSITE_GROUPS });
 
 async function omegaEvent(db, now, actor, action, detail) {
   try { await db.prepare("INSERT INTO omega_events (ms, actor, action, detail) VALUES (?, ?, ?, ?)").bind(now, actor, action, JSON.stringify(detail)).run(); } catch { /* best effort */ }

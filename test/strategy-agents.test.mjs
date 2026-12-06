@@ -515,7 +515,8 @@ test("the strategy agents are a witness of the quorum, weighted like a timeframe
     assert.deepEqual([W.STRATEGY_AGENTS, W.STRATEGY_AGENTS, W.STRATEGY_AGENTS], [W.D1, W.H4, W.H1]);
     assert.ok(Math.abs(Object.values(W).reduce((a, b) => a + b, 0) - 1) < 1e-9);
   }
-  assert.deepEqual([EXTENDED_WITNESS_WEIGHTS.STRATEGY_AGENTS, EXTENDED_WITNESS_WEIGHTS.CALENDAR, EXTENDED_WITNESS_WEIGHTS.SESSION], [0.1263, 0.08, 0.02]);
+  // SW2: CALENDAR is the Macro card's 0.02 calendar part, the rest of its weight spread in proportion.
+  assert.deepEqual([EXTENDED_WITNESS_WEIGHTS.STRATEGY_AGENTS, EXTENDED_WITNESS_WEIGHTS.MACRO_CALENDAR, EXTENDED_WITNESS_WEIGHTS.SESSION], [0.1345, 0.02, 0.0213]);
   const CLOSE = "2026-11-10T10:00:00.000Z", NOW = Date.parse(CLOSE) + 60_000;
   const r = (key, lean) => ({ key, label: key, role: key, available: true, lean, action: "WAIT", confidence: 0.6, summary: `${key} reads the chart.`, at: CLOSE, stale: false });
   const zones = [{ low: 3995, high: 3998, price: 3996.5, candidate: true }, { low: 3980, high: 3980, price: 3980, candidate: true }, { low: 4030, high: 4032, price: 4031, candidate: true }, { low: 4050, high: 4050, price: 4050, candidate: true }];

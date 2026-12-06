@@ -4,106 +4,105 @@
   "scoring": "cryptophys.outcome-scoring.v3",
   "decisions": 1612,
   "active": {
-    "id": "ww:fc13d536",
+    "id": "ww:34725bba",
     "source": "auto_tuned"
   },
   "proposed": {
-    "id": "ww:8a07a2cb",
+    "id": "ww:04608a0d",
     "weights": {
-      "D1": 0.1793,
-      "H4": 0.1105,
-      "H1": 0.1638,
-      "M15": 0.0829,
-      "NEWS": 0.0553,
-      "MACRO": 0.0276,
-      "STRATEGY": 0.0553,
-      "KEY_LEVELS": 0.0346,
-      "REGIME": 0.0346,
-      "TREND_TF": 0.0346,
-      "MACRO_DRIVERS": 0.0207,
-      "SESSION": 0.02,
-      "CALENDAR": 0.0701,
-      "STRATEGY_AGENTS": 0.1107
+      "D1": 0.1903,
+      "H4": 0.1172,
+      "H1": 0.1736,
+      "M15": 0.0878,
+      "NEWS": 0.0586,
+      "STRATEGY": 0.0586,
+      "KEY_LEVELS": 0.0366,
+      "REGIME": 0.0366,
+      "TREND_TF": 0.0366,
+      "MACRO_DRIVERS": 0.0512,
+      "SESSION": 0.0185,
+      "STRATEGY_AGENTS": 0.117,
+      "MACRO_CALENDAR": 0.0174
     },
-    "change": "1-hour room up from 11.7% to 16.4%, daily room down from 19% to 17.9%, 4-hour room down from 11.7% to 11.1%, and 10 more rescaled"
+    "change": "1-hour room up from 12.4% to 17.4%, daily room down from 20.2% to 19%, 4-hour room down from 12.4% to 11.7%, and 10 more rescaled"
   },
   "replayed": 1612,
   "quorum_flips": {
     "intraday": {
       "decisions": 807,
       "long": {
-        "now_pass": 17,
-        "now_fail": 10
+        "now_pass": 14,
+        "now_fail": 11
       },
       "short": {
-        "now_pass": 10,
-        "now_fail": 17
+        "now_pass": 8,
+        "now_fail": 14
       }
     },
     "scalp": {
       "decisions": 403,
       "long": {
-        "now_pass": 5,
-        "now_fail": 5
+        "now_pass": 3,
+        "now_fail": 4
       },
       "short": {
-        "now_pass": 8,
-        "now_fail": 9
+        "now_pass": 1,
+        "now_fail": 5
       }
     },
     "swing": {
       "decisions": 201,
       "long": {
-        "now_pass": 0,
-        "now_fail": 5
+        "now_pass": 3,
+        "now_fail": 4
       },
       "short": {
         "now_pass": 1,
-        "now_fail": 0
+        "now_fail": 3
       }
     },
     "range": {
       "decisions": 201,
       "long": {
-        "now_pass": 2,
-        "now_fail": 4
+        "now_pass": 1,
+        "now_fail": 2
       },
       "short": {
-        "now_pass": 4,
-        "now_fail": 1
+        "now_pass": 2,
+        "now_fail": 2
       }
     }
   },
   "stance": {
-    "differing": 42,
+    "differing": 28,
     "transitions": {
-      "WAIT->BUY": 4,
-      "SELL->BUY": 6,
-      "WAIT->SELL": 7,
-      "BUY->WAIT": 11,
-      "SELL->WAIT": 10,
-      "BUY->SELL": 4
+      "BUY->SELL": 2,
+      "SELL->WAIT": 6,
+      "SELL->BUY": 3,
+      "WAIT->BUY": 5,
+      "WAIT->SELL": 5,
+      "BUY->WAIT": 7
     }
   },
   "tuner": {
     "scored": 1612,
-    "proposed_better": 5,
-    "active_better": 13,
-    "p_value": 0.9846,
-    "proposed_accuracy": 0.527,
-    "active_accuracy": 0.531,
-    "proposed_entries": 661,
-    "active_entries": 671,
+    "proposed_better": 8,
+    "active_better": 3,
+    "p_value": 0.1133,
+    "proposed_accuracy": 0.533,
+    "active_accuracy": 0.529,
+    "proposed_entries": 682,
+    "active_entries": 685,
     "minimum_sample": 200,
     "meets_minimum_sample": true,
     "significance": 0.05,
     "significant": false,
-    "arms_around_proposed": 18
+    "arms_around_proposed": 25
   },
   "replay_fidelity": {
     "checks": 3224,
-    "matched": 3164,
-    "share": 0.981
+    "matched": 3178,
+    "share": 0.986
   },
   "caveats": [
     "Only the quorum check is recomputed; every other guardrail keeps its recorded result.",

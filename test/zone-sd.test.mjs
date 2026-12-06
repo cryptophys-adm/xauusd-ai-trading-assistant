@@ -187,10 +187,11 @@ test("ZS-7 medium or stronger only in the signal: weak boxes are recorded, never
 // ------------------------------------------------------------------ the scenario: off, record, signal
 
 test("ZS-8 SD_LEVELS off (unset or 'off'): the strategy, record, council, EA signal, management, public output and plan_setups are main's byte for byte (hash on main e7c055b)", async () => {
+  // SW2 (2026-12-06, owner: "macro adalah suara dari fundamental"): re-pinned again. The Macro card is the fundamental voice (the dollar and yields, the calendar part over every impact, News Daily; the room context only), the NEWS and CALENDAR cards are its parts, and the weights fold the SW2 way, which moves the record, the quorum and what reads it; see test/sw2-macro.test.mjs.
   // SW1b (2026-12-06, owner: "kompromikan sebagai witness dan evidencenya di fundamental"): re-pinned again. MACRO is the macro room and the dollar and yields in one witness at both weights: the record holds one MACRO card with its parts instead of two cards, and where the dollar and yields do not count the room carries 0.0552, which moves the quorum and what reads it; and every record carries `witness_rule` "sw1b" with the mode evidence's rule version ending +witness_rule@sw1b (the owner: "Restart"); see test/macro-witness.test.mjs.
   // SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
   // quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
-  for (const [opts, pin] of [[{}, "db39221c32663760c11689a9bf84c12341b7071226af1f07fbdc8e7027dd10c9"], [{ prophet: true, aegis: true }, "486af0cb08ca461c551be013b0e4c2d33ada9cf7cf821e538bca66a9eaf52fdb"]]) {
+  for (const [opts, pin] of [[{}, "a754d56b96a1344e102a65a21b8b891b8182fafd2d1a111b48c827f994d68183"], [{ prophet: true, aegis: true }, "3b73d98ff84729a081c3e65356df392cac247e5d00353db50d53ac25fdddf491"]]) {
     for (const modes of [undefined, { sdLevels: "off" }]) {
       const { run, ...rest } = await zoneScenario(mods, { db: d1, kv, ...opts, ...(modes ? { modes } : {}) });
       assert.equal(sha(rest), pin, `${JSON.stringify(opts)} ${JSON.stringify(modes)}`);

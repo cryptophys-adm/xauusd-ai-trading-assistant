@@ -18,16 +18,19 @@
 //     - DOCTRINE_BOUNDS compliance: no single witness can exceed max_each = 0.30.
 //     - Re-normalization: sum of active weights strictly equals 1.000.
 //
-// SW1b (owner 2026-12-06: "kompromikan sebagai witness dan evidencenya di fundamental"): the macro room (MACRO) and the
-// dollar and yields (MACRO_DRIVERS) are one witness card (src/macro-witness.mjs) whose weight is the sum of these two keys;
-// each key stays tuned on its own, so a set keeps its own split.
+// SW2 (owner 2026-12-06): the Macro card's parts are keys of their own (MACRO_DRIVERS, MACRO_CALENDAR, NEWS; the room is the
+// narrative and weighs nothing), so each is tuned and scored on its own; a set stored before SW2 (MACRO, CALENDAR) folds into
+// these keys on read (src/composite-witness.mjs sw2Weights). The stored state is never rewritten here.
+
+import { keyFloor, sw2Weights } from "./composite-witness.mjs";
 
 export const WITNESS_KEYS = Object.freeze([
-  "D1", "H4", "H1", "M15", "NEWS", "MACRO", "STRATEGY",
-  "KEY_LEVELS", "REGIME", "TREND_TF", "MACRO_DRIVERS", "SESSION", "CALENDAR", "STRATEGY_AGENTS"
+  "D1", "H4", "H1", "M15", "NEWS", "STRATEGY",
+  "KEY_LEVELS", "REGIME", "TREND_TF", "MACRO_DRIVERS", "SESSION", "STRATEGY_AGENTS", "MACRO_CALENDAR"
 ]);
 
-export const WITNESS_PRIORS = Object.freeze({
+// The B-11 set of SW1b, read the SW2 way (sw2Weights): the room's weight to the dollar and yields, CALENDAR to its 0.02 part.
+export const WITNESS_PRIORS = Object.freeze(sw2Weights({
   D1: 0.1263,
   H4: 0.1263,
   H1: 0.1263,
@@ -44,7 +47,7 @@ export const WITNESS_PRIORS = Object.freeze({
   CALENDAR: 0.08,
   // The strategy agents' consensus, on par with a timeframe room (owner 2026-11-13); src/strategy-agents.mjs.
   STRATEGY_AGENTS: 0.1263
-});
+}));
 
 export const WITNESS_MIN_WEIGHT = 0.02; // 2% minimum floor (preserves diversity)
 export const WITNESS_MAX_WEIGHT = 0.28; // 28% ceiling (< 30% DOCTRINE_BOUNDS limit)
@@ -56,9 +59,10 @@ const round4 = (x) => Math.round(x * 10_000) / 10_000;
 
 /**
  * Validates and normalises a witness weights dictionary.
- * Ensures all 14 keys exist, values are within [min, max], and sum = 1.0.
+ * Ensures all 13 keys exist (a set stored before SW2 folded first), values are within [min, max], and sum = 1.0.
  */
-export function validateWitnessWeights(weights) {
+export function validateWitnessWeights(input) {
+  const weights = sw2Weights(input);
   if (!weights || typeof weights !== "object" || Array.isArray(weights)) {
     return { valid: false, errors: ["not_an_object"], normalised: { ...WITNESS_PRIORS } };
   }
@@ -137,8 +141,8 @@ export function deriveWitnessWeights({
     // C. High Volatility / Event Expansion
     if (volatility === "high" || state.includes("chaos") || state.includes("expansion")) {
       multipliers.NEWS *= 1.35;        // Fundamental headlines carry heavy impact
-      multipliers.MACRO *= 1.30;       // Macro driver shift
-      multipliers.MACRO_DRIVERS *= 1.25; // Dollar/Yields disparity
+      multipliers.MACRO_DRIVERS *= 1.25; // Dollar/Yields disparity (the room's 1.30 left with its vote, SW2)
+      multipliers.MACRO_CALENDAR *= 1.30; // Releases drive the moves
       multipliers.STRATEGY *= 0.80;    // Technical triggers experience higher false slippage
     }
   }
@@ -182,7 +186,7 @@ export function deriveWitnessWeights({
   for (const k of WITNESS_KEYS) {
     const base = isNum(basePriors[k]) ? basePriors[k] : WITNESS_PRIORS[k];
     const candidate = base * (multipliers[k] ?? 1.0);
-    adjusted[k] = Math.max(WITNESS_MIN_WEIGHT, Math.min(WITNESS_MAX_WEIGHT, candidate));
+    adjusted[k] = Math.max(keyFloor(k, WITNESS_MIN_WEIGHT), Math.min(WITNESS_MAX_WEIGHT, candidate));
   }
 
   // 5. Renormalise iteratively to strictly honour [WITNESS_MIN_WEIGHT, WITNESS_MAX_WEIGHT] and sum = 1.0
@@ -192,7 +196,7 @@ export function deriveWitnessWeights({
     if (Math.abs(sum - 1.0) < 0.0001) break;
     for (const k of WITNESS_KEYS) {
       result[k] = round4(result[k] / sum);
-      result[k] = Math.max(WITNESS_MIN_WEIGHT, Math.min(WITNESS_MAX_WEIGHT, result[k]));
+      result[k] = Math.max(keyFloor(k, WITNESS_MIN_WEIGHT), Math.min(WITNESS_MAX_WEIGHT, result[k]));
     }
   }
 

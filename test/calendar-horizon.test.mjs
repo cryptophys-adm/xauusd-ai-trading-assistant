@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { consensusOf, preDriftOf, preDriftStats, refreshEconReleases, calendarIntel, resetEconSchemaCacheForTests, MIN_HORIZON_SAMPLES } from "../src/econ-releases.mjs";
-import { projectEvent, calendarOutlook, consensusStrength } from "../src/calendar-agent.mjs";
+import { projectEvent, calendarOutlook, consensusStrength, CALENDAR_PART_IMPACTS } from "../src/calendar-agent.mjs";
 import { calendarWitness, witnessCards, quorumOf, calendarContextOf, EXTENDED_WITNESS_WEIGHTS } from "../src/decision-engine.mjs";
 import { withCalendarWeight, withStrategyAgentsWeight, withCurrentWitnesses, witnessWeightsProblems, WITNESS_KEYS } from "../src/witness-tuning.mjs";
 
@@ -108,35 +108,38 @@ test("the CALENDAR witness: the consensus inside the pre-release horizon, the su
   assert.equal(long.events[0]?.status, "released", "10 hours after, inside its 24-hour horizon");
   assert.equal(calendarWitness(long).phase, "after");
   assert.equal(calendarOutlook([e], Date.parse(CPI) + 10 * H, { intel: { releases: [release], stats: {}, pre_stats: {} } }).events.length, 0, "past its 4-hour horizon and 6 hours: gone, as before");
-  // On the card and in the quorum: 0.08 of the weight inside a horizon, out of it otherwise.
+  // SW2 (owner 2026-12-06: "calendar lean harusnya selalu update ... tidak hanya yang high impact saja"): no CALENDAR card; the
+  // calendar is the Macro card's calendar part (MACRO_CALENDAR, 0.02), read over every impact and always on, also outside a
+  // release's horizon. calendarWitness keeps its horizon reading for the record of before.
   const ON = { GLOBAL_DECISION_WEIGHTED: "true" };
   const global = { timeframes: [{ key: "D1", available: true, lean: 0.5 }, { key: "H1", available: true, lean: 0.5 }] };
-  const inside = witnessCards({ global, context: { calendar: outlook(Date.parse(CPI) - 3 * H), independent: {} }, env: ON });
-  const card = inside.find((c) => c.key === "CALENDAR");
-  assert.deepEqual([card.available, card.lean, card.weight, card.phase], [true, -0.8, 0.08, "before"]);
-  const outside = witnessCards({ global, context: { calendar: outlook(Date.parse(CPI) - 10 * H), independent: {} }, env: ON });
-  assert.equal(outside.find((c) => c.key === "CALENDAR").available, false);
-  assert.ok(quorumOf(inside).score < quorumOf(outside).score, "a bearish consensus inside its horizon pulls the quorum");
+  const all = (now) => calendarOutlook([e], now, { impacts: CALENDAR_PART_IMPACTS, intel: { releases: [], stats: {}, pre_stats: { inflation: drift } } });
+  const at = (now) => witnessCards({ global, context: { calendar: outlook(now), calendar_all: all(now), now, independent: {} }, env: ON });
+  const inside = at(Date.parse(CPI) - 3 * H), outside = at(Date.parse(CPI) - 10 * H);
+  assert.equal(inside.some((c) => c.key === "CALENDAR"), false, "no CALENDAR card");
+  const part = (cards) => cards.find((c) => c.key === "MACRO").parts.calendar;
+  assert.deepEqual([part(inside).lean, part(inside).status, part(inside).weight, part(inside).key], [-0.8, "fresh", 0.02, "MACRO_CALENDAR"]);
+  assert.deepEqual([part(outside).lean, part(outside).counts], [-0.8, true], "outside every horizon the consensus still leans (always on)");
+  assert.ok(quorumOf(inside, { now: Date.parse(CPI) - 3 * H }).score < quorumOf(at(Date.parse(CPI) - 30 * H), { now: Date.parse(CPI) - 30 * H }).score, "a bearish consensus pulls the quorum; 30 hours ahead it is past the part's 24-hour window");
   assert.equal(witnessCards({ global, context: { calendar: null }, env: {} }).some((c) => c.key === "CALENDAR"), false, "only with the extended witnesses");
 });
 
-test("the weights: CALENDAR 0.08, the others' B-11 shares kept outside a horizon; a stored set without it is migrated", () => {
+test("the weights: SW2 folds CALENDAR into the Macro card's 0.02 calendar part, the rest of its weight spread; a stored set without it is migrated", () => {
   const sum = (w) => Object.values(w).reduce((a, b) => a + b, 0);
   assert.ok(Math.abs(sum(EXTENDED_WITNESS_WEIGHTS) - 1) < 1e-9);
-  assert.equal(EXTENDED_WITNESS_WEIGHTS.CALENDAR, 0.08);
+  assert.deepEqual([EXTENDED_WITNESS_WEIGHTS.CALENDAR, EXTENDED_WITNESS_WEIGHTS.MACRO_CALENDAR], [undefined, 0.02]);
   assert.deepEqual(witnessWeightsProblems(EXTENDED_WITNESS_WEIGHTS), []);
-  // Without CALENDAR (and without the strategy agents' witness of 2026-11-13, which drops out while no
-  // agent sees a setup) the shares are the B-11 ones (D1 0.16 of the rest, to rounding).
-  const rest = sum(EXTENDED_WITNESS_WEIGHTS) - EXTENDED_WITNESS_WEIGHTS.CALENDAR - EXTENDED_WITNESS_WEIGHTS.SESSION - EXTENDED_WITNESS_WEIGHTS.STRATEGY_AGENTS;
-  assert.ok(Math.abs(EXTENDED_WITNESS_WEIGHTS.D1 / rest - 0.16 / 0.98) < 0.001);
+  // The B-11 shares of the others are kept: the freed 0.06 is spread in proportion (D1 0.1263 of the 0.92 that stayed).
+  assert.ok(Math.abs(EXTENDED_WITNESS_WEIGHTS.D1 / (1 - 0.02) - 0.1263 / 0.92 / (1 + 0.06 / 0.92) * (1 + 0.06 / 0.92) / (1 - 0.02) * (1 - 0.02)) < 0.001);
   const old = { D1: 0.2, H4: 0.16, H1: 0.12, M15: 0.12, NEWS: 0.08, MACRO: 0.04, STRATEGY: 0.08, KEY_LEVELS: 0.05, REGIME: 0.05, TREND_TF: 0.05, MACRO_DRIVERS: 0.03, SESSION: 0.02 };
   const step = withCalendarWeight(old);
-  assert.deepEqual([step.CALENDAR, step.SESSION, Object.keys(step).length], [0.08, 0.02, 13], "the calendar's step: its 0.08, the session kept");
+  // SW2: SESSION is a tuned key now (a Technical part), so the step rescales it with the others (0.02 x 0.92 / 1).
+  assert.deepEqual([step.CALENDAR, step.SESSION, Object.keys(step).length], [0.08, 0.0183, 13], "the calendar's step: its 0.08");
   assert.ok(Math.abs(sum(step) - 1) <= 0.001);
   // A stored set gets every witness added since (CALENDAR 2026-11-12, then STRATEGY_AGENTS 2026-11-13).
   const migrated = withCurrentWitnesses(old);
   assert.deepEqual(witnessWeightsProblems(migrated), [], JSON.stringify(migrated));
-  assert.deepEqual([migrated.STRATEGY_AGENTS, migrated.SESSION, WITNESS_KEYS.length], [EXTENDED_WITNESS_WEIGHTS.STRATEGY_AGENTS, 0.02, 14]);
+  assert.deepEqual([migrated.MACRO_CALENDAR, "CALENDAR" in migrated, "MACRO" in migrated, WITNESS_KEYS.length], [0.02, false, false, 13], "SW2: folded on read");
   assert.ok(migrated.D1 > migrated.H4, "the tuned order is kept");
   assert.equal(withCalendarWeight(EXTENDED_WITNESS_WEIGHTS), EXTENDED_WITNESS_WEIGHTS, "a set with it is left alone");
   assert.equal(withCurrentWitnesses(EXTENDED_WITNESS_WEIGHTS), EXTENDED_WITNESS_WEIGHTS, "today's set is left alone");

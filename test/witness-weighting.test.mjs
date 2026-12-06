@@ -1,4 +1,5 @@
 import test from "node:test";
+import { keyFloor } from "../src/composite-witness.mjs";
 import assert from "node:assert/strict";
 import {
   WITNESS_KEYS,
@@ -11,24 +12,18 @@ import {
   WITNESS_WEIGHTS_KV_KEY
 } from "../src/witness-weighting.mjs";
 
-test("WITNESS_PRIORS has all 14 keys and sums strictly to 1.0", () => {
-  assert.equal(WITNESS_KEYS.length, 14);
+test("WITNESS_PRIORS has all 13 keys and sums strictly to 1.0 (SW2: the B-11 set of SW1b read the SW2 way)", () => {
+  assert.equal(WITNESS_KEYS.length, 13);
   const sum = Object.values(WITNESS_PRIORS).reduce((a, b) => a + b, 0);
   assert.ok(Math.abs(sum - 1.0) < 0.0001, `sum must be 1.0, got ${sum}`);
-  assert.equal(WITNESS_PRIORS.D1, 0.1263);
-  assert.equal(WITNESS_PRIORS.H4, 0.1263);
-  assert.equal(WITNESS_PRIORS.H1, 0.1263);
-  assert.equal(WITNESS_PRIORS.M15, 0.0947);
-  assert.equal(WITNESS_PRIORS.NEWS, 0.0632);
-  assert.equal(WITNESS_PRIORS.MACRO, 0.0315);
-  assert.equal(WITNESS_PRIORS.STRATEGY, 0.0632);
-  assert.equal(WITNESS_PRIORS.KEY_LEVELS, 0.0395);
-  assert.equal(WITNESS_PRIORS.REGIME, 0.0395);
-  assert.equal(WITNESS_PRIORS.TREND_TF, 0.0395);
-  assert.equal(WITNESS_PRIORS.MACRO_DRIVERS, 0.0237);
-  assert.equal(WITNESS_PRIORS.SESSION, 0.02);
-  assert.equal(WITNESS_PRIORS.CALENDAR, 0.08);
-  assert.equal(WITNESS_PRIORS.STRATEGY_AGENTS, WITNESS_PRIORS.H1, "the strategy agents' consensus is on par with a timeframe room");
+  // The room no longer votes: its 0.0315 goes to the dollar and yields; CALENDAR's 0.08 is the 0.02 calendar part and the rest
+  // spread over every witness in proportion (k = 1 + 0.06 / 0.92).
+  const k = 1 + 0.06 / 0.92, r4 = (x) => Math.round(x * 10000) / 10000;
+  assert.deepEqual([WITNESS_PRIORS.MACRO, WITNESS_PRIORS.CALENDAR, WITNESS_PRIORS.MACRO_CALENDAR], [undefined, undefined, 0.02]);
+  for (const [key, b11] of Object.entries({ H4: 0.1263, H1: 0.1263, M15: 0.0947, NEWS: 0.0632, STRATEGY: 0.0632, KEY_LEVELS: 0.0395, REGIME: 0.0395, TREND_TF: 0.0395, MACRO_DRIVERS: 0.0552, SESSION: 0.02, STRATEGY_AGENTS: 0.1263 })) {
+    assert.ok(Math.abs(WITNESS_PRIORS[key] - r4(b11 * k)) <= 0.0002, `${key} ${WITNESS_PRIORS[key]} vs ${r4(b11 * k)}`);
+  }
+  assert.ok(Math.abs(WITNESS_PRIORS.STRATEGY_AGENTS - WITNESS_PRIORS.H1) <= 0.0001, "the strategy agents' consensus is on par with a timeframe room");
 });
 
 test("validateWitnessWeights enforces bounds and renormalises cleanly", () => {
@@ -113,7 +108,8 @@ test("deriveWitnessWeights respects constitutional clamping bounds under extreme
 
   const weights = deriveWitnessWeights({ regime: extremeRegime });
   for (const [k, w] of Object.entries(weights)) {
-    assert.ok(w >= WITNESS_MIN_WEIGHT, `${k} weight ${w} must be >= min floor ${WITNESS_MIN_WEIGHT}`);
+    // SW2: a composite card's part has its own floor (keyFloor, 0.005).
+    assert.ok(w >= keyFloor(k, WITNESS_MIN_WEIGHT), `${k} weight ${w} must be >= its floor ${keyFloor(k, WITNESS_MIN_WEIGHT)}`);
     assert.ok(w <= WITNESS_MAX_WEIGHT, `${k} weight ${w} must be <= max ceiling ${WITNESS_MAX_WEIGHT}`);
   }
 });
@@ -125,17 +121,17 @@ test("resolveActiveWitnessWeights retrieves from dynamic env, KV, or fallback", 
 
   // 2. Direct env injection
   const dynamicEnv = {
-    DYNAMIC_WITNESS_WEIGHTS: { ...WITNESS_PRIORS, D1: 0.20, H4: 0.0526 }
+    DYNAMIC_WITNESS_WEIGHTS: { ...WITNESS_PRIORS, D1: 0.20, H4: Math.round((WITNESS_PRIORS.H4 - (0.20 - WITNESS_PRIORS.D1)) * 10000) / 10000 }
   };
   const res2 = await resolveActiveWitnessWeights(dynamicEnv);
   assert.equal(res2.D1, 0.20);
-  assert.equal(res2.H4, 0.0526);
+  assert.equal(res2.H4, dynamicEnv.DYNAMIC_WITNESS_WEIGHTS.H4);
 
   // 3. KV retrieval
   const mockKv = {
-    get: async (k) => (k === WITNESS_WEIGHTS_KV_KEY ? { ...WITNESS_PRIORS, D1: 0.18, H4: 0.0726 } : null)
+    get: async (k) => (k === WITNESS_WEIGHTS_KV_KEY ? { ...WITNESS_PRIORS, D1: 0.18, H4: Math.round((WITNESS_PRIORS.H4 - (0.18 - WITNESS_PRIORS.D1)) * 10000) / 10000 } : null)
   };
   const res3 = await resolveActiveWitnessWeights({ SIGNAL_CACHE: mockKv });
   assert.equal(res3.D1, 0.18);
-  assert.equal(res3.H4, 0.0726);
+  assert.equal(res3.H4, Math.round((WITNESS_PRIORS.H4 - (0.18 - WITNESS_PRIORS.D1)) * 10000) / 10000);
 });
