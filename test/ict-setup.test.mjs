@@ -106,7 +106,7 @@ test("IS-2 the shadow agent: registered last, never in STRATEGY_AGENTS_LIVE (sha
   const w = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
   const live = w.match(/"STRATEGY_AGENTS_LIVE": "([^"]*)"/)[1].split(",");
   assert.ok(!live.includes(ICT_AGENT), "never live: only the owner promotes it, from evidence");
-  assert.equal(agentStatuses({ STRATEGY_AGENTS_LIVE: live.join(",") })[ICT_AGENT], "shadow");
+  assert.equal(agentStatuses({ STRATEGY_AGENTS_LIVE: live.join(",") })[ICT_AGENT], "suspended");
   const agent = STRATEGY_AGENTS.find((a) => a.id === ICT_AGENT);
   assert.doesNotMatch(agent.fits, PRICE_LIKE);
   const ctx = { price: STRATEGY.price, atr: STRATEGY.atr_h1, levels: [], strategy: STRATEGY };
@@ -276,7 +276,7 @@ test("IS-8 record leaves the stance, the trade, the EA signal, Omega and the cou
         assert.equal(JSON.stringify(withoutIctPlans(spRec)), JSON.stringify(spOff), `${label}: the other plans as off's`);
         for (const side of ["long", "short"]) {
           const p = spRec?.[side]?.[ICT_AGENT];
-          if (p) { assert.equal(p.status, "shadow", label); shadowPlans++; }
+          if (p) { assert.equal(p.status, "suspended", label); shadowPlans++; }
         }
         assert.equal(s.mode, "record");
         assert.deepEqual(datasetFeatures(rec[i].record), datasetFeatures(off[i].record), `${label}: the model's features unchanged`);
@@ -315,7 +315,7 @@ test("IS-9 record through runDecisionEngine (the fallback council, a sqlite D1):
     assert.equal(JSON.stringify(strip(rec)), JSON.stringify(strip(off)));
     assert.equal(rec.ict_setup.state, amdBars ? "in_fvg_or_ote" : "none");
     assert.equal("ict_setup" in off, false);
-    if (amdBars) assert.equal(rec.strategy_plans.long[ICT_AGENT].status, "shadow");
+    if (amdBars) assert.equal(rec.strategy_plans.long[ICT_AGENT].status, "suspended");
   }
 });
 
@@ -392,7 +392,7 @@ test("IS-14 the agents' plans: off computes no ICT plan; record's shadow plan is
   const bars = setupOf(clock, 1, "retrace");
   const rec = run(clock, bars, RECORD)[0];
   assert.ok(rec.assessment.guards.long.plans?.[ICT_AGENT], "the shadow plan is computed in record");
-  assert.equal(rec.assessment.guards.long.plans[ICT_AGENT].status, "shadow");
+  assert.equal(rec.assessment.guards.long.plans[ICT_AGENT].status, "suspended");
   assert.doesNotMatch(JSON.stringify(rec.evidence), /ict_sweep_mss/, "a shadow agent is never among the council's strategies");
   const off = run(clock, bars, OFF)[0];
   assert.equal(off.assessment.guards.long.plans?.[ICT_AGENT], undefined);

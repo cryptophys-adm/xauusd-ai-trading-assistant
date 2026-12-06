@@ -150,7 +150,7 @@ test("AMDTFUI-6 the 15m tab is today's page with the tabs above it; the unread p
   clean(h);
   const t = text(h);
   assert.ok(h.includes(TAB_ON("15")));
-  for (const s of ["ICT/SMC Power of 3 · 15m · Read-only", "AMD cycle & 5 pillars", "Width (1H ATR)", "Price / ATR 15m", "AMD structure on 15m chart", "Shadow strategy (amd_distribution)", "Recent shadow setups", "amd_distribution · shadow", "HTF bias ▲ BULLISH Lens B sweep · ▲ BULLISH GMI absorption · none"]) assert.ok(t.includes(s), s);
+  for (const s of ["ICT/SMC Power of 3 · 15m · Read-only", "AMD cycle & 5 pillars", "Width (1H ATR)", "Price / ATR 15m", "AMD structure on 15m chart", "Shadow strategy (amd_distribution)", "Recent shadow setups", "amd_distribution · suspended", "HTF bias ▲ BULLISH Lens B sweep · ▲ BULLISH GMI absorption · none"]) assert.ok(t.includes(s), s);
   // Nothing else was added to the 15m page: the tabs sit between the title row and the chips.
   assert.ok(h.indexOf('data-tf="15"') > h.indexOf("Read-only") && h.indexOf('data-tf="D"') < h.indexOf("DISTRIBUTION"));
   const un = u.render(() => u.AmdUnread({ poll: { data: null, error: "/api/amd?tf=1d 500 amd_unavailable", loading: false, busy: false, lastOk: null, lastFail: 1, failures: 1, stale: false, intervalMs: 60_000, refresh() {}, nudge() {} }, tf: "D", onTf() {} }), null);

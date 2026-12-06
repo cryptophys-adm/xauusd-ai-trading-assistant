@@ -3,7 +3,7 @@
 // (an agent speaks only with a tradable plan); the Technical card is the chart-reading voice. At each decision the objects
 // behind the plans of the live agents that speak now vote there, and the matching Technical part leaves them out: the object
 // stays in the part's refs with `excluded_by` (the agent), it does not count, and the rest of the part votes as before.
-// Shadow agents do not speak, so they exclude nothing. Pure; ids only, never a price.
+// An agent that is not live (suspended, AG1) does not speak, so it excludes nothing (speakingSourceRefs keys on status "live"). Pure; ids only, never a price.
 //
 //   speaking agent                    Technical part     the object left out
 //   pattern_*, pattern_inside         patterns           the pattern it trades (chart + catalogue id)

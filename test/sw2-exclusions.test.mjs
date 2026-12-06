@@ -48,11 +48,13 @@ test("EX-2 an excluded object stays drawn and marked; a part with every object e
   assert.deepEqual([w.lean, w.voted_elsewhere, w.refs[0].excluded_by, w.refs[0].sweep_time], [null, "sweep_reversal", "sweep_reversal", liq.refs[0].sweep_time]);
 });
 
-test("EX-3 a shadow agent excludes nothing: only the consensus's speakers (live, their setup, passing) do", () => {
+test("EX-3 an agent that is not live (suspended, AG1) excludes nothing: only the consensus's speakers (live, their setup, passing) do", () => {
   const src = [{ view: "patterns", tf: "15m", id: "double_bottom" }];
-  const plans = { long: { pattern_peaks: { status: "shadow", plan: plan({ source_refs: src }) } }, short: {} };
-  const c = agentsConsensus(plans, {});
-  assert.deepEqual(speakingSourceRefs(plans, c), []);
+  for (const status of ["suspended", "off", "shadow"]) {
+    const plans = { long: { pattern_peaks: { status, plan: plan({ source_refs: src }) } }, short: {} };
+    assert.deepEqual(speakingSourceRefs(plans, agentsConsensus(plans, {})), [], status);
+  }
+  const plans = { long: { pattern_peaks: { status: "suspended", plan: plan({ source_refs: src }) } }, short: {} };
   // Even a consensus naming it (it never does) excludes nothing for a plan that is not live.
   assert.deepEqual(speakingSourceRefs(plans, { long: [{ id: "pattern_peaks" }] }), []);
   const live = { long: { pattern_peaks: { status: "live", plan: plan({ source_refs: src }) } }, short: {} };
