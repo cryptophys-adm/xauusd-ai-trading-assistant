@@ -763,7 +763,10 @@ export function guardrailsFor(dir, { cards, quorum, strategy, inputs = {}, macro
   const entryTrigger = { fired: trigger.fired === true, source: trigger.fired ? (trigger.source ?? null) : null, note: trigger.note ?? null, rooms_agree: roomConfirmed };
   let risk = { vetoes: [], cautions: [], supports: [] };
   // SW2: the swing sentiment check reads the Macro card's lean (one macro number everywhere) when the card was built.
-  try { risk = riskChecks(dir, { h1Snapshot: inputs.h1Snapshot ?? null, m15Snapshot: inputs.m15Snapshot ?? null, news: inputs.news ?? null, macro: macro ?? inputs.macro ?? null, calendar: inputs.calendar ?? null, composite: macroCardLean(cards), mode: env?.TRADING_MODE ?? null, env, now }); } catch { /* none */ }
+  // SW2 (orchestrator 2026-12-06, the conservative option): the swing composite-sentiment veto keeps its old input, the news
+  // and Macro room composite (riskChecks computes it from news and macro when no composite is passed), so the risk guard does
+  // not change silently; the Macro card's lean feeds the market context only. SW2d decides the veto's dollar/yields input.
+  try { risk = riskChecks(dir, { h1Snapshot: inputs.h1Snapshot ?? null, m15Snapshot: inputs.m15Snapshot ?? null, news: inputs.news ?? null, macro: macro ?? inputs.macro ?? null, calendar: inputs.calendar ?? null, mode: env?.TRADING_MODE ?? null, env, now }); } catch { /* none */ }
   add("no_veto", !risk.vetoes.length, risk.vetoes.length ? risk.vetoes.join("; ") : "no veto");
   const nearest = modeThresholds(env?.TRADING_MODE, env?.COUNCIL_KNOBS).target === "nearest";
   // Z2b (src/zone-types.mjs zoneAim): the side's plan is the execution copy aimed by zone type (its stop past a decisive

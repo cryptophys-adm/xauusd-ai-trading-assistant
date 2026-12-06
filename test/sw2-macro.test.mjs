@@ -135,3 +135,19 @@ test("SM-7 the real decision path: the record's MACRO card carries the calendar 
   assert.deepEqual(a.cards.filter((c) => ["NEWS", "CALENDAR"].includes(c.key)), []);
   assert.equal(a.market.sentiment.composite, m.lean, "the right panel's composite is the card's lean");
 });
+
+test("SM-8 the swing sentiment veto keeps its old input (orchestrator 2026-12-06, conservative): the news and Macro room composite, never the Macro card's lean", async () => {
+  const de = await import("../src/decision-engine.mjs");
+  const quorum = { long_share: 0.9, short_share: 0.1, score: 0.4 };
+  const strategy = { price: 4000, atr_h1: 10, key_levels: { zones: [] } };
+  const macroCard = (lean) => [{ key: "MACRO", parts: { calendar: { lean: 0 }, drivers: { lean } }, lean, available: true, stale: false, counts: true }];
+  const veto = (news, cards) => de.guardrailsFor(1, { cards, quorum, strategy, inputs: { news }, env: { TRADING_MODE: "swing" } }).checks.find((c) => c.id === "no_veto");
+  // Old composite strongly bearish (News Daily -0.9 alone): a BUY is vetoed, though the Macro card leans bullish.
+  const v = veto({ lean: -0.9 }, macroCard(0.8));
+  assert.equal(v.pass, false);
+  assert.match(v.detail, /composite sentiment leans strongly against the trade/);
+  // Old composite mild: no sentiment veto, though the Macro card leans strongly bearish.
+  assert.doesNotMatch(veto({ lean: -0.1 }, macroCard(-0.9)).detail, /composite sentiment/);
+  // The intraday mode never reads it.
+  assert.doesNotMatch(de.guardrailsFor(1, { cards: macroCard(-0.9), quorum, strategy, inputs: { news: { lean: -0.9 } }, env: { TRADING_MODE: "intraday" } }).checks.find((c) => c.id === "no_veto").detail, /composite sentiment/);
+});
