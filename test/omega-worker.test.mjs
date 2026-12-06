@@ -73,7 +73,11 @@ test("every route but /health needs the JWT; reads go through the OmegaGateway b
   assert.equal(svc.viewer.can_control, false, "a service token reads only");
   const guest = await (await handle(req("/api/overview", { token: await jwt({ email: "guest@example.com", sub: "guest-sub-0002" }) }), env, opts)).json();
   assert.equal(guest.viewer.can_control, false, "CF2a: a signed-in non-owner reads only");
-  assert.equal((await (await handle(req("/api/deals?limit=9999", { token: await jwt({ email: "a@b.c" }) }), env, opts)).json()).limit, 500);
+  // N1b: a non-owner person reads the feed rows only (an allow-list), never the signal, positions or account.
+  assert.deepEqual(Object.keys(guest), ["broker", "viewer"]);
+  assert.equal(svc.signal.side, "BUY", "N1b: a service token (CI) still reads the whole overview");
+  assert.equal((await (await handle(req("/api/deals?limit=9999", { token: await jwt({ email: "owner@example.com", sub: OWNER_SUB }) }), env, opts)).json()).limit, 500);
+  assert.equal((await handle(req("/api/deals", { token: await jwt({ email: "a@b.c" }) }), env, opts)).status, 403, "N1b: deals are the owner's");
   assert.equal((await handle(req("/api/overview", { token: await jwt({ email: "a@b.c" }) }), { ...ENV_BASE }, opts)).status, 503, "no binding");
 });
 
@@ -277,10 +281,11 @@ test("ADR-0015: the overview push goes through Omega's identity check to the hub
   resetKeyCacheForTests();
   const forwarded = [];
   const PUSH_HUB = { getByName: (name) => ({ fetch: async (req) => { forwarded.push({ name, url: req.url, upgrade: req.headers.get("upgrade") }); return new Response("switching", { status: 200 }); } }) };
-  const env = { ...ENV_BASE, OMEGA: omega(), PUSH_HUB };
+  const env = { ...ENV_BASE, OMEGA: omega(), PUSH_HUB, OWNER_ACCESS_SUB: OWNER_SUB };
   const opts = { fetchImpl: certsFetch, now: NOW };
-  const person = await jwt({ email: "Owner@Example.com" });
+  const person = await jwt({ email: "Owner@Example.com", sub: OWNER_SUB });
   const ws = (token, extra = {}) => handle(req("/api/push?topics=war-room", { token, headers: { upgrade: "websocket" }, ...extra }), env, opts);
+  assert.equal((await ws(await jwt({ email: "guest@example.com", sub: "guest-sub-0002" }))).status, 403, "N1b: the overview push is the owner's");
   assert.equal((await ws(person)).status, 200);
   assert.deepEqual([forwarded[0].name, new URL(forwarded[0].url).pathname, new URL(forwarded[0].url).searchParams.get("topics"), forwarded[0].upgrade], ["nexus", "/api/stream", "omega-overview", "websocket"]);
   assert.equal((await handle(req("/api/push"), env, opts)).status, 403, "no JWT, nothing");
@@ -293,14 +298,16 @@ test("UI audit DEF-10: the Nexus badge reads Omega's light status, after the ide
   resetKeyCacheForTests();
   let calls = 0;
   const O = { ...omega(), status: async () => { calls += 1; return { connected: true, armed: false, server: "AnyBroker-Demo", positions: 1 }; } };
-  const env = { ...ENV_BASE, OMEGA: O };
+  const env = { ...ENV_BASE, OMEGA: O, OWNER_ACCESS_SUB: OWNER_SUB };
   const opts = { fetchImpl: certsFetch, now: NOW };
-  const person = await jwt({ email: "Owner@Example.com" });
+  const person = await jwt({ email: "Owner@Example.com", sub: OWNER_SUB });
   const r = await handle(req("/api/status", { token: person }), env, opts);
   assert.deepEqual(await r.json(), { connected: true, armed: false, server: "AnyBroker-Demo", positions: 1 });
+  // N1b: a non-owner person gets the header's allow-listed fields only (no server, no positions).
+  assert.deepEqual(await (await handle(req("/api/status", { token: await jwt({ email: "guest@example.com", sub: "guest-sub-0002" }) }), env, opts)).json(), { connected: true, armed: false });
   assert.equal((await handle(req("/api/status"), env, opts)).status, 403, "no JWT, nothing");
   assert.equal((await handle(req("/api/status", { token: person, method: "POST", body: {} }), env, opts)).status, 405);
-  assert.equal(calls, 1);
+  assert.equal(calls, 2);
 });
 
 test("the trading mode changes only by a person's same-origin POST (owner 2026-11-13), never a service token or a GET", async () => {

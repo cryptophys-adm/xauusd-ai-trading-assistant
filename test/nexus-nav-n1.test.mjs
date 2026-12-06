@@ -219,11 +219,14 @@ test("N1-8 the header quote: mounted once in AppShell, an iframe only (no Tradin
   assert.match(shell, /top-\[var\(--hdr,0px\)\]/);
 });
 
-test("N1-9 Nexus serves no Content-Security-Policy today, so the widget frame needs none; Omega's own CSP is untouched", () => {
-  // The owner's brief asked for frame-src https://www.tradingview-widget.com in the Nexus CSP; Nexus sets none (only
-  // nosniff and the referrer policy on its assets), so N1 adds none: a first CSP is its own decision.
+test("N1-9 Nexus's CSP (N1b) frames only the widget's origin; Omega's own CSP is untouched", () => {
+  // N1 added no CSP (a first CSP was its own decision); N1b (owner "ya", 2026-12-05) adds it, with frame-src the widget's
+  // origin alone (test/owner-reads.test.mjs N1B-5 checks the served header).
   const nexus = read("workers/xauusd-nexus-dashboard/src/index.ts");
-  assert.doesNotMatch(nexus, /content-security-policy/i);
+  assert.match(nexus, /headers\.set\("content-security-policy", nexusCsp\(url\.host\)\)/);
+  const origin = nexus.match(/const TRADINGVIEW_WIDGET_ORIGIN = "([^"]+)";/)[1];
+  assert.equal(origin, read("workers/xauusd-nexus-dashboard/ui/src/lib/tvWidget.ts").match(/export const TV_WIDGET_ORIGIN = "([^"]+)";/)[1]);
+  assert.match(nexus, /`frame-src \$\{TRADINGVIEW_WIDGET_ORIGIN\}`/);
   assert.doesNotMatch(readFileSync(`${UI}index.html`, "utf8"), /http-equiv="Content-Security-Policy"/i);
   assert.match(read("workers/xauusd-omega/src/omega.mjs"), /"content-security-policy": "default-src 'none'; script-src 'self';[^"]*frame-ancestors 'none'"/);
   assert.doesNotMatch(read("workers/xauusd-omega/src/omega.mjs"), /tradingview/i);
