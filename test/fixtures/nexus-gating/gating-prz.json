@@ -140,7 +140,7 @@
         "key": "D1",
         "label": "D1",
         "role": "D1",
-        "weight": 0.1263,
+        "weight": 0.1432,
         "counts": true,
         "available": true,
         "stale": false,
@@ -156,7 +156,7 @@
         "key": "H4",
         "label": "H4",
         "role": "H4",
-        "weight": 0.1263,
+        "weight": 0.1432,
         "counts": true,
         "available": true,
         "stale": false,
@@ -172,7 +172,7 @@
         "key": "H1",
         "label": "H1",
         "role": "H1",
-        "weight": 0.1263,
+        "weight": 0.1432,
         "counts": true,
         "available": true,
         "stale": false,
@@ -188,7 +188,7 @@
         "key": "M15",
         "label": "M15",
         "role": "M15",
-        "weight": 0.0947,
+        "weight": 0.1073,
         "counts": true,
         "available": true,
         "stale": false,
@@ -218,9 +218,9 @@
       },
       {
         "key": "MACRO",
-        "label": "MACRO",
-        "role": "MACRO",
-        "weight": 0.0315,
+        "label": "Macro",
+        "role": "macro room + dollar and yields",
+        "weight": 0.0552,
         "counts": true,
         "available": true,
         "stale": false,
@@ -237,7 +237,7 @@
         "label": "Strategy",
         "role": "multi-timeframe confluence",
         "weight": 0.0632,
-        "counts": true,
+        "counts": false,
         "available": true,
         "stale": false,
         "lean": 0.6,
@@ -313,22 +313,6 @@
         "phase": null
       },
       {
-        "key": "MACRO_DRIVERS",
-        "label": "Macro drivers",
-        "role": "dollar and yields",
-        "weight": 0.0237,
-        "counts": true,
-        "available": false,
-        "stale": false,
-        "lean": null,
-        "side": "NEUTRAL",
-        "decision": null,
-        "confidence": null,
-        "at": null,
-        "state": null,
-        "phase": null
-      },
-      {
         "key": "CALENDAR",
         "label": "Calendar",
         "role": "release horizon",
@@ -364,13 +348,13 @@
     "liquidity": null
   },
   "quorum": {
-    "score": 0.37,
+    "score": 0.34,
     "bias": "BULLISH",
     "long_share": 0.91,
     "short_share": 0.09,
-    "neutral_share": 0.04,
-    "witnesses": 8,
-    "weight": 0.75,
+    "neutral_share": 0.07,
+    "witnesses": 7,
+    "weight": 0.77,
     "share_needed_above": 0.5,
     "quorum_min": 0.5,
     "lean": 0.15
@@ -1996,12 +1980,12 @@
       "would_change": false,
       "to": null,
       "quorum_without": {
-        "score": 0.37,
+        "score": 0.34,
         "long_share": 0.91,
         "short_share": 0.09
       },
       "quorum_with": {
-        "score": 0.37,
+        "score": 0.34,
         "long_share": 0.91,
         "short_share": 0.09
       }

@@ -182,7 +182,7 @@ test("ZR-6 the counterfactuals: zone_blocked WAITs scored with plan learning's o
   const b = env.DB.raw.prepare("SELECT * FROM zone_blocked_setups").all();
   assert.equal(b.length, 1);
   // The rule version is the decision's own (recorded at decision time under other rules than this run's env).
-  assert.deepEqual([b[0].side, b[0].status, b[0].source, b[0].rule_version, JSON.parse(b[0].results_json)["e0@s1"].s], ["BUY", "resolved", "zone_blocked", "tp1_kz:off", "target"]);
+  assert.deepEqual([b[0].side, b[0].status, b[0].source, b[0].rule_version, JSON.parse(b[0].results_json)["e0@s1"].s], ["BUY", "resolved", "zone_blocked", "tp1_kz:off+witness_rule@sw1b", "target"]);
   // The same step as plan learning's control arm on the same setup.
   assert.deepEqual(JSON.parse(b[0].results_json), pl.setupOutcome(pl.setupFromRow({ ...b[0], status: "open", results_json: null }), rising(at), { now }).results);
   const a = env.DB.raw.prepare("SELECT * FROM zone_rule_arms").all();
@@ -201,7 +201,7 @@ const SNOW = Date.parse("2026-11-20T12:00:00Z");
 async function seedReaders(db, { zones }) {
   await pl.ensurePlanLearningSchema(db);
   await de.ensureDecisionSchema(db);
-  const ins = db.raw.prepare("INSERT INTO plan_setups (setup_key, decision_key, agent, pattern, opened_at, decided_at, last_seen_at, decisions, side, entry, stop, tp1, atr_h1, mode, action, at_level, regime, context, status, resolved_at, results_json, version, updated_at, htf, source, rule_version) VALUES (?, ?, ?, NULL, ?, ?, ?, 1, ?, 4000, ?, ?, 10, ?, 'ENTER_LIMIT', 1, ?, ?, 'resolved', ?, ?, 'cryptophys.plan-learning.v2', ?, ?, 'live', 'tp1_kz:on')");
+  const ins = db.raw.prepare("INSERT INTO plan_setups (setup_key, decision_key, agent, pattern, opened_at, decided_at, last_seen_at, decisions, side, entry, stop, tp1, atr_h1, mode, action, at_level, regime, context, status, resolved_at, results_json, version, updated_at, htf, source, rule_version) VALUES (?, ?, ?, NULL, ?, ?, ?, 1, ?, 4000, ?, ?, 10, ?, 'ENTER_LIMIT', 1, ?, ?, 'resolved', ?, ?, 'cryptophys.plan-learning.v2', ?, ?, 'live', 'tp1_kz:on+witness_rule@sw1b')");
   for (let i = 0; i < 40; i++) {
     const at = SNOW - 20 * DAY + i * 4 * HOUR, key = keyOf(at - M15);
     ins.run(`${key}:BUY`, key, "zone_pullback", iso(at), iso(at), iso(at), "BUY", 3990, 4015, "intraday", "normal-trending", "intraday|normal-trending", iso(at + HOUR), JSON.stringify(allArms(i % 3 ? 0.2 : -0.4, 0.3)), iso(at + HOUR), null);
@@ -209,9 +209,9 @@ async function seedReaders(db, { zones }) {
     if (!zones) continue;
     // The same bars, strongly different counterfactual outcomes, in their own tables.
     await ensureZoneReadingsSchema(db);
-    db.raw.prepare("INSERT INTO zone_blocked_setups (setup_key, decision_key, agent, opened_at, decided_at, last_seen_at, decisions, side, entry, stop, tp1, atr_h1, mode, action, at_level, regime, context, status, resolved_at, results_json, version, updated_at, source, rule_version) VALUES (?, ?, 'zone_pullback', ?, ?, ?, 1, 'SELL', 4000, 4010, 3985, 10, 'scalp', 'ENTER_LIMIT', 1, 'low-ranging', 'scalp|low-ranging', 'resolved', ?, ?, 'cryptophys.plan-learning.v2', ?, 'zone_blocked', 'tp1_kz:on')")
+    db.raw.prepare("INSERT INTO zone_blocked_setups (setup_key, decision_key, agent, opened_at, decided_at, last_seen_at, decisions, side, entry, stop, tp1, atr_h1, mode, action, at_level, regime, context, status, resolved_at, results_json, version, updated_at, source, rule_version) VALUES (?, ?, 'zone_pullback', ?, ?, ?, 1, 'SELL', 4000, 4010, 3985, 10, 'scalp', 'ENTER_LIMIT', 1, 'low-ranging', 'scalp|low-ranging', 'resolved', ?, ?, 'cryptophys.plan-learning.v2', ?, 'zone_blocked', 'tp1_kz:on+witness_rule@sw1b')")
       .run(`${key}:SELL`, key, iso(at), iso(at), iso(at), iso(at + HOUR), JSON.stringify(allArms(2.5, 3)), iso(at + HOUR));
-    db.raw.prepare("INSERT INTO zone_rule_arms (arm_key, setup_key, decision_key, agent, rule, side, opened_at, decided_at, last_seen_at, decisions, entry, stop, tp1, base_stop, base_tp1, atr_h1, status, acted_r, base_r, rule_version, version, updated_at) VALUES (?, ?, ?, 'range_fade', 'tp_typed', 'BUY', ?, ?, ?, 1, 4000, 3990, 4015, 3990, 4030, 10, 'resolved', 3, -1, 'tp1_kz:on', 'v', ?)")
+    db.raw.prepare("INSERT INTO zone_rule_arms (arm_key, setup_key, decision_key, agent, rule, side, opened_at, decided_at, last_seen_at, decisions, entry, stop, tp1, base_stop, base_tp1, atr_h1, status, acted_r, base_r, rule_version, version, updated_at) VALUES (?, ?, ?, 'range_fade', 'tp_typed', 'BUY', ?, ?, ?, 1, 4000, 3990, 4015, 3990, 4030, 10, 'resolved', 3, -1, 'tp1_kz:on+witness_rule@sw1b', 'v', ?)")
       .run(`${key}:BUY|tp_typed`, `${key}:BUY`, key, iso(at), iso(at), iso(at), iso(at + HOUR));
   }
 }
@@ -318,7 +318,7 @@ test("ZR-8c (a) noise: the trip of 2026-11-27 (0.313 n112 against 0.381 n63, -0.
 });
 
 test("ZR-8d (a) the release uses the same test: a typing hold past its 7 days is kept while the margin still trips, released once it does not; before then it stands", () => {
-  const now = Date.parse("2026-12-04T03:00:00Z"), rv = "tp1_kz:on";
+  const now = Date.parse("2026-12-04T03:00:00Z"), rv = "tp1_kz:on+witness_rule@sw1b";
   const stored = { by: ["typing"], since: "2026-11-27T02:03:00.000Z", until: "2026-12-04T02:03:00.000Z", rule_version: rv };
   const before = Object.fromEntries(zr.ZONE_HOLDABLE.map((r) => [r, stored]));
   const noisy = zoneBreakerHolds({ readings: blocks([{ own: 37, ownHeld: 12, un: 21, unHeld: 8 }, { own: 38, ownHeld: 12, un: 21, unHeld: 8 }, { own: 37, ownHeld: 11, un: 21, unHeld: 8 }]) }).held;
@@ -419,15 +419,15 @@ test("ZR-10 the tick: one 'XAUUSD ZONES' line per change, hourly; a 7-day hold t
 });
 
 test("ZR-10b zoneHoldStep and applyZoneHolds: a hold on another rule version than the owner's is never applied", () => {
-  const rv = "tp1_kz:on+zone_ahead@1", h = { by: ["block"], since: iso(RNOW), until: iso(RNOW + 7 * DAY), rule_version: rv };
+  const rv = "tp1_kz:on+zone_ahead@1+witness_rule@sw1b", h = { by: ["block"], since: iso(RNOW), until: iso(RNOW + 7 * DAY), rule_version: rv };
   assert.deepEqual(zr.zoneHoldStep({ zone_ahead: h }, {}, { now: RNOW + DAY, ruleVersion: rv }), { held: { zone_ahead: h }, changes: [] });
   assert.deepEqual(zr.zoneHoldStep({ zone_ahead: h }, {}, { now: RNOW + 8 * DAY, ruleVersion: rv }).changes.map((c) => c.kind), ["recovered"]);
   assert.deepEqual(zr.zoneHoldStep({ zone_ahead: h }, { zone_ahead: { by: ["block"] } }, { now: RNOW + 8 * DAY, ruleVersion: rv }).held, { zone_ahead: h });
-  assert.deepEqual(zr.zoneHoldStep({ zone_ahead: h }, { zone_ahead: { by: ["block"] } }, { now: RNOW + DAY, ruleVersion: "tp1_kz:off" }).changes.map((c) => c.kind), ["rules_changed"]);
+  assert.deepEqual(zr.zoneHoldStep({ zone_ahead: h }, { zone_ahead: { by: ["block"] } }, { now: RNOW + DAY, ruleVersion: "tp1_kz:off+witness_rule@sw1b" }).changes.map((c) => c.kind), ["rules_changed"]);
   const owner = { ZONE_PRIORITY: "on", ZONE_AHEAD_MODE: "trend", ZONE_AIM_OFF: "tp,stop,factor" };
   assert.equal(ruleVersionOf(owner), rv);
   assert.deepEqual(applyZoneHolds(owner, { zone_ahead: h }).held, [{ rule: "zone_ahead", by: ["block"] }]);
-  assert.deepEqual(applyZoneHolds(owner, { zone_ahead: { ...h, rule_version: "tp1_kz:on" } }).held, [], "the owner's change wins at once");
+  assert.deepEqual(applyZoneHolds(owner, { zone_ahead: { ...h, rule_version: "tp1_kz:on+witness_rule@sw1b" } }).held, [], "the owner's change wins at once");
 });
 
 test("ZR-11 a hold acts as its own switch off for the run only: ZONE_AHEAD_MODE to record, tokens into ZONE_AIM_OFF; nothing is turned on; ZONE_PRIORITY off still overrides", () => {
@@ -581,7 +581,7 @@ test("ZR-16 GET /api/zones: the shape on empty tables ([] everywhere, SELECT onl
   const at = Date.parse("2026-11-20T10:00:00Z");
   seedCounterfactualDecisions(full.DB, at);
   await runZoneCounterfactuals(full, { now: at + 12 * HOUR, bars: rising(at) });
-  await full.SIGNAL_CACHE.put(ZONE_BREAKER_KEY, JSON.stringify({ checked_at: iso(RNOW), rule_version: "tp1_kz:on", held: { zone_ahead: { by: ["block"] } }, checks: { block: { n: 30, mean_r: 0.15 } } }));
+  await full.SIGNAL_CACHE.put(ZONE_BREAKER_KEY, JSON.stringify({ checked_at: iso(RNOW), rule_version: "tp1_kz:on+witness_rule@sw1b", held: { zone_ahead: { by: ["block"] } }, checks: { block: { n: 30, mean_r: 0.15 } } }));
   const v = await zonesView(full, { now: at + 13 * HOUR });
   assert.deepEqual(v.readings.map((g) => [g.zone_type, g.approach, g.zone_strength, g.n, g.held_rate, g.held_rate_shrunk]), [["demand", "from_above", "medium", 1, 1, 1]]);
   assert.deepEqual(v.zone_blocked.map((g) => [g.side, g.n, g.fill_rate]), [["BUY", 1, 1]]);
@@ -589,7 +589,8 @@ test("ZR-16 GET /api/zones: the shape on empty tables ([] everywhere, SELECT onl
   assert.deepEqual(v.breaker.held, [{ rule: "zone_ahead", by: ["block"], since: null, until: null, effective: false }], "ZN1: since/until null on a hold stored without them; ZONE_PRIORITY off here, so not effective");
   assert.deepEqual(v.stances.map((s) => s.stance), ["BUY", "WAIT"]);
   assert.deepEqual(keysOf(v).filter((k) => KEY_RE.test(k)), []);
-  assert.doesNotMatch(JSON.stringify(v), /399\d|40[0-6]\d\.|@/);
+  // No price and no identity ("@"), the rule versions' own witness_rule@sw1b token aside (SW1 / SW1b).
+  assert.doesNotMatch(JSON.stringify(v).replaceAll("witness_rule@sw1b", ""), /399\d|40[0-6]\d\.|@/);
   // POST 405 (through Nexus's proxy too: it never leaves Nexus), off 404.
   assert.equal((await worker.fetch(new Request("https://worker.test/api/zones", { method: "POST", body: "{}" }), env, ctx)).status, 405);
   const nexus = await bundle("workers/xauusd-nexus-dashboard/src/index.ts");
@@ -621,7 +622,7 @@ test("ZR-17 rule_version at the decision's time: the decision writes zone_decisi
   const env = await decisionEnv(ZON);
   const json = await decide(env);
   const owner = ruleVersionOf(env);
-  assert.equal(owner, "tp1_kz:on+zone_ahead@1");
+  assert.equal(owner, "tp1_kz:on+zone_ahead@1+witness_rule@sw1b");
   const rows = env.DB.raw.prepare("SELECT decision_key, bar_close, rule_version FROM zone_decision_rules").all();
   assert.deepEqual(rows.map((r) => ({ ...r })), [{ decision_key: keyOf(Date.parse(CLOSE) - M15), bar_close: CLOSE, rule_version: owner }]);
   assert.doesNotMatch(json, /rule_version/, "never in the decision record");
