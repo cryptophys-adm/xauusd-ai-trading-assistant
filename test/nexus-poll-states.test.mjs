@@ -127,7 +127,8 @@ test("PS9 market.tsx keeps the per-read catch and exposes which routes failed; t
   assert.match(mk, /for \(const path of ALL_PATHS\) \{\n\s+const f = routeFacts\(route\(path\)\);\n\s+if \(f\.error\) failed\[path\] = f\.error;/, "which routes failed, from each path's own facts");
   assert.doesNotMatch(mk, /\.catch\(\(\) => null\)/, "no silent catch left");
   const tp = src("components/ThreadsPanel.tsx");
-  assert.match(tp, /if \(tab === "NEWS"\) return news \? <><PollStrip poll=\{pollOf\(NEWS_PATH\)\} \/><NewsTab d=\{news\} \/><\/> : failure\(NEWS_PATH\) \?\? <p className="text-\[12px\] text-muted">No news analysis yet\.<\/p>;/);
+  // N2: the News reading moved to Fundamental › News; a stray NEWS tab points there.
+  assert.match(tp, /if \(tab === "NEWS"\) return <p className="text-\[12px\] text-muted">The news reading moved to <a href="\/#\/news"/);
   assert.match(tp, /failure\(threadPath\(tab\)\)/, "the room tabs too");
 });
 
@@ -296,7 +297,8 @@ test("PS19 item 5: the stale/live tag on Status, Shadow, Councils, Calendar and 
   for (const p of ["poll={sugPoll}", "poll={sesPoll}", "poll={arcPoll}", "<PollStrip poll={poll}", "<ArchiveUnread poll={arcPoll} />"]) assert.ok(co.includes(p), p);
   assert.ok(src("pages/Calendar.tsx").includes("hint={hint} poll={poll} live"), "Calendar");
   const tp = src("components/ThreadsPanel.tsx");
-  for (const p of ["<PollStrip poll={roomPoll} />", "<PollStrip poll={pollOf(NEWS_PATH)} />", "<PollStrip poll={pollOf(threadPath(tab))} />"]) assert.ok(tp.includes(p), p);
+  // N2: the News tab (and its PollStrip) moved to Fundamental › News.
+  for (const p of ["<PollStrip poll={roomPoll} />", "<PollStrip poll={pollOf(threadPath(tab))} />"]) assert.ok(tp.includes(p), p);
   assert.match(src("components/ui.tsx"), /export function PollStrip\(/);
 });
 
