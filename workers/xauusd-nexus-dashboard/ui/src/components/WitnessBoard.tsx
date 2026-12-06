@@ -1,4 +1,4 @@
-import { DivergingBar, leanColor } from "./charts";
+import { DivergingBar } from "./charts";
 import { leanLabel } from "../lib/market";
 import { pct } from "../lib/format";
 import { STATUS_WORD, witnessBoard, type WitnessRow } from "../lib/witnesses";
@@ -17,9 +17,9 @@ export function QuorumMeter({ q, need }: { q: any; need?: number | null }) {
   return (
     <div data-quorum="">
       <div className="mb-1.5 flex items-baseline justify-between gap-2">
-        <span className="eyebrow">Quorum</span>
-        <span className="mono text-[12px]">
-          <span className="font-semibold" style={{ color: leanColor(score) }}>{score == null ? "—" : signed(score)}</span>
+        <span className="text-[12px] font-semibold text-fg">Quorum</span>
+        <span className="text-[12px] tabular-nums">
+          <span className="font-semibold text-fg">{score == null ? "—" : signed(score)}</span>
           <span className="ml-2 text-bull">▲ {pct(q?.long_share)}</span>
           <span className="ml-2 text-bear">▼ {pct(q?.short_share)}</span>
         </span>
@@ -45,9 +45,9 @@ function Row({ r }: { r: WitnessRow }) {
   return (
     <li className="grid grid-cols-[5.5rem_2.6rem_minmax(0,1fr)_2.6rem] items-center gap-2 text-[11.5px]" title={r.note}>
       <span className="truncate font-semibold text-fg">{r.name}</span>
-      <span className="mono text-right text-[10.5px] text-fg-2">{r.share != null ? pct(r.share) : "—"}</span>
+      <span className="text-right text-[10.5px] tabular-nums text-fg-2">{r.share != null ? pct(r.share) : "—"}</span>
       <DivergingBar value={r.lean} height={6} />
-      <span className="mono text-right text-[11px]" style={{ color: leanColor(r.lean) }} title={leanLabel(r.lean)}>{r.lean == null ? "—" : signed(r.lean)}</span>
+      <span className="text-right text-[11px] tabular-nums text-fg" title={leanLabel(r.lean)}>{r.lean == null ? "—" : signed(r.lean)}</span>
     </li>
   );
 }
@@ -60,14 +60,14 @@ export function WitnessBoard({ witnesses, band }: { witnesses: unknown; band?: n
     <div className="space-y-3" data-witness-board="">
       <div>
         <div className="mb-1.5 flex items-baseline justify-between">
-          <span className="eyebrow">Witnesses that vote · {b.counting.length}</span>
-          <span className="text-[10.5px] text-muted">share · lean</span>
+          <span className="text-[12px] font-semibold text-fg">Witnesses that vote ({b.counting.length})</span>
+          <span className="flex gap-5 text-[10.5px] text-muted"><span>share</span><span>lean</span></span>
         </div>
         <ul className="space-y-1.5" aria-label="Witnesses that count toward the quorum">{b.counting.map((r) => <Row key={r.key} r={r} />)}</ul>
       </div>
       {b.context.length ? (
-        <div className="rounded-lg border border-dashed border-white/12 px-2.5 py-2" data-witness-context="">
-          <div className="eyebrow mb-1">Context, not counted · {b.context.length}</div>
+        <div className="border-t border-dashed border-white/12 pt-2.5" data-witness-context="">
+          <div className="mb-1 text-[12px] font-semibold text-fg-2">Context, not counted ({b.context.length})</div>
           <ul className="flex flex-wrap gap-1.5" aria-label="Witnesses that are context only">
             {b.context.map((r) => (
               <li key={r.key} title={r.note} className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/3 px-2 py-0.5 text-[11px] text-fg-2">

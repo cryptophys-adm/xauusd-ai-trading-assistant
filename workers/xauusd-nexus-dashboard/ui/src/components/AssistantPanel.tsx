@@ -26,12 +26,17 @@ export function SentimentCard({ compact = false }: { compact?: boolean }) {
   if (compact) return (
     <Panel title="Market sentiment" icon={<Gauge className="h-3.5 w-3.5 text-cyan-300" />} hint={hint} className="h-full">
       {loading && !g ? <Skeleton rows={2} /> : (
-        <div data-compact="sentiment">
-          <div className="mx-auto max-w-[190px]"><SentimentGauge value={score} label={leanLabel(score)} /></div>
-          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-slate-400">
-            <span className="eyebrow">News 24h</span>
-            <span className="mono"><i className="mr-1 inline-block h-2 w-2 rounded-full" style={{ background: C.bullFill }} />{c.bullish ?? 0} <i className="ml-2 mr-1 inline-block h-2 w-2 rounded-full" style={{ background: C.bearFill }} />{c.bearish ?? 0} <i className="ml-2 mr-1 inline-block h-2 w-2 rounded-full" style={{ background: C.neutralFill }} />{c.neutral ?? 0}</span>
-            {news?.tldr?.status === "ok" && <Stance value={news.tldr.stance} />}
+        <div data-compact="sentiment" className="space-y-3">
+          {/* WR2 (Hallmark data-viz: a lean is a diverging bar, parts of a whole a stacked bar; never a gauge). */}
+          <div>
+            <div className="mb-1.5 flex items-baseline justify-between gap-2"><span className="text-[22px] font-semibold leading-none tabular-nums text-fg">{score == null ? "—" : `${score > 0 ? "+" : ""}${Math.round(score * 100)}`}</span><span className="text-[12px] text-fg-2">{leanLabel(score)}</span></div>
+            <DivergingBar value={score} height={8} />
+            <div className="mt-1 flex justify-between text-[10.5px] text-muted"><span>bearish</span><span>bullish</span></div>
+          </div>
+          <div>
+            <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] text-fg-2"><span>News 24h</span>{news?.tldr?.status === "ok" && <Stance value={news.tldr.stance} />}</div>
+            <StackedBar mix={{ BUY: c.bullish ?? 0, WAIT: c.neutral ?? 0, SELL: c.bearish ?? 0 }} height={8} />
+            <div className="mt-1 flex justify-between text-[10.5px] tabular-nums text-muted"><span>{c.bullish ?? 0} bullish</span><span>{c.neutral ?? 0} neutral</span><span>{c.bearish ?? 0} bearish</span></div>
           </div>
         </div>
       )}
@@ -127,7 +132,7 @@ function RegimeCard({ levels, loading, tab }: { levels: any; loading: boolean; t
   const axes = levels?.regime?.axes ?? [];
   const text = regimeText(axes);
   return (
-    <Panel title={`Regime · ${chartName(tab)}`} icon={<Radar className="h-3.5 w-3.5 text-cyan-300" />} hint="Hurst, efficiency, z-score, volume, cycles and entropy, each scaled 0–100."
+    <Panel title={`Regime · ${chartName(tab)}`} icon={<Radar className="h-3.5 w-3.5 text-cyan-300" />} hint="Hurst, efficiency, z-score, volume, cycles and entropy, each scaled 0 to 100."
       right={levels?.regime?.chaos ? <Badge tone="fault">chaos</Badge> : levels ? <Badge tone="slate">uncalibrated</Badge> : null}>
       {loading ? <Skeleton rows={4} /> : !axes.length || axes.every((a: any) => a.value == null) ? <p className="text-[12px] text-slate-500">No regime data yet.</p> : (
         <>
@@ -249,7 +254,7 @@ export function SessionClock({ compact = false }: { compact?: boolean }) {
           {SESSIONS.map((s) => (
             <div key={s.name} className="flex items-center justify-between">
               <span className={active.includes(s) ? "text-slate-200" : "text-slate-500"}><i className="mr-1.5 inline-block h-2 w-2 rounded-full" style={{ background: s.color }} />{s.name}</span>
-              <span className="mono text-[10px] text-slate-500">{String(s.from % 24).padStart(2, "0")}–{String(s.to % 24).padStart(2, "0")}</span>
+              <span className="mono text-[10px] text-slate-500">{String(s.from % 24).padStart(2, "0")} to {String(s.to % 24).padStart(2, "0")}</span>
             </div>
           ))}
           <p className="pt-1 text-[10px] text-slate-500">{!open ? "Weekend" : active.length > 1 ? `${active.map((s) => s.name).join(" + ")} overlap` : active.length ? `${active[0].name} session` : "Between sessions"}</p>

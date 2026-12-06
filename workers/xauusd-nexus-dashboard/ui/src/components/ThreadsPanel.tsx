@@ -210,7 +210,7 @@ export default function ThreadsPanel({ className }: { className?: string }) {
             <span className="inline-flex items-center justify-center gap-1.5">{label}{calls[key] ? <span className="inline-flex items-center gap-1 text-[10px] font-medium text-fg-2" title={`${label} room: ${calls[key]}`}><i className={clsx("h-1.5 w-1.5 rounded-full", CALL_TONE[calls[key] as string] ?? "bg-white/30")} aria-hidden="true" /><span className="hidden md:inline">{calls[key]}</span></span> : null}</span>
           </button>
         ))}
-        <a href="/#/news" className="hidden whitespace-nowrap px-3 text-[12px] font-medium text-cyan-300 hover:underline sm:inline-flex">News ›</a>
+        <a href="/#/news" className="hidden whitespace-nowrap px-3 text-[12px] font-medium text-cyan-300 hover:underline sm:inline-flex" title="Fundamental › News">Open News</a>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-3"><TabBody key={tab} tab={tab} /></div>
     </section>
