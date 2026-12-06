@@ -675,29 +675,6 @@
       "write": "feature-switch"
     },
     {
-      "key": "STRATEGY_WITNESS_MODE",
-      "label": "Strategy witness in the quorum",
-      "description": "The STRATEGY witness (the strategy engine's multi-timeframe confluence) restates the D1, H4, 1H and 15m rooms (lean correlation 0.90, same sign 457/457). On: its card stays visible to the council but no longer counts in the quorum, and its weight goes to the four timeframe rooms in proportion to their own weights (the total weight unchanged); the strategy engine, the guardrails and the plans are unchanged. Record: the quorum is unchanged and the decision stores strategy_witness (the quorum without the card and whether each side's check would hold), price-free. Off: as before. On restarts the mode evidence.",
-      "group": "plans",
-      "worker": "ai",
-      "values": [
-        "on",
-        "record",
-        "off"
-      ],
-      "value": "record",
-      "source": "config",
-      "config_value": "record",
-      "default_value": "off",
-      "set_by": null,
-      "set_at": null,
-      "era_switch": false,
-      "restarts_mode_evidence": true,
-      "emergency_stop": false,
-      "read_only": false,
-      "write": "feature-switch"
-    },
-    {
       "key": "ICT_SETUP_MODE",
       "label": "ICT setup (confirmation and context)",
       "description": "The 15m ICT setup (liquidity sweep, displacement, market structure shift, the retrace into the leg's FVG or OTE; 5m trigger; kill zones; H1/H4 bias). record stores decision.ict_setup (state, side, with or counter trend, kill zone, invalidation, next-liquidity target) and the plan's agreement or conflict with it, and lets the shadow agent ict_sweep_mss record its plans; on also gives the council an explicit caution when the plan conflicts with a live setup and a confluence note when they agree, never a block; off computes nothing.",

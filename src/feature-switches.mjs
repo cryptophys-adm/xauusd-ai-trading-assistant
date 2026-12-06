@@ -259,15 +259,6 @@ export const FEATURE_SWITCHES = Object.freeze([
     values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return ["on", "record", "off"].includes(v) ? v : "off"; }
   }),
   entry({
-    // SW1 (owner 2026-12-06: "keluarkan dan distribusi ke masing masing TF", src/strategy-witness.mjs): the STRATEGY witness
-    // card's vote leaves the quorum and its weight goes to D1/H4/H1/M15. Not an era switch (the decision engine is outside
-    // ENGINE_CODE; v4 replays each recorded signal); "on" changes the quorum every mode's pass shares, so it restarts the
-    // mode evidence (src/mode-shadow.mjs ruleVersionOf "+strategy_witness_out@1").
-    key: "STRATEGY_WITNESS_MODE", label: "Strategy witness in the quorum", group: "plans", restarts_mode_evidence: true,
-    description: "The STRATEGY witness (the strategy engine's multi-timeframe confluence) restates the D1, H4, 1H and 15m rooms (lean correlation 0.90, same sign 457/457). On: its card stays visible to the council but no longer counts in the quorum, and its weight goes to the four timeframe rooms in proportion to their own weights (the total weight unchanged); the strategy engine, the guardrails and the plans are unchanged. Record: the quorum is unchanged and the decision stores strategy_witness (the quorum without the card and whether each side's check would hold), price-free. Off: as before. On restarts the mode evidence.",
-    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return ["on", "record", "off"].includes(v) ? v : "off"; }
-  }),
-  entry({
     // ICT setup layer (src/ict-setup.mjs): ICT as confirmation and context. Not an era switch and no mode-evidence
     // restart: the decision engine is outside ENGINE_CODE; record changes no stance, trade, EA signal or Omega input, and
     // on only adds a caution and a confluence note for the council (evidence, never a block).

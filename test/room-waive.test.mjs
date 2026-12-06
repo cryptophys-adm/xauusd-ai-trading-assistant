@@ -30,7 +30,9 @@ const roomCheck = (g) => g.checks.find((c) => c.id === "room");
 const DAY = 86_400_000;
 const OWNER = "owner-sub-0001";
 /** The hash of roomScenario's outputs taken with main 738960c's modules (a git-archive of main, the same scenario code). */
-const MAIN_HASH = "1fc555f0e44973cca1d86e23fe9f7a144dbf15a233ecb1877e4170de93b9cb0a";
+// SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
+// quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
+const MAIN_HASH = "5c61818c176ce76489136efc3207a045c318ed29032135605eba4383cc4f01bd";
 
 test("RW-1 the switch: only \"on\" turns it on; wrangler.jsonc sets it with the owner's words; the FS1 row", () => {
   assert.deepEqual([roomBreakoutWaiveOf({}), roomBreakoutWaiveOf({ ROOM_BREAKOUT_WAIVE: "bogus" }), roomBreakoutWaiveOf({ ROOM_BREAKOUT_WAIVE: " On " }), roomBreakoutWaiveOf({ ROOM_BREAKOUT_WAIVE: "off" })], ["off", "off", "on", "off"]);

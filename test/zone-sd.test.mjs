@@ -187,7 +187,9 @@ test("ZS-7 medium or stronger only in the signal: weak boxes are recorded, never
 // ------------------------------------------------------------------ the scenario: off, record, signal
 
 test("ZS-8 SD_LEVELS off (unset or 'off'): the strategy, record, council, EA signal, management, public output and plan_setups are main's byte for byte (hash on main e7c055b)", async () => {
-  for (const [opts, pin] of [[{}, "f50bc607bd3d1dceb17debca847565689ddba53789eb5fcd65c187b5d0dae0c7"], [{ prophet: true, aegis: true }, "5bbf757f6bae16c043f6c789080532e56d03b6b4adc841419b7dd818ff685fb3"]]) {
+  // SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
+  // quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
+  for (const [opts, pin] of [[{}, "20dfdf138c00657b475ba86ab0541c74f592f2964a1d196e6f030b238d25ec23"], [{ prophet: true, aegis: true }, "77ac2c318dcc640517857d0b6a4a4278b1f8569bc0862ec189527bd21c6b5be3"]]) {
     for (const modes of [undefined, { sdLevels: "off" }]) {
       const { run, ...rest } = await zoneScenario(mods, { db: d1, kv, ...opts, ...(modes ? { modes } : {}) });
       assert.equal(sha(rest), pin, `${JSON.stringify(opts)} ${JSON.stringify(modes)}`);

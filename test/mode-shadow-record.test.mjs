@@ -48,12 +48,24 @@ const SCENARIOS = [
   ["trend", {}, "intraday", () => loaded({ regime: "normal-trending" })]
 ];
 const MAIN = {
-  buy: ["7cb233692944c7d70d7a91a40493ac9107cc4ad03eb7a1a7b913a38518e59801", "ef6b64b10efe9b80f4905a7756e853d3e5897b009a5c0dcb06d162c9e33d8214", 2],
-  wait: ["49bb71d0872c37ee4a6dfd2570969c456a21c1cd7e28dd97dd1568ace028e6c8", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945", 0],
-  skip: ["7be11c69ade22088de4c42665a6ab637564cadf67bf244903a33af143a0f4778", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945", 0],
-  asked: ["1e48f90ec9db136a2501590676752f8e601059077bb6986aba23e7d0e3301c2a", "d8fda0059bc69b8604fdbd241085432c053564459fc1e47691e1a63b3802e872", 3],
-  scalp: ["ed60121e8e1a1e95433aefc761b111ea35b2e55e96bbe94ccdacf23ef24e8ad3", "549ff583be963b22aa2ff76ce475357417125e8a27e6860ffa5dc3a265ae8752", 2],
-  trend: ["fc6d2d854e9ebd87aff1c5926ae42ac54f0b8edce052270d51e99c489bc7b4ae", "37fe05f53c7db0805ddb2f76af3898cd6c6af3c7f7d41a7f5167d9a2109d9f0c", 1]
+  // SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
+  // quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
+  buy: ["7a382bb3ef9ab3f79b1224b952af0d31d131043ec229d1220a8259ca26f32c1a", "ef6b64b10efe9b80f4905a7756e853d3e5897b009a5c0dcb06d162c9e33d8214", 2],
+  // SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
+  // quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
+  wait: ["4c1007ce4d60bfe54f48b812dd4e36df2388fb104979ecd59d6606db21d2c5f4", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945", 0],
+  // SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
+  // quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
+  skip: ["3216b7d82e39ecc9a71377cd7bcbfa2fb5523bcdc4ebc2049141bde3f7aee565", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945", 0],
+  // SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
+  // quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
+  asked: ["3ac7e9039a6c672129deba21290479751295abdd4d3ba5f9afa00ab93efbf742", "d8fda0059bc69b8604fdbd241085432c053564459fc1e47691e1a63b3802e872", 3],
+  // SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
+  // quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
+  scalp: ["944059273e341d19353def72f35f726383bf93ffcd5a73fe3d471f4c0ed7b162", "549ff583be963b22aa2ff76ce475357417125e8a27e6860ffa5dc3a265ae8752", 2],
+  // SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
+  // quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
+  trend: ["95d06c5ffe11bd4242c17984d275160a711f909f34068aa90af33a30f0344005", "37fe05f53c7db0805ddb2f76af3898cd6c6af3c7f7d41a7f5167d9a2109d9f0c", 1]
 };
 // shadowModeDecisions' output without `full`, hashed on main 8548865.
 const PURE_MAIN = {

@@ -28,6 +28,7 @@ import { pairedTally, holmAdjust, holmMonth, SHADOW_MIN_SAMPLE, SHADOW_SIGNIFICA
 import { ACTIVATION_COOLDOWN_DAYS, ROLLBACK_MIN_ROOMS, ROLLBACK_SIGNIFICANCE } from "./weighting.mjs";
 // decision-engine.mjs imports this module too: its bindings are read only inside functions here.
 import { EXTENDED_WITNESS_WEIGHTS, WITNESS_WEIGHTS, decisionWeightedEnabled, ensureDecisionSchema, keyCloseMs, modeThresholds, quorumOf } from "./decision-engine.mjs";
+import { withoutStrategyWitness } from "./strategy-witness.mjs";
 import { WITNESS_PRIORS } from "./witness-weighting.mjs";
 import { ownerCheck } from "./strategy-arm.mjs";
 
@@ -138,7 +139,9 @@ export function replayDecision(d, weights) {
   const fixed = (d.witnesses || []).filter((c) => OUTSIDE_TUNER.has(c.key) && isNum(c.weight));
   const pw = fixed.reduce((sum, c) => sum + c.weight, 0);
   const cards = (d.witnesses || []).map((c) => ({ ...c, weight: OUTSIDE_TUNER.has(c.key) ? (isNum(c.weight) ? c.weight : 0) : isNum(weights?.[c.key]) ? weights[c.key] * (1 - pw) : 0 }));
-  const q = quorumOf(cards, { now: d.decided_ms });
+  // SW1 (src/strategy-witness.mjs): as the live engine, the STRATEGY card is context only and its weight goes to the TF rooms
+  // (every decision replayed under today's rule, older records included).
+  const q = quorumOf(withoutStrategyWitness(cards), { now: d.decided_ms });
   const t = modeThresholds(d.mode);
   const quorumPass = (dir) => {
     const share = dir > 0 ? q.long_share : q.short_share;

@@ -81,7 +81,7 @@ import { sessionRangeReading, orbMode } from "./opening-range.mjs";
 import { analyzeAmd, amdReading, amdMode } from "./amd-analyzer.mjs";
 import { amdInputsOf, footprintStatusOf } from "./amd-inputs.mjs";
 import { mssWitnessMode, mssReading, withMssWitness, mssWitnessRecord } from "./mss-witness.mjs";
-import { strategyWitnessMode, withoutStrategyWitness, strategyWeightOf, strategyWitnessRecord } from "./strategy-witness.mjs";
+import { withoutStrategyWitness } from "./strategy-witness.mjs";
 import { keyLevelSetRecord, klsInForce } from "./key-level-set.mjs";
 import { wornZoneObstacleRecord, isWornZone, withQuorum, zoneSkip, trendExempt } from "./worn-zone-obstacle.mjs";
 import { ictSetupMode, analyzeIctSetup, ictConflictCaution, ictConfluenceNote, ictSetupRecord } from "./ict-setup.mjs";
@@ -316,8 +316,8 @@ const _decayFactor = (c, now, decayPerHour) => {
   return Math.pow(f, ageHours);
 };
 export function quorumOf(cards, { now = Date.now(), decayPerHour = QUORUM_DECAY_PER_HOUR, analytics = null } = {}) {
-  // SW1 (src/strategy-witness.mjs): a card marked quorum: false (STRATEGY under STRATEGY_WITNESS_MODE "on") stays for the
-  // council and the record but never counts; no other card carries the mark.
+  // SW1 (src/strategy-witness.mjs): a card marked quorum: false (the STRATEGY card, context only) stays for the council and
+  // the record but never counts; no other card carries the mark.
   const counting = (cards || []).filter((c) => c.available && !c.stale && isNum(c.lean) && c.quorum !== false);
   const decayed = counting.map((c) => {
     let w = c.weight * _decayFactor(c, now, decayPerHour);
@@ -1499,18 +1499,18 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
     try { mssRead = mssReading(inputs?.mssBars ?? {}, { now, mode: thresholds.mode }); } catch { mssRead = null; }
   }
   const cardsM = mssMode === "on" && mssRead ? withMssWitness(cardsS, mssRead) : cardsS;
-  // STRATEGY_WITNESS_MODE (SW1, src/strategy-witness.mjs): "on" leaves the STRATEGY card out of the quorum and spreads its
-  // effective weight over D1/H4/H1/M15 by their own weights (the last weight step, so it uses the effective weights);
-  // "record" keeps that quorum as a counterfactual (decision.strategy_witness); "off": nothing. MS2's shadow pass keeps the
-  // live cards (witnesses given).
-  const swMode = witnesses?.cards ? "off" : strategyWitnessMode(env);
-  const cards = swMode === "on" ? withoutStrategyWitness(cardsM) : cardsM;
+  // SW1 (owner 2026-12-06: "keluarkan dan distribusi ke masing masing TF", "langsung on saja tidak perlu switch";
+  // src/strategy-witness.mjs): the STRATEGY card is context only (counts: false, out of the quorum) and its effective weight
+  // goes to D1/H4/H1/M15 by their own weights, the last weight step. MS2's shadow pass keeps the live cards (witnesses given).
+  const cards = witnesses?.cards ? cardsM : withoutStrategyWitness(cardsM);
   const quorum = witnesses?.quorum ?? quorumOf(cards, { now, analytics });
-  const swAlt = swMode === "off" ? null : swMode === "on" ? quorum : quorumOf(withoutStrategyWitness(cards), { now, analytics });
   const mssQuorums = mssMode !== "off" ? (mssMode === "on"
-    ? { actual: cards === cardsS ? quorum : quorumOf(cardsS, { now, analytics }), with: cards === cardsM ? quorum : quorumOf(cardsM, { now, analytics }) }
+    ? { actual: cardsM === cardsS ? quorum : quorumOf(witnesses?.cards ? cardsS : withoutStrategyWitness(cardsS), { now, analytics }), with: quorum }
     : { actual: quorum, with: mssRead ? quorumOf(withMssWitness(cards, mssRead), { now, analytics }) : quorum }) : null;
-  const scalpRecord = !witnesses?.cards && scalpWeights !== "off" ? scalpHorizonRecord(cards0, { mode: scalpWeights, scalp, thresholds, quorum: cards === cards0 ? quorum : quorumOf(cards0, { now, analytics }), quorumWith: (c) => quorumOf(c, { now, analytics }) }) : null;
+  // SW1: the scalp horizon's counterfactual is read as the live quorum is: the cap first, then the STRATEGY card out and its
+  // weight to the TF rooms (the record's weights stay the cap's own, before the redistribution).
+  const quorumSW = (c) => quorumOf(withoutStrategyWitness(c), { now, analytics });
+  const scalpRecord = !witnesses?.cards && scalpWeights !== "off" ? scalpHorizonRecord(cards0, { mode: scalpWeights, scalp, thresholds, quorum: cardsM === cards0 ? quorum : quorumSW(cards0), quorumWith: quorumSW }) : null;
   const market = witnesses?.market ?? marketContextOf(loaded, quorum, now);
   const withMarket = { ...inputs, market };
   // RM1b: the corridors of the last hour's decisions, read by runDecisionEngine only while ROOM_BREAKOUT_WAIVE is in force.
@@ -1645,8 +1645,6 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
     ...(strategy?.worn_zone_obstacle ? { worn_zone_obstacle: { mode: strategy.worn_zone_obstacle.mode, counts: wornCounts(strategy), shadow: wzShadow, trend_exempt: strategyG?.worn_zone_obstacle?.trend_exempt ?? wzShadow?.trend_exempt ?? null } } : {}),
     // MSS_WITNESS_MODE record and on: what buildDecisionRecord stamps (decision.mss_witness); absent while off.
     ...(mssQuorums ? { mss_witness: { mode: mssMode, reading: mssRead, actual: mssQuorums.actual, with: mssQuorums.with } } : {}),
-    // STRATEGY_WITNESS_MODE record and on (SW1): the STRATEGY weight and the quorum without the card (absent while off).
-    ...(swAlt ? { strategy_witness: { mode: swMode, w_strategy: strategyWeightOf(cardsM), alt: swAlt } } : {}),
     // ICT_SETUP_MODE record and on: what buildDecisionRecord stamps (decision.ict_setup); absent while off.
     ...(ictMode !== "off" ? { ict_setup: { mode: ictMode, analysis: ictAnalysis } } : {}),
     ...(amdSides ? { amd_corroboration: { mode: amdCorrMode, corroboration: amdCorr, footprint_status: footprintStatusOf(inputs?.m15Snapshot ?? null), distribution: amdDistribution, dropped: amdDropped } } : {}),
@@ -2065,8 +2063,6 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
   const d = decide({ answer, guards, strategy, quorum, minConfidence: minConfidenceOf(env), ...(ccApplied ? { guardConfidence: cc.calibrated } : {}) });
   // PR-RFC2a (src/amd-guard.mjs): the guard's and the corroboration's price-free stamps; absent while their switch is off.
   // MSS_WITNESS_MODE record and on (src/mss-witness.mjs): the per-timeframe readings, the lean and the counterfactual.
-  // STRATEGY_WITNESS_MODE record and on (SW1): decision.strategy_witness, price-free; absent while off.
-  const sw = assessed.strategy_witness ? strategyWitnessRecord({ mode: assessed.strategy_witness.mode, wStrategy: assessed.strategy_witness.w_strategy, alt: assessed.strategy_witness.alt, thresholds: { quorum_min: MODE_QUORUM_MIN, lean: MODE_LEAN } }) : null;
   const mw = assessed.mss_witness;
   const mssWitness = mw ? mssWitnessRecord({
     mode: mw.mode, reading: mw.reading, actual: mw.actual, withMss: mw.with, stance: d.stance,
@@ -2186,7 +2182,6 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     // The "on" counterfactual's levels (amd_guard stays price-free): { long?, short? } { side, action, entry, stop, tp, agent }.
     ...(amdCf && Object.keys(amdCf.levels).length ? { amd_counterfactual: amdCf.levels } : {}),
     ...(mssWitness ? { mss_witness: mssWitness } : {}),
-    ...(sw ? { strategy_witness: sw } : {}),
     ...(kls ? { key_level_set: kls } : {}),
     ...(wzo ? { worn_zone_obstacle: wzo } : {}),
     ...(amdCorroboration ? { amd_corroboration: amdCorroboration } : {}),

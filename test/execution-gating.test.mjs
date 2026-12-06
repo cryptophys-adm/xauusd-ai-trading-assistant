@@ -5,6 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as se from "../src/strategy-engine.mjs";
 import * as de from "../src/decision-engine.mjs";
+import * as sw from "../src/strategy-witness.mjs";
 import * as ea from "../src/ea-signal.mjs";
 import * as oe from "../src/omega-engine.mjs";
 import * as eg from "../src/execution-gating.mjs";
@@ -176,7 +177,10 @@ test("EG-7 scalp weights: record keeps the cards and stores the counterfactual; 
   assert.deepEqual([rec.scalp_weights.adjusted, rec.scalp_weights.d1_weight_from, rec.scalp_weights.d1_weight_to, rec.scalp_weights.m15_weight], [true, 0.126, 0.095, 0.095]);
   assert.equal(w(on, "D1"), w(on, "M15"));
   assert.ok(w(off, "D1") > w(off, "M15"));
-  assert.deepEqual(on.quorum, de.quorumOf(eg.scalpHorizonCards(off.cards), { now }));
+  // SW1 (2026-12-06): the live cards carry the redistribution (the STRATEGY card out, its weight to the TF rooms), applied
+  // after the cap; the cards before it are rebuilt from B-11's weights.
+  const raw = (cards) => cards.map((c) => (c.key === "STRATEGY" ? (({ counts, quorum, ...r }) => r)(c) : sw.TF_WITNESS_KEYS.includes(c.key) ? { ...c, weight: de.EXTENDED_WITNESS_WEIGHTS[c.key] } : c));
+  assert.deepEqual(on.quorum, de.quorumOf(sw.withoutStrategyWitness(eg.scalpHorizonCards(raw(off.cards))), { now }));
   assert.deepEqual(rec.scalp_weights.quorum_to, { long_share: on.quorum.long_share, short_share: on.quorum.short_share, score: on.quorum.score });
   // Not scalp: nothing, even on.
   assert.deepEqual(a("intraday", "on").cards, a("intraday", "off").cards);

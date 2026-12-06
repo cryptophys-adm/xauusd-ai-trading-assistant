@@ -904,9 +904,10 @@ test("GT22 item 7 (#837): the owner's pin of the witness weights on the Quorum n
   // The impact as the page reads it: witnessWeightsImpact's body (the seed's counts are the tuner's own witnessImpact).
   const iv = u.impactOf(seed.impact);
   assert.deepEqual(iv.modes.map((m) => m.mode), ["scalp", "intraday", "swing", "range"]);
-  assert.deepEqual([iv.replayed, iv.differing, iv.tuner.scored, iv.tuner.meetsMinimum, iv.tuner.arms], [1612, 26, 1612, true, 18]);
+  // SW1 (2026-12-06): the replay leaves the STRATEGY card out and gives its weight to the TF rooms, as the engine: 26 -> 36 differ.
+  assert.deepEqual([iv.replayed, iv.differing, iv.tuner.scored, iv.tuner.meetsMinimum, iv.tuner.arms], [1612, 36, 1612, true, 18]);
   assert.equal(u.impactWorse(iv), true);
-  assert.match(u.impactVerdict(iv), /^Your set reads 0\.4 pts under the active set/);
+  assert.match(u.impactVerdict(iv), /^Your set reads 0\.5 pts under the active set/, "SW1: replayed under the STRATEGY-out rule");
   assert.equal(u.impactOf({ ok: false, error: "owner_only" }), null);
   // Pages: the owner opens the editor (13 sliders, Session fixed), confirms with WEIGHTS typed; pinned, the tuner keeps running (no resume); a viewer and a frozen tuner get no control.
   const sel = { sel: "quorum" };

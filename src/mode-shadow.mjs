@@ -13,7 +13,6 @@
 //   MODE_PROBATION        "on" (default) | "off": no probation and no risk scale.
 // Nothing here reaches a room, a council, a price in a room, the EA or a model.
 import { mssWitnessMode, MSS_RULE_TOKEN } from "./mss-witness.mjs";
-import { strategyWitnessMode } from "./strategy-witness.mjs";
 import { keyLevelSetRuleToken } from "./key-level-set.mjs";
 import { wornZoneObstacleRuleToken } from "./worn-zone-obstacle.mjs";
 import { tp1KeyZoneMode, squeezeGuardEnabled, SQUEEZE_OFF_RULE, tp1MinRRuleToken, vetoesOffRuleToken } from "./strategy-engine.mjs";
@@ -46,10 +45,7 @@ export function modeProbationMode(env) {
 // PR-G2.6: any strategy veto the owner left off adds "+vetoes_off:<tokens>" (the shadow modes replay the vetoes).
 // KEY_LEVEL_SET (src/key-level-set.mjs): "smc_ict" changes every mode's entries and targets, so it adds
 // "+key_level_set:smc_ict" and the evidence restarts; "all" and "record" (no decision changes) add nothing.
-// SW1 (src/strategy-witness.mjs): STRATEGY_WITNESS_MODE "on" takes the STRATEGY card out of the quorum every mode's pass
-// shares, so it adds "+strategy_witness_out@1" and the evidence restarts; off and record (no decision changes) add nothing.
-export const STRATEGY_WITNESS_RULE_TOKEN = "strategy_witness_out@1";
-export const ruleVersionOf = (env) => `tp1_kz:${tp1KeyZoneMode(env)}${[zoneRuleToken(env), zoneAimRuleToken(env), squeezeGuardEnabled(env) ? null : SQUEEZE_OFF_RULE, tp1MinRRuleToken(env), mssWitnessMode(env) === "on" ? MSS_RULE_TOKEN : null, strategyWitnessMode(env) === "on" ? STRATEGY_WITNESS_RULE_TOKEN : null, vetoesOffRuleToken(env), keyLevelSetRuleToken(env), wornZoneObstacleRuleToken(env)].filter(Boolean).map((t) => `+${t}`).join("")}`;
+export const ruleVersionOf = (env) => `tp1_kz:${tp1KeyZoneMode(env)}${[zoneRuleToken(env), zoneAimRuleToken(env), squeezeGuardEnabled(env) ? null : SQUEEZE_OFF_RULE, tp1MinRRuleToken(env), mssWitnessMode(env) === "on" ? MSS_RULE_TOKEN : null, vetoesOffRuleToken(env), keyLevelSetRuleToken(env), wornZoneObstacleRuleToken(env)].filter(Boolean).map((t) => `+${t}`).join("")}`;
 
 /** The probation (owner via the orchestrator, MS2): a switch to a mode with fewer live setups is one. */
 export const MODE_PROBATION_RULES = Object.freeze({ min_live_setups: 31, fail_setups: 15, risk_scale: 0.5 });
