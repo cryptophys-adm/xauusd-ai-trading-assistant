@@ -196,7 +196,7 @@ function EngineView({ e, decision, left, leanBand, lead, band, zoneSuffix, shown
         </div>
         <div className="min-w-[150px] flex-1 space-y-2 sm:max-w-[190px]">
           <ConfidenceMeter value={e.confidence} floor={e.rules?.min_confidence ?? null} />
-          <div className="text-right text-[11px] tabular-nums text-fg-2">
+          <div className="text-right text-[11px] mono text-fg-2">
             <div>15m close {e.bar_close ? String(e.bar_close).slice(11, 16) : "—"} UTC{e.bar_close && Number.isFinite(Date.parse(e.bar_close)) ? `, ${gmt7ClockOf(Date.parse(e.bar_close))} GMT+7` : ""}</div>
             <div>decided in {e.latency_seconds ?? "—"}s</div>
             {/* EZ1 (owner-approved 2026-11-23): the meta line carries the feed's scale. */}
@@ -223,7 +223,7 @@ function EngineView({ e, decision, left, leanBand, lead, band, zoneSuffix, shown
           <div className="mt-2.5 grid grid-cols-2 gap-3" title="The weighted lean of the voting technical witnesses and of the voting fundamental ones, with their share of the vote">
             {([["Technical", split.tech], ["Fundamental", split.fund]] as const).map(([name, x]) => (
               <div key={name}>
-                <div className="mb-1 flex items-baseline justify-between text-[10.5px]"><span className="eyebrow">{name}</span><span className="tabular-nums text-fg">{x ? signed(x.lean) : "—"}<span className="ml-1 text-muted">{x ? pct(x.share) : ""}</span></span></div>
+                <div className="mb-1 flex items-baseline justify-between text-[10.5px]"><span className="eyebrow">{name}</span><span className="mono text-fg">{x ? signed(x.lean) : "—"}<span className="ml-1 text-muted">{x ? pct(x.share) : ""}</span></span></div>
                 <DivergingBar value={x?.lean ?? null} height={5} />
               </div>
             ))}

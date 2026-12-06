@@ -28,14 +28,14 @@ export function SentimentCard(_props: { compact?: boolean }) {
         <div data-compact="sentiment" className="space-y-3">
           {/* WR2 (Hallmark data-viz: a lean is a diverging bar, parts of a whole a stacked bar; never a gauge). */}
           <div>
-            <div className="mb-1.5 flex items-baseline justify-between gap-2"><span className="text-[22px] font-semibold leading-none tabular-nums text-fg">{score == null ? "—" : `${score > 0 ? "+" : ""}${Math.round(score * 100)}`}</span><span className="text-[12px] text-fg-2">{leanLabel(score)}</span></div>
+            <div className="mb-1.5 flex items-baseline justify-between gap-2"><span className="text-[22px] font-semibold leading-none mono text-fg">{score == null ? "—" : `${score > 0 ? "+" : ""}${Math.round(score * 100)}`}</span><span className="text-[12px] text-fg-2">{leanLabel(score)}</span></div>
             <DivergingBar value={score} height={8} />
             <div className="mt-1 flex justify-between text-[10.5px] text-muted"><span>bearish</span><span>bullish</span></div>
           </div>
           <div>
             <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] text-fg-2"><span>News 24h</span>{news?.tldr?.status === "ok" && <Stance value={news.tldr.stance} />}</div>
             <StackedBar mix={{ BUY: c.bullish ?? 0, WAIT: c.neutral ?? 0, SELL: c.bearish ?? 0 }} height={8} />
-            <div className="mt-1 flex justify-between text-[10.5px] tabular-nums text-muted"><span>{c.bullish ?? 0} bullish</span><span>{c.neutral ?? 0} neutral</span><span>{c.bearish ?? 0} bearish</span></div>
+            <div className="mt-1 flex justify-between text-[10.5px] mono text-muted"><span>{c.bullish ?? 0} bullish</span><span>{c.neutral ?? 0} neutral</span><span>{c.bearish ?? 0} bearish</span></div>
           </div>
         </div>
       )}

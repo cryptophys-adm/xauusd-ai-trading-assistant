@@ -19,9 +19,9 @@
   --color-ground: #05070c; --color-panel: #0b0f18; --color-bar: #0f1522;
 }
 
-/* WR2 (Hallmark floor 1: every colour and font through a token): the page face, the scrollbar thumb and the focus ring. */
+/* WR2 (Hallmark floor 1: colours through a token): the scrollbar thumb and the focus ring. Fonts are main's, untouched
+   (owner 2026-12-06: "jangan ubah font type, kembalikan seperti sebelumnya"). */
 :root {
-  --font-body: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
   --color-scrollbar: rgb(255 255 255 / 0.10);
   --color-focus: rgb(34 211 238 / 0.7);
 }
@@ -43,7 +43,7 @@
   html { color-scheme: dark; font-size: 14px; }
   body {
     background: var(--color-ground); color: var(--color-fg); min-height: 100dvh;
-    font-family: var(--font-body);
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
     -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11", "ss01";
   }

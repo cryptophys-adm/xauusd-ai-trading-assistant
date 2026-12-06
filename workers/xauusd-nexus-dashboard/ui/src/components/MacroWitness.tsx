@@ -20,7 +20,7 @@ function Part({ name, p, detail }: { name: string; p: MacroPart | null; detail: 
     <div className={p.stale ? "opacity-50" : ""} data-macro-part={name}>
       <div className="mb-1.5 flex items-baseline justify-between gap-2 text-[12px]">
         <span className="font-semibold text-fg">{name}</span>
-        <span className="tabular-nums text-fg">{signed(p.lean)}<span className="ml-1.5 text-fg-2">{leanLabel(p.lean)}</span></span>
+        <span className="mono text-fg">{signed(p.lean)}<span className="ml-1.5 text-fg-2">{leanLabel(p.lean)}</span></span>
       </div>
       <DivergingBar value={p.lean} height={6} />
       <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-[11px] text-fg-2">
@@ -41,16 +41,16 @@ export function MacroWitnessView({ witnesses, band, poll }: { witnesses: unknown
       <div className="grid grid-cols-1 gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]" data-macro-witness={m.merged ? "merged" : "two-cards"}>
         <div>
           <div className="flex items-baseline gap-3">
-            <span className="text-[30px] font-semibold leading-none tabular-nums text-fg">{signed(m.lean)}</span>
+            <span className="text-[30px] font-semibold leading-none mono text-fg">{signed(m.lean)}</span>
             <span className="text-[13px] text-fg-2">{leanLabel(m.lean)}</span>
           </div>
           <div className="mt-2"><DivergingBar value={m.lean} height={8} /></div>
           <p className="mt-2.5 text-[12px] text-fg-2">
-            {m.counts ? <>Counts in the quorum, weight <span className="tabular-nums text-fg">{pct(m.weight)}</span>.</> : <span className="text-late">Not counted in this decision ({m.status === "stale" ? "stale" : "no direction or no data"}).</span>}
+            {m.counts ? <>Counts in the quorum, weight <span className="mono text-fg">{pct(m.weight)}</span>.</> : <span className="text-late">Not counted in this decision ({m.status === "stale" ? "stale" : "no direction or no data"}).</span>}
           </p>
         </div>
         <div className="space-y-4">
-          <Part name="Macro War Room" p={m.room} detail={<>the room's conclusion{m.room?.confidence != null ? <>, confidence <span className="tabular-nums text-fg">{pct(m.room.confidence)}</span></> : null}</>} />
+          <Part name="Macro War Room" p={m.room} detail={<>the room's conclusion{m.room?.confidence != null ? <>, confidence <span className="mono text-fg">{pct(m.room.confidence)}</span></> : null}</>} />
           <Part name="Drivers: DXY and US 10Y" p={m.drivers} detail={m.drivers?.summary ?? "the DXY 24h move and the US 10Y change in basis points"} />
           <p className="border-t border-white/8 pt-2.5 text-[11px] text-muted">
             {m.merged ? "One witness: its weight is the two parts' sum, its lean their weight-blended mean over the parts that count; a stale part is left out." : "This decision predates the merge: the room and the drivers were two witnesses, each counted on its own; the lean above is their weight-blended mean."}

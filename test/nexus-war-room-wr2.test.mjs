@@ -4,7 +4,8 @@
 // merged), whichever merges first.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
@@ -121,15 +122,37 @@ test("WR2-5 the War Room's structure: decision → why → plan → context; no 
   assert.match(src("components/MacroWitness.tsx"), /get\("\/api\/conclusion\/global"\)/, "an existing read");
 });
 
-test("WR2-6 the floor items fixed with it: bars grow by transform, not width; the page's literals are tokens; .btn has a pressed state", () => {
+test("WR2-6 the floor items fixed with it: bars grow by transform, not width; the colour literals are tokens; .btn has a pressed state", () => {
   const charts = src("components/charts.tsx");
   assert.doesNotMatch(charts, /animate=\{\{ width/, "never animate width (Hallmark floor 2)");
   assert.match(charts, /initial=\{still \? false : \{ scaleX: 0 \}\} animate=\{\{ scaleX: 1 \}\}/);
   assert.match(charts, /useReducedMotion\(\)/, "still for reduced motion");
   const css = src("index.css");
-  assert.match(css, /:root \{\n  --font-body: [^;]+;\n  --color-scrollbar: [^;]+;\n  --color-focus: [^;]+;\n\}/);
-  assert.match(css, /font-family: var\(--font-body\);/);
+  assert.match(css, /:root \{\n  --color-scrollbar: [^;]+;\n  --color-focus: [^;]+;\n\}/);
   assert.match(css, /:focus-visible \{ outline: 2px solid var\(--color-focus\);/);
   assert.doesNotMatch(css.slice(css.indexOf("@layer utilities")), /rgba\(/, "no colour literal past the token blocks");
   assert.match(css, /\.btn \{[^}]*active:translate-y-px active:bg-cyan-400\/15/);
+});
+
+// Owner 2026-12-06 ("jangan ubah font type, kembalikan seperti sebelumnya"): WR2 changes no font. The page face is main's
+// literal, no font token or override exists, the figures keep main's `mono` class, and every font-related use in the UI
+// source is main's, file by file (a snapshot of main at da9a9ce8 / 7c1c505).
+test("WR2-7 fonts unchanged from main: the body face, no font token or family override, the mono class kept", () => {
+  const css = src("index.css");
+  assert.match(css, /body \{[^}]*font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;/);
+  assert.match(css, /\.mono \{ font-family: ui-monospace, "JetBrains Mono", "SF Mono", "Fira Code", monospace; font-variant-numeric: tabular-nums; \}/);
+  assert.doesNotMatch(css, /--font-/, "no font token");
+  const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name)) : /\.(tsx?|css)$/.test(e.name) ? [join(d, e.name)] : []));
+  const SRC = `${UI}src/`;
+  const FONT = /font-sans|font-serif|fontFamily|--font-|tabular-nums|font-family/g;
+  const uses = Object.fromEntries(walk(SRC).map((f) => [f.slice(SRC.length), (readFileSync(f, "utf8").match(FONT) ?? []).length]).filter(([, n]) => n > 0).sort());
+  assert.deepEqual(uses, {
+    "components/IntelChart.tsx": 1, "components/OmegaProfile.tsx": 1, "components/PlanLadder.tsx": 1, "components/PriceChart.tsx": 1,
+    "index.css": 3, "pages/Gating.tsx": 1, "pages/Liquidity.tsx": 1, "pages/Omega.tsx": 1, "pages/Performance.tsx": 5, "pages/Zones.tsx": 7
+  }, "the font-related uses are main's, file by file");
+  // The WR2 surfaces show their figures in main's mono, never a new face.
+  for (const f of ["components/WitnessBoard.tsx", "components/MacroWitness.tsx", "components/GlobalDecision.tsx", "components/AssistantPanel.tsx", "components/NextEventCard.tsx"]) {
+    assert.doesNotMatch(src(f), /font-sans|font-serif|fontFamily|style=\{\{[^}]*font/, f);
+  }
+  assert.match(src("components/NextEventCard.tsx"), /<div className="mono mt-0\.5 [^"]*text-\[11px\] text-slate-400">/, "the event's meta line in mono, as main");
 });

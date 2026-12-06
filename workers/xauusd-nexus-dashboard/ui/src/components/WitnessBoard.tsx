@@ -18,7 +18,7 @@ export function QuorumMeter({ q, need }: { q: any; need?: number | null }) {
     <div data-quorum="">
       <div className="mb-1.5 flex items-baseline justify-between gap-2">
         <span className="text-[12px] font-semibold text-fg">Quorum</span>
-        <span className="text-[12px] tabular-nums">
+        <span className="text-[12px] mono">
           <span className="font-semibold text-fg">{score == null ? "—" : signed(score)}</span>
           <span className="ml-2 text-bull">▲ {pct(q?.long_share)}</span>
           <span className="ml-2 text-bear">▼ {pct(q?.short_share)}</span>
@@ -45,9 +45,9 @@ function Row({ r }: { r: WitnessRow }) {
   return (
     <li className="grid grid-cols-[5.5rem_2.6rem_minmax(0,1fr)_2.6rem] items-center gap-2 text-[11.5px]" title={r.note}>
       {r.key === "MACRO" ? <a href="/#/correlations" className="truncate font-semibold text-fg underline decoration-white/25 underline-offset-2 hover:text-cyan-200" title="The Macro witness and its evidence: Fundamental › Macro Room">{r.name}</a> : <span className="truncate font-semibold text-fg">{r.name}</span>}
-      <span className="text-right text-[10.5px] tabular-nums text-fg-2">{r.share != null ? pct(r.share) : "—"}</span>
+      <span className="text-right text-[10.5px] mono text-fg-2">{r.share != null ? pct(r.share) : "—"}</span>
       <DivergingBar value={r.lean} height={6} />
-      <span className="text-right text-[11px] tabular-nums text-fg" title={leanLabel(r.lean)}>{r.lean == null ? "—" : signed(r.lean)}</span>
+      <span className="text-right text-[11px] mono text-fg" title={leanLabel(r.lean)}>{r.lean == null ? "—" : signed(r.lean)}</span>
     </li>
   );
 }
