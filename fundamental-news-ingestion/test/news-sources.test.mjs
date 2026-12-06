@@ -335,6 +335,15 @@ test("NEWS_GEOPOLITICS_MODE: off by default; the tags; GDELT widens under on onl
   assert.deepEqual(symbolsOf("Oil rises as Houthi attacks disrupt Red Sea shipping", null, geo), ["TVC:USOIL", GEOPOLITICS]);
   assert.deepEqual(symbolsOf("Ceasefire talks resume in Gaza", null, geo), [GEOPOLITICS]);
   for (const t of ["Dock workers strike at Rotterdam", "Trade tension eases in equity markets", "Strike price data for options"]) assert.deepEqual(symbolsOf(t, null, geo), [], t);
+  // GEO-1 (the #879 deploy watch): "safe haven" alone is not geopolitics; a conflict or state-actor term is needed.
+  // The two false positives seen live on 2026-12-06 (paraphrased):
+  assert.deepEqual(symbolsOf("A privacy coin becomes the crypto safe haven after a quantum-resistant upgrade", null, geo), [], "crypto safe haven");
+  assert.deepEqual(symbolsOf("US yields slip from two-week highs as tech fatigue draws safe-haven bids", null, geo), ["TVC:DXY"], "a bond safe-haven bid: the dollar's market tag only");
+  // True positives the same run kept, paraphrased:
+  assert.deepEqual(symbolsOf("Gulf leader and US president discuss maritime security and Gaza", null, geo), [GEOPOLITICS]);
+  assert.deepEqual(symbolsOf("How a smugglers' cove became the front line in Iran's war on shipping", null, geo), [GEOPOLITICS]);
+  assert.deepEqual(symbolsOf("Crude oil extends decline on de-escalation signals", null, geo), ["TVC:USOIL", GEOPOLITICS]);
+  assert.deepEqual(symbolsOf("Gold climbs on safe-haven demand as the naval blockade tightens", null, geo), ["OANDA:XAUUSD", GEOPOLITICS], "safe haven with a conflict term");
   // GDELT: off and record ask exactly the same; only on asks for geopolitics too.
   assert.equal(newsSourcesFor("off"), NEWS_SOURCES);
   assert.equal(newsSourcesFor("record"), NEWS_SOURCES, "record: off's GDELT query (no crowding of its 75 records)");

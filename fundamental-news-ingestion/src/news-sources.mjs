@@ -129,8 +129,9 @@ const SYMBOL_WORDS = Object.freeze([
 /** The topic tag of a geopolitical headline (a topic, not a market symbol). */
 export const GEOPOLITICS = "GEOPOLITICS";
 // War, military escalation, sanctions, attacks and ceasefires move the safe-haven bid. Words chosen to stay specific: no
-// bare "strike" (labour) or "tension" (a market word).
-const GEOPOLITICS_WORDS = /\b(geopolitic(s|al)|wars?|warfare|invasion|invades?|missiles?|air ?strikes?|drone strikes?|bombing|shelling|military|troops|sanctions?|embargo|ceasefire|truce|nuclear|coup|terror(ist|ism)? attacks?|escalation|hostilities|nato|safe[- ]haven|red sea|houthis?|hezbollah|hamas|gaza|ukraine|kremlin|taiwan strait|north korea)\b/i;
+// bare "strike" (labour) or "tension" (a market word). GEO-1 (2026-12-06, the #879 deploy watch): a tag needs a conflict
+// or state-actor term; "safe haven" alone is a market word (a crypto coin, a bond bid), so it is not one.
+const GEOPOLITICS_WORDS = /\b(geopolitic(s|al)|wars?|warfare|invasion|invades?|missiles?|air ?strikes?|drone strikes?|bombing|shelling|military|troops|sanctions?|embargo|blockade|ceasefire|truce|nuclear|coup|terror(ist|ism)? attacks?|escalation|hostilities|nato|red sea|houthis?|hezbollah|hamas|gaza|ukraine|kremlin|taiwan strait|north korea)\b/i;
 // A source's topic: the symbol its every item is about (the Fed's and the ECB's own feeds are about the dollar).
 const TOPIC_SYMBOL = Object.freeze({ fed: "TVC:DXY", ecb: "TVC:DXY" });
 /** Pure: the system's symbols a headline is about (the Fed's own feeds are about the dollar). */
