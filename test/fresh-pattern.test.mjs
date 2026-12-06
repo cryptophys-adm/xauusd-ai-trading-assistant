@@ -46,7 +46,7 @@ test("FP-2 the 27 Nov wedge: no plan under TP1-KZ, a fresh plan at market to the
   assert.match(p.entry_note, /fresh breakout, entered at market/);
   assert.equal(freshPatternPlans(1, ctx({ bars: run(2) }), { pattern_lines: "live" }).pattern_lines.plan.fresh_pattern.breakout_age_bars, 1, "one closed bar after the break: still fresh");
   // Shadow agents get their fresh plan as their plan (recorded, never traded); an agent off gets none.
-  assert.equal(freshPatternPlans(1, ctx(), {}).pattern_lines.status, "shadow");
+  assert.equal(freshPatternPlans(1, ctx(), {}).pattern_lines.status, "suspended");
   assert.deepEqual(freshPatternPlans(1, ctx(), { pattern_lines: "off" }), {});
 });
 

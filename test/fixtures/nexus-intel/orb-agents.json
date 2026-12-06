@@ -15,7 +15,7 @@
       "id": "sweep_reversal",
       "label": "Sweep reversal",
       "version": 1,
-      "status": "shadow",
+      "status": "suspended",
       "fits": "A stop hunt: within the last three 15m bars price went through a key zone to a new 3-hour extreme and the last bar closed back inside. Enter at the close with the stop just beyond the sweep's extreme: a tight stop, a quick invalidation. Not for a trend that keeps closing beyond the zone.",
       "record": null
     },
@@ -23,7 +23,7 @@
       "id": "breakout_retest",
       "label": "Break and retest",
       "version": 1,
-      "status": "shadow",
+      "status": "suspended",
       "fits": "A trend continuing: within the last six 15m bars a bar closed beyond a key zone that had held price back for at least three bars, and no bar has closed back through it. Enter on the retest of the broken zone's edge, the stop behind the zone (or the breakout bar), the target at the next key level. Not for a range, where breaks fail.",
       "record": null
     },
@@ -31,7 +31,7 @@
       "id": "range_fade",
       "label": "Range fade",
       "version": 1,
-      "status": "shadow",
+      "status": "suspended",
       "fits": "A ranging 1H regime: price near the edge of its 8-hour range. Enter at the edge, the stop a quarter of the 1H average range beyond it, the first target the middle of the range and the second its far side. Not for a trending regime or a range that is breaking.",
       "record": null
     },
@@ -39,7 +39,7 @@
       "id": "pattern_peaks",
       "label": "Reversal tops and bottoms",
       "version": 1,
-      "status": "shadow",
+      "status": "suspended",
       "fits": "A reversal: price closed through the pattern's confirmation line. Enter on the return to that line, the stop half the pattern's height back inside it. The Projection Agent's double and triple tops and bottoms, head-and-shoulders, three falling peaks and three rising valleys, broken out or busted on the 15m or 1H chart with the measured target still ahead; a pattern whose measured record on gold is below the rate of all patterns, or whose own trades here lost, is left out.",
       "family": "peaks",
       "patterns": [
@@ -114,7 +114,7 @@
       "id": "pattern_lines",
       "label": "Triangles, wedges and rectangles",
       "version": 1,
-      "status": "shadow",
+      "status": "suspended",
       "fits": "A breakout from two boundary lines. Enter on the return to the broken line, the stop beyond the pattern's other line, where the pattern would be busted. The Projection Agent's triangles, wedges, rectangles, broadening formations and diamonds, broken out or busted on the 15m or 1H chart with the measured target still ahead; a pattern whose measured record on gold is below the rate of all patterns, or whose own trades here lost, is left out.",
       "family": "lines",
       "patterns": [
@@ -185,7 +185,7 @@
       "id": "pattern_curve",
       "label": "Rounded turns",
       "version": 1,
-      "status": "shadow",
+      "status": "suspended",
       "fits": "A slow rounded turn that broke its rim. Enter on the return to the rim, the stop a third of the pattern's height behind it, the first target half the measured move. The Projection Agent's cup with handle, rounding tops and bottoms, scallops and bump-and-run reversals, broken out or busted on the 15m or 1H chart with the measured target still ahead; a pattern whose measured record on gold is below the rate of all patterns, or whose own trades here lost, is left out.",
       "family": "curve",
       "patterns": [
@@ -236,7 +236,7 @@
       "id": "pattern_bars",
       "label": "Spike pairs",
       "version": 1,
-      "status": "shadow",
+      "status": "suspended",
       "fits": "Two spikes that marked a turn. Enter on the return to the level they broke, the stop beyond the spikes' own extreme. The Projection Agent's horns and pipes, broken out or busted on the 15m or 1H chart with the measured target still ahead; a pattern whose measured record on gold is below the rate of all patterns, or whose own trades here lost, is left out.",
       "family": "bars",
       "patterns": [
@@ -263,7 +263,7 @@
       "id": "pattern_pole",
       "label": "Flags and pennants",
       "version": 1,
-      "status": "shadow",
+      "status": "suspended",
       "fits": "A pause after a sharp run that broke the way of the run. These seldom return: enter near the breakout, the stop beyond the flag's other side, the target the pole's length. The Projection Agent's flags, pennants and the high and tight flag, broken out or busted on the 15m or 1H chart with the measured target still ahead; a pattern whose measured record on gold is below the rate of all patterns, or whose own trades here lost, is left out.",
       "family": "pole",
       "patterns": [
@@ -286,7 +286,7 @@
       "id": "pattern_gaps",
       "label": "Gaps and islands",
       "version": 1,
-      "status": "shadow",
+      "status": "suspended",
       "fits": "A gap that held. Enter on the return to the gap's edge, the stop beyond its other edge. The Projection Agent's gaps, island reversals and long islands, broken out or busted on the 15m or 1H chart with the measured target still ahead; a pattern whose measured record on gold is below the rate of all patterns, or whose own trades here lost, is left out.",
       "family": "gaps",
       "patterns": [
@@ -309,7 +309,7 @@
       "id": "pattern_legs",
       "label": "Measured moves",
       "version": 1,
-      "status": "shadow",
+      "status": "suspended",
       "fits": "A second leg starting after the pause between two legs. Enter as the pause breaks, the stop beyond the pause, the target a second leg as long as the first. The Projection Agent's the measured move up and down, broken out or busted on the 15m or 1H chart with the measured target still ahead; a pattern whose measured record on gold is below the rate of all patterns, or whose own trades here lost, is left out.",
       "family": "legs",
       "patterns": [
@@ -328,7 +328,7 @@
       "id": "pattern_event",
       "label": "Release patterns",
       "version": 1,
-      "status": "shadow",
+      "status": "suspended",
       "fits": "A high-impact USD release moved price and the pattern after it broke. Enter near the break, the stop beyond the pattern's other side. The Projection Agent's the dead-cat bounce and its inverse, the bullish and bearish release surprise and the release flag, broken out or busted on the 15m or 1H chart with the measured target still ahead; a pattern whose measured record on gold is below the rate of all patterns, or whose own trades here lost, is left out.",
       "family": "event",
       "patterns": [
@@ -359,7 +359,7 @@
       "id": "pattern_inside",
       "label": "Inside the pattern",
       "version": 1,
-      "status": "shadow",
+      "status": "suspended",
       "fits": "A pattern with two boundary lines that has not broken yet (a rectangle, a broadening formation, a wide triangle, wedge or diamond) and price at one of its lines: trade the swing to the other line, a long from the lower line or a short from the upper one, the stop just beyond the line it leans on. Not when the lines are close together, and not once a bar has closed beyond a line: that is the break, another strategy.",
       "patterns": [
         {
@@ -467,7 +467,7 @@
       "id": "amd_distribution",
       "label": "AMD distribution",
       "version": 1,
-      "status": "shadow",
+      "status": "suspended",
       "fits": "An intraday ICT/SMC Accumulation-Manipulation-Distribution cycle: after a tight consolidation sweep and reclaim, a closed 15m market structure shift with displacement or an unfilled FVG delivers toward opposing liquidity.",
       "record": null
     },
@@ -475,15 +475,15 @@
       "id": "amd_distribution_15r",
       "label": "AMD distribution (draw target ≥1.5R)",
       "version": 1,
-      "status": "shadow",
+      "status": "suspended",
       "fits": "The AMD distribution plan, only when the opposing accumulation liquidity it targets is at least 1.5 times the risk away.",
       "record": null
     },
     {
       "id": "ict_sweep_mss",
-      "label": "ICT sweep and MSS (shadow)",
+      "label": "ICT sweep and MSS",
       "version": 1,
-      "status": "shadow",
+      "status": "suspended",
       "fits": "An ICT setup on 15m: a liquidity sweep, a displacement and a market structure shift, entered on the retrace into the leg's fair value gap or its 0.62-0.79 OTE band, the stop beyond the sweep extreme, the target the next opposing liquidity.",
       "record": null
     }

@@ -49,7 +49,7 @@ import { harmonic1mPrzMode } from "../src/harmonic-1m-prz.mjs";
 import { councilConfRetryMode } from "../src/council-conf-retry.mjs";
 import { eventTriggerMode } from "../src/event-trigger.mjs";
 import { cfcMode, CFC_MODES } from "../src/cfc-triggers.mjs";
-import { configuredLiveAgents } from "../src/strategy-agents.mjs";
+import { configuredLiveAgents, agentPolicyMode } from "../src/strategy-agents.mjs";
 import { squeezeGuardEnabled } from "../src/strategy-engine.mjs";
 import { councilSkipBlockedEnabled } from "../src/decision-engine.mjs";
 import { rangeCellGateMode, blackoutBeforeMinutes, blackoutAfterMinutes } from "../src/ea-signal.mjs";
@@ -177,6 +177,7 @@ test("FS-1 the registry: every switch's config_value is wrangler.jsonc's, read f
 
 /** Each AI row's accessor in the code, as the panel value. */
 const ACCESSOR = {
+  AGENT_POLICY_MODE: (env) => agentPolicyMode(env),
   ZONE_PRIORITY: (env) => zonePriorityMode(env),
   ZONE_AHEAD_MODE: (env) => zoneAheadMode({ ZONE_PRIORITY: "on", ...env }),
   KEY_LEVEL_ZONE_TYPES: (env) => keyLevelZoneTypesMode(env),

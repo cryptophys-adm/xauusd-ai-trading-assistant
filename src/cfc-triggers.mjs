@@ -37,6 +37,7 @@
 // as "off". The evidence route stays readable in every mode.
 
 import { AGENT_IDS, DEFAULT_AGENT, agentStatuses, suspendedAgents, suspendedPatterns, AGENT_BREAKER, PATTERN_BREAKER } from "./strategy-agents.mjs";
+import { withAgentPolicy } from "./agent-policy.mjs";
 import { TRADING_MODES } from "./signal-ledger.mjs";
 import { REGIMES } from "./market-regime.mjs";
 import { readPlanLearning } from "./plan-learning.mjs";
@@ -375,7 +376,7 @@ export async function readTriggerInputs(env, { now = Date.now() } = {}) {
   const previousGate = await tryRead(unavailable, "model gate state", async () => parse(await env.SIGNAL_CACHE?.get?.(MODEL_GATE_KEY), null)?.status ?? null, null);
   return {
     unavailable,
-    strategy: { records, trades, setups, statuses: agentStatuses(env, { records }), wanted: agentStatuses(env, { records: [] }) },
+    strategy: { records, trades, setups, statuses: agentStatuses(await withAgentPolicy(env), { records }), wanted: agentStatuses(env, { records: [] }) },
     trades, engine: { cards7, cards30 }, cards30: cards30 ?? [], learned, releases,
     model: { previous: previousGate, current: baseline?.promotion?.status ?? null },
     execution: { recoveries, failedIntents }, data: { stuck, alerts }, cost: { usage, switches }

@@ -127,7 +127,7 @@
       "tp2": 4065.3,
       "rrr": 1.58,
       "entry_type": "limit",
-      "role": "shadow",
+      "role": "suspended",
       "picked": false
     },
     "short": null
@@ -148,7 +148,7 @@
           "tp2": 4065.3,
           "rrr": 1.58,
           "entry_type": "limit",
-          "role": "shadow",
+          "role": "suspended",
           "picked": false
         },
         "short": null

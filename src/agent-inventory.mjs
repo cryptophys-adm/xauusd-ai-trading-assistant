@@ -96,7 +96,7 @@ export function agentRoster(env = {}) {
  * Pure: non-additive summary of the three distinct agent layers (room seats, indicator manifests, strategy agents).
  * `records` are the plan learner's agent records (readPlanLearning(env).agents), as the decision path passes them: with
  * them a strategy agent's status is its runtime one, so a live-by-config agent the breaker holds (at least
- * AGENT_BREAKER.min_setups resolved setups, negative mean R) reads "shadow" with `suspended` saying why (#718 review).
+ * AGENT_BREAKER.min_setups resolved setups, negative mean R) reads "suspended" with `suspended` saying why (#718 review).
  * Without them (null: the KV unreadable or never written) the status is the switches' and `breaker.read` says so.
  */
 export function inventoryLayers(env = {}, { roomSeatCount = null, records = null } = {}) {
@@ -116,7 +116,7 @@ export function inventoryLayers(env = {}, { roomSeatCount = null, records = null
     id: a.id,
     label: a.label,
     version: a.version,
-    status: statuses[a.id] ?? "shadow",
+    status: statuses[a.id] ?? "suspended",
     ...(configured[a.id] === "live" && held.has(a.id)
       ? { suspended: { by: "breaker", configured: "live", setups: held.get(a.id).setups, mean_r: held.get(a.id).mean_r } }
       : {})
