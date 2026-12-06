@@ -67,7 +67,8 @@ export function compositeCard({ key, label, role, parts, summary = null, extra =
   let W = on.reduce((s, [, p]) => s + p.weight, 0);
   if (W > CARD_MAX_WEIGHT) {
     const f = CARD_MAX_WEIGHT / W;
-    for (const [, p] of on) p.weight = r4(p.weight * f);
+    // Rounded down to 4 decimals, so the scaled parts never sum past the cap (rounding to nearest could give 0.2802).
+    for (const [, p] of on) p.weight = Math.floor(p.weight * f * 10000 + 1e-9) / 10000;
     W = on.reduce((s, [, p]) => s + p.weight, 0);
   }
   for (const [, p] of on) p.share = W > 0 ? p.weight / W : 0;

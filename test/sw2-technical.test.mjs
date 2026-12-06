@@ -112,6 +112,11 @@ test("ST-5 the weights: the card keeps its total; six new parts start at 1.00 % 
   // The card cap: Technical parts above 0.28 together are scaled down.
   const big = cw.compositeCard({ key: "TECHNICAL", label: "Technical", role: "r", parts: { a: cw.partOf("TREND_TF", 0.2, { lean: 1 }), b: cw.partOf("KEY_LEVELS", 0.2, { lean: 1 }) } });
   assert.equal(big.weight, 0.28);
+  // The live set's Technical parts pushed to twice their weight (0.3648 together): the card holds the cap, never above it.
+  const parts = Object.fromEntries(Object.entries(cw.TECHNICAL_PARTS).map(([n, k]) => [n, cw.partOf(k, s[k] * 2, { lean: 0.5 })]));
+  const pushed = cw.compositeCard({ key: "TECHNICAL", label: "Technical", role: "r", parts });
+  assert.ok(pushed.weight <= 0.28 && pushed.weight >= 0.2795, String(pushed.weight));
+  assert.ok(Math.abs(Object.values(pushed.parts).reduce((t, p) => t + p.share, 0) - 1) < 1e-9);
 });
 
 test("ST-6 Risk Management (owner: \"position diubah jadi Risk Management\"): the POSITIONING card's label and role; the key and its reading stay. witness_rule sw2 and the mode evidence's restart token", async () => {
