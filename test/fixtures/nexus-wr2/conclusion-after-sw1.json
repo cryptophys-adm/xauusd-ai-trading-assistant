@@ -125,17 +125,31 @@
    {
     "key": "MACRO",
     "label": "Macro",
-    "role": "context",
-    "weight": 0.0315,
+    "role": "macro room and drivers",
+    "weight": 0.0552,
     "available": true,
     "stale": false,
-    "lean": 0.12,
+    "lean": 0.137,
     "side": null,
     "decision": null,
     "confidence": null,
-    "summary": "Dollar steady, yields flat.",
+    "summary": "Macro leans slightly bullish: the dollar slips, yields ease.",
     "at": null,
-    "counts": true
+    "counts": true,
+    "parts": {
+     "room": {
+      "lean": 0.12,
+      "confidence": 0.58,
+      "stale": false,
+      "at": "2026-12-04T13:20:00.000Z"
+     },
+     "drivers": {
+      "lean": 0.16,
+      "stale": false,
+      "as_of": "2026-12-04T13:45:00.000Z",
+      "summary": "DXY −0.3% over 24h, US 10Y −4 bp"
+     }
+    }
    },
    {
     "key": "STRATEGY",
@@ -209,21 +223,6 @@
     "decision": null,
     "confidence": null,
     "summary": "4H and D1 up, 15m down.",
-    "at": null,
-    "counts": true
-   },
-   {
-    "key": "MACRO_DRIVERS",
-    "label": "Macro drivers",
-    "role": "24h moves",
-    "weight": 0.0237,
-    "available": true,
-    "stale": false,
-    "lean": 0.16,
-    "side": "BUY",
-    "decision": null,
-    "confidence": null,
-    "summary": "Gold up, dollar down.",
     "at": null,
     "counts": true
    },
@@ -381,15 +380,15 @@
   "structure": {
    "h4": {
     "trend": "up",
-    "label": "HH \u00b7 HL"
+    "label": "HH · HL"
    },
    "h1": {
     "trend": "contracting",
-    "label": "LH \u00b7 HL"
+    "label": "LH · HL"
    },
    "m15": {
     "trend": "down",
-    "label": "LH \u00b7 LL"
+    "label": "LH · LL"
    }
   },
   "context": {

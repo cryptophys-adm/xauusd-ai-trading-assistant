@@ -44,7 +44,7 @@ export function QuorumMeter({ q, need }: { q: any; need?: number | null }) {
 function Row({ r }: { r: WitnessRow }) {
   return (
     <li className="grid grid-cols-[5.5rem_2.6rem_minmax(0,1fr)_2.6rem] items-center gap-2 text-[11.5px]" title={r.note}>
-      <span className="truncate font-semibold text-fg">{r.name}</span>
+      {r.key === "MACRO" ? <a href="/#/correlations" className="truncate font-semibold text-fg underline decoration-white/25 underline-offset-2 hover:text-cyan-200" title="The Macro witness and its evidence: Fundamental › Macro Room">{r.name}</a> : <span className="truncate font-semibold text-fg">{r.name}</span>}
       <span className="text-right text-[10.5px] tabular-nums text-fg-2">{r.share != null ? pct(r.share) : "—"}</span>
       <DivergingBar value={r.lean} height={6} />
       <span className="text-right text-[11px] tabular-nums text-fg" title={leanLabel(r.lean)}>{r.lean == null ? "—" : signed(r.lean)}</span>
