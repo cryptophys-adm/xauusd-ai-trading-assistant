@@ -204,3 +204,25 @@ test("AG1: withAgentPolicy threads the state only in on; the move lines and seri
   assert.ok(lines.every((l) => !/shadow|price|entry|stop/i.test(l)));
   assert.deepEqual(policySeries([{ agent: "nope", opened_at: "2026-12-03T00:00:00Z", resolved_at: "2026-12-03T01:00:00Z", r: 1 }, { agent: "range_fade", opened_at: "x", resolved_at: "2026-12-03T01:00:00Z", r: 1 }]), []);
 });
+
+test("AG1: /api/agents/inventory speaks the same vocabulary: live, suspended or off with the reason, never shadow", async () => {
+  const { inventoryLayers, statusReason } = await import("../src/agent-inventory.mjs");
+  const series = run("range_fade", 25, 0.4, AGENT_POLICY_EPOCH_MS + DAY);
+  const { state } = policyStep({ env: env(), series, now: T0 });
+  const records = [{ agent: "sweep_reversal", setups: 31, mean_r: -0.1 }];
+  for (const mode of ["record", "on"]) {
+    const inv = inventoryLayers(env({ AGENT_POLICY_MODE: mode }), { roomSeatCount: 0, records, policy: state, now: T0 });
+    const items = inv.strategy_agents.items;
+    assert.ok(items.every((a) => ["live", "suspended", "off"].includes(a.status) && typeof a.reason === "string" && a.reason.length), mode);
+    assert.ok(!/shadow/i.test(JSON.stringify(items.map((a) => [a.status, a.reason, a.policy ?? null]))), `${mode}: no "shadow"`);
+    const by = Object.fromEntries(items.map((a) => [a.id, a]));
+    assert.equal(by.zone_pullback.reason, "the default agent: always live");
+    assert.equal(by.sweep_reversal.status, "suspended");
+    assert.match(by.sweep_reversal.reason, /^breaker: -0\.1R per setup over 31 setups \(the owner's pin\)/);
+    assert.equal(by.range_fade.policy.status, "live", "the policy's own status beside the one in force");
+    assert.equal(inv.strategy_agents.agent_policy.mode, mode);
+    if (mode === "on") { assert.equal(by.range_fade.status, "live"); assert.match(by.range_fade.reason, /^returned by the policy/); }
+    else { assert.equal(by.range_fade.status, "suspended"); assert.match(by.range_fade.reason, /AGENT_POLICY_MODE record: the policy records only/); }
+  }
+  assert.match(statusReason("pattern_curve", "off"), /^off by the owner's switches/);
+});
