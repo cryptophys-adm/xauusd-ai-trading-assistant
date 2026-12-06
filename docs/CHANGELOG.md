@@ -4,6 +4,12 @@ This file is the single source of truth for repository changes. Topology and
 deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
+## 2026-12-06
+- feat(news): NEWS_GEOPOLITICS_MODE, geopolitical news behind a switch (owner 2026-12-05: "pastikan geo politic juga menjadi issue related"; the orchestrator's review). Code default off, wrangler record, on the owner's flip (FS1, "Liquidity lens and calendar").
+  - news Worker: war, military escalation, sanctions, attacks and ceasefires are tagged GEOPOLITICS (before, dropped unless they named gold, oil or the dollar). Record: the market list takes off's path exactly (GDELT query, dedup, 30-item cap) and the geopolitical headlines are a separate list (own cap and seen keys) served beside the articles; on: one list, and GDELT is also asked for geopolitical, sanctions and "safe haven". Off: the run before.
+  - AI Worker (`src/news-geopolitics.mjs`): off and record store the same hourly articles and key; News Daily's tags and TLDR input and readNewsDaily are byte-identical to off under record. record keeps the tagged headlines beside them and shows them only on GET /api/news/daily (Nexus News › Headlines, Geopolitics filter). on: they are news, and the News Analyst adds the geopolitics rule (escalation usually supports gold, de-escalation usually weighs on it).
+  - Tests: test/news-geopolitics.test.mjs (5), worker-scheduled's hourly-ingest test, fundamental-news-ingestion's mode test; FS-1/FS-2 and the Feature Switches page fixtures and counts. No ENGINE_CODE file: the hashes are unchanged.
+
 ## 2026-12-05
 - feat(nexus): N2, Fundamental › News (`#/news`; the doc's section "New page: Fundamental › News", relayed by the orchestrator 2026-12-05). Read-only, over the AI Worker's existing news routes: no new feed, cron or model call.
   - `pages/News.tsx`, `lib/news.ts`: five linkable tabs, Today (News Daily's TLDR, counts, 24h moves), Headlines (filterable by bias), Hourly (the ingests, each opening its headlines by source), Shadow (`/api/news/shadow-compare`), Sources (the News sources panel, moved from System Health, which keeps a link). Menu: Fundamental is News, Economic Calendar, Macro Room (26 items).

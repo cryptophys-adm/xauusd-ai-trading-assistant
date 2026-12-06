@@ -5,6 +5,7 @@ import {
   shadowReport,
   shadowStore,
   readRssPull,
+  RSS_GEO_CONSUMED_KEY,
   RSS_PROVIDER,
   RSS_CONSUMED_KEY
 } from "./news-sources.mjs";
@@ -316,6 +317,11 @@ async function handleRssPull(env, options = {}) {
   const articles = options.skipSeenTracking === true
     ? runArticles
     : await filterPreviouslySeenArticles(env, runArticles, Date.now(), { store: shadowStore(env), key: RSS_CONSUMED_KEY });
+  // NEWS_GEOPOLITICS_MODE record: the geopolitical list beside the articles, consumed by its own key (src/news-sources.mjs).
+  const runGeo = fresh && Array.isArray(last?.geopolitics) ? last.geopolitics : [];
+  const geopolitics = !runGeo.length ? [] : options.skipSeenTracking === true
+    ? runGeo
+    : await filterPreviouslySeenArticles(env, runGeo, Date.now(), { store: shadowStore(env), key: RSS_GEO_CONSUMED_KEY });
   return json({
     worker: WORKER_NAME,
     provider: RSS_PROVIDER,
@@ -326,6 +332,7 @@ async function handleRssPull(env, options = {}) {
     count: articles.length,
     available: true,
     articles,
+    ...(geopolitics.length ? { geopolitics } : {}),
     cache: "rss",
     ...(fresh ? {} : { reason: last ? "rss_run_stale" : "rss_run_missing" }),
     ...(articles.length === 0 && runArticles.length > 0 ? { duplicate_count: runArticles.length } : {})

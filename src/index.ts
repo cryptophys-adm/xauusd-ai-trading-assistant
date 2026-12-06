@@ -2,6 +2,7 @@ import { WorkerEntrypoint, tracing } from "cloudflare:workers";
 import { buildEvidenceFusion, indicatorPayloadsFromLocal, analysisAllowedForTimeframe, isHudSource, LOCAL_ENGINES, INGEST_ENGINES, validateLocalCalculation, WEBHOOK_EVIDENCE_CONTRACT_VERSION, NEWS_ANALYSIS_CONTRACT_VERSION, NEWS_MAX_AGE_MS, containsCredentialFields, stripCredentialFields } from "./evidence-fusion.mjs";
 import { validateM5Context, freshM5Context } from "./m5-context.mjs";
 import { filterRecentUniqueArticles } from "./news-filter.mjs";
+import { hourArticles, newsGeopoliticsModeOf } from "./news-geopolitics.mjs";
 import { parseTradingViewJson } from "./tradingview-json.mjs";
 import { chatMessages, cleanModelText, extractJsonObject, extractModelText, MAX_TOKENS, runModel } from "./model-text.mjs";
 import { knowledgeForPrompt } from "./knowledge-prompt.mjs";
@@ -495,7 +496,7 @@ async function sendTelegram(env: Env, text: string): Promise<void> {
   }
 }
 
-async function fetchNews(env: Env): Promise<{ available: boolean; articles: unknown[]; article_count: number; reason?: string; fetched_at: string }> {
+async function fetchNews(env: Env): Promise<{ available: boolean; articles: unknown[]; article_count: number; reason?: string; fetched_at: string; geopolitics?: unknown[] }> {
   const fetchedAt = new Date().toISOString();
   let body: Record<string, unknown>;
   try {
@@ -518,9 +519,13 @@ async function fetchNews(env: Env): Promise<{ available: boolean; articles: unkn
     if (Array.isArray(body[key])) { rawArticles = body[key] as unknown[]; break; }
   }
   if (!rawArticles || rawArticles.length === 0) return { available: false, articles: [], article_count: 0, reason: "Ingestion service returned no articles.", fetched_at: fetchedAt };
-  const articles = filterRecentUniqueArticles(rawArticles, Date.now());
+  // NEWS_GEOPOLITICS_MODE (src/news-geopolitics.mjs hourArticles): off and record store the hour's articles as before (a
+  // GEOPOLITICS-only headline left out, the tag dropped from a mixed one); record keeps the pull's separate geopolitical list
+  // beside them, for Nexus only.
+  const split = hourArticles(rawArticles, (body as { geopolitics?: unknown }).geopolitics, newsGeopoliticsModeOf(env), Date.now(), filterRecentUniqueArticles);
+  const articles = split.engine;
   if (articles.length === 0) return { available: false, articles: [], article_count: 0, reason: "No unique articles with a valid publication timestamp from the last hour were available.", fetched_at: fetchedAt };
-  return { available: true, articles, article_count: articles.length, fetched_at: fetchedAt };
+  return { available: true, articles, article_count: articles.length, fetched_at: fetchedAt, ...(split.geopolitics.length ? { geopolitics: split.geopolitics } : {}) };
 }
 
 
@@ -577,7 +582,9 @@ async function runNewsAnalysis(env: Env): Promise<JsonObject> {
     article_count: newsEvidence.article_count,
     symbols: ["OANDA:XAUUSD", "TVC:USOIL", "TVC:DXY"],
     articles,
-    policy: NEWS_KNOWLEDGE
+    policy: NEWS_KNOWLEDGE,
+    // NEWS_GEOPOLITICS_MODE record: the hour's geopolitical headlines, beside the articles (never read as articles).
+    ...(newsEvidence.geopolitics?.length ? { geopolitics: newsEvidence.geopolitics } : {})
   };
 
   // AU1 item 9 (owner 2026-11-28, "jawaban bernomor 1-9 setuju semua"): the news chain's three AI steps (analyst,
@@ -2294,7 +2301,8 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
   if (url.pathname === "/api/news/daily") {
     // The News tab: the last 24 hours of news, each headline with its gold bias, and the TLDR.
     try {
-      const daily = await readNewsDaily(env.DB);
+      // NEWS_GEOPOLITICS_MODE record: Nexus also shows the day's geopolitical headlines (the engine's readers do not).
+      const daily = await readNewsDaily(env.DB, { geopoliticsForDisplay: true });
       if (!daily) return dashboardJson({ status: "not_found", enabled: newsDailyEnabled(env) }, 404);
       return dashboardJson({ status: "ok", enabled: newsDailyEnabled(env), daily });
     } catch (error) {

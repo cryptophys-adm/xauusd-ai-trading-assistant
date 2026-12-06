@@ -137,3 +137,24 @@ test("scheduled cron runs RSS/GDELT ingestion and writes summary to NEWS_SHADOW"
   assert.deepEqual((await notFound.json()).endpoints, ["GET /health", "GET /shadow/report", "POST /pull"]);
   assert.equal(typeof internals.dedupeArticles, "function");
 });
+
+test("POST /pull, NEWS_GEOPOLITICS_MODE record: the geopolitical list is served beside the articles, consumed by its own key", async () => {
+  const env = createEnv();
+  const nowIso = new Date().toISOString();
+  const gold = { title: "Gold steady ahead of US CPI", url: "https://example.com/gold-cpi", source: "Example", published_at: nowIso, symbols: ["OANDA:XAUUSD"] };
+  const geo = { title: "Missile strikes hit the capital overnight", url: "https://example.com/strikes", source: "Example", published_at: nowIso, symbols: ["GEOPOLITICS"] };
+  await env.NEWS_SHADOW.put(RSS_LAST_KEY, JSON.stringify({ at: nowIso, articles: [gold], geopolitics: [geo] }));
+  const pull = () => worker.fetch(new Request("https://news.example.com/pull", { method: "POST", headers: { authorization: "Bearer ingest-secret" } }), env, { waitUntil() {} });
+  const body = await (await pull()).json();
+  assert.deepEqual(body.articles.map((a) => a.title), [gold.title], "the articles are the market list only");
+  assert.deepEqual(body.geopolitics.map((a) => a.title), [geo.title]);
+  assert.equal(body.count, 1, "the count is the articles'");
+  const again = await (await pull()).json();
+  assert.equal(again.count, 0);
+  assert.equal("geopolitics" in again, false, "each list is consumed once, by its own key");
+  // Without a geopolitical list (off), the body has no such field.
+  const env2 = createEnv();
+  await env2.NEWS_SHADOW.put(RSS_LAST_KEY, JSON.stringify({ at: nowIso, articles: [gold] }));
+  const plain = await (await worker.fetch(new Request("https://news.example.com/pull", { method: "POST", headers: { authorization: "Bearer ingest-secret" } }), env2, { waitUntil() {} })).json();
+  assert.equal("geopolitics" in plain, false);
+});
