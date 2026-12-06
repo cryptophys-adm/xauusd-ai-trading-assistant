@@ -204,9 +204,9 @@ export default function AppShell({ current, children }: { current: string; child
       )}
 
       <div className="flex">
-        <aside className="sticky top-[var(--hdr,0px)] hidden h-[calc(100vh-var(--hdr,0px))] w-56 shrink-0 flex-col justify-between gap-4 overflow-y-auto border-r border-white/10 bg-obsidian-bar px-2 pb-16 pt-4 md:flex" aria-label="Nexus">
+        <aside className="sticky top-[var(--hdr,0px)] hidden h-[calc(100vh-var(--hdr,0px))] w-56 shrink-0 flex-col gap-4 overflow-y-auto border-r border-white/10 bg-obsidian-bar px-2 pb-16 pt-4 md:flex" aria-label="Nexus">
+          {/* N1c (owner 2026-12-06): no account panel here, it is in the header. */}
           {sideNav(false)}
-          <AccountMenu role={role} variant="sidebar" />
         </aside>
         <main className="min-w-0 flex-1">{children}</main>
       </div>
