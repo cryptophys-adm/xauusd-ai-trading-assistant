@@ -44,7 +44,9 @@ test("WR1 the War Room: no left column; one strip above the chart (next event, s
   // The right panel no longer repeats the two cards that moved up.
   const a = src("components/AssistantPanel.tsx");
   assert.ok(!a.includes("<SentimentCard />") && !a.includes("<SessionClock />"));
-  assert.match(a, /export function SentimentCard\(\{ compact = false \}/);
+  // WR2 (2026-12-06): the strip's form is the only one (a lean bar and the headlines' stacked bar; no gauge).
+  assert.match(a, /export function SentimentCard\(/);
+  assert.doesNotMatch(a, /SentimentGauge|<Donut/);
   assert.match(a, /export function SessionClock\(\{ compact = false \}/);
   // The two owner controls keep a home: the MT5 fallback on Data Feeds, the Shadow kill switch on Neuron Budget.
   assert.match(src("pages/Feeds.tsx"), /<FeedFallbackCard \/>/);

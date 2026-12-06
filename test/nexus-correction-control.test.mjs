@@ -233,8 +233,9 @@ test("HC5 every reply: the chips after a 200, Already recorded, the 409 off stat
 
 test("HC6 the v1 hosts: the Decision Engine card, the rooms, the councils and the strategy verdicts; the decision audit has no control (no ev: ref)", () => {
   const gd = src("components/GlobalDecision.tsx");
-  const footer = gd.slice(gd.lastIndexOf('<div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-muted">'), gd.lastIndexOf("</Panel>"));
-  assert.match(footer, /<CorrectionControl target=\{engineTarget\(e\)\} \/>\n {10}<\/div>/, "the end of the last footer row");
+  // WR2 (2026-12-06): the card's footer row is the owner's mode controls, then Rate / correct at its end.
+  const footer = gd.slice(gd.indexOf("data-decision-footer"), gd.indexOf("</>", gd.indexOf("data-decision-footer")));
+  assert.match(footer, /\{modeRow\}\n\s+<CorrectionControl target=\{engineTarget\(e\)\} \/>\n\s+<\/div>/, "the end of the last footer row");
   const cfc = src("pages/Councils.tsx");
   const card = cfc.slice(cfc.indexOf("export function OpinionCard"), cfc.indexOf("/** One session:"));
   assert.match(card, /<CorrectionControl target=\{councilOpinionTarget\(m\)\} \/>/, "beside the evidence line");
@@ -243,7 +244,8 @@ test("HC6 the v1 hosts: the Decision Engine card, the rooms, the councils and th
   const tp = src("components/ThreadsPanel.tsx");
   assert.equal(count(tp, /correction=\{<CorrectionControl target=\{roomMessageTarget\(m, room\)\} \/>\}/g), 2, "each opening and each rebuttal");
   assert.match(tp, /correction=\{<CorrectionControl target=\{roomConclusionTarget\(room, tab\)\} className=\{`mt-\[12px\] \$\{ROW\}`\} \/>\}/, "the conclusion card's footer row");
-  // N2: the News TLDR moved to Fundamental › News › Today.
+  // The War Room's News tab and Fundamental › News › Today: neither TLDR has an ev_ref.
+  assert.match(tp, /<ConclusionHero c=\{d\.tldr\} title="News"(?![^>]*correction)/, "the News TLDR has no ev_ref: no control");
   assert.match(src("pages/News.tsx"), /<ConclusionHero c=\{d\.tldr\} title="Today's news"(?![^>]*correction)/, "the News TLDR has no ev_ref: no control");
   assert.match(src("components/Post.tsx"), /<p className="min-w-0 flex-1 text-\[12\.5px\] leading-relaxed text-slate-300">\{text\}<\/p>\n\s*\{correction\}/, "the text and the control in one row");
   assert.match(src("pages/Strategy.tsx"), /<CorrectionControl target=\{strategyVerdictTarget\(v, id\)\} className=\{`mt-\[6px\] \$\{ROW\}`\} \/>/, "the end of the verdict line");
@@ -313,5 +315,5 @@ test("HC8 the views: every state renders, no green for up, no inline style, no e
 test("HC9 the render check registers the H3f views and their fixtures", () => {
   const entry = read("workers/xauusd-nexus-dashboard/ui/scripts/render-entry.tsx");
   for (const f of FIXTURES) assert.match(entry, new RegExp(`test/fixtures/nexus-h3f/${f.replace(".", "\\.")}`), f);
-  assert.match(entry, /\.\.\.H3F_VIEWS,\n  \.\.\.CF2_VIEWS,\n  \.\.\.MR1_VIEWS,\n  \.\.\.TV6A_VIEWS,\n  \.\.\.VAL1_VIEWS,\n  \.\.\.VAL1B_VIEWS,\n  \.\.\.AMD_INPUTS_VIEWS,\n  \.\.\.SMC_VIEWS,\n  \.\.\.AMD_TF_VIEWS,\n  \.\.\.GATING_VIEWS,\n  \.\.\.N1_VIEWS,\n  \.\.\.WR_VIEWS,\n  \.\.\.N2_VIEWS\n\];/, "the H3f views stay registered (MR1 appends the Model router views, TV6a its panels, VAL1 its states, VAL1b its two, #755 the AMD inputs, #780 the Market structure page, the AMD per-timeframe tabs, the Gating page)");
+  assert.match(entry, /\.\.\.H3F_VIEWS,\n  \.\.\.CF2_VIEWS,\n  \.\.\.MR1_VIEWS,\n  \.\.\.TV6A_VIEWS,\n  \.\.\.VAL1_VIEWS,\n  \.\.\.VAL1B_VIEWS,\n  \.\.\.AMD_INPUTS_VIEWS,\n  \.\.\.SMC_VIEWS,\n  \.\.\.AMD_TF_VIEWS,\n  \.\.\.GATING_VIEWS,\n  \.\.\.N1_VIEWS,\n  \.\.\.WR_VIEWS,\n  \.\.\.N2_VIEWS,\n  \.\.\.N2A_VIEWS,\n  \.\.\.WR2_VIEWS\n\];/, "the H3f views stay registered (MR1 appends the Model router views, TV6a its panels, VAL1 its states, VAL1b its two, #755 the AMD inputs, #780 the Market structure page, the AMD per-timeframe tabs, the Gating page)");
 });

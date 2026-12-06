@@ -1,7 +1,7 @@
 // N1-C (owner 2026-12-05, relayed: "header tickernya live aja dari TVC trading view widget, seperti di cta"): the header
 // quote is TradingView's own embed widget, as the CTA site builds it: an iframe served by TradingView's widget host whose
 // settings ride in the URL fragment as JSON. The page runs no TradingView script and none of our APIs' prices reach the
-// header: the widget's data is display-only, TradingView's, with their attribution kept beside it.
+// header: the widget's data is display-only, TradingView's, and its own TradingView logo is the attribution (N1c).
 
 /** The only third-party frame origin of the Nexus UI. */
 export const TV_WIDGET_ORIGIN = "https://www.tradingview-widget.com";
@@ -14,8 +14,6 @@ export const TAPE_SYMBOLS = Object.freeze([
   { proName: "TVC:US10Y", title: "US10Y" },
   { proName: "TVC:USOIL", title: "WTI" }
 ]);
-/** TradingView's attribution, as CTA keeps it. */
-export const TV_ATTRIBUTION = { href: "https://www.tradingview.com/symbols/XAUUSD/?exchange=OANDA", text: "XAUUSD quote by TradingView" };
 
 export type TvWidgetKind = "single-quote" | "ticker-tape";
 

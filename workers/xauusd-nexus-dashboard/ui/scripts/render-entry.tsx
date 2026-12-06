@@ -81,7 +81,13 @@ import h3fSession from "../../../../test/fixtures/nexus-h3f/council-session.json
 import h3fWar from "../../../../test/fixtures/nexus-h3f/war-room.json";
 import h3fH1 from "../../../../test/fixtures/nexus-h3f/thread-h1.json";
 import h3fVerdicts from "../../../../test/fixtures/nexus-h3f/strategy-verdicts.json";
-import { ConclusionHero } from "../src/components/ThreadsPanel";
+import { ConclusionHero, NewsTab } from "../src/components/ThreadsPanel";
+import wr2Before from "../../../../test/fixtures/nexus-wr2/conclusion-before-sw1.json";
+import wr2After from "../../../../test/fixtures/nexus-wr2/conclusion-after-sw1.json";
+import wr2Stale from "../../../../test/fixtures/nexus-wr2/conclusion-after-sw1-stale-drivers.json";
+import wr2Sw2 from "../../../../test/fixtures/nexus-wr2/conclusion-after-sw2.json";
+import { QuorumMeter, WitnessBoard } from "../src/components/WitnessBoard";
+import { MacroWitnessView } from "../src/components/MacroWitness";
 import n2Daily from "../../../../test/fixtures/nexus-n2/daily.json";
 import n2Hourly from "../../../../test/fixtures/nexus-n2/hourly.json";
 import n2Analysis from "../../../../test/fixtures/nexus-n2/analysis.json";
@@ -1366,7 +1372,7 @@ const WR_ORG = { status: "ok", organism: { market_state: "open", decision_engine
 const WR_ALERTS = { open: [{ kind: "calendar_value_missing", severity: "late" }], resolved_24h: [] };
 const WR_LANES = [{ key: "pull", label: "Pull adapter", tone: "late" as const, detail: "last bar 9m ago" }, { key: "ai", label: "AI Worker", tone: "ok" as const, detail: "ok" }];
 const WR_VIEWS: Entry[] = [
-  { name: "WrNextEvent", View: ({ d }) => <NextEventView v={d} now={WR_NOW} />, fixture: WR_CAL, shows: ["Next event", "Non-Farm Employment Change", "in 1h 27m", "Fri 04 Dec 15:30 UTC · USD · High", "180K", "227K", "gold ▼", "gold ▲", "no event risk", 'href="/#/calendar"'], hides: ["ISM Services PMI", "German Factory Orders"] },
+  { name: "WrNextEvent", View: ({ d }) => <NextEventView v={d} now={WR_NOW} />, fixture: WR_CAL, shows: ["Next event", "Non-Farm Employment Change", "in 1h 27m", "Fri 04 Dec 15:30 UTC</span><span>USD</span><span>high impact", "180K", "227K", "gold ▼", "gold ▲", "no event risk", 'href="/#/calendar"'], hides: ["ISM Services PMI", "German Factory Orders"] },
   { name: "WrNextEventRisk", View: ({ d }) => <NextEventView v={d} now={WR_NOW} />, fixture: { ...WR_CAL, risk: { active: [WR_CAL.events[1]] } }, shows: ["event risk"], hides: ["no event risk"] },
   { name: "WrNextEventNone", View: ({ d }) => <NextEventView v={d} now={WR_NOW} />, fixture: { fetched_at: wrIso(-30), events: [WR_CAL.events[0]] }, shows: ["No high-impact USD event ahead this week."] },
   { name: "WrMarqueeOwner", View: ({ d }) => <StatusMarqueeView items={tickerItems({ now: WR_NOW, owner: true, organism: d, alerts: WR_ALERTS, health: { items: WR_LANES, readFailed: [] }, feedFallback: { mode: "auto" }, shadow: { mode: "on" } })} />, fixture: WR_ORG,
@@ -1378,14 +1384,14 @@ const WR_VIEWS: Entry[] = [
 
 const N1_VIEWS: Entry[] = [
   { name: "N1AccountOwner", View: () => <AccountMenu role="owner" variant="header" initialOpen />, fixture: {}, shows: ["Owner", "Switch account", "Sign out", 'href="/cdn-cgi/access/logout"', 'href="/account/switch"', 'role="menu"', 'aria-expanded="true"', "Signed in as owner"], hides: ["@", "Viewer"] },
-  { name: "N1AccountViewer", View: () => <AccountMenu role="viewer" variant="sidebar" initialOpen />, fixture: {}, shows: ["Viewer", "Switch account", "Sign out", "Signed in as viewer"], hides: ["@", "Owner"] },
+  { name: "N1AccountViewer", View: () => <AccountMenu role="viewer" variant="mobile" initialOpen />, fixture: {}, shows: ["Viewer", "Switch account", "Sign out", "Signed in as viewer"], hides: ["@", "Owner"] },
   { name: "N1AccountClosed", View: () => <AccountMenu role="checking" variant="mobile" />, fixture: {}, shows: ["Checking", 'aria-expanded="false"'], hides: ['role="menu"'] },
   { name: "N1SideNavViewer", View: () => <SideNav current="" mobile={false} choices={{}} onToggle={N1_NOOP} navigate={N1_NOOP} role="viewer" />, fixture: {}, shows: ["Command", "War Room", "Fundamental · 3", "System · 4"], hides: ["Execution", "Omega", "Risk Gates", "#/gating"] },
   { name: "N1SideNavChecking", View: () => <SideNav current="" mobile={true} choices={{}} onToggle={N1_NOOP} navigate={N1_NOOP} role="checking" />, fixture: {}, shows: ["Command"], hides: ["Execution", "Risk Gates"] },
   { name: "N1SideNavOwner", View: () => <SideNav current="gating" mobile={false} choices={{}} onToggle={N1_NOOP} navigate={N1_NOOP} role="owner" />, fixture: {}, shows: ["Execution", ">Omega</a>", ">Risk Gates</a>", 'aria-current="page"'] },
   { name: "N1OwnerOnly", View: () => <OwnerOnly role="viewer" page="Risk Gates" />, fixture: {}, shows: ["Owner only", "Execution › Risk Gates", "Risk Gates is for the owner", "Back to War Room", "Sign out", "Switch account"], hides: ["Checking access"] },
   { name: "N1OwnerOnlyOmega", View: () => <OwnerOnly role="viewer" page="Omega" />, fixture: {}, shows: ["Owner only", "Omega is for the owner"] },
-  { name: "N1TvQuote", View: () => <TvQuote />, fixture: {}, shows: ['<iframe src="https://www.tradingview-widget.com/embed-widget/single-quote/?locale=en#', "OANDA%3AXAUUSD", "%22colorTheme%22%3A%22dark%22", "%22isTransparent%22%3Atrue", "%22page-uri%22", 'title="XAUUSD quote by TradingView"', ">XAUUSD quote by TradingView</a>", 'href="https://www.tradingview.com/symbols/XAUUSD/?exchange=OANDA"', 'rel="noopener nofollow"', 'data-tv-widget="quote"'], hides: ["<script", "/api/ohlcv"] },
+  { name: "N1TvQuote", View: () => <TvQuote />, fixture: {}, shows: ['<iframe src="https://www.tradingview-widget.com/embed-widget/single-quote/?locale=en#', "OANDA%3AXAUUSD", "%22colorTheme%22%3A%22dark%22", "%22isTransparent%22%3Atrue", "%22page-uri%22", 'title="XAUUSD quote by TradingView"', 'data-tv-widget="quote"'], hides: ["<script", "/api/ohlcv", "quote by TradingView</a>", "<a "] },
   { name: "N1TvTape", View: () => <TvQuote kind="tape" />, fixture: {}, shows: ["/embed-widget/ticker-tape/?locale=en#", "TVC%3ADXY", "TVC%3AUS10Y", "TVC%3AUSOIL", 'data-tv-widget="tape"'], hides: ["<script"] },
   { name: "N1OwnerChecking", View: () => <OwnerOnly role="checking" page="Omega" />, fixture: {}, shows: ["Checking access", 'data-owner-only="checking"'], hides: ["Owner only", "Sign out"] },
 ];
@@ -1406,6 +1412,24 @@ const N2_VIEWS: Entry[] = [
   { name: "N2HourlyNone", View: () => <HourlyView list={{ items: [] }} />, fixture: {}, shows: ["No hourly news ingest yet."] },
   { name: "N2Shadow", View: ({ d }) => <ShadowView s={d} />, fixture: n2Shadow, shows: ['data-news-tab="shadow"', "1 day compared", "gold <b", ">100%<", ">50%<", "no live TradingView headlines (the news no longer reads them: RSS and GDELT)", "compared", "Fed patience · CB buying", "2026-11-20"] },
   { name: "N2ShadowNone", View: () => <ShadowView s={null} />, fixture: {}, shows: ["not compared yet", "No comparison yet."] }
+];
+
+// N2a (owner 2026-12-06: "tab news juga harus tetap ada seperti sebelumnya ... History news sekarang malah hilang"): the War
+// Room's News tab, first and open on load, with the day's whole headline history; Fundamental › News is the breakdown.
+const N2A_VIEWS: Entry[] = [
+  { name: "N2aWarRoomNewsTab", View: ({ d }) => (d?.daily ? <NewsTab d={d.daily} /> : null), fixture: n2Daily, shows: ["News conclusion", "Gold leans bullish", "6 headlines", "Fed officials signal patience", "Markets await US jobs report", "A slower path for real yields supports gold.", "untagged", 'href="/#/news"'] }
+];
+
+// WR2 (owner "Ok semua", 2026-12-06): the witness board and the Macro witness over synthetic decisions (no price), before
+// and after the engine's SW1/SW1b (STRATEGY as context; MACRO and MACRO_DRIVERS merged): the UI reads counts and parts.
+const WR2_VIEWS: Entry[] = [
+  { name: "Wr2BoardBeforeSw1", View: ({ d }) => <WitnessBoard witnesses={d?.engine?.witnesses} band={d?.engine?.rules?.quorum_lean_band} />, fixture: wr2Before, shows: ["Witnesses that vote (12)", "Context, not counted (2)", ">Strategy<", "Macro 24h", 'href="/#/correlations"', "data-witness-context"], hides: ["context, not counted"] },
+  { name: "Wr2BoardAfterSw1", View: ({ d }) => <WitnessBoard witnesses={d?.engine?.witnesses} band={d?.engine?.rules?.quorum_lean_band} />, fixture: wr2After, shows: ["Witnesses that vote (10)", "Context, not counted (3)", "context, not counted", 'href="/#/correlations"'], hides: ["Macro 24h"] },
+  { name: "Wr2Quorum", View: ({ d }) => <QuorumMeter q={d?.engine?.quorum} need={d?.engine?.quorum?.share_needed_above} />, fixture: wr2After, shows: ["Quorum", "+24", "▲ 71%", "▼ 29%", "needs &gt; 50% a side", "bg-bull-fill", "bg-neutral-fill", "bg-bear-fill"] },
+  { name: "Wr2MacroMerged", View: ({ d }) => <MacroWitnessView witnesses={d?.engine?.witnesses} />, fixture: wr2After, shows: ["Macro witness", 'data-macro-witness="merged"', "Macro War Room", "confidence", "Drivers: DXY and US 10Y", "DXY −0.3% over 24h, US 10Y −4 bp", "Counts in the quorum"], hides: ["left out, stale", "predates the merge"] },
+  { name: "Wr2MacroStale", View: ({ d }) => <MacroWitnessView witnesses={d?.engine?.witnesses} />, fixture: wr2Stale, shows: ["left out, stale", 'data-macro-part="Drivers: DXY and US 10Y"', "opacity-50"] },
+  { name: "Wr2MacroSw2", View: ({ d }) => <MacroWitnessView witnesses={d?.engine?.witnesses} />, fixture: wr2Sw2, shows: ["Economic calendar", "Narrative, not counted", "data-macro-context", "Drivers: DXY and US 10Y"] },
+  { name: "Wr2MacroTwoCards", View: ({ d }) => <MacroWitnessView witnesses={d?.engine?.witnesses} />, fixture: wr2Before, shows: ['data-macro-witness="two-cards"', "predates the merge", "Macro War Room", "Drivers: DXY and US 10Y"] }
 ];
 
 export const VIEWS: Entry[] = [
@@ -1677,7 +1701,9 @@ export const VIEWS: Entry[] = [
   ...GATING_VIEWS,
   ...N1_VIEWS,
   ...WR_VIEWS,
-  ...N2_VIEWS
+  ...N2_VIEWS,
+  ...N2A_VIEWS,
+  ...WR2_VIEWS
 ];
 
 /**

@@ -172,8 +172,15 @@ test("N1-6 the Execution pages and Omega reads are owner-only in the UI: the gua
   assert.match(src("components/PlanLadder.tsx"), /\{owner \? <> <a href="\/#\/omega"/);
   // The account menu names the role only: no subject or email reaches the UI from whoami.
   for (const f of ["lib/access.ts", "components/AccountMenu.tsx", "components/OwnerOnly.tsx"]) assert.doesNotMatch(src(f), /\.subject|\.email|identity\./, f);
-  // AccountMenu in the header, at the foot of the sidebar and in the phone menu.
-  for (const v of ['variant="header"', 'variant="sidebar"', 'variant="mobile"']) assert.ok(shell.includes(`<AccountMenu role={role} ${v} />`), v);
+  // AccountMenu in the header and in the phone menu (the header's is hidden below sm). N1c (owner 2026-12-06: "remove
+  // panel owner di panel nexus kiri karena sudah ada di header"): none in the sidebar, and no sidebar variant.
+  for (const v of ['variant="header"', 'variant="mobile"']) assert.ok(shell.includes(`<AccountMenu role={role} ${v} />`), v);
+  assert.doesNotMatch(shell, /variant="sidebar"/);
+  const aside = shell.slice(shell.indexOf("<aside"), shell.indexOf("</aside>"));
+  assert.doesNotMatch(aside, /AccountMenu/);
+  assert.doesNotMatch(aside, /justify-between/, "the nav sits at the top, no gap for a removed footer");
+  assert.match(shell, /<div className="ml-auto hidden min-w-0 items-center gap-2\.5 sm:flex">[\s\S]*?<AccountMenu role=\{role\} variant="header" \/>/, "the header's menu hides below sm, so the phone menu keeps its own");
+  assert.doesNotMatch(src("components/AccountMenu.tsx"), /"sidebar"/);
 });
 
 // ---------------------------------------------------------------- N1-C: TradingView's quote in the header
@@ -193,11 +200,18 @@ test("N1-7 the widget URL as TradingView's embed script builds it: the widget ho
   assert.ok(t.startsWith("https://www.tradingview-widget.com/embed-widget/ticker-tape/?locale=en#"));
   assert.deepEqual(JSON.parse(decodeURIComponent(t.split("#")[1])).symbols.map((s) => s.proName), ["OANDA:XAUUSD", "TVC:DXY", "TVC:US10Y", "TVC:USOIL"]);
   assert.deepEqual([u.pageUriOf({ host: "nexus.example", pathname: "/omega/" }), u.pageUriOf(null)], ["nexus.example/omega/", "nexus/"]);
-  assert.deepEqual(u.TV_ATTRIBUTION, { href: "https://www.tradingview.com/symbols/XAUUSD/?exchange=OANDA", text: "XAUUSD quote by TradingView" });
+  // N1c (owner 2026-12-06: "tidak perlu ada tulisan XAUUSD quote by TradingView karena sudah ada logo TV"): no caption
+  // constant; the widget's own logo is the attribution, so no setting may hide TradingView's branding.
+  assert.equal(u.TV_ATTRIBUTION, undefined);
+  const BRANDING_OFF = /^(hide|disable|no)|logo|branding|attribution|copyright/i;
+  for (const url of [q, t]) {
+    const s = JSON.parse(decodeURIComponent(url.split("#")[1]));
+    for (const k of Object.keys(s)) if (k !== "showSymbolLogo") assert.doesNotMatch(k, BRANDING_OFF, k);
+  }
   assert.ok(u.QUOTE_SHOWN_PX < u.QUOTE_FRAME_PX);
 });
 
-test("N1-8 the header quote: mounted once in AppShell, an iframe only (no TradingView script), no price of ours, the attribution kept, viewers too", () => {
+test("N1-8 the header quote: mounted once in AppShell, an iframe only (no TradingView script), no price of ours, no caption (the widget's own TradingView logo), viewers too", () => {
   const shell = src("components/AppShell.tsx");
   assert.equal((shell.match(/<TvQuote /g) ?? []).length, 2, "one desktop and one phone slot, both in the header");
   const header = shell.slice(shell.indexOf("<header"), shell.indexOf("</header>"));
@@ -209,7 +223,9 @@ test("N1-8 the header quote: mounted once in AppShell, an iframe only (no Tradin
   const q = src("components/TvQuote.tsx");
   assert.match(q, /<iframe src=\{src\}/);
   assert.match(q, /colorScheme: "light"/, "the frame's scheme: no opaque white backdrop under the page's dark scheme");
-  assert.match(q, /TV_ATTRIBUTION\.href[^>]*target="_blank" rel="noopener nofollow"/);
+  // N1c: no visible caption under the widget; the iframe keeps its accessible title.
+  assert.doesNotMatch(q, /TV_ATTRIBUTION|<a href=|quote by TradingView<\/a>/);
+  assert.match(q, /title=\{kind === "tape" \? "XAUUSD, DXY, US10Y and WTI quotes by TradingView" : "XAUUSD quote by TradingView"\}/);
   assert.match(q, /export const TvQuote = memo\(/);
   // No TradingView script anywhere in the UI, and the widget host is the UI's only third-party frame.
   const files = ["index.html", ...["components/AppShell.tsx", "components/TvQuote.tsx", "lib/tvWidget.ts"].map((f) => `src/${f}`)];

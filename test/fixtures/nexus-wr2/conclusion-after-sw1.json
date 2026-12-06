@@ -1,0 +1,458 @@
+{
+ "status": "ok",
+ "global": {
+  "action": "WAIT",
+  "bias": "BULLISH",
+  "score": 0.24,
+  "summary": "The higher timeframes lean long and News Daily agrees, but the 15m room printed a lower high and no 5m confirmation has come. WAIT for a 5m buy confirmation at the 4H demand.",
+  "strategy": {
+   "state": "SETUP_FORMING",
+   "decision": "WAIT",
+   "direction": "LONG",
+   "confidence": 0.52,
+   "headline": "Long setup forming at the 4H demand.",
+   "layers": [],
+   "vetoes": [],
+   "cautions": []
+  },
+  "timeframes": [],
+  "h1_decision": {
+   "decision": "WAIT",
+   "confidence": 0.48,
+   "candle_key": "OANDA:XAUUSD:60:1764856800000"
+  }
+ },
+ "engine": {
+  "decision_key": "engine:15:2026-12-04T14:00:00.000Z",
+  "stance": "WAIT",
+  "bias": "BULLISH",
+  "source": "council",
+  "trading_mode": "intraday",
+  "confidence": 0.52,
+  "bar_close": "2026-12-04T14:00:00.000Z",
+  "latency_seconds": 38,
+  "entry_zone_mode": "limit",
+  "quorum": {
+   "score": 0.24,
+   "bias": "BULLISH",
+   "long_share": 0.71,
+   "short_share": 0.29,
+   "neutral_share": 0.18,
+   "witnesses": 12,
+   "weight": 0.88,
+   "share_needed_above": 0.5,
+   "quorum_min": 0.6,
+   "long_met": true,
+   "short_met": false,
+   "met": true
+  },
+  "witnesses": [
+   {
+    "key": "D1",
+    "label": "D1",
+    "role": "macro trend",
+    "weight": 0.1432,
+    "available": true,
+    "stale": false,
+    "lean": 0.42,
+    "side": "BUY",
+    "decision": "BUY",
+    "confidence": null,
+    "summary": "D1 room: higher lows hold above the weekly demand.",
+    "at": null,
+    "counts": true
+   },
+   {
+    "key": "H4",
+    "label": "4H",
+    "role": "intraday trend",
+    "weight": 0.1432,
+    "available": true,
+    "stale": false,
+    "lean": 0.31,
+    "side": "BUY",
+    "decision": "BUY",
+    "confidence": null,
+    "summary": "4H room: pullback into a fresh order block.",
+    "at": null,
+    "counts": true
+   },
+   {
+    "key": "H1",
+    "label": "1H",
+    "role": "swing trend",
+    "weight": 0.1432,
+    "available": true,
+    "stale": false,
+    "lean": 0.18,
+    "side": "BUY",
+    "decision": "WAIT",
+    "confidence": null,
+    "summary": "1H room: range under the session high.",
+    "at": null,
+    "counts": true
+   },
+   {
+    "key": "M15",
+    "label": "15m",
+    "role": "structure",
+    "weight": 0.1073,
+    "available": true,
+    "stale": false,
+    "lean": -0.22,
+    "side": "SELL",
+    "decision": "SELL",
+    "confidence": null,
+    "summary": "15m room: lower high after the London push.",
+    "at": null,
+    "counts": true
+   },
+   {
+    "key": "NEWS",
+    "label": "News",
+    "role": "24h",
+    "weight": 0.0632,
+    "available": true,
+    "stale": false,
+    "lean": 0.35,
+    "side": "BUY",
+    "decision": null,
+    "confidence": null,
+    "summary": "News Daily leans bullish: softer rate expectations.",
+    "at": null,
+    "counts": true
+   },
+   {
+    "key": "MACRO",
+    "label": "Macro",
+    "role": "macro room and drivers",
+    "weight": 0.0552,
+    "available": true,
+    "stale": false,
+    "lean": 0.137,
+    "side": null,
+    "decision": null,
+    "confidence": null,
+    "summary": "Macro leans slightly bullish: the dollar slips, yields ease.",
+    "at": null,
+    "counts": true,
+    "parts": {
+     "room": {
+      "lean": 0.12,
+      "confidence": 0.58,
+      "stale": false,
+      "at": "2026-12-04T13:20:00.000Z"
+     },
+     "drivers": {
+      "lean": 0.16,
+      "stale": false,
+      "as_of": "2026-12-04T13:45:00.000Z",
+      "summary": "DXY −0.3% over 24h, US 10Y −4 bp"
+     }
+    }
+   },
+   {
+    "key": "STRATEGY",
+    "label": "Strategy",
+    "role": "multi-timeframe confluence",
+    "weight": 0,
+    "available": true,
+    "stale": false,
+    "lean": 0.38,
+    "side": "BUY",
+    "decision": "BUY",
+    "confidence": null,
+    "summary": "Confluence of the D1, 4H and 1H leans.",
+    "at": null,
+    "counts": false
+   },
+   {
+    "key": "STRATEGY_AGENTS",
+    "label": "Strategy agents",
+    "role": "the agents' setups on the chart",
+    "weight": 0.1263,
+    "available": true,
+    "stale": false,
+    "lean": 0.21,
+    "side": "BUY",
+    "decision": null,
+    "confidence": null,
+    "summary": "3 of 5 agents see a long setup.",
+    "at": null,
+    "counts": true
+   },
+   {
+    "key": "KEY_LEVELS",
+    "label": "Key levels",
+    "role": "SMC/ICT zones",
+    "weight": 0.0395,
+    "available": true,
+    "stale": false,
+    "lean": 0.1,
+    "side": null,
+    "decision": null,
+    "confidence": null,
+    "summary": "Demand below, supply above, both two ATR away.",
+    "at": null,
+    "counts": true
+   },
+   {
+    "key": "REGIME",
+    "label": "Regime",
+    "role": "1H character",
+    "weight": 0.0395,
+    "available": true,
+    "stale": false,
+    "lean": 0.05,
+    "side": null,
+    "decision": null,
+    "confidence": null,
+    "summary": "Weakly trending, efficient.",
+    "at": null,
+    "counts": true
+   },
+   {
+    "key": "TREND_TF",
+    "label": "Trend",
+    "role": "per timeframe",
+    "weight": 0.0395,
+    "available": true,
+    "stale": false,
+    "lean": 0.28,
+    "side": "BUY",
+    "decision": null,
+    "confidence": null,
+    "summary": "4H and D1 up, 15m down.",
+    "at": null,
+    "counts": true
+   },
+   {
+    "key": "CALENDAR",
+    "label": "Calendar",
+    "role": "release horizon",
+    "weight": 0.08,
+    "available": false,
+    "stale": false,
+    "lean": null,
+    "side": null,
+    "decision": null,
+    "confidence": null,
+    "summary": "Next: Non-Farm Employment Change in 1h 27m.",
+    "at": null,
+    "counts": false
+   },
+   {
+    "key": "SESSION",
+    "label": "Session",
+    "role": "session clock",
+    "weight": 0.02,
+    "available": false,
+    "stale": false,
+    "lean": null,
+    "side": null,
+    "decision": null,
+    "confidence": null,
+    "summary": "London + New York overlap.",
+    "at": null,
+    "counts": false
+   }
+  ],
+  "rules": {
+   "quorum_lean_band": 0.15,
+   "min_rrr": 1.5,
+   "quorum_min": 0.6,
+   "min_confidence": 0.55
+  },
+  "guardrails": {
+   "long": {
+    "allowed": false,
+    "checks": [
+     {
+      "id": "market_open",
+      "pass": true,
+      "detail": "market open"
+     },
+     {
+      "id": "fresh",
+      "pass": true,
+      "detail": "rooms current"
+     },
+     {
+      "id": "quorum",
+      "pass": true,
+      "detail": "long share 0.71 of 0.60 needed"
+     },
+     {
+      "id": "confirmation",
+      "pass": false,
+      "detail": "no 5m confirmation yet"
+     },
+     {
+      "id": "no_veto",
+      "pass": true,
+      "detail": "no veto"
+     },
+     {
+      "id": "levels",
+      "pass": true,
+      "detail": "plan at key levels"
+     },
+     {
+      "id": "reward",
+      "pass": true,
+      "detail": "1.8R at TP1"
+     },
+     {
+      "id": "room",
+      "pass": true,
+      "detail": "room to the next zone"
+     },
+     {
+      "id": "confidence",
+      "pass": false,
+      "detail": "confidence 0.52 under 0.55"
+     }
+    ]
+   },
+   "short": {
+    "allowed": false,
+    "checks": [
+     {
+      "id": "market_open",
+      "pass": true,
+      "detail": "market open"
+     },
+     {
+      "id": "fresh",
+      "pass": true,
+      "detail": "rooms current"
+     },
+     {
+      "id": "quorum",
+      "pass": false,
+      "detail": "short share 0.29"
+     },
+     {
+      "id": "confirmation",
+      "pass": false,
+      "detail": "no 5m confirmation yet"
+     },
+     {
+      "id": "no_veto",
+      "pass": true,
+      "detail": "no veto"
+     },
+     {
+      "id": "levels",
+      "pass": true,
+      "detail": "plan at key levels"
+     },
+     {
+      "id": "reward",
+      "pass": false,
+      "detail": "1.8R at TP1"
+     },
+     {
+      "id": "room",
+      "pass": true,
+      "detail": "room to the next zone"
+     },
+     {
+      "id": "confidence",
+      "pass": false,
+      "detail": "confidence 0.52 under 0.55"
+     }
+    ]
+   }
+  },
+  "summary": "The higher timeframes lean long and News Daily agrees, but the 15m room printed a lower high and no 5m confirmation has come. WAIT for a 5m buy confirmation at the 4H demand.",
+  "reasons": [
+   "D1 and 4H rooms lean long with higher lows.",
+   "News Daily leans bullish on softer rate expectations."
+  ],
+  "risks": [
+   "15m structure is short-term bearish.",
+   "Non-Farm Employment Change in under 90 minutes."
+  ],
+  "cautions": [
+   "High-impact USD release inside the next two hours: size down or wait."
+  ],
+  "structure": {
+   "h4": {
+    "trend": "up",
+    "label": "HH · HL"
+   },
+   "h1": {
+    "trend": "contracting",
+    "label": "LH · HL"
+   },
+   "m15": {
+    "trend": "down",
+    "label": "LH · LL"
+   }
+  },
+  "context": {
+   "m5_trigger": {
+    "buy_confirmed": false,
+    "sell_confirmed": false,
+    "verified": true,
+    "candle_time": "2026-12-04T13:55:00.000Z"
+   },
+   "market": {
+    "sentiment": {
+     "bias": "BULLISH",
+     "weighted_lean": 0.24,
+     "headlines": {
+      "bullish": 2,
+      "bearish": 1,
+      "neutral": 1
+     },
+     "news_tldr": {
+      "stance": "BULLISH"
+     }
+    },
+    "regime": {
+     "h1": {
+      "label": "weakly trending",
+      "stretch_z": 0.8
+     },
+     "m15": {
+      "character": "mean-reverting"
+     }
+    },
+    "macro_drivers": {
+     "change_24h_percent": {
+      "gold": 0.8,
+      "dollar": -0.3,
+      "oil": 0
+     },
+     "gold_dollar_link": "inverse holds"
+    },
+    "session": {
+     "day": "Fri",
+     "date": "04 Dec",
+     "time_utc": "14:03",
+     "market_open": true,
+     "active": [
+      "London",
+      "New York"
+     ],
+     "liquidity": "high"
+    },
+    "calendar": {
+     "next": [
+      {
+       "title": "Non-Farm Employment Change",
+       "time": "2026-12-04T15:30:00.000Z",
+       "status": "scheduled",
+       "horizon_hours_before": 2
+      }
+     ]
+    }
+   }
+  },
+  "trade": null,
+  "key_levels": []
+ },
+ "setups": []
+}
