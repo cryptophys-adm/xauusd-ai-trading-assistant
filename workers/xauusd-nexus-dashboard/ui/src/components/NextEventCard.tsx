@@ -54,7 +54,7 @@ export function NextEventView({ v, poll, now = Date.now() }: { v: any; poll?: Po
             <span className="min-w-0 truncate text-[13px] font-semibold text-slate-100" title={e.title}>{e.title}</span>
             <span className="mono shrink-0 text-[12px] text-cyan-300">{countdown(Date.parse(e.time) - now)}</span>
           </div>
-          <div className="mono mt-0.5 text-[11px] text-slate-400">{dayOf(e.time)} {hm(e.time)} UTC · USD · High</div>
+          <div className="mono mt-0.5 flex flex-wrap gap-x-3 text-[11px] text-slate-400"><span>{dayOf(e.time)} {hm(e.time)} UTC</span><span>USD</span><span>high impact</span></div>
           <div className="mono mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
             <span className="text-slate-500">forecast <span className="text-slate-200">{e.forecast || "—"}</span></span>
             <span className="text-slate-500">previous <span className="text-slate-200">{e.previous || "—"}</span></span>

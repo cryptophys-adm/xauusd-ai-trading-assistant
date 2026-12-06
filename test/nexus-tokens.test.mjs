@@ -148,7 +148,8 @@ test("NT10 the owner's decisions on the open questions", () => {
   const gd = src("components/GlobalDecision.tsx");
   assert.match(gd, /<Check className="h-3\.5 w-3\.5 shrink-0 text-ok" aria-label="passes" \/>/, "the guardrail ✓ is cyan");
   assert.match(gd, /<X className="h-3\.5 w-3\.5 shrink-0 text-fault" aria-label="fails" \/>/, "the ✕ is red");
-  assert.match(gd, /<span className="bg-bull-fill"[^>]*\/>\s*<span className="bg-neutral-fill"[^>]*\/>\s*<span className="bg-bear-fill"/, "the quorum bar: green, amber, red");
+  // WR2 (2026-12-06): the quorum bar is the witness board's QuorumMeter.
+  assert.match(src("components/WitnessBoard.tsx"), /<span className="bg-bull-fill"[^>]*\/>\s*<span className="bg-neutral-fill"[^>]*\/>\s*<span className="bg-bear-fill"/, "the quorum bar: green, amber, red");
   const strat = src("pages/Strategy.tsx");
   assert.match(strat, /\["Recommended", "ok"\]/);
   assert.match(strat, /\["Not recommended", "fault"\]/);

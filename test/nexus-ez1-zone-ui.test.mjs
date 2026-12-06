@@ -237,7 +237,8 @@ test("EZ1-8 the War Room: the card, the ladder and the chart wired as the mockup
   assert.match(gd, /zone=\{band\.zone\} suffix=\{zoneSuffix\} \/> : <p/, "the engine's ladder");
   assert.match(gd, /<OmegaLimitNote zone=\{band\.zone\} side=\{band\.side\} edge=\{band\.edge\} \/>/);
   assert.match(gd, /price \$\{e\.strategy\.price\.toFixed\(2\)\} feed/);
-  assert.match(gd, / GMT\+7` : ""\} · decided in/);
+  // WR2 (2026-12-06): the meta fields on their own lines (no middle-dot string): the close, the latency, the feed price.
+  assert.match(gd, / GMT\+7` : ""\}<\/div>\n\s+<div>decided in \{e\.latency_seconds \?\? "—"\}s<\/div>/);
   assert.doesNotMatch(gd, /function PlanLadder|function tradePlan/, "moved to components/PlanLadder.tsx");
   const pc = src("components/PriceChart.tsx");
   // TV6b (#758): the caption names the broker feed (lib/chartFeed.ts); the scale stays in the footer.

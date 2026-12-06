@@ -178,7 +178,7 @@ test("EP4 buildDecisionRecord keeps the council's summary and adds summary_plan_
   const src = readFileSync(new URL("../src/decision-engine.mjs", import.meta.url), "utf8");
   assert.match(src, /summary: text\.summary, reasons: text\.reasons, risks: text\.risks, weighed: answer\?\.weighed \?\? \[\],\n\s+overruled: d\.overruled, trade: d\.trade,\n\s+\/\/ EP4[^\n]*\n\s+\.\.\.\(summaryPlanNote\(text\.summary, d\.trade\) \? \{ summary_plan_note: summaryPlanNote\(text\.summary, d\.trade\) \} : \{\}\),/);
   assert.equal(typeof buildDecisionRecord, "function");
-  assert.match(ui("components/GlobalDecision.tsx"), /\{e\?\.summary_plan_note\?\.text \? <p [^>]*aria-label="Plan traded">\{e\.summary_plan_note\.text\}<\/p> : null\}/);
+  assert.match(ui("components/GlobalDecision.tsx"), /\{e\??\.summary_plan_note\?\.text \? <p [^>]*aria-label="Plan traded">\{e\.summary_plan_note\.text\}<\/p> : null\}/);
 });
 
 // EP5 (the orchestrator's pre-merge check, 2026-12-02): the stored record reaches model prompts only through field
