@@ -29,7 +29,7 @@ import { ACTIVATION_COOLDOWN_DAYS, ROLLBACK_MIN_ROOMS, ROLLBACK_SIGNIFICANCE } f
 // decision-engine.mjs imports this module too: its bindings are read only inside functions here.
 import { EXTENDED_WITNESS_WEIGHTS, WITNESS_WEIGHTS, decisionWeightedEnabled, ensureDecisionSchema, keyCloseMs, modeThresholds, quorumOf } from "./decision-engine.mjs";
 import { withoutStrategyWitness } from "./strategy-witness.mjs";
-import { foldMacroWeights, withMergedMacro } from "./macro-witness.mjs";
+import { splitMacroCard, withMergedMacro } from "./macro-witness.mjs";
 import { WITNESS_PRIORS } from "./witness-weighting.mjs";
 import { ownerCheck } from "./strategy-arm.mjs";
 
@@ -48,7 +48,7 @@ export const WITNESS_MAX = 0.28;
 export const WITNESS_REPLAY_DAYS = 21;
 const DAY_MS = 86_400_000;
 const SERIES_KEY = "market-data:v2:series:OANDA:XAUUSD|15m";
-const LABEL = Object.freeze({ D1: "daily room", H4: "4-hour room", H1: "1-hour room", M15: "15-minute room", NEWS: "News Daily", MACRO: "macro (room, dollar and yields)", STRATEGY: "strategy engine", KEY_LEVELS: "key levels", REGIME: "regime", TREND_TF: "trend timeframes", SESSION: "session", CALENDAR: "economic calendar", STRATEGY_AGENTS: "strategy agents" });
+const LABEL = Object.freeze({ D1: "daily room", H4: "4-hour room", H1: "1-hour room", M15: "15-minute room", NEWS: "News Daily", MACRO: "Macro room", STRATEGY: "strategy engine", KEY_LEVELS: "key levels", REGIME: "regime", TREND_TF: "trend timeframes", MACRO_DRIVERS: "macro drivers", SESSION: "session", CALENDAR: "economic calendar", STRATEGY_AGENTS: "strategy agents" });
 const SCORED = new Set(["hit", "miss", "neutral", "missed_opportunity"]);
 /** Recorded checks that no longer gate a decision. */
 export const NON_GATING = Object.freeze(new Set(["confirmation"]));
@@ -139,9 +139,9 @@ export function replayDecision(d, weights) {
   // scales by 1 - (the fixed witnesses' recorded weights), which is the live engine's (1 - pw)(1 - mw).
   const fixed = (d.witnesses || []).filter((c) => OUTSIDE_TUNER.has(c.key) && isNum(c.weight));
   const pw = fixed.reduce((sum, c) => sum + c.weight, 0);
-  // SW1b (src/macro-witness.mjs): a record from before it holds MACRO and MACRO_DRIVERS cards; they merge at their recorded
-  // weights into the one MACRO card the arm's MACRO weight applies to.
-  const cards = (withMergedMacro(d.witnesses) || []).map((c) => ({ ...c, weight: OUTSIDE_TUNER.has(c.key) ? (isNum(c.weight) ? c.weight : 0) : isNum(weights?.[c.key]) ? weights[c.key] * (1 - pw) : 0 }));
+  // SW1b (src/macro-witness.mjs): the one MACRO card splits into its two parts, each takes the arm's weight of its key (MACRO
+  // the room, MACRO_DRIVERS the dollar and yields) and they merge again; a record from before SW1b holds the two cards already.
+  const cards = withMergedMacro((d.witnesses || []).flatMap(splitMacroCard).map((c) => ({ ...c, weight: OUTSIDE_TUNER.has(c.key) ? (isNum(c.weight) ? c.weight : 0) : isNum(weights?.[c.key]) ? weights[c.key] * (1 - pw) : 0 })));
   // SW1 (src/strategy-witness.mjs): as the live engine, the STRATEGY card is context only and its weight goes to the TF rooms
   // (every decision replayed under today's rule, older records included).
   const q = quorumOf(withoutStrategyWitness(cards), { now: d.decided_ms });
@@ -257,10 +257,8 @@ function addWitness(w, key, prior, before, next) {
   if (!w || typeof w !== "object" || Array.isArray(w) || key in w) return w;
   const held = Object.keys(w);
   if (held.length === Object.keys(before).length && Object.keys(before).every((k) => Math.abs((Number(w[k]) || 0) - before[k]) < 1e-9)) return { ...next };
-  // A set from before SW1b still holds MACRO_DRIVERS, a tuned witness then (folded into MACRO afterwards).
-  const isTuned = (k) => TUNED_WITNESSES.includes(k) || k === "MACRO_DRIVERS";
-  const tuned = held.filter(isTuned);
-  const fixed = held.filter((k) => !isTuned(k)).reduce((s, k) => s + (Number(w[k]) || 0), 0);
+  const tuned = held.filter((k) => TUNED_WITNESSES.includes(k));
+  const fixed = held.filter((k) => !TUNED_WITNESSES.includes(k)).reduce((s, k) => s + (Number(w[k]) || 0), 0);
   const rest = tuned.reduce((s, k) => s + (Number(w[k]) || 0), 0);
   if (!(rest > 0)) return w;
   const f = (1 - fixed - prior) / rest;
@@ -277,8 +275,8 @@ const B11_BEFORE_AGENTS = Object.freeze({ D1: 0.1469, H4: 0.1469, H1: 0.1469, M1
 export function withCalendarWeight(w) { return addWitness(w, "CALENDAR", B11_BEFORE_AGENTS.CALENDAR, B11_BEFORE_CALENDAR, B11_BEFORE_AGENTS); }
 /** Pure: a set stored before the strategy agents' witness, with it at its prior. */
 export function withStrategyAgentsWeight(w) { return addWitness(w, "STRATEGY_AGENTS", WITNESS_PRIORS.STRATEGY_AGENTS, B11_BEFORE_AGENTS, WITNESS_PRIORS); }
-/** Pure: a stored set with every witness added since it was stored, and MACRO_DRIVERS folded into MACRO (SW1b). */
-export const withCurrentWitnesses = (w) => foldMacroWeights(withStrategyAgentsWeight(withCalendarWeight(w)));
+/** Pure: a stored set with every witness added since it was stored. */
+export const withCurrentWitnesses = (w) => withStrategyAgentsWeight(withCalendarWeight(w));
 
 /**
  * Item 7 (owner "setuju dibangun", relayed 2026-12-03): the owner's pin of the active witness set. The stored state's
@@ -307,10 +305,8 @@ export function ownerWeightsProblems(w) {
 }
 
 /** Pure: the owner's set as stored (each weight to 4 decimals, the witnesses in B-11 order); null when not an object. */
-export function ownerWeightsOf(raw) {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  // A set written with the old MACRO_DRIVERS key (SW1b) folds into MACRO.
-  const input = foldMacroWeights(raw);
+export function ownerWeightsOf(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return null;
   const out = {};
   for (const k of WITNESS_KEYS) if (k in input) out[k] = isNum(input[k]) ? r4(input[k]) : input[k];
   for (const k of Object.keys(input)) if (!(k in out)) out[k] = input[k];

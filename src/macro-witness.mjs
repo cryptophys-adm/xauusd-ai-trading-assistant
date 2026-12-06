@@ -3,7 +3,9 @@
 // same DXY and US 10-year that macroDriversLean computes from, so the two cards counted the same evidence twice.
 //
 // One card, "Macro" ("macro room + dollar and yields"), at the weight of both: w_MACRO + w_MACRO_DRIVERS of the weights in
-// force (the B-11 set 0.0315 + 0.0237 = 0.0552; the base set has no MACRO_DRIVERS and its MACRO card is left as it is).
+// force (the B-11 set 0.0315 + 0.0237 = 0.0552; the live tuned set of 2026-12-04 0.0383 + 0.112 = 0.1503; the base set has
+// no MACRO_DRIVERS and its MACRO card is left as it is). The weight sets keep a key per part (MACRO the room's, MACRO_DRIVERS
+// the dollar and yields'; the tuner and Aether tune each), so every stored or tuned set keeps its own split.
 // Its lean is the weight-blended mean of the parts that count (available, not stale, a lean): with one part out the other
 // carries the full combined weight; with both out the card does not count. The quorum reads each part at its own share of
 // the card's weight, its own age (the room's `at`) and its own analytics discount (keyed MACRO and MACRO_DRIVERS as
@@ -11,8 +13,8 @@
 // one-part-out cases differ. The parts stay on the card (`parts`) for the council and for Fundamental > Macro Room.
 // Live, no switch (as SW1). Rollback: revert the PR.
 //
-// Stored history is not migrated: a record or weight set with the old MACRO_DRIVERS key still reads. A weight set folds
-// MACRO_DRIVERS into MACRO (foldMacroWeights); a record's two cards merge at their recorded weights (withMergedMacro).
+// Stored history is not migrated: a record from before SW1b holds the two cards and merges on replay (withMergedMacro); the
+// tuner's replay splits a merged card into its parts (splitMacroCard), weighs each by its key and merges them again.
 
 export const MACRO_KEY = "MACRO";
 export const MACRO_DRIVERS_KEY = "MACRO_DRIVERS";
@@ -28,21 +30,9 @@ const LEAN = 0.15;
 const sideOf = (v) => (!isNum(v) || Math.abs(v) < LEAN ? "NEUTRAL" : v > 0 ? "BULLISH" : "BEARISH");
 const counts = (c) => Boolean(c) && c.available === true && c.stale !== true && isNum(c.lean);
 
-/** Pure: a weight set with MACRO_DRIVERS folded into MACRO (the sum unchanged, the key order kept); other sets as they are. */
-export function foldMacroWeights(w) {
-  if (!w || typeof w !== "object" || Array.isArray(w) || !(MACRO_DRIVERS_KEY in w)) return w;
-  const out = {};
-  for (const [k, v] of Object.entries(w)) {
-    if (k === MACRO_DRIVERS_KEY) continue;
-    out[k] = k === MACRO_KEY && isNum(v) && isNum(w[MACRO_DRIVERS_KEY]) ? r4(v + w[MACRO_DRIVERS_KEY]) : v;
-  }
-  if (!(MACRO_KEY in out) && isNum(w[MACRO_DRIVERS_KEY])) out[MACRO_KEY] = w[MACRO_DRIVERS_KEY];
-  return out;
-}
-
 /**
  * Pure: the room's and the drivers' own weights out of a weight set: a set that still holds MACRO_DRIVERS gives its own
- * split; a merged set splits its MACRO by MACRO_PART_PRIORS. Null without a MACRO weight.
+ * split (every B-11 and tuned set); a set with only MACRO splits it by MACRO_PART_PRIORS. Null without a MACRO weight.
  */
 export function macroPartWeights(W) {
   if (isNum(W?.[MACRO_DRIVERS_KEY])) return isNum(W?.[MACRO_KEY]) ? { room: W[MACRO_KEY], drivers: W[MACRO_DRIVERS_KEY] } : null;
@@ -69,8 +59,8 @@ export function mergeMacroCards(room, drivers, { driversAsOf = null } = {}) {
     available: available && (on > 0 || Boolean(room?.stale || drivers?.stale)), stale: on === 0 && available, lean, side: sideOf(lean),
     decision: room?.decision ?? null, confidence: room?.confidence ?? null, summary, at: room?.at ?? null,
     parts: {
-      room: { lean: room?.lean ?? null, confidence: room?.confidence ?? null, stale: Boolean(room?.stale), at: room?.at ?? null, available: Boolean(room?.available), share: shareR, summary: room?.summary ?? null },
-      drivers: { lean: drivers?.lean ?? null, stale: Boolean(drivers?.stale), as_of: driversAsOf ?? drivers?.as_of ?? null, summary: drivers?.summary ?? null, available: Boolean(drivers?.available), share: shareD }
+      room: { lean: room?.lean ?? null, confidence: room?.confidence ?? null, stale: Boolean(room?.stale), at: room?.at ?? null, available: Boolean(room?.available), share: shareR, weight: r4(wR), summary: room?.summary ?? null },
+      drivers: { lean: drivers?.lean ?? null, stale: Boolean(drivers?.stale), as_of: driversAsOf ?? drivers?.as_of ?? null, summary: drivers?.summary ?? null, available: Boolean(drivers?.available), share: shareD, weight: r4(wD) }
     }
   };
 }
@@ -91,6 +81,19 @@ export function withMergedMacro(cards) {
     out.push(c?.key === MACRO_KEY ? merged : c);
   }
   return out;
+}
+
+/**
+ * Pure: a merged MACRO card back into the room's and the drivers' cards (their leans, availability, staleness and the room's
+ * age), each at its own part weight; any other card as [card]. The tuner's replay gives each its arm's weight and merges.
+ */
+export function splitMacroCard(c) {
+  if (c?.key !== MACRO_KEY || !c.parts) return [c];
+  const r = c.parts.room ?? {}, d = c.parts.drivers ?? {};
+  return [
+    { key: MACRO_KEY, label: "Macro room", available: Boolean(r.available), stale: Boolean(r.stale), lean: r.lean ?? null, decision: c.decision ?? null, confidence: r.confidence ?? null, summary: r.summary ?? null, at: r.at ?? null, weight: r.weight ?? null },
+    { key: MACRO_DRIVERS_KEY, label: "Macro drivers", available: Boolean(d.available), stale: Boolean(d.stale), lean: d.lean ?? null, summary: d.summary ?? null, as_of: d.as_of ?? null, at: null, weight: d.weight ?? null }
+  ];
 }
 
 /**

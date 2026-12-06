@@ -6,14 +6,22 @@ what changed and when, by merge commit and PR.
 
 ## 2026-12-06
 - feat(decision): SW1b, MACRO and MACRO_DRIVERS are one witness; its evidence goes under Fundamental > Macro Room. Owner 2026-12-06, ~01:40Z: "kompromikan sebagai witness dan evidencenya di fundamental" (live, no switch, as SW1). The Macro War Room's Dollar and Rates analysts read the same DXY and US 10-year as the dollar-and-yields lean.
-  - One card: key `MACRO`, "Macro", "macro room + dollar and yields", at w_MACRO + w_MACRO_DRIVERS of the weights in force (B-11 0.0315 + 0.0237 = 0.0552; the base set keeps MACRO as it was). `EXTENDED_WITNESS_WEIGHTS`, the learner's `WITNESS_PRIORS` and the tuner's keys fold MACRO_DRIVERS into MACRO, so there are 13 witnesses and the sum stays 1.
-  - Lean: the weight-blended mean of the parts that count. With one part out, the other carries the full weight; with both out, the card does not count. The quorum reads each part at its share, age and discount, so with both counting the score is the two cards'. `parts` {room, drivers} is on the card for the Macro Room UI (khu7) and in the council's evidence.
-  - History is not migrated. A record with the two cards still reads (the replay merges them at their recorded weights). A stored weight set folds the old key (tuner state, owner pin, Aether KV set, an injected tuned set). The model dataset keeps `w_macro_drivers_*` from the part. `macroDriversOf` (`market.macro_drivers`) is unchanged.
-  - Not folded: per-witness Aether accuracy scores keyed MACRO_DRIVERS are no longer read (MACRO's are). A stored set's own room-to-drivers split is not kept: the merged weight splits 0.0315 : 0.0237. The doctrine rule text (`src/doctrine-consumer.mjs`) still lists the old weights, as it did after SW1 and every weight change; the doctrine facts carry the weights in force.
-  - ENGINE hashes unchanged (f655bd9f / 88a589e8): the decision engine and the witness modules are outside ENGINE_CODE. Rollback: revert the PR.
-  - Frozen capture against SW1 (80 cases), no dollar or yields input, so the room carries 0.0552: no stance, trade, EA signal or quorum check changed. The quorum moved in 36, and management's power by at most 0.01.
-  - The era token: every decision record carries `witness_rule` "sw1b" (`WITNESS_RULE`, as `confidence_prompt`), not added to the mode evidence's rule version. AV2 leaves it out of main's hash (as RM1b's column); MSR-1 and MSH-15 re-pinned for it alone.
-  - Tests MW-1..7. Re-pinned again: RW-2, ZA-15, ZA-18, ZS-8, Z0-9, Z1a-6, Z1b-6. Also updated: OP-1 and OP-6 (the synthetic records' MACRO now 0.0552: scalp's long no longer holds under NEWS up, 10 BUY → WAIT), GT21/GT22 (13 rows, 12 sliders, 22 differing, level on the replay), the render check's weights texts, the key-count tests, the Gating fixtures regenerated.
+  - **One card.** Key `MACRO`, "Macro", "macro room + dollar and yields", weighing w_MACRO + w_MACRO_DRIVERS of the weights in force: B-11 0.0315 + 0.0237 = 0.0552; the live tuned set 0.0383 + 0.112 = 0.1503.
+  - **Weight keys.** The sets keep one key per part, so a stored or tuned set keeps its own split: the tuner state, owner pin, Aether KV set, an injected set. Aether's per-part scores keep reading. No key list changes: 14 keys, sum 1. The base set keeps MACRO as it was.
+  - **Lean.** The weight-blended mean of the parts that count. With one part out, the other carries the full card weight; with both out, the card does not count.
+  - **Quorum.** It reads each part at its share, age and discount, so with both parts counting the score is the two cards', under B-11 and under the live set.
+  - **Evidence.** `parts` {room, drivers} is on the card for the Macro Room UI (khu7) and in the council's evidence.
+  - **History is not migrated.** A record with the two cards still reads. The tuner's replay splits a merged card into its parts and weighs each by its key. The model dataset reads the parts as the two old witnesses. `macroDriversOf` (`market.macro_drivers`) is unchanged.
+  - **Era token and restart.** Every decision record carries `witness_rule` "sw1b" (`WITNESS_RULE`, as `confidence_prompt`). The mode evidence restarts with it (owner "Restart"): `ruleVersionOf` always ends with `+witness_rule@sw1b`, after every switch's token. AV2 leaves the field out of main's hash (as RM1b's column).
+  - **ENGINE hashes unchanged** (f655bd9f / 88a589e8): the decision engine and the witness modules are outside ENGINE_CODE. Rollback: revert the PR.
+  - **Frozen capture against SW1 (80 cases).** The capture has no dollar or yields input, so the room carries the card. No stance, trade, EA signal or quorum check changed in either run:
+    - under B-11 (room 0.0315 → 0.0552), the quorum moved in 36 and power by at most 0.01;
+    - under the live tuned set (room 0.0383 → 0.1503), the quorum moved in 66 and power by at most 0.04 (mean 0.02).
+  - **Tests.** MAC-1..7. Re-pinned: RW-2, ZA-15, ZA-18, ZS-8, Z0-9, Z1a-6, Z1b-6, MSR-1. Updated:
+    - every test pinning a full rule version (the token appended last);
+    - GT22: the seed's replay 36 → 42 differing, 0.4 pts under;
+    - the render check's weights and zones texts;
+    - the regenerated Gating and Zones fixtures.
 - feat(decision): SW1, the STRATEGY witness is context only; its weight goes to the timeframe rooms. Owner 2026-12-06: "keluarkan dan distribusi ke masing masing TF", then "langsung on saja tidak perlu switch" (no switch).
   - Evidence (read-only, 952 engine decisions, 22 Nov to 4 Dec): the STRATEGY lean correlates 0.90 with the weighted D1/H4/H1/M15 room lean and agrees in sign 457/457. Without it 0 of 272 BUY/SELL lose the quorum, and 13 of 1904 side checks change (7 lost, 6 gained). Its weight in that period was 0.061 to 0.110.
   - The STRATEGY card stays for the council (`counts: false`) but leaves the quorum. Each TF weight becomes w_tf × (1 + w_S / Σw_TF) on the effective weights (the last weight step), so the total weight is unchanged.

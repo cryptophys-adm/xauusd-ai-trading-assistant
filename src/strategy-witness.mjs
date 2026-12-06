@@ -13,6 +13,15 @@
 // the MSS witness), so the total weight is unchanged. A missing or stale room is left to the quorum's own renormalisation.
 // Rollback: revert the PR.
 
+/**
+ * The witness rule each decision record carries (`witness_rule`, src/decision-engine.mjs), so a reader that replays or compares
+ * decisions can tell the eras apart (orchestrator 2026-12-06): "sw1" the STRATEGY card is context only, "sw1b" also the one
+ * MACRO witness (src/macro-witness.mjs). A record without it is from before. The owner chose to restart the mode evidence for
+ * it ("Restart", 2026-12-06): src/mode-shadow.mjs ruleVersionOf ends with WITNESS_RULE_TOKEN.
+ */
+export const WITNESS_RULE = "sw1b";
+export const WITNESS_RULE_TOKEN = `witness_rule@${WITNESS_RULE}`;
+
 /** The timeframe rooms that take the STRATEGY weight. */
 export const TF_WITNESS_KEYS = Object.freeze(["D1", "H4", "H1", "M15"]);
 

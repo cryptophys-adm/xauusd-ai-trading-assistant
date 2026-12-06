@@ -47,10 +47,10 @@ const decision = (i, over = {}) => ({
 // The truth of the synthetic market: every BUY misses, every WAIT is right.
 const outcome = (_key, _close, stance) => (stance === "WAIT" ? "hit" : "miss");
 
-test("W1. the B-11 set is the prior; every tuned set keeps 13 witnesses inside 0.02-0.28 and sums to 1", () => {
+test("W1. the B-11 set is the prior; every tuned set keeps 14 witnesses inside 0.02-0.28 and sums to 1", () => {
   assert.deepEqual({ ...WITNESS_PRIORS }, { ...EXTENDED_WITNESS_WEIGHTS });
   assert.deepEqual(witnessWeightsProblems(EXTENDED_WITNESS_WEIGHTS), []);
-  assert.equal(WITNESS_KEYS.length, 13); // SW1b: MACRO_DRIVERS folded into MACRO
+  assert.equal(WITNESS_KEYS.length, 14);
   assert.ok(!TUNED_WITNESSES.includes("SESSION"), "the session is context only, its weight is not tuned");
   const arms = neighbourWeights(EXTENDED_WITNESS_WEIGHTS);
   // An arm up and down per tuned witness (13: CALENDAR since 2026-11-12, STRATEGY_AGENTS since 2026-11-13), less those a bound refuses.

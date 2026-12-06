@@ -81,8 +81,8 @@ import { sessionRangeReading, orbMode } from "./opening-range.mjs";
 import { analyzeAmd, amdReading, amdMode } from "./amd-analyzer.mjs";
 import { amdInputsOf, footprintStatusOf } from "./amd-inputs.mjs";
 import { mssWitnessMode, mssReading, withMssWitness, mssWitnessRecord } from "./mss-witness.mjs";
-import { withoutStrategyWitness } from "./strategy-witness.mjs";
-import { foldMacroWeights, macroPartWeights, macroQuorumParts, mergeMacroCards } from "./macro-witness.mjs";
+import { withoutStrategyWitness, WITNESS_RULE } from "./strategy-witness.mjs";
+import { macroPartWeights, macroQuorumParts, mergeMacroCards } from "./macro-witness.mjs";
 import { keyLevelSetRecord, klsInForce } from "./key-level-set.mjs";
 import { wornZoneObstacleRecord, isWornZone, withQuorum, zoneSkip, trendExempt } from "./worn-zone-obstacle.mjs";
 import { ictSetupMode, analyzeIctSetup, ictConflictCaution, ictConfluenceNote, ictSetupRecord } from "./ict-setup.mjs";
@@ -123,17 +123,17 @@ export const WITNESS_WEIGHTS = Object.freeze({ D1: 0.1667, H4: 0.1667, H1: 0.166
 // CALENDAR (owner 2026-11-12: "horizon news release mempengaruhi bobot", 0.08): the economic calendar
 // counts only inside a release's horizon. The other witnesses gave it 0.08 in proportion (the session's
 // 0.02 floor kept), so outside a horizon, when CALENDAR drops out, their shares are the B-11 ones.
-// SW1b (owner 2026-12-06: "kompromikan sebagai witness dan evidencenya di fundamental"): MACRO is the macro room and the
-// dollar and yields in one witness (src/macro-witness.mjs), at their two weights together (0.0315 + 0.0237).
-export const EXTENDED_WITNESS_WEIGHTS = Object.freeze({ D1: 0.1263, H4: 0.1263, H1: 0.1263, M15: 0.0947, NEWS: 0.0632, MACRO: 0.0552, STRATEGY: 0.0632, KEY_LEVELS: 0.0395, REGIME: 0.0395, TREND_TF: 0.0395, SESSION: 0.02, CALENDAR: 0.08, STRATEGY_AGENTS: 0.1263 });
+// SW1b (owner 2026-12-06: "kompromikan sebagai witness dan evidencenya di fundamental"): one MACRO witness card, the macro
+// room and the dollar and yields (src/macro-witness.mjs). The weight sets keep a key per part (MACRO the room's, MACRO_DRIVERS
+// the dollar and yields'), so a stored or tuned set keeps its own split; the card weighs their sum (0.0315 + 0.0237 here).
+export const EXTENDED_WITNESS_WEIGHTS = Object.freeze({ D1: 0.1263, H4: 0.1263, H1: 0.1263, M15: 0.0947, NEWS: 0.0632, MACRO: 0.0315, STRATEGY: 0.0632, KEY_LEVELS: 0.0395, REGIME: 0.0395, TREND_TF: 0.0395, MACRO_DRIVERS: 0.0237, SESSION: 0.02, CALENDAR: 0.08, STRATEGY_AGENTS: 0.1263 });
 /**
  * The witness weights in force: the auto-tuned set the run loaded (env.DYNAMIC_WITNESS_WEIGHTS, from
  * src/witness-tuning.mjs) when present, else the B-11 set while GLOBAL_DECISION_WEIGHTED is on, else the base set.
  */
 export function activeWitnessWeights(env) {
   if (env?.DYNAMIC_WITNESS_WEIGHTS && typeof env.DYNAMIC_WITNESS_WEIGHTS === "object") {
-    // A set stored before SW1b still holds MACRO_DRIVERS: it folds into MACRO (src/macro-witness.mjs).
-    return foldMacroWeights(env.DYNAMIC_WITNESS_WEIGHTS);
+    return env.DYNAMIC_WITNESS_WEIGHTS;
   }
   return decisionWeightedEnabled(env) ? EXTENDED_WITNESS_WEIGHTS : WITNESS_WEIGHTS;
 }
@@ -145,12 +145,8 @@ export const LEAN = 0.15;
 export const QUORUM_DECAY_PER_HOUR = 0.9;
 export const MIN_RRR = STRATEGY_PARAMS.min_rrr;
 export const MIN_CONFIDENCE = STRATEGY_PARAMS.min_confidence;
-/**
- * The witness rule each decision record carries (`witness_rule`), as `confidence_prompt` carries its wording, so a reader that
- * replays or compares decisions can tell the eras apart (orchestrator 2026-12-06): "sw1" the STRATEGY card is context only
- * (src/strategy-witness.mjs), "sw1b" also the one MACRO witness (src/macro-witness.mjs). A record without it is from before.
- */
-export const WITNESS_RULE = "sw1b";
+/** The witness rule each decision record carries (`witness_rule`, as `confidence_prompt` carries its wording); src/strategy-witness.mjs. */
+export { WITNESS_RULE };
 /** The council's confidence wording: "v2" defines it as its own judgement of the stance (owner 2026-11-17, fix b). */
 export const COUNCIL_CONFIDENCE_PROMPT = "v2";
 export const COUNCIL_DEADLINE_MS = 90_000;

@@ -4,104 +4,106 @@
   "scoring": "cryptophys.outcome-scoring.v3",
   "decisions": 1612,
   "active": {
-    "id": "ww:6ec9a59a",
+    "id": "ww:fc13d536",
     "source": "auto_tuned"
   },
   "proposed": {
-    "id": "ww:ccc6e750",
+    "id": "ww:8a07a2cb",
     "weights": {
       "D1": 0.1793,
       "H4": 0.1105,
       "H1": 0.1638,
       "M15": 0.0829,
       "NEWS": 0.0553,
-      "MACRO": 0.0483,
+      "MACRO": 0.0276,
       "STRATEGY": 0.0553,
       "KEY_LEVELS": 0.0346,
       "REGIME": 0.0346,
       "TREND_TF": 0.0346,
+      "MACRO_DRIVERS": 0.0207,
       "SESSION": 0.02,
       "CALENDAR": 0.0701,
       "STRATEGY_AGENTS": 0.1107
     },
-    "change": "1-hour room up from 11.7% to 16.4%, daily room down from 19% to 17.9%, 4-hour room down from 11.7% to 11.1%, and 9 more rescaled"
+    "change": "1-hour room up from 11.7% to 16.4%, daily room down from 19% to 17.9%, 4-hour room down from 11.7% to 11.1%, and 10 more rescaled"
   },
   "replayed": 1612,
   "quorum_flips": {
     "intraday": {
       "decisions": 807,
       "long": {
-        "now_pass": 8,
+        "now_pass": 17,
         "now_fail": 10
       },
       "short": {
         "now_pass": 10,
-        "now_fail": 7
+        "now_fail": 17
       }
     },
     "scalp": {
       "decisions": 403,
       "long": {
-        "now_pass": 7,
-        "now_fail": 6
+        "now_pass": 5,
+        "now_fail": 5
       },
       "short": {
-        "now_pass": 6,
-        "now_fail": 4
+        "now_pass": 8,
+        "now_fail": 9
       }
     },
     "swing": {
       "decisions": 201,
       "long": {
         "now_pass": 0,
-        "now_fail": 2
+        "now_fail": 5
       },
       "short": {
-        "now_pass": 3,
-        "now_fail": 2
+        "now_pass": 1,
+        "now_fail": 0
       }
     },
     "range": {
       "decisions": 201,
       "long": {
         "now_pass": 2,
-        "now_fail": 0
+        "now_fail": 4
       },
       "short": {
-        "now_pass": 0,
-        "now_fail": 3
+        "now_pass": 4,
+        "now_fail": 1
       }
     }
   },
   "stance": {
-    "differing": 22,
+    "differing": 42,
     "transitions": {
-      "WAIT->BUY": 3,
-      "BUY->SELL": 4,
-      "BUY->WAIT": 4,
-      "SELL->WAIT": 7,
-      "WAIT->SELL": 4
+      "WAIT->BUY": 4,
+      "SELL->BUY": 6,
+      "WAIT->SELL": 7,
+      "BUY->WAIT": 11,
+      "SELL->WAIT": 10,
+      "BUY->SELL": 4
     }
   },
   "tuner": {
     "scored": 1612,
-    "proposed_better": 3,
-    "active_better": 4,
-    "p_value": 0.7734,
-    "proposed_accuracy": 0.534,
-    "active_accuracy": 0.534,
-    "proposed_entries": 690,
-    "active_entries": 694,
+    "proposed_better": 5,
+    "active_better": 13,
+    "p_value": 0.9846,
+    "proposed_accuracy": 0.527,
+    "active_accuracy": 0.531,
+    "proposed_entries": 661,
+    "active_entries": 671,
     "minimum_sample": 200,
     "meets_minimum_sample": true,
     "significance": 0.05,
     "significant": false,
-    "arms_around_proposed": 24
+    "arms_around_proposed": 18
   },
   "replay_fidelity": {
     "checks": 3224,
-    "matched": 3178,
-    "share": 0.986
+    "matched": 3164,
+    "share": 0.981
   },
   "caveats": [
     "Only the quorum check is recomputed; every other guardrail keeps its recorded result.",

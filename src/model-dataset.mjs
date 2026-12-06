@@ -14,6 +14,7 @@
 // Never feeds a room, a decision or Omega: it only records. Switch: MODEL_DATASET_MODE = "on" (default) | "off".
 import { ledgerSeries, atrAt, toMs, sessionAt } from "./signal-ledger.mjs";
 import { WITNESS_PRIORS } from "./witness-weighting.mjs";
+import { splitMacroCard } from "./macro-witness.mjs";
 import { readBaseline, shadowPredictions, predict, modelGateMode } from "./model-baseline.mjs";
 import { readGbm, gbmPredictions, predictGbm, gbmUnusable, modelGbmConnectMode, readGbmPromotion } from "./model-gbm.mjs";
 
@@ -80,7 +81,9 @@ export function datasetFeatures(decision, { atr = null, bars = {} } = {}) {
   if (d.trading_mode) f[`mode_${slug(d.trading_mode)}`] = 1;
   put("feed_mt5_fallback", d.feed === "mt5_fallback" ? 1 : 0);
   // The witnesses: each one's lean, confidence, weight and whether it counted.
-  const witnesses = Array.isArray(d.witnesses) ? d.witnesses : [];
+  // SW1b: the one MACRO card reads as its two parts (the room as MACRO, the dollar and yields as MACRO_DRIVERS, each at its own
+  // weight), so the features are the ones of the records before it.
+  const witnesses = (Array.isArray(d.witnesses) ? d.witnesses : []).flatMap(splitMacroCard);
   for (const key of Object.keys(WITNESS_PRIORS)) {
     const w = witnesses.find((x) => x?.key === key);
     const k = `w_${key.toLowerCase()}`;
@@ -93,14 +96,6 @@ export function datasetFeatures(decision, { atr = null, bars = {} } = {}) {
     if (w.state) f[`${k}_state_${slug(w.state)}`] = 1;
     if (w.phase) f[`${k}_phase_${slug(w.phase)}`] = 1;
   }
-  // SW1b (src/macro-witness.mjs): the dollar and yields are a part of the MACRO card, no card of their own; their features
-  // keep coming from the part (an older record's own MACRO_DRIVERS card is read as before).
-  const md = witnesses.find((x) => x?.key === "MACRO_DRIVERS") ?? null;
-  const mdPart = md ? null : witnesses.find((x) => x?.key === "MACRO")?.parts?.drivers ?? null;
-  const mdCard = md ?? (mdPart ? { available: mdPart.available, stale: mdPart.stale, lean: mdPart.lean } : null);
-  put("w_macro_drivers_available", mdCard?.available && !mdCard?.stale ? 1 : 0);
-  if (mdCard) put("w_macro_drivers_lean", mdCard.available && !mdCard.stale ? (num(mdCard.lean) ? mdCard.lean : 0) : 0);
-  if (md) { put("w_macro_drivers_weight", md.weight); put("w_macro_drivers_confidence", md.confidence); put("w_macro_drivers_decision", dir(md.decision)); }
   const q = d.quorum || {};
   for (const k of ["score", "long_share", "short_share", "neutral_share", "weight", "witnesses"]) put(`quorum_${k}`, q[k]);
   // The guardrails of both sides: each check, whether the side was allowed, the entry trigger.

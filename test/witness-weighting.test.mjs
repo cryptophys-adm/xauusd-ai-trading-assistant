@@ -11,9 +11,8 @@ import {
   WITNESS_WEIGHTS_KV_KEY
 } from "../src/witness-weighting.mjs";
 
-test("WITNESS_PRIORS has all 13 keys and sums strictly to 1.0", () => {
-  // SW1b: 13 since MACRO_DRIVERS folded into MACRO (the macro room and the dollar and yields, one witness).
-  assert.equal(WITNESS_KEYS.length, 13);
+test("WITNESS_PRIORS has all 14 keys and sums strictly to 1.0", () => {
+  assert.equal(WITNESS_KEYS.length, 14);
   const sum = Object.values(WITNESS_PRIORS).reduce((a, b) => a + b, 0);
   assert.ok(Math.abs(sum - 1.0) < 0.0001, `sum must be 1.0, got ${sum}`);
   assert.equal(WITNESS_PRIORS.D1, 0.1263);
@@ -21,12 +20,12 @@ test("WITNESS_PRIORS has all 13 keys and sums strictly to 1.0", () => {
   assert.equal(WITNESS_PRIORS.H1, 0.1263);
   assert.equal(WITNESS_PRIORS.M15, 0.0947);
   assert.equal(WITNESS_PRIORS.NEWS, 0.0632);
-  assert.equal(WITNESS_PRIORS.MACRO, 0.0552);
+  assert.equal(WITNESS_PRIORS.MACRO, 0.0315);
   assert.equal(WITNESS_PRIORS.STRATEGY, 0.0632);
   assert.equal(WITNESS_PRIORS.KEY_LEVELS, 0.0395);
   assert.equal(WITNESS_PRIORS.REGIME, 0.0395);
   assert.equal(WITNESS_PRIORS.TREND_TF, 0.0395);
-  assert.equal(WITNESS_PRIORS.MACRO_DRIVERS, undefined);
+  assert.equal(WITNESS_PRIORS.MACRO_DRIVERS, 0.0237);
   assert.equal(WITNESS_PRIORS.SESSION, 0.02);
   assert.equal(WITNESS_PRIORS.CALENDAR, 0.08);
   assert.equal(WITNESS_PRIORS.STRATEGY_AGENTS, WITNESS_PRIORS.H1, "the strategy agents' consensus is on par with a timeframe room");

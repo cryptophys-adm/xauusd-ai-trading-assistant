@@ -9,6 +9,7 @@ import * as se from "../src/strategy-engine.mjs";
 import { replayDecision, withCurrentWitnesses, ownerWeightsOf, witnessWeightsProblems } from "../src/witness-tuning.mjs";
 import { WITNESS_PRIORS, WITNESS_KEYS as WEIGHTING_KEYS, validateWitnessWeights } from "../src/witness-weighting.mjs";
 import { switchByKey } from "../src/feature-switches.mjs";
+import { ruleVersionOf } from "../src/mode-shadow.mjs";
 import { gunzipJson } from "../src/strategy-inputs.mjs";
 import { CAPTURE_2026_11_20_22 } from "./fixtures/z2-capture-2026-11-20-22.mjs";
 import { d1, kv } from "./fixtures/mode-shadow.mjs";
@@ -23,7 +24,7 @@ const room = (lean, extra = {}) => card("MACRO", 0.0315, lean, { confidence: 0.6
 const drivers = (lean, extra = {}) => card("MACRO_DRIVERS", 0.0237, lean, { summary: "DXY -0.42% in 24h", ...extra });
 const merged = (r, d) => [...rest(), mw.mergeMacroCards(r, d, { driversAsOf: "2026-12-04T08:00:00.000Z" })];
 
-test("MW-1 both parts counting: the quorum score is the two old cards', at their ages and their discounts", () => {
+test("MAC-1 both parts counting: the quorum score is the two old cards', at their ages and their discounts", () => {
   const discounts = { quorum_weighting_input: { agent_weight_discounts: { MACRO: 0.8, MACRO_DRIVERS: 0.5 } } };
   for (const [lr, ld] of [[-0.5, 0.84], [0.3, 0.2], [-0.1, -0.12], [0.9, -0.9], [0.05, 0.6]]) {
     const old = [...rest(), room(lr), drivers(ld)];
@@ -45,7 +46,7 @@ test("MW-1 both parts counting: the quorum score is the two old cards', at their
   assert.ok(b.long_share > a.long_share, `${b.long_share} > ${a.long_share}`);
 });
 
-test("MW-2 one part missing or stale: the other carries the full combined weight; MW-3 both out: the card does not count", () => {
+test("MAC-2 one part missing or stale: the other carries the full combined weight; MAC-3 both out: the card does not count", () => {
   for (const [r, d, who] of [[room(-0.5), drivers(null, { stale: true }), "room"], [room(-0.5, { stale: true }), drivers(0.84), "drivers"], [room(null), drivers(0.84), "drivers"], [room(-0.5), null, "room"]]) {
     const m = mw.mergeMacroCards(r, d);
     const part = who === "room" ? r : d;
@@ -65,38 +66,60 @@ test("MW-2 one part missing or stale: the other carries the full combined weight
   assert.deepEqual([mw.mergeMacroCards(room(0.2, { stale: true }), drivers(null, { stale: true })).stale, mw.mergeMacroCards(room(null), drivers(null)).available], [true, false], "stale shown, nothing is unavailable");
 });
 
-test("MW-4 the weights: MACRO is both weights and the sum stays 1; a stored set with the old key folds; the base set is MACRO only", () => {
-  assert.equal(W.MACRO, 0.0552);
-  assert.equal(W.MACRO_DRIVERS, undefined);
+// The live tuned set (witness_weighting_state, active since 2026-12-04 03:01Z, relayed by the orchestrator 2026-12-06):
+// MACRO 0.0383 and MACRO_DRIVERS 0.112, CALENDAR 0.0917; the other keys rescaled so the set sums to 1 (their exact live values
+// do not matter here).
+const LIVE = (() => {
+  const fixed = { MACRO: 0.0383, MACRO_DRIVERS: 0.112, CALENDAR: 0.0917, SESSION: 0.02 };
+  const others = Object.keys(W).filter((k) => !(k in fixed));
+  const room = 1 - Object.values(fixed).reduce((t, v) => t + v, 0), base = others.reduce((t, k) => t + W[k], 0);
+  const out = { ...fixed };
+  for (const k of others) out[k] = Math.round((W[k] * room) / base * 10000) / 10000;
+  out.D1 = Math.round((out.D1 + 1 - sum(out)) * 10000) / 10000;
+  return out;
+})();
+
+test("MAC-4 the weights keep a key per part; the card weighs their sum; every stored or tuned set keeps its own split", () => {
+  // The weight sets: MACRO the room's part, MACRO_DRIVERS the dollar and yields' part; 14 keys, sum 1, as before SW1b.
+  assert.deepEqual([W.MACRO, W.MACRO_DRIVERS], [0.0315, 0.0237]);
   assert.ok(Math.abs(sum(W) - 1) < 1e-9, `${sum(W)}`);
   assert.deepEqual({ ...WITNESS_PRIORS }, { ...W });
-  assert.ok(!WEIGHTING_KEYS.includes("MACRO_DRIVERS"));
+  assert.ok(WEIGHTING_KEYS.includes("MACRO") && WEIGHTING_KEYS.includes("MACRO_DRIVERS"), "the tuner and Aether tune each part");
   assert.equal(de.WITNESS_WEIGHTS.MACRO_DRIVERS, undefined, "the base set never had it");
-  const legacy = { ...W, MACRO: 0.04, MACRO_DRIVERS: 0.0152 };
-  delete legacy.MACRO; Object.assign(legacy, { MACRO: 0.04 });
-  const folded = mw.foldMacroWeights(legacy);
-  assert.equal(folded.MACRO, 0.0552);
-  assert.ok(!("MACRO_DRIVERS" in folded));
-  assert.ok(Math.abs(sum(folded) - sum(legacy)) < 1e-9);
-  assert.equal(mw.foldMacroWeights(W), W, "a set without the old key is returned as it is");
-  // Every reader of a stored set folds: the engine's tuned set, the tuner's stored state, the owner's pin, the Aether learner.
-  assert.equal(de.activeWitnessWeights({ DYNAMIC_WITNESS_WEIGHTS: legacy }).MACRO, 0.0552);
-  assert.deepEqual(witnessWeightsProblems(withCurrentWitnesses(legacy)), []);
-  assert.equal(ownerWeightsOf(legacy).MACRO, 0.0552);
-  assert.deepEqual([validateWitnessWeights(legacy).valid, validateWitnessWeights(legacy).normalised.MACRO], [true, 0.0552]);
-  // The split of a merged weight: the B-11 0.0315 : 0.0237; a set with the old key gives its own.
-  const s = mw.macroPartWeights(W);
-  assert.ok(Math.abs(s.room - 0.0315) < 1e-12 && Math.abs(s.drivers - 0.0237) < 1e-12);
-  assert.deepEqual(mw.macroPartWeights({ MACRO: 0.05, MACRO_DRIVERS: 0.01 }), { room: 0.05, drivers: 0.01 });
-  // The cards: one MACRO at 0.0552; the counted total is the B-11 total.
+  // The live tuned set: the parts are its own stored values (0.0383 room, 0.112 dollar and yields), the card 0.1503.
+  assert.ok(Math.abs(sum(LIVE) - 1) < 1e-9);
+  assert.deepEqual(witnessWeightsProblems(LIVE), [], "a valid tuned set");
+  for (const set of [de.activeWitnessWeights({ GLOBAL_DECISION_WEIGHTED: "true", DYNAMIC_WITNESS_WEIGHTS: LIVE }), withCurrentWitnesses(LIVE), ownerWeightsOf(LIVE), validateWitnessWeights(LIVE).normalised]) {
+    assert.deepEqual(mw.macroPartWeights(set), { room: 0.0383, drivers: 0.112 }, "every reader keeps the stored split");
+  }
+  const live = de.witnessCards({ global: { timeframes: [{ key: "MACRO", available: true, lean: -0.3, at: new Date(NOW).toISOString() }] }, strategy: null, context: { independent: { macro_drivers: { lean: 0.6, stale: false, summary: "DXY -0.3% in 24h" } } }, env: { GLOBAL_DECISION_WEIGHTED: "true", DYNAMIC_WITNESS_WEIGHTS: LIVE } });
+  const m = live.find((c) => c.key === "MACRO");
+  assert.deepEqual([m.weight, m.parts.room.weight, m.parts.drivers.weight], [0.1503, 0.0383, 0.112]);
+  assert.equal(m.lean, Math.round(((0.0383 * -0.3 + 0.112 * 0.6) / 0.1503) * 100) / 100);
+  // Under the live set, with both parts counting, the score is the two old cards' (each at its own stored weight).
+  for (const [lr, ld] of [[-0.3, 0.6], [0.5, 0.2], [-0.9, -0.1]]) {
+    const r = room(lr, { weight: 0.0383 }), d = drivers(ld, { weight: 0.112 });
+    const a = de.quorumOf([...rest(), r, d], { now: NOW }), b = de.quorumOf([...rest(), mw.mergeMacroCards(r, d)], { now: NOW });
+    assert.deepEqual([b.score, b.weight], [a.score, a.weight], `${lr},${ld}`);
+  }
+  // A set with only MACRO (never written by this code) splits it by the B-11 ratio.
+  const only = mw.macroPartWeights({ MACRO: 0.0552 });
+  assert.ok(Math.abs(only.room - 0.0315) < 1e-12 && Math.abs(only.drivers - 0.0237) < 1e-12);
+  // The cards: one MACRO at the sum of its keys; the counted total is the set's total.
   const cards = de.witnessCards({ global: { timeframes: [] }, strategy: null, context: { independent: {} }, env: { GLOBAL_DECISION_WEIGHTED: "true" } });
   assert.deepEqual(cards.filter((c) => c.key.startsWith("MACRO")).map((c) => [c.key, c.weight]), [["MACRO", 0.0552]]);
   assert.ok(Math.abs(cards.reduce((t, c) => t + c.weight, 0) - 1) < 1e-9);
   const base = de.witnessCards({ global: { timeframes: [] }, strategy: null, context: {}, env: {} });
   assert.deepEqual([base.find((c) => c.key === "MACRO").weight, base.find((c) => c.key === "MACRO").parts], [de.WITNESS_WEIGHTS.MACRO, undefined], "the base set: MACRO as it was");
+  // The tuner's replay splits the card and weighs each part by its own key: the live set's arms move each part alone.
+  const ok = [{ id: "quorum", pass: true }, { id: "fresh", pass: true }];
+  const dec = { checks: { long: ok, short: ok }, mode: "intraday", decided_ms: NOW, witnesses: merged(room(-0.5), drivers(0.84)) };
+  const old = { ...dec, witnesses: [...rest(), room(-0.5), drivers(0.84)] };
+  assert.deepEqual(replayDecision(dec, LIVE), replayDecision(old, LIVE));
+  assert.deepEqual(mw.splitMacroCard(dec.witnesses.at(-1)).map((c) => [c.key, c.lean]), [["MACRO", -0.5], ["MACRO_DRIVERS", 0.84]]);
 });
 
-test("MW-5 the parts are on the card for Fundamental > Macro Room, and in the council's evidence", () => {
+test("MAC-5 the parts are on the card for Fundamental > Macro Room, and in the council's evidence", () => {
   const T = Date.parse("2026-11-11T14:00:00Z");
   const t = { key: "MACRO", label: "Macro War Room", role: "macro", available: true, lean: -0.3, action: "SELL", confidence: 0.7, summary: "Real yields up.", at: "2026-11-11T13:00:00.000Z", stale: false };
   const md = de.macroDriversLean({ newsContext: { dollar: { change_24h_percent: 0.3, as_of: "2026-11-11T12:00:00.000Z" } }, now: T });
@@ -113,7 +136,7 @@ test("MW-5 the parts are on the card for Fundamental > Macro Room, and in the co
   assert.doesNotMatch(JSON.stringify(m.parts), /\d{3,}\.\d/, "no price");
 });
 
-test("MW-6 an older record with the two cards still reads: the replay merges them at their recorded weights", () => {
+test("MAC-6 an older record with the two cards still reads: the replay merges them at their recorded weights", () => {
   const ok = [{ id: "quorum", pass: true }, { id: "fresh", pass: true }];
   const base = { checks: { long: ok, short: ok }, mode: "intraday", decided_ms: NOW };
   const old = { ...base, witnesses: [...rest(), room(-0.5), drivers(0.84)] };
@@ -123,7 +146,7 @@ test("MW-6 an older record with the two cards still reads: the replay merges the
   assert.equal(mw.withMergedMacro(fresh.witnesses), fresh.witnesses, "a record without the old card is read as it is");
 });
 
-test("MW-7 the real capture: one MACRO card in the record, no MACRO_DRIVERS card, the stored quorum is the cards'; no switch", async () => {
+test("MAC-7 the real capture: one MACRO card in the record, no MACRO_DRIVERS card, the stored quorum is the cards'; no switch", async () => {
   const slim = await gunzipJson(CAPTURE_2026_11_20_22);
   const strategy = se.buildStrategy(slim);
   const DAY = 86_400_000, M15 = 900_000;
@@ -139,6 +162,9 @@ test("MW-7 the real capture: one MACRO card in the record, no MACRO_DRIVERS card
   assert.ok(d.witnesses.find((c) => c.key === "MACRO").parts, "the parts are stored");
   // The era token (orchestrator 2026-12-06): every record names the witness rule it was decided under, price-free.
   assert.deepEqual([d.witness_rule, de.WITNESS_RULE], ["sw1b", "sw1b"]);
+  // The owner's "Restart" (2026-12-06): the mode evidence's rule version always ends with the witness rule, so the evidence
+  // from before SW1 / SW1b is cut at the deploy, under every switch setting.
+  for (const e of [{}, { SQUEEZE_GUARD: "off" }, { MSS_WITNESS_MODE: "on", TP1_MIN_R: "1.2" }]) assert.ok(ruleVersionOf(e).endsWith("+witness_rule@sw1b"), ruleVersionOf(e));
   assert.deepEqual(d.quorum, de.quorumOf(d.witnesses, { now: Date.parse(d.decided_at) - 5_000 }));
   for (const k of ["MACRO_WITNESS_MODE", "SW1B_MODE", "MACRO_MERGE_MODE"]) assert.equal(switchByKey(k) ?? null, null, "the owner: live, no switch");
 });

@@ -48,30 +48,30 @@ const SCENARIOS = [
   ["trend", {}, "intraday", () => loaded({ regime: "normal-trending" })]
 ];
 const MAIN = {
-  // SW1b (2026-12-06): re-pinned again. Every decision record carries `witness_rule` "sw1b" (the witness era token); nothing else in this output moved.
+  // SW1b (2026-12-06): re-pinned again. Every decision record carries `witness_rule` "sw1b" (the witness era token), and the mode evidence restarts (the owner: "Restart"): MS2's rows carry rule_version ...+witness_rule@sw1b; nothing else in this output moved.
   // SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
   // quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
-  buy: ["6639573152b0ef2b6bc9a5398b5ead740646305883f25af4f9b296914e680f0b", "ef6b64b10efe9b80f4905a7756e853d3e5897b009a5c0dcb06d162c9e33d8214", 2],
-  // SW1b (2026-12-06): re-pinned again. Every decision record carries `witness_rule` "sw1b" (the witness era token); nothing else in this output moved.
+  buy: ["6639573152b0ef2b6bc9a5398b5ead740646305883f25af4f9b296914e680f0b", "b9b72bbd9ecad25ca4773ee3ca46d34370d0af3bdbee1da0f0aabc2fc2305bd0", 2],
+  // SW1b (2026-12-06): re-pinned again. Every decision record carries `witness_rule` "sw1b" (the witness era token), and the mode evidence restarts (the owner: "Restart"): MS2's rows carry rule_version ...+witness_rule@sw1b; nothing else in this output moved.
   // SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
   // quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
   wait: ["98dea3a75355d901333407a64a77059bcaa75491aff5e125bc9ad8fc2a190587", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945", 0],
-  // SW1b (2026-12-06): re-pinned again. Every decision record carries `witness_rule` "sw1b" (the witness era token); nothing else in this output moved.
+  // SW1b (2026-12-06): re-pinned again. Every decision record carries `witness_rule` "sw1b" (the witness era token), and the mode evidence restarts (the owner: "Restart"): MS2's rows carry rule_version ...+witness_rule@sw1b; nothing else in this output moved.
   // SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
   // quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
   skip: ["37e0bbbec00f1fe290507c76e4970d95260a7d6a835a232de416afcdf52cf1fe", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945", 0],
-  // SW1b (2026-12-06): re-pinned again. Every decision record carries `witness_rule` "sw1b" (the witness era token); nothing else in this output moved.
+  // SW1b (2026-12-06): re-pinned again. Every decision record carries `witness_rule` "sw1b" (the witness era token), and the mode evidence restarts (the owner: "Restart"): MS2's rows carry rule_version ...+witness_rule@sw1b; nothing else in this output moved.
   // SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
   // quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
-  asked: ["18b3d91f5b0919a19992a3eb56467d106d44bd71a2d4ae46ce95f22ce78c99a6", "d8fda0059bc69b8604fdbd241085432c053564459fc1e47691e1a63b3802e872", 3],
-  // SW1b (2026-12-06): re-pinned again. Every decision record carries `witness_rule` "sw1b" (the witness era token); nothing else in this output moved.
+  asked: ["18b3d91f5b0919a19992a3eb56467d106d44bd71a2d4ae46ce95f22ce78c99a6", "59bc9a59e40de09f2a6847deba07f8fab58477e9259947e642cb84851f1b558b", 3],
+  // SW1b (2026-12-06): re-pinned again. Every decision record carries `witness_rule` "sw1b" (the witness era token), and the mode evidence restarts (the owner: "Restart"): MS2's rows carry rule_version ...+witness_rule@sw1b; nothing else in this output moved.
   // SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
   // quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
-  scalp: ["735a7dc52c7241fbe4c9be9dbd0c653c1ccaca483ebfef04a1ed200bcaea4a8d", "549ff583be963b22aa2ff76ce475357417125e8a27e6860ffa5dc3a265ae8752", 2],
-  // SW1b (2026-12-06): re-pinned again. Every decision record carries `witness_rule` "sw1b" (the witness era token); nothing else in this output moved.
+  scalp: ["735a7dc52c7241fbe4c9be9dbd0c653c1ccaca483ebfef04a1ed200bcaea4a8d", "f3b8644d1f4ff192cf9ed3f54629603b6cb41928a85eefbbd96604521370c20f", 2],
+  // SW1b (2026-12-06): re-pinned again. Every decision record carries `witness_rule` "sw1b" (the witness era token), and the mode evidence restarts (the owner: "Restart"): MS2's rows carry rule_version ...+witness_rule@sw1b; nothing else in this output moved.
   // SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
   // quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
-  trend: ["ba8192a5f011ba04180baf3fab685d512bdd4a6baa4e9dceaf1748ca76d9df0f", "37fe05f53c7db0805ddb2f76af3898cd6c6af3c7f7d41a7f5167d9a2109d9f0c", 1]
+  trend: ["ba8192a5f011ba04180baf3fab685d512bdd4a6baa4e9dceaf1748ca76d9df0f", "c938627bb009f19b542bd4d6e94c9b7ce00d0cbbb17fd07b22c6d83957c326eb", 1]
 };
 // shadowModeDecisions' output without `full`, hashed on main 8548865.
 const PURE_MAIN = {
@@ -115,7 +115,7 @@ test("MSR-2 a WAIT shadow mode writes one row with its failing checks; an all-WA
   assert.deepEqual(rec.S.c.filter((c) => c.startsWith("!")), ["!quorum"], "the short side's failing check");
   assert.deepEqual([rec.th.q, rec.th.r, rec.th.l, rec.th.n], [0.6, 2, 0.2, 0], "swing's thresholds as the code ran them");
   assert.equal(rows(env, "mode_shadow_plans").some((r) => r.mode === "swing"), false, "no plan row for the waiting mode, as before");
-  assert.deepEqual([swing[0].decision_key, swing[0].bar_close, swing[0].rule_version], ["OANDA:XAUUSD:15:1794229200000", CLOSE, "tp1_kz:on"]);
+  assert.deepEqual([swing[0].decision_key, swing[0].bar_close, swing[0].rule_version], ["OANDA:XAUUSD:15:1794229200000", CLOSE, "tp1_kz:on+witness_rule@sw1b"]);
   // A bar on which no mode trades: three rows (one per mode), no mode_shadow_plans row.
   const wait = await decisionEnv();
   await decideBar(wait, loaded({ decision: "WAIT" }));
@@ -217,7 +217,7 @@ test("MSR-8 the schema is idempotent and the migration records it; the retention
   assert.deepEqual(cols(fresh), cols(db));
   assert.equal(MODE_SHADOW_RECORD_KEEP_DAYS, 90);
   const at = (ms) => new Date(ms).toISOString();
-  const put = (key, closeMs) => db.raw.prepare("INSERT INTO mode_shadow_record (decision_key, bar_close, mode, stance, reason, record_json, rule_version, created_at) VALUES (?, ?, 'swing', 'WAIT', 'quorum', '{}', 'tp1_kz:on', ?)").run(key, at(closeMs), at(closeMs));
+  const put = (key, closeMs) => db.raw.prepare("INSERT INTO mode_shadow_record (decision_key, bar_close, mode, stance, reason, record_json, rule_version, created_at) VALUES (?, ?, 'swing', 'WAIT', 'quorum', '{}', 'tp1_kz:on+witness_rule@sw1b', ?)").run(key, at(closeMs), at(closeMs));
   put("old1", NOW - 95 * 86_400_000); put("old2", NOW - 91 * 86_400_000); put("new", NOW - 89 * 86_400_000);
   assert.deepEqual(await pruneModeShadowRecords({ DB: db }, { now: NOW, max: 1 }), { status: "ok", pruned: 1 });
   assert.deepEqual(await pruneModeShadowRecords({ DB: db }, { now: NOW }), { status: "ok", pruned: 1 });

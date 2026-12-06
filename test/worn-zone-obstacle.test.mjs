@@ -36,7 +36,7 @@ test("WZ-1 the switch: off (code default) | record (wrangler) | on (the owner's 
   for (const [raw, want] of [[undefined, "off"], ["", "off"], ["x", "off"], ["RECORD", "record"], [" on ", "on"], ["off", "off"]]) assert.equal(wornZoneObstacleMode({ WORN_ZONE_OBSTACLE_MODE: raw }), want);
   assert.equal(wornZoneObstacleRuleToken({ WORN_ZONE_OBSTACLE_MODE: "record" }), null);
   assert.equal(wornZoneObstacleRuleToken({ WORN_ZONE_OBSTACLE_MODE: "on" }), WORN_ZONE_OBSTACLE_RULE_TOKEN);
-  assert.ok(ruleVersionOf({ WORN_ZONE_OBSTACLE_MODE: "on" }).endsWith("+worn_zone_obstacle:on"));
+  assert.ok(ruleVersionOf({ WORN_ZONE_OBSTACLE_MODE: "on" }).endsWith("+worn_zone_obstacle:on+witness_rule@sw1b"), "SW1 / SW1b: the witness rule's token last");
   assert.equal(ruleVersionOf({ WORN_ZONE_OBSTACLE_MODE: "record" }), ruleVersionOf({}));
   const sw = switchByKey("WORN_ZONE_OBSTACLE_MODE");
   assert.equal(sw.group, "plans");

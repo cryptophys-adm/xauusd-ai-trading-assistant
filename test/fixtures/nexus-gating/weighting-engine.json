@@ -4,25 +4,26 @@
   "scoring": "cryptophys.outcome-scoring.v3",
   "mode": "auto",
   "active": {
-    "id": "ww:6ec9a59a",
+    "id": "ww:fc13d536",
     "weights": {
       "D1": 0.1895,
       "H4": 0.1168,
       "H1": 0.117,
       "M15": 0.0877,
       "NEWS": 0.0585,
-      "MACRO": 0.0511,
+      "MACRO": 0.0292,
       "STRATEGY": 0.0585,
       "KEY_LEVELS": 0.0366,
       "REGIME": 0.0366,
       "TREND_TF": 0.0366,
+      "MACRO_DRIVERS": 0.0219,
       "SESSION": 0.02,
       "CALENDAR": 0.0741,
       "STRATEGY_AGENTS": 0.117
     },
     "source": "auto_tuned",
     "activated_at": "2026-11-29T14:00:00.000Z",
-    "change": "daily room up from 12.6% to 19%, 4-hour room down from 12.6% to 11.7%, 1-hour room down from 12.6% to 11.7%, and 9 more rescaled"
+    "change": "daily room up from 12.6% to 19%, 4-hour room down from 12.6% to 11.7%, 1-hour room down from 12.6% to 11.7%, and 10 more rescaled"
   },
   "default_weights": {
     "D1": 0.1263,
@@ -30,11 +31,12 @@
     "H1": 0.1263,
     "M15": 0.0947,
     "NEWS": 0.0632,
-    "MACRO": 0.0552,
+    "MACRO": 0.0315,
     "STRATEGY": 0.0632,
     "KEY_LEVELS": 0.0395,
     "REGIME": 0.0395,
     "TREND_TF": 0.0395,
+    "MACRO_DRIVERS": 0.0237,
     "SESSION": 0.02,
     "CALENDAR": 0.08,
     "STRATEGY_AGENTS": 0.1263
@@ -45,18 +47,19 @@
   "name": "Decision Engine witness weights",
   "rooms": 1612,
   "control": {
-    "id": "ww:6ec9a59a",
+    "id": "ww:fc13d536",
     "weights": {
       "D1": 0.1895,
       "H4": 0.1168,
       "H1": 0.117,
       "M15": 0.0877,
       "NEWS": 0.0585,
-      "MACRO": 0.0511,
+      "MACRO": 0.0292,
       "STRATEGY": 0.0585,
       "KEY_LEVELS": 0.0366,
       "REGIME": 0.0366,
       "TREND_TF": 0.0366,
+      "MACRO_DRIVERS": 0.0219,
       "SESSION": 0.02,
       "CALENDAR": 0.0741,
       "STRATEGY_AGENTS": 0.117
@@ -76,28 +79,29 @@
     "alpha": 0.05,
     "tests": 3,
     "live": [
-      "ww:17094b42",
-      "ww:c6438e25",
-      "ww:59319aeb"
+      "ww:be12a085",
+      "ww:b128bcf1",
+      "ww:5a1693df"
     ]
   },
   "candidates": [
     {
-      "id": "ww:17094b42",
+      "id": "ww:be12a085",
       "changed": "D1",
       "direction": "down",
       "change": "daily room down from 19% to 12.6%",
       "weights": {
         "D1": 0.1263,
         "H4": 0.1261,
-        "H1": 0.1265,
+        "H1": 0.1266,
         "M15": 0.0947,
         "NEWS": 0.0632,
-        "MACRO": 0.0552,
+        "MACRO": 0.0315,
         "STRATEGY": 0.0632,
         "KEY_LEVELS": 0.0395,
         "REGIME": 0.0395,
         "TREND_TF": 0.0395,
+        "MACRO_DRIVERS": 0.0236,
         "SESSION": 0.02,
         "CALENDAR": 0.08,
         "STRATEGY_AGENTS": 0.1263
@@ -140,7 +144,7 @@
       "verdict": "not_better"
     },
     {
-      "id": "ww:c4220a50",
+      "id": "ww:d029d0cc",
       "changed": "H4",
       "direction": "up",
       "change": "4-hour room up from 11.7% to 17.5%",
@@ -150,11 +154,12 @@
         "H1": 0.1091,
         "M15": 0.0818,
         "NEWS": 0.0545,
-        "MACRO": 0.0476,
+        "MACRO": 0.0272,
         "STRATEGY": 0.0545,
         "KEY_LEVELS": 0.0341,
         "REGIME": 0.0341,
         "TREND_TF": 0.0341,
+        "MACRO_DRIVERS": 0.0204,
         "SESSION": 0.02,
         "CALENDAR": 0.0691,
         "STRATEGY_AGENTS": 0.1091
@@ -197,7 +202,7 @@
       "verdict": "collecting"
     },
     {
-      "id": "ww:87627e0f",
+      "id": "ww:ee358bb8",
       "changed": "H4",
       "direction": "down",
       "change": "4-hour room down from 11.7% to 7.8%",
@@ -207,11 +212,12 @@
         "H1": 0.1223,
         "M15": 0.0917,
         "NEWS": 0.0611,
-        "MACRO": 0.0534,
+        "MACRO": 0.0305,
         "STRATEGY": 0.0611,
         "KEY_LEVELS": 0.0383,
         "REGIME": 0.0383,
         "TREND_TF": 0.0383,
+        "MACRO_DRIVERS": 0.0229,
         "SESSION": 0.02,
         "CALENDAR": 0.0774,
         "STRATEGY_AGENTS": 0.1223
@@ -254,7 +260,7 @@
       "verdict": "collecting"
     },
     {
-      "id": "ww:523a6b09",
+      "id": "ww:ab489d7d",
       "changed": "H1",
       "direction": "up",
       "change": "1-hour room up from 11.7% to 17.6%",
@@ -264,11 +270,12 @@
         "H1": 0.1755,
         "M15": 0.0818,
         "NEWS": 0.0545,
-        "MACRO": 0.0476,
+        "MACRO": 0.0272,
         "STRATEGY": 0.0545,
         "KEY_LEVELS": 0.0341,
         "REGIME": 0.0341,
         "TREND_TF": 0.0341,
+        "MACRO_DRIVERS": 0.0204,
         "SESSION": 0.02,
         "CALENDAR": 0.0691,
         "STRATEGY_AGENTS": 0.1091
@@ -311,7 +318,7 @@
       "verdict": "collecting"
     },
     {
-      "id": "ww:16570de7",
+      "id": "ww:3953e090",
       "changed": "H1",
       "direction": "down",
       "change": "1-hour room down from 11.7% to 7.8%",
@@ -321,11 +328,12 @@
         "H1": 0.078,
         "M15": 0.0917,
         "NEWS": 0.0611,
-        "MACRO": 0.0534,
+        "MACRO": 0.0305,
         "STRATEGY": 0.0611,
         "KEY_LEVELS": 0.0383,
         "REGIME": 0.0383,
         "TREND_TF": 0.0383,
+        "MACRO_DRIVERS": 0.0229,
         "SESSION": 0.02,
         "CALENDAR": 0.0774,
         "STRATEGY_AGENTS": 0.1223
@@ -368,7 +376,7 @@
       "verdict": "collecting"
     },
     {
-      "id": "ww:52f2f02c",
+      "id": "ww:d24686af",
       "changed": "M15",
       "direction": "up",
       "change": "15-minute room up from 8.8% to 13.2%",
@@ -378,11 +386,12 @@
         "H1": 0.1113,
         "M15": 0.1316,
         "NEWS": 0.0556,
-        "MACRO": 0.0486,
+        "MACRO": 0.0278,
         "STRATEGY": 0.0556,
         "KEY_LEVELS": 0.0348,
         "REGIME": 0.0348,
         "TREND_TF": 0.0348,
+        "MACRO_DRIVERS": 0.0208,
         "SESSION": 0.02,
         "CALENDAR": 0.0705,
         "STRATEGY_AGENTS": 0.1113
@@ -425,7 +434,7 @@
       "verdict": "collecting"
     },
     {
-      "id": "ww:7eaf7e06",
+      "id": "ww:ffd25c8e",
       "changed": "M15",
       "direction": "down",
       "change": "15-minute room down from 8.8% to 5.9%",
@@ -435,11 +444,12 @@
         "H1": 0.1208,
         "M15": 0.0585,
         "NEWS": 0.0604,
-        "MACRO": 0.0528,
+        "MACRO": 0.0302,
         "STRATEGY": 0.0604,
         "KEY_LEVELS": 0.0378,
         "REGIME": 0.0378,
         "TREND_TF": 0.0378,
+        "MACRO_DRIVERS": 0.0226,
         "SESSION": 0.02,
         "CALENDAR": 0.0765,
         "STRATEGY_AGENTS": 0.1208
@@ -482,7 +492,7 @@
       "verdict": "collecting"
     },
     {
-      "id": "ww:2d7f8143",
+      "id": "ww:a6825ef7",
       "changed": "NEWS",
       "direction": "up",
       "change": "News Daily up from 5.9% to 8.8%",
@@ -492,11 +502,12 @@
         "H1": 0.1133,
         "M15": 0.0849,
         "NEWS": 0.0878,
-        "MACRO": 0.0495,
+        "MACRO": 0.0283,
         "STRATEGY": 0.0566,
         "KEY_LEVELS": 0.0354,
         "REGIME": 0.0354,
         "TREND_TF": 0.0354,
+        "MACRO_DRIVERS": 0.0212,
         "SESSION": 0.02,
         "CALENDAR": 0.0717,
         "STRATEGY_AGENTS": 0.1133
@@ -539,7 +550,7 @@
       "verdict": "collecting"
     },
     {
-      "id": "ww:168bdaeb",
+      "id": "ww:976423cf",
       "changed": "NEWS",
       "direction": "down",
       "change": "News Daily down from 5.9% to 3.9%",
@@ -549,11 +560,12 @@
         "H1": 0.1195,
         "M15": 0.0896,
         "NEWS": 0.039,
-        "MACRO": 0.0522,
+        "MACRO": 0.0298,
         "STRATEGY": 0.0597,
         "KEY_LEVELS": 0.0374,
         "REGIME": 0.0374,
         "TREND_TF": 0.0374,
+        "MACRO_DRIVERS": 0.0224,
         "SESSION": 0.02,
         "CALENDAR": 0.0757,
         "STRATEGY_AGENTS": 0.1195
@@ -596,24 +608,25 @@
       "verdict": "collecting"
     },
     {
-      "id": "ww:759ef3c6",
+      "id": "ww:e1ca44b4",
       "changed": "MACRO",
       "direction": "up",
-      "change": "macro (room, dollar and yields) up from 5.1% to 7.7%",
+      "change": "Macro room up from 2.9% to 4.4%",
       "weights": {
-        "D1": 0.1841,
-        "H4": 0.1136,
-        "H1": 0.1138,
-        "M15": 0.0853,
-        "NEWS": 0.0569,
-        "MACRO": 0.0767,
-        "STRATEGY": 0.0569,
-        "KEY_LEVELS": 0.0356,
-        "REGIME": 0.0356,
-        "TREND_TF": 0.0356,
+        "D1": 0.1866,
+        "H4": 0.115,
+        "H1": 0.1152,
+        "M15": 0.0864,
+        "NEWS": 0.0576,
+        "MACRO": 0.0438,
+        "STRATEGY": 0.0576,
+        "KEY_LEVELS": 0.036,
+        "REGIME": 0.036,
+        "TREND_TF": 0.036,
+        "MACRO_DRIVERS": 0.0216,
         "SESSION": 0.02,
-        "CALENDAR": 0.0721,
-        "STRATEGY_AGENTS": 0.1138
+        "CALENDAR": 0.073,
+        "STRATEGY_AGENTS": 0.1152
       },
       "same_decisions": 0,
       "differing_decisions": 0,
@@ -653,64 +666,7 @@
       "verdict": "collecting"
     },
     {
-      "id": "ww:11a30647",
-      "changed": "MACRO",
-      "direction": "down",
-      "change": "macro (room, dollar and yields) down from 5.1% to 3.4%",
-      "weights": {
-        "D1": 0.1929,
-        "H4": 0.1189,
-        "H1": 0.1191,
-        "M15": 0.0893,
-        "NEWS": 0.0596,
-        "MACRO": 0.0341,
-        "STRATEGY": 0.0596,
-        "KEY_LEVELS": 0.0373,
-        "REGIME": 0.0373,
-        "TREND_TF": 0.0373,
-        "SESSION": 0.02,
-        "CALENDAR": 0.0755,
-        "STRATEGY_AGENTS": 0.1191
-      },
-      "same_decisions": 0,
-      "differing_decisions": 0,
-      "entries_taken": 0,
-      "paired": {
-        "candidate_better": 0,
-        "control_better": 0,
-        "p_value": null,
-        "significance": 0.05
-      },
-      "accuracy": null,
-      "control_accuracy": null,
-      "discovery": {
-        "bars": 0,
-        "candidate_better": 0,
-        "control_better": 0,
-        "p_value": null,
-        "accuracy": null,
-        "control_accuracy": null,
-        "p_holm": null
-      },
-      "holdout": {
-        "bars": 0,
-        "candidate_better": 0,
-        "control_better": 0,
-        "p_value": null,
-        "accuracy": null,
-        "control_accuracy": null,
-        "required_bars": 100,
-        "complete": false
-      },
-      "criteria": {
-        "minimum_sample": false,
-        "higher_outcome_score": null,
-        "holdout_no_worse": null
-      },
-      "verdict": "collecting"
-    },
-    {
-      "id": "ww:2272252b",
+      "id": "ww:59b1a607",
       "changed": "STRATEGY",
       "direction": "up",
       "change": "strategy engine up from 5.9% to 8.8%",
@@ -720,11 +676,12 @@
         "H1": 0.1133,
         "M15": 0.0849,
         "NEWS": 0.0566,
-        "MACRO": 0.0495,
+        "MACRO": 0.0283,
         "STRATEGY": 0.0878,
         "KEY_LEVELS": 0.0354,
         "REGIME": 0.0354,
         "TREND_TF": 0.0354,
+        "MACRO_DRIVERS": 0.0212,
         "SESSION": 0.02,
         "CALENDAR": 0.0717,
         "STRATEGY_AGENTS": 0.1133
@@ -767,7 +724,7 @@
       "verdict": "collecting"
     },
     {
-      "id": "ww:ef6b932b",
+      "id": "ww:0b74e277",
       "changed": "STRATEGY",
       "direction": "down",
       "change": "strategy engine down from 5.9% to 3.9%",
@@ -777,11 +734,12 @@
         "H1": 0.1195,
         "M15": 0.0896,
         "NEWS": 0.0597,
-        "MACRO": 0.0522,
+        "MACRO": 0.0298,
         "STRATEGY": 0.039,
         "KEY_LEVELS": 0.0374,
         "REGIME": 0.0374,
         "TREND_TF": 0.0374,
+        "MACRO_DRIVERS": 0.0224,
         "SESSION": 0.02,
         "CALENDAR": 0.0757,
         "STRATEGY_AGENTS": 0.1195
@@ -824,7 +782,7 @@
       "verdict": "collecting"
     },
     {
-      "id": "ww:98a5d5b2",
+      "id": "ww:9cd49f02",
       "changed": "KEY_LEVELS",
       "direction": "up",
       "change": "key levels up from 3.7% to 5.5%",
@@ -834,11 +792,12 @@
         "H1": 0.1147,
         "M15": 0.086,
         "NEWS": 0.0574,
-        "MACRO": 0.0501,
+        "MACRO": 0.0286,
         "STRATEGY": 0.0574,
         "KEY_LEVELS": 0.0549,
         "REGIME": 0.0359,
         "TREND_TF": 0.0359,
+        "MACRO_DRIVERS": 0.0215,
         "SESSION": 0.02,
         "CALENDAR": 0.0727,
         "STRATEGY_AGENTS": 0.1147
@@ -881,7 +840,7 @@
       "verdict": "collecting"
     },
     {
-      "id": "ww:7898f658",
+      "id": "ww:df2ab003",
       "changed": "KEY_LEVELS",
       "direction": "down",
       "change": "key levels down from 3.7% to 2.4%",
@@ -891,11 +850,12 @@
         "H1": 0.1185,
         "M15": 0.0888,
         "NEWS": 0.0593,
-        "MACRO": 0.0518,
+        "MACRO": 0.0296,
         "STRATEGY": 0.0593,
         "KEY_LEVELS": 0.0244,
         "REGIME": 0.0371,
         "TREND_TF": 0.0371,
+        "MACRO_DRIVERS": 0.0222,
         "SESSION": 0.02,
         "CALENDAR": 0.0751,
         "STRATEGY_AGENTS": 0.1185
@@ -938,7 +898,7 @@
       "verdict": "collecting"
     },
     {
-      "id": "ww:93af70aa",
+      "id": "ww:b775ff4a",
       "changed": "REGIME",
       "direction": "up",
       "change": "regime up from 3.7% to 5.5%",
@@ -948,11 +908,12 @@
         "H1": 0.1147,
         "M15": 0.086,
         "NEWS": 0.0574,
-        "MACRO": 0.0501,
+        "MACRO": 0.0286,
         "STRATEGY": 0.0574,
         "KEY_LEVELS": 0.0359,
         "REGIME": 0.0549,
         "TREND_TF": 0.0359,
+        "MACRO_DRIVERS": 0.0215,
         "SESSION": 0.02,
         "CALENDAR": 0.0727,
         "STRATEGY_AGENTS": 0.1147
@@ -995,7 +956,7 @@
       "verdict": "collecting"
     },
     {
-      "id": "ww:e6c124ac",
+      "id": "ww:9ce5d977",
       "changed": "REGIME",
       "direction": "down",
       "change": "regime down from 3.7% to 2.4%",
@@ -1005,11 +966,12 @@
         "H1": 0.1185,
         "M15": 0.0888,
         "NEWS": 0.0593,
-        "MACRO": 0.0518,
+        "MACRO": 0.0296,
         "STRATEGY": 0.0593,
         "KEY_LEVELS": 0.0371,
         "REGIME": 0.0244,
         "TREND_TF": 0.0371,
+        "MACRO_DRIVERS": 0.0222,
         "SESSION": 0.02,
         "CALENDAR": 0.0751,
         "STRATEGY_AGENTS": 0.1185
@@ -1052,7 +1014,7 @@
       "verdict": "collecting"
     },
     {
-      "id": "ww:0bd5817a",
+      "id": "ww:04d0773a",
       "changed": "TREND_TF",
       "direction": "up",
       "change": "trend timeframes up from 3.7% to 5.5%",
@@ -1062,11 +1024,12 @@
         "H1": 0.1147,
         "M15": 0.086,
         "NEWS": 0.0574,
-        "MACRO": 0.0501,
+        "MACRO": 0.0286,
         "STRATEGY": 0.0574,
         "KEY_LEVELS": 0.0359,
         "REGIME": 0.0359,
         "TREND_TF": 0.0549,
+        "MACRO_DRIVERS": 0.0215,
         "SESSION": 0.02,
         "CALENDAR": 0.0727,
         "STRATEGY_AGENTS": 0.1147
@@ -1109,7 +1072,7 @@
       "verdict": "collecting"
     },
     {
-      "id": "ww:4430a168",
+      "id": "ww:0f775fc3",
       "changed": "TREND_TF",
       "direction": "down",
       "change": "trend timeframes down from 3.7% to 2.4%",
@@ -1119,11 +1082,12 @@
         "H1": 0.1185,
         "M15": 0.0888,
         "NEWS": 0.0593,
-        "MACRO": 0.0518,
+        "MACRO": 0.0296,
         "STRATEGY": 0.0593,
         "KEY_LEVELS": 0.0371,
         "REGIME": 0.0371,
         "TREND_TF": 0.0244,
+        "MACRO_DRIVERS": 0.0222,
         "SESSION": 0.02,
         "CALENDAR": 0.0751,
         "STRATEGY_AGENTS": 0.1185
@@ -1166,7 +1130,65 @@
       "verdict": "collecting"
     },
     {
-      "id": "ww:98aa3379",
+      "id": "ww:56c1d6c2",
+      "changed": "MACRO_DRIVERS",
+      "direction": "up",
+      "change": "macro drivers up from 2.2% to 3.3%",
+      "weights": {
+        "D1": 0.1871,
+        "H4": 0.1155,
+        "H1": 0.1157,
+        "M15": 0.0867,
+        "NEWS": 0.0578,
+        "MACRO": 0.0289,
+        "STRATEGY": 0.0578,
+        "KEY_LEVELS": 0.0362,
+        "REGIME": 0.0362,
+        "TREND_TF": 0.0362,
+        "MACRO_DRIVERS": 0.0329,
+        "SESSION": 0.02,
+        "CALENDAR": 0.0733,
+        "STRATEGY_AGENTS": 0.1157
+      },
+      "same_decisions": 0,
+      "differing_decisions": 0,
+      "entries_taken": 0,
+      "paired": {
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "significance": 0.05
+      },
+      "accuracy": null,
+      "control_accuracy": null,
+      "discovery": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "p_holm": null
+      },
+      "holdout": {
+        "bars": 0,
+        "candidate_better": 0,
+        "control_better": 0,
+        "p_value": null,
+        "accuracy": null,
+        "control_accuracy": null,
+        "required_bars": 100,
+        "complete": false
+      },
+      "criteria": {
+        "minimum_sample": false,
+        "higher_outcome_score": null,
+        "holdout_no_worse": null
+      },
+      "verdict": "collecting"
+    },
+    {
+      "id": "ww:9b1f30e1",
       "changed": "CALENDAR",
       "direction": "up",
       "change": "economic calendar up from 7.4% to 11.1%",
@@ -1176,11 +1198,12 @@
         "H1": 0.1122,
         "M15": 0.0841,
         "NEWS": 0.0561,
-        "MACRO": 0.049,
+        "MACRO": 0.028,
         "STRATEGY": 0.0561,
         "KEY_LEVELS": 0.0351,
         "REGIME": 0.0351,
         "TREND_TF": 0.0351,
+        "MACRO_DRIVERS": 0.021,
         "SESSION": 0.02,
         "CALENDAR": 0.1112,
         "STRATEGY_AGENTS": 0.1122
@@ -1223,7 +1246,7 @@
       "verdict": "collecting"
     },
     {
-      "id": "ww:c6438e25",
+      "id": "ww:b128bcf1",
       "changed": "CALENDAR",
       "direction": "down",
       "change": "economic calendar down from 7.4% to 4.9%",
@@ -1233,11 +1256,12 @@
         "H1": 0.1202,
         "M15": 0.0901,
         "NEWS": 0.0601,
-        "MACRO": 0.0525,
+        "MACRO": 0.03,
         "STRATEGY": 0.0601,
         "KEY_LEVELS": 0.0376,
         "REGIME": 0.0376,
         "TREND_TF": 0.0376,
+        "MACRO_DRIVERS": 0.0225,
         "SESSION": 0.02,
         "CALENDAR": 0.0494,
         "STRATEGY_AGENTS": 0.1202
@@ -1280,7 +1304,7 @@
       "verdict": "not_better"
     },
     {
-      "id": "ww:59319aeb",
+      "id": "ww:5a1693df",
       "changed": "STRATEGY_AGENTS",
       "direction": "up",
       "change": "strategy agents up from 11.7% to 17.6%",
@@ -1290,11 +1314,12 @@
         "H1": 0.1091,
         "M15": 0.0818,
         "NEWS": 0.0545,
-        "MACRO": 0.0476,
+        "MACRO": 0.0272,
         "STRATEGY": 0.0545,
         "KEY_LEVELS": 0.0341,
         "REGIME": 0.0341,
         "TREND_TF": 0.0341,
+        "MACRO_DRIVERS": 0.0204,
         "SESSION": 0.02,
         "CALENDAR": 0.0691,
         "STRATEGY_AGENTS": 0.1755
@@ -1337,7 +1362,7 @@
       "verdict": "holdout_failed"
     },
     {
-      "id": "ww:66bc6faf",
+      "id": "ww:02331fea",
       "changed": "STRATEGY_AGENTS",
       "direction": "down",
       "change": "strategy agents down from 11.7% to 7.8%",
@@ -1347,11 +1372,12 @@
         "H1": 0.1223,
         "M15": 0.0917,
         "NEWS": 0.0611,
-        "MACRO": 0.0534,
+        "MACRO": 0.0305,
         "STRATEGY": 0.0611,
         "KEY_LEVELS": 0.0383,
         "REGIME": 0.0383,
         "TREND_TF": 0.0383,
+        "MACRO_DRIVERS": 0.0229,
         "SESSION": 0.02,
         "CALENDAR": 0.0774,
         "STRATEGY_AGENTS": 0.078
@@ -1395,7 +1421,7 @@
     }
   ],
   "reverse": {
-    "previous_id": "ww:40cf815a",
+    "previous_id": "ww:b3d489d7",
     "since": "2026-11-29T14:00:00.000Z",
     "rooms": 380,
     "previous_better": 41,
@@ -1407,10 +1433,10 @@
   "history": [
     {
       "kind": "activated",
-      "from": "ww:40cf815a",
+      "from": "ww:b3d489d7",
       "reason": "daily room up: better on discovery (Holm) and no worse on the holdout",
       "at": "2026-11-29T14:00:00.000Z",
-      "id": "ww:6ec9a59a"
+      "id": "ww:fc13d536"
     }
   ],
   "owner_pin": {
@@ -1422,7 +1448,7 @@
     "last_change": {
       "kind": "activated",
       "at": "2026-11-29T14:00:00.000Z",
-      "id": "ww:6ec9a59a"
+      "id": "ww:fc13d536"
     },
     "cooldown_until": "2026-12-06T14:00:00.000Z",
     "owner_seed": null,
@@ -1438,6 +1464,7 @@
         "KEY_LEVELS",
         "REGIME",
         "TREND_TF",
+        "MACRO_DRIVERS",
         "SESSION",
         "CALENDAR",
         "STRATEGY_AGENTS"

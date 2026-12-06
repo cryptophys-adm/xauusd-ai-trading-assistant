@@ -9,6 +9,7 @@ export type WitnessKey =
   | "KEY_LEVELS"
   | "REGIME"
   | "TREND_TF"
+  | "MACRO_DRIVERS"
   | "SESSION";
 
 export const WITNESS_KEYS: readonly WitnessKey[];

@@ -52,11 +52,10 @@ const events = (env) => env.DB.raw.prepare("SELECT actor, action, detail FROM om
 const stateRows = (env) => { try { return env.DB.raw.prepare("SELECT * FROM witness_weighting_state").all(); } catch { return []; } };
 const lines = () => { const sent = []; return { sent, send: async (t) => { sent.push(t); } }; };
 
-test("OP-1 validation: 13 witnesses, each 0.02 to 0.28, sum 1, SESSION fixed at 0.02; POSITIONING and MSS are not the owner's", () => {
+test("OP-1 validation: 14 witnesses, each 0.02 to 0.28, sum 1, SESSION fixed at 0.02; POSITIONING and MSS are not the owner's", () => {
   assert.deepEqual(ownerWeightsProblems({ ...EXTENDED_WITNESS_WEIGHTS }), []);
   assert.deepEqual(ownerWeightsProblems(NEWS_UP), []);
-  assert.equal(WITNESS_KEYS.length, 13); // SW1b: MACRO_DRIVERS folded into MACRO
-  assert.deepEqual(ownerWeightsOf({ ...EXTENDED_WITNESS_WEIGHTS, MACRO: 0.0315, MACRO_DRIVERS: 0.0237 }), { ...EXTENDED_WITNESS_WEIGHTS }, "a set with the old key folds");
+  assert.equal(WITNESS_KEYS.length, 14);
   assert.deepEqual(OWNER_WITNESS_BOUNDS.fixed, { SESSION: 0.02 });
   assert.deepEqual(OWNER_WITNESS_BOUNDS.outside.sort(), [...OUTSIDE_TUNER].sort());
   const moved = { ...EXTENDED_WITNESS_WEIGHTS, SESSION: 0.03, D1: EXTENDED_WITNESS_WEIGHTS.D1 - 0.01 };
@@ -285,11 +284,10 @@ test("OP-6 the impact preview: quorum flips per mode and side, stance transition
   for (const m of Object.values(same.quorum_flips)) assert.deepEqual([m.long, m.short], [{ now_pass: 0, now_fail: 0 }, { now_pass: 0, now_fail: 0 }]);
   const imp = witnessImpact({ decisions, outcome, active: EXTENDED_WITNESS_WEIGHTS, proposed: NEWS_UP });
   assert.deepEqual(imp.quorum_flips.intraday, { decisions: 6, long: { now_pass: 0, now_fail: 6 }, short: { now_pass: 6, now_fail: 0 } }, "the short quorum passes, its key levels still hold it back");
-  // Per mode. SW1b: MACRO carries the room and the dollar and yields (0.0552), so under B-11 scalp's lower quorum minimum
-  // (0.45) already lets the short through (0.48) and News Daily up takes the long below it.
-  assert.deepEqual(imp.quorum_flips.scalp, { decisions: 4, long: { now_pass: 0, now_fail: 4 }, short: { now_pass: 0, now_fail: 0 } });
-  assert.deepEqual(imp.stance, { differing: 10, transitions: { "BUY->WAIT": 10 } }); // SW1b: the scalp longs too (above)
-  assert.deepEqual([imp.tuner.scored, imp.tuner.proposed_better, imp.tuner.active_better, imp.tuner.proposed_entries, imp.tuner.active_entries], [10, 10, 0, 0, 10]); // SW1b: every BUY becomes WAIT (above)
+  // Per mode: scalp's lower quorum minimum (0.45) keeps the long there.
+  assert.deepEqual(imp.quorum_flips.scalp, { decisions: 4, long: { now_pass: 0, now_fail: 0 }, short: { now_pass: 4, now_fail: 0 } });
+  assert.deepEqual(imp.stance, { differing: 6, transitions: { "BUY->WAIT": 6 } });
+  assert.deepEqual([imp.tuner.scored, imp.tuner.proposed_better, imp.tuner.active_better, imp.tuner.proposed_entries, imp.tuner.active_entries], [10, 6, 0, 4, 10]);
   assert.equal(imp.tuner.meets_minimum_sample, false);
   assert.ok(imp.tuner.arms_around_proposed > 0);
   assert.doesNotMatch(JSON.stringify(imp), /\d{4}\.\d/, "no price");
