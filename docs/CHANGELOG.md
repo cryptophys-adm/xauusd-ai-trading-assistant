@@ -4,6 +4,12 @@ This file is the single source of truth for repository changes. Topology and
 deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
+## 2026-12-06
+- feat(news): NEWS_GEOPOLITICS_MODE, geopolitical news behind a switch (owner 2026-12-05: "pastikan geo politic juga menjadi issue related"; the orchestrator's review). Code default off, wrangler record, on the owner's flip (FS1, "Liquidity lens and calendar").
+  - news Worker: under record and on, war, military escalation, sanctions, attacks and ceasefires are tagged GEOPOLITICS (relevant on their own; before, dropped unless they named gold, oil or the dollar), and GDELT is also asked for geopolitical, sanctions and "safe haven". Off: the run before.
+  - AI Worker (`src/news-geopolitics.mjs`): off and record store the same hourly articles and key; News Daily's tags and TLDR input and readNewsDaily are byte-identical to off under record. record keeps the tagged headlines beside them and shows them only on GET /api/news/daily (Nexus News › Headlines, Geopolitics filter). on: they are news, and the News Analyst adds the geopolitics rule (escalation usually supports gold, de-escalation usually weighs on it).
+  - Tests: test/news-geopolitics.test.mjs (5), worker-scheduled's hourly-ingest test, fundamental-news-ingestion's mode test; FS-1/FS-2 and the Feature Switches page fixtures and counts. No ENGINE_CODE file: the hashes are unchanged.
+
 ## 2026-12-05
 - feat(nexus): the War Room without its left column, a strip above the chart and the header's running status line (owner 2026-12-05: "Panel kiri war room tidak perlu news desk ... diganti dengan running text one liner di header jadi header ada 2 layer ... hanya perlu ada 1 kartu event saja untuk rekomendasi owner, session clock, dan sentiment ... sisanya pertahankan dulu"; the owner chose the next calendar event for the event card, and moving the controls to other pages). UI only.
   - `pages/WarRoom.tsx`: no left column; above the chart Next event (`components/NextEventCard.tsx`, GET `/api/calendar`), the session clock and market sentiment (compact, moved from the right panel). The chart, the rooms and the right panel stay.

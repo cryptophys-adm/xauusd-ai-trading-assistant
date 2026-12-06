@@ -11,6 +11,7 @@
 //      one to three reasons.
 // Advisory only: a bias is a fundamental reading, never an order. Runs from the hourly news
 // cron behind NEWS_DAILY_ENABLED, within NEWS_DAILY_MAX_CALLS_PER_HOUR.
+import { GEOPOLITICS_RULE, newsGeopoliticsModeOf, withGeopoliticsForDisplay } from "./news-geopolitics.mjs";
 import { chatMessages } from "./model-text.mjs";
 import { naturalLanguageErrors } from "./natural-language.mjs";
 import { filterRecentUniqueArticles } from "./news-filter.mjs";
@@ -57,6 +58,9 @@ const RULES = [
   "A bias is the likely effect of the news on the gold price: BULLISH (supports gold), BEARISH (weighs on gold) or NEUTRAL (no clear effect, or mixed).",
   "Judge only from the headline and what it reports; say so when a headline is only loosely related to gold. Never give entry, stop loss, take profit, position size or an order."
 ].join("\n");
+
+/** The rules of a News Analyst prompt: under NEWS_GEOPOLITICS_MODE "on" with the geopolitics rule; otherwise RULES exactly. */
+const rulesFor = (geoMode) => (geoMode === "on" ? `${RULES}\n${GEOPOLITICS_RULE}` : RULES);
 
 /** Every tagged article must come back once, with a valid bias and a plain sentence. */
 export function validateTags(o, numbers) {
@@ -113,6 +117,24 @@ export async function collectDailyArticles(db, now = Date.now()) {
     .slice(0, NEWS_DAILY_MAX_ITEMS);
 }
 
+/**
+ * NEWS_GEOPOLITICS_MODE record (src/news-geopolitics.mjs): the day's geopolitical headlines the hourly rows kept beside
+ * their articles (evidence.geopolitics), unique, newest first, for display only (never tagged, never in the TLDR).
+ */
+export async function collectDailyGeopolitics(db, now = Date.now()) {
+  const since = new Date(now - NEWS_DAILY_WINDOW_MS - 2 * 3600_000).toISOString();
+  const rows = (await db.prepare("SELECT evidence_json FROM news_analyses WHERE analyzed_at >= ? ORDER BY analyzed_at DESC LIMIT 72").bind(since).all()).results || [];
+  const all = [];
+  for (const row of rows) {
+    const geo = parseJson(row.evidence_json, {})?.geopolitics;
+    if (Array.isArray(geo)) all.push(...geo);
+  }
+  return filterRecentUniqueArticles(all, now, NEWS_DAILY_WINDOW_MS, { by: "published" })
+    .map((a) => ({ id: articleId(a), title: clip(a.title, 240), url: typeof a.url === "string" ? a.url : null, published_at: new Date(publishedMs(a)).toISOString(), symbols: Array.isArray(a.symbols) ? a.symbols.slice(0, 4) : [] }))
+    .sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at))
+    .slice(0, NEWS_DAILY_MAX_ITEMS);
+}
+
 /** Pure (thin-bar guard): "partial", "gap" or null for the closed bars from `before` to `last` of one series. */
 export function windowFlaw(closed, before, last, barMs) {
   const i0 = closed.indexOf(before), i1 = closed.indexOf(last);
@@ -145,11 +167,11 @@ async function digestOf(items) {
   return Array.from(new Uint8Array(bytes)).map((v) => v.toString(16).padStart(2, "0")).join("").slice(0, 32);
 }
 
-function tagMessages(batch, context) {
+function tagMessages(batch, context, geoMode = "off") {
   return chatMessages([
     "You are the News Analyst of the XAUUSD forum. Tag each headline below with its likely effect on the gold price.",
     RULES_NO_REFS,
-    RULES,
+    rulesFor(geoMode),
     "The market context tells you how gold, the dollar and oil moved over the same 24 hours; use it only to judge relevance, never to invent news.",
     `Required JSON: {"items":[{"n":<number>,"bias":"BULLISH|BEARISH|NEUTRAL","why":"one plain sentence, <= ${WHY_MAX - 30} chars"}]} with every n exactly once.`,
     "MARKET CONTEXT (last 24 hours):",
@@ -159,11 +181,11 @@ function tagMessages(batch, context) {
   ]);
 }
 
-function tldrMessages(items, context, counts, calendar = null) {
+function tldrMessages(items, context, counts, calendar = null, geoMode = "off") {
   return chatMessages([
     "You are the News Analyst of the XAUUSD forum. Write the TLDR of the last 24 hours of news for gold: one bias for the day, a short summary and one to three reasons.",
     RULES_NO_REFS,
-    RULES,
+    rulesFor(geoMode),
     "Weigh headlines by importance and recency, not by their number: one central bank or inflation headline can outweigh many minor ones. Relate the news to how gold, the dollar and oil actually moved, and say so when they disagree. No repetition.",
     'Required JSON: {"stance":"BULLISH|BEARISH|NEUTRAL","confidence":0..1,"summary":"<= 320 chars","reasons":["<= 160 chars", "at most 3"]}',
     "MARKET CONTEXT (last 24 hours):",
@@ -192,6 +214,8 @@ export async function runNewsDaily(env, { now = Date.now(), clock = () => Date.n
   await ensureThreadSchema(db);
   const items = await collectDailyArticles(db, now);
   if (!items.length) return { status: "no_articles" };
+  // NEWS_GEOPOLITICS_MODE: "on" adds the News Analyst's geopolitics rule; off and record send exactly what they sent before.
+  const geoMode = newsGeopoliticsModeOf(env);
   const digest = await digestOf(items);
   const latest = await readNewsDaily(db);
   if (latest?.digest === digest && latest.tldr?.status === "ok") {
@@ -226,7 +250,7 @@ export async function runNewsDaily(env, { now = Date.now(), clock = () => Date.n
     const batch = todo.slice(b * NEWS_DAILY_BATCH, (b + 1) * NEWS_DAILY_BATCH).map((item, i) => ({ ...item, n: i + 1 }));
     const numbers = batch.map((x) => x.n);
     const msg = await step(base(`tag:${b + 1}`, "news"), {
-      messages: tagMessages(batch, context), schemaName: "news_daily_tags", schema: TAG_SCHEMA,
+      messages: tagMessages(batch, context, geoMode), schemaName: "news_daily_tags", schema: TAG_SCHEMA,
       maxTokens: BUS_MAX_TOKENS.moderator, effort: "low", validate: (o) => validateTags(o, numbers),
       toBody: (o) => ({ body: { items: o.items.map((it) => ({ n: it.n, bias: it.bias, why: clip(it.why, WHY_MAX) })) }, refs: [] })
     });
@@ -245,11 +269,15 @@ export async function runNewsDaily(env, { now = Date.now(), clock = () => Date.n
   // With the release intelligence (owner 2026-11-12): the TLDR reads the consensus at the strength the
   // Calendar Agent, the Macro War Room and the Decision Engine hold it.
   try { calendar = calendarOutlook((await cachedCalendar(env))?.events || [], now, { intel: await calendarIntel(env, { now }) }); } catch { calendar = null; }
-  await writeMessage(db, { ...base("brief", "system"), ts: new Date(clock()).toISOString(), status: "info", body: { digest, window_from: new Date(now - NEWS_DAILY_WINDOW_MS).toISOString(), window_to: new Date(now).toISOString(), context, counts, calendar: calendar?.summary ?? null, items: tagged } });
+  // NEWS_GEOPOLITICS_MODE record: the day's geopolitical headlines beside the items, for Nexus only (readNewsDaily's
+  // geopoliticsForDisplay); the items, the counts and the TLDR input stay as under off.
+  let geopolitics = [];
+  if (geoMode === "record") { try { geopolitics = await collectDailyGeopolitics(db, now); } catch { geopolitics = []; } }
+  await writeMessage(db, { ...base("brief", "system"), ts: new Date(clock()).toISOString(), status: "info", body: { digest, window_from: new Date(now - NEWS_DAILY_WINDOW_MS).toISOString(), window_to: new Date(now).toISOString(), context, counts, calendar: calendar?.summary ?? null, items: tagged, ...(geopolitics.length ? { geopolitics } : {}) } });
   const usable = tagged.filter((i) => i.bias);
   if (!usable.length) return { status: "no_tags", calls, items: tagged.length };
   await step(base("tldr", "news"), {
-    messages: tldrMessages(usable, context, counts, calendar), schemaName: "news_daily_tldr", schema: TLDR_SCHEMA,
+    messages: tldrMessages(usable, context, counts, calendar, geoMode), schemaName: "news_daily_tldr", schema: TLDR_SCHEMA,
     maxTokens: BUS_MAX_TOKENS.moderator, effort: "low", validate: validateNewsTldr,
     toBody: (o) => ({ body: { summary: clip(o.summary, 400), reasons: o.reasons.slice(0, 3).map((r) => clip(r, 200)) }, refs: [] })
   });
@@ -269,7 +297,7 @@ async function lastChecked(db) {
 }
 
 /** The latest daily news analysis for the News tab: items with their bias, and the TLDR. */
-export async function readNewsDaily(db) {
+export async function readNewsDaily(db, { geopoliticsForDisplay = false } = {}) {
   await ensureThreadSchema(db);
   const row = await db.prepare("SELECT thread_id, run_id FROM agent_thread_messages WHERE thread_id >= 'newsdaily:' AND thread_id < 'newsdaily;' AND step = 'brief' ORDER BY thread_id DESC, run_id DESC LIMIT 1").first();
   if (!row) return null;
@@ -283,7 +311,7 @@ export async function readNewsDaily(db) {
     checked_at: checked && Date.parse(checked) > Date.parse(row.run_id) ? checked : row.run_id,
     digest: brief?.digest ?? null, window_from: brief?.window_from ?? null, window_to: brief?.window_to ?? null,
     context: brief?.context ?? null, counts: brief?.counts ?? null,
-    items: (brief?.items || []).map((i) => ({ title: i.title, url: i.url, published_at: i.published_at, symbols: i.symbols, bias: i.bias ?? null, why: i.why ?? null })),
+    items: ((items) => (geopoliticsForDisplay ? withGeopoliticsForDisplay(items, brief?.geopolitics) : items))((brief?.items || []).map((i) => ({ title: i.title, url: i.url, published_at: i.published_at, symbols: i.symbols, bias: i.bias ?? null, why: i.why ?? null }))),
     tldr: t ? { status: t.status, stance: t.stance, confidence: t.confidence, summary: t.summary ?? null, reasons: t.reasons ?? [] } : null
   };
 }

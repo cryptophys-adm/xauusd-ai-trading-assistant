@@ -23,6 +23,23 @@ export const BACKOFF_EVERY_HOURS = 6;
 const HOUR_MS = 3_600_000;
 const MAX_KEPT = 30;
 const GDELT_QUERY = '(gold OR bullion OR XAUUSD OR "Federal Reserve" OR "Treasury yields" OR "dollar index" OR "crude oil")';
+// NEWS_GEOPOLITICS_MODE record and on: GDELT is also asked for geopolitics, in a few precise terms that do not flood its 75
+// records (owner 2026-12-05: "pastikan geo politic juga menjadi issue related").
+const GDELT_QUERY_GEOPOLITICS = '(gold OR bullion OR XAUUSD OR "Federal Reserve" OR "Treasury yields" OR "dollar index" OR "crude oil" OR geopolitical OR sanctions OR "safe haven")';
+const gdeltUrl = (query) => `https://api.gdeltproject.org/api/v2/doc/doc?query=${encodeURIComponent(query + " sourcelang:english")}&mode=ArtList&format=json&timespan=1h&maxrecords=75&sort=DateDesc`;
+
+/**
+ * NEWS_GEOPOLITICS_MODE (owner 2026-12-05: "pastikan geo politic juga menjadi issue related"; the orchestrator's review:
+ * code default off, wrangler "record", the owner flips it): "off" (the code default; an unknown value reads off) | "record"
+ * | "on". record and on are the same here: geopolitical headlines are tagged GEOPOLITICS and kept, and GDELT is asked for
+ * them. What reaches the engine is the AI Worker's own NEWS_GEOPOLITICS_MODE (src/news-geopolitics.mjs): under record they
+ * are shown on Nexus only.
+ */
+export const NEWS_GEOPOLITICS_MODES = Object.freeze(["off", "record", "on"]);
+export function geopoliticsModeOf(env) {
+  const v = String(env?.NEWS_GEOPOLITICS_MODE ?? "").trim().toLowerCase();
+  return NEWS_GEOPOLITICS_MODES.includes(v) ? v : "off";
+}
 
 /** The sources, by id. A change is a reviewed PR. */
 export const NEWS_SOURCES = Object.freeze([
@@ -39,8 +56,14 @@ export const NEWS_SOURCES = Object.freeze([
   Object.freeze({ id: "mining_gold", kind: "rss", url: "https://www.mining.com/commodity/gold/feed/" }),
   // GDELT's DOC API answers slowly (production 2026-11-14: 17 of 17 runs past the 6-second limit; from outside,
   // a 429 "rate limited" after about 10 seconds). It gets its own limit and backs off when it keeps failing.
-  Object.freeze({ id: "gdelt", kind: "gdelt", timeoutMs: 20_000, backoff: true, url: `https://api.gdeltproject.org/api/v2/doc/doc?query=${encodeURIComponent(GDELT_QUERY + " sourcelang:english")}&mode=ArtList&format=json&timespan=1h&maxrecords=75&sort=DateDesc` })
+  Object.freeze({ id: "gdelt", kind: "gdelt", timeoutMs: 20_000, backoff: true, url: gdeltUrl(GDELT_QUERY) })
 ]);
+
+/** The sources of a run: NEWS_SOURCES, with GDELT also asked for geopolitics when tagging (record and on). */
+export function newsSourcesFor(mode) {
+  if (mode !== "record" && mode !== "on") return NEWS_SOURCES;
+  return Object.freeze(NEWS_SOURCES.map((s) => (s.id === "gdelt" ? Object.freeze({ ...s, url: gdeltUrl(GDELT_QUERY_GEOPOLITICS) }) : s)));
+}
 
 const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
 function decode(text) {
@@ -96,13 +119,20 @@ const SYMBOL_WORDS = Object.freeze([
   ["TVC:USOIL", /\b(oil|crude|wti|brent|opec)\b/i],
   ["TVC:DXY", /\b(dollar|usd|dxy|fed|fomc|federal reserve|powell|treasur(y|ies)|yields?|cpi|inflation|payrolls?|nfp|jobless|pce|gdp)\b/i]
 ]);
+/** The topic tag of a geopolitical headline (a topic, not a market symbol). */
+export const GEOPOLITICS = "GEOPOLITICS";
+// War, military escalation, sanctions, attacks and ceasefires move the safe-haven bid. Words chosen to stay specific: no
+// bare "strike" (labour) or "tension" (a market word).
+const GEOPOLITICS_WORDS = /\b(geopolitic(s|al)|wars?|warfare|invasion|invades?|missiles?|air ?strikes?|drone strikes?|bombing|shelling|military|troops|sanctions?|embargo|ceasefire|truce|nuclear|coup|terror(ist|ism)? attacks?|escalation|hostilities|nato|safe[- ]haven|red sea|houthis?|hezbollah|hamas|gaza|ukraine|kremlin|taiwan strait|north korea)\b/i;
 // A source's topic: the symbol its every item is about (the Fed's and the ECB's own feeds are about the dollar).
 const TOPIC_SYMBOL = Object.freeze({ fed: "TVC:DXY", ecb: "TVC:DXY" });
 /** Pure: the system's symbols a headline is about (the Fed's own feeds are about the dollar). */
-export function symbolsOf(title, topic = null) {
+export function symbolsOf(title, topic = null, { geopolitics = false } = {}) {
   const out = SYMBOL_WORDS.filter(([, re]) => re.test(title)).map(([s]) => s);
   const own = TOPIC_SYMBOL[topic];
   if (own && !out.includes(own)) out.push(own);
+  // NEWS_GEOPOLITICS_MODE record and on: a geopolitical headline is relevant on its own (last, after the market symbols).
+  if (geopolitics && GEOPOLITICS_WORDS.test(title)) out.push(GEOPOLITICS);
   return out;
 }
 
@@ -144,7 +174,7 @@ export function inBackoff(source, failures, now = Date.now()) {
   return Boolean(source?.backoff) && failures >= BACKOFF_AFTER_FAILURES && new Date(now).getUTCHours() % BACKOFF_EVERY_HOURS !== 0;
 }
 
-async function fetchSource(source, fetcher) {
+async function fetchSource(source, fetcher, geopolitics = false) {
   const started = Date.now();
   try {
     const res = await fetcher(source.url, { headers: { "user-agent": "Mozilla/5.0 (compatible; cryptophys-news/1.0)", accept: "application/rss+xml, application/xml, application/json, text/xml, */*" }, signal: AbortSignal.timeout(source.timeoutMs ?? FETCH_TIMEOUT_MS) });
@@ -153,18 +183,21 @@ async function fetchSource(source, fetcher) {
     let items;
     if (source.kind === "gdelt") { let json = null; try { json = JSON.parse(body); } catch { json = null; } items = parseGdelt(json); }
     else items = parseFeed(body);
-    return { id: source.id, ok: true, status: res.status, ms: Date.now() - started, items: items.map((i) => ({ ...i, source: source.id, symbols: symbolsOf(i.title, source.topic ?? null) })) };
+    return { id: source.id, ok: true, status: res.status, ms: Date.now() - started, items: items.map((i) => ({ ...i, source: source.id, symbols: symbolsOf(i.title, source.topic ?? null, { geopolitics }) })) };
   } catch (error) {
     return { id: source.id, ok: false, status: null, error: error?.name === "TimeoutError" ? "timeout" : String(error?.message ?? error).slice(0, 80), ms: Date.now() - started, items: [] };
   }
 }
 
 /**
- * One hourly shadow run: reads every source, keeps the relevant headlines (those about gold, oil or the dollar),
+ * One hourly shadow run: reads every source, keeps the relevant headlines (those about gold, oil or the dollar; with
+ * NEWS_GEOPOLITICS_MODE record or on, also geopolitics),
  * de-duplicates them, compares the last hour with TradingView's headlines, and stores the result (KV
  * news:shadow:last and the day's totals). Never throws; never touches what the rooms read.
  */
-export async function runNewsShadow(env, { tvArticles = [], tvStatus = null, now = Date.now(), fetcher = (...a) => fetch(...a), sources = NEWS_SOURCES } = {}) {
+export async function runNewsShadow(env, { tvArticles = [], tvStatus = null, now = Date.now(), fetcher = (...a) => fetch(...a), sources = null } = {}) {
+  const geopolitics = geopoliticsModeOf(env) !== "off";
+  sources = sources ?? newsSourcesFor(geopoliticsModeOf(env));
   const primary = newsSource(env) === "rss";
   // The switch turns the shadow off only while TradingView is the source: in rss mode this run is the news.
   if (!primary && String(env?.NEWS_SHADOW_MODE ?? "on").trim().toLowerCase() === "off") return { status: "off" };
@@ -175,7 +208,7 @@ export async function runNewsShadow(env, { tvArticles = [], tvStatus = null, now
   const failuresOf = (id) => Number(previous[id]?.consecutive_failures) || 0;
   const results = await Promise.all(sources.map((s) => inBackoff(s, failuresOf(s.id), now)
     ? Promise.resolve({ id: s.id, ok: false, status: null, skipped: "backoff", ms: 0, items: [] })
-    : fetchSource(s, fetcher)));
+    : fetchSource(s, fetcher, geopolitics)));
   for (const r of results) r.consecutive_failures = r.ok ? 0 : r.skipped ? failuresOf(r.id) : failuresOf(r.id) + 1;
   const seen = new Set();
   const items = [];

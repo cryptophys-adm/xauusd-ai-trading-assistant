@@ -1,7 +1,7 @@
 // News without TradingView, in shadow (owner 2026-11-14; docs/RFC_CONTENT_AGENT.md P0).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { rssArticles, newsSource, shadowStore, carryOverShadow, readRssPull, SHADOW_PREFIX, CARRY_OVER_MARKER, RSS_LAST_KEY, RSS_SEEN_KEY, FIRST_SEEN_MAX_AGE_MS, parseFeed, parseGdelt, symbolsOf, similarity, compareWithTradingView, runNewsShadow, readNewsShadow, inBackoff, NEWS_SOURCES, BACKOFF_AFTER_FAILURES, ITEMS_PREFIX, readShadowDays, shadowReport, shadowItemsSince, timeMs } from "../src/news-sources.mjs";
+import { rssArticles, newsSource, shadowStore, carryOverShadow, readRssPull, SHADOW_PREFIX, CARRY_OVER_MARKER, RSS_LAST_KEY, RSS_SEEN_KEY, FIRST_SEEN_MAX_AGE_MS, parseFeed, parseGdelt, symbolsOf, similarity, compareWithTradingView, runNewsShadow, readNewsShadow, inBackoff, NEWS_SOURCES, BACKOFF_AFTER_FAILURES, ITEMS_PREFIX, readShadowDays, shadowReport, shadowItemsSince, timeMs, geopoliticsModeOf, newsSourcesFor, GEOPOLITICS } from "../src/news-sources.mjs";
 
 class MemoryKV { constructor() { this.map = new Map(); } async get(k) { return this.map.has(k) ? this.map.get(k) : null; } async put(k, v) { this.map.set(k, v); } }
 const NOW = Date.parse("2026-11-16T14:05:00Z");
@@ -319,4 +319,37 @@ test("TV-exit #4: the new sources, their topics, and a feed item's description a
   assert.equal(NEWS_SOURCES.find((s) => s.id === "mining_gold").topic, undefined);
   const items = parseFeed(`<rss><channel><item><title>Gold steady</title><link>https://x.example/1</link><description><![CDATA[<p>Gold held near $4,000 as traders awaited data.</p>]]></description></item></channel></rss>`);
   assert.equal(items[0].summary, "Gold held near $4,000 as traders awaited data.");
+});
+
+// NEWS_GEOPOLITICS_MODE (owner 2026-12-05: "pastikan geo politic juga menjadi issue related"; code default off, wrangler
+// "record"): record and on tag geopolitical headlines GEOPOLITICS and ask GDELT for them; off is today's run exactly.
+test("NEWS_GEOPOLITICS_MODE: off by default; record and on tag geopolitics and widen GDELT; off is unchanged", async () => {
+  assert.deepEqual(["", undefined, "nope", "OFF", "record", " On "].map((v) => geopoliticsModeOf({ NEWS_GEOPOLITICS_MODE: v })), ["off", "off", "off", "off", "record", "on"]);
+  assert.equal(geopoliticsModeOf({}), "off");
+  const geo = { geopolitics: true };
+  // Off (no flag): never tagged, so a geopolitical-only headline stays irrelevant, as before.
+  assert.deepEqual(symbolsOf("Missile strikes hit Kyiv as Russia escalates"), []);
+  assert.deepEqual(symbolsOf("Missile strikes hit Kyiv as Russia escalates", null, geo), [GEOPOLITICS]);
+  assert.deepEqual(symbolsOf("EU agrees new sanctions package", null, geo), [GEOPOLITICS]);
+  assert.deepEqual(symbolsOf("Gold jumps on safe-haven demand after Middle East air strikes", null, geo), ["OANDA:XAUUSD", GEOPOLITICS]);
+  assert.deepEqual(symbolsOf("Oil rises as Houthi attacks disrupt Red Sea shipping", null, geo), ["TVC:USOIL", GEOPOLITICS]);
+  assert.deepEqual(symbolsOf("Ceasefire talks resume in Gaza", null, geo), [GEOPOLITICS]);
+  for (const t of ["Dock workers strike at Rotterdam", "Trade tension eases in equity markets", "Strike price data for options"]) assert.deepEqual(symbolsOf(t, null, geo), [], t);
+  // GDELT: off asks exactly what it asked; record and on also ask for geopolitics.
+  assert.equal(newsSourcesFor("off"), NEWS_SOURCES);
+  const url = (mode) => decodeURIComponent(newsSourcesFor(mode).find((x) => x.id === "gdelt").url);
+  assert.ok(!/geopolitical|sanctions|safe haven/.test(url("off")));
+  for (const mode of ["record", "on"]) for (const w of ["geopolitical", "sanctions", '"safe haven"']) assert.ok(url(mode).includes(w), `${mode}: ${w}`);
+  assert.deepEqual(newsSourcesFor("record").filter((x) => x.id !== "gdelt"), NEWS_SOURCES.filter((x) => x.id !== "gdelt"), "the feeds are the same");
+  // A run: the geopolitical-only headline is kept under record only; the rest of the run is identical.
+  const GEO_RSS = `<rss><channel><item><title>Gold climbs as the dollar slips</title><link>https://a.example/1</link><pubDate>${new Date(NOW - 10 * 60_000).toUTCString()}</pubDate></item><item><title>Missile strikes hit Kyiv overnight</title><link>https://a.example/2</link><pubDate>${new Date(NOW - 20 * 60_000).toUTCString()}</pubDate></item></channel></rss>`;
+  const run = async (mode) => {
+    const kv = new MemoryKV();
+    const r = await runNewsShadow({ OAUTH_STORE: kv, ...(mode ? { NEWS_GEOPOLITICS_MODE: mode } : {}) }, { now: NOW, fetcher: async () => new Response(GEO_RSS), sources: [{ id: "a", kind: "rss", url: "https://a.example/rss" }] });
+    return { r, last: JSON.parse(await kv.get("news:shadow:last")) };
+  };
+  const off = await run(null), rec = await run("record");
+  assert.deepEqual(off.last.headlines.map((h) => h.title), ["Gold climbs as the dollar slips"]);
+  assert.deepEqual(rec.last.headlines.map((h) => h.title), ["Gold climbs as the dollar slips", "Missile strikes hit Kyiv overnight"]);
+  assert.deepEqual([off.r.sources.a.relevant, rec.r.sources.a.relevant], [1, 2]);
 });
