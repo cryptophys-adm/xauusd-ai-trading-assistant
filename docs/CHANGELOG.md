@@ -5,6 +5,30 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-06
+- feat(decision): SW2, two composite voices: Macro (the fundamental voice) and Technical (the rule-based chart-reading voice). Owner 2026-12-06: "macro adalah suara dari fundamental dan trend tf diganti technical sekarang suara gabungan dari trend tf dan semua technical" (live, no switch).
+  - **Macro.** Parts: the dollar and yields (`MACRO_DRIVERS`), the economic calendar (`MACRO_CALENDAR`, 0.02, every impact, always on) and News Daily (`NEWS`). The Macro War Room is context (`counts: false`); its stored weight goes to the dollar and yields. The NEWS and CALENDAR cards retire, and the calendar's old weight is spread in proportion. The composite sentiment reads the Macro lean.
+  - **Technical.** It replaces TREND_TF, KEY_LEVELS, REGIME and SESSION. Parts:
+    - trend timeframes;
+    - zones & key levels (one part on `KEY_LEVELS`, a same-source duplicate);
+    - regime;
+    - session (SW2c, London and New York);
+    - structure, liquidity, AMD, patterns (four TFs, forming and fit) and harmonics (six TFs, by stage), each on a new `TECH_*` key at 1.00 %.
+    - The four old parts are scaled so the card total is kept. Part floor 0.5 %, card cap 0.28.
+  - **One object, one vote.** Plans carry `source_refs`. An object a speaking live agent trades leaves the matching Technical part and is marked `excluded_by` in its refs. A part with every object excluded is `voted_elsewhere`. Shadow agents exclude nothing.
+  - **Weights.** Every stored or tuned set is folded on read (`sw2Weights`); nothing is written. The tuner tunes 18 keys with per-part floors and card bounds.
+  - **Record and read.** Each part records lean, side, weight, share, status, counts, at, reason, tf, tf_leans and refs (`src/witness-parts.d.mts`). `GET /api/decision/parts` serves both cards, viewer-safe.
+  - **Rename.** POSITIONING is labelled "Risk Management", role "crowding and flow risk (CFTC COT)"; the key stays.
+  - **Era token.** `witness_rule` "sw2"; `ruleVersionOf` ends `+witness_rule@sw2`, so the mode evidence restarts.
+  - **ENGINE hashes unchanged** (f655bd9f / 88a589e8). Rollback: revert the PR.
+  - **Frozen capture against main (80 cases each).** No stance, trade, EA signal or allowed side changed.
+    - Under B-11: the quorum moved in all 80 (score by at most 0.04, mean 0.015). Side checks flipped: quorum 12 to pass and 2 to fail; `no_veto` 20 to pass.
+    - Under the live tuned set: the score moved by at most 0.07 (mean 0.03). Side checks flipped: quorum 10 to pass and 6 to fail; `no_veto` 20 to pass.
+    - Management's power moved by at most 0.04 (B-11) and 0.07 (live set).
+    - The `no_veto` flips are the swing composite-sentiment veto. It now reads the Macro card lean, which in the capture is milder than the raw news composite it read before.
+  - **Tests.**
+    - New: SM-1..7, ST-1..6, TP-1..5, EX-1..7, DP-1..3.
+    - Updated: HPM-4 allows `src/technical-parts.mjs` as the fourth detector path (detector and reading only).
+    - Re-pinned: RW-2, ZA-15, ZA-18, ZS-8, Z0-9, Z1a-6, Z1b-6, MSR-1, MSH-15, EZ11, TK5. The Gating and Zones fixtures were regenerated.
 - docs(ns1): `docs/NO_SHADOW_PLAN.md`, the no-shadow inventory for the owner's 2026-12-06 decision ("tidak ada lagi agent shadow … sebelum 20 dec … kecuali aether tuning"). One row per item still in record or shadow on main. Each row gives what on does, its execution impact, the read-only record evidence (price-free), readiness, the proposed wave (W1 9 Dec, W2 14 Dec, W3 17 Dec) and whether an Aether-managed setting fits better. Most listed items are already on in production through the owner's FS1 overrides, so the remaining work is a config catch-up. Documentation only: no switch, config or code change.
 - feat(decision): SW1b, MACRO and MACRO_DRIVERS are one witness; its evidence goes under Fundamental > Macro Room. Owner 2026-12-06, ~01:40Z: "kompromikan sebagai witness dan evidencenya di fundamental" (live, no switch, as SW1). The Macro War Room's Dollar and Rates analysts read the same DXY and US 10-year as the dollar-and-yields lean.
   - **One card.** Key `MACRO`, "Macro", "macro room + dollar and yields", weighing w_MACRO + w_MACRO_DRIVERS of the weights in force: B-11 0.0315 + 0.0237 = 0.0552; the live tuned set 0.0383 + 0.112 = 0.1503.
