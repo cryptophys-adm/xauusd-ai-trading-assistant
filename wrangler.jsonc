@@ -143,6 +143,8 @@
     // orb_breakout, pattern_curve and pattern_bars are back in shadow (still recorded and measured, never chosen). The owner can move
     // any agent back without a PR: Settings › Feature switches, "Live strategy agents" (FS1).
     "STRATEGY_AGENTS_LIVE": "sweep_reversal,breakout_retest,pattern_peaks,pattern_lines,pattern_pole,pattern_gaps,pattern_legs,pattern_event",
+    // AG1 (src/agent-policy.mjs): the strategy agent policy computes and stores its statuses beside today's; the owner flips it to on.
+    "AGENT_POLICY_MODE": "record",
     "STRATEGY_EXECUTION": "on",
     // Model migration (owner decision 2026-11-07): glm-5.3-flash and nemotron-3-120b-a12b stop
     // answering on 2026-11-20. The news chain and the H1 Reasoner run on gpt-oss-120b.

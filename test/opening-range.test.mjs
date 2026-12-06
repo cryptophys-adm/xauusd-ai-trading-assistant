@@ -142,7 +142,7 @@ test("ORB-6 the switches: shadow in the shipped wrangler.jsonc since PR-RFC3 (ow
   const text = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
   const live = text.match(/"STRATEGY_AGENTS_LIVE":\s*"([^"]*)"/)[1];
   assert.ok(!live.split(",").includes("orb_breakout"), "PR-RFC3: demoted to shadow (rfc1-report.md §A: own -0.90R on 14)");
-  assert.equal(agentStatuses({ STRATEGY_AGENTS_LIVE: live }).orb_breakout, "shadow", "still computed and recorded");
+  assert.equal(agentStatuses({ STRATEGY_AGENTS_LIVE: live }).orb_breakout, "suspended", "still computed and recorded");
   assert.equal(agentStatuses({ STRATEGY_AGENTS_LIVE: `${live},orb_breakout` }).orb_breakout, "live", "the owner's live set brings it back");
   assert.equal(agentStatuses({ STRATEGY_AGENTS_LIVE: live, STRATEGY_AGENTS_OFF: "orb_breakout" }).orb_breakout, "off");
   assert.deepEqual([orbMode({}), orbMode({ STRATEGY_AGENTS_OFF: "Orb_Breakout" }), orbMode({ STRATEGY_AGENTS_MODE: "off" })], ["on", "off", "off"]);

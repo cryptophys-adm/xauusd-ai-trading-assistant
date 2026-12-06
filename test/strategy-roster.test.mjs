@@ -22,7 +22,7 @@ test("SR1 the first run sends the roster once; nothing when nothing changed", as
   assert.equal(sent.length, 1);
   const [head, line, ...rest] = sent[0].split("\n");
   assert.deepEqual([head, rest], ["XAUUSD STRATEGY AGENTS", []], "one line");
-  assert.match(line, new RegExp(`^The roster: ${AGENT_IDS.length} strategy agents\\. Live: Zone pullback v1, Sweep reversal v1, Reversal tops and bottoms v1\\. Shadow: .+\\. Off: Range fade v1\\.$`));
+  assert.match(line, new RegExp(`^The roster: ${AGENT_IDS.length} strategy agents\\. Live: Zone pullback v1, Sweep reversal v1, Reversal tops and bottoms v1\\. Suspended: .+\\. Off: Range fade v1\\.$`));
   assert.doesNotMatch(line, NO_PRICE);
   assert.deepEqual(JSON.parse(m.get(AGENT_BREAKER_KEY)).roster, agentRoster(env));
   assert.deepEqual(JSON.parse(m.get(AGENT_BREAKER_KEY)).ids, []);
@@ -36,13 +36,13 @@ test("SR2 one line per change: moved, added, removed, version-bumped", async () 
   assert.deepEqual(Object.keys(now), AGENT_IDS);
   assert.deepEqual(now.zone_pullback, { status: "live", version: 1 });
   assert.deepEqual(rosterLines(now, now), []);
-  const before = { ...now, sweep_reversal: { status: "shadow", version: 1 }, range_fade: { status: "live", version: 0 }, ghost_agent: { status: "live", version: 2 } };
+  const before = { ...now, sweep_reversal: { status: "suspended", version: 1 }, range_fade: { status: "live", version: 0 }, ghost_agent: { status: "live", version: 2 } };
   delete before.pattern_inside;
   assert.deepEqual(rosterLines(before, now), [
-    "Sweep reversal moves from shadow to live.",
+    "Sweep reversal moves from suspended to live.",
     "Range fade is now v1 (was v0).",
-    "Range fade moves from live to shadow.",
-    "Inside the pattern joins the roster: v1, shadow.",
+    "Range fade moves from live to suspended.",
+    "Inside the pattern joins the roster: v1, suspended.",
     "ghost_agent leaves the roster."
   ]);
   // Through the KV value: the switches move an agent, and only that line is sent.
@@ -50,7 +50,7 @@ test("SR2 one line per change: moved, added, removed, version-bumped", async () 
   m.set(AGENT_BREAKER_KEY, JSON.stringify({ ids: [], roster: agentRoster({}) }));
   const moved = await syncAgentBreaker({ ...env, SIGNAL_CACHE }, [], { send: async (t) => { sent.push(t); } });
   assert.deepEqual(moved.roster, { status: "changed", told: 1 });
-  assert.deepEqual(sent, ["XAUUSD STRATEGY AGENTS\nSweep reversal moves from shadow to live."]);
+  assert.deepEqual(sent, ["XAUUSD STRATEGY AGENTS\nSweep reversal moves from suspended to live."]);
   assert.deepEqual(JSON.parse(m.get(AGENT_BREAKER_KEY)).roster, agentRoster(env));
 });
 

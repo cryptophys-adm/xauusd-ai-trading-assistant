@@ -3,6 +3,7 @@
 // doctrine-in-force values of the omega.* facts, each within its fact's bound) into KV omega:policy;
 // applyOmegaPolicy (src/omega-broker.mjs) applies it within Omega's own hard bounds, only while the
 // owner's switch is on. Nothing here changes a setting.
+import { storeAgentPolicyKnobs } from "./agent-policy.mjs";
 import { OMEGA_POLICY_KEY } from "./omega-broker.mjs";
 import { storeLensPolicy } from "./lens-policy.mjs";
 import { storeMizanPolicy } from "./mizan-witness.mjs";
@@ -37,6 +38,8 @@ export async function pullOmegaPolicy(env, { now = Date.now() } = {}) {
     const lensPack = typeof env.AETHER.lensPolicy === "function" ? await env.AETHER.lensPolicy() : pack;
     lens = await storeLensPolicy(env, lensPack, { now });
   } catch { lens = null; }
+  // AG1 (src/agent-policy.mjs): the agent policy's knobs from the same pack (agent_policy.*), clamped to their bounds.
+  try { await storeAgentPolicyKnobs(env, pack, { now }); } catch { /* the anchors stand */ }
   // MZ1 / B26: also pull the Mizan Oracle witness knobs and parity.mizan_before_parity boolean from Aether's effective doctrine.
   try {
     if (typeof env?.AETHER_READER?.overview === "function") {
