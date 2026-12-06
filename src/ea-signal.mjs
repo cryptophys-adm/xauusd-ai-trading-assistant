@@ -42,6 +42,8 @@ import { liquidityFields, readLiquidityState } from "./liquidity-lens.mjs";
 import { lensKnobs, readLensState } from "./lens-policy.mjs";
 import { limitFirstSignalFields } from "./limit-first.mjs";
 import { smcConfirm5m, smcConfirmMode, SMC_CONFIRM_RULE } from "./smc-confirm.mjs";
+import { limitSignalOn, entryDecisionOf, withLimitLife, smcGates } from "./limit-signal.mjs";
+import { trendContinuationOn, continuationOf, withContinuation } from "./trend-continuation.mjs";
 
 export const EA_SIGNAL_VERSION = "cryptophys.ea-signal.v1";
 const H1_MS = 3_600_000;
@@ -310,7 +312,9 @@ async function cellGateInputs(env, { now }) {
   // PR-G2.4: each cell's status under the owner's bar (the code's: the stored cells as they are).
   const { cells_all: cellsAll, ...base } = await cellGateBase(env, { now });
   // CGE1: CELL_GATE_EVIDENCE_MODE "on" reads the cells with every decision's range plans (src/plan-learning.mjs gateCellsOf).
-  return { ...base, cells: regateCells(gateCellsOf({ cells: base.cells, cells_all: cellsAll }, env), cellGateOf(env)), probation };
+  // CGE2: "trend" drops only the evidence count (src/htf-cells.mjs applyCellGate); "on" passes no mode (as before).
+  const mode = rangeCellGateMode(env);
+  return { ...base, cells: regateCells(gateCellsOf({ cells: base.cells, cells_all: cellsAll }, env), cellGateOf(env)), probation, ...(mode === "trend" ? { mode } : {}) };
 }
 async function cellGateBase(env, { now }) {
   if (cellMemo.inputs && now - cellMemo.at < BASIS_TTL_MS) return cellMemo.inputs;
@@ -362,12 +366,14 @@ export function blackoutWindow(env) {
 }
 
 /**
- * Range mode's cell gate: "on" unless RANGE_CELL_GATE is "off" (FS1 emergency stop, PR-G2.1; the Gating view and the panel
- * read it here). eaSignal keeps its own inline read of the same rule: eaSignal is hashed (ENGINE_CODE), and a refactor of
- * its text would move ENGINE_CODE_HASH for nothing. test/gating-phase2.test.mjs G21-6 pins the two rules equal.
+ * Range mode's cell gate: "on" unless RANGE_CELL_GATE is "off" (FS1 emergency stop, PR-G2.1) or "trend" (CGE2: the HTF
+ * trend filter and the probation without the evidence count); the Gating view, the panel, the pre-council gates and
+ * cellGateInputs read it here. eaSignal keeps its own inline read of "off": eaSignal is hashed (ENGINE_CODE), and a refactor
+ * of its text would move ENGINE_CODE_HASH for nothing. test/gating-phase2.test.mjs G21-6 pins the two rules equal on "off".
  */
 export function rangeCellGateMode(env) {
-  return String(env?.RANGE_CELL_GATE ?? "on").trim().toLowerCase() === "off" ? "off" : "on";
+  const v = String(env?.RANGE_CELL_GATE ?? "on").trim().toLowerCase();
+  return v === "off" ? "off" : v === "trend" ? "trend" : "on";
 }
 
 // K1 (cost brief 2026-11-27, orchestrator OK): the signal needs only the last closed 5m bars of the feed (the market price
@@ -404,6 +410,27 @@ export async function readFeedCandles(env, { now = Date.now() } = {}) {
   return full;
 }
 
+/** TC1: the continuation of a left-behind limit on the feed's 5m bars (the series when the tail is short); as it is on any error. */
+export async function continuationSignal(env, sig, entry, tcs, feedCandles, now) {
+  try {
+    const bars = feedCandles.length >= SMC_CONFIRM_RULE.maxBars ? feedCandles : await smcSeries(env, now);
+    return withContinuation(sig, continuationOf(entry.trade, tcs, bars, { now, atrH1: entry?.strategy?.atr_h1 ?? null }), tcs);
+  } catch { return sig; }
+}
+
+/** LS1: a reader of the carried limit's own decision (by its key, one D1 read per key per isolate); never throws. */
+let carriedMemo = { key: null, db: null, d: null };
+export function resetCarriedDecisionMemoForTests() { carriedMemo = { key: null, db: null, d: null }; }
+export async function carriedDecisionReader(env, key) {
+  if (!(carriedMemo.key === key && carriedMemo.db === env?.DB)) {
+    let d = null;
+    try { const row = await env.DB.prepare("SELECT decision_json FROM engine_decisions WHERE decision_key = ?").bind(String(key)).first(); d = row?.decision_json ? JSON.parse(row.decision_json) : null; } catch { d = null; }
+    carriedMemo = { key, db: env?.DB, d };
+  }
+  const d = carriedMemo.d;
+  return (k) => (d?.decision_key === k ? d : null);
+}
+
 export async function eaSignal(env, { now = Date.now(), control: controlIn = null } = {}) {
   const envKill = String(env?.EA_SIGNALS_ENABLED ?? "true").trim().toLowerCase() === "false";
   // The bridge sync passes the control it read in the same moment, so the kill switch is read once a sync.
@@ -430,6 +457,9 @@ export async function eaSignal(env, { now = Date.now(), control: controlIn = nul
     });
     if (active.length) { blackout = true; blackoutReason = active.map((e) => e.title ?? e.event ?? e.name ?? "high-impact USD event").join("; ").slice(0, 160); }
   } catch { blackout = false; }
+  // LS1 (src/limit-signal.mjs): under the decision's LIMIT_SIGNAL_MODE "on", a WAIT that carries an earlier limit trades
+  // that limit's own decision (read once per carried key); every other decision is its own entry, as before.
+  const entry = engine && limitSignalOn(decision)?.would_place === "carry" ? entryDecisionOf(decision, await carriedDecisionReader(env, decision.limit_signal.signal_id)) : decision;
   let marketPrice = null, marketMs = null, feedCandles = [];
   try {
     feedCandles = await readFeedCandles(env, { now });
@@ -438,7 +468,7 @@ export async function eaSignal(env, { now = Date.now(), control: controlIn = nul
   } catch { marketPrice = null; }
   // The live 5m confirmation (verified while the 5m Prophet implementation is parity-approved) for a market entry.
   let liveM5 = null;
-  if (engine && decision?.trade?.action === "ENTER_MARKET") { try { liveM5 = (await liveM5Inputs(env, { now }))?.confirmation ?? null; } catch { liveM5 = null; } }
+  if (engine && entry?.trade?.action === "ENTER_MARKET") { try { liveM5 = (await liveM5Inputs(env, { now }))?.confirmation ?? null; } catch { liveM5 = null; } }
   // The broker's 5m lane (docs/RFC_OMEGA_5M_EXECUTION.md): the trigger and, for Omega, the 5m stop and management fields.
   const broker = await readBrokerTrigger(env, { now });
   if (engine) {
@@ -452,15 +482,21 @@ export async function eaSignal(env, { now = Date.now(), control: controlIn = nul
       } catch { basis = null; }
       basisMemo = { at: now, basis };
     }
-    const out = { ...eaSignalFromDecision({ decision, kill, killSource, paused, blackout, blackoutReason, marketPrice, marketMs, now, liveM5, broker }), ...brokerTriggerFields(broker), ...managementFields(await withHistory(env, decision), { basis }), ...(await liquiditySignalFields(env, { now, mode: typeof decision?.trading_mode === "string" ? decision.trading_mode : "intraday" })), source: "decision_engine" };
+    const out = { ...withLimitLife(eaSignalFromDecision({ decision: entry, kill, killSource, paused, blackout, blackoutReason, marketPrice, marketMs, now, liveM5, broker }), decision), ...brokerTriggerFields(broker), ...managementFields(await withHistory(env, decision), { basis }), ...(await liquiditySignalFields(env, { now, mode: typeof decision?.trading_mode === "string" ? decision.trading_mode : "intraday" })), source: "decision_engine" };
     // The grid's adapted entry and stop per strategy x regime (src/grid-adapt.mjs, owner 2026-11-17): plan by default.
-    const adapted = gridAdaptMode(env) === "live" ? applyGridChoice(out, { decision, choices: await readGridChoices(env) }) : out;
+    const adapted = gridAdaptMode(env) === "live" ? applyGridChoice(out, { decision: entry, choices: await readGridChoices(env) }) : out;
     // Range mode step 1 (owner 2026-11-18, src/htf-cells.mjs): a range strategy trades only with the H4/D1 trend and only in a
-    // cell whose evidence passes. RANGE_CELL_GATE "off" stops the gate (emergency only).
+    // cell whose evidence passes. RANGE_CELL_GATE "off" stops the gate (emergency only); "trend" (CGE2) drops only the evidence.
     // Range mode (owner 2026-11-18): only the range strategies, and only while the decision's 1H regime ranges.
     const ranged = applyRangeMode(adapted, { regime: decision?.context?.regime_1h ?? null });
     const celled = String(env?.RANGE_CELL_GATE ?? "on").trim().toLowerCase() === "off" ? ranged : applyCellGate(ranged, await cellGateInputs(env, { now }));
-    const gated = smcConfirmMode(env) === "on" && (celled.side === "BUY" || celled.side === "SELL") ? applySmcConfirmGate(celled, await smcConfirmFor(env, celled, feedCandles, now)) : celled;
+    // TC1 (src/trend-continuation.mjs): under the limit's TREND_CONTINUATION_MODE "on", a limit a strong side left behind
+    // turns into a market entry (same id) once the 5m structure confirms; its own confirmation stands for the gate below.
+    const tcs = trendContinuationOn(entry);
+    const conv = tcs && celled.action === "ENTER_LIMIT" && (celled.side === "BUY" || celled.side === "SELL") && celled.signal_id === entry?.decision_key
+      ? await continuationSignal(env, celled, entry, tcs, feedCandles, now) : celled;
+    // LS1: under the decision's LIMIT_SIGNAL_MODE "on" the 5m confirmation gates a market entry only (smcGates).
+    const gated = smcConfirmMode(env) === "on" && (conv.side === "BUY" || conv.side === "SELL") && smcGates(conv, decision) && conv.trend_continuation !== true ? applySmcConfirmGate(conv, await smcConfirmFor(env, conv, feedCandles, now)) : conv;
     // The strategy arm (owner 2026-11-17): read again at signal time, so a disarm stops entries before the next decision.
     if (strategyArmMode(env) === "live") return applyArmGate(gated, await readArmState(env));
     return gated;

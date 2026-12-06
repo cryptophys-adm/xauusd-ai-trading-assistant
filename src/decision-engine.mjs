@@ -36,6 +36,9 @@
 // The server never sizes a position; prices come only from the key-level plan.
 
 import { feedLabel, latestM1Close } from "./feed.mjs";
+import { limitSignalMode, limitSignalStamp } from "./limit-signal.mjs";
+import { limitRrMode, limitRrStamp, applyLimitRr, limitTpMaxR } from "./limit-rr.mjs";
+import { trendContinuationMode, trendContinuationStamp } from "./trend-continuation.mjs";
 import { decidePriceGateMode, decidePriceGateStamp, applyDecidePriceGate } from "./decide-price-gate.mjs";
 import { goldClosedAt, nextGoldChange, SESSIONS, nyHour } from "./market-hours.mjs";
 import { harmonicPrzCautions } from "./harmonic-prz-levels.mjs";
@@ -73,11 +76,15 @@ import { agentVetoRuleOf, resolveAgentVetoRule, A6_MIN_ONE_SIDED } from "./agent
 import { roomBreakoutWaiveOf, roomWaiverFor, resolveRoomBreakoutWaive, loadRoomCorridors } from "./room-waive.mjs";
 import { freshPatternModeOf, resolveFreshPatternMode, freshPlansRecord } from "./fresh-pattern.mjs";
 import { smcZoneAheadMode, smcVerdictOf, smcZoneAheadCheck, smcZoneAheadRecord, SMC_ZONE_AHEAD_CHECK } from "./smc-zone-ahead.mjs";
-import { aroundSet, zoneAheadMode, zoneAheadChecks, zoneAheadCheck, zonePlanPasses, zoneAimMode, zoneAimHeld, zoneFactorOf, zoneAheadSd } from "./zone-types.mjs";
+import { aroundSet, zoneAheadMode, zoneAheadChecks, zoneAheadCheck, zonePlanPasses, zoneAimMode, zoneAimHeld, zoneFactorOf, zoneAheadSd, withZoneAhead } from "./zone-types.mjs";
 import { sessionRangeReading, orbMode } from "./opening-range.mjs";
 import { analyzeAmd, amdReading, amdMode } from "./amd-analyzer.mjs";
 import { amdInputsOf, footprintStatusOf } from "./amd-inputs.mjs";
 import { mssWitnessMode, mssReading, withMssWitness, mssWitnessRecord } from "./mss-witness.mjs";
+import { withoutStrategyWitness, WITNESS_RULE } from "./strategy-witness.mjs";
+import { macroPartWeights, macroQuorumParts, mergeMacroCards } from "./macro-witness.mjs";
+import { keyLevelSetRecord, klsInForce } from "./key-level-set.mjs";
+import { wornZoneObstacleRecord, isWornZone, withQuorum, zoneSkip, trendExempt } from "./worn-zone-obstacle.mjs";
 import { ictSetupMode, analyzeIctSetup, ictConflictCaution, ictConfluenceNote, ictSetupRecord } from "./ict-setup.mjs";
 import {
   amdManipulationGuardMode, amdCorroborationMode, corroborationSides, counterAbsorptionCaution, gateDistributionPlans,
@@ -116,6 +123,9 @@ export const WITNESS_WEIGHTS = Object.freeze({ D1: 0.1667, H4: 0.1667, H1: 0.166
 // CALENDAR (owner 2026-11-12: "horizon news release mempengaruhi bobot", 0.08): the economic calendar
 // counts only inside a release's horizon. The other witnesses gave it 0.08 in proportion (the session's
 // 0.02 floor kept), so outside a horizon, when CALENDAR drops out, their shares are the B-11 ones.
+// SW1b (owner 2026-12-06: "kompromikan sebagai witness dan evidencenya di fundamental"): one MACRO witness card, the macro
+// room and the dollar and yields (src/macro-witness.mjs). The weight sets keep a key per part (MACRO the room's, MACRO_DRIVERS
+// the dollar and yields'), so a stored or tuned set keeps its own split; the card weighs their sum (0.0315 + 0.0237 here).
 export const EXTENDED_WITNESS_WEIGHTS = Object.freeze({ D1: 0.1263, H4: 0.1263, H1: 0.1263, M15: 0.0947, NEWS: 0.0632, MACRO: 0.0315, STRATEGY: 0.0632, KEY_LEVELS: 0.0395, REGIME: 0.0395, TREND_TF: 0.0395, MACRO_DRIVERS: 0.0237, SESSION: 0.02, CALENDAR: 0.08, STRATEGY_AGENTS: 0.1263 });
 /**
  * The witness weights in force: the auto-tuned set the run loaded (env.DYNAMIC_WITNESS_WEIGHTS, from
@@ -135,6 +145,8 @@ export const LEAN = 0.15;
 export const QUORUM_DECAY_PER_HOUR = 0.9;
 export const MIN_RRR = STRATEGY_PARAMS.min_rrr;
 export const MIN_CONFIDENCE = STRATEGY_PARAMS.min_confidence;
+/** The witness rule each decision record carries (`witness_rule`, as `confidence_prompt` carries its wording); src/strategy-witness.mjs. */
+export { WITNESS_RULE };
 /** The council's confidence wording: "v2" defines it as its own judgement of the stance (owner 2026-11-17, fix b). */
 export const COUNCIL_CONFIDENCE_PROMPT = "v2";
 export const COUNCIL_DEADLINE_MS = 90_000;
@@ -255,11 +267,14 @@ export function witnessCards({ global = null, strategy = null, context = {}, env
   // extended witnesses hold their designed 20 % instead of being added on top of a full set.
   const W = activeWitnessWeights(env);
   const cards = [];
+  // SW1b: under the weighted set the MACRO row is the room's part of the merged MACRO witness, at the room's own weight
+  // (macroPartWeights); the drivers' part joins it below.
+  const macroW = decisionWeightedEnabled(env) ? macroPartWeights(W) : null;
   for (const key of ["D1", "H4", "H1", "M15", "NEWS", "MACRO"]) {
     const t = rows.get(key);
     const lean = isNum(t?.lean) ? r2(t.lean) : null;
     cards.push({
-      key, label: t?.label ?? key, role: t?.role ?? null, weight: W[key],
+      key, label: t?.label ?? key, role: t?.role ?? null, weight: key === "MACRO" && macroW ? macroW.room : W[key],
       available: Boolean(t?.available) && lean != null, stale: Boolean(t?.stale), lean, side: sideOf(lean),
       decision: t?.action ?? null, confidence: isNum(t?.confidence) ? r2(t.confidence) : null, summary: clip(t?.summary, 400) || null, at: t?.at ?? null
     });
@@ -290,7 +305,11 @@ export function witnessCards({ global = null, strategy = null, context = {}, env
     push("KEY_LEVELS", "Key levels", "price vs zones", ind.key_levels);
     push("REGIME", "Regime", "1H trend quality", ind.regime);
     push("TREND_TF", "Trend TF", "price vs averages", ind.trend_tf);
-    push("MACRO_DRIVERS", "Macro drivers", "dollar and yields", ind.macro_drivers);
+    // SW1b: the dollar and yields are the second part of the MACRO witness, no card of their own (src/macro-witness.mjs).
+    const md = ind.macro_drivers;
+    const drivers = { key: "MACRO_DRIVERS", weight: macroW?.drivers ?? 0, available: isNum(md?.lean), stale: md?.stale === true, lean: isNum(md?.lean) ? md.lean : null, summary: md?.summary ?? null };
+    const mi = cards.findIndex((c) => c.key === "MACRO");
+    if (mi >= 0) cards[mi] = mergeMacroCards(cards[mi], drivers, { driversAsOf: md?.as_of ?? null });
     const cw = calendarWitness(context?.calendar ?? null);
     cards.push({ key: "CALENDAR", label: "Calendar", role: "release horizon", weight: W.CALENDAR ?? EXTENDED_WITNESS_WEIGHTS.CALENDAR, available: isNum(cw?.lean), stale: false, lean: isNum(cw?.lean) ? cw.lean : null, side: sideOf(cw?.lean), decision: null, confidence: null, summary: cw?.summary ?? null, at: null, phase: cw?.phase ?? null });
     const se = context?.session;
@@ -310,8 +329,23 @@ const _decayFactor = (c, now, decayPerHour) => {
   return Math.pow(f, ageHours);
 };
 export function quorumOf(cards, { now = Date.now(), decayPerHour = QUORUM_DECAY_PER_HOUR, analytics = null } = {}) {
-  const counting = (cards || []).filter((c) => c.available && !c.stale && isNum(c.lean));
+  // SW1 (src/strategy-witness.mjs): a card marked quorum: false (the STRATEGY card, context only) stays for the council and
+  // the record but never counts; no other card carries the mark.
+  const counting = (cards || []).filter((c) => c.available && !c.stale && isNum(c.lean) && c.quorum !== false);
+  const discounts = analytics?.quorum_weighting_input?.agent_weight_discounts;
   const decayed = counting.map((c) => {
+    // SW1b: the merged MACRO card counts each part at its share of the card's weight, its own age and its own discount
+    // (keyed MACRO and MACRO_DRIVERS, as the two cards were), so with both parts counting the score is the two cards'.
+    const parts = macroQuorumParts(c);
+    if (parts && parts.length) {
+      let pw = 0, pl = 0;
+      for (const [k, w0, lean, p] of parts) {
+        let w = w0 * _decayFactor(p, now, decayPerHour);
+        if (discounts?.[k] !== undefined) w *= discounts[k];
+        pw += w; pl += w * lean;
+      }
+      return { ...c, lean: pw > 0 ? pl / pw : c.lean, _w: pw };
+    }
     let w = c.weight * _decayFactor(c, now, decayPerHour);
     // Apply agent-level compliance discount or stuck disqualification from Nexus Analytics & Intelligent Aether
     if (analytics?.quorum_weighting_input?.agent_weight_discounts?.[c.key] !== undefined) {
@@ -672,7 +706,8 @@ export function guardrailsFor(dir, { cards, quorum, strategy, inputs = {}, macro
   // quorum and the agents' consensus are already made (assess); a copy that fails the reward gate keeps the base.
   const aim = zoneAimMode(env, inputs.modes ?? null);
   const basePlan = planForDirection(strategy, dir, { scalp: nearest, slBuffer: slBufferArgs(env, { strategy, inputs }) });
-  const plan = aim ? zoneAimHeld(basePlan, ...zoneAimArgs(strategy, dir, aim, tp1KeyZoneMode(env) === "on", DEFAULT_AGENT), (p) => agentPlanPasses(p, { target_rule: nearest ? "nearest" : "rrr", min_rrr: MIN_RRR })) : basePlan;
+  // KEY_LEVEL_SET smc_ict (the strategy's set in force): TP1 is D2's, so the zone aim never applies TP1-KZ.
+  const plan = aim ? zoneAimHeld(basePlan, ...zoneAimArgs(strategy, dir, aim, tp1KeyZoneMode(env) === "on" && !klsInForce(strategy?.key_level_set?.mode), DEFAULT_AGENT), (p) => agentPlanPasses(p, { target_rule: nearest ? "nearest" : "rrr", min_rrr: MIN_RRR })) : basePlan;
   add("levels", Boolean(plan), plan ? `entry ${plan.entry_note}, stop ${plan.stop_note}` : "no key-level plan (price, 1H range or zones missing)");
   if (nearest) {
     // Scalp: the target is the nearest key level ahead (the plan's first target), whatever it pays.
@@ -700,7 +735,7 @@ export function guardrailsFor(dir, { cards, quorum, strategy, inputs = {}, macro
     const roomAtr = roomAtrOf(env?.ROOM_CORRIDOR_ATR);
     const ranges = roomAtr === 1 ? "one 1H average range" : `${roomAtr} times the 1H average range`;
     let sq = null;
-    try { sq = squeezeOf(strategy, { corridorAtr: roomAtr }); } catch { sq = null; }
+    try { sq = squeezeOf(strategy, { corridorAtr: roomAtr, ...(trendExempt(strategy, dir) ? { dir } : {}) }); } catch { sq = null; }
     const zone = (z) => (z.low === z.high ? z.low.toFixed(2) : `${z.low.toFixed(2)}–${z.high.toFixed(2)}`);
     const roomDetail = !sq ? "no price or 1H range to measure the room with"
       : sq.corridor == null ? `no key zone ${sq.below ? "above" : sq.above ? "below" : "above or below"} price within reach: there is room to move`
@@ -742,9 +777,17 @@ export function guardrailsFor(dir, { cards, quorum, strategy, inputs = {}, macro
  * as decision.key_levels keeps it), its 1H ATR and trend, every zone for the stop's search, TP1-KZ's switch, and the
  * agent's geometry (key-level targets: tp_typed; the tradeLevels stop of the default agent: stop_skip).
  */
+/** Pure: how many key zones (the candidates) and SMC OBs the strategy marks worn (WORN_ZONE_OBSTACLE_MODE record and on). */
+function wornCounts(strategy) {
+  const zones = (strategy?.key_levels?.zones || []).filter((z) => z?.candidate === true);
+  const ob = Array.isArray(strategy?.worn_zone_obstacle?.ob_worn) ? strategy.worn_zone_obstacle.ob_worn : [];
+  return { zones: zones.filter(isWornZone).length, of_zones: zones.length, obs: ob.filter((x) => x === true).length, of_obs: ob.length };
+}
+
 function zoneAimArgs(strategy, dir, aim, keyZone, id) {
   const zones = strategy?.key_levels?.zones;
-  return [aroundSet(zones, strategy?.price), { dir, atrH1: strategy?.atr_h1, trend: strategy?.trend ?? null, aim, keyZone, typedTargets: keyLevelTargets(id), stopFromZones: id === DEFAULT_AGENT, levels: zoneLevels(zones) }];
+  const skip = zoneSkip(strategy, dir);
+  return [aroundSet(zones, strategy?.price), { dir, atrH1: strategy?.atr_h1, trend: strategy?.trend ?? null, aim, keyZone, typedTargets: keyLevelTargets(id), stopFromZones: id === DEFAULT_AGENT, levels: zoneLevels(zones), ...(skip ? { skip } : {}) }];
 }
 
 /**
@@ -940,7 +983,7 @@ export function councilEvidence({ barClose, cards, quorum, guards, context = {},
   return {
     bar_close: barClose,
     // A card that never counts (B15's LIQUIDITY: council only) says so; every other card counts while available and fresh.
-    witnesses: cards.map((c) => ({ key: c.key, name: c.label, role: c.role, weight: c.weight, counts: c.counts === false ? false : c.available && !c.stale, lean: c.lean, own_decision: c.decision, state: c.state ?? undefined, confidence: c.confidence, summary: c.summary })),
+    witnesses: cards.map((c) => ({ key: c.key, name: c.label, role: c.role, weight: c.weight, counts: c.counts === false ? false : c.available && !c.stale, lean: c.lean, own_decision: c.decision, state: c.state ?? undefined, confidence: c.confidence, summary: c.summary, ...(c.key === "MACRO" && c.parts ? { parts: { room: { lean: c.parts.room?.lean ?? null, counts: c.parts.room?.share > 0 }, dollar_and_yields: { lean: c.parts.drivers?.lean ?? null, counts: c.parts.drivers?.share > 0 } } } : {}) })),
     // Production 2026-11-09 13:15: the council read the weighted lean (0.42) as the quorum. The quorum
     // is the share of weight leaning one way; the lean is only its strength.
     quorum: { bullish_share: quorum.long_share, bearish_share: quorum.short_share, neutral_share: quorum.neutral_share, share_needed_above: qt.quorum_min, or_lean_at_least: qt.lean, weighted_lean: quorum.score, lean_bias: quorum.bias },
@@ -971,7 +1014,7 @@ export function councilMessages(evidence, { learned = null } = {}) {
   const doctrineSnippet = (evidence?.context?.doctrine ? `\n\n${evidence.context.doctrine}` : "") + (learned ? `\n\n${learned}` : "");
   const system = [
     "You are the AI Decision Council of the XAUUSD system: the ONE decision for the trader, made at the close of each 15-minute bar.",
-    "Witnesses each speak from their own data: the D1, 4H, 1H and 15m War Rooms (their agents' bias as a lean from -1 bearish to +1 bullish, and the room's own decision), News Daily, the Macro War Room and the strategy engine (the multi-timeframe confluence, the key-level plan and the entry trigger). The strategy agents are one more witness, weighted like a timeframe room: the consensus of the agents that see their own setup on the chart now (its summary names who speaks for the buy side and who for the sell side; it does not count while no agent sees a setup). You are the only one who reads across them.",
+    "Witnesses each speak from their own data: the D1, 4H, 1H and 15m War Rooms (their agents' bias as a lean from -1 bearish to +1 bullish, and the room's own decision), News Daily, the Macro witness (the Macro War Room and the dollar and yields as one witness; its parts give each one's lean and whether it counts, and with one out the other carries it) and the strategy engine (the multi-timeframe confluence, the key-level plan and the entry trigger). The strategy agents are one more witness, weighted like a timeframe room: the consensus of the agents that see their own setup on the chart now (its summary names who speaks for the buy side and who for the sell side; it does not count while no agent sees a setup). You are the only one who reads across them.",
     "Decide the stance: BUY, SELL or WAIT. A BUY is possible only when long.allowed is true, a SELL only when short.allowed is true; otherwise the guardrails turn it into WAIT, so choose WAIT yourself and say which check is missing. WAIT is always allowed.",
     `The quorum guardrail is already evaluated in long.checks and short.checks: it compares quorum.bullish_share or quorum.bearish_share (the share of the witnesses' weight leaning that way) with quorum.share_needed_above, or passes a side whose quorum.weighted_lean reaches quorum.or_lean_at_least toward it while its share is above the other side's. quorum.weighted_lean is the strength of the lean from -1 to +1, not the quorum; never compare it with quorum.share_needed_above.`,
     "context.market.calendar is the Calendar Agent: each release still inside its horizon with its actual against the forecast, the surprise in standard deviations, the rule's effect on gold (gold_direction +1 up, -1 down) and, when enough past releases are measured, the learned horizon and how often gold followed the rule. A large surprise inside its horizon outweighs a weak technical lean; a release gold has not followed reliably weighs less. Before a release (owner 2026-11-12), pre_release says how often gold drifted the consensus way in the hours before past releases of the kind and the consensus lean's strength from it (contrarian: gold drifted against it significantly, so the lean is the other way); horizon_hours_before is the learned window. The CALENDAR witness weighs the calendar only inside a release's horizon (the consensus before, the surprise after) and is out of the quorum otherwise.",
@@ -1118,7 +1161,7 @@ export function decide({ answer = null, guards, strategy = null, quorum, minConf
     // PR-RFC2b-SMC (strategy.smc_ob in mode "on" only): the trade itself, whichever plan it took (an agent's at market
     // too), never enters right in front of a strong opposing SMC order block; "record" leaves the decision as "off".
     if (!overruled && trade && strategy?.smc_ob?.mode === "on") {
-      const v = smcVerdictOf(strategy, trade, dir);
+      const v = smcVerdictOf(withQuorum(strategy, quorum), trade, dir);
       if (v?.block) { smcHeld = { side: stance, agent: trade.agent ?? null, verdict: v }; overruled = { by: "guardrail", wanted: stance, failed: [{ check: SMC_ZONE_AHEAD_CHECK, detail: smcZoneAheadCheck(v, dir).detail }] }; trade = null; }
     }
     if (overruled) stance = "WAIT";
@@ -1392,7 +1435,8 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   const scalp = thresholds.target === "nearest";
   // TP1-KZ (owner 2026-11-23): the agents' plans take TP1 at the nearest key zone, at least 1R; the guardrails keep
   // their own plan (planForDirection without keyZone) for their checks. "off": today's plans and gates.
-  const keyZone = tp1KeyZoneMode(env) === "on";
+  // KEY_LEVEL_SET smc_ict: TP1 is D2's (src/key-level-set.mjs), so TP1-KZ's floor and plan rule are not applied.
+  const keyZone = tp1KeyZoneMode(env) === "on" && !klsInForce(strategy?.key_level_set?.mode);
   // PR-G2.5: the owner's TP1 floor (FS1 TP1_MIN_R, 0.8 to 1.5R; the code's 1R by default), for the plans and the guards.
   const tp1MinR = tp1MinROf(env);
   // EZ1 (owner 2026-11-23): the agents' plans carry their entry zone (src/strategy-engine.mjs ENTRY_ZONE). "off": none.
@@ -1480,17 +1524,50 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   if (mssMode !== "off") {
     try { mssRead = mssReading(inputs?.mssBars ?? {}, { now, mode: thresholds.mode }); } catch { mssRead = null; }
   }
-  const cards = mssMode === "on" && mssRead ? withMssWitness(cardsS, mssRead) : cardsS;
+  const cardsM = mssMode === "on" && mssRead ? withMssWitness(cardsS, mssRead) : cardsS;
+  // SW1 (owner 2026-12-06: "keluarkan dan distribusi ke masing masing TF", "langsung on saja tidak perlu switch";
+  // src/strategy-witness.mjs): the STRATEGY card is context only (counts: false, out of the quorum) and its effective weight
+  // goes to D1/H4/H1/M15 by their own weights, the last weight step. MS2's shadow pass keeps the live cards (witnesses given).
+  const cards = witnesses?.cards ? cardsM : withoutStrategyWitness(cardsM);
   const quorum = witnesses?.quorum ?? quorumOf(cards, { now, analytics });
   const mssQuorums = mssMode !== "off" ? (mssMode === "on"
-    ? { actual: cards === cardsS ? quorum : quorumOf(cardsS, { now, analytics }), with: quorum }
+    ? { actual: cardsM === cardsS ? quorum : quorumOf(witnesses?.cards ? cardsS : withoutStrategyWitness(cardsS), { now, analytics }), with: quorum }
     : { actual: quorum, with: mssRead ? quorumOf(withMssWitness(cards, mssRead), { now, analytics }) : quorum }) : null;
-  const scalpRecord = !witnesses?.cards && scalpWeights !== "off" ? scalpHorizonRecord(cards0, { mode: scalpWeights, scalp, thresholds, quorum: cards === cards0 ? quorum : quorumOf(cards0, { now, analytics }), quorumWith: (c) => quorumOf(c, { now, analytics }) }) : null;
+  // SW1: the scalp horizon's counterfactual is read as the live quorum is: the cap first, then the STRATEGY card out and its
+  // weight to the TF rooms (the record's weights stay the cap's own, before the redistribution).
+  const quorumSW = (c) => quorumOf(withoutStrategyWitness(c), { now, analytics });
+  const scalpRecord = !witnesses?.cards && scalpWeights !== "off" ? scalpHorizonRecord(cards0, { mode: scalpWeights, scalp, thresholds, quorum: cardsM === cards0 ? quorum : quorumSW(cards0), quorumWith: quorumSW }) : null;
   const market = witnesses?.market ?? marketContextOf(loaded, quorum, now);
   const withMarket = { ...inputs, market };
   // RM1b: the corridors of the last hour's decisions, read by runDecisionEngine only while ROOM_BREAKOUT_WAIVE is in force.
   const roomCorridors = loaded?.room_corridors ?? null;
-  const guards = { long: guardrailsFor(1, { cards, quorum, strategy, inputs: withMarket, macro, now, env: effectiveEnv, roomCorridors }), short: guardrailsFor(-1, { cards, quorum, strategy, inputs: withMarket, macro, now, env: effectiveEnv, roomCorridors }) };
+  // WORN_ZONE_OBSTACLE_MODE "on" (src/worn-zone-obstacle.mjs): the strategy with the trend exemption's sides marked from
+  // this quorum (a side's weighted share at least 0.70); the strategy itself under "off" and "record".
+  const strategyG = withQuorum(strategy, quorum);
+  const guards = { long: guardrailsFor(1, { cards, quorum, strategy: strategyG, inputs: withMarket, macro, now, env: effectiveEnv, roomCorridors }), short: guardrailsFor(-1, { cards, quorum, strategy: strategyG, inputs: withMarket, macro, now, env: effectiveEnv, roomCorridors }) };
+  // KEY_LEVEL_SET record (src/key-level-set.mjs): the shadow arm's guardrails, the same checks on the strategy with the
+  // filtered set in force (its would-be D2 plan); read only by buildDecisionRecord's decision.key_level_set. MS2's shadow
+  // pass (witnesses given) computes none.
+  // A second arm (smc_ict_confluence, src/key-level-confluence.mjs): the same checks with the confluence in force. Each
+  // arm reads the live WORN_ZONE_OBSTACLE_MODE through withQuorum, as the live guardrails do.
+  let klsShadow = null, klsShadowC = null;
+  if (!witnesses?.cards && strategy?.key_level_set?.mode === "record" && strategy.key_level_set.reading) {
+    const armOf = (s) => { const q = withQuorum(s, quorum); return { long: guardrailsFor(1, { cards, quorum, strategy: q, inputs: withMarket, macro, now, env: effectiveEnv, roomCorridors }), short: guardrailsFor(-1, { cards, quorum, strategy: q, inputs: withMarket, macro, now, env: effectiveEnv, roomCorridors }) }; };
+    try { klsShadow = armOf({ ...strategy, key_levels: strategy.key_level_set.reading, plan: strategy.key_level_set.plan ?? null, key_level_set: { mode: "smc_ict" } }); } catch { klsShadow = null; }
+    const c = strategy.key_level_set.confluence;
+    if (c?.reading) {
+      try { klsShadowC = armOf({ ...strategy, key_levels: c.reading, plan: c.plan ?? null, key_level_set: { mode: "smc_ict_confluence" } }); } catch { klsShadowC = null; }
+    }
+  }
+  // WORN_ZONE_OBSTACLE_MODE record (src/worn-zone-obstacle.mjs): each side's guardrails as "on" would decide them (a worn
+  // zone no obstacle), for decision.worn_zone_obstacle's flips only; nothing else reads them. Absent under "off" and "on".
+  // Two arms: "on" in full (with the trend exemption) and the worn rule alone, so each flip carries its reason.
+  let wzShadow = null;
+  if (!witnesses?.cards && strategy?.worn_zone_obstacle?.mode === "record") {
+    const on = { ...strategy, worn_zone_obstacle: { ...strategy.worn_zone_obstacle, mode: "on" } };
+    const arm = (s) => ({ long: guardrailsFor(1, { cards, quorum, strategy: s, inputs: withMarket, macro, now, env: effectiveEnv, roomCorridors }), short: guardrailsFor(-1, { cards, quorum, strategy: s, inputs: withMarket, macro, now, env: effectiveEnv, roomCorridors }) });
+    try { const full = withQuorum(on, quorum); wzShadow = { ...arm(full), worn: arm(withQuorum(on, quorum, { exempt: false })), trend_exempt: full.worn_zone_obstacle.trend_exempt }; } catch { wzShadow = null; }
+  }
   // MT5 fallback (owner 2026-11-11: trade as usual): the decision stands on the broker's bars while
   // TradingView is down; news and the macro series are stale, which the council should weigh.
   // TV-exit #2: no caution on "mt5" (the feed bridge serves, the usual venue); the degraded "mt5_executor" says so.
@@ -1545,8 +1622,15 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   }
   // Z2b: the execution copies, made here after the consensus, the agents' confidence inputs and the quorum (they read
   // `plans` as they are); the guardrails' own plan was aimed in guardrailsFor. Inert: the plans themselves.
-  const aimed = (dir, g) => aimedAgentPlans(dir > 0 ? plans.long : plans.short, dir, { strategy, aim: g.zone_aim ?? null, keyZone, passes });
+  const aimed = (dir, g) => aimedAgentPlans(dir > 0 ? plans.long : plans.short, dir, { strategy: strategyG, aim: g.zone_aim ?? null, keyZone, passes });
   guards.long.plans = aimed(1, guards.long); guards.short.plans = aimed(-1, guards.short);
+  // WORN_ZONE_OBSTACLE_MODE "on", a trend-exempt side: the agents' plans were built before the quorum, so their recorded
+  // opposing zone is read again with the side's exemption (the strategy pick's zone rule reads it). Other sides as built.
+  for (const [dir, key] of [[1, "long"], [-1, "short"]]) {
+    if (!trendExempt(strategyG, dir) || !guards[key].plans) continue;
+    const skip = zoneSkip(strategyG, dir);
+    guards[key].plans = Object.fromEntries(Object.entries(guards[key].plans).map(([id, a]) => [id, a?.plan ? { ...a, plan: withZoneAhead(a.plan, strategyG, dir, { skip }) } : a]));
+  }
   if (keyZone) { guards.long.tp1_min_r = tp1MinR; guards.short.tp1_min_r = tp1MinR; }
   // Execution per the strategy agents (owner 2026-11-16, docs/RFC_STRATEGY_EXECUTION.md): the trade only from an
   // agent that speaks on the decision's side, and each live agent's confidence on both sides at this 15m close.
@@ -1579,6 +1663,12 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
     ...(amdSummary ? { amd: amdSummary } : {}),
     // PR-RFC2a: what buildDecisionRecord stamps (decision.amd_guard, decision.amd_corroboration); absent while off.
     ...(amdGuardMode !== "off" ? { amd_guard: { mode: amdGuardMode, analysis: amdAnalysis, ...(amdOn ? { scope: amdOn.scope, trend_lean: amdOn.trend_lean, exempt: amdOn.exempt } : {}) } } : {}),
+    // KEY_LEVEL_SET record and smc_ict: what buildDecisionRecord stamps (decision.key_level_set); absent under "all".
+    ...(strategy?.key_level_set ? { key_level_set: { mode: strategy.key_level_set.mode, summary: strategy.key_level_set.summary ?? null, plan: strategy.key_level_set.plan ?? null, shadow: klsShadow,
+      ...(strategy.key_level_set.confluence ? { confluence: { zones: strategy.key_level_set.confluence.zones ?? null, plan: strategy.key_level_set.confluence.plan ?? null, shadow: klsShadowC } } : {}),
+      ...(strategy.key_level_set.mode === "smc_ict_confluence" ? { confluence: { zones: strategy.key_level_set.confluence_zones ?? null } } : {}) } } : {}),
+    // WORN_ZONE_OBSTACLE_MODE record and on: the worn counts and, under record, the shadow guardrails (buildDecisionRecord).
+    ...(strategy?.worn_zone_obstacle ? { worn_zone_obstacle: { mode: strategy.worn_zone_obstacle.mode, counts: wornCounts(strategy), shadow: wzShadow, trend_exempt: strategyG?.worn_zone_obstacle?.trend_exempt ?? wzShadow?.trend_exempt ?? null } } : {}),
     // MSS_WITNESS_MODE record and on: what buildDecisionRecord stamps (decision.mss_witness); absent while off.
     ...(mssQuorums ? { mss_witness: { mode: mssMode, reading: mssRead, actual: mssQuorums.actual, with: mssQuorums.with } } : {}),
     // ICT_SETUP_MODE record and on: what buildDecisionRecord stamps (decision.ict_setup); absent while off.
@@ -2005,6 +2095,22 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     checks: { long: (guards.long?.checks || []).map((c) => ({ id: c.id, pass: c.pass })), short: (guards.short?.checks || []).map((c) => ({ id: c.id, pass: c.pass })) },
     thresholds: { quorum_min: MODE_QUORUM_MIN, lean: MODE_LEAN }
   }) : null;
+  // KEY_LEVEL_SET record and smc_ict (src/key-level-set.mjs): the set's counts; under record the shadow arm's replayed stance.
+  const kls = assessed.key_level_set ? keyLevelSetRecord({
+    mode: assessed.key_level_set.mode, summary: assessed.key_level_set.summary, plan: assessed.key_level_set.plan, quorum, stance: d.stance,
+    checks: { long: (guards.long?.checks || []).map((c) => ({ id: c.id, pass: c.pass })), short: (guards.short?.checks || []).map((c) => ({ id: c.id, pass: c.pass })) },
+    shadowChecks: assessed.key_level_set.shadow ? { long: (assessed.key_level_set.shadow.long?.checks || []).map((c) => ({ id: c.id, pass: c.pass })), short: (assessed.key_level_set.shadow.short?.checks || []).map((c) => ({ id: c.id, pass: c.pass })) } : null,
+    thresholds: { quorum_min: MODE_QUORUM_MIN, lean: MODE_LEAN },
+    ...(assessed.key_level_set.confluence ? { confluence: { zones: assessed.key_level_set.confluence.zones ?? null, plan: assessed.key_level_set.confluence.plan ?? null,
+      shadowChecks: assessed.key_level_set.confluence.shadow ? { long: (assessed.key_level_set.confluence.shadow.long?.checks || []).map((c) => ({ id: c.id, pass: c.pass })), short: (assessed.key_level_set.confluence.shadow.short?.checks || []).map((c) => ({ id: c.id, pass: c.pass })) } : null } } : {})
+  }) : null;
+  // WORN_ZONE_OBSTACLE_MODE record and on (src/worn-zone-obstacle.mjs): the worn counts; under record which checks flip.
+  const wzo = assessed.worn_zone_obstacle ? wornZoneObstacleRecord({
+    mode: assessed.worn_zone_obstacle.mode, counts: assessed.worn_zone_obstacle.counts, trendExempt: assessed.worn_zone_obstacle.trend_exempt ?? null,
+    wornChecks: assessed.worn_zone_obstacle.shadow?.worn ? { long: (assessed.worn_zone_obstacle.shadow.worn.long?.checks || []).map((c) => ({ id: c.id, pass: c.pass })), short: (assessed.worn_zone_obstacle.shadow.worn.short?.checks || []).map((c) => ({ id: c.id, pass: c.pass })) } : null,
+    checks: { long: (guards.long?.checks || []).map((c) => ({ id: c.id, pass: c.pass })), short: (guards.short?.checks || []).map((c) => ({ id: c.id, pass: c.pass })) },
+    shadowChecks: assessed.worn_zone_obstacle.shadow ? { long: (assessed.worn_zone_obstacle.shadow.long?.checks || []).map((c) => ({ id: c.id, pass: c.pass })), short: (assessed.worn_zone_obstacle.shadow.short?.checks || []).map((c) => ({ id: c.id, pass: c.pass })) } : null
+  }) : null;
   // AMD_MANIPULATION_GUARD_MODE "on": what each otherwise-clean side would have traded (record only; amdCounterfactuals).
   const amdCf = assessed.amd_guard?.mode === "on" ? amdCounterfactuals({ guards, strategy, quorum, decision: d, answer, exempt: assessed.amd_guard.exempt ?? [], minConfidence: minConfidenceOf(env), guardConfidence: ccApplied ? cc.calibrated : null }) : null;
   const amdGuard = assessed.amd_guard ? amdGuardRecord({
@@ -2059,7 +2165,7 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     strategy_execution: guards.strategy_execution === true,
     agent_confidence: guards.agent_confidence ?? null,
     agent_confidence_prev: previous && previous.decision_key !== key && Date.parse(barClose) - Date.parse(previous.bar_close) === 15 * 60_000 ? previous.agent_confidence ?? null : null,
-    quorum, witnesses: cards,
+    quorum, witnesses: cards, witness_rule: WITNESS_RULE,
     guardrails: { long: { allowed: guards.long.allowed, checks: guards.long.checks, entry_trigger: guards.long.entry_trigger ?? null }, short: { allowed: guards.short.allowed, checks: guards.short.checks, entry_trigger: guards.short.entry_trigger ?? null } },
     // Z2: the side the zone_ahead check alone held back, with its plan and the opposing zone ahead; absent otherwise.
     ...(zoneBlockedOf(guards, d) ? { zone_blocked: zoneBlockedOf(guards, d) } : {}),
@@ -2102,6 +2208,8 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     // The "on" counterfactual's levels (amd_guard stays price-free): { long?, short? } { side, action, entry, stop, tp, agent }.
     ...(amdCf && Object.keys(amdCf.levels).length ? { amd_counterfactual: amdCf.levels } : {}),
     ...(mssWitness ? { mss_witness: mssWitness } : {}),
+    ...(kls ? { key_level_set: kls } : {}),
+    ...(wzo ? { worn_zone_obstacle: wzo } : {}),
     ...(amdCorroboration ? { amd_corroboration: amdCorroboration } : {}),
     // ICT_SETUP_MODE record and on (src/ict-setup.mjs): the 15m ICT setup, the plan's agreement or conflict with it and,
     // for a trade with a live setup on its side, the ICT invalidation and target against its stop and first target.
@@ -2393,6 +2501,25 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
         const stamp = decidePriceGateStamp(record, check, dpgMode);
         if (stamp) record = { ...applyDecidePriceGate(record, stamp), decide_price_gate: stamp };
       } catch { /* the record as before */ }
+    }
+    // LR1 LIMIT_RR_MODE record/on (src/limit-rr.mjs): a limit's target pays 1R to LIMIT_TP_MAX_R; "on" moves it to the
+    // nearest key level that does, or holds the decision (WAIT) when none does. "off": nothing computed. Before LS1's
+    // stamp, which reads the stance and trade as they leave this step.
+    const lrMode = limitRrMode(env);
+    if (lrMode !== "off" && record.trade) {
+      try { const lr = limitRrStamp(record, data.strategy?.key_levels?.zones ?? [], { mode: lrMode, maxR: limitTpMaxR(env) }); if (lr) record = { ...applyLimitRr(record, lr), limit_rr: lr }; } catch { /* the record as before */ }
+    }
+    // LS1 LIMIT_SIGNAL_MODE record/on (src/limit-signal.mjs): the limit this decision places or carries (a WAIT keeps
+    // the earlier limit alive within its life), price-free. "off": nothing computed, the record as before.
+    const lsMode = limitSignalMode(env);
+    if (lsMode !== "off") {
+      try { const ls = limitSignalStamp(record, previous, lsMode); if (ls) record = { ...record, limit_signal: ls }; } catch { /* the record as before */ }
+    }
+    // TC1 TREND_CONTINUATION_MODE record/on (src/trend-continuation.mjs): a limit's eligibility to convert to a market
+    // entry once a strong side leaves it behind and the 5m structure confirms (price-free). After LS1's stamp (its life).
+    const tcMode = trendContinuationMode(env);
+    if (tcMode !== "off" && record.trade) {
+      try { const tc = trendContinuationStamp(record, data.strategy?.key_levels?.zones ?? [], { mode: tcMode, maxR: limitTpMaxR(env) }); if (tc) record = { ...record, trend_continuation: tc }; } catch { /* the record as before */ }
     }
     // SMC_CONFIRM_MODE record/on (src/smc-confirm.mjs): the pending 5m confirmation, finished by the 5-minute step.
     const smcStamp = smcConfirmStamp(record, env);

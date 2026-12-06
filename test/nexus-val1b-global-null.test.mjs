@@ -54,7 +54,8 @@ test("VAL1B-2 both set and both null: unchanged paths still render", { skip: NO_
 
 test("VAL1B-3 the source reads `global` null-safe wherever the engine path can reach it", () => {
   const gd = read("workers/xauusd-nexus-dashboard/ui/src/components/GlobalDecision.tsx");
-  assert.match(gd, /e\?\.summary \?\? s\?\.headline \?\? g\?\.summary/);
+  // WR2: the engine view reads e.summary (e is set there); the fallback view the strategy headline, then global's.
+  assert.match(gd, /\{s\?\.headline \?\? g\?\.summary\}/);
   assert.match(gd, /stanceColor\(g\?\.bias\)\}`\}>\{g\?\.bias \?\? "—"\}/);
   assert.doesNotMatch(gd, /[^?]\bg\.(bias|summary)\b/, "no bare g.bias or g.summary");
 });
@@ -85,7 +86,8 @@ test("VAL1B-5 the render check registers both states", () => {
   const entry = read("workers/xauusd-nexus-dashboard/ui/scripts/render-entry.tsx");
   for (const n of ["Val1bDecisionGlobalNull", "Val1bQueueSeverity"]) assert.ok(entry.includes(`name: "${n}"`), n);
   // #755 appends the AMD inputs' views after VAL1b's.
-  assert.match(entry, /\.\.\.VAL1_VIEWS,\n  \.\.\.VAL1B_VIEWS,\n  \.\.\.AMD_INPUTS_VIEWS,\n  \.\.\.SMC_VIEWS,\n  \.\.\.AMD_TF_VIEWS,\n  \.\.\.GATING_VIEWS\n\];/);
+  assert.match(entry, /\.\.\.VAL1_VIEWS,\n  \.\.\.VAL1B_VIEWS,\n  \.\.\.AMD_INPUTS_VIEWS,\n  \.\.\.SMC_VIEWS,\n  \.\.\.AMD_TF_VIEWS,\n  \.\.\.GATING_VIEWS,\n  \.\.\.N1_VIEWS,\n  \.\.\.WR_VIEWS,\n  \.\.\.N2_VIEWS,\n  \.\.\.N2A_VIEWS,\n  \.\.\.WR2_VIEWS\n\];/);
   // The decision card's null witnesses: the render check's variant engine.witnesses = null found it (VAL1b).
-  assert.match(read("workers/xauusd-nexus-dashboard/ui/src/components/GlobalDecision.tsx"), /const counted = \(witnesses \?\? \[\]\)\.filter\(/);
+  // WR2: the split moved to lib/witnesses.ts (biasSplit), null-safe the same way.
+  assert.match(read("workers/xauusd-nexus-dashboard/ui/src/lib/witnesses.ts"), /const counted = \(Array\.isArray\(witnesses\) \? witnesses : \[\]\)\.filter\(/);
 });

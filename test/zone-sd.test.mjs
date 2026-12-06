@@ -187,7 +187,10 @@ test("ZS-7 medium or stronger only in the signal: weak boxes are recorded, never
 // ------------------------------------------------------------------ the scenario: off, record, signal
 
 test("ZS-8 SD_LEVELS off (unset or 'off'): the strategy, record, council, EA signal, management, public output and plan_setups are main's byte for byte (hash on main e7c055b)", async () => {
-  for (const [opts, pin] of [[{}, "f50bc607bd3d1dceb17debca847565689ddba53789eb5fcd65c187b5d0dae0c7"], [{ prophet: true, aegis: true }, "5bbf757f6bae16c043f6c789080532e56d03b6b4adc841419b7dd818ff685fb3"]]) {
+  // SW1b (2026-12-06, owner: "kompromikan sebagai witness dan evidencenya di fundamental"): re-pinned again. MACRO is the macro room and the dollar and yields in one witness at both weights: the record holds one MACRO card with its parts instead of two cards, and where the dollar and yields do not count the room carries 0.0552, which moves the quorum and what reads it; and every record carries `witness_rule` "sw1b" with the mode evidence's rule version ending +witness_rule@sw1b (the owner: "Restart"); see test/macro-witness.test.mjs.
+  // SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
+  // quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
+  for (const [opts, pin] of [[{}, "db39221c32663760c11689a9bf84c12341b7071226af1f07fbdc8e7027dd10c9"], [{ prophet: true, aegis: true }, "486af0cb08ca461c551be013b0e4c2d33ada9cf7cf821e538bca66a9eaf52fdb"]]) {
     for (const modes of [undefined, { sdLevels: "off" }]) {
       const { run, ...rest } = await zoneScenario(mods, { db: d1, kv, ...opts, ...(modes ? { modes } : {}) });
       assert.equal(sha(rest), pin, `${JSON.stringify(opts)} ${JSON.stringify(modes)}`);
@@ -414,7 +417,7 @@ test("ZS-15 v4 replays the box levels from each decision's record: zone_sd off i
   const row = { decision_key: d0.decision_key, stance: "SELL", bar_close: d0.bar_close, decided_at: d0.decided_at, key_levels: JSON.stringify(typed), quorum: JSON.stringify(d0.quorum) };
   assert.equal("sd_levels" in decisionFromRow(row), false);
   assert.deepEqual(decisionFromRow({ ...row, sd_levels: JSON.stringify(sdBox), sd_mode: "signal" }).sd_levels, sdBox);
-  assert.match(DECISION_SQL, /json_extract\(decision_json, '\$\.sd_levels'\) AS sd_levels, json_extract\(decision_json, '\$\.sd_levels_mode'\) AS sd_mode FROM/);
+  assert.match(DECISION_SQL, /json_extract\(decision_json, '\$\.sd_levels'\) AS sd_levels, json_extract\(decision_json, '\$\.sd_levels_mode'\) AS sd_mode(, json_extract\(decision_json, '\$\.limit_signal'\) AS limit_signal)?(, json_extract\(decision_json, '\$\.trend_continuation'\) AS trend_continuation)? FROM/);
 });
 
 // ------------------------------------------------------------------ the setting, the era, the hashes

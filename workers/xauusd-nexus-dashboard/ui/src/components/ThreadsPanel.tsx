@@ -168,7 +168,7 @@ function Move({ x, name }: { x?: { change_24h_percent?: number } | null; name: s
   return <span className={clsx("mono", v > 0 ? "text-bull" : v < 0 ? "text-bear" : "text-neutral")}>{name} {v > 0 ? "▲ +" : v < 0 ? "▼ " : "· "}{v}%</span>;
 }
 
-function NewsTab({ d }: { d: any }) {
+export function NewsTab({ d }: { d: any }) {
   const c = d.counts ?? {};
   const ctx = d.context ?? {};
   return (
@@ -179,7 +179,8 @@ function NewsTab({ d }: { d: any }) {
         confirmation={<div className="flex flex-wrap items-center gap-2"><span className="eyebrow">24h</span><Move x={ctx.gold} name="Gold" /><Move x={ctx.dollar} name="DXY" /><Move x={ctx.oil} name="Oil" /><Move x={ctx.usdt} name="USDT mcap" /></div>} />
       <div className="eyebrow pt-1">Headlines</div>
       <div className="space-y-1.5">
-        {(d.items ?? []).map((i: any, k: number) => (
+        {/* N2a: a malformed entry is skipped, never a crash (the render check's null items). */}
+        {(Array.isArray(d.items) ? d.items : []).filter((i: any) => i && typeof i === "object").map((i: any, k: number) => (
           <div key={k} className="glass-inner px-3 py-2.5">
             <div className="mb-1 flex items-center gap-2 text-[11px] text-muted">{i.bias ? <Stance value={i.bias} /> : <span>untagged</span>}<span>{ago(i.published_at)}</span></div>
             {i.url ? <a href={i.url} target="_blank" rel="noopener noreferrer" className="text-[12px] leading-snug text-slate-200 hover:text-cyan-200">{i.title}</a> : <span className="text-[12px] leading-snug text-slate-200">{i.title}</span>}
@@ -187,6 +188,8 @@ function NewsTab({ d }: { d: any }) {
           </div>
         ))}
       </div>
+      {/* Owner 2026-12-06: Fundamental › News is the breakdown of this reading (later posted to the CTA). */}
+      <p className="pt-1 text-[11px] text-muted">Breakdown: <a href="/#/news" className="text-cyan-300 hover:underline">Fundamental › News</a></p>
     </div>
   );
 }
@@ -210,13 +213,24 @@ function TabBody({ tab }: { tab: Tab }) {
   return t ? <><PollStrip poll={pollOf(threadPath(tab))} /><RoomTab room={t} tab={tab} /></> : failure(threadPath(tab)) ?? <p className="text-[12px] text-muted">No {tabLabel(tab)} War Room yet.</p>;
 }
 
+/** WR2: each room tab carries its room's call (the conclusion's stance), so the tab bar is the per-timeframe overview. */
+function useRoomCalls(): Partial<Record<Tab, string | null>> {
+  const { threads } = useMarket();
+  const { room } = useWarRoom();
+  const call = (t: any) => (t?.conclusion?.status === "ok" ? String(t.conclusion.stance ?? "") || null : null);
+  return { M15: call(room), H1: call(threads.H1), H4: call(threads.H4), D1: call(threads.D1) };
+}
+const CALL_TONE: Record<string, string> = { BUY: "bg-bull-fill", SELL: "bg-bear-fill", WAIT: "bg-neutral-fill", HOLD: "bg-neutral-fill" };
+
 /**
  * Center, under the chart: the living War Rooms of every timeframe in one card whose top is the
- * tab bar News | 15m | 1H | 4H | D1, then the active tab's conclusion, then its discussion. Every
- * page load opens on News (owner decision 2026-11-06).
+ * tab bar News | 15m | 1H | 4H | D1, then the active tab's conclusion, then its discussion. WR2: each room tab
+ * carries its room's call. Every
+ * page load opens on News (owner decision 2026-11-06). Owner 2026-12-06: it stays; Fundamental › News is the breakdown.
  */
 export default function ThreadsPanel({ className }: { className?: string }) {
   const { tab, setTab } = useTab();
+  const calls = useRoomCalls();
   return (
     <section className={clsx("glass flex min-h-0 flex-col overflow-hidden", className)} aria-label="War Rooms">
       <div className="flex items-center border-b border-white/10 bg-white/2" role="tablist" aria-label="War Room timeframe">
@@ -224,7 +238,9 @@ export default function ThreadsPanel({ className }: { className?: string }) {
         {TABS.map(([key, label]) => (
           <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
             className={clsx("flex-1 border-b-2 px-2 py-3 text-[12px] font-semibold transition",
-              tab === key ? "border-cyan-400 bg-cyan-400/6 text-white" : "border-transparent text-fg-2 hover:bg-white/3 hover:text-fg")}>{label}</button>
+              tab === key ? "border-cyan-400 bg-cyan-400/6 text-white" : "border-transparent text-fg-2 hover:bg-white/3 hover:text-fg")}>
+            <span className="inline-flex items-center justify-center gap-1.5">{label}{calls[key] ? <span className="inline-flex items-center gap-1 text-[10px] font-medium text-fg-2" title={`${label} room: ${calls[key]}`}><i className={clsx("h-1.5 w-1.5 rounded-full", CALL_TONE[calls[key] as string] ?? "bg-white/30")} aria-hidden="true" /><span className="hidden md:inline">{calls[key]}</span></span> : null}</span>
+          </button>
         ))}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-3"><TabBody key={tab} tab={tab} /></div>

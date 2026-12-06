@@ -19,7 +19,8 @@ test("TG1 no \"shadow-sm\" anywhere in the Nexus UI source (the upgrade tool's r
 
 test("TG2 the live \"shadow\" values the tool once rewrote are intact", () => {
   const read = (f) => readFileSync(new URL(f, root), "utf8");
-  assert.match(read("pages/Strategy.tsx"), /a\.status === "shadow"/, "the strategy agents' shadow count");
+  // AG1: the agents' status word is "suspended" now; the count reads it through agentStatusText.
+  assert.match(read("pages/Strategy.tsx"), /agentStatusText\(a\.status\) === "suspended"/, "the strategy agents' suspended count");
   assert.match(read("pages/Neurons.tsx"), /label="Live \/ shadow"/);
   assert.match(read("components/AppShell.tsx"), /key: "shadow"/, "the Shadow versions page route");
 });

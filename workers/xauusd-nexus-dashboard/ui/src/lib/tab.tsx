@@ -1,6 +1,10 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 
-/** Owner decision 2026-11-06: News first, then the rooms from the fastest timeframe up. */
+/**
+ * Owner decision 2026-11-06: News first, then the rooms from the fastest timeframe up. Owner 2026-12-06 ("tab news juga
+ * harus tetap ada seperti sebelumnya dengan urutan default: news, 15m, 1h, 4h, D1"): it stays; Fundamental › News is the
+ * breakdown (later posted to the CTA).
+ */
 export const TABS = [["NEWS", "News"], ["M15", "15m"], ["H1", "1H"], ["H4", "4H"], ["D1", "D1"]] as const;
 export type Tab = (typeof TABS)[number][0];
 

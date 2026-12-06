@@ -42,10 +42,12 @@ test("NF2 the shadow switch: OFF by the owner is off (grey, no pulse); only the 
   assert.doesNotMatch(s, /pulse=\{known && !state\.allowed\}/);
 });
 
-test("NF3 the witness lean label: w-32, cut, its full text in the title (the lean bar stays beside a status tag)", () => {
-  const gd = src("components/GlobalDecision.tsx");
-  assert.match(gd, /<span className="w-32 shrink-0 truncate text-right text-\[11px\]" style=\{\{ color: leanColor\(r\.lean\) \}\} title=\{leanText\(r\.lean\)\}>\{leanText\(r\.lean\)\}<\/span>/);
-  assert.doesNotMatch(gd, /w-36 shrink-0 whitespace-nowrap/);
+test("NF3 the witness lean label: since WR2 the signed lean in ink (the bar carries the colour), its words in the title", () => {
+  // WR2 (owner "Ok semua", 2026-12-06; Hallmark data-viz: text never wears the data colour): the witness board's row.
+  const wb = src("components/WitnessBoard.tsx");
+  assert.match(wb, /<span className="text-right text-\[11px\] mono text-fg" title=\{leanLabel\(r\.lean\)\}>\{r\.lean == null \? "—" : signed\(r\.lean\)\}<\/span>/);
+  assert.doesNotMatch(wb, /style=\{\{ color: leanColor/, "no lean-coloured text");
+  assert.doesNotMatch(src("components/GlobalDecision.tsx"), /w-36 shrink-0 whitespace-nowrap/);
 });
 
 test("NF4 Performance: the terminal \"not connected\" is off grey, \"connected\" ok", () => {
@@ -169,7 +171,9 @@ test("NF10 sentence-case labels without letter spacing, in the label grey; acron
   const header = shell.slice(shell.indexOf("<header"), shell.indexOf("</header>") + 9);
   const outside = shell.replace(header, "");
   assert.doesNotMatch(outside, /\buppercase\b|\btracking-/, "the sidebar group headings, the soon tag and the footer");
-  assert.match(shell, /<div className="mb-1\.5 px-3 text-\[11px\] font-medium text-muted">\{g\.title\}<\/div>/);
+  // N1: the group heading is a button (aria-expanded) in the same label grey; its words from groupHeader.
+  assert.match(shell, /<button type="button" onClick=\{\(\) => onToggle\(g\)\} aria-expanded=\{shown\}[^>]*text-\[11px\] font-medium text-muted[^>]*>/);
+  assert.match(shell, /<span>\{groupHeader\(g, shown\)\}<\/span>/);
   for (const f of ["pages/Scorecards.tsx", "pages/Shadow.tsx"]) {
     assert.equal((src(f).match(/<div className="flex items-center gap-1\.5 text-\[11px\] font-medium text-muted">/g) ?? []).length, 4, `${f}: the four KPI labels`);
   }

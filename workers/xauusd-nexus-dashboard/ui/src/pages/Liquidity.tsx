@@ -23,7 +23,7 @@ import {
 //
 // LiquidityView is pure and null-safe (the page render check renders it over test/fixtures/nexus-intel/liquidity.json
 // and its variants). B17-B19 are live. effects.level_moves is null only while LENS_LEVEL_READINGS is off: the panel says
-// "Not recorded: LENS_LEVEL_READINGS is off." with a link to Feature switches, and an unscored skip says the switch is
+// "Not recorded: LENS_LEVEL_READINGS is off." with a link to Feature Switches, and an unscored skip says the switch is
 // off. effects.pm_actions (and management) are always arrays; a null one reads a null-safe "Not in this answer", never
 // an error. Since B19 the level moves are a table per action (ladder lock, key level lock): each move's time in New
 // York, UTC and GMT+7, its side in its direction colour, its mode, and its outcome in a neutral chip; no price. B15's
@@ -94,7 +94,7 @@ function Heading({ chips }: { chips?: ReactNode }) {
     <div className="flex flex-col gap-2.5">
       <div className="flex flex-wrap items-center gap-2.5">
         <h1 className="flex items-center gap-2.5 text-[20px] font-semibold text-fg"><Droplets className="h-[18px] w-[18px] text-cyan-300" />Liquidity</h1>
-        <span className="text-[11px] text-muted">Intelligence · lens B · broker M1</span>
+        <span className="text-[11px] text-muted">Technical · lens B · broker M1</span>
       </div>
       {chips ? <Row>{chips}</Row> : null}
       <div className="flex items-center gap-2 text-[12px] text-fg-2"><Info className="h-3.5 w-3.5 shrink-0 text-fg-2" aria-hidden="true" />Liquidity never opens, sizes or prices an entry.</div>
@@ -806,7 +806,7 @@ function LevelReadingsOff() {
     <div className="glass-inner flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3.5 py-2.5">
       <span className="min-w-0 text-[12px] text-off">Not recorded: LENS_LEVEL_READINGS is off.</span>
       <a href="/#/switches" className="inline-flex h-11 items-center gap-1.5 rounded-lg border border-white/10 bg-white/4 px-2.5 text-[12px] font-medium text-fg transition hover:border-white/20 hover:bg-white/8 sm:h-8">
-        <ToggleRight className="h-3.5 w-3.5 text-ok" aria-hidden="true" />Feature switches
+        <ToggleRight className="h-3.5 w-3.5 text-ok" aria-hidden="true" />Feature Switches
       </a>
     </div>
   );

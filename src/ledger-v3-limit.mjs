@@ -124,7 +124,7 @@ export function limitSignalOf(signal, own = null, { atMs = Infinity, rulesFrom =
  *   { status: "pending", limit? }                               still waiting for the placement's bar or resting.
  * `limit` is what omega_json keeps of it: { placed_at, ended_at, life_min, wait_min, away_r, basis } (no price).
  */
-export function limitEntry(signal, bars, { now = Date.now(), decisions = [], settings = OMEGA_DEFAULTS, spread = OMEGA_SIM.spread, own = null, verdict = null, entryOrder = "limit", rulesFrom = V3L_RULES_FROM } = {}) {
+export function limitEntry(signal, bars, { now = Date.now(), decisions = [], settings = OMEGA_DEFAULTS, spread = OMEGA_SIM.spread, own = null, verdict = null, entryOrder = "limit", rulesFrom = V3L_RULES_FROM, untilMs = null } = {}) {
   const closeMs = decisionCloseMs(signal.candle_key);
   if (!finite(closeMs)) return { status: "skipped", gate: "no_decision_bar" };
   const opened = toMs(signal.opened_at);
@@ -139,7 +139,8 @@ export function limitEntry(signal, bars, { now = Date.now(), decisions = [], set
   const sigAt = (t) => limitSignalOf(signal, own, { atMs: t, rulesFrom });
   let sig = null;
   // Live tries to place at every sync while the signal is live (planIntents' entryLive), and not before the council answered.
-  const until = Math.min(closeMs + M15, decidedMs + (Number(settings?.max_signal_age_ms) || OMEGA_DEFAULTS.max_signal_age_ms));
+  // LS1 (src/limit-signal.mjs limitWindowEnd): `untilMs`, the signal's longer life under "on"; else as before.
+  const until = Number.isFinite(untilMs) ? untilMs : Math.min(closeMs + M15, decidedMs + (Number(settings?.max_signal_age_ms) || OMEGA_DEFAULTS.max_signal_age_ms));
   const askedMs = finite(Number(verdict?.at_ms)) ? Number(verdict.at_ms) : -Infinity;
   let j0 = bars.findIndex((b, i) => i >= k && toMs(b.open_time) >= askedMs);
   if (j0 < 0) return now < until ? { status: "pending" } : { status: "skipped", gate: "expired" };

@@ -5,7 +5,7 @@ import { C } from "./charts";
 import { GLOBAL_PATH, useMarket } from "../lib/market";
 import { tabLabel } from "../lib/tab";
 import { utc } from "../lib/format";
-import { nearestCandidates } from "../lib/keyZones";
+import { keyZoneSelection, confluenceWords } from "../lib/keyZones";
 import { TEXT, directionTone } from "../lib/tokens";
 
 const ROLE_COLOR: Record<string, string> = { support: C.bull, resistance: C.bear, "at price": C.cyan };
@@ -155,7 +155,11 @@ export default function KeyLevels({ levels, loading: levelsLoading, tab }: { lev
   const hasK = k && isNum(k.price);
   // The six candidates nearest to price, listed by price from the highest down, as on the map (owner
   // 2026-11-11: "disusun sesuai level harga supaya tidak ambigu"), with the price row where it falls.
-  const cands = hasK ? (nearestCandidates(k, 6) as any[]) : [];
+  // Owner 2026-12-04: by default only the candidates that meet an SMC/ICT zone, merged (the Omega chart's selection,
+  // lib/keyZones.ts keyZoneSelection); "All" lists the six nearest as before.
+  const [allZones, setAllZones] = useState(false);
+  const sel = keyZoneSelection(g, { all: allZones });
+  const cands = hasK ? (sel.zones as any[]) : [];
   const priceRow = hasK ? cands.filter((z) => (z.low + z.high) / 2 > k.price).length : -1;
   const busy = (loading && !g) || (levelsLoading && !levels);
   const hint = [
@@ -213,8 +217,16 @@ export default function KeyLevels({ levels, loading: levelsLoading, tab }: { lev
               {levels?.cpr?.daily?.position ? ` · ${levels.cpr.daily.position === "above_tc" ? "above" : levels.cpr.daily.position === "below_bc" ? "below" : "inside"} daily pivot` : ""}
             </p>
           )}
+          {hasK && (
+            <div className="mt-2 flex items-center gap-1.5 text-[11px]">
+              <span className="font-medium text-muted">{sel.mode === "smc_ict" ? "SMC/ICT confluence" : "All candidates"}</span>
+              {sel.note ? <span className="text-[10px] text-slate-500">· {sel.note}</span> : null}
+              <button type="button" onClick={() => setAllZones((v) => !v)} aria-pressed={allZones}
+                className={`ml-auto rounded-md border px-1.5 py-0.5 text-[10px] ${allZones ? "border-violet-400/40 bg-violet-500/10 text-violet-200" : "border-white/10 text-slate-400 hover:text-slate-200"}`}>All</button>
+            </div>
+          )}
           {cands.length > 0 && (
-            <div className="mt-2 space-y-1">
+            <div className="mt-1 space-y-1">
               {cands.map((z: any, i: number) => (
                 <Fragment key={i}>
                   {i === priceRow && <PriceRow price={k.price} />}
@@ -222,7 +234,7 @@ export default function KeyLevels({ levels, loading: levelsLoading, tab }: { lev
                     <i className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ background: ROLE_COLOR[z.role] ?? C.muted }} />
                     <span className="mono w-32 shrink-0 text-slate-100">{range(z)}</span>
                     <span className="w-16 shrink-0 text-[11px] text-muted">{z.strength}</span>
-                    <span className="min-w-0 flex-1 truncate text-[10.5px] text-slate-400">{z.label}</span>
+                    <span className="min-w-0 flex-1 truncate text-[10.5px] text-slate-400">{confluenceWords(z) || z.label}</span>
                   </div>
                 </Fragment>
               ))}

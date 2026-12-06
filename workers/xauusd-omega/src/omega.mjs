@@ -188,6 +188,30 @@ export function isOwnerIdentity(env, identity) {
 }
 const ownerOnly = (env, identity) => (isOwnerIdentity(env, identity) ? null : json({ error: "owner_only" }, 403));
 
+/**
+ * N1b (owner "ya", 2026-12-05): who may read account, positions, deals and execution state: the owner, or an Access
+ * service token (the machines the Access policy names: CI, the EA, the bridges). Any other person gets a viewer-safe
+ * subset (overview, status) or 403 owner_only (stream, push, deals, bridge key). Fail closed: no verified JWT, no read.
+ */
+export function canReadOwnerData(env, identity) {
+  return identity?.type === "service_token" || isOwnerIdentity(env, identity);
+}
+/** The overview fields a viewer gets (an allow-list: a field added later stays owner-only): the feed bridges' rows. */
+export const VIEWER_OVERVIEW_BROKER_KEYS = Object.freeze(["feeds"]);
+/** The status fields a viewer gets (an allow-list): the header cell's execution state, no account, server or positions. */
+export const VIEWER_STATUS_KEYS = Object.freeze(["connected", "armed", "control_mode", "live_armed", "engine_enabled", "limit_fault"]);
+/** Pure: the listed keys of `obj` that it has, in the list's order. */
+export function pickKeys(obj, keys) {
+  const out = {};
+  if (!obj || typeof obj !== "object") return out;
+  for (const k of keys) if (Object.prototype.hasOwnProperty.call(obj, k)) out[k] = obj[k];
+  return out;
+}
+/** Pure: a viewer's overview: { broker: { feeds }, viewer }. */
+export function viewerOverview(ov, viewer) {
+  return { broker: pickKeys(ov?.broker, VIEWER_OVERVIEW_BROKER_KEYS), viewer };
+}
+
 async function rpc(fn, failure) {
   try {
     const r = await fn();
@@ -220,6 +244,8 @@ export async function handle(request, env, { fetchImpl = fetch, now } = {}) {
   const identity = auth.identity;
   // CF2a: can_control is the owner check (it was any signed-in person); every mutating route enforces it server-side.
   const canControl = isOwnerIdentity(env, identity);
+  // N1b: the owner or a service token reads the account and execution state; a viewer gets the subsets or 403.
+  const canRead = canReadOwnerData(env, identity);
 
   if (path.startsWith("/api/")) {
     if (!env.OMEGA || typeof env.OMEGA.overview !== "function") return json({ error: "omega_binding_missing" }, 503);
@@ -261,16 +287,19 @@ export async function handle(request, env, { fetchImpl = fetch, now } = {}) {
     // The Nexus badge (UI audit DEF-10): connected, armed, server and open positions, from one bridge row.
     if (route === "GET /api/status") {
       if (typeof env.OMEGA.status !== "function") return json({ error: "status_unavailable" }, 503);
+      if (!canRead) return rpc(async () => { const st = await env.OMEGA.status(); return st?.ok === false ? st : pickKeys(st, VIEWER_STATUS_KEYS); }, "status_failed");
       return rpc(() => env.OMEGA.status(), "status_failed");
     }
     if (route === "GET /api/overview") {
-      try { return json({ ...(await env.OMEGA.overview()), viewer: { subject: identity.subject, type: identity.type, can_control: canControl } }); }
+      const viewer = { subject: identity.subject, type: identity.type, can_control: canControl };
+      try { const ov = await env.OMEGA.overview(); return json(canRead ? { ...ov, viewer } : viewerOverview(ov, viewer)); }
       catch (error) { console.error("omega_overview_failed", String(error?.message ?? error)); return json({ error: "overview_unavailable" }, 502); }
     }
     // ADR-0015 phase 1 (owner 2026-11-14: "lanjut"): the overview pushed after each bridge sync, through the
     // Nexus push hub (cross-script binding PUSH_HUB), to identities this Worker verified above, like
     // GET /api/overview. The hub sends only this topic here; Nexus' own /api/stream never carries it.
     if (route === "GET /api/push") {
+      if (!canRead) return json({ error: "owner_only" }, 403);
       if (!env.PUSH_HUB || typeof env.PUSH_HUB.getByName !== "function") return json({ error: "push_hub_not_configured" }, 503);
       if (String(request.headers.get("upgrade") || "").toLowerCase() !== "websocket") return json({ error: "expected_websocket" }, 426);
       const target = new URL(request.url);
@@ -279,6 +308,7 @@ export async function handle(request, env, { fetchImpl = fetch, now } = {}) {
       return env.PUSH_HUB.getByName("nexus").fetch(new Request(target.toString(), request));
     }
     if (route === "GET /api/stream") {
+      if (!canRead) return json({ error: "owner_only" }, 403);
       const intervalMs = Math.max(250, Math.min(2000, Number(url.searchParams.get("interval_ms") || "500") || 500));
       const maxTicks = Math.max(1, Math.min(40, Number(url.searchParams.get("max_ticks") || "30") || 30));
       const viewer = { subject: identity.subject, type: identity.type, can_control: canControl };
@@ -336,11 +366,13 @@ export async function handle(request, env, { fetchImpl = fetch, now } = {}) {
       });
     }
     if (route === "GET /api/deals") {
+      if (!canRead) return json({ error: "owner_only" }, 403);
       const limit = Math.max(1, Math.min(500, Number(url.searchParams.get("limit") || "200") || 200));
       try { return json(await env.OMEGA.deals({ limit })); }
       catch { return json({ error: "deals_unavailable" }, 502); }
     }
     if (route === "GET /api/bridge/key") {
+      if (!canRead) return json({ error: "owner_only" }, 403);
       try {
         const key = await env.OMEGA.bridgeKey();
         return key ? json(key) : json({ error: "bridge_not_seen", hint: "start the Omega bridge on the MT5 host first" }, 404);

@@ -194,7 +194,7 @@
   ],
   "breaker": {
     "checked_at": "2026-11-24T07:22:00.000Z",
-    "rule_version": "tp1_kz:on+zone_ahead@1",
+    "rule_version": "tp1_kz:on+zone_ahead@1+witness_rule@sw1b",
     "held": [
       {
         "rule": "zone_ahead",

@@ -2,6 +2,7 @@ import { WorkerEntrypoint, tracing } from "cloudflare:workers";
 import { buildEvidenceFusion, indicatorPayloadsFromLocal, analysisAllowedForTimeframe, isHudSource, LOCAL_ENGINES, INGEST_ENGINES, validateLocalCalculation, WEBHOOK_EVIDENCE_CONTRACT_VERSION, NEWS_ANALYSIS_CONTRACT_VERSION, NEWS_MAX_AGE_MS, containsCredentialFields, stripCredentialFields } from "./evidence-fusion.mjs";
 import { validateM5Context, freshM5Context } from "./m5-context.mjs";
 import { filterRecentUniqueArticles } from "./news-filter.mjs";
+import { hourArticles, newsGeopoliticsModeOf } from "./news-geopolitics.mjs";
 import { parseTradingViewJson } from "./tradingview-json.mjs";
 import { chatMessages, cleanModelText, extractJsonObject, extractModelText, MAX_TOKENS, runModel } from "./model-text.mjs";
 import { knowledgeForPrompt } from "./knowledge-prompt.mjs";
@@ -240,6 +241,7 @@ import { runSignalLedger, readLedger, ingestStrategy, ingestDecision, ensureLedg
 import { runPatternCalibration, readPatternCalibration } from "./pattern-calibration.mjs";
 import { runPlanLearning, readPlanLearning, planAdviceFor, planLearningMode } from "./plan-learning.mjs";
 import { agentStatuses, agentCatalog, strategyAgentsMode, suspendedAgents, suspendedPatterns, syncAgentBreaker, DEFAULT_AGENT } from "./strategy-agents.mjs";
+import { agentPolicyMode, agentPolicyStep, readAgentPolicy, policyView, policyStatuses, withAgentPolicy } from "./agent-policy.mjs";
 import { runModelDataset, readModelDataset, readModelDatasetSummary, loadLabeledRows } from "./model-dataset.mjs";
 import { runModelBaseline, readBaseline, baselineStatus, prospectiveRecord } from "./model-baseline.mjs";
 import { readGbm, gbmStatus, readGbmPromotion } from "./model-gbm.mjs";
@@ -284,6 +286,7 @@ import { pruneModeShadowPlans } from "./mode-shadow.mjs";
 import { pruneModeShadowRecords } from "./mode-shadow-record.mjs";
 import { readPublicProjection, recapsLimit } from "./public-projection.mjs";
 import { publicAnalysis } from "./public-analysis.mjs";
+import { smcIctZonesOf, keyLevelConfluenceOf } from "./key-level-confluence.mjs";
 import { readPatterns, runPatternsStep } from "./public-patterns.mjs";
 import { readHarmonics, runHarmonicsStep } from "./public-harmonics.mjs";
 import { smcConfirmStep } from "./smc-confirm-step.mjs";
@@ -299,7 +302,7 @@ import { reconcileLocalComputation, reconcileRecentCandles, backfillRecentAnalys
 import { loadWebhookPayloadsFromD1 } from "./webhook-payloads.mjs";
 import { webhookIngestMode, retiredWebhookResponse, indicatorSourceModeOf } from "./webhook-retirement.mjs";
 import { liveRoomEnabled, isFifteenMinuteClose, buildLiveRoomTask, listThreads, readThread, readLive, listH1Threads, readH1Thread, m15KeyForClose } from "./agent-threads.mjs";
-import { warRoomEnabled, runWarRoomBar, runMissedWarRoom, readWarRoom, readTldr, agentName } from "./war-room.mjs";
+import { warRoomEnabled, runWarRoomBar, runMissedWarRoom, MISSED_ROOM_CRON, earlySweepDecides, readWarRoom, readTldr, agentName } from "./war-room.mjs";
 import { reputationOf, familyOf, REPUTATION_VERSION, REPUTATION_PRIOR, WEIGHT_RANGE } from "./reputation.mjs";
 import { indicatorAgents } from "./indicator-registry.mjs";
 import { scoreRecentStatements, detectRecentStuckStates, scorecards, listStuckStates, outcomeSummary, ENGINE_SUBJECT, SCORING, SCORING_VERSION } from "./outcome-scoring.mjs";
@@ -318,6 +321,7 @@ import { runPendingMacroRooms, readMacroRoom } from "./macro-room.mjs";
 import { readCrowdReplay } from "./tuning-replay.mjs";
 import { applyWeighting, weightingMessage, WEIGHTING_TIMEFRAMES } from "./weighting.mjs";
 import { eaSignal, eaStatus, storeHeartbeat, readControl } from "./ea-signal.mjs";
+import { ownerReader, OWNER_READ_PATHS } from "./access-jwt.mjs";
 import { dedupeDeals, listDeals, omegaOverview, setControl, storeDeal } from "./ea-execution.mjs";
 import { closeReconcileBackfill } from "./close-reconcile.mjs";
 import { omegaHealth } from "./omega-health.mjs";
@@ -493,7 +497,7 @@ async function sendTelegram(env: Env, text: string): Promise<void> {
   }
 }
 
-async function fetchNews(env: Env): Promise<{ available: boolean; articles: unknown[]; article_count: number; reason?: string; fetched_at: string }> {
+async function fetchNews(env: Env): Promise<{ available: boolean; articles: unknown[]; article_count: number; reason?: string; fetched_at: string; geopolitics?: unknown[] }> {
   const fetchedAt = new Date().toISOString();
   let body: Record<string, unknown>;
   try {
@@ -516,9 +520,13 @@ async function fetchNews(env: Env): Promise<{ available: boolean; articles: unkn
     if (Array.isArray(body[key])) { rawArticles = body[key] as unknown[]; break; }
   }
   if (!rawArticles || rawArticles.length === 0) return { available: false, articles: [], article_count: 0, reason: "Ingestion service returned no articles.", fetched_at: fetchedAt };
-  const articles = filterRecentUniqueArticles(rawArticles, Date.now());
+  // NEWS_GEOPOLITICS_MODE (src/news-geopolitics.mjs hourArticles): off and record store the hour's articles as before (a
+  // GEOPOLITICS-only headline left out, the tag dropped from a mixed one); record keeps the pull's separate geopolitical list
+  // beside them, for Nexus only.
+  const split = hourArticles(rawArticles, (body as { geopolitics?: unknown }).geopolitics, newsGeopoliticsModeOf(env), Date.now(), filterRecentUniqueArticles);
+  const articles = split.engine;
   if (articles.length === 0) return { available: false, articles: [], article_count: 0, reason: "No unique articles with a valid publication timestamp from the last hour were available.", fetched_at: fetchedAt };
-  return { available: true, articles, article_count: articles.length, fetched_at: fetchedAt };
+  return { available: true, articles, article_count: articles.length, fetched_at: fetchedAt, ...(split.geopolitics.length ? { geopolitics: split.geopolitics } : {}) };
 }
 
 
@@ -575,7 +583,9 @@ async function runNewsAnalysis(env: Env): Promise<JsonObject> {
     article_count: newsEvidence.article_count,
     symbols: ["OANDA:XAUUSD", "TVC:USOIL", "TVC:DXY"],
     articles,
-    policy: NEWS_KNOWLEDGE
+    policy: NEWS_KNOWLEDGE,
+    // NEWS_GEOPOLITICS_MODE record: the hour's geopolitical headlines, beside the articles (never read as articles).
+    ...(newsEvidence.geopolitics?.length ? { geopolitics: newsEvidence.geopolitics } : {})
   };
 
   // AU1 item 9 (owner 2026-11-28, "jawaban bernomor 1-9 setuju semua"): the news chain's three AI steps (analyst,
@@ -1480,7 +1490,10 @@ async function globalConclusionBody(env: Env): Promise<JsonObject> {
   const on = decisionEngineEnabled(env);
   // The live setups with their locked levels and lifecycle (src/signal-ledger.mjs activeSetups).
   const [global, engine, setups] = await Promise.all([readGlobalConclusion(env), on ? readLatestDecision(env) : Promise.resolve(null), on ? activeSetups(env) : Promise.resolve([])]);
-  return { status: "ok", global, engine, setups } as JsonObject;
+  // The Omega chart's and the War Room's key levels (owner 2026-12-04, src/key-level-confluence.mjs): the candidates that
+  // meet an SMC/ICT zone, merged; the same selection the public analysis posts. Absent under KEY_LEVEL_SET all.
+  const confluence = global && typeof global === "object" ? keyLevelConfluenceOf((global as any).strategy ?? null) : null;
+  return { status: "ok", global: confluence ? { ...(global as any), key_level_confluence: confluence } : global, engine, setups } as JsonObject;
 }
 
 /** GET /api/threads/timeframe?chart=…'s body for one of the 1H, 4H and D1 tabs of the Nexus right panel. */
@@ -1520,7 +1533,9 @@ async function decideBar(env: Env, barClose: string | null, now = Date.now()): P
     recordSignal: async (d: unknown) => { await ensureLedgerSchema(env.DB); return ingestDecision(env, d); }
   };
   try {
-    const result = barClose ? await runDecisionEngine(env, { barClose, now, ...deps }) : await runPendingDecision(env, { now, ...deps });
+    // AG1 (src/agent-policy.mjs): with AGENT_POLICY_MODE "on" the run reads the policy's agent statuses (env.AGENT_POLICY_STATE).
+    const runEnv = await withAgentPolicy(env);
+    const result = barClose ? await runDecisionEngine(runEnv, { barClose, now, ...deps }) : await runPendingDecision(runEnv, { now, ...deps });
     const decided = result.status !== "disabled" && result.status !== "already_decided" && result.status !== "too_soon" && result.status !== "market_closed";
     if (decided) console.log("decision_engine", JSON.stringify(result));
     // ADR-0015: the new decision to the open pages at once.
@@ -1700,7 +1715,9 @@ export class PublicProjection extends WorkerEntrypoint<Env> {
   async analysis(): Promise<JsonObject> {
     await this.fs();
     const [read, latest] = await Promise.all([readStrategyWithCharts(this.env).catch(() => null), readLatestDecision(this.env).catch(() => null)]);
-    return publicAnalysis((read as any)?.strategy?.key_levels ?? null, { structure: (latest as any)?.structure ?? null, charts: (read as any)?.charts ?? null }) as unknown as JsonObject;
+    // SMC/ICT confluence (owner 2026-12-04, src/key-level-confluence.mjs): the strategy's SMC/ICT zones, null under all.
+    const smcZones = smcIctZonesOf((read as any)?.strategy ?? null);
+    return publicAnalysis((read as any)?.strategy?.key_levels ?? null, { structure: (read as any)?.structure ?? (latest as any)?.structure ?? null, charts: (read as any)?.charts ?? null, ...(smcZones ? { smcZones } : {}), structureMap: (read as any)?.structure_map ?? null }) as unknown as JsonObject;
   }
   /**
    * PT1 (2026-11-27, for CTA's fast pass: confirmed and busted patterns on every chart within about 5 minutes): the
@@ -2142,6 +2159,12 @@ const INTEL_VIEW_PATHS: readonly string[] = ["/api/liquidity", "/api/chart-patte
  */
 async function handleDashboardApi(request: Request, env: Env, url: URL): Promise<Response | null> {
   if (request.method !== "GET" || !url.pathname.startsWith("/api/")) return null;
+  // N1b (owner "ya", 2026-12-05): account, positions, deals and execution state are the owner's (or an Access service
+  // token's: CI, the EA, the bridges). The Access JWT is verified here (src/access-jwt.mjs), fail closed; every other
+  // read is unchanged and needs no JWT. /api/ea/* is left as it is (the executor path).
+  if (OWNER_READ_PATHS.includes(url.pathname) && !(await ownerReader(request, env as unknown as Record<string, unknown>)).reader) {
+    return dashboardJson({ status: "error", error: "owner_only" }, 403);
+  }
   const limitParam = () => Math.min(50, Math.max(1, Number(url.searchParams.get("limit") || "20") || 20));
   if (url.pathname === "/api/status") {
     let ingestion: unknown = { error: "unreachable" };
@@ -2200,8 +2223,9 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
     return dashboardJson({ status: "ok", count: items.length, items });
   }
   // Exact routes under a prefix route are excluded here, or the prefix route would answer them
-  // as an id (production 2026-11-06: /api/news/daily and /api/threads/timeframe read as ids).
-  if (url.pathname.startsWith("/api/news/") && url.pathname !== "/api/news/daily") {
+  // as an id (production 2026-11-06: /api/news/daily and /api/threads/timeframe read as ids; N2 2026-12-05:
+  // /api/news/shadow-compare too).
+  if (url.pathname.startsWith("/api/news/") && url.pathname !== "/api/news/daily" && url.pathname !== "/api/news/shadow-compare") {
     const key = decodeURIComponent(url.pathname.slice("/api/news/".length));
     const row = await env.DB.prepare("SELECT analysis_key, fetched_at, analyzed_at, article_count, evidence_json, analyst_output, counselor_output, reasoner_output, recommendation_json FROM news_analyses WHERE analysis_key = ? LIMIT 1").bind(key).first<JsonObject>();
     if (!row) return dashboardJson({ status: "not_found" }, 404);
@@ -2280,7 +2304,8 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
   if (url.pathname === "/api/news/daily") {
     // The News tab: the last 24 hours of news, each headline with its gold bias, and the TLDR.
     try {
-      const daily = await readNewsDaily(env.DB);
+      // NEWS_GEOPOLITICS_MODE record: Nexus also shows the day's geopolitical headlines (the engine's readers do not).
+      const daily = await readNewsDaily(env.DB, { geopoliticsForDisplay: true });
       if (!daily) return dashboardJson({ status: "not_found", enabled: newsDailyEnabled(env) }, 404);
       return dashboardJson({ status: "ok", enabled: newsDailyEnabled(env), daily });
     } catch (error) {
@@ -2345,9 +2370,11 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
     // Plus synchronized Omega MT5 broker execution & TCA telemetry.
     try {
       const days = Math.min(90, Math.max(1, Number(url.searchParams.get("days") || "30") || 30));
+      // N1b: the broker state (positions, account) only for the owner or a service token; null for anyone else.
+      const brokerReader = (await ownerReader(request, env as unknown as Record<string, unknown>)).reader;
       const [ledger, omega] = await Promise.all([
         readLedger(env, { days }),
-        brokerOverview(env).catch((err) => {
+        !brokerReader ? Promise.resolve(null) : brokerOverview(env).catch((err) => {
           console.warn("brokerOverview in ledger endpoint failed:", err);
           return null;
         })
@@ -2514,7 +2541,10 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
     // made for, its measured record from the plan learner, and for the latest decision each agent's plan
     // and the one the trade took.
     try {
-      const [state, latest, reco, council, veto, cdGate] = await Promise.all([readPlanLearning(env), decisionEngineEnabled(env) ? readLatestDecision(env) : Promise.resolve(null), readRecommendations(env), readCouncilVerdicts(env), agentVetoStatus(env).catch(() => null), cdGateStatus(env).catch(() => null)]);
+      const [state, latest, reco, council, veto, cdGate, policyState] = await Promise.all([readPlanLearning(env), decisionEngineEnabled(env) ? readLatestDecision(env) : Promise.resolve(null), readRecommendations(env), readCouncilVerdicts(env), agentVetoStatus(env).catch(() => null), cdGateStatus(env).catch(() => null), readAgentPolicy(env)]);
+      // AG1: the policy's statuses and reasons beside the status in force (equal in "on"; recorded only in "record").
+      const pview = policyView(policyState) as Record<string, any> | null;
+      const statusEnv = agentPolicyMode(env) === "on" && policyState ? { ...env, AGENT_POLICY_STATE: policyState } : env;
       const verdicts = (((council as Record<string, any> | null)?.verdicts ?? {}) as Record<string, any>);
       const d = latest as Record<string, any> | null;
       const records = ((state as Record<string, any> | null)?.agents ?? []) as Array<Record<string, any>>;
@@ -2523,7 +2553,8 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
         status: "ok", mode: strategyAgentsMode(env), default_agent: DEFAULT_AGENT,
         // The recommendation cards (RFC §3), from KV: computed on the ledger step, never on this poll.
         recommendations: reco ? { computed_at: (reco as Record<string, any>).computed_at ?? null, context: (reco as Record<string, any>).context ?? null } : null,
-        agents: agentCatalog(agentStatuses(env, { records }), { suspended: suspendedAgents(records).map((x) => x.id) }).map((a) => { const c = cards.find((x) => x.id === a.id) ?? null; return { ...a, record: records.find((r) => r.agent === a.id) ?? null, card: c, recommendation: c?.recommendation ?? null, arm: c?.arm ?? null, verdicts: verdicts[a.id] ?? null }; }),
+        agents: agentCatalog(agentStatuses(statusEnv, { records }), { suspended: suspendedAgents(records).map((x) => x.id) }).map((a) => { const c = cards.find((x) => x.id === a.id) ?? null; return { ...a, record: records.find((r) => r.agent === a.id) ?? null, card: c, recommendation: c?.recommendation ?? null, arm: c?.arm ?? null, verdicts: verdicts[a.id] ?? null, policy: pview?.[a.id] ?? null }; }),
+        agent_policy: { mode: agentPolicyMode(env), computed_at: (policyState as Record<string, any> | null)?.computed_at ?? null, knobs: (policyState as Record<string, any> | null)?.knobs ?? null, bounds: (policyState as Record<string, any> | null)?.bounds ?? null, statuses: policyStatuses(policyState), moves: ((policyState as Record<string, any> | null)?.moves ?? []).slice(-10).map((m: Record<string, any>) => ({ id: m.id, from: m.from, to: m.to, at: new Date(m.at_ms).toISOString(), kind: m.kind, reason: m.reason })) },
         council: council ? { day: (council as Record<string, any>).day ?? null, acting: (council as Record<string, any>).acting ?? false } : null,
         // The patterns the breaker holds back (their own trades here lost; the rest of the family trades on).
         suspended_patterns: suspendedPatterns(records),
@@ -3172,10 +3203,13 @@ async function runLedgerStep(env: Env): Promise<void> {
     if (zr.readings?.status === "failed" || zr.counterfactuals?.status === "failed" || Number(zr.readings?.written) || Number(zr.counterfactuals?.added) || Number(zr.counterfactuals?.resolved)) console.log("zone_readings", JSON.stringify(zr));
   } catch (e) { console.error("zone_readings_failed", e instanceof Error ? e.message : String(e)); }
   // The strategy agents' breaker (src/strategy-agents.mjs): the owner hears once when a live agent's
-  // measured record turns negative (it goes back to shadow) and when it is live again.
+  // measured record turns negative (it is suspended, still recorded and measured) and when it is live again.
   if (plans.status === "ok") {
     const breaker = await syncAgentBreaker(env, ((await readPlanLearning(env)) as Record<string, any> | null)?.agents ?? [], { send: (text: string) => sendTelegram(env, text) });
     if (breaker.status !== "unchanged" || breaker.roster) console.log("strategy_agents_breaker", JSON.stringify(breaker));
+    // AG1 (src/agent-policy.mjs): the pool's statuses, computed and stored beside today's ("record"), decisive in "on".
+    const policy = await agentPolicyStep(env, { send: (text: string) => sendTelegram(env, text) });
+    if (policy.status !== "unchanged" && policy.status !== "off") console.log("agent_policy", JSON.stringify(policy));
   }
   // Z5's zone breaker, beside it, hourly: decision-side holds of Z2/Z2b's rules in KV (one 'XAUUSD ZONES' line per change)
   // and the daily alarm lines. It never writes an owner switch, omega_settings or any Omega/PM state.
@@ -3497,6 +3531,17 @@ export default {
     // FS1: the owner's feature-switch overrides, resolved once for this cron run on a copy of env (an idle ledger step
     // above reads nothing at all, as before).
     env = await withFeatureSwitches(env);
+    // DPG-3 (src/war-room.mjs MISSED_ROOM_CRON): the missed-room sweep 5 minutes after each 15m close, ahead of the +10
+    // sweep (which stays as the backstop). It runs a room the queue never started and then decides its bar; a room
+    // already started is left to its queue task and its decision (a decision now could pre-empt a slow room's).
+    if (event.cron === MISSED_ROOM_CRON) {
+      if (idle) return;
+      ctx.waitUntil(runMissedWarRoom(env).then(async (r) => {
+        if (r.status === "ran" || r.status === "failed") console.log("war_room_missed", JSON.stringify({ sweep: "early", ...r }));
+        if (earlySweepDecides(r)) await decideBar(env, null);
+      }).catch(e => console.error("war_room_missed_failed", e instanceof Error ? e.message : String(e))));
+      return;
+    }
     if (event.cron === LEDGER_CRON) {
       ctx.waitUntil(runLedgerStep(env));
       // The shadow council (src/council-shadow.mjs): the bars the queue stashed, at most two per run, in their own

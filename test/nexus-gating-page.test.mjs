@@ -58,13 +58,14 @@ async function ui() {
 }
 const page = async (d, props = {}) => { const u = await ui(); return u.render(() => u.GatingView({ d, ...props }), d); };
 
-test("GT1 NAV and PAGES: Execution › Gating at /#/gating, key gating, icon Network, directly after Omega", () => {
+test("GT1 NAV and PAGES: Execution › Risk Gates at /#/gating, key gating, icon Network, directly after Omega", () => {
   const shell = src("components/AppShell.tsx");
   const nav = shell.slice(shell.indexOf("export const NAV_GROUPS"), shell.indexOf("export const NAV ="));
-  assert.deepEqual([...nav.matchAll(/\{ title: "([^"]+)"/g)].map((m) => m[1]), ["Live", "Execution", "Councils", "Analytics", "Market", "Intelligence", "Settings"]);
-  const exec = nav.slice(nav.indexOf('{ title: "Execution"'), nav.indexOf('{ title: "Councils"'));
-  assert.deepEqual([...exec.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Omega", "Gating"]);
-  assert.match(exec, /\{ label: "Gating", href: "\/#\/gating", key: "gating", icon: Network \}/);
+  // N1 (owner 2026-12-05): "Risk Gates", the route and key unchanged.
+  assert.deepEqual([...nav.matchAll(/\{ title: "([^"]+)"/g)].map((m) => m[1]), ["Command", "Execution", "Fundamental", "Technical", "Intelligence", "Analytics", "System"]);
+  const exec = nav.slice(nav.indexOf('{ title: "Execution"'), nav.indexOf('{ title: "Fundamental"'));
+  assert.deepEqual([...exec.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Omega", "Risk Gates"]);
+  assert.match(exec, /\{ label: "Risk Gates", href: "\/#\/gating", key: "gating", icon: Network \}/);
   assert.match(shell, /import \{[^}]*\bNetwork\b[^}]*\} from "lucide-react";/);
   const app = src("App.tsx");
   assert.match(app, /import Gating from "\.\/pages\/Gating";/);
@@ -237,7 +238,7 @@ test("GT6 a viewer gets no control: the same panels read only, \"Owner only\"; t
   for (const sel of ["market_open", "grid_adapt"]) {
     const h = await page(MIXED, { canControl: true, initial: { sel } });
     assert.doesNotMatch(h, /role="radio"|Confirm change|aria-label="Raise/, sel);
-    assert.match(h, /config: changes via PR|FS1: changes on Feature switches/, sel);
+    assert.match(h, /config: changes via PR|FS1: changes on Feature Switches/, sel);
   }
   // PR-G2.2: the three knob nodes carry the mode in force's council knob as an owner control (GT18), the modes table where each changes.
   for (const sel of ["reward", "quorum", "confidence"]) {
@@ -593,7 +594,7 @@ test("GT16 PR-G2.1: the squeeze guard, the council skip, the cell gate and the b
   assert.deepEqual([rowOf("BLACKOUT_BEFORE_MINUTES").number, rowOf("BLACKOUT_AFTER_MINUTES").number], [{ min: 30, max: 240, step: 15, unit: "minutes" }, { min: 0, max: 90, step: 15, unit: "minutes" }]);
   // The emergency stop's confirm asks for its key, typed (the Feature switches rule); the ev warning on SQUEEZE_GUARD.
   const cell = await page(MIXED, { canControl: true, initial: { sel: "cell_gate", pending: { kind: "fs1", key: "RANGE_CELL_GATE", value: "off" } } });
-  for (const t of ["Turn range cell gate off?", "RANGE_CELL_GATE: on → off", "Type the key to confirm", "placeholder=\"RANGE_CELL_GATE\""]) assert.ok(cell.includes(t), t);
+  for (const t of ["Set range cell gate to off?", "RANGE_CELL_GATE: on → off", "Type the key to confirm", "placeholder=\"RANGE_CELL_GATE\""]) assert.ok(cell.includes(t), t);
   const room = await page(MIXED, { canControl: true, initial: { sel: "room", pending: { kind: "fs1", key: "SQUEEZE_GUARD", value: "off" } } });
   for (const t of ["Turn squeeze guardrail off?", "Type the key to confirm", "Not an era switch.", "Restarts mode evidence."]) assert.ok(room.includes(t), t);
   const council = await page(MIXED, { canControl: true, initial: { sel: "council", pending: { kind: "fs1", key: "COUNCIL_SKIP_BLOCKED", value: "off" } } });
@@ -903,9 +904,12 @@ test("GT22 item 7 (#837): the owner's pin of the witness weights on the Quorum n
   // The impact as the page reads it: witnessWeightsImpact's body (the seed's counts are the tuner's own witnessImpact).
   const iv = u.impactOf(seed.impact);
   assert.deepEqual(iv.modes.map((m) => m.mode), ["scalp", "intraday", "swing", "range"]);
-  assert.deepEqual([iv.replayed, iv.differing, iv.tuner.scored, iv.tuner.meetsMinimum, iv.tuner.arms], [1612, 26, 1612, true, 18]);
+  // SW1 (2026-12-06): the replay leaves the STRATEGY card out and gives its weight to the TF rooms, as the engine: 26 -> 36 differ.
+  // SW1b (2026-12-06): one MACRO card (the room and the dollar and yields, each part at its own key's weight); the replay
+  // splits it and weighs each part by the arm's key, so the seed's set reads as before where both parts count: 36 -> 42 differ.
+  assert.deepEqual([iv.replayed, iv.differing, iv.tuner.scored, iv.tuner.meetsMinimum, iv.tuner.arms], [1612, 42, 1612, true, 18]);
   assert.equal(u.impactWorse(iv), true);
-  assert.match(u.impactVerdict(iv), /^Your set reads 0\.4 pts under the active set/);
+  assert.match(u.impactVerdict(iv), /^Your set reads 0\.4 pts under the active set/, "SW1b: replayed with the one MACRO witness");
   assert.equal(u.impactOf({ ok: false, error: "owner_only" }), null);
   // Pages: the owner opens the editor (13 sliders, Session fixed), confirms with WEIGHTS typed; pinned, the tuner keeps running (no resume); a viewer and a frozen tuner get no control.
   const sel = { sel: "quorum" };

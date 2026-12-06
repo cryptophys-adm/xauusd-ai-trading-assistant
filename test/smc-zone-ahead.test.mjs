@@ -55,7 +55,7 @@ test("SZA-1 the switch: off by default, record deployed (wrangler.jsonc), an FS1
   assert.deepEqual([e.group, [...e.values], e.default_value, e.config_value, e.write, e.zone_hold, e.era_switch], ["zones", ["on", "record", "off"], "off", "record", "feature-switch", null, false]);
   assert.ok(GATING_FS1_CONTROLS.includes("SMC_ZONE_AHEAD_MODE"));
   assert.ok(!ZONE_HOLDABLE.includes(SMC_ZONE_AHEAD_CHECK), "the zone-priority breaker cannot hold it");
-  for (const m of ["off", "record", "on"]) assert.equal(ruleVersionOf({ ...Z2, SMC_ZONE_AHEAD_MODE: m }), "tp1_kz:on+zone_ahead@1", `${m}: the breaker's rule version is untouched`);
+  for (const m of ["off", "record", "on"]) assert.equal(ruleVersionOf({ ...Z2, SMC_ZONE_AHEAD_MODE: m }), "tp1_kz:on+zone_ahead@1+witness_rule@sw1b", `${m}: the breaker's rule version is untouched`);
   // The Key Level Agent's timeframe weights, and the Structure view's charts without 5m.
   for (const [tf, w] of Object.entries(SMC_OB_TF_WEIGHT)) assert.equal(TF_WEIGHT[tf], w, tf);
   assert.deepEqual(SMC_OB_CHARTS.map((c) => c.interval), ["15m", "1h", "4h", "1D"]);
@@ -311,8 +311,8 @@ test("SZA-11 Gating: readGatingView carries smc_zone_ahead through the read-only
   assert.doesNotMatch(s(v.smc_zone_ahead).replace(/"origin_ms":\d+/g, ""), PRICE_LIKE);
 });
 
-test("SZA-12 the hashes: this PR moves neither (no hashed engine function changes; no new era): ENGINE_CODE_HASH 48fa04d7… (RFC2c's min_entry_rrr_by_mode moved it from 3973a408…) and ENGINE_BEHAVIOUR_HASH 88a589e8…", async () => {
+test("SZA-12 the hashes: this PR moves neither (no hashed engine function changes; no new era): ENGINE_CODE_HASH f655bd9f… (CGE2's RANGE_CELL_GATE trend moved it from 21cd5981…) and ENGINE_BEHAVIOUR_HASH 88a589e8…", async () => {
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
-  assert.equal(ENGINE_CODE_HASH, "48fa04d7903fe81d23f5008964b6fbda1780c8dba0420bd8d40b9d5c6d0c5296");
+  assert.equal(ENGINE_CODE_HASH, "f655bd9fd86b98172feed94171829e58631ae4288b632be0811c1ee132b015b5");
   assert.equal(ENGINE_BEHAVIOUR_HASH, "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4");
 });

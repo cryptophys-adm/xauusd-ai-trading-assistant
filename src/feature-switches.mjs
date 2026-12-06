@@ -269,8 +269,25 @@ export const FEATURE_SWITCHES = Object.freeze([
   entry({
     // xauusd#780 (PR-SMC1, src/smc-structure.mjs): registered with its default before the route and page use it.
     key: "SMC_STRUCTURE_MODE", label: "SMC structure and volumetric zones", group: "plans",
-    description: "xauusd#780: deterministic SMC structure (BOS, CHoCH, CHoCH+), equal highs and lows, premium/equilibrium/discount, volumetric order blocks and breakers, FVGs and wick sweeps on the feed's closed bars. record and on serve the read-only view (/api/smc-structure, later PR) and the Market structure page; off serves nothing. Never read by the Decision Engine or Omega before its held-out study passes.",
+    description: "xauusd#780: deterministic SMC structure (BOS, CHoCH, CHoCH+), equal highs and lows, premium/equilibrium/discount, volumetric order blocks and breakers, FVGs and wick sweeps on the feed's closed bars. record and on serve the read-only view (/api/smc-structure) and the Market structure page; off serves nothing. This switch still feeds no decision itself, but the same structure (src/smc-structure.mjs) is the Key Level set's source under KEY_LEVEL_SET (owner 2026-12-04: \"Key Level terlalu noise, kita akan ubah hanya key level supply/demmand yang sesuai SMC dan ICT saja yang akan ditampilkan di omega dan posting cta. sekaligus menjadi referensi dan target posisi decision/signal/omega\"): under smc_ict the Decision Engine, the EA signal and Omega read its order blocks, breakers and FVGs.",
     values: ["on", "record", "off"], default_value: "off", config_value: null, read: (raw) => { const v = s(raw); return ["on", "record", "off"].includes(v) ? v : "off"; }
+  }),
+  entry({
+    // KEY_LEVEL_SET (src/key-level-set.mjs; owner 2026-12-04 "Key Level terlalu noise, kita akan ubah hanya key level
+    // supply/demmand yang sesuai SMC dan ICT saja ...", the design "Setuju sesuai rekomendasi dan lanjut"). smc_ict changes
+    // every mode's entries and targets: src/mode-shadow.mjs ruleVersionOf adds "+key_level_set:smc_ict". Not an era switch
+    // (no ENGINE_CODE file changes; Omega reads the set only through the signal's key_levels).
+    key: "KEY_LEVEL_SET", label: "Key Level set (SMC/ICT supply and demand)", group: "plans", restarts_mode_evidence: true,
+    description: "Which key levels the system uses. all: today's set (12 families clustered: Camarilla, pivots, value area, swings, sessions, Fibonacci, bands, round numbers and the rest). smc_ict: only SMC/ICT supply and demand on 15m, 1H, 4H and 1D: active order blocks, breakers, FVGs in the displacement leg of the latest structure shift, and Prophet/GMI/whale boxes confirmed by one of those; the nearest two a side within 4 ATR(1H), each with its freshness (fresh, tested or worn). Equal highs/lows and the previous day's and week's highs and lows are liquidity targets only. TP1 is the nearest qualifying opposing zone or liquidity target at TP1_MIN_R or more (nearer zones skipped), else the nearest zone or a 2R projection with the mode's reward guard; TP1_KEY_ZONE_MODE is not read. It is what the decision, the EA signal, Omega, the Nexus Omega page and the public analysis (CTA) use. Turning smc_ict on restarts the mode evidence. smc_ict_confluence (the owner, 2026-12-04: \"key level filter baru ini menjadi zona bagi decision/signal/omega/position\"): only the key levels that meet an SMC/ICT zone, at the band where both agree, are the zones of the decision, the EA signal, Omega and the Position Manager (TP1 by D2, as smc_ict); the same set the Omega chart and the CTA posts show. Turning it on restarts the mode evidence. record: today's set stays in force; decision.key_level_set records the filtered set and a shadow arm decided with it (scored as engine:15:key_level_set).",
+    values: ["smc_ict_confluence", "smc_ict", "record", "all"], default_value: "all", config_value: "record", read: (raw) => { const v = s(raw); return ["smc_ict_confluence", "smc_ict", "record", "all"].includes(v) ? v : "all"; }
+  }),
+  entry({
+    // WORN_ZONE_OBSTACLE_MODE (src/worn-zone-obstacle.mjs; owner 2026-12-04, "Worn zone bukan penghalang"): a worn zone
+    // stays displayed but is no obstacle for the decision guardrails. "on" changes every mode's checks and D2's TP1:
+    // src/mode-shadow.mjs ruleVersionOf adds "+worn_zone_obstacle:on". Not an era switch (no ENGINE_CODE file changes).
+    key: "WORN_ZONE_OBSTACLE_MODE", label: "Worn zones are not obstacles", group: "plans", restarts_mode_evidence: true,
+    description: "The owner, 2026-12-04: \"Worn zone bukan penghalang\". A zone is worn when price came back into it three times or more in the last 40 closed 15m bars (the zone typing's rule; an SMC order block price closed through is already gone, a breaker or mitigated). on: a worn zone stays on the chart, in the key levels, the CTA and Omega, but it no longer blocks zone_ahead, smc_zone_ahead or room (the squeeze), and D2 never takes it as TP1; a fresh or tested zone blocks as before. With it, the owner's strong-trend exemption (\"Pengecualian trend kuat\"): on a side whose weighted quorum share is 0.70 or more, a 15m internal-tier order block or zone ahead does not block that side either (zone_ahead, smc_zone_ahead, room); swing-tier zones, every 1H, 4H, daily or weekly zone, and any zone under a weaker quorum still block. Only the decision's guardrails change; the EA signal's own gates and Omega's checks do not. Turning it on restarts the mode evidence. record: nothing changes; decision.worn_zone_obstacle records which checks would flip on each side and why (worn or trend_exempt). off: as before.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return ["on", "record", "off"].includes(v) ? v : "off"; }
   }),
   entry({
     // Rule D1 of the AMD structure study (scripts/studies/amd/amd-structure-replay.mjs; src/smc-confirm.mjs): the 5m
@@ -312,6 +329,33 @@ export const FEATURE_SWITCHES = Object.freeze([
     values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
   }),
   entry({
+    // LS1 (owner 2026-12-04 "Limit tanpa konfirmasi 5m"; src/limit-signal.mjs). Not an era switch: each decision carries
+    // its stamp, and the live signal, Omega and the v4 replay read the stamp, never this key at read time.
+    key: "LIMIT_SIGNAL_MODE", label: "Limit signal life and 5m confirmation", group: "plans",
+    description: "on: the 5m structure confirmation gates market entries only, a limit entry passes it (limit_first and Omega's checks stay); an ENTER_LIMIT signal stays valid for its mode's limit life (scalp 30, intraday 60, swing 240, range 60 minutes) from its decision, and a later WAIT keeps it alive within that life (a new BUY or SELL, or a WAIT whose council wanted the other side, ends it). record stores what on would place or keep on each decision (limit_signal, price-free) and the Signal Ledger shows what the longer window would have filled, with no behaviour change; off computes nothing.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
+  }),
+  entry({
+    // LR1 (owner 2026-12-04 "RR minimum 1R untuk limit"; src/limit-rr.mjs). Not an era switch: Omega and the replays read
+    // only each decision's trade.
+    key: "LIMIT_RR_MODE", label: "Limit target: swing/intraday, at least 1R", group: "plans",
+    description: "on: a limit entry's target follows the swing/intraday target, never scalp's nearest level: the nearest key level ahead with a 1H-or-higher source (1H, 4H, daily, weekly) that pays at least 1R against the plan's stop and at most the max-R row (no 1.5R ceiling); with none the decision waits (\"no target pays 1R for the limit\"). Market entries are untouched. record stores what on would do on the decision (limit_rr, R multiples only) and the Signal Ledger replays the moved target beside the row, with no behaviour change; off computes nothing.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
+  }),
+  entry({
+    // LR1: src/limit-rr.mjs limitTpMaxR, the farthest a limit's target may lie (the owner: "client hanya menghendaki max 10R").
+    key: "LIMIT_TP_MAX_R", label: "Limit target max (R)", group: "plans",
+    description: "LIMIT_RR_MODE: the farthest a limit entry's target may lie, in R of the plan's stop (2 to 20, in steps of 0.5; 10 by default). Levels beyond it are not targets.",
+    values: { type: "number", min: 2, max: 20, step: 0.5, unit: "R" }, default_value: "10", config_value: null, read: (raw) => barOf(raw, { min: 2, max: 20, step: 0.5 }, "10")
+  }),
+  entry({
+    // TC1 (owner 2026-12-04 "Lanjutan trend", stop "Swing struktur 5m"; src/trend-continuation.mjs). Not an era switch: each
+    // decision carries its stamp, and the live signal and the replays read the stamp, never this key at read time.
+    key: "TREND_CONTINUATION_MODE", label: "Trend continuation of a left-behind limit", group: "plans",
+    description: "on: a limit entry whose side holds at least 70% of the quorum and that price leaves behind (half an R past the entry in the trade's direction without touching it, or past price at decide time) becomes a market entry in the same direction once the 5m structure confirms (a BOS or CHoCH, the 5m confirmation's rule) inside the limit's life: the same signal (no double entry), the stop at the confirming leg's 5m swing plus 0.1 ATR(1H) and never wider than the plan's, the target re-checked at the new entry (the swing/intraday target paying 1R to the max-R row). record stores the eligibility on each decision (trend_continuation, price-free) and the Signal Ledger shows what the conversion would have done, with no behaviour change; off computes nothing.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
+  }),
+  entry({
     key: "SCALP_HORIZON_WEIGHTS_MODE", label: "Scalp horizon weights (RFC2c)", group: "agents",
     description: "In scalp mode the Daily room's witness weight never exceeds the 15m room's (the excess is dropped and the quorum renormalises). record stores the capped weights and the quorum they would give, and whether either side's quorum check would change; off computes nothing.",
     values: ["on", "record", "off"], default_value: "record", config_value: null, read: (raw) => { const v = s(isSet(raw) ? raw : "record"); return v === "on" || v === "off" ? v : "record"; }
@@ -335,8 +379,8 @@ export const FEATURE_SWITCHES = Object.freeze([
   entry({
     // PR-G2.1: src/ea-signal.mjs rangeCellGateMode, the signal's range-mode cell gate (src/htf-cells.mjs applyCellGate).
     key: "RANGE_CELL_GATE", label: "Range cell gate", group: "plans", emergency_stop: true,
-    description: "Range mode: a range strategy trades only with the H4/D1 trend and only in a cell whose evidence passes (its bar of setups and mean R). Off lets the signal trade every range cell, proven or not. Emergency stop: type the key to change it.",
-    values: ["on", "off"], default_value: "on", config_value: null, read: onUnlessOff
+    description: "Range mode: a range strategy trades only with the H4/D1 trend and only in a cell whose evidence passes (its bar of setups and mean R). Trend keeps the H4/D1 trend filter and sweep_reversal's counter-trend probation but drops the evidence count: a cell with or neutral to the trend trades at full risk whatever its record (the record is still stamped and measured). Off lets the signal trade every range cell, proven or not, with no trend filter and no probation. Emergency stop: type the key to change it.",
+    values: ["on", "trend", "off"], default_value: "on", config_value: null, read: (raw) => { const v = s(raw); return v === "off" || v === "trend" ? v : "on"; }
   }),
   entry({
     // PR-G2.6: src/strategy-engine.mjs vetoesOff, riskChecks' three vetoes; the env holds the vetoes left OFF.
@@ -399,11 +443,18 @@ export const FEATURE_SWITCHES = Object.freeze([
     // PR-RFC3 (owner-approved 2026-12-02): the live set of src/strategy-agents.mjs agentStatuses, so a later re-promotion
     // or demotion needs no PR. The env holds the live ids, comma-separated, exactly as wrangler.jsonc does.
     key: "STRATEGY_AGENTS_LIVE", label: "Live strategy agents", group: "agents",
-    description: "The strategy agents the council may choose (and the strategy arm may arm) beside zone_pullback, which is always live; the tokens listed are the agents LIVE. An agent not listed stays in shadow: its plans are still recorded and measured by the plan learner, never chosen. The breaker still sends a listed agent with a negative record over 30 setups back to shadow by itself; STRATEGY_AGENTS_OFF (config only) still wins. Not set: only zone_pullback is live.",
+    description: "The owner's pin list (AG1): the agents listed are always live beside zone_pullback (always live), never moved by the agent policy; only the breaker suspends a pin, when its record is negative over 30 setups, and lets it back when the record recovers. An agent not listed is the agent policy's (AGENT_POLICY_MODE): suspended until its fresh record earns its return, then live, and suspended again by the breaker; a suspended agent is still recorded and measured by the plan learner, never voted or chosen. STRATEGY_AGENTS_OFF (config only) still wins. Not set: only zone_pullback is pinned.",
     values: { tokens: LIVE_AGENT_TOKENS }, default_value: [], config_value: ["sweep_reversal", "breakout_retest", "pattern_peaks", "pattern_lines", "pattern_pole", "pattern_gaps", "pattern_legs", "pattern_event"],
     // The accessor's rule (strategy-agents.mjs idList): comma-separated, trimmed, lower case, unknown ids dropped.
     read: (raw) => { const on = new Set(String(raw ?? "").split(",").map((t) => t.trim().toLowerCase())); return LIVE_AGENT_TOKENS.filter((t) => on.has(t)); },
     toEnv: (on) => LIVE_AGENT_TOKENS.filter((t) => on.includes(t)).join(",")
+  }),
+  entry({
+    // AG1 (the owner 2026-12-06, via the orchestrator: "tidak ada lagi agent shadow ... kecuali aether tuning"): src/agent-policy.mjs.
+    // record by default and in wrangler; the owner flips it to on (wave W3), never an agent.
+    key: "AGENT_POLICY_MODE", label: "Strategy agent policy (Aether)", group: "agents",
+    description: "Every strategy agent outside the owner's pins is moved between live and suspended by a policy Aether tunes within hard bounds: suspended by the breaker (a negative record over 30 setups since it went live), live again after its last 20 fresh setups (15 to 40, Aether's) average 0R or better; at most 3 returns per week (never more than 6); never on fewer than 15 setups. zone_pullback and the pins are never moved by it. record computes and stores the policy's statuses beside today's with no behaviour change; on makes the council and the decision read them; off computes nothing.",
+    values: ["on", "record", "off"], default_value: "record", config_value: "record", read: (raw) => { const v = s(isSet(raw) ? raw : "record"); return v === "on" || v === "off" ? v : "record"; }
   }),
   entry({
     // PR-G2.1: src/decision-engine.mjs councilSkipBlockedEnabled.
@@ -423,6 +474,14 @@ export const FEATURE_SWITCHES = Object.freeze([
     values: ["on", "off"], default_value: "on", config_value: "on", read: onUnlessOff
   }),
   // ---- Liquidity lens and calendar
+  entry({
+    // NEWS_GEOPOLITICS_MODE (src/news-geopolitics.mjs; owner 2026-12-05, "pastikan geo politic juga menjadi issue
+    // related"): News Daily's TLDR feeds the strategy engine (riskChecks, the swing sentiment veto), so "on" changes its
+    // news input. Not an era switch (no ENGINE_CODE file changes). The news Worker tags the headlines under its own var.
+    key: "NEWS_GEOPOLITICS_MODE", label: "Geopolitical news", group: "lens",
+    description: "The owner, 2026-12-05: \"pastikan geo politic juga menjadi issue related\". The news Worker tags a headline about war, military escalation, sanctions, attacks or a ceasefire GEOPOLITICS (before, such a headline was dropped unless it named gold, oil or the dollar), and keeps them in a list of their own beside the market headlines (under on, one list, and GDELT is also asked for geopolitical, sanctions and safe haven). on: those headlines are news like any other: they enter the hour's articles, News Daily's tags and its TLDR (which the strategy engine reads), and the News Analyst reads geopolitical risk as gold news (escalation usually supports gold as a safe haven, de-escalation usually weighs on it). record: nothing the engine reads changes (the hour's articles, the tags and the TLDR input are as under off); the headlines are stored beside them and shown on Nexus (Fundamental › News › Headlines, the Geopolitics filter). off: as before; geopolitical-only headlines are left out.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return ["on", "record", "off"].includes(v) ? v : "off"; }
+  }),
   entry({
     key: "LIQUIDITY_WITNESS", label: "Liquidity card for the council", group: "lens",
     description: "B15: lens B's LIQUIDITY card beside the witnesses, for the council only (never the quorum, the guardrails or the weights); off: no card and the council's prompt as before.",

@@ -14,16 +14,22 @@
 //          when its setup is not on the chart. An agent never reads a room, a witness or the quorum: the
 //          council decides the side, the agent only says where its strategy would enter, stop and target.
 //
-// Status per agent: "live" (the council may choose it), "shadow" (its plan is recorded with every decision
-// and measured by the plan learner, never traded) or "off" (not computed). zone_pullback, the plan of
-// before, is always live and is the plan whenever the council names no other. The others start in shadow;
+// Status per agent: "live" (the council may choose it), "suspended" (its plan is recorded with every decision
+// and measured by the plan learner, never voted or traded; "shadow" before AG1) or "off" (not computed). zone_pullback, the plan of
+// before, is always live and is the plan whenever the council names no other. The others start suspended;
 // STRATEGY_AGENTS_LIVE and STRATEGY_AGENTS_OFF (comma-separated ids) move them (production: all three live
 // since 2026-11-13, owner: "live sekarang langsung implementasi"; PR-RFC3, owner-approved 2026-12-02: range_fade,
-// pattern_inside, orb_breakout, pattern_curve and pattern_bars back to shadow; the owner moves the live set at run time through FS1's
+// pattern_inside, orb_breakout, pattern_curve and pattern_bars back to shadow, now "suspended"; the owner moves the live set at run time through FS1's
 // "Live strategy agents" row, no PR), and a breaker turns a live agent with a
-// negative measured record back to shadow by itself. STRATEGY_AGENTS_MODE =
+// negative measured record back to suspended by itself. STRATEGY_AGENTS_MODE =
 // "on" (default) | "off" (only zone_pullback; nothing else is computed or recorded).
+// AG1 (owner 2026-12-06: "tidak ada lagi agent shadow ... kecuali aether tuning"): no agent is shadow by static config.
+// src/agent-policy.mjs moves every agent of the pool between live and suspended (Aether tunes it within hard bounds);
+// STRATEGY_AGENTS_LIVE becomes the owner's pin list (always live, only the breaker suspends a pin). AGENT_POLICY_MODE
+// "record" (default) stores the policy's statuses beside today's; "on" makes agentStatuses read them.
 
+import { d2Target, klsInForce } from "./key-level-set.mjs";
+import { wornSkipped, isWornZone, zoneSkip } from "./worn-zone-obstacle.mjs";
 import { planForDirection, zoneLevels, SCALP_TARGET, TP1_MIN_R, tp1KeyZoneOf, entryZoneOf } from "./strategy-engine.mjs";
 import { patternInfo, PATTERN_CATALOG } from "./chart-patterns.mjs";
 import { CONFIDENCE_STABLE_BAND } from "./agent-confidence.mjs";
@@ -34,7 +40,7 @@ export { confidenceTrend, flatConfidences, parseConfidences } from "./agent-conf
 
 export const STRATEGY_AGENTS_VERSION = "cryptophys.strategy-agents.v1";
 export const DEFAULT_AGENT = "zone_pullback";
-export const AGENT_STATUSES = Object.freeze(["live", "shadow", "off"]);
+export const AGENT_STATUSES = Object.freeze(["live", "suspended", "off"]);
 /** The first target's note when no key level lies ahead (as src/strategy-engine.mjs tradeLevels). */
 export const PROJECTION_NOTE = "a 2R projection";
 export const AGENT_RULES = Object.freeze({
@@ -57,16 +63,23 @@ const hours = (bars) => Math.round((bars * 15) / 60);
 
 /** The TP1 floor an agent's context carries (PR-G2.5), as the option targetsAhead and planForDirection take; {} at the code's 1R. */
 const tp1Of = (ctx) => (Number.isFinite(ctx?.tp1MinR) ? { tp1MinR: ctx.tp1MinR } : {});
+/** The context's TP1 rule for targetsAhead: "d2" under KEY_LEVEL_SET smc_ict (with the liquidity targets), else TP1-KZ's flag. */
+const kzOf = (ctx) => (ctx?.keyZone === "d2" ? { keyZone: "d2", targets: ctx.liquidityTargets ?? [], ...(wornSkipped(ctx.strategy) ? { skipWorn: true } : {}) } : { keyZone: ctx?.keyZone === true });
 
 /** Pure: the key levels ahead as targets, as tradeLevels: the nearest major zone, then one 1.5R or more away. */
-function targetsAhead({ dir, entry, risk, levels, atr, gapAtr, keyZone = false, tp1MinR = TP1_MIN_R }) {
+function targetsAhead({ dir, entry, risk, levels, atr, gapAtr, keyZone = false, tp1MinR = TP1_MIN_R, targets = [], skipWorn = false }) {
   const edge = (z) => (dir > 0 ? lo(z) : hi(z));
   const ahead = (levels || []).filter((z) => z.major !== false && dir * (edge(z) - entry) >= gapAtr * atr).sort((a, b) => dir * (edge(a) - edge(b)));
   // TP1-KZ (src/strategy-engine.mjs TP1_MIN_R): the nearest key zone ahead, never jumped; under 1R, no targets.
-  const t1 = keyZone ? tp1KeyZoneOf(ahead, levels, { dir, entry, tgap: gapAtr * atr, edge }) : ahead[0] ?? null;
+  // KEY_LEVEL_SET smc_ict (keyZone "d2"): the nearest qualifying opposing zone or liquidity target at tp1MinR or more, nearer
+  // ones skipped; with none, the "off" target (src/key-level-set.mjs d2Target).
+  // WORN_ZONE_OBSTACLE_MODE "on" (skipWorn): D2's TP1 choice skips worn zones (src/worn-zone-obstacle.mjs).
+  const notWorn = (list) => (skipWorn ? (list || []).filter((z) => !isWornZone(z)) : list);
+  const t1 = keyZone === "d2" ? d2Target({ dir, entry, risk, levels: notWorn(levels), targets, minR: tp1MinR, edge }) ?? notWorn(ahead)[0] ?? null
+    : keyZone ? tp1KeyZoneOf(ahead, levels, { dir, entry, tgap: gapAtr * atr, edge }) : ahead[0] ?? null;
   const t2 = t1 ? ahead.find((z) => dir * (edge(z) - edge(t1)) >= 0.5 * atr && Math.abs(edge(z) - entry) / risk >= 1.5) ?? null : null;
   const tp1 = t1 ? edge(t1) : entry + dir * 2 * risk;
-  if (keyZone && Math.abs(tp1 - entry) / risk < tp1MinR) return null;
+  if (keyZone === true && Math.abs(tp1 - entry) / risk < tp1MinR) return null;
   return {
     tp1, tp1_note: t1 ? t1.label : PROJECTION_NOTE,
     tp2: t2 ? edge(t2) : entry + dir * Math.max(3 * risk, Math.abs(tp1 - entry) + risk), tp2_note: t2 ? t2.label : "a projection beyond the first target",
@@ -123,8 +136,8 @@ export function finishPlan(agent, dir, { entry, stop, atLevel, entryNote, stopNo
   const gapAtr = ctx.scalp ? SCALP_TARGET.targetGapAtr : AGENT_RULES.target_gap_atr;
   // TP1-KZ2 (owner 2026-11-23, "setuju"): an agent with its own targets takes TP1 at the key zone too (ownTargetsUnderKeyZone).
   const t = targets
-    ? (ctx.keyZone === true ? ownTargetsUnderKeyZone(dir, targets, targetsAhead({ dir, entry, risk, levels: ctx.levels, atr, gapAtr, keyZone: true, ...tp1Of(ctx) })) : targets)
-    : targetsAhead({ dir, entry, risk, levels: ctx.levels, atr, gapAtr, keyZone: ctx.keyZone === true, ...tp1Of(ctx) });
+    ? (ctx.keyZone === true || ctx.keyZone === "d2" ? ownTargetsUnderKeyZone(dir, targets, targetsAhead({ dir, entry, risk, levels: ctx.levels, atr, gapAtr, ...(ctx.keyZone === "d2" ? kzOf(ctx) : { keyZone: true }), ...tp1Of(ctx) })) : targets)
+    : targetsAhead({ dir, entry, risk, levels: ctx.levels, atr, gapAtr, ...kzOf(ctx), ...tp1Of(ctx) });
   if (!t) return null;
   if (!(dir * (t.tp1 - entry) > 0) || !(dir * (t.tp2 - t.tp1) >= 0)) return null;
   const rr = (tp) => r2(Math.abs(tp - entry) / risk);
@@ -137,7 +150,8 @@ export function finishPlan(agent, dir, { entry, stop, atLevel, entryNote, stopNo
     ...(types ? { zone_types: types } : {})
   };
   // Z0 (recorded only): the nearest decisive opposing zone ahead, last, on the final entry and stop (src/zone-types.mjs).
-  return withZoneAhead(plan, ctx.strategy, dir);
+  const skip = zoneSkip(ctx.strategy, dir);
+  return withZoneAhead(plan, ctx.strategy, dir, skip ? { skip } : {});
 }
 
 const zonePullback = Object.freeze({
@@ -495,7 +509,7 @@ const amdDistribution = Object.freeze({
  * amd_distribution's plan, taken only when the AMD draw target lies at least `AGENT_RULES.amd.shadow_min_draw_r` (1.5)
  * times the plan's risk from its entry; else no plan (owner 2026-12-01: "setuju, buat varian shadow AMD leg B ≥1.5R",
  * after the AMD legs study: on the stored M15 series only this cut kept a positive mean in both IS and OOS, on 12
- * trades). A shadow agent: it is not in STRATEGY_AGENTS_LIVE, so its plans are recorded (strategy_plans, plan_setups)
+ * trades). Not in STRATEGY_AGENTS_LIVE: the AG1 policy (src/agent-policy.mjs) decides its status; suspended, its plans are recorded (strategy_plans, plan_setups)
  * to gather live samples and are never picked.
  */
 const amdDistribution15r = Object.freeze({
@@ -518,11 +532,11 @@ const amdDistribution15r = Object.freeze({
  * side (mss_confirmed or in_fvg_or_ote): the entry at price while price is inside the leg's FVG (else its OTE band), else a
  * limit at the zone's near edge while price is still beyond it; no plan once price is deeper than the zone; the stop
  * beyond the sweep extreme (the ICT invalidation) by the agents' pad; TP1 the next opposing liquidity when it lies ahead.
- * Never in STRATEGY_AGENTS_LIVE (a test pins it): its plans are recorded (strategy_plans, status shadow) and measured by
- * the plan learner with costs; only the owner can promote it, from that evidence.
+ * Never in STRATEGY_AGENTS_LIVE (a test pins it): the AG1 policy decides its status; suspended, its plans are recorded and measured by
+ * the plan learner with costs; it goes live only by that evidence (the policy's return rule) or by the owner's pin.
  */
 const ictSweepMss = Object.freeze({
-  id: "ict_sweep_mss", version: 1, label: "ICT sweep and MSS (shadow)",
+  id: "ict_sweep_mss", version: 1, label: "ICT sweep and MSS",
   fits: "An ICT setup on 15m: a liquidity sweep, a displacement and a market structure shift, entered on the retrace into the leg's fair value gap or its 0.62-0.79 OTE band, the stop beyond the sweep extreme, the target the next opposing liquidity.",
   plan(dir, ctx) {
     const s = ctx.ict ?? null;
@@ -567,6 +581,15 @@ export function strategyAgentsMode(env) {
   return String(env?.STRATEGY_AGENTS_MODE ?? "on").trim().toLowerCase() === "off" ? "off" : "on";
 }
 const idList = (v) => String(v ?? "").split(",").map((s) => s.trim().toLowerCase()).filter((s) => AGENT_IDS.includes(s));
+/** The agents STRATEGY_AGENTS_OFF turns off (the owner's config; it wins over a pin and over the AG1 policy). */
+export const offAgents = (env) => idList(env?.STRATEGY_AGENTS_OFF);
+/** AGENT_POLICY_MODE (AG1, src/agent-policy.mjs): "record" (the default), "on" or "off". */
+export function agentPolicyMode(env) {
+  const v = String(env?.AGENT_POLICY_MODE ?? "record").trim().toLowerCase();
+  return v === "on" || v === "off" ? v : "record";
+}
+/** The AG1 policy's stored state is read in "on" only while it is fresh (else today's rule stands): 2 hours. */
+export const AGENT_POLICY_STALE_MS = 2 * 3_600_000;
 /**
  * The agents STRATEGY_AGENTS_LIVE sets live (the one reader of the key; FS1's "Live strategy agents" row, src/feature-switches.mjs,
  * mirrors it): its ids in AGENT_IDS order, without the default agent (always live). PR-RFC3 (owner-approved 2026-12-02).
@@ -579,7 +602,7 @@ export function configuredLiveAgents(env) {
 /**
  * The breaker (owner 2026-11-13: live at once, "live sekarang langsung implementasi"): a live agent whose
  * own measured record (the plan learner's, src/plan-learning.mjs agentRecords) is negative over at least
- * MIN_SETUPS resolved setups is suspended: it goes back to shadow, where it is still recorded and
+ * MIN_SETUPS resolved setups is suspended, where it is still recorded and
  * measured, and it is live again as soon as its record is no longer negative. The default agent is never
  * suspended: it is the plan when no other is chosen.
  */
@@ -601,11 +624,26 @@ export function suspendedPatterns(records) {
     .map((x) => ({ id: x.pattern, agent: r.agent, setups: x.setups, mean_r: x.mean_r })));
 }
 
-/** Pure: each agent's status. The default agent is always live; "off" wins over "live"; the breaker turns a live agent with a negative record to shadow. */
-export function agentStatuses(env, { records = null } = {}) {
+/**
+ * Pure: each agent's status: "live", "suspended" or "off" (never "shadow" since AG1). The default agent is always live;
+ * "off" (the owner's STRATEGY_AGENTS_MODE / STRATEGY_AGENTS_OFF) wins; the breaker suspends a pin with a negative record.
+ * With AGENT_POLICY_MODE "on" and a fresh policy state in env.AGENT_POLICY_STATE (src/agent-policy.mjs withAgentPolicy),
+ * every other agent takes the policy's status; else (record, off, or no fresh state) the pins are live and the rest
+ * suspended, as the switches set them.
+ */
+export function agentStatuses(env, { records = null, now = Date.now() } = {}) {
   const on = strategyAgentsMode(env) === "on", live = configuredLiveAgents(env), off = idList(env?.STRATEGY_AGENTS_OFF);
   const held = suspendedAgents(records).map((x) => x.id);
-  return Object.fromEntries(AGENT_IDS.map((id) => [id, id === DEFAULT_AGENT ? "live" : !on || off.includes(id) ? "off" : live.includes(id) && !held.includes(id) ? "live" : "shadow"]));
+  const st = env?.AGENT_POLICY_STATE;
+  const policy = agentPolicyMode(env) === "on" && st?.agents && typeof st.computed_ms === "number" && now - st.computed_ms <= AGENT_POLICY_STALE_MS ? st.agents : null;
+  const fromPolicy = (id) => { const x = policy?.[id]?.status; return x === "live" || x === "suspended" ? x : null; };
+  return Object.fromEntries(AGENT_IDS.map((id) => {
+    if (id === DEFAULT_AGENT) return [id, "live"];
+    if (!on || off.includes(id)) return [id, "off"];
+    // A pin is the owner's: only the breaker suspends it, whatever the policy says.
+    if (live.includes(id)) return [id, held.includes(id) ? "suspended" : "live"];
+    return [id, fromPolicy(id) ?? "suspended"];
+  }));
 }
 
 /**
@@ -625,13 +663,13 @@ export function agentRoster(env) {
 
 /**
  * Pure: the roster lines for the owner (Track A PR 3): one line per agent added, removed, version-bumped, or moved
- * between live, shadow and off; the whole roster once when nothing was stored before; nothing when nothing changed.
+ * between live, suspended and off; the whole roster once when nothing was stored before; nothing when nothing changed.
  */
 export function rosterLines(before, now) {
   const label = (id) => STRATEGY_AGENTS.find((a) => a.id === id)?.label ?? id;
   if (!before || typeof before !== "object") {
     const by = (status) => Object.entries(now).filter(([, x]) => x.status === status).map(([id, x]) => `${label(id)} v${x.version}`);
-    const parts = ["live", "shadow", "off"].map((s) => [s, by(s)]).filter(([, list]) => list.length).map(([s, list]) => `${s[0].toUpperCase()}${s.slice(1)}: ${list.join(", ")}.`);
+    const parts = ["live", "suspended", "off"].map((s) => [s, by(s)]).filter(([, list]) => list.length).map(([s, list]) => `${s[0].toUpperCase()}${s.slice(1)}: ${list.join(", ")}.`);
     return [`The roster: ${Object.keys(now).length} strategy agents. ${parts.join(" ")}`];
   }
   const lines = [];
@@ -678,7 +716,7 @@ export async function syncAgentBreaker(env, records, { send = null, now = Date.n
       return typeof variant === "string" ? `The ${variant} (${agentLabel(agent)})` : `The ${patternInfo(pattern)?.name ?? pattern} pattern (${agentLabel(agent)})`;
     };
     const lines = idsSame ? [] : [
-      ...held.filter((x) => !before.includes(x.id)).map((x) => `${label(x.id)} is suspended: ${x.mean_r}R per setup over ${x.setups} setups. It stays measured in shadow and returns by itself when its record is no longer negative.`),
+      ...held.filter((x) => !before.includes(x.id)).map((x) => `${label(x.id)} is suspended: ${x.mean_r}R per setup over ${x.setups} setups. It stays recorded and measured, never voted or chosen, and returns by itself when its record is no longer negative.`),
       ...patterns.filter((x) => !before.includes(key(x))).map((x) => `${label(key(x))} is held back: ${x.mean_r}R per setup over ${x.setups} setups of its own. The rest of its family trades on.`),
       ...before.filter((id) => !ids.includes(id)).map((id) => `${label(id)} is ${id.startsWith("pattern:") ? "traded" : "live"} again: its record is no longer negative.`)
     ];
@@ -711,9 +749,11 @@ export function agentContext({ strategy = null, bars = [], regime = null, scalp 
     // Track A PR 7: the calendar's events (inputs.calendar.events), for the opening range's release check.
     events: Array.isArray(events) ? events : [],
     ...(amd ? { amd } : {}),
-    // ICT_SETUP_MODE record and on (src/ict-setup.mjs): the 15m ICT setup, for the shadow agent ict_sweep_mss only.
+    // ICT_SETUP_MODE record and on (src/ict-setup.mjs): the 15m ICT setup, for the agent ict_sweep_mss only.
     ...(ict ? { ict } : {}),
-    strategy, scalp: scalp === true, regime: typeof regime === "string" ? regime : null, basePlan, ...(keyZone === true ? { keyZone: true } : {}), ...(entryZone === true ? { entryZone: true } : {}),
+    strategy, scalp: scalp === true, regime: typeof regime === "string" ? regime : null, basePlan,
+    // KEY_LEVEL_SET smc_ict: TP1 by D2 for every agent (the strategy carries the set in force and its liquidity targets).
+    ...(klsInForce(strategy?.key_level_set?.mode) ? { keyZone: "d2", liquidityTargets: Array.isArray(strategy?.key_levels?.liquidity_targets) ? strategy.key_levels.liquidity_targets : [] } : keyZone === true ? { keyZone: true } : {}), ...(entryZone === true ? { entryZone: true } : {}),
     // PR-G2.5: the owner's TP1 floor, only when it is not the code's 1R (the context as before otherwise).
     ...(Number.isFinite(tp1MinR) && tp1MinR !== TP1_MIN_R ? { tp1MinR } : {}),
     // The Projection Agent's reading (owner 2026-11-13: "libatkan Projection Agent karena dia yang punya
@@ -738,7 +778,7 @@ export function agentPlans(dir, ctx, statuses) {
     return out;
   }
   for (const agent of STRATEGY_AGENTS) {
-    const status = statuses?.[agent.id] ?? (agent.id === DEFAULT_AGENT ? "live" : "shadow");
+    const status = statuses?.[agent.id] ?? (agent.id === DEFAULT_AGENT ? "live" : "suspended");
     if (status === "off") continue;
     let plan = null;
     try { plan = agent.plan(dir, ctx); } catch { plan = null; }
@@ -755,7 +795,7 @@ export function freshPatternPlans(dir, ctx, statuses) {
   const out = {};
   if (!(dir === 1 || dir === -1) || !isNum(ctx?.price) || !isNum(ctx?.atr) || ctx.atr <= 0) return out;
   for (const agent of PATTERN_AGENTS) {
-    const status = statuses?.[agent.id] ?? "shadow";
+    const status = statuses?.[agent.id] ?? "suspended";
     if (status === "off") continue;
     let plan = null;
     try { plan = agent.fresh(dir, ctx); } catch { plan = null; }
@@ -781,7 +821,7 @@ export function withFreshPlans(plans, fresh) {
 /** Pure: the registry as the council and the pages read it (`suspended`: held back by the breaker). */
 export function agentCatalog(statuses, { suspended = [] } = {}) {
   return STRATEGY_AGENTS.map((a) => ({
-    id: a.id, label: a.label, version: a.version, status: statuses?.[a.id] ?? (a.id === DEFAULT_AGENT ? "live" : "shadow"), ...(suspended.includes(a.id) ? { suspended: true } : {}), fits: a.fits,
+    id: a.id, label: a.label, version: a.version, status: statuses?.[a.id] ?? (a.id === DEFAULT_AGENT ? "live" : "suspended"), ...(suspended.includes(a.id) ? { suspended: true } : {}), fits: a.fits,
     // A pattern family: the patterns of the Projection Agent's catalogue it trades.
     ...(a.family ? { family: a.family } : {}),
     // The patterns it trades: its own family, or (inside the pattern) the family whose forming patterns it swings in.
@@ -886,7 +926,7 @@ export function agentConfidence(dir, { speaksHere = false, speaksThere = false, 
 
 /** Pure: every live agent's confidence on both sides ({ id: { long, short } }) from both sides' plans and the quorum score. */
 export function agentConfidences({ long = {}, short = {} } = {}, { score = null, records = null, passes = () => true, statuses = null } = {}) {
-  const ids = AGENT_IDS.filter((id) => (statuses?.[id] ?? (id === DEFAULT_AGENT ? "live" : "shadow")) === "live");
+  const ids = AGENT_IDS.filter((id) => (statuses?.[id] ?? (id === DEFAULT_AGENT ? "live" : "suspended")) === "live");
   const recordOfAgent = (id) => (Array.isArray(records) ? records : []).find((r) => r?.agent === id) ?? null;
   const out = {};
   for (const id of ids) {

@@ -4,6 +4,7 @@ import { Badge, Empty, Hint, Panel, PollError, Skeleton, phaseOf } from "../comp
 import { C } from "../components/charts";
 import { Stance } from "../components/Stance";
 import { get } from "../lib/api";
+import { agentStatusLabel, agentStatusText, lastMoveText } from "../lib/agentStatus";
 import { ago } from "../lib/format";
 import { usePoll } from "../lib/usePoll";
 import { CorrectionControl, ROW } from "../components/Correction";
@@ -145,9 +146,10 @@ function Registry({ agents, chosen, arm, reload }: { agents: any[]; chosen: stri
               </div>
               <div className="flex shrink-0 items-center gap-1">
                 {chosen === a.id ? <Badge tone="ok">in use</Badge> : null}
-                {a.suspended ? <Badge tone="late">suspended</Badge> : <Badge tone={tone(a.status)}>{a.status}</Badge>}
+                {agentStatusText(a.status) === "suspended" ? <Badge tone="late">{agentStatusLabel(a)}</Badge> : <Badge tone={tone(a.status)}>{agentStatusText(a.status)}</Badge>}
               </div>
             </div>
+            <PolicyLine a={a} />
             <div className="mt-1 text-[11px] text-slate-400">{a.family ? `${a.patterns?.length ?? 0} patterns of the Projection Agent` : a.patterns ? `${a.patterns.length} patterns, before they break` : String(a.fits ?? "").split(":")[0]}</div>
             {rec ? (
               <div className="mt-3 grid grid-cols-4 gap-2 text-center">
@@ -166,6 +168,24 @@ function Registry({ agents, chosen, arm, reload }: { agents: any[]; chosen: stri
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/**
+ * AG1 (src/agent-policy.mjs): why the agent has its status, and the policy's last move. In AGENT_POLICY_MODE "record" the
+ * policy's status is shown beside the status in force when they differ (it changes nothing until the owner sets "on").
+ */
+function PolicyLine({ a }: { a: any }) {
+  const p = a?.policy;
+  if (!p) return null;
+  const move = lastMoveText(p.last_move);
+  const differs = agentStatusText(p.status) !== agentStatusText(a.status);
+  return (
+    <div className="mt-1 text-[11px] leading-snug text-slate-400">
+      {differs ? <span className="text-amber-300/90">Policy (record): {p.label ?? agentStatusText(p.status)}. </span> : null}
+      {p.reason ? <span>{p.reason}.</span> : null}
+      {move ? <span className="block text-muted">Last policy move: {move}.</span> : null}
     </div>
   );
 }
@@ -209,7 +229,7 @@ function LatestPlans({ latest, agents }: { latest: any; agents: any[] }) {
         <tbody>
           {rows.map(({ side, id, p }) => (
             <tr key={side + id}>
-              <td className="whitespace-nowrap"><span className="font-semibold text-slate-200">{label(id)}</span>{latest.chosen === id && latest.stance !== "WAIT" ? <span className="ml-2"><Badge tone="ok">traded</Badge></span> : p.status !== "live" ? <span className="ml-2"><Badge tone="slate">{p.status}</Badge></span> : null}</td>
+              <td className="whitespace-nowrap"><span className="font-semibold text-slate-200">{label(id)}</span>{latest.chosen === id && latest.stance !== "WAIT" ? <span className="ml-2"><Badge tone="ok">traded</Badge></span> : p.status !== "live" ? <span className="ml-2"><Badge tone="slate">{agentStatusText(p.status)}</Badge></span> : null}</td>
               <td style={{ color: side === "long" ? C.bull : C.bear }}>{side === "long" ? "BUY" : "SELL"}</td>
               <td className="mono">{p.at_level ? "market " : "limit "}{px(p.entry)}</td>
               <td className="mono">{px(p.stop)}</td>
@@ -315,9 +335,9 @@ export default function Strategy() {
   const loading = agentsPoll.loading && !s;
   return (
     <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">
-      <Panel title="Strategy agents" icon={<Puzzle className="h-3.5 w-3.5 text-cyan-300" />} poll={agentsPoll} live
-        hint="Each agent is one way of trading price action. The council picks the side; a live agent may be chosen for the plan, a shadow agent is recorded and measured only. A live agent with a negative record over 30 setups is suspended until its record recovers."
-        right={s ? <span className="flex items-center gap-1.5">{arm && !arm.error && arm.mode !== "off" ? <span title={armIds.length ? `Only the armed strategies open positions: ${armIds.join(", ")}` : "No strategy armed: each entry is the one best strategy by confidence × confluence"}><Badge tone="ok">{armIds.length ? `ARMED ${armIds.length}/${arm.max ?? 3}` : "AUTO · best of all"}</Badge></span> : null}<Badge tone="slate">{agents.filter((a) => a.status === "live").length} live · {agents.filter((a) => a.status === "shadow" && !a.suspended).length} shadow{agents.some((a) => a.suspended) ? ` · ${agents.filter((a) => a.suspended).length} suspended` : ""}</Badge></span> : null}>
+      <Panel title="Strategy Agents" icon={<Puzzle className="h-3.5 w-3.5 text-cyan-300" />} poll={agentsPoll} live
+        hint="Each agent is one way of trading price action. The council picks the side; a live agent may be chosen for the plan, a suspended agent is recorded and measured only, never voted or chosen. The owner's pins stay live unless the breaker suspends them (a negative record over 30 setups); every other agent is moved between live and suspended by the agent policy Aether tunes (AGENT_POLICY_MODE)."
+        right={s ? <span className="flex items-center gap-1.5">{arm && !arm.error && arm.mode !== "off" ? <span title={armIds.length ? `Only the armed strategies open positions: ${armIds.join(", ")}` : "No strategy armed: each entry is the one best strategy by confidence × confluence"}><Badge tone="ok">{armIds.length ? `ARMED ${armIds.length}/${arm.max ?? 3}` : "AUTO · best of all"}</Badge></span> : null}<Badge tone="slate">{agents.filter((a) => a.status === "live").length} live · {agents.filter((a) => agentStatusText(a.status) === "suspended").length} suspended{agents.some((a) => a.status === "off") ? ` · ${agents.filter((a) => a.status === "off").length} off` : ""}{s?.agent_policy?.mode ? ` · policy ${s.agent_policy.mode}` : ""}</Badge></span> : null}>
         <CouncilToggle arm={arm} onDone={() => setArmTick((t) => t + 1)} />
         {phaseOf(agentsPoll) === "error" ? <PollError poll={agentsPoll} /> : loading ? <Skeleton rows={4} /> : <Registry agents={agents} chosen={latest?.stance && latest.stance !== "WAIT" ? latest.chosen : null} arm={arm} reload={() => setArmTick((t) => t + 1)} />}
       </Panel>

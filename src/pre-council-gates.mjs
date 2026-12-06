@@ -13,7 +13,7 @@
 //               side's candidate strategies armed (that side).
 //   range_mode  (trading mode "range") the 1H regime not ranging (both sides: range_breakout), or no range strategy among
 //               a side's candidates (that side: range_mode_agent); applyRangeMode's rule.
-//   cell_gate   (RANGE_CELL_GATE not "off") every candidate strategy of a side is a range strategy and applyCellGate, the
+//   cell_gate   (RANGE_CELL_GATE not "off"; "trend" as the EA's, CGE2) every candidate strategy of a side is a range strategy and applyCellGate, the
 //               EA's own rule over the same inputs (the H4/D1 trend, the plan learner's cells under the owner's bar, the
 //               probation), takes the side away for each of them. A side with any other candidate is left to the EA.
 // A side's candidates are the strategies decide() can trade on it: with strategy execution the consensus' speakers with a
@@ -140,14 +140,15 @@ export async function preCouncilFacts(env, { now = Date.now(), guards = null, tr
     if (active.length) { blackout = true; blackoutReason = active.map((e) => e.title ?? e.event ?? e.name ?? "high-impact USD event").join("; ").slice(0, 160); }
   } catch { blackout = false; blackoutRead = false; }
   const arms = strategyArmMode(env) === "live" ? (guards?.arms ?? { known: false, mode: "live", ids: [] }) : null;
-  const cellGate = rangeCellGateMode(env) !== "off";
+  const cellMode = rangeCellGateMode(env);
+  const cellGate = cellMode !== "off";
   let cellInputs = null;
   if (cellGate && needsCellInputs(guards)) {
     try {
       let probation = null;
       try { probation = probationFrom((await env?.SIGNAL_CACHE?.get?.(PROBATION_KEY)) ?? null); } catch { probation = probationFrom(null); }
       const [bars, state] = await Promise.all([(readers.htfBars ?? loadHtfBars)(env), (readers.planLearning ?? readPlanLearning)(env)]);
-      cellInputs = { htf: htfAt(bars, now), cells: regateCells(gateCellsOf(state, env), cellGateOf(env)), structure: structureAt(bars, now), probation };
+      cellInputs = { htf: htfAt(bars, now), cells: regateCells(gateCellsOf(state, env), cellGateOf(env)), structure: structureAt(bars, now), probation, ...(cellMode === "trend" ? { mode: cellMode } : {}) };
     } catch { cellInputs = null; }
   }
   return { kill, killSource: envKill ? "env" : kill ? "omega" : "", paused: control?.mode === "paused", blackout, blackoutReason, blackoutRead, tradingMode, regime, arms, cellGate, cellInputs };

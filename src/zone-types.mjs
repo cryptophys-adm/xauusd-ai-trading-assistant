@@ -287,13 +287,14 @@ export function aroundSet(zones, price, n = ZONE_RULES.around) {
  * need and the plan is not with the trend (Z2's 'trend' rule; recorded only here). Null without an entry, a stop or an
  * ATR. Distances only (ATR and R), never a price.
  */
-export function zoneAhead(plan, around, { dir, atrH1, trend = null } = {}) {
+export function zoneAhead(plan, around, { dir, atrH1, trend = null, skipWorn = false, skip = null } = {}) {
   if (!plan || !(dir === 1 || dir === -1) || ![plan.entry, plan.stop, atrH1].every(isNum) || atrH1 <= 0) return null;
   const entry = plan.entry, risk = Math.abs(entry - plan.stop);
   if (!(risk > 0)) return null;
   const want = dir > 0 ? "supply" : "demand";
   const opp = (Array.isArray(around) ? around : [])
-    .filter((z) => z?.zone_type === want && decisive(z) && isNum(z.low) && isNum(z.high) && (dir > 0 ? z.high > entry : z.low < entry))
+    // WORN_ZONE_OBSTACLE_MODE "on" (src/worn-zone-obstacle.mjs; skipWorn): a worn zone is no obstacle.
+    .filter((z) => z?.zone_type === want && decisive(z) && isNum(z.low) && isNum(z.high) && (dir > 0 ? z.high > entry : z.low < entry) && !(skipWorn && z.zone_freshness === "worn") && !(typeof skip === "function" && skip(z)))
     .map((z) => ({ z, room: Math.max(0, dir > 0 ? z.low - entry : entry - z.high) }))
     .sort((a, b) => a.room - b.room)[0] ?? null;
   const need = zoneNeed(risk, atrH1);
@@ -311,10 +312,12 @@ export function zoneAhead(plan, around, { dir, atrH1, trend = null } = {}) {
  * its price), its 1H ATR and its trend, both as the record keeps them. Called last, on the plan's final entry and stop.
  * The plan as it is when the zones are untyped (KEY_LEVEL_ZONE_TYPES off) or nothing can be measured.
  */
-export function withZoneAhead(plan, strategy, dir) {
+export function withZoneAhead(plan, strategy, dir, { skip = null } = {}) {
   const zones = strategy?.key_levels?.zones;
   if (!plan || !typedZones(zones)) return plan;
-  const oa = zoneAhead(plan, aroundSet(zones, strategy.price), { dir, atrH1: strategy.atr_h1, trend: strategy.trend });
+  // WORN_ZONE_OBSTACLE_MODE "on": `skip` (src/worn-zone-obstacle.mjs zoneSkip: worn, and on a trend-exempt side a 15m
+  // internal-tier zone) when the caller gives it, else the worn zones.
+  const oa = zoneAhead(plan, aroundSet(zones, strategy.price), { dir, atrH1: strategy.atr_h1, trend: strategy.trend, ...(typeof skip === "function" ? { skip } : strategy?.worn_zone_obstacle?.mode === "on" ? { skipWorn: true } : {}) });
   return oa ? { ...plan, opposing_ahead: oa } : plan;
 }
 
@@ -482,7 +485,7 @@ const aroundWords = (z) => ({ type: z.zone_type, strength: z.zone_strength ?? nu
  * The entry never moves. A copy a rule moved a price of carries zone_rules and a fresh opposing_ahead (zoneAhead last,
  * on the final entry and stop); a label alone changes no price and records no rule.
  */
-export function zoneAim(plan, around, { dir, atrH1, trend = null, aim = null, keyZone = false, typedTargets = false, stopFromZones = false, levels = [] } = {}) {
+export function zoneAim(plan, around, { dir, atrH1, trend = null, aim = null, keyZone = false, typedTargets = false, stopFromZones = false, levels = [], skipWorn = false, skip = null } = {}) {
   if (!plan || !aim || !(dir === 1 || dir === -1) || ![plan.entry, plan.stop, plan.tp1, plan.tp2, atrH1].every(isNum) || atrH1 <= 0) return plan;
   if (!typedZones(levels) && !(Array.isArray(around) && around.some((z) => z?.zone_type))) return plan;
   const entry = plan.entry, baseRisk = Math.abs(entry - plan.stop);
@@ -553,7 +556,7 @@ export function zoneAim(plan, around, { dir, atrH1, trend = null, aim = null, ke
   const base = { base_tp1_r: r2(Math.abs(plan.tp1 - entry) / baseRisk), base_stop_atr: r2(baseRisk / atrH1) };
   out.zone_rules = rules.map((rule) => ({ rule, ...base }));
   // Z0 last: the opposing zone ahead on the final entry and stop.
-  const oa = zoneAhead(out, around, { dir, atrH1, trend });
+  const oa = zoneAhead(out, around, { dir, atrH1, trend, ...(typeof skip === "function" ? { skip } : skipWorn ? { skipWorn: true } : {}) });
   if (oa) out.opposing_ahead = oa;
   return out;
 }

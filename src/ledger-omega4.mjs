@@ -68,6 +68,11 @@ import * as limitSupersede from "./limit-supersede.mjs";
 import * as cdGateModule from "./cd-gate.mjs";
 import { cdGateOn, gateAt, readCdGateHistory } from "./cd-gate.mjs";
 import * as pmLineBreaker from "./pm-line-breaker.mjs";
+import * as limitSignalModule from "./limit-signal.mjs";
+import * as trendContinuationModule from "./trend-continuation.mjs";
+import { trendContinuationOn, continuationOf, withContinuation } from "./trend-continuation.mjs";
+import { entryDecisionOf, withLimitLife, smcGates, signalMaxAgeMs, limitSignalOn, limitWindowEnd } from "./limit-signal.mjs";
+import { limitKnobs } from "./omega-limit-knobs.mjs";
 import * as marketHours from "./market-hours.mjs";
 import { linesOffAt, readPmLineHistory } from "./pm-line-breaker.mjs";
 
@@ -167,7 +172,11 @@ export function decisionFromRow(r) {
     trading_mode: typeof r.mode === "string" ? r.mode : null, strategy_execution: r.sx === 1 || r.sx === true,
     context: { regime_1h: typeof r.regime === "string" ? r.regime : null }, strategy: { atr_h1: r.atr_h1 == null ? null : Number(r.atr_h1) },
     // Z6: the decision's box levels and their mode, only when it recorded them (SD_LEVELS "record" or "signal").
-    ...(typeof r.sd_mode === "string" && r.sd_levels != null ? { sd_levels: parse(r.sd_levels, []), sd_levels_mode: r.sd_mode } : {})
+    ...(typeof r.sd_mode === "string" && r.sd_levels != null ? { sd_levels: parse(r.sd_levels, []), sd_levels_mode: r.sd_mode } : {}),
+    // LS1: the decision's LIMIT_SIGNAL_MODE stamp, only when it has one.
+    ...(r.limit_signal != null && parse(r.limit_signal, null) ? { limit_signal: parse(r.limit_signal, null) } : {}),
+    // TC1: the decision's TREND_CONTINUATION_MODE stamp, only when it has one.
+    ...(r.trend_continuation != null && parse(r.trend_continuation, null) ? { trend_continuation: parse(r.trend_continuation, null) } : {})
   });
 }
 function withTimes(d) {
@@ -177,7 +186,12 @@ function withTimes(d) {
   return { ...d, close_ms: close, decided_ms: finite(decided) ? Math.max(decided, close) : close };
 }
 /** The engine_decisions fields the replay reads (the rest of decision_json is never read by the live functions it calls). */
-export const DECISION_SQL = "SELECT decision_key, stance, decided_at, bar_close, json_extract(decision_json, '$.confidence') AS confidence, json_extract(decision_json, '$.trade') AS trade, json_extract(decision_json, '$.guardrails.long.entry_trigger') AS trig_long, json_extract(decision_json, '$.guardrails.short.entry_trigger') AS trig_short, json_extract(decision_json, '$.quorum') AS quorum, json_extract(decision_json, '$.key_levels') AS key_levels, json_extract(decision_json, '$.agent_confidence') AS conf, json_extract(decision_json, '$.agent_confidence_prev') AS conf_prev, json_extract(decision_json, '$.trading_mode') AS mode, json_extract(decision_json, '$.strategy_execution') AS sx, json_extract(decision_json, '$.context.regime_1h') AS regime, json_extract(decision_json, '$.strategy.atr_h1') AS atr_h1, json_extract(decision_json, '$.sd_levels') AS sd_levels, json_extract(decision_json, '$.sd_levels_mode') AS sd_mode FROM engine_decisions WHERE bar_close >= ? ORDER BY bar_close";
+export const DECISION_SQL = "SELECT decision_key, stance, decided_at, bar_close, json_extract(decision_json, '$.confidence') AS confidence, json_extract(decision_json, '$.trade') AS trade, json_extract(decision_json, '$.guardrails.long.entry_trigger') AS trig_long, json_extract(decision_json, '$.guardrails.short.entry_trigger') AS trig_short, json_extract(decision_json, '$.quorum') AS quorum, json_extract(decision_json, '$.key_levels') AS key_levels, json_extract(decision_json, '$.agent_confidence') AS conf, json_extract(decision_json, '$.agent_confidence_prev') AS conf_prev, json_extract(decision_json, '$.trading_mode') AS mode, json_extract(decision_json, '$.strategy_execution') AS sx, json_extract(decision_json, '$.context.regime_1h') AS regime, json_extract(decision_json, '$.strategy.atr_h1') AS atr_h1, json_extract(decision_json, '$.sd_levels') AS sd_levels, json_extract(decision_json, '$.sd_levels_mode') AS sd_mode, json_extract(decision_json, '$.limit_signal') AS limit_signal, json_extract(decision_json, '$.trend_continuation') AS trend_continuation FROM engine_decisions WHERE bar_close >= ? ORDER BY bar_close";
+/**
+ * How far before the replay's start the decisions are read: 2 hours, and LS1's longest limit life (swing, 240 minutes)
+ * plus one bar, so a WAIT carrying an earlier limit (src/limit-signal.mjs) finds that limit's own decision.
+ */
+export const DECISION_LOOKBACK_MS = Math.max(2 * 3600_000, limitKnobs("swing").max_pending_life * 60_000 + 15 * 60_000);
 
 /** Pure: the profile in force at a time, from the account's omega_profile_changes ({ at_ms, from_profile, to_profile }). */
 export function profileTimeline(changes = [], current = null) {
@@ -293,20 +307,29 @@ export function replayOmega4({
   const firstK = m1.findIndex((b) => b.t >= start);
 
   const decisionAt = () => (iDec >= 0 ? decs[iDec] : null);
+  // LS1 (src/limit-signal.mjs): a decision by its key, for a WAIT that carries an earlier limit under "on".
+  const decByKey = (k) => decs.find((x) => x.decision_key === k) ?? null;
   const signalOf = (d, now, flags) => {
     if (!d) return null;
     const smcOn = smcHistory ? smcOnAt(now) : false;
-    const key = `${d.decision_key}|${flags.kill}|${flags.paused}|${flags.blackout}|${flags.m5key}${smcOn ? `|smc:${i5}` : ""}`;
+    const e = entryDecisionOf(d, decByKey);
+    const tcs = trendContinuationOn(e);
+    const key = `${d.decision_key}${e !== d ? `>${e.decision_key}` : ""}${tcs ? `|tc:${i5}` : ""}|${flags.kill}|${flags.paused}|${flags.blackout}|${flags.m5key}${smcOn ? `|smc:${i5}` : ""}`;
     let base = signalCache.get(key);
     if (!base) {
-      const sig = { ...eaSignalFromDecision({ decision: d, kill: flags.kill, killSource: flags.kill ? "omega" : "", paused: flags.paused, blackout: flags.blackout, blackoutReason: flags.blackoutReason, now }), ...flags.m5, ...managementFields(d, { basis: 0 }), source: "decision_engine" };
-      const adapted = grid ? applyGridChoice(sig, { decision: d, choices: grid }) : sig;
+      const sig = { ...withLimitLife(eaSignalFromDecision({ decision: e, kill: flags.kill, killSource: flags.kill ? "omega" : "", paused: flags.paused, blackout: flags.blackout, blackoutReason: flags.blackoutReason, now }), d), ...flags.m5, ...managementFields(d, { basis: 0 }), source: "decision_engine" };
+      const adapted = grid ? applyGridChoice(sig, { decision: e, choices: grid }) : sig;
       let gated = applyRangeMode(adapted, { regime: d?.context?.regime_1h ?? null });
       // The range strategies' cell gate (H4/D1 trend and the cell's record at that time) is not stored: not traded here.
       if ((gated.side === "BUY" || gated.side === "SELL") && RANGE_GATED_AGENTS.includes(gated.trade_agent)) {
         gated = { ...gated, awaiting_signal_id: gated.signal_id, awaiting_side: gated.side, awaiting_reason: "cell_gate_unreconstructable", signal_id: "", side: "NONE", action: "", entry: 0, stop: 0, tp1: 0 };
       }
-      if (smcOn && (gated.side === "BUY" || gated.side === "SELL")) {
+      // TC1: a left-behind limit's continuation on the replay's own 5m bars (the live signal's rule, continuationOf).
+      if (tcs && gated.action === "ENTER_LIMIT" && (gated.side === "BUY" || gated.side === "SELL") && gated.signal_id === e.decision_key) {
+        const c5 = d5.slice(Math.max(0, i5 + 1 - SMC_CONFIRM_RULE.maxBars), i5 + 1).map((b) => ({ open_time: iso(b.t), close_time: iso(b.close_ms), open: b.o, high: b.h, low: b.l, close: b.c }));
+        gated = withContinuation(gated, continuationOf(e.trade, tcs, c5, { now, atrH1: e.strategy?.atr_h1 ?? null }), tcs);
+      }
+      if (smcOn && (gated.side === "BUY" || gated.side === "SELL") && smcGates(gated, d) && gated.trend_continuation !== true) {
         const c5 = d5.slice(Math.max(0, i5 + 1 - SMC_CONFIRM_RULE.maxBars), i5 + 1).map((b) => ({ open_time: iso(b.t), close_time: iso(b.close_ms), open: b.o, high: b.h, low: b.l, close: b.c }));
         gated = applySmcConfirmGate(gated, smcConfirm5m(c5, { closeMs: decisionCloseMs(gated.signal_id), side: gated.side, now }));
       }
@@ -394,7 +417,7 @@ export function replayOmega4({
     }
     const signal = signalOf(d, now, { kill: mode === "killed", paused: mode === "paused", blackout: Boolean(blackout), blackoutReason: blackout?.reason ?? null, m5, m5key });
     const entryKey = signal && (signal.side === "BUY" || signal.side === "SELL") ? signal.signal_id : signal?.awaiting_signal_id || null;
-    const entryLive = signal && (signal.side === "BUY" || signal.side === "SELL") && now < signal.expires_ms && now - (finite(signal.decided_ms) ? signal.decided_ms : signal.issued_ms) <= S.max_signal_age_ms;
+    const entryLive = signal && (signal.side === "BUY" || signal.side === "SELL") && now < signal.expires_ms && now - (finite(signal.decided_ms) ? signal.decided_ms : signal.issued_ms) <= signalMaxAgeMs(signal, S.max_signal_age_ms);
     // A decision held before the planner (its entry trigger, the arm, range mode, the cell gate) says why.
     if (entryKey && signal?.side === "NONE" && d && now < d.close_ms + M15 && !trades.has(entryKey)) notes.set(entryKey, { gate: awaitingGate(signal.awaiting_reason), last_ms: now });
     // Flat and no entry window open: nothing in planIntents can act (it would only open), so the minute is skipped,
@@ -625,7 +648,8 @@ export function replayOmega4({
   for (const d of decs) {
     if (d.stance !== "BUY" && d.stance !== "SELL") continue;
     if (records[d.decision_key] || carriedOpens.has(`open:${d.close_ms}:${d.stance === "BUY" ? "B" : "S"}`)) continue;
-    const windowEnd = Math.min(d.close_ms + M15, d.decided_ms + S.max_signal_age_ms);
+    // LS1: a limit of a LIMIT_SIGNAL_MODE "on" decision is live for its limit life, cut by the next decision not carrying it.
+    const windowEnd = limitSignalOn(d) && d.trade?.action === "ENTER_LIMIT" ? limitWindowEnd(d, decs.filter((x) => x.close_ms > d.close_ms).map((x) => ({ ...x, at_ms: x.decided_ms }))) : Math.min(d.close_ms + M15, d.decided_ms + S.max_signal_age_ms);
     if (windowEnd < start || d.decided_ms > stopAt) continue;
     const n = notes.get(d.decision_key);
     const pending = stopAt < windowEnd;
@@ -715,9 +739,17 @@ export const ENGINE_CODE = Object.freeze({
     // K1 (2026-11-27): the feed bars the signal's price and basis come from (the 5m tail, or the series).
     "readFeedCandles", "eaSignalTailMode", "EA_TAIL_MAX_AGE_MS", "EA_TAIL_KEY", "EA_SERIES_KEY",
     // SMC_CONFIRM_MODE "on" (2026-12-02): the 5m structure confirmation gate.
-    "applySmcConfirmGate"]],
+    "applySmcConfirmGate",
+    // LS1 (2026-12-04): the carried limit's decision.
+    "carriedDecisionReader",
+    // TC1 (2026-12-04): the continuation on the feed's 5m bars.
+    "continuationSignal"]],
   // SMC_CONFIRM_MODE (2026-12-02): the 5m confirmation rule the gate reads, live and in v4 (its pinned k per tier).
   "smc-confirm": [smcConfirmModule, ["smcConfirm5m", "SMC_CONFIRM_RULE", "SMC_CONFIRM_TIER_K"]],
+  // LS1 LIMIT_SIGNAL_MODE (2026-12-04): the limit's life, its WAIT carry and the 5m confirmation for market entries only.
+  // TC1 TREND_CONTINUATION_MODE (2026-12-04): a left-behind limit's market continuation on the 5m structure.
+  "trend-continuation": [trendContinuationModule, ["trendContinuationOn", "continuationOf", "withContinuation", "TC_RULE"]],
+  "limit-signal": [limitSignalModule, ["liveLimitOf", "limitSignalOn", "entryDecisionOf", "withLimitLife", "smcGates", "signalMaxAgeMs", "limitWindowEnd", "limitLifeMin", "decisionMs"]],
   "omega-broker": [omegaBroker, ["lastClosedCandle", "ladderCandles", "lastWeakeningExit", "positionMeta", "positionAgents", "limitInputs", "pmLoosenInputs",
     // Fail closed (2026-11-21): a limit intent the EA never answered or answered without a ticket sends Omega to market.
     "recordLimitFault", "clearNoAnswerFault", "limitFault", "LIMIT_FAULT_KINDS", "LIMIT_FAULT_NO_TICKET", "LIMIT_FAULT_NO_ANSWER",
@@ -772,7 +804,7 @@ export async function sha256Hex(text) {
  * it from the source and fails, printing the new value, until a change to any function above updates it here. It is
  * informational: the era records it, and a new code hash with the same behaviour carries the era over (nextEra).
  */
-export const ENGINE_CODE_HASH = "48fa04d7903fe81d23f5008964b6fbda1780c8dba0420bd8d40b9d5c6d0c5296";
+export const ENGINE_CODE_HASH = "f655bd9fd86b98172feed94171829e58631ae4288b632be0811c1ee132b015b5";
 /**
  * The engine's behaviour fingerprint: the SHA-256 of its outputs over the committed fixtures with every switch at its
  * default (OMEGA_DEFAULTS), as test/fixtures/engine-behaviour.mjs engineBehaviourSource writes them:
@@ -1329,7 +1361,7 @@ export async function runOmega4(env, { now = Date.now(), bars = null, maxMinutes
       cp = null;
     }
     const from = cp ? cp.at_ms : earliest;
-    const decisions = ((await env.DB.prepare(DECISION_SQL).bind(iso(from - 2 * 3600_000)).all()).results ?? []).map(decisionFromRow).filter(Boolean);
+    const decisions = ((await env.DB.prepare(DECISION_SQL).bind(iso(from - DECISION_LOOKBACK_MS)).all()).results ?? []).map(decisionFromRow).filter(Boolean);
     const ctx = await loadOmega4Context(env, { sinceMs: from, now });
     if (shared && typeof shared === "object") Object.assign(shared, { from, m1, decisions, ctx });
     const run = replayOmega4({ bars: m1, decisions, from, to: now, state: cp, maxSteps: maxMinutes, ...ctx });

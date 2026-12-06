@@ -866,6 +866,16 @@ function marketOpenAt(ms) {
 
 /** The sweep runs a missed room this long after its bar closed (the queue's room normally starts within 2 minutes). */
 export const MISSED_ROOM_AFTER_MS = 4 * 60_000;
+/**
+ * DPG-3 (orchestrator 2026-12-04, DPG-1's latency study): an earlier missed-room sweep, 5 minutes after each 15m close
+ * (:05, :20, :35, :50), the first minute past MISSED_ROOM_AFTER_MS. Since 2026-11-27 the queue opened every 15m room
+ * within 232 s of its close (424 of 442) and the 18 others only at the +10 sweep (~645 s, every decision above 700 s).
+ * It never meets the ledger's 2-59/5, the hourly 6 * * * * or the +10 sweep 10-59/15, and it is idempotent: a room
+ * already started is left to its queue task (runMissedWarRoom), and it decides only a bar whose room it ran itself.
+ */
+export const MISSED_ROOM_CRON = "5-59/15 * * * *";
+/** Pure: whether the early sweep decides the bar after runMissedWarRoom (only when it ran the room itself). */
+export const earlySweepDecides = (result) => result?.status === "ran";
 
 /**
  * Sweep fallback (production 2026-11-10 13:10-14:10: the 5m bars kept arriving while the 5m context was

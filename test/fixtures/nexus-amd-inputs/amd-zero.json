@@ -127,7 +127,7 @@
       "tp2": 4065.3,
       "rrr": 2,
       "entry_type": "limit",
-      "role": "shadow",
+      "role": "suspended",
       "picked": false
     },
     "short": null
