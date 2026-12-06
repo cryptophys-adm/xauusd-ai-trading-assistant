@@ -151,6 +151,11 @@ test("N3-7 read-only, existing reads, no new chart library, fonts unchanged, no 
   }
   assert.match(ta, /parts: DECISION_PARTS_READ\.path, patterns: "\/api\/chart-patterns", harmonics: "\/api\/harmonics", orb: "\/api\/orb", decision: "\/api\/conclusion\/global"/);
   assert.doesNotMatch(ta, /from "(?!lightweight-charts)[^".]*chart[^".]*"/i, "no new chart package");
+  // #882 merged: the parts' shape is the engine's own type, imported (types only), no mirror left.
+  const wp = src("lib/witnessParts.ts");
+  assert.match(wp, /import type \{[^}]*\} from "\.\.\/\.\.\/\.\.\/\.\.\/\.\.\/src\/witness-parts\.d\.mts";/);
+  assert.doesNotMatch(wp, /export interface WitnessPart\b|export type WitnessTf =/, "no mirrored type");
+  assert.ok(existsSync(new URL("../src/witness-parts.d.mts", import.meta.url)));
   for (const f of ["decision-parts-sample", "decision-parts-joined"]) assert.doesNotMatch(read(`test/fixtures/nexus-n3/${f}.json`), /\d{4}\.\d/, f);
 });
 

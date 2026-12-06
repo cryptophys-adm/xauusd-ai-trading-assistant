@@ -2,32 +2,18 @@
 // fundamental > analysis dan technical > analysis"): the two composite witness cards of SW2 and their parts, read for
 // Fundamental › Analysis and Technical › Analysis.
 //
-// The shape mirrors src/witness-parts.d.mts of #882 (mHVSq, SW2) until that PR merges; then this file imports it. The
-// UI never invents a field: it reads `lean`, `side`, `weight`, `share`, `status`, `counts`, `at`, `reason`, `tf`,
+// The shape is the engine's own: src/witness-parts.d.mts (#882, SW2), imported as types only (the bundle carries none of
+// it). The UI never invents a field: it reads `lean`, `side`, `weight`, `share`, `status`, `counts`, `at`, `reason`, `tf`,
 // `tf_leans` and `refs`, and renders whatever parts the record has. Price-free: refs name an id or a bar time.
 // Pure: no React, no request.
+import type { CompositeWitnessCard, DecisionParts, WitnessPart, WitnessPartStatus, WitnessRef, WitnessTf } from "../../../../../src/witness-parts.d.mts";
 import { arr, num, obj, str } from "./intel";
 
-export type WitnessPartStatus = "fresh" | "stale" | "absent" | "context" | "voted_elsewhere";
-export type WitnessTf = "1m" | "5m" | "15m" | "1H" | "4H" | "1D";
-export type WitnessRefView = "zones" | "structure" | "liquidity" | "amd" | "orb" | "patterns" | "harmonics";
-export interface WitnessRef {
-  view: WitnessRefView; tf?: WitnessTf; id?: string; event?: string; bar_time?: string; sweep_time?: string; phase?: string;
-  session?: string; date?: string; status?: string; stage?: string; role?: string; lean?: number; excluded_by?: string;
-}
-export interface WitnessPart {
-  lean: number | null; side: "BULLISH" | "BEARISH" | "NEUTRAL"; weight: number; share: number; status: WitnessPartStatus;
-  counts: boolean; at: string | null; reason: string; tf: WitnessTf[]; tf_leans?: Partial<Record<WitnessTf, number>>;
-  refs: WitnessRef[]; key: string; voted_elsewhere?: string;
-}
-export interface CompositeCard {
-  key: "MACRO" | "TECHNICAL"; label: string; role: string; weight: number; available: boolean; stale: boolean;
-  lean: number | null; side: "BULLISH" | "BEARISH" | "NEUTRAL"; counts: boolean; summary: string | null; at: string | null;
-  parts: Record<string, WitnessPart>;
-}
-export interface DecisionParts { decision_key: string; bar_close: string; witness_rule: string; macro: CompositeCard | null; technical: CompositeCard | null }
+export type { DecisionParts, WitnessPart, WitnessPartStatus, WitnessRef, WitnessRefView, WitnessTf } from "../../../../../src/witness-parts.d.mts";
+/** A composite card with its parts by key (the UI reads any part the record has, known or new). */
+export type CompositeCard = CompositeWitnessCard<Record<string, WitnessPart>>;
 
-/** The viewer-safe read of the latest decision's two cards (#882, SW2). Until it merges the route answers 404. */
+/** The viewer-safe read of the latest decision's two cards (#882, SW2; an older Worker answers 404). */
 export const DECISION_PARTS_READ = { path: "/api/decision/parts", everyMs: 60_000 } as const;
 
 export const TECHNICAL_ORDER = ["trend_tf", "zones", "regime", "session", "structure", "liquidity", "amd", "patterns", "harmonics"] as const;

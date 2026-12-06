@@ -5,7 +5,7 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-06
-- feat(nexus): N3, Fundamental › Analysis and Technical › Analysis (owner 2026-12-06), over SW2's composite cards (#882; merges after it).
+- feat(nexus): N3, Fundamental › Analysis and Technical › Analysis (owner 2026-12-06), over SW2's composite cards (#882; the UI imports its src/witness-parts.d.mts, types only).
   - Fundamental › Analysis (`#/fundamental-analysis`, second in Fundamental): the Macro witness moved here from Macro Room, with the weight split, each part's page and the calendar's releases; the room is "Narrative, not counted". Reads GET /api/decision/parts, then the decision record until SW2.
   - Technical › Analysis (`#/technical-analysis`, first in Technical): the Technical witness and its parts; a chart per timeframe (15m, 1H, 4H, 1D) with every live chart pattern and harmonic (fit solid, forming dashed and fainter, dead not drawn), the refs' markers, the opening range, trend_tf's band and the zones part's zones (the engine's zoneId of the Key Level Agent's zones from /api/conclusion/global); a legend per chart with each part's side, weight, timeframe lean and why; a missing ref draws nothing and says so; the 1m and 5m harmonics as a row.
   - Tests: test/nexus-analysis-n3.test.mjs N3-1..8 (N3-8 zoneId's vectors and the zone drawn); render-check N3_VIEWS (5); fixtures test/fixtures/nexus-n3 (#882's sample, placeholder ids, no price). Re-pinned: N1-1/N1 counts (Fundamental · 4, Technical · 8), N2-5's menu, WR2-4/5 (the board links to the Analysis pages; Macro Room has no witness panel). Fonts unchanged.
