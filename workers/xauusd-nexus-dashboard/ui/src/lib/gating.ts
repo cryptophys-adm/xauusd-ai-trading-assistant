@@ -61,7 +61,7 @@ export const FLAG_IDS = ["flag_control", "flag_blackout"] as const;
 // SW1b: one MACRO witness card (the macro room and the dollar and yields, card label "Macro"); the weight rows keep a key per
 // part (MACRO the room, MACRO_DRIVERS the dollar and yields), and MACRO_DRIVERS keeps its label for them and for older records.
 export const WITNESS_KEYS = ["D1", "H4", "H1", "M15", "NEWS", "MACRO", "STRATEGY", "STRATEGY_AGENTS", "KEY_LEVELS", "REGIME", "TREND_TF", "CALENDAR", "SESSION"] as const;
-const WITNESS_LABEL: Record<string, string> = { D1: "Daily room", H4: "4H room", H1: "1H room", M15: "15m room", NEWS: "News Daily", MACRO: "Macro room", STRATEGY: "Strategy", STRATEGY_AGENTS: "Strategy agents", KEY_LEVELS: "Key levels", REGIME: "Regime", TREND_TF: "Trend TF", MACRO_DRIVERS: "Macro drivers", MACRO_CALENDAR: "Macro: calendar", CALENDAR: "Calendar", SESSION: "Session", LIQUIDITY: "Liquidity (lens B)" };
+const WITNESS_LABEL: Record<string, string> = { D1: "Daily room", H4: "4H room", H1: "1H room", M15: "15m room", NEWS: "News Daily", MACRO: "Macro room", STRATEGY: "Strategy", STRATEGY_AGENTS: "Strategy agents", KEY_LEVELS: "Key levels", REGIME: "Regime", TREND_TF: "Trend TF", MACRO_DRIVERS: "Macro drivers", MACRO_CALENDAR: "Macro: calendar", TECH_STRUCTURE: "Technical: structure", TECH_LIQUIDITY: "Technical: liquidity", TECH_AMD: "Technical: AMD", TECH_PATTERNS: "Technical: patterns", TECH_HARMONICS: "Technical: harmonics", TECHNICAL: "Technical", CALENDAR: "Calendar", SESSION: "Session", LIQUIDITY: "Liquidity (lens B)" };
 
 /** Where a read-only knob changes (the rulings' three words, plus the two existing pages a row already has). */
 export type Where = "config" | "knob" | "auto" | "fs1_page" | "omega_page";

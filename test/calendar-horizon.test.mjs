@@ -139,7 +139,7 @@ test("the weights: SW2 folds CALENDAR into the Macro card's 0.02 calendar part, 
   // A stored set gets every witness added since (CALENDAR 2026-11-12, then STRATEGY_AGENTS 2026-11-13).
   const migrated = withCurrentWitnesses(old);
   assert.deepEqual(witnessWeightsProblems(migrated), [], JSON.stringify(migrated));
-  assert.deepEqual([migrated.MACRO_CALENDAR, "CALENDAR" in migrated, "MACRO" in migrated, WITNESS_KEYS.length], [0.02, false, false, 13], "SW2: folded on read");
+  assert.deepEqual([migrated.MACRO_CALENDAR, "CALENDAR" in migrated, "MACRO" in migrated, WITNESS_KEYS.length], [0.02, false, false, 18], "SW2: folded on read");
   assert.ok(migrated.D1 > migrated.H4, "the tuned order is kept");
   assert.equal(withCalendarWeight(EXTENDED_WITNESS_WEIGHTS), EXTENDED_WITNESS_WEIGHTS, "a set with it is left alone");
   assert.equal(withCurrentWitnesses(EXTENDED_WITNESS_WEIGHTS), EXTENDED_WITNESS_WEIGHTS, "today's set is left alone");

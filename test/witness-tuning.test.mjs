@@ -52,7 +52,7 @@ const outcome = (_key, _close, stance) => (stance === "WAIT" ? "hit" : "miss");
 test("W1. the B-11 set is the prior; every tuned set keeps 13 witnesses inside 0.02-0.28 and sums to 1", () => {
   assert.deepEqual({ ...WITNESS_PRIORS }, { ...EXTENDED_WITNESS_WEIGHTS });
   assert.deepEqual(witnessWeightsProblems(EXTENDED_WITNESS_WEIGHTS), []);
-  assert.equal(WITNESS_KEYS.length, 13); // SW2: MACRO and CALENDAR folded, MACRO_CALENDAR added
+  assert.equal(WITNESS_KEYS.length, 18); // SW2: MACRO and CALENDAR folded, MACRO_CALENDAR and the five TECH_ parts added
   // SW2: SESSION is a part of the Technical card with a lean of its own, tuned like every key.
   assert.deepEqual([...TUNED_WITNESSES], [...WITNESS_KEYS]);
   const arms = neighbourWeights(EXTENDED_WITNESS_WEIGHTS);

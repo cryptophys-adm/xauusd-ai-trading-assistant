@@ -82,7 +82,8 @@ import { analyzeAmd, amdReading, amdMode } from "./amd-analyzer.mjs";
 import { amdInputsOf, footprintStatusOf } from "./amd-inputs.mjs";
 import { mssWitnessMode, mssReading, withMssWitness, mssWitnessRecord } from "./mss-witness.mjs";
 import { withoutStrategyWitness, WITNESS_RULE } from "./strategy-witness.mjs";
-import { compositeCard, compositeQuorumParts, partOf, sw2Weights, MACRO_PARTS } from "./composite-witness.mjs";
+import { compositeCard, compositeQuorumParts, partOf, sw2Weights, MACRO_PARTS, TECHNICAL_PARTS } from "./composite-witness.mjs";
+import { sessionLean } from "./session-lean.mjs";
 import { keyLevelSetRecord, klsInForce } from "./key-level-set.mjs";
 import { wornZoneObstacleRecord, isWornZone, withQuorum, zoneSkip, trendExempt } from "./worn-zone-obstacle.mjs";
 import { ictSetupMode, analyzeIctSetup, ictConflictCaution, ictConfluenceNote, ictSetupRecord } from "./ict-setup.mjs";
@@ -301,10 +302,23 @@ export function witnessCards({ global = null, strategy = null, context = {}, env
     // data (price against the Key Level Agent's zones, the 1H bars and sensors, the D1/4H/1H bars, the
     // dollar and yields), never the strategy engine's direction or a room's lean (independentWitnesses).
     const ind = context?.independent ?? {};
-    const push = (key, label, role, w) => cards.push({ key, label, role, weight: W[key] ?? EXTENDED_WITNESS_WEIGHTS[key], available: isNum(w?.lean), stale: w?.stale === true, lean: isNum(w?.lean) ? w.lean : null, side: sideOf(w?.lean), decision: null, confidence: null, summary: w?.summary ?? null, at: null });
-    push("KEY_LEVELS", "Key levels", "price vs zones", ind.key_levels);
-    push("REGIME", "Regime", "1H trend quality", ind.regime);
-    push("TREND_TF", "Trend TF", "price vs averages", ind.trend_tf);
+    // SW2: the Technical card, the one rule-based chart-reading voice (src/composite-witness.mjs): the trend timeframes, the
+    // zones and key levels (one part), the regime, the session (src/session-lean.mjs, London and New York only) and the readings
+    // of the Technical group (structure, liquidity, AMD, patterns, harmonics; context.technical). It replaces the TREND_TF,
+    // KEY_LEVELS, REGIME and SESSION cards.
+    const tech = context?.technical ?? {};
+    const sl = Array.isArray(context?.m15Bars) ? sessionLean(context.m15Bars, context?.now ?? Date.now(), { events: context?.calendar?.events ?? [] }) : null;
+    const indPart = (key, w, tf, ref) => partOf(key, W[key], { lean: w?.lean, available: isNum(w?.lean), stale: w?.stale === true, at: context?.now ? new Date(context.now).toISOString() : null, reason: w?.summary ?? "no reading", tf, refs: ref ? [ref] : [] });
+    const techPart = (name) => { const t = tech[name]; return partOf(TECHNICAL_PARTS[name], W[TECHNICAL_PARTS[name]], t ? { lean: t.lean, available: isNum(t.lean), stale: t.stale === true, at: t.at ?? null, reason: t.reason ?? "", tf: t.tf ?? [], tf_leans: t.tf_leans, refs: t.refs ?? [] } : { lean: null, available: false, reason: "no reading" }); };
+    const technicalCard = compositeCard({ key: "TECHNICAL", label: "Technical", role: "the rule-based chart-reading voice: trend, zones and key levels, regime, session, structure, liquidity, AMD, patterns, harmonics", parts: {
+      trend_tf: indPart("TREND_TF", ind.trend_tf, ["1H", "4H", "1D"], ind.trend_tf ? { view: "structure", tf: "1H" } : null),
+      zones: indPart("KEY_LEVELS", ind.key_levels, ["15m", "1H"], null),
+      regime: indPart("REGIME", ind.regime, ["1H"], null),
+      session: partOf(TECHNICAL_PARTS.session, W.SESSION, sl ? { lean: sl.lean, available: true, at: context?.now ? new Date(context.now).toISOString() : null, reason: sl.reason, tf: sl.tf, refs: [sl.ref], inputs: sl.inputs } : { lean: null, available: false, reason: "outside the London and New York sessions" }),
+      structure: techPart("structure"), liquidity: techPart("liquidity"), amd: techPart("amd"), patterns: techPart("patterns"), harmonics: techPart("harmonics")
+    } });
+    if (sl && technicalCard.parts.session) technicalCard.parts.session.inputs = sl.inputs;
+    cards.push(technicalCard);
     // SW2: the Macro card, the one fundamental voice (src/composite-witness.mjs): the dollar and yields, the economic calendar
     // (every impact, always on) and News Daily vote; the Macro War Room is its narrative (context, not counted). It takes the
     // MACRO card's place; the NEWS and CALENDAR cards are its parts.
@@ -321,10 +335,6 @@ export function witnessCards({ global = null, strategy = null, context = {}, env
     const mi = cards.findIndex((c) => c.key === "MACRO");
     cards.splice(mi, 1, macroCard);
     cards.splice(cards.findIndex((c) => c.key === "NEWS"), 1);
-    const se = context?.session;
-    const sessionText = se ? `${se.day} ${se.date} ${se.time_utc} UTC, market ${se.market_open ? `open, ${se.active.length ? se.active.join(" and ") : "between sessions"} (${se.liquidity} liquidity)` : "closed"}` : null;
-    // A session has no direction: context only.
-    cards.push({ key: "SESSION", label: "Session", role: "session clock", weight: W.SESSION ?? EXTENDED_WITNESS_WEIGHTS.SESSION, available: false, stale: false, lean: null, side: sideOf(null), decision: null, confidence: null, summary: sessionText, at: null });
   }
   return cards;
 }
@@ -1520,7 +1530,7 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   let consensus = null;
   const passes = (plan) => agentPlanPasses(plan, { target_rule: scalp ? "nearest" : "rrr", min_rrr: thresholds.min_rrr, ...(keyZone ? { tp1_min_r: tp1MinR } : {}) });
   try { consensus = agentsConsensus(plans, { records: agentRecords, statuses, passes }); } catch { consensus = null; }
-  const context = { regime, correlations, session, calendar: loaded?.calendar ?? null, calendar_all: loaded?.calendar_all ?? null, now, independent: independentWitnesses(loaded, { now }), strategy_agents: consensus };
+  const context = { regime, correlations, session, calendar: loaded?.calendar ?? null, calendar_all: loaded?.calendar_all ?? null, now, m15Bars: loaded?.inputs?.m15Bars ?? null, technical: loaded?.technical ?? null, independent: independentWitnesses(loaded, { now }), strategy_agents: consensus };
   // The witness weights (owner 2026-11-11: "harusnya bobot itu dinamis sesuai dengan auto tune yang ada di
   // aether"): the set the auto-tuning activated (src/witness-tuning.mjs: replay, discovery and holdout,
   // reverse shadow), loaded by runDecisionEngine; else B-11 (source "default") or the base set ("base").

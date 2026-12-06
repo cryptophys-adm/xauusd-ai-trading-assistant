@@ -30,7 +30,7 @@ import { ACTIVATION_COOLDOWN_DAYS, ROLLBACK_MIN_ROOMS, ROLLBACK_SIGNIFICANCE } f
 import { EXTENDED_WITNESS_WEIGHTS, WITNESS_WEIGHTS, decisionWeightedEnabled, ensureDecisionSchema, keyCloseMs, modeThresholds, quorumOf } from "./decision-engine.mjs";
 import { withoutStrategyWitness } from "./strategy-witness.mjs";
 import { splitMacroCard } from "./macro-witness.mjs";
-import { assembleMacro, compositeBoundsProblems, keyFloor, splitComposite, sw2Weights, COMPOSITE_GROUPS, PART_MIN_WEIGHT } from "./composite-witness.mjs";
+import { assembleMacro, assembleTechnical, compositeBoundsProblems, keyFloor, splitComposite, sw2Weights, COMPOSITE_GROUPS, PART_MIN_WEIGHT } from "./composite-witness.mjs";
 import { WITNESS_PRIORS } from "./witness-weighting.mjs";
 import { ownerCheck } from "./strategy-arm.mjs";
 
@@ -51,7 +51,7 @@ export const WITNESS_MAX = 0.28;
 export const WITNESS_REPLAY_DAYS = 21;
 const DAY_MS = 86_400_000;
 const SERIES_KEY = "market-data:v2:series:OANDA:XAUUSD|15m";
-const LABEL = Object.freeze({ D1: "daily room", H4: "4-hour room", H1: "1-hour room", M15: "15-minute room", NEWS: "News Daily", MACRO: "Macro room", STRATEGY: "strategy engine", KEY_LEVELS: "key levels", REGIME: "regime", TREND_TF: "trend timeframes", MACRO_DRIVERS: "dollar and yields", MACRO_CALENDAR: "economic calendar", SESSION: "session", CALENDAR: "economic calendar", STRATEGY_AGENTS: "strategy agents" });
+const LABEL = Object.freeze({ D1: "daily room", H4: "4-hour room", H1: "1-hour room", M15: "15-minute room", NEWS: "News Daily", MACRO: "Macro room", STRATEGY: "strategy engine", KEY_LEVELS: "key levels", REGIME: "regime", TREND_TF: "trend timeframes", MACRO_DRIVERS: "dollar and yields", MACRO_CALENDAR: "economic calendar", SESSION: "session", TECH_STRUCTURE: "structure", TECH_LIQUIDITY: "liquidity", TECH_AMD: "AMD", TECH_PATTERNS: "chart patterns", TECH_HARMONICS: "harmonics", CALENDAR: "economic calendar", STRATEGY_AGENTS: "strategy agents" });
 const SCORED = new Set(["hit", "miss", "neutral", "missed_opportunity"]);
 /** Recorded checks that no longer gate a decision. */
 export const NON_GATING = Object.freeze(new Set(["confirmation"]));
@@ -147,7 +147,7 @@ export function replayDecision(d, weights) {
   // SW1b / SW2 (src/composite-witness.mjs): a composite card splits into its parts by key (an SW1b card into MACRO and
   // MACRO_DRIVERS, an older CALENDAR card into the calendar part), each takes the arm's weight of its key and the Macro card is
   // rebuilt under today's rule (the room as context); a record from before holds the per-key cards already.
-  const cards = assembleMacro((d.witnesses || []).flatMap((c) => (c?.parts?.calendar ? splitComposite(c) : splitMacroCard(c).flatMap(splitComposite))).map((c) => ({ ...c, weight: OUTSIDE_TUNER.has(c.key) ? (isNum(c.weight) ? c.weight : 0) : isNum(weights?.[c.key]) ? weights[c.key] * (1 - pw) : 0 })));
+  const cards = assembleTechnical(assembleMacro((d.witnesses || []).flatMap((c) => (c?.parts?.calendar || c?.parts?.trend_tf ? splitComposite(c) : splitMacroCard(c).flatMap(splitComposite))).map((c) => ({ ...c, weight: OUTSIDE_TUNER.has(c.key) ? (isNum(c.weight) ? c.weight : 0) : isNum(weights?.[c.key]) ? weights[c.key] * (1 - pw) : 0 }))));
   // SW1 (src/strategy-witness.mjs): as the live engine, the STRATEGY card is context only and its weight goes to the TF rooms
   // (every decision replayed under today's rule, older records included).
   const q = quorumOf(withoutStrategyWitness(cards), { now: d.decided_ms });

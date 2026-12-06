@@ -12,17 +12,21 @@ import {
   WITNESS_WEIGHTS_KV_KEY
 } from "../src/witness-weighting.mjs";
 
-test("WITNESS_PRIORS has all 13 keys and sums strictly to 1.0 (SW2: the B-11 set of SW1b read the SW2 way)", () => {
-  assert.equal(WITNESS_KEYS.length, 13);
+test("WITNESS_PRIORS has all 18 keys and sums strictly to 1.0 (SW2: the B-11 set of SW1b read the SW2 way)", () => {
+  assert.equal(WITNESS_KEYS.length, 18);
   const sum = Object.values(WITNESS_PRIORS).reduce((a, b) => a + b, 0);
   assert.ok(Math.abs(sum - 1.0) < 0.0001, `sum must be 1.0, got ${sum}`);
-  // The room no longer votes: its 0.0315 goes to the dollar and yields; CALENDAR's 0.08 is the 0.02 calendar part and the rest
-  // spread over every witness in proportion (k = 1 + 0.06 / 0.92).
+  // The Macro card: the room's 0.0315 to the dollar and yields; CALENDAR's 0.08 a 0.02 part and the rest spread (k = 1 + 0.06 / 0.92).
   const k = 1 + 0.06 / 0.92, r4 = (x) => Math.round(x * 10000) / 10000;
   assert.deepEqual([WITNESS_PRIORS.MACRO, WITNESS_PRIORS.CALENDAR, WITNESS_PRIORS.MACRO_CALENDAR], [undefined, undefined, 0.02]);
-  for (const [key, b11] of Object.entries({ H4: 0.1263, H1: 0.1263, M15: 0.0947, NEWS: 0.0632, STRATEGY: 0.0632, KEY_LEVELS: 0.0395, REGIME: 0.0395, TREND_TF: 0.0395, MACRO_DRIVERS: 0.0552, SESSION: 0.02, STRATEGY_AGENTS: 0.1263 })) {
+  for (const [key, b11] of Object.entries({ H4: 0.1263, H1: 0.1263, M15: 0.0947, NEWS: 0.0632, STRATEGY: 0.0632, MACRO_DRIVERS: 0.0552, STRATEGY_AGENTS: 0.1263 })) {
     assert.ok(Math.abs(WITNESS_PRIORS[key] - r4(b11 * k)) <= 0.0002, `${key} ${WITNESS_PRIORS[key]} vs ${r4(b11 * k)}`);
   }
+  // The Technical card keeps its total (TREND_TF + KEY_LEVELS + REGIME + SESSION); its five new parts start at 0.01 each and the
+  // zones join the key levels (+0.01), funded from the four.
+  const tech = ["TREND_TF", "KEY_LEVELS", "REGIME", "SESSION", "TECH_STRUCTURE", "TECH_LIQUIDITY", "TECH_AMD", "TECH_PATTERNS", "TECH_HARMONICS"];
+  assert.ok(Math.abs(tech.reduce((t, x) => t + WITNESS_PRIORS[x], 0) - r4((0.0395 * 3 + 0.02) * k)) <= 0.0003);
+  for (const x of tech.slice(4)) assert.equal(WITNESS_PRIORS[x], 0.01);
   assert.ok(Math.abs(WITNESS_PRIORS.STRATEGY_AGENTS - WITNESS_PRIORS.H1) <= 0.0001, "the strategy agents' consensus is on par with a timeframe room");
 });
 

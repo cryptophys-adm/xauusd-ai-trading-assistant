@@ -3,6 +3,7 @@
 // last hour, and TREND_TF is with the side; behind ROOM_BREAKOUT_WAIVE (FS1), tagged per trade (room_waived), and off by
 // itself for 7 days when the waived trades lose (src/room-waive.mjs).
 import test from "node:test";
+import { witnessByKey } from "../src/composite-witness.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -30,11 +31,12 @@ const roomCheck = (g) => g.checks.find((c) => c.id === "room");
 const DAY = 86_400_000;
 const OWNER = "owner-sub-0001";
 /** The hash of roomScenario's outputs taken with main 738960c's modules (a git-archive of main, the same scenario code). */
+// SW2 Technical (2026-12-06): re-pinned again. The Technical card (trend, zones & key levels, regime, the session part and the Technical group's parts) replaces the TREND_TF, KEY_LEVELS, REGIME and SESSION cards; see test/sw2-technical.test.mjs.
 // SW2 (2026-12-06, owner: "macro adalah suara dari fundamental"): re-pinned again. The Macro card is the fundamental voice (the dollar and yields, the calendar part over every impact, News Daily; the room context only), the NEWS and CALENDAR cards are its parts, and the weights fold the SW2 way, which moves the record, the quorum and what reads it; see test/sw2-macro.test.mjs.
 // SW1b (2026-12-06, owner: "kompromikan sebagai witness dan evidencenya di fundamental"): re-pinned again. MACRO is the macro room and the dollar and yields in one witness at both weights: the record holds one MACRO card with its parts instead of two cards, and where the dollar and yields do not count the room carries 0.0552, which moves the quorum and what reads it; and every record carries `witness_rule` "sw1b" with the mode evidence's rule version ending +witness_rule@sw1b (the owner: "Restart"); see test/macro-witness.test.mjs.
 // SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
 // quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
-const MAIN_HASH = "ef94d9fbe2fa915c436c97bd21612a66b11f73b9ecb09d216ddc39731bd40fc4";
+const MAIN_HASH = "b20d4f830340141fe5c16f559223b0df2645c49e720f3fedb09df3000ac9041b";
 
 test("RW-1 the switch: only \"on\" turns it on; wrangler.jsonc sets it with the owner's words; the FS1 row", () => {
   assert.deepEqual([roomBreakoutWaiveOf({}), roomBreakoutWaiveOf({ ROOM_BREAKOUT_WAIVE: "bogus" }), roomBreakoutWaiveOf({ ROOM_BREAKOUT_WAIVE: " On " }), roomBreakoutWaiveOf({ ROOM_BREAKOUT_WAIVE: "off" })], ["off", "off", "on", "off"]);
@@ -120,7 +122,7 @@ test("RW-4 no waiver: closes inside every earlier corridor, a corridor 5 bars ba
   await blocked({ earlier: [{ ...earlierRecord(15), squeeze: null }] }, "no corridor recorded");
   await blocked({ earlier: [] }, "no earlier decision");
   // Trend: against, neutral; missing (no extended witnesses: no TREND_TF card).
-  const trendOf = (x) => x.record.witnesses.find((c) => c.key === "TREND_TF")?.lean;
+  const trendOf = (x) => witnessByKey(x.record.witnesses, "TREND_TF")?.lean; // SW2: the Technical card's trend part
   assert.ok(trendOf(await blocked({ loaded: loadedOf({ trend: "up" }) }, "counter-trend")) >= 0.15);
   const neutral = trendOf(await blocked({ loaded: loadedOf({ trend: "flat" }) }, "neutral trend"));
   assert.ok(Number.isFinite(neutral) && Math.abs(neutral) < 0.15, "a neutral lean, not a missing one");

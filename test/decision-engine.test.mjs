@@ -340,11 +340,14 @@ test("a closed market never trades; the record and the council carry the market 
   assert.match(text, /"session":\{"day":"Monday"/);
   assert.equal(marketContextOf(loaded, open.quorum, NOW).session.market_open, true);
   const weighted = witnessCards({ global: globalOf(), strategy: STRATEGY, context: { session: sessionAt(NOW), independent: { macro_drivers: { lean: 0.84, summary: "DXY -0.42% in 24h" } } }, env: { GLOBAL_DECISION_WEIGHTED: "true" } });
-  assert.match(weighted.find((c) => c.key === "SESSION").summary, /^Monday 2026-11-09 13:16 UTC, market open, London and New York \(high liquidity\)/);
+  // SW2: no SESSION card; the session is the Technical card's part (here without 15m bars: absent). The council still reads the
+  // session clock in context.market.session (above).
+  assert.equal(weighted.find((c) => c.key === "SESSION"), undefined);
+  assert.deepEqual([weighted.find((c) => c.key === "TECHNICAL").parts.session.status, weighted.find((c) => c.key === "TECHNICAL").parts.session.key], ["absent", "SESSION"]);
   // SW1b: the dollar and yields are the MACRO witness's second part, no card of their own.
   assert.equal(weighted.find((c) => c.key === "MACRO").parts.drivers.lean, 0.84);
   assert.equal(weighted.find((c) => c.key === "MACRO_DRIVERS"), undefined);
-  assert.equal(weighted.find((c) => c.key === "REGIME").available, false, "no data of its own: the witness drops out");
+  assert.equal(weighted.find((c) => c.key === "TECHNICAL").parts.regime.status, "absent", "SW2: no data of its own: the regime part drops out");
 });
 
 test("GLOBAL_DECISION_WEIGHTED: every witness takes its B-11 weight (sum 1), and production turns it on", async () => {
@@ -353,7 +356,7 @@ test("GLOBAL_DECISION_WEIGHTED: every witness takes its B-11 weight (sum 1), and
   const cards = witnessCards({ global: globalOf(), strategy: STRATEGY, context: { session: sessionAt(NOW), macroLean: 0.84, regime: "normal-trending" }, env: on });
   // SW2: a composite card weighs its counting parts; with every part key of the set the weights sum to 1.
   const macro = cards.find((c) => c.key === "MACRO");
-  const absentParts = Object.values(macro.parts).filter((p) => !p.counts && p.status !== "context").reduce((t, p) => t + (EXTENDED_WITNESS_WEIGHTS[p.key] ?? 0), 0);
+  const absentParts = cards.filter((c) => c.parts).flatMap((c) => Object.values(c.parts)).filter((p) => !p.counts && p.status !== "context").reduce((t, p) => t + (EXTENDED_WITNESS_WEIGHTS[p.key] ?? 0), 0);
   assert.equal((cards.reduce((t, c) => t + c.weight, 0) + absentParts).toFixed(4), "1.0000", "the B-11 weights sum to 1");
   assert.equal(macro.weight, Object.values(macro.parts).filter((p) => p.counts).reduce((t, p) => t + p.weight, 0));
   assert.equal(cards.find((c) => c.key === "D1").weight, EXTENDED_WITNESS_WEIGHTS.D1);

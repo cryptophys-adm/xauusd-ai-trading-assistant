@@ -29,16 +29,19 @@ test("SM-1 the weights from the live stored set: the room to the drivers, CALEND
   // The runtime weights (SW1: STRATEGY's weight to the TF rooms), in %: the orchestrator's table to the rounding of 0.01 pt.
   const tf = ["D1", "H4", "H1", "M15"], f = 1 + s.STRATEGY / tf.reduce((a, k) => a + s[k], 0);
   const pct = (k) => r2((tf.includes(k) ? s[k] * f : s[k]) * 100);
-  const want = { STRATEGY_AGENTS: 17.59, MACRO_DRIVERS: 16.22, MACRO_CALENDAR: 2.0, NEWS: 4.75, H1: 12.62, M15: 11.36, D1: 10.23, H4: 7.01, REGIME: 5.72, KEY_LEVELS: 5.5, TREND_TF: 4.86, SESSION: 2.16 };
+  // The Technical card (addendum: "sertakan agent technical"): its total 18.24 kept, the six new parts at 1.00 each (zones on
+  // KEY_LEVELS: 3.69 + 1.00), the four of before scaled x 0.6711.
+  const want = { STRATEGY_AGENTS: 17.59, MACRO_DRIVERS: 16.22, MACRO_CALENDAR: 2.0, NEWS: 4.75, H1: 12.62, M15: 11.36, D1: 10.23, H4: 7.01, TREND_TF: 3.26, KEY_LEVELS: 4.69, REGIME: 3.84, SESSION: 1.45, TECH_STRUCTURE: 1, TECH_LIQUIDITY: 1, TECH_AMD: 1, TECH_PATTERNS: 1, TECH_HARMONICS: 1 };
   for (const [k, v] of Object.entries(want)) assert.ok(Math.abs(pct(k) - v) <= 0.02, `${k} ${pct(k)} vs ${v}`);
   assert.ok(Math.abs(pct("MACRO_DRIVERS") + pct("MACRO_CALENDAR") + pct("NEWS") - 22.97) <= 0.03, "the Macro card 22.97");
+  assert.ok(Math.abs(Object.values(cw.TECHNICAL_PARTS).reduce((t, k) => t + pct(k), 0) - 18.24) <= 0.03, "the Technical card 18.24");
   // Every reader of a stored set folds it the same way, and a folded set is never folded again (no retired key comes back).
   for (const set of [de.activeWitnessWeights({ ...ON, DYNAMIC_WITNESS_WEIGHTS: LIVE }), withCurrentWitnesses(LIVE), ownerWeightsOf(LIVE), validateWitnessWeights(LIVE).normalised]) {
     assert.deepEqual([set.MACRO, set.CALENDAR, set.MACRO_CALENDAR, set.MACRO_DRIVERS], [undefined, undefined, 0.02, s.MACRO_DRIVERS]);
   }
   assert.equal(cw.sw2Weights(s), s);
   assert.deepEqual(withCurrentWitnesses(withCurrentWitnesses(LIVE)), withCurrentWitnesses(LIVE));
-  assert.deepEqual([...WITNESS_KEYS].sort(), Object.keys(s).sort(), "the tuner's keys are the folded set's: MACRO_DRIVERS, MACRO_CALENDAR, NEWS kept as part keys");
+  assert.deepEqual([...WITNESS_KEYS].sort(), Object.keys(s).sort(), "the tuner's keys are the folded set's: every part key kept");
   assert.equal(cw.sw2Weights(de.WITNESS_WEIGHTS), de.WITNESS_WEIGHTS, "the base set is left as it is");
 });
 

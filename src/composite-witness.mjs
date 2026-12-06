@@ -13,6 +13,16 @@ export const PART_MIN_WEIGHT = 0.005;
 /** The Macro card's parts: name -> its weight key. The room is the narrative: context, never counted. */
 export const MACRO_PARTS = Object.freeze({ drivers: "MACRO_DRIVERS", calendar: "MACRO_CALENDAR", news: "NEWS", room: "MACRO" });
 export const MACRO_CONTEXT_PARTS = Object.freeze(["room"]);
+/**
+ * The Technical card's parts (owner 2026-12-06: "sertakan agent technical yang ada di group technical analysis"; TECHNICAL =
+ * TREND_TF + KEY_LEVELS + REGIME + SESSION and every reading of the Technical nav group): name -> its weight key. Zones and
+ * the key levels are one part (the same source, zone-readings), on the KEY_LEVELS key.
+ */
+export const TECHNICAL_PARTS = Object.freeze({ trend_tf: "TREND_TF", zones: "KEY_LEVELS", regime: "REGIME", session: "SESSION", structure: "TECH_STRUCTURE", liquidity: "TECH_LIQUIDITY", amd: "TECH_AMD", patterns: "TECH_PATTERNS", harmonics: "TECH_HARMONICS" });
+/** A new Technical part's starting weight (each of structure, zones, liquidity, amd, patterns, harmonics; owner: the card stays). */
+export const TECH_NEW_PART_WEIGHT = 0.01;
+const TECH_NEW_KEYS = Object.freeze(["TECH_STRUCTURE", "TECH_LIQUIDITY", "TECH_AMD", "TECH_PATTERNS", "TECH_HARMONICS"]);
+const TECH_OLD_KEYS = Object.freeze(["TREND_TF", "KEY_LEVELS", "REGIME", "SESSION"]);
 
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
 const r2 = (v) => (isNum(v) ? Math.round(v * 100) / 100 : null);
@@ -91,6 +101,31 @@ export const MACRO_CALENDAR_WEIGHT = 0.02;
  * CALENDAR (the base set), is returned as it is.
  */
 export function sw2Weights(w) {
+  return sw2TechnicalWeights(sw2MacroWeights(w));
+}
+
+/**
+ * Pure: the Technical card's keys in a set (SW2 addendum, orchestrator 2026-12-06): the card keeps its total; the six new parts
+ * start at TECH_NEW_PART_WEIGHT each (structure, liquidity, amd, patterns, harmonics on keys of their own, zones on KEY_LEVELS,
+ * merged with the key levels), funded by scaling TREND_TF, KEY_LEVELS, REGIME and SESSION by (T - 0.06) / T. A set that already
+ * holds TECH_STRUCTURE, or lacks one of the four, is returned as it is.
+ */
+export function sw2TechnicalWeights(w) {
+  if (!w || typeof w !== "object" || Array.isArray(w) || "TECH_STRUCTURE" in w || !TECH_OLD_KEYS.every((k) => isNum(w[k]))) return w;
+  const T = TECH_OLD_KEYS.reduce((t, k) => t + w[k], 0), add = 6 * TECH_NEW_PART_WEIGHT;
+  if (!(T > add)) return w;
+  const f = (T - add) / T, out = {};
+  for (const [k, v] of Object.entries(w)) out[k] = TECH_OLD_KEYS.includes(k) ? r4(v * f) : v;
+  out.KEY_LEVELS = r4(out.KEY_LEVELS + TECH_NEW_PART_WEIGHT);
+  for (const k of TECH_NEW_KEYS) out[k] = TECH_NEW_PART_WEIGHT;
+  // Keep the card's total exact (to 4 decimals): the rounding residual to KEY_LEVELS.
+  const drift = r4(T - [...TECH_OLD_KEYS, ...TECH_NEW_KEYS].reduce((t, k) => t + out[k], 0));
+  if (drift) out.KEY_LEVELS = r4(out.KEY_LEVELS + drift);
+  return out;
+}
+
+/** Pure: the Macro card's keys in a set (the first SW2 step; see sw2Weights). */
+export function sw2MacroWeights(w) {
   if (!w || typeof w !== "object" || Array.isArray(w) || "MACRO_CALENDAR" in w || !("MACRO_DRIVERS" in w || "CALENDAR" in w)) return w;
   const num = (k) => (isNum(w[k]) ? w[k] : 0);
   const out = {};
@@ -126,25 +161,26 @@ export function splitComposite(c) {
     const key = p?.key ?? (name === "room" ? "MACRO" : name === "drivers" ? "MACRO_DRIVERS" : name);
     const context = p?.status === "context" || key === "MACRO";
     const available = p?.status ? p.status !== "absent" && p.status !== "context" : Boolean(p?.available);
-    return { key, label: key, lean: isNum(p?.lean) ? p.lean : null, available: context ? isNum(p?.lean) : available, stale: p?.status ? p.status === "stale" : Boolean(p?.stale), at: p?.at ?? null, context, weight: null };
+    return { key, label: key, lean: isNum(p?.lean) ? p.lean : null, available: context ? isNum(p?.lean) : available, stale: p?.status ? p.status === "stale" : Boolean(p?.stale), at: p?.at ?? null, context, weight: isNum(p?.weight) ? p.weight : null };
   });
 }
 
 /**
- * Pure: the Macro card rebuilt from per-key cards (splitComposite's, each with its weight in the set replayed): the cards keyed
- * MACRO_DRIVERS, MACRO_CALENDAR, NEWS and MACRO (the room, context) become its parts; every other card stays. Without any of
- * them the cards are returned as they are.
+ * Pure: a composite card rebuilt from per-key cards (splitComposite's, each with its weight in the set replayed): the cards
+ * keyed by `partsMap`'s keys become its parts (`context` names the parts that never count); every other card stays. Without
+ * any of them the cards are returned as they are.
  */
-export function assembleMacro(cards) {
+export function assembleComposite(cards, { key, label, role, partsMap, context = [] }) {
   const list = Array.isArray(cards) ? cards : [];
-  const keys = new Set(Object.values(MACRO_PARTS));
+  const keys = new Set(Object.values(partsMap));
   if (!list.some((c) => keys.has(c?.key))) return list;
   const by = (k) => list.find((c) => c?.key === k) ?? null;
-  const part = (name) => {
-    const c = by(MACRO_PARTS[name]);
-    return partOf(MACRO_PARTS[name], c?.weight ?? 0, c ? { lean: c.lean, available: c.available !== false && isNum(c.lean), stale: c.stale === true, at: c.at ?? null, context: name === "room" } : { lean: null, available: false, context: name === "room" });
-  };
-  const card = compositeCard({ key: "MACRO", label: "Macro", role: "the fundamental voice", parts: { drivers: part("drivers"), calendar: part("calendar"), news: part("news"), room: part("room") } });
+  const parts = {};
+  for (const [name, k] of Object.entries(partsMap)) {
+    const c = by(k);
+    parts[name] = partOf(k, c?.weight ?? 0, c ? { lean: c.lean, available: c.available !== false && isNum(c.lean), stale: c.stale === true, at: c.at ?? null, context: context.includes(name) } : { lean: null, available: false, context: context.includes(name) });
+  }
+  const card = compositeCard({ key, label, role, parts });
   const out = [];
   let placed = false;
   for (const c of list) {
@@ -153,13 +189,17 @@ export function assembleMacro(cards) {
   }
   return out;
 }
+/** Pure: the Macro card rebuilt from per-key cards (assembleComposite). */
+export const assembleMacro = (cards) => assembleComposite(cards, { key: "MACRO", label: "Macro", role: "the fundamental voice", partsMap: MACRO_PARTS, context: [...MACRO_CONTEXT_PARTS] });
+/** Pure: the Technical card rebuilt from per-key cards (assembleComposite). */
+export const assembleTechnical = (cards) => assembleComposite(cards, { key: "TECHNICAL", label: "Technical", role: "the rule-based chart-reading voice", partsMap: TECHNICAL_PARTS });
 
 /**
  * The composite cards' weight keys (the room weighs nothing and is not a key of the sets). A part key's own floor is
  * PART_MIN_WEIGHT; the per-witness bounds (WITNESS_MIN to WITNESS_MAX) apply to the card, the sum of its parts (orchestrator
  * 2026-12-06: "WITNESS_MIN and WITNESS_MAX (0.28) apply at card level").
  */
-export const COMPOSITE_GROUPS = Object.freeze({ MACRO: Object.freeze(["MACRO_DRIVERS", "MACRO_CALENDAR", "NEWS"]), TECHNICAL: Object.freeze(["TREND_TF", "KEY_LEVELS", "REGIME", "SESSION"]) });
+export const COMPOSITE_GROUPS = Object.freeze({ MACRO: Object.freeze(["MACRO_DRIVERS", "MACRO_CALENDAR", "NEWS"]), TECHNICAL: Object.freeze(Object.values(TECHNICAL_PARTS)) });
 export const PART_KEYS = Object.freeze(Object.values(COMPOSITE_GROUPS).flat());
 /** Pure: the floor of a weight key: PART_MIN_WEIGHT for a part key, else `min`. */
 export const keyFloor = (k, min) => (PART_KEYS.includes(k) ? PART_MIN_WEIGHT : min);
@@ -172,4 +212,21 @@ export function compositeBoundsProblems(w, { min, max }) {
     if (s < min - 1e-9 || s > max + 1e-9) out.push(`card_bounds:${card}`);
   }
   return out;
+}
+
+/**
+ * Pure: the witness under `key` as a card ({ key, lean, available, stale, weight }): the card itself, or (SW2) the part of a
+ * composite card that carries that key (TREND_TF in the Technical card, NEWS in the Macro card), or null. For readers that
+ * looked a witness up by key before SW2 (room-waive's TREND_TF).
+ */
+export function witnessByKey(cards, key) {
+  const list = Array.isArray(cards) ? cards : [];
+  const card = list.find((c) => c?.key === key);
+  if (card) return card;
+  for (const c of list) {
+    for (const p of Object.values(c?.parts ?? {})) {
+      if (p?.key === key) return { key, lean: p.lean ?? null, available: p.status ? p.status !== "absent" && p.status !== "context" : p.available !== false, stale: p.status === "stale", weight: p.weight ?? 0, at: p.at ?? null };
+    }
+  }
+  return null;
 }

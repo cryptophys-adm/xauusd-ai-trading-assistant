@@ -56,7 +56,7 @@ const lines = () => { const sent = []; return { sent, send: async (t) => { sent.
 test("OP-1 validation: 13 witnesses (SW2), each 0.02 to 0.28 (a composite card's part from 0.005, its card within the bounds), sum 1, nothing fixed; POSITIONING and MSS are not the owner's", () => {
   assert.deepEqual(ownerWeightsProblems({ ...EXTENDED_WITNESS_WEIGHTS }), []);
   assert.deepEqual(ownerWeightsProblems(NEWS_UP), []);
-  assert.equal(WITNESS_KEYS.length, 13);
+  assert.equal(WITNESS_KEYS.length, 18);
   assert.deepEqual(OWNER_WITNESS_BOUNDS.fixed, {}, "SW2: SESSION is a tuned part of the Technical card");
   assert.deepEqual(OWNER_WITNESS_BOUNDS.outside.sort(), [...OUTSIDE_TUNER].sort());
   const moved = { ...EXTENDED_WITNESS_WEIGHTS, SESSION: EXTENDED_WITNESS_WEIGHTS.SESSION + 0.01, D1: EXTENDED_WITNESS_WEIGHTS.D1 - 0.01 };

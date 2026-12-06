@@ -26,7 +26,8 @@ import { keyFloor, sw2Weights } from "./composite-witness.mjs";
 
 export const WITNESS_KEYS = Object.freeze([
   "D1", "H4", "H1", "M15", "NEWS", "STRATEGY",
-  "KEY_LEVELS", "REGIME", "TREND_TF", "MACRO_DRIVERS", "SESSION", "STRATEGY_AGENTS", "MACRO_CALENDAR"
+  "KEY_LEVELS", "REGIME", "TREND_TF", "MACRO_DRIVERS", "SESSION", "STRATEGY_AGENTS", "MACRO_CALENDAR",
+  "TECH_STRUCTURE", "TECH_LIQUIDITY", "TECH_AMD", "TECH_PATTERNS", "TECH_HARMONICS"
 ]);
 
 // The B-11 set of SW1b, read the SW2 way (sw2Weights): the room's weight to the dollar and yields, CALENDAR to its 0.02 part.
