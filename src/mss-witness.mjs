@@ -96,7 +96,7 @@ export const mssTfWeights = (mode) => MSS_RULES.tf_weights[String(mode ?? "").to
  * Pure: one chart's newest MSS at `now`: { tf (the chart's label), bars, side, dir, kind, tier, bars_ago, fresh, swing_trend } or a
  * reading with side null (too few bars, no break yet). Price-free.
  */
-export function mssChartReading(candles, chart, { now = Infinity } = {}) {
+export function mssChartReading(candles, chart, { now = Infinity, withLevel = false } = {}) {
   const base = { tf: chart.label, bars: 0, side: null, dir: 0, kind: null, tier: null, bars_ago: null, fresh: false, swing_trend: null };
   let b;
   try { b = smcBars(candles, { now, maxBars: chart.bars }); } catch { return base; }
@@ -107,7 +107,9 @@ export function mssChartReading(candles, chart, { now = Infinity } = {}) {
   const out = { ...base, bars: b.length, swing_trend: a.trend?.swing ?? null };
   if (!e) return out;
   const ago = b.length - 1 - e.break_idx;
-  return { ...out, side: sideWord(e.direction), dir: e.direction, kind: e.kind, tier: e.tier, bars_ago: ago, fresh: ago <= (MSS_RULES.max_age_bars[chart.tf] ?? 0) };
+  // SW3 (src/technical-confluence.mjs): withLevel adds the broken swing's level for the engine's confluence anchors only
+  // (internal: it is a price; never in this witness's record, which never asks for it).
+  return { ...out, side: sideWord(e.direction), dir: e.direction, kind: e.kind, tier: e.tier, bars_ago: ago, fresh: ago <= (MSS_RULES.max_age_bars[chart.tf] ?? 0), ...(withLevel && Number.isFinite(e.price) ? { level: e.price } : {}) };
 }
 
 /** Pure: the 4H / 1D swing structure: both agree, one alone, else "mixed" or null. */

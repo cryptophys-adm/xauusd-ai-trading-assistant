@@ -58,7 +58,8 @@ test("ST-2 the blend: London 0.5 orb + 0.3 drift + 0.2 asia, New York 0.6 orb + 
   const pre = sessionLean(up(ny.open_ms).filter((b) => Date.parse(b.close_time) <= ny.open_ms + 2 * BAR), ny.open_ms + 2 * BAR);
   assert.deepEqual([pre.status, pre.inputs.orb], ["pre_range", null]);
   assert.equal(pre.lean, Math.round(0.5 * pre.inputs.drift * pre.inputs.v * 100) / 100);
-  assert.doesNotMatch(JSON.stringify([L, N, pre]), /\d{3,}\.\d|100\.|"close"|"high"|"low"/, "ratios only, no price");
+  // The SW3 anchor (the opening range's band, engine-internal) carries prices by design; the card never copies it.
+  assert.doesNotMatch(JSON.stringify([L, N, pre], (k, v) => (k === "anchor" ? undefined : v)), /\d{3,}\.\d|100\.|"close"|"high"|"low"/, "ratios only, no price");
   assert.deepEqual(L.ref, { view: "orb", session: "london", date: "2026-12-02" });
 });
 

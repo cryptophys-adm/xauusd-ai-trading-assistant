@@ -62,3 +62,7 @@ export const CONFLUENCE_RISK: Readonly<{ against_scale: number; min_k: number }>
 export function confluenceRiskScale(side: number, conf: Confluence | null, risk?: { against_scale: number; min_k: number }): number;
 export function applyConfluence(lean: number | null, conf: Confluence | null): { lean: number | null; multiplier: number };
 export function confluenceRecord(conf: Confluence | null, opts?: { mode?: TechConfluenceMode; lean_linear?: number | null; atr?: number | null }): ConfluenceRecord;
+
+// SW3 step 2.
+export function lastClosedClose(bars15: unknown[], now: number): number | null;
+export function technicalAnchors(input?: { strategy?: unknown; technical?: Record<string, { anchors?: ConfluenceAnchor[] } | undefined> | null; session?: { anchor?: ConfluenceAnchor } | null; exclusions?: unknown; price?: number | null }): ConfluenceAnchor[];

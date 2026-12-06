@@ -12,6 +12,8 @@
 // One part, one vote: a part with several anchors in a cluster votes once, by the sign of its anchors' sum.
 // Price-free record: confluenceRecord() keeps parts, timeframes, ids and ATR multiples, never a price.
 
+import { zoneId } from "./technical-exclusions.mjs";
+
 export const TECH_CONFLUENCE_VERSION = "cryptophys.technical-confluence.v1";
 
 /**
@@ -175,4 +177,42 @@ export function confluenceRecord(conf, { mode, lean_linear = null, atr = null } 
     lean_confluence: applied.lean,
     applied: mode === "on"
   };
+}
+
+// ---------------------------------------------------------------- step 2: the anchors at the decision
+/** Pure: the last closed 15m close at `now` (the confluence's price), or null. */
+export function lastClosedClose(bars15, now) {
+  const ms = (v) => (typeof v === "number" ? v : Date.parse(v));
+  const closed = (Array.isArray(bars15) ? bars15 : []).filter((b) => isNum(b?.close) && isNum(ms(b.close_time)) && ms(b.close_time) <= now);
+  return closed.length ? closed.reduce((a, b) => (ms(b.close_time) > ms(a.close_time) ? b : a)).close : null;
+}
+
+/**
+ * Pure (SW3 step 2, docs/RFC_SW3_TECHNICAL_CONFLUENCE.md §3): the anchors at the decision, from what the engine already
+ * holds for the Technical parts. Engine-internal (prices); never stored.
+ *   zones      the Key Level Agent's zones the zones part reads (its candidates when it has any), the band low..high, +1
+ *              support / -1 resistance by the part's own role rule at `price`, id zoneId;
+ *   harmonics, patterns, structure, liquidity  the anchors each part made (src/technical-parts.mjs);
+ *   session    the opening range's band on its breakout side (src/session-lean.mjs), London/New York only.
+ * excluded_by from the exclusions (SW2 addendum 5): the parts carry their own; zones and the session read the maps here.
+ */
+export function technicalAnchors({ strategy = null, technical = null, session = null, exclusions = null, price = null } = {}) {
+  const out = [];
+  const zs = (strategy?.key_levels?.zones ?? []).filter((z) => isNum(z?.low) && isNum(z?.high));
+  const major = zs.some((z) => z.candidate) ? zs.filter((z) => z.candidate) : zs;
+  if (isNum(price)) {
+    for (const z of major) {
+      const id = zoneId(z), by = exclusions?.zones?.get?.(id) ?? null;
+      const support = z.role === "support" || (z.role === "at price" && price >= (z.price ?? (z.low + z.high) / 2));
+      out.push({ part: "zones", tf: null, id, dir: support ? 1 : -1, low: z.low, high: z.high, ...(by ? { excluded_by: by } : {}) });
+    }
+  }
+  for (const name of ["harmonics", "patterns", "structure", "liquidity"]) for (const a of technical?.[name]?.anchors ?? []) out.push(a);
+  const sa = session?.anchor ?? null;
+  if (sa) {
+    const [sess, date] = String(sa.id).split(":");
+    const by = (exclusions?.session ?? []).find((r) => r.session === sess && r.date === date)?.agent ?? null;
+    out.push({ ...sa, ...(by ? { excluded_by: by } : {}) });
+  }
+  return out;
 }

@@ -4,7 +4,7 @@ Owner, 2026-12-06: "apakah sudah mengutamakan konjungsi?", then "ya, buatkan PR 
 habis jadi akan diteruskan anti gravity". This RFC is written as a **handoff**: any agent (a Claude session, Antigravity or
 another) can finish SW3 from it alone, together with `AGENTS.md` and `docs/SSOT.md`, which bind every agent.
 
-Status: **step 1 is this PR** (the pure core, not wired, no behaviour change). Steps 2, 3, 3b and 4 are open.
+Status: step 1 merged (#891, the pure core). **Step 2 is wired in record** (`TECH_CONFLUENCE_MODE`, code "off", wrangler "record"; `technicalAnchors`, the card's `confluence`, `decision.technical_confluence`). Steps 3, 3b and 4 are open.
 
 ## 1. The problem
 
