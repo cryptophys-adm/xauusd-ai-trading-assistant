@@ -7,8 +7,8 @@ import CrowdLine from "./CrowdLine";
 import { Stance, stanceColor } from "./Stance";
 import { Badge, Hint, PollError, PollStrip, Skeleton } from "./ui";
 import { useWarRoom } from "../lib/warroom";
-import { threadPath, useMarket } from "../lib/market";
-import { ROOM_TABS, useTab, tabLabel, type Tab } from "../lib/tab";
+import { NEWS_PATH, threadPath, useMarket } from "../lib/market";
+import { TABS, useTab, tabLabel, type Tab } from "../lib/tab";
 import { ago, candleWhen, pct, utc } from "../lib/format";
 import { CorrectionControl, ROW } from "./Correction";
 import { roomConclusionTarget, roomMessageTarget } from "../lib/corrections";
@@ -162,9 +162,41 @@ function RoomTab({ room, tab }: { room: any; tab: Tab }) {
   );
 }
 
+function Move({ x, name }: { x?: { change_24h_percent?: number } | null; name: string }) {
+  if (x?.change_24h_percent == null) return null;
+  const v = x.change_24h_percent;
+  return <span className={clsx("mono", v > 0 ? "text-bull" : v < 0 ? "text-bear" : "text-neutral")}>{name} {v > 0 ? "▲ +" : v < 0 ? "▼ " : "· "}{v}%</span>;
+}
+
+export function NewsTab({ d }: { d: any }) {
+  const c = d.counts ?? {};
+  const ctx = d.context ?? {};
+  return (
+    <div className="space-y-3">
+      <ConclusionHero c={d.tldr} title="News" waiting="No TLDR yet."
+        badges={<><Badge tone="slate">updated {ago(d.run_at)}</Badge><Badge tone="ok">{d.items?.length ?? 0} headlines</Badge></>}
+        constraint={<><span className="eyebrow">Bias</span><Stance value="BULLISH" />{c.bullish ?? 0}<Stance value="BEARISH" />{c.bearish ?? 0}<Stance value="NEUTRAL" />{c.neutral ?? 0}</>}
+        confirmation={<div className="flex flex-wrap items-center gap-2"><span className="eyebrow">24h</span><Move x={ctx.gold} name="Gold" /><Move x={ctx.dollar} name="DXY" /><Move x={ctx.oil} name="Oil" /><Move x={ctx.usdt} name="USDT mcap" /></div>} />
+      <div className="eyebrow pt-1">Headlines</div>
+      <div className="space-y-1.5">
+        {/* N2a: a malformed entry is skipped, never a crash (the render check's null items). */}
+        {(Array.isArray(d.items) ? d.items : []).filter((i: any) => i && typeof i === "object").map((i: any, k: number) => (
+          <div key={k} className="glass-inner px-3 py-2.5">
+            <div className="mb-1 flex items-center gap-2 text-[11px] text-muted">{i.bias ? <Stance value={i.bias} /> : <span>untagged</span>}<span>{ago(i.published_at)}</span></div>
+            {i.url ? <a href={i.url} target="_blank" rel="noopener noreferrer" className="text-[12px] leading-snug text-slate-200 hover:text-cyan-200">{i.title}</a> : <span className="text-[12px] leading-snug text-slate-200">{i.title}</span>}
+            {i.why && <p className="mt-1 text-[11px] text-fg-2">{i.why}</p>}
+          </div>
+        ))}
+      </div>
+      {/* Owner 2026-12-06: Fundamental › News is the breakdown of this reading (later posted to the CTA). */}
+      <p className="pt-1 text-[11px] text-muted">Breakdown: <a href="/#/news" className="text-cyan-300 hover:underline">Fundamental › News</a></p>
+    </div>
+  );
+}
+
 function TabBody({ tab }: { tab: Tab }) {
   const { room, poll: roomPoll } = useWarRoom();
-  const { threads, loading, failed, pollOf } = useMarket();
+  const { threads, news, loading, failed, pollOf } = useMarket();
   // A failed read says so (its route and code), never "No … yet": that is only for a good read with nothing in it.
   // Old data after a failed or missing read carries the stale tag (review of #520).
   if (tab === "M15") {
@@ -176,16 +208,15 @@ function TabBody({ tab }: { tab: Tab }) {
   if (loading) return <Skeleton rows={6} />;
   // The path's own error box: its Retry now reads that path again (re-review of #520), not the whole market.
   const failure = (path: string) => failed[path] ? <PollError poll={pollOf(path)} /> : null;
-  // N2: the News reading lives on Fundamental › News; a stray NEWS tab points there.
-  if (tab === "NEWS") return <p className="text-[12px] text-muted">The news reading moved to <a href="/#/news" className="text-cyan-300 hover:underline">Fundamental › News</a>.</p>;
+  if (tab === "NEWS") return news ? <><PollStrip poll={pollOf(NEWS_PATH)} /><NewsTab d={news} /></> : failure(NEWS_PATH) ?? <p className="text-[12px] text-muted">No news analysis yet.</p>;
   const t = threads[tab];
   return t ? <><PollStrip poll={pollOf(threadPath(tab))} /><RoomTab room={t} tab={tab} /></> : failure(threadPath(tab)) ?? <p className="text-[12px] text-muted">No {tabLabel(tab)} War Room yet.</p>;
 }
 
 /**
  * Center, under the chart: the living War Rooms of every timeframe in one card whose top is the
- * tab bar 15m | 1H | 4H | D1, then the active tab's conclusion, then its discussion. Every page load opens on 15m
- * (N2: the News tab moved to Fundamental › News, linked at the end of the bar).
+ * tab bar News | 15m | 1H | 4H | D1, then the active tab's conclusion, then its discussion. Every
+ * page load opens on News (owner decision 2026-11-06). Owner 2026-12-06: it stays; Fundamental › News is the breakdown.
  */
 export default function ThreadsPanel({ className }: { className?: string }) {
   const { tab, setTab } = useTab();
@@ -193,12 +224,11 @@ export default function ThreadsPanel({ className }: { className?: string }) {
     <section className={clsx("glass flex min-h-0 flex-col overflow-hidden", className)} aria-label="War Rooms">
       <div className="flex items-center border-b border-white/10 bg-white/2" role="tablist" aria-label="War Room timeframe">
         <span className="hidden px-3 text-cyan-300 sm:inline-flex" aria-hidden="true"><Layers className="h-3.5 w-3.5" /></span>
-        {ROOM_TABS.map(([key, label]) => (
+        {TABS.map(([key, label]) => (
           <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
             className={clsx("flex-1 border-b-2 px-2 py-3 text-[12px] font-semibold transition",
               tab === key ? "border-cyan-400 bg-cyan-400/6 text-white" : "border-transparent text-fg-2 hover:bg-white/3 hover:text-fg")}>{label}</button>
         ))}
-        <a href="/#/news" className="hidden whitespace-nowrap px-3 text-[12px] font-medium text-cyan-300 hover:underline sm:inline-flex">News ›</a>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-3"><TabBody key={tab} tab={tab} /></div>
     </section>
