@@ -12,6 +12,8 @@ import { bandSource, gmt7ClockOf } from "../lib/entryZone";
 import { localNow, planMark } from "../lib/pollState";
 import { TEXT, directionGlyph, edgeTone, type Tone } from "../lib/tokens";
 import { CorrectionControl } from "./Correction";
+import { QuorumMeter, WitnessBoard } from "./WitnessBoard";
+import { biasSplit as biasSplitOf, witnessStatus as witnessStatusOf } from "../lib/witnesses";
 import { engineTarget } from "../lib/corrections";
 
 /** The strategy's state as a status: ok, late (needs attention), fault, off. */
@@ -197,6 +199,126 @@ const mmss = (sec: number) => `${String(Math.floor(sec / 60)).padStart(2, "0")}:
 
 const TREND_TONE: Record<string, string> = { up: "text-bull", down: "text-bear", expanding: "text-neutral", contracting: "text-fg-2" };
 
+/** WR2: a decision's confidence against its floor, as a thin meter with the floor marked. */
+function ConfidenceMeter({ value, floor }: { value: number | null | undefined; floor?: number | null }) {
+  const v = typeof value === "number" ? Math.max(0, Math.min(1, value)) : null;
+  const ok = v != null && (floor == null || v >= floor);
+  return (
+    <div className="w-full" title={floor != null ? `confidence ${pct(v)}; the decision needs ${pct(floor)}` : `confidence ${pct(v)}`}>
+      <div className="mb-1 flex items-baseline justify-between text-[10.5px]"><span className="eyebrow">Confidence</span><span className={`mono ${ok ? "text-fg" : "text-late"}`}>{pct(v)}{floor != null ? <span className="text-muted"> / {pct(floor)}</span> : null}</span></div>
+      <div className="relative h-1.5 rounded-full bg-white/5">
+        {v != null ? <span className={`absolute inset-y-0 left-0 rounded-full ${ok ? "bg-cyan-400/80" : "bg-late-fill/80"}`} style={{ width: `${v * 100}%` }} /> : null}
+        {floor != null ? <span className="absolute -top-0.5 h-2.5 w-px bg-white/70" style={{ left: `${floor * 100}%` }} aria-hidden="true" /> : null}
+      </div>
+    </div>
+  );
+}
+
+/** WR2: one section of the decision card, under a hairline with its own heading. */
+function Section({ title, children, right }: { title: string; children: React.ReactNode; right?: React.ReactNode }) {
+  return (
+    <section className="mt-4 border-t border-white/8 pt-3.5">
+      <div className="mb-2.5 flex items-center justify-between gap-2"><h3 className="text-[12px] font-semibold uppercase tracking-wide text-fg-2">{title}</h3>{right}</div>
+      {children}
+    </section>
+  );
+}
+
+/**
+ * WR2 (owner 2026-12-06, relayed: "Clean up juga di war room dan beautify nexus > war room"): the Decision Engine card in
+ * the order a trader reads it. The decision (stance, bias, confidence against its floor, when the next one comes), the
+ * council's words; why (the quorum meter, the technical and fundamental split, the lead side's guardrails, the witnesses
+ * that vote, context set apart, the 5m trigger); the plan (entry zone, structure, the setup, the ladder, cautions); then
+ * the market context the council read, folded. The owner's mode controls and Rate / correct close the card.
+ */
+function EngineView({ e, decision, left, leanBand, lead, band, zoneSuffix, shown, planIsNew, m5Text, modeRow }: any) {
+  const split = biasSplitOf(e.witnesses, leanBand);
+  const g = lead === "short" ? e.guardrails?.short : e.guardrails?.long;
+  const failing = (g?.checks ?? []).filter((c: any) => !c.pass);
+  return (
+    <>
+      <div className="flex flex-wrap items-end justify-between gap-x-5 gap-y-3" data-decision-hero="">
+        <div>
+          <span className="eyebrow">Decision</span>
+          <div className={`mono whitespace-nowrap text-[34px] font-bold leading-none ${stanceColor(decision)}`}>{directionGlyph(decision) && <span aria-hidden="true">{directionGlyph(decision)} </span>}{decision}</div>
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-fg-2">
+            <span>bias</span><Stance value={e.bias} />
+          </div>
+        </div>
+        <div className="min-w-[150px] flex-1 space-y-2 sm:max-w-[190px]">
+          <ConfidenceMeter value={e.confidence} floor={e.rules?.min_confidence ?? null} />
+          <div className="mono text-right text-[10.5px] text-fg-2">
+            15m close {e.bar_close ? String(e.bar_close).slice(11, 16) : "—"} UTC{e.bar_close && Number.isFinite(Date.parse(e.bar_close)) ? ` · ${gmt7ClockOf(Date.parse(e.bar_close))} GMT+7` : ""}
+            {left != null ? <div className={left > 0 ? "text-fg" : "text-muted"}>next decision {left > 0 ? mmss(left) : "due"}</div> : null}
+          </div>
+        </div>
+      </div>
+      <p className="glass-inner mt-3 px-3 py-2.5 text-[12.5px] leading-relaxed text-fg">{e.summary}</p>
+      {e.summary_plan_note?.text ? <p className="mt-1.5 px-1 text-[11px] leading-relaxed text-late" aria-label="Plan traded">{e.summary_plan_note.text}</p> : null}
+      {!!(e.reasons?.length || e.risks?.length) && (
+        <div className="mt-2.5 grid grid-cols-1 gap-2 text-[11.5px] sm:grid-cols-2 lg:grid-cols-1">
+          {e.reasons?.length ? <ul className="space-y-1">{e.reasons.map((r: string, i: number) => <li key={"r" + i} className="flex gap-1.5 text-fg"><Check className="mt-0.5 h-3 w-3 shrink-0 text-ok" aria-label="reason" />{r}</li>)}</ul> : null}
+          {e.risks?.length ? <ul className="space-y-1">{e.risks.map((r: string, i: number) => <li key={"k" + i} className="flex gap-1.5 text-fg"><ShieldAlert className="mt-0.5 h-3 w-3 shrink-0 text-late" aria-label="risk" />{r}</li>)}</ul> : null}
+        </div>
+      )}
+      {e.overruled && (
+        <p className="mt-2 rounded-md border border-late-fill/30 bg-late-fill/5 px-2.5 py-1.5 text-[11px] text-late">Guardrail held back {e.overruled.wanted}: {(e.overruled.failed ?? []).map((f: any) => f.detail).join("; ")}</p>
+      )}
+
+      <Section title="Why" right={<span className="text-[10.5px] text-muted">{failing.length ? `${failing.length} guardrail${failing.length > 1 ? "s" : ""} hold ${lead === "short" ? "SELL" : "BUY"}` : g ? `${lead === "short" ? "SELL" : "BUY"} guardrails pass` : ""}</span>}>
+        <QuorumMeter q={e.quorum} need={e.quorum?.share_needed_above ?? null} />
+        {split && (split.tech || split.fund) ? (
+          <div className="mt-2.5 grid grid-cols-2 gap-3" title="The weighted lean of the voting technical witnesses and of the voting fundamental ones, with their share of the vote">
+            {([["Technical", split.tech], ["Fundamental", split.fund]] as const).map(([name, x]) => (
+              <div key={name}>
+                <div className="mb-1 flex items-baseline justify-between text-[10.5px]"><span className="eyebrow">{name}</span><span className="mono" style={{ color: leanColor(x?.lean ?? null) }}>{x ? signed(x.lean) : "—"}<span className="ml-1 text-muted">{x ? pct(x.share) : ""}</span></span></div>
+                <DivergingBar value={x?.lean ?? null} height={5} />
+              </div>
+            ))}
+          </div>
+        ) : null}
+        <div className="mt-3" aria-label="Guardrails"><Guardrails side={lead === "short" ? "SELL" : "BUY"} g={g} rules={e.rules} /></div>
+        <div className="mt-3.5"><WitnessBoard witnesses={e.witnesses} band={leanBand} /></div>
+        <div className="mt-2.5 flex items-center justify-between gap-2 rounded-lg bg-white/3 px-2.5 py-1.5 text-[11px]" title="The Prophet R38 confirmation of the latest closed 5m bar: the entry trigger, not a vote">
+          <span className="eyebrow">5m entry trigger</span><span className={/confirmed/.test(m5Text ?? "") ? "text-ok" : "text-fg-2"}>{m5Text}</span>
+        </div>
+      </Section>
+
+      <Section title="Plan">
+        <div className="flex flex-wrap items-end gap-x-5 gap-y-2">
+          <EntryZoneCell zone={band.zone} suffix={zoneSuffix} />
+          {e.structure && (e.structure.h4 || e.structure.h1 || e.structure.m15) ? (
+            <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]" aria-label="Swing structure" title="The last two confirmed swing highs (HH higher / LH lower) and lows (HL higher / LL lower) of each chart: display only, not a witness">
+              {([["4H", e.structure.h4], ["1H", e.structure.h1], ["15m", e.structure.m15]] as const).map(([k, v]: any) => (
+                <span key={k} className="mono rounded-full border border-white/10 px-1.5 py-0.5"><span className="text-fg-2">{k}</span> <span className={v ? TREND_TONE[v.trend] ?? "text-fg" : "text-muted"}>{v?.label ?? "—"}</span></span>
+              ))}
+            </div>
+          ) : null}
+        </div>
+        {shown.map((x: any) => <SetupLifecycle key={x.id} setup={x} levels={e.key_levels} />)}
+        {e.trade ? (planIsNew ? <PlanLadder plan={tradePlan(e.trade, e.key_levels)} long={e.trade.side === "BUY"} minRrr={e.rules?.min_rrr ?? null} zone={band.zone} suffix={zoneSuffix} /> : <p className="mt-3 text-[11px] text-muted">{e.trade.side} confirms the live setup; levels unchanged.</p>) : <p className="mt-2.5 text-[11px] text-muted">No trade on this decision: no plan to place.</p>}
+        {e.trade && planIsNew ? <OmegaLimitNote zone={band.zone} side={band.side} edge={band.edge} /> : null}
+        {!!e.cautions?.length && (
+          <ul className="mt-3 space-y-1 rounded-lg border border-late-fill/25 bg-late-fill/5 px-2.5 py-2 text-[11px]">
+            {e.cautions.map((c: string, i: number) => <li key={"c" + i} className="flex gap-1.5 text-late"><ShieldAlert className="mt-0.5 h-3 w-3 shrink-0" />{c}</li>)}
+          </ul>
+        )}
+      </Section>
+
+      <details className="group mt-4 border-t border-white/8 pt-3">
+        <summary className="flex cursor-pointer list-none items-center justify-between text-[12px] font-semibold uppercase tracking-wide text-fg-2 hover:text-fg"><span>What the council read</span><span className="text-[10.5px] font-normal normal-case tracking-normal text-muted group-open:hidden">market, model</span></summary>
+        <ModelAdvice m={e.context?.model ?? null} />
+        <MarketContext c={e.context?.market} calendar={(e.witnesses ?? []).find((w: any) => w.key === "CALENDAR")} />
+      </details>
+
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-white/8 pt-3">
+        {modeRow}
+        <CorrectionControl target={engineTarget(e)} />
+      </div>
+    </>
+  );
+}
+
 /**
  * Decision Engine (owner decisions 2026-11-09): the ONE decision, the single SSOT for the EA, Telegram,
  * the ledger and this card. The AI council decides at every 15m close from every witness (the D1, 4H,
@@ -275,7 +397,28 @@ export default function GlobalDecision() {
     <Panel title={e ? "Decision Engine" : "Global decision"} icon={<Target className="h-3.5 w-3.5 text-cyan-300" />} poll={poll} staleOpen
       hint={e ? "Decided at each 15m close within guardrails. Hover a row for details." : "Advisory only, from closed bars. Hover a row for details."}
       right={e ? <div className="flex items-center gap-1.5"><span title="The trading mode this decision was made in"><Badge tone="plain">{e.trading_mode ?? "mode unknown"}</Badge></span><Badge tone={e.source === "council" ? "ok" : "late"}>{e.source === "council" ? "AI council" : "fallback"}</Badge></div> : st && <Badge tone={st.tone}>{st.label}</Badge>}>
-      {phase === "error" || (none && poll.error != null) ? <PollError poll={poll} /> : none && (loading || phase === "loading") ? <Skeleton rows={5} /> : none ? <p className="text-[12px] text-muted">No decision yet.</p> : (
+      {phase === "error" || (none && poll.error != null) ? <PollError poll={poll} /> : none && (loading || phase === "loading") ? <Skeleton rows={5} /> : none ? <p className="text-[12px] text-muted">No decision yet.</p> : e ? (
+        <EngineView e={e} decision={decision} left={left} leanBand={leanBand} lead={lead} band={band} zoneSuffix={zoneSuffix} shown={shown} planIsNew={planIsNew}
+          m5Text={m5Text} modeRow={
+            <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-300">
+              <span className="eyebrow">Next mode</span>
+              {mode == null ? <span className="text-muted">loading…</span> : (
+                <select className="rounded-sm border border-white/10 bg-slate-900 px-2 py-1 text-[11px] text-slate-200 disabled:opacity-50" value={mode} disabled={modePinned} onChange={(ev) => { void changeMode(ev.target.value); }} title={modePinned ? "Pinned by the server (TRADING_MODE)" : "Owner only: choosing a mode pins it (the selector stops) for the next 15m decision; Telegram says so"}>
+                  <option value="scalp">scalp</option>
+                  <option value="intraday">intraday</option>
+                  <option value="swing">swing</option>
+                  <option value="range" title="Only the range strategies trade, with the H4/D1 trend and only in cells whose evidence passes; it returns to the previous mode by itself on a breakout">range</option>
+                </select>
+              )}
+              {modePinned && <span className="text-muted">pinned by the server</span>}
+              {!modePinned && modeSel ? <span id="mode-selector-state" className={modeSel.auto ? "text-ok" : "text-fg-2"}>{modeSel.auto ? "Auto (council)" : "pinned by the owner"}</span> : null}
+              {!modePinned && modeSel && !modeSel.auto ? <button id="mode-auto" className="btn" onClick={() => { if (window.confirm("Hand the trading mode to the selector and its council (Auto)?")) void postMode({ action: "auto" }); }}>Auto</button> : null}
+              {lastAuto ? <button id="mode-veto" className="btn border-late-fill/40 text-late" title={`${lastAuto.actor}: ${lastAuto.from} → ${lastAuto.to}`} onClick={() => { if (window.confirm(`Veto the switch ${lastAuto.from} → ${lastAuto.to} and pin ${lastAuto.from}?`)) void postMode({ action: "veto" }); }}>Veto {lastAuto.from} → {lastAuto.to}</button> : null}
+              {e.trading_mode && mode && e.trading_mode !== mode && <span className="text-late">current: {e.trading_mode}</span>}
+              {modeError && <span className="text-fault">not changed: {modeError}</span>}
+            </div>
+          } />
+      ) : (
         <>
           <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
             <div className="flex flex-col">

@@ -17,11 +17,14 @@ import KeyLevels from "./KeyLevels";
  * proporsional"): `compact` is the strip above the chart, the gauge and one line of the 24h headline counts.
  */
 export function SentimentCard({ compact = false }: { compact?: boolean }) {
-  const { global: g, news, loading } = useMarket();
+  const { global: g, engine: e, news, loading } = useMarket();
   const c = news?.counts ?? {};
-  const score = g?.score ?? null;
+  // WR2: one lean on the page. With the Decision Engine on, the gauge is its quorum score (the witnesses that vote, the
+  // number the decision card shows); without it, the global conclusion's score as before.
+  const score = typeof e?.quorum?.score === "number" ? e.quorum.score : g?.score ?? null;
+  const hint = typeof e?.quorum?.score === "number" ? "The Decision Engine's quorum: the weighted lean of the witnesses that vote." : "The rooms' weighted lean (global conclusion).";
   if (compact) return (
-    <Panel title="Market sentiment" icon={<Gauge className="h-3.5 w-3.5 text-cyan-300" />} hint="Room weights: D1 30 · 4H 25 · 1H 20 · 15m 15 · News 10" className="h-full">
+    <Panel title="Market sentiment" icon={<Gauge className="h-3.5 w-3.5 text-cyan-300" />} hint={hint} className="h-full">
       {loading && !g ? <Skeleton rows={2} /> : (
         <div data-compact="sentiment">
           <div className="mx-auto max-w-[190px]"><SentimentGauge value={score} label={leanLabel(score)} /></div>
@@ -35,7 +38,7 @@ export function SentimentCard({ compact = false }: { compact?: boolean }) {
     </Panel>
   );
   return (
-    <Panel title="Market sentiment" icon={<Gauge className="h-3.5 w-3.5 text-cyan-300" />} hint="Room weights: D1 30 · 4H 25 · 1H 20 · 15m 15 · News 10">
+    <Panel title="Market sentiment" icon={<Gauge className="h-3.5 w-3.5 text-cyan-300" />} hint={hint}>
       {loading && !g ? <Skeleton rows={3} /> : (
         <>
           <SentimentGauge value={score} label={leanLabel(score)} />
@@ -291,65 +294,20 @@ function SectionToggle({
  * Organized into 3 collapsible sections for focused analysis on desktop and mobile.
  */
 export default function AssistantPanel({ className, hideGlobalDecision }: { className?: string; hideGlobalDecision?: boolean }) {
-  const ladder = useLadder();
+  // WR2 (owner 2026-12-06, relayed: "Clean up juga di war room dan beautify nexus > war room"): the decision first, then
+  // its key levels; the regime radar folded under "More context". Trend by timeframe (the rooms' leans: the witness board
+  // and the room tabs show them), Agent consensus (each room's crowd line shows it) and Macro drivers (News › Today and
+  // the council's market context show the 24h moves) are gone.
   const { tab, levels, loading } = useLevels();
-  const [openSections, setOpenSections] = useState<{ decision: boolean; structure: boolean; macro: boolean }>(() => {
-    try {
-      const stored = localStorage.getItem("nexus.assistantSections");
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (typeof parsed?.decision === "boolean" && typeof parsed?.structure === "boolean" && typeof parsed?.macro === "boolean") {
-          return parsed;
-        }
-      }
-    } catch { /* ignore */ }
-    return { decision: true, structure: false, macro: false };
-  });
-
-  const toggle = (key: keyof typeof openSections) => setOpenSections((s) => {
-    const next = { ...s, [key]: !s[key] };
-    try {
-      localStorage.setItem("nexus.assistantSections", JSON.stringify(next));
-    } catch { /* ignore */ }
-    return next;
-  });
-
+  const [more, setMore] = useState<boolean>(() => { try { return localStorage.getItem("nexus.warRoomMore") === "1"; } catch { return false; } });
+  const toggle = () => setMore((m) => { try { localStorage.setItem("nexus.warRoomMore", m ? "0" : "1"); } catch { /* a convenience only */ } return !m; });
   return (
     <div className={className}>
-      <div className="space-y-3">
-        {/* Section 1: Decision & Plan */}
-        <div className="space-y-3">
-          <SectionToggle title="Decision & plan" count={hideGlobalDecision ? 1 : 2} open={openSections.decision} onToggle={() => toggle("decision")} />
-          {openSections.decision && (
-            <div className="space-y-4">
-              {!hideGlobalDecision && <GlobalDecision />}
-              <KeyLevels levels={levels} loading={loading} tab={tab} />
-            </div>
-          )}
-        </div>
-
-        {/* Section 2: Market Structure & Regime */}
-        <div className="space-y-3">
-          {/* War Room (owner 2026-12-05): sentiment and the session clock moved to the strip above the chart. */}
-          <SectionToggle title="Structure & regime" count={2} open={openSections.structure} onToggle={() => toggle("structure")} />
-          {openSections.structure && (
-            <div className="space-y-4">
-              <TrendLadder ladder={ladder} />
-              <RegimeCard levels={levels} loading={loading} tab={tab} />
-            </div>
-          )}
-        </div>
-
-        {/* Section 3: Macro Context & Sessions */}
-        <div className="space-y-3">
-          <SectionToggle title="Macro & consensus" count={2} open={openSections.macro} onToggle={() => toggle("macro")} />
-          {openSections.macro && (
-            <div className="space-y-4">
-              <ConsensusCard ladder={ladder} />
-              <MacroDrivers />
-            </div>
-          )}
-        </div>
+      <div className="space-y-4">
+        {!hideGlobalDecision && <GlobalDecision />}
+        <KeyLevels levels={levels} loading={loading} tab={tab} />
+        <SectionToggle title="More context" count={1} open={more} onToggle={toggle} />
+        {more && <RegimeCard levels={levels} loading={loading} tab={tab} />}
       </div>
     </div>
   );
