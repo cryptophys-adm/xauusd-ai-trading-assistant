@@ -142,7 +142,7 @@
         "key": "D1",
         "label": "D1",
         "role": "D1",
-        "weight": 0.1432,
+        "weight": 0.1524,
         "counts": true,
         "available": true,
         "stale": false,
@@ -158,7 +158,7 @@
         "key": "H4",
         "label": "H4",
         "role": "H4",
-        "weight": 0.1432,
+        "weight": 0.1524,
         "counts": true,
         "available": true,
         "stale": false,
@@ -174,7 +174,7 @@
         "key": "H1",
         "label": "H1",
         "role": "H1",
-        "weight": 0.1432,
+        "weight": 0.1524,
         "counts": true,
         "available": true,
         "stale": false,
@@ -190,7 +190,7 @@
         "key": "M15",
         "label": "M15",
         "role": "M15",
-        "weight": 0.1073,
+        "weight": 0.1144,
         "counts": true,
         "available": true,
         "stale": false,
@@ -203,33 +203,17 @@
         "phase": null
       },
       {
-        "key": "NEWS",
-        "label": "NEWS",
-        "role": "NEWS",
-        "weight": 0.0632,
+        "key": "MACRO",
+        "label": "Macro",
+        "role": "the fundamental voice: dollar and yields, the economic calendar, the news",
+        "weight": 0.0673,
         "counts": true,
         "available": true,
         "stale": false,
         "lean": -0.2,
         "side": "BEARISH",
-        "decision": "SELL",
-        "confidence": 0.6,
-        "at": "2026-12-02T08:45:00.000Z",
-        "state": null,
-        "phase": null
-      },
-      {
-        "key": "MACRO",
-        "label": "Macro",
-        "role": "macro room + dollar and yields",
-        "weight": 0.0552,
-        "counts": true,
-        "available": true,
-        "stale": false,
-        "lean": 0.1,
-        "side": "NEUTRAL",
-        "decision": "WAIT",
-        "confidence": 0.6,
+        "decision": null,
+        "confidence": null,
         "at": "2026-12-02T08:45:00.000Z",
         "state": null,
         "phase": null
@@ -238,7 +222,7 @@
         "key": "STRATEGY",
         "label": "Strategy",
         "role": "multi-timeframe confluence",
-        "weight": 0.0632,
+        "weight": 0.0673,
         "counts": false,
         "available": true,
         "stale": false,
@@ -254,7 +238,7 @@
         "key": "STRATEGY_AGENTS",
         "label": "Strategy agents",
         "role": "the agents' setups on the chart",
-        "weight": 0.1263,
+        "weight": 0.1345,
         "counts": true,
         "available": true,
         "stale": false,
@@ -267,82 +251,18 @@
         "phase": null
       },
       {
-        "key": "KEY_LEVELS",
-        "label": "Key levels",
-        "role": "price vs zones",
-        "weight": 0.0395,
+        "key": "TECHNICAL",
+        "label": "Technical",
+        "role": "the rule-based chart-reading voice: trend, zones and key levels, regime, session",
+        "weight": 0.065,
         "counts": true,
-        "available": false,
+        "available": true,
         "stale": false,
-        "lean": null,
-        "side": "NEUTRAL",
+        "lean": -0.16,
+        "side": "BEARISH",
         "decision": null,
         "confidence": null,
-        "at": null,
-        "state": null,
-        "phase": null
-      },
-      {
-        "key": "REGIME",
-        "label": "Regime",
-        "role": "1H trend quality",
-        "weight": 0.0395,
-        "counts": true,
-        "available": false,
-        "stale": false,
-        "lean": null,
-        "side": "NEUTRAL",
-        "decision": null,
-        "confidence": null,
-        "at": null,
-        "state": null,
-        "phase": null
-      },
-      {
-        "key": "TREND_TF",
-        "label": "Trend TF",
-        "role": "price vs averages",
-        "weight": 0.0395,
-        "counts": true,
-        "available": false,
-        "stale": false,
-        "lean": null,
-        "side": "NEUTRAL",
-        "decision": null,
-        "confidence": null,
-        "at": null,
-        "state": null,
-        "phase": null
-      },
-      {
-        "key": "CALENDAR",
-        "label": "Calendar",
-        "role": "release horizon",
-        "weight": 0.08,
-        "counts": true,
-        "available": false,
-        "stale": false,
-        "lean": null,
-        "side": "NEUTRAL",
-        "decision": null,
-        "confidence": null,
-        "at": null,
-        "state": null,
-        "phase": null
-      },
-      {
-        "key": "SESSION",
-        "label": "Session",
-        "role": "session clock",
-        "weight": 0.02,
-        "counts": true,
-        "available": false,
-        "stale": false,
-        "lean": null,
-        "side": "NEUTRAL",
-        "decision": null,
-        "confidence": null,
-        "at": null,
+        "at": "2026-12-02T08:52:00.000Z",
         "state": null,
         "phase": null
       }
@@ -350,13 +270,13 @@
     "liquidity": null
   },
   "quorum": {
-    "score": 0.34,
+    "score": 0.32,
     "bias": "BULLISH",
-    "long_share": 0.91,
-    "short_share": 0.09,
-    "neutral_share": 0.07,
+    "long_share": 0.84,
+    "short_share": 0.16,
+    "neutral_share": 0,
     "witnesses": 7,
-    "weight": 0.77,
+    "weight": 0.83,
     "share_needed_above": 0.5,
     "quorum_min": 0.5,
     "lean": 0.15
@@ -387,7 +307,7 @@
         {
           "id": "quorum",
           "pass": true,
-          "detail": "91% of the witnesses' weight leans bullish (more than 50% needed)"
+          "detail": "84% of the witnesses' weight leans bullish (more than 50% needed)"
         },
         {
           "id": "no_veto",
@@ -432,7 +352,7 @@
         {
           "id": "quorum",
           "pass": false,
-          "detail": "9% of the witnesses' weight leans bearish (more than 50% needed)"
+          "detail": "16% of the witnesses' weight leans bearish (more than 50% needed)"
         },
         {
           "id": "no_veto",
@@ -1896,14 +1816,14 @@
       "would_change": false,
       "to": null,
       "quorum_without": {
-        "score": 0.34,
-        "long_share": 0.91,
-        "short_share": 0.09
+        "score": 0.32,
+        "long_share": 0.84,
+        "short_share": 0.16
       },
       "quorum_with": {
-        "score": 0.34,
-        "long_share": 0.91,
-        "short_share": 0.09
+        "score": 0.32,
+        "long_share": 0.84,
+        "short_share": 0.16
       }
     },
     "recent": {

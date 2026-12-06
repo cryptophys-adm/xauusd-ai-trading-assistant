@@ -246,6 +246,7 @@ import { runModelDataset, readModelDataset, readModelDatasetSummary, loadLabeled
 import { runModelBaseline, readBaseline, baselineStatus, prospectiveRecord } from "./model-baseline.mjs";
 import { readGbm, gbmStatus, readGbmPromotion } from "./model-gbm.mjs";
 import { runDecisionEngine, runPendingDecision, runCouncilShadowSweep, decisionEngineEnabled, readLatestDecision, readDecisions, tradingMode, setTradingMode } from "./decision-engine.mjs";
+import { decisionPartsOf } from "./composite-witness.mjs";
 import { runComplianceChecks, readCompliance } from "./compliance.mjs";
 import { pushDecisionCards, aetherPushStatus, pushWeightingReport, pushWitnessTuningReport, pushExecutionReport, pushModelReport } from "./aether-push.mjs";
 import { sendOwnerCorrections, recordOwnerCorrection } from "./owner-corrections.mjs";
@@ -2247,6 +2248,16 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
     // The H1 chain's scored record (the kernel's Signal Analyst reads it here; owner 2026-11-15).
     const outcome_summary = await outcomeSummary(env.DB, { subject: "chain:h1", timeframe: "60" }).catch(() => null);
     return dashboardJson({ status: "ok", count: items.length, items, outcome_summary });
+  }
+  if (url.pathname === "/api/decision/parts") {
+    // SW2 (owner 2026-12-06): the latest decision's Macro and Technical cards with their parts, viewer-safe (ids, words,
+    // leans and weights; never a price): the panels Fundamental > Analysis and Technical > Analysis read it.
+    try {
+      return dashboardJson({ status: "ok", parts: decisionPartsOf(await readLatestDecision(env)) });
+    } catch (error) {
+      console.error("decision_parts_failed", error instanceof Error ? error.message : String(error));
+      return dashboardJson({ status: "error" }, 500);
+    }
   }
   if (url.pathname.startsWith("/api/decision/")) {
     const key = decodeURIComponent(url.pathname.slice("/api/decision/".length));

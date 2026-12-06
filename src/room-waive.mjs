@@ -26,6 +26,7 @@
 // the waiver is off for 7 days, with one Telegram line and one Omega event. After the hold only trades opened since count.
 // While held, decisions behave exactly as with "off". Every KV key is written only by this Worker at run time.
 
+import { witnessByKey } from "./composite-witness.mjs";
 import { overriddenKeys } from "./feature-switches.mjs";
 import { revertVerdict } from "./agent-veto.mjs";
 import { decisionKeyFromIssuedMs, entryDecisionKeySql } from "./decision-key.mjs";
@@ -83,7 +84,8 @@ export function roomWaiverFor(dir, { checks = [], price = null, cards = [], corr
   if (dir !== 1 && dir !== -1) return null;
   if (!Array.isArray(checks) || checks.some((c) => c?.id === "room") || !checks.every((c) => c?.pass === true)) return null;
   if (!finite(price)) return null;
-  const trendCard = (cards || []).find((c) => c?.key === "TREND_TF");
+  // SW2: TREND_TF is the Technical card's trend part (witnessByKey reads a card or a composite part by its key).
+  const trendCard = witnessByKey(cards, "TREND_TF");
   const lean = trendCard && trendCard.available !== false ? trendCard.lean : null;
   if (!finite(lean) || dir * lean < ROOM_WAIVE_RULE.trend_lean - 1e-12) return null;
   const broken = earlierCorridors(corridors).find(({ squeeze }) => { const e = facingEdge(squeeze, dir); return e != null && dir * (price - e) > 0; });

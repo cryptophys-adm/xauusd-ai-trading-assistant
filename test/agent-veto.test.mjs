@@ -57,7 +57,7 @@ test("AV2 classic is byte-identical to main: decide(), the decision records and 
   const decisions = SV1A_BLOCKS.map((row) => decideRow(row));
   assert.equal(sha(decisions), "09504554c623af9fd78de89f55b2850fa6cdf54d86d2d050d3a06277d54beedf");
   // SW1 / SW1b: every record names its witness rule (`witness_rule`); left out of main's hash, as RM1b's column below.
-  assert.equal(sha(SV1A_BLOCKS.map((row) => { const { witness_rule, ...r } = recordOf(row); assert.equal(witness_rule, "sw1b"); return r; })), "cd72764b8b58fc2933d048da420b4dc8b23d779bc0b0db4b28f3ee02f5a658df");
+  assert.equal(sha(SV1A_BLOCKS.map((row) => { const { witness_rule, ...r } = recordOf(row); assert.equal(witness_rule, "sw2"); return r; })), "cd72764b8b58fc2933d048da420b4dc8b23d779bc0b0db4b28f3ee02f5a658df");
   // "classic" said, or an unknown value (agentVetoRuleOf), sets no veto_rule on the guards: the same outputs.
   assert.equal(sha(SV1A_BLOCKS.map((row) => decideRow(row, "classic"))), sha(decisions));
   // Every recorded veto comes back under classic, word for word, and nothing is tagged.

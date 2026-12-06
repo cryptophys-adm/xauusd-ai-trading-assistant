@@ -6,6 +6,31 @@ what changed and when, by merge commit and PR.
 
 ## 2026-12-06
 - feat(rsi): RSI-1 P1, the improvement ledger in record (no behaviour change). D1 `improvement_ledger` (migration 0032, append-only, price-free and actor-free); a thin adapter per self-improvement loop (`src/rsi-adapters.mjs`, wired after each loop returns in `src/index.ts`); the loop inventory with gaps against RFC §4 (`docs/RSI_LOOP_INVENTORY.md`); rows closed with an observational realised effect once their window ends; the weekly Monday report (KV `rsi:report:v1`) and `GET /api/rsi/report`; FS1 `RSI_MODE` (code default off, wrangler record); closed rows kept 400 days. No ENGINE_CODE change.
+- feat(decision): SW2, two composite voices: Macro (the fundamental voice) and Technical (the rule-based chart-reading voice). Owner 2026-12-06: "macro adalah suara dari fundamental dan trend tf diganti technical sekarang suara gabungan dari trend tf dan semua technical" (live, no switch).
+  - **Macro.** Parts: the dollar and yields (`MACRO_DRIVERS`), the economic calendar (`MACRO_CALENDAR`, 0.02, every impact, always on) and News Daily (`NEWS`). The Macro War Room is context (`counts: false`); its stored weight goes to the dollar and yields. The NEWS and CALENDAR cards retire, and the calendar's old weight is spread in proportion. The market context's composite sentiment reads the Macro lean. The swing sentiment veto keeps its old input, the news and Macro room composite (owner 2026-12-06, option A; SM-8). SW2d resolves it with `buildStrategy`'s riskChecks before Thu 17 Dec.
+  - **Technical.** It replaces TREND_TF, KEY_LEVELS, REGIME and SESSION. Parts:
+    - trend timeframes;
+    - zones & key levels (one part on `KEY_LEVELS`, a same-source duplicate);
+    - regime;
+    - session (SW2c, London and New York);
+    - structure, liquidity, AMD, patterns (four TFs, forming and fit) and harmonics (six TFs, by stage), each on a new `TECH_*` key at 1.00 %.
+    - The four old parts are scaled so the card total is kept. Part floor 0.5 %, card cap 0.28.
+  - **One source.** Patterns read the Key Level Agent's patterns (as the Chart Patterns page does). Harmonics run the unchanged detector over the Harmonics page's windows: 1m 240, 5m 192, the rest 160 closed bars, with 1m/5m unread past 600/900 s. Structure reads 160 bars. Each decision loads these windows (`technicalBars`) whatever the switches say; they are never stored. One 1m and one 5m read per decision, shared with the 1m PRZ, ICT and MSS. Measured cost: p50 2 ms, p95 4 ms per assessment.
+  - **One object, one vote.** Plans carry `source_refs`. An object a speaking live agent trades leaves the matching Technical part and is marked `excluded_by` in its refs. A part with every object excluded is `voted_elsewhere`. An agent that is not live (suspended) excludes nothing.
+  - **Weights.** Every stored or tuned set is folded on read (`sw2Weights`); nothing is written. The tuner tunes 18 keys with per-part floors and card bounds.
+  - **Record and read.** Each part records lean, side, weight, share, status, counts, at, reason, tf, tf_leans and refs (`src/witness-parts.d.mts`). `GET /api/decision/parts` serves both cards, viewer-safe.
+  - **Rename.** POSITIONING is labelled "Risk Management", role "crowding and flow risk (CFTC COT)"; the key stays.
+  - **Era token.** `witness_rule` "sw2"; `ruleVersionOf` ends `+witness_rule@sw2`, so the mode evidence restarts.
+  - **ENGINE hashes unchanged** (f655bd9f / 88a589e8). Rollback: revert the PR.
+  - **Frozen capture against main (80 cases each).** No stance, trade, EA signal or allowed side changed.
+    - Under B-11: the quorum moved in all 80 (score by at most 0.04, mean 0.015). Side checks flipped: quorum 12 to pass and 2 to fail; `no_veto` none.
+    - Under the live tuned set: the score moved by at most 0.07 (mean 0.03). Side checks flipped: quorum 10 to pass and 6 to fail; `no_veto` none.
+    - Management's power moved by at most 0.04 (B-11) and 0.07 (live set).
+    - With the veto on the Macro lean, 20 swing-long `no_veto` checks had flipped to pass. The veto's old input (option A) brings them back to main's result.
+  - **Tests.**
+    - New: SM-1..7, ST-1..6, TP-1..5, EX-1..7, DP-1..3.
+    - Updated: HPM-4 allows `src/technical-parts.mjs` as the fourth detector path (detector and reading only).
+    - Re-pinned: RW-2, ZA-15, ZA-18, ZS-8, Z0-9, Z1a-6, Z1b-6, MSR-1, MSH-15, EZ11, TK5. The Gating and Zones fixtures were regenerated.
 - docs(rsi): RSI-1, the recursive self-improvement protocol RFC (`docs/RFC_RSI1_RECURSIVE_SELF_IMPROVEMENT.md`), accepted by the owner 2026-12-06 ("keputusannya sesuai rekomendasimu"). Docs only: nothing is built or switched on; P1 (improvement ledger, loop adapters, inventory, weekly report) follows in its own PR.
 - fix(news): GEO-1, a geopolitics tag needs a conflict or state-actor term ("safe haven" alone is a market word; the #879 deploy watch). The news Worker's `GEOPOLITICS_WORDS` drops `safe[- ]haven` and adds `blockade`. On the stored list of the first record run (2026-12-06 04:04Z and 09:04Z): 5 tags to 3, the two dropped a crypto coin's "safe haven" and US yields' "safe-haven bids". The market list is untouched under off and record (the tag never reaches it); GDELT's query under on is unchanged. Tests: the two false positives and four true positives, paraphrased.
 - fix(nexus): N1c, the header has it (owner 2026-12-06). No account menu at the foot of the sidebar ("remove panel owner di panel nexus kiri karena sudah ada di header"): the header's menu (sm and up) and the phone menu's stay, the `sidebar` variant is gone, the sidebar's nav sits at the top. No "XAUUSD quote by TradingView" caption under the header quote ("sudah ada logo TV"): the widget's own logo, inside the shown 60 px band, is the attribution; `TV_ATTRIBUTION` removed, the iframe keeps its title, and N1-7 pins that no widget setting hides TradingView's branding. Fonts unchanged.

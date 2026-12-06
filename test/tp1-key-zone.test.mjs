@@ -89,7 +89,7 @@ test("TK5 TP1_KEY_ZONE_MODE off is byte-identical to main; on changes the sample
   assert.deepEqual([tp1KeyZoneMode({}), tp1KeyZoneMode({ TP1_KEY_ZONE_MODE: " OFF " }), tp1KeyZoneMode({ TP1_KEY_ZONE_MODE: "x" })], ["on", "off", "on"]);
   // tp1OffSample ran on main 4f85fb7 before this PR: the same sha256.
   const hash = createHash("sha256").update(tp1OffSample()).digest("hex");
-  assert.equal(hash, "e71b8114bfb67ea5301f75d0377d4956a4f705b67689cca24bf6ff6d69d77c2c");
+  assert.equal(hash, "5082ca321a8d823f8a299d82a20845aae0954f70d1e0d8329e57029a988f4472");
   // zoneLevels gains `key` (the candidate flag), read only under keyZone.
   assert.deepEqual(zoneLevels([{ low: 1, high: 2, price: 1.5, candidate: true, label: "a" }, { low: 3, high: 4, price: 3.5, qualified: true, label: "b" }], { qualified: true }).map((z) => [z.major, z.key]), [[true, true], [true, false]]);
   // With keyZone on, the same sample changes: some first targets move, some plans are dropped.

@@ -1,0 +1,5 @@
+{
+  "note": "The active witness weight set in D1 witness_weighting_state (id 'engine'), read-only on 2026-12-06: owner's pin resumed by the tuner, activated 2026-12-04T03:01:12.883Z. Weights only.",
+  "activated_at": "2026-12-04T03:01:12.883Z",
+  "active": { "D1": 0.073, "H4": 0.05, "H1": 0.09, "M15": 0.081, "NEWS": 0.044, "MACRO": 0.0383, "STRATEGY": 0.088, "KEY_LEVELS": 0.051, "REGIME": 0.053, "TREND_TF": 0.045, "MACRO_DRIVERS": 0.112, "SESSION": 0.02, "CALENDAR": 0.0917, "STRATEGY_AGENTS": 0.163 }
+}
