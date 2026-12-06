@@ -5,6 +5,7 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-06
+- fix(news): GEO-1, a geopolitics tag needs a conflict or state-actor term ("safe haven" alone is a market word; the #879 deploy watch). The news Worker's `GEOPOLITICS_WORDS` drops `safe[- ]haven` and adds `blockade`. On the stored list of the first record run (2026-12-06 04:04Z and 09:04Z): 5 tags to 3, the two dropped a crypto coin's "safe haven" and US yields' "safe-haven bids". The market list is untouched under off and record (the tag never reaches it); GDELT's query under on is unchanged. Tests: the two false positives and four true positives, paraphrased.
 - feat(agents): AG1, the strategy agent policy managed by Aether; no static shadow (owner 2026-12-06 via the orchestrator: "tidak ada lagi agent shadow ... kecuali aether tuning"). `AGENT_POLICY_MODE` code default and wrangler `record`: no behaviour change until the owner sets `on`.
   - `src/agent-policy.mjs`: one pool of every agent; live or suspended; the breaker suspends (30 setups), a fresh record of 0R or better over the last 20 setups returns (Aether 15 to 40); at most 3 returns a week (never above 6), no return on fewer than 15 setups; zone_pullback always live; `STRATEGY_AGENTS_LIVE` is the owner's pin list.
   - The agent status "shadow" is now "suspended" everywhere it is emitted (strategy-agents, the inventory, the roster and breaker lines, the Strategy Agents and AMD pages); FS1 registers `AGENT_POLICY_MODE` and rewrites the pin list's text.
