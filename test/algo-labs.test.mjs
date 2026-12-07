@@ -1,0 +1,287 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import {
+  ALGO_STRUCTURE_FRAME_VERSION,
+  enrichOrderBlocksDualSpan,
+  dedupeSdZones,
+  buildTargetConfluence,
+  unifiedZoneAhead,
+  buildMarketStructureFrame,
+} from "../src/algo-structure-frame.mjs";
+import {
+  ALGO_LABS_VERSION,
+  algoLabsMode,
+  evaluateAlgoLabs5m,
+  algoLabsReading,
+} from "../src/algo-labs-engine.mjs";
+import {
+  generateSynthetic5mBars,
+  runAlgoLabsPhase0Study,
+} from "../scripts/algo-labs-study.mjs";
+import { priceKeysIn } from "../src/cfc-pack.mjs";
+import { engineCodeSource, ENGINE_CODE_HASH } from "../src/ledger-omega4.mjs";
+
+test("AL0-1: algoLabsMode defaults to off and accepts off/paper/demo/live", () => {
+  assert.equal(algoLabsMode({}), "off");
+  assert.equal(algoLabsMode({ ALGO_LABS_MODE: "paper" }), "paper");
+  assert.equal(algoLabsMode({ ALGO_LABS_MODE: "DEMO" }), "demo");
+  assert.equal(algoLabsMode({ ALGO_LABS_MODE: "live" }), "live");
+  assert.equal(algoLabsMode({ ALGO_LABS_MODE: "shadow" }), "off");
+});
+
+test("AL0-2: Dual-Span OB Volume classifies all 4 cells of the 2x2 matrix (AL-D3)", () => {
+  const bars = [
+    { o: 100, h: 105, l: 99, c: 104, v: 2000, src: "mt5" }, // origin bull
+    { o: 104, h: 108, l: 103, c: 107, v: 2200, src: "mt5" }, // break
+    { o: 106, h: 106.5, l: 101, c: 103, v: 2500, src: "mt5" }, // retest red
+    { o: 102, h: 105, l: 100.5, c: 104.5, v: 2100, src: "mt5" }, // retest reclaim green
+  ];
+
+  // 1. Support Confluence: active demand OB with Buy 75%, price holding above midpoint
+  const [sup] = enrichOrderBlocksDualSpan(
+    [{ kind: "order_block", state: "active", side: "demand", bottom: 100, top: 104, origin_idx: 0, break_idx: 1, buy_pct: 0.75, vol_total: 4200 }],
+    bars,
+  );
+  assert.equal(sup.volume_pattern, "support_confluence");
+  assert.equal(sup.pattern_dir, 1);
+
+  // 2. Bearish Divergence (Trapped Buyers): supply_breaker formed with Buy 74% yet broken down
+  const [bearDiv] = enrichOrderBlocksDualSpan(
+    [{ kind: "breaker", state: "breaker", side: "supply_breaker", bottom: 106, top: 110, origin_idx: 0, break_idx: 1, buy_pct: 0.74, vol_total: 4200 }],
+    bars,
+  );
+  assert.equal(bearDiv.volume_pattern, "bearish_divergence");
+  assert.equal(bearDiv.pattern_dir, -1);
+  assert.equal(bearDiv.veto_dir, 1);
+
+  // 3. Bullish Divergence (Trapped Sellers): demand_breaker formed with Sell 72% (buy_pct 0.28) yet broken up
+  const [bullDiv] = enrichOrderBlocksDualSpan(
+    [{ kind: "breaker", state: "breaker", side: "demand_breaker", bottom: 98, top: 101, origin_idx: 0, break_idx: 1, buy_pct: 0.28, vol_total: 4200 }],
+    bars,
+  );
+  assert.equal(bullDiv.volume_pattern, "bullish_divergence");
+  assert.equal(bullDiv.pattern_dir, 1);
+  assert.equal(bullDiv.veto_dir, -1);
+
+  // 4. Resistance Confluence: active supply OB with Sell 70% (buy_pct 0.30), price holding below top
+  const downBars = [
+    { o: 110, h: 111, l: 105, c: 106, v: 2000, src: "mt5" },
+    { o: 106, h: 107, l: 102, c: 103, v: 2200, src: "mt5" },
+    { o: 104, h: 108, l: 103, c: 105, v: 2400, src: "mt5" },
+  ];
+  const [res] = enrichOrderBlocksDualSpan(
+    [{ kind: "order_block", state: "active", side: "supply", bottom: 106, top: 110, origin_idx: 0, break_idx: 1, buy_pct: 0.30, vol_total: 4200 }],
+    downBars,
+  );
+  assert.equal(res.volume_pattern, "resistance_confluence");
+  assert.equal(res.pattern_dir, -1);
+});
+
+test("AL0-3: S&D overlap deduplication merges >=50% overlap into sd_confirmed and marks standalone watch_only (AL-D4)", () => {
+  const primary = [
+    { kind: "order_block", side: "demand", low: 3750, high: 3760, sd_confirmed: false, sd_sources: [] },
+  ];
+  const externalSd = [
+    { source: "prophet_zone", side: "demand", low: 3752, high: 3760 }, // 100% of smaller overlaps -> merge!
+    { source: "whale", side: "demand", low: 3700, high: 3710 }, // no overlap -> watch_only
+  ];
+  const { zones, watch_only_sd } = dedupeSdZones(primary, externalSd, 0.5);
+  assert.equal(zones.length, 1);
+  assert.equal(zones[0].sd_confirmed, true);
+  assert.deepEqual(zones[0].sd_sources, ["prophet_zone"]);
+  assert.equal(watch_only_sd.length, 1);
+  assert.equal(watch_only_sd[0].watch_only, true);
+});
+
+test("AL0-4: Target Confluence includes BOTH forming and fit Harmonic Patterns & Chart Patterns (AL-D5b)", () => {
+  const tc = buildTargetConfluence({
+    price: 3760,
+    atr: 5,
+    pools: [{ kind: "EQH", price: 3789, broken: false }],
+    harmonics: [
+      { pattern: "gartley", state: "PRZ_PROJECTED", direction: -1, prz: { prz_low: 3788, prz_mid: 3789.5, prz_high: 3791 } },
+      { pattern: "bat", state: "REVERSAL_CONFIRMED", direction: 1, targets: { t1: 3775, t2: 3790, progress: "none" } },
+      { pattern: "crab", state: "INVALIDATED", direction: 1, targets: { t1: 3770, t2: 3780, progress: "none" } }, // must be ignored
+    ],
+    chartPatterns: [
+      { id: "sym_tri", name: "Triangle", status: "forming", upper: 3775.5, lower: 3748 },
+      { id: "bull_flag", name: "Bull Flag", status: "confirmed", direction: 1, target: 3789.2 },
+    ],
+  });
+
+  // 3789 cluster should fuse EQH + forming Harmonic PRZ_PROJECTED + fit Harmonic T2 + fit Chart Pattern target!
+  const topCluster = tc.above.find((c) => Math.abs(c.price - 3789) <= 2);
+  assert.ok(topCluster, "expected high-confluence cluster near 3789");
+  assert.equal(topCluster.has_harmonic, true);
+  assert.equal(topCluster.has_chart_pattern, true);
+  assert.ok(topCluster.confluence_count >= 4);
+  assert.ok(topCluster.states.includes("forming"));
+  assert.ok(topCluster.states.includes("fit"));
+  assert.ok(topCluster.states.includes("intact"));
+
+  // 3775 cluster should fuse fit Harmonic T1 + forming Chart Pattern upper boundary
+  const midCluster = tc.above.find((c) => Math.abs(c.price - 3775) <= 2);
+  assert.ok(midCluster);
+  assert.equal(midCluster.has_harmonic, true);
+  assert.equal(midCluster.has_chart_pattern, true);
+
+  // Dead/invalidated harmonic at 3770 must NOT appear
+  assert.equal(tc.all.some((c) => Math.abs(c.price - 3770) < 0.5), false);
+});
+
+test("AL0-5: MTF Hierarchy allows HTF-aligned 1.0x and restricts counter-trend 5m to Divergence at extremes 0.5x (AL-D5a)", () => {
+  const mkFrame5m = (pattern, dir, side) => ({
+    schema: ALGO_STRUCTURE_FRAME_VERSION,
+    available: true,
+    timeframe: "5m",
+    price: 3760,
+    atr: 5,
+    primary_zones: [
+      { kind: "order_block", state: "active", side, tier: "swing", low: 3756, high: 3761, mid: 3758.5, mitigation_pct: 0.2, formation_buy_pct: dir === 1 ? 0.72 : 0.28, retest_buy_pct: dir === 1 ? 0.70 : 0.30, retest_touches: 1, retest_bars_ago: 0, rel_vol_ratio: 1.2, volume_pattern: pattern, pattern_dir: dir, veto_dir: 0, sd_confirmed: true },
+    ],
+    ob_volume_zones: [
+      { kind: "order_block", state: "active", side, tier: "swing", low: 3756, high: 3761, mid: 3758.5, mitigation_pct: 0.2, formation_buy_pct: dir === 1 ? 0.72 : 0.28, retest_buy_pct: dir === 1 ? 0.70 : 0.30, retest_touches: 1, retest_bars_ago: 0, rel_vol_ratio: 1.2, volume_pattern: pattern, pattern_dir: dir, veto_dir: 0, sd_confirmed: true },
+    ],
+    liquidity_l1: { pools: [], intact_pools: [], reclaim_sweeps: [] },
+    harmonics: [],
+    chart_patterns: [],
+    target_confluence: {
+      above: [{ price: 3780, side: "above", dist_atr: 4, primary_kind: "liquidity_pool", sources: ["liquidity_pool:EQH"], states: ["intact"], confluence_score: 1.8, confluence_count: 2, has_harmonic: true, has_chart_pattern: false }],
+      below: [{ price: 3740, side: "below", dist_atr: 4, primary_kind: "liquidity_pool", sources: ["liquidity_pool:EQL"], states: ["intact"], confluence_score: 1.8, confluence_count: 2, has_harmonic: false, has_chart_pattern: true }],
+      all: [],
+    },
+  });
+
+  const htfUpMid = { trend: { swing_dir: 1 }, dealing_range: { pd_pct: 55 }, liquidity_l1: { reclaim_sweeps: [] } };
+  const htfUpExtreme = { trend: { swing_dir: 1 }, dealing_range: { pd_pct: 88 }, liquidity_l1: { reclaim_sweeps: [] } };
+
+  // HTF-aligned BUY -> allowed 1.0x
+  const aligned = evaluateAlgoLabs5m({ frame5m: mkFrame5m("support_confluence", 1, "demand"), frame15m: htfUpMid });
+  assert.equal(aligned.action, "BUY");
+  assert.equal(aligned.risk_multiplier, 1.0);
+
+  // Counter-trend SELL plain confluence -> BLOCKED
+  const blockedPlain = evaluateAlgoLabs5m({ frame5m: mkFrame5m("resistance_confluence", -1, "supply"), frame15m: htfUpExtreme });
+  assert.equal(blockedPlain.action, "WAIT");
+  assert.equal(blockedPlain.reason, "counter_trend_requires_divergence");
+
+  // Counter-trend SELL divergence NOT at extreme (pd 55%) -> BLOCKED
+  const blockedMid = evaluateAlgoLabs5m({ frame5m: mkFrame5m("bearish_divergence", -1, "supply_breaker"), frame15m: htfUpMid });
+  assert.equal(blockedMid.action, "WAIT");
+  assert.equal(blockedMid.reason, "counter_trend_not_at_htf_extreme");
+
+  // Counter-trend SELL divergence AT extreme (pd 88%) -> ALLOWED at 0.5x risk!
+  const allowedExtreme = evaluateAlgoLabs5m({ frame5m: mkFrame5m("bearish_divergence", -1, "supply_breaker"), frame15m: htfUpExtreme });
+  assert.equal(allowedExtreme.action, "SELL");
+  assert.equal(allowedExtreme.risk_multiplier, 0.5);
+  assert.equal(allowedExtreme.mtf.regime_tag, "counter_trend_extreme_divergence");
+});
+
+test("AL0-6: Lens B health gate and AMD MANIPULATION_ACTIVE hard-block 5m entries (AL-D5b)", () => {
+  const bars = generateSynthetic5mBars(220, 42);
+  const frame5m = buildMarketStructureFrame(bars, { timeframe: "5m", detectPatterns: false });
+  assert.equal(frame5m.available, true);
+
+  // Inject an actionable OB to isolate hard-block behavior
+  const syntheticFrame = {
+    ...frame5m,
+    ob_volume_zones: [
+      { kind: "order_block", state: "active", side: "demand", tier: "swing", low: frame5m.price - 3, high: frame5m.price + 0.5, mid: frame5m.price - 1.2, mitigation_pct: 0.1, formation_buy_pct: 0.72, retest_buy_pct: 0.68, retest_touches: 1, retest_bars_ago: 0, rel_vol_ratio: 1.3, volume_pattern: "support_confluence", pattern_dir: 1, veto_dir: 0, sd_confirmed: true },
+    ],
+  };
+
+  const spreadBlocked = evaluateAlgoLabs5m({
+    frame5m: syntheticFrame,
+    validators_ctx: { lensB: { spread_spike: true } },
+  });
+  assert.equal(spreadBlocked.action, "WAIT");
+  assert.equal(spreadBlocked.reason, "liquidity:lens_b_health_block");
+
+  const amdBlocked = evaluateAlgoLabs5m({
+    frame5m: syntheticFrame,
+    validators_ctx: { amd: { phase: "MANIPULATION_ACTIVE", reclaimed: false } },
+  });
+  assert.equal(amdBlocked.action, "WAIT");
+  assert.equal(amdBlocked.reason, "amd:amd_manipulation_active");
+});
+
+test("AL0-7: Limit-First vs <=0.25 ATR Reclaim Market and SL Liquidity Buffer (AL-D6)", () => {
+  const baseFrame = {
+    schema: ALGO_STRUCTURE_FRAME_VERSION,
+    available: true,
+    timeframe: "5m",
+    price: 3763, // 0.6 ATR above OB high 3760 -> must use LIMIT
+    atr: 5,
+    primary_zones: [],
+    ob_volume_zones: [
+      { kind: "order_block", state: "active", side: "demand", tier: "swing", low: 3756, high: 3760, mid: 3758, mitigation_pct: 0.1, formation_buy_pct: 0.75, retest_buy_pct: 0.70, retest_touches: 1, retest_bars_ago: 1, rel_vol_ratio: 1.2, volume_pattern: "support_confluence", pattern_dir: 1, veto_dir: 0, sd_confirmed: true },
+    ],
+    liquidity_l1: {
+      pools: [{ kind: "EQL", price: 3754.5, broken: false }], // sits right below OB low 3756 (<0.5 ATR of initial SL 3755.25)
+      intact_pools: [{ kind: "EQL", price: 3754.5, broken: false }],
+      reclaim_sweeps: [],
+    },
+    harmonics: [],
+    chart_patterns: [],
+    target_confluence: { above: [], below: [], all: [] },
+  };
+
+  const resLimit = evaluateAlgoLabs5m({ frame5m: baseFrame });
+  assert.equal(resLimit.action, "BUY");
+  assert.equal(resLimit.plan.order_type, "LIMIT");
+  assert.equal(resLimit.plan.entry, 3760);
+  assert.equal(resLimit.plan.sl_liquidity_buffered, true);
+  assert.ok(resLimit.plan.stop < 3754.5, "SL must be pushed beyond intact EQL pool 3754.5");
+
+  // Price right at OB edge (<= 0.25 ATR) -> MARKET allowed on fresh retest reclaim
+  const resMarket = evaluateAlgoLabs5m({ frame5m: { ...baseFrame, price: 3760.5 } });
+  assert.equal(resMarket.action, "BUY");
+  assert.equal(resMarket.plan.order_type, "MARKET");
+});
+
+test("AL0-8: closed-bar filter prevents lookahead in buildMarketStructureFrame", () => {
+  const bars = generateSynthetic5mBars(220, 77);
+  const cutoffMs = Date.parse(bars[180].close_time);
+  const base = buildMarketStructureFrame(bars, { timeframe: "5m", nowMs: cutoffMs, detectPatterns: false });
+  const mutated = bars.map((b, i) => (i > 180 ? { ...b, high: b.high + 500, low: b.low - 500, close: b.close + 250 } : b));
+  const after = buildMarketStructureFrame(mutated, { timeframe: "5m", nowMs: cutoffMs, detectPatterns: false });
+  assert.deepEqual(after, base);
+});
+
+test("AL0-9: algoLabsReading & Phase 0 study output are strictly price-free", () => {
+  const bars = generateSynthetic5mBars(300, 19);
+  const summary = runAlgoLabsPhase0Study(bars, { synthetic: true, step: 15, detectPatterns: false });
+  assert.equal(summary.available, true);
+  assert.equal(summary.synthetic, true);
+  assert.equal(summary.promote_ready, false);
+  assert.equal(summary.verdict, "hold");
+  assert.deepEqual(priceKeysIn(summary), []);
+
+  const frame5m = buildMarketStructureFrame(bars, { timeframe: "5m", detectPatterns: false });
+  const evalRes = evaluateAlgoLabs5m({ frame5m }, { ALGO_LABS_MODE: "paper" });
+  const reading = algoLabsReading(evalRes);
+  assert.equal(reading.schema, ALGO_LABS_VERSION);
+  assert.equal(reading.applied, false);
+  assert.deepEqual(priceKeysIn(reading), []);
+});
+
+test("AL0-10: PR-AL0 stays strictly unwired from live Decision Engine/Omega and leaves ENGINE_CODE_HASH unchanged", () => {
+  const hash = crypto.createHash("sha256").update(engineCodeSource()).digest("hex");
+  assert.equal(hash, ENGINE_CODE_HASH);
+
+  const liveFiles = [
+    "src/decision-engine.mjs",
+    "src/ea-signal.mjs",
+    "src/omega-engine.mjs",
+    "src/strategy-agents.mjs",
+    "src/ledger-omega4.mjs",
+  ];
+  for (const rel of liveFiles) {
+    const content = fs.readFileSync(path.resolve(rel), "utf8");
+    assert.equal(content.includes("algo-structure-frame"), false, `${rel} must not import algo-structure-frame.mjs in PR-AL0`);
+    assert.equal(content.includes("algo-labs-engine"), false, `${rel} must not import algo-labs-engine.mjs in PR-AL0`);
+  }
+});

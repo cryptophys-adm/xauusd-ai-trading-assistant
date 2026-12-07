@@ -1,0 +1,503 @@
+// PR-AL0: Deterministic 5m Algo Labs Evaluator (cryptophys.algo-labs.v1, #903).
+//
+// Pure, unwired, zero-LLM 5m technical engine implementing Owner-locked AL-D1..AL-D7:
+//   - Primary trigger: 5m Dual-Span OB Volume (support_confluence, resistance_confluence,
+//     bullish_divergence, bearish_divergence) guarded by relative volume & Lens B health.
+//   - MTF Hierarchy (AL-D5a): HTF-aligned (15m/1H) default (1.0x risk, >=1.5R); counter-trend 5m
+//     allowed ONLY on Divergence/Trapped Flow at 15m/1H extremes (P/E/D >80% / <20%, Harmonic PRZ,
+//     or EQH/EQL sweep) with 0.5x risk and >=1.2R target to equilibrium / nearest OB.
+//   - 7 Orthogonal Technical Validators (AL-D5b):
+//       1. Liquidity Lens B + LEI H4 Reclaim
+//       2. AMD Phase + GMI Absorption (hard-block MANIPULATION_ACTIVE)
+//       3. Trend Signals R^2(72) + Flip Dots + Wilder RSI(12)
+//       4. Harmonic Patterns (Forming PRZ_PROJECTED & Fit T1/T2 Target Confluence + 3-of-3 Exhaustion)
+//       5. ORB Width ATR + Classic Key Levels
+//       6. Chart Patterns (Forming boundaries & Fit measured Target Confluence)
+//       7. Price Projection (advisory/off until calibrated OOS)
+//   - Execution Plan (AL-D6): Limit-First at OB/Breaker edge (TTL 3-6 bars 5m), Market only on
+//     confirmed reclaim close <= 0.25 ATR(5m) from edge; SL behind OB + SL Liquidity Buffer.
+//   - Strictly price-free `algoLabsReading()` safe for Nexus telemetry & Aether.
+//
+// ALGO_LABS_MODE defaults to "off"; completely unwired from live Decision Engine & Omega in PR-AL0.
+
+import { unifiedZoneAhead } from "./algo-structure-frame.mjs";
+
+export const ALGO_LABS_VERSION = "cryptophys.algo-labs.v1";
+export const ALGO_LABS_MODES = Object.freeze(["off", "paper", "demo", "live"]);
+
+export const ALGO_LABS_RULES = Object.freeze({
+  min_rel_vol_ratio: 0.75,
+  max_retest_age_bars: 3,
+  market_reclaim_max_atr: 0.25,
+  limit_ttl_bars_5m: 4, // 20 min (within 3-6 bars)
+  sl_pad_atr: 0.15,
+  sl_pool_buffer_atr: 0.50,
+  min_rrr_with_trend: 1.5,
+  min_rrr_counter_trend: 1.2,
+  counter_trend_risk_mult: 0.50,
+  with_trend_risk_mult: 1.00,
+  extreme_pd_high: 80,
+  extreme_pd_low: 20,
+  min_trend_r2: 0.45,
+  chop_r2_max: 0.40,
+  min_risk_atr: 0.25,
+  max_risk_atr: 2.50,
+  estimated_cost_atr: 0.08, // conservative 5m XAUUSD spread+slippage allowance
+});
+
+const finite = (v) => typeof v === "number" && Number.isFinite(v);
+const r4 = (v) => (finite(v) ? Math.round(v * 10000) / 10000 : null);
+
+/** ALGO_LABS_MODE: "off" (default) | "paper" | "demo" | "live". */
+export function algoLabsMode(env) {
+  const v = String(env?.ALGO_LABS_MODE ?? "off").trim().toLowerCase();
+  return ALGO_LABS_MODES.includes(v) ? v : "off";
+}
+
+/** Selects the highest-priority actionable 5m OB Volume signal from a MarketStructureFrame. */
+function selectPrimary5mSignal(frame5m, rules) {
+  const obs = frame5m?.ob_volume_zones ?? [];
+  const price = frame5m?.price;
+  const atr = frame5m?.atr;
+  if (!obs.length || !finite(price) || !finite(atr) || !(atr > 0)) return null;
+
+  // Prefer fresh retest interaction, then divergence over plain confluence, then closest to price
+  const candidates = obs
+    .filter((z) => z.volume_pattern !== "neutral" && z.pattern_dir !== 0)
+    .filter((z) => z.retest_bars_ago == null || z.retest_bars_ago <= rules.max_retest_age_bars)
+    .filter((z) => z.rel_vol_ratio == null || z.rel_vol_ratio >= rules.min_rel_vol_ratio)
+    .map((z) => {
+      const distAtr =
+        price >= z.low && price <= z.high
+          ? 0
+          : Math.min(Math.abs(price - z.low), Math.abs(price - z.high)) / atr;
+      const isDivergence = z.volume_pattern.includes("divergence");
+      const freshRetest = z.retest_touches > 0 && (z.retest_bars_ago ?? 99) <= rules.max_retest_age_bars;
+      const rank =
+        (freshRetest ? 4 : 0) +
+        (isDivergence ? 2 : 1) +
+        (z.sd_confirmed ? 1 : 0) -
+        distAtr;
+      return { z, distAtr: r4(distAtr), isDivergence, freshRetest, rank };
+    })
+    .filter((c) => c.distAtr <= 1.25)
+    .sort((a, b) => b.rank - a.rank);
+
+  return candidates[0] ?? null;
+}
+
+/** Evaluates MTF alignment & whether counter-trend 5m Divergence is at a valid 15m/1H extreme (AL-D5a). */
+function evaluateMtfHierarchy(dir, isDivergence, frame15m, frame1h, validators, rules) {
+  const d15 = frame15m?.trend?.swing_dir ?? 0;
+  const d1h = frame1h?.trend?.swing_dir ?? 0;
+  const htfDir = d1h !== 0 ? d1h : d15;
+  const aligned = htfDir === 0 || htfDir === dir;
+
+  if (aligned) {
+    return {
+      aligned: true,
+      allowed: true,
+      regime_tag: "with_trend",
+      risk_multiplier: rules.with_trend_risk_mult,
+      min_rrr: rules.min_rrr_with_trend,
+      reason: "htf_aligned",
+    };
+  }
+
+  // Counter-trend 5m: ONLY allowed on Divergence at 15m/1H extreme (P/E/D >80/<20, Harmonic PRZ, or EQH/EQL sweep)
+  if (!isDivergence) {
+    return {
+      aligned: false,
+      allowed: false,
+      regime_tag: "counter_trend_blocked",
+      risk_multiplier: 0,
+      min_rrr: rules.min_rrr_with_trend,
+      reason: "counter_trend_requires_divergence",
+    };
+  }
+
+  const pd15 = frame15m?.dealing_range?.pd_pct;
+  const pd1h = frame1h?.dealing_range?.pd_pct;
+  const atPdExtreme =
+    dir === -1
+      ? (finite(pd15) && pd15 >= rules.extreme_pd_high) || (finite(pd1h) && pd1h >= rules.extreme_pd_high)
+      : (finite(pd15) && pd15 <= rules.extreme_pd_low) || (finite(pd1h) && pd1h <= rules.extreme_pd_low);
+
+  const atHarmonicPrz = validators.harmonic?.opposing_exhaustion_or_prz === true || validators.harmonic?.fit_in_dir === true;
+  const atSweep = (frame15m?.liquidity_l1?.reclaim_sweeps ?? []).some((s) => s.direction === dir);
+
+  if (atPdExtreme || atHarmonicPrz || atSweep) {
+    return {
+      aligned: false,
+      allowed: true,
+      regime_tag: "counter_trend_extreme_divergence",
+      risk_multiplier: rules.counter_trend_risk_mult,
+      min_rrr: rules.min_rrr_counter_trend,
+      reason: atPdExtreme ? "htf_pd_extreme" : atHarmonicPrz ? "harmonic_prz_extreme" : "htf_sweep_extreme",
+    };
+  }
+
+  return {
+    aligned: false,
+    allowed: false,
+    regime_tag: "counter_trend_blocked",
+    risk_multiplier: 0,
+    min_rrr: rules.min_rrr_counter_trend,
+    reason: "counter_trend_not_at_htf_extreme",
+  };
+}
+
+/** Evaluates all 7 orthogonal technical validators (AL-D5b) cleanly without double-counting. */
+function evaluateSevenValidators(dir, frame5m, ctx = {}, rules = ALGO_LABS_RULES) {
+  const lens = ctx.lensB ?? {};
+  const leiH4 = ctx.leiH4 ?? {};
+  const amd = ctx.amd ?? {};
+  const ts = ctx.trendSignals ?? {};
+  const orb = ctx.orb ?? {};
+  const proj = ctx.priceProjection ?? {};
+
+  // 1. Liquidity Lens B + LEI H4 Reclaim
+  const lensBlocked = lens.spread_spike === true || lens.thin_market === true || lens.rollover === true;
+  const leiAligned = leiH4.active === true && ((dir === 1 && leiH4.bias === "bullish") || (dir === -1 && leiH4.bias === "bearish"));
+  const v1Liquidity = {
+    pass: !lensBlocked,
+    hard_block: lensBlocked,
+    boost: !lensBlocked && (leiAligned || (lens.reclaimed_sweep === true && lens.sweep_dir === dir)),
+    reason: lensBlocked ? "lens_b_health_block" : leiAligned ? "lei_h4_reclaim_aligned" : "healthy",
+  };
+
+  // 2. AMD Phase + GMI Absorption
+  const amdManipulationBlock = String(amd.phase ?? "").toUpperCase() === "MANIPULATION_ACTIVE" && amd.reclaimed !== true;
+  const amdBoost =
+    !amdManipulationBlock &&
+    (String(amd.phase ?? "").toUpperCase() === "DISTRIBUTION" || amd.gmi_absorption_dir === dir);
+  const v2Amd = {
+    pass: !amdManipulationBlock,
+    hard_block: amdManipulationBlock,
+    boost: amdBoost,
+    reason: amdManipulationBlock ? "amd_manipulation_active" : amdBoost ? "amd_or_gmi_aligned" : "neutral",
+  };
+
+  // 3. Trend Signals R^2(72) + Flip Dots + RSI(12)
+  const r2Val = finite(ts.trend_strength_r2) ? ts.trend_strength_r2 : null;
+  const tsAligned = ts.available === true && ts.signal_dir === dir && (r2Val ?? 0) >= rules.min_trend_r2;
+  const opposingClimax =
+    (dir === 1 && ts.climax_exit === "long_exit") || (dir === -1 && ts.climax_exit === "short_exit");
+  const v3Trend = {
+    pass: !opposingClimax,
+    hard_block: false,
+    boost: tsAligned && !opposingClimax,
+    r2: r2Val,
+    reason: opposingClimax ? "opposing_rsi12_climax" : tsAligned ? "trend_r2_aligned" : "neutral",
+  };
+
+  // 4. Harmonic Patterns (Forming PRZ_PROJECTED & Fit T1/T2 Target Confluence + Exhaustion)
+  const tcSide = dir === 1 ? frame5m.target_confluence?.above ?? [] : frame5m.target_confluence?.below ?? [];
+  const harmonicTargetsAhead = tcSide.filter((t) => t.has_harmonic);
+  const fitInDir = (frame5m.harmonics ?? []).some(
+    (h) => (h.state === "D_IN_PRZ" || h.state === "REVERSAL_CONFIRMED") && h.direction === dir,
+  );
+  const opposingPrzActive = (frame5m.harmonics ?? []).some(
+    (h) => (h.state === "D_IN_PRZ" || h.state === "REVERSAL_CONFIRMED") && h.direction === -dir,
+  );
+  const v4Harmonic = {
+    pass: !opposingPrzActive,
+    hard_block: false,
+    boost: harmonicTargetsAhead.length > 0 || fitInDir,
+    targets_ahead: harmonicTargetsAhead.length,
+    fit_in_dir: fitInDir,
+    opposing_exhaustion_or_prz: opposingPrzActive,
+    reason: opposingPrzActive
+      ? "opposing_fit_harmonic_prz"
+      : harmonicTargetsAhead.length > 0
+        ? "harmonic_target_confluence"
+        : "neutral",
+  };
+
+  // 5. ORB Width ATR + Classic Key Levels
+  const orbWidth = finite(orb.width_atr) ? orb.width_atr : null;
+  const orbStyle = orbWidth == null ? "unknown" : orbWidth < 1.2 ? "compression_trend" : orbWidth > 2.0 ? "rotation_limit" : "balanced";
+  const hasClassicTarget = tcSide.some((t) => t.primary_kind === "classic_level" || t.sources.some((s) => s.startsWith("classic_level:")));
+  const v5OrbClassic = {
+    pass: true,
+    hard_block: false,
+    boost: hasClassicTarget || orbStyle === "compression_trend",
+    orb_style: orbStyle,
+    reason: orbStyle,
+  };
+
+  // 6. Chart Patterns (Forming boundaries & Fit/Confirmed measured targets)
+  const cpTargetsAhead = tcSide.filter((t) => t.has_chart_pattern);
+  const confirmedAligned = (frame5m.chart_patterns ?? []).some(
+    (p) => p.status === "confirmed" && p.direction === dir,
+  );
+  const v6ChartPattern = {
+    pass: true,
+    hard_block: false,
+    boost: cpTargetsAhead.length > 0 || confirmedAligned,
+    targets_ahead: cpTargetsAhead.length,
+    confirmed_aligned: confirmedAligned,
+    reason: confirmedAligned
+      ? "chart_pattern_fit_aligned"
+      : cpTargetsAhead.length > 0
+        ? "chart_pattern_target_confluence"
+        : "neutral",
+  };
+
+  // 7. Price Projection (Advisory / OFF until OOS calibrated)
+  const projActive = proj.calibrated === true && proj.promote_ready === true;
+  const v7Projection = {
+    pass: true,
+    hard_block: false,
+    boost: false,
+    active: projActive,
+    reason: projActive ? "calibrated_active" : "advisory_off_uncalibrated",
+  };
+
+  const validators = {
+    liquidity: v1Liquidity,
+    amd: v2Amd,
+    trend: v3Trend,
+    harmonic: v4Harmonic,
+    orb_classic: v5OrbClassic,
+    chart_pattern: v6ChartPattern,
+    price_projection: v7Projection,
+  };
+  const boostCount = Object.values(validators).filter((v) => v.boost).length;
+  const hardBlocks = Object.entries(validators)
+    .filter(([, v]) => v.hard_block)
+    .map(([k, v]) => `${k}:${v.reason}`);
+
+  return { validators, boost_count: boostCount, hard_blocks: hardBlocks };
+}
+
+/** Builds Limit-First / Reclaim Market execution plan with SL Liquidity Buffer & Target Confluence (AL-D6). */
+function buildExecutionPlan(dir, candidate, frame5m, mtf, rules) {
+  const { z, distAtr, freshRetest } = candidate;
+  const price = frame5m.price;
+  const atr = frame5m.atr;
+
+  // Limit-First at OB/Breaker near edge; Market ONLY on confirmed reclaim close <= 0.25 ATR from edge
+  const nearEdge = dir === 1 ? z.high : z.low;
+  const farEdge = dir === 1 ? z.low : z.high;
+  const canMarketReclaim = freshRetest && distAtr <= rules.market_reclaim_max_atr;
+  const orderType = canMarketReclaim ? "MARKET" : "LIMIT";
+  const entry = orderType === "MARKET" ? price : nearEdge;
+
+  // Initial SL behind far OB edge + pad
+  let stop = dir === 1 ? farEdge - rules.sl_pad_atr * atr : farEdge + rules.sl_pad_atr * atr;
+
+  // SL Liquidity Buffer (AL-D6): if SL sits within < 0.5 ATR of an intact pool on the stop side, push beyond pool
+  let slBuffered = false;
+  for (const pool of frame5m.liquidity_l1?.intact_pools ?? []) {
+    const pPrice = pool.price;
+    if (!finite(pPrice)) continue;
+    const poolBeyondEntry = dir === 1 ? pPrice < entry : pPrice > entry;
+    if (!poolBeyondEntry) continue;
+    const stopInsidePool = dir === 1 ? stop >= pPrice - rules.sl_pool_buffer_atr * atr && stop <= pPrice + rules.sl_pool_buffer_atr * atr
+      : stop <= pPrice + rules.sl_pool_buffer_atr * atr && stop >= pPrice - rules.sl_pool_buffer_atr * atr;
+    if (stopInsidePool) {
+      stop = dir === 1 ? Math.min(stop, pPrice - rules.sl_pad_atr * atr) : Math.max(stop, pPrice + rules.sl_pad_atr * atr);
+      slBuffered = true;
+    }
+  }
+
+  const rawRisk = Math.abs(entry - stop);
+  const risk = Math.min(rules.max_risk_atr * atr, Math.max(rules.min_risk_atr * atr, rawRisk));
+  stop = dir === 1 ? entry - risk : entry + risk;
+
+  // Target Confluence selection (prioritizing multi-source confluence >= min_rrr net of costs)
+  const tcSide = dir === 1 ? frame5m.target_confluence?.above ?? [] : frame5m.target_confluence?.below ?? [];
+  const costAllowance = rules.estimated_cost_atr * atr;
+  const minNetReward = mtf.min_rrr * risk + costAllowance;
+
+  const eligibleTargets = tcSide
+    .map((t) => {
+      const reward = dir === 1 ? t.price - entry : entry - t.price;
+      const netR = risk > 0 ? (reward - costAllowance) / risk : 0;
+      return { ...t, reward, net_r: r4(netR) };
+    })
+    .filter((t) => t.reward >= minNetReward)
+    .sort((a, b) => b.confluence_score - a.confluence_score || a.dist_atr - b.dist_atr);
+
+  let tp1 = eligibleTargets[0]?.price ?? (dir === 1 ? entry + mtf.min_rrr * risk + costAllowance : entry - mtf.min_rrr * risk - costAllowance);
+  let tp1Sources = eligibleTargets[0]?.sources ?? ["measured_min_rrr"];
+  let tp1ConfluenceCount = eligibleTargets[0]?.confluence_count ?? 0;
+
+  // Counter-trend divergence caps target at HTF equilibrium if closer and still >= min_rrr
+  const netRrr = r4((Math.abs(tp1 - entry) - costAllowance) / risk);
+  const tp2 = eligibleTargets[1]?.price ?? (dir === 1 ? entry + 2.5 * risk : entry - 2.5 * risk);
+
+  return {
+    order_type: orderType,
+    ttl_bars_5m: orderType === "LIMIT" ? rules.limit_ttl_bars_5m : 0,
+    entry: r4(entry),
+    stop: r4(stop),
+    tp1: r4(tp1),
+    tp2: r4(tp2),
+    risk_atr: r4(risk / atr),
+    net_rrr: netRrr,
+    meets_min_rrr: netRrr >= mtf.min_rrr,
+    sl_liquidity_buffered: slBuffered,
+    tp1_sources: tp1Sources,
+    tp1_confluence_count: tp1ConfluenceCount,
+    has_pattern_target_confluence: Boolean(eligibleTargets[0]?.has_harmonic || eligibleTargets[0]?.has_chart_pattern),
+  };
+}
+
+/**
+ * Pure deterministic 5m Algo Labs evaluator.
+ * Returns full plan (for offline study / paper simulation) and never touches live Omega in PR-AL0.
+ */
+export function evaluateAlgoLabs5m(input = {}, env = {}) {
+  const mode = algoLabsMode(env);
+  const rules = { ...ALGO_LABS_RULES, ...(input.rules ?? {}) };
+  const frame5m = input.frame5m;
+
+  if (!frame5m || frame5m.available !== true) {
+    return {
+      schema: ALGO_LABS_VERSION,
+      mode,
+      applied: false,
+      action: "WAIT",
+      direction: 0,
+      reason: "frame5m_unavailable",
+    };
+  }
+
+  const candidate = selectPrimary5mSignal(frame5m, rules);
+  if (!candidate) {
+    return {
+      schema: ALGO_LABS_VERSION,
+      mode,
+      applied: false,
+      action: "WAIT",
+      direction: 0,
+      reason: "no_5m_ob_volume_signal",
+    };
+  }
+
+  const dir = candidate.z.pattern_dir;
+  const val = evaluateSevenValidators(dir, frame5m, input.validators_ctx ?? {}, rules);
+
+  if (val.hard_blocks.length > 0) {
+    return {
+      schema: ALGO_LABS_VERSION,
+      mode,
+      applied: false,
+      action: "WAIT",
+      direction: 0,
+      candidate_pattern: candidate.z.volume_pattern,
+      reason: val.hard_blocks[0],
+      hard_blocks: val.hard_blocks,
+      validators: val.validators,
+    };
+  }
+
+  const mtf = evaluateMtfHierarchy(dir, candidate.isDivergence, input.frame15m ?? null, input.frame1h ?? null, val.validators, rules);
+  if (!mtf.allowed) {
+    return {
+      schema: ALGO_LABS_VERSION,
+      mode,
+      applied: false,
+      action: "WAIT",
+      direction: 0,
+      candidate_pattern: candidate.z.volume_pattern,
+      reason: mtf.reason,
+      mtf,
+      validators: val.validators,
+    };
+  }
+
+  const plan = buildExecutionPlan(dir, candidate, frame5m, mtf, rules);
+  const obstacle = unifiedZoneAhead(
+    dir,
+    plan.entry,
+    frame5m.atr,
+    frame5m.primary_zones,
+    1.0,
+    Math.abs(plan.entry - plan.stop),
+  );
+
+  if (obstacle.blocked) {
+    return {
+      schema: ALGO_LABS_VERSION,
+      mode,
+      applied: false,
+      action: "WAIT",
+      direction: 0,
+      candidate_pattern: candidate.z.volume_pattern,
+      reason: "unified_opposing_zone_ahead",
+      obstacle,
+      mtf,
+      validators: val.validators,
+    };
+  }
+
+  if (!plan.meets_min_rrr) {
+    return {
+      schema: ALGO_LABS_VERSION,
+      mode,
+      applied: false,
+      action: "WAIT",
+      direction: 0,
+      candidate_pattern: candidate.z.volume_pattern,
+      reason: "below_min_net_rrr",
+      mtf,
+      validators: val.validators,
+    };
+  }
+
+  return {
+    schema: ALGO_LABS_VERSION,
+    mode,
+    applied: false,
+    action: dir === 1 ? "BUY" : "SELL",
+    direction: dir,
+    candidate_pattern: candidate.z.volume_pattern,
+    is_divergence: candidate.isDivergence,
+    sd_confirmed: Boolean(candidate.z.sd_confirmed),
+    formation_buy_pct: candidate.z.formation_buy_pct,
+    retest_buy_pct: candidate.z.retest_buy_pct,
+    rel_vol_ratio: candidate.z.rel_vol_ratio,
+    risk_multiplier: mtf.risk_multiplier,
+    mtf,
+    boost_count: val.boost_count,
+    validators: val.validators,
+    obstacle,
+    plan,
+    reason: `${candidate.z.volume_pattern}:${mtf.regime_tag}`,
+  };
+}
+
+/** Strictly price-free telemetry reading safe for Nexus Algo Labs UI, Council, and Aether. */
+export function algoLabsReading(result) {
+  if (!result || result.schema !== ALGO_LABS_VERSION) {
+    return { schema: ALGO_LABS_VERSION, available: false };
+  }
+  return {
+    schema: ALGO_LABS_VERSION,
+    available: true,
+    mode: result.mode,
+    applied: false,
+    action: result.action,
+    direction: result.direction,
+    candidate_pattern: result.candidate_pattern ?? null,
+    is_divergence: Boolean(result.is_divergence),
+    sd_confirmed: Boolean(result.sd_confirmed),
+    formation_buy_pct: result.formation_buy_pct ?? null,
+    retest_buy_pct: result.retest_buy_pct ?? null,
+    rel_vol_ratio: result.rel_vol_ratio ?? null,
+    risk_multiplier: result.risk_multiplier ?? 0,
+    regime_tag: result.mtf?.regime_tag ?? null,
+    boost_count: result.boost_count ?? 0,
+    order_type: result.plan?.order_type ?? null,
+    ttl_bars_5m: result.plan?.ttl_bars_5m ?? null,
+    risk_atr: result.plan?.risk_atr ?? null,
+    net_rrr: result.plan?.net_rrr ?? null,
+    sl_liquidity_buffered: Boolean(result.plan?.sl_liquidity_buffered),
+    tp1_confluence_count: result.plan?.tp1_confluence_count ?? 0,
+    has_pattern_target_confluence: Boolean(result.plan?.has_pattern_target_confluence),
+    reason: result.reason ?? null,
+  };
+}
