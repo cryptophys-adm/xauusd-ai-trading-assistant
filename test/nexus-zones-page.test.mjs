@@ -47,7 +47,7 @@ test("ZN1 NAV and PAGES: Supply & Demand (N1; was Zones) at /#/zones, key zones,
   const shell = src("components/AppShell.tsx");
   // N1 (owner 2026-12-05): "Supply & Demand" in Technical, after Market Structure; the route and key unchanged.
   const intel = shell.slice(shell.indexOf('{ title: "Technical"'), shell.indexOf('{ title: "Intelligence"'));
-  assert.deepEqual([...intel.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Analysis", "Market Structure", "Supply & Demand", "Liquidity", "AMD Cycle", "Opening Range (ORB)", "Chart Patterns", "Harmonics"] /* N3 (owner 2026-12-06): Technical › Analysis first */);
+  assert.deepEqual([...intel.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Analysis", "Market Structure", "Supply & Demand", "Liquidity", "AMD Cycle", "Opening Range (ORB)", "Chart Patterns", "Harmonics", "Algo Labs"] /* N3 (owner 2026-12-06): Technical › Analysis first; PR-AL1 (#903): Algo Labs */);
   assert.match(intel, /\{ label: "Supply & Demand", href: "\/#\/zones", key: "zones", icon: Layers \}/);
   assert.match(shell, /import \{[^}]*\bLayers\b[^}]*\} from "lucide-react";/);
   const app = src("App.tsx");
