@@ -152,40 +152,69 @@ class ZonesRenderer implements ISeriesPrimitivePaneRenderer {
         const v = g.z.vol, h = g.bottom - g.top;
         const zRight = Math.min(right, g.rightEdge);
         if (v.fullZone) {
-          const x0 = Math.max(0, g.left) + 6;
-          // Explicit upper & lower boundary price tags on the OB edges (Algo Labs opt-in).
+          // Compact right-anchored meter geometry (mirrors drawBackground so labels sit cleanly beside the meter, clear of candles).
+          const zLeft = Math.max(0, g.left);
+          const zw = Math.max(0, zRight - zLeft);
+          const meterW = Math.min(136, Math.max(48, Math.round(zw * 0.28)));
+          const meterRight = zRight - 6;
+          const meterLeft = Math.max(zLeft + 4, meterRight - meterW);
           const edgeFs = Math.max(8, fs - 1);
+          const rangeTxt = v.highText && v.lowText ? `${v.lowText}–${v.highText}` : (v.highText ?? v.lowText ?? "");
+
+          // Reserve the meter rectangle so other labels never draw over it.
+          const meterH = Math.min(h, Math.max(6, Math.min(18, Math.round(h * 0.72))));
+          const meterTop = g.top + (h - meterH) / 2;
+          placed.push({ x0: meterLeft - 2, y0: meterTop - 1, x1: meterRight + 2, y1: meterTop + meterH + 1 });
+
+          // Boundary prices: high on top edge & low on bottom edge when tall enough, else compact range above meter.
           ctx.font = `${edgeFs}px ui-monospace, JetBrains Mono, monospace`;
-          const tryBoundary = (txt: string | undefined, yPos: number) => {
-            if (!txt) return;
+          const tryEdge = (txt: string, xPos: number, yPos: number) => {
+            if (!txt) return false;
             const bw = ctx.measureText(txt).width;
-            const bx = Math.max(x0, zRight - bw - 6);
-            if (bx + bw > zRight - 2 || yPos - edgeFs < 1 || yPos > H - 2) return;
+            const bx = Math.max(3, Math.min(xPos, zRight - bw - 4));
+            if (yPos - edgeFs < 1 || yPos > H - 2) return false;
             const box = { x0: bx - 1, y0: yPos - edgeFs - 1, x1: bx + bw + 1, y1: yPos + 0.3 * edgeFs + 1 };
-            if (!placed.some((p) => hit(p, box))) {
-              halo(txt, bx, yPos, v.text2);
-              placed.push(box);
-            }
+            if (placed.some((p) => hit(p, box))) return false;
+            halo(txt, bx, yPos, v.text2);
+            placed.push(box);
+            return true;
           };
-          if (h >= edgeFs * 2 + 4) {
-            tryBoundary(v.highText, g.top + edgeFs + 1);
-            tryBoundary(v.lowText, g.bottom - 2);
-          } else {
-            tryBoundary(v.highText && v.lowText ? `${v.lowText}–${v.highText}` : (v.highText ?? v.lowText), g.top - 2);
-          }
-          ctx.font = `600 ${fs}px ui-monospace, JetBrains Mono, monospace`;
-          const w = ctx.measureText(v.text).width;
-          // Centered bold Buy% / Sell% text inside the full-height OB zone when tall enough.
-          if (h >= fs + 4 && g.top >= 0 && g.bottom <= H && x0 + w <= zRight - 4) {
-            const x = x0;
-            const y = Math.round((g.top + g.bottom) / 2 + fs * 0.35);
-            const box = { x0: x - 1, y0: y - fs - 1, x1: x + w + 1, y1: y + 0.3 * fs + 1 };
-            if (x >= 3 && !placed.some((p) => hit(p, box))) {
-              halo(v.text, x, y, g.z.text ?? v.text2);
-              placed.push(box);
-              inside.add(g.z);
+          if (h >= 24 && v.highText && v.lowText) {
+            const hw = ctx.measureText(v.highText).width;
+            const lw = ctx.measureText(v.lowText).width;
+            tryEdge(v.highText, meterRight - hw, g.top - 2);
+            tryEdge(v.lowText, meterRight - lw, g.bottom + edgeFs + 1);
+          } else if (rangeTxt) {
+            const rw = ctx.measureText(rangeTxt).width;
+            if (!tryEdge(rangeTxt, meterRight - rw, g.top - 2)) {
+              tryEdge(rangeTxt, meterRight - rw, g.bottom + edgeFs + 1);
             }
           }
+
+          // Single clean combined OB tag + Buy%/Sell% label sitting just left of the meter (in open space, clear of candles).
+          const combined = g.z.label ? `${g.z.label} · ${v.text}` : v.text;
+          ctx.font = `600 ${fs}px ui-monospace, JetBrains Mono, monospace`;
+          const cw = ctx.measureText(combined).width;
+          const yMid = Math.round((g.top + g.bottom) / 2 + fs * 0.35);
+          const spots = [
+            { x: meterLeft - cw - 8, y: yMid },
+            { x: meterLeft - cw - 8, y: g.top - 2 },
+            { x: meterLeft - cw - 8, y: g.bottom + fs + 1 },
+            { x: meterLeft, y: g.top - 3 },
+            { x: meterLeft, y: g.bottom + fs + 2 },
+          ];
+          for (const s of spots) {
+            const sx = Math.max(4, Math.min(s.x, zRight - cw - 4));
+            if (s.y - fs < 1 || s.y > H - 2) continue;
+            const box = { x0: sx - 1, y0: s.y - fs - 1, x1: sx + cw + 1, y1: s.y + 0.3 * fs + 1 };
+            if (!placed.some((p) => hit(p, box))) {
+              halo(combined, sx, s.y, g.z.text ?? v.text2);
+              placed.push(box);
+              break;
+            }
+          }
+          // Always mark handled so the second label loop does not draw a duplicate tag on top of the candles.
+          inside.add(g.z);
           ctx.font = `${fs}px ui-monospace, JetBrains Mono, monospace`;
           continue;
         }
@@ -218,7 +247,7 @@ class ZonesRenderer implements ISeriesPrimitivePaneRenderer {
         }
       }
       for (const g of geo) {
-        if (!g || !g.z.label) continue;
+        if (!g || !g.z.label || (g.z.vol?.fullZone && inside.has(g.z))) continue;
         const { z, top, bottom, left } = g;
         // A box too thin for its volume label carries it after its own label, on a wide chart, where it fits clear.
         let text = z.label;
@@ -259,41 +288,51 @@ class ZonesRenderer implements ISeriesPrimitivePaneRenderer {
         const x0 = fromX != null ? Math.max(0, Math.round(fromX * hr)) : 0;
         const x1 = toX != null ? Math.max(x0 + Math.round(4 * hr), Math.min(bitmapSize.width, Math.round(toX * hr))) : bitmapSize.width;
         const w = Math.max(0, x1 - x0);
-        const edge = Math.max(1, Math.round((z.vol?.fullZone ? 1.5 : 1) * vr));
-        if (z.vol?.fullZone && typeof z.vol.buy === "number") {
-          // Full-zone Buy% / Sell% volume bar filling the exact OB height (`top..top+height`).
-          const buyShare = Math.max(0, Math.min(1, z.vol.buy));
-          const splitW = Math.round(w * buyShare);
-          const fillAlpha = z.outline ? Math.min(0.28, Math.max(0.14, z.alpha * 1.15)) : Math.min(0.42, Math.max(0.2, z.alpha * 1.9));
-          if (splitW > 0) {
-            ctx.fillStyle = rgba(z.vol.buyColor, fillAlpha);
-            ctx.fillRect(x0, top, splitW, height);
-          }
-          if (w - splitW > 0) {
-            ctx.fillStyle = rgba(z.vol.sellColor, fillAlpha);
-            ctx.fillRect(x0 + splitW, top, w - splitW, height);
-          }
-          if (splitW > 0 && splitW < w) {
-            ctx.fillStyle = "rgba(255, 255, 255, 0.48)";
-            ctx.fillRect(x0 + splitW, top, Math.max(1, Math.round(hr)), height);
+        const edge = Math.max(1, Math.round(vr));
+        if (z.vol?.fullZone) {
+          // Subtle zone tint across the OB band (never obscuring candles) + compact right-anchored Buy%/Sell% meter bar.
+          ctx.fillStyle = rgba(z.color, z.outline ? 0.03 : 0.055);
+          ctx.fillRect(x0, top, w, height);
+          if (typeof z.vol.buy === "number" && w >= Math.round(24 * hr)) {
+            const meterW = Math.min(Math.round(136 * hr), Math.max(Math.round(48 * hr), Math.round(w * 0.28)));
+            const meterRight = x1 - Math.round(6 * hr);
+            const meterX = Math.max(x0 + Math.round(4 * hr), meterRight - meterW);
+            const actualW = Math.max(0, meterRight - meterX);
+            const meterH = Math.min(height, Math.max(Math.round(6 * vr), Math.min(Math.round(18 * vr), Math.round(height * 0.72))));
+            const meterY = top + Math.round((height - meterH) / 2);
+            const buyShare = Math.max(0, Math.min(1, z.vol.buy));
+            const splitW = Math.round(actualW * buyShare);
+            if (splitW > 0) {
+              ctx.fillStyle = rgba(z.vol.buyColor, 0.52);
+              ctx.fillRect(meterX, meterY, splitW, meterH);
+            }
+            if (actualW - splitW > 0) {
+              ctx.fillStyle = rgba(z.vol.sellColor, 0.52);
+              ctx.fillRect(meterX + splitW, meterY, actualW - splitW, meterH);
+            }
+            if (splitW > 0 && splitW < actualW) {
+              ctx.fillStyle = "rgba(255, 255, 255, 0.65)";
+              ctx.fillRect(meterX + splitW, meterY, Math.max(1, Math.round(hr)), meterH);
+            }
+            ctx.strokeStyle = "rgba(255, 255, 255, 0.26)";
+            ctx.lineWidth = Math.max(1, Math.round(hr));
+            ctx.strokeRect(meterX + 0.5, meterY + 0.5, Math.max(0, actualW - 1), Math.max(0, meterH - 1));
           }
         } else if (!z.outline) {
           ctx.fillStyle = rgba(z.color, z.alpha);
           ctx.fillRect(x0, top, w, height);
         }
-        ctx.fillStyle = rgba(z.color, Math.min(1, z.alpha * (z.outline ? 1 : z.vol?.fullZone ? 3.5 : 2.2)));
+        ctx.fillStyle = rgba(z.color, z.vol?.fullZone ? 0.42 : Math.min(1, z.alpha * (z.outline ? 1 : 2.2)));
         if (z.dash?.length) {
           ctx.strokeStyle = ctx.fillStyle;
           ctx.lineWidth = edge;
           ctx.setLineDash(z.dash.map((d) => d * hr));
           for (const y of [top + edge / 2, top + height - edge / 2]) { ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke(); }
           ctx.setLineDash([]);
-          if (z.vol?.fullZone) ctx.fillRect(x0, top, edge, height);
         } else {
           ctx.fillRect(x0, top, w, edge);
           ctx.fillRect(x0, top + height - edge, w, edge);
-          if (z.outline || z.vol?.fullZone) ctx.fillRect(x0, top, edge, height);
-          if (z.outline) ctx.fillRect(x1 - edge, top, edge, height);
+          if (z.outline) { ctx.fillRect(x0, top, edge, height); ctx.fillRect(x1 - edge, top, edge, height); }
         }
         if (!anchored && top - lastLabel >= Math.round(13 * vr)) {
           ctx.fillStyle = rgba(z.color, 0.95);

@@ -79,6 +79,13 @@ function VolumeShareBar({ label, buyPct }: { label: string; buyPct: unknown }) {
   );
 }
 
+function overlapRatio(a: { low: number; high: number }, b: { low: number; high: number }): number {
+  const inter = Math.min(a.high, b.high) - Math.max(a.low, b.low);
+  if (inter <= 0) return 0;
+  const minSpan = Math.min(a.high - a.low, b.high - b.low);
+  return minSpan > 0 ? inter / minSpan : 1;
+}
+
 function buildAlgoOverlays(d: any, bars: IntelBar[], layers: Set<AlgoLayer>) {
   const zones: ChartZone[] = [];
   const lines: ChartLine[] = [];
@@ -86,15 +93,34 @@ function buildAlgoOverlays(d: any, bars: IntelBar[], layers: Set<AlgoLayer>) {
   const markers: IntelMarker[] = [];
   const fit: number[] = [];
 
-  const lastBarTime = bars.length ? bars[bars.length - 1].time : null;
-  const poolStart = bars.length ? bars[Math.max(0, bars.length - 28)].time : null;
-  const targetStart = bars.length ? bars[Math.max(0, bars.length - 16)].time : null;
+  const lastBar = bars.length ? bars[bars.length - 1] : null;
+  const lastBarTime = lastBar ? lastBar.time : null;
+  const refPrice = num(d?.price) ? d.price : lastBar?.close ?? null;
+  const atr = num(d?.atr_5m) && d.atr_5m > 0 ? d.atr_5m : 5;
+  const obMinStart = bars.length ? bars[Math.max(0, bars.length - 75)].time : null;
+  const poolStart = bars.length ? bars[Math.max(0, bars.length - 22)].time : null;
+  const targetStart = bars.length ? bars[Math.max(0, bars.length - 14)].time : null;
   const drawnTargetPrices: number[] = [];
 
-  // 1. Enlarged Full-Zone OB Volume Bars (exact OB height + explicit upper/lower boundary prices)
+  // 1. Clean Non-Overlapping OB Zones (max 5 closest/strongest; compact right-side Buy%/Sell% meter + boundaries)
   if (layers.has("ob")) {
-    for (const z of arr(d?.ob_zones).slice(0, 10)) {
-      if (!num(z?.low) || !num(z?.high)) continue;
+    const rawObs = arr(d?.ob_zones).filter((z) => num(z?.low) && num(z?.high) && z.high > z.low);
+    const ranked = [...rawObs].sort((a, b) => {
+      const aActive = (a.volume_pattern && a.volume_pattern !== "neutral" ? 0 : 1) + (a.state === "active" ? 0 : 0.4) + ((a.mitigation_pct ?? 0) >= 0.9 ? 0.5 : 0);
+      const bActive = (b.volume_pattern && b.volume_pattern !== "neutral" ? 0 : 1) + (b.state === "active" ? 0 : 0.4) + ((b.mitigation_pct ?? 0) >= 0.9 ? 0.5 : 0);
+      if (aActive !== bActive) return aActive - bActive;
+      const distA = refPrice != null ? Math.abs(((a.low + a.high) / 2) - refPrice) : 0;
+      const distB = refPrice != null ? Math.abs(((b.low + b.high) / 2) - refPrice) : 0;
+      return distA - distB;
+    });
+    const picked: any[] = [];
+    for (const z of ranked) {
+      if (picked.length >= 5) break;
+      if (refPrice != null && Math.abs(((z.low + z.high) / 2) - refPrice) > 14 * atr) continue;
+      if (picked.some((p) => overlapRatio(p, z) > 0.35)) continue;
+      picked.push(z);
+    }
+    for (const z of picked) {
       const vp = str(z?.volume_pattern) ?? "neutral";
       const isDiv = vp.includes("divergence");
       const isBull = z?.pattern_dir === 1 || z?.side === "demand" || z?.side === "demand_breaker";
@@ -102,28 +128,26 @@ function buildAlgoOverlays(d: any, bars: IntelBar[], layers: Set<AlgoLayer>) {
       const text = isDiv ? (isBull ? T.ok : T.late) : (isBull ? T.bull : T.bear);
       const shortTag =
         vp === "support_confluence"
-          ? "SUP CONF"
+          ? "SUP"
           : vp === "resistance_confluence"
-            ? "RES CONF"
+            ? "RES"
             : vp === "bearish_divergence"
               ? "BEAR DIV"
               : vp === "bullish_divergence"
                 ? "BULL DIV"
                 : z?.side ?? "OB";
       const bPct = num(z?.formation_buy_pct) ? z.formation_buy_pct : null;
-      const volText =
-        bPct != null
-          ? `B ${Math.round(bPct * 100)}% / S ${Math.round((1 - bPct) * 100)}%${num(z?.retest_buy_pct) ? ` · R ${Math.round(z.retest_buy_pct * 100)}%` : ""}`
-          : "no MT5 vol";
+      const volText = bPct != null ? `B ${Math.round(bPct * 100)}% / S ${Math.round((1 - bPct) * 100)}%` : "no vol";
+      const fromTime = num(z?.origin_time_s) && obMinStart != null ? Math.max(z.origin_time_s, obMinStart) : obMinStart;
       zones.push({
         low: z.low,
         high: z.high,
         color,
-        alpha: isDiv ? 0.16 : 0.14,
+        alpha: 0.06,
         outline: z?.state === "breaker",
         dash: isDiv ? [4, 3] : undefined,
-        ...(num(z?.origin_time_s) ? { from: z.origin_time_s as Time } : {}),
-        label: `${shortTag}${z?.sd_confirmed ? " · S&D" : ""}`,
+        ...(fromTime != null ? { from: fromTime as Time } : {}),
+        label: `${shortTag}${z?.sd_confirmed ? "+S&D" : ""}`,
         text,
         vol: {
           text: volText,
@@ -139,13 +163,26 @@ function buildAlgoOverlays(d: any, bars: IntelBar[], layers: Set<AlgoLayer>) {
           lowText: fmtPrice(z.low),
         },
       });
-      fit.push(z.low, z.high);
+      // Only include nearby OBs (<= 6 ATR) in autoscale fit so 5m candles never get squished vertically.
+      if (refPrice == null || Math.abs(((z.low + z.high) / 2) - refPrice) <= 6 * atr) {
+        fit.push(z.low, z.high);
+      }
     }
   }
 
-  // 2. Real Harmonic Pattern Geometry (X->A->B->C->D sloped legs + bounded PRZ box + short bounded T1/T2; never stretched to axis)
+  // 2. Real Harmonic Pattern Geometry (deduplicated per X-B-C swing so identical pivots never stack labels)
   if (layers.has("harmonics")) {
-    for (const h of arr(d?.harmonics_draw).slice(0, 3)) {
+    const seenSwing = new Set<string>();
+    const pickedHarmonics: any[] = [];
+    for (const h of arr(d?.harmonics_draw)) {
+      const pv = obj(h?.pivots);
+      const key = `${h?.direction ?? 0}:${pv?.B?.time ?? "x"}:${pv?.C?.time ?? "x"}`;
+      if (seenSwing.has(key)) continue;
+      seenSwing.add(key);
+      pickedHarmonics.push(h);
+      if (pickedHarmonics.length >= 2) break;
+    }
+    for (const h of pickedHarmonics) {
       const dir = h?.direction === 1 ? 1 : -1;
       const color = dir > 0 ? T.bullFill : T.bearFill;
       const text = dir > 0 ? T.bull : T.bear;
@@ -160,13 +197,12 @@ function buildAlgoOverlays(d: any, bars: IntelBar[], layers: Set<AlgoLayer>) {
           p0: leg.p0,
           p1: leg.p1,
           color,
-          alpha: leg.projected ? 0.78 : 0.95,
+          alpha: leg.projected ? 0.75 : 0.92,
           width: 2,
           dash: leg.projected ? [5, 4] : undefined,
           ...(!labeled ? { label: tag, text, place: "start" as const } : {}),
         });
         labeled = true;
-        fit.push(leg.p0, leg.p1);
       }
       for (const dg of arr(h?.diagonals)) {
         if (!num(dg?.from_s) || !num(dg?.to_s) || !num(dg?.p0) || !num(dg?.p1)) continue;
@@ -176,10 +212,9 @@ function buildAlgoOverlays(d: any, bars: IntelBar[], layers: Set<AlgoLayer>) {
           p0: dg.p0,
           p1: dg.p1,
           color: T.fg2,
-          alpha: 0.45,
+          alpha: 0.35,
           width: 1,
           dash: [3, 4],
-          ...(num(dg?.ratio) ? { label: `${dg.name} ${dg.ratio.toFixed(3)}`, text: T.fg2, place: "start" as const } : {}),
         });
       }
       const prz = obj(h?.prz);
@@ -188,14 +223,14 @@ function buildAlgoOverlays(d: any, bars: IntelBar[], layers: Set<AlgoLayer>) {
           low: prz.low,
           high: prz.high,
           color,
-          alpha: 0.16,
-          dash: forming ? [4, 3] : undefined,
+          alpha: 0.1,
+          outline: true,
+          dash: [4, 3],
           from: prz.from_s as Time,
           to: prz.to_s as Time,
-          label: `PRZ · ${str(h?.name) ?? "XABCD"} (${fmtPrice(prz.low)}–${fmtPrice(prz.high)})`,
+          label: `PRZ · ${str(h?.name) ?? "XABCD"}`,
           text,
         });
-        fit.push(prz.low, prz.high);
       }
       if (num(h?.t_from_s) && num(h?.t_to_s) && h.t_to_s > h.t_from_s) {
         if (num(h?.t1)) {
@@ -213,7 +248,6 @@ function buildAlgoOverlays(d: any, bars: IntelBar[], layers: Set<AlgoLayer>) {
             place: "start",
           });
           drawnTargetPrices.push(h.t1);
-          fit.push(h.t1);
         }
         if (num(h?.t2)) {
           lines.push({
@@ -230,7 +264,6 @@ function buildAlgoOverlays(d: any, bars: IntelBar[], layers: Set<AlgoLayer>) {
             place: "start",
           });
           drawnTargetPrices.push(h.t2);
-          fit.push(h.t2);
         }
       }
       const pv = obj(h?.pivots);
@@ -249,7 +282,7 @@ function buildAlgoOverlays(d: any, bars: IntelBar[], layers: Set<AlgoLayer>) {
 
   // 3. Real Chart Pattern Geometry (sloped upper & lower boundary lines + short bounded target; never stretched to axis)
   if (layers.has("patterns")) {
-    for (const p of arr(d?.chart_patterns_draw).slice(0, 3)) {
+    for (const p of arr(d?.chart_patterns_draw).slice(0, 2)) {
       const forming = p?.status === "forming";
       const dir = p?.direction === 1 ? 1 : p?.direction === -1 ? -1 : 0;
       const color = forming ? T.lateFill : dir > 0 ? T.bullFill : dir < 0 ? T.bearFill : T.neutralFill;
@@ -272,7 +305,6 @@ function buildAlgoOverlays(d: any, bars: IntelBar[], layers: Set<AlgoLayer>) {
           text,
           place: "start",
         });
-        fit.push(ul.p0, ul.p1);
       }
       if (ll && num(ll.from_s) && num(ll.to_s) && num(ll.p0) && num(ll.p1)) {
         lines.push({
@@ -286,7 +318,6 @@ function buildAlgoOverlays(d: any, bars: IntelBar[], layers: Set<AlgoLayer>) {
           dash: forming ? [6, 4] : undefined,
           ...(!ul ? { label: lbl, text, place: "start" as const } : {}),
         });
-        fit.push(ll.p0, ll.p1);
       }
       if (num(p?.target_from_s) && num(p?.target_to_s) && p.target_to_s > p.target_from_s) {
         if (!forming && num(p?.target)) {
@@ -304,16 +335,17 @@ function buildAlgoOverlays(d: any, bars: IntelBar[], layers: Set<AlgoLayer>) {
             place: "start",
           });
           drawnTargetPrices.push(p.target);
-          fit.push(p.target);
         }
       }
     }
   }
 
-  // 4. Compact Bounded Liquidity Pools (readable short right-window segments, never pulled to right axis)
+  // 4. Compact Bounded Liquidity Pools (nearest 1 EQH above + 1 EQL below within 10 ATR)
   if (layers.has("pools") && poolStart != null && lastBarTime != null && lastBarTime > poolStart) {
-    for (const p of arr(d?.intact_pools).slice(0, 6)) {
-      if (!num(p?.price)) continue;
+    const validPools = arr(d?.intact_pools).filter((p) => num(p?.price) && (refPrice == null || Math.abs(p.price - refPrice) <= 10 * atr));
+    const nearestHigh = validPools.find((p) => String(p.kind ?? "").toUpperCase().includes("H"));
+    const nearestLow = validPools.find((p) => String(p.kind ?? "").toUpperCase().includes("L"));
+    for (const p of [nearestHigh, nearestLow].filter(Boolean)) {
       const isHigh = String(p.kind ?? "").toUpperCase().includes("H");
       lines.push({
         from: poolStart as Time,
@@ -321,7 +353,7 @@ function buildAlgoOverlays(d: any, bars: IntelBar[], layers: Set<AlgoLayer>) {
         p0: p.price,
         p1: p.price,
         color: isHigh ? T.lateFill : T.okFill,
-        alpha: 0.75,
+        alpha: 0.72,
         width: 1,
         dash: [2, 3],
         label: `${p.kind} ${fmtPrice(p.price)} (${p.touches ?? 2}t)`,
@@ -331,24 +363,24 @@ function buildAlgoOverlays(d: any, bars: IntelBar[], layers: Set<AlgoLayer>) {
     }
   }
 
-  // 5. Compact Bounded Target Confluence Markers (short right-window segments, deduplicated against pattern TPs)
+  // 5. Compact Bounded Target Confluence Markers (top 1 above + top 1 below, deduplicated)
   if (layers.has("targets") && targetStart != null && lastBarTime != null && lastBarTime > targetStart) {
-    const tAll = [...arr(d?.target_confluence?.above).slice(0, 3), ...arr(d?.target_confluence?.below).slice(0, 3)];
+    const pickBest = (list: any[]) => list.find((t) => num(t?.price) && (t.confluence_count ?? 1) >= 2) ?? list[0];
+    const tAll = [pickBest(arr(d?.target_confluence?.above)), pickBest(arr(d?.target_confluence?.below))].filter(Boolean);
     for (const t of tAll) {
       if (!num(t?.price)) continue;
-      if (drawnTargetPrices.some((px) => Math.abs(px - t.price) < 0.5)) continue;
+      if (drawnTargetPrices.some((px) => Math.abs(px - t.price) < 0.8)) continue;
       const tags: string[] = [];
       if (t.has_harmonic) tags.push("Harm");
       if (t.has_chart_pattern) tags.push("Pat");
-      const states = arr(t.states).filter((s) => s === "forming" || s === "fit");
-      const lbl = `TP ${fmtPrice(t.price)} · x${t.confluence_count ?? 1}${tags.length ? ` (${tags.join("+")}${states.length ? ` ${states.join("/")}` : ""})` : ""}`;
+      const lbl = `TP ${fmtPrice(t.price)} · x${t.confluence_count ?? 1}${tags.length ? ` (${tags.join("+")})` : ""}`;
       lines.push({
         from: targetStart as Time,
         to: lastBarTime as Time,
         p0: t.price,
         p1: t.price,
         color: T.shadowFill,
-        alpha: 0.85,
+        alpha: 0.8,
         width: 1.25,
         dash: [4, 3],
         label: lbl,
