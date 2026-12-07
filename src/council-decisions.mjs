@@ -46,7 +46,8 @@ export const decisionsPollOn = (env) => String(env?.COUNCIL_DECISIONS_POLL ?? "o
 const clip = (s, n) => String(s ?? "").slice(0, n);
 // close_code (platform PR-A): why a proposal reached a terminal state (closed, refused, expired, ...), a short code.
 // assignee & expires_at (audit #327): who owns the external intent and when its active window expires.
-const REF_KEYS = ["intent_id", "evolution_id", "cr_id", "merge_sha", "deploy_ref", "close_code", "assignee", "expires_at"];
+// pr_url & sha (platform council-decisions.ts): PR link and commit SHA emitted on external progress updates.
+const REF_KEYS = ["intent_id", "evolution_id", "cr_id", "merge_sha", "deploy_ref", "close_code", "assignee", "expires_at", "pr_url", "sha"];
 
 /** One update as the platform sends it → a stored row, or null when it is not one of ours or not well formed. */
 export function cleanUpdate(u) {
@@ -57,7 +58,15 @@ export function cleanUpdate(u) {
   const at = typeof u.at === "string" && Number.isFinite(Date.parse(u.at)) ? new Date(Date.parse(u.at)).toISOString() : null;
   if (!/^[A-Za-z0-9_:.-]{1,80}$/.test(proposal_id) || !PLATFORM_STATES.includes(state) || !at) return null;
   const refs = {};
-  for (const k of REF_KEYS) if (typeof u.refs?.[k] === "string" && u.refs[k]) refs[k] = clip(u.refs[k], 120);
+  for (const k of REF_KEYS) {
+    if (typeof u.refs?.[k] !== "string" || !u.refs[k]) continue;
+    if (k === "pr_url") {
+      const url = u.refs[k].trim();
+      if (/^https:\/\/[^\s<>"]{1,232}$/.test(url)) refs[k] = url;
+      continue;
+    }
+    refs[k] = clip(u.refs[k], 120);
+  }
   return { proposal_id, state, reason: typeof u.reason === "string" && u.reason.trim() ? clip(u.reason.trim(), 300) : null, refs, at };
 }
 
