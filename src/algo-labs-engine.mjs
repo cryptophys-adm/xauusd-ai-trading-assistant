@@ -43,6 +43,8 @@ export const ALGO_LABS_RULES = Object.freeze({
   min_risk_atr: 0.25,
   max_risk_atr: 2.50,
   estimated_cost_atr: 0.08, // conservative 5m XAUUSD spread+slippage allowance
+  require_mt5_for_divergence: true, // AL0b: real MT5 tick volume required for divergence triggers
+  counter_trend_bullish_div_veto_only: true, // AL0b: counter-trend bullish divergence acts as SELL veto only
 });
 
 const finite = (v) => typeof v === "number" && Number.isFinite(v);
@@ -378,6 +380,26 @@ export function evaluateAlgoLabs5m(input = {}, env = {}) {
   }
 
   const dir = candidate.z.pattern_dir;
+
+  // AL0b: require native MT5 tick volume for OB divergence triggers (pre-MT5 proxy bars degraded divergence in Phase 0)
+  if (
+    candidate.isDivergence &&
+    rules.require_mt5_for_divergence === true &&
+    candidate.z.formation_source != null &&
+    candidate.z.formation_source !== "mt5"
+  ) {
+    return {
+      schema: ALGO_LABS_VERSION,
+      mode,
+      applied: false,
+      action: "WAIT",
+      direction: 0,
+      candidate_pattern: candidate.z.volume_pattern,
+      veto_side: candidate.z.veto_dir === 1 ? "BUY" : candidate.z.veto_dir === -1 ? "SELL" : null,
+      reason: "divergence_requires_mt5_volume",
+    };
+  }
+
   const val = evaluateSevenValidators(dir, frame5m, input.validators_ctx ?? {}, rules);
 
   if (val.hard_blocks.length > 0) {
@@ -403,7 +425,29 @@ export function evaluateAlgoLabs5m(input = {}, env = {}) {
       action: "WAIT",
       direction: 0,
       candidate_pattern: candidate.z.volume_pattern,
+      veto_side: candidate.z.veto_dir === 1 ? "BUY" : candidate.z.veto_dir === -1 ? "SELL" : null,
       reason: mtf.reason,
+      mtf,
+      validators: val.validators,
+    };
+  }
+
+  // AL0b: counter-trend bullish divergence (falling-knife long) stays VETO-ONLY for SELL rather than entering long
+  if (
+    dir === 1 &&
+    candidate.isDivergence &&
+    !mtf.aligned &&
+    rules.counter_trend_bullish_div_veto_only === true
+  ) {
+    return {
+      schema: ALGO_LABS_VERSION,
+      mode,
+      applied: false,
+      action: "WAIT",
+      direction: 0,
+      candidate_pattern: candidate.z.volume_pattern,
+      veto_side: "SELL",
+      reason: "counter_trend_bullish_divergence_veto_only",
       mtf,
       validators: val.validators,
     };

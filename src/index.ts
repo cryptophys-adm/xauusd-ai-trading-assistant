@@ -268,6 +268,7 @@ import { readOrbView } from "./orb-view.mjs";
 import { AMD_TF_KEYS, amdTfOf, readAmdView } from "./amd-view.mjs";
 import { readHarmonicsView } from "./harmonics-view.mjs";
 import { readSmcStructureView } from "./smc-structure-view.mjs";
+import { readAlgoLabsView } from "./algo-labs-view.mjs";
 import { readGatingView } from "./gating-view.mjs";
 import { runCotStep } from "./positioning-lens.mjs";
 import { runCmcUsdtStep } from "./cmc-usdt-shadow.mjs";
@@ -2155,7 +2156,7 @@ const LOCAL_LANE_FRESH_MS = 2 * 60 * 60 * 1000;
  * The Nexus Intelligence views (Track B) behind INTEL_VIEWS: B8 GET /api/liquidity, B9 GET /api/chart-patterns; the Gating
  * page's read (GET /api/gating, src/gating-view.mjs, owner 2026-12-02) beside them.
  */
-const INTEL_VIEW_PATHS: readonly string[] = ["/api/liquidity", "/api/chart-patterns", "/api/orb", "/api/amd", "/api/harmonics", "/api/smc-structure", "/api/gating"];
+const INTEL_VIEW_PATHS: readonly string[] = ["/api/liquidity", "/api/chart-patterns", "/api/orb", "/api/amd", "/api/harmonics", "/api/smc-structure", "/api/algo-labs", "/api/gating"];
 
 /**
  * Read-only API for the Nexus dashboard (nexus.cryptophys.work proxies /api/*).
@@ -2890,6 +2891,11 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
       // It needs no strategy memo, so it answers before that read; SMC_STRUCTURE_MODE "off" reads no KV at all.
       try { return dashboardJson({ status: "ok", ...(await readSmcStructureView(env)) }); }
       catch (error) { console.error("smc_structure_view_failed", error instanceof Error ? error.message : String(error)); return dashboardJson({ status: "error", error: "smc_structure_unavailable" }, 500); }
+    }
+    if (url.pathname === "/api/algo-labs") {
+      // xauusd#903 PR-AL1 (src/algo-labs-view.mjs): read-only Technical › Algo Labs 5m OB volume & target confluence view.
+      try { return dashboardJson({ status: "ok", ...(await readAlgoLabsView(env)) }); }
+      catch (error) { console.error("algo_labs_view_failed", error instanceof Error ? error.message : String(error)); return dashboardJson({ status: "error", error: "algo_labs_unavailable" }, 500); }
     }
     const strategy = await readStrategyMemo(env);
     if (url.pathname === "/api/liquidity") {

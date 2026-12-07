@@ -23,6 +23,7 @@ import {
 } from "../scripts/algo-labs-study.mjs";
 import { priceKeysIn } from "../src/cfc-pack.mjs";
 import { engineCodeSource, ENGINE_CODE_HASH } from "../src/ledger-omega4.mjs";
+import { ALGO_LABS_VIEW_SCHEMA, readAlgoLabsView } from "../src/algo-labs-view.mjs";
 
 test("AL0-1: algoLabsMode defaults to off and accepts off/paper/demo/live", () => {
   assert.equal(algoLabsMode({}), "off");
@@ -284,4 +285,72 @@ test("AL0-10: PR-AL0 stays strictly unwired from live Decision Engine/Omega and 
     assert.equal(content.includes("algo-structure-frame"), false, `${rel} must not import algo-structure-frame.mjs in PR-AL0`);
     assert.equal(content.includes("algo-labs-engine"), false, `${rel} must not import algo-labs-engine.mjs in PR-AL0`);
   }
+});
+
+test("AL0b-1: MT5-native volume required for divergence and counter-trend bullish divergence is veto-only", () => {
+  const mkDivFrame = (pattern, dir, side, source) => ({
+    schema: ALGO_STRUCTURE_FRAME_VERSION,
+    available: true,
+    timeframe: "5m",
+    price: 3760,
+    atr: 5,
+    primary_zones: [],
+    ob_volume_zones: [
+      { kind: "breaker", state: "breaker", side, tier: "swing", low: 3756, high: 3761, mid: 3758.5, mitigation_pct: 0.1, formation_buy_pct: dir === 1 ? 0.25 : 0.75, retest_buy_pct: 0.5, retest_touches: 1, retest_bars_ago: 0, rel_vol_ratio: 1.2, formation_source: source, volume_pattern: pattern, pattern_dir: dir, veto_dir: -dir, sd_confirmed: true },
+    ],
+    liquidity_l1: { pools: [], intact_pools: [], reclaim_sweeps: [] },
+    harmonics: [],
+    chart_patterns: [],
+    target_confluence: { above: [], below: [], all: [] },
+  });
+
+  const htfDownExtreme = { trend: { swing_dir: -1 }, dealing_range: { pd_pct: 12 }, liquidity_l1: { reclaim_sweeps: [] } };
+  const htfUpExtreme = { trend: { swing_dir: 1 }, dealing_range: { pd_pct: 88 }, liquidity_l1: { reclaim_sweeps: [] } };
+
+  // Pre-MT5 proxy divergence rejected
+  const proxyBear = evaluateAlgoLabs5m({ frame5m: mkDivFrame("bearish_divergence", -1, "supply_breaker", "bar_proxy"), frame15m: htfUpExtreme });
+  assert.equal(proxyBear.action, "WAIT");
+  assert.equal(proxyBear.reason, "divergence_requires_mt5_volume");
+
+  // MT5-native bearish divergence at HTF extreme allowed at 0.5x
+  const mt5Bear = evaluateAlgoLabs5m({ frame5m: mkDivFrame("bearish_divergence", -1, "supply_breaker", "mt5"), frame15m: htfUpExtreme });
+  assert.equal(mt5Bear.action, "SELL");
+  assert.equal(mt5Bear.risk_multiplier, 0.5);
+
+  // MT5-native counter-trend bullish divergence returns WAIT + veto_side SELL (prevents falling-knife long)
+  const mt5BullCounter = evaluateAlgoLabs5m({ frame5m: mkDivFrame("bullish_divergence", 1, "demand_breaker", "mt5"), frame15m: htfDownExtreme });
+  assert.equal(mt5BullCounter.action, "WAIT");
+  assert.equal(mt5BullCounter.reason, "counter_trend_bullish_divergence_veto_only");
+  assert.equal(mt5BullCounter.veto_side, "SELL");
+});
+
+test("AL1-1: readAlgoLabsView returns view schema, 7 validators, 2x2 OB matrix, and price-free reading", async () => {
+  const bars5m = generateSynthetic5mBars(240, 903);
+  const kv = {
+    async get(key) {
+      if (key.endsWith("|5m")) return JSON.stringify(bars5m);
+      return JSON.stringify(bars5m.filter((_, i) => i % 3 === 0));
+    },
+  };
+  const view = await readAlgoLabsView({ SIGNAL_CACHE: kv, ALGO_LABS_MODE: "paper" }, { now: Date.parse(bars5m.at(-1).close_time) + 1000 });
+  assert.equal(view.schema, ALGO_LABS_VIEW_SCHEMA);
+  assert.equal(view.mode, "paper");
+  assert.equal(view.validators.length, 7);
+  assert.ok(view.bars.length > 0 && view.bars.length <= 160);
+  assert.ok(Array.isArray(view.ob_matrix.support_confluence));
+  assert.ok(Array.isArray(view.ob_matrix.bearish_divergence));
+  assert.deepEqual(priceKeysIn(view.evaluation.reading), []);
+});
+
+test("AL1-2: GET /api/algo-labs and Nexus Technical › Algo Labs wiring", () => {
+  const indexSrc = fs.readFileSync(path.resolve("src/index.ts"), "utf8");
+  assert.match(indexSrc, /INTEL_VIEW_PATHS[^\n]*"\/api\/algo-labs"/);
+  assert.ok(indexSrc.includes('if (url.pathname === "/api/algo-labs")'));
+
+  const appShell = fs.readFileSync(path.resolve("workers/xauusd-nexus-dashboard/ui/src/components/AppShell.tsx"), "utf8");
+  const techSlice = appShell.slice(appShell.indexOf('{ title: "Technical"'), appShell.indexOf('{ title: "Intelligence"'));
+  assert.ok(techSlice.includes('{ label: "Algo Labs", href: "/#/algo-labs", key: "algo-labs"'));
+
+  const appTsx = fs.readFileSync(path.resolve("workers/xauusd-nexus-dashboard/ui/src/App.tsx"), "utf8");
+  assert.ok(appTsx.includes('"algo-labs": AlgoLabs'));
 });
