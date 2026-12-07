@@ -26,6 +26,10 @@
 //|     gate: before each open it checks the symbol's trade mode,    |
 //|     the stops level, the margin (OrderCalcMargin) and the broker |
 //|     (OrderCheck), and before each stop or target change the      |
+//|     freeze level. Since 1.23 (SL-D5, #756) opens and limits      |
+//|     require a stop loss, modify prices are snapped to tick_size, |
+//|     and ModifyRefusal enforces tighten-only SL (no removal or    |
+//|     widening of an existing stop), wrong-side, stops level, and  |
 //|     freeze level. On a failure it refuses with a reason          |
 //|     ("refused: margin", ...); it never resizes, never moves a    |
 //|     stop.                                                        |
@@ -42,7 +46,7 @@
 //|     manually on a chart profile when OMEGA_TAKE_STARTUP=false.   |
 //+------------------------------------------------------------------+
 #property copyright "Cryptophys"
-#property version   "1.22"
+#property version   "1.23"
 
 #include <Trade/Trade.mqh>
 
@@ -85,7 +89,7 @@ input bool   DynamicAtrStopEnabled  = true;  // Adaptive ATR-based SL+ and Trail
 input double AtrMultiplierTrigger   = 1.0;   // Break-even trigger multiplier of ATR (1.0 = 1x ATR)
 input double AtrMultiplierTrailing  = 1.5;   // Trailing distance multiplier of ATR (1.5 = 1.5x ATR)
 
-const string OMEGA_EXECUTOR_VERSION = "1.22"; // keep equal to #property version
+const string OMEGA_EXECUTOR_VERSION = "1.23"; // keep equal to #property version
 const string OMEGA_FOLDER    = "omega";
 const string STATE_TMP_PATH  = "omega/state.tmp";
 const string STATE_JSON_PATH = "omega/state.json";
@@ -582,6 +586,16 @@ ENUM_ORDER_TYPE_FILLING FillingFor(const string sym)
    return ORDER_FILLING_RETURN;
   }
 
+// 1.23 (SL-D5, #756): snap a positive price to the symbol's tick_size and digits (0 stays 0).
+double NormalizePriceToTick(const string sym, const double price)
+  {
+   if(price <= 0.0) return 0.0;
+   int digits = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
+   double tickSize = SymbolInfoDouble(sym, SYMBOL_TRADE_TICK_SIZE);
+   double snapped = (tickSize > 0.0) ? MathRound(price / tickSize) * tickSize : price;
+   return NormalizeDouble(snapped, digits);
+  }
+
 // Before an open: "" when the order may go, else the reason ("refused: <what>"). Nothing is resized or moved.
 string OpenRefusal(const string sym, const string side, const double volume, const double sl, const double tp)
   {
@@ -590,6 +604,8 @@ string OpenRefusal(const string sym, const string side, const double volume, con
    if(mode == "disabled" || mode == "close_only" || mode == "unknown") return "refused: trade_mode_" + mode;
    if(buy && mode == "short_only") return "refused: trade_mode_short_only";
    if(!buy && mode == "long_only") return "refused: trade_mode_long_only";
+   // 1.23 (SL-D5, #756): Omega never opens an unprotected position without a stop loss.
+   if(sl <= 0.0) return "refused: sl_required";
 
    double price = buy ? SymbolInfoDouble(sym, SYMBOL_ASK) : SymbolInfoDouble(sym, SYMBOL_BID);
    if(price <= 0.0) return "refused: no_price";
@@ -654,17 +670,40 @@ bool MayActOnForeign(const string id)
    return StringFind(id, "manual:") == 0 || StringFind(id, "d:") == 0;
   }
 
-string ModifyRefusal(const string sym, const bool buy, const double oldLevel, const double newLevel)
+// 1.23 (SL-D5, #756): execution-boundary guard before modifying an open position's SL or TP.
+// Checks tighten-only SL (no removal or widening when an SL exists), wrong-side placement,
+// SYMBOL_TRADE_STOPS_LEVEL, and SYMBOL_TRADE_FREEZE_LEVEL. Never resizes or moves a level.
+string ModifyRefusal(const string sym, const bool buy, const bool isSl, const double oldLevel, const double newLevel)
   {
    double point = SymbolInfoDouble(sym, SYMBOL_POINT);
-   long freeze = SymbolInfoInteger(sym, SYMBOL_TRADE_FREEZE_LEVEL);
-   if(freeze <= 0 || point <= 0.0) return "";
+   double tickSize = SymbolInfoDouble(sym, SYMBOL_TRADE_TICK_SIZE);
+   double eps = (tickSize > 0.0) ? tickSize * 0.5 : ((point > 0.0) ? point * 0.5 : 1e-9);
+   if(isSl && oldLevel > 0.0)
+     {
+      if(newLevel <= 0.0) return "refused: sl_removal_forbidden";
+      bool widened = buy ? (newLevel < oldLevel - eps) : (newLevel > oldLevel + eps);
+      if(widened) return "refused: sl_widening_forbidden";
+     }
    // A buy closes at the bid, a sell at the ask: its stop and target are measured from there.
    double px = buy ? SymbolInfoDouble(sym, SYMBOL_BID) : SymbolInfoDouble(sym, SYMBOL_ASK);
-   if(px <= 0.0) return "";
-   double f = (double)freeze * point;
-   if(oldLevel > 0.0 && MathAbs(px - oldLevel) <= f) return "refused: freeze_level";
-   if(newLevel > 0.0 && MathAbs(px - newLevel) <= f) return "refused: freeze_level";
+   if(px <= 0.0) return "refused: no_price";
+   long stopsLevel = SymbolInfoInteger(sym, SYMBOL_TRADE_STOPS_LEVEL);
+   double minDist = (stopsLevel > 0 && point > 0.0) ? (double)stopsLevel * point : 0.0;
+   if(newLevel > 0.0)
+     {
+      double dist = isSl
+                    ? (buy ? (px - newLevel) : (newLevel - px))
+                    : (buy ? (newLevel - px) : (px - newLevel));
+      if(dist <= 0.0) return isSl ? "refused: sl_wrong_side" : "refused: tp_wrong_side";
+      if(minDist > 0.0 && dist < minDist) return "refused: stops_level";
+     }
+   long freeze = SymbolInfoInteger(sym, SYMBOL_TRADE_FREEZE_LEVEL);
+   if(freeze > 0 && point > 0.0)
+     {
+      double f = (double)freeze * point;
+      if(oldLevel > 0.0 && MathAbs(px - oldLevel) <= f) return "refused: freeze_level";
+      if(newLevel > 0.0 && MathAbs(px - newLevel) <= f) return "refused: freeze_level";
+     }
    return "";
   }
 
@@ -1341,9 +1380,8 @@ void ExecuteOpenIntent(const string id, const string side, const double volume, 
      }
 
    string sym = ResolveGoldSymbol();
-   int digits = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
-   double normSl = sl > 0.0 ? NormalizeDouble(sl, digits) : 0.0;
-   double normTp = tp > 0.0 ? NormalizeDouble(tp, digits) : 0.0;
+   double normSl = NormalizePriceToTick(sym, sl);
+   double normTp = NormalizePriceToTick(sym, tp);
 
    trade.SetExpertMagicNumber(MagicNumber);
    trade.SetDeviationInPoints(SlippagePoints);
@@ -1461,14 +1499,17 @@ void ExecuteModifySlIntent(const string id, const ulong ticket, const double new
       AppendResult(id, false, ticket, "foreign_magic", nowMs);
       return;
      }
+   string sym = PositionGetString(POSITION_SYMBOL);
+   bool buy = PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY;
    double tp = PositionGetDouble(POSITION_TP);
    double currentSl = PositionGetDouble(POSITION_SL);
-   if(newSl == currentSl)
+   double normSl = NormalizePriceToTick(sym, newSl);
+   if(normSl == currentSl)
      {
       AppendResult(id, true, ticket, "already_at_sl", nowMs);
       return;
      }
-   string slRefusal = ModifyRefusal(PositionGetString(POSITION_SYMBOL), PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY, currentSl, newSl);
+   string slRefusal = ModifyRefusal(sym, buy, true, currentSl, normSl);
    if(slRefusal != "")
      {
       AppendResult(id, false, ticket, slRefusal, nowMs);
@@ -1476,7 +1517,7 @@ void ExecuteModifySlIntent(const string id, const ulong ticket, const double new
      }
    trade.SetExpertMagicNumber(MagicNumber);
    trade.SetDeviationInPoints(SlippagePoints);
-   bool ok = trade.PositionModify(ticket, newSl, tp);
+   bool ok = trade.PositionModify(ticket, normSl, tp);
    long executedMs = NowUtcMs();
    if(ok)
       AppendResult(id, true, ticket, "", executedMs);
@@ -1497,14 +1538,17 @@ void ExecuteModifyTpIntent(const string id, const ulong ticket, const double new
       AppendResult(id, false, ticket, "foreign_magic", nowMs);
       return;
      }
+   string sym = PositionGetString(POSITION_SYMBOL);
+   bool buy = PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY;
    double sl = PositionGetDouble(POSITION_SL);
    double currentTp = PositionGetDouble(POSITION_TP);
-   if(newTp == currentTp)
+   double normTp = NormalizePriceToTick(sym, newTp);
+   if(normTp == currentTp)
      {
       AppendResult(id, true, ticket, "already_at_tp", nowMs);
       return;
      }
-   string tpRefusal = ModifyRefusal(PositionGetString(POSITION_SYMBOL), PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY, currentTp, newTp);
+   string tpRefusal = ModifyRefusal(sym, buy, false, currentTp, normTp);
    if(tpRefusal != "")
      {
       AppendResult(id, false, ticket, tpRefusal, nowMs);
@@ -1512,7 +1556,7 @@ void ExecuteModifyTpIntent(const string id, const ulong ticket, const double new
      }
    trade.SetExpertMagicNumber(MagicNumber);
    trade.SetDeviationInPoints(SlippagePoints);
-   bool ok = trade.PositionModify(ticket, sl, newTp);
+   bool ok = trade.PositionModify(ticket, sl, normTp);
    long executedMs = NowUtcMs();
    if(ok)
       AppendResult(id, true, ticket, "", executedMs);
@@ -1520,7 +1564,8 @@ void ExecuteModifyTpIntent(const string id, const ulong ticket, const double new
       AppendResult(id, false, ticket, trade.ResultRetcodeDescription(), executedMs);
   }
 
-// 1.18: a position's stop and target in one request (the owner's edit from Nexus). 0 removes a level.
+// 1.18: a position's stop and target in one request (the owner's edit from Nexus).
+// 1.23 (SL-D5, #756): 0 removes TP only; removing or widening an existing SL is refused by ModifyRefusal.
 void ExecuteModifySlTpIntent(const string id, const ulong ticket, const double newSl, const double newTp)
   {
    long nowMs = NowUtcMs();
@@ -1538,20 +1583,22 @@ void ExecuteModifySlTpIntent(const string id, const ulong ticket, const double n
    string sym = PositionGetString(POSITION_SYMBOL);
    bool buy = PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY;
    double curSl = PositionGetDouble(POSITION_SL), curTp = PositionGetDouble(POSITION_TP);
-   if(newSl == curSl && newTp == curTp)
+   double normSl = NormalizePriceToTick(sym, newSl);
+   double normTp = NormalizePriceToTick(sym, newTp);
+   if(normSl == curSl && normTp == curTp)
      {
       AppendResult(id, true, ticket, "already_set", nowMs);
       return;
      }
-   string refusal = ModifyRefusal(sym, buy, curSl, newSl);
-   if(refusal == "") refusal = ModifyRefusal(sym, buy, curTp, newTp);
+   string refusal = (normSl != curSl) ? ModifyRefusal(sym, buy, true, curSl, normSl) : "";
+   if(refusal == "" && normTp != curTp) refusal = ModifyRefusal(sym, buy, false, curTp, normTp);
    if(refusal != "")
      {
       AppendResult(id, false, ticket, refusal, nowMs);
       return;
      }
    trade.SetExpertMagicNumber(posMagic == MagicNumber ? MagicNumber : 0);
-   bool ok = trade.PositionModify(ticket, newSl, newTp);
+   bool ok = trade.PositionModify(ticket, normSl, normTp);
    trade.SetExpertMagicNumber(MagicNumber);
    long executedMs = NowUtcMs();
    if(ok)
@@ -1664,6 +1711,8 @@ string LimitRefusal(const string sym, const bool buy, const double volume, const
    double gap = buy ? ask - price : price - bid;
    if(minDist > 0.0 && gap < minDist) return "refused: stops_level";
    if(freeze > 0.0 && gap <= freeze) return "refused: freeze_level";
+   // 1.23 (SL-D5, #756): Omega never places a pending limit order without a stop loss.
+   if(sl <= 0.0) return "refused: sl_required";
    if(sl > 0.0)
      {
       double d = buy ? price - sl : sl - price;
@@ -1718,11 +1767,10 @@ void ExecutePlaceLimitIntent(const string id, const string side, const string vo
    if(expiryUtc <= nowUtc + 60) { AppendResult(id, false, 0, "refused: expiry", nowMs); return; }
 
    string sym = ResolveGoldSymbol();
-   int digits = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
    bool buy = (side == "BUY");
-   double price = NormalizeDouble(rawPrice, digits);
-   double normSl = sl > 0.0 ? NormalizeDouble(sl, digits) : 0.0;
-   double normTp = tp > 0.0 ? NormalizeDouble(tp, digits) : 0.0;
+   double price = NormalizePriceToTick(sym, rawPrice);
+   double normSl = NormalizePriceToTick(sym, sl);
+   double normTp = NormalizePriceToTick(sym, tp);
    string refusal = LimitRefusal(sym, buy, volume, price, normSl, normTp);
    if(refusal != "") { AppendResult(id, false, 0, refusal, nowMs); return; }
 
