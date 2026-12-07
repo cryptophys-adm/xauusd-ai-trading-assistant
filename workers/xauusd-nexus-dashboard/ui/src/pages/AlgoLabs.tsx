@@ -14,6 +14,7 @@ import { CHIP, T, type Tone } from "../lib/tokens";
 import { ALGO_LABS_READS, arr, intelGet, num, obj, str } from "../lib/intel";
 import type { ChartZone } from "../lib/zones-primitive";
 import type { ChartLine } from "../lib/lines-primitive";
+import type { ChartBox } from "../lib/boxes-primitive";
 
 export type AlgoTick = {
   symbol?: string;
@@ -25,12 +26,14 @@ export type AlgoTick = {
   source?: string;
 };
 
-type AlgoLayer = "ob" | "harmonics" | "patterns" | "pools" | "targets" | "plan";
+type AlgoLayer = "ob" | "amd" | "orb" | "harmonics" | "patterns" | "pools" | "targets" | "plan";
 const LAYER_ITEMS: { id: AlgoLayer; label: string }[] = [
   { id: "ob", label: "OB Volume" },
+  { id: "amd", label: "AMD Cycle" },
+  { id: "orb", label: "ORB" },
   { id: "harmonics", label: "Harmonics" },
   { id: "patterns", label: "Chart Patterns" },
-  { id: "pools", label: "Liquidity Pools" },
+  { id: "pools", label: "Liquidity" },
   { id: "targets", label: "Targets" },
   { id: "plan", label: "Sim Plan" },
 ];
@@ -88,6 +91,7 @@ function overlapRatio(a: { low: number; high: number }, b: { low: number; high: 
 
 function buildAlgoOverlays(d: any, bars: IntelBar[], layers: Set<AlgoLayer>) {
   const zones: ChartZone[] = [];
+  const boxes: ChartBox[] = [];
   const lines: ChartLine[] = [];
   const planLines: ChartLine[] = [];
   const markers: IntelMarker[] = [];
@@ -166,6 +170,110 @@ function buildAlgoOverlays(d: any, bars: IntelBar[], layers: Set<AlgoLayer>) {
       // Only include nearby OBs (<= 6 ATR) in autoscale fit so 5m candles never get squished vertically.
       if (refPrice == null || Math.abs(((z.low + z.high) / 2) - refPrice) <= 6 * atr) {
         fit.push(z.low, z.high);
+      }
+    }
+  }
+
+  // 1b. AMD Cycle Overlay (Accumulation box via BoxesPrimitive + short bounded Sweep/MSS/FVG; never stretched to axis)
+  if (layers.has("amd")) {
+    const amd = obj(d?.amd_draw);
+    const acc = obj(amd?.accumulation);
+    const amdDir = amd?.direction === 1 ? 1 : amd?.direction === -1 ? -1 : 0;
+    if (acc && num(acc.from_s) && num(acc.to_s) && num(acc.high) && num(acc.low)) {
+      boxes.push({
+        from: acc.from_s as Time,
+        to: acc.to_s as Time,
+        until: (num(acc.until_s) ? acc.until_s : acc.to_s) as Time,
+        high: acc.high,
+        low: acc.low,
+        mid: num(acc.mid) ? acc.mid : null,
+        label: `AMD Acc (${str(amd?.state) ?? "ACC"})`,
+        broken: amdDir === 1 ? "low" : amdDir === -1 ? "high" : null,
+        brokenColor: amdDir === 1 ? T.bullFill : amdDir === -1 ? T.bearFill : undefined,
+        alpha: 0.9,
+      });
+    }
+    const sweep = obj(amd?.sweep);
+    if (sweep && num(sweep.time_s) && num(sweep.to_s) && num(sweep.price) && sweep.to_s > sweep.time_s) {
+      lines.push({
+        from: sweep.time_s as Time,
+        to: sweep.to_s as Time,
+        p0: sweep.price,
+        p1: sweep.price,
+        color: T.lateFill,
+        alpha: 0.85,
+        width: 1.25,
+        dash: [4, 3],
+        label: `AMD Sweep ${fmtPrice(sweep.price)}`,
+        text: T.late,
+        place: "start",
+      });
+    }
+    const mss = obj(amd?.mss);
+    if (mss && num(mss.time_s) && num(mss.to_s) && num(mss.price) && mss.to_s > mss.time_s) {
+      lines.push({
+        from: mss.time_s as Time,
+        to: mss.to_s as Time,
+        p0: mss.price,
+        p1: mss.price,
+        color: T.okFill,
+        alpha: 0.88,
+        width: 1.5,
+        label: `AMD MSS ${fmtPrice(mss.price)}`,
+        text: T.ok,
+        place: "start",
+      });
+    }
+    const fvg = obj(amd?.fvg);
+    if (fvg && num(fvg.from_s) && num(fvg.to_s) && num(fvg.low) && num(fvg.high)) {
+      zones.push({
+        low: fvg.low,
+        high: fvg.high,
+        color: amdDir === -1 ? T.bearFill : T.bullFill,
+        alpha: 0.12,
+        from: fvg.from_s as Time,
+        to: fvg.to_s as Time,
+        label: "AMD FVG",
+        text: amdDir === -1 ? T.bear : T.bull,
+      });
+    }
+  }
+
+  // 1c. Opening Range (ORB) Boxes (London & New York 3x15m boxes projected cleanly via BoxesPrimitive)
+  if (layers.has("orb")) {
+    for (const s of arr(d?.orb_draw?.sessions)) {
+      if (!num(s?.from_s) || !num(s?.to_s) || !num(s?.high) || !num(s?.low)) continue;
+      const brk = obj(s?.breakout);
+      const way = str(brk?.way);
+      const broken = way === "up" ? "high" : way === "down" ? "low" : null;
+      const brokenColor =
+        brk?.invalidated === true
+          ? T.offFill
+          : way === "up"
+            ? T.bullFill
+            : way === "down"
+              ? T.bearFill
+              : undefined;
+      const wTxt = num(s?.width_atr) ? ` · ${s.width_atr} ATR` : "";
+      boxes.push({
+        from: s.from_s as Time,
+        to: s.to_s as Time,
+        until: (num(s.until_s) ? s.until_s : s.to_s) as Time,
+        high: s.high,
+        low: s.low,
+        mid: num(s.mid) ? s.mid : null,
+        label: `ORB ${str(s?.session) ?? ""}${wTxt}${s?.status === "window_over" ? " (ended)" : ""}`,
+        broken,
+        brokenColor,
+        alpha: s?.status === "window_over" ? 0.65 : 0.95,
+      });
+      if (brk && num(brk.bar_s) && (way === "up" || way === "down")) {
+        markers.push({
+          time: brk.bar_s,
+          above: way === "down",
+          color: brokenColor ?? T.okFill,
+          shape: "circle",
+        });
       }
     }
   }
@@ -403,7 +511,7 @@ function buildAlgoOverlays(d: any, bars: IntelBar[], layers: Set<AlgoLayer>) {
     }
   }
 
-  return { zones, lines, planLines, markers, fit };
+  return { zones, boxes, lines, planLines, markers, fit };
 }
 
 function Page({ heading, children }: { heading: ReactNode; children: ReactNode }) {
@@ -413,7 +521,7 @@ function Page({ heading, children }: { heading: ReactNode; children: ReactNode }
 /** Pure SSR-friendly view component for Technical › Algo Labs (`/#/algo-labs`). */
 export function AlgoLabsView({ data, poll, tick = null, tickLive = false }: { data: any; poll?: Poll; tick?: AlgoTick | null; tickLive?: boolean }) {
   const [layers, setLayers] = useState<Set<AlgoLayer>>(
-    () => new Set<AlgoLayer>(["ob", "harmonics", "patterns", "pools", "targets", "plan"]),
+    () => new Set<AlgoLayer>(["ob", "amd", "orb", "harmonics", "patterns", "pools", "targets", "plan"]),
   );
   const toggleLayer = (id: AlgoLayer) => {
     setLayers((prev) => {
@@ -444,6 +552,10 @@ export function AlgoLabsView({ data, poll, tick = null, tickLive = false }: { da
   const lastCloseLabel = lastBar ? closeText(lastBar.time, 300) : "—";
   const harmonicsCount = arr(data?.harmonics_draw).length;
   const patternsCount = arr(data?.chart_patterns_draw).length;
+  const orbCount = arr(data?.orb_draw?.sessions).length;
+  const amdState = str(data?.amd_draw?.state) ?? "NONE";
+  const sdInfo = obj(data?.sd_streamline);
+  const liqInfo = obj(data?.liquidity_streamline);
   const liveTickProp = useMemo(
     () => (tick && num(tick.mid) && num(tick.at_ms) ? { mid: tick.mid, at_ms: tick.at_ms } : null),
     [tick],
@@ -588,7 +700,16 @@ export function AlgoLabsView({ data, poll, tick = null, tickLive = false }: { da
           <div className="flex flex-wrap items-center gap-1.5">
             {LAYER_ITEMS.map((item) => {
               const on = layers.has(item.id);
-              const count = item.id === "harmonics" ? harmonicsCount : item.id === "patterns" ? patternsCount : null;
+              const suffix =
+                item.id === "harmonics" && harmonicsCount > 0
+                  ? ` (${harmonicsCount})`
+                  : item.id === "patterns" && patternsCount > 0
+                    ? ` (${patternsCount})`
+                    : item.id === "orb" && orbCount > 0
+                      ? ` (${orbCount})`
+                      : item.id === "amd" && amdState !== "NONE" && amdState !== "INSUFFICIENT_DATA"
+                        ? ` · ${amdState.slice(0, 4)}`
+                        : "";
               return (
                 <button
                   key={item.id}
@@ -597,7 +718,7 @@ export function AlgoLabsView({ data, poll, tick = null, tickLive = false }: { da
                   onClick={() => toggleLayer(item.id)}
                   className={`rounded-md border px-2 py-0.5 text-[11px] transition-colors ${on ? CHIP.ok : CHIP.off}`}
                 >
-                  {item.label}{count != null && count > 0 ? ` (${count})` : ""}
+                  {item.label}{suffix}
                 </button>
               );
             })}
@@ -608,6 +729,7 @@ export function AlgoLabsView({ data, poll, tick = null, tickLive = false }: { da
           poll={poll}
           bars={bars}
           zones={overlays.zones}
+          boxes={overlays.boxes}
           lines={overlays.lines}
           plan={overlays.planLines}
           markers={overlays.markers}
@@ -616,7 +738,7 @@ export function AlgoLabsView({ data, poll, tick = null, tickLive = false }: { da
           lastClose={num(data?.last_close_s) ? data.last_close_s : null}
           liveTick={liveTickProp}
           caption="feed scale · OANDA:XAUUSD · 5m"
-          label="Algo Labs 5m chart with full-zone OB Volume, Harmonic XABCD, and Chart Pattern geometry"
+          label="Algo Labs 5m chart with OB Volume, AMD Cycle, ORB, Harmonic XABCD, and Chart Pattern geometry"
           emptyTitle="No 5m closed bars yet"
           emptyWhen="Closed 5m candles load from SIGNAL_CACHE."
         />
@@ -625,7 +747,28 @@ export function AlgoLabsView({ data, poll, tick = null, tickLive = false }: { da
             Last closed 5m bar: <span className="mono text-fg-2">{lastCloseLabel}</span>
             {tick ? <span className="ml-2 text-ok">· forming 5m bar updates live (signals evaluate on closed bars only)</span> : null}
           </span>
-          <span>Full-zone split = OB Buy%/Sell% + boundaries · XABCD + sloped boundaries = Harmonics &amp; Chart Patterns</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span>
+              S&amp;D streamlined: <strong className="mono text-fg">{sdInfo?.external_boxes ?? 0}</strong> ext →{" "}
+              <strong className="mono text-ok">{sdInfo?.confirmed_ob_count ?? 0}</strong> OB+S&amp;D ·{" "}
+              <strong className="mono text-fg-2">{sdInfo?.watch_only_count ?? 0}</strong> watch
+            </span>
+            <span>·</span>
+            <span>
+              Liq L1/L2: <strong className="mono text-fg">{liqInfo?.l1_intact_count ?? 0}</strong> pools
+              {num(liqInfo?.pdh) && num(liqInfo?.pdl) ? <span className="mono text-fg-2"> (PDH {fmtPrice(liqInfo.pdh)} / PDL {fmtPrice(liqInfo.pdl)})</span> : null}
+              {" · "}Lens B <strong className={`mono ${liqInfo?.lens_b_healthy !== false ? "text-ok" : "text-bear"}`}>{liqInfo?.lens_b_healthy !== false ? "ok" : "block"}</strong>
+            </span>
+            <span>·</span>
+            <span>
+              AMD: <strong className="mono text-fg">{amdState}</strong>
+            </span>
+            <span>·</span>
+            <span>
+              ORB: <strong className="mono text-fg">{orbCount > 0 ? `${orbCount} sess` : "none"}</strong>
+              {num(data?.orb_draw?.active_width_atr) ? <span className="mono text-fg-2"> ({data.orb_draw.active_width_atr} ATR)</span> : null}
+            </span>
+          </div>
         </div>
       </Panel>
 

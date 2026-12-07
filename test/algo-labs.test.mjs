@@ -416,3 +416,50 @@ test("AL1-5: OB origin_time_s snaps to drawn chart bars and AlgoLabs uses fullZo
   assert.ok(algoTsx.includes("harmonics_draw"), "AlgoLabs draws real harmonic pattern geometry");
   assert.ok(algoTsx.includes("chart_patterns_draw"), "AlgoLabs draws real chart pattern geometry");
 });
+
+test("AL1-6: readAlgoLabsView streamlines external S&D + PDH/PDL Liquidity and emits amd_draw + orb_draw", async () => {
+  const bars5m = generateSynthetic5mBars(260, 903);
+  const lastCloseMs = Date.parse(bars5m.at(-1).close_time);
+  const bars15m = bars5m.filter((_, i) => i % 3 === 0);
+  // Build 36 hourly bars spanning yesterday and today so PDH/PDL compute cleanly.
+  const bars1h = [];
+  for (let i = 36; i >= 1; i -= 1) {
+    const closeMs = lastCloseMs - i * 3_600_000;
+    const openMs = closeMs - 3_600_000;
+    const base = 3650 + (i % 7) * 2;
+    bars1h.push({
+      open: base,
+      high: base + 6,
+      low: base - 4,
+      close: base + 1,
+      open_time: new Date(openMs).toISOString(),
+      close_time: new Date(closeMs).toISOString(),
+    });
+  }
+  const hud15 = {
+    timeframe: "15",
+    chart_plane: {
+      zones: {
+        prophet: [{ side: "demand", bottom: 3640, top: 3648, active: true, touches: 1 }],
+      },
+    },
+  };
+  const kv = {
+    async get(key) {
+      if (key.endsWith("|5m")) return JSON.stringify(bars5m);
+      if (key.endsWith("|15m")) return JSON.stringify(bars15m);
+      if (key.endsWith("|1h")) return JSON.stringify(bars1h);
+      if (key.endsWith("|4h")) return JSON.stringify(bars1h.filter((_, i) => i % 4 === 0));
+      if (key === "hud:15:latest") return JSON.stringify(hud15);
+      return null;
+    },
+  };
+  const view = await readAlgoLabsView({ SIGNAL_CACHE: kv }, { now: lastCloseMs + 1000 });
+  assert.ok(view.sd_streamline && view.sd_streamline.external_boxes >= 1, "external S&D boxes streamlined");
+  assert.ok(view.liquidity_streamline && view.liquidity_streamline.pdh != null && view.liquidity_streamline.pdl != null, "PDH/PDL streamlined into liquidity");
+  assert.ok(view.amd_draw && typeof view.amd_draw.state === "string", "amd_draw present");
+  assert.ok(view.orb_draw && Array.isArray(view.orb_draw.sessions), "orb_draw present");
+  const algoTsx = fs.readFileSync(path.resolve("workers/xauusd-nexus-dashboard/ui/src/pages/AlgoLabs.tsx"), "utf8");
+  assert.ok(algoTsx.includes("boxes={overlays.boxes}"), "AlgoLabs passes AMD/ORB boxes to IntelChart");
+  assert.ok(algoTsx.includes("amd_draw") && algoTsx.includes("orb_draw"), "AlgoLabs renders AMD and ORB overlays");
+});
