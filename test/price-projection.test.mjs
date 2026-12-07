@@ -17,7 +17,7 @@ import {
   runCli,
   SIGMA_SCALES
 } from "../scripts/price-projection-study.mjs";
-import { filterClosedBars, PRIORITY_WEIGHTS, HORIZON_GRIDS } from "../src/price-projection.mjs";
+import { filterClosedBars, PRIORITY_WEIGHTS, HORIZON_GRIDS, extractPlaneCandidates, resolveRegimeBias } from "../src/price-projection.mjs";
 import { priceKeysIn } from "../scripts/quant-replay-cli.mjs";
 
 const nowOf = (bars) => Date.parse(bars.at(-1).close_time);
@@ -275,4 +275,61 @@ test("item 5: the closed-bar filter refuses by default", () => {
   const res = buildPriceProjection({ bars, timeframe: "15m" });
   assert.equal(res.available, false);
   assert.equal(res.reason, "now_required");
+});
+
+test("item 3: extractPlaneCandidates emits key_zone, amd_draw, chart_pattern_far, harmonic_prz, and PDH/PDL with spec priority weights", () => {
+  const plane = {
+    session: { baselines: { day_open: 3550, pdh: 3595, pdl: 3520 } },
+    key_zones: [{ side: "supply", low: 3600, high: 3606 }],
+    amd: { draw_price: 3610, invalidation_price: 3540 },
+    chart_patterns: [
+      { pattern: "Falling Wedge", confirmed: true, far_target: 3620 },
+      { pattern: "Broken Flag", confirmed: false, far_target: 3699 },
+      { pattern: "Old Triangle", status: "invalidated", far_target: 3700 }
+    ],
+    harmonics: [
+      { pattern: "Bat", status: "active", prz: { low: 3588, high: 3592 } },
+      { pattern: "Gartley", status: "invalidated", prz_mid: 3500 }
+    ]
+  };
+  const cands = extractPlaneCandidates(plane);
+  const byId = Object.fromEntries(cands.map((c) => [c.source_id, c]));
+
+  assert.equal(byId["session:pdh"].price, 3595);
+  assert.equal(byId["session:pdl"].price, 3520);
+  assert.equal(byId["key_zone:supply_1"].price, 3603);
+  assert.equal(byId["key_zone:supply_1"].priority, PRIORITY_WEIGHTS.key_zone);
+  assert.equal(byId["amd:draw"].price, 3610);
+  assert.equal(byId["amd:draw"].priority, PRIORITY_WEIGHTS.amd_draw);
+  assert.equal(byId["amd:invalidation"].price, 3540);
+  assert.equal(byId["chart_pattern:falling_wedge_far"].price, 3620);
+  assert.equal(byId["chart_pattern:falling_wedge_far"].priority, PRIORITY_WEIGHTS.chart_pattern_far);
+  assert.equal(byId["harmonic:bat_prz"].price, 3590);
+  assert.equal(byId["harmonic:bat_prz"].priority, PRIORITY_WEIGHTS.harmonic_prz);
+  assert.equal(byId["chart_pattern:broken_flag_far"], undefined, "unconfirmed pattern skipped");
+  assert.equal(byId["chart_pattern:old_triangle_far"], undefined, "invalidated pattern skipped");
+  assert.equal(byId["harmonic:gartley_prz"], undefined, "invalidated harmonic skipped");
+});
+
+test("item 4: resolveRegimeBias uses TVA slope, KWW/EMA-114 alignment, and AMD3 bias with mu/zscore fallback", () => {
+  // Structural majority wins even when mu/zscore are flat
+  assert.equal(resolveRegimeBias({ mu: 0, zscore: 0, close: 3600, kwwMa: 3580, ema114: 3570, tvaSlope: 0.4, amdBias: "bullish" }), "bullish");
+  assert.equal(resolveRegimeBias({ mu: 0, zscore: 0, close: 3540, kwwMa: 3580, ema114: 3590, tvaSlope: -0.3, amdBias: "SELL" }), "bearish");
+  // Split 1-1 structural vote falls back to mu/zscore
+  assert.equal(resolveRegimeBias({ mu: 0.001, zscore: 0.5, tvaSlope: 0.2, amdBias: "bearish" }), "bullish");
+  assert.equal(resolveRegimeBias({ mu: 0, zscore: 0, tvaSlope: 0.2, amdBias: "bearish" }), "neutral");
+  // Explicit override always wins
+  assert.equal(resolveRegimeBias({ regimeBias: "bearish", mu: 0.001, zscore: 1, tvaSlope: 0.5, amdBias: "bullish" }), "bearish");
+  // End-to-end through buildPriceProjection
+  const bars = generateSyntheticBars({ count: 140, intervalS: 900, drift: 0 });
+  const proj = buildPriceProjection({
+    bars,
+    timeframe: "15m",
+    nowMs: nowOf(bars),
+    intervalS: 900,
+    plane: { bands: { tva: { slope: 0.5 } } },
+    amd: { bias: "bullish", draw_price: bars.at(-1).close + 15 }
+  });
+  assert.equal(proj.available, true);
+  assert.equal(proj.anchor.regime_bias, "bullish");
 });
