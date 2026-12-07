@@ -1,0 +1,695 @@
+{
+  "generated_at": "2026-12-07T14:20:00.000Z",
+  "source": "OANDA:XAUUSD (KV market-data:v2:series)",
+  "timeframes": {
+    "M15": {
+      "range": {
+        "start": "2026-11-05T15:30:00.000Z",
+        "end": "2026-12-07T14:15:00.000Z",
+        "total_candles": 2000
+      },
+      "reclaim_only": {
+        "schema": "cryptophys.lei-study.v1",
+        "timeframe": "M15",
+        "dataset_stats": {
+          "raw_count": 2000,
+          "valid_count": 2000,
+          "duplicates_dropped": 0,
+          "forming_excluded": 0,
+          "invalid_dropped": 0,
+          "rollover_bars": 22,
+          "holes_count": 2,
+          "holes": [
+            {
+              "after_open_time": "2026-11-26T19:15:00.000Z",
+              "before_open_time": "2026-11-26T23:00:00.000Z",
+              "missing_bars": 10
+            },
+            {
+              "after_open_time": "2026-11-27T19:30:00.000Z",
+              "before_open_time": "2026-11-29T23:00:00.000Z",
+              "missing_bars": 9
+            }
+          ]
+        },
+        "events_detected": 384,
+        "reclaim_events": 134,
+        "continuation_events": 250,
+        "summary": {
+          "n_trades": 129,
+          "net_r": -15.8517,
+          "expectancy_r": -0.1229,
+          "win_rate": 0.3798,
+          "profit_factor": 0.8125
+        },
+        "is_summary": {
+          "n_trades": 75,
+          "net_r": -11.4251,
+          "expectancy_r": -0.1523,
+          "win_rate": 0.3733,
+          "profit_factor": 0.7719
+        },
+        "oos_summary": {
+          "n_trades": 54,
+          "net_r": -4.4266,
+          "expectancy_r": -0.082,
+          "win_rate": 0.3889,
+          "profit_factor": 0.8715
+        },
+        "by_session": {
+          "asian": {
+            "n_trades": 43,
+            "net_r": -5.4403,
+            "expectancy_r": -0.1265,
+            "win_rate": 0.3721,
+            "profit_factor": 0.809
+          },
+          "london": {
+            "n_trades": 29,
+            "net_r": 1.2614,
+            "expectancy_r": 0.0435,
+            "win_rate": 0.4483,
+            "profit_factor": 1.0738
+          },
+          "ny": {
+            "n_trades": 48,
+            "net_r": -11.9666,
+            "expectancy_r": -0.2493,
+            "win_rate": 0.3333,
+            "profit_factor": 0.644
+          },
+          "rollover": {
+            "n_trades": 9,
+            "net_r": 0.2938,
+            "expectancy_r": 0.0326,
+            "win_rate": 0.4444,
+            "profit_factor": 1.0549
+          }
+        },
+        "stress_ladder": [
+          {
+            "model_id": "xauusd_realistic_v1_x1",
+            "multiplier": 1,
+            "summary": {
+              "n_trades": 129,
+              "net_r": -15.8517,
+              "expectancy_r": -0.1229,
+              "win_rate": 0.3798,
+              "profit_factor": 0.8125
+            }
+          },
+          {
+            "model_id": "xauusd_realistic_v1_x1.5",
+            "multiplier": 1.5,
+            "summary": {
+              "n_trades": 129,
+              "net_r": -19.9125,
+              "expectancy_r": -0.1544,
+              "win_rate": 0.3798,
+              "profit_factor": 0.7709
+            }
+          },
+          {
+            "model_id": "xauusd_realistic_v1_x2",
+            "multiplier": 2,
+            "summary": {
+              "n_trades": 129,
+              "net_r": -23.9738,
+              "expectancy_r": -0.1858,
+              "win_rate": 0.3798,
+              "profit_factor": 0.7316
+            }
+          }
+        ],
+        "trade_count_check": 129
+      },
+      "reclaim_and_continuation": {
+        "schema": "cryptophys.lei-study.v1",
+        "timeframe": "M15",
+        "dataset_stats": {
+          "raw_count": 2000,
+          "valid_count": 2000,
+          "duplicates_dropped": 0,
+          "forming_excluded": 0,
+          "invalid_dropped": 0,
+          "rollover_bars": 22,
+          "holes_count": 2,
+          "holes": [
+            {
+              "after_open_time": "2026-11-26T19:15:00.000Z",
+              "before_open_time": "2026-11-26T23:00:00.000Z",
+              "missing_bars": 10
+            },
+            {
+              "after_open_time": "2026-11-27T19:30:00.000Z",
+              "before_open_time": "2026-11-29T23:00:00.000Z",
+              "missing_bars": 9
+            }
+          ]
+        },
+        "events_detected": 384,
+        "reclaim_events": 134,
+        "continuation_events": 250,
+        "summary": {
+          "n_trades": 334,
+          "net_r": -88.0683,
+          "expectancy_r": -0.2637,
+          "win_rate": 0.3353,
+          "profit_factor": 0.6384
+        },
+        "is_summary": {
+          "n_trades": 197,
+          "net_r": -50.938,
+          "expectancy_r": -0.2586,
+          "win_rate": 0.3401,
+          "profit_factor": 0.6441
+        },
+        "oos_summary": {
+          "n_trades": 137,
+          "net_r": -37.1303,
+          "expectancy_r": -0.271,
+          "win_rate": 0.3285,
+          "profit_factor": 0.6304
+        },
+        "by_session": {
+          "asian": {
+            "n_trades": 115,
+            "net_r": -43.4641,
+            "expectancy_r": -0.3779,
+            "win_rate": 0.287,
+            "profit_factor": 0.517
+          },
+          "london": {
+            "n_trades": 78,
+            "net_r": -8.9729,
+            "expectancy_r": -0.115,
+            "win_rate": 0.3974,
+            "profit_factor": 0.8281
+          },
+          "ny": {
+            "n_trades": 117,
+            "net_r": -33.5571,
+            "expectancy_r": -0.2868,
+            "win_rate": 0.3248,
+            "profit_factor": 0.6085
+          },
+          "rollover": {
+            "n_trades": 24,
+            "net_r": -2.0742,
+            "expectancy_r": -0.0864,
+            "win_rate": 0.4167,
+            "profit_factor": 0.8675
+          }
+        },
+        "stress_ladder": [
+          {
+            "model_id": "xauusd_realistic_v1_x1",
+            "multiplier": 1,
+            "summary": {
+              "n_trades": 334,
+              "net_r": -88.0683,
+              "expectancy_r": -0.2637,
+              "win_rate": 0.3353,
+              "profit_factor": 0.6384
+            }
+          },
+          {
+            "model_id": "xauusd_realistic_v1_x1.5",
+            "multiplier": 1.5,
+            "summary": {
+              "n_trades": 334,
+              "net_r": -104.5608,
+              "expectancy_r": -0.3131,
+              "win_rate": 0.3353,
+              "profit_factor": 0.5891
+            }
+          },
+          {
+            "model_id": "xauusd_realistic_v1_x2",
+            "multiplier": 2,
+            "summary": {
+              "n_trades": 334,
+              "net_r": -121.0525,
+              "expectancy_r": -0.3624,
+              "win_rate": 0.3353,
+              "profit_factor": 0.5439
+            }
+          }
+        ],
+        "trade_count_check": 334
+      }
+    },
+    "H1": {
+      "range": {
+        "start": "2026-10-06T22:00:00.000Z",
+        "end": "2026-12-07T14:00:00.000Z",
+        "total_candles": 1000
+      },
+      "reclaim_only": {
+        "schema": "cryptophys.lei-study.v1",
+        "timeframe": "H1",
+        "dataset_stats": {
+          "raw_count": 1000,
+          "valid_count": 1000,
+          "duplicates_dropped": 0,
+          "forming_excluded": 0,
+          "invalid_dropped": 0,
+          "rollover_bars": 44,
+          "holes_count": 2,
+          "holes": [
+            {
+              "after_open_time": "2026-11-26T19:00:00.000Z",
+              "before_open_time": "2026-11-26T23:00:00.000Z",
+              "missing_bars": 2
+            },
+            {
+              "after_open_time": "2026-11-27T19:00:00.000Z",
+              "before_open_time": "2026-11-29T23:00:00.000Z",
+              "missing_bars": 2
+            }
+          ]
+        },
+        "events_detected": 189,
+        "reclaim_events": 76,
+        "continuation_events": 113,
+        "summary": {
+          "n_trades": 73,
+          "net_r": -13.4849,
+          "expectancy_r": -0.1847,
+          "win_rate": 0.3425,
+          "profit_factor": 0.7239
+        },
+        "is_summary": {
+          "n_trades": 42,
+          "net_r": -8.6987,
+          "expectancy_r": -0.2071,
+          "win_rate": 0.3333,
+          "profit_factor": 0.6923
+        },
+        "oos_summary": {
+          "n_trades": 31,
+          "net_r": -4.7862,
+          "expectancy_r": -0.1544,
+          "win_rate": 0.3548,
+          "profit_factor": 0.7672
+        },
+        "by_session": {
+          "asian": {
+            "n_trades": 28,
+            "net_r": -8.5344,
+            "expectancy_r": -0.3048,
+            "win_rate": 0.2857,
+            "profit_factor": 0.5693
+          },
+          "london": {
+            "n_trades": 13,
+            "net_r": -5.9107,
+            "expectancy_r": -0.4547,
+            "win_rate": 0.2308,
+            "profit_factor": 0.4279
+          },
+          "ny": {
+            "n_trades": 31,
+            "net_r": 1.9843,
+            "expectancy_r": 0.064,
+            "win_rate": 0.4516,
+            "profit_factor": 1.1124
+          },
+          "rollover": {
+            "n_trades": 1,
+            "net_r": -1.0241,
+            "expectancy_r": -1.0241,
+            "win_rate": 0,
+            "profit_factor": 0
+          }
+        },
+        "stress_ladder": [
+          {
+            "model_id": "xauusd_realistic_v1_x1",
+            "multiplier": 1,
+            "summary": {
+              "n_trades": 73,
+              "net_r": -13.4849,
+              "expectancy_r": -0.1847,
+              "win_rate": 0.3425,
+              "profit_factor": 0.7239
+            }
+          },
+          {
+            "model_id": "xauusd_realistic_v1_x1.5",
+            "multiplier": 1.5,
+            "summary": {
+              "n_trades": 73,
+              "net_r": -14.681,
+              "expectancy_r": -0.2011,
+              "win_rate": 0.3425,
+              "profit_factor": 0.7044
+            }
+          },
+          {
+            "model_id": "xauusd_realistic_v1_x2",
+            "multiplier": 2,
+            "summary": {
+              "n_trades": 73,
+              "net_r": -15.8769,
+              "expectancy_r": -0.2175,
+              "win_rate": 0.3425,
+              "profit_factor": 0.6856
+            }
+          }
+        ],
+        "trade_count_check": 73
+      },
+      "reclaim_and_continuation": {
+        "schema": "cryptophys.lei-study.v1",
+        "timeframe": "H1",
+        "dataset_stats": {
+          "raw_count": 1000,
+          "valid_count": 1000,
+          "duplicates_dropped": 0,
+          "forming_excluded": 0,
+          "invalid_dropped": 0,
+          "rollover_bars": 44,
+          "holes_count": 2,
+          "holes": [
+            {
+              "after_open_time": "2026-11-26T19:00:00.000Z",
+              "before_open_time": "2026-11-26T23:00:00.000Z",
+              "missing_bars": 2
+            },
+            {
+              "after_open_time": "2026-11-27T19:00:00.000Z",
+              "before_open_time": "2026-11-29T23:00:00.000Z",
+              "missing_bars": 2
+            }
+          ]
+        },
+        "events_detected": 189,
+        "reclaim_events": 76,
+        "continuation_events": 113,
+        "summary": {
+          "n_trades": 160,
+          "net_r": -20.7983,
+          "expectancy_r": -0.13,
+          "win_rate": 0.3688,
+          "profit_factor": 0.802
+        },
+        "is_summary": {
+          "n_trades": 90,
+          "net_r": -12.4918,
+          "expectancy_r": -0.1388,
+          "win_rate": 0.3667,
+          "profit_factor": 0.7892
+        },
+        "oos_summary": {
+          "n_trades": 70,
+          "net_r": -8.3065,
+          "expectancy_r": -0.1187,
+          "win_rate": 0.3714,
+          "profit_factor": 0.8185
+        },
+        "by_session": {
+          "asian": {
+            "n_trades": 64,
+            "net_r": -9.2547,
+            "expectancy_r": -0.1446,
+            "win_rate": 0.3594,
+            "profit_factor": 0.78
+          },
+          "london": {
+            "n_trades": 27,
+            "net_r": -8.2692,
+            "expectancy_r": -0.3063,
+            "win_rate": 0.2963,
+            "profit_factor": 0.5849
+          },
+          "ny": {
+            "n_trades": 63,
+            "net_r": 0.5712,
+            "expectancy_r": 0.0091,
+            "win_rate": 0.4286,
+            "profit_factor": 1.0151
+          },
+          "rollover": {
+            "n_trades": 6,
+            "net_r": -3.8456,
+            "expectancy_r": -0.6409,
+            "win_rate": 0.1667,
+            "profit_factor": 0.2706
+          }
+        },
+        "stress_ladder": [
+          {
+            "model_id": "xauusd_realistic_v1_x1",
+            "multiplier": 1,
+            "summary": {
+              "n_trades": 160,
+              "net_r": -20.7983,
+              "expectancy_r": -0.13,
+              "win_rate": 0.3688,
+              "profit_factor": 0.802
+            }
+          },
+          {
+            "model_id": "xauusd_realistic_v1_x1.5",
+            "multiplier": 1.5,
+            "summary": {
+              "n_trades": 160,
+              "net_r": -24.6649,
+              "expectancy_r": -0.1542,
+              "win_rate": 0.3688,
+              "profit_factor": 0.7705
+            }
+          },
+          {
+            "model_id": "xauusd_realistic_v1_x2",
+            "multiplier": 2,
+            "summary": {
+              "n_trades": 160,
+              "net_r": -28.5309,
+              "expectancy_r": -0.1783,
+              "win_rate": 0.3688,
+              "profit_factor": 0.7404
+            }
+          }
+        ],
+        "trade_count_check": 160
+      }
+    },
+    "H4": {
+      "range": {
+        "start": "2026-08-12T05:00:00.000Z",
+        "end": "2026-12-07T14:00:00.000Z",
+        "total_candles": 500
+      },
+      "reclaim_only": {
+        "schema": "cryptophys.lei-study.v1",
+        "timeframe": "H4",
+        "dataset_stats": {
+          "raw_count": 500,
+          "valid_count": 500,
+          "duplicates_dropped": 0,
+          "forming_excluded": 0,
+          "invalid_dropped": 0,
+          "rollover_bars": 83,
+          "holes_count": 0,
+          "holes": []
+        },
+        "events_detected": 94,
+        "reclaim_events": 31,
+        "continuation_events": 63,
+        "summary": {
+          "n_trades": 29,
+          "net_r": 4.1691,
+          "expectancy_r": 0.1438,
+          "win_rate": 0.4828,
+          "profit_factor": 1.2742
+        },
+        "is_summary": {
+          "n_trades": 16,
+          "net_r": 1.2079,
+          "expectancy_r": 0.0755,
+          "win_rate": 0.4375,
+          "profit_factor": 1.1323
+        },
+        "oos_summary": {
+          "n_trades": 13,
+          "net_r": 2.9612,
+          "expectancy_r": 0.2278,
+          "win_rate": 0.5385,
+          "profit_factor": 1.4878
+        },
+        "by_session": {
+          "asian": {
+            "n_trades": 8,
+            "net_r": 4.37,
+            "expectancy_r": 0.5462,
+            "win_rate": 0.625,
+            "profit_factor": 2.439
+          },
+          "london": {
+            "n_trades": 7,
+            "net_r": -2.1287,
+            "expectancy_r": -0.3041,
+            "win_rate": 0.2857,
+            "profit_factor": 0.5803
+          },
+          "ny": {
+            "n_trades": 9,
+            "net_r": 3.3631,
+            "expectancy_r": 0.3737,
+            "win_rate": 0.5556,
+            "profit_factor": 1.8321
+          },
+          "rollover": {
+            "n_trades": 5,
+            "net_r": -1.4353,
+            "expectancy_r": -0.2871,
+            "win_rate": 0.4,
+            "profit_factor": 0.5297
+          }
+        },
+        "stress_ladder": [
+          {
+            "model_id": "xauusd_realistic_v1_x1",
+            "multiplier": 1,
+            "summary": {
+              "n_trades": 29,
+              "net_r": 4.1691,
+              "expectancy_r": 0.1438,
+              "win_rate": 0.4828,
+              "profit_factor": 1.2742
+            }
+          },
+          {
+            "model_id": "xauusd_realistic_v1_x1.5",
+            "multiplier": 1.5,
+            "summary": {
+              "n_trades": 29,
+              "net_r": 3.9324,
+              "expectancy_r": 0.1356,
+              "win_rate": 0.4828,
+              "profit_factor": 1.257
+            }
+          },
+          {
+            "model_id": "xauusd_realistic_v1_x2",
+            "multiplier": 2,
+            "summary": {
+              "n_trades": 29,
+              "net_r": 3.6957,
+              "expectancy_r": 0.1274,
+              "win_rate": 0.4828,
+              "profit_factor": 1.2399
+            }
+          }
+        ],
+        "trade_count_check": 29
+      },
+      "reclaim_and_continuation": {
+        "schema": "cryptophys.lei-study.v1",
+        "timeframe": "H4",
+        "dataset_stats": {
+          "raw_count": 500,
+          "valid_count": 500,
+          "duplicates_dropped": 0,
+          "forming_excluded": 0,
+          "invalid_dropped": 0,
+          "rollover_bars": 83,
+          "holes_count": 0,
+          "holes": []
+        },
+        "events_detected": 94,
+        "reclaim_events": 31,
+        "continuation_events": 63,
+        "summary": {
+          "n_trades": 84,
+          "net_r": -4.9628,
+          "expectancy_r": -0.0591,
+          "win_rate": 0.3929,
+          "profit_factor": 0.9049
+        },
+        "is_summary": {
+          "n_trades": 47,
+          "net_r": -15.6697,
+          "expectancy_r": -0.3334,
+          "win_rate": 0.2766,
+          "profit_factor": 0.5499
+        },
+        "oos_summary": {
+          "n_trades": 37,
+          "net_r": 10.7069,
+          "expectancy_r": 0.2894,
+          "win_rate": 0.5405,
+          "profit_factor": 1.6159
+        },
+        "by_session": {
+          "asian": {
+            "n_trades": 24,
+            "net_r": 2.8717,
+            "expectancy_r": 0.1197,
+            "win_rate": 0.4583,
+            "profit_factor": 1.2159
+          },
+          "london": {
+            "n_trades": 20,
+            "net_r": -7.9665,
+            "expectancy_r": -0.3983,
+            "win_rate": 0.25,
+            "profit_factor": 0.4797
+          },
+          "ny": {
+            "n_trades": 30,
+            "net_r": -0.7944,
+            "expectancy_r": -0.0265,
+            "win_rate": 0.4,
+            "profit_factor": 0.957
+          },
+          "rollover": {
+            "n_trades": 10,
+            "net_r": 0.9264,
+            "expectancy_r": 0.0926,
+            "win_rate": 0.5,
+            "profit_factor": 1.1816
+          }
+        },
+        "stress_ladder": [
+          {
+            "model_id": "xauusd_realistic_v1_x1",
+            "multiplier": 1,
+            "summary": {
+              "n_trades": 84,
+              "net_r": -4.9628,
+              "expectancy_r": -0.0591,
+              "win_rate": 0.3929,
+              "profit_factor": 0.9049
+            }
+          },
+          {
+            "model_id": "xauusd_realistic_v1_x1.5",
+            "multiplier": 1.5,
+            "summary": {
+              "n_trades": 84,
+              "net_r": -6.0302,
+              "expectancy_r": -0.0718,
+              "win_rate": 0.3929,
+              "profit_factor": 0.8858
+            }
+          },
+          {
+            "model_id": "xauusd_realistic_v1_x2",
+            "multiplier": 2,
+            "summary": {
+              "n_trades": 84,
+              "net_r": -7.0973,
+              "expectancy_r": -0.0845,
+              "win_rate": 0.3929,
+              "profit_factor": 0.8671
+            }
+          }
+        ],
+        "trade_count_check": 84
+      }
+    }
+  }
+}
