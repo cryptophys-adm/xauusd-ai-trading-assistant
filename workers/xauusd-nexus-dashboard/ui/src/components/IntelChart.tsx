@@ -156,7 +156,7 @@ export default function IntelChart({ poll, bars, zones, markers = [], fit = [], 
       // The newest bar at 61.8% of the width (lib/chartViewport.ts); the bars keep the width the page's own density gave
       // them across the whole plot, so 61.8% of that many bars sit left of the anchor.
       const w = el.current?.clientWidth ?? 1000;
-      const r = anchoredRange(bars.length + (formingRef.current ? 1 : 0), visibleRef.current(w) * LAST_BAR_ANCHOR, w);
+      const r = anchoredRange(bars.length, visibleRef.current(w) * LAST_BAR_ANCHOR, w);
       if (r) chart.current?.timeScale().setVisibleLogicalRange(r);
     }
   }, [bars]);
