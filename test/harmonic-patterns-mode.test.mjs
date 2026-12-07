@@ -179,12 +179,18 @@ test("HPM-4 no decision or Omega path imports harmonicPatternsMode or harmonics-
   assert.match(tp, /import \{ detectHarmonicPatterns, HARMONIC_VIEW_BARS \} from "\.\/harmonic-patterns\.mjs";/);
   assert.doesNotMatch(tp, /harmonicPatternsMode|HARMONIC_PATTERNS_MODE|harmonics-view/);
 
+  // algo-structure-frame.mjs (PR-AL0, #903, unwired Algo Labs frame) likewise: the detector and dead-state rule only,
+  // never the display mode or the view.
+  const algoFrame = readFileSync(normalize(join(ROOT, "src/algo-structure-frame.mjs")), "utf8");
+  assert.match(algoFrame, /import \{ detectHarmonicPatterns, isDeadHarmonicState \} from "\.\/harmonic-patterns\.mjs";/);
+  assert.doesNotMatch(algoFrame, /harmonicPatternsMode|HARMONIC_PATTERNS_MODE|harmonics-view/);
+
   // Repository-wide: only the two views, the targets (PR-H1), the navigator (PR-H2), the 1m PRZ (PR-H5), the Technical card's harmonics part (SW2), the public harmonics feed for CTA
-  // (PH1, src/public-harmonics.mjs: the detector, the targets and the view's chart list) and index.ts routing import them.
+  // (PH1, src/public-harmonics.mjs: the detector, the targets and the view's chart list), algo-structure-frame.mjs (PR-AL0, #903, unwired) and index.ts routing import them.
   const importers = [...walk(join(ROOT, "src")), ...walk(join(ROOT, "workers"))]
     .filter((f) => !HARMONIC_FILES.includes(f) || f.endsWith("harmonics-view.mjs"))
     .filter((f) => relImports(f).some((g) => HARMONIC_FILES.includes(g)))
     .map((f) => relative(ROOT, f).split("\\").join("/"))
     .sort();
-  assert.deepEqual(importers, ["src/chart-patterns-view.mjs", "src/harmonic-1m-prz.mjs", "src/harmonic-nav.mjs", "src/harmonic-prz-levels.mjs", "src/harmonic-targets.mjs", "src/harmonics-view.mjs", "src/index.ts", "src/public-harmonics.mjs", "src/technical-parts.mjs"]);
+  assert.deepEqual(importers, ["src/algo-structure-frame.mjs", "src/chart-patterns-view.mjs", "src/harmonic-1m-prz.mjs", "src/harmonic-nav.mjs", "src/harmonic-prz-levels.mjs", "src/harmonic-targets.mjs", "src/harmonics-view.mjs", "src/index.ts", "src/public-harmonics.mjs", "src/technical-parts.mjs"]);
 });
