@@ -33,6 +33,13 @@ export const ALGO_FRAME_DEFAULTS = Object.freeze({
 
 const finite = (v) => typeof v === "number" && Number.isFinite(v);
 const r4 = (v) => (finite(v) ? Math.round(v * 10000) / 10000 : null);
+const normTrendDir = (v) => {
+  if (v === 1 || v === -1) return v;
+  const s = String(v ?? "").trim().toLowerCase();
+  if (s === "up" || s === "bull" || s === "bullish" || s === "buy" || s === "long") return 1;
+  if (s === "down" || s === "bear" || s === "bearish" || s === "sell" || s === "short") return -1;
+  return 0;
+};
 
 function overlapShare(a, b) {
   if (!a || !b) return 0;
@@ -530,16 +537,23 @@ export function buildMarketStructureFrame(candles = [], opts = {}) {
 
   const deduped = dedupeSdZones([...enrichedObs, ...openFvgs], opts.externalSdBoxes ?? [], opts.sdOverlapMin);
 
-  // L1 Structural Pools (intact EQH/EQL + optional external PDH/PDL/PWH/PWL)
+  // L1 Structural Pools (intact EQH/EQL from smc.eq_pools + optional external PDH/PDL/PWH/PWL)
+  const rawPools = Array.isArray(smc.eq_pools) ? smc.eq_pools : Array.isArray(smc.eqh_eql) ? smc.eqh_eql : [];
   const pools = [
-    ...(smc.eqh_eql ?? []).map((p) => ({
-      kind: p.kind ?? (p.direction > 0 ? "EQH" : "EQL"),
-      price: p.price ?? r4(((p.low ?? 0) + (p.high ?? 0)) / 2),
-      low: p.low ?? p.price,
-      high: p.high ?? p.price,
-      touches: p.touches ?? 2,
-      broken: Boolean(p.broken),
-    })),
+    ...rawPools.map((p) => {
+      const low = p.price_low ?? p.low ?? p.price;
+      const high = p.price_high ?? p.high ?? p.price;
+      const mid = p.price_mid ?? p.price ?? (finite(low) && finite(high) ? r4((low + high) / 2) : null);
+      return {
+        kind: p.kind ?? (p.direction > 0 ? "EQH" : "EQL"),
+        price: mid,
+        low,
+        high,
+        touches: p.touches ?? 2,
+        status: p.status ?? (p.broken ? "broken" : "intact"),
+        broken: p.status === "broken" || Boolean(p.broken),
+      };
+    }),
     ...(opts.externalPools ?? []),
   ];
 
@@ -592,8 +606,8 @@ export function buildMarketStructureFrame(candles = [], opts = {}) {
     price,
     atr,
     trend: {
-      swing_dir: smc.trend?.swing ?? 0,
-      internal_dir: smc.trend?.internal ?? 0,
+      swing_dir: normTrendDir(smc.trend?.swing),
+      internal_dir: normTrendDir(smc.trend?.internal),
       last_event: smc.structure?.at(-1) ?? null,
     },
     dealing_range: rng

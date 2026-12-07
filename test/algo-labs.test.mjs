@@ -354,3 +354,16 @@ test("AL1-2: GET /api/algo-labs and Nexus Technical › Algo Labs wiring", () =>
   const appTsx = fs.readFileSync(path.resolve("workers/xauusd-nexus-dashboard/ui/src/App.tsx"), "utf8");
   assert.ok(appTsx.includes('"algo-labs": AlgoLabs'));
 });
+
+test("AL1-3: buildMarketStructureFrame normalizes smc.trend string directions to -1/0/1 and reads smc.eq_pools", () => {
+  const bars = generateSynthetic5mBars(260, 903);
+  const frame = buildMarketStructureFrame(bars, { timeframe: "5m", detectPatterns: false });
+  assert.equal(frame.available, true);
+  assert.ok([-1, 0, 1].includes(frame.trend.swing_dir), `swing_dir must be numeric -1|0|1, got ${frame.trend.swing_dir}`);
+  assert.ok([-1, 0, 1].includes(frame.trend.internal_dir), `internal_dir must be numeric -1|0|1, got ${frame.trend.internal_dir}`);
+  assert.notEqual(frame.trend.internal_dir, 0, "trending synthetic series should emit non-zero internal_dir");
+  assert.ok(Array.isArray(frame.liquidity_l1.pools));
+  for (const p of frame.liquidity_l1.pools) {
+    assert.ok(typeof p.price === "number" && Number.isFinite(p.price), "eq_pool price must be finite");
+  }
+});
