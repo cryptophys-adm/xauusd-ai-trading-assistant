@@ -55,7 +55,8 @@ export const NAV_GROUPS: { title: string; defaultOpen?: boolean; ownerOnly?: boo
     { label: "AMD Cycle", href: "/#/amd", key: "amd", icon: Activity },
     { label: "Opening Range (ORB)", href: "/#/orb", key: "orb", icon: Sunrise },
     { label: "Chart Patterns", href: "/#/patterns", key: "patterns", icon: Shapes },
-    { label: "Harmonics", href: "/#/harmonics", key: "harmonics", icon: Triangle }
+    { label: "Harmonics", href: "/#/harmonics", key: "harmonics", icon: Triangle },
+    { label: "Algo Labs", href: "/#/algo-labs", key: "algo-labs", icon: FlaskConical }
   ] },
   // How the platform learns from its own decisions (owner 2026-11-13: "pastikan semua ada visualisasi").
   { title: "Intelligence", items: [
