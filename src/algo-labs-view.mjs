@@ -6,6 +6,9 @@ import { buildMarketStructureFrame } from "./algo-structure-frame.mjs";
 import { algoLabsMode, evaluateAlgoLabs5m, algoLabsReading } from "./algo-labs-engine.mjs";
 import { detectH4ReclaimContext, leiContextReading, readLiquidityState } from "./liquidity-lens.mjs";
 import { computeTrendSignals, trendSignalsReading } from "./trend-signals.mjs";
+import { analyzeAmd } from "./amd-analyzer.mjs";
+import { openingRanges, rangeBreakout, sessionRangeReading, h1AtrOf15 } from "./opening-range.mjs";
+import { dsEvidence } from "./zone-types.mjs";
 
 export const ALGO_LABS_VIEW_SCHEMA = "cryptophys.algo-labs-view.v1";
 const SYMBOL = "OANDA:XAUUSD";
@@ -284,28 +287,298 @@ function formatValidators(validators = {}) {
   });
 }
 
+async function kvJson(kv, key) {
+  try {
+    return parse(await kv?.get?.(key));
+  } catch {
+    return null;
+  }
+}
+
+const isoMs = (v) => {
+  if (finite(v)) return v > 1e12 ? v : v * 1000;
+  const t = Date.parse(String(v ?? ""));
+  return Number.isFinite(t) ? t : null;
+};
+
+function normClosedBars(rawBars, intervalMs, nowMs, limit = 160) {
+  const out = [];
+  for (const b of Array.isArray(rawBars) ? rawBars : []) {
+    const open = b?.open ?? b?.o;
+    const high = b?.high ?? b?.h;
+    const low = b?.low ?? b?.l;
+    const close = b?.close ?? b?.c;
+    if (![open, high, low, close].every(finite) || close <= 0) continue;
+    const closeMs = isoMs(b?.close_time) ?? (isoMs(b?.open_time) != null ? isoMs(b.open_time) + intervalMs : isoMs(b?.time) != null ? isoMs(b.time) + intervalMs : null);
+    if (closeMs == null || closeMs > nowMs) continue;
+    const openMs = isoMs(b?.open_time) ?? (closeMs - intervalMs);
+    out.push({
+      open,
+      high,
+      low,
+      close,
+      volume: finite(b?.volume ?? b?.v) ? (b.volume ?? b.v) : null,
+      open_ms: openMs,
+      close_ms: closeMs,
+      open_time: new Date(openMs).toISOString(),
+      close_time: new Date(closeMs).toISOString(),
+    });
+  }
+  out.sort((a, b) => a.close_ms - b.close_ms);
+  return out.slice(-limit);
+}
+
+/** Pure: computes previous completed UTC trading day's high/low (PDH/PDL) from closed 1H bars. */
+function computePrevDayLevels(bars1h, nowMs) {
+  if (!bars1h.length) return { pdh: null, pdl: null };
+  const todayKey = new Date(nowMs).toISOString().slice(0, 10);
+  const byDay = new Map();
+  for (const b of bars1h) {
+    const dayKey = new Date(b.open_ms).toISOString().slice(0, 10);
+    if (dayKey >= todayKey) continue;
+    const cur = byDay.get(dayKey);
+    if (!cur) byDay.set(dayKey, { high: b.high, low: b.low, count: 1 });
+    else {
+      cur.high = Math.max(cur.high, b.high);
+      cur.low = Math.min(cur.low, b.low);
+      cur.count += 1;
+    }
+  }
+  const days = [...byDay.keys()].sort();
+  const prevKey = days.at(-1);
+  if (!prevKey) return { pdh: null, pdl: null };
+  const prev = byDay.get(prevKey);
+  return prev.count >= 4 ? { pdh: r2(prev.high), pdl: r2(prev.low) } : { pdh: null, pdl: null };
+}
+
+function buildAmdDraw(amdAnalysis, bars15m, chartTimes) {
+  if (!amdAnalysis || !chartTimes.length) {
+    return { state: amdAnalysis?.state ?? "NONE", direction: 0, score: null, accumulation: null, sweep: null, mss: null, fvg: null };
+  }
+  const firstTime = chartTimes[0];
+  const lastTime = chartTimes[chartTimes.length - 1];
+  const barSec = (idx) => (Number.isInteger(idx) && idx >= 0 && idx < bars15m.length ? Math.floor(bars15m[idx].open_ms / 1000) : null);
+  const acc = amdAnalysis.accumulation ?? null;
+  const manip = amdAnalysis.manipulation ?? null;
+  const dist = amdAnalysis.distribution ?? null;
+
+  let accDraw = null;
+  if (acc && finite(acc.acc_high) && finite(acc.acc_low)) {
+    const rawStart = barSec(acc.start_idx);
+    const rawEnd = barSec(acc.end_idx);
+    if (rawStart != null && rawEnd != null && rawEnd >= firstTime) {
+      const fromS = snapToChartTime(rawStart, chartTimes);
+      const toS = snapToChartTime(rawEnd, chartTimes);
+      const untilS = snapToChartTime(Math.min(lastTime, rawEnd + 36 * 300), chartTimes);
+      if (fromS != null && toS != null && toS >= fromS) {
+        accDraw = {
+          from_s: fromS,
+          to_s: toS,
+          until_s: Math.max(toS, untilS ?? toS),
+          high: r2(acc.acc_high),
+          low: r2(acc.acc_low),
+          mid: finite(acc.acc_mid) ? r2(acc.acc_mid) : r2((acc.acc_high + acc.acc_low) / 2),
+        };
+      }
+    }
+  }
+
+  let sweepDraw = null;
+  if (manip && finite(manip.extreme_price)) {
+    const rawSweep = barSec(manip.sweep_idx);
+    if (rawSweep != null && rawSweep >= firstTime) {
+      const tS = snapToChartTime(rawSweep, chartTimes);
+      if (tS != null) {
+        sweepDraw = {
+          time_s: tS,
+          to_s: snapToChartTime(Math.min(lastTime, tS + 18 * 300), chartTimes) ?? lastTime,
+          price: r2(manip.extreme_price),
+        };
+      }
+    }
+  }
+
+  let mssDraw = null;
+  if (dist && finite(dist.mss_level)) {
+    const rawMss = barSec(dist.mss_idx);
+    if (rawMss != null && rawMss >= firstTime) {
+      const tS = snapToChartTime(rawMss, chartTimes);
+      if (tS != null) {
+        mssDraw = {
+          time_s: tS,
+          to_s: snapToChartTime(Math.min(lastTime, tS + 18 * 300), chartTimes) ?? lastTime,
+          price: r2(dist.mss_level),
+        };
+      }
+    }
+  }
+
+  let fvgDraw = null;
+  if (dist?.fvg_box && finite(dist.fvg_box.low) && finite(dist.fvg_box.high)) {
+    const rawFvg = barSec(dist.fvg_box.idx);
+    if (rawFvg != null && rawFvg >= firstTime) {
+      const fromS = snapToChartTime(rawFvg, chartTimes);
+      const toS = snapToChartTime(Math.min(lastTime, rawFvg + 24 * 300), chartTimes);
+      if (fromS != null && toS != null && toS > fromS) {
+        fvgDraw = { from_s: fromS, to_s: toS, low: r2(dist.fvg_box.low), high: r2(dist.fvg_box.high) };
+      }
+    }
+  }
+
+  return {
+    state: amdAnalysis.state ?? "NONE",
+    direction: amdAnalysis.direction === 1 ? 1 : amdAnalysis.direction === -1 ? -1 : 0,
+    score: finite(amdAnalysis.score) ? r2(amdAnalysis.score) : null,
+    accumulation: accDraw,
+    sweep: sweepDraw,
+    mss: mssDraw,
+    fvg: fvgDraw,
+  };
+}
+
+function buildOrbDraw(bars15m, chartTimes, atrH1, nowMs) {
+  if (!bars15m.length || !chartTimes.length) return { sessions: [], active_width_atr: null, active_session: null };
+  const firstTime = chartTimes[0];
+  const lastTime = chartTimes[chartTimes.length - 1];
+  const rawRanges = openingRanges(bars15m, { now: nowMs });
+  const sessions = [];
+  let activeWidthAtr = null;
+  let activeSession = null;
+
+  for (const r of rawRanges) {
+    if (!finite(r.open_ms) || !finite(r.range_end_ms)) continue;
+    let high = r.high;
+    let low = r.low;
+    let mid = r.mid;
+    let width = r.width;
+    let status = r.status;
+    // If a session's window ended earlier today but its 3 opening 15m bars are still on our 5m chart, compute its historical box cleanly.
+    if (status === "window_over" && (high == null || low == null)) {
+      const rBars = bars15m.filter((b) => b.open_ms >= r.open_ms && b.open_ms < r.range_end_ms);
+      if (rBars.length === 3) {
+        high = Math.max(...rBars.map((b) => b.high));
+        low = Math.min(...rBars.map((b) => b.low));
+        mid = (high + low) / 2;
+        width = high - low;
+      }
+    }
+    if (!finite(high) || !finite(low) || high <= low) continue;
+    const widthAtr = finite(atrH1) && atrH1 > 0 ? r2(width / atrH1) : null;
+    if (status === "ok" && widthAtr != null) {
+      activeWidthAtr = widthAtr;
+      activeSession = r.session;
+    }
+    const rawFromS = Math.floor(r.open_ms / 1000);
+    const rawToS = Math.floor((r.range_end_ms - 300_000) / 1000);
+    const rawUntilS = finite(r.end_ms) ? Math.min(lastTime, Math.floor((r.end_ms - 300_000) / 1000)) : lastTime;
+    if (rawUntilS < firstTime) continue;
+    const fromS = snapToChartTime(rawFromS, chartTimes);
+    const toS = snapToChartTime(Math.max(rawFromS, rawToS), chartTimes);
+    const untilS = snapToChartTime(Math.max(rawToS, rawUntilS), chartTimes);
+    if (fromS == null || toS == null || untilS == null) continue;
+    const brk = rangeBreakout({ ...r, status: "ok", high, low, mid, width }, bars15m, { atr: atrH1 });
+    sessions.push({
+      key: r.key,
+      session: r.session,
+      status,
+      from_s: fromS,
+      to_s: Math.max(fromS, toS),
+      until_s: Math.max(toS, untilS),
+      high: r2(high),
+      low: r2(low),
+      mid: r2(mid),
+      width_atr: widthAtr,
+      breakout: brk ? { way: brk.way, held: brk.held, invalidated: brk.invalidated, bar_s: snapToChartTime(Math.floor(brk.bar_ms / 1000), chartTimes) } : null,
+    });
+  }
+  const reading = sessionRangeReading(bars15m, { atr: atrH1 });
+  if (activeWidthAtr == null && finite(reading?.range?.width_atr)) {
+    activeWidthAtr = reading.range.width_atr;
+    activeSession = reading.session ?? activeSession;
+  }
+  return { sessions, active_width_atr: activeWidthAtr, active_session: activeSession };
+}
+
 /**
  * Pure/read-only view composer for Technical › Algo Labs (`GET /api/algo-labs`).
  */
 export async function readAlgoLabsView(env, { now = Date.now() } = {}) {
   const mode = algoLabsMode(env);
   const kv = env?.SIGNAL_CACHE;
-  const [raw5m, raw15m, raw1h, raw4h, liqState] = await Promise.all([
+  const [raw5m, raw15m, raw1h, raw4h, liqState, hud15, hud60, hud240] = await Promise.all([
     kvSeries(kv, "5m"),
     kvSeries(kv, "15m"),
     kvSeries(kv, "1h"),
     kvSeries(kv, "4h"),
     readLiquidityState(env),
+    kvJson(kv, "hud:15:latest"),
+    kvJson(kv, "hud:60:latest"),
+    kvJson(kv, "hud:240:latest"),
   ]);
 
-  const frame5m = buildMarketStructureFrame(raw5m.slice(-500), { timeframe: "5m", nowMs: now, detectPatterns: true });
+  const closed15m = normClosedBars(raw15m, 900_000, now, 160);
+  const closed1h = normClosedBars(raw1h, 3_600_000, now, 120);
+
   const frame15m = buildMarketStructureFrame(raw15m.slice(-300), { timeframe: "15m", nowMs: now, detectPatterns: false });
   const frame1h = buildMarketStructureFrame(raw1h.slice(-240), { timeframe: "1H", nowMs: now, detectPatterns: false });
+  const atrH1 = frame1h.available && finite(frame1h.atr) ? frame1h.atr : h1AtrOf15(closed15m);
+
+  // 1. Streamlined S&D external boxes from live HUD snapshots (Prophet, GMI Aegis OB, Whale, GabFX)
+  const ds = dsEvidence({
+    snapshots: { "15": hud15, "60": hud60, "240": hud240 },
+    bars15: closed15m,
+    atrH1,
+  });
+  const externalSdBoxes = (ds.boxes ?? [])
+    .filter((b) => finite(b?.bottom) && finite(b?.top) && b.top > b.bottom)
+    .map((b) => ({
+      source: `${b.source}@${b.tf}`,
+      side: b.side,
+      low: b.bottom,
+      high: b.top,
+    }));
+
+  // 2. Streamlined L1 Liquidity external pools (PDH / PDL from previous completed UTC day)
+  const { pdh, pdl } = computePrevDayLevels(closed1h, now);
+  const lastPrice = closed15m.at(-1)?.close ?? null;
+  const externalPools = [];
+  const classicLevels = [];
+  if (pdh != null) {
+    externalPools.push({ kind: "PDH", price: pdh, low: pdh, high: pdh, touches: 1, status: lastPrice != null && lastPrice > pdh ? "broken" : "intact", broken: lastPrice != null && lastPrice > pdh });
+    classicLevels.push({ label: "PDH", kind: "classic", price: pdh });
+  }
+  if (pdl != null) {
+    externalPools.push({ kind: "PDL", price: pdl, low: pdl, high: pdl, touches: 1, status: lastPrice != null && lastPrice < pdl ? "broken" : "intact", broken: lastPrice != null && lastPrice < pdl });
+    classicLevels.push({ label: "PDL", kind: "classic", price: pdl });
+  }
+
+  const frame5m = buildMarketStructureFrame(raw5m.slice(-500), {
+    timeframe: "5m",
+    nowMs: now,
+    detectPatterns: true,
+    externalSdBoxes,
+    externalPools,
+    classicLevels,
+  });
 
   const leiRaw = detectH4ReclaimContext(raw4h.slice(-120), { nowMs: now });
   const leiH4 = leiContextReading(leiRaw, env);
   const ts5mRaw = computeTrendSignals(raw5m.slice(-300), { timeframe: "5m", nowMs: now });
   const ts5m = trendSignalsReading(ts5mRaw);
+
+  // 3. Real AMD Cycle on closed 15m bars (Power of 3)
+  const htfBias = frame1h.available && frame1h.trend?.swing_dir === 1 ? "BULLISH" : frame1h.available && frame1h.trend?.swing_dir === -1 ? "BEARISH" : "NEUTRAL";
+  const amdAnalysis = closed15m.length >= 25
+    ? analyzeAmd(closed15m.slice(-120), { atr15: frame15m.available ? frame15m.atr : null, atr1h: atrH1, htfBias })
+    : { state: "INSUFFICIENT_DATA", direction: 0, score: null };
+
+  const chartBars = toChartBars(raw5m, now);
+  const chartTimes = chartBars.map((b) => b.time);
+  const lastCloseS = chartBars.length ? chartBars[chartBars.length - 1].close_s : null;
+
+  // 4. Real ORB Sessions (London & New York) + AMD draw geometry snapped onto 5m chart bars
+  const amdDraw = buildAmdDraw(amdAnalysis, closed15m.slice(-120), chartTimes);
+  const orbDraw = buildOrbDraw(closed15m, chartTimes, atrH1, now);
 
   const lensB = liqState
     ? {
@@ -317,6 +590,16 @@ export async function readAlgoLabsView(env, { now = Date.now() } = {}) {
       }
     : {};
 
+  const amdValidatorCtx = {
+    phase: amdAnalysis.state === "MANIPULATION" ? "MANIPULATION_ACTIVE" : amdAnalysis.state,
+    reclaimed: amdAnalysis.state === "DISTRIBUTION",
+    direction: amdAnalysis.direction ?? 0,
+  };
+  const orbValidatorCtx = {
+    width_atr: orbDraw.active_width_atr,
+    session: orbDraw.active_session,
+  };
+
   const evalRes = evaluateAlgoLabs5m(
     {
       frame5m,
@@ -325,6 +608,8 @@ export async function readAlgoLabsView(env, { now = Date.now() } = {}) {
       validators_ctx: {
         lensB,
         leiH4,
+        amd: amdValidatorCtx,
+        orb: orbValidatorCtx,
         trendSignals: ts5mRaw,
         priceProjection: { calibrated: false, promote_ready: false },
       },
@@ -333,9 +618,6 @@ export async function readAlgoLabsView(env, { now = Date.now() } = {}) {
   );
 
   const reading = algoLabsReading(evalRes);
-  const chartBars = toChartBars(raw5m, now);
-  const chartTimes = chartBars.map((b) => b.time);
-  const lastCloseS = chartBars.length ? chartBars[chartBars.length - 1].close_s : null;
 
   const obZones = (frame5m.ob_volume_zones ?? []).map((z) => {
     const rawOriginS = finite(z.origin_open_ms) ? Math.floor(z.origin_open_ms / 1000) : null;
@@ -356,6 +638,7 @@ export async function readAlgoLabsView(env, { now = Date.now() } = {}) {
       rel_vol_ratio: z.rel_vol_ratio,
       formation_source: z.formation_source,
       sd_confirmed: Boolean(z.sd_confirmed),
+      sd_sources: Array.isArray(z.sd_sources) ? z.sd_sources.slice(0, 4) : [],
       volume_pattern: z.volume_pattern,
       pattern_dir: z.pattern_dir,
       veto_dir: z.veto_dir,
@@ -424,6 +707,27 @@ export async function readAlgoLabsView(env, { now = Date.now() } = {}) {
     validators: formatValidators(evalRes.validators ?? {}),
     ob_matrix: obMatrix,
     ob_zones: obZones,
+    sd_streamline: {
+      external_boxes: externalSdBoxes.length,
+      confirmed_ob_count: obZones.filter((z) => z.sd_confirmed).length,
+      watch_only_count: (frame5m.watch_only_sd ?? []).length,
+      watch_only_sd: (frame5m.watch_only_sd ?? []).slice(0, 6).map((w) => ({
+        source: w.source,
+        side: w.side,
+        low: r2(w.low),
+        high: r2(w.high),
+      })),
+    },
+    liquidity_streamline: {
+      l1_intact_count: (frame5m.liquidity_l1?.intact_pools ?? []).length,
+      pdh,
+      pdl,
+      reclaim_sweeps_count: (frame5m.liquidity_l1?.reclaim_sweeps ?? []).length,
+      lens_b_healthy: !(lensB.spread_spike || lensB.thin_market || lensB.rollover),
+      lei_h4_bias: leiH4?.active ? leiH4.bias : "idle",
+    },
+    amd_draw: amdDraw,
+    orb_draw: orbDraw,
     harmonics_draw: harmonicsDraw,
     chart_patterns_draw: chartPatternsDraw,
     intact_pools: (frame5m.liquidity_l1?.intact_pools ?? []).slice(0, 8).map((p) => ({
