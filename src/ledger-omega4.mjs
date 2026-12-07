@@ -804,7 +804,7 @@ export async function sha256Hex(text) {
  * it from the source and fails, printing the new value, until a change to any function above updates it here. It is
  * informational: the era records it, and a new code hash with the same behaviour carries the era over (nextEra).
  */
-export const ENGINE_CODE_HASH = "f655bd9fd86b98172feed94171829e58631ae4288b632be0811c1ee132b015b5";
+export const ENGINE_CODE_HASH = "dfea22837ccefb9dc2a5ae1bf5015a52e114817f75f6482439227591480ceaad";
 /**
  * The engine's behaviour fingerprint: the SHA-256 of its outputs over the committed fixtures with every switch at its
  * default (OMEGA_DEFAULTS), as test/fixtures/engine-behaviour.mjs engineBehaviourSource writes them:
