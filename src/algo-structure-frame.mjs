@@ -242,6 +242,10 @@ export function enrichOrderBlocksDualSpan(boxes, bars, opts = {}) {
       }
     }
 
+    const obBar = bars[originIdx];
+    const originCloseMs = finite(obBar?.t) ? obBar.t : null;
+    const originOpenMs = finite(obBar?.ot) ? obBar.ot : originCloseMs != null ? originCloseMs - 300_000 : null;
+
     return {
       kind: box.kind,
       state: box.state,
@@ -252,6 +256,8 @@ export function enrichOrderBlocksDualSpan(boxes, bars, opts = {}) {
       mid: r4(mid),
       mitigation_pct: finite(box.mitigation_pct) ? box.mitigation_pct : 0,
       origin_idx: originIdx,
+      origin_open_ms: originOpenMs,
+      origin_close_ms: originCloseMs,
       break_idx: breakIdx,
       breaker_idx: breakerIdx,
       formation_buy_pct: formationBuyPct,
@@ -560,20 +566,30 @@ export function buildMarketStructureFrame(candles = [], opts = {}) {
   // Reclaim-only sweeps (AL-D4 / LEI-D2)
   const reclaimSweeps = (smc.sweeps ?? []).filter((s) => s && s.direction !== 0);
 
-  // Optional auto-detection of Harmonic & Chart Patterns on the same closed bars if caller didn't pre-supply
+  const tfSec = timeframe === "15m" ? 900 : timeframe === "1H" || timeframe === "1h" ? 3600 : timeframe === "4H" || timeframe === "4h" ? 14400 : 300;
+  const barOpenS = bars.map((b) =>
+    finite(b?.ot) ? Math.floor(b.ot / 1000) : finite(b?.t) ? Math.floor(b.t / 1000) - tfSec : null,
+  );
+
+  // Optional auto-detection of Harmonic & Chart Patterns on the exact same causal closed `bars` so indices align 1:1
   let harmonics = Array.isArray(opts.harmonics) ? opts.harmonics : [];
   if (!opts.harmonics && opts.detectPatterns !== false && bars.length >= 50) {
     try {
-      const det = detectHarmonicPatterns(candles.slice(-maxBars), { timeframe, atr });
+      const det = detectHarmonicPatterns(bars, { timeframe, atr });
       if (det?.status === "ok") harmonics = det.patterns ?? [];
     } catch {
       harmonics = [];
     }
   }
+  const harmonicsEnriched = harmonics.map((h) => {
+    if (!h || isDeadHarmonicState(h.state)) return h;
+    const t = h.targets ?? (h.state === "D_IN_PRZ" || h.state === "REVERSAL_CONFIRMED" ? harmonicTargets(h, bars, { from: "d" }) : null);
+    return t ? { ...h, targets: t } : h;
+  });
   let chartPatterns = Array.isArray(opts.chartPatterns) ? opts.chartPatterns : [];
   if (!opts.chartPatterns && opts.detectPatterns !== false && bars.length >= 40) {
     try {
-      chartPatterns = detectPatterns(candles.slice(-maxBars), { max: 5, recent: 20 }) ?? [];
+      chartPatterns = detectPatterns(bars, { max: 5, recent: 20 }) ?? [];
     } catch {
       chartPatterns = [];
     }
@@ -584,8 +600,8 @@ export function buildMarketStructureFrame(candles = [], opts = {}) {
     atr,
     pools,
     zones: deduped.zones,
-    harmonics,
-    harmonicBars: candles.slice(-maxBars),
+    harmonics: harmonicsEnriched,
+    harmonicBars: bars,
     chartPatterns,
     classicLevels: opts.classicLevels ?? [],
   });
@@ -602,6 +618,7 @@ export function buildMarketStructureFrame(candles = [], opts = {}) {
     available: true,
     timeframe,
     bar_count: bars.length,
+    bar_open_s: barOpenS,
     last_close_ms: lastBar.t ?? null,
     price,
     atr,
@@ -627,7 +644,7 @@ export function buildMarketStructureFrame(candles = [], opts = {}) {
       intact_pools: pools.filter((p) => !p.broken),
       reclaim_sweeps: reclaimSweeps,
     },
-    harmonics,
+    harmonics: harmonicsEnriched,
     chart_patterns: chartPatterns,
     target_confluence: targetConfluence,
   };

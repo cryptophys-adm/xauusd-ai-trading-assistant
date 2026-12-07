@@ -23,7 +23,7 @@ import {
 } from "../scripts/algo-labs-study.mjs";
 import { priceKeysIn } from "../src/cfc-pack.mjs";
 import { engineCodeSource, ENGINE_CODE_HASH } from "../src/ledger-omega4.mjs";
-import { ALGO_LABS_VIEW_SCHEMA, readAlgoLabsView } from "../src/algo-labs-view.mjs";
+import { ALGO_LABS_VIEW_SCHEMA, readAlgoLabsView, extractAlgoTick } from "../src/algo-labs-view.mjs";
 
 test("AL0-1: algoLabsMode defaults to off and accepts off/paper/demo/live", () => {
   assert.equal(algoLabsMode({}), "off");
@@ -336,9 +336,11 @@ test("AL1-1: readAlgoLabsView returns view schema, 7 validators, 2x2 OB matrix, 
   assert.equal(view.schema, ALGO_LABS_VIEW_SCHEMA);
   assert.equal(view.mode, "paper");
   assert.equal(view.validators.length, 7);
-  assert.ok(view.bars.length > 0 && view.bars.length <= 160);
+  assert.ok(view.bars.length > 0 && view.bars.length <= 220);
   assert.ok(Array.isArray(view.ob_matrix.support_confluence));
   assert.ok(Array.isArray(view.ob_matrix.bearish_divergence));
+  assert.ok(Array.isArray(view.harmonics_draw));
+  assert.ok(Array.isArray(view.chart_patterns_draw));
   assert.deepEqual(priceKeysIn(view.evaluation.reading), []);
 });
 
@@ -366,4 +368,51 @@ test("AL1-3: buildMarketStructureFrame normalizes smc.trend string directions to
   for (const p of frame.liquidity_l1.pools) {
     assert.ok(typeof p.price === "number" && Number.isFinite(p.price), "eq_pool price must be finite");
   }
+});
+
+test("AL1-4: extractAlgoTick returns strictly price-only quote and drops account fields", () => {
+  const tick = extractAlgoTick(
+    {
+      connected: true,
+      server: "SecretBroker-Live",
+      account: { login: 123456, balance: 50000, equity: 50200 },
+      positions: [{ ticket: 99 }],
+      symbol: { name: "XAUUSD", bid: 4410.25, ask: 4410.55 },
+    },
+    { source: "feed", now: 1_700_000_000_000 },
+  );
+  assert.deepEqual(tick, {
+    symbol: "OANDA:XAUUSD",
+    bid: 4410.25,
+    ask: 4410.55,
+    mid: 4410.4,
+    spread: 0.3,
+    at_ms: 1_700_000_000_000,
+    source: "feed",
+  });
+  assert.equal(extractAlgoTick({ symbol: { bid: 0, ask: 4410 } }), null);
+  assert.equal(extractAlgoTick({ symbol: { bid: 4412, ask: 4410 } }), null);
+  assert.equal(extractAlgoTick(null), null);
+});
+
+test("AL1-5: OB origin_time_s snaps to drawn chart bars and AlgoLabs uses fullZone OB bars + algo-tick push", async () => {
+  const bars5m = generateSynthetic5mBars(260, 903);
+  const kv = {
+    async get(key) {
+      if (key.endsWith("|5m")) return JSON.stringify(bars5m);
+      return JSON.stringify(bars5m.filter((_, i) => i % 3 === 0));
+    },
+  };
+  const view = await readAlgoLabsView({ SIGNAL_CACHE: kv }, { now: Date.parse(bars5m.at(-1).close_time) + 1000 });
+  const chartTimeSet = new Set(view.bars.map((b) => b.time));
+  for (const z of view.ob_zones) {
+    if (z.origin_time_s != null) {
+      assert.ok(chartTimeSet.has(z.origin_time_s), `origin_time_s ${z.origin_time_s} must snap to a drawn bar`);
+    }
+  }
+  const algoTsx = fs.readFileSync(path.resolve("workers/xauusd-nexus-dashboard/ui/src/pages/AlgoLabs.tsx"), "utf8");
+  assert.ok(algoTsx.includes('usePush<AlgoTick>("algo-tick")'), "AlgoLabs subscribes to algo-tick stream");
+  assert.ok(algoTsx.includes("fullZone: true"), "AlgoLabs enables opt-in full-zone OB volume bar");
+  assert.ok(algoTsx.includes("harmonics_draw"), "AlgoLabs draws real harmonic pattern geometry");
+  assert.ok(algoTsx.includes("chart_patterns_draw"), "AlgoLabs draws real chart pattern geometry");
 });

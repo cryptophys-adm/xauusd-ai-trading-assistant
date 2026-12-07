@@ -268,7 +268,7 @@ import { readOrbView } from "./orb-view.mjs";
 import { AMD_TF_KEYS, amdTfOf, readAmdView } from "./amd-view.mjs";
 import { readHarmonicsView } from "./harmonics-view.mjs";
 import { readSmcStructureView } from "./smc-structure-view.mjs";
-import { readAlgoLabsView } from "./algo-labs-view.mjs";
+import { readAlgoLabsView, extractAlgoTick } from "./algo-labs-view.mjs";
 import { readGatingView } from "./gating-view.mjs";
 import { runCotStep } from "./positioning-lens.mjs";
 import { runCmcUsdtStep } from "./cmc-usdt-shadow.mjs";
@@ -1819,6 +1819,26 @@ async function publishOmegaOverview(env: Env, state: unknown = null): Promise<vo
   }
 }
 
+/**
+ * xauusd#903 (Algo Labs live tick): publishes a price-only quote snapshot to PushHub topic `algo-tick`
+ * only while at least one Algo Labs page subscribes. Prefers data-only feed bridge ticks when fresh (<20s)
+ * so the chart stays on feed scale; falls back to bridge ticks otherwise. Never throws; zero account data.
+ */
+let lastAlgoFeedTickMs = 0;
+async function publishAlgoTick(env: Env, state: unknown = null, source: "feed" | "bridge" = "feed"): Promise<void> {
+  try {
+    const now = Date.now();
+    if (source === "bridge" && now - lastAlgoFeedTickMs < 20_000) return;
+    const tick = extractAlgoTick(state, { source, now });
+    if (!tick) return;
+    if (source === "feed") lastAlgoFeedTickMs = now;
+    if (!(await hubSubscribers(env, "algo-tick"))) return;
+    await publishSnapshot(env, "algo-tick", tick);
+  } catch (e) {
+    console.warn("algo_tick_push_failed", e instanceof Error ? e.message : String(e));
+  }
+}
+
 export class OmegaGateway extends WorkerEntrypoint<Env> {
   /**
    * FS1 (src/feature-switch-store.mjs): this call's env with the owner's feature-switch overrides, resolved once on a copy
@@ -2047,7 +2067,9 @@ export class OmegaGateway extends WorkerEntrypoint<Env> {
   /** F1: a data-only feed bridge's sync (POST /api/bridge/feed-sync, the feed's own service token). Never returns intents. */
   async feedSync(input: { bridgeId?: unknown; state?: unknown; publicKey?: unknown; kid?: unknown; bridgeVersion?: unknown; corpus?: unknown; corpusMacro?: unknown }): Promise<JsonObject> {
     await this.fs();
-    return feedSync(this.env, (input ?? {}) as Record<string, unknown>) as Promise<JsonObject>;
+    const result = await feedSync(this.env, (input ?? {}) as Record<string, unknown>) as JsonObject;
+    if (result?.ok !== false) this.ctx.waitUntil(publishAlgoTick(this.env, input?.state ?? null, "feed"));
+    return result;
   }
   async setFeedConnection(input: { bridgeId?: unknown; envelope?: unknown; server?: unknown; actor: string }): Promise<JsonObject> {
     await this.fs();
@@ -2065,7 +2087,10 @@ export class OmegaGateway extends WorkerEntrypoint<Env> {
     await this.fs();
     const result = await bridgeSync(this.env, input ?? {}) as JsonObject;
     // The bridge gets its answer at once; the open Omega pages get the new state after it.
-    if (result?.ok !== false) this.ctx.waitUntil(publishOmegaOverview(this.env, input?.state ?? null));
+    if (result?.ok !== false) {
+      this.ctx.waitUntil(publishOmegaOverview(this.env, input?.state ?? null));
+      this.ctx.waitUntil(publishAlgoTick(this.env, input?.state ?? null, "bridge"));
+    }
     // A soft downgrade waiting for the profile council (ADR-0020 Amendment 5, about 2 minutes): convened now, after the
     // answer. If it does not finish, the next syncs apply the downgrade once PENDING_DOWNGRADE_MAX_MS has passed.
     if (result?.profile_review_started === true) {
