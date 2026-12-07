@@ -19,12 +19,15 @@ export const PUSH_TOPICS = Object.freeze({
   decision: "/api/conclusion/global",
   // The Omega overview (account data): subscribed only through Omega's own route (/omega/api/push), which
   // checks the person's Access identity like /omega/api/overview; never through Nexus' /api/stream.
-  "omega-overview": "/omega/api/overview"
+  "omega-overview": "/omega/api/overview",
+  // Algo Labs live price tick (xauusd#903): price-only quote ({ symbol, bid, ask, mid, spread, at_ms, source }),
+  // zero account or broker data; published only while at least one Algo Labs page subscribes.
+  "algo-tick": "/api/algo-labs"
 });
 /** The topics Nexus' own /api/stream may subscribe to (behind the edge Access sign-in only). */
-export const NEXUS_STREAM_TOPICS = Object.freeze(["war-room", "threads", "decision"]);
+export const NEXUS_STREAM_TOPICS = Object.freeze(["war-room", "threads", "decision", "algo-tick"]);
 /** A topic whose stored snapshot is sent on connect only while fresh (ms); others always. */
-export const FRESH_ON_CONNECT_MS = Object.freeze({ "omega-overview": 60_000 });
+export const FRESH_ON_CONNECT_MS = Object.freeze({ "omega-overview": 60_000, "algo-tick": 60_000 });
 const MAX_SNAPSHOT_BYTES = 512 * 1024;
 const storageKey = (topic) => `topic:${topic}`;
 

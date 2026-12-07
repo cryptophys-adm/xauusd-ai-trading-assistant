@@ -8,7 +8,7 @@ import type { CanvasRenderingTarget2D } from "fancy-canvas";
  * - `from`: the band starts at this bar's time instead of the left edge (a whale zone since it formed);
  * - `text`: the label's colour (a text token; default the zone's colour), drawn with a dark halo above the candles.
  */
-export type ChartZone = { low: number; high: number; color: string; alpha: number; label: string; outline?: boolean; dash?: number[]; from?: Time; text?: string; vol?: ZoneVol };
+export type ChartZone = { low: number; high: number; color: string; alpha: number; label: string; outline?: boolean; dash?: number[]; from?: Time; to?: Time; text?: string; vol?: ZoneVol };
 
 /**
  * An order block's volume on the Market structure chart (owner 2026-12-02, "anchored" mode only; lib/smc.ts obZoneVol):
@@ -17,9 +17,11 @@ export type ChartZone = { low: number; high: number; color: string; alpha: numbe
  * - `buy`: the buy share (0..1) of the thin two-tone bar inside the box, buy in `buyColor`, sell in `sellColor`; null: no bar;
  * - `share`, `shareText`: the box's share of every box drawn, one bar in the distribution column at the right edge (wide
  *   charts only), at the box's height, its length proportional to the share; `partial`: some boxes have no volume;
- * - `text2`: the quiet text colour of the labels and the column.
+ * - `text2`: the quiet text colour of the labels and the column;
+ * - `fullZone` (opt-in, Algo Labs): enlarge the Buy%/Sell% split bar to fill the entire OB zone height (`top..bottom`)
+ *   instead of a 3px stripe, and render `highText` / `lowText` price tags on the upper and lower zone boundaries.
  */
-export type ZoneVol = { text: string; buy: number | null; share: number | null; shareText: string; partial: boolean; buyColor: string; sellColor: string; text2: string };
+export type ZoneVol = { text: string; buy: number | null; share: number | null; shareText: string; partial: boolean; buyColor: string; sellColor: string; text2: string; fullZone?: boolean; highText?: string; lowText?: string };
 /** The distribution column's width (CSS pixels): IntelChart's line labels keep clear of it (its `gutterPx`). */
 export const OB_COLUMN_W = 64;
 /** Narrower charts (a phone) draw no distribution column and no merged label: the page's table carries the numbers. */
@@ -126,7 +128,8 @@ class ZonesRenderer implements ISeriesPrimitivePaneRenderer {
         const top = Math.min(yHigh, yLow), bottom = Math.max(yHigh, yLow);
         if (bottom < 0 || top > H) return null;
         const left = z.from != null ? ts?.timeToCoordinate(z.from) ?? 0 : 0;
-        return { z, top, bottom, left };
+        const rightEdge = z.to != null ? ts?.timeToCoordinate(z.to) ?? W : W;
+        return { z, top, bottom, left, rightEdge };
       });
       const halo = (text: string, x: number, y: number, color: string) => {
         ctx.lineWidth = 3;
@@ -147,6 +150,45 @@ class ZonesRenderer implements ISeriesPrimitivePaneRenderer {
       const inside = new Set<ChartZone>();
       for (const g of vols) {
         const v = g.z.vol, h = g.bottom - g.top;
+        const zRight = Math.min(right, g.rightEdge);
+        if (v.fullZone) {
+          const x0 = Math.max(0, g.left) + 6;
+          // Explicit upper & lower boundary price tags on the OB edges (Algo Labs opt-in).
+          const edgeFs = Math.max(8, fs - 1);
+          ctx.font = `${edgeFs}px ui-monospace, JetBrains Mono, monospace`;
+          const tryBoundary = (txt: string | undefined, yPos: number) => {
+            if (!txt) return;
+            const bw = ctx.measureText(txt).width;
+            const bx = Math.max(x0, zRight - bw - 6);
+            if (bx + bw > zRight - 2 || yPos - edgeFs < 1 || yPos > H - 2) return;
+            const box = { x0: bx - 1, y0: yPos - edgeFs - 1, x1: bx + bw + 1, y1: yPos + 0.3 * edgeFs + 1 };
+            if (!placed.some((p) => hit(p, box))) {
+              halo(txt, bx, yPos, v.text2);
+              placed.push(box);
+            }
+          };
+          if (h >= edgeFs * 2 + 4) {
+            tryBoundary(v.highText, g.top + edgeFs + 1);
+            tryBoundary(v.lowText, g.bottom - 2);
+          } else {
+            tryBoundary(v.highText && v.lowText ? `${v.lowText}–${v.highText}` : (v.highText ?? v.lowText), g.top - 2);
+          }
+          ctx.font = `600 ${fs}px ui-monospace, JetBrains Mono, monospace`;
+          const w = ctx.measureText(v.text).width;
+          // Centered bold Buy% / Sell% text inside the full-height OB zone when tall enough.
+          if (h >= fs + 4 && g.top >= 0 && g.bottom <= H && x0 + w <= zRight - 4) {
+            const x = x0;
+            const y = Math.round((g.top + g.bottom) / 2 + fs * 0.35);
+            const box = { x0: x - 1, y0: y - fs - 1, x1: x + w + 1, y1: y + 0.3 * fs + 1 };
+            if (x >= 3 && !placed.some((p) => hit(p, box))) {
+              halo(v.text, x, y, g.z.text ?? v.text2);
+              placed.push(box);
+              inside.add(g.z);
+            }
+          }
+          ctx.font = `${fs}px ui-monospace, JetBrains Mono, monospace`;
+          continue;
+        }
         const barH = h >= 8 ? 3 : 2;
         const x0 = Math.max(0, g.left) + 6;
         const w = ctx.measureText(v.text).width;
@@ -213,24 +255,45 @@ class ZonesRenderer implements ISeriesPrimitivePaneRenderer {
         const height = Math.max(Math.round(2 * vr), Math.round(Math.abs(yLow - yHigh) * vr));
         if (top + height < 0 || top > bitmapSize.height) continue;
         const fromX = z.from != null && timeScale ? timeScale.timeToCoordinate(z.from) : null;
+        const toX = z.to != null && timeScale ? timeScale.timeToCoordinate(z.to) : null;
         const x0 = fromX != null ? Math.max(0, Math.round(fromX * hr)) : 0;
-        const w = bitmapSize.width - x0;
-        const edge = Math.max(1, Math.round(vr));
-        if (!z.outline) {
+        const x1 = toX != null ? Math.max(x0 + Math.round(4 * hr), Math.min(bitmapSize.width, Math.round(toX * hr))) : bitmapSize.width;
+        const w = Math.max(0, x1 - x0);
+        const edge = Math.max(1, Math.round((z.vol?.fullZone ? 1.5 : 1) * vr));
+        if (z.vol?.fullZone && typeof z.vol.buy === "number") {
+          // Full-zone Buy% / Sell% volume bar filling the exact OB height (`top..top+height`).
+          const buyShare = Math.max(0, Math.min(1, z.vol.buy));
+          const splitW = Math.round(w * buyShare);
+          const fillAlpha = z.outline ? Math.min(0.28, Math.max(0.14, z.alpha * 1.15)) : Math.min(0.42, Math.max(0.2, z.alpha * 1.9));
+          if (splitW > 0) {
+            ctx.fillStyle = rgba(z.vol.buyColor, fillAlpha);
+            ctx.fillRect(x0, top, splitW, height);
+          }
+          if (w - splitW > 0) {
+            ctx.fillStyle = rgba(z.vol.sellColor, fillAlpha);
+            ctx.fillRect(x0 + splitW, top, w - splitW, height);
+          }
+          if (splitW > 0 && splitW < w) {
+            ctx.fillStyle = "rgba(255, 255, 255, 0.48)";
+            ctx.fillRect(x0 + splitW, top, Math.max(1, Math.round(hr)), height);
+          }
+        } else if (!z.outline) {
           ctx.fillStyle = rgba(z.color, z.alpha);
           ctx.fillRect(x0, top, w, height);
         }
-        ctx.fillStyle = rgba(z.color, Math.min(1, z.alpha * (z.outline ? 1 : 2.2)));
+        ctx.fillStyle = rgba(z.color, Math.min(1, z.alpha * (z.outline ? 1 : z.vol?.fullZone ? 3.5 : 2.2)));
         if (z.dash?.length) {
           ctx.strokeStyle = ctx.fillStyle;
           ctx.lineWidth = edge;
           ctx.setLineDash(z.dash.map((d) => d * hr));
-          for (const y of [top + edge / 2, top + height - edge / 2]) { ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(bitmapSize.width, y); ctx.stroke(); }
+          for (const y of [top + edge / 2, top + height - edge / 2]) { ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke(); }
           ctx.setLineDash([]);
+          if (z.vol?.fullZone) ctx.fillRect(x0, top, edge, height);
         } else {
           ctx.fillRect(x0, top, w, edge);
           ctx.fillRect(x0, top + height - edge, w, edge);
-          if (z.outline) { ctx.fillRect(x0, top, edge, height); ctx.fillRect(bitmapSize.width - edge, top, edge, height); }
+          if (z.outline || z.vol?.fullZone) ctx.fillRect(x0, top, edge, height);
+          if (z.outline) ctx.fillRect(x1 - edge, top, edge, height);
         }
         if (!anchored && top - lastLabel >= Math.round(13 * vr)) {
           ctx.fillStyle = rgba(z.color, 0.95);
