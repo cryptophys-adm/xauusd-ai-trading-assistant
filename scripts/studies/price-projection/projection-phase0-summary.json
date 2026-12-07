@@ -1,0 +1,612 @@
+{
+  "generated_at": "2026-12-07T14:20:00.000Z",
+  "source": "OANDA:XAUUSD (KV market-data:v2:series)",
+  "timeframes": {
+    "15m": {
+      "range": {
+        "start": "2026-11-05T15:30:00.000Z",
+        "end": "2026-12-07T14:15:00.000Z",
+        "total_candles": 2000
+      },
+      "report": {
+        "schema": "cryptophys.price-projection-study.v2",
+        "timeframe": "15m",
+        "synthetic": false,
+        "total_bars": 2000,
+        "available": true,
+        "interval_s": 900,
+        "origins": 474,
+        "horizon_observations": 3318,
+        "coverage_80": 0.9144,
+        "coverage_50": 0.6983,
+        "crps_model_atr": 1.710513,
+        "crps_rw_atr": 1.35904,
+        "crps_skill_score": -0.2586,
+        "crps_baseline": "log-normal random walk, mu = 0, sigma = ATR(14) / close per bar",
+        "waypoint_ece": 0.1425,
+        "waypoint_touch_samples": 1149,
+        "waypoint_touch_by_role": {
+          "pullback": {
+            "n": 343,
+            "mean_p": 0.8207,
+            "hit_rate": 0.758
+          },
+          "target": {
+            "n": 294,
+            "mean_p": 0.8206,
+            "hit_rate": 0.6327
+          },
+          "invalidation": {
+            "n": 363,
+            "mean_p": 0.3327,
+            "hit_rate": 0.1956
+          },
+          "alt_target": {
+            "n": 149,
+            "mean_p": 0.4778,
+            "hit_rate": 0.2282
+          }
+        },
+        "folds": {
+          "k": 5,
+          "label_bars": 24,
+          "embargo_bars": 24,
+          "rows": [
+            {
+              "origins": 95,
+              "purged_train": 367,
+              "coverage_80": 0.9068,
+              "chosen_scale": 0.7
+            },
+            {
+              "origins": 95,
+              "purged_train": 361,
+              "coverage_80": 0.9549,
+              "chosen_scale": 0.7
+            },
+            {
+              "origins": 95,
+              "purged_train": 361,
+              "coverage_80": 0.9248,
+              "chosen_scale": 0.7
+            },
+            {
+              "origins": 95,
+              "purged_train": 361,
+              "coverage_80": 0.8917,
+              "chosen_scale": 0.7
+            },
+            {
+              "origins": 94,
+              "purged_train": 374,
+              "coverage_80": 0.8936,
+              "chosen_scale": 0.7
+            }
+          ],
+          "in_band": 0,
+          "pbo_sigma_scale": 0
+        },
+        "sigma_scale": {
+          "grid": [
+            0.5,
+            0.6,
+            0.7,
+            0.8,
+            0.9,
+            1,
+            1.1,
+            1.2
+          ],
+          "as_built": 1,
+          "crps_best": 0.7
+        },
+        "by_horizon": [
+          {
+            "h": 1,
+            "n": 474,
+            "coverage_80": 0.9557,
+            "coverage_50": 0.8291
+          },
+          {
+            "h": 2,
+            "n": 474,
+            "coverage_80": 0.9641,
+            "coverage_50": 0.7996
+          },
+          {
+            "h": 4,
+            "n": 474,
+            "coverage_80": 0.9494,
+            "coverage_50": 0.7785
+          },
+          {
+            "h": 8,
+            "n": 474,
+            "coverage_80": 0.9241,
+            "coverage_50": 0.7278
+          },
+          {
+            "h": 12,
+            "n": 474,
+            "coverage_80": 0.9093,
+            "coverage_50": 0.635
+          },
+          {
+            "h": 16,
+            "n": 474,
+            "coverage_80": 0.8671,
+            "coverage_50": 0.5886
+          },
+          {
+            "h": 24,
+            "n": 474,
+            "coverage_80": 0.8312,
+            "coverage_50": 0.5295
+          }
+        ],
+        "gates": {
+          "coverage_80_ok": false,
+          "coverage_50_ok": false,
+          "crps_skill_positive": false,
+          "waypoint_ece_ok": false,
+          "folds_ok": false,
+          "promote_ready": false
+        },
+        "verdict": "hold"
+      }
+    },
+    "1H": {
+      "range": {
+        "start": "2026-10-06T22:00:00.000Z",
+        "end": "2026-12-07T14:00:00.000Z",
+        "total_candles": 1000
+      },
+      "report": {
+        "schema": "cryptophys.price-projection-study.v2",
+        "timeframe": "1H",
+        "synthetic": false,
+        "total_bars": 1000,
+        "available": true,
+        "interval_s": 3600,
+        "origins": 448,
+        "horizon_observations": 3136,
+        "coverage_80": 0.933,
+        "coverage_50": 0.7006,
+        "crps_model_atr": 1.546979,
+        "crps_rw_atr": 1.298165,
+        "crps_skill_score": -0.1917,
+        "crps_baseline": "log-normal random walk, mu = 0, sigma = ATR(14) / close per bar",
+        "waypoint_ece": 0.1391,
+        "waypoint_touch_samples": 980,
+        "waypoint_touch_by_role": {
+          "pullback": {
+            "n": 323,
+            "mean_p": 0.8274,
+            "hit_rate": 0.7399
+          },
+          "target": {
+            "n": 299,
+            "mean_p": 0.8352,
+            "hit_rate": 0.6154
+          },
+          "invalidation": {
+            "n": 245,
+            "mean_p": 0.4135,
+            "hit_rate": 0.3265
+          },
+          "alt_target": {
+            "n": 113,
+            "mean_p": 0.4874,
+            "hit_rate": 0.3009
+          }
+        },
+        "folds": {
+          "k": 5,
+          "label_bars": 24,
+          "embargo_bars": 24,
+          "rows": [
+            {
+              "origins": 90,
+              "purged_train": 334,
+              "coverage_80": 0.9429,
+              "chosen_scale": 0.7
+            },
+            {
+              "origins": 90,
+              "purged_train": 322,
+              "coverage_80": 0.9349,
+              "chosen_scale": 0.7
+            },
+            {
+              "origins": 90,
+              "purged_train": 322,
+              "coverage_80": 0.9365,
+              "chosen_scale": 0.7
+            },
+            {
+              "origins": 89,
+              "purged_train": 323,
+              "coverage_80": 0.9374,
+              "chosen_scale": 0.7
+            },
+            {
+              "origins": 89,
+              "purged_train": 347,
+              "coverage_80": 0.9133,
+              "chosen_scale": 0.7
+            }
+          ],
+          "in_band": 0,
+          "pbo_sigma_scale": 0
+        },
+        "sigma_scale": {
+          "grid": [
+            0.5,
+            0.6,
+            0.7,
+            0.8,
+            0.9,
+            1,
+            1.1,
+            1.2
+          ],
+          "as_built": 1,
+          "crps_best": 0.7
+        },
+        "by_horizon": [
+          {
+            "h": 1,
+            "n": 448,
+            "coverage_80": 0.9576,
+            "coverage_50": 0.8237
+          },
+          {
+            "h": 2,
+            "n": 448,
+            "coverage_80": 0.9598,
+            "coverage_50": 0.8036
+          },
+          {
+            "h": 4,
+            "n": 448,
+            "coverage_80": 0.9487,
+            "coverage_50": 0.7634
+          },
+          {
+            "h": 8,
+            "n": 448,
+            "coverage_80": 0.9375,
+            "coverage_50": 0.6942
+          },
+          {
+            "h": 12,
+            "n": 448,
+            "coverage_80": 0.9196,
+            "coverage_50": 0.6317
+          },
+          {
+            "h": 18,
+            "n": 448,
+            "coverage_80": 0.9174,
+            "coverage_50": 0.6138
+          },
+          {
+            "h": 24,
+            "n": 448,
+            "coverage_80": 0.8906,
+            "coverage_50": 0.5737
+          }
+        ],
+        "gates": {
+          "coverage_80_ok": false,
+          "coverage_50_ok": false,
+          "crps_skill_positive": false,
+          "waypoint_ece_ok": false,
+          "folds_ok": false,
+          "promote_ready": false
+        },
+        "verdict": "hold"
+      }
+    },
+    "4H": {
+      "range": {
+        "start": "2026-08-12T05:00:00.000Z",
+        "end": "2026-12-07T14:00:00.000Z",
+        "total_candles": 500
+      },
+      "report": {
+        "schema": "cryptophys.price-projection-study.v2",
+        "timeframe": "4H",
+        "synthetic": false,
+        "total_bars": 500,
+        "available": true,
+        "interval_s": 14400,
+        "origins": 402,
+        "horizon_observations": 2814,
+        "coverage_80": 0.9385,
+        "coverage_50": 0.7029,
+        "crps_model_atr": 1.25518,
+        "crps_rw_atr": 1.059557,
+        "crps_skill_score": -0.1846,
+        "crps_baseline": "log-normal random walk, mu = 0, sigma = ATR(14) / close per bar",
+        "waypoint_ece": 0.1439,
+        "waypoint_touch_samples": 1010,
+        "waypoint_touch_by_role": {
+          "pullback": {
+            "n": 324,
+            "mean_p": 0.8007,
+            "hit_rate": 0.713
+          },
+          "target": {
+            "n": 225,
+            "mean_p": 0.8194,
+            "hit_rate": 0.6089
+          },
+          "invalidation": {
+            "n": 328,
+            "mean_p": 0.3419,
+            "hit_rate": 0.2165
+          },
+          "alt_target": {
+            "n": 133,
+            "mean_p": 0.3817,
+            "hit_rate": 0.203
+          }
+        },
+        "folds": {
+          "k": 5,
+          "label_bars": 18,
+          "embargo_bars": 18,
+          "rows": [
+            {
+              "origins": 81,
+              "purged_train": 285,
+              "coverage_80": 0.9718,
+              "chosen_scale": 0.7
+            },
+            {
+              "origins": 81,
+              "purged_train": 267,
+              "coverage_80": 0.9788,
+              "chosen_scale": 0.7
+            },
+            {
+              "origins": 80,
+              "purged_train": 268,
+              "coverage_80": 0.9857,
+              "chosen_scale": 0.6
+            },
+            {
+              "origins": 80,
+              "purged_train": 268,
+              "coverage_80": 0.8661,
+              "chosen_scale": 0.6
+            },
+            {
+              "origins": 80,
+              "purged_train": 304,
+              "coverage_80": 0.8893,
+              "chosen_scale": 0.6
+            }
+          ],
+          "in_band": 0,
+          "pbo_sigma_scale": 0.2
+        },
+        "sigma_scale": {
+          "grid": [
+            0.5,
+            0.6,
+            0.7,
+            0.8,
+            0.9,
+            1,
+            1.1,
+            1.2
+          ],
+          "as_built": 1,
+          "crps_best": 0.7
+        },
+        "by_horizon": [
+          {
+            "h": 1,
+            "n": 402,
+            "coverage_80": 0.9602,
+            "coverage_50": 0.7761
+          },
+          {
+            "h": 2,
+            "n": 402,
+            "coverage_80": 0.9602,
+            "coverage_50": 0.7562
+          },
+          {
+            "h": 4,
+            "n": 402,
+            "coverage_80": 0.9527,
+            "coverage_50": 0.7413
+          },
+          {
+            "h": 6,
+            "n": 402,
+            "coverage_80": 0.9328,
+            "coverage_50": 0.699
+          },
+          {
+            "h": 10,
+            "n": 402,
+            "coverage_80": 0.9303,
+            "coverage_50": 0.6791
+          },
+          {
+            "h": 14,
+            "n": 402,
+            "coverage_80": 0.9154,
+            "coverage_50": 0.6642
+          },
+          {
+            "h": 18,
+            "n": 402,
+            "coverage_80": 0.9179,
+            "coverage_50": 0.6045
+          }
+        ],
+        "gates": {
+          "coverage_80_ok": false,
+          "coverage_50_ok": false,
+          "crps_skill_positive": false,
+          "waypoint_ece_ok": false,
+          "folds_ok": false,
+          "promote_ready": false
+        },
+        "verdict": "hold"
+      }
+    },
+    "1D": {
+      "range": {
+        "start": "2024-12-29T22:00:00.000Z",
+        "end": "2026-12-04T22:00:00.000Z",
+        "total_candles": 500
+      },
+      "report": {
+        "schema": "cryptophys.price-projection-study.v2",
+        "timeframe": "1D",
+        "synthetic": false,
+        "total_bars": 500,
+        "available": true,
+        "interval_s": 86400,
+        "origins": 410,
+        "horizon_observations": 2460,
+        "coverage_80": 0.9488,
+        "coverage_50": 0.765,
+        "crps_model_atr": 0.956481,
+        "crps_rw_atr": 0.872709,
+        "crps_skill_score": -0.096,
+        "crps_baseline": "log-normal random walk, mu = 0, sigma = ATR(14) / close per bar",
+        "waypoint_ece": 0.1813,
+        "waypoint_touch_samples": 790,
+        "waypoint_touch_by_role": {
+          "pullback": {
+            "n": 298,
+            "mean_p": 0.7555,
+            "hit_rate": 0.5839
+          },
+          "target": {
+            "n": 225,
+            "mean_p": 0.7384,
+            "hit_rate": 0.5333
+          },
+          "invalidation": {
+            "n": 224,
+            "mean_p": 0.2013,
+            "hit_rate": 0.0714
+          },
+          "alt_target": {
+            "n": 43,
+            "mean_p": 0.4852,
+            "hit_rate": 0.093
+          }
+        },
+        "folds": {
+          "k": 5,
+          "label_bars": 10,
+          "embargo_bars": 10,
+          "rows": [
+            {
+              "origins": 82,
+              "purged_train": 308,
+              "coverage_80": 0.9858,
+              "chosen_scale": 0.6
+            },
+            {
+              "origins": 82,
+              "purged_train": 298,
+              "coverage_80": 0.9146,
+              "chosen_scale": 0.6
+            },
+            {
+              "origins": 82,
+              "purged_train": 298,
+              "coverage_80": 0.9289,
+              "chosen_scale": 0.6
+            },
+            {
+              "origins": 82,
+              "purged_train": 298,
+              "coverage_80": 0.9776,
+              "chosen_scale": 0.6
+            },
+            {
+              "origins": 82,
+              "purged_train": 318,
+              "coverage_80": 0.937,
+              "chosen_scale": 0.6
+            }
+          ],
+          "in_band": 0,
+          "pbo_sigma_scale": 0
+        },
+        "sigma_scale": {
+          "grid": [
+            0.5,
+            0.6,
+            0.7,
+            0.8,
+            0.9,
+            1,
+            1.1,
+            1.2
+          ],
+          "as_built": 1,
+          "crps_best": 0.6
+        },
+        "by_horizon": [
+          {
+            "h": 1,
+            "n": 410,
+            "coverage_80": 0.9488,
+            "coverage_50": 0.8024
+          },
+          {
+            "h": 2,
+            "n": 410,
+            "coverage_80": 0.961,
+            "coverage_50": 0.7756
+          },
+          {
+            "h": 3,
+            "n": 410,
+            "coverage_80": 0.9537,
+            "coverage_50": 0.7829
+          },
+          {
+            "h": 5,
+            "n": 410,
+            "coverage_80": 0.9512,
+            "coverage_50": 0.7537
+          },
+          {
+            "h": 7,
+            "n": 410,
+            "coverage_80": 0.9366,
+            "coverage_50": 0.7366
+          },
+          {
+            "h": 10,
+            "n": 410,
+            "coverage_80": 0.9415,
+            "coverage_50": 0.739
+          }
+        ],
+        "gates": {
+          "coverage_80_ok": false,
+          "coverage_50_ok": false,
+          "crps_skill_positive": false,
+          "waypoint_ece_ok": false,
+          "folds_ok": false,
+          "promote_ready": false
+        },
+        "verdict": "hold"
+      }
+    }
+  }
+}
