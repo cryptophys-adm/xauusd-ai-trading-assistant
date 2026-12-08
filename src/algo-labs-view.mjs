@@ -667,6 +667,7 @@ export async function runAlgoLabsPaperCron(env, { now = Date.now(), liveTick = n
         closed5m: ctx.closed5m,
         evalRes: ctx.evalRes,
         atr5m: ctx.frame5m.available ? ctx.frame5m.atr : null,
+        trend5m: ctx.ts5m ?? null,
       },
     });
   } catch (e) {
