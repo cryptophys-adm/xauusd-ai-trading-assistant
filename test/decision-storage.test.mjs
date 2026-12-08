@@ -101,3 +101,55 @@ test("DS1-4 never throws: a failing read stores the record whole; a missing ref 
   assert.equal(out.harmonic_prz.patterns_sha, undefined);
   assert.deepEqual(await hydrateDecisions(broken, [rec]), [rec]);
 });
+
+// ---------------------------------------------------------------- DS2: the Technical card's confluence stored once
+const CONF = { version: "cryptophys.technical-confluence.v1", mode: "record", status: "ok", in_play: { members: [{ part: "harmonics", tf: "1H", id: "1H:bat", dir: 1 }, { part: "zones", tf: null, id: "z1", dir: 1 }], dir: 1, n: 2, m: 0, parts_with: ["harmonics", "zones"], parts_against: [], distance_atr: 0.2, width_atr: 0.5 }, clusters_n: 3, multiplier: 1.25, lean_linear: 0.1, lean_confluence: 0.125, applied: false };
+const technicalOf = (conf = CONF) => ({ key: "TECHNICAL", label: "Technical", weight: 0.18, lean: 0.1, side: "NEUTRAL", summary: "trend_tf +0.09", at: "2026-12-08T18:16:35.513Z", parts: { zones: { lean: 0.3, weight: 0.0469, refs: [{ view: "zones", id: "z1" }], key: "KEY_LEVELS" } }, ...(conf ? { confluence: conf } : {}) });
+const withTechnical = (i, w, { conf = CONF, top = CONF } = {}) => {
+  const r = recordOf(i, w);
+  return { ...r, witnesses: [{ key: "D1", weight: 0.1 }, technicalOf(conf), { key: "MACRO", weight: 0.2 }], ...(top ? { technical_confluence: top } : {}) };
+};
+
+test("DS2-1 the card's confluence equal to technical_confluence is stored as a ref in its place and restored byte for byte", async () => {
+  const { compactConfluence, restoreConfluence, CONFLUENCE_REF } = await import("../src/decision-storage.mjs");
+  const rec = withTechnical(0, 0);
+  const c = compactConfluence(rec);
+  assert.deepEqual(c.witnesses[1].confluence, { ...CONFLUENCE_REF });
+  assert.deepEqual(Object.keys(c.witnesses[1]), Object.keys(rec.witnesses[1]), "the key stays in its place");
+  assert.equal(c.technical_confluence, rec.technical_confluence);
+  assert.ok(JSON.stringify(c).length < JSON.stringify(rec).length - JSON.stringify(CONF).length + 40);
+  assert.equal(JSON.stringify(restoreConfluence(JSON.parse(JSON.stringify(c)))), JSON.stringify(rec));
+  // Not equal, no top-level copy, or no confluence on the card: the record as it is.
+  const differs = withTechnical(0, 0, { conf: { ...CONF, multiplier: 1 } });
+  assert.equal(compactConfluence(differs), differs);
+  const noTop = withTechnical(0, 0, { top: null });
+  assert.equal(compactConfluence(noTop), noTop);
+  const noCard = withTechnical(0, 0, { conf: null });
+  assert.equal(compactConfluence(noCard), noCard);
+  assert.equal(restoreConfluence(rec), rec, "a live record is left alone");
+});
+
+test("DS2-2 stored with DS1: readDecisions, readLatestDecision and the parts read return the live records byte for byte", async () => {
+  const { decisionPartsOf } = await import("../src/composite-witness.mjs");
+  const env = { DB: d1() };
+  resetDecisionSchemaCacheForTests();
+  await readDecisions(env, { limit: 1 });
+  const recs = [0, 0, 0.1, 0.1].map((w, i) => withTechnical(i, w));
+  for (const r of recs) await store(env.DB, r);
+  const rows = stored(env).map((r) => JSON.parse(r.decision_json));
+  assert.ok(rows.every((r) => r.witnesses[1].confluence.$ref === "technical_confluence" && r.technical_confluence.multiplier === 1.25));
+  assert.deepEqual(rows.map((r) => Boolean(r.harmonic_prz.patterns)), [true, false, true, false], "DS1 alongside");
+  const got = await readDecisions(env, { limit: 24 });
+  assert.deepEqual(got.map((d) => JSON.stringify(d)), recs.slice().reverse().map((r) => JSON.stringify(r)));
+  const latest = await readLatestDecision(env);
+  assert.equal(JSON.stringify(latest), JSON.stringify(recs[3]));
+  assert.deepEqual(decisionPartsOf(latest), decisionPartsOf(recs[3]), "GET /api/decision/parts reads the same card");
+  assert.equal(decisionPartsOf(latest).technical.confluence.multiplier, 1.25);
+});
+
+test("DS2-3 a record without a Technical card or technical_confluence is stored exactly as before", async () => {
+  const plain = recordOf(0, 0); delete plain.harmonic_prz;
+  assert.equal(await decisionJsonForStorage(d1({ failOn: "engine_decisions" }), plain), JSON.stringify(plain));
+  const differs = withTechnical(0, 0, { conf: { ...CONF, applied: true } }); delete differs.harmonic_prz;
+  assert.equal(await decisionJsonForStorage(d1({ failOn: "engine_decisions" }), differs), JSON.stringify(differs));
+});
