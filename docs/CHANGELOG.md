@@ -5,6 +5,10 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-08
+- perf(decision): DS1, the stored decision row keeps `harmonic_prz.patterns` only when they change (`src/decision-storage.mjs`; owner 2026-12-08: "make harmonic_prz write only on change"). The rows are about 6.3 KB of every decision's about 7 KB `harmonic_prz` and change about once an hour (their ATR multiples follow the 1H ATR): on 2026-12-07, 95 of 155 consecutive decisions repeated them exactly.
+  - Write: `runDecisionEngine` stores `decisionJsonForStorage(record)`. When the rows' SHA-256 equals the previous stored decision's, the row keeps `patterns_sha` and `patterns_ref` (the decision key of the row holding them) in their place; otherwise the rows plus `patterns_sha`. One extra D1 read per decision. Any error stores the record whole, as before.
+  - Read: `readDecisions` (GET /api/engine/decisions) and `readLatestDecision`'s D1 fallback resolve the refs in one read (`hydrateDecisions`) and drop both markers, so both APIs return the live record byte for byte (KV `decision:latest` is unchanged and read first). No other reader of `engine_decisions` reads the rows; engine_decisions has no retention, so a ref always resolves.
+  - Unchanged: the live record, the council, the stance, the trade, the EA signal, Omega, every `json_set` stamp step. A record without `harmonic_prz` (HARMONIC_PRZ_LEVEL_MODE off) is stored exactly as before. No switch (storage only). Outside `ENGINE_CODE`: ENGINE hashes unchanged. Expected saving about 0.4 MB per trading day. Tests test/decision-storage.test.mjs DS1-1..4.
 - test(nexus): the IntelChart price-line pins follow #907's live tick (test-only). CP7 and LQ6 counted one `createPriceLine` call; the forming-bar handler now creates the same untitled last-close line when none exists, so both pins count two, require every call to be the last-close form, and LQ6 requires the live tick to move the existing line. CI skips these page tests (the Nexus UI packages are not installed there), so main was red only in a full local run.
 
 ## 2026-12-06
