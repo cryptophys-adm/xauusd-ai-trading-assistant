@@ -223,6 +223,15 @@ export const FEATURE_SWITCHES = Object.freeze([
     description: "SW3 3b-0: an agent's confidence drop at a Technical confluence in play with the side (at least one independent part beyond the first) is held_by_confluence: on, it no longer acts on its own in Omega's confidence_drop exit, the entry council's skip, the Position Manager's nearer target and cut_loss; it still acts beside another measured reason (the side's quorum share falling, the 4H against, a cluster against). Against the side it is confirmed_by_confluence and acts as today. record stamps the label (decision.tc_conf_drop, the cd_gate log's tc_label and tc_k) with everything as off. off computes nothing.",
     values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
   }),
+  // SW3 consumer 3b-1 (owner 2026-12-06: "technical juga beri inputan ke key level dan strategy, omega dan position/risk";
+  // src/tc-key-level.mjs). The rule is tcKeyLevelMode's, written here so this pure registry loads nothing; test TKL-FS pins
+  // the two equal. Not an era switch (no ENGINE_CODE module reads it); "on" changes the key zones the plans read, so it
+  // restarts the mode evidence ("+tc_key_level@v1").
+  entry({
+    key: "TC_KEY_LEVEL_MODE", label: "Key levels and the technical confluence", group: "plans", restarts_mode_evidence: true,
+    description: "SW3 3b-1: every key zone carries the Technical confluence it sits in (the agreeing parts n, the parts against m, the side). on: the zones in a confluence of two or more agreeing parts rank first among the key levels the plans and guards read, and a confluence of two or more parts no zone covers becomes a candidate level of its own (source confluence); the SMC/ICT set is unchanged. record stamps decision.key_levels_confluence (zone ids, n, m, side; price-free) with everything as off. off computes nothing.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
+  }),
   // SW3 consumer 3b-2 (owner 2026-12-06: "technical juga beri inputan ke key level dan strategy, omega dan position/risk";
   // src/tc-strategy.mjs). The rule is tcStrategyMode's, written here so this pure registry loads nothing; test TST-FS pins
   // the two equal. Not an era switch (no ENGINE_CODE module reads it); "on" moves the strategy arm's pick and the traded

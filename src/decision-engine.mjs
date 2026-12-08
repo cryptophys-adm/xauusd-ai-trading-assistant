@@ -87,6 +87,7 @@ import { sessionLean } from "./session-lean.mjs";
 import { amdPart, harmonicsFromBars, liquidityPart, patternsPart, structurePart } from "./technical-parts.mjs";
 import { tcConfDropMode, tcConfDropStamp } from "./tc-conf-drop.mjs";
 import { techConfluenceMode, technicalAnchors, confluenceOf, confluenceRecord, lastClosedClose, confluenceClusters } from "./technical-confluence.mjs";
+import { tcKeyLevelMode, keyLevelsWithConfluence } from "./tc-key-level.mjs";
 import { tcStrategyMode, TC_STRATEGY_CTX, candidateConfluence, strategyConfluenceRecord } from "./tc-strategy.mjs";
 import { planSourceRefs, speakingSourceRefs, exclusionsOf, singleExclusion, excludeWhole, zoneId } from "./technical-exclusions.mjs";
 import { keyLevelSetRecord, klsInForce } from "./key-level-set.mjs";
@@ -429,20 +430,22 @@ export function quorumOf(cards, { now = Date.now(), decayPerHour = QUORUM_DECAY_
  * state the engine already holds at the decision: the MSS bars (structure), lens B's state (liquidity), the AMD analysis, the
  * key-level agent's patterns with their calibration (patterns) and the harmonic PRZ reading (harmonics). Never throws.
  */
-export function technicalReadings({ inputs = {}, strategy = null, liquidity = null, now = Date.now(), exclusions = null } = {}) {
+export function technicalReadings({ inputs = {}, strategy = null, liquidity = null, now = Date.now(), exclusions = null, base = null } = {}) {
   const safe = (fn) => { try { return fn() ?? undefined; } catch { return undefined; } };
   // Each reading computed here from the bars, as its Nexus page computes it, never from a switch's "record" output: a switch
   // left at "record" (MSS_WITNESS_MODE, the AMD modes, HARMONIC_PRZ_LEVELS) changes no decision, the card's parts included.
   // SW2 "one source": the pages' windows (inputs.technicalBars, src/strategy-engine.mjs), else the bars the inputs hold.
   const tb = inputs?.technicalBars ?? null;
   const bars = { "15": (tb?.["15"] ?? inputs?.m15Bars ?? []).slice(-160), "60": (tb?.["60"] ?? inputs?.h1Bars ?? []).slice(-160) };
-  const amd = safe(() => { const a = amdInputsOf({ strategy, liquidityState: liquidity?.state ?? null, m15Snapshot: inputs?.m15Snapshot ?? null, now }); return analyzeAmd(inputs?.amdBars ?? inputs?.m15Bars ?? [], { atr1h: strategy?.atr_h1 ?? null, htfBias: a.htfBias, corroboration: a.corroboration }); });
+  // SW3 3b-1: `base`, the same inputs' reading without the exclusions (keyLevelsConfluenceAt's, made before the plans),
+  // lends the parts the exclusions never touch (harmonics, the AMD analysis, the liquidity reading), so they are made once.
+  const amd = base ? undefined : safe(() => { const a = amdInputsOf({ strategy, liquidityState: liquidity?.state ?? null, m15Snapshot: inputs?.m15Snapshot ?? null, now }); return analyzeAmd(inputs?.amdBars ?? inputs?.m15Bars ?? [], { atr1h: strategy?.atr_h1 ?? null, htfBias: a.htfBias, corroboration: a.corroboration }); });
   const out = {
     structure: safe(() => structurePart(bars, now, { exclude: exclusions?.structure ?? null })),
-    liquidity: safe(() => liquidityPart(liquidity, now)),
-    amd: safe(() => amdPart(amd, now)),
+    liquidity: base ? base.liquidity : safe(() => liquidityPart(liquidity, now)),
+    amd: base ? base.amd : safe(() => amdPart(amd, now)),
     patterns: safe(() => patternsPart(strategy?.key_levels?.patterns ?? null, now, { calibration: inputs?.patternCalibration ?? null, exclude: exclusions?.patterns ?? null })),
-    harmonics: safe(() => harmonicsFromBars(tb ?? { "15": inputs?.m15Bars, "60": inputs?.h1Bars, "240": inputs?.h4Bars, D: inputs?.d1Bars }, now))
+    harmonics: base ? base.harmonics : safe(() => harmonicsFromBars(tb ?? { "15": inputs?.m15Bars, "60": inputs?.h1Bars, "240": inputs?.h4Bars, D: inputs?.d1Bars }, now))
   };
   // SW2 addendum 5: a single-object part whose object a speaking agent trades (the sweep, the distribution) votes there.
   for (const name of ["liquidity", "amd"]) { const by = singleExclusion(name, out[name], exclusions); if (by) out[name] = excludeWhole(out[name], by, name); }
@@ -1546,8 +1549,35 @@ export function strategyClustersOf({ strategy = null, context = {}, env = null, 
   } catch { return null; }
 }
 
+/**
+ * SW3 3b-1: the key zones under the confluence at this decision (src/tc-key-level.mjs). The clusters are the Technical
+ * parts' anchors (src/technical-confluence.mjs) without the exclusions: they are made before the agents' plans, which the
+ * exclusions come from, and a level stays a level whoever trades it. Returns { strategy, record }: the strategy with the
+ * ranked key levels under "on" (else the same object) and the price-free stamp (null under "off" or on any failure).
+ */
+export function keyLevelsConfluenceAt(loaded, strategy, { env = null, now = Date.now() } = {}) {
+  const mode = tcKeyLevelMode(env);
+  if (mode === "off" || !strategy) return { strategy, record: null, technical: null };
+  let technical = null;
+  try {
+    const inputs = loaded?.inputs ?? {}, m15 = Array.isArray(inputs.m15Bars) ? inputs.m15Bars : [];
+    const price = lastClosedClose(m15, now) ?? (isNum(strategy.price) ? strategy.price : null);
+    const atr = isNum(strategy.atr_h1) ? strategy.atr_h1 : null;
+    technical = loaded?.technical ?? technicalReadings({ inputs, strategy, liquidity: loaded?.liquidity ?? null, now, exclusions: null });
+    const sl = m15.length ? sessionLean(m15, now, { events: loaded?.calendar?.events ?? [] }) : null;
+    const clusters = confluenceClusters(technicalAnchors({ strategy, technical, session: sl, exclusions: null, price }), { atr });
+    const { key_levels, record } = keyLevelsWithConfluence(strategy.key_levels ?? null, clusters, { mode, price, atr });
+    return { strategy: mode === "on" && key_levels && key_levels !== strategy.key_levels ? { ...strategy, key_levels } : strategy, record, technical: loaded?.technical ? null : technical };
+  } catch { return { strategy, record: null, technical }; }
+}
+
 export function assess(loaded, { now = Date.now(), env = null, analytics = null, witnessWeights = null, agentRecords = null, witnesses = null } = {}) {
-  const { inputs = {}, strategy = null, global = null, macro = null, correlations = null, regime = null } = loaded || {};
+  const { inputs = {}, strategy: strategy0 = null, global = null, macro = null, correlations = null, regime = null } = loaded || {};
+  // SW3 3b-1 (TC_KEY_LEVEL_MODE, src/tc-key-level.mjs): the key zones under the Technical confluence, before the plans read
+  // them. "on" ranks and adds (the plans and the guards read the ranked set); "record" only stamps; "off" computes nothing.
+  // A shadow pass (witnesses given: MS2's modes, the harmonic and KEY_LEVEL_SET arms) needs the ranked set only under "on";
+  // under "record" only the live pass stamps, so the cost is paid once per decision run.
+  const { strategy, record: keyLevelsConf, technical: techBase } = witnesses && tcKeyLevelMode(env) !== "on" ? { strategy: strategy0, record: null, technical: null } : keyLevelsConfluenceAt(loaded, strategy0, { env, now });
   // The extended witnesses read their own data (owner 2026-11-10), and the session describes SESSION
   // (context: a session has no direction).
   const session = sessionAt(now);
@@ -1631,7 +1661,7 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   const atrOf = isNum(strategy?.atr_h1) ? strategy.atr_h1 : null;
   for (const [k, dir] of [["long", 1], ["short", -1]]) for (const [id, a] of Object.entries(plans[k] || {})) if (a?.plan && !Array.isArray(a.plan.source_refs)) a.plan = { ...a.plan, source_refs: planSourceRefs(id, a.plan, { zones: strategy?.key_levels?.zones ?? [], atr: atrOf, now, dir }) };
   const exclusions = exclusionsOf(speakingSourceRefs(plans, consensus));
-  const context = { regime, correlations, session, calendar: loaded?.calendar ?? null, calendar_all: loaded?.calendar_all ?? null, now, m15Bars: loaded?.inputs?.m15Bars ?? null, technical: loaded?.technical ?? technicalReadings({ inputs, strategy, liquidity: loaded?.liquidity ?? null, now, exclusions }), independent: independentWitnesses(loaded, { now, exclusions }), strategy_agents: consensus, exclusions };
+  const context = { regime, correlations, session, calendar: loaded?.calendar ?? null, calendar_all: loaded?.calendar_all ?? null, now, m15Bars: loaded?.inputs?.m15Bars ?? null, technical: loaded?.technical ?? technicalReadings({ inputs, strategy, liquidity: loaded?.liquidity ?? null, now, exclusions, base: techBase }), independent: independentWitnesses(loaded, { now, exclusions }), strategy_agents: consensus, exclusions };
   // The witness weights (owner 2026-11-11: "harusnya bobot itu dinamis sesuai dengan auto tune yang ada di
   // aether"): the set the auto-tuning activated (src/witness-tuning.mjs: replay, discovery and holdout,
   // reverse shadow), loaded by runDecisionEngine; else B-11 (source "default") or the base set ("base").
@@ -1792,7 +1822,7 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   // Track A PR 9: the open session's opening range for the council (src/opening-range.mjs), while orb_breakout is on.
   const sessionRange = orbMode(env) === "on" ? sessionRangeReading(inputs.m15Bars ?? [], { atr: strategy?.atr_h1 ?? null, events: inputs.calendar?.events ?? [] }) : null;
   const amdSummary = amdState ? amdReading(amdState) : null;
-  return { cards, quorum, guards, market, ...(scalpRecord ? { scalp_weights: scalpRecord } : {}), witness_weights: { ...activeWitnessWeights(effectiveEnv) }, witness_weights_source: source, witness_weights_id: tuned?.id ?? null,
+  return { cards, quorum, guards, market, ...(scalpRecord ? { scalp_weights: scalpRecord } : {}), ...(keyLevelsConf ? { key_levels_confluence: keyLevelsConf } : {}), witness_weights: { ...activeWitnessWeights(effectiveEnv) }, witness_weights_source: source, witness_weights_id: tuned?.id ?? null,
     ...(sessionRange ? { session_range: sessionRange } : {}),
     ...(amdSummary ? { amd: amdSummary } : {}),
     // PR-RFC2a: what buildDecisionRecord stamps (decision.amd_guard, decision.amd_corroboration); absent while off.
@@ -2305,6 +2335,8 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     quorum, witnesses: cards, witness_rule: WITNESS_RULE,
     // SW3 step 2: the Technical confluence (price-free), only while TECH_CONFLUENCE_MODE is record or on.
     ...(() => { const c = (cards || []).find((x) => x?.key === "TECHNICAL")?.confluence; return c ? { technical_confluence: c } : {}; })(),
+    // SW3 3b-1 (TC_KEY_LEVEL_MODE, src/tc-key-level.mjs): the key zones' confluence (price-free); absent under "off".
+    ...(assessed?.key_levels_confluence ? { key_levels_confluence: assessed.key_levels_confluence } : {}),
     // SW3 3b-0 (TC_CONF_DROP_MODE, src/tc-conf-drop.mjs): the confidence drop's confluence stamp (price-free), for Omega's
     // strategy exit (through the EA signal), the entry council and the Position Manager; absent under "off".
     ...(() => { const t = tcConfDropStamp(tcConfDropMode(env), (cards || []).find((x) => x?.key === "TECHNICAL")?.confluence ?? null); return t ? { tc_conf_drop: t } : {}; })(),
