@@ -1268,7 +1268,7 @@ const GATING_VIEWS: Entry[] = [
   // Gating phase 2, item 7 (read only): the witness weights on the Quorum node.
   { name: "GatingPanelWeights", View: gatingWeights(WE), fixture: {},
     shows: ["Witness weights", "set <span class=\"mono text-fg\">ww:", "set by the tuner since 14:00 UTC · 21:00 GMT+7", "tuner auto: the tuner is running normally; an hourly sweep may move one witness at a time", "Nothing is pinned, so the tuner runs normally.", "against B-11: daily room up from 13.5% to 20.2%",
-      "Daily room", ">20.2%<", ">13.5%<", "+6.7 pts", "sum 1", "each tuned witness 2.0%–28.0%",
+      "Daily room", ">20.2%<", ">13.5%<", "+6.7 pts", "sum 1", "each tuned witness 1.0%–28.0%",
       "replay over 21 days: 1612 decisions, 1540 scored · the active set 54.2% right, 402 entries · fidelity 98.6%", "Arms one step away: 35, 2 with a sample",
       "better on discovery, failed the holdout", "56.1% right against 54.2% for the active set, 52 of 1540 decided differently · Holm p 0.05",
       "reverse shadow since the last move: 380 decisions, the set before 53.1% right against 54.8% for the active set (p 0.31)", "activated by the tuner", "Set weights manually", "writes POST /omega/api/witness-weights after a preview and the confirm",
@@ -1289,7 +1289,7 @@ const GATING_VIEWS: Entry[] = [
       "sum 1.000", "1 locked", "inside the bounds and summing to 1: the server checks it again", "replay over", "Preview impact", "Reset to current", "now 20.2%"],
     hides: ["Arms one step away", "Pin this set", "Type WEIGHTS to confirm"] },
   { name: "GatingPanelWeightsInvalid", View: gatingWeights(WE, true, null, { edit: true, draft: { ...OWNER_DRAFT, D1: 0.31, MACRO_CALENDAR: 0.001 } }), fixture: {},
-    shows: ["Daily room outside 2.0%–28.0%", "Macro: calendar outside 0.5%–28.0%", "sum 1."], hides: ["inside the bounds and summing to 1", "is fixed at"] },
+    shows: ["Daily room outside 1.0%–28.0%", "Macro: calendar outside 0.5%–28.0%", "sum 1."], hides: ["inside the bounds and summing to 1", "is fixed at"] },
   { name: "GatingPanelWeightsImpact", View: gatingWeights(WE, true, null, { edit: true, draft: OWNER_DRAFT, preview: PP, impact: IMP }), fixture: {},
     shows: ["Impact preview", "replay from stored decisions, an estimate", "1612 stored decisions over the last 21 days", "intraday<span class=\"ml-1 text-[10px] text-ok\">in force</span>", "+9</span> <span class=\"text-fault\">−4",
       "The stance changes on 13 of 1612: SELL → WAIT 6 · WAIT → BUY 4 · WAIT → SELL 2 · BUY → WAIT 1.", "Your set reads level with the active set on the tuner&#x27;s own replay (53.8% against 53.8% right over 1612 paired decisions; 3 better, 2 worse, p 0.50). Not better on the tuner&#x27;s sign test.",

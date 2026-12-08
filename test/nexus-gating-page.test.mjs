@@ -857,10 +857,10 @@ test("GT22 item 7 (#837): the owner's pin of the witness weights on the Quorum n
   assert.equal(u.ownerPinOf({ ...seed.auto, owner_pin: undefined }), null, "an older read: read only");
   // The page's checks are the server's (ownerWeightsProblems), code for code.
   const active = seed.auto.active.weights;
-  const cases = [active, seed.pinned.active.weights, { ...active, D1: 0.31 }, { ...active, D1: 0.0195 }, { ...active, SESSION: 0.03 }, { ...active, D1: active.D1 + 0.01 }, (({ NEWS, ...rest }) => rest)(active), { ...active, MSS: 0.05 }, { ...active, SESSION: 0.03, D1: active.D1 - 0.01 }];
+  const cases = [active, seed.pinned.active.weights, { ...active, D1: 0.31 }, { ...active, D1: 0.0095 }, { ...active, D1: 0.0195 }, { ...active, SESSION: 0.03 }, { ...active, D1: active.D1 + 0.01 }, (({ NEWS, ...rest }) => rest)(active), { ...active, MSS: 0.05 }, { ...active, SESSION: 0.03, D1: active.D1 - 0.01 }];
   for (const w of cases) assert.deepEqual(u.draftProblems(w, b), ownerWeightsProblems(ownerWeightsOf(w)), JSON.stringify(w));
   for (const c of ["out_of_bounds:D1", "missing:NEWS", "unknown_witness:MSS", "fixed:SESSION", "sum_not_1"]) assert.notEqual(u.draftProblemText(c, b), c, c);
-  assert.equal(u.draftProblemText("out_of_bounds:D1", b), "Daily room outside 2.0%–28.0%");
+  assert.equal(u.draftProblemText("out_of_bounds:D1", b), "Daily room outside 1.0%–28.0%", "WM1: the 1% card floor");
   // setDraftWeight: every move leaves a set the server accepts, the fixed and locked witnesses where they were.
   let next = 7;
   const rnd = () => { next = (next * 1103515245 + 12345) % 2147483648; return next / 2147483648; };

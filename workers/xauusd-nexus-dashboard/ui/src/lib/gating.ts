@@ -1027,7 +1027,7 @@ export function mssTallyLine(t: any): string | null {
  * tuner's seed: the tuner keeps running from it and a better set replaces it.
  */
 // SW2: no witness is fixed any more (SESSION is a tuned part of the Technical card); the server's bounds say so.
-export const WEIGHTS_BOUNDS = { min: 0.02, max: 0.28, fixed: "" } as const;
+export const WEIGHTS_BOUNDS = { min: 0.01, max: 0.28, fixed: "" } as const;
 export const TUNER_MODE_WORD: Record<string, string> = {
   auto: "auto: the tuner is running normally; an hourly sweep may move one witness at a time",
   default: "frozen at the B-11 set (WITNESS_TUNING_MODE default)",
@@ -1301,7 +1301,7 @@ export const pinWeights = (weights: WeightsDraft, from: string, f: typeof fetch 
 export const WEIGHTS_ERRORS: Record<string, string> = {
   stale: "the set in force moved since the preview; the fresh preview is below, confirm again or cancel",
   unchanged: "that is already the set in force",
-  invalid_weights: "the server refused the set (each tuned witness 2%–28%, Session at 2%, summing to 1). Nothing changed.",
+  invalid_weights: "the server refused the set (each tuned witness 1%–28%, a composite card's parts summed and a part from 0.5%, summing to 1). Nothing changed.",
   tuning_frozen: "WITNESS_TUNING_MODE is default: B-11 is frozen and a pin is refused. Nothing changed.",
   decision_unweighted: "GLOBAL_DECISION_WEIGHTED is off: the engine counts the base set and a pin is refused. Nothing changed.",
   owner_only: "viewer.can_control is false. Nothing changed.",
