@@ -198,6 +198,9 @@ behaviour change.
 ### Step 3b: the consumers, in record (one PR each, in the §2b order)
 
 - **3b-0, the confidence drop, is done first** (`TC_CONF_DROP_MODE`, §2b item 0), ahead of Key Level, Strategy, Position Manager and Omega.
+- **3b-1, the Key Level Agent** (`TC_KEY_LEVEL_MODE`, `src/tc-key-level.mjs`): the clusters are built at the start of `assess`, before the agents' plans, from the Technical anchors without the exclusions (the exclusions come from those plans; a level stays a level whoever trades it). Under "on" the plans and the guards read the ranked set; the record's `key_levels` and the post-council stamps keep the agent's own set.
+  - **Cost (record).** The exclusion-free Technical reading is made once per decision run, before the plans; the live reading reuses its harmonics, AMD and liquidity (the parts the exclusions never touch), and the shadow passes (MS2's modes, the arms) compute nothing under "record". Measured on a full-size input (the live technicalBars windows: 1m 240, 5m 192, 15m/1H/4H/D1 160): about +0.5 ms p50 per decision run of about 21 ms (deterministic part).
+  - **What the flip review must look at.** A zone the traded plan itself sits in ranks first by construction (its own object is in the cluster). The G3-style report shows how often `first` holds the traded plan's own zone against other zones, and only the other-zone cases count as evidence for "on".
 
 - **One PR per consumer**, built on step 2's anchors and in the order of §2b: Key Level, Strategy, Position Manager, Omega.
 - **Each PR:**
