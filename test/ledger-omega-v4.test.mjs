@@ -417,7 +417,7 @@ test("V14. the engine's behaviour hash: the committed fingerprint is the fixture
   assert.deepEqual(names.filter((n) => !n.startsWith("market/hand/") && n.endsWith("/records")), ["market/replay/aggressive/records", "market/replay/safe_no_ladder/records", "v4/ladder/records", "v4/breakeven_fallback/records", "v4/cut_loss/records", "v4/cut_loss_silent/records", "v4/tp2_breakeven/records", "gate/retrace/retrace/records", "fast/v4/cut_loss/records", "fast/v4/tp_anticipation/records", "re/v4/breakeven_reentry/records", "ss/limit/today/records"]);
   assert.deepEqual(names.filter((n) => n.startsWith("pm/")), ["pm/facts", "pm/actions", "pm/messages", "pm/schema", "pm/cleaned", "pm/intents", "pm/plans"]);
   // The switch signature: the switches off their defaults, sorted.
-  assert.deepEqual(ERA_SWITCHES, ["entry_order", "pm_loosen_enabled", "positioning_enabled", "liquidity_enabled", "profit_lock_gate", "change_thresholds", "pm_fast_1m", "reentry_1m", "limit_supersede", "cd_gate", "zone_mgmt", "zone_sd", "limit_first", "be_commission_per_lot", "be_slippage_points", "min_entry_rrr", "min_entry_rrr_by_mode"]);
+  assert.deepEqual(ERA_SWITCHES, ["entry_order", "pm_loosen_enabled", "positioning_enabled", "liquidity_enabled", "profit_lock_gate", "change_thresholds", "pm_fast_1m", "reentry_1m", "limit_supersede", "cd_gate", "zone_mgmt", "zone_sd", "limit_first", "limit_first_conf", "limit_first_conf_min", "be_commission_per_lot", "be_slippage_points", "min_entry_rrr", "min_entry_rrr_by_mode"]);
   // E1: limit_first is on by default (the owner's word): "off" starts a new era.
   assert.deepEqual(eraSwitches({ ...OMEGA_DEFAULTS, limit_first: "off" }), ["limit_first=off"]);
   // Z6: zone_sd is on by default (the owner's word): "off" starts a new era.

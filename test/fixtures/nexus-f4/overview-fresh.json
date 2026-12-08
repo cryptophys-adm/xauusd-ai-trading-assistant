@@ -133,6 +133,8 @@
       "zone_mgmt": "off",
       "zone_sd": "on",
       "limit_first": "on",
+      "limit_first_conf": "record",
+      "limit_first_conf_min": 0.8,
       "settings_version": 0,
       "updated_by": null,
       "updated_ms": null
