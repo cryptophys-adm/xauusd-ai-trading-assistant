@@ -12,7 +12,7 @@
 //     (src/outcome-scoring.mjs, the closed 15m bars).
 //   - Arms. The active weights (control) and, for each witness except SESSION (context only, it never
 //     counts), that weight times 1.5 and divided by 1.5, the other counting witnesses rescaled so the
-//     sum stays 1. A set with any weight outside 0.02 to 0.28 is not an arm (doctrine: at most 0.3 each).
+//     sum stays 1. A set with any card outside 0.01 to 0.28 (WM1; a composite card's parts summed, a part from 0.005) is not an arm (doctrine: at most 0.3 each).
 //   - Statistics. As every shadow arm: paired one-sided sign test, Holm across the arms, the discovery
 //     minimum (200 paired decisions) and the newest 100 as a holdout.
 //   - Activation. Automatic, at most once per ACTIVATION_COOLDOWN_DAYS; never a set rolled back before.
@@ -45,7 +45,9 @@ export const WITNESS_KEYS = Object.freeze(Object.keys(WITNESS_PRIORS));
 // of its own, so it is tuned like every other key (it was context only, fixed at 0.02, before).
 export const TUNED_WITNESSES = Object.freeze([...WITNESS_KEYS]);
 export const WITNESS_STEP = 1.5;
-export const WITNESS_MIN = 0.02;
+// WM1 (owner 2026-12-08, "a, turunkan minimum kartu witness jadi 1%"): the per-card floor 2% -> 1%. For a composite card it
+// is the floor of the sum of its parts (compositeBoundsProblems); a part keeps PART_MIN_WEIGHT (0.005).
+export const WITNESS_MIN = 0.01;
 export const WITNESS_MAX = 0.28;
 /** The 15m series keeps 2000 bars (about four weeks of trading): the replay reaches as far. */
 export const WITNESS_REPLAY_DAYS = 21;

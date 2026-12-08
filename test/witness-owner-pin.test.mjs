@@ -53,7 +53,7 @@ const events = (env) => env.DB.raw.prepare("SELECT actor, action, detail FROM om
 const stateRows = (env) => { try { return env.DB.raw.prepare("SELECT * FROM witness_weighting_state").all(); } catch { return []; } };
 const lines = () => { const sent = []; return { sent, send: async (t) => { sent.push(t); } }; };
 
-test("OP-1 validation: 13 witnesses (SW2), each 0.02 to 0.28 (a composite card's part from 0.005, its card within the bounds), sum 1, nothing fixed; POSITIONING and MSS are not the owner's", () => {
+test("OP-1 validation: 13 witnesses (SW2), each 0.01 to 0.28 (WM1; a composite card's part from 0.005, its card within the bounds), sum 1, nothing fixed; POSITIONING and MSS are not the owner's", () => {
   assert.deepEqual(ownerWeightsProblems({ ...EXTENDED_WITNESS_WEIGHTS }), []);
   assert.deepEqual(ownerWeightsProblems(NEWS_UP), []);
   assert.equal(WITNESS_KEYS.length, 18);
@@ -69,7 +69,8 @@ test("OP-1 validation: 13 witnesses (SW2), each 0.02 to 0.28 (a composite card's
   assert.ok(ownerWeightsProblems({ ...EXTENDED_WITNESS_WEIGHTS, POSITIONING: 0.05 }).includes("unknown_witness:POSITIONING"));
   assert.ok(ownerWeightsProblems({ ...EXTENDED_WITNESS_WEIGHTS, MSS: 0.05 }).includes("unknown_witness:MSS"));
   assert.ok(ownerWeightsProblems({ ...EXTENDED_WITNESS_WEIGHTS, D1: 0.3 }).includes("out_of_bounds:D1"));
-  assert.ok(ownerWeightsProblems({ ...EXTENDED_WITNESS_WEIGHTS, D1: 0.019 }).includes("out_of_bounds:D1"));
+  assert.ok(ownerWeightsProblems({ ...EXTENDED_WITNESS_WEIGHTS, D1: 0.009 }).includes("out_of_bounds:D1"));
+  assert.ok(!ownerWeightsProblems({ ...EXTENDED_WITNESS_WEIGHTS, D1: 0.019 }).includes("out_of_bounds:D1"), "WM1: 1.9% is inside the 1% floor");
   assert.deepEqual(ownerWeightsProblems({ ...EXTENDED_WITNESS_WEIGHTS, D1: EXTENDED_WITNESS_WEIGHTS.D1 + 0.01 }), ["sum_not_1"]);
   const { NEWS, ...missing } = EXTENDED_WITNESS_WEIGHTS;
   assert.ok(ownerWeightsProblems(missing).includes("missing:NEWS"));
