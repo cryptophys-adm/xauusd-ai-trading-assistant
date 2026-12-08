@@ -12,6 +12,13 @@
 // byte-identical to before. The live record, KV decision:latest, the council, the stance, the trade, the EA signal and
 // Omega are unchanged: only the stored JSON is smaller. engine_decisions has no retention, so a referenced row stays.
 // Never throws: on any error the row is stored whole, as before.
+//
+// DS2 (2026-12-08, owner: "dedupe the TECHNICAL witness parts and confluence too"): the Technical card's `confluence`
+// (SW3, about 1.7 KB) is an exact copy of the record's top-level `technical_confluence` (decision-engine.mjs stamps one
+// from the other). The stored row keeps the top-level one and, in the card, `{ "$ref": "technical_confluence" }` in the
+// same place; readers put the copy back (restoreRecord), so GET /api/decision/parts and the decision reads are unchanged.
+// A card whose confluence differs from the top-level one (never seen) is stored whole. The card's `parts` are not touched:
+// they are a copy of nothing else in the record and differ on every bar (their `at`, shares and refs).
 
 const isArr = Array.isArray;
 const hasPatterns = (r) => isArr(r?.harmonic_prz?.patterns);
@@ -36,26 +43,63 @@ export function compactRecord(record, sha, prev) {
   return { ...record, harmonic_prz };
 }
 
+export const CONFLUENCE_REF = Object.freeze({ $ref: "technical_confluence" });
+const isTechnical = (c) => c && typeof c === "object" && c.key === "TECHNICAL";
+const isConfluenceRef = (v) => v && typeof v === "object" && !isArr(v) && v.$ref === "technical_confluence" && Object.keys(v).length === 1;
+
+/**
+ * Pure (DS2): the record with the Technical card's confluence replaced in place by CONFLUENCE_REF when it equals the
+ * top-level technical_confluence (compared as JSON); else the record as it is.
+ */
+export function compactConfluence(record) {
+  const top = record?.technical_confluence;
+  if (!top || typeof top !== "object" || !isArr(record.witnesses)) return record;
+  const topJson = JSON.stringify(top);
+  let changed = false;
+  const witnesses = record.witnesses.map((c) => {
+    if (!isTechnical(c) || !c.confluence || JSON.stringify(c.confluence) !== topJson) return c;
+    changed = true;
+    return { ...c, confluence: CONFLUENCE_REF };
+  });
+  return changed ? { ...record, witnesses } : record;
+}
+
+/** Pure (DS2): the Technical card's confluence put back from the top-level technical_confluence, in its own place. */
+export function restoreConfluence(d) {
+  if (!isArr(d?.witnesses) || !d.witnesses.some((c) => isTechnical(c) && isConfluenceRef(c.confluence))) return d;
+  const top = d.technical_confluence;
+  if (!top || typeof top !== "object") return d;
+  return { ...d, witnesses: d.witnesses.map((c) => (isTechnical(c) && isConfluenceRef(c.confluence) ? { ...c, confluence: top } : c)) };
+}
+
 /**
  * The decision_json to store for `record`: compacted against the newest stored decision before its bar. Never throws;
  * the whole record on any error.
  */
 export async function decisionJsonForStorage(db, record, barClose = record?.bar_close) {
-  if (!hasPatterns(record)) return JSON.stringify(record);
+  let out = record;
+  try { out = compactConfluence(record); } catch { out = record; }
+  if (!hasPatterns(out)) return JSON.stringify(out);
   try {
-    const sha = await patternsSha(record.harmonic_prz.patterns);
+    const sha = await patternsSha(out.harmonic_prz.patterns);
     const prev = await db.prepare(
       "SELECT decision_key, json_extract(decision_json, '$.harmonic_prz.patterns_sha') AS sha, json_extract(decision_json, '$.harmonic_prz.patterns_ref') AS ref " +
       "FROM engine_decisions WHERE bar_close < ? ORDER BY bar_close DESC LIMIT 1"
     ).bind(barClose).first();
-    return JSON.stringify(compactRecord(record, sha, prev ?? null));
+    return JSON.stringify(compactRecord(out, sha, prev ?? null));
   } catch {
-    return JSON.stringify(record);
+    return JSON.stringify(out);
   }
 }
 
-/** Pure: a stored record with its patterns put back (`rows` the referenced rows, or undefined) and both markers dropped. */
+/**
+ * Pure: a stored record as the live one: its patterns put back (`rows` the referenced rows, or undefined) with both markers
+ * dropped (DS1), and the Technical card's confluence put back (DS2).
+ */
 export function restoreRecord(d, rows) {
+  return restorePatterns(restoreConfluence(d), rows);
+}
+function restorePatterns(d, rows) {
   const h = d?.harmonic_prz;
   if (!h || typeof h !== "object" || (!("patterns_sha" in h) && !("patterns_ref" in h))) return d;
   const { patterns_sha, patterns_ref, ...rest } = h;

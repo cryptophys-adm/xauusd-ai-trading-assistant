@@ -3,3 +3,6 @@ export function compactRecord(record: Record<string, any>, sha: string | null, p
 export function decisionJsonForStorage(db: any, record: Record<string, any>, barClose?: string): Promise<string>;
 export function restoreRecord(d: Record<string, any>, rows?: unknown[]): Record<string, any>;
 export function hydrateDecisions(db: any, decisions: Array<Record<string, any> | null>): Promise<Record<string, any>[]>;
+export const CONFLUENCE_REF: Readonly<{ $ref: "technical_confluence" }>;
+export function compactConfluence(record: Record<string, any>): Record<string, any>;
+export function restoreConfluence(d: Record<string, any>): Record<string, any>;
