@@ -86,7 +86,8 @@ import { compositeCard, compositeQuorumParts, partOf, votedElsewhere, sw2Weights
 import { sessionLean } from "./session-lean.mjs";
 import { amdPart, harmonicsFromBars, liquidityPart, patternsPart, structurePart } from "./technical-parts.mjs";
 import { tcConfDropMode, tcConfDropStamp } from "./tc-conf-drop.mjs";
-import { techConfluenceMode, technicalAnchors, confluenceOf, confluenceRecord, lastClosedClose } from "./technical-confluence.mjs";
+import { techConfluenceMode, technicalAnchors, confluenceOf, confluenceRecord, lastClosedClose, confluenceClusters } from "./technical-confluence.mjs";
+import { tcPmMode, confluenceLevels } from "./tc-pm.mjs";
 import { planSourceRefs, speakingSourceRefs, exclusionsOf, singleExclusion, excludeWhole, zoneId } from "./technical-exclusions.mjs";
 import { keyLevelSetRecord, klsInForce } from "./key-level-set.mjs";
 import { wornZoneObstacleRecord, isWornZone, withQuorum, zoneSkip, trendExempt } from "./worn-zone-obstacle.mjs";
@@ -1514,6 +1515,23 @@ export async function notifyDecision(env, d, send, { now = Date.now(), publish =
 }
 
 /** Pure: the witnesses, the quorum and both sides' guardrails (with their plans) from the loaded inputs. */
+/**
+ * SW3 3b-3: the Position Manager's confluence levels at this decision (src/tc-pm.mjs confluenceLevels), or null on any
+ * failure: the clusters of the Technical anchors without the exclusions (a level stays a level whoever trades it).
+ */
+export function pmConfluenceLevelsOf({ strategy = null, context = {}, now = Date.now() } = {}) {
+  if (!strategy) return null;
+  try {
+    const m15 = Array.isArray(context?.m15Bars) ? context.m15Bars : [];
+    const price = lastClosedClose(m15, now) ?? (isNum(strategy.price) ? strategy.price : null);
+    const atr = isNum(strategy.atr_h1) ? strategy.atr_h1 : null;
+    const strip = (t) => (t && Array.isArray(t.anchors) ? { ...t, anchors: t.anchors.map(({ excluded_by, ...a }) => a) } : t);
+    const tech = Object.fromEntries(Object.entries(context?.technical ?? {}).map(([k, v]) => [k, strip(v)]));
+    const sl = m15.length ? sessionLean(m15, now, { events: context?.calendar?.events ?? [] }) : null;
+    return confluenceLevels(confluenceClusters(technicalAnchors({ strategy, technical: tech, session: sl, exclusions: null, price }), { atr }));
+  } catch { return null; }
+}
+
 export function assess(loaded, { now = Date.now(), env = null, analytics = null, witnessWeights = null, agentRecords = null, witnesses = null } = {}) {
   const { inputs = {}, strategy = null, global = null, macro = null, correlations = null, regime = null } = loaded || {};
   // The extended witnesses read their own data (owner 2026-11-10), and the session describes SESSION
@@ -1756,7 +1774,10 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   // Track A PR 9: the open session's opening range for the council (src/opening-range.mjs), while orb_breakout is on.
   const sessionRange = orbMode(env) === "on" ? sessionRangeReading(inputs.m15Bars ?? [], { atr: strategy?.atr_h1 ?? null, events: inputs.calendar?.events ?? [] }) : null;
   const amdSummary = amdState ? amdReading(amdState) : null;
-  return { cards, quorum, guards, market, ...(scalpRecord ? { scalp_weights: scalpRecord } : {}), witness_weights: { ...activeWitnessWeights(effectiveEnv) }, witness_weights_source: source, witness_weights_id: tuned?.id ?? null,
+  // SW3 3b-3 (TC_PM_MODE, src/tc-pm.mjs): the clusters of n >= 2 as the Position Manager's management levels (the feed's
+  // scale), only on the live pass and while the mode is not off.
+  const pmLevels = !witnesses && tcPmMode(env) !== "off" ? pmConfluenceLevelsOf({ strategy, context, now }) : null;
+  return { cards, quorum, guards, market, ...(pmLevels ? { confluence_levels: pmLevels } : {}), ...(scalpRecord ? { scalp_weights: scalpRecord } : {}), witness_weights: { ...activeWitnessWeights(effectiveEnv) }, witness_weights_source: source, witness_weights_id: tuned?.id ?? null,
     ...(sessionRange ? { session_range: sessionRange } : {}),
     ...(amdSummary ? { amd: amdSummary } : {}),
     // PR-RFC2a: what buildDecisionRecord stamps (decision.amd_guard, decision.amd_corroboration); absent while off.
@@ -2266,6 +2287,9 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     quorum, witnesses: cards, witness_rule: WITNESS_RULE,
     // SW3 step 2: the Technical confluence (price-free), only while TECH_CONFLUENCE_MODE is record or on.
     ...(() => { const c = (cards || []).find((x) => x?.key === "TECHNICAL")?.confluence; return c ? { technical_confluence: c } : {}; })(),
+    // SW3 3b-3 (TC_PM_MODE, src/tc-pm.mjs): the Position Manager's confluence levels (the feed's scale) and the mode, while
+    // the mode is not off; the EA signal carries them as tc_pm and tc_levels.
+    ...(tcPmMode(env) !== "off" && Array.isArray(assessed?.confluence_levels) ? { tc_pm_mode: tcPmMode(env), confluence_levels: assessed.confluence_levels } : {}),
     // SW3 3b-0 (TC_CONF_DROP_MODE, src/tc-conf-drop.mjs): the confidence drop's confluence stamp (price-free), for Omega's
     // strategy exit (through the EA signal), the entry council and the Position Manager; absent under "off".
     ...(() => { const t = tcConfDropStamp(tcConfDropMode(env), (cards || []).find((x) => x?.key === "TECHNICAL")?.confluence ?? null); return t ? { tc_conf_drop: t } : {}; })(),

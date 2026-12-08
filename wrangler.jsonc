@@ -234,6 +234,7 @@
     "HARMONIC_NAV_MODE": "record",
     "TECH_CONFLUENCE_MODE": "record",
     "TC_CONF_DROP_MODE": "record",
+    "TC_PM_MODE": "record",
     "RSI_MODE": "record",
     "RSI_META_MODE": "record",
     "RSI_BREAKER_MODE": "record",

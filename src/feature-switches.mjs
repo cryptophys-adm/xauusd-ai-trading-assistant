@@ -223,6 +223,15 @@ export const FEATURE_SWITCHES = Object.freeze([
     description: "SW3 3b-0: an agent's confidence drop at a Technical confluence in play with the side (at least one independent part beyond the first) is held_by_confluence: on, it no longer acts on its own in Omega's confidence_drop exit, the entry council's skip, the Position Manager's nearer target and cut_loss; it still acts beside another measured reason (the side's quorum share falling, the 4H against, a cluster against). Against the side it is confirmed_by_confluence and acts as today. record stamps the label (decision.tc_conf_drop, the cd_gate log's tc_label and tc_k) with everything as off. off computes nothing.",
     values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
   }),
+  // SW3 consumer 3b-3 (owner 2026-12-06: "technical juga beri inputan ke key level dan strategy, omega dan position/risk";
+  // src/tc-pm.mjs). The rule is tcPmMode's, written here so this pure registry loads nothing; test TPM-FS pins the two
+  // equal. The decision is its only env reader (the Position Manager reads the levels through the EA signal), and every
+  // decision run resolves FS1 first. Not an era switch and no mode-evidence restart: it moves no decision.
+  entry({
+    key: "TC_PM_MODE", label: "Position Manager and the technical confluence", group: "plans",
+    description: "SW3 3b-3: the Technical confluences of two or more agreeing parts reach the Position Manager as management levels. on, risk-reducing only and only where the fixed rules hold: the first opposing confluence ahead of a position, once the price reaches it in profit, moves the stop to break-even (the costs covered); an agreeing confluence wholly between the entry and the price trails the stop behind it; only ever a tighter stop on the right side of the price, never a wider one, never an added or opened position. record stamps what it would do in the action's lines (price-free) with every action as off. off computes nothing.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
+  }),
   entry({
     key: "GRID_ADAPT_MODE", label: "Grid adaptation", group: "plans",
     description: "The grid's automatic entry and stop per strategy and regime, chosen once a UTC day; off keeps every plan's own entry and stop.",

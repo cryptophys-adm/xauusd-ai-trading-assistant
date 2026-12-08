@@ -198,6 +198,7 @@ behaviour change.
 ### Step 3b: the consumers, in record (one PR each, in the §2b order)
 
 - **3b-0, the confidence drop, is done first** (`TC_CONF_DROP_MODE`, §2b item 0), ahead of Key Level, Strategy, Position Manager and Omega.
+- **3b-3, the Position Manager** (`TC_PM_MODE`, `src/tc-pm.mjs`): the clusters reach the PM through the decision (`confluence_levels`) and the EA signal's management fields (`tc_pm`, `tc_levels`), on the broker's scale by the feed basis as key_levels are. "on" acts only where the fixed rules hold and never past a closed profit-lock gate (SLG1); "formed after the entry" is read as lying wholly between the entry and the price (the record keeps no cluster history). The take-the-partial option is left out: the PM's actions have no partial close today.
 
 - **One PR per consumer**, built on step 2's anchors and in the order of §2b: Key Level, Strategy, Position Manager, Omega.
 - **Each PR:**

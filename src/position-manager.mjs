@@ -56,6 +56,7 @@
 // (src/omega-engine.mjs positionManagerIntents) turns a stored action into an intent at its next sync, checking it
 // against the live price again.
 import { confDropLabel, confDropHeld } from "./tc-conf-drop.mjs";
+import { tcPmOf, confluencePlan, confluenceLine } from "./tc-pm.mjs";
 import { callBusModel } from "./model-call.mjs";
 import { ensureAiUsageSchema, neuronsOf, USD_PER_1K_NEURONS } from "./ai-usage.mjs";
 import { confidenceTrend } from "./agent-confidence.mjs";
@@ -159,6 +160,9 @@ export function positionFacts({ position: p, sym, openIntent, levels = [], decis
   };
   // SW3 3b-0 (TC_CONF_DROP_MODE, src/tc-conf-drop.mjs): the decision's confluence stamp (price-free), only while it is there.
   if (decision.tc_conf_drop && (decision.tc_conf_drop.mode === "record" || decision.tc_conf_drop.mode === "on")) out.tc = { mode: decision.tc_conf_drop.mode, dir: decision.tc_conf_drop.dir, k: decision.tc_conf_drop.k, label: confDropLabel(decision.tc_conf_drop, p.side) };
+  // SW3 3b-3 (TC_PM_MODE, src/tc-pm.mjs): the confluence clusters on the broker's scale, only while the signal carries them.
+  const tcPm = tcPmOf(signal);
+  if (tcPm) out.confluence = tcPm;
   // ADR-0020 Amendment 8: only with its switch on (`loosen` given by the runner); otherwise the facts are today's.
   if (loosen && typeof loosen === "object") out.loosen = loosenFacts(loosen, { openIntent, mode: band.mode, levels: keyLevels });
   // B17: the management level set, only with a lens B level in it (otherwise the facts are today's).
@@ -233,13 +237,27 @@ export function positionAction(f, council, { off = null } = {}) {
   // B17: the line `liquidity` off also reads as lens B's management levels absent; on, TP2, the ladder's hold and the
   // bounded loosening read the management set (positionFacts `management`).
   const g = managed(lines?.has("liquidity") && (f?.liquidity || f?.management) ? withoutLiquidity(f) : f);
-  const base = ruleAction(g, council, lines);
+  const base = withConfluence(g, ruleAction(g, council, lines));
   // ADR-0020 Amendment 8 (owner 2026-11-20), only with its switch on (the facts then carry `loosen`) and only on the
   // council's answer: a silent council changes nothing, and nothing loosens mechanically. After a loosening a lock
   // waits until it passes the stop before it (as Omega would drop it).
   if (!g?.loosen) return base;
   const held = loosenHold(g, base);
   return council ? a8Action(g, council, held, lines) : held;
+}
+
+/**
+ * Pure (SW3 3b-3, TC_PM_MODE "on"): where the fixed rules hold (action "none" or "hold"), the confluence's lock or trail
+ * (src/tc-pm.mjs confluencePlan: a tighter SL only); "record" and every other action: the action as it is.
+ */
+function withConfluence(f, a) {
+  if (f?.confluence?.mode !== "on" || (a?.action !== "none" && a?.action !== "hold")) return a;
+  // SLG1: a closed profit-lock gate holds every lock; the confluence does not jump it.
+  if (f.gate && f.gate.open !== true) return a;
+  const plan = confluencePlan(f);
+  if (!plan) return a;
+  const why = plan.kind === "lock" ? "the price reached the first opposing technical confluence ahead: the stop to break-even" : "an agreeing technical confluence formed behind the position: the stop behind it";
+  return { action: "sl", rule: `confluence_${plan.kind}`, sl: plan.sl, why };
 }
 
 /** Pure (B5, B17): the facts without lens B's reading and its management levels (the line `liquidity` off). */
@@ -273,7 +291,9 @@ export function pmLinesJson(f, council, a, { off = [] } = {}) {
     }
     if (!cause && isPmLine(a.rule) && !offS.has(a.rule) && !PM_FAST_LINE_IDS.includes(a.rule)) cause = a.rule;
   }
-  return { present, cause: cause ? lineTag(cause) : null };
+  // SW3 3b-3: the confluence's line (price-free: what it would do and the SL's move in R), while the facts carry it.
+  const tc = f?.confluence ? confluenceLine(f, confluencePlan(f)) : null;
+  return { present, cause: cause ? lineTag(cause) : null, ...(tc ? { confluence: tc } : {}) };
 }
 
 /**
