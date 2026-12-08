@@ -235,7 +235,7 @@ test("WZ-10 the production path: loadStrategyInputs carries the mode (not under 
 
 test("WZ-11 hashes and readers: no ENGINE_CODE file changes; the EA signal's gates, Omega and the pre-council gates never read the switch", async () => {
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
-  assert.equal(ENGINE_CODE_HASH, "dfea22837ccefb9dc2a5ae1bf5015a52e114817f75f6482439227591480ceaad");
+  assert.equal(ENGINE_CODE_HASH, "615069782eb9b5be93bb42f056136ed8e50d3cdef1ed09595f58e60db2cdea4a");
   assert.equal(ENGINE_BEHAVIOUR_HASH, "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4");
   for (const f of ["ea-signal", "omega-engine", "omega-broker", "position-manager", "limit-council", "pre-council-gates"]) {
     assert.doesNotMatch(readFileSync(new URL(`../src/${f}.mjs`, import.meta.url), "utf8"), /worn-zone-obstacle|WORN_ZONE_OBSTACLE/, f);

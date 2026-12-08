@@ -1242,7 +1242,7 @@ export function openRiskAtStops(positions = [], sym = {}) {
  * PM-1M (owner 2026-11-23, src/pm-fast.mjs): an action with a fast id (pm1:<ticket>:<bar minute>) is the 1m layer's,
  * checked by fastIntent under the same id: its stop into profit waits for the gate as above; a nearer target is not one.
  */
-export function positionManagerIntents({ positions = [], sym = {}, actions = [], skipTickets = [], sltp = false, a8 = null, loosenedFrom = {}, gates = undefined } = {}) {
+export function positionManagerIntents({ positions = [], sym = {}, actions = [], skipTickets = [], sltp = false, a8 = null, loosenedFrom = {}, gates = undefined, stops = {} } = {}) {
   // `dropped`: each action that became no intent, with the reason in plain words (owner 2026-11-19: the Telegram
   // line says what reached the broker, and why an action did not).
   const out = [], used = [], dropped = [];
@@ -1253,10 +1253,16 @@ export function positionManagerIntents({ positions = [], sym = {}, actions = [],
   const digits = Number.isInteger(sym.digits) ? sym.digits : 2;
   const floorPx = (finite(sym.stops_level_points) ? sym.stops_level_points : 0) * point + (finite(sym.spread_points) ? sym.spread_points : 0) * point;
   for (const a of actions) {
-    const p = positions.find((x) => x?.ticket === a.ticket);
-    if (!p) { drop(a, "the position is no longer open"); continue; }
-    if (skip.has(p.ticket)) { drop(a, "another close of this position comes first"); continue; }
-    if (!isOmegaOwned(p) || (p.side !== "BUY" && p.side !== "SELL")) { drop(a, "not an Omega position"); continue; }
+    const snap = positions.find((x) => x?.ticket === a.ticket);
+    if (!snap) { drop(a, "the position is no longer open"); continue; }
+    if (skip.has(snap.ticket)) { drop(a, "another close of this position comes first"); continue; }
+    if (!isOmegaOwned(snap) || (snap.side !== "BUY" && snap.side !== "SELL")) { drop(a, "not an Omega position"); continue; }
+    // The stop a new stop is compared against is the tightest of the snapshot's and the stops Omega commanded in the
+    // last minutes (commandedStops, as the ladder reads it): the executor's snapshot can predate a modification Omega
+    // has just made, and a second pending action of the same ticket (the 5m layer's beside the 1m layer's, #897) would
+    // then pass as "tighter" than the old stop and loosen the one just sent. The council's own moves (a8Intent) read
+    // the snapshot and the commanded stops themselves.
+    const p = withCommandedStop(snap, stops);
     const buy = p.side === "BUY", curSl = Number(p.sl), curTp = Number(p.tp);
     const bar = String(a.id).split(":").pop();
     // ADR-0020 Amendment 8: after a loosening, a stop the manager locks must be tighter than the stop before it.
@@ -1279,7 +1285,7 @@ export function positionManagerIntents({ positions = [], sym = {}, actions = [],
       out.push(r.intent);
     } else if (a8Rule) {
       // The council's loosening or target move (ADR-0020 Amendment 8), checked again here against every bound.
-      const r = a8Intent({ a, p, sym, bar, a8, point, digits, floorPx });
+      const r = a8Intent({ a, p: snap, sym, bar, a8, point, digits, floorPx });
       if (r.drop) { drop(a, r.drop); continue; }
       out.push(r.intent);
     } else if (a.action === "close") {
@@ -1907,7 +1913,7 @@ export function planIntents({ signal = null, control = null, settings = OMEGA_DE
   // SLG1 (owner 2026-11-23): the profit-lock gate's facts per ticket (`gates`, from the sync or v4), only while
   // profit_lock_gate is "on"; a position without facts reads as closed. "legacy": no gate, today's calls.
   const lockGates = profitLockGateOn(S) ? (lockGateFacts && typeof lockGateFacts === "object" ? lockGateFacts : {}) : undefined;
-  const pm = positionManagerIntents({ positions, sym, actions: pmActions, skipTickets: [...closingNow], sltp: versionAtLeast(executor.executor?.version ?? null, "1.18"), ...(a8 ? { a8 } : {}), ...(Object.keys(loosenedFrom).length ? { loosenedFrom } : {}), ...(lockGates ? { gates: lockGates } : {}) });
+  const pm = positionManagerIntents({ positions, sym, actions: pmActions, skipTickets: [...closingNow], sltp: versionAtLeast(executor.executor?.version ?? null, "1.18"), stops, ...(a8 ? { a8 } : {}), ...(Object.keys(loosenedFrom).length ? { loosenedFrom } : {}), ...(lockGates ? { gates: lockGates } : {}) });
   // ADR-0020 Amendment 4: under the TP ladder the Position Manager's outward take-profit (TP2) waits, like every
   // outward move, until the stop locks a profit at or beyond TP1. A target the council moves nearer (Amendment 8) is
   // not an outward move.

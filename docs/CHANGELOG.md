@@ -5,6 +5,7 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-08
+- fix(omega): the Position Manager's stops read the stops Omega has just commanded (a follow-up to #897, found in the orchestrator's review of it). `positionManagerIntents` compared a new stop with the executor's snapshot alone, and the snapshot can predate a modification by one sync; since #897 sends the tightest of two co-pending stops first and leaves the other pending, the looser one passed as "tighter than the old stop" on the next sync and replaced it. The manager now compares against the tightest of the snapshot and `commandedStops` (as the ladder has since 2026-11-19): a plain stop, the 1m layer's stop and TP2's stop with it; the council's own loosening is unchanged. Risk-reducing only: no stop is ever made looser by it. ENGINE_CODE_HASH 61506978 (from dfea2283); ENGINE_BEHAVIOUR_HASH unchanged. Tests PM-CS1 and PM-CS2.
 - test(nexus): the IntelChart price-line pins follow #907's live tick (test-only). CP7 and LQ6 counted one `createPriceLine` call; the forming-bar handler now creates the same untitled last-close line when none exists, so both pins count two, require every call to be the last-close form, and LQ6 requires the live tick to move the existing line. CI skips these page tests (the Nexus UI packages are not installed there), so main was red only in a full local run.
 
 ## 2026-12-06
