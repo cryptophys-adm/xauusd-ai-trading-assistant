@@ -86,7 +86,8 @@ import { compositeCard, compositeQuorumParts, partOf, votedElsewhere, sw2Weights
 import { sessionLean } from "./session-lean.mjs";
 import { amdPart, harmonicsFromBars, liquidityPart, patternsPart, structurePart } from "./technical-parts.mjs";
 import { tcConfDropMode, tcConfDropStamp } from "./tc-conf-drop.mjs";
-import { techConfluenceMode, technicalAnchors, confluenceOf, confluenceRecord, lastClosedClose } from "./technical-confluence.mjs";
+import { techConfluenceMode, technicalAnchors, confluenceOf, confluenceRecord, lastClosedClose, confluenceClusters } from "./technical-confluence.mjs";
+import { tcKeyLevelMode, keyLevelsWithConfluence } from "./tc-key-level.mjs";
 import { planSourceRefs, speakingSourceRefs, exclusionsOf, singleExclusion, excludeWhole, zoneId } from "./technical-exclusions.mjs";
 import { keyLevelSetRecord, klsInForce } from "./key-level-set.mjs";
 import { wornZoneObstacleRecord, isWornZone, withQuorum, zoneSkip, trendExempt } from "./worn-zone-obstacle.mjs";
@@ -1514,8 +1515,32 @@ export async function notifyDecision(env, d, send, { now = Date.now(), publish =
 }
 
 /** Pure: the witnesses, the quorum and both sides' guardrails (with their plans) from the loaded inputs. */
+/**
+ * SW3 3b-1: the key zones under the confluence at this decision (src/tc-key-level.mjs). The clusters are the Technical
+ * parts' anchors (src/technical-confluence.mjs) without the exclusions: they are made before the agents' plans, which the
+ * exclusions come from, and a level stays a level whoever trades it. Returns { strategy, record }: the strategy with the
+ * ranked key levels under "on" (else the same object) and the price-free stamp (null under "off" or on any failure).
+ */
+export function keyLevelsConfluenceAt(loaded, strategy, { env = null, now = Date.now() } = {}) {
+  const mode = tcKeyLevelMode(env);
+  if (mode === "off" || !strategy) return { strategy, record: null };
+  try {
+    const inputs = loaded?.inputs ?? {}, m15 = Array.isArray(inputs.m15Bars) ? inputs.m15Bars : [];
+    const price = lastClosedClose(m15, now) ?? (isNum(strategy.price) ? strategy.price : null);
+    const atr = isNum(strategy.atr_h1) ? strategy.atr_h1 : null;
+    const technical = loaded?.technical ?? technicalReadings({ inputs, strategy, liquidity: loaded?.liquidity ?? null, now, exclusions: null });
+    const sl = m15.length ? sessionLean(m15, now, { events: loaded?.calendar?.events ?? [] }) : null;
+    const clusters = confluenceClusters(technicalAnchors({ strategy, technical, session: sl, exclusions: null, price }), { atr });
+    const { key_levels, record } = keyLevelsWithConfluence(strategy.key_levels ?? null, clusters, { mode, price, atr });
+    return { strategy: mode === "on" && key_levels && key_levels !== strategy.key_levels ? { ...strategy, key_levels } : strategy, record };
+  } catch { return { strategy, record: null }; }
+}
+
 export function assess(loaded, { now = Date.now(), env = null, analytics = null, witnessWeights = null, agentRecords = null, witnesses = null } = {}) {
-  const { inputs = {}, strategy = null, global = null, macro = null, correlations = null, regime = null } = loaded || {};
+  const { inputs = {}, strategy: strategy0 = null, global = null, macro = null, correlations = null, regime = null } = loaded || {};
+  // SW3 3b-1 (TC_KEY_LEVEL_MODE, src/tc-key-level.mjs): the key zones under the Technical confluence, before the plans read
+  // them. "on" ranks and adds (the plans and the guards read the ranked set); "record" only stamps; "off" computes nothing.
+  const { strategy, record: keyLevelsConf } = keyLevelsConfluenceAt(loaded, strategy0, { env, now });
   // The extended witnesses read their own data (owner 2026-11-10), and the session describes SESSION
   // (context: a session has no direction).
   const session = sessionAt(now);
@@ -1756,7 +1781,7 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   // Track A PR 9: the open session's opening range for the council (src/opening-range.mjs), while orb_breakout is on.
   const sessionRange = orbMode(env) === "on" ? sessionRangeReading(inputs.m15Bars ?? [], { atr: strategy?.atr_h1 ?? null, events: inputs.calendar?.events ?? [] }) : null;
   const amdSummary = amdState ? amdReading(amdState) : null;
-  return { cards, quorum, guards, market, ...(scalpRecord ? { scalp_weights: scalpRecord } : {}), witness_weights: { ...activeWitnessWeights(effectiveEnv) }, witness_weights_source: source, witness_weights_id: tuned?.id ?? null,
+  return { cards, quorum, guards, market, ...(scalpRecord ? { scalp_weights: scalpRecord } : {}), ...(keyLevelsConf ? { key_levels_confluence: keyLevelsConf } : {}), witness_weights: { ...activeWitnessWeights(effectiveEnv) }, witness_weights_source: source, witness_weights_id: tuned?.id ?? null,
     ...(sessionRange ? { session_range: sessionRange } : {}),
     ...(amdSummary ? { amd: amdSummary } : {}),
     // PR-RFC2a: what buildDecisionRecord stamps (decision.amd_guard, decision.amd_corroboration); absent while off.
@@ -2266,6 +2291,8 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     quorum, witnesses: cards, witness_rule: WITNESS_RULE,
     // SW3 step 2: the Technical confluence (price-free), only while TECH_CONFLUENCE_MODE is record or on.
     ...(() => { const c = (cards || []).find((x) => x?.key === "TECHNICAL")?.confluence; return c ? { technical_confluence: c } : {}; })(),
+    // SW3 3b-1 (TC_KEY_LEVEL_MODE, src/tc-key-level.mjs): the key zones' confluence (price-free); absent under "off".
+    ...(assessed?.key_levels_confluence ? { key_levels_confluence: assessed.key_levels_confluence } : {}),
     // SW3 3b-0 (TC_CONF_DROP_MODE, src/tc-conf-drop.mjs): the confidence drop's confluence stamp (price-free), for Omega's
     // strategy exit (through the EA signal), the entry council and the Position Manager; absent under "off".
     ...(() => { const t = tcConfDropStamp(tcConfDropMode(env), (cards || []).find((x) => x?.key === "TECHNICAL")?.confluence ?? null); return t ? { tc_conf_drop: t } : {}; })(),

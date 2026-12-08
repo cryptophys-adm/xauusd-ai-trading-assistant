@@ -198,6 +198,7 @@ behaviour change.
 ### Step 3b: the consumers, in record (one PR each, in the §2b order)
 
 - **3b-0, the confidence drop, is done first** (`TC_CONF_DROP_MODE`, §2b item 0), ahead of Key Level, Strategy, Position Manager and Omega.
+- **3b-1, the Key Level Agent** (`TC_KEY_LEVEL_MODE`, `src/tc-key-level.mjs`): the clusters are built at the start of `assess`, before the agents' plans, from the Technical anchors without the exclusions (the exclusions come from those plans; a level stays a level whoever trades it). Under "on" the plans and the guards read the ranked set; the record's `key_levels` and the post-council stamps keep the agent's own set.
 
 - **One PR per consumer**, built on step 2's anchors and in the order of §2b: Key Level, Strategy, Position Manager, Omega.
 - **Each PR:**
