@@ -5,6 +5,7 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-08
+- fix(news): GEO-2, an economic "war" is not geopolitics: "trade war", "price war", "currency war" and "tariff war" give no GEOPOLITICS tag unless the headline also carries a conflict or state-actor term (the GEO-1 weekday check: a US-China trade-war headline was tagged). The news Worker sets the phrase aside before its rule reads the headline (`isGeopoliticalTitle`); off is unchanged (never tagged), and the market list is untouched. Tests both ways.
 - test(nexus): the IntelChart price-line pins follow #907's live tick (test-only). CP7 and LQ6 counted one `createPriceLine` call; the forming-bar handler now creates the same untitled last-close line when none exists, so both pins count two, require every call to be the last-close form, and LQ6 requires the live tick to move the existing line. CI skips these page tests (the Nexus UI packages are not installed there), so main was red only in a full local run.
 
 ## 2026-12-06
