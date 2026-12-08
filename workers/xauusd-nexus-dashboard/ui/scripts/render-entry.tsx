@@ -867,7 +867,7 @@ export const TV6A_VIEWS: Entry[] = [
     hides: ["TradingView MCP OAuth", "TradingView MCP budget", "the news and the bars stop", "provider —"] },
   { name: "Tv6aHealthTilesNoProvider", View: ({ d }) => <HealthTiles items={healthItems(d, null, TV6A_NOW)} />, fixture: NO_PROVIDER, shows: ["provider — · last hourly pull ok"], hides: ["RSS/GDELT", "TradingView MCP"] },
   { name: "Tv6aNewsSources", View: ({ d }) => <NewsSourcesView shadow={d?.ingestion_worker?.news_shadow} />, fixture: tv6aStatus,
-    shows: [">News sources<", esc(NEWS_SOURCES_HINT), "<b class=\"text-slate-200\">5</b> headlines about gold, oil or the dollar", "today 1 runs, 5 headlines", "7 / 9 working", "rate limited (HTTP 429)", "HTTP 503"],
+    shows: [">News sources<", esc(NEWS_SOURCES_HINT), "<b class=\"text-slate-200\">5</b> headlines about gold, oil or the dollar", "today 1 runs, 5 headlines", "7 / 8 working, 1 externally limited", "external rate limit (HTTP 429)", "HTTP 503"],
     hides: ["TradingView", "(shadow)", "the same story", "headlines here", "shared"] },
   { name: "Tv6aPullAdapter", View: ({ d }) => <PullAdapterView lane={d} />, fixture: TV6B_LANE,
     shows: ["CRYPTOCAP:USDT|4h", "from CoinMarketCap", esc(USDT_SOURCE_HINT), "US10Y|1D", "from FRED / Treasury", esc(US10Y_SOURCE_HINT)], hides: ["TradingView"] },
