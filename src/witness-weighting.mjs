@@ -50,7 +50,7 @@ export const WITNESS_PRIORS = Object.freeze(sw2Weights({
   STRATEGY_AGENTS: 0.1263
 }));
 
-export const WITNESS_MIN_WEIGHT = 0.02; // 2% minimum floor (preserves diversity)
+export const WITNESS_MIN_WEIGHT = 0.01; // 1% minimum floor per card (WM1, owner 2026-12-08; preserves diversity)
 export const WITNESS_MAX_WEIGHT = 0.28; // 28% ceiling (< 30% DOCTRINE_BOUNDS limit)
 
 export const WITNESS_WEIGHTS_KV_KEY = "aether:witness_weights:effective";
