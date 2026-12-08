@@ -14,6 +14,8 @@ import {
 import {
   ALGO_LABS_VERSION,
   algoLabsMode,
+  classifyEaSession,
+  evaluateEaExecutionGuard,
   evaluateAlgoLabs5m,
   algoLabsReading,
 } from "../src/algo-labs-engine.mjs";
@@ -24,6 +26,14 @@ import {
 import { priceKeysIn } from "../src/cfc-pack.mjs";
 import { engineCodeSource, ENGINE_CODE_HASH } from "../src/ledger-omega4.mjs";
 import { ALGO_LABS_VIEW_SCHEMA, readAlgoLabsView, extractAlgoTick } from "../src/algo-labs-view.mjs";
+import {
+  ALGO_PAPER_SCHEMA,
+  stepPaperTradeOnBars,
+  algoLabsPaperStep,
+  readAlgoLabsPaperSummary,
+  pruneAlgoLabsPaperTrades,
+  resetAlgoPaperSchemaForTests,
+} from "../src/algo-labs-paper.mjs";
 
 test("AL0-1: algoLabsMode defaults to off and accepts off/paper/demo/live", () => {
   assert.equal(algoLabsMode({}), "off");
@@ -462,4 +472,181 @@ test("AL1-6: readAlgoLabsView streamlines external S&D + PDH/PDL Liquidity and e
   const algoTsx = fs.readFileSync(path.resolve("workers/xauusd-nexus-dashboard/ui/src/pages/AlgoLabs.tsx"), "utf8");
   assert.ok(algoTsx.includes("boxes={overlays.boxes}"), "AlgoLabs passes AMD/ORB boxes to IntelChart");
   assert.ok(algoTsx.includes("amd_draw") && algoTsx.includes("orb_draw"), "AlgoLabs renders AMD and ORB overlays");
+});
+
+test("AL2-1: EA session classifier and pre-trade execution guard enforce rollover, spread, daily DD, cooldown, and 1-position limits", () => {
+  assert.equal(classifyEaSession(Date.parse("2026-12-08T21:30:00Z")).blocked, true);
+  assert.equal(classifyEaSession(Date.parse("2026-12-08T03:00:00Z")).size_cap, 0.5);
+  assert.equal(classifyEaSession(Date.parse("2026-12-08T13:00:00Z")).size_cap, 1.0);
+  assert.equal(classifyEaSession(Date.parse("2026-12-08T18:00:00Z")).size_cap, 0.75);
+
+  const gRoll = evaluateEaExecutionGuard({ nowMs: Date.parse("2026-12-08T22:00:00Z") });
+  assert.equal(gRoll.allowed, false);
+  assert.equal(gRoll.reason, "session_rollover_blocked");
+
+  const gSpread = evaluateEaExecutionGuard({ nowMs: Date.parse("2026-12-08T13:00:00Z"), spread: 0.8, stopDist: 4.0 });
+  assert.equal(gSpread.allowed, false);
+  assert.equal(gSpread.reason, "spread_to_sl_excessive");
+
+  const gDaily = evaluateEaExecutionGuard({ nowMs: Date.parse("2026-12-08T13:00:00Z"), riskState: { daily_r: -2.1 } });
+  assert.equal(gDaily.allowed, false);
+  assert.equal(gDaily.reason, "daily_loss_limit_reached");
+
+  const gCool = evaluateEaExecutionGuard({ nowMs: Date.parse("2026-12-08T13:00:00Z"), riskState: { consecutive_losses: 2, bars_since_last_loss: 5 } });
+  assert.equal(gCool.allowed, false);
+  assert.equal(gCool.reason, "loss_streak_cooldown");
+
+  const gSlot = evaluateEaExecutionGuard({ nowMs: Date.parse("2026-12-08T13:00:00Z"), riskState: { has_open_position: true } });
+  assert.equal(gSlot.allowed, false);
+  assert.equal(gSlot.reason, "position_already_open");
+});
+
+test("AL2-2: stepPaperTradeOnBars simulates limit fill, partial TP1 + BE, TP2 runner, expiry, and veto exit", () => {
+  const baseMs = Date.parse("2026-12-08T13:00:00Z");
+  const limitTrade = {
+    trade_key: "algo5m:t1:BUY",
+    opened_at: new Date(baseMs).toISOString(),
+    bar_close_ms: baseMs,
+    side: "BUY",
+    order_type: "LIMIT",
+    pattern_cell: "support_confluence",
+    entry_price: 3760,
+    stop_price: 3755,
+    current_stop: 3755,
+    tp1_price: 3768,
+    tp2_price: 3775,
+    atr_5m: 4,
+    ttl_bars_5m: 3,
+    max_hold_bars_5m: 36,
+    status: "PENDING_LIMIT",
+    partial_taken: 0,
+    be_moved: 0,
+    bars_held: 0,
+    mfe_r: 0,
+    mae_r: 0,
+  };
+
+  // Expiry after 3 bars without touch
+  const expired = stepPaperTradeOnBars(limitTrade, [
+    { close_ms: baseMs + 300_000, high: 3765, low: 3762, close: 3764 },
+    { close_ms: baseMs + 600_000, high: 3766, low: 3763, close: 3765 },
+    { close_ms: baseMs + 900_000, high: 3767, low: 3763, close: 3766 },
+  ]);
+  assert.equal(expired.status, "EXPIRED");
+  assert.equal(expired.realised_r, 0);
+
+  // Fill -> TP1 partial (50%) + BE -> TP2 full win
+  const won = stepPaperTradeOnBars(limitTrade, [
+    { close_ms: baseMs + 300_000, high: 3762, low: 3759.5, close: 3761 },
+    { close_ms: baseMs + 600_000, high: 3769, low: 3761, close: 3768 },
+    { close_ms: baseMs + 900_000, high: 3776, low: 3767, close: 3775 },
+  ]);
+  assert.equal(won.status, "CLOSED");
+  assert.equal(won.exit_reason, "TP1_TP2");
+  assert.equal(won.partial_taken, 1);
+  assert.equal(won.be_moved, 1);
+  assert.ok(won.realised_r > 2.0, `Expected net > +2.0R, got ${won.realised_r}`);
+
+  // Fill -> TP1 partial -> pullback to BE stop (TP1_BE locks profit!)
+  const partialBe = stepPaperTradeOnBars(limitTrade, [
+    { close_ms: baseMs + 300_000, high: 3762, low: 3759.5, close: 3761 },
+    { close_ms: baseMs + 600_000, high: 3769, low: 3761, close: 3768 },
+    { close_ms: baseMs + 900_000, high: 3766, low: 3759.8, close: 3760 },
+  ]);
+  assert.equal(partialBe.status, "CLOSED");
+  assert.equal(partialBe.exit_reason, "TP1_BE");
+  assert.ok(partialBe.realised_r > 0.5, `TP1_BE should lock positive R, got ${partialBe.realised_r}`);
+});
+
+test("AL2-3: D1 paper ledger step, summary, retention prune, and strict record-only isolation", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  resetAlgoPaperSchemaForTests();
+  const raw = new DatabaseSync(":memory:");
+  const stmt = (sql, params = []) => ({
+    bind: (...a) => stmt(sql, a),
+    async run() {
+      const r = raw.prepare(sql).run(...params);
+      return { success: true, meta: { changes: r.changes } };
+    },
+    async first() {
+      return raw.prepare(sql).get(...params) ?? null;
+    },
+    async all() {
+      return { results: raw.prepare(sql).all(...params) };
+    },
+  });
+  const DB = { prepare: (sql) => stmt(sql) };
+  const now = Date.parse("2026-12-08T13:05:00Z");
+  const evalBundle = {
+    atr5m: 4,
+    closed5m: [{ close_ms: now, high: 3762, low: 3758, close: 3760 }],
+    evalRes: {
+      action: "BUY",
+      candidate_pattern: "support_confluence",
+      sd_confirmed: true,
+      risk_multiplier: 1.0,
+      mtf: { regime_tag: "with_trend" },
+      boost_count: 2,
+      plan: {
+        order_type: "MARKET",
+        ttl_bars_5m: 0,
+        entry: 3760,
+        stop: 3755,
+        tp1: 3768,
+        tp2: 3775,
+        risk_pct: 0.5,
+        max_hold_bars_5m: 36,
+        session: "London/NY Overlap",
+        sl_liquidity_buffered: false,
+        tp1_sources: ["liquidity_pool:EQH"],
+        has_pattern_target_confluence: false,
+      },
+    },
+  };
+
+  // Inert when mode is off
+  assert.equal((await algoLabsPaperStep({ DB }, { now, evalBundle })).status, "off");
+
+  // Opens paper trade when mode is paper
+  const step1 = await algoLabsPaperStep({ DB, ALGO_LABS_MODE: "paper" }, { now, evalBundle });
+  assert.equal(step1.status, "written");
+  assert.ok(step1.opened);
+
+  const sum1 = await readAlgoLabsPaperSummary({ DB }, { now, currentPrice: 3765 });
+  assert.equal(sum1.schema, ALGO_PAPER_SCHEMA);
+  assert.equal(sum1.active_trade.status, "OPEN");
+  assert.equal(sum1.active_trade.unrealized_r, 1);
+
+  // Advance to TP2 close
+  const step2 = await algoLabsPaperStep(
+    { DB, ALGO_LABS_MODE: "paper" },
+    {
+      now: now + 600_000,
+      evalBundle: {
+        atr5m: 4,
+        closed5m: [
+          { close_ms: now, high: 3762, low: 3758, close: 3760 },
+          { close_ms: now + 300_000, high: 3769, low: 3760, close: 3768 },
+          { close_ms: now + 600_000, high: 3776, low: 3767, close: 3775 },
+        ],
+        evalRes: { action: "WAIT" },
+      },
+    },
+  );
+  assert.equal(step2.status, "written");
+  assert.equal(step2.updated, 1);
+
+  const sum2 = await readAlgoLabsPaperSummary({ DB }, { now: now + 600_000 });
+  assert.equal(sum2.active_trade, null);
+  assert.equal(sum2.stats.closed_trades, 1);
+  assert.equal(sum2.stats.win_rate_pct, 100);
+
+  // Retention prune drops >90d closed rows
+  const pruned = await pruneAlgoLabsPaperTrades({ DB }, { now: now + 95 * 86_400_000 });
+  assert.equal(pruned.deleted, 1);
+
+  // Strict record-only isolation: live decision / Omega / EA paths never import algo-labs-paper.mjs
+  for (const rel of ["src/decision-engine.mjs", "src/ea-signal.mjs", "src/omega-engine.mjs", "src/strategy-agents.mjs"]) {
+    assert.equal(fs.readFileSync(path.resolve(rel), "utf8").includes("algo-labs-paper"), false, `${rel} must never import algo-labs-paper.mjs`);
+  }
 });

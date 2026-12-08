@@ -268,7 +268,8 @@ import { readOrbView } from "./orb-view.mjs";
 import { AMD_TF_KEYS, amdTfOf, readAmdView } from "./amd-view.mjs";
 import { readHarmonicsView } from "./harmonics-view.mjs";
 import { readSmcStructureView } from "./smc-structure-view.mjs";
-import { readAlgoLabsView, extractAlgoTick } from "./algo-labs-view.mjs";
+import { readAlgoLabsView, extractAlgoTick, runAlgoLabsPaperCron } from "./algo-labs-view.mjs";
+import { pruneAlgoLabsPaperTrades } from "./algo-labs-paper.mjs";
 import { readGatingView } from "./gating-view.mjs";
 import { runCotStep } from "./positioning-lens.mjs";
 import { runCmcUsdtStep } from "./cmc-usdt-shadow.mjs";
@@ -3190,6 +3191,11 @@ async function runLedgerStep(env: Env): Promise<void> {
     const h1 = await harmonic1mOutcomeStep(env) as { status?: string };
     if (h1?.status === "written" || h1?.status === "failed") console.log("harmonic_1m_outcome", JSON.stringify(h1));
   } catch (e) { console.error("harmonic_1m_outcome_failed", e instanceof Error ? e.message : String(e)); }
+  // PR-AL2 (xauusd#903, src/algo-labs-paper.mjs): isolated 5m EA paper ledger step (never touches Decision Engine or Omega).
+  try {
+    const al = await runAlgoLabsPaperCron(env) as { status?: string };
+    if (al?.status === "written" || al?.status === "failed") console.log("algo_labs_paper", JSON.stringify(al));
+  } catch (e) { console.error("algo_labs_paper_failed", e instanceof Error ? e.message : String(e)); }
   // Range mode's breakout exit (owner 2026-11-18): back to the mode it came from once the 1H regime trends.
   try {
     const x = await rangeExitStep(env) as { status?: string };
@@ -3904,7 +3910,8 @@ export default {
           // their full record (mode_shadow_record) the same way (src/mode-shadow-record.mjs).
           // The shadow council (src/council-shadow.mjs): its answers and would-be trades older than 180 days dropped.
           // RSI-1 (src/improvement-ledger.mjs): improvement-ledger rows closed more than 400 days ago dropped; open rows kept.
-          if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() < 25) { await pruneShadowKnowledge(env); await pruneModelArena(env); await pruneModeShadowPlans(env); await pruneModeShadowRecords(env); await pruneCouncilShadow(env); await pruneImprovementLedger(env); }
+          // PR-AL2 (src/algo-labs-paper.mjs): algo_labs_paper_trades closed/expired rows older than 90 days dropped; open rows kept.
+          if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() < 25) { await pruneShadowKnowledge(env); await pruneModelArena(env); await pruneModeShadowPlans(env); await pruneModeShadowRecords(env); await pruneCouncilShadow(env); await pruneImprovementLedger(env); await pruneAlgoLabsPaperTrades(env); }
           if (captured.status === "captured" || Number(scoredInputs.scored) || Number(replayed.hours) || Number(replayed.failed)) console.log("strategy_inputs", JSON.stringify({ captured, scored: scoredInputs, replayed }));
         } catch (e) { console.error("strategy_inputs_failed", e instanceof Error ? e.message : String(e)); }
         // Agent compliance (RFC_AETHER_KNOWLEDGE_GUARDIAN A1): deterministic rule checks of the room

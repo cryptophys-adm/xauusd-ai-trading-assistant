@@ -9,6 +9,7 @@ import { computeTrendSignals, trendSignalsReading } from "./trend-signals.mjs";
 import { analyzeAmd } from "./amd-analyzer.mjs";
 import { openingRanges, rangeBreakout, sessionRangeReading, h1AtrOf15 } from "./opening-range.mjs";
 import { dsEvidence } from "./zone-types.mjs";
+import { readAlgoLabsPaperSummary, algoLabsPaperStep } from "./algo-labs-paper.mjs";
 
 export const ALGO_LABS_VIEW_SCHEMA = "cryptophys.algo-labs-view.v1";
 const SYMBOL = "OANDA:XAUUSD";
@@ -499,10 +500,7 @@ function buildOrbDraw(bars15m, chartTimes, atrH1, nowMs) {
   return { sessions, active_width_atr: activeWidthAtr, active_session: activeSession };
 }
 
-/**
- * Pure/read-only view composer for Technical › Algo Labs (`GET /api/algo-labs`).
- */
-export async function readAlgoLabsView(env, { now = Date.now() } = {}) {
+async function computeAlgoLabsContext(env, { now = Date.now() } = {}) {
   const mode = algoLabsMode(env);
   const kv = env?.SIGNAL_CACHE;
   const [raw5m, raw15m, raw1h, raw4h, liqState, hud15, hud60, hud240] = await Promise.all([
@@ -516,6 +514,7 @@ export async function readAlgoLabsView(env, { now = Date.now() } = {}) {
     kvJson(kv, "hud:240:latest"),
   ]);
 
+  const closed5m = normClosedBars(raw5m, 300_000, now, 300);
   const closed15m = normClosedBars(raw15m, 900_000, now, 160);
   const closed1h = normClosedBars(raw1h, 3_600_000, now, 120);
 
@@ -540,7 +539,7 @@ export async function readAlgoLabsView(env, { now = Date.now() } = {}) {
 
   // 2. Streamlined L1 Liquidity external pools (PDH / PDL from previous completed UTC day)
   const { pdh, pdl } = computePrevDayLevels(closed1h, now);
-  const lastPrice = closed15m.at(-1)?.close ?? null;
+  const lastPrice = closed5m.at(-1)?.close ?? closed15m.at(-1)?.close ?? null;
   const externalPools = [];
   const classicLevels = [];
   if (pdh != null) {
@@ -574,7 +573,6 @@ export async function readAlgoLabsView(env, { now = Date.now() } = {}) {
 
   const chartBars = toChartBars(raw5m, now);
   const chartTimes = chartBars.map((b) => b.time);
-  const lastCloseS = chartBars.length ? chartBars[chartBars.length - 1].close_s : null;
 
   // 4. Real ORB Sessions (London & New York) + AMD draw geometry snapped onto 5m chart bars
   const amdDraw = buildAmdDraw(amdAnalysis, closed15m.slice(-120), chartTimes);
@@ -589,6 +587,9 @@ export async function readAlgoLabsView(env, { now = Date.now() } = {}) {
         sweep_dir: liqState.sweep?.side === "sell_side" ? 1 : liqState.sweep?.side === "buy_side" ? -1 : 0,
       }
     : {};
+
+  const paperSummary = await readAlgoLabsPaperSummary(env, { now, currentPrice: frame5m.available ? frame5m.price : lastPrice });
+  const liveSpread = finite(liqState?.spread) ? liqState.spread : finite(liqState?.quote?.spread) ? liqState.quote.spread : null;
 
   const amdValidatorCtx = {
     phase: amdAnalysis.state === "MANIPULATION" ? "MANIPULATION_ACTIVE" : amdAnalysis.state,
@@ -605,6 +606,9 @@ export async function readAlgoLabsView(env, { now = Date.now() } = {}) {
       frame5m,
       frame15m: frame15m.available ? frame15m : null,
       frame1h: frame1h.available ? frame1h : null,
+      nowMs: now,
+      spread: liveSpread,
+      riskState: paperSummary.risk_state,
       validators_ctx: {
         lensB,
         leiH4,
@@ -617,6 +621,72 @@ export async function readAlgoLabsView(env, { now = Date.now() } = {}) {
     env,
   );
 
+  return {
+    mode,
+    closed5m,
+    chartBars,
+    chartTimes,
+    frame5m,
+    frame15m,
+    frame1h,
+    leiH4,
+    ts5m,
+    lensB,
+    externalSdBoxes,
+    pdh,
+    pdl,
+    amdDraw,
+    orbDraw,
+    paperSummary,
+    evalRes,
+  };
+}
+
+/**
+ * Isolated 5m cron hook for ALGO_LABS_MODE != "off": advances open/pending paper trades on closed 5m bars
+ * and logs newly triggered setups into `algo_labs_paper_trades`. Inert when mode is "off". Never throws.
+ */
+export async function runAlgoLabsPaperCron(env, { now = Date.now() } = {}) {
+  if (algoLabsMode(env) === "off") return { status: "off" };
+  try {
+    const ctx = await computeAlgoLabsContext(env, { now });
+    return await algoLabsPaperStep(env, {
+      now,
+      evalBundle: {
+        closed5m: ctx.closed5m,
+        evalRes: ctx.evalRes,
+        atr5m: ctx.frame5m.available ? ctx.frame5m.atr : null,
+      },
+    });
+  } catch (e) {
+    return { status: "failed", error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/**
+ * Pure/read-only view composer for Technical › Algo Labs (`GET /api/algo-labs`).
+ */
+export async function readAlgoLabsView(env, { now = Date.now() } = {}) {
+  const {
+    mode,
+    chartBars,
+    chartTimes,
+    frame5m,
+    frame15m,
+    frame1h,
+    leiH4,
+    ts5m,
+    lensB,
+    externalSdBoxes,
+    pdh,
+    pdl,
+    amdDraw,
+    orbDraw,
+    paperSummary,
+    evalRes,
+  } = await computeAlgoLabsContext(env, { now });
+
+  const lastCloseS = chartBars.length ? chartBars[chartBars.length - 1].close_s : null;
   const reading = algoLabsReading(evalRes);
 
   const obZones = (frame5m.ob_volume_zones ?? []).map((z) => {
@@ -688,6 +758,7 @@ export async function readAlgoLabsView(env, { now = Date.now() } = {}) {
     evaluation: {
       reading,
       veto_side: evalRes.veto_side ?? null,
+      ea_guard: evalRes.ea_guard ?? null,
       plan: evalRes.plan
         ? {
             order_type: evalRes.plan.order_type,
@@ -697,7 +768,12 @@ export async function readAlgoLabsView(env, { now = Date.now() } = {}) {
             tp1: r2(evalRes.plan.tp1),
             tp2: r2(evalRes.plan.tp2),
             risk_atr: evalRes.plan.risk_atr,
+            risk_pct: evalRes.plan.risk_pct ?? 0.5,
             net_rrr: evalRes.plan.net_rrr,
+            partial_tp1_pct: evalRes.plan.partial_tp1_pct ?? 50,
+            be_trigger_r: evalRes.plan.be_trigger_r ?? 1.0,
+            max_hold_bars_5m: evalRes.plan.max_hold_bars_5m ?? 36,
+            session: evalRes.plan.session ?? evalRes.ea_guard?.session?.label ?? null,
             sl_liquidity_buffered: evalRes.plan.sl_liquidity_buffered,
             tp1_sources: evalRes.plan.tp1_sources,
             has_pattern_target_confluence: evalRes.plan.has_pattern_target_confluence,
@@ -705,6 +781,7 @@ export async function readAlgoLabsView(env, { now = Date.now() } = {}) {
         : null,
     },
     validators: formatValidators(evalRes.validators ?? {}),
+    paper: paperSummary,
     ob_matrix: obMatrix,
     ob_zones: obZones,
     sd_streamline: {
