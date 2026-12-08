@@ -6,5 +6,17 @@ export function extractAlgoTick(
 export function readAlgoLabsView(env: unknown, options?: { now?: number }): Promise<Record<string, unknown>>;
 export function runAlgoLabsPaperCron(
   env: unknown,
-  options?: { now?: number; send?: ((text: string) => Promise<void>) | null }
+  options?: {
+    now?: number;
+    liveTick?: { bid: number; ask: number; at_ms: number } | null;
+    send?: ((text: string) => Promise<void>) | null;
+  }
+): Promise<Record<string, unknown>>;
+export function runAlgoLabsTickCheck(
+  env: unknown,
+  options?: {
+    now?: number;
+    liveTick?: { bid: number; ask: number; at_ms: number } | null;
+    send?: ((text: string) => Promise<void>) | null;
+  }
 ): Promise<Record<string, unknown>>;

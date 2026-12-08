@@ -946,7 +946,7 @@ export function AlgoLabsView({ data, poll, tick = null, tickLive = false }: { da
                     <th className="px-2 py-1.5 font-medium">Side / Type</th>
                     <th className="px-2 py-1.5 font-medium">Pattern Cell</th>
                     <th className="px-2 py-1.5 font-medium">Session</th>
-                    <th className="px-2 py-1.5 font-medium">Entry / SL / TP1</th>
+                    <th className="px-2 py-1.5 font-medium">Entry / SL / TP1 / TP2</th>
                     <th className="px-2 py-1.5 font-medium">Status / Exit</th>
                     <th className="px-2 py-1.5 font-medium">MFE / MAE</th>
                     <th className="px-2 py-1.5 text-right font-medium">Net R</th>
@@ -965,7 +965,9 @@ export function AlgoLabsView({ data, poll, tick = null, tickLive = false }: { da
                       </td>
                       <td className="px-2 py-1.5 whitespace-nowrap">{t.session ?? "—"}</td>
                       <td className="mono px-2 py-1.5 whitespace-nowrap">
-                        {fmtPrice(t.entry_price)} / {fmtPrice(t.stop_price)} / {fmtPrice(t.tp1_price)}
+                        {fmtPrice(t.entry_price)} /{" "}
+                        <span className={t.be_moved ? "text-ok" : ""}>{fmtPrice(t.current_stop ?? t.stop_price)}</span> /{" "}
+                        {fmtPrice(t.tp1_price)} / {fmtPrice(t.tp2_price)}
                       </td>
                       <td className="mono px-2 py-1.5 whitespace-nowrap">
                         {t.exit_reason ?? t.status} ({t.bars_held}b)

@@ -268,7 +268,7 @@ import { readOrbView } from "./orb-view.mjs";
 import { AMD_TF_KEYS, amdTfOf, readAmdView } from "./amd-view.mjs";
 import { readHarmonicsView } from "./harmonics-view.mjs";
 import { readSmcStructureView } from "./smc-structure-view.mjs";
-import { readAlgoLabsView, extractAlgoTick, runAlgoLabsPaperCron } from "./algo-labs-view.mjs";
+import { readAlgoLabsView, extractAlgoTick, runAlgoLabsPaperCron, runAlgoLabsTickCheck } from "./algo-labs-view.mjs";
 import { pruneAlgoLabsPaperTrades } from "./algo-labs-paper.mjs";
 import { readGatingView } from "./gating-view.mjs";
 import { runCotStep } from "./positioning-lens.mjs";
@@ -1840,6 +1840,47 @@ async function publishAlgoTick(env: Env, state: unknown = null, source: "feed" |
   }
 }
 
+/**
+ * xauusd#903 (real-time paper EA trigger): drives Algo Labs paper execution & Telegram notifications
+ * directly from live feed ticks instead of waiting 2-7 minutes behind LEDGER_CRON.
+ * - Full closed-bar evaluation runs once ~8s after each 5m bar close (`:00:08`, `:05:08`, ...).
+ * - Lightweight live-tick check runs every 15s while an active paper trade exists (0 KV/SMC overhead).
+ */
+let lastAlgoPaperBarBucket = 0;
+let lastAlgoPaperTickMs = 0;
+let algoPaperHasActiveTrade: boolean | null = null;
+let algoPaperInFlight = false;
+async function maybeRunAlgoPaperOnSync(env: Env, state: unknown = null, source: "feed" | "bridge" = "feed"): Promise<void> {
+  if (algoPaperInFlight) return;
+  const now = Date.now();
+  if (marketIdleAt(env, now)) return;
+  if (source === "bridge" && now - lastAlgoFeedTickMs < 20_000) return;
+  const tick = extractAlgoTick(state, { source, now });
+  const barBucket = Math.floor((now - 8_000) / 300_000);
+  const runFullBar = barBucket > lastAlgoPaperBarBucket;
+  const runTickCheck = !runFullBar && tick != null && algoPaperHasActiveTrade !== false && now - lastAlgoPaperTickMs >= 15_000;
+  if (!runFullBar && !runTickCheck) return;
+  algoPaperInFlight = true;
+  try {
+    if (runFullBar) {
+      lastAlgoPaperBarBucket = barBucket;
+      lastAlgoPaperTickMs = now;
+      const al = await runAlgoLabsPaperCron(env, { now, liveTick: tick, send: (t: string) => sendTelegram(env, t) }) as { status?: string; has_active_trade?: boolean };
+      if (typeof al?.has_active_trade === "boolean") algoPaperHasActiveTrade = al.has_active_trade;
+      if (al?.status === "written" || al?.status === "failed") console.log("algo_labs_paper_sync", JSON.stringify(al));
+    } else if (tick) {
+      lastAlgoPaperTickMs = now;
+      const r = await runAlgoLabsTickCheck(env, { now, liveTick: tick, send: (t: string) => sendTelegram(env, t) }) as { status?: string; has_active_trade?: boolean };
+      if (typeof r?.has_active_trade === "boolean") algoPaperHasActiveTrade = r.has_active_trade;
+      if (r?.status === "written" || r?.status === "failed") console.log("algo_labs_paper_tick", JSON.stringify(r));
+    }
+  } catch (e) {
+    console.warn("algo_labs_paper_sync_failed", e instanceof Error ? e.message : String(e));
+  } finally {
+    algoPaperInFlight = false;
+  }
+}
+
 export class OmegaGateway extends WorkerEntrypoint<Env> {
   /**
    * FS1 (src/feature-switch-store.mjs): this call's env with the owner's feature-switch overrides, resolved once on a copy
@@ -2069,7 +2110,10 @@ export class OmegaGateway extends WorkerEntrypoint<Env> {
   async feedSync(input: { bridgeId?: unknown; state?: unknown; publicKey?: unknown; kid?: unknown; bridgeVersion?: unknown; corpus?: unknown; corpusMacro?: unknown }): Promise<JsonObject> {
     await this.fs();
     const result = await feedSync(this.env, (input ?? {}) as Record<string, unknown>) as JsonObject;
-    if (result?.ok !== false) this.ctx.waitUntil(publishAlgoTick(this.env, input?.state ?? null, "feed"));
+    if (result?.ok !== false) {
+      this.ctx.waitUntil(publishAlgoTick(this.env, input?.state ?? null, "feed"));
+      this.ctx.waitUntil(maybeRunAlgoPaperOnSync(this.env, input?.state ?? null, "feed"));
+    }
     return result;
   }
   async setFeedConnection(input: { bridgeId?: unknown; envelope?: unknown; server?: unknown; actor: string }): Promise<JsonObject> {
@@ -2091,6 +2135,7 @@ export class OmegaGateway extends WorkerEntrypoint<Env> {
     if (result?.ok !== false) {
       this.ctx.waitUntil(publishOmegaOverview(this.env, input?.state ?? null));
       this.ctx.waitUntil(publishAlgoTick(this.env, input?.state ?? null, "bridge"));
+      this.ctx.waitUntil(maybeRunAlgoPaperOnSync(this.env, input?.state ?? null, "bridge"));
     }
     // A soft downgrade waiting for the profile council (ADR-0020 Amendment 5, about 2 minutes): convened now, after the
     // answer. If it does not finish, the next syncs apply the downgrade once PENDING_DOWNGRADE_MAX_MS has passed.
@@ -3191,11 +3236,6 @@ async function runLedgerStep(env: Env): Promise<void> {
     const h1 = await harmonic1mOutcomeStep(env) as { status?: string };
     if (h1?.status === "written" || h1?.status === "failed") console.log("harmonic_1m_outcome", JSON.stringify(h1));
   } catch (e) { console.error("harmonic_1m_outcome_failed", e instanceof Error ? e.message : String(e)); }
-  // PR-AL2 / PR-AL2b (xauusd#903, src/algo-labs-paper.mjs): isolated 5m EA paper ledger step with real-time Telegram alerts.
-  try {
-    const al = await runAlgoLabsPaperCron(env, { send: (t: string) => sendTelegram(env, t) }) as { status?: string };
-    if (al?.status === "written" || al?.status === "failed") console.log("algo_labs_paper", JSON.stringify(al));
-  } catch (e) { console.error("algo_labs_paper_failed", e instanceof Error ? e.message : String(e)); }
   // Range mode's breakout exit (owner 2026-11-18): back to the mode it came from once the 1H regime trends.
   try {
     const x = await rangeExitStep(env) as { status?: string };
@@ -3625,6 +3665,12 @@ export default {
     }
     if (event.cron === LEDGER_CRON) {
       ctx.waitUntil(runLedgerStep(env));
+      // PR-AL2c (xauusd#903): run Algo Labs paper backstop in parallel so slow ledger steps never delay 5m alerts.
+      ctx.waitUntil(runAlgoLabsPaperCron(env, { send: (t: string) => sendTelegram(env, t) }).then((al) => {
+        const res = al as { status?: string; has_active_trade?: boolean };
+        if (typeof res?.has_active_trade === "boolean") algoPaperHasActiveTrade = res.has_active_trade;
+        if (res?.status === "written" || res?.status === "failed") console.log("algo_labs_paper", JSON.stringify(res));
+      }).catch((e) => console.error("algo_labs_paper_failed", e instanceof Error ? e.message : String(e))));
       // The shadow council (src/council-shadow.mjs): the bars the queue stashed, at most two per run, in their own
       // waitUntil (a slow model holds neither the queue nor the ledger step). Off: nothing read.
       // Per-model confidence calibration (src/confidence-calibration.mjs): refitted once an hour (the first run after

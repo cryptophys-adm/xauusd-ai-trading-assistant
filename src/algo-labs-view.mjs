@@ -9,7 +9,7 @@ import { computeTrendSignals, trendSignalsReading } from "./trend-signals.mjs";
 import { analyzeAmd } from "./amd-analyzer.mjs";
 import { openingRanges, rangeBreakout, sessionRangeReading, h1AtrOf15 } from "./opening-range.mjs";
 import { dsEvidence } from "./zone-types.mjs";
-import { readAlgoLabsPaperSummary, algoLabsPaperStep } from "./algo-labs-paper.mjs";
+import { readAlgoLabsPaperSummary, algoLabsPaperStep, stepActivePaperOnTick } from "./algo-labs-paper.mjs";
 
 export const ALGO_LABS_VIEW_SCHEMA = "cryptophys.algo-labs-view.v1";
 const SYMBOL = "OANDA:XAUUSD";
@@ -643,15 +643,16 @@ async function computeAlgoLabsContext(env, { now = Date.now() } = {}) {
 }
 
 /**
- * Isolated 5m cron hook for ALGO_LABS_MODE != "off": advances open/pending paper trades on closed 5m bars
- * and logs newly triggered setups into `algo_labs_paper_trades`. Inert when mode is "off". Never throws.
+ * Isolated 5m cron/event hook for ALGO_LABS_MODE != "off": advances open/pending paper trades on closed 5m bars
+ * (plus optional live tick) and logs newly triggered setups into `algo_labs_paper_trades`. Inert when mode is "off". Never throws.
  */
-export async function runAlgoLabsPaperCron(env, { now = Date.now(), send = null } = {}) {
-  if (algoLabsMode(env) === "off") return { status: "off" };
+export async function runAlgoLabsPaperCron(env, { now = Date.now(), liveTick = null, send = null } = {}) {
+  if (algoLabsMode(env) === "off") return { status: "off", has_active_trade: false };
   try {
     const ctx = await computeAlgoLabsContext(env, { now });
     return await algoLabsPaperStep(env, {
       now,
+      liveTick,
       send,
       evalBundle: {
         closed5m: ctx.closed5m,
@@ -662,6 +663,15 @@ export async function runAlgoLabsPaperCron(env, { now = Date.now(), send = null 
   } catch (e) {
     return { status: "failed", error: e instanceof Error ? e.message : String(e) };
   }
+}
+
+/**
+ * Lightweight live-tick check between 5m bar closes: updates active paper trades on live Bid/Ask
+ * and sends real-time Telegram alerts immediately with zero heavy SMC/pattern computation.
+ */
+export async function runAlgoLabsTickCheck(env, { now = Date.now(), liveTick = null, send = null } = {}) {
+  if (algoLabsMode(env) === "off") return { status: "off", has_active_trade: false };
+  return stepActivePaperOnTick(env, { now, liveTick, send });
 }
 
 /**

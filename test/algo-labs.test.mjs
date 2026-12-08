@@ -29,6 +29,7 @@ import { ALGO_LABS_VIEW_SCHEMA, readAlgoLabsView, extractAlgoTick } from "../src
 import {
   ALGO_PAPER_SCHEMA,
   stepPaperTradeOnBars,
+  stepActivePaperOnTick,
   summarizePaperTrades,
   formatAlgoPaperTelegram,
   algoLabsPaperStep,
@@ -886,4 +887,157 @@ test("AL2b-4: TP2 runner is strictly farther in profit than TP1 for both BUY and
     },
   ]);
   assert.ok(sum.active_trade.tp2_price > sum.active_trade.tp1_price, "summarizePaperTrades normalizes legacy inverted TP2");
+  assert.equal(sum.recent_trades[0].tp2_price, sum.active_trade.tp2_price, "recent_trades carries normalized tp2_price matching active_trade");
+  assert.equal(sum.recent_trades[0].current_stop, sum.active_trade.current_stop, "recent_trades carries current_stop matching active_trade");
+});
+
+test("AL2c-1: intraday 5m TP1 (<=3.0R) and TP2 (<=6.0R) caps prevent unrealistic +14R PDH TP1", () => {
+  // Reproduces live 2026-12-08 BUY setup: Entry ~3765.62, SL ~3761.52 (risk ~4.10),
+  // with a far PDH target at 3823.29 (+14R) and realistic supply OB targets at 3775.5 (+2.4R) & 3787.06 (+5.2R).
+  const frame5m = {
+    schema: ALGO_STRUCTURE_FRAME_VERSION,
+    available: true,
+    timeframe: "5m",
+    price: 3766.0,
+    atr: 3.5,
+    primary_zones: [],
+    ob_volume_zones: [
+      {
+        kind: "order_block",
+        state: "active",
+        side: "demand",
+        tier: "swing",
+        low: 3762.5,
+        high: 3766.5,
+        mid: 3764.5,
+        mitigation_pct: 0,
+        formation_buy_pct: 0.78,
+        retest_buy_pct: 0.74,
+        retest_touches: 1,
+        retest_bars_ago: 0,
+        rel_vol_ratio: 1.2,
+        formation_source: "mt5",
+        volume_pattern: "support_confluence",
+        pattern_dir: 1,
+        veto_dir: 0,
+        sd_confirmed: true,
+      },
+    ],
+    liquidity_l1: { pools: [], intact_pools: [], reclaim_sweeps: [] },
+    harmonics: [],
+    chart_patterns: [],
+    target_confluence: {
+      above: [
+        { price: 3823.29, dist_atr: 16.4, confluence_score: 4.0, confluence_count: 3, sources: ["liquidity_pool:PDH"], states: ["intact"], has_harmonic: false, has_chart_pattern: false },
+        { price: 3787.06, dist_atr: 6.0, confluence_score: 2.4, confluence_count: 2, sources: ["order_block:supply"], states: ["active"], has_harmonic: false, has_chart_pattern: false },
+        { price: 3775.50, dist_atr: 2.7, confluence_score: 1.8, confluence_count: 1, sources: ["order_block:supply"], states: ["active"], has_harmonic: false, has_chart_pattern: false },
+      ],
+      below: [],
+      all: [],
+    },
+  };
+  const res = evaluateAlgoLabs5m({
+    frame5m,
+    frame15m: { trend: { swing_dir: 1 }, dealing_range: { pd_pct: 35 }, liquidity_l1: { reclaim_sweeps: [] } },
+  });
+  assert.equal(res.action, "BUY");
+  const risk = res.plan.entry - res.plan.stop;
+  const tp1R = (res.plan.tp1 - res.plan.entry) / risk;
+  const tp2R = (res.plan.tp2 - res.plan.entry) / risk;
+  assert.ok(tp1R <= 3.15, `TP1 R (${tp1R.toFixed(2)}R) must stay within intraday 3.0R cap (not +14R PDH)`);
+  assert.ok(tp2R <= 6.15, `TP2 R (${tp2R.toFixed(2)}R) must stay within intraday 6.0R cap`);
+  assert.equal(res.plan.tp1, 3775.5, "TP1 selects the realistic supply OB inside <=3R");
+  assert.equal(res.plan.tp2, 3787.06, "TP2 selects the realistic RES+S&D OB inside <=6R");
+});
+
+test("AL2c-2: stepActivePaperOnTick executes intrabar TP1/BE/TP2 on live ticks immediately with zero duplicate Telegram alerts", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  resetAlgoPaperSchemaForTests();
+  const raw = new DatabaseSync(":memory:");
+  const stmt = (sql, params = []) => ({
+    bind: (...a) => stmt(sql, a),
+    async run() {
+      const r = raw.prepare(sql).run(...params);
+      return { success: true, meta: { changes: r.changes } };
+    },
+    async first() {
+      return raw.prepare(sql).get(...params) ?? null;
+    },
+    async all() {
+      return { results: raw.prepare(sql).all(...params) };
+    },
+  });
+  const DB = { prepare: (sql) => stmt(sql) };
+  const sent = [];
+  const send = async (text) => { sent.push(text); };
+  const t0 = Date.parse("2026-12-08T01:00:00Z");
+
+  // Open a BUY LIMIT trade on closed 5m bar
+  await algoLabsPaperStep(
+    { DB, ALGO_LABS_MODE: "paper" },
+    {
+      now: t0,
+      send,
+      evalBundle: {
+        atr5m: 4,
+        closed5m: [{ close_ms: t0, high: 3768, low: 3764, close: 3766 }],
+        evalRes: {
+          action: "BUY",
+          candidate_pattern: "support_confluence",
+          sd_confirmed: true,
+          risk_multiplier: 1.0,
+          mtf: { regime_tag: "with_trend" },
+          plan: { order_type: "LIMIT", ttl_bars_5m: 4, entry: 3765, stop: 3761, tp1: 3775, tp2: 3787, risk_pct: 0.5, session: "Asia" },
+        },
+      },
+    },
+  );
+  assert.equal(sent.length, 1);
+  assert.match(sent[0], /NEW ▲ BUY LIMIT/);
+
+  // 1) Live tick 30s later fills the BUY LIMIT mid-bar (ask <= 3765) -> instant FILLED alert
+  const r1 = await stepActivePaperOnTick(
+    { DB, ALGO_LABS_MODE: "paper" },
+    { now: t0 + 30_000, liveTick: { bid: 3764.6, ask: 3764.9, at_ms: t0 + 30_000 }, send },
+  );
+  assert.equal(r1.status, "written");
+  assert.equal(r1.has_active_trade, true);
+  assert.equal(sent.length, 2);
+  assert.match(sent[1], /FILLED ▲ BUY/);
+
+  // 2) Live tick hits TP1 (3775) -> instant TP1 50% + BE alert, stop moves to 3765
+  const r2 = await stepActivePaperOnTick(
+    { DB, ALGO_LABS_MODE: "paper" },
+    { now: t0 + 60_000, liveTick: { bid: 3775.4, ask: 3775.7, at_ms: t0 + 60_000 }, send },
+  );
+  assert.equal(r2.status, "written");
+  assert.equal(sent.length, 3);
+  assert.match(sent[2], /TP1 50% \+ BE/);
+
+  // Re-running with same tick does not duplicate alerts
+  const r2Dup = await stepActivePaperOnTick(
+    { DB, ALGO_LABS_MODE: "paper" },
+    { now: t0 + 75_000, liveTick: { bid: 3775.4, ask: 3775.7, at_ms: t0 + 75_000 }, send },
+  );
+  assert.equal(r2Dup.status, "unchanged");
+  assert.equal(sent.length, 3);
+
+  // 3) Live tick hits TP2 (3787) -> instant CLOSED TP1_TP2 alert, has_active_trade becomes false
+  const r3 = await stepActivePaperOnTick(
+    { DB, ALGO_LABS_MODE: "paper" },
+    { now: t0 + 90_000, liveTick: { bid: 3787.2, ask: 3787.5, at_ms: t0 + 90_000 }, send },
+  );
+  assert.equal(r3.status, "written");
+  assert.equal(r3.has_active_trade, false);
+  assert.equal(sent.length, 4);
+  assert.match(sent[3], /CLOSED ▲ BUY · TP1_TP2/);
+
+  // 4) Subsequent tick check sees idle state immediately
+  const r4 = await stepActivePaperOnTick(
+    { DB, ALGO_LABS_MODE: "paper" },
+    { now: t0 + 105_000, liveTick: { bid: 3788.0, ask: 3788.3, at_ms: t0 + 105_000 }, send },
+  );
+  assert.equal(r4.status, "idle");
+  assert.equal(r4.has_active_trade, false);
+  assert.equal(sent.length, 4);
 });
