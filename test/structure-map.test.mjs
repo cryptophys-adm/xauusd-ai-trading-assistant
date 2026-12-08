@@ -198,7 +198,7 @@ test("SM1-7 wiring: readStrategyWithCharts returns structure_map (null without a
   assert.match(read("src/index.ts"), /structureMap: \(read as any\)\?\.structure_map \?\? null \}\) as unknown as JsonObject;/);
   // No decision, plan, guardrail or Omega code reads it.
   for (const f of ["decision-engine.mjs", "omega-engine.mjs", "ea-signal.mjs", "position-manager.mjs", "key-level-set.mjs", "key-level-confluence.mjs"]) assert.doesNotMatch(read(`src/${f}`), /structure-map|structureMap|dealingRanges/, f);
-  assert.deepEqual([ENGINE_CODE_HASH.slice(0, 8), ENGINE_BEHAVIOUR_HASH.slice(0, 8)], ["4710ed42", "88a589e8"]);
+  assert.deepEqual([ENGINE_CODE_HASH.slice(0, 8), ENGINE_BEHAVIOUR_HASH.slice(0, 8)], ["f32e6cca", "88a589e8"]);
 });
 
 test("SM2-1 the range's strong and weak extremes follow the last BOS; the event's pivot_time is the broken pivot's bar", () => {

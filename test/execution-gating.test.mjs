@@ -33,7 +33,7 @@ test("EG-1 the switches: off | record | on, record by default; FS1 rows, not era
   assert.equal(switchByKey("SCALP_HORIZON_WEIGHTS_MODE").group, "agents");
   // No ENGINE_CODE module reads them: the decision side only.
   assert.equal(Object.keys(ENGINE_CODE).some((m) => /execution-gating|decision-engine|strategy-engine/.test(m)), false);
-  assert.equal(ENGINE_CODE_HASH.slice(0, 8), "4710ed42", "RRR-2 (min_entry_rrr_by_mode) moved the code hash, not RFC2c's switches; LS1 (LIMIT_SIGNAL_MODE), TC1 (TREND_CONTINUATION_MODE) and CGE2 (RANGE_CELL_GATE trend) moved it since");
+  assert.equal(ENGINE_CODE_HASH.slice(0, 8), "f32e6cca", "RRR-2 (min_entry_rrr_by_mode) moved the code hash, not RFC2c's switches; LS1 (LIMIT_SIGNAL_MODE), TC1 (TREND_CONTINUATION_MODE) and CGE2 (RANGE_CELL_GATE trend) moved it since");
   assert.equal(ENGINE_BEHAVIOUR_HASH.slice(0, 8), "88a589e8", "the behaviour hash holds");
 });
 

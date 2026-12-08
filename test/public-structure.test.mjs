@@ -80,5 +80,5 @@ test("MS2-4 the real capture: every chart's event reaches the public analysis, a
 });
 
 test("MS2-5 the engine hashes do not move (display only, no engine code)", () => {
-  assert.deepEqual([ENGINE_CODE_HASH.slice(0, 8), ENGINE_BEHAVIOUR_HASH.slice(0, 8)], ["4710ed42", "88a589e8"]);
+  assert.deepEqual([ENGINE_CODE_HASH.slice(0, 8), ENGINE_BEHAVIOUR_HASH.slice(0, 8)], ["f32e6cca", "88a589e8"]);
 });
