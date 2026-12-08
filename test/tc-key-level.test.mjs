@@ -96,3 +96,12 @@ test("TKL-4 the cost is paid once: the live reading reuses the exclusion-free on
   const shadow = de.assess(loadedB, { now: NOW, env: { ...ENV, TC_KEY_LEVEL_MODE: "record" }, witnesses: { cards: off.cards, quorum: off.quorum, market: off.market } });
   assert.equal("key_levels_confluence" in shadow, false, "a shadow pass under record computes nothing");
 });
+
+test("TKL-5 under on the live reading borrows the base reading's AMD part: its inputs read nothing the ranking changes (the direction and the 1H ATR, never the key zones)", async () => {
+  const { amdInputsOf } = await import("../src/amd-inputs.mjs");
+  const l = loadedOf(TIGHT_ZONES);
+  const ranked = de.keyLevelsConfluenceAt({ ...l, technical }, l.strategy, { env: { TC_KEY_LEVEL_MODE: "on" }, now: NOW }).strategy;
+  assert.notDeepEqual(ranked.key_levels, l.strategy.key_levels, "the ranking changed the key zones");
+  assert.deepEqual(amdInputsOf({ strategy: ranked, now: NOW }), amdInputsOf({ strategy: l.strategy, now: NOW }));
+  assert.deepEqual([ranked.direction, ranked.atr_h1], [l.strategy.direction, l.strategy.atr_h1], "analyzeAmd's strategy inputs");
+});

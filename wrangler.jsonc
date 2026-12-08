@@ -235,6 +235,7 @@
     "TECH_CONFLUENCE_MODE": "record",
     "TC_CONF_DROP_MODE": "record",
     "TC_KEY_LEVEL_MODE": "record",
+    "TC_STRATEGY_MODE": "record",
     "RSI_MODE": "record",
     "RSI_META_MODE": "record",
     "RSI_BREAKER_MODE": "record",
