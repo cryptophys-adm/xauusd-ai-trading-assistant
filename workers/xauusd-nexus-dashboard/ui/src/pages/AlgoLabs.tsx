@@ -5,7 +5,7 @@
 // Decision Engine or Omega.
 import { useMemo, useState, type ReactNode } from "react";
 import type { Time } from "lightweight-charts";
-import { Activity, CandlestickChart, Crosshair, FlaskConical, Layers, Radio, ShieldAlert, Target } from "lucide-react";
+import { Activity, CandlestickChart, ClipboardList, Crosshair, FlaskConical, Layers, Radio, ShieldAlert, Target } from "lucide-react";
 import { Badge, Empty, Panel, PollBody } from "../components/ui";
 import IntelChart, { closeText, type IntelBar, type IntelMarker } from "../components/IntelChart";
 import { usePoll, type Poll } from "../lib/usePoll";
@@ -498,10 +498,22 @@ function buildAlgoOverlays(d: any, bars: IntelBar[], layers: Set<AlgoLayer>) {
     }
   }
 
-  // 6. Opt-in Simulation Plan (entry / SL / TP1 with axis tags only when a valid 5m signal exists)
+  // 6. Active Paper Position OR Opt-in Simulation Plan (entry / SL / TP1 / TP2 with axis tags)
   if (layers.has("plan")) {
+    const active = obj(d?.paper?.active_trade);
     const p = obj(d?.evaluation?.plan);
-    if (p && num(p.entry) && num(p.stop) && num(p.tp1)) {
+    if (active && num(active.entry_price) && num(active.current_stop) && num(active.tp1_price)) {
+      const slLabel = active.be_moved ? "Paper SL (BE)" : "Paper SL";
+      planLines.push(
+        { p0: active.entry_price, p1: active.entry_price, color: T.okFill, width: 1.5, label: `Paper ${active.side} (${active.status})`, text: T.ok, place: "level", tag: true },
+        { p0: active.current_stop, p1: active.current_stop, color: active.be_moved ? T.okFill : T.bearFill, width: 1.5, dash: [3, 3], label: slLabel, text: active.be_moved ? T.ok : T.bear, place: "level", tag: true },
+        { p0: active.tp1_price, p1: active.tp1_price, color: T.bullFill, width: 1.5, dash: [3, 3], label: `Paper TP1${active.partial_taken ? " ✓ 50%" : " (50%)"}`, text: T.bull, place: "level", tag: true },
+      );
+      if (num(active.tp2_price)) {
+        planLines.push({ p0: active.tp2_price, p1: active.tp2_price, color: T.bullFill, alpha: 0.65, width: 1, dash: [2, 3], label: "Paper TP2 (runner)", text: T.bull, place: "level", tag: true });
+      }
+      fit.push(active.entry_price, active.current_stop, active.tp1_price);
+    } else if (p && num(p.entry) && num(p.stop) && num(p.tp1)) {
       planLines.push(
         { p0: p.entry, p1: p.entry, color: T.okFill, width: 1.5, label: `Sim ${p.order_type ?? "LIMIT"} Entry`, text: T.ok, place: "level", tag: true },
         { p0: p.stop, p1: p.stop, color: T.bearFill, width: 1.5, dash: [3, 3], label: `Sim SL${p.sl_liquidity_buffered ? " (pool buf)" : ""}`, text: T.bear, place: "level", tag: true },
@@ -535,9 +547,21 @@ export function AlgoLabsView({ data, poll, tick = null, tickLive = false }: { da
   const mode = str(data?.mode) ?? "off";
   const reading = obj(data?.evaluation?.reading);
   const plan = obj(data?.evaluation?.plan);
+  const eaGuard = obj(data?.evaluation?.ea_guard);
+  const paper = obj(data?.paper);
+  const activeTrade = obj(paper?.active_trade);
+  const paperStats = obj(paper?.stats);
+  const grad = obj(paper?.graduation);
   const vetoSide = str(data?.evaluation?.veto_side);
   const action = str(reading?.action) ?? "WAIT";
   const actionTone: Tone = action === "BUY" ? "bull" : action === "SELL" ? "bear" : "neutral";
+  const liveMid = tick && num(tick.mid) ? tick.mid : num(data?.price) ? data.price : null;
+  const liveUnrealR =
+    activeTrade && activeTrade.status !== "PENDING_LIMIT" && liveMid != null && num(activeTrade.entry_price) && num(activeTrade.stop_price) && Math.abs(activeTrade.entry_price - activeTrade.stop_price) > 0
+      ? Math.round((((activeTrade.side === "BUY" ? 1 : -1) * (liveMid - activeTrade.entry_price)) / Math.abs(activeTrade.entry_price - activeTrade.stop_price)) * 100) / 100
+      : num(activeTrade?.unrealized_r)
+        ? activeTrade.unrealized_r
+        : null;
 
   const bars: IntelBar[] = useMemo(
     () =>
@@ -622,26 +646,47 @@ export function AlgoLabsView({ data, poll, tick = null, tickLive = false }: { da
               </div>
               <div className="flex flex-col gap-0.5">
                 <span className="text-muted">Risk / Net R:R</span>
-                <span className="mono text-fg">{reading?.risk_multiplier ? `${reading.risk_multiplier}x · ${plan?.net_rrr ?? "—"}R` : "0x"}</span>
+                <span className="mono text-fg">
+                  {plan ? `${plan.risk_pct ?? 0.5}% · ${plan.net_rrr ?? "—"}R` : reading?.risk_multiplier ? `${reading.risk_multiplier}x` : "0x"}
+                </span>
               </div>
               <div className="flex flex-col gap-0.5">
                 <span className="text-muted">Reason</span>
                 <span className="mono truncate text-fg-2" title={str(reading?.reason) ?? ""}>{str(reading?.reason) ?? "—"}</span>
               </div>
             </div>
+            {eaGuard ? (
+              <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                <Badge tone={eaGuard.session?.blocked ? "fault" : "ok"}>{str(eaGuard.session?.label) ?? "Session"}</Badge>
+                <Badge tone={eaGuard.daily_loss_ok !== false ? "plain" : "fault"}>
+                  Day {num(eaGuard.daily_r) ? `${eaGuard.daily_r >= 0 ? "+" : ""}${eaGuard.daily_r}R` : "0R"}
+                </Badge>
+                <Badge tone={eaGuard.cooldown_ok !== false ? "plain" : "late"}>
+                  {eaGuard.cooldown_ok !== false ? "No cooldown" : "Cooldown"}
+                </Badge>
+                <Badge tone={eaGuard.position_slot_free !== false ? "plain" : "shadow"}>
+                  {eaGuard.position_slot_free !== false ? "Slot free" : "1 pos open"}
+                </Badge>
+                <Badge tone="plain">TP1 50% · BE +1R · 36b max</Badge>
+              </div>
+            ) : null}
             {plan ? (
-              <div className="grid grid-cols-3 gap-2 rounded-md border border-white/10 bg-white/4 px-2.5 py-2 text-[11px]">
+              <div className="grid grid-cols-4 gap-2 rounded-md border border-white/10 bg-white/4 px-2.5 py-2 text-[11px]">
                 <div className="flex flex-col">
-                  <span className="text-muted">Sim Entry</span>
+                  <span className="text-muted">Entry</span>
                   <span className="mono text-ok">{fmtPrice(plan.entry)}</span>
                 </div>
                 <div className="flex flex-col">
-                  <span className="text-muted">Sim SL{plan.sl_liquidity_buffered ? " (buf)" : ""}</span>
+                  <span className="text-muted">SL{plan.sl_liquidity_buffered ? " (buf)" : ""}</span>
                   <span className="mono text-bear">{fmtPrice(plan.stop)}</span>
                 </div>
                 <div className="flex flex-col">
-                  <span className="text-muted">Sim TP1</span>
+                  <span className="text-muted">TP1 (50%)</span>
                   <span className="mono text-bull">{fmtPrice(plan.tp1)}</span>
+                </div>
+                <div className="flex flex-col">
+                  <span className="text-muted">TP2</span>
+                  <span className="mono text-bull">{fmtPrice(plan.tp2)}</span>
                 </div>
               </div>
             ) : null}
@@ -772,7 +817,124 @@ export function AlgoLabsView({ data, poll, tick = null, tickLive = false }: { da
         </div>
       </Panel>
 
-      {/* Row 3: 2x2 Dual-Span OB Volume Matrix */}
+      {/* Row 3: EA Paper Performance, Graduation Gates & Trade Journal */}
+      <Panel
+        title="EA Paper Ledger · Performance & Graduation Gates"
+        icon={<ClipboardList className="h-3.5 w-3.5 text-ok" />}
+        right={
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge tone={grad?.trades_ok ? "bull" : "plain"}>
+              Trades {paperStats?.closed_trades ?? 0}/{grad?.min_trades ?? 100}
+            </Badge>
+            <Badge tone={grad?.pf_ok ? "bull" : "plain"}>
+              PF {num(paperStats?.profit_factor) ? paperStats.profit_factor : "—"} (≥{grad?.min_profit_factor ?? 1.3})
+            </Badge>
+            <Badge tone={grad?.expectancy_ok ? "bull" : "plain"}>
+              Exp {num(paperStats?.expectancy_r) ? `${paperStats.expectancy_r >= 0 ? "+" : ""}${paperStats.expectancy_r}R` : "—"} (≥+{grad?.min_expectancy_r ?? 0.15}R)
+            </Badge>
+            <Badge tone={grad?.dd_ok !== false ? "ok" : "fault"}>
+              MaxDD {num(paperStats?.max_dd_r) ? `${paperStats.max_dd_r}R` : "0R"} (≤{grad?.max_drawdown_r ?? 8}R)
+            </Badge>
+          </div>
+        }
+      >
+        <div className="flex flex-col gap-3">
+          {activeTrade ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-white/15 bg-white/4 px-3 py-2 text-[11px]">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone={activeTrade.side === "BUY" ? "bull" : "bear"}>
+                  {activeTrade.side === "BUY" ? "▲ BUY" : "▼ SELL"} · {activeTrade.status}
+                </Badge>
+                <span className="mono text-fg">{activeTrade.pattern_cell}</span>
+                {activeTrade.be_moved ? <Badge tone="ok">BE locked</Badge> : null}
+                {activeTrade.partial_taken ? <Badge tone="bull">TP1 50% taken</Badge> : null}
+                <span className="text-muted">Bars: <strong className="mono text-fg">{activeTrade.bars_held}/{activeTrade.max_hold_bars_5m}</strong></span>
+              </div>
+              <div className="flex flex-wrap items-center gap-3 mono">
+                <span className="text-muted">Entry <strong className="text-ok">{fmtPrice(activeTrade.entry_price)}</strong></span>
+                <span className="text-muted">SL <strong className={activeTrade.be_moved ? "text-ok" : "text-bear"}>{fmtPrice(activeTrade.current_stop)}</strong></span>
+                <span className="text-muted">TP1 <strong className="text-bull">{fmtPrice(activeTrade.tp1_price)}</strong></span>
+                <span className="text-muted">TP2 <strong className="text-bull">{fmtPrice(activeTrade.tp2_price)}</strong></span>
+                {liveUnrealR != null ? (
+                  <strong className={liveUnrealR >= 0 ? "text-bull" : "text-bear"}>
+                    {liveUnrealR >= 0 ? "+" : ""}{liveUnrealR.toFixed(2)}R
+                  </strong>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
+            {[
+              { k: "Setups", v: String(paperStats?.total_setups ?? 0) },
+              { k: "Fill Rate", v: num(paperStats?.fill_rate_pct) ? `${paperStats.fill_rate_pct}%` : "—" },
+              { k: "Win Rate", v: num(paperStats?.win_rate_pct) ? `${paperStats.win_rate_pct}%` : "—" },
+              { k: "Profit Factor", v: num(paperStats?.profit_factor) ? String(paperStats.profit_factor) : "—" },
+              { k: "Expectancy", v: num(paperStats?.expectancy_r) ? `${paperStats.expectancy_r >= 0 ? "+" : ""}${paperStats.expectancy_r}R` : "—" },
+              { k: "Total Net R", v: num(paperStats?.total_r) ? `${paperStats.total_r >= 0 ? "+" : ""}${paperStats.total_r}R` : "0R" },
+              { k: "Avg MFE / MAE", v: num(paperStats?.avg_mfe_r) ? `+${paperStats.avg_mfe_r} / -${paperStats.avg_mae_r ?? 0}R` : "—" },
+              { k: "Daily R", v: num(paperStats?.daily_r) ? `${paperStats.daily_r >= 0 ? "+" : ""}${paperStats.daily_r}R` : "0R" },
+            ].map((m) => (
+              <div key={m.k} className="flex flex-col gap-0.5 rounded-md border border-white/10 bg-white/4 px-2.5 py-1.5">
+                <span className="text-[10px] text-muted">{m.k}</span>
+                <span className="mono text-[12px] font-semibold text-fg">{m.v}</span>
+              </div>
+            ))}
+          </div>
+
+          {arr(paper?.recent_trades).length === 0 ? (
+            <Empty when="Paper EA ledger logs each closed-bar 5m setup automatically while ALGO_LABS_MODE=paper.">
+              No paper trades recorded yet
+            </Empty>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-left text-[11px]">
+                <thead>
+                  <tr className="border-b border-white/10 text-muted">
+                    <th className="px-2 py-1.5 font-medium">Opened (UTC)</th>
+                    <th className="px-2 py-1.5 font-medium">Side / Type</th>
+                    <th className="px-2 py-1.5 font-medium">Pattern Cell</th>
+                    <th className="px-2 py-1.5 font-medium">Session</th>
+                    <th className="px-2 py-1.5 font-medium">Entry / SL / TP1</th>
+                    <th className="px-2 py-1.5 font-medium">Status / Exit</th>
+                    <th className="px-2 py-1.5 font-medium">MFE / MAE</th>
+                    <th className="px-2 py-1.5 text-right font-medium">Net R</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {arr(paper?.recent_trades).map((t) => (
+                    <tr key={t.trade_key} className="border-b border-white/5 text-fg-2">
+                      <td className="mono px-2 py-1.5 whitespace-nowrap">{String(t.opened_at ?? "").slice(5, 16).replace("T", " ")}</td>
+                      <td className="mono px-2 py-1.5 whitespace-nowrap">
+                        <span className={t.side === "BUY" ? "text-bull" : "text-bear"}>{t.side}</span> · {t.order_type}
+                      </td>
+                      <td className="px-2 py-1.5 whitespace-nowrap">
+                        {PATTERN_META[t.pattern_cell]?.label ?? t.pattern_cell}
+                        {t.sd_confirmed ? <span className="ml-1 text-ok">+S&amp;D</span> : null}
+                      </td>
+                      <td className="px-2 py-1.5 whitespace-nowrap">{t.session ?? "—"}</td>
+                      <td className="mono px-2 py-1.5 whitespace-nowrap">
+                        {fmtPrice(t.entry_price)} / {fmtPrice(t.stop_price)} / {fmtPrice(t.tp1_price)}
+                      </td>
+                      <td className="mono px-2 py-1.5 whitespace-nowrap">
+                        {t.exit_reason ?? t.status} ({t.bars_held}b)
+                      </td>
+                      <td className="mono px-2 py-1.5 whitespace-nowrap">
+                        +{t.mfe_r ?? 0} / -{t.mae_r ?? 0}R
+                      </td>
+                      <td className={`mono px-2 py-1.5 text-right font-semibold whitespace-nowrap ${num(t.realised_r) ? (t.realised_r > 0 ? "text-bull" : t.realised_r < 0 ? "text-bear" : "text-muted") : "text-muted"}`}>
+                        {num(t.realised_r) ? `${t.realised_r > 0 ? "+" : ""}${t.realised_r}R` : "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </Panel>
+
+      {/* Row 4: 2x2 Dual-Span OB Volume Matrix */}
       <Panel title="Dual-Span 5m OB Volume Matrix (Formation + Retest)" icon={<ShieldAlert className="h-3.5 w-3.5 text-ok" />}>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {(["support_confluence", "resistance_confluence", "bearish_divergence", "bullish_divergence"] as const).map((cellKey) => {

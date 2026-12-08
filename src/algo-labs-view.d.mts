@@ -4,3 +4,4 @@ export function extractAlgoTick(
   options?: { source?: "feed" | "bridge"; now?: number }
 ): { symbol: string; bid: number; ask: number; mid: number; spread: number; at_ms: number; source: "feed" | "bridge" } | null;
 export function readAlgoLabsView(env: unknown, options?: { now?: number }): Promise<Record<string, unknown>>;
+export function runAlgoLabsPaperCron(env: unknown, options?: { now?: number }): Promise<Record<string, unknown>>;

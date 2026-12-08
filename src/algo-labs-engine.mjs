@@ -45,10 +45,78 @@ export const ALGO_LABS_RULES = Object.freeze({
   estimated_cost_atr: 0.08, // conservative 5m XAUUSD spread+slippage allowance
   require_mt5_for_divergence: true, // AL0b: real MT5 tick volume required for divergence triggers
   counter_trend_bullish_div_veto_only: true, // AL0b: counter-trend bullish divergence acts as SELL veto only
+  // PR-AL2 EA execution & risk governance defaults
+  base_risk_pct: 0.5,
+  partial_tp1_pct: 50,
+  be_trigger_r: 1.0,
+  max_hold_bars_5m: 36,
+  max_spread_to_sl_ratio: 0.12,
+  daily_loss_limit_r: -2.0,
+  max_consecutive_losses: 2,
+  loss_cooldown_bars_5m: 12,
 });
 
 const finite = (v) => typeof v === "number" && Number.isFinite(v);
 const r4 = (v) => (finite(v) ? Math.round(v * 10000) / 10000 : null);
+
+/** Pure: classifies the UTC trading session for XAUUSD EA execution governance. */
+export function classifyEaSession(nowMs) {
+  if (!finite(nowMs)) {
+    return { id: "unbounded", label: "Unbounded", size_cap: 1.0, blocked: false, reason: "no_clock" };
+  }
+  const h = new Date(nowMs).getUTCHours();
+  if (h === 21 || h === 22) {
+    return { id: "rollover", label: "Rollover Dead-Zone", size_cap: 0, blocked: true, reason: "session_rollover_blocked" };
+  }
+  if (h >= 7 && h < 12) {
+    return { id: "london", label: "London", size_cap: 1.0, blocked: false, reason: "prime_session" };
+  }
+  if (h >= 12 && h < 17) {
+    return { id: "ny_overlap", label: "London/NY Overlap", size_cap: 1.0, blocked: false, reason: "prime_session" };
+  }
+  if (h >= 17 && h < 21) {
+    return { id: "ny_pm", label: "New York PM", size_cap: 0.75, blocked: false, reason: "late_ny_session" };
+  }
+  return { id: "asia", label: "Asia", size_cap: 0.5, blocked: false, reason: "asia_half_size" };
+}
+
+/**
+ * Pure: institutional EA pre-trade execution & risk guard (session rollover, spread-to-SL ratio,
+ * daily drawdown circuit breaker, consecutive-loss cooldown, and 1-position-at-a-time discipline).
+ */
+export function evaluateEaExecutionGuard({ nowMs = null, spread = null, stopDist = null, riskState = null, rules = ALGO_LABS_RULES } = {}) {
+  const session = classifyEaSession(nowMs);
+  const rs = riskState && typeof riskState === "object" ? riskState : {};
+  const spreadToSl = finite(spread) && spread >= 0 && finite(stopDist) && stopDist > 0 ? r4(spread / stopDist) : null;
+  const spreadBlocked = spreadToSl != null && spreadToSl > rules.max_spread_to_sl_ratio;
+  const dailyR = finite(rs.daily_r) ? r4(rs.daily_r) : 0;
+  const dailyLossBlocked = dailyR <= rules.daily_loss_limit_r;
+  const streak = Number.isInteger(rs.consecutive_losses) ? rs.consecutive_losses : 0;
+  const barsSinceLoss = Number.isInteger(rs.bars_since_last_loss) ? rs.bars_since_last_loss : null;
+  const cooldownBlocked = streak >= rules.max_consecutive_losses && (barsSinceLoss == null || barsSinceLoss < rules.loss_cooldown_bars_5m);
+  const positionBlocked = rs.has_open_position === true;
+
+  const blocks = [];
+  if (session.blocked) blocks.push(session.reason);
+  if (spreadBlocked) blocks.push("spread_to_sl_excessive");
+  if (dailyLossBlocked) blocks.push("daily_loss_limit_reached");
+  if (cooldownBlocked) blocks.push("loss_streak_cooldown");
+  if (positionBlocked) blocks.push("position_already_open");
+
+  return {
+    allowed: blocks.length === 0,
+    blocks,
+    reason: blocks[0] ?? "clear",
+    session,
+    spread_to_sl_ratio: spreadToSl,
+    spread_ok: !spreadBlocked,
+    daily_r: dailyR,
+    daily_loss_ok: !dailyLossBlocked,
+    consecutive_losses: streak,
+    cooldown_ok: !cooldownBlocked,
+    position_slot_free: !positionBlocked,
+  };
+}
 
 /** ALGO_LABS_MODE: "off" (default) | "paper" | "demo" | "live". */
 export function algoLabsMode(env) {
@@ -160,29 +228,31 @@ function evaluateSevenValidators(dir, frame5m, ctx = {}, rules = ALGO_LABS_RULES
 
   // 1. Liquidity Lens B + LEI H4 Reclaim
   const lensBlocked = lens.spread_spike === true || lens.thin_market === true || lens.rollover === true;
-  const leiAligned = leiH4.active === true && ((dir === 1 && leiH4.bias === "bullish") || (dir === -1 && leiH4.bias === "bearish"));
+  const leiAligned =
+    leiH4.active === true &&
+    (dir === 0 || (dir === 1 && leiH4.bias === "bullish") || (dir === -1 && leiH4.bias === "bearish"));
   const v1Liquidity = {
     pass: !lensBlocked,
     hard_block: lensBlocked,
-    boost: !lensBlocked && (leiAligned || (lens.reclaimed_sweep === true && lens.sweep_dir === dir)),
-    reason: lensBlocked ? "lens_b_health_block" : leiAligned ? "lei_h4_reclaim_aligned" : "healthy",
+    boost: !lensBlocked && (leiAligned || (lens.reclaimed_sweep === true && (dir === 0 || lens.sweep_dir === dir))),
+    reason: lensBlocked ? "lens_b_health_block" : leiAligned ? `lei_h4_${leiH4.bias}` : "healthy",
   };
 
   // 2. AMD Phase + GMI Absorption
-  const amdManipulationBlock = String(amd.phase ?? "").toUpperCase() === "MANIPULATION_ACTIVE" && amd.reclaimed !== true;
-  const amdBoost =
-    !amdManipulationBlock &&
-    (String(amd.phase ?? "").toUpperCase() === "DISTRIBUTION" || amd.gmi_absorption_dir === dir);
+  const amdPhase = String(amd.phase ?? "").toUpperCase();
+  const amdManipulationBlock = amdPhase === "MANIPULATION_ACTIVE" && amd.reclaimed !== true;
+  const amdDistAligned = amdPhase === "DISTRIBUTION" && (dir === 0 || !amd.direction || amd.direction === dir);
+  const amdBoost = !amdManipulationBlock && (amdDistAligned || (dir !== 0 && amd.gmi_absorption_dir === dir));
   const v2Amd = {
     pass: !amdManipulationBlock,
     hard_block: amdManipulationBlock,
     boost: amdBoost,
-    reason: amdManipulationBlock ? "amd_manipulation_active" : amdBoost ? "amd_or_gmi_aligned" : "neutral",
+    reason: amdManipulationBlock ? "amd_manipulation_active" : amdPhase === "DISTRIBUTION" ? "amd_distribution" : amdPhase === "ACCUMULATION" ? "amd_accumulation" : amdBoost ? "gmi_aligned" : "neutral",
   };
 
   // 3. Trend Signals R^2(72) + Flip Dots + RSI(12)
   const r2Val = finite(ts.trend_strength_r2) ? ts.trend_strength_r2 : null;
-  const tsAligned = ts.available === true && ts.signal_dir === dir && (r2Val ?? 0) >= rules.min_trend_r2;
+  const tsAligned = ts.available === true && (dir === 0 ? ts.signal_dir !== 0 : ts.signal_dir === dir) && (r2Val ?? 0) >= rules.min_trend_r2;
   const opposingClimax =
     (dir === 1 && ts.climax_exit === "long_exit") || (dir === -1 && ts.climax_exit === "short_exit");
   const v3Trend = {
@@ -190,18 +260,19 @@ function evaluateSevenValidators(dir, frame5m, ctx = {}, rules = ALGO_LABS_RULES
     hard_block: false,
     boost: tsAligned && !opposingClimax,
     r2: r2Val,
-    reason: opposingClimax ? "opposing_rsi12_climax" : tsAligned ? "trend_r2_aligned" : "neutral",
+    reason: opposingClimax ? "opposing_rsi12_climax" : tsAligned ? `r2_${Math.round((r2Val ?? 0) * 100)}pct` : r2Val != null ? `r2_${Math.round(r2Val * 100)}pct` : "neutral",
   };
 
   // 4. Harmonic Patterns (Forming PRZ_PROJECTED & Fit T1/T2 Target Confluence + Exhaustion)
-  const tcSide = dir === 1 ? frame5m.target_confluence?.above ?? [] : frame5m.target_confluence?.below ?? [];
+  const tcSide = dir === 1
+    ? frame5m.target_confluence?.above ?? []
+    : dir === -1
+      ? frame5m.target_confluence?.below ?? []
+      : frame5m.target_confluence?.all ?? [];
   const harmonicTargetsAhead = tcSide.filter((t) => t.has_harmonic);
-  const fitInDir = (frame5m.harmonics ?? []).some(
-    (h) => (h.state === "D_IN_PRZ" || h.state === "REVERSAL_CONFIRMED") && h.direction === dir,
-  );
-  const opposingPrzActive = (frame5m.harmonics ?? []).some(
-    (h) => (h.state === "D_IN_PRZ" || h.state === "REVERSAL_CONFIRMED") && h.direction === -dir,
-  );
+  const liveHarmonics = (frame5m.harmonics ?? []).filter((h) => h && (h.state === "D_IN_PRZ" || h.state === "REVERSAL_CONFIRMED" || h.state === "PRZ_PROJECTED"));
+  const fitInDir = dir !== 0 && liveHarmonics.some((h) => (h.state === "D_IN_PRZ" || h.state === "REVERSAL_CONFIRMED") && h.direction === dir);
+  const opposingPrzActive = dir !== 0 && liveHarmonics.some((h) => (h.state === "D_IN_PRZ" || h.state === "REVERSAL_CONFIRMED") && h.direction === -dir);
   const v4Harmonic = {
     pass: !opposingPrzActive,
     hard_block: false,
@@ -211,28 +282,31 @@ function evaluateSevenValidators(dir, frame5m, ctx = {}, rules = ALGO_LABS_RULES
     opposing_exhaustion_or_prz: opposingPrzActive,
     reason: opposingPrzActive
       ? "opposing_fit_harmonic_prz"
-      : harmonicTargetsAhead.length > 0
-        ? "harmonic_target_confluence"
-        : "neutral",
+      : fitInDir
+        ? "harmonic_fit_aligned"
+        : harmonicTargetsAhead.length > 0
+          ? `${liveHarmonics.length || harmonicTargetsAhead.length}_active_confluence`
+          : liveHarmonics.length > 0
+            ? `${liveHarmonics.length}_forming`
+            : "neutral",
   };
 
   // 5. ORB Width ATR + Classic Key Levels
   const orbWidth = finite(orb.width_atr) ? orb.width_atr : null;
-  const orbStyle = orbWidth == null ? "unknown" : orbWidth < 1.2 ? "compression_trend" : orbWidth > 2.0 ? "rotation_limit" : "balanced";
+  const orbStyle = orbWidth == null ? "no_live_session" : orbWidth < 1.2 ? "compression_trend" : orbWidth > 2.0 ? "rotation_limit" : "balanced";
   const hasClassicTarget = tcSide.some((t) => t.primary_kind === "classic_level" || t.sources.some((s) => s.startsWith("classic_level:")));
   const v5OrbClassic = {
     pass: true,
     hard_block: false,
     boost: hasClassicTarget || orbStyle === "compression_trend",
     orb_style: orbStyle,
-    reason: orbStyle,
+    reason: orbWidth != null ? `${orbStyle} (${orbWidth} ATR)` : hasClassicTarget ? "classic_level_confluence" : "no_live_session",
   };
 
   // 6. Chart Patterns (Forming boundaries & Fit/Confirmed measured targets)
   const cpTargetsAhead = tcSide.filter((t) => t.has_chart_pattern);
-  const confirmedAligned = (frame5m.chart_patterns ?? []).some(
-    (p) => p.status === "confirmed" && p.direction === dir,
-  );
+  const confirmedAligned = dir !== 0 && (frame5m.chart_patterns ?? []).some((p) => p.status === "confirmed" && p.direction === dir);
+  const activeCps = (frame5m.chart_patterns ?? []).filter((p) => p.status === "forming" || p.status === "confirmed");
   const v6ChartPattern = {
     pass: true,
     hard_block: false,
@@ -242,8 +316,10 @@ function evaluateSevenValidators(dir, frame5m, ctx = {}, rules = ALGO_LABS_RULES
     reason: confirmedAligned
       ? "chart_pattern_fit_aligned"
       : cpTargetsAhead.length > 0
-        ? "chart_pattern_target_confluence"
-        : "neutral",
+        ? `${activeCps.length || cpTargetsAhead.length}_pattern_confluence`
+        : activeCps.length > 0
+          ? `${activeCps.length}_forming`
+          : "neutral",
   };
 
   // 7. Price Projection (Advisory / OFF until OOS calibrated)
@@ -344,6 +420,9 @@ function buildExecutionPlan(dir, candidate, frame5m, mtf, rules) {
     tp1_sources: tp1Sources,
     tp1_confluence_count: tp1ConfluenceCount,
     has_pattern_target_confluence: Boolean(eligibleTargets[0]?.has_harmonic || eligibleTargets[0]?.has_chart_pattern),
+    partial_tp1_pct: rules.partial_tp1_pct,
+    be_trigger_r: rules.be_trigger_r,
+    max_hold_bars_5m: rules.max_hold_bars_5m,
   };
 }
 
@@ -355,6 +434,14 @@ export function evaluateAlgoLabs5m(input = {}, env = {}) {
   const mode = algoLabsMode(env);
   const rules = { ...ALGO_LABS_RULES, ...(input.rules ?? {}) };
   const frame5m = input.frame5m;
+  const ctx = input.validators_ctx ?? {};
+  const baseGuard = evaluateEaExecutionGuard({
+    nowMs: input.nowMs ?? null,
+    spread: input.spread ?? null,
+    stopDist: null,
+    riskState: input.riskState ?? null,
+    rules,
+  });
 
   if (!frame5m || frame5m.available !== true) {
     return {
@@ -363,23 +450,28 @@ export function evaluateAlgoLabs5m(input = {}, env = {}) {
       applied: false,
       action: "WAIT",
       direction: 0,
+      ea_guard: baseGuard,
       reason: "frame5m_unavailable",
     };
   }
 
   const candidate = selectPrimary5mSignal(frame5m, rules);
   if (!candidate) {
+    const ctxVal = evaluateSevenValidators(0, frame5m, ctx, rules);
     return {
       schema: ALGO_LABS_VERSION,
       mode,
       applied: false,
       action: "WAIT",
       direction: 0,
+      validators: ctxVal.validators,
+      ea_guard: baseGuard,
       reason: "no_5m_ob_volume_signal",
     };
   }
 
   const dir = candidate.z.pattern_dir;
+  const val = evaluateSevenValidators(dir, frame5m, ctx, rules);
 
   // AL0b: require native MT5 tick volume for OB divergence triggers (pre-MT5 proxy bars degraded divergence in Phase 0)
   if (
@@ -396,11 +488,11 @@ export function evaluateAlgoLabs5m(input = {}, env = {}) {
       direction: 0,
       candidate_pattern: candidate.z.volume_pattern,
       veto_side: candidate.z.veto_dir === 1 ? "BUY" : candidate.z.veto_dir === -1 ? "SELL" : null,
+      validators: val.validators,
+      ea_guard: baseGuard,
       reason: "divergence_requires_mt5_volume",
     };
   }
-
-  const val = evaluateSevenValidators(dir, frame5m, input.validators_ctx ?? {}, rules);
 
   if (val.hard_blocks.length > 0) {
     return {
@@ -413,6 +505,7 @@ export function evaluateAlgoLabs5m(input = {}, env = {}) {
       reason: val.hard_blocks[0],
       hard_blocks: val.hard_blocks,
       validators: val.validators,
+      ea_guard: baseGuard,
     };
   }
 
@@ -429,6 +522,7 @@ export function evaluateAlgoLabs5m(input = {}, env = {}) {
       reason: mtf.reason,
       mtf,
       validators: val.validators,
+      ea_guard: baseGuard,
     };
   }
 
@@ -450,17 +544,43 @@ export function evaluateAlgoLabs5m(input = {}, env = {}) {
       reason: "counter_trend_bullish_divergence_veto_only",
       mtf,
       validators: val.validators,
+      ea_guard: baseGuard,
     };
   }
 
   const plan = buildExecutionPlan(dir, candidate, frame5m, mtf, rules);
+  const stopDist = Math.abs(plan.entry - plan.stop);
+  const eaGuard = evaluateEaExecutionGuard({
+    nowMs: input.nowMs ?? null,
+    spread: input.spread ?? null,
+    stopDist,
+    riskState: input.riskState ?? null,
+    rules,
+  });
+
+  if (!eaGuard.allowed) {
+    return {
+      schema: ALGO_LABS_VERSION,
+      mode,
+      applied: false,
+      action: "WAIT",
+      direction: 0,
+      candidate_pattern: candidate.z.volume_pattern,
+      veto_side: candidate.z.veto_dir === 1 ? "BUY" : candidate.z.veto_dir === -1 ? "SELL" : null,
+      reason: eaGuard.reason,
+      mtf,
+      validators: val.validators,
+      ea_guard: eaGuard,
+    };
+  }
+
   const obstacle = unifiedZoneAhead(
     dir,
     plan.entry,
     frame5m.atr,
     frame5m.primary_zones,
     1.0,
-    Math.abs(plan.entry - plan.stop),
+    stopDist,
   );
 
   if (obstacle.blocked) {
@@ -475,6 +595,7 @@ export function evaluateAlgoLabs5m(input = {}, env = {}) {
       obstacle,
       mtf,
       validators: val.validators,
+      ea_guard: eaGuard,
     };
   }
 
@@ -489,8 +610,18 @@ export function evaluateAlgoLabs5m(input = {}, env = {}) {
       reason: "below_min_net_rrr",
       mtf,
       validators: val.validators,
+      ea_guard: eaGuard,
     };
   }
+
+  const effRiskMult = r4(Math.min(mtf.risk_multiplier, eaGuard.session.size_cap || mtf.risk_multiplier));
+  const riskPct = r4(rules.base_risk_pct * effRiskMult);
+  const fullPlan = {
+    ...plan,
+    risk_pct: riskPct,
+    session: eaGuard.session.label,
+    spread_to_sl_ratio: eaGuard.spread_to_sl_ratio,
+  };
 
   return {
     schema: ALGO_LABS_VERSION,
@@ -504,12 +635,14 @@ export function evaluateAlgoLabs5m(input = {}, env = {}) {
     formation_buy_pct: candidate.z.formation_buy_pct,
     retest_buy_pct: candidate.z.retest_buy_pct,
     rel_vol_ratio: candidate.z.rel_vol_ratio,
-    risk_multiplier: mtf.risk_multiplier,
+    risk_multiplier: effRiskMult,
+    risk_pct: riskPct,
     mtf,
     boost_count: val.boost_count,
     validators: val.validators,
+    ea_guard: eaGuard,
     obstacle,
-    plan,
+    plan: fullPlan,
     reason: `${candidate.z.volume_pattern}:${mtf.regime_tag}`,
   };
 }
