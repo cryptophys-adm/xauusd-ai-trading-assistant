@@ -88,7 +88,7 @@ import { amdPart, harmonicsFromBars, liquidityPart, patternsPart, structurePart 
 import { tcConfDropMode, tcConfDropStamp } from "./tc-conf-drop.mjs";
 import { techConfluenceMode, technicalAnchors, confluenceOf, confluenceRecord, lastClosedClose, confluenceClusters } from "./technical-confluence.mjs";
 import { tcKeyLevelMode, keyLevelsWithConfluence } from "./tc-key-level.mjs";
-import { tcStrategyMode, TC_STRATEGY_CTX, candidateConfluence, strategyConfluenceRecord } from "./tc-strategy.mjs";
+import { tcStrategyMode, TC_STRATEGY_CTX, TC_STRATEGY_VERSION, candidateConfluence, strategyConfluenceRecord } from "./tc-strategy.mjs";
 import { planSourceRefs, speakingSourceRefs, exclusionsOf, singleExclusion, excludeWhole, zoneId } from "./technical-exclusions.mjs";
 import { keyLevelSetRecord, klsInForce } from "./key-level-set.mjs";
 import { wornZoneObstacleRecord, isWornZone, withQuorum, zoneSkip, trendExempt } from "./worn-zone-obstacle.mjs";
@@ -1309,10 +1309,14 @@ export function pickStrategy({ side, speakers = [], plans = {}, agentConfidence 
     return { id: x.id, confidence, confluence, score, ...(factor != null ? { zone_factor: factor } : {}), rrr: trade?.rrr ?? null, eligible: Boolean(trade), ...(zoneClear ? {} : { zone_ahead: false }), trade };
   }).sort((a, b) => (b.eligible - a.eligible) || ((b.score ?? -1) - (a.score ?? -1)) || ((b.rrr ?? 0) - (a.rrr ?? 0)) || (a.id === DEFAULT_AGENT ? -1 : b.id === DEFAULT_AGENT ? 1 : 0));
   const without = scored(false);
-  const withTc = tcRec ? scored("stamp") : null;
-  const candidates = tcOn ? withTc : without;
+  // The confluence pass never breaks the pick: on any failure the pick is "off"'s and the stamp says so (status "failed").
+  let withTc = null;
+  if (tcRec) { try { withTc = scored("stamp"); } catch { withTc = null; } }
+  const candidates = tcOn && withTc ? withTc : without;
   const best = candidates.find((c) => c.eligible) ?? null;
-  const tcStamp = tcRec ? strategyConfluenceRecord({ mode: tc.mode, side, clusters: tc.clusters, stamps, pickWithout: without.find((c) => c.eligible)?.id ?? null, pickWith: withTc.find((c) => c.eligible)?.id ?? null }) : null;
+  const tcStamp = !tcRec ? null : withTc
+    ? strategyConfluenceRecord({ mode: tc.mode, side, clusters: tc.clusters, stamps, pickWithout: without.find((c) => c.eligible)?.id ?? null, pickWith: withTc.find((c) => c.eligible)?.id ?? null })
+    : { version: TC_STRATEGY_VERSION, mode: tc.mode, side, status: "failed" };
   const word = side === "long" ? "buy" : "sell";
   const reason = best ? null : !pool.length ? (mode === "armed" ? `no armed strategy sees its setup on the ${word} side` : `no live strategy agent sees its setup on the ${word} side`)
     : `no ${mode === "armed" ? "armed " : ""}strategy on the ${word} side reaches confidence ${Math.round(MIN_CONFIDENCE * 100)}% with a plan that pays${candidates.some((c) => c.zone_ahead === false) ? " and stays clear of an opposing demand or supply zone" : ""}`;

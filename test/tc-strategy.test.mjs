@@ -61,6 +61,18 @@ test("TST-2 pickStrategy: record stamps both picks and the moves and changes not
   assert.equal(on.strategy_confluence.mode, "on");
 });
 
+test("TST-2b the confluence pass never breaks the pick: a failing pass leaves off's pick under record and under on, and the stamp says failed", () => {
+  // Clusters whose read throws inside the pass (a getter), as any unforeseen shape would.
+  const bad = [{ get low() { throw new Error("boom"); }, high: 101, dir: 1, n: 3, m: 0 }];
+  const off = pickWith(null);
+  for (const mode of ["record", "on"]) {
+    const { strategy_confluence: sc, ...rest } = pickWith({ mode, clusters: bad, atr: 10 });
+    assert.deepEqual(rest, off, `${mode}: the pick, the candidates and the trade are off's`);
+    assert.deepEqual([sc.mode, sc.side, sc.status], [mode, "long", "failed"]);
+    assert.equal("candidates" in sc, false);
+  }
+});
+
 test("TST-3 the engine: off carries no clusters; record keeps the assessment as off's (the clusters ride on a symbol, never in JSON); the record hoists the stamp; on restarts the evidence", () => {
   const loaded = loadedOf(TIGHT_ZONES);
   const ENV = { GLOBAL_DECISION_WEIGHTED: "true" };
