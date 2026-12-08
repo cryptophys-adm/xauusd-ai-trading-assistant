@@ -393,6 +393,13 @@ export const FEATURE_SWITCHES = Object.freeze([
     values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
   }),
   entry({
+    // RT1 (#734 audit P1, #756, #932 F3; src/pm-refusal-throttle.mjs): the refusal-retry throttle of Omega's stop and target
+    // modifies. Not an era switch: it changes when a refused modify is sent again, never what is planned.
+    key: "PM_REFUSAL_THROTTLE_MODE", label: "Refused modify retry throttle", group: "plans",
+    description: "on: a stop or target modify the EA refused for a reason that does not clear in seconds (the EA's sl_removal_forbidden, sl_widening_forbidden, sl_wrong_side, tp_wrong_side, stops_level, freeze_level, or the broker's invalid stops) is not sent again under the same id for 5 minutes (the window in which Omega treats a commanded stop as current), where it was re-sent on every sync up to 10 times; a new plan is never held. record: nothing changes; each re-send on would have held is logged once (omega_events pm_refusal_throttle). off: nothing is computed.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
+  }),
+  entry({
     key: "SCALP_HORIZON_WEIGHTS_MODE", label: "Scalp horizon weights (RFC2c)", group: "agents",
     description: "In scalp mode the Daily room's witness weight never exceeds the 15m room's (the excess is dropped and the quorum renormalises). record stores the capped weights and the quorum they would give, and whether either side's quorum check would change; off computes nothing.",
     values: ["on", "record", "off"], default_value: "record", config_value: null, read: (raw) => { const v = s(isSet(raw) ? raw : "record"); return v === "on" || v === "off" ? v : "record"; }

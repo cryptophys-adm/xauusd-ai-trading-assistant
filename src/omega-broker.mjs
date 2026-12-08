@@ -18,6 +18,7 @@ import { storeDeal, dealStats, FIRST_OF_DEAL, ensureSchema as ensureDealsSchema 
 import { gatedEvents } from "./econ-calendar.mjs";
 import { spikeSince, recordSpikeBlock } from "./lens-steps.mjs";
 import { liveSpreadSpike } from "./liquidity-lens.mjs";
+import { pmRefusalThrottleMode, refusalHold, REFUSAL_THROTTLE_KINDS, REFUSAL_THROTTLE_RULE } from "./pm-refusal-throttle.mjs";
 import { OMEGA_DEFAULTS, STOP_COMMAND_MS, commandedStops, loosenRecords, planIntents, settingsFrom, omegaPendingOrders, openId, fillGapR, LIMIT_ENTRY_AVAILABLE, LIMIT_EA_MIN_VERSION, ENTRY_ORDERS, zoneMgmtOn } from "./omega-engine.mjs";
 import { requestEntryCouncil, readEntryCouncil, pendingLimitActions, markLimitActions, placeLimitRows, ensureLimitCouncilSchema } from "./limit-council.mjs";
 import { pendingPositionActions, markPositionActions, positionActionRows, expireStalePositionActions, actionIdOfIntent, actionMessage, ACTION_TTL_MS } from "./position-actions.mjs";
@@ -1011,15 +1012,30 @@ export const CLOSE_MAX_ATTEMPTS = 10;
  * close or close_all that is still needed after its attempts ended (failed, expired, or done while the
  * position is still there) gets the next attempt id `<id>:<n>`; none while an attempt is in flight.
  */
-async function withAttempt(db, it) {
+export async function withAttempt(db, it, { throttle = "off", now = Date.now() } = {}) {
   // An entry (a market open or a resting limit) is planned once per signal and never retried.
   if (it.kind === "open" || it.kind === "place_limit") return it;
-  const rows = (await db.prepare("SELECT id, status FROM omega_intents WHERE id = ? OR id LIKE ?").bind(it.id, `${it.id}:%`).all()).results ?? [];
+  // RT1 (src/pm-refusal-throttle.mjs): with PM_REFUSAL_THROTTLE_MODE not "off", a modify's earlier attempts are read with
+  // their result and time; "off" reads exactly what it read before.
+  const rt = throttle !== "off" && REFUSAL_THROTTLE_KINDS.includes(it.kind);
+  const rows = (await db.prepare(`SELECT id, status${rt ? ", result, updated_ms" : ""} FROM omega_intents WHERE id = ? OR id LIKE ?`).bind(it.id, `${it.id}:%`).all()).results ?? [];
   if (!rows.length) return it;
   if (rows.some((r) => r.status === "pending" || r.status === "sent")) return null;
   if (rows.length >= CLOSE_MAX_ATTEMPTS) return null;
+  const held = rt ? refusalHold(it.kind, rows, { now }) : null;
+  if (held) {
+    // Once per refused attempt: "on" holds the re-send (and says so once); "record" lets it go and says it would have held.
+    if (!throttleSaid.has(`${throttle}|${held.refused_id}`)) {
+      throttleSaid.add(`${throttle}|${held.refused_id}`);
+      if (throttleSaid.size > 500) throttleSaid.delete(throttleSaid.values().next().value);
+      try { await event(db, now, "engine", "pm_refusal_throttle", { mode: throttle, [throttle === "on" ? "held" : "would_hold"]: true, intent_id: String(it.id), kind: it.kind, ticket: Number(it.ticket) || null, refusal: held.reason, refused_id: held.refused_id, attempts: rows.length, hold_ms: REFUSAL_THROTTLE_RULE.hold_ms, until_ms: held.until_ms }); } catch { /* the throttle never blocks the sync */ }
+    }
+    if (throttle === "on") return null;
+  }
   return { ...it, id: `${it.id}:${rows.length}` };
 }
+// RT1: the refused attempts already said (per isolate, bounded), so a held modify is logged once, not every sync.
+const throttleSaid = new Set();
 
 /**
  * Pure: what Omega makes of the executor's self-report, for the pages: `status` "ok" (current, local
@@ -1537,7 +1553,7 @@ export async function bridgeSync(env, { state, results, publicKey, kid, bridgeVe
     plan.intents = markDelegatedIntents(plan.intents, delegated);
   }
   for (const planned of plan.intents) {
-    const attempt = await withAttempt(db, planned);
+    const attempt = await withAttempt(db, planned, { throttle: pmRefusalThrottleMode(env), now });
     if (!attempt) continue;
     // Stamp canonical decision_key on every entry intent (`open` / `place_limit`) for deterministic D1 lineage joins.
     // VAL1 (D): a 1m re-entry keeps the original trade's decision (its signal_issued_ms is the original's), never the

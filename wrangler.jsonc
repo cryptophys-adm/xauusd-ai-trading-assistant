@@ -94,6 +94,8 @@
     "LIMIT_SIGNAL_MODE": "record",
     "LIMIT_RR_MODE": "record",
     "TREND_CONTINUATION_MODE": "record",
+    // RT1 (#734 P1, src/pm-refusal-throttle.mjs): record logs the refused modifies "on" would hold back; only the owner sets "on".
+    "PM_REFUSAL_THROTTLE_MODE": "record",
     // CGE1 (owner 2026-12-04): every decision's range plans as cell evidence; record shows each cell both ways, on lets
     // the cell gate count them (src/plan-learning.mjs).
     "CELL_GATE_EVIDENCE_MODE": "record",
