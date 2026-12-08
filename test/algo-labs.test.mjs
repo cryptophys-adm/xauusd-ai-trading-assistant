@@ -29,6 +29,8 @@ import { ALGO_LABS_VIEW_SCHEMA, readAlgoLabsView, extractAlgoTick } from "../src
 import {
   ALGO_PAPER_SCHEMA,
   stepPaperTradeOnBars,
+  summarizePaperTrades,
+  formatAlgoPaperTelegram,
   algoLabsPaperStep,
   readAlgoLabsPaperSummary,
   pruneAlgoLabsPaperTrades,
@@ -649,4 +651,145 @@ test("AL2-3: D1 paper ledger step, summary, retention prune, and strict record-o
   for (const rel of ["src/decision-engine.mjs", "src/ea-signal.mjs", "src/omega-engine.mjs", "src/strategy-agents.mjs"]) {
     assert.equal(fs.readFileSync(path.resolve(rel), "utf8").includes("algo-labs-paper"), false, `${rel} must never import algo-labs-paper.mjs`);
   }
+});
+
+test("AL2b-1: 5m Structure Trail advances runner SL behind confirmed swing low on BOS and closes TP1_TRAIL with locked profit", () => {
+  const baseMs = Date.parse("2026-12-08T10:00:00Z");
+  const trade = {
+    trade_key: "algo5m:trail1:BUY",
+    opened_at: new Date(baseMs).toISOString(),
+    bar_close_ms: baseMs,
+    side: "BUY",
+    order_type: "MARKET",
+    pattern_cell: "support_confluence",
+    entry_price: 3760,
+    stop_price: 3755,
+    current_stop: 3755,
+    tp1_price: 3768,
+    tp2_price: 3785,
+    atr_5m: 4,
+    ttl_bars_5m: 0,
+    max_hold_bars_5m: 36,
+    status: "OPEN",
+    partial_taken: 0,
+    be_moved: 0,
+    bars_held: 0,
+    mfe_r: 0,
+    mae_r: 0,
+  };
+  // Bar 0 hits TP1 (3768) -> BE at 3760. Bars 1..5 form a confirmed higher swing low at bar 3 (low 3766)
+  // followed by upward BOS at bar 6 (close 3774 > 3771), advancing stop to 3766 - 0.15*4 = 3765.40;
+  // Bar 7 pulls back to 3765.0 -> exits TP1_TRAIL with runner profit locked above BE!
+  const bars = [
+    { close_ms: baseMs + 300_000, high: 3770, low: 3760.5, close: 3769 },
+    { close_ms: baseMs + 600_000, high: 3771, low: 3768, close: 3769 },
+    { close_ms: baseMs + 900_000, high: 3769, low: 3767, close: 3767.5 },
+    { close_ms: baseMs + 1_200_000, high: 3768, low: 3766, close: 3767 }, // confirmed swing low = 3766
+    { close_ms: baseMs + 1_500_000, high: 3769, low: 3767, close: 3768.5 },
+    { close_ms: baseMs + 1_800_000, high: 3771, low: 3768, close: 3770.5 }, // pivot 3 confirmed here (i=5)
+    { close_ms: baseMs + 2_100_000, high: 3775, low: 3770, close: 3774 }, // BOS above 3771 -> trails stop to 3765.40
+    { close_ms: baseMs + 2_400_000, high: 3773, low: 3765, close: 3765.2 }, // hits trailed stop
+  ];
+  const res = stepPaperTradeOnBars(trade, bars);
+  assert.equal(res.status, "CLOSED");
+  assert.equal(res.exit_reason, "TP1_TRAIL");
+  assert.equal(res.current_stop, 3765.4);
+  assert.ok(res.realised_r > 1.2, `TP1_TRAIL should beat TP1_BE, got ${res.realised_r}`);
+});
+
+test("AL2b-2: summarizePaperTrades computes per-session breakdown and Fail-Safe Auto-Mute / Auto-Demotion", () => {
+  const now = Date.parse("2026-12-08T15:00:00Z");
+  const rows = [];
+  for (let i = 0; i < 20; i += 1) {
+    rows.push({
+      trade_key: `asia:${i}`,
+      opened_at: new Date(now - (40 - i) * 3_600_000).toISOString(),
+      closed_at: new Date(now - (39 - i) * 3_600_000).toISOString(),
+      bar_close_ms: now - (40 - i) * 3_600_000,
+      side: "BUY",
+      order_type: "LIMIT",
+      pattern_cell: "support_confluence",
+      session: "Asia",
+      status: "CLOSED",
+      realised_r: i % 4 === 0 ? 1.0 : -1.0, // negative rolling 20 (-0.5R avg) & MaxDD > 6R
+      entry_price: 3760,
+      stop_price: 3755,
+      current_stop: 3755,
+      tp1_price: 3768,
+      tp2_price: 3775,
+    });
+  }
+  const sum = summarizePaperTrades(rows, { now });
+  assert.equal(sum.by_session.Asia.trades, 20);
+  assert.equal(sum.by_session.Asia.auto_muted, true);
+  assert.equal(sum.by_session.London.auto_muted, false);
+  assert.ok(sum.self_defense.muted_sessions.includes("Asia"));
+  assert.ok(sum.self_defense.muted_cells.includes("support_confluence"));
+  assert.equal(sum.self_defense.global_demote_triggered, true);
+  assert.equal(sum.self_defense.status, "demote_triggered");
+});
+
+test("AL2b-3: formatAlgoPaperTelegram emits English event alerts and algoLabsPaperStep sends on state transitions", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  resetAlgoPaperSchemaForTests();
+  const raw = new DatabaseSync(":memory:");
+  const stmt = (sql, params = []) => ({
+    bind: (...a) => stmt(sql, a),
+    async run() {
+      const r = raw.prepare(sql).run(...params);
+      return { success: true, meta: { changes: r.changes } };
+    },
+    async first() {
+      return raw.prepare(sql).get(...params) ?? null;
+    },
+    async all() {
+      return { results: raw.prepare(sql).all(...params) };
+    },
+  });
+  const DB = { prepare: (sql) => stmt(sql) };
+  const sent = [];
+  const send = async (text) => { sent.push(text); };
+  const now = Date.parse("2026-12-08T13:05:00Z");
+
+  await algoLabsPaperStep(
+    { DB, ALGO_LABS_MODE: "paper" },
+    {
+      now,
+      send,
+      evalBundle: {
+        atr5m: 4,
+        closed5m: [{ close_ms: now, high: 3762, low: 3758, close: 3760 }],
+        evalRes: {
+          action: "BUY",
+          candidate_pattern: "support_confluence",
+          sd_confirmed: true,
+          risk_multiplier: 1.0,
+          mtf: { regime_tag: "with_trend" },
+          plan: { order_type: "MARKET", ttl_bars_5m: 0, entry: 3760, stop: 3755, tp1: 3768, tp2: 3775, risk_pct: 0.5, session: "London/NY Overlap" },
+        },
+      },
+    },
+  );
+  assert.equal(sent.length, 1);
+  assert.match(sent[0], /\[Algo Labs 5m · PAPER\] NEW ▲ BUY MARKET/);
+
+  // Advance to TP2 close -> sends CLOSED alert
+  await algoLabsPaperStep(
+    { DB, ALGO_LABS_MODE: "paper" },
+    {
+      now: now + 600_000,
+      send,
+      evalBundle: {
+        atr5m: 4,
+        closed5m: [
+          { close_ms: now, high: 3762, low: 3758, close: 3760 },
+          { close_ms: now + 300_000, high: 3776, low: 3760, close: 3775 },
+        ],
+        evalRes: { action: "WAIT" },
+      },
+    },
+  );
+  assert.equal(sent.length, 2);
+  assert.match(sent[1], /CLOSED ▲ BUY · TP1_TP2/);
+  assert.ok(formatAlgoPaperTelegram("FILLED", { side: "SELL", entry_price: 3780, current_stop: 3785, tp1_price: 3770, tp2_price: 3760, pattern_cell: "bearish_divergence" }).includes("FILLED ▼ SELL"));
 });

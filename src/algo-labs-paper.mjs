@@ -15,6 +15,15 @@ export const ALGO_GRADUATION_GATES = Object.freeze({
   min_expectancy_r: 0.15,
   max_drawdown_r: 8.0,
 });
+export const ALGO_SELF_DEFENSE_RULES = Object.freeze({
+  cell_rolling_min_trades: 20,
+  session_rolling_min_trades: 20,
+  global_rolling_min_trades: 30,
+  global_demote_max_dd_r: 6.0,
+  trail_swing_k: 2,
+  trail_pad_atr: 0.15,
+});
+export const ALGO_SESSIONS = Object.freeze(["Asia", "London", "London/NY Overlap", "New York PM"]);
 
 export const ALGO_PAPER_SCHEMA_SQL = Object.freeze([
   `CREATE TABLE IF NOT EXISTS algo_labs_paper_trades (
@@ -134,6 +143,12 @@ export function stepPaperTradeOnBars(
   barsHeld = 0;
 
   let waitBars = 0;
+  let openStartIdx = -1;
+  let trailSwingRefExtreme = dir === 1 ? -Infinity : Infinity;
+  let lastConfirmedSwingStop = null;
+  const kSwing = ALGO_SELF_DEFENSE_RULES.trail_swing_k;
+  const trailPad = ALGO_SELF_DEFENSE_RULES.trail_pad_atr * atr;
+
   for (let i = 0; i < afterBars.length; i += 1) {
     const b = afterBars[i];
     const barIso = new Date(b.close_ms).toISOString();
@@ -145,6 +160,7 @@ export function stepPaperTradeOnBars(
         status = "OPEN";
         filledAt = barIso;
         filledBarMs = b.close_ms;
+        openStartIdx = i;
         // Same bar fill: check immediate adverse stop hit conservatively
         const slHitSameBar = dir === 1 ? b.low <= currentStop : b.high >= currentStop;
         if (slHitSameBar) {
@@ -167,6 +183,8 @@ export function stepPaperTradeOnBars(
       continue;
     }
 
+    if (openStartIdx < 0) openStartIdx = i;
+
     // OPEN or BE_PROTECTED
     barsHeld += 1;
     const favR = dir === 1 ? (b.high - entry) / risk : (entry - b.low) / risk;
@@ -180,8 +198,14 @@ export function stepPaperTradeOnBars(
       status = "CLOSED";
       closedAt = barIso;
       if (partialTaken) {
-        exitReason = "TP1_BE";
-        realisedR = r3(partialPct * tp1R - costR);
+        const runnerR = dir === 1 ? (currentStop - entry) / risk : (entry - currentStop) / risk;
+        if (runnerR > 0.01) {
+          exitReason = "TP1_TRAIL";
+          realisedR = r3(partialPct * tp1R + (1 - partialPct) * runnerR - costR);
+        } else {
+          exitReason = "TP1_BE";
+          realisedR = r3(partialPct * tp1R - costR);
+        }
       } else if (beMoved) {
         exitReason = "BE_HIT";
         realisedR = r3(-costR);
@@ -199,6 +223,7 @@ export function stepPaperTradeOnBars(
       beMoved = true;
       currentStop = entry;
       status = "BE_PROTECTED";
+      trailSwingRefExtreme = dir === 1 ? b.high : b.low;
     }
 
     // 3. Full Runner TP2 check
@@ -216,6 +241,48 @@ export function stepPaperTradeOnBars(
       beMoved = true;
       currentStop = entry;
       status = "BE_PROTECTED";
+    }
+
+    // 4b. AL-EA-4 5m Structure Trail (strictly monotonic & profit-locking after TP1 partial + BE):
+    // Checks causal 2-bar confirmed swing low/high at pivot = i - kSwing; when price breaks structure
+    // past the prior extreme (BOS), advances runner SL behind that confirmed swing + 0.15 ATR pad.
+    if (partialTaken && i - openStartIdx >= 2 * kSwing) {
+      const pIdx = i - kSwing;
+      if (pIdx >= openStartIdx + kSwing) {
+        const pBar = afterBars[pIdx];
+        let isSwing = true;
+        for (let d = 1; d <= kSwing; d += 1) {
+          if (dir === 1) {
+            if (pBar.low > afterBars[pIdx - d].low || pBar.low > afterBars[pIdx + d].low) {
+              isSwing = false;
+              break;
+            }
+          } else {
+            if (pBar.high < afterBars[pIdx - d].high || pBar.high < afterBars[pIdx + d].high) {
+              isSwing = false;
+              break;
+            }
+          }
+        }
+        if (isSwing) {
+          lastConfirmedSwingStop = dir === 1 ? pBar.low - trailPad : pBar.high + trailPad;
+        }
+      }
+      const bosNew = dir === 1 ? b.close > trailSwingRefExtreme : b.close < trailSwingRefExtreme;
+      if (bosNew) {
+        trailSwingRefExtreme = dir === 1 ? Math.max(trailSwingRefExtreme, b.high) : Math.min(trailSwingRefExtreme, b.low);
+        if (finite(lastConfirmedSwingStop)) {
+          const validTrail =
+            dir === 1
+              ? lastConfirmedSwingStop > currentStop && lastConfirmedSwingStop > entry && lastConfirmedSwingStop < b.close
+              : lastConfirmedSwingStop < currentStop && lastConfirmedSwingStop < entry && lastConfirmedSwingStop > b.close;
+          if (validTrail) {
+            currentStop = r2(lastConfirmedSwingStop);
+          }
+        }
+      } else {
+        trailSwingRefExtreme = dir === 1 ? Math.max(trailSwingRefExtreme, b.high) : Math.min(trailSwingRefExtreme, b.low);
+      }
     }
 
     // 5. Intraday Time Stop (36 bars = 3 hours)
@@ -362,23 +429,54 @@ export function summarizePaperTrades(rows = [], { now = Date.now(), currentPrice
   const profitFactor = grossLossR > 0 ? r2(grossWinR / grossLossR) : grossWinR > 0 ? 99 : null;
   const expectancyR = n > 0 ? r3(cumR / n) : null;
 
+  const buildGroupStats = (sub, rollingMin) => {
+    const cw = sub.filter((t) => Number(t.realised_r) > 0).length;
+    const net = sub.reduce((s, t) => s + Number(t.realised_r), 0);
+    const tail = sub.slice(-rollingMin);
+    const rollingMean = tail.length > 0 ? r3(tail.reduce((s, t) => s + Number(t.realised_r), 0) / tail.length) : null;
+    const autoMuted = sub.length >= rollingMin && rollingMean != null && rollingMean < 0;
+    return {
+      trades: sub.length,
+      win_rate_pct: sub.length > 0 ? r2((cw / sub.length) * 100) : null,
+      expectancy_r: sub.length > 0 ? r3(net / sub.length) : null,
+      total_r: r2(net),
+      rolling20_r: rollingMean,
+      auto_muted: autoMuted,
+    };
+  };
+
   const cells = ["support_confluence", "resistance_confluence", "bearish_divergence", "bullish_divergence"];
   const byCell = Object.fromEntries(
-    cells.map((cell) => {
-      const sub = closed.filter((t) => t.pattern_cell === cell);
-      const cw = sub.filter((t) => Number(t.realised_r) > 0).length;
-      const net = sub.reduce((s, t) => s + Number(t.realised_r), 0);
-      return [
-        cell,
-        {
-          trades: sub.length,
-          win_rate_pct: sub.length > 0 ? r2((cw / sub.length) * 100) : null,
-          expectancy_r: sub.length > 0 ? r3(net / sub.length) : null,
-          total_r: r2(net),
-        },
-      ];
-    }),
+    cells.map((cell) => [
+      cell,
+      buildGroupStats(closed.filter((t) => t.pattern_cell === cell), ALGO_SELF_DEFENSE_RULES.cell_rolling_min_trades),
+    ]),
   );
+
+  // AL-EA-5: Per-session empirical breakdown (Asia stays active at 0.5x so paper data proves its edge)
+  const bySession = Object.fromEntries(
+    ALGO_SESSIONS.map((sess) => [
+      sess,
+      buildGroupStats(closed.filter((t) => t.session === sess), ALGO_SELF_DEFENSE_RULES.session_rolling_min_trades),
+    ]),
+  );
+
+  // AL-EA-6: Fail-Safe Auto-Mute (rolling 20 < 0R) & Global Auto-Demotion (rolling 30 < 0R or MaxDD > 6R)
+  const mutedCells = cells.filter((c) => byCell[c].auto_muted);
+  const mutedSessions = ALGO_SESSIONS.filter((s) => bySession[s].auto_muted);
+  const roll30 = closed.slice(-ALGO_SELF_DEFENSE_RULES.global_rolling_min_trades);
+  const roll30Mean = roll30.length > 0 ? r3(roll30.reduce((s, t) => s + Number(t.realised_r), 0) / roll30.length) : null;
+  const globalDemoteTriggered =
+    (closed.length >= ALGO_SELF_DEFENSE_RULES.global_rolling_min_trades && roll30Mean != null && roll30Mean < 0) ||
+    maxDdR > ALGO_SELF_DEFENSE_RULES.global_demote_max_dd_r;
+  const selfDefense = {
+    status: globalDemoteTriggered ? "demote_triggered" : mutedCells.length || mutedSessions.length ? "cell_muted" : "healthy",
+    muted_cells: mutedCells,
+    muted_sessions: mutedSessions,
+    rolling30_trades: roll30.length,
+    rolling30_expectancy_r: roll30Mean,
+    global_demote_triggered: globalDemoteTriggered,
+  };
 
   const graduation = {
     min_trades: ALGO_GRADUATION_GATES.min_trades,
@@ -450,9 +548,49 @@ export function summarizePaperTrades(rows = [], { now = Date.now(), currentPrice
       consecutive_losses: consecutiveLosses,
     },
     by_cell: byCell,
+    by_session: bySession,
+    self_defense: selfDefense,
     graduation,
     recent_trades: recentTrades,
   };
+}
+
+const fmtPx = (v) => (finite(v) ? Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—");
+const CELL_NAME = Object.freeze({
+  support_confluence: "Support Confluence",
+  resistance_confluence: "Resistance Confluence",
+  bearish_divergence: "Bearish Divergence",
+  bullish_divergence: "Bullish Divergence",
+});
+
+/**
+ * Pure (AL-EA-7): formats concise English Telegram messages for real-time Algo Labs paper EA events.
+ */
+export function formatAlgoPaperTelegram(eventKind, trade, extra = {}) {
+  const modeTag = String(extra.mode ?? "paper").toUpperCase();
+  const arrow = trade?.side === "BUY" ? "▲ BUY" : "▼ SELL";
+  const cell = CELL_NAME[trade?.pattern_cell] ?? String(trade?.pattern_cell ?? "OB");
+  const sdTag = Number(trade?.sd_confirmed) === 1 || trade?.sd_confirmed === true ? " (+S&D)" : "";
+  const sess = trade?.session ? ` · ${trade.session}` : "";
+
+  if (eventKind === "OPENED") {
+    const ttlTxt = trade.order_type === "LIMIT" ? ` · TTL ${trade.ttl_bars_5m ?? 4}b` : "";
+    return `[Algo Labs 5m · ${modeTag}] NEW ${arrow} ${trade.order_type} · ${cell}${sdTag}${sess}\nEntry ${fmtPx(trade.entry_price)} | SL ${fmtPx(trade.stop_price)} | TP1 ${fmtPx(trade.tp1_price)} (50%) | TP2 ${fmtPx(trade.tp2_price)}\nRisk ${trade.risk_pct ?? 0.5}%${ttlTxt}`;
+  }
+  if (eventKind === "FILLED") {
+    return `[Algo Labs 5m · ${modeTag}] FILLED ${arrow} @ ${fmtPx(trade.entry_price)} · ${cell}${sess}\nSL ${fmtPx(trade.current_stop)} | TP1 ${fmtPx(trade.tp1_price)} | TP2 ${fmtPx(trade.tp2_price)}`;
+  }
+  if (eventKind === "PROTECTED") {
+    const isTrail = Number(trade.partial_taken) === 1 && Math.abs(Number(trade.current_stop) - Number(trade.entry_price)) > 0.05;
+    const tag = isTrail ? "STRUCTURE TRAIL" : Number(trade.partial_taken) === 1 ? "TP1 50% + BE" : "AUTO BE (+1R)";
+    return `[Algo Labs 5m · ${modeTag}] ${tag} ${arrow}\nStop moved ${fmtPx(extra.prevStop)} → ${fmtPx(trade.current_stop)} | Runner → TP2 ${fmtPx(trade.tp2_price)}`;
+  }
+  if (eventKind === "CLOSED") {
+    const rVal = finite(trade.realised_r) ? `${trade.realised_r >= 0 ? "+" : ""}${Number(trade.realised_r).toFixed(2)}R` : "0.00R";
+    const dayR = finite(extra.dailyR) ? ` | Day ${extra.dailyR >= 0 ? "+" : ""}${Number(extra.dailyR).toFixed(2)}R` : "";
+    return `[Algo Labs 5m · ${modeTag}] CLOSED ${arrow} · ${trade.exit_reason ?? "CLOSED"} · ${rVal}\n${cell}${sdTag}${sess} | MFE +${r2(trade.mfe_r ?? 0)}R / MAE -${r2(trade.mae_r ?? 0)}R | Held ${trade.bars_held ?? 0}b${dayR}`;
+  }
+  return null;
 }
 
 /** Read-only paper ledger summary for GET /api/algo-labs. Never throws. */
@@ -477,11 +615,19 @@ export async function readAlgoLabsPaperSummary(env, { now = Date.now(), currentP
  * Isolated 5m cron step: updates open/pending paper trades on closed 5m bars and records
  * any newly triggered 5m Algo Labs setup. Inert when ALGO_LABS_MODE === "off". Never throws.
  */
-export async function algoLabsPaperStep(env, { now = Date.now(), evalBundle = null } = {}) {
+export async function algoLabsPaperStep(env, { now = Date.now(), evalBundle = null, send = null } = {}) {
   const mode = algoLabsMode(env);
   if (mode === "off") return { status: "off" };
   const db = env?.DB;
   if (!db?.prepare) return { status: "no_db" };
+  const notify = async (text) => {
+    if (typeof send !== "function" || !text) return;
+    try {
+      await send(text);
+    } catch {
+      /* Telegram delivery failure never interrupts paper ledger persistence */
+    }
+  };
   try {
     await ensureAlgoPaperSchema(db);
 
@@ -493,6 +639,7 @@ export async function algoLabsPaperStep(env, { now = Date.now(), evalBundle = nu
     if (!bundle || !bundle.closed5m?.length) return { status: "no_bars" };
 
     let updated = 0;
+    const notifications = [];
     const vetoSide = bundle.evalRes?.veto_side ?? null;
     for (const row of openRows) {
       const next = stepPaperTradeOnBars(row, bundle.closed5m, { vetoSide });
@@ -522,6 +669,18 @@ export async function algoLabsPaperStep(env, { now = Date.now(), evalBundle = nu
         )
         .run();
       updated += 1;
+
+      // Queue real-time Telegram transition alert (AL-EA-7: never spams WAIT/unchanged bars)
+      if (next.status === "CLOSED" && row.status !== "CLOSED") {
+        notifications.push({ kind: "CLOSED", trade: next });
+      } else if (row.status === "PENDING_LIMIT" && (next.status === "OPEN" || next.status === "BE_PROTECTED")) {
+        notifications.push({ kind: "FILLED", trade: next });
+      } else if (
+        next.status === "BE_PROTECTED" &&
+        (row.status !== "BE_PROTECTED" || next.current_stop !== row.current_stop || next.partial_taken !== Number(row.partial_taken))
+      ) {
+        notifications.push({ kind: "PROTECTED", trade: next, prevStop: row.current_stop });
+      }
     }
 
     // Re-check risk state after updating open trades
@@ -530,6 +689,10 @@ export async function algoLabsPaperStep(env, { now = Date.now(), evalBundle = nu
         ? (await db.prepare("SELECT * FROM algo_labs_paper_trades ORDER BY bar_close_ms DESC LIMIT 400").all())?.results ?? []
         : existingRows;
     const summary = summarizePaperTrades(refreshedRows, { now });
+
+    for (const n of notifications) {
+      await notify(formatAlgoPaperTelegram(n.kind, n.trade, { mode, prevStop: n.prevStop, dailyR: summary.stats.daily_r }));
+    }
 
     const ev = bundle.evalRes;
     const lastBar = bundle.closed5m.at(-1);
@@ -547,6 +710,7 @@ export async function algoLabsPaperStep(env, { now = Date.now(), evalBundle = nu
       if (!already) {
         const initStatus = ev.plan.order_type === "LIMIT" ? "PENDING_LIMIT" : "OPEN";
         const openedAt = new Date(lastBar.close_ms).toISOString();
+        const sessionLabel = ev.plan.session ?? ev.ea_guard?.session?.label ?? null;
         const meta = JSON.stringify({
           reason: ev.reason ?? null,
           boost_count: ev.boost_count ?? 0,
@@ -571,7 +735,7 @@ export async function algoLabsPaperStep(env, { now = Date.now(), evalBundle = nu
             ev.plan.order_type,
             ev.candidate_pattern ?? "unknown",
             ev.mtf?.regime_tag ?? null,
-            ev.plan.session ?? ev.ea_guard?.session?.label ?? null,
+            sessionLabel,
             ev.sd_confirmed ? 1 : 0,
             ev.risk_multiplier ?? 1,
             ev.plan.risk_pct ?? 0.5,
@@ -590,6 +754,25 @@ export async function algoLabsPaperStep(env, { now = Date.now(), evalBundle = nu
           )
           .run();
         opened = tradeKey;
+        await notify(
+          formatAlgoPaperTelegram(
+            "OPENED",
+            {
+              side: ev.action,
+              order_type: ev.plan.order_type,
+              pattern_cell: ev.candidate_pattern,
+              sd_confirmed: ev.sd_confirmed ? 1 : 0,
+              session: sessionLabel,
+              entry_price: ev.plan.entry,
+              stop_price: ev.plan.stop,
+              tp1_price: ev.plan.tp1,
+              tp2_price: ev.plan.tp2,
+              risk_pct: ev.plan.risk_pct ?? 0.5,
+              ttl_bars_5m: ev.plan.ttl_bars_5m ?? 4,
+            },
+            { mode },
+          ),
+        );
       }
     }
 
