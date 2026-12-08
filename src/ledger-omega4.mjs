@@ -804,7 +804,7 @@ export async function sha256Hex(text) {
  * it from the source and fails, printing the new value, until a change to any function above updates it here. It is
  * informational: the era records it, and a new code hash with the same behaviour carries the era over (nextEra).
  */
-export const ENGINE_CODE_HASH = "dfea22837ccefb9dc2a5ae1bf5015a52e114817f75f6482439227591480ceaad";
+export const ENGINE_CODE_HASH = "754e2641a1ad2360983f6d8435c94a993c6758f61e8b1e2aa1820797aa4b5482";
 /**
  * The engine's behaviour fingerprint: the SHA-256 of its outputs over the committed fixtures with every switch at its
  * default (OMEGA_DEFAULTS), as test/fixtures/engine-behaviour.mjs engineBehaviourSource writes them:
@@ -888,7 +888,7 @@ export const ENGINE_BEHAVIOUR_HASH = "88a589e820943866a54e652970583c3415fc877a40
 // limit_first (E1, owner 2026-11-27) is "on" by default, the owner's word. It acts only with entry_order "limit" or
 // "council" on a pullback strategy's signal; the owner (or its automatic revert) setting it to "off" writes
 // "limit_first=off" and starts a new era at that time.
-export const ERA_SWITCHES = Object.freeze(["entry_order", "pm_loosen_enabled", "positioning_enabled", "liquidity_enabled", "profit_lock_gate", "change_thresholds", "pm_fast_1m", "reentry_1m", "limit_supersede", "cd_gate", "zone_mgmt", "zone_sd", "limit_first", "be_commission_per_lot", "be_slippage_points", "min_entry_rrr", "min_entry_rrr_by_mode"]);
+export const ERA_SWITCHES = Object.freeze(["entry_order", "pm_loosen_enabled", "positioning_enabled", "liquidity_enabled", "profit_lock_gate", "change_thresholds", "pm_fast_1m", "reentry_1m", "limit_supersede", "cd_gate", "zone_mgmt", "zone_sd", "limit_first", "limit_first_conf", "limit_first_conf_min", "be_commission_per_lot", "be_slippage_points", "min_entry_rrr", "min_entry_rrr_by_mode"]);
 /**
  * Engine code hashes from before the behaviour fingerprint whose switch-off behaviour is proven identical to the
  * first ENGINE_BEHAVIOUR_HASH: 7497aa51 (#502, limit entries stage 3; test/omega-limit-stage3.test.mjs S12 proves the
