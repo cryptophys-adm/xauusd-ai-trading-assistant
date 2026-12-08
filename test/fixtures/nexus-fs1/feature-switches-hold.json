@@ -2087,6 +2087,50 @@
       "write": "feature-switch"
     },
     {
+      "key": "RSI_META_MODE",
+      "label": "Meta-evaluator (RSI-1 L2)",
+      "description": "RSI-1 P2: record computes, for each self-improvement loop, its realised value, hit rate, regret and oscillation from the improvement ledger, the L2 actions (step size, window, freeze, order) and the holdout score, and stores them (GET /api/rsi/report). Never applied: no loop, decision or timing changes. off computes nothing.",
+      "group": "knowledge",
+      "worker": "ai",
+      "values": [
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "config",
+      "config_value": "record",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
+      "key": "RSI_BREAKER_MODE",
+      "label": "Drawdown breaker (RSI-1)",
+      "description": "RSI-1 P2: record computes the global drawdown breaker (the last 20 closed trades at -6 R or worse, or an account 10 % below its peak) and keeps its state and events; it would freeze the loops' apply steps. Never applied, never touches trading. off computes nothing.",
+      "group": "knowledge",
+      "worker": "ai",
+      "values": [
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "config",
+      "config_value": "record",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
       "key": "profit_lock_gate",
       "label": "Profit-lock gate",
       "description": "SLG1: no stop moves into profit until the position's MFE on closed bars of its mode's timeframe reaches the mode's threshold; legacy: the earlier locks.",

@@ -173,22 +173,25 @@ test("RSI-7 the weekly report: per loop, price-free and actor-free, built once o
   const text = JSON.stringify(rep);
   assert.doesNotMatch(text, /"(actor|owner|user|email|price|entry|stop|tp1|tp2)"/);
   for (const s of text.match(/"[^"]*"/g)) if (!/^"\d{4}-\d{2}-\d{2}T/.test(s)) assert.doesNotMatch(s, /\b\d{3,5}(\.\d+)?\b/, s);
-  // the reader: one KV key; nothing stored answers an empty, well-formed value
-  assert.deepEqual(await readRsiReport(env), { version: RSI_REPORT_VERSION, mode: "record", report: rep });
-  assert.deepEqual(await readRsiReport({ SIGNAL_CACHE: kv() }), { version: RSI_REPORT_VERSION, mode: "off", report: null });
+  // the reader: the report key (P2 adds the meta and breaker keys beside it, RSM-7); nothing stored answers an empty,
+  // well-formed value
+  assert.deepEqual(await readRsiReport(env), { version: RSI_REPORT_VERSION, mode: "record", meta_mode: "off", breaker_mode: "off", report: rep, meta: null, breaker: null });
+  assert.deepEqual(await readRsiReport({ SIGNAL_CACHE: kv() }), { version: RSI_REPORT_VERSION, mode: "off", meta_mode: "off", breaker_mode: "off", report: null, meta: null, breaker: null });
   assert.deepEqual(await runRsiReportStep({ ...env, RSI_MODE: "off" }, { now: NOW }), { status: "off" });
   // the pure builder with nothing
   assert.deepEqual(rsiReportOf({ weekStart: "a", weekEnd: "b", generatedAt: "c" }).totals, { applied: 0, rolled_back: 0, closed_with_effect: 0 });
 });
 
-test("RSI-8 wiring: the ledger step runs the closer and the Monday report; GET /api/rsi/report reads one key; no decision path imports the ledger", () => {
+test("RSI-8 wiring: the ledger step runs the closer and the Monday report; GET /api/rsi/report reads its keys; no decision path imports the ledger", () => {
   const idx = read("src/index.ts");
   assert.match(idx, /const rc = await closeDueImprovements\(env\)/);
   assert.match(idx, /const rr = await runRsiReportStep\(env\)/);
   assert.match(idx, /url\.pathname === "\/api\/rsi\/report"\) \{[\s\S]{0,400}readRsiReport\(env\)/);
-  for (const f of ["src/improvement-ledger.mjs", "src/rsi-report.mjs"]) {
+  // the RSI modules import only each other (P2: the report reads the meta and breaker records)
+  const rsi = ["./improvement-ledger.mjs", "./rsi-meta.mjs", "./rsi-breaker.mjs"];
+  for (const f of ["src/improvement-ledger.mjs", "src/rsi-report.mjs", "src/rsi-meta.mjs", "src/rsi-breaker.mjs"]) {
     const imports = [...read(f).matchAll(/^import [^\n]* from "(.+)";$/gm)].map((m) => m[1]);
-    assert.ok(imports.every((i) => i === "./improvement-ledger.mjs"), `${f} imports ${imports}`);
+    assert.ok(imports.every((i) => rsi.includes(i)), `${f} imports ${imports}`);
   }
 });
 

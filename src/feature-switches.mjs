@@ -588,6 +588,16 @@ export const FEATURE_SWITCHES = Object.freeze([
     description: "RSI-1 P1: record writes one improvement_ledger row each time a self-improvement loop (witness weights, council knobs, room guardrail, lens weights, agent status, confidence and pattern calibration, plan learner, Omega policy, learned knowledge, breakers) applies or rolls back a change, closes each row with its realised effect once its window ends, and builds the weekly RSI report (Monday, GET /api/rsi/report). Records only: no loop, decision or timing changes. off writes nothing.",
     values: ["record", "off"], default_value: "off", config_value: "record", read: (raw) => (s(raw) === "record" ? "record" : "off")
   }),
+  entry({
+    key: "RSI_META_MODE", label: "Meta-evaluator (RSI-1 L2)", group: "knowledge",
+    description: "RSI-1 P2: record computes, for each self-improvement loop, its realised value, hit rate, regret and oscillation from the improvement ledger, the L2 actions (step size, window, freeze, order) and the holdout score, and stores them (GET /api/rsi/report). Never applied: no loop, decision or timing changes. off computes nothing.",
+    values: ["record", "off"], default_value: "off", config_value: "record", read: (raw) => (s(raw) === "record" ? "record" : "off")
+  }),
+  entry({
+    key: "RSI_BREAKER_MODE", label: "Drawdown breaker (RSI-1)", group: "knowledge",
+    description: "RSI-1 P2: record computes the global drawdown breaker (the last 20 closed trades at -6 R or worse, or an account 10 % below its peak) and keeps its state and events; it would freeze the loops' apply steps. Never applied, never touches trading. off computes nothing.",
+    values: ["record", "off"], default_value: "off", config_value: "record", read: (raw) => (s(raw) === "record" ? "record" : "off")
+  }),
   // ---- Omega engine, the owner's settings (D1 omega_settings; the Omega settings page's write path)
   entry({
     key: "profit_lock_gate", label: "Profit-lock gate", group: "omega", worker: "omega", write: "omega-settings", resolve: "omega-settings", era_switch: true,

@@ -7,6 +7,8 @@
 // come with the L2 meta-evaluator in P2. Nothing here changes a loop, a decision or its timing; everything is gated by
 // RSI_MODE "record" and price-free and actor-free (R multiples, counts, loop names, timestamps).
 import { RSI_LEDGER_VERSION, ensureImprovementLedgerSchema, rsiMode } from "./improvement-ledger.mjs";
+import { readRsiMeta, rsiMetaMode } from "./rsi-meta.mjs";
+import { readRsiBreaker, rsiBreakerMode } from "./rsi-breaker.mjs";
 
 export const RSI_REPORT_VERSION = "cryptophys.rsi-report.v1";
 /** The KV key (SIGNAL_CACHE) the Monday step writes and GET /api/rsi/report reads. */
@@ -73,7 +75,7 @@ export async function closeDueImprovements(env, { now = Date.now() } = {}) {
  * and the holdout score are P2 (empty / pending), breaker events are the rolled-back rows of breaker loops, L3 proposals
  * waiting are not tracked yet (null). Price-free and actor-free.
  */
-export function rsiReportOf({ weekStart, weekEnd, applied = [], closed = [], generatedAt }) {
+export function rsiReportOf({ weekStart, weekEnd, applied = [], closed = [], generatedAt, meta = null, breaker = null }) {
   const loops = {};
   const L = (name) => (loops[name] ??= { level: null, subsystem: null, applied: 0, rolled_back: 0, open: 0, closed_with_effect: 0, mean_delta_r: null, _d: [] });
   for (const r of applied) {
@@ -96,6 +98,9 @@ export function rsiReportOf({ weekStart, weekEnd, applied = [], closed = [], gen
     delete l._d;
   }
   const breakerEvents = applied.filter((r) => /breaker/.test(String(r.loop)) && Number(r.rolled_back) !== 1).length;
+  // P2: the drawdown breaker's events of the week (record), the meta-evaluator's holdout score and frozen loops.
+  const inWeek = (at) => { const x = Date.parse(at); return Number.isFinite(x) && x >= Date.parse(weekStart) && x < Date.parse(weekEnd); };
+  const ddEvents = Array.isArray(breaker?.events) ? breaker.events.filter((e) => inWeek(e.at)) : [];
   return {
     version: RSI_REPORT_VERSION, ledger_version: RSI_LEDGER_VERSION, generated_at: generatedAt,
     week: { start: weekStart, end: weekEnd },
@@ -105,11 +110,13 @@ export function rsiReportOf({ weekStart, weekEnd, applied = [], closed = [], gen
       closed_with_effect: Object.values(loops).reduce((a, l) => a + l.closed_with_effect, 0)
     },
     loops: Object.fromEntries(Object.entries(loops).sort(([a], [b]) => a.localeCompare(b))),
-    holdout: { status: "pending_p2", score: null },
-    frozen_loops: [],
+    holdout: meta?.holdout ? { status: "record", computed_at: meta.computed_at, score: meta.holdout } : { status: "pending_p2", score: null },
+    frozen_loops: Array.isArray(meta?.frozen_loops) ? meta.frozen_loops : [],
+    meta_actions: meta?.loops ? Object.fromEntries(Object.entries(meta.loops).filter(([, l]) => l.actions?.length).map(([n, l]) => [n, l.actions])) : {},
     breaker_events: breakerEvents,
+    drawdown_breaker: breaker ? { mode: breaker.mode, state: breaker.state, since: breaker.since, events: ddEvents } : null,
     l3_proposals_waiting: null,
-    notes: ["Realised effect is a before/after reading of closed trades (mean R at TP1), not a counterfactual.", "Holdout score and frozen loops come with the P2 meta-evaluator."]
+    notes: ["Realised effect is a before/after reading of closed trades (mean R at TP1), not a counterfactual.", "The meta-evaluator's actions, frozen loops and the drawdown breaker are in record: computed, never applied."]
   };
 }
 
@@ -132,7 +139,8 @@ export async function runRsiReportStep(env, { now = Date.now() } = {}) {
       db.prepare(`SELECT ${cols} FROM improvement_ledger WHERE applied_at >= ? AND applied_at < ? ORDER BY applied_at LIMIT 5000`).bind(iso(start), iso(end)).all(),
       db.prepare(`SELECT ${cols} FROM improvement_ledger WHERE closed_at >= ? AND closed_at < ? ORDER BY closed_at LIMIT 5000`).bind(iso(start), iso(end)).all()
     ]);
-    const report = rsiReportOf({ weekStart: iso(start), weekEnd: iso(end), applied: applied?.results ?? [], closed: closed?.results ?? [], generatedAt: iso(now) });
+    const [meta, breaker] = await Promise.all([readRsiMeta(env), readRsiBreaker(env)]);
+    const report = rsiReportOf({ weekStart: iso(start), weekEnd: iso(end), applied: applied?.results ?? [], closed: closed?.results ?? [], generatedAt: iso(now), meta, breaker });
     await kv.put(RSI_REPORT_KEY, JSON.stringify(report), { expirationTtl: RSI_REPORT_TTL_S });
     return { status: "written", week: report.week, applied: report.totals.applied };
   } catch (e) {
@@ -140,11 +148,13 @@ export async function runRsiReportStep(env, { now = Date.now() } = {}) {
   }
 }
 
-/** GET /api/rsi/report: the stored report, or an empty well-formed answer. One KV read. */
+/** GET /api/rsi/report: the stored report (or null), the latest meta record and breaker state. Three KV reads. */
 export async function readRsiReport(env) {
   let raw = null;
   try { raw = await env?.SIGNAL_CACHE?.get?.(RSI_REPORT_KEY); } catch { raw = null; }
   const v = parse(raw);
-  if (!v || v.version !== RSI_REPORT_VERSION) return { version: RSI_REPORT_VERSION, mode: rsiMode(env), report: null };
-  return { version: RSI_REPORT_VERSION, mode: rsiMode(env), report: v };
+  // P2: the latest meta record and breaker state beside the weekly report (two more KV reads; price- and actor-free).
+  const [meta, breaker] = await Promise.all([readRsiMeta(env), readRsiBreaker(env)]);
+  const modes = { mode: rsiMode(env), meta_mode: rsiMetaMode(env), breaker_mode: rsiBreakerMode(env) };
+  return { version: RSI_REPORT_VERSION, ...modes, report: !v || v.version !== RSI_REPORT_VERSION ? null : v, meta, breaker };
 }
