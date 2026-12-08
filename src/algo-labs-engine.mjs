@@ -34,6 +34,8 @@ export const ALGO_LABS_RULES = Object.freeze({
   sl_pool_buffer_atr: 0.50,
   min_rrr_with_trend: 1.5,
   min_rrr_counter_trend: 1.2,
+  max_tp1_r: 3.0, // Intraday 5m EA realism cap: never put TP1 at +14R PDH; bank 50% partial within 1.5R..3.0R
+  max_tp2_r: 6.0, // Intraday 5m runner cap: keep TP2 reachable inside 3h max hold (tp1 + 0.8R .. 6.0R)
   counter_trend_risk_mult: 0.50,
   with_trend_risk_mult: 1.00,
   extreme_pd_high: 80,
@@ -398,29 +400,30 @@ function buildExecutionPlan(dir, candidate, frame5m, mtf, rules) {
     .filter((t) => t.reward >= minNetReward)
     .sort((a, b) => a.reward - b.reward || b.confluence_score - a.confluence_score);
 
-  // TP1: pick the highest-confluence target within 1.5x distance of the nearest eligible target so TP1 is always
-  // the first realistic confluence objective along the path.
-  const nearestReward = eligibleTargets[0]?.reward ?? null;
-  const tp1Pool =
-    nearestReward != null
-      ? eligibleTargets
-          .filter((t) => t.reward <= nearestReward * 1.5)
-          .sort((a, b) => b.confluence_score - a.confluence_score || a.reward - b.reward)
-      : [];
-  const tp1Choice = tp1Pool[0] ?? eligibleTargets[0] ?? null;
+  // TP1: pick the highest-confluence target inside [min_rrr, max_tp1_r (3.0R)] so intraday 5m EA
+  // always banks 50% partial at a realistic structural level (never stuck waiting for a +14R PDH).
+  const maxTp1Reward = rules.max_tp1_r * risk + costAllowance;
+  const maxTp2Reward = rules.max_tp2_r * risk + costAllowance;
+  const tp1Band = eligibleTargets
+    .filter((t) => t.reward <= maxTp1Reward)
+    .sort((a, b) => b.confluence_score - a.confluence_score || a.reward - b.reward);
+  const tp1Choice = tp1Band[0] ?? null;
 
-  const tp1 = tp1Choice?.price ?? (dir === 1 ? entry + mtf.min_rrr * risk + costAllowance : entry - mtf.min_rrr * risk - costAllowance);
-  const tp1Sources = tp1Choice?.sources ?? ["measured_min_rrr"];
+  const fallbackTp1R = Math.min(rules.max_tp1_r, Math.max(mtf.min_rrr, 2.0));
+  const tp1 = tp1Choice?.price ?? (dir === 1 ? entry + fallbackTp1R * risk + costAllowance : entry - fallbackTp1R * risk - costAllowance);
+  const tp1Sources = tp1Choice?.sources ?? ["measured_intraday_cap"];
   const tp1ConfluenceCount = tp1Choice?.confluence_count ?? 0;
 
   const netRrr = r4((Math.abs(tp1 - entry) - costAllowance) / risk);
 
-  // TP2 (runner): MUST always sit strictly farther in profit than TP1 (at least +0.5R beyond TP1 for BUY / -0.5R for SELL).
-  const minTp2Gap = 0.5 * risk;
+  // TP2 (runner): strictly beyond TP1 by at least 0.8R and capped at max_tp2_r (6.0R) for intraday realism.
+  const minTp2Gap = 0.8 * risk;
   const beyondTp1 = eligibleTargets
-    .filter((t) => (dir === 1 ? t.price >= tp1 + minTp2Gap : t.price <= tp1 - minTp2Gap))
+    .filter((t) => (dir === 1 ? t.price >= tp1 + minTp2Gap : t.price <= tp1 - minTp2Gap) && t.reward <= maxTp2Reward)
     .sort((a, b) => b.confluence_score - a.confluence_score || a.reward - b.reward);
-  const tp2Fallback = dir === 1 ? Math.max(entry + 2.5 * risk, tp1 + risk) : Math.min(entry - 2.5 * risk, tp1 - risk);
+  const tp1R = Math.abs(tp1 - entry) / risk;
+  const fallbackTp2R = Math.min(rules.max_tp2_r, Math.max(2.5, tp1R + 1.5));
+  const tp2Fallback = dir === 1 ? entry + fallbackTp2R * risk : entry - fallbackTp2R * risk;
   const tp2 = beyondTp1[0]?.price ?? tp2Fallback;
 
   return {

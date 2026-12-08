@@ -90,7 +90,7 @@ export async function ensureAlgoPaperSchema(db) {
 export function stepPaperTradeOnBars(
   trade,
   closed5mBars = [],
-  { vetoSide = null, costAtr = ALGO_LABS_RULES.estimated_cost_atr, beTriggerR = ALGO_LABS_RULES.be_trigger_r, partialPct = 0.5 } = {},
+  { vetoSide = null, liveTick = null, costAtr = ALGO_LABS_RULES.estimated_cost_atr, beTriggerR = ALGO_LABS_RULES.be_trigger_r, partialPct = 0.5 } = {},
 ) {
   if (!trade || trade.status === "CLOSED" || trade.status === "EXPIRED") return { ...trade, changed: false };
   const dir = trade.side === "BUY" ? 1 : -1;
@@ -108,41 +108,38 @@ export function stepPaperTradeOnBars(
   const tp1R = Math.abs(tp1 - entry) / risk;
   const tp2R = Math.abs(tp2 - entry) / risk;
 
-  let status = trade.status;
-  let currentStop = Number(trade.current_stop ?? initStop);
-  let partialTaken = Number(trade.partial_taken) === 1;
-  let beMoved = Number(trade.be_moved) === 1;
-  let filledAt = trade.filled_at ?? null;
-  let filledBarMs = finite(trade.filled_bar_ms) ? trade.filled_bar_ms : null;
-  let closedAt = trade.closed_at ?? null;
-  let exitReason = trade.exit_reason ?? null;
-  let realisedR = finite(trade.realised_r) ? trade.realised_r : null;
-  let mfeR = finite(trade.mfe_r) ? trade.mfe_r : 0;
-  let maeR = finite(trade.mae_r) ? trade.mae_r : 0;
-  let barsHeld = Number.isInteger(trade.bars_held) ? trade.bars_held : 0;
-
   const afterBars = (Array.isArray(closed5mBars) ? closed5mBars : [])
     .filter((b) => finite(b?.close_ms) && b.close_ms > trade.bar_close_ms && finite(b?.high) && finite(b?.low) && finite(b?.close))
     .sort((a, b) => a.close_ms - b.close_ms);
 
-  if (!afterBars.length) return { ...trade, changed: false };
+  const hasLiveTick =
+    liveTick &&
+    finite(liveTick.bid) &&
+    finite(liveTick.ask) &&
+    liveTick.bid > 0 &&
+    liveTick.ask >= liveTick.bid &&
+    finite(liveTick.at_ms) &&
+    liveTick.at_ms > trade.bar_close_ms;
+
+  if (!afterBars.length && !hasLiveTick) return { ...trade, changed: false };
 
   const ttl = Number.isInteger(trade.ttl_bars_5m) && trade.ttl_bars_5m > 0 ? trade.ttl_bars_5m : 4;
   const maxHold = Number.isInteger(trade.max_hold_bars_5m) && trade.max_hold_bars_5m > 0 ? trade.max_hold_bars_5m : 36;
 
-  // Replay deterministically from bar_close_ms so repeated cron ticks are 100% idempotent.
-  status = trade.order_type === "LIMIT" ? "PENDING_LIMIT" : "OPEN";
-  currentStop = initStop;
-  partialTaken = false;
-  beMoved = false;
-  filledAt = trade.order_type === "MARKET" ? trade.opened_at : null;
-  filledBarMs = trade.order_type === "MARKET" ? trade.bar_close_ms : null;
-  closedAt = null;
-  exitReason = null;
-  realisedR = null;
-  mfeR = 0;
-  maeR = 0;
-  barsHeld = 0;
+  // Replay deterministically over closed bars from bar_close_ms, then merge strictly monotonic prior
+  // live-tick progress (so mid-bar fills, BE locks, or TP1 partials never regress before bar close).
+  let status = trade.order_type === "LIMIT" ? "PENDING_LIMIT" : "OPEN";
+  let currentStop = initStop;
+  let partialTaken = false;
+  let beMoved = false;
+  let filledAt = trade.order_type === "MARKET" ? trade.opened_at : null;
+  let filledBarMs = trade.order_type === "MARKET" ? trade.bar_close_ms : null;
+  let closedAt = null;
+  let exitReason = null;
+  let realisedR = null;
+  let mfeR = finite(trade.mfe_r) ? trade.mfe_r : 0;
+  let maeR = finite(trade.mae_r) ? trade.mae_r : 0;
+  let barsHeld = 0;
 
   let waitBars = 0;
   let openStartIdx = -1;
@@ -150,6 +147,10 @@ export function stepPaperTradeOnBars(
   let lastConfirmedSwingStop = null;
   const kSwing = ALGO_SELF_DEFENSE_RULES.trail_swing_k;
   const trailPad = ALGO_SELF_DEFENSE_RULES.trail_pad_atr * atr;
+  const alreadyFilledBy =
+    (trade.status === "OPEN" || trade.status === "BE_PROTECTED") && finite(trade.filled_bar_ms)
+      ? trade.filled_bar_ms
+      : null;
 
   for (let i = 0; i < afterBars.length; i += 1) {
     const b = afterBars[i];
@@ -157,11 +158,12 @@ export function stepPaperTradeOnBars(
 
     if (status === "PENDING_LIMIT") {
       waitBars += 1;
-      const touched = b.low <= entry && b.high >= entry;
+      const filledPriorTick = alreadyFilledBy != null && b.close_ms >= alreadyFilledBy;
+      const touched = (b.low <= entry && b.high >= entry) || filledPriorTick;
       if (touched) {
         status = "OPEN";
-        filledAt = barIso;
-        filledBarMs = b.close_ms;
+        filledAt = filledPriorTick && trade.filled_at ? trade.filled_at : barIso;
+        filledBarMs = filledPriorTick ? alreadyFilledBy : b.close_ms;
         openStartIdx = i;
         // Same bar fill: check immediate adverse stop hit conservatively
         const slHitSameBar = dir === 1 ? b.low <= currentStop : b.high >= currentStop;
@@ -305,6 +307,86 @@ export function stepPaperTradeOnBars(
       closedAt = barIso;
       realisedR = r3((partialTaken ? partialPct * tp1R + (1 - partialPct) * closeR : closeR) - costR);
       break;
+    }
+  }
+
+  // Merge strictly monotonic prior live-tick progress (so mid-bar fills, BE, partial, or trail never regress).
+  if (finite(trade.bars_held) && trade.bars_held > barsHeld) barsHeld = trade.bars_held;
+  if (status === "PENDING_LIMIT" && (trade.status === "OPEN" || trade.status === "BE_PROTECTED")) {
+    status = trade.status;
+    filledAt = trade.filled_at ?? filledAt;
+    filledBarMs = finite(trade.filled_bar_ms) ? trade.filled_bar_ms : filledBarMs;
+  }
+  if (status !== "CLOSED" && status !== "EXPIRED") {
+    if (Number(trade.partial_taken) === 1 && !partialTaken) partialTaken = true;
+    if (Number(trade.be_moved) === 1 && !beMoved) {
+      beMoved = true;
+      if (status === "OPEN") status = "BE_PROTECTED";
+    }
+    const prevStop = Number(trade.current_stop);
+    if (finite(prevStop)) {
+      if (dir === 1 && prevStop > currentStop) currentStop = prevStop;
+      if (dir === -1 && prevStop < currentStop) currentStop = prevStop;
+    }
+  }
+
+  // Real-time live-tick resting order evaluation (SL / BE / TP1 / TP2 / Limit fill) between closed 5m bars:
+  // Entries are ALWAYS created on closed 5m bars; resting broker orders execute intrabar on live Bid/Ask.
+  const lastClosedMs = afterBars.length ? afterBars[afterBars.length - 1].close_ms : trade.bar_close_ms;
+  if (hasLiveTick && liveTick.at_ms > lastClosedMs && status !== "CLOSED" && status !== "EXPIRED") {
+    const tickIso = new Date(liveTick.at_ms).toISOString();
+    const fillPx = dir === 1 ? liveTick.ask : liveTick.bid;
+    const exitPx = dir === 1 ? liveTick.bid : liveTick.ask;
+
+    if (status === "PENDING_LIMIT") {
+      const filledLive = dir === 1 ? fillPx <= entry : fillPx >= entry;
+      if (filledLive) {
+        status = "OPEN";
+        filledAt = tickIso;
+        filledBarMs = liveTick.at_ms;
+      }
+    }
+
+    if (status === "OPEN" || status === "BE_PROTECTED") {
+      const tickR = dir === 1 ? (exitPx - entry) / risk : (entry - exitPx) / risk;
+      if (tickR > mfeR) mfeR = r3(tickR);
+      if (-tickR > maeR) maeR = r3(-tickR);
+
+      const slHitLive = dir === 1 ? exitPx <= currentStop : exitPx >= currentStop;
+      if (slHitLive) {
+        status = "CLOSED";
+        closedAt = tickIso;
+        if (partialTaken) {
+          const runnerR = dir === 1 ? (currentStop - entry) / risk : (entry - currentStop) / risk;
+          exitReason = runnerR > 0.01 ? "TP1_TRAIL" : "TP1_BE";
+          realisedR = r3(partialPct * tp1R + (1 - partialPct) * Math.max(0, runnerR) - costR);
+        } else if (beMoved) {
+          exitReason = "BE_HIT";
+          realisedR = r3(-costR);
+        } else {
+          exitReason = "SL_HIT";
+          realisedR = r3(-1 - costR);
+        }
+      } else {
+        const tp1HitLive = dir === 1 ? exitPx >= tp1 : exitPx <= tp1;
+        if (!partialTaken && tp1HitLive) {
+          partialTaken = true;
+          beMoved = true;
+          currentStop = dir === 1 ? Math.max(currentStop, entry) : Math.min(currentStop, entry);
+          status = "BE_PROTECTED";
+        }
+        const tp2HitLive = dir === 1 ? exitPx >= tp2 : exitPx <= tp2;
+        if (tp2HitLive) {
+          status = "CLOSED";
+          exitReason = "TP1_TP2";
+          closedAt = tickIso;
+          realisedR = r3(partialPct * tp1R + (1 - partialPct) * tp2R - costR);
+        } else if (!beMoved && tickR >= beTriggerR) {
+          beMoved = true;
+          currentStop = dir === 1 ? Math.max(currentStop, entry) : Math.min(currentStop, entry);
+          status = "BE_PROTECTED";
+        }
+      }
     }
   }
 
@@ -510,27 +592,41 @@ export function summarizePaperTrades(rows = [], { now = Date.now(), currentPrice
   const recentTrades = [...all]
     .reverse()
     .slice(0, 15)
-    .map((t) => ({
-      trade_key: t.trade_key,
-      opened_at: t.opened_at,
-      closed_at: t.closed_at ?? null,
-      side: t.side,
-      order_type: t.order_type,
-      pattern_cell: t.pattern_cell,
-      session: t.session ?? null,
-      sd_confirmed: Number(t.sd_confirmed) === 1,
-      entry_price: r2(t.entry_price),
-      stop_price: r2(t.stop_price),
-      tp1_price: r2(t.tp1_price),
-      status: t.status,
-      exit_reason: t.exit_reason ?? null,
-      partial_taken: Number(t.partial_taken) === 1,
-      be_moved: Number(t.be_moved) === 1,
-      realised_r: finite(t.realised_r) ? r2(t.realised_r) : null,
-      bars_held: t.bars_held ?? 0,
-      mfe_r: r2(t.mfe_r ?? 0),
-      mae_r: r2(t.mae_r ?? 0),
-    }));
+    .map((t) => {
+      const tDir = t.side === "BUY" ? 1 : -1;
+      const tRisk = Math.abs(Number(t.entry_price) - Number(t.stop_price));
+      const normTp2 =
+        tDir === 1
+          ? Number(t.tp2_price) > Number(t.tp1_price)
+            ? Number(t.tp2_price)
+            : Number(t.tp1_price) + tRisk
+          : Number(t.tp2_price) < Number(t.tp1_price)
+            ? Number(t.tp2_price)
+            : Number(t.tp1_price) - tRisk;
+      return {
+        trade_key: t.trade_key,
+        opened_at: t.opened_at,
+        closed_at: t.closed_at ?? null,
+        side: t.side,
+        order_type: t.order_type,
+        pattern_cell: t.pattern_cell,
+        session: t.session ?? null,
+        sd_confirmed: Number(t.sd_confirmed) === 1,
+        entry_price: r2(t.entry_price),
+        stop_price: r2(t.stop_price),
+        current_stop: r2(t.current_stop ?? t.stop_price),
+        tp1_price: r2(t.tp1_price),
+        tp2_price: r2(normTp2),
+        status: t.status,
+        exit_reason: t.exit_reason ?? null,
+        partial_taken: Number(t.partial_taken) === 1,
+        be_moved: Number(t.be_moved) === 1,
+        realised_r: finite(t.realised_r) ? r2(t.realised_r) : null,
+        bars_held: t.bars_held ?? 0,
+        mfe_r: r2(t.mfe_r ?? 0),
+        mae_r: r2(t.mae_r ?? 0),
+      };
+    });
 
   return {
     schema: ALGO_PAPER_SCHEMA,
@@ -625,11 +721,11 @@ export async function readAlgoLabsPaperSummary(env, { now = Date.now(), currentP
  * Isolated 5m cron step: updates open/pending paper trades on closed 5m bars and records
  * any newly triggered 5m Algo Labs setup. Inert when ALGO_LABS_MODE === "off". Never throws.
  */
-export async function algoLabsPaperStep(env, { now = Date.now(), evalBundle = null, send = null } = {}) {
+export async function algoLabsPaperStep(env, { now = Date.now(), evalBundle = null, liveTick = null, send = null } = {}) {
   const mode = algoLabsMode(env);
-  if (mode === "off") return { status: "off" };
+  if (mode === "off") return { status: "off", has_active_trade: false };
   const db = env?.DB;
-  if (!db?.prepare) return { status: "no_db" };
+  if (!db?.prepare) return { status: "no_db", has_active_trade: false };
   const notify = async (text) => {
     if (typeof send !== "function" || !text) return;
     try {
@@ -646,21 +742,21 @@ export async function algoLabsPaperStep(env, { now = Date.now(), evalBundle = nu
     const openRows = existingRows.filter((r) => r.status === "PENDING_LIMIT" || r.status === "OPEN" || r.status === "BE_PROTECTED");
 
     const bundle = evalBundle;
-    if (!bundle || !bundle.closed5m?.length) return { status: "no_bars" };
+    if (!bundle || !bundle.closed5m?.length) return { status: "no_bars", has_active_trade: openRows.length > 0 };
 
     let updated = 0;
     const notifications = [];
     const vetoSide = bundle.evalRes?.veto_side ?? null;
     for (const row of openRows) {
-      const next = stepPaperTradeOnBars(row, bundle.closed5m, { vetoSide });
+      const next = stepPaperTradeOnBars(row, bundle.closed5m, { vetoSide, liveTick });
       if (!next.changed) continue;
-      await db
+      const upd = await db
         .prepare(
           `UPDATE algo_labs_paper_trades
            SET status = ?, current_stop = ?, partial_taken = ?, be_moved = ?,
                filled_at = ?, filled_bar_ms = ?, closed_at = ?, exit_reason = ?,
                realised_r = ?, bars_held = ?, mfe_r = ?, mae_r = ?
-           WHERE trade_key = ?`,
+           WHERE trade_key = ? AND status = ? AND current_stop = ? AND partial_taken = ? AND be_moved = ?`,
         )
         .bind(
           next.status,
@@ -676,8 +772,13 @@ export async function algoLabsPaperStep(env, { now = Date.now(), evalBundle = nu
           next.mfe_r,
           next.mae_r,
           row.trade_key,
+          row.status,
+          row.current_stop,
+          Number(row.partial_taken ?? 0),
+          Number(row.be_moved ?? 0),
         )
         .run();
+      if ((upd?.meta?.changes ?? 1) === 0) continue;
       updated += 1;
 
       // Queue real-time Telegram transition alert (AL-EA-7: never spams WAIT/unchanged bars)
@@ -728,7 +829,7 @@ export async function algoLabsPaperStep(env, { now = Date.now(), evalBundle = nu
           tp1_sources: ev.plan.tp1_sources ?? [],
           has_pattern_target_confluence: Boolean(ev.plan.has_pattern_target_confluence),
         });
-        await db
+        const ins = await db
           .prepare(
             `INSERT OR IGNORE INTO algo_labs_paper_trades (
               trade_key, opened_at, bar_close_ms, side, order_type, pattern_cell, regime_tag, session,
@@ -763,31 +864,161 @@ export async function algoLabsPaperStep(env, { now = Date.now(), evalBundle = nu
             meta,
           )
           .run();
-        opened = tradeKey;
-        await notify(
-          formatAlgoPaperTelegram(
-            "OPENED",
-            {
-              side: ev.action,
-              order_type: ev.plan.order_type,
-              pattern_cell: ev.candidate_pattern,
-              sd_confirmed: ev.sd_confirmed ? 1 : 0,
-              session: sessionLabel,
-              entry_price: ev.plan.entry,
-              stop_price: ev.plan.stop,
-              tp1_price: ev.plan.tp1,
-              tp2_price: ev.plan.tp2,
-              risk_pct: ev.plan.risk_pct ?? 0.5,
-              ttl_bars_5m: ev.plan.ttl_bars_5m ?? 4,
-            },
-            { mode },
-          ),
-        );
+        if ((ins?.meta?.changes ?? 1) > 0) {
+          opened = tradeKey;
+          await notify(
+            formatAlgoPaperTelegram(
+              "OPENED",
+              {
+                side: ev.action,
+                order_type: ev.plan.order_type,
+                pattern_cell: ev.candidate_pattern,
+                sd_confirmed: ev.sd_confirmed ? 1 : 0,
+                session: sessionLabel,
+                entry_price: ev.plan.entry,
+                stop_price: ev.plan.stop,
+                tp1_price: ev.plan.tp1,
+                tp2_price: ev.plan.tp2,
+                risk_pct: ev.plan.risk_pct ?? 0.5,
+                ttl_bars_5m: ev.plan.ttl_bars_5m ?? 4,
+              },
+              { mode },
+            ),
+          );
+        }
       }
     }
 
-    return { status: updated > 0 || opened ? "written" : "unchanged", updated, opened };
+    return {
+      status: updated > 0 || opened ? "written" : "unchanged",
+      updated,
+      opened,
+      has_active_trade: Boolean(opened) || summary.risk_state.has_open_position,
+    };
   } catch (e) {
+    return { status: "failed", error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/**
+ * Lightweight real-time live-tick checker for active paper trades (invoked from feedSync between 5m closes).
+ * Zero KV or SMC/pattern rebuild overhead: queries only active rows in D1, evaluates resting orders
+ * (Limit fill, SL, BE, TP1 50%, TP2) against live Bid/Ask, updates D1, and sends Telegram immediately.
+ */
+export async function stepActivePaperOnTick(env, { now = Date.now(), liveTick = null, closed5m = null, send = null } = {}) {
+  const mode = algoLabsMode(env);
+  if (mode === "off") return { status: "off", has_active_trade: false };
+  const db = env?.DB;
+  if (!db?.prepare) return { status: "no_db", has_active_trade: false };
+  if (!liveTick || !finite(liveTick.bid) || !finite(liveTick.ask)) {
+    return { status: "no_tick", has_active_trade: null };
+  }
+  const notify = async (text) => {
+    if (typeof send !== "function" || !text) return;
+    try {
+      await send(text);
+    } catch {
+      /* Telegram delivery failure never interrupts paper ledger persistence */
+    }
+  };
+  try {
+    const openRows =
+      (
+        await db
+          .prepare(
+            "SELECT * FROM algo_labs_paper_trades WHERE status IN ('PENDING_LIMIT', 'OPEN', 'BE_PROTECTED') ORDER BY bar_close_ms DESC LIMIT 5",
+          )
+          .all()
+      )?.results ?? [];
+    if (!openRows.length) return { status: "idle", has_active_trade: false };
+
+    let updated = 0;
+    let remainingOpen = 0;
+    const notifications = [];
+    const bars = Array.isArray(closed5m) ? closed5m : [];
+
+    for (const row of openRows) {
+      const next = stepPaperTradeOnBars(row, bars, { liveTick });
+      const stillOpen = next.status === "PENDING_LIMIT" || next.status === "OPEN" || next.status === "BE_PROTECTED";
+      if (stillOpen) remainingOpen += 1;
+      if (!next.changed) continue;
+
+      const lifecycleChanged =
+        next.status !== row.status ||
+        next.current_stop !== row.current_stop ||
+        next.partial_taken !== Number(row.partial_taken) ||
+        next.be_moved !== Number(row.be_moved) ||
+        next.exit_reason !== row.exit_reason;
+      const excursionMoved =
+        Math.abs((next.mfe_r ?? 0) - (row.mfe_r ?? 0)) >= 0.25 ||
+        Math.abs((next.mae_r ?? 0) - (row.mae_r ?? 0)) >= 0.25;
+      if (!lifecycleChanged && !excursionMoved) continue;
+
+      const upd = await db
+        .prepare(
+          `UPDATE algo_labs_paper_trades
+           SET status = ?, current_stop = ?, partial_taken = ?, be_moved = ?,
+               filled_at = ?, filled_bar_ms = ?, closed_at = ?, exit_reason = ?,
+               realised_r = ?, bars_held = ?, mfe_r = ?, mae_r = ?
+           WHERE trade_key = ? AND status = ? AND current_stop = ? AND partial_taken = ? AND be_moved = ?`,
+        )
+        .bind(
+          next.status,
+          next.current_stop,
+          next.partial_taken,
+          next.be_moved,
+          next.filled_at,
+          next.filled_bar_ms,
+          next.closed_at,
+          next.exit_reason,
+          next.realised_r,
+          next.bars_held,
+          next.mfe_r,
+          next.mae_r,
+          row.trade_key,
+          row.status,
+          row.current_stop,
+          Number(row.partial_taken ?? 0),
+          Number(row.be_moved ?? 0),
+        )
+        .run();
+      if ((upd?.meta?.changes ?? 1) === 0) continue;
+      updated += 1;
+
+      if (next.status === "CLOSED" && row.status !== "CLOSED") {
+        notifications.push({ kind: "CLOSED", trade: next });
+      } else if (row.status === "PENDING_LIMIT" && (next.status === "OPEN" || next.status === "BE_PROTECTED")) {
+        notifications.push({ kind: "FILLED", trade: next });
+      } else if (
+        next.status === "BE_PROTECTED" &&
+        (row.status !== "BE_PROTECTED" || next.current_stop !== row.current_stop || next.partial_taken !== Number(row.partial_taken))
+      ) {
+        notifications.push({ kind: "PROTECTED", trade: next, prevStop: row.current_stop });
+      }
+    }
+
+    if (notifications.length) {
+      let dailyR = null;
+      if (notifications.some((n) => n.kind === "CLOSED")) {
+        const todayUtc = new Date(now).toISOString().slice(0, 10);
+        const rowDay = await db
+          .prepare("SELECT COALESCE(SUM(realised_r), 0) AS daily_r FROM algo_labs_paper_trades WHERE status = 'CLOSED' AND closed_at LIKE ?")
+          .bind(`${todayUtc}%`)
+          .first();
+        if (finite(Number(rowDay?.daily_r))) dailyR = r2(Number(rowDay.daily_r));
+      }
+      for (const n of notifications) {
+        await notify(formatAlgoPaperTelegram(n.kind, n.trade, { mode, prevStop: n.prevStop, dailyR }));
+      }
+    }
+
+    return {
+      status: updated > 0 ? "written" : "unchanged",
+      updated,
+      has_active_trade: remainingOpen > 0,
+    };
+  } catch (e) {
+    if (noTable(e)) return { status: "idle", has_active_trade: false };
     return { status: "failed", error: e instanceof Error ? e.message : String(e) };
   }
 }
