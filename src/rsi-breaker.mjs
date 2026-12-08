@@ -14,6 +14,9 @@
 // not legacy, and seen by Omega (last_seen_ms) within RSI_BREAKER_RULES.live_hours. balance_peak is already the peak
 // since the account's baseline (the owner's baseline reset sets it to the balance). The version moved, so a v1 state
 // is not carried over: v2 starts from its own reading.
+// The measure is "peak since baseline": deposits and withdrawals Omega detects (a balance change the deals do not
+// explain, src/profile-agent.mjs) already move the peak; one it misreads stays in until the owner's baseline reset on
+// the Omega page, which is the way to clear an account's leg.
 
 export const RSI_BREAKER_VERSION = "cryptophys.rsi-breaker.v2";
 export const RSI_BREAKER_KEY = "rsi:breaker:v1";
@@ -45,7 +48,7 @@ export function breakerOf({ rs = [], accounts = [], rules = RSI_BREAKER_RULES })
   const reasons = [];
   if (netR !== null && netR <= rules.net_r_floor) reasons.push("rolling_net_r");
   if (dd !== null && dd >= rules.dd_pct) reasons.push("account_drawdown");
-  return { tripped: reasons.length > 0, reasons, rolling: { n: last.length, net_r: netR, floor: rules.net_r_floor }, drawdown: { accounts: dds.length, max_pct: dd, limit_pct: rules.dd_pct } };
+  return { tripped: reasons.length > 0, reasons, rolling: { n: last.length, net_r: netR, floor: rules.net_r_floor }, drawdown: { measure: "peak since baseline", accounts: dds.length, max_pct: dd, limit_pct: rules.dd_pct } };
 }
 
 /**

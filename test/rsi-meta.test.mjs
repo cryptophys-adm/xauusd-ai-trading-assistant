@@ -208,7 +208,7 @@ test("RSB-4 v2: only live accounts count (not legacy, seen within 24 h); a v1 st
   assert.deepEqual([a.state, a.reasons], ["clear", []]);
   const st = await readRsiBreaker(env);
   assert.deepEqual([st.version, st.state, st.since, st.events.length], ["cryptophys.rsi-breaker.v2", "clear", null, 0]);
-  assert.deepEqual([st.condition.drawdown.accounts, st.condition.drawdown.max_pct], [1, 5]);
+  assert.deepEqual([st.condition.drawdown.measure, st.condition.drawdown.accounts, st.condition.drawdown.max_pct], ["peak since baseline", 1, 5]);
   // a live account 10 % down trips it
   add("live2", 0, 1000, 900, NOW - 60_000);
   const b = await runRsiBreakerStep(env, { now: NOW + 300_000 });
