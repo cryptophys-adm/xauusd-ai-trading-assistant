@@ -793,3 +793,97 @@ test("AL2b-3: formatAlgoPaperTelegram emits English event alerts and algoLabsPap
   assert.match(sent[1], /CLOSED ▲ BUY · TP1_TP2/);
   assert.ok(formatAlgoPaperTelegram("FILLED", { side: "SELL", entry_price: 3780, current_stop: 3785, tp1_price: 3770, tp2_price: 3760, pattern_cell: "bearish_divergence" }).includes("FILLED ▼ SELL"));
 });
+
+test("AL2b-4: TP2 runner is strictly farther in profit than TP1 for both BUY and SELL even when highest confluence is far away", () => {
+  const mkFrame = (dir, targets) => ({
+    schema: ALGO_STRUCTURE_FRAME_VERSION,
+    available: true,
+    timeframe: "5m",
+    price: 3780,
+    atr: 4,
+    primary_zones: [],
+    ob_volume_zones: [
+      {
+        kind: "order_block",
+        state: "active",
+        side: dir === 1 ? "demand" : "supply",
+        tier: "swing",
+        low: dir === 1 ? 3774 : 3781,
+        high: dir === 1 ? 3779 : 3786,
+        mid: dir === 1 ? 3776.5 : 3783.5,
+        mitigation_pct: 0,
+        formation_buy_pct: dir === 1 ? 0.78 : 0.22,
+        retest_buy_pct: dir === 1 ? 0.75 : 0.25,
+        retest_touches: 1,
+        retest_bars_ago: 0,
+        rel_vol_ratio: 1.2,
+        formation_source: "mt5",
+        volume_pattern: dir === 1 ? "support_confluence" : "resistance_confluence",
+        pattern_dir: dir,
+        veto_dir: 0,
+        sd_confirmed: true,
+      },
+    ],
+    liquidity_l1: { pools: [], intact_pools: [], reclaim_sweeps: [] },
+    harmonics: [],
+    chart_patterns: [],
+    target_confluence: {
+      above: dir === 1 ? targets : [],
+      below: dir === -1 ? targets : [],
+      all: targets,
+    },
+  });
+
+  // Case 1 BUY: highest confluence is FAR (+4R @ 3803), lower confluence is NEAR (+2R @ 3791)
+  const buyRes = evaluateAlgoLabs5m({
+    frame5m: mkFrame(1, [
+      { price: 3803, dist_atr: 5.75, confluence_score: 3.5, confluence_count: 3, sources: ["liquidity_pool:EQH"], states: ["intact"], has_harmonic: true, has_chart_pattern: false },
+      { price: 3791, dist_atr: 2.75, confluence_score: 1.2, confluence_count: 1, sources: ["order_block:supply"], states: ["active"], has_harmonic: false, has_chart_pattern: false },
+    ]),
+    frame15m: { trend: { swing_dir: 1 }, dealing_range: { pd_pct: 40 }, liquidity_l1: { reclaim_sweeps: [] } },
+  });
+  assert.equal(buyRes.action, "BUY");
+  assert.ok(buyRes.plan.entry < buyRes.plan.tp1, `BUY entry (${buyRes.plan.entry}) must be < tp1 (${buyRes.plan.tp1})`);
+  assert.ok(buyRes.plan.tp1 < buyRes.plan.tp2, `BUY tp1 (${buyRes.plan.tp1}) must be < tp2 (${buyRes.plan.tp2})`);
+
+  // Case 2 BUY: only ONE far target (+4R @ 3805) -> fallback TP2 must still be > TP1
+  const buySingle = evaluateAlgoLabs5m({
+    frame5m: mkFrame(1, [
+      { price: 3805, dist_atr: 6.25, confluence_score: 2.5, confluence_count: 2, sources: ["liquidity_pool:EQH"], states: ["intact"], has_harmonic: false, has_chart_pattern: false },
+    ]),
+    frame15m: { trend: { swing_dir: 1 }, dealing_range: { pd_pct: 40 }, liquidity_l1: { reclaim_sweeps: [] } },
+  });
+  assert.equal(buySingle.action, "BUY");
+  assert.ok(buySingle.plan.tp2 > buySingle.plan.tp1, `BUY fallback tp2 (${buySingle.plan.tp2}) must exceed tp1 (${buySingle.plan.tp1})`);
+
+  // Case 3 SELL: highest confluence is FAR (-4R @ 3757), lower confluence is NEAR (-2R @ 3769)
+  const sellRes = evaluateAlgoLabs5m({
+    frame5m: mkFrame(-1, [
+      { price: 3757, dist_atr: 5.75, confluence_score: 3.5, confluence_count: 3, sources: ["liquidity_pool:EQL"], states: ["intact"], has_harmonic: true, has_chart_pattern: false },
+      { price: 3769, dist_atr: 2.75, confluence_score: 1.2, confluence_count: 1, sources: ["order_block:demand"], states: ["active"], has_harmonic: false, has_chart_pattern: false },
+    ]),
+    frame15m: { trend: { swing_dir: -1 }, dealing_range: { pd_pct: 60 }, liquidity_l1: { reclaim_sweeps: [] } },
+  });
+  assert.equal(sellRes.action, "SELL");
+  assert.ok(sellRes.plan.entry > sellRes.plan.tp1, `SELL entry (${sellRes.plan.entry}) must be > tp1 (${sellRes.plan.tp1})`);
+  assert.ok(sellRes.plan.tp1 > sellRes.plan.tp2, `SELL tp1 (${sellRes.plan.tp1}) must be > tp2 (${sellRes.plan.tp2})`);
+
+  // Case 4 Paper ledger defensive guard on legacy row with inverted TP1/TP2
+  const sum = summarizePaperTrades([
+    {
+      trade_key: "legacy:1",
+      opened_at: "2026-12-08T00:30:00Z",
+      bar_close_ms: Date.parse("2026-12-08T00:30:00Z"),
+      side: "BUY",
+      order_type: "LIMIT",
+      pattern_cell: "support_confluence",
+      status: "PENDING_LIMIT",
+      entry_price: 3778,
+      stop_price: 3772,
+      current_stop: 3772,
+      tp1_price: 3800,
+      tp2_price: 3793,
+    },
+  ]);
+  assert.ok(sum.active_trade.tp2_price > sum.active_trade.tp1_price, "summarizePaperTrades normalizes legacy inverted TP2");
+});

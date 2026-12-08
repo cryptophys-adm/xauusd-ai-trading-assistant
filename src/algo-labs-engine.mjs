@@ -396,15 +396,32 @@ function buildExecutionPlan(dir, candidate, frame5m, mtf, rules) {
       return { ...t, reward, net_r: r4(netR) };
     })
     .filter((t) => t.reward >= minNetReward)
-    .sort((a, b) => b.confluence_score - a.confluence_score || a.dist_atr - b.dist_atr);
+    .sort((a, b) => a.reward - b.reward || b.confluence_score - a.confluence_score);
 
-  let tp1 = eligibleTargets[0]?.price ?? (dir === 1 ? entry + mtf.min_rrr * risk + costAllowance : entry - mtf.min_rrr * risk - costAllowance);
-  let tp1Sources = eligibleTargets[0]?.sources ?? ["measured_min_rrr"];
-  let tp1ConfluenceCount = eligibleTargets[0]?.confluence_count ?? 0;
+  // TP1: pick the highest-confluence target within 1.5x distance of the nearest eligible target so TP1 is always
+  // the first realistic confluence objective along the path.
+  const nearestReward = eligibleTargets[0]?.reward ?? null;
+  const tp1Pool =
+    nearestReward != null
+      ? eligibleTargets
+          .filter((t) => t.reward <= nearestReward * 1.5)
+          .sort((a, b) => b.confluence_score - a.confluence_score || a.reward - b.reward)
+      : [];
+  const tp1Choice = tp1Pool[0] ?? eligibleTargets[0] ?? null;
 
-  // Counter-trend divergence caps target at HTF equilibrium if closer and still >= min_rrr
+  const tp1 = tp1Choice?.price ?? (dir === 1 ? entry + mtf.min_rrr * risk + costAllowance : entry - mtf.min_rrr * risk - costAllowance);
+  const tp1Sources = tp1Choice?.sources ?? ["measured_min_rrr"];
+  const tp1ConfluenceCount = tp1Choice?.confluence_count ?? 0;
+
   const netRrr = r4((Math.abs(tp1 - entry) - costAllowance) / risk);
-  const tp2 = eligibleTargets[1]?.price ?? (dir === 1 ? entry + 2.5 * risk : entry - 2.5 * risk);
+
+  // TP2 (runner): MUST always sit strictly farther in profit than TP1 (at least +0.5R beyond TP1 for BUY / -0.5R for SELL).
+  const minTp2Gap = 0.5 * risk;
+  const beyondTp1 = eligibleTargets
+    .filter((t) => (dir === 1 ? t.price >= tp1 + minTp2Gap : t.price <= tp1 - minTp2Gap))
+    .sort((a, b) => b.confluence_score - a.confluence_score || a.reward - b.reward);
+  const tp2Fallback = dir === 1 ? Math.max(entry + 2.5 * risk, tp1 + risk) : Math.min(entry - 2.5 * risk, tp1 - risk);
+  const tp2 = beyondTp1[0]?.price ?? tp2Fallback;
 
   return {
     order_type: orderType,
@@ -419,7 +436,7 @@ function buildExecutionPlan(dir, candidate, frame5m, mtf, rules) {
     sl_liquidity_buffered: slBuffered,
     tp1_sources: tp1Sources,
     tp1_confluence_count: tp1ConfluenceCount,
-    has_pattern_target_confluence: Boolean(eligibleTargets[0]?.has_harmonic || eligibleTargets[0]?.has_chart_pattern),
+    has_pattern_target_confluence: Boolean(tp1Choice?.has_harmonic || tp1Choice?.has_chart_pattern),
     partial_tp1_pct: rules.partial_tp1_pct,
     be_trigger_r: rules.be_trigger_r,
     max_hold_bars_5m: rules.max_hold_bars_5m,
