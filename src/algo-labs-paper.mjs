@@ -97,9 +97,11 @@ export function stepPaperTradeOnBars(
   const entry = Number(trade.entry_price);
   const initStop = Number(trade.stop_price);
   const tp1 = Number(trade.tp1_price);
-  const tp2 = Number(trade.tp2_price);
+  const rawTp2 = Number(trade.tp2_price);
   const risk = Math.abs(entry - initStop);
   if (!(risk > 0)) return { ...trade, changed: false };
+  // Guard legacy rows: ensure runner TP2 is always strictly farther in profit than TP1.
+  const tp2 = dir === 1 ? (rawTp2 > tp1 ? rawTp2 : r2(tp1 + risk)) : (rawTp2 < tp1 ? rawTp2 : r2(tp1 - risk));
 
   const atr = finite(trade.atr_5m) && trade.atr_5m > 0 ? trade.atr_5m : risk;
   const costR = (costAtr * atr) / risk;
@@ -361,7 +363,15 @@ export function summarizePaperTrades(rows = [], { now = Date.now(), currentPrice
       stop_price: r2(activeRaw.stop_price),
       current_stop: r2(activeRaw.current_stop),
       tp1_price: r2(activeRaw.tp1_price),
-      tp2_price: r2(activeRaw.tp2_price),
+      tp2_price: r2(
+        dir === 1
+          ? Number(activeRaw.tp2_price) > Number(activeRaw.tp1_price)
+            ? Number(activeRaw.tp2_price)
+            : Number(activeRaw.tp1_price) + risk
+          : Number(activeRaw.tp2_price) < Number(activeRaw.tp1_price)
+            ? Number(activeRaw.tp2_price)
+            : Number(activeRaw.tp1_price) - risk,
+      ),
       status: activeRaw.status,
       partial_taken: Number(activeRaw.partial_taken) === 1,
       be_moved: Number(activeRaw.be_moved) === 1,
