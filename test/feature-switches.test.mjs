@@ -50,6 +50,7 @@ import { rsiMode } from "../src/improvement-ledger.mjs";
 import { rsiMetaMode } from "../src/rsi-meta.mjs";
 import { rsiBreakerMode } from "../src/rsi-breaker.mjs";
 import { techConfluenceMode } from "../src/technical-confluence.mjs";
+import { tcConfDropMode } from "../src/tc-conf-drop.mjs";
 import { tcStrategyMode } from "../src/tc-strategy.mjs";
 import { councilConfRetryMode } from "../src/council-conf-retry.mjs";
 import { eventTriggerMode } from "../src/event-trigger.mjs";
@@ -230,6 +231,7 @@ const ACCESSOR = {
   RSI_META_MODE: (env) => rsiMetaMode(env),
   RSI_BREAKER_MODE: (env) => rsiBreakerMode(env),
   TECH_CONFLUENCE_MODE: (env) => techConfluenceMode(env),
+  TC_CONF_DROP_MODE: (env) => tcConfDropMode(env),
   TC_STRATEGY_MODE: (env) => tcStrategyMode(env),
   AGENT_VETO_RULE: (env) => agentVetoRuleOf(env),
   COUNCIL_CONF_RETRY: (env) => councilConfRetryMode(env),
