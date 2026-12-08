@@ -86,7 +86,8 @@ import { compositeCard, compositeQuorumParts, partOf, votedElsewhere, sw2Weights
 import { sessionLean } from "./session-lean.mjs";
 import { amdPart, harmonicsFromBars, liquidityPart, patternsPart, structurePart } from "./technical-parts.mjs";
 import { tcConfDropMode, tcConfDropStamp } from "./tc-conf-drop.mjs";
-import { techConfluenceMode, technicalAnchors, confluenceOf, confluenceRecord, lastClosedClose } from "./technical-confluence.mjs";
+import { techConfluenceMode, technicalAnchors, confluenceOf, confluenceRecord, lastClosedClose, confluenceClusters } from "./technical-confluence.mjs";
+import { tcStrategyMode, TC_STRATEGY_CTX, candidateConfluence, strategyConfluenceRecord } from "./tc-strategy.mjs";
 import { planSourceRefs, speakingSourceRefs, exclusionsOf, singleExclusion, excludeWhole, zoneId } from "./technical-exclusions.mjs";
 import { keyLevelSetRecord, klsInForce } from "./key-level-set.mjs";
 import { wornZoneObstacleRecord, isWornZone, withQuorum, zoneSkip, trendExempt } from "./worn-zone-obstacle.mjs";
@@ -1221,7 +1222,7 @@ export function decide({ answer = null, guards, strategy = null, quorum, minConf
           else if (armed.length && armBlocks.length) overruled = { by: "strategy_arm", wanted: stance, failed: [{ check: "strategy_arm", detail: `an armed strategy sees its setup on the other side (${armBlocks.map((x) => x.id).join(", ")})` }] };
           else {
             if (armed.length && armedAgainst.length) softened ??= { rule: "A7", old_detail: `an armed strategy sees its setup on the other side (${armedAgainst.map((x) => x.id).join(", ")})` };
-            const pick = pickStrategy({ side: dir > 0 ? "long" : "short", speakers, plans: g.plans, agentConfidence: guards.agent_confidence, quorum, strategy, armed, stance, opts, ...(g.zone_ahead ? { zoneAhead: g.zone_ahead } : {}), ...(g.zone_aim?.factor ? { zoneFactor: true } : {}) });
+            const pick = pickStrategy({ side: dir > 0 ? "long" : "short", speakers, plans: g.plans, agentConfidence: guards.agent_confidence, quorum, strategy, armed, stance, opts, tc: guards[TC_STRATEGY_CTX] ?? null, ...(g.zone_ahead ? { zoneAhead: g.zone_ahead } : {}), ...(g.zone_aim?.factor ? { zoneFactor: true } : {}) });
             selection = pick;
             if (!pick.agent) overruled = { by: "strategy_arm", wanted: stance, failed: [{ check: "strategy_arm", detail: pick.reason }] };
             else trade = { ...pick.trade, agent: pick.agent };
@@ -1277,30 +1278,42 @@ export function decide({ answer = null, guards, strategy = null, quorum, minConf
  * `armed` (1 to 3 ids) limits the candidates; empty is AUTO (every speaker). A candidate whose plan does not pay the
  * mode's R is skipped. Returns { mode, agent, trade, score, candidates, reason }; the losers stay in `candidates`.
  */
-export function pickStrategy({ side, speakers = [], plans = {}, agentConfidence = null, quorum = null, strategy = null, armed = [], stance, opts = {}, zoneAhead = null, zoneFactor = false }) {
+export function pickStrategy({ side, speakers = [], plans = {}, agentConfidence = null, quorum = null, strategy = null, armed = [], stance, opts = {}, zoneAhead = null, zoneFactor = false, tc = null }) {
   const mode = armed.length ? "armed" : "auto";
   const share = isNum(side === "long" ? quorum?.long_share : quorum?.short_share) ? (side === "long" ? quorum.long_share : quorum.short_share) : 0;
   const engineDir = String(strategy?.direction ?? "").toUpperCase();
   const alignment = isNum(strategy?.alignment) && engineDir === (side === "long" ? "LONG" : "SHORT") ? Math.max(0, Math.min(1, strategy.alignment)) : 0;
   const pool = speakers.filter((x) => (mode === "auto" || armed.includes(x.id)) && plans?.[x.id]?.plan);
-  const candidates = pool.map((x) => {
-    const plan = plans[x.id].plan;
+  // SW3 3b-2 (tc: TC_STRATEGY_MODE's clusters, src/tc-strategy.mjs): "on" scores with the fourth term (the entry inside an
+  // agreeing cluster) and trades the placed plan; "record" scores and places too, only for the stamp.
+  const tcOn = tc?.mode === "on", tcRec = tc && (tc.mode === "on" || tc.mode === "record");
+  const stamps = [];
+  const scored = (useTc) => pool.map((x) => {
+    const plan0 = plans[x.id].plan;
     const confidence = isNum(agentConfidence?.[x.id]?.[side]) ? agentConfidence[x.id][side] : null;
-    const confluence = r2(((plan.at_level ? 1 : 0) + share + alignment) / 3);
+    const three = r2(((plan0.at_level ? 1 : 0) + share + alignment) / 3);
+    // Z2b (zoneFactor: the side's zone rules have 'factor' on): the score x the plan's entry-zone factor (zoneFactorOf:
+    // 1.2 own-type fresh or tested, 0.85 opposite-type, else 1), carried on a typed plan's candidate. Eligibility is not read.
+    const factor = zoneFactor ? zoneFactorOf(plan0, side === "long" ? 1 : -1) : null;
+    const cc = useTc ? candidateConfluence({ id: x.id, plan: plan0, dir: side === "long" ? 1 : -1, three, confidence, factor: factor ?? 1, clusters: tc.clusters, atr: tc.atr }) : null;
+    if (cc && useTc === "stamp") stamps.push(cc.stamp);
+    const plan = cc ? cc.plan : plan0;
+    const confluence = cc ? cc.stamp.confluence_with : three;
     // Z2: a plan the side's zone_ahead rule refuses is ineligible, marked zone_ahead: false (zoneAhead: the guardrails' mode).
     const zoneClear = zonePlanPasses(plan, { zone_ahead: zoneAhead });
     const trade = confidence != null && confidence >= MIN_CONFIDENCE && zoneClear ? tradeFor(stance, plan, opts) : null;
-    // Z2b (zoneFactor: the side's zone rules have 'factor' on): the score x the plan's entry-zone factor (zoneFactorOf:
-    // 1.2 own-type fresh or tested, 0.85 opposite-type, else 1), carried on a typed plan's candidate. Eligibility is not read.
-    const factor = zoneFactor ? zoneFactorOf(plan, side === "long" ? 1 : -1) : null;
     const score = confidence == null ? null : r2(confidence * confluence * (factor ?? 1));
     return { id: x.id, confidence, confluence, score, ...(factor != null ? { zone_factor: factor } : {}), rrr: trade?.rrr ?? null, eligible: Boolean(trade), ...(zoneClear ? {} : { zone_ahead: false }), trade };
   }).sort((a, b) => (b.eligible - a.eligible) || ((b.score ?? -1) - (a.score ?? -1)) || ((b.rrr ?? 0) - (a.rrr ?? 0)) || (a.id === DEFAULT_AGENT ? -1 : b.id === DEFAULT_AGENT ? 1 : 0));
+  const without = scored(false);
+  const withTc = tcRec ? scored("stamp") : null;
+  const candidates = tcOn ? withTc : without;
   const best = candidates.find((c) => c.eligible) ?? null;
+  const tcStamp = tcRec ? strategyConfluenceRecord({ mode: tc.mode, side, clusters: tc.clusters, stamps, pickWithout: without.find((c) => c.eligible)?.id ?? null, pickWith: withTc.find((c) => c.eligible)?.id ?? null }) : null;
   const word = side === "long" ? "buy" : "sell";
   const reason = best ? null : !pool.length ? (mode === "armed" ? `no armed strategy sees its setup on the ${word} side` : `no live strategy agent sees its setup on the ${word} side`)
     : `no ${mode === "armed" ? "armed " : ""}strategy on the ${word} side reaches confidence ${Math.round(MIN_CONFIDENCE * 100)}% with a plan that pays${candidates.some((c) => c.zone_ahead === false) ? " and stays clear of an opposing demand or supply zone" : ""}`;
-  return { mode, agent: best?.id ?? null, trade: best?.trade ?? null, score: best?.score ?? null, candidates: candidates.map(({ trade, ...c }) => c), reason };
+  return { mode, agent: best?.id ?? null, trade: best?.trade ?? null, score: best?.score ?? null, candidates: candidates.map(({ trade, ...c }) => c), reason, ...(tcStamp ? { strategy_confluence: tcStamp } : {}) };
 }
 
 /** Pure: the fallback's text when the council did not answer. */
@@ -1514,6 +1527,25 @@ export async function notifyDecision(env, d, send, { now = Date.now(), publish =
 }
 
 /** Pure: the witnesses, the quorum and both sides' guardrails (with their plans) from the loaded inputs. */
+/**
+ * SW3 3b-2: the clusters for the strategy arm's pick (src/tc-strategy.mjs), or null under "off" or on any failure: the
+ * Technical anchors without the exclusions (the agent's own object is part of the picture its entry sits in).
+ */
+export function strategyClustersOf({ strategy = null, context = {}, env = null, now = Date.now() } = {}) {
+  const mode = tcStrategyMode(env);
+  if (mode === "off" || !strategy) return null;
+  try {
+    const m15 = Array.isArray(context?.m15Bars) ? context.m15Bars : [];
+    const price = lastClosedClose(m15, now) ?? (isNum(strategy.price) ? strategy.price : null);
+    const atr = isNum(strategy.atr_h1) ? strategy.atr_h1 : null;
+    const strip = (t) => (t && Array.isArray(t.anchors) ? { ...t, anchors: t.anchors.map(({ excluded_by, ...a }) => a) } : t);
+    const tech = Object.fromEntries(Object.entries(context?.technical ?? {}).map(([k, v]) => [k, strip(v)]));
+    const sl = m15.length ? sessionLean(m15, now, { events: context?.calendar?.events ?? [] }) : null;
+    const clusters = confluenceClusters(technicalAnchors({ strategy, technical: tech, session: sl, exclusions: null, price }), { atr });
+    return { mode, clusters, atr };
+  } catch { return null; }
+}
+
 export function assess(loaded, { now = Date.now(), env = null, analytics = null, witnessWeights = null, agentRecords = null, witnesses = null } = {}) {
   const { inputs = {}, strategy = null, global = null, macro = null, correlations = null, regime = null } = loaded || {};
   // The extended witnesses read their own data (owner 2026-11-10), and the session describes SESSION
@@ -1643,6 +1675,9 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   // this quorum (a side's weighted share at least 0.70); the strategy itself under "off" and "record".
   const strategyG = withQuorum(strategy, quorum);
   const guards = { long: guardrailsFor(1, { cards, quorum, strategy: strategyG, inputs: withMarket, macro, now, env: effectiveEnv, roomCorridors }), short: guardrailsFor(-1, { cards, quorum, strategy: strategyG, inputs: withMarket, macro, now, env: effectiveEnv, roomCorridors }) };
+  // SW3 3b-2 (TC_STRATEGY_MODE, src/tc-strategy.mjs): the clusters the strategy arm's pick reads (engine-internal, with
+  // prices; a symbol key, so never in the record or JSON). Off: none.
+  { const ctx = strategyClustersOf({ strategy, context, env, now }); if (ctx) guards[TC_STRATEGY_CTX] = ctx; }
   // KEY_LEVEL_SET record (src/key-level-set.mjs): the shadow arm's guardrails, the same checks on the strategy with the
   // filtered set in force (its would-be D2 plan); read only by buildDecisionRecord's decision.key_level_set. MS2's shadow
   // pass (witnesses given) computes none.
@@ -2242,7 +2277,10 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     stance: d.stance, bias: d.bias, confidence: d.confidence, source: d.source,
     ...(cc ? { confidence_calibration: { mode: calibration.mode, ...cc, applied: ccApplied } } : {}),
     // The strategy arm's choice (owner 2026-11-17): AUTO or ARMED, the strategy picked and the candidates it beat.
-    selection: d.selection ?? null, armed: guards.arms ? { mode: guards.arms.mode, version: guards.arms.version ?? null, ids: guards.arms.ids ?? [] } : null,
+    selection: d.selection ? (({ strategy_confluence, ...sel }) => sel)(d.selection) : null,
+    // SW3 3b-2 (TC_STRATEGY_MODE, src/tc-strategy.mjs): the pick and the placement under the confluence (price-free).
+    ...(d.selection?.strategy_confluence ? { strategy_confluence: d.selection.strategy_confluence } : {}),
+    armed: guards.arms ? { mode: guards.arms.mode, version: guards.arms.version ?? null, ids: guards.arms.ids ?? [] } : null,
     // Which wording of the council's confidence produced this decision (the 7-day before/after comparison).
     confidence_prompt: COUNCIL_CONFIDENCE_PROMPT,
     model: council?.model ?? null, fallback_model_used: council?.fallback_used === true,

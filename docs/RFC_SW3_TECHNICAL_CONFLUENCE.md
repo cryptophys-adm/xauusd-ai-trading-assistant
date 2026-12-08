@@ -198,6 +198,7 @@ behaviour change.
 ### Step 3b: the consumers, in record (one PR each, in the §2b order)
 
 - **3b-0, the confidence drop, is done first** (`TC_CONF_DROP_MODE`, §2b item 0), ahead of Key Level, Strategy, Position Manager and Omega.
+- **3b-2, the Strategy** (`TC_STRATEGY_MODE`, `src/tc-strategy.mjs`): the SL buffer beyond the cluster is 0.1 × ATR(1H) (the confluence's own pad); the clusters keep the objects the agents trade (no exclusions) and reach `decide()` on the assessment's guards under a symbol key. Only the strategy-execution path with the arm live (`pickStrategy`) reads it.
 
 - **One PR per consumer**, built on step 2's anchors and in the order of §2b: Key Level, Strategy, Position Manager, Omega.
 - **Each PR:**
