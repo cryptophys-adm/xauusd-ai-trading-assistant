@@ -247,7 +247,9 @@ test("CP7 the plan's lines only on its own chart, through IntelChart's opt-in; t
   // page passes no plan.
   const chart = src("components/IntelChart.tsx");
   assert.match(chart, /plan = NO_LINES,/);
-  assert.equal((chart.match(/createPriceLine\(/g) ?? []).length, 1);
+  // #907 (live tick): the forming bar's handler creates the same last-close line when none exists yet, so two sites.
+  assert.equal((chart.match(/createPriceLine\(/g) ?? []).length, 2);
+  assert.equal((chart.match(/createPriceLine\(\{ price: (?:head|next)\.close, title: "",/g) ?? []).length, 2, "every native price line is the last close, untitled");
   assert.match(chart, /\.\.\.plan\.map\(\(l\) => \(\{ \.\.\.l, tag: true \}\)\), \.\.\.lines\.map\(\(l\) => \(\{ \.\.\.l, tag: false \}\)\)/, "only plan lines carry a price tag");
   assert.doesNotMatch(src("pages/Liquidity.tsx"), /\bplan=\{/, "the Liquidity page passes no plan");
   assert.match(src("pages/Patterns.tsx"), /plan=\{plan\.lines\}/);

@@ -88,7 +88,7 @@ test("LE7 an Omega pending order without a stop is said and deleted (Omega never
 
 test("LE6 OmegaExecutor 1.21: place_limit with lot@price and a required expiry, delete_order, no GTC, a dead-man switch", () => {
   const ea = readFileSync(new URL("../ea/mt5/OmegaExecutor.mq5", import.meta.url), "utf8");
-  assert.match(ea, /#property version\s+"1\.22"/);
+  assert.match(ea, /#property version\s+"1\.23"/);
   assert.ok(ea.includes('kind == "place_limit"') && ea.includes('kind == "delete_order"'));
   assert.match(ea, /StringSplit\(volField, '@', parts\)/, "the volume field carries <lot>@<price>; the bridge is unchanged");
   assert.match(ea, /refused: expiry/, "no order without an expiry ahead");

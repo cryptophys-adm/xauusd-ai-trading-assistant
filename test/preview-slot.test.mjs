@@ -37,14 +37,16 @@ test("PS-2 the required check keeps its job names, runs on every pull request an
   assert.match(WORKFLOW, /GH_TOKEN: \$\{\{ github\.token \}\}/);
 });
 
-test("PS-3 the slot step: stale only when the holder's run is completed or gone; purge only after this run's deploy", () => {
+test("PS-3 the slot step: stale only when the holder's run is completed or gone; purge only before the deploy, with no consumer", () => {
   const run = stepRun("Take the preview slot and deploy the isolated preview Worker");
   assert.match(run, /completed\|gone\)/, "only completed or gone holders are detached");
   assert.match(run, /else echo unknown; fi/, "an API error is unknown, never stale");
   const deployAt = run.indexOf('npx wrangler deploy --name "$PREVIEW_WORKER_NAME"');
   const purgeAt = run.indexOf("npx wrangler queues purge");
-  assert.ok(deployAt > 0 && purgeAt > deployAt, "the purge comes after the deploy");
+  assert.ok(purgeAt > 0 && deployAt > purgeAt, "the purge comes before the deploy (2026-12-06: a purge after the attach stalled the consumer)");
   assert.equal(run.split("npx wrangler queues purge").length - 1, 1, "one purge");
+  const guard = run.lastIndexOf("grep -Eq 'xauusd-ai-preview-[0-9]+'", purgeAt);
+  assert.ok(guard > run.indexOf('if [ -n "$BUSY" ]') && guard < purgeAt, "the purge is guarded by a fresh look-up that names no consumer");
   const cleanup = stepRun("Detach preview Queue consumer and delete isolated Worker");
   assert.match(cleanup, /consumer worker remove xauusd-webhook-events-preview "\$PREVIEW_WORKER_NAME"/);
   assert.match(cleanup, /wrangler delete --name "\$PREVIEW_WORKER_NAME"/);
@@ -117,14 +119,16 @@ node -e 'const d=JSON.parse(require("fs").readFileSync(${JSON.stringify(state)},
 }
 const idx = (calls, re) => calls.findIndex((c) => re.test(c));
 
-test("PS-4 a live holder is waited for; once its run completed it is detached, then this run deploys, then purges", () => {
-  const { calls, status, env } = simulate({ queue: ["xauusd-ai-preview-111"], runs: { 111: ["in_progress", "in_progress", "completed"] } });
+test("PS-4 a live holder is waited for; once its run completed it is detached, the empty queue purged, then this run deploys", () => {
+  const held = "xauusd-ai-preview-111";
+  const { calls, status, env } = simulate({ queue: [held, held, held, ""], runs: { 111: ["in_progress", "in_progress", "completed"] } });
   assert.equal(status, 0);
   assert.equal(calls.filter((c) => /^sleep 30/.test(c)).length, 2, "two waits while run 111 was in progress");
   const detach = idx(calls, /consumer worker remove xauusd-webhook-events-preview xauusd-ai-preview-111/);
   const deploy = idx(calls, /wrangler deploy --name xauusd-ai-preview-999/);
   const purge = idx(calls, /wrangler queues purge/);
-  assert.ok(detach > 0 && deploy > detach && purge > deploy, calls.join("\n"));
+  assert.ok(detach > 0 && purge > detach && deploy > purge, calls.join("\n"));
+  assert.equal(calls.filter((c) => /queues purge/.test(c)).length, 1);
   assert.match(env, /PREVIEW_WORKER_NAME=xauusd-ai-preview-999/);
   assert.match(env, /PREVIEW_BASE_URL=https:\/\/preview-999\.example\.workers\.dev/);
 });
@@ -140,15 +144,32 @@ test("PS-5 an API error is never stale: wait and look again; a 404 (run gone) is
   assert.ok(idx(gone.calls, /wrangler delete --name xauusd-ai-preview-333/) >= 0);
 });
 
-test("PS-6 losing the race (11004) waits and retries without purging; the purge runs once, after this run's attach", () => {
-  const { calls, status } = simulate({ queue: [""], deploys: ["11004", "ok"] });
+const at = (calls, re) => calls.map((c, i) => [c, i]).filter(([c]) => re.test(c)).map(([, i]) => i);
+
+test("PS-6 losing the race (11004): no purge while the winner is attached; after its run, purge, then attach", () => {
+  const winner = "xauusd-ai-preview-555";
+  const { calls, status } = simulate({ queue: ["", "", winner, winner, ""], runs: { 555: ["in_progress", "completed"] }, deploys: ["11004", "ok"] });
   assert.equal(status, 0);
-  const deploys = calls.map((c, i) => [c, i]).filter(([c]) => /wrangler deploy --name/.test(c)).map(([, i]) => i);
-  const purges = calls.map((c, i) => [c, i]).filter(([c]) => /queues purge/.test(c)).map(([, i]) => i);
+  const deploys = at(calls, /wrangler deploy --name/);
+  const purges = at(calls, /queues purge/);
+  const detach = idx(calls, /consumer worker remove .* xauusd-ai-preview-555/);
   assert.equal(deploys.length, 2);
-  assert.deepEqual(purges.length, 1);
-  assert.ok(purges[0] > deploys[1], "no purge before this run held the slot");
+  assert.equal(purges.length, 2, "one purge before each attempt to attach, both with no consumer named");
+  assert.ok(purges[0] < deploys[0], "the first purge, before the race was lost");
+  assert.ok(purges[1] > detach && purges[1] < deploys[1], "the second only once the winner's run completed and it was detached");
   assert.ok(idx(calls, /^sleep 30/) > deploys[0] && idx(calls, /^sleep 30/) < deploys[1]);
+  assert.ok(calls.slice(deploys[1]).every((c) => !/queues purge/.test(c)), "nothing purged once this run is attached");
+});
+
+test("PS-9 a consumer that attached after the look-up is never purged: the fresh look-up names it, so no purge", () => {
+  const winner = "xauusd-ai-preview-666";
+  const { calls, status } = simulate({ queue: ["", winner, winner, winner, ""], runs: { 666: ["in_progress", "completed"] }, deploys: ["11004", "ok"] });
+  assert.equal(status, 0);
+  const deploys = at(calls, /wrangler deploy --name/);
+  const purges = at(calls, /queues purge/);
+  assert.equal(purges.length, 1);
+  assert.ok(purges[0] > deploys[0] && purges[0] < deploys[1], "no purge while run 666's consumer was attached");
+  assert.ok(purges[0] > idx(calls, /consumer worker remove .* xauusd-ai-preview-666/));
 });
 
 test("PS-7 this run's own Worker (a re-run of the same run id) never counts as a holder", () => {
@@ -156,6 +177,7 @@ test("PS-7 this run's own Worker (a re-run of the same run id) never counts as a
   assert.equal(status, 0);
   assert.equal(idx(calls, /^gh /), -1, "its own run is not looked up");
   assert.equal(idx(calls, /consumer worker remove/), -1);
+  assert.equal(idx(calls, /queues purge/), -1, "a consumer is attached (its own): no purge");
 });
 
 test("PS-8 a holder still live after 45 minutes fails the step with the slot-busy error; nothing deployed, nothing purged", () => {

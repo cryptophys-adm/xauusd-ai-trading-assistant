@@ -52,7 +52,7 @@ test("LQ1 NAV and PAGES: Liquidity at /#/liquidity, key liquidity, icon Droplets
   // N1 (owner 2026-12-05): the Technical group.
   const intel = shell.slice(shell.indexOf('{ title: "Technical"'), shell.indexOf('{ title: "Intelligence"'));
   const labels = [...intel.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(labels, ["Analysis", "Market Structure", "Supply & Demand", "Liquidity", "AMD Cycle", "Opening Range (ORB)", "Chart Patterns", "Harmonics"] /* N3 (owner 2026-12-06): Technical › Analysis first */);
+  assert.deepEqual(labels, ["Analysis", "Market Structure", "Supply & Demand", "Liquidity", "AMD Cycle", "Opening Range (ORB)", "Chart Patterns", "Harmonics", "Algo Labs"] /* N3 (owner 2026-12-06): Technical › Analysis first; PR-AL1 (#903): Algo Labs */);
   assert.match(intel, /\{ label: "Liquidity", href: "\/#\/liquidity", key: "liquidity", icon: Droplets \}/);
   assert.match(shell, /import \{[^}]*\bDroplets\b[^}]*\} from "lucide-react";/);
   assert.match(intel, /\{ label: "Opening Range \(ORB\)", href: "\/#\/orb", key: "orb", icon: Sunrise \}/, "Opening range came with its own track (C4)");
@@ -249,8 +249,10 @@ test("LQ6 no order text or line: no Entry, Stop or TP but the hint and \"managem
   }
   // The chart: the only price line is the last close (no title); the bands' labels carry no order word.
   const chart = src("components/IntelChart.tsx");
-  assert.equal((chart.match(/createPriceLine\(/g) ?? []).length, 1);
-  assert.match(chart, /createPriceLine\(\{ price: last\.close, title: "",/);
+  // #907 (live tick): two sites, the closed bar's and the forming bar's (created only when none exists); both the last close.
+  assert.equal((chart.match(/createPriceLine\(/g) ?? []).length, 2);
+  assert.equal((chart.match(/createPriceLine\(\{ price: (?:head|next)\.close, title: "",/g) ?? []).length, 2);
+  assert.match(chart, /if \(lastLine\.current\) \{\n\s+lastLine\.current\.applyOptions\(/, "the live tick moves the existing line, it never adds a second");
   const levels = u.feedLevels(LIQ.levels, LIQ.scale, LIQ.price.feed);
   const zones = u.chartZones({ levels, management: u.managementOf(LIQ, levels, LIQ.price.feed), plane: null, zonesOn: false, dim: false, suffix: "", show: true, candleTimes: [] });
   for (const z of zones) assert.doesNotMatch(z.label.replace("management only, never an entry", ""), order, z.label);

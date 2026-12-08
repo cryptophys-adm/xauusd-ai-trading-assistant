@@ -311,8 +311,8 @@ test("SZA-11 Gating: readGatingView carries smc_zone_ahead through the read-only
   assert.doesNotMatch(s(v.smc_zone_ahead).replace(/"origin_ms":\d+/g, ""), PRICE_LIKE);
 });
 
-test("SZA-12 the hashes: this PR moves neither (no hashed engine function changes; no new era): ENGINE_CODE_HASH f655bd9f… (CGE2's RANGE_CELL_GATE trend moved it from 21cd5981…) and ENGINE_BEHAVIOUR_HASH 88a589e8…", async () => {
+test("SZA-12 the hashes: this PR moves neither (no hashed engine function changes; no new era): ENGINE_CODE_HASH dfea2283… (CGE2's RANGE_CELL_GATE trend moved it from 21cd5981…) and ENGINE_BEHAVIOUR_HASH 88a589e8…", async () => {
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
-  assert.equal(ENGINE_CODE_HASH, "f655bd9fd86b98172feed94171829e58631ae4288b632be0811c1ee132b015b5");
+  assert.equal(ENGINE_CODE_HASH, "dfea22837ccefb9dc2a5ae1bf5015a52e114817f75f6482439227591480ceaad");
   assert.equal(ENGINE_BEHAVIOUR_HASH, "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4");
 });

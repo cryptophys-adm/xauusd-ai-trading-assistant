@@ -232,12 +232,17 @@
     // only) adds a caution, a council support line and the confirmed pattern's T1/T2 key levels, never a block; "off" (the
     // code default) computes nothing. An FS1 switch.
     "HARMONIC_NAV_MODE": "record",
+    "TECH_CONFLUENCE_MODE": "record",
     "RSI_MODE": "record",
     // PR-H5 (owner 2026-12-04; src/harmonic-1m-prz.mjs): the 1m harmonic PRZ as a council input. "record" (deployed) stamps
     // decision.harmonic_1m (each side's with / against / none, the 1m key levels and T1/T2 it would add, and the would-be
     // "on" arm) with everything else as "off"; "on" (the owner's click only) adds them, a caution and a council support
     // line, never a block; "off" (the code default) computes nothing. An FS1 switch.
     "HARMONIC_1M_PRZ_MODE": "record",
+    // PR-AL2 (xauusd#903; src/algo-labs-paper.mjs): isolated 5m Algo Labs paper EA ledger. "paper" records and scores
+    // 5m paper trades in D1 `algo_labs_paper_trades` with zero interaction with Decision Engine, Omega, or live EA;
+    // "off" (code default) disables the cron step.
+    "ALGO_LABS_MODE": "paper",
     // TP1 at the nearest key zone, at least 1R (TP1-KZ, owner 2026-11-23; src/strategy-engine.mjs TP1_MIN_R): "on" | "off".
     "TP1_KEY_ZONE_MODE": "on",
     // The entry zone beside the plan's entry (EZ1, owner 2026-11-23; src/strategy-engine.mjs ENTRY_ZONE): "edge" |

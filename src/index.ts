@@ -268,6 +268,8 @@ import { readOrbView } from "./orb-view.mjs";
 import { AMD_TF_KEYS, amdTfOf, readAmdView } from "./amd-view.mjs";
 import { readHarmonicsView } from "./harmonics-view.mjs";
 import { readSmcStructureView } from "./smc-structure-view.mjs";
+import { readAlgoLabsView, extractAlgoTick, runAlgoLabsPaperCron, runAlgoLabsTickCheck } from "./algo-labs-view.mjs";
+import { pruneAlgoLabsPaperTrades } from "./algo-labs-paper.mjs";
 import { readGatingView } from "./gating-view.mjs";
 import { runCotStep } from "./positioning-lens.mjs";
 import { runCmcUsdtStep } from "./cmc-usdt-shadow.mjs";
@@ -1818,6 +1820,67 @@ async function publishOmegaOverview(env: Env, state: unknown = null): Promise<vo
   }
 }
 
+/**
+ * xauusd#903 (Algo Labs live tick): publishes a price-only quote snapshot to PushHub topic `algo-tick`
+ * only while at least one Algo Labs page subscribes. Prefers data-only feed bridge ticks when fresh (<20s)
+ * so the chart stays on feed scale; falls back to bridge ticks otherwise. Never throws; zero account data.
+ */
+let lastAlgoFeedTickMs = 0;
+async function publishAlgoTick(env: Env, state: unknown = null, source: "feed" | "bridge" = "feed"): Promise<void> {
+  try {
+    const now = Date.now();
+    if (source === "bridge" && now - lastAlgoFeedTickMs < 20_000) return;
+    const tick = extractAlgoTick(state, { source, now });
+    if (!tick) return;
+    if (source === "feed") lastAlgoFeedTickMs = now;
+    if (!(await hubSubscribers(env, "algo-tick"))) return;
+    await publishSnapshot(env, "algo-tick", tick);
+  } catch (e) {
+    console.warn("algo_tick_push_failed", e instanceof Error ? e.message : String(e));
+  }
+}
+
+/**
+ * xauusd#903 (real-time paper EA trigger): drives Algo Labs paper execution & Telegram notifications
+ * directly from live feed ticks instead of waiting 2-7 minutes behind LEDGER_CRON.
+ * - Full closed-bar evaluation runs once ~8s after each 5m bar close (`:00:08`, `:05:08`, ...).
+ * - Lightweight live-tick check runs every 15s while an active paper trade exists (0 KV/SMC overhead).
+ */
+let lastAlgoPaperBarBucket = 0;
+let lastAlgoPaperTickMs = 0;
+let algoPaperHasActiveTrade: boolean | null = null;
+let algoPaperInFlight = false;
+async function maybeRunAlgoPaperOnSync(env: Env, state: unknown = null, source: "feed" | "bridge" = "feed"): Promise<void> {
+  if (algoPaperInFlight) return;
+  const now = Date.now();
+  if (marketIdleAt(env, now)) return;
+  if (source === "bridge" && now - lastAlgoFeedTickMs < 20_000) return;
+  const tick = extractAlgoTick(state, { source, now });
+  const barBucket = Math.floor((now - 8_000) / 300_000);
+  const runFullBar = barBucket > lastAlgoPaperBarBucket;
+  const runTickCheck = !runFullBar && tick != null && algoPaperHasActiveTrade !== false && now - lastAlgoPaperTickMs >= 15_000;
+  if (!runFullBar && !runTickCheck) return;
+  algoPaperInFlight = true;
+  try {
+    if (runFullBar) {
+      lastAlgoPaperBarBucket = barBucket;
+      lastAlgoPaperTickMs = now;
+      const al = await runAlgoLabsPaperCron(env, { now, liveTick: tick, send: (t: string) => sendTelegram(env, t) }) as { status?: string; has_active_trade?: boolean };
+      if (typeof al?.has_active_trade === "boolean") algoPaperHasActiveTrade = al.has_active_trade;
+      if (al?.status === "written" || al?.status === "failed") console.log("algo_labs_paper_sync", JSON.stringify(al));
+    } else if (tick) {
+      lastAlgoPaperTickMs = now;
+      const r = await runAlgoLabsTickCheck(env, { now, liveTick: tick, send: (t: string) => sendTelegram(env, t) }) as { status?: string; has_active_trade?: boolean };
+      if (typeof r?.has_active_trade === "boolean") algoPaperHasActiveTrade = r.has_active_trade;
+      if (r?.status === "written" || r?.status === "failed") console.log("algo_labs_paper_tick", JSON.stringify(r));
+    }
+  } catch (e) {
+    console.warn("algo_labs_paper_sync_failed", e instanceof Error ? e.message : String(e));
+  } finally {
+    algoPaperInFlight = false;
+  }
+}
+
 export class OmegaGateway extends WorkerEntrypoint<Env> {
   /**
    * FS1 (src/feature-switch-store.mjs): this call's env with the owner's feature-switch overrides, resolved once on a copy
@@ -2046,7 +2109,12 @@ export class OmegaGateway extends WorkerEntrypoint<Env> {
   /** F1: a data-only feed bridge's sync (POST /api/bridge/feed-sync, the feed's own service token). Never returns intents. */
   async feedSync(input: { bridgeId?: unknown; state?: unknown; publicKey?: unknown; kid?: unknown; bridgeVersion?: unknown; corpus?: unknown; corpusMacro?: unknown }): Promise<JsonObject> {
     await this.fs();
-    return feedSync(this.env, (input ?? {}) as Record<string, unknown>) as Promise<JsonObject>;
+    const result = await feedSync(this.env, (input ?? {}) as Record<string, unknown>) as JsonObject;
+    if (result?.ok !== false) {
+      this.ctx.waitUntil(publishAlgoTick(this.env, input?.state ?? null, "feed"));
+      this.ctx.waitUntil(maybeRunAlgoPaperOnSync(this.env, input?.state ?? null, "feed"));
+    }
+    return result;
   }
   async setFeedConnection(input: { bridgeId?: unknown; envelope?: unknown; server?: unknown; actor: string }): Promise<JsonObject> {
     await this.fs();
@@ -2064,7 +2132,11 @@ export class OmegaGateway extends WorkerEntrypoint<Env> {
     await this.fs();
     const result = await bridgeSync(this.env, input ?? {}) as JsonObject;
     // The bridge gets its answer at once; the open Omega pages get the new state after it.
-    if (result?.ok !== false) this.ctx.waitUntil(publishOmegaOverview(this.env, input?.state ?? null));
+    if (result?.ok !== false) {
+      this.ctx.waitUntil(publishOmegaOverview(this.env, input?.state ?? null));
+      this.ctx.waitUntil(publishAlgoTick(this.env, input?.state ?? null, "bridge"));
+      this.ctx.waitUntil(maybeRunAlgoPaperOnSync(this.env, input?.state ?? null, "bridge"));
+    }
     // A soft downgrade waiting for the profile council (ADR-0020 Amendment 5, about 2 minutes): convened now, after the
     // answer. If it does not finish, the next syncs apply the downgrade once PENDING_DOWNGRADE_MAX_MS has passed.
     if (result?.profile_review_started === true) {
@@ -2155,7 +2227,7 @@ const LOCAL_LANE_FRESH_MS = 2 * 60 * 60 * 1000;
  * The Nexus Intelligence views (Track B) behind INTEL_VIEWS: B8 GET /api/liquidity, B9 GET /api/chart-patterns; the Gating
  * page's read (GET /api/gating, src/gating-view.mjs, owner 2026-12-02) beside them.
  */
-const INTEL_VIEW_PATHS: readonly string[] = ["/api/liquidity", "/api/chart-patterns", "/api/orb", "/api/amd", "/api/harmonics", "/api/smc-structure", "/api/gating"];
+const INTEL_VIEW_PATHS: readonly string[] = ["/api/liquidity", "/api/chart-patterns", "/api/orb", "/api/amd", "/api/harmonics", "/api/smc-structure", "/api/algo-labs", "/api/gating"];
 
 /**
  * Read-only API for the Nexus dashboard (nexus.cryptophys.work proxies /api/*).
@@ -2891,6 +2963,11 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
       try { return dashboardJson({ status: "ok", ...(await readSmcStructureView(env)) }); }
       catch (error) { console.error("smc_structure_view_failed", error instanceof Error ? error.message : String(error)); return dashboardJson({ status: "error", error: "smc_structure_unavailable" }, 500); }
     }
+    if (url.pathname === "/api/algo-labs") {
+      // xauusd#903 PR-AL1 (src/algo-labs-view.mjs): read-only Technical › Algo Labs 5m OB volume & target confluence view.
+      try { return dashboardJson({ status: "ok", ...(await readAlgoLabsView(env)) }); }
+      catch (error) { console.error("algo_labs_view_failed", error instanceof Error ? error.message : String(error)); return dashboardJson({ status: "error", error: "algo_labs_unavailable" }, 500); }
+    }
     const strategy = await readStrategyMemo(env);
     if (url.pathname === "/api/liquidity") {
       try { return dashboardJson({ status: "ok", ...(await readLiquidityView(env, { strategy })) }); }
@@ -3588,6 +3665,12 @@ export default {
     }
     if (event.cron === LEDGER_CRON) {
       ctx.waitUntil(runLedgerStep(env));
+      // PR-AL2c (xauusd#903): run Algo Labs paper backstop in parallel so slow ledger steps never delay 5m alerts.
+      ctx.waitUntil(runAlgoLabsPaperCron(env, { send: (t: string) => sendTelegram(env, t) }).then((al) => {
+        const res = al as { status?: string; has_active_trade?: boolean };
+        if (typeof res?.has_active_trade === "boolean") algoPaperHasActiveTrade = res.has_active_trade;
+        if (res?.status === "written" || res?.status === "failed") console.log("algo_labs_paper", JSON.stringify(res));
+      }).catch((e) => console.error("algo_labs_paper_failed", e instanceof Error ? e.message : String(e))));
       // The shadow council (src/council-shadow.mjs): the bars the queue stashed, at most two per run, in their own
       // waitUntil (a slow model holds neither the queue nor the ledger step). Off: nothing read.
       // Per-model confidence calibration (src/confidence-calibration.mjs): refitted once an hour (the first run after
@@ -3873,7 +3956,8 @@ export default {
           // their full record (mode_shadow_record) the same way (src/mode-shadow-record.mjs).
           // The shadow council (src/council-shadow.mjs): its answers and would-be trades older than 180 days dropped.
           // RSI-1 (src/improvement-ledger.mjs): improvement-ledger rows closed more than 400 days ago dropped; open rows kept.
-          if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() < 25) { await pruneShadowKnowledge(env); await pruneModelArena(env); await pruneModeShadowPlans(env); await pruneModeShadowRecords(env); await pruneCouncilShadow(env); await pruneImprovementLedger(env); }
+          // PR-AL2 (src/algo-labs-paper.mjs): algo_labs_paper_trades closed/expired rows older than 90 days dropped; open rows kept.
+          if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() < 25) { await pruneShadowKnowledge(env); await pruneModelArena(env); await pruneModeShadowPlans(env); await pruneModeShadowRecords(env); await pruneCouncilShadow(env); await pruneImprovementLedger(env); await pruneAlgoLabsPaperTrades(env); }
           if (captured.status === "captured" || Number(scoredInputs.scored) || Number(replayed.hours) || Number(replayed.failed)) console.log("strategy_inputs", JSON.stringify({ captured, scored: scoredInputs, replayed }));
         } catch (e) { console.error("strategy_inputs_failed", e instanceof Error ? e.message : String(e)); }
         // Agent compliance (RFC_AETHER_KNOWLEDGE_GUARDIAN A1): deterministic rule checks of the room

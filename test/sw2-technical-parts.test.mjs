@@ -6,7 +6,8 @@ import assert from "node:assert/strict";
 import * as tp from "../src/technical-parts.mjs";
 
 const NOW = Date.parse("2026-12-04T14:00:00Z");
-const noPrice = (x) => assert.doesNotMatch(JSON.stringify(x), /\d{3,}\.\d/, "no price");
+// The parts' internal SW3 anchors carry prices by design (engine-internal; the card never copies them): left out here.
+const noPrice = (x) => assert.doesNotMatch(JSON.stringify(x, (k, v) => (k === "anchors" ? undefined : v)), /\d{3,}\.\d/, "no price");
 
 test("TP-1 patterns: every chart (15m, 1H, 4H, D1), confirmed 1.0, forming 0.4 to its side, busted 0; best per side per TF; TF weights", () => {
   const p = (tf, id, status, direction) => ({ tf, id, status, direction, upper: 4000.5, lower: 3990.25, target: 4100.75 });

@@ -27,25 +27,29 @@ export const STRUCTURE_TF_WEIGHTS = Object.freeze({ "15": 0.4, "60": 0.6 });
 export const STRUCTURE_EXCLUDE_MAX_BARS = 8;
 export function structurePart(mssBars, now, { exclude = null } = {}) {
   if (!mssBars || typeof mssBars !== "object") return null;
-  const tf_leans = {}, refs = [];
+  const tf_leans = {}, refs = [], anchors = [];
   let lean = 0, any = false;
   for (const c of MSS_CHARTS.filter((x) => x.tf in STRUCTURE_TF_WEIGHTS)) {
     let r;
-    try { r = mssChartReading(mssBars[c.tf] ?? [], c, { now }); } catch { r = null; }
+    try { r = mssChartReading(mssBars[c.tf] ?? [], c, { now, withLevel: true }); } catch { r = null; }
     if (!r || !r.dir) continue;
     const v = r.dir * (r.fresh ? 1 : 0.5);
     // SW2 addendum 5: the break a speaking agent trades votes there, not here (kept in refs, marked).
     const by = exclude?.get?.(`${c.label}|${r.dir}`) ?? null;
     const ref = { view: "structure", tf: c.label, event: r.kind, bar_time: isNum(r.bars_ago) ? iso(Math.floor(now / TF_MS[c.tf]) * TF_MS[c.tf] - r.bars_ago * TF_MS[c.tf]) : null, lean: v };
-    if (by && isNum(r.bars_ago) && r.bars_ago <= STRUCTURE_EXCLUDE_MAX_BARS) { refs.push({ ...ref, excluded_by: by }); continue; }
+    // SW3 anchors (internal, with the price; never copied to the card): the broken swing's level; 15m only while the break is
+    // at most STRUCTURE_EXCLUDE_MAX_BARS old, 1H while the part counts it.
+    const anchor = isNum(r.level) && (c.tf !== "15" || (isNum(r.bars_ago) && r.bars_ago <= STRUCTURE_EXCLUDE_MAX_BARS)) ? { part: "structure", tf: c.label, id: ref.bar_time, dir: r.dir, low: r.level, high: r.level } : null;
+    if (by && isNum(r.bars_ago) && r.bars_ago <= STRUCTURE_EXCLUDE_MAX_BARS) { refs.push({ ...ref, excluded_by: by }); if (anchor) anchors.push({ ...anchor, excluded_by: by }); continue; }
+    if (anchor) anchors.push(anchor);
     any = true;
     tf_leans[c.label] = v;
     lean += STRUCTURE_TF_WEIGHTS[c.tf] * v;
     refs.push(ref);
   }
-  if (!any && refs.some((x) => x.excluded_by)) return { lean: null, voted_elsewhere: refs.find((x) => x.excluded_by).excluded_by, at: iso(now), reason: "The structure break votes via Strategy agents.", tf: ["15m", "1H"], tf_leans, refs };
-  if (!any) return { lean: 0, at: iso(now), reason: "No confirmed structure break on 15m or 1H.", tf: ["15m", "1H"], tf_leans, refs };
-  return { lean: r2(clamp1(lean)), at: iso(now), reason: refs.filter((x) => !x.excluded_by).map((x) => `${x.tf} ${x.event} ${x.lean > 0 ? "up" : "down"}${Math.abs(x.lean) < 1 ? " (older)" : ""}`).join(", "), tf: ["15m", "1H"], tf_leans, refs };
+  if (!any && refs.some((x) => x.excluded_by)) return { lean: null, voted_elsewhere: refs.find((x) => x.excluded_by).excluded_by, at: iso(now), reason: "The structure break votes via Strategy agents.", tf: ["15m", "1H"], tf_leans, refs, anchors };
+  if (!any) return { lean: 0, at: iso(now), reason: "No confirmed structure break on 15m or 1H.", tf: ["15m", "1H"], tf_leans, refs, anchors };
+  return { anchors, lean: r2(clamp1(lean)), at: iso(now), reason: refs.filter((x) => !x.excluded_by).map((x) => `${x.tf} ${x.event} ${x.lean > 0 ? "up" : "down"}${Math.abs(x.lean) < 1 ? " (older)" : ""}`).join(", "), tf: ["15m", "1H"], tf_leans, refs };
 }
 
 /**
@@ -61,7 +65,11 @@ export function liquidityPart(liquidity, now) {
   const facts = s && s.reclaimed === true && age != null ? { sweep: { ...s, age_min: age } } : null;
   const dir = facts && sweepFor(facts, "BUY") === "sweep_with" ? 1 : facts && sweepFor(facts, "SELL") === "sweep_with" ? -1 : 0;
   const sweepTime = s && isNum(Number(st.at_ms)) && isNum(s.age_min) ? iso(Number(st.at_ms) - s.age_min * 60_000) : null;
+  // SW3 anchor (internal): the swept level on the feed's scale (lens B's levels_feed, only with a known feed basis; the
+  // broker-scale levels never mix with the feed's zones), the newest sweep, while the part votes.
+  const swept = dir && st.feed_basis_known === true && Array.isArray(st.levels_feed) ? st.levels_feed.filter((z) => z?.kind === "sweep" && isNum(z.low) && isNum(z.high)).at(-1) : null;
   return {
+    anchors: swept ? [{ part: "liquidity", tf: "1m", id: sweepTime, dir, low: swept.low, high: swept.high }] : [],
     lean: dir, at: iso(Number(st.at_ms)), tf: ["1m"], refs: dir ? [{ view: "liquidity", sweep_time: sweepTime, lean: dir }] : [],
     reason: dir ? `A reclaimed ${dir > 0 ? "sell-side" : "buy-side"} sweep ${age} minutes ago: the reversal is ${dir > 0 ? "up" : "down"}.` : !s ? "No sweep on the broker's tick volume." : s.reclaimed !== true ? "A sweep, not reclaimed." : "The last reclaimed sweep is older than 15 minutes."
   };
@@ -90,7 +98,7 @@ export const PATTERN_STATUS_FACTOR = Object.freeze({ confirmed: 1, forming: 0.4 
 const TF_LABEL = Object.freeze({ "1": "1m", "5": "5m", "15": "15m", "60": "1H", "240": "4H", D: "1D" });
 export function patternsPart(patterns, now, { calibration = null, exclude = null } = {}) {
   if (!Array.isArray(patterns)) return null;
-  const byTf = new Map(), refs = [];
+  const byTf = new Map(), refs = [], anchors = [];
   for (const p of patterns) {
     if (!(p?.tf in PATTERN_TF_WEIGHTS)) continue;
     const f = (PATTERN_STATUS_FACTOR[p.status] ?? 0) * patternFactor(calibration, p.id);
@@ -99,6 +107,10 @@ export function patternsPart(patterns, now, { calibration = null, exclude = null
     // SW2 addendum 5: a pattern a speaking pattern agent trades votes there (kept in refs, marked; one object, one vote).
     const by = exclude?.get?.(`${TF_LABEL[p.tf]}|${p.id}`) ?? null;
     refs.push({ view: "patterns", tf: TF_LABEL[p.tf], id: String(p.id), status: String(p.status), lean: r2(v), ...(by ? { excluded_by: by } : {}) });
+    // SW3 anchor (internal): the breakout line (the neckline: the upper line for a bullish pattern, the lower for a bearish
+    // one), confirmed and forming patterns with a side.
+    const line = dir > 0 ? Number(p.upper) : dir < 0 ? Number(p.lower) : NaN;
+    if (dir && (p.status === "confirmed" || p.status === "forming") && isNum(line)) anchors.push({ part: "patterns", tf: TF_LABEL[p.tf], id: String(p.id), dir, low: line, high: line, ...(by ? { excluded_by: by } : {}) });
     if (!v || by) continue;
     const t = byTf.get(p.tf) ?? { bull: 0, bear: 0 };
     if (v > 0) t.bull = Math.max(t.bull, v); else t.bear = Math.max(t.bear, -v);
@@ -109,8 +121,8 @@ export function patternsPart(patterns, now, { calibration = null, exclude = null
   for (const [tf, t] of byTf) { const l = r2(t.bull - t.bear); tf_leans[TF_LABEL[tf]] = l; lean += PATTERN_TF_WEIGHTS[tf] * l; }
   // The marked refs first (always drawn), then the rest, 24 at most.
   const shown = [...refs.filter((x) => x.excluded_by), ...refs.filter((x) => !x.excluded_by)].slice(0, 24);
-  if (!byTf.size && refs.some((x) => x.excluded_by && x.lean)) return { lean: null, voted_elsewhere: refs.find((x) => x.excluded_by).excluded_by, at: iso(now), tf: ["15m", "1H", "4H", "1D"], tf_leans, refs: shown, reason: "Every pattern with a side votes via Strategy agents." };
-  return { lean: r2(clamp1(lean)), at: iso(now), tf: ["15m", "1H", "4H", "1D"], tf_leans, refs: shown, reason: byTf.size ? Object.entries(tf_leans).map(([tf, l]) => `${tf} ${l > 0 ? "+" : ""}${l}`).join(", ") : "No pattern with a side on 15m, 1H, 4H or D1." };
+  if (!byTf.size && refs.some((x) => x.excluded_by && x.lean)) return { anchors, lean: null, voted_elsewhere: refs.find((x) => x.excluded_by).excluded_by, at: iso(now), tf: ["15m", "1H", "4H", "1D"], tf_leans, refs: shown, reason: "Every pattern with a side votes via Strategy agents." };
+  return { anchors, lean: r2(clamp1(lean)), at: iso(now), tf: ["15m", "1H", "4H", "1D"], tf_leans, refs: shown, reason: byTf.size ? Object.entries(tf_leans).map(([tf, l]) => `${tf} ${l > 0 ? "+" : ""}${l}`).join(", ") : "No pattern with a side on 15m, 1H, 4H or D1." };
 }
 
 /**
@@ -176,5 +188,11 @@ export function harmonicsFromBars(barsByTf, now) {
     try { det = detectHarmonicPatterns(bars, { timeframe: c.label }); } catch { det = null; }
     for (const p of det?.patterns ?? []) patterns.push({ ...p, tf: c.label });
   }
-  return harmonicsPart(patterns, now, { read });
+  const part = harmonicsPart(patterns, now, { read });
+  // SW3 anchors (internal): the PRZ band of each pattern at D_IN_PRZ, PRZ_PROJECTED or REVERSAL_CONFIRMED.
+  const anchors = patterns.filter((p) => HARMONIC_ANCHOR_STAGES.includes(p.state ?? p.stage) && isNum(p.prz?.prz_low) && isNum(p.prz?.prz_high))
+    .map((p) => ({ part: "harmonics", tf: p.tf, id: String(p.id ?? `${p.tf}:${p.pattern ?? p.name ?? "harmonic"}`), dir: p.direction === "bullish" ? 1 : p.direction === "bearish" ? -1 : Math.sign(Number(p.direction) || 0), low: p.prz.prz_low, high: p.prz.prz_high }));
+  return part ? { ...part, anchors } : part;
 }
+/** The harmonic stages that anchor a confluence (SW3 RFC step 2). */
+export const HARMONIC_ANCHOR_STAGES = Object.freeze(["D_IN_PRZ", "PRZ_PROJECTED", "REVERSAL_CONFIRMED"]);

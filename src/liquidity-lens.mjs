@@ -724,3 +724,213 @@ export function scoreLevelHold({ level, side, created_ms, bars = [], now = Date.
 export async function readLiquidityState(env) {
   try { return JSON.parse((await env?.SIGNAL_CACHE?.get?.(LIQUIDITY_STATE_KEY)) || "null"); } catch { return null; }
 }
+
+// ---------------------------------------------------------------- LEI-D1..D4 contextual H4 reclaim-only metadata (#895)
+// Owner decision 2026-12-07:
+//   LEI-D1: Extend src/liquidity-lens.mjs as contextual/filter metadata only (no standalone strategy agent).
+//   LEI-D2: Reclaim-only sweeps (exclude ACCEPTANCE_CONTINUATION, which degraded expectancy across all TFs).
+//   LEI-D3: H4 contextual metadata focus (only TF positive IS/OOS & 2x cost stress in Phase 0), HOLD promotion until n >= 30 OOS.
+//   LEI-D4: Behind LEI_CONTEXT_MODE ("off" | "record", code default "off"); unwired from live decisions/execution.
+
+export const LEI_CONTEXT_VERSION = "cryptophys.lei-context.v1";
+export const LEI_CONTEXT_MODES = Object.freeze(["off", "record"]);
+export const LEI_CONTEXT_DEFAULTS = Object.freeze({
+  timeframe: "4h",
+  lookback: 20,
+  atrPeriod: 14,
+  minSweepAtr: 0.15,
+  maxAgeBars: 3,
+  onlyReclaim: true,
+});
+
+/** LEI_CONTEXT_MODE: "off" (default) | "record". Never returns "on" while promotion is on hold (LEI-D3/D4). */
+export function leiContextMode(env) {
+  const v = String(env?.LEI_CONTEXT_MODE ?? "off").trim().toLowerCase();
+  return v === "record" ? "record" : "off";
+}
+
+function leiBarCloseMs(b) {
+  if (finite(b?.close_time)) return b.close_time;
+  if (typeof b?.close_time === "string") {
+    const t = Date.parse(b.close_time);
+    if (Number.isFinite(t)) return t;
+  }
+  if (finite(b?.time)) return b.time > 1e12 ? b.time : b.time * 1000;
+  if (finite(b?.open_time)) return b.open_time;
+  if (typeof b?.open_time === "string") {
+    const t = Date.parse(b.open_time);
+    if (Number.isFinite(t)) return t;
+  }
+  return NaN;
+}
+
+function leiSessionOfUtcHour(hour) {
+  const h = ((Number(hour) || 0) % 24 + 24) % 24;
+  if (h >= 0 && h <= 6) return "asian";
+  if (h >= 7 && h <= 12) return "london";
+  if (h >= 13 && h <= 20) return "ny";
+  return "rollover";
+}
+
+function leiCausalAtr(bars, idx, period) {
+  if (idx < period) return null;
+  let sum = 0;
+  for (let i = idx - period + 1; i <= idx; i += 1) {
+    const prevC = bars[i - 1].close;
+    sum += Math.max(
+      bars[i].high - bars[i].low,
+      Math.abs(bars[i].high - prevC),
+      Math.abs(bars[i].low - prevC),
+    );
+  }
+  return sum > 0 ? sum / period : null;
+}
+
+/**
+ * Pure causal closed-bar H4 reclaim-only sweep context detector (LEI-D1..D4, #895).
+ * Strictly excludes continuation closes and returns price-free contextual metadata only.
+ */
+export function detectH4ReclaimContext(candles = [], opts = {}) {
+  const lookback = Number.isInteger(opts.lookback) && opts.lookback > 0 ? opts.lookback : LEI_CONTEXT_DEFAULTS.lookback;
+  const atrPeriod = Number.isInteger(opts.atrPeriod) && opts.atrPeriod > 0 ? opts.atrPeriod : LEI_CONTEXT_DEFAULTS.atrPeriod;
+  const minSweepAtr = finite(opts.minSweepAtr) && opts.minSweepAtr > 0 ? opts.minSweepAtr : LEI_CONTEXT_DEFAULTS.minSweepAtr;
+  const maxAgeBars = Number.isInteger(opts.maxAgeBars) && opts.maxAgeBars >= 0 ? opts.maxAgeBars : LEI_CONTEXT_DEFAULTS.maxAgeBars;
+  const hasNow = finite(opts.nowMs);
+
+  const bars = [];
+  for (let i = 0; i < (Array.isArray(candles) ? candles.length : 0); i += 1) {
+    const b = candles[i];
+    if (!b || !finite(b.open) || !finite(b.high) || !finite(b.low) || !finite(b.close) || b.close <= 0) continue;
+    const closeMs = leiBarCloseMs(b);
+    if (hasNow && (!Number.isFinite(closeMs) || closeMs > opts.nowMs)) continue;
+    bars.push({
+      open: b.open,
+      high: b.high,
+      low: b.low,
+      close: b.close,
+      _closeMs: Number.isFinite(closeMs) ? closeMs : i,
+    });
+  }
+  bars.sort((a, b) => a._closeMs - b._closeMs);
+
+  const warmup = Math.max(lookback, atrPeriod);
+  if (bars.length <= warmup) {
+    return {
+      schema: LEI_CONTEXT_VERSION,
+      available: false,
+      reason: "insufficient_bars",
+      timeframe: LEI_CONTEXT_DEFAULTS.timeframe,
+      bar_count: bars.length,
+      active: false,
+      recent_reclaim: null,
+      reclaim_count: 0,
+      ignored_continuations: 0,
+      promotion_status: "hold_oos_sample_lt_30",
+    };
+  }
+
+  let reclaimCount = 0;
+  let ignoredContinuations = 0;
+  let lastReclaim = null;
+  const lastIdx = bars.length - 1;
+
+  for (let i = warmup; i < bars.length; i += 1) {
+    const atr = leiCausalAtr(bars, i - 1, atrPeriod);
+    if (!(atr > 0)) continue;
+
+    let priorHigh = -Infinity;
+    let priorLow = Infinity;
+    for (let j = i - lookback; j < i; j += 1) {
+      if (bars[j].high > priorHigh) priorHigh = bars[j].high;
+      if (bars[j].low < priorLow) priorLow = bars[j].low;
+    }
+
+    const b = bars[i];
+    const minDepth = minSweepAtr * atr;
+    const highBreach = b.high - priorHigh;
+    const lowBreach = priorLow - b.low;
+    const session = b._closeMs > 1e11 ? leiSessionOfUtcHour(new Date(b._closeMs).getUTCHours()) : "unknown";
+
+    if (lowBreach >= minDepth && !(highBreach >= minDepth)) {
+      if (b.close > priorLow) {
+        reclaimCount += 1;
+        lastReclaim = {
+          bar_index: i,
+          bars_ago: lastIdx - i,
+          sweep_side: "sell_side_low",
+          bias: "bullish",
+          sweep_depth_atr: Math.round((lowBreach / atr) * 10000) / 10000,
+          session,
+        };
+      } else {
+        ignoredContinuations += 1;
+      }
+    } else if (highBreach >= minDepth && !(lowBreach >= minDepth)) {
+      if (b.close < priorHigh) {
+        reclaimCount += 1;
+        lastReclaim = {
+          bar_index: i,
+          bars_ago: lastIdx - i,
+          sweep_side: "buy_side_high",
+          bias: "bearish",
+          sweep_depth_atr: Math.round((highBreach / atr) * 10000) / 10000,
+          session,
+        };
+      } else {
+        ignoredContinuations += 1;
+      }
+    }
+  }
+
+  const active = Boolean(lastReclaim && lastReclaim.bars_ago <= maxAgeBars);
+  return {
+    schema: LEI_CONTEXT_VERSION,
+    available: true,
+    timeframe: LEI_CONTEXT_DEFAULTS.timeframe,
+    bar_count: bars.length,
+    active,
+    recent_reclaim: active ? lastReclaim : null,
+    last_reclaim_bars_ago: lastReclaim ? lastReclaim.bars_ago : null,
+    reclaim_count: reclaimCount,
+    ignored_continuations: ignoredContinuations,
+    promotion_status: "hold_oos_sample_lt_30",
+  };
+}
+
+/** Compact price-free contextual reading safe for rooms, council, and Aether (LEI-D1..D4). */
+export function leiContextReading(context, env = {}) {
+  const mode = leiContextMode(env);
+  if (!context || context.available !== true) {
+    return {
+      schema: LEI_CONTEXT_VERSION,
+      mode,
+      applied: false,
+      available: false,
+      timeframe: LEI_CONTEXT_DEFAULTS.timeframe,
+      active: false,
+      bias: "neutral",
+      sweep_side: null,
+      bars_ago: null,
+      sweep_depth_atr: null,
+      session: null,
+      promotion_status: "hold_oos_sample_lt_30",
+    };
+  }
+  const rec = context.active ? context.recent_reclaim : null;
+  return {
+    schema: LEI_CONTEXT_VERSION,
+    mode,
+    applied: false,
+    available: true,
+    timeframe: context.timeframe,
+    active: Boolean(rec),
+    bias: rec ? rec.bias : "neutral",
+    sweep_side: rec ? rec.sweep_side : null,
+    bars_ago: rec ? rec.bars_ago : null,
+    sweep_depth_atr: rec ? rec.sweep_depth_atr : null,
+    session: rec ? rec.session : null,
+    reclaim_count: context.reclaim_count ?? 0,
+    ignored_continuations: context.ignored_continuations ?? 0,
+    promotion_status: context.promotion_status ?? "hold_oos_sample_lt_30",
+  };
+}

@@ -85,6 +85,7 @@ import { withoutStrategyWitness, WITNESS_RULE } from "./strategy-witness.mjs";
 import { compositeCard, compositeQuorumParts, partOf, votedElsewhere, sw2Weights, MACRO_PARTS, TECHNICAL_PARTS } from "./composite-witness.mjs";
 import { sessionLean } from "./session-lean.mjs";
 import { amdPart, harmonicsFromBars, liquidityPart, patternsPart, structurePart } from "./technical-parts.mjs";
+import { techConfluenceMode, technicalAnchors, confluenceOf, confluenceRecord, lastClosedClose } from "./technical-confluence.mjs";
 import { planSourceRefs, speakingSourceRefs, exclusionsOf, singleExclusion, excludeWhole, zoneId } from "./technical-exclusions.mjs";
 import { keyLevelSetRecord, klsInForce } from "./key-level-set.mjs";
 import { wornZoneObstacleRecord, isWornZone, withQuorum, zoneSkip, trendExempt } from "./worn-zone-obstacle.mjs";
@@ -323,6 +324,24 @@ export function witnessCards({ global = null, strategy = null, context = {}, env
       structure: techPart("structure"), liquidity: techPart("liquidity"), amd: techPart("amd"), patterns: techPart("patterns"), harmonics: techPart("harmonics")
     } });
     if (sl && technicalCard.parts.session) technicalCard.parts.session.inputs = sl.inputs;
+    // SW3 step 2 (TECH_CONFLUENCE_MODE; src/technical-confluence.mjs, docs/RFC_SW3_TECHNICAL_CONFLUENCE.md): where the
+    // anchored parts meet. "record" stamps the card's confluence (price-free) and leaves the lean; "on" applies the
+    // multiplier to the lean (the weight never moves); "off" computes nothing.
+    const tcMode = techConfluenceMode(env);
+    if (tcMode !== "off") {
+      try {
+        const now = context?.now ?? Date.now();
+        const price = lastClosedClose(context?.m15Bars ?? [], now) ?? (isNum(strategy?.price) ? strategy.price : null);
+        const atr = isNum(strategy?.atr_h1) ? strategy.atr_h1 : null;
+        const anchors = technicalAnchors({ strategy, technical: tech, session: slBy ? null : sl, exclusions: context?.exclusions ?? null, price });
+        const conf = confluenceOf(anchors, { price, atr });
+        technicalCard.confluence = confluenceRecord(conf, { mode: tcMode, lean_linear: technicalCard.lean, atr });
+        if (tcMode === "on" && technicalCard.confluence.multiplier !== 1) {
+          technicalCard.lean = technicalCard.confluence.lean_confluence;
+          technicalCard.side = sideOf(technicalCard.lean);
+        }
+      } catch { /* the card as without confluence */ }
+    }
     cards.push(technicalCard);
     // SW2: the Macro card, the one fundamental voice (src/composite-witness.mjs): the dollar and yields, the economic calendar
     // (every impact, always on) and News Daily vote; the Macro War Room is its narrative (context, not counted). It takes the
@@ -2242,6 +2261,8 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     agent_confidence: guards.agent_confidence ?? null,
     agent_confidence_prev: previous && previous.decision_key !== key && Date.parse(barClose) - Date.parse(previous.bar_close) === 15 * 60_000 ? previous.agent_confidence ?? null : null,
     quorum, witnesses: cards, witness_rule: WITNESS_RULE,
+    // SW3 step 2: the Technical confluence (price-free), only while TECH_CONFLUENCE_MODE is record or on.
+    ...(() => { const c = (cards || []).find((x) => x?.key === "TECHNICAL")?.confluence; return c ? { technical_confluence: c } : {}; })(),
     guardrails: { long: { allowed: guards.long.allowed, checks: guards.long.checks, entry_trigger: guards.long.entry_trigger ?? null }, short: { allowed: guards.short.allowed, checks: guards.short.checks, entry_trigger: guards.short.entry_trigger ?? null } },
     // Z2: the side the zone_ahead check alone held back, with its plan and the opposing zone ahead; absent otherwise.
     ...(zoneBlockedOf(guards, d) ? { zone_blocked: zoneBlockedOf(guards, d) } : {}),
