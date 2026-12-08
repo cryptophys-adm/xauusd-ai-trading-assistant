@@ -112,6 +112,7 @@ import { smcConfirmStamp } from "./smc-confirm.mjs";
 import { orbRegimeStamp } from "./orb-regime-router.mjs";
 import { slBufferArgs, slBufferedPlans, scalpHorizonWeightsMode, scalpHorizonCards, scalpHorizonRecord, limitFirstDisciplineMode, executionGatingStamp } from "./execution-gating.mjs";
 import { blockedLines, summaryText, clipText } from "./decision-text.mjs";
+import { decisionJsonForStorage, hydrateDecisions } from "./decision-storage.mjs";
 
 export const DECISION_ENGINE_VERSION = "cryptophys.decision-engine.v1";
 export const SYMBOL = "OANDA:XAUUSD";
@@ -1377,7 +1378,7 @@ export async function readLatestDecision(env) {
   try {
     await ensureDecisionSchema(env.DB);
     const row = await env.DB.prepare("SELECT decision_json FROM engine_decisions ORDER BY bar_close DESC LIMIT 1").first();
-    return row ? JSON.parse(row.decision_json) : null;
+    return row ? (await hydrateDecisions(env.DB, [JSON.parse(row.decision_json)]))[0] ?? null : null;
   } catch { return null; }
 }
 
@@ -1385,7 +1386,8 @@ export async function readLatestDecision(env) {
 export async function readDecisions(env, { limit = 24 } = {}) {
   await ensureDecisionSchema(env.DB);
   const rows = (await env.DB.prepare("SELECT decision_json FROM engine_decisions ORDER BY bar_close DESC LIMIT ?").bind(Math.max(1, Math.min(200, Number(limit) || 24))).all()).results || [];
-  return rows.map((r) => { try { return JSON.parse(r.decision_json); } catch { return null; } }).filter(Boolean);
+  // DS1: a stored row's harmonic_prz.patterns_ref is resolved, so the decisions read as the live records did.
+  return hydrateDecisions(env.DB, rows.map((r) => { try { return JSON.parse(r.decision_json); } catch { return null; } }).filter(Boolean));
 }
 
 /**
@@ -2624,7 +2626,8 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
     // Z2: ZONE_AHEAD_MODE "all" is owner-set only (no trend exemption): one warning line per decision; Z5 alarms on its share.
     if (zoneAheadMode(env, data.inputs?.modes ?? null) === "all") console.warn(JSON.stringify({ event: "zone_ahead_mode_all", decision_key: key, stance: record.stance, blocked: ["long", "short"].filter((k) => assessment.guards[k].checks.some((c) => c.id === "zone_ahead" && !c.pass)) }));
     const ins = await env.DB.prepare("INSERT OR IGNORE INTO engine_decisions (decision_key, bar_close, decided_at, stance, confidence, source, decision_json) VALUES (?, ?, ?, ?, ?, ?, ?)")
-      .bind(key, closeIso, record.decided_at, record.stance, record.confidence ?? null, record.source, JSON.stringify(record)).run();
+      // DS1 (src/decision-storage.mjs): the stored row keeps harmonic_prz.patterns only when they changed (readers restore them).
+      .bind(key, closeIso, record.decided_at, record.stance, record.confidence ?? null, record.source, await decisionJsonForStorage(env.DB, record, closeIso)).run();
     if (!Number(ins?.meta?.changes)) return { status: "already_decided", decision_key: key };
     // Z5: the owner's rule version at this decision's time, in its own table (zone_decision_rules; never the record), for
     // the readings and counterfactuals written hours later. ZONE_READINGS "off": nothing. A hold never changes it.
