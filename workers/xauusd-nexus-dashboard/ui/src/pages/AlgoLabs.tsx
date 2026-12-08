@@ -503,7 +503,8 @@ function buildAlgoOverlays(d: any, bars: IntelBar[], layers: Set<AlgoLayer>) {
     const active = obj(d?.paper?.active_trade);
     const p = obj(d?.evaluation?.plan);
     if (active && num(active.entry_price) && num(active.current_stop) && num(active.tp1_price)) {
-      const slLabel = active.be_moved ? "Paper SL (BE)" : "Paper SL";
+      const isTrailed = Boolean(active.partial_taken) && Math.abs(active.current_stop - active.entry_price) > 0.05;
+      const slLabel = isTrailed ? "Paper SL (5m Trail)" : active.be_moved ? "Paper SL (BE)" : "Paper SL";
       planLines.push(
         { p0: active.entry_price, p1: active.entry_price, color: T.okFill, width: 1.5, label: `Paper ${active.side} (${active.status})`, text: T.ok, place: "level", tag: true },
         { p0: active.current_stop, p1: active.current_stop, color: active.be_moved ? T.okFill : T.bearFill, width: 1.5, dash: [3, 3], label: slLabel, text: active.be_moved ? T.ok : T.bear, place: "level", tag: true },
@@ -552,6 +553,7 @@ export function AlgoLabsView({ data, poll, tick = null, tickLive = false }: { da
   const activeTrade = obj(paper?.active_trade);
   const paperStats = obj(paper?.stats);
   const grad = obj(paper?.graduation);
+  const selfDef = obj(paper?.self_defense);
   const vetoSide = str(data?.evaluation?.veto_side);
   const action = str(reading?.action) ?? "WAIT";
   const actionTone: Tone = action === "BUY" ? "bull" : action === "SELL" ? "bear" : "neutral";
@@ -667,7 +669,7 @@ export function AlgoLabsView({ data, poll, tick = null, tickLive = false }: { da
                 <Badge tone={eaGuard.position_slot_free !== false ? "plain" : "shadow"}>
                   {eaGuard.position_slot_free !== false ? "Slot free" : "1 pos open"}
                 </Badge>
-                <Badge tone="plain">TP1 50% · BE +1R · 36b max</Badge>
+                <Badge tone="plain">TP1 50% · BE +1R · 5m Trail · TG live</Badge>
               </div>
             ) : null}
             {plan ? (
@@ -823,6 +825,9 @@ export function AlgoLabsView({ data, poll, tick = null, tickLive = false }: { da
         icon={<ClipboardList className="h-3.5 w-3.5 text-ok" />}
         right={
           <div className="flex flex-wrap items-center gap-1.5">
+            <Badge tone={selfDef?.status === "demote_triggered" ? "fault" : selfDef?.status === "cell_muted" ? "late" : "ok"}>
+              Self-Defense · {str(selfDef?.status) ?? "healthy"}
+            </Badge>
             <Badge tone={grad?.trades_ok ? "bull" : "plain"}>
               Trades {paperStats?.closed_trades ?? 0}/{grad?.min_trades ?? 100}
             </Badge>
@@ -880,6 +885,52 @@ export function AlgoLabsView({ data, poll, tick = null, tickLive = false }: { da
                 <span className="mono text-[12px] font-semibold text-fg">{m.v}</span>
               </div>
             ))}
+          </div>
+
+          <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
+            <div className="flex flex-col gap-1.5 rounded-md border border-white/10 bg-white/4 px-3 py-2">
+              <span className="text-[11px] font-medium text-muted">Per-Session Breakdown (AL-EA-5 · Asia 0.5x empirical test)</span>
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                {(["Asia", "London", "London/NY Overlap", "New York PM"] as const).map((sess) => {
+                  const s = obj(paper?.by_session?.[sess]);
+                  return (
+                    <div key={sess} className="flex flex-col gap-0.5 rounded border border-white/10 bg-panel px-2 py-1 text-[10px]">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="truncate text-fg-2" title={sess}>{sess === "London/NY Overlap" ? "Overlap" : sess}</span>
+                        {s?.auto_muted ? <Badge tone="fault">muted</Badge> : null}
+                      </div>
+                      <span className="mono text-fg">
+                        {s?.trades ?? 0}t · {num(s?.expectancy_r) ? `${s.expectancy_r >= 0 ? "+" : ""}${s.expectancy_r}R` : "—"}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="flex flex-col gap-1.5 rounded-md border border-white/10 bg-white/4 px-3 py-2">
+              <span className="text-[11px] font-medium text-muted">Per-OB Cell Breakdown (AL-EA-6 · rolling 20t auto-mute)</span>
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                {([
+                  ["support_confluence", "SUP"],
+                  ["resistance_confluence", "RES"],
+                  ["bearish_divergence", "BEAR DIV"],
+                  ["bullish_divergence", "BULL DIV"],
+                ] as const).map(([key, short]) => {
+                  const c = obj(paper?.by_cell?.[key]);
+                  return (
+                    <div key={key} className="flex flex-col gap-0.5 rounded border border-white/10 bg-panel px-2 py-1 text-[10px]">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-fg-2">{short}</span>
+                        {c?.auto_muted ? <Badge tone="fault">muted</Badge> : null}
+                      </div>
+                      <span className="mono text-fg">
+                        {c?.trades ?? 0}t · {num(c?.expectancy_r) ? `${c.expectancy_r >= 0 ? "+" : ""}${c.expectancy_r}R` : "—"}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           </div>
 
           {arr(paper?.recent_trades).length === 0 ? (

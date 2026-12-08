@@ -3191,9 +3191,9 @@ async function runLedgerStep(env: Env): Promise<void> {
     const h1 = await harmonic1mOutcomeStep(env) as { status?: string };
     if (h1?.status === "written" || h1?.status === "failed") console.log("harmonic_1m_outcome", JSON.stringify(h1));
   } catch (e) { console.error("harmonic_1m_outcome_failed", e instanceof Error ? e.message : String(e)); }
-  // PR-AL2 (xauusd#903, src/algo-labs-paper.mjs): isolated 5m EA paper ledger step (never touches Decision Engine or Omega).
+  // PR-AL2 / PR-AL2b (xauusd#903, src/algo-labs-paper.mjs): isolated 5m EA paper ledger step with real-time Telegram alerts.
   try {
-    const al = await runAlgoLabsPaperCron(env) as { status?: string };
+    const al = await runAlgoLabsPaperCron(env, { send: (t: string) => sendTelegram(env, t) }) as { status?: string };
     if (al?.status === "written" || al?.status === "failed") console.log("algo_labs_paper", JSON.stringify(al));
   } catch (e) { console.error("algo_labs_paper_failed", e instanceof Error ? e.message : String(e)); }
   // Range mode's breakout exit (owner 2026-11-18): back to the mode it came from once the 1H regime trends.

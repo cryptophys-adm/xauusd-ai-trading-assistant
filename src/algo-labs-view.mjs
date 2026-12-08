@@ -646,12 +646,13 @@ async function computeAlgoLabsContext(env, { now = Date.now() } = {}) {
  * Isolated 5m cron hook for ALGO_LABS_MODE != "off": advances open/pending paper trades on closed 5m bars
  * and logs newly triggered setups into `algo_labs_paper_trades`. Inert when mode is "off". Never throws.
  */
-export async function runAlgoLabsPaperCron(env, { now = Date.now() } = {}) {
+export async function runAlgoLabsPaperCron(env, { now = Date.now(), send = null } = {}) {
   if (algoLabsMode(env) === "off") return { status: "off" };
   try {
     const ctx = await computeAlgoLabsContext(env, { now });
     return await algoLabsPaperStep(env, {
       now,
+      send,
       evalBundle: {
         closed5m: ctx.closed5m,
         evalRes: ctx.evalRes,
