@@ -22,6 +22,9 @@ import { harmonicTargets } from "./harmonic-targets.mjs";
 
 export const ALGO_STRUCTURE_FRAME_VERSION = "cryptophys.algo-structure-frame.v1";
 
+/** Most closed bars one frame analyses (the Structure view's own analysis window); longer inputs are cut to it. */
+export const ALGO_FRAME_MAX_BARS = SMC_TOOLKIT.analyzeBars;
+
 export const ALGO_FRAME_DEFAULTS = Object.freeze({
   dominanceThreshold: 0.60,
   sdOverlapMin: 0.50,
@@ -500,7 +503,7 @@ export function unifiedZoneAhead(direction, entry, atr, zones = [], needR = 1.0,
 export function buildMarketStructureFrame(candles = [], opts = {}) {
   const timeframe = String(opts.timeframe ?? "5m");
   const nowMs = finite(opts.nowMs) ? opts.nowMs : Infinity;
-  const maxBars = Number.isInteger(opts.maxBars) ? opts.maxBars : SMC_TOOLKIT.analyzeBars;
+  const maxBars = Number.isInteger(opts.maxBars) ? opts.maxBars : ALGO_FRAME_MAX_BARS;
 
   const bars = smcBars(candles, { now: nowMs, maxBars });
   if (bars.length < 30) {
