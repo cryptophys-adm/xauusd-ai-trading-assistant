@@ -293,6 +293,8 @@ import { smcIctZonesOf, keyLevelConfluenceOf } from "./key-level-confluence.mjs"
 import { readPatterns, runPatternsStep } from "./public-patterns.mjs";
 import { readHarmonics, runHarmonicsStep } from "./public-harmonics.mjs";
 import { closeDueImprovements, readRsiReport, runRsiReportStep } from "./rsi-report.mjs";
+import { runRsiMetaStep } from "./rsi-meta.mjs";
+import { runRsiBreakerStep } from "./rsi-breaker.mjs";
 import { recordLoopResult, type RsiLoop } from "./rsi-adapters.mjs";
 import { pruneImprovementLedger } from "./improvement-ledger.mjs";
 import { smcConfirmStep } from "./smc-confirm-step.mjs";
@@ -3213,6 +3215,12 @@ async function runLedgerStep(env: Env): Promise<void> {
   try {
     const rc = await closeDueImprovements(env) as { status?: string; closed?: number };
     if ((rc?.closed ?? 0) > 0 || rc?.status === "failed") console.log("rsi_close", JSON.stringify(rc));
+    // RSI-1 P2 (record): the L2 meta-evaluator at most every 6 hours (src/rsi-meta.mjs) and the drawdown breaker each
+    // step (src/rsi-breaker.mjs), both before the Monday report so it carries them. Computed and stored only.
+    const rm = await runRsiMetaStep(env) as { status?: string };
+    if (rm?.status === "written" || rm?.status === "failed") console.log("rsi_meta", JSON.stringify(rm));
+    const rb = await runRsiBreakerStep(env) as { status?: string };
+    if (rb?.status === "would_freeze" || rb?.status === "failed") console.log("rsi_breaker", JSON.stringify(rb));
     const rr = await runRsiReportStep(env) as { status?: string };
     if (rr?.status === "written" || rr?.status === "failed") console.log("rsi_report", JSON.stringify(rr));
   } catch (e) { console.error("rsi_step_failed", e instanceof Error ? e.message : String(e)); }
