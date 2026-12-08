@@ -82,3 +82,17 @@ test("TKL-3 on: the plans read the ranked set (the confluence zone first, the un
   // A failure inside falls back to the strategy as it is.
   assert.deepEqual(de.keyLevelsConfluenceAt({ technical: { harmonics: { anchors: [{ part: "harmonics", dir: 1, low: "x", high: null }] } } }, { key_levels: null, atr_h1: 10, price: 4000 }, { env: { TC_KEY_LEVEL_MODE: "on" }, now: NOW }).record.status, "no_cluster");
 });
+
+test("TKL-4 the cost is paid once: the live reading reuses the exclusion-free one's harmonics, AMD and liquidity, and is what it was; shadow passes stamp nothing under record", () => {
+  const l = loadedOf(TIGHT_ZONES);
+  const inputs = { ...l.inputs, m15Bars: Array.from({ length: 60 }, (_, i) => ({ open_time: new Date(NOW - (61 - i) * 900_000).toISOString(), close_time: new Date(NOW - (60 - i) * 900_000).toISOString(), open: 4000 + (i % 7), high: 4004 + (i % 7), low: 3996 + (i % 5), close: 4001 + (i % 6) })) };
+  const strat = l.strategy;
+  const exclusions = { patterns: new Map(), structure: new Map(), zones: new Map(), session: [] };
+  const base = de.technicalReadings({ inputs, strategy: strat, now: NOW, exclusions: null });
+  assert.deepEqual(de.technicalReadings({ inputs, strategy: strat, now: NOW, exclusions, base }), de.technicalReadings({ inputs, strategy: strat, now: NOW, exclusions }), "the shared reading equals the one made from scratch");
+  const loadedB = { ...l, inputs };
+  const off = de.assess(loadedB, { now: NOW, env: ENV }), rec = de.assess(loadedB, { now: NOW, env: { ...ENV, TC_KEY_LEVEL_MODE: "record" } });
+  assert.deepEqual(without(rec), without(off), "the live pass under record, without loaded.technical, as off");
+  const shadow = de.assess(loadedB, { now: NOW, env: { ...ENV, TC_KEY_LEVEL_MODE: "record" }, witnesses: { cards: off.cards, quorum: off.quorum, market: off.market } });
+  assert.equal("key_levels_confluence" in shadow, false, "a shadow pass under record computes nothing");
+});

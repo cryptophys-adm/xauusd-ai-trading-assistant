@@ -213,6 +213,16 @@ export const FEATURE_SWITCHES = Object.freeze([
     description: "SW3: where the Technical card's anchored parts meet (zones & key levels, harmonic PRZs, pattern levels, structure breaks, the reclaimed sweep, the session's opening range) within 0.25 x ATR(1H), the cluster in play (around the price or within 1 x ATR(1H)) scales the Technical lean: each independent part agreeing beyond the first x1.25 (capped x1.5) with the lean, /0.75 (floored x0.5) against it; the card's weight never moves. An object that votes via Strategy agents never counts here. record stamps decision.technical_confluence (price-free) and the card's confluence, with the lean as off; on applies the multiplier. off computes nothing.",
     values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
   }),
+  // SW3 consumer 3b-0 (owner 2026-12-06: "aturan confidence drop perlu diadjust dengan adanya technical confluence juga
+  // seharusnya tidak hanya memperhatikan momentum"; src/tc-conf-drop.mjs). The rule is tcConfDropMode's, written here so this
+  // pure registry loads nothing; test TCD-FS pins the two equal. The decision stamp is the only reader of the env (Omega, the
+  // entry council and the Position Manager read the stamp), and every decision run resolves FS1 first, so an override here
+  // reaches all four consumers. Not an era switch and no mode-evidence restart: it never moves the quorum.
+  entry({
+    key: "TC_CONF_DROP_MODE", label: "Confidence drop and the technical confluence", group: "plans",
+    description: "SW3 3b-0: an agent's confidence drop at a Technical confluence in play with the side (at least one independent part beyond the first) is held_by_confluence: on, it no longer acts on its own in Omega's confidence_drop exit, the entry council's skip, the Position Manager's nearer target and cut_loss; it still acts beside another measured reason (the side's quorum share falling, the 4H against, a cluster against). Against the side it is confirmed_by_confluence and acts as today. record stamps the label (decision.tc_conf_drop, the cd_gate log's tc_label and tc_k) with everything as off. off computes nothing.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
+  }),
   // SW3 consumer 3b-1 (owner 2026-12-06: "technical juga beri inputan ke key level dan strategy, omega dan position/risk";
   // src/tc-key-level.mjs). The rule is tcKeyLevelMode's, written here so this pure registry loads nothing; test TKL-FS pins
   // the two equal. Not an era switch (no ENGINE_CODE module reads it); "on" changes the key zones the plans read, so it
