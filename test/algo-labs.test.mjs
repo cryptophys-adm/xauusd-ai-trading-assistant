@@ -25,7 +25,7 @@ import {
 } from "../scripts/algo-labs-study.mjs";
 import { priceKeysIn } from "../src/cfc-pack.mjs";
 import { engineCodeSource, ENGINE_CODE_HASH } from "../src/ledger-omega4.mjs";
-import { ALGO_LABS_VIEW_SCHEMA, readAlgoLabsView, extractAlgoTick } from "../src/algo-labs-view.mjs";
+import { ALGO_LABS_VIEW_SCHEMA, ALGO_LABS_HTF_BARS, readAlgoLabsView, extractAlgoTick } from "../src/algo-labs-view.mjs";
 import {
   ALGO_PAPER_SCHEMA,
   stepPaperTradeOnBars,
@@ -1096,4 +1096,49 @@ test("AL2d-1: directional AMD MANIPULATION guard blocks chasing the fakeout swee
   assert.equal(sellAligned.risk_multiplier, 0.5);
   assert.equal(sellAligned.validators.amd.caution, true);
   assert.equal(sellAligned.validators.amd.reason, "amd_manipulation_aligned_caution");
+});
+
+test("AL2e-1: HTF frames analyse the full SMC window so the 15m/1H swing trend that gates counter-trend 5m setups is set", async () => {
+  assert.equal(ALGO_LABS_HTF_BARS, 500, "HTF frames use the frame's full analysis window");
+  // Rising zigzag (100 bars up, 40 bars down): higher highs and higher lows, a bullish swing trend.
+  const zigzag = (n, endCloseMs, stepMs) => {
+    const out = [];
+    let px = 3000;
+    for (let i = 0; i < n; i += 1) {
+      const open = px;
+      const close = px + (i % 140 < 100 ? 0.9 : -1.25);
+      px = close;
+      const closeMs = endCloseMs - (n - 1 - i) * stepMs;
+      out.push({
+        open,
+        high: Math.max(open, close) + 0.6,
+        low: Math.min(open, close) - 0.6,
+        close,
+        open_time: new Date(closeMs - stepMs).toISOString(),
+        close_time: new Date(closeMs).toISOString(),
+      });
+    }
+    return out;
+  };
+  const bars5m = generateSynthetic5mBars(260, 917);
+  const lastCloseMs = Date.parse(bars5m.at(-1).close_time);
+  const bars15m = zigzag(600, lastCloseMs, 900_000);
+  const bars1h = zigzag(600, lastCloseMs, 3_600_000);
+
+  // The old 240 x 1H window confirms no swing pivot + BOS on this series: swing_dir stayed 0.
+  const nowMs = lastCloseMs + 1000;
+  assert.equal(buildMarketStructureFrame(bars1h.slice(-240), { timeframe: "1H", nowMs, detectPatterns: false }).trend.swing_dir, 0);
+
+  const kv = {
+    async get(key) {
+      if (key.endsWith("|5m")) return JSON.stringify(bars5m);
+      if (key.endsWith("|15m")) return JSON.stringify(bars15m);
+      if (key.endsWith("|1h")) return JSON.stringify(bars1h);
+      if (key.endsWith("|4h")) return JSON.stringify(bars1h.filter((_, i) => i % 4 === 0));
+      return null;
+    },
+  };
+  const view = await readAlgoLabsView({ SIGNAL_CACHE: kv }, { now: nowMs });
+  assert.equal(view.mtf["1H"].swing_dir, 1, "1H swing trend is set from the full window");
+  assert.equal(view.mtf["15m"].swing_dir, 1, "15m swing trend is set from the full window");
 });
