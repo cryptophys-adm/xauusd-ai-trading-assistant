@@ -19,7 +19,7 @@ function subscribe(fn: () => void) {
   if (timer === undefined) timer = window.setInterval(() => { tick = Date.now(); listeners.forEach((l) => l()); }, 1000);
   return () => { listeners.delete(fn); if (!listeners.size && timer !== undefined) { window.clearInterval(timer); timer = undefined; } };
 }
-function useNow() {
+export function useNow() {
   return new Date(useSyncExternalStore(subscribe, () => tick));
 }
 
@@ -28,7 +28,8 @@ const cellCls = "flex min-h-[40px] items-center gap-2 px-3.5 transition hover:bg
 const divider = "border-l border-white/10";
 
 /** Desktop (sm and up): one strip of three cells, room, Omega, clock. */
-export function StatusStrip({ room, omega, omegaActive, navigate }: { room: Cell; omega: OmegaCell; omegaActive: boolean; navigate: Nav }) {
+// N1-B: `omega` is null for anyone but the confirmed owner (lib/access.ts): no Omega cell, no link, no status read.
+export function StatusStrip({ room, omega, omegaActive, navigate }: { room: Cell; omega: OmegaCell | null; omegaActive: boolean; navigate: Nav }) {
   const c = clockParts(useNow());
   return (
     <div className="mono flex items-stretch overflow-hidden rounded-lg border border-white/10 text-[12px]">
@@ -38,14 +39,14 @@ export function StatusStrip({ room, omega, omegaActive, navigate }: { room: Cell
         <span className={clsx("font-semibold", TEXT[room.tone])}>{room.code}</span>
         {room.detail && <span className="text-slate-300">{room.detail}</span>}
       </a>
-      <a href="/#/omega" onClick={(e) => navigate(e, "/#/omega")} title={omega.title} aria-current={omegaActive ? "page" : undefined}
+      {omega && <a href="/#/omega" onClick={(e) => navigate(e, "/#/omega")} title={omega.title} aria-current={omegaActive ? "page" : undefined}
         className={clsx(cellCls, divider, omegaActive && "bg-cyan-400/10")}>
         <span className="text-slate-400">Omega</span>
         <StatusDot tone={omega.tone} filled={omega.filled} />
         <span className={clsx("font-semibold", omega.code === "READY" ? "text-slate-100" : TEXT[omega.tone])}>{omega.code}</span>
         {omega.positions != null && <span className="text-slate-300">{omega.positions} pos</span>}
         {omega.broker && <span className="max-w-40 truncate text-slate-400">{omega.broker}</span>}
-      </a>
+      </a>}
       <div className={clsx("flex min-h-[40px] items-center gap-2.5 px-3.5", divider)}>
         <span><span className="font-medium text-slate-100">{c.utc}</span> <span className="text-slate-400">UTC</span></span>
         <span><span className="text-slate-300">{c.local}</span> <span className="text-slate-400">{c.zone}</span></span>
@@ -56,24 +57,24 @@ export function StatusStrip({ room, omega, omegaActive, navigate }: { room: Cell
 
 /** Phone (below sm): the same three cells as a row under the logo, in short codes. */
 const SHORT: Record<string, string> = { OFFLINE: "OFF", CLOSED: "CLSD", READY: "RDY", "NO BRIDGE": "NO BR", ARMED: "ARM", KILLED: "KILL", PAUSED: "PAUS" };
-export function StatusRow({ room, omega, omegaActive, navigate }: { room: Cell; omega: OmegaCell; omegaActive: boolean; navigate: Nav }) {
+export function StatusRow({ room, omega, omegaActive, navigate }: { room: Cell; omega: OmegaCell | null; omegaActive: boolean; navigate: Nav }) {
   const c = clockParts(useNow());
   const roomCode = room.code === "BEHIND" ? `LATE${room.detail ? ` ${room.detail}` : ""}` : SHORT[room.code] ?? room.code;
   const cell = "flex min-h-[44px] items-center justify-center gap-1.5";
   return (
-    <div className="mono grid grid-cols-3 border-t border-white/10 text-[12px] sm:hidden">
+    <div className={clsx("mono grid border-t border-white/10 text-[12px] sm:hidden", omega ? "grid-cols-3" : "grid-cols-2")}>
       <a href="/#/" onClick={(e) => navigate(e, "/#/")} title={room.title} className={cell}>
         <span className="text-slate-400">15m</span>
         <StatusDot tone={room.tone} />
         <span className={clsx("font-semibold", TEXT[room.tone])}>{roomCode}</span>
       </a>
-      <a href="/#/omega" onClick={(e) => navigate(e, "/#/omega")} title={omega.title} aria-current={omegaActive ? "page" : undefined}
+      {omega && <a href="/#/omega" onClick={(e) => navigate(e, "/#/omega")} title={omega.title} aria-current={omegaActive ? "page" : undefined}
         className={clsx(cell, divider, omegaActive && "bg-cyan-400/10")}>
         <span className="text-slate-400">Ω</span>
         <StatusDot tone={omega.tone} filled={omega.filled} />
         <span className={clsx("font-semibold", omega.code === "READY" ? "text-slate-100" : TEXT[omega.tone])}>{SHORT[omega.code] ?? omega.code}</span>
         {omega.positions != null && <span className="text-slate-300">{omega.positions}</span>}
-      </a>
+      </a>}
       <div className={clsx(cell, divider)} title={`${c.utc} UTC, ${c.local} ${c.zone}`}>
         <span className="font-medium text-slate-100">{c.utcShort}Z</span>
         <span className="text-slate-400">{c.local}</span>

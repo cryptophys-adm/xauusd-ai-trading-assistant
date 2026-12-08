@@ -1,4 +1,5 @@
 import { Badge } from "./ui";
+import { ownerView, useRole } from "../lib/access";
 import { zoneAt } from "./SetupLifecycle";
 import { bandSource, nearEdge, px, zoneText, type Side, type Zone } from "../lib/entryZone";
 
@@ -95,6 +96,8 @@ export function PlanLadder({ plan, long, minRrr, zone = null, suffix }: { plan: 
  * intents, so the note names what the Omega page reads instead of fetching it. Null without a zone.
  */
 export function OmegaLimitNote({ zone, side, edge }: { zone: Zone | null; side: Side | null; edge: boolean }) {
+  // N1-B: the link to the Omega page only for the confirmed owner (lib/access.ts, fail closed).
+  const owner = ownerView(useRole());
   if (!zone) return null;
   const at = edge ? nearEdge(side, zone) : null;
   return (
@@ -109,7 +112,7 @@ export function OmegaLimitNote({ zone, side, edge }: { zone: Zone | null; side: 
         {at != null && <><span className="text-dim" aria-hidden="true">·</span><span className="mono font-medium text-fg">EZ1b</span><span>near edge <span className="mono font-medium text-fg">{px(at)}</span> feed · allowed</span></>}
       </div>
       <div className="mono text-[10.5px] leading-normal text-muted">
-        needs planner.codes · intents[].entry_zone, zone_from, entry_basis from GET /omega/api/overview <a href="/#/omega" className="font-sans text-ok hover:underline">Omega page</a>
+        needs planner.codes · intents[].entry_zone, zone_from, entry_basis from GET /omega/api/overview{owner ? <> <a href="/#/omega" className="font-sans text-ok hover:underline">Omega page</a></> : null}
       </div>
     </div>
   );

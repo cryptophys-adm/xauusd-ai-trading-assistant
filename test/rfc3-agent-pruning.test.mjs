@@ -36,15 +36,15 @@ test("R3-1 membership: the five demoted agents are shadow, the kept and the unju
   assert.deepEqual(before.filter((id) => !after.includes(id)).sort(), [...DEMOTED].sort(), "removed: exactly the five");
   assert.deepEqual(after.filter((id) => !before.includes(id)), [], "nothing added");
   const s = agentStatuses(ENV);
-  for (const id of DEMOTED) assert.equal(s[id], "shadow", `${id} shadow (recorded, never chosen)`);
+  for (const id of DEMOTED) assert.equal(s[id], "suspended", `${id} shadow (recorded, never chosen)`);
   for (const id of [DEFAULT_AGENT, ...KEPT, ...UNJUDGED]) assert.equal(s[id], "live", `${id} live`);
-  assert.deepEqual([s.amd_distribution, s.amd_distribution_15r], ["shadow", "shadow"], "the AMD agents stay shadow");
+  assert.deepEqual([s.amd_distribution, s.amd_distribution_15r], ["suspended", "suspended"], "the AMD agents stay shadow");
   assert.equal(Object.values(s).filter((v) => v === "live").length, 9, "9 live (13 + the default before)");
   assert.equal(Object.values(agentStatuses({ STRATEGY_AGENTS_LIVE: BEFORE })).filter((v) => v === "live").length, 14);
   // The roster notice the owner gets on the first ledger step after the deploy: one line per demoted agent.
   const lines = rosterLines(agentRoster({ STRATEGY_AGENTS_LIVE: BEFORE }), agentRoster(ENV));
   assert.equal(lines.length, 5);
-  for (const l of lines) assert.match(l, / moves from live to shadow\.$/);
+  for (const l of lines) assert.match(l, / moves from live to suspended\.$/);
 });
 
 test("R3-2 the consensus with fewer live agents: shadow plans never speak; the lean stays (buy - sell) / (voices + silent) inside [-1, 1]; live counts only live agents", () => {
@@ -73,7 +73,7 @@ test("R3-2 the consensus with fewer live agents: shadow plans never speak; the l
 
 test("R3-3 the quorum: STRATEGY_AGENTS is one witness with a fixed weight; fewer live agents change only its lean, and an absent lean drops it from the normalisation", () => {
   assert.equal(WITNESS_WEIGHTS.STRATEGY_AGENTS, 0.1667);
-  assert.equal(EXTENDED_WITNESS_WEIGHTS.STRATEGY_AGENTS, 0.1263);
+  assert.equal(EXTENDED_WITNESS_WEIGHTS.STRATEGY_AGENTS, 0.1345); // SW2: CALENDAR's rest spread in proportion
   // The weights the witnesses count with sum to 1 (to the rounding of the stored weights), whatever the agents' count.
   const sum = (w) => Object.values(w).reduce((a, b) => a + b, 0);
   assert.ok(Math.abs(sum(WITNESS_WEIGHTS) - 1) < 0.002);
@@ -124,7 +124,7 @@ test("R3-5 the shadow recording continues: a demoted agent's plan is computed (o
   for (const id of DEMOTED) assert.notEqual(s[id], "off");
   const guards = { long: { plans: allPlans(1, s) }, short: { plans: {} } };
   const recorded = strategyPlansOf(guards);
-  for (const id of DEMOTED) assert.equal(recorded.long[id].status, "shadow", `${id} recorded`);
+  for (const id of DEMOTED) assert.equal(recorded.long[id].status, "suspended", `${id} recorded`);
   const live = liveAgentPlans(guards.long).map(([id]) => id);
   for (const id of DEMOTED) assert.ok(!live.includes(id), `${id} never a live plan`);
   assert.equal(live[0], DEFAULT_AGENT);
@@ -150,7 +150,7 @@ test("R3-6 FS1 'Live strategy agents': the tokens are AGENT_IDS without zone_pul
   assert.notEqual(run, env);
   assert.equal(env.STRATEGY_AGENTS_LIVE, LIVE_RAW, "env itself is never written");
   assert.equal(agentStatuses(run).range_fade, "live", "re-promoted by the owner's switch");
-  assert.equal(agentStatuses(run).pattern_inside, "shadow");
-  assert.equal(agentStatuses(env).range_fade, "shadow");
+  assert.equal(agentStatuses(run).pattern_inside, "suspended");
+  assert.equal(agentStatuses(env).range_fade, "suspended");
   resetFeatureSwitchMemoForTests();
 });

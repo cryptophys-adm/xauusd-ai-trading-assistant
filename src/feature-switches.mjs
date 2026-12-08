@@ -204,6 +204,43 @@ export const FEATURE_SWITCHES = Object.freeze([
     description: "PR-H5: the 1m harmonic patterns (the feed's closed 1m bars, the Harmonics page's 240-bar window) that pass the gate (geometry >= 0.70, no disjoint projections, width <= 1.2 in the 1m ATR), with D formed at most 15 closed 1m bars ago; INVALIDATED and EXPIRED never count, and a stale or failed 1m chart gives nothing. on: a D_IN_PRZ or confirmed reversal with GMI absorption, a lens B sweep or a 15m CHoCH+ on its side adds its PRZ low, mid and high as key levels (weight 0.6 x the 1m weight 0.5), a confirmed reversal adds its T1/T2 as target candidates, and per side one support line (a confirmed 1m reversal with it) or one caution (a live 1m PRZ against it, nearer than the R it needs) for the council; it informs and never blocks, and no stop is moved. record stamps decision.harmonic_1m and what on would change, with everything else as off; both keep the other arm as a shadow, scored by the ledger step. off computes nothing.",
     values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
   }),
+  // SW3 step 2 (owner 2026-12-06: "apakah sudah mengutamakan konjungsi?", "kerjakan sekarang";
+  // docs/RFC_SW3_TECHNICAL_CONFLUENCE.md, src/technical-confluence.mjs). The rule is techConfluenceMode's, written here so
+  // this pure registry loads nothing; test TC-FS pins the two equal. Not an era switch (no ENGINE_CODE module reads it);
+  // "on" moves the Technical card's lean and so every mode's quorum: it restarts the mode evidence ("+tech_confluence@v1").
+  entry({
+    key: "TECH_CONFLUENCE_MODE", label: "Technical confluence", group: "plans", restarts_mode_evidence: true,
+    description: "SW3: where the Technical card's anchored parts meet (zones & key levels, harmonic PRZs, pattern levels, structure breaks, the reclaimed sweep, the session's opening range) within 0.25 x ATR(1H), the cluster in play (around the price or within 1 x ATR(1H)) scales the Technical lean: each independent part agreeing beyond the first x1.25 (capped x1.5) with the lean, /0.75 (floored x0.5) against it; the card's weight never moves. An object that votes via Strategy agents never counts here. record stamps decision.technical_confluence (price-free) and the card's confluence, with the lean as off; on applies the multiplier. off computes nothing.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
+  }),
+  // SW3 consumer 3b-0 (owner 2026-12-06: "aturan confidence drop perlu diadjust dengan adanya technical confluence juga
+  // seharusnya tidak hanya memperhatikan momentum"; src/tc-conf-drop.mjs). The rule is tcConfDropMode's, written here so this
+  // pure registry loads nothing; test TCD-FS pins the two equal. The decision stamp is the only reader of the env (Omega, the
+  // entry council and the Position Manager read the stamp), and every decision run resolves FS1 first, so an override here
+  // reaches all four consumers. Not an era switch and no mode-evidence restart: it never moves the quorum.
+  entry({
+    key: "TC_CONF_DROP_MODE", label: "Confidence drop and the technical confluence", group: "plans",
+    description: "SW3 3b-0: an agent's confidence drop at a Technical confluence in play with the side (at least one independent part beyond the first) is held_by_confluence: on, it no longer acts on its own in Omega's confidence_drop exit, the entry council's skip, the Position Manager's nearer target and cut_loss; it still acts beside another measured reason (the side's quorum share falling, the 4H against, a cluster against). Against the side it is confirmed_by_confluence and acts as today. record stamps the label (decision.tc_conf_drop, the cd_gate log's tc_label and tc_k) with everything as off. off computes nothing.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
+  }),
+  // SW3 consumer 3b-1 (owner 2026-12-06: "technical juga beri inputan ke key level dan strategy, omega dan position/risk";
+  // src/tc-key-level.mjs). The rule is tcKeyLevelMode's, written here so this pure registry loads nothing; test TKL-FS pins
+  // the two equal. Not an era switch (no ENGINE_CODE module reads it); "on" changes the key zones the plans read, so it
+  // restarts the mode evidence ("+tc_key_level@v1").
+  entry({
+    key: "TC_KEY_LEVEL_MODE", label: "Key levels and the technical confluence", group: "plans", restarts_mode_evidence: true,
+    description: "SW3 3b-1: every key zone carries the Technical confluence it sits in (the agreeing parts n, the parts against m, the side). on: the zones in a confluence of two or more agreeing parts rank first among the key levels the plans and guards read, and a confluence of two or more parts no zone covers becomes a candidate level of its own (source confluence); the SMC/ICT set is unchanged. record stamps decision.key_levels_confluence (zone ids, n, m, side; price-free) with everything as off. off computes nothing.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
+  }),
+  // SW3 consumer 3b-2 (owner 2026-12-06: "technical juga beri inputan ke key level dan strategy, omega dan position/risk";
+  // src/tc-strategy.mjs). The rule is tcStrategyMode's, written here so this pure registry loads nothing; test TST-FS pins
+  // the two equal. Not an era switch (no ENGINE_CODE module reads it); "on" moves the strategy arm's pick and the traded
+  // plan's SL and TP1, so it restarts the mode evidence ("+tc_strategy@v1").
+  entry({
+    key: "TC_STRATEGY_MODE", label: "Strategy pick and the technical confluence", group: "plans", restarts_mode_evidence: true,
+    description: "SW3 3b-2: the strategy arm's pick reads the Technical confluence. on: the confluence score gets a fourth term (the plan's entry inside a confluence of two or more parts agreeing with the side), averaged with its three; an entry inside such a confluence puts the SL beyond its far edge plus 0.1 x ATR(1H) when that is at most 0.25 x ATR(1H) wider than the agent's own SL, and TP1 is capped at the near edge of the first opposing confluence of two or more parts before it; a plan that then pays too little is skipped, as today. record stamps decision.strategy_confluence (each candidate's score with and without the term, the SL and TP1 moves in R; price-free) with everything as off. off computes nothing.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
+  }),
   entry({
     key: "GRID_ADAPT_MODE", label: "Grid adaptation", group: "plans",
     description: "The grid's automatic entry and stop per strategy and regime, chosen once a UTC day; off keeps every plan's own entry and stop.",
@@ -379,8 +416,8 @@ export const FEATURE_SWITCHES = Object.freeze([
   entry({
     // PR-G2.1: src/ea-signal.mjs rangeCellGateMode, the signal's range-mode cell gate (src/htf-cells.mjs applyCellGate).
     key: "RANGE_CELL_GATE", label: "Range cell gate", group: "plans", emergency_stop: true,
-    description: "Range mode: a range strategy trades only with the H4/D1 trend and only in a cell whose evidence passes (its bar of setups and mean R). Off lets the signal trade every range cell, proven or not. Emergency stop: type the key to change it.",
-    values: ["on", "off"], default_value: "on", config_value: null, read: onUnlessOff
+    description: "Range mode: a range strategy trades only with the H4/D1 trend and only in a cell whose evidence passes (its bar of setups and mean R). Trend keeps the H4/D1 trend filter and sweep_reversal's counter-trend probation but drops the evidence count: a cell with or neutral to the trend trades at full risk whatever its record (the record is still stamped and measured). Off lets the signal trade every range cell, proven or not, with no trend filter and no probation. Emergency stop: type the key to change it.",
+    values: ["on", "trend", "off"], default_value: "on", config_value: null, read: (raw) => { const v = s(raw); return v === "off" || v === "trend" ? v : "on"; }
   }),
   entry({
     // PR-G2.6: src/strategy-engine.mjs vetoesOff, riskChecks' three vetoes; the env holds the vetoes left OFF.
@@ -443,11 +480,18 @@ export const FEATURE_SWITCHES = Object.freeze([
     // PR-RFC3 (owner-approved 2026-12-02): the live set of src/strategy-agents.mjs agentStatuses, so a later re-promotion
     // or demotion needs no PR. The env holds the live ids, comma-separated, exactly as wrangler.jsonc does.
     key: "STRATEGY_AGENTS_LIVE", label: "Live strategy agents", group: "agents",
-    description: "The strategy agents the council may choose (and the strategy arm may arm) beside zone_pullback, which is always live; the tokens listed are the agents LIVE. An agent not listed stays in shadow: its plans are still recorded and measured by the plan learner, never chosen. The breaker still sends a listed agent with a negative record over 30 setups back to shadow by itself; STRATEGY_AGENTS_OFF (config only) still wins. Not set: only zone_pullback is live.",
+    description: "The owner's pin list (AG1): the agents listed are always live beside zone_pullback (always live), never moved by the agent policy; only the breaker suspends a pin, when its record is negative over 30 setups, and lets it back when the record recovers. An agent not listed is the agent policy's (AGENT_POLICY_MODE): suspended until its fresh record earns its return, then live, and suspended again by the breaker; a suspended agent is still recorded and measured by the plan learner, never voted or chosen. STRATEGY_AGENTS_OFF (config only) still wins. Not set: only zone_pullback is pinned.",
     values: { tokens: LIVE_AGENT_TOKENS }, default_value: [], config_value: ["sweep_reversal", "breakout_retest", "pattern_peaks", "pattern_lines", "pattern_pole", "pattern_gaps", "pattern_legs", "pattern_event"],
     // The accessor's rule (strategy-agents.mjs idList): comma-separated, trimmed, lower case, unknown ids dropped.
     read: (raw) => { const on = new Set(String(raw ?? "").split(",").map((t) => t.trim().toLowerCase())); return LIVE_AGENT_TOKENS.filter((t) => on.has(t)); },
     toEnv: (on) => LIVE_AGENT_TOKENS.filter((t) => on.includes(t)).join(",")
+  }),
+  entry({
+    // AG1 (the owner 2026-12-06, via the orchestrator: "tidak ada lagi agent shadow ... kecuali aether tuning"): src/agent-policy.mjs.
+    // record by default and in wrangler; the owner flips it to on (wave W3), never an agent.
+    key: "AGENT_POLICY_MODE", label: "Strategy agent policy (Aether)", group: "agents",
+    description: "Every strategy agent outside the owner's pins is moved between live and suspended by a policy Aether tunes within hard bounds: suspended by the breaker (a negative record over 30 setups since it went live), live again after its last 20 fresh setups (15 to 40, Aether's) average 0R or better; at most 3 returns per week (never more than 6); never on fewer than 15 setups. zone_pullback and the pins are never moved by it. record computes and stores the policy's statuses beside today's with no behaviour change; on makes the council and the decision read them; off computes nothing.",
+    values: ["on", "record", "off"], default_value: "record", config_value: "record", read: (raw) => { const v = s(isSet(raw) ? raw : "record"); return v === "on" || v === "off" ? v : "record"; }
   }),
   entry({
     // PR-G2.1: src/decision-engine.mjs councilSkipBlockedEnabled.
@@ -467,6 +511,14 @@ export const FEATURE_SWITCHES = Object.freeze([
     values: ["on", "off"], default_value: "on", config_value: "on", read: onUnlessOff
   }),
   // ---- Liquidity lens and calendar
+  entry({
+    // NEWS_GEOPOLITICS_MODE (src/news-geopolitics.mjs; owner 2026-12-05, "pastikan geo politic juga menjadi issue
+    // related"): News Daily's TLDR feeds the strategy engine (riskChecks, the swing sentiment veto), so "on" changes its
+    // news input. Not an era switch (no ENGINE_CODE file changes). The news Worker tags the headlines under its own var.
+    key: "NEWS_GEOPOLITICS_MODE", label: "Geopolitical news", group: "lens",
+    description: "The owner, 2026-12-05: \"pastikan geo politic juga menjadi issue related\". The news Worker tags a headline about war, military escalation, sanctions, attacks or a ceasefire GEOPOLITICS (before, such a headline was dropped unless it named gold, oil or the dollar), and keeps them in a list of their own beside the market headlines (under on, one list, and GDELT is also asked for geopolitical, sanctions and safe haven). on: those headlines are news like any other: they enter the hour's articles, News Daily's tags and its TLDR (which the strategy engine reads), and the News Analyst reads geopolitical risk as gold news (escalation usually supports gold as a safe haven, de-escalation usually weighs on it). record: nothing the engine reads changes (the hour's articles, the tags and the TLDR input are as under off); the headlines are stored beside them and shown on Nexus (Fundamental › News › Headlines, the Geopolitics filter). off: as before; geopolitical-only headlines are left out.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return ["on", "record", "off"].includes(v) ? v : "off"; }
+  }),
   entry({
     key: "LIQUIDITY_WITNESS", label: "Liquidity card for the council", group: "lens",
     description: "B15: lens B's LIQUIDITY card beside the witnesses, for the council only (never the quorum, the guardrails or the weights); off: no card and the council's prompt as before.",
@@ -556,6 +608,24 @@ export const FEATURE_SWITCHES = Object.freeze([
     description: "MA1 (b): the daily decision model (LightGBM) may reach the Decision Engine council as advice once its own prospective record passes the baseline's gate (300 decisions per side, p < 0.05, AUC ≥ 0.55; a model older than 48 hours never). off: the gate still runs and records would_promote, nothing reaches the council. With both models connected, the one with the higher worse-side skill advises (a tie: the baseline). The guardrails still decide what can trade.",
     values: ["on", "off"], default_value: "off", config_value: null, read: offUnlessOn
   }),
+  // RSI-1 P1 (docs/RFC_RSI1_RECURSIVE_SELF_IMPROVEMENT.md, owner 2026-12-06): the improvement ledger's switch. The rule is
+  // rsiMode's (src/improvement-ledger.mjs); test RSI-FS pins the two equal. Not an era switch and no mode-evidence restart:
+  // it only records, it changes no loop, decision or timing.
+  entry({
+    key: "RSI_MODE", label: "Self-improvement ledger (RSI-1)", group: "knowledge",
+    description: "RSI-1 P1: record writes one improvement_ledger row each time a self-improvement loop (witness weights, council knobs, room guardrail, lens weights, agent status, confidence and pattern calibration, plan learner, Omega policy, learned knowledge, breakers) applies or rolls back a change, closes each row with its realised effect once its window ends, and builds the weekly RSI report (Monday, GET /api/rsi/report). Records only: no loop, decision or timing changes. off writes nothing.",
+    values: ["record", "off"], default_value: "off", config_value: "record", read: (raw) => (s(raw) === "record" ? "record" : "off")
+  }),
+  entry({
+    key: "RSI_META_MODE", label: "Meta-evaluator (RSI-1 L2)", group: "knowledge",
+    description: "RSI-1 P2: record computes, for each self-improvement loop, its realised value, hit rate, regret and oscillation from the improvement ledger, the L2 actions (step size, window, freeze, order) and the holdout score, and stores them (GET /api/rsi/report). Never applied: no loop, decision or timing changes. off computes nothing.",
+    values: ["record", "off"], default_value: "off", config_value: "record", read: (raw) => (s(raw) === "record" ? "record" : "off")
+  }),
+  entry({
+    key: "RSI_BREAKER_MODE", label: "Drawdown breaker (RSI-1)", group: "knowledge",
+    description: "RSI-1 P2: record computes the global drawdown breaker (the last 20 closed trades at -6 R or worse, or an account 10 % below its peak) and keeps its state and events; it would freeze the loops' apply steps. Never applied, never touches trading. off computes nothing.",
+    values: ["record", "off"], default_value: "off", config_value: "record", read: (raw) => (s(raw) === "record" ? "record" : "off")
+  }),
   // ---- Omega engine, the owner's settings (D1 omega_settings; the Omega settings page's write path)
   entry({
     key: "profit_lock_gate", label: "Profit-lock gate", group: "omega", worker: "omega", write: "omega-settings", resolve: "omega-settings", era_switch: true,
@@ -609,6 +679,14 @@ export const FEATURE_SWITCHES = Object.freeze([
     key: "limit_first", label: "Limit-first for pullback strategies (E1)", group: "omega", worker: "omega", write: "omega-settings", resolve: "omega-settings", era_switch: true,
     description: "E1: with entry_order limit or council, a pullback strategy (zone pullback, break and retest) always rests a limit 0.1 ATR(1H) behind its entry or inside its own demand/supply zone, never a market order; the council's skip stays a skip. Reverts itself to off once if its first 30 closed trades average worse than the plan replay at the plan's own entry. off: the engine as before.",
     values: ["on", "off"], default_value: "on", config_value: null, read: (raw) => raw
+  }),
+  entry({
+    // LF-CONF (owner 2026-12-06: "pullback harusnya tidak limit first jika confidence tertentu"): OMEGA_DEFAULTS.limit_first_conf,
+    // settingsFrom's check and ERA_SWITCHES' entry (src/limit-first.mjs). Its threshold limit_first_conf_min (0.5 to 1,
+    // default 0.80) is an Omega setting beside it. The owner flips; no session or policy writes it.
+    key: "limit_first_conf", label: "Confident pullbacks may enter at market (LF-CONF)", group: "omega", worker: "omega", write: "omega-settings", resolve: "omega-settings", era_switch: true,
+    description: "LF-CONF: with limit-first on and entry_order council, a pullback signal whose agent's confidence on its side is at least limit_first_conf_min (default 0.80) and whose entry council answered enter_market takes the market entry instead of the limit-first limit (on). A council skip stays a skip; a silent council stays limit-first. record (default) stamps what on would do in the plan notes and changes nothing; off is limit-first as before.",
+    values: ["on", "record", "off"], default_value: "record", config_value: null, read: (raw) => raw
   })
 ]);
 

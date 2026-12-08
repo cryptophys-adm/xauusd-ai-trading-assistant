@@ -12,7 +12,11 @@
 //   MODE_SHADOW_EVIDENCE  "on" (default) | "off": no shadow row written or derived; the selector reads live only, as before.
 //   MODE_PROBATION        "on" (default) | "off": no probation and no risk scale.
 // Nothing here reaches a room, a council, a price in a room, the EA or a model.
+import { techConfluenceMode } from "./technical-confluence.mjs";
+import { tcKeyLevelMode, TC_KEY_LEVEL_RULE_TOKEN } from "./tc-key-level.mjs";
+import { tcStrategyMode, TC_STRATEGY_RULE_TOKEN } from "./tc-strategy.mjs";
 import { mssWitnessMode, MSS_RULE_TOKEN } from "./mss-witness.mjs";
+import { WITNESS_RULE_TOKEN } from "./strategy-witness.mjs";
 import { keyLevelSetRuleToken } from "./key-level-set.mjs";
 import { wornZoneObstacleRuleToken } from "./worn-zone-obstacle.mjs";
 import { tp1KeyZoneMode, squeezeGuardEnabled, SQUEEZE_OFF_RULE, tp1MinRRuleToken, vetoesOffRuleToken } from "./strategy-engine.mjs";
@@ -43,9 +47,18 @@ export function modeProbationMode(env) {
 // adds "+mss_witness@1" and the evidence restarts; off and record (no change to any decision) add nothing.
 // PR-G2.5: the owner's TP1 floor other than 1R adds "+tp1_min_r:<value>" (it moves every agent's TP1 and the reward check).
 // PR-G2.6: any strategy veto the owner left off adds "+vetoes_off:<tokens>" (the shadow modes replay the vetoes).
+// SW1 / SW1b (owner 2026-12-06: "Restart"): the STRATEGY card out of the quorum and the one MACRO witness move every mode's
+// quorum, unevenly across the modes, so the version always ends with "+witness_rule@<rule>" (src/strategy-witness.mjs
+// WITNESS_RULE_TOKEN) and the evidence restarts at the deploy. No switch: every version from now carries it. SW2 (the Macro
+// and Technical cards) moves it again: "+witness_rule@sw2".
 // KEY_LEVEL_SET (src/key-level-set.mjs): "smc_ict" changes every mode's entries and targets, so it adds
 // "+key_level_set:smc_ict" and the evidence restarts; "all" and "record" (no decision changes) add nothing.
-export const ruleVersionOf = (env) => `tp1_kz:${tp1KeyZoneMode(env)}${[zoneRuleToken(env), zoneAimRuleToken(env), squeezeGuardEnabled(env) ? null : SQUEEZE_OFF_RULE, tp1MinRRuleToken(env), mssWitnessMode(env) === "on" ? MSS_RULE_TOKEN : null, vetoesOffRuleToken(env), keyLevelSetRuleToken(env), wornZoneObstacleRuleToken(env)].filter(Boolean).map((t) => `+${t}`).join("")}`;
+// SW3 step 2 (TECH_CONFLUENCE_MODE "on"): the Technical lean moves with the confluence, unevenly across the modes, so the
+// version adds "+tech_confluence@v1" before the witness rule and the evidence restarts; off and record add nothing.
+// SW3 3b-2 (TC_STRATEGY_MODE "on"): the strategy arm's pick and plan placement move, so "+tc_strategy@v1" restarts the evidence.
+// SW3 3b-1 (TC_KEY_LEVEL_MODE "on"): the plans read the ranked key zones, so "+tc_key_level@v1" restarts the evidence.
+export const TECH_CONFLUENCE_RULE_TOKEN = "tech_confluence@v1";
+export const ruleVersionOf = (env) => `tp1_kz:${tp1KeyZoneMode(env)}${[zoneRuleToken(env), zoneAimRuleToken(env), squeezeGuardEnabled(env) ? null : SQUEEZE_OFF_RULE, tp1MinRRuleToken(env), mssWitnessMode(env) === "on" ? MSS_RULE_TOKEN : null, vetoesOffRuleToken(env), keyLevelSetRuleToken(env), wornZoneObstacleRuleToken(env), techConfluenceMode(env) === "on" ? TECH_CONFLUENCE_RULE_TOKEN : null, tcKeyLevelMode(env) === "on" ? TC_KEY_LEVEL_RULE_TOKEN : null, tcStrategyMode(env) === "on" ? TC_STRATEGY_RULE_TOKEN : null, WITNESS_RULE_TOKEN].filter(Boolean).map((t) => `+${t}`).join("")}`;
 
 /** The probation (owner via the orchestrator, MS2): a switch to a mode with fewer live setups is one. */
 export const MODE_PROBATION_RULES = Object.freeze({ min_live_setups: 31, fail_setups: 15, risk_scale: 0.5 });

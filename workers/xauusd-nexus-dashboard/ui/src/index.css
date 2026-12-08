@@ -19,6 +19,13 @@
   --color-ground: #05070c; --color-panel: #0b0f18; --color-bar: #0f1522;
 }
 
+/* WR2 (Hallmark floor 1: colours through a token): the scrollbar thumb and the focus ring. Fonts are main's, untouched
+   (owner 2026-12-06: "jangan ubah font type, kembalikan seperti sebelumnya"). */
+:root {
+  --color-scrollbar: rgb(255 255 255 / 0.10);
+  --color-focus: rgb(34 211 238 / 0.7);
+}
+
 /* Tailwind 4 (2026-11-17: vite replaced by esbuild, Tailwind 3 to 4, for npm advisory GHSA-fc5q-39xc-vjpf in picomatch):
    v3's defaults that v4 changed, kept so the pages look the same. */
 @layer base {
@@ -42,10 +49,10 @@
   }
   ::-webkit-scrollbar { width: 4px; height: 4px; }
   ::-webkit-scrollbar-track { background: transparent; }
-  ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.10); border-radius: 2px; }
+  ::-webkit-scrollbar-thumb { background: var(--color-scrollbar); border-radius: 2px; }
   ::-webkit-scrollbar-thumb:hover { background: var(--color-dim); }
   .mono { font-family: ui-monospace, "JetBrains Mono", "SF Mono", "Fira Code", monospace; font-variant-numeric: tabular-nums; }
-  :focus-visible { outline: 2px solid rgba(34, 211, 238, 0.7); outline-offset: 2px; border-radius: 6px; }
+  :focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; border-radius: 6px; }
 }
 
 @layer components {
@@ -56,7 +63,7 @@
   .eyebrow { @apply text-[11px] font-medium text-muted; }
   .panel-title { @apply text-[13px] font-semibold text-fg; }
   .chip { @apply inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium; }
-  .btn { @apply inline-flex items-center gap-2 rounded-md border border-white/10 bg-white/4 px-3 py-2 text-[12px] font-semibold text-slate-200 transition hover:border-cyan-400/40 hover:bg-cyan-400/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-40; }
+  .btn { @apply inline-flex items-center gap-2 rounded-md border border-white/10 bg-white/4 px-3 py-2 text-[12px] font-semibold text-slate-200 transition hover:border-cyan-400/40 hover:bg-cyan-400/10 hover:text-white active:translate-y-px active:bg-cyan-400/15 disabled:cursor-not-allowed disabled:opacity-40; }
   /* A destructive action is the fault red; an approve or confirm action is ok cyan (green is for a buy only). */
   .btn-danger { @apply border-fault-fill/30 bg-fault-fill/10 text-fault hover:border-fault-fill/60 hover:bg-fault-fill/20; }
   .btn-approve { @apply border-ok-fill/30 bg-ok-fill/10 text-ok hover:border-ok-fill/60 hover:bg-ok-fill/20; }
@@ -83,4 +90,13 @@
   .chart-peak { stroke: GrayText; }
   .chart-swatch { opacity: 1 !important; }
   .chart-swatch-peak { forced-color-adjust: none; border-top-color: GrayText !important; }
+}
+
+/* The header's running line (components/StatusMarquee.tsx): right to left, paused under the pointer, still for reduced motion. */
+@keyframes nexus-marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.nexus-marquee-track { animation-name: nexus-marquee; animation-timing-function: linear; animation-iteration-count: infinite; }
+.nexus-marquee:hover .nexus-marquee-track, .nexus-marquee:focus-within .nexus-marquee-track { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .nexus-marquee { overflow-x: auto; }
+  .nexus-marquee-track { animation: none; padding-left: 1.5rem; }
 }

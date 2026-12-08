@@ -106,7 +106,7 @@ test("IS-2 the shadow agent: registered last, never in STRATEGY_AGENTS_LIVE (sha
   const w = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
   const live = w.match(/"STRATEGY_AGENTS_LIVE": "([^"]*)"/)[1].split(",");
   assert.ok(!live.includes(ICT_AGENT), "never live: only the owner promotes it, from evidence");
-  assert.equal(agentStatuses({ STRATEGY_AGENTS_LIVE: live.join(",") })[ICT_AGENT], "shadow");
+  assert.equal(agentStatuses({ STRATEGY_AGENTS_LIVE: live.join(",") })[ICT_AGENT], "suspended");
   const agent = STRATEGY_AGENTS.find((a) => a.id === ICT_AGENT);
   assert.doesNotMatch(agent.fits, PRICE_LIKE);
   const ctx = { price: STRATEGY.price, atr: STRATEGY.atr_h1, levels: [], strategy: STRATEGY };
@@ -276,7 +276,7 @@ test("IS-8 record leaves the stance, the trade, the EA signal, Omega and the cou
         assert.equal(JSON.stringify(withoutIctPlans(spRec)), JSON.stringify(spOff), `${label}: the other plans as off's`);
         for (const side of ["long", "short"]) {
           const p = spRec?.[side]?.[ICT_AGENT];
-          if (p) { assert.equal(p.status, "shadow", label); shadowPlans++; }
+          if (p) { assert.equal(p.status, "suspended", label); shadowPlans++; }
         }
         assert.equal(s.mode, "record");
         assert.deepEqual(datasetFeatures(rec[i].record), datasetFeatures(off[i].record), `${label}: the model's features unchanged`);
@@ -315,7 +315,7 @@ test("IS-9 record through runDecisionEngine (the fallback council, a sqlite D1):
     assert.equal(JSON.stringify(strip(rec)), JSON.stringify(strip(off)));
     assert.equal(rec.ict_setup.state, amdBars ? "in_fvg_or_ote" : "none");
     assert.equal("ict_setup" in off, false);
-    if (amdBars) assert.equal(rec.strategy_plans.long[ICT_AGENT].status, "shadow");
+    if (amdBars) assert.equal(rec.strategy_plans.long[ICT_AGENT].status, "suspended");
   }
 });
 
@@ -349,7 +349,7 @@ test("IS-10 on: a caution on the side against a live setup and a confluence note
 
 test("IS-11 hash impact: none; ENGINE_CODE_HASH and ENGINE_BEHAVIOUR_HASH are main's, no ENGINE_CODE module reads the ICT switch, not an era switch", async () => {
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
-  assert.equal(ENGINE_CODE_HASH, "21cd5981988270d041781a49d5407d1ccd6baf59f4290886feeb53ac089e1608");
+  assert.equal(ENGINE_CODE_HASH, "c64e19de4efab1222ea2e42ee4613e88b278d5287b6ec6ce5b8753627ebe8f4c");
   assert.equal(ENGINE_BEHAVIOUR_HASH, "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4");
   assert.ok(!/ict_setup|ict-setup|ICT_SETUP_MODE|ict_sweep_mss/.test(engineCodeSource()));
   assert.equal("ict-setup" in ENGINE_CODE, false);
@@ -357,17 +357,18 @@ test("IS-11 hash impact: none; ENGINE_CODE_HASH and ENGINE_BEHAVIOUR_HASH are ma
   assert.ok(!ERA_SWITCHES.some((s) => /ict/i.test(s)));
 });
 
-test("IS-12 the 5m bars are read only while the switch is not off and never stored with the inputs", async () => {
+test("IS-12 the 5m bars reach the ICT trigger only while the switch is not off (off: one read, the Technical card's harmonics alone; SW2) and are never stored with the inputs", async () => {
   const series = { candles: Array.from({ length: 200 }, (_, i) => ({ open_time: new Date(i * 300_000).toISOString(), close_time: new Date((i + 1) * 300_000).toISOString(), open: 1, high: 2, low: 0.5, close: 1.5 })) };
   const reads = [];
   const env = (mode) => ({ ICT_SETUP_MODE: mode, SIGNAL_CACHE: { get: async (k) => { reads.push(k); return k.endsWith("|5m") ? JSON.stringify(series) : null; }, put: async () => {} }, DB: null });
   const on = await se.loadStrategyInputs(env("record"), { now: 1e12 });
   assert.equal(on.ictM5Bars.length, 160);
-  assert.ok(reads.some((k) => k.endsWith("|5m")));
+  assert.equal(reads.filter((k) => k.endsWith("|5m")).length, 1, "on: one 5m read, shared with the Technical card (SW2)");
+  assert.equal("technicalBars" in slimInputs(on), false, "the Technical card's bars are never stored either");
   reads.length = 0;
   const off = await se.loadStrategyInputs(env("off"), { now: 1e12 });
   assert.equal("ictM5Bars" in off, false);
-  assert.ok(!reads.some((k) => k.endsWith("|5m")), "off: no 5m read");
+  assert.equal(reads.filter((k) => k.endsWith("|5m")).length, 1, "off: one 5m read, for the Technical card's harmonics only (SW2)");
   assert.equal("ictM5Bars" in slimInputs(on), false, "never stored in strategy_inputs");
 });
 
@@ -391,7 +392,7 @@ test("IS-14 the agents' plans: off computes no ICT plan; record's shadow plan is
   const bars = setupOf(clock, 1, "retrace");
   const rec = run(clock, bars, RECORD)[0];
   assert.ok(rec.assessment.guards.long.plans?.[ICT_AGENT], "the shadow plan is computed in record");
-  assert.equal(rec.assessment.guards.long.plans[ICT_AGENT].status, "shadow");
+  assert.equal(rec.assessment.guards.long.plans[ICT_AGENT].status, "suspended");
   assert.doesNotMatch(JSON.stringify(rec.evidence), /ict_sweep_mss/, "a shadow agent is never among the council's strategies");
   const off = run(clock, bars, OFF)[0];
   assert.equal(off.assessment.guards.long.plans?.[ICT_AGENT], undefined);

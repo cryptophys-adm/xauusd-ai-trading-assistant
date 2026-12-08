@@ -22,13 +22,43 @@ export async function ensurePositionSchema(db) {
 }
 export function resetPositionSchemaCacheForTests() { ready = null; }
 
-/** The pending actions Omega applies (fresh, newest per ticket), read by the Omega sync. */
+/**
+ * The pending actions Omega applies (fresh, one per ticket), read by the Omega sync.
+ * #734 P1: when co-pending rows exist for one ticket (e.g., pm: and pm1:), prefer `close` first,
+ * then among `sl` actions pick the tightest valid SL (highest for BUY, lowest positive for SELL),
+ * breaking ties by newest `at_ms`.
+ */
 export async function pendingPositionActions(db, { now = Date.now() } = {}) {
   try {
     await ensurePositionSchema(db);
-    const rows = (await db.prepare("SELECT id, ticket, action, rule, sl, tp, at_ms FROM position_actions WHERE status = 'pending' AND at_ms > ? ORDER BY at_ms DESC").bind(now - ACTION_TTL_MS).all()).results ?? [];
-    const seen = new Set(), out = [];
-    for (const r of rows) { if (seen.has(r.ticket)) continue; seen.add(r.ticket); out.push(r); }
+    const rows = (await db.prepare("SELECT id, ticket, side, action, rule, sl, tp, at_ms FROM position_actions WHERE status = 'pending' AND at_ms > ? ORDER BY at_ms DESC").bind(now - ACTION_TTL_MS).all()).results ?? [];
+    const byTicket = new Map();
+    for (const r of rows) {
+      let list = byTicket.get(r.ticket);
+      if (!list) { list = []; byTicket.set(r.ticket, list); }
+      list.push(r);
+    }
+    const out = [];
+    for (const list of byTicket.values()) {
+      if (list.length === 1) { out.push(list[0]); continue; }
+      const closeRow = list.find((r) => r.action === "close");
+      if (closeRow) { out.push(closeRow); continue; }
+      const slRows = list.filter((r) => r.action === "sl" && Number.isFinite(Number(r.sl)) && Number(r.sl) > 0);
+      if (slRows.length >= 2) {
+        const side = String(slRows[0].side ?? "").toUpperCase();
+        if (side === "BUY" || side === "SELL") {
+          let best = slRows[0];
+          for (let i = 1; i < slRows.length; i++) {
+            const cur = slRows[i];
+            const tighter = side === "BUY" ? Number(cur.sl) > Number(best.sl) : Number(cur.sl) < Number(best.sl);
+            if (tighter) best = cur;
+          }
+          out.push(best);
+          continue;
+        }
+      }
+      out.push(list[0]);
+    }
     return out;
   } catch { return []; }
 }

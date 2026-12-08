@@ -58,13 +58,14 @@ async function ui() {
 }
 const page = async (d, props = {}) => { const u = await ui(); return u.render(() => u.GatingView({ d, ...props }), d); };
 
-test("GT1 NAV and PAGES: Execution › Gating at /#/gating, key gating, icon Network, directly after Omega", () => {
+test("GT1 NAV and PAGES: Execution › Risk Gates at /#/gating, key gating, icon Network, directly after Omega", () => {
   const shell = src("components/AppShell.tsx");
   const nav = shell.slice(shell.indexOf("export const NAV_GROUPS"), shell.indexOf("export const NAV ="));
-  assert.deepEqual([...nav.matchAll(/\{ title: "([^"]+)"/g)].map((m) => m[1]), ["Live", "Execution", "Councils", "Analytics", "Market", "Intelligence", "Settings"]);
-  const exec = nav.slice(nav.indexOf('{ title: "Execution"'), nav.indexOf('{ title: "Councils"'));
-  assert.deepEqual([...exec.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Omega", "Gating"]);
-  assert.match(exec, /\{ label: "Gating", href: "\/#\/gating", key: "gating", icon: Network \}/);
+  // N1 (owner 2026-12-05): "Risk Gates", the route and key unchanged.
+  assert.deepEqual([...nav.matchAll(/\{ title: "([^"]+)"/g)].map((m) => m[1]), ["Command", "Execution", "Fundamental", "Technical", "Intelligence", "Analytics", "System"]);
+  const exec = nav.slice(nav.indexOf('{ title: "Execution"'), nav.indexOf('{ title: "Fundamental"'));
+  assert.deepEqual([...exec.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Omega", "Risk Gates"]);
+  assert.match(exec, /\{ label: "Risk Gates", href: "\/#\/gating", key: "gating", icon: Network \}/);
   assert.match(shell, /import \{[^}]*\bNetwork\b[^}]*\} from "lucide-react";/);
   const app = src("App.tsx");
   assert.match(app, /import Gating from "\.\/pages\/Gating";/);
@@ -237,7 +238,7 @@ test("GT6 a viewer gets no control: the same panels read only, \"Owner only\"; t
   for (const sel of ["market_open", "grid_adapt"]) {
     const h = await page(MIXED, { canControl: true, initial: { sel } });
     assert.doesNotMatch(h, /role="radio"|Confirm change|aria-label="Raise/, sel);
-    assert.match(h, /config: changes via PR|FS1: changes on Feature switches/, sel);
+    assert.match(h, /config: changes via PR|FS1: changes on Feature Switches/, sel);
   }
   // PR-G2.2: the three knob nodes carry the mode in force's council knob as an owner control (GT18), the modes table where each changes.
   for (const sel of ["reward", "quorum", "confidence"]) {
@@ -593,7 +594,7 @@ test("GT16 PR-G2.1: the squeeze guard, the council skip, the cell gate and the b
   assert.deepEqual([rowOf("BLACKOUT_BEFORE_MINUTES").number, rowOf("BLACKOUT_AFTER_MINUTES").number], [{ min: 30, max: 240, step: 15, unit: "minutes" }, { min: 0, max: 90, step: 15, unit: "minutes" }]);
   // The emergency stop's confirm asks for its key, typed (the Feature switches rule); the ev warning on SQUEEZE_GUARD.
   const cell = await page(MIXED, { canControl: true, initial: { sel: "cell_gate", pending: { kind: "fs1", key: "RANGE_CELL_GATE", value: "off" } } });
-  for (const t of ["Turn range cell gate off?", "RANGE_CELL_GATE: on → off", "Type the key to confirm", "placeholder=\"RANGE_CELL_GATE\""]) assert.ok(cell.includes(t), t);
+  for (const t of ["Set range cell gate to off?", "RANGE_CELL_GATE: on → off", "Type the key to confirm", "placeholder=\"RANGE_CELL_GATE\""]) assert.ok(cell.includes(t), t);
   const room = await page(MIXED, { canControl: true, initial: { sel: "room", pending: { kind: "fs1", key: "SQUEEZE_GUARD", value: "off" } } });
   for (const t of ["Turn squeeze guardrail off?", "Type the key to confirm", "Not an era switch.", "Restarts mode evidence."]) assert.ok(room.includes(t), t);
   const council = await page(MIXED, { canControl: true, initial: { sel: "council", pending: { kind: "fs1", key: "COUNCIL_SKIP_BLOCKED", value: "off" } } });
@@ -799,12 +800,13 @@ test("GT21 item 7: the Quorum node's witness weights from GET /api/weighting/eng
   assert.deepEqual(Object.keys(seed.auto.active).sort(), Object.keys(empty.active).sort());
   // weightsOf: the rows in B-11's order, the active set summing to 1, the arms with a sample first (best accuracy first).
   const v = u.weightsOf(seed.auto);
-  assert.equal(v.rows.length, 14);
+  assert.equal(v.rows.length, 18); // SW2: MACRO and CALENDAR folded, MACRO_CALENDAR and the five TECH_ parts added
   assert.deepEqual(v.rows.map((r) => r.key), Object.keys(seed.auto.default_weights));
-  assert.deepEqual([v.mode, v.source, v.sourceWord, v.sum, v.rows.find((r) => r.key === "SESSION").fixed], ["auto", "auto_tuned", "the tuner", 1, true]);
+  assert.deepEqual([v.mode, v.source, v.sourceWord, v.sum, v.rows.find((r) => r.key === "SESSION").fixed], ["auto", "auto_tuned", "the tuner", 1, false]); // SW2: SESSION is tuned
   assert.deepEqual([u.weightPct(0.1895), u.weightDelta(0.1895, 0.1263), u.weightDelta(0.1263, 0.1263), u.weightDelta(0.117, 0.1263)], ["19.0%", "+6.3 pts", "", "−0.9 pts"]);
-  assert.deepEqual(v.arms.slice(0, 3).map((x) => x.verdict), ["holdout_failed", "not_better", "not_better"]);
-  assert.equal(v.armsTested, 3);
+  // SW2: the seed's third arm reads under the SW2 keys and is still collecting.
+  assert.deepEqual(v.arms.slice(0, 3).map((x) => x.verdict), ["holdout_failed", "not_better", "collecting"]);
+  assert.equal(v.armsTested, 2);
   assert.equal(u.armAccuracyText(v.arms[0]), "56.1% right against 54.2% for the active set, 52 of 1540 decided differently");
   assert.deepEqual([v.history.length, v.history[0].word], [1, "activated by the tuner"]);
   assert.deepEqual([u.weightsOf(null), u.weightsOf({ status: "error" }), u.weightsOf({ status: "ok" })], [null, null, null]);
@@ -855,14 +857,16 @@ test("GT22 item 7 (#837): the owner's pin of the witness weights on the Quorum n
   assert.equal(u.ownerPinOf({ ...seed.auto, owner_pin: undefined }), null, "an older read: read only");
   // The page's checks are the server's (ownerWeightsProblems), code for code.
   const active = seed.auto.active.weights;
-  const cases = [active, seed.pinned.active.weights, { ...active, D1: 0.31 }, { ...active, D1: 0.0195 }, { ...active, SESSION: 0.03 }, { ...active, D1: active.D1 + 0.01 }, (({ NEWS, ...rest }) => rest)(active), { ...active, MSS: 0.05 }, { ...active, SESSION: 0.03, D1: active.D1 - 0.01 }];
+  const cases = [active, seed.pinned.active.weights, { ...active, D1: 0.31 }, { ...active, D1: 0.0095 }, { ...active, D1: 0.0195 }, { ...active, SESSION: 0.03 }, { ...active, D1: active.D1 + 0.01 }, (({ NEWS, ...rest }) => rest)(active), { ...active, MSS: 0.05 }, { ...active, SESSION: 0.03, D1: active.D1 - 0.01 }];
   for (const w of cases) assert.deepEqual(u.draftProblems(w, b), ownerWeightsProblems(ownerWeightsOf(w)), JSON.stringify(w));
   for (const c of ["out_of_bounds:D1", "missing:NEWS", "unknown_witness:MSS", "fixed:SESSION", "sum_not_1"]) assert.notEqual(u.draftProblemText(c, b), c, c);
-  assert.equal(u.draftProblemText("out_of_bounds:D1", b), "Daily room outside 2.0%–28.0%");
+  assert.equal(u.draftProblemText("out_of_bounds:D1", b), "Daily room outside 1.0%–28.0%", "WM1: the 1% card floor");
   // setDraftWeight: every move leaves a set the server accepts, the fixed and locked witnesses where they were.
   let next = 7;
   const rnd = () => { next = (next * 1103515245 + 12345) % 2147483648; return next / 2147483648; };
-  const tuned = b.keys.filter((k) => k !== "SESSION");
+  // SW2: nothing is fixed (SESSION is a tuned Technical part); a composite card's part key has its own floor.
+  const tuned = [...b.keys];
+  const floorOf = (k) => (Object.values(b.groups ?? {}).flat().includes(k) ? b.partMin : b.min);
   let d = u.draftOf(active, b);
   for (let i = 0; i < 400; i += 1) {
     const locked = tuned.filter(() => rnd() < 0.2);
@@ -870,15 +874,16 @@ test("GT22 item 7 (#837): the owner's pin of the witness weights on the Quorum n
     const value = 0.005 + rnd() * 0.32;
     const out = u.setDraftWeight(d, key, value, locked, b);
     assert.deepEqual(ownerWeightsProblems(ownerWeightsOf(out)), [], `move ${i}: ${key} → ${value}`);
-    for (const k of [...locked, "SESSION"]) assert.equal(out[k], d[k], `move ${i}: ${k} held`);
-    if (!locked.includes(key) && out !== d) assert.ok(out[key] >= b.min && out[key] <= b.max);
+    for (const k of locked) assert.equal(out[k], d[k], `move ${i}: ${k} held`);
+    if (!locked.includes(key) && out !== d) assert.ok(out[key] >= floorOf(key) && out[key] <= b.max);
     d = out;
   }
   // Without locks a move is the tuner's own shiftWeights (to the rounding of 4 decimals).
   const shifted = shiftWeights(active, "H1", 1.4);
   const mine = u.setDraftWeight(u.draftOf(active, b), "H1", shifted.H1, [], b);
   for (const k of b.keys) assert.ok(Math.abs(mine[k] - shifted[k]) <= 0.0002, `${k}: ${mine[k]} vs ${shifted[k]}`);
-  assert.equal(u.setDraftWeight(d, "SESSION", 0.1, [], b), d, "Session does not move");
+  // SW2: the session is a tuned Technical part, so it moves like any key (SESSION is no longer fixed).
+  assert.notEqual(u.setDraftWeight(d, "SESSION", 0.03, [], b), d, "Session moves");
   assert.equal(u.setDraftWeight(d, "D1", 0.2, ["D1"], b), d, "a locked witness does not move");
   assert.equal(u.setDraftWeight(d, "D1", 0.2, tuned.filter((k) => k !== "D1"), b), d, "nothing left to rescale");
   assert.deepEqual(u.draftChanges(seed.pinned.active.weights, active).map((c) => c.key).slice(0, 2), ["H1", "D1"]);
@@ -903,17 +908,23 @@ test("GT22 item 7 (#837): the owner's pin of the witness weights on the Quorum n
   // The impact as the page reads it: witnessWeightsImpact's body (the seed's counts are the tuner's own witnessImpact).
   const iv = u.impactOf(seed.impact);
   assert.deepEqual(iv.modes.map((m) => m.mode), ["scalp", "intraday", "swing", "range"]);
-  assert.deepEqual([iv.replayed, iv.differing, iv.tuner.scored, iv.tuner.meetsMinimum, iv.tuner.arms], [1612, 26, 1612, true, 18]);
-  assert.equal(u.impactWorse(iv), true);
-  assert.match(u.impactVerdict(iv), /^Your set reads 0\.4 pts under the active set/);
+  // SW1 (2026-12-06): the replay leaves the STRATEGY card out and gives its weight to the TF rooms, as the engine: 26 -> 36 differ.
+  // SW1b (2026-12-06): one MACRO card (the room and the dollar and yields, each part at its own key's weight); the replay
+  // splits it and weighs each part by the arm's key, so the seed's set reads as before where both parts count: 36 -> 42 differ.
+  // SW2 (2026-12-06): the seed's sets fold the SW2 way (the room no longer votes, CALENDAR a 0.02 part of the Macro card,
+  // SESSION tuned): 42 -> 28 differ, 25 arms.
+  // With the Technical card (its parts the four of before and five new, scaled to keep its total): 13 differ, 35 arms.
+  assert.deepEqual([iv.replayed, iv.differing, iv.tuner.scored, iv.tuner.meetsMinimum, iv.tuner.arms], [1612, 13, 1612, true, 35]);
+  assert.equal(u.impactWorse(iv), false);
+  assert.match(u.impactVerdict(iv), /^Your set reads level with the active set/, "SW2: replayed with the Macro and Technical cards' parts");
   assert.equal(u.impactOf({ ok: false, error: "owner_only" }), null);
   // Pages: the owner opens the editor (13 sliders, Session fixed), confirms with WEIGHTS typed; pinned, the tuner keeps running (no resume); a viewer and a frozen tuner get no control.
   const sel = { sel: "quorum" };
   const ownerPage = await page(MIXED, { canControl: true, initial: sel, weights: seed.auto });
   assert.match(ownerPage, />Set weights manually</);
   const editor = await page(MIXED, { canControl: true, initial: { ...sel, weights: { edit: true } }, weights: seed.auto });
-  assert.equal((editor.match(/type="range"/g) || []).length, 13);
-  assert.doesNotMatch(editor, /aria-label="Session weight"/);
+  assert.equal((editor.match(/type="range"/g) || []).length, 18); // SW2: 18 tuned keys, none fixed
+  assert.match(editor, /aria-label="Session weight"/, "SW2: the session is a tuned Technical part, with a slider");
   const confirm = await page(MIXED, { canControl: true, initial: { ...sel, weights: { edit: true, draft: owner, preview: seed.pinPreview.preview, impact: seed.impact, confirm: true } }, weights: seed.auto });
   assert.match(confirm, /Type WEIGHTS to confirm/);
   assert.match(confirm, /placeholder="WEIGHTS"/);
@@ -921,7 +932,7 @@ test("GT22 item 7 (#837): the owner's pin of the witness weights on the Quorum n
   assert.doesNotMatch(pinnedPage, />Resume<|paused/);
   assert.match(pinnedPage, /The owner&#x27;s set, active since 2 Dec 08:15 UTC · 2 Dec 15:15 GMT\+7; the tuner keeps running from it/);
   const seededPage = await page(MIXED, { canControl: true, initial: sel, weights: seed.seeded });
-  assert.match(seededPage, /seeded by the owner&#x27;s set <span class="mono">ww:8a07a2cb<\/span>/);
+  assert.match(seededPage, /seeded by the owner&#x27;s set <span class="mono">ww:867e8f11<\/span>/);
   assert.doesNotMatch(seededPage, />owner pin<|>Resume</);
   for (const [w, canControl, why] of [[seed.auto, false, /Owner only/], [seed.pinned, false, /Owner only/], [seed.frozen, true, /pin is refused while the tuner is frozen/]]) {
     const html = await page(MIXED, { canControl, initial: sel, weights: w });

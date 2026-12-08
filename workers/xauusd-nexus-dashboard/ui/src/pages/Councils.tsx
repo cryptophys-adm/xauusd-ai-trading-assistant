@@ -167,7 +167,7 @@ export function CouncilHeader({ mode, sessions, canControl, busy = false, error 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h1 className="flex items-center gap-2 text-[16px] font-semibold text-fg">
-        <Users className="h-4 w-4 text-ok" aria-hidden="true" />Call for Councils
+        <Users className="h-4 w-4 text-ok" aria-hidden="true" />Councils
         <Hint text={`The council runs itself: the flags suggest topics, ${canControl ? "you approve" : "the owner approves"} or reject${canControl ? "" : "s"} each one, an approved topic opens a session and the seats decide. A session never changes trading by itself; a knob goes through its shadow test first.`} />
       </h1>
       <div className="flex flex-wrap items-center gap-2 text-[12px] text-fg-2">
@@ -187,7 +187,7 @@ export function CouncilHeader({ mode, sessions, canControl, busy = false, error 
 export function Tabs({ tab, open, running, onTab = noop }: { tab: TabKey; open: number | null; running: number | null; onTab?: (t: TabKey) => void }) {
   const items: [TabKey, string, number | null][] = [["suggestions", "Suggestions", open], ["sessions", "Sessions", running], ["archive", "Archive", null]];
   return (
-    <nav aria-label="Call for Councils" className="flex gap-1 rounded-[10px] border border-white/8 bg-black/25 p-1 sm:rounded-none sm:border-x-0 sm:border-t-0 sm:bg-transparent sm:p-0 sm:pb-1.5">
+    <nav aria-label="Councils" className="flex gap-1 rounded-[10px] border border-white/8 bg-black/25 p-1 sm:rounded-none sm:border-x-0 sm:border-t-0 sm:bg-transparent sm:p-0 sm:pb-1.5">
       {items.map(([k, label, n]) => (
         <button key={k} type="button" aria-current={tab === k ? "page" : undefined} onClick={() => onTab(k)}
           className={clsx("inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg px-3.5 text-[13px] font-medium sm:min-h-[40px] sm:flex-none",

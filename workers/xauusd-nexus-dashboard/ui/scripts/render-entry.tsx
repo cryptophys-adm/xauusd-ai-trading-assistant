@@ -9,6 +9,13 @@
 // tiles, pull adapter, quota and news sources, the Calendar and the Priority Queue over test/fixtures/nexus-tv6a/*.json,
 // the answers of test/support/nexus-tv6a-seed.mjs over the real code after TV-exit #3..#6; Gating: Execution › Gating's
 // GatingView over test/fixtures/nexus-gating/*.json, the seed's real GET /api/gating answers: test/support/nexus-gating-seed.mjs).
+import { AccountMenu } from "../src/components/AccountMenu";
+import { OwnerOnly } from "../src/components/OwnerOnly";
+import { SideNav } from "../src/components/AppShell";
+import { TvQuote } from "../src/components/TvQuote";
+import { NextEventView } from "../src/components/NextEventCard";
+import { StatusMarqueeView } from "../src/components/StatusMarquee";
+import { tickerItems } from "../src/lib/statusTicker";
 import { createElement, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import lens from "../../../../test/fixtures/nexus-intel/lens.json";
@@ -74,7 +81,25 @@ import h3fSession from "../../../../test/fixtures/nexus-h3f/council-session.json
 import h3fWar from "../../../../test/fixtures/nexus-h3f/war-room.json";
 import h3fH1 from "../../../../test/fixtures/nexus-h3f/thread-h1.json";
 import h3fVerdicts from "../../../../test/fixtures/nexus-h3f/strategy-verdicts.json";
-import { ConclusionHero } from "../src/components/ThreadsPanel";
+import { ConclusionHero, NewsTab } from "../src/components/ThreadsPanel";
+import wr2Before from "../../../../test/fixtures/nexus-wr2/conclusion-before-sw1.json";
+import wr2After from "../../../../test/fixtures/nexus-wr2/conclusion-after-sw1.json";
+import wr2Stale from "../../../../test/fixtures/nexus-wr2/conclusion-after-sw1-stale-drivers.json";
+import n3Sample from "../../../../test/fixtures/nexus-n3/decision-parts-sample.json";
+import n3Joined from "../../../../test/fixtures/nexus-n3/decision-parts-joined.json";
+import n3Patterns from "../../../../test/fixtures/nexus-intel/chart-patterns.json";
+import n3Harmonics from "../../../../test/fixtures/nexus-harmonics/harmonics.json";
+import n3Orb from "../../../../test/fixtures/nexus-intel/orb.json";
+import { TechnicalAnalysisView, FastHarmonicsRow } from "../src/pages/TechnicalAnalysis";
+import { CalendarReleasesView } from "../src/pages/FundamentalAnalysis";
+import wr2Sw2 from "../../../../test/fixtures/nexus-wr2/conclusion-after-sw2.json";
+import { QuorumMeter, WitnessBoard } from "../src/components/WitnessBoard";
+import { MacroWitnessView } from "../src/components/MacroWitness";
+import n2Daily from "../../../../test/fixtures/nexus-n2/daily.json";
+import n2Hourly from "../../../../test/fixtures/nexus-n2/hourly.json";
+import n2Analysis from "../../../../test/fixtures/nexus-n2/analysis.json";
+import n2Shadow from "../../../../test/fixtures/nexus-n2/shadow.json";
+import { HeadlinesView, HourlyView, NewsTabs, NewsTodayView, ShadowView } from "../src/pages/News";
 import { Post } from "../src/components/Post";
 import { VerdictLine } from "../src/pages/Strategy";
 import { CorrectionControl, CorrectionFooter, CorrectionPanel, GateOverride, ROW, type Phase } from "../src/components/Correction";
@@ -531,7 +556,7 @@ export const H3F_VIEWS: Entry[] = [
   { name: "H3fPanelOver500", View: panelOf(LONG, "idle"), fixture: H3F_ENGINE, shows: ["512/500", "Over 500 characters: shorten to send.", "text-fault", 'aria-invalid="true"'] },
   { name: "H3fPanelSheet", View: panelOf({ ...CORRECTING, category: "evidence_missing", text: "" }, "idle", { sheet: true }), fixture: H3F_ENGINE, shows: ["rounded-t-[16px]", "h-[44px]", "flex-1", "Send correction"] },
   { name: "H3fPanelSheetRate", View: panelOf(RATED, "idle", { sheet: true }), fixture: H3F_ENGINE, shows: ["rounded-t-[16px]", "Send rating"] },
-  { name: "H3fPanelOff", View: panelOf(emptyDraft("rate"), "idle", { reply: true }), fixture: H3F_REPLIES.disabled, shows: ["409 disabled", "Owner corrections are off. Turn them on in", 'href="/#/switches"', "Settings › Feature switches"], hides: ["Send rating"] },
+  { name: "H3fPanelOff", View: panelOf(emptyDraft("rate"), "idle", { reply: true }), fixture: H3F_REPLIES.disabled, shows: ["409 disabled", "Owner corrections are off. Turn them on in", 'href="/#/switches"', "System › Feature Switches"], hides: ["Send rating"] },
   ...H3F_ERRORS.map(([k, r]) => ({
     name: `H3fError_${k}`, View: panelOf(k.includes("category") || k === "empty" || k.includes("text") || k === "body_too_large" ? CORRECTING : RATED, "idle", { reply: true }), fixture: r,
     shows: ['role="alert"', `${r.status} ${String(r.body.error).replace(/'/g, "&#x27;")}`, errorOf(r.status, r.body.error).words.replace(/'/g, "&#x27;"), ...(r.status === 429 ? ["border-late-fill/35"] : ["border-fault-fill/35"])]
@@ -619,10 +644,10 @@ const f4Msg = (r: any, cleared = false): FeedMsg => { const x = feedReply(Number
 const feedsOnly = (base: any) => ({ d }: { d: any }) => <FeedsView d={{ ...base, broker: { ...(base as any).broker, feeds: d?.feeds }, viewer: d?.viewer }} />;
 // The panel's own entry animation (framer-motion) is the only style in the markup; the browser sets it through the CSSOM.
 const F4_NO_DIRECTION = ["text-bull", "text-bear", "emerald", "green", "rose-", "value=\"", "Balance", "Equity", "balance", "equity"];
-const F4_FRESH_SHOWS = ["Data feeds", "oanda", "Data feed (no trading)", ">fresh<", "synced 12s ago", ">connected<", "OANDA-Demo-1", "XAUUSD", "stored · v1", "Fri 27 Nov 04:59 UTC · 11:59 GMT+7", "ccd56eb1e2d15266", "1.9.0", "text-ok"];
+const F4_FRESH_SHOWS = ["Data Feeds", "oanda", "Data feed (no trading)", ">fresh<", "synced 12s ago", ">connected<", "OANDA-Demo-1", "XAUUSD", "stored · v1", "Fri 27 Nov 04:59 UTC · 11:59 GMT+7", "ccd56eb1e2d15266", "1.9.0", "text-ok"];
 const F4_ERROR_FIXTURES: [string, F4Reply, any][] = Object.entries(F4_REPLIES).filter(([, r]) => r.status !== 200).map(([k, r]) => [k, r, k === "kid_mismatch" ? f4Stale : f4Fresh]);
 export const F4_VIEWS: Entry[] = [
-  { name: "F4Empty", View: FeedsView, fixture: f4Empty, shows: ["Data feeds", "No feed bridge has connected yet", "A feed bridge shows here after its first sync from the VPS.", "owner"], hides: ["Save feed login", "<form", ...F4_NO_DIRECTION] },
+  { name: "F4Empty", View: FeedsView, fixture: f4Empty, shows: ["Data Feeds", "No feed bridge has connected yet", "A feed bridge shows here after its first sync from the VPS.", "owner"], hides: ["Save feed login", "<form", ...F4_NO_DIRECTION] },
   { name: "F4Fresh", View: FeedsView, fixture: f4Fresh,
     shows: [...F4_FRESH_SHOWS, "owner", "Feed login · data only", "Save feed login", ">Disconnect<", 'type="password"', 'autoComplete="new-password"', 'name="login"', 'name="server"', 'placeholder="OANDA-Demo-1"'],
     hides: ["Login sealed to an old key", "Refused", "read only", ...F4_NO_DIRECTION] },
@@ -842,7 +867,7 @@ export const TV6A_VIEWS: Entry[] = [
     hides: ["TradingView MCP OAuth", "TradingView MCP budget", "the news and the bars stop", "provider —"] },
   { name: "Tv6aHealthTilesNoProvider", View: ({ d }) => <HealthTiles items={healthItems(d, null, TV6A_NOW)} />, fixture: NO_PROVIDER, shows: ["provider — · last hourly pull ok"], hides: ["RSS/GDELT", "TradingView MCP"] },
   { name: "Tv6aNewsSources", View: ({ d }) => <NewsSourcesView shadow={d?.ingestion_worker?.news_shadow} />, fixture: tv6aStatus,
-    shows: [">News sources<", esc(NEWS_SOURCES_HINT), "<b class=\"text-slate-200\">5</b> headlines about gold, oil or the dollar", "today 1 runs, 5 headlines", "7 / 9 working", "rate limited (HTTP 429)", "HTTP 503"],
+    shows: [">News sources<", esc(NEWS_SOURCES_HINT), "<b class=\"text-slate-200\">5</b> headlines about gold, oil or the dollar", "today 1 runs, 5 headlines", "7 / 8 working, 1 externally limited", "external rate limit (HTTP 429)", "HTTP 503"],
     hides: ["TradingView", "(shadow)", "the same story", "headlines here", "shared"] },
   { name: "Tv6aPullAdapter", View: ({ d }) => <PullAdapterView lane={d} />, fixture: TV6B_LANE,
     shows: ["CRYPTOCAP:USDT|4h", "from CoinMarketCap", esc(USDT_SOURCE_HINT), "US10Y|1D", "from FRED / Treasury", esc(US10Y_SOURCE_HINT)], hides: ["TradingView"] },
@@ -1143,7 +1168,7 @@ const GATING_MSS = {
 const GATING_PRICES = ["3990", "3997", "4004", "4010", "4000.00", "7.00 apart"];
 const GATING_VIEWS: Entry[] = [
   { name: "GatingMixed", View: ({ d }) => <GatingView d={d} canControl />, fixture: gatingMixed,
-    shows: ["Execution › Gating", "Gating", "fresh · 7m", "owner", "08:45 UTC · 15:45 GMT+7", "Thresholds for", "in force", "Pipeline", "WAIT", "BUY held back: room",
+    shows: ["Execution › Risk Gates", "Risk Gates", "fresh · 7m", "owner", "08:45 UTC · 15:45 GMT+7", "Thresholds for", "in force", "Pipeline", "WAIT", "BUY held back: room",
       "Market open", "Rooms current", "Quorum", "No veto", "Key-level plan", "Reward", "Zone ahead", "SMC order block ahead", "Room between zones", "Room with lens B", "All guardrails", "Council", "Confidence", "Stance",
       "5m confirmation", "Entry trigger", "Grid adaptation", "Range mode", "Cell gate", "Arm gate", "Final result", "Omega and the EA", "Kill and pause", "Event blackout",
       "Liquidity (lens B)", "council only", "not counted", "side NONE", "— (a WAIT has none)", "FS1 · owner", "Omega settings · owner", "council knob", "auto-tuned", "config"],
@@ -1157,20 +1182,22 @@ const GATING_VIEWS: Entry[] = [
   { name: "GatingUnread500", View: ({ d }) => <GatingView d={null} unread poll={gatingPoll(`/api/gating 500 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: gatingError, shows: ["/api/gating 500 gating_unavailable"] },
   // RFC2c: the Decision Audit's execution-gating panel over the trigger fixture's records (price-free); empty without any.
   { name: "AuditExecutionGating", View: ({ d }) => <ExecutionGatingAudit rows={d?.execution_gating} />, fixture: gatingTrigger, shows: ["Execution gating (RFC2c)", "record: clear of every pool", "record: no change", "edge 0.20 ATR away"], hides: GATING_PRICES },
-  { name: "GatingLoading", View: () => <GatingLoading />, fixture: {}, shows: ["Gating", "animate-pulse"] },
+  { name: "GatingLoading", View: () => <GatingLoading />, fixture: {}, shows: ["Risk Gates", "animate-pulse"] },
   { name: "GatingPanelConstant", View: gatingPanel({ sel: "reward" }), fixture: { sel: "reward" }, shows: ["Thresholds per mode", "nearest key level, no minimum", "≥ 1.5R", "≥ 2R", "council knob (owner or proposal → shadow)", "config: changes via PR", "decision-engine.mjs · guardrailsFor · MODE_THRESHOLDS", "Latest decision"] },
   { name: "GatingPanelQuorum", View: gatingPanel({ sel: "quorum" }), fixture: { sel: "quorum" }, shows: ["share_needed_above", "or lean ≥", "&gt; 45% · or lean ≥ 0.10", "&gt; 60% · or lean ≥ 0.20"] },
   { name: "GatingPanelOwnerConfirm", View: gatingPanel({ sel: "zone_ahead", pending: { kind: "fs1", key: "ZONE_AHEAD_MODE", value: "all" } }), fixture: { sel: "zone_ahead" },
     shows: ["Set zone-ahead check to all?", "ZONE_AHEAD_MODE: trend → all", "Confirm change", "Not an era switch.", "restarts the mode evidence", "Restarts mode evidence.", "all also blocks a with-trend", "role=\"radio\"", "writes POST /omega/api/feature-switches"], hides: ["Type the key to confirm"] },
   { name: "GatingPanelViewer", View: gatingPanel({ sel: "zone_ahead" }, false), fixture: { sel: "zone_ahead" }, shows: ["viewer · read only", "Owner only", "ZONE_AHEAD_MODE", "ZONE_PRIORITY", "Not an era switch."], hides: ["Confirm change", "role=\"radio\"", "Save<"] },
   { name: "GatingPanelOmega", View: gatingPanel({ sel: "omega", pending: { kind: "omega", key: "be_commission_per_lot", value: 6 } }), fixture: { sel: "omega" },
-    shows: ["Set be_commission_per_lot from 7 to 6?", "Changing this starts a new parity era.", "ERA_SWITCHES", "0–50", "0–200", "writes POST /omega/api/settings", "Omega setting: changes on the Omega page", "FS1: changes on Feature switches"] },
+    shows: ["Set be_commission_per_lot from 7 to 6?", "Changing this starts a new parity era.", "ERA_SWITCHES", "0–50", "0–200", "writes POST /omega/api/settings", "Omega setting: changes on the Omega page", "FS1: changes on Feature Switches"] },
   { name: "GatingPanelOmegaSaved", View: gatingPanel({ sel: "omega", status: { phase: "saved", at: Date.parse("2026-12-02T08:53:00Z") }, statusFor: { kind: "omega", key: "be_commission_per_lot", value: 6 } }), fixture: { sel: "omega" }, shows: ["saved 08:53 UTC · 15:53 GMT+7"] },
   { name: "GatingPanelOmegaFailed", View: gatingPanel({ sel: "omega", status: { phase: "failed", error: "be_slippage_points must be a number from 0 to 200" }, statusFor: { kind: "omega", key: "be_slippage_points", value: 250 } }), fixture: { sel: "omega" }, shows: ["failed", "be_slippage_points must be a number from 0 to 200", "Retry"] },
   { name: "GatingPanelFs1Failed", View: gatingPanel({ sel: "room", status: { phase: "failed", error: "owner_only" }, statusFor: { kind: "fs1", key: "ROOM_BREAKOUT_WAIVE", value: "off" } }), fixture: { sel: "room" }, shows: ["owner_only: viewer.can_control is false. Nothing changed.", "auto-tuned (phase 2)"] },
   { name: "GatingPanelPriorityConfirm", View: gatingPanel({ sel: "zone_ahead", pending: { kind: "fs1", key: "ZONE_PRIORITY", value: "off" } }), fixture: { sel: "zone_ahead" }, shows: ["Turn zone priority off?", "ZONE_PRIORITY: on → off", "Type the key to confirm"] },
   // PR-G2.1 (Gating phase 2): the squeeze guard, the council skip, the cell gate and the blackout minutes as FS1 controls.
-  { name: "GatingPanelCellGateConfirm", View: gatingPanel({ sel: "cell_gate", pending: { kind: "fs1", key: "RANGE_CELL_GATE", value: "off" } }), fixture: { sel: "cell_gate" }, shows: ["Turn range cell gate off?", "RANGE_CELL_GATE: on → off", "Type the key to confirm", "FS1 · owner"] },
+  { name: "GatingPanelCellGateConfirm", View: gatingPanel({ sel: "cell_gate", pending: { kind: "fs1", key: "RANGE_CELL_GATE", value: "off" } }), fixture: { sel: "cell_gate" }, shows: ["Set range cell gate to off?", "RANGE_CELL_GATE: on → off", "Type the key to confirm", "FS1 · owner"] },
+  // CGE2: the third value, the HTF trend filter and the probation without the evidence count.
+  { name: "GatingPanelCellGateTrendConfirm", View: gatingPanel({ sel: "cell_gate", pending: { kind: "fs1", key: "RANGE_CELL_GATE", value: "trend" } }), fixture: { sel: "cell_gate" }, shows: ["Set range cell gate to trend?", "RANGE_CELL_GATE: on → trend", "Type the key to confirm", "RANGE_CELL_GATE trend (CGE2) keeps the H4/D1 trend filter"] },
   { name: "GatingPanelSqueezeConfirm", View: gatingPanel({ sel: "room", pending: { kind: "fs1", key: "SQUEEZE_GUARD", value: "off" } }), fixture: { sel: "room" }, shows: ["Turn squeeze guardrail off?", "Type the key to confirm", "Not an era switch."] },
   { name: "GatingPanelCouncilSkip", View: gatingPanel({ sel: "council", pending: { kind: "fs1", key: "COUNCIL_SKIP_BLOCKED", value: "off" } }), fixture: { sel: "council" }, shows: ["COUNCIL_SKIP_BLOCKED: on → off", "Confirm change"], hides: ["Type the key to confirm"] },
   { name: "GatingPanelBlackout", View: gatingPanel({ sel: "flag_blackout", pending: { kind: "fs1", key: "BLACKOUT_BEFORE_MINUTES", value: "135" } }), fixture: { sel: "flag_blackout" }, shows: ["Lower BLACKOUT_BEFORE_MINUTES", "Raise BLACKOUT_AFTER_MINUTES", "30–240 minutes, step 15", "0–90 minutes, step 15", "135 min", "BLACKOUT_BEFORE_MINUTES: 120 → 135"] },
@@ -1223,7 +1250,7 @@ const GATING_VIEWS: Entry[] = [
   // PR-G2.6: STRATEGY_VETOES_OFF on the No veto node: one toggle per veto, the confirm with the key typed and the mode-evidence warning.
   { name: "GatingPanelVetoes", View: gatingPanel({ sel: "no_veto" }), fixture: { sel: "no_veto" },
     shows: ["STRATEGY_VETOES_OFF (vetoes on)", "FS1 · owner", "in force <span class=\"mono text-fg\">prophet,gmi,swing_sentiment</span>", "allowed any of prophet, gmi, swing_sentiment", "A lit veto is on and blocks its side",
-      "aria-pressed=\"true\"", ">swing_sentiment<", "Not an era switch."], hides: ["Type the key to confirm", "FS1: changes on Feature switches"] },
+      "aria-pressed=\"true\"", ">swing_sentiment<", "Not an era switch."], hides: ["Type the key to confirm", "FS1: changes on Feature Switches"] },
   { name: "GatingPanelVetoesConfirm", View: gatingPanel({ sel: "no_veto", pending: { kind: "fs1", key: "STRATEGY_VETOES_OFF", value: ["gmi", "swing_sentiment"] } }), fixture: { sel: "no_veto" },
     shows: ["Change strategy vetoes?", "STRATEGY_VETOES_OFF: prophet,gmi,swing_sentiment → gmi,swing_sentiment", "veto off: prophet", "Type the key to confirm", "placeholder=\"STRATEGY_VETOES_OFF\"", "Restarts mode evidence.", "· off", "Confirm change"] },
   { name: "GatingPanelVetoesAllOff", View: gatingPanel({ sel: "no_veto", pending: { kind: "fs1", key: "STRATEGY_VETOES_OFF", value: [] } }), fixture: { sel: "no_veto" },
@@ -1240,15 +1267,15 @@ const GATING_VIEWS: Entry[] = [
     shows: ["Owner only", "prophet,gmi,swing_sentiment"], hides: ["the tokens on", "Type the key to confirm", "A lit veto"] },
   // Gating phase 2, item 7 (read only): the witness weights on the Quorum node.
   { name: "GatingPanelWeights", View: gatingWeights(WE), fixture: {},
-    shows: ["Witness weights", "set <span class=\"mono text-fg\">ww:", "set by the tuner since 14:00 UTC · 21:00 GMT+7", "tuner auto: the tuner is running normally; an hourly sweep may move one witness at a time", "Nothing is pinned, so the tuner runs normally.", "against B-11: daily room up from 12.6% to 19%",
-      "Daily room", ">19.0%<", ">12.6%<", "+6.3 pts", "Session<span class=\"ml-1 text-[10.5px] text-muted\">fixed</span>", "sum 1", "each tuned witness 2.0%–28.0%",
-      "replay over 21 days: 1612 decisions, 1540 scored · the active set 54.2% right, 402 entries · fidelity 98.6%", "Arms one step away: 23, 3 with a sample",
+    shows: ["Witness weights", "set <span class=\"mono text-fg\">ww:", "set by the tuner since 14:00 UTC · 21:00 GMT+7", "tuner auto: the tuner is running normally; an hourly sweep may move one witness at a time", "Nothing is pinned, so the tuner runs normally.", "against B-11: daily room up from 13.5% to 20.2%",
+      "Daily room", ">20.2%<", ">13.5%<", "+6.7 pts", "sum 1", "each tuned witness 1.0%–28.0%",
+      "replay over 21 days: 1612 decisions, 1540 scored · the active set 54.2% right, 402 entries · fidelity 98.6%", "Arms one step away: 35, 2 with a sample",
       "better on discovery, failed the holdout", "56.1% right against 54.2% for the active set, 52 of 1540 decided differently · Holm p 0.05",
       "reverse shadow since the last move: 380 decisions, the set before 53.1% right against 54.8% for the active set (p 0.31)", "activated by the tuner", "Set weights manually", "writes POST /omega/api/witness-weights after a preview and the confirm",
       "cooldown: the tuner&#x27;s next automatic activation no earlier than 6 Dec 14:00 UTC · 6 Dec 21:00 GMT+7 (7 days after its own last change; your pin starts none; a rollback may still come earlier)"],
-    hides: ["Confirm change", "Witness weights: active against B-11\" aria-pressed", "Auto-tuning paused", "Impact preview", "seeded by the owner", "Resume"] },
+    hides: ["Confirm change", "Witness weights: active against B-11\" aria-pressed", "Auto-tuning paused", "Impact preview", "seeded by the owner", "Resume", "text-muted\">fixed</span>"] },
   { name: "GatingPanelWeightsFrozen", View: gatingWeights(weightingFrozen), fixture: {},
-    shows: ["set by B-11 default", "tuner frozen at the B-11 set (WITNESS_TUNING_MODE default)", "No arms: the tuner does not replay while it is frozen", ">12.6%<", "The owner&#x27;s pin is refused while the tuner is frozen"], hides: ["against B-11:", "reverse shadow since the last move", "Last changes", "Set weights manually"] },
+    shows: ["set by B-11 default", "tuner frozen at the B-11 set (WITNESS_TUNING_MODE default)", "No arms: the tuner does not replay while it is frozen", ">13.5%<", "The owner&#x27;s pin is refused while the tuner is frozen"], hides: ["against B-11:", "reverse shadow since the last move", "Last changes", "Set weights manually"] },
   { name: "GatingPanelWeightsOff", View: gatingWeights(WEIGHTS_OFF), fixture: {},
     shows: ["tuner off: GLOBAL_DECISION_WEIGHTED is off, so the base set of 8 counts", "set by base set (unweighted)", ">16.7%<", "not counted", "No arms: the tuner does not replay while it is off", "The owner&#x27;s pin is refused while GLOBAL_DECISION_WEIGHTED is off"], hides: ["Set weights manually"] },
   { name: "GatingPanelWeightsLoading", View: gatingWeights(undefined), fixture: {}, shows: ["Reading the witness weights…"] },
@@ -1257,20 +1284,20 @@ const GATING_VIEWS: Entry[] = [
   // Item 7 (#837): the owner's pin. The draft (sliders, typed shares, locks, the sum and the bounds), the impact preview beside
   // the pin's own preview, the confirm with WEIGHTS typed, a refusal, the pinned set the tuner keeps running from, and the set
   // that replaced it (2026-12-04: no resume).
-  { name: "GatingPanelWeightsEdit", View: gatingWeights(WE, true, null, { edit: true, draft: OWNER_DRAFT, locked: ["CALENDAR"] }), fixture: {},
-    shows: ["Set weights manually", "draft · not saved", "aria-label=\"Daily room weight\"", "aria-label=\"Lock Calendar\"", "aria-pressed=\"true\" aria-label=\"Lock Calendar\"", "fixed 2.0% · context only",
-      "sum 1.000", "1 locked", "inside the bounds and summing to 1: the server checks it again", "replay over", "Preview impact", "Reset to current", "now 19.0%"],
+  { name: "GatingPanelWeightsEdit", View: gatingWeights(WE, true, null, { edit: true, draft: OWNER_DRAFT, locked: ["MACRO_CALENDAR"] }), fixture: {},
+    shows: ["Set weights manually", "draft · not saved", "aria-label=\"Daily room weight\"", "aria-label=\"Lock Macro: calendar\"", "aria-pressed=\"true\" aria-label=\"Lock Macro: calendar\"", "aria-label=\"Session weight\"",
+      "sum 1.000", "1 locked", "inside the bounds and summing to 1: the server checks it again", "replay over", "Preview impact", "Reset to current", "now 20.2%"],
     hides: ["Arms one step away", "Pin this set", "Type WEIGHTS to confirm"] },
-  { name: "GatingPanelWeightsInvalid", View: gatingWeights(WE, true, null, { edit: true, draft: { ...OWNER_DRAFT, D1: 0.31, SESSION: 0.03 } }), fixture: {},
-    shows: ["Daily room outside 2.0%–28.0%", "Session is fixed at 2.0%", "sum 1."], hides: ["inside the bounds and summing to 1"] },
+  { name: "GatingPanelWeightsInvalid", View: gatingWeights(WE, true, null, { edit: true, draft: { ...OWNER_DRAFT, D1: 0.31, MACRO_CALENDAR: 0.001 } }), fixture: {},
+    shows: ["Daily room outside 1.0%–28.0%", "Macro: calendar outside 0.5%–28.0%", "sum 1."], hides: ["inside the bounds and summing to 1", "is fixed at"] },
   { name: "GatingPanelWeightsImpact", View: gatingWeights(WE, true, null, { edit: true, draft: OWNER_DRAFT, preview: PP, impact: IMP }), fixture: {},
-    shows: ["Impact preview", "replay from stored decisions, an estimate", "1612 stored decisions over the last 21 days", "intraday<span class=\"ml-1 text-[10px] text-ok\">in force</span>", "+11</span> <span class=\"text-fault\">−7",
-      "The stance changes on 26 of 1612: SELL → WAIT 7 · BUY → WAIT 7 · SELL → BUY 4", "Your set reads 0.4 pts under the active set on the tuner&#x27;s own replay (52.7% against 53.1% right over 1612 paired decisions; 2 better, 10 worse, p 1.00). Not better on the tuner&#x27;s sign test.",
-      "Your set reads worse than the active set", "replay fidelity 98.1%", "18 arms around your set", "Only the quorum check is recomputed", "Back to edit", "Pin this set…"],
+    shows: ["Impact preview", "replay from stored decisions, an estimate", "1612 stored decisions over the last 21 days", "intraday<span class=\"ml-1 text-[10px] text-ok\">in force</span>", "+9</span> <span class=\"text-fault\">−4",
+      "The stance changes on 13 of 1612: SELL → WAIT 6 · WAIT → BUY 4 · WAIT → SELL 2 · BUY → WAIT 1.", "Your set reads level with the active set on the tuner&#x27;s own replay (53.8% against 53.8% right over 1612 paired decisions; 3 better, 2 worse, p 0.50). Not better on the tuner&#x27;s sign test.",
+      "replay fidelity 98.4%", "35 arms around your set", "Only the quorum check is recomputed", "Back to edit", "Pin this set…"],
     hides: ["Type WEIGHTS to confirm"] },
   { name: "GatingPanelWeightsConfirm", View: gatingWeights(WE, true, null, { edit: true, draft: OWNER_DRAFT, preview: PP, impact: IMP, confirm: true }), fixture: {},
-    shows: ["Pin the witness weights to your set?", "(the tuner) → ww:8a07a2cb (owner) · 13 witnesses change", "what changes: 1-hour room up from 11.7% to 16.4%",
-      "quorum checks flip and 26 stances change; your set 52.7% right against 53.1% for the active set (worse on the tuner&#x27;s own replay)",
+    shows: ["Pin the witness weights to your set?", "(the tuner) → ww:867e8f11 (owner) · 18 witnesses change", "what changes: 1-hour room up from 12.4% to 17.4%",
+      "quorum checks flip and 13 stances change; your set 53.8% right against 53.8% for the active set",
       "the tuner keeps running from your set: its arms are drawn around it, an hourly sweep replaces it only with a set better on discovery and holdout (Holm), and the reverse shadow may roll it back to the set before the pin (the set in force now,",
       "cooldown: the tuner&#x27;s next automatic activation no earlier than 6 Dec 14:00 UTC · 6 Dec 21:00 GMT+7 (7 days after its own last change; your pin starts none; a rollback may still come earlier)",
       "witness_weights_pinned", "Type WEIGHTS to confirm", "placeholder=\"WEIGHTS\"", "Pin weights"],
@@ -1279,20 +1306,20 @@ const GATING_VIEWS: Entry[] = [
   { name: "GatingPanelWeightsConfirmNoCooldown", View: gatingWeights(WE, true, null, { edit: true, draft: OWNER_DRAFT, preview: { ...PP, cooldown_until: null }, impact: IMP, confirm: true }), fixture: {},
     shows: ["no cooldown: the tuner may replace your set from its next sweep, only with a set better on discovery and holdout", "Type WEIGHTS to confirm"], hides: ["auto-tuning pauses", "Resume"] },
   { name: "GatingPanelWeightsStale", View: gatingWeights(WE, true, null, { edit: true, draft: OWNER_DRAFT, preview: { ...PP, from: "ww:0b0b0b0b" }, impact: IMP, confirm: true, status: { phase: "failed", error: "stale" } }), fixture: {},
-    shows: ["stale: the set in force moved since the preview", "ww:0b0b0b0b (the tuner) → ww:8a07a2cb", "Pin weights"] },
+    shows: ["stale: the set in force moved since the preview", "ww:0b0b0b0b (the tuner) → ww:867e8f11", "Pin weights"] },
   { name: "GatingPanelWeightsRefused", View: gatingWeights(WE, true, null, { edit: true, draft: OWNER_DRAFT, error: "tuning_frozen" }), fixture: {},
     shows: ["refused ", "tuning_frozen: WITNESS_TUNING_MODE is default"] },
   { name: "GatingPanelWeightsPinned", View: gatingWeights(WP), fixture: {},
     shows: ["owner pin", "set by the owner since 08:15 UTC · 15:15 GMT+7", "tuner running from the owner&#x27;s set: an hourly sweep replaces it only with a set better on discovery and holdout (Holm), and the reverse shadow may roll it back to the set before the pin",
-      "The owner&#x27;s set, active since 2 Dec 08:15 UTC · 2 Dec 15:15 GMT+7; the tuner keeps running from it and replaces it only with a set better on discovery and holdout", "the set before the pin <span class=\"mono\">ww:fc13d536</span>",
-      "cooldown: the tuner&#x27;s next automatic activation no earlier than 6 Dec 14:00 UTC · 6 Dec 21:00 GMT+7 (7 days after its own last change; your pin starts none; a rollback may still come earlier)", ">before pin<", ">16.4%<", "+4.7 pts", "Arms around the owner&#x27;s set: 18, 0 with a sample",
+      "The owner&#x27;s set, active since 2 Dec 08:15 UTC · 2 Dec 15:15 GMT+7; the tuner keeps running from it and replaces it only with a set better on discovery and holdout", "the set before the pin <span class=\"mono\">ww:ebd24841</span>",
+      "cooldown: the tuner&#x27;s next automatic activation no earlier than 6 Dec 14:00 UTC · 6 Dec 21:00 GMT+7 (7 days after its own last change; your pin starts none; a rollback may still come earlier)", ">before pin<", ">17.4%<", "+5.0 pts", "Arms around the owner&#x27;s set: 35, 0 with a sample",
       "reverse shadow since the last move: 104 decisions, the set before 53.8% right against 54.5% for the active set (p 1.00)", "pinned by the owner", "Set weights manually"],
     hides: ["Resume", "paused", "seeded by the owner"] },
   { name: "GatingPanelWeightsPinnedViewer", View: gatingWeights(WP, false), fixture: {}, shows: ["owner pin", "The owner&#x27;s set, active since", "Owner only: viewer.can_control is false"], hides: ["Resume", "Set weights manually"] },
   // 2026-12-04: the tuner replaced the owner's set with a better arm at its sweep; the set in force is the tuner's, the owner's seed is information.
   { name: "GatingPanelWeightsSeeded", View: gatingWeights(WS), fixture: {},
-    shows: ["set by the tuner since 14:06 UTC · 21:06 GMT+7", "tuner auto: the tuner is running normally", "seeded by the owner&#x27;s set <span class=\"mono\">ww:8a07a2cb</span> (set 2 Dec 08:15 UTC · 2 Dec 15:15 GMT+7); the tuner replaced it at 6 Dec 14:06 UTC · 6 Dec 21:06 GMT+7",
-      "cooldown: the tuner&#x27;s next automatic activation no earlier than 13 Dec 14:06 UTC · 13 Dec 21:06 GMT+7", "Arms one step away: 22", "activated by the tuner", "reverse shadow since the last move: 76 decisions", "Set weights manually"],
+    shows: ["set by the tuner since 14:06 UTC · 21:06 GMT+7", "tuner auto: the tuner is running normally", "seeded by the owner&#x27;s set <span class=\"mono\">ww:867e8f11</span> (set 2 Dec 08:15 UTC · 2 Dec 15:15 GMT+7); the tuner replaced it at 6 Dec 14:06 UTC · 6 Dec 21:06 GMT+7",
+      "cooldown: the tuner&#x27;s next automatic activation no earlier than 13 Dec 14:06 UTC · 13 Dec 21:06 GMT+7", "Arms one step away: 35", "activated by the tuner", "reverse shadow since the last move: 76 decisions", "Set weights manually"],
     hides: ["owner pin", "The owner&#x27;s set, active since", "Resume", ">before pin<"] },
   { name: "GatingPanelWeightsSaved", View: gatingWeights(WP, true, null, { status: { phase: "saved", at: Date.parse("2026-12-02T08:15:00Z") } }), fixture: {}, shows: ["saved 08:15 UTC · 15:15 GMT+7", "· owner"] },
   { name: "GatingPanelWeightsOlder", View: gatingWeights({ ...WE, owner_pin: undefined }), fixture: {}, shows: ["Read only. This read carries no owner_pin"], hides: ["Set weights manually"] },
@@ -1309,10 +1336,10 @@ const GATING_VIEWS: Entry[] = [
     shows: ["AMD_CORROBORATION_MODE", "never a block", "▲ counter-absorption · ▼ corroborated (gmi_absorption) · footprint SELL WALL LIMIT", "30d: 2 corroborated · 2 uncorroborated · 3 counter-absorption cautions"] },
   { name: "GatingMss", View: ({ d }) => <GatingView d={d} canControl />, fixture: GATING_MSS, shows: ["MSS witness", "▼ lean"] },
   { name: "GatingMssPanel", View: ({ d }) => <GatingView d={GATING_MSS} canControl initial={{ sel: typeof d?.sel === "string" ? d.sel : "mss_witness" }} />, fixture: { sel: "mss_witness" },
-    shows: ["MSS_WITNESS_MODE", "mss-witness.mjs · mssReading · decision-engine.mjs assess", "data-mss-table", 'data-mss-tf="15m"', 'data-mss-tf="1D"', "0 (fitted: mss-witness-study-v1)", "no significant value", "7d: 412 decisions · with a fresh MSS 288 · would change 0 (to BUY 0 · to SELL 0 · to WAIT 0)", "FS1: changes on Feature switches"] },
+    shows: ["MSS_WITNESS_MODE", "mss-witness.mjs · mssReading · decision-engine.mjs assess", "data-mss-table", 'data-mss-tf="15m"', 'data-mss-tf="1D"', "0 (fitted: mss-witness-study-v1)", "no significant value", "7d: 412 decisions · with a fresh MSS 288 · would change 0 (to BUY 0 · to SELL 0 · to WAIT 0)", "FS1: changes on Feature Switches"] },
   { name: "GatingIct", View: ({ d }) => <GatingView d={d} canControl />, fixture: GATING_ICT, shows: ["ICT setup", "conflict"] },
   { name: "GatingIctPanel", View: ({ d }) => <GatingView d={GATING_ICT} canControl initial={{ sel: typeof d?.sel === "string" ? d.sel : "ict_setup" }} />, fixture: { sel: "ict_setup" },
-    shows: ["ICT_SETUP_MODE", "ict-setup.mjs · analyzeIctSetup · decision-engine.mjs assess", "ict_sweep_mss (never live)", "FS1: changes on Feature switches",
+    shows: ["ICT_SETUP_MODE", "ict-setup.mjs · analyzeIctSetup · decision-engine.mjs assess", "ict_sweep_mss (never live)", "FS1: changes on Feature Switches",
       "▼ bearish · in FVG / OTE", "with the H1/H4 trend", "swept equal highs 4 bars ago (lens B agrees)", "kill zone london", "invalidation 3.43 ATR away", "the BUY conflicts with it (a caution in on)"] },
   { name: "GatingAmdHeld", View: ({ d }) => <GatingView d={d} canControl />, fixture: GATING_AMD_HELD, shows: ["AMD manipulation guard", "held"] },
   { name: "GatingPanelAmdHeld", View: gatingPanel({ sel: "amd_guard" }, true, GATING_AMD_HELD), fixture: { sel: "amd_guard" }, shows: ["held the BUY back (amd_manipulation_active)"] },
@@ -1320,7 +1347,7 @@ const GATING_VIEWS: Entry[] = [
   { name: "GatingPanelSmc", View: gatingPanel({ sel: "smc_confirm" }), fixture: { sel: "smc_confirm" }, shows: ["SMC_CONFIRM_MODE", "off: computes nothing", "Rule D1"] },
   // PR-RFC2b: the harmonic PRZ switch and the latest decision's record, read only (gating-prz.json: the real record-mode telemetry).
   { name: "GatingPrz", View: ({ d }) => <GatingView d={d} canControl />, fixture: gatingPrz, shows: ["Harmonic PRZ levels", "HARMONIC_PRZ_LEVEL_MODE"], hides: GATING_PRICES },
-  { name: "GatingPanelPrz", View: gatingPanel({ sel: "harmonic_prz" }, true, gatingPrz), fixture: { sel: "harmonic_prz" }, shows: ["HARMONIC_PRZ_LEVEL_MODE", "record only, the key levels as off", "1 waypoint", "10 rejected of 11", "no PRZ Caution", "FS1: changes on Feature switches"], hides: ["Confirm change"] },
+  { name: "GatingPanelPrz", View: gatingPanel({ sel: "harmonic_prz" }, true, gatingPrz), fixture: { sel: "harmonic_prz" }, shows: ["HARMONIC_PRZ_LEVEL_MODE", "record only, the key levels as off", "1 waypoint", "10 rejected of 11", "no PRZ Caution", "FS1: changes on Feature Switches"], hides: ["Confirm change"] },
   { name: "GatingPanelPrzNone", View: gatingPanel({ sel: "harmonic_prz" }), fixture: { sel: "harmonic_prz" }, shows: ["HARMONIC_PRZ_LEVEL_MODE", "the latest decision carries no harmonic PRZ record"] },
   { name: "GatingPanelTrigger", View: gatingPanel({ sel: "entry_trigger" }), fixture: { sel: "entry_trigger" }, shows: ["the stance is WAIT", "waiting for a verified 5m (or 15m) Prophet buy confirmation", "waiting for a verified 5m (or 15m) Prophet sell confirmation"] },
   { name: "GatingPanelWitness", View: gatingPanel({ sel: "w_LIQUIDITY" }), fixture: { sel: "w_LIQUIDITY" }, shows: ["no · council only, not counted", "auto-tuned (phase 2)"] },
@@ -1333,12 +1360,101 @@ const GATING_VIEWS: Entry[] = [
   { name: "GatingGraph", View: ({ d }) => <GatingView d={GM} canControl initial={{ view: "graph", mode: typeof d?.mode === "string" ? d.mode : "swing" }} />, fixture: { mode: "swing" }, shows: ["&gt; 60% or lean ≥ 0.20", "swing"] }
 ];
 
+
+/**
+ * N1-B and N1-C (owner 2026-12-05, relayed): the account menu (Owner and Viewer, open), the sidebar as a viewer (no
+ * Execution) and as the owner, the Owner only page (denied and checking), and the header's TradingView widget frames
+ * (the quote and the tape; the real widget does not render in a static render: the frame, its URL and the attribution do).
+ */
+const N1_NOOP = () => {};
+/** War Room 2026-12-05: the next-event card over an /api/calendar body, and the header's running line over its items. */
+const WR_NOW = Date.parse("2026-12-04T14:03:00Z");
+const wrIso = (m: number) => new Date(WR_NOW + m * 60_000).toISOString();
+const WR_CAL = { fetched_at: wrIso(-30), risk: { active: [] }, events: [
+  { title: "ISM Services PMI", time: wrIso(-120), currency: "USD", impact: "High", forecast: "52.0", previous: "51.5" },
+  { title: "Non-Farm Employment Change", time: wrIso(87), currency: "USD", impact: "High", forecast: "180K", previous: "227K", projection: { gold_if_above_forecast: -1, gold_if_below_forecast: 1 } },
+  { title: "German Factory Orders", time: wrIso(30), currency: "EUR", impact: "High", forecast: "0.5%", previous: "1.1%" }
+] };
+const WR_ORG = { status: "ok", organism: { market_state: "open", decision_engine: { enabled: true, latest_decided_at: wrIso(-3) }, omega: { control_mode: "active", ea_connected: true, ea_heartbeat_age_ms: 12_000, bridge_connected: true, bridge_sync_age_ms: 8_000 } } };
+const WR_ALERTS = { open: [{ kind: "calendar_value_missing", severity: "late" }], resolved_24h: [] };
+const WR_LANES = [{ key: "pull", label: "Pull adapter", tone: "late" as const, detail: "last bar 9m ago" }, { key: "ai", label: "AI Worker", tone: "ok" as const, detail: "ok" }];
+const WR_VIEWS: Entry[] = [
+  { name: "WrNextEvent", View: ({ d }) => <NextEventView v={d} now={WR_NOW} />, fixture: WR_CAL, shows: ["Next event", "Non-Farm Employment Change", "in 1h 27m", "Fri 04 Dec 15:30 UTC</span><span>USD</span><span>high impact", "180K", "227K", "gold ▼", "gold ▲", "no event risk", 'href="/#/calendar"'], hides: ["ISM Services PMI", "German Factory Orders"] },
+  { name: "WrNextEventRisk", View: ({ d }) => <NextEventView v={d} now={WR_NOW} />, fixture: { ...WR_CAL, risk: { active: [WR_CAL.events[1]] } }, shows: ["event risk"], hides: ["no event risk"] },
+  { name: "WrNextEventNone", View: ({ d }) => <NextEventView v={d} now={WR_NOW} />, fixture: { fetched_at: wrIso(-30), events: [WR_CAL.events[0]] }, shows: ["No high-impact USD event ahead this week."] },
+  { name: "WrMarqueeOwner", View: ({ d }) => <StatusMarqueeView items={tickerItems({ now: WR_NOW, owner: true, organism: d, alerts: WR_ALERTS, health: { items: WR_LANES, readFailed: [] }, feedFallback: { mode: "auto" }, shadow: { mode: "on" } })} />, fixture: WR_ORG,
+    shows: ['role="status"', "Market open", "Decision Engine on · last decision 3m ago", "Omega control active", "EA heartbeat fresh · 12s", "Bridge synced 8s ago", "MT5 fallback auto", "Shadow mode on", "Priority Queue 1 open · Calendar value missing", "Pull adapter last bar 9m ago", "nexus-marquee-track", 'aria-hidden="true"'], hides: ["AI Worker"] },
+  { name: "WrMarqueeViewer", View: ({ d }) => <StatusMarqueeView items={tickerItems({ now: WR_NOW, owner: false, organism: d, alerts: { open: [] }, health: { items: [WR_LANES[1]], readFailed: [] } })} />, fixture: WR_ORG,
+    shows: ["Market open", "Decision Engine on", "Priority Queue clear", "All lanes healthy"], hides: ["Omega", "EA heartbeat", "Bridge", "MT5 fallback", "Shadow mode"] },
+  { name: "WrMarqueeEmpty", View: () => <StatusMarqueeView items={[]} />, fixture: {}, shows: ["System status loading"], hides: ["nexus-marquee-track"] }
+];
+
+const N1_VIEWS: Entry[] = [
+  { name: "N1AccountOwner", View: () => <AccountMenu role="owner" variant="header" initialOpen />, fixture: {}, shows: ["Owner", "Switch account", "Sign out", 'href="/cdn-cgi/access/logout"', 'href="/account/switch"', 'role="menu"', 'aria-expanded="true"', "Signed in as owner"], hides: ["@", "Viewer"] },
+  { name: "N1AccountViewer", View: () => <AccountMenu role="viewer" variant="mobile" initialOpen />, fixture: {}, shows: ["Viewer", "Switch account", "Sign out", "Signed in as viewer"], hides: ["@", "Owner"] },
+  { name: "N1AccountClosed", View: () => <AccountMenu role="checking" variant="mobile" />, fixture: {}, shows: ["Checking", 'aria-expanded="false"'], hides: ['role="menu"'] },
+  { name: "N1SideNavViewer", View: () => <SideNav current="" mobile={false} choices={{}} onToggle={N1_NOOP} navigate={N1_NOOP} role="viewer" />, fixture: {}, shows: ["Command", "War Room", "Fundamental · 4", "System · 4"], hides: ["Execution", "Omega", "Risk Gates", "#/gating"] },
+  { name: "N1SideNavChecking", View: () => <SideNav current="" mobile={true} choices={{}} onToggle={N1_NOOP} navigate={N1_NOOP} role="checking" />, fixture: {}, shows: ["Command"], hides: ["Execution", "Risk Gates"] },
+  { name: "N1SideNavOwner", View: () => <SideNav current="gating" mobile={false} choices={{}} onToggle={N1_NOOP} navigate={N1_NOOP} role="owner" />, fixture: {}, shows: ["Execution", ">Omega</a>", ">Risk Gates</a>", 'aria-current="page"'] },
+  { name: "N1OwnerOnly", View: () => <OwnerOnly role="viewer" page="Risk Gates" />, fixture: {}, shows: ["Owner only", "Execution › Risk Gates", "Risk Gates is for the owner", "Back to War Room", "Sign out", "Switch account"], hides: ["Checking access"] },
+  { name: "N1OwnerOnlyOmega", View: () => <OwnerOnly role="viewer" page="Omega" />, fixture: {}, shows: ["Owner only", "Omega is for the owner"] },
+  { name: "N1TvQuote", View: () => <TvQuote />, fixture: {}, shows: ['<iframe src="https://www.tradingview-widget.com/embed-widget/single-quote/?locale=en#', "OANDA%3AXAUUSD", "%22colorTheme%22%3A%22dark%22", "%22isTransparent%22%3Atrue", "%22page-uri%22", 'title="XAUUSD quote by TradingView"', 'data-tv-widget="quote"'], hides: ["<script", "/api/ohlcv", "quote by TradingView</a>", "<a "] },
+  { name: "N1TvTape", View: () => <TvQuote kind="tape" />, fixture: {}, shows: ["/embed-widget/ticker-tape/?locale=en#", "TVC%3ADXY", "TVC%3AUS10Y", "TVC%3AUSOIL", 'data-tv-widget="tape"'], hides: ["<script"] },
+  { name: "N1OwnerChecking", View: () => <OwnerOnly role="checking" page="Omega" />, fixture: {}, shows: ["Checking access", 'data-owner-only="checking"'], hides: ["Owner only", "Sign out"] },
+];
+
+// N2, Fundamental › News: the five tabs' pure views over synthetic bodies of the AI Worker's news reads.
+const N2_VIEWS: Entry[] = [
+  { name: "N2Tabs", View: () => <NewsTabs tab="headlines" />, fixture: {}, shows: ['aria-label="News"', 'href="/#/news"', 'href="/#/news/headlines"', 'href="/#/news/hourly"', 'href="/#/news/shadow"', 'href="/#/news/sources"', 'aria-current="page"', ">Headlines</a>"] },
+  { name: "N2Today", View: ({ d }) => <NewsTodayView d={d?.daily} />, fixture: n2Daily, shows: ['data-news-tab="today"', "Today&#x27;s news", "Gold leans bullish", "Central bank buying stays firm", "Gold ▲ +0.8%", "DXY ▼ -0.3%", "WTI · 0%", "USDT mcap —", "6 headlines", "1 geopolitical", "never an order", 'href="/#/calendar"'], hides: ["CorrectionControl", "ev:"] },
+  { name: "N2TodayNone", View: () => <NewsTodayView d={null} />, fixture: {}, shows: ["No news analysis yet."] },
+  { name: "N2HeadlinesAll", View: ({ d }) => <HeadlinesView d={d?.daily} />, fixture: n2Daily, shows: ['data-news-tab="headlines"', 'aria-pressed="true"', "Fed officials signal patience", "A slower path for real yields supports gold.", "Markets await US jobs report", "untagged", 'rel="noopener noreferrer"', "Oil flat as OPEC+ holds output"], hides: ["javascript:"] },
+  { name: "N2HeadlinesBear", View: ({ d }) => <HeadlinesView d={d?.daily} filter="BEARISH" />, fixture: n2Daily, shows: ["Dollar steadies ahead of payrolls"], hides: ["Fed officials signal patience", "Markets await US jobs report"] },
+  { name: "N2HeadlinesGeo", View: ({ d }) => <HeadlinesView d={d?.daily} filter="geopolitics" />, fixture: n2Daily, shows: ["Missile strikes in the Middle East lift safe-haven demand", "Geopolitics", "Escalation supports gold as a safe haven."], hides: ["Dollar steadies ahead of payrolls"] },
+  { name: "N2HeadlinesGeoNone", View: ({ d }) => <HeadlinesView d={{ ...d?.daily, items: (d?.daily?.items ?? []).filter((i: any) => !i?.symbols?.includes?.("GEOPOLITICS")) }} filter="geopolitics" />, fixture: n2Daily, shows: ["No geopolitical headline in this window.", "Geopolitics <span"], hides: ["Missile strikes"] },
+  { name: "N2HeadlinesEmpty", View: () => <HeadlinesView d={{ items: [] }} />, fixture: {}, shows: ["No headlines in this window."] },
+  { name: "N2Hourly", View: ({ d }) => <HourlyView list={d} />, fixture: n2Hourly, shows: ['data-news-tab="hourly"', "12-04 13:00 UTC", "none (ingest only)", ">7<", 'aria-expanded="false"'], hides: ["data-news-detail"] },
+  { name: "N2HourlyOpen", View: ({ d }) => <HourlyView list={n2Hourly} open="news:2026-12-04T13" detail={d} />, fixture: n2Analysis, shows: ['data-news-detail="news:2026-12-04T13"', ">Hide<", "stores its headlines only", "rss:fed-watch · 2", "gdelt · 1", "Gold holds gains in Asia"], hides: ["Analyst ·"] },
+  { name: "N2HourlyModel", View: ({ d }) => <HourlyView list={n2Hourly} open="news:2026-12-04T13" detail={{ ...d, analyst_model: "analyst-model", analyst_output: "Gold bid on softer yields." }} />, fixture: n2Analysis, shows: ["Analyst · analyst-model", "Gold bid on softer yields."], hides: ["stores its headlines only", "Counselor"] },
+  { name: "N2HourlyNone", View: () => <HourlyView list={{ items: [] }} />, fixture: {}, shows: ["No hourly news ingest yet."] },
+  { name: "N2Shadow", View: ({ d }) => <ShadowView s={d} />, fixture: n2Shadow, shows: ['data-news-tab="shadow"', "1 day compared", "gold <b", ">100%<", ">50%<", "no live TradingView headlines (the news no longer reads them: RSS and GDELT)", "compared", "Fed patience · CB buying", "2026-11-20"] },
+  { name: "N2ShadowNone", View: () => <ShadowView s={null} />, fixture: {}, shows: ["not compared yet", "No comparison yet."] }
+];
+
+// N2a (owner 2026-12-06: "tab news juga harus tetap ada seperti sebelumnya ... History news sekarang malah hilang"): the War
+// Room's News tab, first and open on load, with the day's whole headline history; Fundamental › News is the breakdown.
+const N2A_VIEWS: Entry[] = [
+  { name: "N2aWarRoomNewsTab", View: ({ d }) => (d?.daily ? <NewsTab d={d.daily} /> : null), fixture: n2Daily, shows: ["News conclusion", "Gold leans bullish", "6 headlines", "Fed officials signal patience", "Markets await US jobs report", "A slower path for real yields supports gold.", "untagged", 'href="/#/news"'] }
+];
+
+// WR2 (owner "Ok semua", 2026-12-06): the witness board and the Macro witness over synthetic decisions (no price), before
+// and after the engine's SW1/SW1b (STRATEGY as context; MACRO and MACRO_DRIVERS merged): the UI reads counts and parts.
+// N3 (owner 2026-12-06): Fundamental › Analysis and Technical › Analysis over #882's sample record (placeholder ids, no
+// price) and the views' own fixtures: the parts, each chart's drawing and legend, a missing ref, the 1m/5m harmonics.
+const N3_VIEWS: Entry[] = [
+  { name: "N3TechnicalSw2", View: ({ d }) => <TechnicalAnalysisView parts={d} patterns={n3Patterns} harmonics={n3Harmonics} orb={n3Orb} />, fixture: n3Sample, shows: ["Technical witness", "Weight split", "Trend by timeframe", 'data-tf-chart="15m"', 'data-tf-chart="1D"', "1m and 5m harmonics"] },
+  { name: "N3TechnicalJoined", View: ({ d }) => <TechnicalAnalysisView parts={d} patterns={n3Patterns} harmonics={n3Harmonics} orb={n3Orb} />, fixture: n3Joined, shows: ["stale, left out", "not in the view now: nothing drawn"] },
+  { name: "N3TechnicalBeforeSw2", View: () => <TechnicalAnalysisView parts={{ error: "Not found" }} patterns={n3Patterns} harmonics={n3Harmonics} orb={n3Orb} />, fixture: {}, shows: ["arrives with the engine&#x27;s SW2", 'data-tf-chart="4H"'] },
+  { name: "N3FastHarmonics", View: () => <FastHarmonicsRow view={n3Harmonics} />, fixture: {}, shows: ["1m and 5m harmonics", 'href="/#/harmonics"'] },
+  { name: "N3MacroSw2", View: ({ d }) => <MacroWitnessView witnesses={[d?.macro]} extras={{ calendar: <CalendarReleasesView cal={null} /> }} />, fixture: n3Sample, shows: ["Weight split", "Narrative, not counted", 'href="/#/news"', "Economic calendar"] }
+];
+
+const WR2_VIEWS: Entry[] = [
+  { name: "Wr2BoardBeforeSw1", View: ({ d }) => <WitnessBoard witnesses={d?.engine?.witnesses} band={d?.engine?.rules?.quorum_lean_band} />, fixture: wr2Before, shows: ["Witnesses that vote (12)", "Context, not counted (2)", ">Strategy<", "Macro 24h", 'href="/#/fundamental-analysis"', "data-witness-context"], hides: ["context, not counted"] },
+  { name: "Wr2BoardAfterSw1", View: ({ d }) => <WitnessBoard witnesses={d?.engine?.witnesses} band={d?.engine?.rules?.quorum_lean_band} />, fixture: wr2After, shows: ["Witnesses that vote (10)", "Context, not counted (3)", "context, not counted", 'href="/#/fundamental-analysis"'], hides: ["Macro 24h"] },
+  { name: "Wr2Quorum", View: ({ d }) => <QuorumMeter q={d?.engine?.quorum} need={d?.engine?.quorum?.share_needed_above} />, fixture: wr2After, shows: ["Quorum", "+24", "▲ 71%", "▼ 29%", "needs &gt; 50% a side", "bg-bull-fill", "bg-neutral-fill", "bg-bear-fill"] },
+  { name: "Wr2MacroMerged", View: ({ d }) => <MacroWitnessView witnesses={d?.engine?.witnesses} />, fixture: wr2After, shows: ["Macro witness", 'data-macro-witness="merged"', "Macro War Room", "confidence", "Drivers: DXY and US 10Y", "DXY −0.3% over 24h, US 10Y −4 bp", "Counts in the quorum"], hides: ["left out, stale", "predates the merge"] },
+  { name: "Wr2MacroStale", View: ({ d }) => <MacroWitnessView witnesses={d?.engine?.witnesses} />, fixture: wr2Stale, shows: ["left out, stale", 'data-macro-part="Drivers: DXY and US 10Y"', "opacity-50"] },
+  { name: "Wr2MacroSw2", View: ({ d }) => <MacroWitnessView witnesses={d?.engine?.witnesses} />, fixture: wr2Sw2, shows: ["Economic calendar", "Narrative, not counted", "data-macro-context", "Drivers: DXY and US 10Y"] },
+  { name: "Wr2MacroTwoCards", View: ({ d }) => <MacroWitnessView witnesses={d?.engine?.witnesses} />, fixture: wr2Before, shows: ['data-macro-witness="two-cards"', "predates the merge", "Macro War Room", "Drivers: DXY and US 10Y"] }
+];
+
 export const VIEWS: Entry[] = [
   {
     name: "ZonesHeld", View: ({ d }) => <ZonesView d={d} switches={zonesSwitches} />, fixture: zonesHeld,
-    shows: [...ZONES_PANELS, ...HELD_SPAN, "Zones", "Intelligence · Z5 · demand and supply zones", "zone readings on", "cryptophys.zones-view.v1", "03:40 UTC · 10:40 GMT+7",
-      "checked 11-24 07:22 UTC · 14:22 GMT+7", "Feature switches", "href=\"/#/switches\"", "bg-late-fill", ">clear<", "no hold", "rule:tp_typed", "rule:stop_skip", ">block<",
-      "edge +0.059", "own 43% n153 · untyped 37% n86", "+0.15R", "+0.10R vs +0.30R", "+0.05R vs +0.20R", "tripped", "Rule version tp1_kz:on+zone_ahead@1.",
+    shows: [...ZONES_PANELS, ...HELD_SPAN, "Supply &amp; Demand", "Technical · Z5 · demand and supply zones", "zone readings on", "cryptophys.zones-view.v1", "03:40 UTC · 10:40 GMT+7",
+      "checked 11-24 07:22 UTC · 14:22 GMT+7", "Feature Switches", "href=\"/#/switches\"", "bg-late-fill", ">clear<", "no hold", "rule:tp_typed", "rule:stop_skip", ">block<",
+      "edge +0.059", "own 43% n153 · untyped 37% n86", "+0.15R", "+0.10R vs +0.30R", "+0.05R vs +0.20R", "tripped", "Rule version tp1_kz:on+zone_ahead@1+witness_rule@sw2.",
       "30 days · prior 20", "▲</span> demand", "▼</span> supply", "untyped", "from_above", "All readings", ">245<", ">40%<", ">0.62<", ">0.51<", "aria-sort=\"ascending\"",
       "▲ BUY", "▼ SELL", "−0.15R", "75%", "100%", "−0.1 · 0 · +0.4R", "−0.20R", "7 days · 672 decisions", "WAIT", ">24<",
       "intent:level_source_zone", "pm:zone_trail", "−0.009R", "−0.017R", ">advisory<", ">16<", NO_EFFECT_NOTE],
@@ -1356,11 +1472,11 @@ export const VIEWS: Entry[] = [
     shows: [...ZONES_PANELS, "zone readings on", "no breaker tick yet", "The breaker ticks hourly once ZONE_READINGS is on.", "0 readings · 30 days", "Readings arrive once a decision&#x27;s 8 closed 15m bars are in.",
       "0 decisions · 7 days", "Fills from the Decision Engine&#x27;s records.", "0 zone-attributed closes · 30 days", "Fills when Omega closes a trade a zone placed or managed.", "no advisory"],
     hides: ["Checks", "All readings", "checked "] },
-  { name: "ZonesOff", View: ZonesView, fixture: zonesOffBody, shows: ["Zones", "zone readings off", "ZONE_READINGS off · nothing recorded, no hold reaches a decision", "/api/zones 404 · zone_readings_off", "Feature switches", "href=\"/#/switches\""], hides: ["zone readings on", "Zone breaker"] },
+  { name: "ZonesOff", View: ZonesView, fixture: zonesOffBody, shows: ["Supply &amp; Demand", "zone readings off", "ZONE_READINGS off · nothing recorded, no hold reaches a decision", "/api/zones 404 · zone_readings_off", "Feature Switches", "href=\"/#/switches\""], hides: ["zone readings on", "Zone breaker"] },
   { name: "ZonesUnread500", View: ({ d }) => <ZonesUnread poll={zonesUnread(`/api/zones 500 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: zonesErrorBody, shows: ["/api/zones 500 zones_unavailable", "retry 2m", "last ok", "Retry now", "zone readings on"] },
   { name: "ZonesUnread502", View: ({ d }) => <ZonesUnread poll={zonesUnread(`/api/zones 502 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: { error: "proxy_failed" }, shows: ["/api/zones 502 proxy_failed", "Retry now"], hides: ["zone readings on"] },
   { name: "ZonesStale", View: ({ d }) => <ZonesView d={d} switches={zonesSwitches} poll={zonesStale} />, fixture: zonesHeld, shows: ["stale", "Retry now", "Zone breaker", "rule:tp_typed"] },
-  { name: "ZonesLoading", View: () => <ZonesLoading />, fixture: zonesHeld, shows: ["Zones", "animate-pulse"], hides: ["zone readings"] },
+  { name: "ZonesLoading", View: () => <ZonesLoading />, fixture: zonesHeld, shows: ["Supply &amp; Demand", "animate-pulse"], hides: ["zone readings"] },
   { name: "ZonesSortedByN", View: ({ d }) => <ZonesView d={d} initialSort={{ key: "n", dir: "desc" }} />, fixture: zonesHeld, shows: ["aria-sort=\"descending\"", "All readings"] },
   // The breaker and the switches' body as the varied body, so each of their paths is nulled (the page's variants are capped).
   { name: "ZonesBreaker", View: ({ d }) => <BreakerPanel b={breakerOf({ breaker: d }, zonesSwitches)} />, fixture: ZH.breaker, shows: [...HELD_SPAN, "rule:stop_skip", "tripped"] },
@@ -1368,14 +1484,14 @@ export const VIEWS: Entry[] = [
 
   {
     name: "FS1Owner", View: SwitchesView, fixture: fs1Owner,
-    shows: [...FS1_GROUPS, "Feature switches", "Settings · owner", "3 overrides", "as of 03:40 UTC · 10:40 GMT+7", "omega_settings", "role=\"switch\"", "aria-pressed=\"true\"",
+    shows: [...FS1_GROUPS, "Feature Switches", "System · owner", "3 overrides", "as of 03:40 UTC · 10:40 GMT+7", "omega_settings", "role=\"switch\"", "aria-pressed=\"true\"",
       "Reset to config: ENTRY_ZONE_MODE", "Reset to config: CFC_MODE", "Reset to default: change_thresholds", "ZONE_SOURCES_OFF", "LIQUIDITY_WITNESS", "LENS_ROOM_LINE", "CALENDAR_CONTRARIAN",
       "aria-label=\"Emergency stop\"", ">era<", ">ev<", "2026-11-25 02:14 UTC · 09:14 GMT+7", "deploy (wrangler.jsonc)", "OMEGA_DEFAULTS"],
     hides: ["read only", "sample", "provisional", "owner@", ".com", "Reset to config: METRIC_REBUTTAL", "Reset to config: ZONE_PRIORITY", "bull"]
   },
   {
     name: "FS1Viewer", View: SwitchesView, fixture: fs1Viewer,
-    shows: [...FS1_GROUPS, "Settings · viewer", "read only", "as of 03:40 UTC · 10:40 GMT+7", "none on", "conf,tpw,limit,skip", "prophet_zone,prophet_best,whale,gabfx,gmi_flag"],
+    shows: [...FS1_GROUPS, "System · viewer", "read only", "as of 03:40 UTC · 10:40 GMT+7", "none on", "conf,tpw,limit,skip", "prophet_zone,prophet_best,whale,gabfx,gmi_flag"],
     hides: ["role=\"switch\"", "aria-pressed", "Reset to", "overrides"]
   },
   { name: "FS1Revert", View: SwitchesView, fixture: fs1Revert, shows: ["Automatic revert to classic: since 2026-11-24 08:00 UTC · 15:00 GMT+7, until 2026-12-01 08:00 UTC · 15:00 GMT+7."] },
@@ -1405,7 +1521,7 @@ export const VIEWS: Entry[] = [
   { name: "FS1SavedOmega", View: fs1Status("change_thresholds", { phase: "saved", at: FS1_SAVED_AT, changed: true, era: true }), fixture: fs1Owner, shows: ["saved", "03:41 UTC · 10:41 GMT+7 · owner · new era"] },
   ...POST_ERRORS.map((code) => ({ name: `FS1Failed_${code}`, View: fs1Status("ENTRY_ZONE_MODE", { phase: "failed", error: code }), fixture: fs1Owner, shows: [code, "role=\"alert\""] })),
   { name: "FS1FailedReply", View: ({ d }: { d: any }) => <SwitchesView d={fs1Owner} status={{ ENTRY_ZONE_MODE: { phase: "failed", error: String(d?.error ?? "read failed") } }} />, fixture: (fs1Replies as any).invalid_value, shows: ["invalid_value", "allowed: edge, on, off."] },
-  { name: "FS1Loading", View: () => <SwitchesLoading />, fixture: fs1Owner, shows: ["Feature switches", "animate-pulse"] },
+  { name: "FS1Loading", View: () => <SwitchesLoading />, fixture: fs1Owner, shows: ["Feature Switches", "animate-pulse"] },
   { name: "FS1GetError", View: ({ d }) => <PollError poll={fs1Unread(`/omega/api/feature-switches 502 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: { error: "feature_switches_failed" }, shows: ["/omega/api/feature-switches 502 feature_switches_failed", "Retry now"] },
   { name: "FS1ConfirmNormal", View: fs1Confirm(() => ({ value: "off" })), fixture: FS1_ROW("CHART_PATTERNS_MODE"), shows: ["Turn chart patterns off?", "CHART_PATTERNS_MODE: on → off", "Turn off"], hides: ["Starts a new era.", "Restarts mode evidence.", "Type the key to confirm"] },
   { name: "FS1ConfirmEra", View: fs1Confirm(() => ({ value: "off" })), fixture: FS1_ROW("reentry_1m"), shows: ["Turn 1m re-entry after a lock stop off?", "reentry_1m: on → off", "Starts a new era."] },
@@ -1496,7 +1612,7 @@ export const VIEWS: Entry[] = [
   // switch, the skip not scored with the switch named.
   {
     name: "LiquidityViewLevelReadingsOff", View: ({ d }) => <LiquidityView d={d} lens={lens} decision={decision} now={LIQUIDITY_NOW} />, fixture: levelReadingsOff,
-    shows: [...PANELS, "Level moves", LEVEL_MOVES_HINT, READINGS_OFF, 'href="/#/switches"', "Feature switches", "not scored", "LENS_LEVEL_READINGS off", "Position Manager actions"],
+    shows: [...PANELS, "Level moves", LEVEL_MOVES_HINT, READINGS_OFF, 'href="/#/switches"', "Feature Switches", "not scored", "LENS_LEVEL_READINGS off", "Position Manager actions"],
     hides: ["ladder lock", "past a lens B level", "No level move in the last 7 days.", "Not scored yet", "Not in this answer", ...PRE_BACKEND],
     missing: [NOT_FOUND]
   },
@@ -1536,7 +1652,7 @@ export const VIEWS: Entry[] = [
   { name: "PatternsUnread404", View: ({ d }) => <PatternsUnread poll={unread(`/api/chart-patterns 404 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: { error: "Not found" }, shows: ["/api/chart-patterns 404 Not found"] },
   {
     name: "OrbView", View: orbView(), fixture: orb,
-    shows: [...ORB_PANELS, "Opening range", "Intelligence · ORB agent · London and New York · 15m", ">live<", "ORB levels on", "feed scale · ATR (1H) 8.00", "window · 27 bars left", "03:00–03:45 NY", "08:00–08:45 UTC · 15:00–15:45 GMT+7", "11:45 NY",
+    shows: [...ORB_PANELS, "Opening Range (ORB)", "Technical · ORB agent · London and New York · 15m", ">live<", "ORB levels on", "feed scale · ATR (1H) 8.00", "window · 27 bars left", "03:00–03:45 NY", "08:00–08:45 UTC · 15:00–15:45 GMT+7", "11:45 NY",
       "1.25 ATR", "retesting", "2,605.50", "at price", "picked", "range event (high-impact USD 08:30 NY)", "not traded: an event inside the range", "held back", "−0.20R", "stop", "target before entry", "Charts by TradingView", "No strategy pick in the latest decision", "London high", "candidate"],
     hides: ["sample data", "provisional", "armed<", "No ORB setup yet", "undefined"],
     missing: [NOT_FOUND]
@@ -1599,7 +1715,13 @@ export const VIEWS: Entry[] = [
   ...AMD_INPUTS_VIEWS,
   ...SMC_VIEWS,
   ...AMD_TF_VIEWS,
-  ...GATING_VIEWS
+  ...GATING_VIEWS,
+  ...N1_VIEWS,
+  ...WR_VIEWS,
+  ...N2_VIEWS,
+  ...N2A_VIEWS,
+  ...WR2_VIEWS,
+  ...N3_VIEWS
 ];
 
 /**

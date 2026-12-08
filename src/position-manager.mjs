@@ -55,6 +55,7 @@
 // Here: the pure rules, the council's messages and schema, and the runner on the main Worker's 5-minute cron. Omega
 // (src/omega-engine.mjs positionManagerIntents) turns a stored action into an intent at its next sync, checking it
 // against the live price again.
+import { confDropLabel, confDropHeld } from "./tc-conf-drop.mjs";
 import { callBusModel } from "./model-call.mjs";
 import { ensureAiUsageSchema, neuronsOf, USD_PER_1K_NEURONS } from "./ai-usage.mjs";
 import { confidenceTrend } from "./agent-confidence.mjs";
@@ -156,6 +157,8 @@ export function positionFacts({ position: p, sym, openIntent, levels = [], decis
     // Under the TP ladder an outward target waits until the stop locks the ladder's TP1 (ADR-0020 Amendment 4).
     ladder_hold: ladder === true && !ladderTp1Locked({ position: p, levels: keyLevels.length ? keyLevels : null, sym, signal })
   };
+  // SW3 3b-0 (TC_CONF_DROP_MODE, src/tc-conf-drop.mjs): the decision's confluence stamp (price-free), only while it is there.
+  if (decision.tc_conf_drop && (decision.tc_conf_drop.mode === "record" || decision.tc_conf_drop.mode === "on")) out.tc = { mode: decision.tc_conf_drop.mode, dir: decision.tc_conf_drop.dir, k: decision.tc_conf_drop.k, label: confDropLabel(decision.tc_conf_drop, p.side) };
   // ADR-0020 Amendment 8: only with its switch on (`loosen` given by the runner); otherwise the facts are today's.
   if (loosen && typeof loosen === "object") out.loosen = loosenFacts(loosen, { openIntent, mode: band.mode, levels: keyLevels });
   // B17: the management level set, only with a lens B level in it (otherwise the facts are today's).
@@ -379,7 +382,8 @@ export function ruleCore(f, council, held = [], off = null) {
     // Measured reasons only. A WAIT decision is not one (owner 2026-11-19): it is said beside one, never alone.
     const reasons = [
       ...(againstReason ? [stanceOn ? `the decision is ${f.stance} on 2 decisions` : `the decision is ${f.stance}`] : []),
-      ...(f.agent_trend === "drop" ? [`the ${f.agent} confidence dropped ${f.agent_conf_prev} to ${f.agent_conf}`] : []),
+      // SW3 3b-0: under "on", a drop at a confluence with the position is no reason on its own (the others still are).
+      ...(f.agent_trend === "drop" && !confDropHeld(f.tc, f.side, againstReason || shareDrop || f.liquidity?.sweep === "against") ? [`the ${f.agent} confidence dropped ${f.agent_conf_prev} to ${f.agent_conf}`] : []),
       ...(shareDrop ? [`the quorum's ${f.side === "BUY" ? "bullish" : "bearish"} share fell ${Math.round(f.share_prev * 100)}% to ${Math.round(f.share * 100)}%`] : []),
       // The liquidity lens (RFC §6): a measured reason beside the others; the cut still needs the council's thesis.
       ...(f.liquidity?.sweep === "against" ? [sweepAgainstText(f)] : [])
@@ -514,6 +518,8 @@ export function targetPlan(f, council) {
       measured = `the quorum's share fell ${Math.round(f.share_prev * 100)}% to ${Math.round(f.share * 100)}%`;
     } else if (reason === "confidence_drop") {
       if (f.agent_trend !== "drop") return no(`the ${f.agent} confidence did not drop`);
+      // SW3 3b-0: under "on", a drop at a confluence with the position pulls the target nearer only beside the quorum's fall.
+      if (confDropHeld(f.tc, f.side, f.share != null && f.share_prev != null && f.share_prev - f.share > SHARE_DROP)) return no("the confidence drop is held by a technical confluence with the position (no other measured reason)");
       measured = `the ${f.agent} confidence dropped ${f.agent_conf_prev} to ${f.agent_conf}`;
     } else if (reason === "liquidity_sweep_against") {
       if (f.liquidity?.sweep !== "against") return no("no reclaimed sweep against the position in the last 15 minutes (or the liquidity lens is off)");

@@ -47,7 +47,7 @@ export function closeText(openSec: number, intervalS: number): string {
 }
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-export default function IntelChart({ poll, bars, zones, markers = [], fit = [], caption = "feed scale", label, lines = NO_LINES, plan = NO_LINES, boxes = NO_BOXES, visible = visibleBars, timeVisible = true, intervalS = 900, lastClose, gutterPx = 0, emptyTitle = "No 15m candles yet", emptyWhen = "The feed's closed 15m candles load every minute." }: {
+export default function IntelChart({ poll, bars, zones, markers = [], fit = [], caption = "feed scale", label, lines = NO_LINES, plan = NO_LINES, boxes = NO_BOXES, visible = visibleBars, timeVisible = true, intervalS = 900, lastClose, gutterPx = 0, liveTick = null, emptyTitle = "No 15m candles yet", emptyWhen = "The feed's closed 15m candles load every minute." }: {
   /** The candles' poll: its skeleton, its error box, or its empty state while there is no candle. */
   poll?: Poll;
   bars: IntelBar[];
@@ -80,6 +80,8 @@ export default function IntelChart({ poll, bars, zones, markers = [], fit = [], 
    * opening view is not changed for it.
    */
   gutterPx?: number;
+  /** Opt-in (Algo Labs): live price tick driving a forming candle on the right edge via series.update (no zoom reset). */
+  liveTick?: { mid: number; at_ms: number } | null;
   /** The empty state while there is no candle. */
   emptyTitle?: string;
   emptyWhen?: string;
@@ -95,6 +97,9 @@ export default function IntelChart({ poll, bars, zones, markers = [], fit = [], 
   const lastLine = useRef<IPriceLine | null>(null);
   const fitRef = useRef<number[]>(fit);
   fitRef.current = fit;
+  const barsRef = useRef<IntelBar[]>(bars);
+  barsRef.current = bars;
+  const formingRef = useRef<IntelBar | null>(null);
 
   useEffect(() => {
     if (!el.current) return;
@@ -137,9 +142,17 @@ export default function IntelChart({ poll, bars, zones, markers = [], fit = [], 
     if (lastLine.current) { s.removePriceLine(lastLine.current); lastLine.current = null; }
     const last = bars.at(-1);
     if (last) {
-      // The last close, as the War Room chart draws it: dashed in the candle's colour, dark text on its axis tag.
-      const color = last.close >= last.open ? T.bullFill : T.bearFill;
-      lastLine.current = s.createPriceLine({ price: last.close, title: "", color, lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: true, axisLabelTextColor: tagText(color) });
+      // If a forming bar is still ahead of the latest closed bar, preserve it visually on top of setData.
+      if (formingRef.current && formingRef.current.time > last.time) {
+        const f = formingRef.current;
+        s.update({ time: f.time as UTCTimestamp, open: f.open, high: f.high, low: f.low, close: f.close });
+      } else {
+        formingRef.current = null;
+      }
+      const head = formingRef.current ?? last;
+      // The last close (or forming live price), as the War Room chart draws it: dashed in the candle's colour, dark text on its axis tag.
+      const color = head.close >= head.open ? T.bullFill : T.bearFill;
+      lastLine.current = s.createPriceLine({ price: head.close, title: "", color, lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: true, axisLabelTextColor: tagText(color) });
       // The newest bar at 61.8% of the width (lib/chartViewport.ts); the bars keep the width the page's own density gave
       // them across the whole plot, so 61.8% of that many bars sit left of the anchor.
       const w = el.current?.clientWidth ?? 1000;
@@ -147,6 +160,34 @@ export default function IntelChart({ poll, bars, zones, markers = [], fit = [], 
       if (r) chart.current?.timeScale().setVisibleLogicalRange(r);
     }
   }, [bars]);
+
+  // Opt-in live tick forming candle: updates the right-edge bar via series.update without resetting pan/zoom.
+  useEffect(() => {
+    const s = series.current;
+    const last = barsRef.current.at(-1);
+    if (!s || !last || !liveTick || !num(liveTick.mid) || !num(liveTick.at_ms) || !(intervalS > 0)) return;
+    const bucket = Math.floor(liveTick.at_ms / (intervalS * 1000)) * intervalS;
+    if (bucket < last.time) return;
+    const cur = formingRef.current;
+    let next: IntelBar;
+    if (bucket === last.time) {
+      const base = cur && cur.time === bucket ? cur : last;
+      next = { time: bucket, open: base.open, high: Math.max(base.high, liveTick.mid), low: Math.min(base.low, liveTick.mid), close: liveTick.mid };
+    } else if (cur && cur.time === bucket) {
+      next = { time: bucket, open: cur.open, high: Math.max(cur.high, liveTick.mid), low: Math.min(cur.low, liveTick.mid), close: liveTick.mid };
+    } else {
+      const open = cur ? cur.close : last.close;
+      next = { time: bucket, open, high: Math.max(open, liveTick.mid), low: Math.min(open, liveTick.mid), close: liveTick.mid };
+    }
+    formingRef.current = next;
+    s.update({ time: next.time as UTCTimestamp, open: next.open, high: next.high, low: next.low, close: next.close });
+    const color = next.close >= next.open ? T.bullFill : T.bearFill;
+    if (lastLine.current) {
+      lastLine.current.applyOptions({ price: next.close, color, axisLabelTextColor: tagText(color) });
+    } else {
+      lastLine.current = s.createPriceLine({ price: next.close, title: "", color, lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: true, axisLabelTextColor: tagText(color) });
+    }
+  }, [liveTick, intervalS]);
 
   useEffect(() => { prim.current?.setZones(zones); chart.current?.priceScale("right").applyOptions({}); }, [zones]);
 

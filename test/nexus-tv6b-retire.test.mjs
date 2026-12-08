@@ -101,7 +101,9 @@ test("TV6B-3 the quota panel and the OAuth and budget rows are gone, and their f
   const status = src("pages/Status.tsx");
   assert.deepEqual([...status.matchAll(/get\("([^"]+)"\)/g)].map((m) => m[1]), ["/api/correlations"]);
   assert.deepEqual([...src("lib/health.ts").matchAll(/get\("([^"]+)"\)/g)].map((m) => m[1]), ["/api/status", "/api/local-lane"]);
-  assert.match(status, /<Overview \/>\n\s+<ModelRouterCard \/>\n\s+<PriorityQueue \/>\n\s+<PullAdapter \/>\n\s+<NewsSources \/>/);
+  // N2: the News sources panel moved to Fundamental › News › Sources; System status keeps a link to it.
+  assert.match(status, /<Overview \/>\n\s+<ModelRouterCard \/>\n\s+<PriorityQueue \/>\n\s+<PullAdapter \/>\n\s+\{\/\* N2: [^\n]+\*\/\}\n\s+<p className="text-\[12px\] text-muted">News sources: <a href="\/#\/news\/sources"/);
+  assert.match(src("pages/News.tsx"), /const shadow = status\?\.ingestion_worker\?\.news_shadow \?\? null;\n\s+return shadow\?\.last \? <NewsSourcesView shadow=\{shadow\} poll=\{poll\} \/>/);
 });
 
 test("TV6B-4 the War Room chart caption names the broker feed (MT5) from /api/ohlcv's sources; the attribution stays", { skip: NO_UI_DEPS }, async () => {
@@ -184,7 +186,9 @@ test("TV6B-7 the 10-year rows of System status make no live TradingView claim in
  *   - indicators.ts: the EMA's comparison with TradingView's own calculation (not a data input).
  * Series ids and Worker names (OANDA:XAUUSD, TVC:DXY, xauusd-tradingview-pull-adapter) are not matched (no "TradingView").
  */
-const ALLOWED = [/Charts by TradingView/, /TRADINGVIEW_URL/, /kept as history|older|retained|retired|from before|no new bars|old TradingView pull|never TradingView|no live TradingView/, /may differ from TradingView's$/];
+// N1-C (owner 2026-12-05: "header tickernya live aja dari TVC trading view widget, seperti di cta"): TradingView's own
+// quote widget in the header, a display-only frame with its attribution (lib/tvWidget.ts, components/TvQuote.tsx).
+const ALLOWED = [/Charts by TradingView/, /TRADINGVIEW_URL/, /quote(s)? by TradingView|TradingView's (own )?(quote )?widget|TradingView's embed script|TradingView's attribution|TradingView's widget host|TradingView's own index series|TradingView's mark|TradingView's script|no TradingView script|TradingView's quote|display-only, TradingView's/, /kept as history|older|retained|retired|from before|no new bars|old TradingView pull|never TradingView|no live TradingView/, /may differ from TradingView's$/];
 const LIVE_CLAIMS = [/(?<!differ )from TradingView(?!'s older)/, /via TradingView/, /\(TradingView\b/, /TradingView (closed )?bars(?! kept)/, /TradingView quota|TradingView MCP|TradingView \(OANDA\)|TradingView expected back/, /While TradingView is down/];
 
 test("TV6B-8 the wording sweep: no UI source line or rendered view claims a live input from TradingView", { skip: NO_UI_DEPS }, async () => {

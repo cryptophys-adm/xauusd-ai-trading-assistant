@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { T } from "../lib/tokens";
 
 /**
@@ -81,16 +81,20 @@ export function Donut({ parts, center, sub, size = 96 }: { parts: { label: strin
   );
 }
 
-/** Horizontal bar centered on zero for a value in [-1, 1] (or scaled by `max`). */
+/**
+ * Horizontal bar centered on zero for a value in [-1, 1] (or scaled by `max`). WR2 (Hallmark floor 2: never animate
+ * width): the mark has its final width and grows in by `transform: scaleX` from the zero line; still for reduced motion.
+ */
 export function DivergingBar({ value, max = 1, height = 8 }: { value: number | null; max?: number; height?: number }) {
   const v = value == null ? 0 : Math.max(-max, Math.min(max, value)) / max;
   const w = Math.abs(v) * 50;
+  const still = useReducedMotion();
   return (
     <div className="relative w-full overflow-hidden rounded-full" style={{ height, background: C.track }}>
       <div className="absolute inset-y-0 left-1/2 w-px bg-white/25" />
       {value != null && (
-        <motion.div className="absolute inset-y-0 rounded-full" initial={{ width: 0 }} animate={{ width: `${w}%` }} transition={{ duration: 0.6, ease: "easeOut" }}
-          style={{ [v >= 0 ? "left" : "right"]: "50%", background: leanFill(v) }} />
+        <motion.div className="absolute inset-y-0 rounded-full" initial={still ? false : { scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ duration: 0.6, ease: "easeOut" }}
+          style={{ [v >= 0 ? "left" : "right"]: "50%", width: `${w}%`, transformOrigin: v >= 0 ? "left" : "right", background: leanFill(v) }} />
       )}
     </div>
   );
@@ -100,11 +104,12 @@ export function DivergingBar({ value, max = 1, height = 8 }: { value: number | n
 export function StackedBar({ mix, height = 10 }: { mix: Record<string, number>; height?: number }) {
   const order = ["BUY", "HOLD", "WAIT", "CLOSE", "SELL"];
   const total = order.reduce((s, k) => s + (mix[k] ?? 0), 0);
+  const still = useReducedMotion();
   return (
     <div className="flex w-full overflow-hidden rounded-full" style={{ height, background: C.track }} role="img" aria-label={order.filter((k) => mix[k]).map((k) => `${k} ${mix[k]}`).join(", ")}>
       {total > 0 && order.filter((k) => mix[k]).map((k) => (
-        <motion.div key={k} title={`${k} ${mix[k]}`} initial={{ width: 0 }} animate={{ width: `${(mix[k] / total) * 100}%` }} transition={{ duration: 0.5 }}
-          style={{ background: STANCE_COLOR[k] }} className="h-full border-r border-black/30 last:border-r-0" />
+        <motion.div key={k} title={`${k} ${mix[k]}`} initial={still ? false : { scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ duration: 0.5 }}
+          style={{ background: STANCE_COLOR[k], width: `${(mix[k] / total) * 100}%`, transformOrigin: "left" }} className="h-full border-r border-black/30 last:border-r-0" />
       ))}
     </div>
   );

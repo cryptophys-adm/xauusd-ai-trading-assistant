@@ -524,7 +524,7 @@ function SettingsSection({ def, g, canControl, unread, initial, onSaved, fetchIm
           : (
             <div key={s.k} className="rounded-lg border border-white/5 bg-black/20 px-3 py-2">
               <div className="flex flex-wrap items-center gap-2"><span className="mono text-[12px] text-fg">{s.k}</span><span className="mono text-[12px] text-fg-2">{s.v}</span>{s.era ? <EraTag /> : null}</div>
-              {s.where ? <div className="mt-1.5 flex flex-wrap items-center gap-1.5"><Chip tone={s.where === "config" ? "off" : "plain"} className={SMALL_CHIP}>{WHERE_TEXT[s.where]}</Chip><Hint text={WHERE_HINT[s.where]} />{s.where === "fs1_page" ? <a href="/#/switches" className="text-[11px] text-ok underline decoration-white/20">Feature switches</a> : s.where === "omega_page" ? <a href="/#/omega" className="text-[11px] text-ok underline decoration-white/20">Omega</a> : null}</div> : null}
+              {s.where ? <div className="mt-1.5 flex flex-wrap items-center gap-1.5"><Chip tone={s.where === "config" ? "off" : "plain"} className={SMALL_CHIP}>{WHERE_TEXT[s.where]}</Chip><Hint text={WHERE_HINT[s.where]} />{s.where === "fs1_page" ? <a href="/#/switches" className="text-[11px] text-ok underline decoration-white/20">Feature Switches</a> : s.where === "omega_page" ? <a href="/#/omega" className="text-[11px] text-ok underline decoration-white/20">Omega</a> : null}</div> : null}
             </div>
           ))}
       </div>
@@ -991,7 +991,7 @@ function WeightsSection({ weights, error, canControl, unread, modeInForce, onSav
   const [perr, setPerr] = useState<string | null>(start?.error ?? null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status | null>(start?.status ?? null);
-  const title = <>Witness weights <Hint text="The weight each witness carries in the quorum (src/witness-tuning.mjs). Each tuned witness stays inside 2% to 28% and the set sums to 1; Session is context only, fixed at 2%. The tuner replays the sets one step away (one witness × or ÷ 1.5) over the last 21 days and moves only when one is better on discovery (Holm) and no worse on the holdout; after a move, the reverse shadow can win the set before it back. The owner may set a set by hand: it is active at once and the tuner keeps running from it, replacing it only with a set better on discovery and holdout." /></>;
+  const title = <>Witness weights <Hint text="The weight each witness carries in the quorum (src/witness-tuning.mjs). Each tuned witness stays inside 1% to 28% (a composite card's parts summed; a part from 0.5%) and the set sums to 1. The tuner replays the sets one step away (one witness × or ÷ 1.5) over the last 21 days and moves only when one is better on discovery (Holm) and no worse on the holdout; after a move, the reverse shadow can win the set before it back. The owner may set a set by hand: it is active at once and the tuner keeps running from it, replacing it only with a set better on discovery and holdout." /></>;
   if (!v) return <PanelSection title={title}><div className="text-[12px] text-fg-2">{weights === undefined && !error ? "Reading the witness weights…" : `The witness weights could not be read${error ? ` (${error})` : ""}.`}</div></PanelSection>;
   const owner = canControl && !unread;
   const pinned = pin?.pinned === true;
@@ -1432,9 +1432,9 @@ function Heading({ g, canControl, unread }: { g: any; canControl: boolean; unrea
   const f = freshOf(g);
   return (
     <div className="flex flex-col gap-1">
-      <div className="text-[12px] text-muted">Execution › Gating</div>
+      <div className="text-[12px] text-muted">Execution › Risk Gates</div>
       <div className="flex flex-wrap items-center gap-2.5">
-        <h1 className="flex items-center gap-2.5 text-[20px] font-semibold text-fg"><Network className="h-[18px] w-[18px] text-cyan-300" aria-hidden="true" />Gating</h1>
+        <h1 className="flex items-center gap-2.5 text-[20px] font-semibold text-fg"><Network className="h-[18px] w-[18px] text-cyan-300" aria-hidden="true" />Risk Gates</h1>
         <Hint text="Every rule between the witnesses and the EA, in the order the code applies it, with the latest decision's results. Read from GET /api/gating; nothing is recomputed here. The owner changes a rule only through its existing write path." />
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <span className="mono text-[11.5px] text-fg-2">decision {unread || !d ? "—" : clockPair(d.bar_close)}</span>

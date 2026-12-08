@@ -47,14 +47,15 @@ const clean = (html) => assert.doesNotMatch(html, /\bNaN\b|\bundefined\b|\[objec
 /** The page's text, one text node per line (the tags removed). */
 const textOf = (html) => html.replace(/<[^>]+>/g, "\n").split("\n").map((t) => t.trim()).filter(Boolean);
 
-test("LQ1 NAV and PAGES: Liquidity at /#/liquidity, key liquidity, icon Droplets, after Strategy agents, Opening range (C4) and Chart patterns (C3)", () => {
+test("LQ1 NAV and PAGES: Liquidity at /#/liquidity, key liquidity, icon Droplets, in Technical (N1)", () => {
   const shell = src("components/AppShell.tsx");
-  const intel = shell.slice(shell.indexOf('{ title: "Intelligence"'), shell.indexOf('{ title: "Settings"'));
+  // N1 (owner 2026-12-05): the Technical group.
+  const intel = shell.slice(shell.indexOf('{ title: "Technical"'), shell.indexOf('{ title: "Intelligence"'));
   const labels = [...intel.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(labels, ["Aether", "Model & Learning", "Strategy agents", "Opening range", "Chart patterns", "Harmonics", "Market structure", "Liquidity", "Zones", "AMD structure", "Neuron allocation", "Decision audit", "Alerts"]);
+  assert.deepEqual(labels, ["Analysis", "Market Structure", "Supply & Demand", "Liquidity", "AMD Cycle", "Opening Range (ORB)", "Chart Patterns", "Harmonics", "Algo Labs"] /* N3 (owner 2026-12-06): Technical › Analysis first; PR-AL1 (#903): Algo Labs */);
   assert.match(intel, /\{ label: "Liquidity", href: "\/#\/liquidity", key: "liquidity", icon: Droplets \}/);
   assert.match(shell, /import \{[^}]*\bDroplets\b[^}]*\} from "lucide-react";/);
-  assert.match(intel, /\{ label: "Opening range", href: "\/#\/orb", key: "orb", icon: Sunrise \}/, "Opening range came with its own track (C4)");
+  assert.match(intel, /\{ label: "Opening Range \(ORB\)", href: "\/#\/orb", key: "orb", icon: Sunrise \}/, "Opening range came with its own track (C4)");
   const app = src("App.tsx");
   assert.match(app, /import Liquidity from "\.\/pages\/Liquidity";/);
   assert.match(app, /strategy: Strategy, orb: Orb, patterns: Patterns, liquidity: Liquidity,/);
@@ -212,7 +213,7 @@ test("LQ5d LENS_LEVEL_READINGS off (the seed's answer): the level moves and the 
   const op = effects(off);
   // The level moves: the heading and its hint as when filled, then the off line in grey and the link to the switch.
   assert.match(op, /Level moves<span tabindex="0" role="note" aria-label="Each row is a protective lock/, "the heading with its hint");
-  assert.match(op, /<span class="min-w-0 text-\[12px\] text-off">Not recorded: LENS_LEVEL_READINGS is off\.<\/span><a href="\/#\/switches" [^>]*>(?:<svg(?:(?!<\/svg>).)*<\/svg>)Feature switches<\/a>/s, "the off line in grey, the link to Feature switches");
+  assert.match(op, /<span class="min-w-0 text-\[12px\] text-off">Not recorded: LENS_LEVEL_READINGS is off\.<\/span><a href="\/#\/switches" [^>]*>(?:<svg(?:(?!<\/svg>).)*<\/svg>)Feature Switches<\/a>/s, "the off line in grey, the link to Feature switches");
   assert.equal((op.match(/href="\/#\/switches"/g) ?? []).length, 1);
   // The skip: not scored, the switch named, in grey; never an outcome colour.
   assert.match(op, /<td[^>]*>skip<\/td>(?:(?!<\/tr>).)*<td[^>]*>1<\/td>(?:(?!<\/tr>).)*class="chip border-white\/10 bg-white\/4 text-fg-2">not scored<\/span><span class="text-muted">LENS_LEVEL_READINGS off<\/span>/s);
@@ -248,8 +249,10 @@ test("LQ6 no order text or line: no Entry, Stop or TP but the hint and \"managem
   }
   // The chart: the only price line is the last close (no title); the bands' labels carry no order word.
   const chart = src("components/IntelChart.tsx");
-  assert.equal((chart.match(/createPriceLine\(/g) ?? []).length, 1);
-  assert.match(chart, /createPriceLine\(\{ price: last\.close, title: "",/);
+  // #907 (live tick): two sites, the closed bar's and the forming bar's (created only when none exists); both the last close.
+  assert.equal((chart.match(/createPriceLine\(/g) ?? []).length, 2);
+  assert.equal((chart.match(/createPriceLine\(\{ price: (?:head|next)\.close, title: "",/g) ?? []).length, 2);
+  assert.match(chart, /if \(lastLine\.current\) \{\n\s+lastLine\.current\.applyOptions\(/, "the live tick moves the existing line, it never adds a second");
   const levels = u.feedLevels(LIQ.levels, LIQ.scale, LIQ.price.feed);
   const zones = u.chartZones({ levels, management: u.managementOf(LIQ, levels, LIQ.price.feed), plane: null, zonesOn: false, dim: false, suffix: "", show: true, candleTimes: [] });
   for (const z of zones) assert.doesNotMatch(z.label.replace("management only, never an entry", ""), order, z.label);

@@ -68,9 +68,10 @@ test("G21-2 without an override every reader answers as before (byte-equal decis
 test("G21-3 SQUEEZE_GUARD off restarts the mode evidence (rule_version + squeeze_guard:off); on adds nothing", () => {
   assert.equal(SQUEEZE_OFF_RULE, "squeeze_guard:off");
   const on = ruleVersionOf({ ...VARS }), off = ruleVersionOf({ ...VARS, SQUEEZE_GUARD: "off" });
-  assert.equal(off, `${on}+squeeze_guard:off`);
-  assert.equal(ruleVersionOf({ SQUEEZE_GUARD: "OFF" }), "tp1_kz:on+squeeze_guard:off");
-  assert.equal(ruleVersionOf({}), "tp1_kz:on");
+  // SW1 / SW1b (owner "Restart"): every version ends with the witness rule's token, after the switches' own.
+  assert.equal(off, `${on.replace(/\+witness_rule@sw2$/, "")}+squeeze_guard:off+witness_rule@sw2`);
+  assert.equal(ruleVersionOf({ SQUEEZE_GUARD: "OFF" }), "tp1_kz:on+squeeze_guard:off+witness_rule@sw2");
+  assert.equal(ruleVersionOf({}), "tp1_kz:on+witness_rule@sw2");
 });
 
 test("G21-4 the owner's overrides reach every reader through the run's env copy; env itself is never written", async () => {
@@ -83,7 +84,7 @@ test("G21-4 the owner's overrides reach every reader through the run's env copy;
   assert.notEqual(run, env);
   assert.deepEqual([squeezeGuardEnabled(run), rangeCellGateMode(run), councilSkipBlockedEnabled(run)], [false, "off", false]);
   assert.deepEqual(blackoutWindow(run), { beforeMs: 60 * 60_000, afterMs: 0 }, "an explicit 0 after is no window");
-  assert.ok(ruleVersionOf(run).endsWith("+squeeze_guard:off"));
+  assert.ok(ruleVersionOf(run).endsWith("+squeeze_guard:off+witness_rule@sw2"));
   assert.deepEqual([env.SQUEEZE_GUARD, env.BLACKOUT_AFTER_MINUTES], [undefined, undefined], "env untouched");
   resetFeatureSwitchMemoForTests();
 });
@@ -111,10 +112,13 @@ test("G21-6 RANGE_CELL_GATE: eaSignal's inline read (hashed, ENGINE_CODE, unchan
   const ea = readFileSync(new URL("../src/ea-signal.mjs", import.meta.url), "utf8");
   const inline = 'String(env?.RANGE_CELL_GATE ?? "on").trim().toLowerCase() === "off"';
   assert.ok(ea.includes(`const celled = ${inline} ? ranged : applyCellGate(ranged, await cellGateInputs(env, { now }));`), "eaSignal's line as on main");
-  assert.ok(ea.includes(`return ${inline} ? "off" : "on";`), "the accessor's rule is the same expression");
+  // CGE2: the accessor adds "trend" (which the inline read, like any value but "off", sends through applyCellGate).
+  assert.ok(ea.includes('const v = String(env?.RANGE_CELL_GATE ?? "on").trim().toLowerCase();\n  return v === "off" ? "off" : v === "trend" ? "trend" : "on";'), "the accessor's rule is the same expression");
   // Both see the run's env copy (withFeatureSwitches at every entry point), so an override reaches the signal.
-  for (const raw of [undefined, null, "", "on", "off", " OFF ", "Off", "bogus"]) {
+  for (const raw of [undefined, null, "", "on", "off", " OFF ", "Off", "bogus", "trend", " Trend "]) {
     const env = raw === undefined ? {} : { RANGE_CELL_GATE: raw };
-    assert.equal(rangeCellGateMode(env), String(env?.RANGE_CELL_GATE ?? "on").trim().toLowerCase() === "off" ? "off" : "on", String(raw));
+    const inlineOff = String(env?.RANGE_CELL_GATE ?? "on").trim().toLowerCase() === "off";
+    assert.equal(rangeCellGateMode(env) === "off", inlineOff, String(raw));
+    assert.equal(rangeCellGateMode(env), inlineOff ? "off" : String(raw ?? "").trim().toLowerCase() === "trend" ? "trend" : "on", String(raw));
   }
 });

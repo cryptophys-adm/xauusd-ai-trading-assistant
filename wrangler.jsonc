@@ -109,6 +109,9 @@
     // WORN_ZONE_OBSTACLE_MODE (src/worn-zone-obstacle.mjs): off | record | on. record: nothing changes; decision.
     // worn_zone_obstacle records which checks a worn zone decides. on is the owner's flip (FS1).
     "WORN_ZONE_OBSTACLE_MODE": "record",
+    // NEWS_GEOPOLITICS_MODE (src/news-geopolitics.mjs): off | record | on. record: the news Worker's separate geopolitical list
+    // is stored and shown on Nexus only; the hour's articles, News Daily's tags and the TLDR input are as under off. on is the owner's flip (FS1).
+    "NEWS_GEOPOLITICS_MODE": "record",
     "COUNCIL_CONF_RETRY": "on",
     // AU1 (d) council skip (src/decision-engine.mjs): skip decision_council when both long and short fail guardrails
     // (100% deterministic WAIT on 427/952 D1 bars, saving ~44.9% of council calls); "off" restores calling every bar.
@@ -122,6 +125,11 @@
     // platform's V3 was live on the Forge and the AI Kernel (83a352e) and organism.json granted the capability.
     "COUNCIL_DECISIONS_POLL": "on",
     "OWNER_ACCESS_SUB": "6d015218-6ea2-5fc3-b4aa-cc98c5ced21a",
+    // N1b (owner "ya", 2026-12-05): the AI Worker verifies the Access JWT itself on its owner-only reads
+    // (src/access-jwt.mjs): the team's signing keys and the audience of the Access application that covers /api/*.
+    // Not secrets (the audience appears in Access's own login redirect). Unset: every owner-only read is refused.
+    "ACCESS_TEAM_DOMAIN": "cryptophys.cloudflareaccess.com",
+    "ACCESS_AUD": "33c6d911ba06a57f6dbe2fa3c1c62a5850dba526b4458fc92bad394136668965",
     "POSITION_COUNCIL_DAILY_USD": "5",
     // Decision Engine (owner 2026-11-10: "nyalakan GLOBAL_DECISION_WEIGHTED"): the B-11 extended witnesses
     // (key levels, regime, cross-timeframe trend, macro drivers; session as context) count in the quorum
@@ -135,6 +143,8 @@
     // orb_breakout, pattern_curve and pattern_bars are back in shadow (still recorded and measured, never chosen). The owner can move
     // any agent back without a PR: Settings › Feature switches, "Live strategy agents" (FS1).
     "STRATEGY_AGENTS_LIVE": "sweep_reversal,breakout_retest,pattern_peaks,pattern_lines,pattern_pole,pattern_gaps,pattern_legs,pattern_event",
+    // AG1 (src/agent-policy.mjs): the strategy agent policy computes and stores its statuses beside today's; the owner flips it to on.
+    "AGENT_POLICY_MODE": "record",
     "STRATEGY_EXECUTION": "on",
     // Model migration (owner decision 2026-11-07): glm-5.3-flash and nemotron-3-120b-a12b stop
     // answering on 2026-11-20. The news chain and the H1 Reasoner run on gpt-oss-120b.
@@ -222,11 +232,22 @@
     // only) adds a caution, a council support line and the confirmed pattern's T1/T2 key levels, never a block; "off" (the
     // code default) computes nothing. An FS1 switch.
     "HARMONIC_NAV_MODE": "record",
+    "TECH_CONFLUENCE_MODE": "record",
+    "TC_CONF_DROP_MODE": "record",
+    "TC_KEY_LEVEL_MODE": "record",
+    "TC_STRATEGY_MODE": "record",
+    "RSI_MODE": "record",
+    "RSI_META_MODE": "record",
+    "RSI_BREAKER_MODE": "record",
     // PR-H5 (owner 2026-12-04; src/harmonic-1m-prz.mjs): the 1m harmonic PRZ as a council input. "record" (deployed) stamps
     // decision.harmonic_1m (each side's with / against / none, the 1m key levels and T1/T2 it would add, and the would-be
     // "on" arm) with everything else as "off"; "on" (the owner's click only) adds them, a caution and a council support
     // line, never a block; "off" (the code default) computes nothing. An FS1 switch.
     "HARMONIC_1M_PRZ_MODE": "record",
+    // PR-AL2 (xauusd#903; src/algo-labs-paper.mjs): isolated 5m Algo Labs paper EA ledger. "paper" records and scores
+    // 5m paper trades in D1 `algo_labs_paper_trades` with zero interaction with Decision Engine, Omega, or live EA;
+    // "off" (code default) disables the cron step.
+    "ALGO_LABS_MODE": "paper",
     // TP1 at the nearest key zone, at least 1R (TP1-KZ, owner 2026-11-23; src/strategy-engine.mjs TP1_MIN_R): "on" | "off".
     "TP1_KEY_ZONE_MODE": "on",
     // The entry zone beside the plan's entry (EZ1, owner 2026-11-23; src/strategy-engine.mjs ENTRY_ZONE): "edge" |

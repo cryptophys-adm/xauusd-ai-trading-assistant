@@ -43,11 +43,12 @@ async function page(d, props = {}) {
 const clean = (html) => assert.doesNotMatch(html, /\bNaN\b|\bundefined\b|\[object Object\]/);
 const poll = (over) => ({ data: null, error: null, loading: false, refresh: () => {}, lastOk: 1, lastFail: 2, failures: 1, stale: false, intervalMs: 120_000, ...over });
 
-test("ZN1 NAV and PAGES: Zones at /#/zones, key zones, icon Layers, directly after Liquidity in Intelligence", () => {
+test("ZN1 NAV and PAGES: Supply & Demand (N1; was Zones) at /#/zones, key zones, icon Layers, in Technical after Market Structure", () => {
   const shell = src("components/AppShell.tsx");
-  const intel = shell.slice(shell.indexOf('{ title: "Intelligence"'), shell.indexOf('{ title: "Settings"'));
-  assert.deepEqual([...intel.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Aether", "Model & Learning", "Strategy agents", "Opening range", "Chart patterns", "Harmonics", "Market structure", "Liquidity", "Zones", "AMD structure", "Neuron allocation", "Decision audit", "Alerts"]);
-  assert.match(intel, /\{ label: "Zones", href: "\/#\/zones", key: "zones", icon: Layers \}/);
+  // N1 (owner 2026-12-05): "Supply & Demand" in Technical, after Market Structure; the route and key unchanged.
+  const intel = shell.slice(shell.indexOf('{ title: "Technical"'), shell.indexOf('{ title: "Intelligence"'));
+  assert.deepEqual([...intel.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Analysis", "Market Structure", "Supply & Demand", "Liquidity", "AMD Cycle", "Opening Range (ORB)", "Chart Patterns", "Harmonics", "Algo Labs"] /* N3 (owner 2026-12-06): Technical › Analysis first; PR-AL1 (#903): Algo Labs */);
+  assert.match(intel, /\{ label: "Supply & Demand", href: "\/#\/zones", key: "zones", icon: Layers \}/);
   assert.match(shell, /import \{[^}]*\bLayers\b[^}]*\} from "lucide-react";/);
   const app = src("App.tsx");
   assert.match(app, /import Zones from "\.\/pages\/Zones";/);
@@ -212,7 +213,7 @@ test("ZN7 the states: clear, empty tables, 404 off, 500 with nothing on screen, 
   clean(empty);
   for (const t of ["no breaker tick yet", "0 readings · 30 days", "0 resolved · 30 days", "0 decisions · 7 days", "0 zone-attributed closes · 30 days", "no advisory"]) assert.ok(empty.includes(t), t);
   const off = await page(OFF_BODY);
-  for (const t of ["zone readings off", "ZONE_READINGS off · nothing recorded, no hold reaches a decision", "/api/zones 404 · zone_readings_off", "Feature switches"]) assert.ok(off.includes(t), t);
+  for (const t of ["zone readings off", "ZONE_READINGS off · nothing recorded, no hold reaches a decision", "/api/zones 404 · zone_readings_off", "Feature Switches"]) assert.ok(off.includes(t), t);
   assert.doesNotMatch(off, /zone readings on|Zone breaker/);
   for (const body of [null, {}, { error: "Not found" }, { status: "not_found" }, { status: "error" }]) {
     const h = await page(body);

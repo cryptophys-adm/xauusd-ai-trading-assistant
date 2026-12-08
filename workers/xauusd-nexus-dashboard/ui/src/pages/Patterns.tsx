@@ -192,8 +192,8 @@ function Heading({ chips }: { chips?: ReactNode }) {
   return (
     <div className="flex flex-col gap-2.5">
       <div className="flex flex-wrap items-center gap-2.5">
-        <h1 className="flex items-center gap-2.5 text-[20px] font-semibold text-fg"><Shapes className="h-[18px] w-[18px] text-cyan-300" />Chart patterns</h1>
-        <span className="text-[11px] text-muted">Intelligence · Projection Agent · 15m, 1H, 4H, 1D</span>
+        <h1 className="flex items-center gap-2.5 text-[20px] font-semibold text-fg"><Shapes className="h-[18px] w-[18px] text-cyan-300" />Chart Patterns</h1>
+        <span className="text-[11px] text-muted">Technical · Projection Agent · 15m, 1H, 4H, 1D</span>
       </div>
       {chips ? <div className="flex flex-wrap items-center gap-1.5">{chips}</div> : null}
       <div className="flex items-start gap-2 text-[12px] leading-normal text-fg-2"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-fg-2" aria-hidden="true" />A plan&apos;s TP1 is the nearest key zone at 1R or more; its TP2 is the measured target when that lies beyond TP1.</div>
@@ -619,7 +619,7 @@ function SeatPanel({ d, alloc, poll }: { d: any; alloc: any; poll?: Poll }) {
         )}
         {horizon == null ? <Empty when={LATER}>No horizon for the seat yet</Empty> : null}
         <Note>Directional calls, last {days} days. To shadow below {pc(demote)} from {min} scored; back to live at {pc(promote)}. Hit rate from /api/chart-patterns, seat from /api/neuron-allocation.</Note>
-        <a href="/#/neurons" className="inline-flex min-h-8 items-center gap-1.5 self-start text-[12px] font-medium text-cyan-300 hover:text-cyan-200">Neuron allocation</a>
+        <a href="/#/neurons" className="inline-flex min-h-8 items-center gap-1.5 self-start text-[12px] font-medium text-cyan-300 hover:text-cyan-200">Neuron Budget</a>
       </div>
     </Panel>
   );
@@ -709,7 +709,7 @@ function AgentsPanel({ d, agents, poll }: { d: any; agents: any; poll?: Poll }) 
           <Empty when={LATER}>No filled mean R yet</Empty>
           <Empty when="A pattern agent for the 4H and 1D charts is not built yet.">No higher-chart pattern agent yet</Empty>
         </div>
-        <Note>From /api/strategy-agents. Target and stop rates are over filled setups. Armed: the latest decision&apos;s trade agent, from /api/chart-patterns. Arming stays on Strategy agents. A pattern with a negative record over {PATTERN_BREAKER_MIN} setups is held back; its family trades on.</Note>
+        <Note>From /api/strategy-agents. Target and stop rates are over filled setups. Armed: the latest decision&apos;s trade agent, from /api/chart-patterns. Arming stays on Strategy Agents. A pattern with a negative record over {PATTERN_BREAKER_MIN} setups is held back; its family trades on.</Note>
       </div>
     </Panel>
   );

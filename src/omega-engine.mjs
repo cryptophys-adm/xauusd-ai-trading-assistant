@@ -32,7 +32,10 @@ import { isFastId, PM_FAST_MODES } from "./pm-fast.mjs";
 import { reentryOn, isReentryId, REENTRY_MODES, REENTRY_RULE, REENTRY_1M } from "./reentry-1m.mjs";
 import { limitSupersedeOn, supersededOrders, orderSignalMs, LIMIT_SUPERSEDE_MODES, SUPERSEDE_REASON } from "./limit-supersede.mjs";
 import { cdGateOn, cdGateVerdict, CD_GATE_MODES } from "./cd-gate.mjs";
-import { limitFirstOn, limitFirstAgent, limitFirstPlacement, LIMIT_FIRST_MODES, LIMIT_FIRST_BASIS } from "./limit-first.mjs";
+import { tcFromSignal, confDropLabel, confDropHeld } from "./tc-conf-drop.mjs";
+/** SW3 3b-0: the quorum share fall on the side that keeps a confidence drop acting at a confluence with the position (PM's SHARE_DROP). */
+const TC_SHARE_DROP = 0.05;
+import { limitFirstOn, limitFirstAgent, limitFirstPlacement, LIMIT_FIRST_MODES, LIMIT_FIRST_BASIS, limitFirstConfOf, limitFirstConfNote, LIMIT_FIRST_CONF_MODES, LIMIT_FIRST_CONF_MIN } from "./limit-first.mjs";
 
 export const OMEGA_DEFAULTS = Object.freeze({
   enabled: false,
@@ -136,7 +139,13 @@ export const OMEGA_DEFAULTS = Object.freeze({
   // demand/supply zone, never a market order (the council's enter_market, a silent council and a conversion become a
   // limit or nothing); every other agent as before. "off": the engine as before byte for byte. Its automatic revert sets
   // it to "off" once (limitFirstRevert); Aether's policy never writes it.
-  limit_first: "on"
+  limit_first: "on",
+  // LF-CONF (owner 2026-12-06: "pullback harusnya tidak limit first jika confidence tertentu"; src/limit-first.mjs):
+  // "record" (default), E1 as before and the plan notes stamp what "on" would do; "on", a limit-first signal whose trade
+  // agent's confidence on its side is at least limit_first_conf_min and whose council answered enter_market takes the
+  // market entry; "off", E1 as before with no stamp. The owner's switch only; Aether's policy never writes it.
+  limit_first_conf: "record",
+  limit_first_conf_min: 0.8
 });
 /** Stage 3 of docs/RFC_OMEGA_LIMIT_ENTRY.md: "limit" and "council" may be switched on (with OmegaExecutor 1.21). */
 export const LIMIT_ENTRY_AVAILABLE = true;
@@ -290,6 +299,14 @@ export function settingsFrom(body, current = OMEGA_DEFAULTS, { ea_version = null
   if (body.limit_first !== undefined) {
     if (typeof body.limit_first !== "string" || !LIMIT_FIRST_MODES.includes(body.limit_first)) return { error: "limit_first must be 'on' or 'off'" };
     out.limit_first = body.limit_first;
+  }
+  if (body.limit_first_conf !== undefined) {
+    if (typeof body.limit_first_conf !== "string" || !LIMIT_FIRST_CONF_MODES.includes(body.limit_first_conf)) return { error: "limit_first_conf must be 'off', 'record' or 'on'" };
+    out.limit_first_conf = body.limit_first_conf;
+  }
+  if (body.limit_first_conf_min !== undefined) {
+    if (!finite(body.limit_first_conf_min) || body.limit_first_conf_min < LIMIT_FIRST_CONF_MIN.min || body.limit_first_conf_min > LIMIT_FIRST_CONF_MIN.max) return { error: "limit_first_conf_min must be a number from 0.5 to 1" };
+    out.limit_first_conf_min = body.limit_first_conf_min;
   }
   if (body.zone_sd !== undefined) {
     if (typeof body.zone_sd !== "string" || !ZONE_SD_MODES.includes(body.zone_sd)) return { error: "zone_sd must be 'off' or 'on'" };
@@ -1242,7 +1259,7 @@ export function openRiskAtStops(positions = [], sym = {}) {
  * PM-1M (owner 2026-11-23, src/pm-fast.mjs): an action with a fast id (pm1:<ticket>:<bar minute>) is the 1m layer's,
  * checked by fastIntent under the same id: its stop into profit waits for the gate as above; a nearer target is not one.
  */
-export function positionManagerIntents({ positions = [], sym = {}, actions = [], skipTickets = [], sltp = false, a8 = null, loosenedFrom = {}, gates = undefined } = {}) {
+export function positionManagerIntents({ positions = [], sym = {}, actions = [], skipTickets = [], sltp = false, a8 = null, loosenedFrom = {}, gates = undefined, stops = {} } = {}) {
   // `dropped`: each action that became no intent, with the reason in plain words (owner 2026-11-19: the Telegram
   // line says what reached the broker, and why an action did not).
   const out = [], used = [], dropped = [];
@@ -1253,10 +1270,16 @@ export function positionManagerIntents({ positions = [], sym = {}, actions = [],
   const digits = Number.isInteger(sym.digits) ? sym.digits : 2;
   const floorPx = (finite(sym.stops_level_points) ? sym.stops_level_points : 0) * point + (finite(sym.spread_points) ? sym.spread_points : 0) * point;
   for (const a of actions) {
-    const p = positions.find((x) => x?.ticket === a.ticket);
-    if (!p) { drop(a, "the position is no longer open"); continue; }
-    if (skip.has(p.ticket)) { drop(a, "another close of this position comes first"); continue; }
-    if (!isOmegaOwned(p) || (p.side !== "BUY" && p.side !== "SELL")) { drop(a, "not an Omega position"); continue; }
+    const snap = positions.find((x) => x?.ticket === a.ticket);
+    if (!snap) { drop(a, "the position is no longer open"); continue; }
+    if (skip.has(snap.ticket)) { drop(a, "another close of this position comes first"); continue; }
+    if (!isOmegaOwned(snap) || (snap.side !== "BUY" && snap.side !== "SELL")) { drop(a, "not an Omega position"); continue; }
+    // The stop a new stop is compared against is the tightest of the snapshot's and the stops Omega commanded in the
+    // last minutes (commandedStops, as the ladder reads it): the executor's snapshot can predate a modification Omega
+    // has just made, and a second pending action of the same ticket (the 5m layer's beside the 1m layer's, #897) would
+    // then pass as "tighter" than the old stop and loosen the one just sent. The council's own moves (a8Intent) read
+    // the snapshot and the commanded stops themselves.
+    const p = withCommandedStop(snap, stops);
     const buy = p.side === "BUY", curSl = Number(p.sl), curTp = Number(p.tp);
     const bar = String(a.id).split(":").pop();
     // ADR-0020 Amendment 8: after a loosening, a stop the manager locks must be tighter than the stop before it.
@@ -1279,7 +1302,7 @@ export function positionManagerIntents({ positions = [], sym = {}, actions = [],
       out.push(r.intent);
     } else if (a8Rule) {
       // The council's loosening or target move (ADR-0020 Amendment 8), checked again here against every bound.
-      const r = a8Intent({ a, p, sym, bar, a8, point, digits, floorPx });
+      const r = a8Intent({ a, p: snap, sym, bar, a8, point, digits, floorPx });
       if (r.drop) { drop(a, r.drop); continue; }
       out.push(r.intent);
     } else if (a.action === "close") {
@@ -1461,12 +1484,21 @@ export function strategyExits({ positions = [], signal = null, sym = {}, agents 
     const armedOk = !signal.armed || String(signal.armed).split(",").includes(agentOf(p));
     if (!(move > 0 && armedOk && trendOf(p) === "drop")) continue;
     const close = { id: `cl:${p.ticket}:cd:${bar}`, kind: "close", ticket: p.ticket, reason: "confidence_drop", agent: agentOf(p) };
+    // SW3 3b-0 (TC_CONF_DROP_MODE through the signal, src/tc-conf-drop.mjs): a drop at a confluence with the position is
+    // held under "on" unless the quorum's share on its side also fell; "record" only labels it (the CDG log). No signal
+    // field, no change.
+    const tc = tcFromSignal(signal), tcLabel = confDropLabel(tc, p.side);
+    const shareNow = Number(dir > 0 ? signal.quorum_long_share : signal.quorum_short_share), sharePrev = Number(dir > 0 ? signal.quorum_long_share_prev : signal.quorum_short_share_prev);
+    if (confDropHeld(tc, p.side, sharePrev >= 0 && shareNow >= 0 && sharePrev - shareNow > TC_SHARE_DROP)) {
+      if (cd) cd.push({ ticket: p.ticket, bar_ms: bar, agent: agentOf(p), side: dir > 0 ? "long" : "short", drop: null, bucket: null, cell: null, action: "held", price: dir > 0 ? sym.bid : sym.ask, tc_label: tcLabel, tc_k: tc.k });
+      continue;
+    }
     if (!cd) { intents.push(close); continue; }
     // CDG: the close only where the agent x side x drop bucket's cell passes; otherwise nothing at all (held).
     const a = agentOf(p), k = dir > 0 ? "long" : "short";
     const v = cdGateVerdict(cdGate, { agent: a, side: k, now: conf[a]?.[k], prev: prev[a]?.[k] });
     if (v.pass) intents.push(close);
-    cd.push({ ticket: p.ticket, bar_ms: bar, agent: a, side: k, drop: v.drop, bucket: v.bucket, cell: v.cell ? { n: v.cell.n ?? null, lift: v.cell.lift ?? null, pass: v.cell.pass === true } : null, action: v.pass ? "closed" : "held", price: dir > 0 ? sym.bid : sym.ask });
+    cd.push({ ticket: p.ticket, bar_ms: bar, agent: a, side: k, drop: v.drop, bucket: v.bucket, cell: v.cell ? { n: v.cell.n ?? null, lift: v.cell.lift ?? null, pass: v.cell.pass === true } : null, action: v.pass ? "closed" : "held", price: dir > 0 ? sym.bid : sym.ask, ...(tcLabel ? { tc_label: tcLabel, tc_k: tc.k } : {}) });
   }
   const extend = (p) => ["stable", "rising"].includes(extendTrend(p));
   return cd ? { intents, extendOf: extend, cd } : { intents, extendOf: extend };
@@ -1907,7 +1939,7 @@ export function planIntents({ signal = null, control = null, settings = OMEGA_DE
   // SLG1 (owner 2026-11-23): the profit-lock gate's facts per ticket (`gates`, from the sync or v4), only while
   // profit_lock_gate is "on"; a position without facts reads as closed. "legacy": no gate, today's calls.
   const lockGates = profitLockGateOn(S) ? (lockGateFacts && typeof lockGateFacts === "object" ? lockGateFacts : {}) : undefined;
-  const pm = positionManagerIntents({ positions, sym, actions: pmActions, skipTickets: [...closingNow], sltp: versionAtLeast(executor.executor?.version ?? null, "1.18"), ...(a8 ? { a8 } : {}), ...(Object.keys(loosenedFrom).length ? { loosenedFrom } : {}), ...(lockGates ? { gates: lockGates } : {}) });
+  const pm = positionManagerIntents({ positions, sym, actions: pmActions, skipTickets: [...closingNow], sltp: versionAtLeast(executor.executor?.version ?? null, "1.18"), stops, ...(a8 ? { a8 } : {}), ...(Object.keys(loosenedFrom).length ? { loosenedFrom } : {}), ...(lockGates ? { gates: lockGates } : {}) });
   // ADR-0020 Amendment 4: under the TP ladder the Position Manager's outward take-profit (TP2) waits, like every
   // outward move, until the stop locks a profit at or beyond TP1. A target the council moves nearer (Amendment 8) is
   // not an outward move.
@@ -2095,10 +2127,18 @@ export function planIntents({ signal = null, control = null, settings = OMEGA_DE
       // E1: the council's skip stays a skip; its enter_market, its place_limit and a silent council (whose default is
       // today's market path, as no_measured_reason's) all rest the limit-first limit, or nothing when it cannot rest.
       if (council?.status === "answered" && council.choice === "skip") { note("council_skip", council.reason ?? null); return done(); }
-      // No entry at all (no market fallback): said in the plan's notes, and in the hourly digest (limitFirstRefusalDigest).
-      if (!lim.ok) { note("limit_first_refused", lim.code); note(lim.code, lim.detail); return done(); }
-      note("limit_first", council?.status === "answered" ? `the council's ${council.choice}${council.rule ? ` (${council.rule})` : ""} rests the limit` : `no council answer (${council?.rule ?? "no_answer"}): the limit rests`);
-      route = "limit";
+      // LF-CONF: a confident agent with the council's enter_market. "record" stamps what "on" would do and changes nothing;
+      // "on" takes today's non-limit-first path (the council's market entry: the 5m stop, the adaptive stop and the sizing
+      // of any market entry).
+      const lfc = limitFirstConfOf({ settings: S, signal, agent: tradeAgent, side, council });
+      if (lfc) note("limit_first_conf", limitFirstConfNote(lfc));
+      if (lfc?.mode === "on" && lfc.would_market) note("council_enter_market", council.rule ?? null);
+      else {
+        // No entry at all (no market fallback): said in the plan's notes, and in the hourly digest (limitFirstRefusalDigest).
+        if (!lim.ok) { note("limit_first_refused", lim.code); note(lim.code, lim.detail); return done(); }
+        note("limit_first", council?.status === "answered" ? `the council's ${council.choice}${council.rule ? ` (${council.rule})` : ""} rests the limit` : `no council answer (${council?.rule ?? "no_answer"}): the limit rests`);
+        route = "limit";
+      }
     } else if (!council || council.status !== "answered") {
       // A silent council (no answer in time, a model failure, the daily cap) is today's market path, never a skip or a limit.
       note("council_unavailable", council?.rule ?? "no_answer");

@@ -130,11 +130,13 @@ test("NT8 no glowing text; the mesh background and the logo glow stay", () => {
 
 test("NT9 the header components are unchanged (they set the status values the tokens follow)", () => {
   const sha = (s) => createHash("sha256").update(s).digest("hex");
-  // Pinned at the mockup's migration (2026-11-22). A deliberate header change updates these pins in the same PR.
-  assert.equal(sha(src("components/HeaderStatus.tsx")), "7ffc434291771197b00c30c323778eb0fe75af9f6f247c988b1b5ad8069c9748", "components/HeaderStatus.tsx");
+  // Pinned at the mockup's migration (2026-11-22). A deliberate header change updates these pins in the same PR:
+  // N1-B/C (owner 2026-12-05) made the header sticky, added the XAUUSD quote and the account menu, and made the Omega cell
+  // owner-only (null for anyone else); the quote is TradingView's widget (N1-C) and the running status line its second layer (2026-12-05); the status tones below are unchanged.
+  assert.equal(sha(src("components/HeaderStatus.tsx")), "f9cafc3e8e7c809f7e817cb78e9c7a9550de040fdd0b4fdcae91ff448d1fd677", "components/HeaderStatus.tsx");
   assert.equal(sha(src("lib/headerStatus.ts")), "5f2c5a004f593558854797e8a8d5c30b20c9356b41c5a01b7a7a87f63a11ee83", "lib/headerStatus.ts");
   const shell = src("components/AppShell.tsx");
-  assert.equal(sha(shell.slice(shell.indexOf("<header"), shell.indexOf("</header>") + 9)), "1cd49fa9079f72ead2594f9b7518cfe01684f8b860a0ae55c9a5959e48a97cd7", "the <header> of AppShell.tsx");
+  assert.equal(sha(shell.slice(shell.indexOf("<header"), shell.indexOf("</header>") + 9)), "448259e5434a06dd4e8e71d1890cd9d17a8302c56a1a57b2eeaffeb906b9e6a9", "the <header> of AppShell.tsx");
   // The header's text tones are Tailwind cyan-300, amber-300, red-400 and slate-400: the token values ok, late, fault, off.
   assert.match(src("components/HeaderStatus.tsx"), /ok: "text-cyan-300", late: "text-amber-300", fault: "text-red-400", off: "text-slate-400"/);
   assert.deepEqual([T.ok, T.late, T.fault, T.off], ["#67e8f9", "#fcd34d", "#f87171", "#94a3b8"]);
@@ -146,7 +148,8 @@ test("NT10 the owner's decisions on the open questions", () => {
   const gd = src("components/GlobalDecision.tsx");
   assert.match(gd, /<Check className="h-3\.5 w-3\.5 shrink-0 text-ok" aria-label="passes" \/>/, "the guardrail ✓ is cyan");
   assert.match(gd, /<X className="h-3\.5 w-3\.5 shrink-0 text-fault" aria-label="fails" \/>/, "the ✕ is red");
-  assert.match(gd, /<span className="bg-bull-fill"[^>]*\/>\s*<span className="bg-neutral-fill"[^>]*\/>\s*<span className="bg-bear-fill"/, "the quorum bar: green, amber, red");
+  // WR2 (2026-12-06): the quorum bar is the witness board's QuorumMeter.
+  assert.match(src("components/WitnessBoard.tsx"), /<span className="bg-bull-fill"[^>]*\/>\s*<span className="bg-neutral-fill"[^>]*\/>\s*<span className="bg-bear-fill"/, "the quorum bar: green, amber, red");
   const strat = src("pages/Strategy.tsx");
   assert.match(strat, /\["Recommended", "ok"\]/);
   assert.match(strat, /\["Not recommended", "fault"\]/);

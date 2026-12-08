@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
-import { ChevronDown, ChevronRight, Clock3, Compass, Gauge, Globe2, Radar, Users } from "lucide-react";
+import { ChevronDown, ChevronRight, Clock3, Gauge, Radar } from "lucide-react";
 import { Badge, Panel, Skeleton } from "./ui";
 import { Stance } from "./Stance";
-import { C, DivergingBar, Donut, RegimeRadar, STANCE_COLOR, SentimentGauge, StackedBar, leanColor } from "./charts";
-import { useMarket, roomLean, stanceMix, m5Lean, leanLabel, interpretation } from "../lib/market";
-import { useWarRoom } from "../lib/warroom";
+import { C, DivergingBar, RegimeRadar, StackedBar } from "./charts";
+import { useMarket, leanLabel } from "../lib/market";
 import { useTab, tabLabel, TAB_HUD_TF } from "../lib/tab";
 import { get } from "../lib/api";
 import { usePoll } from "../lib/usePoll";
@@ -12,72 +11,32 @@ import GlobalDecision from "./GlobalDecision";
 import KeyLevels from "./KeyLevels";
 
 
-function SentimentCard() {
-  const { global: g, news, loading } = useMarket();
+/**
+ * Market sentiment. War Room (owner 2026-12-05: "pindah sebelah atas chart ... session clock, dan sentiment dengan ukuran
+ * proporsional"): `compact` is the strip above the chart, the gauge and one line of the 24h headline counts.
+ */
+export function SentimentCard(_props: { compact?: boolean }) {
+  const { global: g, engine: e, news, loading } = useMarket();
   const c = news?.counts ?? {};
-  const score = g?.score ?? null;
+  // WR2: one lean on the page. With the Decision Engine on, the gauge is its quorum score (the witnesses that vote, the
+  // number the decision card shows); without it, the global conclusion's score as before.
+  const score = typeof e?.quorum?.score === "number" ? e.quorum.score : g?.score ?? null;
+  const hint = typeof e?.quorum?.score === "number" ? "The Decision Engine's quorum: the weighted lean of the witnesses that vote." : "The rooms' weighted lean (global conclusion).";
   return (
-    <Panel title="Market sentiment" icon={<Gauge className="h-3.5 w-3.5 text-cyan-300" />} hint="Room weights: D1 30 · 4H 25 · 1H 20 · 15m 15 · News 10">
-      {loading && !g ? <Skeleton rows={3} /> : (
-        <>
-          <SentimentGauge value={score} label={leanLabel(score)} />
-          <div className="glass-inner mt-3 flex items-center gap-3 px-3 py-2.5">
-            <Donut size={78} center={String((c.bullish ?? 0) + (c.bearish ?? 0) + (c.neutral ?? 0))} sub="headlines"
-              parts={[{ label: "bullish", value: c.bullish ?? 0, color: C.bullFill }, { label: "bearish", value: c.bearish ?? 0, color: C.bearFill }, { label: "neutral", value: c.neutral ?? 0, color: C.neutralFill }]} />
-            <div className="min-w-0 flex-1 space-y-1 text-[11px]">
-              <div className="flex items-center justify-between"><span className="eyebrow">News 24h</span>{news?.tldr?.status === "ok" && <Stance value={news.tldr.stance} />}</div>
-              {([["Bullish", c.bullish, C.bullFill], ["Bearish", c.bearish, C.bearFill], ["Neutral", c.neutral, C.neutralFill]] as const).map(([name, n, col]) => (
-                <div key={name} className="flex justify-between text-slate-400"><span><i className="mr-1.5 inline-block h-2 w-2 rounded-full" style={{ background: col }} />{name}</span><span className="mono">{n ?? 0}</span></div>
-              ))}
-            </div>
+    <Panel title="Market sentiment" icon={<Gauge className="h-3.5 w-3.5 text-cyan-300" />} hint={hint} className="h-full">
+      {loading && !g ? <Skeleton rows={2} /> : (
+        <div data-compact="sentiment" className="space-y-3">
+          {/* WR2 (Hallmark data-viz: a lean is a diverging bar, parts of a whole a stacked bar; never a gauge). */}
+          <div>
+            <div className="mb-1.5 flex items-baseline justify-between gap-2"><span className="text-[22px] font-semibold leading-none mono text-fg">{score == null ? "—" : `${score > 0 ? "+" : ""}${Math.round(score * 100)}`}</span><span className="text-[12px] text-fg-2">{leanLabel(score)}</span></div>
+            <DivergingBar value={score} height={8} />
+            <div className="mt-1 flex justify-between text-[10.5px] text-muted"><span>bearish</span><span>bullish</span></div>
           </div>
-        </>
-      )}
-    </Panel>
-  );
-}
-
-/** The five timeframes, from macro to confirmation: room lean, moderator action, one line. */
-function useLadder() {
-  const { threads, m5 } = useMarket();
-  const { room } = useWarRoom();
-  const tf = (key: "D1" | "H4" | "H1", label: string, role: string) => {
-    const t = threads[key];
-    return { key, label, role, lean: roomLean(t?.openings), action: t?.conclusion?.status === "ok" ? t.conclusion.stance : null, note: interpretation(t?.conclusion), mix: stanceMix(t?.openings) };
-  };
-  const m15 = { key: "M15", label: "15m", role: "Structure", lean: roomLean(room?.openings), action: room?.conclusion?.status === "ok" ? room.conclusion.stance : null, note: interpretation(room?.conclusion), mix: stanceMix(room?.openings) };
-  const confirm = m5?.buy_confirmed ? "buy confirmed" : m5?.sell_confirmed ? "sell confirmed" : "no confirmation";
-  const m5row = { key: "M5", label: "5m", role: "Confirmation", lean: m5Lean(m5), action: m5?.buy_confirmed ? "BUY" : m5?.sell_confirmed ? "SELL" : null, note: m5 ? `Bias ${String(m5.bias ?? "neutral").toLowerCase()} · ${confirm}` : null, mix: {} as Record<string, number> };
-  return [tf("D1", "D1", "Macro trend"), tf("H4", "4H", "Intraday trend"), tf("H1", "1H", "Swing trend"), m15, m5row];
-}
-
-function TrendLadder({ ladder }: { ladder: ReturnType<typeof useLadder> }) {
-  const { loading } = useMarket();
-  const { tab, setTab } = useTab();
-  return (
-    <Panel title="Trend by timeframe" icon={<Compass className="h-3.5 w-3.5 text-violet-300" />} hint="Bar: agents' weighted lean per room. Chip: the room's decision.">
-      {loading ? <Skeleton rows={5} /> : (
-        <div className="space-y-2">
-          {ladder.map((r) => {
-            const isTab = r.key === "D1" || r.key === "H4" || r.key === "H1" || r.key === "M15";
-            return (
-              <div
-                key={r.key}
-                role={isTab ? "button" : undefined}
-                tabIndex={isTab ? 0 : undefined}
-                onClick={isTab ? () => setTab(r.key as any) : undefined}
-                onKeyDown={isTab ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setTab(r.key as any); } } : undefined}
-                title={isTab ? `Click to view ${r.label} War Room` : undefined}
-                className={`glass-inner px-3 py-2 transition ${r.key === tab ? "border-cyan-400/40 bg-cyan-400/5" : isTab ? "hover:border-white/20 hover:bg-white/3 cursor-pointer" : ""}`}>
-                <div className="mb-1.5 flex items-center justify-between gap-2">
-                  <div className="flex items-baseline gap-2"><span className="mono text-[12px] font-bold text-slate-100">{r.label}</span><span className="text-[11px] text-muted">{r.role}</span></div>
-                  <div className="flex items-center gap-1.5"><span className="text-[10px]" style={{ color: leanColor(r.lean) }}>{leanLabel(r.lean)}</span>{r.action && <Stance value={r.action} />}</div>
-                </div>
-                <DivergingBar value={r.lean} />
-                {r.note && <p className="mt-1.5 line-clamp-2 text-[11px] leading-snug text-slate-400" title={r.note}>{r.note}</p>}
-              </div>
-            );
-          })}
+          <div>
+            <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] text-fg-2"><span>News 24h</span>{news?.tldr?.status === "ok" && <Stance value={news.tldr.stance} />}</div>
+            <StackedBar mix={{ BUY: c.bullish ?? 0, WAIT: c.neutral ?? 0, SELL: c.bearish ?? 0 }} height={8} />
+            <div className="mt-1 flex justify-between text-[10.5px] mono text-muted"><span>{c.bullish ?? 0} bullish</span><span>{c.neutral ?? 0} neutral</span><span>{c.bearish ?? 0} bearish</span></div>
+          </div>
         </div>
       )}
     </Panel>
@@ -106,69 +65,13 @@ function RegimeCard({ levels, loading, tab }: { levels: any; loading: boolean; t
   const axes = levels?.regime?.axes ?? [];
   const text = regimeText(axes);
   return (
-    <Panel title={`Regime · ${chartName(tab)}`} icon={<Radar className="h-3.5 w-3.5 text-cyan-300" />} hint="Hurst, efficiency, z-score, volume, cycles and entropy, each scaled 0–100."
+    <Panel title={`Regime · ${chartName(tab)}`} icon={<Radar className="h-3.5 w-3.5 text-cyan-300" />} hint="Hurst, efficiency, z-score, volume, cycles and entropy, each scaled 0 to 100."
       right={levels?.regime?.chaos ? <Badge tone="fault">chaos</Badge> : levels ? <Badge tone="slate">uncalibrated</Badge> : null}>
       {loading ? <Skeleton rows={4} /> : !axes.length || axes.every((a: any) => a.value == null) ? <p className="text-[12px] text-slate-500">No regime data yet.</p> : (
         <>
           <div className="flex justify-center"><RegimeRadar axes={axes} color={levels.regime.chaos ? C.bear : C.cyan} /></div>
           {text && <p className="text-[11px] text-slate-400">{text}{levels.regime.z != null ? ` · z ${levels.regime.z >= 0 ? "+" : "−"}${Math.abs(levels.regime.z).toFixed(2)}` : ""}</p>}
         </>
-      )}
-    </Panel>
-  );
-}
-
-function ConsensusCard({ ladder }: { ladder: ReturnType<typeof useLadder> }) {
-  const rows = ladder.filter((r) => Object.keys(r.mix).length);
-  return (
-    <Panel title="Agent consensus" icon={<Users className="h-3.5 w-3.5 text-ok" />}>
-      {!rows.length ? <p className="text-[12px] text-slate-500">No room open yet.</p> : (
-        <div className="space-y-2">
-          {rows.map((r) => {
-            const total = Object.values(r.mix).reduce((s, n) => s + n, 0);
-            const top = Object.entries(r.mix).sort((a, b) => b[1] - a[1])[0];
-            return (
-              <div key={r.key} className="flex items-center gap-2.5">
-                <span className="mono w-8 text-[11px] font-bold text-slate-300">{r.label}</span>
-                <div className="flex-1"><StackedBar mix={r.mix} /></div>
-                <span className="mono w-16 text-right text-[10px] text-slate-500">{top ? `${Math.round((top[1] / total) * 100)}% ${top[0]}` : ""}</span>
-              </div>
-            );
-          })}
-          <div className="flex flex-wrap gap-x-3 gap-y-1 pt-1 text-[10px] text-slate-500">
-            {["BUY", "WAIT", "HOLD", "CLOSE", "SELL"].map((k) => <span key={k}><i className="mr-1 inline-block h-2 w-2 rounded-xs" style={{ background: STANCE_COLOR[k] }} />{k}</span>)}
-          </div>
-        </div>
-      )}
-    </Panel>
-  );
-}
-
-function MacroDrivers() {
-  const { news } = useMarket();
-  const ctx = news?.context ?? {};
-  const rows = [
-    { key: "gold", name: "Gold", polarity: 1, v: ctx.gold?.change_24h_percent as number | undefined },
-    { key: "dollar", name: "DXY", polarity: -1, v: ctx.dollar?.change_24h_percent as number | undefined },
-    { key: "oil", name: "WTI oil", polarity: 1, v: ctx.oil?.change_24h_percent as number | undefined },
-    { key: "usdt", name: "USDT mcap", polarity: -1, v: ctx.usdt?.change_24h_percent as number | undefined },
-  ];
-  const max = Math.max(1, ...rows.map((r) => Math.abs(r.v ?? 0)));
-  const g = ctx.gold?.change_24h_percent, d = ctx.dollar?.change_24h_percent;
-  const link = g == null || d == null ? null : Math.sign(g) === -Math.sign(d) ? "Gold/DXY inverse link holds" : "Gold/DXY inverse link off";
-  return (
-    <Panel title="Macro drivers · 24h" icon={<Globe2 className="h-3.5 w-3.5 text-amber-300" />}>
-      {rows.every((r) => r.v == null) ? <p className="text-[12px] text-slate-500">No data yet.</p> : (
-        <div className="space-y-2">
-          {rows.map((r) => (
-            <div key={r.name} className="flex items-center gap-2.5">
-              <span className="w-14 text-[11px] text-slate-300">{r.name}</span>
-              <div className="flex-1"><DivergingBar value={r.v == null ? null : r.v * r.polarity} max={max} /></div>
-              <span className="mono w-14 text-right text-[11px]" style={{ color: leanColor(r.v == null ? null : (r.v * r.polarity) / max) }}>{r.v == null ? "—" : `${r.v > 0 ? "+" : ""}${r.v.toFixed(2)}%`}</span>
-            </div>
-          ))}
-          {link && <p className="pt-1 text-[10px] text-slate-500">{link}</p>}
-        </div>
       )}
     </Panel>
   );
@@ -200,7 +103,8 @@ function nextChange(d: Date, open: boolean): Date {
 }
 const inHours = (ms: number) => { const m = Math.max(0, Math.round(ms / 60_000)); return m >= 1440 ? `${Math.floor(m / 1440)}d ${Math.floor((m % 1440) / 60)}h` : `${Math.floor(m / 60)}h ${m % 60}m`; };
 
-function SessionClock() {
+/** Session clock; `compact` (the War Room strip above the chart) draws the dial smaller. */
+export function SessionClock({ compact = false }: { compact?: boolean }) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const t = window.setInterval(() => setNow(new Date()), 60_000); return () => window.clearInterval(t); }, []);
   const h = nyHour(now);
@@ -211,13 +115,13 @@ function SessionClock() {
   const day = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "long", day: "numeric", month: "short", year: "numeric" }).format(now);
   const time = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now);
   return (
-    <Panel title="Session clock" icon={<Clock3 className="h-3.5 w-3.5 text-cyan-300" />} hint="Session hours in New York time." right={<Badge tone={open ? "ok" : "off"}>{open ? "market open" : "market closed"}</Badge>}>
+    <Panel title="Session clock" icon={<Clock3 className="h-3.5 w-3.5 text-cyan-300" />} hint="Session hours in New York time." right={<Badge tone={open ? "ok" : "off"}>{open ? "market open" : "market closed"}</Badge>} className={compact ? "h-full" : undefined}>
       <div className="mb-2 flex items-baseline justify-between text-[11px]">
         <span className="text-slate-200">{day}</span>
         <span className="mono text-slate-400">{time} UTC</span>
       </div>
       <div className="flex items-center gap-3">
-        <svg viewBox="0 0 120 120" width={112} height={112} role="img" aria-label={`Active sessions: ${active.map((s) => s.name).join(", ") || "none"}`}>
+        <svg viewBox="0 0 120 120" width={compact ? 84 : 112} height={compact ? 84 : 112} role="img" aria-label={`Active sessions: ${active.map((s) => s.name).join(", ") || "none"}`}>
           {SESSIONS.map((s) => <path key={s.name} d={arcH(s.r, s.from, s.to)} stroke={s.color} strokeWidth="6" fill="none" strokeLinecap="round" opacity={active.includes(s) ? 1 : 0.3} />)}
           {[0, 6, 12, 18].map((t) => { const [x, y] = pt(53, t); return <text key={t} x={x} y={y + 3} textAnchor="middle" fontSize="7" fill={C.muted}>{t}</text>; })}
           <line x1="60" y1="60" x2={nx} y2={ny} stroke="#e2e8f0" strokeWidth="2" strokeLinecap="round" />
@@ -227,7 +131,7 @@ function SessionClock() {
           {SESSIONS.map((s) => (
             <div key={s.name} className="flex items-center justify-between">
               <span className={active.includes(s) ? "text-slate-200" : "text-slate-500"}><i className="mr-1.5 inline-block h-2 w-2 rounded-full" style={{ background: s.color }} />{s.name}</span>
-              <span className="mono text-[10px] text-slate-500">{String(s.from % 24).padStart(2, "0")}–{String(s.to % 24).padStart(2, "0")}</span>
+              <span className="mono text-[10px] text-slate-500">{String(s.from % 24).padStart(2, "0")} to {String(s.to % 24).padStart(2, "0")}</span>
             </div>
           ))}
           <p className="pt-1 text-[10px] text-slate-500">{!open ? "Weekend" : active.length > 1 ? `${active.map((s) => s.name).join(" + ")} overlap` : active.length ? `${active[0].name} session` : "Between sessions"}</p>
@@ -272,66 +176,20 @@ function SectionToggle({
  * Organized into 3 collapsible sections for focused analysis on desktop and mobile.
  */
 export default function AssistantPanel({ className, hideGlobalDecision }: { className?: string; hideGlobalDecision?: boolean }) {
-  const ladder = useLadder();
+  // WR2 (owner 2026-12-06, relayed: "Clean up juga di war room dan beautify nexus > war room"): the decision first, then
+  // its key levels; the regime radar folded under "More context". The per-timeframe trend card (the rooms' leans: the
+  // witness board and the room tabs show them), the agents' consensus card (each room's crowd line shows it) and the 24h
+  // drivers card (News › Today, the council's market context and the Macro witness show the moves) are gone.
   const { tab, levels, loading } = useLevels();
-  const [openSections, setOpenSections] = useState<{ decision: boolean; structure: boolean; macro: boolean }>(() => {
-    try {
-      const stored = localStorage.getItem("nexus.assistantSections");
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (typeof parsed?.decision === "boolean" && typeof parsed?.structure === "boolean" && typeof parsed?.macro === "boolean") {
-          return parsed;
-        }
-      }
-    } catch { /* ignore */ }
-    return { decision: true, structure: false, macro: false };
-  });
-
-  const toggle = (key: keyof typeof openSections) => setOpenSections((s) => {
-    const next = { ...s, [key]: !s[key] };
-    try {
-      localStorage.setItem("nexus.assistantSections", JSON.stringify(next));
-    } catch { /* ignore */ }
-    return next;
-  });
-
+  const [more, setMore] = useState<boolean>(() => { try { return localStorage.getItem("nexus.warRoomMore") === "1"; } catch { return false; } });
+  const toggle = () => setMore((m) => { try { localStorage.setItem("nexus.warRoomMore", m ? "0" : "1"); } catch { /* a convenience only */ } return !m; });
   return (
     <div className={className}>
-      <div className="space-y-3">
-        {/* Section 1: Decision & Plan */}
-        <div className="space-y-3">
-          <SectionToggle title="Decision & plan" count={hideGlobalDecision ? 1 : 2} open={openSections.decision} onToggle={() => toggle("decision")} />
-          {openSections.decision && (
-            <div className="space-y-4">
-              {!hideGlobalDecision && <GlobalDecision />}
-              <KeyLevels levels={levels} loading={loading} tab={tab} />
-            </div>
-          )}
-        </div>
-
-        {/* Section 2: Market Structure & Regime */}
-        <div className="space-y-3">
-          <SectionToggle title="Structure & regime" count={3} open={openSections.structure} onToggle={() => toggle("structure")} />
-          {openSections.structure && (
-            <div className="space-y-4">
-              <SentimentCard />
-              <TrendLadder ladder={ladder} />
-              <RegimeCard levels={levels} loading={loading} tab={tab} />
-            </div>
-          )}
-        </div>
-
-        {/* Section 3: Macro Context & Sessions */}
-        <div className="space-y-3">
-          <SectionToggle title="Macro & sessions" count={3} open={openSections.macro} onToggle={() => toggle("macro")} />
-          {openSections.macro && (
-            <div className="space-y-4">
-              <ConsensusCard ladder={ladder} />
-              <MacroDrivers />
-              <SessionClock />
-            </div>
-          )}
-        </div>
+      <div className="space-y-4">
+        {!hideGlobalDecision && <GlobalDecision />}
+        <KeyLevels levels={levels} loading={loading} tab={tab} />
+        <SectionToggle title="More context" count={1} open={more} onToggle={toggle} />
+        {more && <RegimeCard levels={levels} loading={loading} tab={tab} />}
       </div>
     </div>
   );

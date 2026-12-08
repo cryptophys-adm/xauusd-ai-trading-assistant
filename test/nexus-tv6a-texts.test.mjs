@@ -86,6 +86,23 @@ test("TV6A-3 the news sources panel has no TradingView side: title, hint, counts
   assert.equal(render(({ d }) => NewsSourcesView({ shadow: d }), null), "", "nothing before the first run");
 });
 
+// Owner 2026-12-08 (option A on the gdelt read): GDELT's HTTP 429 is an external rate limit on Cloudflare's shared
+// egress, not a fault of ours: muted, labelled, out of the "working" count; a working source is never relabelled.
+test("TV6A-3b gdelt failing reads \"external rate limit\", muted and out of the working count; ok, it counts as any source", { skip: NO_UI_DEPS }, async () => {
+  const { NewsSourcesView, EXTERNAL_LIMITS, render } = await ui();
+  assert.ok(EXTERNAL_LIMITS.gdelt);
+  const shadow = F.status.ingestion_worker.news_shadow;
+  const h = render(({ d }) => NewsSourcesView({ shadow: d }), shadow);
+  assert.ok(h.includes("7 / 8 working, 1 externally limited"));
+  assert.match(h, /<td class="text-muted" title="GDELT limits requests[^"]*">external rate limit \(HTTP 429\)<\/td>/);
+  assert.match(h, /class="text-fault"[^>]*>HTTP 503</, "fxstreet's own failure stays a fault");
+  const backoff = { ...shadow, last: { ...shadow.last, sources: { ...shadow.last.sources, gdelt: { ok: false, status: null, skipped: "backoff", consecutive_failures: 4 } } } };
+  assert.ok(render(({ d }) => NewsSourcesView({ shadow: d }), backoff).includes("external rate limit (asked every 6th hour)"));
+  const fine = { ...shadow, last: { ...shadow.last, sources: { ...shadow.last.sources, gdelt: { ok: true, status: 200, items: 3 } } } };
+  const hf = render(({ d }) => NewsSourcesView({ shadow: d }), fine);
+  assert.ok(hf.includes("8 / 9 working") && !hf.includes("externally limited") && !hf.includes("external rate limit"));
+});
+
 test("TV6A-4 usdt_series_stale and calendar_value_missing are late amber, never fault, however many; war_room_stale stays fault", { skip: NO_UI_DEPS }, async () => {
   const { alertTone, alertLabel, PriorityQueueView, render } = await ui();
   assert.equal(alertTone("usdt_series_stale"), "late");

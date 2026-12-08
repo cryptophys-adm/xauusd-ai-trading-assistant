@@ -146,7 +146,7 @@ export function CorrectionPanel({ target, draft, phase, error = null, sheet = fa
       {phase === "off" ? (
         <div role="alert" className="rounded-[10px] border border-off-fill/30 bg-off-fill/8 p-[12px] text-[12.5px] leading-[1.55] text-fg">
           <div className="mono mb-[4px] text-[11px] text-off">409 disabled</div>
-          {OFF_WORDS} <a href="/#/switches" className="text-ok hover:underline">Settings › Feature switches</a>.
+          {OFF_WORDS} <a href="/#/switches" className="text-ok hover:underline">System › Feature Switches</a>.
         </div>
       ) : (
         <div id={`${idBase}-body`} role="tabpanel" aria-labelledby={`${idBase}-tab-${draft.tab}`} className="flex flex-col gap-[12px]">

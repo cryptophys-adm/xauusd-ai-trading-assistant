@@ -56,8 +56,9 @@ test("KLS-1 the switch: all (code default) | record (wrangler) | smc_ict (the ow
   assert.match(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"), /"KEY_LEVEL_SET": "record"/);
   assert.equal(keyLevelSetRuleToken({ KEY_LEVEL_SET: "record" }), null);
   assert.equal(ruleVersionOf({ KEY_LEVEL_SET: "record" }), ruleVersionOf({}));
-  assert.equal(ruleVersionOf({ KEY_LEVEL_SET: "smc_ict" }), `${ruleVersionOf({})}+${KEY_LEVEL_SET_RULE_TOKEN}`);
-  assert.equal(ruleVersionOf({ KEY_LEVEL_SET: "smc_ict_confluence" }), `${ruleVersionOf({})}+key_level_set:smc_ict_confluence`);
+  // SW1 / SW1b (owner "Restart"): every version ends with the witness rule's token, after the switches' own.
+  assert.equal(ruleVersionOf({ KEY_LEVEL_SET: "smc_ict" }), `${ruleVersionOf({}).replace(/\+witness_rule@sw2$/, "")}+${KEY_LEVEL_SET_RULE_TOKEN}+witness_rule@sw2`);
+  assert.equal(ruleVersionOf({ KEY_LEVEL_SET: "smc_ict_confluence" }), `${ruleVersionOf({}).replace(/\+witness_rule@sw2$/, "")}+key_level_set:smc_ict_confluence+witness_rule@sw2`);
   assert.ok(!ERA_SWITCHES.includes("KEY_LEVEL_SET"));
   // The owner's words where the readers meet them.
   assert.match(switchByKey("SMC_STRUCTURE_MODE").description, /Key Level terlalu noise/);
@@ -246,7 +247,7 @@ test("KLS-8 the public analysis (CTA): today's shape under all and record; under
 
 test("KLS-9 hashes and readers: no ENGINE_CODE file changes, so neither engine hash moves; Omega and the EA read the set only through the signal's key_levels", async () => {
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
-  assert.equal(ENGINE_CODE_HASH, "21cd5981988270d041781a49d5407d1ccd6baf59f4290886feeb53ac089e1608");
+  assert.equal(ENGINE_CODE_HASH, "c64e19de4efab1222ea2e42ee4613e88b278d5287b6ec6ce5b8753627ebe8f4c");
   assert.equal(ENGINE_BEHAVIOUR_HASH, "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4");
   for (const f of ["ea-signal", "omega-engine", "omega-broker", "position-manager", "limit-council"]) {
     assert.doesNotMatch(readFileSync(new URL(`../src/${f}.mjs`, import.meta.url), "utf8"), /key-level-set|KEY_LEVEL_SET/, f);
@@ -369,7 +370,7 @@ test("KCE-6 the decision under smc_ict_confluence: the signal's key levels are t
 
 test("KCE-7 hashes: no ENGINE_CODE file changes, so neither hash moves under any KEY_LEVEL_SET value", async () => {
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
-  assert.equal(ENGINE_CODE_HASH, "21cd5981988270d041781a49d5407d1ccd6baf59f4290886feeb53ac089e1608");
+  assert.equal(ENGINE_CODE_HASH, "c64e19de4efab1222ea2e42ee4613e88b278d5287b6ec6ce5b8753627ebe8f4c");
   assert.equal(ENGINE_BEHAVIOUR_HASH, "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4");
 });
 

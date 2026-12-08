@@ -456,6 +456,98 @@
       "write": "feature-switch"
     },
     {
+      "key": "TECH_CONFLUENCE_MODE",
+      "label": "Technical confluence",
+      "description": "SW3: where the Technical card's anchored parts meet (zones & key levels, harmonic PRZs, pattern levels, structure breaks, the reclaimed sweep, the session's opening range) within 0.25 x ATR(1H), the cluster in play (around the price or within 1 x ATR(1H)) scales the Technical lean: each independent part agreeing beyond the first x1.25 (capped x1.5) with the lean, /0.75 (floored x0.5) against it; the card's weight never moves. An object that votes via Strategy agents never counts here. record stamps decision.technical_confluence (price-free) and the card's confluence, with the lean as off; on applies the multiplier. off computes nothing.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "config",
+      "config_value": "record",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": true,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
+      "key": "TC_CONF_DROP_MODE",
+      "label": "Confidence drop and the technical confluence",
+      "description": "SW3 3b-0: an agent's confidence drop at a Technical confluence in play with the side (at least one independent part beyond the first) is held_by_confluence: on, it no longer acts on its own in Omega's confidence_drop exit, the entry council's skip, the Position Manager's nearer target and cut_loss; it still acts beside another measured reason (the side's quorum share falling, the 4H against, a cluster against). Against the side it is confirmed_by_confluence and acts as today. record stamps the label (decision.tc_conf_drop, the cd_gate log's tc_label and tc_k) with everything as off. off computes nothing.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "config",
+      "config_value": "record",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
+      "key": "TC_KEY_LEVEL_MODE",
+      "label": "Key levels and the technical confluence",
+      "description": "SW3 3b-1: every key zone carries the Technical confluence it sits in (the agreeing parts n, the parts against m, the side). on: the zones in a confluence of two or more agreeing parts rank first among the key levels the plans and guards read, and a confluence of two or more parts no zone covers becomes a candidate level of its own (source confluence); the SMC/ICT set is unchanged. record stamps decision.key_levels_confluence (zone ids, n, m, side; price-free) with everything as off. off computes nothing.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "config",
+      "config_value": "record",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": true,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
+      "key": "TC_STRATEGY_MODE",
+      "label": "Strategy pick and the technical confluence",
+      "description": "SW3 3b-2: the strategy arm's pick reads the Technical confluence. on: the confluence score gets a fourth term (the plan's entry inside a confluence of two or more parts agreeing with the side), averaged with its three; an entry inside such a confluence puts the SL beyond its far edge plus 0.1 x ATR(1H) when that is at most 0.25 x ATR(1H) wider than the agent's own SL, and TP1 is capped at the near edge of the first opposing confluence of two or more parts before it; a plan that then pays too little is skipped, as today. record stamps decision.strategy_confluence (each candidate's score with and without the term, the SL and TP1 moves in R; price-free) with everything as off. off computes nothing.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "config",
+      "config_value": "record",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": true,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
       "key": "GRID_ADAPT_MODE",
       "label": "Grid adaptation",
       "description": "The grid's automatic entry and stop per strategy and regime, chosen once a UTC day; off keeps every plan's own entry and stop.",
@@ -1180,11 +1272,12 @@
     {
       "key": "RANGE_CELL_GATE",
       "label": "Range cell gate",
-      "description": "Range mode: a range strategy trades only with the H4/D1 trend and only in a cell whose evidence passes (its bar of setups and mean R). Off lets the signal trade every range cell, proven or not. Emergency stop: type the key to change it.",
+      "description": "Range mode: a range strategy trades only with the H4/D1 trend and only in a cell whose evidence passes (its bar of setups and mean R). Trend keeps the H4/D1 trend filter and sweep_reversal's counter-trend probation but drops the evidence count: a cell with or neutral to the trend trades at full risk whatever its record (the record is still stamped and measured). Off lets the signal trade every range cell, proven or not, with no trend filter and no probation. Emergency stop: type the key to change it.",
       "group": "plans",
       "worker": "ai",
       "values": [
         "on",
+        "trend",
         "off"
       ],
       "value": "on",
@@ -1457,7 +1550,7 @@
     {
       "key": "STRATEGY_AGENTS_LIVE",
       "label": "Live strategy agents",
-      "description": "The strategy agents the council may choose (and the strategy arm may arm) beside zone_pullback, which is always live; the tokens listed are the agents LIVE. An agent not listed stays in shadow: its plans are still recorded and measured by the plan learner, never chosen. The breaker still sends a listed agent with a negative record over 30 setups back to shadow by itself; STRATEGY_AGENTS_OFF (config only) still wins. Not set: only zone_pullback is live.",
+      "description": "The owner's pin list (AG1): the agents listed are always live beside zone_pullback (always live), never moved by the agent policy; only the breaker suspends a pin, when its record is negative over 30 setups, and lets it back when the record recovers. An agent not listed is the agent policy's (AGENT_POLICY_MODE): suspended until its fresh record earns its return, then live, and suspended again by the breaker; a suspended agent is still recorded and measured by the plan learner, never voted or chosen. STRATEGY_AGENTS_OFF (config only) still wins. Not set: only zone_pullback is pinned.",
       "group": "agents",
       "worker": "ai",
       "values": {
@@ -1513,6 +1606,29 @@
         "pattern_event"
       ],
       "default_value": [],
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
+      "key": "AGENT_POLICY_MODE",
+      "label": "Strategy agent policy (Aether)",
+      "description": "Every strategy agent outside the owner's pins is moved between live and suspended by a policy Aether tunes within hard bounds: suspended by the breaker (a negative record over 30 setups since it went live), live again after its last 20 fresh setups (15 to 40, Aether's) average 0R or better; at most 3 returns per week (never more than 6); never on fewer than 15 setups. zone_pullback and the pins are never moved by it. record computes and stores the policy's statuses beside today's with no behaviour change; on makes the council and the decision read them; off computes nothing.",
+      "group": "agents",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "config",
+      "config_value": "record",
+      "default_value": "record",
       "set_by": null,
       "set_at": null,
       "era_switch": false,
@@ -1579,6 +1695,29 @@
       "source": "config",
       "config_value": "on",
       "default_value": "on",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
+      "key": "NEWS_GEOPOLITICS_MODE",
+      "label": "Geopolitical news",
+      "description": "The owner, 2026-12-05: \"pastikan geo politic juga menjadi issue related\". The news Worker tags a headline about war, military escalation, sanctions, attacks or a ceasefire GEOPOLITICS (before, such a headline was dropped unless it named gold, oil or the dollar), and keeps them in a list of their own beside the market headlines (under on, one list, and GDELT is also asked for geopolitical, sanctions and safe haven). on: those headlines are news like any other: they enter the hour's articles, News Daily's tags and its TLDR (which the strategy engine reads), and the News Analyst reads geopolitical risk as gold news (escalation usually supports gold as a safe haven, de-escalation usually weighs on it). record: nothing the engine reads changes (the hour's articles, the tags and the TLDR input are as under off); the headlines are stored beside them and shown on Nexus (Fundamental › News › Headlines, the Geopolitics filter). off: as before; geopolitical-only headlines are left out.",
+      "group": "lens",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "config",
+      "config_value": "record",
+      "default_value": "off",
       "set_by": null,
       "set_at": null,
       "era_switch": false,
@@ -1995,6 +2134,72 @@
       "write": "feature-switch"
     },
     {
+      "key": "RSI_MODE",
+      "label": "Self-improvement ledger (RSI-1)",
+      "description": "RSI-1 P1: record writes one improvement_ledger row each time a self-improvement loop (witness weights, council knobs, room guardrail, lens weights, agent status, confidence and pattern calibration, plan learner, Omega policy, learned knowledge, breakers) applies or rolls back a change, closes each row with its realised effect once its window ends, and builds the weekly RSI report (Monday, GET /api/rsi/report). Records only: no loop, decision or timing changes. off writes nothing.",
+      "group": "knowledge",
+      "worker": "ai",
+      "values": [
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "config",
+      "config_value": "record",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
+      "key": "RSI_META_MODE",
+      "label": "Meta-evaluator (RSI-1 L2)",
+      "description": "RSI-1 P2: record computes, for each self-improvement loop, its realised value, hit rate, regret and oscillation from the improvement ledger, the L2 actions (step size, window, freeze, order) and the holdout score, and stores them (GET /api/rsi/report). Never applied: no loop, decision or timing changes. off computes nothing.",
+      "group": "knowledge",
+      "worker": "ai",
+      "values": [
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "config",
+      "config_value": "record",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
+      "key": "RSI_BREAKER_MODE",
+      "label": "Drawdown breaker (RSI-1)",
+      "description": "RSI-1 P2: record computes the global drawdown breaker (the last 20 closed trades at -6 R or worse, or an account 10 % below its peak) and keeps its state and events; it would freeze the loops' apply steps. Never applied, never touches trading. off computes nothing.",
+      "group": "knowledge",
+      "worker": "ai",
+      "values": [
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "config",
+      "config_value": "record",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
       "key": "profit_lock_gate",
       "label": "Profit-lock gate",
       "description": "SLG1: no stop moves into profit until the position's MFE on closed bars of its mode's timeframe reaches the mode's threshold; legacy: the earlier locks.",
@@ -2209,6 +2414,29 @@
       "source": "default",
       "config_value": null,
       "default_value": "on",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": true,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "omega-settings"
+    },
+    {
+      "key": "limit_first_conf",
+      "label": "Confident pullbacks may enter at market (LF-CONF)",
+      "description": "LF-CONF: with limit-first on and entry_order council, a pullback signal whose agent's confidence on its side is at least limit_first_conf_min (default 0.80) and whose entry council answered enter_market takes the market entry instead of the limit-first limit (on). A council skip stays a skip; a silent council stays limit-first. record (default) stamps what on would do in the plan notes and changes nothing; off is limit-first as before.",
+      "group": "omega",
+      "worker": "omega",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "default",
+      "config_value": null,
+      "default_value": "record",
       "set_by": null,
       "set_at": null,
       "era_switch": true,

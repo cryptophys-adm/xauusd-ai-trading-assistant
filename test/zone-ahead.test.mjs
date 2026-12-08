@@ -286,12 +286,12 @@ test("Z2-12 'all' logs one warning line per decision; trend logs none", async ()
 
 test("Z2-13 rule_version gains zone_ahead@1 while the check is in the guardrails; off and record are as before", () => {
   assert.equal(ZONE_AHEAD_RULE, "zone_ahead@1");
-  assert.equal(ruleVersionOf({}), "tp1_kz:on");
-  assert.equal(ruleVersionOf({ ZONE_PRIORITY: "off" }), "tp1_kz:on");
-  assert.equal(ruleVersionOf(ON), "tp1_kz:on+zone_ahead@1");
-  assert.equal(ruleVersionOf({ ...ON, TP1_KEY_ZONE_MODE: "off" }), "tp1_kz:off+zone_ahead@1");
-  assert.equal(ruleVersionOf({ ZONE_PRIORITY: "on", ZONE_AIM_OFF: Z2B_OFF, ZONE_AHEAD_MODE: "all" }), "tp1_kz:on+zone_ahead@1:all");
-  assert.equal(ruleVersionOf({ ZONE_PRIORITY: "on", ZONE_AIM_OFF: Z2B_OFF, ZONE_AHEAD_MODE: "record" }), "tp1_kz:on");
+  assert.equal(ruleVersionOf({}), "tp1_kz:on+witness_rule@sw2");
+  assert.equal(ruleVersionOf({ ZONE_PRIORITY: "off" }), "tp1_kz:on+witness_rule@sw2");
+  assert.equal(ruleVersionOf(ON), "tp1_kz:on+zone_ahead@1+witness_rule@sw2");
+  assert.equal(ruleVersionOf({ ...ON, TP1_KEY_ZONE_MODE: "off" }), "tp1_kz:off+zone_ahead@1+witness_rule@sw2");
+  assert.equal(ruleVersionOf({ ZONE_PRIORITY: "on", ZONE_AIM_OFF: Z2B_OFF, ZONE_AHEAD_MODE: "all" }), "tp1_kz:on+zone_ahead@1:all+witness_rule@sw2");
+  assert.equal(ruleVersionOf({ ZONE_PRIORITY: "on", ZONE_AIM_OFF: Z2B_OFF, ZONE_AHEAD_MODE: "record" }), "tp1_kz:on+witness_rule@sw2");
   assert.equal(zoneRuleToken({ ...ON, KEY_LEVEL_ZONE_TYPES: "off" }), null);
 });
 
@@ -335,7 +335,7 @@ test("Z2-15 ZONE_PRIORITY off: the whole scenario is byte-identical to TP1-KZ's 
   assert.equal(on.record.stance, "BUY");
   for (const k of ["signal", "management", "recap", "analysis"]) assert.equal(JSON.stringify(on[k]), JSON.stringify(base[k]), k);
   assert.deepEqual(on.planRows.map(({ rule_version, ...r }) => r), base.planRows.map(({ rule_version, ...r }) => r));
-  assert.ok(on.planRows.every((r) => r.rule_version === "tp1_kz:on+zone_ahead@1"));
+  assert.ok(on.planRows.every((r) => r.rule_version === "tp1_kz:on+zone_ahead@1+witness_rule@sw2"));
 });
 
 test("Z2-16 the frozen 2026-11-20 22:00 capture (production, SELECT only) gives the expected check", async () => {
@@ -364,6 +364,6 @@ const EXPECTED_2026_11_20_22 = {
 
 test("Z2-17 no hashed engine function changes: ENGINE_CODE_HASH recomputes to ddcc413f… (SMC_CONFIRM_MODE on, the SL-D3 5m trail follow-up, SL-D3, variant B, the lens rollover on the NY clock, moved it, after the DST rollover quarantine, after E1 limit-first, after K1, after Track B PR 19, Track B PR 18, Track B PR 17, Track A PR 5, the Z6 sd marker, Z6, B5 and Z3a); the behaviour hash is ecfe3f90…", async () => {
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
-  assert.equal(ENGINE_CODE_HASH, "21cd5981988270d041781a49d5407d1ccd6baf59f4290886feeb53ac089e1608");
+  assert.equal(ENGINE_CODE_HASH, "c64e19de4efab1222ea2e42ee4613e88b278d5287b6ec6ce5b8753627ebe8f4c");
   assert.equal(ENGINE_BEHAVIOUR_HASH, "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4");
 });

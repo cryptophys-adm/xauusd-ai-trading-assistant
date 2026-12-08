@@ -58,8 +58,10 @@ export const RESULT_IDS = ["final", "omega"] as const;
 /** The flags on the Omega node's side band (clickable for their own panel). */
 export const FLAG_IDS = ["flag_control", "flag_blackout"] as const;
 /** The witnesses before a decision is read, in witnessCards' order (src/decision-engine.mjs), then lens B's card. */
-export const WITNESS_KEYS = ["D1", "H4", "H1", "M15", "NEWS", "MACRO", "STRATEGY", "STRATEGY_AGENTS", "KEY_LEVELS", "REGIME", "TREND_TF", "MACRO_DRIVERS", "CALENDAR", "SESSION"] as const;
-const WITNESS_LABEL: Record<string, string> = { D1: "Daily room", H4: "4H room", H1: "1H room", M15: "15m room", NEWS: "News Daily", MACRO: "Macro room", STRATEGY: "Strategy", STRATEGY_AGENTS: "Strategy agents", KEY_LEVELS: "Key levels", REGIME: "Regime", TREND_TF: "Trend TF", MACRO_DRIVERS: "Macro drivers", CALENDAR: "Calendar", SESSION: "Session", LIQUIDITY: "Liquidity (lens B)" };
+// SW1b: one MACRO witness card (the macro room and the dollar and yields, card label "Macro"); the weight rows keep a key per
+// part (MACRO the room, MACRO_DRIVERS the dollar and yields), and MACRO_DRIVERS keeps its label for them and for older records.
+export const WITNESS_KEYS = ["D1", "H4", "H1", "M15", "NEWS", "MACRO", "STRATEGY", "STRATEGY_AGENTS", "KEY_LEVELS", "REGIME", "TREND_TF", "CALENDAR", "SESSION"] as const;
+const WITNESS_LABEL: Record<string, string> = { D1: "Daily room", H4: "4H room", H1: "1H room", M15: "15m room", NEWS: "News Daily", MACRO: "Macro room", STRATEGY: "Strategy", STRATEGY_AGENTS: "Strategy agents", KEY_LEVELS: "Key levels", REGIME: "Regime", TREND_TF: "Trend TF", MACRO_DRIVERS: "Macro drivers", MACRO_CALENDAR: "Macro: calendar", TECH_STRUCTURE: "Technical: structure", TECH_LIQUIDITY: "Technical: liquidity", TECH_AMD: "Technical: AMD", TECH_PATTERNS: "Technical: patterns", TECH_HARMONICS: "Technical: harmonics", TECHNICAL: "Technical", CALENDAR: "Calendar", SESSION: "Session", LIQUIDITY: "Liquidity (lens B)" };
 
 /** Where a read-only knob changes (the rulings' three words, plus the two existing pages a row already has). */
 export type Where = "config" | "knob" | "auto" | "fs1_page" | "omega_page";
@@ -67,14 +69,14 @@ export const WHERE_TEXT: Record<Where, string> = {
   config: "config: changes via PR",
   knob: "council knob (owner or proposal → shadow)",
   auto: "auto-tuned (phase 2)",
-  fs1_page: "FS1: changes on Feature switches",
+  fs1_page: "FS1: changes on Feature Switches",
   omega_page: "Omega setting: changes on the Omega page"
 };
 export const WHERE_HINT: Record<Where, string> = {
   config: "A constant in the code or a Worker variable in wrangler.jsonc: no owner control; it changes through a reviewed PR.",
   knob: "A council knob (src/council-knobs.mjs). The owner sets it here (Gating phase 2, PR-G2.2): a preview with its shadow evidence, then a confirm; it goes back by itself after 5 losing trades while the net since the write is below 0R, and the tuner never rolls it back. Without the owner it changes through a council proposal accepted on Call for Councils and its shadow test, which goes live and rolls back by itself.",
   auto: "Tuned by the system itself; read only here. An owner override is a phase 2 proposal.",
-  fs1_page: "An FS1 switch the owner changes on the Feature switches page; shown read only here.",
+  fs1_page: "An FS1 switch the owner changes on the Feature Switches page; shown read only here.",
   omega_page: "One of Omega's own settings, changed on the Omega page; shown read only here."
 };
 
@@ -184,7 +186,7 @@ export const NODES: NodeDef[] = [
       { k: "GLOBAL_DECISION_WEIGHTED", v: cfg(g, "GLOBAL_DECISION_WEIGHTED"), where: "config" }
     ] },
   { id: "no_veto", stage: "guardrails", title: "No veto", code: "no_veto", rule: "None of the strategy engine's vetoes for this side.",
-    full: "riskChecks on the 1H snapshot, news, macro and calendar. A veto blocks the side; a caution (a GMI and Prophet conflict, a closed GMI gate, a high-impact USD event) never blocks. The vetoes: Prophet's ruthless cut loss on the 1H chart blocks a long; the GMI verdict −3 blocks a long and +3 a short (1H); in swing mode a composite sentiment at −0.6 or further against the trade. Since Gating phase 2 (PR-G2.6) the owner can take each veto off here or on the Feature switches page (STRATEGY_VETOES_OFF, one toggle per veto; an emergency stop: the key typed; it restarts the mode evidence); a veto taken off no longer blocks and is named in the decision's waived_vetoes. The −0.6 threshold stays code.",
+    full: "riskChecks on the 1H snapshot, news, macro and calendar. A veto blocks the side; a caution (a GMI and Prophet conflict, a closed GMI gate, a high-impact USD event) never blocks. The vetoes: Prophet's ruthless cut loss on the 1H chart blocks a long; the GMI verdict −3 blocks a long and +3 a short (1H); in swing mode a composite sentiment at −0.6 or further against the trade. Since Gating phase 2 (PR-G2.6) the owner can take each veto off here or on the Feature Switches page (STRATEGY_VETOES_OFF, one toggle per veto; an emergency stop: the key typed; it restarts the mode evidence); a veto taken off no longer blocks and is named in the decision's waived_vetoes. The −0.6 threshold stays code.",
     source: "strategy-engine.mjs · riskChecks",
     modes: () => MODES.map((m) => ({ mode: m, value: m === "swing" ? "Prophet, GMI, composite ≤ −0.6" : "Prophet, GMI", where: "config" as Where })),
     threshold: (_g, m) => (m === "swing" ? "3 vetoes (swing adds the sentiment veto)" : "2 vetoes"),
@@ -264,15 +266,15 @@ export const NODES: NodeDef[] = [
     source: "smc-confirm.mjs · smcConfirmMode",
     settings: (g) => [{ k: "SMC_CONFIRM_MODE", v: swValue(g, "SMC_CONFIRM_MODE"), control: { kind: "fs1", key: "SMC_CONFIRM_MODE" } }] },
   { id: "harmonic_prz", stage: "council", title: "Harmonic PRZ levels", code: "HARMONIC_PRZ_LEVEL_MODE", rule: "The 1H, 4H and daily harmonic PRZ as key levels (xauusd#798 PR-RFC2b).",
-    full: "Gated PRZ (geometry ≥ 0.70, no disjoint projections, width ≤ 1.2 ATR) join the Key Level Agent at weight 0.6: PRZ_PROJECTED a target waypoint and a Caution against the side trading into it within 0.75 ATR; D_IN_PRZ and REVERSAL_CONFIRMED a key level only with GMI absorption, a lens B sweep or a 15m CHoCH+ on its side; INVALIDATED and EXPIRED never. record writes what would change on the decision with every gate as off; on applies it. Shown read only: changed on the Feature switches page.",
+    full: "Gated PRZ (geometry ≥ 0.70, no disjoint projections, width ≤ 1.2 ATR) join the Key Level Agent at weight 0.6: PRZ_PROJECTED a target waypoint and a Caution against the side trading into it within 0.75 ATR; D_IN_PRZ and REVERSAL_CONFIRMED a key level only with GMI absorption, a lens B sweep or a 15m CHoCH+ on its side; INVALIDATED and EXPIRED never. record writes what would change on the decision with every gate as off; on applies it. Shown read only: changed on the Feature Switches page.",
     source: "harmonic-prz-levels.mjs · key-level-agent.mjs buildKeyLevelsWithHarmonic",
     settings: (g) => [{ k: "HARMONIC_PRZ_LEVEL_MODE", v: swValue(g, "HARMONIC_PRZ_LEVEL_MODE"), where: "fs1_page" }] },
   { id: "harmonic_nav", stage: "council", title: "Harmonic navigator", code: "HARMONIC_NAV_MODE", rule: "Each side read against the 1H, 4H and daily harmonic patterns: with, against or none (PR-H2).",
-    full: "Gated harmonic patterns (the PRZ gate) per side: with = a confirmed reversal in the side's direction, not yet at T2; against = a live reversal zone ahead nearer than the R the side needs. on informs, never blocks: one caution on an against side, one support line for the council on a with side, and the with pattern's T1/T2 as harmonic key levels; no stop is moved. record stamps it with everything as off. Both keep the other arm as a shadow, scored by the ledger step (the shadow is a replay of the same council answer). Shown read only: changed on the Feature switches page.",
+    full: "Gated harmonic patterns (the PRZ gate) per side: with = a confirmed reversal in the side's direction, not yet at T2; against = a live reversal zone ahead nearer than the R the side needs. on informs, never blocks: one caution on an against side, one support line for the council on a with side, and the with pattern's T1/T2 as harmonic key levels; no stop is moved. record stamps it with everything as off. Both keep the other arm as a shadow, scored by the ledger step (the shadow is a replay of the same council answer). Shown read only: changed on the Feature Switches page.",
     source: "harmonic-nav.mjs · decision-engine.mjs harmonicNavShadow",
     settings: (g) => [{ k: "HARMONIC_NAV_MODE", v: swValue(g, "HARMONIC_NAV_MODE"), where: "fs1_page" }] },
 
-  // Pre-council gates (src/pre-council-gates.mjs): beside the guardrails, read only (changed on the Feature switches page).
+  // Pre-council gates (src/pre-council-gates.mjs): beside the guardrails, read only (changed on the Feature Switches page).
   { id: "pre_council_gates", stage: "guardrails", title: "Pre-council gates", code: "PRE_COUNCIL_GATES_MODE", rule: "The EA's kill, pause, event blackout, strategy arm, range mode and cell gate, read before the council.",
     full: "The execution gates the EA signal applies after the council (stage 4, and the kill, pause and blackout flags on the Omega node) that are already knowable at the 15m close. on adds a held gate's failing check (pre_kill, pre_pause, pre_blackout, pre_arm, pre_range_mode, pre_cell_gate) to the side(s) it holds, so a BUY or SELL that could not be entered becomes WAIT and, with both sides closed, the council is not asked; a blackout bar then sends no signal to the Signal Ledger. record stores each gate's state, would_hold and the council call on would remove, with no behaviour change; off reads nothing. The EA signal keeps its own gates either way (defence in depth). Only the owner moves it to on.",
     source: "pre-council-gates.mjs · preCouncilGates · decision-engine.mjs runDecisionEngine",
@@ -326,7 +328,7 @@ export const NODES: NodeDef[] = [
     source: "htf-cells.mjs · applyRangeMode",
     settings: (g) => [{ k: "trading mode", v: inForce(g), control: { kind: "trading_mode" } }, { k: "range strategies", v: arr(obj(obj(g?.thresholds)?.cell_gate)?.agents).join(", ") || "—", where: "config" }] },
   { id: "cell_gate", stage: "gates", title: "Cell gate", code: "RANGE_CELL_GATE", rule: "A range strategy trades only with the H4/D1 trend, in a cell whose record passes.",
-    full: "For the range strategies: awaiting_reason htf_against, htf_unknown, cell_collecting (under the cell bar's setups) or cell_below_bar (under its mean R); sweep_reversal's probation adds probation_unconfirmed and probation_reverted. RANGE_CELL_GATE off stops the gate (an FS1 emergency stop: the owner types the key). The bar (CELL_GATE_MIN_SETUPS 20 to 60 in steps of 5, CELL_GATE_MIN_MEAN_R +0.00 to +0.30R in steps of 0.05; code default 30 setups at +0.10R) is two FS1 rows; it changes only the live gate: the plan learner's stored cells and the Omega note keep the code's bar.",
+    full: "For the range strategies: awaiting_reason htf_against, htf_unknown, cell_collecting (under the cell bar's setups) or cell_below_bar (under its mean R); sweep_reversal's probation adds probation_unconfirmed and probation_reverted. RANGE_CELL_GATE trend (CGE2) keeps the H4/D1 trend filter and the probation but drops the evidence count: a cell with or neutral to the trend trades at full risk whatever its record (still stamped and measured). RANGE_CELL_GATE off stops the gate (an FS1 emergency stop: the owner types the key). The bar (CELL_GATE_MIN_SETUPS 20 to 60 in steps of 5, CELL_GATE_MIN_MEAN_R +0.00 to +0.30R in steps of 0.05; code default 30 setups at +0.10R) is two FS1 rows; it changes only the live gate: the plan learner's stored cells and the Omega note keep the code's bar.",
     source: "htf-cells.mjs · applyCellGate",
     settings: (g) => { const c = obj(obj(g?.thresholds)?.cell_gate); return [{ k: "RANGE_CELL_GATE", v: swValue(g, "RANGE_CELL_GATE"), control: { kind: "fs1", key: "RANGE_CELL_GATE" }, ev: sw(g, "RANGE_CELL_GATE")?.restarts_mode_evidence === true }, { k: "CELL_GATE_MIN_SETUPS", v: swValue(g, "CELL_GATE_MIN_SETUPS"), control: { kind: "fs1", key: "CELL_GATE_MIN_SETUPS" } }, { k: "CELL_GATE_MIN_MEAN_R", v: swValue(g, "CELL_GATE_MIN_MEAN_R"), control: { kind: "fs1", key: "CELL_GATE_MIN_MEAN_R" } }, { k: "cell bar in force", v: num(c?.min_setups) && num(c?.min_mean_r) ? `${c?.min_setups} setups, +${fixed(c?.min_mean_r)}R` : "—" }, { k: "CELL_GATE_EVIDENCE_MODE", v: swValue(g, "CELL_GATE_EVIDENCE_MODE") }, ...cellEvidenceRows(g)]; } },
   { id: "arm_gate", stage: "gates", title: "Arm gate", code: "strategy_disarmed", rule: "With 1 to 3 strategies armed, only an armed strategy's entry goes out.",
@@ -1024,7 +1026,8 @@ export function mssTallyLine(t: any): string | null {
  * reverse shadow and the history. Since #837 the owner may pin a set (owner_pin, below); since 2026-12-04 the pin is the
  * tuner's seed: the tuner keeps running from it and a better set replaces it.
  */
-export const WEIGHTS_BOUNDS = { min: 0.02, max: 0.28, fixed: "SESSION" } as const;
+// SW2: no witness is fixed any more (SESSION is a tuned part of the Technical card); the server's bounds say so.
+export const WEIGHTS_BOUNDS = { min: 0.01, max: 0.28, fixed: "" } as const;
 export const TUNER_MODE_WORD: Record<string, string> = {
   auto: "auto: the tuner is running normally; an hourly sweep may move one witness at a time",
   default: "frozen at the B-11 set (WITNESS_TUNING_MODE default)",
@@ -1108,7 +1111,7 @@ export const WEIGHTS_ROUTES = { pin: "/omega/api/witness-weights", replay: "/ome
 export const WEIGHTS_CONFIRM_WORD = "WEIGHTS";
 /** The impact preview's windows (the route takes 1 to 21 days, the tuner's window). */
 export const IMPACT_DAYS = [7, 14, 21] as const;
-export type WeightsBounds = { keys: string[]; min: number; max: number; sumTolerance: number; decimals: number; fixed: Record<string, number>; outside: string[] };
+export type WeightsBounds = { keys: string[]; min: number; max: number; sumTolerance: number; decimals: number; fixed: Record<string, number>; outside: string[]; partMin?: number; groups?: Record<string, string[]> };
 export type OwnerPin = {
   pinned: boolean; tuner: string; canPin: boolean; pinnedAt: string | null;
   autoBefore: { id: string; weights: Record<string, number> } | null;
@@ -1134,8 +1137,11 @@ export function ownerPinOf(w: any): OwnerPin | null {
       keys: keys.length ? keys : Object.keys(obj(obj(w)?.default_weights) ?? {}),
       min: num(b?.min) ? b!.min : WEIGHTS_BOUNDS.min, max: num(b?.max) ? b!.max : WEIGHTS_BOUNDS.max,
       sumTolerance: num(b?.sum_tolerance) ? b!.sum_tolerance : 0.001, decimals: num(b?.decimals) ? b!.decimals : 4,
-      fixed: obj(b?.fixed) ? numMap(b!.fixed) : { [WEIGHTS_BOUNDS.fixed]: 0.02 },
-      outside: arr(b?.outside).filter((k: unknown): k is string => typeof k === "string")
+      fixed: obj(b?.fixed) ? numMap(b!.fixed) : {},
+      outside: arr(b?.outside).filter((k: unknown): k is string => typeof k === "string"),
+      // SW2: a composite card's part keys have their own floor; each card's parts together keep min to max.
+      ...(num(b?.part_min) ? { partMin: b!.part_min } : {}),
+      ...(obj(b?.groups) ? { groups: Object.fromEntries(Object.entries(b!.groups as Record<string, unknown>).map(([g, ks]) => [g, arr(ks).filter((k: unknown): k is string => typeof k === "string")])) } : {})
     }
   };
 }
@@ -1161,8 +1167,11 @@ export function setDraftWeight(d: WeightsDraft, key: string, value: number, lock
   if (!(key in d) || key in b.fixed || locked.includes(key) || !Number.isFinite(value)) return d;
   const free = b.keys.filter((k) => k !== key && !(k in b.fixed) && !locked.includes(k));
   if (!free.length) return d;
+  // SW2: a composite card's part key has its own floor (partMin); every other key the per-witness one.
+  const parts = new Set(Object.values(b.groups ?? {}).flat());
+  const floor = (k: string) => (parts.has(k) && num(b.partMin) ? b.partMin : b.min);
   const held = b.keys.filter((k) => k !== key && !free.includes(k)).reduce((t, k) => t + d[k], 0);
-  const lo = Math.max(b.min, 1 - held - free.length * b.max), hi = Math.min(b.max, 1 - held - free.length * b.min);
+  const lo = Math.max(floor(key), 1 - held - free.length * b.max), hi = Math.min(b.max, 1 - held - free.reduce((t, k) => t + floor(k), 0));
   if (lo > hi) return d;
   const v = r4(Math.min(hi, Math.max(lo, value)));
   const out: WeightsDraft = { ...d, [key]: v };
@@ -1171,18 +1180,19 @@ export function setDraftWeight(d: WeightsDraft, key: string, value: number, lock
   for (let guard = 0; guard < free.length + 1 && pool.length; guard += 1) {
     const base = pool.reduce((t, k) => t + d[k], 0);
     const next = pool.map((k) => [k, base > 0 ? room * d[k] / base : room / pool.length] as const);
-    const over = next.filter(([, x]) => x > b.max || x < b.min);
+    const over = next.filter(([k, x]) => x > b.max || x < floor(k));
     if (!over.length) { for (const [k, x] of next) out[k] = r4(x); pool = []; break; }
-    for (const [k, x] of over) { out[k] = x > b.max ? b.max : b.min; room -= out[k]; }
+    for (const [k, x] of over) { out[k] = x > b.max ? b.max : floor(k); room -= out[k]; }
     pool = pool.filter((k) => !over.some(([o]) => o === k));
   }
   // The rounding residual goes to the largest free witness that can take it (as the tuner does).
   const residual = r4(1 - draftSum(out));
   if (residual) {
-    const fit = [...free].sort((x, y) => out[y] - out[x]).find((k) => out[k] + residual >= b.min - 1e-9 && out[k] + residual <= b.max + 1e-9);
+    const fit = [...free].sort((x, y) => out[y] - out[x]).find((k) => out[k] + residual >= floor(k) - 1e-9 && out[k] + residual <= b.max + 1e-9);
     if (fit) out[fit] = r4(out[fit] + residual);
   }
-  return out;
+  // A move the server would refuse (a card's parts together out of bounds) is not made.
+  return draftProblems(out, b).length ? d : out;
 }
 /**
  * Pure: why the server would refuse the set (ownerWeightsProblems: the tuner's witnessWeightsProblems and the fixed
@@ -1191,9 +1201,16 @@ export function setDraftWeight(d: WeightsDraft, key: string, value: number, lock
 export function draftProblems(d: WeightsDraft, b: WeightsBounds): string[] {
   const out: string[] = [];
   for (const k of Object.keys(d)) if (!b.keys.includes(k)) out.push(`unknown_witness:${k}`);
+  const parts = new Set(Object.values(b.groups ?? {}).flat());
   for (const k of b.keys) {
+    const floor = parts.has(k) && num(b.partMin) ? b.partMin : b.min;
     if (!num(d[k])) out.push(`missing:${k}`);
-    else if (d[k] < b.min - 1e-9 || d[k] > b.max + 1e-9) out.push(`out_of_bounds:${k}`);
+    else if (d[k] < floor - 1e-9 || d[k] > b.max + 1e-9) out.push(`out_of_bounds:${k}`);
+  }
+  for (const [g, ks] of Object.entries(b.groups ?? {})) {
+    if (!ks.every((k) => num(d[k]))) continue;
+    const s = ks.reduce((t, k) => t + d[k], 0);
+    if (s < b.min - 1e-9 || s > b.max + 1e-9) out.push(`card_bounds:${g}`);
   }
   if (!out.length && Math.abs(b.keys.reduce((t, k) => t + d[k], 0) - 1) > b.sumTolerance) out.push("sum_not_1");
   for (const [k, v] of Object.entries(b.fixed)) if (num(d[k]) && Math.abs(d[k] - v) > 1e-9) out.push(`fixed:${k}`);
@@ -1204,7 +1221,8 @@ export function draftProblemText(code: string, b: WeightsBounds): string {
   const [kind, key] = code.split(":");
   const label = key ? WITNESS_LABEL[key] ?? key : "";
   switch (kind) {
-    case "out_of_bounds": return `${label} outside ${weightPct(b.min)}–${weightPct(b.max)}`;
+    case "out_of_bounds": return `${label} outside ${weightPct(key && num(b.partMin) && Object.values(b.groups ?? {}).flat().includes(key) ? b.partMin : b.min)}–${weightPct(b.max)}`;
+    case "card_bounds": return `the ${key === "MACRO" ? "Macro" : key === "TECHNICAL" ? "Technical" : key} card's parts together outside ${weightPct(b.min)}–${weightPct(b.max)}`;
     case "missing": return `${label} has no weight`;
     case "unknown_witness": return `${label} is not a tuned witness`;
     case "fixed": return `${label} is fixed at ${weightPct(b.fixed[key] ?? null)}`;
@@ -1283,7 +1301,7 @@ export const pinWeights = (weights: WeightsDraft, from: string, f: typeof fetch 
 export const WEIGHTS_ERRORS: Record<string, string> = {
   stale: "the set in force moved since the preview; the fresh preview is below, confirm again or cancel",
   unchanged: "that is already the set in force",
-  invalid_weights: "the server refused the set (each tuned witness 2%–28%, Session at 2%, summing to 1). Nothing changed.",
+  invalid_weights: "the server refused the set (each tuned witness 1%–28%, a composite card's parts summed and a part from 0.5%, summing to 1). Nothing changed.",
   tuning_frozen: "WITNESS_TUNING_MODE is default: B-11 is frozen and a pin is refused. Nothing changed.",
   decision_unweighted: "GLOBAL_DECISION_WEIGHTED is off: the engine counts the base set and a pin is refused. Nothing changed.",
   owner_only: "viewer.can_control is false. Nothing changed.",

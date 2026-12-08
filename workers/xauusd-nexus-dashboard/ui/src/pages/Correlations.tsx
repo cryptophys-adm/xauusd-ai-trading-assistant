@@ -38,7 +38,7 @@ function MacroRoom() {
   const macroWeight: number | null = (latest as any)?.decisions?.[0]?.weights?.MACRO ?? null;
   const c = m?.conclusion?.status === "ok" ? m.conclusion : null;
   return (
-    <Panel title="Macro War Room" icon={<Globe2 className="h-3.5 w-3.5 text-cyan-300" />} hint="Meets 20 min after each 1H close and 30 min after high-impact US events. Concludes the 4–24h macro bias."
+    <Panel title="Macro Room" icon={<Globe2 className="h-3.5 w-3.5 text-cyan-300" />} hint="Meets 20 min after each 1H close and 30 min after high-impact US events. Concludes the macro bias for the next 4 to 24 hours."
       right={<span className="flex gap-1">{m?.stale ? <Badge tone="amber">stale</Badge> : null}{macroWeight != null ? <Badge tone="cyan">weight {Math.round(macroWeight * 1000) / 10}%</Badge> : null}</span>}>
       {loading && !data ? <Skeleton rows={4} /> : !m ? (
         <div className="space-y-3">
@@ -54,7 +54,7 @@ function MacroRoom() {
               ))}
               <div className="glass-inner px-3 py-2 md:col-span-2">
                 <div className="mb-0.5 text-[11px]"><b className="text-slate-100">Moderator</b></div>
-                <p className="text-[11.5px] leading-relaxed text-slate-400">4–24h macro bias</p>
+                <p className="text-[11.5px] leading-relaxed text-slate-400">macro bias, 4 to 24 hours</p>
               </div>
             </div>
           </div>
@@ -117,6 +117,8 @@ export default function Correlations() {
   const v = data as any;
   return (
     <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">
+      {/* N3a (owner 2026-12-06): the Macro witness's breakdown moved to Fundamental › Analysis; the room keeps its narrative. */}
+      <p className="text-[12px] text-fg-2">The Macro witness and how its parts vote: <a href="/#/fundamental-analysis" className="text-cyan-300 hover:underline">Fundamental › Analysis</a></p>
       <MacroRoom />
       {phase === "error" ? <Panel><PollError poll={poll} /></Panel> : phase === "loading" ? <Panel><Skeleton rows={4} /></Panel> : !v ? <Panel><Empty>No data yet.</Empty></Panel> : <CorrelationsView v={v} poll={poll} />}
     </div>

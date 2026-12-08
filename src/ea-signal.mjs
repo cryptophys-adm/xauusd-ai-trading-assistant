@@ -252,6 +252,9 @@ export function managementFields(decision, { basis = null } = {}) {
     } : {}),
     agent_conf: flatConfidences(decision?.agent_confidence),
     agent_conf_prev: flatConfidences(decision?.agent_confidence_prev),
+    // SW3 3b-0 (src/tc-conf-drop.mjs): the confidence drop's confluence stamp for Omega's strategy exit, price-free, only
+    // while TC_CONF_DROP_MODE is record or on (the decision carries it); the EA never reads these keys.
+    ...(decision?.tc_conf_drop && (decision.tc_conf_drop.mode === "record" || decision.tc_conf_drop.mode === "on") ? { tc_conf_drop: decision.tc_conf_drop.mode, tc_dir: decision.tc_conf_drop.dir, tc_k: decision.tc_conf_drop.k } : {}),
     // Limit entries (docs/RFC_OMEGA_LIMIT_ENTRY.md §4, ADR-0020 Amendment 7): the quorum's share on each side and the
     // Decision Engine's vetoes per side at this close, for the deterministic cancels of a resting Omega limit
     // (quorum_share_drop, de_veto). -1 when the decision has no quorum.
@@ -312,7 +315,9 @@ async function cellGateInputs(env, { now }) {
   // PR-G2.4: each cell's status under the owner's bar (the code's: the stored cells as they are).
   const { cells_all: cellsAll, ...base } = await cellGateBase(env, { now });
   // CGE1: CELL_GATE_EVIDENCE_MODE "on" reads the cells with every decision's range plans (src/plan-learning.mjs gateCellsOf).
-  return { ...base, cells: regateCells(gateCellsOf({ cells: base.cells, cells_all: cellsAll }, env), cellGateOf(env)), probation };
+  // CGE2: "trend" drops only the evidence count (src/htf-cells.mjs applyCellGate); "on" passes no mode (as before).
+  const mode = rangeCellGateMode(env);
+  return { ...base, cells: regateCells(gateCellsOf({ cells: base.cells, cells_all: cellsAll }, env), cellGateOf(env)), probation, ...(mode === "trend" ? { mode } : {}) };
 }
 async function cellGateBase(env, { now }) {
   if (cellMemo.inputs && now - cellMemo.at < BASIS_TTL_MS) return cellMemo.inputs;
@@ -364,12 +369,14 @@ export function blackoutWindow(env) {
 }
 
 /**
- * Range mode's cell gate: "on" unless RANGE_CELL_GATE is "off" (FS1 emergency stop, PR-G2.1; the Gating view and the panel
- * read it here). eaSignal keeps its own inline read of the same rule: eaSignal is hashed (ENGINE_CODE), and a refactor of
- * its text would move ENGINE_CODE_HASH for nothing. test/gating-phase2.test.mjs G21-6 pins the two rules equal.
+ * Range mode's cell gate: "on" unless RANGE_CELL_GATE is "off" (FS1 emergency stop, PR-G2.1) or "trend" (CGE2: the HTF
+ * trend filter and the probation without the evidence count); the Gating view, the panel, the pre-council gates and
+ * cellGateInputs read it here. eaSignal keeps its own inline read of "off": eaSignal is hashed (ENGINE_CODE), and a refactor
+ * of its text would move ENGINE_CODE_HASH for nothing. test/gating-phase2.test.mjs G21-6 pins the two rules equal on "off".
  */
 export function rangeCellGateMode(env) {
-  return String(env?.RANGE_CELL_GATE ?? "on").trim().toLowerCase() === "off" ? "off" : "on";
+  const v = String(env?.RANGE_CELL_GATE ?? "on").trim().toLowerCase();
+  return v === "off" ? "off" : v === "trend" ? "trend" : "on";
 }
 
 // K1 (cost brief 2026-11-27, orchestrator OK): the signal needs only the last closed 5m bars of the feed (the market price
@@ -482,7 +489,7 @@ export async function eaSignal(env, { now = Date.now(), control: controlIn = nul
     // The grid's adapted entry and stop per strategy x regime (src/grid-adapt.mjs, owner 2026-11-17): plan by default.
     const adapted = gridAdaptMode(env) === "live" ? applyGridChoice(out, { decision: entry, choices: await readGridChoices(env) }) : out;
     // Range mode step 1 (owner 2026-11-18, src/htf-cells.mjs): a range strategy trades only with the H4/D1 trend and only in a
-    // cell whose evidence passes. RANGE_CELL_GATE "off" stops the gate (emergency only).
+    // cell whose evidence passes. RANGE_CELL_GATE "off" stops the gate (emergency only); "trend" (CGE2) drops only the evidence.
     // Range mode (owner 2026-11-18): only the range strategies, and only while the decision's 1H regime ranges.
     const ranged = applyRangeMode(adapted, { regime: decision?.context?.regime_1h ?? null });
     const celled = String(env?.RANGE_CELL_GATE ?? "on").trim().toLowerCase() === "off" ? ranged : applyCellGate(ranged, await cellGateInputs(env, { now }));

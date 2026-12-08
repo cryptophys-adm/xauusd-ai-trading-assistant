@@ -546,7 +546,9 @@ async function strategyPack(env, t, { now, asOf, refs }) {
   const db = env.DB;
   const state = await readPlanLearning(env);
   const records = Array.isArray(state?.agents) ? state.agents : [];
-  const statuses = agentStatuses(env, { records });
+  // AG1: the policy's statuses in "on" (src/agent-policy.mjs), as the decision run reads them.
+  const { withAgentPolicy } = await import("./agent-policy.mjs");
+  const statuses = agentStatuses(await withAgentPolicy(env), { records });
   const agent = agentCatalog(statuses).find((a) => a.id === t.agent);
   const all = await readDecisionTrades(db, { now });
   const trades = tradesOfTopic(all, t);

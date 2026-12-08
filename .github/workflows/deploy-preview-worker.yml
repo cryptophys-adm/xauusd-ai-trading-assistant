@@ -83,8 +83,13 @@ jobs:
           #     completed, or no longer known to GitHub (404) -> stale (a cancelled run or a failed cleanup):
           #     detach and delete it. An API error is never "stale": wait and look again.
           #   - with no live holder, deploy; an 11004 means another run attached first: wait and look again.
-          # Only then is the queue purged (an earlier run's leftover War Room and analysis messages delayed the next
-          # run past its 90 s window, PR #114): never before, so a run that loses the race cannot purge the winner's.
+          # Earlier runs' leftover messages are purged (they delayed the next run past its 90 s window, PR #114), and
+          # only BEFORE this run's consumer attaches, while the queue names no consumer at all (looked up again just
+          # before the purge). Purging after the attach let the new consumer take a leftover first (an h1_room retry
+          # that fails) and then stop reading: this run's messages were written but never read, and no queue invocation
+          # was logged (runs 47637655654 and 47654859613, 2026-12-06). With the purge first, the consumer attaches to
+          # an empty queue. A run that loses the race does not purge once the winner is attached; the one window left
+          # is a purge between its look-up and the winner's attach, seconds before the winner's first message.
           # Only names of this workflow's own Workers (xauusd-ai-preview-<run id>) are ever touched.
           QUEUE="xauusd-webhook-events-preview"
           PREVIEW_WORKER_NAME="xauusd-ai-preview-${GITHUB_RUN_ID}"
@@ -128,6 +133,14 @@ jobs:
               esac
             done
             if [ -n "$BUSY" ]; then slot_wait "held by $BUSY"; continue; fi
+            # No live holder: clear earlier runs' leftovers before this run's consumer attaches, only while the queue
+            # names no consumer (a run that attached since the look-up above keeps its messages).
+            if PURGE_INFO="$(npx wrangler queues info "$QUEUE" --config wrangler.preview.jsonc 2>&1)" \
+              && ! printf '%s\n' "$PURGE_INFO" | grep -Eq 'xauusd-ai-preview-[0-9]+'; then
+              npx wrangler queues purge "$QUEUE" --force --config wrangler.preview.jsonc || echo "Preview queue purge unavailable; continuing."
+            else
+              echo "The preview queue names a consumer (or could not be read); not purging."
+            fi
             # A brand-new Worker can briefly read back as "does not exist" (code 10007) right after
             # its first upload; retry that eventual-consistency error. A Cloudflare API outage
             # (5xx, "no healthy upstream": PR #115, before any deploy or test ran) or transient
@@ -165,8 +178,6 @@ jobs:
             fi
             break
           done
-          # This run's Worker holds the slot now: clear earlier runs' leftover messages.
-          npx wrangler queues purge "$QUEUE" --force --config wrangler.preview.jsonc || echo "Preview queue purge unavailable; continuing."
           PREVIEW_URL="$(printf '%s\n' "$DEPLOY_OUTPUT" | grep -Eo 'https://[^[:space:]]+workers\.dev' | head -n 1 || true)"
           if [ -z "$PREVIEW_URL" ]; then
             echo "Could not resolve the preview workers.dev URL from Wrangler output." >&2

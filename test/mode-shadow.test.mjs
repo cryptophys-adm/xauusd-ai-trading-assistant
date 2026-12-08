@@ -48,7 +48,7 @@ const answer = (stance, confidence = 0.7, extra = {}) => ({ answer: { stance, bi
 test("MSH-1 the switches (on by default, \"off\" by value) and the rule version the target rule writes", () => {
   assert.deepEqual([modeShadowEvidence({}), modeShadowEvidence({ MODE_SHADOW_EVIDENCE: " OFF " }), modeShadowEvidence({ MODE_SHADOW_EVIDENCE: "on" })], ["on", "off", "on"]);
   assert.deepEqual([modeProbationMode({}), modeProbationMode({ MODE_PROBATION: "off" })], ["on", "off"]);
-  assert.deepEqual([ruleVersionOf({}), ruleVersionOf({ TP1_KEY_ZONE_MODE: "off" })], ["tp1_kz:on", "tp1_kz:off"]);
+  assert.deepEqual([ruleVersionOf({}), ruleVersionOf({ TP1_KEY_ZONE_MODE: "off" })], ["tp1_kz:on+witness_rule@sw2", "tp1_kz:off+witness_rule@sw2"]);
   assert.deepEqual({ ...MODE_PROBATION_RULES }, { min_live_setups: 31, fail_setups: 15, risk_scale: 0.5 });
 });
 
@@ -57,7 +57,7 @@ test("MSH-2 a decision under intraday writes shadow plans for the modes that wou
   const out = await decideBar(env);
   assert.deepEqual([out.status, out.stance], ["decided", "BUY"]);
   const rows = shadowRows(env);
-  assert.deepEqual(rows.map((r) => [r.mode, r.side, r.agent, r.rule_version, r.regime, r.atr_h1]), [["range", "BUY", "range_fade", "tp1_kz:on", "normal-ranging", 10], ["scalp", "BUY", "zone_pullback", "tp1_kz:on", "normal-ranging", 10]]);
+  assert.deepEqual(rows.map((r) => [r.mode, r.side, r.agent, r.rule_version, r.regime, r.atr_h1]), [["range", "BUY", "range_fade", "tp1_kz:on+witness_rule@sw2", "normal-ranging", 10], ["scalp", "BUY", "zone_pullback", "tp1_kz:on+witness_rule@sw2", "normal-ranging", 10]]);
   assert.ok(rows.every((r) => r.decision_key === "OANDA:XAUUSD:15:1794229200000" && r.bar_close === CLOSE && r.decided_at === iso(NOW + 5_000)));
   const scalp = JSON.parse(rows.find((r) => r.mode === "scalp").plans_json);
   assert.deepEqual(Object.keys(scalp.long).sort(), ["range_fade", "zone_pullback"], "every agent's plan on the decided side, as the live record keeps them");
@@ -125,8 +125,8 @@ test("MSH-5 the plan learner derives shadow setups (their own keys, source, rule
     ["shadow:scalp:OANDA:XAUUSD:15:1794229200000:BUY", "scalp", "zone_pullback"],
     ["shadow:scalp:OANDA:XAUUSD:15:1794229200000:BUY:range_fade", "scalp", "range_fade"]
   ]);
-  assert.ok(shadow.every((r) => r.rule_version === "tp1_kz:on" && r.status === "resolved" && Object.keys(JSON.parse(r.results_json)).join() === CONTROL_ARM), "the control arm only");
-  assert.ok(rows.filter((r) => r.source === "live").every((r) => r.rule_version === "tp1_kz:on" && Object.keys(JSON.parse(r.results_json)).length === PLAN_ARMS.length), "live: every arm, the rule in force");
+  assert.ok(shadow.every((r) => r.rule_version === "tp1_kz:on+witness_rule@sw2" && r.status === "resolved" && Object.keys(JSON.parse(r.results_json)).join() === CONTROL_ARM), "the control arm only");
+  assert.ok(rows.filter((r) => r.source === "live").every((r) => r.rule_version === "tp1_kz:on+witness_rule@sw2" && Object.keys(JSON.parse(r.results_json)).length === PLAN_ARMS.length), "live: every arm, the rule in force");
   const state = JSON.parse(await env.SIGNAL_CACHE.get(PLAN_LEARNING_KEY));
   assert.equal(state.setups.resolved, 2, "the state counts live setups only");
   assert.deepEqual(state.agents.map((a) => [a.agent, a.setups]), [["range_fade", 1], ["zone_pullback", 1]]);
@@ -161,7 +161,7 @@ const allArms = (control, best, marker) => Object.fromEntries([...PLAN_ARMS.map(
 async function seedReaders(db, { shadow }) {
   await ensurePlanLearningSchema(db);
   await de.ensureDecisionSchema(db);
-  const ins = db.raw.prepare("INSERT INTO plan_setups (setup_key, decision_key, agent, pattern, opened_at, decided_at, last_seen_at, decisions, side, entry, stop, tp1, atr_h1, mode, action, at_level, regime, context, status, resolved_at, results_json, version, updated_at, htf, source, rule_version) VALUES (?, ?, ?, NULL, ?, ?, ?, 1, ?, 4000, ?, ?, 10, ?, 'ENTER_LIMIT', 1, ?, ?, 'resolved', ?, ?, 'cryptophys.plan-learning.v2', ?, ?, ?, 'tp1_kz:on')");
+  const ins = db.raw.prepare("INSERT INTO plan_setups (setup_key, decision_key, agent, pattern, opened_at, decided_at, last_seen_at, decisions, side, entry, stop, tp1, atr_h1, mode, action, at_level, regime, context, status, resolved_at, results_json, version, updated_at, htf, source, rule_version) VALUES (?, ?, ?, NULL, ?, ?, ?, 1, ?, 4000, ?, ?, 10, ?, 'ENTER_LIMIT', 1, ?, ?, 'resolved', ?, ?, 'cryptophys.plan-learning.v2', ?, ?, ?, 'tp1_kz:on+witness_rule@sw2')");
   for (let i = 0; i < 60; i++) {
     const at = RNOW - 20 * DAY + i * 4 * HOUR, key = `OANDA:XAUUSD:15:${at - M15}`;
     if (i < 12) {
@@ -256,7 +256,7 @@ async function seedSel(env, list) {
     const k = i++;
     const opened = s.openedMs ?? T - 10 * DAY + k * M1;
     insertSetup(env.DB, { key: s.key ?? `${s.source ?? "live"}:${s.mode}:${String(k).padStart(4, "0")}`, mode: s.mode, r: s.r, openedMs: opened, agent: s.agent ?? "zone_pullback", side: s.side ?? "BUY", regime: s.regime ?? "trend" });
-    env.DB.raw.prepare("UPDATE plan_setups SET source = ?, rule_version = ?, decision_key = COALESCE(?, decision_key), htf = ? WHERE setup_key = ?").run(s.source ?? "live", s.rv === undefined ? "tp1_kz:on" : s.rv, s.decision_key ?? null, s.htf ?? null, s.key ?? `${s.source ?? "live"}:${s.mode}:${String(k).padStart(4, "0")}`);
+    env.DB.raw.prepare("UPDATE plan_setups SET source = ?, rule_version = ?, decision_key = COALESCE(?, decision_key), htf = ? WHERE setup_key = ?").run(s.source ?? "live", s.rv === undefined ? "tp1_kz:on+witness_rule@sw2" : s.rv, s.decision_key ?? null, s.htf ?? null, s.key ?? `${s.source ?? "live"}:${s.mode}:${String(k).padStart(4, "0")}`);
   }
 }
 const many = (n, o) => Array.from({ length: n }, (_, i) => ({ ...o, r: o.r + (i % 2 ? 0.05 : -0.05) }));
@@ -265,17 +265,17 @@ const collect = () => { const events = [], lines = []; return { events, lines, l
 
 test("MSH-7 the rule_version cut: only setups of the rule in force count (older or unknown ones do not)", async () => {
   const s = [
-    ...many(40, { mode: "swing", r: 0.4, rv: "tp1_kz:off" }),
+    ...many(40, { mode: "swing", r: 0.4, rv: "tp1_kz:off+witness_rule@sw2" }),
     ...many(40, { mode: "intraday", r: 0.4, rv: null })
   ];
-  const u = unionSetups(s.map((x) => ({ ...x, source: "live", rule_version: x.rv, decision_key: "k", agent: "a" })), { ruleVersion: "tp1_kz:on" });
+  const u = unionSetups(s.map((x) => ({ ...x, source: "live", rule_version: x.rv, decision_key: "k", agent: "a" })), { ruleVersion: "tp1_kz:on+witness_rule@sw2" });
   assert.equal(u.length, 0);
   const e = selEnv();
   await e.SIGNAL_CACHE.put(TRADING_MODE_KEY, "intraday");
   await seedSel(e, s);
   const r = await runModeSelector(e, { now: T, regime: "trend", call: seats("approve") });
   assert.deepEqual([r.evidence.evidence.swing.n, r.evidence.evidence.intraday.n, r.decision.reason], [0, 0, "evidence_collecting"]);
-  // With TP1-KZ off the "tp1_kz:off" setups are the rule in force; the unknown ones never count.
+  // With TP1-KZ off the "tp1_kz:off+witness_rule@sw1b" setups are the rule in force; the unknown ones never count.
   const e2 = selEnv({ TP1_KEY_ZONE_MODE: "off" });
   await e2.SIGNAL_CACHE.put(TRADING_MODE_KEY, "intraday");
   await seedSel(e2, s);
@@ -313,7 +313,7 @@ test("MSH-8 a switch on shadow evidence through the council: swing has only shad
   assert.equal((await modeStatus(e)).probation.mode, "swing");
   // The status route's view: per mode and regime, live against shadow, and the probation.
   const st = await modeEvidenceStatus(e, { now: T + DAY });
-  assert.deepEqual([st.shadow_evidence, st.probation_mode, st.rule_version], ["on", "on", "tp1_kz:on"]);
+  assert.deepEqual([st.shadow_evidence, st.probation_mode, st.rule_version], ["on", "on", "tp1_kz:on+witness_rule@sw2"]);
   assert.deepEqual(st.modes.swing.regimes.trend, { n: 40, mean_r: 0.4, live: { n: 0, mean_r: null }, shadow: { n: 40, mean_r: 0.4 } });
   assert.deepEqual(st.modes.intraday.live, { n: 40, mean_r: 0.05 });
   assert.deepEqual([st.probation.mode, st.probation.n, st.probation.since_n, st.probation.rules.fail_setups], ["swing", 0, 0, 15]);
@@ -461,7 +461,10 @@ test("MSH-15 off is byte-identical: the decision record, the plan setups and sta
   assert.deepEqual(off.decided, { status: "decided", stance: "BUY", source: "fallback" });
   assert.deepEqual(off.selector.runs.map((r) => r.status), ["unchanged", "unchanged", "changed"]);
   assert.deepEqual({ decision: sha(off.decision_json), plan_rows: sha(off.plan_rows), plan_state: sha(off.plan_state), selector: sha(off.selector), learning: off.learning }, {
-    decision: "a681ace74f98e5e51860a731ccce60f4e6a54111dc9ab83724935341bc3533f4",
+    // SW1b (2026-12-06): re-pinned again. Every decision record carries `witness_rule` "sw1b" (the witness era token); nothing else in this output moved.
+    // SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
+    // quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
+    decision: "9e8ef34e1bd6bb4387180518cae25891978beedc2e7716e26397320b1393be2f",
     plan_rows: "663c461aa4ea51a3a8e201fbc690743c5ba34e602cc0c32e7260c40af111e8ac",
     plan_state: "2fa572e5ba680b30248fc0a1e125bd8ccc0f4257b0eb9f47760a98746b1a406f",
     selector: "5f17a243940b818b803c566632af458bebd87b56420d86faff09e5e78d11fa31",
@@ -520,7 +523,7 @@ test("MSH-19 the retention: a shadow row older than 90 days is dropped, a newer 
   const db = d1();
   await ensureModeShadowSchema(db);
   const D = 86_400_000, at = (ms) => new Date(ms).toISOString();
-  const put = (key, closeMs) => db.raw.prepare("INSERT INTO mode_shadow_plans (decision_key, bar_close, decided_at, mode, side, agent, plans_json, atr_h1, regime, rule_version, created_at) VALUES (?, ?, ?, 'swing', 'BUY', 'zone_pullback', '{}', 10, 'trend', 'tp1_kz:on', ?)").run(key, at(closeMs), at(closeMs), at(closeMs));
+  const put = (key, closeMs) => db.raw.prepare("INSERT INTO mode_shadow_plans (decision_key, bar_close, decided_at, mode, side, agent, plans_json, atr_h1, regime, rule_version, created_at) VALUES (?, ?, ?, 'swing', 'BUY', 'zone_pullback', '{}', 10, 'trend', 'tp1_kz:on+witness_rule@sw2', ?)").run(key, at(closeMs), at(closeMs), at(closeMs));
   put("old-91d", NOW - 91 * D);
   put("old-120d", NOW - 120 * D);
   put("new-89d", NOW - 89 * D);

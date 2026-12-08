@@ -194,6 +194,8 @@ const schemaReady = new WeakSet();
 export async function ensureCdSchema(db) {
   if (!db || schemaReady.has(db)) return;
   for (const sql of SCHEMA) await db.prepare(sql).run();
+  // SW3 3b-0 (src/tc-conf-drop.mjs): the drop's confluence label and strength beside the hold-to-plan counterfactual.
+  for (const col of ["tc_label TEXT", "tc_k INTEGER"]) { try { await db.prepare(`ALTER TABLE omega_cd_holds ADD COLUMN ${col}`).run(); } catch { /* already there */ } }
   schemaReady.add(db);
 }
 
@@ -242,6 +244,7 @@ export async function recordCdEvents(db, { events = [], positions = [], meta = {
       const row = [e.ticket, e.bar_ms, typeof p.intent_id === "string" ? p.intent_id : null, e.agent, e.side, e.drop, e.bucket, e.cell?.n ?? null, e.cell?.lift ?? null, e.cell?.pass === true ? 1 : 0, flip == null ? null : flip ? 1 : 0, finite(e.price) ? e.price : null, finite(open) ? open : null, finite(Number(p.volume)) ? Number(p.volume) : null, r_dist, cfR({ side: e.side, price: e.price, open_price: open, r_dist }), e.action, now];
       await db.prepare("INSERT INTO omega_cd_holds (ticket, bar_ms, intent_id, agent, side, drop_conf, bucket, cell_n, cell_lift, cell_pass, at_level_flip, price, open_price, volume, r_dist, cf_r, action, at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (ticket, bar_ms) DO UPDATE SET action = excluded.action, cell_n = excluded.cell_n, cell_lift = excluded.cell_lift, cell_pass = excluded.cell_pass, price = excluded.price, cf_r = excluded.cf_r, at_ms = excluded.at_ms WHERE omega_cd_holds.action = 'held' AND excluded.action = 'closed'")
         .bind(...row).run();
+      if (typeof e.tc_label === "string") { try { await db.prepare("UPDATE omega_cd_holds SET tc_label = ?, tc_k = ? WHERE ticket = ? AND bar_ms = ?").bind(e.tc_label, Number(e.tc_k) || 0, e.ticket, e.bar_ms).run(); } catch { /* the row stands */ } }
       memo.set(mk, e.action);
       if (memo.size > 500) memo.delete(memo.keys().next().value);
       written += 1;

@@ -20,10 +20,10 @@ const upgrade = (topics) => new Request(`https://nexus.example/api/stream?topics
 const hub = (ctx) => new PushHubCore(ctx, { WebSocketPair: FakePair, upgraded: (client) => ({ status: 101, client }) });
 
 test("topics: only known ones, once", () => {
-  assert.deepEqual(Object.keys(PUSH_TOPICS), ["war-room", "threads", "decision", "omega-overview"]);
+  assert.deepEqual(Object.keys(PUSH_TOPICS), ["war-room", "threads", "decision", "omega-overview", "algo-tick"]);
   // Account data is never a topic of Nexus' own stream (behind the edge Access only): Nexus strips it.
-  const limited = nexusStreamRequest(new Request("https://x/api/stream?topics=threads,omega-overview,decision", { headers: { upgrade: "websocket" } }));
-  assert.equal(new URL(limited.url).searchParams.get("topics"), "threads,decision");
+  const limited = nexusStreamRequest(new Request("https://x/api/stream?topics=threads,omega-overview,decision,algo-tick", { headers: { upgrade: "websocket" } }));
+  assert.equal(new URL(limited.url).searchParams.get("topics"), "threads,decision,algo-tick");
   assert.equal(limited.headers.get("upgrade"), "websocket");
   assert.equal(nexusStreamRequest(new Request("https://x/api/stream?topics=omega-overview")), null);
   assert.deepEqual(topicsOf("https://x/api/stream?topics=war-room,nope,war-room"), ["war-room"]);
@@ -43,7 +43,7 @@ test("a page gets the latest snapshot when it connects, then each new one", asyn
   assert.deepEqual(await h.publish("war-room", { status: "ok", room: { bar_time: "2026-11-13T20:00:00.000Z", phase: "debate" } }), { status: "ok", sent: 1 });
   assert.equal(server.sent.at(-1).data.room.phase, "debate");
   assert.equal(server.sent.at(-1).type, "snapshot");
-  assert.deepEqual(h.connections(), { "war-room": 1, threads: 0, decision: 0, "omega-overview": 0 });
+  assert.deepEqual(h.connections(), { "war-room": 1, threads: 0, decision: 0, "omega-overview": 0, "algo-tick": 0 });
 });
 
 test("ADR-0015 rest: one socket carries the rooms and the decision, each to its own subscribers", async () => {
@@ -57,7 +57,7 @@ test("ADR-0015 rest: one socket carries the rooms and the decision, each to its 
   assert.deepEqual(await h.publish("threads", { D1: { status: "ok", thread: { chart: "D1" } }, H4: { status: "not_found" }, H1: { status: "ok", thread: { chart: "H1" } } }), { status: "ok", sent: 1 });
   assert.equal(market.sent.at(-1).data.H1.thread.chart, "H1");
   assert.equal(room.sent.length, 0, "a War Room page gets no market topic");
-  assert.deepEqual(h.connections(), { "war-room": 1, threads: 1, decision: 1, "omega-overview": 0 });
+  assert.deepEqual(h.connections(), { "war-room": 1, threads: 1, decision: 1, "omega-overview": 0, "algo-tick": 0 });
 });
 
 test("no upgrade, no known topic and an unknown topic's publish are refused", async () => {

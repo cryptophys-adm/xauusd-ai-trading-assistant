@@ -5,6 +5,7 @@ import { Badge, Empty, Hint, Panel, PollBody } from "../components/ui";
 import IntelChart, { barsOf } from "../components/IntelChart";
 import TfTabs from "../components/TfTabs";
 import type { ChartBox } from "../lib/boxes-primitive";
+import { agentStatusText } from "../lib/agentStatus";
 import type { ChartLine } from "../lib/lines-primitive";
 import type { ChartZone } from "../lib/zones-primitive";
 import { usePoll, type Poll } from "../lib/usePoll";
@@ -64,9 +65,9 @@ function Heading({ chips, tabs, tf = "15" }: { chips?: ReactNode; tabs?: ReactNo
       <div className="flex flex-wrap items-center gap-2.5">
         <h1 className="flex items-center gap-2.5 text-[20px] font-semibold text-fg">
           <Activity className="h-[18px] w-[18px] text-cyan-300" />
-          AMD structure
+          AMD Cycle
         </h1>
-        <span className="text-[11px] text-muted">Intelligence · ICT/SMC Power of 3 · {CHART_TF_LABEL[tf]} · Read-only</span>
+        <span className="text-[11px] text-muted">Technical · ICT/SMC Power of 3 · {CHART_TF_LABEL[tf]} · Read-only</span>
       </div>
       {tabs ?? null}
       {chips ? <div className="flex flex-wrap items-center gap-1.5">{chips}</div> : null}
@@ -95,7 +96,7 @@ function headingChips(d: any, agents: any) {
   const dir = DIR_LABEL(analysis?.direction);
   const mode = str(d?.mode) ?? "off";
   const agent = amdAgent(agents);
-  const agentSt = str(agent?.status) ?? "shadow";
+  const agentSt = agentStatusText(str(agent?.status));
   const scaleSym = str(d?.scale?.symbol) ?? "OANDA:XAUUSD";
   const scalePrice = str(d?.scale?.prices) ?? "feed";
 

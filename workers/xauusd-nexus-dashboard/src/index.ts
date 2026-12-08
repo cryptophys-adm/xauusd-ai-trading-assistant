@@ -19,6 +19,7 @@
 import { DurableObject } from "cloudflare:workers";
 // @ts-ignore: plain ES module, typed by its JSDoc
 import { PushHubCore, PUSH_HUB_NAME, nexusStreamRequest } from "./push-hub.mjs";
+import { ACCOUNT_SWITCH_PATH, accountSwitchResponse } from "./account-switch.mjs";
 
 /**
  * The push hub (ADR-0015 "Organs as cells", phase 1; owner 2026-11-14: "C. mulai kerjakan"; src/push-hub.mjs):
@@ -43,6 +44,46 @@ export class PushHub extends DurableObject {
 
 /** Host of the proxied requests; the AI_WORKER binding delivers them without leaving Cloudflare. */
 const AI_WORKER_BASE = "https://ai.cryptophys.work";
+
+/**
+ * N1b (owner "ya", 2026-12-05): the AI Worker's reads that check the caller (owner-only: the Position Manager's actions,
+ * the deals; /api/ledger's broker part). For these alone the proxy passes the Access JWT the edge added; Nexus adds no
+ * trust of its own (the AI Worker verifies the signature, src/access-jwt.mjs). Every other read sends no identity.
+ * test/owner-reads.test.mjs holds this list equal to the AI Worker's OWNER_READ_PATHS plus /api/ledger.
+ */
+const IDENTITY_READ_PATHS: readonly string[] = ["/api/omega/position-manager", "/api/deals", "/api/ledger"];
+const ACCESS_JWT_HEADER = "cf-access-jwt-assertion";
+
+/**
+ * N1b (owner "ya", 2026-12-05): the Content-Security-Policy of the Nexus SPA and its assets. Scripts only from this
+ * origin (the shell has no inline script); styles from this origin plus inline style attributes (React's style
+ * props, the charts); reads and the push sockets only to this origin (wss on the request's own host); the one frame
+ * is the TradingView quote widget (N1, #876). Nexus is never framed. The Omega Worker's own pages keep their CSP.
+ */
+const TRADINGVIEW_WIDGET_ORIGIN = "https://www.tradingview-widget.com";
+function nexusCsp(host: string): string {
+  return [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    `connect-src 'self' wss://${host}`,
+    `frame-src ${TRADINGVIEW_WIDGET_ORIGIN}`,
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "object-src 'none'",
+    "form-action 'self'"
+  ].join("; ");
+}
+
+/** The headers of a proxied read: accept, and the Access JWT on IDENTITY_READ_PATHS only. */
+function proxyHeaders(request: Request, pathname: string): Record<string, string> {
+  const headers: Record<string, string> = { accept: "application/json" };
+  const jwt = IDENTITY_READ_PATHS.includes(pathname) ? request.headers.get(ACCESS_JWT_HEADER) : null;
+  if (jwt) headers[ACCESS_JWT_HEADER] = jwt;
+  return headers;
+}
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
 
 function json(data: unknown, status = 200): Response {
@@ -66,11 +107,17 @@ interface Env {
   OMEGA_PAGE?: { fetch(request: Request): Promise<Response> };
   ASSETS?: { fetch(request: Request): Promise<Response> };
   PUSH_HUB?: { getByName(name: string): { fetch(request: Request): Promise<Response> } };
+  /** The Access team domain (<team>.cloudflareaccess.com), copied from the Omega Worker's config: Switch account. */
+  ACCESS_TEAM_DOMAIN?: string;
 }
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+
+    // N1-B Switch account (owner 2026-12-05, option a): end this app's Access session and the team session, then the
+    // Access sign-in offers the identity providers again (src/account-switch.mjs; fail closed to the app's sign-out).
+    if (url.pathname === ACCOUNT_SWITCH_PATH) return accountSwitchResponse(request, env);
 
     // The push hub's WebSocket (behind the same Access sign-in as every page): the snapshots of the topics the
     // page subscribes to, as they change. Without the binding the page keeps polling.
@@ -132,7 +179,7 @@ export default {
       if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "method_not_allowed" }, 405);
       if (typeof env.AI_WORKER?.fetch !== "function") return json({ error: "ai_worker_binding_missing" }, 503);
       try {
-        const r = await env.AI_WORKER.fetch(new Request(AI_WORKER_BASE + url.pathname + url.search, { method: request.method, headers: { accept: "application/json" } }));
+        const r = await env.AI_WORKER.fetch(new Request(AI_WORKER_BASE + url.pathname + url.search, { method: request.method, headers: proxyHeaders(request, url.pathname) }));
         const headers = new Headers(r.headers);
         headers.set("access-control-allow-origin", "*");
         return new Response(r.body, { status: r.status, headers });
@@ -158,6 +205,7 @@ export default {
       headers.set("cache-control", url.pathname.startsWith("/assets/") ? "public, max-age=31536000, immutable" : "no-store");
       headers.set("x-content-type-options", "nosniff");
       headers.set("referrer-policy", "strict-origin-when-cross-origin");
+      headers.set("content-security-policy", nexusCsp(url.host));
       return new Response(res.body, { status: res.status, headers });
     }
 

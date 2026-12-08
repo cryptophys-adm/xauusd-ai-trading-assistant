@@ -138,19 +138,26 @@ export function PullAdapterView({ lane, poll, us10y = null }: { lane: any; poll?
  */
 export const NEWS_SOURCES_HINT = "Publisher RSS feeds and GDELT, read every hour. Their headlines about gold, oil or the dollar are the hour's news.";
 
-function NewsSources() {
-  const { status, poll } = useSystemHealth();
-  return <NewsSourcesView shadow={status?.ingestion_worker?.news_shadow ?? null} poll={poll} />;
-}
-
 /** Pure and null-safe: the sources panel over news_shadow { last, today }; nothing before the first run. */
+/**
+ * A source whose failures are the provider's, not ours (owner 2026-12-08, option A on the gdelt read): GDELT answers the
+ * news Worker with HTTP 429 since at least 2026-11-24, a per-IP limit on Cloudflare's shared egress, and has brought no
+ * headline since 2026-11-30. While it is not ok it reads "external rate limit", muted, and is left out of the "working"
+ * count; the RSS feeds carry the news. Display only: the Worker still asks it (every 6th hour in backoff).
+ */
+export const EXTERNAL_LIMITS: Record<string, string> = {
+  gdelt: "GDELT limits requests per IP address, and Cloudflare Workers share their egress IPs, so it answers HTTP 429 to this Worker most hours (since at least 2026-11-24). Not a fault of ours; the RSS feeds carry the news."
+};
+
 export function NewsSourcesView({ shadow, poll }: { shadow: any; poll?: Parameters<typeof Panel>[0]["poll"] }) {
   const last = shadow?.last ?? null, today = shadow?.today ?? null;
   if (!last) return null;
-  const sources = Object.entries(last.sources ?? {}) as [string, any][];
+  const all = Object.entries(last.sources ?? {}) as [string, any][];
+  const limited = all.filter(([id, s]) => !s?.ok && EXTERNAL_LIMITS[id]);
+  const sources = all.filter(([id, s]) => s?.ok || !EXTERNAL_LIMITS[id]);
   const ok = sources.filter(([, s]) => s?.ok).length;
   return (
-    <Panel title="News sources" icon={<Newspaper className="h-3.5 w-3.5 text-cyan-300" />} poll={poll} hint={NEWS_SOURCES_HINT} right={<Badge tone={ok === sources.length ? "ok" : ok ? "late" : "fault"}>{ok} / {sources.length} working</Badge>}>
+    <Panel title="News sources" icon={<Newspaper className="h-3.5 w-3.5 text-cyan-300" />} poll={poll} hint={NEWS_SOURCES_HINT} right={<Badge tone={ok === sources.length ? "ok" : ok ? "late" : "fault"}>{ok} / {sources.length} working{limited.length ? `, ${limited.length} externally limited` : ""}</Badge>}>
       <p className="mb-2 text-[11.5px] text-slate-400">
         Last hour ({when(last.at)}): <b className="text-slate-200">{last.shadow_recent ?? "—"}</b> headlines about gold, oil or the dollar
         {today ? <> · today {today.runs ?? "—"} runs, {today.shadow_recent ?? "—"} headlines</> : null}
@@ -159,10 +166,10 @@ export function NewsSourcesView({ shadow, poll }: { shadow: any; poll?: Paramete
         <table className="tbl">
           <thead><tr><th>Source</th><th>Status</th><th>Items</th><th>About gold, oil or the dollar</th><th>Last hour</th><th>Today ok / failed / skipped</th></tr></thead>
           <tbody>
-            {sources.map(([id, s]) => (
+            {all.map(([id, s]) => (
               <tr key={id}>
                 <td className="mono">{id}</td>
-                <td className={s?.ok ? "text-ok" : s?.skipped ? "text-late" : "text-fault"} title={s?.consecutive_failures ? `${s.consecutive_failures} runs failed in a row` : undefined}>{s?.ok ? "ok" : s?.skipped === "backoff" ? "backing off (asked every 6th hour)" : s?.error === "rate_limited" ? "rate limited (HTTP 429)" : s?.error ?? (s?.status ? `HTTP ${s.status}` : "failed")}</td>
+                {!s?.ok && EXTERNAL_LIMITS[id] ? <td className="text-muted" title={EXTERNAL_LIMITS[id]}>external rate limit{s?.skipped === "backoff" ? " (asked every 6th hour)" : s?.status ? ` (HTTP ${s.status})` : ""}</td> : <td className={s?.ok ? "text-ok" : s?.skipped ? "text-late" : "text-fault"} title={s?.consecutive_failures ? `${s.consecutive_failures} runs failed in a row` : undefined}>{s?.ok ? "ok" : s?.skipped === "backoff" ? "backing off (asked every 6th hour)" : s?.error === "rate_limited" ? "rate limited (HTTP 429)" : s?.error ?? (s?.status ? `HTTP ${s.status}` : "failed")}</td>}
                 <td className="mono">{s?.items ?? "—"}</td><td className="mono">{s?.relevant ?? "—"}</td><td className="mono">{s?.last_hour ?? "—"}</td>
                 <td className="mono">{today?.sources?.[id] ? `${today.sources[id].ok_runs ?? 0} / ${today.sources[id].failed_runs ?? 0} / ${today.sources[id].skipped_runs ?? 0}` : "—"}</td>
               </tr>
@@ -186,7 +193,8 @@ export default function Status() {
       <ModelRouterCard />
       <PriorityQueue />
       <PullAdapter />
-      <NewsSources />
+      {/* N2: the News sources panel moved to Fundamental › News › Sources. */}
+      <p className="text-[12px] text-muted">News sources: <a href="/#/news/sources" className="text-cyan-300 hover:underline">Fundamental › News › Sources</a></p>
     </div>
   );
 }

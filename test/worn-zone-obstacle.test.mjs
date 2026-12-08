@@ -36,7 +36,7 @@ test("WZ-1 the switch: off (code default) | record (wrangler) | on (the owner's 
   for (const [raw, want] of [[undefined, "off"], ["", "off"], ["x", "off"], ["RECORD", "record"], [" on ", "on"], ["off", "off"]]) assert.equal(wornZoneObstacleMode({ WORN_ZONE_OBSTACLE_MODE: raw }), want);
   assert.equal(wornZoneObstacleRuleToken({ WORN_ZONE_OBSTACLE_MODE: "record" }), null);
   assert.equal(wornZoneObstacleRuleToken({ WORN_ZONE_OBSTACLE_MODE: "on" }), WORN_ZONE_OBSTACLE_RULE_TOKEN);
-  assert.ok(ruleVersionOf({ WORN_ZONE_OBSTACLE_MODE: "on" }).endsWith("+worn_zone_obstacle:on"));
+  assert.ok(ruleVersionOf({ WORN_ZONE_OBSTACLE_MODE: "on" }).endsWith("+worn_zone_obstacle:on+witness_rule@sw2"), "SW1 / SW1b: the witness rule's token last");
   assert.equal(ruleVersionOf({ WORN_ZONE_OBSTACLE_MODE: "record" }), ruleVersionOf({}));
   const sw = switchByKey("WORN_ZONE_OBSTACLE_MODE");
   assert.equal(sw.group, "plans");
@@ -235,7 +235,7 @@ test("WZ-10 the production path: loadStrategyInputs carries the mode (not under 
 
 test("WZ-11 hashes and readers: no ENGINE_CODE file changes; the EA signal's gates, Omega and the pre-council gates never read the switch", async () => {
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
-  assert.equal(ENGINE_CODE_HASH, "21cd5981988270d041781a49d5407d1ccd6baf59f4290886feeb53ac089e1608");
+  assert.equal(ENGINE_CODE_HASH, "c64e19de4efab1222ea2e42ee4613e88b278d5287b6ec6ce5b8753627ebe8f4c");
   assert.equal(ENGINE_BEHAVIOUR_HASH, "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4");
   for (const f of ["ea-signal", "omega-engine", "omega-broker", "position-manager", "limit-council", "pre-council-gates"]) {
     assert.doesNotMatch(readFileSync(new URL(`../src/${f}.mjs`, import.meta.url), "utf8"), /worn-zone-obstacle|WORN_ZONE_OBSTACLE/, f);

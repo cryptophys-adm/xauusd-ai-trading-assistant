@@ -163,7 +163,7 @@ test("ZA-5 'qualified': a decisive supply qualified zone at 1.3R, nearer than TP
   assert.deepEqual(p.zone_types.tp1, { type: "supply", strength: "medium", freshness: "fresh" });
   assert.deepEqual(p.zone_rules, [{ rule: "tp_typed", base_tp1_r: 1.5, base_stop_atr: 1 }]);
   assert.ok(Math.abs(p.tp1 - p.entry) >= zoneNeed(p.risk, 10));
-  assert.equal(ruleVersionOf({ ...ON, ZONE_AIM_TP: "qualified" }), "tp1_kz:on+zone_ahead@1+zone_aim@1:qualified");
+  assert.equal(ruleVersionOf({ ...ON, ZONE_AIM_TP: "qualified" }), "tp1_kz:on+zone_ahead@1+zone_aim@1:qualified+witness_rule@sw2");
 });
 
 test("ZA-6 TP1_KEY_ZONE_MODE off with Z2b on: tp_typed is inert (the legacy TP1 and TP2 stay)", () => {
@@ -335,7 +335,7 @@ test("ZA-13 MS2's shadow replay reads zone_rules as recorded and keeps a base ar
   for (const s of stored) {
     const p = JSON.parse(s.plans_json);
     assert.deepEqual(p.long[DEFAULT_AGENT].zone_rules, trading.find((r) => r.mode === s.mode).plans[DEFAULT_AGENT].zone_rules);
-    assert.equal(s.rule_version, "tp1_kz:on+zone_ahead@1+zone_aim@1:no_stop:no_factor");
+    assert.equal(s.rule_version, "tp1_kz:on+zone_ahead@1+zone_aim@1:no_stop:no_factor+witness_rule@sw2");
     const plan = p.long[DEFAULT_AGENT];
     assert.deepEqual(plan.zone_rules, [{ rule: "tp_typed", base_tp1_r: 1.5, base_stop_atr: 1 }], s.mode);
     assert.equal(plan.tp2, 4030, "the aimed TP2 as traded");
@@ -345,12 +345,12 @@ test("ZA-13 MS2's shadow replay reads zone_rules as recorded and keeps a base ar
 
 test("ZA-14 rule_version gains zone_aim@1 by the existing composition; inert Z2b leaves it as before", () => {
   assert.equal(ZONE_AIM_RULE, "zone_aim@1");
-  assert.equal(ruleVersionOf({}), "tp1_kz:on");
-  assert.equal(ruleVersionOf(ON), "tp1_kz:on+zone_ahead@1+zone_aim@1", "the live value with wrangler.jsonc's switches");
-  assert.equal(ruleVersionOf(Z2), "tp1_kz:on+zone_ahead@1", "Z2's value");
-  assert.equal(ruleVersionOf(only("stop")), "tp1_kz:on+zone_ahead@1+zone_aim@1:no_stop");
-  assert.equal(ruleVersionOf({ ...ON, ZONE_AHEAD_MODE: "record" }), "tp1_kz:on+zone_aim@1");
-  assert.equal(ruleVersionOf({ ...ON, TP1_KEY_ZONE_MODE: "off" }), "tp1_kz:off+zone_ahead@1+zone_aim@1");
+  assert.equal(ruleVersionOf({}), "tp1_kz:on+witness_rule@sw2");
+  assert.equal(ruleVersionOf(ON), "tp1_kz:on+zone_ahead@1+zone_aim@1+witness_rule@sw2", "the live value with wrangler.jsonc's switches");
+  assert.equal(ruleVersionOf(Z2), "tp1_kz:on+zone_ahead@1+witness_rule@sw2", "Z2's value");
+  assert.equal(ruleVersionOf(only("stop")), "tp1_kz:on+zone_ahead@1+zone_aim@1:no_stop+witness_rule@sw2");
+  assert.equal(ruleVersionOf({ ...ON, ZONE_AHEAD_MODE: "record" }), "tp1_kz:on+zone_aim@1+witness_rule@sw2");
+  assert.equal(ruleVersionOf({ ...ON, TP1_KEY_ZONE_MODE: "off" }), "tp1_kz:off+zone_ahead@1+zone_aim@1+witness_rule@sw2");
   assert.equal(zoneAimRuleToken({ ...ON, KEY_LEVEL_ZONE_TYPES: "off" }), null);
 });
 
@@ -361,8 +361,24 @@ test("ZA-14 rule_version gains zone_aim@1 by the existing composition; inert Z2b
 // the cluster its own edge is a member of (src/zone-types.mjs boxTypes), which retypes four of the fixture's zones
 // (test/zone-box-edge.test.mjs ZF1-4); scenario, prophet and bear_record move with them. capture_guards (the frozen real
 // capture) and bear_shadow do not move.
-const MAIN_OFF = Object.freeze({ scenario: "18e6b59e245a5512a33fc3960bb67e8a38bf5820c3fdf1a8530d7454d9459c69", prophet: "53de2e70bc94cb06980d6ea15d9a73b4b5142be8497e9335c6a2779b90069541", bear_record: "4a4fefe4e21d1506fa4422699863a3a140804ef283987e64fae37d23439bb8b1", bear_shadow: "446c8ed55cb77c00d009a461acd2c7b0ce9bb780393a16b06f655cdd5bb2ce47", capture_guards: "3ea80a7bb7411e5961688d98fae012b6be293edb6bb57ac1af47c5932a3da62c" });
-const MAIN_Z2 = Object.freeze({ scenario: "2c4b6637670d5fd150fef692b1d6b0814cfaace3a3d8c64a37c654d19387845e", prophet: "5ad6dabe4d34b5b5c0b8b2ed8d1c9f9349272dfa447cff98060a41eaef20d7c9", bear_record: "28abe8118a6100e2586879dfddb7b3410acf76356df25b75f1e9e4afd9444ee9", bear_shadow: "64a260966e20318321db9acc6fe6377b3c4ec1696135e736e6c274f16201e3d1", capture_guards: "d49f7563079ca0dbb6a74d3255893642ea727c540dda37f3829062a7b0f4bde9" });
+// SW2 Technical (2026-12-06): re-pinned again. The Technical card (trend, zones & key levels, regime, the session part and the Technical group's parts) replaces the TREND_TF, KEY_LEVELS, REGIME and SESSION cards; see test/sw2-technical.test.mjs.
+// SW2 (2026-12-06, owner: "macro adalah suara dari fundamental"): re-pinned again. The Macro card is the fundamental voice (the dollar and yields, the calendar part over every impact, News Daily; the room context only), the NEWS and CALENDAR cards are its parts, and the weights fold the SW2 way, which moves the record, the quorum and what reads it; see test/sw2-macro.test.mjs.
+// SW3 3b-1 (2026-12-08, RFC_SW3 §2b item 1): re-pinned, the record only. Under the live vars TC_KEY_LEVEL_MODE is "record": the record carries key_levels_confluence (price-free); the plans, the guards, the messages and the EA signal are unchanged (test/tc-key-level.test.mjs TKL-2).
+// SW3 3b-0 (2026-12-06, owner: "aturan confidence drop perlu diadjust dengan adanya technical confluence"): re-pinned, the record and managementFields only. Under the live vars TC_CONF_DROP_MODE is "record": the record carries tc_conf_drop and the EA signal's management keys tc_conf_drop, tc_dir and tc_k (price-free); the messages, guards, trade, plans, signal and MS2 rows are unchanged.
+// SW3 step 2 (2026-12-06, owner: "kerjakan sekarang"): re-pinned, the record only. Under the live vars TECH_CONFLUENCE_MODE is "record": the record carries decision.technical_confluence and the Technical card its confluence (price-free); the messages, guards, trade, plans, EA signal, management and MS2 rows are unchanged.
+// SW2 witness_rule (2026-12-06, owner: "Restart"): re-pinned. Every record carries `witness_rule` "sw2" and the mode evidence's rule version ends +witness_rule@sw2.
+// SW2 addendum 5 (2026-12-06, owner: "batal, jangan dikeluarkan"; one object, one vote): re-pinned. Every agent plan carries its objects' ids (source_refs) and the zones part its zone ids; an object a speaking live agent trades leaves the matching Technical part.
+// SW2 Technical parts (2026-12-06, owner: "sertakan agent technical yang ada di group technical analysis"): re-pinned. The Technical card gains structure, liquidity, AMD, patterns and harmonics, read switch-independently, which moves the quorum and what reads it.
+// SW1b (2026-12-06, owner: "kompromikan sebagai witness dan evidencenya di fundamental"): re-pinned again. MACRO is the macro room and the dollar and yields in one witness at both weights: the record holds one MACRO card with its parts instead of two cards, and where the dollar and yields do not count the room carries 0.0552, which moves the quorum and what reads it; and every record carries `witness_rule` "sw1b" with the mode evidence's rule version ending +witness_rule@sw1b (the owner: "Restart"); see test/macro-witness.test.mjs.
+// SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
+// quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
+const MAIN_OFF = Object.freeze({ scenario: "ad6b08e604c0be53c3e924bc412d964da8a6f126ddbafb29abd76c6e6c57ec0e", prophet: "c86b4d4356fef3d6479e01f82c10720191a4af5d0ecf69362264dec051b0a17a", bear_record: "4bb7dcc622dd7a2d95ba87c3939eb8637a008cac4b8155c3d6b9905990f1b187", bear_shadow: "4c4f3e0b02a19033e1ab237c18eb61067308e6f65debdeabb4cec30ad3c36cdc", capture_guards: "3ea80a7bb7411e5961688d98fae012b6be293edb6bb57ac1af47c5932a3da62c" });
+// SW2 Technical (2026-12-06): re-pinned again. The Technical card (trend, zones & key levels, regime, the session part and the Technical group's parts) replaces the TREND_TF, KEY_LEVELS, REGIME and SESSION cards; see test/sw2-technical.test.mjs.
+// SW2 (2026-12-06, owner: "macro adalah suara dari fundamental"): re-pinned again. The Macro card is the fundamental voice (the dollar and yields, the calendar part over every impact, News Daily; the room context only), the NEWS and CALENDAR cards are its parts, and the weights fold the SW2 way, which moves the record, the quorum and what reads it; see test/sw2-macro.test.mjs.
+// SW1b (2026-12-06, owner: "kompromikan sebagai witness dan evidencenya di fundamental"): re-pinned again. MACRO is the macro room and the dollar and yields in one witness at both weights: the record holds one MACRO card with its parts instead of two cards, and where the dollar and yields do not count the room carries 0.0552, which moves the quorum and what reads it; and every record carries `witness_rule` "sw1b" with the mode evidence's rule version ending +witness_rule@sw1b (the owner: "Restart"); see test/macro-witness.test.mjs.
+// SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
+// quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
+const MAIN_Z2 = Object.freeze({ scenario: "32c8fe5f08b92d0af2797fd4addc481c6c0d139cb0fb3fc8eeadcd0c211f86b0", prophet: "4d82ceee2da42ffa4a8890a309ca6685300b0a54071b505519858a9a3bb10f8f", bear_record: "c9e508370007c3f0d7e282eb7b7e18d2d42995dd9f6aaaccb2b31d3e37f5d816", bear_shadow: "64a260966e20318321db9acc6fe6377b3c4ec1696135e736e6c274f16201e3d1", capture_guards: "d49f7563079ca0dbb6a74d3255893642ea727c540dda37f3829062a7b0f4bde9" });
 async function pins(extra) {
   const out = {};
   for (const prophet of [false, true]) {
@@ -403,7 +419,7 @@ test("ZA-16 the frozen 2026-11-20 22:00 capture: Z2b moves no price there, label
 
 test("ZA-17 no hashed engine function changes: ENGINE_CODE_HASH recomputes to ddcc413f… (SMC_CONFIRM_MODE on, the SL-D3 5m trail follow-up, SL-D3, variant B, the lens rollover on the NY clock, moved it, after the DST rollover quarantine, after E1 limit-first, after K1, after Track B PR 19, Track B PR 18, Track B PR 17, Track A PR 5, the Z6 sd marker, Z6, B5 and Z3a); the behaviour hash is ecfe3f90…", async () => {
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
-  assert.equal(ENGINE_CODE_HASH, "21cd5981988270d041781a49d5407d1ccd6baf59f4290886feeb53ac089e1608");
+  assert.equal(ENGINE_CODE_HASH, "c64e19de4efab1222ea2e42ee4613e88b278d5287b6ec6ce5b8753627ebe8f4c");
   assert.equal(ENGINE_BEHAVIOUR_HASH, "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4");
 });
 
@@ -418,7 +434,12 @@ test("ZA-17 no hashed engine function changes: ENGINE_CODE_HASH recomputes to dd
 const LIVE_VARS = Object.freeze({ ...wranglerVars(new URL("../wrangler.jsonc", import.meta.url)), STRATEGY_AGENTS_LIVE: "sweep_reversal,breakout_retest,range_fade,pattern_peaks,pattern_lines,pattern_curve,pattern_bars,pattern_pole,pattern_gaps,pattern_legs,pattern_event,pattern_inside,orb_breakout", STRATEGY_AGENTS_OFF: "orb_breakout,amd_distribution", AMD_MODE: "off", AMD_MANIPULATION_GUARD_MODE: "off", AMD_CORROBORATION_MODE: "off", ICT_SETUP_MODE: "off", MSS_WITNESS_MODE: "off" });
 // test/support/zone-aim-inert.mjs's outputs under main 6135237's own wrangler.jsonc vars (before Z2b), on a git-archive of it;
 // re-pinned at ZF1 (the fixture's typing only, as MAIN_OFF above; capture and the EA signals and management do not move).
-const MAIN_6135237_INERT = Object.freeze({"z0_buy": {"messages": "91a218b07a6e6199859e4f887bd82396a1e07a76b784aaa12425f6c0496f280c", "guards": "0291df72c0d41c135fa071b1c07c2e00ea89c6e34f7ff5d02aecf1cae01d7351", "trade": "99c810fe11d213c6a51d77ed583d714efff53d183e205eedf9459d4e63ac0cd5", "strategy_plans": "ae13f3e07976a622126f9813b44bb651012c72d27db479c6e0584db00ebc8096", "record": "512ba21772da82a1087cc9ad4b41fddcf48f9170b15298d53e0ac958624eb2e5", "signal": "dcaade6e07a65a73d55d895a61516476098beee5c8d7a62f54febd741ebafaf6", "management": "51e714db2275fd3293b5ea8d205d18b68df9e98172cd8c875625073094ae26a7", "shadow": "5855284a6213033c11e047580bf1b7e97ece0b94c3932bae810b31896039beec", "stance": "BUY"}, "z0_sell": {"messages": "98e9ab589ba40470fcb597721098b1834bfca7adac83b44dce55f0a9c6a22371", "guards": "93add1ded930acda3cf5b083a5efc8909a4c0d58e3aa9247a43fed37f54a3c72", "trade": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b", "strategy_plans": "ae13f3e07976a622126f9813b44bb651012c72d27db479c6e0584db00ebc8096", "record": "60857b51c3ccfa7d3005bea77416a71848d3e98322083a65c25fbeaba18d354e", "signal": "da196d1a4940b9ec66441113e06f1a6647725c14f328cb6af880ba9af576edb0", "management": "47d4b9ab1786d3fba184388c51efadaf969b8a14fec397a33d88b05babca1ab2", "shadow": "64a260966e20318321db9acc6fe6377b3c4ec1696135e736e6c274f16201e3d1", "stance": "WAIT"}, "prophet_buy": {"messages": "ec627a1b4acf7a41a1787c9f5173bb1d5c1b89b5be776c82ff2079c8713babb8", "guards": "ba64c465a7207605e3e52007e0be1828d410faaee90621c301958e739854dcd8", "trade": "d4df1dd3a2070d84f86ad611699774bfd025e1e961e7f2b22fe36d96af32e8bf", "strategy_plans": "eaf36e4376006310eb5e61aca1e81c60ece45635e54f17c1d4e31b7cf377e2ec", "record": "dc5543dbf6233f9c79052f4c8fdf5abb2e27cd9ccb3bdaaccfffa7a15977890f", "signal": "dcaade6e07a65a73d55d895a61516476098beee5c8d7a62f54febd741ebafaf6", "management": "51e714db2275fd3293b5ea8d205d18b68df9e98172cd8c875625073094ae26a7", "shadow": "f0a486bf95a5038fef6af4b0e5334b3bd7f93b6bf445231fd91aad5b828b26dd", "stance": "BUY"}, "prophet_sell": {"messages": "c987a162092ba109078c224f64180fa2b8a1f0984a9a7a98f88e3e0d23bfe9ee", "guards": "4d3e07a79975ee99c1f13f7defac4ef45956658e2cca1766f00e0dd0302073d5", "trade": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b", "strategy_plans": "eaf36e4376006310eb5e61aca1e81c60ece45635e54f17c1d4e31b7cf377e2ec", "record": "263c63eb74658bf6016e905c7376130ab9e56ffbf774e8b8d907664698b1c11c", "signal": "da196d1a4940b9ec66441113e06f1a6647725c14f328cb6af880ba9af576edb0", "management": "47d4b9ab1786d3fba184388c51efadaf969b8a14fec397a33d88b05babca1ab2", "shadow": "64a260966e20318321db9acc6fe6377b3c4ec1696135e736e6c274f16201e3d1", "stance": "WAIT"}, "capture": "d49f7563079ca0dbb6a74d3255893642ea727c540dda37f3829062a7b0f4bde9"});
+// SW2 Technical (2026-12-06): re-pinned again. The Technical card (trend, zones & key levels, regime, the session part and the Technical group's parts) replaces the TREND_TF, KEY_LEVELS, REGIME and SESSION cards; see test/sw2-technical.test.mjs.
+// SW2 (2026-12-06, owner: "macro adalah suara dari fundamental"): re-pinned again. The Macro card is the fundamental voice (the dollar and yields, the calendar part over every impact, News Daily; the room context only), the NEWS and CALENDAR cards are its parts, and the weights fold the SW2 way, which moves the record, the quorum and what reads it; see test/sw2-macro.test.mjs.
+// SW1b (2026-12-06, owner: "kompromikan sebagai witness dan evidencenya di fundamental"): re-pinned again. MACRO is the macro room and the dollar and yields in one witness at both weights: the record holds one MACRO card with its parts instead of two cards, and where the dollar and yields do not count the room carries 0.0552, which moves the quorum and what reads it; and every record carries `witness_rule` "sw1b" with the mode evidence's rule version ending +witness_rule@sw1b (the owner: "Restart"); see test/macro-witness.test.mjs.
+// SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
+// quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
+const MAIN_6135237_INERT = Object.freeze({"z0_buy": {"messages": "5cfd5a308ae6db35b0819f955a7940d136c5d87156ebbe2a2e8875b52b484710", "guards": "916e66e93fbad4584997c092fab2f0bba3339a2b1649fdfecff99ebf75b7e859", "trade": "99c810fe11d213c6a51d77ed583d714efff53d183e205eedf9459d4e63ac0cd5", "strategy_plans": "c7bfbd22c3cc60d1c5b2ae801bda992682e473cdb9e63f0576a4cdece7fe5372", "record": "6a0e41e39deb13b09ffc5abfc763fc92bc28dbe1b54ddced4b7513abb0cf3b07", "signal": "dcaade6e07a65a73d55d895a61516476098beee5c8d7a62f54febd741ebafaf6", "management": "75d7bbbb22368d5e1711c047d0e828fa599bf2347aeae812a99a169d1c687c49", "shadow": "f0114fdd3b8fde020e01ac340e7640beba2434280ee57a3dd07f8fe8f25100cc", "stance": "BUY"}, "z0_sell": {"messages": "8abbf144797b9eb5f4c56131ab6c42adeba122edf25a4976da9db79c760a2866", "guards": "5a58c2fdbaa220f8896c74cd6ddc092d0468baff9ce994f193f9c885bb8b11e8", "trade": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b", "strategy_plans": "c7bfbd22c3cc60d1c5b2ae801bda992682e473cdb9e63f0576a4cdece7fe5372", "record": "0cb930fa2e160c8a5d704dd05d8ba5ee31726147844fb6247cf5f905b4ed2276", "signal": "da196d1a4940b9ec66441113e06f1a6647725c14f328cb6af880ba9af576edb0", "management": "c29eed9c32bf3d154d60d8ebb3dd738bfd525e16d4acac58f7ec25b0290dadef", "shadow": "64a260966e20318321db9acc6fe6377b3c4ec1696135e736e6c274f16201e3d1", "stance": "WAIT"}, "prophet_buy": {"messages": "cc6b2ad242de68427ed711e1a8fcb6e4215a240943c5f8324dab6335eb84be4e", "guards": "ae49b9c329ba1690636c27bf8c6955069f2838f60fcc6aa29291a05acf371eb1", "trade": "d4df1dd3a2070d84f86ad611699774bfd025e1e961e7f2b22fe36d96af32e8bf", "strategy_plans": "d796dc2289214539079fb3c691940055ce72fae09236c7d419b97fbd2cbaf8bb", "record": "b7def4e297d250beb1f243cc639fb51e7fafb9fe295ef7fbaca8eae2d42c4e1d", "signal": "dcaade6e07a65a73d55d895a61516476098beee5c8d7a62f54febd741ebafaf6", "management": "75d7bbbb22368d5e1711c047d0e828fa599bf2347aeae812a99a169d1c687c49", "shadow": "d4a6dd0832c04ba3708b6704b7c53a40ee0fd173711c75e14d4145a97b383008", "stance": "BUY"}, "prophet_sell": {"messages": "936c8efb366e619d02c8716ef0c579a67d7ba9b42ec804c2d29dddaf48def04f", "guards": "da2a74991d2a10c738d689ab5adc8045edb40b3ac887762274c68d605a79603e", "trade": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b", "strategy_plans": "d796dc2289214539079fb3c691940055ce72fae09236c7d419b97fbd2cbaf8bb", "record": "fce2715f33ac17856f37cbbc524aa2e32dca336cac5b51b6329b34062fd621cd", "signal": "da196d1a4940b9ec66441113e06f1a6647725c14f328cb6af880ba9af576edb0", "management": "c29eed9c32bf3d154d60d8ebb3dd738bfd525e16d4acac58f7ec25b0290dadef", "shadow": "64a260966e20318321db9acc6fe6377b3c4ec1696135e736e6c274f16201e3d1", "stance": "WAIT"}, "capture": "d49f7563079ca0dbb6a74d3255893642ea727c540dda37f3829062a7b0f4bde9"});
 
 test("ZA-18 shipped inert: under the live wrangler.jsonc vars (ZONE_PRIORITY on, ZONE_AIM_OFF tp,stop,factor) the council's messages, the plans, the trade, strategy_plans, the record, the EA signal, managementFields and MS2's rows are main 6135237's byte for byte", async () => {
   assert.equal(LIVE_VARS.ZONE_PRIORITY, "on");
@@ -441,10 +462,10 @@ test("ZA-18 shipped inert: under the live wrangler.jsonc vars (ZONE_PRIORITY on,
 });
 
 test("ZA-19 rule_version under the live vars: exactly Z2's while inert; the zone_aim token only with a rule on", () => {
-  assert.equal(ruleVersionOf(LIVE_VARS), "tp1_kz:on+zone_ahead@1");
+  assert.equal(ruleVersionOf(LIVE_VARS), "tp1_kz:on+zone_ahead@1+witness_rule@sw2");
   assert.equal(zoneAimRuleToken(LIVE_VARS), null);
-  assert.equal(ruleVersionOf({ ...LIVE_VARS, ZONE_AIM_OFF: "stop,factor" }), "tp1_kz:on+zone_ahead@1+zone_aim@1:no_stop:no_factor");
-  assert.equal(ruleVersionOf({ ...LIVE_VARS, ZONE_AIM_OFF: "tp,factor" }), "tp1_kz:on+zone_ahead@1+zone_aim@1:no_tp:no_factor");
-  assert.equal(ruleVersionOf({ ...LIVE_VARS, ZONE_AIM_OFF: "tp,stop" }), "tp1_kz:on+zone_ahead@1+zone_aim@1:no_tp:no_stop");
-  assert.equal(ruleVersionOf({ ...LIVE_VARS, ZONE_AIM_OFF: "" }), "tp1_kz:on+zone_ahead@1+zone_aim@1");
+  assert.equal(ruleVersionOf({ ...LIVE_VARS, ZONE_AIM_OFF: "stop,factor" }), "tp1_kz:on+zone_ahead@1+zone_aim@1:no_stop:no_factor+witness_rule@sw2");
+  assert.equal(ruleVersionOf({ ...LIVE_VARS, ZONE_AIM_OFF: "tp,factor" }), "tp1_kz:on+zone_ahead@1+zone_aim@1:no_tp:no_factor+witness_rule@sw2");
+  assert.equal(ruleVersionOf({ ...LIVE_VARS, ZONE_AIM_OFF: "tp,stop" }), "tp1_kz:on+zone_ahead@1+zone_aim@1:no_tp:no_stop+witness_rule@sw2");
+  assert.equal(ruleVersionOf({ ...LIVE_VARS, ZONE_AIM_OFF: "" }), "tp1_kz:on+zone_ahead@1+zone_aim@1+witness_rule@sw2");
 });

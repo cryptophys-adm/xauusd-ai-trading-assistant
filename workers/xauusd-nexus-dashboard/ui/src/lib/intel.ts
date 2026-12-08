@@ -133,8 +133,17 @@ export const SMC_READS = {
 export type SmcRead = keyof typeof SMC_READS;
 
 /**
+ * Issue 903 PR-AL1: Technical › Algo Labs read (GET only): /api/algo-labs (60 s; closed 5m bars,
+ * Dual-Span OB volume 2x2 matrix, 7 orthogonal validators, and forming + fit pattern target confluence).
+ */
+export const ALGO_LABS_READS = {
+  algo: { path: "/api/algo-labs", everyMs: 60_000, chart: false }
+} as const;
+export type AlgoLabsRead = keyof typeof ALGO_LABS_READS;
+
+/**
  * The Gating page's reads (Execution › Gating, owner 2026-12-02; GET only, one poll each at 60 s): its own view,
- * GET /api/gating (src/gating-view.mjs, through the Nexus /api/* proxy), and the Feature switches page's own read
+ * GET /api/gating (src/gating-view.mjs, through the Nexus /api/* proxy), and the Feature Switches page's own read
  * (FS_PATH) for its viewer.can_control, the owner gate of FS1 and Omega (the AI Worker's read API has
  * no viewer). The page's changes go only through the owner's existing routes (lib/gating.ts CONTROL_ROUTES).
  */

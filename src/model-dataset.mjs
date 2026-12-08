@@ -13,7 +13,13 @@
 // The labels do not depend on the decision's stance, so a model can learn when to trade and when to wait.
 // Never feeds a room, a decision or Omega: it only records. Switch: MODEL_DATASET_MODE = "on" (default) | "off".
 import { ledgerSeries, atrAt, toMs, sessionAt } from "./signal-ledger.mjs";
-import { WITNESS_PRIORS } from "./witness-weighting.mjs";
+import { splitMacroCard } from "./macro-witness.mjs";
+import { splitComposite } from "./composite-witness.mjs";
+/**
+ * The witness features' keys: the 14 of before SW2, so the dataset keeps its feature set (the Macro room as MACRO, its context
+ * lean; CALENDAR read from the Macro card's calendar part). The keys SW2 added (TECH_*) stay out until a retrain takes them.
+ */
+const DATASET_WITNESS_KEYS = Object.freeze(["D1", "H4", "H1", "M15", "NEWS", "MACRO", "STRATEGY", "KEY_LEVELS", "REGIME", "TREND_TF", "MACRO_DRIVERS", "SESSION", "CALENDAR", "STRATEGY_AGENTS"]);
 import { readBaseline, shadowPredictions, predict, modelGateMode } from "./model-baseline.mjs";
 import { readGbm, gbmPredictions, predictGbm, gbmUnusable, modelGbmConnectMode, readGbmPromotion } from "./model-gbm.mjs";
 
@@ -80,9 +86,12 @@ export function datasetFeatures(decision, { atr = null, bars = {} } = {}) {
   if (d.trading_mode) f[`mode_${slug(d.trading_mode)}`] = 1;
   put("feed_mt5_fallback", d.feed === "mt5_fallback" ? 1 : 0);
   // The witnesses: each one's lean, confidence, weight and whether it counted.
-  const witnesses = Array.isArray(d.witnesses) ? d.witnesses : [];
-  for (const key of Object.keys(WITNESS_PRIORS)) {
-    const w = witnesses.find((x) => x?.key === key);
+  // SW1b / SW2: a composite card reads as its parts by key (the SW1b MACRO card as MACRO and MACRO_DRIVERS; the SW2 Macro and
+  // Technical cards as NEWS, MACRO_DRIVERS, ..., TREND_TF, KEY_LEVELS, REGIME, SESSION), so the features are the ones of the
+  // records before them. The witness keys SW2 added (MACRO_CALENDAR, TECH_*) stay out until the model is retrained on them.
+  const witnesses = (Array.isArray(d.witnesses) ? d.witnesses : []).flatMap((c) => (c?.parts?.calendar || c?.parts?.trend_tf ? splitComposite(c) : splitMacroCard(c)));
+  for (const key of DATASET_WITNESS_KEYS) {
+    const w = witnesses.find((x) => x?.key === (key === "CALENDAR" ? "MACRO_CALENDAR" : key)) ?? witnesses.find((x) => x?.key === key);
     const k = `w_${key.toLowerCase()}`;
     put(`${k}_available`, w?.available && !w?.stale ? 1 : 0);
     if (!w) continue;

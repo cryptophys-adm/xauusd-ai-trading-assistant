@@ -6,7 +6,8 @@ import {
 import { tradeLevels, planForDirection } from "../src/strategy-engine.mjs";
 import { PATTERN_CATALOG } from "../src/chart-patterns.mjs";
 import { assess, quorumOf, witnessCards, WITNESS_WEIGHTS, EXTENDED_WITNESS_WEIGHTS, buildDecisionRecord, decisionKeyFor, decisionMessage, decide, councilEvidence, councilMessages, validateCouncil, liveAgentPlans, agentPlanPasses, strategyPlansOf, tradeFor, TP1_PROJECTION, COUNCIL_JSON_SCHEMA } from "../src/decision-engine.mjs";
-import { decisionPlans, setupsFrom, agentRecords, CONTROL_ARM } from "../src/plan-learning.mjs";
+import { decisionPlans, setupsFrom, agentRecords, CONTROL_ARM } from "../src/plan-learning.mjs";import { zoneId } from "../src/technical-exclusions.mjs";
+
 
 const agent = (id) => STRATEGY_AGENTS.find((a) => a.id === id);
 const zone = (low, high, label, major = true) => ({ low, high, price: (low + high) / 2, major, label });
@@ -20,11 +21,11 @@ test("the registry: one interface, the default agent always live, the others in 
   assert.equal(agentCatalog().find((a) => a.id === "breakout_retest").label, "Break and retest", "a break is upward or downward");
   for (const a of STRATEGY_AGENTS) assert.ok(a.id && a.label && a.fits.length > 40 && typeof a.plan === "function" && a.version >= 1, a.id);
   const others = (status) => Object.fromEntries(AGENT_IDS.slice(1).map((id) => [id, status]));
-  assert.deepEqual(agentStatuses({}), { zone_pullback: "live", ...others("shadow") });
-  assert.deepEqual(agentStatuses({ STRATEGY_AGENTS_LIVE: " Sweep_Reversal, nope ,range_fade,pattern_pole", STRATEGY_AGENTS_OFF: "range_fade,zone_pullback" }), { zone_pullback: "live", ...others("shadow"), sweep_reversal: "live", range_fade: "off", pattern_pole: "live" }, "off wins; the default agent cannot be switched off");
+  assert.deepEqual(agentStatuses({}), { zone_pullback: "live", ...others("suspended") });
+  assert.deepEqual(agentStatuses({ STRATEGY_AGENTS_LIVE: " Sweep_Reversal, nope ,range_fade,pattern_pole", STRATEGY_AGENTS_OFF: "range_fade,zone_pullback" }), { zone_pullback: "live", ...others("suspended"), sweep_reversal: "live", range_fade: "off", pattern_pole: "live" }, "off wins; the default agent cannot be switched off");
   assert.deepEqual(agentStatuses({ STRATEGY_AGENTS_MODE: "off", STRATEGY_AGENTS_LIVE: "sweep_reversal" }), { zone_pullback: "live", ...others("off") });
   assert.equal(strategyAgentsMode({}), "on");
-  assert.deepEqual(agentCatalog(agentStatuses({})).map((a) => a.status), ["live", ...AGENT_IDS.slice(1).map(() => "shadow")]);
+  assert.deepEqual(agentCatalog(agentStatuses({})).map((a) => a.status), ["live", ...AGENT_IDS.slice(1).map(() => "suspended")]);
   // The pattern families cover the Projection Agent's catalogue: 53 chart patterns and the 5 release patterns that apply to gold.
   const families = agentCatalog().filter((a) => a.family);
   assert.deepEqual(families.map((a) => [a.family, a.patterns.length]), [["peaks", 16], ["lines", 15], ["curve", 10], ["bars", 4], ["pole", 3], ["gaps", 3], ["legs", 2], ["event", 5]]);
@@ -57,7 +58,7 @@ test("sweep reversal: a new 3-hour low through a zone, reclaimed at the close; t
   const rows = [...flat(10, 100.6, 102, 101), [98.2, 101, 99.4], [98.9, 100.6, 100.4]];
   const ctx = { price: 100.4, atr: 10, levels, bars: bars(rows), scalp: false };
   const plan = agent("sweep_reversal").plan(1, ctx);
-  assert.deepEqual(slimPlan(plan), { entry: 100.4, stop: 97.2, tp1: 106, tp2: 110, at_level: true, rrr: { tp1: 1.75, tp2: 3 }, setup: "a sweep of the 99.00–100.00 key zone reclaimed at the 15m close" });
+  assert.deepEqual(slimPlan(plan), { entry: 100.4, stop: 97.2, tp1: 106, tp2: 110, at_level: true, rrr: { tp1: 1.75, tp2: 3 }, setup: "a sweep of the 99.00–100.00 key zone reclaimed at the 15m close", source_refs: [{ view: "liquidity", dir: 1 }] });
   assert.equal(plan.stop_note, "beyond the sweep's low");
   assert.equal(plan.tp1_note, "the 106.00–107.00 key zone");
   assert.equal(plan.progressive_stop, 100.4);
@@ -79,7 +80,7 @@ test("breakout retest: a 15m close beyond a zone that held; the entry at the bro
   const rows = [...flat(6, 99.8, 101, 100.9), [100.7, 101.8, 101.6], [101.2, 101.9, 101.5], [101.1, 101.7, 101.4]];
   const ctx = { price: 101.4, atr: 4, levels, bars: bars(rows), scalp: false };
   const plan = agent("breakout_retest").plan(1, ctx);
-  assert.deepEqual(slimPlan(plan), { entry: 101.4, stop: 100.3, tp1: 104, tp2: 105.1, at_level: true, rrr: { tp1: 2.36, tp2: 3.36 }, setup: "a 15m close above the 100.00–101.00 key zone that held" });
+  assert.deepEqual(slimPlan(plan), { entry: 101.4, stop: 100.3, tp1: 104, tp2: 105.1, at_level: true, rrr: { tp1: 2.36, tp2: 3.36 }, setup: "a 15m close above the 100.00–101.00 key zone that held", source_refs: [{ view: "structure", tf: "15m", dir: 1 }, { view: "zones", id: zoneId({ low: 100, high: 101 }) }] });
   assert.equal(plan.stop_note, "behind the breakout bar");
   // Price ran on: a limit waits at the broken edge; the structure is closer than the minimum risk.
   const away = agent("breakout_retest").plan(1, { ...ctx, price: 103 });
@@ -125,7 +126,7 @@ test("every agent's plan has one shape; a stop too far is no plan; an agent that
   const levels = [zone(99, 100, "the 99.00–100.00 key zone"), zone(106, 107, "the 106.00–107.00 key zone")];
   const full = { price: 100.4, atr: 10, levels, bars: bars([...flat(10, 100.6, 102, 101), [98.2, 101, 99.4], [98.9, 100.6, 100.4]]), scalp: false, basePlan: { entry: 100.4, stop: 89, tp1: 106 } };
   assert.deepEqual(Object.keys(agentPlans(1, full, agentStatuses({}))), ["zone_pullback", "sweep_reversal"]);
-  assert.equal(agentPlans(1, full, agentStatuses({})).sweep_reversal.status, "shadow");
+  assert.equal(agentPlans(1, full, agentStatuses({})).sweep_reversal.status, "suspended");
   assert.deepEqual(Object.keys(agentPlans(1, full, agentStatuses({ STRATEGY_AGENTS_OFF: "sweep_reversal" }))), ["zone_pullback"]);
   assert.deepEqual(Object.keys(agentPlans(1, { ...full, price: null }, agentStatuses({}))), ["zone_pullback"], "without a price only the guardrail's plan stands");
   assert.deepEqual(agentPlans(0, full, agentStatuses({})), { zone_pullback: { status: "live", plan: { ...full.basePlan, agent: "zone_pullback" } } });
@@ -225,7 +226,7 @@ test("end to end: a sweep on the 15m bars reaches the record in shadow, and the 
   const shadow = record({}, "sweep_reversal");
   assert.deepEqual(Object.keys(shadow.strategy_plans.long), ["zone_pullback", "sweep_reversal"]);
   // EZ1 (ENTRY_ZONE_MODE on by default): the structural plan carries its entry zone, entry +/- 0.15 x ATR(1H).
-  assert.deepEqual(shadow.strategy_plans.long.sweep_reversal, { status: "shadow", entry: 4000, entry_low: 3998.5, entry_high: 4001.5, stop: 3992.5, tp1: 4030, tp2: 4050, at_level: true, rrr: { tp1: 4, tp2: 6.67 }, setup: shadow.strategy_plans.long.sweep_reversal.setup });
+  assert.deepEqual(shadow.strategy_plans.long.sweep_reversal, { status: "suspended", entry: 4000, entry_low: 3998.5, entry_high: 4001.5, stop: 3992.5, tp1: 4030, tp2: 4050, at_level: true, rrr: { tp1: 4, tp2: 6.67 }, setup: shadow.strategy_plans.long.sweep_reversal.setup, source_refs: [{ view: "liquidity", dir: 1 }] });
   assert.match(shadow.strategy_plans.long.sweep_reversal.setup, /^a sweep of the 3995\.00–3998\.00 key zone/);
   assert.equal(shadow.stance, "BUY");
   assert.equal("strategy" in shadow.trade, false);
@@ -246,9 +247,9 @@ test("the breaker: a live agent with a negative record over enough setups goes b
   assert.deepEqual(agentStatuses(LIVE), all("live"));
   const records = [rec("zone_pullback", 200, -0.3), rec("sweep_reversal", 30, -0.01), rec("breakout_retest", 29, -0.9), rec("range_fade", 80, 0)];
   assert.deepEqual(suspendedAgents(records), [{ id: "sweep_reversal", setups: 30, mean_r: -0.01 }], "the default agent is never suspended; 29 setups are too few; zero is not negative");
-  assert.deepEqual(agentStatuses(LIVE, { records }), { ...all("live"), sweep_reversal: "shadow" });
-  assert.deepEqual(agentStatuses({}, { records }), { ...all("shadow"), zone_pullback: "live" });
-  assert.deepEqual(agentCatalog(agentStatuses(LIVE, { records }), { suspended: ["sweep_reversal"] }).filter((a) => a.suspended).map((a) => [a.id, a.status]), [["sweep_reversal", "shadow"]]);
+  assert.deepEqual(agentStatuses(LIVE, { records }), { ...all("live"), sweep_reversal: "suspended" });
+  assert.deepEqual(agentStatuses({}, { records }), { ...all("suspended"), zone_pullback: "live" });
+  assert.deepEqual(agentCatalog(agentStatuses(LIVE, { records }), { suspended: ["sweep_reversal"] }).filter((a) => a.suspended).map((a) => [a.id, a.status]), [["sweep_reversal", "suspended"]]);
   assert.deepEqual(suspendedAgents(null), []);
   assert.equal(AGENT_BREAKER.min_setups, 30);
   // Telegram: once per change, and nothing for an agent the switches never set live.
@@ -270,8 +271,8 @@ test("the breaker: a live agent with a negative record over enough setups goes b
   // Not set live by the switches: nothing from the breaker; the roster says once that the switches moved them.
   const unset = await syncAgentBreaker({ SIGNAL_CACHE: env.SIGNAL_CACHE }, records, { send });
   assert.deepEqual([unset.status, unset.suspended, unset.roster?.told], ["unchanged", [], AGENT_IDS.length - 1]);
-  assert.match(sent.at(-1), /^XAUUSD STRATEGY AGENTS\nSweep reversal moves from live to shadow\./);
-  assert.doesNotMatch(sent.at(-1), /suspended|again/);
+  assert.match(sent.at(-1), /^XAUUSD STRATEGY AGENTS\nSweep reversal moves from live to suspended\./);
+  assert.doesNotMatch(sent.at(-1), /is suspended|again/, "the roster's own words, no breaker line");
 });
 
 test("the council reads each strategy's record, overall and in the present market condition; a suspended agent is not offered", () => {
@@ -301,7 +302,7 @@ test("the council reads each strategy's record, overall and in the present marke
   assert.equal(liveNow.plans.sweep_reversal.status, "live");
   assert.deepEqual(councilEvidence(args(liveNow)).long.strategies.map((s) => s.id), ["zone_pullback", "sweep_reversal"]);
   const held = assess(loaded, { now: NOW, env, agentRecords: [{ agent: "sweep_reversal", setups: 40, mean_r: -0.2 }] }).guards.long;
-  assert.equal(held.plans.sweep_reversal.status, "shadow");
+  assert.equal(held.plans.sweep_reversal.status, "suspended");
   assert.equal("strategies" in councilEvidence(args(held)).long, false);
 });
 
@@ -515,7 +516,8 @@ test("the strategy agents are a witness of the quorum, weighted like a timeframe
     assert.deepEqual([W.STRATEGY_AGENTS, W.STRATEGY_AGENTS, W.STRATEGY_AGENTS], [W.D1, W.H4, W.H1]);
     assert.ok(Math.abs(Object.values(W).reduce((a, b) => a + b, 0) - 1) < 1e-9);
   }
-  assert.deepEqual([EXTENDED_WITNESS_WEIGHTS.STRATEGY_AGENTS, EXTENDED_WITNESS_WEIGHTS.CALENDAR, EXTENDED_WITNESS_WEIGHTS.SESSION], [0.1263, 0.08, 0.02]);
+  // SW2: CALENDAR is the Macro card's 0.02 calendar part, the rest of its weight spread in proportion.
+  assert.deepEqual([EXTENDED_WITNESS_WEIGHTS.STRATEGY_AGENTS, EXTENDED_WITNESS_WEIGHTS.MACRO_CALENDAR, EXTENDED_WITNESS_WEIGHTS.SESSION], [0.1345, 0.02, 0.0126]);
   const CLOSE = "2026-11-10T10:00:00.000Z", NOW = Date.parse(CLOSE) + 60_000;
   const r = (key, lean) => ({ key, label: key, role: key, available: true, lean, action: "WAIT", confidence: 0.6, summary: `${key} reads the chart.`, at: CLOSE, stale: false });
   const zones = [{ low: 3995, high: 3998, price: 3996.5, candidate: true }, { low: 3980, high: 3980, price: 3980, candidate: true }, { low: 4030, high: 4032, price: 4031, candidate: true }, { low: 4050, high: 4050, price: 4050, candidate: true }];

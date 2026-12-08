@@ -1,0 +1,53 @@
+{
+  "status": "ok",
+  "analysis_key": "news:2026-12-04T13",
+  "fetched_at": "2026-12-04T13:00:12.000Z",
+  "analyzed_at": "2026-12-04T13:00:12.000Z",
+  "article_count": 3,
+  "evidence": {
+    "articles": [
+      {
+        "id": "a1",
+        "title": "Fed officials signal patience on further rate cuts",
+        "url": "https://example.com/a",
+        "source": "rss:fed-watch",
+        "published_at": "2026-12-04T12:10:00.000Z",
+        "symbols": [
+          "XAUUSD"
+        ]
+      },
+      {
+        "id": "a2",
+        "title": "Dollar steadies ahead of payrolls",
+        "url": "https://example.com/c",
+        "source": "gdelt",
+        "published_at": "2026-12-04T08:00:00.000Z",
+        "symbols": [
+          "DXY"
+        ]
+      },
+      {
+        "id": "a3",
+        "title": "Gold holds gains in Asia",
+        "url": "https://example.com/f",
+        "source": "rss:fed-watch",
+        "published_at": "2026-12-04T03:00:00.000Z",
+        "symbols": [
+          "XAUUSD"
+        ]
+      }
+    ]
+  },
+  "analyst_model": null,
+  "counselor_model": null,
+  "reasoner_model": null,
+  "analyst_output": "",
+  "counselor_output": "",
+  "reasoner_output": "",
+  "recommendation": {
+    "recommendation": null,
+    "confidence": null,
+    "source": "ingest_only",
+    "rationale": "ingest only"
+  }
+}
