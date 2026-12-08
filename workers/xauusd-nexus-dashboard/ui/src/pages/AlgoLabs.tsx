@@ -503,15 +503,20 @@ function buildAlgoOverlays(d: any, bars: IntelBar[], layers: Set<AlgoLayer>) {
     const active = obj(d?.paper?.active_trade);
     const p = obj(d?.evaluation?.plan);
     if (active && num(active.entry_price) && num(active.current_stop) && num(active.tp1_price)) {
+      const isMicro = active.mgmt_model === "micro_lot_v1";
       const isTrailed = Boolean(active.partial_taken) && Math.abs(active.current_stop - active.entry_price) > 0.05;
-      const slLabel = isTrailed ? "Paper SL (5m Trail)" : active.be_moved ? "Paper SL (BE)" : "Paper SL";
+      const slLabel = isTrailed ? (isMicro ? "Paper SL+ (lock/trail)" : "Paper SL (5m Trail)") : active.be_moved ? "Paper SL (BE)" : "Paper SL";
+      const tp1Label = isMicro
+        ? `Paper TP1${active.partial_taken ? " ✓ SL+ lock" : " (0.01 hybrid)"}`
+        : `Paper TP1${active.partial_taken ? " ✓ 50%" : " (50%)"}`;
+      const tpExt = num(active.tp_extensions) && active.tp_extensions > 0 ? active.tp_extensions : 0;
       planLines.push(
         { p0: active.entry_price, p1: active.entry_price, color: T.okFill, width: 1.5, label: `Paper ${active.side} (${active.status})`, text: T.ok, place: "level", tag: true },
         { p0: active.current_stop, p1: active.current_stop, color: active.be_moved ? T.okFill : T.bearFill, width: 1.5, dash: [3, 3], label: slLabel, text: active.be_moved ? T.ok : T.bear, place: "level", tag: true },
-        { p0: active.tp1_price, p1: active.tp1_price, color: T.bullFill, width: 1.5, dash: [3, 3], label: `Paper TP1${active.partial_taken ? " ✓ 50%" : " (50%)"}`, text: T.bull, place: "level", tag: true },
+        { p0: active.tp1_price, p1: active.tp1_price, color: T.bullFill, width: 1.5, dash: [3, 3], label: tp1Label, text: T.bull, place: "level", tag: true },
       );
       if (num(active.tp2_price)) {
-        planLines.push({ p0: active.tp2_price, p1: active.tp2_price, color: T.bullFill, alpha: 0.65, width: 1, dash: [2, 3], label: "Paper TP2 (runner)", text: T.bull, place: "level", tag: true });
+        planLines.push({ p0: active.tp2_price, p1: active.tp2_price, color: T.bullFill, alpha: 0.65, width: 1, dash: [2, 3], label: tpExt > 0 ? `Paper TP${tpExt + 2} (extended)` : isMicro ? "Paper TP2 (hard TP)" : "Paper TP2 (runner)", text: T.bull, place: "level", tag: true });
       }
       fit.push(active.entry_price, active.current_stop, active.tp1_price);
     } else if (p && num(p.entry) && num(p.stop) && num(p.tp1)) {
@@ -669,7 +674,10 @@ export function AlgoLabsView({ data, poll, tick = null, tickLive = false }: { da
                 <Badge tone={eaGuard.position_slot_free !== false ? "plain" : "shadow"}>
                   {eaGuard.position_slot_free !== false ? "Slot free" : "1 pos open"}
                 </Badge>
-                <Badge tone="plain">TP1 50% · BE +1R · 5m Trail · TG live</Badge>
+                <Badge tone="plain">TP1 0.01 hybrid · BE +1R · ATR + 5m trail · TP extend · TG live</Badge>
+                {paper?.equity_throttle?.active ? (
+                  <Badge tone="late">Equity throttle ×{paper.equity_throttle.multiplier} · {paper.equity_throttle.dd_from_peak_r}R below peak</Badge>
+                ) : null}
               </div>
             ) : null}
             {plan ? (
@@ -683,7 +691,7 @@ export function AlgoLabsView({ data, poll, tick = null, tickLive = false }: { da
                   <span className="mono text-bear">{fmtPrice(plan.stop)}</span>
                 </div>
                 <div className="flex flex-col">
-                  <span className="text-muted">TP1 (50%)</span>
+                  <span className="text-muted">TP1 (0.01 hybrid)</span>
                   <span className="mono text-bull">{fmtPrice(plan.tp1)}</span>
                 </div>
                 <div className="flex flex-col">
@@ -852,7 +860,10 @@ export function AlgoLabsView({ data, poll, tick = null, tickLive = false }: { da
                 </Badge>
                 <span className="mono text-fg">{activeTrade.pattern_cell}</span>
                 {activeTrade.be_moved ? <Badge tone="ok">BE locked</Badge> : null}
-                {activeTrade.partial_taken ? <Badge tone="bull">TP1 50% taken</Badge> : null}
+                {activeTrade.partial_taken ? (
+                  <Badge tone="bull">{activeTrade.mgmt_model === "micro_lot_v1" ? "TP1 SL+ locked" : "TP1 50% taken"}</Badge>
+                ) : null}
+                {num(activeTrade.tp_extensions) && activeTrade.tp_extensions > 0 ? <Badge tone="bull">TP{activeTrade.tp_extensions + 2} extended</Badge> : null}
                 <span className="text-muted">Bars: <strong className="mono text-fg">{activeTrade.bars_held}/{activeTrade.max_hold_bars_5m}</strong></span>
               </div>
               <div className="flex flex-wrap items-center gap-3 mono">

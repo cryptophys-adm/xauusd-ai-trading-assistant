@@ -2,7 +2,7 @@
 // (`cryptophys.algo-labs-view.v1`). Reads closed feed bars from KV (5m, 15m, 1H, 4H) and
 // Lens B state; zero writes, zero DDL, no broker/account fields, never read by Decision Engine or Omega.
 
-import { buildMarketStructureFrame } from "./algo-structure-frame.mjs";
+import { ALGO_FRAME_MAX_BARS, buildMarketStructureFrame } from "./algo-structure-frame.mjs";
 import { algoLabsMode, evaluateAlgoLabs5m, algoLabsReading } from "./algo-labs-engine.mjs";
 import { detectH4ReclaimContext, leiContextReading, readLiquidityState } from "./liquidity-lens.mjs";
 import { computeTrendSignals, trendSignalsReading } from "./trend-signals.mjs";
@@ -254,6 +254,15 @@ function toChartBars(rawBars, nowMs) {
   out.sort((a, b) => a.time - b.time);
   return out.slice(-DRAW_BARS);
 }
+
+/**
+ * Closed 15m and 1H bars each HTF frame analyses. The MTF hierarchy (evaluateMtfHierarchy) reads the swing-tier
+ * trend, whose pivots are confirmed only 50 bars later (the swing lookback) and need a BOS after that, so a
+ * short window leaves swing_dir at 0 and every 5m setup passes as with_trend. On 180 days of XAUUSD (2026-06-11 to
+ * 2026-12-08) the 1H swing trend was set on 38% of bars with 240 bars and on 100% with 500; the 15m one on 61% with
+ * 300 and on 93% with 500. The KV series keeps 2000 x 15m and 1000 x 1H, so the full analysis window is available.
+ */
+export const ALGO_LABS_HTF_BARS = ALGO_FRAME_MAX_BARS;
 
 function summarizeTf(frame) {
   if (!frame || frame.available !== true) return { available: false, swing_dir: 0, internal_dir: 0, location: null, pd_pct: null };
@@ -518,8 +527,8 @@ async function computeAlgoLabsContext(env, { now = Date.now() } = {}) {
   const closed15m = normClosedBars(raw15m, 900_000, now, 160);
   const closed1h = normClosedBars(raw1h, 3_600_000, now, 120);
 
-  const frame15m = buildMarketStructureFrame(raw15m.slice(-300), { timeframe: "15m", nowMs: now, detectPatterns: false });
-  const frame1h = buildMarketStructureFrame(raw1h.slice(-240), { timeframe: "1H", nowMs: now, detectPatterns: false });
+  const frame15m = buildMarketStructureFrame(raw15m.slice(-ALGO_LABS_HTF_BARS), { timeframe: "15m", nowMs: now, detectPatterns: false });
+  const frame1h = buildMarketStructureFrame(raw1h.slice(-ALGO_LABS_HTF_BARS), { timeframe: "1H", nowMs: now, detectPatterns: false });
   const atrH1 = frame1h.available && finite(frame1h.atr) ? frame1h.atr : h1AtrOf15(closed15m);
 
   // 1. Streamlined S&D external boxes from live HUD snapshots (Prophet, GMI Aegis OB, Whale, GabFX)
@@ -658,6 +667,7 @@ export async function runAlgoLabsPaperCron(env, { now = Date.now(), liveTick = n
         closed5m: ctx.closed5m,
         evalRes: ctx.evalRes,
         atr5m: ctx.frame5m.available ? ctx.frame5m.atr : null,
+        trend5m: ctx.ts5m ?? null,
       },
     });
   } catch (e) {

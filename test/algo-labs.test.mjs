@@ -18,6 +18,7 @@ import {
   evaluateEaExecutionGuard,
   evaluateAlgoLabs5m,
   algoLabsReading,
+  ALGO_LABS_RULES,
 } from "../src/algo-labs-engine.mjs";
 import {
   generateSynthetic5mBars,
@@ -25,7 +26,7 @@ import {
 } from "../scripts/algo-labs-study.mjs";
 import { priceKeysIn } from "../src/cfc-pack.mjs";
 import { engineCodeSource, ENGINE_CODE_HASH } from "../src/ledger-omega4.mjs";
-import { ALGO_LABS_VIEW_SCHEMA, readAlgoLabsView, extractAlgoTick } from "../src/algo-labs-view.mjs";
+import { ALGO_LABS_VIEW_SCHEMA, ALGO_LABS_HTF_BARS, readAlgoLabsView, extractAlgoTick } from "../src/algo-labs-view.mjs";
 import {
   ALGO_PAPER_SCHEMA,
   stepPaperTradeOnBars,
@@ -36,6 +37,12 @@ import {
   readAlgoLabsPaperSummary,
   pruneAlgoLabsPaperTrades,
   resetAlgoPaperSchemaForTests,
+  ALGO_MICRO_LOT_MODEL,
+  ALGO_EQUITY_THROTTLE,
+  algoEquityThrottleState,
+  isMicroLotPaperTrade,
+  stepMicroLotPaperTrade,
+  stepAlgoPaperTrade,
 } from "../src/algo-labs-paper.mjs";
 
 test("AL0-1: algoLabsMode defaults to off and accepts off/paper/demo/live", () => {
@@ -791,7 +798,8 @@ test("AL2b-3: formatAlgoPaperTelegram emits English event alerts and algoLabsPap
     },
   );
   assert.equal(sent.length, 2);
-  assert.match(sent[1], /CLOSED ▲ BUY · TP1_TP2/);
+  // New trades follow the standalone 0.01-lot model: one position, closed whole at the hard TP (no 50% partial)
+  assert.match(sent[1], /CLOSED ▲ BUY · TP2_HIT/);
   assert.ok(formatAlgoPaperTelegram("FILLED", { side: "SELL", entry_price: 3780, current_stop: 3785, tp1_price: 3770, tp2_price: 3760, pattern_cell: "bearish_divergence" }).includes("FILLED ▼ SELL"));
 });
 
@@ -989,6 +997,8 @@ test("AL2c-2: stepActivePaperOnTick executes intrabar TP1/BE/TP2 on live ticks i
           mtf: { regime_tag: "with_trend" },
           plan: { order_type: "LIMIT", ttl_bars_5m: 4, entry: 3765, stop: 3761, tp1: 3775, tp2: 3787, risk_pct: 0.5, session: "Asia" },
         },
+        // bullish 5m momentum on the signal bar: the micro-lot TP1 decision on a later tick extends instead of closing
+        trend5m: { available: true, signal_dir: 1, overlay_alignment: 4, climax_exit: null },
       },
     },
   );
@@ -1005,14 +1015,14 @@ test("AL2c-2: stepActivePaperOnTick executes intrabar TP1/BE/TP2 on live ticks i
   assert.equal(sent.length, 2);
   assert.match(sent[1], /FILLED ▲ BUY/);
 
-  // 2) Live tick hits TP1 (3775) -> instant TP1 50% + BE alert, stop moves to 3765
+  // 2) Live tick hits TP1 (3775) -> 0.01-lot Smart Hybrid locks SL+ (momentum stored with the trade), no close
   const r2 = await stepActivePaperOnTick(
     { DB, ALGO_LABS_MODE: "paper" },
     { now: t0 + 60_000, liveTick: { bid: 3775.4, ask: 3775.7, at_ms: t0 + 60_000 }, send },
   );
   assert.equal(r2.status, "written");
   assert.equal(sent.length, 3);
-  assert.match(sent[2], /TP1 50% \+ BE/);
+  assert.match(sent[2], /TP1 EXTEND \(0\.01\) \+ SL\+ LOCK/);
 
   // Re-running with same tick does not duplicate alerts
   const r2Dup = await stepActivePaperOnTick(
@@ -1022,7 +1032,7 @@ test("AL2c-2: stepActivePaperOnTick executes intrabar TP1/BE/TP2 on live ticks i
   assert.equal(r2Dup.status, "unchanged");
   assert.equal(sent.length, 3);
 
-  // 3) Live tick hits TP2 (3787) -> instant CLOSED TP1_TP2 alert, has_active_trade becomes false
+  // 3) Live tick hits TP2 (3787) -> the whole 0.01 lot closes at the hard TP, has_active_trade becomes false
   const r3 = await stepActivePaperOnTick(
     { DB, ALGO_LABS_MODE: "paper" },
     { now: t0 + 90_000, liveTick: { bid: 3787.2, ask: 3787.5, at_ms: t0 + 90_000 }, send },
@@ -1030,7 +1040,7 @@ test("AL2c-2: stepActivePaperOnTick executes intrabar TP1/BE/TP2 on live ticks i
   assert.equal(r3.status, "written");
   assert.equal(r3.has_active_trade, false);
   assert.equal(sent.length, 4);
-  assert.match(sent[3], /CLOSED ▲ BUY · TP1_TP2/);
+  assert.match(sent[3], /CLOSED ▲ BUY · TP2_HIT/);
 
   // 4) Subsequent tick check sees idle state immediately
   const r4 = await stepActivePaperOnTick(
@@ -1096,4 +1106,195 @@ test("AL2d-1: directional AMD MANIPULATION guard blocks chasing the fakeout swee
   assert.equal(sellAligned.risk_multiplier, 0.5);
   assert.equal(sellAligned.validators.amd.caution, true);
   assert.equal(sellAligned.validators.amd.reason, "amd_manipulation_aligned_caution");
+});
+
+test("AL2e-1: HTF frames analyse the full SMC window so the 15m/1H swing trend that gates counter-trend 5m setups is set", async () => {
+  assert.equal(ALGO_LABS_HTF_BARS, 500, "HTF frames use the frame's full analysis window");
+  // Rising zigzag (100 bars up, 40 bars down): higher highs and higher lows, a bullish swing trend.
+  const zigzag = (n, endCloseMs, stepMs) => {
+    const out = [];
+    let px = 3000;
+    for (let i = 0; i < n; i += 1) {
+      const open = px;
+      const close = px + (i % 140 < 100 ? 0.9 : -1.25);
+      px = close;
+      const closeMs = endCloseMs - (n - 1 - i) * stepMs;
+      out.push({
+        open,
+        high: Math.max(open, close) + 0.6,
+        low: Math.min(open, close) - 0.6,
+        close,
+        open_time: new Date(closeMs - stepMs).toISOString(),
+        close_time: new Date(closeMs).toISOString(),
+      });
+    }
+    return out;
+  };
+  const bars5m = generateSynthetic5mBars(260, 917);
+  const lastCloseMs = Date.parse(bars5m.at(-1).close_time);
+  const bars15m = zigzag(600, lastCloseMs, 900_000);
+  const bars1h = zigzag(600, lastCloseMs, 3_600_000);
+
+  // The old 240 x 1H window confirms no swing pivot + BOS on this series: swing_dir stayed 0.
+  const nowMs = lastCloseMs + 1000;
+  assert.equal(buildMarketStructureFrame(bars1h.slice(-240), { timeframe: "1H", nowMs, detectPatterns: false }).trend.swing_dir, 0);
+
+  const kv = {
+    async get(key) {
+      if (key.endsWith("|5m")) return JSON.stringify(bars5m);
+      if (key.endsWith("|15m")) return JSON.stringify(bars15m);
+      if (key.endsWith("|1h")) return JSON.stringify(bars1h);
+      if (key.endsWith("|4h")) return JSON.stringify(bars1h.filter((_, i) => i % 4 === 0));
+      return null;
+    },
+  };
+  const view = await readAlgoLabsView({ SIGNAL_CACHE: kv }, { now: nowMs });
+  assert.equal(view.mtf["1H"].swing_dir, 1, "1H swing trend is set from the full window");
+  assert.equal(view.mtf["15m"].swing_dir, 1, "15m swing trend is set from the full window");
+});
+
+// ---- Standalone parity: the local machine's 0.01-lot management and equity throttle on the paper ledger ----------
+function microTrade(over = {}) {
+  const baseMs = Date.parse("2026-12-08T10:00:00Z");
+  return {
+    trade_key: "algo5m:micro:BUY",
+    opened_at: new Date(baseMs).toISOString(),
+    bar_close_ms: baseMs,
+    side: "BUY",
+    order_type: "MARKET",
+    pattern_cell: "support_confluence",
+    entry_price: 3760,
+    stop_price: 3755,
+    current_stop: 3755,
+    tp1_price: 3766,
+    tp2_price: 3775,
+    atr_5m: 4,
+    ttl_bars_5m: 0,
+    max_hold_bars_5m: 36,
+    status: "OPEN",
+    filled_at: new Date(baseMs).toISOString(),
+    filled_bar_ms: baseMs,
+    partial_taken: 0,
+    be_moved: 0,
+    bars_held: 0,
+    mfe_r: 0,
+    mae_r: 0,
+    meta_json: JSON.stringify({ mgmt: { model: ALGO_MICRO_LOT_MODEL } }),
+    ...over,
+  };
+}
+const BULL_TREND = { available: true, signal_dir: 1, overlay_alignment: 4, climax_exit: null };
+const at = (k) => Date.parse("2026-12-08T10:00:00Z") + k * 300_000;
+
+test("AL3-1: equity throttle halves risk only while closed paper equity is more than 4R below its peak", () => {
+  const rows = (rs) => rs.map((r, i) => ({ status: "CLOSED", realised_r: r, bar_close_ms: 1_000 + i }));
+  assert.equal(algoEquityThrottleState([]).active, false);
+  assert.equal(algoEquityThrottleState(rows([2, 1, -1, -1, -1, -1])).active, false); // exactly 4R below: not yet
+  const st = algoEquityThrottleState([...rows([2, 1, -1, -1, -1, -1, -0.5]), { status: "OPEN", realised_r: null, bar_close_ms: 9_999 }]);
+  assert.deepEqual(st, { dd_from_peak_r: 4.5, threshold_r: 4, active: true, multiplier: ALGO_EQUITY_THROTTLE.multiplier });
+  assert.equal(algoEquityThrottleState(rows([2, 1, -1, -1, -1, -1, -0.5, 8]).reverse()).active, false);
+  assert.equal(summarizePaperTrades(rows([2, 1, -1, -1, -1, -1, -0.5])).equity_throttle.active, true);
+});
+
+test("AL3-2: micro-lot TP1 without aligned momentum closes 100% at TP1; legacy rows keep the 50% partial replay", () => {
+  const bars = [{ close_ms: at(1), high: 3767, low: 3759, close: 3765 }];
+  const res = stepMicroLotPaperTrade(microTrade(), bars, { trend5m: null });
+  assert.equal(res.status, "CLOSED");
+  assert.equal(res.exit_reason, "TP1_FULL");
+  assert.equal(res.realised_r, Number((1.2 - (ALGO_LABS_RULES.estimated_cost_atr * 4) / 5).toFixed(3)));
+
+  assert.equal(isMicroLotPaperTrade(microTrade()), true);
+  const legacy = stepAlgoPaperTrade(microTrade({ meta_json: null }), bars, { trend5m: null });
+  assert.equal(legacy.status, "BE_PROTECTED");
+  assert.equal(legacy.partial_taken, 1);
+});
+
+test("AL3-3: micro-lot TP1 with aligned momentum locks SL+, extends TP2 -> TP3 near target, then takes TP3", () => {
+  let t = microTrade();
+  // bar 1: TP1 (3766) hit with bullish momentum -> SL+ at entry + max(1R, 75% of 6) = 3765, no close
+  t = stepMicroLotPaperTrade(t, [{ close_ms: at(1), high: 3767, low: 3760, close: 3766.5 }], { trend5m: BULL_TREND });
+  assert.equal(t.status, "BE_PROTECTED");
+  assert.equal(t.partial_taken, 1);
+  assert.equal(t.current_stop, 3765);
+  assert.equal(JSON.parse(t.meta_json).micro_tp1_extended, true);
+  // bar 2 closes 1.0 below TP2 (inside the 2.0 trigger band) with momentum -> TP 3775 -> 3785, SL+ at 85% of 15 = 3772.75
+  const bars = [{ close_ms: at(1), high: 3767, low: 3760, close: 3766.5 }, { close_ms: at(2), high: 3774.5, low: 3766, close: 3774 }];
+  t = stepMicroLotPaperTrade(t, bars, { trend5m: BULL_TREND });
+  assert.equal(t.tp2_price, 3785);
+  assert.equal(t.current_stop, 3772.75);
+  assert.equal(JSON.parse(t.meta_json).tp_extensions, 1);
+  // no new bar -> nothing to do; same call again is a no-op
+  assert.equal(stepMicroLotPaperTrade(t, bars, { trend5m: BULL_TREND }).changed, false);
+  // bar 3 reaches 3785 -> TP3_HIT for the whole position
+  t = stepMicroLotPaperTrade(t, [...bars, { close_ms: at(3), high: 3786, low: 3774, close: 3785.5 }], { trend5m: BULL_TREND });
+  assert.equal(t.status, "CLOSED");
+  assert.equal(t.exit_reason, "TP3_HIT");
+  assert.equal(t.realised_r, Number((5 - (ALGO_LABS_RULES.estimated_cost_atr * 4) / 5).toFixed(3)));
+});
+
+test("AL3-4: micro-lot runner is trailed by the ATR ratchet and the stored momentum drives the tick-path TP1 decision", () => {
+  // TP1 extension on the bar path, then a straight run to 3772 with momentum fading (no extension): ratchet 3772 - 6 = 3766
+  let t = stepMicroLotPaperTrade(microTrade(), [{ close_ms: at(1), high: 3767, low: 3760, close: 3766.5 }], { trend5m: BULL_TREND });
+  const fading = { ...BULL_TREND, overlay_alignment: 1 };
+  t = stepMicroLotPaperTrade(t, [{ close_ms: at(1), high: 3767, low: 3760, close: 3766.5 }, { close_ms: at(2), high: 3772, low: 3766, close: 3771.5 }], { trend5m: fading });
+  assert.equal(t.current_stop, 3766);
+  assert.equal(t.status, "BE_PROTECTED");
+
+  // Tick path (no trend5m argument) reuses the momentum stored by the last closed-bar step
+  let u = stepMicroLotPaperTrade(microTrade(), [{ close_ms: at(1), high: 3763, low: 3759, close: 3762 }], { trend5m: BULL_TREND });
+  assert.equal(JSON.parse(u.meta_json).mgmt.trend_5m.signal_dir, 1);
+  u = stepMicroLotPaperTrade(u, [], { liveTick: { bid: 3766.2, ask: 3766.4, at_ms: at(1) + 60_000 } });
+  assert.equal(u.status, "BE_PROTECTED");
+  assert.equal(u.current_stop, 3765);
+});
+
+test("AL3-5: D1 ledger stamps new trades with the micro-lot model and throttles risk_pct in drawdown", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  resetAlgoPaperSchemaForTests();
+  const raw = new DatabaseSync(":memory:");
+  const stmt = (sql, params = []) => ({
+    bind: (...a) => stmt(sql, a),
+    async run() { const r = raw.prepare(sql).run(...params); return { success: true, meta: { changes: r.changes } }; },
+    async first() { return raw.prepare(sql).get(...params) ?? null; },
+    async all() { return { results: raw.prepare(sql).all(...params) }; },
+  });
+  const DB = { prepare: (sql) => stmt(sql) };
+  const env = { DB, ALGO_LABS_MODE: "paper" };
+  const now = Date.parse("2026-12-08T13:05:00Z");
+  // seed: +1R then 5 x -1R closed trades -> 5R below the peak
+  await algoLabsPaperStep(env, { now, evalBundle: { closed5m: [{ close_ms: now - 600_000, high: 1, low: 1, close: 1 }], evalRes: { action: "WAIT" } } });
+  for (const [i, r] of [1, -1, -1, -1, -1, -1].entries()) {
+    raw.prepare(
+      `INSERT INTO algo_labs_paper_trades (trade_key, opened_at, bar_close_ms, side, order_type, pattern_cell, entry_price, stop_price,
+        current_stop, tp1_price, tp2_price, status, realised_r, closed_at) VALUES (?, ?, ?, 'BUY', 'MARKET', 'x', 1, 0, 0, 2, 3, 'CLOSED', ?, ?)`,
+    ).run(`seed:${i}`, new Date(now - 86_400_000).toISOString(), now - 86_400_000 + i, r, new Date(now - 86_400_000).toISOString());
+  }
+  const evalBundle = {
+    atr5m: 4,
+    trend5m: null,
+    closed5m: [{ close_ms: now, high: 3762, low: 3758, close: 3760 }],
+    evalRes: {
+      action: "BUY",
+      candidate_pattern: "support_confluence",
+      risk_multiplier: 1,
+      mtf: {},
+      plan: { order_type: "MARKET", entry: 3760, stop: 3755, tp1: 3766, tp2: 3775, risk_pct: 0.5, max_hold_bars_5m: 36 },
+    },
+  };
+  const step = await algoLabsPaperStep(env, { now, evalBundle });
+  assert.ok(step.opened);
+  const row = raw.prepare("SELECT * FROM algo_labs_paper_trades WHERE trade_key = ?").get(step.opened);
+  assert.equal(row.risk_pct, 0.25);
+  assert.equal(JSON.parse(row.meta_json).mgmt.model, ALGO_MICRO_LOT_MODEL);
+
+  // next bar hits TP1 without momentum -> the D1 step closes it at TP1 and persists meta/tp2
+  const step2 = await algoLabsPaperStep(env, {
+    now: now + 300_000,
+    evalBundle: { ...evalBundle, closed5m: [...evalBundle.closed5m, { close_ms: now + 300_000, high: 3767, low: 3759, close: 3765 }], evalRes: { action: "WAIT" } },
+  });
+  assert.equal(step2.updated, 1);
+  const closed = raw.prepare("SELECT * FROM algo_labs_paper_trades WHERE trade_key = ?").get(step.opened);
+  assert.equal(closed.status, "CLOSED");
+  assert.equal(closed.exit_reason, "TP1_FULL");
+  assert.equal(JSON.parse(closed.meta_json).mgmt.last_bar_ms, now + 300_000);
 });
