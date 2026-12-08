@@ -198,6 +198,7 @@ behaviour change.
 ### Step 3b: the consumers, in record (one PR each, in the §2b order)
 
 - **3b-0, the confidence drop, is done first** (`TC_CONF_DROP_MODE`, §2b item 0), ahead of Key Level, Strategy, Position Manager and Omega.
+- **3b-2 flip review (TC_STRATEGY_MODE "on"; orchestrator 2026-12-08).** The SL rule can tighten as well as widen: in TST-1 the stop moves from 0.5 to 0.2 × ATR(1H) from the entry (sl_r +0.6), which under risk-based sizing multiplies the lot by 2.5 and puts the stop inside ordinary noise. "Risk-reducing or neutral" holds in price distance only. The flip review shows the distribution of `sl_r` from the record stamps and the resulting stop distance in ATR, and the rule likely needs a minimum stop distance before "on". The 0.1 × ATR(1H) buffer stays a review point.
 - **3b-3, the Position Manager** (`TC_PM_MODE`, `src/tc-pm.mjs`): the clusters reach the PM through the decision (`confluence_levels`) and the EA signal's management fields (`tc_pm`, `tc_levels`), on the broker's scale by the feed basis as key_levels are. "on" acts only where the fixed rules hold and never past a closed profit-lock gate (SLG1); "formed after the entry" is read as lying wholly between the entry and the price (the record keeps no cluster history). The take-the-partial option is left out: the PM's actions have no partial close today.
 
 - **One PR per consumer**, built on step 2's anchors and in the order of §2b: Key Level, Strategy, Position Manager, Omega.

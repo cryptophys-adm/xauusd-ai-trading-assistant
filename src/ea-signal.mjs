@@ -258,7 +258,7 @@ export function managementFields(decision, { basis = null } = {}) {
     ...(decision?.tc_conf_drop && (decision.tc_conf_drop.mode === "record" || decision.tc_conf_drop.mode === "on") ? { tc_conf_drop: decision.tc_conf_drop.mode, tc_dir: decision.tc_conf_drop.dir, tc_k: decision.tc_conf_drop.k } : {}),
     // SW3 3b-3 (TC_PM_MODE, src/tc-pm.mjs): the Position Manager's confluence levels ("low:high:dir:n", the feed's scale);
     // the EA ignores both keys.
-    ...tcPmSignal(decision),
+    ...(() => { try { return tcPmSignal(decision); } catch { return {}; } })(),
     // Limit entries (docs/RFC_OMEGA_LIMIT_ENTRY.md §4, ADR-0020 Amendment 7): the quorum's share on each side and the
     // Decision Engine's vetoes per side at this close, for the deterministic cancels of a resting Omega limit
     // (quorum_share_drop, de_veto). -1 when the decision has no quorum.

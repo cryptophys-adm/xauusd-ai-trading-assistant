@@ -82,3 +82,13 @@ test("TPM-3 the engine: off carries nothing; record puts the levels in the recor
   const record0 = de.buildDecisionRecord({ key: "k", barClose: CLOSE, loaded, assessment: off, now: NOW, env: ENV });
   assert.equal("tc_pm" in managementFields(record0), false);
 });
+
+test("TPM-4 a failing confluence pass never breaks the live path: the action as off, the line status failed", () => {
+  const bad = facts("on", null, { sl: 100.1 });
+  bad.confluence = { mode: "on", get levels() { throw new Error("boom"); } };
+  const off = positionAction(facts(null, null, { sl: 100.1 }), null);
+  assert.deepEqual(positionAction(bad, null), off);
+  const badRec = facts("record", null, { sl: 100.1 });
+  badRec.confluence = { mode: "record", get levels() { throw new Error("boom"); } };
+  assert.deepEqual(pmLinesJson(badRec, null, off).confluence, { version: tpm.TC_PM_VERSION, mode: "record", status: "failed" });
+});
