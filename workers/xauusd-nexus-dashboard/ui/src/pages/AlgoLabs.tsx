@@ -736,9 +736,9 @@ export function AlgoLabsView({ data, poll, tick = null, tickLive = false }: { da
             <span>·</span>
             <span>5m ATR: <strong className="mono text-fg">{fmtPrice(data?.atr_5m)}</strong></span>
             <span>·</span>
-            <span>5m R²(72): <strong className="mono text-fg">{num(data?.mtf?.trend_5m?.trend_strength_r2) ? `${Math.round(data.mtf.trend_5m.trend_strength_r2 * 100)}%` : "—"}</strong></span>
+            <span>5m R²(72): <strong className="mono text-fg">{num(data?.mtf?.trend_5m?.reading?.trend_strength_r2) ? `${Math.round(data.mtf.trend_5m.reading.trend_strength_r2 * 100)}%` : "—"}</strong> <span className="mono">({str(data?.mtf?.trend_5m?.mode) ?? "off"}{data?.mtf?.trend_5m?.fed ? "" : ", not used"})</span></span>
             <span>·</span>
-            <span>LEI H4: <strong className="mono text-fg">{data?.mtf?.lei_h4?.active ? data.mtf.lei_h4.bias : "idle"}</strong></span>
+            <span>LEI H4: <strong className="mono text-fg">{data?.mtf?.lei_h4?.reading?.active ? data.mtf.lei_h4.reading.bias : str(data?.mtf?.lei_h4?.mode) === "off" ? "off" : "idle"}</strong> <span className="mono">({str(data?.mtf?.lei_h4?.mode) ?? "off"}, not used)</span></span>
           </div>
         </Panel>
 
