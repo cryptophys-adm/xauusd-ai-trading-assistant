@@ -1041,3 +1041,59 @@ test("AL2c-2: stepActivePaperOnTick executes intrabar TP1/BE/TP2 on live ticks i
   assert.equal(r4.has_active_trade, false);
   assert.equal(sent.length, 4);
 });
+
+test("AL2d-1: directional AMD MANIPULATION guard blocks chasing the fakeout sweep but allows distribution-aligned 5m OB at 0.5x caution", () => {
+  const mkFrame = (dir) => ({
+    schema: ALGO_STRUCTURE_FRAME_VERSION,
+    available: true,
+    timeframe: "5m",
+    price: 3783.0,
+    atr: 3.5,
+    primary_zones: [],
+    ob_volume_zones: [
+      {
+        kind: "order_block",
+        state: "active",
+        side: dir === 1 ? "demand" : "supply",
+        tier: "swing",
+        low: dir === 1 ? 3779.0 : 3782.0,
+        high: dir === 1 ? 3783.5 : 3786.0,
+        mid: dir === 1 ? 3781.25 : 3784.0,
+        mitigation_pct: 0,
+        formation_buy_pct: dir === 1 ? 0.8 : 0.18,
+        retest_buy_pct: dir === 1 ? 0.74 : 0.25,
+        retest_touches: 1,
+        retest_bars_ago: 0,
+        rel_vol_ratio: 1.2,
+        formation_source: "mt5",
+        volume_pattern: dir === 1 ? "support_confluence" : "resistance_confluence",
+        pattern_dir: dir,
+        veto_dir: 0,
+        sd_confirmed: true,
+      },
+    ],
+    liquidity_l1: { pools: [], intact_pools: [], reclaim_sweeps: [] },
+    harmonics: [],
+    chart_patterns: [],
+    target_confluence: { above: [], below: [], all: [] },
+  });
+
+  // Buy-side sweep (amd.direction = -1 expecting bearish distribution):
+  // 1) BUY chases the fakeout sweep -> HARD BLOCK
+  const buyChasing = evaluateAlgoLabs5m({
+    frame5m: mkFrame(1),
+    validators_ctx: { amd: { phase: "MANIPULATION_ACTIVE", reclaimed: false, direction: -1 } },
+  });
+  assert.equal(buyChasing.action, "WAIT");
+  assert.equal(buyChasing.reason, "amd:amd_manipulation_chasing_sweep");
+
+  // 2) SELL aligns with expected bearish distribution -> ALLOWED at 0.5x caution
+  const sellAligned = evaluateAlgoLabs5m({
+    frame5m: mkFrame(-1),
+    validators_ctx: { amd: { phase: "MANIPULATION_ACTIVE", reclaimed: false, direction: -1 } },
+  });
+  assert.equal(sellAligned.action, "SELL");
+  assert.equal(sellAligned.risk_multiplier, 0.5);
+  assert.equal(sellAligned.validators.amd.caution, true);
+  assert.equal(sellAligned.validators.amd.reason, "amd_manipulation_aligned_caution");
+});
