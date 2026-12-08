@@ -195,3 +195,16 @@ test("the replay's rooms from the documents equal those from the messages, and o
   assert.equal(read.find((r) => r.close_ms === Date.parse("2026-11-13T20:00:00.000Z")).stance, "SELL");
   assert.equal(roomRunsReaderEnabled({ ROOM_RUNS_READ_REPLAY: "on" }, "replay"), false, "needs ROOM_RUNS_SHADOW");
 });
+
+// Owner 2026-12-09: one list var (ROOM_RUNS_READERS) replaces the five per-reader flags, to stay under Cloudflare's
+// 128 text bindings; a per-reader flag, when set, still wins.
+test("ROOM_RUNS_READERS lists the readers on the documents; removing a name, or a per-reader off, is the rollback", () => {
+  const all = { ROOM_RUNS_SHADOW: "on", ROOM_RUNS_READERS: "replay, compliance,allocation,CARDS,kernel" };
+  for (const r of ["replay", "compliance", "allocation", "cards", "kernel"]) assert.equal(roomRunsReaderEnabled(all, r), true, r);
+  assert.equal(roomRunsReaderEnabled({ ...all, ROOM_RUNS_READERS: "replay,allocation" }, "compliance"), false, "not listed");
+  assert.equal(roomRunsReaderEnabled({ ...all, ROOM_RUNS_READ_CARDS: "off" }, "cards"), false, "the per-reader flag wins");
+  assert.equal(roomRunsReaderEnabled({ ROOM_RUNS_SHADOW: "on", ROOM_RUNS_READ_KERNEL: "on" }, "kernel"), true, "a per-reader on without the list");
+  assert.equal(roomRunsReaderEnabled({ ROOM_RUNS_SHADOW: "on" }, "replay"), false, "neither: off");
+  assert.equal(roomRunsReaderEnabled({ ROOM_RUNS_READERS: "replay" }, "replay"), false, "needs ROOM_RUNS_SHADOW");
+  assert.equal(roomRunsReaderEnabled({ ROOM_RUNS_SHADOW: "on", ROOM_RUNS_READERS: "replayx" }, "replay"), false, "names match whole");
+});
