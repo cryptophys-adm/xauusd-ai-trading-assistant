@@ -5,6 +5,7 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-08
+- feat(sw3): consumer 3b-0, the confidence drop weighed by the Technical confluence, in record (owner 2026-12-06: "aturan confidence drop perlu diadjust dengan adanya technical confluence juga seharusnya tidak hanya memperhatikan momentum"). `TC_CONF_DROP_MODE` (wrangler var; code off, wrangler record): a drop at a confluence with the side (k >= 1) is "held_by_confluence" and under on acts only beside quorum_share_drop, htf_against or a cluster against; against the side it is "confirmed_by_confluence" (as today). Consumers: Omega's strategy exit (cd_gate's log gains tc_label and tc_k), the entry council's skip reason, the PM's target nearer and cut_loss. The decision carries `tc_conf_drop` and the EA signal `tc_conf_drop`/`tc_dir`/`tc_k` (price-free). Tests TCD-1..5; ZA-18 re-pinned (record and managementFields). ENGINE_BEHAVIOUR_HASH holds; ENGINE_CODE_HASH dfea2283… → 4710ed42… (strategyExits, positionFacts, the EA signal).
 - test(nexus): the IntelChart price-line pins follow #907's live tick (test-only). CP7 and LQ6 counted one `createPriceLine` call; the forming-bar handler now creates the same untitled last-close line when none exists, so both pins count two, require every call to be the last-close form, and LQ6 requires the live tick to move the existing line. CI skips these page tests (the Nexus UI packages are not installed there), so main was red only in a full local run.
 
 ## 2026-12-06

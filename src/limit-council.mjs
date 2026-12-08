@@ -25,6 +25,7 @@
 //           (the take_profit_weakening rule: scalp 0.10 or 0.05 on one decision, intraday and range on 2, swing the
 //           share 0.15 on 2);
 //   stance  a pending order's "the decision is <the other side>" needs that stance on 2 consecutive closed decisions.
+import { confDropLabel, confDropHeld } from "./tc-conf-drop.mjs";
 import { callBusModel } from "./model-call.mjs";
 import { confidenceTrend } from "./agent-confidence.mjs";
 import { atr } from "./strategy-engine.mjs";
@@ -102,6 +103,10 @@ export function entryFacts({ request, decision = null, rooms = [], changes = und
   const trend = ch ? trendFor(conf, prev, ch) : confidenceTrend(conf, prev);
   // CH1 token skip: the skip reasons by measuredFall's thresholds of the request's mode, over the decisions before.
   const fall = changeOn(ch, "skip") ? measuredFall({ mode: request.mode, side: request.side, agent, ...((h) => ({ share: h.share, share_prev: h.share_prev, share_prev2: h.share_prev2, conf: h.conf, conf_prev: h.conf_prev, conf_prev2: h.conf_prev2 }))(sideReadings(decision, request.side, agent)) }) : null;
+  // SW3 3b-0: the decision's stamp; the drop holds at a confluence with the side unless htf_against or the share drop holds.
+  const tc = decision?.tc_conf_drop ?? null, dropNow = fall ? fall.conf != null : trend === "drop", tcLabel = confDropLabel(tc, request.side);
+  const shareDropNow = fall ? fall.share != null : isNum(share) && isNum(sharePrev) && sharePrev - share > ENTRY_SHARE_DROP;
+  const tcHeld = dropNow && confDropHeld(tc, request.side, shareDropNow || htf.some((r) => r.bias === against));
   return {
     side: request.side, entry_order: request.entry_order, mode: request.mode ?? null, agent, action: request.action ?? null,
     plan: request.plan ?? null, market: request.market ?? null, limit: request.limit ?? null,
@@ -117,7 +122,10 @@ export function entryFacts({ request, decision = null, rooms = [], changes = und
       ...(request.liquidity ? { liquidity_thin: request.liquidity.thin === true, liquidity_sweep_with: request.liquidity.sweep === "with", liquidity_sweep_against: request.liquidity.sweep === "against" } : {}),
       htf_against: htf.some((r) => r.bias === against),
       htf_with: htf.some((r) => r.bias === withSide) && !htf.some((r) => r.bias === against),
-      confidence_drop: fall ? fall.conf != null : trend === "drop",
+      confidence_drop: tcHeld ? false : dropNow,
+      // SW3 3b-0 (TC_CONF_DROP_MODE, src/tc-conf-drop.mjs): the drop's confluence label (record and on), and under "on" a
+      // drop at a confluence with the entry's side no longer skips on its own.
+      ...(dropNow && tcLabel ? { confidence_drop_confluence: tcLabel } : {}),
       confidence_rising: trend === "rising",
       quorum_share_drop: fall ? fall.share != null : isNum(share) && isNum(sharePrev) && sharePrev - share > ENTRY_SHARE_DROP,
       price_away_from_level: request.limit?.price != null && isNum(request.limit?.away_r) && request.limit.away_r >= PULLBACK_MIN_R,

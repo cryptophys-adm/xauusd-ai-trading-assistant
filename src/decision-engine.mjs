@@ -85,6 +85,7 @@ import { withoutStrategyWitness, WITNESS_RULE } from "./strategy-witness.mjs";
 import { compositeCard, compositeQuorumParts, partOf, votedElsewhere, sw2Weights, MACRO_PARTS, TECHNICAL_PARTS } from "./composite-witness.mjs";
 import { sessionLean } from "./session-lean.mjs";
 import { amdPart, harmonicsFromBars, liquidityPart, patternsPart, structurePart } from "./technical-parts.mjs";
+import { tcConfDropMode, tcConfDropStamp } from "./tc-conf-drop.mjs";
 import { techConfluenceMode, technicalAnchors, confluenceOf, confluenceRecord, lastClosedClose } from "./technical-confluence.mjs";
 import { planSourceRefs, speakingSourceRefs, exclusionsOf, singleExclusion, excludeWhole, zoneId } from "./technical-exclusions.mjs";
 import { keyLevelSetRecord, klsInForce } from "./key-level-set.mjs";
@@ -2263,6 +2264,9 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     quorum, witnesses: cards, witness_rule: WITNESS_RULE,
     // SW3 step 2: the Technical confluence (price-free), only while TECH_CONFLUENCE_MODE is record or on.
     ...(() => { const c = (cards || []).find((x) => x?.key === "TECHNICAL")?.confluence; return c ? { technical_confluence: c } : {}; })(),
+    // SW3 3b-0 (TC_CONF_DROP_MODE, src/tc-conf-drop.mjs): the confidence drop's confluence stamp (price-free), for Omega's
+    // strategy exit (through the EA signal), the entry council and the Position Manager; absent under "off".
+    ...(() => { const t = tcConfDropStamp(tcConfDropMode(env), (cards || []).find((x) => x?.key === "TECHNICAL")?.confluence ?? null); return t ? { tc_conf_drop: t } : {}; })(),
     guardrails: { long: { allowed: guards.long.allowed, checks: guards.long.checks, entry_trigger: guards.long.entry_trigger ?? null }, short: { allowed: guards.short.allowed, checks: guards.short.checks, entry_trigger: guards.short.entry_trigger ?? null } },
     // Z2: the side the zone_ahead check alone held back, with its plan and the opposing zone ahead; absent otherwise.
     ...(zoneBlockedOf(guards, d) ? { zone_blocked: zoneBlockedOf(guards, d) } : {}),

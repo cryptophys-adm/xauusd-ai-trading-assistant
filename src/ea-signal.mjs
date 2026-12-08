@@ -252,6 +252,9 @@ export function managementFields(decision, { basis = null } = {}) {
     } : {}),
     agent_conf: flatConfidences(decision?.agent_confidence),
     agent_conf_prev: flatConfidences(decision?.agent_confidence_prev),
+    // SW3 3b-0 (src/tc-conf-drop.mjs): the confidence drop's confluence stamp for Omega's strategy exit, price-free, only
+    // while TC_CONF_DROP_MODE is record or on (the decision carries it); the EA never reads these keys.
+    ...(decision?.tc_conf_drop && (decision.tc_conf_drop.mode === "record" || decision.tc_conf_drop.mode === "on") ? { tc_conf_drop: decision.tc_conf_drop.mode, tc_dir: decision.tc_conf_drop.dir, tc_k: decision.tc_conf_drop.k } : {}),
     // Limit entries (docs/RFC_OMEGA_LIMIT_ENTRY.md §4, ADR-0020 Amendment 7): the quorum's share on each side and the
     // Decision Engine's vetoes per side at this close, for the deterministic cancels of a resting Omega limit
     // (quorum_share_drop, de_veto). -1 when the decision has no quorum.
