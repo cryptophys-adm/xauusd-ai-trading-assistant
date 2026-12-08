@@ -344,6 +344,12 @@ test("NEWS_GEOPOLITICS_MODE: off by default; the tags; GDELT widens under on onl
   assert.deepEqual(symbolsOf("How a smugglers' cove became the front line in Iran's war on shipping", null, geo), [GEOPOLITICS]);
   assert.deepEqual(symbolsOf("Crude oil extends decline on de-escalation signals", null, geo), ["TVC:USOIL", GEOPOLITICS]);
   assert.deepEqual(symbolsOf("Gold climbs on safe-haven demand as the naval blockade tightens", null, geo), ["OANDA:XAUUSD", GEOPOLITICS], "safe haven with a conflict term");
+  // GEO-2 (the GEO-1 weekday check): an economic "war" alone is not geopolitics; with a conflict term it is.
+  for (const t of ["China's export machine is still humming, so what of the US trade war?", "Retailers brace for a price war", "Currency wars return as the yen slides", "A tariff war looms over autos"]) assert.deepEqual(symbolsOf(t, null, geo), [], t);
+  assert.deepEqual(symbolsOf("Trade war deepens as missiles strike a port", null, geo), [GEOPOLITICS], "trade war with a conflict term");
+  assert.deepEqual(symbolsOf("Trade war turns to sanctions on chip makers", null, geo), [GEOPOLITICS], "trade war with sanctions");
+  assert.deepEqual(symbolsOf("Gold rises as the trade war and the war in Ukraine weigh", null, geo), ["OANDA:XAUUSD", GEOPOLITICS], "a real war beside the trade war");
+  assert.deepEqual(symbolsOf("Trade war deepens as missiles strike a port"), [], "off: never tagged");
   // GDELT: off and record ask exactly the same; only on asks for geopolitics too.
   assert.equal(newsSourcesFor("off"), NEWS_SOURCES);
   assert.equal(newsSourcesFor("record"), NEWS_SOURCES, "record: off's GDELT query (no crowding of its 75 records)");

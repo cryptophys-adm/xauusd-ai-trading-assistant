@@ -1,0 +1,13 @@
+export const RSI_META_VERSION: string;
+export const RSI_META_KEY: string;
+export const RSI_META_TTL_S: number;
+export const RSI_META_MODES: readonly string[];
+export const RSI_META_BOUNDS: Readonly<Record<string, number>>;
+export const RSI_META_EVERY_H: number;
+export function metaLoopOf(rows: unknown[], options?: { prev?: unknown; now?: number; bounds?: Record<string, number> }): Record<string, any>;
+export function overlapOrderOf(openRows: unknown[], loops: Record<string, any>, options?: { bounds?: Record<string, number> }): Record<string, any>;
+export function holdoutOf(trades: unknown[], options?: { bounds?: Record<string, number> }): Record<string, any>;
+export function rsiMetaOf(input: { rows?: unknown[]; trades?: unknown[]; prev?: unknown; now?: number; bounds?: Record<string, number> }): Record<string, any>;
+export function rsiMetaMode(env: unknown): "off" | "record";
+export function runRsiMetaStep(env: unknown, options?: { now?: number; force?: boolean }): Promise<Record<string, unknown>>;
+export function readRsiMeta(env: unknown): Promise<Record<string, any> | null>;
