@@ -73,8 +73,9 @@ test("LF-2 a pullback strategy never yields a market intent: the council's enter
 test("LF-3 a limit that cannot rest is no entry, never a market fallback", () => {
   // The zone passed: price already below the demand zone's far edge.
   const passed = plan({ executor: { ...EXECUTOR, symbol: { ...EXECUTOR.symbol, bid: 4097.8, ask: 4098 } }, entryCouncil: answered("enter_market") });
-  assert.deepEqual([kinds(passed), codes(passed)], [[], ["limit_first_refused", "zone_passed"]]);
-  assert.equal(passed.notes[0].detail, "zone_passed", "the refusal's own code rides on the limit-first note (the hourly digest counts it)");
+  // LF-CONF "record" (the default) stamps its note first, and changes nothing else.
+  assert.deepEqual([kinds(passed), codes(passed)], [[], ["limit_first_conf", "limit_first_refused", "zone_passed"]]);
+  assert.equal(passed.notes.find((n) => n.code === "limit_first_refused").detail, "zone_passed", "the refusal's own code rides on the limit-first note (the hourly digest counts it)");
   // A netting account: no limit, no market.
   const net = plan({ executor: { ...EXECUTOR, account: { ...EXECUTOR.account, margin_mode: "netting" } }, entryCouncil: answered("enter_market") });
   assert.deepEqual([kinds(net), codes(net).at(-1)], [[], "netting_account"]);
@@ -267,7 +268,7 @@ test("LF-11 a refusal is never silent: the plan note limit_first_refused (with i
   assert.equal(lines.length, 2);
   // The plan's own note on a refusal in council mode (and under entry_order "limit").
   const r = plan({ executor: { ...EXECUTOR, account: { ...EXECUTOR.account, margin_mode: "netting" } }, entryCouncil: answered("place_limit") });
-  assert.deepEqual(codes(r), ["limit_first_refused", "netting_account"]);
+  assert.deepEqual(codes(r), ["limit_first_conf", "limit_first_refused", "netting_account"], "LF-CONF's record note first");
   const l = plan({ settings: { ...ON, entry_order: "limit" }, signal: sig({ feed_basis_known: false }) });
   assert.deepEqual(codes(l), ["limit_first_refused", "basis_unknown"]);
 });
