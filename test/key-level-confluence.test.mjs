@@ -95,7 +95,7 @@ test("KC-5 wiring: GET /api/conclusion/global adds key_level_confluence beside t
     assert.doesNotMatch(readFileSync(new URL(`../src/${f}.mjs`, import.meta.url), "utf8"), /from "\.\/key-level-confluence\.mjs"/, f);
   }
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
-  assert.equal(ENGINE_CODE_HASH, "754e2641a1ad2360983f6d8435c94a993c6758f61e8b1e2aa1820797aa4b5482");
+  assert.equal(ENGINE_CODE_HASH, "240d311c633128f4eb46c9399ab649d382135e0e17988b121ac90f30e644d785");
   assert.equal(ENGINE_BEHAVIOUR_HASH, "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4");
 });
 

@@ -207,3 +207,37 @@ test("PM-R the profit and loss band in R of the stop at entry, per mode (owner 2
   // lock_tp1 stays at 30 pips beyond TP1 whatever the band.
   assert.equal(positionAction(positionFacts({ position: pos(), sym: sym(3866.8), openIntent: ri, levels: [], decision: decision() }), null).rule, "lock_tp1");
 });
+
+test("PM-CS1. a stale snapshot never loosens a stop Omega has just commanded: a second pending action of the ticket is dropped (#897 follow-up)", () => {
+  // A SELL whose snapshot still shows the entry stop (3890). Omega sent the 1m layer's 3878 a moment ago (stops).
+  const positions = [pos()];
+  const loose = { id: "pm:101:7000", ticket: 101, action: "sl", rule: "breakeven", sl: 3879.8 };
+  const stops = { 101: [3878] };
+  // Without the commanded stop the looser 3879.8 passes as "tighter than 3890" and would replace 3878.
+  assert.equal(positionManagerIntents({ positions, sym: sym(3876.1), actions: [loose] }).intents.length, 1, "the snapshot alone: as before");
+  const r = positionManagerIntents({ positions, sym: sym(3876.1), actions: [loose], stops });
+  assert.equal(r.intents.length, 0, "looser than the stop just commanded: no intent");
+  assert.match(r.dropped[0].reason, /already at or beyond/);
+  // A stop tighter than the commanded one still goes.
+  const tight = { id: "pm:101:7001", ticket: 101, action: "sl", rule: "lock_tp1", sl: 3877 };
+  assert.deepEqual(positionManagerIntents({ positions, sym: sym(3875), actions: [tight], stops }).intents.map((i) => [i.kind, i.sl]), [["modify_sl", 3877]]);
+  // The 1m layer's own action (a fast id) reads the commanded stop too.
+  const fast = { id: "pm1:101:29900000", ticket: 101, action: "sl", rule: "pm1_tighten", sl: 3879.8 };
+  assert.equal(positionManagerIntents({ positions, sym: sym(3876.1), actions: [fast], stops }).intents.length, 0);
+  // TP2 with a stop (modify_sltp) never carries a stop looser than the commanded one.
+  const sltp = { id: "pm:101:7002", ticket: 101, action: "tp", rule: "tp2_target", tp: 3862, sl: 3879.8 };
+  assert.equal(positionManagerIntents({ positions, sym: sym(3876.1), actions: [sltp], sltp: true }).intents[0]?.kind, "modify_sltp", "the snapshot alone: as before");
+  assert.equal(positionManagerIntents({ positions, sym: sym(3876.1), actions: [sltp], sltp: true, stops }).intents.length, 0);
+  // Another ticket's commanded stops change nothing; a BUY reads the highest.
+  assert.equal(positionManagerIntents({ positions, sym: sym(3876.1), actions: [loose], stops: { 202: [3878] } }).intents.length, 1);
+  const buy = [pos({ ticket: 303, side: "BUY", open_price: 3880, sl: 3870, tp: 3890 })];
+  const bs = (bid) => sym(bid);
+  assert.equal(positionManagerIntents({ positions: buy, sym: bs(3885), actions: [{ id: "pm:303:7000", ticket: 303, action: "sl", rule: "breakeven", sl: 3880.2 }], stops: { 303: [3882, 3881] } }).intents.length, 0);
+});
+
+test("PM-CS2. planIntents hands its commanded stops to the Position Manager's intents", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../src/omega-engine.mjs", import.meta.url), "utf8");
+  assert.match(src, /const pm = positionManagerIntents\(\{ positions, sym, actions: pmActions, [^\n]*\bstops,/);
+  assert.match(src, /const p = withCommandedStop\(snap, stops\);/);
+});
