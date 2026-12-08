@@ -283,7 +283,7 @@ function formatValidators(validators = {}) {
     if (id === "price_projection" && !v.active) {
       return { id, label, status: "advisory_off", detail: v.reason ?? "advisory_off_uncalibrated" };
     }
-    const status = v.hard_block ? "block" : v.boost ? "boost" : v.pass ? "pass" : "caution";
+    const status = v.hard_block ? "block" : v.caution ? "caution" : v.boost ? "boost" : v.pass ? "pass" : "caution";
     return { id, label, status, detail: v.reason ?? status };
   });
 }

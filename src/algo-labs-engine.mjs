@@ -240,16 +240,41 @@ function evaluateSevenValidators(dir, frame5m, ctx = {}, rules = ALGO_LABS_RULES
     reason: lensBlocked ? "lens_b_health_block" : leiAligned ? `lei_h4_${leiH4.bias}` : "healthy",
   };
 
-  // 2. AMD Phase + GMI Absorption
+  // 2. AMD Phase + GMI Absorption (directional-aware manipulation guard):
+  // - Hard-blocks entries that chase the fakeout sweep (amd.direction === -dir) or when sweep direction is unknown (0).
+  // - Permits 5m OB/Divergence setups aligned with the expected distribution side (amd.direction === dir) at 0.5x caution
+  //   so a multi-hour 15m MANIPULATION phase never blindsides clean supply/demand drops waiting for formal 15m MSS.
   const amdPhase = String(amd.phase ?? "").toUpperCase();
-  const amdManipulationBlock = amdPhase === "MANIPULATION_ACTIVE" && amd.reclaimed !== true;
-  const amdDistAligned = amdPhase === "DISTRIBUTION" && (dir === 0 || !amd.direction || amd.direction === dir);
-  const amdBoost = !amdManipulationBlock && (amdDistAligned || (dir !== 0 && amd.gmi_absorption_dir === dir));
+  const amdDir = amd.direction === 1 ? 1 : amd.direction === -1 ? -1 : 0;
+  const isManipActive = amdPhase === "MANIPULATION_ACTIVE" && amd.reclaimed !== true;
+  const amdAlignedDuringManip = isManipActive && dir !== 0 && amdDir === dir;
+  const amdDisplayDirectional = isManipActive && dir === 0 && amdDir !== 0;
+  const amdManipulationBlock = isManipActive && !amdAlignedDuringManip && !amdDisplayDirectional;
+  const amdDistAligned = amdPhase === "DISTRIBUTION" && (dir === 0 || !amdDir || amdDir === dir);
+  const amdBoost = !isManipActive && (amdDistAligned || (dir !== 0 && amd.gmi_absorption_dir === dir));
   const v2Amd = {
     pass: !amdManipulationBlock,
     hard_block: amdManipulationBlock,
     boost: amdBoost,
-    reason: amdManipulationBlock ? "amd_manipulation_active" : amdPhase === "DISTRIBUTION" ? "amd_distribution" : amdPhase === "ACCUMULATION" ? "amd_accumulation" : amdBoost ? "gmi_aligned" : "neutral",
+    caution: amdAlignedDuringManip || amdDisplayDirectional,
+    direction: amdDir,
+    reason: amdManipulationBlock
+      ? dir !== 0 && amdDir === -dir
+        ? "amd_manipulation_chasing_sweep"
+        : "amd_manipulation_active"
+      : amdAlignedDuringManip
+        ? "amd_manipulation_aligned_caution"
+        : amdDisplayDirectional
+          ? amdDir === -1
+            ? "amd_manip_blocks_buy (sell 0.5x)"
+            : "amd_manip_blocks_sell (buy 0.5x)"
+          : amdPhase === "DISTRIBUTION"
+            ? "amd_distribution"
+            : amdPhase === "ACCUMULATION"
+              ? "amd_accumulation"
+              : amdBoost
+                ? "gmi_aligned"
+                : "neutral",
   };
 
   // 3. Trend Signals R^2(72) + Flip Dots + RSI(12)
@@ -634,7 +659,8 @@ export function evaluateAlgoLabs5m(input = {}, env = {}) {
     };
   }
 
-  const effRiskMult = r4(Math.min(mtf.risk_multiplier, eaGuard.session.size_cap || mtf.risk_multiplier));
+  const amdCap = val.validators.amd?.caution ? 0.5 : 1.0;
+  const effRiskMult = r4(Math.min(mtf.risk_multiplier, eaGuard.session.size_cap || mtf.risk_multiplier, amdCap));
   const riskPct = r4(rules.base_risk_pct * effRiskMult);
   const fullPlan = {
     ...plan,
