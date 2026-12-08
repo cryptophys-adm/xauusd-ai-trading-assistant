@@ -126,7 +126,7 @@ test("RSB-1 the breaker trips on -6 R over the full last 20 trades or a 10 % acc
   assert.equal(breakerOf({ accounts: [{ peak: 1000, balance: 901 }, { peak: 0, balance: 1 }] }).tripped, false);
   const both = breakerOf({ rs: Array(25).fill(-1), accounts: [{ peak: 100, balance: 50 }] });
   assert.deepEqual([both.reasons, both.rolling.n, both.rolling.net_r, both.drawdown.max_pct], [["rolling_net_r", "account_drawdown"], 20, -20, 50]);
-  assert.deepEqual(RSI_BREAKER_RULES, { trades: 20, net_r_floor: -6, dd_pct: 10, events_kept: 20 });
+  assert.deepEqual(RSI_BREAKER_RULES, { trades: 20, net_r_floor: -6, dd_pct: 10, events_kept: 20, live_hours: 24 });
 });
 
 test("RSB-2 record latches like P3's on would (only the owner unfreezes); a cleared condition is an event, not an unfreeze", () => {
@@ -148,9 +148,9 @@ test("RSB-3 the breaker step: record only; reads the ledger's Omega R and the ac
   const db = d1(), cache = kv();
   assert.deepEqual(await runRsiBreakerStep({ DB: db, SIGNAL_CACHE: cache }, { now: NOW }), { status: "off" });
   db.raw.exec("CREATE TABLE signal_ledger (id TEXT, omega_status TEXT, r_omega REAL, omega_size REAL, omega_closed_at TEXT)");
-  db.raw.exec("CREATE TABLE omega_accounts (account_ref TEXT, balance_peak REAL, last_balance REAL)");
+  db.raw.exec("CREATE TABLE omega_accounts (account_ref TEXT, legacy INTEGER, balance_peak REAL, last_balance REAL, last_seen_ms INTEGER)");
   for (let i = 0; i < 20; i += 1) db.raw.prepare("INSERT INTO signal_ledger VALUES (?, 'closed', -0.5, ?, ?)").run(`t${i}`, i === 0 ? null : 1, iso(NOW - i * 3_600_000));
-  db.raw.prepare("INSERT INTO omega_accounts VALUES ('acc', 1000, 980)").run();
+  db.raw.prepare("INSERT INTO omega_accounts VALUES ('acc', 0, 1000, 980, ?)").run(NOW - 3_600_000);
   const env = { RSI_BREAKER_MODE: "record", DB: db, SIGNAL_CACHE: cache };
   const a = await runRsiBreakerStep(env, { now: NOW });
   assert.deepEqual([a.status, a.state, a.reasons], ["would_freeze", "would_freeze", ["rolling_net_r"]]);
@@ -190,4 +190,27 @@ test("RSM-8 wiring: meta and breaker run in the ledger step before the Monday re
   for (const f of ["src/decision-engine.mjs", "src/omega-broker.mjs", "src/witness-tuning.mjs", "src/room-tuning.mjs", "src/council-knob-tuning.mjs", "src/rsi-adapters.mjs"]) {
     assert.doesNotMatch(read(f), /rsi-meta\.mjs|rsi-breaker\.mjs|rsi:meta|rsi:breaker/, f);
   }
+});
+
+test("RSB-4 v2: only live accounts count (not legacy, seen within 24 h); a v1 state is not carried over", async () => {
+  const db = d1(), cache = kv();
+  db.raw.exec("CREATE TABLE signal_ledger (id TEXT, omega_status TEXT, r_omega REAL, omega_size REAL, omega_closed_at TEXT)");
+  db.raw.exec("CREATE TABLE omega_accounts (account_ref TEXT, legacy INTEGER, balance_peak REAL, last_balance REAL, last_seen_ms INTEGER)");
+  const add = (ref, legacy, peak, bal, seen) => db.raw.prepare("INSERT INTO omega_accounts VALUES (?, ?, ?, ?, ?)").run(ref, legacy, peak, bal, seen);
+  add("stale", 0, 1000, 22, NOW - 4 * 86_400_000);   // 97.8 % down, last seen 4 days ago
+  add("legacy", 1, 1000, 100, NOW - 60_000);         // 90 % down, legacy
+  add("never", 0, 1000, 100, null);                  // never seen
+  add("live", 0, 1000, 950, NOW - 60_000);           // 5 % down, live
+  // a v1 state latched by the stale account
+  cache.m.set(RSI_BREAKER_KEY, JSON.stringify({ version: "cryptophys.rsi-breaker.v1", state: "would_freeze", since: iso(NOW - 3_600_000), events: [{ kind: "trip" }] }));
+  const env = { RSI_BREAKER_MODE: "record", DB: db, SIGNAL_CACHE: cache };
+  const a = await runRsiBreakerStep(env, { now: NOW });
+  assert.deepEqual([a.state, a.reasons], ["clear", []]);
+  const st = await readRsiBreaker(env);
+  assert.deepEqual([st.version, st.state, st.since, st.events.length], ["cryptophys.rsi-breaker.v2", "clear", null, 0]);
+  assert.deepEqual([st.condition.drawdown.accounts, st.condition.drawdown.max_pct], [1, 5]);
+  // a live account 10 % down trips it
+  add("live2", 0, 1000, 900, NOW - 60_000);
+  const b = await runRsiBreakerStep(env, { now: NOW + 300_000 });
+  assert.deepEqual([b.state, b.reasons], ["would_freeze", ["account_drawdown"]]);
 });
