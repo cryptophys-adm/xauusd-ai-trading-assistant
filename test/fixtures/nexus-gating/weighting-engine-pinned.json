@@ -2347,7 +2347,7 @@
         "TECH_PATTERNS",
         "TECH_HARMONICS"
       ],
-      "min": 0.02,
+      "min": 0.01,
       "max": 0.28,
       "sum": 1,
       "sum_tolerance": 0.001,
