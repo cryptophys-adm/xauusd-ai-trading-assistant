@@ -651,6 +651,14 @@ export const FEATURE_SWITCHES = Object.freeze([
     key: "limit_first", label: "Limit-first for pullback strategies (E1)", group: "omega", worker: "omega", write: "omega-settings", resolve: "omega-settings", era_switch: true,
     description: "E1: with entry_order limit or council, a pullback strategy (zone pullback, break and retest) always rests a limit 0.1 ATR(1H) behind its entry or inside its own demand/supply zone, never a market order; the council's skip stays a skip. Reverts itself to off once if its first 30 closed trades average worse than the plan replay at the plan's own entry. off: the engine as before.",
     values: ["on", "off"], default_value: "on", config_value: null, read: (raw) => raw
+  }),
+  entry({
+    // LF-CONF (owner 2026-12-06: "pullback harusnya tidak limit first jika confidence tertentu"): OMEGA_DEFAULTS.limit_first_conf,
+    // settingsFrom's check and ERA_SWITCHES' entry (src/limit-first.mjs). Its threshold limit_first_conf_min (0.5 to 1,
+    // default 0.80) is an Omega setting beside it. The owner flips; no session or policy writes it.
+    key: "limit_first_conf", label: "Confident pullbacks may enter at market (LF-CONF)", group: "omega", worker: "omega", write: "omega-settings", resolve: "omega-settings", era_switch: true,
+    description: "LF-CONF: with limit-first on and entry_order council, a pullback signal whose agent's confidence on its side is at least limit_first_conf_min (default 0.80) and whose entry council answered enter_market takes the market entry instead of the limit-first limit (on). A council skip stays a skip; a silent council stays limit-first. record (default) stamps what on would do in the plan notes and changes nothing; off is limit-first as before.",
+    values: ["on", "record", "off"], default_value: "record", config_value: null, read: (raw) => raw
   })
 ]);
 

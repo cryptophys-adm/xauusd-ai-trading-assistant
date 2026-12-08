@@ -2352,6 +2352,29 @@
       "emergency_stop": false,
       "read_only": false,
       "write": "omega-settings"
+    },
+    {
+      "key": "limit_first_conf",
+      "label": "Confident pullbacks may enter at market (LF-CONF)",
+      "description": "LF-CONF: with limit-first on and entry_order council, a pullback signal whose agent's confidence on its side is at least limit_first_conf_min (default 0.80) and whose entry council answered enter_market takes the market entry instead of the limit-first limit (on). A council skip stays a skip; a silent council stays limit-first. record (default) stamps what on would do in the plan notes and changes nothing; off is limit-first as before.",
+      "group": "omega",
+      "worker": "omega",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "default",
+      "config_value": null,
+      "default_value": "record",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": true,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "omega-settings"
     }
   ]
 }

@@ -32,7 +32,7 @@ import { isFastId, PM_FAST_MODES } from "./pm-fast.mjs";
 import { reentryOn, isReentryId, REENTRY_MODES, REENTRY_RULE, REENTRY_1M } from "./reentry-1m.mjs";
 import { limitSupersedeOn, supersededOrders, orderSignalMs, LIMIT_SUPERSEDE_MODES, SUPERSEDE_REASON } from "./limit-supersede.mjs";
 import { cdGateOn, cdGateVerdict, CD_GATE_MODES } from "./cd-gate.mjs";
-import { limitFirstOn, limitFirstAgent, limitFirstPlacement, LIMIT_FIRST_MODES, LIMIT_FIRST_BASIS } from "./limit-first.mjs";
+import { limitFirstOn, limitFirstAgent, limitFirstPlacement, LIMIT_FIRST_MODES, LIMIT_FIRST_BASIS, limitFirstConfOf, limitFirstConfNote, LIMIT_FIRST_CONF_MODES, LIMIT_FIRST_CONF_MIN } from "./limit-first.mjs";
 
 export const OMEGA_DEFAULTS = Object.freeze({
   enabled: false,
@@ -136,7 +136,13 @@ export const OMEGA_DEFAULTS = Object.freeze({
   // demand/supply zone, never a market order (the council's enter_market, a silent council and a conversion become a
   // limit or nothing); every other agent as before. "off": the engine as before byte for byte. Its automatic revert sets
   // it to "off" once (limitFirstRevert); Aether's policy never writes it.
-  limit_first: "on"
+  limit_first: "on",
+  // LF-CONF (owner 2026-12-06: "pullback harusnya tidak limit first jika confidence tertentu"; src/limit-first.mjs):
+  // "record" (default), E1 as before and the plan notes stamp what "on" would do; "on", a limit-first signal whose trade
+  // agent's confidence on its side is at least limit_first_conf_min and whose council answered enter_market takes the
+  // market entry; "off", E1 as before with no stamp. The owner's switch only; Aether's policy never writes it.
+  limit_first_conf: "record",
+  limit_first_conf_min: 0.8
 });
 /** Stage 3 of docs/RFC_OMEGA_LIMIT_ENTRY.md: "limit" and "council" may be switched on (with OmegaExecutor 1.21). */
 export const LIMIT_ENTRY_AVAILABLE = true;
@@ -290,6 +296,14 @@ export function settingsFrom(body, current = OMEGA_DEFAULTS, { ea_version = null
   if (body.limit_first !== undefined) {
     if (typeof body.limit_first !== "string" || !LIMIT_FIRST_MODES.includes(body.limit_first)) return { error: "limit_first must be 'on' or 'off'" };
     out.limit_first = body.limit_first;
+  }
+  if (body.limit_first_conf !== undefined) {
+    if (typeof body.limit_first_conf !== "string" || !LIMIT_FIRST_CONF_MODES.includes(body.limit_first_conf)) return { error: "limit_first_conf must be 'off', 'record' or 'on'" };
+    out.limit_first_conf = body.limit_first_conf;
+  }
+  if (body.limit_first_conf_min !== undefined) {
+    if (!finite(body.limit_first_conf_min) || body.limit_first_conf_min < LIMIT_FIRST_CONF_MIN.min || body.limit_first_conf_min > LIMIT_FIRST_CONF_MIN.max) return { error: "limit_first_conf_min must be a number from 0.5 to 1" };
+    out.limit_first_conf_min = body.limit_first_conf_min;
   }
   if (body.zone_sd !== undefined) {
     if (typeof body.zone_sd !== "string" || !ZONE_SD_MODES.includes(body.zone_sd)) return { error: "zone_sd must be 'off' or 'on'" };
@@ -2095,10 +2109,18 @@ export function planIntents({ signal = null, control = null, settings = OMEGA_DE
       // E1: the council's skip stays a skip; its enter_market, its place_limit and a silent council (whose default is
       // today's market path, as no_measured_reason's) all rest the limit-first limit, or nothing when it cannot rest.
       if (council?.status === "answered" && council.choice === "skip") { note("council_skip", council.reason ?? null); return done(); }
-      // No entry at all (no market fallback): said in the plan's notes, and in the hourly digest (limitFirstRefusalDigest).
-      if (!lim.ok) { note("limit_first_refused", lim.code); note(lim.code, lim.detail); return done(); }
-      note("limit_first", council?.status === "answered" ? `the council's ${council.choice}${council.rule ? ` (${council.rule})` : ""} rests the limit` : `no council answer (${council?.rule ?? "no_answer"}): the limit rests`);
-      route = "limit";
+      // LF-CONF: a confident agent with the council's enter_market. "record" stamps what "on" would do and changes nothing;
+      // "on" takes today's non-limit-first path (the council's market entry: the 5m stop, the adaptive stop and the sizing
+      // of any market entry).
+      const lfc = limitFirstConfOf({ settings: S, signal, agent: tradeAgent, side, council });
+      if (lfc) note("limit_first_conf", limitFirstConfNote(lfc));
+      if (lfc?.mode === "on" && lfc.would_market) note("council_enter_market", council.rule ?? null);
+      else {
+        // No entry at all (no market fallback): said in the plan's notes, and in the hourly digest (limitFirstRefusalDigest).
+        if (!lim.ok) { note("limit_first_refused", lim.code); note(lim.code, lim.detail); return done(); }
+        note("limit_first", council?.status === "answered" ? `the council's ${council.choice}${council.rule ? ` (${council.rule})` : ""} rests the limit` : `no council answer (${council?.rule ?? "no_answer"}): the limit rests`);
+        route = "limit";
+      }
     } else if (!council || council.status !== "answered") {
       // A silent council (no answer in time, a model failure, the daily cap) is today's market path, never a skip or a limit.
       note("council_unavailable", council?.rule ?? "no_answer");

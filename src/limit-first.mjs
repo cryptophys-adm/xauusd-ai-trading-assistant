@@ -20,6 +20,8 @@
 // limit_first is set to "off" once (writeSettings, actor agent:limit-first) with one Omega event and one Telegram line.
 // Pure, except limitFirstRevert.
 
+import { parseConfidences } from "./agent-confidence.mjs";
+
 export const LIMIT_FIRST_MODES = Object.freeze(["on", "off"]);
 export const LIMIT_FIRST_AGENTS = Object.freeze(["zone_pullback", "breakout_retest"]);
 export const LIMIT_FIRST_DEFAULT_AGENT = "zone_pullback";
@@ -37,6 +39,107 @@ const roundTo = (x, d) => { const f = Math.pow(10, d); return Math.round(x * f) 
 
 /** The setting: "on" unless the stored value is "off". */
 export const limitFirstOn = (settings) => String(settings?.limit_first ?? "on") !== "off";
+
+/**
+ * LF-CONF (owner 2026-12-06: "pullback harusnya tidak limit first jika confidence tertentu"): a pullback signal whose
+ * agent is confident on its side, and whose entry council answered enter_market, may take the market entry instead of the
+ * limit-first limit. The Omega setting limit_first_conf: "off" (E1 as before), "record" (the default: E1 as before, the
+ * plan notes stamp what "on" would do), "on" (the exemption acts); limit_first_conf_min the confidence threshold, in
+ * [0.5, 1], default 0.80. A council skip stays a skip; a silent council stays limit-first. The owner flips; no session.
+ */
+export const LIMIT_FIRST_CONF_MODES = Object.freeze(["off", "record", "on"]);
+export const LIMIT_FIRST_CONF_MIN = Object.freeze({ default: 0.8, min: 0.5, max: 1 });
+export const limitFirstConfMode = (settings) => { const v = String(settings?.limit_first_conf ?? "record"); return LIMIT_FIRST_CONF_MODES.includes(v) ? v : "record"; };
+export const limitFirstConfMin = (settings) => { const v = Number(settings?.limit_first_conf_min); return finite(v) && v >= LIMIT_FIRST_CONF_MIN.min && v <= LIMIT_FIRST_CONF_MIN.max ? v : LIMIT_FIRST_CONF_MIN.default; };
+
+/**
+ * Pure: the exemption at one limit-first signal: { mode, conf, min, council, would_market }, or null under "off".
+ * `conf` is the trade agent's confidence on the side (signal.agent_conf, parseConfidences; null when it is not there);
+ * would_market only when conf >= min and the council answered enter_market (its measured reason already held).
+ */
+export function limitFirstConfOf({ settings = {}, signal = {}, agent = null, side = null, council = null } = {}) {
+  const mode = limitFirstConfMode(settings);
+  if (mode === "off") return null;
+  const min = limitFirstConfMin(settings);
+  const id = typeof agent === "string" && agent ? agent : LIMIT_FIRST_DEFAULT_AGENT;
+  const c = parseConfidences(signal?.agent_conf)?.[id]?.[side === "BUY" ? "long" : side === "SELL" ? "short" : ""];
+  const conf = finite(c) ? c : null;
+  const answered = council?.status === "answered";
+  const choice = answered ? String(council.choice ?? "") : "silent";
+  return { mode, conf: conf == null ? null : r3(conf), min, council: choice, would_market: answered && choice === "enter_market" && conf != null && conf >= min - EPS, side: side === "BUY" || side === "SELL" ? side : null, agent: id };
+}
+/** Pure: the plan note's detail (no price): "conf=0.81 min=0.8 council=enter_market would_market=1 mode=record side=BUY agent=zone_pullback". */
+export const limitFirstConfNote = (x) => `conf=${x.conf ?? "none"} min=${x.min} council=${x.council} would_market=${x.would_market ? 1 : 0} mode=${x.mode} side=${x.side ?? "none"} agent=${x.agent ?? LIMIT_FIRST_DEFAULT_AGENT}`;
+/** Pure: the note's detail parsed back ({ conf, min, council, would_market, mode, side, agent }), or null. */
+export function parseLimitFirstConfNote(text) {
+  const m = /conf=(\S+) min=(\S+) council=(\S+) would_market=([01]) mode=(\S+) side=(\S+) agent=(\S+)/.exec(String(text ?? ""));
+  if (!m) return null;
+  const conf = Number(m[1]);
+  return { conf: finite(conf) ? conf : null, min: Number(m[2]), council: m[3], would_market: m[4] === "1", mode: m[5], side: m[6] === "BUY" || m[6] === "SELL" ? m[6] : null, agent: m[7] };
+}
+
+/** The confidence buckets of the flip's evidence (the orchestrator's: < 0.7, 0.7-0.8, 0.8-0.9, >= 0.9). */
+export const LIMIT_FIRST_CONF_BUCKETS = Object.freeze([
+  Object.freeze({ key: "<0.7", lo: -Infinity, hi: 0.7 }), Object.freeze({ key: "0.7-0.8", lo: 0.7, hi: 0.8 }),
+  Object.freeze({ key: "0.8-0.9", lo: 0.8, hi: 0.9 }), Object.freeze({ key: ">=0.9", lo: 0.9, hi: Infinity })
+]);
+/**
+ * Pure: the evidence for the owner's flip, per confidence bucket, over the stamped limit-first setups ([{ conf,
+ * would_market, r, e0 }]: r the setup's actual R under limit-first, a limit that never filled or never rested 0R; e0 the
+ * plan replay's market R of the same setup, e0@s1). Per bucket: n (stamped), would_market (with the council's
+ * enter_market), and over the would_market setups with both: n_scored, mean_actual_r, mean_e0_r, edge_r (e0 - actual: what
+ * the market entry would have added). No price.
+ */
+export function limitFirstConfEvidence(rows = []) {
+  const mean = (xs) => (xs.length ? r3(xs.reduce((a, x) => a + x, 0) / xs.length) : null);
+  return LIMIT_FIRST_CONF_BUCKETS.map((b) => {
+    const inB = (rows || []).filter((x) => finite(Number(x?.conf)) && Number(x.conf) >= b.lo - EPS && Number(x.conf) < b.hi - EPS);
+    const wm = inB.filter((x) => x.would_market === true);
+    const scored = wm.filter((x) => finite(Number(x.r)) && finite(Number(x.e0)));
+    const a = mean(scored.map((x) => Number(x.r))), e = mean(scored.map((x) => Number(x.e0)));
+    return { bucket: b.key, n: inB.length, would_market: wm.length, n_scored: scored.length, mean_actual_r: a, mean_e0_r: e, edge_r: a == null || e == null ? null : r3(e - a) };
+  });
+}
+
+/**
+ * The stamped setups since `since` (ms) for limitFirstConfEvidence: the plan notes carrying limit_first_conf (one per
+ * decision, side and agent), each joined to its limit-first order (filled and closed: the broker R; never filled or never
+ * placed: 0R; filled and still open: left out) and to its plan setup's e0@s1 R. Never throws.
+ */
+export async function limitFirstConfRows(db, { since = 0, limit = 400 } = {}) {
+  const out = [];
+  try {
+    const rows = (await db.prepare("SELECT detail FROM omega_events WHERE action = 'plan' AND ms > ? AND detail LIKE '%limit_first_conf%' ORDER BY id LIMIT ?").bind(since, limit).all()).results ?? [];
+    const seen = new Set();
+    for (const row of rows) {
+      const d = parse(row.detail, {}) ?? {};
+      const x = parseLimitFirstConfNote(d?.details?.limit_first_conf);
+      const key = typeof d.decision_key === "string" ? d.decision_key : null;
+      if (!x || !key || !x.side) continue;
+      const k = `${key}|${x.side}|${x.agent}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      const it = await db.prepare("SELECT payload, result FROM omega_intents WHERE kind = 'place_limit' AND json_extract(payload, '$.decision_key') = ? AND json_extract(payload, '$.side') = ? AND json_extract(payload, '$.limit_first') = 1 ORDER BY created_ms LIMIT 1").bind(key, x.side).first().catch(() => null);
+      let r = 0;
+      if (it) {
+        const p = parse(it.payload, {}) ?? {}, res = parse(it.result, {}) ?? {};
+        if (finite(Number(p.filled_ms))) {
+          const deals = (await db.prepare("SELECT volume, exit_price FROM ea_deals WHERE position_ticket = ? AND exit_price > 0").bind(Number(res.ticket)).all().catch(() => ({ results: [] }))).results ?? [];
+          const vol0 = Number(p.lot), rd = Number(p.r_dist) > 0 ? Number(p.r_dist) : Math.abs(Number(p.planned_entry ?? p.entry) - Number(p.sl_plan ?? p.sl));
+          const fill = Number(p.fill_price) > 0 ? Number(p.fill_price) : Number(p.planned_entry ?? p.entry);
+          const closed = deals.reduce((a, q) => a + Number(q.volume || 0), 0);
+          if (!(vol0 > 0) || !(rd > 0) || closed < vol0 - 1e-9) continue; // still open: not scored yet
+          const dir = x.side === "BUY" ? 1 : -1;
+          r = deals.reduce((a, q) => a + dir * (Number(q.exit_price) - fill) * Number(q.volume || 0), 0) / (rd * vol0);
+        }
+      }
+      const setup = await db.prepare("SELECT results_json FROM plan_setups WHERE decision_key = ? AND side = ? AND agent = ? AND source = 'live' AND status = 'resolved' LIMIT 1").bind(key, x.side, x.agent).first().catch(() => null);
+      const e0 = Number(parse(setup?.results_json, {})?.["e0@s1"]?.r);
+      out.push({ conf: x.conf, would_market: x.would_market, r: r3(r), e0: finite(e0) ? e0 : null });
+    }
+  } catch { /* the rows so far */ }
+  return out;
+}
 
 /** Whether a trade's agent is a pullback strategy (an empty agent is the default agent's plan, of before the agents). */
 export const limitFirstAgent = (agent) => LIMIT_FIRST_AGENTS.includes(typeof agent === "string" && agent ? agent : LIMIT_FIRST_DEFAULT_AGENT);
@@ -182,7 +285,9 @@ export async function limitFirstStatus(env, { now = Date.now(), days = 30 } = {}
       status: "ok", setting: limitFirstOn(settings) ? "on" : "off", agents: [...LIMIT_FIRST_AGENTS], depth_atr: LIMIT_FIRST_DEPTH_ATR,
       orders: { placed: Number(orders?.placed) || 0, filled: Number(orders?.filled) || 0 },
       revert: revert ? { status: revert.status ?? null, n: revert.n ?? null, mean_r: revert.mean_r ?? null, mean_e0: revert.mean_e0 ?? null, at: revert.at ?? null } : { status: "waiting", trades_needed: LIMIT_FIRST_REVERT.trades },
-      zone_type_gate: { mode: "record", days, ...zoneTypeGateEvidence(setups) }
+      zone_type_gate: { mode: "record", days, ...zoneTypeGateEvidence(setups) },
+      // LF-CONF: the setting and the flip's evidence per confidence bucket (the G3 report reads it here).
+      limit_first_conf: { mode: limitFirstConfMode(settings), min: limitFirstConfMin(settings), days, buckets: limitFirstConfEvidence(await limitFirstConfRows(db, { since: now - days * 86_400_000 })) }
     };
   } catch (e) {
     return { status: "failed", error: String(e?.message ?? e).slice(0, 200) };
