@@ -9,13 +9,18 @@
 // ledger's Omega blocks use; costs are not subtracted, a documented gap); the account drawdown is
 // (balance_peak - last_balance) / balance_peak of each omega_accounts row (balance, not equity: a documented gap). Only
 // R sums and percentages are kept: no price, no money amount, no account identity.
+//
+// v2 (2026-12-08, after v1 tripped at once in prod on two accounts far below old peaks): only a live account counts:
+// not legacy, and seen by Omega (last_seen_ms) within RSI_BREAKER_RULES.live_hours. balance_peak is already the peak
+// since the account's baseline (the owner's baseline reset sets it to the balance). The version moved, so a v1 state
+// is not carried over: v2 starts from its own reading.
 
-export const RSI_BREAKER_VERSION = "cryptophys.rsi-breaker.v1";
+export const RSI_BREAKER_VERSION = "cryptophys.rsi-breaker.v2";
 export const RSI_BREAKER_KEY = "rsi:breaker:v1";
 /** The owner's switch (FS1). P2: "off" (code default) | "record" (wrangler). */
 export const RSI_BREAKER_MODES = Object.freeze(["off", "record"]);
 /** The owner's thresholds (§9.2, immutable core): X = -6 R over the last 20 closed trades, Y = 10 % from the peak. */
-export const RSI_BREAKER_RULES = Object.freeze({ trades: 20, net_r_floor: -6, dd_pct: 10, events_kept: 20 });
+export const RSI_BREAKER_RULES = Object.freeze({ trades: 20, net_r_floor: -6, dd_pct: 10, events_kept: 20, live_hours: 24 });
 
 const r3 = (x) => (Number.isFinite(x) ? Math.round(x * 1000) / 1000 : null);
 const r2 = (x) => (Number.isFinite(x) ? Math.round(x * 100) / 100 : null);
@@ -81,7 +86,8 @@ export async function runRsiBreakerStep(env, { now = Date.now() } = {}) {
     } catch { rs = []; }
     let accounts = [];
     try {
-      accounts = ((await db.prepare("SELECT balance_peak, last_balance FROM omega_accounts WHERE balance_peak IS NOT NULL AND last_balance IS NOT NULL").all())?.results ?? [])
+      // Live accounts only (v2): not legacy, seen by Omega within live_hours.
+      accounts = ((await db.prepare("SELECT balance_peak, last_balance FROM omega_accounts WHERE balance_peak IS NOT NULL AND last_balance IS NOT NULL AND COALESCE(legacy, 0) = 0 AND last_seen_ms >= ?").bind(now - RSI_BREAKER_RULES.live_hours * 3_600_000).all())?.results ?? [])
         .map((a) => ({ peak: Number(a.balance_peak), balance: Number(a.last_balance) }));
     } catch { accounts = []; }
     const cond = breakerOf({ rs, accounts });
