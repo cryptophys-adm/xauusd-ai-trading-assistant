@@ -249,8 +249,10 @@ test("LQ6 no order text or line: no Entry, Stop or TP but the hint and \"managem
   }
   // The chart: the only price line is the last close (no title); the bands' labels carry no order word.
   const chart = src("components/IntelChart.tsx");
-  assert.equal((chart.match(/createPriceLine\(/g) ?? []).length, 1);
-  assert.match(chart, /createPriceLine\(\{ price: last\.close, title: "",/);
+  // #907 (live tick): two sites, the closed bar's and the forming bar's (created only when none exists); both the last close.
+  assert.equal((chart.match(/createPriceLine\(/g) ?? []).length, 2);
+  assert.equal((chart.match(/createPriceLine\(\{ price: (?:head|next)\.close, title: "",/g) ?? []).length, 2);
+  assert.match(chart, /if \(lastLine\.current\) \{\n\s+lastLine\.current\.applyOptions\(/, "the live tick moves the existing line, it never adds a second");
   const levels = u.feedLevels(LIQ.levels, LIQ.scale, LIQ.price.feed);
   const zones = u.chartZones({ levels, management: u.managementOf(LIQ, levels, LIQ.price.feed), plane: null, zonesOn: false, dim: false, suffix: "", show: true, candleTimes: [] });
   for (const z of zones) assert.doesNotMatch(z.label.replace("management only, never an entry", ""), order, z.label);
