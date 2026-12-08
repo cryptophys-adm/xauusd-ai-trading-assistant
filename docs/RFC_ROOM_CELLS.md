@@ -237,24 +237,24 @@ Document v2 (2026-11-16, owner: "lanjutkan semua pembaca ke room_runs"), for rea
 - So `cryptophys.room-run.v2` also stores every step of its run as stored: every column, in id order, in `body.steps`, plus `body.thread_id`.
 - `docRows(doc)` rebuilds the exact message rows, so each reader keeps its own logic.
 - The hourly pass upgrades v1 documents in place. It backfills the last 58 days once (at most 200 runs per pass); a marker in `room_runs_meta` then keeps later passes to the 48 h window. The marker is set by the first pass that derives every run it found (fewer than its limit). Until 2026-11-16 it waited for a pass that found none, which never came, because every hourly pass found the War Room or 1H run concluded minutes before it.
-- Readers 2-6 use `runRowsFromDocs(env, room, floor)`, which returns the rows only once the backfill marker of the current version is set; before that they read the messages. Each reader has its own flag, `ROOM_RUNS_READ_<READER>`, where `off` is the rollback.
-- Reader 2 (replay, `ROOM_RUNS_READ_REPLAY`) applies the same filters and order as its SQL (status ok, `ts` since, open/debate/conclusion, by run then step kind then id). For H1/H4/D1 it takes the candle key from the run's brief.
-- Reader 3 (compliance, `ROOM_RUNS_READ_COMPLIANCE`):
+- Readers 2-6 use `runRowsFromDocs(env, room, floor)`, which returns the rows only once the backfill marker of the current version is set; before that they read the messages. `ROOM_RUNS_READERS` lists the readers that read the documents (`replay,compliance,allocation,cards,kernel`); removing a name is that reader's rollback. Until 2026-12-09 each reader had its own flag, `ROOM_RUNS_READ_<READER>`; one list var keeps the Worker under Cloudflare's 128 text bindings. A per-reader flag, when set, still wins over the list.
+- Reader 2 (replay, `replay` in `ROOM_RUNS_READERS`) applies the same filters and order as its SQL (status ok, `ts` since, open/debate/conclusion, by run then step kind then id). For H1/H4/D1 it takes the candle key from the run's brief.
+- Reader 3 (compliance, `compliance` in `ROOM_RUNS_READERS`):
   - The sweep checks the documents derived since a watermark (`derived_at`, `room_runs_meta` key `compliance:derived_at`), at most 40 runs per pass.
   - A message-id cursor would skip a run that concludes after a later one, because a run is documented only when it concludes.
   - Every step is still keyed by its message id, so a recheck is a no-op.
   - On the switch, the documents of the last 2 h are rechecked.
   - The per-100 counts come from the documents' steps, counted in D1 (`json_each`). A run still in progress is counted once it concludes.
-- Reader 4 (neuron allocation, `ROOM_RUNS_READ_ALLOCATION`):
+- Reader 4 (neuron allocation, `allocation` in `ROOM_RUNS_READERS`):
   - The calls and tokens per day, room, agent and model of the War Room and the 1H/4H/D1 rooms come from the documents' steps, grouped in D1 (`json_each`).
   - The other rooms (Macro, News Daily, news threads) have no documents. Their messages are read only for the threads active in the window (`agent_threads.updated_at`, then the `thread_id` index), not by a scan of the whole table.
   - The runs concluded since the last pass are derived on read, so only the run in progress is missing; it is counted once it concludes. In production, 724 of 725 runs since 2026-11-05 have a conclusion.
-- Reader 5 (decision cards, `ROOM_RUNS_READ_CARDS`):
+- Reader 5 (decision cards, `cards` in `ROOM_RUNS_READERS`):
   - `cardRuns` takes the cards' runs from the documents: the 15m room's latest concluded runs, and for 1H/4H/D1 one run per candle (its latest session, a reconvened run included).
   - Each card's rows are rebuilt from its document (`docRows`) and passed to `readWarRoom` / `readTimeframeThread` (option `rows`), so the card logic and shapes stay as they are.
   - The 1H/4H/D1 room's newest run comes first while it has no document (in progress); its rows come from the messages.
   - The other callers of the two readers (the War Room and timeframe endpoints, the push hub, the strategy engine) still read the messages: they show the run in progress.
-- Reader 6 (kernel reports, `ROOM_RUNS_READ_KERNEL`):
+- Reader 6 (kernel reports, `kernel` in `ROOM_RUNS_READERS`):
   - The reports to the platform read each room's newest run: the War Room conclusion and the agents' openings on 15m, 1H, 4H and D1.
   - `latestRunFromDoc` gives that run's rows from its document when the run has concluded and is documented. While it is in progress, its openings come from the messages, as before, so a report is never delayed.
 - With reader 6, every reader of a concluded run reads the documents. What still reads `agent_thread_messages`:
