@@ -132,6 +132,11 @@ export const GEOPOLITICS = "GEOPOLITICS";
 // bare "strike" (labour) or "tension" (a market word). GEO-1 (2026-12-06, the #879 deploy watch): a tag needs a conflict
 // or state-actor term; "safe haven" alone is a market word (a crypto coin, a bond bid), so it is not one.
 const GEOPOLITICS_WORDS = /\b(geopolitic(s|al)|wars?|warfare|invasion|invades?|missiles?|air ?strikes?|drone strikes?|bombing|shelling|military|troops|sanctions?|embargo|blockade|ceasefire|truce|nuclear|coup|terror(ist|ism)? attacks?|escalation|hostilities|nato|red sea|houthis?|hezbollah|hamas|gaza|ukraine|kremlin|taiwan strait|north korea)\b/i;
+// GEO-2 (2026-12-08, the GEO-1 weekday check): an economic "war" (trade, price, currency, tariff war) is not a conflict.
+// The phrase is set aside before the rule reads the headline, so it tags only when another conflict term is there too.
+const ECONOMIC_WAR = /\b(trade|price|currency|tariff)[- ]wars?\b/gi;
+/** Pure: whether a headline is geopolitical (a conflict or state-actor term, an economic "war" set aside). */
+export const isGeopoliticalTitle = (title) => GEOPOLITICS_WORDS.test(String(title ?? "").replace(ECONOMIC_WAR, " "));
 // A source's topic: the symbol its every item is about (the Fed's and the ECB's own feeds are about the dollar).
 const TOPIC_SYMBOL = Object.freeze({ fed: "TVC:DXY", ecb: "TVC:DXY" });
 /** Pure: the system's symbols a headline is about (the Fed's own feeds are about the dollar). */
@@ -140,7 +145,7 @@ export function symbolsOf(title, topic = null, { geopolitics = false } = {}) {
   const own = TOPIC_SYMBOL[topic];
   if (own && !out.includes(own)) out.push(own);
   // NEWS_GEOPOLITICS_MODE record and on: a geopolitical headline is relevant on its own (last, after the market symbols).
-  if (geopolitics && GEOPOLITICS_WORDS.test(title)) out.push(GEOPOLITICS);
+  if (geopolitics && isGeopoliticalTitle(title)) out.push(GEOPOLITICS);
   return out;
 }
 
