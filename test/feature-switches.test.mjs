@@ -47,6 +47,8 @@ import { harmonicPrzLevelMode } from "../src/harmonic-prz-levels.mjs";
 import { harmonicNavMode } from "../src/harmonic-nav.mjs";
 import { harmonic1mPrzMode } from "../src/harmonic-1m-prz.mjs";
 import { rsiMode } from "../src/improvement-ledger.mjs";
+import { rsiMetaMode } from "../src/rsi-meta.mjs";
+import { rsiBreakerMode } from "../src/rsi-breaker.mjs";
 import { techConfluenceMode } from "../src/technical-confluence.mjs";
 import { councilConfRetryMode } from "../src/council-conf-retry.mjs";
 import { eventTriggerMode } from "../src/event-trigger.mjs";
@@ -224,6 +226,8 @@ const ACCESSOR = {
   HARMONIC_NAV_MODE: (env) => harmonicNavMode(env),
   HARMONIC_1M_PRZ_MODE: (env) => harmonic1mPrzMode(env),
   RSI_MODE: (env) => rsiMode(env),
+  RSI_META_MODE: (env) => rsiMetaMode(env),
+  RSI_BREAKER_MODE: (env) => rsiBreakerMode(env),
   TECH_CONFLUENCE_MODE: (env) => techConfluenceMode(env),
   AGENT_VETO_RULE: (env) => agentVetoRuleOf(env),
   COUNCIL_CONF_RETRY: (env) => councilConfRetryMode(env),
