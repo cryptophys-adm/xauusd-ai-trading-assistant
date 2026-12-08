@@ -70,6 +70,8 @@ test("TST-3 the engine: off carries no clusters; record keeps the assessment as 
   assert.ok(Array.isArray(rec.guards[tst.TC_STRATEGY_CTX].clusters));
   assert.equal(JSON.stringify(rec), JSON.stringify(off), "record: the assessment as off's in JSON");
   assert.equal(de.strategyClustersOf({ strategy: loaded.strategy, env: {} }), null);
+  const shadow = de.assess(loaded, { now: NOW, env: { ...ENV, TC_STRATEGY_MODE: "record" }, witnesses: { cards: off.cards, quorum: off.quorum, market: off.market } });
+  assert.equal(shadow.guards[tst.TC_STRATEGY_CTX], undefined, "a shadow pass under record carries no clusters");
   assert.equal(ruleVersionOf({ TC_STRATEGY_MODE: "record" }), ruleVersionOf({}));
   assert.match(ruleVersionOf({ TC_STRATEGY_MODE: "on" }), /\+tc_strategy@v1\+witness_rule@sw2$/);
   // The record builder: the stamp leaves the selection for decision.strategy_confluence.

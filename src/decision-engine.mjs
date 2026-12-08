@@ -1677,7 +1677,8 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   const guards = { long: guardrailsFor(1, { cards, quorum, strategy: strategyG, inputs: withMarket, macro, now, env: effectiveEnv, roomCorridors }), short: guardrailsFor(-1, { cards, quorum, strategy: strategyG, inputs: withMarket, macro, now, env: effectiveEnv, roomCorridors }) };
   // SW3 3b-2 (TC_STRATEGY_MODE, src/tc-strategy.mjs): the clusters the strategy arm's pick reads (engine-internal, with
   // prices; a symbol key, so never in the record or JSON). Off: none.
-  { const ctx = strategyClustersOf({ strategy, context, env, now }); if (ctx) guards[TC_STRATEGY_CTX] = ctx; }
+  // A shadow pass (witnesses given) reads the clusters only under "on"; under "record" only the live pass stamps.
+  if (!witnesses || tcStrategyMode(env) === "on") { const ctx = strategyClustersOf({ strategy, context, env, now }); if (ctx) guards[TC_STRATEGY_CTX] = ctx; }
   // KEY_LEVEL_SET record (src/key-level-set.mjs): the shadow arm's guardrails, the same checks on the strategy with the
   // filtered set in force (its would-be D2 plan); read only by buildDecisionRecord's decision.key_level_set. MS2's shadow
   // pass (witnesses given) computes none.
