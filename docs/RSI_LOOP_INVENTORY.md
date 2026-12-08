@@ -62,3 +62,11 @@ These change or revert live behaviour too, but are outside the §1 list. They ar
 - **Change-detected loops.** Confidence calibration, pattern calibration and the plan learner report no explicit change. Their adapter hashes the behaviour-relevant part of the result and keeps the last hash per loop in KV `rsi:seen:v1`. The first sight is a baseline; a row is written only when the hash moves.
 - **Closing.** A row still open when its window ends is closed by `closeDueImprovements` (`src/rsi-report.mjs`) with an observational before/after reading (mean R at TP1 of closed Signal Ledger trades). The replayed counterfactual comes in P2.
 - **Retention.** Closed rows are kept 400 days (`pruneImprovementLedger`). Open rows are never dropped.
+
+## P2: the L2 meta-evaluator and the drawdown breaker (record)
+
+| Part | File | What it computes | Bounds (immutable core) | Cadence | Stored | Gaps vs §4/§5 |
+|---|---|---|---|---|---|---|
+| L2 meta-evaluator | `src/rsi-meta.mjs` | Per loop over its last 8 closed rows: realised value, hit rate, regret, oscillation, thin windows. Proposed actions: freeze / unfreeze, step factor, window factor, the order of overlapping loops per subsystem. | `RSI_META_BOUNDS`: k 8, min 3 closed; step factor 0.25–1.5 (shrink ×0.5, grow ×1.25); window up to 4× (×1.5); freeze on negative value over ≥ 4 changes; unfreeze after the last 3 helped | At most every 6 h (ledger step) | KV `rsi:meta:v1` | The realised value is the closer's before/after delta, not the replayed counterfactual. The actions are not applied (P3). |
+| Holdout score | `src/rsi-meta.mjs` (`holdoutOf`) | The last 7 days of closed Signal Ledger trades per trading mode: n, mean R at TP1, total R, worst drawdown in R, below the 20-trade floor | 7 days, floor 20 | With the meta step | In `rsi:meta:v1` and the Monday report | The L1 tuners still read that week (their own windows); excluding it from them is P3. |
+| Drawdown breaker | `src/rsi-breaker.mjs` | The last 20 closed trades' Omega policy R summing to ≤ −6 R, or an Omega account ≥ 10 % below its balance peak. Latched; trip / cleared events. | `RSI_BREAKER_RULES`: 20 trades, −6 R, 10 % | Each ledger step (5 min) | KV `rsi:breaker:v1` | Costs are not subtracted (policy R). Account drawdown uses balance, not equity. Freezing and reverting are P3. |

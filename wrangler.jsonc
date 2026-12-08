@@ -234,6 +234,8 @@
     "HARMONIC_NAV_MODE": "record",
     "TECH_CONFLUENCE_MODE": "record",
     "RSI_MODE": "record",
+    "RSI_META_MODE": "record",
+    "RSI_BREAKER_MODE": "record",
     // PR-H5 (owner 2026-12-04; src/harmonic-1m-prz.mjs): the 1m harmonic PRZ as a council input. "record" (deployed) stamps
     // decision.harmonic_1m (each side's with / against / none, the 1m key levels and T1/T2 it would add, and the would-be
     // "on" arm) with everything else as "off"; "on" (the owner's click only) adds them, a caution and a council support
