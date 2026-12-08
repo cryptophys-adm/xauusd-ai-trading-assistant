@@ -119,6 +119,12 @@ picture.
    - The PM never widens an SL, never adds to a position and never opens one.
    - Record: the PM's lines carry the action it would take (`pm_lines`), price-free.
 
+0. **Confidence drop** (`TC_CONF_DROP_MODE`, consumer "3b-0"; owner 2026-12-06: "aturan confidence drop perlu diadjust dengan adanya technical confluence juga seharusnya tidak hanya memperhatikan momentum"; `src/tc-conf-drop.mjs`).
+   - **Where:** Omega's strategy exit `confidence_drop` (with cd_gate's log), the entry council's skip reason `confidence_drop`, and the Position Manager's target nearer (A8) and cut_loss confidence reason.
+   - **Rule:** k = max(0, n − m − 1) of the confluence in play. With the side and k ≥ 1, "held_by_confluence": under "on" the drop acts only beside one more measured reason that holds (quorum_share_drop, htf_against, a cluster against). Against the side and k ≥ 1, "confirmed_by_confluence": as today, labelled. No cluster in play, no anchor or "off": today's rule.
+   - **Plumbing:** the decision's `tc_conf_drop` ({ mode, dir, n, m, k }, price-free); the EA signal mirrors it as `tc_conf_drop`, `tc_dir`, `tc_k` for Omega. Record: cd_gate's `omega_cd_holds` gains `tc_label` and `tc_k` beside its hold-to-plan counterfactual R.
+   - **Switch:** a wrangler var, code "off", wrangler "record"; the owner flips.
+
 **Flip order (proposal; each one the owner's):**
 
 | Order | Switch | Earliest |
@@ -190,6 +196,8 @@ behaviour change.
 - The Technical card shows lean_linear → lean_confluence, and "record: not applied" while the mode is record.
 
 ### Step 3b: the consumers, in record (one PR each, in the §2b order)
+
+- **3b-0, the confidence drop, is done first** (`TC_CONF_DROP_MODE`, §2b item 0), ahead of Key Level, Strategy, Position Manager and Omega.
 
 - **One PR per consumer**, built on step 2's anchors and in the order of §2b: Key Level, Strategy, Position Manager, Omega.
 - **Each PR:**

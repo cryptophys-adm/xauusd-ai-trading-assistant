@@ -32,6 +32,9 @@ import { isFastId, PM_FAST_MODES } from "./pm-fast.mjs";
 import { reentryOn, isReentryId, REENTRY_MODES, REENTRY_RULE, REENTRY_1M } from "./reentry-1m.mjs";
 import { limitSupersedeOn, supersededOrders, orderSignalMs, LIMIT_SUPERSEDE_MODES, SUPERSEDE_REASON } from "./limit-supersede.mjs";
 import { cdGateOn, cdGateVerdict, CD_GATE_MODES } from "./cd-gate.mjs";
+import { tcFromSignal, confDropLabel, confDropHeld } from "./tc-conf-drop.mjs";
+/** SW3 3b-0: the quorum share fall on the side that keeps a confidence drop acting at a confluence with the position (PM's SHARE_DROP). */
+const TC_SHARE_DROP = 0.05;
 import { limitFirstOn, limitFirstAgent, limitFirstPlacement, LIMIT_FIRST_MODES, LIMIT_FIRST_BASIS, limitFirstConfOf, limitFirstConfNote, LIMIT_FIRST_CONF_MODES, LIMIT_FIRST_CONF_MIN } from "./limit-first.mjs";
 
 export const OMEGA_DEFAULTS = Object.freeze({
@@ -1481,12 +1484,21 @@ export function strategyExits({ positions = [], signal = null, sym = {}, agents 
     const armedOk = !signal.armed || String(signal.armed).split(",").includes(agentOf(p));
     if (!(move > 0 && armedOk && trendOf(p) === "drop")) continue;
     const close = { id: `cl:${p.ticket}:cd:${bar}`, kind: "close", ticket: p.ticket, reason: "confidence_drop", agent: agentOf(p) };
+    // SW3 3b-0 (TC_CONF_DROP_MODE through the signal, src/tc-conf-drop.mjs): a drop at a confluence with the position is
+    // held under "on" unless the quorum's share on its side also fell; "record" only labels it (the CDG log). No signal
+    // field, no change.
+    const tc = tcFromSignal(signal), tcLabel = confDropLabel(tc, p.side);
+    const shareNow = Number(dir > 0 ? signal.quorum_long_share : signal.quorum_short_share), sharePrev = Number(dir > 0 ? signal.quorum_long_share_prev : signal.quorum_short_share_prev);
+    if (confDropHeld(tc, p.side, sharePrev >= 0 && shareNow >= 0 && sharePrev - shareNow > TC_SHARE_DROP)) {
+      if (cd) cd.push({ ticket: p.ticket, bar_ms: bar, agent: agentOf(p), side: dir > 0 ? "long" : "short", drop: null, bucket: null, cell: null, action: "held", price: dir > 0 ? sym.bid : sym.ask, tc_label: tcLabel, tc_k: tc.k });
+      continue;
+    }
     if (!cd) { intents.push(close); continue; }
     // CDG: the close only where the agent x side x drop bucket's cell passes; otherwise nothing at all (held).
     const a = agentOf(p), k = dir > 0 ? "long" : "short";
     const v = cdGateVerdict(cdGate, { agent: a, side: k, now: conf[a]?.[k], prev: prev[a]?.[k] });
     if (v.pass) intents.push(close);
-    cd.push({ ticket: p.ticket, bar_ms: bar, agent: a, side: k, drop: v.drop, bucket: v.bucket, cell: v.cell ? { n: v.cell.n ?? null, lift: v.cell.lift ?? null, pass: v.cell.pass === true } : null, action: v.pass ? "closed" : "held", price: dir > 0 ? sym.bid : sym.ask });
+    cd.push({ ticket: p.ticket, bar_ms: bar, agent: a, side: k, drop: v.drop, bucket: v.bucket, cell: v.cell ? { n: v.cell.n ?? null, lift: v.cell.lift ?? null, pass: v.cell.pass === true } : null, action: v.pass ? "closed" : "held", price: dir > 0 ? sym.bid : sym.ask, ...(tcLabel ? { tc_label: tcLabel, tc_k: tc.k } : {}) });
   }
   const extend = (p) => ["stable", "rising"].includes(extendTrend(p));
   return cd ? { intents, extendOf: extend, cd } : { intents, extendOf: extend };
