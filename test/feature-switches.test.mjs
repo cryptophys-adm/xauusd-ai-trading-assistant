@@ -95,6 +95,7 @@ import * as pa from "../src/public-analysis.mjs";
 import * as pl from "../src/plan-learning.mjs";
 import { zoneScenario } from "./support/zone-types-fixture.mjs";
 import { d1, kv } from "./fixtures/mode-shadow.mjs";
+import { alIntegrationMode, formatAlIntegration, AL_INTEGRATION_SURFACES } from "../src/al-integration.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const sha = (v) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
@@ -166,7 +167,8 @@ test("FS-1 the registry: every switch's config_value is wrangler.jsonc's, read f
   // PR-G2.6: STRATEGY_VETOES_OFF too (a veto off adds "+vetoes_off:<tokens>", test/gating-phase2-vetoes.test.mjs G26-2).
   for (const e of FEATURE_SWITCHES) assert.equal(e.restarts_mode_evidence, e.key === "TP1_KEY_ZONE_MODE" || e.key === "KEY_LEVEL_ZONE_TYPES" || e.key === "SQUEEZE_GUARD" || e.key === "TP1_MIN_R" || e.key === "MSS_WITNESS_MODE" || e.key === "TECH_CONFLUENCE_MODE" || e.key === "TC_KEY_LEVEL_MODE" || e.key === "TC_STRATEGY_MODE" || e.key === "KEY_LEVEL_SET" || e.key === "WORN_ZONE_OBSTACLE_MODE" || e.key === "STRATEGY_VETOES_OFF" || (e.key.startsWith("ZONE_") && e.key !== "ZONE_READINGS"), e.key);
   assert.deepEqual(FEATURE_SWITCHES.filter((e) => e.emergency_stop).map((e) => e.key), ["ZONE_PRIORITY", "KEY_LEVEL_ZONE_TYPES", "SQUEEZE_GUARD", "RANGE_CELL_GATE", "STRATEGY_VETOES_OFF", "SHADOW_KNOWLEDGE_ENABLED", "CLAUDE_SHADOW", "COUNCIL_SHADOW_MODELS", "ROUTER_DECISION", "ROUTER_TEXT"]);
-  assert.deepEqual(FEATURE_SWITCHES.filter((e) => e.read_only).map((e) => e.key), ["METRIC_REBUTTAL"]);
+  // PR-ALI0 (#943): AL_INTEGRATION is shown read-only; its surfaces move to on by config after their gates.
+  assert.deepEqual(FEATURE_SWITCHES.filter((e) => e.read_only).map((e) => e.key), ["AL_INTEGRATION", "METRIC_REBUTTAL"]);
   // The values the code knows: the panel's ⊆ the code's; ZONE_AHEAD_MODE's record and off are config-only.
   assert.deepEqual([...switchByKey("ZONE_AHEAD_MODE").values, ...switchByKey("ZONE_AHEAD_MODE").config_only].sort(), [...ZONE_AHEAD_MODES].sort());
   assert.deepEqual([...switchByKey("AGENT_VETO_RULE").values], [...AGENT_VETO_RULES]);
@@ -186,6 +188,7 @@ test("FS-1 the registry: every switch's config_value is wrangler.jsonc's, read f
 /** Each AI row's accessor in the code, as the panel value. */
 const ACCESSOR = {
   AGENT_POLICY_MODE: (env) => agentPolicyMode(env),
+  AL_INTEGRATION: (env) => formatAlIntegration(Object.fromEntries(AL_INTEGRATION_SURFACES.map((k) => [k, alIntegrationMode(env, k)]))) || "off",
   ZONE_PRIORITY: (env) => zonePriorityMode(env),
   ZONE_AHEAD_MODE: (env) => zoneAheadMode({ ZONE_PRIORITY: "on", ...env }),
   KEY_LEVEL_ZONE_TYPES: (env) => keyLevelZoneTypesMode(env),
