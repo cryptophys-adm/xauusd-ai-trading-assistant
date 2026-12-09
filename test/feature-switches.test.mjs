@@ -54,6 +54,7 @@ import { tcConfDropMode } from "../src/tc-conf-drop.mjs";
 import { tcKeyLevelMode } from "../src/tc-key-level.mjs";
 import { tcStrategyMode } from "../src/tc-strategy.mjs";
 import { councilConfRetryMode } from "../src/council-conf-retry.mjs";
+import { pmRefusalThrottleMode } from "../src/pm-refusal-throttle.mjs";
 import { eventTriggerMode } from "../src/event-trigger.mjs";
 import { cfcMode, CFC_MODES } from "../src/cfc-triggers.mjs";
 import { configuredLiveAgents, agentPolicyMode } from "../src/strategy-agents.mjs";
@@ -223,6 +224,7 @@ const ACCESSOR = {
   LIMIT_RR_MODE: (env) => limitRrMode(env),
   LIMIT_TP_MAX_R: (env) => String(limitTpMaxR(env)),
   TREND_CONTINUATION_MODE: (env) => trendContinuationMode(env),
+  PM_REFUSAL_THROTTLE_MODE: (env) => pmRefusalThrottleMode(env),
   CELL_GATE_EVIDENCE_MODE: (env) => pl.cellEvidenceMode(env),
   HARMONIC_PATTERNS_MODE: (env) => harmonicPatternsMode(env),
   HARMONIC_PRZ_LEVEL_MODE: (env) => harmonicPrzLevelMode(env),

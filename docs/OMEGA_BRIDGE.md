@@ -208,6 +208,17 @@ MT5's `[StartUp]` section in `/opt/mt5-ingestion-gateway/config/terminal_gateway
     `account_seen`, `spec_changed`, `spec_invalid`, `spec_validated`, `account_ref_upgraded`; one Telegram line
     for a new account, a changed spec and its first validation. The login hash is used in the sync only: it is
     not stored with the bridge state and not served.
+  - **1.23 (2026-12-07, SL-D5, #756/#896; the version in the repo):** the execution boundary. `open` and
+    `place_limit` are refused without a stop loss (`refused: sl_required`). Before a position's stop or target change
+    (`modify_sl`, `modify_sltp`) the levels are snapped to the tick size and `ModifyRefusal` refuses removing an
+    existing stop (`sl_removal_forbidden`), widening it (`sl_widening_forbidden`: tighten-only), a level on the wrong
+    side (`sl_wrong_side`, `tp_wrong_side`), inside the stops level (`stops_level`) or the freeze level
+    (`freeze_level`); a target of 0 still removes it. A limit through the price stays `refused: limit_through_price`
+    (1.21). `modify_order` (a pending order's price, stop and target) is not checked by `ModifyRefusal`: its `sl` and
+    `tp` go to `OrderModify` as sent, so 0 clears the level; the AI Worker always sends the order's own levels for
+    the fields the owner leaves out and never clears an existing stop (#932 F1). With tighten-only at the EA, the
+    council's bounded stop loosening (`pm_loosen_enabled`, ADR-0020 Amendment 8, off) would be refused
+    (`sl_widening_forbidden`) if it were turned on. Compile and attach it like 1.22; the bridge needs no update.
   - **1.22 (2026-11-22, reporting only):** the EA's own deletions (`ea:del:<ticket>`, ok) carry their reason in the
     error field: `expired`, `max_life` or `dead_man`. Every other ok result keeps an empty field, as before. The Worker
     already reads it (`eaDeletedLine`: the event's reason `ea_<why>` and the owner's line "deleted by the EA (<why>)");
