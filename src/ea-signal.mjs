@@ -434,6 +434,39 @@ export async function carriedDecisionReader(env, key) {
   return (k) => (d?.decision_key === k ? d : null);
 }
 
+/** Pure: Omega's kill switch and pause from the env switch and the EA control. */
+export function killPauseOf(env, control) {
+  const envKill = String(env?.EA_SIGNALS_ENABLED ?? "true").trim().toLowerCase() === "false";
+  const mode = control?.mode;
+  const kill = envKill || mode === "killed";
+  return { kill, kill_source: envKill ? "env" : mode === "killed" ? "omega" : "", paused: mode === "paused" };
+}
+
+/** The event blackout in force now (the EA's window around High-impact USD events). Never throws. */
+export async function blackoutNow(env, { now = Date.now() } = {}) {
+  try {
+    const { beforeMs, afterMs } = blackoutWindow(env);
+    const events = await gatedEvents(env, { now });
+    const active = (Array.isArray(events) ? events : []).filter((e) => {
+      const t = Date.parse(e?.time ?? e?.date ?? e?.datetime ?? e?.start ?? "");
+      if (!Number.isFinite(t)) return false;
+      return now >= t - beforeMs && now <= t + afterMs;
+    });
+    if (active.length) return { blackout: true, blackout_reason: active.map((e) => e.title ?? e.event ?? e.name ?? "high-impact USD event").join("; ").slice(0, 160) };
+  } catch { /* no blackout */ }
+  return { blackout: false, blackout_reason: null };
+}
+
+/**
+ * Omega's entry gates as the EA signal applies them (kill, pause, event blackout), for readers outside the signal
+ * (F7: Algo Labs paper opens nothing while one is on). The same reads and rules as eaSignal (which is left as is:
+ * it is part of ENGINE_CODE_HASH). Never throws.
+ */
+export async function readOmegaGates(env, { now = Date.now(), control = null, blackout = true } = {}) {
+  const c = control && CONTROL_MODES.includes(control.mode) ? control : await readControl(env);
+  return { ...killPauseOf(env, c), ...(blackout ? await blackoutNow(env, { now }) : { blackout: false, blackout_reason: null }) };
+}
+
 export async function eaSignal(env, { now = Date.now(), control: controlIn = null } = {}) {
   const envKill = String(env?.EA_SIGNALS_ENABLED ?? "true").trim().toLowerCase() === "false";
   // The bridge sync passes the control it read in the same moment, so the kill switch is read once a sync.

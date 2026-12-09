@@ -33,7 +33,7 @@ import {
   stepActivePaperOnTick,
   summarizePaperTrades,
   formatAlgoPaperTelegram,
-  algoLabsPaperStep,
+  algoLabsPaperStep as rawPaperStep,
   readAlgoLabsPaperSummary,
   pruneAlgoLabsPaperTrades,
   resetAlgoPaperSchemaForTests,
@@ -45,11 +45,15 @@ import {
   stepAlgoPaperTrade,
 } from "../src/algo-labs-paper.mjs";
 
-test("AL0-1: algoLabsMode defaults to off and accepts off/paper/demo/live", () => {
+// F7: Omega's gates all open (no kill, pause or blackout), as readOmegaGates returns them on a quiet day.
+const OPEN_GATES = Object.freeze({ kill: false, kill_source: "", paused: false, blackout: false, blackout_reason: null });
+const algoLabsPaperStep = (env, opts = {}) => rawPaperStep(env, { omegaGates: OPEN_GATES, ...opts });
+
+test("AL0-1: algoLabsMode defaults to off, runs paper, and refuses demo/live as paper (F7)", () => {
   assert.equal(algoLabsMode({}), "off");
   assert.equal(algoLabsMode({ ALGO_LABS_MODE: "paper" }), "paper");
-  assert.equal(algoLabsMode({ ALGO_LABS_MODE: "DEMO" }), "demo");
-  assert.equal(algoLabsMode({ ALGO_LABS_MODE: "live" }), "live");
+  assert.equal(algoLabsMode({ ALGO_LABS_MODE: "DEMO" }), "paper");
+  assert.equal(algoLabsMode({ ALGO_LABS_MODE: "live" }), "paper");
   assert.equal(algoLabsMode({ ALGO_LABS_MODE: "shadow" }), "off");
 });
 
@@ -355,6 +359,10 @@ test("AL1-1: readAlgoLabsView returns view schema, 7 validators, 2x2 OB matrix, 
   const view = await readAlgoLabsView({ SIGNAL_CACHE: kv, ALGO_LABS_MODE: "paper" }, { now: Date.parse(bars5m.at(-1).close_time) + 1000 });
   assert.equal(view.schema, ALGO_LABS_VIEW_SCHEMA);
   assert.equal(view.mode, "paper");
+  assert.equal(view.paper_only, true);
+  assert.equal(view.mode_warning, null);
+  assert.deepEqual(view.entry_gate.omega, { kill: false, kill_source: null, paused: false, blackout: false, blackout_reason: null });
+  assert.equal(view.liquidity_streamline.lens_b_measured, false, "no lens state in this fixture");
   assert.equal(view.validators.length, 7);
   assert.ok(view.bars.length > 0 && view.bars.length <= 220);
   assert.ok(Array.isArray(view.ob_matrix.support_confluence));
@@ -592,6 +600,7 @@ test("AL2-3: D1 paper ledger step, summary, retention prune, and strict record-o
     closed5m: [{ close_ms: now, high: 3762, low: 3758, close: 3760 }],
     evalRes: {
       action: "BUY",
+      ea_guard: { spread_to_sl_ratio: 0.04 }, // F7: a measured spread (a fresh live tick)
       candidate_pattern: "support_confluence",
       sd_confirmed: true,
       risk_multiplier: 1.0,
@@ -769,6 +778,7 @@ test("AL2b-3: formatAlgoPaperTelegram emits English event alerts and algoLabsPap
         closed5m: [{ close_ms: now, high: 3762, low: 3758, close: 3760 }],
         evalRes: {
           action: "BUY",
+          ea_guard: { spread_to_sl_ratio: 0.04 }, // F7: a measured spread (a fresh live tick)
           candidate_pattern: "support_confluence",
           sd_confirmed: true,
           risk_multiplier: 1.0,
@@ -991,6 +1001,7 @@ test("AL2c-2: stepActivePaperOnTick executes intrabar TP1/BE/TP2 on live ticks i
         closed5m: [{ close_ms: t0, high: 3768, low: 3764, close: 3766 }],
         evalRes: {
           action: "BUY",
+          ea_guard: { spread_to_sl_ratio: 0.04 }, // F7: a measured spread (a fresh live tick)
           candidate_pattern: "support_confluence",
           sd_confirmed: true,
           risk_multiplier: 1.0,
@@ -1275,6 +1286,7 @@ test("AL3-5: D1 ledger stamps new trades with the micro-lot model and throttles 
     closed5m: [{ close_ms: now, high: 3762, low: 3758, close: 3760 }],
     evalRes: {
       action: "BUY",
+      ea_guard: { spread_to_sl_ratio: 0.04 }, // F7: a measured spread (a fresh live tick)
       candidate_pattern: "support_confluence",
       risk_multiplier: 1,
       mtf: {},
