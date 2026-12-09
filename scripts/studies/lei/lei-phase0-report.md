@@ -35,10 +35,10 @@
 
 ## Empirical Verdict & Recommendations for Owner Decisions (`LEI-D1..D4`)
 
-1. **Verdict: HOLD standalone entries.** Mechanical sweep-reclaim entries are negative expectancy on both M15 (`-0.123R`) and H1 (`-0.185R`), and adding `ACCEPTANCE_CONTINUATION` entries lowers expectancy on M15 (reclaim-only `-0.123R` to `-0.264R`) and H4 (`+0.144R` to `-0.059R`). **Correction (F5, #932): not on H1.** There it raises expectancy, from `-0.185R` (reclaim-only, `n = 73`) to `-0.130R` (with continuation, `n = 160`), `+0.055R`; it stays negative. The original sentence said continuation degraded expectancy on every timeframe, including H1.
+1. **Verdict: HOLD standalone entries.** Mechanical sweep-reclaim entries are negative expectancy on both M15 (`-0.123R`) and H1 (`-0.185R`), and adding `ACCEPTANCE_CONTINUATION` entries lowers expectancy on M15 (reclaim-only `-0.123R` to `-0.264R`) and H4 (`+0.144R` to `-0.059R`). **H1 conclusion withdrawn (F5, #932).** The original sentence said continuation degraded expectancy on every timeframe, including H1. The committed H1 figures contradict that: `-0.185R` (reclaim-only, `n = 73`) against `-0.130R` (with continuation, `n = 160`), both negative. The study cannot be re-run (see Reproducibility), so no corrected H1 conclusion is drawn; the H1 claim is withdrawn, not replaced.
 2. **H4 Reclaim Exception:** H4 reclaim-only is positive in both IS (`+0.076R`) and OOS (`+0.228R`, PF `1.49`) and survives 2x execution cost stress (`+0.127R`), but `n = 29` is too small for promotion without a multi-year H4 sample.
 3. **Recommended `LEI-D1..D4` Answers:**
    - **LEI-D1:** Extend `src/liquidity-lens.mjs` (Option 1 — contextual/filter metadata only, no standalone strategy agent).
-   - **LEI-D2:** Keep `reclaim` focus; do **not** wire `ACCEPTANCE_CONTINUATION` as an entry signal (negative on every timeframe: `-0.264R` M15, `-0.130R` H1, `-0.059R` H4; on H1 it is less negative than reclaim-only, see 1).
+   - **LEI-D2:** Keep `reclaim` focus; do **not** wire `ACCEPTANCE_CONTINUATION` as an entry signal (negative on every timeframe in the committed, unreproduced figures: `-0.264R` M15, `-0.130R` H1, `-0.059R` H4; the claim that it is worse than reclaim-only on H1 is withdrawn, see 1).
    - **LEI-D3:** Any future Phase 1 extension must start `record` only and require positive OOS conditional lift over active decisions before promotion.
    - **LEI-D4:** Zero coupling to execution or council guardrails until Phase 1 `record` telemetry proves lift.
