@@ -89,13 +89,28 @@ anyway, the server applies it only to an intent still `pending`, `sent` or `expi
 
 | `kind` | Fields | The executor |
 |---|---|---|
-| `open` | `side` (`BUY`/`SELL`), `volume`, `sl`, `tp` | market order on the chart symbol, comment = `id` |
+| `open` | `side` (`BUY`/`SELL`), `volume`, `sl`, `tp` | market order on the chart symbol, comment = `id`; since OmegaExecutor 1.23 (SL-D5) refused without a stop loss (`refused: sl_required`) |
 | `close` | `ticket` | closes that position if it is its own (magic) |
 | `close_all` | — | closes every own position and deletes every own pending order |
-| `modify_sltp` | `ticket`, `sl`, `tp` (0 removes a level) | OmegaExecutor 1.18+: the position's stop and target in one request (the owner's edit from Nexus) |
-| `place_limit` | `side`, `volume` = `<lot>@<limit price>`, `sl`, `tp`, `ticket` = the expiry (UTC epoch seconds) | OmegaExecutor 1.21+ (docs/RFC_OMEGA_LIMIT_ENTRY.md §9): a pending buy or sell limit with this EA's magic and the intent id as comment; refused without an expiry ahead, through the price (`limit_through_price`), inside the stops or freeze level, or on a netting account. The broker's expiry where the symbol allows one; the EA's own timer deletes it at the expiry in any case (never GTC). The result's ticket is the order's |
+| `modify_sltp` | `ticket`, `sl`, `tp` (0 removes the target; see SL-D5 below for the stop) | OmegaExecutor 1.18+: the position's stop and target in one request (the owner's edit from Nexus). Since 1.23 (SL-D5) the levels are snapped to the tick size and checked by `ModifyRefusal` (below); an unchanged pair is ok with `already_set` |
+| `place_limit` | `side`, `volume` = `<lot>@<limit price>`, `sl`, `tp`, `ticket` = the expiry (UTC epoch seconds) | OmegaExecutor 1.21+ (docs/RFC_OMEGA_LIMIT_ENTRY.md §9): a pending buy or sell limit with this EA's magic and the intent id as comment; refused without an expiry ahead, through the price (`refused: limit_through_price`: a buy limit at or above the ask, a sell limit at or below the bid, which would fill at once), inside the stops or freeze level, with a stop or target on the wrong side of its own price, on a netting account, or since 1.23 (SL-D5) without a stop loss (`refused: sl_required`). The broker's expiry where the symbol allows one; the EA's own timer deletes it at the expiry in any case (never GTC). The result's ticket is the order's |
 | `delete_order` | `ticket` | OmegaExecutor 1.21+: deletes one pending order (this EA's magic, or a `manual:`/`d:` id) |
-| `modify_order` | `ticket`, `volume` = the order's new price, `sl`, `tp` | OmegaExecutor 1.18+: a pending order's price, stop and target; its expiry stays (the bridge line has no price field, so the price rides in `volume`) |
+| `modify_order` | `ticket`, `volume` = the order's new price (0 keeps it), `sl`, `tp` | OmegaExecutor 1.18+: a pending order's price, stop and target; its expiry, time type and stop-limit price stay (the bridge line has no price field, so the price rides in `volume`). Up to 1.23 `sl` and `tp` go to `OrderModify` as sent, with no `ModifyRefusal`: **0 clears that level at the broker**. The AI Worker therefore always sends the order's whole set: a level the owner leaves out is the order's own, an existing stop is never cleared from Nexus (`sl_removal_forbidden`), and a kept level on the wrong side of the new price is refused before anything is queued (`kept_stop_wrong_side`, `kept_target_wrong_side`; #932 F1, `src/omega-hitl.mjs` `checkOrderModify`) |
+
+**SL-D5 (OmegaExecutor 1.23, #756, 2026-12-07): the execution boundary.** The EA checks again what the server already
+checks, so a server bug cannot reach the broker:
+
+- `open` and `place_limit` need a stop loss (`refused: sl_required`).
+- `modify_sl` and `modify_sltp` snap the new levels to the symbol's tick size and digits, then `ModifyRefusal` refuses,
+  in order: removing an existing stop (`refused: sl_removal_forbidden`), moving it further from the price
+  (`refused: sl_widening_forbidden`; tighten-only, half a tick of tolerance), a level on the wrong side of the closing
+  price (`refused: sl_wrong_side`, `refused: tp_wrong_side`), inside the stops level (`refused: stops_level`), and an
+  old or new level inside the freeze level (`refused: freeze_level`). A target of 0 still removes the target.
+- `modify_order` is not covered by `ModifyRefusal` (see its row above).
+
+The tighten-only rule has one consequence on the server side: the council's bounded stop loosening (ADR-0020
+Amendment 8, `src/omega-engine.mjs` `a8Intent`) is off (`pm_loosen_enabled` false, the default). If it were turned
+on, every loosening it sends would end `refused: sl_widening_forbidden` at a 1.23 EA; it would need an EA change first.
 
 Since OmegaExecutor 1.18 (owner 2026-11-19) an intent may act on a position or order without the EA's magic number
 only when its id starts with `manual:` (the owner's own edit or close from Nexus) or `d:` (a manual position the owner
