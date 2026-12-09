@@ -1363,6 +1363,8 @@ export async function algoLabsPaperStep(env, { now = Date.now(), evalBundle = nu
           mgmt: { model: ALGO_MICRO_LOT_MODEL, trend_5m: slimTrend(bundle.trend5m), veto_side: ev.veto_side ?? null },
           // F6: the Trend Signals and LEI readings recorded (not fed) at entry, when their switch is "record".
           ...(bundle.contextRecord ? { context_record: bundle.contextRecord } : {}),
+          // Record only (xauusd#903): the market's noise at entry (src/algo-labs-noise.mjs). Nothing reads it to decide.
+          ...(bundle.noise ? { noise: bundle.noise } : {}),
         });
         const riskPct = r2((ev.plan.risk_pct ?? 0.5) * (summary.equity_throttle?.multiplier ?? 1));
         const ins = await db
