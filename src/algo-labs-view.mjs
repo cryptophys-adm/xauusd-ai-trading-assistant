@@ -2,6 +2,7 @@
 // (`cryptophys.algo-labs-view.v1`). Reads closed feed bars from KV (5m, 15m, 1H, 4H) and
 // Lens B state; zero writes, zero DDL, no broker/account fields, never read by Decision Engine or Omega.
 
+import { runAlPmShadow, readAlPmShadowSummary } from "./al-pm-shadow.mjs";
 import { ALGO_FRAME_MAX_BARS, buildMarketStructureFrame } from "./algo-structure-frame.mjs";
 import { algoLabsModeState, evaluateAlgoLabs5m, algoLabsReading } from "./algo-labs-engine.mjs";
 import { detectH4ReclaimContext, leiContextReading, leiContextMode, readLiquidityState, LIQUIDITY_STATE_FRESH_MS, SWEEP_WITH_MAX_AGE_MIN } from "./liquidity-lens.mjs";
@@ -746,7 +747,10 @@ export async function runAlgoLabsPaperCron(env, { now = Date.now(), liveTick = n
         noise: ctx.noise,
       },
     });
-    return { ...step, ...(modeState.warning ? { mode_warning: modeState.warning } : {}) };
+    // RFC #943 stage A (AL_INTEGRATION pm_shadow; off reads nothing): Algo Labs' management rules as a counterfactual
+    // on Omega's open positions, from this run's context (scale-free inputs only); R-only rows, never a command.
+    const shadow = await runAlPmShadow(env, { now, context: { veto_side: ctx.evalRes?.veto_side ?? null, trend5m: ctx.contextRecord.trend_signals.reading ?? null } });
+    return { ...step, ...(modeState.warning ? { mode_warning: modeState.warning } : {}), ...(shadow.status !== "off" && shadow.status !== "idle" ? { pm_shadow: shadow } : {}) };
   } catch (e) {
     return { status: "failed", error: e instanceof Error ? e.message : String(e) };
   }
@@ -899,6 +903,8 @@ export async function readAlgoLabsView(env, { now = Date.now() } = {}) {
     },
     validators: formatValidators(evalRes.validators ?? {}),
     paper: paperSummary,
+    // RFC #943 stage A: the Omega PM shadow's gate fields per rule family (R only; n, mean delta R, sign-test p).
+    pm_shadow: await readAlPmShadowSummary(env, { now }),
     ob_matrix: obMatrix,
     ob_zones: obZones,
     sd_streamline: {

@@ -270,6 +270,7 @@ import { readHarmonicsView } from "./harmonics-view.mjs";
 import { readSmcStructureView } from "./smc-structure-view.mjs";
 import { readAlgoLabsView, extractAlgoTick, runAlgoLabsPaperCron, runAlgoLabsTickCheck } from "./algo-labs-view.mjs";
 import { pruneAlgoLabsPaperTrades } from "./algo-labs-paper.mjs";
+import { pruneAlPmShadow } from "./al-pm-shadow.mjs";
 import { readGatingView } from "./gating-view.mjs";
 import { runCotStep } from "./positioning-lens.mjs";
 import { runCmcUsdtStep } from "./cmc-usdt-shadow.mjs";
@@ -3965,7 +3966,7 @@ export default {
           // The shadow council (src/council-shadow.mjs): its answers and would-be trades older than 180 days dropped.
           // RSI-1 (src/improvement-ledger.mjs): improvement-ledger rows closed more than 400 days ago dropped; open rows kept.
           // PR-AL2 (src/algo-labs-paper.mjs): algo_labs_paper_trades closed/expired rows older than 90 days dropped; open rows kept.
-          if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() < 25) { await pruneShadowKnowledge(env); await pruneModelArena(env); await pruneModeShadowPlans(env); await pruneModeShadowRecords(env); await pruneCouncilShadow(env); await pruneImprovementLedger(env); await pruneAlgoLabsPaperTrades(env); }
+          if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() < 25) { await pruneShadowKnowledge(env); await pruneModelArena(env); await pruneModeShadowPlans(env); await pruneModeShadowRecords(env); await pruneCouncilShadow(env); await pruneImprovementLedger(env); await pruneAlgoLabsPaperTrades(env); await pruneAlPmShadow(env); }
           if (captured.status === "captured" || Number(scoredInputs.scored) || Number(replayed.hours) || Number(replayed.failed)) console.log("strategy_inputs", JSON.stringify({ captured, scored: scoredInputs, replayed }));
         } catch (e) { console.error("strategy_inputs_failed", e instanceof Error ? e.message : String(e)); }
         // Agent compliance (RFC_AETHER_KNOWLEDGE_GUARDIAN A1): deterministic rule checks of the room
