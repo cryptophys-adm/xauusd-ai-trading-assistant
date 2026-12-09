@@ -3,6 +3,7 @@ export const INTENT_TTL_MS: number;
 export const STATE_MAX_BYTES: number;
 export const ENVELOPE_MAX_BYTES: number;
 export const CLOSE_MAX_ATTEMPTS: number;
+export function withAttempt(db: unknown, it: Record<string, any>, options?: { throttle?: string; now?: number }): Promise<Record<string, any> | null>;
 export function resetOmegaBrokerSchemaForTests(): void;
 export function engineEnvEnabled(env: unknown): boolean;
 export function readSettings(env: unknown): Promise<Record<string, any>>;

@@ -39,6 +39,9 @@ export async function ensureHitlSchema(db) {
 export const hitlSupported = (executor) => versionAtLeast(executor?.executor?.version ?? null, HITL_EA_MIN_VERSION);
 const isManual = (p) => p?.source === "manual" || p?.magic === 0;
 
+/** A held stop or target: the level, or 0 when there is none. */
+const heldLevel = (v) => (finite(num(v)) && num(v) > 0 ? num(v) : 0);
+
 /** Pure: the broker's minimum stop distance in price (stops level), 0 when unknown. */
 function stopsDistance(sym) {
   const pt = finite(sym?.point) && sym.point > 0 ? sym.point : 0;
@@ -47,7 +50,8 @@ function stopsDistance(sym) {
 
 /**
  * Pure: the owner's new stop and target of an open position, checked against the live price, or { error }. A BUY
- * closes at the bid (its stop below, its target above), a SELL at the ask. A null or 0 target removes it.
+ * closes at the bid (its stop below, its target above), a SELL at the ask. A null, empty or 0 target removes it; a
+ * target left out (undefined) keeps the position's target as it is (#932 F1: a stop-only edit used to send tp 0).
  *
  * SL-D1 (#756, owner 2026-12-02 "setuju SL-D1 dan SL-D2"): an existing stop is never removed and never widened from
  * Nexus. `sl` left out (undefined) keeps the position's stop as it is: a target-only edit sends the existing stop,
@@ -62,7 +66,7 @@ export function checkPositionModify({ position: p, sym, sl, tp }) {
   const nsl = num(sl), ntp = num(tp);
   if ((nsl != null && !(nsl >= 0)) || (ntp != null && !(ntp >= 0))) return { error: "levels_must_be_prices" };
   const buy = p.side === "BUY", px = buy ? bid : ask, d = stopsDistance(sym);
-  const held = finite(num(p.sl)) && num(p.sl) > 0 ? num(p.sl) : 0;
+  const held = heldLevel(p.sl);
   if (held && sl !== undefined) {
     if (!nsl) return { error: "sl_removal_forbidden", detail: "an existing stop loss cannot be removed; leave S/L as it is or move it closer to the price" };
     const digits = Number.isInteger(sym?.digits) ? sym.digits : null, next = roundTo(nsl, digits), was = roundTo(held, digits);
@@ -72,6 +76,12 @@ export function checkPositionModify({ position: p, sym, sl, tp }) {
   if (nextSl) {
     if (buy ? !(nextSl < px - d) : !(nextSl > px + d)) return { error: `stop_${buy ? "below" : "above"}_price`, detail: `a ${p.side} stop must be ${buy ? "below the bid" : "above the ask"} ${d ? `by at least ${roundTo(d, sym?.digits)}` : ""}`.trim() };
   }
+  // A target left out is kept as it is and not re-checked: the price has not reached it (the position is open), and the
+  // EA leaves an unchanged level alone.
+  if (tp === undefined) {
+    const digits = Number.isInteger(sym?.digits) ? sym.digits : null, keptTp = heldLevel(p.tp);
+    return { sl: nextSl ? roundTo(nextSl, digits) : 0, tp: keptTp ? roundTo(keptTp, digits) : 0 };
+  }
   if (ntp) {
     if (buy ? !(ntp > px + d) : !(ntp < px - d)) return { error: `target_${buy ? "above" : "below"}_price`, detail: `a ${p.side} target must be ${buy ? "above the bid" : "below the ask"} ${d ? `by at least ${roundTo(d, sym?.digits)}` : ""}`.trim() };
   }
@@ -79,18 +89,39 @@ export function checkPositionModify({ position: p, sym, sl, tp }) {
   return { sl: nextSl ? roundTo(nextSl, digits) : 0, tp: ntp ? roundTo(ntp, digits) : 0 };
 }
 
-/** Pure: the owner's new price, stop and target of a pending order, checked against the live price, or { error }. */
+
+/**
+ * Pure: the owner's new price, stop and target of a pending order, checked against the live price, or { error }.
+ *
+ * #932 F1: OmegaExecutor (1.18 to 1.23) hands a modify_order's sl and tp straight to OrderModify, where 0 clears the
+ * level. A level left out (undefined) therefore keeps the order's own (o.sl, o.tp), never 0: a price-only edit moves the
+ * order with its stop and target. The kept levels are checked against the new price like new ones; a kept level now on
+ * the wrong side is refused (`kept_stop_wrong_side`, `kept_target_wrong_side`), never sent. An existing stop is never
+ * cleared from Nexus: a null, empty or 0 `sl` on an order that has one is `sl_removal_forbidden` (as SL-D1 for a
+ * position). A null, empty or 0 `tp` removes the target, as on a position.
+ */
 export function checkOrderModify({ order: o, sym, price, sl, tp }) {
   if (!o || !ORDER_TYPES.includes(o.type)) return { error: o ? "order_type_not_supported" : "order_not_found" };
   const bid = num(sym?.bid), ask = num(sym?.ask);
   if (!finite(bid) || !finite(ask) || bid <= 0) return { error: "no_live_price" };
-  const p = num(price) || num(o.price_open), nsl = num(sl), ntp = num(tp), d = stopsDistance(sym);
+  const p = num(price) || num(o.price_open), d = stopsDistance(sym);
   if (!finite(p) || p <= 0) return { error: "price_required" };
+  const givenSl = num(sl), givenTp = num(tp);
+  if ((givenSl != null && !(givenSl >= 0)) || (givenTp != null && !(givenTp >= 0))) return { error: "levels_must_be_prices" };
+  const heldSl = heldLevel(o.sl), heldTp = heldLevel(o.tp);
+  if (heldSl && sl !== undefined && !givenSl) return { error: "sl_removal_forbidden", detail: "an existing stop loss cannot be removed from Nexus; leave S/L as it is or set a new one" };
+  const keptSl = sl === undefined, keptTp = tp === undefined;
+  const nsl = keptSl ? heldSl : givenSl, ntp = keptTp ? heldTp : givenTp;
   const buy = o.type.startsWith("BUY");
   const ok = { BUY_LIMIT: p < ask - d, SELL_LIMIT: p > bid + d, BUY_STOP: p > ask + d, SELL_STOP: p < bid - d }[o.type];
   if (!ok) return { error: "price_wrong_side", detail: `a ${o.type.replace("_", " ")} must be ${{ BUY_LIMIT: "below the ask", SELL_LIMIT: "above the bid", BUY_STOP: "above the ask", SELL_STOP: "below the bid" }[o.type]}` };
-  if (nsl && (buy ? !(nsl < p - d) : !(nsl > p + d))) return { error: `stop_${buy ? "below" : "above"}_price` };
-  if (ntp && (buy ? !(ntp > p + d) : !(ntp < p - d))) return { error: `target_${buy ? "above" : "below"}_price` };
+  const side = buy ? "below" : "above", tside = buy ? "above" : "below";
+  if (nsl && (buy ? !(nsl < p - d) : !(nsl > p + d))) {
+    return keptSl ? { error: "kept_stop_wrong_side", detail: `the order's current stop loss is not ${side} the new price${d ? " by the broker's stop distance" : ""}; set a new S/L with the new price` } : { error: `stop_${side}_price` };
+  }
+  if (ntp && (buy ? !(ntp > p + d) : !(ntp < p - d))) {
+    return keptTp ? { error: "kept_target_wrong_side", detail: `the order's current take profit is not ${tside} the new price${d ? " by the broker's stop distance" : ""}; set a new T/P with the new price` } : { error: `target_${tside}_price` };
+  }
   const digits = Number.isInteger(sym?.digits) ? sym.digits : null;
   return { price: roundTo(p, digits), sl: nsl ? roundTo(nsl, digits) : 0, tp: ntp ? roundTo(ntp, digits) : 0 };
 }
@@ -110,7 +141,7 @@ const queue = (db, now, intent) => {
 };
 
 /** The owner's edit of a position's stop and target, or of a pending order: one "manual:" intent, audited. */
-export async function ownerModify(env, { target = "position", ticket, sl, tp = null, price = null, actor = "owner" } = {}, { now = Date.now(), executor: exIn } = {}) {
+export async function ownerModify(env, { target = "position", ticket, sl, tp, price, actor = "owner" } = {}, { now = Date.now(), executor: exIn } = {}) {
   const db = env.DB;
   const t = Number(ticket);
   if (!Number.isInteger(t) || t <= 0) return { ok: false, error: "invalid_ticket" };

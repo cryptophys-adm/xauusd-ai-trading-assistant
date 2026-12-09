@@ -94,6 +94,8 @@
     "LIMIT_SIGNAL_MODE": "record",
     "LIMIT_RR_MODE": "record",
     "TREND_CONTINUATION_MODE": "record",
+    // RT1 (#734 P1, src/pm-refusal-throttle.mjs): record logs the refused modifies "on" would hold back; only the owner sets "on".
+    "PM_REFUSAL_THROTTLE_MODE": "record",
     // CGE1 (owner 2026-12-04): every decision's range plans as cell evidence; record shows each cell both ways, on lets
     // the cell gate count them (src/plan-learning.mjs).
     "CELL_GATE_EVIDENCE_MODE": "record",
@@ -337,11 +339,9 @@
     // ADR-0015 phase 2a (owner 2026-11-15): derive room run documents hourly and compare them, in shadow.
     "ROOM_RUNS_SHADOW": "on",
     "ROOM_RUNS_READ": "on",
-    "ROOM_RUNS_READ_REPLAY": "on",
-    "ROOM_RUNS_READ_COMPLIANCE": "on",
-    "ROOM_RUNS_READ_ALLOCATION": "on",
-    "ROOM_RUNS_READ_CARDS": "on",
-    "ROOM_RUNS_READ_KERNEL": "on",
+    // ADR-0015 P2b readers 2-6 (owner 2026-11-16) read the run documents; one list var instead of one flag per reader
+    // keeps the Worker under Cloudflare's 128 text bindings (owner 2026-12-09). Removing a name is that reader's rollback.
+    "ROOM_RUNS_READERS": "replay,compliance,allocation,cards,kernel",
     "NEWS_DAILY_MAX_CALLS_PER_HOUR": "6",
     // Room memo (owner 2026-11-11, "kurangi neuron/hari tanpa mengurangi kapabilitas"): a room step whose
     // whole request equals one answered before reuses that answer (src/room-memo.mjs). "false" = shadow:
