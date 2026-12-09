@@ -4,9 +4,9 @@
 
 import { ALGO_FRAME_MAX_BARS, buildMarketStructureFrame } from "./algo-structure-frame.mjs";
 import { algoLabsModeState, evaluateAlgoLabs5m, algoLabsReading } from "./algo-labs-engine.mjs";
-import { detectH4ReclaimContext, leiContextReading, readLiquidityState, LIQUIDITY_STATE_FRESH_MS, SWEEP_WITH_MAX_AGE_MIN } from "./liquidity-lens.mjs";
+import { detectH4ReclaimContext, leiContextReading, leiContextMode, readLiquidityState, LIQUIDITY_STATE_FRESH_MS, SWEEP_WITH_MAX_AGE_MIN } from "./liquidity-lens.mjs";
 import { readOmegaGates, readControl, killPauseOf } from "./ea-signal.mjs";
-import { computeTrendSignals, trendSignalsReading } from "./trend-signals.mjs";
+import { computeTrendSignals, trendSignalsReading, trendSignalsMode } from "./trend-signals.mjs";
 import { analyzeAmd } from "./amd-analyzer.mjs";
 import { openingRanges, rangeBreakout, sessionRangeReading, h1AtrOf15 } from "./opening-range.mjs";
 import { dsEvidence } from "./zone-types.mjs";
@@ -60,6 +60,28 @@ export function liveSpreadOf(liveTick, { now = Date.now() } = {}) {
   if (!liveTick || !finite(liveTick.bid) || !finite(liveTick.ask) || liveTick.ask < liveTick.bid) return null;
   if (!finite(liveTick.at_ms) || Math.abs(now - liveTick.at_ms) > ALGO_TICK_FRESH_MS) return null;
   return r2(liveTick.ask - liveTick.bid);
+}
+
+/**
+ * F6 (#932): runs Trend Signals (5m) and the LEI H4 context only when their switch is not "off". Returns
+ * { trend_signals: { mode, fed, raw, reading }, lei_context: { mode, fed, raw, reading } }; raw and reading are null
+ * when off. `fed` says whether Algo Labs uses it: trend signals only at "on", LEI never (it has no "on").
+ */
+export function algoContextRecord(env, { raw5m = [], raw4h = [], now = Date.now() } = {}) {
+  const tsMode = trendSignalsMode(env);
+  const leiMode = leiContextMode(env);
+  const tsRaw = tsMode === "off" ? null : computeTrendSignals(raw5m.slice(-300), { timeframe: "5m", nowMs: now });
+  const leiRaw = leiMode === "off" ? null : detectH4ReclaimContext(raw4h.slice(-120), { nowMs: now });
+  return {
+    trend_signals: { mode: tsMode, fed: tsMode === "on", raw: tsRaw, reading: tsRaw ? trendSignalsReading(tsRaw) : null },
+    lei_context: { mode: leiMode, fed: false, raw: leiRaw, reading: leiRaw ? leiContextReading(leiRaw, env) : null },
+  };
+}
+
+/** Pure: the price-free part of algoContextRecord (no raw analysis), for the view and a paper trade's meta. */
+export function contextRecordOf(rec) {
+  const part = (x) => ({ mode: x?.mode ?? "off", fed: x?.fed === true, reading: x?.reading ?? null });
+  return { trend_signals: part(rec?.trend_signals), lei_context: part(rec?.lei_context) };
 }
 
 /**
@@ -614,10 +636,14 @@ async function computeAlgoLabsContext(env, { now = Date.now(), liveTick = null }
     classicLevels,
   });
 
-  const leiRaw = detectH4ReclaimContext(raw4h.slice(-120), { nowMs: now });
-  const leiH4 = leiContextReading(leiRaw, env);
-  const ts5mRaw = computeTrendSignals(raw5m.slice(-300), { timeframe: "5m", nowMs: now });
-  const ts5m = trendSignalsReading(ts5mRaw);
+  // F6 (#932, #901, #902): the switches gate the engines. "off" runs neither; "record" runs one and stores its reading
+  // (the view, and the meta of a paper trade it opens) without feeding Algo Labs; only TREND_SIGNALS_MODE "on" feeds
+  // the trend validator and the 0.01-lot TP1 momentum. LEI_CONTEXT_MODE has no "on" (LEI-D4), so LEI never feeds it.
+  // Algo Labs runs without either: the validators treat a missing reading as neutral (no block, no boost).
+  const contextRecord = algoContextRecord(env, { raw5m, raw4h, now });
+  const leiH4 = {};
+  const ts5mRaw = contextRecord.trend_signals.mode === "on" ? contextRecord.trend_signals.raw : null;
+  const ts5m = ts5mRaw ? contextRecord.trend_signals.reading : null;
 
   // 3. Real AMD Cycle on closed 15m bars (Power of 3)
   const htfBias = frame1h.available && frame1h.trend?.swing_dir === 1 ? "BULLISH" : frame1h.available && frame1h.trend?.swing_dir === -1 ? "BEARISH" : "NEUTRAL";
@@ -670,6 +696,7 @@ async function computeAlgoLabsContext(env, { now = Date.now(), liveTick = null }
   return {
     mode,
     modeState,
+    contextRecord,
     liveSpread,
     closed5m,
     chartBars,
@@ -710,6 +737,7 @@ export async function runAlgoLabsPaperCron(env, { now = Date.now(), liveTick = n
         evalRes: ctx.evalRes,
         atr5m: ctx.frame5m.available ? ctx.frame5m.atr : null,
         trend5m: ctx.ts5m ?? null,
+        contextRecord: ctx.contextRecord.trend_signals.mode !== "off" || ctx.contextRecord.lei_context.mode !== "off" ? contextRecordOf(ctx.contextRecord) : null,
       },
     });
     return { ...step, ...(modeState.warning ? { mode_warning: modeState.warning } : {}) };
@@ -743,8 +771,7 @@ export async function readAlgoLabsView(env, { now = Date.now() } = {}) {
     frame5m,
     frame15m,
     frame1h,
-    leiH4,
-    ts5m,
+    contextRecord,
     lensB,
     externalSdBoxes,
     pdh,
@@ -754,6 +781,7 @@ export async function readAlgoLabsView(env, { now = Date.now() } = {}) {
     paperSummary,
     evalRes,
   } = await computeAlgoLabsContext(env, { now });
+  const ctxRec = contextRecordOf(contextRecord);
 
   const lastCloseS = chartBars.length ? chartBars[chartBars.length - 1].close_s : null;
   const reading = algoLabsReading(evalRes);
@@ -831,8 +859,9 @@ export async function readAlgoLabsView(env, { now = Date.now() } = {}) {
       "5m": summarizeTf(frame5m),
       "15m": summarizeTf(frame15m),
       "1H": summarizeTf(frame1h),
-      lei_h4: leiH4,
-      trend_5m: ts5m,
+      // F6: { mode, fed, reading }; reading null when the switch is "off" (the engine did not run).
+      lei_h4: ctxRec.lei_context,
+      trend_5m: ctxRec.trend_signals,
     },
     evaluation: {
       reading,
@@ -882,7 +911,7 @@ export async function readAlgoLabsView(env, { now = Date.now() } = {}) {
       lens_b_healthy: !(lensB.spread_spike || lensB.thin_market || lensB.rollover),
       lens_b_measured: lensB.measured === true,
       lens_b_reason: lensB.reason ?? null,
-      lei_h4_bias: leiH4?.active ? leiH4.bias : "idle",
+      lei_h4_bias: ctxRec.lei_context.reading?.active ? ctxRec.lei_context.reading.bias : ctxRec.lei_context.mode === "off" ? "off" : "idle",
     },
     amd_draw: amdDraw,
     orb_draw: orbDraw,

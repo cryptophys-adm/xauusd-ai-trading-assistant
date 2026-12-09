@@ -1361,6 +1361,8 @@ export async function algoLabsPaperStep(env, { now = Date.now(), evalBundle = nu
           has_pattern_target_confluence: Boolean(ev.plan.has_pattern_target_confluence),
           // the signal bar's momentum, so a TP1 reached on a tick before the next closed bar is decided like the local machine
           mgmt: { model: ALGO_MICRO_LOT_MODEL, trend_5m: slimTrend(bundle.trend5m), veto_side: ev.veto_side ?? null },
+          // F6: the Trend Signals and LEI readings recorded (not fed) at entry, when their switch is "record".
+          ...(bundle.contextRecord ? { context_record: bundle.contextRecord } : {}),
         });
         const riskPct = r2((ev.plan.risk_pct ?? 0.5) * (summary.equity_throttle?.multiplier ?? 1));
         const ins = await db

@@ -26,3 +26,9 @@ export function runAlgoLabsTickCheck(
     send?: ((text: string) => Promise<void>) | null;
   }
 ): Promise<Record<string, unknown>>;
+type AlgoContextPart = { mode: string; fed: boolean; reading: Record<string, unknown> | null };
+export function algoContextRecord(
+  env: unknown,
+  options?: { raw5m?: unknown[]; raw4h?: unknown[]; now?: number }
+): { trend_signals: AlgoContextPart & { raw: unknown }; lei_context: AlgoContextPart & { raw: unknown } };
+export function contextRecordOf(rec: unknown): { trend_signals: AlgoContextPart; lei_context: AlgoContextPart };
