@@ -67,6 +67,58 @@ test("HI3 the owner's edit is one manual: intent, audited; refused offline or on
   assert.equal(hitlSupported({ executor: { version: "1.18" } }), true);
 });
 
+test("HI8 #932 F1: a pending order's price-only edit keeps its stop and target; a kept level on the wrong side is refused", () => {
+  // ORD: BUY_LIMIT at 3740 with a stop at 3730 and a target at 3770 (OmegaExecutor's OrderModify clears a level sent as 0).
+  assert.deepEqual(checkOrderModify({ order: ORD, sym: SYM, price: 3742 }), { price: 3742, sl: 3730, tp: 3770 }, "price only: sl and tp kept");
+  assert.deepEqual(checkOrderModify({ order: ORD, sym: SYM, price: 3742, sl: 3735 }), { price: 3742, sl: 3735, tp: 3770 }, "a new stop, the target kept");
+  assert.deepEqual(checkOrderModify({ order: ORD, sym: SYM, tp: 3775 }), { price: 3740, sl: 3730, tp: 3775 }, "a new target, price and stop kept");
+  assert.deepEqual(checkOrderModify({ order: ORD, sym: SYM, price: 3742, sl: 3736, tp: 3780 }), { price: 3742, sl: 3736, tp: 3780 }, "explicit levels are sent");
+  // Moved down to 3729.5: the kept stop at 3730 is now above the price.
+  const down = checkOrderModify({ order: ORD, sym: SYM, price: 3729.5 });
+  assert.equal(down.error, "kept_stop_wrong_side");
+  assert.match(down.detail, /set a new S\/L/);
+  assert.deepEqual(checkOrderModify({ order: ORD, sym: SYM, price: 3729.5, sl: 3720 }), { price: 3729.5, sl: 3720, tp: 3770 }, "with a new stop it passes");
+  // A SELL_LIMIT moved above its kept stop; a SELL_STOP moved down onto its kept target (not below it by the distance).
+  const SL = { ...ORD, type: "SELL_LIMIT", price_open: 3760, sl: 3770, tp: 3745 };
+  assert.equal(checkOrderModify({ order: SL, sym: SYM, price: 3771 }).error, "kept_stop_wrong_side");
+  const SS = { ...ORD, type: "SELL_STOP", price_open: 3748, sl: 3758, tp: 3745 };
+  assert.deepEqual(checkOrderModify({ order: SS, sym: SYM, price: 3747 }), { price: 3747, sl: 3758, tp: 3745 });
+  const t = checkOrderModify({ order: SS, sym: SYM, price: 3745.5 });
+  assert.equal(t.error, "kept_target_wrong_side");
+  assert.match(t.detail, /set a new T\/P/);
+  // An existing stop is never cleared from Nexus; an order without one may stay without; an emptied target removes it.
+  for (const sl of [null, "", 0, "0"]) assert.equal(checkOrderModify({ order: ORD, sym: SYM, price: 3742, sl }).error, "sl_removal_forbidden", String(sl));
+  assert.deepEqual(checkOrderModify({ order: { ...ORD, sl: 0 }, sym: SYM, price: 3742, sl: null }), { price: 3742, sl: 0, tp: 3770 });
+  assert.deepEqual(checkOrderModify({ order: ORD, sym: SYM, price: 3742, tp: "" }), { price: 3742, sl: 3730, tp: 0 });
+  assert.equal(checkOrderModify({ order: ORD, sym: SYM, price: 3742, sl: "abc" }).error, "levels_must_be_prices");
+});
+
+test("HI9 #932 F1: a position's stop-only edit keeps its target (never tp 0)", () => {
+  assert.deepEqual(checkPositionModify({ position: BUY, sym: SYM, sl: 3735 }), { sl: 3735, tp: 3770 });
+  assert.deepEqual(checkPositionModify({ position: BUY, sym: SYM, sl: 3735, tp: null }), { sl: 3735, tp: 0 }, "an emptied target still removes it");
+  assert.deepEqual(checkPositionModify({ position: MAN, sym: SYM, sl: 3765 }), { sl: 3765, tp: 0 }, "no target held, none sent");
+});
+
+test("HI10 #932 F1 through ownerModify: a price-only order edit queues the kept levels and audits what was sent", async () => {
+  resetHitlSchemaForTests();
+  const db = d1();
+  const env = { DB: db };
+  const r = await ownerModify(env, { target: "order", ticket: 33, price: 3742, actor: "owner@example.com" }, { now: NOW, executor: exec() });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.deepEqual([r.price, r.sl, r.tp], [3742, 3730, 3770]);
+  const it = JSON.parse(db.raw.prepare("SELECT payload FROM omega_intents").get().payload);
+  assert.deepEqual([it.kind, it.volume, it.sl, it.tp], ["modify_order", 3742, 3730, 3770], "never sl 0 / tp 0");
+  const ev = JSON.parse(db.raw.prepare("SELECT detail FROM omega_events WHERE action = 'owner_modify_order'").get().detail);
+  assert.deepEqual(ev.to, { price: 3742, sl: it.sl, tp: it.tp }, "the audit's `to` is what was sent");
+  assert.deepEqual(ev.from, { price: 3740, sl: 3730, tp: 3770 });
+  const p = await ownerModify(env, { ticket: 11, sl: 3735, actor: "owner@example.com" }, { now: NOW + 1000, executor: exec() });
+  assert.equal(p.ok, true, JSON.stringify(p));
+  const ip = JSON.parse(db.raw.prepare("SELECT payload FROM omega_intents WHERE kind = 'modify_sltp'").get().payload);
+  assert.deepEqual([ip.sl, ip.tp], [3735, 3770], "a stop-only position edit keeps the target");
+  assert.equal((await ownerModify(env, { target: "order", ticket: 33, price: 3729.5 }, { now: NOW + 2000, executor: exec() })).error, "kept_stop_wrong_side");
+  assert.equal(db.raw.prepare("SELECT COUNT(*) AS n FROM omega_intents").get().n, 2, "a refused edit queues nothing");
+});
+
 test("HI4 Delegate: a manual position by hand, or every new one while the toggle is on; taken back by hand", async () => {
   resetHitlSchemaForTests();
   const db = d1();
