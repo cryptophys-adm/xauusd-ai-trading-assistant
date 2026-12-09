@@ -61,6 +61,8 @@ export const NOT_A_CHANGE = Object.freeze([
   "owner_sub_seen", "profile_control_refused", "profile_review_pending", "mode_unchanged", "liquidity_backfill_failed",
   // MS1: the mode selector's daily outcome (src/mode-selector.mjs), a reading; a change is its own mode_changed.
   "mode_selector_run",
+  // RT1 (src/pm-refusal-throttle.mjs): a refused modify held back or that "on" would have held, a reading of the sync; no setting changes.
+  "pm_refusal_throttle",
   // Recovery backoff (src/recovery-hold.mjs): a healthy state after a recovery, which re-arms the watchdog.
   "recovery_rearmed",
   // Wrong server name, the latch (src/server-check.mjs): logged in on the stored server once per connection version.
