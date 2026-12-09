@@ -213,11 +213,18 @@ export async function docStatements(env, timeframe, sinceIso, { now = Date.now()
 }
 
 /**
- * P2b readers 2-6 (owner 2026-11-16): whether a reader reads the documents. Each reader has its own flag
- * ROOM_RUNS_READ_<READER> ("on" / "off", the rollback), and needs the documents to be derived (ROOM_RUNS_SHADOW).
+ * P2b readers 2-6 (owner 2026-11-16): whether a reader reads the documents. ROOM_RUNS_READERS lists the readers that
+ * do, comma-separated (replay, compliance, allocation, cards, kernel); removing a name is that reader's rollback. One
+ * list var instead of one flag per reader keeps the Worker under Cloudflare's 128 text bindings (owner 2026-12-09).
+ * A per-reader ROOM_RUNS_READ_<READER> ("on" / "off"), when set, still wins over the list. Every reader needs the
+ * documents to be derived (ROOM_RUNS_SHADOW).
  */
 export function roomRunsReaderEnabled(env, reader) {
-  return roomRunsEnabled(env) && String(env?.["ROOM_RUNS_READ_" + String(reader).toUpperCase()] ?? "off").trim().toLowerCase() === "on";
+  if (!roomRunsEnabled(env)) return false;
+  const name = String(reader).trim().toLowerCase();
+  const own = env?.["ROOM_RUNS_READ_" + name.toUpperCase()];
+  if (own != null && String(own).trim() !== "") return String(own).trim().toLowerCase() === "on";
+  return String(env?.ROOM_RUNS_READERS ?? "").split(",").map((r) => r.trim().toLowerCase()).includes(name);
 }
 
 /**
