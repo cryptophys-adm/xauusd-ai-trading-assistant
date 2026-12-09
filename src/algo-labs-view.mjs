@@ -11,6 +11,7 @@ import { analyzeAmd } from "./amd-analyzer.mjs";
 import { openingRanges, rangeBreakout, sessionRangeReading, h1AtrOf15 } from "./opening-range.mjs";
 import { dsEvidence } from "./zone-types.mjs";
 import { readAlgoLabsPaperSummary, algoLabsPaperStep, stepActivePaperOnTick, algoPaperEntryBlock } from "./algo-labs-paper.mjs";
+import { algoNoiseReading } from "./algo-labs-noise.mjs";
 
 export const ALGO_LABS_VIEW_SCHEMA = "cryptophys.algo-labs-view.v1";
 const SYMBOL = "OANDA:XAUUSD";
@@ -644,6 +645,9 @@ async function computeAlgoLabsContext(env, { now = Date.now(), liveTick = null }
   const leiH4 = {};
   const ts5mRaw = contextRecord.trend_signals.mode === "on" ? contextRecord.trend_signals.raw : null;
   const ts5m = ts5mRaw ? contextRecord.trend_signals.reading : null;
+  // Record only (xauusd#903): the market's noise at this bar, stored on a paper trade the cron opens and shown by the
+  // view. Nothing reads it to decide, gate or size (src/algo-labs-noise.mjs).
+  const noise = algoNoiseReading({ closed5m, closed15m, closed1h, hud15, hud60, now });
 
   // 3. Real AMD Cycle on closed 15m bars (Power of 3)
   const htfBias = frame1h.available && frame1h.trend?.swing_dir === 1 ? "BULLISH" : frame1h.available && frame1h.trend?.swing_dir === -1 ? "BEARISH" : "NEUTRAL";
@@ -714,6 +718,7 @@ async function computeAlgoLabsContext(env, { now = Date.now(), liveTick = null }
     orbDraw,
     paperSummary,
     evalRes,
+    noise,
   };
 }
 
@@ -738,6 +743,7 @@ export async function runAlgoLabsPaperCron(env, { now = Date.now(), liveTick = n
         atr5m: ctx.frame5m.available ? ctx.frame5m.atr : null,
         trend5m: ctx.ts5m ?? null,
         contextRecord: ctx.contextRecord.trend_signals.mode !== "off" || ctx.contextRecord.lei_context.mode !== "off" ? contextRecordOf(ctx.contextRecord) : null,
+        noise: ctx.noise,
       },
     });
     return { ...step, ...(modeState.warning ? { mode_warning: modeState.warning } : {}) };
@@ -780,6 +786,7 @@ export async function readAlgoLabsView(env, { now = Date.now() } = {}) {
     orbDraw,
     paperSummary,
     evalRes,
+    noise,
   } = await computeAlgoLabsContext(env, { now });
   const ctxRec = contextRecordOf(contextRecord);
 
@@ -863,6 +870,8 @@ export async function readAlgoLabsView(env, { now = Date.now() } = {}) {
       lei_h4: ctxRec.lei_context,
       trend_5m: ctxRec.trend_signals,
     },
+    // Record only: the noise reading a paper trade opened on this bar would store (src/algo-labs-noise.mjs).
+    noise,
     evaluation: {
       reading,
       veto_side: evalRes.veto_side ?? null,
