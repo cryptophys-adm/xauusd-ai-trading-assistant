@@ -1,0 +1,187 @@
+// RFC #943 stage A, PR-ALI1: the Omega PM shadow (src/al-pm-shadow.mjs). Record only: R-only rows in al_pm_shadow,
+// never a command to Omega. Prices below are synthetic broker-scale fixtures (no market data).
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import {
+  alTp2R, aggregate5m, simulateFamily, actualROf, actualMaeR, signTestP, shadowSummary, runAlPmShadow, readAlPmShadowSummary,
+  resetAlPmShadowSchemaForTests, AL_PM_FAMILIES, AL_PM_GATE_FAMILIES, AL_PM_SHADOW_HORIZON_BARS,
+} from "../src/al-pm-shadow.mjs";
+import { ALGO_LABS_RULES } from "../src/algo-labs-engine.mjs";
+
+const M1 = 60_000, M5 = 300_000;
+const T0 = Date.parse("2026-12-09T10:00:00Z");
+const BULL = { available: true, signal_dir: 1, overlay_alignment: 4, climax_exit: null };
+/** 5m bars from T0: each [high, low, close]. */
+const bars5 = (rows) => rows.map(([h, l, c], i) => ({ close_ms: T0 + (i + 1) * M5, open: c, high: h, low: l, close: c }));
+const flat = (n, px = 100.5) => Array.from({ length: n }, () => [px + 0.3, px - 0.3, px]);
+const POS = { side: "BUY", entry: 100, r: 2, tp: 104, atr: 1, actual: { closed: false } };
+
+test("ALI1-1 TP2 is Algo Labs' own fallback rule (buildExecutionPlan): min(max_tp2_r, max(2.5, tp1R + 1.5))", () => {
+  assert.equal(ALGO_LABS_RULES.max_tp2_r, 6);
+  assert.deepEqual([alTp2R(0.5), alTp2R(1), alTp2R(2), alTp2R(3), alTp2R(5)], [2.5, 2.5, 3.5, 4.5, 6]);
+  const src = readFileSync(new URL("../src/algo-labs-engine.mjs", import.meta.url), "utf8");
+  assert.match(src, /const fallbackTp2R = Math\.min\(rules\.max_tp2_r, Math\.max\(2\.5, tp1R \+ 1\.5\)\);/, "the engine's rule is unchanged");
+  assert.equal(AL_PM_SHADOW_HORIZON_BARS, 36);
+});
+
+test("ALI1-2 broker M1 aggregated to closed 5m bars from the open on", () => {
+  const m1 = Array.from({ length: 12 }, (_, i) => ({ t: T0 + i * M1, o: 100 + i, h: 101 + i, l: 99 + i, c: 100.5 + i }));
+  const b = aggregate5m(m1, { now: T0 + 12 * M1 });
+  assert.deepEqual(b.map((x) => x.close_ms), [T0 + M5, T0 + 2 * M5], "the third bucket is not closed yet");
+  assert.deepEqual([b[0].open, b[0].high, b[0].low, b[0].close], [100, 105, 99, 104.5]);
+  assert.equal(aggregate5m(m1, { fromMs: T0 + 3 * M1, now: T0 + 12 * M1 })[0].low, 102, "from the open's minute on");
+});
+
+test("ALI1-3 each family's counterfactual (R only): veto, BE at +1R, time stop, TP1 hybrid to TP2, no momentum, no TP", () => {
+  // veto at bar 3's close: out at that close (+0.25R)
+  const vetoCtx = { [T0 + 3 * M5]: { veto_side: "BUY" } };
+  const v = simulateFamily("veto", POS, bars5(flat(10)), vetoCtx);
+  assert.deepEqual([v.status, v.exit_r, v.exit_bar_ms, v.decisions[0].action], ["exit", 0.25, T0 + 3 * M5, "close_veto"]);
+  assert.equal(simulateFamily("be_1r", POS, bars5(flat(10)), vetoCtx).status, "pending", "another family ignores the veto");
+  // BE: +1.25R on bar 1, back to entry on bar 2 -> 0R
+  const be = simulateFamily("be_1r", POS, bars5([[102.5, 100.2, 102], [101, 99.5, 100.1], ...flat(3)]));
+  assert.deepEqual([be.status, be.exit_r, be.decisions.map((d) => d.action)], ["exit", 0, ["stop_to_be", "stop_hit"]]);
+  assert.equal(be.decisions[0].would_stop_r, 0);
+  // time stop at bar 36
+  const t = simulateFamily("time_36", POS, bars5(flat(40)));
+  assert.deepEqual([t.status, t.bars_held, t.exit_r], ["exit", 36, 0.25]);
+  // TP1 touched with momentum: SL+ lock at max(1R, 75% of TP1) = +1.5R, then TP2 (3.5R) after Omega's actual close at TP
+  const rows = [[101, 99.8, 100.8], [104.2, 100.5, 103.9], [105, 103.5, 104.8], [107.3, 104.5, 107]];
+  const ctx = { [T0 + 2 * M5]: { trend: BULL } };
+  const pos = { ...POS, actual: { closed: true, close_ms: T0 + M5 + 2 * M1 } }; // Omega closed at its TP inside bar 2
+  const h = simulateFamily("tp1_hybrid", pos, bars5(rows), ctx);
+  assert.deepEqual([h.status, h.exit_r, h.bars_held], ["exit", 3.5, 4]);
+  assert.deepEqual(h.decisions.map((d) => [d.action, d.would_stop_r]), [["lock_sl_plus", 1.5], ["tp2_hit", 1.5]]);
+  // same touch without momentum: Algo Labs closes 100% at TP1 too -> the actual outcome
+  const same = simulateFamily("tp1_hybrid", pos, bars5(rows), {});
+  assert.deepEqual([same.status, same.decisions[0].action], ["actual", "close_tp1_same"]);
+  // no TP: the TP families skip, the others run
+  for (const f of ["tp1_hybrid", "trail", "tp_extend"]) assert.deepEqual([simulateFamily(f, { ...POS, tp: null }, bars5(flat(3))).status, simulateFamily(f, { ...POS, tp: null }, bars5(flat(3))).reason], ["skipped", "no_tp"]);
+  assert.equal(simulateFamily("veto", { ...POS, tp: null }, bars5(flat(3)), vetoCtx).status, "exit");
+  // Omega exited before the family acted: the actual outcome
+  const early = simulateFamily("veto", { ...POS, actual: { closed: true, close_ms: T0 + M5 + M1 } }, bars5(flat(10)), vetoCtx);
+  assert.equal(early.status, "actual");
+  // every number a family returns is R, never a price
+  for (const f of AL_PM_FAMILIES) {
+    const s = simulateFamily(f, pos, bars5(rows), ctx);
+    for (const d of s.decisions) assert.ok(Math.abs(d.would_stop_r) < 20, `${f} ${d.action}`);
+    if (s.exit_r != null) assert.ok(Math.abs(s.exit_r) < 20);
+  }
+});
+
+test("ALI1-4 actual R from the deals (as cd-gate's revert), MAE in R, the one-sided sign test and the summary", () => {
+  assert.equal(actualROf([{ entry_price: 100, exit_price: 103, volume: 0.01 }], { side: "BUY", r: 2 }), 1.5);
+  assert.equal(actualROf([{ entry_price: 100, exit_price: 99, volume: 0.02 }, { entry_price: 100, exit_price: 104, volume: 0.02 }], { side: "SELL", r: 2 }), -0.75);
+  assert.equal(actualROf([], { side: "BUY", r: 2 }), null);
+  assert.equal(actualMaeR({ ...POS, actual: { closed: true, close_ms: T0 + 2 * M5 } }, bars5([[101, 99, 100], [101, 98.5, 100], [101, 97, 100]])), 0.75);
+  assert.equal(signTestP(5, 5), 0.031);
+  assert.equal(signTestP(0, 0), null);
+  const out = [
+    ...Array.from({ length: 6 }, () => ({ family: "veto", actual_r: -1, cf_r: 0.2, delta_r: 1.2, added_dd_r: -0.4, owner_modified: 0, reason: "acted" })),
+    { family: "veto", actual_r: 1, cf_r: 1, delta_r: 0, added_dd_r: 0, owner_modified: 0, reason: "actual" },
+    { family: "veto", actual_r: -1, cf_r: 0, delta_r: 1, added_dd_r: 0, owner_modified: 1, reason: "acted" },
+  ];
+  const s = shadowSummary(out, [{ family: "*", reason: "no_r" }, { family: "tp1_hybrid", reason: "no_tp" }]);
+  assert.deepEqual(s.families.veto, { gate: true, n: 7, n_acted: 6, owner_modified: 1, mean_actual_r: -0.714, mean_cf_r: 0.314, mean_delta_r: 1.029, better: 6, worse: 0, sign_p: 0.016, worst_added_dd_r: 0 });
+  assert.deepEqual(s.skipped, { no_r: 1, no_tp: 1 });
+  assert.equal(s.families.combined.gate, false);
+  assert.deepEqual(Object.keys(s.families), [...AL_PM_GATE_FAMILIES, "combined"]);
+});
+
+// ---------------------------------------------------------------- the runner on node:sqlite
+
+function harness() {
+  resetAlPmShadowSchemaForTests();
+  const raw = new DatabaseSync(":memory:");
+  raw.exec(`CREATE TABLE omega_bridge (id INTEGER PRIMARY KEY, state TEXT);
+    CREATE TABLE omega_intents (id TEXT PRIMARY KEY, kind TEXT, payload TEXT, status TEXT, created_ms INTEGER, updated_ms INTEGER);
+    CREATE TABLE ea_deals (id INTEGER PRIMARY KEY AUTOINCREMENT, position_ticket INTEGER, side TEXT, volume REAL, entry_price REAL, exit_price REAL, closed_ms INTEGER);
+    CREATE TABLE omega_events (ms INTEGER, actor TEXT, action TEXT, detail TEXT);`);
+  const sqls = [];
+  const stmt = (sql, params = []) => ({
+    bind: (...a) => stmt(sql, a),
+    async run() { sqls.push(sql); const r = raw.prepare(sql).run(...params); return { success: true, meta: { changes: r.changes } }; },
+    async first() { sqls.push(sql); return raw.prepare(sql).get(...params) ?? null; },
+    async all() { sqls.push(sql); return { results: raw.prepare(sql).all(...params) }; },
+  });
+  const DB = { prepare: (sql) => stmt(sql), batch: async (list) => { for (const s of list) await s.run(); } };
+  return { raw, DB, sqls };
+}
+const EXEC = (positions) => JSON.stringify({ server: "Demo-Server", symbol: { name: "XAUUSD" }, connected: true, positions });
+const POSITION = { ticket: 7001, side: "BUY", volume: 0.01, open_price: 100, sl: 98, tp: 104, intent_id: "open:dec1:1", opened_ms: T0 };
+
+test("ALI1-5 record: per-bar context, decisions while open, outcomes at the close; R-only rows; writes only al_pm_shadow tables", async () => {
+  const { raw, DB, sqls } = harness();
+  raw.prepare("INSERT INTO omega_bridge (id, state) VALUES (1, ?)").run(EXEC([POSITION]));
+  raw.prepare("INSERT INTO omega_intents (id, kind, payload, status) VALUES (?, 'open', ?, 'done')").run("open:dec1:1", JSON.stringify({ entry: 100, sl: 98, tp: 104, r_dist: 2 }));
+  // the broker's M1: flat, then a run through TP1 (bar 2) to +3.5R (bar 4)
+  const path = [...Array(5).fill([100.6, 100.2, 100.4]), ...Array(4).fill([101, 100.4, 100.8]), [104.2, 100.8, 103.9], ...Array(5).fill([105, 103.6, 104.8]), ...Array(5).fill([107.3, 104.6, 107])];
+  const m1 = path.map(([h, l, c], i) => ({ t: T0 + i * M1, o: c, h, l, c }));
+  const pre = Array.from({ length: 75 }, (_, i) => ({ t: T0 - (75 - i) * M1, o: 100, h: 100.5, l: 99.5, c: 100 }));
+  const read = async () => ({ server: "Demo-Server", symbol: "XAUUSD", bars: [...pre, ...m1] });
+  const env = { DB, AL_INTEGRATION: "pm_shadow=record" };
+  const ctx = { veto_side: null, trend5m: { ...BULL, schema: "x" } };
+  // bar closes 1 and 2 with the position open
+  const r1 = await runAlPmShadow(env, { now: T0 + M5 + 8000, context: ctx, read });
+  assert.equal(r1.status, "recorded", JSON.stringify(r1));
+  await runAlPmShadow(env, { now: T0 + 2 * M5 + 8000, context: ctx, read });
+  // Omega closes at its TP inside bar 3: the position leaves the state, its deal arrives
+  raw.prepare("UPDATE omega_bridge SET state = ? WHERE id = 1").run(EXEC([]));
+  raw.prepare("INSERT INTO ea_deals (position_ticket, side, volume, entry_price, exit_price, closed_ms) VALUES (7001, 'BUY', 0.01, 100, 104, ?)").run(T0 + 2 * M5 + 30_000);
+  for (const k of [3, 4, 5]) await runAlPmShadow(env, { now: T0 + k * M5 + 8000, context: ctx, read });
+  const rows = raw.prepare("SELECT * FROM al_pm_shadow ORDER BY kind, family").all();
+  const outcomes = rows.filter((r) => r.kind === "outcome");
+  assert.deepEqual(outcomes.map((o) => o.family).sort(), [...AL_PM_FAMILIES].sort());
+  const of = (f) => outcomes.find((o) => o.family === f);
+  assert.deepEqual([of("veto").actual_r, of("veto").cf_r, of("veto").reason], [2, 2, "actual"], "no veto: the actual +2R");
+  assert.equal(of("tp1_hybrid").cf_r, 3.5, "the runner to TP2");
+  assert.equal(of("tp1_hybrid").delta_r, 1.5);
+  assert.equal(raw.prepare("SELECT COUNT(*) AS n FROM al_pm_shadow_ctx").get().n, 0, "context rows dropped once resolved");
+  assert.ok(rows.some((r) => r.kind === "decision" && r.family === "tp1_hybrid" && r.action === "lock_sl_plus"));
+  // R only: no price column, every number small
+  const cols = Object.keys(rows[0]);
+  for (const c of cols) assert.doesNotMatch(c, /price|entry|exit_px|sl$|tp$|open|close_px|server|account|login/i, c);
+  for (const r of rows) for (const k of ["would_stop_r", "actual_r", "cf_r", "delta_r", "actual_mae_r", "cf_mae_r", "added_dd_r"]) if (r[k] != null) assert.ok(Math.abs(r[k]) < 20, `${k} ${r[k]}`);
+  // writes: only al_pm_shadow and al_pm_shadow_ctx; omega_intents only read
+  const writes = sqls.filter((s) => !/^\s*SELECT/i.test(s));
+  for (const s of writes) assert.match(s, /\b(al_pm_shadow|al_pm_shadow_ctx|al_pm_shadow_at)\b/, s);
+  assert.ok(sqls.filter((s) => /omega_intents/.test(s)).every((s) => /^\s*SELECT/i.test(s)), "omega_intents is never written");
+  // the summary
+  const sum = await readAlPmShadowSummary(env, { now: T0 + 6 * M5 });
+  assert.equal(sum.families.tp1_hybrid.n, 1);
+  assert.equal(sum.families.tp1_hybrid.mean_delta_r, 1.5);
+  assert.equal(sum.tracking, 0);
+});
+
+test("ALI1-6 skips: no r_dist (manual) -> no_r once; stale or another broker's bars -> no_broker_bars, nothing computed", async () => {
+  const { raw, DB } = harness();
+  raw.prepare("INSERT INTO omega_bridge (id, state) VALUES (1, ?)").run(EXEC([{ ...POSITION, ticket: 7002, intent_id: "open:missing:1" }, { ...POSITION, ticket: 7003 }]));
+  raw.prepare("INSERT INTO omega_intents (id, kind, payload, status) VALUES (?, 'open', ?, 'done')").run("open:dec1:1", JSON.stringify({ entry: 100, sl: 98, tp: 104, r_dist: 2 }));
+  const env = { DB, AL_INTEGRATION: "pm_shadow=record" };
+  const stale = async () => ({ server: "Demo-Server", symbol: "XAUUSD", bars: [{ t: T0 - 60 * M1, o: 1, h: 1, l: 1, c: 1 }] });
+  const r = await runAlPmShadow(env, { now: T0 + M5 + 8000, context: {}, read: stale });
+  assert.deepEqual([r.status, r.reason], ["skipped", "no_broker_bars"]);
+  const other = async () => ({ server: "Other-Server", symbol: "XAUUSD", bars: [{ t: T0 + 4 * M1, o: 1, h: 1, l: 1, c: 1 }] });
+  assert.equal((await runAlPmShadow(env, { now: T0 + M5 + 8000, context: {}, read: other })).reason, "no_broker_bars");
+  assert.deepEqual(raw.prepare("SELECT ticket, reason FROM al_pm_shadow WHERE kind = 'skip'").all().map((x) => ({ ...x })), [{ ticket: 7002, reason: "no_r" }]);
+  assert.equal(raw.prepare("SELECT COUNT(*) AS n FROM al_pm_shadow WHERE kind = 'decision'").get().n, 0);
+});
+
+test("ALI1-7 off reads and computes nothing; on records like record; the module never commands Omega", async () => {
+  const touched = [];
+  const DB = new Proxy({}, { get: (_t, k) => { touched.push(k); throw new Error("no DB access when off"); } });
+  for (const v of [undefined, "", "pm_shadow=off", "signal_stamp=record", "pm_shadow=nonsense"]) {
+    assert.deepEqual(await runAlPmShadow({ DB, AL_INTEGRATION: v }, { read: () => { throw new Error("no read"); } }), { status: "off" }, String(v));
+    assert.equal((await readAlPmShadowSummary({ DB, AL_INTEGRATION: v })).mode, "off");
+  }
+  assert.deepEqual(touched, []);
+  const { DB: db } = harness();
+  assert.equal((await runAlPmShadow({ DB: db, AL_INTEGRATION: "pm_shadow=on" }, { read: async () => ({ bars: [] }) })).status, "idle", "on runs the record path (no position: idle)");
+  const src = readFileSync(new URL("../src/al-pm-shadow.mjs", import.meta.url), "utf8");
+  for (const word of ["planIntents", "withAttempt", "writeSettings", "sendOmegaTelegram", "omega-engine.mjs", "omega-broker.mjs"]) assert.ok(!src.includes(word), word);
+  assert.doesNotMatch(src, /(INSERT|UPDATE|DELETE)[^"`]*\bomega_/i, "no write to an omega_ table");
+  const view = readFileSync(new URL("../src/algo-labs-view.mjs", import.meta.url), "utf8");
+  assert.match(view, /runAlPmShadow\(env, \{ now, context: \{ veto_side: ctx\.evalRes\?\.veto_side \?\? null, trend5m: ctx\.contextRecord\.trend_signals\.reading \?\? null \} \}\)/, "only scale-free inputs from the feed context");
+});

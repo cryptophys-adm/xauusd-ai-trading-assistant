@@ -1008,6 +1008,66 @@ export function AlgoLabsView({ data, poll, tick = null, tickLive = false }: { da
         </div>
       </Panel>
 
+      {/* RFC #943 stage A: the Omega PM shadow (record only, R only; AL_INTEGRATION pm_shadow) */}
+      <Panel
+        title="Omega PM Shadow · Algo Labs rules on Omega's positions (R only)"
+        icon={<ShieldAlert className="h-3.5 w-3.5 text-ok" />}
+        right={<Badge tone={str(obj(data?.pm_shadow)?.mode) === "off" || !data?.pm_shadow ? "off" : "shadow"}>pm_shadow · {str(obj(data?.pm_shadow)?.mode) ?? "off"}</Badge>}
+      >
+        {(() => {
+          const ps = obj(data?.pm_shadow);
+          const fams = obj(ps?.families) ?? {};
+          const skipped = obj(ps?.skipped) ?? {};
+          const keys = Object.keys(fams);
+          if (!ps || str(ps.mode) === "off") return <Empty when="AL_INTEGRATION pm_shadow is off: nothing is read or computed.">Shadow off</Empty>;
+          const skipText = Object.entries(skipped).map(([k, v]) => `${k} ${v}`).join(" · ");
+          return (
+            <div className="flex flex-col gap-2">
+              <p className="text-[11.5px] leading-relaxed text-muted">
+                Counterfactual per rule family on Omega's closed positions, in R from each position's own entry and stop: the family's exit or Omega's actual one, whichever came first (the TP1 runner may outlive it). Record only; it never commands Omega. Gate (RFC #943): n ≥ 30, mean ΔR above 0 with sign-test p &lt; 0.05, added drawdown ≤ 1R.
+                {` Tracking ${num(ps.tracking) ? ps.tracking : 0} open.`}{skipText ? ` Skipped: ${skipText}.` : ""}
+              </p>
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left text-[11px]">
+                  <thead>
+                    <tr className="border-b border-white/10 text-muted">
+                      <th className="px-2 py-1.5 font-medium">Family</th>
+                      <th className="px-2 py-1.5 text-right font-medium">n (acted)</th>
+                      <th className="px-2 py-1.5 text-right font-medium">Actual R</th>
+                      <th className="px-2 py-1.5 text-right font-medium">Shadow R</th>
+                      <th className="px-2 py-1.5 text-right font-medium">Mean ΔR</th>
+                      <th className="px-2 py-1.5 text-right font-medium">Better / worse</th>
+                      <th className="px-2 py-1.5 text-right font-medium">Sign p</th>
+                      <th className="px-2 py-1.5 text-right font-medium">Worst added DD</th>
+                      <th className="px-2 py-1.5 text-right font-medium">Owner-modified</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {keys.map((k) => {
+                      const f = obj(fams[k]) ?? {};
+                      const d = num(f.mean_delta_r) ? f.mean_delta_r : null;
+                      return (
+                        <tr key={k} className="border-b border-white/5 text-fg-2">
+                          <td className="mono px-2 py-1.5 whitespace-nowrap">{k}{f.gate === false ? <span className="ml-1 text-muted">(info)</span> : null}</td>
+                          <td className="mono px-2 py-1.5 text-right">{f.n ?? 0} ({f.n_acted ?? 0})</td>
+                          <td className="mono px-2 py-1.5 text-right">{num(f.mean_actual_r) ? f.mean_actual_r : "—"}</td>
+                          <td className="mono px-2 py-1.5 text-right">{num(f.mean_cf_r) ? f.mean_cf_r : "—"}</td>
+                          <td className={`mono px-2 py-1.5 text-right font-semibold ${d == null ? "text-muted" : d > 0 ? "text-bull" : d < 0 ? "text-bear" : "text-muted"}`}>{d == null ? "—" : `${d > 0 ? "+" : ""}${d}R`}</td>
+                          <td className="mono px-2 py-1.5 text-right">{f.better ?? 0} / {f.worse ?? 0}</td>
+                          <td className="mono px-2 py-1.5 text-right">{num(f.sign_p) ? f.sign_p : "—"}</td>
+                          <td className="mono px-2 py-1.5 text-right">{num(f.worst_added_dd_r) ? `${f.worst_added_dd_r}R` : "—"}</td>
+                          <td className="mono px-2 py-1.5 text-right">{f.owner_modified ?? 0}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          );
+        })()}
+      </Panel>
+
       {/* Row 4: 2x2 Dual-Span OB Volume Matrix */}
       <Panel title="Dual-Span 5m OB Volume Matrix (Formation + Retest)" icon={<ShieldAlert className="h-3.5 w-3.5 text-ok" />}>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
