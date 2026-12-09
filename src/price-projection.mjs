@@ -39,6 +39,20 @@ export const PRIORITY_WEIGHTS = Object.freeze({
 });
 
 const PULLBACK_KINDS = new Set(["fvg", "order_block", "fibonacci", "band", "liquidity"]);
+/** F4: analyzeAmd states with a live box (a draw and an invalidation); the others give no level and no bias. */
+export const AMD_LIVE_STATES = Object.freeze(["MANIPULATION", "DISTRIBUTION"]);
+/**
+ * F4: detectHarmonicPatterns states that give no PRZ. A copy of src/harmonic-patterns.mjs HARMONIC_DEAD_STATES (this module
+ * may not import the detector: test/harmonic-patterns-mode.test.mjs HPM-4); test/price-projection.test.mjs F4-3 pins them equal.
+ */
+export const HARMONIC_DEAD_STATES = Object.freeze(["INVALIDATED", "EXPIRED"]);
+/** F4: detectPatterns statuses with a measured target (a breakout; "forming" has none). */
+export const PATTERN_TARGET_STATUSES = Object.freeze(["confirmed", "busted"]);
+/** Pure (F4): an analyzeAmd result's direction as the bias resolveRegimeBias reads ("bullish" / "bearish"), or null. */
+export function amdBiasOf(amd) {
+  if (!amd || typeof amd !== "object" || !AMD_LIVE_STATES.includes(amd.state)) return null;
+  return amd.direction > 0 ? "bullish" : amd.direction < 0 ? "bearish" : null;
+}
 const INVALIDATION_KINDS = new Set(["amd_invalidation", "band", "key_zone", "liquidity"]);
 
 const isNum = (x) => typeof x === "number" && Number.isFinite(x);
@@ -280,30 +294,33 @@ export function extractPlaneCandidates(plane, { keyZones = null, amd = null, cha
     push(mid, z.source_id ?? `key_zone:${side}_${idx + 1}`, "key_zone", z.label ?? `Key ${side} zone`);
   }
 
-  const amdObj = amd && typeof amd === "object" ? amd : (plane?.amd && typeof plane.amd === "object" ? plane.amd : null);
-  if (amdObj) {
-    const drawPx = amdObj.draw_price ?? amdObj.draw ?? amdObj.target;
-    const invPx = amdObj.invalidation_price ?? amdObj.invalidation;
-    push(drawPx, amdObj.draw_source_id ?? "amd:draw", "amd_draw", amdObj.draw_label ?? "AMD distribution draw");
-    push(invPx, amdObj.invalidation_source_id ?? "amd:invalidation", "amd_invalidation", amdObj.invalidation_label ?? "AMD invalidation");
+  // F4 (2026-12-08, #932): each source is read in the shape its real producer emits; nothing else is read.
+  //   AMD       src/amd-analyzer.mjs analyzeAmd: the draw is `distribution.draw_target`, the invalidation the sweep's
+  //             `manipulation.extreme_price`, only while `state` is MANIPULATION or DISTRIBUTION (INVALIDATED, EXPIRED,
+  //             ACCUMULATION and NONE give no level).
+  //   patterns  src/chart-patterns.mjs detectPatterns: `id`, `status` ("forming" | "confirmed" | "busted") and `target`
+  //             (the measured target of the side it broke out to; null while forming).
+  //   harmonics src/harmonic-patterns.mjs detectHarmonicPatterns (its result or its `patterns`): `pattern` (the id),
+  //             `state` (dead: INVALIDATED, EXPIRED) and `prz.prz_mid`.
+  // The chart plane (local-engines/producer/src/chart-plane.mjs buildChartPlane) carries none of the three, so there is
+  // no `plane.amd`, `plane.chart_patterns` or `plane.harmonics` fallback.
+  const amdObj = amd && typeof amd === "object" ? amd : null;
+  if (amdObj && AMD_LIVE_STATES.includes(amdObj.state)) {
+    push(amdObj.distribution?.draw_target, "amd:draw", "amd_draw", "AMD distribution draw");
+    push(amdObj.manipulation?.extreme_price, "amd:invalidation", "amd_invalidation", "AMD invalidation (the sweep's extreme)");
   }
 
-  const cpList = Array.isArray(chartPatterns) ? chartPatterns : (Array.isArray(plane?.chart_patterns) ? plane.chart_patterns : []);
+  const cpList = Array.isArray(chartPatterns) ? chartPatterns : [];
   for (const [idx, p] of cpList.slice(0, 4).entries()) {
-    if (!p || typeof p !== "object") continue;
-    if (p.confirmed === false || String(p.status ?? "").toLowerCase() === "invalidated") continue;
-    const farPx = p.far_target ?? p.target ?? p.measured_target;
-    const name = slug(p.pattern ?? p.name ?? `p${idx + 1}`, `p${idx + 1}`);
-    push(farPx, p.source_id ?? `chart_pattern:${name}_far`, "chart_pattern_far", p.label ?? `${p.pattern ?? p.name ?? "Pattern"} target`);
+    if (!p || typeof p !== "object" || !PATTERN_TARGET_STATUSES.includes(p.status)) continue;
+    const name = slug(p.id ?? `p${idx + 1}`, `p${idx + 1}`);
+    push(p.target, `chart_pattern:${name}_far`, "chart_pattern_far", `${p.name ?? p.id ?? "Pattern"} target`);
   }
 
-  const hList = Array.isArray(harmonics) ? harmonics : (Array.isArray(plane?.harmonics) ? plane.harmonics : []);
-  for (const [idx, h] of hList.slice(0, 4).entries()) {
-    if (!h || typeof h !== "object") continue;
-    if (String(h.status ?? "").toLowerCase() === "invalidated") continue;
-    const przMid = isNum(h.prz_mid) ? h.prz_mid : (isNum(h.prz?.mid) ? h.prz.mid : (isNum(h.prz?.low) && isNum(h.prz?.high) ? (h.prz.low + h.prz.high) / 2 : (isNum(h.d) ? h.d : null)));
-    const name = slug(h.pattern ?? h.name ?? `h${idx + 1}`, `h${idx + 1}`);
-    push(przMid, h.source_id ?? `harmonic:${name}_prz`, "harmonic_prz", h.label ?? `${h.pattern ?? h.name ?? "Harmonic"} PRZ`);
+  const hList = Array.isArray(harmonics) ? harmonics : (Array.isArray(harmonics?.patterns) ? harmonics.patterns : []);
+  for (const [idx, h] of hList.filter((x) => x && typeof x === "object" && !HARMONIC_DEAD_STATES.includes(x.state)).slice(0, 4).entries()) {
+    const name = slug(h.pattern ?? `h${idx + 1}`, `h${idx + 1}`);
+    push(h.prz?.prz_mid, `harmonic:${name}_prz`, "harmonic_prz", `${h.name ?? h.pattern ?? "Harmonic"} PRZ`);
   }
 
   return out;
@@ -546,8 +563,10 @@ export function buildPriceProjection({
   const horizons = HORIZON_GRIDS[tf] ?? HORIZON_GRIDS["15m"];
   const fan = buildProbabilisticFan({ close: dist.close, mu: dist.mu, sigma: dist.sigma, horizons });
   const mergedCandidates = [...extractPlaneCandidates(plane, { keyZones, amd, chartPatterns, harmonics }), ...(Array.isArray(candidates) ? candidates : [])];
-  const tvaSlope = plane?.bands?.tva?.slope ?? plane?.bands?.tva?.angle ?? null;
-  const amdBias = amd?.bias ?? amd?.direction ?? plane?.amd?.bias ?? plane?.amd?.direction ?? null;
+  // F4: the chart plane's TVA channel carries `slope_per_bar` (buildChartPlane's tvaChannel); analyzeAmd's `direction` is
+  // +1 / -1 / 0 and counts only while its state is live.
+  const tvaSlope = isNum(plane?.bands?.tva?.slope_per_bar) ? plane.bands.tva.slope_per_bar : null;
+  const amdBias = amdBiasOf(amd);
   const scenarios = buildConditionalScenarios({
     close: dist.close,
     atr: dist.atr,
