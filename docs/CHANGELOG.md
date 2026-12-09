@@ -5,6 +5,7 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-09
+- docs(lei): the LEI-D2 comment in `src/liquidity-lens.mjs` no longer says continuation entries "degraded expectancy across all TFs". It now matches the F5 (#932) report: negative on every timeframe in Phase 0, worse than reclaim-only on M15 and H4, and the H1 claim withdrawn. Comment only; no behaviour or hash change.
 - config(algo-labs): `TREND_SIGNALS_MODE` "on" in `wrangler.jsonc` (owner 2026-12-09, "set TREND_SIGNALS_MODE on"; after #936 F6 made the switch gate the engine). Trend Signals (5m) feed Algo Labs paper again: the trend validator's boost and climax veto, and the 0.01-lot TP1 momentum (SL+ extension). Paper only; no live path reads the switch (`src/trend-signals.mjs`). `LEI_CONTEXT_MODE` stays unset (off; it has no "on", LEI-D4). Rollback: "record" or remove the var. To keep the AI Worker at 127 of 128 text bindings (TB-1), `WEBHOOK_INGEST` is no longer set in `wrangler.jsonc`: its code default is the same "off", so nothing changes (`test/webhook-retirement.test.mjs` S3-1 now pins that production leaves it unset and no config says "on").
 
 ## 2026-12-08
