@@ -94,6 +94,9 @@
     "LIMIT_SIGNAL_MODE": "record",
     "LIMIT_RR_MODE": "record",
     "TREND_CONTINUATION_MODE": "record",
+    // F6 (#932, #936; owner 2026-12-09 "set TREND_SIGNALS_MODE on"): Trend Signals feed Algo Labs paper only (the trend
+    // validator and the 0.01-lot TP1 momentum). No live path reads it (src/trend-signals.mjs); "record" or removal undoes it.
+    "TREND_SIGNALS_MODE": "on",
     // RT1 (#734 P1, src/pm-refusal-throttle.mjs): record logs the refused modifies "on" would hold back; only the owner sets "on".
     "PM_REFUSAL_THROTTLE_MODE": "record",
     // CGE1 (owner 2026-12-04): every decision's range plans as cell evidence; record shows each cell both ways, on lets
@@ -159,8 +162,9 @@
     // Local-primary (owner decision 2026-11-05): approved local records drive the chain;
     // TradingView webhooks only calibrate the local engines, for example monthly.
     "INDICATOR_SOURCE": "local",
-    // S3 (2026-11-27): the TradingView alert webhooks are retired: POST /webhook answers 410 and stores nothing; "on" restores them.
-    "WEBHOOK_INGEST": "off",
+    // S3 (2026-11-27): the TradingView alert webhooks are retired: POST /webhook answers 410 and stores nothing. WEBHOOK_INGEST
+    // is left unset here (its code default is "off", src/webhook-retirement.mjs) to keep a text binding free (TB-1);
+    // setting it to "on" restores them.
     // TradingView cleanup (2026-11-27): the hourly CoinMarketCap USDT sampler, shadow only (src/cmc-usdt-shadow.mjs);
     // dormant without the CMC_API_KEY secret, "off" stops it.
     "CMC_USDT_SHADOW": "on",
