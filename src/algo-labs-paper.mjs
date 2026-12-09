@@ -863,6 +863,82 @@ export function stepMicroLotPaperTrade(
   return { ...next, changed };
 }
 
+// Record only (xauusd#903): the same paper trade with its target at +1R instead of TP1. A 180-day study (2026-12-09)
+// found TP1 at a median 2.15R while 32% of stopped trades had first reached +1R, and a fixed 1R target was the only
+// variant positive in and out of sample, too weakly to change the plan. So each closed paper trade also records what
+// that arm would have returned, and nothing reads it to decide, gate or size (test/algo-labs-shadow-1r.test.mjs S1R-6).
+// The arm keeps the trade's original stop and cost; its target is entry +1R. Closed 5m bars that open at or after the
+// fill are scanned up to the trade's close (stop first when one bar touches both). When none decides it, the arm made
+// +1R if the trade reached +1R (R or MFE); otherwise it shared the trade's own exit (veto, time stop, trail, a tick).
+export const ALGO_SHADOW_1R_VERSION = "algo_shadow_1r_v1";
+
+/** Pure: the record-only outcome of a closed paper trade with its target at +1R; null when it cannot be computed. */
+export function shadow1rOutcome(trade, closed5m = [], { costAtr = ALGO_LABS_RULES.estimated_cost_atr } = {}) {
+  const dir = trade?.side === "BUY" ? 1 : trade?.side === "SELL" ? -1 : 0;
+  const entry = Number(trade?.entry_price);
+  const stop = Number(trade?.stop_price);
+  const filledMs = trade?.filled_bar_ms == null ? NaN : Number(trade.filled_bar_ms);
+  const mainR = Number(trade?.realised_r);
+  const risk = (entry - stop) * dir;
+  if (!dir || !(risk > 0) || !finite(filledMs) || !finite(mainR)) return null;
+  const atr = finite(trade.atr_5m) && trade.atr_5m > 0 ? trade.atr_5m : risk;
+  const costR = (costAtr * atr) / risk;
+  const target = entry + dir * risk;
+  const closedMs = Date.parse(String(trade.closed_at ?? ""));
+  const out = (r, exit, bars) => ({ schema: ALGO_SHADOW_1R_VERSION, applied: false, target_r: 1, r: r3(r), exit, bars });
+  let bars = 0;
+  for (const b of Array.isArray(closed5m) ? closed5m : []) {
+    if (!finite(b?.close_ms) || b.close_ms - 300_000 < filledMs) continue;
+    if (Number.isFinite(closedMs) && b.close_ms > closedMs) continue;
+    bars += 1;
+    if (dir === 1 ? b.low <= stop : b.high >= stop) return out(-1 - costR, "stop", bars);
+    if (dir === 1 ? b.high >= target : b.low <= target) return out(1 - costR, "target", bars);
+  }
+  // Undecided by closed bars: the price reached +1R if the trade did (its R or its MFE, ticks included), and the stop
+  // cannot have come first, since the trade itself was still open then.
+  const reached = mainR >= 1 - costR || Number(trade.mfe_r) >= 1;
+  return reached ? out(1 - costR, "target", bars) : out(mainR, "shared_exit", bars);
+}
+
+/** Pure: `next` with meta_json.shadow_1r added when this step closes a filled trade; otherwise `next` unchanged. */
+export function withShadow1r(prev, next, closed5m = []) {
+  if (next?.status !== "CLOSED" || prev?.status === "CLOSED") return next;
+  const shadow = shadow1rOutcome(next, closed5m);
+  if (!shadow) return next;
+  let meta = {};
+  try {
+    meta = next.meta_json ? JSON.parse(next.meta_json) : {};
+  } catch {
+    meta = {};
+  }
+  return { ...next, meta_json: JSON.stringify({ ...meta, shadow_1r: shadow }) };
+}
+
+/** Pure: closed paper trades that carry the 1R arm, the trade's own R beside the arm's (record only, for the view). */
+export function shadow1rSummary(rows = []) {
+  const pairs = [];
+  for (const row of Array.isArray(rows) ? rows : []) {
+    if (row?.status !== "CLOSED" || !finite(Number(row.realised_r))) continue;
+    let s = null;
+    try {
+      s = row.meta_json ? JSON.parse(row.meta_json)?.shadow_1r : null;
+    } catch {
+      s = null;
+    }
+    if (s && finite(s.r)) pairs.push([Number(row.realised_r), s.r]);
+  }
+  const n = pairs.length;
+  const mean = (k) => (n ? r3(pairs.reduce((a, p) => a + p[k], 0) / n) : null);
+  const wins = (k) => (n ? r2((100 * pairs.filter((p) => p[k] > 0).length) / n) : null);
+  return {
+    schema: ALGO_SHADOW_1R_VERSION,
+    applied: false,
+    trades: n,
+    plan: { expectancy_r: mean(0), win_rate_pct: wins(0), total_r: n ? r3(pairs.reduce((a, p) => a + p[0], 0)) : 0 },
+    fixed_1r: { expectancy_r: mean(1), win_rate_pct: wins(1), total_r: n ? r3(pairs.reduce((a, p) => a + p[1], 0)) : 0 },
+  };
+}
+
 /** Steps a paper trade with the model it was opened under (standalone micro-lot, or the original 50% partial replay). */
 export function stepAlgoPaperTrade(trade, closed5mBars = [], opts = {}) {
   if (isMicroLotPaperTrade(trade)) return stepMicroLotPaperTrade(trade, closed5mBars, opts);
@@ -1230,7 +1306,8 @@ export async function readAlgoLabsPaperSummary(env, { now = Date.now(), currentP
           .prepare("SELECT * FROM algo_labs_paper_trades ORDER BY bar_close_ms DESC LIMIT 400")
           .all()
       )?.results ?? [];
-    return summarizePaperTrades(rows, { now, currentPrice });
+    // shadow_1r: record only, shown by the view; the engine reads only risk_state from this summary.
+    return { ...summarizePaperTrades(rows, { now, currentPrice }), shadow_1r: shadow1rSummary(rows) };
   } catch (e) {
     if (noTable(e)) return summarizePaperTrades([], { now, currentPrice });
     return summarizePaperTrades([], { now, currentPrice });
@@ -1271,7 +1348,7 @@ export async function algoLabsPaperStep(env, { now = Date.now(), evalBundle = nu
     const notifications = [];
     const vetoSide = bundle.evalRes?.veto_side ?? null;
     for (const row of openRows) {
-      const next = stepAlgoPaperTrade(row, bundle.closed5m, { vetoSide, liveTick, trend5m: bundle.trend5m ?? null });
+      const next = withShadow1r(row, stepAlgoPaperTrade(row, bundle.closed5m, { vetoSide, liveTick, trend5m: bundle.trend5m ?? null }), bundle.closed5m);
       if (!next.changed) continue;
       const upd = await db
         .prepare(
@@ -1484,7 +1561,7 @@ export async function stepActivePaperOnTick(env, { now = Date.now(), liveTick: t
     const bars = Array.isArray(closed5m) ? closed5m : [];
 
     for (const row of activeRows) {
-      const next = stepAlgoPaperTrade(row, bars, { liveTick });
+      const next = withShadow1r(row, stepAlgoPaperTrade(row, bars, { liveTick }), bars);
       const stillOpen = next.status === "PENDING_LIMIT" || next.status === "OPEN" || next.status === "BE_PROTECTED";
       if (stillOpen) remainingOpen += 1;
       if (!next.changed) continue;
