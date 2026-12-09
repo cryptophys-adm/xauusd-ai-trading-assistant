@@ -728,7 +728,8 @@ export async function readLiquidityState(env) {
 // ---------------------------------------------------------------- LEI-D1..D4 contextual H4 reclaim-only metadata (#895)
 // Owner decision 2026-12-07:
 //   LEI-D1: Extend src/liquidity-lens.mjs as contextual/filter metadata only (no standalone strategy agent).
-//   LEI-D2: Reclaim-only sweeps (exclude ACCEPTANCE_CONTINUATION, which degraded expectancy across all TFs).
+//   LEI-D2: Reclaim-only sweeps (exclude ACCEPTANCE_CONTINUATION: negative expectancy on every TF in Phase 0;
+//           worse than reclaim-only on M15/H4; the H1 "degraded" claim is withdrawn, F5 #932).
 //   LEI-D3: H4 contextual metadata focus (only TF positive IS/OOS & 2x cost stress in Phase 0), HOLD promotion until n >= 30 OOS.
 //   LEI-D4: Behind LEI_CONTEXT_MODE ("off" | "record", code default "off"); unwired from live decisions/execution.
 
