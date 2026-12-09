@@ -358,16 +358,17 @@ export function stepPaperTradeOnBars(
       if (slHitLive) {
         status = "CLOSED";
         closedAt = tickIso;
+        // F7 (#931 review): the stop fills at the tick that touched it (a gap through the stop fills worse, never at it).
         if (partialTaken) {
           const runnerR = dir === 1 ? (currentStop - entry) / risk : (entry - currentStop) / risk;
           exitReason = runnerR > 0.01 ? "TP1_TRAIL" : "TP1_BE";
-          realisedR = r3(partialPct * tp1R + (1 - partialPct) * Math.max(0, runnerR) - costR);
+          realisedR = r3(partialPct * tp1R + (1 - partialPct) * tickR - costR);
         } else if (beMoved) {
           exitReason = "BE_HIT";
-          realisedR = r3(-costR);
+          realisedR = r3(tickR - costR);
         } else {
           exitReason = "SL_HIT";
-          realisedR = r3(-1 - costR);
+          realisedR = r3(tickR - costR);
         }
       } else {
         const tp1HitLive = dir === 1 ? exitPx >= tp1 : exitPx <= tp1;
@@ -814,7 +815,9 @@ export function stepMicroLotPaperTrade(
     if (open()) {
       const tickR = dir === 1 ? (exitPx - entry) / risk : (entry - exitPx) / risk;
       track(tickR, -tickR);
-      if (dir === 1 ? exitPx <= s.stop : exitPx >= s.stop) close(s.stop, iso, stopReason());
+      // F7 (#931 review): a stop is a market order once touched; a tick that gapped through it fills at the tick, not
+      // at the stop (a target is a resting limit and keeps its price).
+      if (dir === 1 ? exitPx <= s.stop : exitPx >= s.stop) close(exitPx, iso, stopReason());
       else if (dir === 1 ? exitPx >= s.tp : exitPx <= s.tp) close(s.tp, iso, s.ext > 0 ? `TP${s.ext + 2}_HIT` : "TP2_HIT");
       else if (!s.partial && (dir === 1 ? exitPx >= tp1 : exitPx <= tp1)) tp1Decision(iso);
       else if (!s.be && tickR >= beTriggerR) {
@@ -1020,6 +1023,9 @@ export function summarizePaperTrades(rows = [], { now = Date.now(), currentPrice
     rolling30_trades: roll30.length,
     rolling30_expectancy_r: roll30Mean,
     global_demote_triggered: globalDemoteTriggered,
+    // F7 (#932): telemetry only. Nothing reads it to stop an entry (the mute and demotion rules, AL-EA-6 in #911,
+    // await the owner); the page must not read it as a block.
+    enforced: false,
   };
 
   const graduation = {
@@ -1127,7 +1133,9 @@ const CELL_NAME = Object.freeze({
  * Pure (AL-EA-7): formats concise English Telegram messages for real-time Algo Labs paper EA events.
  */
 export function formatAlgoPaperTelegram(eventKind, trade, extra = {}) {
-  const modeTag = String(extra.mode ?? "paper").toUpperCase();
+  // F7 (#932): every Algo Labs message says PAPER, whatever mode is passed: there is no order path, so a simulated
+  // trade is never labelled DEMO or LIVE in the chat the real alerts use.
+  const modeTag = "PAPER";
   const arrow = trade?.side === "BUY" ? "▲ BUY" : "▼ SELL";
   const cell = CELL_NAME[trade?.pattern_cell] ?? String(trade?.pattern_cell ?? "OB");
   const sdTag = Number(trade?.sd_confirmed) === 1 || trade?.sd_confirmed === true ? " (+S&D)" : "";
@@ -1156,12 +1164,59 @@ export function formatAlgoPaperTelegram(eventKind, trade, extra = {}) {
     tag = isTrail ? "STRUCTURE TRAIL" : partial ? "TP1 50% + BE" : "AUTO BE (+1R)";
     return `[Algo Labs 5m · ${modeTag}] ${tag} ${arrow}\nStop moved ${fmtPx(extra.prevStop)} → ${fmtPx(trade.current_stop)} | Runner → TP2 ${fmtPx(trade.tp2_price)}`;
   }
+  if (eventKind === "CANCELLED") {
+    return `[Algo Labs 5m · ${modeTag}] CANCELLED ${arrow} ${trade.order_type ?? "LIMIT"} · ${cell}${sess}\nPending limit withdrawn: ${extra.why ?? "Omega kill switch"}`;
+  }
   if (eventKind === "CLOSED") {
     const rVal = finite(trade.realised_r) ? `${trade.realised_r >= 0 ? "+" : ""}${Number(trade.realised_r).toFixed(2)}R` : "0.00R";
     const dayR = finite(extra.dailyR) ? ` | Day ${extra.dailyR >= 0 ? "+" : ""}${Number(extra.dailyR).toFixed(2)}R` : "";
     return `[Algo Labs 5m · ${modeTag}] CLOSED ${arrow} · ${trade.exit_reason ?? "CLOSED"} · ${rVal}\n${cell}${sdTag}${sess} | MFE +${r2(trade.mfe_r ?? 0)}R / MAE -${r2(trade.mae_r ?? 0)}R | Held ${trade.bars_held ?? 0}b${dayR}`;
   }
   return null;
+}
+
+/**
+ * Pure (F7, #932): why Algo Labs may not open a new paper trade now, or null. RFC #903 AL-D2: Algo Labs obeys Omega's
+ * kill, pause and event blackout, so its paper numbers match what could really have traded. `omegaGates` is
+ * readOmegaGates' { kill, kill_source, paused, blackout, blackout_reason }; unread gates refuse (fail closed). An
+ * entry whose spread-to-stop ratio was not measured (no fresh live tick) is refused too: the EA guard cannot pass it.
+ */
+export function algoPaperEntryBlock({ omegaGates = null, evalRes = null } = {}) {
+  if (!omegaGates || typeof omegaGates !== "object") return { reason: "omega_gates_unread", detail: "Omega's kill, pause and blackout could not be read" };
+  if (omegaGates.kill === true) return { reason: "omega_killed", detail: omegaGates.kill_source === "env" ? "EA_SIGNALS_ENABLED is false" : "Omega's kill switch is on" };
+  if (omegaGates.paused === true) return { reason: "omega_paused", detail: "Omega is paused" };
+  if (omegaGates.blackout === true) return { reason: "omega_blackout", detail: `event blackout${omegaGates.blackout_reason ? `: ${String(omegaGates.blackout_reason).slice(0, 160)}` : ""}` };
+  const ev = evalRes;
+  if (ev && (ev.action === "BUY" || ev.action === "SELL") && !finite(ev.ea_guard?.spread_to_sl_ratio)) {
+    return { reason: "spread_unmeasured", detail: "no fresh live tick, so the spread-to-stop guard could not be checked" };
+  }
+  return null;
+}
+
+/** F7: under Omega's kill switch a real EA's pending orders are withdrawn (disarmAll), so pending paper limits are too. */
+async function cancelPendingOnKill(db, rows, { now, omegaGates }) {
+  if (omegaGates?.kill !== true) return [];
+  const iso = new Date(now).toISOString();
+  const cancelled = [];
+  for (const row of rows) {
+    if (row.status !== "PENDING_LIMIT") continue;
+    const res = await db
+      .prepare("UPDATE algo_labs_paper_trades SET status = 'EXPIRED', closed_at = ?, exit_reason = 'OMEGA_KILLED', realised_r = 0 WHERE trade_key = ? AND status = 'PENDING_LIMIT'")
+      .bind(iso, row.trade_key)
+      .run();
+    if ((res?.meta?.changes ?? 1) > 0) cancelled.push({ ...row, status: "EXPIRED", closed_at: iso, exit_reason: "OMEGA_KILLED", realised_r: 0 });
+  }
+  return cancelled;
+}
+
+/**
+ * F7 (#931 review): the paper fills and exits are priced on the feed's ticks, the scale of the feed bars the entry,
+ * stop and targets come from. A bridge tick is the executor broker's quote, offset from the feed by the broker basis,
+ * so it is not used to fill or exit (it still serves the spread, where the offset cancels).
+ */
+export function paperPriceTick(liveTick) {
+  if (!liveTick || liveTick.source === "bridge") return null;
+  return liveTick;
 }
 
 /** Read-only paper ledger summary for GET /api/algo-labs. Never throws. */
@@ -1186,9 +1241,10 @@ export async function readAlgoLabsPaperSummary(env, { now = Date.now(), currentP
  * Isolated 5m cron step: updates open/pending paper trades on closed 5m bars and records
  * any newly triggered 5m Algo Labs setup. Inert when ALGO_LABS_MODE === "off". Never throws.
  */
-export async function algoLabsPaperStep(env, { now = Date.now(), evalBundle = null, liveTick = null, send = null } = {}) {
+export async function algoLabsPaperStep(env, { now = Date.now(), evalBundle = null, liveTick: tickIn = null, send = null, omegaGates = null } = {}) {
   const mode = algoLabsMode(env);
   if (mode === "off") return { status: "off", has_active_trade: false };
+  const liveTick = paperPriceTick(tickIn);
   const db = env?.DB;
   if (!db?.prepare) return { status: "no_db", has_active_trade: false };
   const notify = async (text) => {
@@ -1204,7 +1260,9 @@ export async function algoLabsPaperStep(env, { now = Date.now(), evalBundle = nu
 
     const existingRows =
       (await db.prepare("SELECT * FROM algo_labs_paper_trades ORDER BY bar_close_ms DESC LIMIT 400").all())?.results ?? [];
-    const openRows = existingRows.filter((r) => r.status === "PENDING_LIMIT" || r.status === "OPEN" || r.status === "BE_PROTECTED");
+    const cancelled = await cancelPendingOnKill(db, existingRows, { now, omegaGates });
+    for (const c of cancelled) await notify(formatAlgoPaperTelegram("CANCELLED", c, { why: "Omega kill switch" }));
+    const openRows = existingRows.filter((r) => (r.status === "PENDING_LIMIT" && !cancelled.some((c) => c.trade_key === r.trade_key)) || r.status === "OPEN" || r.status === "BE_PROTECTED");
 
     const bundle = evalBundle;
     if (!bundle || !bundle.closed5m?.length) return { status: "no_bars", has_active_trade: openRows.length > 0 };
@@ -1278,7 +1336,10 @@ export async function algoLabsPaperStep(env, { now = Date.now(), evalBundle = nu
     const ev = bundle.evalRes;
     const lastBar = bundle.closed5m.at(-1);
     let opened = null;
+    const entryBlock = algoPaperEntryBlock({ omegaGates, evalRes: ev });
+    const wouldOpen = Boolean(ev && (ev.action === "BUY" || ev.action === "SELL") && ev.plan);
     if (
+      !entryBlock &&
       ev &&
       (ev.action === "BUY" || ev.action === "SELL") &&
       ev.plan &&
@@ -1364,9 +1425,12 @@ export async function algoLabsPaperStep(env, { now = Date.now(), evalBundle = nu
     }
 
     return {
-      status: updated > 0 || opened ? "written" : "unchanged",
+      status: updated > 0 || opened || cancelled.length ? "written" : wouldOpen && entryBlock && !summary.risk_state.has_open_position ? "blocked" : "unchanged",
       updated,
       opened,
+      cancelled: cancelled.length,
+      // F7: why no new paper trade may open now (null when one may), in the step's state.
+      entry_block: entryBlock,
       has_active_trade: Boolean(opened) || summary.risk_state.has_open_position,
     };
   } catch (e) {
@@ -1379,11 +1443,12 @@ export async function algoLabsPaperStep(env, { now = Date.now(), evalBundle = nu
  * Zero KV or SMC/pattern rebuild overhead: queries only active rows in D1, evaluates resting orders
  * (Limit fill, SL, BE, TP1 50%, TP2) against live Bid/Ask, updates D1, and sends Telegram immediately.
  */
-export async function stepActivePaperOnTick(env, { now = Date.now(), liveTick = null, closed5m = null, send = null } = {}) {
+export async function stepActivePaperOnTick(env, { now = Date.now(), liveTick: tickIn = null, closed5m = null, send = null, omegaGates = null } = {}) {
   const mode = algoLabsMode(env);
   if (mode === "off") return { status: "off", has_active_trade: false };
   const db = env?.DB;
   if (!db?.prepare) return { status: "no_db", has_active_trade: false };
+  const liveTick = paperPriceTick(tickIn);
   if (!liveTick || !finite(liveTick.bid) || !finite(liveTick.ask)) {
     return { status: "no_tick", has_active_trade: null };
   }
@@ -1405,13 +1470,16 @@ export async function stepActivePaperOnTick(env, { now = Date.now(), liveTick = 
           .all()
       )?.results ?? [];
     if (!openRows.length) return { status: "idle", has_active_trade: false };
+    const cancelled = await cancelPendingOnKill(db, openRows, { now, omegaGates });
+    for (const c of cancelled) await notify(formatAlgoPaperTelegram("CANCELLED", c, { why: "Omega kill switch" }));
+    const activeRows = openRows.filter((r) => !cancelled.some((c) => c.trade_key === r.trade_key));
 
-    let updated = 0;
+    let updated = cancelled.length;
     let remainingOpen = 0;
     const notifications = [];
     const bars = Array.isArray(closed5m) ? closed5m : [];
 
-    for (const row of openRows) {
+    for (const row of activeRows) {
       const next = stepAlgoPaperTrade(row, bars, { liveTick });
       const stillOpen = next.status === "PENDING_LIMIT" || next.status === "OPEN" || next.status === "BE_PROTECTED";
       if (stillOpen) remainingOpen += 1;

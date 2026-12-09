@@ -18,7 +18,8 @@
 //     confirmed reclaim close <= 0.25 ATR(5m) from edge; SL behind OB + SL Liquidity Buffer.
 //   - Strictly price-free `algoLabsReading()` safe for Nexus telemetry & Aether.
 //
-// ALGO_LABS_MODE defaults to "off"; completely unwired from live Decision Engine & Omega in PR-AL0.
+// ALGO_LABS_MODE defaults to "off"; completely unwired from live Decision Engine & Omega in PR-AL0. Paper only (F7):
+// "demo" and "live" are refused at read time and run as "paper" (algoLabsModeState).
 
 import { unifiedZoneAhead } from "./algo-structure-frame.mjs";
 
@@ -120,10 +121,31 @@ export function evaluateEaExecutionGuard({ nowMs = null, spread = null, stopDist
   };
 }
 
-/** ALGO_LABS_MODE: "off" (default) | "paper" | "demo" | "live". */
+/**
+ * F7 (#932): Algo Labs is paper only (RFC #903: "isolated in paper/Demo before Live", PR-AL3 owner-clicked Live).
+ * There is no order path and no RFC phase gate for one, so any other mode is refused at read time: "demo" or "live"
+ * runs as "paper" with a warning line, so a simulated trade is never labelled DEMO or LIVE. Unknown values are "off".
+ */
+export const ALGO_LABS_RUNNABLE_MODES = Object.freeze(["off", "paper"]);
+
+/** ALGO_LABS_MODE as read: { mode ("off" | "paper"), requested, refused, warning }. */
+export function algoLabsModeState(env) {
+  const requested = String(env?.ALGO_LABS_MODE ?? "off").trim().toLowerCase();
+  if (ALGO_LABS_RUNNABLE_MODES.includes(requested)) return { mode: requested, requested, refused: false, warning: null };
+  if (ALGO_LABS_MODES.includes(requested)) {
+    return {
+      mode: "paper",
+      requested,
+      refused: true,
+      warning: `ALGO_LABS_MODE "${requested}" refused: Algo Labs is paper only until an RFC phase gate exists; running as paper.`,
+    };
+  }
+  return { mode: "off", requested, refused: requested !== "", warning: requested ? `ALGO_LABS_MODE "${requested}" is not a mode; Algo Labs is off.` : null };
+}
+
+/** ALGO_LABS_MODE: "off" (default) | "paper". "demo" and "live" are refused and read as "paper" (F7). */
 export function algoLabsMode(env) {
-  const v = String(env?.ALGO_LABS_MODE ?? "off").trim().toLowerCase();
-  return ALGO_LABS_MODES.includes(v) ? v : "off";
+  return algoLabsModeState(env).mode;
 }
 
 /** Selects the highest-priority actionable 5m OB Volume signal from a MarketStructureFrame. */
@@ -237,7 +259,7 @@ function evaluateSevenValidators(dir, frame5m, ctx = {}, rules = ALGO_LABS_RULES
     pass: !lensBlocked,
     hard_block: lensBlocked,
     boost: !lensBlocked && (leiAligned || (lens.reclaimed_sweep === true && (dir === 0 || lens.sweep_dir === dir))),
-    reason: lensBlocked ? "lens_b_health_block" : leiAligned ? `lei_h4_${leiH4.bias}` : "healthy",
+    reason: lensBlocked ? "lens_b_health_block" : leiAligned ? `lei_h4_${leiH4.bias}` : lens.measured === false ? "lens_b_unmeasured" : "healthy",
   };
 
   // 2. AMD Phase + GMI Absorption (directional-aware manipulation guard):

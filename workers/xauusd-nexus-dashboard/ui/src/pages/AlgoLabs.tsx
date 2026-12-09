@@ -559,6 +559,9 @@ export function AlgoLabsView({ data, poll, tick = null, tickLive = false }: { da
   const paperStats = obj(paper?.stats);
   const grad = obj(paper?.graduation);
   const selfDef = obj(paper?.self_defense);
+  // F7 (#932): paper only; a refused demo/live setting, and why no new paper trade may open now (Omega's gates).
+  const modeWarning = str(data?.mode_warning);
+  const entryBlock = obj(obj(data?.entry_gate)?.block);
   const vetoSide = str(data?.evaluation?.veto_side);
   const action = str(reading?.action) ?? "WAIT";
   const actionTone: Tone = action === "BUY" ? "bull" : action === "SELL" ? "bear" : "neutral";
@@ -599,7 +602,12 @@ export function AlgoLabsView({ data, poll, tick = null, tickLive = false }: { da
           <FlaskConical className="h-[18px] w-[18px] text-ok" />
           Algo Labs
         </h1>
-        <Badge tone={mode === "off" ? "off" : mode === "live" ? "bull" : "shadow"}>ALGO_LABS_MODE · {mode}</Badge>
+        <Badge tone={mode === "off" ? "off" : "shadow"}>ALGO_LABS_MODE · {mode === "off" ? "off" : "PAPER"}</Badge>
+        {mode !== "off" ? (
+          <Badge tone={entryBlock ? "late" : "ok"}>
+            {entryBlock ? `New paper entries held · ${str(entryBlock.reason) ?? "blocked"}` : "New paper entries open"}
+          </Badge>
+        ) : null}
         <Badge tone="late">Phase 0 · {str(data?.phase0_verdict) ?? "hold"}</Badge>
         {tick && num(tick.bid) && num(tick.ask) ? (
           <span className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] mono ${CHIP.ok}`}>
@@ -611,6 +619,8 @@ export function AlgoLabsView({ data, poll, tick = null, tickLive = false }: { da
         )}
         <Badge tone="plain">Read-only · never sent to Decision Engine or Omega</Badge>
       </div>
+      {modeWarning ? <p className="text-[12px] leading-relaxed text-late">{modeWarning}</p> : null}
+      {entryBlock && str(entryBlock.detail) ? <p className="text-[12px] leading-relaxed text-muted">Paper entries held: {str(entryBlock.detail)}.</p> : null}
       <p className="text-[12px] leading-relaxed text-muted">
         Deterministic 5m Technical Algo EA lab (RFC #903): single-pass Market Structure, full-zone Dual-Span OB Volume (formation + retest), streamlined S&amp;D + 2-layer Liquidity, 7 orthogonal validators, and forming + fit Harmonic/Chart Pattern geometry.
       </p>
@@ -834,7 +844,7 @@ export function AlgoLabsView({ data, poll, tick = null, tickLive = false }: { da
         right={
           <div className="flex flex-wrap items-center gap-1.5">
             <Badge tone={selfDef?.status === "demote_triggered" ? "fault" : selfDef?.status === "cell_muted" ? "late" : "ok"}>
-              Self-Defense · {str(selfDef?.status) ?? "healthy"}
+              Self-Defense · {str(selfDef?.status) ?? "healthy"}{selfDef?.enforced === false ? " · telemetry only" : ""}
             </Badge>
             <Badge tone={grad?.trades_ok ? "bull" : "plain"}>
               Trades {paperStats?.closed_trades ?? 0}/{grad?.min_trades ?? 100}

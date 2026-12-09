@@ -1,5 +1,9 @@
 export const ALGO_PAPER_SCHEMA: "cryptophys.algo-labs-paper.v1";
 export const ALGO_PAPER_RETENTION_DAYS: number;
+export type OmegaGates = { kill: boolean; kill_source?: string; paused: boolean; blackout: boolean; blackout_reason?: string | null };
+export function algoPaperEntryBlock(options?: { omegaGates?: OmegaGates | null; evalRes?: unknown }): { reason: string; detail: string } | null;
+export function paperPriceTick<T extends { source?: string }>(liveTick: T | null | undefined): T | null;
+export function formatAlgoPaperTelegram(eventKind: string, trade: unknown, extra?: Record<string, unknown>): string | null;
 export function ensureAlgoPaperSchema(db: unknown): Promise<void>;
 export function readAlgoLabsPaperSummary(env: unknown, options?: { now?: number; currentPrice?: number | null }): Promise<Record<string, unknown>>;
 export function algoLabsPaperStep(
@@ -7,8 +11,9 @@ export function algoLabsPaperStep(
   options?: {
     now?: number;
     evalBundle?: Record<string, unknown> | null;
-    liveTick?: { bid: number; ask: number; at_ms: number } | null;
+    liveTick?: { bid: number; ask: number; at_ms: number; source?: "feed" | "bridge" } | null;
     send?: ((text: string) => Promise<void>) | null;
+    omegaGates?: OmegaGates | null;
   }
 ): Promise<Record<string, unknown>>;
 export function stepActivePaperOnTick(
@@ -18,6 +23,7 @@ export function stepActivePaperOnTick(
     liveTick?: { bid: number; ask: number; at_ms: number } | null;
     closed5m?: unknown[] | null;
     send?: ((text: string) => Promise<void>) | null;
+    omegaGates?: OmegaGates | null;
   }
 ): Promise<Record<string, unknown>>;
 export function pruneAlgoLabsPaperTrades(env: unknown, options?: { now?: number }): Promise<Record<string, unknown>>;
