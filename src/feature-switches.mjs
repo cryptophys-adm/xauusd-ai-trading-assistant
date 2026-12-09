@@ -18,6 +18,7 @@
 // override is copied onto env as any other, and the copy names the keys it overrode (FEATURE_SWITCH_OVERRIDDEN), so the
 // order owner override > auto-revert > env is decided from the resolved env alone.
 
+import { parseAlIntegration, formatAlIntegration, AL_INTEGRATION_SURFACES, AL_INTEGRATION_MODES } from "./al-integration.mjs";
 import { PM_LINE_IDS } from "./pm-line-breaker.mjs";
 import { STRATEGY_VETO_IDS } from "./strategy-engine.mjs";
 
@@ -83,6 +84,10 @@ const barOf = (raw, { min, max, step }, fallback) => {
   const k = (n - min) / step;
   return Math.abs(k - Math.round(k)) < 1e-6 ? String(Math.round(n * 1e6) / 1e6) : fallback;
 };
+
+/** AL_INTEGRATION's values: "off" (every surface off) and every canonical surface=mode list (read-only row). */
+const AL_INTEGRATION_VALUES = Object.freeze(AL_INTEGRATION_SURFACES.reduce((acc, k) => acc.flatMap((p) => AL_INTEGRATION_MODES.map((m) => ({ ...p, [k]: m }))), [{}])
+  .map((p) => formatAlIntegration(p) || "off"));
 
 const entry = (e) => Object.freeze({
   era_switch: false, restarts_mode_evidence: false, emergency_stop: false, read_only: false, worker: "ai", write: "feature-switch", resolve: "env", config_only: [], hold: null, hold_value: "off", zone_hold: null, amd_metrics: null, number: null,
@@ -501,6 +506,15 @@ export const FEATURE_SWITCHES = Object.freeze([
     values: ["on", "record", "off"], default_value: "record", config_value: "record", read: (raw) => { const v = s(isSet(raw) ? raw : "record"); return v === "on" || v === "off" ? v : "record"; }
   }),
   entry({
+    // RFC #943 PR-ALI0 (src/al-integration.mjs): one list var for every Algo Labs integration surface (TB-1). Shown
+    // read-only: each surface moves to "on" only by the owner after its evidence gate (AL-D2a), through config.
+    key: "AL_INTEGRATION", label: "Algo Labs integration (RFC #943)", group: "agents", read_only: true,
+    description: "Algo Labs readings beside the live surfaces, each surface=mode (off | record | on, code default off): pm_shadow (stage A) runs Algo Labs' position-management rules as a counterfactual on open Omega positions and stores R only; signal_stamp (stage B) and witness (stage C) are not built yet. record never acts; nothing reads on until the owner flips a surface after its gate. Unknown surfaces or modes are off.",
+    values: AL_INTEGRATION_VALUES, default_value: "off", config_value: "pm_shadow=record",
+    read: (raw) => formatAlIntegration(parseAlIntegration(raw)) || "off",
+    toEnv: (v) => (v === "off" ? "" : v)
+  }),
+  entry({
     // PR-G2.1: src/decision-engine.mjs councilSkipBlockedEnabled.
     key: "COUNCIL_SKIP_BLOCKED", label: "Skip the council when both sides are blocked", group: "agents",
     description: "On: a bar whose long and short sides both fail their guardrails is a WAIT without a council call (skipped_both_sides_blocked), saving a model call. Off: the council is asked on every bar, blocked or not; it still cannot trade a blocked side.",
@@ -513,9 +527,10 @@ export const FEATURE_SWITCHES = Object.freeze([
     values: ["on", "off"], default_value: "on", config_value: "on", read: onUnlessOff
   }),
   entry({
+    // PR-ALI0 (#943): left to its code default ("on") in wrangler.jsonc to keep a text binding free (TB-1).
     key: "MODE_PROBATION", label: "Mode probation", group: "modes",
     description: "MS2: a switch to a mode with fewer than 31 live setups trades at half the risk on Omega's new orders of that mode until it passes or fails; off: full risk.",
-    values: ["on", "off"], default_value: "on", config_value: "on", read: onUnlessOff
+    values: ["on", "off"], default_value: "on", config_value: null, read: onUnlessOff
   }),
   // ---- Liquidity lens and calendar
   entry({
