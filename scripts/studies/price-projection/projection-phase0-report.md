@@ -4,10 +4,11 @@
 - **Source:** Real `OANDA:XAUUSD` closed candles from KV `market-data:v2:series` (`15m`: 2,000 bars; `1H`: 1,000 bars; `4H`: 500 bars; `1D`: 500 bars).
 - **Harness:** `scripts/price-projection-study.mjs` (`evaluateProjectionCalibration`, `synthetic: false`, SMC_V1 waypoints, closed-form log-normal CRPS vs ATR(14) random walk, waypoint ECE, chronological 5-fold purged K-fold).
 - **Machine-readable summary:** [`projection-phase0-summary.json`](./projection-phase0-summary.json) (verified price-free).
+- **Reproducibility (F5, #932, checked read-only 2026-12-08): every figure below is UNREPRODUCED.** The KV series are rolling (15m 2,000, 1h 1,000, 4h 500, 1D 500 candles), and on 2026-12-08 none still holds this study's window: 15m starts 2026-11-08 (the window starts 2026-11-05), 1h 2026-10-08 (2026-10-06), 4h 2026-08-13 (2026-08-12), 1D 2024-12-30 (2024-12-29). No D1 table archives these candles far enough back either (`ledger_bars_1m` from 2026-11-17; `corpus_bars` and `broker_bars_1m` from 2026-11-18). The figures agree with the committed JSON, but neither can be re-run. A future run is regenerated, read-only, with `node scripts/studies/phase0-regenerate.mjs --kv-dir <dir> --end <iso> --out-dir <dir> --check` (or `--fetch`), which states per timeframe whether the input still covers the window; only a complete window reproduces.
 
 ---
 
-## Per-Timeframe Calibration Results (`sigma_scale = 1.0` as built)
+## Per-Timeframe Calibration Results (`sigma_scale = 1.0` as built) (unreproduced)
 
 | Timeframe | Bars | Origins | `cov80` (Gate `[0.75, 0.85]`) | `cov50` (Gate `[0.45, 0.55]`) | CRPS Model (ATR) | CRPS RW (ATR) | CRPS Skill (Gate `> 0`) | Waypoint ECE (Gate `<= 0.05`) | Best `sigma_scale` | Verdict |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
