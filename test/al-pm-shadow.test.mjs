@@ -185,3 +185,69 @@ test("ALI1-7 off reads and computes nothing; on records like record; the module 
   const view = readFileSync(new URL("../src/algo-labs-view.mjs", import.meta.url), "utf8");
   assert.match(view, /runAlPmShadow\(env, \{ now, context: \{ veto_side: ctx\.evalRes\?\.veto_side \?\? null, trend5m: ctx\.contextRecord\.trend_signals\.reading \?\? null \} \}\)/, "only scale-free inputs from the feed context");
 });
+
+// ---------------------------------------------------------------- PR-ALI1b: the view's additive fields (positions, last_run, window_days, gate)
+
+import { positionKey, shadowGate, shadowPositions, lastRunOf, AL_PM_GATE } from "../src/al-pm-shadow.mjs";
+
+test("ALI1b-1 positions: opaque stable keys, R only, newest first, open / closed / skipped; no ticket and no price", () => {
+  assert.match(positionKey(7001), /^[0-9a-f]{8}$/);
+  assert.equal(positionKey(7001), positionKey("7001"), "stable");
+  assert.notEqual(positionKey(7001), positionKey(7002));
+  const closed = AL_PM_FAMILIES.map((f) => ({ ticket: 7001, side: "SELL", family: f, bars_held: 7, actual_r: 0.591, cf_r: f === "be_1r" || f === "combined" ? 0 : 0.591, delta_r: f === "be_1r" || f === "combined" ? -0.591 : 0, added_dd_r: 0, owner_modified: 0, reason: f === "be_1r" || f === "combined" ? "acted" : "actual", at_ms: T0 + 2 * M5 }))
+    .concat([{ ticket: 7004, side: "BUY", family: "veto", bars_held: 3, actual_r: -1, cf_r: -1, delta_r: 0, added_dd_r: 0, owner_modified: 0, reason: "actual", at_ms: T0 }]);
+  const skips = [{ ticket: 7002, side: "BUY", family: "*", reason: "no_r", owner_modified: 1, at_ms: T0 + M5 }, { ticket: 7004, side: "BUY", family: "tp1_hybrid", reason: "no_tp", owner_modified: 0, at_ms: T0 }];
+  const open = [{ ticket: 7003, side: "BUY", owner_modified: 0, bars: 4, last_bar_ms: T0 + 3 * M5 }];
+  const decisions = [{ ticket: 7003, family: "be_1r", action: "stop_to_be", would_stop_r: 0, bar_ms: T0 + 2 * M5 }];
+  const ps = shadowPositions({ closed, skips, open, decisions });
+  assert.deepEqual(ps.map((p) => [p.status, p.side]), [["open", "BUY"], ["closed", "SELL"], ["skipped", "BUY"], ["closed", "BUY"]]);
+  assert.deepEqual(ps[0].families.be_1r, { status: "pending", last_action: "stop_to_be", would_stop_r: 0, bars_held: 4, cf_r: null, delta_r: null, added_dd_r: null });
+  assert.deepEqual(ps[1].families.be_1r, { status: "acted", bars_held: 7, cf_r: 0, delta_r: -0.591, added_dd_r: 0 });
+  assert.equal(ps[1].families.veto.status, "actual");
+  assert.equal(ps[1].actual_r, 0.591);
+  assert.deepEqual([ps[2].reason, ps[2].owner_modified], ["no_r", true]);
+  assert.deepEqual(ps[3].families.tp1_hybrid, { status: "skipped", reason: "no_tp", bars_held: null, cf_r: null, delta_r: null, added_dd_r: null });
+  const text = JSON.stringify(ps);
+  assert.doesNotMatch(text, /"ticket"|700[1-4]|price|entry/, "no ticket, no price");
+  assert.equal(shadowPositions({ closed, skips, open, decisions }, { max: 2 }).length, 2);
+});
+
+test("ALI1b-2 gate: n acted against 30 (owner-modified out); the ALI-D3 figures once acted rows exist; passes only from 30", () => {
+  assert.deepEqual(AL_PM_GATE, { min_acted: 30, mean_delta_r_gt: 0, sign_p_lt: 0.05, max_added_dd_r: 1, decided: false });
+  const empty = shadowGate([]);
+  assert.deepEqual(empty.families.veto, { n_acted: 0, n_required: 30, enough: false, mean_delta_r: null, sign_p: null, worst_added_dd_r: null, passes: null });
+  const row = (delta, extra = {}) => ({ family: "veto", reason: "acted", owner_modified: 0, delta_r: delta, added_dd_r: 0.2, ...extra });
+  const few = shadowGate([row(0.5), row(-0.2), row(0.3, { owner_modified: 1 }), { ...row(0.9), reason: "actual" }]);
+  assert.deepEqual(few.families.veto, { n_acted: 2, n_required: 30, enough: false, mean_delta_r: 0.15, sign_p: 0.75, worst_added_dd_r: 0.2, passes: null });
+  const good = shadowGate(Array.from({ length: 30 }, (_, i) => row(i < 25 ? 0.4 : -0.1)));
+  assert.equal(good.families.veto.enough, true);
+  assert.ok(good.families.veto.sign_p < 0.05);
+  assert.equal(good.families.veto.passes, true);
+  assert.equal(shadowGate(Array.from({ length: 30 }, () => row(0.4, { added_dd_r: 1.5 }))).families.veto.passes, false, "drawdown over 1R fails");
+  assert.equal(shadowGate(Array.from({ length: 30 }, (_, i) => row(i % 2 ? 0.4 : -0.4))).families.veto.passes, false);
+  assert.ok(!("combined" in good.families), "combined is information, not a gate family");
+});
+
+test("ALI1b-3 last_run: no_broker_bars is a run status; the view carries last_run, window_days, positions and gate (record path only)", async () => {
+  assert.deepEqual(lastRunOf({ status: "skipped", reason: "no_broker_bars" }).status, "no_broker_bars");
+  assert.deepEqual(lastRunOf({ status: "recorded" }), { status: "recorded", reason: null });
+  assert.deepEqual(lastRunOf({ status: "failed", error: "x" }), { status: "failed", reason: "error" });
+  const { raw, DB, sqls } = harness();
+  raw.prepare("INSERT INTO omega_bridge (id, state) VALUES (1, ?)").run(EXEC([POSITION]));
+  raw.prepare("INSERT INTO omega_intents (id, kind, payload, status) VALUES (?, 'open', ?, 'done')").run("open:dec1:1", JSON.stringify({ entry: 100, sl: 98, tp: 104, r_dist: 2 }));
+  const env = { DB, AL_INTEGRATION: "pm_shadow=record" };
+  const stale = async () => ({ server: "Demo-Server", symbol: "XAUUSD", bars: [{ t: T0 - 60 * M1, o: 1, h: 1, l: 1, c: 1 }] });
+  const r = await runAlPmShadow(env, { now: T0 + M5 + 8000, context: {}, read: stale });
+  assert.deepEqual([r.status, r.reason], ["skipped", "no_broker_bars"], "the runner's own result is unchanged");
+  const v = await readAlPmShadowSummary(env, { now: T0 + M5 + 9000 });
+  assert.deepEqual([v.last_run.status, v.window_days], ["no_broker_bars", 90]);
+  assert.equal(v.last_run.at, new Date(T0 + M5 + 8000).toISOString());
+  assert.deepEqual(v.positions.map((p) => [p.status, p.side]), [["open", "BUY"]]);
+  assert.equal(v.gate.families.veto.n_required, 30);
+  assert.ok(Array.isArray(v.skipped) === false && typeof v.families === "object", "the earlier fields stay");
+  assert.doesNotMatch(JSON.stringify(v), /"ticket"|7001/);
+  for (const s of sqls.filter((x) => !/^\s*SELECT/i.test(x))) assert.match(s, /\bal_pm_shadow(_ctx|_at)?\b/, s);
+  // off: the additive fields are present and empty
+  const off = await readAlPmShadowSummary({ DB, AL_INTEGRATION: "" });
+  assert.deepEqual([off.mode, off.window_days, off.positions, off.last_run], ["off", 90, [], null]);
+});

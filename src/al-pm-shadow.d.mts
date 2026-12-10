@@ -11,3 +11,12 @@ export function shadowSummary(outcomes?: unknown[], skips?: unknown[]): Record<s
 export function runAlPmShadow(env: unknown, options?: { now?: number; context?: unknown; read?: unknown }): Promise<Record<string, unknown>>;
 export function readAlPmShadowSummary(env: unknown, options?: { now?: number }): Promise<Record<string, unknown>>;
 export function pruneAlPmShadow(env: unknown, options?: { now?: number }): Promise<Record<string, unknown>>;
+export const AL_PM_GATE: Readonly<{ min_acted: number; mean_delta_r_gt: number; sign_p_lt: number; max_added_dd_r: number; decided: boolean }>;
+export const AL_PM_POSITIONS_MAX: number;
+export function positionKey(ticket: number | string): string;
+export function lastRunOf(res: unknown): { status: string; reason: string | null };
+export function shadowGate(outcomes?: unknown[]): { thresholds: Record<string, unknown>; families: Record<string, Record<string, unknown>> };
+export function shadowPositions(
+  rows?: { closed?: unknown[]; skips?: unknown[]; open?: unknown[]; decisions?: unknown[] },
+  options?: { max?: number }
+): Array<Record<string, unknown>>;
