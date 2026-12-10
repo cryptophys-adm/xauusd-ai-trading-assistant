@@ -21,6 +21,7 @@ import { Badge, ChartCredit, Dot, Empty, Hint, Kpi, Panel, Skeleton } from "../c
 import { ExitConfirmModal, type ExitTargetPosition } from "../components/ExitConfirmModal";
 import OmegaWhy from "../components/OmegaWhy";
 import PmLines from "../components/PmLines";
+import OmegaPmShadowLine from "../components/OmegaPmShadowLine";
 import { ConnectionMessage, RecoveryHeldChip, RecoveryHeldLine, ServerCheckLine } from "../components/OmegaStatus";
 import { recoveryHeldOf, savedMsg, serverCheckOf, type ConnectionMsg } from "../lib/omegaStatus";
 import { CHART_READ, get } from "../lib/api";
@@ -1792,6 +1793,9 @@ export default function Omega() {
                   ))}
                 </div>
               ) : null}
+
+              {/* RFC #943 stage A: one line from Algo Labs' PM shadow (record only, R only; its own read, never awaited here), components/OmegaPmShadowLine.tsx */}
+              <OmegaPmShadowLine />
 
               {/* Classic Windows MT5 Gray/Obsidian Account Summary Footer Row */}
               <div className="mono flex flex-wrap items-center justify-between gap-3 border-t border-white/10 bg-bar px-3.5 py-2 text-[11.5px]">

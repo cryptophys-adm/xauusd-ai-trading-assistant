@@ -193,3 +193,42 @@ export function stripMarks(p: PmPosition): PmMark[] {
 }
 /** A bar's place on the strip as a share of its width (0 to 100). */
 export const barPct = (bar: number): number => Math.max(0, Math.min(100, (bar / PM_HORIZON_BARS) * 100));
+
+// ---------------------------------------------------------------- the Omega page's one line (owner "setujui", 2026-12-10)
+
+/** The Omega page's link to the section: the hash route's first part names the page, the second the section's anchor. */
+export const PM_SHADOW_HREF = "/#/algo-labs/pm-shadow";
+export const PM_LINE_HINT = "Record only: what Algo Labs' management rules would have done on Omega's own positions, in R. Nothing here acts on Omega, and this page does not wait for it: the line has its own read of GET /api/algo-labs. The full view is the PM shadow section on the Algo Labs page.";
+/** The line's state: hidden before the first answer; unread (a failed read, said quietly); absent (no pm_shadow in the read); off; record. */
+export type PmLineState = "hidden" | "unread" | "absent" | "off" | "record";
+export type PmLinePart = { text: string; tone: "plain" | "ok" | "fault" | "late" | "muted" };
+export type PmLineView = { state: PmLineState; parts: PmLinePart[] };
+
+/**
+ * The one line on the Omega page from GET /api/algo-labs (the whole body) or its failed read. R only: the closed
+ * positions in the window, the gate family whose mean ΔR is the largest either way, the collecting count, "gate not
+ * decided yet" while the thresholds are a draft (never passes, meets or graduated), and a run that did not record.
+ */
+export function pmLineOf(body: unknown, error: string | null = null): PmLineView {
+  const b = obj(body);
+  if (!b) return error ? { state: "unread", parts: [{ text: "not read just now; Omega does not depend on it", tone: "muted" }] } : { state: "hidden", parts: [] };
+  const v = pmShadowOf(b.pm_shadow);
+  if (!v) return { state: "absent", parts: [{ text: "not in this read", tone: "muted" }] };
+  if (v.mode === "off") return { state: "off", parts: [{ text: "off: AL_INTEGRATION pm_shadow is off, so nothing is recorded", tone: "muted" }] };
+  const parts: PmLinePart[] = [];
+  const days = v.windowDays != null ? ` in ${v.windowDays} d` : "";
+  parts.push({ text: v.closedInWindow ? `${v.closedInWindow} closed position${v.closedInWindow === 1 ? "" : "s"}${days}` : "no closed Omega position yet", tone: "plain" });
+  if (v.open) parts.push({ text: `${v.open} open, tracking`, tone: "plain" });
+  const moved = v.rows.filter((r) => r.gate && r.meanDelta != null && r.n > 0).sort((x, y) => Math.abs(y.meanDelta as number) - Math.abs(x.meanDelta as number))[0];
+  if (moved) parts.push({ text: `largest mean ΔR ${moved.key} ${rText(moved.meanDelta)}`, tone: (moved.meanDelta as number) > 0 ? "ok" : (moved.meanDelta as number) < 0 ? "fault" : "plain" });
+  const gates = v.rows.filter((r) => r.gate).map((r) => r.gate as PmGateRow);
+  if (gates.length) {
+    const enough = gates.filter((g) => g.enough).length;
+    parts.push(enough
+      ? { text: `${enough} of ${gates.length} families have ${v.thresholds.min_acted}+ acted`, tone: "plain" }
+      : { text: `collecting ${Math.max(...gates.map((g) => g.nActed))}/${v.thresholds.min_acted}`, tone: "muted" });
+  }
+  if (!v.decided) parts.push({ text: "gate not decided yet", tone: "muted" });
+  if (v.lastRun && !v.lastRun.ok) parts.push({ text: `last run ${v.lastRun.word}`, tone: "late" });
+  return { state: "record", parts };
+}

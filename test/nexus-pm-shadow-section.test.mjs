@@ -181,7 +181,7 @@ test("PS6 the off, no-bars, failed and unread states", { skip: NO_UI_DEPS }, asy
 
 test("PS7 Algo Labs mounts the section in place of the old table; no POST anywhere in it", () => {
   const page = read("workers/xauusd-nexus-dashboard/ui/src/pages/AlgoLabs.tsx");
-  assert.match(page, /import \{ PmShadowSection \} from "\.\.\/components\/PmShadowSection";/);
+  assert.match(page, /import \{ (?:PM_SHADOW_ANCHOR, )?PmShadowSection \} from "\.\.\/components\/PmShadowSection";/);
   assert.match(page, /<PmShadowSection d=\{data\?\.pm_shadow\} \/>/);
   assert.doesNotMatch(page, /Omega PM Shadow · Algo Labs rules/);
   for (const f of ["components/PmShadowSection.tsx", "lib/pmShadow.ts"]) {
