@@ -31,15 +31,15 @@ async function ui() {
   return bundled;
 }
 
-// The canonical menu (the doc's Menu table): group, label, route, key.
+// The canonical menu (the doc's Menu table, reordered by importance in NO1, owner 2026-12-10): group, label, route, key.
 const MENU = [
   ["Command", [["War Room", "/#/", ""], ["Councils", "/#/councils", "councils"], ["Decision Journal", "/#/audit", "audit"]]],
   ["Execution", [["Omega", "/#/omega", "omega"], ["Risk Gates", "/#/gating", "gating"]]],
-  ["Fundamental", [["News", "/#/news", "news"], ["Analysis", "/#/fundamental-analysis", "fundamental-analysis"], ["Economic Calendar", "/#/calendar", "calendar"], ["Macro Room", "/#/correlations", "correlations"]]],
-  ["Technical", [["Analysis", "/#/technical-analysis", "technical-analysis"], ["Market Structure", "/#/structure", "structure"], ["Supply & Demand", "/#/zones", "zones"], ["Liquidity", "/#/liquidity", "liquidity"], ["AMD Cycle", "/#/amd", "amd"], ["Opening Range (ORB)", "/#/orb", "orb"], ["Chart Patterns", "/#/patterns", "patterns"], ["Harmonics", "/#/harmonics", "harmonics"], ["Algo Labs", "/#/algo-labs", "algo-labs"]]],
-  ["Intelligence", [["Aether", "/#/aether", "aether"], ["Strategy Agents", "/#/strategy", "strategy"], ["Model Lab", "/#/model", "model"], ["Neuron Budget", "/#/neurons", "neurons"]]],
+  ["Technical", [["Analysis", "/#/technical-analysis", "technical-analysis"], ["Algo Labs", "/#/algo-labs", "algo-labs"], ["Market Structure", "/#/structure", "structure"], ["Supply & Demand", "/#/zones", "zones"], ["Liquidity", "/#/liquidity", "liquidity"], ["AMD Cycle", "/#/amd", "amd"], ["Chart Patterns", "/#/patterns", "patterns"], ["Harmonics", "/#/harmonics", "harmonics"], ["Opening Range (ORB)", "/#/orb", "orb"]]],
+  ["Fundamental", [["Economic Calendar", "/#/calendar", "calendar"], ["News", "/#/news", "news"], ["Analysis", "/#/fundamental-analysis", "fundamental-analysis"], ["Macro Room", "/#/correlations", "correlations"]]],
   ["Analytics", [["Performance", "/#/performance", "performance"], ["Signal Scorecards", "/#/scorecards", "scorecards"], ["Shadow Testing", "/#/shadow", "shadow"]]],
-  ["System", [["System Health", "/#/status", "status"], ["Data Feeds", "/#/feeds", "feeds"], ["Alerts", "/#/alerts", "alerts"], ["Feature Switches", "/#/switches", "switches"]]]
+  ["Intelligence", [["Aether", "/#/aether", "aether"], ["Strategy Agents", "/#/strategy", "strategy"], ["Model Lab", "/#/model", "model"], ["Neuron Budget", "/#/neurons", "neurons"]]],
+  ["System", [["System Health", "/#/status", "status"], ["Feature Switches", "/#/switches", "switches"], ["Alerts", "/#/alerts", "alerts"], ["Data Feeds", "/#/feeds", "feeds"]]]
 ];
 // Every route and key before N1 (the 25 items of the seven flat groups): none may change (bookmarks, Telegram links).
 const OLD_ROUTES = ["", "status", "feeds", "omega", "gating", "councils", "performance", "scorecards", "shadow", "calendar", "correlations", "aether", "model", "strategy", "orb", "patterns", "harmonics", "structure", "liquidity", "zones", "amd", "neurons", "audit", "alerts", "switches"];
