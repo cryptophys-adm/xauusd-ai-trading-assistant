@@ -2,14 +2,17 @@
 // (`cryptophys.algo-labs-view.v1`). Reads closed feed bars from KV (5m, 15m, 1H, 4H) and
 // Lens B state; zero writes, zero DDL, no broker/account fields, never read by Decision Engine or Omega.
 
-import { buildMarketStructureFrame } from "./algo-structure-frame.mjs";
-import { algoLabsMode, evaluateAlgoLabs5m, algoLabsReading } from "./algo-labs-engine.mjs";
-import { detectH4ReclaimContext, leiContextReading, readLiquidityState } from "./liquidity-lens.mjs";
-import { computeTrendSignals, trendSignalsReading } from "./trend-signals.mjs";
+import { runAlPmShadow, readAlPmShadowSummary } from "./al-pm-shadow.mjs";
+import { ALGO_FRAME_MAX_BARS, buildMarketStructureFrame } from "./algo-structure-frame.mjs";
+import { algoLabsModeState, evaluateAlgoLabs5m, algoLabsReading } from "./algo-labs-engine.mjs";
+import { detectH4ReclaimContext, leiContextReading, leiContextMode, readLiquidityState, LIQUIDITY_STATE_FRESH_MS, SWEEP_WITH_MAX_AGE_MIN } from "./liquidity-lens.mjs";
+import { readOmegaGates, readControl, killPauseOf } from "./ea-signal.mjs";
+import { computeTrendSignals, trendSignalsReading, trendSignalsMode } from "./trend-signals.mjs";
 import { analyzeAmd } from "./amd-analyzer.mjs";
 import { openingRanges, rangeBreakout, sessionRangeReading, h1AtrOf15 } from "./opening-range.mjs";
 import { dsEvidence } from "./zone-types.mjs";
-import { readAlgoLabsPaperSummary, algoLabsPaperStep, stepActivePaperOnTick } from "./algo-labs-paper.mjs";
+import { readAlgoLabsPaperSummary, algoLabsPaperStep, stepActivePaperOnTick, algoPaperEntryBlock } from "./algo-labs-paper.mjs";
+import { algoNoiseReading } from "./algo-labs-noise.mjs";
 
 export const ALGO_LABS_VIEW_SCHEMA = "cryptophys.algo-labs-view.v1";
 const SYMBOL = "OANDA:XAUUSD";
@@ -17,6 +20,71 @@ const DRAW_BARS = 220;
 
 const finite = (v) => typeof v === "number" && Number.isFinite(v);
 const r2 = (v) => (finite(v) ? Math.round(v * 100) / 100 : null);
+
+/** F7: a live tick is used for the spread guard only while it is this fresh. */
+export const ALGO_TICK_FRESH_MS = 60_000;
+
+/**
+ * Pure (F7, #932): lens B's health for the Algo Labs gate, read from the fields its producer writes
+ * (src/lens-steps.mjs stores { at_ms, facts } at KV liquidity:state:v1; src/liquidity-lens.mjs liquidityFacts sets
+ * facts.spread_spike, facts.thin, facts.excluded "rollover_quarantine" and facts.sweep { side, age_min, reclaimed }).
+ * The gate read top-level spread_spike / thin_market / rollover and liqState.sweep, keys the state never has, so it
+ * never blocked and never boosted. A missing, stale or unavailable state is "unmeasured": no block (Omega trades without
+ * the lens then too), and the reason says so.
+ */
+export function lensBHealthOf(liqState, { now = Date.now() } = {}) {
+  const facts = liqState?.facts;
+  const fresh = finite(liqState?.at_ms) && now - liqState.at_ms <= LIQUIDITY_STATE_FRESH_MS && facts?.available === true;
+  if (!fresh) {
+    return { measured: false, spread_spike: false, thin_market: false, rollover: false, reclaimed_sweep: false, sweep_dir: 0, reason: !liqState ? "lens_b_no_state" : facts?.available !== true ? "lens_b_unavailable" : "lens_b_stale" };
+  }
+  const sw = facts.sweep;
+  const ageMin = finite(sw?.age_min) ? sw.age_min + Math.round((now - liqState.at_ms) / 60_000) : null;
+  const sweepFresh = sw?.reclaimed === true && ageMin != null && ageMin <= SWEEP_WITH_MAX_AGE_MIN;
+  const out = {
+    measured: true,
+    spread_spike: facts.spread_spike === true,
+    thin_market: facts.thin === true,
+    rollover: facts.excluded === "rollover_quarantine",
+    reclaimed_sweep: sweepFresh,
+    sweep_dir: !sweepFresh ? 0 : sw.side === "sell_side" ? 1 : sw.side === "buy_side" ? -1 : 0,
+  };
+  out.reason = out.spread_spike ? "lens_b_spread_spike" : out.thin_market ? "lens_b_thin" : out.rollover ? "lens_b_rollover" : "lens_b_healthy";
+  return out;
+}
+
+/**
+ * Pure (F7): the live spread for the EA guard's spread-to-stop ratio, in the feed's price units (ask − bid; a broker
+ * basis offset cancels), from a tick no older than ALGO_TICK_FRESH_MS; null when none (the guard then cannot measure).
+ * The lens state carries only a ratio to the hour's median, never a spread in price, so it cannot stand in.
+ */
+export function liveSpreadOf(liveTick, { now = Date.now() } = {}) {
+  if (!liveTick || !finite(liveTick.bid) || !finite(liveTick.ask) || liveTick.ask < liveTick.bid) return null;
+  if (!finite(liveTick.at_ms) || Math.abs(now - liveTick.at_ms) > ALGO_TICK_FRESH_MS) return null;
+  return r2(liveTick.ask - liveTick.bid);
+}
+
+/**
+ * F6 (#932): runs Trend Signals (5m) and the LEI H4 context only when their switch is not "off". Returns
+ * { trend_signals: { mode, fed, raw, reading }, lei_context: { mode, fed, raw, reading } }; raw and reading are null
+ * when off. `fed` says whether Algo Labs uses it: trend signals only at "on", LEI never (it has no "on").
+ */
+export function algoContextRecord(env, { raw5m = [], raw4h = [], now = Date.now() } = {}) {
+  const tsMode = trendSignalsMode(env);
+  const leiMode = leiContextMode(env);
+  const tsRaw = tsMode === "off" ? null : computeTrendSignals(raw5m.slice(-300), { timeframe: "5m", nowMs: now });
+  const leiRaw = leiMode === "off" ? null : detectH4ReclaimContext(raw4h.slice(-120), { nowMs: now });
+  return {
+    trend_signals: { mode: tsMode, fed: tsMode === "on", raw: tsRaw, reading: tsRaw ? trendSignalsReading(tsRaw) : null },
+    lei_context: { mode: leiMode, fed: false, raw: leiRaw, reading: leiRaw ? leiContextReading(leiRaw, env) : null },
+  };
+}
+
+/** Pure: the price-free part of algoContextRecord (no raw analysis), for the view and a paper trade's meta. */
+export function contextRecordOf(rec) {
+  const part = (x) => ({ mode: x?.mode ?? "off", fed: x?.fed === true, reading: x?.reading ?? null });
+  return { trend_signals: part(rec?.trend_signals), lei_context: part(rec?.lei_context) };
+}
 
 /**
  * Pure: extracts a strictly price-only live tick snapshot for the PushHub `algo-tick` topic.
@@ -254,6 +322,15 @@ function toChartBars(rawBars, nowMs) {
   out.sort((a, b) => a.time - b.time);
   return out.slice(-DRAW_BARS);
 }
+
+/**
+ * Closed 15m and 1H bars each HTF frame analyses. The MTF hierarchy (evaluateMtfHierarchy) reads the swing-tier
+ * trend, whose pivots are confirmed only 50 bars later (the swing lookback) and need a BOS after that, so a
+ * short window leaves swing_dir at 0 and every 5m setup passes as with_trend. On 180 days of XAUUSD (2026-06-11 to
+ * 2026-12-08) the 1H swing trend was set on 38% of bars with 240 bars and on 100% with 500; the 15m one on 61% with
+ * 300 and on 93% with 500. The KV series keeps 2000 x 15m and 1000 x 1H, so the full analysis window is available.
+ */
+export const ALGO_LABS_HTF_BARS = ALGO_FRAME_MAX_BARS;
 
 function summarizeTf(frame) {
   if (!frame || frame.available !== true) return { available: false, swing_dir: 0, internal_dir: 0, location: null, pd_pct: null };
@@ -500,8 +577,9 @@ function buildOrbDraw(bars15m, chartTimes, atrH1, nowMs) {
   return { sessions, active_width_atr: activeWidthAtr, active_session: activeSession };
 }
 
-async function computeAlgoLabsContext(env, { now = Date.now() } = {}) {
-  const mode = algoLabsMode(env);
+async function computeAlgoLabsContext(env, { now = Date.now(), liveTick = null } = {}) {
+  const modeState = algoLabsModeState(env);
+  const mode = modeState.mode;
   const kv = env?.SIGNAL_CACHE;
   const [raw5m, raw15m, raw1h, raw4h, liqState, hud15, hud60, hud240] = await Promise.all([
     kvSeries(kv, "5m"),
@@ -518,8 +596,8 @@ async function computeAlgoLabsContext(env, { now = Date.now() } = {}) {
   const closed15m = normClosedBars(raw15m, 900_000, now, 160);
   const closed1h = normClosedBars(raw1h, 3_600_000, now, 120);
 
-  const frame15m = buildMarketStructureFrame(raw15m.slice(-300), { timeframe: "15m", nowMs: now, detectPatterns: false });
-  const frame1h = buildMarketStructureFrame(raw1h.slice(-240), { timeframe: "1H", nowMs: now, detectPatterns: false });
+  const frame15m = buildMarketStructureFrame(raw15m.slice(-ALGO_LABS_HTF_BARS), { timeframe: "15m", nowMs: now, detectPatterns: false });
+  const frame1h = buildMarketStructureFrame(raw1h.slice(-ALGO_LABS_HTF_BARS), { timeframe: "1H", nowMs: now, detectPatterns: false });
   const atrH1 = frame1h.available && finite(frame1h.atr) ? frame1h.atr : h1AtrOf15(closed15m);
 
   // 1. Streamlined S&D external boxes from live HUD snapshots (Prophet, GMI Aegis OB, Whale, GabFX)
@@ -560,10 +638,17 @@ async function computeAlgoLabsContext(env, { now = Date.now() } = {}) {
     classicLevels,
   });
 
-  const leiRaw = detectH4ReclaimContext(raw4h.slice(-120), { nowMs: now });
-  const leiH4 = leiContextReading(leiRaw, env);
-  const ts5mRaw = computeTrendSignals(raw5m.slice(-300), { timeframe: "5m", nowMs: now });
-  const ts5m = trendSignalsReading(ts5mRaw);
+  // F6 (#932, #901, #902): the switches gate the engines. "off" runs neither; "record" runs one and stores its reading
+  // (the view, and the meta of a paper trade it opens) without feeding Algo Labs; only TREND_SIGNALS_MODE "on" feeds
+  // the trend validator and the 0.01-lot TP1 momentum. LEI_CONTEXT_MODE has no "on" (LEI-D4), so LEI never feeds it.
+  // Algo Labs runs without either: the validators treat a missing reading as neutral (no block, no boost).
+  const contextRecord = algoContextRecord(env, { raw5m, raw4h, now });
+  const leiH4 = {};
+  const ts5mRaw = contextRecord.trend_signals.mode === "on" ? contextRecord.trend_signals.raw : null;
+  const ts5m = ts5mRaw ? contextRecord.trend_signals.reading : null;
+  // Record only (xauusd#903): the market's noise at this bar, stored on a paper trade the cron opens and shown by the
+  // view. Nothing reads it to decide, gate or size (src/algo-labs-noise.mjs).
+  const noise = algoNoiseReading({ closed5m, closed15m, closed1h, hud15, hud60, now });
 
   // 3. Real AMD Cycle on closed 15m bars (Power of 3)
   const htfBias = frame1h.available && frame1h.trend?.swing_dir === 1 ? "BULLISH" : frame1h.available && frame1h.trend?.swing_dir === -1 ? "BEARISH" : "NEUTRAL";
@@ -578,18 +663,10 @@ async function computeAlgoLabsContext(env, { now = Date.now() } = {}) {
   const amdDraw = buildAmdDraw(amdAnalysis, closed15m.slice(-120), chartTimes);
   const orbDraw = buildOrbDraw(closed15m, chartTimes, atrH1, now);
 
-  const lensB = liqState
-    ? {
-        spread_spike: Boolean(liqState.spread_spike || liqState.conditions?.spread_spike),
-        thin_market: Boolean(liqState.thin_market || liqState.conditions?.thin_market),
-        rollover: Boolean(liqState.rollover || liqState.conditions?.rollover),
-        reclaimed_sweep: Boolean(liqState.sweep?.reclaimed),
-        sweep_dir: liqState.sweep?.side === "sell_side" ? 1 : liqState.sweep?.side === "buy_side" ? -1 : 0,
-      }
-    : {};
+  const lensB = lensBHealthOf(liqState, { now });
 
   const paperSummary = await readAlgoLabsPaperSummary(env, { now, currentPrice: frame5m.available ? frame5m.price : lastPrice });
-  const liveSpread = finite(liqState?.spread) ? liqState.spread : finite(liqState?.quote?.spread) ? liqState.quote.spread : null;
+  const liveSpread = liveSpreadOf(liveTick, { now });
 
   const amdValidatorCtx = {
     phase: amdAnalysis.state === "MANIPULATION" ? "MANIPULATION_ACTIVE" : amdAnalysis.state,
@@ -623,6 +700,9 @@ async function computeAlgoLabsContext(env, { now = Date.now() } = {}) {
 
   return {
     mode,
+    modeState,
+    contextRecord,
+    liveSpread,
     closed5m,
     chartBars,
     chartTimes,
@@ -639,6 +719,7 @@ async function computeAlgoLabsContext(env, { now = Date.now() } = {}) {
     orbDraw,
     paperSummary,
     evalRes,
+    noise,
   };
 }
 
@@ -647,19 +728,29 @@ async function computeAlgoLabsContext(env, { now = Date.now() } = {}) {
  * (plus optional live tick) and logs newly triggered setups into `algo_labs_paper_trades`. Inert when mode is "off". Never throws.
  */
 export async function runAlgoLabsPaperCron(env, { now = Date.now(), liveTick = null, send = null } = {}) {
-  if (algoLabsMode(env) === "off") return { status: "off", has_active_trade: false };
+  const modeState = algoLabsModeState(env);
+  if (modeState.mode === "off") return { status: "off", has_active_trade: false };
+  if (modeState.warning) console.warn("algo_labs_mode_refused", modeState.warning);
   try {
-    const ctx = await computeAlgoLabsContext(env, { now });
-    return await algoLabsPaperStep(env, {
+    const [ctx, omegaGates] = await Promise.all([computeAlgoLabsContext(env, { now, liveTick }), readOmegaGates(env, { now })]);
+    const step = await algoLabsPaperStep(env, {
       now,
       liveTick,
       send,
+      omegaGates,
       evalBundle: {
         closed5m: ctx.closed5m,
         evalRes: ctx.evalRes,
         atr5m: ctx.frame5m.available ? ctx.frame5m.atr : null,
+        trend5m: ctx.ts5m ?? null,
+        contextRecord: ctx.contextRecord.trend_signals.mode !== "off" || ctx.contextRecord.lei_context.mode !== "off" ? contextRecordOf(ctx.contextRecord) : null,
+        noise: ctx.noise,
       },
     });
+    // RFC #943 stage A (AL_INTEGRATION pm_shadow; off reads nothing): Algo Labs' management rules as a counterfactual
+    // on Omega's open positions, from this run's context (scale-free inputs only); R-only rows, never a command.
+    const shadow = await runAlPmShadow(env, { now, context: { veto_side: ctx.evalRes?.veto_side ?? null, trend5m: ctx.contextRecord.trend_signals.reading ?? null } });
+    return { ...step, ...(modeState.warning ? { mode_warning: modeState.warning } : {}), ...(shadow.status !== "off" && shadow.status !== "idle" ? { pm_shadow: shadow } : {}) };
   } catch (e) {
     return { status: "failed", error: e instanceof Error ? e.message : String(e) };
   }
@@ -670,23 +761,27 @@ export async function runAlgoLabsPaperCron(env, { now = Date.now(), liveTick = n
  * and sends real-time Telegram alerts immediately with zero heavy SMC/pattern computation.
  */
 export async function runAlgoLabsTickCheck(env, { now = Date.now(), liveTick = null, send = null } = {}) {
-  if (algoLabsMode(env) === "off") return { status: "off", has_active_trade: false };
-  return stepActivePaperOnTick(env, { now, liveTick, send });
+  if (algoLabsModeState(env).mode === "off") return { status: "off", has_active_trade: false };
+  // F7: the kill switch withdraws pending paper limits between bar closes too (one KV read; no blackout lookup here,
+  // as the tick path opens nothing).
+  const omegaGates = { ...killPauseOf(env, await readControl(env)), blackout: false, blackout_reason: null };
+  return stepActivePaperOnTick(env, { now, liveTick, send, omegaGates });
 }
 
 /**
  * Pure/read-only view composer for Technical › Algo Labs (`GET /api/algo-labs`).
  */
 export async function readAlgoLabsView(env, { now = Date.now() } = {}) {
+  const omegaGatesP = readOmegaGates(env, { now });
   const {
     mode,
+    modeState,
     chartBars,
     chartTimes,
     frame5m,
     frame15m,
     frame1h,
-    leiH4,
-    ts5m,
+    contextRecord,
     lensB,
     externalSdBoxes,
     pdh,
@@ -695,10 +790,14 @@ export async function readAlgoLabsView(env, { now = Date.now() } = {}) {
     orbDraw,
     paperSummary,
     evalRes,
+    noise,
   } = await computeAlgoLabsContext(env, { now });
+  const ctxRec = contextRecordOf(contextRecord);
 
   const lastCloseS = chartBars.length ? chartBars[chartBars.length - 1].close_s : null;
   const reading = algoLabsReading(evalRes);
+  const omegaGates = await omegaGatesP;
+  const entryBlock = algoPaperEntryBlock({ omegaGates, evalRes });
 
   const obZones = (frame5m.ob_volume_zones ?? []).map((z) => {
     const rawOriginS = finite(z.origin_open_ms) ? Math.floor(z.origin_open_ms / 1000) : null;
@@ -752,6 +851,14 @@ export async function readAlgoLabsView(env, { now = Date.now() } = {}) {
   return {
     schema: ALGO_LABS_VIEW_SCHEMA,
     mode,
+    // F7 (#932): paper only; a refused "demo"/"live" setting is named here and runs as paper.
+    paper_only: true,
+    mode_warning: modeState.warning,
+    // F7: Omega's kill, pause and blackout as Algo Labs reads them, and why no new paper trade may open now (null: it may).
+    entry_gate: {
+      omega: { kill: omegaGates.kill, kill_source: omegaGates.kill_source || null, paused: omegaGates.paused, blackout: omegaGates.blackout, blackout_reason: omegaGates.blackout_reason ?? null },
+      block: entryBlock,
+    },
     phase0_verdict: "hold",
     generated_at: new Date(now).toISOString(),
     scale: { prices: "feed", symbol: SYMBOL },
@@ -763,9 +870,12 @@ export async function readAlgoLabsView(env, { now = Date.now() } = {}) {
       "5m": summarizeTf(frame5m),
       "15m": summarizeTf(frame15m),
       "1H": summarizeTf(frame1h),
-      lei_h4: leiH4,
-      trend_5m: ts5m,
+      // F6: { mode, fed, reading }; reading null when the switch is "off" (the engine did not run).
+      lei_h4: ctxRec.lei_context,
+      trend_5m: ctxRec.trend_signals,
     },
+    // Record only: the noise reading a paper trade opened on this bar would store (src/algo-labs-noise.mjs).
+    noise,
     evaluation: {
       reading,
       veto_side: evalRes.veto_side ?? null,
@@ -793,6 +903,8 @@ export async function readAlgoLabsView(env, { now = Date.now() } = {}) {
     },
     validators: formatValidators(evalRes.validators ?? {}),
     paper: paperSummary,
+    // RFC #943 stage A: the Omega PM shadow's gate fields per rule family (R only; n, mean delta R, sign-test p).
+    pm_shadow: await readAlPmShadowSummary(env, { now }),
     ob_matrix: obMatrix,
     ob_zones: obZones,
     sd_streamline: {
@@ -812,7 +924,9 @@ export async function readAlgoLabsView(env, { now = Date.now() } = {}) {
       pdl,
       reclaim_sweeps_count: (frame5m.liquidity_l1?.reclaim_sweeps ?? []).length,
       lens_b_healthy: !(lensB.spread_spike || lensB.thin_market || lensB.rollover),
-      lei_h4_bias: leiH4?.active ? leiH4.bias : "idle",
+      lens_b_measured: lensB.measured === true,
+      lens_b_reason: lensB.reason ?? null,
+      lei_h4_bias: ctxRec.lei_context.reading?.active ? ctxRec.lei_context.reading.bias : ctxRec.lei_context.mode === "off" ? "off" : "idle",
     },
     amd_draw: amdDraw,
     orb_draw: orbDraw,

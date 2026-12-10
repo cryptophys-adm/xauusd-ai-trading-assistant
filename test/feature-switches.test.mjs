@@ -21,7 +21,7 @@ import { DatabaseSync } from "node:sqlite";
 import { build } from "esbuild";
 import {
   FEATURE_SWITCHES, FEATURE_SWITCH_GROUPS, FEATURE_SWITCHES_VERSION, FEATURE_SWITCH_OVERRIDE_KEY, FEATURE_SWITCH_VETO_MIGRATION_KEY, FEATURE_SWITCH_MEMO_MS,
-  switchByKey, readSwitch, envForm, normalizeValue, overridePatch, resolveEnvSwitch, isTokens, roleWord
+  switchByKey, readSwitch, envRawOf, envForm, normalizeValue, overridePatch, resolveEnvSwitch, isTokens, roleWord
 } from "../src/feature-switches.mjs";
 import { withFeatureSwitches, featureSwitchesPayload, setFeatureSwitch, resetFeatureSwitchMemoForTests } from "../src/feature-switch-store.mjs";
 import { resolveAgentVetoRule, migrateAgentVetoOwner, runAgentVetoRevert, AGENT_VETO_OWNER_KEY, AGENT_VETO_AUTO_KEY, AGENT_VETO_RULES, agentVetoRuleOf } from "../src/agent-veto.mjs";
@@ -51,8 +51,11 @@ import { rsiMetaMode } from "../src/rsi-meta.mjs";
 import { rsiBreakerMode } from "../src/rsi-breaker.mjs";
 import { techConfluenceMode } from "../src/technical-confluence.mjs";
 import { tcConfDropMode } from "../src/tc-conf-drop.mjs";
+import { tcKeyLevelMode } from "../src/tc-key-level.mjs";
+import { tcStrategyMode } from "../src/tc-strategy.mjs";
 import { tcPmMode } from "../src/tc-pm.mjs";
 import { councilConfRetryMode } from "../src/council-conf-retry.mjs";
+import { pmRefusalThrottleMode } from "../src/pm-refusal-throttle.mjs";
 import { eventTriggerMode } from "../src/event-trigger.mjs";
 import { cfcMode, CFC_MODES } from "../src/cfc-triggers.mjs";
 import { configuredLiveAgents, agentPolicyMode } from "../src/strategy-agents.mjs";
@@ -93,6 +96,7 @@ import * as pa from "../src/public-analysis.mjs";
 import * as pl from "../src/plan-learning.mjs";
 import { zoneScenario } from "./support/zone-types-fixture.mjs";
 import { d1, kv } from "./fixtures/mode-shadow.mjs";
+import { alIntegrationMode, formatAlIntegration, AL_INTEGRATION_SURFACES } from "../src/al-integration.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const sha = (v) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
@@ -145,9 +149,11 @@ test("FS-1 the registry: every switch's config_value is wrangler.jsonc's, read f
       assert.deepEqual(e.default_value, readSwitch(e, OMEGA_DEFAULTS[e.key]), `${e.key}: the code default is OMEGA_DEFAULTS'`);
       continue;
     }
-    if (e.key in VARS) assert.deepEqual(e.config_value, readSwitch(e, VARS[e.key]), `${e.key}: config_value is wrangler.jsonc's ${JSON.stringify(VARS[e.key])}`);
+    // SW3 3b: a switch with a list source (SW3_CONSUMERS) reads its wrangler value from the list (envRawOf).
+    const rawV = envRawOf(e, VARS);
+    if (rawV !== undefined) assert.deepEqual(e.config_value, readSwitch(e, rawV), `${e.key}: config_value is wrangler.jsonc's ${JSON.stringify(rawV)}`);
     else assert.equal(e.config_value, null, `${e.key}: not in wrangler.jsonc, so no config value`);
-    assert.deepEqual(readSwitch(e, VARS[e.key]), e.config_value ?? e.default_value);
+    assert.deepEqual(readSwitch(e, rawV), e.config_value ?? e.default_value);
   }
   // The keys the orchestrator listed, all present; ZONE_SOURCES_OFF, three lens/calendar switches and H3f's OWNER_CORRECTIONS added.
   for (const k of ["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "KEY_LEVEL_ZONE_TYPES", "ZONE_AIM_OFF", "ZONE_AIM_TP", "AGENT_VETO_RULE", "SHADOW_KNOWLEDGE_ENABLED", "KNOWLEDGE_VERDICT_POSTS",
@@ -162,9 +168,10 @@ test("FS-1 the registry: every switch's config_value is wrangler.jsonc's, read f
   // PR-G2.1: SQUEEZE_GUARD too (off adds "+squeeze_guard:off" to the rule version, test/gating-phase2.test.mjs G21-3).
   // PR-G2.5: TP1_MIN_R too (any value but 1 adds "+tp1_min_r:<value>", test/gating-phase2-tp1.test.mjs G25-2).
   // PR-G2.6: STRATEGY_VETOES_OFF too (a veto off adds "+vetoes_off:<tokens>", test/gating-phase2-vetoes.test.mjs G26-2).
-  for (const e of FEATURE_SWITCHES) assert.equal(e.restarts_mode_evidence, e.key === "TP1_KEY_ZONE_MODE" || e.key === "KEY_LEVEL_ZONE_TYPES" || e.key === "SQUEEZE_GUARD" || e.key === "TP1_MIN_R" || e.key === "MSS_WITNESS_MODE" || e.key === "TECH_CONFLUENCE_MODE" || e.key === "KEY_LEVEL_SET" || e.key === "WORN_ZONE_OBSTACLE_MODE" || e.key === "STRATEGY_VETOES_OFF" || (e.key.startsWith("ZONE_") && e.key !== "ZONE_READINGS"), e.key);
+  for (const e of FEATURE_SWITCHES) assert.equal(e.restarts_mode_evidence, e.key === "TP1_KEY_ZONE_MODE" || e.key === "KEY_LEVEL_ZONE_TYPES" || e.key === "SQUEEZE_GUARD" || e.key === "TP1_MIN_R" || e.key === "MSS_WITNESS_MODE" || e.key === "TECH_CONFLUENCE_MODE" || e.key === "TC_KEY_LEVEL_MODE" || e.key === "TC_STRATEGY_MODE" || e.key === "KEY_LEVEL_SET" || e.key === "WORN_ZONE_OBSTACLE_MODE" || e.key === "STRATEGY_VETOES_OFF" || (e.key.startsWith("ZONE_") && e.key !== "ZONE_READINGS"), e.key);
   assert.deepEqual(FEATURE_SWITCHES.filter((e) => e.emergency_stop).map((e) => e.key), ["ZONE_PRIORITY", "KEY_LEVEL_ZONE_TYPES", "SQUEEZE_GUARD", "RANGE_CELL_GATE", "STRATEGY_VETOES_OFF", "SHADOW_KNOWLEDGE_ENABLED", "CLAUDE_SHADOW", "COUNCIL_SHADOW_MODELS", "ROUTER_DECISION", "ROUTER_TEXT"]);
-  assert.deepEqual(FEATURE_SWITCHES.filter((e) => e.read_only).map((e) => e.key), ["METRIC_REBUTTAL"]);
+  // PR-ALI0 (#943): AL_INTEGRATION is shown read-only; its surfaces move to on by config after their gates.
+  assert.deepEqual(FEATURE_SWITCHES.filter((e) => e.read_only).map((e) => e.key), ["AL_INTEGRATION", "METRIC_REBUTTAL"]);
   // The values the code knows: the panel's ⊆ the code's; ZONE_AHEAD_MODE's record and off are config-only.
   assert.deepEqual([...switchByKey("ZONE_AHEAD_MODE").values, ...switchByKey("ZONE_AHEAD_MODE").config_only].sort(), [...ZONE_AHEAD_MODES].sort());
   assert.deepEqual([...switchByKey("AGENT_VETO_RULE").values], [...AGENT_VETO_RULES]);
@@ -184,6 +191,7 @@ test("FS-1 the registry: every switch's config_value is wrangler.jsonc's, read f
 /** Each AI row's accessor in the code, as the panel value. */
 const ACCESSOR = {
   AGENT_POLICY_MODE: (env) => agentPolicyMode(env),
+  AL_INTEGRATION: (env) => formatAlIntegration(Object.fromEntries(AL_INTEGRATION_SURFACES.map((k) => [k, alIntegrationMode(env, k)]))) || "off",
   ZONE_PRIORITY: (env) => zonePriorityMode(env),
   ZONE_AHEAD_MODE: (env) => zoneAheadMode({ ZONE_PRIORITY: "on", ...env }),
   KEY_LEVEL_ZONE_TYPES: (env) => keyLevelZoneTypesMode(env),
@@ -222,6 +230,7 @@ const ACCESSOR = {
   LIMIT_RR_MODE: (env) => limitRrMode(env),
   LIMIT_TP_MAX_R: (env) => String(limitTpMaxR(env)),
   TREND_CONTINUATION_MODE: (env) => trendContinuationMode(env),
+  PM_REFUSAL_THROTTLE_MODE: (env) => pmRefusalThrottleMode(env),
   CELL_GATE_EVIDENCE_MODE: (env) => pl.cellEvidenceMode(env),
   HARMONIC_PATTERNS_MODE: (env) => harmonicPatternsMode(env),
   HARMONIC_PRZ_LEVEL_MODE: (env) => harmonicPrzLevelMode(env),
@@ -232,6 +241,8 @@ const ACCESSOR = {
   RSI_BREAKER_MODE: (env) => rsiBreakerMode(env),
   TECH_CONFLUENCE_MODE: (env) => techConfluenceMode(env),
   TC_CONF_DROP_MODE: (env) => tcConfDropMode(env),
+  TC_KEY_LEVEL_MODE: (env) => tcKeyLevelMode(env),
+  TC_STRATEGY_MODE: (env) => tcStrategyMode(env),
   TC_PM_MODE: (env) => tcPmMode(env),
   AGENT_VETO_RULE: (env) => agentVetoRuleOf(env),
   COUNCIL_CONF_RETRY: (env) => councilConfRetryMode(env),
@@ -386,7 +397,7 @@ test("FS-5 no override: decisions, council messages, the EA signal and plans byt
   await store.put(FEATURE_SWITCH_OVERRIDE_KEY, JSON.stringify({ ZONE_PRIORITY: { value: "off", actor: "owner", at: "2026-11-25T09:00:00.000Z" } }));
   assert.equal(await hashOf(strip(await withFeatureSwitches(env))), await hashOf({ ...CONFIG_ENV, ZONE_PRIORITY: "off" }));
   // The engine's hashes do not move (V13/V14 recompute them).
-  assert.equal(ENGINE_CODE_HASH.slice(0, 8), "bc777cdd");
+  assert.equal(ENGINE_CODE_HASH.slice(0, 8), "e240305d");
   assert.equal(ENGINE_BEHAVIOUR_HASH.slice(0, 8), "88a589e8");
 });
 
@@ -779,5 +790,6 @@ test("FS-13 ruling 2: every entry point of the AI Worker resolves the overrides 
   // RANGE_CELL_GATE (PR-G2.1): two readers of one rule, eaSignal's inline read (hashed: ENGINE_CODE, left untouched) and
   // rangeCellGateMode; test/gating-phase2.test.mjs G21-6 pins them equal.
   const READERS = { RANGE_CELL_GATE: 2 };
-  for (const e of AI_ROWS) assert.ok(text.match(new RegExp(`env\\??\\.${e.key}\\b`, "g"))?.length <= (READERS[e.key] ?? 1), `${e.key}: one reader`);
+  // SW3 3b: a list-sourced switch's one reader is sw3RawMode(env, "<KEY>") (src/sw3-consumers.mjs).
+  for (const e of AI_ROWS) assert.ok(text.match(new RegExp(`env\\??\\.${e.key}\\b|sw3RawMode\\(env, "${e.key}"\\)`, "g"))?.length <= (READERS[e.key] ?? 1), `${e.key}: one reader`);
 });

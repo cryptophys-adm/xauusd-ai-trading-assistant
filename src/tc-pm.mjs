@@ -13,6 +13,7 @@
 // Plumbing: the decision's `confluence_levels` ([{ low, high, dir, n, m }], the feed's scale, while the mode is not off);
 // the EA signal's `tc_pm` (the mode) and `tc_levels` ("low:high:dir:n" joined by ","; the EA ignores both); the PM reads
 // them on the broker's scale through the signal's feed_basis, as it reads key_levels.
+import { sw3RawMode } from "./sw3-consumers.mjs";
 export const TC_PM_VERSION = "cryptophys.tc-pm.v1";
 export const TC_PM_MODES = Object.freeze(["off", "record", "on"]);
 export const TC_PM_RULES = Object.freeze({ min_n: 2 });
@@ -24,7 +25,7 @@ const r2 = (v) => Math.round(v * 100) / 100;
 
 /** TC_PM_MODE: "off" (the code default), "record" or "on". */
 export function tcPmMode(env) {
-  const v = String(env?.TC_PM_MODE ?? "off").trim().toLowerCase();
+  const v = String(sw3RawMode(env, "TC_PM_MODE") ?? "off").trim().toLowerCase();
   return TC_PM_MODES.includes(v) ? v : "off";
 }
 

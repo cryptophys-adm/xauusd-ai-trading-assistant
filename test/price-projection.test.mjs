@@ -17,7 +17,9 @@ import {
   runCli,
   SIGMA_SCALES
 } from "../scripts/price-projection-study.mjs";
-import { filterClosedBars, PRIORITY_WEIGHTS, HORIZON_GRIDS, extractPlaneCandidates, resolveRegimeBias } from "../src/price-projection.mjs";
+import { filterClosedBars, PRIORITY_WEIGHTS, HORIZON_GRIDS, extractPlaneCandidates, resolveRegimeBias, amdBiasOf, AMD_LIVE_STATES, PATTERN_TARGET_STATUSES, HARMONIC_DEAD_STATES } from "../src/price-projection.mjs";
+import { HARMONIC_DEAD_STATES as PRODUCER_DEAD_STATES } from "../src/harmonic-patterns.mjs";
+import { amdBullishDistribution, amdAccumulation, harmonicGartley, doubleTop, risingPlane } from "./support/projection-producers.mjs";
 import { priceKeysIn } from "../scripts/quant-replay-cli.mjs";
 
 const nowOf = (bars) => Date.parse(bars.at(-1).close_time);
@@ -277,38 +279,70 @@ test("item 5: the closed-bar filter refuses by default", () => {
   assert.equal(res.reason, "now_required");
 });
 
-test("item 3: extractPlaneCandidates emits key_zone, amd_draw, chart_pattern_far, harmonic_prz, and PDH/PDL with spec priority weights", () => {
-  const plane = {
-    session: { baselines: { day_open: 3550, pdh: 3595, pdl: 3520 } },
-    key_zones: [{ side: "supply", low: 3600, high: 3606 }],
-    amd: { draw_price: 3610, invalidation_price: 3540 },
-    chart_patterns: [
-      { pattern: "Falling Wedge", confirmed: true, far_target: 3620 },
-      { pattern: "Broken Flag", confirmed: false, far_target: 3699 },
-      { pattern: "Old Triangle", status: "invalidated", far_target: 3700 }
-    ],
-    harmonics: [
-      { pattern: "Bat", status: "active", prz: { low: 3588, high: 3592 } },
-      { pattern: "Gartley", status: "invalidated", prz_mid: 3500 }
-    ]
-  };
-  const cands = extractPlaneCandidates(plane);
-  const byId = Object.fromEntries(cands.map((c) => [c.source_id, c]));
-
+test("item 3: extractPlaneCandidates emits key_zone and PDH/PDL with spec priority weights", () => {
+  const plane = { session: { baselines: { day_open: 3550, pdh: 3595, pdl: 3520 } }, key_zones: [{ side: "supply", low: 3600, high: 3606 }] };
+  const byId = Object.fromEntries(extractPlaneCandidates(plane).map((c) => [c.source_id, c]));
   assert.equal(byId["session:pdh"].price, 3595);
   assert.equal(byId["session:pdl"].price, 3520);
   assert.equal(byId["key_zone:supply_1"].price, 3603);
   assert.equal(byId["key_zone:supply_1"].priority, PRIORITY_WEIGHTS.key_zone);
-  assert.equal(byId["amd:draw"].price, 3610);
+});
+
+// F4 (#932): the AMD draw, the chart-pattern target and the harmonic PRZ, read from their real producers' output (each
+// producer called on its own tests' fixture bars: test/support/projection-producers.mjs), never a hand-made object.
+test("F4-1 AMD: analyzeAmd's distribution.draw_target and manipulation.extreme_price, only in a live state; its direction is the bias", () => {
+  const { amd } = amdBullishDistribution();
+  assert.equal(amd.state, "DISTRIBUTION");
+  const byId = Object.fromEntries(extractPlaneCandidates(null, { amd }).map((c) => [c.source_id, c]));
+  assert.equal(byId["amd:draw"].price, amd.distribution.draw_target);
   assert.equal(byId["amd:draw"].priority, PRIORITY_WEIGHTS.amd_draw);
-  assert.equal(byId["amd:invalidation"].price, 3540);
-  assert.equal(byId["chart_pattern:falling_wedge_far"].price, 3620);
-  assert.equal(byId["chart_pattern:falling_wedge_far"].priority, PRIORITY_WEIGHTS.chart_pattern_far);
-  assert.equal(byId["harmonic:bat_prz"].price, 3590);
-  assert.equal(byId["harmonic:bat_prz"].priority, PRIORITY_WEIGHTS.harmonic_prz);
-  assert.equal(byId["chart_pattern:broken_flag_far"], undefined, "unconfirmed pattern skipped");
-  assert.equal(byId["chart_pattern:old_triangle_far"], undefined, "invalidated pattern skipped");
-  assert.equal(byId["harmonic:gartley_prz"], undefined, "invalidated harmonic skipped");
+  assert.equal(byId["amd:invalidation"].price, amd.manipulation.extreme_price);
+  assert.equal(amdBiasOf(amd), "bullish");
+  const acc = amdAccumulation();
+  assert.equal(acc.state, "ACCUMULATION");
+  assert.deepEqual(extractPlaneCandidates(null, { amd: acc }), [], "no live box: no level");
+  assert.equal(amdBiasOf(acc), null);
+  assert.ok(AMD_LIVE_STATES.includes(amd.state));
+});
+
+test("F4-2 chart patterns: detectPatterns' target of a confirmed breakout; a forming pattern (no target) gives none", () => {
+  const broken = doubleTop({ broken: true });
+  const p = broken.find((x) => x.id === "double_top_adam_adam");
+  assert.deepEqual([p.status, p.target], ["confirmed", 75.1]);
+  const byId = Object.fromEntries(extractPlaneCandidates(null, { chartPatterns: broken }).map((c) => [c.source_id, c]));
+  assert.equal(byId["chart_pattern:double_top_adam_adam_far"].price, 75.1);
+  assert.equal(byId["chart_pattern:double_top_adam_adam_far"].priority, PRIORITY_WEIGHTS.chart_pattern_far);
+  const forming = doubleTop({ broken: false });
+  assert.equal(forming.find((x) => x.id === "double_top_adam_adam").status, "forming");
+  assert.equal(extractPlaneCandidates(null, { chartPatterns: forming }).some((c) => c.source_id === "chart_pattern:double_top_adam_adam_far"), false);
+  assert.deepEqual([...PATTERN_TARGET_STATUSES], ["confirmed", "busted"]);
+});
+
+test("F4-3 harmonics: detectHarmonicPatterns' prz.prz_mid of a live pattern (its result or its patterns); INVALIDATED gives none", () => {
+  const projected = harmonicGartley();
+  const g = projected.patterns.find((x) => x.pattern === "gartley");
+  assert.equal(g.state, "PRZ_PROJECTED");
+  for (const input of [projected, projected.patterns]) {
+    const byId = Object.fromEntries(extractPlaneCandidates(null, { harmonics: input }).map((c) => [c.source_id, c]));
+    assert.equal(byId["harmonic:gartley_prz"].price, g.prz.prz_mid);
+    assert.equal(byId["harmonic:gartley_prz"].priority, PRIORITY_WEIGHTS.harmonic_prz);
+  }
+  const confirmed = harmonicGartley({ confirmed: true });
+  assert.equal(confirmed.patterns.find((x) => x.pattern === "gartley").state, "REVERSAL_CONFIRMED");
+  assert.ok(extractPlaneCandidates(null, { harmonics: confirmed }).some((c) => c.source_id === "harmonic:gartley_prz"));
+  const dead = harmonicGartley({ invalidated: true });
+  assert.equal(dead.patterns.find((x) => x.pattern === "gartley").state, "INVALIDATED");
+  const ids = extractPlaneCandidates(null, { harmonics: dead }).map((c) => c.source_id);
+  assert.ok(!ids.includes("harmonic:gartley_prz"), "a dead pattern gives no PRZ");
+  assert.ok(ids.includes("harmonic:crab_prz"), "a live one beside it still does");
+  assert.deepEqual([...HARMONIC_DEAD_STATES], [...PRODUCER_DEAD_STATES], "the copy equals the producer's dead states");
+});
+
+test("F4-4 no plane fallback: the chart plane (buildChartPlane) carries no amd, chart_patterns or harmonics", () => {
+  const { plane } = risingPlane();
+  for (const k of ["amd", "chart_patterns", "harmonics"]) assert.equal(k in plane, false, k);
+  const ids = extractPlaneCandidates({ ...plane, amd: amdBullishDistribution().amd, harmonics: harmonicGartley().patterns, chart_patterns: doubleTop() }).map((c) => c.source_id);
+  assert.ok(!ids.some((id) => id.startsWith("amd:") || id.startsWith("harmonic:") || id.startsWith("chart_pattern:")), "only the arguments are read");
 });
 
 test("item 4: resolveRegimeBias uses TVA slope, KWW/EMA-114 alignment, and AMD3 bias with mu/zscore fallback", () => {
@@ -320,16 +354,15 @@ test("item 4: resolveRegimeBias uses TVA slope, KWW/EMA-114 alignment, and AMD3 
   assert.equal(resolveRegimeBias({ mu: 0, zscore: 0, tvaSlope: 0.2, amdBias: "bearish" }), "neutral");
   // Explicit override always wins
   assert.equal(resolveRegimeBias({ regimeBias: "bearish", mu: 0.001, zscore: 1, tvaSlope: 0.5, amdBias: "bullish" }), "bearish");
-  // End-to-end through buildPriceProjection
+  // End-to-end through buildPriceProjection (F4): the real chart plane's TVA `slope_per_bar` and the real analyzeAmd result.
   const bars = generateSyntheticBars({ count: 140, intervalS: 900, drift: 0 });
-  const proj = buildPriceProjection({
-    bars,
-    timeframe: "15m",
-    nowMs: nowOf(bars),
-    intervalS: 900,
-    plane: { bands: { tva: { slope: 0.5 } } },
-    amd: { bias: "bullish", draw_price: bars.at(-1).close + 15 }
-  });
+  const { plane } = risingPlane();
+  assert.ok(plane.bands.tva.slope_per_bar > 0, "buildChartPlane's TVA slope");
+  const { amd } = amdBullishDistribution();
+  const proj = buildPriceProjection({ bars, timeframe: "15m", nowMs: nowOf(bars), intervalS: 900, plane, amd });
   assert.equal(proj.available, true);
   assert.equal(proj.anchor.regime_bias, "bullish");
+  // Without the TVA slope and the AMD bias the same bars read flat: the two sources carried the bias above.
+  const flat = buildPriceProjection({ bars, timeframe: "15m", nowMs: nowOf(bars), intervalS: 900 });
+  assert.notEqual(flat.anchor.regime_bias, "bullish", `without the sources: ${flat.anchor.regime_bias}`);
 });

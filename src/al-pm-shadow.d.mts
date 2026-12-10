@@ -1,0 +1,13 @@
+export const AL_PM_SHADOW_VERSION: "cryptophys.al-pm-shadow.v1";
+export const AL_PM_SHADOW_RETENTION_DAYS: number;
+export const AL_PM_SHADOW_HORIZON_BARS: number;
+export const AL_PM_GATE_FAMILIES: readonly string[];
+export const AL_PM_FAMILIES: readonly string[];
+export function alTp2R(tp1R: number, rules?: unknown): number;
+export function aggregate5m(m1?: unknown[], options?: { fromMs?: number; now?: number }): Array<{ close_ms: number; open: number; high: number; low: number; close: number }>;
+export function simulateFamily(family: string, pos: Record<string, unknown>, bars?: unknown[], ctx?: Record<string, unknown>): Record<string, unknown>;
+export function signTestP(k: number, n: number): number | null;
+export function shadowSummary(outcomes?: unknown[], skips?: unknown[]): Record<string, unknown>;
+export function runAlPmShadow(env: unknown, options?: { now?: number; context?: unknown; read?: unknown }): Promise<Record<string, unknown>>;
+export function readAlPmShadowSummary(env: unknown, options?: { now?: number }): Promise<Record<string, unknown>>;
+export function pruneAlPmShadow(env: unknown, options?: { now?: number }): Promise<Record<string, unknown>>;

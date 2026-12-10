@@ -22,6 +22,7 @@
 //      data (src/amd-guard-metrics.mjs, one read-only SELECT; counts and R, no price), null when unreadable.
 
 import {
+  envRawOf,
   FEATURE_SWITCHES, FEATURE_SWITCH_GROUPS, FEATURE_SWITCHES_VERSION, FEATURE_SWITCH_OVERRIDE_KEY, FEATURE_SWITCH_MEMO_MS,
   switchByKey, readSwitch, envForm, normalizeValue, parseOverrides, overridePatch, resolveEnvSwitch, switchRow, roleWord, isoOrNull, isSet, valueText,
   FEATURE_SWITCH_OVERRIDDEN
@@ -136,7 +137,8 @@ function rowFrom(e, { env, doc, veto, omega, holds = {}, zoneHolds = null, amd =
     const m = source === "override" ? omega?.meta?.[e.key] : null;
     return switchRow(e, { value, source, config_value: null, set_by: m?.by ?? null, set_at: isoOrNull(m?.at) });
   }
-  const config_value = isSet(env?.[e.key]) ? readSwitch(e, env[e.key]) : null;
+  const rawEnv = envRawOf(e, env);
+  const config_value = isSet(rawEnv) ? readSwitch(e, rawEnv) : null;
   if (e.resolve === "agent-veto") {
     const f = veto?.force;
     if (f) return { ...switchRow(e, { value: f.rule, source: "override", config_value, set_by: f.actor ?? "owner", set_at: isoOrNull(f.at) }), auto_revert: null };

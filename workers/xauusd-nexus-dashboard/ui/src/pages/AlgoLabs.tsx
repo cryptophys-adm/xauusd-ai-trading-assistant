@@ -503,15 +503,20 @@ function buildAlgoOverlays(d: any, bars: IntelBar[], layers: Set<AlgoLayer>) {
     const active = obj(d?.paper?.active_trade);
     const p = obj(d?.evaluation?.plan);
     if (active && num(active.entry_price) && num(active.current_stop) && num(active.tp1_price)) {
+      const isMicro = active.mgmt_model === "micro_lot_v1";
       const isTrailed = Boolean(active.partial_taken) && Math.abs(active.current_stop - active.entry_price) > 0.05;
-      const slLabel = isTrailed ? "Paper SL (5m Trail)" : active.be_moved ? "Paper SL (BE)" : "Paper SL";
+      const slLabel = isTrailed ? (isMicro ? "Paper SL+ (lock/trail)" : "Paper SL (5m Trail)") : active.be_moved ? "Paper SL (BE)" : "Paper SL";
+      const tp1Label = isMicro
+        ? `Paper TP1${active.partial_taken ? " ✓ SL+ lock" : " (0.01 hybrid)"}`
+        : `Paper TP1${active.partial_taken ? " ✓ 50%" : " (50%)"}`;
+      const tpExt = num(active.tp_extensions) && active.tp_extensions > 0 ? active.tp_extensions : 0;
       planLines.push(
         { p0: active.entry_price, p1: active.entry_price, color: T.okFill, width: 1.5, label: `Paper ${active.side} (${active.status})`, text: T.ok, place: "level", tag: true },
         { p0: active.current_stop, p1: active.current_stop, color: active.be_moved ? T.okFill : T.bearFill, width: 1.5, dash: [3, 3], label: slLabel, text: active.be_moved ? T.ok : T.bear, place: "level", tag: true },
-        { p0: active.tp1_price, p1: active.tp1_price, color: T.bullFill, width: 1.5, dash: [3, 3], label: `Paper TP1${active.partial_taken ? " ✓ 50%" : " (50%)"}`, text: T.bull, place: "level", tag: true },
+        { p0: active.tp1_price, p1: active.tp1_price, color: T.bullFill, width: 1.5, dash: [3, 3], label: tp1Label, text: T.bull, place: "level", tag: true },
       );
       if (num(active.tp2_price)) {
-        planLines.push({ p0: active.tp2_price, p1: active.tp2_price, color: T.bullFill, alpha: 0.65, width: 1, dash: [2, 3], label: "Paper TP2 (runner)", text: T.bull, place: "level", tag: true });
+        planLines.push({ p0: active.tp2_price, p1: active.tp2_price, color: T.bullFill, alpha: 0.65, width: 1, dash: [2, 3], label: tpExt > 0 ? `Paper TP${tpExt + 2} (extended)` : isMicro ? "Paper TP2 (hard TP)" : "Paper TP2 (runner)", text: T.bull, place: "level", tag: true });
       }
       fit.push(active.entry_price, active.current_stop, active.tp1_price);
     } else if (p && num(p.entry) && num(p.stop) && num(p.tp1)) {
@@ -554,6 +559,9 @@ export function AlgoLabsView({ data, poll, tick = null, tickLive = false }: { da
   const paperStats = obj(paper?.stats);
   const grad = obj(paper?.graduation);
   const selfDef = obj(paper?.self_defense);
+  // F7 (#932): paper only; a refused demo/live setting, and why no new paper trade may open now (Omega's gates).
+  const modeWarning = str(data?.mode_warning);
+  const entryBlock = obj(obj(data?.entry_gate)?.block);
   const vetoSide = str(data?.evaluation?.veto_side);
   const action = str(reading?.action) ?? "WAIT";
   const actionTone: Tone = action === "BUY" ? "bull" : action === "SELL" ? "bear" : "neutral";
@@ -594,7 +602,12 @@ export function AlgoLabsView({ data, poll, tick = null, tickLive = false }: { da
           <FlaskConical className="h-[18px] w-[18px] text-ok" />
           Algo Labs
         </h1>
-        <Badge tone={mode === "off" ? "off" : mode === "live" ? "bull" : "shadow"}>ALGO_LABS_MODE · {mode}</Badge>
+        <Badge tone={mode === "off" ? "off" : "shadow"}>ALGO_LABS_MODE · {mode === "off" ? "off" : "PAPER"}</Badge>
+        {mode !== "off" ? (
+          <Badge tone={entryBlock ? "late" : "ok"}>
+            {entryBlock ? `New paper entries held · ${str(entryBlock.reason) ?? "blocked"}` : "New paper entries open"}
+          </Badge>
+        ) : null}
         <Badge tone="late">Phase 0 · {str(data?.phase0_verdict) ?? "hold"}</Badge>
         {tick && num(tick.bid) && num(tick.ask) ? (
           <span className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] mono ${CHIP.ok}`}>
@@ -606,6 +619,8 @@ export function AlgoLabsView({ data, poll, tick = null, tickLive = false }: { da
         )}
         <Badge tone="plain">Read-only · never sent to Decision Engine or Omega</Badge>
       </div>
+      {modeWarning ? <p className="text-[12px] leading-relaxed text-late">{modeWarning}</p> : null}
+      {entryBlock && str(entryBlock.detail) ? <p className="text-[12px] leading-relaxed text-muted">Paper entries held: {str(entryBlock.detail)}.</p> : null}
       <p className="text-[12px] leading-relaxed text-muted">
         Deterministic 5m Technical Algo EA lab (RFC #903): single-pass Market Structure, full-zone Dual-Span OB Volume (formation + retest), streamlined S&amp;D + 2-layer Liquidity, 7 orthogonal validators, and forming + fit Harmonic/Chart Pattern geometry.
       </p>
@@ -669,7 +684,10 @@ export function AlgoLabsView({ data, poll, tick = null, tickLive = false }: { da
                 <Badge tone={eaGuard.position_slot_free !== false ? "plain" : "shadow"}>
                   {eaGuard.position_slot_free !== false ? "Slot free" : "1 pos open"}
                 </Badge>
-                <Badge tone="plain">TP1 50% · BE +1R · 5m Trail · TG live</Badge>
+                <Badge tone="plain">TP1 0.01 hybrid · BE +1R · ATR + 5m trail · TP extend · TG live</Badge>
+                {paper?.equity_throttle?.active ? (
+                  <Badge tone="late">Equity throttle ×{paper.equity_throttle.multiplier} · {paper.equity_throttle.dd_from_peak_r}R below peak</Badge>
+                ) : null}
               </div>
             ) : null}
             {plan ? (
@@ -683,7 +701,7 @@ export function AlgoLabsView({ data, poll, tick = null, tickLive = false }: { da
                   <span className="mono text-bear">{fmtPrice(plan.stop)}</span>
                 </div>
                 <div className="flex flex-col">
-                  <span className="text-muted">TP1 (50%)</span>
+                  <span className="text-muted">TP1 (0.01 hybrid)</span>
                   <span className="mono text-bull">{fmtPrice(plan.tp1)}</span>
                 </div>
                 <div className="flex flex-col">
@@ -718,9 +736,9 @@ export function AlgoLabsView({ data, poll, tick = null, tickLive = false }: { da
             <span>·</span>
             <span>5m ATR: <strong className="mono text-fg">{fmtPrice(data?.atr_5m)}</strong></span>
             <span>·</span>
-            <span>5m R²(72): <strong className="mono text-fg">{num(data?.mtf?.trend_5m?.trend_strength_r2) ? `${Math.round(data.mtf.trend_5m.trend_strength_r2 * 100)}%` : "—"}</strong></span>
+            <span>5m R²(72): <strong className="mono text-fg">{num(data?.mtf?.trend_5m?.reading?.trend_strength_r2) ? `${Math.round(data.mtf.trend_5m.reading.trend_strength_r2 * 100)}%` : "—"}</strong> <span className="mono">({str(data?.mtf?.trend_5m?.mode) ?? "off"}{data?.mtf?.trend_5m?.fed ? "" : ", not used"})</span></span>
             <span>·</span>
-            <span>LEI H4: <strong className="mono text-fg">{data?.mtf?.lei_h4?.active ? data.mtf.lei_h4.bias : "idle"}</strong></span>
+            <span>LEI H4: <strong className="mono text-fg">{data?.mtf?.lei_h4?.reading?.active ? data.mtf.lei_h4.reading.bias : str(data?.mtf?.lei_h4?.mode) === "off" ? "off" : "idle"}</strong> <span className="mono">({str(data?.mtf?.lei_h4?.mode) ?? "off"}, not used)</span></span>
           </div>
         </Panel>
 
@@ -826,7 +844,7 @@ export function AlgoLabsView({ data, poll, tick = null, tickLive = false }: { da
         right={
           <div className="flex flex-wrap items-center gap-1.5">
             <Badge tone={selfDef?.status === "demote_triggered" ? "fault" : selfDef?.status === "cell_muted" ? "late" : "ok"}>
-              Self-Defense · {str(selfDef?.status) ?? "healthy"}
+              Self-Defense · {str(selfDef?.status) ?? "healthy"}{selfDef?.enforced === false ? " · telemetry only" : ""}
             </Badge>
             <Badge tone={grad?.trades_ok ? "bull" : "plain"}>
               Trades {paperStats?.closed_trades ?? 0}/{grad?.min_trades ?? 100}
@@ -852,7 +870,10 @@ export function AlgoLabsView({ data, poll, tick = null, tickLive = false }: { da
                 </Badge>
                 <span className="mono text-fg">{activeTrade.pattern_cell}</span>
                 {activeTrade.be_moved ? <Badge tone="ok">BE locked</Badge> : null}
-                {activeTrade.partial_taken ? <Badge tone="bull">TP1 50% taken</Badge> : null}
+                {activeTrade.partial_taken ? (
+                  <Badge tone="bull">{activeTrade.mgmt_model === "micro_lot_v1" ? "TP1 SL+ locked" : "TP1 50% taken"}</Badge>
+                ) : null}
+                {num(activeTrade.tp_extensions) && activeTrade.tp_extensions > 0 ? <Badge tone="bull">TP{activeTrade.tp_extensions + 2} extended</Badge> : null}
                 <span className="text-muted">Bars: <strong className="mono text-fg">{activeTrade.bars_held}/{activeTrade.max_hold_bars_5m}</strong></span>
               </div>
               <div className="flex flex-wrap items-center gap-3 mono">
@@ -985,6 +1006,66 @@ export function AlgoLabsView({ data, poll, tick = null, tickLive = false }: { da
             </div>
           )}
         </div>
+      </Panel>
+
+      {/* RFC #943 stage A: the Omega PM shadow (record only, R only; AL_INTEGRATION pm_shadow) */}
+      <Panel
+        title="Omega PM Shadow · Algo Labs rules on Omega's positions (R only)"
+        icon={<ShieldAlert className="h-3.5 w-3.5 text-ok" />}
+        right={<Badge tone={str(obj(data?.pm_shadow)?.mode) === "off" || !data?.pm_shadow ? "off" : "shadow"}>pm_shadow · {str(obj(data?.pm_shadow)?.mode) ?? "off"}</Badge>}
+      >
+        {(() => {
+          const ps = obj(data?.pm_shadow);
+          const fams = obj(ps?.families) ?? {};
+          const skipped = obj(ps?.skipped) ?? {};
+          const keys = Object.keys(fams);
+          if (!ps || str(ps.mode) === "off") return <Empty when="AL_INTEGRATION pm_shadow is off: nothing is read or computed.">Shadow off</Empty>;
+          const skipText = Object.entries(skipped).map(([k, v]) => `${k} ${v}`).join(" · ");
+          return (
+            <div className="flex flex-col gap-2">
+              <p className="text-[11.5px] leading-relaxed text-muted">
+                Counterfactual per rule family on Omega's closed positions, in R from each position's own entry and stop: the family's exit or Omega's actual one, whichever came first (the TP1 runner may outlive it). Record only; it never commands Omega. Gate (RFC #943): n ≥ 30, mean ΔR above 0 with sign-test p &lt; 0.05, added drawdown ≤ 1R.
+                {` Tracking ${num(ps.tracking) ? ps.tracking : 0} open.`}{skipText ? ` Skipped: ${skipText}.` : ""}
+              </p>
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left text-[11px]">
+                  <thead>
+                    <tr className="border-b border-white/10 text-muted">
+                      <th className="px-2 py-1.5 font-medium">Family</th>
+                      <th className="px-2 py-1.5 text-right font-medium">n (acted)</th>
+                      <th className="px-2 py-1.5 text-right font-medium">Actual R</th>
+                      <th className="px-2 py-1.5 text-right font-medium">Shadow R</th>
+                      <th className="px-2 py-1.5 text-right font-medium">Mean ΔR</th>
+                      <th className="px-2 py-1.5 text-right font-medium">Better / worse</th>
+                      <th className="px-2 py-1.5 text-right font-medium">Sign p</th>
+                      <th className="px-2 py-1.5 text-right font-medium">Worst added DD</th>
+                      <th className="px-2 py-1.5 text-right font-medium">Owner-modified</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {keys.map((k) => {
+                      const f = obj(fams[k]) ?? {};
+                      const d = num(f.mean_delta_r) ? f.mean_delta_r : null;
+                      return (
+                        <tr key={k} className="border-b border-white/5 text-fg-2">
+                          <td className="mono px-2 py-1.5 whitespace-nowrap">{k}{f.gate === false ? <span className="ml-1 text-muted">(info)</span> : null}</td>
+                          <td className="mono px-2 py-1.5 text-right">{f.n ?? 0} ({f.n_acted ?? 0})</td>
+                          <td className="mono px-2 py-1.5 text-right">{num(f.mean_actual_r) ? f.mean_actual_r : "—"}</td>
+                          <td className="mono px-2 py-1.5 text-right">{num(f.mean_cf_r) ? f.mean_cf_r : "—"}</td>
+                          <td className={`mono px-2 py-1.5 text-right font-semibold ${d == null ? "text-muted" : d > 0 ? "text-bull" : d < 0 ? "text-bear" : "text-muted"}`}>{d == null ? "—" : `${d > 0 ? "+" : ""}${d}R`}</td>
+                          <td className="mono px-2 py-1.5 text-right">{f.better ?? 0} / {f.worse ?? 0}</td>
+                          <td className="mono px-2 py-1.5 text-right">{num(f.sign_p) ? f.sign_p : "—"}</td>
+                          <td className="mono px-2 py-1.5 text-right">{num(f.worst_added_dd_r) ? `${f.worst_added_dd_r}R` : "—"}</td>
+                          <td className="mono px-2 py-1.5 text-right">{f.owner_modified ?? 0}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          );
+        })()}
       </Panel>
 
       {/* Row 4: 2x2 Dual-Span OB Volume Matrix */}

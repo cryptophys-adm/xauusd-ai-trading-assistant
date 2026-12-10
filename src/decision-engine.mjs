@@ -87,7 +87,9 @@ import { sessionLean } from "./session-lean.mjs";
 import { amdPart, harmonicsFromBars, liquidityPart, patternsPart, structurePart } from "./technical-parts.mjs";
 import { tcConfDropMode, tcConfDropStamp } from "./tc-conf-drop.mjs";
 import { techConfluenceMode, technicalAnchors, confluenceOf, confluenceRecord, lastClosedClose, confluenceClusters } from "./technical-confluence.mjs";
+import { tcKeyLevelMode, keyLevelsWithConfluence } from "./tc-key-level.mjs";
 import { tcPmMode, confluenceLevels } from "./tc-pm.mjs";
+import { tcStrategyMode, TC_STRATEGY_CTX, TC_STRATEGY_VERSION, candidateConfluence, strategyConfluenceRecord } from "./tc-strategy.mjs";
 import { planSourceRefs, speakingSourceRefs, exclusionsOf, singleExclusion, excludeWhole, zoneId } from "./technical-exclusions.mjs";
 import { keyLevelSetRecord, klsInForce } from "./key-level-set.mjs";
 import { wornZoneObstacleRecord, isWornZone, withQuorum, zoneSkip, trendExempt } from "./worn-zone-obstacle.mjs";
@@ -429,20 +431,22 @@ export function quorumOf(cards, { now = Date.now(), decayPerHour = QUORUM_DECAY_
  * state the engine already holds at the decision: the MSS bars (structure), lens B's state (liquidity), the AMD analysis, the
  * key-level agent's patterns with their calibration (patterns) and the harmonic PRZ reading (harmonics). Never throws.
  */
-export function technicalReadings({ inputs = {}, strategy = null, liquidity = null, now = Date.now(), exclusions = null } = {}) {
+export function technicalReadings({ inputs = {}, strategy = null, liquidity = null, now = Date.now(), exclusions = null, base = null } = {}) {
   const safe = (fn) => { try { return fn() ?? undefined; } catch { return undefined; } };
   // Each reading computed here from the bars, as its Nexus page computes it, never from a switch's "record" output: a switch
   // left at "record" (MSS_WITNESS_MODE, the AMD modes, HARMONIC_PRZ_LEVELS) changes no decision, the card's parts included.
   // SW2 "one source": the pages' windows (inputs.technicalBars, src/strategy-engine.mjs), else the bars the inputs hold.
   const tb = inputs?.technicalBars ?? null;
   const bars = { "15": (tb?.["15"] ?? inputs?.m15Bars ?? []).slice(-160), "60": (tb?.["60"] ?? inputs?.h1Bars ?? []).slice(-160) };
-  const amd = safe(() => { const a = amdInputsOf({ strategy, liquidityState: liquidity?.state ?? null, m15Snapshot: inputs?.m15Snapshot ?? null, now }); return analyzeAmd(inputs?.amdBars ?? inputs?.m15Bars ?? [], { atr1h: strategy?.atr_h1 ?? null, htfBias: a.htfBias, corroboration: a.corroboration }); });
+  // SW3 3b-1: `base`, the same inputs' reading without the exclusions (keyLevelsConfluenceAt's, made before the plans),
+  // lends the parts the exclusions never touch (harmonics, the AMD analysis, the liquidity reading), so they are made once.
+  const amd = base ? undefined : safe(() => { const a = amdInputsOf({ strategy, liquidityState: liquidity?.state ?? null, m15Snapshot: inputs?.m15Snapshot ?? null, now }); return analyzeAmd(inputs?.amdBars ?? inputs?.m15Bars ?? [], { atr1h: strategy?.atr_h1 ?? null, htfBias: a.htfBias, corroboration: a.corroboration }); });
   const out = {
     structure: safe(() => structurePart(bars, now, { exclude: exclusions?.structure ?? null })),
-    liquidity: safe(() => liquidityPart(liquidity, now)),
-    amd: safe(() => amdPart(amd, now)),
+    liquidity: base ? base.liquidity : safe(() => liquidityPart(liquidity, now)),
+    amd: base ? base.amd : safe(() => amdPart(amd, now)),
     patterns: safe(() => patternsPart(strategy?.key_levels?.patterns ?? null, now, { calibration: inputs?.patternCalibration ?? null, exclude: exclusions?.patterns ?? null })),
-    harmonics: safe(() => harmonicsFromBars(tb ?? { "15": inputs?.m15Bars, "60": inputs?.h1Bars, "240": inputs?.h4Bars, D: inputs?.d1Bars }, now))
+    harmonics: base ? base.harmonics : safe(() => harmonicsFromBars(tb ?? { "15": inputs?.m15Bars, "60": inputs?.h1Bars, "240": inputs?.h4Bars, D: inputs?.d1Bars }, now))
   };
   // SW2 addendum 5: a single-object part whose object a speaking agent trades (the sweep, the distribution) votes there.
   for (const name of ["liquidity", "amd"]) { const by = singleExclusion(name, out[name], exclusions); if (by) out[name] = excludeWhole(out[name], by, name); }
@@ -1222,7 +1226,7 @@ export function decide({ answer = null, guards, strategy = null, quorum, minConf
           else if (armed.length && armBlocks.length) overruled = { by: "strategy_arm", wanted: stance, failed: [{ check: "strategy_arm", detail: `an armed strategy sees its setup on the other side (${armBlocks.map((x) => x.id).join(", ")})` }] };
           else {
             if (armed.length && armedAgainst.length) softened ??= { rule: "A7", old_detail: `an armed strategy sees its setup on the other side (${armedAgainst.map((x) => x.id).join(", ")})` };
-            const pick = pickStrategy({ side: dir > 0 ? "long" : "short", speakers, plans: g.plans, agentConfidence: guards.agent_confidence, quorum, strategy, armed, stance, opts, ...(g.zone_ahead ? { zoneAhead: g.zone_ahead } : {}), ...(g.zone_aim?.factor ? { zoneFactor: true } : {}) });
+            const pick = pickStrategy({ side: dir > 0 ? "long" : "short", speakers, plans: g.plans, agentConfidence: guards.agent_confidence, quorum, strategy, armed, stance, opts, tc: guards[TC_STRATEGY_CTX] ?? null, ...(g.zone_ahead ? { zoneAhead: g.zone_ahead } : {}), ...(g.zone_aim?.factor ? { zoneFactor: true } : {}) });
             selection = pick;
             if (!pick.agent) overruled = { by: "strategy_arm", wanted: stance, failed: [{ check: "strategy_arm", detail: pick.reason }] };
             else trade = { ...pick.trade, agent: pick.agent };
@@ -1278,30 +1282,46 @@ export function decide({ answer = null, guards, strategy = null, quorum, minConf
  * `armed` (1 to 3 ids) limits the candidates; empty is AUTO (every speaker). A candidate whose plan does not pay the
  * mode's R is skipped. Returns { mode, agent, trade, score, candidates, reason }; the losers stay in `candidates`.
  */
-export function pickStrategy({ side, speakers = [], plans = {}, agentConfidence = null, quorum = null, strategy = null, armed = [], stance, opts = {}, zoneAhead = null, zoneFactor = false }) {
+export function pickStrategy({ side, speakers = [], plans = {}, agentConfidence = null, quorum = null, strategy = null, armed = [], stance, opts = {}, zoneAhead = null, zoneFactor = false, tc = null }) {
   const mode = armed.length ? "armed" : "auto";
   const share = isNum(side === "long" ? quorum?.long_share : quorum?.short_share) ? (side === "long" ? quorum.long_share : quorum.short_share) : 0;
   const engineDir = String(strategy?.direction ?? "").toUpperCase();
   const alignment = isNum(strategy?.alignment) && engineDir === (side === "long" ? "LONG" : "SHORT") ? Math.max(0, Math.min(1, strategy.alignment)) : 0;
   const pool = speakers.filter((x) => (mode === "auto" || armed.includes(x.id)) && plans?.[x.id]?.plan);
-  const candidates = pool.map((x) => {
-    const plan = plans[x.id].plan;
+  // SW3 3b-2 (tc: TC_STRATEGY_MODE's clusters, src/tc-strategy.mjs): "on" scores with the fourth term (the entry inside an
+  // agreeing cluster) and trades the placed plan; "record" scores and places too, only for the stamp.
+  const tcOn = tc?.mode === "on", tcRec = tc && (tc.mode === "on" || tc.mode === "record");
+  const stamps = [];
+  const scored = (useTc) => pool.map((x) => {
+    const plan0 = plans[x.id].plan;
     const confidence = isNum(agentConfidence?.[x.id]?.[side]) ? agentConfidence[x.id][side] : null;
-    const confluence = r2(((plan.at_level ? 1 : 0) + share + alignment) / 3);
+    const three = r2(((plan0.at_level ? 1 : 0) + share + alignment) / 3);
+    // Z2b (zoneFactor: the side's zone rules have 'factor' on): the score x the plan's entry-zone factor (zoneFactorOf:
+    // 1.2 own-type fresh or tested, 0.85 opposite-type, else 1), carried on a typed plan's candidate. Eligibility is not read.
+    const factor = zoneFactor ? zoneFactorOf(plan0, side === "long" ? 1 : -1) : null;
+    const cc = useTc ? candidateConfluence({ id: x.id, plan: plan0, dir: side === "long" ? 1 : -1, three, confidence, factor: factor ?? 1, clusters: tc.clusters, atr: tc.atr }) : null;
+    if (cc && useTc === "stamp") stamps.push(cc.stamp);
+    const plan = cc ? cc.plan : plan0;
+    const confluence = cc ? cc.stamp.confluence_with : three;
     // Z2: a plan the side's zone_ahead rule refuses is ineligible, marked zone_ahead: false (zoneAhead: the guardrails' mode).
     const zoneClear = zonePlanPasses(plan, { zone_ahead: zoneAhead });
     const trade = confidence != null && confidence >= MIN_CONFIDENCE && zoneClear ? tradeFor(stance, plan, opts) : null;
-    // Z2b (zoneFactor: the side's zone rules have 'factor' on): the score x the plan's entry-zone factor (zoneFactorOf:
-    // 1.2 own-type fresh or tested, 0.85 opposite-type, else 1), carried on a typed plan's candidate. Eligibility is not read.
-    const factor = zoneFactor ? zoneFactorOf(plan, side === "long" ? 1 : -1) : null;
     const score = confidence == null ? null : r2(confidence * confluence * (factor ?? 1));
     return { id: x.id, confidence, confluence, score, ...(factor != null ? { zone_factor: factor } : {}), rrr: trade?.rrr ?? null, eligible: Boolean(trade), ...(zoneClear ? {} : { zone_ahead: false }), trade };
   }).sort((a, b) => (b.eligible - a.eligible) || ((b.score ?? -1) - (a.score ?? -1)) || ((b.rrr ?? 0) - (a.rrr ?? 0)) || (a.id === DEFAULT_AGENT ? -1 : b.id === DEFAULT_AGENT ? 1 : 0));
+  const without = scored(false);
+  // The confluence pass never breaks the pick: on any failure the pick is "off"'s and the stamp says so (status "failed").
+  let withTc = null;
+  if (tcRec) { try { withTc = scored("stamp"); } catch { withTc = null; } }
+  const candidates = tcOn && withTc ? withTc : without;
   const best = candidates.find((c) => c.eligible) ?? null;
+  const tcStamp = !tcRec ? null : withTc
+    ? strategyConfluenceRecord({ mode: tc.mode, side, clusters: tc.clusters, stamps, pickWithout: without.find((c) => c.eligible)?.id ?? null, pickWith: withTc.find((c) => c.eligible)?.id ?? null })
+    : { version: TC_STRATEGY_VERSION, mode: tc.mode, side, status: "failed" };
   const word = side === "long" ? "buy" : "sell";
   const reason = best ? null : !pool.length ? (mode === "armed" ? `no armed strategy sees its setup on the ${word} side` : `no live strategy agent sees its setup on the ${word} side`)
     : `no ${mode === "armed" ? "armed " : ""}strategy on the ${word} side reaches confidence ${Math.round(MIN_CONFIDENCE * 100)}% with a plan that pays${candidates.some((c) => c.zone_ahead === false) ? " and stays clear of an opposing demand or supply zone" : ""}`;
-  return { mode, agent: best?.id ?? null, trade: best?.trade ?? null, score: best?.score ?? null, candidates: candidates.map(({ trade, ...c }) => c), reason };
+  return { mode, agent: best?.id ?? null, trade: best?.trade ?? null, score: best?.score ?? null, candidates: candidates.map(({ trade, ...c }) => c), reason, ...(tcStamp ? { strategy_confluence: tcStamp } : {}) };
 }
 
 /** Pure: the fallback's text when the council did not answer. */
@@ -1516,6 +1536,47 @@ export async function notifyDecision(env, d, send, { now = Date.now(), publish =
 
 /** Pure: the witnesses, the quorum and both sides' guardrails (with their plans) from the loaded inputs. */
 /**
+ * SW3 3b-2: the clusters for the strategy arm's pick (src/tc-strategy.mjs), or null under "off" or on any failure: the
+ * Technical anchors without the exclusions (the agent's own object is part of the picture its entry sits in).
+ */
+export function strategyClustersOf({ strategy = null, context = {}, env = null, now = Date.now() } = {}) {
+  const mode = tcStrategyMode(env);
+  if (mode === "off" || !strategy) return null;
+  try {
+    const m15 = Array.isArray(context?.m15Bars) ? context.m15Bars : [];
+    const price = lastClosedClose(m15, now) ?? (isNum(strategy.price) ? strategy.price : null);
+    const atr = isNum(strategy.atr_h1) ? strategy.atr_h1 : null;
+    const strip = (t) => (t && Array.isArray(t.anchors) ? { ...t, anchors: t.anchors.map(({ excluded_by, ...a }) => a) } : t);
+    const tech = Object.fromEntries(Object.entries(context?.technical ?? {}).map(([k, v]) => [k, strip(v)]));
+    const sl = m15.length ? sessionLean(m15, now, { events: context?.calendar?.events ?? [] }) : null;
+    const clusters = confluenceClusters(technicalAnchors({ strategy, technical: tech, session: sl, exclusions: null, price }), { atr });
+    return { mode, clusters, atr };
+  } catch { return null; }
+}
+
+/**
+ * SW3 3b-1: the key zones under the confluence at this decision (src/tc-key-level.mjs). The clusters are the Technical
+ * parts' anchors (src/technical-confluence.mjs) without the exclusions: they are made before the agents' plans, which the
+ * exclusions come from, and a level stays a level whoever trades it. Returns { strategy, record }: the strategy with the
+ * ranked key levels under "on" (else the same object) and the price-free stamp (null under "off" or on any failure).
+ */
+export function keyLevelsConfluenceAt(loaded, strategy, { env = null, now = Date.now() } = {}) {
+  const mode = tcKeyLevelMode(env);
+  if (mode === "off" || !strategy) return { strategy, record: null, technical: null };
+  let technical = null;
+  try {
+    const inputs = loaded?.inputs ?? {}, m15 = Array.isArray(inputs.m15Bars) ? inputs.m15Bars : [];
+    const price = lastClosedClose(m15, now) ?? (isNum(strategy.price) ? strategy.price : null);
+    const atr = isNum(strategy.atr_h1) ? strategy.atr_h1 : null;
+    technical = loaded?.technical ?? technicalReadings({ inputs, strategy, liquidity: loaded?.liquidity ?? null, now, exclusions: null });
+    const sl = m15.length ? sessionLean(m15, now, { events: loaded?.calendar?.events ?? [] }) : null;
+    const clusters = confluenceClusters(technicalAnchors({ strategy, technical, session: sl, exclusions: null, price }), { atr });
+    const { key_levels, record } = keyLevelsWithConfluence(strategy.key_levels ?? null, clusters, { mode, price, atr });
+    return { strategy: mode === "on" && key_levels && key_levels !== strategy.key_levels ? { ...strategy, key_levels } : strategy, record, technical: loaded?.technical ? null : technical };
+  } catch { return { strategy, record: null, technical }; }
+}
+
+/**
  * SW3 3b-3: the Position Manager's confluence levels at this decision (src/tc-pm.mjs confluenceLevels), or null on any
  * failure: the clusters of the Technical anchors without the exclusions (a level stays a level whoever trades it).
  */
@@ -1533,7 +1594,12 @@ export function pmConfluenceLevelsOf({ strategy = null, context = {}, now = Date
 }
 
 export function assess(loaded, { now = Date.now(), env = null, analytics = null, witnessWeights = null, agentRecords = null, witnesses = null } = {}) {
-  const { inputs = {}, strategy = null, global = null, macro = null, correlations = null, regime = null } = loaded || {};
+  const { inputs = {}, strategy: strategy0 = null, global = null, macro = null, correlations = null, regime = null } = loaded || {};
+  // SW3 3b-1 (TC_KEY_LEVEL_MODE, src/tc-key-level.mjs): the key zones under the Technical confluence, before the plans read
+  // them. "on" ranks and adds (the plans and the guards read the ranked set); "record" only stamps; "off" computes nothing.
+  // A shadow pass (witnesses given: MS2's modes, the harmonic and KEY_LEVEL_SET arms) needs the ranked set only under "on";
+  // under "record" only the live pass stamps, so the cost is paid once per decision run.
+  const { strategy, record: keyLevelsConf, technical: techBase } = witnesses && tcKeyLevelMode(env) !== "on" ? { strategy: strategy0, record: null, technical: null } : keyLevelsConfluenceAt(loaded, strategy0, { env, now });
   // The extended witnesses read their own data (owner 2026-11-10), and the session describes SESSION
   // (context: a session has no direction).
   const session = sessionAt(now);
@@ -1617,7 +1683,7 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   const atrOf = isNum(strategy?.atr_h1) ? strategy.atr_h1 : null;
   for (const [k, dir] of [["long", 1], ["short", -1]]) for (const [id, a] of Object.entries(plans[k] || {})) if (a?.plan && !Array.isArray(a.plan.source_refs)) a.plan = { ...a.plan, source_refs: planSourceRefs(id, a.plan, { zones: strategy?.key_levels?.zones ?? [], atr: atrOf, now, dir }) };
   const exclusions = exclusionsOf(speakingSourceRefs(plans, consensus));
-  const context = { regime, correlations, session, calendar: loaded?.calendar ?? null, calendar_all: loaded?.calendar_all ?? null, now, m15Bars: loaded?.inputs?.m15Bars ?? null, technical: loaded?.technical ?? technicalReadings({ inputs, strategy, liquidity: loaded?.liquidity ?? null, now, exclusions }), independent: independentWitnesses(loaded, { now, exclusions }), strategy_agents: consensus, exclusions };
+  const context = { regime, correlations, session, calendar: loaded?.calendar ?? null, calendar_all: loaded?.calendar_all ?? null, now, m15Bars: loaded?.inputs?.m15Bars ?? null, technical: loaded?.technical ?? technicalReadings({ inputs, strategy, liquidity: loaded?.liquidity ?? null, now, exclusions, base: techBase }), independent: independentWitnesses(loaded, { now, exclusions }), strategy_agents: consensus, exclusions };
   // The witness weights (owner 2026-11-11: "harusnya bobot itu dinamis sesuai dengan auto tune yang ada di
   // aether"): the set the auto-tuning activated (src/witness-tuning.mjs: replay, discovery and holdout,
   // reverse shadow), loaded by runDecisionEngine; else B-11 (source "default") or the base set ("base").
@@ -1661,6 +1727,10 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   // this quorum (a side's weighted share at least 0.70); the strategy itself under "off" and "record".
   const strategyG = withQuorum(strategy, quorum);
   const guards = { long: guardrailsFor(1, { cards, quorum, strategy: strategyG, inputs: withMarket, macro, now, env: effectiveEnv, roomCorridors }), short: guardrailsFor(-1, { cards, quorum, strategy: strategyG, inputs: withMarket, macro, now, env: effectiveEnv, roomCorridors }) };
+  // SW3 3b-2 (TC_STRATEGY_MODE, src/tc-strategy.mjs): the clusters the strategy arm's pick reads (engine-internal, with
+  // prices; a symbol key, so never in the record or JSON). Off: none.
+  // A shadow pass (witnesses given) reads the clusters only under "on"; under "record" only the live pass stamps.
+  if (!witnesses || tcStrategyMode(env) === "on") { const ctx = strategyClustersOf({ strategy, context, env, now }); if (ctx) guards[TC_STRATEGY_CTX] = ctx; }
   // KEY_LEVEL_SET record (src/key-level-set.mjs): the shadow arm's guardrails, the same checks on the strategy with the
   // filtered set in force (its would-be D2 plan); read only by buildDecisionRecord's decision.key_level_set. MS2's shadow
   // pass (witnesses given) computes none.
@@ -1777,7 +1847,7 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   // SW3 3b-3 (TC_PM_MODE, src/tc-pm.mjs): the clusters of n >= 2 as the Position Manager's management levels (the feed's
   // scale), only on the live pass and while the mode is not off.
   const pmLevels = !witnesses && tcPmMode(env) !== "off" ? pmConfluenceLevelsOf({ strategy, context, now }) : null;
-  return { cards, quorum, guards, market, ...(pmLevels ? { confluence_levels: pmLevels } : {}), ...(scalpRecord ? { scalp_weights: scalpRecord } : {}), witness_weights: { ...activeWitnessWeights(effectiveEnv) }, witness_weights_source: source, witness_weights_id: tuned?.id ?? null,
+  return { cards, quorum, guards, market, ...(pmLevels ? { confluence_levels: pmLevels } : {}), ...(scalpRecord ? { scalp_weights: scalpRecord } : {}), ...(keyLevelsConf ? { key_levels_confluence: keyLevelsConf } : {}), witness_weights: { ...activeWitnessWeights(effectiveEnv) }, witness_weights_source: source, witness_weights_id: tuned?.id ?? null,
     ...(sessionRange ? { session_range: sessionRange } : {}),
     ...(amdSummary ? { amd: amdSummary } : {}),
     // PR-RFC2a: what buildDecisionRecord stamps (decision.amd_guard, decision.amd_corroboration); absent while off.
@@ -2263,7 +2333,10 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     stance: d.stance, bias: d.bias, confidence: d.confidence, source: d.source,
     ...(cc ? { confidence_calibration: { mode: calibration.mode, ...cc, applied: ccApplied } } : {}),
     // The strategy arm's choice (owner 2026-11-17): AUTO or ARMED, the strategy picked and the candidates it beat.
-    selection: d.selection ?? null, armed: guards.arms ? { mode: guards.arms.mode, version: guards.arms.version ?? null, ids: guards.arms.ids ?? [] } : null,
+    selection: d.selection ? (({ strategy_confluence, ...sel }) => sel)(d.selection) : null,
+    // SW3 3b-2 (TC_STRATEGY_MODE, src/tc-strategy.mjs): the pick and the placement under the confluence (price-free).
+    ...(d.selection?.strategy_confluence ? { strategy_confluence: d.selection.strategy_confluence } : {}),
+    armed: guards.arms ? { mode: guards.arms.mode, version: guards.arms.version ?? null, ids: guards.arms.ids ?? [] } : null,
     // Which wording of the council's confidence produced this decision (the 7-day before/after comparison).
     confidence_prompt: COUNCIL_CONFIDENCE_PROMPT,
     model: council?.model ?? null, fallback_model_used: council?.fallback_used === true,
@@ -2287,6 +2360,8 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     quorum, witnesses: cards, witness_rule: WITNESS_RULE,
     // SW3 step 2: the Technical confluence (price-free), only while TECH_CONFLUENCE_MODE is record or on.
     ...(() => { const c = (cards || []).find((x) => x?.key === "TECHNICAL")?.confluence; return c ? { technical_confluence: c } : {}; })(),
+    // SW3 3b-1 (TC_KEY_LEVEL_MODE, src/tc-key-level.mjs): the key zones' confluence (price-free); absent under "off".
+    ...(assessed?.key_levels_confluence ? { key_levels_confluence: assessed.key_levels_confluence } : {}),
     // SW3 3b-3 (TC_PM_MODE, src/tc-pm.mjs): the Position Manager's confluence levels (the feed's scale) and the mode, while
     // the mode is not off; the EA signal carries them as tc_pm and tc_levels.
     ...(tcPmMode(env) !== "off" && Array.isArray(assessed?.confluence_levels) ? { tc_pm_mode: tcPmMode(env), confluence_levels: assessed.confluence_levels } : {}),

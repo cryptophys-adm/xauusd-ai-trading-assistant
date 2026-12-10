@@ -94,6 +94,11 @@
     "LIMIT_SIGNAL_MODE": "record",
     "LIMIT_RR_MODE": "record",
     "TREND_CONTINUATION_MODE": "record",
+    // F6 (#932, #936; owner 2026-12-09 "set TREND_SIGNALS_MODE on"): Trend Signals feed Algo Labs paper only (the trend
+    // validator and the 0.01-lot TP1 momentum). No live path reads it (src/trend-signals.mjs); "record" or removal undoes it.
+    "TREND_SIGNALS_MODE": "on",
+    // RT1 (#734 P1, src/pm-refusal-throttle.mjs): record logs the refused modifies "on" would hold back; only the owner sets "on".
+    "PM_REFUSAL_THROTTLE_MODE": "record",
     // CGE1 (owner 2026-12-04): every decision's range plans as cell evidence; record shows each cell both ways, on lets
     // the cell gate count them (src/plan-learning.mjs).
     "CELL_GATE_EVIDENCE_MODE": "record",
@@ -157,8 +162,9 @@
     // Local-primary (owner decision 2026-11-05): approved local records drive the chain;
     // TradingView webhooks only calibrate the local engines, for example monthly.
     "INDICATOR_SOURCE": "local",
-    // S3 (2026-11-27): the TradingView alert webhooks are retired: POST /webhook answers 410 and stores nothing; "on" restores them.
-    "WEBHOOK_INGEST": "off",
+    // S3 (2026-11-27): the TradingView alert webhooks are retired: POST /webhook answers 410 and stores nothing. WEBHOOK_INGEST
+    // is left unset here (its code default is "off", src/webhook-retirement.mjs) to keep a text binding free (TB-1);
+    // setting it to "on" restores them.
     // TradingView cleanup (2026-11-27): the hourly CoinMarketCap USDT sampler, shadow only (src/cmc-usdt-shadow.mjs);
     // dormant without the CMC_API_KEY secret, "off" stops it.
     "CMC_USDT_SHADOW": "on",
@@ -233,8 +239,9 @@
     // code default) computes nothing. An FS1 switch.
     "HARMONIC_NAV_MODE": "record",
     "TECH_CONFLUENCE_MODE": "record",
-    "TC_CONF_DROP_MODE": "record",
-    "TC_PM_MODE": "record",
+    // SW3 3b (src/sw3-consumers.mjs): the four confluence consumers in one text binding (the 128-binding cap), conf_drop,
+    // key_level, strategy and pm, each "off" | "record" | "on"; a consumer's own TC_*_MODE var or an FS1 override wins.
+    "SW3_CONSUMERS": "conf_drop=record,key_level=record,strategy=record,pm=record",
     "RSI_MODE": "record",
     "RSI_META_MODE": "record",
     "RSI_BREAKER_MODE": "record",
@@ -299,7 +306,10 @@
     "MODE_SHADOW_EVIDENCE": "on",
     // MS2: the mode probation (a selector switch to a mode with fewer than 31 live setups: half the risk on Omega's new
     // orders of that mode until it passes or fails back to the baseline): "on" | "off". "off": no probation, no scale.
-    "MODE_PROBATION": "on",
+    // MODE_PROBATION is left to its code default "on" (src/mode-shadow.mjs) to keep a text binding free (TB-1, PR-ALI0).
+    // RFC #943 (src/al-integration.mjs): the Algo Labs integration surfaces in one list var, surface=mode (off | record |
+    // on; code default off for every surface): pm_shadow (stage A, the Omega PM shadow), signal_stamp, witness.
+    "AL_INTEGRATION": "pm_shadow=record",
     // The pattern calibration v2 fields (src/pattern-calibration.mjs, Track A PR 4): "on" | "off"; "off" strips
     // by_tf and open from the stored calibration on read (the pooled block and the factors are unchanged).
     "PATTERN_HORIZON_MODE": "on",
@@ -336,11 +346,9 @@
     // ADR-0015 phase 2a (owner 2026-11-15): derive room run documents hourly and compare them, in shadow.
     "ROOM_RUNS_SHADOW": "on",
     "ROOM_RUNS_READ": "on",
-    "ROOM_RUNS_READ_REPLAY": "on",
-    "ROOM_RUNS_READ_COMPLIANCE": "on",
-    "ROOM_RUNS_READ_ALLOCATION": "on",
-    "ROOM_RUNS_READ_CARDS": "on",
-    "ROOM_RUNS_READ_KERNEL": "on",
+    // ADR-0015 P2b readers 2-6 (owner 2026-11-16) read the run documents; one list var instead of one flag per reader
+    // keeps the Worker under Cloudflare's 128 text bindings (owner 2026-12-09). Removing a name is that reader's rollback.
+    "ROOM_RUNS_READERS": "replay,compliance,allocation,cards,kernel",
     "NEWS_DAILY_MAX_CALLS_PER_HOUR": "6",
     // Room memo (owner 2026-11-11, "kurangi neuron/hari tanpa mengurangi kapabilitas"): a room step whose
     // whole request equals one answered before reuses that answer (src/room-memo.mjs). "false" = shadow:

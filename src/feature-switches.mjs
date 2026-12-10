@@ -18,6 +18,7 @@
 // override is copied onto env as any other, and the copy names the keys it overrode (FEATURE_SWITCH_OVERRIDDEN), so the
 // order owner override > auto-revert > env is decided from the resolved env alone.
 
+import { parseAlIntegration, formatAlIntegration, AL_INTEGRATION_SURFACES, AL_INTEGRATION_MODES } from "./al-integration.mjs";
 import { PM_LINE_IDS } from "./pm-line-breaker.mjs";
 import { STRATEGY_VETO_IDS } from "./strategy-engine.mjs";
 
@@ -83,6 +84,10 @@ const barOf = (raw, { min, max, step }, fallback) => {
   const k = (n - min) / step;
   return Math.abs(k - Math.round(k)) < 1e-6 ? String(Math.round(n * 1e6) / 1e6) : fallback;
 };
+
+/** AL_INTEGRATION's values: "off" (every surface off) and every canonical surface=mode list (read-only row). */
+const AL_INTEGRATION_VALUES = Object.freeze(AL_INTEGRATION_SURFACES.reduce((acc, k) => acc.flatMap((p) => AL_INTEGRATION_MODES.map((m) => ({ ...p, [k]: m }))), [{}])
+  .map((p) => formatAlIntegration(p) || "off"));
 
 const entry = (e) => Object.freeze({
   era_switch: false, restarts_mode_evidence: false, emergency_stop: false, read_only: false, worker: "ai", write: "feature-switch", resolve: "env", config_only: [], hold: null, hold_value: "off", zone_hold: null, amd_metrics: null, number: null,
@@ -219,8 +224,26 @@ export const FEATURE_SWITCHES = Object.freeze([
   // entry council and the Position Manager read the stamp), and every decision run resolves FS1 first, so an override here
   // reaches all four consumers. Not an era switch and no mode-evidence restart: it never moves the quorum.
   entry({
-    key: "TC_CONF_DROP_MODE", label: "Confidence drop and the technical confluence", group: "plans",
+    key: "TC_CONF_DROP_MODE", list: { var: "SW3_CONSUMERS", name: "conf_drop" }, label: "Confidence drop and the technical confluence", group: "plans",
     description: "SW3 3b-0: an agent's confidence drop at a Technical confluence in play with the side (at least one independent part beyond the first) is held_by_confluence: on, it no longer acts on its own in Omega's confidence_drop exit, the entry council's skip, the Position Manager's nearer target and cut_loss; it still acts beside another measured reason (the side's quorum share falling, the 4H against, a cluster against). Against the side it is confirmed_by_confluence and acts as today. record stamps the label (decision.tc_conf_drop, the cd_gate log's tc_label and tc_k) with everything as off. off computes nothing.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
+  }),
+  // SW3 consumer 3b-1 (owner 2026-12-06: "technical juga beri inputan ke key level dan strategy, omega dan position/risk";
+  // src/tc-key-level.mjs). The rule is tcKeyLevelMode's, written here so this pure registry loads nothing; test TKL-FS pins
+  // the two equal. Not an era switch (no ENGINE_CODE module reads it); "on" changes the key zones the plans read, so it
+  // restarts the mode evidence ("+tc_key_level@v1").
+  entry({
+    key: "TC_KEY_LEVEL_MODE", list: { var: "SW3_CONSUMERS", name: "key_level" }, label: "Key levels and the technical confluence", group: "plans", restarts_mode_evidence: true,
+    description: "SW3 3b-1: every key zone carries the Technical confluence it sits in (the agreeing parts n, the parts against m, the side). on: the zones in a confluence of two or more agreeing parts rank first among the key levels the plans and guards read, and a confluence of two or more parts no zone covers becomes a candidate level of its own (source confluence); the SMC/ICT set is unchanged. record stamps decision.key_levels_confluence (zone ids, n, m, side; price-free) with everything as off. off computes nothing.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
+  }),
+  // SW3 consumer 3b-2 (owner 2026-12-06: "technical juga beri inputan ke key level dan strategy, omega dan position/risk";
+  // src/tc-strategy.mjs). The rule is tcStrategyMode's, written here so this pure registry loads nothing; test TST-FS pins
+  // the two equal. Not an era switch (no ENGINE_CODE module reads it); "on" moves the strategy arm's pick and the traded
+  // plan's SL and TP1, so it restarts the mode evidence ("+tc_strategy@v1").
+  entry({
+    key: "TC_STRATEGY_MODE", list: { var: "SW3_CONSUMERS", name: "strategy" }, label: "Strategy pick and the technical confluence", group: "plans", restarts_mode_evidence: true,
+    description: "SW3 3b-2: the strategy arm's pick reads the Technical confluence. on: the confluence score gets a fourth term (the plan's entry inside a confluence of two or more parts agreeing with the side), averaged with its three; an entry inside such a confluence puts the SL beyond its far edge plus 0.1 x ATR(1H) when that is at most 0.25 x ATR(1H) wider than the agent's own SL, and TP1 is capped at the near edge of the first opposing confluence of two or more parts before it; a plan that then pays too little is skipped, as today. record stamps decision.strategy_confluence (each candidate's score with and without the term, the SL and TP1 moves in R; price-free) with everything as off. off computes nothing.",
     values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
   }),
   // SW3 consumer 3b-3 (owner 2026-12-06: "technical juga beri inputan ke key level dan strategy, omega dan position/risk";
@@ -228,7 +251,7 @@ export const FEATURE_SWITCHES = Object.freeze([
   // equal. The decision is its only env reader (the Position Manager reads the levels through the EA signal), and every
   // decision run resolves FS1 first. Not an era switch and no mode-evidence restart: it moves no decision.
   entry({
-    key: "TC_PM_MODE", label: "Position Manager and the technical confluence", group: "plans",
+    key: "TC_PM_MODE", list: { var: "SW3_CONSUMERS", name: "pm" }, label: "Position Manager and the technical confluence", group: "plans",
     description: "SW3 3b-3: the Technical confluences of two or more agreeing parts reach the Position Manager as management levels. on, risk-reducing only and only where the fixed rules hold: the first opposing confluence ahead of a position, once the price reaches it in profit, moves the stop to break-even (the costs covered); an agreeing confluence wholly between the entry and the price trails the stop behind it; only ever a tighter stop on the right side of the price, never a wider one, never an added or opened position. record stamps what it would do in the action's lines (price-free) with every action as off. off computes nothing.",
     values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
   }),
@@ -384,6 +407,13 @@ export const FEATURE_SWITCHES = Object.freeze([
     values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
   }),
   entry({
+    // RT1 (#734 audit P1, #756, #932 F3; src/pm-refusal-throttle.mjs): the refusal-retry throttle of Omega's stop and target
+    // modifies. Not an era switch: it changes when a refused modify is sent again, never what is planned.
+    key: "PM_REFUSAL_THROTTLE_MODE", label: "Refused modify retry throttle", group: "plans",
+    description: "on: a stop or target modify the EA refused for a reason that does not clear in seconds (the EA's sl_removal_forbidden, sl_widening_forbidden, sl_wrong_side, tp_wrong_side, stops_level, freeze_level, or the broker's invalid stops) is not sent again under the same id for 5 minutes (the window in which Omega treats a commanded stop as current), where it was re-sent on every sync up to 10 times; a new plan is never held. record: nothing changes; each re-send on would have held is logged once (omega_events pm_refusal_throttle). off: nothing is computed.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
+  }),
+  entry({
     key: "SCALP_HORIZON_WEIGHTS_MODE", label: "Scalp horizon weights (RFC2c)", group: "agents",
     description: "In scalp mode the Daily room's witness weight never exceeds the 15m room's (the excess is dropped and the quorum renormalises). record stores the capped weights and the quorum they would give, and whether either side's quorum check would change; off computes nothing.",
     values: ["on", "record", "off"], default_value: "record", config_value: null, read: (raw) => { const v = s(isSet(raw) ? raw : "record"); return v === "on" || v === "off" ? v : "record"; }
@@ -485,6 +515,15 @@ export const FEATURE_SWITCHES = Object.freeze([
     values: ["on", "record", "off"], default_value: "record", config_value: "record", read: (raw) => { const v = s(isSet(raw) ? raw : "record"); return v === "on" || v === "off" ? v : "record"; }
   }),
   entry({
+    // RFC #943 PR-ALI0 (src/al-integration.mjs): one list var for every Algo Labs integration surface (TB-1). Shown
+    // read-only: each surface moves to "on" only by the owner after its evidence gate (AL-D2a), through config.
+    key: "AL_INTEGRATION", label: "Algo Labs integration (RFC #943)", group: "agents", read_only: true,
+    description: "Algo Labs readings beside the live surfaces, each surface=mode (off | record | on, code default off): pm_shadow (stage A) runs Algo Labs' position-management rules as a counterfactual on open Omega positions and stores R only; signal_stamp (stage B) and witness (stage C) are not built yet. record never acts; nothing reads on until the owner flips a surface after its gate. Unknown surfaces or modes are off.",
+    values: AL_INTEGRATION_VALUES, default_value: "off", config_value: "pm_shadow=record",
+    read: (raw) => formatAlIntegration(parseAlIntegration(raw)) || "off",
+    toEnv: (v) => (v === "off" ? "" : v)
+  }),
+  entry({
     // PR-G2.1: src/decision-engine.mjs councilSkipBlockedEnabled.
     key: "COUNCIL_SKIP_BLOCKED", label: "Skip the council when both sides are blocked", group: "agents",
     description: "On: a bar whose long and short sides both fail their guardrails is a WAIT without a council call (skipped_both_sides_blocked), saving a model call. Off: the council is asked on every bar, blocked or not; it still cannot trade a blocked side.",
@@ -497,9 +536,10 @@ export const FEATURE_SWITCHES = Object.freeze([
     values: ["on", "off"], default_value: "on", config_value: "on", read: onUnlessOff
   }),
   entry({
+    // PR-ALI0 (#943): left to its code default ("on") in wrangler.jsonc to keep a text binding free (TB-1).
     key: "MODE_PROBATION", label: "Mode probation", group: "modes",
     description: "MS2: a switch to a mode with fewer than 31 live setups trades at half the risk on Omega's new orders of that mode until it passes or fails; off: full risk.",
-    values: ["on", "off"], default_value: "on", config_value: "on", read: onUnlessOff
+    values: ["on", "off"], default_value: "on", config_value: null, read: onUnlessOff
   }),
   // ---- Liquidity lens and calendar
   entry({
@@ -748,9 +788,24 @@ export function overridePatch(doc) {
  * Pure: an env row's value in force: the owner's override, then the env (wrangler) value, then the code default.
  * { value, source: "override" | "config" | "default", set_by, set_at }.
  */
+/**
+ * Pure: a switch's raw value in the env: its own key when set, else (an entry with `list: { var, name }`) its pair in that
+ * comma list of name=value (SW3_CONSUMERS, src/sw3-consumers.mjs; test SW3C pins the two readings equal), else undefined.
+ */
+export function envRawOf(e, env) {
+  const own = env?.[e.key];
+  if (isSet(own) && String(own).trim() !== "") return own;
+  if (!e?.list) return own;
+  for (const pair of String(env?.[e.list.var] ?? "").split(",")) {
+    const [k, v] = pair.split("=").map((x) => String(x ?? "").trim().toLowerCase());
+    if (k === e.list.name && v) return v;
+  }
+  return own;
+}
+
 export function resolveEnvSwitch(e, { override = null, env = {} } = {}) {
   if (validOverride(e, override)) return { value: readSwitch(e, override.value), source: "override", set_by: roleWord(override.actor), set_at: isoOrNull(override.at) };
-  const raw = env?.[e.key];
+  const raw = envRawOf(e, env);
   if (isSet(raw)) return { value: readSwitch(e, raw), source: "config", set_by: null, set_at: null };
   return { value: readSwitch(e, undefined), source: "default", set_by: null, set_at: null };
 }
