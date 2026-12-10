@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import {
-  alTp2R, aggregate5m, simulateFamily, actualROf, actualMaeR, signTestP, shadowSummary, runAlPmShadow, readAlPmShadowSummary,
+  alTp2R, AL_PM_SHADOW_TP2_CAP_R, aggregate5m, simulateFamily, actualROf, actualMaeR, signTestP, shadowSummary, runAlPmShadow, readAlPmShadowSummary,
   resetAlPmShadowSchemaForTests, AL_PM_FAMILIES, AL_PM_GATE_FAMILIES, AL_PM_SHADOW_HORIZON_BARS,
 } from "../src/al-pm-shadow.mjs";
 import { ALGO_LABS_RULES } from "../src/algo-labs-engine.mjs";
@@ -19,7 +19,8 @@ const flat = (n, px = 100.5) => Array.from({ length: n }, () => [px + 0.3, px - 
 const POS = { side: "BUY", entry: 100, r: 2, tp: 104, atr: 1, actual: { closed: false } };
 
 test("ALI1-1 TP2 is Algo Labs' own fallback rule (buildExecutionPlan): min(max_tp2_r, max(2.5, tp1R + 1.5))", () => {
-  assert.equal(ALGO_LABS_RULES.max_tp2_r, 6);
+  assert.equal(AL_PM_SHADOW_TP2_CAP_R, 6, "the stage A shadow keeps its registered TP2 cap");
+  assert.equal(ALGO_LABS_RULES.max_tp2_r, 2, "AL-TP-MFE: Algo Labs' own signal caps TP2 at 2.0R");
   assert.deepEqual([alTp2R(0.5), alTp2R(1), alTp2R(2), alTp2R(3), alTp2R(5)], [2.5, 2.5, 3.5, 4.5, 6]);
   const src = readFileSync(new URL("../src/algo-labs-engine.mjs", import.meta.url), "utf8");
   assert.match(src, /const fallbackTp2R = Math\.min\(rules\.max_tp2_r, Math\.max\(2\.5, tp1R \+ 1\.5\)\);/, "the engine's rule is unchanged");
@@ -184,4 +185,101 @@ test("ALI1-7 off reads and computes nothing; on records like record; the module 
   assert.doesNotMatch(src, /(INSERT|UPDATE|DELETE)[^"`]*\bomega_/i, "no write to an omega_ table");
   const view = readFileSync(new URL("../src/algo-labs-view.mjs", import.meta.url), "utf8");
   assert.match(view, /runAlPmShadow\(env, \{ now, context: \{ veto_side: ctx\.evalRes\?\.veto_side \?\? null, trend5m: ctx\.contextRecord\.trend_signals\.reading \?\? null \} \}\)/, "only scale-free inputs from the feed context");
+});
+
+// ---------------------------------------------------------------- PR-ALI1b: the view's additive fields (positions, last_run, window_days, gate)
+
+import { positionKey, shadowGate, shadowPositions, lastRunOf, AL_PM_GATE } from "../src/al-pm-shadow.mjs";
+
+test("ALI1b-1 positions: keys from each position's first row id, R only, newest first, open / closed / skipped; no ticket and no price", () => {
+  assert.equal(positionKey(12), "p12");
+  assert.equal(positionKey("12"), "p12");
+  for (const bad of [null, undefined, 0, -3, 1.5, "x"]) assert.equal(positionKey(bad), null, String(bad));
+  const closed = AL_PM_FAMILIES.map((f) => ({ ticket: 7001, side: "SELL", family: f, bars_held: 7, actual_r: 0.591, cf_r: f === "be_1r" || f === "combined" ? 0 : 0.591, delta_r: f === "be_1r" || f === "combined" ? -0.591 : 0, added_dd_r: 0, owner_modified: 0, reason: f === "be_1r" || f === "combined" ? "acted" : "actual", at_ms: T0 + 2 * M5 }))
+    .concat([{ ticket: 7004, side: "BUY", family: "veto", bars_held: 3, actual_r: -1, cf_r: -1, delta_r: 0, added_dd_r: 0, owner_modified: 0, reason: "actual", at_ms: T0 }]);
+  const skips = [{ ticket: 7002, side: "BUY", family: "*", reason: "no_r", owner_modified: 1, at_ms: T0 + M5 }, { ticket: 7004, side: "BUY", family: "tp1_hybrid", reason: "no_tp", owner_modified: 0, at_ms: T0 }];
+  const open = [{ ticket: 7003, side: "BUY", owner_modified: 0, bars: 4, last_bar_ms: T0 + 3 * M5 }];
+  const decisions = [{ ticket: 7003, family: "be_1r", action: "stop_to_be", would_stop_r: 0, bar_ms: T0 + 2 * M5 }];
+  const seqs = { 7001: 5, 7002: 9, 7003: 14, 7004: 2 };
+  const ps = shadowPositions({ closed, skips, open, decisions, seqs });
+  assert.deepEqual(ps.map((p) => p.key), ["p14", "p5", "p9", "p2"]);
+  assert.deepEqual(ps.map((p) => [p.status, p.side]), [["open", "BUY"], ["closed", "SELL"], ["skipped", "BUY"], ["closed", "BUY"]]);
+  assert.deepEqual(ps[0].families.be_1r, { status: "pending", last_action: "stop_to_be", would_stop_r: 0, bars_held: 4, cf_r: null, delta_r: null, added_dd_r: null });
+  assert.deepEqual(ps[1].families.be_1r, { status: "acted", bars_held: 7, cf_r: 0, delta_r: -0.591, added_dd_r: 0 });
+  assert.equal(ps[1].families.veto.status, "actual");
+  assert.equal(ps[1].actual_r, 0.591);
+  assert.deepEqual([ps[2].reason, ps[2].owner_modified], ["no_r", true]);
+  assert.deepEqual(ps[3].families.tp1_hybrid, { status: "skipped", reason: "no_tp", bars_held: null, cf_r: null, delta_r: null, added_dd_r: null });
+  const text = JSON.stringify(ps);
+  assert.doesNotMatch(text, /"ticket"|700[1-4]|price|entry/, "no ticket, no price");
+  assert.equal(shadowPositions({ closed, skips, open, decisions, seqs }, { max: 2 }).length, 2);
+  assert.equal(shadowPositions({ closed, skips, open, decisions }).every((p) => p.key === null), true, "no sequence, no key (never the ticket)");
+});
+
+test("ALI1b-2 gate: n acted against 30 (owner-modified out); the ALI-D3 figures once acted rows exist; passes only from 30", () => {
+  assert.deepEqual(AL_PM_GATE, { min_acted: 30, mean_delta_r_gt: 0, sign_p_lt: 0.05, max_added_dd_r: 1, decided: false });
+  const empty = shadowGate([]);
+  assert.deepEqual(empty.families.veto, { n_acted: 0, n_required: 30, enough: false, mean_delta_r: null, sign_p: null, worst_added_dd_r: null, passes: null });
+  const row = (delta, extra = {}) => ({ family: "veto", reason: "acted", owner_modified: 0, delta_r: delta, added_dd_r: 0.2, ...extra });
+  const few = shadowGate([row(0.5), row(-0.2), row(0.3, { owner_modified: 1 }), { ...row(0.9), reason: "actual" }]);
+  assert.deepEqual(few.families.veto, { n_acted: 2, n_required: 30, enough: false, mean_delta_r: 0.15, sign_p: 0.75, worst_added_dd_r: 0.2, passes: null });
+  const good = shadowGate(Array.from({ length: 30 }, (_, i) => row(i < 25 ? 0.4 : -0.1)));
+  assert.equal(good.families.veto.enough, true);
+  assert.ok(good.families.veto.sign_p < 0.05);
+  assert.equal(good.families.veto.passes, true);
+  assert.equal(shadowGate(Array.from({ length: 30 }, () => row(0.4, { added_dd_r: 1.5 }))).families.veto.passes, false, "drawdown over 1R fails");
+  assert.equal(shadowGate(Array.from({ length: 30 }, (_, i) => row(i % 2 ? 0.4 : -0.4))).families.veto.passes, false);
+  assert.ok(!("combined" in good.families), "combined is information, not a gate family");
+});
+
+test("ALI1b-3 last_run: no_broker_bars is a run status; the view carries last_run, window_days, positions and gate (record path only)", async () => {
+  assert.deepEqual(lastRunOf({ status: "skipped", reason: "no_broker_bars" }).status, "no_broker_bars");
+  assert.deepEqual(lastRunOf({ status: "recorded" }), { status: "recorded", reason: null });
+  assert.deepEqual(lastRunOf({ status: "failed", error: "x" }), { status: "failed", reason: "error" });
+  const { raw, DB, sqls } = harness();
+  raw.prepare("INSERT INTO omega_bridge (id, state) VALUES (1, ?)").run(EXEC([POSITION]));
+  raw.prepare("INSERT INTO omega_intents (id, kind, payload, status) VALUES (?, 'open', ?, 'done')").run("open:dec1:1", JSON.stringify({ entry: 100, sl: 98, tp: 104, r_dist: 2 }));
+  const env = { DB, AL_INTEGRATION: "pm_shadow=record" };
+  const stale = async () => ({ server: "Demo-Server", symbol: "XAUUSD", bars: [{ t: T0 - 60 * M1, o: 1, h: 1, l: 1, c: 1 }] });
+  const r = await runAlPmShadow(env, { now: T0 + M5 + 8000, context: {}, read: stale });
+  assert.deepEqual([r.status, r.reason], ["skipped", "no_broker_bars"], "the runner's own result is unchanged");
+  const v = await readAlPmShadowSummary(env, { now: T0 + M5 + 9000 });
+  assert.deepEqual([v.last_run.status, v.window_days], ["no_broker_bars", 90]);
+  assert.equal(v.last_run.at, new Date(T0 + M5 + 8000).toISOString());
+  assert.deepEqual(v.positions.map((p) => [p.status, p.side]), [["open", "BUY"]]);
+  assert.equal(v.gate.families.veto.n_required, 30);
+  assert.ok(Array.isArray(v.skipped) === false && typeof v.families === "object", "the earlier fields stay");
+  assert.doesNotMatch(JSON.stringify(v), /"ticket"|7001/);
+  for (const s of sqls.filter((x) => !/^\s*SELECT/i.test(x))) assert.match(s, /\bal_pm_shadow(_ctx|_at)?\b/, s);
+  // off: the additive fields are present and empty
+  const off = await readAlPmShadowSummary({ DB, AL_INTEGRATION: "" });
+  assert.deepEqual([off.mode, off.window_days, off.positions, off.last_run], ["off", 90, [], null]);
+});
+
+test("ALI1b-4 the key is never the ticket and not a function of it: the same ticket gets another key in another table", async () => {
+  const keyIn = async (priorRows) => {
+    const { raw, DB } = harness();
+    raw.prepare("INSERT INTO omega_bridge (id, state) VALUES (1, ?)").run(EXEC([POSITION]));
+    raw.prepare("INSERT INTO omega_intents (id, kind, payload, status) VALUES (?, 'open', ?, 'done')").run("open:dec1:1", JSON.stringify({ entry: 100, sl: 98, tp: 104, r_dist: 2 }));
+    const env = { DB, AL_INTEGRATION: "pm_shadow=record" };
+    // other positions seen before this one (a manual one skipped no_r per prior run)
+    for (let i = 0; i < priorRows; i += 1) {
+      raw.prepare("UPDATE omega_bridge SET state = ? WHERE id = 1").run(EXEC([{ ...POSITION, ticket: 9000 + i, intent_id: "manual" }]));
+      await runAlPmShadow(env, { now: T0 + M5 + 8000, context: {}, read: async () => ({ bars: [] }) });
+    }
+    raw.prepare("UPDATE omega_bridge SET state = ? WHERE id = 1").run(EXEC([POSITION]));
+    await runAlPmShadow(env, { now: T0 + 2 * M5 + 8000, context: {}, read: async () => ({ bars: [] }) });
+    const first = (await readAlPmShadowSummary(env, { now: T0 + 2 * M5 + 9000 })).positions.find((p) => p.status === "open").key;
+    await runAlPmShadow(env, { now: T0 + 3 * M5 + 8000, context: {}, read: async () => ({ bars: [] }) });
+    const again = (await readAlPmShadowSummary(env, { now: T0 + 3 * M5 + 9000 })).positions.find((p) => p.status === "open").key;
+    assert.equal(again, first, "stable across runs");
+    return first;
+  };
+  const a = await keyIn(0), b = await keyIn(3);
+  assert.match(a, /^p\d+$/);
+  assert.notEqual(a, b, "the same ticket, another key");
+  for (const k of [a, b]) {
+    assert.notEqual(k, String(POSITION.ticket));
+    assert.doesNotMatch(k, new RegExp(String(POSITION.ticket)));
+  }
 });
