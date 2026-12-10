@@ -1321,3 +1321,98 @@ export function dayClockPair(iso: unknown): string {
   const u = new Date(ms), g = new Date(ms + 7 * 3_600_000);
   return `${u.getUTCDate()} ${MONTHS[u.getUTCMonth()]} ${utcClockOf(ms)} UTC · ${g.getUTCDate()} ${MONTHS[g.getUTCMonth()]} ${gmt7ClockOf(ms)} GMT+7`;
 }
+
+// ---------------------------------------------------------------- Gating polish (2026-12-10): the weight strip
+
+/**
+ * The strip's groups, in the canvas's order: the four TF rooms, the strategy agents, the strategy card, then the Macro and
+ * Technical cards. A card's part keys come from the read's owner_pin.bounds.groups when it has them (the server's
+ * COMPOSITE_GROUPS), else the keys below. A key no group names goes to "Other", so the strip always holds the whole set.
+ */
+export const STRIP_GROUPS: readonly { id: string; label: string; short: string; card?: string; keys: readonly string[] }[] = [
+  { id: "rooms", label: "Rooms", short: "rooms", keys: ["D1", "H4", "H1", "M15"] },
+  { id: "agents", label: "Strategy agents", short: "agents", keys: ["STRATEGY_AGENTS"] },
+  { id: "strategy", label: "Strategy", short: "strategy", keys: ["STRATEGY"] },
+  { id: "macro", label: "Macro", short: "macro", card: "MACRO", keys: ["MACRO_DRIVERS", "MACRO_CALENDAR", "NEWS"] },
+  { id: "technical", label: "Technical", short: "tech", card: "TECHNICAL", keys: ["TREND_TF", "KEY_LEVELS", "REGIME", "SESSION", "TECH_STRUCTURE", "TECH_LIQUIDITY", "TECH_AMD", "TECH_PATTERNS", "TECH_HARMONICS"] }
+];
+/** Each group's fill opacity, darker down the list (the strip is one tone, the groups told apart by lightness). */
+const STRIP_ALPHA = [0.95, 0.78, 0.64, 0.52, 0.42, 0.34];
+export type WeightGroup = { id: string; label: string; short: string; alpha: number; keys: string[] };
+/** Pure: `keys` in the strip's groups and order (empty groups left out; keys no group names go to a last "Other"). */
+export function weightGroupsOf(keys: readonly string[], groups?: Record<string, string[]>): WeightGroup[] {
+  const have = new Set(keys), used = new Set<string>();
+  const out: WeightGroup[] = [];
+  STRIP_GROUPS.forEach((g, i) => {
+    const from = g.card && groups?.[g.card]?.length ? groups[g.card] : g.keys;
+    const ks = from.filter((k) => have.has(k) && !used.has(k));
+    ks.forEach((k) => used.add(k));
+    if (ks.length) out.push({ id: g.id, label: g.label, short: g.short, alpha: STRIP_ALPHA[i], keys: ks });
+  });
+  const rest = keys.filter((k) => !used.has(k));
+  if (rest.length) out.push({ id: "other", label: "Other", short: "other", alpha: STRIP_ALPHA[STRIP_ALPHA.length - 1], keys: rest });
+  return out;
+}
+/** The timeframe rooms that take the STRATEGY weight (src/strategy-witness.mjs TF_WITNESS_KEYS). */
+export const TF_ROOM_KEYS = ["D1", "H4", "H1", "M15"] as const;
+export const STRATEGY_NOT_COUNTED = "not counted: redistributed to the TF rooms";
+/**
+ * Pure, a mirror of src/strategy-witness.mjs withoutStrategyWitness on a weight map (SW1, 2026-12-06): the STRATEGY witness
+ * leaves the quorum and each TF room's weight becomes w_tf × (1 + w_S / the four rooms' sum), rounded to 4 decimals as the
+ * engine rounds it. `weights` is the counting set (STRATEGY out); `strategy` the weight it carried; `factor` the rooms' scale.
+ * Without a STRATEGY key the set is returned as it is. The tuner replays every decision the same way.
+ */
+export function effectiveWeightsOf(w: Record<string, number>): { weights: Record<string, number>; strategy: number; factor: number } {
+  if (!("STRATEGY" in w)) return { weights: { ...w }, strategy: 0, factor: 1 };
+  const wS = num(w.STRATEGY) && w.STRATEGY > 0 ? w.STRATEGY : 0;
+  const tfSum = TF_ROOM_KEYS.reduce((t, k) => t + (num(w[k]) ? w[k] : 0), 0);
+  const factor = wS > 0 && tfSum > 0 ? 1 + wS / tfSum : 1;
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(w)) {
+    if (k === "STRATEGY") continue;
+    out[k] = factor !== 1 && (TF_ROOM_KEYS as readonly string[]).includes(k) && num(v) ? r4(v * factor) : v;
+  }
+  return { weights: out, strategy: wS, factor };
+}
+/** `share`: the weight the quorum counts; `stored`: the set's own value; `incl`: the Strategy weight a TF room carries. */
+export type StripSeg = { key: string; label: string; share: number; stored: number; incl: number };
+/** `counted` false: the STRATEGY group, kept in the strip as a marker with its stored weight (it draws no width). */
+export type StripGroup = WeightGroup & { share: number; stored: number; counted: boolean; segs: StripSeg[] };
+/** `tone`: ok (cyan) while the tuner owns the set, shadow (violet, Tailwind "ghost") while the owner's set is pinned. */
+export type WeightStrip = { groups: StripGroup[]; total: number; tone: "ok" | "shadow" };
+export const stripTone = (pinned: boolean): "ok" | "shadow" => (pinned ? "shadow" : "ok");
+/**
+ * Pure: a stored set as the quorum counts it, the strip's model: its groups with their effective shares and segments (the
+ * STRATEGY weight spread over the TF rooms, effectiveWeightsOf); null when the set has no weight. The editor's sliders stay on
+ * the stored values; only the strip shows the effective ones.
+ */
+export function weightStripOf(weights: Record<string, unknown> | null | undefined, opts: { groups?: Record<string, string[]>; pinned?: boolean } = {}): WeightStrip | null {
+  const w = Object.fromEntries(Object.entries(obj(weights) ?? {}).filter(([, v]) => num(v) && (v as number) >= 0)) as Record<string, number>;
+  const keys = Object.keys(w);
+  if (!keys.length) return null;
+  const eff = effectiveWeightsOf(w).weights;
+  const total = r4(Object.values(eff).reduce((t, x) => t + x, 0));
+  if (total <= 0) return null;
+  const groups = weightGroupsOf(keys, opts.groups).map((g) => {
+    const segs = g.keys.map((k) => {
+      const share = k in eff ? eff[k] : 0;
+      return { key: k, label: WITNESS_LABEL[k] ?? k, share, stored: w[k], incl: k in eff ? r4(Math.max(0, share - w[k])) : 0 };
+    });
+    const counted = segs.some((x) => x.key in eff);
+    return { ...g, share: r4(segs.reduce((t, x) => t + x.share, 0)), stored: r4(segs.reduce((t, x) => t + x.stored, 0)), counted, segs };
+  });
+  return { groups, total, tone: stripTone(opts.pinned === true) };
+}
+const notCountedText = (g: StripGroup) => `${g.label} ${STRATEGY_NOT_COUNTED} (stored ${weightPct(g.stored)})`;
+/** "Witness weights: Rooms 60.2%, Strategy agents 12.4%, Strategy not counted: …, …": the strip as words (its aria-label). */
+export const stripText = (s: WeightStrip): string => `Witness weights${s.tone === "shadow" ? ", the owner's set" : ""}: ${s.groups.map((g) => (g.counted ? `${g.label} ${weightPct(g.share)}` : notCountedText(g))).join(", ")}`;
+/** "rooms 60% · agents 12% · strategy → rooms · macro 14% · tech 14%": the card's one-line legend, each group in whole percent. */
+export const stripLegend = (s: WeightStrip): string => s.groups.map((g) => (g.counted ? `${g.short} ${Math.round(g.share * 100)}%` : `${g.short} → rooms`)).join(" · ");
+/** A strip segment's tooltip: its counted share, and for a TF room the Strategy weight it carries over its stored value. */
+export const stripSegTitle = (x: StripSeg, g: StripGroup): string =>
+  g.counted ? `${x.label} ${weightPct(x.share)}${x.incl > 0 ? ` (incl. Strategy ${weightPct(x.incl)}; stored ${weightPct(x.stored)})` : ""} · ${g.label} ${weightPct(g.share)}` : notCountedText(g);
+/** The owner's bounds in words (the read's bounds; SW2 and WM1: no fixed witness, a 1% card floor, a 0.5% part floor). */
+export function boundsText(b: { min: number; max: number; partMin?: number; fixed?: Record<string, number> }): string {
+  const fixed = Object.entries(b.fixed ?? {}).map(([k, v]) => `${WITNESS_LABEL[k] ?? k} fixed at ${weightPct(v)}`);
+  return [`each witness ${weightPct(b.min)}–${weightPct(b.max)}`, ...(num(b.partMin) ? [`each part of a group at least ${weightPct(b.partMin)}`] : []), ...fixed].join(" · ");
+}
