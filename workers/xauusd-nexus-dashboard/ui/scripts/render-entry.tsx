@@ -99,6 +99,7 @@ import { AlgoLabsView } from "../src/pages/AlgoLabs";
 import algoLabs from "../../../../test/fixtures/nexus-algo-labs/algo-labs.json";
 import algoLabsFew from "../../../../test/fixtures/nexus-algo-labs/algo-labs-few.json";
 import algoLabsEmpty from "../../../../test/fixtures/nexus-algo-labs/algo-labs-empty.json";
+import cockpitFs from "../../../../test/fixtures/nexus-algo-cockpit/feature-switches.json";
 import n3Orb from "../../../../test/fixtures/nexus-intel/orb.json";
 import { TechnicalAnalysisView, FastHarmonicsRow } from "../src/pages/TechnicalAnalysis";
 import { CalendarReleasesView } from "../src/pages/FundamentalAnalysis";
@@ -1507,23 +1508,41 @@ const AL_TICK = { symbol: "XAUUSD", bid: 4212.31, ask: 4212.59, mid: 4212.45, sp
 const AL_UNREAD: Poll = { data: null, error: "/api/algo-labs 502 proxy_failed", loading: false, refresh: () => {}, lastOk: null, lastFail: 1, failures: 1, stale: false, intervalMs: 60_000 };
 const AL_TRADE_KEY = String((algoLabs as any).paper.recent_trades[2].trade_key);
 export const ALGO_LABS_VIEWS: Entry[] = [
-  { name: "AlgoLabsOverview", View: ({ d }) => <AlgoLabsView data={d} tick={AL_TICK} now={AL_NOW} />, fixture: algoLabs,
+  { name: "AlgoLabsOverview", View: ({ d }) => <AlgoLabsView data={d} tick={AL_TICK} now={AL_NOW} initialTab="records" />, fixture: algoLabs,
     shows: ["Signal now · 5m", "Trend across timeframes", "Checks on the signal", "No block", "1 boost · 4 pass · 1 caution · 1 off", ">paper<", "entries open", "4 s", "Paper trades",
       "stop at entry", "TP1 2.14R", "Same trades, two targets", 'data-curve-points="42"', "+1R target · record only, not applied", "Graduation to demo", "1 of 4 met", "needs 1.30", "at most 8R",
-      "By session", "By pattern", "By market noise at entry", "Recent trades", "+1R arm", "Omega PM shadow", "Algo Labs Chart · 5m (288 closed bars + live forming bar)", "Sim Plan", "Supporting analysis", "Order-block volume by pattern",
+      "By session", "By pattern", "By market noise at entry", "Recent trades", "+1R arm", "Omega PM shadow", "Supporting analysis", "Order-block volume by pattern",
       "Targets above and below", "Market noise now", "Support 2 · Resistance 1 · Bear div 0 · Bull div 1", "1.32 ATR", "0.6 ATR below price"],
-    hides: ["Bid ", "Ask ", "Spr ", "Live Mid", "ALGO_LABS_MODE ·", "text-bull\">+"] },
-  { name: "AlgoLabsSupportOpen", View: ({ d }) => <AlgoLabsView data={d} now={AL_NOW} openSupport={["ob", "targets", "noise"]} />, fixture: algoLabs,
-    shows: ["Order-block volume", "Sim Plan", "mitigated 34%", "Formation", "▲ Above price", "▼ Below price", "PDH", "Gartley T1", "EQL pool", "What it is for", "Efficiency"],
+    hides: ["Bid ", "Ask ", "Spr ", "Live Mid", "ALGO_LABS_MODE ·", "text-bull\">+", "Algo Labs Chart · 5m", "data-al-cockpit"] },
+  { name: "AlgoLabsSupportOpen", View: ({ d }) => <AlgoLabsView data={d} now={AL_NOW} openSupport={["ob", "targets", "noise"]} initialTab="records" />, fixture: algoLabs,
+    shows: ["Order-block volume", "mitigated 34%", "Formation", "▲ Above price", "▼ Below price", "PDH", "Gartley T1", "EQL pool", "What it is for", "Efficiency"],
     hides: [] },
-  { name: "AlgoLabsTradeOpen", View: ({ d }) => <AlgoLabsView data={d} now={AL_NOW} initialTradeKey={AL_TRADE_KEY} />, fixture: algoLabs,
+  { name: "AlgoLabsTradeOpen", View: ({ d }) => <AlgoLabsView data={d} now={AL_NOW} initialTradeKey={AL_TRADE_KEY} initialTab="records" />, fixture: algoLabs,
     shows: ["Plan exit and the +1R arm", "The trade", "Market noise at entry", "Its own rank", "ATR from entry", "not applied", 'aria-expanded="true"'] },
-  { name: "AlgoLabsFew", View: ({ d }) => <AlgoLabsView data={d} now={AL_NOW} />, fixture: algoLabsFew,
+  { name: "AlgoLabsFew", View: ({ d }) => <AlgoLabsView data={d} now={AL_NOW} initialTab="records" />, fixture: algoLabsFew,
     shows: ["3 closed trades so far", "The two curves appear once 20 trades have closed", "no losses", "not read under 20 closed trades", "Profit factor"], hides: ["data-curve-points"] },
-  { name: "AlgoLabsEmpty", View: ({ d }) => <AlgoLabsView data={d} now={AL_NOW} />, fixture: algoLabsEmpty,
+  { name: "AlgoLabsEmpty", View: ({ d }) => <AlgoLabsView data={d} now={AL_NOW} initialTab="records" />, fixture: algoLabsEmpty,
     shows: ["· WAIT", "No paper plan on this bar", "No closed trades yet", "—, no trades", "No paper trades recorded yet", "0 of 100"], hides: ["data-curve-points", "data-open-trade"] },
   { name: "AlgoLabsUnread", View: () => <AlgoLabsView data={null} poll={AL_UNREAD} />, fixture: {},
-    shows: ["/api/algo-labs 502 proxy_failed", "retry ", "Retry now"], hides: ["Paper trades", ">paper<", "Nothing on this page is shown"] }
+    shows: ["/api/algo-labs 502 proxy_failed", "retry ", "Retry now"], hides: ["Paper trades", ">paper<", "Nothing on this page is shown"] },
+  // The cockpit (owner 2026-12-10, the default tab): the 5m chart as it was, then the lamp rail and the instruments,
+  // the switch rack over test/fixtures/nexus-algo-cockpit/feature-switches.json (today: AL_INTEGRATION read only, the
+  // other two rows not served yet; live: all three writable, AL_INTEGRATION requested on and effective record).
+  { name: "AlgoCockpitOverview", View: ({ d }) => <AlgoLabsView data={d} tick={AL_TICK} now={AL_NOW} fs={(cockpitFs as any).today} />, fixture: algoLabs,
+    shows: ["Algo Labs Chart · 5m (288 closed bars + live forming bar)", "Sim Plan", "data-al-cockpit", 'data-lamp="mode"', "Omega gate", "clear", "2.1/4R", "demote", "▲ BUY", "2.14",
+      "LIMIT · 6b", "1.32 ATR", "2.14 · 3.64R", 'data-attitude="1H"', "LIQ", "AMD+", "ORB", "PRJ", "GO", "1 boost · 4 pass · 1 caution · 1 off", "Chaos", "5m <span", "turb",
+      "▲ long", "London · be protected", "stop · BE", "TP1 2.14R", "TP2 3.64R", "14/36", 'data-equity-points="42"', "+1R arm", "29%", "0.95", "−0.02R", "6.4R", "88%",
+      "Graduation to demo", "42/100", "not decided", "be_1r", 'href="/#/algo-labs/pm-shadow"', "Signal → Omega", 'href="/#/switches"', 'data-switch-live="no"',
+      "not a switch yet", "changes in System › Feature Switches", 'aria-selected="true"'],
+    hides: ["Paper trades", "Supporting analysis", "Signal now · 5m", 'data-switch-live="yes"', "text-bull\">+", "data-switch-drift"] },
+  { name: "AlgoCockpitFew", View: ({ d }) => <AlgoLabsView data={d} now={AL_NOW} fs={(cockpitFs as any).today} />, fixture: algoLabsFew,
+    shows: ["data-al-cockpit", "no open trade", "collecting 3/20", "∞", "no losses"], hides: ["data-open-trade-tape", "data-equity-points", ">99<"] },
+  { name: "AlgoCockpitEmpty", View: ({ d }) => <AlgoLabsView data={d} now={AL_NOW} fs={(cockpitFs as any).today} />, fixture: algoLabsEmpty,
+    shows: ["◆ WAIT", "no open trade", "collecting 0/20", "Graduation to demo", "0/100"], hides: ["data-open-trade-tape", "data-equity-points"] },
+  { name: "AlgoCockpitSwitchesLive", View: ({ d }) => <AlgoLabsView data={d} tick={AL_TICK} now={AL_NOW} fs={(cockpitFs as any).live} />, fixture: algoLabs,
+    shows: ['data-switch="ALGO_LABS_MODE" data-switch-live="yes"', 'data-switch="AL_INTEGRATION" data-switch-live="yes"', 'data-switch="ALGO_LABS_SELF_DEFENSE_ENFORCE" data-switch-live="yes"',
+      'data-rack-read="yes"', "requested on · effective record", 'role="switch"'],
+    hides: ["not a switch yet", "changes in System › Feature Switches"] }
 ];
 
 const WR2_VIEWS: Entry[] = [
