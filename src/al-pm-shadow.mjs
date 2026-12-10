@@ -326,6 +326,8 @@ async function runAlPmShadowCore(env, { now = Date.now(), context = null, read =
         writes.push(db.prepare("INSERT OR IGNORE INTO al_pm_shadow (kind, ticket, family, side, owner_modified, reason, at_ms) VALUES ('skip', ?, '*', ?, ?, 'no_r', ?)").bind(Number(p.ticket), p.side, p.delegated === true ? 1 : 0, now));
         continue;
       }
+      // The position's first al_pm_shadow row (once): its row id is the position's key in the view, not its ticket.
+      writes.push(db.prepare("INSERT OR IGNORE INTO al_pm_shadow (kind, ticket, family, side, owner_modified, at_ms) VALUES ('pos', ?, '*', ?, ?, ?)").bind(Number(p.ticket), p.side, p.delegated === true ? 1 : 0, now));
       writes.push(db.prepare("INSERT OR IGNORE INTO al_pm_shadow_ctx (ticket, bar_ms, side, intent_id, opened_ms, owner_modified, veto_side, trend_dir, overlays, climax, at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .bind(Number(p.ticket), barMs, p.side, p.intent_id ?? null, Number(p.opened_ms) || null, p.delegated === true ? 1 : 0, veto, trend ? trend.signal_dir : null, trend ? trend.overlay_alignment : null, trend?.climax_exit ?? null, now));
     }
@@ -416,11 +418,12 @@ async function runAlPmShadowCore(env, { now = Date.now(), context = null, read =
 export const AL_PM_GATE = Object.freeze({ min_acted: 30, mean_delta_r_gt: 0, sign_p_lt: 0.05, max_added_dd_r: 1, decided: false });
 export const AL_PM_POSITIONS_MAX = 20;
 
-/** Pure: an opaque, stable key for a position (FNV-1a of the ticket; not a ticket, not a secret). */
-export function positionKey(ticket) {
-  let h = 0x811c9dc5;
-  for (const ch of `al_pm:${ticket}`) { h ^= ch.charCodeAt(0); h = Math.imul(h, 0x01000193) >>> 0; }
-  return h.toString(16).padStart(8, "0");
+/**
+ * Pure: a position's key from its sequence number, the row id of its first al_pm_shadow row (the 'pos' row written
+ * when the shadow first sees it). Not derived from the ticket: the same ticket gets another key in another table.
+ */
+export function positionKey(seq) {
+  return Number.isInteger(Number(seq)) && Number(seq) > 0 ? `p${Number(seq)}` : null;
 }
 
 /**
@@ -452,11 +455,12 @@ export function shadowGate(outcomes = []) {
 }
 
 /**
- * Pure: the recent and open positions, R only, keyed by positionKey (no ticket, no price). closed: outcome rows;
+ * Pure: the recent and open positions, R only, keyed by positionKey of `seqs[ticket]` (no ticket, no price). closed: outcome rows;
  * skips: skip rows; open: { ticket, side, owner_modified, bars, last_bar_ms } per tracked position; decisions: the open
  * positions' decision rows. Newest first, at most AL_PM_POSITIONS_MAX.
  */
-export function shadowPositions({ closed = [], skips = [], open = [], decisions = [] } = {}, { max = AL_PM_POSITIONS_MAX } = {}) {
+export function shadowPositions({ closed = [], skips = [], open = [], decisions = [], seqs = {} } = {}, { max = AL_PM_POSITIONS_MAX } = {}) {
+  const keyOf = (t) => positionKey(seqs?.[t] ?? seqs?.[String(t)]);
   const byTicket = new Map();
   const get = (t) => { if (!byTicket.has(t)) byTicket.set(t, { ticket: t, rows: [], skips: [], at: 0 }); return byTicket.get(t); };
   for (const r of closed) { const g = get(Number(r.ticket)); g.rows.push(r); g.at = Math.max(g.at, Number(r.at_ms) || 0); g.side = r.side; g.owner = g.owner || Number(r.owner_modified) === 1; }
@@ -472,12 +476,12 @@ export function shadowPositions({ closed = [], skips = [], open = [], decisions 
       const last = ds.at(-1);
       fam[f] = { status: "pending", last_action: last?.action ?? null, would_stop_r: last ? (finite(Number(last.would_stop_r)) ? Number(last.would_stop_r) : null) : null, bars_held: Number(o.bars) || 0, cf_r: null, delta_r: null, added_dd_r: null };
     }
-    list.push({ key: positionKey(t), side: o.side ?? null, status: "open", owner_modified: Number(o.owner_modified) === 1, actual_r: null, at: iso(o.last_bar_ms), families: fam, _at: Number(o.last_bar_ms) || 0 });
+    list.push({ key: keyOf(t), side: o.side ?? null, status: "open", owner_modified: Number(o.owner_modified) === 1, actual_r: null, at: iso(o.last_bar_ms), families: fam, _at: Number(o.last_bar_ms) || 0 });
   }
   for (const g of byTicket.values()) {
     const whole = g.skips.find((s) => s.family === "*");
     if (whole && !g.rows.length) {
-      list.push({ key: positionKey(g.ticket), side: g.side ?? null, status: "skipped", reason: whole.reason ?? null, owner_modified: Boolean(g.owner), actual_r: null, at: iso(g.at), families: {}, _at: g.at });
+      list.push({ key: keyOf(g.ticket), side: g.side ?? null, status: "skipped", reason: whole.reason ?? null, owner_modified: Boolean(g.owner), actual_r: null, at: iso(g.at), families: {}, _at: g.at });
       continue;
     }
     const fam = {};
@@ -488,7 +492,7 @@ export function shadowPositions({ closed = [], skips = [], open = [], decisions 
       else if (skip) fam[f] = { status: "skipped", reason: skip.reason ?? null, bars_held: null, cf_r: null, delta_r: null, added_dd_r: null };
     }
     const actual = g.rows.find((r) => finite(Number(r.actual_r)));
-    list.push({ key: positionKey(g.ticket), side: g.side ?? null, status: "closed", owner_modified: Boolean(g.owner), actual_r: actual ? Number(actual.actual_r) : null, at: iso(g.at), families: fam, _at: g.at });
+    list.push({ key: keyOf(g.ticket), side: g.side ?? null, status: "closed", owner_modified: Boolean(g.owner), actual_r: actual ? Number(actual.actual_r) : null, at: iso(g.at), families: fam, _at: g.at });
   }
   return list.sort((a, b) => b._at - a._at).slice(0, max).map(({ _at, ...x }) => x);
 }
@@ -513,8 +517,14 @@ export async function readAlPmShadowSummary(env, { now = Date.now() } = {}) {
     const runRow = await db.prepare("SELECT reason, at_ms FROM al_pm_shadow WHERE kind = 'run' AND ticket = 0 AND family = '*'").first();
     let lastRun = null;
     if (runRow) { try { lastRun = { ...JSON.parse(runRow.reason), at: new Date(Number(runRow.at_ms)).toISOString() }; } catch { lastRun = null; } }
-    // Most recent positions first: the outcome rows of the newest tickets (the summary itself reads every row).
-    const positions = shadowPositions({ closed: outcomes, skips, open, decisions });
+    // Each position's key: the row id of its first al_pm_shadow row (its 'pos' row, else its first row), not the ticket.
+    const tickets = [...new Set([...outcomes, ...skips, ...open].map((r) => Number(r.ticket)))].slice(0, 500);
+    const seqs = {};
+    if (tickets.length) {
+      const rows = (await db.prepare(`SELECT ticket, MIN(rowid) AS seq FROM al_pm_shadow WHERE ticket IN (${tickets.map(() => "?").join(", ")}) GROUP BY ticket`).bind(...tickets).all()).results ?? [];
+      for (const r of rows) seqs[Number(r.ticket)] = Number(r.seq);
+    }
+    const positions = shadowPositions({ closed: outcomes, skips, open, decisions, seqs });
     return { mode, ...shadowSummary(outcomes, skips), tracking: Number(pending), window_days: AL_PM_SHADOW_RETENTION_DAYS, positions, last_run: lastRun, gate: shadowGate(outcomes) };
   } catch {
     return empty();

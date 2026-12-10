@@ -190,16 +190,18 @@ test("ALI1-7 off reads and computes nothing; on records like record; the module 
 
 import { positionKey, shadowGate, shadowPositions, lastRunOf, AL_PM_GATE } from "../src/al-pm-shadow.mjs";
 
-test("ALI1b-1 positions: opaque stable keys, R only, newest first, open / closed / skipped; no ticket and no price", () => {
-  assert.match(positionKey(7001), /^[0-9a-f]{8}$/);
-  assert.equal(positionKey(7001), positionKey("7001"), "stable");
-  assert.notEqual(positionKey(7001), positionKey(7002));
+test("ALI1b-1 positions: keys from each position's first row id, R only, newest first, open / closed / skipped; no ticket and no price", () => {
+  assert.equal(positionKey(12), "p12");
+  assert.equal(positionKey("12"), "p12");
+  for (const bad of [null, undefined, 0, -3, 1.5, "x"]) assert.equal(positionKey(bad), null, String(bad));
   const closed = AL_PM_FAMILIES.map((f) => ({ ticket: 7001, side: "SELL", family: f, bars_held: 7, actual_r: 0.591, cf_r: f === "be_1r" || f === "combined" ? 0 : 0.591, delta_r: f === "be_1r" || f === "combined" ? -0.591 : 0, added_dd_r: 0, owner_modified: 0, reason: f === "be_1r" || f === "combined" ? "acted" : "actual", at_ms: T0 + 2 * M5 }))
     .concat([{ ticket: 7004, side: "BUY", family: "veto", bars_held: 3, actual_r: -1, cf_r: -1, delta_r: 0, added_dd_r: 0, owner_modified: 0, reason: "actual", at_ms: T0 }]);
   const skips = [{ ticket: 7002, side: "BUY", family: "*", reason: "no_r", owner_modified: 1, at_ms: T0 + M5 }, { ticket: 7004, side: "BUY", family: "tp1_hybrid", reason: "no_tp", owner_modified: 0, at_ms: T0 }];
   const open = [{ ticket: 7003, side: "BUY", owner_modified: 0, bars: 4, last_bar_ms: T0 + 3 * M5 }];
   const decisions = [{ ticket: 7003, family: "be_1r", action: "stop_to_be", would_stop_r: 0, bar_ms: T0 + 2 * M5 }];
-  const ps = shadowPositions({ closed, skips, open, decisions });
+  const seqs = { 7001: 5, 7002: 9, 7003: 14, 7004: 2 };
+  const ps = shadowPositions({ closed, skips, open, decisions, seqs });
+  assert.deepEqual(ps.map((p) => p.key), ["p14", "p5", "p9", "p2"]);
   assert.deepEqual(ps.map((p) => [p.status, p.side]), [["open", "BUY"], ["closed", "SELL"], ["skipped", "BUY"], ["closed", "BUY"]]);
   assert.deepEqual(ps[0].families.be_1r, { status: "pending", last_action: "stop_to_be", would_stop_r: 0, bars_held: 4, cf_r: null, delta_r: null, added_dd_r: null });
   assert.deepEqual(ps[1].families.be_1r, { status: "acted", bars_held: 7, cf_r: 0, delta_r: -0.591, added_dd_r: 0 });
@@ -209,7 +211,8 @@ test("ALI1b-1 positions: opaque stable keys, R only, newest first, open / closed
   assert.deepEqual(ps[3].families.tp1_hybrid, { status: "skipped", reason: "no_tp", bars_held: null, cf_r: null, delta_r: null, added_dd_r: null });
   const text = JSON.stringify(ps);
   assert.doesNotMatch(text, /"ticket"|700[1-4]|price|entry/, "no ticket, no price");
-  assert.equal(shadowPositions({ closed, skips, open, decisions }, { max: 2 }).length, 2);
+  assert.equal(shadowPositions({ closed, skips, open, decisions, seqs }, { max: 2 }).length, 2);
+  assert.equal(shadowPositions({ closed, skips, open, decisions }).every((p) => p.key === null), true, "no sequence, no key (never the ticket)");
 });
 
 test("ALI1b-2 gate: n acted against 30 (owner-modified out); the ALI-D3 figures once acted rows exist; passes only from 30", () => {
@@ -250,4 +253,32 @@ test("ALI1b-3 last_run: no_broker_bars is a run status; the view carries last_ru
   // off: the additive fields are present and empty
   const off = await readAlPmShadowSummary({ DB, AL_INTEGRATION: "" });
   assert.deepEqual([off.mode, off.window_days, off.positions, off.last_run], ["off", 90, [], null]);
+});
+
+test("ALI1b-4 the key is never the ticket and not a function of it: the same ticket gets another key in another table", async () => {
+  const keyIn = async (priorRows) => {
+    const { raw, DB } = harness();
+    raw.prepare("INSERT INTO omega_bridge (id, state) VALUES (1, ?)").run(EXEC([POSITION]));
+    raw.prepare("INSERT INTO omega_intents (id, kind, payload, status) VALUES (?, 'open', ?, 'done')").run("open:dec1:1", JSON.stringify({ entry: 100, sl: 98, tp: 104, r_dist: 2 }));
+    const env = { DB, AL_INTEGRATION: "pm_shadow=record" };
+    // other positions seen before this one (a manual one skipped no_r per prior run)
+    for (let i = 0; i < priorRows; i += 1) {
+      raw.prepare("UPDATE omega_bridge SET state = ? WHERE id = 1").run(EXEC([{ ...POSITION, ticket: 9000 + i, intent_id: "manual" }]));
+      await runAlPmShadow(env, { now: T0 + M5 + 8000, context: {}, read: async () => ({ bars: [] }) });
+    }
+    raw.prepare("UPDATE omega_bridge SET state = ? WHERE id = 1").run(EXEC([POSITION]));
+    await runAlPmShadow(env, { now: T0 + 2 * M5 + 8000, context: {}, read: async () => ({ bars: [] }) });
+    const first = (await readAlPmShadowSummary(env, { now: T0 + 2 * M5 + 9000 })).positions.find((p) => p.status === "open").key;
+    await runAlPmShadow(env, { now: T0 + 3 * M5 + 8000, context: {}, read: async () => ({ bars: [] }) });
+    const again = (await readAlPmShadowSummary(env, { now: T0 + 3 * M5 + 9000 })).positions.find((p) => p.status === "open").key;
+    assert.equal(again, first, "stable across runs");
+    return first;
+  };
+  const a = await keyIn(0), b = await keyIn(3);
+  assert.match(a, /^p\d+$/);
+  assert.notEqual(a, b, "the same ticket, another key");
+  for (const k of [a, b]) {
+    assert.notEqual(k, String(POSITION.ticket));
+    assert.doesNotMatch(k, new RegExp(String(POSITION.ticket)));
+  }
 });
