@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import {
-  alTp2R, aggregate5m, simulateFamily, actualROf, actualMaeR, signTestP, shadowSummary, runAlPmShadow, readAlPmShadowSummary,
+  alTp2R, AL_PM_SHADOW_TP2_CAP_R, aggregate5m, simulateFamily, actualROf, actualMaeR, signTestP, shadowSummary, runAlPmShadow, readAlPmShadowSummary,
   resetAlPmShadowSchemaForTests, AL_PM_FAMILIES, AL_PM_GATE_FAMILIES, AL_PM_SHADOW_HORIZON_BARS,
 } from "../src/al-pm-shadow.mjs";
 import { ALGO_LABS_RULES } from "../src/algo-labs-engine.mjs";
@@ -19,7 +19,8 @@ const flat = (n, px = 100.5) => Array.from({ length: n }, () => [px + 0.3, px - 
 const POS = { side: "BUY", entry: 100, r: 2, tp: 104, atr: 1, actual: { closed: false } };
 
 test("ALI1-1 TP2 is Algo Labs' own fallback rule (buildExecutionPlan): min(max_tp2_r, max(2.5, tp1R + 1.5))", () => {
-  assert.equal(ALGO_LABS_RULES.max_tp2_r, 6);
+  assert.equal(AL_PM_SHADOW_TP2_CAP_R, 6, "the stage A shadow keeps its registered TP2 cap");
+  assert.equal(ALGO_LABS_RULES.max_tp2_r, 2, "AL-TP-MFE: Algo Labs' own signal caps TP2 at 2.0R");
   assert.deepEqual([alTp2R(0.5), alTp2R(1), alTp2R(2), alTp2R(3), alTp2R(5)], [2.5, 2.5, 3.5, 4.5, 6]);
   const src = readFileSync(new URL("../src/algo-labs-engine.mjs", import.meta.url), "utf8");
   assert.match(src, /const fallbackTp2R = Math\.min\(rules\.max_tp2_r, Math\.max\(2\.5, tp1R \+ 1\.5\)\);/, "the engine's rule is unchanged");

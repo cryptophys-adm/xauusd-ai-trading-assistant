@@ -75,8 +75,13 @@ export async function ensureAlPmShadowSchema(db) {
   return schemaReady;
 }
 
-/** Pure: Algo Labs' fallback TP2 in R for a TP1 at tp1R (buildExecutionPlan: min(max_tp2_r, max(2.5, tp1R + 1.5))). */
-export function alTp2R(tp1R, rules = ALGO_LABS_RULES) {
+// AL-TP-MFE (2026-12-10): Algo Labs' own max_tp2_r moved 6.0 -> 2.0R for its 1.0R TP1. Omega's positions here carry their own
+// TP1 (often 2R or more), where a 2.0R cap would put TP2 at or below TP1; the RFC #943 stage A shadow keeps the cap it was
+// registered with, so its evidence stays one series.
+export const AL_PM_SHADOW_TP2_CAP_R = 6;
+
+/** Pure: Algo Labs' fallback TP2 in R for a TP1 at tp1R (buildExecutionPlan: min(max_tp2_r, max(2.5, tp1R + 1.5))), capped at AL_PM_SHADOW_TP2_CAP_R. */
+export function alTp2R(tp1R, rules = { max_tp2_r: AL_PM_SHADOW_TP2_CAP_R }) {
   return Math.min(rules.max_tp2_r, Math.max(2.5, tp1R + 1.5));
 }
 

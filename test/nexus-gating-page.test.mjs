@@ -817,8 +817,10 @@ test("GT21 item 7: the Quorum node's witness weights from GET /api/weighting/eng
   assert.match(owner, /Witness weights/);
   assert.match(owner, /set by the tuner since 14:00 UTC · 21:00 GMT\+7/);
   // Until the owner opens the editor (GT22) the section has one button, "Set weights manually", and no input.
+  // Gating polish (2026-12-10): the table's group rows fold with a disclosure button (aria-expanded), which writes nothing.
   const section = owner.slice(owner.indexOf(">Witness weights"), owner.lastIndexOf("<button", owner.indexOf(">Set weights manually<")));
-  assert.doesNotMatch(section, /<button|<input/, "no control before the editor opens");
+  assert.ok((section.match(/<button[^>]*aria-expanded=/g) || []).length >= 2, "the Rooms and the cards' groups fold");
+  assert.doesNotMatch(section.replace(/<button[^>]*aria-expanded="(?:true|false)"[^>]*>/g, ""), /<button|<input/, "no control before the editor opens");
   const viewer = await page(MIXED, { canControl: false, initial: { sel: "quorum" }, weights: seed.auto });
   assert.match(viewer, /Witness weights/);
   const council = await page(MIXED, { canControl: true, initial: { sel: "council" }, weights: seed.auto });
@@ -957,4 +959,64 @@ test("GT-PCG the pre-council gates node: beside the guardrails, read only, its r
   assert.equal(u.resultOf(applied, "confidence").one.detail, "not evaluated: the side failed a guardrail first");
   const calm = { ...MIXED, decision: { ...MIXED.decision, pre_gates: { ...MIXED.decision.pre_gates, gates: { ...MIXED.decision.pre_gates.gates, blackout: { hold: false, sides: [], detail: "none" } }, held: { long: [], short: [] }, would_hold: null } } };
   assert.deepEqual(u.resultOf(calm, "pre_council_gates").one, { state: "pass", detail: "no gate holds a side" });
+});
+
+test("GT23 Gating polish (2026-12-10): the weight strip (the set as the quorum counts it, STRATEGY spread over the TF rooms as the engine does), the panel in tabs and the editor as a drawer", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const { seedWeights } = await import("./support/nexus-gating-weights-seed.mjs");
+  const { withoutStrategyWitness, TF_WITNESS_KEYS } = await import("../src/strategy-witness.mjs");
+  const { OWNER_WITNESS_BOUNDS } = await import("../src/witness-tuning.mjs");
+  const seed = seedWeights();
+  const b = u.ownerPinOf(seed.auto).bounds;
+  assert.deepEqual([...u.TF_ROOM_KEYS], [...TF_WITNESS_KEYS]);
+  // Parity with the engine's withoutStrategyWitness (src/strategy-witness.mjs), weight for weight, on the seed's sets and drafts.
+  const engine = (w) => Object.fromEntries(withoutStrategyWitness(Object.entries(w).map(([key, weight]) => ({ key, weight }))).filter((c) => c.counts !== false).map((c) => [c.key, c.weight]));
+  const sets = [seed.auto.active.weights, seed.pinned.active.weights, seed.auto.default_weights, seed.frozen.active.weights, seed.pinPreview.preview.weights, { ...seed.auto.active.weights, STRATEGY: 0 }, (({ STRATEGY, ...rest }) => rest)(seed.auto.active.weights)];
+  let d = u.draftOf(seed.auto.active.weights, b);
+  for (const [k, x] of [["STRATEGY", 0.2], ["D1", 0.03], ["M15", 0.25], ["STRATEGY", 0.011]]) { d = u.setDraftWeight(d, k, x, [], b); sets.push(d); }
+  for (const w of sets) assert.deepEqual(u.effectiveWeightsOf(w).weights, engine(w), JSON.stringify(w));
+  // The strip: the groups in the canvas's order (the card parts from the read's bounds.groups, the server's COMPOSITE_GROUPS).
+  const active = seed.auto.active.weights;
+  const s = u.weightStripOf(active, { groups: b.groups });
+  assert.deepEqual(s.groups.map((g) => g.id), ["rooms", "agents", "strategy", "macro", "technical"]);
+  assert.deepEqual(s.groups.find((g) => g.id === "technical").keys, [...OWNER_WITNESS_BOUNDS.groups.TECHNICAL].filter((k) => k in active));
+  assert.equal(s.groups.flatMap((g) => g.keys).length, Object.keys(active).length, "the strip holds the whole set");
+  // STRATEGY draws no width: not counted, its stored weight kept for the marker; the rooms carry it in proportion.
+  const st = s.groups.find((g) => g.id === "strategy");
+  assert.deepEqual([st.counted, st.share, st.stored], [false, 0, active.STRATEGY]);
+  const eff = engine(active);
+  for (const seg of s.groups[0].segs) assert.deepEqual([seg.share, seg.stored, seg.incl > 0], [eff[seg.key], active[seg.key], true], seg.key);
+  const counted = s.groups.filter((g) => g.counted);
+  assert.ok(Math.abs(counted.reduce((t, g) => t + g.share, 0) - 1) <= 0.001 && Math.abs(s.total - 1) <= 0.001, "the counted shares sum to the set's 1");
+  assert.ok(Math.abs(s.groups[0].share - (s.groups[0].stored + active.STRATEGY)) <= 0.0005, "the rooms gain Strategy's weight");
+  assert.deepEqual([s.tone, u.weightStripOf(seed.pinned.active.weights, { groups: b.groups, pinned: true }).tone, u.stripTone(true), u.stripTone(false)], ["ok", "shadow", "shadow", "ok"]);
+  assert.equal(u.weightStripOf({}), null);
+  assert.match(u.stripText(s), /^Witness weights: Rooms \d+\.\d%, Strategy agents \d+\.\d%, Strategy not counted: redistributed to the TF rooms \(stored \d+\.\d%\), Macro /);
+  assert.match(u.stripLegend(s), /^rooms \d+% · agents \d+% · strategy → rooms · macro \d+% · tech \d+%$/);
+  assert.match(u.stripSegTitle(s.groups[0].segs[0], s.groups[0]), /^Daily room \d+\.\d% \(incl\. Strategy \d+\.\d%; stored \d+\.\d%\) · Rooms /);
+  // The real bounds in words (no fixed witness since SW2; the stale "Session fixed at 2%" is gone).
+  assert.equal(u.boundsText(b), "each witness 1.0%–28.0% · each part of a group at least 0.5%");
+  // The canvas: the Quorum card carries the strip; pinned, the badge and a dashed violet outline.
+  const card = await page(MIXED, { canControl: true, initial: { view: "graph" }, weights: seed.auto });
+  assert.ok(card.includes(`aria-label="${u.stripText(s).replace(/'/g, "&#x27;")}"`), "the card's strip");
+  assert.doesNotMatch(card, /pinned by owner/);
+  const pinnedCard = await page(MIXED, { canControl: true, initial: { view: "graph" }, weights: seed.pinned });
+  assert.match(pinnedCard, /pinned by owner · since 2 Dec 08:15 UTC · 2 Dec 15:15 GMT\+7/);
+  assert.match(pinnedCard, /border-dashed border-ghost-fill/);
+  // The panel in tabs: a tablist of four, the Weights tab's table keeps the stored Strategy value with the note.
+  const panel = await page(MIXED, { canControl: true, initial: { sel: "quorum", tab: "weights" }, weights: seed.auto });
+  assert.equal((panel.match(/role="tab" id="qtab-/g) || []).length, 4);
+  assert.match(panel, /aria-selected="true"[^>]*>Weights/);
+  assert.ok(panel.includes(`>${u.weightPct(active.STRATEGY)}<`), "the stored Strategy value stays in the table");
+  assert.match(panel, /not counted: redistributed to the TF rooms/);
+  assert.match(panel, /counts \d+\.\d% incl\. Strategy/);
+  assert.doesNotMatch(panel, /Session fixed at/);
+  // The drawer: the sliders on the stored values, the strip on the effective shares.
+  const draft = { ...u.draftOf(active, b) };
+  const drawer = await page(MIXED, { canControl: true, initial: { sel: "quorum", weights: { edit: true, draft } }, weights: seed.auto });
+  assert.match(drawer, /role="dialog" aria-modal="true"/);
+  for (const k of ["D1", "STRATEGY"]) assert.match(drawer, new RegExp(`aria-label="${u.WITNESS_WORD[k]} weight"[^>]*value="${Math.round(draft[k] * 1000)}"`), `${k}: the slider holds the stored value`);
+  const ds = u.weightStripOf(draft, { groups: b.groups });
+  assert.ok(drawer.includes(`aria-label="${u.stripText(ds).replace(/'/g, "&#x27;")}"`), "the drawer's strip shows the effective shares");
+  assert.ok(ds.groups[0].segs[0].share > draft.D1, "the strip's Daily room counts more than its stored slider value");
 });

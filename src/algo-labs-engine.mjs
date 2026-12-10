@@ -33,10 +33,13 @@ export const ALGO_LABS_RULES = Object.freeze({
   limit_ttl_bars_5m: 4, // 20 min (within 3-6 bars)
   sl_pad_atr: 0.15,
   sl_pool_buffer_atr: 0.50,
-  min_rrr_with_trend: 1.5,
-  min_rrr_counter_trend: 1.2,
-  max_tp1_r: 3.0, // Intraday 5m EA realism cap: never put TP1 at +14R PDH; bank 50% partial within 1.5R..3.0R
-  max_tp2_r: 6.0, // Intraday 5m runner cap: keep TP2 reachable inside 3h max hold (tp1 + 0.8R .. 6.0R)
+  // AL-TP-MFE (owner, 2026-12-10): TP sized to the measured MFE. Paper (21 closed) and backtest show the median
+  // favourable excursion before the stop near +1.1R and +1.5R reached by few trades, so TP1 sits at +1.0R net
+  // and TP2 at +2.0R; the entry floor follows TP1 (a 1.5R floor would reject every 1.0R plan).
+  min_rrr_with_trend: 1.0,
+  min_rrr_counter_trend: 1.0,
+  max_tp1_r: 1.0, // TP1 at +1.0R net of costs (was 3.0)
+  max_tp2_r: 2.0, // TP2 runner within tp1 + 0.8R .. 2.0R (was 6.0)
   counter_trend_risk_mult: 0.50,
   with_trend_risk_mult: 1.00,
   extreme_pd_high: 80,

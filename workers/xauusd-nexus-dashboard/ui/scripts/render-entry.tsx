@@ -71,7 +71,7 @@ import gatingPrz from "../../../../test/fixtures/nexus-gating/gating-prz.json";
 import gatingEmpty from "../../../../test/fixtures/nexus-gating/gating-empty.json";
 import gatingOff from "../../../../test/fixtures/nexus-gating/gating-off.json";
 import gatingError from "../../../../test/fixtures/nexus-gating/gating-error.json";
-import { GatingLoading, GatingView } from "../src/pages/Gating";
+import { GatingLoading, GatingView, type QuorumTab } from "../src/pages/Gating";
 import { SmcZoneAheadAuditView } from "../src/components/SmcZoneAhead";
 import h3fOff from "../../../../test/fixtures/nexus-h3f/feature-switches-off.json";
 import h3fOn from "../../../../test/fixtures/nexus-h3f/feature-switches-on.json";
@@ -1109,7 +1109,7 @@ const WE = weightingEngine as any;
 const WEIGHTS_OFF = { ...WE, mode: "off", active: { id: "ww:cab185ae", source: "base", activated_at: null, change: "daily room up from 12.6% to 16.7%, 4-hour room up from 12.6% to 16.7%, 1-hour room up from 12.6% to 16.7%, and 10 more rescaled",
   weights: { D1: 0.1667, H4: 0.1667, H1: 0.1667, M15: 0.125, NEWS: 0.0833, MACRO: 0.0416, STRATEGY: 0.0833, STRATEGY_AGENTS: 0.1667 } }, candidates: [], reverse: null, history: [],
   owner_pin: { ...WE.owner_pin, tuner: "off", can_pin: false, last_change: null, cooldown_until: null } };
-const gatingWeights = (weights: any, canControl = true, weightsError: string | null = null, w: any = null) => () => <GatingView d={GM} canControl={canControl} initial={{ sel: "quorum", weights: w }} weights={weights} weightsError={weightsError} />;
+const gatingWeights = (weights: any, canControl = true, weightsError: string | null = null, w: any = null, tab?: QuorumTab) => () => <GatingView d={GM} canControl={canControl} initial={{ sel: "quorum", weights: w, ...(tab ? { tab } : {}) }} weights={weights} weightsError={weightsError} />;
 /** Item 7 (#837): the owner's draft, the pin's preview and the impact as the routes answer them (the seed's). */
 const WP = weightingPinned as any, PP = (weightsPinPreview as any).preview, IMP = weightsImpact as any, WS = weightingSeeded as any;
 const OWNER_DRAFT = PP.weights as Record<string, number>;
@@ -1268,7 +1268,7 @@ const GATING_VIEWS: Entry[] = [
   // Gating phase 2, item 7 (read only): the witness weights on the Quorum node.
   { name: "GatingPanelWeights", View: gatingWeights(WE), fixture: {},
     shows: ["Witness weights", "set <span class=\"mono text-fg\">ww:", "set by the tuner since 14:00 UTC · 21:00 GMT+7", "tuner auto: the tuner is running normally; an hourly sweep may move one witness at a time", "Nothing is pinned, so the tuner runs normally.", "against B-11: daily room up from 13.5% to 20.2%",
-      "Daily room", ">20.2%<", ">13.5%<", "+6.7 pts", "sum 1", "each tuned witness 1.0%–28.0%",
+      "Daily room", ">20.2%<", ">13.5%<", "+6.7 pts", "sum 1", "each witness 1.0%–28.0% · each part of a group at least 0.5%",
       "replay over 21 days: 1612 decisions, 1540 scored · the active set 54.2% right, 402 entries · fidelity 98.6%", "Arms one step away: 35, 2 with a sample",
       "better on discovery, failed the holdout", "56.1% right against 54.2% for the active set, 52 of 1540 decided differently · Holm p 0.05",
       "reverse shadow since the last move: 380 decisions, the set before 53.1% right against 54.8% for the active set (p 0.31)", "activated by the tuner", "Set weights manually", "writes POST /omega/api/witness-weights after a preview and the confirm",
@@ -1286,8 +1286,9 @@ const GATING_VIEWS: Entry[] = [
   // that replaced it (2026-12-04: no resume).
   { name: "GatingPanelWeightsEdit", View: gatingWeights(WE, true, null, { edit: true, draft: OWNER_DRAFT, locked: ["MACRO_CALENDAR"] }), fixture: {},
     shows: ["Set weights manually", "draft · not saved", "aria-label=\"Daily room weight\"", "aria-label=\"Lock Macro: calendar\"", "aria-pressed=\"true\" aria-label=\"Lock Macro: calendar\"", "aria-label=\"Session weight\"",
-      "sum 1.000", "1 locked", "inside the bounds and summing to 1: the server checks it again", "replay over", "Preview impact", "Reset to current", "now 20.2%"],
-    hides: ["Arms one step away", "Pin this set", "Type WEIGHTS to confirm"] },
+      "sum 1.000", "1 locked", "inside the bounds and summing to 1: the server checks it again", "replay over", "Preview impact", "Reset to current", "now 20.2%",
+      "role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"weights-drawer-title\"", "Draft against the active set", "aria-label=\"Witness weights: Rooms", "not counted: redistributed to the TF rooms"],
+    hides: ["Pin this set", "Type WEIGHTS to confirm", "Session fixed at"] },
   { name: "GatingPanelWeightsInvalid", View: gatingWeights(WE, true, null, { edit: true, draft: { ...OWNER_DRAFT, D1: 0.31, MACRO_CALENDAR: 0.001 } }), fixture: {},
     shows: ["Daily room outside 1.0%–28.0%", "Macro: calendar outside 0.5%–28.0%", "sum 1."], hides: ["inside the bounds and summing to 1", "is fixed at"] },
   { name: "GatingPanelWeightsImpact", View: gatingWeights(WE, true, null, { edit: true, draft: OWNER_DRAFT, preview: PP, impact: IMP }), fixture: {},
@@ -1322,6 +1323,19 @@ const GATING_VIEWS: Entry[] = [
       "cooldown: the tuner&#x27;s next automatic activation no earlier than 13 Dec 14:06 UTC · 13 Dec 21:06 GMT+7", "Arms one step away: 35", "activated by the tuner", "reverse shadow since the last move: 76 decisions", "Set weights manually"],
     hides: ["owner pin", "The owner&#x27;s set, active since", "Resume", ">before pin<"] },
   { name: "GatingPanelWeightsSaved", View: gatingWeights(WP, true, null, { status: { phase: "saved", at: Date.parse("2026-12-02T08:15:00Z") } }), fixture: {}, shows: ["saved 08:15 UTC · 15:15 GMT+7", "· owner"] },
+  // Gating polish (2026-12-10): the weight strip on the Quorum card (canvas and phone list), auto and pinned; the panel's four
+  // tabs; the editor as a drawer (a right-hand overlay at lg, a full-height sheet below; the 390 sheet is checked in a browser).
+  { name: "GatingQuorumCardAuto", View: () => <GatingView d={GM} canControl initial={{ view: "graph" }} weights={WE} />, fixture: {},
+    shows: ["aria-label=\"Witness weights: Rooms", "Strategy not counted: redistributed to the TF rooms (stored", "strategy → rooms", "tuner auto"], hides: ["pinned by owner", "border-dashed border-ghost-fill"] },
+  { name: "GatingQuorumCardPinned", View: () => <GatingView d={GM} canControl initial={{ view: "graph" }} weights={WP} />, fixture: {},
+    shows: ["pinned by owner · since 2 Dec 08:15 UTC · 2 Dec 15:15 GMT+7", "border-dashed border-ghost-fill", "Witness weights, the owner&#x27;s set: Rooms", "owner&#x27;s set"], hides: ["tuner auto"] },
+  { name: "GatingQuorumCardList", View: () => <GatingView d={GM} canControl initial={{ view: "list" }} weights={WP} />, fixture: {},
+    shows: ["pinned by owner · since 2 Dec 08:15 UTC · 2 Dec 15:15 GMT+7", "Witness weights, the owner&#x27;s set: Rooms"] },
+  ...(["rule", "weights", "arms", "history"] as const).map((tab) => ({ name: `GatingPanelTab${tab[0].toUpperCase()}${tab.slice(1)}`, View: gatingWeights(WE, true, null, null, tab), fixture: {},
+    shows: [`id="qtab-${tab}" aria-controls="qpanel-${tab}" aria-selected="true"`, `role="tabpanel" id="qpanel-${tab}" aria-labelledby="qtab-${tab}">`, "role=\"tablist\""],
+    hides: [`role="tabpanel" id="qpanel-${tab}" aria-labelledby="qtab-${tab}" hidden`, "Session fixed at"] })),
+  { name: "GatingWeightsDrawer", View: gatingWeights(WE, true, null, { edit: true, draft: { ...OWNER_DRAFT, STRATEGY: 0.09, D1: OWNER_DRAFT.D1 - (0.09 - OWNER_DRAFT.STRATEGY) } }), fixture: {},
+    shows: ["role=\"dialog\"", "lg:left-auto lg:w-[780px]", "absolute inset-0 flex flex-col", "Cancel", "Reset to current", "Preview impact", "The strip shows what the quorum counts", "aria-expanded=\"false\""], hides: ["Pin this set"] },
   { name: "GatingPanelWeightsOlder", View: gatingWeights({ ...WE, owner_pin: undefined }), fixture: {}, shows: ["Read only. This read carries no owner_pin"], hides: ["Set weights manually"] },
   // PR-RFC2b-SMC: the SMC order-block node under record (the seed's 1H swing Supply OB 0.4 ATR over the BUY's entry).
   { name: "GatingPanelSmcZoneAhead", View: gatingPanel({ sel: "smc_zone_ahead" }), fixture: { sel: "smc_zone_ahead" },
