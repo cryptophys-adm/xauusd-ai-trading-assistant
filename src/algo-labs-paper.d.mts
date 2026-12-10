@@ -56,3 +56,19 @@ export function evaluateTp2ExtendAction(options: {
 }): { extend: boolean; step?: number; new_sl?: number; new_tp?: number; reason?: string };
 export function stepMicroLotPaperTrade(trade: unknown, closed5mBars?: unknown[], options?: Record<string, unknown>): Record<string, unknown> & { changed: boolean };
 export function stepAlgoPaperTrade(trade: unknown, closed5mBars?: unknown[], options?: Record<string, unknown>): Record<string, unknown> & { changed: boolean };
+export function rCurveStats(rs?: number[]): { max_dd_r: number | null; profit_factor: number | null; curve: number[] };
+export const ALGO_PAPER_BY_NOISE_VERSION: "algo_paper_by_noise_v1";
+export const ALGO_PAPER_NOISE_BUCKETS: readonly ["stable", "transition", "turbulent", "unknown"];
+export function paperByNoise(rows?: unknown[]): { schema: "algo_paper_by_noise_v1"; applied: false; closed_trades: number; tf: Record<"5m" | "15m" | "1H", Record<"stable" | "transition" | "turbulent" | "unknown", { trades: number; win_rate_pct: number | null; expectancy_r: number | null; total_r: number | null; profit_factor: number | null }>> };
+export type AlgoRForm = {
+  side: "BUY" | "SELL";
+  stop_atr: number | null;
+  stop_r: -1;
+  current_stop_r: number | null;
+  tp1_r: number | null;
+  tp2_r: number | null;
+  tp1_atr: number | null;
+  tp2_atr: number | null;
+  entry_dist_atr: number | null;
+};
+export function rFormOf(options?: { dir?: number; entry?: number; stop?: number; currentStop?: number | null; tp1?: number | null; tp2?: number | null; atr?: number | null; ref?: number | null }): AlgoRForm | null;

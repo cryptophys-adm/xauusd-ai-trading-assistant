@@ -32,3 +32,8 @@ export function algoContextRecord(
   options?: { raw5m?: unknown[]; raw4h?: unknown[]; now?: number }
 ): { trend_signals: AlgoContextPart & { raw: unknown }; lei_context: AlgoContextPart & { raw: unknown } };
 export function contextRecordOf(rec: unknown): { trend_signals: AlgoContextPart; lei_context: AlgoContextPart };
+export function zoneDistAtr(zone: { low?: number; high?: number } | null | undefined, price: number | null, atr: number | null): number | null;
+export function planRForm(
+  plan: { entry?: number; stop?: number; tp1?: number; tp2?: number } | null | undefined,
+  options?: { ref?: number | null; atr?: number | null; refAgeS?: number | null }
+): (import("./algo-labs-paper.mjs").AlgoRForm & { ref_age_s: number | null }) | null;

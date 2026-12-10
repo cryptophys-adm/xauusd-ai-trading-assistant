@@ -914,28 +914,127 @@ export function withShadow1r(prev, next, closed5m = []) {
   return { ...next, meta_json: JSON.stringify({ ...meta, shadow_1r: shadow }) };
 }
 
+/** Pure: the 1R arm stored on a paper trade, or null. The one reader of the stored arm (record only, for the view). */
+function shadow1rOf(row) {
+  try {
+    const s = row?.meta_json ? JSON.parse(row.meta_json)?.shadow_1r : null;
+    return s && finite(s.r) ? s : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Order of closed trades for a curve: by close time, then by bar (rows come newest first from the ledger). */
+const closedOrder = (a, b) =>
+  (Date.parse(String(a?.closed_at ?? "")) || 0) - (Date.parse(String(b?.closed_at ?? "")) || 0) || (a?.bar_close_ms ?? 0) - (b?.bar_close_ms ?? 0);
+
+/**
+ * Pure (Algo Labs redesign): the equity of a sequence of closed-trade R values, R only: max drawdown from the running
+ * peak (the peak starts at 0, as summarizePaperTrades' max_dd_r), profit factor (99 with wins and no loss, null with
+ * neither, as summarizePaperTrades) and the cumulative R after each trade.
+ */
+export function rCurveStats(rs = []) {
+  let cum = 0;
+  let peak = 0;
+  let dd = 0;
+  let gw = 0;
+  let gl = 0;
+  const curve = [];
+  for (const x of Array.isArray(rs) ? rs : []) {
+    const r = Number(x);
+    if (!finite(r)) continue;
+    cum += r;
+    if (cum > peak) peak = cum;
+    if (peak - cum > dd) dd = peak - cum;
+    if (r > 0) gw += r;
+    else if (r < 0) gl += -r;
+    curve.push(r3(cum));
+  }
+  return { max_dd_r: r2(dd), profit_factor: gl > 0 ? r2(gw / gl) : gw > 0 ? 99 : null, curve };
+}
+
 /** Pure: closed paper trades that carry the 1R arm, the trade's own R beside the arm's (record only, for the view). */
 export function shadow1rSummary(rows = []) {
   const pairs = [];
-  for (const row of Array.isArray(rows) ? rows : []) {
+  for (const row of [...(Array.isArray(rows) ? rows : [])].sort(closedOrder)) {
     if (row?.status !== "CLOSED" || !finite(Number(row.realised_r))) continue;
-    let s = null;
-    try {
-      s = row.meta_json ? JSON.parse(row.meta_json)?.shadow_1r : null;
-    } catch {
-      s = null;
-    }
-    if (s && finite(s.r)) pairs.push([Number(row.realised_r), s.r]);
+    const s = shadow1rOf(row);
+    if (s) pairs.push([Number(row.realised_r), s.r]);
   }
   const n = pairs.length;
   const mean = (k) => (n ? r3(pairs.reduce((a, p) => a + p[k], 0) / n) : null);
   const wins = (k) => (n ? r2((100 * pairs.filter((p) => p[k] > 0).length) / n) : null);
+  // The redesign's per-arm equity (max_dd_r, profit_factor, curve), in close order: additive, R only.
+  const arm = (k) => ({ expectancy_r: mean(k), win_rate_pct: wins(k), total_r: n ? r3(pairs.reduce((a, p) => a + p[k], 0)) : 0, ...rCurveStats(pairs.map((p) => p[k])) });
   return {
     schema: ALGO_SHADOW_1R_VERSION,
     applied: false,
     trades: n,
-    plan: { expectancy_r: mean(0), win_rate_pct: wins(0), total_r: n ? r3(pairs.reduce((a, p) => a + p[0], 0)) : 0 },
-    fixed_1r: { expectancy_r: mean(1), win_rate_pct: wins(1), total_r: n ? r3(pairs.reduce((a, p) => a + p[1], 0)) : 0 },
+    plan: arm(0),
+    fixed_1r: arm(1),
+  };
+}
+
+export const ALGO_PAPER_BY_NOISE_VERSION = "algo_paper_by_noise_v1";
+/** The noise classes of src/algo-labs-noise.mjs, and the bucket for a trade without a reading on that timeframe. */
+export const ALGO_PAPER_NOISE_BUCKETS = Object.freeze(["stable", "transition", "turbulent", "unknown"]);
+
+/**
+ * Pure (Algo Labs redesign, record only): the closed paper trades grouped by the noise reading stored at entry
+ * (meta_json.noise, xauusd#903 / #942), per timeframe: trades, win rate, expectancy, total R and profit factor. A trade
+ * without a reading for that timeframe counts as "unknown". For the view only: nothing decides on it.
+ */
+export function paperByNoise(rows = []) {
+  const closed = [...(Array.isArray(rows) ? rows : [])].filter((t) => t?.status === "CLOSED" && finite(Number(t.realised_r))).sort(closedOrder);
+  const stats = (sub) => {
+    const rs = sub.map((t) => Number(t.realised_r));
+    const net = rs.reduce((a, b) => a + b, 0);
+    return {
+      trades: rs.length,
+      win_rate_pct: rs.length ? r2((100 * rs.filter((r) => r > 0).length) / rs.length) : null,
+      expectancy_r: rs.length ? r3(net / rs.length) : null,
+      total_r: r2(net),
+      profit_factor: rCurveStats(rs).profit_factor,
+    };
+  };
+  const tf = {};
+  for (const name of ["5m", "15m", "1H"]) {
+    const groups = Object.fromEntries(ALGO_PAPER_NOISE_BUCKETS.map((b) => [b, []]));
+    for (const t of closed) {
+      const reading = parseMeta(t).noise?.tf?.[name];
+      const cls = reading?.available === true ? reading.class : null;
+      groups[ALGO_PAPER_NOISE_BUCKETS.includes(cls) && cls !== "unknown" ? cls : "unknown"].push(t);
+    }
+    tf[name] = Object.fromEntries(ALGO_PAPER_NOISE_BUCKETS.map((b) => [b, stats(groups[b])]));
+  }
+  return { schema: ALGO_PAPER_BY_NOISE_VERSION, applied: false, closed_trades: closed.length, tf };
+}
+
+/**
+ * Pure (Algo Labs redesign): a trade's or a plan's levels in R and ATR, so the page can show them without prices.
+ * `dir` +1 BUY / -1 SELL; risk = (entry - stop) * dir. `entry_dist_atr` = (ref - entry) * dir / ATR: above 0 the
+ * reference price is on the profit side of the entry (an open trade in profit, or a limit still waiting for price to
+ * come back). Every field is null when its inputs are missing; the result carries no price.
+ */
+export function rFormOf({ dir, entry, stop, currentStop = null, tp1 = null, tp2 = null, atr = null, ref = null } = {}) {
+  const d = dir === 1 || dir === -1 ? dir : 0;
+  const e = Number(entry);
+  const s = Number(stop);
+  const risk = (e - s) * d;
+  if (!d || !finite(e) || !finite(s) || !(risk > 0)) return null;
+  const a = finite(Number(atr)) && Number(atr) > 0 ? Number(atr) : null;
+  const inR = (p) => (p != null && finite(Number(p)) ? r2(((Number(p) - e) * d) / risk) : null);
+  const inAtr = (p) => (a != null && p != null && finite(Number(p)) ? r2(((Number(p) - e) * d) / a) : null);
+  return {
+    side: d === 1 ? "BUY" : "SELL",
+    stop_atr: a != null ? r2(risk / a) : null,
+    stop_r: -1,
+    current_stop_r: inR(currentStop),
+    tp1_r: inR(tp1),
+    tp2_r: inR(tp2),
+    tp1_atr: inAtr(tp1),
+    tp2_atr: inAtr(tp2),
+    entry_dist_atr: inAtr(ref),
   };
 }
 
@@ -995,6 +1094,17 @@ export function summarizePaperTrades(rows = [], { now = Date.now(), currentPrice
       mfe_r: r2(activeRaw.mfe_r ?? 0),
       mae_r: r2(activeRaw.mae_r ?? 0),
     };
+    // Algo Labs redesign (additive): the same levels in R and ATR (the ATR stored at entry), against currentPrice.
+    activeTrade.r_form = rFormOf({
+      dir,
+      entry: Number(activeRaw.entry_price),
+      stop: Number(activeRaw.stop_price),
+      currentStop: activeRaw.current_stop,
+      tp1: activeRaw.tp1_price,
+      tp2: activeTrade.tp2_price,
+      atr: activeRaw.atr_5m,
+      ref: finite(currentPrice) ? currentPrice : null,
+    });
   }
 
   const closed = all.filter((r) => r.status === "CLOSED" && finite(r.realised_r));
@@ -1137,6 +1247,7 @@ export function summarizePaperTrades(rows = [], { now = Date.now(), currentPrice
           : Number(t.tp2_price) < Number(t.tp1_price)
             ? Number(t.tp2_price)
             : Number(t.tp1_price) - tRisk;
+      const rf = rFormOf({ dir: tDir, entry: Number(t.entry_price), stop: Number(t.stop_price), tp1: t.tp1_price, tp2: normTp2, atr: t.atr_5m });
       return {
         trade_key: t.trade_key,
         opened_at: t.opened_at,
@@ -1160,6 +1271,13 @@ export function summarizePaperTrades(rows = [], { now = Date.now(), currentPrice
         bars_held: t.bars_held ?? 0,
         mfe_r: r2(t.mfe_r ?? 0),
         mae_r: r2(t.mae_r ?? 0),
+        // Algo Labs redesign (additive, record only): the trade's stop in ATR (at entry) and targets in R, the 1R arm
+        // (#945) and the noise reading stored at entry (#942); null where the trade has none.
+        stop_atr: rf?.stop_atr ?? null,
+        tp1_r: rf?.tp1_r ?? null,
+        tp2_r: rf?.tp2_r ?? null,
+        shadow_1r: shadow1rOf(t),
+        noise: parseMeta(t).noise ?? null,
       };
     });
 
@@ -1298,7 +1416,8 @@ export function paperPriceTick(liveTick) {
 /** Read-only paper ledger summary for GET /api/algo-labs. Never throws. */
 export async function readAlgoLabsPaperSummary(env, { now = Date.now(), currentPrice = null } = {}) {
   const db = env?.DB;
-  if (!db?.prepare) return summarizePaperTrades([], { now, currentPrice });
+  const empty = () => ({ ...summarizePaperTrades([], { now, currentPrice }), shadow_1r: shadow1rSummary([]), by_noise: paperByNoise([]) });
+  if (!db?.prepare) return empty();
   try {
     const rows =
       (
@@ -1306,11 +1425,11 @@ export async function readAlgoLabsPaperSummary(env, { now = Date.now(), currentP
           .prepare("SELECT * FROM algo_labs_paper_trades ORDER BY bar_close_ms DESC LIMIT 400")
           .all()
       )?.results ?? [];
-    // shadow_1r: record only, shown by the view; the engine reads only risk_state from this summary.
-    return { ...summarizePaperTrades(rows, { now, currentPrice }), shadow_1r: shadow1rSummary(rows) };
+    // shadow_1r and by_noise: record only, shown by the view; the engine reads only risk_state from this summary.
+    return { ...summarizePaperTrades(rows, { now, currentPrice }), shadow_1r: shadow1rSummary(rows), by_noise: paperByNoise(rows) };
   } catch (e) {
-    if (noTable(e)) return summarizePaperTrades([], { now, currentPrice });
-    return summarizePaperTrades([], { now, currentPrice });
+    if (noTable(e)) return empty();
+    return empty();
   }
 }
 

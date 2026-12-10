@@ -11,7 +11,7 @@ import { computeTrendSignals, trendSignalsReading, trendSignalsMode } from "./tr
 import { analyzeAmd } from "./amd-analyzer.mjs";
 import { openingRanges, rangeBreakout, sessionRangeReading, h1AtrOf15 } from "./opening-range.mjs";
 import { dsEvidence } from "./zone-types.mjs";
-import { readAlgoLabsPaperSummary, algoLabsPaperStep, stepActivePaperOnTick, algoPaperEntryBlock } from "./algo-labs-paper.mjs";
+import { readAlgoLabsPaperSummary, algoLabsPaperStep, stepActivePaperOnTick, algoPaperEntryBlock, rFormOf } from "./algo-labs-paper.mjs";
 import { algoNoiseReading } from "./algo-labs-noise.mjs";
 
 export const ALGO_LABS_VIEW_SCHEMA = "cryptophys.algo-labs-view.v1";
@@ -769,6 +769,37 @@ export async function runAlgoLabsTickCheck(env, { now = Date.now(), liveTick = n
 }
 
 /**
+ * Pure (Algo Labs redesign): a zone's distance from `price` in ATR: 0 when the price is inside it, above 0 when the zone
+ * is above the price (to its low), below 0 when it is below (to its high). Null without a price, an ATR or a zone.
+ */
+export function zoneDistAtr(zone, price, atr) {
+  const lo = Number(zone?.low);
+  const hi = Number(zone?.high);
+  if (!finite(price) || !finite(atr) || !(atr > 0) || !finite(lo) || !finite(hi)) return null;
+  const low = Math.min(lo, hi);
+  const high = Math.max(lo, hi);
+  if (price >= low && price <= high) return 0;
+  return r2(((price < low ? low : high) - price) / atr);
+}
+
+/** Pure (Algo Labs redesign): a plan's levels in R and ATR against `ref`, with the reference's age; null without a plan. */
+export function planRForm(plan, { ref = null, atr = null, refAgeS = null } = {}) {
+  if (!plan) return null;
+  const entry = Number(plan.entry);
+  const stop = Number(plan.stop);
+  const dir = entry > stop ? 1 : entry < stop ? -1 : 0;
+  const f = rFormOf({ dir, entry, stop, tp1: plan.tp1, tp2: plan.tp2, atr, ref });
+  return f ? { ...f, ref_age_s: refAgeS } : null;
+}
+
+/** The paper summary with the reference age on the open trade's r_form (a copy; the summary itself is not changed). */
+function withRefAge(summary, refAgeS) {
+  const at = summary?.active_trade;
+  if (!at?.r_form) return summary;
+  return { ...summary, active_trade: { ...at, r_form: { ...at.r_form, ref_age_s: refAgeS } } };
+}
+
+/**
  * Pure/read-only view composer for Technical › Algo Labs (`GET /api/algo-labs`).
  */
 export async function readAlgoLabsView(env, { now = Date.now() } = {}) {
@@ -799,6 +830,12 @@ export async function readAlgoLabsView(env, { now = Date.now() } = {}) {
   const omegaGates = await omegaGatesP;
   const entryBlock = algoPaperEntryBlock({ omegaGates, evalRes });
 
+  // Algo Labs redesign (additive): the reference price and ATR the R/ATR forms below are measured against, and how old
+  // the reference is. The view has no live tick; the page takes live tick age from the `algo-tick` push (at_ms).
+  const refPrice = frame5m.available && finite(frame5m.price) ? frame5m.price : null;
+  const refAtr = frame5m.available && finite(frame5m.atr) && frame5m.atr > 0 ? frame5m.atr : null;
+  const refAgeS = finite(lastCloseS) ? Math.max(0, Math.round(now / 1000 - lastCloseS)) : null;
+
   const obZones = (frame5m.ob_volume_zones ?? []).map((z) => {
     const rawOriginS = finite(z.origin_open_ms) ? Math.floor(z.origin_open_ms / 1000) : null;
     return {
@@ -822,6 +859,7 @@ export async function readAlgoLabsView(env, { now = Date.now() } = {}) {
       volume_pattern: z.volume_pattern,
       pattern_dir: z.pattern_dir,
       veto_dir: z.veto_dir,
+      dist_atr: zoneDistAtr(z, refPrice, refAtr),
     };
   });
 
@@ -898,11 +936,15 @@ export async function readAlgoLabsView(env, { now = Date.now() } = {}) {
             sl_liquidity_buffered: evalRes.plan.sl_liquidity_buffered,
             tp1_sources: evalRes.plan.tp1_sources,
             has_pattern_target_confluence: evalRes.plan.has_pattern_target_confluence,
+            // Algo Labs redesign (additive): the plan in R and ATR against the reference price; no price inside.
+            r_form: planRForm(evalRes.plan, { ref: refPrice, atr: refAtr, refAgeS }),
           }
         : null,
     },
     validators: formatValidators(evalRes.validators ?? {}),
-    paper: paperSummary,
+    paper: withRefAge(paperSummary, refAgeS),
+    // Algo Labs redesign (additive): what every r_form and dist_atr is measured against (no price).
+    r_ref: { source: "last_closed_5m", age_s: refAgeS, atr_available: refAtr != null },
     // RFC #943 stage A: the Omega PM shadow's gate fields per rule family (R only; n, mean delta R, sign-test p).
     pm_shadow: await readAlPmShadowSummary(env, { now }),
     ob_matrix: obMatrix,
