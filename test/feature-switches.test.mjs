@@ -21,7 +21,7 @@ import { DatabaseSync } from "node:sqlite";
 import { build } from "esbuild";
 import {
   FEATURE_SWITCHES, FEATURE_SWITCH_GROUPS, FEATURE_SWITCHES_VERSION, FEATURE_SWITCH_OVERRIDE_KEY, FEATURE_SWITCH_VETO_MIGRATION_KEY, FEATURE_SWITCH_MEMO_MS,
-  switchByKey, readSwitch, envForm, normalizeValue, overridePatch, resolveEnvSwitch, isTokens, roleWord
+  switchByKey, readSwitch, envRawOf, envForm, normalizeValue, overridePatch, resolveEnvSwitch, isTokens, roleWord
 } from "../src/feature-switches.mjs";
 import { withFeatureSwitches, featureSwitchesPayload, setFeatureSwitch, resetFeatureSwitchMemoForTests } from "../src/feature-switch-store.mjs";
 import { resolveAgentVetoRule, migrateAgentVetoOwner, runAgentVetoRevert, AGENT_VETO_OWNER_KEY, AGENT_VETO_AUTO_KEY, AGENT_VETO_RULES, agentVetoRuleOf } from "../src/agent-veto.mjs";
@@ -53,6 +53,7 @@ import { techConfluenceMode } from "../src/technical-confluence.mjs";
 import { tcConfDropMode } from "../src/tc-conf-drop.mjs";
 import { tcKeyLevelMode } from "../src/tc-key-level.mjs";
 import { tcStrategyMode } from "../src/tc-strategy.mjs";
+import { tcPmMode } from "../src/tc-pm.mjs";
 import { councilConfRetryMode } from "../src/council-conf-retry.mjs";
 import { pmRefusalThrottleMode } from "../src/pm-refusal-throttle.mjs";
 import { eventTriggerMode } from "../src/event-trigger.mjs";
@@ -148,9 +149,11 @@ test("FS-1 the registry: every switch's config_value is wrangler.jsonc's, read f
       assert.deepEqual(e.default_value, readSwitch(e, OMEGA_DEFAULTS[e.key]), `${e.key}: the code default is OMEGA_DEFAULTS'`);
       continue;
     }
-    if (e.key in VARS) assert.deepEqual(e.config_value, readSwitch(e, VARS[e.key]), `${e.key}: config_value is wrangler.jsonc's ${JSON.stringify(VARS[e.key])}`);
+    // SW3 3b: a switch with a list source (SW3_CONSUMERS) reads its wrangler value from the list (envRawOf).
+    const rawV = envRawOf(e, VARS);
+    if (rawV !== undefined) assert.deepEqual(e.config_value, readSwitch(e, rawV), `${e.key}: config_value is wrangler.jsonc's ${JSON.stringify(rawV)}`);
     else assert.equal(e.config_value, null, `${e.key}: not in wrangler.jsonc, so no config value`);
-    assert.deepEqual(readSwitch(e, VARS[e.key]), e.config_value ?? e.default_value);
+    assert.deepEqual(readSwitch(e, rawV), e.config_value ?? e.default_value);
   }
   // The keys the orchestrator listed, all present; ZONE_SOURCES_OFF, three lens/calendar switches and H3f's OWNER_CORRECTIONS added.
   for (const k of ["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "KEY_LEVEL_ZONE_TYPES", "ZONE_AIM_OFF", "ZONE_AIM_TP", "AGENT_VETO_RULE", "SHADOW_KNOWLEDGE_ENABLED", "KNOWLEDGE_VERDICT_POSTS",
@@ -240,6 +243,7 @@ const ACCESSOR = {
   TC_CONF_DROP_MODE: (env) => tcConfDropMode(env),
   TC_KEY_LEVEL_MODE: (env) => tcKeyLevelMode(env),
   TC_STRATEGY_MODE: (env) => tcStrategyMode(env),
+  TC_PM_MODE: (env) => tcPmMode(env),
   AGENT_VETO_RULE: (env) => agentVetoRuleOf(env),
   COUNCIL_CONF_RETRY: (env) => councilConfRetryMode(env),
   EVENT_TRIGGER_MODE: (env) => eventTriggerMode(env),
@@ -393,7 +397,7 @@ test("FS-5 no override: decisions, council messages, the EA signal and plans byt
   await store.put(FEATURE_SWITCH_OVERRIDE_KEY, JSON.stringify({ ZONE_PRIORITY: { value: "off", actor: "owner", at: "2026-11-25T09:00:00.000Z" } }));
   assert.equal(await hashOf(strip(await withFeatureSwitches(env))), await hashOf({ ...CONFIG_ENV, ZONE_PRIORITY: "off" }));
   // The engine's hashes do not move (V13/V14 recompute them).
-  assert.equal(ENGINE_CODE_HASH.slice(0, 8), "c64e19de");
+  assert.equal(ENGINE_CODE_HASH.slice(0, 8), "e240305d");
   assert.equal(ENGINE_BEHAVIOUR_HASH.slice(0, 8), "88a589e8");
 });
 
@@ -786,5 +790,6 @@ test("FS-13 ruling 2: every entry point of the AI Worker resolves the overrides 
   // RANGE_CELL_GATE (PR-G2.1): two readers of one rule, eaSignal's inline read (hashed: ENGINE_CODE, left untouched) and
   // rangeCellGateMode; test/gating-phase2.test.mjs G21-6 pins them equal.
   const READERS = { RANGE_CELL_GATE: 2 };
-  for (const e of AI_ROWS) assert.ok(text.match(new RegExp(`env\\??\\.${e.key}\\b`, "g"))?.length <= (READERS[e.key] ?? 1), `${e.key}: one reader`);
+  // SW3 3b: a list-sourced switch's one reader is sw3RawMode(env, "<KEY>") (src/sw3-consumers.mjs).
+  for (const e of AI_ROWS) assert.ok(text.match(new RegExp(`env\\??\\.${e.key}\\b|sw3RawMode\\(env, "${e.key}"\\)`, "g"))?.length <= (READERS[e.key] ?? 1), `${e.key}: one reader`);
 });

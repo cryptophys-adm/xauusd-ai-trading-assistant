@@ -30,7 +30,7 @@ test("PCG-1 the switch: off | record | on, off in code and record in wrangler; a
   assert.equal(ERA_SWITCHES.includes("PRE_COUNCIL_GATES_MODE"), false);
   assert.match(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"), /"PRE_COUNCIL_GATES_MODE": "record"/);
   assert.equal(Object.keys(ENGINE_CODE).some((m) => /pre-council|decision-engine/.test(m)), false);
-  assert.deepEqual([ENGINE_CODE_HASH.slice(0, 8), ENGINE_BEHAVIOUR_HASH.slice(0, 8)], ["c64e19de", "88a589e8"]);
+  assert.deepEqual([ENGINE_CODE_HASH.slice(0, 8), ENGINE_BEHAVIOUR_HASH.slice(0, 8)], ["e240305d", "88a589e8"]);
   assert.deepEqual([...pg.PRE_GATE_CHECK_IDS], ["pre_kill", "pre_pause", "pre_blackout", "pre_arm", "pre_range_mode", "pre_cell_gate"]);
 });
 

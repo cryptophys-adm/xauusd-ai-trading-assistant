@@ -224,7 +224,7 @@ export const FEATURE_SWITCHES = Object.freeze([
   // entry council and the Position Manager read the stamp), and every decision run resolves FS1 first, so an override here
   // reaches all four consumers. Not an era switch and no mode-evidence restart: it never moves the quorum.
   entry({
-    key: "TC_CONF_DROP_MODE", label: "Confidence drop and the technical confluence", group: "plans",
+    key: "TC_CONF_DROP_MODE", list: { var: "SW3_CONSUMERS", name: "conf_drop" }, label: "Confidence drop and the technical confluence", group: "plans",
     description: "SW3 3b-0: an agent's confidence drop at a Technical confluence in play with the side (at least one independent part beyond the first) is held_by_confluence: on, it no longer acts on its own in Omega's confidence_drop exit, the entry council's skip, the Position Manager's nearer target and cut_loss; it still acts beside another measured reason (the side's quorum share falling, the 4H against, a cluster against). Against the side it is confirmed_by_confluence and acts as today. record stamps the label (decision.tc_conf_drop, the cd_gate log's tc_label and tc_k) with everything as off. off computes nothing.",
     values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
   }),
@@ -233,7 +233,7 @@ export const FEATURE_SWITCHES = Object.freeze([
   // the two equal. Not an era switch (no ENGINE_CODE module reads it); "on" changes the key zones the plans read, so it
   // restarts the mode evidence ("+tc_key_level@v1").
   entry({
-    key: "TC_KEY_LEVEL_MODE", label: "Key levels and the technical confluence", group: "plans", restarts_mode_evidence: true,
+    key: "TC_KEY_LEVEL_MODE", list: { var: "SW3_CONSUMERS", name: "key_level" }, label: "Key levels and the technical confluence", group: "plans", restarts_mode_evidence: true,
     description: "SW3 3b-1: every key zone carries the Technical confluence it sits in (the agreeing parts n, the parts against m, the side). on: the zones in a confluence of two or more agreeing parts rank first among the key levels the plans and guards read, and a confluence of two or more parts no zone covers becomes a candidate level of its own (source confluence); the SMC/ICT set is unchanged. record stamps decision.key_levels_confluence (zone ids, n, m, side; price-free) with everything as off. off computes nothing.",
     values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
   }),
@@ -242,8 +242,17 @@ export const FEATURE_SWITCHES = Object.freeze([
   // the two equal. Not an era switch (no ENGINE_CODE module reads it); "on" moves the strategy arm's pick and the traded
   // plan's SL and TP1, so it restarts the mode evidence ("+tc_strategy@v1").
   entry({
-    key: "TC_STRATEGY_MODE", label: "Strategy pick and the technical confluence", group: "plans", restarts_mode_evidence: true,
+    key: "TC_STRATEGY_MODE", list: { var: "SW3_CONSUMERS", name: "strategy" }, label: "Strategy pick and the technical confluence", group: "plans", restarts_mode_evidence: true,
     description: "SW3 3b-2: the strategy arm's pick reads the Technical confluence. on: the confluence score gets a fourth term (the plan's entry inside a confluence of two or more parts agreeing with the side), averaged with its three; an entry inside such a confluence puts the SL beyond its far edge plus 0.1 x ATR(1H) when that is at most 0.25 x ATR(1H) wider than the agent's own SL, and TP1 is capped at the near edge of the first opposing confluence of two or more parts before it; a plan that then pays too little is skipped, as today. record stamps decision.strategy_confluence (each candidate's score with and without the term, the SL and TP1 moves in R; price-free) with everything as off. off computes nothing.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
+  }),
+  // SW3 consumer 3b-3 (owner 2026-12-06: "technical juga beri inputan ke key level dan strategy, omega dan position/risk";
+  // src/tc-pm.mjs). The rule is tcPmMode's, written here so this pure registry loads nothing; test TPM-FS pins the two
+  // equal. The decision is its only env reader (the Position Manager reads the levels through the EA signal), and every
+  // decision run resolves FS1 first. Not an era switch and no mode-evidence restart: it moves no decision.
+  entry({
+    key: "TC_PM_MODE", list: { var: "SW3_CONSUMERS", name: "pm" }, label: "Position Manager and the technical confluence", group: "plans",
+    description: "SW3 3b-3: the Technical confluences of two or more agreeing parts reach the Position Manager as management levels. on, risk-reducing only and only where the fixed rules hold: the first opposing confluence ahead of a position, once the price reaches it in profit, moves the stop to break-even (the costs covered); an agreeing confluence wholly between the entry and the price trails the stop behind it; only ever a tighter stop on the right side of the price, never a wider one, never an added or opened position. record stamps what it would do in the action's lines (price-free) with every action as off. off computes nothing.",
     values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
   }),
   entry({
@@ -779,9 +788,24 @@ export function overridePatch(doc) {
  * Pure: an env row's value in force: the owner's override, then the env (wrangler) value, then the code default.
  * { value, source: "override" | "config" | "default", set_by, set_at }.
  */
+/**
+ * Pure: a switch's raw value in the env: its own key when set, else (an entry with `list: { var, name }`) its pair in that
+ * comma list of name=value (SW3_CONSUMERS, src/sw3-consumers.mjs; test SW3C pins the two readings equal), else undefined.
+ */
+export function envRawOf(e, env) {
+  const own = env?.[e.key];
+  if (isSet(own) && String(own).trim() !== "") return own;
+  if (!e?.list) return own;
+  for (const pair of String(env?.[e.list.var] ?? "").split(",")) {
+    const [k, v] = pair.split("=").map((x) => String(x ?? "").trim().toLowerCase());
+    if (k === e.list.name && v) return v;
+  }
+  return own;
+}
+
 export function resolveEnvSwitch(e, { override = null, env = {} } = {}) {
   if (validOverride(e, override)) return { value: readSwitch(e, override.value), source: "override", set_by: roleWord(override.actor), set_at: isoOrNull(override.at) };
-  const raw = env?.[e.key];
+  const raw = envRawOf(e, env);
   if (isSet(raw)) return { value: readSwitch(e, raw), source: "config", set_by: null, set_at: null };
   return { value: readSwitch(e, undefined), source: "default", set_by: null, set_at: null };
 }
