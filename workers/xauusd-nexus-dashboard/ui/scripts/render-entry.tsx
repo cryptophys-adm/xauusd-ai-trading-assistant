@@ -94,6 +94,7 @@ import pmShadowCollecting from "../../../../test/fixtures/nexus-pm-shadow/pm-sha
 import pmShadowNoBars from "../../../../test/fixtures/nexus-pm-shadow/pm-shadow-run-failed.json";
 import pmShadowOff from "../../../../test/fixtures/nexus-pm-shadow/pm-shadow-off.json";
 import { PmShadowSection } from "../src/components/PmShadowSection";
+import { OmegaPmShadowLineView } from "../src/components/OmegaPmShadowLine";
 import { AlgoLabsView } from "../src/pages/AlgoLabs";
 import algoLabs from "../../../../test/fixtures/nexus-algo-labs/algo-labs.json";
 import algoLabsFew from "../../../../test/fixtures/nexus-algo-labs/algo-labs-few.json";
@@ -1482,7 +1483,19 @@ const PM_SHADOW_VIEWS: Entry[] = [
   { name: "PmShadowOff", View: ({ d }) => <PmShadowSection d={d} />, fixture: pmShadowOff,
     shows: ["Shadow off", "pm_shadow · off", "AL_INTEGRATION pm_shadow is off"], hides: ["Family", "Positions"] },
   { name: "PmShadowUnread", View: ({ d }) => <PmShadowSection d={d?.pm_shadow} error={typeof d?.error === "string" ? d.error : null} />, fixture: { error: "502 proxy_failed" },
-    shows: ["GET /api/algo-labs · 502 proxy_failed", "next good read"] }
+    shows: ["GET /api/algo-labs · 502 proxy_failed", "next good read"] },
+  // The Omega page's one PM shadow line (components/OmegaPmShadowLine.tsx) over the same fixtures as GET /api/algo-labs bodies.
+  { name: "OmegaPmLineRecord", View: ({ d }) => <OmegaPmShadowLineView d={d} />, fixture: { pm_shadow: pmShadowMixed },
+    shows: ["PM shadow", "record only", "36 closed positions in 90 d", "2 open, tracking", "largest mean ΔR trail +0.28R", "2 of 6 families have 30+ acted", "gate not decided yet", "/#/algo-labs/pm-shadow"],
+    hides: ["passes", "meets", "graduat", "ticket"] },
+  { name: "OmegaPmLineCollecting", View: ({ d }) => <OmegaPmShadowLineView d={d} />, fixture: { pm_shadow: pmShadowCollecting },
+    shows: ["collecting 5/30", "gate not decided yet"], hides: ["families have"] },
+  { name: "OmegaPmLineNoBars", View: ({ d }) => <OmegaPmShadowLineView d={d} />, fixture: { pm_shadow: pmShadowNoBars },
+    shows: ["last run found no broker bars, so nothing was replayed", "text-late"] },
+  { name: "OmegaPmLineOff", View: ({ d }) => <OmegaPmShadowLineView d={d} />, fixture: { pm_shadow: pmShadowOff },
+    shows: ["off: AL_INTEGRATION pm_shadow is off, so nothing is recorded"], hides: ["closed position", "gate not decided yet"] },
+  { name: "OmegaPmLineUnread", View: ({ d }) => <OmegaPmShadowLineView d={null} error={typeof d?.error === "string" ? d.error : null} />, fixture: { error: "502 proxy_failed" },
+    shows: ["not read just now; Omega does not depend on it"], hides: ["502", "text-fault", "role=\"alert\""] }
 ];
 
 // The Algo Labs page (redesign, mockup 2) over test/fixtures/nexus-algo-labs/*.json, the answers of

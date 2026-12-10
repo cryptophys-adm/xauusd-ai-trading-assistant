@@ -3,12 +3,12 @@
 // by pattern, targets above and below, market noise now), collapsed. No price shows anywhere on the page except the 5m
 // chart's own price axis: every level is in R, in 5m ATR, or a tick age. Read only: nothing here places an order or
 // reaches the decision engine or Omega, and the page posts nothing.
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import clsx from "clsx";
 import type { Time } from "lightweight-charts";
 import { CandlestickChart, ChevronRight, FlaskConical, Radio } from "lucide-react";
 import { Badge, Hint, Panel, PollBody } from "../components/ui";
-import { PmShadowSection } from "../components/PmShadowSection";
+import { PM_SHADOW_ANCHOR, PmShadowSection } from "../components/PmShadowSection";
 import { AlgoPaperLedger, NoiseGlyph } from "../components/AlgoPaperLedger";
 import IntelChart, { type IntelBar, type IntelMarker } from "../components/IntelChart";
 import { usePoll, type Poll } from "../lib/usePoll";
@@ -975,5 +975,14 @@ export default function AlgoLabs() {
     ALGO_LABS_READS.algo.everyMs,
   );
   const push = usePush<AlgoTick>("algo-tick");
+  // The Omega page's PM shadow line links to #/algo-labs/pm-shadow: once the first read has put the section on the
+  // page, scroll to it (once; the page shows nothing before that read).
+  const jumped = useRef(false);
+  const ready = poll.data != null;
+  useEffect(() => {
+    if (!ready || jumped.current) return;
+    jumped.current = true;
+    if (window.location.hash.replace(/^#\/?/, "").split("/")[1] === PM_SHADOW_ANCHOR) document.getElementById(PM_SHADOW_ANCHOR)?.scrollIntoView({ block: "start" });
+  }, [ready]);
   return <AlgoLabsView data={poll.data} poll={poll} tick={push.snap?.data ?? null} tickLive={push.live} />;
 }
