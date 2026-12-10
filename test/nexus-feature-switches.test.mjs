@@ -346,6 +346,12 @@ test("FSU12 one write path: POST /omega/api/feature-switches from the controls o
   assert.equal(count(gl, /postSwitch\(/g), 1, "one call site in the Gating model");
   assert.match(gl, /fs1: \{ method: "POST", path: FS_PATH \}/);
   assert.doesNotMatch(src("pages/Gating.tsx"), /postSwitch|FS_PATH|\bfetch\(/, "the Gating page sends through lib/gating.ts only");
+  // Algo Labs › Cockpit (owner 2026-12-10): the switch rack reads this route's GET through FS_PATH and writes through
+  // postSwitch, once, after the same confirm: still the one write path.
+  const ac = src("components/AlgoCockpit.tsx");
+  assert.equal(count(ac, /postSwitch\(/g), 1, "one call site in the cockpit's rack");
+  assert.match(ac, /get\(FS_PATH\)/);
+  assert.doesNotMatch(ac + src("lib/algoCockpit.ts"), /\bfetch\(|method:|"POST"/);
 });
 
 test("FSU14 the coordinator's final details: config-only values, resolve, ZONE_AIM_OFF's two notes, the propagation note", { skip: NO_UI_DEPS }, async () => {

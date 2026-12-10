@@ -1,14 +1,17 @@
-// Technical › Algo Labs (xauusd#903; the redesign, mockup 2, 2026-12-10): the 5m chart first, exactly as it was before
-// the redesign (owner 2026-12-10: "kembalikan chart seperti semula apa adanya tempatkan paling atas"; its overlays keep
-// their price labels), then the signal now, the paper ledger, the Omega PM shadow, and the supporting analysis
-// (order-block volume by pattern, targets above and below, market noise now), collapsed. Read only: nothing here places
-// an order or reaches the decision engine or Omega, and the page posts nothing.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+// Technical › Algo Labs (xauusd#903; the redesign, mockup 2, 2026-12-10), two tabs (owner 2026-12-10: a cockpit, the
+// records on their own tab). Cockpit (#/algo-labs): the 5m chart first, exactly as it was before the redesign (owner
+// 2026-12-10: "kembalikan chart seperti semula apa adanya tempatkan paling atas"; its overlays keep their price labels),
+// then the instruments and the switch rack (components/AlgoCockpit.tsx). Records (#/algo-labs/records): the signal now,
+// the paper ledger, the Omega PM shadow (#/algo-labs/pm-shadow lands there), and the supporting analysis (order-block
+// volume by pattern, targets above and below, market noise now), collapsed. Nothing here places an order or reaches the
+// decision engine or Omega; this file writes nothing (the rack's switch change is its own, in the component).
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import clsx from "clsx";
 import type { Time } from "lightweight-charts";
 import { CandlestickChart, ChevronRight, FlaskConical, Radio } from "lucide-react";
 import { Badge, Hint, Panel, PollBody } from "../components/ui";
 import { PM_SHADOW_ANCHOR, PmShadowSection } from "../components/PmShadowSection";
+import { AlgoCockpit } from "../components/AlgoCockpit";
 import { AlgoPaperLedger, NoiseGlyph } from "../components/AlgoPaperLedger";
 import IntelChart, { closeText, type IntelBar, type IntelMarker } from "../components/IntelChart";
 import { usePoll, type Poll } from "../lib/usePoll";
@@ -933,10 +936,47 @@ function useClock(fixed: number | null): number {
   return fixed ?? now;
 }
 
-/** Pure SSR-friendly view of Technical › Algo Labs (`/#/algo-labs`). */
-export function AlgoLabsView({ data, poll, tick = null, tickLive = false, now = null, openSupport = [], initialTradeKey = null }: {
+export type AlgoTab = "cockpit" | "records";
+export const ALGO_TABS: { id: AlgoTab; label: string }[] = [{ id: "cockpit", label: "Cockpit" }, { id: "records", label: "Records" }];
+/** The tab a hash opens: #/algo-labs/records and #/algo-labs/pm-shadow open Records, anything else the cockpit. */
+export function tabOfHash(hash: string): AlgoTab {
+  const part = hash.replace(/^#\/?/, "").split("/")[1];
+  return part === "records" || part === PM_SHADOW_ANCHOR ? "records" : "cockpit";
+}
+
+function Tabs({ tab, onTab }: { tab: AlgoTab; onTab: (t: AlgoTab) => void }) {
+  const refs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const onKey = (e: ReactKeyboardEvent) => {
+    const i = ALGO_TABS.findIndex((t) => t.id === tab);
+    const n = e.key === "ArrowRight" ? (i + 1) % ALGO_TABS.length : e.key === "ArrowLeft" ? (i - 1 + ALGO_TABS.length) % ALGO_TABS.length : e.key === "Home" ? 0 : e.key === "End" ? ALGO_TABS.length - 1 : null;
+    if (n == null) return;
+    e.preventDefault();
+    onTab(ALGO_TABS[n].id);
+    refs.current[ALGO_TABS[n].id]?.focus();
+  };
+  return (
+    <div role="tablist" aria-label="Algo Labs view" className="ml-auto inline-flex gap-[2px] rounded-[9px] border border-white/10 p-[2px] max-sm:ml-0" onKeyDown={onKey} data-al-tabs>
+      {ALGO_TABS.map((t) => (
+        <button key={t.id} ref={(el) => { refs.current[t.id] = el; }} type="button" role="tab" id={`al-tab-${t.id}`} aria-selected={tab === t.id} aria-controls={`al-panel-${t.id}`}
+          tabIndex={tab === t.id ? 0 : -1} onClick={() => onTab(t.id)}
+          className={clsx("rounded-[7px] px-3 py-1 text-[12.5px]", tab === t.id ? "bg-ok-fill/12 text-ok shadow-[inset_0_0_0_1px_rgba(34,211,238,0.3)]" : "text-fg-2 hover:text-fg")}>
+          {t.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Pure SSR-friendly view of Technical › Algo Labs (`/#/algo-labs`): the Cockpit tab by default, or Records. */
+export function AlgoLabsView({ data, poll, tick = null, tickLive = false, now = null, openSupport = [], initialTradeKey = null, initialTab = "cockpit", tab: tabProp, onTab, fs }: {
   data: any; poll?: Poll; tick?: AlgoTick | null; tickLive?: boolean; now?: number | null; openSupport?: SupportKey[]; initialTradeKey?: string | null;
+  initialTab?: AlgoTab; tab?: AlgoTab; onTab?: (t: AlgoTab) => void;
+  /** A feature-switch payload held still for a render check; the page reads its own. */
+  fs?: unknown;
 }) {
+  const [tabState, setTabState] = useState<AlgoTab>(initialTab);
+  const tab = tabProp ?? tabState;
+  const pickTab = (t: AlgoTab) => { setTabState(t); onTab?.(t); };
   const [open, setOpen] = useState<Set<SupportKey>>(() => new Set(openSupport));
   const toggle = (k: SupportKey) => setOpen((prev) => { const next = new Set(prev); if (next.has(k)) next.delete(k); else next.add(k); return next; });
   const clock = useClock(now);
@@ -975,6 +1015,7 @@ export function AlgoLabsView({ data, poll, tick = null, tickLive = false, now = 
           {ageText(tickAgeS)}
         </span>
       ) : null}
+      <Tabs tab={tab} onTab={pickTab} />
     </div>
   );
 
@@ -992,25 +1033,34 @@ export function AlgoLabsView({ data, poll, tick = null, tickLive = false, now = 
   }
 
   const active = obj(data?.paper?.active_trade);
+  const liveR = liveROf(active, tick);
   return (
     <Page heading={heading}>
-      <AlgoChartPanel data={data} poll={poll} tick={tick} bars={bars} />
-      <NowStrip data={data} />
-      <AlgoPaperLedger paper={data?.paper} liveR={liveROf(active, tick)} initialTradeKey={initialTradeKey} poll={poll} />
-      {/* RFC #943 stage A: the Omega PM shadow (record only, R only; AL_INTEGRATION pm_shadow), components/PmShadowSection.tsx */}
-      <PmShadowSection d={data?.pm_shadow} />
-      <div className="flex flex-col gap-2" data-supporting>
-        <h2 className="text-[13.5px] font-semibold text-fg-2">Supporting analysis</h2>
-        <Support id="ob" title="Order-block volume by pattern" summary={summaries.ob} open={open.has("ob")} onToggle={() => toggle("ob")}>
-          <ObBody data={data} />
-        </Support>
-        <Support id="targets" title="Targets above and below" summary={summaries.targets} open={open.has("targets")} onToggle={() => toggle("targets")}>
-          <TargetsBody data={data} />
-        </Support>
-        <Support id="noise" title="Market noise now" badge={<Badge tone="shadow">record only</Badge>} summary={summaries.noise} open={open.has("noise")} onToggle={() => toggle("noise")}>
-          <NoiseBody noise={data?.noise} />
-        </Support>
-      </div>
+      {tab === "cockpit" ? (
+        <div role="tabpanel" id="al-panel-cockpit" aria-labelledby="al-tab-cockpit" className="flex flex-col gap-4">
+          <AlgoChartPanel data={data} poll={poll} tick={tick} bars={bars} />
+          <AlgoCockpit data={data} tickAgeS={tickAgeS} liveR={liveR} fs={fs} />
+        </div>
+      ) : (
+        <div role="tabpanel" id="al-panel-records" aria-labelledby="al-tab-records" className="flex flex-col gap-4">
+          <NowStrip data={data} />
+          <AlgoPaperLedger paper={data?.paper} liveR={liveR} initialTradeKey={initialTradeKey} poll={poll} />
+          {/* RFC #943 stage A: the Omega PM shadow (record only, R only; AL_INTEGRATION pm_shadow), components/PmShadowSection.tsx */}
+          <PmShadowSection d={data?.pm_shadow} />
+          <div className="flex flex-col gap-2" data-supporting>
+            <h2 className="text-[13.5px] font-semibold text-fg-2">Supporting analysis</h2>
+            <Support id="ob" title="Order-block volume by pattern" summary={summaries.ob} open={open.has("ob")} onToggle={() => toggle("ob")}>
+              <ObBody data={data} />
+            </Support>
+            <Support id="targets" title="Targets above and below" summary={summaries.targets} open={open.has("targets")} onToggle={() => toggle("targets")}>
+              <TargetsBody data={data} />
+            </Support>
+            <Support id="noise" title="Market noise now" badge={<Badge tone="shadow">record only</Badge>} summary={summaries.noise} open={open.has("noise")} onToggle={() => toggle("noise")}>
+              <NoiseBody noise={data?.noise} />
+            </Support>
+          </div>
+        </div>
+      )}
     </Page>
   );
 }
@@ -1021,14 +1071,31 @@ export default function AlgoLabs() {
     ALGO_LABS_READS.algo.everyMs,
   );
   const push = usePush<AlgoTick>("algo-tick");
+  // The tab follows the hash: #/algo-labs the cockpit, #/algo-labs/records and #/algo-labs/pm-shadow the records (a
+  // link inside the page moves the hash; a tab click rewrites it without a new history entry).
+  const [tab, setTab] = useState<AlgoTab>(() => tabOfHash(window.location.hash));
+  const [jump, setJump] = useState(0);
+  useEffect(() => {
+    const on = () => { setTab(tabOfHash(window.location.hash)); setJump((n) => n + 1); };
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+  const pickTab = (t: AlgoTab) => {
+    setTab(t);
+    window.history.replaceState(null, "", t === "records" ? "#/algo-labs/records" : "#/algo-labs");
+  };
   // The Omega page's PM shadow line links to #/algo-labs/pm-shadow: once the first read has put the section on the
-  // page, scroll to it (once; the page shows nothing before that read).
-  const jumped = useRef(false);
+  // page (on the Records tab), scroll to it; again when a link inside the page moves the hash there.
+  const jumped = useRef(-1);
   const ready = poll.data != null;
   useEffect(() => {
-    if (!ready || jumped.current) return;
-    jumped.current = true;
-    if (window.location.hash.replace(/^#\/?/, "").split("/")[1] === PM_SHADOW_ANCHOR) document.getElementById(PM_SHADOW_ANCHOR)?.scrollIntoView({ block: "start" });
-  }, [ready]);
-  return <AlgoLabsView data={poll.data} poll={poll} tick={push.snap?.data ?? null} tickLive={push.live} />;
+    if (!ready || jumped.current === jump) return;
+    jumped.current = jump;
+    // A frame later: the app's own hashchange handler scrolls to the top after this page's (App.tsx).
+    const id = window.requestAnimationFrame(() => {
+      if (window.location.hash.replace(/^#\/?/, "").split("/")[1] === PM_SHADOW_ANCHOR) document.getElementById(PM_SHADOW_ANCHOR)?.scrollIntoView({ block: "start" });
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [ready, jump, tab]);
+  return <AlgoLabsView data={poll.data} poll={poll} tick={push.snap?.data ?? null} tickLive={push.live} tab={tab} onTab={pickTab} />;
 }
