@@ -1,0 +1,1387 @@
+{
+  "mode": "record",
+  "version": "cryptophys.al-pm-shadow.v1",
+  "units": "R",
+  "families": {
+    "veto": {
+      "gate": true,
+      "n": 36,
+      "n_acted": 10,
+      "owner_modified": 3,
+      "mean_actual_r": 0.144,
+      "mean_cf_r": 0.187,
+      "mean_delta_r": 0.043,
+      "better": 7,
+      "worse": 3,
+      "sign_p": 0.172,
+      "worst_added_dd_r": 0.112
+    },
+    "be_1r": {
+      "gate": true,
+      "n": 36,
+      "n_acted": 17,
+      "owner_modified": 3,
+      "mean_actual_r": 0.144,
+      "mean_cf_r": 0.256,
+      "mean_delta_r": 0.112,
+      "better": 14,
+      "worse": 3,
+      "sign_p": 0.006,
+      "worst_added_dd_r": 0.172
+    },
+    "time_36": {
+      "gate": true,
+      "n": 36,
+      "n_acted": 8,
+      "owner_modified": 3,
+      "mean_actual_r": 0.144,
+      "mean_cf_r": 0.123,
+      "mean_delta_r": -0.022,
+      "better": 3,
+      "worse": 5,
+      "sign_p": 0.855,
+      "worst_added_dd_r": 0.111
+    },
+    "tp1_hybrid": {
+      "gate": true,
+      "n": 34,
+      "n_acted": 18,
+      "owner_modified": 3,
+      "mean_actual_r": 0.076,
+      "mean_cf_r": 0.079,
+      "mean_delta_r": 0.002,
+      "better": 11,
+      "worse": 7,
+      "sign_p": 0.24,
+      "worst_added_dd_r": 0.377
+    },
+    "trail": {
+      "gate": true,
+      "n": 34,
+      "n_acted": 33,
+      "owner_modified": 3,
+      "mean_actual_r": 0.076,
+      "mean_cf_r": 0.359,
+      "mean_delta_r": 0.282,
+      "better": 33,
+      "worse": 0,
+      "sign_p": 0,
+      "worst_added_dd_r": 0.95
+    },
+    "tp_extend": {
+      "gate": true,
+      "n": 34,
+      "n_acted": 30,
+      "owner_modified": 3,
+      "mean_actual_r": 0.076,
+      "mean_cf_r": 0.144,
+      "mean_delta_r": 0.067,
+      "better": 17,
+      "worse": 13,
+      "sign_p": 0.292,
+      "worst_added_dd_r": 1.33
+    },
+    "combined": {
+      "gate": false,
+      "n": 36,
+      "n_acted": 36,
+      "owner_modified": 3,
+      "mean_actual_r": 0.144,
+      "mean_cf_r": 0.541,
+      "mean_delta_r": 0.397,
+      "better": 27,
+      "worse": 9,
+      "sign_p": 0.002,
+      "worst_added_dd_r": 1.023
+    }
+  },
+  "skipped": {
+    "no_tp": 6,
+    "no_r": 1
+  },
+  "tracking": 2,
+  "window_days": 90,
+  "positions": [
+    {
+      "key": "p121",
+      "side": "BUY",
+      "status": "open",
+      "owner_modified": false,
+      "actual_r": null,
+      "at": "2026-12-10T10:35:00.000Z",
+      "families": {
+        "veto": {
+          "status": "pending",
+          "last_action": null,
+          "would_stop_r": null,
+          "bars_held": 14,
+          "cf_r": null,
+          "delta_r": null,
+          "added_dd_r": null
+        },
+        "be_1r": {
+          "status": "pending",
+          "last_action": "stop_to_be",
+          "would_stop_r": 0,
+          "bars_held": 14,
+          "cf_r": null,
+          "delta_r": null,
+          "added_dd_r": null
+        },
+        "time_36": {
+          "status": "pending",
+          "last_action": null,
+          "would_stop_r": null,
+          "bars_held": 14,
+          "cf_r": null,
+          "delta_r": null,
+          "added_dd_r": null
+        },
+        "tp1_hybrid": {
+          "status": "pending",
+          "last_action": "lock_sl_plus",
+          "would_stop_r": 0.4,
+          "bars_held": 14,
+          "cf_r": null,
+          "delta_r": null,
+          "added_dd_r": null
+        },
+        "trail": {
+          "status": "pending",
+          "last_action": "trail_stop",
+          "would_stop_r": 0.7,
+          "bars_held": 14,
+          "cf_r": null,
+          "delta_r": null,
+          "added_dd_r": null
+        },
+        "tp_extend": {
+          "status": "pending",
+          "last_action": null,
+          "would_stop_r": null,
+          "bars_held": 14,
+          "cf_r": null,
+          "delta_r": null,
+          "added_dd_r": null
+        },
+        "combined": {
+          "status": "pending",
+          "last_action": "trail_stop",
+          "would_stop_r": 0.7,
+          "bars_held": 14,
+          "cf_r": null,
+          "delta_r": null,
+          "added_dd_r": null
+        }
+      }
+    },
+    {
+      "key": "p123",
+      "side": "SELL",
+      "status": "open",
+      "owner_modified": false,
+      "actual_r": null,
+      "at": "2026-12-10T10:30:00.000Z",
+      "families": {
+        "veto": {
+          "status": "pending",
+          "last_action": null,
+          "would_stop_r": null,
+          "bars_held": 5,
+          "cf_r": null,
+          "delta_r": null,
+          "added_dd_r": null
+        },
+        "be_1r": {
+          "status": "pending",
+          "last_action": null,
+          "would_stop_r": null,
+          "bars_held": 5,
+          "cf_r": null,
+          "delta_r": null,
+          "added_dd_r": null
+        },
+        "time_36": {
+          "status": "pending",
+          "last_action": null,
+          "would_stop_r": null,
+          "bars_held": 5,
+          "cf_r": null,
+          "delta_r": null,
+          "added_dd_r": null
+        },
+        "tp1_hybrid": {
+          "status": "pending",
+          "last_action": null,
+          "would_stop_r": null,
+          "bars_held": 5,
+          "cf_r": null,
+          "delta_r": null,
+          "added_dd_r": null
+        },
+        "trail": {
+          "status": "pending",
+          "last_action": null,
+          "would_stop_r": null,
+          "bars_held": 5,
+          "cf_r": null,
+          "delta_r": null,
+          "added_dd_r": null
+        },
+        "tp_extend": {
+          "status": "pending",
+          "last_action": null,
+          "would_stop_r": null,
+          "bars_held": 5,
+          "cf_r": null,
+          "delta_r": null,
+          "added_dd_r": null
+        },
+        "combined": {
+          "status": "pending",
+          "last_action": null,
+          "would_stop_r": null,
+          "bars_held": 5,
+          "cf_r": null,
+          "delta_r": null,
+          "added_dd_r": null
+        }
+      }
+    },
+    {
+      "key": "p118",
+      "side": "BUY",
+      "status": "closed",
+      "owner_modified": false,
+      "actual_r": 1.137,
+      "at": "2026-12-10T03:40:00.000Z",
+      "families": {
+        "veto": {
+          "status": "actual",
+          "bars_held": 24,
+          "cf_r": 1.137,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "be_1r": {
+          "status": "actual",
+          "bars_held": 24,
+          "cf_r": 1.137,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "time_36": {
+          "status": "actual",
+          "bars_held": 24,
+          "cf_r": 1.137,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "tp1_hybrid": {
+          "status": "acted",
+          "bars_held": 24,
+          "cf_r": 1.247,
+          "delta_r": 0.11,
+          "added_dd_r": 0.01
+        },
+        "trail": {
+          "status": "acted",
+          "bars_held": 28,
+          "cf_r": 1.326,
+          "delta_r": 0.189,
+          "added_dd_r": 0.64
+        },
+        "tp_extend": {
+          "status": "acted",
+          "bars_held": 30,
+          "cf_r": 1.265,
+          "delta_r": 0.128,
+          "added_dd_r": 0.609
+        },
+        "combined": {
+          "status": "acted",
+          "bars_held": 30,
+          "cf_r": 1.757,
+          "delta_r": 0.62,
+          "added_dd_r": 0.797
+        }
+      }
+    },
+    {
+      "key": "p115",
+      "side": "BUY",
+      "status": "closed",
+      "owner_modified": false,
+      "actual_r": 1.739,
+      "at": "2026-12-09T20:40:00.000Z",
+      "families": {
+        "veto": {
+          "status": "actual",
+          "bars_held": 33,
+          "cf_r": 1.739,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "be_1r": {
+          "status": "acted",
+          "bars_held": 21,
+          "cf_r": 1.923,
+          "delta_r": 0.184,
+          "added_dd_r": 0.135
+        },
+        "time_36": {
+          "status": "actual",
+          "bars_held": 33,
+          "cf_r": 1.739,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "tp1_hybrid": {
+          "status": "actual",
+          "bars_held": 33,
+          "cf_r": 1.739,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "trail": {
+          "status": "acted",
+          "bars_held": 36,
+          "cf_r": 1.961,
+          "delta_r": 0.222,
+          "added_dd_r": 0.413
+        },
+        "tp_extend": {
+          "status": "actual",
+          "bars_held": 33,
+          "cf_r": 1.739,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "combined": {
+          "status": "acted",
+          "bars_held": 36,
+          "cf_r": 1.435,
+          "delta_r": -0.304,
+          "added_dd_r": 1.022
+        }
+      }
+    },
+    {
+      "key": "p112",
+      "side": "SELL",
+      "status": "closed",
+      "owner_modified": false,
+      "actual_r": 0.793,
+      "at": "2026-12-09T13:40:00.000Z",
+      "families": {
+        "veto": {
+          "status": "actual",
+          "bars_held": 4,
+          "cf_r": 0.793,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "be_1r": {
+          "status": "actual",
+          "bars_held": 4,
+          "cf_r": 0.793,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "time_36": {
+          "status": "actual",
+          "bars_held": 4,
+          "cf_r": 0.793,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "tp1_hybrid": {
+          "status": "acted",
+          "bars_held": 11,
+          "cf_r": 1.227,
+          "delta_r": 0.434,
+          "added_dd_r": 0.075
+        },
+        "trail": {
+          "status": "acted",
+          "bars_held": 11,
+          "cf_r": 0.807,
+          "delta_r": 0.014,
+          "added_dd_r": 0.334
+        },
+        "tp_extend": {
+          "status": "acted",
+          "bars_held": 11,
+          "cf_r": 0.723,
+          "delta_r": -0.07,
+          "added_dd_r": 0.015
+        },
+        "combined": {
+          "status": "acted",
+          "bars_held": 10,
+          "cf_r": 1.47,
+          "delta_r": 0.677,
+          "added_dd_r": 1.023
+        }
+      }
+    },
+    {
+      "key": "p109",
+      "side": "BUY",
+      "status": "closed",
+      "owner_modified": false,
+      "actual_r": -0.995,
+      "at": "2026-12-09T06:40:00.000Z",
+      "families": {
+        "veto": {
+          "status": "actual",
+          "bars_held": 4,
+          "cf_r": -0.995,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "be_1r": {
+          "status": "actual",
+          "bars_held": 4,
+          "cf_r": -0.995,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "time_36": {
+          "status": "acted",
+          "bars_held": 1,
+          "cf_r": -1.391,
+          "delta_r": -0.396,
+          "added_dd_r": 0.003
+        },
+        "tp1_hybrid": {
+          "status": "acted",
+          "bars_held": 12,
+          "cf_r": -1.373,
+          "delta_r": -0.378,
+          "added_dd_r": 0.141
+        },
+        "trail": {
+          "status": "actual",
+          "bars_held": 4,
+          "cf_r": -0.995,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "tp_extend": {
+          "status": "acted",
+          "bars_held": 11,
+          "cf_r": -0.699,
+          "delta_r": 0.296,
+          "added_dd_r": 0.892
+        },
+        "combined": {
+          "status": "acted",
+          "bars_held": 11,
+          "cf_r": 0.536,
+          "delta_r": 1.531,
+          "added_dd_r": 0.452
+        }
+      }
+    },
+    {
+      "key": "p106",
+      "side": "SELL",
+      "status": "closed",
+      "owner_modified": false,
+      "actual_r": -0.952,
+      "at": "2026-12-08T23:40:00.000Z",
+      "families": {
+        "veto": {
+          "status": "actual",
+          "bars_held": 24,
+          "cf_r": -0.952,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "be_1r": {
+          "status": "acted",
+          "bars_held": 11,
+          "cf_r": -0.675,
+          "delta_r": 0.277,
+          "added_dd_r": 0.056
+        },
+        "time_36": {
+          "status": "actual",
+          "bars_held": 24,
+          "cf_r": -0.952,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "tp1_hybrid": {
+          "status": "actual",
+          "bars_held": 24,
+          "cf_r": -0.952,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "trail": {
+          "status": "acted",
+          "bars_held": 25,
+          "cf_r": -0.78,
+          "delta_r": 0.172,
+          "added_dd_r": 0.363
+        },
+        "tp_extend": {
+          "status": "actual",
+          "bars_held": 24,
+          "cf_r": -0.952,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "combined": {
+          "status": "acted",
+          "bars_held": 31,
+          "cf_r": -0.237,
+          "delta_r": 0.715,
+          "added_dd_r": 0.5
+        }
+      }
+    },
+    {
+      "key": "p103",
+      "side": "SELL",
+      "status": "closed",
+      "owner_modified": false,
+      "actual_r": 1.889,
+      "at": "2026-12-08T16:40:00.000Z",
+      "families": {
+        "veto": {
+          "status": "acted",
+          "bars_held": 15,
+          "cf_r": 2.204,
+          "delta_r": 0.315,
+          "added_dd_r": 0.026
+        },
+        "be_1r": {
+          "status": "actual",
+          "bars_held": 29,
+          "cf_r": 1.889,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "time_36": {
+          "status": "actual",
+          "bars_held": 29,
+          "cf_r": 1.889,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "tp1_hybrid": {
+          "status": "actual",
+          "bars_held": 29,
+          "cf_r": 1.889,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "trail": {
+          "status": "acted",
+          "bars_held": 36,
+          "cf_r": 2.378,
+          "delta_r": 0.489,
+          "added_dd_r": 0.309
+        },
+        "tp_extend": {
+          "status": "acted",
+          "bars_held": 30,
+          "cf_r": 2.01,
+          "delta_r": 0.121,
+          "added_dd_r": 0.261
+        },
+        "combined": {
+          "status": "acted",
+          "bars_held": 35,
+          "cf_r": 2.522,
+          "delta_r": 0.633,
+          "added_dd_r": 0.379
+        }
+      }
+    },
+    {
+      "key": "p100",
+      "side": "BUY",
+      "status": "closed",
+      "owner_modified": false,
+      "actual_r": -0.961,
+      "at": "2026-12-08T09:40:00.000Z",
+      "families": {
+        "veto": {
+          "status": "actual",
+          "bars_held": 19,
+          "cf_r": -0.961,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "be_1r": {
+          "status": "actual",
+          "bars_held": 19,
+          "cf_r": -0.961,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "time_36": {
+          "status": "actual",
+          "bars_held": 19,
+          "cf_r": -0.961,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "tp1_hybrid": {
+          "status": "acted",
+          "bars_held": 19,
+          "cf_r": -1.208,
+          "delta_r": -0.247,
+          "added_dd_r": 0.068
+        },
+        "trail": {
+          "status": "acted",
+          "bars_held": 23,
+          "cf_r": -0.648,
+          "delta_r": 0.313,
+          "added_dd_r": 0.131
+        },
+        "tp_extend": {
+          "status": "actual",
+          "bars_held": 19,
+          "cf_r": -0.961,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "combined": {
+          "status": "acted",
+          "bars_held": 27,
+          "cf_r": -1.075,
+          "delta_r": -0.114,
+          "added_dd_r": 0.33
+        }
+      }
+    },
+    {
+      "key": "p97",
+      "side": "SELL",
+      "status": "closed",
+      "owner_modified": false,
+      "actual_r": 0.622,
+      "at": "2026-12-08T02:40:00.000Z",
+      "families": {
+        "veto": {
+          "status": "acted",
+          "bars_held": 1,
+          "cf_r": 0.834,
+          "delta_r": 0.212,
+          "added_dd_r": 0.096
+        },
+        "be_1r": {
+          "status": "actual",
+          "bars_held": 3,
+          "cf_r": 0.622,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "time_36": {
+          "status": "actual",
+          "bars_held": 3,
+          "cf_r": 0.622,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "tp1_hybrid": {
+          "status": "actual",
+          "bars_held": 3,
+          "cf_r": 0.622,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "trail": {
+          "status": "acted",
+          "bars_held": 6,
+          "cf_r": 1.192,
+          "delta_r": 0.57,
+          "added_dd_r": 0.539
+        },
+        "tp_extend": {
+          "status": "acted",
+          "bars_held": 12,
+          "cf_r": 0.863,
+          "delta_r": 0.241,
+          "added_dd_r": 0.519
+        },
+        "combined": {
+          "status": "acted",
+          "bars_held": 12,
+          "cf_r": 0.91,
+          "delta_r": 0.288,
+          "added_dd_r": 0.323
+        }
+      }
+    },
+    {
+      "key": "p94",
+      "side": "BUY",
+      "status": "closed",
+      "owner_modified": true,
+      "actual_r": -0.953,
+      "at": "2026-12-07T19:40:00.000Z",
+      "families": {
+        "veto": {
+          "status": "acted",
+          "bars_held": 14,
+          "cf_r": -0.171,
+          "delta_r": 0.782,
+          "added_dd_r": 0.047
+        },
+        "be_1r": {
+          "status": "acted",
+          "bars_held": 17,
+          "cf_r": -0.685,
+          "delta_r": 0.268,
+          "added_dd_r": 0.122
+        },
+        "time_36": {
+          "status": "actual",
+          "bars_held": 28,
+          "cf_r": -0.953,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "tp1_hybrid": {
+          "status": "acted",
+          "bars_held": 30,
+          "cf_r": -1.269,
+          "delta_r": -0.316,
+          "added_dd_r": 0.06
+        },
+        "trail": {
+          "status": "acted",
+          "bars_held": 34,
+          "cf_r": -0.719,
+          "delta_r": 0.234,
+          "added_dd_r": 0.421
+        },
+        "tp_extend": {
+          "status": "acted",
+          "bars_held": 34,
+          "cf_r": -0.152,
+          "delta_r": 0.801,
+          "added_dd_r": 0.698
+        },
+        "combined": {
+          "status": "acted",
+          "bars_held": 34,
+          "cf_r": -0.67,
+          "delta_r": 0.283,
+          "added_dd_r": 0.024
+        }
+      }
+    },
+    {
+      "key": "p91",
+      "side": "BUY",
+      "status": "closed",
+      "owner_modified": false,
+      "actual_r": -0.956,
+      "at": "2026-12-07T12:40:00.000Z",
+      "families": {
+        "veto": {
+          "status": "actual",
+          "bars_held": 13,
+          "cf_r": -0.956,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "be_1r": {
+          "status": "actual",
+          "bars_held": 13,
+          "cf_r": -0.956,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "time_36": {
+          "status": "acted",
+          "bars_held": 11,
+          "cf_r": -0.817,
+          "delta_r": 0.139,
+          "added_dd_r": 0.067
+        },
+        "tp1_hybrid": {
+          "status": "actual",
+          "bars_held": 13,
+          "cf_r": -0.956,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "trail": {
+          "status": "acted",
+          "bars_held": 19,
+          "cf_r": -0.456,
+          "delta_r": 0.5,
+          "added_dd_r": 0.109
+        },
+        "tp_extend": {
+          "status": "acted",
+          "bars_held": 20,
+          "cf_r": -0.869,
+          "delta_r": 0.087,
+          "added_dd_r": 0.795
+        },
+        "combined": {
+          "status": "acted",
+          "bars_held": 13,
+          "cf_r": -0.057,
+          "delta_r": 0.899,
+          "added_dd_r": 0.374
+        }
+      }
+    },
+    {
+      "key": "p88",
+      "side": "SELL",
+      "status": "closed",
+      "owner_modified": false,
+      "actual_r": -0.934,
+      "at": "2026-12-07T05:40:00.000Z",
+      "families": {
+        "veto": {
+          "status": "actual",
+          "bars_held": 17,
+          "cf_r": -0.934,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "be_1r": {
+          "status": "actual",
+          "bars_held": 17,
+          "cf_r": -0.934,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "time_36": {
+          "status": "actual",
+          "bars_held": 17,
+          "cf_r": -0.934,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "tp1_hybrid": {
+          "status": "acted",
+          "bars_held": 23,
+          "cf_r": -0.8,
+          "delta_r": 0.134,
+          "added_dd_r": 0.11
+        },
+        "trail": {
+          "status": "acted",
+          "bars_held": 23,
+          "cf_r": -0.505,
+          "delta_r": 0.429,
+          "added_dd_r": 0.95
+        },
+        "tp_extend": {
+          "status": "acted",
+          "bars_held": 25,
+          "cf_r": -0.523,
+          "delta_r": 0.411,
+          "added_dd_r": 0.463
+        },
+        "combined": {
+          "status": "acted",
+          "bars_held": 17,
+          "cf_r": -0.332,
+          "delta_r": 0.602,
+          "added_dd_r": 0.031
+        }
+      }
+    },
+    {
+      "key": "p85",
+      "side": "SELL",
+      "status": "closed",
+      "owner_modified": false,
+      "actual_r": -0.904,
+      "at": "2026-12-06T22:40:00.000Z",
+      "families": {
+        "veto": {
+          "status": "acted",
+          "bars_held": 11,
+          "cf_r": -0.103,
+          "delta_r": 0.801,
+          "added_dd_r": 0.011
+        },
+        "be_1r": {
+          "status": "acted",
+          "bars_held": 5,
+          "cf_r": -0.093,
+          "delta_r": 0.811,
+          "added_dd_r": 0.039
+        },
+        "time_36": {
+          "status": "actual",
+          "bars_held": 13,
+          "cf_r": -0.904,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "tp1_hybrid": {
+          "status": "actual",
+          "bars_held": 13,
+          "cf_r": -0.904,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "trail": {
+          "status": "acted",
+          "bars_held": 22,
+          "cf_r": -0.662,
+          "delta_r": 0.242,
+          "added_dd_r": 0.354
+        },
+        "tp_extend": {
+          "status": "acted",
+          "bars_held": 16,
+          "cf_r": 0.02,
+          "delta_r": 0.924,
+          "added_dd_r": 0.729
+        },
+        "combined": {
+          "status": "acted",
+          "bars_held": 15,
+          "cf_r": -0.199,
+          "delta_r": 0.705,
+          "added_dd_r": 0.741
+        }
+      }
+    },
+    {
+      "key": "p82",
+      "side": "SELL",
+      "status": "closed",
+      "owner_modified": false,
+      "actual_r": 0.799,
+      "at": "2026-12-06T15:40:00.000Z",
+      "families": {
+        "veto": {
+          "status": "actual",
+          "bars_held": 28,
+          "cf_r": 0.799,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "be_1r": {
+          "status": "actual",
+          "bars_held": 28,
+          "cf_r": 0.799,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "time_36": {
+          "status": "actual",
+          "bars_held": 28,
+          "cf_r": 0.799,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "tp1_hybrid": {
+          "status": "actual",
+          "bars_held": 28,
+          "cf_r": 0.799,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "trail": {
+          "status": "acted",
+          "bars_held": 36,
+          "cf_r": 1.001,
+          "delta_r": 0.202,
+          "added_dd_r": 0.305
+        },
+        "tp_extend": {
+          "status": "acted",
+          "bars_held": 36,
+          "cf_r": 0.393,
+          "delta_r": -0.406,
+          "added_dd_r": 0.385
+        },
+        "combined": {
+          "status": "acted",
+          "bars_held": 30,
+          "cf_r": 1.051,
+          "delta_r": 0.252,
+          "added_dd_r": 0.284
+        }
+      }
+    },
+    {
+      "key": "p79",
+      "side": "BUY",
+      "status": "closed",
+      "owner_modified": false,
+      "actual_r": 2.263,
+      "at": "2026-12-06T08:40:00.000Z",
+      "families": {
+        "veto": {
+          "status": "acted",
+          "bars_held": 13,
+          "cf_r": 1.776,
+          "delta_r": -0.487,
+          "added_dd_r": 0.112
+        },
+        "be_1r": {
+          "status": "acted",
+          "bars_held": 18,
+          "cf_r": 2.275,
+          "delta_r": 0.012,
+          "added_dd_r": 0.018
+        },
+        "time_36": {
+          "status": "actual",
+          "bars_held": 26,
+          "cf_r": 2.263,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "tp1_hybrid": {
+          "status": "actual",
+          "bars_held": 26,
+          "cf_r": 2.263,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "trail": {
+          "status": "acted",
+          "bars_held": 26,
+          "cf_r": 2.846,
+          "delta_r": 0.583,
+          "added_dd_r": 0.42
+        },
+        "tp_extend": {
+          "status": "acted",
+          "bars_held": 33,
+          "cf_r": 2.09,
+          "delta_r": -0.173,
+          "added_dd_r": 0.645
+        },
+        "combined": {
+          "status": "acted",
+          "bars_held": 31,
+          "cf_r": 2.579,
+          "delta_r": 0.316,
+          "added_dd_r": 0.65
+        }
+      }
+    },
+    {
+      "key": "p76",
+      "side": "BUY",
+      "status": "closed",
+      "owner_modified": false,
+      "actual_r": 1.113,
+      "at": "2026-12-06T01:40:00.000Z",
+      "families": {
+        "veto": {
+          "status": "actual",
+          "bars_held": 16,
+          "cf_r": 1.113,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "be_1r": {
+          "status": "actual",
+          "bars_held": 16,
+          "cf_r": 1.113,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "time_36": {
+          "status": "actual",
+          "bars_held": 16,
+          "cf_r": 1.113,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "tp1_hybrid": {
+          "status": "acted",
+          "bars_held": 19,
+          "cf_r": 1.683,
+          "delta_r": 0.57,
+          "added_dd_r": 0.157
+        },
+        "trail": {
+          "status": "acted",
+          "bars_held": 18,
+          "cf_r": 1.494,
+          "delta_r": 0.381,
+          "added_dd_r": 0.201
+        },
+        "tp_extend": {
+          "status": "acted",
+          "bars_held": 23,
+          "cf_r": 1.62,
+          "delta_r": 0.507,
+          "added_dd_r": 0.452
+        },
+        "combined": {
+          "status": "acted",
+          "bars_held": 25,
+          "cf_r": 1.462,
+          "delta_r": 0.349,
+          "added_dd_r": 0.667
+        }
+      }
+    },
+    {
+      "key": "p73",
+      "side": "BUY",
+      "status": "closed",
+      "owner_modified": false,
+      "actual_r": -0.929,
+      "at": "2026-12-05T18:40:00.000Z",
+      "families": {
+        "veto": {
+          "status": "actual",
+          "bars_held": 10,
+          "cf_r": -0.929,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "be_1r": {
+          "status": "acted",
+          "bars_held": 8,
+          "cf_r": -0.484,
+          "delta_r": 0.445,
+          "added_dd_r": 0.067
+        },
+        "time_36": {
+          "status": "acted",
+          "bars_held": 5,
+          "cf_r": -1.442,
+          "delta_r": -0.513,
+          "added_dd_r": 0.038
+        },
+        "tp1_hybrid": {
+          "status": "actual",
+          "bars_held": 10,
+          "cf_r": -0.929,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "trail": {
+          "status": "acted",
+          "bars_held": 12,
+          "cf_r": -0.732,
+          "delta_r": 0.197,
+          "added_dd_r": 0.276
+        },
+        "tp_extend": {
+          "status": "acted",
+          "bars_held": 15,
+          "cf_r": -1.065,
+          "delta_r": -0.136,
+          "added_dd_r": 0.164
+        },
+        "combined": {
+          "status": "acted",
+          "bars_held": 16,
+          "cf_r": -0.613,
+          "delta_r": 0.316,
+          "added_dd_r": 0.962
+        }
+      }
+    },
+    {
+      "key": "p70",
+      "side": "BUY",
+      "status": "closed",
+      "owner_modified": false,
+      "actual_r": 1.927,
+      "at": "2026-12-05T11:40:00.000Z",
+      "families": {
+        "veto": {
+          "status": "acted",
+          "bars_held": 9,
+          "cf_r": 2.22,
+          "delta_r": 0.293,
+          "added_dd_r": 0.034
+        },
+        "be_1r": {
+          "status": "actual",
+          "bars_held": 11,
+          "cf_r": 1.927,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "time_36": {
+          "status": "acted",
+          "bars_held": 9,
+          "cf_r": 1.657,
+          "delta_r": -0.27,
+          "added_dd_r": 0.002
+        },
+        "tp1_hybrid": {
+          "status": "skipped",
+          "reason": "no_tp",
+          "bars_held": null,
+          "cf_r": null,
+          "delta_r": null,
+          "added_dd_r": null
+        },
+        "trail": {
+          "status": "skipped",
+          "reason": "no_tp",
+          "bars_held": null,
+          "cf_r": null,
+          "delta_r": null,
+          "added_dd_r": null
+        },
+        "tp_extend": {
+          "status": "skipped",
+          "reason": "no_tp",
+          "bars_held": null,
+          "cf_r": null,
+          "delta_r": null,
+          "added_dd_r": null
+        },
+        "combined": {
+          "status": "acted",
+          "bars_held": 15,
+          "cf_r": 1.661,
+          "delta_r": -0.266,
+          "added_dd_r": 0.814
+        }
+      }
+    },
+    {
+      "key": "p67",
+      "side": "BUY",
+      "status": "closed",
+      "owner_modified": false,
+      "actual_r": 1.148,
+      "at": "2026-12-05T04:40:00.000Z",
+      "families": {
+        "veto": {
+          "status": "acted",
+          "bars_held": 2,
+          "cf_r": 1.582,
+          "delta_r": 0.434,
+          "added_dd_r": 0.028
+        },
+        "be_1r": {
+          "status": "acted",
+          "bars_held": 2,
+          "cf_r": 1.017,
+          "delta_r": -0.131,
+          "added_dd_r": 0.105
+        },
+        "time_36": {
+          "status": "actual",
+          "bars_held": 4,
+          "cf_r": 1.148,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "tp1_hybrid": {
+          "status": "actual",
+          "bars_held": 4,
+          "cf_r": 1.148,
+          "delta_r": 0,
+          "added_dd_r": 0
+        },
+        "trail": {
+          "status": "acted",
+          "bars_held": 11,
+          "cf_r": 1.44,
+          "delta_r": 0.292,
+          "added_dd_r": 0.543
+        },
+        "tp_extend": {
+          "status": "acted",
+          "bars_held": 8,
+          "cf_r": 1.487,
+          "delta_r": 0.339,
+          "added_dd_r": 0.154
+        },
+        "combined": {
+          "status": "acted",
+          "bars_held": 6,
+          "cf_r": 0.826,
+          "delta_r": -0.322,
+          "added_dd_r": 0.619
+        }
+      }
+    }
+  ],
+  "last_run": {
+    "status": "recorded",
+    "reason": null,
+    "at": "2026-12-10T10:35:00.000Z"
+  },
+  "gate": {
+    "thresholds": {
+      "min_acted": 30,
+      "mean_delta_r_gt": 0,
+      "sign_p_lt": 0.05,
+      "max_added_dd_r": 1,
+      "decided": false
+    },
+    "families": {
+      "veto": {
+        "n_acted": 10,
+        "n_required": 30,
+        "enough": false,
+        "mean_delta_r": 0.154,
+        "sign_p": 0.172,
+        "worst_added_dd_r": 0.112,
+        "passes": null
+      },
+      "be_1r": {
+        "n_acted": 17,
+        "n_required": 30,
+        "enough": false,
+        "mean_delta_r": 0.237,
+        "sign_p": 0.006,
+        "worst_added_dd_r": 0.172,
+        "passes": null
+      },
+      "time_36": {
+        "n_acted": 8,
+        "n_required": 30,
+        "enough": false,
+        "mean_delta_r": -0.097,
+        "sign_p": 0.855,
+        "worst_added_dd_r": 0.111,
+        "passes": null
+      },
+      "tp1_hybrid": {
+        "n_acted": 18,
+        "n_required": 30,
+        "enough": false,
+        "mean_delta_r": 0.004,
+        "sign_p": 0.24,
+        "worst_added_dd_r": 0.377,
+        "passes": null
+      },
+      "trail": {
+        "n_acted": 33,
+        "n_required": 30,
+        "enough": true,
+        "mean_delta_r": 0.291,
+        "sign_p": 0,
+        "worst_added_dd_r": 0.95,
+        "passes": true
+      },
+      "tp_extend": {
+        "n_acted": 30,
+        "n_required": 30,
+        "enough": true,
+        "mean_delta_r": 0.076,
+        "sign_p": 0.292,
+        "worst_added_dd_r": 1.33,
+        "passes": false
+      }
+    }
+  }
+}

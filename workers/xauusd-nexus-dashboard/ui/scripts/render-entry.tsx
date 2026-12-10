@@ -89,6 +89,11 @@ import n3Sample from "../../../../test/fixtures/nexus-n3/decision-parts-sample.j
 import n3Joined from "../../../../test/fixtures/nexus-n3/decision-parts-joined.json";
 import n3Patterns from "../../../../test/fixtures/nexus-intel/chart-patterns.json";
 import n3Harmonics from "../../../../test/fixtures/nexus-harmonics/harmonics.json";
+import pmShadowMixed from "../../../../test/fixtures/nexus-pm-shadow/pm-shadow.json";
+import pmShadowCollecting from "../../../../test/fixtures/nexus-pm-shadow/pm-shadow-collecting.json";
+import pmShadowNoBars from "../../../../test/fixtures/nexus-pm-shadow/pm-shadow-run-failed.json";
+import pmShadowOff from "../../../../test/fixtures/nexus-pm-shadow/pm-shadow-off.json";
+import { PmShadowSection } from "../src/components/PmShadowSection";
 import n3Orb from "../../../../test/fixtures/nexus-intel/orb.json";
 import { TechnicalAnalysisView, FastHarmonicsRow } from "../src/pages/TechnicalAnalysis";
 import { CalendarReleasesView } from "../src/pages/FundamentalAnalysis";
@@ -1453,6 +1458,29 @@ const N3_VIEWS: Entry[] = [
   { name: "N3MacroSw2", View: ({ d }) => <MacroWitnessView witnesses={[d?.macro]} extras={{ calendar: <CalendarReleasesView cal={null} /> }} />, fixture: n3Sample, shows: ["Weight split", "Narrative, not counted", 'href="/#/news"', "Economic calendar"] }
 ];
 
+// Algo Labs' Omega PM shadow section (components/PmShadowSection.tsx) over test/fixtures/nexus-pm-shadow/*.json, the
+// answers of test/support/nexus-pm-shadow-seed.mjs through the real shadowSummary, shadowPositions and shadowGate.
+const PM_SHADOW_FAILED = { ...pmShadowMixed, last_run: { status: "failed", reason: "error", at: pmShadowMixed.last_run.at } };
+const PM_SHADOW_VIEWS: Entry[] = [
+  { name: "PmShadowMixed", View: ({ d }) => <PmShadowSection d={d} />, fixture: pmShadowMixed,
+    shows: ["Omega PM shadow", "pm_shadow · record", "window 90 days", "36 closed with R", "2 open, tracking", "10 Dec 10:35 UTC · 10 Dec 17:35 GMT+7", "inside the draft thresholds",
+      "outside: sign p ≥ 0.05, drawdown 1.33R &gt; 1R", "collecting 8/30", "info only", "not decided yet", "no_tp 6", "no_r 1", "3 owner-modified positions", "▲ long", "▼ short", "−0.50R", "+0.25R",
+      "row p118", "Omega&#x27;s result", "+1.14R", "kept Omega&#x27;s exit", "exits bar 28 · +1.33R · ΔR +0.19R", "Omega closed (bar 24)"],
+    hides: ["meets", "passes", "ticket", "Collecting: no family", "Last run", "Pick a position"] },
+  { name: "PmShadowDrillOpen", View: ({ d }) => <PmShadowSection d={d} initialKey="p121" />, fixture: pmShadowMixed,
+    shows: ["row p121", "▲ long · open, tracking", "running, bar 14 · trail_stop, stop at +0.70R", "stop_to_be, stop at 0R"], hides: ["ticket", "row p118"] },
+  { name: "PmShadowCollecting", View: ({ d }) => <PmShadowSection d={d} />, fixture: pmShadowCollecting,
+    shows: ["Collecting: no family has 30 positions", "collecting 1/30", "6 closed with R"], hides: ["inside the draft thresholds", "outside:"] },
+  { name: "PmShadowNoBars", View: ({ d }) => <PmShadowSection d={d} />, fixture: pmShadowNoBars,
+    shows: ["Last run found no broker bars, so nothing was replayed", "broker corpus stale over 10 min", "from earlier runs", "text-late"] },
+  { name: "PmShadowRunFailed", View: ({ d }) => <PmShadowSection d={d} />, fixture: PM_SHADOW_FAILED,
+    shows: ["Last run failed and recorded nothing", "text-fault", "inside the draft thresholds"], hides: ["(error)"] },
+  { name: "PmShadowOff", View: ({ d }) => <PmShadowSection d={d} />, fixture: pmShadowOff,
+    shows: ["Shadow off", "pm_shadow · off", "AL_INTEGRATION pm_shadow is off"], hides: ["Family", "Positions"] },
+  { name: "PmShadowUnread", View: ({ d }) => <PmShadowSection d={d?.pm_shadow} error={typeof d?.error === "string" ? d.error : null} />, fixture: { error: "502 proxy_failed" },
+    shows: ["GET /api/algo-labs · 502 proxy_failed", "next good read"] }
+];
+
 const WR2_VIEWS: Entry[] = [
   { name: "Wr2BoardBeforeSw1", View: ({ d }) => <WitnessBoard witnesses={d?.engine?.witnesses} band={d?.engine?.rules?.quorum_lean_band} />, fixture: wr2Before, shows: ["Witnesses that vote (12)", "Context, not counted (2)", ">Strategy<", "Macro 24h", 'href="/#/fundamental-analysis"', "data-witness-context"], hides: ["context, not counted"] },
   { name: "Wr2BoardAfterSw1", View: ({ d }) => <WitnessBoard witnesses={d?.engine?.witnesses} band={d?.engine?.rules?.quorum_lean_band} />, fixture: wr2After, shows: ["Witnesses that vote (10)", "Context, not counted (3)", "context, not counted", 'href="/#/fundamental-analysis"'], hides: ["Macro 24h"] },
@@ -1735,7 +1763,8 @@ export const VIEWS: Entry[] = [
   ...N2_VIEWS,
   ...N2A_VIEWS,
   ...WR2_VIEWS,
-  ...N3_VIEWS
+  ...N3_VIEWS,
+  ...PM_SHADOW_VIEWS
 ];
 
 /**
