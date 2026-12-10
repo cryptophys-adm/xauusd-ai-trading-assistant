@@ -288,6 +288,25 @@ async function insertMany(db, stmts) {
  * ({ veto_side, trend5m }). Off: returns at once, reads nothing. Never throws. Returns a status for the log.
  */
 export async function runAlPmShadow(env, { now = Date.now(), context = null, read = readCorpusBars } = {}) {
+  const res = await runAlPmShadowCore(env, { now, context, read });
+  // The last run's status for the view (one row, kind 'run'), written beside the shadow's rows; off and no DB write nothing.
+  if (res.status !== "off" && res.status !== "no_db") {
+    const run = lastRunOf(res);
+    try {
+      await env.DB.prepare("INSERT OR REPLACE INTO al_pm_shadow (kind, ticket, family, bar_ms, action, reason, at_ms) VALUES ('run', 0, '*', 0, '', ?, ?)").bind(JSON.stringify(run), now).run();
+    } catch { /* the run's own result stands */ }
+  }
+  return res;
+}
+
+/** Pure: the view's last_run status from a runner result: recorded | idle | no_broker_bars | failed (no_broker_bars is a run status). */
+export function lastRunOf(res) {
+  const status = res?.status === "skipped" && res?.reason === "no_broker_bars" ? "no_broker_bars" : ["recorded", "idle", "failed"].includes(res?.status) ? res.status : String(res?.status ?? "unknown");
+  const reason = status === "failed" ? "error" : res?.skipped ?? (status === "no_broker_bars" ? "broker corpus stale over 10 min or another broker's" : null);
+  return { status, reason };
+}
+
+async function runAlPmShadowCore(env, { now = Date.now(), context = null, read = readCorpusBars } = {}) {
   const mode = alIntegrationMode(env, "pm_shadow");
   if (mode === "off") return { status: "off" };
   const db = env?.DB;
@@ -312,6 +331,8 @@ export async function runAlPmShadow(env, { now = Date.now(), context = null, rea
         writes.push(db.prepare("INSERT OR IGNORE INTO al_pm_shadow (kind, ticket, family, side, owner_modified, reason, at_ms) VALUES ('skip', ?, '*', ?, ?, 'no_r', ?)").bind(Number(p.ticket), p.side, p.delegated === true ? 1 : 0, now));
         continue;
       }
+      // The position's first al_pm_shadow row (once): its row id is the position's key in the view, not its ticket.
+      writes.push(db.prepare("INSERT OR IGNORE INTO al_pm_shadow (kind, ticket, family, side, owner_modified, at_ms) VALUES ('pos', ?, '*', ?, ?, ?)").bind(Number(p.ticket), p.side, p.delegated === true ? 1 : 0, now));
       writes.push(db.prepare("INSERT OR IGNORE INTO al_pm_shadow_ctx (ticket, bar_ms, side, intent_id, opened_ms, owner_modified, veto_side, trend_dir, overlays, climax, at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .bind(Number(p.ticket), barMs, p.side, p.intent_id ?? null, Number(p.opened_ms) || null, p.delegated === true ? 1 : 0, veto, trend ? trend.signal_dir : null, trend ? trend.overlay_alignment : null, trend?.climax_exit ?? null, now));
     }
@@ -398,20 +419,120 @@ export async function runAlPmShadow(env, { now = Date.now(), context = null, rea
   }
 }
 
+/** The RFC #943 stage-A gate per family (ALI-D3 proposed; the owner's decision is still open). */
+export const AL_PM_GATE = Object.freeze({ min_acted: 30, mean_delta_r_gt: 0, sign_p_lt: 0.05, max_added_dd_r: 1, decided: false });
+export const AL_PM_POSITIONS_MAX = 20;
+
+/**
+ * Pure: a position's key from its sequence number, the row id of its first al_pm_shadow row (the 'pos' row written
+ * when the shadow first sees it). Not derived from the ticket: the same ticket gets another key in another table.
+ */
+export function positionKey(seq) {
+  return Number.isInteger(Number(seq)) && Number(seq) > 0 ? `p${Number(seq)}` : null;
+}
+
+/**
+ * Pure: the gate per family over the outcome rows where the family acted (owner-modified rows left out): n acted
+ * against the 30 needed, and the ALI-D3 figures (mean delta R, one-sided sign-test p, worst added drawdown) once any
+ * acted row exists, else null; `passes` stays null until n reaches 30.
+ */
+export function shadowGate(outcomes = []) {
+  const out = {};
+  for (const f of AL_PM_GATE_FAMILIES) {
+    const acted = outcomes.filter((o) => o.family === f && o.reason === "acted" && !Number(o.owner_modified) && finite(Number(o.delta_r)));
+    const d = acted.map((o) => Number(o.delta_r));
+    const pos = d.filter((x) => x > 1e-9).length, neg = d.filter((x) => x < -1e-9).length;
+    const mean = d.length ? r3(d.reduce((s, x) => s + x, 0) / d.length) : null;
+    const p = pos + neg > 0 ? signTestP(pos, pos + neg) : null;
+    const dd = acted.length ? r3(Math.max(...acted.map((o) => Number(o.added_dd_r) || 0))) : null;
+    const enough = acted.length >= AL_PM_GATE.min_acted;
+    out[f] = {
+      n_acted: acted.length,
+      n_required: AL_PM_GATE.min_acted,
+      enough,
+      mean_delta_r: mean,
+      sign_p: p,
+      worst_added_dd_r: dd,
+      passes: enough ? mean > AL_PM_GATE.mean_delta_r_gt && p != null && p < AL_PM_GATE.sign_p_lt && dd <= AL_PM_GATE.max_added_dd_r : null,
+    };
+  }
+  return { thresholds: AL_PM_GATE, families: out };
+}
+
+/**
+ * Pure: the recent and open positions, R only, keyed by positionKey of `seqs[ticket]` (no ticket, no price). closed: outcome rows;
+ * skips: skip rows; open: { ticket, side, owner_modified, bars, last_bar_ms } per tracked position; decisions: the open
+ * positions' decision rows. Newest first, at most AL_PM_POSITIONS_MAX.
+ */
+export function shadowPositions({ closed = [], skips = [], open = [], decisions = [], seqs = {} } = {}, { max = AL_PM_POSITIONS_MAX } = {}) {
+  const keyOf = (t) => positionKey(seqs?.[t] ?? seqs?.[String(t)]);
+  const byTicket = new Map();
+  const get = (t) => { if (!byTicket.has(t)) byTicket.set(t, { ticket: t, rows: [], skips: [], at: 0 }); return byTicket.get(t); };
+  for (const r of closed) { const g = get(Number(r.ticket)); g.rows.push(r); g.at = Math.max(g.at, Number(r.at_ms) || 0); g.side = r.side; g.owner = g.owner || Number(r.owner_modified) === 1; }
+  for (const r of skips) { const g = get(Number(r.ticket)); g.skips.push(r); g.at = Math.max(g.at, Number(r.at_ms) || 0); g.side = g.side ?? r.side; g.owner = g.owner || Number(r.owner_modified) === 1; }
+  const iso = (ms) => (finite(Number(ms)) && Number(ms) > 0 ? new Date(Number(ms)).toISOString() : null);
+  const list = [];
+  for (const o of open) {
+    const t = Number(o.ticket);
+    if (byTicket.has(t)) continue;
+    const fam = {};
+    for (const f of AL_PM_FAMILIES) {
+      const ds = decisions.filter((d) => Number(d.ticket) === t && d.family === f).sort((a, b) => Number(a.bar_ms) - Number(b.bar_ms));
+      const last = ds.at(-1);
+      fam[f] = { status: "pending", last_action: last?.action ?? null, would_stop_r: last ? (finite(Number(last.would_stop_r)) ? Number(last.would_stop_r) : null) : null, bars_held: Number(o.bars) || 0, cf_r: null, delta_r: null, added_dd_r: null };
+    }
+    list.push({ key: keyOf(t), side: o.side ?? null, status: "open", owner_modified: Number(o.owner_modified) === 1, actual_r: null, at: iso(o.last_bar_ms), families: fam, _at: Number(o.last_bar_ms) || 0 });
+  }
+  for (const g of byTicket.values()) {
+    const whole = g.skips.find((s) => s.family === "*");
+    if (whole && !g.rows.length) {
+      list.push({ key: keyOf(g.ticket), side: g.side ?? null, status: "skipped", reason: whole.reason ?? null, owner_modified: Boolean(g.owner), actual_r: null, at: iso(g.at), families: {}, _at: g.at });
+      continue;
+    }
+    const fam = {};
+    for (const f of AL_PM_FAMILIES) {
+      const row = g.rows.find((r) => r.family === f);
+      const skip = g.skips.find((s) => s.family === f);
+      if (row) fam[f] = { status: row.reason === "acted" ? "acted" : "actual", bars_held: Number(row.bars_held) || 0, cf_r: Number(row.cf_r), delta_r: Number(row.delta_r), added_dd_r: Number(row.added_dd_r) };
+      else if (skip) fam[f] = { status: "skipped", reason: skip.reason ?? null, bars_held: null, cf_r: null, delta_r: null, added_dd_r: null };
+    }
+    const actual = g.rows.find((r) => finite(Number(r.actual_r)));
+    list.push({ key: keyOf(g.ticket), side: g.side ?? null, status: "closed", owner_modified: Boolean(g.owner), actual_r: actual ? Number(actual.actual_r) : null, at: iso(g.at), families: fam, _at: g.at });
+  }
+  return list.sort((a, b) => b._at - a._at).slice(0, max).map(({ _at, ...x }) => x);
+}
+
 /** The stage-A gate view (R only) for GET /api/algo-labs: per family n, mean delta R, sign-test p, worst added DD. Never throws. */
 export async function readAlPmShadowSummary(env, { now = Date.now() } = {}) {
   const mode = alIntegrationMode(env, "pm_shadow");
-  if (mode === "off") return { mode, ...shadowSummary([], []) };
+  // PR-ALI1b (additive): positions (R only, opaque keys), last_run, window_days and the gate per family.
+  const empty = () => ({ mode, ...shadowSummary([], []), window_days: AL_PM_SHADOW_RETENTION_DAYS, positions: [], last_run: null, gate: shadowGate([]) });
+  if (mode === "off") return empty();
   const db = env?.DB;
-  if (!db?.prepare) return { mode, ...shadowSummary([], []) };
+  if (!db?.prepare) return empty();
   try {
     const since = now - AL_PM_SHADOW_RETENTION_DAYS * 86_400_000;
-    const outcomes = (await db.prepare("SELECT family, actual_r, cf_r, delta_r, added_dd_r, owner_modified, reason FROM al_pm_shadow WHERE kind = 'outcome' AND at_ms >= ?").bind(since).all()).results ?? [];
-    const skips = (await db.prepare("SELECT family, reason FROM al_pm_shadow WHERE kind = 'skip' AND at_ms >= ?").bind(since).all()).results ?? [];
+    const outcomes = (await db.prepare("SELECT ticket, side, family, bars_held, actual_r, cf_r, delta_r, added_dd_r, owner_modified, reason, at_ms FROM al_pm_shadow WHERE kind = 'outcome' AND at_ms >= ?").bind(since).all()).results ?? [];
+    const skips = (await db.prepare("SELECT ticket, side, family, reason, owner_modified, at_ms FROM al_pm_shadow WHERE kind = 'skip' AND at_ms >= ?").bind(since).all()).results ?? [];
     const pending = (await db.prepare("SELECT COUNT(DISTINCT ticket) AS n FROM al_pm_shadow_ctx").first())?.n ?? 0;
-    return { mode, ...shadowSummary(outcomes, skips), tracking: Number(pending) };
+    const open = (await db.prepare("SELECT ticket, MAX(side) AS side, MAX(owner_modified) AS owner_modified, COUNT(*) AS bars, MAX(bar_ms) AS last_bar_ms FROM al_pm_shadow_ctx GROUP BY ticket ORDER BY last_bar_ms DESC LIMIT ?").bind(AL_PM_POSITIONS_MAX).all()).results ?? [];
+    const decisions = open.length
+      ? (await db.prepare(`SELECT ticket, family, action, would_stop_r, bar_ms FROM al_pm_shadow WHERE kind = 'decision' AND ticket IN (${open.map(() => "?").join(", ")})`).bind(...open.map((o) => o.ticket)).all()).results ?? []
+      : [];
+    const runRow = await db.prepare("SELECT reason, at_ms FROM al_pm_shadow WHERE kind = 'run' AND ticket = 0 AND family = '*'").first();
+    let lastRun = null;
+    if (runRow) { try { lastRun = { ...JSON.parse(runRow.reason), at: new Date(Number(runRow.at_ms)).toISOString() }; } catch { lastRun = null; } }
+    // Each position's key: the row id of its first al_pm_shadow row (its 'pos' row, else its first row), not the ticket.
+    const tickets = [...new Set([...outcomes, ...skips, ...open].map((r) => Number(r.ticket)))].slice(0, 500);
+    const seqs = {};
+    if (tickets.length) {
+      const rows = (await db.prepare(`SELECT ticket, MIN(rowid) AS seq FROM al_pm_shadow WHERE ticket IN (${tickets.map(() => "?").join(", ")}) GROUP BY ticket`).bind(...tickets).all()).results ?? [];
+      for (const r of rows) seqs[Number(r.ticket)] = Number(r.seq);
+    }
+    const positions = shadowPositions({ closed: outcomes, skips, open, decisions, seqs });
+    return { mode, ...shadowSummary(outcomes, skips), tracking: Number(pending), window_days: AL_PM_SHADOW_RETENTION_DAYS, positions, last_run: lastRun, gate: shadowGate(outcomes) };
   } catch {
-    return { mode, ...shadowSummary([], []) };
+    return empty();
   }
 }
 
