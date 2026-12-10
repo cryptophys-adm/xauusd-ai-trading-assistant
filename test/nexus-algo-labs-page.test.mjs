@@ -79,39 +79,41 @@ test("ALP1 the fixtures are the seed's answers through the real paper summary, w
   assert.ok(pricesIn(OVERVIEW).length > 60);
 });
 
-test("ALP2 no price on the page outside the chart's axis: every view's markup is free of the fixture's prices", { skip: NO_UI_DEPS }, async () => {
+/** The page's text without the 5m chart panel, which is back as it was before the redesign (owner 2026-12-10). */
+const outsideChart = (t) => t.replace(/Algo Labs Chart · 5m[\s\S]*?(?=Signal now · 5m)/, "");
+test("ALP2 no price on the page outside the 5m chart panel: every view's markup is free of the fixture's prices", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
   for (const v of u.ALGO_LABS_VIEWS) {
     if (!v.fixture || !v.fixture.paper) continue;
     const html = u.render(v.View, v.fixture);
-    const t = text(html);
+    const t = outsideChart(text(html));
     for (const p of pricesIn(v.fixture)) for (const f of forms(p)) assert.ok(!t.includes(f), `${v.name}: shows the price ${f}`);
     const m = PRICE_LIKE.exec(t);
     assert.equal(m, null, `${v.name}: a price-like number "${m?.[0]}" in …${m ? t.slice(Math.max(0, m.index - 60), m.index + 20) : ""}…`);
     for (const word of ["Bid ", "Ask ", "Spr ", "Live Mid", "PDH 4", "PDL 4"]) assert.ok(!t.includes(word), `${v.name}: shows "${word}"`);
   }
   // The live tick's own price never shows either: only its age.
-  const withTick = text(await page(OVERVIEW, { tick: { bid: 4212.31, ask: 4212.59, mid: 4212.45, spread: 0.28, at_ms: u.AL_NOW - 4000 }, openSupport: ["chart", "ob", "targets", "noise"] }));
+  const withTick = outsideChart(text(await page(OVERVIEW, { tick: { bid: 4212.31, ask: 4212.59, mid: 4212.45, spread: 0.28, at_ms: u.AL_NOW - 4000 }, openSupport: ["ob", "targets", "noise"] })));
   for (const f of ["4212.31", "4,212.31", "4212.59", "4,212.59", "4212.45", "4,212.45", "Spr ", "spread"]) assert.ok(!withTick.includes(f), f);
-  assert.match(withTick, /Live tick · 4 s ago/);
+  assert.match(withTick, /Algo Labs paper entries open 4 s /, "the heading is a status row: mode, entries, the tick age");
 });
 
-test("ALP3 the chart's labels carry no price: OB edges, AMD, harmonic and pattern targets, pools, targets and the plan in ATR or R", { skip: NO_UI_DEPS }, async () => {
+test("ALP3 the 5m chart is back as it was before the redesign (owner 2026-12-10): its labels, layer chips and plan lines", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
   const bars = OVERVIEW.bars.map((b) => ({ time: b.time, open: b.open, high: b.high, low: b.low, close: b.close }));
   const all = new Set(["ob", "amd", "orb", "harmonics", "patterns", "pools", "targets", "plan"]);
-  for (const d of [OVERVIEW, { ...OVERVIEW, paper: { ...OVERVIEW.paper, active_trade: null } }]) {
-    const o = u.buildAlgoOverlays(d, bars, all);
-    const labels = [...o.zones, ...o.boxes, ...o.lines, ...o.planLines].map((x) => [x.label, x.vol?.highText, x.vol?.lowText, x.vol?.text]).flat().filter((s) => typeof s === "string");
-    assert.ok(labels.length > 10);
-    for (const s of labels) assert.equal(PRICE_LIKE.exec(s), null, `a chart label carries a price: "${s}"`);
-    for (const z of o.zones) if (z.vol) { assert.equal(z.vol.fullZone, true); assert.equal(z.vol.highText, undefined); assert.equal(z.vol.lowText, undefined); }
-    assert.ok(o.planLines.every((l) => l.tag !== true), "no price tag on the axis for the plan's lines");
-    assert.ok(o.planLines.some((l) => /^TP1 \d+\.\d\dR/.test(l.label)), "the plan's TP1 is labelled in R");
-    assert.ok(o.lines.some((l) => / ATR (above|below)$/.test(l.label ?? "")), "levels away from price read in ATR");
-  }
-  const src = read(PAGE) + read(LEDGER) + read(LIB);
-  assert.doesNotMatch(src, /fmtPrice|toLocaleString|priceRange\(|\bprice\(/, "no price formatter on the page");
+  const o = u.buildAlgoOverlays(OVERVIEW, bars, all);
+  assert.ok(o.zones.some((z) => z.vol && typeof z.vol.highText === "string" && PRICE_LIKE.test(z.vol.highText)), "the OB zones keep their edge prices");
+  assert.ok(o.planLines.length > 0, "the plan's lines");
+  const src = read(PAGE);
+  assert.match(src, /plan=\{overlays\.planLines\}/, "the plan's lines go to the chart's plan prop, as before");
+  for (const l of ["OB Volume", "AMD Cycle", "ORB", "Chart Patterns", "Sim Plan"]) assert.match(src, new RegExp(`label: "${l}"`), l);
+  const t = text(await page(OVERVIEW));
+  assert.match(t, /Algo Labs Chart · 5m \(\d+ closed bars\)/);
+  assert.match(t, /Last closed 5m bar:/);
+  assert.match(t, /S&D streamlined:/);
+  // The price formatters stay out of the ledger and the helpers; only the chart panel carries prices.
+  assert.doesNotMatch(read(LEDGER) + read(LIB), /fmtPrice|toLocaleString|priceRange\(|\bprice\(/, "no price formatter outside the chart");
 });
 
 test("ALP4 profit factor 99 reads 'no losses' and null '—, no trades', on the page as in the helper", { skip: NO_UI_DEPS }, async () => {
@@ -206,14 +208,15 @@ test("ALP7 graduation to demo reads the real gates from the summary, four rows w
   assert.match(text(await page(FEW)), /not read under 20 closed trades/);
 });
 
-test("ALP8 the order: now strip, paper trades, the PM shadow, then the supporting analysis, collapsed; sentence-case titles", { skip: NO_UI_DEPS }, async () => {
+test("ALP8 the order: the 5m chart first (owner 2026-12-10), now strip, paper trades, the PM shadow, then the supporting analysis, collapsed", { skip: NO_UI_DEPS }, async () => {
   const t = text(await page(OVERVIEW));
   const at = (s) => { const i = t.indexOf(s); assert.ok(i >= 0, s); return i; };
-  const order = ["Signal now · 5m", "Trend across timeframes", "Checks on the signal", "Paper trades", "Same trades, two targets", "Graduation to demo", "Recent trades", "Omega PM shadow", "Supporting analysis", "5m chart", "Order-block volume by pattern", "Targets above and below", "Market noise now"];
+  const order = ["Algo Labs Chart · 5m", "Signal now · 5m", "Trend across timeframes", "Checks on the signal", "Paper trades", "Same trades, two targets", "Graduation to demo", "Recent trades", "Omega PM shadow", "Supporting analysis", "Order-block volume by pattern", "Targets above and below", "Market noise now"];
   for (let i = 1; i < order.length; i++) assert.ok(at(order[i - 1]) < at(order[i]), `${order[i - 1]} before ${order[i]}`);
   const html = await page(OVERVIEW);
-  assert.equal((html.match(/data-support="[a-z]+"/g) ?? []).length, 4);
-  assert.equal((html.match(/aria-expanded="false" aria-controls="al-support-/g) ?? []).length, 4, "the supporting sections start closed");
+  assert.equal((html.match(/data-support="[a-z]+"/g) ?? []).length, 3);
+  assert.equal((html.match(/aria-expanded="false" aria-controls="al-support-/g) ?? []).length, 3, "the supporting sections start closed");
+  assert.ok(html.indexOf("Algo Labs Chart · 5m") < html.indexOf("Signal now · 5m"), "the chart is open at the top");
   for (const title of ["EA Paper Ledger", "Dual-Span", "7 Orthogonal Validators", "MTF Alignment", "Target Confluence (", "Performance & Graduation Gates"]) assert.ok(!t.includes(title), `the old title "${title}" is gone`);
   // The unread state: the route and its code, the retry, and what the page waits for.
   const u = await ui();
