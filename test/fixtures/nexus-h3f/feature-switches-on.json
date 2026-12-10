@@ -535,6 +535,29 @@
       "write": "feature-switch"
     },
     {
+      "key": "TC_PM_MODE",
+      "label": "Position Manager and the technical confluence",
+      "description": "SW3 3b-3: the Technical confluences of two or more agreeing parts reach the Position Manager as management levels. on, risk-reducing only and only where the fixed rules hold: the first opposing confluence ahead of a position, once the price reaches it in profit, moves the stop to break-even (the costs covered); an agreeing confluence wholly between the entry and the price trails the stop behind it; only ever a tighter stop on the right side of the price, never a wider one, never an added or opened position. record stamps what it would do in the action's lines (price-free) with every action as off. off computes nothing.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "off",
+      "source": "default",
+      "config_value": null,
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
       "key": "GRID_ADAPT_MODE",
       "label": "Grid adaptation",
       "description": "The grid's automatic entry and stop per strategy and regime, chosen once a UTC day; off keeps every plan's own entry and stop.",

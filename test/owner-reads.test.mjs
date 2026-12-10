@@ -206,6 +206,6 @@ test("N1B-5 Nexus serves its SPA with the CSP: same-origin scripts, the TradingV
 });
 
 test("N1B-6 no trading behaviour moves: the engine hashes are main's; no engine module reads the new check", () => {
-  assert.deepEqual([ENGINE_CODE_HASH.slice(0, 8), ENGINE_BEHAVIOUR_HASH.slice(0, 8)], ["c64e19de", "88a589e8"]);
+  assert.deepEqual([ENGINE_CODE_HASH.slice(0, 8), ENGINE_BEHAVIOUR_HASH.slice(0, 8)], ["e240305d", "88a589e8"]);
   for (const f of ["src/ea-signal.mjs", "src/omega-engine.mjs", "src/omega-broker.mjs", "src/decision-engine.mjs"]) assert.doesNotMatch(read(f), /access-jwt/, f);
 });

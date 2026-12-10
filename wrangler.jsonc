@@ -239,9 +239,9 @@
     // code default) computes nothing. An FS1 switch.
     "HARMONIC_NAV_MODE": "record",
     "TECH_CONFLUENCE_MODE": "record",
-    "TC_CONF_DROP_MODE": "record",
-    "TC_KEY_LEVEL_MODE": "record",
-    "TC_STRATEGY_MODE": "record",
+    // SW3 3b (src/sw3-consumers.mjs): the four confluence consumers in one text binding (the 128-binding cap), conf_drop,
+    // key_level, strategy and pm, each "off" | "record" | "on"; a consumer's own TC_*_MODE var or an FS1 override wins.
+    "SW3_CONSUMERS": "conf_drop=record,key_level=record,strategy=record,pm=record",
     "RSI_MODE": "record",
     "RSI_META_MODE": "record",
     "RSI_BREAKER_MODE": "record",

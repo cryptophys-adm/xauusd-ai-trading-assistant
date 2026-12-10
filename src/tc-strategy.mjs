@@ -9,6 +9,7 @@
 //       minimum R is skipped, as today (tradeFor).
 // The clusters are confluenceClusters over the Technical anchors without the exclusions (a level stays a level whoever
 // trades it; the agent's own object is part of the picture its entry sits in).
+import { sw3RawMode } from "./sw3-consumers.mjs";
 export const TC_STRATEGY_VERSION = "cryptophys.tc-strategy.v1";
 export const TC_STRATEGY_MODES = Object.freeze(["off", "record", "on"]);
 export const TC_STRATEGY_RULES = Object.freeze({ min_n: 2, sl_widen_max_atr: 0.25, sl_buffer_atr: 0.1 });
@@ -23,7 +24,7 @@ const r2 = (v) => Math.round(v * 100) / 100;
 
 /** TC_STRATEGY_MODE: "off" (the code default), "record" or "on". */
 export function tcStrategyMode(env) {
-  const v = String(env?.TC_STRATEGY_MODE ?? "off").trim().toLowerCase();
+  const v = String(sw3RawMode(env, "TC_STRATEGY_MODE") ?? "off").trim().toLowerCase();
   return TC_STRATEGY_MODES.includes(v) ? v : "off";
 }
 
