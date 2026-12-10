@@ -48,12 +48,12 @@ const clean = (html) => assert.doesNotMatch(html, /\bNaN\b|\bundefined\b|\[objec
 const textOf = (html) => html.replace(/<[^>]+>/g, "\n").split("\n").map((t) => t.trim()).filter(Boolean);
 const LIVE = { show: true, dim: false, suffix: "", note: null };
 
-test("CP1 NAV and PAGES: Chart patterns at /#/patterns, key patterns, icon Shapes, after Opening Range (ORB); Harmonics (issue 710) directly after it (N1, Technical)", () => {
+test("CP1 NAV and PAGES: Chart patterns at /#/patterns, key patterns, icon Shapes, Harmonics (issue 710) directly after it, Opening Range (ORB) last (NO1, Technical)", () => {
   const shell = src("components/AppShell.tsx");
-  // N1 (owner 2026-12-05): Chart Patterns in Technical, after Opening Range (ORB) and before Harmonics.
-  const intel = shell.slice(shell.indexOf('{ title: "Technical"'), shell.indexOf('{ title: "Intelligence"'));
+  // N1 (owner 2026-12-05): Chart Patterns in Technical; NO1 (owner 2026-12-10): then Harmonics, then Opening Range (ORB).
+  const intel = shell.slice(shell.indexOf('{ title: "Technical"'), shell.indexOf('{ title: "Fundamental"'));
   const labels = [...intel.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(labels.slice(5, 8), ["Opening Range (ORB)", "Chart Patterns", "Harmonics"]); // N3: Analysis first
+  assert.deepEqual(labels.slice(6, 9), ["Chart Patterns", "Harmonics", "Opening Range (ORB)"]); // NO1: Analysis, Algo Labs first
   assert.match(intel, /\{ label: "Chart Patterns", href: "\/#\/patterns", key: "patterns", icon: Shapes \}/);
   assert.match(shell, /import \{[^}]*\bShapes\b[^}]*\} from "lucide-react";/);
   const app = src("App.tsx");
