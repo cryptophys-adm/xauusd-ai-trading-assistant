@@ -5,6 +5,15 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-10
+- feat(algo-labs): additive R / ATR fields on `GET /api/algo-labs` for the price-free page redesign (owner-approved mockup). The view adds:
+  - `r_ref` (the last closed 5m bar as the reference, with its age);
+  - `evaluation.plan.r_form` and `paper.active_trade.r_form`: stop, current stop, TP1 and TP2 in R and ATR, entry distance in ATR, and the reference age;
+  - per recent paper trade: `stop_atr`, `tp1_r`, `tp2_r`, the stored 1R arm and the noise reading;
+  - `paper.shadow_1r` per arm: `max_dd_r`, `profit_factor` and the cumulative-R `curve`;
+  - `paper.by_noise`: the paper summary per noise class on 5m, 15m and 1H;
+  - `ob_matrix[]` / `ob_zones[]`: `dist_atr`.
+
+  No field is renamed or removed; the price fields stay. The paper step, the engine and Omega never read the new fields. Tests RF-1..8. No ENGINE hash change.
 - feat(omega): PR-ALI1b (RFC #943 stage A, record), additive API fields on `GET /api/algo-labs` `pm_shadow` for the Nexus PM shadow section (owner-approved mockup; the UI is a later PR). New fields, nothing renamed or removed:
   - `positions[]`: recent and open positions, newest first (at most 20). Each has an opaque `key` (`p<n>`: the row id of the position's first `al_pm_shadow` row, a `kind = 'pos'` row written once when the shadow first sees it; not derived from the ticket), side, status (open, closed or skipped), actual R, owner_modified, and per family a status (pending, acted, actual or skipped) with bars_held, cf_r, delta_r and added_dd_r; open positions also carry each family's last would-action and would-stop in R. No ticket, no price.
   - `last_run` `{ status, reason, at }`: recorded, idle, no_broker_bars (a run status, no longer only a skip reason) or failed. It is one `kind = 'run'` row in `al_pm_shadow`, written after each run; off and no-DB write nothing. The runner's own result is unchanged.
