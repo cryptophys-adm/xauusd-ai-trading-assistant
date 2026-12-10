@@ -1,8 +1,8 @@
-// Technical › Algo Labs (xauusd#903; the owner-approved redesign, mockup 2, 2026-12-10): the deterministic 5m engine's
-// signal now, the paper ledger first, the Omega PM shadow, then the supporting analysis (the 5m chart, order-block volume
-// by pattern, targets above and below, market noise now), collapsed. No price shows anywhere on the page except the 5m
-// chart's own price axis: every level is in R, in 5m ATR, or a tick age. Read only: nothing here places an order or
-// reaches the decision engine or Omega, and the page posts nothing.
+// Technical › Algo Labs (xauusd#903; the redesign, mockup 2, 2026-12-10): the 5m chart first, exactly as it was before
+// the redesign (owner 2026-12-10: "kembalikan chart seperti semula apa adanya tempatkan paling atas"; its overlays keep
+// their price labels), then the signal now, the paper ledger, the Omega PM shadow, and the supporting analysis
+// (order-block volume by pattern, targets above and below, market noise now), collapsed. Read only: nothing here places
+// an order or reaches the decision engine or Omega, and the page posts nothing.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import clsx from "clsx";
 import type { Time } from "lightweight-charts";
@@ -10,7 +10,7 @@ import { CandlestickChart, ChevronRight, FlaskConical, Radio } from "lucide-reac
 import { Badge, Hint, Panel, PollBody } from "../components/ui";
 import { PM_SHADOW_ANCHOR, PmShadowSection } from "../components/PmShadowSection";
 import { AlgoPaperLedger, NoiseGlyph } from "../components/AlgoPaperLedger";
-import IntelChart, { type IntelBar, type IntelMarker } from "../components/IntelChart";
+import IntelChart, { closeText, type IntelBar, type IntelMarker } from "../components/IntelChart";
 import { usePoll, type Poll } from "../lib/usePoll";
 import { usePush } from "../lib/push";
 import { CHIP, T, type Tone } from "../lib/tokens";
@@ -36,20 +36,20 @@ export type AlgoTick = {
 
 type AlgoLayer = "ob" | "amd" | "orb" | "harmonics" | "patterns" | "pools" | "targets" | "plan";
 const LAYER_ITEMS: { id: AlgoLayer; label: string }[] = [
-  { id: "ob", label: "Order-block volume" },
-  { id: "amd", label: "AMD cycle" },
-  { id: "orb", label: "Opening range" },
+  { id: "ob", label: "OB Volume" },
+  { id: "amd", label: "AMD Cycle" },
+  { id: "orb", label: "ORB" },
   { id: "harmonics", label: "Harmonics" },
-  { id: "patterns", label: "Chart patterns" },
+  { id: "patterns", label: "Chart Patterns" },
   { id: "pools", label: "Liquidity" },
   { id: "targets", label: "Targets" },
-  { id: "plan", label: "Paper plan" },
+  { id: "plan", label: "Sim Plan" },
 ];
-const ALL_LAYERS: AlgoLayer[] = LAYER_ITEMS.map((l) => l.id);
 
 /** The supporting sections, collapsed by default. */
-export type SupportKey = "chart" | "ob" | "targets" | "noise";
+export type SupportKey = "ob" | "targets" | "noise";
 
+const fmtPrice = (x: unknown): string => (num(x) ? x.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—");
 const dirText = (d: unknown): { text: string; tone: Tone } =>
   d === 1 ? { text: "▲ up", tone: "bull" } : d === -1 ? { text: "▼ down", tone: "bear" } : { text: "· flat", tone: "neutral" };
 const TONE_TEXT: Record<string, string> = { bull: "text-bull", bear: "text-bear", neutral: "text-neutral" };
@@ -101,9 +101,6 @@ export function buildAlgoOverlays(d: any, bars: IntelBar[], layers: Set<AlgoLaye
   const poolStart = bars.length ? bars[Math.max(0, bars.length - 22)].time : null;
   const targetStart = bars.length ? bars[Math.max(0, bars.length - 14)].time : null;
   const drawnTargetPrices: number[] = [];
-  // A level's distance from the reference price in 5m ATR, for a label ("0.6 ATR above").
-  const away = (p: number): string => (refPrice != null && num(d?.atr_5m) && d.atr_5m > 0 ? distText(Math.round(((p - refPrice) / d.atr_5m) * 10) / 10) : "");
-  const withAway = (base: string, p: number): string => { const a = away(p); return a ? `${base} · ${a}` : base; };
 
   // 1. Clean Non-Overlapping OB Zones (max 5 closest/strongest; compact right-side Buy%/Sell% meter + boundaries)
   if (layers.has("ob")) {
@@ -162,6 +159,8 @@ export function buildAlgoOverlays(d: any, bars: IntelBar[], layers: Set<AlgoLaye
           sellColor: T.bearFill,
           text2: T.fg2,
           fullZone: true,
+          highText: fmtPrice(z.high),
+          lowText: fmtPrice(z.low),
         },
       });
       // Only include nearby OBs (<= 6 ATR) in autoscale fit so 5m candles never get squished vertically.
@@ -184,7 +183,7 @@ export function buildAlgoOverlays(d: any, bars: IntelBar[], layers: Set<AlgoLaye
         high: acc.high,
         low: acc.low,
         mid: num(acc.mid) ? acc.mid : null,
-        label: `AMD accumulation (${str(amd?.state) ?? "ACC"})`,
+        label: `AMD Acc (${str(amd?.state) ?? "ACC"})`,
         broken: amdDir === 1 ? "low" : amdDir === -1 ? "high" : null,
         brokenColor: amdDir === 1 ? T.bullFill : amdDir === -1 ? T.bearFill : undefined,
         alpha: 0.9,
@@ -201,7 +200,7 @@ export function buildAlgoOverlays(d: any, bars: IntelBar[], layers: Set<AlgoLaye
         alpha: 0.85,
         width: 1.25,
         dash: [4, 3],
-        label: withAway("AMD sweep", sweep.price),
+        label: `AMD Sweep ${fmtPrice(sweep.price)}`,
         text: T.late,
         place: "start",
       });
@@ -216,7 +215,7 @@ export function buildAlgoOverlays(d: any, bars: IntelBar[], layers: Set<AlgoLaye
         color: T.okFill,
         alpha: 0.88,
         width: 1.5,
-        label: withAway("AMD MSS", mss.price),
+        label: `AMD MSS ${fmtPrice(mss.price)}`,
         text: T.ok,
         place: "start",
       });
@@ -348,7 +347,7 @@ export function buildAlgoOverlays(d: any, bars: IntelBar[], layers: Set<AlgoLaye
             alpha: 0.85,
             width: 1.25,
             dash: [3, 3],
-            label: withAway("Harmonic T1", h.t1),
+            label: `Harm T1 ${fmtPrice(h.t1)}`,
             text: T.ok,
             place: "start",
           });
@@ -364,7 +363,7 @@ export function buildAlgoOverlays(d: any, bars: IntelBar[], layers: Set<AlgoLaye
             alpha: 0.65,
             width: 1,
             dash: [2, 3],
-            label: withAway("Harmonic T2", h.t2),
+            label: `Harm T2 ${fmtPrice(h.t2)}`,
             text: T.ok,
             place: "start",
           });
@@ -435,7 +434,7 @@ export function buildAlgoOverlays(d: any, bars: IntelBar[], layers: Set<AlgoLaye
             alpha: 0.85,
             width: 1.25,
             dash: [2, 3],
-            label: withAway("Pattern target", p.target),
+            label: `Pat TP ${fmtPrice(p.target)}`,
             text,
             place: "start",
           });
@@ -461,7 +460,7 @@ export function buildAlgoOverlays(d: any, bars: IntelBar[], layers: Set<AlgoLaye
         alpha: 0.72,
         width: 1,
         dash: [2, 3],
-        label: withAway(`${p.kind} · ${p.touches ?? 2} touches`, p.price),
+        label: `${p.kind} ${fmtPrice(p.price)} (${p.touches ?? 2}t)`,
         text: isHigh ? T.late : T.ok,
         place: "start",
       });
@@ -476,9 +475,9 @@ export function buildAlgoOverlays(d: any, bars: IntelBar[], layers: Set<AlgoLaye
       if (!num(t?.price)) continue;
       if (drawnTargetPrices.some((px) => Math.abs(px - t.price) < 0.8)) continue;
       const tags: string[] = [];
-      if (t.has_harmonic) tags.push("harmonic");
-      if (t.has_chart_pattern) tags.push("pattern");
-      const lbl = withAway(`Target ×${t.confluence_count ?? 1}${tags.length ? ` (${tags.join(" + ")})` : ""}`, t.price);
+      if (t.has_harmonic) tags.push("Harm");
+      if (t.has_chart_pattern) tags.push("Pat");
+      const lbl = `TP ${fmtPrice(t.price)} · x${t.confluence_count ?? 1}${tags.length ? ` (${tags.join("+")})` : ""}`;
       lines.push({
         from: targetStart as Time,
         to: lastBarTime as Time,
@@ -495,32 +494,32 @@ export function buildAlgoOverlays(d: any, bars: IntelBar[], layers: Set<AlgoLaye
     }
   }
 
-  // 6. The open paper trade, or the plan of this bar: entry, stop and targets, labelled in R (no axis price tag).
+  // 6. Active Paper Position OR Opt-in Simulation Plan (entry / SL / TP1 / TP2 with axis tags)
   if (layers.has("plan")) {
     const active = obj(d?.paper?.active_trade);
     const p = obj(d?.evaluation?.plan);
-    const stopWord = (r: unknown, buffered = false): string =>
-      `${num(r) && Math.abs(r) < 0.005 ? "Stop at entry" : `Stop ${num(r) ? rText(r) : "−1R"}`}${buffered ? " (pool buffer)" : ""}`;
     if (active && num(active.entry_price) && num(active.current_stop) && num(active.tp1_price)) {
-      const rf = obj(active.r_form);
       const isMicro = active.mgmt_model === "micro_lot_v1";
+      const isTrailed = Boolean(active.partial_taken) && Math.abs(active.current_stop - active.entry_price) > 0.05;
+      const slLabel = isTrailed ? (isMicro ? "Paper SL+ (lock/trail)" : "Paper SL (5m Trail)") : active.be_moved ? "Paper SL (BE)" : "Paper SL";
+      const tp1Label = isMicro
+        ? `Paper TP1${active.partial_taken ? " ✓ SL+ lock" : " (0.01 hybrid)"}`
+        : `Paper TP1${active.partial_taken ? " ✓ 50%" : " (50%)"}`;
       const tpExt = num(active.tp_extensions) && active.tp_extensions > 0 ? active.tp_extensions : 0;
-      const stopR = num(rf?.current_stop_r) ? rf.current_stop_r : -1;
       planLines.push(
-        { p0: active.entry_price, p1: active.entry_price, color: T.fg, width: 1.5, label: `Paper ${active.side === "BUY" ? "▲ BUY" : "▼ SELL"} entry`, text: T.fg, place: "level" },
-        { p0: active.current_stop, p1: active.current_stop, color: stopR >= 0 ? T.okFill : T.faultFill, width: 1.5, dash: [3, 3], label: stopWord(stopR), text: stopR >= 0 ? T.ok : T.fault, place: "level" },
-        { p0: active.tp1_price, p1: active.tp1_price, color: T.okFill, width: 1.5, dash: [3, 3], label: `TP1 ${levelR(rf?.tp1_r)}${active.partial_taken ? (isMicro ? " ✓ stop raised" : " ✓ half taken") : ""}`, text: T.ok, place: "level" },
+        { p0: active.entry_price, p1: active.entry_price, color: T.okFill, width: 1.5, label: `Paper ${active.side} (${active.status})`, text: T.ok, place: "level", tag: true },
+        { p0: active.current_stop, p1: active.current_stop, color: active.be_moved ? T.okFill : T.bearFill, width: 1.5, dash: [3, 3], label: slLabel, text: active.be_moved ? T.ok : T.bear, place: "level", tag: true },
+        { p0: active.tp1_price, p1: active.tp1_price, color: T.bullFill, width: 1.5, dash: [3, 3], label: tp1Label, text: T.bull, place: "level", tag: true },
       );
       if (num(active.tp2_price)) {
-        planLines.push({ p0: active.tp2_price, p1: active.tp2_price, color: T.okFill, alpha: 0.65, width: 1, dash: [2, 3], label: tpExt > 0 ? `TP${tpExt + 2} ${levelR(rf?.tp2_r)} (extended)` : `TP2 ${levelR(rf?.tp2_r)}`, text: T.ok, place: "level" });
+        planLines.push({ p0: active.tp2_price, p1: active.tp2_price, color: T.bullFill, alpha: 0.65, width: 1, dash: [2, 3], label: tpExt > 0 ? `Paper TP${tpExt + 2} (extended)` : isMicro ? "Paper TP2 (hard TP)" : "Paper TP2 (runner)", text: T.bull, place: "level", tag: true });
       }
       fit.push(active.entry_price, active.current_stop, active.tp1_price);
     } else if (p && num(p.entry) && num(p.stop) && num(p.tp1)) {
-      const rf = obj(p.r_form);
       planLines.push(
-        { p0: p.entry, p1: p.entry, color: T.fg, width: 1.5, label: `Paper ${str(p.order_type) ?? "LIMIT"} entry`, text: T.fg, place: "level" },
-        { p0: p.stop, p1: p.stop, color: T.faultFill, width: 1.5, dash: [3, 3], label: stopWord(-1, Boolean(p.sl_liquidity_buffered)), text: T.fault, place: "level" },
-        { p0: p.tp1, p1: p.tp1, color: T.okFill, width: 1.5, dash: [3, 3], label: `TP1 ${levelR(rf?.tp1_r)}`, text: T.ok, place: "level" },
+        { p0: p.entry, p1: p.entry, color: T.okFill, width: 1.5, label: `Sim ${p.order_type ?? "LIMIT"} Entry`, text: T.ok, place: "level", tag: true },
+        { p0: p.stop, p1: p.stop, color: T.bearFill, width: 1.5, dash: [3, 3], label: `Sim SL${p.sl_liquidity_buffered ? " (pool buf)" : ""}`, text: T.bear, place: "level", tag: true },
+        { p0: p.tp1, p1: p.tp1, color: T.bullFill, width: 1.5, dash: [3, 3], label: `Sim TP1 (${p.net_rrr ?? "—"}R)`, text: T.bull, place: "level", tag: true },
       );
       fit.push(p.entry, p.stop, p.tp1);
     }
@@ -667,59 +666,118 @@ function Support({ id, title, icon, badge, summary, open, onToggle, children }: 
   );
 }
 
-function ChartBody({ data, poll, tick, bars }: { data: any; poll?: Poll; tick: AlgoTick | null; bars: IntelBar[] }) {
-  const [layers, setLayers] = useState<Set<AlgoLayer>>(() => new Set<AlgoLayer>(ALL_LAYERS));
-  const toggle = (id: AlgoLayer) => setLayers((prev) => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
-  const overlays = useMemo(() => buildAlgoOverlays(data, bars, layers), [data, bars, layers]);
-  // The paper plan's lines go in with the other lines, first so their labels pick first: IntelChart's `plan` prop would
-  // put a price tag on the axis for each, and the page shows no price outside the axis scale.
-  const chartLines = useMemo(() => [...overlays.planLines, ...overlays.lines], [overlays]);
-  const counts: Partial<Record<AlgoLayer, string>> = {
-    harmonics: arr(data?.harmonics_draw).length ? ` (${arr(data?.harmonics_draw).length})` : "",
-    patterns: arr(data?.chart_patterns_draw).length ? ` (${arr(data?.chart_patterns_draw).length})` : "",
-    orb: arr(data?.orb_draw?.sessions).length ? ` (${arr(data?.orb_draw?.sessions).length})` : "",
-    amd: str(data?.amd_draw?.state) && !["NONE", "INSUFFICIENT_DATA"].includes(data.amd_draw.state) ? ` · ${String(data.amd_draw.state).slice(0, 4)}` : "",
+/**
+ * The 5m chart as it was before the redesign (owner 2026-12-10: "kembalikan chart seperti semula apa adanya
+ * tempatkan paling atas"): the same panel, layer chips, overlays with their labels, plan lines and footer, verbatim
+ * from the page before #954, at the top of the page.
+ */
+function AlgoChartPanel({ data, poll, tick, bars }: { data: any; poll?: Poll; tick: AlgoTick | null; bars: IntelBar[] }) {
+  const [layers, setLayers] = useState<Set<AlgoLayer>>(
+    () => new Set<AlgoLayer>(["ob", "amd", "orb", "harmonics", "patterns", "pools", "targets", "plan"]),
+  );
+  const toggleLayer = (id: AlgoLayer) => {
+    setLayers((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   };
-  const liveTick = useMemo(() => (tick && num(tick.mid) && num(tick.at_ms) ? { mid: tick.mid, at_ms: tick.at_ms } : null), [tick]);
-  const sd = obj(data?.sd_streamline);
-  const liq = obj(data?.liquidity_streamline);
-  const orbN = arr(data?.orb_draw?.sessions).length;
+  const overlays = useMemo(() => buildAlgoOverlays(data, bars, layers), [data, bars, layers]);
+  const lastBar = bars.length ? bars[bars.length - 1] : null;
+  const lastCloseLabel = lastBar ? closeText(lastBar.time, 300) : "—";
+  const harmonicsCount = arr(data?.harmonics_draw).length;
+  const patternsCount = arr(data?.chart_patterns_draw).length;
+  const orbCount = arr(data?.orb_draw?.sessions).length;
+  const amdState = str(data?.amd_draw?.state) ?? "NONE";
+  const sdInfo = obj(data?.sd_streamline);
+  const liqInfo = obj(data?.liquidity_streamline);
+  const liveTickProp = useMemo(
+    () => (tick && num(tick.mid) && num(tick.at_ms) ? { mid: tick.mid, at_ms: tick.at_ms } : null),
+    [tick],
+  );
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Chart layers">
-        {LAYER_ITEMS.map((item) => {
-          const on = layers.has(item.id);
-          return (
-            <button key={item.id} type="button" aria-pressed={on} onClick={() => toggle(item.id)}
-              className={clsx("inline-flex h-[44px] items-center rounded-md border px-2 text-[11.5px] transition-colors motion-reduce:transition-none sm:h-auto sm:py-0.5", on ? CHIP.ok : CHIP.off)}>
-              {item.label}{counts[item.id] ?? ""}
-            </button>
-          );
-        })}
-      </div>
-      <IntelChart
-        poll={poll}
-        bars={bars}
-        zones={overlays.zones}
-        boxes={overlays.boxes}
-        lines={chartLines}
-        markers={overlays.markers}
-        fit={overlays.fit}
-        intervalS={300}
-        lastClose={num(data?.last_close_s) ? data.last_close_s : null}
-        liveTick={liveTick}
-        caption="feed scale · OANDA:XAUUSD · 5m"
-        label="Algo Labs 5m chart with order-block volume, AMD cycle, opening range, harmonic and chart pattern geometry, labelled in ATR and R"
-        emptyTitle="No 5m closed bars yet"
-        emptyWhen="Closed 5m candles load from SIGNAL_CACHE."
-      />
-      <p className="text-[11.5px] leading-relaxed text-fg-2">
-        {tick ? "The forming bar moves with the live tick; signals evaluate on closed bars only · " : ""}
-        supply and demand: <span className="mono text-fg">{num(sd?.external_boxes) ? sd.external_boxes : 0}</span> boxes → <span className="mono text-ok">{num(sd?.confirmed_ob_count) ? sd.confirmed_ob_count : 0}</span> confirmed, <span className="mono text-fg">{num(sd?.watch_only_count) ? sd.watch_only_count : 0}</span> watch
-        {" · "}liquidity pools <span className="mono text-fg">{num(liq?.l1_intact_count) ? liq.l1_intact_count : 0}</span> intact · lens B <span className={liq?.lens_b_healthy === false ? "text-fault" : "text-ok"}>{liq?.lens_b_healthy === false ? "block" : "ok"}</span>
-        {" · "}opening range {orbN ? `${orbN} ${orbN === 1 ? "session" : "sessions"}` : "none"}{num(data?.orb_draw?.active_width_atr) ? `, ${data.orb_draw.active_width_atr} ATR wide` : ""}.
-      </p>
-    </div>
+    <>
+      {/* Row 2: Interactive 5m Algo Labs Chart */}
+      <Panel
+        title={`Algo Labs Chart · 5m (${bars.length} closed bars${tick ? " + live forming bar" : ""})`}
+        icon={<CandlestickChart className="h-3.5 w-3.5 text-ok" />}
+        right={
+          <div className="flex flex-wrap items-center gap-1.5">
+            {LAYER_ITEMS.map((item) => {
+              const on = layers.has(item.id);
+              const suffix =
+                item.id === "harmonics" && harmonicsCount > 0
+                  ? ` (${harmonicsCount})`
+                  : item.id === "patterns" && patternsCount > 0
+                    ? ` (${patternsCount})`
+                    : item.id === "orb" && orbCount > 0
+                      ? ` (${orbCount})`
+                      : item.id === "amd" && amdState !== "NONE" && amdState !== "INSUFFICIENT_DATA"
+                        ? ` · ${amdState.slice(0, 4)}`
+                        : "";
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => toggleLayer(item.id)}
+                  className={`rounded-md border px-2 py-0.5 text-[11px] transition-colors ${on ? CHIP.ok : CHIP.off}`}
+                >
+                  {item.label}{suffix}
+                </button>
+              );
+            })}
+          </div>
+        }
+      >
+        <IntelChart
+          poll={poll}
+          bars={bars}
+          zones={overlays.zones}
+          boxes={overlays.boxes}
+          lines={overlays.lines}
+          plan={overlays.planLines}
+          markers={overlays.markers}
+          fit={overlays.fit}
+          intervalS={300}
+          lastClose={num(data?.last_close_s) ? data.last_close_s : null}
+          liveTick={liveTickProp}
+          caption="feed scale · OANDA:XAUUSD · 5m"
+          label="Algo Labs 5m chart with OB Volume, AMD Cycle, ORB, Harmonic XABCD, and Chart Pattern geometry"
+          emptyTitle="No 5m closed bars yet"
+          emptyWhen="Closed 5m candles load from SIGNAL_CACHE."
+        />
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
+          <span>
+            Last closed 5m bar: <span className="mono text-fg-2">{lastCloseLabel}</span>
+            {tick ? <span className="ml-2 text-ok">· forming 5m bar updates live (signals evaluate on closed bars only)</span> : null}
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span>
+              S&amp;D streamlined: <strong className="mono text-fg">{sdInfo?.external_boxes ?? 0}</strong> ext →{" "}
+              <strong className="mono text-ok">{sdInfo?.confirmed_ob_count ?? 0}</strong> OB+S&amp;D ·{" "}
+              <strong className="mono text-fg-2">{sdInfo?.watch_only_count ?? 0}</strong> watch
+            </span>
+            <span>·</span>
+            <span>
+              Liq L1/L2: <strong className="mono text-fg">{liqInfo?.l1_intact_count ?? 0}</strong> pools
+              {num(liqInfo?.pdh) && num(liqInfo?.pdl) ? <span className="mono text-fg-2"> (PDH {fmtPrice(liqInfo.pdh)} / PDL {fmtPrice(liqInfo.pdl)})</span> : null}
+              {" · "}Lens B <strong className={`mono ${liqInfo?.lens_b_healthy !== false ? "text-ok" : "text-bear"}`}>{liqInfo?.lens_b_healthy !== false ? "ok" : "block"}</strong>
+            </span>
+            <span>·</span>
+            <span>
+              AMD: <strong className="mono text-fg">{amdState}</strong>
+            </span>
+            <span>·</span>
+            <span>
+              ORB: <strong className="mono text-fg">{orbCount > 0 ? `${orbCount} sess` : "none"}</strong>
+              {num(data?.orb_draw?.active_width_atr) ? <span className="mono text-fg-2"> ({data.orb_draw.active_width_atr} ATR)</span> : null}
+            </span>
+          </div>
+        </div>
+      </Panel>
+    </>
   );
 }
 
@@ -849,7 +907,6 @@ export function supportSummaries(data: any, bars: number, tick: boolean): Record
   const tfWord = (tf: "15m" | "1H") => `${tf} ${noiseOf(n, tf)?.cls ?? "no reading"}`;
   const chaos = n?.hud?.["15m"]?.is_chaos || n?.hud?.["1H"]?.is_chaos;
   return {
-    chart: `${bars} closed bars${tick ? " and the forming bar" : ""} · ${ALL_LAYERS.length} layers · plan lines labelled in R`,
     ob: `${counts}${nearest ? ` · nearest ${distText(nearest.dist_atr)}` : ""}`,
     targets: `${side("above")} · ${side("below")}`,
     noise: n ? `5m ${n5 ? `${n5.cls}${n5.pct != null ? ` (${pctText(n5.pct, 1)})` : ""}` : "no reading"} · ${tfWord("15m")} · ${tfWord("1H")} · ${chaos ? "chaos flag on" : "no chaos flag"}` : "no reading on this read",
@@ -897,36 +954,30 @@ export function AlgoLabsView({ data, poll, tick = null, tickLive = false, now = 
   );
   const summaries = supportSummaries(data, bars.length, tick != null);
 
+  // The heading is a status row only (owner 2026-12-10: no text cosmetics in the header): mode, entries, the live tick's
+  // age. Details sit in the chips' tooltips.
   const heading = (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2.5">
-        <h1 className="flex items-center gap-2.5 text-[20px] font-semibold text-fg">
-          <FlaskConical className="h-[18px] w-[18px] text-ok" />
-          Algo Labs
-        </h1>
-        {data ? <Badge tone={mode === "off" ? "off" : "shadow"}>{mode === "off" ? "Algo Labs off" : "Paper only"}</Badge> : null}
-        {data && mode !== "off" ? (
-          <Badge tone={entryBlock ? "late" : "ok"}>{entryBlock ? `New paper entries held · ${str(entryBlock.reason) ?? "blocked"}` : "New paper entries open"}</Badge>
-        ) : null}
-        {data ? <Badge tone="late">Phase 0 · {str(data?.phase0_verdict) ?? "hold"}</Badge> : null}
-        {data ? (
-          tick && tickAgeS != null ? (
-            <span className={clsx("mono inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px]", tickFresh ? CHIP.ok : CHIP.late)} title="The age of the last live tick from the algo-tick push. Its price moves the chart's forming bar only.">
-              <Radio className="h-3 w-3" />
-              {tickFresh ? "Live tick" : "Last tick"} · {ageText(tickAgeS)} ago
-            </span>
-          ) : (
-            <Badge tone="plain">{tickLive ? "Tick stream ready" : "Closed-bar feed"}</Badge>
-          )
-        ) : null}
-      </div>
-      <p className="max-w-[86ch] text-[12.5px] leading-relaxed text-fg-2">
-        A deterministic 5m engine that proposes trades and keeps a paper ledger. It reads market structure, order-block volume, liquidity and seven checks. Nothing here is sent to the decision engine or Omega.
-      </p>
-      {modeWarning ? <p className="text-[12px] leading-relaxed text-late">{modeWarning}</p> : null}
-      {entryBlock && str(entryBlock.detail) ? <p className="text-[12px] leading-relaxed text-fg-2">Paper entries held: {str(entryBlock.detail)}.</p> : null}
+    <div className="flex flex-wrap items-center gap-2" data-al-heading>
+      <h1 className="flex items-center gap-2 text-[18px] font-semibold text-fg">
+        <FlaskConical className="h-4 w-4 text-ok" />
+        Algo Labs
+      </h1>
+      {data ? <Badge tone={mode === "off" ? "off" : "shadow"}>{mode === "off" ? "off" : "paper"}</Badge> : null}
+      {data && mode !== "off" ? (
+        <span className={clsx("chip", entryBlock ? CHIP.late : CHIP.ok)} title={entryBlock ? str(entryBlock.detail) ?? undefined : undefined}>
+          {entryBlock ? `entries held · ${str(entryBlock.reason) ?? "blocked"}` : "entries open"}
+        </span>
+      ) : null}
+      {modeWarning ? <span className={clsx("chip", CHIP.late)} title={modeWarning}>mode refused</span> : null}
+      {data && tick && tickAgeS != null ? (
+        <span className={clsx("mono inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px]", tickFresh ? CHIP.ok : CHIP.late)}>
+          <Radio className="h-3 w-3" />
+          {ageText(tickAgeS)}
+        </span>
+      ) : null}
     </div>
   );
+
 
   if (!data) {
     return (
@@ -934,9 +985,6 @@ export function AlgoLabsView({ data, poll, tick = null, tickLive = false, now = 
         <Panel title="Algo Labs" icon={<FlaskConical className="h-3.5 w-3.5 text-ok" />}>
           <div className="flex flex-col gap-3">
             {poll ? <PollBody poll={poll}>{null}</PollBody> : null}
-            <p className="max-w-[72ch] text-[12px] leading-relaxed text-fg-2">
-              Nothing on this page is shown until the read of GET /api/algo-labs succeeds: the signal, the paper trades and the analysis all come from this one read. The paper ledger keeps running on the server; it does not depend on this page.
-            </p>
           </div>
         </Panel>
       </Page>
@@ -946,15 +994,13 @@ export function AlgoLabsView({ data, poll, tick = null, tickLive = false, now = 
   const active = obj(data?.paper?.active_trade);
   return (
     <Page heading={heading}>
+      <AlgoChartPanel data={data} poll={poll} tick={tick} bars={bars} />
       <NowStrip data={data} />
       <AlgoPaperLedger paper={data?.paper} liveR={liveROf(active, tick)} initialTradeKey={initialTradeKey} poll={poll} />
       {/* RFC #943 stage A: the Omega PM shadow (record only, R only; AL_INTEGRATION pm_shadow), components/PmShadowSection.tsx */}
       <PmShadowSection d={data?.pm_shadow} />
       <div className="flex flex-col gap-2" data-supporting>
         <h2 className="text-[13.5px] font-semibold text-fg-2">Supporting analysis</h2>
-        <Support id="chart" title="5m chart" icon={<CandlestickChart className="h-3.5 w-3.5 text-ok" />} summary={summaries.chart} open={open.has("chart")} onToggle={() => toggle("chart")}>
-          <ChartBody data={data} poll={poll} tick={tick} bars={bars} />
-        </Support>
         <Support id="ob" title="Order-block volume by pattern" summary={summaries.ob} open={open.has("ob")} onToggle={() => toggle("ob")}>
           <ObBody data={data} />
         </Support>
