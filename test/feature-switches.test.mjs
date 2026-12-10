@@ -97,6 +97,8 @@ import * as pl from "../src/plan-learning.mjs";
 import { zoneScenario } from "./support/zone-types-fixture.mjs";
 import { d1, kv } from "./fixtures/mode-shadow.mjs";
 import { alIntegrationMode, formatAlIntegration, AL_INTEGRATION_SURFACES } from "../src/al-integration.mjs";
+import { algoLabsMode } from "../src/algo-labs-engine.mjs";
+import { algoSelfDefenseEnforced } from "../src/algo-labs-paper.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const sha = (v) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
@@ -170,8 +172,9 @@ test("FS-1 the registry: every switch's config_value is wrangler.jsonc's, read f
   // PR-G2.6: STRATEGY_VETOES_OFF too (a veto off adds "+vetoes_off:<tokens>", test/gating-phase2-vetoes.test.mjs G26-2).
   for (const e of FEATURE_SWITCHES) assert.equal(e.restarts_mode_evidence, e.key === "TP1_KEY_ZONE_MODE" || e.key === "KEY_LEVEL_ZONE_TYPES" || e.key === "SQUEEZE_GUARD" || e.key === "TP1_MIN_R" || e.key === "MSS_WITNESS_MODE" || e.key === "TECH_CONFLUENCE_MODE" || e.key === "TC_KEY_LEVEL_MODE" || e.key === "TC_STRATEGY_MODE" || e.key === "KEY_LEVEL_SET" || e.key === "WORN_ZONE_OBSTACLE_MODE" || e.key === "STRATEGY_VETOES_OFF" || (e.key.startsWith("ZONE_") && e.key !== "ZONE_READINGS"), e.key);
   assert.deepEqual(FEATURE_SWITCHES.filter((e) => e.emergency_stop).map((e) => e.key), ["ZONE_PRIORITY", "KEY_LEVEL_ZONE_TYPES", "SQUEEZE_GUARD", "RANGE_CELL_GATE", "STRATEGY_VETOES_OFF", "SHADOW_KNOWLEDGE_ENABLED", "CLAUDE_SHADOW", "COUNCIL_SHADOW_MODELS", "ROUTER_DECISION", "ROUTER_TEXT"]);
-  // PR-ALI0 (#943): AL_INTEGRATION is shown read-only; its surfaces move to on by config after their gates.
-  assert.deepEqual(FEATURE_SWITCHES.filter((e) => e.read_only).map((e) => e.key), ["AL_INTEGRATION", "METRIC_REBUTTAL"]);
+  // Algo Labs cockpit (owner 2026-12-10): AL_INTEGRATION is writable (off | record | on per surface); "on" is "record" in
+  // effect until a stage's on-path ships (test/algo-labs-switches.test.mjs ALS-2).
+  assert.deepEqual(FEATURE_SWITCHES.filter((e) => e.read_only).map((e) => e.key), ["METRIC_REBUTTAL"]);
   // The values the code knows: the panel's ⊆ the code's; ZONE_AHEAD_MODE's record and off are config-only.
   assert.deepEqual([...switchByKey("ZONE_AHEAD_MODE").values, ...switchByKey("ZONE_AHEAD_MODE").config_only].sort(), [...ZONE_AHEAD_MODES].sort());
   assert.deepEqual([...switchByKey("AGENT_VETO_RULE").values], [...AGENT_VETO_RULES]);
@@ -192,6 +195,8 @@ test("FS-1 the registry: every switch's config_value is wrangler.jsonc's, read f
 const ACCESSOR = {
   AGENT_POLICY_MODE: (env) => agentPolicyMode(env),
   AL_INTEGRATION: (env) => formatAlIntegration(Object.fromEntries(AL_INTEGRATION_SURFACES.map((k) => [k, alIntegrationMode(env, k)]))) || "off",
+  ALGO_LABS_MODE: (env) => algoLabsMode(env),
+  ALGO_LABS_SELF_DEFENSE_ENFORCE: (env) => (algoSelfDefenseEnforced(env) ? "on" : "off"),
   ZONE_PRIORITY: (env) => zonePriorityMode(env),
   ZONE_AHEAD_MODE: (env) => zoneAheadMode({ ZONE_PRIORITY: "on", ...env }),
   KEY_LEVEL_ZONE_TYPES: (env) => keyLevelZoneTypesMode(env),
@@ -421,7 +426,7 @@ test("FS-6 GET payload: the promised shape; no email, account or identity key; s
   assert.equal(p.switches.length, FEATURE_SWITCHES.length);
   for (const r of p.switches) {
     const keys = Object.keys(r);
-    assert.deepEqual(keys.filter((k) => !ROW_KEYS.includes(k)), r.key === "AGENT_VETO_RULE" || r.key === "ROOM_BREAKOUT_WAIVE" || r.key === "FRESH_PATTERN_MODE" ? ["auto_revert"] : r.key === "ZONE_AHEAD_MODE" || r.key === "ZONE_AIM_OFF" ? ["zone_hold"] : r.key === "AMD_MANIPULATION_GUARD_MODE" || r.key === "AMD_CORROBORATION_MODE" ? ["amd_metrics"] : r.number ? ["number"] : [], `${r.key}: no extra key`);
+    assert.deepEqual(keys.filter((k) => !ROW_KEYS.includes(k)), r.key === "AGENT_VETO_RULE" || r.key === "ROOM_BREAKOUT_WAIVE" || r.key === "FRESH_PATTERN_MODE" ? ["auto_revert"] : r.key === "ZONE_AHEAD_MODE" || r.key === "ZONE_AIM_OFF" ? ["zone_hold"] : r.key === "AMD_MANIPULATION_GUARD_MODE" || r.key === "AMD_CORROBORATION_MODE" ? ["amd_metrics"] : r.key === "AL_INTEGRATION" ? ["effective"] : r.number ? ["number"] : [], `${r.key}: no extra key`);
     assert.deepEqual(ROW_KEYS.filter((k) => !keys.includes(k)), [], `${r.key}: every key`);
     assert.ok(["override", "config", "default"].includes(r.source));
     assert.ok(r.set_by === null || ["owner", "aether", "agent", "system"].includes(r.set_by), `${r.key}: set_by a role word`);

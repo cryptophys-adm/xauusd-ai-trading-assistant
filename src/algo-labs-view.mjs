@@ -11,7 +11,8 @@ import { computeTrendSignals, trendSignalsReading, trendSignalsMode } from "./tr
 import { analyzeAmd } from "./amd-analyzer.mjs";
 import { openingRanges, rangeBreakout, sessionRangeReading, h1AtrOf15 } from "./opening-range.mjs";
 import { dsEvidence } from "./zone-types.mjs";
-import { readAlgoLabsPaperSummary, algoLabsPaperStep, stepActivePaperOnTick, algoPaperEntryBlock, rFormOf } from "./algo-labs-paper.mjs";
+import { readAlgoLabsPaperSummary, algoLabsPaperStep, stepActivePaperOnTick, algoPaperEntryBlock, algoSelfDefenseBlock, rFormOf } from "./algo-labs-paper.mjs";
+import { alIntegrationEffectiveOf } from "./al-integration.mjs";
 import { algoNoiseReading } from "./algo-labs-noise.mjs";
 
 export const ALGO_LABS_VIEW_SCHEMA = "cryptophys.algo-labs-view.v1";
@@ -828,7 +829,12 @@ export async function readAlgoLabsView(env, { now = Date.now() } = {}) {
   const lastCloseS = chartBars.length ? chartBars[chartBars.length - 1].close_s : null;
   const reading = algoLabsReading(evalRes);
   const omegaGates = await omegaGatesP;
-  const entryBlock = algoPaperEntryBlock({ omegaGates, evalRes });
+  const wouldOpen = Boolean(evalRes && (evalRes.action === "BUY" || evalRes.action === "SELL") && evalRes.plan);
+  const entryBlock =
+    algoPaperEntryBlock({ omegaGates, evalRes }) ??
+    (wouldOpen
+      ? algoSelfDefenseBlock(paperSummary.self_defense, { cell: evalRes.candidate_pattern ?? "unknown", session: evalRes.plan.session ?? evalRes.ea_guard?.session?.label ?? null })
+      : null);
 
   // Algo Labs redesign (additive): the reference price and ATR the R/ATR forms below are measured against, and how old
   // the reference is. The view has no live tick; the page takes live tick age from the `algo-tick` push (at_ms).
@@ -898,6 +904,8 @@ export async function readAlgoLabsView(env, { now = Date.now() } = {}) {
       block: entryBlock,
     },
     phase0_verdict: "hold",
+    // Algo Labs cockpit: AL_INTEGRATION per surface, requested beside effective ("on" without a built on-path is "record").
+    al_integration: alIntegrationEffectiveOf(env),
     generated_at: new Date(now).toISOString(),
     scale: { prices: "feed", symbol: SYMBOL },
     price: frame5m.available ? r2(frame5m.price) : null,

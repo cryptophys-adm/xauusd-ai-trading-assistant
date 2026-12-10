@@ -72,3 +72,8 @@ export type AlgoRForm = {
   entry_dist_atr: number | null;
 };
 export function rFormOf(options?: { dir?: number; entry?: number; stop?: number; currentStop?: number | null; tp1?: number | null; tp2?: number | null; atr?: number | null; ref?: number | null }): AlgoRForm | null;
+export function algoSelfDefenseEnforced(env: unknown): boolean;
+export function algoSelfDefenseBlock(
+  selfDefense: { enforced?: boolean; global_demote_triggered?: boolean; muted_cells?: string[]; muted_sessions?: string[] } | null | undefined,
+  options?: { cell?: string | null; session?: string | null }
+): { reason: "self_defense_demoted" | "self_defense_cell_muted" | "self_defense_session_muted"; detail: string } | null;

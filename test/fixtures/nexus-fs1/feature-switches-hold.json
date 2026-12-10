@@ -1684,9 +1684,53 @@
       "write": "feature-switch"
     },
     {
+      "key": "ALGO_LABS_MODE",
+      "label": "Algo Labs paper engine",
+      "description": "Algo Labs on the 5m feed bars: paper runs its setups as simulated trades in its own paper ledger (no order is ever sent; Omega and the EA are never touched); off computes and records nothing. Algo Labs is paper only: demo and live are refused and run as paper (F7), so they are not offered.",
+      "group": "agents",
+      "worker": "ai",
+      "values": [
+        "off",
+        "paper"
+      ],
+      "value": "paper",
+      "source": "config",
+      "config_value": "paper",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
+      "key": "ALGO_LABS_SELF_DEFENSE_ENFORCE",
+      "label": "Algo Labs self-defense (paper)",
+      "description": "On: Algo Labs opens no new paper trade in a pattern cell or session whose last 20 closed paper trades average below 0R, and none at all while the global demotion holds (the last 30 average below 0R, or the paper drawdown is over 6R). Off: the same telemetry is shown and nothing is blocked. Paper ledger only: never Omega, the EA or any order.",
+      "group": "agents",
+      "worker": "ai",
+      "values": [
+        "on",
+        "off"
+      ],
+      "value": "off",
+      "source": "default",
+      "config_value": null,
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
       "key": "AL_INTEGRATION",
       "label": "Algo Labs integration (RFC #943)",
-      "description": "Algo Labs readings beside the live surfaces, each surface=mode (off | record | on, code default off): pm_shadow (stage A) runs Algo Labs' position-management rules as a counterfactual on open Omega positions and stores R only; signal_stamp (stage B) and witness (stage C) are not built yet. record never acts; nothing reads on until the owner flips a surface after its gate. Unknown surfaces or modes are off.",
+      "description": "Algo Labs readings beside the live surfaces, each surface=mode (off | record | on, code default off): pm_shadow (stage A) runs Algo Labs' position-management rules as a counterfactual on open Omega positions and stores R only; signal_stamp (stage B) and witness (stage C) are not built yet. record never acts. No surface has an on-path yet, so on behaves exactly like record (pm_shadow never commands Omega); the row's effective field shows it. Unknown surfaces or modes are off.",
       "group": "agents",
       "worker": "ai",
       "values": [
@@ -1727,8 +1771,28 @@
       "era_switch": false,
       "restarts_mode_evidence": false,
       "emergency_stop": false,
-      "read_only": true,
-      "write": "feature-switch"
+      "read_only": false,
+      "write": "feature-switch",
+      "effective": {
+        "pm_shadow": {
+          "requested": "record",
+          "effective": "record",
+          "on_path_built": false,
+          "note": null
+        },
+        "signal_stamp": {
+          "requested": "off",
+          "effective": "off",
+          "on_path_built": false,
+          "note": null
+        },
+        "witness": {
+          "requested": "off",
+          "effective": "off",
+          "on_path_built": false,
+          "note": null
+        }
+      }
     },
     {
       "key": "COUNCIL_SKIP_BLOCKED",

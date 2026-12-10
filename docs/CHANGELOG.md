@@ -5,6 +5,12 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-10
+- feat(algo-labs): the Algo Labs cockpit's switch rows (owner-approved 2026-12-10), all FS1 rows with the existing owner POST and audit:
+  - `ALGO_LABS_MODE`: off | paper, code default off, wrangler paper; resolved from the store; demo and live are not offered and stay refused (F7).
+  - `AL_INTEGRATION`: now writable (off | record | on per surface); "on" behaves exactly like "record" until a stage's on-path ships, and the row's `effective` and the view's `al_integration` show requested beside effective.
+  - `ALGO_LABS_SELF_DEFENSE_ENFORCE`: on | off, code default off, not in wrangler. On enforces AL-EA-6's mute and demotion on the paper ledger only (`self_defense_cell_muted`, `self_defense_session_muted`, `self_defense_demoted`). Off leaves paper results unchanged.
+
+  Tests ALS-1..6; FS-1, FS-2 and FS-6 updated. No ENGINE hash change; no text-binding growth.
 - feat(algo-labs): additive R / ATR fields on `GET /api/algo-labs` for the price-free page redesign (owner-approved mockup). The view adds:
   - `r_ref` (the last closed 5m bar as the reference, with its age);
   - `evaluation.plan.r_form` and `paper.active_trade.r_form`: stop, current stop, TP1 and TP2 in R and ATR, entry distance in ATR, and the reference age;
