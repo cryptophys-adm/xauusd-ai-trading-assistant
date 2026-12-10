@@ -94,6 +94,10 @@ import pmShadowCollecting from "../../../../test/fixtures/nexus-pm-shadow/pm-sha
 import pmShadowNoBars from "../../../../test/fixtures/nexus-pm-shadow/pm-shadow-run-failed.json";
 import pmShadowOff from "../../../../test/fixtures/nexus-pm-shadow/pm-shadow-off.json";
 import { PmShadowSection } from "../src/components/PmShadowSection";
+import { AlgoLabsView } from "../src/pages/AlgoLabs";
+import algoLabs from "../../../../test/fixtures/nexus-algo-labs/algo-labs.json";
+import algoLabsFew from "../../../../test/fixtures/nexus-algo-labs/algo-labs-few.json";
+import algoLabsEmpty from "../../../../test/fixtures/nexus-algo-labs/algo-labs-empty.json";
 import n3Orb from "../../../../test/fixtures/nexus-intel/orb.json";
 import { TechnicalAnalysisView, FastHarmonicsRow } from "../src/pages/TechnicalAnalysis";
 import { CalendarReleasesView } from "../src/pages/FundamentalAnalysis";
@@ -1481,6 +1485,34 @@ const PM_SHADOW_VIEWS: Entry[] = [
     shows: ["GET /api/algo-labs · 502 proxy_failed", "next good read"] }
 ];
 
+// The Algo Labs page (redesign, mockup 2) over test/fixtures/nexus-algo-labs/*.json, the answers of
+// test/support/nexus-algo-labs-seed.mjs through the real summarizePaperTrades, shadow1rSummary, paperByNoise, planRForm,
+// zoneDistAtr and the noise readings. No price on the page outside the chart's axis: the fixtures carry prices, the
+// markup none (test/nexus-algo-labs-page.test.mjs scans for them).
+export const AL_NOW = Date.parse("2026-12-10T09:40:20.000Z");
+const AL_TICK = { symbol: "XAUUSD", bid: 4212.31, ask: 4212.59, mid: 4212.45, spread: 0.28, at_ms: AL_NOW - 4_000, source: "feed" };
+const AL_UNREAD: Poll = { data: null, error: "/api/algo-labs 502 proxy_failed", loading: false, refresh: () => {}, lastOk: null, lastFail: 1, failures: 1, stale: false, intervalMs: 60_000 };
+const AL_TRADE_KEY = String((algoLabs as any).paper.recent_trades[2].trade_key);
+export const ALGO_LABS_VIEWS: Entry[] = [
+  { name: "AlgoLabsOverview", View: ({ d }) => <AlgoLabsView data={d} tick={AL_TICK} now={AL_NOW} />, fixture: algoLabs,
+    shows: ["Signal now · 5m", "Trend across timeframes", "Checks on the signal", "No block", "1 boost · 4 pass · 1 caution · 1 off", "Paper only", "Live tick · 4 s ago", "Paper trades",
+      "stop at entry", "TP1 2.14R", "Same trades, two targets", 'data-curve-points="42"', "+1R target · record only, not applied", "Graduation to demo", "1 of 4 met", "needs 1.30", "at most 8R",
+      "By session", "By pattern", "By market noise at entry", "Recent trades", "+1R arm", "Omega PM shadow", "Supporting analysis", "5m chart", "Order-block volume by pattern",
+      "Targets above and below", "Market noise now", "Support 2 · Resistance 1 · Bear div 0 · Bull div 1", "1.32 ATR", "0.6 ATR below price"],
+    hides: ["Bid ", "Ask ", "Spr ", "4,1", "4,2", "Live Mid", "ALGO_LABS_MODE ·", "text-bull\">+"] },
+  { name: "AlgoLabsSupportOpen", View: ({ d }) => <AlgoLabsView data={d} now={AL_NOW} openSupport={["chart", "ob", "targets", "noise"]} />, fixture: algoLabs,
+    shows: ["Order-block volume", "Paper plan", "mitigated 34%", "Formation", "▲ Above price", "▼ Below price", "PDH", "Gartley T1", "EQL pool", "What it is for", "Efficiency", "Closed-bar feed"],
+    hides: ["4,1", "4,2", "PDH 4", "PDL 4"] },
+  { name: "AlgoLabsTradeOpen", View: ({ d }) => <AlgoLabsView data={d} now={AL_NOW} initialTradeKey={AL_TRADE_KEY} />, fixture: algoLabs,
+    shows: ["Plan exit and the +1R arm", "The trade", "Market noise at entry", "Its own rank", "ATR from entry", "not applied", 'aria-expanded="true"'], hides: ["4,1", "4,2"] },
+  { name: "AlgoLabsFew", View: ({ d }) => <AlgoLabsView data={d} now={AL_NOW} />, fixture: algoLabsFew,
+    shows: ["3 closed trades so far", "The two curves appear once 20 trades have closed", "no losses", "not read under 20 closed trades", "Profit factor"], hides: ["data-curve-points", "4,1", "4,2"] },
+  { name: "AlgoLabsEmpty", View: ({ d }) => <AlgoLabsView data={d} now={AL_NOW} />, fixture: algoLabsEmpty,
+    shows: ["· WAIT", "No paper plan on this bar", "No closed trades yet", "—, no trades", "No paper trades recorded yet", "0 of 100"], hides: ["data-curve-points", "data-open-trade", "4,1", "4,2"] },
+  { name: "AlgoLabsUnread", View: () => <AlgoLabsView data={null} poll={AL_UNREAD} />, fixture: {},
+    shows: ["/api/algo-labs 502 proxy_failed", "retry ", "Retry now", "Nothing on this page is shown until the read of GET /api/algo-labs succeeds"], hides: ["Paper trades", "Paper only"] }
+];
+
 const WR2_VIEWS: Entry[] = [
   { name: "Wr2BoardBeforeSw1", View: ({ d }) => <WitnessBoard witnesses={d?.engine?.witnesses} band={d?.engine?.rules?.quorum_lean_band} />, fixture: wr2Before, shows: ["Witnesses that vote (12)", "Context, not counted (2)", ">Strategy<", "Macro 24h", 'href="/#/fundamental-analysis"', "data-witness-context"], hides: ["context, not counted"] },
   { name: "Wr2BoardAfterSw1", View: ({ d }) => <WitnessBoard witnesses={d?.engine?.witnesses} band={d?.engine?.rules?.quorum_lean_band} />, fixture: wr2After, shows: ["Witnesses that vote (10)", "Context, not counted (3)", "context, not counted", 'href="/#/fundamental-analysis"'], hides: ["Macro 24h"] },
@@ -1764,7 +1796,8 @@ export const VIEWS: Entry[] = [
   ...N2A_VIEWS,
   ...WR2_VIEWS,
   ...N3_VIEWS,
-  ...PM_SHADOW_VIEWS
+  ...PM_SHADOW_VIEWS,
+  ...ALGO_LABS_VIEWS
 ];
 
 /**
