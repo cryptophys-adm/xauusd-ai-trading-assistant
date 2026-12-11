@@ -37,7 +37,7 @@ async function ui() {
   return bundled;
 }
 const REGISTRY = FEATURE_SWITCHES.map((e) => e.key);
-const MOVED = ["ENTRY_ZONE_MODE", "LIMIT_SIGNAL_MODE", "LIMIT_RR_MODE", "LIMIT_TP_MAX_R", "TREND_CONTINUATION_MODE", "CFC_MODE", "OWNER_CORRECTIONS", "METRIC_REBUTTAL", "limit_first", "limit_first_conf", "limit_supersede", "LIMIT_FIRST_DISCIPLINE_MODE", "profit_lock_gate", "change_thresholds", "pm_fast_1m", "reentry_1m", "cd_gate", "zone_mgmt", "zone_sd", "PM_LINES_OFF", "PM_REFUSAL_THROTTLE_MODE", "AL_INTEGRATION", "ALGO_LABS_SELF_DEFENSE_ENFORCE"];
+const MOVED = ["ENTRY_ZONE_MODE", "LIMIT_SIGNAL_MODE", "LIMIT_RR_MODE", "LIMIT_TP_MAX_R", "TREND_CONTINUATION_MODE", "CFC_MODE", "OWNER_CORRECTIONS", "METRIC_REBUTTAL", "limit_first", "limit_first_conf", "limit_supersede", "LIMIT_FIRST_DISCIPLINE_MODE", "profit_lock_gate", "change_thresholds", "pm_fast_1m", "reentry_1m", "cd_gate", "zone_mgmt", "zone_sd", "PM_LINES_OFF", "PM_REFUSAL_THROTTLE_MODE", "PRE_COUNCIL_GATES_MODE", "COUNCIL_CONF_RETRY", "COUNCIL_SKIP_BLOCKED", "SCALP_HORIZON_WEIGHTS_MODE", "DECIDE_PRICE_GATE_MODE", "SMC_CONFIRM_MODE", "FRESH_PATTERN_MODE", "ROOM_BREAKOUT_WAIVE", "SQUEEZE_GUARD", "RANGE_CELL_GATE", "CELL_GATE_MIN_SETUPS", "CELL_GATE_MIN_MEAN_R", "CELL_GATE_EVIDENCE_MODE", "STRATEGY_VETOES_OFF", "TP1_KEY_ZONE_MODE", "TP1_MIN_R", "GRID_ADAPT_MODE", "AL_INTEGRATION", "ALGO_LABS_SELF_DEFENSE_ENFORCE"];
 
 test("MS1 coverage: the master keys plus every card's keys equal the registry, each key exactly once", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
@@ -55,7 +55,7 @@ test("MS2 the rows on Master Switch plus the moved rows are the registry; the mo
   assert.deepEqual([...moved].sort(), [...MOVED].sort());
   assert.equal(shown.length + moved.length, REGISTRY.length);
   for (const k of u.MASTER_KEYS) assert.ok(u.onMaster(k), `${k} stays on Master Switch`);
-  assert.deepEqual(u.SWITCH_HOMES.filter((h) => h.moved).map((h) => h.label), ["War Room", "Councils", "Decision Journal", "Omega", "Omega", "Algo Labs"]);
+  assert.deepEqual(u.SWITCH_HOMES.filter((h) => h.moved).map((h) => h.label), ["War Room", "Councils", "Decision Journal", "Omega", "Omega", "Risk Gates", "Algo Labs"]);
   // A key the mapping does not know stays on Master Switch rather than vanishing.
   assert.ok(u.onMaster("SOME_NEW_SWITCH"));
 });
@@ -71,7 +71,7 @@ test("MS3 the page payload: the master card first with its two rows, the moved r
   assert.equal(sw.groups[0].label, "Master");
   assert.deepEqual(sw.groups[0].rows.map((r) => r.key).sort(), ["ALGO_LABS_MODE", "RSI_BREAKER_MODE"]);
   assert.equal(sw.canControl, FS1.viewer.can_control === true);
-  assert.deepEqual(u.movedHomes(FS1), [{ label: "War Room", href: "/#/", count: 5 }, { label: "Councils", href: "/#/councils", count: 1 }, { label: "Decision Journal", href: "/#/audit", count: 2 }, { label: "Omega", href: "/#/omega/setup/switches", count: 13 }, { label: "Algo Labs", href: "/#/algo-labs", count: 2 }]);
+  assert.deepEqual(u.movedHomes(FS1), [{ label: "War Room", href: "/#/", count: 5 }, { label: "Councils", href: "/#/councils", count: 1 }, { label: "Decision Journal", href: "/#/audit", count: 2 }, { label: "Omega", href: "/#/omega/setup/switches", count: 13 }, { label: "Risk Gates", href: "/#/gating/setup", count: 17 }, { label: "Algo Labs", href: "/#/algo-labs", count: 2 }]);
   assert.equal(u.masterPayload(null), null);
 });
 
@@ -120,7 +120,7 @@ test("MS6 the page: the heading, the tiles, the master card, the moved links; a 
   assert.ok(html.indexOf("data-engine-tiles") < html.indexOf('aria-label="Master"'), "the tiles sit above the cards");
   assert.ok(html.indexOf('aria-label="Master"') < html.indexOf('aria-label="Demand and supply zones"'), "the master card comes first");
   for (const k of MOVED) assert.ok(!html.includes(`>${k}<`), `${k} is not on the page`);
-  for (const k of ["RSI_BREAKER_MODE", "ALGO_LABS_MODE", "PRE_COUNCIL_GATES_MODE", "COUNCIL_CONF_RETRY"]) assert.ok(html.includes(`>${k}<`), `${k} is on the page`);
+  for (const k of ["RSI_BREAKER_MODE", "ALGO_LABS_MODE", "ZONE_PRIORITY", "TECH_CONFLUENCE_MODE"]) assert.ok(html.includes(`>${k}<`), `${k} is on the page`);
   assert.match(html, /data-moved-home="\/#\/"/);
   assert.match(html, /data-moved-home="\/#\/algo-labs"/);
   const v = u.renderToStaticMarkup(u.createElement(u.MasterSwitchView, { d: FS1_VIEWER, tiles: u.engineTiles({ owner: false }) }));

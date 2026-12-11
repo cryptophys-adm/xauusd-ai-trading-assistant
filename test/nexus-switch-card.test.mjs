@@ -103,3 +103,25 @@ test("SC5 Omega: its two cards (Entry orders, Position Manager) sit on a Setup t
   // Master Switch's "On their cards" link opens the Setup tab straight away.
   assert.ok(u.SWITCH_HOMES.filter((h) => h.page === "omega").every((h) => h.href === "/#/omega/setup/switches"));
 });
+
+const GATING = ["PRE_COUNCIL_GATES_MODE", "COUNCIL_CONF_RETRY", "COUNCIL_SKIP_BLOCKED", "SCALP_HORIZON_WEIGHTS_MODE", "DECIDE_PRICE_GATE_MODE", "SMC_CONFIRM_MODE", "FRESH_PATTERN_MODE", "ROOM_BREAKOUT_WAIVE", "SQUEEZE_GUARD", "RANGE_CELL_GATE", "CELL_GATE_MIN_SETUPS", "CELL_GATE_MIN_MEAN_R", "CELL_GATE_EVIDENCE_MODE", "STRATEGY_VETOES_OFF", "TP1_KEY_ZONE_MODE", "TP1_MIN_R", "GRID_ADAPT_MODE"];
+test("SC6 Risk Gates: 17 rows (a large page, owner 2026-12-11) on a Setup tab beside Pipeline; the node panels link a moved switch to its home", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const p = read("workers/xauusd-nexus-dashboard/ui/src/pages/Gating.tsx");
+  // Two page tabs; #/gating/setup opens Setup; the one card is on Setup only, the pipeline on Pipeline only.
+  assert.match(p, /\(\["pipeline", "setup"\] as const\)\.map\(\(t\) => <button key=\{t\} type="button" role="tab" id=\{`gating-tab-\$\{t\}`\}/);
+  assert.match(p, /export const gatingTabOfHash = \(hash: string\): GatingTab => \(\/\^#\\\/gating\\\/setup\(\?:\$\|\\\/\)\/\.test\(hash\) \? "setup" : "pipeline"\);/);
+  assert.match(p, /\{page === "setup" \? \([^]*?<SwitchCard page="gating" id="gating-switches" title="Gate switches" fs=\{initial\?\.fs\} \/>\n\s+\) : \(<>/);
+  assert.equal(p.match(/<SwitchCard /g).length, 1);
+  assert.deepEqual(u.homeKeys("gating"), GATING);
+  assert.ok(GATING.length >= 8, "a tab: 8 rows or more");
+  for (const k of GATING) {
+    assert.equal(u.onMaster(k), false, k);
+    assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === k), k);
+  }
+  assert.equal(u.homeOf("GRID_ADAPT_MODE").href, "/#/gating/setup");
+  // A node panel names where its switch changes now: this page's Setup, another page's card, or Master Switch until moved.
+  assert.match(p, /if \(!h\?\.moved\) return \{ text: WHERE_TEXT\.fs1_page, hint: WHERE_HINT\.fs1_page, href: "\/#\/switches", link: "Master Switch" \};/);
+  assert.ok(!/href="\/#\/switches"/.test(p), "no fixed Master Switch link left in the page");
+});
+

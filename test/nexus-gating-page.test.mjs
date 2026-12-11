@@ -238,8 +238,10 @@ test("GT6 a viewer gets no control: the same panels read only, \"Owner only\"; t
   for (const sel of ["market_open", "grid_adapt"]) {
     const h = await page(MIXED, { canControl: true, initial: { sel } });
     assert.doesNotMatch(h, /role="radio"|Confirm change|aria-label="Raise/, sel);
-    assert.match(h, /config: changes via PR|FS1: changes on Master Switch/, sel);
+    assert.match(h, /config: changes via PR|FS1: changes on Master Switch|FS1: changes on Setup/, sel);
   }
+  // GRID_ADAPT_MODE moved to this page's Setup tab (owner 2026-12-11): the node says so and links there.
+  assert.match(await page(MIXED, { canControl: true, initial: { sel: "grid_adapt" } }), /FS1: changes on Setup[^]*href="\/#\/gating\/setup"/);
   // PR-G2.2: the three knob nodes carry the mode in force's council knob as an owner control (GT18), the modes table where each changes.
   for (const sel of ["reward", "quorum", "confidence"]) {
     const h = await page(MIXED, { canControl: true, initial: { sel } });
