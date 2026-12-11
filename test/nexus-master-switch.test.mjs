@@ -37,7 +37,7 @@ async function ui() {
   return bundled;
 }
 const REGISTRY = FEATURE_SWITCHES.map((e) => e.key);
-const MOVED = ["ENTRY_ZONE_MODE", "LIMIT_SIGNAL_MODE", "LIMIT_RR_MODE", "LIMIT_TP_MAX_R", "TREND_CONTINUATION_MODE", "AL_INTEGRATION", "ALGO_LABS_SELF_DEFENSE_ENFORCE"];
+const MOVED = ["ENTRY_ZONE_MODE", "LIMIT_SIGNAL_MODE", "LIMIT_RR_MODE", "LIMIT_TP_MAX_R", "TREND_CONTINUATION_MODE", "CFC_MODE", "AL_INTEGRATION", "ALGO_LABS_SELF_DEFENSE_ENFORCE"];
 
 test("MS1 coverage: the master keys plus every card's keys equal the registry, each key exactly once", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
@@ -48,14 +48,14 @@ test("MS1 coverage: the master keys plus every card's keys equal the registry, e
   assert.deepEqual([...u.MASTER_KEYS], ["ALGO_LABS_MODE", "RSI_BREAKER_MODE"]);
 });
 
-test("MS2 the rows on Master Switch plus the moved rows are the registry; the moved rows are exactly the War Room and Algo Labs cards", { skip: NO_UI_DEPS }, async () => {
+test("MS2 the rows on Master Switch plus the moved rows are the registry; the moved rows are exactly the cards built so far", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
   const shown = REGISTRY.filter((k) => u.onMaster(k));
   const moved = REGISTRY.filter((k) => !u.onMaster(k));
   assert.deepEqual([...moved].sort(), [...MOVED].sort());
   assert.equal(shown.length + moved.length, REGISTRY.length);
   for (const k of u.MASTER_KEYS) assert.ok(u.onMaster(k), `${k} stays on Master Switch`);
-  assert.deepEqual(u.SWITCH_HOMES.filter((h) => h.moved).map((h) => h.label), ["War Room", "Algo Labs"]);
+  assert.deepEqual(u.SWITCH_HOMES.filter((h) => h.moved).map((h) => h.label), ["War Room", "Councils", "Algo Labs"]);
   // A key the mapping does not know stays on Master Switch rather than vanishing.
   assert.ok(u.onMaster("SOME_NEW_SWITCH"));
 });
@@ -71,7 +71,7 @@ test("MS3 the page payload: the master card first with its two rows, the moved r
   assert.equal(sw.groups[0].label, "Master");
   assert.deepEqual(sw.groups[0].rows.map((r) => r.key).sort(), ["ALGO_LABS_MODE", "RSI_BREAKER_MODE"]);
   assert.equal(sw.canControl, FS1.viewer.can_control === true);
-  assert.deepEqual(u.movedHomes(FS1), [{ label: "War Room", href: "/#/", count: 5 }, { label: "Algo Labs", href: "/#/algo-labs", count: 2 }]);
+  assert.deepEqual(u.movedHomes(FS1), [{ label: "War Room", href: "/#/", count: 5 }, { label: "Councils", href: "/#/councils", count: 1 }, { label: "Algo Labs", href: "/#/algo-labs", count: 2 }]);
   assert.equal(u.masterPayload(null), null);
 });
 
@@ -115,7 +115,7 @@ test("MS6 the page: the heading, the tiles, the master card, the moved links; a 
   assert.ok(html.indexOf("data-engine-tiles") < html.indexOf('aria-label="Master"'), "the tiles sit above the cards");
   assert.ok(html.indexOf('aria-label="Master"') < html.indexOf('aria-label="Demand and supply zones"'), "the master card comes first");
   for (const k of MOVED) assert.ok(!html.includes(`>${k}<`), `${k} is not on the page`);
-  for (const k of ["RSI_BREAKER_MODE", "ALGO_LABS_MODE", "CFC_MODE", "change_thresholds"]) assert.ok(html.includes(`>${k}<`), `${k} is on the page`);
+  for (const k of ["RSI_BREAKER_MODE", "ALGO_LABS_MODE", "OWNER_CORRECTIONS", "change_thresholds"]) assert.ok(html.includes(`>${k}<`), `${k} is on the page`);
   assert.match(html, /data-moved-home="\/#\/"/);
   assert.match(html, /data-moved-home="\/#\/algo-labs"/);
   const v = u.renderToStaticMarkup(u.createElement(u.MasterSwitchView, { d: FS1_VIEWER, tiles: u.engineTiles({ owner: false }) }));
