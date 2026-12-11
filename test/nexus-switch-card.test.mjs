@@ -125,3 +125,17 @@ test("SC6 Risk Gates: 17 rows (a large page, owner 2026-12-11) on a Setup tab be
   assert.ok(!/href="\/#\/switches"/.test(p), "no fixed Master Switch link left in the page");
 });
 
+test("SC7 Technical Analysis: its 5 Confluence rows (a small page, so a card) under the heading; all left Master Switch", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const p = read("workers/xauusd-nexus-dashboard/ui/src/pages/TechnicalAnalysis.tsx");
+  assert.match(p, /<\/h1>\n[^]*?<\/div>\n(?:\s+\{\/\*[^]*?\*\/\}\n)?\s+<SwitchCard page="technical-analysis" id="ta-switches" title="Switches" \/>/);
+  assert.equal(p.match(/<SwitchCard /g).length, 1);
+  const keys = ["TECH_CONFLUENCE_MODE", "TC_CONF_DROP_MODE", "TC_KEY_LEVEL_MODE", "TC_STRATEGY_MODE", "TC_PM_MODE"];
+  assert.deepEqual(u.homeKeys("technical-analysis"), keys);
+  assert.ok(keys.length < 8, "a card: under 8 rows and one card");
+  for (const k of keys) {
+    assert.equal(u.onMaster(k), false, k);
+    assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === k), k);
+  }
+});
+
