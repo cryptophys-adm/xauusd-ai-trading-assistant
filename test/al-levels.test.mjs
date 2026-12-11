@@ -41,7 +41,7 @@ test("ALL-1 the surface: levels in AL_INTEGRATION, code default off, on-path bui
   assert.ok(AL_INTEGRATION_SURFACES.includes("levels"));
   assert.ok(AL_INTEGRATION_ON_BUILT.includes("levels"));
   assert.deepEqual([al.alLevelsMode({}), al.alLevelsMode({ AL_INTEGRATION: "levels=record" }), al.alLevelsMode({ AL_INTEGRATION: "pm_shadow=record, levels=ON" }), al.alLevelsMode({ AL_INTEGRATION: "levels=bogus" })], ["off", "record", "on", "off"]);
-  assert.deepEqual([alIntegrationEffective("levels=on").levels.effective, alIntegrationEffective("witness=on").witness.effective], ["on", "record"]);
+  assert.deepEqual([alIntegrationEffective("levels=on").levels.effective, alIntegrationEffective("signal_stamp=on").signal_stamp.effective], ["on", "record"]);
   const row = switchByKey("AL_INTEGRATION");
   assert.equal(row.default_value, "off");
   assert.equal(parseAlIntegration(row.config_value).levels, "record", "wrangler records the levels; on is the owner's flip");

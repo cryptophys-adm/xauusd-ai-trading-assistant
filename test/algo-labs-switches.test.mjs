@@ -85,12 +85,13 @@ test("ALS-2: AL_INTEGRATION is writable, and on is record in effect until a stag
   assert.ok(e.values.includes("pm_shadow=on"));
   assert.deepEqual(normalizeValue(e, "pm_shadow=on"), { value: "pm_shadow=on" });
   assert.match(e.description, /on behaves exactly like record/);
-  assert.deepEqual(AL_INTEGRATION_ON_BUILT, ["guard", "levels"], "the guard's and the levels' on-paths have shipped");
+  assert.deepEqual(AL_INTEGRATION_ON_BUILT, ["guard", "levels", "witness"], "the guard's, the levels' and the witness card's on-paths have shipped");
+  assert.deepEqual(alIntegrationEffective("witness=on").witness, { requested: "on", effective: "on", on_path_built: true, note: null });
   assert.deepEqual(alIntegrationEffective("levels=on").levels, { requested: "on", effective: "on", on_path_built: true, note: null });
   assert.deepEqual(alIntegrationEffective("guard=on").guard, { requested: "on", effective: "on", on_path_built: true, note: null });
   const eff = alIntegrationEffective("pm_shadow=on,witness=record");
   assert.deepEqual(eff.pm_shadow, { requested: "on", effective: "record", on_path_built: false, note: "record (on-path not built)" });
-  assert.deepEqual(eff.witness, { requested: "record", effective: "record", on_path_built: false, note: null });
+  assert.deepEqual(eff.witness, { requested: "record", effective: "record", on_path_built: true, note: null });
   assert.deepEqual(eff.signal_stamp, { requested: "off", effective: "off", on_path_built: false, note: null });
   assert.deepEqual(alIntegrationEffectiveOf({ AL_INTEGRATION: "pm_shadow=on" }), alIntegrationEffective("pm_shadow=on"));
   // The panel row states requested and effective side by side.
@@ -110,7 +111,7 @@ test("ALS-2: AL_INTEGRATION is writable, and on is record in effect until a stag
   assert.equal(alIntegrationMode({ AL_INTEGRATION: "pm_shadow=on" }, "pm_shadow"), "on");
   const src = new URL("../src/", import.meta.url);
   const readers = readdirSync(src).filter((f) => /\.(mjs|ts)$/.test(f) && f !== "al-integration.mjs" && /alIntegrationMode\(/.test(readFileSync(new URL(f, src), "utf8")));
-  assert.deepEqual(readers, ["al-guard.mjs", "al-levels.mjs", "al-pm-shadow.mjs"]);
+  assert.deepEqual(readers, ["al-guard.mjs", "al-levels.mjs", "al-pm-shadow.mjs", "al-witness.mjs"]);
   const shadow = readFileSync(new URL("al-pm-shadow.mjs", src), "utf8");
   assert.doesNotMatch(shadow, /mode\s*===\s*["']on["']|mode\s*!==\s*["']record["']|["']on["']\s*===\s*mode/, "no branch on on");
 });

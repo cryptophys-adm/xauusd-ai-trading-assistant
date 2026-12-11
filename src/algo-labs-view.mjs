@@ -17,6 +17,8 @@ import { alGuardMode, writeAlGuardSnapshot } from "./al-guard.mjs";
 import { alGuardSnapshotFrom } from "./al-guard-snapshot.mjs";
 import { alLevelsMode, writeAlLevelsSnapshot } from "./al-levels.mjs";
 import { alLevelsSnapshotFrom } from "./al-levels-snapshot.mjs";
+import { alWitnessMode, writeAlWitnessSnapshot } from "./al-witness.mjs";
+import { alWitnessSnapshotFrom } from "./al-witness-snapshot.mjs";
 import { algoNoiseReading } from "./algo-labs-noise.mjs";
 
 export const ALGO_LABS_VIEW_SCHEMA = "cryptophys.algo-labs-view.v1";
@@ -652,7 +654,8 @@ async function computeAlgoLabsContext(env, { now = Date.now(), liveTick = null }
   const ts5mRaw = contextRecord.trend_signals.mode === "on" ? contextRecord.trend_signals.raw : null;
   const ts5m = ts5mRaw ? contextRecord.trend_signals.reading : null;
   // Record only (xauusd#903): the market's noise at this bar, stored on a paper trade the cron opens and shown by the
-  // view. Nothing reads it to decide, gate or size (src/algo-labs-noise.mjs).
+  // view. Nothing reads it to decide, gate or size (src/algo-labs-noise.mjs). One exception, behind AL_INTEGRATION witness
+  // (src/al-witness.mjs): its 5m class lowers the Algo Labs witness card's shown confidence (never its weight or lean).
   const noise = algoNoiseReading({ closed5m, closed15m, closed1h, hud15, hud60, now });
 
   // 3. Real AMD Cycle on closed 15m bars (Power of 3)
@@ -763,6 +766,9 @@ export async function runAlgoLabsPaperCron(env, { now = Date.now(), liveTick = n
     // RFC #943 AL_INTEGRATION levels (off writes nothing): this run's zones, structure levels and PDH/PDL as a bar-close
     // snapshot the strategy inputs read at the 15m close (src/al-levels.mjs), so the decision builds no Algo Labs frame.
     if (alLevelsMode(env) !== "off") await writeAlLevelsSnapshot(env, alLevelsSnapshotFrom({ frame5m: ctx.frame5m, frame15m: ctx.frame15m, frame1h: ctx.frame1h, pdh: ctx.pdh, pdl: ctx.pdl, barCloseMs: ctx.closed5m.at(-1)?.close_ms ?? null, now }));
+    // RFC #943 stage C (AL_INTEGRATION witness; off writes nothing): this run's evaluation as a price-free snapshot the
+    // decision reduces to its Algo Labs witness card at its 15m close (src/al-witness.mjs), so the decision builds no frame.
+    if (alWitnessMode(env) !== "off") await writeAlWitnessSnapshot(env, alWitnessSnapshotFrom({ evalRes: ctx.evalRes, frame5m: ctx.frame5m, frame15m: ctx.frame15m, frame1h: ctx.frame1h, noise: ctx.noise, barCloseMs: ctx.closed5m.at(-1)?.close_ms ?? null, now }));
     return { ...step, ...(modeState.warning ? { mode_warning: modeState.warning } : {}), ...(shadow.status !== "off" && shadow.status !== "idle" ? { pm_shadow: shadow } : {}) };
   } catch (e) {
     return { status: "failed", error: e instanceof Error ? e.message : String(e) };
