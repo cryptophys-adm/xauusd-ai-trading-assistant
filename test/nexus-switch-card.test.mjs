@@ -335,3 +335,20 @@ test("SC15 Economic Calendar: its 4 rows (a small page, so a card) under the hea
     assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === k), k);
   }
 });
+
+test("SC16 News: its 1 row (a small page, so a card) under the heading, above the tabs; it left Master Switch", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const p = read("workers/xauusd-nexus-dashboard/ui/src/pages/News.tsx");
+  assert.match(p, /import SwitchCard from "\.\.\/components\/SwitchCard";/);
+  assert.equal(p.match(/<SwitchCard /g).length, 1);
+  // One card for every tab: it sits in the page root between the heading and the tab bar, outside the keyed tab body,
+  // so a tab change does not remount it.
+  assert.match(p, /<\/h1>[^]*?<\/div>\n[^]*?<SwitchCard page="news" id="news-switches" title="Switches" \/>\n      <NewsTabs tab=\{tab\} onPick=\{pick\} \/>\n      <Panel><Body key=\{tab\} \/><\/Panel>/);
+  const keys = ["NEWS_GEOPOLITICS_MODE"];
+  assert.deepEqual(u.homeKeys("news"), keys);
+  assert.ok(keys.length < 8, "a card: under 8 rows and one card");
+  for (const k of keys) {
+    assert.equal(u.onMaster(k), false, k);
+    assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === k), k);
+  }
+});

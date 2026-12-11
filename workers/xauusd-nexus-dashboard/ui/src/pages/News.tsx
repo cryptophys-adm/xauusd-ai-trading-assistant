@@ -5,6 +5,7 @@ import { Badge, Empty, Panel, PollError, Skeleton, phaseOf } from "../components
 import { Stance } from "../components/Stance";
 import { ConclusionHero } from "../components/ThreadsPanel";
 import { get } from "../lib/api";
+import SwitchCard from "../components/SwitchCard";
 import { usePoll } from "../lib/usePoll";
 import { ago } from "../lib/format";
 import { useSystemHealth } from "../lib/health";
@@ -217,6 +218,8 @@ export default function News() {
         <h1 className="flex items-center gap-2.5 text-[20px] font-semibold text-fg"><Newspaper className="h-[18px] w-[18px] text-cyan-300" aria-hidden="true" />News</h1>
         <span className="text-[11px] text-muted">Fundamental · News Daily, hourly reads and sources · advisory</span>
       </div>
+      {/* The page's switch card under the heading, above the tabs: one card for every tab, not remounted by a tab change. */}
+      <SwitchCard page="news" id="news-switches" title="Switches" />
       <NewsTabs tab={tab} onPick={pick} />
       <Panel><Body key={tab} /></Panel>
     </div>
