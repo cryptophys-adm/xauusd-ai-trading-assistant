@@ -111,6 +111,7 @@ import { RANGE_GATED_AGENTS, isRanging } from "./htf-cells.mjs";
 import { alLevelsMode, alLevelsInputsOf, alLevelsStamp } from "./al-levels.mjs";
 import { preCouncilGatesMode, preCouncilFacts, preCouncilGates, withPreGateChecks, bothSidesOnly, preGatesStamp, preGatesLine } from "./pre-council-gates.mjs";
 import { alGuardMode, readAlGuard, withAlGuardChecks, alGuardStamp, alGuardLine } from "./al-guard.mjs";
+import { alFilterMode, readAlFilterSnapshot, alFilterReading, withAlFilterChecks, alFilterStamp, alFilterLine } from "./al-filter.mjs";
 import { modeShadowEvidence, writeShadowPlans } from "./mode-shadow.mjs";
 import { shadowRecordOf, sideRecord, writeShadowRecords } from "./mode-shadow-record.mjs";
 import { readZoneHolds, applyZoneHolds, recordDecisionRule } from "./zone-readings.mjs";
@@ -121,11 +122,16 @@ import { slBufferArgs, slBufferedPlans, scalpHorizonWeightsMode, scalpHorizonCar
 import { blockedLines, summaryText, clipText } from "./decision-text.mjs";
 import { decisionJsonForStorage, hydrateDecisions } from "./decision-storage.mjs";
 
-/** Pure: the pre-gates' holds and the AL_INTEGRATION guard's in the shape withPreGateChecks reads ({ checks }); null when neither. */
-export function shadowHolds(preGates, alGuard) {
-  if (!preGates && !alGuard) return null;
-  if (!alGuard) return preGates;
-  return { gates: preGates?.gates ?? {}, checks: { long: [...(preGates?.checks?.long ?? []), ...(alGuard.checks?.long ?? [])], short: [...(preGates?.checks?.short ?? []), ...(alGuard.checks?.short ?? [])] } };
+/**
+ * Pure: the pre-gates' holds, the AL_INTEGRATION guard's and the filter's in the shape withPreGateChecks reads
+ * ({ checks }); null when none.
+ */
+export function shadowHolds(preGates, alGuard, alFilter = null) {
+  const extra = [alGuard, alFilter].filter(Boolean);
+  if (!preGates && !extra.length) return null;
+  if (!extra.length) return preGates;
+  const side = (k) => [...(preGates?.checks?.[k] ?? []), ...extra.flatMap((x) => x.checks?.[k] ?? [])];
+  return { gates: preGates?.gates ?? {}, checks: { long: side("long"), short: side("short") } };
 }
 export const DECISION_ENGINE_VERSION = "cryptophys.decision-engine.v1";
 export const SYMBOL = "OANDA:XAUUSD";
@@ -1459,6 +1465,7 @@ export function decisionMessage(d) {
     // PRE_COUNCIL_GATES_MODE "on" (src/pre-council-gates.mjs): the gate that held a side before the council; none otherwise.
     ...(preGatesLine(d.pre_gates) ? [preGatesLine(d.pre_gates)] : []),
     ...(alGuardLine(d.al_guard) ? [alGuardLine(d.al_guard)] : []),
+    ...(alFilterLine(d.al_filter) ? [alFilterLine(d.al_filter)] : []),
     "Advisory only: the server places no order and gives no position size."
   ].join("\n");
 }
@@ -2669,6 +2676,20 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
     // The counterfactual shadows (modes, harmonic arms) get the guard's holds beside the pre-gates' under "on", as the
     // live decision does: the guard reads the market, not the trading mode.
     const alGuardOnHolds = alGuardM === "on" && alGuard?.available ? alGuard : null;
+    // AL_INTEGRATION filter (src/al-filter.mjs): the owner's all-agree checklist per side, from the Algo Labs snapshot at or
+    // before this close and this decision's own plans, 15m bars, calendar and MACRO card. "on": a side that is not
+    // all-pass gets the al_filter check (veto only); "record": stamped only; "off": nothing read.
+    const alFilterM = alFilterMode(env);
+    let alFilter = null;
+    if (alFilterM !== "off") {
+      try {
+        const snap = await readAlFilterSnapshot(env, { closeMs: Date.parse(closeIso) });
+        alFilter = alFilterReading(snap ?? null, { closeMs: Date.parse(closeIso), bars15: data.inputs?.m15Bars ?? [], plans: { long: assessment.guards.long?.plan ?? null, short: assessment.guards.short?.plan ?? null }, events: data.inputs?.calendar?.events ?? [], releases: data.inputs?.releases ?? [], macroCard: (assessment.cards || []).find((c) => c?.key === "MACRO") ?? null });
+        if (alFilterM === "on") assessment.guards = withAlFilterChecks(assessment.guards, alFilter, "on");
+      } catch { alFilter = null; }
+    }
+    // The shadows get the live decision's filter checks under "on" (computed on the live plans).
+    const alFilterOnHolds = alFilterM === "on" && alFilter?.available ? alFilter : null;
     const context = councilContext({ inputs: data.inputs, correlations: data.correlations, regime: data.regime, previous, market: assessment.market, now });
     try {
       const doctrinePayload = await fetchEffectiveDoctrine(env, { now });
@@ -2710,6 +2731,7 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
     }
     // PRE_COUNCIL_GATES_MODE record/on: each gate's state, the side(s) it holds, would_hold and the council call on removes.
     if (alGuard) { const ag = alGuardStamp(alGuard, { mode: alGuardM, stance: record.stance }); if (ag) record.al_guard = ag; }
+    if (alFilter) { const af = alFilterStamp(alFilter, { mode: alFilterM, stance: record.stance }); if (af) record.al_filter = af; }
     if (preGates) { const pg = preGatesStamp(preGates, { mode: preMode, before: guardsBefore, stance: record.stance, councilSkipped: Boolean(council?.skipped), skipEnabled: councilSkipBlockedEnabled(env) }); if (pg) record.pre_gates = pg; }
     // RFC2c (src/execution-gating.mjs): the execution-gating record (price-free), and under LIMIT_FIRST_DISCIPLINE_MODE "on"
     // a mid-range council market entry as a limit. Every switch "off": nothing read, nothing added.
@@ -2743,7 +2765,7 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
       try {
         const nav = data.inputs.harmonicNav, atrH1 = data.strategy?.atr_h1 ?? null;
         const sides = { long: navSide(1, nav, assessment.guards.long.plan, { atrH1 }), short: navSide(-1, nav, assessment.guards.short.plan, { atrH1 }) };
-        const shadow = harmonicNavShadow({ loaded: data, assessment, council, env, now, analytics: data.analytics, witnessWeights, agentRecords, preGates: shadowHolds(preMode === "on" ? preGates : null, alGuardOnHolds), calibration });
+        const shadow = harmonicNavShadow({ loaded: data, assessment, council, env, now, analytics: data.analytics, witnessWeights, agentRecords, preGates: shadowHolds(preMode === "on" ? preGates : null, alGuardOnHolds, alFilterOnHolds), calibration });
         record.harmonic_nav = harmonicNavStamp({ mode: harmonicNavMode(env), nav, sides, targets: navTargetLevels(nav).length, shadow });
       } catch { /* the record as before */ }
     }
@@ -2754,7 +2776,7 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
       try {
         const h = data.inputs.harmonic1m, atrH1 = data.strategy?.atr_h1 ?? null;
         const sides = { long: h1mSide(1, h, assessment.guards.long.plan, { atrH1 }), short: h1mSide(-1, h, assessment.guards.short.plan, { atrH1 }) };
-        const shadow = harmonic1mShadow({ loaded: data, assessment, council, env, now, analytics: data.analytics, witnessWeights, agentRecords, preGates: shadowHolds(preMode === "on" ? preGates : null, alGuardOnHolds), calibration });
+        const shadow = harmonic1mShadow({ loaded: data, assessment, council, env, now, analytics: data.analytics, witnessWeights, agentRecords, preGates: shadowHolds(preMode === "on" ? preGates : null, alGuardOnHolds, alFilterOnHolds), calibration });
         record.harmonic_1m = harmonic1mStamp({ mode: harmonic1mPrzMode(env), h, sides, shadow });
       } catch { /* the record as before */ }
     }
@@ -2819,7 +2841,7 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
           if (m === env.TRADING_MODE) continue;
           try { rooms[m] = (await (await import("./room-tuning.mjs")).activeRoom(env, m, { now })).value; } catch { /* the rule's 1 */ }
         }
-        const shadows = shadowModeDecisions({ loaded: data, assessment, council, env, now, analytics: data.analytics, witnessWeights, agentRecords, rooms, full: true, preGates: shadowHolds(preMode === "on" && preGates ? bothSidesOnly(preGates) : null, alGuardOnHolds) });
+        const shadows = shadowModeDecisions({ loaded: data, assessment, council, env, now, analytics: data.analytics, witnessWeights, agentRecords, rooms, full: true, preGates: shadowHolds(preMode === "on" && preGates ? bothSidesOnly(preGates) : null, alGuardOnHolds, alFilterOnHolds) });
         if (!council?.skipped) await writeShadowPlans(ownerEnv, { record, rows: shadows, now });
         await writeShadowRecords(ownerEnv, { record, rows: shadows, now });
       } catch { /* the live decision stands */ }

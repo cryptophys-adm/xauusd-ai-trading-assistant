@@ -20,6 +20,9 @@ import { alLevelsSnapshotFrom } from "./al-levels-snapshot.mjs";
 import { alWitnessMode, writeAlWitnessSnapshot } from "./al-witness.mjs";
 import { alWitnessSnapshotFrom } from "./al-witness-snapshot.mjs";
 import { runAlPublicSnapshot } from "./al-public-snapshot.mjs";
+import { alFilterMode, writeAlFilterSnapshot } from "./al-filter.mjs";
+import { alFilterSnapshotFrom, algoEntryContextFrom } from "./al-filter-snapshot.mjs";
+import { cachedCalendar } from "./econ-calendar.mjs";
 import { algoNoiseReading } from "./algo-labs-noise.mjs";
 
 export const ALGO_LABS_VIEW_SCHEMA = "cryptophys.algo-labs-view.v1";
@@ -715,6 +718,7 @@ async function computeAlgoLabsContext(env, { now = Date.now(), liveTick = null }
     contextRecord,
     liveSpread,
     closed5m,
+    closed15m,
     chartBars,
     chartTimes,
     frame5m,
@@ -752,6 +756,18 @@ export async function runAlgoLabsPaperCron(env, { now = Date.now(), liveTick = n
   if (modeState.warning) console.warn("algo_labs_mode_refused", modeState.warning);
   try {
     const [ctx, omegaGates] = await Promise.all([computeAlgoLabsContext(env, { now, liveTick }), readOmegaGates(env, { now })]);
+    // The feed's 1m series and the cached calendar (two KV reads), only for the filter's snapshot (AL_INTEGRATION filter
+    // not off) or a setup that may open a paper trade (its entry snapshot's ORB, exhaustion and session volume profile).
+    const filterOn = alFilterMode(env) !== "off";
+    const setup = ctx.evalRes?.action === "BUY" || ctx.evalRes?.action === "SELL";
+    let extra = null;
+    if (filterOn || setup) {
+      try {
+        const [raw1m, cal] = await Promise.all([kvSeries(env?.SIGNAL_CACHE, "1m"), cachedCalendar(env)]);
+        extra = { bars1m: normClosedBars(raw1m, 60_000, now, 1500), events: Array.isArray(cal?.events) ? cal.events : [] };
+      } catch { extra = null; }
+    }
+    const barCloseMs = ctx.closed5m.at(-1)?.close_ms ?? null;
     const step = await algoLabsPaperStep(env, {
       now,
       liveTick,
@@ -764,6 +780,9 @@ export async function runAlgoLabsPaperCron(env, { now = Date.now(), liveTick = n
         trend5m: ctx.ts5m ?? null,
         contextRecord: ctx.contextRecord.trend_signals.mode !== "off" || ctx.contextRecord.lei_context.mode !== "off" ? contextRecordOf(ctx.contextRecord) : null,
         noise: ctx.noise,
+        // Record only: the entry snapshot's ORB, exhaustion and session volume profile readings (price levels here; the
+        // snapshot stores them against the entry in 1H ATR).
+        entryContext: setup ? algoEntryContextFrom({ frame5m: ctx.frame5m, frame15m: ctx.frame15m?.available ? ctx.frame15m : null, barCloseMs, closed15m: ctx.closed15m, bars1m: extra?.bars1m ?? [], events: extra?.events ?? [], pdh: ctx.pdh, pdl: ctx.pdl }) : null,
       },
     });
     // RFC #943 stage A (AL_INTEGRATION pm_shadow; off reads nothing): Algo Labs' management rules as a counterfactual
@@ -778,6 +797,14 @@ export async function runAlgoLabsPaperCron(env, { now = Date.now(), liveTick = n
     // RFC #943 stage C (AL_INTEGRATION witness; off writes nothing): this run's evaluation as a price-free snapshot the
     // decision reduces to its Algo Labs witness card at its 15m close (src/al-witness.mjs), so the decision builds no frame.
     if (alWitnessMode(env) !== "off") await writeAlWitnessSnapshot(env, alWitnessSnapshotFrom({ evalRes: ctx.evalRes, frame5m: ctx.frame5m, frame15m: ctx.frame15m, frame1h: ctx.frame1h, noise: ctx.noise, barCloseMs: ctx.closed5m.at(-1)?.close_ms ?? null, now }));
+    // AL_INTEGRATION filter (off reads and writes nothing): the owner's checklist readings at this bar close (MTF per
+    // side, zones, targets, patterns, ORB, P/E/D, PDH/PDL, the session volume profile from the feed's 1m series in KV),
+    // price-free, for the decision to read at its 15m close (src/al-filter.mjs).
+    if (filterOn) {
+      try {
+        await writeAlFilterSnapshot(env, alFilterSnapshotFrom({ evalRes: ctx.evalRes, frame5m: ctx.frame5m, frame15m: ctx.frame15m?.available ? ctx.frame15m : null, frame1h: ctx.frame1h?.available ? ctx.frame1h : null, validatorsCtx: ctx.validatorsCtx, barCloseMs, closed15m: ctx.closed15m, bars1m: extra?.bars1m ?? [], events: extra?.events ?? [], pdh: ctx.pdh, pdl: ctx.pdl, now }));
+      } catch { /* the paper step stands */ }
+    }
     // AL_INTEGRATION public (owner 2026-12-11; off builds and writes nothing): this run's context as the education
     // snapshot PublicProjection.analysis() reads (src/al-public.mjs); never read by a decision, the paper step or Omega.
     const pub = await runAlPublicSnapshot(env, { now, ctx });
