@@ -80,7 +80,8 @@ import { aroundSet, zoneAheadMode, zoneAheadChecks, zoneAheadCheck, zonePlanPass
 import { sessionRangeReading, orbMode } from "./opening-range.mjs";
 import { analyzeAmd, amdReading, amdMode } from "./amd-analyzer.mjs";
 import { amdInputsOf, footprintStatusOf } from "./amd-inputs.mjs";
-import { mssWitnessMode, mssReading, withMssWitness, mssWitnessRecord } from "./mss-witness.mjs";
+import { mssWitnessMode, mssReading, withMssWitness, mssWitnessRecord, replayStance } from "./mss-witness.mjs";
+import { alWitnessMode, readAlWitness, alWitnessCard, withAlWitness, alWitnessStamp } from "./al-witness.mjs";
 import { withoutStrategyWitness, WITNESS_RULE } from "./strategy-witness.mjs";
 import { compositeCard, compositeQuorumParts, partOf, votedElsewhere, sw2Weights, MACRO_PARTS, TECHNICAL_PARTS } from "./composite-witness.mjs";
 import { sessionLean } from "./session-lean.mjs";
@@ -107,7 +108,9 @@ import { lensKnobs, readLensState } from "./lens-policy.mjs";
 import { mizanCard, mizanNow, mizanKnobs, readMizanState, mizanParityState, mizanIdentityPinned, recordMizanReading, MIZAN_PROMPT } from "./mizan-witness.mjs";
 import { readLiquidityState, sweepFor, LIQUIDITY_STATE_FRESH_MS, SWEEP_WITH_MAX_AGE_MIN } from "./liquidity-lens.mjs";
 import { RANGE_GATED_AGENTS, isRanging } from "./htf-cells.mjs";
+import { alLevelsMode, alLevelsInputsOf, alLevelsStamp } from "./al-levels.mjs";
 import { preCouncilGatesMode, preCouncilFacts, preCouncilGates, withPreGateChecks, bothSidesOnly, preGatesStamp, preGatesLine } from "./pre-council-gates.mjs";
+import { alGuardMode, readAlGuard, withAlGuardChecks, alGuardStamp, alGuardLine } from "./al-guard.mjs";
 import { modeShadowEvidence, writeShadowPlans } from "./mode-shadow.mjs";
 import { shadowRecordOf, sideRecord, writeShadowRecords } from "./mode-shadow-record.mjs";
 import { readZoneHolds, applyZoneHolds, recordDecisionRule } from "./zone-readings.mjs";
@@ -118,6 +121,12 @@ import { slBufferArgs, slBufferedPlans, scalpHorizonWeightsMode, scalpHorizonCar
 import { blockedLines, summaryText, clipText } from "./decision-text.mjs";
 import { decisionJsonForStorage, hydrateDecisions } from "./decision-storage.mjs";
 
+/** Pure: the pre-gates' holds and the AL_INTEGRATION guard's in the shape withPreGateChecks reads ({ checks }); null when neither. */
+export function shadowHolds(preGates, alGuard) {
+  if (!preGates && !alGuard) return null;
+  if (!alGuard) return preGates;
+  return { gates: preGates?.gates ?? {}, checks: { long: [...(preGates?.checks?.long ?? []), ...(alGuard.checks?.long ?? [])], short: [...(preGates?.checks?.short ?? []), ...(alGuard.checks?.short ?? [])] } };
+}
 export const DECISION_ENGINE_VERSION = "cryptophys.decision-engine.v1";
 export const SYMBOL = "OANDA:XAUUSD";
 const M15_MS = 900_000;
@@ -1340,6 +1349,8 @@ function fallbackText({ stance, quorum, strategy, overruled, reason }) {
 /** Reads every witness and the context. Never throws for a missing source. */
 export async function loadDecisionInputs(env, { now = Date.now() } = {}) {
   const safe = async (fn, fb = null) => { try { return await fn(); } catch { return fb; } };
+  // AL_INTEGRATION levels: loadStrategyInputs reads the Algo Labs snapshot at or before the 15m close at `now` (the run's
+  // own close: every other input is read as of `now` too).
   const inputs = await loadStrategyInputs(env, { now });
   const strategy = await safe(async () => buildStrategy(inputs));
   const macro = await safe(() => readMacroRoom(env.DB, { now }));
@@ -1447,6 +1458,7 @@ export function decisionMessage(d) {
     ...(d.overruled ? [`Guardrail: ${d.overruled.wanted} held back (${d.overruled.failed.map((f) => f.check).join(", ")}).`] : []),
     // PRE_COUNCIL_GATES_MODE "on" (src/pre-council-gates.mjs): the gate that held a side before the council; none otherwise.
     ...(preGatesLine(d.pre_gates) ? [preGatesLine(d.pre_gates)] : []),
+    ...(alGuardLine(d.al_guard) ? [alGuardLine(d.al_guard)] : []),
     "Advisory only: the server places no order and gives no position size."
   ].join("\n");
 }
@@ -1710,15 +1722,29 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   // SW1 (owner 2026-12-06: "keluarkan dan distribusi ke masing masing TF", "langsung on saja tidak perlu switch";
   // src/strategy-witness.mjs): the STRATEGY card is context only (counts: false, out of the quorum) and its effective weight
   // goes to D1/H4/H1/M15 by their own weights, the last weight step. MS2's shadow pass keeps the live cards (witnesses given).
-  const cards = witnesses?.cards ? cardsM : withoutStrategyWitness(cardsM);
+  const cardsW = witnesses?.cards ? cardsM : withoutStrategyWitness(cardsM);
+  // AL_INTEGRATION witness (RFC #943 stage C, src/al-witness.mjs; owner 2026-12-11 "jangan replace semua bobot"): the Algo
+  // Labs 5m card, reduced from the bar-close snapshot runDecisionEngine read into loaded.al_witness. The LAST weight step,
+  // after the tuned set (activeWitnessWeights) and SW1's redistribution: "on" adds the card at a share w (at most 0.10) of the counting weight in force (al-witness.mjs withAlWitness)
+  // and scales every other card by 1 - w, so no tuned key can move it; "record" only computes the quorum with it
+  // (decision.al_witness); "off" reads nothing. MS2's shadow pass keeps the live cards (witnesses given).
+  const alMode = witnesses?.cards ? "off" : alWitnessMode(env);
+  const alRead = alMode !== "off" ? (loaded?.al_witness ?? null) : null;
+  const alCard = alRead ? alWitnessCard(alRead) : null;
+  const cards = alMode === "on" && alCard ? withAlWitness(cardsW, alCard) : cardsW;
   const quorum = witnesses?.quorum ?? quorumOf(cards, { now, analytics });
+  // The quorum without the Algo Labs card (the decision's own unless "on" added it), for the record-only counterfactuals.
+  const quorumNoAl = cards === cardsW ? quorum : quorumOf(cardsW, { now, analytics });
+  const alQuorums = alMode !== "off" ? (alMode === "on"
+    ? { without: quorumNoAl, with: alCard ? quorum : null }
+    : { without: quorum, with: alCard ? quorumOf(withAlWitness(cards, alCard), { now, analytics }) : null }) : null;
   const mssQuorums = mssMode !== "off" ? (mssMode === "on"
     ? { actual: cardsM === cardsS ? quorum : quorumOf(witnesses?.cards ? cardsS : withoutStrategyWitness(cardsS), { now, analytics }), with: quorum }
     : { actual: quorum, with: mssRead ? quorumOf(withMssWitness(cards, mssRead), { now, analytics }) : quorum }) : null;
   // SW1: the scalp horizon's counterfactual is read as the live quorum is: the cap first, then the STRATEGY card out and its
   // weight to the TF rooms (the record's weights stay the cap's own, before the redistribution).
   const quorumSW = (c) => quorumOf(withoutStrategyWitness(c), { now, analytics });
-  const scalpRecord = !witnesses?.cards && scalpWeights !== "off" ? scalpHorizonRecord(cards0, { mode: scalpWeights, scalp, thresholds, quorum: cardsM === cards0 ? quorum : quorumSW(cards0), quorumWith: quorumSW }) : null;
+  const scalpRecord = !witnesses?.cards && scalpWeights !== "off" ? scalpHorizonRecord(cards0, { mode: scalpWeights, scalp, thresholds, quorum: cardsM === cards0 ? quorumNoAl : quorumSW(cards0), quorumWith: quorumSW }) : null;
   const market = witnesses?.market ?? marketContextOf(loaded, quorum, now, { macroLean: macroCardLean(cards) });
   const withMarket = { ...inputs, market };
   // RM1b: the corridors of the last hour's decisions, read by runDecisionEngine only while ROOM_BREAKOUT_WAIVE is in force.
@@ -1860,6 +1886,8 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
     ...(strategy?.worn_zone_obstacle ? { worn_zone_obstacle: { mode: strategy.worn_zone_obstacle.mode, counts: wornCounts(strategy), shadow: wzShadow, trend_exempt: strategyG?.worn_zone_obstacle?.trend_exempt ?? wzShadow?.trend_exempt ?? null } } : {}),
     // MSS_WITNESS_MODE record and on: what buildDecisionRecord stamps (decision.mss_witness); absent while off.
     ...(mssQuorums ? { mss_witness: { mode: mssMode, reading: mssRead, actual: mssQuorums.actual, with: mssQuorums.with } } : {}),
+    // AL_INTEGRATION witness record and on: what buildDecisionRecord stamps (decision.al_witness); absent while off.
+    ...(alQuorums ? { al_witness: { mode: alMode, reading: alRead, card: alCard ? ((alMode === "on" ? cards : withAlWitness(cards, alCard)).find((c) => c.key === alCard.key) ?? alCard) : null, without: alQuorums.without, with: alQuorums.with } } : {}),
     // ICT_SETUP_MODE record and on: what buildDecisionRecord stamps (decision.ict_setup); absent while off.
     ...(ictMode !== "off" ? { ict_setup: { mode: ictMode, analysis: ictAnalysis } } : {}),
     ...(amdSides ? { amd_corroboration: { mode: amdCorrMode, corroboration: amdCorr, footprint_status: footprintStatusOf(inputs?.m15Snapshot ?? null), distribution: amdDistribution, dropped: amdDropped } } : {}),
@@ -2284,6 +2312,15 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     checks: { long: (guards.long?.checks || []).map((c) => ({ id: c.id, pass: c.pass })), short: (guards.short?.checks || []).map((c) => ({ id: c.id, pass: c.pass })) },
     thresholds: { quorum_min: MODE_QUORUM_MIN, lean: MODE_LEAN }
   }) : null;
+  // AL_INTEGRATION witness record and on (src/al-witness.mjs): the card, the weight it has or would have, the quorum with
+  // and without it, and the replayed stances (the witness tuner's deterministic rule, as decision.mss_witness).
+  const aw = assessed.al_witness;
+  const alWitness = aw ? (() => {
+    const checks = { long: (guards.long?.checks || []).map((c) => ({ id: c.id, pass: c.pass })), short: (guards.short?.checks || []).map((c) => ({ id: c.id, pass: c.pass })) };
+    const th = { quorum_min: MODE_QUORUM_MIN, lean: MODE_LEAN };
+    const replay = aw.card && aw.without && aw.with ? { without: replayStance(aw.without, checks, th).stance, with: replayStance(aw.with, checks, th).stance } : null;
+    return alWitnessStamp({ mode: aw.mode, reading: aw.reading, card: aw.card, without: aw.without, withIt: aw.with, replay });
+  })() : null;
   // KEY_LEVEL_SET record and smc_ict (src/key-level-set.mjs): the set's counts; under record the shadow arm's replayed stance.
   const kls = assessed.key_level_set ? keyLevelSetRecord({
     mode: assessed.key_level_set.mode, summary: assessed.key_level_set.summary, plan: assessed.key_level_set.plan, quorum, stance: d.stance,
@@ -2410,6 +2447,7 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     // The "on" counterfactual's levels (amd_guard stays price-free): { long?, short? } { side, action, entry, stop, tp, agent }.
     ...(amdCf && Object.keys(amdCf.levels).length ? { amd_counterfactual: amdCf.levels } : {}),
     ...(mssWitness ? { mss_witness: mssWitness } : {}),
+    ...(alWitness ? { al_witness: alWitness } : {}),
     ...(kls ? { key_level_set: kls } : {}),
     ...(wzo ? { worn_zone_obstacle: wzo } : {}),
     ...(amdCorroboration ? { amd_corroboration: amdCorroboration } : {}),
@@ -2590,6 +2628,11 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
         data.mizan = { knobs: mk, reading: mk.active ? reading : null };
       } catch { data.mizan = null; }
     }
+    // AL_INTEGRATION witness (RFC #943 stage C, src/al-witness.mjs): the Algo Labs 5m run's snapshot at or before this
+    // close (one KV read, closed bars only, no frame built here), reduced to the card's reading. "off": nothing read.
+    if (data.al_witness === undefined && alWitnessMode(env) !== "off") {
+      try { data.al_witness = await readAlWitness(env, { closeMs: keyCloseMs(key) }); } catch { data.al_witness = null; }
+    }
     let witnessWeights = null;
     try { witnessWeights = await activeWitnessTuning(env, { now }); } catch { witnessWeights = null; }
     // The strategy agents' measured records (the plan learner's state): the breaker and the council read them.
@@ -2612,6 +2655,20 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
         if (preMode === "on") assessment.guards = withPreGateChecks(assessment.guards, preGates, "on");
       } catch { preGates = null; }
     }
+    // AL_INTEGRATION guard (RFC #943 stage G, src/al-guard.mjs): Algo Labs' veto_side and per-side hard blocks from the
+    // snapshot its 5m run stored at a bar close at or before this close. "on": a hold joins that side's guardrails
+    // (veto only, it never opens a side); "record": stamped only; "off": nothing read.
+    const alGuardM = alGuardMode(env);
+    let alGuard = null;
+    if (alGuardM !== "off") {
+      try {
+        alGuard = await readAlGuard(env, { closeMs: Date.parse(closeIso) });
+        if (alGuardM === "on") assessment.guards = withAlGuardChecks(assessment.guards, alGuard, "on");
+      } catch { alGuard = null; }
+    }
+    // The counterfactual shadows (modes, harmonic arms) get the guard's holds beside the pre-gates' under "on", as the
+    // live decision does: the guard reads the market, not the trading mode.
+    const alGuardOnHolds = alGuardM === "on" && alGuard?.available ? alGuard : null;
     const context = councilContext({ inputs: data.inputs, correlations: data.correlations, regime: data.regime, previous, market: assessment.market, now });
     try {
       const doctrinePayload = await fetchEffectiveDoctrine(env, { now });
@@ -2644,7 +2701,15 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
     let record = buildDecisionRecord({ key, barClose: closeIso, loaded: data, assessment, council, previous, now, decidedAt: new Date(clock()).toISOString(), env, calibration });
     // Z5: the decision-side zone rules the breaker held for this decision ([{ rule, by }]); absent when none.
     if (zoneHeld.length) record.zone_rules_held = zoneHeld;
+    // AL_INTEGRATION levels (RFC #943, src/al-levels.mjs): the Algo Labs levels the inputs carried at this close, price-free
+    // (counts per kind, each level in ATR from price); under "on" they are among the key levels (joined), under "record"
+    // nothing read them. "off": nothing read, nothing added.
+    const alLevelsM = alLevelsMode(env);
+    if (alLevelsM !== "off") {
+      try { const al = alLevelsStamp(data.inputs?.alLevels ?? alLevelsInputsOf(null, { mode: alLevelsM }), { price: record.strategy?.price ?? null, atrH1: record.strategy?.atr_h1 ?? null, keyLevels: record.key_levels }); if (al) record.al_levels = al; } catch { /* the record as before */ }
+    }
     // PRE_COUNCIL_GATES_MODE record/on: each gate's state, the side(s) it holds, would_hold and the council call on removes.
+    if (alGuard) { const ag = alGuardStamp(alGuard, { mode: alGuardM, stance: record.stance }); if (ag) record.al_guard = ag; }
     if (preGates) { const pg = preGatesStamp(preGates, { mode: preMode, before: guardsBefore, stance: record.stance, councilSkipped: Boolean(council?.skipped), skipEnabled: councilSkipBlockedEnabled(env) }); if (pg) record.pre_gates = pg; }
     // RFC2c (src/execution-gating.mjs): the execution-gating record (price-free), and under LIMIT_FIRST_DISCIPLINE_MODE "on"
     // a mid-range council market entry as a limit. Every switch "off": nothing read, nothing added.
@@ -2678,7 +2743,7 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
       try {
         const nav = data.inputs.harmonicNav, atrH1 = data.strategy?.atr_h1 ?? null;
         const sides = { long: navSide(1, nav, assessment.guards.long.plan, { atrH1 }), short: navSide(-1, nav, assessment.guards.short.plan, { atrH1 }) };
-        const shadow = harmonicNavShadow({ loaded: data, assessment, council, env, now, analytics: data.analytics, witnessWeights, agentRecords, preGates: preMode === "on" ? preGates : null, calibration });
+        const shadow = harmonicNavShadow({ loaded: data, assessment, council, env, now, analytics: data.analytics, witnessWeights, agentRecords, preGates: shadowHolds(preMode === "on" ? preGates : null, alGuardOnHolds), calibration });
         record.harmonic_nav = harmonicNavStamp({ mode: harmonicNavMode(env), nav, sides, targets: navTargetLevels(nav).length, shadow });
       } catch { /* the record as before */ }
     }
@@ -2689,7 +2754,7 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
       try {
         const h = data.inputs.harmonic1m, atrH1 = data.strategy?.atr_h1 ?? null;
         const sides = { long: h1mSide(1, h, assessment.guards.long.plan, { atrH1 }), short: h1mSide(-1, h, assessment.guards.short.plan, { atrH1 }) };
-        const shadow = harmonic1mShadow({ loaded: data, assessment, council, env, now, analytics: data.analytics, witnessWeights, agentRecords, preGates: preMode === "on" ? preGates : null, calibration });
+        const shadow = harmonic1mShadow({ loaded: data, assessment, council, env, now, analytics: data.analytics, witnessWeights, agentRecords, preGates: shadowHolds(preMode === "on" ? preGates : null, alGuardOnHolds), calibration });
         record.harmonic_1m = harmonic1mStamp({ mode: harmonic1mPrzMode(env), h, sides, shadow });
       } catch { /* the record as before */ }
     }
@@ -2754,7 +2819,7 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
           if (m === env.TRADING_MODE) continue;
           try { rooms[m] = (await (await import("./room-tuning.mjs")).activeRoom(env, m, { now })).value; } catch { /* the rule's 1 */ }
         }
-        const shadows = shadowModeDecisions({ loaded: data, assessment, council, env, now, analytics: data.analytics, witnessWeights, agentRecords, rooms, full: true, preGates: preMode === "on" && preGates ? bothSidesOnly(preGates) : null });
+        const shadows = shadowModeDecisions({ loaded: data, assessment, council, env, now, analytics: data.analytics, witnessWeights, agentRecords, rooms, full: true, preGates: shadowHolds(preMode === "on" && preGates ? bothSidesOnly(preGates) : null, alGuardOnHolds) });
         if (!council?.skipped) await writeShadowPlans(ownerEnv, { record, rows: shadows, now });
         await writeShadowRecords(ownerEnv, { record, rows: shadows, now });
       } catch { /* the live decision stands */ }

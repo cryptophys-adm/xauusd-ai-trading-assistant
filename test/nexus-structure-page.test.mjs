@@ -150,7 +150,7 @@ test("SP-8 zero-valued facts stay visible; a failed first read shows the poll er
   assert.equal(facts["Range location"], "discount · 0%");
   assert.equal(facts["Nearest OB / FVG"], "0.00 ATR / 0.00 ATR");
   const page = src("pages/Structure.tsx");
-  assert.match(page, /if \(poll\.data == null\) return <StructureUnread poll=\{poll\} \/>;/, "no data: the unread view (loading, or the error and Retry now)");
+  assert.match(page, /if \(d == null && poll\) return StructureUnread\(\{ poll, switches \}\);/, "no data: the unread view (loading, or the error and Retry now)");
   assert.doesNotMatch(page, /poll\.data \?\? poll\.error/);
   const err = u.render(() => u.StructureUnread({ poll: { data: null, error: "/api/smc-structure 500 smc_structure_unavailable", loading: false, refresh: () => {}, lastOk: null, lastFail: 1, failures: 1, stale: false, intervalMs: 120_000 } }), null);
   assert.ok(err.includes("/api/smc-structure 500 smc_structure_unavailable") && /Retry/.test(err));

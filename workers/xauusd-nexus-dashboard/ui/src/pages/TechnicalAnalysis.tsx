@@ -20,6 +20,7 @@ import {
 import { patternDrawing } from "./Patterns";
 import { buildHarmonicOverlays } from "./Harmonics";
 import { orbBoxes } from "./Orb";
+import SwitchCard from "../components/SwitchCard";
 
 // N3b, Technical › Analysis (#/technical-analysis; owner 2026-12-06: "khusus technical analysis berisi chart masing
 // masing TF yang memvisualisasikan decision yang dipilih dari masing masing technical panel"; and "pattern semua TF,
@@ -292,6 +293,9 @@ export default function TechnicalAnalysis() {
         <h1 className="flex items-center gap-2.5 text-[20px] font-semibold text-fg"><CandlestickChart className="h-[18px] w-[18px] text-cyan-300" />Technical Analysis</h1>
         <p className="text-[12px] text-fg-2">How the charts vote in the latest decision: the Technical witness, its parts, and what each part read on each timeframe.</p>
       </div>
+      {/* The page's switches (owner 2026-12-11: on its own card; 5 rows, so a card, not a tab): the shared SwitchCard, so the
+          same rows, confirm and single write as System › Master Switch. */}
+      <SwitchCard page="technical-analysis" id="ta-switches" title="Switches" />
       {phaseOf(harmonics) === "error" && !harmonics.data ? <Panel><PollError poll={harmonics} /></Panel> : null}
       <TechnicalAnalysisView parts={parts.data} patterns={patterns.data} harmonics={harmonics.data} orb={orb.data} decision={decision.data} polls={{ parts, charts: harmonics }} />
     </div>

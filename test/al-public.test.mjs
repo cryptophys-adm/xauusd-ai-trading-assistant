@@ -1,5 +1,6 @@
 // AL_INTEGRATION surface `public` (owner 2026-12-11: "Bangun semua, switch default off"): src/al-public.mjs (the reader
 // beside PublicProjection.analysis()) and src/al-public-snapshot.mjs (the bar-close snapshot the Algo Labs 5m run writes).
+import { parseAlIntegration } from "../src/al-integration.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
@@ -466,7 +467,7 @@ test("ALP-12 wiring: analysis() applies the surface after publicAnalysis; no new
     assert.deepEqual([...new Set(keys)], ["SIGNAL_CACHE"], f);
   }
   const w = read("wrangler.jsonc");
-  assert.match(w, /^\s*"AL_INTEGRATION": "pm_shadow=record,public=record",/m);
+  assert.equal(parseAlIntegration(w.match(/^\s*"AL_INTEGRATION":\s*"([^"]*)"/m)?.[1]).public, "record", "wrangler records public");
   // ENGINE_CODE_HASH and ENGINE_BEHAVIOUR_HASH unchanged.
   assert.equal(crypto.createHash("sha256").update(engineCodeSource()).digest("hex"), ENGINE_CODE_HASH);
   assert.deepEqual([ENGINE_CODE_HASH.slice(0, 8), ENGINE_BEHAVIOUR_HASH.slice(0, 8)], ["e240305d", "88a589e8"]);

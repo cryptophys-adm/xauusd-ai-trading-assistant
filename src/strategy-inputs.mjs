@@ -111,6 +111,9 @@ export function slimInputs(inputs) {
     // PR-H5: the 1m harmonic PRZ (HARMONIC_1M_PRZ_MODE record or on), so a replay builds the key levels the live strategy
     // built under "on"; kept only when present (stored inputs unchanged while off).
     ...(inputs?.harmonic1m && typeof inputs.harmonic1m === "object" ? { harmonic1m: { mode: inputs.harmonic1m.mode ?? null, at: inputs.harmonic1m.at ?? null, chart: inputs.harmonic1m.chart ?? null, micro: inputs.harmonic1m.micro ?? null } } : {}),
+    // AL_INTEGRATION levels "on" (src/al-levels.mjs): Algo Labs' snapshot levels, so a replay builds the key levels the
+    // live strategy built; kept only under "on" (record never changes the strategy, and the stored inputs stay as before).
+    ...(inputs?.alLevels?.mode === "on" ? { alLevels: inputs.alLevels } : {}),
     now: inputs?.now ?? null
   };
 }

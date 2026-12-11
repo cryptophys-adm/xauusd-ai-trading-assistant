@@ -7,6 +7,7 @@
 // Trades opened since the standalone-parity change carry meta_json.mgmt.model = "micro_lot_v1" and follow the local
 // machine's 0.01-lot management instead (stepMicroLotPaperTrade); older rows keep the 50% partial replay.
 
+import { algoEntrySnapshot } from "./algo-labs-entry-snapshot.mjs";
 import { algoLabsMode, ALGO_LABS_RULES } from "./algo-labs-engine.mjs";
 
 export const ALGO_PAPER_SCHEMA = "cryptophys.algo-labs-paper.v1";
@@ -1588,6 +1589,8 @@ export async function algoLabsPaperStep(env, { now = Date.now(), evalBundle = nu
           ...(bundle.contextRecord ? { context_record: bundle.contextRecord } : {}),
           // Record only (xauusd#903): the market's noise at entry (src/algo-labs-noise.mjs). Nothing reads it to decide.
           ...(bundle.noise ? { noise: bundle.noise } : {}),
+          // Record only (2026-12-11): the evaluation at entry, stored once and never rewritten (src/algo-labs-entry-snapshot.mjs).
+          entry_snapshot: algoEntrySnapshot(ev),
         });
         const riskPct = r2((ev.plan.risk_pct ?? 0.5) * (summary.equity_throttle?.multiplier ?? 1));
         const ins = await db
