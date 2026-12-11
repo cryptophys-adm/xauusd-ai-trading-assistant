@@ -26,7 +26,7 @@ export const SWITCH_HOMES: readonly SwitchHome[] = [
   { page: "", label: "War Room", href: "/#/", card: "Controls", moved: true,
     keys: ["ENTRY_ZONE_MODE", "LIMIT_SIGNAL_MODE", "LIMIT_RR_MODE", "LIMIT_TP_MAX_R", "TREND_CONTINUATION_MODE"] },
   { page: "councils", label: "Councils", href: "/#/councils", card: "Councils", moved: true, keys: ["CFC_MODE"] },
-  { page: "audit", label: "Decision Journal", href: "/#/audit", card: "Corrections", moved: false, keys: ["OWNER_CORRECTIONS", "METRIC_REBUTTAL"] },
+  { page: "audit", label: "Decision Journal", href: "/#/audit", card: "Corrections", moved: true, keys: ["OWNER_CORRECTIONS", "METRIC_REBUTTAL"] },
   { page: "omega", label: "Omega", href: "/#/omega", card: "Entry orders", moved: false,
     keys: ["limit_first", "limit_first_conf", "limit_supersede", "LIMIT_FIRST_DISCIPLINE_MODE"] },
   { page: "omega", label: "Omega", href: "/#/omega", card: "Position Manager", moved: false,
