@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { FlaskConical, GitPullRequest, Activity, BarChart2, Zap, ShieldCheck } from "lucide-react";
 import { Badge, Empty, Hint, Panel, PollError, Skeleton, phaseOf } from "../components/ui";
+import SwitchCard from "../components/SwitchCard";
 import { get } from "../lib/api";
 import { usePoll } from "../lib/usePoll";
 
@@ -242,6 +243,8 @@ export default function Shadow() {
       >
         {null}
       </Panel>
+
+      <SwitchCard page="shadow" id="shadow-switches" title="Switches" />
 
       {/* KPI Overview Cards */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

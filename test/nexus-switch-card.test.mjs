@@ -352,3 +352,26 @@ test("SC16 News: its 1 row (a small page, so a card) under the heading, above th
     assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === k), k);
   }
 });
+
+test("SC17 Shadow Testing: its 2 rows (a small page, so a card) under the header panel, in every state; both left Master Switch", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const p = read("workers/xauusd-nexus-dashboard/ui/src/pages/Shadow.tsx");
+  assert.match(p, /import SwitchCard from "\.\.\/components\/SwitchCard";/);
+  assert.equal(p.match(/<SwitchCard /g).length, 1);
+  // In the page root, right after the header panel and before the KPI cards, outside the loading, error and empty
+  // branches: the card shows whatever the shadow read did.
+  assert.match(p, /title="Shadow testing"[^]*?\{null\}\n      <\/Panel>\n\n      <SwitchCard page="shadow" id="shadow-switches" title="Switches" \/>\n\n      \{\/\* KPI Overview Cards \*\/\}/);
+  assert.ok(p.indexOf("<SwitchCard ") < p.indexOf('phase === "error"'), "above the state branches");
+  const keys = ["MODE_SHADOW_EVIDENCE", "MODE_PROBATION"];
+  assert.deepEqual(u.homeKeys("shadow"), keys);
+  assert.ok(keys.length < 8, "a card: under 8 rows and one card");
+  for (const k of keys) {
+    assert.equal(u.onMaster(k), false, k);
+    assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === k), k);
+  }
+  const owner = await html({ d: FS1, keys });
+  assert.match(owner, /data-switch-card="MODE_SHADOW_EVIDENCE,MODE_PROBATION"/);
+  for (const k of keys) assert.match(owner, new RegExp(`aria-checked="(true|false)" aria-label="[^"]*\\(${k}\\)"`), `${k} has its control`);
+  const viewer = await html({ d: FS1_VIEWER, keys });
+  assert.ok(!viewer.includes('role="switch"') && !viewer.includes('role="group"'), "a viewer gets no control");
+});
