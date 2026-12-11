@@ -293,6 +293,7 @@ import { publicAnalysis } from "./public-analysis.mjs";
 import { smcIctZonesOf, keyLevelConfluenceOf } from "./key-level-confluence.mjs";
 import { readPatterns, runPatternsStep } from "./public-patterns.mjs";
 import { readHarmonics, runHarmonicsStep } from "./public-harmonics.mjs";
+import { withAlPublic } from "./al-public.mjs";
 import { closeDueImprovements, readRsiReport, runRsiReportStep } from "./rsi-report.mjs";
 import { runRsiMetaStep } from "./rsi-meta.mjs";
 import { runRsiBreakerStep } from "./rsi-breaker.mjs";
@@ -1726,7 +1727,10 @@ export class PublicProjection extends WorkerEntrypoint<Env> {
     const [read, latest] = await Promise.all([readStrategyWithCharts(this.env).catch(() => null), readLatestDecision(this.env).catch(() => null)]);
     // SMC/ICT confluence (owner 2026-12-04, src/key-level-confluence.mjs): the strategy's SMC/ICT zones, null under all.
     const smcZones = smcIctZonesOf((read as any)?.strategy ?? null);
-    return publicAnalysis((read as any)?.strategy?.key_levels ?? null, { structure: (read as any)?.structure ?? (latest as any)?.structure ?? null, charts: (read as any)?.charts ?? null, ...(smcZones ? { smcZones } : {}), structureMap: (read as any)?.structure_map ?? null }) as unknown as JsonObject;
+    const base = publicAnalysis((read as any)?.strategy?.key_levels ?? null, { structure: (read as any)?.structure ?? (latest as any)?.structure ?? null, charts: (read as any)?.charts ?? null, ...(smcZones ? { smcZones } : {}), structureMap: (read as any)?.structure_map ?? null }) as unknown as JsonObject;
+    // AL_INTEGRATION public (owner 2026-12-11, education only; src/al-public.mjs): off reads nothing and returns `base`
+    // itself; record reads the bar-close snapshot and stamps the log only; on adds the price-free fields from it.
+    return (await withAlPublic(this.env, base)) as JsonObject;
   }
   /**
    * PT1 (2026-11-27, for CTA's fast pass: confirmed and busted patterns on every chart within about 5 minutes): the

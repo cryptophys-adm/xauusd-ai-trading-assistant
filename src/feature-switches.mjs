@@ -533,10 +533,10 @@ export const FEATURE_SWITCHES = Object.freeze([
   entry({
     // RFC #943 PR-ALI0 (src/al-integration.mjs): one list var for every Algo Labs integration surface (TB-1). Writable
     // since the Algo Labs cockpit (owner 2026-12-10: off | record | on per surface); "on" stays "record" in effect until a
-    // stage's on-path ships (al-integration.mjs AL_INTEGRATION_ON_BUILT), and the payload says so (`effective`).
+    // stage's on-path ships (al-integration.mjs AL_INTEGRATION_ON_BUILT: `public` since 2026-12-11), and the payload says so (`effective`).
     key: "AL_INTEGRATION", label: "Algo Labs integration (RFC #943)", group: "agents",
-    description: "Algo Labs readings beside the live surfaces, each surface=mode (off | record | on, code default off): pm_shadow (stage A) runs Algo Labs' position-management rules as a counterfactual on open Omega positions and stores R only; signal_stamp (stage B) and witness (stage C) are not built yet. record never acts. No surface has an on-path yet, so on behaves exactly like record (pm_shadow never commands Omega); the row's effective field shows it. Unknown surfaces or modes are off.",
-    values: AL_INTEGRATION_VALUES, default_value: "off", config_value: "pm_shadow=record",
+    description: "Algo Labs readings beside the live surfaces, each surface=mode (off | record | on, code default off): pm_shadow (stage A) runs Algo Labs' position-management rules as a counterfactual on open Omega positions and stores R only; signal_stamp (stage B) and witness (stage C) are not built yet; public (education only) adds price-free readings (order-block volume, liquidity pools, premium/discount, the opening ranges, the AMD state, swing and internal direction) to the public analysis from the last 5m run's stored snapshot (at most 15 minutes old). record never acts: public at record computes and logs the fields but the public answer stays unchanged. Only public has an on-path: on returns its fields; for the other surfaces on behaves exactly like record (pm_shadow never commands Omega); the row's effective field shows it. Unknown surfaces or modes are off.",
+    values: AL_INTEGRATION_VALUES, default_value: "off", config_value: "pm_shadow=record,public=record",
     read: (raw) => formatAlIntegration(parseAlIntegration(raw)) || "off",
     toEnv: (v) => (v === "off" ? "" : v),
     // The payload's `effective`: the canonical value that runs (the Algo Labs cockpit reads it as the row's value in
