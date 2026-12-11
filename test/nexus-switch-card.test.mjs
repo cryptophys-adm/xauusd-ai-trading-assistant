@@ -68,3 +68,18 @@ test("SC3 Councils: the CFC_MODE card under the header; CFC_MODE left Master Swi
   assert.equal(u.homeOf("CFC_MODE").label, "Councils");
   assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === "CFC_MODE"));
 });
+
+test("SC4 Decision Journal: OWNER_CORRECTIONS and METRIC_REBUTTAL on the journal's card under its header; both left Master Switch", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const p = read("workers/xauusd-nexus-dashboard/ui/src/pages/Audit.tsx");
+  assert.match(p, /<\/Panel>\n(?:\s+\{\/\*[^]*?\*\/\}\n)?\s+<SwitchCard page="audit" id="journal-switches" title="Switches" \/>/);
+  assert.deepEqual(u.homeKeys("audit"), ["OWNER_CORRECTIONS", "METRIC_REBUTTAL"]);
+  for (const k of ["OWNER_CORRECTIONS", "METRIC_REBUTTAL"]) {
+    assert.equal(u.onMaster(k), false, k);
+    assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === k), k);
+  }
+  // A read-only row on the card shows its value and no control (the store decides read_only, as on Master Switch).
+  const ro = FS1.switches.filter((r) => ["OWNER_CORRECTIONS", "METRIC_REBUTTAL"].includes(r.key) && r.read_only).map((r) => r.key);
+  const h = await html({ d: FS1, keys: ["OWNER_CORRECTIONS", "METRIC_REBUTTAL"] });
+  for (const k of ro) assert.doesNotMatch(h, new RegExp(`aria-label="[^"]*\\(${k}\\)"`), `${k} is read only: no control`);
+});
