@@ -49,7 +49,7 @@ import zonesEmpty from "../../../../test/fixtures/nexus-zones/zones-empty.json";
 import zonesOffBody from "../../../../test/fixtures/nexus-zones/zones-off.json";
 import zonesErrorBody from "../../../../test/fixtures/nexus-zones/zones-error.json";
 import zonesSwitches from "../../../../test/fixtures/nexus-zones/feature-switches-held.json";
-import { BreakerPanel, ZonesLoading, ZonesUnread, ZonesView } from "../src/pages/Zones";
+import { BreakerPanel, ZonesLoading, ZonesSetup, ZonesTabs, ZonesUnread, ZonesView } from "../src/pages/Zones";
 import { NO_EFFECT_NOTE, breakerOf } from "../src/lib/zones";
 import { ConfirmBody, MasterSwitchView, SwitchRowView, SwitchesLoading, SwitchesView, type RowStatus } from "../src/pages/Switches";
 import { engineTiles } from "../src/lib/switchHomes";
@@ -1577,8 +1577,25 @@ export const ALGO_LABS_VIEWS: Entry[] = [
   { name: "AlgoCockpitSwitchesLive", View: ({ d }) => <AlgoLabsView data={d} tick={AL_TICK} now={AL_NOW} fs={(cockpitFs as any).live} />, fixture: algoLabs,
     shows: ['data-switch="ALGO_LABS_MODE" data-switch-live="yes"', 'data-switch="AL_INTEGRATION" data-switch-live="yes"', 'data-switch="ALGO_LABS_SELF_DEFENSE_ENFORCE" data-switch-live="yes"',
       'data-rack-read="yes"', "requested on · effective record", 'role="switch"'],
-    hides: ["not a switch yet", "owner only"] }
+    hides: ["not a switch yet", "owner only"] },
+  // AL_INTEGRATION as production serves it since #964 (pm_shadow=record,guard=record, effective_surfaces in the server's
+  // order): a line per surface, guard included (Orchestrator 2026-12-11: a save from the rack must not drop it).
+  { name: "AlgoCockpitSwitchesGuard", View: ({ d }) => <AlgoLabsView data={d} tick={AL_TICK} now={AL_NOW} fs={AL_FS_GUARD} />, fixture: algoLabs,
+    shows: ['data-surface="pm_shadow"', 'data-surface="signal_stamp"', 'data-surface="witness"', 'data-surface="guard"', 'aria-label="AL_INTEGRATION guard"', 'data-switch="AL_INTEGRATION" data-switch-live="yes"'],
+    hides: ["requested on · effective record"] }
 ];
+
+/** cockpitFs.live with AL_INTEGRATION as production serves it (#964): four surfaces, effective_surfaces, every canonical value. */
+const AL_GUARD_ORDER = ["pm_shadow", "signal_stamp", "witness", "guard"];
+const AL_GUARD_VALUES = AL_GUARD_ORDER.reduce<Record<string, string>[]>((acc, k) => acc.flatMap((p) => ["off", "record", "on"].map((m) => ({ ...p, [k]: m }))), [{}])
+  .map((p) => AL_GUARD_ORDER.filter((k) => p[k] !== "off").map((k) => `${k}=${p[k]}`).join(",") || "off");
+const AL_FS_GUARD = {
+  ...(cockpitFs as any).live,
+  switches: (cockpitFs as any).live.switches.map((r: any) => r.key !== "AL_INTEGRATION" ? r : {
+    ...r, values: AL_GUARD_VALUES, value: "pm_shadow=record,guard=record", effective: "pm_shadow=record,guard=record",
+    effective_surfaces: Object.fromEntries(AL_GUARD_ORDER.map((k) => { const m = k === "pm_shadow" || k === "guard" ? "record" : "off"; return [k, { requested: m, effective: m, on_path_built: k === "guard", note: null }]; }))
+  })
+};
 
 /**
  * War Room › Cockpit and Records (owner 2026-12-11): the cockpit over the WR2 decision (WAIT, no plan) and a BUY with
@@ -1648,7 +1665,7 @@ export const VIEWS: Entry[] = [
   {
     name: "ZonesHeld", View: ({ d }) => <ZonesView d={d} switches={zonesSwitches} />, fixture: zonesHeld,
     shows: [...ZONES_PANELS, ...HELD_SPAN, "Supply &amp; Demand", "Technical · Z5 · demand and supply zones", "zone readings on", "cryptophys.zones-view.v1", "03:40 UTC · 10:40 GMT+7",
-      "checked 11-24 07:22 UTC · 14:22 GMT+7", "Master Switch", "href=\"/#/switches\"", "bg-late-fill", ">clear<", "no hold", "rule:tp_typed", "rule:stop_skip", ">block<",
+      "checked 11-24 07:22 UTC · 14:22 GMT+7", ">Setup<", "href=\"/#/zones/setup\"", "bg-late-fill", ">clear<", "no hold", "rule:tp_typed", "rule:stop_skip", ">block<",
       "edge +0.059", "own 43% n153 · untyped 37% n86", "+0.15R", "+0.10R vs +0.30R", "+0.05R vs +0.20R", "tripped", "Rule version tp1_kz:on+zone_ahead@1+witness_rule@sw2.",
       "30 days · prior 20", "▲</span> demand", "▼</span> supply", "untyped", "from_above", "All readings", ">245<", ">40%<", ">0.62<", ">0.51<", "aria-sort=\"ascending\"",
       "▲ BUY", "▼ SELL", "−0.15R", "75%", "100%", "−0.1 · 0 · +0.4R", "−0.20R", "7 days · 672 decisions", "WAIT", ">24<",
@@ -1667,7 +1684,7 @@ export const VIEWS: Entry[] = [
     shows: [...ZONES_PANELS, "zone readings on", "no breaker tick yet", "The breaker ticks hourly once ZONE_READINGS is on.", "0 readings · 30 days", "Readings arrive once a decision&#x27;s 8 closed 15m bars are in.",
       "0 decisions · 7 days", "Fills from the Decision Engine&#x27;s records.", "0 zone-attributed closes · 30 days", "Fills when Omega closes a trade a zone placed or managed.", "no advisory"],
     hides: ["Checks", "All readings", "checked "] },
-  { name: "ZonesOff", View: ZonesView, fixture: zonesOffBody, shows: ["Supply &amp; Demand", "zone readings off", "ZONE_READINGS off · nothing recorded, no hold reaches a decision", "/api/zones 404 · zone_readings_off", "Master Switch", "href=\"/#/switches\""], hides: ["zone readings on", "Zone breaker"] },
+  { name: "ZonesOff", View: ZonesView, fixture: zonesOffBody, shows: ["Supply &amp; Demand", "zone readings off", "ZONE_READINGS off · nothing recorded, no hold reaches a decision", "/api/zones 404 · zone_readings_off", ">Setup<", "href=\"/#/zones/setup\""], hides: ["zone readings on", "Zone breaker", "href=\"/#/switches\""] },
   { name: "ZonesUnread500", View: ({ d }) => <ZonesUnread poll={zonesUnread(`/api/zones 500 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: zonesErrorBody, shows: ["/api/zones 500 zones_unavailable", "retry 2m", "last ok", "Retry now", "zone readings on"] },
   { name: "ZonesUnread502", View: ({ d }) => <ZonesUnread poll={zonesUnread(`/api/zones 502 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: { error: "proxy_failed" }, shows: ["/api/zones 502 proxy_failed", "Retry now"], hides: ["zone readings on"] },
   { name: "ZonesStale", View: ({ d }) => <ZonesView d={d} switches={zonesSwitches} poll={zonesStale} />, fixture: zonesHeld, shows: ["stale", "Retry now", "Zone breaker", "rule:tp_typed"] },
@@ -1676,6 +1693,15 @@ export const VIEWS: Entry[] = [
   // The breaker and the switches' body as the varied body, so each of their paths is nulled (the page's variants are capped).
   { name: "ZonesBreaker", View: ({ d }) => <BreakerPanel b={breakerOf({ breaker: d }, zonesSwitches)} />, fixture: ZH.breaker, shows: [...HELD_SPAN, "rule:stop_skip", "tripped"] },
   { name: "ZonesSwitches", View: ({ d }) => <ZonesView d={zonesHeld} switches={d} />, fixture: zonesSwitches, shows: [...HELD_SPAN] },
+  // Supply & Demand's Setup tab (owner 2026-12-11: a tab of its own on a large page; 11 rows): the zone switches on the shared card.
+  { name: "ZonesSetupOwner", View: ({ d }) => <ZonesSetup d={zonesHeld} fs={d} tabs={<ZonesTabs tab="setup" onPick={() => {}} />} />, fixture: fs1Owner,
+    shows: ["Supply &amp; Demand", "zone readings on", 'id="zones-tab-setup" aria-selected="true"', 'id="zones-tab-zones" aria-selected="false"', "Zone switches",
+      'data-switch-card="ZONE_PRIORITY,ZONE_AHEAD_MODE,SMC_ZONE_AHEAD_MODE,KEY_LEVEL_ZONE_TYPES,ZONE_AIM_OFF,ZONE_AIM_TP,ZONE_SOURCES_OFF,ZONE_READINGS,KEY_LEVEL_SET,SD_LEVELS,WORN_ZONE_OBSTACLE_MODE"', ">ZONE_READINGS<", ">WORN_ZONE_OBSTACLE_MODE<"],
+    hides: ["Zone breaker", "switches not read", "not a switch yet", "read only"] },
+  { name: "ZonesSetupViewer", View: ({ d }) => <ZonesSetup d={zonesOffBody} fs={d} tabs={<ZonesTabs tab="setup" onPick={() => {}} />} />, fixture: fs1Viewer,
+    shows: ["zone readings off", "Zone switches", "read only", ">ZONE_READINGS<"], hides: ['role="switch"', "Zone breaker"] },
+  { name: "ZonesTabsOff", View: () => <ZonesView d={zonesOffBody} tabs={<ZonesTabs tab="zones" onPick={() => {}} />} />, fixture: {},
+    shows: ['id="zones-tab-zones" aria-selected="true"', 'id="zones-tab-setup" aria-selected="false"', "ZONE_READINGS off · nothing recorded, no hold reaches a decision", "href=\"/#/zones/setup\""], hides: ["Zone switches", "data-switch-card"] },
 
   {
     name: "FS1Owner", View: SwitchesView, fixture: fs1Owner,
@@ -1692,9 +1718,9 @@ export const VIEWS: Entry[] = [
   // System › Master Switch (owner 2026-12-11): the master card first, the rows not moved yet, the engine tiles (option A:
   // links, no write) and the links to the cards that hold the moved rows (War Room 5, Algo Labs 2).
   { name: "MasterSwitchOwner", View: ({ d }) => <MasterSwitchView d={d} tiles={MS_TILES_OWNER} />, fixture: fs1Owner,
-    shows: ["Master Switch", ">Master <", "RSI_BREAKER_MODE", "ALGO_LABS_MODE", "ZONE_PRIORITY", "LIQUIDITY_WITNESS", "data-engine-tiles", 'data-engine="omega" data-tone="ok"', ">active<",
-      'data-engine="shadow" data-tone="ok"', 'data-engine="feed" data-tone="ok"', 'href="/#/neurons"', 'href="/#/feeds"', "On their cards", 'data-moved-home="/#/"', 'data-moved-home="/#/councils"', 'data-moved-home="/#/audit"', 'data-moved-home="/#/omega/setup/switches"', 'data-moved-home="/#/gating/setup"', 'data-moved-home="/#/technical-analysis"', 'data-moved-home="/#/algo-labs"', 'data-moved-home="/#/structure"'],
-    hides: ["CFC_MODE", "OWNER_CORRECTIONS", "METRIC_REBUTTAL", ">PRE_COUNCIL_GATES_MODE<", ">COUNCIL_CONF_RETRY<", ">GRID_ADAPT_MODE<", ">STRATEGY_VETOES_OFF<", ">TECH_CONFLUENCE_MODE<", ">TC_PM_MODE<", ">MSS_WITNESS_MODE<", ">SMC_STRUCTURE_MODE<", ">ICT_SETUP_MODE<", ">limit_first<", ">change_thresholds<", ">PM_LINES_OFF<", ">PM_REFUSAL_THROTTLE_MODE<", "ENTRY_ZONE_MODE", "LIMIT_SIGNAL_MODE", "LIMIT_RR_MODE", "LIMIT_TP_MAX_R", "TREND_CONTINUATION_MODE", "AL_INTEGRATION", "ALGO_LABS_SELF_DEFENSE_ENFORCE"] },
+    shows: ["Master Switch", ">Master <", "RSI_BREAKER_MODE", "ALGO_LABS_MODE", "AMD_MODE", "LIQUIDITY_WITNESS", "data-engine-tiles", 'data-engine="omega" data-tone="ok"', ">active<",
+      'data-engine="shadow" data-tone="ok"', 'data-engine="feed" data-tone="ok"', 'href="/#/neurons"', 'href="/#/feeds"', "On their cards", 'data-moved-home="/#/"', 'data-moved-home="/#/councils"', 'data-moved-home="/#/audit"', 'data-moved-home="/#/omega/setup/switches"', 'data-moved-home="/#/gating/setup"', 'data-moved-home="/#/technical-analysis"', 'data-moved-home="/#/algo-labs"', 'data-moved-home="/#/structure"', 'data-moved-home="/#/zones/setup"'],
+    hides: ["CFC_MODE", "OWNER_CORRECTIONS", "METRIC_REBUTTAL", ">PRE_COUNCIL_GATES_MODE<", ">COUNCIL_CONF_RETRY<", ">GRID_ADAPT_MODE<", ">STRATEGY_VETOES_OFF<", ">TECH_CONFLUENCE_MODE<", ">TC_PM_MODE<", ">MSS_WITNESS_MODE<", ">SMC_STRUCTURE_MODE<", ">ICT_SETUP_MODE<", ">ZONE_PRIORITY<", ">ZONE_READINGS<", ">WORN_ZONE_OBSTACLE_MODE<", ">limit_first<", ">change_thresholds<", ">PM_LINES_OFF<", ">PM_REFUSAL_THROTTLE_MODE<", "ENTRY_ZONE_MODE", "LIMIT_SIGNAL_MODE", "LIMIT_RR_MODE", "LIMIT_TP_MAX_R", "TREND_CONTINUATION_MODE", "AL_INTEGRATION", "ALGO_LABS_SELF_DEFENSE_ENFORCE"] },
   { name: "MasterSwitchViewer", View: ({ d }) => <MasterSwitchView d={d} tiles={MS_TILES_VIEWER} />, fixture: fs1Viewer,
     shows: ["Master Switch", "System · viewer", "read only", 'data-engine="omega" data-tone="fault"', ">killed<", "owner only", 'data-engine="shadow" data-tone="off"'],
     hides: ["ENTRY_ZONE_MODE", 'role="switch"'] },

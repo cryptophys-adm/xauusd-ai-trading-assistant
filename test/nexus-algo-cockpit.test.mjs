@@ -175,7 +175,8 @@ test("AC5 the rack shows the effective mode; a different requested one is an amb
   assert.equal(u.alFormat({ pm_shadow: "off", signal_stamp: "off", witness: "off" }), "off");
   assert.equal(u.withAlSurface("off", "signal_stamp", "record"), "signal_stamp=record");
   assert.equal(u.withAlSurface("witness=on,pm_shadow=record", "pm_shadow", "off"), "witness=on");
-  assert.deepEqual(u.alParse("pm_shadow=bogus,x=on,witness=on"), { pm_shadow: "off", signal_stamp: "off", witness: "on" });
+  // A malformed part is dropped; a well-formed surface this UI does not know is kept (AC10).
+  assert.deepEqual(u.alParse("pm_shadow=bogus,x=on,witness=on,a=b=c"), { x: "on", witness: "on" });
   // The confirm: as confirmText, except AL_INTEGRATION turning a surface on asks for the key typed, in the late tone.
   const row = u.switchesOf(FS.live).rows.find((r) => r.key === "AL_INTEGRATION");
   const toRecord = { ...row, value: "off" };
@@ -274,3 +275,57 @@ test("AC9 the render check registers the cockpit views inside ALGO_LABS_VIEWS; t
     assert.match(block, new RegExp(`name: "${name}", View: \\(\\{ d \\}\\) => <AlgoLabsView [^\\n]*initialTab="records"`), name);
   }
 });
+
+// Orchestrator 2026-12-11 (a live bug): the rack knew three surfaces, so a save from it rewrote AL_INTEGRATION without
+// guard=record (production since #964), and guard went off. The rack now keeps every surface and follows the server's list.
+test("AC10 AL_INTEGRATION keeps every surface on a save, shows the server's surfaces (unknown ones too), and writes in the server's order", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const { FEATURE_SWITCHES, switchRow } = await import("../src/feature-switches.mjs");
+  const entry = FEATURE_SWITCHES.find((e) => e.key === "AL_INTEGRATION");
+  const rackOfRow = (row) => u.switchRackOf({ switches: [row], viewer: { can_control: true } }).rows.find((r) => r.key === "AL_INTEGRATION");
+  const opt = (al, s, m) => al.surfaces.find((x) => x.surface === s)?.options.find((o) => o.mode === m)?.value;
+
+  // The production value, through the server's own payload row: saving pm_shadow keeps guard=record.
+  const prod = switchRow(entry, { value: "pm_shadow=record,guard=record", source: "config", config_value: "pm_shadow=record,guard=record" });
+  const al = rackOfRow(prod);
+  assert.deepEqual(al.surfaces.map((s) => s.surface), Object.keys(prod.effective_surfaces), "the server's surfaces, in its order");
+  assert.ok(al.surfaces.some((s) => s.surface === "guard" && s.requested === "record" && s.mode === "record"), "guard is drawn");
+  assert.equal(opt(al, "pm_shadow", "off"), "guard=record");
+  assert.equal(opt(al, "pm_shadow", "on"), "pm_shadow=on,guard=record");
+  assert.equal(opt(al, "witness", "record"), "pm_shadow=record,witness=record,guard=record");
+  for (const s of al.surfaces) for (const o of s.options) assert.ok(prod.values.includes(o.value), `${s.surface} ${o.mode}: ${o.value} is a value the server takes`);
+  // The confirm shows the whole resulting value, not just the surface.
+  const t = u.rackConfirmText(u.switchesOf({ switches: [prod], viewer: { can_control: true } }).rows[0], { value: opt(al, "pm_shadow", "off") });
+  assert.match(t.change, /AL_INTEGRATION: pm_shadow=record,guard=record → guard=record/);
+
+  // A server with more surfaces (levels #968, public #971, filter and zone_ladder to come): every other part survives.
+  const ORDER = ["pm_shadow", "signal_stamp", "witness", "guard", "levels", "public", "filter", "zone_ladder"];
+  const WIDE = "pm_shadow=record,guard=record,levels=record,public=record,filter=record,zone_ladder=record";
+  const esOf = (v) => Object.fromEntries(ORDER.map((k) => { const m = u.alSurfaceOf(v, k); return [k, { requested: m, effective: m, on_path_built: k === "guard", note: null }]; }));
+  const wideRow = (value, values) => ({ key: "AL_INTEGRATION", label: "Algo Labs integration", group: "agents", values, value, source: "override", config_value: null, default_value: "off",
+    read_only: false, write: "feature-switch", era_switch: false, restarts_mode_evidence: false, emergency_stop: false, effective: value, effective_surfaces: esOf(value) });
+  const REST = "guard=record,levels=record,public=record,filter=record,zone_ladder=record";
+  const wide = rackOfRow(wideRow(WIDE, [WIDE, REST, `pm_shadow=on,${REST}`, "pm_shadow=record,witness=record," + REST]));
+  assert.deepEqual(wide.surfaces.map((s) => s.surface), ORDER);
+  assert.equal(opt(wide, "pm_shadow", "off"), REST, "pm_shadow off keeps the other five parts");
+  assert.equal(opt(wide, "pm_shadow", "on"), `pm_shadow=on,${REST}`);
+  assert.equal(opt(wide, "witness", "record"), "pm_shadow=record,witness=record," + REST, "the written value follows the server's order");
+  // The value's own order does not matter: the result is in the server's order.
+  assert.equal(u.withAlSurface("zone_ladder=record,pm_shadow=record,guard=record", "witness", "record", ORDER), "pm_shadow=record,witness=record,guard=record,zone_ladder=record");
+  // The order comes from effective_surfaces, else the longest listed value, else this UI's list.
+  assert.deepEqual(u.alServerOrder({ effective_surfaces: esOf("") }), ORDER);
+  assert.deepEqual(u.alServerOrder({ values: ["off", "pm_shadow=record", "pm_shadow=on,witness=on,guard=on,levels=on"] }), ["pm_shadow", "witness", "guard", "levels"]);
+  assert.deepEqual(u.alServerOrder(null), ["pm_shadow", "signal_stamp", "witness", "guard"]);
+
+  // A surface the server does not list is still shown, after the server's, and never dropped from a written value.
+  const odd = rackOfRow(wideRow("pm_shadow=record,mystery=on", ["pm_shadow=record,mystery=on", "mystery=on"]));
+  assert.deepEqual(odd.surfaces.map((s) => s.surface), [...ORDER, "mystery"]);
+  assert.equal(odd.surfaces.at(-1).requested, "on");
+  assert.equal(opt(odd, "pm_shadow", "off"), "mystery=on");
+  for (const s of odd.surfaces) for (const o of s.options) assert.match(o.value, /mystery=on/, `${s.surface} ${o.mode}`);
+  // The page draws a line per surface.
+  const h = await page(OVERVIEW, { fs: { switches: [prod], viewer: { can_control: true } } });
+  for (const s of Object.keys(prod.effective_surfaces)) assert.match(h, new RegExp(`data-surface="${s}"`), s);
+  assert.match(h, /aria-label="AL_INTEGRATION guard"/);
+});
+
