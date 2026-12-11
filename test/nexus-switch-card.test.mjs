@@ -103,3 +103,59 @@ test("SC5 Omega: its two cards (Entry orders, Position Manager) sit on a Setup t
   // Master Switch's "On their cards" link opens the Setup tab straight away.
   assert.ok(u.SWITCH_HOMES.filter((h) => h.page === "omega").every((h) => h.href === "/#/omega/setup/switches"));
 });
+
+const GATING = ["PRE_COUNCIL_GATES_MODE", "COUNCIL_CONF_RETRY", "COUNCIL_SKIP_BLOCKED", "SCALP_HORIZON_WEIGHTS_MODE", "DECIDE_PRICE_GATE_MODE", "SMC_CONFIRM_MODE", "FRESH_PATTERN_MODE", "ROOM_BREAKOUT_WAIVE", "SQUEEZE_GUARD", "RANGE_CELL_GATE", "CELL_GATE_MIN_SETUPS", "CELL_GATE_MIN_MEAN_R", "CELL_GATE_EVIDENCE_MODE", "STRATEGY_VETOES_OFF", "TP1_KEY_ZONE_MODE", "TP1_MIN_R", "GRID_ADAPT_MODE"];
+test("SC6 Risk Gates: 17 rows (a large page, owner 2026-12-11) on a Setup tab beside Pipeline; the node panels link a moved switch to its home", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const p = read("workers/xauusd-nexus-dashboard/ui/src/pages/Gating.tsx");
+  // Two page tabs; #/gating/setup opens Setup; the one card is on Setup only, the pipeline on Pipeline only.
+  assert.match(p, /\(\["pipeline", "setup"\] as const\)\.map\(\(t\) => <button key=\{t\} type="button" role="tab" id=\{`gating-tab-\$\{t\}`\}/);
+  assert.match(p, /export const gatingTabOfHash = \(hash: string\): GatingTab => \(\/\^#\\\/gating\\\/setup\(\?:\$\|\\\/\)\/\.test\(hash\) \? "setup" : "pipeline"\);/);
+  assert.match(p, /\{page === "setup" \? \([^]*?<SwitchCard page="gating" id="gating-switches" title="Gate switches" fs=\{initial\?\.fs\} \/>\n\s+\) : \(<>/);
+  assert.equal(p.match(/<SwitchCard /g).length, 1);
+  assert.deepEqual(u.homeKeys("gating"), GATING);
+  assert.ok(GATING.length >= 8, "a tab: 8 rows or more");
+  for (const k of GATING) {
+    assert.equal(u.onMaster(k), false, k);
+    assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === k), k);
+  }
+  assert.equal(u.homeOf("GRID_ADAPT_MODE").href, "/#/gating/setup");
+  // A node panel names where its switch changes now: this page's Setup, another page's card, or Master Switch until moved.
+  assert.match(p, /if \(!h\?\.moved\) return \{ text: WHERE_TEXT\.fs1_page, hint: WHERE_HINT\.fs1_page, href: "\/#\/switches", link: "Master Switch" \};/);
+  assert.ok(!/href="\/#\/switches"/.test(p), "no fixed Master Switch link left in the page");
+});
+
+test("SC7 Technical Analysis: its 5 Confluence rows (a small page, so a card) under the heading; all left Master Switch", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const p = read("workers/xauusd-nexus-dashboard/ui/src/pages/TechnicalAnalysis.tsx");
+  assert.match(p, /<\/h1>\n[^]*?<\/div>\n(?:\s+\{\/\*[^]*?\*\/\}\n)?\s+<SwitchCard page="technical-analysis" id="ta-switches" title="Switches" \/>/);
+  assert.equal(p.match(/<SwitchCard /g).length, 1);
+  const keys = ["TECH_CONFLUENCE_MODE", "TC_CONF_DROP_MODE", "TC_KEY_LEVEL_MODE", "TC_STRATEGY_MODE", "TC_PM_MODE"];
+  assert.deepEqual(u.homeKeys("technical-analysis"), keys);
+  assert.ok(keys.length < 8, "a card: under 8 rows and one card");
+  for (const k of keys) {
+    assert.equal(u.onMaster(k), false, k);
+    assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === k), k);
+  }
+});
+
+test("SC8 Market Structure: its 3 rows (a small page, so a card) under the heading, in every state of the page; all left Master Switch", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const p = read("workers/xauusd-nexus-dashboard/ui/src/pages/Structure.tsx");
+  assert.match(p, /import SwitchCard from "\.\.\/components\/SwitchCard";/);
+  assert.equal(p.match(/<SwitchCard /g).length, 1);
+  assert.match(p, /return <StructureView d=\{poll\.data\} poll=\{poll\} switches=\{<SwitchCard page="structure" id="structure-switches" title="Switches" \/>\} \/>;/);
+  // Page draws it right under the heading; the unread, off and live states all pass it on, and the unread state is
+  // called as a function from StructureView, so the page root stays one Page and the card is not remounted.
+  assert.match(p, /\{heading\}\{switches\}\{children\}/);
+  assert.equal(p.match(/<Page heading=\{[^]*?\} switches=\{switches\}>/g).length, 4);
+  assert.match(p, /if \(d == null && poll\) return StructureUnread\(\{ poll, switches \}\);/);
+  assert.doesNotMatch(p, /<StructureUnread /);
+  const keys = ["MSS_WITNESS_MODE", "SMC_STRUCTURE_MODE", "ICT_SETUP_MODE"];
+  assert.deepEqual(u.homeKeys("structure"), keys);
+  assert.ok(keys.length < 8, "a card: under 8 rows and one card");
+  for (const k of keys) {
+    assert.equal(u.onMaster(k), false, k);
+    assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === k), k);
+  }
+});

@@ -27,7 +27,7 @@ const W = aw.AL_WITNESS_WEIGHT;
 const r4 = (x) => Math.round(x * 10_000) / 10_000;
 
 test("ALW-1 the surface: witness on-path built, code default off, w = the 0.10 cap; outside the tuner and ENGINE_CODE; import isolation", () => {
-  assert.deepEqual([...AL_INTEGRATION_ON_BUILT], ["witness"]);
+  assert.ok(AL_INTEGRATION_ON_BUILT.includes("witness"), "the full list is pinned in ALS-2");
   assert.deepEqual(alIntegrationEffective("witness=on").witness, { requested: "on", effective: "on", on_path_built: true, note: null });
   assert.deepEqual([aw.alWitnessMode({}), aw.alWitnessMode({ AL_INTEGRATION: "witness=record" }), aw.alWitnessMode({ AL_INTEGRATION: "pm_shadow=record, witness=ON" }), aw.alWitnessMode({ AL_INTEGRATION: "witness=bogus" })], ["off", "record", "on", "off"]);
   assert.equal(aw.AL_WITNESS_WEIGHT_CAP, 0.1);
