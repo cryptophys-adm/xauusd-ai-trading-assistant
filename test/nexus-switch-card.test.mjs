@@ -42,7 +42,7 @@ test("SC1 the card's one write is postSwitch behind the shared confirm, then a f
   assert.match(c, /const res = await postSwitch\(postBody\(r, c\)\);/);
   assert.match(c, /await poll\.refresh\(\);/);
   assert.match(c, /usePoll\(\(\) => \(held \? Promise\.resolve\(fs\) : get\(FS_PATH\)\), held \? 0 : FS_POLL_MS\)/);
-  assert.match(c, /keys=\{homeKeys\(page\)\}/, "the rows come from the mapping, by page");
+  assert.match(c, /keys=\{homeKeys\(page, card\)\}/, "the rows come from the mapping, by page (and card, where a page has two)");
 });
 
 test("SC2 the rows in the mapping's order; a viewer sees values only; unread and missing say so", { skip: NO_UI_DEPS }, async () => {
@@ -82,4 +82,24 @@ test("SC4 Decision Journal: OWNER_CORRECTIONS and METRIC_REBUTTAL on the journal
   const ro = FS1.switches.filter((r) => ["OWNER_CORRECTIONS", "METRIC_REBUTTAL"].includes(r.key) && r.read_only).map((r) => r.key);
   const h = await html({ d: FS1, keys: ["OWNER_CORRECTIONS", "METRIC_REBUTTAL"] });
   for (const k of ro) assert.doesNotMatch(h, new RegExp(`aria-label="[^"]*\\(${k}\\)"`), `${k} is read only: no control`);
+});
+
+test("SC5 Omega: its two cards (Entry orders, Position Manager) sit on a Setup tab of their own, off the terminal view; all 13 rows left Master Switch", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const p = read("workers/xauusd-nexus-dashboard/ui/src/pages/Omega.tsx");
+  // The Setup tab strip has a Switches tab, and the deep link (#setup/switches or #/omega/setup/switches) opens it.
+  assert.match(p, /\["switches", "Switches"\]\] as const\)\.map/);
+  assert.ok(p.includes(String.raw`/^#(?:\/omega\/)?setup(?:\/(engine|profile|connection|switches))?$/`), "the deep link");
+  // Both cards render only on that tab, one above the other, and nowhere else on the page.
+  assert.match(p, /\{setupTab === "switches" \? \(\n\s+<div id="omega-setup-switches" className="flex flex-col gap-4">\n\s+<SwitchCard page="omega" card="Entry orders" id="omega-entry-switches" title="Entry orders" \/>\n\s+<SwitchCard page="omega" card="Position Manager" id="omega-pm-switches" title="Position Manager" \/>/);
+  assert.equal(p.match(/<SwitchCard /g).length, 2);
+  assert.deepEqual(u.homeKeys("omega", "Entry orders"), ["limit_first", "limit_first_conf", "limit_supersede", "LIMIT_FIRST_DISCIPLINE_MODE"]);
+  assert.deepEqual(u.homeKeys("omega", "Position Manager"), ["profit_lock_gate", "change_thresholds", "pm_fast_1m", "reentry_1m", "cd_gate", "zone_mgmt", "zone_sd", "PM_LINES_OFF", "PM_REFUSAL_THROTTLE_MODE"]);
+  assert.equal(u.homeKeys("omega").length, 13);
+  for (const k of u.homeKeys("omega")) {
+    assert.equal(u.onMaster(k), false, k);
+    assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === k), k);
+  }
+  // Master Switch's "On their cards" link opens the Setup tab straight away.
+  assert.ok(u.SWITCH_HOMES.filter((h) => h.page === "omega").every((h) => h.href === "/#/omega/setup/switches"));
 });

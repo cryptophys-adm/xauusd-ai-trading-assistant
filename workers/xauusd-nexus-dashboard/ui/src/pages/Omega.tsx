@@ -33,6 +33,7 @@ import { KeyZoneBands } from "../lib/keyZoneBands";
 import { appliedNotes, engineDefaultsFor } from "../lib/engineDefaults";
 import { ZonesPrimitive, type ChartZone } from "../lib/zones-primitive";
 import { CreatedCell, IntentCards, IntentEntry, SignalRows } from "../components/OmegaZone";
+import SwitchCard from "../components/SwitchCard";
 import { brokerToFeed, CHART_LABEL, chartScaleCaption, gmt7Crosshair, gmt7Tick, knownFeedBasis, positionLines, restingLimit, signalZoneOf, zoneToFeed, type Zone } from "../lib/entryZone";
 
 /**
@@ -54,6 +55,7 @@ interface Candle {
 }
 
 type Mt5Tf = "M5" | "M15" | "H1" | "H4" | "D1";
+type SetupTab = "engine" | "profile" | "connection" | "switches";
 type ToolboxTab = "trade" | "history" | "intents" | "state_machine" | "tca_sor" | "events";
 // The account's gold symbol (owner 2026-11-19, universal): found automatically by OmegaExecutor 1.19 on any broker, by its
 // contract and its price against the reference gold price; a typed name is only a hint tried first, under the same checks.
@@ -522,10 +524,11 @@ export default function Omega() {
   const [updatedAt, setUpdatedAt] = useState<string>("—");
 
   // MT5 Web Terminal & Separated Setup Mode UI state
-  // A deep link (the profile agent's Telegram line): #setup/profile opens Setup → Risk profile.
-  const hashTab = typeof window !== "undefined" ? (window.location.hash.match(/^#setup(?:\/(engine|profile|connection))?$/) ?? null) : null;
+  // A deep link (the profile agent's Telegram line): #setup/profile opens Setup → Risk profile. Inside Nexus's hash
+  // router the same tabs open from #/omega/setup/<tab>, e.g. #/omega/setup/switches (Master Switch's "On their cards").
+  const hashTab = typeof window !== "undefined" ? (window.location.hash.match(/^#(?:\/omega\/)?setup(?:\/(engine|profile|connection|switches))?$/) ?? null) : null;
   const [viewMode, setViewMode] = useState<"terminal" | "setup">(hashTab ? "setup" : "terminal");
-  const [setupTab, setSetupTab] = useState<"engine" | "profile" | "connection">((hashTab?.[1] as "engine" | "profile" | "connection" | undefined) ?? "engine");
+  const [setupTab, setSetupTab] = useState<SetupTab>((hashTab?.[1] as SetupTab | undefined) ?? "engine");
   // On a phone the Market Watch column folds above the chart (owner 2026-11-18: MT5 layout, no horizontal scroll).
   const [dockOpen, setDockOpen] = useState(false);
   const [mt5Tf, setMt5Tf] = useState<Mt5Tf>("M15");
@@ -2577,7 +2580,7 @@ export default function Omega() {
         className="flex flex-col gap-4 rounded-xl border border-white/10 bg-panel p-3.5 transition sm:p-4"
       >
         <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Setup sections">
-          {([["engine", "Engine"], ["profile", "Risk profile"], ["connection", "Connection & EA"]] as const).map(([key, label]) => (
+          {([["engine", "Engine"], ["profile", "Risk profile"], ["connection", "Connection & EA"], ["switches", "Switches"]] as const).map(([key, label]) => (
             <button key={key} type="button" role="tab" aria-selected={setupTab === key} id={`setup-tab-${key}`} onClick={() => setSetupTab(key)}
               className={`rounded-lg border px-3 py-1.5 text-[12px] font-semibold transition ${setupTab === key ? "border-white/30 bg-white/8 text-fg" : "border-white/10 bg-black/30 text-fg-2 hover:text-fg"}`}>
               {label}
@@ -2601,7 +2604,7 @@ export default function Omega() {
         ) : null}
 
         {/* Step 2, 3, 4: 3-Column Configuration Panels */}
-        <div className={`grid gap-4 ${setupTab === "connection" ? "md:grid-cols-2" : "max-w-xl"}`}>
+        <div className={`grid gap-4 ${setupTab === "connection" ? "md:grid-cols-2" : setupTab === "switches" ? "" : "max-w-xl"}`}>
           {setupTab === "connection" ? (
           <Panel
             title="Broker connection"
@@ -3106,6 +3109,15 @@ export default function Omega() {
               <dt className="text-slate-500">Bridge version</dt><dd className="mono text-slate-400">{br.bridge_version || "—"}</dd>
             </dl>
           </Panel>
+          ) : null}
+
+          {/* Omega's switches (owner 2026-12-11: on a separate Setup tab, off the terminal view). Full width, one card
+              above the other: the shared SwitchCard, so the same rows, confirm and single write as System › Master Switch. */}
+          {setupTab === "switches" ? (
+          <div id="omega-setup-switches" className="flex flex-col gap-4">
+            <SwitchCard page="omega" card="Entry orders" id="omega-entry-switches" title="Entry orders" />
+            <SwitchCard page="omega" card="Position Manager" id="omega-pm-switches" title="Position Manager" />
+          </div>
           ) : null}
         </div>
       </div>
