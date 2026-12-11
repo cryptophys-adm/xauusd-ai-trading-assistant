@@ -200,7 +200,7 @@ test("LQ5c B19's level moves: grouped by action, each move's time in New York, U
   for (const t of textOf(panel)) assert.doesNotMatch(t, /\d\.\d/, t);
 });
 
-test("LQ5d LENS_LEVEL_READINGS off (the seed's answer): the level moves and the skip say so, with the way to Feature switches; on: no off text; no not-yet wording anywhere", { skip: NO_UI_DEPS }, async () => {
+test("LQ5d LENS_LEVEL_READINGS off (the seed's answer): the level moves and the skip say so, with the way to the page's own switch card; on: no off text; no not-yet wording anywhere", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
   // The fixture is the seed's answer with the switch off (test/liquidity-view.test.mjs LV1): level_moves null, the skip
   // recorded by the entry council but never scored.
@@ -211,17 +211,19 @@ test("LQ5d LENS_LEVEL_READINGS off (the seed's answer): the level moves and the 
   const off = await page(OFF);
   clean(off);
   const op = effects(off);
-  // The level moves: the heading and its hint as when filled, then the off line in grey and the link to the switch.
+  // The level moves: the heading and its hint as when filled, then the off line in grey and the way to the switch: the
+  // page's own card (owner 2026-12-11), never Master Switch.
   assert.match(op, /Level moves<span tabindex="0" role="note" aria-label="Each row is a protective lock/, "the heading with its hint");
-  assert.match(op, /<span class="min-w-0 text-\[12px\] text-off">Not recorded: LENS_LEVEL_READINGS is off\.<\/span><a href="\/#\/switches" [^>]*>(?:<svg(?:(?!<\/svg>).)*<\/svg>)Master Switch<\/a>/s, "the off line in grey, the link to Master Switch");
-  assert.equal((op.match(/href="\/#\/switches"/g) ?? []).length, 1);
+  assert.match(op, /<span class="min-w-0 text-\[12px\] text-off">Not recorded: LENS_LEVEL_READINGS is off\.<\/span><a href="\/#\/liquidity" data-switches-link="true" [^>]*>(?:<svg(?:(?!<\/svg>).)*<\/svg>)Switches<\/a>/s, "the off line in grey, the way to the page's switch card");
+  assert.equal((op.match(/data-switches-link/g) ?? []).length, 1);
+  assert.ok(!op.includes('href="/#/switches"') && !op.includes("Master Switch"), "not Master Switch");
   // The skip: not scored, the switch named, in grey; never an outcome colour.
   assert.match(op, /<td[^>]*>skip<\/td>(?:(?!<\/tr>).)*<td[^>]*>1<\/td>(?:(?!<\/tr>).)*class="chip border-white\/10 bg-white\/4 text-fg-2">not scored<\/span><span class="text-muted">LENS_LEVEL_READINGS off<\/span>/s);
   for (const t of ["ladder lock", "No level move in the last 7 days.", "Not scored yet", "Not in this answer"]) assert.ok(!op.includes(t), `off: no "${t}"`);
   assert.ok(op.includes("Position Manager actions") && op.includes("target moved"), "the Position Manager's actions unchanged");
   // On: no off text; the level moves table, or its own Empty when none; a skip not yet scored waits without a time.
   const on = await page(LIQ), none = await page(u.merged(LIQ, { effects: { level_moves: [] } })), unscored = await page(u.merged(LIQ, u.SKIP_UNSCORED));
-  for (const html of [on, none, unscored]) { clean(html); assert.ok(!html.includes("LENS_LEVEL_READINGS") && !html.includes('href="/#/switches"'), "on: no off text"); }
+  for (const html of [on, none, unscored]) { clean(html); assert.ok(!html.includes("LENS_LEVEL_READINGS") && !html.includes("data-switches-link"), "on: no off text"); }
   assert.ok(effects(on).includes("past a lens B level") && effects(on).includes("ladder lock"), "on: the level moves table");
   assert.ok(effects(none).includes("No level move in the last 7 days."), "on, none: its Empty");
   assert.match(effects(unscored), /<td[^>]*>skip<\/td>(?:(?!<\/tr>).)*Not scored yet<\/span><span[^>]*>Each skip is scored once its outcome is known\.<\/span>/s);

@@ -183,3 +183,27 @@ test("SC9 Supply & Demand: its 11 rows (a large page, so a tab) on Setup beside 
     assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === k), k);
   }
 });
+
+test("SC10 Liquidity: its 4 rows (a small page, so a card) under the heading, in every state of the page; the off line scrolls to it; all left Master Switch", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const p = read("workers/xauusd-nexus-dashboard/ui/src/pages/Liquidity.tsx");
+  assert.match(p, /import SwitchCard from "\.\.\/components\/SwitchCard";/);
+  assert.equal(p.match(/<SwitchCard /g).length, 1);
+  assert.match(p, /const switches = <SwitchCard page="liquidity" id=\{SWITCHES_ID\} title="Switches" \/>;/);
+  // Page draws it right under the heading; the unread state and LiquidityView's two states all pass it on, and
+  // LiquidityView is called as a function, so the page root stays one Page and the card is not remounted.
+  assert.match(p, /\{heading\}\{switches\}\{children\}/);
+  assert.equal(p.match(/<Page heading=\{[^]*?\} switches=\{switches\}>/g).length, 3);
+  assert.match(p, /return LiquidityView\(\{ d: liquidity\.data,[^]*?switches \}\);/);
+  assert.doesNotMatch(p, /<LiquidityView /);
+  // The LENS_LEVEL_READINGS off line: Switches, scrolling to the card's title; no link to Master Switch is left.
+  assert.match(p, /document\.getElementById\(`\$\{SWITCHES_ID\}-title`\)\?\.scrollIntoView/);
+  assert.doesNotMatch(p, /href="\/#\/switches"/);
+  const keys = ["LIQUIDITY_WITNESS", "LENS_ROOM_LINE", "LENS_LEVEL_READINGS", "SL_LIQUIDITY_BUFFER_MODE"];
+  assert.deepEqual(u.homeKeys("liquidity"), keys);
+  assert.ok(keys.length < 8, "a card: under 8 rows and one card");
+  for (const k of keys) {
+    assert.equal(u.onMaster(k), false, k);
+    assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === k), k);
+  }
+});
