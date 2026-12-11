@@ -8,6 +8,8 @@ import { CHIP, T, TEXT, rgba, type Tone } from "../lib/tokens";
 import { GATING_READS, arr, intelGet, num, obj, str } from "../lib/intel";
 import { confirmText, errorWords, isTokens, optionsOf, rowOf, valueText, type SwitchRow, type SwitchValue } from "../lib/featureSwitches";
 import { gmt7ClockOf, utcClockOf } from "../lib/entryZone";
+import { homeOf } from "../lib/switchHomes";
+import SwitchCard from "../components/SwitchCard";
 import {
   AMD_IDS, ICT_IDS, PRE_IDS, CONTROL_HINT, CONTROL_ROUTES, ERA_WARNING, EV_WARNING, GATE_IDS, GUARD_IDS, MODE_LIST, NODE_BY_ID, OWNER_ONLY, QUORUM_PROMPT_MISMATCH, STAGES, STATE_TONE, STATE_WORD,
   WHERE_HINT, WHERE_TEXT, clockPair, directional, eaLine, eaSide, edgeOf, freshOf, leanTone, omegaSetting, omegaValueError, overallOf, pct, resultOf, sendChange,
@@ -40,8 +42,13 @@ export type Initial = { sel?: string | null; mode?: string; view?: "list" | "gra
   /** Item 7: the witness-weights editor's state on screen (the render check's views of the draft, the impact and the confirm). */
   /** Gating polish: the Quorum panel's tab on screen (default "rule"; the editor's state opens "weights"). */
   tab?: QuorumTab;
+  /** Risk Gates' page tab on screen (owner 2026-12-11: the switches on a Setup tab of their own); `fs` holds the card's payload. */
+  page?: GatingTab; fs?: unknown;
   weights?: { edit?: boolean; draft?: Record<string, number>; locked?: string[]; days?: number; preview?: any; impact?: any; confirm?: boolean; error?: string; status?: Status } | null };
 /** `weights`: GET /api/weighting/engine's body for the Quorum node's read-only section (undefined while loading; `weightsError` when the read failed). */
+export type GatingTab = "pipeline" | "setup";
+/** #/gating/setup opens Setup (Master Switch's "On their cards" and a node's "changes on Setup" link). */
+export const gatingTabOfHash = (hash: string): GatingTab => (/^#\/gating\/setup(?:$|\/)/.test(hash) ? "setup" : "pipeline");
 export type ViewProps = { d: any; canControl?: boolean; poll?: Poll; unread?: boolean; initial?: Initial; onSaved?: () => void; fetchImpl?: typeof fetch; weights?: any; weightsError?: string | null };
 
 const STAGE_TITLE: Record<StageId, string> = Object.fromEntries(STAGES.map((s) => [s.id, `${s.n} ${s.title}`])) as Record<StageId, string>;
@@ -580,6 +587,14 @@ function QuorumExtra({ g }: { g: any }) {
   );
 }
 
+/** Where an FS1 switch is changed now: its page's card once moved there (lib/switchHomes.ts), else Master Switch. */
+function fs1Home(k: string): { text: string; hint: string; href: string; link: string } {
+  const h = homeOf(k);
+  if (!h?.moved) return { text: WHERE_TEXT.fs1_page, hint: WHERE_HINT.fs1_page, href: "/#/switches", link: "Master Switch" };
+  const link = h.page === "gating" ? "Setup" : h.label;
+  return { text: `FS1: changes on ${link}`, hint: `An FS1 switch the owner changes on ${h.page === "gating" ? "this page's Setup tab" : `the ${h.label} page`}; shown read only here.`, href: h.href, link };
+}
+
 function SettingsSection({ def, g, canControl, unread, initial, onSaved, fetchImpl }: { def: NodeDef; g: any; canControl: boolean; unread: boolean; initial?: Initial; onSaved?: () => void; fetchImpl?: typeof fetch }) {
   const list = def.settings(g);
   if (!list.length) return null;
@@ -591,7 +606,7 @@ function SettingsSection({ def, g, canControl, unread, initial, onSaved, fetchIm
           : (
             <div key={s.k} className="rounded-lg border border-white/5 bg-black/20 px-3 py-2">
               <div className="flex flex-wrap items-center gap-2"><span className="mono text-[12px] text-fg">{s.k}</span><span className="mono text-[12px] text-fg-2">{s.v}</span>{s.era ? <EraTag /> : null}</div>
-              {s.where ? <div className="mt-1.5 flex flex-wrap items-center gap-1.5"><Chip tone={s.where === "config" ? "off" : "plain"} className={SMALL_CHIP}>{WHERE_TEXT[s.where]}</Chip><Hint text={WHERE_HINT[s.where]} />{s.where === "fs1_page" ? <a href="/#/switches" className="text-[11px] text-ok underline decoration-white/20">Master Switch</a> : s.where === "omega_page" ? <a href="/#/omega" className="text-[11px] text-ok underline decoration-white/20">Omega</a> : null}</div> : null}
+              {s.where ? <div className="mt-1.5 flex flex-wrap items-center gap-1.5"><Chip tone={s.where === "config" ? "off" : "plain"} className={SMALL_CHIP}>{s.where === "fs1_page" ? fs1Home(s.k).text : WHERE_TEXT[s.where]}</Chip><Hint text={s.where === "fs1_page" ? fs1Home(s.k).hint : WHERE_HINT[s.where]} />{s.where === "fs1_page" ? <a href={fs1Home(s.k).href} className="text-[11px] text-ok underline decoration-white/20">{fs1Home(s.k).link}</a> : s.where === "omega_page" ? <a href="/#/omega" className="text-[11px] text-ok underline decoration-white/20">Omega</a> : null}</div> : null}
             </div>
           ))}
       </div>
@@ -1733,6 +1748,14 @@ export function GatingView({ d, canControl = false, poll, unread: unreadIn = fal
   const [mode, setMode] = useState<string>(initial?.mode ?? str(obj(g?.thresholds)?.mode_in_force) ?? "intraday");
   const [view, setView] = useState<"list" | "graph">(initial?.view ?? "list");
   const [sel, setSel] = useState<string | null>(initial?.sel ?? null);
+  const [page, setPage] = useState<GatingTab>(initial?.page ?? (typeof window === "undefined" ? "pipeline" : gatingTabOfHash(window.location.hash)));
+  useEffect(() => {
+    const on = () => setPage(gatingTabOfHash(window.location.hash));
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+  // The tab writes its own hash without a hashchange, so the next "changes on Setup" link opens it again.
+  const pick = (t: GatingTab) => { setPage(t); if (typeof window !== "undefined") window.history.replaceState(null, "", t === "setup" ? "#/gating/setup" : "#/gating"); };
   const ws = useMemo(() => witnessesOf(g), [g]);
   const live = str(obj(g?.thresholds)?.mode_in_force);
   const owner = canControl && !unread;
@@ -1747,6 +1770,15 @@ export function GatingView({ d, canControl = false, poll, unread: unreadIn = fal
   return (
     <Page>
       <Heading g={g} canControl={owner} unread={unread} />
+      <div role="tablist" aria-label="Risk Gates" className="inline-flex w-fit gap-0.5 rounded-lg border border-white/10 bg-black/30 p-0.5">
+        {(["pipeline", "setup"] as const).map((t) => <button key={t} type="button" role="tab" id={`gating-tab-${t}`} aria-selected={t === page} onClick={() => pick(t)}
+          className={clsx("h-11 rounded-md px-3.5 text-[12.5px] font-semibold sm:h-8", t === page ? "bg-white/10 text-fg ring-1 ring-white/20" : "text-fg-2 hover:text-fg")}>{t === "pipeline" ? "Pipeline" : "Setup"}</button>)}
+      </div>
+      {page === "setup" ? (
+        // Risk Gates' switches (owner 2026-12-11: a tab of their own on a large page; 17 rows): the shared SwitchCard, so the
+        // same rows, confirm and single write as System › Master Switch. The node panels still show each rule's switch.
+        <SwitchCard page="gating" id="gating-switches" title="Gate switches" fs={initial?.fs} />
+      ) : (<>
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-[12px] text-fg-2">Thresholds for</span>
         <div role="tablist" aria-label="Thresholds for" className="inline-flex flex-wrap gap-0.5 rounded-lg border border-white/10 bg-black/30 p-0.5">
@@ -1775,6 +1807,7 @@ export function GatingView({ d, canControl = false, poll, unread: unreadIn = fal
         <div className={clsx(view === "list" ? "block md:hidden" : "hidden")}><ListView g={g} mode={mode} unread={unread} sel={sel} onSelect={setSel} ws={ws} weights={weights} /></div>
       </section>
       {sel ? <SidePanel sel={sel} g={g} mode={mode} canControl={owner} unread={unread} initial={initial} onClose={() => setSel(null)} onSaved={onSaved} fetchImpl={fetchImpl} ws={ws} weights={weights} weightsError={weightsError} /> : null}
+      </>)}
     </Page>
   );
 }
