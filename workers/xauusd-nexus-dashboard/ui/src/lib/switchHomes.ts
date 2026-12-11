@@ -25,7 +25,7 @@ export type SwitchHome = {
 export const SWITCH_HOMES: readonly SwitchHome[] = [
   { page: "", label: "War Room", href: "/#/", card: "Controls", moved: true,
     keys: ["ENTRY_ZONE_MODE", "LIMIT_SIGNAL_MODE", "LIMIT_RR_MODE", "LIMIT_TP_MAX_R", "TREND_CONTINUATION_MODE"] },
-  { page: "councils", label: "Councils", href: "/#/councils", card: "Councils", moved: false, keys: ["CFC_MODE"] },
+  { page: "councils", label: "Councils", href: "/#/councils", card: "Councils", moved: true, keys: ["CFC_MODE"] },
   { page: "audit", label: "Decision Journal", href: "/#/audit", card: "Corrections", moved: false, keys: ["OWNER_CORRECTIONS", "METRIC_REBUTTAL"] },
   { page: "omega", label: "Omega", href: "/#/omega", card: "Entry orders", moved: false,
     keys: ["limit_first", "limit_first_conf", "limit_supersede", "LIMIT_FIRST_DISCIPLINE_MODE"] },
@@ -64,6 +64,9 @@ const HOME_OF = new Map<string, SwitchHome>(SWITCH_HOMES.flatMap((h) => h.keys.m
 
 /** The card a row lives on (null for a master row or a key not in the mapping). */
 export const homeOf = (key: string): SwitchHome | null => HOME_OF.get(key) ?? null;
+
+/** Every key a page's cards hold, in the mapping's order (components/SwitchCard.tsx). */
+export const homeKeys = (page: string): string[] => SWITCH_HOMES.filter((h) => h.page === page).flatMap((h) => [...h.keys]);
 
 /** A row shown on Master Switch: a master row, a row whose page has no card yet, or a key the mapping does not know. */
 export function onMaster(key: string): boolean {
