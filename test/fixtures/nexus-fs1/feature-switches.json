@@ -1752,7 +1752,8 @@
       "emergency_stop": false,
       "read_only": false,
       "write": "feature-switch",
-      "effective": {
+      "effective": "pm_shadow=record",
+      "effective_surfaces": {
         "pm_shadow": {
           "requested": "record",
           "effective": "record",
