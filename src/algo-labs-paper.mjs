@@ -1590,7 +1590,7 @@ export async function algoLabsPaperStep(env, { now = Date.now(), evalBundle = nu
           // Record only (xauusd#903): the market's noise at entry (src/algo-labs-noise.mjs). Nothing reads it to decide.
           ...(bundle.noise ? { noise: bundle.noise } : {}),
           // Record only (2026-12-11): the evaluation at entry, stored once and never rewritten (src/algo-labs-entry-snapshot.mjs).
-          entry_snapshot: algoEntrySnapshot(ev),
+          entry_snapshot: algoEntrySnapshot(ev, bundle.entryContext ?? null),
         });
         const riskPct = r2((ev.plan.risk_pct ?? 0.5) * (summary.equity_throttle?.multiplier ?? 1));
         const ins = await db

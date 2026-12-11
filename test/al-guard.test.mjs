@@ -39,7 +39,7 @@ test("ALG-1 the surface: guard in AL_INTEGRATION, code default off, on-path buil
   assert.equal(parseAlIntegration(row.config_value).pm_shadow, "record");
   const w = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8").match(/^\s*"AL_INTEGRATION":\s*"([^"]*)"/m);
   assert.equal(ag.alGuardMode({ AL_INTEGRATION: w?.[1] }), "record", "the wrangler value parses to guard=record");
-  assert.ok(row.values.includes("guard=on") && row.accepts("pm_shadow=record,guard=record"));
+  assert.ok(row.values.includes("guard=on") && row.accepts("pm_shadow=record,guard=record,filter=record"));
   assert.equal(Object.keys(ENGINE_CODE).some((m) => /al-guard|algo-labs|decision-engine/.test(m)), false);
   assert.deepEqual([ENGINE_CODE_HASH.slice(0, 8), ENGINE_BEHAVIOUR_HASH.slice(0, 8)], ["e240305d", "88a589e8"]);
   assert.deepEqual([...ag.AL_GUARD_CHECK_IDS], ["al_veto_side", "al_hard_block"]);
