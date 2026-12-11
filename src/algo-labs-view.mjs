@@ -13,6 +13,8 @@ import { openingRanges, rangeBreakout, sessionRangeReading, h1AtrOf15 } from "./
 import { dsEvidence } from "./zone-types.mjs";
 import { readAlgoLabsPaperSummary, algoLabsPaperStep, stepActivePaperOnTick, algoPaperEntryBlock, algoSelfDefenseBlock, rFormOf } from "./algo-labs-paper.mjs";
 import { alIntegrationEffectiveOf } from "./al-integration.mjs";
+import { alLevelsMode, writeAlLevelsSnapshot } from "./al-levels.mjs";
+import { alLevelsSnapshotFrom } from "./al-levels-snapshot.mjs";
 import { algoNoiseReading } from "./algo-labs-noise.mjs";
 
 export const ALGO_LABS_VIEW_SCHEMA = "cryptophys.algo-labs-view.v1";
@@ -751,6 +753,9 @@ export async function runAlgoLabsPaperCron(env, { now = Date.now(), liveTick = n
     // RFC #943 stage A (AL_INTEGRATION pm_shadow; off reads nothing): Algo Labs' management rules as a counterfactual
     // on Omega's open positions, from this run's context (scale-free inputs only); R-only rows, never a command.
     const shadow = await runAlPmShadow(env, { now, context: { veto_side: ctx.evalRes?.veto_side ?? null, trend5m: ctx.contextRecord.trend_signals.reading ?? null } });
+    // RFC #943 AL_INTEGRATION levels (off writes nothing): this run's zones, structure levels and PDH/PDL as a bar-close
+    // snapshot the strategy inputs read at the 15m close (src/al-levels.mjs), so the decision builds no Algo Labs frame.
+    if (alLevelsMode(env) !== "off") await writeAlLevelsSnapshot(env, alLevelsSnapshotFrom({ frame5m: ctx.frame5m, frame15m: ctx.frame15m, frame1h: ctx.frame1h, pdh: ctx.pdh, pdl: ctx.pdl, barCloseMs: ctx.closed5m.at(-1)?.close_ms ?? null, now }));
     return { ...step, ...(modeState.warning ? { mode_warning: modeState.warning } : {}), ...(shadow.status !== "off" && shadow.status !== "idle" ? { pm_shadow: shadow } : {}) };
   } catch (e) {
     return { status: "failed", error: e instanceof Error ? e.message : String(e) };

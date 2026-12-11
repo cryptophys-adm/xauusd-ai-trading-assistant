@@ -107,6 +107,7 @@ import { lensKnobs, readLensState } from "./lens-policy.mjs";
 import { mizanCard, mizanNow, mizanKnobs, readMizanState, mizanParityState, mizanIdentityPinned, recordMizanReading, MIZAN_PROMPT } from "./mizan-witness.mjs";
 import { readLiquidityState, sweepFor, LIQUIDITY_STATE_FRESH_MS, SWEEP_WITH_MAX_AGE_MIN } from "./liquidity-lens.mjs";
 import { RANGE_GATED_AGENTS, isRanging } from "./htf-cells.mjs";
+import { alLevelsMode, alLevelsInputsOf, alLevelsStamp } from "./al-levels.mjs";
 import { preCouncilGatesMode, preCouncilFacts, preCouncilGates, withPreGateChecks, bothSidesOnly, preGatesStamp, preGatesLine } from "./pre-council-gates.mjs";
 import { modeShadowEvidence, writeShadowPlans } from "./mode-shadow.mjs";
 import { shadowRecordOf, sideRecord, writeShadowRecords } from "./mode-shadow-record.mjs";
@@ -1340,6 +1341,8 @@ function fallbackText({ stance, quorum, strategy, overruled, reason }) {
 /** Reads every witness and the context. Never throws for a missing source. */
 export async function loadDecisionInputs(env, { now = Date.now() } = {}) {
   const safe = async (fn, fb = null) => { try { return await fn(); } catch { return fb; } };
+  // AL_INTEGRATION levels: loadStrategyInputs reads the Algo Labs snapshot at or before the 15m close at `now` (the run's
+  // own close: every other input is read as of `now` too).
   const inputs = await loadStrategyInputs(env, { now });
   const strategy = await safe(async () => buildStrategy(inputs));
   const macro = await safe(() => readMacroRoom(env.DB, { now }));
@@ -2644,6 +2647,13 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
     let record = buildDecisionRecord({ key, barClose: closeIso, loaded: data, assessment, council, previous, now, decidedAt: new Date(clock()).toISOString(), env, calibration });
     // Z5: the decision-side zone rules the breaker held for this decision ([{ rule, by }]); absent when none.
     if (zoneHeld.length) record.zone_rules_held = zoneHeld;
+    // AL_INTEGRATION levels (RFC #943, src/al-levels.mjs): the Algo Labs levels the inputs carried at this close, price-free
+    // (counts per kind, each level in ATR from price); under "on" they are among the key levels (joined), under "record"
+    // nothing read them. "off": nothing read, nothing added.
+    const alLevelsM = alLevelsMode(env);
+    if (alLevelsM !== "off") {
+      try { const al = alLevelsStamp(data.inputs?.alLevels ?? alLevelsInputsOf(null, { mode: alLevelsM }), { price: record.strategy?.price ?? null, atrH1: record.strategy?.atr_h1 ?? null, keyLevels: record.key_levels }); if (al) record.al_levels = al; } catch { /* the record as before */ }
+    }
     // PRE_COUNCIL_GATES_MODE record/on: each gate's state, the side(s) it holds, would_hold and the council call on removes.
     if (preGates) { const pg = preGatesStamp(preGates, { mode: preMode, before: guardsBefore, stance: record.stance, councilSkipped: Boolean(council?.skipped), skipEnabled: councilSkipBlockedEnabled(env) }); if (pg) record.pre_gates = pg; }
     // RFC2c (src/execution-gating.mjs): the execution-gating record (price-free), and under LIMIT_FIRST_DISCIPLINE_MODE "on"

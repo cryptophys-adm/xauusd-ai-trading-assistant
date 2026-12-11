@@ -45,6 +45,7 @@ import { setupType } from "./level-readers.mjs";
 import { orderImbalance } from "./producer/m5-orderbook.mjs";
 import { orbLevelsMode, orbLevelsModes } from "./opening-range.mjs";
 import { smcZoneAheadMode, smcObInputs, smcObLevels, smcObReading } from "./smc-zone-ahead.mjs";
+import { readAlLevels, alRawLevels, closeAtOrBefore } from "./al-levels.mjs";
 import { keyLevelZoneTypesMode, zoneWords, typedZones, withZoneAhead, zoneSourcesList, zoneSourcesOffMode, zoneSourcesModes, sdLevelsMode, sdLevelsModes, sdModeOf } from "./zone-types.mjs";
 
 export const STRATEGY_VERSION = "cryptophys.strategy-engine.v1";
@@ -521,7 +522,7 @@ export function keyLevelChartsOf({ env = null, h1Snapshot = null, m15Snapshot = 
  * Pure: the strategy from the four War Rooms (every agent's bias), News Daily, the 1H and 15m HUD
  * snapshots, the latest confirmations and the closed 1H and 15m bars.
  */
-export function buildStrategy({ rooms = {}, news = null, macro = null, macroScore = null, mode = null, tradingMode = null, env = null, h1Snapshot = null, m15Snapshot = null, h4Snapshot = null, d1Snapshot = null, w1Snapshot = null, confirmations = null, h1Bars = [], m15Bars = [], h4Bars = [], d1Bars = [], w1Bars = [], h1Chain = null, calendar = null, releases = [], m5Price = null, patternCalibration = null, modes = null, brokerLiquidity = null, harmonicPrz = null, smcOb = null, harmonicNav = null, harmonic1m = null, klsBars = null, sink = null, now = Date.now() } = {}, params = STRATEGY_PARAMS) {
+export function buildStrategy({ rooms = {}, news = null, macro = null, macroScore = null, mode = null, tradingMode = null, env = null, h1Snapshot = null, m15Snapshot = null, h4Snapshot = null, d1Snapshot = null, w1Snapshot = null, confirmations = null, h1Bars = [], m15Bars = [], h4Bars = [], d1Bars = [], w1Bars = [], h1Chain = null, calendar = null, releases = [], m5Price = null, patternCalibration = null, modes = null, brokerLiquidity = null, harmonicPrz = null, smcOb = null, harmonicNav = null, harmonic1m = null, alLevels = null, klsBars = null, sink = null, now = Date.now() } = {}, params = STRATEGY_PARAMS) {
   const P = params === STRATEGY_PARAMS ? params : { ...STRATEGY_PARAMS, ...params };
   const LEAN = P.lean, MIN_RRR = P.min_rrr, MIN_CONFIDENCE = P.min_confidence;
   const layers = Object.fromEntries(["D1", "H4", "H1", "M15"].map((k) => [k, roomLayer(k, rooms[k], now)]));
@@ -556,7 +557,12 @@ export function buildStrategy({ rooms = {}, news = null, macro = null, macroScor
   // PR-H5: under HARMONIC_1M_PRZ_MODE "on" (the inputs' harmonic1m.mode) the fresh gated 1m PRZ (with microstructure) and
   // a fresh confirmed 1m reversal's T1/T2 join the raw key levels (src/harmonic-1m-prz.mjs); "record" and "off" add none.
   const m1Levels = harmonic1mLevels(harmonic1m);
-  const { reading: keyLevelReading, harmonic: harmonicPrzReading } = buildKeyLevelsWithHarmonic({ ...keyLevelArgs({ env, h1Snapshot, m15Snapshot, h4Snapshot, d1Snapshot, w1Snapshot, h1Bars, m15Bars, h4Bars, d1Bars, w1Bars, releases, patternCalibration, modes, price, atrH1, brokerLiquidity, harmonicPrz, navTargets, m1Levels }), ...(smcOb?.mode === "on" ? { smcOb: smcObLevels(smcOb.zones) } : {}) });
+  // AL_INTEGRATION levels (RFC #943, owner 2026-12-11; src/al-levels.mjs): under "on" (the inputs' alLevels.mode) Algo
+  // Labs' zones, structure levels and PDH/PDL from its bar-close snapshot join the raw key levels here, where the SMC OB,
+  // navigator and 1m PRZ levels join: every plan, the guardrails and the recorded key levels read the clustered zones, so
+  // the entry, the stop and the targets use them like any other source. "record" and "off" add none: the reading as before.
+  const alRaw = alRawLevels(alLevels);
+  const { reading: keyLevelReading, harmonic: harmonicPrzReading } = buildKeyLevelsWithHarmonic({ ...keyLevelArgs({ env, h1Snapshot, m15Snapshot, h4Snapshot, d1Snapshot, w1Snapshot, h1Bars, m15Bars, h4Bars, d1Bars, w1Bars, releases, patternCalibration, modes, price, atrH1, brokerLiquidity, harmonicPrz, navTargets, m1Levels }), ...(smcOb?.mode === "on" ? { smcOb: smcObLevels(smcOb.zones) } : {}), ...(alRaw.length ? { alLevels: alRaw } : {}) });
   // KEY_LEVEL_SET (src/key-level-set.mjs; the mode travels in the inputs as modes.keyLevelSet, else env): "smc_ict" puts
   // the SMC/ICT set in force (the reading, every plan and TP1 by D2); "record" builds it beside today's reading, which
   // stays in force byte for byte; "all" builds nothing.
@@ -702,7 +708,7 @@ export async function liveM5Inputs(env, { now = Date.now(), context = null } = {
 }
 
 /** Reads the rooms, News Daily, the latest 1H and 15m HUD snapshots and bars: the strategy's inputs. */
-export async function loadStrategyInputs(env, { now = Date.now(), m5Context = null } = {}) {
+export async function loadStrategyInputs(env, { now = Date.now(), m5Context = null, closeMs = null } = {}) {
   const safe = async (fn) => { try { return await fn(); } catch { return null; } };
   const db = env.DB;
   const [d1, h4, h1, m15, news, h1Snapshot, m15Snapshot, h4Snapshot, d1Snapshot, h1Bars, m15Bars, h4Bars, d1Bars, w1Bars, w1Snapshot] = await Promise.all([
@@ -716,6 +722,9 @@ export async function loadStrategyInputs(env, { now = Date.now(), m5Context = nu
   ]);
   // PR-RFC2b-SMC: the SMC OBs of the full feed series (before the 60-bar slices below), null while SMC_ZONE_AHEAD_MODE is off.
   const smcOb = smcObSafe(env, { "15": m15Bars, "60": h1Bars, "240": h4Bars, D: d1Bars }, now);
+  // AL_INTEGRATION levels (src/al-levels.mjs): the newest Algo Labs snapshot whose 5m bar closed at or before this 15m
+  // close (at most two 5m bars older; none: unavailable). One KV read; null while the surface is "off" (nothing read).
+  const alLevels = await safe(() => readAlLevels(env, { closeMs: Number.isFinite(closeMs) ? closeMs : closeAtOrBefore(now) }));
   const live = await safe(() => liveM5Inputs(env, { now, context: m5Context }));
   // The 5m series, read once and only for the ICT trigger or the MSS witness (neither reads it while off).
   const m5Bars = ictSetupMode(env) !== "off" || mssWitnessMode(env) !== "off" ? await seriesCandles(env, "5m") : [];
@@ -780,6 +789,9 @@ export async function loadStrategyInputs(env, { now = Date.now(), m5Context = nu
     // PR-RFC2b-SMC: the SMC OBs of the full feed series (SMC_TOOLKIT, as the Structure view), only while
     // SMC_ZONE_AHEAD_MODE is not "off" (src/smc-zone-ahead.mjs); absent, the inputs are as before.
     ...(smcOb ? { smcOb } : {}),
+    // AL_INTEGRATION levels record / on: Algo Labs' levels at this close (buildStrategy reads them under "on" only);
+    // absent while the surface is "off", the inputs as before.
+    ...(alLevels ? { alLevels } : {}),
     now
   };
 }

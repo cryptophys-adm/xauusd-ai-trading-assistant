@@ -5,15 +5,16 @@
 //   pm_shadow     stage A: Omega position-management shadow (PR-ALI1)
 //   signal_stamp  stage B: the Algo Labs stamp on the EA signal (PR-ALI2)
 //   witness       stage C: the Algo Labs witness card at weight 0 (PR-ALI3)
+//   levels        Algo Labs' zones, structure levels and PDH/PDL as one more key-level source (src/al-levels.mjs)
 //
 // Each surface is "off" | "record" | "on"; the code default is "off" for every surface (an unset or empty var turns them
 // all off). An unknown surface or an unknown mode counts as "off". "on" is parsed, but no reader acts on it until the
 // owner flips a surface after its evidence gate (AL-D2a): a reader that has no "on" behaviour yet treats it as "record".
 
-export const AL_INTEGRATION_SURFACES = Object.freeze(["pm_shadow", "signal_stamp", "witness"]);
+export const AL_INTEGRATION_SURFACES = Object.freeze(["pm_shadow", "signal_stamp", "witness", "levels"]);
 export const AL_INTEGRATION_MODES = Object.freeze(["off", "record", "on"]);
 
-/** Pure: the mode of every surface from the raw var; { pm_shadow, signal_stamp, witness }, each "off" | "record" | "on". */
+/** Pure: the mode of every surface from the raw var; { pm_shadow, signal_stamp, witness, levels }, each "off" | "record" | "on". */
 export function parseAlIntegration(raw) {
   const out = Object.fromEntries(AL_INTEGRATION_SURFACES.map((k) => [k, "off"]));
   if (typeof raw !== "string") return out;
@@ -40,10 +41,11 @@ export function formatAlIntegration(parsed) {
 }
 
 /**
- * Algo Labs cockpit (owner-approved): the surfaces whose "on" code path has shipped. None yet: pm_shadow never commands
- * Omega, and signal_stamp and witness are not built, so until a stage's on-path ships "on" behaves exactly as "record".
+ * Algo Labs cockpit (owner-approved): the surfaces whose "on" code path has shipped. levels (owner 2026-12-11): its
+ * levels join the Key Level Agent's sources. pm_shadow never commands Omega, and signal_stamp and witness have no
+ * on-path yet, so for them "on" behaves exactly as "record".
  */
-export const AL_INTEGRATION_ON_BUILT = Object.freeze([]);
+export const AL_INTEGRATION_ON_BUILT = Object.freeze(["levels"]);
 
 /** Pure: per surface, the mode requested and the mode in effect ("on" without a built on-path is in effect "record"). */
 export function alIntegrationEffective(raw) {
