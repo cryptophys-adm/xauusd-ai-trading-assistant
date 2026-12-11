@@ -1,8 +1,9 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import clsx from "clsx";
 import { ArrowDownUp, ChevronDown, ChevronUp, Layers, ShieldHalf, ToggleRight, Zap } from "lucide-react";
 import { Dot, Panel, PollError, Skeleton, phaseOf } from "../components/ui";
 import { usePoll, type Poll } from "../lib/usePoll";
+import SwitchCard from "../components/SwitchCard";
 import { CHIP, type Tone } from "../lib/tokens";
 import { ZONES_READS, intelGet } from "../lib/intel";
 import {
@@ -84,10 +85,11 @@ export function ZonesHeading({ v = null, mode = null }: { v?: any; mode?: "on" |
 
 const BREAKER_HINT = "Hourly, decision side only. A hold stands at least 7 days, then returns when its record recovers, and at once when the owner changes a zone switch. The owner's switch values never change.";
 
+// The zone switches live on this page's Setup tab (owner 2026-12-11: a tab of their own on a large page; 11 rows).
 function SwitchesLink() {
   return (
-    <a href="/#/switches" title="The owner's values: System › Master Switch" className="inline-flex min-h-11 items-center gap-1.5 text-[12px] font-medium text-ok hover:text-cyan-200 sm:min-h-0">
-      <ToggleRight className="h-3.5 w-3.5" aria-hidden="true" />Master Switch
+    <a href={SETUP_HREF} title="The owner's values: this page's Setup tab" className="inline-flex min-h-11 items-center gap-1.5 text-[12px] font-medium text-ok hover:text-cyan-200 sm:min-h-0">
+      <ToggleRight className="h-3.5 w-3.5" aria-hidden="true" />Setup
     </a>
   );
 }
@@ -411,19 +413,49 @@ function Page({ children }: { children: ReactNode }) {
   return <div className="mx-auto flex max-w-[1680px] flex-col gap-3 px-3 py-3.5 sm:gap-4 sm:px-6 sm:py-5">{children}</div>;
 }
 
+// ---------------------------------------------------------------- the tabs (owner 2026-12-11: "Tab hanya untuk halaman besar")
+
+/** Zones (the views below) and Setup (the page's 11 switch rows). `#/zones/setup` opens Setup; Master Switch links there. */
+export type ZonesTab = "zones" | "setup";
+export const SETUP_HREF = "/#/zones/setup";
+export const zonesTabOfHash = (hash: string): ZonesTab => (/^#\/zones\/setup(?:$|\/)/.test(hash) ? "setup" : "zones");
+
+export function ZonesTabs({ tab, onPick }: { tab: ZonesTab; onPick: (t: ZonesTab) => void }) {
+  return (
+    <div role="tablist" aria-label="Supply and demand" className="inline-flex w-fit gap-0.5 rounded-lg border border-white/10 bg-black/30 p-0.5">
+      {(["zones", "setup"] as const).map((t) => <button key={t} type="button" role="tab" id={`zones-tab-${t}`} aria-selected={t === tab} onClick={() => onPick(t)}
+        className={clsx("h-11 rounded-md px-3.5 text-[12.5px] font-semibold sm:h-8", t === tab ? "bg-white/10 text-fg ring-1 ring-white/20" : "text-fg-2 hover:text-fg")}>{t === "zones" ? "Zones" : "Setup"}</button>)}
+    </div>
+  );
+}
+
+/** Setup: the heading, the tabs and the zone switches on the shared SwitchCard (the same rows, confirm and single write as
+ * System › Master Switch). `fs` holds a payload still (the render check). */
+export function ZonesSetup({ d = null, tabs, fs }: { d?: any; tabs?: ReactNode; fs?: unknown }) {
+  const mode = zonesOff(d) ? "off" : zonesReady(d) ? "on" : null;
+  return (
+    <Page>
+      <ZonesHeading v={zonesReady(d) ? d : null} mode={mode} />
+      {tabs}
+      <SwitchCard page="zones" id="zones-switches" title="Zone switches" fs={fs} />
+    </Page>
+  );
+}
+
 /** ZONE_READINGS off (GET /api/zones 404 zone_readings_off): nothing recorded and no hold, with the way to the switch. */
-export function ZonesOff() {
+export function ZonesOff({ tabs }: { tabs?: ReactNode } = {}) {
   return (
     <Page>
       <ZonesHeading mode="off" />
+      {tabs}
       <section className="glass p-4">
         <div className="glass-inner flex flex-wrap items-center justify-between gap-3 p-3.5">
           <div className="flex min-w-0 flex-col gap-1.5">
             <span className="mono text-[13px] text-fg">ZONE_READINGS off · nothing recorded, no hold reaches a decision</span>
             <span className="mono text-[11px] text-fg-2">/api/zones 404 · zone_readings_off</span>
           </div>
-          <a href="/#/switches" className="inline-flex h-11 items-center gap-1.5 rounded-lg border border-white/10 bg-white/4 px-2.5 text-[12px] font-medium text-fg transition hover:border-white/20 hover:bg-white/8 sm:h-8">
-            <ToggleRight className="h-3.5 w-3.5 text-ok" aria-hidden="true" />Master Switch
+          <a href={SETUP_HREF} title="ZONE_READINGS: this page's Setup tab" className="inline-flex h-11 items-center gap-1.5 rounded-lg border border-white/10 bg-white/4 px-2.5 text-[12px] font-medium text-fg transition hover:border-white/20 hover:bg-white/8 sm:h-8">
+            <ToggleRight className="h-3.5 w-3.5 text-ok" aria-hidden="true" />Setup
           </a>
         </div>
       </section>
@@ -432,27 +464,28 @@ export function ZonesOff() {
 }
 
 /** The first load: the heading and a skeleton. */
-export function ZonesLoading() {
-  return <Page><ZonesHeading /><div className="glass p-4"><Skeleton rows={4} /></div></Page>;
+export function ZonesLoading({ tabs }: { tabs?: ReactNode } = {}) {
+  return <Page><ZonesHeading />{tabs}<div className="glass p-4"><Skeleton rows={4} /></div></Page>;
 }
 
 /** A failed read with nothing on screen (the shared error box); a 500 zones_unavailable is past the gate, so readings are on. */
-export function ZonesUnread({ poll }: { poll: Poll }) {
-  return <Page><ZonesHeading mode={readingsOnByError(poll.error) ? "on" : null} /><section className="glass p-4"><PollError poll={poll} /></section></Page>;
+export function ZonesUnread({ poll, tabs }: { poll: Poll; tabs?: ReactNode }) {
+  return <Page><ZonesHeading mode={readingsOnByError(poll.error) ? "on" : null} />{tabs}<section className="glass p-4"><PollError poll={poll} /></section></Page>;
 }
 
-export type ViewProps = { d: any; switches?: unknown; poll?: Poll; initialSort?: Sort };
+export type ViewProps = { d: any; switches?: unknown; poll?: Poll; initialSort?: Sort; tabs?: ReactNode };
 
 /**
  * The page over one GET /api/zones body (pure; the render check's view) and the feature switches' body (or null).
  * `poll` puts the read's state (stale with the last good read and Retry now, or an error) on the breaker panel only.
  */
-export function ZonesView({ d, switches = null, poll, initialSort }: ViewProps) {
-  if (zonesOff(d)) return <ZonesOff />;
+export function ZonesView({ d, switches = null, poll, initialSort, tabs }: ViewProps) {
+  if (zonesOff(d)) return <ZonesOff tabs={tabs} />;
   if (!zonesReady(d)) {
     return (
       <Page>
         <ZonesHeading />
+        {tabs}
         <section className="glass p-4"><EmptyBox title="No zones view yet" when="GET /api/zones answers once the AI Worker serves Z5's view." /></section>
       </Page>
     );
@@ -460,6 +493,7 @@ export function ZonesView({ d, switches = null, poll, initialSort }: ViewProps) 
   return (
     <Page>
       <ZonesHeading v={d} mode="on" />
+      {tabs}
       <BreakerPanel b={breakerOf(d, switches)} poll={poll} />
       <ReadingsPanel v={d} initialSort={initialSort} />
       <div className="grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-2"><BlockedPanel v={d} /><ArmsPanel v={d} /></div>
@@ -473,8 +507,19 @@ export default function Zones() {
   // Two polls (GET only, lib/intel.ts ZONES_READS): the page's only requests.
   const zones = usePoll(() => intelGet(R, "zones"), R.zones.everyMs);
   const switches = usePoll(() => intelGet(R, "switches"), R.switches.everyMs);
-  if (phaseOf(zones) === "error") return <ZonesUnread poll={zones} />;
-  if (zones.data == null) return <ZonesLoading />;
+  const [tab, setTab] = useState<ZonesTab>(() => (typeof window === "undefined" ? "zones" : zonesTabOfHash(window.location.hash)));
+  useEffect(() => {
+    const on = () => setTab(zonesTabOfHash(window.location.hash));
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+  // The tab writes its own hash without a hashchange, so the next link to #/zones/setup opens Setup again.
+  const pick = (t: ZonesTab) => { setTab(t); if (typeof window !== "undefined") window.history.replaceState(null, "", t === "setup" ? "#/zones/setup" : "#/zones"); };
+  const tabs = <ZonesTabs tab={tab} onPick={pick} />;
+  // Setup stands on its own: the switches answer whatever the zones read says (off, an error, or not read yet).
+  if (tab === "setup") return <ZonesSetup d={zones.data} tabs={tabs} />;
+  if (phaseOf(zones) === "error") return <ZonesUnread poll={zones} tabs={tabs} />;
+  if (zones.data == null) return <ZonesLoading tabs={tabs} />;
   // A failed switches read keeps its last good body, or none: the holds then show no times.
-  return <ZonesView d={zones.data} switches={switches.data ?? null} poll={zones} />;
+  return <ZonesView d={zones.data} switches={switches.data ?? null} poll={zones} tabs={tabs} />;
 }

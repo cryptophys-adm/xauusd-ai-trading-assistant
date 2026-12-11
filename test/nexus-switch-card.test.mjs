@@ -159,3 +159,27 @@ test("SC8 Market Structure: its 3 rows (a small page, so a card) under the headi
     assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === k), k);
   }
 });
+
+test("SC9 Supply & Demand: its 11 rows (a large page, so a tab) on Setup beside Zones; #/zones/setup opens it; the page's links go there; all left Master Switch", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const p = read("workers/xauusd-nexus-dashboard/ui/src/pages/Zones.tsx");
+  assert.equal(p.match(/<SwitchCard /g).length, 1);
+  assert.match(p, /<SwitchCard page="zones" id="zones-switches" title="Zone switches" fs=\{fs\} \/>/);
+  // The tabs and the hash reader: Setup only on #/zones/setup (or below it); anything else is Zones.
+  assert.match(p, /export const zonesTabOfHash = \(hash: string\): ZonesTab => \(\/\^#\\\/zones\\\/setup\(\?:\$\|\\\/\)\/\.test\(hash\) \? "setup" : "zones"\);/);
+  assert.match(p, /window\.history\.replaceState\(null, "", t === "setup" \? "#\/zones\/setup" : "#\/zones"\)/);
+  // Setup answers in every state of the zones read; the other states carry the tabs.
+  assert.match(p, /if \(tab === "setup"\) return <ZonesSetup d=\{zones\.data\} tabs=\{tabs\} \/>;/);
+  for (const re of [/<ZonesUnread poll=\{zones\} tabs=\{tabs\} \/>/, /<ZonesLoading tabs=\{tabs\} \/>/, /<ZonesView d=\{zones\.data\} switches=\{switches\.data \?\? null\} poll=\{zones\} tabs=\{tabs\} \/>/, /return <ZonesOff tabs=\{tabs\} \/>;/]) assert.match(p, re);
+  // The page's own links (the breaker's and ZONE_READINGS off) go to Setup, not to Master Switch.
+  assert.doesNotMatch(p, /href="\/#\/switches"/);
+  assert.equal(p.match(/href=\{SETUP_HREF\}/g).length, 2);
+  const keys = ["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "SMC_ZONE_AHEAD_MODE", "KEY_LEVEL_ZONE_TYPES", "ZONE_AIM_OFF", "ZONE_AIM_TP", "ZONE_SOURCES_OFF", "ZONE_READINGS", "KEY_LEVEL_SET", "SD_LEVELS", "WORN_ZONE_OBSTACLE_MODE"];
+  assert.deepEqual(u.homeKeys("zones"), keys);
+  assert.ok(keys.length >= 8, "a tab: 8 rows or more");
+  assert.equal(u.homeOf("ZONE_READINGS").href, "/#/zones/setup");
+  for (const k of keys) {
+    assert.equal(u.onMaster(k), false, k);
+    assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === k), k);
+  }
+});
