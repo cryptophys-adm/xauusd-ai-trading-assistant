@@ -46,7 +46,7 @@ export const SWITCH_HOMES: readonly SwitchHome[] = [
     keys: ["LIQUIDITY_WITNESS", "LENS_ROOM_LINE", "LENS_LEVEL_READINGS", "SL_LIQUIDITY_BUFFER_MODE"] },
   { page: "amd", label: "AMD Cycle", href: "/#/amd", card: "AMD", moved: true, keys: ["AMD_MODE", "AMD_MANIPULATION_GUARD_MODE", "AMD_GUARD_SCOPE", "AMD_CORROBORATION_MODE"] },
   { page: "patterns", label: "Chart Patterns", href: "/#/patterns", card: "Patterns", moved: true, keys: ["CHART_PATTERNS_MODE"] },
-  { page: "harmonics", label: "Harmonics", href: "/#/harmonics", card: "Harmonics", moved: false,
+  { page: "harmonics", label: "Harmonics", href: "/#/harmonics", card: "Harmonics", moved: true,
     keys: ["HARMONIC_PATTERNS_MODE", "HARMONIC_PRZ_LEVEL_MODE", "HARMONIC_NAV_MODE", "HARMONIC_1M_PRZ_MODE"] },
   { page: "orb", label: "Opening Range (ORB)", href: "/#/orb", card: "Router", moved: false, keys: ["ORB_REGIME_ROUTER_MODE"] },
   { page: "calendar", label: "Economic Calendar", href: "/#/calendar", card: "Blackout", moved: false,
