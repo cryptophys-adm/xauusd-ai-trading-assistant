@@ -31,7 +31,7 @@ export const SWITCH_HOMES: readonly SwitchHome[] = [
     keys: ["limit_first", "limit_first_conf", "limit_supersede", "LIMIT_FIRST_DISCIPLINE_MODE"] },
   { page: "omega", label: "Omega", href: "/#/omega/setup/switches", card: "Position Manager", moved: true,
     keys: ["profit_lock_gate", "change_thresholds", "pm_fast_1m", "reentry_1m", "cd_gate", "zone_mgmt", "zone_sd", "PM_LINES_OFF", "PM_REFUSAL_THROTTLE_MODE"] },
-  { page: "gating", label: "Risk Gates", href: "/#/gating", card: "Gate nodes", moved: false,
+  { page: "gating", label: "Risk Gates", href: "/#/gating/setup", card: "Gate nodes", moved: true,
     keys: ["PRE_COUNCIL_GATES_MODE", "COUNCIL_CONF_RETRY", "COUNCIL_SKIP_BLOCKED", "SCALP_HORIZON_WEIGHTS_MODE", "DECIDE_PRICE_GATE_MODE",
       "SMC_CONFIRM_MODE", "FRESH_PATTERN_MODE", "ROOM_BREAKOUT_WAIVE", "SQUEEZE_GUARD", "RANGE_CELL_GATE", "CELL_GATE_MIN_SETUPS",
       "CELL_GATE_MIN_MEAN_R", "CELL_GATE_EVIDENCE_MODE", "STRATEGY_VETOES_OFF", "TP1_KEY_ZONE_MODE", "TP1_MIN_R", "GRID_ADAPT_MODE"] },
