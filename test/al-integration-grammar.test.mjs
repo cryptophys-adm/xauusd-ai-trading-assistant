@@ -16,8 +16,7 @@ test("ALI-1 accepts every value the old 3^n list held, and the row's values are 
   for (const v of OLD_VALUES) assert.equal(alIntegrationAccepts(v), true, v);
   const row = switchByKey("AL_INTEGRATION");
   assert.equal(row.accepts, alIntegrationAccepts);
-  assert.ok(row.values.length < 2 * AL_INTEGRATION_SURFACES.length + 2, `row lists ${row.values.length} values`);
-  for (const v of row.values) assert.ok(OLD.has(v), `row value ${v} was in the old list`);
+  assert.deepEqual([...row.values], [], "the row lists no values: the grammar judges writes (the Nexus rack then offers every surface × mode)");
   for (const v of OLD_VALUES) assert.deepEqual(normalizeValue(row, v), { value: v }, v);
 });
 

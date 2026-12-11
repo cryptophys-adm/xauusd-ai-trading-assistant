@@ -82,7 +82,7 @@ test("ALS-1: ALGO_LABS_MODE is a switch row (off | paper, code default off, wran
 test("ALS-2: AL_INTEGRATION is writable, and on is record in effect until a stage's on-path ships (guard, levels, witness, public, filter)", async () => {
   const e = switchByKey("AL_INTEGRATION");
   assert.equal(e.read_only, false);
-  assert.ok(e.values.includes("pm_shadow=on"));
+  assert.ok(e.accepts("pm_shadow=on"));
   assert.deepEqual(normalizeValue(e, "pm_shadow=on"), { value: "pm_shadow=on" });
   assert.match(e.description, /on behaves exactly like record/);
   assert.deepEqual(AL_INTEGRATION_ON_BUILT, ["guard", "levels", "witness", "public", "filter"], "the guard's, the levels', the witness card's, public's and the filter's on-paths have shipped");
