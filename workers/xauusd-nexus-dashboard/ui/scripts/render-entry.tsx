@@ -1407,6 +1407,8 @@ const GATING_VIEWS: Entry[] = [
   { name: "GatingPanelSmc", View: gatingPanel({ sel: "smc_confirm" }), fixture: { sel: "smc_confirm" }, shows: ["SMC_CONFIRM_MODE", "off: computes nothing", "Rule D1"] },
   // PR-RFC2b: the harmonic PRZ switch and the latest decision's record, read only (gating-prz.json: the real record-mode telemetry).
   { name: "GatingPrz", View: ({ d }) => <GatingView d={d} canControl />, fixture: gatingPrz, shows: ["Harmonic PRZ levels", "HARMONIC_PRZ_LEVEL_MODE"], hides: GATING_PRICES },
+  // The key-level plan's SL_LIQUIDITY_BUFFER_MODE moved to Liquidity's card (owner 2026-12-11): the panel links there.
+  { name: "GatingPanelLevelsLiquidityHome", View: gatingPanel({ sel: "levels" }), fixture: { sel: "levels" }, shows: ["SL_LIQUIDITY_BUFFER_MODE", "FS1: changes on Liquidity", 'href="/#/liquidity"'], hides: ["FS1: changes on Master Switch"] },
   { name: "GatingPanelPrz", View: gatingPanel({ sel: "harmonic_prz" }, true, gatingPrz), fixture: { sel: "harmonic_prz" }, shows: ["HARMONIC_PRZ_LEVEL_MODE", "record only, the key levels as off", "1 waypoint", "10 rejected of 11", "no PRZ Caution", "FS1: changes on Master Switch"], hides: ["Confirm change"] },
   { name: "GatingPanelPrzNone", View: gatingPanel({ sel: "harmonic_prz" }), fixture: { sel: "harmonic_prz" }, shows: ["HARMONIC_PRZ_LEVEL_MODE", "the latest decision carries no harmonic PRZ record"] },
   { name: "GatingPanelTrigger", View: gatingPanel({ sel: "entry_trigger" }), fixture: { sel: "entry_trigger" }, shows: ["the stance is WAIT", "waiting for a verified 5m (or 15m) Prophet buy confirmation", "waiting for a verified 5m (or 15m) Prophet sell confirmation"] },
@@ -1718,9 +1720,9 @@ export const VIEWS: Entry[] = [
   // System › Master Switch (owner 2026-12-11): the master card first, the rows not moved yet, the engine tiles (option A:
   // links, no write) and the links to the cards that hold the moved rows (War Room 5, Algo Labs 2).
   { name: "MasterSwitchOwner", View: ({ d }) => <MasterSwitchView d={d} tiles={MS_TILES_OWNER} />, fixture: fs1Owner,
-    shows: ["Master Switch", ">Master <", "RSI_BREAKER_MODE", "ALGO_LABS_MODE", "AMD_MODE", "LIQUIDITY_WITNESS", "data-engine-tiles", 'data-engine="omega" data-tone="ok"', ">active<",
-      'data-engine="shadow" data-tone="ok"', 'data-engine="feed" data-tone="ok"', 'href="/#/neurons"', 'href="/#/feeds"', "On their cards", 'data-moved-home="/#/"', 'data-moved-home="/#/councils"', 'data-moved-home="/#/audit"', 'data-moved-home="/#/omega/setup/switches"', 'data-moved-home="/#/gating/setup"', 'data-moved-home="/#/technical-analysis"', 'data-moved-home="/#/algo-labs"', 'data-moved-home="/#/structure"', 'data-moved-home="/#/zones/setup"'],
-    hides: ["CFC_MODE", "OWNER_CORRECTIONS", "METRIC_REBUTTAL", ">PRE_COUNCIL_GATES_MODE<", ">COUNCIL_CONF_RETRY<", ">GRID_ADAPT_MODE<", ">STRATEGY_VETOES_OFF<", ">TECH_CONFLUENCE_MODE<", ">TC_PM_MODE<", ">MSS_WITNESS_MODE<", ">SMC_STRUCTURE_MODE<", ">ICT_SETUP_MODE<", ">ZONE_PRIORITY<", ">ZONE_READINGS<", ">WORN_ZONE_OBSTACLE_MODE<", ">limit_first<", ">change_thresholds<", ">PM_LINES_OFF<", ">PM_REFUSAL_THROTTLE_MODE<", "ENTRY_ZONE_MODE", "LIMIT_SIGNAL_MODE", "LIMIT_RR_MODE", "LIMIT_TP_MAX_R", "TREND_CONTINUATION_MODE", "AL_INTEGRATION", "ALGO_LABS_SELF_DEFENSE_ENFORCE"] },
+    shows: ["Master Switch", ">Master <", "RSI_BREAKER_MODE", "ALGO_LABS_MODE", "AMD_MODE", "CALENDAR_CONTRARIAN", "data-engine-tiles", 'data-engine="omega" data-tone="ok"', ">active<",
+      'data-engine="shadow" data-tone="ok"', 'data-engine="feed" data-tone="ok"', 'href="/#/neurons"', 'href="/#/feeds"', "On their cards", 'data-moved-home="/#/"', 'data-moved-home="/#/councils"', 'data-moved-home="/#/audit"', 'data-moved-home="/#/omega/setup/switches"', 'data-moved-home="/#/gating/setup"', 'data-moved-home="/#/technical-analysis"', 'data-moved-home="/#/algo-labs"', 'data-moved-home="/#/structure"', 'data-moved-home="/#/zones/setup"', 'data-moved-home="/#/liquidity"'],
+    hides: ["CFC_MODE", "OWNER_CORRECTIONS", "METRIC_REBUTTAL", ">PRE_COUNCIL_GATES_MODE<", ">COUNCIL_CONF_RETRY<", ">GRID_ADAPT_MODE<", ">STRATEGY_VETOES_OFF<", ">TECH_CONFLUENCE_MODE<", ">TC_PM_MODE<", ">MSS_WITNESS_MODE<", ">SMC_STRUCTURE_MODE<", ">ICT_SETUP_MODE<", ">ZONE_PRIORITY<", ">ZONE_READINGS<", ">WORN_ZONE_OBSTACLE_MODE<", ">LIQUIDITY_WITNESS<", ">LENS_ROOM_LINE<", ">LENS_LEVEL_READINGS<", ">SL_LIQUIDITY_BUFFER_MODE<", ">limit_first<", ">change_thresholds<", ">PM_LINES_OFF<", ">PM_REFUSAL_THROTTLE_MODE<", "ENTRY_ZONE_MODE", "LIMIT_SIGNAL_MODE", "LIMIT_RR_MODE", "LIMIT_TP_MAX_R", "TREND_CONTINUATION_MODE", "AL_INTEGRATION", "ALGO_LABS_SELF_DEFENSE_ENFORCE"] },
   { name: "MasterSwitchViewer", View: ({ d }) => <MasterSwitchView d={d} tiles={MS_TILES_VIEWER} />, fixture: fs1Viewer,
     shows: ["Master Switch", "System · viewer", "read only", 'data-engine="omega" data-tone="fault"', ">killed<", "owner only", 'data-engine="shadow" data-tone="off"'],
     hides: ["ENTRY_ZONE_MODE", 'role="switch"'] },
@@ -1839,12 +1841,22 @@ export const VIEWS: Entry[] = [
     shows: ["Level moves", "No level move in the last 7 days.", LEVEL_MOVES_HINT], hides: ["ladder lock", "past a lens B level", READINGS_OFF, ...PRE_BACKEND]
   },
   // LENS_LEVEL_READINGS off (the seed's own answer): the level moves' heading and hint, the off line with the way to the
-  // switch, the skip not scored with the switch named.
+  // switch (the page's own card since the switches moved there), the skip not scored with the switch named.
   {
     name: "LiquidityViewLevelReadingsOff", View: ({ d }) => <LiquidityView d={d} lens={lens} decision={decision} now={LIQUIDITY_NOW} />, fixture: levelReadingsOff,
-    shows: [...PANELS, "Level moves", LEVEL_MOVES_HINT, READINGS_OFF, 'href="/#/switches"', "Master Switch", "not scored", "LENS_LEVEL_READINGS off", "Position Manager actions"],
-    hides: ["ladder lock", "past a lens B level", "No level move in the last 7 days.", "Not scored yet", "Not in this answer", ...PRE_BACKEND],
+    shows: [...PANELS, "Level moves", LEVEL_MOVES_HINT, READINGS_OFF, 'href="/#/liquidity" data-switches-link', "</svg>Switches</a>", "not scored", "LENS_LEVEL_READINGS off", "Position Manager actions"],
+    hides: ["ladder lock", "past a lens B level", "No level move in the last 7 days.", "Not scored yet", "Not in this answer", 'href="/#/switches"', "Master Switch", ...PRE_BACKEND],
     missing: [NOT_FOUND]
+  },
+  // Liquidity's switch card (owner 2026-12-11: 4 rows, so a card) under the heading, live and before the first view.
+  {
+    name: "LiquidityViewSwitches", View: ({ d }) => <LiquidityView d={levelReadingsOff} lens={lens} decision={decision} now={LIQUIDITY_NOW} switches={<SwitchCard page="liquidity" id="liquidity-switches" title="Switches" fs={d} />} />, fixture: fs1Owner,
+    shows: ['id="liquidity-switches-title"', 'data-switch-card="LIQUIDITY_WITNESS,LENS_ROOM_LINE,LENS_LEVEL_READINGS,SL_LIQUIDITY_BUFFER_MODE"', ">LIQUIDITY_WITNESS<", ">LENS_ROOM_LINE<", ">LENS_LEVEL_READINGS<", ">SL_LIQUIDITY_BUFFER_MODE<", 'role="switch"', READINGS_OFF],
+    hides: ["switches not read", "not a switch yet", "read only"]
+  },
+  {
+    name: "LiquidityViewSwitchesNoView", View: ({ d }) => <LiquidityView d={{}} now={LIQUIDITY_NOW} switches={<SwitchCard page="liquidity" id="liquidity-switches" title="Switches" fs={d} />} />, fixture: fs1Viewer,
+    shows: ["No liquidity view yet", 'id="liquidity-switches-title"', ">LENS_LEVEL_READINGS<", "read only"], hides: ['role="switch"']
   },
   // The switch on and a skip whose outcome is not known yet: the level moves listed, the skip waiting, no time invented.
   {

@@ -42,7 +42,7 @@ export const SWITCH_HOMES: readonly SwitchHome[] = [
   { page: "zones", label: "Supply & Demand", href: "/#/zones/setup", card: "Zones", moved: true,
     keys: ["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "SMC_ZONE_AHEAD_MODE", "KEY_LEVEL_ZONE_TYPES", "ZONE_AIM_OFF", "ZONE_AIM_TP", "ZONE_SOURCES_OFF",
       "ZONE_READINGS", "KEY_LEVEL_SET", "SD_LEVELS", "WORN_ZONE_OBSTACLE_MODE"] },
-  { page: "liquidity", label: "Liquidity", href: "/#/liquidity", card: "Liquidity", moved: false,
+  { page: "liquidity", label: "Liquidity", href: "/#/liquidity", card: "Liquidity", moved: true,
     keys: ["LIQUIDITY_WITNESS", "LENS_ROOM_LINE", "LENS_LEVEL_READINGS", "SL_LIQUIDITY_BUFFER_MODE"] },
   { page: "amd", label: "AMD Cycle", href: "/#/amd", card: "AMD", moved: false, keys: ["AMD_MODE", "AMD_MANIPULATION_GUARD_MODE", "AMD_GUARD_SCOPE", "AMD_CORROBORATION_MODE"] },
   { page: "patterns", label: "Chart Patterns", href: "/#/patterns", card: "Patterns", moved: false, keys: ["CHART_PATTERNS_MODE"] },

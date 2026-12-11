@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { Activity, CandlestickChart, Droplets, Gauge, GitBranch, Grid3x3, Info, Layers, Scale, Target, ToggleRight } from "lucide-react";
 import clsx from "clsx";
 import { Badge, Empty, Hint, Panel, PollBody } from "../components/ui";
+import SwitchCard from "../components/SwitchCard";
 import IntelChart, { barsOf, type IntelMarker } from "../components/IntelChart";
 import { LensHeader, LensView, lensReady } from "../components/LensPanel";
 import type { ChartZone } from "../lib/zones-primitive";
@@ -800,13 +801,17 @@ function LevelMovesTable({ rows }: { rows: any[] }) {
   );
 }
 
-/** LENS_LEVEL_READINGS off: no skip or hold reading is recorded or scored, with the way to the switch (Zones' off state). */
+/** The page's switch card (under the heading); the off note scrolls to its title. */
+const SWITCHES_ID = "liquidity-switches";
+const toSwitches = (e: { preventDefault: () => void }) => { e.preventDefault(); document.getElementById(`${SWITCHES_ID}-title`)?.scrollIntoView?.({ block: "start" }); };
+
+/** LENS_LEVEL_READINGS off: no skip or hold reading is recorded or scored, with the way to the switch on this page's card. */
 function LevelReadingsOff() {
   return (
     <div className="glass-inner flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3.5 py-2.5">
       <span className="min-w-0 text-[12px] text-off">Not recorded: LENS_LEVEL_READINGS is off.</span>
-      <a href="/#/switches" className="inline-flex h-11 items-center gap-1.5 rounded-lg border border-white/10 bg-white/4 px-2.5 text-[12px] font-medium text-fg transition hover:border-white/20 hover:bg-white/8 sm:h-8">
-        <ToggleRight className="h-3.5 w-3.5 text-ok" aria-hidden="true" />Master Switch
+      <a href="/#/liquidity" onClick={toSwitches} data-switches-link className="inline-flex h-11 items-center gap-1.5 rounded-lg border border-white/10 bg-white/4 px-2.5 text-[12px] font-medium text-fg transition hover:border-white/20 hover:bg-white/8 sm:h-8">
+        <ToggleRight className="h-3.5 w-3.5 text-ok" aria-hidden="true" />Switches
       </a>
     </div>
   );
@@ -992,12 +997,12 @@ export type Polls = { liquidity?: Poll; lens?: Poll; candles?: Poll; plane?: Pol
  * page render check). `now` is the wall clock (lens B's state is aged against it); `mark` is the liquidity read's
  * planMark (stale: the bands dimmed, their labels kept readable with " · stale 7m"; past 2 hours hidden).
  */
-export function LiquidityView({ d, lens = null, decision = null, candles = null, plane = null, now = Date.now(), mark = LIVE, polls = {}, zonesOn = false, onToggleZones }: {
-  d: any; lens?: any; decision?: any; candles?: any; plane?: any; now?: number; mark?: Mark; polls?: Polls; zonesOn?: boolean; onToggleZones?: () => void;
+export function LiquidityView({ d, lens = null, decision = null, candles = null, plane = null, now = Date.now(), mark = LIVE, polls = {}, zonesOn = false, onToggleZones, switches }: {
+  d: any; lens?: any; decision?: any; candles?: any; plane?: any; now?: number; mark?: Mark; polls?: Polls; zonesOn?: boolean; onToggleZones?: () => void; switches?: ReactNode;
 }) {
   if (!liquidityReady(d)) {
     return (
-      <Page heading={<Heading />}>
+      <Page heading={<Heading />} switches={switches}>
         <Panel title="Liquidity" icon={<Droplets className="h-3.5 w-3.5 text-cyan-300" />}>
           {intelViewsOff(d) ? <Empty when="The Intelligence views are off on the AI Worker.">intel_views_off</Empty>
             : <Empty when="The ledger step writes lens B's state every 5 minutes.">No liquidity view yet</Empty>}
@@ -1028,7 +1033,7 @@ export function LiquidityView({ d, lens = null, decision = null, candles = null,
     </span>
   );
   return (
-    <Page heading={<Heading chips={chips} />}>
+    <Page heading={<Heading chips={chips} />} switches={switches}>
       <div className="grid gap-4 xl:grid-cols-12">
         <div className="min-w-0 xl:col-span-8">
           <Panel title="Positioning & Liquidity analyst" icon={<Layers className="h-3.5 w-3.5 text-cyan-300" />} poll={polls.lens} live right={lensRight} className="h-full"
@@ -1050,8 +1055,8 @@ export function LiquidityView({ d, lens = null, decision = null, candles = null,
   );
 }
 
-function Page({ heading, children }: { heading: ReactNode; children: ReactNode }) {
-  return <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">{heading}{children}</div>;
+function Page({ heading, switches, children }: { heading: ReactNode; switches?: ReactNode; children: ReactNode }) {
+  return <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">{heading}{switches}{children}</div>;
 }
 
 // ---------------------------------------------------------------- the page (the polls)
@@ -1081,15 +1086,18 @@ export default function Liquidity() {
     const w = window.setInterval(() => setNow(Date.now()), 15_000);
     return () => { window.clearInterval(t); window.clearInterval(w); };
   }, []);
+  // The page's switch card, under the heading in every state. LiquidityView has no hooks and is called as a function,
+  // so the page root stays one Page and the card is not remounted when the first liquidity answer lands.
+  const switches = <SwitchCard page="liquidity" id={SWITCHES_ID} title="Switches" />;
   if (liquidity.data == null) {
     return (
-      <Page heading={<Heading />}>
+      <Page heading={<Heading />} switches={switches}>
         <Panel title="Liquidity" icon={<Droplets className="h-3.5 w-3.5 text-cyan-300" />} poll={liquidity}>
           <PollBody poll={liquidity} skeleton={4} empty={<Empty when="The ledger step writes lens B's state every 5 minutes.">No liquidity view yet</Empty>}>{null}</PollBody>
         </Panel>
       </Page>
     );
   }
-  return <LiquidityView d={liquidity.data} lens={lens.data} decision={decision.data} candles={candles.data} plane={plane.data} now={now} mark={mark}
-    polls={{ liquidity, lens, candles, plane, decision }} zonesOn={zonesOn} onToggleZones={toggle} />;
+  return LiquidityView({ d: liquidity.data, lens: lens.data, decision: decision.data, candles: candles.data, plane: plane.data, now, mark,
+    polls: { liquidity, lens, candles, plane, decision }, zonesOn, onToggleZones: toggle, switches });
 }
