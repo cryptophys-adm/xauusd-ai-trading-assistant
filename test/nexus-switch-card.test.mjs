@@ -139,3 +139,23 @@ test("SC7 Technical Analysis: its 5 Confluence rows (a small page, so a card) un
   }
 });
 
+test("SC8 Market Structure: its 3 rows (a small page, so a card) under the heading, in every state of the page; all left Master Switch", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const p = read("workers/xauusd-nexus-dashboard/ui/src/pages/Structure.tsx");
+  assert.match(p, /import SwitchCard from "\.\.\/components\/SwitchCard";/);
+  assert.equal(p.match(/<SwitchCard /g).length, 1);
+  assert.match(p, /return <StructureView d=\{poll\.data\} poll=\{poll\} switches=\{<SwitchCard page="structure" id="structure-switches" title="Switches" \/>\} \/>;/);
+  // Page draws it right under the heading; the unread, off and live states all pass it on, and the unread state is
+  // called as a function from StructureView, so the page root stays one Page and the card is not remounted.
+  assert.match(p, /\{heading\}\{switches\}\{children\}/);
+  assert.equal(p.match(/<Page heading=\{[^]*?\} switches=\{switches\}>/g).length, 4);
+  assert.match(p, /if \(d == null && poll\) return StructureUnread\(\{ poll, switches \}\);/);
+  assert.doesNotMatch(p, /<StructureUnread /);
+  const keys = ["MSS_WITNESS_MODE", "SMC_STRUCTURE_MODE", "ICT_SETUP_MODE"];
+  assert.deepEqual(u.homeKeys("structure"), keys);
+  assert.ok(keys.length < 8, "a card: under 8 rows and one card");
+  for (const k of keys) {
+    assert.equal(u.onMaster(k), false, k);
+    assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === k), k);
+  }
+});

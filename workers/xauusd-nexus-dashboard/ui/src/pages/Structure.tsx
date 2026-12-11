@@ -16,6 +16,7 @@ import {
   readingFacts, smcIntelOff, smcMode, smcProfileNote, smcProfileText, confirmChip, smcReady, smcRows, type ObVolRow, type SmcLayer
 } from "../lib/smc";
 import { ICT_STEPS, ictMode, ictRow, killZoneSpans } from "../lib/ict";
+import SwitchCard from "../components/SwitchCard";
 
 const TONE_TEXT: Record<string, string> = { bull: "text-bull", bear: "text-bear", neutral: "text-neutral", plain: "text-slate-300" };
 const ICT_TFS: ChartTf[] = ["5", "15", "60", "240", "D"];
@@ -82,8 +83,10 @@ function IctPanel({ d, activeTf }: { d: any; activeTf: ChartTf }) {
   );
 }
 
-function Page({ heading, children }: { heading: ReactNode; children: ReactNode }) {
-  return <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">{heading}{children}</div>;
+// `switches`: the page's switch card under the heading (owner 2026-12-11: every switch on its page's card; 3 rows, so a
+// card, not a tab). The live page passes it; the render check's views leave it out or hold a payload.
+function Page({ heading, switches, children }: { heading: ReactNode; switches?: ReactNode; children: ReactNode }) {
+  return <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">{heading}{switches}{children}</div>;
 }
 
 function Heading({ chips, note }: { chips?: ReactNode; note?: ReactNode }) {
@@ -208,10 +211,11 @@ function PartialMark({ show }: { show: boolean }) {
   );
 }
 
-/** The page before its first answer, or after a failed one with nothing to show. */
-export function StructureUnread({ poll }: { poll: Poll }) {
+/** The page before its first answer, or after a failed one with nothing to show. No hooks: StructureView calls it as a
+ * function, so the page root stays one Page and the switch card under the heading keeps its read when the answer lands. */
+export function StructureUnread({ poll, switches }: { poll: Poll; switches?: ReactNode }) {
   return (
-    <Page heading={<Heading />}>
+    <Page heading={<Heading />} switches={switches}>
       <Panel title="Market structure" icon={<Waypoints className="h-3.5 w-3.5 text-cyan-300" />} poll={poll}>
         <PollBody poll={poll} skeleton={4} empty={<Empty when="SMC structure reads 160 closed feed bars per timeframe.">No market structure view yet</Empty>}>{null}</PollBody>
       </Panel>
@@ -220,19 +224,23 @@ export function StructureUnread({ poll }: { poll: Poll }) {
 }
 
 /** The pure view of one /api/smc-structure body; `tf0` opens a chart tab other than the default (the render check). */
-export function StructureView({ d, poll, tf0 }: { d: any; poll?: Poll; tf0?: ChartTf }) {
-  const [tf, setTf] = useState<ChartTf>(() => tf0 ?? defaultSmcTf(d));
+export function StructureView({ d, poll, tf0, switches }: { d: any; poll?: Poll; tf0?: ChartTf; switches?: ReactNode }) {
+  // The tab picked; null until a pick, so the first tab follows the answer (the page mounts this view before it lands).
+  const [tf, setTf] = useState<ChartTf | null>(tf0 ?? null);
   const [layers, setLayers] = useState<readonly SmcLayer[]>(ALL_LAYERS);
   const [about, setAbout] = useState(false);
-  const activeTf: ChartTf = obj(d?.charts?.[tf]) ? tf : defaultSmcTf(d);
+  const activeTf: ChartTf = tf != null && obj(d?.charts?.[tf]) ? tf : defaultSmcTf(d);
   const ch = obj(d?.charts?.[activeTf]);
   const bars = useMemo(() => barsOf({ candles: arr(ch?.ohlcv) }), [ch]);
   const overlays = useMemo(() => buildSmcOverlays(ch, layers, bars), [ch, layers, bars]);
   const rows = useMemo(() => smcRows(ch), [ch]);
 
+  // No answer yet, or a failed first read (the live page only): PollBody shows the loading state, or the error with its
+  // Retry now control.
+  if (d == null && poll) return StructureUnread({ poll, switches });
   if (!smcReady(d)) {
     return (
-      <Page heading={<Heading />}>
+      <Page heading={<Heading />} switches={switches}>
         <Panel title="Market structure" icon={<ShieldAlert className="h-3.5 w-3.5 text-cyan-300" />} poll={poll}>
           {smcIntelOff(d)
             ? <Empty when="The Intelligence views are off on the AI Worker.">intel_views_off</Empty>
@@ -265,7 +273,7 @@ export function StructureView({ d, poll, tf0 }: { d: any; poll?: Poll; tf0?: Cha
 
   if (mode === "off") {
     return (
-      <Page heading={<Heading chips={chips} />}>
+      <Page heading={<Heading chips={chips} />} switches={switches}>
         <Panel title="Market structure" icon={<Waypoints className="h-3.5 w-3.5 text-cyan-300" />} right={<Badge tone="off">SMC structure off</Badge>} poll={poll}>
           <Empty when="Switched off by the owner: SMC_STRUCTURE_MODE is off on the AI Worker, so the view reads nothing.">SMC structure is off</Empty>
         </Panel>
@@ -301,7 +309,7 @@ export function StructureView({ d, poll, tf0 }: { d: any; poll?: Poll; tf0?: Cha
   const closeOf = (t: number) => closeText(barCloseSec(ch, t, intervalS) - intervalS, intervalS);
 
   return (
-    <Page heading={<Heading chips={chips} note={note} />}>
+    <Page heading={<Heading chips={chips} note={note} />} switches={switches}>
       <Panel title={`Structure chart · ${CHART_TF_LABEL[activeTf]}`} icon={<CandlestickChart className="h-3.5 w-3.5 text-cyan-300" />} right={tfTabs} poll={poll} live>
         <div className="flex flex-col gap-3">
           {layerChips}
@@ -391,7 +399,6 @@ export default function Structure() {
     }, PLAN_TICK_MS);
     return () => window.clearInterval(id);
   }, []);
-  // No answer yet, or a failed first read: PollBody shows the loading state, or the error with its Retry now control.
-  if (poll.data == null) return <StructureUnread poll={poll} />;
-  return <StructureView d={poll.data} poll={poll} />;
+  // One view from the first render on (the unread state inside it), so the switch card is never remounted.
+  return <StructureView d={poll.data} poll={poll} switches={<SwitchCard page="structure" id="structure-switches" title="Switches" />} />;
 }
