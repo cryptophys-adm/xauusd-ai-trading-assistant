@@ -736,8 +736,8 @@ async function computeAlgoLabsContext(env, { now = Date.now(), liveTick = null }
     evalRes,
     validatorsCtx,
     noise,
-    // AL_INTEGRATION public's snapshot (src/al-public-snapshot.mjs) reads these from the same run: no second build.
-    closed15m,
+    // AL_INTEGRATION public's snapshot (src/al-public-snapshot.mjs) reads these from the same run, closed15m above
+    // included: no second build.
     closed1h,
     raw4h,
     atrH1,
