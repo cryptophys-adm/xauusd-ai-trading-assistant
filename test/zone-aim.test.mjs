@@ -2,6 +2,7 @@
 // next decisive opposing key zone; 'qualified' owner-set only), stop_skip (the stop past a decisive opposing-type zone),
 // pickStrategy's zone factor, zone_rules, rule_version and MS2's base arm. Every rule runs on copies after the agents'
 // consensus and the quorum. Switches: ZONE_PRIORITY (unset "off": none of Z2b), ZONE_AIM_OFF, ZONE_AIM_TP.
+import { parseAlIntegration } from "../src/al-integration.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -432,7 +433,7 @@ test("ZA-17 no hashed engine function changes: ENGINE_CODE_HASH recomputes to dd
 // test/ict-setup.test.mjs IS-8 in full), and MSS_WITNESS_MODE (its "record" adds decision.mss_witness only; test/mss-witness.test.mjs MW-8).
 // PR-RFC3 (2026-12-02) moved five agents to shadow in wrangler.jsonc; the golden below is main 6135237's live set, so it is
 // pinned here as the later agent switches are (test/rfc3-agent-pruning.test.mjs pins the new set and what it changes).
-const LIVE_VARS = Object.freeze({ ...wranglerVars(new URL("../wrangler.jsonc", import.meta.url)), STRATEGY_AGENTS_LIVE: "sweep_reversal,breakout_retest,range_fade,pattern_peaks,pattern_lines,pattern_curve,pattern_bars,pattern_pole,pattern_gaps,pattern_legs,pattern_event,pattern_inside,orb_breakout", STRATEGY_AGENTS_OFF: "orb_breakout,amd_distribution", AMD_MODE: "off", AMD_MANIPULATION_GUARD_MODE: "off", AMD_CORROBORATION_MODE: "off", ICT_SETUP_MODE: "off", MSS_WITNESS_MODE: "off" });
+const LIVE_VARS = Object.freeze({ ...wranglerVars(new URL("../wrangler.jsonc", import.meta.url)), STRATEGY_AGENTS_LIVE: "sweep_reversal,breakout_retest,range_fade,pattern_peaks,pattern_lines,pattern_curve,pattern_bars,pattern_pole,pattern_gaps,pattern_legs,pattern_event,pattern_inside,orb_breakout", STRATEGY_AGENTS_OFF: "orb_breakout,amd_distribution", AMD_MODE: "off", AMD_MANIPULATION_GUARD_MODE: "off", AMD_CORROBORATION_MODE: "off", ICT_SETUP_MODE: "off", MSS_WITNESS_MODE: "off", AL_INTEGRATION: "pm_shadow=record" });
 // test/support/zone-aim-inert.mjs's outputs under main 6135237's own wrangler.jsonc vars (before Z2b), on a git-archive of it;
 // re-pinned at ZF1 (the fixture's typing only, as MAIN_OFF above; capture and the EA signals and management do not move).
 // SW2 Technical (2026-12-06): re-pinned again. The Technical card (trend, zones & key levels, regime, the session part and the Technical group's parts) replaces the TREND_TF, KEY_LEVELS, REGIME and SESSION cards; see test/sw2-technical.test.mjs.
@@ -454,7 +455,9 @@ test("ZA-18 shipped inert: under the live wrangler.jsonc vars (ZONE_PRIORITY on,
   // PR-RFC2a: the AMD switches at wrangler's "record" move only the stored record (its amd_guard / amd_corroboration stamps).
   const wv = wranglerVars(new URL("../wrangler.jsonc", import.meta.url));
   assert.deepEqual([wv.AMD_MANIPULATION_GUARD_MODE, wv.AMD_CORROBORATION_MODE, wv.ICT_SETUP_MODE, wv.MSS_WITNESS_MODE], ["record", "record", "record", "record"]);
-  const rec = await inertOutputs({ se, de, ea, gunzipJson }, fx, { ...LIVE_VARS, AMD_MANIPULATION_GUARD_MODE: "record", AMD_CORROBORATION_MODE: "record", ICT_SETUP_MODE: "record", MSS_WITNESS_MODE: "record" });
+  // RFC #943 stage C: wrangler's AL_INTEGRATION witness=record moves only the stored record too (decision.al_witness).
+  assert.equal(parseAlIntegration(wv.AL_INTEGRATION).witness, "record");
+  const rec = await inertOutputs({ se, de, ea, gunzipJson }, fx, { ...LIVE_VARS, AMD_MANIPULATION_GUARD_MODE: "record", AMD_CORROBORATION_MODE: "record", ICT_SETUP_MODE: "record", MSS_WITNESS_MODE: "record", AL_INTEGRATION: wv.AL_INTEGRATION });
   const noRecord = (o) => JSON.stringify(o, (k, v) => (k === "record" ? undefined : v));
   assert.equal(noRecord(rec), noRecord(MAIN_6135237_INERT));
   // Not vacuous: one rule on changes what the council reads (TP1's words in tp1_note).

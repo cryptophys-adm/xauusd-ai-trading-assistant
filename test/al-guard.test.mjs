@@ -30,9 +30,9 @@ test("ALG-1 the surface: guard in AL_INTEGRATION, code default off, on-path buil
   assert.ok(AL_INTEGRATION_ON_BUILT.includes("guard"));
   assert.deepEqual([ag.alGuardMode({}), ag.alGuardMode({ AL_INTEGRATION: "guard=record" }), ag.alGuardMode({ AL_INTEGRATION: "pm_shadow=record, guard=ON" }), ag.alGuardMode({ AL_INTEGRATION: "guard=bogus" })], ["off", "record", "on", "off"]);
   // on is in effect on (built); the other surfaces' on still reads record.
-  const eff = alIntegrationEffective("guard=on,witness=on");
-  assert.deepEqual([eff.guard.effective, eff.guard.on_path_built, eff.witness.effective], ["on", true, "record"]);
-  assert.equal(alIntegrationEffectiveValue("guard=on,witness=on"), "witness=record,guard=on");
+  const eff = alIntegrationEffective("guard=on,signal_stamp=on");
+  assert.deepEqual([eff.guard.effective, eff.guard.on_path_built, eff.signal_stamp.effective], ["on", true, "record"]);
+  assert.equal(alIntegrationEffectiveValue("guard=on,signal_stamp=on"), "signal_stamp=record,guard=on");
   const row = switchByKey("AL_INTEGRATION");
   assert.equal(row.default_value, "off");
   assert.equal(parseAlIntegration(row.config_value).guard, "record", "wrangler records the guard; on is the owner's flip");

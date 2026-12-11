@@ -80,7 +80,8 @@ import { aroundSet, zoneAheadMode, zoneAheadChecks, zoneAheadCheck, zonePlanPass
 import { sessionRangeReading, orbMode } from "./opening-range.mjs";
 import { analyzeAmd, amdReading, amdMode } from "./amd-analyzer.mjs";
 import { amdInputsOf, footprintStatusOf } from "./amd-inputs.mjs";
-import { mssWitnessMode, mssReading, withMssWitness, mssWitnessRecord } from "./mss-witness.mjs";
+import { mssWitnessMode, mssReading, withMssWitness, mssWitnessRecord, replayStance } from "./mss-witness.mjs";
+import { alWitnessMode, readAlWitness, alWitnessCard, withAlWitness, alWitnessStamp } from "./al-witness.mjs";
 import { withoutStrategyWitness, WITNESS_RULE } from "./strategy-witness.mjs";
 import { compositeCard, compositeQuorumParts, partOf, votedElsewhere, sw2Weights, MACRO_PARTS, TECHNICAL_PARTS } from "./composite-witness.mjs";
 import { sessionLean } from "./session-lean.mjs";
@@ -1721,15 +1722,29 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   // SW1 (owner 2026-12-06: "keluarkan dan distribusi ke masing masing TF", "langsung on saja tidak perlu switch";
   // src/strategy-witness.mjs): the STRATEGY card is context only (counts: false, out of the quorum) and its effective weight
   // goes to D1/H4/H1/M15 by their own weights, the last weight step. MS2's shadow pass keeps the live cards (witnesses given).
-  const cards = witnesses?.cards ? cardsM : withoutStrategyWitness(cardsM);
+  const cardsW = witnesses?.cards ? cardsM : withoutStrategyWitness(cardsM);
+  // AL_INTEGRATION witness (RFC #943 stage C, src/al-witness.mjs; owner 2026-12-11 "jangan replace semua bobot"): the Algo
+  // Labs 5m card, reduced from the bar-close snapshot runDecisionEngine read into loaded.al_witness. The LAST weight step,
+  // after the tuned set (activeWitnessWeights) and SW1's redistribution: "on" adds the card at a share w (at most 0.10) of the counting weight in force (al-witness.mjs withAlWitness)
+  // and scales every other card by 1 - w, so no tuned key can move it; "record" only computes the quorum with it
+  // (decision.al_witness); "off" reads nothing. MS2's shadow pass keeps the live cards (witnesses given).
+  const alMode = witnesses?.cards ? "off" : alWitnessMode(env);
+  const alRead = alMode !== "off" ? (loaded?.al_witness ?? null) : null;
+  const alCard = alRead ? alWitnessCard(alRead) : null;
+  const cards = alMode === "on" && alCard ? withAlWitness(cardsW, alCard) : cardsW;
   const quorum = witnesses?.quorum ?? quorumOf(cards, { now, analytics });
+  // The quorum without the Algo Labs card (the decision's own unless "on" added it), for the record-only counterfactuals.
+  const quorumNoAl = cards === cardsW ? quorum : quorumOf(cardsW, { now, analytics });
+  const alQuorums = alMode !== "off" ? (alMode === "on"
+    ? { without: quorumNoAl, with: alCard ? quorum : null }
+    : { without: quorum, with: alCard ? quorumOf(withAlWitness(cards, alCard), { now, analytics }) : null }) : null;
   const mssQuorums = mssMode !== "off" ? (mssMode === "on"
     ? { actual: cardsM === cardsS ? quorum : quorumOf(witnesses?.cards ? cardsS : withoutStrategyWitness(cardsS), { now, analytics }), with: quorum }
     : { actual: quorum, with: mssRead ? quorumOf(withMssWitness(cards, mssRead), { now, analytics }) : quorum }) : null;
   // SW1: the scalp horizon's counterfactual is read as the live quorum is: the cap first, then the STRATEGY card out and its
   // weight to the TF rooms (the record's weights stay the cap's own, before the redistribution).
   const quorumSW = (c) => quorumOf(withoutStrategyWitness(c), { now, analytics });
-  const scalpRecord = !witnesses?.cards && scalpWeights !== "off" ? scalpHorizonRecord(cards0, { mode: scalpWeights, scalp, thresholds, quorum: cardsM === cards0 ? quorum : quorumSW(cards0), quorumWith: quorumSW }) : null;
+  const scalpRecord = !witnesses?.cards && scalpWeights !== "off" ? scalpHorizonRecord(cards0, { mode: scalpWeights, scalp, thresholds, quorum: cardsM === cards0 ? quorumNoAl : quorumSW(cards0), quorumWith: quorumSW }) : null;
   const market = witnesses?.market ?? marketContextOf(loaded, quorum, now, { macroLean: macroCardLean(cards) });
   const withMarket = { ...inputs, market };
   // RM1b: the corridors of the last hour's decisions, read by runDecisionEngine only while ROOM_BREAKOUT_WAIVE is in force.
@@ -1871,6 +1886,8 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
     ...(strategy?.worn_zone_obstacle ? { worn_zone_obstacle: { mode: strategy.worn_zone_obstacle.mode, counts: wornCounts(strategy), shadow: wzShadow, trend_exempt: strategyG?.worn_zone_obstacle?.trend_exempt ?? wzShadow?.trend_exempt ?? null } } : {}),
     // MSS_WITNESS_MODE record and on: what buildDecisionRecord stamps (decision.mss_witness); absent while off.
     ...(mssQuorums ? { mss_witness: { mode: mssMode, reading: mssRead, actual: mssQuorums.actual, with: mssQuorums.with } } : {}),
+    // AL_INTEGRATION witness record and on: what buildDecisionRecord stamps (decision.al_witness); absent while off.
+    ...(alQuorums ? { al_witness: { mode: alMode, reading: alRead, card: alCard ? ((alMode === "on" ? cards : withAlWitness(cards, alCard)).find((c) => c.key === alCard.key) ?? alCard) : null, without: alQuorums.without, with: alQuorums.with } } : {}),
     // ICT_SETUP_MODE record and on: what buildDecisionRecord stamps (decision.ict_setup); absent while off.
     ...(ictMode !== "off" ? { ict_setup: { mode: ictMode, analysis: ictAnalysis } } : {}),
     ...(amdSides ? { amd_corroboration: { mode: amdCorrMode, corroboration: amdCorr, footprint_status: footprintStatusOf(inputs?.m15Snapshot ?? null), distribution: amdDistribution, dropped: amdDropped } } : {}),
@@ -2295,6 +2312,15 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     checks: { long: (guards.long?.checks || []).map((c) => ({ id: c.id, pass: c.pass })), short: (guards.short?.checks || []).map((c) => ({ id: c.id, pass: c.pass })) },
     thresholds: { quorum_min: MODE_QUORUM_MIN, lean: MODE_LEAN }
   }) : null;
+  // AL_INTEGRATION witness record and on (src/al-witness.mjs): the card, the weight it has or would have, the quorum with
+  // and without it, and the replayed stances (the witness tuner's deterministic rule, as decision.mss_witness).
+  const aw = assessed.al_witness;
+  const alWitness = aw ? (() => {
+    const checks = { long: (guards.long?.checks || []).map((c) => ({ id: c.id, pass: c.pass })), short: (guards.short?.checks || []).map((c) => ({ id: c.id, pass: c.pass })) };
+    const th = { quorum_min: MODE_QUORUM_MIN, lean: MODE_LEAN };
+    const replay = aw.card && aw.without && aw.with ? { without: replayStance(aw.without, checks, th).stance, with: replayStance(aw.with, checks, th).stance } : null;
+    return alWitnessStamp({ mode: aw.mode, reading: aw.reading, card: aw.card, without: aw.without, withIt: aw.with, replay });
+  })() : null;
   // KEY_LEVEL_SET record and smc_ict (src/key-level-set.mjs): the set's counts; under record the shadow arm's replayed stance.
   const kls = assessed.key_level_set ? keyLevelSetRecord({
     mode: assessed.key_level_set.mode, summary: assessed.key_level_set.summary, plan: assessed.key_level_set.plan, quorum, stance: d.stance,
@@ -2421,6 +2447,7 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     // The "on" counterfactual's levels (amd_guard stays price-free): { long?, short? } { side, action, entry, stop, tp, agent }.
     ...(amdCf && Object.keys(amdCf.levels).length ? { amd_counterfactual: amdCf.levels } : {}),
     ...(mssWitness ? { mss_witness: mssWitness } : {}),
+    ...(alWitness ? { al_witness: alWitness } : {}),
     ...(kls ? { key_level_set: kls } : {}),
     ...(wzo ? { worn_zone_obstacle: wzo } : {}),
     ...(amdCorroboration ? { amd_corroboration: amdCorroboration } : {}),
@@ -2600,6 +2627,11 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
         const mk = mizanKnobs(env.TRADING_MODE, { policy: mState.policy, floor: mState.floor, parityApproved: parity.approved, parityFrozen: parity.frozen, parityRunning: parity.running, identityPinned: mizanIdentityPinned(reading) });
         data.mizan = { knobs: mk, reading: mk.active ? reading : null };
       } catch { data.mizan = null; }
+    }
+    // AL_INTEGRATION witness (RFC #943 stage C, src/al-witness.mjs): the Algo Labs 5m run's snapshot at or before this
+    // close (one KV read, closed bars only, no frame built here), reduced to the card's reading. "off": nothing read.
+    if (data.al_witness === undefined && alWitnessMode(env) !== "off") {
+      try { data.al_witness = await readAlWitness(env, { closeMs: keyCloseMs(key) }); } catch { data.al_witness = null; }
     }
     let witnessWeights = null;
     try { witnessWeights = await activeWitnessTuning(env, { now }); } catch { witnessWeights = null; }
