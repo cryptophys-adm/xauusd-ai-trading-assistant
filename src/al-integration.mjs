@@ -10,6 +10,7 @@
 //   levels        Algo Labs' zones, structure levels and PDH/PDL as one more key-level source (src/al-levels.mjs)
 //   public        education only (owner 2026-12-11 "Bangun semua, switch default off"): price-free readings beside
 //                 PublicProjection.analysis() for CTA, from a stored bar-close snapshot (src/al-public.mjs)
+//   filter        the owner's all-agree checklist per decision side, veto only (src/al-filter.mjs)
 //   zone_ladder   the zone ladder counterfactual in the paper measurement (owner 2026-12-11; src/al-zone-ladder.mjs):
 //                 record only, it creates no order and has no on-path ("on" records like "record")
 //
@@ -17,10 +18,10 @@
 // all off). An unknown surface or an unknown mode counts as "off". "on" is parsed, but no reader acts on it until the
 // owner flips a surface after its evidence gate (AL-D2a): a reader that has no "on" behaviour yet treats it as "record".
 
-export const AL_INTEGRATION_SURFACES = Object.freeze(["pm_shadow", "signal_stamp", "witness", "guard", "levels", "public", "zone_ladder"]);
+export const AL_INTEGRATION_SURFACES = Object.freeze(["pm_shadow", "signal_stamp", "witness", "guard", "levels", "public", "filter", "zone_ladder"]);
 export const AL_INTEGRATION_MODES = Object.freeze(["off", "record", "on"]);
 
-/** Pure: the mode of every surface from the raw var; { pm_shadow, signal_stamp, witness, guard, levels, public, zone_ladder }, each "off" | "record" | "on". */
+/** Pure: the mode of every surface from the raw var; { pm_shadow, signal_stamp, witness, guard, levels, public, filter, zone_ladder }, each "off" | "record" | "on". */
 export function parseAlIntegration(raw) {
   const out = Object.fromEntries(AL_INTEGRATION_SURFACES.map((k) => [k, "off"]));
   if (typeof raw !== "string") return out;
@@ -50,10 +51,10 @@ export function formatAlIntegration(parsed) {
  * Algo Labs cockpit (owner-approved): the surfaces whose "on" code path has shipped. guard (stage G): its holds join the
  * decision's guardrails. levels (owner 2026-12-11): its levels join the Key Level Agent's sources. witness (stage C): the card joins the decision's
  * quorum at w <= 0.10 (src/al-witness.mjs). public (2026-12-11): "on" returns the education fields on
- * PublicProjection.analysis() (src/al-public.mjs). pm_shadow never commands Omega, signal_stamp is not built and zone_ladder is record only by design, so for them
+ * PublicProjection.analysis() (src/al-public.mjs). filter: a side whose checklist is not all-pass gets the al_filter check. pm_shadow never commands Omega, signal_stamp is not built and zone_ladder is record only by design, so for them
  * "on" behaves exactly as "record".
  */
-export const AL_INTEGRATION_ON_BUILT = Object.freeze(["guard", "levels", "witness", "public"]);
+export const AL_INTEGRATION_ON_BUILT = Object.freeze(["guard", "levels", "witness", "public", "filter"]);
 
 /** Pure: per surface, the mode requested and the mode in effect ("on" without a built on-path is in effect "record"). */
 export function alIntegrationEffective(raw) {

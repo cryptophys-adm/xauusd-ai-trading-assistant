@@ -198,7 +198,8 @@ export function htfReadingOf(frame15m, frame1h) {
   };
 }
 
-function evaluateMtfHierarchy(dir, isDivergence, frame15m, frame1h, validators, rules) {
+/** Exported for the AL_INTEGRATION filter's snapshot (src/al-filter-snapshot.mjs), which reads `allowed` per side. */
+export function evaluateMtfHierarchy(dir, isDivergence, frame15m, frame1h, validators, rules) {
   const d15 = frame15m?.trend?.swing_dir ?? 0;
   const d1h = frame1h?.trend?.swing_dir ?? 0;
   const htfDir = d1h !== 0 ? d1h : d15;

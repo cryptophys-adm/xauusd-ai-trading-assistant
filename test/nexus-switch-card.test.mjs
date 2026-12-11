@@ -207,3 +207,195 @@ test("SC10 Liquidity: its 4 rows (a small page, so a card) under the heading, in
     assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === k), k);
   }
 });
+
+test("SC11 AMD Cycle: its 4 rows (a small page, so a card) under the heading, in every state and on every tab; all left Master Switch", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const p = read("workers/xauusd-nexus-dashboard/ui/src/pages/Amd.tsx");
+  assert.match(p, /import SwitchCard from "\.\.\/components\/SwitchCard";/);
+  assert.equal(p.match(/<SwitchCard /g).length, 1);
+  assert.match(p, /const switches = <SwitchCard page="amd" id="amd-switches" title="Switches" \/>;/);
+  // Page draws it right under the heading; the unread state and the body's three states all pass it on. The page calls
+  // AmdUnread and the hook-free AmdBody as functions with its own tab (no keyed <AmdView />), so the page root stays one
+  // Page and the card is not remounted when the answer lands or the tab changes.
+  assert.match(p, /\{heading\}\{switches\}\{children\}/);
+  assert.equal(p.match(/<Page heading=\{[^]*?\} switches=\{switches\}>/g).length, 4);
+  assert.match(p, /if \(amd\.data == null\) return AmdUnread\(\{ poll: amd, tf, onTf: setTf, switches \}\);/);
+  assert.match(p, /return AmdBody\(\{ d: amd\.data,[^]*?tf, onPick: setTf, switches \}\);/);
+  assert.doesNotMatch(p, /<AmdView |<AmdUnread |<AmdBody /);
+  // AmdView (the render check's view) keeps its own tab and hands the same body over.
+  assert.match(p, /return AmdBody\(\{ d, agents, candles, mark, polls, tf, onPick: pick, switches \}\);/);
+  const body = p.slice(p.indexOf("function AmdBody("), p.indexOf("export function AmdUnread("));
+  assert.doesNotMatch(body, /\buse[A-Z]\w*\(/, "AmdBody has no hooks");
+  const keys = ["AMD_MODE", "AMD_MANIPULATION_GUARD_MODE", "AMD_GUARD_SCOPE", "AMD_CORROBORATION_MODE"];
+  assert.deepEqual(u.homeKeys("amd"), keys);
+  assert.ok(keys.length < 8, "a card: under 8 rows and one card");
+  for (const k of keys) {
+    assert.equal(u.onMaster(k), false, k);
+    assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === k), k);
+  }
+});
+
+test("SC12 Chart Patterns: its 1 row (a small page, so a card) under the heading, in every state; it left Master Switch", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const p = read("workers/xauusd-nexus-dashboard/ui/src/pages/Patterns.tsx");
+  assert.match(p, /import SwitchCard from "\.\.\/components\/SwitchCard";/);
+  assert.equal(p.match(/<SwitchCard /g).length, 1);
+  assert.match(p, /const switches = <SwitchCard page="patterns" id="patterns-switches" title="Switches" \/>;/);
+  // Page draws it right under the heading; the unread state and the view's two states all pass it on. The page calls the
+  // hook-free PatternsUnread and PatternsView as functions, so the page root stays one Page and the card is not remounted
+  // when the answer lands or the chart tab changes.
+  assert.match(p, /\{heading\}\{switches\}\{children\}/);
+  assert.equal(p.match(/<Page heading=\{[^]*?\} switches=\{switches\}>/g).length, 3);
+  assert.match(p, /if \(patterns\.data == null\) return PatternsUnread\(\{ poll: patterns, switches \}\);/);
+  assert.match(p, /return PatternsView\(\{ d: patterns\.data,[^]*?tf, onTab: setTf, switches \}\);/);
+  assert.doesNotMatch(p, /<PatternsView |<PatternsUnread /);
+  const view = p.slice(p.indexOf("export function PatternsView("), p.indexOf("export function PatternsUnread("));
+  assert.doesNotMatch(view, /\buse[A-Z]\w*\(/, "PatternsView has no hooks");
+  const keys = ["CHART_PATTERNS_MODE"];
+  assert.deepEqual(u.homeKeys("patterns"), keys);
+  assert.ok(keys.length < 8, "a card: under 8 rows and one card");
+  for (const k of keys) {
+    assert.equal(u.onMaster(k), false, k);
+    assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === k), k);
+  }
+});
+
+test("SC13 Harmonics: its 4 rows (a small page, so a card) under the heading, in every state and on every tab; all left Master Switch", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const p = read("workers/xauusd-nexus-dashboard/ui/src/pages/Harmonics.tsx");
+  assert.match(p, /import SwitchCard from "\.\.\/components\/SwitchCard";/);
+  assert.equal(p.match(/<SwitchCard /g).length, 1);
+  assert.match(p, /const switches = <SwitchCard page="harmonics" id="harmonics-switches" title="Switches" \/>;/);
+  // Page draws it right under the heading; the unread state and the body's three states all pass it on. The page holds
+  // the picks (useHarmonicsState) and calls HarmonicsUnread and the hook-free HarmonicsBody as functions (no
+  // <HarmonicsView />), so the page root stays one Page and the card is not remounted when the answer lands.
+  assert.match(p, /\{heading\}\{switches\}\{children\}/);
+  assert.equal(p.match(/<Page heading=\{[^]*?\} switches=\{switches\}>/g).length, 4);
+  assert.match(p, /const s = useHarmonicsState\(harmonics\.data, mark\.dim\);/);
+  assert.match(p, /if \(harmonics\.data == null\) return HarmonicsUnread\(\{ poll: harmonics, switches \}\);/);
+  assert.match(p, /return HarmonicsBody\(\{ d: harmonics\.data, poll: harmonics, s, switches \}\);/);
+  assert.doesNotMatch(p, /<HarmonicsView |<HarmonicsUnread |<HarmonicsBody /);
+  // HarmonicsView (the render check's view) holds its own picks and hands the same body over.
+  assert.match(p, /const s = useHarmonicsState\(d, mark\.dim, initialTf, initialBucket\);\n  return HarmonicsBody\(\{ d, poll, s, switches \}\);/);
+  const body = p.slice(p.indexOf("function HarmonicsBody("), p.indexOf("export function HarmonicsUnread("));
+  assert.doesNotMatch(body, /\buse[A-Z]\w*\(/, "HarmonicsBody has no hooks");
+  const keys = ["HARMONIC_PATTERNS_MODE", "HARMONIC_PRZ_LEVEL_MODE", "HARMONIC_NAV_MODE", "HARMONIC_1M_PRZ_MODE"];
+  assert.deepEqual(u.homeKeys("harmonics"), keys);
+  assert.ok(keys.length < 8, "a card: under 8 rows and one card");
+  for (const k of keys) {
+    assert.equal(u.onMaster(k), false, k);
+    assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === k), k);
+  }
+});
+
+test("SC14 Opening Range (ORB): its 1 row (a small page, so a card) under the heading, in every state; it left Master Switch", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const p = read("workers/xauusd-nexus-dashboard/ui/src/pages/Orb.tsx");
+  assert.match(p, /import SwitchCard from "\.\.\/components\/SwitchCard";/);
+  assert.equal(p.match(/<SwitchCard /g).length, 1);
+  assert.match(p, /const switches = <SwitchCard page="orb" id="orb-switches" title="Switches" \/>;/);
+  // Page draws it right under the heading; the unread state and the view's two states all pass it on. The page calls the
+  // hook-free OrbUnread and OrbView as functions, so the page root stays one Page and the card is not remounted when
+  // the answer lands.
+  assert.match(p, /\{heading\}\{switches\}\{children\}/);
+  assert.equal(p.match(/<Page heading=\{[^]*?\} switches=\{switches\}>/g).length, 3);
+  assert.match(p, /if \(orb\.data == null\) return OrbUnread\(\{ poll: orb, switches \}\);/);
+  assert.match(p, /return OrbView\(\{ d: orb\.data,[^]*?switches \}\);/);
+  assert.doesNotMatch(p, /<OrbView |<OrbUnread /);
+  const view = p.slice(p.indexOf("export function OrbView("), p.indexOf("export function OrbUnread("));
+  assert.doesNotMatch(view, /\buse[A-Z]\w*\(/, "OrbView has no hooks");
+  const keys = ["ORB_REGIME_ROUTER_MODE"];
+  assert.deepEqual(u.homeKeys("orb"), keys);
+  assert.ok(keys.length < 8, "a card: under 8 rows and one card");
+  for (const k of keys) {
+    assert.equal(u.onMaster(k), false, k);
+    assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === k), k);
+  }
+});
+
+test("SC15 Economic Calendar: its 4 rows (a small page, so a card) under the header panel, in every state; all left Master Switch", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const p = read("workers/xauusd-nexus-dashboard/ui/src/pages/Calendar.tsx");
+  assert.match(p, /import SwitchCard from "\.\.\/components\/SwitchCard";/);
+  assert.equal(p.match(/<SwitchCard /g).length, 1);
+  // CalendarView is the page's only root in every state (loading, error, empty, events), so the card it draws under the
+  // header panel is not remounted when the answer lands.
+  assert.match(p, /<CalendarView v=\{poll\.data as any\} poll=\{poll\} all=\{all\} onAll=\{setAll\} switches=\{<SwitchCard page="calendar" id="calendar-switches" title="Switches" \/>\} \/>;/);
+  assert.match(p, /All currencies and impacts<\/label>\n      <\/Panel>\n      \{switches\}/);
+  assert.equal(p.match(/\{switches\}/g).length, 1);
+  // BLACKOUT_BEFORE_MINUTES' fifteen values wrap inside the row on a phone instead of running off its edge (one row
+  // component for every card and Master Switch).
+  const sw = read("workers/xauusd-nexus-dashboard/ui/src/pages/Switches.tsx");
+  assert.match(sw, /<div role="group" aria-label=\{`\$\{r\.label\} \(\$\{r\.key\}\)`\} className="inline-flex min-w-0 max-w-full flex-wrap gap-0\.5 /);
+  const keys = ["CALENDAR_CONTRARIAN", "BLACKOUT_BEFORE_MINUTES", "BLACKOUT_AFTER_MINUTES", "EVENT_TRIGGER_MODE"];
+  assert.deepEqual(u.homeKeys("calendar"), keys);
+  assert.ok(keys.length < 8, "a card: under 8 rows and one card");
+  for (const k of keys) {
+    assert.equal(u.onMaster(k), false, k);
+    assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === k), k);
+  }
+});
+
+test("SC16 News: its 1 row (a small page, so a card) under the heading, above the tabs; it left Master Switch", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const p = read("workers/xauusd-nexus-dashboard/ui/src/pages/News.tsx");
+  assert.match(p, /import SwitchCard from "\.\.\/components\/SwitchCard";/);
+  assert.equal(p.match(/<SwitchCard /g).length, 1);
+  // One card for every tab: it sits in the page root between the heading and the tab bar, outside the keyed tab body,
+  // so a tab change does not remount it.
+  assert.match(p, /<\/h1>[^]*?<\/div>\n[^]*?<SwitchCard page="news" id="news-switches" title="Switches" \/>\n      <NewsTabs tab=\{tab\} onPick=\{pick\} \/>\n      <Panel><Body key=\{tab\} \/><\/Panel>/);
+  const keys = ["NEWS_GEOPOLITICS_MODE"];
+  assert.deepEqual(u.homeKeys("news"), keys);
+  assert.ok(keys.length < 8, "a card: under 8 rows and one card");
+  for (const k of keys) {
+    assert.equal(u.onMaster(k), false, k);
+    assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === k), k);
+  }
+});
+
+test("SC17 Shadow Testing: its 2 rows (a small page, so a card) under the header panel, in every state; both left Master Switch", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const p = read("workers/xauusd-nexus-dashboard/ui/src/pages/Shadow.tsx");
+  assert.match(p, /import SwitchCard from "\.\.\/components\/SwitchCard";/);
+  assert.equal(p.match(/<SwitchCard /g).length, 1);
+  // In the page root, right after the header panel and before the KPI cards, outside the loading, error and empty
+  // branches: the card shows whatever the shadow read did.
+  assert.match(p, /title="Shadow testing"[^]*?\{null\}\n      <\/Panel>\n\n      <SwitchCard page="shadow" id="shadow-switches" title="Switches" \/>\n\n      \{\/\* KPI Overview Cards \*\/\}/);
+  assert.ok(p.indexOf("<SwitchCard ") < p.indexOf('phase === "error"'), "above the state branches");
+  const keys = ["MODE_SHADOW_EVIDENCE", "MODE_PROBATION"];
+  assert.deepEqual(u.homeKeys("shadow"), keys);
+  assert.ok(keys.length < 8, "a card: under 8 rows and one card");
+  for (const k of keys) {
+    assert.equal(u.onMaster(k), false, k);
+    assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === k), k);
+  }
+  const owner = await html({ d: FS1, keys });
+  assert.match(owner, /data-switch-card="MODE_SHADOW_EVIDENCE,MODE_PROBATION"/);
+  for (const k of keys) assert.match(owner, new RegExp(`aria-checked="(true|false)" aria-label="[^"]*\\(${k}\\)"`), `${k} has its control`);
+  const viewer = await html({ d: FS1_VIEWER, keys });
+  assert.ok(!viewer.includes('role="switch"') && !viewer.includes('role="group"'), "a viewer gets no control");
+});
+
+test("SC18 Aether: its 2 rows (a small page, so a card) under the header panel, in both states, at one place; both left Master Switch", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const p = read("workers/xauusd-nexus-dashboard/ui/src/pages/Aether.tsx");
+  assert.match(p, /import SwitchCard from "\.\.\/components\/SwitchCard";/);
+  assert.equal(p.match(/<SwitchCard /g).length, 1);
+  assert.match(p, /const switches = <SwitchCard page="aether" id="aether-switches" title="Switches" \/>;\n  if \(!o\) return \(/);
+  // The second child of the page root in the unavailable state and in the loaded one, so the first answer does not remount it.
+  assert.match(p, /Aether unavailable[^\n]*\n      <\/Panel>\n      \{switches\}\n    <\/div>/);
+  assert.match(p, /updated \{ago\(o\.generated_at\)\}<\/Badge>\}>\n        \{null\}\n      <\/Panel>\n      \{switches\}\n      <div className="grid grid-cols-2/);
+  assert.equal(p.match(/\{switches\}/g).length, 2);
+  const keys = ["SHADOW_KNOWLEDGE_ENABLED", "KNOWLEDGE_VERDICT_POSTS"];
+  assert.deepEqual(u.homeKeys("aether"), keys);
+  assert.ok(keys.length < 8, "a card: under 8 rows and one card");
+  for (const k of keys) {
+    assert.equal(u.onMaster(k), false, k);
+    assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === k), k);
+  }
+  const owner = await html({ d: FS1, keys });
+  assert.match(owner, /data-switch-card="SHADOW_KNOWLEDGE_ENABLED,KNOWLEDGE_VERDICT_POSTS"/);
+  for (const k of keys) assert.match(owner, new RegExp(`aria-label="[^"]*\\(${k}\\)"`), `${k} has its control`);
+  const viewer = await html({ d: FS1_VIEWER, keys });
+  assert.ok(!viewer.includes('role="switch"') && !viewer.includes('role="group"'), "a viewer gets no control");
+});

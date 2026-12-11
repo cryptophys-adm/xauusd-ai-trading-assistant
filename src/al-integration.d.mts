@@ -1,4 +1,4 @@
-export type AlIntegrationSurface = "pm_shadow" | "signal_stamp" | "witness" | "guard" | "levels" | "public" | "zone_ladder";
+export type AlIntegrationSurface = "pm_shadow" | "signal_stamp" | "witness" | "guard" | "levels" | "public" | "filter" | "zone_ladder";
 export type AlIntegrationMode = "off" | "record" | "on";
 export const AL_INTEGRATION_SURFACES: readonly AlIntegrationSurface[];
 export const AL_INTEGRATION_MODES: readonly AlIntegrationMode[];
