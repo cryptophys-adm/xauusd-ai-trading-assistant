@@ -1095,9 +1095,9 @@ const obShows = (tf: "5" | "15" | "60" | "240" | "D") => {
   return [`Order block volume · ${CHART_TF_LABEL[tf]}`, 'aria-label="About order block volume"', "Tick-volume split by bar direction (close vs open)", "Share of drawn", obVolDistText(ch) ?? "", ...obVolRows(ch).map((r) => `<li>${r.label.replace(/</g, "&lt;")}</li>`)];
 };
 const SMC_VIEWS: Entry[] = [
-  { name: "StructureRecord15", View: ({ d }) => <StructureView d={d} />, fixture: smcRecord, hides: ["ICT setup ·"],
+  { name: "StructureRecord15", View: ({ d }) => <StructureView d={d} />, fixture: smcRecord,
     shows: ["Market structure", "SMC_STRUCTURE_MODE · record", "Read-only · never read by the Decision Engine or Omega", "feed scale · OANDA:XAUUSD", "Structure chart · 15m", "Detail · 15m", "Swing trend", "Order block", "% vol", ...SMC_CHIPS, ...obShows("15"), "all with MT5 volume"],
-    hides: [">0% vol", "mixed source", "no volume", ">0%<", "Vol share · partial"] },
+    hides: ["ICT setup ·", ">0% vol", "mixed source", "no volume", ">0%<", "Vol share · partial"] },
   { name: "StructureRecord5m", View: ({ d }) => <StructureView d={d} tf0="5" />, fixture: smcRecord, shows: ["Structure chart · 5m", "Detail · 5m", "% vol", 'data-tf="5" class="mono rounded-md border px-2.5 py-1 text-[11px] transition border-cyan-400/50', ...obShows("5"), " · B "], hides: [">0%<"] },
   ...PED_VIEWS,
   { name: "StructureRecord1H", View: ({ d }) => <StructureView d={d} tf0="60" />, fixture: smcRecord, shows: ["Structure chart · 1H", "% vol", "Breaker", ...obShows("60")], hides: [">0% vol", ">0%<"] },
