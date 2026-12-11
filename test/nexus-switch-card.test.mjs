@@ -207,3 +207,30 @@ test("SC10 Liquidity: its 4 rows (a small page, so a card) under the heading, in
     assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === k), k);
   }
 });
+
+test("SC11 AMD Cycle: its 4 rows (a small page, so a card) under the heading, in every state and on every tab; all left Master Switch", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const p = read("workers/xauusd-nexus-dashboard/ui/src/pages/Amd.tsx");
+  assert.match(p, /import SwitchCard from "\.\.\/components\/SwitchCard";/);
+  assert.equal(p.match(/<SwitchCard /g).length, 1);
+  assert.match(p, /const switches = <SwitchCard page="amd" id="amd-switches" title="Switches" \/>;/);
+  // Page draws it right under the heading; the unread state and the body's three states all pass it on. The page calls
+  // AmdUnread and the hook-free AmdBody as functions with its own tab (no keyed <AmdView />), so the page root stays one
+  // Page and the card is not remounted when the answer lands or the tab changes.
+  assert.match(p, /\{heading\}\{switches\}\{children\}/);
+  assert.equal(p.match(/<Page heading=\{[^]*?\} switches=\{switches\}>/g).length, 4);
+  assert.match(p, /if \(amd\.data == null\) return AmdUnread\(\{ poll: amd, tf, onTf: setTf, switches \}\);/);
+  assert.match(p, /return AmdBody\(\{ d: amd\.data,[^]*?tf, onPick: setTf, switches \}\);/);
+  assert.doesNotMatch(p, /<AmdView |<AmdUnread |<AmdBody /);
+  // AmdView (the render check's view) keeps its own tab and hands the same body over.
+  assert.match(p, /return AmdBody\(\{ d, agents, candles, mark, polls, tf, onPick: pick, switches \}\);/);
+  const body = p.slice(p.indexOf("function AmdBody("), p.indexOf("export function AmdUnread("));
+  assert.doesNotMatch(body, /\buse[A-Z]\w*\(/, "AmdBody has no hooks");
+  const keys = ["AMD_MODE", "AMD_MANIPULATION_GUARD_MODE", "AMD_GUARD_SCOPE", "AMD_CORROBORATION_MODE"];
+  assert.deepEqual(u.homeKeys("amd"), keys);
+  assert.ok(keys.length < 8, "a card: under 8 rows and one card");
+  for (const k of keys) {
+    assert.equal(u.onMaster(k), false, k);
+    assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === k), k);
+  }
+});
