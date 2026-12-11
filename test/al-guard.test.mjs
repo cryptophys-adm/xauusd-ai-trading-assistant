@@ -16,6 +16,7 @@ import { ENGINE_CODE_HASH, ENGINE_BEHAVIOUR_HASH, ENGINE_CODE } from "../src/led
 import { gunzipJson } from "../src/strategy-inputs.mjs";
 import { CAPTURE_2026_11_20_22 } from "./fixtures/z2-capture-2026-11-20-22.mjs";
 import { d1, kv } from "./fixtures/mode-shadow.mjs";
+import { readFileSync } from "node:fs";
 
 const PRICE_LIKE = /\d{3,}\.\d/;
 const DAY = 86_400_000, M15 = 900_000, M5 = 300_000;
@@ -31,7 +32,9 @@ test("ALG-1 the surface: guard in AL_INTEGRATION, code default off, on-path buil
   assert.equal(alIntegrationEffectiveValue("guard=on,witness=on"), "witness=record,guard=on");
   const row = switchByKey("AL_INTEGRATION");
   assert.equal(row.default_value, "off");
-  assert.equal(row.config_value, "pm_shadow=record", "the guard is not set in config: the owner flips it");
+  assert.equal(row.config_value, "pm_shadow=record,guard=record", "wrangler records the guard; on is the owner's flip");
+  const w = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8").match(/^\s*"AL_INTEGRATION":\s*"([^"]*)"/m);
+  assert.equal(ag.alGuardMode({ AL_INTEGRATION: w?.[1] }), "record", "the wrangler value parses to guard=record");
   assert.ok(row.values.includes("guard=on") && row.values.includes("pm_shadow=record,guard=record"));
   assert.equal(Object.keys(ENGINE_CODE).some((m) => /al-guard|algo-labs|decision-engine/.test(m)), false);
   assert.deepEqual([ENGINE_CODE_HASH.slice(0, 8), ENGINE_BEHAVIOUR_HASH.slice(0, 8)], ["e240305d", "88a589e8"]);
