@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { CalendarDays } from "lucide-react";
 import { Badge, Empty, Hint, Panel, PollError, Skeleton, phaseOf } from "../components/ui";
+import SwitchCard from "../components/SwitchCard";
 import { get } from "../lib/api";
 import { usePoll, type Poll } from "../lib/usePoll";
 
@@ -37,11 +38,13 @@ export function ActualSource({ v }: { v: any }) {
 export default function Calendar() {
   const poll = usePoll(() => get("/api/calendar"), 300_000);
   const [all, setAll] = useState(false);
-  return <CalendarView v={poll.data as any} poll={poll} all={all} onAll={setAll} />;
+  // The page's switch card under its header panel in every state; CalendarView is the page's only root, so the card is
+  // not remounted when the answer lands.
+  return <CalendarView v={poll.data as any} poll={poll} all={all} onAll={setAll} switches={<SwitchCard page="calendar" id="calendar-switches" title="Switches" />} />;
 }
 
 /** Pure and null-safe: the calendar page over one /api/calendar body (scripts/render-entry.tsx renders it). */
-export function CalendarView({ v, poll, all = false, onAll = () => {}, now = Date.now() }: { v: any; poll: Poll; all?: boolean; onAll?: (all: boolean) => void; now?: number }) {
+export function CalendarView({ v, poll, all = false, onAll = () => {}, now = Date.now(), switches }: { v: any; poll: Poll; all?: boolean; onAll?: (all: boolean) => void; now?: number; switches?: ReactNode }) {
   const phase = phaseOf(poll);
   const events: any[] = (Array.isArray(v?.events) ? v.events : []).filter((e: any) => e && typeof e === "object" && (all || (e.currency === "USD" && e.impact === "High")));
   const gate = v?.risk?.gate;
@@ -53,6 +56,7 @@ export function CalendarView({ v, poll, all = false, onAll = () => {}, now = Dat
         right={<span className="flex items-center gap-2"><span className="mono text-[10.5px] text-slate-500">updated {v?.fetched_at ? `${v.fetched_at.slice(5, 16).replace("T", " ")} UTC` : "—"}</span>{v?.risk?.active?.length ? <Badge tone="late">event risk</Badge> : v?.fetched_at ? <Badge tone="ok">no event risk</Badge> : null}</span>}>
         <label className="inline-flex cursor-pointer items-center gap-2 text-[12px] text-slate-300"><input type="checkbox" checked={all} onChange={(e) => onAll(e.target.checked)} /> All currencies and impacts</label>
       </Panel>
+      {switches}
       {v?.outlook ? (
         <Panel title="Calendar Agent" hint="Fixed rules per event kind; after release, the surprise vs forecast sets the gold effect. Horizon learned per kind. Context only." right={v.outlook.released?.length ? <Badge tone={v.outlook.surprise_lean > 0 ? "bull" : v.outlook.surprise_lean < 0 ? "bear" : "plain"}>{v.outlook.surprise_lean > 0 ? "surprise: gold up" : v.outlook.surprise_lean < 0 ? "surprise: gold down" : "in line"}</Badge> : <Badge tone={v.outlook.consensus_lean > 0 ? "bull" : v.outlook.consensus_lean < 0 ? "bear" : "plain"}>{v.outlook.consensus_lean > 0 ? "consensus: gold up" : v.outlook.consensus_lean < 0 ? "consensus: gold down" : "no consensus lean"}</Badge>}>
           <p className="text-[12px] leading-relaxed text-slate-300">{v.outlook.summary}</p>

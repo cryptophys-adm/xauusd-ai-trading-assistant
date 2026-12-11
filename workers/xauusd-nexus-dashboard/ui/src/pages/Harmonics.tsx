@@ -5,6 +5,7 @@ import { Badge, Empty, Hint, Panel, PollBody } from "../components/ui";
 import IntelChart, { barsOf, type IntelBar, type IntelMarker } from "../components/IntelChart";
 import type { ChartLine } from "../lib/lines-primitive";
 import type { ChartZone } from "../lib/zones-primitive";
+import SwitchCard from "../components/SwitchCard";
 import { usePoll, type Poll } from "../lib/usePoll";
 import { PLAN_TICK_MS, localNow, markKey, planMark } from "../lib/pollState";
 import { T, type Tone } from "../lib/tokens";
@@ -394,8 +395,8 @@ export function buildHarmonicOverlays(pattern: any, bars: IntelBar[], dim = fals
   return { lines, zones, markers, fit };
 }
 
-function Page({ heading, children }: { heading: ReactNode; children: ReactNode }) {
-  return <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">{heading}{children}</div>;
+function Page({ heading, switches, children }: { heading: ReactNode; switches?: ReactNode; children: ReactNode }) {
+  return <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">{heading}{switches}{children}</div>;
 }
 
 function Heading({ chips }: { chips?: ReactNode }) {
@@ -413,26 +414,45 @@ function Heading({ chips }: { chips?: ReactNode }) {
   );
 }
 
-export function HarmonicsView({ d, mark = LIVE, poll, initialTf, initialBucket }: { d: any; mark?: Mark; poll?: Poll; initialTf?: HarmonicTf; initialBucket?: HarmonicBucket }) {
-  const [tf, setTf] = useState<HarmonicTf>(() => initialTf ?? defaultHarmonicTf(d));
+/**
+ * The view's picks (chart tab, bucket, selected pattern) and the chart's memoised bars and overlays. The page holds them
+ * itself, so its root stays one Page and the switch card is not remounted when the first answer lands; HarmonicsView
+ * (the render check's view) holds its own. The tab is the default chart of the first answer until the owner picks one.
+ */
+export function useHarmonicsState(d: any, dim: boolean, initialTf?: HarmonicTf, initialBucket?: HarmonicBucket) {
+  const [tf, setTf] = useState<HarmonicTf | null>(() => initialTf ?? (d != null ? defaultHarmonicTf(d) : null));
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [bucket, setBucket] = useState<HarmonicBucket>(() => initialBucket ?? "live");
+  useEffect(() => { if (tf == null && d != null) setTf(defaultHarmonicTf(d)); }, [tf, d]);
 
-  const activeTf: HarmonicTf = d?.charts?.[tf] ? tf : defaultHarmonicTf(d);
+  const activeTf: HarmonicTf = tf != null && d?.charts?.[tf] ? tf : defaultHarmonicTf(d);
   const chartBlock = d?.charts?.[activeTf] ?? null;
-  const unread = isUnreadChart(chartBlock);
-  const tfLabel = HARMONIC_TF_LABEL[activeTf];
-  const windowBars = num(chartBlock?.bars) ? chartBlock.bars : 160;
   const patterns = bucketPatterns(chartBlock?.patterns, bucket);
-  const counts = bucketCounts(chartBlock?.patterns);
   const safeIdx = selectedIdx < patterns.length ? selectedIdx : 0;
   const selected = patterns[safeIdx] ?? null;
   const bars = useMemo(() => barsOf({ candles: arr(chartBlock?.ohlcv) }), [chartBlock]);
-  const overlays = useMemo(() => buildHarmonicOverlays(selected, bars, mark.dim), [selected, bars, mark.dim]);
+  const overlays = useMemo(() => buildHarmonicOverlays(selected, bars, dim), [selected, bars, dim]);
+  return { activeTf, chartBlock, patterns, safeIdx, selected, bucket, bars, overlays, setTf, setSelectedIdx, setBucket };
+}
+
+export type HarmonicsState = ReturnType<typeof useHarmonicsState>;
+
+export function HarmonicsView({ d, mark = LIVE, poll, initialTf, initialBucket, switches }: { d: any; mark?: Mark; poll?: Poll; initialTf?: HarmonicTf; initialBucket?: HarmonicBucket; switches?: ReactNode }) {
+  const s = useHarmonicsState(d, mark.dim, initialTf, initialBucket);
+  return HarmonicsBody({ d, poll, s, switches });
+}
+
+/** The page body: no hooks, so the page calls it as a function with the picks it holds. */
+function HarmonicsBody({ d, poll, s, switches }: { d: any; poll?: Poll; s: HarmonicsState; switches?: ReactNode }) {
+  const { activeTf, chartBlock, patterns, safeIdx, selected, bucket, bars, overlays, setTf, setSelectedIdx, setBucket } = s;
+  const unread = isUnreadChart(chartBlock);
+  const tfLabel = HARMONIC_TF_LABEL[activeTf];
+  const windowBars = num(chartBlock?.bars) ? chartBlock.bars : 160;
+  const counts = bucketCounts(chartBlock?.patterns);
 
   if (!harmonicsReady(d)) {
     return (
-      <Page heading={<Heading />}>
+      <Page heading={<Heading />} switches={switches}>
         <Panel title="Harmonics" icon={<ShieldAlert className="h-3.5 w-3.5 text-cyan-300" />} poll={poll}>
           {intelViewsOff(d)
             ? <Empty when="The Intelligence views are off on the AI Worker.">intel_views_off</Empty>
@@ -458,7 +478,7 @@ export function HarmonicsView({ d, mark = LIVE, poll, initialTf, initialBucket }
 
   if (mode === "off") {
     return (
-      <Page heading={<Heading chips={chips} />}>
+      <Page heading={<Heading chips={chips} />} switches={switches}>
         <Panel title="Harmonics" icon={<Triangle className="h-3.5 w-3.5 text-cyan-300" />} right={<Badge tone="off">Harmonics off</Badge>} poll={poll}>
           <Empty when="Switched off by the owner: HARMONIC_PATTERNS_MODE is off on the AI Worker.">Harmonic detection is off</Empty>
         </Panel>
@@ -516,7 +536,7 @@ export function HarmonicsView({ d, mark = LIVE, poll, initialTf, initialBucket }
   const targets = obj(selected?.targets);
 
   return (
-    <Page heading={<Heading chips={chips} />}>
+    <Page heading={<Heading chips={chips} />} switches={switches}>
       <Panel
         title={`XABCD Chart · ${tfLabel}`}
         icon={<CandlestickChart className="h-3.5 w-3.5 text-cyan-300" />}
@@ -680,9 +700,9 @@ export function HarmonicsView({ d, mark = LIVE, poll, initialTf, initialBucket }
 }
 
 /** No answer yet (loading), or a failed first read: PollBody shows the error with its Retry now control. */
-export function HarmonicsUnread({ poll }: { poll: Poll }) {
+export function HarmonicsUnread({ poll, switches }: { poll: Poll; switches?: ReactNode }) {
   return (
-    <Page heading={<Heading />}>
+    <Page heading={<Heading />} switches={switches}>
       <Panel title="Harmonics" icon={<Triangle className="h-3.5 w-3.5 text-cyan-300" />} poll={poll}>
         <PollBody poll={poll} skeleton={4} empty={<Empty when="XABCD harmonic patterns read 160 closed feed bars.">No harmonic patterns view yet</Empty>}>{null}</PollBody>
       </Panel>
@@ -704,7 +724,12 @@ export default function Harmonics() {
     return () => window.clearInterval(id);
   }, []);
 
+  const s = useHarmonicsState(harmonics.data, mark.dim);
+  // The page's switch card under the heading in every state. HarmonicsUnread and HarmonicsBody have no hooks and are
+  // called as functions with the picks held here, so the page root stays one Page and the card is not remounted when
+  // the first answer lands.
+  const switches = <SwitchCard page="harmonics" id="harmonics-switches" title="Switches" />;
   // No answer yet, or a failed first read: PollBody shows the loading state, or the error with its Retry now control.
-  if (harmonics.data == null) return <HarmonicsUnread poll={harmonics} />;
-  return <HarmonicsView d={harmonics.data} mark={mark} poll={harmonics} />;
+  if (harmonics.data == null) return HarmonicsUnread({ poll: harmonics, switches });
+  return HarmonicsBody({ d: harmonics.data, poll: harmonics, s, switches });
 }

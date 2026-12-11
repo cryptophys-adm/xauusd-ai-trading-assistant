@@ -262,7 +262,7 @@ test("HP7 SSR states are null-safe: record, empty, off, INTEL_VIEWS off, and a f
   clean(await page(RECORD, { mark: { show: true, dim: true, suffix: " · stale 7m", note: null } }));
   // a failed first read (Codex on the #785 review, as Structure and AMD): the unread view, PollBody's error and Retry now
   const pg = src("pages/Harmonics.tsx");
-  assert.match(pg, /if \(harmonics\.data == null\) return <HarmonicsUnread poll=\{harmonics\} \/>;/);
+  assert.match(pg, /if \(harmonics\.data == null\) return HarmonicsUnread\(\{ poll: harmonics, switches \}\);/);
   assert.doesNotMatch(pg, /harmonics\.data \?\? harmonics\.error/);
   const err = u.render(() => u.HarmonicsUnread({ poll: poll({ error: "/api/harmonics 500 harmonics_unavailable" }) }), null);
   clean(err);

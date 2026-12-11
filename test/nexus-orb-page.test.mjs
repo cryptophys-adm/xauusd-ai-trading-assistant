@@ -229,7 +229,7 @@ test("OR8 the states: mode off, market closed, intel_views_off, 500 and 404 with
     const html = u.render(e.View, e.fixture);
     assert.ok(html.includes(e.shows[0]) && html.includes("Retry now"), name);
   }
-  assert.match(src("pages/Orb.tsx"), /if \(orb\.data == null\) return <OrbUnread poll=\{orb\} \/>;/);
+  assert.match(src("pages/Orb.tsx"), /if \(orb\.data == null\) return OrbUnread\(\{ poll: orb, switches \}\);/);
   // The arm from armed.ids: armed (ok), not armed (another armed), auto (none armed), nothing without a decision.
   assert.equal(u.armOf(OV_DECISION), "armed");
   assert.equal(u.armOf(u.merged(OV_DECISION, { decision: { armed: { ids: ["zone_pullback"] } } })), "not armed");

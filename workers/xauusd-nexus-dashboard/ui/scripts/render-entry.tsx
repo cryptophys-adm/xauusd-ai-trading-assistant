@@ -917,6 +917,12 @@ export const TV6A_VIEWS: Entry[] = [
   { name: "Tv6aCalendar", View: ({ d }) => <CalendarView v={d} poll={tv6aPoll(d)} now={TV6A_NOW} />, fixture: tv6aCalendar,
     shows: [">mt5<", esc(MT5_ACTUAL_HINT), esc(NO_VALUE_HINT), "Core PCE Price Index m/m", "ISM Manufacturing PMI", "JOLTS Job Openings", "Personal Income m/m", "actual 0.3"],
     hides: ["TradingView"] },
+  // Economic Calendar's switch card (owner 2026-12-11: 4 rows, so a card) under the header panel; a viewer sees the values.
+  { name: "CalendarViewSwitches", View: ({ d }) => <CalendarView v={tv6aCalendar} poll={tv6aPoll(tv6aCalendar)} now={TV6A_NOW} switches={<SwitchCard page="calendar" id="calendar-switches" title="Switches" fs={d} />} />, fixture: fs1Owner,
+    shows: ["Economic Calendar", 'id="calendar-switches-title"', 'data-switch-card="CALENDAR_CONTRARIAN,BLACKOUT_BEFORE_MINUTES,BLACKOUT_AFTER_MINUTES,EVENT_TRIGGER_MODE"', ">CALENDAR_CONTRARIAN<", ">BLACKOUT_BEFORE_MINUTES<", ">BLACKOUT_AFTER_MINUTES<", ">EVENT_TRIGGER_MODE<", 'role="switch"', "Core PCE Price Index m/m"],
+    hides: ["switches not read", "not a switch yet", "read only"] },
+  { name: "CalendarViewSwitchesViewer", View: ({ d }) => <CalendarView v={null} poll={mr1Poll({ data: null, error: "/api/calendar 500 calendar_unavailable" })} now={TV6A_NOW} switches={<SwitchCard page="calendar" id="calendar-switches" title="Switches" fs={d} />} />, fixture: fs1Viewer,
+    shows: ['id="calendar-switches-title"', ">CALENDAR_CONTRARIAN<", ">EVENT_TRIGGER_MODE<", "read only"], hides: ['role="switch"', 'role="group"'] },
   { name: "Tv6aCalendarAll", View: ({ d }) => <CalendarView v={d} poll={tv6aPoll(d)} now={TV6A_NOW} all />, fixture: tv6aCalendar, shows: ["German Prelim CPI m/m", "Building Permits", ">mt5<"] },
   { name: "Tv6aCalendarNoSource", View: ({ d }) => <CalendarView v={d} poll={tv6aPoll(d)} now={TV6A_NOW} />, fixture: merged(tv6aCalendar, { actual_source: null }), hides: [">mt5<", esc(MT5_ACTUAL_HINT)] },
   { name: "Tv6aPriorityQueue", View: ({ d }) => <PriorityQueueView data={d} />, fixture: tv6aAlerts,
@@ -1409,7 +1415,8 @@ const GATING_VIEWS: Entry[] = [
   { name: "GatingPrz", View: ({ d }) => <GatingView d={d} canControl />, fixture: gatingPrz, shows: ["Harmonic PRZ levels", "HARMONIC_PRZ_LEVEL_MODE"], hides: GATING_PRICES },
   // The key-level plan's SL_LIQUIDITY_BUFFER_MODE moved to Liquidity's card (owner 2026-12-11): the panel links there.
   { name: "GatingPanelLevelsLiquidityHome", View: gatingPanel({ sel: "levels" }), fixture: { sel: "levels" }, shows: ["SL_LIQUIDITY_BUFFER_MODE", "FS1: changes on Liquidity", 'href="/#/liquidity"'], hides: ["FS1: changes on Master Switch"] },
-  { name: "GatingPanelPrz", View: gatingPanel({ sel: "harmonic_prz" }, true, gatingPrz), fixture: { sel: "harmonic_prz" }, shows: ["HARMONIC_PRZ_LEVEL_MODE", "record only, the key levels as off", "1 waypoint", "10 rejected of 11", "no PRZ Caution", "FS1: changes on Master Switch"], hides: ["Confirm change"] },
+  { name: "GatingPanelStanceOrbHome", View: gatingPanel({ sel: "stance" }), fixture: { sel: "stance" }, shows: ["ORB_REGIME_ROUTER_MODE", "FS1: changes on Opening Range (ORB)", 'href="/#/orb"'] },
+  { name: "GatingPanelPrz", View: gatingPanel({ sel: "harmonic_prz" }, true, gatingPrz), fixture: { sel: "harmonic_prz" }, shows: ["HARMONIC_PRZ_LEVEL_MODE", "record only, the key levels as off", "1 waypoint", "10 rejected of 11", "no PRZ Caution", "FS1: changes on Harmonics", 'href="/#/harmonics"'], hides: ["Confirm change", "FS1: changes on Master Switch"] },
   { name: "GatingPanelPrzNone", View: gatingPanel({ sel: "harmonic_prz" }), fixture: { sel: "harmonic_prz" }, shows: ["HARMONIC_PRZ_LEVEL_MODE", "the latest decision carries no harmonic PRZ record"] },
   { name: "GatingPanelTrigger", View: gatingPanel({ sel: "entry_trigger" }), fixture: { sel: "entry_trigger" }, shows: ["the stance is WAIT", "waiting for a verified 5m (or 15m) Prophet buy confirmation", "waiting for a verified 5m (or 15m) Prophet sell confirmation"] },
   { name: "GatingPanelWitness", View: gatingPanel({ sel: "w_LIQUIDITY" }), fixture: { sel: "w_LIQUIDITY" }, shows: ["no · council only, not counted", "auto-tuned (phase 2)"] },
@@ -1720,9 +1727,14 @@ export const VIEWS: Entry[] = [
   // System › Master Switch (owner 2026-12-11): the master card first, the rows not moved yet, the engine tiles (option A:
   // links, no write) and the links to the cards that hold the moved rows (War Room 5, Algo Labs 2).
   { name: "MasterSwitchOwner", View: ({ d }) => <MasterSwitchView d={d} tiles={MS_TILES_OWNER} />, fixture: fs1Owner,
-    shows: ["Master Switch", ">Master <", "RSI_BREAKER_MODE", "ALGO_LABS_MODE", "AMD_MODE", "CALENDAR_CONTRARIAN", "data-engine-tiles", 'data-engine="omega" data-tone="ok"', ">active<",
-      'data-engine="shadow" data-tone="ok"', 'data-engine="feed" data-tone="ok"', 'href="/#/neurons"', 'href="/#/feeds"', "On their cards", 'data-moved-home="/#/"', 'data-moved-home="/#/councils"', 'data-moved-home="/#/audit"', 'data-moved-home="/#/omega/setup/switches"', 'data-moved-home="/#/gating/setup"', 'data-moved-home="/#/technical-analysis"', 'data-moved-home="/#/algo-labs"', 'data-moved-home="/#/structure"', 'data-moved-home="/#/zones/setup"', 'data-moved-home="/#/liquidity"'],
-    hides: ["CFC_MODE", "OWNER_CORRECTIONS", "METRIC_REBUTTAL", ">PRE_COUNCIL_GATES_MODE<", ">COUNCIL_CONF_RETRY<", ">GRID_ADAPT_MODE<", ">STRATEGY_VETOES_OFF<", ">TECH_CONFLUENCE_MODE<", ">TC_PM_MODE<", ">MSS_WITNESS_MODE<", ">SMC_STRUCTURE_MODE<", ">ICT_SETUP_MODE<", ">ZONE_PRIORITY<", ">ZONE_READINGS<", ">WORN_ZONE_OBSTACLE_MODE<", ">LIQUIDITY_WITNESS<", ">LENS_ROOM_LINE<", ">LENS_LEVEL_READINGS<", ">SL_LIQUIDITY_BUFFER_MODE<", ">limit_first<", ">change_thresholds<", ">PM_LINES_OFF<", ">PM_REFUSAL_THROTTLE_MODE<", "ENTRY_ZONE_MODE", "LIMIT_SIGNAL_MODE", "LIMIT_RR_MODE", "LIMIT_TP_MAX_R", "TREND_CONTINUATION_MODE", "AL_INTEGRATION", "ALGO_LABS_SELF_DEFENSE_ENFORCE"] },
+    shows: ["Master Switch", ">Master <", "RSI_BREAKER_MODE", "ALGO_LABS_MODE", "MODE_SHADOW_EVIDENCE", "data-engine-tiles", 'data-engine="omega" data-tone="ok"', ">active<",
+      'data-engine="shadow" data-tone="ok"', 'data-engine="feed" data-tone="ok"', 'href="/#/neurons"', 'href="/#/feeds"', "On their cards", 'data-moved-home="/#/"', 'data-moved-home="/#/councils"', 'data-moved-home="/#/audit"', 'data-moved-home="/#/omega/setup/switches"', 'data-moved-home="/#/gating/setup"', 'data-moved-home="/#/technical-analysis"', 'data-moved-home="/#/algo-labs"', 'data-moved-home="/#/structure"', 'data-moved-home="/#/zones/setup"', 'data-moved-home="/#/liquidity"', 'data-moved-home="/#/amd"', 'data-moved-home="/#/patterns"', 'data-moved-home="/#/harmonics"', 'data-moved-home="/#/orb"', 'data-moved-home="/#/calendar"', 'data-moved-home="/#/news"'],
+    hides: ["CFC_MODE", "OWNER_CORRECTIONS", "METRIC_REBUTTAL", ">PRE_COUNCIL_GATES_MODE<", ">COUNCIL_CONF_RETRY<", ">GRID_ADAPT_MODE<", ">STRATEGY_VETOES_OFF<", ">TECH_CONFLUENCE_MODE<", ">TC_PM_MODE<", ">MSS_WITNESS_MODE<", ">SMC_STRUCTURE_MODE<", ">ICT_SETUP_MODE<", ">ZONE_PRIORITY<", ">ZONE_READINGS<", ">WORN_ZONE_OBSTACLE_MODE<", ">LIQUIDITY_WITNESS<", ">LENS_ROOM_LINE<", ">LENS_LEVEL_READINGS<", ">SL_LIQUIDITY_BUFFER_MODE<", ">AMD_MODE<", ">AMD_MANIPULATION_GUARD_MODE<", ">AMD_GUARD_SCOPE<", ">AMD_CORROBORATION_MODE<", ">CHART_PATTERNS_MODE<", ">HARMONIC_PATTERNS_MODE<", ">HARMONIC_PRZ_LEVEL_MODE<", ">HARMONIC_NAV_MODE<", ">HARMONIC_1M_PRZ_MODE<", ">ORB_REGIME_ROUTER_MODE<", ">CALENDAR_CONTRARIAN<", ">BLACKOUT_BEFORE_MINUTES<", ">BLACKOUT_AFTER_MINUTES<", ">EVENT_TRIGGER_MODE<", ">NEWS_GEOPOLITICS_MODE<", 'aria-label="Liquidity lens and calendar"', ">limit_first<", ">change_thresholds<", ">PM_LINES_OFF<", ">PM_REFUSAL_THROTTLE_MODE<", "ENTRY_ZONE_MODE", "LIMIT_SIGNAL_MODE", "LIMIT_RR_MODE", "LIMIT_TP_MAX_R", "TREND_CONTINUATION_MODE", "AL_INTEGRATION", "ALGO_LABS_SELF_DEFENSE_ENFORCE"] },
+  // News' switch card (owner 2026-12-11: 1 row, so a card), drawn by the page under its heading above the tab bar.
+  { name: "NewsSwitchCard", View: ({ d }) => <SwitchCard page="news" id="news-switches" title="Switches" fs={d} />, fixture: fs1Owner,
+    shows: ['id="news-switches-title"', 'data-switch-card="NEWS_GEOPOLITICS_MODE"', ">NEWS_GEOPOLITICS_MODE<"], hides: ["switches not read", "not a switch yet", "read only"] },
+  { name: "NewsSwitchCardViewer", View: ({ d }) => <SwitchCard page="news" id="news-switches" title="Switches" fs={d} />, fixture: fs1Viewer,
+    shows: ['id="news-switches-title"', ">NEWS_GEOPOLITICS_MODE<", "read only"], hides: ['role="switch"', 'role="group"'] },
   { name: "MasterSwitchViewer", View: ({ d }) => <MasterSwitchView d={d} tiles={MS_TILES_VIEWER} />, fixture: fs1Viewer,
     shows: ["Master Switch", "System · viewer", "read only", 'data-engine="omega" data-tone="fault"', ">killed<", "owner only", 'data-engine="shadow" data-tone="off"'],
     hides: ["ENTRY_ZONE_MODE", 'role="switch"'] },
@@ -1881,6 +1893,13 @@ export const VIEWS: Entry[] = [
   { name: "PatternsViewDaily", View: patternsView({ tf: "D" }), fixture: chartPatterns, shows: ["(daily) · last 60 closed bars", "inverted descending scallop"] },
   { name: "PatternsViewLater", View: patternsView(), fixture: PATTERNS_FULL, shows: ["Since breakout", "held", "at price (continuation)", "judged on its horizon (19 bars)", "No filled mean R yet"] },
   { name: "PatternsViewModeOff", View: patternsView(), fixture: PATTERNS_OFF, shows: ["patterns off", "Chart patterns off", "Measured record per chart", "Pattern agents"] },
+  // Chart Patterns' switch card (owner 2026-12-11: 1 row, so a card) under the heading, so with patterns off the owner turns
+  // them back on from the page that says they are off; a viewer sees the value.
+  { name: "PatternsViewOffSwitches", View: ({ d }) => <PatternsView d={PATTERNS_OFF} agents={strategyAgents} alloc={neuronAllocation} now={PATTERNS_NOW} switches={<SwitchCard page="patterns" id="patterns-switches" title="Switches" fs={d} />} />, fixture: fs1Owner,
+    shows: ["Chart patterns off", 'id="patterns-switches-title"', 'data-switch-card="CHART_PATTERNS_MODE"', ">CHART_PATTERNS_MODE<"],
+    hides: ["switches not read", "not a switch yet", "read only"] },
+  { name: "PatternsUnreadSwitchesViewer", View: ({ d }) => <PatternsUnread poll={unread("/api/chart-patterns 500 chart_patterns_unavailable")} switches={<SwitchCard page="patterns" id="patterns-switches" title="Switches" fs={d} />} />, fixture: fs1Viewer,
+    shows: ["/api/chart-patterns 500 chart_patterns_unavailable", 'id="patterns-switches-title"', ">CHART_PATTERNS_MODE<", "read only"], hides: ['role="switch"', 'role="group"'] },
   { name: "PatternsViewNoPlan", View: patternsView(), fixture: PATTERNS_NO_PLAN, shows: ["No agent plan", "The latest decision has no trade agent: no Entry, Stop or TP line."] },
   { name: "PatternsViewNoEntryZone", View: patternsView({ tf: "60" }), fixture: chartPatterns, shows: ["No entry zone yet", "This plan carries no entry_low or entry_high, so the entry zone cannot be drawn."] },
   { name: "PatternsViewCalibrationOff", View: patternsView(), fixture: merged(P, { calibration_mode: "off", calibration: NO_CALIBRATION }), shows: ["calibration off", "No measured record", "Calibration is switched off by the owner: every pattern keeps its default weights."] },
@@ -1919,11 +1938,25 @@ export const VIEWS: Entry[] = [
   { name: "OrbViewAgents", View: ({ d }) => <OrbView d={orb} agents={d} decision={orbDecision} candles={orbCandles} />, fixture: orbAgents, shows: [">live<"] },
   { name: "OrbViewCandles", View: ({ d }) => <OrbView d={orbOverlap} agents={orbOverlapAgents} decision={orbOverlapDecision} candles={d} />, fixture: orbOverlapCandles, shows: ["last closed bar Mon 23 Nov 15:00 UTC · 22:00 GMT+7"] },
   { name: "OrbViewStale", View: overlapView({ mark: { show: true, dim: true, suffix: " · stale 7m", note: null } }), fixture: orbOverlap, shows: ["Sessions"] },
+  // Opening Range's switch card (owner 2026-12-11: 1 row, so a card) under the heading, in every state of the page; a
+  // viewer sees the value.
+  { name: "OrbViewOffSwitches", View: ({ d }) => <OrbView d={ORB_OFF} agents={orbAgents} decision={orbDecision} candles={orbCandles} switches={<SwitchCard page="orb" id="orb-switches" title="Switches" fs={d} />} />, fixture: fs1Owner,
+    shows: ["Opening range off", 'id="orb-switches-title"', 'data-switch-card="ORB_REGIME_ROUTER_MODE"', ">ORB_REGIME_ROUTER_MODE<", 'role="group"', 'aria-pressed="true"'],
+    hides: ["switches not read", "not a switch yet", "read only"] },
+  { name: "OrbUnreadSwitchesViewer", View: ({ d }) => <OrbUnread poll={orbUnread("/api/orb 500 orb_unavailable")} switches={<SwitchCard page="orb" id="orb-switches" title="Switches" fs={d} />} />, fixture: fs1Viewer,
+    shows: ["/api/orb 500 orb_unavailable", 'id="orb-switches-title"', ">ORB_REGIME_ROUTER_MODE<", "read only"], hides: ['role="switch"', 'role="group"'] },
   { name: "OrbViewIntelOff", View: orbView(), fixture: NOT_FOUND, shows: ["intel_views_off", "The Intelligence views are off on the AI Worker."] },
   { name: "OrbUnread500", View: ({ d }) => <OrbUnread poll={orbUnread(`/api/orb 500 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: { status: "error", error: "orb_unavailable" }, shows: ["/api/orb 500 orb_unavailable", "Retry now"] },
   { name: "OrbUnread404", View: ({ d }) => <OrbUnread poll={orbUnread(`/api/orb 404 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: { error: "Not found" }, shows: ["/api/orb 404 Not found"] },
   { name: "AmdView", View: amdView(), fixture: amdFixture, shows: ["AMD structure", "DISTRIBUTION", "BULLISH", "amd_distribution", "feed scale · OANDA:XAUUSD", "Shadow strategy (amd_distribution)", "Recent shadow setups"], hides: ["undefined", "NaN"], missing: [NOT_FOUND] },
   { name: "AmdViewModeOff", View: amdView(), fixture: AMD_OFF, shows: ["AMD off", "AMD structure off", "Switched off by the owner: AMD_MODE is off on the AI Worker."] },
+  // AMD Cycle's switch card (owner 2026-12-11: 4 rows, so a card) under the heading, so with AMD off the owner turns it
+  // back on from the page that says it is off; a viewer sees the values.
+  { name: "AmdViewOffSwitches", View: ({ d }) => <AmdView d={AMD_OFF} agents={orbAgents} candles={orbCandles} switches={<SwitchCard page="amd" id="amd-switches" title="Switches" fs={d} />} />, fixture: fs1Owner,
+    shows: ["AMD structure off", 'id="amd-switches-title"', 'data-switch-card="AMD_MODE,AMD_MANIPULATION_GUARD_MODE,AMD_GUARD_SCOPE,AMD_CORROBORATION_MODE"', ">AMD_MODE<", ">AMD_MANIPULATION_GUARD_MODE<", ">AMD_GUARD_SCOPE<", ">AMD_CORROBORATION_MODE<", 'role="group"', 'aria-pressed="true"'],
+    hides: ["switches not read", "not a switch yet", "read only"] },
+  { name: "AmdUnreadSwitchesViewer", View: ({ d }) => <AmdUnread poll={orbUnread("/api/amd 500 amd_unavailable")} switches={<SwitchCard page="amd" id="amd-switches" title="Switches" fs={d} />} />, fixture: fs1Viewer,
+    shows: ["/api/amd 500 amd_unavailable", 'id="amd-switches-title"', ">AMD_MODE<", "read only"], hides: ['role="switch"', 'role="group"'] },
   { name: "AmdViewIntelOff", View: amdView(), fixture: NOT_FOUND, shows: ["intel_views_off", "The Intelligence views are off on the AI Worker."] },
   { name: "HarmonicsView", View: HarmonicsView, fixture: harmonicsRecord, shows: ["Harmonics", "HARMONIC_PATTERNS_MODE · record", "12 active patterns", "1m (3)", "Live (", "Target reached (", "Invalidated / expired (", "5m (unread)", "feed scale · OANDA:XAUUSD", "Gartley", "AB / XA", "BC / AB", "AD / XA", "CD / BC", "0.618", "A close below X − 0.10 ATR"], hides: ["XC / XA", "Separated D projections"], missing: [harmonicsIntelOff] },
   { name: "HarmonicsViewCypher", View: HarmonicsView, fixture: HARMONICS_1H, shows: ["Cypher", "XC / XA", "CD / XC", "1.271", "1.272", "0.795", "0.786", "Range only", "CD / BC", "Disjoint projections: fewer than two of the BC and ABCD projections of D fall within tolerance (the larger of 0.5 ATR and 5% of XA) of the CD/XC band, or one of them lies beyond X."], hides: ["AD / XA"] },
@@ -1935,6 +1968,13 @@ export const VIEWS: Entry[] = [
   { name: "HarmonicsView5mUnread", View: ({ d }) => <HarmonicsView d={d} initialTf="5" />, fixture: harmonicsRecord, shows: ["XABCD Chart · 5m", "5m unread: The newest closed 5m bar is 115 min old (stale after 15 min)", "5m unread"], hides: ["No qualifying XABCD pattern"] },
   { name: "HarmonicsViewEmpty", View: HarmonicsView, fixture: harmonicsEmpty, shows: ["0 active patterns", "No qualifying XABCD pattern in the last 160 closed 15m bars."] },
   { name: "HarmonicsViewModeOff", View: HarmonicsView, fixture: harmonicsOff, shows: ["Harmonics off", "Harmonic detection is off", "Switched off by the owner: HARMONIC_PATTERNS_MODE is off on the AI Worker."] },
+  // Harmonics' switch card (owner 2026-12-11: 4 rows, so a card) under the heading, so with harmonics off the owner turns
+  // them back on from the page that says they are off; a viewer sees the values.
+  { name: "HarmonicsViewOffSwitches", View: ({ d }) => <HarmonicsView d={harmonicsOff} switches={<SwitchCard page="harmonics" id="harmonics-switches" title="Switches" fs={d} />} />, fixture: fs1Owner,
+    shows: ["Harmonic detection is off", 'id="harmonics-switches-title"', 'data-switch-card="HARMONIC_PATTERNS_MODE,HARMONIC_PRZ_LEVEL_MODE,HARMONIC_NAV_MODE,HARMONIC_1M_PRZ_MODE"', ">HARMONIC_PATTERNS_MODE<", ">HARMONIC_PRZ_LEVEL_MODE<", ">HARMONIC_NAV_MODE<", ">HARMONIC_1M_PRZ_MODE<", 'role="group"', 'aria-pressed="true"'],
+    hides: ["switches not read", "not a switch yet", "read only"] },
+  { name: "HarmonicsUnreadSwitchesViewer", View: ({ d }) => <HarmonicsUnread poll={orbUnread("/api/harmonics 500 harmonics_unavailable")} switches={<SwitchCard page="harmonics" id="harmonics-switches" title="Switches" fs={d} />} />, fixture: fs1Viewer,
+    shows: ["/api/harmonics 500 harmonics_unavailable", 'id="harmonics-switches-title"', ">HARMONIC_PATTERNS_MODE<", ">HARMONIC_1M_PRZ_MODE<", "read only"], hides: ['role="switch"', 'role="group"'] },
   { name: "HarmonicsViewIntelOff", View: HarmonicsView, fixture: harmonicsIntelOff, shows: ["intel_views_off", "The Intelligence views are off on the AI Worker."] },
   { name: "HarmonicsUnread500", View: ({ d }) => <HarmonicsUnread poll={orbUnread(`/api/harmonics 500 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: { status: "error", error: "harmonics_unavailable" }, shows: ["/api/harmonics 500 harmonics_unavailable", "Retry now"] },
   { name: "AmdUnread500", View: ({ d }) => <AmdUnread poll={orbUnread(`/api/amd 500 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: { status: "error", error: "amd_unavailable" }, shows: ["/api/amd 500 amd_unavailable", "Retry now"] },
