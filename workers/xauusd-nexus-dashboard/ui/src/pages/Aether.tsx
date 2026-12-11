@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Activity, BookOpenCheck, Brain, Cpu, Database, ScrollText, ShieldAlert, Sparkles, Scale, Sliders } from "lucide-react";
 import { Badge, Empty, Hint, Kpi, Panel, Skeleton } from "../components/ui";
+import SwitchCard from "../components/SwitchCard";
 import { get } from "../lib/api";
 import { usePoll } from "../lib/usePoll";
 import { ago } from "../lib/format";
@@ -579,11 +580,15 @@ export default function Aether() {
   const d0 = (latest as any)?.decisions?.[0] ?? null;
   const guard = d0 ? { quorum_min: d0.rules?.quorum_min ?? null, mode: d0.trading_mode ?? null } : null;
   const o = data as any;
+  // The switch card is the second child of the page root in both states, so the overview's first answer does not
+  // remount it (owner 2026-12-11: every switch on its page's card; 2 rows, so a card).
+  const switches = <SwitchCard page="aether" id="aether-switches" title="Switches" />;
   if (!o) return (
     <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">
       <Panel title="Aether" icon={<Brain className="h-3.5 w-3.5" />}>
         {loading && !error ? <Skeleton rows={4} /> : <Empty>Aether unavailable ({error ?? "no answer"}).</Empty>}
       </Panel>
+      {switches}
     </div>
   );
   const charts = Object.entries(o.cards || {}) as [string, any][];
@@ -595,6 +600,7 @@ export default function Aether() {
         right={<Badge tone="plain">updated {ago(o.generated_at)}</Badge>}>
         {null}
       </Panel>
+      {switches}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi label="Decision cards" value={String(totalCards)} sub={charts.map(([k, v]) => `${TF_LABEL[k] ?? k} ${v.cards}`).join(" · ") || "none yet"} icon={<Database className="h-3 w-3" />} />
         <Kpi label="Ingested 24h" value={String(o.ingest?.last_24h?.accepted ?? 0)} sub={`${o.ingest?.last_24h?.rejected ?? 0} refused · ${o.ingest?.last_24h?.calls ?? 0} calls`} icon={<BookOpenCheck className="h-3 w-3" />} />

@@ -375,3 +375,27 @@ test("SC17 Shadow Testing: its 2 rows (a small page, so a card) under the header
   const viewer = await html({ d: FS1_VIEWER, keys });
   assert.ok(!viewer.includes('role="switch"') && !viewer.includes('role="group"'), "a viewer gets no control");
 });
+
+test("SC18 Aether: its 2 rows (a small page, so a card) under the header panel, in both states, at one place; both left Master Switch", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const p = read("workers/xauusd-nexus-dashboard/ui/src/pages/Aether.tsx");
+  assert.match(p, /import SwitchCard from "\.\.\/components\/SwitchCard";/);
+  assert.equal(p.match(/<SwitchCard /g).length, 1);
+  assert.match(p, /const switches = <SwitchCard page="aether" id="aether-switches" title="Switches" \/>;\n  if \(!o\) return \(/);
+  // The second child of the page root in the unavailable state and in the loaded one, so the first answer does not remount it.
+  assert.match(p, /Aether unavailable[^\n]*\n      <\/Panel>\n      \{switches\}\n    <\/div>/);
+  assert.match(p, /updated \{ago\(o\.generated_at\)\}<\/Badge>\}>\n        \{null\}\n      <\/Panel>\n      \{switches\}\n      <div className="grid grid-cols-2/);
+  assert.equal(p.match(/\{switches\}/g).length, 2);
+  const keys = ["SHADOW_KNOWLEDGE_ENABLED", "KNOWLEDGE_VERDICT_POSTS"];
+  assert.deepEqual(u.homeKeys("aether"), keys);
+  assert.ok(keys.length < 8, "a card: under 8 rows and one card");
+  for (const k of keys) {
+    assert.equal(u.onMaster(k), false, k);
+    assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === k), k);
+  }
+  const owner = await html({ d: FS1, keys });
+  assert.match(owner, /data-switch-card="SHADOW_KNOWLEDGE_ENABLED,KNOWLEDGE_VERDICT_POSTS"/);
+  for (const k of keys) assert.match(owner, new RegExp(`aria-label="[^"]*\\(${k}\\)"`), `${k} has its control`);
+  const viewer = await html({ d: FS1_VIEWER, keys });
+  assert.ok(!viewer.includes('role="switch"') && !viewer.includes('role="group"'), "a viewer gets no control");
+});
