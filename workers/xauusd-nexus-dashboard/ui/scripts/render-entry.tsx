@@ -53,6 +53,7 @@ import { BreakerPanel, ZonesLoading, ZonesUnread, ZonesView } from "../src/pages
 import { NO_EFFECT_NOTE, breakerOf } from "../src/lib/zones";
 import { ConfirmBody, MasterSwitchView, SwitchRowView, SwitchesLoading, SwitchesView, type RowStatus } from "../src/pages/Switches";
 import { engineTiles } from "../src/lib/switchHomes";
+import SwitchCard, { SwitchCardView } from "../src/components/SwitchCard";
 import { AmdGuardAuditView } from "../src/pages/Audit";
 import { ConfirmDialog } from "../src/components/ConfirmDialog";
 import { POST_ERRORS, confirmText, rowOf, type Change } from "../src/lib/featureSwitches";
@@ -821,6 +822,15 @@ export const CF2_VIEWS: Entry[] = [
   { name: "Cf2HeaderOwner", View: ({ d }) => <CouncilHeader mode={d?.mode ?? null} sessions={sessionsOf(d, CF2_NOW)} canControl />, fixture: cf2Sessions, shows: ["CFC_MODE on", "the owner approves each topic and picks each session&#x27;s option", "sessions on", "3/4 today", "Turn off"] },
   { name: "Cf2HeaderAuto", View: ({ d }) => <CouncilHeader mode={d?.mode ?? null} sessions={sessionsOf(d, CF2_NOW)} canControl />, fixture: cf2SessionsAuto, shows: ["CFC_MODE auto", "the council picks an option by itself once at least 4 seats spoke"] },
   { name: "Cf2HeaderViewer", View: ({ d }) => <CouncilHeader mode={d?.mode ?? null} sessions={sessionsOf(d, CF2_NOW)} canControl={false} />, fixture: cf2Sessions, shows: ["sessions on", "the owner approves"], hides: ["Turn off", "Turn on"] },
+  // A page's own switch card (owner 2026-12-11): Councils' CFC_MODE, the same row, confirm and write as Master Switch had.
+  { name: "SwitchCardCouncilsOwner", View: ({ d }) => <SwitchCard page="councils" id="cfc-switches" title="Switch" fs={d} />, fixture: fs1Owner,
+    shows: ['data-switch-card="CFC_MODE"', "Call for Councils", "CFC_MODE", ">suggest<", 'aria-pressed="true"', "override", 'aria-label="Reset to config: CFC_MODE"'], hides: ["switches not read", "ZONE_PRIORITY"] },
+  { name: "SwitchCardCouncilsViewer", View: ({ d }) => <SwitchCardView d={d} keys={["CFC_MODE"]} title="Switch" />, fixture: fs1Viewer,
+    shows: ['data-switch-card="CFC_MODE"', "CFC_MODE", "read only"], hides: ["aria-pressed", "Reset to"] },
+  { name: "SwitchCardJournalOwner", View: ({ d }) => <SwitchCard page="audit" id="journal-switches" title="Switches" fs={d} />, fixture: fs1Owner,
+    shows: ['data-switch-card="OWNER_CORRECTIONS,METRIC_REBUTTAL"', "OWNER_CORRECTIONS", "METRIC_REBUTTAL"], hides: ["switches not read", "not a switch yet"] },
+  { name: "SwitchCardUnread", View: () => <SwitchCardView d={null} keys={["CFC_MODE"]} />, fixture: {}, shows: ["switches not read"], hides: [">CFC_MODE<"] },
+  { name: "SwitchCardMissing", View: ({ d }) => <SwitchCardView d={d} keys={["NOT_A_SWITCH"]} />, fixture: fs1Owner, shows: ["not a switch yet"] },
   { name: "Cf2HeaderOff", View: ({ d }) => <CouncilHeader mode={d?.mode ?? null} sessions={sessionsOf(d, CF2_NOW)} canControl />, fixture: cf2SessionsOff, shows: ["CFC_MODE off", "sessions off", "Turn on", 'disabled=""'] },
   { name: "Cf2Tabs", View: ({ d }) => <Tabs tab="archive" open={suggestionsOf(d, CF2_NOW).open.length} running={1} />, fixture: cf2Suggestions, shows: ["Suggestions", "Sessions", "Archive", 'aria-current="page"', ">3<"] },
   { name: "Cf2ConfirmApprove", View: ({ d }) => <ConfirmDialog options={{ title: "Approve this topic?", body: <span className="mono">{d?.topic ?? "—"}</span>, confirmLabel: "Approve", tone: "ok" }} onDone={() => {}} />, fixture: { topic: "strategy:zone_pullback:exits" }, shows: ["Approve this topic?", "border-ok-fill/40", "Approve", "Cancel"] },
@@ -1667,9 +1677,9 @@ export const VIEWS: Entry[] = [
   // System › Master Switch (owner 2026-12-11): the master card first, the rows not moved yet, the engine tiles (option A:
   // links, no write) and the links to the cards that hold the moved rows (War Room 5, Algo Labs 2).
   { name: "MasterSwitchOwner", View: ({ d }) => <MasterSwitchView d={d} tiles={MS_TILES_OWNER} />, fixture: fs1Owner,
-    shows: ["Master Switch", ">Master <", "RSI_BREAKER_MODE", "ALGO_LABS_MODE", "CFC_MODE", "change_thresholds", "data-engine-tiles", 'data-engine="omega" data-tone="ok"', ">active<",
-      'data-engine="shadow" data-tone="ok"', 'data-engine="feed" data-tone="ok"', 'href="/#/neurons"', 'href="/#/feeds"', "On their cards", 'data-moved-home="/#/"', 'data-moved-home="/#/algo-labs"'],
-    hides: ["ENTRY_ZONE_MODE", "LIMIT_SIGNAL_MODE", "LIMIT_RR_MODE", "LIMIT_TP_MAX_R", "TREND_CONTINUATION_MODE", "AL_INTEGRATION", "ALGO_LABS_SELF_DEFENSE_ENFORCE"] },
+    shows: ["Master Switch", ">Master <", "RSI_BREAKER_MODE", "ALGO_LABS_MODE", "PRE_COUNCIL_GATES_MODE", "change_thresholds", "data-engine-tiles", 'data-engine="omega" data-tone="ok"', ">active<",
+      'data-engine="shadow" data-tone="ok"', 'data-engine="feed" data-tone="ok"', 'href="/#/neurons"', 'href="/#/feeds"', "On their cards", 'data-moved-home="/#/"', 'data-moved-home="/#/councils"', 'data-moved-home="/#/audit"', 'data-moved-home="/#/algo-labs"'],
+    hides: ["CFC_MODE", "OWNER_CORRECTIONS", "METRIC_REBUTTAL", "ENTRY_ZONE_MODE", "LIMIT_SIGNAL_MODE", "LIMIT_RR_MODE", "LIMIT_TP_MAX_R", "TREND_CONTINUATION_MODE", "AL_INTEGRATION", "ALGO_LABS_SELF_DEFENSE_ENFORCE"] },
   { name: "MasterSwitchViewer", View: ({ d }) => <MasterSwitchView d={d} tiles={MS_TILES_VIEWER} />, fixture: fs1Viewer,
     shows: ["Master Switch", "System · viewer", "read only", 'data-engine="omega" data-tone="fault"', ">killed<", "owner only", 'data-engine="shadow" data-tone="off"'],
     hides: ["ENTRY_ZONE_MODE", 'role="switch"'] },

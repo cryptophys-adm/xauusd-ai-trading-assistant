@@ -1,0 +1,85 @@
+// A page's own switch card (owner 2026-12-11, relayed: "pindahkan semua feature switch ke masing-masing kartu, kecuali
+// master switch tetap di setting"; Orchestrator: one page per PR, in importance order, each PR removing its rows from
+// Master Switch). components/SwitchCard.tsx draws the rows lib/switchHomes.ts gives a page with Master Switch's own row
+// (SwitchRowView), confirm (confirmText) and one write (postSwitch). First page: Councils, CFC_MODE.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+
+const UI = fileURLToPath(new URL("../workers/xauusd-nexus-dashboard/ui/", import.meta.url));
+const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+const FS1 = JSON.parse(read("test/fixtures/nexus-fs1/feature-switches.json"));
+const FS1_VIEWER = JSON.parse(read("test/fixtures/nexus-fs1/feature-switches-viewer.json"));
+const CARD = "workers/xauusd-nexus-dashboard/ui/src/components/SwitchCard.tsx";
+const COUNCILS = "workers/xauusd-nexus-dashboard/ui/src/pages/Councils.tsx";
+
+const NO_UI_DEPS = ["esbuild", "react", "react-dom"].some((p) => !existsSync(`${UI}node_modules/${p}/package.json`))
+  && "the Nexus UI packages are not installed (npm ci in workers/xauusd-nexus-dashboard/ui)";
+let bundled = null;
+async function ui() {
+  if (bundled) return bundled;
+  const req = createRequire(`${UI}package.json`);
+  const { build } = req("esbuild");
+  const out = await build({
+    absWorkingDir: UI, bundle: true, platform: "node", format: "cjs", target: ["node20"], jsx: "automatic", write: false, logLevel: "silent",
+    stdin: { contents: 'export * from "./src/lib/switchHomes"; export { SwitchCardView } from "./src/components/SwitchCard"; export { renderToStaticMarkup } from "react-dom/server"; export { createElement } from "react";', resolveDir: UI, loader: "tsx" },
+    alias: { "lightweight-charts": "./scripts/lw-stub.mjs" }, loader: { ".css": "empty" }, define: { "process.env.NODE_ENV": '"production"' }
+  });
+  const m = { exports: {} };
+  new Function("module", "exports", "require", out.outputFiles[0].text)(m, m.exports, req);
+  bundled = m.exports;
+  return bundled;
+}
+const html = async (props) => { const u = await ui(); return u.renderToStaticMarkup(u.createElement(u.SwitchCardView, props)); };
+
+test("SC1 the card's one write is postSwitch behind the shared confirm, then a fresh read; no route of its own", () => {
+  const c = read(CARD);
+  assert.doesNotMatch(c, /\bfetch\(|method:|\/omega\/api\/|"POST"/, "the card fetches nothing by itself");
+  assert.match(c, /const t = confirmText\(r, c\);\n\s+const ok = await confirm\(\{ title: t\.title, tone: t\.tone, confirmLabel: t\.confirmLabel, typed: t\.typed \?\? undefined, body: <ConfirmBody t=\{t\} \/> \}\);\n\s+if \(!ok\) return;/);
+  assert.match(c, /if \(!canChange\(r, switchesOf\(d\)\.canControl\)\) return;/, "a viewer or a read-only row never reaches the write");
+  assert.match(c, /const res = await postSwitch\(postBody\(r, c\)\);/);
+  assert.match(c, /await poll\.refresh\(\);/);
+  assert.match(c, /usePoll\(\(\) => \(held \? Promise\.resolve\(fs\) : get\(FS_PATH\)\), held \? 0 : FS_POLL_MS\)/);
+  assert.match(c, /keys=\{homeKeys\(page\)\}/, "the rows come from the mapping, by page");
+});
+
+test("SC2 the rows in the mapping's order; a viewer sees values only; unread and missing say so", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  assert.deepEqual(u.homeKeys("councils"), ["CFC_MODE"]);
+  assert.deepEqual(u.homeKeys("omega"), ["limit_first", "limit_first_conf", "limit_supersede", "LIMIT_FIRST_DISCIPLINE_MODE",
+    "profit_lock_gate", "change_thresholds", "pm_fast_1m", "reentry_1m", "cd_gate", "zone_mgmt", "zone_sd", "PM_LINES_OFF", "PM_REFUSAL_THROTTLE_MODE"]);
+  const two = await html({ d: FS1, keys: ["RSI_BREAKER_MODE", "CFC_MODE"] });
+  assert.ok(two.indexOf(">RSI_BREAKER_MODE<") < two.indexOf(">CFC_MODE<"), "keys order");
+  assert.match(two, /aria-pressed="true"/);
+  const viewer = await html({ d: FS1_VIEWER, keys: ["CFC_MODE"] });
+  assert.doesNotMatch(viewer, /aria-pressed|role="switch"|Reset to/);
+  assert.match(viewer, /read only/);
+  assert.match(await html({ d: null, keys: ["CFC_MODE"] }), /switches not read/);
+  assert.match(await html({ d: FS1, keys: ["NOT_A_SWITCH"] }), /not a switch yet/);
+});
+
+test("SC3 Councils: the CFC_MODE card under the header; CFC_MODE left Master Switch", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const p = read(COUNCILS);
+  assert.match(p, /<CouncilHeader [^\n]*\/>\n\s+<SwitchCard page="councils" id="cfc-switches" title="Switch" \/>/);
+  assert.equal(u.onMaster("CFC_MODE"), false);
+  assert.equal(u.homeOf("CFC_MODE").label, "Councils");
+  assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === "CFC_MODE"));
+});
+
+test("SC4 Decision Journal: OWNER_CORRECTIONS and METRIC_REBUTTAL on the journal's card under its header; both left Master Switch", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const p = read("workers/xauusd-nexus-dashboard/ui/src/pages/Audit.tsx");
+  assert.match(p, /<\/Panel>\n(?:\s+\{\/\*[^]*?\*\/\}\n)?\s+<SwitchCard page="audit" id="journal-switches" title="Switches" \/>/);
+  assert.deepEqual(u.homeKeys("audit"), ["OWNER_CORRECTIONS", "METRIC_REBUTTAL"]);
+  for (const k of ["OWNER_CORRECTIONS", "METRIC_REBUTTAL"]) {
+    assert.equal(u.onMaster(k), false, k);
+    assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === k), k);
+  }
+  // A read-only row on the card shows its value and no control (the store decides read_only, as on Master Switch).
+  const ro = FS1.switches.filter((r) => ["OWNER_CORRECTIONS", "METRIC_REBUTTAL"].includes(r.key) && r.read_only).map((r) => r.key);
+  const h = await html({ d: FS1, keys: ["OWNER_CORRECTIONS", "METRIC_REBUTTAL"] });
+  for (const k of ro) assert.doesNotMatch(h, new RegExp(`aria-label="[^"]*\\(${k}\\)"`), `${k} is read only: no control`);
+});
