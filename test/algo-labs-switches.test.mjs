@@ -112,7 +112,12 @@ test("ALS-2: AL_INTEGRATION is writable, and on is record in effect until a stag
   assert.equal(alIntegrationMode({ AL_INTEGRATION: "pm_shadow=on" }, "pm_shadow"), "on");
   const src = new URL("../src/", import.meta.url);
   const readers = readdirSync(src).filter((f) => /\.(mjs|ts)$/.test(f) && f !== "al-integration.mjs" && /alIntegrationMode\(/.test(readFileSync(new URL(f, src), "utf8")));
-  assert.deepEqual(readers, ["al-guard.mjs", "al-levels.mjs", "al-pm-shadow.mjs", "al-public.mjs", "al-witness.mjs"]);
+  assert.deepEqual(readers, ["al-guard.mjs", "al-levels.mjs", "al-pm-shadow.mjs", "al-public.mjs", "al-witness.mjs", "al-zone-ladder.mjs"]);
+  // zone_ladder has no on-path by design (owner 2026-12-11): on is record, it is never in AL_INTEGRATION_ON_BUILT, and its
+  // module never branches on "on".
+  assert.equal(alIntegrationEffective("zone_ladder=on").zone_ladder.effective, "record");
+  assert.ok(!AL_INTEGRATION_ON_BUILT.includes("zone_ladder"));
+  assert.doesNotMatch(readFileSync(new URL("al-zone-ladder.mjs", src), "utf8"), /mode\s*===\s*["']on["']|mode\s*!==\s*["']record["']|["']on["']\s*===\s*mode/, "zone_ladder: no branch on on");
   const shadow = readFileSync(new URL("al-pm-shadow.mjs", src), "utf8");
   assert.doesNotMatch(shadow, /mode\s*===\s*["']on["']|mode\s*!==\s*["']record["']|["']on["']\s*===\s*mode/, "no branch on on");
 });

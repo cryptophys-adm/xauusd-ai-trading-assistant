@@ -151,8 +151,11 @@ export function algoLabsMode(env) {
   return algoLabsModeState(env).mode;
 }
 
-/** Selects the highest-priority actionable 5m OB Volume signal from a MarketStructureFrame. */
-function selectPrimary5mSignal(frame5m, rules) {
+/**
+ * Selects the highest-priority actionable 5m OB Volume signal from a MarketStructureFrame. Exported (unchanged) so the
+ * record-only zone ladder (src/al-zone-ladder.mjs) reads the same zone the plan was built on from the same frame.
+ */
+export function selectPrimary5mSignal(frame5m, rules = ALGO_LABS_RULES) {
   const obs = frame5m?.ob_volume_zones ?? [];
   const price = frame5m?.price;
   const atr = frame5m?.atr;
