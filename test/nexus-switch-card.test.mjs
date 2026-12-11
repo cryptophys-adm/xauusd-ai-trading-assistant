@@ -259,3 +259,31 @@ test("SC12 Chart Patterns: its 1 row (a small page, so a card) under the heading
     assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === k), k);
   }
 });
+
+test("SC13 Harmonics: its 4 rows (a small page, so a card) under the heading, in every state and on every tab; all left Master Switch", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const p = read("workers/xauusd-nexus-dashboard/ui/src/pages/Harmonics.tsx");
+  assert.match(p, /import SwitchCard from "\.\.\/components\/SwitchCard";/);
+  assert.equal(p.match(/<SwitchCard /g).length, 1);
+  assert.match(p, /const switches = <SwitchCard page="harmonics" id="harmonics-switches" title="Switches" \/>;/);
+  // Page draws it right under the heading; the unread state and the body's three states all pass it on. The page holds
+  // the picks (useHarmonicsState) and calls HarmonicsUnread and the hook-free HarmonicsBody as functions (no
+  // <HarmonicsView />), so the page root stays one Page and the card is not remounted when the answer lands.
+  assert.match(p, /\{heading\}\{switches\}\{children\}/);
+  assert.equal(p.match(/<Page heading=\{[^]*?\} switches=\{switches\}>/g).length, 4);
+  assert.match(p, /const s = useHarmonicsState\(harmonics\.data, mark\.dim\);/);
+  assert.match(p, /if \(harmonics\.data == null\) return HarmonicsUnread\(\{ poll: harmonics, switches \}\);/);
+  assert.match(p, /return HarmonicsBody\(\{ d: harmonics\.data, poll: harmonics, s, switches \}\);/);
+  assert.doesNotMatch(p, /<HarmonicsView |<HarmonicsUnread |<HarmonicsBody /);
+  // HarmonicsView (the render check's view) holds its own picks and hands the same body over.
+  assert.match(p, /const s = useHarmonicsState\(d, mark\.dim, initialTf, initialBucket\);\n  return HarmonicsBody\(\{ d, poll, s, switches \}\);/);
+  const body = p.slice(p.indexOf("function HarmonicsBody("), p.indexOf("export function HarmonicsUnread("));
+  assert.doesNotMatch(body, /\buse[A-Z]\w*\(/, "HarmonicsBody has no hooks");
+  const keys = ["HARMONIC_PATTERNS_MODE", "HARMONIC_PRZ_LEVEL_MODE", "HARMONIC_NAV_MODE", "HARMONIC_1M_PRZ_MODE"];
+  assert.deepEqual(u.homeKeys("harmonics"), keys);
+  assert.ok(keys.length < 8, "a card: under 8 rows and one card");
+  for (const k of keys) {
+    assert.equal(u.onMaster(k), false, k);
+    assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === k), k);
+  }
+});
