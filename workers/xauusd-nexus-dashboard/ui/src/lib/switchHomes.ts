@@ -27,9 +27,9 @@ export const SWITCH_HOMES: readonly SwitchHome[] = [
     keys: ["ENTRY_ZONE_MODE", "LIMIT_SIGNAL_MODE", "LIMIT_RR_MODE", "LIMIT_TP_MAX_R", "TREND_CONTINUATION_MODE"] },
   { page: "councils", label: "Councils", href: "/#/councils", card: "Councils", moved: true, keys: ["CFC_MODE"] },
   { page: "audit", label: "Decision Journal", href: "/#/audit", card: "Corrections", moved: true, keys: ["OWNER_CORRECTIONS", "METRIC_REBUTTAL"] },
-  { page: "omega", label: "Omega", href: "/#/omega", card: "Entry orders", moved: false,
+  { page: "omega", label: "Omega", href: "/#/omega/setup/switches", card: "Entry orders", moved: true,
     keys: ["limit_first", "limit_first_conf", "limit_supersede", "LIMIT_FIRST_DISCIPLINE_MODE"] },
-  { page: "omega", label: "Omega", href: "/#/omega", card: "Position Manager", moved: false,
+  { page: "omega", label: "Omega", href: "/#/omega/setup/switches", card: "Position Manager", moved: true,
     keys: ["profit_lock_gate", "change_thresholds", "pm_fast_1m", "reentry_1m", "cd_gate", "zone_mgmt", "zone_sd", "PM_LINES_OFF", "PM_REFUSAL_THROTTLE_MODE"] },
   { page: "gating", label: "Risk Gates", href: "/#/gating", card: "Gate nodes", moved: false,
     keys: ["PRE_COUNCIL_GATES_MODE", "COUNCIL_CONF_RETRY", "COUNCIL_SKIP_BLOCKED", "SCALP_HORIZON_WEIGHTS_MODE", "DECIDE_PRICE_GATE_MODE",
@@ -65,8 +65,9 @@ const HOME_OF = new Map<string, SwitchHome>(SWITCH_HOMES.flatMap((h) => h.keys.m
 /** The card a row lives on (null for a master row or a key not in the mapping). */
 export const homeOf = (key: string): SwitchHome | null => HOME_OF.get(key) ?? null;
 
-/** Every key a page's cards hold, in the mapping's order (components/SwitchCard.tsx). */
-export const homeKeys = (page: string): string[] => SWITCH_HOMES.filter((h) => h.page === page).flatMap((h) => [...h.keys]);
+/** Every key a page's cards hold (or one card's, by its name), in the mapping's order (components/SwitchCard.tsx). */
+export const homeKeys = (page: string, card?: string): string[] =>
+  SWITCH_HOMES.filter((h) => h.page === page && (card == null || h.card === card)).flatMap((h) => [...h.keys]);
 
 /** A row shown on Master Switch: a master row, a row whose page has no card yet, or a key the mapping does not know. */
 export function onMaster(key: string): boolean {
