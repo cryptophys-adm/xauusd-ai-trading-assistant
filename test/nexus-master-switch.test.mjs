@@ -1,0 +1,124 @@
+// System › Master Switch (owner 2026-12-11, relayed: "pindahkan semua feature switch ke masing-masing kartu, kecuali master
+// switch tetap di setting ganti nama dari feature switch menjadi master switch"; Orchestrator 2026-12-11: the mapping as
+// approved, engine masters as status tiles linking to their controls, rows stay on Master Switch until their page's PR
+// lands). Every registry row has exactly one home (a master row or one page card); the page shows the master rows first,
+// then the rows not moved yet; the moved rows are gone from it; the engine tiles only link; the label is renamed while
+// the route and key stay "switches".
+import test from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import { FEATURE_SWITCHES } from "../src/feature-switches.mjs";
+
+const UI = fileURLToPath(new URL("../workers/xauusd-nexus-dashboard/ui/", import.meta.url));
+const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+const FS1 = JSON.parse(read("test/fixtures/nexus-fs1/feature-switches.json"));
+const FS1_VIEWER = JSON.parse(read("test/fixtures/nexus-fs1/feature-switches-viewer.json"));
+const LIB = "workers/xauusd-nexus-dashboard/ui/src/lib/switchHomes.ts";
+const PAGE = "workers/xauusd-nexus-dashboard/ui/src/pages/Switches.tsx";
+const SHELL = "workers/xauusd-nexus-dashboard/ui/src/components/AppShell.tsx";
+
+const NO_UI_DEPS = ["esbuild", "react", "react-dom"].some((p) => !existsSync(`${UI}node_modules/${p}/package.json`))
+  && "the Nexus UI packages are not installed (npm ci in workers/xauusd-nexus-dashboard/ui)";
+let bundled = null;
+async function ui() {
+  if (bundled) return bundled;
+  const req = createRequire(`${UI}package.json`);
+  const { build } = req("esbuild");
+  const out = await build({
+    absWorkingDir: UI, bundle: true, platform: "node", format: "cjs", target: ["node20"], jsx: "automatic", write: false, logLevel: "silent",
+    stdin: { contents: 'export * from "./src/lib/switchHomes"; export { switchesOf } from "./src/lib/featureSwitches"; export { MasterSwitchView } from "./src/pages/Switches"; export { renderToStaticMarkup } from "react-dom/server"; export { createElement } from "react";', resolveDir: UI, loader: "tsx" },
+    alias: { "lightweight-charts": "./scripts/lw-stub.mjs" }, loader: { ".css": "empty" }, define: { "process.env.NODE_ENV": '"production"' }
+  });
+  const m = { exports: {} };
+  new Function("module", "exports", "require", out.outputFiles[0].text)(m, m.exports, req);
+  bundled = m.exports;
+  return bundled;
+}
+const REGISTRY = FEATURE_SWITCHES.map((e) => e.key);
+const MOVED = ["ENTRY_ZONE_MODE", "LIMIT_SIGNAL_MODE", "LIMIT_RR_MODE", "LIMIT_TP_MAX_R", "TREND_CONTINUATION_MODE", "AL_INTEGRATION", "ALGO_LABS_SELF_DEFENSE_ENFORCE"];
+
+test("MS1 coverage: the master keys plus every card's keys equal the registry, each key exactly once", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const all = [...u.MASTER_KEYS, ...u.SWITCH_HOMES.flatMap((h) => h.keys)];
+  const dup = all.filter((k, i) => all.indexOf(k) !== i);
+  assert.deepEqual(dup, [], `keys with two homes: ${dup.join(", ")}`);
+  assert.deepEqual([...all].sort(), [...REGISTRY].sort(), "every registry row has one home and no home names a key the registry lacks");
+  assert.deepEqual([...u.MASTER_KEYS], ["ALGO_LABS_MODE", "RSI_BREAKER_MODE"]);
+});
+
+test("MS2 the rows on Master Switch plus the moved rows are the registry; the moved rows are exactly the War Room and Algo Labs cards", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const shown = REGISTRY.filter((k) => u.onMaster(k));
+  const moved = REGISTRY.filter((k) => !u.onMaster(k));
+  assert.deepEqual([...moved].sort(), [...MOVED].sort());
+  assert.equal(shown.length + moved.length, REGISTRY.length);
+  for (const k of u.MASTER_KEYS) assert.ok(u.onMaster(k), `${k} stays on Master Switch`);
+  assert.deepEqual(u.SWITCH_HOMES.filter((h) => h.moved).map((h) => h.label), ["War Room", "Algo Labs"]);
+  // A key the mapping does not know stays on Master Switch rather than vanishing.
+  assert.ok(u.onMaster("SOME_NEW_SWITCH"));
+});
+
+test("MS3 the page payload: the master card first with its two rows, the moved rows gone, the rest unchanged", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const p = u.masterPayload(FS1);
+  const keys = p.switches.map((r) => r.key);
+  for (const k of MOVED) assert.ok(!keys.includes(k), `${k} left Master Switch`);
+  assert.equal(keys.length, FS1.switches.length - MOVED.length);
+  const sw = u.switchesOf(p);
+  assert.equal(sw.groups[0].id, "master");
+  assert.equal(sw.groups[0].label, "Master");
+  assert.deepEqual(sw.groups[0].rows.map((r) => r.key).sort(), ["ALGO_LABS_MODE", "RSI_BREAKER_MODE"]);
+  assert.equal(sw.canControl, FS1.viewer.can_control === true);
+  assert.deepEqual(u.movedHomes(FS1), [{ label: "War Room", href: "/#/", count: 5 }, { label: "Algo Labs", href: "/#/algo-labs", count: 2 }]);
+  assert.equal(u.masterPayload(null), null);
+});
+
+test("MS4 engine tiles: Omega control, Shadow mode and the MT5 fallback link to their own pages; the owner-only reads say so for a viewer", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const own = u.engineTiles({ owner: true, organism: { organism: { omega: { control_mode: "active" } } }, shadow: { mode: "off" }, feedFallback: { mode: "auto" } });
+  assert.deepEqual(own.map((t) => [t.key, t.value, t.tone, t.href]), [["omega", "active", "ok", "/#/omega"], ["shadow", "off", "late", "/#/neurons"], ["feed", "auto", "ok", "/#/feeds"]]);
+  const killed = u.engineTiles({ owner: true, organism: { organism: { omega: { control_mode: "killed" } } } });
+  assert.deepEqual(killed.map((t) => [t.value, t.tone]), [["killed", "fault"], ["—", "off"], ["—", "off"]]);
+  const viewer = u.engineTiles({ owner: false, organism: { organism: { omega: { control_mode: "paused" } } }, shadow: { mode: "on" }, feedFallback: { mode: "auto" } });
+  assert.deepEqual(viewer.map((t) => [t.value, t.tone]), [["paused", "late"], ["owner only", "off"], ["owner only", "off"]]);
+  // No write: the lib has no fetch and the page's only write is still postSwitch.
+  const lib = read(LIB), page = read(PAGE);
+  assert.ok(!/fetch\(|postSwitch|\bPOST\b/.test(lib.replace(/\/\/.*$/gm, "")));
+  assert.ok(!/\bfetch\(|method:/.test(page), "Switches.tsx fetches nothing by itself");
+  const hook = read("workers/xauusd-nexus-dashboard/ui/src/lib/engineTiles.ts");
+  assert.ok(!/method:|\bPOST\b/.test(hook), "the tiles' reads are GETs");
+  assert.match(page, /const tiles = useEngineTiles\(\);/);
+  assert.ok(!/method:\s*"POST"|"POST"/.test(page), "Switches.tsx sends no POST of its own");
+  assert.match(page, /await postSwitch\(postBody\(r, c\)\)/);
+});
+
+test("MS5 every home's page is a nav page; the nav says Master Switch with the route and key unchanged", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const shell = read(SHELL);
+  for (const h of u.SWITCH_HOMES) assert.ok(shell.includes(`href: "${h.href}", key: "${h.page}"`), `${h.label}: ${h.href} is a nav item`);
+  assert.match(shell, /\{ label: "Master Switch", href: "\/#\/switches", key: "switches", icon: ToggleRight \}/);
+  // No visible "Feature Switches" left in the UI's code (comments keep their history).
+  const files = [];
+  const walk = (d) => { for (const e of readdirSync(d, { withFileTypes: true })) { const p = `${d}/${e.name}`; if (e.isDirectory()) walk(p); else if (/\.tsx?$/.test(e.name)) files.push(p); } };
+  walk(`${UI}src`);
+  const left = files.flatMap((f) => readFileSync(f, "utf8").split("\n").filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l) && l.includes("Feature Switches")).map((l) => `${f}: ${l.trim().slice(0, 80)}`));
+  assert.deepEqual(left, []);
+});
+
+test("MS6 the page: the heading, the tiles, the master card, the moved links; a viewer sees values only", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const tiles = u.engineTiles({ owner: true, organism: { organism: { omega: { control_mode: "active" } } }, shadow: { mode: "on" }, feedFallback: { mode: "off" } });
+  const html = u.renderToStaticMarkup(u.createElement(u.MasterSwitchView, { d: FS1, tiles }));
+  assert.match(html, /Master Switch<\/h1>/);
+  assert.ok(html.indexOf("data-engine-tiles") < html.indexOf('aria-label="Master"'), "the tiles sit above the cards");
+  assert.ok(html.indexOf('aria-label="Master"') < html.indexOf('aria-label="Demand and supply zones"'), "the master card comes first");
+  for (const k of MOVED) assert.ok(!html.includes(`>${k}<`), `${k} is not on the page`);
+  for (const k of ["RSI_BREAKER_MODE", "ALGO_LABS_MODE", "CFC_MODE", "change_thresholds"]) assert.ok(html.includes(`>${k}<`), `${k} is on the page`);
+  assert.match(html, /data-moved-home="\/#\/"/);
+  assert.match(html, /data-moved-home="\/#\/algo-labs"/);
+  const v = u.renderToStaticMarkup(u.createElement(u.MasterSwitchView, { d: FS1_VIEWER, tiles: u.engineTiles({ owner: false }) }));
+  assert.ok(!v.includes('role="switch"'), "a viewer gets no control");
+  assert.match(v, /owner only/);
+});

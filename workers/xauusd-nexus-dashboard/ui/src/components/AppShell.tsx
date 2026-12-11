@@ -77,7 +77,7 @@ export const NAV_GROUPS: { title: string; defaultOpen?: boolean; ownerOnly?: boo
   // switches on their own page (#/switches). The Omega page keeps its own settings.
   { title: "System", items: [
     { label: "System Health", href: "/#/status", key: "status", icon: Activity },
-    { label: "Feature Switches", href: "/#/switches", key: "switches", icon: ToggleRight },
+    { label: "Master Switch", href: "/#/switches", key: "switches", icon: ToggleRight },
     { label: "Alerts", href: "/#/alerts", key: "alerts", icon: BellRing },
     { label: "Data Feeds", href: "/#/feeds", key: "feeds", icon: RadioTower }
   ] }

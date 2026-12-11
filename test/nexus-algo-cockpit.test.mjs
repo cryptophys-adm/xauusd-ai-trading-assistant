@@ -125,12 +125,12 @@ test("AC4 the switch rack: locked when the row is missing, read only, or the vie
   const today = u.switchRackOf(FS.today, OVERVIEW);
   assert.equal(today.read, true);
   assert.deepEqual(today.rows.map((r) => [r.key, r.live, r.lock]), [
-    ["ALGO_LABS_MODE", false, u.LOCK_MISSING], ["AL_INTEGRATION", false, u.LOCK_FS], ["ALGO_LABS_SELF_DEFENSE_ENFORCE", false, u.LOCK_MISSING]]);
+    ["ALGO_LABS_MODE", false, u.LOCK_MISSING], ["AL_INTEGRATION", false, u.LOCK_READ_ONLY], ["ALGO_LABS_SELF_DEFENSE_ENFORCE", false, u.LOCK_MISSING]]);
   assert.equal(today.rows[0].value, "paper", "a missing row reads the engine's own value");
   assert.equal(today.rows[2].value, "off", "self-defense not enforced");
   // Live and a viewer.
   assert.ok(u.switchRackOf(FS.live, OVERVIEW).rows.every((r) => r.live && r.lock == null));
-  assert.ok(u.switchRackOf(FS.viewer, OVERVIEW).rows.every((r) => !r.live && r.lock === u.LOCK_FS));
+  assert.ok(u.switchRackOf(FS.viewer, OVERVIEW).rows.every((r) => !r.live && r.lock === u.LOCK_OWNER));
   // Unread.
   assert.ok(u.switchRackOf(null, OVERVIEW).rows.every((r) => !r.live && r.lock === u.LOCK_UNREAD));
   // The markup: disabled controls when locked, enabled when live.
@@ -138,14 +138,14 @@ test("AC4 the switch rack: locked when the row is missing, read only, or the vie
   assert.equal((lockedH.match(/data-switch-live="yes"/g) ?? []).length, 0);
   assert.equal((lockedH.match(/data-switch-live="no"/g) ?? []).length, 3);
   assert.match(lockedH, /title="[^"]*not a switch yet/);
-  assert.match(lockedH, /title="[^"]*changes in System › Feature Switches/);
+  assert.match(lockedH, /title="[^"]*read only/);
   assert.match(lockedH, /role="switch" aria-checked="false" aria-label="ALGO_LABS_SELF_DEFENSE_ENFORCE" disabled=""/);
   const liveH = await page(OVERVIEW, { fs: FS.live });
   assert.equal((liveH.match(/data-switch-live="yes"/g) ?? []).length, 3);
   assert.match(liveH, /role="switch" aria-checked="false" aria-label="ALGO_LABS_SELF_DEFENSE_ENFORCE"(?! disabled)/);
   const viewerH = await page(OVERVIEW, { fs: FS.viewer });
   assert.equal((viewerH.match(/data-switch-live="yes"/g) ?? []).length, 0);
-  // The fixed lamp and the link to System › Feature Switches.
+  // The fixed lamp and the link to System › Master Switch (the rack mirrors the master row ALGO_LABS_MODE).
   assert.match(text(liveH), /Signal → Omega NEVER|Signal → Omega never/i);
   assert.match(liveH, /href="\/#\/switches"/);
 });

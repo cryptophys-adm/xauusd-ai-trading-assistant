@@ -344,7 +344,7 @@ export function WarRoomCockpitView({ e, s, news = null, cal, levels, tm, role, n
         <WitnessInst e={e} />
         <RoomsInst e={e} levels={levels} />
         <PlanInst e={e} s={s} />
-        <SwitchRack data={e} fs={fs} id="controls" title="Controls" rackOf={(p) => warRoomRackOf(p, e, role)} foot={null}
+        <SwitchRack data={e} fs={fs} id="controls" title="Controls" rackOf={(p) => warRoomRackOf(p, e, role)} foot={null} master={false}
           lead={<ModeKnob tm={tm} owner={owner} current={e?.trading_mode ?? null} />} />
         <div className="min-w-0" data-inst="session"><SessionClock compact /></div>
         <SentimentInst e={e} news={news} />

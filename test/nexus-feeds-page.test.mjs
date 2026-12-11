@@ -92,7 +92,7 @@ test("F4-2 NAV: System › Data Feeds last in System (NO1), at /#/feeds, key fee
   // N1 (owner 2026-12-05): Data Feeds in System, after System Health.
   assert.deepEqual([...nav.matchAll(/\{ title: "([^"]+)"/g)].map((m) => m[1]), ["Command", "Execution", "Technical", "Fundamental", "Analytics", "Intelligence", "System"]);
   const live = nav.slice(nav.indexOf('{ title: "System"'));
-  assert.deepEqual([...live.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["System Health", "Feature Switches", "Alerts", "Data Feeds"]); // NO1 (owner 2026-12-10)
+  assert.deepEqual([...live.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["System Health", "Master Switch", "Alerts", "Data Feeds"]); // NO1 (owner 2026-12-10)
   assert.match(live, /\{ label: "Data Feeds", href: "\/#\/feeds", key: "feeds", icon: RadioTower \}/);
   assert.match(shell, /import \{[^}]*\bRadioTower\b[^}]*\} from "lucide-react";/);
   const app = src("App.tsx");

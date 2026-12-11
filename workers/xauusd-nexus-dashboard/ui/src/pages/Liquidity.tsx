@@ -806,7 +806,7 @@ function LevelReadingsOff() {
     <div className="glass-inner flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3.5 py-2.5">
       <span className="min-w-0 text-[12px] text-off">Not recorded: LENS_LEVEL_READINGS is off.</span>
       <a href="/#/switches" className="inline-flex h-11 items-center gap-1.5 rounded-lg border border-white/10 bg-white/4 px-2.5 text-[12px] font-medium text-fg transition hover:border-white/20 hover:bg-white/8 sm:h-8">
-        <ToggleRight className="h-3.5 w-3.5 text-ok" aria-hidden="true" />Feature Switches
+        <ToggleRight className="h-3.5 w-3.5 text-ok" aria-hidden="true" />Master Switch
       </a>
     </div>
   );

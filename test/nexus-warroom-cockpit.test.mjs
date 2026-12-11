@@ -29,7 +29,7 @@ async function ui() {
   const out = await build({
     absWorkingDir: UI, bundle: true, platform: "node", format: "cjs", target: ["node20"], jsx: "automatic", write: false, logLevel: "silent",
     stdin: {
-      contents: 'export * from "./src/lib/warRoomCockpit"; export * from "./src/lib/tradingMode"; export { FS_PATH, postSwitch, postBody, switchesOf } from "./src/lib/featureSwitches"; export { LOCK_FS, LOCK_MISSING, LOCK_UNREAD } from "./src/lib/algoCockpit"; export { warTabOfHash, WarRoomView, RECORDS_HASH, WAR_TABS } from "./src/pages/WarRoom"; export { WARROOM_COCKPIT_VIEWS, VIEWS, render } from "./scripts/render-entry"; export { renderToStaticMarkup } from "react-dom/server"; export { createElement } from "react";',
+      contents: 'export * from "./src/lib/warRoomCockpit"; export * from "./src/lib/tradingMode"; export { FS_PATH, postSwitch, postBody, switchesOf } from "./src/lib/featureSwitches"; export { LOCK_OWNER, LOCK_READ_ONLY, LOCK_MISSING, LOCK_UNREAD } from "./src/lib/algoCockpit"; export { warTabOfHash, WarRoomView, RECORDS_HASH, WAR_TABS } from "./src/pages/WarRoom"; export { WARROOM_COCKPIT_VIEWS, VIEWS, render } from "./scripts/render-entry"; export { renderToStaticMarkup } from "react-dom/server"; export { createElement } from "react";',
       resolveDir: UI, loader: "tsx"
     },
     alias: { "lightweight-charts": "./scripts/lw-stub.mjs" }, loader: { ".css": "empty" }, define: { "process.env.NODE_ENV": '"production"' }
@@ -173,11 +173,11 @@ test("WC6 the switch rack: all five plan switches, live for the owner, locked wh
   for (const k of KEYS) assert.deepEqual([viewerRole[k].live, viewerRole[k].lock], [false, u.LOCK_VIEWER], `viewer role: ${k}`);
   for (const k of KEYS) assert.equal(rack(FS.live, "checking")[k].live, false, `checking: ${k}`);
   const fsViewer = rack(FS.viewer);
-  for (const k of KEYS) assert.deepEqual([fsViewer[k].live, fsViewer[k].lock], [false, u.LOCK_FS], `can_control false: ${k}`);
+  for (const k of KEYS) assert.deepEqual([fsViewer[k].live, fsViewer[k].lock], [false, u.LOCK_OWNER], `can_control false: ${k}`);
   const ro = rack(FS.readonly);
   assert.deepEqual(KEYS.map((k) => ro[k].live), [true, false, true, false, true]);
-  assert.equal(ro.LIMIT_SIGNAL_MODE.lock, u.LOCK_FS);
-  assert.equal(ro.LIMIT_TP_MAX_R.lock, u.LOCK_FS);
+  assert.equal(ro.LIMIT_SIGNAL_MODE.lock, u.LOCK_READ_ONLY);
+  assert.equal(ro.LIMIT_TP_MAX_R.lock, u.LOCK_READ_ONLY);
   const missing = rack(FS.missing);
   assert.deepEqual(KEYS.map((k) => missing[k].lock), [null, u.LOCK_MISSING, null, null, u.LOCK_MISSING]);
   const unread = rack(null);
@@ -198,7 +198,7 @@ test("WC6 the switch rack: all five plan switches, live for the owner, locked wh
   assert.match(owner, /data-switch="TRADING_MODE" data-switch-live="yes"/);
   assert.match(viewer, /data-switch="TRADING_MODE" data-switch-live="no"/);
   assert.doesNotMatch(viewer, /data-mode-auto|data-mode-veto/, "a viewer has no Auto or Veto");
-  assert.match(owner, /href="\/#\/switches"/, "System › Feature Switches");
+  assert.doesNotMatch(owner, /data-switches-link/, "the War Room rows left System › Master Switch: no link back to it");
   assert.match(owner, /aria-label="LIMIT_TP_MAX_R down"[^>]*>−<[^]*aria-label="LIMIT_TP_MAX_R up"/, "the number row steps");
 });
 

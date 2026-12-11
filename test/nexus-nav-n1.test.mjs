@@ -39,7 +39,7 @@ const MENU = [
   ["Fundamental", [["Economic Calendar", "/#/calendar", "calendar"], ["News", "/#/news", "news"], ["Analysis", "/#/fundamental-analysis", "fundamental-analysis"], ["Macro Room", "/#/correlations", "correlations"]]],
   ["Analytics", [["Performance", "/#/performance", "performance"], ["Signal Scorecards", "/#/scorecards", "scorecards"], ["Shadow Testing", "/#/shadow", "shadow"]]],
   ["Intelligence", [["Aether", "/#/aether", "aether"], ["Strategy Agents", "/#/strategy", "strategy"], ["Model Lab", "/#/model", "model"], ["Neuron Budget", "/#/neurons", "neurons"]]],
-  ["System", [["System Health", "/#/status", "status"], ["Feature Switches", "/#/switches", "switches"], ["Alerts", "/#/alerts", "alerts"], ["Data Feeds", "/#/feeds", "feeds"]]]
+  ["System", [["System Health", "/#/status", "status"], ["Master Switch", "/#/switches", "switches"], ["Alerts", "/#/alerts", "alerts"], ["Data Feeds", "/#/feeds", "feeds"]]]
 ];
 // Every route and key before N1 (the 25 items of the seven flat groups): none may change (bookmarks, Telegram links).
 const OLD_ROUTES = ["", "status", "feeds", "omega", "gating", "councils", "performance", "scorecards", "shadow", "calendar", "correlations", "aether", "model", "strategy", "orb", "patterns", "harmonics", "structure", "liquidity", "zones", "amd", "neurons", "audit", "alerts", "switches"];
@@ -117,7 +117,7 @@ test("N1-3 the rendered sidebar: each header a button with aria-expanded, closed
 });
 
 test("N1-4 page titles follow the menu; the group words in subtitles and links; no old menu label left in the built UI", () => {
-  const h1 = { "pages/Structure.tsx": "Market Structure", "pages/Amd.tsx": "AMD Cycle", "pages/Gating.tsx": "Risk Gates", "pages/Patterns.tsx": "Chart Patterns", "pages/Orb.tsx": "Opening Range (ORB)", "pages/Councils.tsx": "Councils", "pages/Switches.tsx": "Feature Switches", "pages/Zones.tsx": "Supply &amp; Demand", "pages/Liquidity.tsx": "Liquidity", "pages/Harmonics.tsx": "Harmonics" };
+  const h1 = { "pages/Structure.tsx": "Market Structure", "pages/Amd.tsx": "AMD Cycle", "pages/Gating.tsx": "Risk Gates", "pages/Patterns.tsx": "Chart Patterns", "pages/Orb.tsx": "Opening Range (ORB)", "pages/Councils.tsx": "Councils", "pages/Switches.tsx": "Master Switch", "pages/Zones.tsx": "Supply &amp; Demand", "pages/Liquidity.tsx": "Liquidity", "pages/Harmonics.tsx": "Harmonics" };
   for (const [f, t] of Object.entries(h1)) {
     const s = src(f);
     const at = s.indexOf("<h1");
@@ -130,14 +130,14 @@ test("N1-4 page titles follow the menu; the group words in subtitles and links; 
     assert.match(src(f), /text-muted">Technical · /, `${f}: the Technical group`);
     assert.doesNotMatch(src(f), /text-muted">Intelligence · /, f);
   }
-  // In-app links name the new place: System › Feature Switches (no "Settings ›" anywhere outside comments).
+  // In-app links name the new place: System › Master Switch (no "Settings ›" anywhere outside comments).
   const files = ["components/Correction.tsx", "components/PmLines.tsx", "components/ModelRouterCard.tsx", "components/SystemIssues.tsx", "pages/Zones.tsx", "pages/Liquidity.tsx", "pages/Patterns.tsx", "pages/Switches.tsx", "lib/gating.ts"];
   const code = (s) => s.split("\n").filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join("\n");
   for (const f of files) {
     const s = code(src(f));
     for (const old of ["Settings ›", "Feature switches", "System status", "Neuron allocation"]) assert.ok(!s.includes(old), `${f}: ${old}`);
   }
-  assert.ok(code(src("components/Correction.tsx")).includes("System › Feature Switches"));
+  assert.ok(code(src("components/Correction.tsx")).includes("System › Master Switch"));
 });
 
 // ---------------------------------------------------------------- N1-B: the owner gate and the account menu

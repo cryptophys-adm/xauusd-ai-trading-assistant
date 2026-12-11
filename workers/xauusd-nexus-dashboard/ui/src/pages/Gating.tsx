@@ -591,7 +591,7 @@ function SettingsSection({ def, g, canControl, unread, initial, onSaved, fetchIm
           : (
             <div key={s.k} className="rounded-lg border border-white/5 bg-black/20 px-3 py-2">
               <div className="flex flex-wrap items-center gap-2"><span className="mono text-[12px] text-fg">{s.k}</span><span className="mono text-[12px] text-fg-2">{s.v}</span>{s.era ? <EraTag /> : null}</div>
-              {s.where ? <div className="mt-1.5 flex flex-wrap items-center gap-1.5"><Chip tone={s.where === "config" ? "off" : "plain"} className={SMALL_CHIP}>{WHERE_TEXT[s.where]}</Chip><Hint text={WHERE_HINT[s.where]} />{s.where === "fs1_page" ? <a href="/#/switches" className="text-[11px] text-ok underline decoration-white/20">Feature Switches</a> : s.where === "omega_page" ? <a href="/#/omega" className="text-[11px] text-ok underline decoration-white/20">Omega</a> : null}</div> : null}
+              {s.where ? <div className="mt-1.5 flex flex-wrap items-center gap-1.5"><Chip tone={s.where === "config" ? "off" : "plain"} className={SMALL_CHIP}>{WHERE_TEXT[s.where]}</Chip><Hint text={WHERE_HINT[s.where]} />{s.where === "fs1_page" ? <a href="/#/switches" className="text-[11px] text-ok underline decoration-white/20">Master Switch</a> : s.where === "omega_page" ? <a href="/#/omega" className="text-[11px] text-ok underline decoration-white/20">Omega</a> : null}</div> : null}
             </div>
           ))}
       </div>
