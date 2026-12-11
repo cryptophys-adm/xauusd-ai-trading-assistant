@@ -58,7 +58,14 @@ export const AL_LEVELS_RECORD_MAX = 16;
  * takes AL_LEVEL_WEIGHT.tf_5m here). An order-block edge as the agent's own (0.7), an S&D-confirmed one heavier; a swing
  * or structure level as the agent's swings (0.9); PDH/PDL as the agent's previous-day high and low (1).
  */
-export const AL_LEVEL_WEIGHT = Object.freeze({ zone: 0.7, zone_sd: 0.85, fvg: 0.6, structure: 0.9, prev_day: 1, tf_5m: 0.75 });
+/**
+ * The 5m Algo Labs levels' clustering weight factor (the Key Level Agent's TF_WEIGHT has no 5m entry). A judgement call
+ * (orchestrator 2026-12-11: accepted, named, stamped in decision.al_levels, untested against outcomes); record measures it.
+ */
+export const AL_LEVEL_5M_FACTOR = 0.75;
+export const AL_LEVEL_WEIGHT = Object.freeze({ zone: 0.7, zone_sd: 0.85, fvg: 0.6, structure: 0.9, prev_day: 1, tf_5m: AL_LEVEL_5M_FACTOR });
+/** MS2's rule version under "on" (src/mode-shadow.mjs ruleVersionOf): the plans read the levels, so the mode evidence restarts. */
+export const AL_LEVELS_RULE_TOKEN = "al_levels@1";
 const KV_TTL_S = 6 * 3600;
 const M15 = 900_000;
 
@@ -205,6 +212,8 @@ export function alLevelsStamp(alLevels, { price = null, atrH1 = null, keyLevels 
   return {
     schema: AL_LEVELS_SCHEMA,
     mode: alLevels.mode,
+    // The clustering weights in use (the 5m factor is the judgement call AL_LEVEL_5M_FACTOR), so a record says what ran.
+    weights: { tf_5m: AL_LEVEL_5M_FACTOR },
     available: Boolean(alLevels.available),
     snapshot_bar_close: finite(alLevels.bar_close_ms) ? new Date(alLevels.bar_close_ms).toISOString() : null,
     age_s: finite(alLevels.age_ms) ? Math.round(alLevels.age_ms / 1000) : null,

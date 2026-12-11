@@ -3,6 +3,8 @@
 // Key Level Agent's raw levels under "on"; "record" stores them on the decision only; "off" is today's byte for byte.
 // Closed bars only: the decision reads the newest snapshot at or before its close, at most two 5m bars old.
 import { parseAlIntegration } from "../src/al-integration.mjs";
+import { ruleVersionOf } from "../src/mode-shadow.mjs";
+import { AL_LEVEL_5M_FACTOR } from "../src/al-levels.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync, statSync } from "node:fs";
@@ -30,6 +32,11 @@ const RFC2C_OFF = { SL_LIQUIDITY_BUFFER_MODE: "off", LIMIT_FIRST_DISCIPLINE_MODE
 const alLevelsModeOfWrangler = (w) => parseAlIntegration(w.match(/^\s*"AL_INTEGRATION":\s*"([^"]*)"/m)?.[1]).levels;
 
 test("ALL-1 the surface: levels in AL_INTEGRATION, code default off, on-path built, wrangler record; no engine module, both hashes as pinned", () => {
+  // MS2's rule version: on adds "+al_levels@1"; off and record add nothing. The 5m factor is the named judgement call.
+  assert.equal(ruleVersionOf({ AL_INTEGRATION: "levels=record" }), ruleVersionOf({}));
+  assert.match(ruleVersionOf({ AL_INTEGRATION: "levels=on" }), /\+al_levels@1/);
+  assert.doesNotMatch(ruleVersionOf({}), /al_levels/);
+  assert.equal(AL_LEVEL_5M_FACTOR, 0.75);
   assert.deepEqual([...AL_INTEGRATION_SURFACES], ["pm_shadow", "signal_stamp", "witness", "levels"]);
   assert.deepEqual([...AL_INTEGRATION_ON_BUILT], ["levels"]);
   assert.deepEqual([al.alLevelsMode({}), al.alLevelsMode({ AL_INTEGRATION: "levels=record" }), al.alLevelsMode({ AL_INTEGRATION: "pm_shadow=record, levels=ON" }), al.alLevelsMode({ AL_INTEGRATION: "levels=bogus" })], ["off", "record", "on", "off"]);
