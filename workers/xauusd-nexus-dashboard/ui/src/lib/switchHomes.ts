@@ -39,7 +39,7 @@ export const SWITCH_HOMES: readonly SwitchHome[] = [
     keys: ["TECH_CONFLUENCE_MODE", "TC_CONF_DROP_MODE", "TC_KEY_LEVEL_MODE", "TC_STRATEGY_MODE", "TC_PM_MODE"] },
   { page: "algo-labs", label: "Algo Labs", href: "/#/algo-labs", card: "Switch rack", moved: true, keys: ["AL_INTEGRATION", "ALGO_LABS_SELF_DEFENSE_ENFORCE"] },
   { page: "structure", label: "Market Structure", href: "/#/structure", card: "Structure", moved: true, keys: ["MSS_WITNESS_MODE", "SMC_STRUCTURE_MODE", "ICT_SETUP_MODE"] },
-  { page: "zones", label: "Supply & Demand", href: "/#/zones", card: "Zones", moved: false,
+  { page: "zones", label: "Supply & Demand", href: "/#/zones/setup", card: "Zones", moved: true,
     keys: ["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "SMC_ZONE_AHEAD_MODE", "KEY_LEVEL_ZONE_TYPES", "ZONE_AIM_OFF", "ZONE_AIM_TP", "ZONE_SOURCES_OFF",
       "ZONE_READINGS", "KEY_LEVEL_SET", "SD_LEVELS", "WORN_ZONE_OBSTACLE_MODE"] },
   { page: "liquidity", label: "Liquidity", href: "/#/liquidity", card: "Liquidity", moved: false,
