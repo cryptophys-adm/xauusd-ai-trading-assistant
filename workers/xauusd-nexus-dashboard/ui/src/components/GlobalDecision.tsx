@@ -15,6 +15,7 @@ import { CorrectionControl } from "./Correction";
 import { QuorumMeter, WitnessBoard } from "./WitnessBoard";
 import { DEFAULT_LEAN_BAND, biasSplit as biasSplitOf } from "../lib/witnesses";
 import { engineTarget } from "../lib/corrections";
+import { AUTO_CONFIRM, RANGE_MODE_NOTE, useTradingMode, vetoConfirm } from "../lib/tradingMode";
 
 /** The strategy's state as a status: ok, late (needs attention), fault, off. */
 const STATE_TEXT: Record<string, { label: string; tone: Tone }> = {
@@ -36,7 +37,7 @@ function Pass({ v }: { v: boolean | null | undefined }) {
 
 const CHECK_TEXT: Record<string, string> = { market_open: "market open", fresh: "rooms current", quorum: "quorum", confirmation: "confirmation", no_veto: "no veto", levels: "key-level plan", reward: "reward", room: "room between zones", confidence: "confidence" };
 /** The check's label with the decision's own thresholds (owner 2026-11-13: per trading mode, never a fixed 1.5R). */
-function checkLabel(id: string, rules: any): string {
+export function checkLabel(id: string, rules: any): string {
   if (id === "reward") return rules?.min_rrr == null ? "reward" : Number(rules.min_rrr) > 0 ? `reward ≥ ${rules.min_rrr}R` : "target at a key level";
   if (id === "quorum" && rules?.quorum_min != null) return `quorum > ${Math.round(Number(rules.quorum_min) * 100)}%`;
   if (id === "confidence" && rules?.min_confidence != null) return `confidence ≥ ${Math.round(Number(rules.min_confidence) * 100)}%`;
@@ -90,8 +91,8 @@ function ModelAdvice({ m }: { m: any }) {
   );
 }
 
-/** The right panel's cards as the council read them: sentiment, regime, macro drivers, session. */
-function MarketContext({ c, calendar }: { c: any; calendar?: any }) {
+/** The right panel's cards as the council read them: sentiment, regime, macro drivers, session (War Room › Records too). */
+export function MarketContext({ c, calendar }: { c: any; calendar?: any }) {
   if (!c) return null;
   const sig = (v: number | null | undefined) => (v == null ? "—" : `${v > 0 ? "+" : ""}${v}%`);
   const s = c.sentiment, r = c.regime, m = c.macro_drivers, se = c.session, cal = c.calendar;
@@ -309,29 +310,9 @@ export default function GlobalDecision() {
   const m5 = e?.context?.m5_trigger;
   const m5Text = !e ? null : !m5 ? "no fresh 5m bar" : m5.buy_confirmed || m5.sell_confirmed ? `${m5.buy_confirmed ? "buy" : "sell"} confirmed${m5.verified ? "" : " (unverified)"}` : "no confirmation";
   const decision = e?.stance ?? s?.decision ?? g?.action ?? "WAIT";
-  // The active mode (the next decision uses it) is read from the AI Worker; this decision's own mode is
-  // e.trading_mode. A change is a same-origin POST through the Omega Worker, as a signed-in person (owner
-  // 2026-11-13: a GET never changes state).
-  const [mode, setMode] = useState<string | null>(null);
-  const [modePinned, setModePinned] = useState(false);
-  const [modeError, setModeError] = useState<string | null>(null);
-  // Phase 4 (owner 2026-11-18): Auto hands the mode to the selector and its council; a chosen mode pins it; Veto
-  // reverts the last automatic switch. Owner only, checked again server-side.
-  const [modeSel, setModeSel] = useState<{ auto?: boolean; owner_pinned?: boolean; last_switch?: { from?: string; to?: string; actor?: string; at_ms?: number } | null } | null>(null);
-  const loadMode = () => fetch("/api/trading-mode", { credentials: "include" }).then((r) => r.json()).then((d) => { if (d?.mode) { setMode(d.mode); setModePinned(d.pinned === true); setModeSel({ auto: d.auto === true, owner_pinned: d.owner_pinned === true, last_switch: d.last_switch ?? null }); } else console.warn("trading-mode no data", d); }).catch((e) => console.warn("trading-mode fetch failed", e));
-  useEffect(() => { void loadMode(); }, []);
-  const postMode = async (body: Record<string, unknown>) => {
-    setModeError(null);
-    try {
-      const r = await fetch("/omega/api/trading-mode", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify(body) });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok || d?.ok === false) throw new Error(d?.error === "pinned_by_server" ? "the server pins the mode" : d?.error === "owner_only" ? "owner only" : d?.error || `HTTP ${r.status}`);
-      if (d.mode) setMode(d.mode);
-      await loadMode();
-    } catch (err) { setModeError(err instanceof Error ? err.message : String(err)); }
-  };
-  const changeMode = (next: string) => postMode({ mode: next });
-  const lastAuto = modeSel?.last_switch && modeSel.last_switch.actor !== "owner" && modeSel.last_switch.to === mode && (Date.now() - Number(modeSel.last_switch.at_ms ?? 0)) < 86_400_000 ? modeSel.last_switch : null;
+  // The trading-mode control (lib/tradingMode.ts, shared with the War Room cockpit): the active mode for the next
+  // decision, Auto, Veto; this decision's own mode is e.trading_mode.
+  const { mode, pinned: modePinned, error: modeError, sel: modeSel, lastAuto, postMode, changeMode } = useTradingMode();
   // EZ1 (owner-approved mockup, 2026-11-23): the entry zone from the plan the chart's Entry band reads too (the engine's
   // trade when the engine is on, else the strategy plan); a stale decision marks it as the chart marks its plan.
   const band = bandSource({ engine: e, strategy: s });
@@ -352,13 +333,13 @@ export default function GlobalDecision() {
                   <option value="scalp">scalp</option>
                   <option value="intraday">intraday</option>
                   <option value="swing">swing</option>
-                  <option value="range" title="Only the range strategies trade, with the H4/D1 trend and only in cells whose evidence passes; it returns to the previous mode by itself on a breakout">range</option>
+                  <option value="range" title={RANGE_MODE_NOTE}>range</option>
                 </select>
               )}
               {modePinned && <span className="text-muted">pinned by the server</span>}
               {!modePinned && modeSel ? <span id="mode-selector-state" className={modeSel.auto ? "text-ok" : "text-fg-2"}>{modeSel.auto ? "Auto (council)" : "pinned by the owner"}</span> : null}
-              {!modePinned && modeSel && !modeSel.auto ? <button id="mode-auto" className="btn" onClick={() => { if (window.confirm("Hand the trading mode to the selector and its council (Auto)?")) void postMode({ action: "auto" }); }}>Auto</button> : null}
-              {lastAuto ? <button id="mode-veto" className="btn border-late-fill/40 text-late" title={`${lastAuto.actor}: ${lastAuto.from} → ${lastAuto.to}`} onClick={() => { if (window.confirm(`Veto the switch ${lastAuto.from} → ${lastAuto.to} and pin ${lastAuto.from}?`)) void postMode({ action: "veto" }); }}>Veto: back to {lastAuto.from}</button> : null}
+              {!modePinned && modeSel && !modeSel.auto ? <button id="mode-auto" className="btn" onClick={() => { if (window.confirm(AUTO_CONFIRM)) void postMode({ action: "auto" }); }}>Auto</button> : null}
+              {lastAuto ? <button id="mode-veto" className="btn border-late-fill/40 text-late" title={`${lastAuto.actor}: ${lastAuto.from} → ${lastAuto.to}`} onClick={() => { if (window.confirm(vetoConfirm(lastAuto))) void postMode({ action: "veto" }); }}>Veto: back to {lastAuto.from}</button> : null}
               {e.trading_mode && mode && e.trading_mode !== mode && <span className="text-late">current: {e.trading_mode}</span>}
               {modeError && <span className="text-fault">not changed: {modeError}</span>}
             </div>
