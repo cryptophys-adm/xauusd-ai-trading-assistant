@@ -1730,7 +1730,7 @@
     {
       "key": "AL_INTEGRATION",
       "label": "Algo Labs integration (RFC #943)",
-      "description": "Algo Labs readings beside the live surfaces, each surface=mode (off | record | on, code default off): pm_shadow (stage A) runs Algo Labs' position-management rules as a counterfactual on open Omega positions and stores R only; signal_stamp (stage B) and witness (stage C) are not built yet. record never acts. No surface has an on-path yet, so on behaves exactly like record (pm_shadow never commands Omega); the row's effective field shows it. Unknown surfaces or modes are off.",
+      "description": "Algo Labs readings beside the live surfaces, each surface=mode (off | record | on, code default off): pm_shadow (stage A) runs Algo Labs' position-management rules as a counterfactual on open Omega positions and stores R only; witness (stage C, owner 2026-12-11: no existing weight is replaced) adds Algo Labs' 5m evaluation, from the snapshot its 5m run stores at each bar close, as one more witness card: record stores the card on the decision (decision.al_witness, with its would-be weight and the quorum with it) and changes nothing; on counts it in the quorum at 0.10 (at most 0.10) and scales every other witness by 0.90, replacing no weight, and the council reads it; signal_stamp (stage B) is not built yet. record never acts. Only witness has an on-path: for pm_shadow and signal_stamp on behaves exactly like record (pm_shadow never commands Omega); the row's effective field shows it. Unknown surfaces or modes are off.",
       "group": "agents",
       "worker": "ai",
       "values": [
@@ -1790,7 +1790,7 @@
         "witness": {
           "requested": "off",
           "effective": "off",
-          "on_path_built": false,
+          "on_path_built": true,
           "note": null
         }
       }

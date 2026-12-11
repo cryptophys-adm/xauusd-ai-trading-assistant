@@ -4,7 +4,8 @@
 //
 //   pm_shadow     stage A: Omega position-management shadow (PR-ALI1)
 //   signal_stamp  stage B: the Algo Labs stamp on the EA signal (PR-ALI2)
-//   witness       stage C: the Algo Labs witness card at weight 0 (PR-ALI3)
+//   witness       stage C: the Algo Labs 5m witness card (src/al-witness.mjs): record stores it at weight 0 in effect; on
+//                 counts it at w <= 0.10, every other witness scaled by 1 - w (owner 2026-12-11)
 //
 // Each surface is "off" | "record" | "on"; the code default is "off" for every surface (an unset or empty var turns them
 // all off). An unknown surface or an unknown mode counts as "off". "on" is parsed, but no reader acts on it until the
@@ -40,10 +41,11 @@ export function formatAlIntegration(parsed) {
 }
 
 /**
- * Algo Labs cockpit (owner-approved): the surfaces whose "on" code path has shipped. None yet: pm_shadow never commands
- * Omega, and signal_stamp and witness are not built, so until a stage's on-path ships "on" behaves exactly as "record".
+ * Algo Labs cockpit (owner-approved): the surfaces whose "on" code path has shipped. witness (stage C): the card joins the
+ * decision's quorum at w <= 0.10 (src/al-witness.mjs). pm_shadow never commands Omega and signal_stamp is not built, so for
+ * them "on" behaves exactly as "record".
  */
-export const AL_INTEGRATION_ON_BUILT = Object.freeze([]);
+export const AL_INTEGRATION_ON_BUILT = Object.freeze(["witness"]);
 
 /** Pure: per surface, the mode requested and the mode in effect ("on" without a built on-path is in effect "record"). */
 export function alIntegrationEffective(raw) {
