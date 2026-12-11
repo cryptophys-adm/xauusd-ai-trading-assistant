@@ -35,6 +35,8 @@ import { alIntegrationMode } from "./al-integration.mjs";
 
 export const AL_GUARD_SNAPSHOT_KEY = "al:guard:snapshot:v1";
 export const AL_GUARD_SCHEMA = "cryptophys.al-guard.v1";
+/** MS2's rule version under "on" (src/mode-shadow.mjs ruleVersionOf): the guard closes sides, so the mode evidence restarts. */
+export const AL_GUARD_RULE_TOKEN = "al_guard@1";
 /** The snapshots kept (newest last): three 5m closes cover one 15m bar, plus one spare for a late decision run. */
 export const AL_GUARD_RING = 4;
 /** The oldest a snapshot's 5m bar may be against the decision's 15m close: two 5m bars. */

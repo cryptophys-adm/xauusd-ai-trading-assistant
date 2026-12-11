@@ -17,6 +17,7 @@ import { gunzipJson } from "../src/strategy-inputs.mjs";
 import { CAPTURE_2026_11_20_22 } from "./fixtures/z2-capture-2026-11-20-22.mjs";
 import { d1, kv } from "./fixtures/mode-shadow.mjs";
 import { readFileSync } from "node:fs";
+import { ruleVersionOf } from "../src/mode-shadow.mjs";
 
 const PRICE_LIKE = /\d{3,}\.\d/;
 const DAY = 86_400_000, M15 = 900_000, M5 = 300_000;
@@ -39,6 +40,11 @@ test("ALG-1 the surface: guard in AL_INTEGRATION, code default off, on-path buil
   assert.equal(Object.keys(ENGINE_CODE).some((m) => /al-guard|algo-labs|decision-engine/.test(m)), false);
   assert.deepEqual([ENGINE_CODE_HASH.slice(0, 8), ENGINE_BEHAVIOUR_HASH.slice(0, 8)], ["e240305d", "88a589e8"]);
   assert.deepEqual([...ag.AL_GUARD_CHECK_IDS], ["al_veto_side", "al_hard_block"]);
+  // MS2's rule version: on adds "+al_guard@1" (the mode evidence restarts); off and record add nothing.
+  assert.equal(ruleVersionOf({ AL_INTEGRATION: "guard=record" }), ruleVersionOf({}));
+  assert.equal(ruleVersionOf({ AL_INTEGRATION: "guard=off" }), ruleVersionOf({}));
+  assert.match(ruleVersionOf({ AL_INTEGRATION: "guard=on" }), /\+al_guard@1/);
+  assert.doesNotMatch(ruleVersionOf({}), /al_guard/);
   assert.deepEqual([checkWords("al_veto_side"), checkWords("al_hard_block")], ["Algo Labs veto", "Algo Labs hard block"]);
 });
 
