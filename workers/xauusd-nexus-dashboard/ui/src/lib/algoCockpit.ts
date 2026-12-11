@@ -373,10 +373,13 @@ export function switchRackOf(fs: unknown, d: any = null): { read: boolean; canCo
     const effective = row ? effectiveOf(raws.find((x) => x?.key === key)) ?? value : value;
     const kind = key === "AL_INTEGRATION" ? "surfaces" : row ? (controlKind(row) === "toggle" ? "toggle" : "segmented") : key === "ALGO_LABS_MODE" ? "segmented" : "toggle";
     const options = row ? optionsOf(row) : key === "ALGO_LABS_MODE" ? ["off", "paper"] : ["off", "on"];
-    const allowed = row ? new Set(optionsOf(row)) : null;
+    // A row that lists no values (AL_INTEGRATION once the server checks a value with a predicate instead of listing every
+    // combination) filters nothing: every surface × mode is offered and the server judges the write.
+    const listed = row ? optionsOf(row) : [];
+    const allowed = listed.length ? new Set(listed) : null;
     const base = value === "—" ? "off" : value;
     // AL_INTEGRATION: one line per surface the server serves, in its order (effective_surfaces), plus any the value carries;
-    // a save moves one surface and writes every other part back. An option the row does not list is not offered.
+    // a save moves one surface and writes every other part back. An option the row does not list is not offered, when it lists any.
     const rawRow = raws.find((x) => x?.key === key);
     const es = obj(rawRow?.effective_surfaces);
     const order = key === "AL_INTEGRATION" ? alOrder(row ? alServerOrder(rawRow) : [...AL_SURFACES], base, effective === "—" ? "" : effective) : [];
