@@ -20,11 +20,11 @@ test("ALI0-1 the parser: code default off everywhere; unknown surfaces or modes 
   assert.deepEqual([...AL_INTEGRATION_SURFACES], ["pm_shadow", "signal_stamp", "witness", "levels"]);
 });
 
-test("ALI0-2 wrangler: pm_shadow=record only; MODE_PROBATION left to its code default, still on", () => {
+test("ALI0-2 wrangler: pm_shadow=record and levels=record; MODE_PROBATION left to its code default, still on", () => {
   const w = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
   const m = w.match(/^\s*"AL_INTEGRATION":\s*"([^"]*)"/m);
   assert.ok(m, "AL_INTEGRATION is set");
-  assert.deepEqual(parseAlIntegration(m[1]), { pm_shadow: "record", signal_stamp: "off", witness: "off", levels: "off" }, "levels is not set in wrangler: the owner flips it");
+  assert.deepEqual(parseAlIntegration(m[1]), { pm_shadow: "record", signal_stamp: "off", witness: "off", levels: "record" }, "wrangler records the levels; on is the owner's flip");
   assert.doesNotMatch(w, /^\s*"MODE_PROBATION":/m);
   assert.equal(modeProbationMode({}), "on", "unset, the probation is on as it was in wrangler");
 });

@@ -2,6 +2,7 @@
 // cara entry-nya tapi gunakan knowledge yang ada di algo labs"). Algo Labs' zones, structure levels and PDH/PDL join the
 // Key Level Agent's raw levels under "on"; "record" stores them on the decision only; "off" is today's byte for byte.
 // Closed bars only: the decision reads the newest snapshot at or before its close, at most two 5m bars old.
+import { parseAlIntegration } from "../src/al-integration.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync, statSync } from "node:fs";
@@ -26,18 +27,20 @@ const PRICE_LIKE = /\d{3,}\.\d/;
 const DAY = 86_400_000, M15 = 900_000, M5 = 300_000;
 const RFC2C_OFF = { SL_LIQUIDITY_BUFFER_MODE: "off", LIMIT_FIRST_DISCIPLINE_MODE: "off", SCALP_HORIZON_WEIGHTS_MODE: "off", ORB_REGIME_ROUTER_MODE: "off" };
 
-test("ALL-1 the surface: levels in AL_INTEGRATION, code default off, on-path built, not in config; no engine module, both hashes as pinned", () => {
+const alLevelsModeOfWrangler = (w) => parseAlIntegration(w.match(/^\s*"AL_INTEGRATION":\s*"([^"]*)"/m)?.[1]).levels;
+
+test("ALL-1 the surface: levels in AL_INTEGRATION, code default off, on-path built, wrangler record; no engine module, both hashes as pinned", () => {
   assert.deepEqual([...AL_INTEGRATION_SURFACES], ["pm_shadow", "signal_stamp", "witness", "levels"]);
   assert.deepEqual([...AL_INTEGRATION_ON_BUILT], ["levels"]);
   assert.deepEqual([al.alLevelsMode({}), al.alLevelsMode({ AL_INTEGRATION: "levels=record" }), al.alLevelsMode({ AL_INTEGRATION: "pm_shadow=record, levels=ON" }), al.alLevelsMode({ AL_INTEGRATION: "levels=bogus" })], ["off", "record", "on", "off"]);
   assert.deepEqual([alIntegrationEffective("levels=on").levels.effective, alIntegrationEffective("witness=on").witness.effective], ["on", "record"]);
   const row = switchByKey("AL_INTEGRATION");
   assert.equal(row.default_value, "off");
-  assert.equal(row.config_value, "pm_shadow=record", "levels is not set in config: the owner flips it");
+  assert.equal(row.config_value, "pm_shadow=record,levels=record", "wrangler records the levels; on is the owner's flip");
   assert.ok(row.values.includes("levels=on") && row.values.includes("pm_shadow=record,levels=record"));
   assert.match(row.description, /levels adds Algo Labs' order blocks/);
   const wrangler = readFileSync(join(ROOT, "wrangler.jsonc"), "utf8");
-  assert.doesNotMatch(wrangler, /levels=/, "no wrangler value for the surface");
+  assert.equal(alLevelsModeOfWrangler(wrangler), "record", "the wrangler value parses to levels=record");
   assert.equal(Object.keys(ENGINE_CODE).some((m) => /al-levels|algo-labs|decision-engine|strategy-engine|key-level|zone-types/.test(m)), false, "nothing touched is in ENGINE_CODE");
   assert.deepEqual([ENGINE_CODE_HASH.slice(0, 8), ENGINE_BEHAVIOUR_HASH.slice(0, 8)], ["e240305d", "88a589e8"]);
 });
