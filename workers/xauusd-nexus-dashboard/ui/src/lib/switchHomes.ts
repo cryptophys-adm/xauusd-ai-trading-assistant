@@ -48,7 +48,7 @@ export const SWITCH_HOMES: readonly SwitchHome[] = [
   { page: "patterns", label: "Chart Patterns", href: "/#/patterns", card: "Patterns", moved: true, keys: ["CHART_PATTERNS_MODE"] },
   { page: "harmonics", label: "Harmonics", href: "/#/harmonics", card: "Harmonics", moved: true,
     keys: ["HARMONIC_PATTERNS_MODE", "HARMONIC_PRZ_LEVEL_MODE", "HARMONIC_NAV_MODE", "HARMONIC_1M_PRZ_MODE"] },
-  { page: "orb", label: "Opening Range (ORB)", href: "/#/orb", card: "Router", moved: false, keys: ["ORB_REGIME_ROUTER_MODE"] },
+  { page: "orb", label: "Opening Range (ORB)", href: "/#/orb", card: "Router", moved: true, keys: ["ORB_REGIME_ROUTER_MODE"] },
   { page: "calendar", label: "Economic Calendar", href: "/#/calendar", card: "Blackout", moved: false,
     keys: ["CALENDAR_CONTRARIAN", "BLACKOUT_BEFORE_MINUTES", "BLACKOUT_AFTER_MINUTES", "EVENT_TRIGGER_MODE"] },
   { page: "news", label: "News", href: "/#/news", card: "Geopolitics", moved: false, keys: ["NEWS_GEOPOLITICS_MODE"] },
