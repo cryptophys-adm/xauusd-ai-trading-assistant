@@ -536,7 +536,7 @@ export const FEATURE_SWITCHES = Object.freeze([
     // stage's on-path ships (al-integration.mjs AL_INTEGRATION_ON_BUILT), and the payload says so (`effective`).
     key: "AL_INTEGRATION", label: "Algo Labs integration (RFC #943)", group: "agents",
     description: "Algo Labs readings beside the live surfaces, each surface=mode (off | record | on, code default off): pm_shadow (stage A) runs Algo Labs' position-management rules as a counterfactual on open Omega positions and stores R only; witness (stage C, owner 2026-12-11: no existing weight is replaced) adds Algo Labs' 5m evaluation, from the snapshot its 5m run stores at each bar close, as one more witness card: record stores the card on the decision (decision.al_witness, with its would-be weight and the quorum with it) and changes nothing; on counts it in the quorum at 0.10 (at most 0.10) and scales every other witness by 0.90, replacing no weight, and the council reads it; signal_stamp (stage B) is not built yet. record never acts. Only witness has an on-path: for pm_shadow and signal_stamp on behaves exactly like record (pm_shadow never commands Omega); the row's effective field shows it. Unknown surfaces or modes are off.",
-    values: AL_INTEGRATION_VALUES, default_value: "off", config_value: "pm_shadow=record",
+    values: AL_INTEGRATION_VALUES, default_value: "off", config_value: "pm_shadow=record,witness=record",
     read: (raw) => formatAlIntegration(parseAlIntegration(raw)) || "off",
     toEnv: (v) => (v === "off" ? "" : v),
     // The payload's `effective`: the canonical value that runs (the Algo Labs cockpit reads it as the row's value in

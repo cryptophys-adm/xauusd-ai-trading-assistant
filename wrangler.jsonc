@@ -308,8 +308,8 @@
     // orders of that mode until it passes or fails back to the baseline): "on" | "off". "off": no probation, no scale.
     // MODE_PROBATION is left to its code default "on" (src/mode-shadow.mjs) to keep a text binding free (TB-1, PR-ALI0).
     // RFC #943 (src/al-integration.mjs): the Algo Labs integration surfaces in one list var, surface=mode (off | record |
-    // on; code default off for every surface): pm_shadow (stage A, the Omega PM shadow), signal_stamp, witness.
-    "AL_INTEGRATION": "pm_shadow=record",
+    // on; code default off for every surface): pm_shadow (stage A, the Omega PM shadow), signal_stamp, witness (stage C, the Algo Labs witness card; record).
+    "AL_INTEGRATION": "pm_shadow=record,witness=record",
     // The pattern calibration v2 fields (src/pattern-calibration.mjs, Track A PR 4): "on" | "off"; "off" strips
     // by_tf and open from the stored calibration on read (the pooled block and the factors are unchanged).
     "PATTERN_HORIZON_MODE": "on",

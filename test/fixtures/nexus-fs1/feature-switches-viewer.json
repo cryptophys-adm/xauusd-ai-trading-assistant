@@ -1741,9 +1741,9 @@
         "pm_shadow=on,signal_stamp=on,witness=record",
         "pm_shadow=on,signal_stamp=on,witness=on"
       ],
-      "value": "pm_shadow=record",
+      "value": "pm_shadow=record,witness=record",
       "source": "config",
-      "config_value": "pm_shadow=record",
+      "config_value": "pm_shadow=record,witness=record",
       "default_value": "off",
       "set_by": null,
       "set_at": null,
@@ -1752,7 +1752,7 @@
       "emergency_stop": false,
       "read_only": false,
       "write": "feature-switch",
-      "effective": "pm_shadow=record",
+      "effective": "pm_shadow=record,witness=record",
       "effective_surfaces": {
         "pm_shadow": {
           "requested": "record",
@@ -1767,8 +1767,8 @@
           "note": null
         },
         "witness": {
-          "requested": "off",
-          "effective": "off",
+          "requested": "record",
+          "effective": "record",
           "on_path_built": true,
           "note": null
         }

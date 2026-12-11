@@ -43,7 +43,7 @@ test("ALW-1 the surface: witness on-path built, code default off, w = the 0.10 c
   const src = new URL("../src/", import.meta.url);
   const reader = readFileSync(new URL("al-witness.mjs", src), "utf8");
   assert.doesNotMatch(reader, /from\s+["'][^"']*(algo-labs-engine|algo-structure-frame|algo-labs-noise)/);
-  assert.deepEqual([...reader.matchAll(/from\s+["']\.\/([^"']+)["']/g)].map((m) => m[1]), ["al-integration.mjs"]);
+  assert.deepEqual([...reader.matchAll(/from\s+["']\.\/([^"']+)["']/g)].map((m) => m[1]), ["al-integration.mjs", "composite-witness.mjs"]);
   const importers = readdirSync(src).filter((f) => /\.(mjs|ts)$/.test(f) && /from\s+["']\.\/al-witness-snapshot(\.mjs)?["']/.test(readFileSync(new URL(f, src), "utf8")));
   assert.deepEqual(importers, ["algo-labs-view.mjs"]);
 });
@@ -203,7 +203,8 @@ test("ALW-5 the real capture: off is unset, and record is off byte for byte but 
         assert.doesNotMatch(rec.prompts.join("\n"), /ALGO_LABS|Algo Labs/, `${tag}: the council never sees the card under record`);
         assert.equal(p.available, snaps.length > 0, tag);
         assert.equal(p.weight_in_effect, 0, `${tag}: weight 0 in effect`);
-        assert.equal(p.weight, snaps.length ? W : 0, `${tag}: the weight it would have`);
+        assert.equal(p.share, snaps.length ? W : 0, `${tag}: the share it would have`);
+        assert.ok(p.weight <= W && (snaps.length ? p.weight > 0 : p.weight === 0), `${tag}: the weight it would have (w x the counting weight)`);
         assert.equal(rec.stored.witnesses.some((c) => c.key === "ALGO_LABS"), false, `${tag}: not in the quorum`);
         if (snaps.length) assert.ok(p.quorum_with && p.quorum_without, `${tag}: the would-quorum`);
         assert.doesNotMatch(JSON.stringify(p), PRICE_LIKE, `${tag}: price-free`);
@@ -219,8 +220,14 @@ test("ALW-6 on: the card counts at w, every other witness at exactly (1 - w) of 
   const on = await run({ ans, sw: "on", snaps: [snap(evBuy())] });
   const card = on.stored.witnesses.find((c) => c.key === "ALGO_LABS");
   assert.ok(card, "the card is in the decision's witnesses");
-  assert.deepEqual([card.weight, card.lean, card.available], [W, 0.7, true]);
+  assert.deepEqual([card.lean, card.available, card.share_cap], [0.7, true, W]);
   assert.ok(card.weight <= aw.AL_WITNESS_WEIGHT_CAP);
+  // The owner's bound is on the share: w of the counting weight in force, exactly (the others' counting weight S is below 1
+  // on the capture, so the card's weight is w x S, not a flat w).
+  const othersOn = on.stored.witnesses.filter((c) => c.key !== "ALGO_LABS");
+  const sOn = aw.countingWeightOf(othersOn);
+  assert.ok(Math.abs(card.weight / (card.weight + sOn) - W) < 0.001, `share ${card.weight / (card.weight + sOn)}`);
+  assert.ok(Math.abs(card.weight - W * aw.countingWeightOf(off.stored.witnesses)) < 0.0002);
   const offBy = Object.fromEntries(off.stored.witnesses.map((c) => [c.key, c]));
   for (const c of on.stored.witnesses.filter((x) => x.key !== "ALGO_LABS")) assert.equal(c.weight, r4(offBy[c.key].weight * (1 - W)), `${c.key} scaled by 1 - w`);
   assert.equal(on.stored.witnesses.length, off.stored.witnesses.length + 1, "an ADDITIONAL card: none replaced");
@@ -229,10 +236,10 @@ test("ALW-6 on: the card counts at w, every other witness at exactly (1 - w) of 
   assert.ok(tech && tech.weight <= CARD_MAX_WEIGHT);
   // The counting weights still sum as before: (1 - w) x off's + w (1 within rounding when off's is 1).
   const sum = (ws) => ws.filter((c) => c.quorum !== false && typeof c.weight === "number").reduce((s, c) => s + c.weight, 0);
-  assert.ok(Math.abs(sum(on.stored.witnesses) - (sum(off.stored.witnesses) * (1 - W) + W)) < 0.002);
+  assert.ok(Math.abs(sum(on.stored.witnesses) - (sum(off.stored.witnesses) * (1 - W) + card.weight)) < 0.002);
   // The quorum reads it: a BUY lean against SELL-leaning witnesses lowers the short share.
   assert.ok(on.stored.quorum.short_share < off.stored.quorum.short_share);
-  assert.deepEqual([on.stored.al_witness.applied, on.stored.al_witness.weight_in_effect, on.stored.al_witness.others_factor], [true, W, 0.9]);
+  assert.deepEqual([on.stored.al_witness.applied, on.stored.al_witness.weight_in_effect, on.stored.al_witness.share, on.stored.al_witness.others_factor], [true, card.weight, W, 0.9]);
   assert.deepEqual(on.stored.al_witness.quorum_without.short_share, off.stored.quorum.short_share);
   // The council reads it with the other witnesses; the tuner's set is recorded as it was (the scaling is not a tuned set).
   assert.match(on.prompts.join("\n"), /ALGO_LABS/);
@@ -257,7 +264,9 @@ test("ALW-7 the tuner cannot move it: a tuned set giving ALGO_LABS 0.5 still yie
     const off = de.assess({ ...loaded(), al_witness: reading }, { now, env, witnessWeights: tuned });
     const on = de.assess({ ...loaded(), al_witness: reading }, { now, env: { ...env, AL_INTEGRATION: "witness=on" }, witnessWeights: tuned });
     const card = on.cards.find((c) => c.key === "ALGO_LABS");
-    assert.equal(card.weight, W, `${weights.ALGO_LABS}: the card's weight is the constant, never the tuned key`);
+    const sOn = aw.countingWeightOf(on.cards.filter((c) => c.key !== "ALGO_LABS"));
+    assert.ok(Math.abs(card.weight / (card.weight + sOn) - W) < 0.001, `${weights.ALGO_LABS}: the card's share is the constant w, never the tuned key`);
+    assert.ok(card.weight <= W);
     const offBy = Object.fromEntries(off.cards.map((c) => [c.key, c.weight]));
     for (const c of on.cards.filter((x) => x.key !== "ALGO_LABS")) assert.equal(c.weight, r4(offBy[c.key] * (1 - W)), c.key);
     // Ratios: any two other cards keep their ratio (within the 4-decimal rounding).

@@ -48,6 +48,7 @@
 // Hash impact: none. The decision engine and Algo Labs are outside ENGINE_CODE (src/ledger-omega4.mjs) and v4 replays
 // each recorded signal, so ENGINE_CODE_HASH and ENGINE_BEHAVIOUR_HASH do not move in any mode.
 import { alIntegrationMode } from "./al-integration.mjs";
+import { compositeQuorumParts } from "./composite-witness.mjs";
 
 export const AL_WITNESS_SCHEMA = "cryptophys.al-witness.v1";
 export const AL_WITNESS_SNAPSHOT_KEY = "al:witness:snapshot:v1";
@@ -196,14 +197,33 @@ export function alWitnessCard(reading, { weight = AL_WITNESS_WEIGHT } = {}) {
 }
 
 /**
+ * Pure: the weight the other cards count with before the card joins, as quorumOf counts it: available, not stale, with a
+ * lean and not quorum: false; a composite (TECHNICAL, MACRO) at its weight times the shares of its counting parts.
+ */
+export function countingWeightOf(cards) {
+  let total = 0;
+  for (const c of cards || []) {
+    if (!c || c.key === AL_WITNESS_KEY || !c.available || c.stale || !finite(c.lean) || c.quorum === false || !finite(c.weight)) continue;
+    const parts = compositeQuorumParts(c);
+    total += parts && parts.length ? parts.reduce((a, [, w0]) => a + w0, 0) : c.weight;
+  }
+  return total;
+}
+
+/**
  * Pure: the cards with the Algo Labs card in, every other card's weight times (1 - w); the cards as they are without one.
- * w is the card's own weight, never above AL_WITNESS_WEIGHT_CAP. A card already there is replaced, never doubled.
+ * w is the card's own share, never above AL_WITNESS_WEIGHT_CAP. The owner's bound is on the share of the weight in force
+ * ("w <= 0.10"), and the weights in force sum below 1 when a witness or a composite part is missing, so the card's weight
+ * is w times the others' counting weight S: with the others at (1 - w) S its share of the counting total is exactly w
+ * (before the per-card age decay and Aether's discounts, which only lower a weight). A card already there is replaced.
  */
 export function withAlWitness(cards, card) {
   const w = Math.min(Number(card?.weight), AL_WITNESS_WEIGHT_CAP);
   if (!card || !(w > 0 && w < 1)) return cards;
   const others = (cards || []).filter((c) => c?.key !== AL_WITNESS_KEY);
-  return [...others.map((c) => ({ ...c, weight: finite(c.weight) ? r4(c.weight * (1 - w)) : c.weight })), { ...card, weight: r4(w) }];
+  const S = countingWeightOf(others);
+  if (!(S > 0)) return cards;
+  return [...others.map((c) => ({ ...c, weight: finite(c.weight) ? r4(c.weight * (1 - w)) : c.weight })), { ...card, weight: r4(w * S), share_cap: w }];
 }
 
 const slimQ = (q) => (q ? { score: q.score ?? null, bias: q.bias ?? null, long_share: q.long_share ?? null, short_share: q.short_share ?? null, witnesses: q.witnesses ?? null, weight: q.weight ?? null } : null);
@@ -224,7 +244,7 @@ export function alWitnessStamp({ mode, reading = null, card = null, without = nu
     snapshot_bar_close: finite(r.snapshot_bar_close_ms) ? new Date(r.snapshot_bar_close_ms).toISOString() : null,
     age_s: finite(r.age_ms) ? Math.round(r.age_ms / 1000) : null,
     // The weight the card has ("on") or would have ("record"); 0 when there is no card. The others' factor is 1 - w.
-    weight: counted ? card.weight : 0, weight_cap: AL_WITNESS_WEIGHT_CAP, others_factor: counted ? r4(1 - card.weight) : 1,
+    weight: counted ? card.weight : 0, share: counted ? (card.share_cap ?? card.weight) : 0, weight_cap: AL_WITNESS_WEIGHT_CAP, others_factor: counted ? r4(1 - (card.share_cap ?? card.weight)) : 1,
     weight_in_effect: mode === "on" && counted ? card.weight : 0,
     basis: r.basis ?? null, why: r.why ?? null, lean: r.lean ?? null, side: sideOf(r.lean), confidence: r.confidence ?? null, held_by: r.held_by ?? [],
     decision: card?.decision ?? null, summary: r.summary ?? null, inputs: r.inputs ?? null,

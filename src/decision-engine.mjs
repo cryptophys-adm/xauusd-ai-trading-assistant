@@ -1714,7 +1714,7 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   const cardsW = witnesses?.cards ? cardsM : withoutStrategyWitness(cardsM);
   // AL_INTEGRATION witness (RFC #943 stage C, src/al-witness.mjs; owner 2026-12-11 "jangan replace semua bobot"): the Algo
   // Labs 5m card, reduced from the bar-close snapshot runDecisionEngine read into loaded.al_witness. The LAST weight step,
-  // after the tuned set (activeWitnessWeights) and SW1's redistribution: "on" adds the card at its fixed w (at most 0.10)
+  // after the tuned set (activeWitnessWeights) and SW1's redistribution: "on" adds the card at a share w (at most 0.10) of the counting weight in force (al-witness.mjs withAlWitness)
   // and scales every other card by 1 - w, so no tuned key can move it; "record" only computes the quorum with it
   // (decision.al_witness); "off" reads nothing. MS2's shadow pass keeps the live cards (witnesses given).
   const alMode = witnesses?.cards ? "off" : alWitnessMode(env);
@@ -1876,7 +1876,7 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
     // MSS_WITNESS_MODE record and on: what buildDecisionRecord stamps (decision.mss_witness); absent while off.
     ...(mssQuorums ? { mss_witness: { mode: mssMode, reading: mssRead, actual: mssQuorums.actual, with: mssQuorums.with } } : {}),
     // AL_INTEGRATION witness record and on: what buildDecisionRecord stamps (decision.al_witness); absent while off.
-    ...(alQuorums ? { al_witness: { mode: alMode, reading: alRead, card: alCard, without: alQuorums.without, with: alQuorums.with } } : {}),
+    ...(alQuorums ? { al_witness: { mode: alMode, reading: alRead, card: alCard ? ((alMode === "on" ? cards : withAlWitness(cards, alCard)).find((c) => c.key === alCard.key) ?? alCard) : null, without: alQuorums.without, with: alQuorums.with } } : {}),
     // ICT_SETUP_MODE record and on: what buildDecisionRecord stamps (decision.ict_setup); absent while off.
     ...(ictMode !== "off" ? { ict_setup: { mode: ictMode, analysis: ictAnalysis } } : {}),
     ...(amdSides ? { amd_corroboration: { mode: amdCorrMode, corroboration: amdCorr, footprint_status: footprintStatusOf(inputs?.m15Snapshot ?? null), distribution: amdDistribution, dropped: amdDropped } } : {}),
