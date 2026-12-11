@@ -312,3 +312,26 @@ test("SC14 Opening Range (ORB): its 1 row (a small page, so a card) under the he
     assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === k), k);
   }
 });
+
+test("SC15 Economic Calendar: its 4 rows (a small page, so a card) under the header panel, in every state; all left Master Switch", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const p = read("workers/xauusd-nexus-dashboard/ui/src/pages/Calendar.tsx");
+  assert.match(p, /import SwitchCard from "\.\.\/components\/SwitchCard";/);
+  assert.equal(p.match(/<SwitchCard /g).length, 1);
+  // CalendarView is the page's only root in every state (loading, error, empty, events), so the card it draws under the
+  // header panel is not remounted when the answer lands.
+  assert.match(p, /<CalendarView v=\{poll\.data as any\} poll=\{poll\} all=\{all\} onAll=\{setAll\} switches=\{<SwitchCard page="calendar" id="calendar-switches" title="Switches" \/>\} \/>;/);
+  assert.match(p, /All currencies and impacts<\/label>\n      <\/Panel>\n      \{switches\}/);
+  assert.equal(p.match(/\{switches\}/g).length, 1);
+  // BLACKOUT_BEFORE_MINUTES' fifteen values wrap inside the row on a phone instead of running off its edge (one row
+  // component for every card and Master Switch).
+  const sw = read("workers/xauusd-nexus-dashboard/ui/src/pages/Switches.tsx");
+  assert.match(sw, /<div role="group" aria-label=\{`\$\{r\.label\} \(\$\{r\.key\}\)`\} className="inline-flex min-w-0 max-w-full flex-wrap gap-0\.5 /);
+  const keys = ["CALENDAR_CONTRARIAN", "BLACKOUT_BEFORE_MINUTES", "BLACKOUT_AFTER_MINUTES", "EVENT_TRIGGER_MODE"];
+  assert.deepEqual(u.homeKeys("calendar"), keys);
+  assert.ok(keys.length < 8, "a card: under 8 rows and one card");
+  for (const k of keys) {
+    assert.equal(u.onMaster(k), false, k);
+    assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === k), k);
+  }
+});

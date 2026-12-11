@@ -63,9 +63,10 @@ function Segmented({ r, busy, onChange }: { r: SwitchRow; busy: boolean; onChang
   // A config-only value in force (ZONE_AHEAD_MODE "record"): shown as text beside the settable values, none pressed.
   const fixed = configOnlyValue(r);
   return (
-    <span className="inline-flex items-center gap-2">
+    // A long value list (BLACKOUT_BEFORE_MINUTES' fifteen) wraps inside the row on a phone instead of running off its edge.
+    <span className="inline-flex min-w-0 max-w-full items-center gap-2">
       {fixed ? <span className="mono text-[11.5px] text-fg" title="Set in the config; not settable here">{fixed}</span> : null}
-      <div role="group" aria-label={`${r.label} (${r.key})`} className="inline-flex gap-0.5 rounded-lg border border-white/10 bg-black/30 p-0.5">
+      <div role="group" aria-label={`${r.label} (${r.key})`} className="inline-flex min-w-0 max-w-full flex-wrap gap-0.5 rounded-lg border border-white/10 bg-black/30 p-0.5">
         {optionsOf(r).map((v) => {
           const pressed = r.value === v;
           return (
