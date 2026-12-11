@@ -839,6 +839,8 @@ export const CF2_VIEWS: Entry[] = [
     shows: ["Gate switches", "read only", ">TP1_MIN_R<"], hides: ['role="switch"', "Thresholds for"] },
   { name: "GatingPipelineTabs", View: () => <GatingView d={GM} canControl />, fixture: {},
     shows: ['id="gating-tab-pipeline" aria-selected="true"', 'id="gating-tab-setup" aria-selected="false"', "Thresholds for"], hides: ["Gate switches", "data-switch-card"] },
+  { name: "SwitchCardTaOwner", View: ({ d }) => <SwitchCard page="technical-analysis" id="ta-switches" title="Switches" fs={d} />, fixture: fs1Owner,
+    shows: ['data-switch-card="TECH_CONFLUENCE_MODE,TC_CONF_DROP_MODE,TC_KEY_LEVEL_MODE,TC_STRATEGY_MODE,TC_PM_MODE"', ">TECH_CONFLUENCE_MODE<", ">TC_PM_MODE<"], hides: ["switches not read", "not a switch yet"] },
   { name: "SwitchCardUnread", View: () => <SwitchCardView d={null} keys={["CFC_MODE"]} />, fixture: {}, shows: ["switches not read"], hides: [">CFC_MODE<"] },
   { name: "SwitchCardMissing", View: ({ d }) => <SwitchCardView d={d} keys={["NOT_A_SWITCH"]} />, fixture: fs1Owner, shows: ["not a switch yet"] },
   { name: "Cf2HeaderOff", View: ({ d }) => <CouncilHeader mode={d?.mode ?? null} sessions={sessionsOf(d, CF2_NOW)} canControl />, fixture: cf2SessionsOff, shows: ["CFC_MODE off", "sessions off", "Turn on", 'disabled=""'] },
@@ -1687,9 +1689,9 @@ export const VIEWS: Entry[] = [
   // System › Master Switch (owner 2026-12-11): the master card first, the rows not moved yet, the engine tiles (option A:
   // links, no write) and the links to the cards that hold the moved rows (War Room 5, Algo Labs 2).
   { name: "MasterSwitchOwner", View: ({ d }) => <MasterSwitchView d={d} tiles={MS_TILES_OWNER} />, fixture: fs1Owner,
-    shows: ["Master Switch", ">Master <", "RSI_BREAKER_MODE", "ALGO_LABS_MODE", "ZONE_PRIORITY", "TECH_CONFLUENCE_MODE", "data-engine-tiles", 'data-engine="omega" data-tone="ok"', ">active<",
-      'data-engine="shadow" data-tone="ok"', 'data-engine="feed" data-tone="ok"', 'href="/#/neurons"', 'href="/#/feeds"', "On their cards", 'data-moved-home="/#/"', 'data-moved-home="/#/councils"', 'data-moved-home="/#/audit"', 'data-moved-home="/#/omega/setup/switches"', 'data-moved-home="/#/gating/setup"', 'data-moved-home="/#/algo-labs"'],
-    hides: ["CFC_MODE", "OWNER_CORRECTIONS", "METRIC_REBUTTAL", ">PRE_COUNCIL_GATES_MODE<", ">COUNCIL_CONF_RETRY<", ">GRID_ADAPT_MODE<", ">STRATEGY_VETOES_OFF<", ">limit_first<", ">change_thresholds<", ">PM_LINES_OFF<", ">PM_REFUSAL_THROTTLE_MODE<", "ENTRY_ZONE_MODE", "LIMIT_SIGNAL_MODE", "LIMIT_RR_MODE", "LIMIT_TP_MAX_R", "TREND_CONTINUATION_MODE", "AL_INTEGRATION", "ALGO_LABS_SELF_DEFENSE_ENFORCE"] },
+    shows: ["Master Switch", ">Master <", "RSI_BREAKER_MODE", "ALGO_LABS_MODE", "ZONE_PRIORITY", "MSS_WITNESS_MODE", "data-engine-tiles", 'data-engine="omega" data-tone="ok"', ">active<",
+      'data-engine="shadow" data-tone="ok"', 'data-engine="feed" data-tone="ok"', 'href="/#/neurons"', 'href="/#/feeds"', "On their cards", 'data-moved-home="/#/"', 'data-moved-home="/#/councils"', 'data-moved-home="/#/audit"', 'data-moved-home="/#/omega/setup/switches"', 'data-moved-home="/#/gating/setup"', 'data-moved-home="/#/technical-analysis"', 'data-moved-home="/#/algo-labs"'],
+    hides: ["CFC_MODE", "OWNER_CORRECTIONS", "METRIC_REBUTTAL", ">PRE_COUNCIL_GATES_MODE<", ">COUNCIL_CONF_RETRY<", ">GRID_ADAPT_MODE<", ">STRATEGY_VETOES_OFF<", ">TECH_CONFLUENCE_MODE<", ">TC_PM_MODE<", ">limit_first<", ">change_thresholds<", ">PM_LINES_OFF<", ">PM_REFUSAL_THROTTLE_MODE<", "ENTRY_ZONE_MODE", "LIMIT_SIGNAL_MODE", "LIMIT_RR_MODE", "LIMIT_TP_MAX_R", "TREND_CONTINUATION_MODE", "AL_INTEGRATION", "ALGO_LABS_SELF_DEFENSE_ENFORCE"] },
   { name: "MasterSwitchViewer", View: ({ d }) => <MasterSwitchView d={d} tiles={MS_TILES_VIEWER} />, fixture: fs1Viewer,
     shows: ["Master Switch", "System · viewer", "read only", 'data-engine="omega" data-tone="fault"', ">killed<", "owner only", 'data-engine="shadow" data-tone="off"'],
     hides: ["ENTRY_ZONE_MODE", 'role="switch"'] },

@@ -35,7 +35,7 @@ export const SWITCH_HOMES: readonly SwitchHome[] = [
     keys: ["PRE_COUNCIL_GATES_MODE", "COUNCIL_CONF_RETRY", "COUNCIL_SKIP_BLOCKED", "SCALP_HORIZON_WEIGHTS_MODE", "DECIDE_PRICE_GATE_MODE",
       "SMC_CONFIRM_MODE", "FRESH_PATTERN_MODE", "ROOM_BREAKOUT_WAIVE", "SQUEEZE_GUARD", "RANGE_CELL_GATE", "CELL_GATE_MIN_SETUPS",
       "CELL_GATE_MIN_MEAN_R", "CELL_GATE_EVIDENCE_MODE", "STRATEGY_VETOES_OFF", "TP1_KEY_ZONE_MODE", "TP1_MIN_R", "GRID_ADAPT_MODE"] },
-  { page: "technical-analysis", label: "Analysis", href: "/#/technical-analysis", card: "Confluence", moved: false,
+  { page: "technical-analysis", label: "Analysis", href: "/#/technical-analysis", card: "Confluence", moved: true,
     keys: ["TECH_CONFLUENCE_MODE", "TC_CONF_DROP_MODE", "TC_KEY_LEVEL_MODE", "TC_STRATEGY_MODE", "TC_PM_MODE"] },
   { page: "algo-labs", label: "Algo Labs", href: "/#/algo-labs", card: "Switch rack", moved: true, keys: ["AL_INTEGRATION", "ALGO_LABS_SELF_DEFENSE_ENFORCE"] },
   { page: "structure", label: "Market Structure", href: "/#/structure", card: "Structure", moved: false, keys: ["MSS_WITNESS_MODE", "SMC_STRUCTURE_MODE", "ICT_SETUP_MODE"] },
