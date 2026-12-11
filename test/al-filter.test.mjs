@@ -34,7 +34,7 @@ test("AF-1 the surface: filter in AL_INTEGRATION, code default off, wrangler rec
   const row = switchByKey("AL_INTEGRATION");
   assert.equal(row.default_value, "off");
   assert.equal(parseAlIntegration(row.config_value).filter, "record");
-  assert.ok(row.values.includes("filter=on") && row.values.includes(row.config_value));
+  assert.ok(row.accepts("filter=on") && row.accepts(row.config_value));
   const w = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8").match(/^\s*"AL_INTEGRATION":\s*"([^"]*)"/m);
   assert.equal(w?.[1], row.config_value, "wrangler and the FS row agree (FS-1)");
   assert.equal(af.alFilterMode({ AL_INTEGRATION: w[1] }), "record", "wrangler records; on is the owner's flip");
