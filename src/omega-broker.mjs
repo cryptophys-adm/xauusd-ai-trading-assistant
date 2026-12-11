@@ -37,7 +37,8 @@ import { reviewProfileChange, downgradeCouncilOn, lastCouncilReviews } from "./p
 import { runModeSelector, modeStatus, capOf, rangeExitTick, modeProbationRisk } from "./mode-selector.mjs";
 import { readCorpusBars, CORPUS_READ_MAX } from "./corpus-oracle.mjs";
 import { gatesFor, gateReadSince, gateMode, profitLockGateOn, PROFIT_LOCK_GATE, GATE_LOOKBACK_MIN } from "./profit-lock-gate.mjs";
-import { readLatestDecision } from "./decision-engine.mjs";
+import { readLatestDecision, minConfidenceOf } from "./decision-engine.mjs";
+import { alEntryStep, alEntryNeedsRecord, recordAlEntry, AL_ENTRY_SOURCE } from "./al-entry.mjs";
 import { runFastProtect, pmFastOn, spikeHolds } from "./pm-fast.mjs";
 import { runReentry, recordReentry, reentryOn, isReentryId, isEntryIntentId, reentryMessage } from "./reentry-1m.mjs";
 import { limitSupersedeOn, supersedeDeletes, SUPERSEDE_REASON, SUPERSEDE_READ_MS } from "./limit-supersede.mjs";
@@ -1417,6 +1418,11 @@ export async function bridgeSync(env, { state, results, publicKey, kid, bridgeVe
   // The kill switch is read once a sync and is never cached: a KILL takes effect at the next sync.
   const control = await readControl(env);
   if (!signal) { try { signal = await eaSignal(env, { now, control }); } catch { signal = null; } }
+  // RFC #943 stage E (src/al-entry.mjs; AL_INTEGRATION entry, "off" reads nothing and leaves this sync as it was): Algo
+  // Labs' plan beside the council's signal. "on": the signal Omega plans with is Algo Labs' trade when the council's
+  // filter passes it, else the council's signal with its own entry taken away (Algo Labs is the only entry source).
+  const alEntry = await alEntryStep(env, { signal, now, readDecision: readLatestDecision, minConfidence: minConfidenceOf(env) });
+  if (alEntry.signal) signal = alEntry.signal;
   const recent = await db.prepare("SELECT id FROM omega_intents WHERE created_ms > ?").bind(now - 2 * 86_400_000).all();
   // Each open position's strategy agent, from its open intent (owner 2026-11-16, docs/RFC_STRATEGY_EXECUTION.md).
   const agents = await positionAgents(db, executor);
@@ -1513,7 +1519,21 @@ export async function bridgeSync(env, { state, results, publicKey, kid, bridgeVe
   // CDG (owner 2026-11-25, src/cd-gate.mjs): the learned confidence-drop gate, read (KV, at most every 5 minutes per
   // isolate) only while cd_gate is "on" and a position is open; a missing gate holds every drop. "off": nothing read.
   const cdGate = hasPositions && cdGateOn(settings) ? await readCdGateLive(env, { now }) : undefined;
-  const plan = planIntents({ signal, control: planControl, settings, executor: dlg.executor, now, engineEnabled: engineEnvEnabled(env), recentIntentIds: plannerIds((recent.results ?? []).map((r) => r.id)), agents, pmActions, account, eaGate, reentry, positionMeta: allMeta, candles, stops, ...limitIn, ...(pmLoosen ? { pmLoosen } : {}), liquiditySpikeSince, ...(gates ? { gates } : {}), ...(re1 ? { reentry1m: re1 } : {}), ...(modeRisk ? { modeRisk } : {}), ...(cdGate ? { cdGate } : {}) });
+  const planArgs = { signal, control: planControl, settings, executor: dlg.executor, now, engineEnabled: engineEnvEnabled(env), recentIntentIds: plannerIds((recent.results ?? []).map((r) => r.id)), agents, pmActions, account, eaGate, reentry, positionMeta: allMeta, candles, stops, ...limitIn, ...(pmLoosen ? { pmLoosen } : {}), liquiditySpikeSince, ...(gates ? { gates } : {}), ...(re1 ? { reentry1m: re1 } : {}), ...(modeRisk ? { modeRisk } : {}), ...(cdGate ? { cdGate } : {}) };
+  const plan = planIntents(planArgs);
+  // Stage E: once per Algo Labs plan, what Omega would do (record: a dry planIntents run on the plan, never written) or
+  // did (on: this plan's entry intent), with the filter's verdict; price-free (al_entry_record).
+  if (alEntry.plan && alEntryNeedsRecord(alEntry.plan)) {
+    const entryOf = (p) => (p?.intents ?? []).find((x) => (x.kind === "open" || x.kind === "place_limit") && x.reentry_of == null);
+    let made = null, notes = [];
+    if (alEntry.mode === "on") {
+      made = signal?.entry_source === AL_ENTRY_SOURCE ? entryOf(plan) : null;
+      if (!made) notes = plan.notes;
+    } else if (alEntry.algoSignal && !alEntry.verdict?.hold) {
+      try { const dry = planIntents({ ...planArgs, signal: alEntry.algoSignal }); made = entryOf(dry); if (!made) notes = dry.notes; } catch { notes = [{ code: "dry_run_failed" }]; }
+    }
+    await recordAlEntry(db, { mode: alEntry.mode, plan: alEntry.plan, verdict: alEntry.verdict, wouldEnter: Boolean(made), notes, intentId: made?.id ?? null, now });
+  }
   // CDG: every confidence drop the gate held or let close, once per ticket and decision bar (omega_cd_holds).
   if (Array.isArray(plan.cd_gate) && plan.cd_gate.length) await recordCdEvents(db, { events: plan.cd_gate, positions: dlg.executor?.positions ?? [], meta: allMeta, now });
   // RE1: the trigger's record, applied when the plan made its open intent, else skipped with the plan's reason.
@@ -1577,6 +1597,12 @@ export async function bridgeSync(env, { state, results, publicKey, kid, bridgeVe
         continue;
       }
       if (guard.validation) attempt.plan_validation = guard.validation;
+      // Stage E: an entry of an Algo Labs plan says so (the ledger, Nexus and the gate reports tell it apart); a 1m
+      // re-entry keeps its original trade's lineage.
+      if (signal?.entry_source === AL_ENTRY_SOURCE && attempt.reentry_of == null) {
+        attempt.entry_source = AL_ENTRY_SOURCE;
+        attempt.al_bar_close_ms = signal.al_bar_close_ms;
+      }
     }
     // SV1b (src/agent-veto.mjs): an entry of a decision that traded only because A6 or A7 lifted a veto carries the
     // decision's veto_softened, so its Omega R is tracked per trade (the automatic revert's evidence). Others unchanged.

@@ -1410,10 +1410,14 @@ export async function loadLiveTrades(env, { sinceMs = PARITY_SINCE_MS } = {}) {
   const deals = (await db.prepare("SELECT position_ticket, side, volume, entry_price, stop_loss, profit, reason, opened_ms, closed_ms FROM ea_deals WHERE source = 'omega' AND currency = 'USD' AND mode <> 'demo' AND closed_ms >= ? ORDER BY closed_ms").bind(sinceMs).all()).results ?? [];
   const tickets = [...new Set(deals.map((d) => Number(d.position_ticket)).filter((t) => t > 0))];
   const opens = {}, closes = {};
+  // RFC #943 stage E: an entry of an Algo Labs plan (entry_source "algo_labs") has no council decision for v4 to replay;
+  // it is left out of the comparison, live and open alike.
+  const algoTickets = new Set();
   for (let i = 0; i < tickets.length; i += 50) {
     const part = tickets.slice(i, i + 50), marks = part.map(() => "?").join(", ");
     for (const r of (await db.prepare(`SELECT payload, json_extract(result, '$.ticket') AS ticket FROM omega_intents WHERE kind = 'open' AND json_extract(result, '$.ticket') IN (${marks})`).bind(...part).all()).results ?? []) {
       const p = parse(r.payload, {});
+      if (p.entry_source === "algo_labs") algoTickets.add(Number(r.ticket));
       opens[Number(r.ticket)] = { entry: p.entry, sl: p.sl, volume: p.volume, r_dist: p.r_dist, signal_issued_ms: p.signal_issued_ms, side: p.side, mode: p.mode ?? null, ...(p.reentry_of != null ? { reentry: true } : {}) };
     }
     for (const r of (await db.prepare(`SELECT payload, created_ms FROM omega_intents WHERE kind IN ('close', 'close_all') AND json_extract(payload, '$.ticket') IN (${marks}) ORDER BY created_ms`).bind(...part).all()).results ?? []) {
@@ -1421,13 +1425,13 @@ export async function loadLiveTrades(env, { sinceMs = PARITY_SINCE_MS } = {}) {
       if (Number(p.ticket) > 0) closes[Number(p.ticket)] = typeof p.reason === "string" ? p.reason : null;
     }
   }
-  const trades = liveTradesFrom({ deals, opens, closes });
+  const trades = liveTradesFrom({ deals: deals.filter((d) => !algoTickets.has(Number(d.position_ticket))), opens, closes });
   // Omega's opens since then with no exit deal yet (still open on the terminal): left out of the comparison for now.
   let open = [];
   try {
     const rows = (await db.prepare("SELECT payload, json_extract(result, '$.ticket') AS ticket FROM omega_intents WHERE kind = 'open' AND status = 'done' AND created_ms >= ?").bind(sinceMs).all()).results ?? [];
     const closed = new Set(deals.map((d) => Number(d.position_ticket)));
-    open = rows.filter((r) => Number(r.ticket) > 0 && !closed.has(Number(r.ticket))).map((r) => { const p = parse(r.payload, {}); return { signal_issued_ms: Number(p.signal_issued_ms), side: p.side, ...(p.reentry_of != null ? { reentry: true } : {}) }; }).filter((o) => finite(o.signal_issued_ms));
+    open = rows.filter((r) => Number(r.ticket) > 0 && !closed.has(Number(r.ticket)) && parse(r.payload, {}).entry_source !== "algo_labs").map((r) => { const p = parse(r.payload, {}); return { signal_issued_ms: Number(p.signal_issued_ms), side: p.side, ...(p.reentry_of != null ? { reentry: true } : {}) }; }).filter((o) => finite(o.signal_issued_ms));
   } catch { open = []; }
   return { trades, open };
 }

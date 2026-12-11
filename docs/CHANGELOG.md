@@ -5,6 +5,13 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-11
+- feat(algo-labs): RFC #943 stage E "AL-ENTRY", Algo Labs decides entries and the council filters (owner 2026-12-11). New `AL_INTEGRATION` surface `entry` (off | record | on, code default off; wrangler unchanged); it is the first surface with an on-path (`AL_INTEGRATION_ON_BUILT`).
+  - **Plan:** Algo Labs' bar-close run stores its plan (KV `al:entry:plan:v1`).
+  - **record:** once per plan, stores what Omega would do (D1 `al_entry_record`, price-free: the plan in R and ATR, the filter's verdict, would_enter from a dry `planIntents` run).
+  - **on:** the council's own entry is suppressed, and a plan the council's filter passes (no kill, pause, blackout or expiry; no council decision for the other side at its confidence floor) becomes Omega's signal through every existing guard. Its intents are tagged `entry_source: "algo_labs"`.
+  - **Parity:** v4 parity leaves Algo Labs entries out.
+
+  `src/al-entry.mjs`; hooks in `src/omega-broker.mjs` bridgeSync, `src/algo-labs-view.mjs` and `src/ledger-omega4.mjs` loadLiveTrades. Tests AE-1..10; ALI0-1/2 and ALS-2 updated; switch fixtures regenerated. No ENGINE hash change (`planIntents` and `eaSignal` untouched).
 - feat(nexus): War Room cockpit with Cockpit and Records tabs, live mode knob and plan switches (UI only; owner 2026-12-11 "ok bangun, key levels cukup di chart saja"). The cockpit: a lamp rail, the chart unchanged, then the instruments (decision, quorum dial, guardrail lamps, next event, witnesses, rooms with the regime radar, the plan in R, controls, session, sentiment); no price outside the chart. Controls: the trading-mode knob, Auto and Veto through the new shared hook `lib/tradingMode.ts` (the Decision card uses it too, same requests), and ENTRY_ZONE_MODE, LIMIT_SIGNAL_MODE, LIMIT_RR_MODE, LIMIT_TP_MAX_R and TREND_CONTINUATION_MODE through Algo Labs' switch rack (postSwitch, locked for a viewer). Records (`#/war-room/records`): the threads, the decision's words, guardrail detail, witness notes, market context. The strip, the right assistant column, the mobile Decision card and the KeyLevels card leave the War Room. Tests `test/nexus-warroom-cockpit.test.mjs` (WC1-WC11); WR1 updated.
 
 ## 2026-12-10

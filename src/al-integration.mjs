@@ -5,12 +5,14 @@
 //   pm_shadow     stage A: Omega position-management shadow (PR-ALI1)
 //   signal_stamp  stage B: the Algo Labs stamp on the EA signal (PR-ALI2)
 //   witness       stage C: the Algo Labs witness card at weight 0 (PR-ALI3)
+//   entry         stage E "AL-ENTRY" (owner 2026-12-11: Algo Labs decides entries, the council filters): record stores
+//                 what Omega would do with each Algo Labs plan; on makes the plan Omega's only entry source (src/al-entry.mjs)
 //
 // Each surface is "off" | "record" | "on"; the code default is "off" for every surface (an unset or empty var turns them
 // all off). An unknown surface or an unknown mode counts as "off". "on" is parsed, but no reader acts on it until the
 // owner flips a surface after its evidence gate (AL-D2a): a reader that has no "on" behaviour yet treats it as "record".
 
-export const AL_INTEGRATION_SURFACES = Object.freeze(["pm_shadow", "signal_stamp", "witness"]);
+export const AL_INTEGRATION_SURFACES = Object.freeze(["pm_shadow", "signal_stamp", "witness", "entry"]);
 export const AL_INTEGRATION_MODES = Object.freeze(["off", "record", "on"]);
 
 /** Pure: the mode of every surface from the raw var; { pm_shadow, signal_stamp, witness }, each "off" | "record" | "on". */
@@ -40,10 +42,10 @@ export function formatAlIntegration(parsed) {
 }
 
 /**
- * Algo Labs cockpit (owner-approved): the surfaces whose "on" code path has shipped. None yet: pm_shadow never commands
- * Omega, and signal_stamp and witness are not built, so until a stage's on-path ships "on" behaves exactly as "record".
+ * Algo Labs cockpit (owner-approved): the surfaces whose "on" code path has shipped. entry (stage E, src/al-entry.mjs);
+ * pm_shadow never commands Omega, and signal_stamp and witness are not built, so for them "on" behaves exactly as "record".
  */
-export const AL_INTEGRATION_ON_BUILT = Object.freeze([]);
+export const AL_INTEGRATION_ON_BUILT = Object.freeze(["entry"]);
 
 /** Pure: per surface, the mode requested and the mode in effect ("on" without a built on-path is in effect "record"). */
 export function alIntegrationEffective(raw) {
