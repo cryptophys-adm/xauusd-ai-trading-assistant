@@ -52,7 +52,7 @@ export const SWITCH_HOMES: readonly SwitchHome[] = [
   { page: "calendar", label: "Economic Calendar", href: "/#/calendar", card: "Blackout", moved: true,
     keys: ["CALENDAR_CONTRARIAN", "BLACKOUT_BEFORE_MINUTES", "BLACKOUT_AFTER_MINUTES", "EVENT_TRIGGER_MODE"] },
   { page: "news", label: "News", href: "/#/news", card: "Geopolitics", moved: true, keys: ["NEWS_GEOPOLITICS_MODE"] },
-  { page: "shadow", label: "Shadow Testing", href: "/#/shadow", card: "Evidence", moved: false, keys: ["MODE_SHADOW_EVIDENCE", "MODE_PROBATION"] },
+  { page: "shadow", label: "Shadow Testing", href: "/#/shadow", card: "Evidence", moved: true, keys: ["MODE_SHADOW_EVIDENCE", "MODE_PROBATION"] },
   { page: "aether", label: "Aether", href: "/#/aether", card: "Knowledge", moved: false, keys: ["SHADOW_KNOWLEDGE_ENABLED", "KNOWLEDGE_VERDICT_POSTS"] },
   { page: "strategy", label: "Strategy Agents", href: "/#/strategy", card: "Agents", moved: false, keys: ["STRATEGY_AGENTS_LIVE", "AGENT_POLICY_MODE", "AGENT_VETO_RULE"] },
   { page: "model", label: "Model Lab", href: "/#/model", card: "Models", moved: false,
