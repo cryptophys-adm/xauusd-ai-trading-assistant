@@ -32,6 +32,8 @@ export const CHECK_WORDS = Object.freeze({
   // AL_INTEGRATION guard "on" (src/al-guard.mjs AL_GUARD_CHECKS): Algo Labs' veto side and hard blocks.
   al_veto_side: "Algo Labs veto",
   al_hard_block: "Algo Labs hard block",
+  // AL_INTEGRATION filter "on" (src/al-filter.mjs AL_FILTER_CHECK): the owner's all-agree checklist is not all-pass.
+  al_filter: "Algo Labs filter",
   // DPG-2 DECIDE_PRICE_GATE_MODE "on" (src/decide-price-gate.mjs): the limit already past price when the decision was made.
   decide_price: "price already past the entry at decide time"
 });
