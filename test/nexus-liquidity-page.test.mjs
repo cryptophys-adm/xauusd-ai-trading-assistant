@@ -50,9 +50,9 @@ const textOf = (html) => html.replace(/<[^>]+>/g, "\n").split("\n").map((t) => t
 test("LQ1 NAV and PAGES: Liquidity at /#/liquidity, key liquidity, icon Droplets, in Technical (N1)", () => {
   const shell = src("components/AppShell.tsx");
   // N1 (owner 2026-12-05): the Technical group.
-  const intel = shell.slice(shell.indexOf('{ title: "Technical"'), shell.indexOf('{ title: "Intelligence"'));
+  const intel = shell.slice(shell.indexOf('{ title: "Technical"'), shell.indexOf('{ title: "Fundamental"'));
   const labels = [...intel.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(labels, ["Analysis", "Market Structure", "Supply & Demand", "Liquidity", "AMD Cycle", "Opening Range (ORB)", "Chart Patterns", "Harmonics", "Algo Labs"] /* N3 (owner 2026-12-06): Technical › Analysis first; PR-AL1 (#903): Algo Labs */);
+  assert.deepEqual(labels, ["Analysis", "Algo Labs", "Market Structure", "Supply & Demand", "Liquidity", "AMD Cycle", "Chart Patterns", "Harmonics", "Opening Range (ORB)"] /* NO1 (owner 2026-12-10): by importance */);
   assert.match(intel, /\{ label: "Liquidity", href: "\/#\/liquidity", key: "liquidity", icon: Droplets \}/);
   assert.match(shell, /import \{[^}]*\bDroplets\b[^}]*\} from "lucide-react";/);
   assert.match(intel, /\{ label: "Opening Range \(ORB\)", href: "\/#\/orb", key: "orb", icon: Sunrise \}/, "Opening range came with its own track (C4)");

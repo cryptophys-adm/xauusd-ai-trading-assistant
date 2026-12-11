@@ -45,19 +45,19 @@ async function page(d, props = {}) {
 const clean = (html) => assert.doesNotMatch(html, /\bNaN\b|\bundefined\b|\[object Object\]/);
 const count = (s, re) => (s.match(re) ?? []).length;
 
-test("FSU1 NAV: System › Feature Switches is the last item of the last group, at /#/switches, key switches, icon ToggleRight; the route in PAGES", () => {
+test("FSU1 NAV: System › Feature Switches right after System Health (NO1), at /#/switches, key switches, icon ToggleRight; the route in PAGES", () => {
   const shell = src("components/AppShell.tsx");
   const nav = shell.slice(shell.indexOf("export const NAV_GROUPS"), shell.indexOf("export const NAV ="));
-  // N1 (owner 2026-12-05): seven groups; System ends with Feature Switches.
-  assert.deepEqual([...nav.matchAll(/\{ title: "([^"]+)"/g)].map((m) => m[1]), ["Command", "Execution", "Fundamental", "Technical", "Intelligence", "Analytics", "System"]);
+  // N1 (owner 2026-12-05): seven groups; NO1 (owner 2026-12-10): by importance, Feature Switches second in System.
+  assert.deepEqual([...nav.matchAll(/\{ title: "([^"]+)"/g)].map((m) => m[1]), ["Command", "Execution", "Technical", "Fundamental", "Analytics", "Intelligence", "System"]);
   const settings = nav.slice(nav.indexOf('{ title: "System"'));
-  assert.deepEqual([...settings.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["System Health", "Data Feeds", "Alerts", "Feature Switches"]);
-  assert.match(settings, /\{ label: "Feature Switches", href: "\/#\/switches", key: "switches", icon: ToggleRight \}\n  \] \}\n\];/);
+  assert.deepEqual([...settings.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["System Health", "Feature Switches", "Alerts", "Data Feeds"]);
+  assert.match(settings, /\{ label: "Feature Switches", href: "\/#\/switches", key: "switches", icon: ToggleRight \},\n/);
   assert.match(shell, /import \{[^}]*\bToggleRight\b[^}]*\} from "lucide-react";/);
   // Execution: Omega, then Risk Gates (owner 2026-12-02; N1's name).
-  const exec = nav.slice(nav.indexOf('{ title: "Execution"'), nav.indexOf('{ title: "Fundamental"'));
+  const exec = nav.slice(nav.indexOf('{ title: "Execution"'), nav.indexOf('{ title: "Technical"'));
   assert.deepEqual([...exec.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Omega", "Risk Gates"]);
-  const intel = nav.slice(nav.indexOf('{ title: "Intelligence"'), nav.indexOf('{ title: "Analytics"'));
+  const intel = nav.slice(nav.indexOf('{ title: "Intelligence"'), nav.indexOf('{ title: "System"'));
   assert.deepEqual([...intel.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Aether", "Strategy Agents", "Model Lab", "Neuron Budget"]);
   const app = src("App.tsx");
   assert.match(app, /import Switches from "\.\/pages\/Switches";/);
@@ -346,6 +346,12 @@ test("FSU12 one write path: POST /omega/api/feature-switches from the controls o
   assert.equal(count(gl, /postSwitch\(/g), 1, "one call site in the Gating model");
   assert.match(gl, /fs1: \{ method: "POST", path: FS_PATH \}/);
   assert.doesNotMatch(src("pages/Gating.tsx"), /postSwitch|FS_PATH|\bfetch\(/, "the Gating page sends through lib/gating.ts only");
+  // Algo Labs › Cockpit (owner 2026-12-10): the switch rack reads this route's GET through FS_PATH and writes through
+  // postSwitch, once, after the same confirm: still the one write path.
+  const ac = src("components/AlgoCockpit.tsx");
+  assert.equal(count(ac, /postSwitch\(/g), 1, "one call site in the cockpit's rack");
+  assert.match(ac, /get\(FS_PATH\)/);
+  assert.doesNotMatch(ac + src("lib/algoCockpit.ts"), /\bfetch\(|method:|"POST"/);
 });
 
 test("FSU14 the coordinator's final details: config-only values, resolve, ZONE_AIM_OFF's two notes, the propagation note", { skip: NO_UI_DEPS }, async () => {

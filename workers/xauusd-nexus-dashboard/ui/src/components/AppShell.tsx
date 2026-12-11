@@ -21,6 +21,9 @@ import { groupHeader, groupOpen, readChoices, toggleGroup, writeChoices, type Na
 // tabs"): seven collapsible groups in the order of a trading day (decide, execute, read the market, check the machine,
 // measure, run) and the canonical labels. Every href and key is unchanged, so bookmarks and Telegram links keep working.
 // Command and Execution open by default; the group of the page on screen is always open (lib/navCollapse.ts).
+// NO1 (owner 2026-12-10: "urutkan dulu masing-masing sub menu di nexus sesuai importancy nya"): groups and the items inside
+// each group by importance. Command, Execution, Technical, Fundamental, Analytics, Intelligence, System; Algo Labs right
+// after Technical Analysis; Feature Switches right after System Health. Every label, href and key is unchanged.
 type NavItem = { label: string; href: string; key: string; icon: typeof Swords; soon?: boolean };
 export const NAV_GROUPS: { title: string; defaultOpen?: boolean; ownerOnly?: boolean; items: NavItem[] }[] = [
   // Councils (owner 2026-11-16: its own navigator item, never part of the Omega page; docs/RFC_CALL_FOR_COUNCILS.md).
@@ -37,26 +40,31 @@ export const NAV_GROUPS: { title: string; defaultOpen?: boolean; ownerOnly?: boo
     { label: "Omega", href: "/#/omega", key: "omega", icon: Zap },
     { label: "Risk Gates", href: "/#/gating", key: "gating", icon: Network }
   ] },
-  // N2 (the doc's "New page: Fundamental › News"): News first in Fundamental.
-  { title: "Fundamental", items: [
-    { label: "News", href: "/#/news", key: "news", icon: Newspaper },
-    // N3a (owner 2026-12-06): the Macro witness's breakdown.
-    { label: "Analysis", href: "/#/fundamental-analysis", key: "fundamental-analysis", icon: Scale },
-    { label: "Economic Calendar", href: "/#/calendar", key: "calendar", icon: CalendarDays },
-    { label: "Macro Room", href: "/#/correlations", key: "correlations", icon: GitCompareArrows }
-  ] },
   // Track C (owner 2026-11-22), issue 710, issue 780 PR-SMC3, ZN1 (owner 2026-11-25): the chart readings, each on its own page.
   { title: "Technical", items: [
     // N3b (owner 2026-12-06): the Technical witness's breakdown, a chart per timeframe.
     { label: "Analysis", href: "/#/technical-analysis", key: "technical-analysis", icon: CandlestickChart },
+    { label: "Algo Labs", href: "/#/algo-labs", key: "algo-labs", icon: FlaskConical },
     { label: "Market Structure", href: "/#/structure", key: "structure", icon: Waypoints },
     { label: "Supply & Demand", href: "/#/zones", key: "zones", icon: Layers },
     { label: "Liquidity", href: "/#/liquidity", key: "liquidity", icon: Droplets },
     { label: "AMD Cycle", href: "/#/amd", key: "amd", icon: Activity },
-    { label: "Opening Range (ORB)", href: "/#/orb", key: "orb", icon: Sunrise },
     { label: "Chart Patterns", href: "/#/patterns", key: "patterns", icon: Shapes },
     { label: "Harmonics", href: "/#/harmonics", key: "harmonics", icon: Triangle },
-    { label: "Algo Labs", href: "/#/algo-labs", key: "algo-labs", icon: FlaskConical }
+    { label: "Opening Range (ORB)", href: "/#/orb", key: "orb", icon: Sunrise }
+  ] },
+  // N2 (the doc's "New page: Fundamental › News"); NO1 puts the Economic Calendar first (the scheduled risk of the day).
+  { title: "Fundamental", items: [
+    { label: "Economic Calendar", href: "/#/calendar", key: "calendar", icon: CalendarDays },
+    { label: "News", href: "/#/news", key: "news", icon: Newspaper },
+    // N3a (owner 2026-12-06): the Macro witness's breakdown.
+    { label: "Analysis", href: "/#/fundamental-analysis", key: "fundamental-analysis", icon: Scale },
+    { label: "Macro Room", href: "/#/correlations", key: "correlations", icon: GitCompareArrows }
+  ] },
+  { title: "Analytics", items: [
+    { label: "Performance", href: "/#/performance", key: "performance", icon: LineChart },
+    { label: "Signal Scorecards", href: "/#/scorecards", key: "scorecards", icon: Trophy },
+    { label: "Shadow Testing", href: "/#/shadow", key: "shadow", icon: FlaskConical }
   ] },
   // How the platform learns from its own decisions (owner 2026-11-13: "pastikan semua ada visualisasi").
   { title: "Intelligence", items: [
@@ -65,18 +73,13 @@ export const NAV_GROUPS: { title: string; defaultOpen?: boolean; ownerOnly?: boo
     { label: "Model Lab", href: "/#/model", key: "model", icon: GraduationCap },
     { label: "Neuron Budget", href: "/#/neurons", key: "neurons", icon: Cpu }
   ] },
-  { title: "Analytics", items: [
-    { label: "Performance", href: "/#/performance", key: "performance", icon: LineChart },
-    { label: "Signal Scorecards", href: "/#/scorecards", key: "scorecards", icon: Trophy },
-    { label: "Shadow Testing", href: "/#/shadow", key: "shadow", icon: FlaskConical }
-  ] },
   // F4 (owner 2026-11-27): the data-only feed bridges and their logins; FS1 (owner 2026-11-25): the owner's feature
   // switches on their own page (#/switches). The Omega page keeps its own settings.
   { title: "System", items: [
     { label: "System Health", href: "/#/status", key: "status", icon: Activity },
-    { label: "Data Feeds", href: "/#/feeds", key: "feeds", icon: RadioTower },
+    { label: "Feature Switches", href: "/#/switches", key: "switches", icon: ToggleRight },
     { label: "Alerts", href: "/#/alerts", key: "alerts", icon: BellRing },
-    { label: "Feature Switches", href: "/#/switches", key: "switches", icon: ToggleRight }
+    { label: "Data Feeds", href: "/#/feeds", key: "feeds", icon: RadioTower }
   ] }
 ];
 export const NAV = NAV_GROUPS.flatMap((g) => g.items).filter((i) => !i.soon);

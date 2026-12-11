@@ -37,6 +37,8 @@ async function ui() {
   return bundled;
 }
 const page = async (data, props = {}) => { const u = await ui(); return u.renderToStaticMarkup(u.createElement(u.AlgoLabsView, { data, now: u.AL_NOW, ...props })); };
+/** The Records tab (owner 2026-12-10: the records on their own tab, after the cockpit). */
+const records = (data, props = {}) => page(data, { initialTab: "records", ...props });
 const text = (h) => h.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/&gt;/g, ">").replace(/&lt;/g, "<").replace(/\s+/g, " ");
 
 /** Every price the read carries (the fixture's own), each as the page could print it. */
@@ -79,8 +81,9 @@ test("ALP1 the fixtures are the seed's answers through the real paper summary, w
   assert.ok(pricesIn(OVERVIEW).length > 60);
 });
 
-/** The page's text without the 5m chart panel, which is back as it was before the redesign (owner 2026-12-10). */
-const outsideChart = (t) => t.replace(/Algo Labs Chart · 5m[\s\S]*?(?=Signal now · 5m)/, "");
+/** The page's text without the 5m chart panel (back as it was before the redesign, owner 2026-12-10): on the cockpit it
+ * ends where the instruments begin, on Records it is not on the page. */
+const outsideChart = (t) => t.replace(/Algo Labs Chart · 5m[\s\S]*?(?=Signal now · 5m|Cockpit instruments)/, "");
 test("ALP2 no price on the page outside the 5m chart panel: every view's markup is free of the fixture's prices", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
   for (const v of u.ALGO_LABS_VIEWS) {
@@ -93,9 +96,13 @@ test("ALP2 no price on the page outside the 5m chart panel: every view's markup 
     for (const word of ["Bid ", "Ask ", "Spr ", "Live Mid", "PDH 4", "PDL 4"]) assert.ok(!t.includes(word), `${v.name}: shows "${word}"`);
   }
   // The live tick's own price never shows either: only its age.
-  const withTick = outsideChart(text(await page(OVERVIEW, { tick: { bid: 4212.31, ask: 4212.59, mid: 4212.45, spread: 0.28, at_ms: u.AL_NOW - 4000 }, openSupport: ["ob", "targets", "noise"] })));
-  for (const f of ["4212.31", "4,212.31", "4212.59", "4,212.59", "4212.45", "4,212.45", "Spr ", "spread"]) assert.ok(!withTick.includes(f), f);
-  assert.match(withTick, /Algo Labs paper entries open 4 s /, "the heading is a status row: mode, entries, the tick age");
+  const tick = { bid: 4212.31, ask: 4212.59, mid: 4212.45, spread: 0.28, at_ms: u.AL_NOW - 4000 };
+  for (const tab of ["cockpit", "records"]) {
+    const withTick = outsideChart(text(await page(OVERVIEW, { tick, openSupport: ["ob", "targets", "noise"], initialTab: tab })));
+    for (const f of ["4212.31", "4,212.31", "4212.59", "4,212.59", "4212.45", "4,212.45", "Spr ", "spread"]) assert.ok(!withTick.includes(f), `${tab}: ${f}`);
+    assert.equal(PRICE_LIKE.exec(withTick), null, tab);
+    assert.match(withTick, /Algo Labs paper entries open 4 s Cockpit Records /, "the heading is a status row: mode, entries, the tick age, then the tabs");
+  }
 });
 
 test("ALP3 the 5m chart is back as it was before the redesign (owner 2026-12-10): its labels, layer chips and plan lines", { skip: NO_UI_DEPS }, async () => {
@@ -123,12 +130,12 @@ test("ALP4 profit factor 99 reads 'no losses' and null '—, no trades', on the 
   assert.equal(u.pfText(undefined), "—, no trades");
   assert.equal(u.pfText(1.234), "1.23");
   assert.equal(u.pfText(0), "0.00");
-  const few = text(await page(FEW));
+  const few = text(await records(FEW));
   assert.match(few, /Profit factor no losses/);
   assert.doesNotMatch(few.slice(0, few.indexOf("Omega PM shadow")), /\b99\b/, "99 is never printed as a profit factor");
-  const empty = text(await page(EMPTY));
+  const empty = text(await records(EMPTY));
   assert.match(empty, /Profit factor —, no trades/);
-  const fx = text(await page({ ...OVERVIEW, paper: { ...OVERVIEW.paper, shadow_1r: { ...OVERVIEW.paper.shadow_1r, fixed_1r: { ...OVERVIEW.paper.shadow_1r.fixed_1r, profit_factor: 99 } } } }));
+  const fx = text(await records({ ...OVERVIEW, paper: { ...OVERVIEW.paper, shadow_1r: { ...OVERVIEW.paper.shadow_1r, fixed_1r: { ...OVERVIEW.paper.shadow_1r.fixed_1r, profit_factor: 99 } } } }));
   assert.match(fx, /Profit factor 0\.95 no losses/, "the arm table's +1R column reads 99 as no losses");
 });
 
@@ -144,7 +151,7 @@ test("ALP5 the two curves are drawn from shadow_1r's own curve arrays, one point
   const zero = g.ticks.find((t) => t.label === "0R");
   assert.equal(zero.y, g.zeroY);
   assert.equal(Math.sign(g.zeroY - g.planEnd.y), Math.sign(s.plan.curve.at(-1)), "the plan's end sits on the side of 0R its total is on");
-  const html = await page(OVERVIEW);
+  const html = await records(OVERVIEW);
   assert.match(html, /data-curve-points="42"/);
   const planPath = /<path d="([^"]+)"[^>]*data-arm="plan"/.exec(html)[1];
   assert.equal(planPath, g.plan, "the page draws the helper's path of the plan curve");
@@ -152,12 +159,12 @@ test("ALP5 the two curves are drawn from shadow_1r's own curve arrays, one point
   assert.equal(fixedPath, g.fixed);
   // A different curve draws a different line: the page follows `curve`, nothing else.
   const flipped = { ...OVERVIEW, paper: { ...OVERVIEW.paper, shadow_1r: { ...s, plan: { ...s.plan, curve: s.plan.curve.map((v) => -v) } } } };
-  const html2 = await page(flipped);
+  const html2 = await records(flipped);
   assert.notEqual(/<path d="([^"]+)"[^>]*data-arm="plan"/.exec(html2)[1], planPath);
   assert.match(html, /\+1R target · record only, not applied/);
   assert.match(html, /stroke="var\(--color-ghost-fill\)"[^>]*data-arm="fixed_1r"/, "the +1R arm is drawn in the ghost violet");
   // Fewer than 20 trades: no curve, the trades listed instead.
-  const few = await page(FEW);
+  const few = await records(FEW);
   assert.doesNotMatch(few, /data-curve-points/);
   assert.match(text(few), /3 closed trades so far/);
 });
@@ -183,7 +190,7 @@ test("ALP6 an R value never takes the bull colour: R tones are ok above 0, fault
   assert.doesNotMatch(src, /boost: "bull"/);
   assert.doesNotMatch(read(LEDGER), /bull-fill/, "no bar or chip of the ledger in the bull colour");
   assert.doesNotMatch(src, /realised_r[^\n]*text-bull|text-bull[^\n]*realised_r/);
-  const ov = await page(OVERVIEW);
+  const ov = await records(OVERVIEW);
   assert.match(ov, /class="mono hidden text-right font-semibold lg:inline text-fault">−1\.04R/);
   assert.match(ov, /class="font-semibold text-fault">−1\.04R/, "the phone row too");
 });
@@ -202,21 +209,26 @@ test("ALP7 graduation to demo reads the real gates from the summary, four rows w
   // The gate values come from the read, not the page: a different gate reads through.
   const moved = u.gradRows({ ...OVERVIEW.paper.graduation, min_trades: 50 }, OVERVIEW.paper.stats);
   assert.equal(moved[0].value, "42 of 50");
-  const html = await page(OVERVIEW);
+  const html = await records(OVERVIEW);
   assert.match(text(html), /Graduation to demo .* 1 of 4 met/);
   assert.equal((html.match(/data-gate-ok="yes"/g) ?? []).length, 1);
-  assert.match(text(await page(FEW)), /not read under 20 closed trades/);
+  assert.match(text(await records(FEW)), /not read under 20 closed trades/);
 });
 
-test("ALP8 the order: the 5m chart first (owner 2026-12-10), now strip, paper trades, the PM shadow, then the supporting analysis, collapsed", { skip: NO_UI_DEPS }, async () => {
-  const t = text(await page(OVERVIEW));
+test("ALP8 the order: the cockpit tab (the 5m chart first, owner 2026-12-10, then the instruments); the Records tab (now strip, paper trades, the PM shadow, the supporting analysis, collapsed)", { skip: NO_UI_DEPS }, async () => {
+  const c = text(await page(OVERVIEW));
+  assert.ok(c.indexOf("Algo Labs Chart · 5m") >= 0 && c.indexOf("Algo Labs Chart · 5m") < c.indexOf("Cockpit instruments"), "the chart is first on the cockpit");
+  assert.ok(!c.includes("Signal now · 5m") && !c.includes("Paper trades"), "the records are not on the cockpit");
+  const t = text(await records(OVERVIEW));
+  assert.ok(!t.includes("Algo Labs Chart · 5m"), "the chart is on the cockpit only");
   const at = (s) => { const i = t.indexOf(s); assert.ok(i >= 0, s); return i; };
-  const order = ["Algo Labs Chart · 5m", "Signal now · 5m", "Trend across timeframes", "Checks on the signal", "Paper trades", "Same trades, two targets", "Graduation to demo", "Recent trades", "Omega PM shadow", "Supporting analysis", "Order-block volume by pattern", "Targets above and below", "Market noise now"];
+  const order = ["Signal now · 5m", "Trend across timeframes", "Checks on the signal", "Paper trades", "Same trades, two targets", "Graduation to demo", "Recent trades", "Omega PM shadow", "Supporting analysis", "Order-block volume by pattern", "Targets above and below", "Market noise now"];
   for (let i = 1; i < order.length; i++) assert.ok(at(order[i - 1]) < at(order[i]), `${order[i - 1]} before ${order[i]}`);
-  const html = await page(OVERVIEW);
+  const html = await records(OVERVIEW);
   assert.equal((html.match(/data-support="[a-z]+"/g) ?? []).length, 3);
   assert.equal((html.match(/aria-expanded="false" aria-controls="al-support-/g) ?? []).length, 3, "the supporting sections start closed");
-  assert.ok(html.indexOf("Algo Labs Chart · 5m") < html.indexOf("Signal now · 5m"), "the chart is open at the top");
+  const ch = await page(OVERVIEW);
+  assert.ok(ch.indexOf("Algo Labs Chart · 5m") < ch.indexOf("data-al-cockpit"), "the chart is open at the top of the cockpit");
   for (const title of ["EA Paper Ledger", "Dual-Span", "7 Orthogonal Validators", "MTF Alignment", "Target Confluence (", "Performance & Graduation Gates"]) assert.ok(!t.includes(title), `the old title "${title}" is gone`);
   // The unread state: the route and its code, the retry, and what the page waits for.
   const u = await ui();
@@ -226,7 +238,7 @@ test("ALP8 the order: the 5m chart first (owner 2026-12-10), now strip, paper tr
   assert.match(ut, /Retry now/);
 });
 
-test("ALP9 the page reads GET /api/algo-labs and the algo-tick push only, posts nothing, and keeps the PM shadow section", () => {
+test("ALP9 the page reads GET /api/algo-labs and the algo-tick push only, posts nothing itself (the cockpit's switch rack is the one write, test/nexus-algo-cockpit.test.mjs AC6), and keeps the PM shadow section", () => {
   const src = read(PAGE) + read(LEDGER) + read(LIB);
   assert.match(src, /intelGet\(ALGO_LABS_READS, "algo"\)/);
   assert.match(src, /usePush<AlgoTick>\("algo-tick"\)/);
@@ -238,5 +250,5 @@ test("ALP9 the page reads GET /api/algo-labs and the algo-tick push only, posts 
 test("ALP10 the render check registers the Algo Labs views after the PM shadow views", () => {
   const entry = read("workers/xauusd-nexus-dashboard/ui/scripts/render-entry.tsx");
   assert.match(entry, /\.\.\.PM_SHADOW_VIEWS,\n {2}\.\.\.ALGO_LABS_VIEWS\n\];/);
-  for (const name of ["AlgoLabsOverview", "AlgoLabsSupportOpen", "AlgoLabsTradeOpen", "AlgoLabsFew", "AlgoLabsEmpty", "AlgoLabsUnread"]) assert.match(entry, new RegExp(`name: "${name}"`));
+  for (const name of ["AlgoLabsOverview", "AlgoLabsSupportOpen", "AlgoLabsTradeOpen", "AlgoLabsFew", "AlgoLabsEmpty", "AlgoLabsUnread", "AlgoCockpitOverview", "AlgoCockpitFew", "AlgoCockpitEmpty", "AlgoCockpitSwitchesLive"]) assert.match(entry, new RegExp(`name: "${name}"`));
 });
