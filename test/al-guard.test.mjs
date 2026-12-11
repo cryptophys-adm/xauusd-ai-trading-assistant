@@ -1,6 +1,7 @@
 // RFC #943 stage G (src/al-guard.mjs, AL_INTEGRATION guard): Algo Labs' veto_side and per-side hard blocks as a
 // decision-time guardrail. off and record are today's decision byte for byte (record adds only decision.al_guard); on
 // holds the vetoed or hard-blocked side before the council and never opens one; closed bars only, no lookahead.
+import { parseAlIntegration } from "../src/al-integration.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as se from "../src/strategy-engine.mjs";
@@ -24,8 +25,9 @@ const DAY = 86_400_000, M15 = 900_000, M5 = 300_000;
 const RFC2C_OFF = { SL_LIQUIDITY_BUFFER_MODE: "off", LIMIT_FIRST_DISCIPLINE_MODE: "off", SCALP_HORIZON_WEIGHTS_MODE: "off", ORB_REGIME_ROUTER_MODE: "off" };
 
 test("ALG-1 the surface: guard in AL_INTEGRATION, code default off, on-path built; no engine module, both hashes as pinned", () => {
-  assert.deepEqual([...AL_INTEGRATION_SURFACES], ["pm_shadow", "signal_stamp", "witness", "guard"]);
-  assert.deepEqual([...AL_INTEGRATION_ON_BUILT], ["guard"]);
+  // The full list is pinned in ALI0-1 and ALS-2; here only this surface's place in it.
+  assert.ok(AL_INTEGRATION_SURFACES.includes("guard"));
+  assert.ok(AL_INTEGRATION_ON_BUILT.includes("guard"));
   assert.deepEqual([ag.alGuardMode({}), ag.alGuardMode({ AL_INTEGRATION: "guard=record" }), ag.alGuardMode({ AL_INTEGRATION: "pm_shadow=record, guard=ON" }), ag.alGuardMode({ AL_INTEGRATION: "guard=bogus" })], ["off", "record", "on", "off"]);
   // on is in effect on (built); the other surfaces' on still reads record.
   const eff = alIntegrationEffective("guard=on,witness=on");
@@ -33,7 +35,8 @@ test("ALG-1 the surface: guard in AL_INTEGRATION, code default off, on-path buil
   assert.equal(alIntegrationEffectiveValue("guard=on,witness=on"), "witness=record,guard=on");
   const row = switchByKey("AL_INTEGRATION");
   assert.equal(row.default_value, "off");
-  assert.equal(row.config_value, "pm_shadow=record,guard=record", "wrangler records the guard; on is the owner's flip");
+  assert.equal(parseAlIntegration(row.config_value).guard, "record", "wrangler records the guard; on is the owner's flip");
+  assert.equal(parseAlIntegration(row.config_value).pm_shadow, "record");
   const w = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8").match(/^\s*"AL_INTEGRATION":\s*"([^"]*)"/m);
   assert.equal(ag.alGuardMode({ AL_INTEGRATION: w?.[1] }), "record", "the wrangler value parses to guard=record");
   assert.ok(row.values.includes("guard=on") && row.values.includes("pm_shadow=record,guard=record"));
