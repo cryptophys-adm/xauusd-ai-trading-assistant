@@ -25,13 +25,44 @@ export function parseAlIntegration(raw) {
   return out;
 }
 
+/** The raw AL_INTEGRATION of a run's env: this key's one reader (test/feature-switches.test.mjs FS-13). */
+const rawOf = (env) => env?.AL_INTEGRATION;
+
 /** The mode of one surface ("off" for an unknown surface). */
 export function alIntegrationMode(env, surface) {
   if (!AL_INTEGRATION_SURFACES.includes(surface)) return "off";
-  return parseAlIntegration(env?.AL_INTEGRATION)[surface];
+  return parseAlIntegration(rawOf(env))[surface];
 }
 
 /** Pure: the canonical list form of a parsed value ("pm_shadow=record"), surfaces not "off" only, in surface order. */
 export function formatAlIntegration(parsed) {
   return AL_INTEGRATION_SURFACES.filter((k) => parsed?.[k] && parsed[k] !== "off").map((k) => `${k}=${parsed[k]}`).join(",");
+}
+
+/**
+ * Algo Labs cockpit (owner-approved): the surfaces whose "on" code path has shipped. None yet: pm_shadow never commands
+ * Omega, and signal_stamp and witness are not built, so until a stage's on-path ships "on" behaves exactly as "record".
+ */
+export const AL_INTEGRATION_ON_BUILT = Object.freeze([]);
+
+/** Pure: per surface, the mode requested and the mode in effect ("on" without a built on-path is in effect "record"). */
+export function alIntegrationEffective(raw) {
+  const parsed = parseAlIntegration(raw);
+  return Object.fromEntries(AL_INTEGRATION_SURFACES.map((k) => {
+    const requested = parsed[k];
+    const built = AL_INTEGRATION_ON_BUILT.includes(k);
+    const effective = requested === "on" && !built ? "record" : requested;
+    return [k, { requested, effective, on_path_built: built, note: requested === "on" && !built ? "record (on-path not built)" : null }];
+  }));
+}
+
+/** A run's AL_INTEGRATION per surface, requested beside effective (alIntegrationEffective on this env's value). */
+export function alIntegrationEffectiveOf(env) {
+  return alIntegrationEffective(rawOf(env));
+}
+
+/** Pure: the canonical value that runs ("pm_shadow=record"; "off" when every surface is off): requested "on" without a built on-path reads "record". */
+export function alIntegrationEffectiveValue(raw) {
+  const eff = alIntegrationEffective(raw);
+  return formatAlIntegration(Object.fromEntries(AL_INTEGRATION_SURFACES.map((k) => [k, eff[k].effective]))) || "off";
 }

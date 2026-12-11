@@ -1046,7 +1046,7 @@ export function stepAlgoPaperTrade(trade, closed5mBars = [], opts = {}) {
 }
 
 /** Pure: aggregates EA performance telemetry, risk state, cell breakdown, and graduation gate status. */
-export function summarizePaperTrades(rows = [], { now = Date.now(), currentPrice = null } = {}) {
+export function summarizePaperTrades(rows = [], { now = Date.now(), currentPrice = null, selfDefenseEnforced = false } = {}) {
   const all = Array.isArray(rows) ? [...rows].sort((a, b) => (a.bar_close_ms ?? 0) - (b.bar_close_ms ?? 0)) : [];
   const todayUtc = new Date(now).toISOString().slice(0, 10);
 
@@ -1209,9 +1209,10 @@ export function summarizePaperTrades(rows = [], { now = Date.now(), currentPrice
     rolling30_trades: roll30.length,
     rolling30_expectancy_r: roll30Mean,
     global_demote_triggered: globalDemoteTriggered,
-    // F7 (#932): telemetry only. Nothing reads it to stop an entry (the mute and demotion rules, AL-EA-6 in #911,
-    // await the owner); the page must not read it as a block.
-    enforced: false,
+    // F7 (#932) kept it telemetry only; the Algo Labs cockpit (owner 2026-12-10) puts it behind
+    // ALGO_LABS_SELF_DEFENSE_ENFORCE (code default off): on, algoSelfDefenseBlock refuses a new paper entry in a muted
+    // cell or session, or any while the global demotion holds. Paper ledger only.
+    enforced: selfDefenseEnforced === true,
   };
 
   const graduation = {
@@ -1369,6 +1370,26 @@ export function formatAlgoPaperTelegram(eventKind, trade, extra = {}) {
   return null;
 }
 
+/** ALGO_LABS_SELF_DEFENSE_ENFORCE: "on" enforces AL-EA-6's mute and demotion on the paper ledger; anything else is off (the code default). */
+export function algoSelfDefenseEnforced(env) {
+  return String(env?.ALGO_LABS_SELF_DEFENSE_ENFORCE ?? "").trim().toLowerCase() === "on";
+}
+
+/**
+ * Pure (Algo Labs cockpit): why self-defense refuses a new paper entry, or null. Only while `selfDefense.enforced`
+ * (ALGO_LABS_SELF_DEFENSE_ENFORCE on): the global demotion refuses every entry; a muted pattern cell or session refuses
+ * an entry in it. Paper ledger only: nothing here reaches Omega, the EA or an order.
+ */
+export function algoSelfDefenseBlock(selfDefense, { cell = null, session = null } = {}) {
+  if (!selfDefense || selfDefense.enforced !== true) return null;
+  if (selfDefense.global_demote_triggered === true) {
+    return { reason: "self_defense_demoted", detail: "Algo Labs self-defense: the paper record is demoted (rolling 30 below 0R or drawdown over 6R)" };
+  }
+  if (cell && (selfDefense.muted_cells ?? []).includes(cell)) return { reason: "self_defense_cell_muted", detail: `Algo Labs self-defense: the ${cell} cell is muted (rolling 20 below 0R)` };
+  if (session && (selfDefense.muted_sessions ?? []).includes(session)) return { reason: "self_defense_session_muted", detail: `Algo Labs self-defense: the ${session} session is muted (rolling 20 below 0R)` };
+  return null;
+}
+
 /**
  * Pure (F7, #932): why Algo Labs may not open a new paper trade now, or null. RFC #903 AL-D2: Algo Labs obeys Omega's
  * kill, pause and event blackout, so its paper numbers match what could really have traded. `omegaGates` is
@@ -1416,7 +1437,8 @@ export function paperPriceTick(liveTick) {
 /** Read-only paper ledger summary for GET /api/algo-labs. Never throws. */
 export async function readAlgoLabsPaperSummary(env, { now = Date.now(), currentPrice = null } = {}) {
   const db = env?.DB;
-  const empty = () => ({ ...summarizePaperTrades([], { now, currentPrice }), shadow_1r: shadow1rSummary([]), by_noise: paperByNoise([]) });
+  const selfDefenseEnforced = algoSelfDefenseEnforced(env);
+  const empty = () => ({ ...summarizePaperTrades([], { now, currentPrice, selfDefenseEnforced }), shadow_1r: shadow1rSummary([]), by_noise: paperByNoise([]) });
   if (!db?.prepare) return empty();
   try {
     const rows =
@@ -1426,7 +1448,7 @@ export async function readAlgoLabsPaperSummary(env, { now = Date.now(), currentP
           .all()
       )?.results ?? [];
     // shadow_1r and by_noise: record only, shown by the view; the engine reads only risk_state from this summary.
-    return { ...summarizePaperTrades(rows, { now, currentPrice }), shadow_1r: shadow1rSummary(rows), by_noise: paperByNoise(rows) };
+    return { ...summarizePaperTrades(rows, { now, currentPrice, selfDefenseEnforced }), shadow_1r: shadow1rSummary(rows), by_noise: paperByNoise(rows) };
   } catch (e) {
     if (noTable(e)) return empty();
     return empty();
@@ -1523,7 +1545,7 @@ export async function algoLabsPaperStep(env, { now = Date.now(), evalBundle = nu
       updated > 0
         ? (await db.prepare("SELECT * FROM algo_labs_paper_trades ORDER BY bar_close_ms DESC LIMIT 400").all())?.results ?? []
         : existingRows;
-    const summary = summarizePaperTrades(refreshedRows, { now });
+    const summary = summarizePaperTrades(refreshedRows, { now, selfDefenseEnforced: algoSelfDefenseEnforced(env) });
 
     for (const n of notifications) {
       await notify(formatAlgoPaperTelegram(n.kind, n.trade, { mode, prevStop: n.prevStop, prevPartial: n.prevPartial, prevTp: n.prevTp, dailyR: summary.stats.daily_r }));
@@ -1532,8 +1554,13 @@ export async function algoLabsPaperStep(env, { now = Date.now(), evalBundle = nu
     const ev = bundle.evalRes;
     const lastBar = bundle.closed5m.at(-1);
     let opened = null;
-    const entryBlock = algoPaperEntryBlock({ omegaGates, evalRes: ev });
     const wouldOpen = Boolean(ev && (ev.action === "BUY" || ev.action === "SELL") && ev.plan);
+    // Algo Labs cockpit: AL-EA-6's self-defense, only while ALGO_LABS_SELF_DEFENSE_ENFORCE is on (off: null, as before).
+    const entryBlock =
+      algoPaperEntryBlock({ omegaGates, evalRes: ev }) ??
+      (wouldOpen
+        ? algoSelfDefenseBlock(summary.self_defense, { cell: ev.candidate_pattern ?? "unknown", session: ev.plan.session ?? ev.ea_guard?.session?.label ?? null })
+        : null);
     if (
       !entryBlock &&
       ev &&
