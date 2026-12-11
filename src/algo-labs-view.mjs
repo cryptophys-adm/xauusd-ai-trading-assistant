@@ -15,6 +15,8 @@ import { readAlgoLabsPaperSummary, algoLabsPaperStep, stepActivePaperOnTick, alg
 import { alIntegrationEffectiveOf } from "./al-integration.mjs";
 import { alGuardMode, writeAlGuardSnapshot } from "./al-guard.mjs";
 import { alGuardSnapshotFrom } from "./al-guard-snapshot.mjs";
+import { alLevelsMode, writeAlLevelsSnapshot } from "./al-levels.mjs";
+import { alLevelsSnapshotFrom } from "./al-levels-snapshot.mjs";
 import { algoNoiseReading } from "./algo-labs-noise.mjs";
 
 export const ALGO_LABS_VIEW_SCHEMA = "cryptophys.algo-labs-view.v1";
@@ -758,6 +760,9 @@ export async function runAlgoLabsPaperCron(env, { now = Date.now(), liveTick = n
     // RFC #943 stage G (AL_INTEGRATION guard; off writes nothing): this run's veto_side and per-side hard blocks as a
     // price-free snapshot the decision reads at its 15m close (src/al-guard.mjs), so the decision builds no frame.
     if (alGuardMode(env) !== "off") await writeAlGuardSnapshot(env, alGuardSnapshotFrom({ evalRes: ctx.evalRes, frame5m: ctx.frame5m, frame15m: ctx.frame15m?.available ? ctx.frame15m : null, frame1h: ctx.frame1h?.available ? ctx.frame1h : null, validatorsCtx: ctx.validatorsCtx, barCloseMs: ctx.closed5m.at(-1)?.close_ms ?? null, now }));
+    // RFC #943 AL_INTEGRATION levels (off writes nothing): this run's zones, structure levels and PDH/PDL as a bar-close
+    // snapshot the strategy inputs read at the 15m close (src/al-levels.mjs), so the decision builds no Algo Labs frame.
+    if (alLevelsMode(env) !== "off") await writeAlLevelsSnapshot(env, alLevelsSnapshotFrom({ frame5m: ctx.frame5m, frame15m: ctx.frame15m, frame1h: ctx.frame1h, pdh: ctx.pdh, pdl: ctx.pdl, barCloseMs: ctx.closed5m.at(-1)?.close_ms ?? null, now }));
     return { ...step, ...(modeState.warning ? { mode_warning: modeState.warning } : {}), ...(shadow.status !== "off" && shadow.status !== "idle" ? { pm_shadow: shadow } : {}) };
   } catch (e) {
     return { status: "failed", error: e instanceof Error ? e.message : String(e) };

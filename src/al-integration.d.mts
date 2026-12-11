@@ -1,4 +1,4 @@
-export type AlIntegrationSurface = "pm_shadow" | "signal_stamp" | "witness" | "guard";
+export type AlIntegrationSurface = "pm_shadow" | "signal_stamp" | "witness" | "guard" | "levels";
 export type AlIntegrationMode = "off" | "record" | "on";
 export const AL_INTEGRATION_SURFACES: readonly AlIntegrationSurface[];
 export const AL_INTEGRATION_MODES: readonly AlIntegrationMode[];
@@ -7,6 +7,6 @@ export function alIntegrationMode(env: unknown, surface: string): AlIntegrationM
 export function formatAlIntegration(parsed: Partial<Record<AlIntegrationSurface, AlIntegrationMode>> | null | undefined): string;
 export const AL_INTEGRATION_ON_BUILT: readonly string[];
 export type AlIntegrationSurfaceState = { requested: "off" | "record" | "on"; effective: "off" | "record" | "on"; on_path_built: boolean; note: string | null };
-export function alIntegrationEffective(raw: unknown): Record<"pm_shadow" | "signal_stamp" | "witness" | "guard", AlIntegrationSurfaceState>;
-export function alIntegrationEffectiveOf(env: unknown): Record<"pm_shadow" | "signal_stamp" | "witness" | "guard", AlIntegrationSurfaceState>;
+export function alIntegrationEffective(raw: unknown): Record<"pm_shadow" | "signal_stamp" | "witness" | "guard" | "levels", AlIntegrationSurfaceState>;
+export function alIntegrationEffectiveOf(env: unknown): Record<"pm_shadow" | "signal_stamp" | "witness" | "guard" | "levels", AlIntegrationSurfaceState>;
 export function alIntegrationEffectiveValue(raw: unknown): string;
