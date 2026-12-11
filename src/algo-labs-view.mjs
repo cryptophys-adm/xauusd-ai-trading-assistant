@@ -19,6 +19,7 @@ import { alLevelsMode, writeAlLevelsSnapshot } from "./al-levels.mjs";
 import { alLevelsSnapshotFrom } from "./al-levels-snapshot.mjs";
 import { alWitnessMode, writeAlWitnessSnapshot } from "./al-witness.mjs";
 import { alWitnessSnapshotFrom } from "./al-witness-snapshot.mjs";
+import { runAlPublicSnapshot } from "./al-public-snapshot.mjs";
 import { algoNoiseReading } from "./algo-labs-noise.mjs";
 
 export const ALGO_LABS_VIEW_SCHEMA = "cryptophys.algo-labs-view.v1";
@@ -660,8 +661,9 @@ async function computeAlgoLabsContext(env, { now = Date.now(), liveTick = null }
 
   // 3. Real AMD Cycle on closed 15m bars (Power of 3)
   const htfBias = frame1h.available && frame1h.trend?.swing_dir === 1 ? "BULLISH" : frame1h.available && frame1h.trend?.swing_dir === -1 ? "BEARISH" : "NEUTRAL";
+  const amdBars = closed15m.slice(-120);
   const amdAnalysis = closed15m.length >= 25
-    ? analyzeAmd(closed15m.slice(-120), { atr15: frame15m.available ? frame15m.atr : null, atr1h: atrH1, htfBias })
+    ? analyzeAmd(amdBars, { atr15: frame15m.available ? frame15m.atr : null, atr1h: atrH1, htfBias })
     : { state: "INSUFFICIENT_DATA", direction: 0, score: null };
 
   const chartBars = toChartBars(raw5m, now);
@@ -730,6 +732,13 @@ async function computeAlgoLabsContext(env, { now = Date.now(), liveTick = null }
     evalRes,
     validatorsCtx,
     noise,
+    // AL_INTEGRATION public's snapshot (src/al-public-snapshot.mjs) reads these from the same run: no second build.
+    closed15m,
+    closed1h,
+    raw4h,
+    atrH1,
+    amdAnalysis,
+    amdBars,
   };
 }
 
@@ -769,7 +778,10 @@ export async function runAlgoLabsPaperCron(env, { now = Date.now(), liveTick = n
     // RFC #943 stage C (AL_INTEGRATION witness; off writes nothing): this run's evaluation as a price-free snapshot the
     // decision reduces to its Algo Labs witness card at its 15m close (src/al-witness.mjs), so the decision builds no frame.
     if (alWitnessMode(env) !== "off") await writeAlWitnessSnapshot(env, alWitnessSnapshotFrom({ evalRes: ctx.evalRes, frame5m: ctx.frame5m, frame15m: ctx.frame15m, frame1h: ctx.frame1h, noise: ctx.noise, barCloseMs: ctx.closed5m.at(-1)?.close_ms ?? null, now }));
-    return { ...step, ...(modeState.warning ? { mode_warning: modeState.warning } : {}), ...(shadow.status !== "off" && shadow.status !== "idle" ? { pm_shadow: shadow } : {}) };
+    // AL_INTEGRATION public (owner 2026-12-11; off builds and writes nothing): this run's context as the education
+    // snapshot PublicProjection.analysis() reads (src/al-public.mjs); never read by a decision, the paper step or Omega.
+    const pub = await runAlPublicSnapshot(env, { now, ctx });
+    return { ...step, ...(modeState.warning ? { mode_warning: modeState.warning } : {}), ...(shadow.status !== "off" && shadow.status !== "idle" ? { pm_shadow: shadow } : {}), ...(pub.status !== "off" ? { public_snapshot: pub } : {}) };
   } catch (e) {
     return { status: "failed", error: e instanceof Error ? e.message : String(e) };
   }
