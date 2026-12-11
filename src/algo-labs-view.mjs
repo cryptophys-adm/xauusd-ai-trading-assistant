@@ -13,6 +13,7 @@ import { openingRanges, rangeBreakout, sessionRangeReading, h1AtrOf15 } from "./
 import { dsEvidence } from "./zone-types.mjs";
 import { readAlgoLabsPaperSummary, algoLabsPaperStep, stepActivePaperOnTick, algoPaperEntryBlock, algoSelfDefenseBlock, rFormOf } from "./algo-labs-paper.mjs";
 import { alIntegrationEffectiveOf } from "./al-integration.mjs";
+import { alGuardMode, alGuardSnapshotFrom, writeAlGuardSnapshot } from "./al-guard.mjs";
 import { algoNoiseReading } from "./algo-labs-noise.mjs";
 
 export const ALGO_LABS_VIEW_SCHEMA = "cryptophys.algo-labs-view.v1";
@@ -679,6 +680,14 @@ async function computeAlgoLabsContext(env, { now = Date.now(), liveTick = null }
     session: orbDraw.active_session,
   };
 
+  const validatorsCtx = {
+    lensB,
+    leiH4,
+    amd: amdValidatorCtx,
+    orb: orbValidatorCtx,
+    trendSignals: ts5mRaw,
+    priceProjection: { calibrated: false, promote_ready: false },
+  };
   const evalRes = evaluateAlgoLabs5m(
     {
       frame5m,
@@ -687,14 +696,7 @@ async function computeAlgoLabsContext(env, { now = Date.now(), liveTick = null }
       nowMs: now,
       spread: liveSpread,
       riskState: paperSummary.risk_state,
-      validators_ctx: {
-        lensB,
-        leiH4,
-        amd: amdValidatorCtx,
-        orb: orbValidatorCtx,
-        trendSignals: ts5mRaw,
-        priceProjection: { calibrated: false, promote_ready: false },
-      },
+      validators_ctx: validatorsCtx,
     },
     env,
   );
@@ -720,6 +722,7 @@ async function computeAlgoLabsContext(env, { now = Date.now(), liveTick = null }
     orbDraw,
     paperSummary,
     evalRes,
+    validatorsCtx,
     noise,
   };
 }
@@ -751,6 +754,9 @@ export async function runAlgoLabsPaperCron(env, { now = Date.now(), liveTick = n
     // RFC #943 stage A (AL_INTEGRATION pm_shadow; off reads nothing): Algo Labs' management rules as a counterfactual
     // on Omega's open positions, from this run's context (scale-free inputs only); R-only rows, never a command.
     const shadow = await runAlPmShadow(env, { now, context: { veto_side: ctx.evalRes?.veto_side ?? null, trend5m: ctx.contextRecord.trend_signals.reading ?? null } });
+    // RFC #943 stage G (AL_INTEGRATION guard; off writes nothing): this run's veto_side and per-side hard blocks as a
+    // price-free snapshot the decision reads at its 15m close (src/al-guard.mjs), so the decision builds no frame.
+    if (alGuardMode(env) !== "off") await writeAlGuardSnapshot(env, alGuardSnapshotFrom({ evalRes: ctx.evalRes, frame5m: ctx.frame5m, validatorsCtx: ctx.validatorsCtx, barCloseMs: ctx.closed5m.at(-1)?.close_ms ?? null, now }));
     return { ...step, ...(modeState.warning ? { mode_warning: modeState.warning } : {}), ...(shadow.status !== "off" && shadow.status !== "idle" ? { pm_shadow: shadow } : {}) };
   } catch (e) {
     return { status: "failed", error: e instanceof Error ? e.message : String(e) };

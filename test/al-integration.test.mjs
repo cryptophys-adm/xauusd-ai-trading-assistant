@@ -6,7 +6,7 @@ import { parseAlIntegration, alIntegrationMode, formatAlIntegration, AL_INTEGRAT
 import { modeProbationMode } from "../src/mode-shadow.mjs";
 
 test("ALI0-1 the parser: code default off everywhere; unknown surfaces or modes are off; on parses", () => {
-  const off = { pm_shadow: "off", signal_stamp: "off", witness: "off" };
+  const off = { pm_shadow: "off", signal_stamp: "off", witness: "off", guard: "off" };
   for (const raw of [undefined, null, "", "  ", 1, "nonsense", "pm_shadow", "pm_shadow=", "=record", "pm_shadow=live", "pm_shadow=record=on", "PM-SHADOW=record"]) assert.deepEqual(parseAlIntegration(raw), off, String(raw));
   assert.deepEqual(parseAlIntegration("pm_shadow=record"), { ...off, pm_shadow: "record" });
   assert.deepEqual(parseAlIntegration(" PM_SHADOW = Record , witness=on, bogus=on, signal_stamp=maybe "), { ...off, pm_shadow: "record", witness: "on" });
@@ -17,14 +17,14 @@ test("ALI0-1 the parser: code default off everywhere; unknown surfaces or modes 
   assert.equal(alIntegrationMode({}, "pm_shadow"), "off");
   assert.equal(formatAlIntegration(parseAlIntegration("witness=on,pm_shadow=record")), "pm_shadow=record,witness=on");
   assert.equal(formatAlIntegration(parseAlIntegration("")), "");
-  assert.deepEqual([...AL_INTEGRATION_SURFACES], ["pm_shadow", "signal_stamp", "witness"]);
+  assert.deepEqual([...AL_INTEGRATION_SURFACES], ["pm_shadow", "signal_stamp", "witness", "guard"]);
 });
 
 test("ALI0-2 wrangler: pm_shadow=record only; MODE_PROBATION left to its code default, still on", () => {
   const w = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
   const m = w.match(/^\s*"AL_INTEGRATION":\s*"([^"]*)"/m);
   assert.ok(m, "AL_INTEGRATION is set");
-  assert.deepEqual(parseAlIntegration(m[1]), { pm_shadow: "record", signal_stamp: "off", witness: "off" });
+  assert.deepEqual(parseAlIntegration(m[1]), { pm_shadow: "record", signal_stamp: "off", witness: "off", guard: "off" });
   assert.doesNotMatch(w, /^\s*"MODE_PROBATION":/m);
   assert.equal(modeProbationMode({}), "on", "unset, the probation is on as it was in wrangler");
 });

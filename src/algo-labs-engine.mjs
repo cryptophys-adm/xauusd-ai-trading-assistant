@@ -244,8 +244,8 @@ function evaluateMtfHierarchy(dir, isDivergence, frame15m, frame1h, validators, 
   };
 }
 
-/** Evaluates all 7 orthogonal technical validators (AL-D5b) cleanly without double-counting. */
-function evaluateSevenValidators(dir, frame5m, ctx = {}, rules = ALGO_LABS_RULES) {
+/** Evaluates all 7 orthogonal technical validators (AL-D5b) cleanly without double-counting. Exported for the AL_INTEGRATION guard (src/al-guard.mjs), which reads the hard blocks per side. */
+export function evaluateSevenValidators(dir, frame5m, ctx = {}, rules = ALGO_LABS_RULES) {
   const lens = ctx.lensB ?? {};
   const leiH4 = ctx.leiH4 ?? {};
   const amd = ctx.amd ?? {};
