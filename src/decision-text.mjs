@@ -29,6 +29,9 @@ export const CHECK_WORDS = Object.freeze({
   pre_arm: "no armed strategy",
   pre_range_mode: "range mode",
   pre_cell_gate: "range cell gate",
+  // AL_INTEGRATION guard "on" (src/al-guard.mjs AL_GUARD_CHECKS): Algo Labs' veto side and hard blocks.
+  al_veto_side: "Algo Labs veto",
+  al_hard_block: "Algo Labs hard block",
   // DPG-2 DECIDE_PRICE_GATE_MODE "on" (src/decide-price-gate.mjs): the limit already past price when the decision was made.
   decide_price: "price already past the entry at decide time"
 });
