@@ -1577,8 +1577,25 @@ export const ALGO_LABS_VIEWS: Entry[] = [
   { name: "AlgoCockpitSwitchesLive", View: ({ d }) => <AlgoLabsView data={d} tick={AL_TICK} now={AL_NOW} fs={(cockpitFs as any).live} />, fixture: algoLabs,
     shows: ['data-switch="ALGO_LABS_MODE" data-switch-live="yes"', 'data-switch="AL_INTEGRATION" data-switch-live="yes"', 'data-switch="ALGO_LABS_SELF_DEFENSE_ENFORCE" data-switch-live="yes"',
       'data-rack-read="yes"', "requested on · effective record", 'role="switch"'],
-    hides: ["not a switch yet", "owner only"] }
+    hides: ["not a switch yet", "owner only"] },
+  // AL_INTEGRATION as production serves it since #964 (pm_shadow=record,guard=record, effective_surfaces in the server's
+  // order): a line per surface, guard included (Orchestrator 2026-12-11: a save from the rack must not drop it).
+  { name: "AlgoCockpitSwitchesGuard", View: ({ d }) => <AlgoLabsView data={d} tick={AL_TICK} now={AL_NOW} fs={AL_FS_GUARD} />, fixture: algoLabs,
+    shows: ['data-surface="pm_shadow"', 'data-surface="signal_stamp"', 'data-surface="witness"', 'data-surface="guard"', 'aria-label="AL_INTEGRATION guard"', 'data-switch="AL_INTEGRATION" data-switch-live="yes"'],
+    hides: ["requested on · effective record"] }
 ];
+
+/** cockpitFs.live with AL_INTEGRATION as production serves it (#964): four surfaces, effective_surfaces, every canonical value. */
+const AL_GUARD_ORDER = ["pm_shadow", "signal_stamp", "witness", "guard"];
+const AL_GUARD_VALUES = AL_GUARD_ORDER.reduce<Record<string, string>[]>((acc, k) => acc.flatMap((p) => ["off", "record", "on"].map((m) => ({ ...p, [k]: m }))), [{}])
+  .map((p) => AL_GUARD_ORDER.filter((k) => p[k] !== "off").map((k) => `${k}=${p[k]}`).join(",") || "off");
+const AL_FS_GUARD = {
+  ...(cockpitFs as any).live,
+  switches: (cockpitFs as any).live.switches.map((r: any) => r.key !== "AL_INTEGRATION" ? r : {
+    ...r, values: AL_GUARD_VALUES, value: "pm_shadow=record,guard=record", effective: "pm_shadow=record,guard=record",
+    effective_surfaces: Object.fromEntries(AL_GUARD_ORDER.map((k) => { const m = k === "pm_shadow" || k === "guard" ? "record" : "off"; return [k, { requested: m, effective: m, on_path_built: k === "guard", note: null }]; }))
+  })
+};
 
 /**
  * War Room › Cockpit and Records (owner 2026-12-11): the cockpit over the WR2 decision (WAIT, no plan) and a BUY with

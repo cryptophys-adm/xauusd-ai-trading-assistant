@@ -254,29 +254,67 @@ export function gradBarsOf(grad: unknown, stats: unknown): { bars: GradBar[]; re
 /** The rack's rows, in order: Algo Labs' mode, its integration surfaces, the self-defense enforcement. */
 export const COCKPIT_SWITCH_KEYS = ["ALGO_LABS_MODE", "AL_INTEGRATION", "ALGO_LABS_SELF_DEFENSE_ENFORCE"] as const;
 export type CockpitSwitchKey = (typeof COCKPIT_SWITCH_KEYS)[number];
-export const AL_SURFACES = ["pm_shadow", "signal_stamp", "witness"] as const;
+/**
+ * The surfaces this UI was built with (src/al-integration.mjs AL_INTEGRATION_SURFACES at #964), a fallback only: the rack
+ * draws the server's own list (alOrderOf), so a surface added on the server (levels, public, filter, zone_ladder) shows
+ * and survives a save without a UI change (Orchestrator 2026-12-11: a save from the rack dropped guard=record).
+ */
+export const AL_SURFACES = ["pm_shadow", "signal_stamp", "witness", "guard"] as const;
 export const AL_MODES = ["off", "record", "on"] as const;
-export type AlSurface = (typeof AL_SURFACES)[number];
+/** A surface name: any the server serves, not only AL_SURFACES. */
+export type AlSurface = string;
 export type AlMode = (typeof AL_MODES)[number];
+/** A parsed AL_INTEGRATION: surface → mode, in the value's own order. A surface not in it is off. */
+export type AlParts = Record<AlSurface, AlMode>;
+const SURFACE_NAME = /^[a-z][a-z0-9_]*$/;
+const isMode = (m: unknown): m is AlMode => (AL_MODES as readonly unknown[]).includes(m);
 
-/** AL_INTEGRATION's value per surface (src/al-integration.mjs parseAlIntegration): unknown parts are off. */
-export function alParse(v: unknown): Record<AlSurface, AlMode> {
-  const out = { pm_shadow: "off", signal_stamp: "off", witness: "off" } as Record<AlSurface, AlMode>;
+/**
+ * AL_INTEGRATION's value as surface → mode (src/al-integration.mjs parseAlIntegration's grammar: comma-separated
+ * surface=mode, case and spaces ignored, a malformed part dropped, the last of a repeated surface winning). Every
+ * well-formed part is kept, a surface this UI does not know included, so a save that moves one surface writes the
+ * others back unchanged.
+ */
+export function alParse(v: unknown): AlParts {
+  const out: AlParts = {};
   if (typeof v !== "string") return out;
   for (const part of v.split(",")) {
     const [k, m, ...rest] = part.split("=").map((x) => x.trim().toLowerCase());
-    if (rest.length || !(AL_SURFACES as readonly string[]).includes(k) || !(AL_MODES as readonly string[]).includes(m)) continue;
-    out[k as AlSurface] = m as AlMode;
+    if (rest.length || !SURFACE_NAME.test(k ?? "") || !isMode(m)) continue;
+    out[k] = m;
   }
   return out;
 }
-/** The canonical value (formatAlIntegration): non-off surfaces as k=m in surface order, "off" when all are off. */
-export function alFormat(p: Partial<Record<AlSurface, AlMode>>): string {
-  return AL_SURFACES.filter((k) => p[k] && p[k] !== "off").map((k) => `${k}=${p[k]}`).join(",") || "off";
+/**
+ * The server's surface order (formatAlIntegration's canonical order), from one payload row: its effective_surfaces' keys
+ * (#957), else the surfaces of its longest listed value (`values` lists every canonical combination, so the longest names
+ * every surface in order), else AL_SURFACES.
+ */
+export function alServerOrder(raw: any): string[] {
+  const es = obj(raw?.effective_surfaces);
+  const fromEs = es ? Object.keys(es).filter((k) => SURFACE_NAME.test(k)) : [];
+  if (fromEs.length) return fromEs;
+  const longest = arr(raw?.values).filter((x): x is string => typeof x === "string").reduce((a, b) => (b.split(",").length > a.split(",").length ? b : a), "");
+  const fromValues = Object.keys(alParse(longest));
+  return fromValues.length ? fromValues : [...AL_SURFACES];
 }
-export const alSurfaceOf = (v: unknown, s: AlSurface): AlMode => alParse(v)[s];
-/** The whole value with one surface moved. */
-export const withAlSurface = (v: unknown, s: AlSurface, m: AlMode): string => alFormat({ ...alParse(v), [s]: m });
+/** The rack's surfaces: the server's order, then any surface a value carries that it does not list, in that value's order. */
+export function alOrder(server: readonly string[], ...values: unknown[]): string[] {
+  const out = [...server];
+  for (const v of values) for (const k of Object.keys(alParse(v))) if (!out.includes(k)) out.push(k);
+  return out;
+}
+/**
+ * The canonical value (formatAlIntegration): non-off surfaces as k=m in `order`, "off" when all are off. A surface the
+ * order does not list is never dropped: it follows, in the parts' own order.
+ */
+export function alFormat(p: AlParts, order: readonly string[] = AL_SURFACES): string {
+  const keys = [...order, ...Object.keys(p).filter((k) => !order.includes(k))];
+  return keys.filter((k) => p[k] && p[k] !== "off").map((k) => `${k}=${p[k]}`).join(",") || "off";
+}
+export const alSurfaceOf = (v: unknown, s: AlSurface): AlMode => alParse(v)[s] ?? "off";
+/** The whole value with one surface moved and every other part kept, in the server's order. */
+export const withAlSurface = (v: unknown, s: AlSurface, m: AlMode, order: readonly string[] = AL_SURFACES): string => alFormat({ ...alParse(v), [s]: m }, order);
 
 export const RACK_LABEL: Record<CockpitSwitchKey, string> = { ALGO_LABS_MODE: "Mode", AL_INTEGRATION: "Integration", ALGO_LABS_SELF_DEFENSE_ENFORCE: "Self-defense enforce" };
 /** A row the viewer cannot change (viewer.can_control false). */
@@ -337,16 +375,20 @@ export function switchRackOf(fs: unknown, d: any = null): { read: boolean; canCo
     const options = row ? optionsOf(row) : key === "ALGO_LABS_MODE" ? ["off", "paper"] : ["off", "on"];
     const allowed = row ? new Set(optionsOf(row)) : null;
     const base = value === "—" ? "off" : value;
-    const surfaces = key === "AL_INTEGRATION"
-      ? AL_SURFACES.map((s) => {
-          const requested = alSurfaceOf(base, s);
-          const mode = effective === "—" ? "off" : alSurfaceOf(effective, s);
-          return {
-            surface: s, mode, requested, note: driftNote(requested, mode),
-            options: AL_MODES.map((m) => ({ mode: m, value: withAlSurface(base, s, m) })).filter((o) => !allowed || allowed.has(o.value)),
-          };
-        })
-      : [];
+    // AL_INTEGRATION: one line per surface the server serves, in its order (effective_surfaces), plus any the value carries;
+    // a save moves one surface and writes every other part back. An option the row does not list is not offered.
+    const rawRow = raws.find((x) => x?.key === key);
+    const es = obj(rawRow?.effective_surfaces);
+    const order = key === "AL_INTEGRATION" ? alOrder(row ? alServerOrder(rawRow) : [...AL_SURFACES], base, effective === "—" ? "" : effective) : [];
+    const surfaces = order.map((s) => {
+      const requested = alSurfaceOf(base, s);
+      const served = obj(es?.[s])?.effective;
+      const mode = effective === "—" ? "off" : isMode(served) ? served : alSurfaceOf(effective, s);
+      return {
+        surface: s, mode, requested, note: driftNote(requested, mode),
+        options: AL_MODES.map((m) => ({ mode: m, value: withAlSurface(base, s, m, order) })).filter((o) => !allowed || allowed.has(o.value)),
+      };
+    });
     const note = key === "AL_INTEGRATION" ? null : driftNote(value, effective);
     return { key, label: row?.label ?? RACK_LABEL[key], row, live, lock, kind, value, effective, note, options, surfaces };
   });
@@ -361,7 +403,7 @@ export function rackConfirmText(r: SwitchRow, c: Change): ConfirmText {
   if (r.key !== "AL_INTEGRATION" || isReset(c)) return t;
   const from = alParse(valueText(r.value));
   const to = alParse(typeof c.value === "string" ? c.value : "");
-  const turnsOn = AL_SURFACES.filter((s) => to[s] === "on" && from[s] !== "on");
+  const turnsOn = Object.keys(to).filter((s) => to[s] === "on" && from[s] !== "on");
   if (!turnsOn.length) return t;
   return {
     ...t, tone: "late", typed: r.key,
