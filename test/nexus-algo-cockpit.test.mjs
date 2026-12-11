@@ -325,6 +325,26 @@ test("AC10 AL_INTEGRATION keeps every surface on a save, shows the server's surf
   assert.equal(odd.surfaces.at(-1).requested, "on");
   assert.equal(opt(odd, "pm_shadow", "off"), "mystery=on");
   for (const s of odd.surfaces) for (const o of s.options) assert.match(o.value, /mystery=on/, `${s.surface} ${o.mode}`);
+  // A row that lists no values (the server checks a value with a predicate instead): nothing is filtered, every surface
+  // offers off, record and on, each written canonically in the server's order, and the confirm shows the whole value.
+  for (const values of [undefined, []]) {
+    const free = rackOfRow(wideRow(WIDE, values));
+    assert.deepEqual(free.surfaces.map((s) => s.surface), ORDER);
+    for (const s of free.surfaces) assert.deepEqual(s.options.map((o) => o.mode), ["off", "record", "on"], `${s.surface} offers every mode`);
+    assert.equal(opt(free, "pm_shadow", "off"), REST);
+    assert.equal(opt(free, "pm_shadow", "on"), `pm_shadow=on,${REST}`);
+    assert.equal(opt(free, "witness", "record"), "pm_shadow=record,witness=record," + REST);
+    assert.equal(opt(free, "zone_ladder", "off"), "pm_shadow=record,guard=record,levels=record,public=record,filter=record");
+    assert.equal(opt(free, "signal_stamp", "on"), "pm_shadow=record,signal_stamp=on," + REST);
+    for (const s of free.surfaces) for (const o of s.options) assert.equal(o.value, u.withAlSurface(WIDE, s.surface, o.mode, ORDER), `${s.surface} ${o.mode} is canonical`);
+    const freeRow = u.switchesOf({ switches: [wideRow(WIDE, values)], viewer: { can_control: true } }).rows[0];
+    assert.match(u.rackConfirmText(freeRow, { value: opt(free, "witness", "record") }).change, new RegExp(`AL_INTEGRATION: ${WIDE} → pm_shadow=record,witness=record,${REST}`));
+  }
+  // With values listed (today's payload) the rack filters exactly as before: an unlisted combination is not offered.
+  const listed = rackOfRow(wideRow(WIDE, [WIDE, REST]));
+  assert.deepEqual(listed.surfaces.find((s) => s.surface === "pm_shadow").options.map((o) => o.mode), ["off", "record"]);
+  assert.deepEqual(listed.surfaces.find((s) => s.surface === "witness").options.map((o) => o.mode), ["off"], "only the listed value itself");
+
   // The page draws a line per surface.
   const h = await page(OVERVIEW, { fs: { switches: [prod], viewer: { can_control: true } } });
   for (const s of Object.keys(prod.effective_surfaces)) assert.match(h, new RegExp(`data-surface="${s}"`), s);
