@@ -37,13 +37,15 @@ test("ALL-1 the surface: levels in AL_INTEGRATION, code default off, on-path bui
   assert.match(ruleVersionOf({ AL_INTEGRATION: "levels=on" }), /\+al_levels@1/);
   assert.doesNotMatch(ruleVersionOf({}), /al_levels/);
   assert.equal(AL_LEVEL_5M_FACTOR, 0.75);
-  assert.deepEqual([...AL_INTEGRATION_SURFACES], ["pm_shadow", "signal_stamp", "witness", "levels"]);
-  assert.deepEqual([...AL_INTEGRATION_ON_BUILT], ["levels"]);
+  // The full list is pinned in ALI0-1 and ALS-2; here only this surface's place in it.
+  assert.ok(AL_INTEGRATION_SURFACES.includes("levels"));
+  assert.ok(AL_INTEGRATION_ON_BUILT.includes("levels"));
   assert.deepEqual([al.alLevelsMode({}), al.alLevelsMode({ AL_INTEGRATION: "levels=record" }), al.alLevelsMode({ AL_INTEGRATION: "pm_shadow=record, levels=ON" }), al.alLevelsMode({ AL_INTEGRATION: "levels=bogus" })], ["off", "record", "on", "off"]);
   assert.deepEqual([alIntegrationEffective("levels=on").levels.effective, alIntegrationEffective("witness=on").witness.effective], ["on", "record"]);
   const row = switchByKey("AL_INTEGRATION");
   assert.equal(row.default_value, "off");
-  assert.equal(row.config_value, "pm_shadow=record,levels=record", "wrangler records the levels; on is the owner's flip");
+  assert.equal(parseAlIntegration(row.config_value).levels, "record", "wrangler records the levels; on is the owner's flip");
+  assert.equal(parseAlIntegration(row.config_value).pm_shadow, "record");
   assert.ok(row.values.includes("levels=on") && row.values.includes("pm_shadow=record,levels=record"));
   assert.match(row.description, /levels adds Algo Labs' order blocks/);
   const wrangler = readFileSync(join(ROOT, "wrangler.jsonc"), "utf8");

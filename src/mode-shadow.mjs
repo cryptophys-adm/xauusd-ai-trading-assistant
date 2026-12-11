@@ -16,6 +16,7 @@ import { techConfluenceMode } from "./technical-confluence.mjs";
 import { tcKeyLevelMode, TC_KEY_LEVEL_RULE_TOKEN } from "./tc-key-level.mjs";
 import { tcStrategyMode, TC_STRATEGY_RULE_TOKEN } from "./tc-strategy.mjs";
 import { mssWitnessMode, MSS_RULE_TOKEN } from "./mss-witness.mjs";
+import { alGuardMode, AL_GUARD_RULE_TOKEN } from "./al-guard.mjs";
 import { alLevelsMode, AL_LEVELS_RULE_TOKEN } from "./al-levels.mjs";
 import { WITNESS_RULE_TOKEN } from "./strategy-witness.mjs";
 import { keyLevelSetRuleToken } from "./key-level-set.mjs";
@@ -58,10 +59,12 @@ export function modeProbationMode(env) {
 // version adds "+tech_confluence@v1" before the witness rule and the evidence restarts; off and record add nothing.
 // SW3 3b-2 (TC_STRATEGY_MODE "on"): the strategy arm's pick and plan placement move, so "+tc_strategy@v1" restarts the evidence.
 // SW3 3b-1 (TC_KEY_LEVEL_MODE "on"): the plans read the ranked key zones, so "+tc_key_level@v1" restarts the evidence.
+// RFC #943 stage G (AL_INTEGRATION guard "on", src/al-guard.mjs): the guard closes vetoed or hard-blocked sides before the
+// council, so "+al_guard@1" restarts the evidence; off and record add nothing.
 // RFC #943 (AL_INTEGRATION levels "on", src/al-levels.mjs): the plans read Algo Labs levels among the key levels, so
 // "+al_levels@1" restarts the evidence; off and record add nothing.
 export const TECH_CONFLUENCE_RULE_TOKEN = "tech_confluence@v1";
-export const ruleVersionOf = (env) => `tp1_kz:${tp1KeyZoneMode(env)}${[zoneRuleToken(env), zoneAimRuleToken(env), squeezeGuardEnabled(env) ? null : SQUEEZE_OFF_RULE, tp1MinRRuleToken(env), mssWitnessMode(env) === "on" ? MSS_RULE_TOKEN : null, alLevelsMode(env) === "on" ? AL_LEVELS_RULE_TOKEN : null, vetoesOffRuleToken(env), keyLevelSetRuleToken(env), wornZoneObstacleRuleToken(env), techConfluenceMode(env) === "on" ? TECH_CONFLUENCE_RULE_TOKEN : null, tcKeyLevelMode(env) === "on" ? TC_KEY_LEVEL_RULE_TOKEN : null, tcStrategyMode(env) === "on" ? TC_STRATEGY_RULE_TOKEN : null, WITNESS_RULE_TOKEN].filter(Boolean).map((t) => `+${t}`).join("")}`;
+export const ruleVersionOf = (env) => `tp1_kz:${tp1KeyZoneMode(env)}${[zoneRuleToken(env), zoneAimRuleToken(env), squeezeGuardEnabled(env) ? null : SQUEEZE_OFF_RULE, tp1MinRRuleToken(env), mssWitnessMode(env) === "on" ? MSS_RULE_TOKEN : null, alGuardMode(env) === "on" ? AL_GUARD_RULE_TOKEN : null, alLevelsMode(env) === "on" ? AL_LEVELS_RULE_TOKEN : null, vetoesOffRuleToken(env), keyLevelSetRuleToken(env), wornZoneObstacleRuleToken(env), techConfluenceMode(env) === "on" ? TECH_CONFLUENCE_RULE_TOKEN : null, tcKeyLevelMode(env) === "on" ? TC_KEY_LEVEL_RULE_TOKEN : null, tcStrategyMode(env) === "on" ? TC_STRATEGY_RULE_TOKEN : null, WITNESS_RULE_TOKEN].filter(Boolean).map((t) => `+${t}`).join("")}`;
 
 /** The probation (owner via the orchestrator, MS2): a switch to a mode with fewer live setups is one. */
 export const MODE_PROBATION_RULES = Object.freeze({ min_live_setups: 31, fail_setups: 15, risk_scale: 0.5 });

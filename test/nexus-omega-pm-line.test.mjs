@@ -112,7 +112,10 @@ test("OPL5 the link lands on the section: Algo Labs scrolls to #pm-shadow once i
   const sec = read("workers/xauusd-nexus-dashboard/ui/src/components/PmShadowSection.tsx");
   assert.match(sec, /export const PM_SHADOW_ANCHOR = "pm-shadow";/);
   assert.match(sec, /<div id=\{PM_SHADOW_ANCHOR\} className="scroll-mt-24">/);
-  // The app's router reads only the first part of the hash, so #/algo-labs/pm-shadow opens the Algo Labs page.
+  // The app's router (lib/route.ts, RT1) reads only the first part of a #/ hash, so #/algo-labs/pm-shadow opens Algo Labs.
   const app = read("workers/xauusd-nexus-dashboard/ui/src/App.tsx");
-  assert.match(app, /const first = \(s: string\) => s\.split\("\/"\)\.filter\(Boolean\)\[0\] \?\? "";/);
+  assert.match(app, /const parse = \(hash: string\) => routeOf\(hash, window\.location\.pathname\);/);
+  const route = read("workers/xauusd-nexus-dashboard/ui/src/lib/route.ts");
+  assert.match(route, /const first = \(s: string\) => s\.split\("\/"\)\.filter\(Boolean\)\[0\] \?\? "";/);
+  assert.match(route, /return hash\.startsWith\("#\/"\) \? first\(hash\.slice\(2\)\) : first\(pathname\);/);
 });

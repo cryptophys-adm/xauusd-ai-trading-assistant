@@ -109,6 +109,7 @@ import { readLiquidityState, sweepFor, LIQUIDITY_STATE_FRESH_MS, SWEEP_WITH_MAX_
 import { RANGE_GATED_AGENTS, isRanging } from "./htf-cells.mjs";
 import { alLevelsMode, alLevelsInputsOf, alLevelsStamp } from "./al-levels.mjs";
 import { preCouncilGatesMode, preCouncilFacts, preCouncilGates, withPreGateChecks, bothSidesOnly, preGatesStamp, preGatesLine } from "./pre-council-gates.mjs";
+import { alGuardMode, readAlGuard, withAlGuardChecks, alGuardStamp, alGuardLine } from "./al-guard.mjs";
 import { modeShadowEvidence, writeShadowPlans } from "./mode-shadow.mjs";
 import { shadowRecordOf, sideRecord, writeShadowRecords } from "./mode-shadow-record.mjs";
 import { readZoneHolds, applyZoneHolds, recordDecisionRule } from "./zone-readings.mjs";
@@ -119,6 +120,12 @@ import { slBufferArgs, slBufferedPlans, scalpHorizonWeightsMode, scalpHorizonCar
 import { blockedLines, summaryText, clipText } from "./decision-text.mjs";
 import { decisionJsonForStorage, hydrateDecisions } from "./decision-storage.mjs";
 
+/** Pure: the pre-gates' holds and the AL_INTEGRATION guard's in the shape withPreGateChecks reads ({ checks }); null when neither. */
+export function shadowHolds(preGates, alGuard) {
+  if (!preGates && !alGuard) return null;
+  if (!alGuard) return preGates;
+  return { gates: preGates?.gates ?? {}, checks: { long: [...(preGates?.checks?.long ?? []), ...(alGuard.checks?.long ?? [])], short: [...(preGates?.checks?.short ?? []), ...(alGuard.checks?.short ?? [])] } };
+}
 export const DECISION_ENGINE_VERSION = "cryptophys.decision-engine.v1";
 export const SYMBOL = "OANDA:XAUUSD";
 const M15_MS = 900_000;
@@ -1450,6 +1457,7 @@ export function decisionMessage(d) {
     ...(d.overruled ? [`Guardrail: ${d.overruled.wanted} held back (${d.overruled.failed.map((f) => f.check).join(", ")}).`] : []),
     // PRE_COUNCIL_GATES_MODE "on" (src/pre-council-gates.mjs): the gate that held a side before the council; none otherwise.
     ...(preGatesLine(d.pre_gates) ? [preGatesLine(d.pre_gates)] : []),
+    ...(alGuardLine(d.al_guard) ? [alGuardLine(d.al_guard)] : []),
     "Advisory only: the server places no order and gives no position size."
   ].join("\n");
 }
@@ -2615,6 +2623,20 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
         if (preMode === "on") assessment.guards = withPreGateChecks(assessment.guards, preGates, "on");
       } catch { preGates = null; }
     }
+    // AL_INTEGRATION guard (RFC #943 stage G, src/al-guard.mjs): Algo Labs' veto_side and per-side hard blocks from the
+    // snapshot its 5m run stored at a bar close at or before this close. "on": a hold joins that side's guardrails
+    // (veto only, it never opens a side); "record": stamped only; "off": nothing read.
+    const alGuardM = alGuardMode(env);
+    let alGuard = null;
+    if (alGuardM !== "off") {
+      try {
+        alGuard = await readAlGuard(env, { closeMs: Date.parse(closeIso) });
+        if (alGuardM === "on") assessment.guards = withAlGuardChecks(assessment.guards, alGuard, "on");
+      } catch { alGuard = null; }
+    }
+    // The counterfactual shadows (modes, harmonic arms) get the guard's holds beside the pre-gates' under "on", as the
+    // live decision does: the guard reads the market, not the trading mode.
+    const alGuardOnHolds = alGuardM === "on" && alGuard?.available ? alGuard : null;
     const context = councilContext({ inputs: data.inputs, correlations: data.correlations, regime: data.regime, previous, market: assessment.market, now });
     try {
       const doctrinePayload = await fetchEffectiveDoctrine(env, { now });
@@ -2655,6 +2677,7 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
       try { const al = alLevelsStamp(data.inputs?.alLevels ?? alLevelsInputsOf(null, { mode: alLevelsM }), { price: record.strategy?.price ?? null, atrH1: record.strategy?.atr_h1 ?? null, keyLevels: record.key_levels }); if (al) record.al_levels = al; } catch { /* the record as before */ }
     }
     // PRE_COUNCIL_GATES_MODE record/on: each gate's state, the side(s) it holds, would_hold and the council call on removes.
+    if (alGuard) { const ag = alGuardStamp(alGuard, { mode: alGuardM, stance: record.stance }); if (ag) record.al_guard = ag; }
     if (preGates) { const pg = preGatesStamp(preGates, { mode: preMode, before: guardsBefore, stance: record.stance, councilSkipped: Boolean(council?.skipped), skipEnabled: councilSkipBlockedEnabled(env) }); if (pg) record.pre_gates = pg; }
     // RFC2c (src/execution-gating.mjs): the execution-gating record (price-free), and under LIMIT_FIRST_DISCIPLINE_MODE "on"
     // a mid-range council market entry as a limit. Every switch "off": nothing read, nothing added.
@@ -2688,7 +2711,7 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
       try {
         const nav = data.inputs.harmonicNav, atrH1 = data.strategy?.atr_h1 ?? null;
         const sides = { long: navSide(1, nav, assessment.guards.long.plan, { atrH1 }), short: navSide(-1, nav, assessment.guards.short.plan, { atrH1 }) };
-        const shadow = harmonicNavShadow({ loaded: data, assessment, council, env, now, analytics: data.analytics, witnessWeights, agentRecords, preGates: preMode === "on" ? preGates : null, calibration });
+        const shadow = harmonicNavShadow({ loaded: data, assessment, council, env, now, analytics: data.analytics, witnessWeights, agentRecords, preGates: shadowHolds(preMode === "on" ? preGates : null, alGuardOnHolds), calibration });
         record.harmonic_nav = harmonicNavStamp({ mode: harmonicNavMode(env), nav, sides, targets: navTargetLevels(nav).length, shadow });
       } catch { /* the record as before */ }
     }
@@ -2699,7 +2722,7 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
       try {
         const h = data.inputs.harmonic1m, atrH1 = data.strategy?.atr_h1 ?? null;
         const sides = { long: h1mSide(1, h, assessment.guards.long.plan, { atrH1 }), short: h1mSide(-1, h, assessment.guards.short.plan, { atrH1 }) };
-        const shadow = harmonic1mShadow({ loaded: data, assessment, council, env, now, analytics: data.analytics, witnessWeights, agentRecords, preGates: preMode === "on" ? preGates : null, calibration });
+        const shadow = harmonic1mShadow({ loaded: data, assessment, council, env, now, analytics: data.analytics, witnessWeights, agentRecords, preGates: shadowHolds(preMode === "on" ? preGates : null, alGuardOnHolds), calibration });
         record.harmonic_1m = harmonic1mStamp({ mode: harmonic1mPrzMode(env), h, sides, shadow });
       } catch { /* the record as before */ }
     }
@@ -2764,7 +2787,7 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
           if (m === env.TRADING_MODE) continue;
           try { rooms[m] = (await (await import("./room-tuning.mjs")).activeRoom(env, m, { now })).value; } catch { /* the rule's 1 */ }
         }
-        const shadows = shadowModeDecisions({ loaded: data, assessment, council, env, now, analytics: data.analytics, witnessWeights, agentRecords, rooms, full: true, preGates: preMode === "on" && preGates ? bothSidesOnly(preGates) : null });
+        const shadows = shadowModeDecisions({ loaded: data, assessment, council, env, now, analytics: data.analytics, witnessWeights, agentRecords, rooms, full: true, preGates: shadowHolds(preMode === "on" && preGates ? bothSidesOnly(preGates) : null, alGuardOnHolds) });
         if (!council?.skipped) await writeShadowPlans(ownerEnv, { record, rows: shadows, now });
         await writeShadowRecords(ownerEnv, { record, rows: shadows, now });
       } catch { /* the live decision stands */ }
