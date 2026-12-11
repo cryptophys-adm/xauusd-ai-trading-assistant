@@ -300,13 +300,14 @@ export const driftNote = (requested: string, effective: string): string | null =
 
 export type RackSurface = { surface: AlSurface; mode: AlMode; requested: AlMode; note: string | null; options: { mode: AlMode; value: string }[] };
 export type RackRow = {
-  key: CockpitSwitchKey; label: string; row: SwitchRow | null; live: boolean; lock: string | null;
-  kind: "toggle" | "segmented" | "surfaces";
+  key: string; label: string; row: SwitchRow | null; live: boolean; lock: string | null;
+  /** stepper: a long ordered value list (a number row such as LIMIT_TP_MAX_R), one step down or up. */
+  kind: "toggle" | "segmented" | "surfaces" | "stepper";
   /** The requested value (the row's value); `effective` is what runs, and what the switch shows. */
   value: string; effective: string; note: string | null; options: string[]; surfaces: RackSurface[];
 };
-/** The tone of a switch value: on ok, paper and record shadow, off and anything else off. */
-export const switchTone = (v: string): LampTone => (v === "on" ? "ok" : v === "paper" || v === "record" ? "shadow" : "off");
+/** The tone of a switch value: on and edge (ENTRY_ZONE_MODE's default, an entry at the zone's edge) ok, paper and record shadow, off and anything else off. */
+export const switchTone = (v: string): LampTone => (v === "on" || v === "edge" ? "ok" : v === "paper" || v === "record" ? "shadow" : "off");
 
 /**
  * The rack from the switch store's GET (FS_PATH, null while unread) and the Algo Labs read (for a row the payload does

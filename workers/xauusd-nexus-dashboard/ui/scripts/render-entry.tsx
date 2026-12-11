@@ -100,6 +100,13 @@ import algoLabs from "../../../../test/fixtures/nexus-algo-labs/algo-labs.json";
 import algoLabsFew from "../../../../test/fixtures/nexus-algo-labs/algo-labs-few.json";
 import algoLabsEmpty from "../../../../test/fixtures/nexus-algo-labs/algo-labs-empty.json";
 import cockpitFs from "../../../../test/fixtures/nexus-algo-cockpit/feature-switches.json";
+import wrcBuy from "../../../../test/fixtures/nexus-warroom-cockpit/conclusion-buy.json";
+import wrcFs from "../../../../test/fixtures/nexus-warroom-cockpit/feature-switches.json";
+import wrcLevels from "../../../../test/fixtures/nexus-warroom-cockpit/hud-levels.json";
+import wrcMode from "../../../../test/fixtures/nexus-warroom-cockpit/trading-mode.json";
+import { WarRoomCockpitView, WarRoomRecordsView } from "../src/components/WarRoomCockpit";
+import { WarRoomView } from "../src/pages/WarRoom";
+import { lastAutoOf, type TradingMode } from "../src/lib/tradingMode";
 import n3Orb from "../../../../test/fixtures/nexus-intel/orb.json";
 import { TechnicalAnalysisView, FastHarmonicsRow } from "../src/pages/TechnicalAnalysis";
 import { CalendarReleasesView } from "../src/pages/FundamentalAnalysis";
@@ -1545,6 +1552,58 @@ export const ALGO_LABS_VIEWS: Entry[] = [
     hides: ["not a switch yet", "changes in System › Feature Switches"] }
 ];
 
+/**
+ * War Room › Cockpit and Records (owner 2026-12-11): the cockpit over the WR2 decision (WAIT, no plan) and a BUY with
+ * the engine's plan, the owner and a viewer, the switch rack locked (read only, missing, unread) and live, a requested
+ * value differing from the effective one, the server's mode pin; then the Records tab. The fixture is the whole read
+ * (conclusion, calendar, HUD levels, switches, trading mode), so the check's null variants reach every part. The chart
+ * slot is a placeholder: PriceChart is unchanged and not part of these views.
+ */
+const WRC_CHART = <div data-chart-slot="" />;
+const wrcTm = (m: any, now = WR_NOW): TradingMode => {
+  const sel = m && typeof m === "object" ? { auto: m.auto === true, owner_pinned: m.owner_pinned === true, last_switch: m.last_switch ?? null } : null;
+  const mode = typeof m?.mode === "string" ? m.mode : null;
+  return { mode, pinned: m?.pinned === true, error: typeof m?.error === "string" ? m.error : null, sel, lastAuto: lastAutoOf(sel, mode, now), postMode: async () => {}, changeMode: async () => {}, reload: async () => {} };
+};
+const wrcRead = (conclusion: unknown, fs: unknown, mode: unknown = wrcMode) => ({ conclusion, cal: WR_CAL, levels: (wrcLevels as any).levels, fs, mode });
+const wrcCockpit = (role: "owner" | "viewer" | "checking") => ({ d }: { d: any }) => (
+  <WarRoomCockpitView e={d?.conclusion?.engine ?? null} s={d?.conclusion?.global?.strategy ?? null} cal={d?.cal ?? null} levels={d?.levels ?? null}
+    fs={d?.fs ?? null} tm={wrcTm(d?.mode)} role={role} now={WR_NOW} chart={WRC_CHART} />
+);
+const WRC_INSTS = ['data-inst="decision"', 'data-inst="quorum"', 'data-inst="guardrails"', 'data-inst="event"', 'data-inst="witnesses"', 'data-inst="rooms"', 'data-inst="plan"', 'data-inst="controls"', 'data-inst="session"', 'data-inst="sentiment"'];
+export const WARROOM_COCKPIT_VIEWS: Entry[] = [
+  { name: "WrCockpitWait", View: wrcCockpit("owner"), fixture: wrcRead(wr2After, (wrcFs as any).live),
+    shows: [...WRC_INSTS, "data-wr-rail", "data-chart-slot", "◆ WAIT", 'data-lamp="plan-none"', "Long setup forming at the 4H demand.", "Non-Farm Employment Change", "in 1h 27m", "14:00 UTC · 21:00 GMT+7", "intraday · auto",
+      "London + New York", "clear · in 1h 27m", 'data-switch="ENTRY_ZONE_MODE" data-switch-live="yes"', 'data-switch="LIMIT_SIGNAL_MODE" data-switch-live="yes"', 'data-switch="LIMIT_RR_MODE" data-switch-live="yes"', 'data-switch="LIMIT_TP_MAX_R" data-switch-live="yes"',
+      'data-switch="TREND_CONTINUATION_MODE" data-switch-live="yes"', 'aria-label="LIMIT_TP_MAX_R up"', 'data-switch="TRADING_MODE" data-switch-live="yes"', "data-mode-veto", "Veto · swing", 'href="/#/switches"', "data-regime", 'data-guard="confirmation" data-pass="no"', "data-lean-band"],
+    hides: ["data-plan-tape", "Signal → Omega", "KeyLevels", "Camarilla"] },
+  { name: "WrCockpitBuy", View: wrcCockpit("owner"), fixture: wrcRead(wrcBuy, (wrcFs as any).live),
+    shows: ["▲ BUY", 'data-plan="BUY"', "data-plan-tape", "+1.49R", "+2.76R", "−0.16R … +0.16R", "+0.27R", "buy confirmed", 'data-guard="confirmation" data-pass="yes"', "engine"], hides: ['data-lamp="plan-none"'] },
+  { name: "WrCockpitViewer", View: wrcCockpit("viewer"), fixture: wrcRead(wr2After, (wrcFs as any).live),
+    shows: ['data-switch="ENTRY_ZONE_MODE" data-switch-live="no"', 'data-switch="LIMIT_SIGNAL_MODE" data-switch-live="no"', 'data-switch="TRADING_MODE" data-switch-live="no"', "owner only"], hides: ['data-switch-live="yes"', "data-mode-veto", "data-mode-auto"] },
+  { name: "WrCockpitReadOnly", View: wrcCockpit("owner"), fixture: wrcRead(wr2After, (wrcFs as any).readonly),
+    shows: ['data-switch="ENTRY_ZONE_MODE" data-switch-live="yes"', 'data-switch="LIMIT_SIGNAL_MODE" data-switch-live="no"', 'data-switch="LIMIT_TP_MAX_R" data-switch-live="no"', 'data-switch="LIMIT_RR_MODE" data-switch-live="yes"', "changes in System › Feature Switches"] },
+  { name: "WrCockpitMissing", View: wrcCockpit("owner"), fixture: wrcRead(wr2After, (wrcFs as any).missing),
+    shows: ['data-switch="LIMIT_SIGNAL_MODE" data-switch-live="no"', 'data-switch="TREND_CONTINUATION_MODE" data-switch-live="no"', "not a switch yet"] },
+  { name: "WrCockpitFsViewer", View: wrcCockpit("owner"), fixture: wrcRead(wr2After, (wrcFs as any).viewer),
+    shows: ['data-switch="ENTRY_ZONE_MODE" data-switch-live="no"', "changes in System › Feature Switches"] },
+  { name: "WrCockpitDrift", View: wrcCockpit("owner"), fixture: wrcRead(wr2After, (wrcFs as any).drift), shows: ["requested on · effective record", 'data-effective="record"'] },
+  { name: "WrCockpitServerPin", View: wrcCockpit("owner"), fixture: wrcRead(wr2After, (wrcFs as any).live, { mode: "swing", pinned: true, auto: false }),
+    shows: ["server pin", 'data-switch="TRADING_MODE" data-switch-live="no"', "pinned by the server (TRADING_MODE)", "current intraday"], hides: ["data-mode-auto"] },
+  { name: "WrCockpitOwnerPin", View: wrcCockpit("owner"), fixture: wrcRead(wr2After, (wrcFs as any).live, { mode: "intraday", pinned: false, auto: false, owner_pinned: true, last_switch: null }),
+    shows: ["owner pin", "data-mode-auto"], hides: ["data-mode-veto"] },
+  { name: "WrCockpitUnread", View: wrcCockpit("checking"), fixture: { conclusion: null, cal: null, levels: null, fs: null, mode: null },
+    shows: [...WRC_INSTS, "switches not read", "calendar unread", "regime unread", "no witnesses", "◆ WAIT"] },
+  { name: "WrRecords", View: ({ d }) => <WarRoomRecordsView e={d?.engine ?? null} s={d?.global?.strategy ?? null} threads={<div data-threads-slot="" />} />, fixture: wr2After,
+    shows: ["data-wr-records", "data-threads-slot", "The higher timeframes lean long", "D1 and 4H rooms lean long with higher lows.", "15m structure is short-term bearish.", "High-impact USD release inside the next two hours", "no 5m confirmation yet", "confidence 0.52 under 0.55",
+      "Witness notes", "4H room: pullback into a fresh order block.", "Market context", "Macro 24h", 'data-record="context"'] },
+  { name: "WrRecordsEmpty", View: ({ d }) => <WarRoomRecordsView e={d?.engine ?? null} s={d?.global?.strategy ?? null} />, fixture: { engine: null, global: null }, shows: ["No decision yet.", "No guardrails on this decision.", "No witness notes.", "No market context."] },
+  { name: "WrTabsCockpit", View: () => <WarRoomView cockpit={<div data-cockpit-slot="" />} records={<div data-records-slot="" />} />, fixture: {},
+    shows: ['role="tablist" aria-label="War Room view"', 'id="wr-tab-cockpit" aria-selected="true"', 'id="wr-tab-records" aria-selected="false"', "data-cockpit-slot"], hides: ["data-records-slot"] },
+  { name: "WrTabsRecords", View: () => <WarRoomView initialTab="records" cockpit={<div data-cockpit-slot="" />} records={<div data-records-slot="" />} />, fixture: {},
+    shows: ['id="wr-tab-records" aria-selected="true"', "data-records-slot"], hides: ["data-cockpit-slot"] }
+];
+
 const WR2_VIEWS: Entry[] = [
   { name: "Wr2BoardBeforeSw1", View: ({ d }) => <WitnessBoard witnesses={d?.engine?.witnesses} band={d?.engine?.rules?.quorum_lean_band} />, fixture: wr2Before, shows: ["Witnesses that vote (12)", "Context, not counted (2)", ">Strategy<", "Macro 24h", 'href="/#/fundamental-analysis"', "data-witness-context"], hides: ["context, not counted"] },
   { name: "Wr2BoardAfterSw1", View: ({ d }) => <WitnessBoard witnesses={d?.engine?.witnesses} band={d?.engine?.rules?.quorum_lean_band} />, fixture: wr2After, shows: ["Witnesses that vote (10)", "Context, not counted (3)", "context, not counted", 'href="/#/fundamental-analysis"'], hides: ["Macro 24h"] },
@@ -1552,7 +1611,9 @@ const WR2_VIEWS: Entry[] = [
   { name: "Wr2MacroMerged", View: ({ d }) => <MacroWitnessView witnesses={d?.engine?.witnesses} />, fixture: wr2After, shows: ["Macro witness", 'data-macro-witness="merged"', "Macro War Room", "confidence", "Drivers: DXY and US 10Y", "DXY −0.3% over 24h, US 10Y −4 bp", "Counts in the quorum"], hides: ["left out, stale", "predates the merge"] },
   { name: "Wr2MacroStale", View: ({ d }) => <MacroWitnessView witnesses={d?.engine?.witnesses} />, fixture: wr2Stale, shows: ["left out, stale", 'data-macro-part="Drivers: DXY and US 10Y"', "opacity-50"] },
   { name: "Wr2MacroSw2", View: ({ d }) => <MacroWitnessView witnesses={d?.engine?.witnesses} />, fixture: wr2Sw2, shows: ["Economic calendar", "Narrative, not counted", "data-macro-context", "Drivers: DXY and US 10Y"] },
-  { name: "Wr2MacroTwoCards", View: ({ d }) => <MacroWitnessView witnesses={d?.engine?.witnesses} />, fixture: wr2Before, shows: ['data-macro-witness="two-cards"', "predates the merge", "Macro War Room", "Drivers: DXY and US 10Y"] }
+  { name: "Wr2MacroTwoCards", View: ({ d }) => <MacroWitnessView witnesses={d?.engine?.witnesses} />, fixture: wr2Before, shows: ['data-macro-witness="two-cards"', "predates the merge", "Macro War Room", "Drivers: DXY and US 10Y"] },
+  // War Room › Cockpit and Records (owner 2026-12-11), inside this array so the registry's order stays.
+  ...WARROOM_COCKPIT_VIEWS
 ];
 
 export const VIEWS: Entry[] = [

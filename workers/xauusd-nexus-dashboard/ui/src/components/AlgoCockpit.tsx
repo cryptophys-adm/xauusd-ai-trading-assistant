@@ -39,9 +39,9 @@ export function Lamp({ label, value, tone, title, attr }: { label: string; value
   );
 }
 
-function Inst({ title, right, wide, children, id }: { title: string; right?: ReactNode; wide?: boolean; children: ReactNode; id: string }) {
+export function Inst({ title, right, wide, children, id, className }: { title: string; right?: ReactNode; wide?: boolean; children: ReactNode; id: string; className?: string }) {
   return (
-    <section className={clsx("relative flex min-h-[178px] min-w-0 flex-col gap-2 rounded-[14px] border border-white/9 bg-linear-to-b from-white/4 to-white/1 px-3.5 pt-3 pb-3.5", wide && "md:col-span-2")}
+    <section className={clsx("relative flex min-h-[178px] min-w-0 flex-col gap-2 rounded-[14px] border border-white/9 bg-linear-to-b from-white/4 to-white/1 px-3.5 pt-3 pb-3.5", wide && "md:col-span-2", className)}
       data-inst={id} aria-label={title}>
       <h3 className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-semibold tracking-[0.14em] text-muted uppercase">
         <span>{title}</span>
@@ -52,7 +52,7 @@ function Inst({ title, right, wide, children, id }: { title: string; right?: Rea
   );
 }
 
-function Ring({ pct, tone, size = 64, label, aria, tick = null }: { pct: number; tone: LampTone; size?: number; label: string; aria: string; tick?: number | null }) {
+export function Ring({ pct, tone, size = 64, label, aria, tick = null }: { pct: number; tone: keyof typeof TONE_VAR; size?: number; label: string; aria: string; tick?: number | null }) {
   const g = ringDash(pct, size);
   const c = TONE_VAR[tone].fill;
   const t = tick != null ? ringTick(tick, size, g.r) : null;
@@ -67,7 +67,7 @@ function Ring({ pct, tone, size = 64, label, aria, tick = null }: { pct: number;
   );
 }
 
-function Kv({ items }: { items: [string, ReactNode][] }) {
+export function Kv({ items }: { items: [string, ReactNode][] }) {
   return (
     <div className="flex flex-wrap gap-x-3.5 gap-y-1.5">
       {items.map(([k, v]) => (
@@ -336,7 +336,7 @@ function PmInst({ pm }: { pm: unknown }) {
 
 type RowStatus = { phase: "saving" } | { phase: "saved" } | { phase: "failed"; error: string };
 
-function Toggle({ on, tone, disabled, title, onClick, label }: { on: boolean; tone: LampTone; disabled: boolean; title?: string; onClick: () => void; label: string }) {
+export function Toggle({ on, tone, disabled, title, onClick, label }: { on: boolean; tone: LampTone; disabled: boolean; title?: string; onClick: () => void; label: string }) {
   const c = TONE_VAR[tone];
   return (
     <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} title={title} onClick={onClick}
@@ -347,12 +347,25 @@ function Toggle({ on, tone, disabled, title, onClick, label }: { on: boolean; to
   );
 }
 
-function Segmented({ options, value, disabled, title, onPick, label }: { options: { key: string; value: string; enabled: boolean }[]; value: string; disabled: boolean; title?: string; onPick: (v: string) => void; label: string }) {
+/** One step down or up a long ordered value list (a number row): the next value is confirmed as any other change. */
+export function Stepper({ options, value, disabled, title, onPick, label }: { options: string[]; value: string; disabled: boolean; title?: string; onPick: (v: string) => void; label: string }) {
+  const i = options.indexOf(value);
+  const step = (d: -1 | 1) => { const n = options[i + d]; if (!disabled && i >= 0 && n != null) onPick(n); };
+  const btn = "mono h-[20px] w-[22px] rounded-[5px] text-[12px] text-fg-2 enabled:cursor-pointer enabled:hover:text-fg disabled:cursor-not-allowed disabled:opacity-50";
+  return (
+    <div role="group" aria-label={label} title={title} className="inline-flex shrink-0 gap-px rounded-md border border-white/10 p-px">
+      <button type="button" className={btn} aria-label={`${label} down`} disabled={disabled || i <= 0} onClick={() => step(-1)}>−</button>
+      <button type="button" className={btn} aria-label={`${label} up`} disabled={disabled || i < 0 || i >= options.length - 1} onClick={() => step(1)}>+</button>
+    </div>
+  );
+}
+
+export function Segmented({ options, value, disabled, title, onPick, label, toneOf = switchTone }: { options: { key: string; value: string; enabled: boolean }[]; value: string; disabled: boolean; title?: string; onPick: (v: string) => void; label: string; toneOf?: (key: string) => LampTone }) {
   return (
     <div role="group" aria-label={label} title={title} className="inline-flex shrink-0 gap-px rounded-md border border-white/10 p-px">
       {options.map((o) => {
         const on = o.key === value;
-        const c = TONE_VAR[switchTone(o.key)];
+        const c = TONE_VAR[toneOf(o.key)];
         return (
           <button key={o.key} type="button" aria-pressed={on} disabled={disabled || !o.enabled} onClick={() => onPick(o.value)}
             className={clsx("mono rounded-[5px] px-1.5 py-px text-[10.5px]", on ? "" : "text-fg-2", disabled ? "cursor-not-allowed" : !o.enabled ? "cursor-default" : "cursor-pointer hover:text-fg", !on && (disabled || !o.enabled) && "opacity-50")}
@@ -385,6 +398,8 @@ function RackLine({ r, status, onChange }: { r: RackRow; status?: RowStatus; onC
               onClick={() => { if (r.live && r.row) onChange(r.row, { value: flipped(r.row) }); }} />
           ) : r.kind === "segmented" ? (
             <Segmented label={r.key} value={r.effective} disabled={!r.live} title={r.lock ?? undefined} onPick={pick} options={r.options.map((o) => ({ key: o, value: o, enabled: o !== r.value }))} />
+          ) : r.kind === "stepper" ? (
+            <Stepper label={r.key} options={r.options} value={r.value} disabled={!r.live} title={r.lock ?? undefined} onPick={pick} />
           ) : null}
         </span>
       </div>
@@ -403,16 +418,28 @@ function RackLine({ r, status, onChange }: { r: RackRow; status?: RowStatus; onC
   );
 }
 
+/** Algo Labs' fixed line under its rack: the signal never reaches the decision engine or Omega. */
+const SIGNAL_OMEGA = (
+  <div className="flex items-center justify-between gap-2 border-t border-white/5 py-1.5 text-[12px]" title="Algo Labs never reaches the decision engine or Omega" data-switch="signal-omega">
+    <span className="mono flex items-center gap-1.5 text-fg"><Lock className="h-3 w-3 text-muted" aria-label="fixed" />Signal → Omega</span>
+    <Lamp label="never" tone="off" />
+  </div>
+);
+
 /**
  * The rack: Algo Labs' own switches, read from the switch store's GET (FS_PATH) on its own poll (`fs` holds a payload
  * still for a render check). A change is confirmed as on System › Feature Switches, then saved through postSwitch, then
  * read again.
  */
-export function SwitchRack({ data, fs }: { data: any; fs?: unknown }) {
+export function SwitchRack({ data, fs, rackOf = switchRackOf, id = "switches", title = "Switches", lead, foot = SIGNAL_OMEGA }: {
+  data: any; fs?: unknown;
+  /** Another rack (the War Room's plan switches): the same lines, confirm and write; `lead` and `foot` sit above and below. */
+  rackOf?: (fs: unknown, d: any) => { read: boolean; rows: RackRow[] }; id?: string; title?: string; lead?: ReactNode; foot?: ReactNode;
+}) {
   const held = fs !== undefined;
   const poll = usePoll(() => (held ? Promise.resolve(fs) : get(FS_PATH)), held ? 0 : FS_POLL_MS);
   const payload = held ? fs : poll.data;
-  const rack = switchRackOf(payload, data);
+  const rack = rackOf(payload, data);
   const [confirm, dialog] = useConfirm();
   const [status, setStatus] = useState<Record<string, RowStatus>>({});
   const change = async (r: SwitchRow, c: Change) => {
@@ -427,13 +454,11 @@ export function SwitchRack({ data, fs }: { data: any; fs?: unknown }) {
     await poll.refresh();
   };
   return (
-    <Inst id="switches" title="Switches" wide right={<a href="/#/switches" className="inline-flex items-center gap-0.5 text-[11px] text-ok hover:underline" data-switches-link>System › Feature Switches<ChevronRight className="h-3 w-3" /></a>}>
+    <Inst id={id} title={title} wide right={<a href="/#/switches" className="inline-flex items-center gap-0.5 text-[11px] text-ok hover:underline" data-switches-link>System › Feature Switches<ChevronRight className="h-3 w-3" /></a>}>
       <div className="flex flex-col" data-rack-read={rack.read ? "yes" : "no"}>
+        {lead}
         {rack.rows.map((r) => <RackLine key={r.key} r={r} status={status[r.key]} onChange={change} />)}
-        <div className="flex items-center justify-between gap-2 border-t border-white/5 py-1.5 text-[12px]" title="Algo Labs never reaches the decision engine or Omega" data-switch="signal-omega">
-          <span className="mono flex items-center gap-1.5 text-fg"><Lock className="h-3 w-3 text-muted" aria-label="fixed" />Signal → Omega</span>
-          <Lamp label="never" tone="off" />
-        </div>
+        {foot}
       </div>
       {dialog}
     </Inst>

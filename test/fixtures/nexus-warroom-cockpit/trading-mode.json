@@ -1,0 +1,12 @@
+{
+  "mode": "intraday",
+  "pinned": false,
+  "auto": true,
+  "owner_pinned": false,
+  "last_switch": {
+    "from": "swing",
+    "to": "intraday",
+    "actor": "selector",
+    "at_ms": 1796391000000
+  }
+}

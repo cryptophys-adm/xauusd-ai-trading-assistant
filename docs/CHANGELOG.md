@@ -4,6 +4,9 @@ This file is the single source of truth for repository changes. Topology and
 deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
+## 2026-12-11
+- feat(nexus): War Room cockpit with Cockpit and Records tabs, live mode knob and plan switches (UI only; owner 2026-12-11 "ok bangun, key levels cukup di chart saja"). The cockpit: a lamp rail, the chart unchanged, then the instruments (decision, quorum dial, guardrail lamps, next event, witnesses, rooms with the regime radar, the plan in R, controls, session, sentiment); no price outside the chart. Controls: the trading-mode knob, Auto and Veto through the new shared hook `lib/tradingMode.ts` (the Decision card uses it too, same requests), and ENTRY_ZONE_MODE, LIMIT_SIGNAL_MODE, LIMIT_RR_MODE, LIMIT_TP_MAX_R and TREND_CONTINUATION_MODE through Algo Labs' switch rack (postSwitch, locked for a viewer). Records (`#/war-room/records`): the threads, the decision's words, guardrail detail, witness notes, market context. The strip, the right assistant column, the mobile Decision card and the KeyLevels card leave the War Room. Tests `test/nexus-warroom-cockpit.test.mjs` (WC1-WC11); WR1 updated.
+
 ## 2026-12-10
 - feat(algo-labs): the Algo Labs cockpit's switch rows (owner-approved 2026-12-10), all FS1 rows with the existing owner POST and audit:
   - `ALGO_LABS_MODE`: off | paper, code default off, wrangler paper; resolved from the store; demo and live are not offered and stay refused (F7).

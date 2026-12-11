@@ -43,8 +43,8 @@ export function SentimentCard(_props: { compact?: boolean }) {
   );
 }
 
-/** Camarilla/CPR levels and regime radar of the active tab's chart (News reads the 1-hour chart). */
-function useLevels() {
+/** Camarilla/CPR levels and regime radar of the active tab's chart (News reads the 1-hour chart); the War Room cockpit's radar reads it too. */
+export function useLevels() {
   const { tab } = useTab();
   const tf = TAB_HUD_TF[tab];
   const { data, loading } = usePoll(() => get(`/api/hud/levels?tf=${tf}`).catch(() => null), 60_000, [tf]);
@@ -53,7 +53,7 @@ function useLevels() {
 
 const chartName = (tab: string) => (tab === "NEWS" ? "1H" : tabLabel(tab as any));
 
-function regimeText(axes: any[]) {
+export function regimeText(axes: any[]) {
   const v = Object.fromEntries(axes.map((a) => [a.key, a.value]));
   if (v.trend == null) return null;
   const trend = v.trend > 0.6 ? "Trending" : v.trend < 0.45 ? "Mean-reverting" : "Weakly trending";
