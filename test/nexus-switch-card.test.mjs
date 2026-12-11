@@ -234,3 +234,28 @@ test("SC11 AMD Cycle: its 4 rows (a small page, so a card) under the heading, in
     assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === k), k);
   }
 });
+
+test("SC12 Chart Patterns: its 1 row (a small page, so a card) under the heading, in every state; it left Master Switch", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const p = read("workers/xauusd-nexus-dashboard/ui/src/pages/Patterns.tsx");
+  assert.match(p, /import SwitchCard from "\.\.\/components\/SwitchCard";/);
+  assert.equal(p.match(/<SwitchCard /g).length, 1);
+  assert.match(p, /const switches = <SwitchCard page="patterns" id="patterns-switches" title="Switches" \/>;/);
+  // Page draws it right under the heading; the unread state and the view's two states all pass it on. The page calls the
+  // hook-free PatternsUnread and PatternsView as functions, so the page root stays one Page and the card is not remounted
+  // when the answer lands or the chart tab changes.
+  assert.match(p, /\{heading\}\{switches\}\{children\}/);
+  assert.equal(p.match(/<Page heading=\{[^]*?\} switches=\{switches\}>/g).length, 3);
+  assert.match(p, /if \(patterns\.data == null\) return PatternsUnread\(\{ poll: patterns, switches \}\);/);
+  assert.match(p, /return PatternsView\(\{ d: patterns\.data,[^]*?tf, onTab: setTf, switches \}\);/);
+  assert.doesNotMatch(p, /<PatternsView |<PatternsUnread /);
+  const view = p.slice(p.indexOf("export function PatternsView("), p.indexOf("export function PatternsUnread("));
+  assert.doesNotMatch(view, /\buse[A-Z]\w*\(/, "PatternsView has no hooks");
+  const keys = ["CHART_PATTERNS_MODE"];
+  assert.deepEqual(u.homeKeys("patterns"), keys);
+  assert.ok(keys.length < 8, "a card: under 8 rows and one card");
+  for (const k of keys) {
+    assert.equal(u.onMaster(k), false, k);
+    assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === k), k);
+  }
+});

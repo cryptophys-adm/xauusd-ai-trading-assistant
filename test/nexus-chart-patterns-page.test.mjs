@@ -300,7 +300,7 @@ test("CP9 the states: mode off, intel_views_off, 500 and 404 with the code, no p
     const html = u.render(e.View, e.fixture);
     assert.ok(html.includes(e.shows[0]) && html.includes("Retry now"), name);
   }
-  assert.match(src("pages/Patterns.tsx"), /if \(patterns\.data == null\) return <PatternsUnread poll=\{patterns\} \/>;/);
+  assert.match(src("pages/Patterns.tsx"), /if \(patterns\.data == null\) return PatternsUnread\(\{ poll: patterns, switches \}\);/);
   const noPlan = await page(u.PATTERNS_NO_PLAN);
   assert.ok(noPlan.includes("No agent plan") && noPlan.includes("The latest decision has no trade agent: no Entry, Stop or TP line."));
   assert.ok(!noPlan.includes("Agent plan<") && !noPlan.includes(">armed<"));
