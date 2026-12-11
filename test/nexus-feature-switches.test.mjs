@@ -62,8 +62,9 @@ test("FSU1 NAV: System › Master Switch (renamed from Feature Switches, owner 2
   const app = src("App.tsx");
   assert.match(app, /import Switches from "\.\/pages\/Switches";/);
   assert.match(app, /neurons: Neurons, councils: Councils, switches: Switches, news: News, "fundamental-analysis": FundamentalAnalysis, "technical-analysis": TechnicalAnalysis \};/); // N2: news; N3: the Analysis pages last
-  // The Omega page is not touched by FS1's page: it neither imports it nor posts to the feature-switch route.
-  assert.doesNotMatch(src("pages/Omega.tsx"), /feature-switches|featureSwitches|Switches/);
+  // The Omega page is not touched by FS1's page: it neither imports it nor posts to the feature-switch route. Its own
+  // Setup › Switches tab (owner 2026-12-11) holds the shared SwitchCard, whose one write lives in components/SwitchCard.tsx.
+  assert.doesNotMatch(src("pages/Omega.tsx"), /feature-switches|featureSwitches|pages\/Switches|from "\.\/Switches"|postSwitch|FS_PATH/);
 });
 
 test("FSU2 the fixtures are the seed's answers, byte for byte, and carry the real registry: every switch, groups, flags", async () => {

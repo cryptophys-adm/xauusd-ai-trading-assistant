@@ -40,7 +40,7 @@ export function SwitchCardView({ d, keys, title = "Switches", id = "switches", s
 }
 
 /** The live card: its own poll of the switch store's GET, the shared confirm, postSwitch, a fresh read. `fs` holds a payload still. */
-export default function SwitchCard({ page, title, id, fs }: { page: string; title?: string; id?: string; fs?: unknown }) {
+export default function SwitchCard({ page, card, title, id, fs }: { page: string; card?: string; title?: string; id?: string; fs?: unknown }) {
   const held = fs !== undefined;
   const poll = usePoll(() => (held ? Promise.resolve(fs) : get(FS_PATH)), held ? 0 : FS_POLL_MS);
   const d = held ? fs : poll.data;
@@ -60,7 +60,7 @@ export default function SwitchCard({ page, title, id, fs }: { page: string; titl
   };
   return (
     <>
-      <SwitchCardView d={d} keys={homeKeys(page)} title={title} id={id} status={status} open={open} onTip={(k) => setOpen((o) => (o === k ? null : k))} onChange={change} />
+      <SwitchCardView d={d} keys={homeKeys(page, card)} title={title} id={id} status={status} open={open} onTip={(k) => setOpen((o) => (o === k ? null : k))} onChange={change} />
       {dialog}
     </>
   );
