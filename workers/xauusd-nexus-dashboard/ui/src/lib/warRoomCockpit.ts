@@ -6,7 +6,7 @@
 import { arr, num, obj, str } from "./intel";
 import { bandSource, gmt7ClockOf, utcClockOf } from "./entryZone";
 import { DEFAULT_LEAN_BAND, biasSplit, witnessBoard, type WitnessRow } from "./witnesses";
-import { driftNote, effectiveOf, LOCK_FS, LOCK_MISSING, LOCK_UNREAD, type Lamp, type LampTone, type RackRow } from "./algoCockpit";
+import { driftNote, effectiveOf, LOCK_MISSING, LOCK_OWNER, LOCK_READ_ONLY, LOCK_UNREAD, type Lamp, type LampTone, type RackRow } from "./algoCockpit";
 import { optionsOf, switchesOf, valueText } from "./featureSwitches";
 import type { Role } from "./access";
 
@@ -221,7 +221,7 @@ export function sentimentOf(e: any, news: any): SentimentView {
 
 /**
  * The plan switches the cockpit drives (the AI Worker's switch registry, group "plans"): the two the owner approved with the
- * mockup, and the three the Orchestrator added on 2026-12-11 (they stay on System › Feature Switches too).
+ * mockup, and the three the Orchestrator added on 2026-12-11 (they left System › Master Switch with the Master Switch PR).
  */
 export const WR_SWITCH_KEYS = ["ENTRY_ZONE_MODE", "LIMIT_SIGNAL_MODE", "LIMIT_RR_MODE", "LIMIT_TP_MAX_R", "TREND_CONTINUATION_MODE"] as const;
 type WrKey = (typeof WR_SWITCH_KEYS)[number];
@@ -248,7 +248,7 @@ export function warRoomRackOf(fs: unknown, e: any, role: Role): { read: boolean;
   const rows = WR_SWITCH_KEYS.map((key): RackRow => {
     const row = sw.rows.find((r) => r.key === key) ?? null;
     const live = row != null && sw.canControl && !row.read_only && owner;
-    const lock = !read ? LOCK_UNREAD : row == null ? LOCK_MISSING : !sw.canControl || row.read_only ? LOCK_FS : !owner ? LOCK_VIEWER : null;
+    const lock = !read ? LOCK_UNREAD : row == null ? LOCK_MISSING : !sw.canControl ? LOCK_OWNER : row.read_only ? LOCK_READ_ONLY : !owner ? LOCK_VIEWER : null;
     const fallback = key === "ENTRY_ZONE_MODE" ? str(e?.entry_zone_mode) ?? "—" : "—";
     const value = row ? valueText(row.value) : fallback;
     const effective = row ? effectiveOf(raws.find((x) => x?.key === key)) ?? value : value;

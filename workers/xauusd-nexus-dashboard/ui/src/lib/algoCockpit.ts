@@ -279,7 +279,10 @@ export const alSurfaceOf = (v: unknown, s: AlSurface): AlMode => alParse(v)[s];
 export const withAlSurface = (v: unknown, s: AlSurface, m: AlMode): string => alFormat({ ...alParse(v), [s]: m });
 
 export const RACK_LABEL: Record<CockpitSwitchKey, string> = { ALGO_LABS_MODE: "Mode", AL_INTEGRATION: "Integration", ALGO_LABS_SELF_DEFENSE_ENFORCE: "Self-defense enforce" };
-export const LOCK_FS = "changes in System › Feature Switches";
+/** A row the viewer cannot change (viewer.can_control false). */
+export const LOCK_OWNER = "owner only";
+/** A row the store serves read only. */
+export const LOCK_READ_ONLY = "read only";
 export const LOCK_MISSING = "not a switch yet";
 export const LOCK_UNREAD = "switches not read";
 
@@ -327,7 +330,7 @@ export function switchRackOf(fs: unknown, d: any = null): { read: boolean; canCo
   const rows = COCKPIT_SWITCH_KEYS.map((key): RackRow => {
     const row = byKey.get(key) ?? null;
     const live = row != null && sw.canControl && !row.read_only;
-    const lock = !read ? LOCK_UNREAD : row == null ? LOCK_MISSING : live ? null : LOCK_FS;
+    const lock = !read ? LOCK_UNREAD : row == null ? LOCK_MISSING : live ? null : !sw.canControl ? LOCK_OWNER : LOCK_READ_ONLY;
     const value = row ? valueText(row.value) : fallback[key];
     const effective = row ? effectiveOf(raws.find((x) => x?.key === key)) ?? value : value;
     const kind = key === "AL_INTEGRATION" ? "surfaces" : row ? (controlKind(row) === "toggle" ? "toggle" : "segmented") : key === "ALGO_LABS_MODE" ? "segmented" : "toggle";

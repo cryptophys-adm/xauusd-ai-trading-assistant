@@ -238,7 +238,7 @@ test("GT6 a viewer gets no control: the same panels read only, \"Owner only\"; t
   for (const sel of ["market_open", "grid_adapt"]) {
     const h = await page(MIXED, { canControl: true, initial: { sel } });
     assert.doesNotMatch(h, /role="radio"|Confirm change|aria-label="Raise/, sel);
-    assert.match(h, /config: changes via PR|FS1: changes on Feature Switches/, sel);
+    assert.match(h, /config: changes via PR|FS1: changes on Master Switch/, sel);
   }
   // PR-G2.2: the three knob nodes carry the mode in force's council knob as an owner control (GT18), the modes table where each changes.
   for (const sel of ["reward", "quorum", "confidence"]) {

@@ -213,7 +213,7 @@ test("ZN7 the states: clear, empty tables, 404 off, 500 with nothing on screen, 
   clean(empty);
   for (const t of ["no breaker tick yet", "0 readings · 30 days", "0 resolved · 30 days", "0 decisions · 7 days", "0 zone-attributed closes · 30 days", "no advisory"]) assert.ok(empty.includes(t), t);
   const off = await page(OFF_BODY);
-  for (const t of ["zone readings off", "ZONE_READINGS off · nothing recorded, no hold reaches a decision", "/api/zones 404 · zone_readings_off", "Feature Switches"]) assert.ok(off.includes(t), t);
+  for (const t of ["zone readings off", "ZONE_READINGS off · nothing recorded, no hold reaches a decision", "/api/zones 404 · zone_readings_off", "Master Switch"]) assert.ok(off.includes(t), t);
   assert.doesNotMatch(off, /zone readings on|Zone breaker/);
   for (const body of [null, {}, { error: "Not found" }, { status: "not_found" }, { status: "error" }]) {
     const h = await page(body);

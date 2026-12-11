@@ -86,8 +86,8 @@ const BREAKER_HINT = "Hourly, decision side only. A hold stands at least 7 days,
 
 function SwitchesLink() {
   return (
-    <a href="/#/switches" title="The owner's values: System › Feature Switches" className="inline-flex min-h-11 items-center gap-1.5 text-[12px] font-medium text-ok hover:text-cyan-200 sm:min-h-0">
-      <ToggleRight className="h-3.5 w-3.5" aria-hidden="true" />Feature Switches
+    <a href="/#/switches" title="The owner's values: System › Master Switch" className="inline-flex min-h-11 items-center gap-1.5 text-[12px] font-medium text-ok hover:text-cyan-200 sm:min-h-0">
+      <ToggleRight className="h-3.5 w-3.5" aria-hidden="true" />Master Switch
     </a>
   );
 }
@@ -423,7 +423,7 @@ export function ZonesOff() {
             <span className="mono text-[11px] text-fg-2">/api/zones 404 · zone_readings_off</span>
           </div>
           <a href="/#/switches" className="inline-flex h-11 items-center gap-1.5 rounded-lg border border-white/10 bg-white/4 px-2.5 text-[12px] font-medium text-fg transition hover:border-white/20 hover:bg-white/8 sm:h-8">
-            <ToggleRight className="h-3.5 w-3.5 text-ok" aria-hidden="true" />Feature Switches
+            <ToggleRight className="h-3.5 w-3.5 text-ok" aria-hidden="true" />Master Switch
           </a>
         </div>
       </section>

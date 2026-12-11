@@ -69,14 +69,14 @@ export const WHERE_TEXT: Record<Where, string> = {
   config: "config: changes via PR",
   knob: "council knob (owner or proposal → shadow)",
   auto: "auto-tuned (phase 2)",
-  fs1_page: "FS1: changes on Feature Switches",
+  fs1_page: "FS1: changes on Master Switch",
   omega_page: "Omega setting: changes on the Omega page"
 };
 export const WHERE_HINT: Record<Where, string> = {
   config: "A constant in the code or a Worker variable in wrangler.jsonc: no owner control; it changes through a reviewed PR.",
   knob: "A council knob (src/council-knobs.mjs). The owner sets it here (Gating phase 2, PR-G2.2): a preview with its shadow evidence, then a confirm; it goes back by itself after 5 losing trades while the net since the write is below 0R, and the tuner never rolls it back. Without the owner it changes through a council proposal accepted on Call for Councils and its shadow test, which goes live and rolls back by itself.",
   auto: "Tuned by the system itself; read only here. An owner override is a phase 2 proposal.",
-  fs1_page: "An FS1 switch the owner changes on the Feature Switches page; shown read only here.",
+  fs1_page: "An FS1 switch the owner changes on the Master Switch page; shown read only here.",
   omega_page: "One of Omega's own settings, changed on the Omega page; shown read only here."
 };
 
@@ -186,7 +186,7 @@ export const NODES: NodeDef[] = [
       { k: "GLOBAL_DECISION_WEIGHTED", v: cfg(g, "GLOBAL_DECISION_WEIGHTED"), where: "config" }
     ] },
   { id: "no_veto", stage: "guardrails", title: "No veto", code: "no_veto", rule: "None of the strategy engine's vetoes for this side.",
-    full: "riskChecks on the 1H snapshot, news, macro and calendar. A veto blocks the side; a caution (a GMI and Prophet conflict, a closed GMI gate, a high-impact USD event) never blocks. The vetoes: Prophet's ruthless cut loss on the 1H chart blocks a long; the GMI verdict −3 blocks a long and +3 a short (1H); in swing mode a composite sentiment at −0.6 or further against the trade. Since Gating phase 2 (PR-G2.6) the owner can take each veto off here or on the Feature Switches page (STRATEGY_VETOES_OFF, one toggle per veto; an emergency stop: the key typed; it restarts the mode evidence); a veto taken off no longer blocks and is named in the decision's waived_vetoes. The −0.6 threshold stays code.",
+    full: "riskChecks on the 1H snapshot, news, macro and calendar. A veto blocks the side; a caution (a GMI and Prophet conflict, a closed GMI gate, a high-impact USD event) never blocks. The vetoes: Prophet's ruthless cut loss on the 1H chart blocks a long; the GMI verdict −3 blocks a long and +3 a short (1H); in swing mode a composite sentiment at −0.6 or further against the trade. Since Gating phase 2 (PR-G2.6) the owner can take each veto off here or on the Master Switch page (STRATEGY_VETOES_OFF, one toggle per veto; an emergency stop: the key typed; it restarts the mode evidence); a veto taken off no longer blocks and is named in the decision's waived_vetoes. The −0.6 threshold stays code.",
     source: "strategy-engine.mjs · riskChecks",
     modes: () => MODES.map((m) => ({ mode: m, value: m === "swing" ? "Prophet, GMI, composite ≤ −0.6" : "Prophet, GMI", where: "config" as Where })),
     threshold: (_g, m) => (m === "swing" ? "3 vetoes (swing adds the sentiment veto)" : "2 vetoes"),
@@ -266,11 +266,11 @@ export const NODES: NodeDef[] = [
     source: "smc-confirm.mjs · smcConfirmMode",
     settings: (g) => [{ k: "SMC_CONFIRM_MODE", v: swValue(g, "SMC_CONFIRM_MODE"), control: { kind: "fs1", key: "SMC_CONFIRM_MODE" } }] },
   { id: "harmonic_prz", stage: "council", title: "Harmonic PRZ levels", code: "HARMONIC_PRZ_LEVEL_MODE", rule: "The 1H, 4H and daily harmonic PRZ as key levels (xauusd#798 PR-RFC2b).",
-    full: "Gated PRZ (geometry ≥ 0.70, no disjoint projections, width ≤ 1.2 ATR) join the Key Level Agent at weight 0.6: PRZ_PROJECTED a target waypoint and a Caution against the side trading into it within 0.75 ATR; D_IN_PRZ and REVERSAL_CONFIRMED a key level only with GMI absorption, a lens B sweep or a 15m CHoCH+ on its side; INVALIDATED and EXPIRED never. record writes what would change on the decision with every gate as off; on applies it. Shown read only: changed on the Feature Switches page.",
+    full: "Gated PRZ (geometry ≥ 0.70, no disjoint projections, width ≤ 1.2 ATR) join the Key Level Agent at weight 0.6: PRZ_PROJECTED a target waypoint and a Caution against the side trading into it within 0.75 ATR; D_IN_PRZ and REVERSAL_CONFIRMED a key level only with GMI absorption, a lens B sweep or a 15m CHoCH+ on its side; INVALIDATED and EXPIRED never. record writes what would change on the decision with every gate as off; on applies it. Shown read only: changed on the Master Switch page.",
     source: "harmonic-prz-levels.mjs · key-level-agent.mjs buildKeyLevelsWithHarmonic",
     settings: (g) => [{ k: "HARMONIC_PRZ_LEVEL_MODE", v: swValue(g, "HARMONIC_PRZ_LEVEL_MODE"), where: "fs1_page" }] },
   { id: "harmonic_nav", stage: "council", title: "Harmonic navigator", code: "HARMONIC_NAV_MODE", rule: "Each side read against the 1H, 4H and daily harmonic patterns: with, against or none (PR-H2).",
-    full: "Gated harmonic patterns (the PRZ gate) per side: with = a confirmed reversal in the side's direction, not yet at T2; against = a live reversal zone ahead nearer than the R the side needs. on informs, never blocks: one caution on an against side, one support line for the council on a with side, and the with pattern's T1/T2 as harmonic key levels; no stop is moved. record stamps it with everything as off. Both keep the other arm as a shadow, scored by the ledger step (the shadow is a replay of the same council answer). Shown read only: changed on the Feature Switches page.",
+    full: "Gated harmonic patterns (the PRZ gate) per side: with = a confirmed reversal in the side's direction, not yet at T2; against = a live reversal zone ahead nearer than the R the side needs. on informs, never blocks: one caution on an against side, one support line for the council on a with side, and the with pattern's T1/T2 as harmonic key levels; no stop is moved. record stamps it with everything as off. Both keep the other arm as a shadow, scored by the ledger step (the shadow is a replay of the same council answer). Shown read only: changed on the Master Switch page.",
     source: "harmonic-nav.mjs · decision-engine.mjs harmonicNavShadow",
     settings: (g) => [{ k: "HARMONIC_NAV_MODE", v: swValue(g, "HARMONIC_NAV_MODE"), where: "fs1_page" }] },
 

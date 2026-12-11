@@ -213,7 +213,7 @@ test("LQ5d LENS_LEVEL_READINGS off (the seed's answer): the level moves and the 
   const op = effects(off);
   // The level moves: the heading and its hint as when filled, then the off line in grey and the link to the switch.
   assert.match(op, /Level moves<span tabindex="0" role="note" aria-label="Each row is a protective lock/, "the heading with its hint");
-  assert.match(op, /<span class="min-w-0 text-\[12px\] text-off">Not recorded: LENS_LEVEL_READINGS is off\.<\/span><a href="\/#\/switches" [^>]*>(?:<svg(?:(?!<\/svg>).)*<\/svg>)Feature Switches<\/a>/s, "the off line in grey, the link to Feature switches");
+  assert.match(op, /<span class="min-w-0 text-\[12px\] text-off">Not recorded: LENS_LEVEL_READINGS is off\.<\/span><a href="\/#\/switches" [^>]*>(?:<svg(?:(?!<\/svg>).)*<\/svg>)Master Switch<\/a>/s, "the off line in grey, the link to Master Switch");
   assert.equal((op.match(/href="\/#\/switches"/g) ?? []).length, 1);
   // The skip: not scored, the switch named, in grey; never an outcome colour.
   assert.match(op, /<td[^>]*>skip<\/td>(?:(?!<\/tr>).)*<td[^>]*>1<\/td>(?:(?!<\/tr>).)*class="chip border-white\/10 bg-white\/4 text-fg-2">not scored<\/span><span class="text-muted">LENS_LEVEL_READINGS off<\/span>/s);

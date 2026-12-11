@@ -45,14 +45,14 @@ async function page(d, props = {}) {
 const clean = (html) => assert.doesNotMatch(html, /\bNaN\b|\bundefined\b|\[object Object\]/);
 const count = (s, re) => (s.match(re) ?? []).length;
 
-test("FSU1 NAV: System › Feature Switches right after System Health (NO1), at /#/switches, key switches, icon ToggleRight; the route in PAGES", () => {
+test("FSU1 NAV: System › Master Switch (renamed from Feature Switches, owner 2026-12-11) right after System Health (NO1), at /#/switches, key switches, icon ToggleRight; the route in PAGES", () => {
   const shell = src("components/AppShell.tsx");
   const nav = shell.slice(shell.indexOf("export const NAV_GROUPS"), shell.indexOf("export const NAV ="));
   // N1 (owner 2026-12-05): seven groups; NO1 (owner 2026-12-10): by importance, Feature Switches second in System.
   assert.deepEqual([...nav.matchAll(/\{ title: "([^"]+)"/g)].map((m) => m[1]), ["Command", "Execution", "Technical", "Fundamental", "Analytics", "Intelligence", "System"]);
   const settings = nav.slice(nav.indexOf('{ title: "System"'));
-  assert.deepEqual([...settings.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["System Health", "Feature Switches", "Alerts", "Data Feeds"]);
-  assert.match(settings, /\{ label: "Feature Switches", href: "\/#\/switches", key: "switches", icon: ToggleRight \},\n/);
+  assert.deepEqual([...settings.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["System Health", "Master Switch", "Alerts", "Data Feeds"]);
+  assert.match(settings, /\{ label: "Master Switch", href: "\/#\/switches", key: "switches", icon: ToggleRight \},\n/);
   assert.match(shell, /import \{[^}]*\bToggleRight\b[^}]*\} from "lucide-react";/);
   // Execution: Omega, then Risk Gates (owner 2026-12-02; N1's name).
   const exec = nav.slice(nav.indexOf('{ title: "Execution"'), nav.indexOf('{ title: "Technical"'));
@@ -131,7 +131,7 @@ test("FSU4 the pure view over the fixture: groups in the payload's order, one co
   const html = await page(OWNER);
   clean(html);
   for (const g of OWNER.groups) assert.ok(html.includes(g.label.replace(/&/g, "&amp;")), g.label);
-  for (const t of ["Feature Switches", "System · owner", "3 overrides", "as of 03:40 UTC · 10:40 GMT+7"]) assert.ok(html.includes(t), t);
+  for (const t of ["Master Switch", "System · owner", "3 overrides", "as of 03:40 UTC · 10:40 GMT+7"]) assert.ok(html.includes(t), t);
   for (const r of OWNER.switches) assert.ok(html.includes(r.key) && html.includes(r.label.replace(/'/g, "&#x27;")), r.key);
   assert.ok(!html.includes("sample") && !html.includes("provisional"), "the mockup's sample chip labelled invented data");
   assert.equal(count(html, /role="tooltip"/g), FEATURE_SWITCHES.length, "every row has its tooltip");

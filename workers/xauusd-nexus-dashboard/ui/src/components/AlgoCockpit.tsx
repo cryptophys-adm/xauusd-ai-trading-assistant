@@ -3,7 +3,7 @@
 // instruments (signal, attitude, checks, noise, the open trade's R tape, equity, performance, graduation, the PM
 // shadow's ΔR, the switch rack). No price here: only the chart panel carries prices. The pure helpers are
 // lib/algoCockpit.ts. The rack's one write is a confirmed switch change through lib/featureSwitches.ts postSwitch, the
-// same flow as System › Feature Switches (pages/Switches.tsx).
+// same flow as System › Master Switch (pages/Switches.tsx).
 import { useState, type ReactNode } from "react";
 import clsx from "clsx";
 import { ChevronRight, Lock } from "lucide-react";
@@ -428,13 +428,15 @@ const SIGNAL_OMEGA = (
 
 /**
  * The rack: Algo Labs' own switches, read from the switch store's GET (FS_PATH) on its own poll (`fs` holds a payload
- * still for a render check). A change is confirmed as on System › Feature Switches, then saved through postSwitch, then
- * read again.
+ * still for a render check). A change is confirmed as on System › Master Switch, then saved through postSwitch, then
+ * read again. `master` links to Master Switch when the rack mirrors a master row (Algo Labs' ALGO_LABS_MODE).
  */
-export function SwitchRack({ data, fs, rackOf = switchRackOf, id = "switches", title = "Switches", lead, foot = SIGNAL_OMEGA }: {
+export function SwitchRack({ data, fs, rackOf = switchRackOf, id = "switches", title = "Switches", lead, foot = SIGNAL_OMEGA, master = true }: {
   data: any; fs?: unknown;
   /** Another rack (the War Room's plan switches): the same lines, confirm and write; `lead` and `foot` sit above and below. */
   rackOf?: (fs: unknown, d: any) => { read: boolean; rows: RackRow[] }; id?: string; title?: string; lead?: ReactNode; foot?: ReactNode;
+  /** Show the link to System › Master Switch (false where no row of the rack is a master row). */
+  master?: boolean;
 }) {
   const held = fs !== undefined;
   const poll = usePoll(() => (held ? Promise.resolve(fs) : get(FS_PATH)), held ? 0 : FS_POLL_MS);
@@ -454,7 +456,7 @@ export function SwitchRack({ data, fs, rackOf = switchRackOf, id = "switches", t
     await poll.refresh();
   };
   return (
-    <Inst id={id} title={title} wide right={<a href="/#/switches" className="inline-flex items-center gap-0.5 text-[11px] text-ok hover:underline" data-switches-link>System › Feature Switches<ChevronRight className="h-3 w-3" /></a>}>
+    <Inst id={id} title={title} wide right={master ? <a href="/#/switches" className="inline-flex items-center gap-0.5 text-[11px] text-ok hover:underline" data-switches-link>System › Master Switch<ChevronRight className="h-3 w-3" /></a> : undefined}>
       <div className="flex flex-col" data-rack-read={rack.read ? "yes" : "no"}>
         {lead}
         {rack.rows.map((r) => <RackLine key={r.key} r={r} status={status[r.key]} onChange={change} />)}
