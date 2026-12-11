@@ -280,7 +280,7 @@ test("AC9 the render check registers the cockpit views inside ALGO_LABS_VIEWS; t
 // guard=record (production since #964), and guard went off. The rack now keeps every surface and follows the server's list.
 test("AC10 AL_INTEGRATION keeps every surface on a save, shows the server's surfaces (unknown ones too), and writes in the server's order", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
-  const { FEATURE_SWITCHES, switchRow } = await import("../src/feature-switches.mjs");
+  const { FEATURE_SWITCHES, switchRow, normalizeValue } = await import("../src/feature-switches.mjs");
   const entry = FEATURE_SWITCHES.find((e) => e.key === "AL_INTEGRATION");
   const rackOfRow = (row) => u.switchRackOf({ switches: [row], viewer: { can_control: true } }).rows.find((r) => r.key === "AL_INTEGRATION");
   const opt = (al, s, m) => al.surfaces.find((x) => x.surface === s)?.options.find((o) => o.mode === m)?.value;
@@ -293,7 +293,9 @@ test("AC10 AL_INTEGRATION keeps every surface on a save, shows the server's surf
   assert.equal(opt(al, "pm_shadow", "off"), "guard=record");
   assert.equal(opt(al, "pm_shadow", "on"), "pm_shadow=on,guard=record");
   assert.equal(opt(al, "witness", "record"), "pm_shadow=record,witness=record,guard=record");
-  for (const s of al.surfaces) for (const o of s.options) assert.ok(prod.values.includes(o.value), `${s.surface} ${o.mode}: ${o.value} is a value the server takes`);
+  // The server takes every option: its own write check (normalizeValue, AL_INTEGRATION's grammar), not a membership in
+  // `values`, which lists the grammar's parts rather than every combination.
+  for (const s of al.surfaces) for (const o of s.options) assert.ok(!normalizeValue(entry, o.value).error, `${s.surface} ${o.mode}: ${o.value} is a value the server takes`);
   // The confirm shows the whole resulting value, not just the surface.
   const t = u.rackConfirmText(u.switchesOf({ switches: [prod], viewer: { can_control: true } }).rows[0], { value: opt(al, "pm_shadow", "off") });
   assert.match(t.change, /AL_INTEGRATION: pm_shadow=record,guard=record → guard=record/);

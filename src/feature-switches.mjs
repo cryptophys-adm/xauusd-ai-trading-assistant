@@ -86,8 +86,18 @@ const barOf = (raw, { min, max, step }, fallback) => {
 };
 
 /** AL_INTEGRATION's values: "off" (every surface off) and every canonical surface=mode list (read-only row). */
-const AL_INTEGRATION_VALUES = Object.freeze(AL_INTEGRATION_SURFACES.reduce((acc, k) => acc.flatMap((p) => AL_INTEGRATION_MODES.map((m) => ({ ...p, [k]: m }))), [{}])
-  .map((p) => formatAlIntegration(p) || "off"));
+// Not every combination (3^N, about 143 KB in the payload at seven surfaces): the per-surface grammar, "off" and each
+// surface at each mode that is not off, in surface order. A write is checked by `accepts` (alIntegrationAccepts): any
+// canonical surface=mode list of known surfaces and modes, so every combination stays writable.
+const AL_INTEGRATION_VALUES = Object.freeze(["off", ...AL_INTEGRATION_SURFACES.flatMap((k) => AL_INTEGRATION_MODES.filter((m) => m !== "off").map((m) => `${k}=${m}`))]);
+/** Pure: is `v` an AL_INTEGRATION value the panel may set: "off" or a canonical list (parsed and re-formatted, unchanged)? */
+export function alIntegrationAccepts(v) {
+  if (typeof v !== "string") return false;
+  if (v === "off") return true;
+  const parts = v.split(",");
+  if (parts.some((p) => { const [k, m, ...rest] = p.split("="); return rest.length || !AL_INTEGRATION_SURFACES.includes(k) || !AL_INTEGRATION_MODES.includes(m) || m === "off"; })) return false;
+  return formatAlIntegration(parseAlIntegration(v)) === v;
+}
 
 const entry = (e) => Object.freeze({
   era_switch: false, restarts_mode_evidence: false, emergency_stop: false, read_only: false, worker: "ai", write: "feature-switch", resolve: "env", config_only: [], hold: null, hold_value: "off", zone_hold: null, amd_metrics: null, number: null,
@@ -536,7 +546,7 @@ export const FEATURE_SWITCHES = Object.freeze([
     // stage's on-path ships (al-integration.mjs AL_INTEGRATION_ON_BUILT: `public` since 2026-12-11), and the payload says so (`effective`).
     key: "AL_INTEGRATION", label: "Algo Labs integration (RFC #943)", group: "agents",
     description: "Algo Labs readings beside the live surfaces, each surface=mode (off | record | on, code default off): pm_shadow (stage A) runs Algo Labs' position-management rules as a counterfactual on open Omega positions and stores R only; signal_stamp (stage B) is not built yet; witness (stage C, owner 2026-12-11: no existing weight is replaced) adds Algo Labs' 5m evaluation, from the snapshot its 5m run stores at each bar close, as one more witness card: record stores the card on the decision (decision.al_witness, with its would-be weight and the quorum with it) and changes nothing; on counts it in the quorum at 0.10 (at most 0.10) and scales every other witness by 0.90, replacing no weight, and the council reads it; signal_stamp (stage B) is not built yet. guard (stage G) reads Algo Labs' veto side and hard blocks at the last closed 5m bar and, on, holds that side of the decision before the council (veto only: it never opens a side); levels adds Algo Labs' order blocks, breakers and S&D-confirmed zones, its swing and BOS/CHoCH levels and PDH/PDL to the key levels (from the snapshot its last closed 5m bar stored): record stores them on the decision only, on lets the plans use them for entry, stop and targets like the other sources. public (education only) adds price-free readings (order-block volume, liquidity pools, premium/discount, the opening ranges, the AMD state, swing and internal direction) to the public analysis from the last 5m run's stored snapshot (at most 15 minutes old); at record it computes and logs the fields but the public answer stays unchanged. record never acts. Only guard, levels, witness and public have an on-path; for the other surfaces on behaves exactly like record (pm_shadow never commands Omega); the row's effective field shows it. Unknown surfaces or modes are off.",
-    values: AL_INTEGRATION_VALUES, default_value: "off", config_value: "pm_shadow=record,witness=record,guard=record,levels=record,public=record",
+    values: AL_INTEGRATION_VALUES, accepts: alIntegrationAccepts, default_value: "off", config_value: "pm_shadow=record,witness=record,guard=record,levels=record,public=record",
     read: (raw) => formatAlIntegration(parseAlIntegration(raw)) || "off",
     toEnv: (v) => (v === "off" ? "" : v),
     // The payload's `effective`: the canonical value that runs (the Algo Labs cockpit reads it as the row's value in
@@ -771,7 +781,8 @@ export function normalizeValue(e, value) {
   if (e.number && typeof value === "number" && Number.isFinite(value)) value = String(Math.round(value * 1e6) / 1e6);
   if (typeof value !== "string") return { error: "invalid_value" };
   const v = value.trim().toLowerCase();
-  return e.values.includes(v) ? { value: v } : { error: "invalid_value" };
+  // A row with its own grammar (AL_INTEGRATION: `accepts`) takes any value the grammar accepts; `values` lists its parts.
+  return (typeof e.accepts === "function" ? e.accepts(v) : e.values.includes(v)) ? { value: v } : { error: "invalid_value" };
 }
 
 /**
@@ -781,7 +792,7 @@ export function normalizeValue(e, value) {
 export function validOverride(e, o) {
   if (!e || e.read_only || e.write !== "feature-switch" || !o || typeof o !== "object" || typeof o.value !== "string") return false;
   const v = e.read(o.value);
-  const allowed = isTokens(e) ? true : e.values.includes(v);
+  const allowed = isTokens(e) ? true : typeof e.accepts === "function" ? e.accepts(v) : e.values.includes(v);
   return allowed && envForm(e, v) === o.value;
 }
 

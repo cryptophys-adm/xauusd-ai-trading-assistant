@@ -46,7 +46,7 @@ test("ALL-1 the surface: levels in AL_INTEGRATION, code default off, on-path bui
   assert.equal(row.default_value, "off");
   assert.equal(parseAlIntegration(row.config_value).levels, "record", "wrangler records the levels; on is the owner's flip");
   assert.equal(parseAlIntegration(row.config_value).pm_shadow, "record");
-  assert.ok(row.values.includes("levels=on") && row.values.includes("pm_shadow=record,levels=record"));
+  assert.ok(row.values.includes("levels=on") && row.accepts("pm_shadow=record,levels=record"));
   assert.match(row.description, /levels adds Algo Labs' order blocks/);
   const wrangler = readFileSync(join(ROOT, "wrangler.jsonc"), "utf8");
   assert.equal(alLevelsModeOfWrangler(wrangler), "record", "the wrangler value parses to levels=record");
