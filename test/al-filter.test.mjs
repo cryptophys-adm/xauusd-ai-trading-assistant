@@ -1,6 +1,7 @@
 // AL_INTEGRATION surface `filter` (src/al-filter.mjs, src/al-filter-snapshot.mjs): the owner's all-agree checklist per
 // decision side. off and record are today's decision byte for byte (record adds only decision.al_filter); on holds a
 // side that is not all-pass with the al_filter check and never opens one; closed bars only, no lookahead; price-free.
+import { parseAlIntegration } from "../src/al-integration.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -25,16 +26,17 @@ const DAY = 86_400_000, M15 = 900_000, M5 = 300_000, H = 3_600_000;
 const RFC2C_OFF = { SL_LIQUIDITY_BUFFER_MODE: "off", LIMIT_FIRST_DISCIPLINE_MODE: "off", SCALP_HORIZON_WEIGHTS_MODE: "off", ORB_REGIME_ROUTER_MODE: "off" };
 
 test("AF-1 the surface: filter in AL_INTEGRATION, code default off, wrangler record, on-path built; +al_filter@1 under on only; both hashes as pinned", () => {
-  assert.deepEqual([...AL_INTEGRATION_SURFACES], ["pm_shadow", "signal_stamp", "witness", "guard", "filter"]);
+  // The full list is pinned in ALI0-1 and ALS-2; here only this surface's place in it.
+  assert.ok(AL_INTEGRATION_SURFACES.includes("filter"));
   assert.ok(AL_INTEGRATION_ON_BUILT.includes("filter"));
   assert.deepEqual([af.alFilterMode({}), af.alFilterMode({ AL_INTEGRATION: "filter=record" }), af.alFilterMode({ AL_INTEGRATION: "guard=record, filter=ON" }), af.alFilterMode({ AL_INTEGRATION: "filter=maybe" })], ["off", "record", "on", "off"]);
   assert.deepEqual(alIntegrationEffective("filter=on").filter, { requested: "on", effective: "on", on_path_built: true, note: null });
   const row = switchByKey("AL_INTEGRATION");
   assert.equal(row.default_value, "off");
-  assert.equal(row.config_value, "pm_shadow=record,guard=record,filter=record");
-  assert.ok(row.values.includes("filter=on") && row.values.includes("pm_shadow=record,guard=record,filter=record"));
+  assert.equal(parseAlIntegration(row.config_value).filter, "record");
+  assert.ok(row.values.includes("filter=on") && row.values.includes(row.config_value));
   const w = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8").match(/^\s*"AL_INTEGRATION":\s*"([^"]*)"/m);
-  assert.equal(w?.[1], "pm_shadow=record,guard=record,filter=record");
+  assert.equal(w?.[1], row.config_value, "wrangler and the FS row agree (FS-1)");
   assert.equal(af.alFilterMode({ AL_INTEGRATION: w[1] }), "record", "wrangler records; on is the owner's flip");
   // MS2's rule version: on adds "+al_filter@1"; off and record add nothing.
   assert.equal(ruleVersionOf({ AL_INTEGRATION: "filter=record" }), ruleVersionOf({}));
