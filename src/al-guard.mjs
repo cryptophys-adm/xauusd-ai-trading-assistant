@@ -26,10 +26,12 @@
 // SELL decided now would have met. "on": the holds join the guardrails before the council. "off": nothing is read or
 // written.
 //
+// The snapshot is built in src/al-guard-snapshot.mjs, which only the Algo Labs run imports: this module, which the
+// decision engine imports, reaches no Algo Labs engine or detector (test HPM-4).
+//
 // Hash impact: none. The decision engine and Algo Labs are outside ENGINE_CODE (src/ledger-omega4.mjs), and v4 replays
 // each recorded signal, so ENGINE_CODE_HASH and ENGINE_BEHAVIOUR_HASH do not move at any mode.
 import { alIntegrationMode } from "./al-integration.mjs";
-import { evaluateSevenValidators } from "./algo-labs-engine.mjs";
 
 export const AL_GUARD_SNAPSHOT_KEY = "al:guard:snapshot:v1";
 export const AL_GUARD_SCHEMA = "cryptophys.al-guard.v1";
@@ -45,34 +47,9 @@ const SIDES = ["long", "short"];
 const sideWord = (k) => (k === "long" ? "BUY" : "SELL");
 const isSide = (s) => s === "BUY" || s === "SELL";
 const finite = (x) => typeof x === "number" && Number.isFinite(x);
-const strs = (a) => (Array.isArray(a) ? a.filter((x) => typeof x === "string" && x).map((x) => x.slice(0, 64)).slice(0, 8) : []);
 
 /** The guard surface's mode ("off" | "record" | "on"). */
 export const alGuardMode = (env) => alIntegrationMode(env, "guard");
-
-/**
- * Pure: the price-free snapshot of one Algo Labs 5m run. `barCloseMs`: the close of the newest closed 5m bar the run read.
- * `frame5m` and `validatorsCtx`: the run's own frame and validator context (no new frame is built); the hard blocks are
- * evaluated per side from them. Null without a bar close.
- */
-export function alGuardSnapshotFrom({ evalRes = null, frame5m = null, validatorsCtx = null, barCloseMs = null, now = Date.now() } = {}) {
-  if (!finite(barCloseMs)) return null;
-  const blocksFor = (dir) => {
-    if (!frame5m || frame5m.available !== true) return null;
-    try { return strs(evaluateSevenValidators(dir, frame5m, validatorsCtx ?? {}).hard_blocks); } catch { return null; }
-  };
-  const buy = blocksFor(1);
-  const sell = blocksFor(-1);
-  return {
-    schema: AL_GUARD_SCHEMA,
-    bar_close_ms: barCloseMs,
-    at_ms: now,
-    veto_side: isSide(evalRes?.veto_side) ? evalRes.veto_side : null,
-    // Null for a side: the frame was unavailable, so the validators could not be read (not "no block").
-    hard_blocks: { BUY: buy, SELL: sell },
-    reason: typeof evalRes?.reason === "string" ? evalRes.reason.slice(0, 80) : null,
-  };
-}
 
 /** Pure: the ring with `snap` added (one per bar close, newest last, at most AL_GUARD_RING). */
 export function alGuardRingWith(ring, snap) {
@@ -133,6 +110,8 @@ export function alGuardChecks(snap, { closeMs = null } = {}) {
     age_ms: finite(closeMs) ? closeMs - snap.bar_close_ms : null,
     veto_side: veto,
     hard_blocks: hb,
+    validators: snap.validators ?? null,
+    htf: snap.htf ?? null,
     held: { long: checks.long.map((c) => c.id), short: checks.short.map((c) => c.id) },
     checks,
   };
@@ -170,6 +149,9 @@ export function alGuardStamp(r, { mode, stance } = {}) {
     age_s: finite(r.age_ms) ? Math.round(r.age_ms / 1000) : null,
     veto_side: r.veto_side ?? null,
     hard_blocks: r.hard_blocks ?? { BUY: null, SELL: null },
+    // Record only: the reading at this decision (validator flags per side, HTF direction and P/E/D), for measurement.
+    validators: r.validators ?? null,
+    htf: r.htf ?? null,
     held: r.held ?? { long: [], short: [] },
     // A BUY or SELL decided while the guard holds its side (record; under "on" that side is closed before the council).
     would_hold: k && r.held?.[k]?.length ? r.held[k] : null,

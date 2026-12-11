@@ -8,6 +8,7 @@ import * as de from "../src/decision-engine.mjs";
 import * as ea from "../src/ea-signal.mjs";
 import * as oe from "../src/omega-engine.mjs";
 import * as ag from "../src/al-guard.mjs";
+import { alGuardSnapshotFrom } from "../src/al-guard-snapshot.mjs";
 import { AL_INTEGRATION_SURFACES, AL_INTEGRATION_ON_BUILT, alIntegrationEffective, alIntegrationEffectiveValue } from "../src/al-integration.mjs";
 import { switchByKey } from "../src/feature-switches.mjs";
 import { checkWords } from "../src/decision-text.mjs";
@@ -44,22 +45,22 @@ const healthy = { lensB: { measured: true }, amd: { phase: "ACCUMULATION", direc
 
 test("ALG-2 the snapshot: veto_side as Algo Labs gives it, hard blocks per side from the run's own frame; price-free", () => {
   const at = Date.UTC(2026, 11, 11, 10, 15);
-  const none = ag.alGuardSnapshotFrom({ evalRes: { reason: "no_5m_ob_volume_signal" }, frame5m: frame, validatorsCtx: healthy, barCloseMs: at, now: at + 8_000 });
+  const none = alGuardSnapshotFrom({ evalRes: { reason: "no_5m_ob_volume_signal" }, frame5m: frame, validatorsCtx: healthy, barCloseMs: at, now: at + 8_000 });
   assert.deepEqual([none.veto_side, none.hard_blocks], [null, { BUY: [], SELL: [] }]);
-  const veto = ag.alGuardSnapshotFrom({ evalRes: { veto_side: "SELL", reason: "counter_trend_bullish_divergence_veto_only" }, frame5m: frame, validatorsCtx: healthy, barCloseMs: at });
+  const veto = alGuardSnapshotFrom({ evalRes: { veto_side: "SELL", reason: "counter_trend_bullish_divergence_veto_only" }, frame5m: frame, validatorsCtx: healthy, barCloseMs: at });
   assert.equal(veto.veto_side, "SELL");
   // Liquidity Lens B unhealthy holds both sides.
-  const lens = ag.alGuardSnapshotFrom({ evalRes: {}, frame5m: frame, validatorsCtx: { ...healthy, lensB: { spread_spike: true } }, barCloseMs: at });
+  const lens = alGuardSnapshotFrom({ evalRes: {}, frame5m: frame, validatorsCtx: { ...healthy, lensB: { spread_spike: true } }, barCloseMs: at });
   assert.deepEqual(lens.hard_blocks, { BUY: ["liquidity:lens_b_health_block"], SELL: ["liquidity:lens_b_health_block"] });
   // An active manipulation sweeping down (direction -1): the SELL chases it and is held; the BUY (aligned) is caution only.
-  const amd = ag.alGuardSnapshotFrom({ evalRes: {}, frame5m: frame, validatorsCtx: { ...healthy, amd: { phase: "MANIPULATION_ACTIVE", direction: 1 } }, barCloseMs: at });
+  const amd = alGuardSnapshotFrom({ evalRes: {}, frame5m: frame, validatorsCtx: { ...healthy, amd: { phase: "MANIPULATION_ACTIVE", direction: 1 } }, barCloseMs: at });
   assert.deepEqual(amd.hard_blocks, { BUY: [], SELL: ["amd:amd_manipulation_chasing_sweep"] });
-  const amdUnknown = ag.alGuardSnapshotFrom({ evalRes: {}, frame5m: frame, validatorsCtx: { ...healthy, amd: { phase: "MANIPULATION_ACTIVE", direction: 0 } }, barCloseMs: at });
+  const amdUnknown = alGuardSnapshotFrom({ evalRes: {}, frame5m: frame, validatorsCtx: { ...healthy, amd: { phase: "MANIPULATION_ACTIVE", direction: 0 } }, barCloseMs: at });
   assert.deepEqual(amdUnknown.hard_blocks, { BUY: ["amd:amd_manipulation_active"], SELL: ["amd:amd_manipulation_active"] });
   // No frame: the validators were not read (null), which is not "no block".
-  assert.deepEqual(ag.alGuardSnapshotFrom({ evalRes: {}, frame5m: { available: false }, barCloseMs: at }).hard_blocks, { BUY: null, SELL: null });
-  assert.equal(ag.alGuardSnapshotFrom({ evalRes: { veto_side: "BUY" } }), null, "no bar close: no snapshot");
-  assert.equal(ag.alGuardSnapshotFrom({ evalRes: { veto_side: "LONG" }, barCloseMs: at }).veto_side, null);
+  assert.deepEqual(alGuardSnapshotFrom({ evalRes: {}, frame5m: { available: false }, barCloseMs: at }).hard_blocks, { BUY: null, SELL: null });
+  assert.equal(alGuardSnapshotFrom({ evalRes: { veto_side: "BUY" } }), null, "no bar close: no snapshot");
+  assert.equal(alGuardSnapshotFrom({ evalRes: { veto_side: "LONG" }, barCloseMs: at }).veto_side, null);
   for (const s of [none, veto, lens, amd]) assert.doesNotMatch(JSON.stringify(s), PRICE_LIKE);
 });
 
@@ -118,7 +119,7 @@ test("ALG-4 veto only: on closes the held side with a named check and never open
 
 test("ALG-5 the store: off reads and writes nothing; record and on keep the ring at its KV key", async () => {
   const close = Date.UTC(2026, 11, 11, 10, 15);
-  const snap = ag.alGuardSnapshotFrom({ evalRes: { veto_side: "BUY" }, frame5m: frame, validatorsCtx: healthy, barCloseMs: close });
+  const snap = alGuardSnapshotFrom({ evalRes: { veto_side: "BUY" }, frame5m: frame, validatorsCtx: healthy, barCloseMs: close });
   let puts = 0, gets = 0;
   const store = new Map();
   const kvSpy = { get: async (k) => { gets += 1; return store.get(k) ?? null; }, put: async (k, v) => { puts += 1; store.set(k, v); } };

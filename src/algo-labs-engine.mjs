@@ -184,6 +184,17 @@ function selectPrimary5mSignal(frame5m, rules) {
 }
 
 /** Evaluates MTF alignment & whether counter-trend 5m Divergence is at a valid 15m/1H extreme (AL-D5a). */
+/** Pure, price-free: the 15m and 1H swing direction and dealing-range position (pd_pct, 0 to 100) the MTF hierarchy reads. */
+export function htfReadingOf(frame15m, frame1h) {
+  const num = (x) => (typeof x === "number" && Number.isFinite(x) ? x : null);
+  return {
+    dir_15m: num(frame15m?.trend?.swing_dir),
+    dir_1h: num(frame1h?.trend?.swing_dir),
+    pd_15m: num(frame15m?.dealing_range?.pd_pct),
+    pd_1h: num(frame1h?.dealing_range?.pd_pct),
+  };
+}
+
 function evaluateMtfHierarchy(dir, isDivergence, frame15m, frame1h, validators, rules) {
   const d15 = frame15m?.trend?.swing_dir ?? 0;
   const d1h = frame1h?.trend?.swing_dir ?? 0;
@@ -706,6 +717,10 @@ export function evaluateAlgoLabs5m(input = {}, env = {}) {
     formation_buy_pct: candidate.z.formation_buy_pct,
     retest_buy_pct: candidate.z.retest_buy_pct,
     rel_vol_ratio: candidate.z.rel_vol_ratio,
+    // Record only (the paper trade's entry_snapshot, src/algo-labs-entry-snapshot.mjs): the formation bar's volume source
+    // and the HTF swing direction and dealing-range position the MTF hierarchy read. Nothing decides on them here.
+    formation_source: candidate.z.formation_source ?? null,
+    htf: htfReadingOf(input.frame15m ?? null, input.frame1h ?? null),
     risk_multiplier: effRiskMult,
     risk_pct: riskPct,
     mtf,
