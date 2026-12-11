@@ -92,10 +92,18 @@ test("ALS-2: AL_INTEGRATION is writable, and on is record in effect until a stag
   assert.deepEqual(eff.signal_stamp, { requested: "off", effective: "off", on_path_built: false, note: null });
   assert.deepEqual(alIntegrationEffectiveOf({ AL_INTEGRATION: "pm_shadow=on" }), alIntegrationEffective("pm_shadow=on"));
   // The panel row states requested and effective side by side.
-  const row = switchRow(e, { value: "pm_shadow=on", source: "override" });
-  assert.equal(row.value, "pm_shadow=on");
-  assert.equal(row.effective.pm_shadow.effective, "record");
-  assert.equal(switchRow(e, { value: "off", source: "default" }).effective.pm_shadow.effective, "off");
+  // `effective` is the canonical value that runs (the cockpit's rack reads it as a string, as it reads `value`);
+  // `effective_surfaces` gives the per-surface detail.
+  const row = switchRow(e, { value: "pm_shadow=on,witness=record", source: "override" });
+  assert.equal(row.value, "pm_shadow=on,witness=record");
+  assert.equal(row.effective, "pm_shadow=record,witness=record");
+  assert.equal(row.effective_surfaces.pm_shadow.note, "record (on-path not built)");
+  const off = switchRow(e, { value: "off", source: "default" });
+  assert.equal(off.effective, "off");
+  assert.equal(off.effective_surfaces.pm_shadow.effective, "off");
+  assert.equal(switchRow(e, { value: "pm_shadow=record", source: "config" }).effective, "pm_shadow=record", "no drift when nothing is on");
+  // The other two rows carry no effective field: the rack falls back to their value.
+  assert.equal("effective" in switchRow(switchByKey("ALGO_LABS_MODE"), { value: "paper", source: "config" }), false);
   // "on" behaves exactly like "record": every reader of a surface's mode only tells off from not-off.
   assert.equal(alIntegrationMode({ AL_INTEGRATION: "pm_shadow=on" }, "pm_shadow"), "on");
   const src = new URL("../src/", import.meta.url);

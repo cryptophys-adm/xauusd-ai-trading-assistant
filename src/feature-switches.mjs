@@ -18,7 +18,7 @@
 // override is copied onto env as any other, and the copy names the keys it overrode (FEATURE_SWITCH_OVERRIDDEN), so the
 // order owner override > auto-revert > env is decided from the resolved env alone.
 
-import { parseAlIntegration, formatAlIntegration, alIntegrationEffective, AL_INTEGRATION_SURFACES, AL_INTEGRATION_MODES } from "./al-integration.mjs";
+import { parseAlIntegration, formatAlIntegration, alIntegrationEffective, alIntegrationEffectiveValue, AL_INTEGRATION_SURFACES, AL_INTEGRATION_MODES } from "./al-integration.mjs";
 import { PM_LINE_IDS } from "./pm-line-breaker.mjs";
 import { STRATEGY_VETO_IDS } from "./strategy-engine.mjs";
 
@@ -539,8 +539,10 @@ export const FEATURE_SWITCHES = Object.freeze([
     values: AL_INTEGRATION_VALUES, default_value: "off", config_value: "pm_shadow=record",
     read: (raw) => formatAlIntegration(parseAlIntegration(raw)) || "off",
     toEnv: (v) => (v === "off" ? "" : v),
-    // The payload's `effective`: per surface { requested, effective, on_path_built, note }.
-    effective: (value) => alIntegrationEffective(value === "off" ? "" : value)
+    // The payload's `effective`: the canonical value that runs (the Algo Labs cockpit reads it as the row's value in
+    // force); `effective_surfaces`: per surface { requested, effective, on_path_built, note }.
+    effective: (value) => alIntegrationEffectiveValue(value === "off" ? "" : value),
+    effective_surfaces: (value) => alIntegrationEffective(value === "off" ? "" : value)
   }),
   entry({
     // PR-G2.1: src/decision-engine.mjs councilSkipBlockedEnabled.
@@ -855,6 +857,7 @@ export function switchRow(e, { value, source, config_value = null, set_by = null
     era_switch: e.era_switch, restarts_mode_evidence: e.restarts_mode_evidence, emergency_stop: e.emergency_stop, read_only: e.read_only, write: e.write,
     // Algo Labs cockpit: a row whose requested value can differ from what runs (AL_INTEGRATION) states both.
     ...(typeof e.effective === "function" ? { effective: e.effective(value) } : {}),
+    ...(typeof e.effective_surfaces === "function" ? { effective_surfaces: e.effective_surfaces(value) } : {}),
     // PR-G2.1: a number row's bounds and step, for a slider (its `values` already list every step as text).
     ...(e.number ? { number: { ...e.number } } : {})
   };

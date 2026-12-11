@@ -60,3 +60,9 @@ export function alIntegrationEffective(raw) {
 export function alIntegrationEffectiveOf(env) {
   return alIntegrationEffective(rawOf(env));
 }
+
+/** Pure: the canonical value that runs ("pm_shadow=record"; "off" when every surface is off): requested "on" without a built on-path reads "record". */
+export function alIntegrationEffectiveValue(raw) {
+  const eff = alIntegrationEffective(raw);
+  return formatAlIntegration(Object.fromEntries(AL_INTEGRATION_SURFACES.map((k) => [k, eff[k].effective]))) || "off";
+}

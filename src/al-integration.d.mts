@@ -9,3 +9,4 @@ export const AL_INTEGRATION_ON_BUILT: readonly string[];
 export type AlIntegrationSurfaceState = { requested: "off" | "record" | "on"; effective: "off" | "record" | "on"; on_path_built: boolean; note: string | null };
 export function alIntegrationEffective(raw: unknown): Record<"pm_shadow" | "signal_stamp" | "witness", AlIntegrationSurfaceState>;
 export function alIntegrationEffectiveOf(env: unknown): Record<"pm_shadow" | "signal_stamp" | "witness", AlIntegrationSurfaceState>;
+export function alIntegrationEffectiveValue(raw: unknown): string;
