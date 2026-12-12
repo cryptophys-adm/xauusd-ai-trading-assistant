@@ -399,3 +399,24 @@ test("SC18 Aether: its 2 rows (a small page, so a card) under the header panel, 
   const viewer = await html({ d: FS1_VIEWER, keys });
   assert.ok(!viewer.includes('role="switch"') && !viewer.includes('role="group"'), "a viewer gets no control");
 });
+
+test("SC19 Strategy Agents: its 3 rows (a small page, so a card) under the registry panel, at one place; all left Master Switch", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const p = read("workers/xauusd-nexus-dashboard/ui/src/pages/Strategy.tsx");
+  assert.match(p, /import SwitchCard from "\.\.\/components\/SwitchCard";/);
+  assert.equal(p.match(/<SwitchCard /g).length, 1);
+  // In the page's one return, between the registry panel and the latest decision.
+  assert.match(p, /reload=\{\(\) => setArmTick\(\(t\) => t \+ 1\)\} \/>\}\n      <\/Panel>\n\n      <SwitchCard page="strategy" id="strategy-switches" title="Switches" \/>\n\n      <Panel title="Latest decision"/);
+  const keys = ["STRATEGY_AGENTS_LIVE", "AGENT_POLICY_MODE", "AGENT_VETO_RULE"];
+  assert.deepEqual(u.homeKeys("strategy"), keys);
+  assert.ok(keys.length < 8, "a card: under 8 rows and one card");
+  for (const k of keys) {
+    assert.equal(u.onMaster(k), false, k);
+    assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === k), k);
+  }
+  const owner = await html({ d: FS1, keys });
+  assert.match(owner, /data-switch-card="STRATEGY_AGENTS_LIVE,AGENT_POLICY_MODE,AGENT_VETO_RULE"/);
+  for (const k of keys) assert.match(owner, new RegExp(`aria-label="[^"]*\\(${k}\\)`), `${k} has its control`);
+  const viewer = await html({ d: FS1_VIEWER, keys });
+  assert.ok(!viewer.includes('role="switch"') && !viewer.includes('role="group"'), "a viewer gets no control");
+});
