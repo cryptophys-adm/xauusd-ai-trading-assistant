@@ -56,7 +56,8 @@ export function modeProbationMode(env) {
 // WITNESS_RULE_TOKEN) and the evidence restarts at the deploy. No switch: every version from now carries it. SW2 (the Macro
 // and Technical cards) moves it again: "+witness_rule@sw2".
 // KEY_LEVEL_SET (src/key-level-set.mjs): "smc_ict" changes every mode's entries and targets, so it adds
-// "+key_level_set:smc_ict" and the evidence restarts; "all" and "record" (no decision changes) add nothing.
+// "+key_level_set:smc_ict" and the evidence restarts; "all" and "record" (no decision changes) add nothing. "algo_labs"
+// (src/kls-algo-labs.mjs) moves every mode's TP1: "+key_level_set:algo_labs".
 // SW3 step 2 (TECH_CONFLUENCE_MODE "on"): the Technical lean moves with the confluence, unevenly across the modes, so the
 // version adds "+tech_confluence@v1" before the witness rule and the evidence restarts; off and record add nothing.
 // SW3 3b-2 (TC_STRATEGY_MODE "on"): the strategy arm's pick and plan placement move, so "+tc_strategy@v1" restarts the evidence.
