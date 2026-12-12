@@ -264,8 +264,6 @@ test("PCG-8 the mode shadows: on's side-independent holds (kill, pause, blackout
   assert.ok(rows.every((r) => r.stance === "WAIT"), "no mode trades through a blackout");
   assert.ok(rows.filter((r) => r.mode !== "range").every((r) => String(r.reason).includes("pre_blackout")), "held by the blackout's check");
   assert.ok(rows.every((r) => !String(r.reason ?? "").includes("pre_arm")), "the arm is the live mode's own: left to each mode's decide");
-  // MS3 (#841): with the council skipped, the full shadow records keep the held check, failed.
-  const full = de.shadowModeDecisions({ loaded, assessment, council: { answer: null, skipped: true }, env, now, full: true, preGates: held });
-  assert.ok(full.filter((r) => r.mode !== "range").every((r) => JSON.stringify(r.record).includes("!pre_blackout")), "recorded as a failed check");
-  assert.ok(full.filter((r) => r.mode !== "range").every((r) => r.stance === "WAIT" && r.reason === "council_skipped" && r.trade === null), "WAIT council_skipped, as any skipped bar");
+  // MS3's full record (mode_shadow_record) was dropped on 2026-12-12 (owner: "Setuju semua"): a skipped council's bar
+  // computes no shadow pass at all, so there is no record to carry the held check.
 });
