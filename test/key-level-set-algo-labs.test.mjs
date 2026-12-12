@@ -343,7 +343,7 @@ test("KLA-10 isolation and hashes: the pick imports only the snapshot reader and
   assert.ok(seen.has(src("kls-algo-labs.mjs")));
   for (const f of ["al-levels-snapshot.mjs", "algo-labs-engine.mjs", "algo-structure-frame.mjs", "algo-labs-view.mjs"]) assert.equal(seen.has(src(f)), false, f);
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
-  assert.equal(ENGINE_CODE_HASH, "e240305dbe396d20e05e8793fd0c69df0edfcda7afb5acf8bcae2e8ab195672c");
+  assert.equal(ENGINE_CODE_HASH, "c4460dcd850eb47a3aec264e7772d2e5f5b8773e9ed906ff3c66d16169582d92");
   assert.equal(ENGINE_BEHAVIOUR_HASH, "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4");
   for (const f of ["ea-signal", "omega-engine", "omega-broker", "position-manager", "limit-council"]) assert.doesNotMatch(readFileSync(src(`${f}.mjs`), "utf8"), /kls-algo-labs|algo_labs/, f);
 });

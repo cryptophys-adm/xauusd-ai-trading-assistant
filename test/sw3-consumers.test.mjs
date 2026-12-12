@@ -40,5 +40,7 @@ test("SW3C-2 FS1 reads what the consumers read: envRawOf and the row's source ag
 test("SW3C-3 wrangler: every consumer at record through SW3_CONSUMERS, none of the four own vars, and the AI Worker under 128 text bindings", () => {
   const v = vars();
   for (const [key, f] of Object.entries(MODES)) { assert.equal(key in v, false, key); assert.equal(f(v), "record", key); }
-  assert.ok(Object.keys(v).length <= 86, `vars ${Object.keys(v).length}`);
+  // TP_PARTIAL_1R_MODE (owner 2026-12-12: wrangler "record") is the 87th after the #1005 cleanup (86): 87 vars + 2 deploy
+  // --var + 12 secrets = 101 of Cloudflare's 128 (test/text-binding-budget.test.mjs TB-1 and TB-3 keep the hard limit).
+  assert.ok(Object.keys(v).length <= 87, `vars ${Object.keys(v).length}`);
 });

@@ -1177,6 +1177,29 @@
       "write": "feature-switch"
     },
     {
+      "key": "TP_PARTIAL_1R_MODE",
+      "label": "Partial 1R + break-even + trail",
+      "description": "on: on each Omega position, once price is 1R past the entry (R = the stop distance at entry), Omega closes half the volume once and moves the stop to break-even after the round-trip costs; the rest runs to the original target under the existing trail. Only when the lot splits (at least 0.02 lots, half on the broker's volume step and at least its minimum); at most once per position, also after a restart. The first partial owns the position: a TP ladder partial before or at the same moment stands it down, and after it the ladder takes no more partials on that position (its stop locks go on). Turning it on starts a new Omega parity era. record: Omega and the Position Manager are unchanged; the Signal Ledger's v4 replay stamps each Omega position with whether it touched 1R, when, what the partial would have made in R beside the actual R, whether the lot could split and whether the break-even stop would have been hit (R and times only). off: nothing is computed.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "config",
+      "config_value": "record",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
       "key": "SCALP_HORIZON_WEIGHTS_MODE",
       "label": "Scalp horizon weights (RFC2c)",
       "description": "In scalp mode the Daily room's witness weight never exceeds the 15m room's (the excess is dropped and the quorum renormalises). record stores the capped weights and the quorum they would give, and whether either side's quorum check would change; off computes nothing.",

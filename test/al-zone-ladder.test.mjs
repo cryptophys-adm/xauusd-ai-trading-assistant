@@ -370,7 +370,7 @@ test("ZL-12 record only: no order path, ENGINE hashes unchanged, no new binding,
     assert.doesNotMatch(code, re, String(re));
   }
   assert.equal(crypto.createHash("sha256").update(engineCodeSource()).digest("hex"), ENGINE_CODE_HASH);
-  assert.ok(ENGINE_CODE_HASH.startsWith("e240305d"));
+  assert.ok(ENGINE_CODE_HASH.startsWith("c4460dcd"));
   assert.ok(ENGINE_BEHAVIOUR_HASH.startsWith("88a589e8"));
   const view = readFileSync(new URL("../src/algo-labs-view.mjs", import.meta.url), "utf8");
   const cron = view.slice(view.indexOf("export async function runAlgoLabsPaperCron"), view.indexOf("export async function runAlgoLabsTickCheck"));

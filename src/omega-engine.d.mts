@@ -50,9 +50,18 @@ export function planIntents(input?: {
   modeRisk?: { mode: string; scale: number } | null;
   /** CDG: the learned confidence-drop gate in force (src/cd-gate.mjs), only while cd_gate is "on". */
   cdGate?: { cells: Record<string, { pass?: boolean; n?: number; lift?: number | null }> };
-}): { intents: Record<string, any>[]; notes: { code: string }[]; pm_dropped: { id: string; reason: string }[]; cd_gate?: Record<string, any>[]; entry_request?: Record<string, any> | null; limit_used?: string[]; limit_dropped?: { id: string; reason: string }[]; fill_checks?: { ticket: number; guard: string | null }[] };
+  /** TP_PARTIAL_1R_MODE (src/tp-partial-1r.mjs): only "on" acts (the 1R partial and its break-even); off and record: today's plan. */
+  tpPartial1r?: "off" | "record" | "on";
+}): { intents: Record<string, any>[]; notes: { code: string }[]; pm_dropped: { id: string; reason: string }[]; cd_gate?: Record<string, any>[]; partial_1r?: { ticket: number; status: string; reason?: string; volume?: number; break_even?: boolean }[]; entry_request?: Record<string, any> | null; limit_used?: string[]; limit_dropped?: { id: string; reason: string }[]; fill_checks?: { ticket: number; guard: string | null }[] };
 export function rolloverQuarantineUtc(nowMs?: number): string;
-export function manageIntents(input?: { positions?: any[]; sym?: any; settings?: any; signal?: any; side?: string | null; recentIntentIds?: string[]; skipTickets?: unknown[]; stops?: Record<string, number[]>; gates?: Record<string, Record<string, any>> }): Array<Record<string, any>>;
+export function manageIntents(input?: { positions?: any[]; sym?: any; settings?: any; signal?: any; side?: string | null; recentIntentIds?: string[]; skipTickets?: unknown[]; stops?: Record<string, number[]>; gates?: Record<string, Record<string, any>>; partial1r?: "off" | "record" | "on"; partial1rLog?: Record<string, any>[] | null }): Array<Record<string, any>>;
+// TP_PARTIAL_1R_MODE "on": the 1R partial, its lot rule and its once-per-ticket ids.
+export const TP_PARTIAL_1R_RULE: Readonly<{ at_r: number; share: number; min_lot: number }>;
+export function partial1rId(ticket: number | string): string;
+export function partial1rBeId(ticket: number | string): string;
+export function partial1rFired(recentIds: Iterable<string> | null | undefined, ticket: number | string): boolean;
+export function partial1rLot(volume: unknown, sym?: Record<string, any>): { feasible: boolean; volume: number | null };
+export function partial1rPlan(input: { position: Record<string, any>; sym?: Record<string, any>; meta?: Record<string, any> | null; recent?: Iterable<string>; other?: string | null; beLockPx?: number | null; costPx?: number | null; buffer?: number }): { partial: Record<string, any> | null; sl: number | null; status: "done" | "stood_down" | "skipped" | "waiting" | "fired"; reason: string | null };
 export const STOP_COMMAND_MS: number;
 export function commandedStops(rows?: Array<{ payload?: unknown; status?: string; result?: unknown }>): Record<string, number[]>;
 export function withCommandedStop<T extends Record<string, any>>(p: T, stops?: Record<string, number[]>): T;
