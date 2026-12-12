@@ -308,6 +308,22 @@ test("WC12 Algo Labs (owner 2026-12-12): the four record stamps per bar, read on
   assert.deepEqual(cells("levels"), { zones: ["4", "plain"], "S&D": ["1", "plain"], structure: ["3", "plain"] });
   assert.deepEqual(cells("witness"), { available: ["yes", "ok"], applied: ["no", "off"], lean: ["▲ bullish", "bull"], "would change": ["no", "ok"] });
   assert.deepEqual(cells("filter"), { "▲ BUY": ["fails zone, targets", "late"], "▼ SELL": ["fails MTF, veto and blocks, validators, macro", "late"] });
+  // Since #994 an unread (null) item is skipped: only an item read false fails, nulls read "N unread, skipped", and
+  // all_pass null (no item read) reads "—". The row's title says so.
+  const allTrue = Object.fromEntries("abcdefghijkl".split("").map((x) => [x, true]));
+  const nf = (over) => Object.fromEntries(u.alStampsOf({ al_filter: { ...AL.al_filter, ...over } }).rows.find((r) => r.key === "filter").cells.map((c) => [c.k, [c.v, c.tone, c.title]]));
+  const skip = nf({ items: { BUY: { ...AL.al_filter.items.BUY, g: null, h: null }, SELL: { ...allTrue, h: null } }, all_pass: { BUY: false, SELL: true }, nulls: { BUY: 2, SELL: 1 } });
+  assert.deepEqual(skip["▲ BUY"].slice(0, 2), ["fails zone, targets · 2 unread, skipped", "late"], "news and macro unread: skipped, not failing");
+  assert.equal(skip["▲ BUY"][2], "The BUY checklist fails: zone, targets (2 unread, skipped).");
+  assert.deepEqual(skip["▼ SELL"].slice(0, 2), ["all pass · 1 unread, skipped", "ok"]);
+  assert.equal(skip["▼ SELL"][2], "Every SELL item read passes (1 unread, skipped).");
+  const counted = nf({ items: { BUY: { ...allTrue, k: null }, SELL: { ...allTrue, a: false } }, all_pass: { BUY: true, SELL: false }, nulls: undefined });
+  assert.deepEqual([counted["▲ BUY"][0], counted["▼ SELL"][0]], ["all pass · 1 unread, skipped", "fails MTF"], "no nulls stamped: counted from the items");
+  const none = nf({ items: { BUY: Object.fromEntries("abcdefghijkl".split("").map((x) => [x, null])), SELL: allTrue }, all_pass: { BUY: null, SELL: true }, nulls: { BUY: 12, SELL: 0 } });
+  assert.deepEqual([none.BUY[0], none["▼ SELL"][0]], ["—", "all pass"], "nothing read on a side: —");
+  const ftitle = a.rows.find((r) => r.key === "filter").title;
+  assert.match(ftitle, /a side with a failing item is held; unread items are skipped/);
+  assert.doesNotMatch(ftitle, /not all-pass/);
   // Under on: the guard's would-hold, its applied cell, the levels joined; a snapshot not read says so.
   const on = u.alStampsOf({ stance: "SELL", al_guard: { ...AL.al_guard, mode: "on", would_hold: ["al_veto_side"], applied: true }, al_levels: { ...AL.al_levels, mode: "on", joined: 2 },
     al_filter: { ...AL.al_filter, available: false }, al_witness: { ...AL.al_witness, mode: "on", applied: true } });

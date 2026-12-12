@@ -316,15 +316,23 @@ export function alStampsOf(e: any): AlStamps {
         title: `Replayed stance without it ${replay.without ?? "—"}, with it ${replay.with ?? "—"}` } as AlCell] : []),
     ] };
   const ap = obj(f?.all_pass), items = obj(f?.items);
-  const failing = (s: "BUY" | "SELL"): string[] => { const it = obj(items?.[s]); return it ? Object.keys(AL_FILTER_NAMES).filter((x) => x in it && it[x] !== true) : []; };
+  // Since #994 an unread (null) item is skipped: only an item read false fails, and all_pass is null when no item was read.
+  const failing = (s: "BUY" | "SELL"): string[] => { const it = obj(items?.[s]); return it ? Object.keys(AL_FILTER_NAMES).filter((x) => it[x] === false) : []; };
+  const unread = (s: "BUY" | "SELL"): number => {
+    const n = obj(f?.nulls)?.[s];
+    if (num(n)) return n;
+    const it = obj(items?.[s]);
+    return it ? Object.keys(AL_FILTER_NAMES).filter((x) => x in it && it[x] === null).length : 0;
+  };
   const sideOf = (s: "BUY" | "SELL"): AlCell => {
     const p = ap?.[s];
     if (typeof p !== "boolean") return { k: s, v: "—", tone: "off" };
-    const fl = alNames(failing(s));
-    return { k: `${s === "BUY" ? "▲" : "▼"} ${s}`, v: p ? "all pass" : fl.length ? `fails ${fl.join(", ")}` : "fails", tone: p ? "ok" : "late",
-      title: p ? `Every ${s} item passes.` : `The ${s} checklist fails: ${fl.join(", ") || "unread items"}${num(obj(f?.nulls)?.[s]) && f!.nulls[s] ? ` (${f!.nulls[s]} unread)` : ""}.` };
+    const fl = alNames(failing(s)), nu = unread(s), skipped = nu > 0 ? `${nu} unread, skipped` : "";
+    const v = p ? "all pass" : fl.length ? `fails ${fl.join(", ")}` : "fails";
+    return { k: `${s === "BUY" ? "▲" : "▼"} ${s}`, v: skipped ? `${v} · ${skipped}` : v, tone: p ? "ok" : "late",
+      title: `${p ? `Every ${s} item read passes` : `The ${s} checklist fails: ${fl.join(", ") || "no item named"}`}${skipped ? ` (${skipped})` : ""}.` };
   };
-  const filter: AlStampRow = { key: "filter", label: "Filter", mode: str(f?.mode), title: f ? "The owner's all-agree checklist per side (Algo Labs MTF, veto and blocks, validators, zone, targets, patterns, news, macro, ORB, exhaustion, volume profile, pattern target); under on a side that is not all-pass is held (veto only)." : off("filter"),
+  const filter: AlStampRow = { key: "filter", label: "Filter", mode: str(f?.mode), title: f ? "The owner's all-agree checklist per side (Algo Labs MTF, veto and blocks, validators, zone, targets, patterns, news, macro, ORB, exhaustion, volume profile, pattern target); under on a side with a failing item is held; unread items are skipped (veto only)." : off("filter"),
     cells: !f ? AL_DASH("all pass") : !f.available ? AL_UNREAD : [sideOf("BUY"), sideOf("SELL")] };
   const stamps = [g, lv, w, f].filter(Boolean) as Record<string, any>[];
   const first = stamps.find((s) => MS(s.snapshot_bar_close) != null) ?? null;

@@ -137,7 +137,11 @@ test("N1-4 page titles follow the menu; the group words in subtitles and links; 
     const s = code(src(f));
     for (const old of ["Settings ›", "Feature switches", "System status", "Neuron allocation"]) assert.ok(!s.includes(old), `${f}: ${old}`);
   }
-  assert.ok(code(src("components/Correction.tsx")).includes("System › Master Switch"));
+  // The moved rows' links follow lib/switchHomes.ts: OWNER_CORRECTIONS to Decision Journal, PM_LINES_OFF to Omega › Setup.
+  for (const [f, key] of [["components/Correction.tsx", "OWNER_CORRECTIONS"], ["components/PmLines.tsx", "PM_LINES_OFF"]]) {
+    assert.ok(code(src(f)).includes(`homeOf("${key}")`), `${f}: the link from the mapping`);
+    assert.doesNotMatch(code(src(f)), /href="\/#\/switches"/, `${f}: no fixed link to Master Switch`);
+  }
 });
 
 // ---------------------------------------------------------------- N1-B: the owner gate and the account menu
