@@ -3,6 +3,7 @@
 // Lens B state; zero writes, zero DDL, no broker/account fields, never read by Decision Engine or Omega.
 
 import { runAlPmShadow, readAlPmShadowSummary } from "./al-pm-shadow.mjs";
+import { runZoneLadder, readZoneLadderSummary } from "./al-zone-ladder.mjs";
 import { ALGO_FRAME_MAX_BARS, buildMarketStructureFrame } from "./algo-structure-frame.mjs";
 import { algoLabsModeState, evaluateAlgoLabs5m, algoLabsReading } from "./algo-labs-engine.mjs";
 import { detectH4ReclaimContext, leiContextReading, leiContextMode, readLiquidityState, LIQUIDITY_STATE_FRESH_MS, SWEEP_WITH_MAX_AGE_MIN } from "./liquidity-lens.mjs";
@@ -736,8 +737,8 @@ async function computeAlgoLabsContext(env, { now = Date.now(), liveTick = null }
     evalRes,
     validatorsCtx,
     noise,
-    // AL_INTEGRATION public's snapshot (src/al-public-snapshot.mjs) reads these from the same run, closed15m above
-    // included: no second build.
+    // AL_INTEGRATION public's snapshot (src/al-public-snapshot.mjs) and the record-only zone ladder's ORB exit
+    // (src/al-zone-ladder.mjs) read these from the same run, closed15m above included: no second build.
     closed1h,
     raw4h,
     atrH1,
@@ -805,10 +806,13 @@ export async function runAlgoLabsPaperCron(env, { now = Date.now(), liveTick = n
         await writeAlFilterSnapshot(env, alFilterSnapshotFrom({ evalRes: ctx.evalRes, frame5m: ctx.frame5m, frame15m: ctx.frame15m?.available ? ctx.frame15m : null, frame1h: ctx.frame1h?.available ? ctx.frame1h : null, validatorsCtx: ctx.validatorsCtx, barCloseMs, closed15m: ctx.closed15m, bars1m: extra?.bars1m ?? [], events: extra?.events ?? [], pdh: ctx.pdh, pdl: ctx.pdl, now }));
       } catch { /* the paper step stands */ }
     }
+    // AL_INTEGRATION zone_ladder (record only; off reads, computes and writes nothing): the ladder counterfactual beside
+    // the paper trade, from this run's frame and bars, R only in its own table; the paper trade's row is never touched.
+    const ladder = await runZoneLadder(env, { now, step, ctx });
     // AL_INTEGRATION public (owner 2026-12-11; off builds and writes nothing): this run's context as the education
     // snapshot PublicProjection.analysis() reads (src/al-public.mjs); never read by a decision, the paper step or Omega.
     const pub = await runAlPublicSnapshot(env, { now, ctx });
-    return { ...step, ...(modeState.warning ? { mode_warning: modeState.warning } : {}), ...(shadow.status !== "off" && shadow.status !== "idle" ? { pm_shadow: shadow } : {}), ...(pub.status !== "off" ? { public_snapshot: pub } : {}) };
+    return { ...step, ...(modeState.warning ? { mode_warning: modeState.warning } : {}), ...(shadow.status !== "off" && shadow.status !== "idle" ? { pm_shadow: shadow } : {}), ...(pub.status !== "off" ? { public_snapshot: pub } : {}), ...(ladder.status !== "off" && ladder.status !== "idle" ? { zone_ladder: ladder } : {}) };
   } catch (e) {
     return { status: "failed", error: e instanceof Error ? e.message : String(e) };
   }
@@ -1007,7 +1011,8 @@ export async function readAlgoLabsView(env, { now = Date.now() } = {}) {
         : null,
     },
     validators: formatValidators(evalRes.validators ?? {}),
-    paper: withRefAge(paperSummary, refAgeS),
+    // AL_INTEGRATION zone_ladder (record only): the ladder counterfactual per variant and exit, R and shares only.
+    paper: { ...withRefAge(paperSummary, refAgeS), zone_ladder: await readZoneLadderSummary(env, { now }) },
     // Algo Labs redesign (additive): what every r_form and dist_atr is measured against (no price).
     r_ref: { source: "last_closed_5m", age_s: refAgeS, atr_available: refAtr != null },
     // RFC #943 stage A: the Omega PM shadow's gate fields per rule family (R only; n, mean delta R, sign-test p).
