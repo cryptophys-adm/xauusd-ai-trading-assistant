@@ -1,0 +1,300 @@
+{
+ "study": "tau-clock-study-v2",
+ "options": {
+  "max_gap_minutes": 5,
+  "scales": [
+   5,
+   15,
+   60
+  ],
+  "boot": 1000,
+  "seed": 20261212,
+  "dc_thresholds": [
+   0.0005,
+   0.001,
+   0.002,
+   0.004
+  ],
+  "slot": 15,
+  "rate_scale": 15,
+  "unequal_scale": 60
+ },
+ "sets": [
+  {
+   "name": "OANDA MT5 export, M1, from 2026-11-30",
+   "rows": 13727,
+   "increments": 13716,
+   "segments": 11,
+   "trading_days": 10,
+   "first_minute": 29933225,
+   "last_minute": 29950438,
+   "data_fnv": "bc444af2",
+   "mean_volume_per_minute": 413.9396,
+   "scales": {
+    "5": {
+     "clock": {
+      "bars": 2737,
+      "excess_kurtosis": 14.8158,
+      "beyond_3_sigma": 0.0124,
+      "abs_r_lag1": 0.1978,
+      "rv_cv": 3.6121,
+      "minutes_p50": 5,
+      "hour_var_max_over_min": 9.7009
+     },
+     "seasonal": {
+      "bars": 2736,
+      "excess_kurtosis": 13.2567,
+      "beyond_3_sigma": 0.0113,
+      "abs_r_lag1": 0.1739,
+      "rv_cv": 3.7305,
+      "minutes_p50": 5,
+      "hour_var_max_over_min": 6.1252
+     },
+     "tau": {
+      "bars": 2737,
+      "excess_kurtosis": 11.302,
+      "beyond_3_sigma": 0.0073,
+      "abs_r_lag1": 0.133,
+      "rv_cv": 3.4824,
+      "minutes_p50": 4,
+      "hour_var_max_over_min": 5.3948
+     },
+     "tau_minus_clock": {
+      "excess_kurtosis": {
+       "diff": -3.5139,
+       "lo": -7.7804,
+       "hi": -0.6252
+      },
+      "abs_r_lag1": {
+       "diff": -0.0649,
+       "lo": -0.1313,
+       "hi": 0.0077
+      },
+      "rv_cv": {
+       "diff": -0.1297,
+       "lo": -0.3269,
+       "hi": -0.0033
+      }
+     },
+     "tau_minus_seasonal": {
+      "excess_kurtosis": {
+       "diff": -1.9547,
+       "lo": -4.7935,
+       "hi": 1.1925
+      },
+      "abs_r_lag1": {
+       "diff": -0.0409,
+       "lo": -0.1246,
+       "hi": 0.0523
+      },
+      "rv_cv": {
+       "diff": -0.2481,
+       "lo": -0.4405,
+       "hi": -0.0487
+      }
+     },
+     "scaling": {
+      "clock": {
+       "H": 0.5132,
+       "zeta1": 0.5385,
+       "multifractal_gap": -0.0252,
+       "points": 6
+      },
+      "seasonal": {
+       "H": 0.5156,
+       "zeta1": 0.5218,
+       "multifractal_gap": -0.0062,
+       "points": 6
+      },
+      "tau": {
+       "H": 0.4942,
+       "zeta1": 0.5174,
+       "multifractal_gap": -0.0232,
+       "points": 6
+      }
+     }
+    },
+    "15": {
+     "clock": {
+      "bars": 909,
+      "excess_kurtosis": 9.2943,
+      "beyond_3_sigma": 0.011,
+      "abs_r_lag1": 0.2203,
+      "rv_cv": 2.5539,
+      "minutes_p50": 15
+     },
+     "seasonal": {
+      "bars": 907,
+      "excess_kurtosis": 8.3975,
+      "beyond_3_sigma": 0.011,
+      "abs_r_lag1": 0.2618,
+      "rv_cv": 2.524,
+      "minutes_p50": 15
+     },
+     "tau": {
+      "bars": 908,
+      "excess_kurtosis": 3.7704,
+      "beyond_3_sigma": 0.0066,
+      "abs_r_lag1": 0.154,
+      "rv_cv": 2.194,
+      "minutes_p50": 13
+     },
+     "tau_minus_clock": {
+      "excess_kurtosis": {
+       "diff": -5.5239,
+       "lo": -8.7724,
+       "hi": -0.3011
+      },
+      "abs_r_lag1": {
+       "diff": -0.0662,
+       "lo": -0.1936,
+       "hi": 0.0725
+      },
+      "rv_cv": {
+       "diff": -0.3599,
+       "lo": -0.5031,
+       "hi": -0.2308
+      }
+     },
+     "tau_minus_seasonal": {
+      "excess_kurtosis": {
+       "diff": -4.6271,
+       "lo": -8.1612,
+       "hi": -0.1908
+      },
+      "abs_r_lag1": {
+       "diff": -0.1078,
+       "lo": -0.2668,
+       "hi": 0.0453
+      },
+      "rv_cv": {
+       "diff": -0.33,
+       "lo": -0.5294,
+       "hi": -0.0539
+      }
+     },
+     "clock_rate": {
+      "pairs": 898,
+      "rho_vs_next_rv": 0.3844,
+      "own_rv_vs_next_rv": 0.6424,
+      "rho_vs_own_rv": 0.52,
+      "partial_rho_given_own_rv": 0.0769
+     }
+    },
+    "60": {
+     "clock": {
+      "bars": 220,
+      "excess_kurtosis": 4.3052,
+      "beyond_3_sigma": 0.0136,
+      "abs_r_lag1": 0.1072,
+      "rv_cv": 1.5742,
+      "minutes_p50": 60
+     },
+     "seasonal": {
+      "bars": 223,
+      "excess_kurtosis": 1.5068,
+      "beyond_3_sigma": 0.009,
+      "abs_r_lag1": -0.0038,
+      "rv_cv": 1.5332,
+      "minutes_p50": 57
+     },
+     "tau": {
+      "bars": 222,
+      "excess_kurtosis": 0.9059,
+      "beyond_3_sigma": 0.009,
+      "abs_r_lag1": 0.0463,
+      "rv_cv": 1.3309,
+      "minutes_p50": 54
+     },
+     "tau_minus_clock": {
+      "excess_kurtosis": {
+       "diff": -3.3992,
+       "lo": -5.0441,
+       "hi": -1.0418
+      },
+      "abs_r_lag1": {
+       "diff": -0.0609,
+       "lo": -0.254,
+       "hi": 0.1213
+      },
+      "rv_cv": {
+       "diff": -0.2433,
+       "lo": -0.3998,
+       "hi": -0.1464
+      }
+     },
+     "tau_minus_seasonal": {
+      "excess_kurtosis": {
+       "diff": -0.6009,
+       "lo": -2.7535,
+       "hi": 1.1819
+      },
+      "abs_r_lag1": {
+       "diff": 0.0501,
+       "lo": -0.0589,
+       "hi": 0.1763
+      },
+      "rv_cv": {
+       "diff": -0.2023,
+       "lo": -0.5907,
+       "hi": 0.018
+      }
+     },
+     "unequal": {
+      "clock_bar_volume_over_median": {
+       "p5": 0.5576,
+       "p95": 1.8608,
+       "max": 2.4464
+      },
+      "tau_bar_minutes": {
+       "min": 24,
+       "p5": 29,
+       "p50": 54,
+       "p95": 102,
+       "max": 139
+      }
+     }
+    }
+   },
+   "directional_change": {
+    "0.0005": {
+     "events": 2266,
+     "overshoot_over_threshold": 1.6557,
+     "length_cv_minutes": 0.9435,
+     "length_cv_tau": 0.8944
+    },
+    "0.001": {
+     "events": 1061,
+     "overshoot_over_threshold": 1.3651,
+     "length_cv_minutes": 0.9432,
+     "length_cv_tau": 0.8455
+    },
+    "0.002": {
+     "events": 395,
+     "overshoot_over_threshold": 1.2293,
+     "length_cv_minutes": 1.0028,
+     "length_cv_tau": 0.8613
+    },
+    "0.004": {
+     "events": 142,
+     "overshoot_over_threshold": 1.002,
+     "length_cv_minutes": 1.0848,
+     "length_cv_tau": 0.9203
+    },
+    "count_exponent": 1.3414
+   },
+   "verdict": {
+    "tau_better": false,
+    "live_info": false,
+    "label": "not_shown",
+    "same_sign_scales": {
+     "kurtosis": 3,
+     "abs_r_lag1": 3
+    }
+   }
+  }
+ ],
+ "cross_venue": [],
+ "core_sha256": "a94eca18ff69320bb9a076a8e69c7bdb4d3beea808caea71e05048c65701504c",
+ "run": "MT5 export (sha256 405bf29f533ea472), server time read from the daily break per week"
+}

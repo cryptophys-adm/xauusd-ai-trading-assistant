@@ -33,7 +33,7 @@ const iso = (m) => new Date(m * 60_000).toISOString().slice(0, 16) + "Z";
 const L = [];
 L.push(`# Tau clock study (${result.study})`, "");
 L.push("Is activity time tau (cumulative MT5 tick volume) a better clock for XAUUSD than clock time? Method and verdict rules: `tau-core.mjs` (written before the results were read). Price-free: counts, ratios and exponents only.", "");
-const SFX = RESULT?.match(/(-v\d+)\.json$/)?.[1] ?? (TAG ? `-${TAG}` : "");
+const SFX = RESULT?.match(/(-v\d+(?:-[a-z]+)?)\.json$/)?.[1] ?? (TAG ? `-${TAG}` : "");
 L.push(Array.isArray(result.options.scales) ? `Options: scales ${result.options.scales.join(", ")} minutes; segments end at a gap above ${result.options.max_gap_minutes} minutes; ${result.options.boot} day-block bootstrap resamples (seed ${result.options.seed}).` : `Options: scales and gap per set (below); ${result.options.boot} day-block bootstrap resamples (seed ${result.options.seed}).`, "");
 for (const s of result.sets) {
   L.push(`## ${s.name}`, "");
