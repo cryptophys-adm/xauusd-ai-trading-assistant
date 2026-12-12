@@ -21,7 +21,7 @@ import { pct } from "../lib/format";
 import { obj } from "../lib/intel";
 import type { Role } from "../lib/access";
 import {
-  TREND_GLYPH, clockPair, decisionOf, dialArc, dialPoint, guardLampsOf, leadOf, leanBandOf, planROf, quorumOf, railOf, rScale, rWord, roomsOf,
+  TREND_GLYPH, alStampsOf, clockPair, decisionOf, dialArc, dialPoint, guardLampsOf, leadOf, leanBandOf, planROf, quorumOf, railOf, rScale, rWord, roomsOf,
   sentimentOf, warRoomRackOf, witnessBarsOf, type PlanR,
 } from "../lib/warRoomCockpit";
 
@@ -286,6 +286,40 @@ function ModeKnob({ tm, owner, current }: { tm: TradingMode; owner: boolean; cur
   );
 }
 
+function AlMode({ mode }: { mode: string }) {
+  const t = TONE_VAR[mode === "on" ? "ok" : "shadow"];
+  return <span className="mono rounded border px-1.5 py-px text-[10.5px] font-normal" style={{ color: t.text, borderColor: `color-mix(in srgb, ${t.fill} 45%, transparent)` }}>{mode}</span>;
+}
+
+// Algo Labs (owner 2026-12-12): the record stamps of the latest decision, per bar. Information only: nothing here is acted
+// on or written, and no price is drawn (levels are counts). A surface not stamped on the decision reads "—".
+function AlInst({ e }: { e: any }) {
+  const a = alStampsOf(e);
+  return (
+    <Inst id="algo-labs" title="Algo Labs" wide
+      right={<span className="mono text-[11px] text-fg-2" title={a.ageS != null ? `The Algo Labs 5m snapshot this decision read, ${Math.round(a.ageS / 60)} min old` : "The Algo Labs 5m snapshot this decision read"}>
+        5m bar {clockPair(a.barMs)}</span>}>
+      <div className="flex flex-col" role="list" aria-label="Algo Labs stamps of the latest decision">
+        {a.rows.map((r) => (
+          <div key={r.key} role="listitem" data-al={r.key} data-al-mode={r.mode ?? "none"} title={r.title}
+            className="grid grid-cols-[76px_minmax(0,1fr)] items-start gap-x-2.5 border-t border-white/5 py-1.5 first:border-t-0 sm:grid-cols-[76px_64px_minmax(0,1fr)]">
+            <span className="flex flex-col text-[12.5px] font-medium leading-[22px] text-fg">{r.label}{r.mode ? <span className="sm:hidden"><AlMode mode={r.mode} /></span> : null}</span>
+            <span className="hidden leading-[22px] sm:block">{r.mode ? <AlMode mode={r.mode} /> : null}</span>
+            <div className="col-start-2 flex min-w-0 flex-wrap gap-x-3.5 gap-y-1 sm:col-start-3">
+              {r.cells.map((c) => (
+                <span key={c.k} className="flex min-w-0 items-baseline gap-1.5" title={c.title} data-al-cell={c.k}>
+                  <small className="shrink-0 text-[10px] tracking-[0.08em] whitespace-nowrap text-muted uppercase">{c.k}</small>
+                  <b className="mono text-[12.5px] font-medium break-words text-fg" style={c.tone === "plain" ? undefined : { color: TONE_VAR[c.tone].text }}>{c.v}</b>
+                </span>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </Inst>
+  );
+}
+
 function SentimentInst({ e, news }: { e: any; news: any }) {
   const v = sentimentOf(e, news);
   return (
@@ -348,6 +382,7 @@ export function WarRoomCockpitView({ e, s, news = null, cal, levels, tm, role, n
           lead={<ModeKnob tm={tm} owner={owner} current={e?.trading_mode ?? null} />} />
         <div className="min-w-0" data-inst="session"><SessionClock compact /></div>
         <SentimentInst e={e} news={news} />
+        <AlInst e={e} />
       </div>
     </div>
   );
