@@ -20,20 +20,23 @@
 //   g  news: outside a calendar news window (EVENT_GATE: a high-impact USD event from 2 hours before to 30 minutes after)
 //      it passes; inside one, the released surprise's gold direction (inputs.releases gold_direction) must match the
 //      side, else it passes only as a max-zone reversal. Before the release, or with no released figure, it is null.
-//   h  the fundamentals verdict agrees: the MACRO composite card (the decision's one fundamental voice: dollar and
-//      yields, the economic calendar, News Daily) leans the side's way (its `side`); neutral is false; absent or stale null.
+//   h  the fundamentals verdict does not lean against the side: the MACRO composite card (the decision's one fundamental
+//      voice: dollar and yields, the economic calendar, News Daily) leans the side's way or is neutral (why stays
+//      `macro_neutral`, pass true; owner 2026-12-12); only a card leaning against the side fails; absent or stale null.
 //   i  ORB, a direction bias only: the active session's opening range (src/opening-range.mjs). side_vs_orb with_held,
 //      against_invalidated (the owner's fade of a failed breakout) and none pass; against_held fails.
 //   j  exhaustion: the entry's 15m P/E/D (dealing range pd, 0 to 100) is >= 90 for a SELL or <= 10 for a BUY. Stamped
 //      beside it: beyond_pdh_pdl and al_zone_beyond.
-//   k  session volume profile (1m tick volume): the entry sits on the side's side of the POC (at or below it for a BUY,
-//      at or above for a SELL). Stamped: the entry against POC, VAH and VAL in 1H ATR, and in_low_volume_tail (outside the
-//      70% value area).
+//   k  session volume profile (1m tick volume): the entry sits in the side's low-volume tail (owner 2026-12-12): below
+//      VAL for a BUY, above VAH for a SELL; inside the 70% value area fails. Stamped: the entry against POC, VAH and VAL
+//      in 1H ATR, and in_low_volume_tail (outside the value area, either side).
 //   l  TP1 sits within AL_FILTER_TOL_ATR of a forming chart pattern's edge or a confirmed pattern's measured target.
-//   Max-zone reversal, both readings (the owner picks one): A, the entry's 15m P/E/D >= 80 (SELL) or <= 20 (BUY) at an
-//   Algo Labs zone; B, the entry in the far third of an Algo Labs zone (the stop side). Until the owner picks, either
-//   one rescues (g).
-// all_pass: a..l all true, (g) with the max-zone fallback. A null counts as a fail under "on"; `nulls` counts them.
+//   Max-zone reversal, both readings, and either one rescues (g) (owner 2026-12-12: A or B): A, the entry's 15m P/E/D
+//   >= 80 (SELL) or <= 20 (BUY) at an Algo Labs zone; B, the entry in the far third of an Algo Labs zone (the stop side).
+//   Both are stamped.
+// all_pass (owner 2026-12-12: a null item is skipped): every item that could be read is true, (g) with the max-zone
+// fallback; a null item is not counted (`nulls` counts them and `why` says why). With no item read the side is
+// unavailable: all_pass null, nothing failing, never held.
 //
 // Closed bars only, and no second frame build: the Algo Labs 5m run stores a price-free snapshot (src/al-filter-snapshot.mjs,
 // which only the Algo Labs run imports) in a ring at KV AL_FILTER_SNAPSHOT_KEY; the decision takes the newest one at or
@@ -146,12 +149,13 @@ export function newsItem(dir, { events = [], releases = [], closeMs } = {}) {
   return { pass: g === dir, why: g === dir ? "with_surprise" : "against_surprise" };
 }
 
-/** Pure: (h) from the MACRO composite card: { pass: bool|null, why }. */
+/** Pure: (h) from the MACRO composite card: { pass: bool|null, why }. Neutral passes (owner 2026-12-12); only a card leaning
+ * against the side fails; absent, unavailable or stale is null (skipped). */
 export function macroItem(dir, card) {
   if (!card || card.available === false || card.stale === true) return { pass: null, why: "macro_unread" };
   const s = card.side;
   if (s !== "BULLISH" && s !== "BEARISH" && s !== "NEUTRAL") return { pass: null, why: "macro_unread" };
-  if (s === "NEUTRAL") return { pass: false, why: "macro_neutral" };
+  if (s === "NEUTRAL") return { pass: true, why: "macro_neutral" };
   return { pass: (s === "BULLISH" ? 1 : -1) === dir, why: s === "BULLISH" ? "macro_bullish" : "macro_bearish" };
 }
 
@@ -235,7 +239,7 @@ export function alFilterSide(dir, snap, { anchor = null, plan = null, events = [
   let k = null, vpPos = null;
   if (finite(E) && vp && finite(vp.poc) && finite(vp.vah) && finite(vp.val)) {
     vpPos = { poc: r2(E - vp.poc), vah: r2(E - vp.vah), val: r2(E - vp.val), tail: E > vp.vah || E < vp.val, anchor: vp.anchor ?? null };
-    k = dir > 0 ? E <= vp.poc : E >= vp.poc;
+    k = dir > 0 ? E < vp.val : E > vp.vah; // owner 2026-12-12: the side's low-volume tail; inside the value area fails
   } else why.k = !finite(E) ? noPlace : (snap?.levels?.vp_why ?? "vp_unread");
   // (l) TP1 at a pattern edge or measured target
   let l = null, patDist = null;
@@ -246,8 +250,11 @@ export function alFilterSide(dir, snap, { anchor = null, plan = null, events = [
   } else why.l = finite(E) ? "no_tp1" : noPlace;
 
   const items = { a, b, c, d, e, f, g, h, i, j, k, l };
-  const failing = AL_FILTER_ITEMS.filter((x) => items[x] !== true);
+  // Owner 2026-12-12: a null item is skipped, not counted. all_pass: every item that could be read is true; with none
+  // read the side is unavailable (all_pass null, nothing failing, no hold).
+  const failing = AL_FILTER_ITEMS.filter((x) => items[x] === false);
   const nulls = AL_FILTER_ITEMS.filter((x) => items[x] === null).length;
+  const allPass = nulls === AL_FILTER_ITEMS.length ? null : failing.length === 0;
   return {
     items,
     details: {
@@ -255,7 +262,7 @@ export function alFilterSide(dir, snap, { anchor = null, plan = null, events = [
       side_vs_orb: svo, pd, beyond_pdh_pdl: beyondPdhPdl, al_zone_beyond: zoneBeyond, vp: vpPos, pat_atr: patDist, mz,
       ...(Object.keys(why).length ? { why } : {}),
     },
-    all_pass: failing.length === 0,
+    all_pass: allPass,
     nulls,
     failing,
   };
@@ -274,7 +281,7 @@ export function alFilterReading(snap, { closeMs = null, bars15 = [], plans = {},
     const dir = k === "long" ? 1 : -1;
     const s = alFilterSide(dir, snap, { anchor, plan: plans?.[k] ?? null, events, releases, closeMs, macroCard });
     sides[k] = s;
-    if (!s.all_pass) checks[k].push({ id: AL_FILTER_CHECK, pass: false, detail: `Algo Labs filter: the ${sideWord(k)} checklist fails (${s.failing.join(", ")}${s.nulls ? `; ${s.nulls} unread` : ""}): no ${sideWord(k)} entry` });
+    if (s.all_pass === false) checks[k].push({ id: AL_FILTER_CHECK, pass: false, detail: `Algo Labs filter: the ${sideWord(k)} checklist fails (${s.failing.join(", ")}${s.nulls ? `; ${s.nulls} unread, skipped` : ""}): no ${sideWord(k)} entry` });
   }
   return {
     available: true,
@@ -319,8 +326,9 @@ export function alFilterStamp(r, { mode, stance } = {}) {
     all_pass: per((s) => s.all_pass),
     nulls: per((s) => s.nulls),
     held: r.held ?? { long: [], short: [] },
-    // A BUY or SELL decided while its checklist is not all-pass (record; under "on" that side is closed before the council).
-    would_hold: k && r.available && r.sides?.[k] && !r.sides[k].all_pass ? r.sides[k].failing : null,
+    // A BUY or SELL decided while its checklist fails (an item read false; record; under "on" that side is closed before
+    // the council). A side with no item read (all_pass null) is unavailable and never held.
+    would_hold: k && r.available && r.sides?.[k] && r.sides[k].all_pass === false ? r.sides[k].failing : null,
     applied: mode === "on" && Boolean(r.available) && (r.held.long.length > 0 || r.held.short.length > 0),
   };
 }

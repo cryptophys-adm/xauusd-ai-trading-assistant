@@ -172,12 +172,12 @@ test("AF-5 the items one by one (a..l), (j) exhaustion, both max-zone readings, 
   assert.equal(af.alFilterSide(1, passSnap({ levels: { ...lv, dr15: { lo: -0.05, hi: 2 } } }), { ...ctx, plan: { entry: 100, tp1: 104 } }).items.j, true);
   assert.equal(one({ levels: { ...lv, dr15: null } }).items.j, null);
   assert.deepEqual([one({ levels: { ...lv, pdh: -0.5 } }).details.beyond_pdh_pdl, one({ levels: { ...lv, zones: [...lv.zones, { lo: 1, hi: 1.2, d: -1 }] } }).details.al_zone_beyond], [true, true]);
-  // (k) the session volume profile: a SELL above the POC passes, below it fails; unread is null with the snapshot's reason.
+  // (k) the session volume profile: a SELL passes only above VAH (owner 2026-12-12); unread is null with the snapshot's reason.
   assert.equal(one({ levels: { ...lv, vp: { poc: 0.5, vah: 1, val: 0 } } }).items.k, false);
   const noVp = one({ levels: { ...lv, vp: null, vp_why: "vp_no_session" } });
   assert.deepEqual([noVp.items.k, noVp.details.why.k], [null, "vp_no_session"]);
   // (h) the MACRO card.
-  assert.equal(one({}, sellPlan, { macroCard: { ...bearish, side: "NEUTRAL" } }).items.h, false);
+  assert.equal(one({}, sellPlan, { macroCard: { ...bearish, side: "NEUTRAL" } }).items.h, true, "neutral passes (owner 2026-12-12)");
   assert.equal(one({}, sellPlan, { macroCard: { ...bearish, side: "BULLISH" } }).items.h, false);
   assert.equal(one({}, sellPlan, { macroCard: null }).items.h, null);
   assert.equal(one({}, sellPlan, { macroCard: { ...bearish, stale: true } }).items.h, null);
@@ -213,7 +213,7 @@ test("AF-6 (g) news: no window passes; inside one the released surprise must mat
   const noZone = af.alFilterSide(-1, passSnap({ levels: { ...passSnap().levels, zones: [] } }), { anchor, plan: sellPlan, macroCard: bearish, closeMs, events: ev, releases: rel(1) });
   assert.deepEqual([noZone.items.g, noZone.all_pass], [false, false]);
   const pre = af.alFilterSide(-1, passSnap(), { anchor, plan: sellPlan, macroCard: bearish, closeMs: t - H, events: ev, releases: [] });
-  assert.deepEqual([pre.items.g, pre.details.why.g, pre.nulls, pre.all_pass], [null, "pre_release_no_actual", 1, false], "a null fails all_pass (under on) and is counted");
+  assert.deepEqual([pre.items.g, pre.details.why.g, pre.nulls, pre.all_pass], [null, "pre_release_no_actual", 1, true], "a null is skipped (owner 2026-12-12) and counted");
 });
 
 test("AF-7 the snapshot builder: the guard's fields, per-side MTF, failing validators and patterns, levels as anchor offsets; no anchor: levels null; price-free", () => {
@@ -469,4 +469,54 @@ test("AF-13 on: a SELL failing an item is a WAIT with the al_filter check naming
   assert.notEqual(buyOn.stored.stance, "BUY", "the failing BUY side is held");
   assert.notEqual(buyOn.signal.side, "BUY");
   assert.notEqual(buyOn.stored.stance, "SELL", "and the council's BUY is not turned into the all-pass SELL");
+});
+
+test("AF-14 the owner's rules (2026-12-12): a null is skipped, a neutral MACRO passes, (k) is the side's low-volume tail, max-zone A or B", () => {
+  const ctx = { anchor, plan: sellPlan, macroCard: bearish, closeMs: DAY0 };
+  const lv = passSnap().levels;
+  // Rule 1: null = skip. One unread item, the rest true: all_pass true, the null counted with its why, nothing failing.
+  const oneNull = af.alFilterSide(-1, passSnap(), { ...ctx, macroCard: null });
+  assert.deepEqual([oneNull.items.h, oneNull.details.why.h, oneNull.nulls, oneNull.failing, oneNull.all_pass], [null, "macro_unread", 1, [], true]);
+  // A false item still fails, nulls or not.
+  const nullAndFalse = af.alFilterSide(-1, passSnap({ veto_side: "SELL" }), { ...ctx, macroCard: null });
+  assert.deepEqual([nullAndFalse.all_pass, nullAndFalse.failing, nullAndFalse.nulls], [false, ["b"], 1]);
+  // Every item null: the side is unavailable (all_pass null), nothing failing, no check, never held or would_hold.
+  const empty = { schema: af.AL_FILTER_SCHEMA, bar_close_ms: 0, anchor_close_ms: 0, veto_side: null, hard_blocks: { BUY: null, SELL: null }, sides: {}, orb: null, levels: null, levels_why: "frame_unavailable" };
+  const H = 3_600_000, t = DAY0 + 10 * H;
+  const ev = [{ time: new Date(t).toISOString(), impact: "High", currency: "USD", title: "CPI" }];
+  const reading = af.alFilterReading(empty, { closeMs: t - H, bars15: [], plans: { long: null, short: sellPlan }, events: ev, releases: [], macroCard: null });
+  const side = reading.sides.short;
+  assert.equal(Object.values(side.items).every((v) => v === null), true, "every item unread (the pre-release window nulls (g))");
+  assert.deepEqual([side.all_pass, side.failing, side.nulls], [null, [], af.AL_FILTER_ITEMS.length]);
+  assert.deepEqual([reading.checks.short, reading.held.short], [[], []], "no check, no hold");
+  const st = af.alFilterStamp(reading, { mode: "record", stance: "SELL" });
+  assert.deepEqual([st.all_pass.SELL, st.would_hold, st.applied], [null, null, false]);
+  const on = af.alFilterStamp(reading, { mode: "on", stance: "SELL" });
+  assert.deepEqual([on.would_hold, on.applied], [null, false]);
+  // Rule 2: (h) a neutral MACRO passes with why macro_neutral; only a card against the side fails.
+  const neutral = af.alFilterSide(-1, passSnap(), { ...ctx, macroCard: { ...bearish, side: "NEUTRAL" } });
+  assert.deepEqual([neutral.items.h, neutral.details.macro, neutral.all_pass], [true, "macro_neutral", true]);
+  assert.equal(af.alFilterSide(-1, passSnap(), { ...ctx, macroCard: { ...bearish, side: "BULLISH" } }).items.h, false);
+  assert.equal(af.alFilterSide(1, passSnap(), { ...ctx, plan: { entry: 100, tp1: 103 }, macroCard: { ...bearish, side: "NEUTRAL" } }).items.h, true, "neutral passes a BUY too");
+  // Rule 3: (k) the side's low-volume tail. SELL at E 0: above VAH passes; inside the value area or below VAL fails.
+  const k = (dir, vp, plan) => af.alFilterSide(dir, passSnap({ levels: { ...lv, vp } }), { ...ctx, plan });
+  const buyPlan = { entry: 100, tp1: 103 };
+  assert.equal(k(-1, { poc: -0.5, vah: -0.2, val: -0.8 }, sellPlan).items.k, true, "SELL above VAH");
+  assert.equal(k(-1, { poc: 0, vah: 0.3, val: -0.3 }, sellPlan).items.k, false, "SELL inside the value area");
+  assert.equal(k(-1, { poc: 0, vah: 0, val: -0.3 }, sellPlan).items.k, false, "SELL at VAH: not beyond it");
+  assert.equal(k(-1, { poc: 0.5, vah: 0.8, val: 0.2 }, sellPlan).items.k, false, "SELL below VAL: the other side's tail");
+  assert.equal(k(1, { poc: 0.5, vah: 0.8, val: 0.2 }, buyPlan).items.k, true, "BUY below VAL");
+  assert.equal(k(1, { poc: 0, vah: 0.3, val: -0.3 }, buyPlan).items.k, false, "BUY inside the value area");
+  assert.equal(k(1, { poc: -0.5, vah: -0.2, val: -0.8 }, buyPlan).items.k, false, "BUY above VAH");
+  const inside = k(-1, { poc: 0, vah: 0.3, val: -0.3, anchor: "release" }, sellPlan);
+  assert.deepEqual(inside.details.vp, { poc: 0, vah: -0.3, val: 0.3, tail: false, anchor: "release" }, "the distances and in_low_volume_tail still stamped");
+  // would_hold recomputed where (h) is neutral: the decided SELL is no longer held for (h); a real fail still is.
+  const snapRing = passSnap();
+  const sideNeutral = af.alFilterSide(-1, snapRing, { ...ctx, macroCard: { ...bearish, side: "NEUTRAL" } });
+  const sideNeutralInside = af.alFilterSide(-1, passSnap({ levels: { ...lv, vp: { poc: 0, vah: 0.3, val: -0.3 } } }), { ...ctx, macroCard: { ...bearish, side: "NEUTRAL" } });
+  const asReading = (short) => ({ available: true, snapshot_bar_close_ms: 0, age_ms: 0, orb: null, sides: { long: sideNeutral, short }, held: { long: [], short: short.all_pass === false ? short.failing : [] }, checks: { long: [], short: [] } });
+  assert.equal(af.alFilterStamp(asReading(sideNeutral), { mode: "record", stance: "SELL" }).would_hold, null, "neutral (h) alone no longer holds the SELL");
+  assert.deepEqual(af.alFilterStamp(asReading(sideNeutralInside), { mode: "record", stance: "SELL" }).would_hold, ["k"], "inside the value area still does");
+  // Rule 4: max-zone A or B, both stamped; either rescues (g) (AF-6 covers the rescue).
+  assert.deepEqual(Object.keys(neutral.details.mz), ["a", "b"]);
 });
