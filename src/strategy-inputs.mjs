@@ -75,7 +75,8 @@ const offModes = (modes) => {
   // key_levels.management; the switch is kept for the record).
   if (Array.isArray(modes?.keyLevelFamiliesOff) && modes.keyLevelFamiliesOff.length) off.keyLevelFamiliesOff = [...modes.keyLevelFamiliesOff];
   // KEY_LEVEL_SET smc_ict, kept so the replay builds the plan the filtered set gave (record decides as all).
-  if (modes?.keyLevelSet === "smc_ict" || modes?.keyLevelSet === "smc_ict_confluence") off.keyLevelSet = modes.keyLevelSet;
+  // algo_labs too: the replay takes the Algo Labs TP1 (with the stored klsAl below).
+  if (modes?.keyLevelSet === "smc_ict" || modes?.keyLevelSet === "smc_ict_confluence" || modes?.keyLevelSet === "algo_labs") off.keyLevelSet = modes.keyLevelSet;
   // WORN_ZONE_OBSTACLE_MODE on, kept so the replay decides with the worn zones no obstacle (record decides as off).
   if (modes?.wornZoneObstacle === "on") off.wornZoneObstacle = "on";
   return Object.keys(off).length ? off : null;
@@ -114,6 +115,9 @@ export function slimInputs(inputs) {
     // AL_INTEGRATION levels "on" (src/al-levels.mjs): Algo Labs' snapshot levels, so a replay builds the key levels the
     // live strategy built; kept only under "on" (record never changes the strategy, and the stored inputs stay as before).
     ...(inputs?.alLevels?.mode === "on" ? { alLevels: inputs.alLevels } : {}),
+    // KEY_LEVEL_SET algo_labs (src/kls-algo-labs.mjs): the Algo Labs TP1's inputs, so a replay takes the TP1 the live plan
+    // took; kept only under algo_labs (record never changes a plan, and the stored inputs stay as before).
+    ...(inputs?.modes?.keyLevelSet === "algo_labs" && inputs?.klsAl && typeof inputs.klsAl === "object" ? { klsAl: inputs.klsAl } : {}),
     now: inputs?.now ?? null
   };
 }

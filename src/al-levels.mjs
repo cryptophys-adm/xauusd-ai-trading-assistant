@@ -20,7 +20,8 @@
 // adding Algo Labs' boxes to the typing would count the same evidence twice.
 //
 // Closed bars only, and no second frame build: the Algo Labs 5m run (runAlgoLabsPaperCron, about 8 s after every 5m
-// close, only while ALGO_LABS_MODE is "paper") builds its frames anyway. When this surface is not "off" it stores the
+// close, only while ALGO_LABS_MODE is "paper") builds its frames anyway. When this surface is not "off" (or KEY_LEVEL_SET
+// is "record" or "algo_labs", whose TP1 reads the snapshot's v2 targets: src/kls-algo-labs.mjs) it stores the
 // levels at KV AL_LEVELS_SNAPSHOT_KEY, a ring of the last AL_LEVELS_RING bar closes (src/al-levels-snapshot.mjs builds
 // it; only the Algo Labs view imports that module, so the decision path reaches no Algo Labs engine or detector, test
 // HPM-4). The strategy inputs (loadStrategyInputs) take the newest snapshot whose 5m bar closed at or before the 15m
@@ -45,6 +46,14 @@ import { alIntegrationMode } from "./al-integration.mjs";
 
 export const AL_LEVELS_SNAPSHOT_KEY = "al:levels:snapshot:v1";
 export const AL_LEVELS_SCHEMA = "cryptophys.al-levels.v1";
+/**
+ * The snapshot's own shape (KEY_LEVEL_SET algo_labs, owner 2026-12-12): v2 adds `targets`, Algo Labs' 5m target-confluence
+ * clusters. The record stamp (alLevelsStamp) keeps AL_LEVELS_SCHEMA, so no record changes; readers tolerate a v1 snapshot
+ * (no `targets`: none). The KV key stays AL_LEVELS_SNAPSHOT_KEY.
+ */
+export const AL_LEVELS_SNAPSHOT_SCHEMA = "cryptophys.al-levels.v2";
+/** At most this many target-confluence clusters a side (the nearest to the frame's price) in a snapshot. */
+export const AL_LEVELS_TARGETS_PER_SIDE = 8;
 export const AL_LEVELS_SOURCE = "algo_labs";
 /** The snapshots kept (newest last): three 5m closes cover one 15m bar, plus one spare for a late decision run. */
 export const AL_LEVELS_RING = 4;
@@ -85,9 +94,13 @@ export function alLevelsRingWith(ring, snap) {
   return snap ? [...prior, snap].sort((a, b) => a.bar_close_ms - b.bar_close_ms).slice(-AL_LEVELS_RING) : prior.slice(-AL_LEVELS_RING);
 }
 
-/** Stores the snapshot into the ring (surface "off": nothing read or written). Never throws; returns a status. */
-export async function writeAlLevelsSnapshot(env, snap) {
-  if (alLevelsMode(env) === "off") return "off";
+/**
+ * Stores the snapshot into the ring. Written while the levels surface is not "off", or when the caller says KEY_LEVEL_SET
+ * wants it (`klsWants`: "record" or "algo_labs", src/kls-algo-labs.mjs alLevelsSnapshotWanted; the switch is read there, by
+ * its one accessor); otherwise nothing is read or written. Never throws; returns a status.
+ */
+export async function writeAlLevelsSnapshot(env, snap, { klsWants = false } = {}) {
+  if (alLevelsMode(env) === "off" && klsWants !== true) return "off";
   const kv = env?.SIGNAL_CACHE;
   if (!kv?.put || !snap) return "skipped";
   try {

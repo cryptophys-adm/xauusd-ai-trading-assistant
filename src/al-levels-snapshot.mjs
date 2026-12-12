@@ -2,7 +2,7 @@
 // run already built (src/al-levels.mjs reads it at the decision). Only the Algo Labs view imports this module, so the
 // decision path never reaches the Algo Labs engine, the structure frame or its detectors (test HPM-4). Pure; it builds no
 // frame. The snapshot holds prices on the feed's scale (internal KV state, never a record or a doc).
-import { AL_LEVELS_SCHEMA, AL_LEVELS_ZONES_PER_SIDE } from "./al-levels.mjs";
+import { AL_LEVELS_SNAPSHOT_SCHEMA, AL_LEVELS_ZONES_PER_SIDE, AL_LEVELS_TARGETS_PER_SIDE } from "./al-levels.mjs";
 
 const finite = (x) => typeof x === "number" && Number.isFinite(x);
 const pos = (x) => finite(x) && x > 0;
@@ -37,17 +37,36 @@ export function alStructureOf(frame, tf) {
 }
 
 /**
+ * Pure (KEY_LEVEL_SET algo_labs, owner 2026-12-12): a 5m frame's target-confluence clusters (frame.target_confluence
+ * { above, below }, built by the run's own frame): the nearest AL_LEVELS_TARGETS_PER_SIDE a side by distance from the
+ * frame's price, each { side, price, score, count, kind } (price on the feed's scale, like the zones; kind the cluster's
+ * primary kind). [] without a frame or clusters.
+ */
+export function alTargetsOf(frame, { perSide = AL_LEVELS_TARGETS_PER_SIDE } = {}) {
+  if (!frame || frame.available !== true || !frame.target_confluence) return [];
+  const price = frame.price;
+  const side = (list, s) => (Array.isArray(list) ? list : [])
+    .filter((t) => t && pos(t.price))
+    .map((t) => ({ side: s, price: t.price, score: finite(t.confluence_score) ? t.confluence_score : null, count: Number.isInteger(t.confluence_count) ? t.confluence_count : null, kind: typeof t.primary_kind === "string" ? t.primary_kind : null }))
+    .sort((a, b) => (finite(price) ? Math.abs(a.price - price) - Math.abs(b.price - price) : 0) || a.price - b.price)
+    .slice(0, perSide);
+  return [...side(frame.target_confluence.below, "below"), ...side(frame.target_confluence.above, "above")].sort((a, b) => a.price - b.price);
+}
+
+/**
  * Pure: the snapshot of one Algo Labs 5m run. `barCloseMs`: the close of the newest closed 5m bar the run read. The
  * frames, PDH and PDL are the run's own (computeAlgoLabsContext). Null without a bar close.
  */
 export function alLevelsSnapshotFrom({ frame5m = null, frame15m = null, frame1h = null, pdh = null, pdl = null, barCloseMs = null, now = Date.now() } = {}) {
   if (!finite(barCloseMs)) return null;
   return {
-    schema: AL_LEVELS_SCHEMA,
+    schema: AL_LEVELS_SNAPSHOT_SCHEMA,
     bar_close_ms: barCloseMs,
     at_ms: now,
     zones: alZonesOf(frame5m, { tf: "5m" }),
     structure: [...alStructureOf(frame5m, "5m"), ...alStructureOf(frame15m, "15m"), ...alStructureOf(frame1h, "1H")],
     prev_day: { pdh: pos(pdh) ? pdh : null, pdl: pos(pdl) ? pdl : null },
+    // v2 (KEY_LEVEL_SET algo_labs): the 5m target-confluence clusters, for its TP1 (src/kls-algo-labs.mjs).
+    targets: alTargetsOf(frame5m),
   };
 }

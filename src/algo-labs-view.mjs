@@ -16,7 +16,8 @@ import { readAlgoLabsPaperSummary, algoLabsPaperStep, stepActivePaperOnTick, alg
 import { alIntegrationEffectiveOf } from "./al-integration.mjs";
 import { alGuardMode, writeAlGuardSnapshot } from "./al-guard.mjs";
 import { alGuardSnapshotFrom } from "./al-guard-snapshot.mjs";
-import { alLevelsMode, writeAlLevelsSnapshot } from "./al-levels.mjs";
+import { writeAlLevelsSnapshot } from "./al-levels.mjs";
+import { alLevelsSnapshotWanted, klsWantsSnapshot } from "./kls-algo-labs.mjs";
 import { alLevelsSnapshotFrom } from "./al-levels-snapshot.mjs";
 import { alWitnessMode, writeAlWitnessSnapshot } from "./al-witness.mjs";
 import { alWitnessSnapshotFrom } from "./al-witness-snapshot.mjs";
@@ -796,7 +797,8 @@ export async function runAlgoLabsPaperCron(env, { now = Date.now(), liveTick = n
     if (alGuardMode(env) !== "off") await writeAlGuardSnapshot(env, alGuardSnapshotFrom({ evalRes: ctx.evalRes, frame5m: ctx.frame5m, frame15m: ctx.frame15m?.available ? ctx.frame15m : null, frame1h: ctx.frame1h?.available ? ctx.frame1h : null, validatorsCtx: ctx.validatorsCtx, barCloseMs: ctx.closed5m.at(-1)?.close_ms ?? null, now }));
     // RFC #943 AL_INTEGRATION levels (off writes nothing): this run's zones, structure levels and PDH/PDL as a bar-close
     // snapshot the strategy inputs read at the 15m close (src/al-levels.mjs), so the decision builds no Algo Labs frame.
-    if (alLevelsMode(env) !== "off") await writeAlLevelsSnapshot(env, alLevelsSnapshotFrom({ frame5m: ctx.frame5m, frame15m: ctx.frame15m, frame1h: ctx.frame1h, pdh: ctx.pdh, pdl: ctx.pdl, barCloseMs: ctx.closed5m.at(-1)?.close_ms ?? null, now }));
+    // KEY_LEVEL_SET record / algo_labs (owner 2026-12-12) want it too: its TP1 reads the snapshot's targets and zones.
+    if (alLevelsSnapshotWanted(env)) await writeAlLevelsSnapshot(env, alLevelsSnapshotFrom({ frame5m: ctx.frame5m, frame15m: ctx.frame15m, frame1h: ctx.frame1h, pdh: ctx.pdh, pdl: ctx.pdl, barCloseMs: ctx.closed5m.at(-1)?.close_ms ?? null, now }), { klsWants: klsWantsSnapshot(env) });
     // RFC #943 stage C (AL_INTEGRATION witness; off writes nothing): this run's evaluation as a price-free snapshot the
     // decision reduces to its Algo Labs witness card at its 15m close (src/al-witness.mjs), so the decision builds no frame.
     if (alWitnessMode(env) !== "off") await writeAlWitnessSnapshot(env, alWitnessSnapshotFrom({ evalRes: ctx.evalRes, frame5m: ctx.frame5m, frame15m: ctx.frame15m, frame1h: ctx.frame1h, noise: ctx.noise, barCloseMs: ctx.closed5m.at(-1)?.close_ms ?? null, now }));
