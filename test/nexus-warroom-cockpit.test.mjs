@@ -65,11 +65,11 @@ test("WC1 tabs and routes: #/ and #/war-room open the cockpit, #/war-room/record
   assert.ok(records.includes("data-records-slot") && !records.includes("data-cockpit-slot"), "initialTab records");
 });
 
-test("WC2 the cockpit: the rail, the chart unchanged and full width, then the ten instruments in the approved order", { skip: NO_UI_DEPS }, async () => {
+test("WC2 the cockpit: the rail, the chart unchanged and full width, then the ten instruments in the approved order and the Algo Labs card", { skip: NO_UI_DEPS }, async () => {
   const h = await view("WrCockpitWait");
   const rail = h.indexOf("data-wr-rail"), chart = h.indexOf("data-chart-slot"), grid = h.indexOf("data-wr-instruments");
   assert.ok(rail > 0 && rail < chart && chart < grid, "rail, chart, instruments");
-  assert.deepEqual([...h.matchAll(/data-inst="([a-z]+)"/g)].map((m) => m[1]), ["decision", "quorum", "guardrails", "event", "witnesses", "rooms", "plan", "controls", "session", "sentiment"]);
+  assert.deepEqual([...h.matchAll(/data-inst="([a-z-]+)"/g)].map((m) => m[1]), ["decision", "quorum", "guardrails", "event", "witnesses", "rooms", "plan", "controls", "session", "sentiment", "algo-labs"]);
   assert.deepEqual([...h.slice(rail, chart).matchAll(/data-lamp="([a-z]+)"/g)].map((m) => m[1]), ["engine", "bar", "mode", "market", "session", "event"]);
   const t = text(h);
   for (const s of ["15m close 14:00 UTC · 21:00 GMT+7", "Mode intraday · auto", "Market open", "Session London + New York", "Event risk clear · in 1h 27m", "◆ WAIT"]) assert.ok(t.includes(s), s);
@@ -287,4 +287,46 @@ test("WC11 colours: bull and bear only on a ▲ / ▼ direction; pass, on and po
   assert.equal(g.lamps.find((l) => l.id === "quorum").title, "quorum: long share 0.71 of 0.60 needed", "the check's own detail");
   const buy = await view("WrCockpitBuy");
   assert.match(buy, /<span class="text-ok">\+1\.49R<\/span>/);
+});
+
+test("WC12 Algo Labs (owner 2026-12-12): the four record stamps per bar, read only; a surface not stamped reads \u2014; no price", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const AL = fixture("nexus-warroom-cockpit/conclusion-buy-al.json").engine;
+  // Null-safe: nothing stamped (every surface off, or an older decision) gives four "—" rows and no bar.
+  for (const e of [null, undefined, {}, BUY.engine]) {
+    const a = u.alStampsOf(e);
+    assert.deepEqual(a.rows.map((r) => [r.key, r.mode, r.cells.map((c) => c.v)]), [["guard", null, ["—"]], ["levels", null, ["—"]], ["witness", null, ["—"]], ["filter", null, ["—"]]]);
+    assert.equal(a.barMs, null); assert.equal(a.any, false);
+  }
+  // The record stamps (made by the server's own builders): the BUY is not on the guard's list (it holds SELL), counts only,
+  // the witness available and not applied, the filter per side with its failing items in words.
+  const a = u.alStampsOf(AL);
+  const cells = (k) => Object.fromEntries(a.rows.find((r) => r.key === k).cells.map((c) => [c.k, [c.v, c.tone]]));
+  assert.equal(a.any, true); assert.equal(a.barMs, Date.parse(AL.al_guard.snapshot_bar_close)); assert.equal(a.ageS, 240);
+  assert.deepEqual(a.rows.map((r) => r.mode), ["record", "record", "record", "record"]);
+  assert.deepEqual(cells("guard"), { "would hold": ["no", "ok"], "veto side": ["▼ SELL", "bear"] });
+  assert.deepEqual(cells("levels"), { zones: ["4", "plain"], "S&D": ["1", "plain"], structure: ["3", "plain"] });
+  assert.deepEqual(cells("witness"), { available: ["yes", "ok"], applied: ["no", "off"], lean: ["▲ bullish", "bull"], "would change": ["no", "ok"] });
+  assert.deepEqual(cells("filter"), { "▲ BUY": ["fails zone, targets", "late"], "▼ SELL": ["fails MTF, veto and blocks, validators, macro", "late"] });
+  // Under on: the guard's would-hold, its applied cell, the levels joined; a snapshot not read says so.
+  const on = u.alStampsOf({ stance: "SELL", al_guard: { ...AL.al_guard, mode: "on", would_hold: ["al_veto_side"], applied: true }, al_levels: { ...AL.al_levels, mode: "on", joined: 2 },
+    al_filter: { ...AL.al_filter, available: false }, al_witness: { ...AL.al_witness, mode: "on", applied: true } });
+  const onCells = (k) => Object.fromEntries(on.rows.find((r) => r.key === k).cells.map((c) => [c.k, c.v]));
+  assert.deepEqual(onCells("guard"), { "would hold": "yes", "veto side": "▼ SELL", applied: "yes" });
+  assert.equal(onCells("levels").joined, "2");
+  assert.equal(onCells("witness").applied, "yes");
+  assert.deepEqual(onCells("filter"), { snapshot: "not read" });
+  assert.deepEqual(Object.keys(u.AL_FILTER_NAMES), "abcdefghijkl".split(""));
+  // No price: the stamps carry none and the card draws none.
+  assert.ok(!/"(low|high|price|pdh|pdl|entry|sl|tp1?)"\s*:/.test(JSON.stringify([AL.al_guard, AL.al_levels, AL.al_witness, AL.al_filter])), "no price in the fixture stamps");
+  const h = await view("WrCockpitAlStamps");
+  const card = h.slice(h.indexOf('data-inst="algo-labs"'), h.indexOf("</section>", h.indexOf('data-inst="algo-labs"')));
+  assert.ok(card.length > 0);
+  assert.ok(!/\d{3,}\.\d/.test(card.replace(/\d\d:\d\d UTC · \d\d:\d\d GMT\+7/, "")), "no price-like number in the card");
+  // Read only: the card and its helper call no fetch and no write; they read the decision the page already has.
+  const comp = src("components/WarRoomCockpit.tsx");
+  const inst = comp.slice(comp.indexOf("function AlInst("), comp.indexOf("function SentimentInst("));
+  const lib = src("lib/warRoomCockpit.ts"); const helper = lib.slice(lib.indexOf("// ── Algo Labs stamps"));
+  for (const t of [inst, helper]) assert.ok(!/fetch\(|postSwitch|\bget\(|method:/.test(t), "no fetch or write");
+  assert.match(comp, /<SentimentInst e=\{e\} news=\{news\} \/>\n        <AlInst e=\{e\} \/>\n      <\/div>/);
 });
