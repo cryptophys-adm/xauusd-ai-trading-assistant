@@ -130,3 +130,17 @@ test("ingestion: H1 BUY/SELL decisions once each; a strategy setup only when non
   assert.equal(view.by_source.h1_decision.tp1.losses, 1, "SELL stopped on the ambiguous bar");
   assert.equal(view.by_source.strategy.tp1.losses, 1);
 });
+
+test("RD-L1 ledgerView lists the newest LEDGER_ITEMS_MAX items and carries items_total; the blocks count every row", async () => {
+  const { LEDGER_ITEMS_MAX, LEDGER_HELD_MAX } = await import("../src/signal-ledger.mjs");
+  assert.deepEqual([LEDGER_ITEMS_MAX, LEDGER_HELD_MAX], [100, 50]);
+  const t0 = Date.parse("2026-11-01T00:00:00Z");
+  const rows = Array.from({ length: 130 }, (_, i) => ({ id: `s${i}`, source: "strategy", status: "open", r_tp1: null, opened_at: new Date(t0 + i * 3600_000).toISOString() }));
+  const v = ledgerView(rows, { days: 30 });
+  assert.equal(v.items.length, 100);
+  assert.equal(v.items_total, 130);
+  assert.equal(v.items[0].id, "s129", "newest first");
+  assert.equal(v.by_source.strategy.signals, 130);
+  const few = ledgerView(rows.slice(0, 3), { days: 30 });
+  assert.deepEqual([few.items.length, few.items_total], [3, 3]);
+});

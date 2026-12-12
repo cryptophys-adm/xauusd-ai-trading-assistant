@@ -553,7 +553,9 @@ export function ledgerView(items, { days, omega4 = [], patterns = null } = {}) {
     by_mode: Object.fromEntries(TRADING_MODES.map((m) => [m, block(decisions.filter((x) => x.trading_mode === m), v4All.filter((x) => x.trading_mode === m))])),
     // Track A PR 5: only with the engine_decisions join (readLedger); every other caller's view is as before.
     ...(patterns ? { by_pattern: patternBlocks(items, patterns) } : {}),
-    items: items.slice().sort((a, b) => toMs(b.opened_at) - toMs(a.opened_at)).slice(0, 100)
+    items: items.slice().sort((a, b) => toMs(b.opened_at) - toMs(a.opened_at)).slice(0, LEDGER_ITEMS_MAX),
+    // The newest LEDGER_ITEMS_MAX rows are listed; every block above counts them all.
+    items_total: items.length
   };
 }
 
@@ -1104,12 +1106,15 @@ async function withMinuteArchive(env, loaded, fromMs) {
 /** LEDGER_OMEGA4 "off" stops the v4 replay and its parity check (default on). */
 export const omega4Enabled = (env) => String(env?.LEDGER_OMEGA4 ?? "on").trim().toLowerCase() !== "off";
 
+/** The rows `items` lists (newest first) and the held signals `held.items` lists; the counts cover all. */
+export const LEDGER_ITEMS_MAX = 100, LEDGER_HELD_MAX = 50;
+
 /** GET /api/ledger: the ledger of the last `days` days. */
 export async function readLedger(env, { days = 30, now = Date.now() } = {}) {
   await ensureLedgerSchema(env.DB);
   const since = iso(now - days * 86_400_000);
   const rows = (await env.DB.prepare("SELECT * FROM signal_ledger WHERE opened_at >= ? ORDER BY opened_at").bind(since).all()).results || [];
-  const held = (await env.DB.prepare("SELECT decision_key, side, held_at, blocking_id, reason FROM signal_ledger_held WHERE held_at >= ? ORDER BY held_at DESC LIMIT 50").bind(since).all()).results || [];
+  const held = (await env.DB.prepare("SELECT decision_key, side, held_at, blocking_id, reason FROM signal_ledger_held WHERE held_at >= ? ORDER BY held_at DESC LIMIT ?").bind(since, LEDGER_HELD_MAX).all()).results || [];
   const heldCount = await env.DB.prepare("SELECT COUNT(*) AS n FROM signal_ledger_held WHERE held_at >= ?").bind(since).first();
   const omega4 = (await env.DB.prepare("SELECT decision_key, side, issued_ms, trading_mode, agent, omega4_status, omega4_gate, omega4_filled_at, omega4_closed_at, omega4_exit, r_omega4, omega4_size, regime, limit_status, limit_gate, limit_filled_at, limit_closed_at, limit_exit, r_limit FROM ledger_omega4 WHERE issued_ms >= ? ORDER BY issued_ms").bind(now - days * 86_400_000).all()).results || [];
   let parity = null;
