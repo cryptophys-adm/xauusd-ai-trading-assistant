@@ -1,12 +1,11 @@
 // Room run documents, ADR-0015 phase 2a, in shadow (owner 2026-11-15: "setuju semuanya", item c;
 // docs/RFC_ROOM_CELLS.md §4-§5). Once an hour the concluded runs of the 15m War Room and the 1H/4H/D1 rooms are
 // derived from their stored messages into one D1 row each (room_runs: queryable columns plus a JSON body with
-// every agent's final position and the conclusion). An hourly comparison checks that the statements outcome scoring
-// builds from them equal the ones it reads from agent_thread_messages (room_runs_compare, GET /api/room-runs/status).
+// every agent's final position and the conclusion). The hourly comparison with agent_thread_messages (room_runs_compare)
+// was retired on 2026-12-12 (owner: "Setuju semua"; 100% equal over its last 7 days); its table is left, orphaned.
 // P2b reader 1 (owner 2026-11-16): outcome scoring reads its room statements from these documents (docStatements,
 // ROOM_RUNS_READ); the other readers still read the messages, and no room changes.
 // The full transcript (R2, transcript_key) is added once the bucket is bound; until then transcript_key is null.
-import { agentStatements } from "./outcome-scoring.mjs";
 import { warRoomThreadIds } from "./thread-windows.mjs";
 
 // v2 (owner 2026-11-16, "lanjutkan semua pembaca ke room_runs"): the document also carries every step of its run as
@@ -70,17 +69,6 @@ export const ROOM_RUNS_SCHEMA_SQL = [
 )`,
   "CREATE INDEX IF NOT EXISTS idx_room_runs_bar ON room_runs(room, bar_close)",
   "CREATE INDEX IF NOT EXISTS idx_room_runs_candle ON room_runs(candle_key)",
-  `CREATE TABLE IF NOT EXISTS room_runs_compare (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  checked_at TEXT NOT NULL,
-  timeframe TEXT NOT NULL,
-  keys INTEGER NOT NULL,
-  equal INTEGER NOT NULL,
-  missing INTEGER NOT NULL,
-  mismatched INTEGER NOT NULL,
-  sample_json TEXT
-)`,
-  "CREATE INDEX IF NOT EXISTS idx_room_runs_compare_at ON room_runs_compare(timeframe, checked_at)",
   "CREATE TABLE IF NOT EXISTS room_runs_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL)"
 ];
 let schemaReady = false;
@@ -381,50 +369,13 @@ export async function deriveRoomRuns(env, { now = Date.now(), backfill = false, 
   return { status: "ok", derived, skipped, ...(backfilling ? { backfill: drained ? "done" : "running" } : {}) };
 }
 
-const canon = (list) => JSON.stringify([...list].sort((a, b) => a.subject.localeCompare(b.subject)).map((s) => [s.subject, s.source, s.stance, s.confidence]));
 const closeOfKey = (key, ms) => { const open = Number(String(key).split(":").pop()); return Number.isFinite(open) ? open + ms : Date.parse(key); };
 
-/**
- * The shadow comparison (RFC_ROOM_CELLS §5, P2a): for the 15m and 1H rooms, the statements outcome scoring reads
- * from the messages against those built from the run documents, over the bars that closed between 42 h and 1 h ago
- * (both sides see whole bars there). Stored in room_runs_compare; returns the counts.
- */
-export async function compareRoomRuns(env, { now = Date.now() } = {}) {
-  if (!roomRunsEnabled(env)) return { status: "disabled" };
-  const db = env?.DB;
-  if (!db) return { status: "unavailable" };
-  await ensureRoomRunsSchema(db);
-  const since = new Date(now - DERIVE_WINDOW_MS).toISOString();
-  const lo = now - 42 * HOUR_MS, hi = now - HOUR_MS;
-  const out = {};
-  for (const [room, tf] of [["warroom", "15"], ["tf:H1", "60"]]) {
-    const ms = RUN_ROOMS[room].ms;
-    const fromMessages = await agentStatements(env, tf, tf === "15" ? since : new Date(Date.parse(since) - ms).toISOString(), { now, source: "messages" });
-    const rows = (await db.prepare("SELECT run_id, timeframe, candle_key, bar_close, status, body_json FROM room_runs WHERE room = ? AND bar_close >= ?").bind(room, since).all()).results || [];
-    const fromDocs = statementsFromDocs(rows.map((r) => ({ ...r, body: parse(r.body_json, {}) })));
-    const inWindow = (k) => { const c = closeOfKey(k, tf === "15" ? 0 : ms); return c >= lo && c <= hi; };
-    const keys = [...new Set([...fromMessages.keys(), ...fromDocs.keys()])].filter(inWindow);
-    let equal = 0, missing = 0, mismatched = 0;
-    const sample = [];
-    for (const k of keys) {
-      const a = fromMessages.get(k), b = fromDocs.get(k);
-      if (!b) { missing += 1; if (sample.length < 5) sample.push({ key: k, issue: "missing_in_docs" }); continue; }
-      if (!a || canon(a) !== canon(b)) { mismatched += 1; if (sample.length < 5) sample.push({ key: k, issue: "mismatch", messages: a ? canon(a) : null, docs: canon(b) }); continue; }
-      equal += 1;
-    }
-    await db.prepare("INSERT INTO room_runs_compare (checked_at, timeframe, keys, equal, missing, mismatched, sample_json) VALUES (?, ?, ?, ?, ?, ?, ?)")
-      .bind(new Date(now).toISOString(), tf, keys.length, equal, missing, mismatched, sample.length ? JSON.stringify(sample) : null).run();
-    out[tf] = { keys: keys.length, equal, missing, mismatched };
-  }
-  return { status: "ok", ...out };
-}
-
-/** GET /api/room-runs/status: the documents per room and the last comparisons. */
+/** GET /api/room-runs/status: the documents per room (the comparison was retired on 2026-12-12). */
 export async function roomRunsStatus(env, { limit = 24 } = {}) {
   const db = env?.DB;
   if (!db) return { status: "unavailable" };
   await ensureRoomRunsSchema(db);
   const rooms = (await db.prepare("SELECT room, COUNT(*) AS runs, MAX(bar_close) AS last_bar, SUM(status = 'concluded') AS concluded FROM room_runs GROUP BY room").all()).results || [];
-  const compares = (await db.prepare("SELECT checked_at, timeframe, keys, equal, missing, mismatched, sample_json FROM room_runs_compare ORDER BY id DESC LIMIT ?").bind(Math.min(Math.max(Number(limit) || 24, 1), 200)).all()).results || [];
-  return { status: "ok", enabled: roomRunsEnabled(env), doc_version: RUN_DOC_VERSION, rooms, compares: compares.map((c) => ({ ...c, sample: parse(c.sample_json, null), sample_json: undefined })) };
+  return { status: "ok", enabled: roomRunsEnabled(env), doc_version: RUN_DOC_VERSION, rooms };
 }

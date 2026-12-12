@@ -35,7 +35,8 @@ export const NEURON_RATES = Object.freeze({
   "@cf/openai/gpt-oss-20b": { input: 18182, output: 27273 },
   "@cf/zai-org/glm-4.7-flash": { input: 5500, output: 36400 },
   "@cf/baai/bge-small-en-v1.5": { input: 1841, output: 0 },
-  // The model arena's challenger (src/model-arena.mjs, shadow only); its cached input tokens have their own rate.
+  // DeepSeek V4.1 flash (the model arena's challenger until its removal on 2026-12-12; kept so its past meter rows
+  // still price); its cached input tokens have their own rate.
   "@cf/deepseek-ai/deepseek-v4.1-flash-1017": { input: 27273, output: 109091, cached: 545 }
 });
 /** Neurons included per day; above it each 1,000 neurons cost USD 0.011 (Workers Paid). */
