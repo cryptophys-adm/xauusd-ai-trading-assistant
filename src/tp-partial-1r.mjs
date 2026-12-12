@@ -11,9 +11,10 @@
 //     broker's minimum, with the minimum left open); otherwise nothing, reason lot_infeasible;
 //   - at most once per ticket, across worker restarts: the id is the dedupe (the sync's recent omega_intents ids, as
 //     the ladder counts its partials from its pl:<ticket>:<n> ids);
-//   - the first partial owns the ticket: a TP ladder partial before (pl:<ticket>:*) or in the same sync stands the 1R
-//     partial down (reason ladder_partial), the single scale-out likewise without the ladder (scale_out_partial); after
-//     the 1R partial the ladder and the scale-out partial no more on that ticket (their locks are unchanged);
+//   - "1R wins" (owner 2026-12-12, "1R menang saat on"): the 1R partial owns the ticket's partial. The TP ladder takes
+//     no partial on that ticket (its locks are unchanged) and the single scale-out none either, unless the 1R partial
+//     cannot fire (no_r, lot_infeasible); only a ladder or scale-out partial taken before (pl:<ticket>:*, ps:<ticket>:*)
+//     stands the 1R partial down (reason ladder_partial / scale_out_partial);
 //   - the break-even is not held by the profit-lock gate (the owner's rule moves it right after the partial); the A8
 //     loosening's hold still applies.
 // What "record" does: Omega and the Position Manager exactly as "off". The v4 replay (src/ledger-omega4.mjs, the live
