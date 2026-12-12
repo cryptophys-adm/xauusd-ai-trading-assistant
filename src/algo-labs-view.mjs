@@ -3,7 +3,7 @@
 // Lens B state; zero writes, zero DDL, no broker/account fields, never read by Decision Engine or Omega.
 
 import { runAlPmShadow, readAlPmShadowSummary } from "./al-pm-shadow.mjs";
-import { runZoneLadder, readZoneLadderSummary } from "./al-zone-ladder.mjs";
+import { runZoneLadder, readZoneLadderSummary, zoneLadderMode, exhaustionDir } from "./al-zone-ladder.mjs";
 import { ALGO_FRAME_MAX_BARS, buildMarketStructureFrame } from "./algo-structure-frame.mjs";
 import { algoLabsModeState, evaluateAlgoLabs5m, algoLabsReading } from "./algo-labs-engine.mjs";
 import { detectH4ReclaimContext, leiContextReading, leiContextMode, readLiquidityState, LIQUIDITY_STATE_FRESH_MS, SWEEP_WITH_MAX_AGE_MIN } from "./liquidity-lens.mjs";
@@ -758,11 +758,13 @@ export async function runAlgoLabsPaperCron(env, { now = Date.now(), liveTick = n
   try {
     const [ctx, omegaGates] = await Promise.all([computeAlgoLabsContext(env, { now, liveTick }), readOmegaGates(env, { now })]);
     // The feed's 1m series and the cached calendar (two KV reads), only for the filter's snapshot (AL_INTEGRATION filter
-    // not off) or a setup that may open a paper trade (its entry snapshot's ORB, exhaustion and session volume profile).
+    // not off), a setup that may open a paper trade (its entry snapshot's ORB, exhaustion and session volume profile), or
+    // the zone ladder's exhaustion row (zone_ladder not off and the 15m P/E/D in its band: the row's session VP stamp).
     const filterOn = alFilterMode(env) !== "off";
     const setup = ctx.evalRes?.action === "BUY" || ctx.evalRes?.action === "SELL";
+    const exhVp = zoneLadderMode(env) !== "off" && exhaustionDir(ctx.frame15m?.available ? ctx.frame15m.dealing_range?.pd_pct : null) !== 0;
     let extra = null;
-    if (filterOn || setup) {
+    if (filterOn || setup || exhVp) {
       try {
         const [raw1m, cal] = await Promise.all([kvSeries(env?.SIGNAL_CACHE, "1m"), cachedCalendar(env)]);
         extra = { bars1m: normClosedBars(raw1m, 60_000, now, 1500), events: Array.isArray(cal?.events) ? cal.events : [] };
@@ -808,7 +810,14 @@ export async function runAlgoLabsPaperCron(env, { now = Date.now(), liveTick = n
     }
     // AL_INTEGRATION zone_ladder (record only; off reads, computes and writes nothing): the ladder counterfactual beside
     // the paper trade, from this run's frame and bars, R only in its own table; the paper trade's row is never touched.
-    const ladder = await runZoneLadder(env, { now, step, ctx });
+    let ladderVp = null;
+    if (exhVp) {
+      try {
+        const ec = algoEntryContextFrom({ frame5m: ctx.frame5m, frame15m: ctx.frame15m?.available ? ctx.frame15m : null, barCloseMs, closed15m: ctx.closed15m, bars1m: extra?.bars1m ?? [], events: extra?.events ?? [], pdh: ctx.pdh, pdl: ctx.pdl });
+        ladderVp = { profile: extra ? (ec?.vp ?? { why: "vp_no_session" }) : { why: "vp_not_read" }, unit: ec?.unit ?? null };
+      } catch { ladderVp = null; }
+    }
+    const ladder = await runZoneLadder(env, { now, step, ctx, vp: ladderVp });
     // AL_INTEGRATION public (owner 2026-12-11; off builds and writes nothing): this run's context as the education
     // snapshot PublicProjection.analysis() reads (src/al-public.mjs); never read by a decision, the paper step or Omega.
     const pub = await runAlPublicSnapshot(env, { now, ctx });
