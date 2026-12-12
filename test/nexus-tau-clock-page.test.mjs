@@ -31,6 +31,7 @@ async function ui() {
     stdin: {
       contents: [
         'export * from "./src/lib/tauClock";',
+        'export { chamberProfile, particlesOf, stepX, dialOf, tauStatusOf, signedMin, CALM_SPEED, CHAMBER_DESKTOP, RING_MIN } from "./src/lib/tauChamber";',
         'export { TauClockView } from "./src/pages/TauClock";',
         'export { TAU_CLOCK_READS, allowedPaths } from "./src/lib/intel";',
         'export { NAV_GROUPS } from "./src/components/AppShell";',
@@ -240,4 +241,51 @@ test("TC10 the fixtures keep the real view's shape (#1004) and its evidence; the
   }
   const rec = await page(real.record, { tab: "record" });
   assert.ok(rec.includes("Decision stamps") && rec.includes('data-tau-table="ledger"'));
+});
+
+// The cockpit (owner 2026-12-12: "too much text; a cockpit instrument observing particles"): the Visualisation tab is
+// instruments with codes and numbers; every explanation sits behind an ⓘ or a tooltip; the evidence opens from a chip.
+test("TC11 the cockpit: the chamber follows the clock rate, the dial's two hands, the status codes; no paragraph on the tab", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const max = u.CHAMBER_DESKTOP.max;
+  const calm = u.chamberProfile(1, max), slow = u.chamberProfile(0.6, max), fast = u.chamberProfile(1.62, max);
+  assert.equal(calm.speed, u.CALM_SPEED, "1.0 is the calm baseline");
+  assert.ok(slow.speed < calm.speed && calm.speed < fast.speed && slow.count < calm.count && calm.count < fast.count && slow.trail < fast.trail, "a slow market drifts, a fast one streams");
+  assert.ok(slow.wobble > fast.wobble, "a slow field wanders, a fast one runs straight");
+  for (const r of [null, undefined, 0, -1, NaN]) assert.equal(u.chamberProfile(r, max).state, "rest", String(r));
+  assert.equal(u.chamberProfile(null, max).speed, 0, "no rate: a chamber at rest");
+  assert.deepEqual(u.chamberProfile(9, max), u.chamberProfile(3, max), "clamped at 3");
+  assert.deepEqual(u.particlesOf(5), u.particlesOf(5), "seeded");
+  const p = u.particlesOf(1)[0];
+  const x = u.stepX({ ...p, x: 0.99 }, 1, 400, 100);
+  assert.ok(x >= 0 && x < 1, "wraps at the edge");
+
+  const dial = u.dialOf(RECORD);
+  assert.deepEqual([dial.clock, dial.tau, dial.rate], [960, 1041.2, 0.85]);
+  assert.equal(Math.round(dial.lead * 10) / 10, 81.2);
+  assert.equal(dial.clockDeg, 240, "960 of 1440 minutes from the roll");
+  assert.ok(dial.tauDeg > dial.clockDeg, "a busier day leads");
+  assert.deepEqual([u.dialOf(OFF).clockDeg, u.dialOf(OFF).tauDeg, u.dialOf(OFF).rate], [0, 0, null], "off: both hands at the roll");
+  assert.equal(u.dialOf(BASELINE).tau, null, "no baseline: tau 0 is not a reading");
+  assert.deepEqual([u.signedMin(81.2), u.signedMin(-86.3), u.signedMin(0), u.signedMin(null)], ["+81", "−86", "0", "—"]);
+
+  assert.deepEqual([RECORD, OFF, BASELINE, MIXED].map((d) => u.tauStatusOf(d).code), ["REC", "OFF", "BASE 3/5", "SRC MIX"]);
+  const noVol = structuredClone(RECORD);
+  noVol.day.bars.at(-1).rate = null; noVol.day.bars.at(-1).reason = "no_volume";
+  assert.deepEqual([u.tauStatusOf(noVol).code, u.tauStatusOf(noVol).tone], ["NO VOL", "late"]);
+
+  for (const d of [RECORD, OFF, BASELINE, MIXED]) {
+    const html = await page(d);
+    clean(html);
+    priceFree(html);
+    const tab = html.replace(/<details[\s\S]*?<\/details>/g, "");
+    assert.ok(!/<p[ >]/.test(tab), "no paragraph on the Visualisation tab outside the evidence drawer");
+    assert.ok(html.includes(`data-tau-cockpit="${u.tauStatusOf(d).code}"`));
+    assert.ok(/<details[^>]*data-tau-evidence-chip/.test(html) && !/<details[^>]* open/.test(html), "the evidence starts closed behind its chip");
+  }
+  const inst = src("components/TauInstruments.tsx");
+  assert.match(inst, /prefers-reduced-motion: reduce/);
+  assert.match(inst, /IntersectionObserver/);
+  assert.match(inst, /document\.hidden/);
+  assert.doesNotMatch(inst + src("lib/tauChamber.ts"), /\bfetch\(|method:|three|postSwitch/);
 });
