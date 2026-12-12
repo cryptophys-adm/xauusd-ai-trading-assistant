@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { motion } from "framer-motion";
-import { Activity, BellRing, BookOpenCheck, Brain, CalendarDays, CandlestickChart, Scale, ChevronDown, ChevronRight, Newspaper, Droplets, ExternalLink, FlaskConical, GitCompareArrows, GraduationCap, Home, Layers, LineChart, Menu, Network, Puzzle, RadioTower, Shapes, Sunrise, Swords, ToggleRight, Triangle, Trophy, Users, Waypoints, X, Zap, Cpu } from "lucide-react";
+import { Activity, BellRing, BookOpenCheck, Brain, CalendarDays, CandlestickChart, Scale, ChevronDown, ChevronRight, Newspaper, Droplets, ExternalLink, FlaskConical, GitCompareArrows, GraduationCap, Home, Layers, LineChart, Menu, Network, Puzzle, RadioTower, Shapes, Sunrise, Swords, ToggleRight, Triangle, Trophy, Users, Waypoints, X, Zap, Cpu, Timer } from "lucide-react";
 import { StatusRow, StatusStrip } from "./HeaderStatus";
 import { AccountMenu } from "./AccountMenu";
 import { TvQuote } from "./TvQuote";
@@ -71,6 +71,7 @@ export const NAV_GROUPS: { title: string; defaultOpen?: boolean; ownerOnly?: boo
   { title: "Intelligence", items: [
     { label: "Aether", href: "/#/aether", key: "aether", icon: Brain },
     { label: "Strategy Agents", href: "/#/strategy", key: "strategy", icon: Puzzle },
+    { label: "Activity Clock", href: "/#/tau-clock", key: "tau-clock", icon: Timer },
     { label: "Model Lab", href: "/#/model", key: "model", icon: GraduationCap },
     { label: "Neuron Budget", href: "/#/neurons", key: "neurons", icon: Cpu }
   ] },

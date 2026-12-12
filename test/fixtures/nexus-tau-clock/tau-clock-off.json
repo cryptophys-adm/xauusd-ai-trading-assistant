@@ -1,0 +1,126 @@
+{
+  "status": "ok",
+  "schema": "cryptophys.tau-clock-view.v1",
+  "mode": "off",
+  "record_only": true,
+  "symbol": "OANDA:XAUUSD",
+  "generated_at": "2026-12-11T14:00:03.000Z",
+  "setup": {
+    "switch": "TAU_CLOCK_MODE",
+    "mode": "off",
+    "venue": "mt5",
+    "venue_ok": null,
+    "slot_minutes": 15,
+    "day_roll_utc": "22:00",
+    "tau_bar_sizes": [
+      15,
+      60
+    ],
+    "baseline": null,
+    "baseline_days": null,
+    "baseline_days_min": 5,
+    "baseline_days_max": 20
+  },
+  "day": null,
+  "tau_bars": null,
+  "unequal": null,
+  "ledger": {
+    "limit": 96,
+    "rows": []
+  },
+  "evidence": {
+    "source": "scripts/studies/tau-clock",
+    "note": "Offline study on MT5 M1 bars of the feed venue. Record-only: no decision reads the clock.",
+    "runs": [
+      {
+        "id": "v3",
+        "label": "52 trading days",
+        "trading_days": 52,
+        "verdict": "not_shown",
+        "pre_registered": true
+      },
+      {
+        "id": "v4-before",
+        "label": "before 2026-11-30",
+        "trading_days": 42,
+        "verdict": "tau_better+live_info",
+        "pre_registered": false
+      },
+      {
+        "id": "v4-after",
+        "label": "from 2026-11-30",
+        "trading_days": 10,
+        "verdict": "not_shown",
+        "pre_registered": false
+      }
+    ],
+    "scales": [
+      {
+        "scale": 5,
+        "kurtosis": {
+          "clock": 11.06,
+          "tau": 11.21
+        },
+        "abs_r_lag1": {
+          "clock": 0.257,
+          "tau": 0.103
+        },
+        "rv_cv": {
+          "clock": 2.94,
+          "tau": 2.77
+        }
+      },
+      {
+        "scale": 15,
+        "kurtosis": {
+          "clock": 7.99,
+          "tau": 5.92
+        },
+        "abs_r_lag1": {
+          "clock": 0.253,
+          "tau": 0.135
+        },
+        "rv_cv": {
+          "clock": 2.15,
+          "tau": 1.77
+        }
+      },
+      {
+        "scale": 60,
+        "kurtosis": {
+          "clock": 4.86,
+          "tau": 2.46
+        },
+        "abs_r_lag1": {
+          "clock": 0.156,
+          "tau": 0.058
+        },
+        "rv_cv": {
+          "clock": 1.46,
+          "tau": 1.12
+        }
+      }
+    ],
+    "clock_rate_partial_spearman": {
+      "value": 0.167,
+      "pairs": 4659
+    },
+    "directional_change_length_cv": {
+      "minutes": [
+        1.04,
+        1.13
+      ],
+      "tau": [
+        0.87,
+        0.89
+      ]
+    },
+    "hour_takes_minutes": {
+      "p5": 25,
+      "p50": 53,
+      "p95": 111,
+      "min": 19,
+      "max": 176
+    }
+  }
+}
