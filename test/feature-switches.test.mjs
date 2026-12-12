@@ -357,7 +357,7 @@ test("FS-4 resolution: override > config > default; the copy never writes env; i
   const c = capture();
   let out;
   try { out = await withFeatureSwitches(env, { now: T0 }); } finally { c.restore(); }
-  assert.deepEqual([out.MODE_PROBATION, out.ZONE_AHEAD_MODE, out.METRIC_REBUTTAL], ["off", "trend", "off"]);
+  assert.deepEqual([out.MODE_PROBATION, readSwitch(switchByKey("ZONE_AHEAD_MODE"), out.ZONE_AHEAD_MODE), out.METRIC_REBUTTAL], ["off", "trend", "off"], "ZONE_AHEAD_MODE runs at its code default");
   assert.equal(c.lines.filter((l) => l.includes("feature_switch_override_ignored")).length, 1);
   const c2 = capture();
   try { await withFeatureSwitches(env, { now: T0 }); await withFeatureSwitches(env, { now: T0 + FEATURE_SWITCH_MEMO_MS + 1 }); } finally { c2.restore(); }
@@ -490,9 +490,9 @@ test("FS-7 POST: owner only; unknown_key, invalid_value, read_only; a change wri
   assert.deepEqual([r.ok, r.changed, r.switch.value, r.switch.source, r.switch.set_by, r.switch.set_at], [true, true, "all", "override", "owner", new Date(T0).toISOString()]);
   assert.deepEqual(JSON.parse(store.m.get(FEATURE_SWITCH_OVERRIDE_KEY)), { ZONE_AHEAD_MODE: { value: "all", actor: "owner", at: new Date(T0).toISOString() } });
   assert.deepEqual(events().map((e) => [e.actor, e.action]), [["owner", "feature_switch"]], "one audit row, the Omega event");
-  assert.deepEqual(JSON.parse(events()[0].detail), { key: "ZONE_AHEAD_MODE", from: "trend", to: "all", source_from: "config", source_to: "override", reset: false });
+  assert.deepEqual(JSON.parse(events()[0].detail), { key: "ZONE_AHEAD_MODE", from: "trend", to: "all", source_from: "default", source_to: "override", reset: false });
   assert.equal(sent.length, 1);
-  assert.equal(sent[0], "XAUUSD SYSTEM · Feature switch Zone-ahead check (ZONE_AHEAD_MODE) set by the owner: trend (config) → all (override). The mode evidence restarts with the new rule version.");
+  assert.equal(sent[0], "XAUUSD SYSTEM · Feature switch Zone-ahead check (ZONE_AHEAD_MODE) set by the owner: trend (default) → all (override). The mode evidence restarts with the new rule version.");
   assert.doesNotMatch(sent.join("\n"), EMAIL);
   assert.doesNotMatch(sent.join("\n"), /\d{4}\.\d/, "no price");
   // This isolate's runs see it at once.
@@ -501,12 +501,12 @@ test("FS-7 POST: owner only; unknown_key, invalid_value, read_only; a change wri
   const again = await post({ key: "ZONE_AHEAD_MODE", value: "all" });
   assert.deepEqual([again.ok, again.changed], [true, false]);
   assert.deepEqual([events().length, sent.length], [1, 1]);
-  // Reset: back to the config, one more row and line.
+  // Reset: back to the code default (not set in wrangler since 2026-12-12), one more row and line.
   const back = await post({ key: "ZONE_AHEAD_MODE", reset: true });
-  assert.deepEqual([back.switch.value, back.switch.source, back.switch.set_by], ["trend", "config", null]);
+  assert.deepEqual([back.switch.value, back.switch.source, back.switch.set_by], ["trend", "default", null]);
   assert.deepEqual(JSON.parse(store.m.get(FEATURE_SWITCH_OVERRIDE_KEY)), {});
   assert.deepEqual([events().length, sent.length], [2, 2]);
-  assert.match(sent[1], /reset by the owner: all \(override\) → trend \(config\)/);
+  assert.match(sent[1], /reset by the owner: all \(override\) → trend \(default\)/);
   assert.deepEqual((await post({ key: "ZONE_AHEAD_MODE", reset: true })).changed, false, "a reset with no override: nothing");
   // Token list: the on-list in, the off-list stored.
   const t = await post({ key: "ZONE_AIM_OFF", value: ["stop"] });
