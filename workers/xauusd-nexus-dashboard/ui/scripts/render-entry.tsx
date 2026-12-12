@@ -257,6 +257,13 @@ import { CHART_FEED_LABEL, chartFeedCaption } from "../src/lib/chartFeed";
 import { dailyHint } from "../src/lib/correlations";
 import { CorrelationsView } from "../src/pages/Correlations";
 import SpacetimeAmbient, { AmbientToggleView } from "../src/components/SpacetimeAmbient";
+import tauRecord from "../../../../test/fixtures/nexus-tau-clock/tau-clock.json";
+import tauOff from "../../../../test/fixtures/nexus-tau-clock/tau-clock-off.json";
+import tauBaseline from "../../../../test/fixtures/nexus-tau-clock/tau-clock-baseline.json";
+import tauMixed from "../../../../test/fixtures/nexus-tau-clock/tau-clock-mixed.json";
+import tauIntelOff from "../../../../test/fixtures/nexus-tau-clock/tau-clock-intel-off.json";
+import tauError from "../../../../test/fixtures/nexus-tau-clock/tau-clock-error.json";
+import { TauClockView } from "../src/pages/TauClock";
 
 export type Entry = {
   /** The view's name, as the check prints it. */
@@ -2020,6 +2027,25 @@ export const VIEWS: Entry[] = [
   { name: "LiquidityViewDecision", View: ({ d }) => <LiquidityView d={LIQUIDITY_FULL} lens={lens} decision={d} now={LIQUIDITY_NOW} />, fixture: decision, shows: ["Quorum", "WAIT"] },
   // The spacetime ambient (owner 2026-12-12): the backdrop, decoration only (aria-hidden, behind the content, no pointer
   // events); its canvas draws in the browser. The footer's toggle is a device preference, not a feature switch.
+  // Intelligence › Activity Clock (owner 2026-12-12) over test/fixtures/nexus-tau-clock/*.json, the seed's bodies of the
+  // tau session's contract tau-clock-view.v1 (test/support/nexus-tau-clock-seed.mjs). Price-free and broker-free.
+  { name: "TauClockVisual", View: ({ d }) => <TauClockView d={d} />, fixture: tauRecord,
+    shows: ["Activity Clock", "Nothing reads this clock; it drives no decision.", "TAU_CLOCK_MODE · record", 'data-tau-chart="day"', "Clock rate today", "trading day 2026-12-11 · from 22:00 UTC · 05:00 GMT+7",
+      "1.0 = an average slot", "Tau bars vs clock bars", 'data-tau-chart="bars-60"', "60 min = an average bar", "20 bars in 24 h", "Witness age: tau vs minutes", "35.5 tau min", "1041.2 tau min", "in 960 clock min · 1.08× average",
+      "Evidence", "tau better + live info", "not shown", "no (post-hoc split)", "0.167", "partial Spearman · 4659 pairs", "0.87–0.89", "tau · clock 1.04–1.13", "25–111 min", "11.06 → 11.21", "0.257 → 0.103", "no volume in the bar"],
+    hides: ["OANDA", "XAUUSD", "mt5", "Off: nothing recorded", "data-tau-warning"], missing: [tauIntelOff] },
+  { name: "TauClockVisual15", View: ({ d }) => <TauClockView d={d} initialSize="15" />, fixture: tauRecord, shows: ['data-tau-chart="bars-15"', "15 min = an average bar", "75 bars in 24 h", "busier than average (shorter)"] },
+  { name: "TauClockSetup", View: ({ d }) => <TauClockView d={d} tab="setup" switches={<SwitchCard page="tau-clock" id="tau-clock-switches" title="Clock switch" fs={fs1Owner} />} />, fixture: tauRecord,
+    shows: ["Clock switch", "Clock facts", "EA feed · M1 tick volume", "22:00 UTC · 05:00 GMT+7", "15 tau min · 60 tau min", "18 days · sufficient (5–20)", 'aria-selected="true" class="h-11 rounded-md px-3.5 text-[12.5px] font-semibold sm:h-8 bg-white/10 text-fg ring-1 ring-white/20">Setup<'],
+    hides: ["OANDA", "mt5", "Clock rate today"] },
+  { name: "TauClockRecord", View: ({ d }) => <TauClockView d={d} tab="record" />, fixture: tauRecord,
+    shows: ["Bars today", "Decision stamps", "(the last 96)", "14:00 UTC · 21:00 GMT+7", "0.85×", "older than the series", "24 of 64", "Show more", "24 rows", "18 d · sufficient"], hides: ["OANDA", "d15:"] },
+  { name: "TauClockOff", View: ({ d }) => <TauClockView d={d} />, fixture: tauOff, shows: ["TAU_CLOCK_MODE · off", "Off: nothing recorded", "Evidence", "tau better + live info"], hides: ['data-tau-chart="day"', "Day so far"] },
+  { name: "TauClockOffRecord", View: ({ d }) => <TauClockView d={d} tab="record" />, fixture: tauOff, shows: ["Off: nothing recorded"], hides: ["data-tau-table"] },
+  { name: "TauClockBaseline", View: ({ d }) => <TauClockView d={d} />, fixture: tauBaseline, shows: ["Baseline 3 of 5 days", "no seasonal baseline yet", "Bars without a rate", ">64<"] },
+  { name: "TauClockMixed", View: ({ d }) => <TauClockView d={d} tab="record" />, fixture: tauMixed, shows: ["Mixed source: the latest closed bar is not from the feed venue", "mixed source: the bar is not from the feed venue"] },
+  { name: "TauClockIntelOff", View: ({ d }) => <TauClockView d={d} />, fixture: tauIntelOff, shows: ["intel_views_off", "TAU_CLOCK_MODE · not read"] },
+  { name: "TauClockError", View: ({ d }) => <TauClockView d={d} />, fixture: tauError, shows: ["tau_clock_unavailable", "answered 500"] },
   { name: "SpacetimeAmbientServer", View: () => <SpacetimeAmbient />, fixture: {},
     shows: ['data-ambient="on"', 'aria-hidden="true"', "pointer-events-none fixed inset-0 -z-10", "data-ambient-still", "data-ambient-canvas"], hides: ["<button", "Ambient"] },
   { name: "AmbientToggleOn", View: () => <AmbientToggleView pref="on" />, fixture: {},

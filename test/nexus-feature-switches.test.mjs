@@ -58,7 +58,7 @@ test("FSU1 NAV: System › Master Switch (renamed from Feature Switches, owner 2
   const exec = nav.slice(nav.indexOf('{ title: "Execution"'), nav.indexOf('{ title: "Technical"'));
   assert.deepEqual([...exec.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Omega", "Risk Gates"]);
   const intel = nav.slice(nav.indexOf('{ title: "Intelligence"'), nav.indexOf('{ title: "System"'));
-  assert.deepEqual([...intel.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Aether", "Strategy Agents", "Model Lab", "Neuron Budget"]);
+  assert.deepEqual([...intel.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Aether", "Strategy Agents", "Activity Clock", "Model Lab", "Neuron Budget"]);
   const app = src("App.tsx");
   assert.match(app, /import Switches from "\.\/pages\/Switches";/);
   assert.match(app, /neurons: Neurons, councils: Councils, switches: Switches, news: News, "fundamental-analysis": FundamentalAnalysis, "technical-analysis": TechnicalAnalysis \};/); // N2: news; N3: the Analysis pages last
