@@ -860,6 +860,72 @@ export function ladderPlan({ position: p, sym, signal = null, levels = null, set
 }
 
 /**
+ * TP_PARTIAL_1R_MODE "on" (owner 2026-12-12: "Partial 1R + trail"; src/tp-partial-1r.mjs): one partial close of half
+ * the volume once price is 1R past the entry (R the stop distance at entry, positionMeta's r_dist), then the stop to
+ * break-even (the ladder's TP0 lock target: the profit-lock gate's first lock when given, else the entry plus the larger
+ * of the buffer and the round-trip costs, so never inside the costs); the rest runs to the target under the existing
+ * management. `at_r` the trigger in R, `share` the volume closed, `min_lot` the smallest position it splits.
+ */
+export const TP_PARTIAL_1R_RULE = Object.freeze({ at_r: 1, share: 0.5, min_lot: 0.02 });
+/** The partial's intent id (at most one per ticket: the id is the dedupe) and its break-even modify's. */
+export const partial1rId = (ticket) => `p1r:${ticket}`;
+export const partial1rBeId = (ticket) => `ms:${ticket}:p1r`;
+/** Pure: whether the 1R partial already went out for this ticket (its id, or an attempt of it, among the recent intents). */
+export function partial1rFired(recentIds, ticket) {
+  const id = partial1rId(ticket);
+  for (const rid of recentIds ?? []) { const s = String(rid); if (s === id || s.startsWith(`${id}:`)) return true; }
+  return false;
+}
+/**
+ * Pure: whether a position's lot can be split in half: at least TP_PARTIAL_1R_RULE.min_lot, and half of it, floored to
+ * the broker's volume step, at least the broker's minimum with at least the minimum left open (ladderPlan's partial
+ * sizing). { feasible, volume } with `volume` the half to close (null when not feasible).
+ */
+export function partial1rLot(volume, sym = {}) {
+  const vol = Number(volume);
+  const step = positive(sym?.volume_step) ? sym.volume_step : 0.01;
+  const min = positive(sym?.volume_min) ? sym.volume_min : 0.01;
+  if (!finite(vol) || vol <= 0) return { feasible: false, volume: null };
+  const half = floorToStep(vol * TP_PARTIAL_1R_RULE.share, step);
+  const feasible = vol >= TP_PARTIAL_1R_RULE.min_lot - 1e-9 && half >= min && roundTo(vol - half, 8) >= min;
+  return { feasible, volume: feasible ? half : null };
+}
+/**
+ * Pure: one position's 1R partial step under TP_PARTIAL_1R_MODE "on": { partial, sl, status, reason }.
+ *   status "done"        the partial already went out (`recent`): no new partial; `sl` the break-even while the stop is
+ *                        not there yet (with the broker's stop distance from price), else null;
+ *   status "stood_down"  another partial owns the ticket (`other`: "ladder_partial" when the TP ladder partialled before
+ *                        or partials in this sync, "scale_out_partial" for the single scale-out): nothing, reason `other`;
+ *   status "skipped"     reason "no_r" (no stop distance at entry) or "lot_infeasible" (partial1rLot): nothing;
+ *   status "waiting"     price short of 1R: nothing;
+ *   status "fired"       the partial_close (id partial1rId) and the break-even `sl`.
+ */
+export function partial1rPlan({ position: p, sym = {}, meta = null, recent = [], other = null, beLockPx = null, costPx = null, buffer = 0 }) {
+  const buy = p.side === "BUY", dir = buy ? 1 : -1;
+  const open = Number(p.open_price ?? p.entry), curSl = Number(p.sl);
+  const digits = Number.isInteger(sym.digits) ? sym.digits : 2;
+  const point = positive(sym.point) ? sym.point : Math.pow(10, -digits);
+  const spreadPx = (finite(sym.spread_points) ? sym.spread_points : 0) * point;
+  const floorPx = (finite(sym.stops_level_points) ? sym.stops_level_points : 0) * point + spreadPx;
+  const beOf = () => {
+    if (!finite(open)) return null;
+    const target = roundTo(finite(beLockPx) ? beLockPx : open + dir * Math.max(buffer, finite(costPx) && costPx > 0 ? costPx : 0), digits);
+    const better = !finite(curSl) || curSl <= 0 ? true : buy ? target > curSl + point : target < curSl - point;
+    const room = buy ? target < sym.bid - floorPx : target > sym.ask + floorPx;
+    return target > 0 && better && room ? target : null;
+  };
+  if (partial1rFired(recent, p.ticket)) return { partial: null, sl: beOf(), status: "done", reason: null };
+  if (other) return { partial: null, sl: null, status: "stood_down", reason: other };
+  const r = Number(meta?.r_dist);
+  if (!finite(r) || r <= 0 || !finite(open)) return { partial: null, sl: null, status: "skipped", reason: "no_r" };
+  const price = buy ? sym.bid : sym.ask;
+  if (!finite(price) || dir * (price - open) < TP_PARTIAL_1R_RULE.at_r * r - 1e-9) return { partial: null, sl: null, status: "waiting", reason: null };
+  const lot = partial1rLot(p.volume, sym);
+  if (!lot.feasible) return { partial: null, sl: null, status: "skipped", reason: "lot_infeasible" };
+  return { partial: { id: partial1rId(p.ticket), kind: "partial_close", ticket: p.ticket, volume: lot.volume, reason: "partial_1r_50pct" }, sl: beOf(), status: "fired", reason: null };
+}
+
+/**
  * Pure: the stops Omega has commanded recently, per ticket ({ [ticket]: [sl, ...] }), from omega_intents rows
  * ({ payload, status, result }): modify_sl intents still pending or sent, or done with an ok result. The executor's
  * position snapshot can predate a modification Omega has just made (2026-11-19, ticket 362785677: a SELL locked at
@@ -916,7 +982,7 @@ export function withCommandedStop(p, stops = {}) {
  * Z6 marker: a stop or target move whose price the box plan set (sdKeyPlan's sl_sd / tp_sd, sdLadderPlan's sl_sd)
  * carries `sd: true`; level_source keeps its meaning. zone_sd off or no box plan won: today's intents byte for byte.
  */
-export function manageIntents({ positions = [], sym = {}, settings = OMEGA_DEFAULTS, signal = null, side = null, recentIntentIds = [], skipTickets = [], now = Date.now(), extendOf = () => true, positionMeta = {}, candles = undefined, stops = {}, loosenedFrom = {}, gates = undefined } = {}) {
+export function manageIntents({ positions = [], sym = {}, settings = OMEGA_DEFAULTS, signal = null, side = null, recentIntentIds = [], skipTickets = [], now = Date.now(), extendOf = () => true, positionMeta = {}, candles = undefined, stops = {}, loosenedFrom = {}, gates = undefined, partial1r = "off", partial1rLog = null } = {}) {
   const S = { ...OMEGA_DEFAULTS, ...pickSettings(settings ?? {}) };
   const out = [];
   if (!finite(sym.bid) || !finite(sym.ask)) return out;
@@ -1045,6 +1111,29 @@ export function manageIntents({ positions = [], sym = {}, settings = OMEGA_DEFAU
       out.push({ id: `mt:${p.ticket}:${Math.round(targetExtTp * 100)}`, kind: "modify_tp", ticket: p.ticket, tp: roundTo(targetExtTp, digits), reason: "extended_tp" });
     }
 
+    // TP_PARTIAL_1R_MODE "on" (src/tp-partial-1r.mjs): the 1R partial and its break-even (partial1rPlan), the stop merged
+    // like the ladder's (one stop per position per plan, the tighter wins); `other` names a partial that owns the ticket.
+    // Off and record never call it: today's intents byte for byte.
+    const p1rStep = (other) => {
+      const pt = positive(sym.point) ? sym.point : Math.pow(10, -digits);
+      const spr = (finite(sym.spread_points) ? sym.spread_points : 0) * pt;
+      const buffer = Math.max(2 * spr, positive(signal?.m5_atr) ? 0.1 * signal.m5_atr : 0, pt);
+      const step = partial1rPlan({ position: p, sym, meta: positionMeta?.[p.intent_id] ?? null, recent, other, ...(gate ? { beLockPx: gateBe } : {}), costPx, buffer });
+      if (step.partial) out.push(step.partial);
+      let be = step.sl != null && !held(step.sl) ? step.sl : null;
+      if (be != null) {
+        const i = out.findIndex((x) => x.kind === "modify_sl" && x.ticket === p.ticket);
+        const planned = i >= 0 ? out[i].sl : null;
+        if (planned == null || (buy ? be > planned : be < planned)) {
+          if (i >= 0) out.splice(i, 1);
+          out.push({ id: partial1rBeId(p.ticket), kind: "modify_sl", ticket: p.ticket, sl: be, tp: Number.isFinite(curTp) ? curTp : null, reason: "partial_1r_break_even" });
+        } else be = null;
+      }
+      if (Array.isArray(partial1rLog) && step.status !== "waiting" && !(step.status === "done" && be == null)) {
+        partial1rLog.push({ ticket: p.ticket, status: step.status, ...(step.reason ? { reason: step.reason } : {}), ...(step.partial ? { volume: step.partial.volume } : {}), ...(be != null ? { break_even: true } : {}) });
+      }
+    };
+    const p1rOn = partial1r === "on";
     // The TP ladder: the SL lock and the progressive partials (ladderPlan). It replaces the single scale-out below.
     if (S.tp_ladder) {
       const partialsDone = [...recent].filter((rid) => String(rid).startsWith(`pl:${p.ticket}:`)).length;
@@ -1069,7 +1158,11 @@ export function manageIntents({ positions = [], sym = {}, settings = OMEGA_DEFAU
           out.push({ id: `ms:${p.ticket}:lad:${Math.round(lad.sl * 100)}`.slice(0, INTENT_ID_MAX), kind: "modify_sl", ticket: p.ticket, sl: lad.sl, tp: Number.isFinite(curTp) ? curTp : null, reason: `ladder_lock_tp${lad.sl_rung}`, ...(lensRung ? { level_source: "liquidity" } : {}), ...(lad.sl_sd ? { sd: true } : {}) });
         }
       }
+      // TP_PARTIAL_1R_MODE "on": the first partial owns the ticket. After the 1R partial the ladder partials no more (the
+      // rest runs to the target, its locks unchanged); a ladder partial before, or in this sync, stands the 1R one down.
+      if (p1rOn && lad.partial && partial1rFired(recent, p.ticket)) lad.partial = null;
       if (lad.partial) out.push({ id: `pl:${p.ticket}:${lad.partial.rung}`, kind: "partial_close", ticket: p.ticket, volume: lad.partial.volume, reason: `ladder_tp${lad.partial.rung}_${Math.round(lad.partial.share * 100)}pct` });
+      if (p1rOn) p1rStep(partialsDone > 0 || lad.partial ? "ladder_partial" : null);
       // ADR-0020 Amendment 4 (platform, merged 2026-11-18): the take-profit moves outward, as often as the key levels
       // allow, only while the stop already locks a profit at or beyond TP1. Before that, an outward move is dropped.
       if (!ladderTp1Locked({ position: p, levels, sym, signal, plannedSl: lad.sl })) {
@@ -1078,13 +1171,17 @@ export function manageIntents({ positions = [], sym = {}, settings = OMEGA_DEFAU
       continue;
     }
     const atTarget = Number.isFinite(curTp) && (buy ? sym.bid >= curTp : sym.ask <= curTp);
-    if (Number.isFinite(vol) && vol >= 0.02 && move > 0 && !scaledBefore(p.ticket) && (r >= 1.5 || atTarget)) {
+    // TP_PARTIAL_1R_MODE "on": the same rule without the ladder: after the 1R partial no scale-out; a scale-out before, or
+    // in this sync, stands the 1R one down.
+    const p1rFirst = p1rOn && partial1rFired(recent, p.ticket);
+    if (!p1rFirst && Number.isFinite(vol) && vol >= 0.02 && move > 0 && !scaledBefore(p.ticket) && (r >= 1.5 || atTarget)) {
       const step = positive(sym.volume_step) ? sym.volume_step : 0.01;
       const scaleVolume = floorToStep(vol / 2, step);
       if (scaleVolume >= (positive(sym.volume_min) ? sym.volume_min : 0.01)) {
         out.push({ id: `ps:${p.ticket}:${Math.round(vol * 100)}`, kind: "partial_close", ticket: p.ticket, volume: scaleVolume, reason: "tp1_scale_out" });
       }
     }
+    if (p1rOn) p1rStep(scaledBefore(p.ticket) || out.some((x) => x.kind === "partial_close" && x.ticket === p.ticket && String(x.id).startsWith("ps:")) ? "scale_out_partial" : null);
   }
   if (gates !== undefined) stampGate(out, positions, gates, sym);
   return out;
@@ -1693,7 +1790,7 @@ export function fillGapR({ side, planned, filled, rDist }) {
 
 const CELL_GATE_REASONS = Object.freeze(["htf_against", "htf_unknown", "cell_collecting", "cell_below_bar", "probation_unconfirmed", "probation_reverted", "range_breakout", "range_mode_agent"]);
 
-export function planIntents({ signal = null, control = null, settings = OMEGA_DEFAULTS, executor = null, now = Date.now(), engineEnabled = false, recentIntentIds = [], agents = {}, pmActions = [], account: accountSpec = null, eaGate = false, reentry = null, positionMeta = {}, candles = undefined, stops = {}, entryCouncil = null, limitActions = [], pendingMeta = {}, limitFills = [], conversion = null, pmLoosen = null, liquiditySpikeSince = null, gates: lockGateFacts = {}, reentry1m = null, supersede = [], modeRisk = null, cdGate = undefined } = {}) {
+export function planIntents({ signal = null, control = null, settings = OMEGA_DEFAULTS, executor = null, now = Date.now(), engineEnabled = false, recentIntentIds = [], agents = {}, pmActions = [], account: accountSpec = null, eaGate = false, reentry = null, positionMeta = {}, candles = undefined, stops = {}, entryCouncil = null, limitActions = [], pendingMeta = {}, limitFills = [], conversion = null, pmLoosen = null, liquiditySpikeSince = null, gates: lockGateFacts = {}, reentry1m = null, supersede = [], modeRisk = null, cdGate = undefined, tpPartial1r = "off" } = {}) {
   const intents = [], notes = [];
   // The Position Manager actions that became no intent, with the reason (said on Telegram by the sync).
   const pmDropped = [];
@@ -1754,7 +1851,10 @@ export function planIntents({ signal = null, control = null, settings = OMEGA_DE
   };
   // CDG: the plan's confidence-drop events (held or closed), only when there are any (the sync logs them).
   const cdEvents = [];
-  const done = () => { ssOutcome(); finish(); const out = extra ? { intents, notes, pm_dropped: pmDropped, ...extra } : { intents, notes, pm_dropped: pmDropped }; return cdEvents.length ? { ...out, cd_gate: cdEvents } : out; };
+  // TP_PARTIAL_1R_MODE "on" only: what the 1R partial did per position (fired, done with its break-even, stood down,
+  // skipped and why); the sync logs it. Off and record: no key, today's output.
+  const p1rLog = tpPartial1r === "on" ? [] : null;
+  const done = () => { ssOutcome(); finish(); const out0 = extra ? { intents, notes, pm_dropped: pmDropped, ...extra } : { intents, notes, pm_dropped: pmDropped }; const out = p1rLog?.length ? { ...out0, partial_1r: p1rLog } : out0; return cdEvents.length ? { ...out, cd_gate: cdEvents } : out; };
 
   if (signal?.kill === true || control?.mode === "killed") {
     note("kill");
@@ -1962,7 +2062,7 @@ export function planIntents({ signal = null, control = null, settings = OMEGA_DE
   // Position management runs on every sync, whatever the entry gates say (audit 2026-11-11, owner:
   // "perbaiki"): a blackout, the rollover quarantine, a pause, a wide spread or a full book only stop
   // NEW entries; the positions already open keep their break-even, extended target and scale-out.
-  const managed = manageIntents({ positions, sym, settings: S, signal, side, recentIntentIds, skipTickets: intents.map((it) => it.ticket), now, extendOf: exits.extendOf, positionMeta, candles, stops, ...(Object.keys(loosenedFrom).length ? { loosenedFrom } : {}), ...(lockGates ? { gates: lockGates } : {}) });
+  const managed = manageIntents({ positions, sym, settings: S, signal, side, recentIntentIds, skipTickets: intents.map((it) => it.ticket), now, extendOf: exits.extendOf, positionMeta, candles, stops, ...(Object.keys(loosenedFrom).length ? { loosenedFrom } : {}), ...(lockGates ? { gates: lockGates } : {}), ...(p1rLog ? { partial1r: "on", partial1rLog: p1rLog } : {}) });
   // ADR-0020 Amendment 8: in the sync that loosens a stop, no mechanical stop or target move for that position (the
   // ladder never re-tightens it from a stale snapshot, and a target further never comes with a looser stop).
   const loosenedNow = new Set(pm.intents.filter((it) => it.loosen === true).map((it) => it.ticket));

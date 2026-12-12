@@ -37,6 +37,9 @@ async function ui() {
   return bundled;
 }
 const REGISTRY = FEATURE_SWITCHES.map((e) => e.key);
+// Rows the UI has not given a page yet: they stay on Master Switch (onMaster's fallback for a key the mapping does not
+// know). TP_PARTIAL_1R_MODE (2026-12-12) came in a PR that kept the Nexus UI untouched; a UI PR gives it its home.
+const UNHOMED = ["TP_PARTIAL_1R_MODE"];
 const MOVED = ["ENTRY_ZONE_MODE", "LIMIT_SIGNAL_MODE", "LIMIT_RR_MODE", "LIMIT_TP_MAX_R", "TREND_CONTINUATION_MODE", "CFC_MODE", "OWNER_CORRECTIONS", "METRIC_REBUTTAL", "limit_first", "limit_first_conf", "limit_supersede", "LIMIT_FIRST_DISCIPLINE_MODE", "profit_lock_gate", "change_thresholds", "pm_fast_1m", "reentry_1m", "cd_gate", "zone_mgmt", "zone_sd", "PM_LINES_OFF", "PM_REFUSAL_THROTTLE_MODE", "PRE_COUNCIL_GATES_MODE", "COUNCIL_CONF_RETRY", "COUNCIL_SKIP_BLOCKED", "SCALP_HORIZON_WEIGHTS_MODE", "DECIDE_PRICE_GATE_MODE", "SMC_CONFIRM_MODE", "FRESH_PATTERN_MODE", "ROOM_BREAKOUT_WAIVE", "SQUEEZE_GUARD", "RANGE_CELL_GATE", "CELL_GATE_MIN_SETUPS", "CELL_GATE_MIN_MEAN_R", "CELL_GATE_EVIDENCE_MODE", "STRATEGY_VETOES_OFF", "TP1_KEY_ZONE_MODE", "TP1_MIN_R", "GRID_ADAPT_MODE", "TECH_CONFLUENCE_MODE", "TC_CONF_DROP_MODE", "TC_KEY_LEVEL_MODE", "TC_STRATEGY_MODE", "TC_PM_MODE", "AL_INTEGRATION", "ALGO_LABS_SELF_DEFENSE_ENFORCE", "MSS_WITNESS_MODE", "SMC_STRUCTURE_MODE", "ICT_SETUP_MODE", "ZONE_PRIORITY", "ZONE_AHEAD_MODE", "SMC_ZONE_AHEAD_MODE", "KEY_LEVEL_ZONE_TYPES", "ZONE_AIM_OFF", "ZONE_AIM_TP", "ZONE_SOURCES_OFF", "ZONE_READINGS", "KEY_LEVEL_SET", "SD_LEVELS", "WORN_ZONE_OBSTACLE_MODE", "LIQUIDITY_WITNESS", "LENS_ROOM_LINE", "LENS_LEVEL_READINGS", "SL_LIQUIDITY_BUFFER_MODE", "AMD_MODE", "AMD_MANIPULATION_GUARD_MODE", "AMD_GUARD_SCOPE", "AMD_CORROBORATION_MODE", "CHART_PATTERNS_MODE", "HARMONIC_PATTERNS_MODE", "HARMONIC_PRZ_LEVEL_MODE", "HARMONIC_NAV_MODE", "HARMONIC_1M_PRZ_MODE", "ORB_REGIME_ROUTER_MODE", "CALENDAR_CONTRARIAN", "BLACKOUT_BEFORE_MINUTES", "BLACKOUT_AFTER_MINUTES", "EVENT_TRIGGER_MODE", "NEWS_GEOPOLITICS_MODE", "MODE_SHADOW_EVIDENCE", "MODE_PROBATION", "SHADOW_KNOWLEDGE_ENABLED", "KNOWLEDGE_VERDICT_POSTS", "STRATEGY_AGENTS_LIVE", "AGENT_POLICY_MODE", "AGENT_VETO_RULE", "CLAUDE_SHADOW", "COUNCIL_SHADOW_MODELS", "SHADOW_MODEL_ROUTER", "ROUTER_DECISION", "ROUTER_TEXT", "CONFIDENCE_CALIBRATION_MODE", "MODEL_GBM_CONNECT", "RSI_MODE", "RSI_META_MODE"];
 
 test("MS1 coverage: the master keys plus every card's keys equal the registry, each key exactly once", { skip: NO_UI_DEPS }, async () => {
@@ -44,7 +47,8 @@ test("MS1 coverage: the master keys plus every card's keys equal the registry, e
   const all = [...u.MASTER_KEYS, ...u.SWITCH_HOMES.flatMap((h) => h.keys)];
   const dup = all.filter((k, i) => all.indexOf(k) !== i);
   assert.deepEqual(dup, [], `keys with two homes: ${dup.join(", ")}`);
-  assert.deepEqual([...all].sort(), [...REGISTRY].sort(), "every registry row has one home and no home names a key the registry lacks");
+  assert.deepEqual([...all, ...UNHOMED].sort(), [...REGISTRY].sort(), "every registry row has one home (or is named in UNHOMED) and no home names a key the registry lacks");
+  for (const k of UNHOMED) assert.ok(!all.includes(k), `${k} has no home yet`);
   assert.deepEqual([...u.MASTER_KEYS], ["ALGO_LABS_MODE", "RSI_BREAKER_MODE"]);
 });
 
@@ -118,8 +122,9 @@ test("MS6 the page: the heading, the tiles, the master card, the moved links; a 
   const html = u.renderToStaticMarkup(u.createElement(u.MasterSwitchView, { d: FS1, tiles }));
   assert.match(html, /Master Switch<\/h1>/);
   assert.ok(html.indexOf("data-engine-tiles") < html.indexOf('aria-label="Master"'), "the tiles sit above the cards");
-  // Every non-master row is on its page (Model Lab was the last): the master card is the page's only switch card.
-  assert.deepEqual([...html.matchAll(/<section[^>]*aria-label="([^"]+)"/g)].map((m) => m[1]).filter((l) => l !== "Engine status"), ["Master"]);
+  // Every non-master row is on its page (Model Lab was the last) but the UNHOMED ones, which keep their group's card here.
+  assert.deepEqual([...html.matchAll(/<section[^>]*aria-label="([^"]+)"/g)].map((m) => m[1]).filter((l) => l !== "Engine status"), ["Master", "Plans, entries and targets"]);
+  for (const k of UNHOMED) assert.ok(html.includes(`>${k}<`), `${k} stays on Master Switch until its page has it`);
   assert.ok(!html.includes('aria-label="Knowledge and shadow arms"'), "every knowledge and shadow-arm row is on Model Lab's Setup tab");
   // The one card stands in the left column (columnsOf: one group goes left), not beside an empty one.
   assert.deepEqual(u.columnsOf(u.switchesOf(u.masterPayload(FS1)).groups).left.map((g) => g.id), ["master"]);

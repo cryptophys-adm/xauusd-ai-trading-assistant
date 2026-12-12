@@ -423,6 +423,15 @@ export const FEATURE_SWITCHES = Object.freeze([
     values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
   }),
   entry({
+    // TP_PARTIAL_1R (owner 2026-12-12 via the orchestrator: "Partial 1R + trail", "Record + jalur on"; src/tp-partial-1r.mjs,
+    // src/omega-engine.mjs partial1rPlan). Not an Omega setting and not an ERA_SWITCHES member: "on" is the parity era's
+    // token tp_partial_1r=on (src/ledger-omega4.mjs withTpPartial1rEra), as SMC_CONFIRM_MODE's. It changes Omega's
+    // management of open positions only, never a decision or a plan, so the mode evidence does not restart.
+    key: "TP_PARTIAL_1R_MODE", label: "Partial 1R + break-even + trail", group: "plans",
+    description: "on: on each Omega position, once price is 1R past the entry (R = the stop distance at entry), Omega closes half the volume once and moves the stop to break-even after the round-trip costs; the rest runs to the original target under the existing trail. Only when the lot splits (at least 0.02 lots, half on the broker's volume step and at least its minimum); at most once per position, also after a restart. The first partial owns the position: a TP ladder partial before or at the same moment stands it down, and after it the ladder takes no more partials on that position (its stop locks go on). Turning it on starts a new Omega parity era. record: Omega and the Position Manager are unchanged; the Signal Ledger's v4 replay stamps each Omega position with whether it touched 1R, when, what the partial would have made in R beside the actual R, whether the lot could split and whether the break-even stop would have been hit (R and times only). off: nothing is computed.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
+  }),
+  entry({
     key: "SCALP_HORIZON_WEIGHTS_MODE", label: "Scalp horizon weights (RFC2c)", group: "agents",
     description: "In scalp mode the Daily room's witness weight never exceeds the 15m room's (the excess is dropped and the quorum renormalises). record stores the capped weights and the quorum they would give, and whether either side's quorum check would change; off computes nothing.",
     values: ["on", "record", "off"], default_value: "record", config_value: null, read: (raw) => { const v = s(isSet(raw) ? raw : "record"); return v === "on" || v === "off" ? v : "record"; }

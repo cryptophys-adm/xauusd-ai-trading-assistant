@@ -75,6 +75,7 @@ import { entryDecisionOf, withLimitLife, smcGates, signalMaxAgeMs, limitSignalOn
 import { limitKnobs } from "./omega-limit-knobs.mjs";
 import * as marketHours from "./market-hours.mjs";
 import { linesOffAt, readPmLineHistory } from "./pm-line-breaker.mjs";
+import { tpPartial1rMode, p1rTrack, p1rMinute, p1rClose, p1rOnStatus, p1rStamp } from "./tp-partial-1r.mjs";
 
 export { OMEGA4_VERSION, OMEGA4_PARITY_KEY };
 
@@ -252,7 +253,7 @@ export function replayOmega4({
   bars = [], decisions = [], from = null, to = Infinity, settings = OMEGA_DEFAULTS, state = null,
   profileAt = () => null, balanceAt = null, councils = {}, control = [], blackouts = [], grid = null, arms = null,
   eaGate = false, plan = planIntents, trace = null, spread = OMEGA4_SIM.spread, maxSteps = Infinity, entry = null, version = OMEGA4_VERSION,
-  cdGate = null, pmLines = null, smcConfirm = null
+  cdGate = null, pmLines = null, smcConfirm = null, tpPartial1r = null
 } = {}) {
   // v4 is the market replay (the taker): the live entry_order ("limit" or "council", docs/RFC_OMEGA_LIMIT_ENTRY.md stage 3)
   // never reaches it; the maker side is the limit policy's (`entry`, src/ledger-omega-limit.mjs).
@@ -284,6 +285,13 @@ export function replayOmega4({
   // or never on: no gate, today's replay byte for byte.
   const smcHistory = Array.isArray(smcConfirm?.history) && smcConfirm.history.some((h) => h?.on) ? smcConfirm.history : null;
   const smcOnAt = (t) => { let on = false; for (const h of smcHistory ?? []) { if (h.at_ms <= t) on = h.on === true; else break; } return on; };
+  // TP_PARTIAL_1R_MODE (src/tp-partial-1r.mjs; `tpPartial1r`: { mode, history }): "on" at each minute from the eras'
+  // history ([{ at_ms, on }], tpPartial1rHistory), passed to planIntents only then, as live; with the mode "record" or
+  // "on" each trade carries its counterfactual track and its record the price-free stamp (omega4_json tp_partial_1r).
+  // Null (off): no track, no stamp, planIntents gets nothing: today's replay byte for byte.
+  const p1rMode = tpPartial1r && (tpPartial1r.mode === "record" || tpPartial1r.mode === "on") ? tpPartial1r.mode : null;
+  const p1rHistory = p1rMode && Array.isArray(tpPartial1r.history) && tpPartial1r.history.some((h) => h?.on) ? tpPartial1r.history : null;
+  const p1rOnAt = (t) => { let on = false; for (const h of p1rHistory ?? []) { if (h.at_ms <= t) on = h.on === true; else break; } return on; };
   const start = finite(from) ? from : (m1.length ? m1[0].t + OMEGA4_SIM.warmup_ms : Infinity);
   const ctl = (Array.isArray(control) ? control : []).filter((c) => finite(c?.at_ms)).sort((a, b) => a.at_ms - b.at_ms);
   const spreadPts = Math.round(spread / OMEGA4_SIM.point);
@@ -355,6 +363,8 @@ export function replayOmega4({
     if (volume != null && p.volume >= OMEGA4_SIM.volume_min - 1e-9) { t.partials += 1; return; }
     positions.splice(positions.indexOf(p), 1);
     t.status = "closed"; t.closed_ms = now; t.exit = code; t.r = rOf(t, t.realized);
+    // TP_PARTIAL_1R_MODE record/on: the last exit in R of the stop distance at entry, for the counterfactual's rest.
+    if (t.p1r) { const sd0 = Math.abs(p.open_intent.entry - p.open_intent.sl); if (sd0 > 0) p1rClose(t.p1r, { exitR: (dir * (price - p.open_price)) / sd0 }); }
     if (REENTRY_EXIT_REASONS.includes(code)) reentry = { side: p.side, ticket: p.ticket, exit_price: price, exit_ms: now, entry_conf: finite(p.open_intent?.agent_conf) ? p.open_intent.agent_conf : null };
     // RE1: the latest exit is the setup when a profit-lock stop closed an original entry (as live reads its last deal).
     if (reOn) {
@@ -378,6 +388,13 @@ export function replayOmega4({
     trades.set(key, { key, side: it.side, issued_ms: issuedMs, mode, agent, filled_ms: now, volume0: it.volume, risk0: stopDist * it.volume,
       risk_pct: equity > 0 ? r2((riskMoney / equity) * 100) : null, profile: profile ?? null, stop_source: it.stop_source ?? null, status: "open", realized: 0, exits: [], partials: 0, sl_moves: 0, tp_moves: 0, protected_ms: null,
       mfe: 0, mae: 0, pm: [], pm_council: { recorded: 0, fallback: 0 }, entry_notes: noteCodes.filter((c) => ["stop_5m", "adaptive_stop", "min_lot_within_cap", "lot_capped_5m", "lot_capped_open_risk", "lot_capped_daily_budget"].includes(c)), ...(extra ? { extra } : {}) });
+    // TP_PARTIAL_1R_MODE record/on: the counterfactual track in R only (TP1 and the break-even after the round-trip costs).
+    if (p1rMode && stopDist > 0) {
+      const p1sym = { point: OMEGA4_SIM.point, spread_points: spreadPts, contract_size: OMEGA4_SIM.contract_size, volume_min: OMEGA4_SIM.volume_min, volume_step: OMEGA4_SIM.volume_step };
+      const t = trades.get(key);
+      t.p1r = p1rTrack({ tp1R: finite(it.tp) && it.tp > 0 ? ((it.side === "BUY" ? 1 : -1) * (it.tp - it.entry)) / stopDist : null, beR: positionCostPx(p1sym, S, { volume: it.volume }) / stopDist, volume: it.volume, sym: p1sym });
+      t.p1r_mode = p1rOnAt(now) ? "on" : p1rMode;
+    }
     return pos;
   };
 
@@ -549,10 +566,12 @@ export function replayOmega4({
       // The ladder's closed candles as ladderCandles builds them (lastClosedCandle over the last 125 1m bars); {} when flat, as live.
       const candles = recentBars ? { M5: lastClosedCandle(recentBars, 5, now), M15: lastClosedCandle(recentBars, 15, now), H1: lastClosedCandle(recentBars, 60, now) } : {};
       const re = reentry && now - reentry.exit_ms <= REENTRY_LOOKBACK_MS ? reentry : null;
-      const input = { signal, control: { mode, reason: "", actor: "", at: iCtl >= 0 ? iso(ctl[iCtl].at_ms) : null }, settings: S, executor, now, engineEnabled: true, recentIntentIds, agents, pmActions, account, eaGate, reentry: re, positionMeta, candles, stops, ...(gates ? { gates } : {}), ...(reCand ? { reentry1m: reCand } : {}) };
+      const input = { signal, control: { mode, reason: "", actor: "", at: iCtl >= 0 ? iso(ctl[iCtl].at_ms) : null }, settings: S, executor, now, engineEnabled: true, recentIntentIds, agents, pmActions, account, eaGate, reentry: re, positionMeta, candles, stops, ...(gates ? { gates } : {}), ...(reCand ? { reentry1m: reCand } : {}), ...(p1rHistory && positions.length && p1rOnAt(now) ? { tpPartial1r: "on" } : {}) };
       if (cdHistory) { const g = gateAt(cdHistory, now); if (g) input.cdGate = g; }
       const out = plan(input);
       plans += 1;
+      // TP_PARTIAL_1R_MODE "on": what the live rule did on each position (its trade's stamp says it).
+      if (Array.isArray(out.partial_1r)) for (const e of out.partial_1r) { const q = positions.find((x) => x.ticket === e.ticket); if (q && tradeOf(q)?.p1r) p1rOnStatus(tradeOf(q).p1r, e); }
       if (trace) trace.push({ now, input, output: out });
       // PM-1M: a fast action that became an intent counts for the rate limit and the hysteresis, and a Position Manager
       // action that did holds the fast layer for the rest of its 5m bar (live: the actions applied).
@@ -622,6 +641,8 @@ export function replayOmega4({
       const t = tradeOf(p), dir = p.side === "BUY" ? 1 : -1, sd = Math.abs(p.open_intent.entry - p.open_intent.sl);
       const adverse = p.side === "BUY" ? bar.l : bar.h + spread, favorable = p.side === "BUY" ? bar.h : bar.l + spread;
       if (sd > 0) { t.mfe = Math.max(t.mfe, (dir * (favorable - p.open_price)) / sd); t.mae = Math.min(t.mae, (dir * (adverse - p.open_price)) / sd); }
+      // TP_PARTIAL_1R_MODE record/on: the counterfactual's minute (the stop first inside a minute, as below).
+      if (t.p1r && sd > 0) p1rMinute(t.p1r, { now, favR: (dir * (favorable - p.open_price)) / sd, advR: (dir * (adverse - p.open_price)) / sd, stopHit: finite(p.sl) && p.sl > 0 && dir * (adverse - p.sl) <= 0 });
       if (finite(p.sl) && p.sl > 0 && dir * (adverse - p.sl) <= 0) closePos(p, p.sl, brokerExit(p, "stop"), now + M1 - 1);
       else if (finite(p.tp) && p.tp > 0 && dir * (favorable - p.tp) >= 0) closePos(p, p.tp, brokerExit(p, "target"), now + M1 - 1);
     }
@@ -681,7 +702,9 @@ function toRecord(t, { openR = null, version = OMEGA4_VERSION } = {}) {
     protected_at: t.protected_ms != null ? iso(t.protected_ms) : null, sl_moves: t.sl_moves, tp_moves: t.tp_moves, partials: t.partials,
     exits: t.exits, pm: t.pm.slice(-20), pm_council: t.pm_council, mfe_r: r3(t.mfe), mae_r: r3(t.mae), open_r: openR,
     ...(t.extra ? { entry_policy: t.extra } : {}),
-    ...(t.reentry ? { reentry: t.reentry } : {})
+    ...(t.reentry ? { reentry: t.reentry } : {}),
+    // TP_PARTIAL_1R_MODE record/on (src/tp-partial-1r.mjs): the price-free stamp beside the actual R.
+    ...(t.p1r ? { tp_partial_1r: p1rStamp(t.p1r, { actualR: t.status === "closed" ? t.r : null, mode: t.p1r_mode ?? "record" }) } : {})
   };
   return {
     decision_key: t.key, side: t.side, issued_ms: t.issued_ms, trading_mode: TRADING_MODES.includes(t.mode) ? t.mode : null, agent: t.agent,
@@ -702,7 +725,9 @@ function toRecord(t, { openR = null, version = OMEGA4_VERSION } = {}) {
  * (Function.prototype.toString in node, the repository's own text) and values make ENGINE_CODE_HASH.
  */
 export const ENGINE_CODE = Object.freeze({
-  "omega-engine": [omegaEngine, ["planIntents", "netEntryRrr", "minEntryRrrBlock", "entryRrrCostPx", "rrrFailingPending", "effectiveMinEntryRrr", "minEntryRrrOn", "MIN_ENTRY_RRR_MODES", "manageIntents", "keyLevelPlan", "ladderPlan", "ladderRungs", "ladderStep", "ladderTp1Locked", "partialShare", "strategyExits", "positionManagerIntents", "reentryGate", "isProtected", "openRiskAtStops", "commandedStops", "withCommandedStop", "brokerKeyLevels", "managementSpread", "powerBand", "floorToStep", "isRolloverQuarantine", "isOmegaOwned", "openId", "closeId", "pendingRiskAtStops", "pendingDeleteReason", "omegaPendingOrders", "pendingAsPosition", "settingsFrom", "OMEGA_DEFAULTS", "POWER_STRONG", "POWER_WEAK", "POWER_FRESH_MS", "LEAN_BAND", "DEFAULT_POSITION_AGENT", "LADDER_CONFIRM_TF", "REENTRY_EXIT_REASONS", "GOLD_PIP", "STOP_COMMAND_MS", "EXECUTOR_MAX_AGE_MS", "LIMIT_ENTRY_AVAILABLE",
+  "omega-engine": [omegaEngine, ["planIntents", "netEntryRrr", "minEntryRrrBlock", "entryRrrCostPx", "rrrFailingPending", "effectiveMinEntryRrr", "minEntryRrrOn", "MIN_ENTRY_RRR_MODES", "manageIntents", "keyLevelPlan", "ladderPlan", "ladderRungs", "ladderStep", "ladderTp1Locked", "partialShare",
+    // TP_PARTIAL_1R_MODE "on" (2026-12-12): the 1R partial and its break-even, its lot rule and its once-per-ticket ids.
+    "partial1rPlan", "partial1rLot", "partial1rFired", "partial1rId", "partial1rBeId", "TP_PARTIAL_1R_RULE", "strategyExits", "positionManagerIntents", "reentryGate", "isProtected", "openRiskAtStops", "commandedStops", "withCommandedStop", "brokerKeyLevels", "managementSpread", "powerBand", "floorToStep", "isRolloverQuarantine", "isOmegaOwned", "openId", "closeId", "pendingRiskAtStops", "pendingDeleteReason", "omegaPendingOrders", "pendingAsPosition", "settingsFrom", "OMEGA_DEFAULTS", "POWER_STRONG", "POWER_WEAK", "POWER_FRESH_MS", "LEAN_BAND", "DEFAULT_POSITION_AGENT", "LADDER_CONFIRM_TF", "REENTRY_EXIT_REASONS", "GOLD_PIP", "STOP_COMMAND_MS", "EXECUTOR_MAX_AGE_MS", "LIMIT_ENTRY_AVAILABLE",
     // Live limit entries (docs/RFC_OMEGA_LIMIT_ENTRY.md stage 3): the placement, the council's actions, the fill's re-check.
     "limitPlacement", "limitActionIntents", "fillGuard", "deleteOrderIntent", "pendingWithoutStop", "PROFILE_RANK", "ENTRY_ORDERS", "LIMIT_EA_MIN_VERSION", "PLATFORM_MAX_OPEN", "ENTRY_COUNCIL_WAIT_MS",
     // EZ1 (2026-11-23): the limit inside the signal's entry zone.
@@ -803,8 +828,11 @@ export async function sha256Hex(text) {
  * one), so a hash taken inside the bundle would move with unrelated code. test/ledger-omega-v4.test.mjs recomputes
  * it from the source and fails, printing the new value, until a change to any function above updates it here. It is
  * informational: the era records it, and a new code hash with the same behaviour carries the era over (nextEra).
+ * TP_PARTIAL_1R (owner 2026-12-12, option (b): "one PR, record + on, hash re-pinned") moved it from e240305d…: the 1R
+ * partial (partial1rPlan and its helpers) in manageIntents and planIntents; off by default, so ENGINE_BEHAVIOUR_HASH
+ * stands and the era is carried over at the deploy.
  */
-export const ENGINE_CODE_HASH = "e240305dbe396d20e05e8793fd0c69df0edfcda7afb5acf8bcae2e8ab195672c";
+export const ENGINE_CODE_HASH = "7f9523d84a32d03f5104729a36d6a9bdbb9983be693e0130b34dc7dd3e4d7f77";
 /**
  * The engine's behaviour fingerprint: the SHA-256 of its outputs over the committed fixtures with every switch at its
  * default (OMEGA_DEFAULTS), as test/fixtures/engine-behaviour.mjs engineBehaviourSource writes them:
@@ -1022,7 +1050,10 @@ export async function eraStep(env, { now = Date.now() } = {}) {
   const deployed = Date.parse(String(env?.DEPLOYED_AT ?? env?.CF_VERSION_METADATA?.timestamp ?? ""));
   const commit = String(env?.DEPLOY_COMMIT ?? env?.CF_VERSION_METADATA?.tag ?? "").slice(0, 12) || null;
   const sw = await readEraSwitches(env?.DB);
-  const { switches, switchesMs } = withSmcConfirmEra(sw, await readSmcConfirmEra(env), stored?.switches, finite(deployed) ? deployed : null);
+  // TP_PARTIAL_1R_MODE's token is added after SMC_CONFIRM_MODE's, so the SMC step sees the stored signature without it.
+  const storedSw = Array.isArray(stored?.switches) ? stored.switches : null;
+  const smcStep = withSmcConfirmEra(sw, await readSmcConfirmEra(env), storedSw ? storedSw.filter((x) => x !== TP_PARTIAL_1R_ERA_TOKEN) : storedSw, finite(deployed) ? deployed : null);
+  const { switches, switchesMs } = withTpPartial1rEra(smcStep, await readTpPartial1rEra(env), storedSw, finite(deployed) ? deployed : null);
   const r = nextEra(stored, { now, deployedMs: finite(deployed) ? deployed : null, commit, switches, switchesMs });
   if (r.changed) { try { await env?.SIGNAL_CACHE?.put?.(OMEGA4_ERA_KEY, JSON.stringify(r.era)); } catch { /* next hour */ } }
   return r;
@@ -1055,6 +1086,47 @@ export function smcConfirmHistory(era) {
   if (!era || typeof era !== "object") return [];
   const eras = [era, ...(Array.isArray(era.previous) ? era.previous : [])].filter((e) => e && finite(e.since_ms));
   return eras.map((e) => ({ at_ms: e.since_ms, on: Array.isArray(e.switches) && e.switches.includes(SMC_CONFIRM_ERA_TOKEN) })).sort((a, b) => a.at_ms - b.at_ms);
+}
+
+/**
+ * TP_PARTIAL_1R_MODE's part of the era (owner 2026-12-12): "tp_partial_1r=on" while the 1R partial manages Omega's
+ * positions, nothing at "off" or "record" (record changes no behaviour). An FS1 row like SMC_CONFIRM_MODE: the owner's
+ * override (KV, with its time), else the env value (its time: the deploy's). Null when the store cannot be read.
+ */
+export const TP_PARTIAL_1R_ERA_TOKEN = "tp_partial_1r=on";
+export async function readTpPartial1rEra(env) {
+  let raw = null;
+  try { raw = env?.SIGNAL_CACHE?.get ? await env.SIGNAL_CACHE.get(FEATURE_SWITCH_OVERRIDE_KEY) : null; } catch { return null; }
+  const r = resolveEnvSwitch(switchByKey("TP_PARTIAL_1R_MODE"), { override: parseOverrides(raw).TP_PARTIAL_1R_MODE ?? null, env });
+  const at = r.set_at ? Date.parse(r.set_at) : NaN;
+  return { token: r.value === "on" ? TP_PARTIAL_1R_ERA_TOKEN : null, at_ms: finite(at) ? at : null };
+}
+
+/**
+ * Pure: the signature after withSmcConfirmEra (`cur`: { switches, switchesMs }, its switches without this token) with
+ * TP_PARTIAL_1R_MODE's token, and its time. `cur.switches` null keeps the stored rest; the store unreadable (`p1r` null)
+ * keeps the stored token. Only the token moved: the override's time (the deploy's from the env); both moved: the later.
+ */
+export function withTpPartial1rEra(cur, p1r, storedSwitches, deployedMs = null) {
+  const prev = Array.isArray(storedSwitches) ? storedSwitches : [];
+  const had = prev.includes(TP_PARTIAL_1R_ERA_TOKEN);
+  const prevRest = prev.filter((x) => x !== TP_PARTIAL_1R_ERA_TOKEN);
+  const curSw = Array.isArray(cur?.switches) ? cur.switches.filter((x) => x !== TP_PARTIAL_1R_ERA_TOKEN) : null;
+  if (!curSw && !p1r) return { switches: null, switchesMs: null };
+  const token = p1r ? p1r.token : had ? TP_PARTIAL_1R_ERA_TOKEN : null;
+  const switches = [...(curSw ?? prevRest), ...(token ? [token] : [])].sort();
+  const tokenMoved = Boolean(token) !== had, restMoved = curSw ? !sameList([...curSw].sort(), [...prevRest].sort()) : false;
+  const tokenMs = p1r?.at_ms ?? deployedMs;
+  const restMs = finite(cur?.switchesMs) ? cur.switchesMs : null;
+  const switchesMs = tokenMoved && restMoved ? Math.max(tokenMs ?? -Infinity, restMs ?? -Infinity) : tokenMoved ? tokenMs : restMs;
+  return { switches, switchesMs: finite(switchesMs) ? switchesMs : null };
+}
+
+/** Pure: TP_PARTIAL_1R_MODE "on" over time from a stored era and its previous eras ([{ at_ms, on }] by time). */
+export function tpPartial1rHistory(era) {
+  if (!era || typeof era !== "object") return [];
+  const eras = [era, ...(Array.isArray(era.previous) ? era.previous : [])].filter((e) => e && finite(e.since_ms));
+  return eras.map((e) => ({ at_ms: e.since_ms, on: Array.isArray(e.switches) && e.switches.includes(TP_PARTIAL_1R_ERA_TOKEN) })).sort((a, b) => a.at_ms - b.at_ms);
 }
 
 /** The current era (eraStep's). Never throws. */
@@ -1277,8 +1349,12 @@ export async function loadOmega4Context(env, { sinceMs, now = Date.now() }) {
   const cdGate = cdGateOn(settings) ? { history: await safe(() => readCdGateHistory(env), []) } : null;
   // B5: the Position Manager lines' off sets in force over time (omega_events), only when there is one.
   const lineHistory = await safe(() => readPmLineHistory(db), []);
-  const smcHistory = smcConfirmHistory(await safe(async () => JSON.parse((await env.SIGNAL_CACHE?.get?.(OMEGA4_ERA_KEY)) || "null"), null));
-  return { settings, profileAt: profileTimeline(changes, current), balanceAt, councils, control, blackouts, grid, arms, eaGate: eaVersionGateOn(env), live_account: Boolean(ref), profile_source: changes.length ? "history" : current ? "current" : "none", cdGate, ...(lineHistory.length ? { pmLines: { history: lineHistory } } : {}), ...(smcHistory.some((h) => h.on) ? { smcConfirm: { history: smcHistory } } : {}) };
+  const storedEra = await safe(async () => JSON.parse((await env.SIGNAL_CACHE?.get?.(OMEGA4_ERA_KEY)) || "null"), null);
+  const smcHistory = smcConfirmHistory(storedEra);
+  // TP_PARTIAL_1R_MODE (FS1, the run's env): record or on stamps each v4 trade; "on" acts where the eras say it was on.
+  const p1rMode = tpPartial1rMode(env);
+  const tpPartial1r = p1rMode === "off" ? null : { mode: p1rMode, history: tpPartial1rHistory(storedEra) };
+  return { settings, profileAt: profileTimeline(changes, current), balanceAt, councils, control, blackouts, grid, arms, eaGate: eaVersionGateOn(env), live_account: Boolean(ref), profile_source: changes.length ? "history" : current ? "current" : "none", cdGate, ...(lineHistory.length ? { pmLines: { history: lineHistory } } : {}), ...(smcHistory.some((h) => h.on) ? { smcConfirm: { history: smcHistory } } : {}), ...(tpPartial1r ? { tpPartial1r } : {}) };
 }
 
 // The feed's 1m bars kept in D1 (ledger_bars_1m), so the replay stays reproducible once the KV 1m series (about two

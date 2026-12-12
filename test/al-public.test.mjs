@@ -470,6 +470,6 @@ test("ALP-12 wiring: analysis() applies the surface after publicAnalysis; no new
   assert.equal(parseAlIntegration(w.match(/^\s*"AL_INTEGRATION":\s*"([^"]*)"/m)?.[1]).public, "record", "wrangler records public");
   // ENGINE_CODE_HASH and ENGINE_BEHAVIOUR_HASH unchanged.
   assert.equal(crypto.createHash("sha256").update(engineCodeSource()).digest("hex"), ENGINE_CODE_HASH);
-  assert.deepEqual([ENGINE_CODE_HASH.slice(0, 8), ENGINE_BEHAVIOUR_HASH.slice(0, 8)], ["e240305d", "88a589e8"]);
+  assert.deepEqual([ENGINE_CODE_HASH.slice(0, 8), ENGINE_BEHAVIOUR_HASH.slice(0, 8)], ["7f9523d8", "88a589e8"]);
   assert.ok(!/al-public/.test(engineCodeSource()));
 });

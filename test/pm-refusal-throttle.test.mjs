@@ -134,5 +134,5 @@ test("RT1-7 wiring and the engine hashes", () => {
   // OmegaGateway.bridgeSync resolves the FS1 overrides first (this.fs()), so the owner's flip reaches the sync.
   assert.match(read("src/index.ts"), /async bridgeSync\([^)]*\): Promise<JsonObject> \{\n    await this\.fs\(\);/);
   // withAttempt is not a hashed name (src/ledger-omega4.mjs omega-broker list): both hashes as on main 5e4b833.
-  assert.deepEqual([ENGINE_CODE_HASH.slice(0, 8), ENGINE_BEHAVIOUR_HASH.slice(0, 8)], ["e240305d", "88a589e8"]);
+  assert.deepEqual([ENGINE_CODE_HASH.slice(0, 8), ENGINE_BEHAVIOUR_HASH.slice(0, 8)], ["7f9523d8", "88a589e8"]);
 });

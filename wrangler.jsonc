@@ -99,6 +99,9 @@
     "TREND_SIGNALS_MODE": "on",
     // RT1 (#734 P1, src/pm-refusal-throttle.mjs): record logs the refused modifies "on" would hold back; only the owner sets "on".
     "PM_REFUSAL_THROTTLE_MODE": "record",
+    // TP_PARTIAL_1R (owner 2026-12-12, src/tp-partial-1r.mjs): record stamps the v4 replay's Omega positions with the
+    // "half at +1R, stop to break-even" counterfactual (R only); only the owner sets "on" (Feature switches).
+    "TP_PARTIAL_1R_MODE": "record",
     // CGE1 (owner 2026-12-04): every decision's range plans as cell evidence; record shows each cell both ways, on lets
     // the cell gate count them (src/plan-learning.mjs).
     "CELL_GATE_EVIDENCE_MODE": "record",

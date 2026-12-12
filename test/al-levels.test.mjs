@@ -51,7 +51,7 @@ test("ALL-1 the surface: levels in AL_INTEGRATION, code default off, on-path bui
   const wrangler = readFileSync(join(ROOT, "wrangler.jsonc"), "utf8");
   assert.equal(alLevelsModeOfWrangler(wrangler), "record", "the wrangler value parses to levels=record");
   assert.equal(Object.keys(ENGINE_CODE).some((m) => /al-levels|algo-labs|decision-engine|strategy-engine|key-level|zone-types/.test(m)), false, "nothing touched is in ENGINE_CODE");
-  assert.deepEqual([ENGINE_CODE_HASH.slice(0, 8), ENGINE_BEHAVIOUR_HASH.slice(0, 8)], ["e240305d", "88a589e8"]);
+  assert.deepEqual([ENGINE_CODE_HASH.slice(0, 8), ENGINE_BEHAVIOUR_HASH.slice(0, 8)], ["7f9523d8", "88a589e8"]);
 });
 
 // A synthetic 5m frame as buildMarketStructureFrame returns it (the fields the snapshot reads).

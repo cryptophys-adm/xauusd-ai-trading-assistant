@@ -56,6 +56,7 @@ import { tcStrategyMode } from "../src/tc-strategy.mjs";
 import { tcPmMode } from "../src/tc-pm.mjs";
 import { councilConfRetryMode } from "../src/council-conf-retry.mjs";
 import { pmRefusalThrottleMode } from "../src/pm-refusal-throttle.mjs";
+import { tpPartial1rMode } from "../src/tp-partial-1r.mjs";
 import { eventTriggerMode } from "../src/event-trigger.mjs";
 import { cfcMode, CFC_MODES } from "../src/cfc-triggers.mjs";
 import { configuredLiveAgents, agentPolicyMode } from "../src/strategy-agents.mjs";
@@ -236,6 +237,7 @@ const ACCESSOR = {
   LIMIT_TP_MAX_R: (env) => String(limitTpMaxR(env)),
   TREND_CONTINUATION_MODE: (env) => trendContinuationMode(env),
   PM_REFUSAL_THROTTLE_MODE: (env) => pmRefusalThrottleMode(env),
+  TP_PARTIAL_1R_MODE: (env) => tpPartial1rMode(env),
   CELL_GATE_EVIDENCE_MODE: (env) => pl.cellEvidenceMode(env),
   HARMONIC_PATTERNS_MODE: (env) => harmonicPatternsMode(env),
   HARMONIC_PRZ_LEVEL_MODE: (env) => harmonicPrzLevelMode(env),
@@ -402,7 +404,7 @@ test("FS-5 no override: decisions, council messages, the EA signal and plans byt
   await store.put(FEATURE_SWITCH_OVERRIDE_KEY, JSON.stringify({ ZONE_PRIORITY: { value: "off", actor: "owner", at: "2026-11-25T09:00:00.000Z" } }));
   assert.equal(await hashOf(strip(await withFeatureSwitches(env))), await hashOf({ ...CONFIG_ENV, ZONE_PRIORITY: "off" }));
   // The engine's hashes do not move (V13/V14 recompute them).
-  assert.equal(ENGINE_CODE_HASH.slice(0, 8), "e240305d");
+  assert.equal(ENGINE_CODE_HASH.slice(0, 8), "7f9523d8");
   assert.equal(ENGINE_BEHAVIOUR_HASH.slice(0, 8), "88a589e8");
 });
 

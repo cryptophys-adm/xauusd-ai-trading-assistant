@@ -449,8 +449,9 @@ test("SC20 Model Lab: its 9 rows (a large page, so a tab) on Setup beside Models
     assert.equal(u.onMaster(k), false, k);
     assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === k), k);
   }
-  // The last page: only the master rows stay on Master Switch.
-  assert.deepEqual(u.masterPayload(FS1).switches.map((r) => r.key).sort(), ["ALGO_LABS_MODE", "RSI_BREAKER_MODE"]);
+  // The last page: only the master rows stay on Master Switch, and TP_PARTIAL_1R_MODE (2026-12-12, added without a UI
+  // change) until a UI PR gives it a page.
+  assert.deepEqual(u.masterPayload(FS1).switches.map((r) => r.key).sort(), ["ALGO_LABS_MODE", "RSI_BREAKER_MODE", "TP_PARTIAL_1R_MODE"]);
   const owner = await html({ d: FS1, keys });
   assert.match(owner, new RegExp(`data-switch-card="${keys.join(",")}"`));
   const viewer = await html({ d: FS1_VIEWER, keys });
