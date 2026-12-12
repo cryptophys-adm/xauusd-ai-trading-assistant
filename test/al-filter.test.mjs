@@ -46,7 +46,7 @@ test("AF-1 the surface: filter in AL_INTEGRATION, code default off, wrangler rec
   assert.doesNotMatch(ruleVersionOf({}), /al_filter/);
   assert.equal(checkWords("al_filter"), "Algo Labs filter");
   assert.equal(Object.keys(ENGINE_CODE).some((m) => /al-filter|al-guard|algo-labs|decision-engine/.test(m)), false);
-  assert.deepEqual([ENGINE_CODE_HASH.slice(0, 8), ENGINE_BEHAVIOUR_HASH.slice(0, 8)], ["7f9523d8", "88a589e8"]);
+  assert.deepEqual([ENGINE_CODE_HASH.slice(0, 8), ENGINE_BEHAVIOUR_HASH.slice(0, 8)], ["c4460dcd", "88a589e8"]);
   // The decision side imports no Algo Labs engine, frame or detector module (HPM-4 scans the transitive reach).
   const src = readFileSync(new URL("../src/al-filter.mjs", import.meta.url), "utf8");
   assert.doesNotMatch(src, /from "\.\/(algo-labs-engine|algo-structure-frame|al-filter-snapshot|al-guard-snapshot|chart-patterns|harmonic-patterns)\.mjs"/);

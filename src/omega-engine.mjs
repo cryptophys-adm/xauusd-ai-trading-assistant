@@ -1134,6 +1134,12 @@ export function manageIntents({ positions = [], sym = {}, settings = OMEGA_DEFAU
       }
     };
     const p1rOn = partial1r === "on";
+    // "1R wins": would the 1R partial be skipped for this ticket (no R at entry, or a lot too small to halve)?
+    const p1rSkips = () => {
+      if (partial1rFired(recent, p.ticket)) return false;
+      const r = Number(positionMeta?.[p.intent_id]?.r_dist);
+      return !(Number.isFinite(r) && r > 0) || !partial1rLot(p.volume, sym).feasible;
+    };
     // The TP ladder: the SL lock and the progressive partials (ladderPlan). It replaces the single scale-out below.
     if (S.tp_ladder) {
       const partialsDone = [...recent].filter((rid) => String(rid).startsWith(`pl:${p.ticket}:`)).length;
@@ -1158,9 +1164,10 @@ export function manageIntents({ positions = [], sym = {}, settings = OMEGA_DEFAU
           out.push({ id: `ms:${p.ticket}:lad:${Math.round(lad.sl * 100)}`.slice(0, INTENT_ID_MAX), kind: "modify_sl", ticket: p.ticket, sl: lad.sl, tp: Number.isFinite(curTp) ? curTp : null, reason: `ladder_lock_tp${lad.sl_rung}`, ...(lensRung ? { level_source: "liquidity" } : {}), ...(lad.sl_sd ? { sd: true } : {}) });
         }
       }
-      // TP_PARTIAL_1R_MODE "on": the first partial owns the ticket. After the 1R partial the ladder partials no more (the
-      // rest runs to the target, its locks unchanged); a ladder partial before, or in this sync, stands the 1R one down.
-      if (p1rOn && lad.partial && partial1rFired(recent, p.ticket)) lad.partial = null;
+      // TP_PARTIAL_1R_MODE "on" (owner: "1R wins"): the 1R partial owns the ticket's partial. The ladder takes no partial
+      // on it (its stop locks stay) unless the 1R partial cannot fire (no R at entry, or a lot too small to halve); only a
+      // ladder partial taken before "on" stands the 1R one down.
+      if (p1rOn && lad.partial && !p1rSkips()) lad.partial = null;
       if (lad.partial) out.push({ id: `pl:${p.ticket}:${lad.partial.rung}`, kind: "partial_close", ticket: p.ticket, volume: lad.partial.volume, reason: `ladder_tp${lad.partial.rung}_${Math.round(lad.partial.share * 100)}pct` });
       if (p1rOn) p1rStep(partialsDone > 0 || lad.partial ? "ladder_partial" : null);
       // ADR-0020 Amendment 4 (platform, merged 2026-11-18): the take-profit moves outward, as often as the key levels
@@ -1171,9 +1178,9 @@ export function manageIntents({ positions = [], sym = {}, settings = OMEGA_DEFAU
       continue;
     }
     const atTarget = Number.isFinite(curTp) && (buy ? sym.bid >= curTp : sym.ask <= curTp);
-    // TP_PARTIAL_1R_MODE "on": the same rule without the ladder: after the 1R partial no scale-out; a scale-out before, or
-    // in this sync, stands the 1R one down.
-    const p1rFirst = p1rOn && partial1rFired(recent, p.ticket);
+    // TP_PARTIAL_1R_MODE "on" ("1R wins"), without the ladder: no scale-out on a ticket the 1R partial can serve; only a
+    // scale-out taken before "on" stands the 1R one down.
+    const p1rFirst = p1rOn && !p1rSkips();
     if (!p1rFirst && Number.isFinite(vol) && vol >= 0.02 && move > 0 && !scaledBefore(p.ticket) && (r >= 1.5 || atTarget)) {
       const step = positive(sym.volume_step) ? sym.volume_step : 0.01;
       const scaleVolume = floorToStep(vol / 2, step);

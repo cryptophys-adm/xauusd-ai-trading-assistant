@@ -239,28 +239,38 @@ test("P1R-8 on: skipped with lot_infeasible at the minimum lot; the lot rule is 
   assert.deepEqual([noR.status, noR.reason, noR.partial], ["skipped", "no_r", null]);
 });
 
-test("P1R-9 on and the TP ladder: the first partial owns the ticket (ladder before, ladder in the same sync, 1R before the ladder)", () => {
+test("P1R-9 on and the TP ladder, \"1R wins\": the 1R partial owns the ticket (a ladder partial before \"on\" stands it down; in the same sync the ladder yields; after it the ladder takes none; an infeasible 1R leaves the ladder its partial)", () => {
   // The ladder partialled before (pl:7:1): the 1R partial stands down.
   const log1 = [];
   const before = manage({ recent: ["pl:7:1"], log: log1 });
   assert.equal(before.some((x) => x.id === "p1r:7"), false);
   assert.deepEqual(log1, [{ ticket: 7, status: "stood_down", reason: "ladder_partial" }]);
-  // The ladder partials in this very sync (target 4030: its thirds rung 4010 is reached at 1R too): the ladder's stands.
+  // The ladder would partial in this very sync (target 4030: its thirds rung 4010 is reached at 1R too): "1R wins", the
+  // ladder yields and the 1R partial fires; off, the same input gives today's ladder partial.
   const log2 = [];
   const same = manage({ position: POS({ tp: 4030 }), log: log2 });
-  assert.deepEqual(same.filter((x) => x.kind === "partial_close").map((x) => x.id), ["pl:7:1"]);
-  assert.deepEqual(log2, [{ ticket: 7, status: "stood_down", reason: "ladder_partial" }]);
+  assert.deepEqual(same.filter((x) => x.kind === "partial_close").map((x) => x.id), ["p1r:7"]);
+  assert.equal(log2[0].status, "fired");
+  assert.ok(manage({ position: POS({ tp: 4030 }), mode: "off" }).some((x) => x.id === "pl:7:1"), "off: today's ladder partial");
+  // A 1R partial that cannot fire (no R at entry) leaves the ladder its partial.
+  const noR = manage({ position: POS({ tp: 4030, intent_id: "open:no-meta" }) });
+  assert.deepEqual(noR.filter((x) => x.kind === "partial_close").map((x) => x.id), ["pl:7:1"]);
   // The 1R partial went first: at the ladder's rung (4020) the ladder takes no partial; off, the same input partials.
   // (0.04 lots on both sides, so the ladder's share, 37.5% at the normal band, has a lot to take.)
   const after = manage({ position: POS({ sl: beOf() }), bid: 4021, recent: ["p1r:7"] });
   assert.equal(after.some((x) => x.kind === "partial_close"), false);
   assert.ok(manage({ position: POS({ sl: beOf() }), bid: 4021, recent: ["p1r:7"], mode: "off" }).some((x) => x.id === "pl:7:1"), "off: today's ladder partial");
-  // Without the ladder, the single scale-out the same way: before it (ps:...) or with it in this sync, the 1R stands down.
+  // Without the ladder, the single scale-out the same way: one taken before "on" (ps:...) stands the 1R down; in the same
+  // sync the scale-out yields to the 1R partial.
   const noLadder = { ...S, tp_ladder: false };
   const log3 = [];
   const scale = manage({ settings: noLadder, bid: 4015.5, log: log3 });
-  assert.deepEqual(scale.filter((x) => x.kind === "partial_close").map((x) => x.id), ["ps:7:4"]);
-  assert.deepEqual(log3, [{ ticket: 7, status: "stood_down", reason: "scale_out_partial" }]);
+  assert.deepEqual(scale.filter((x) => x.kind === "partial_close").map((x) => x.id), ["p1r:7"]);
+  assert.equal(log3[0].status, "fired");
+  const log4 = [];
+  const scaledBefore = manage({ settings: noLadder, bid: 4015.5, recent: ["ps:7:4"], log: log4 });
+  assert.equal(scaledBefore.some((x) => x.id === "p1r:7"), false);
+  assert.deepEqual(log4, [{ ticket: 7, status: "stood_down", reason: "scale_out_partial" }]);
   const first = manage({ settings: noLadder, bid: 4010.5 });
   assert.deepEqual(first.filter((x) => x.kind === "partial_close").map((x) => x.id), ["p1r:7"]);
   assert.equal(manage({ settings: noLadder, position: POS({ volume: 0.02, sl: beOf() }), bid: 4016, recent: ["p1r:7"] }).some((x) => x.kind === "partial_close"), false, "no scale-out after the 1R partial");
@@ -306,8 +316,8 @@ test("P1R-11 the era: on is the token tp_partial_1r=on (a new parity era at the 
   assert.deepEqual((await readTpPartial1rEra({ SIGNAL_CACHE: { get: async () => null }, TP_PARTIAL_1R_MODE: "record" })).token, null);
 });
 
-test("P1R-12 the hashes: ENGINE_CODE_HASH 7f9523d8… (TP_PARTIAL_1R moved it from e240305d…); ENGINE_BEHAVIOUR_HASH 88a589e8… stands (off is the default)", () => {
+test("P1R-12 the hashes: ENGINE_CODE_HASH c4460dcd… (TP_PARTIAL_1R moved it from e240305d…); ENGINE_BEHAVIOUR_HASH 88a589e8… stands (off is the default)", () => {
   assert.notEqual(ENGINE_CODE_HASH, "e240305dbe396d20e05e8793fd0c69df0edfcda7afb5acf8bcae2e8ab195672c");
-  assert.equal(ENGINE_CODE_HASH, "7f9523d84a32d03f5104729a36d6a9bdbb9983be693e0130b34dc7dd3e4d7f77");
+  assert.equal(ENGINE_CODE_HASH, "c4460dcd850eb47a3aec264e7772d2e5f5b8773e9ed906ff3c66d16169582d92");
   assert.equal(ENGINE_BEHAVIOUR_HASH, "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4");
 });

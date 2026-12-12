@@ -35,7 +35,7 @@ test("ALW-1 the surface: witness on-path built, code default off, w = the 0.10 c
   assert.ok(OUTSIDE_TUNER.has(aw.AL_WITNESS_KEY), "replayed at its recorded weight, never tuned");
   assert.equal(TUNED_WITNESSES.includes(aw.AL_WITNESS_KEY), false);
   assert.equal(Object.keys(ENGINE_CODE).some((m) => /al-witness|algo-labs|decision-engine/.test(m)), false);
-  assert.deepEqual([ENGINE_CODE_HASH.slice(0, 8), ENGINE_BEHAVIOUR_HASH.slice(0, 8)], ["7f9523d8", "88a589e8"]);
+  assert.deepEqual([ENGINE_CODE_HASH.slice(0, 8), ENGINE_BEHAVIOUR_HASH.slice(0, 8)], ["c4460dcd", "88a589e8"]);
   // The mode evidence restarts only under on.
   assert.equal(ruleVersionOf({ AL_INTEGRATION: "witness=record" }), ruleVersionOf({}));
   assert.match(ruleVersionOf({ AL_INTEGRATION: "witness=on" }), /\+al_witness@1/);

@@ -832,7 +832,7 @@ export async function sha256Hex(text) {
  * partial (partial1rPlan and its helpers) in manageIntents and planIntents; off by default, so ENGINE_BEHAVIOUR_HASH
  * stands and the era is carried over at the deploy.
  */
-export const ENGINE_CODE_HASH = "7f9523d84a32d03f5104729a36d6a9bdbb9983be693e0130b34dc7dd3e4d7f77";
+export const ENGINE_CODE_HASH = "c4460dcd850eb47a3aec264e7772d2e5f5b8773e9ed906ff3c66d16169582d92";
 /**
  * The engine's behaviour fingerprint: the SHA-256 of its outputs over the committed fixtures with every switch at its
  * default (OMEGA_DEFAULTS), as test/fixtures/engine-behaviour.mjs engineBehaviourSource writes them:

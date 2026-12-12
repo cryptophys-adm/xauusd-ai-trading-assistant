@@ -282,9 +282,9 @@ test("HPZ-9 the Decision audit panel: one GET (/api/engine/decision), the decisi
   assert.match(audit, /<HarmonicPrzPanel \/>/);
 });
 
-test("HPZ-10 no ENGINE_CODE function changes: ENGINE_CODE_HASH 7f9523d8… (TP_PARTIAL_1R moved it from e240305d…; 3b-3 moved it from c64e19de…; 3b-0 moved it from 240d311c…; LF-CONF's limit_first_conf moved it from dfea2283…; CGE2 moved it from main's 21cd5981…) and ENGINE_BEHAVIOUR_HASH 88a589e8… hold (this PR starts no era)", async () => {
+test("HPZ-10 no ENGINE_CODE function changes: ENGINE_CODE_HASH c4460dcd… (TP_PARTIAL_1R moved it from e240305d…; 3b-3 moved it from c64e19de…; 3b-0 moved it from 240d311c…; LF-CONF's limit_first_conf moved it from dfea2283…; CGE2 moved it from main's 21cd5981…) and ENGINE_BEHAVIOUR_HASH 88a589e8… hold (this PR starts no era)", async () => {
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
-  assert.equal(ENGINE_CODE_HASH, "7f9523d84a32d03f5104729a36d6a9bdbb9983be693e0130b34dc7dd3e4d7f77");
+  assert.equal(ENGINE_CODE_HASH, "c4460dcd850eb47a3aec264e7772d2e5f5b8773e9ed906ff3c66d16169582d92");
   assert.equal(ENGINE_BEHAVIOUR_HASH, "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4");
   assert.doesNotMatch(engineCodeSource(), /harmonic/i, "no hashed function reads the PRZ");
   void ROOT;

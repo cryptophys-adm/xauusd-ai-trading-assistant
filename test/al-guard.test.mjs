@@ -41,7 +41,7 @@ test("ALG-1 the surface: guard in AL_INTEGRATION, code default off, on-path buil
   assert.equal(ag.alGuardMode({ AL_INTEGRATION: w?.[1] }), "record", "the wrangler value parses to guard=record");
   assert.ok(row.accepts("guard=on") && row.accepts("pm_shadow=record,guard=record,filter=record"));
   assert.equal(Object.keys(ENGINE_CODE).some((m) => /al-guard|algo-labs|decision-engine/.test(m)), false);
-  assert.deepEqual([ENGINE_CODE_HASH.slice(0, 8), ENGINE_BEHAVIOUR_HASH.slice(0, 8)], ["7f9523d8", "88a589e8"]);
+  assert.deepEqual([ENGINE_CODE_HASH.slice(0, 8), ENGINE_BEHAVIOUR_HASH.slice(0, 8)], ["c4460dcd", "88a589e8"]);
   assert.deepEqual([...ag.AL_GUARD_CHECK_IDS], ["al_veto_side", "al_hard_block"]);
   // MS2's rule version: on adds "+al_guard@1" (the mode evidence restarts); off and record add nothing.
   assert.equal(ruleVersionOf({ AL_INTEGRATION: "guard=record" }), ruleVersionOf({}));
