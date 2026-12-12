@@ -13,6 +13,8 @@ import { weightingReport } from "../src/aether-push.mjs";
 import { quorumFor, agentWeight, WEIGHTING_DEFAULT } from "../src/weighting.mjs";
 import { quorumOf } from "../src/decision-engine.mjs";
 import { agentScores } from "../src/nexus-analytics.mjs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { guardrailsFor } from "../src/decision-engine.mjs";
 import { regimeMap, regimeAtClose } from "../src/market-regime.mjs";
 
 test("computeDisparityMetrics calculates slippage, latency, fidelity and friction surcharge", () => {
@@ -224,4 +226,40 @@ test("NA-R4 collectNexusAnalytics without a cached series still falls back to \"
   const a = await collectNexusAnalytics({ DB: fakeDb(), SIGNAL_CACHE: { get: async () => null } }, { now: Date.UTC(2026, 11, 1) });
   assert.equal(a.regime.regime, "normal");
   assert.equal(a.regime.volatility_surcharge, 0);
+});
+
+// NA-R5: the regime fix changes the stored quorum.share_needed_above in "high-*" regimes; this pins that no gate path
+// reads it. Every server-side mention of the name (src/, bridge/, workers/xauusd-omega, ea/, local-engines/) is listed
+// here by what it is; the Nexus UI (display) is outside the scan.
+test("NA-R5 no gate path reads quorum.share_needed_above: only key definitions, the liquidity pass-through and the two views name it", () => {
+  const root = new URL("../", import.meta.url);
+  const roots = ["src", "bridge", "workers/xauusd-omega", "ea", "local-engines"];
+  const files = [];
+  const walk = (rel) => {
+    let st; try { st = statSync(new URL(rel, root)); } catch { return; }
+    if (st.isDirectory()) { for (const n of readdirSync(new URL(rel + "/", root))) if (n !== "node_modules") walk(`${rel}/${n}`); }
+    else if (/\.(mjs|js|ts|mts|mq5|mqh|py)$/.test(rel)) files.push(rel);
+  };
+  for (const r of roots) walk(r);
+  const hits = [];
+  for (const f of files) {
+    readFileSync(new URL(f, root), "utf8").split("\n").forEach((line, i) => { if (line.includes("share_needed_above")) hits.push({ f, i: i + 1, line }); });
+  }
+  const allowed = (h) =>
+    (h.f === "src/decision-engine.mjs" && (
+      /^\s*share_needed_above: shareNeededAbove$/.test(h.line) ||                         // quorumOf's own result
+      /share_needed_above: 0\.5 \};$/.test(h.line) ||                                     // quorumOf's empty result
+      /share_needed_above: qt\.quorum_min,/.test(h.line) ||                               // the council prompt states quorum_min
+      /^\s*`The quorum guardrail is already evaluated/.test(h.line) ||                     // the prompt's prose
+      /share_needed_above: q\.share_needed_above, quorum_min: t\.quorum_min, long_met/.test(h.line))) || // liquidityQuorum pass-through
+    (h.f === "src/gating-view.mjs" && (/^\/\//.test(h.line) || /share_needed_above: num\(q\.share_needed_above\)/.test(h.line))) ||
+    (h.f === "src/liquidity-view.mjs" && /share_needed_above: n\(q\.share_needed_above\)/.test(h.line));
+  const stray = hits.filter((h) => !allowed(h)).map((h) => `${h.f}:${h.i} ${h.line.trim().slice(0, 120)}`);
+  assert.deepEqual(stray, [], "a new reader of share_needed_above: check it is not a gate before allowing it here");
+  assert.ok(hits.length >= 7, `hits ${hits.length}`);
+  // The guardrails (the gate) and liquidityQuorum's met compare with the mode's quorum_min.
+  const g = guardrailsFor.toString();
+  assert.equal(g.includes("share_needed_above"), false);
+  assert.match(g, /quorum_min: QUORUM_MIN/);
+  assert.match(readFileSync(new URL("src/decision-engine.mjs", root), "utf8"), /share > t\.quorum_min \|\|/);
 });
