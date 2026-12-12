@@ -256,6 +256,7 @@ import { ChartCredit } from "../src/components/ui";
 import { CHART_FEED_LABEL, chartFeedCaption } from "../src/lib/chartFeed";
 import { dailyHint } from "../src/lib/correlations";
 import { CorrelationsView } from "../src/pages/Correlations";
+import SpacetimeAmbient, { AmbientToggleView } from "../src/components/SpacetimeAmbient";
 
 export type Entry = {
   /** The view's name, as the check prints it. */
@@ -2017,6 +2018,14 @@ export const VIEWS: Entry[] = [
   { name: "HarmonicPrzOn", View: HarmonicPrzView, fixture: przOn, shows: ["HARMONIC_PRZ_LEVEL_MODE · on", "applied to the key levels", "key level", "held: no microstructure", "removed (dead)", "confirmed by GMI absorption", "GMI absorption <span class=\"text-bull\">bullish</span>", "a projected bearish Crab PRZ on the 1H chart lies 0.5 ATR away: a long runs into its reversal zone"], hides: ["record only", "would add", "[level]"] },
   { name: "HarmonicPrzOff", View: HarmonicPrzView, fixture: przOff, shows: ["No harmonic PRZ record", "HARMONIC_PRZ_LEVEL_MODE is off on the AI Worker"], hides: ["HARMONIC_PRZ_LEVEL_MODE ·"] },
   { name: "LiquidityViewDecision", View: ({ d }) => <LiquidityView d={LIQUIDITY_FULL} lens={lens} decision={d} now={LIQUIDITY_NOW} />, fixture: decision, shows: ["Quorum", "WAIT"] },
+  // The spacetime ambient (owner 2026-12-12): the backdrop, decoration only (aria-hidden, behind the content, no pointer
+  // events); its canvas draws in the browser. The footer's toggle is a device preference, not a feature switch.
+  { name: "SpacetimeAmbientServer", View: () => <SpacetimeAmbient />, fixture: {},
+    shows: ['data-ambient="on"', 'aria-hidden="true"', "pointer-events-none fixed inset-0 -z-10", "data-ambient-still", "data-ambient-canvas"], hides: ["<button", "Ambient"] },
+  { name: "AmbientToggleOn", View: () => <AmbientToggleView pref="on" />, fixture: {},
+    shows: ['aria-pressed="true"', 'data-ambient-toggle="on"', ">Ambient<", ": on", "Background motion, decoration only. Stored on this device."], hides: ['aria-pressed="false"'] },
+  { name: "AmbientToggleOff", View: () => <AmbientToggleView pref="off" />, fixture: {},
+    shows: ['aria-pressed="false"', 'data-ambient-toggle="off"', ">Ambient<", ": off", "text-muted"], hides: ['aria-pressed="true"'] },
   ...PM_VIEWS,
   ...TV6B_VIEWS,
   ...F4_VIEWS,
