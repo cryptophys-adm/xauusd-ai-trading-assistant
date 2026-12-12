@@ -481,10 +481,11 @@ test("AG-15 AMD_GUARD_SCOPE: all | trend, code default and wrangler.jsonc all; a
   assert.deepEqual(AMD_GUARD_SCOPES, ["all", "trend"]);
   for (const [raw, want] of [[undefined, "all"], [null, "all"], ["", "all"], ["all", "all"], ["TREND", "trend"], [" trend ", "trend"], ["on", "all"]]) assert.equal(amdGuardScope({ AMD_GUARD_SCOPE: raw }), want, String(raw));
   const e = switchByKey("AMD_GUARD_SCOPE");
-  assert.deepEqual([e.group, e.default_value, e.config_value, e.era_switch, e.restarts_mode_evidence, e.write], ["plans", "all", "all", false, false, "feature-switch"]);
+  assert.deepEqual([e.group, e.default_value, e.config_value, e.era_switch, e.restarts_mode_evidence, e.write], ["plans", "all", null, false, false, "feature-switch"]);
   assert.deepEqual(e.values, ["all", "trend"]);
   assert.doesNotMatch(e.description, /[A-Z]{3,}_[A-Z]/, "plain words, no variable names");
-  assert.match(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"), /"AMD_GUARD_SCOPE": "all"/);
+  assert.doesNotMatch(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"), /^\s*"AMD_GUARD_SCOPE":/m, "left to the code default (text-binding cleanup 2026-12-12)");
+  assert.equal(amdGuardScope({}), "all");
   assert.equal(amdGuardRuleVersion("all"), "C");
   assert.equal(amdGuardRuleVersion("trend"), "C+scope:trend");
   assert.ok(GATING_FS1_CONTROLS.includes("AMD_GUARD_SCOPE"));

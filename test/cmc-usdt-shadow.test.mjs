@@ -36,7 +36,7 @@ test("CMC-1: switch defaults on, 'off' stops it; production on, previews off", (
   assert.equal(cmcShadowMode({ CMC_USDT_SHADOW: "on" }), "on");
   const prod = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
   const preview = readFileSync(new URL("../wrangler.preview.jsonc", import.meta.url), "utf8");
-  assert.match(prod, /"CMC_USDT_SHADOW": "on"/);
+  assert.doesNotMatch(prod.slice(0, prod.indexOf('"previews"')), /^\s*"CMC_USDT_SHADOW":/m, "production: left to the code default (text-binding cleanup 2026-12-12), on");
   assert.match(prod.slice(prod.indexOf('"previews"')), /"CMC_USDT_SHADOW": "off"/, "previews never spend production credits");
   assert.match(preview, /"CMC_USDT_SHADOW": "off"/);
 });

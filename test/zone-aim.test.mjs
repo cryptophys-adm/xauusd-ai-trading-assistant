@@ -18,7 +18,7 @@ import { DEFAULT_AGENT, KEY_TARGET_AGENTS, AGENT_IDS } from "../src/strategy-age
 import { ENGINE_CODE_HASH, ENGINE_BEHAVIOUR_HASH, engineCodeSource, sha256Hex } from "../src/ledger-omega4.mjs";
 import { gunzipJson } from "../src/strategy-inputs.mjs";
 import {
-  zoneAim, zoneAimHeld, zoneAimBase, zoneAimMode, zoneAimOffMode, zoneAimTpMode, zoneAimRuleToken, zoneFactorOf, zoneAhead, zoneAheadFails, zoneNeed, aroundSet,
+  zoneAim, zoneAimHeld, zoneAimBase, zoneAimMode, zoneAimOffMode, zoneAimTpMode, zoneAimRuleToken, zoneFactorOf, zoneAhead, zoneAheadFails, zoneAheadMode, zoneNeed, aroundSet,
   ZONE_AIM, ZONE_AIM_RULE, ZONE_AIM_TOKENS, ZONE_NEED
 } from "../src/zone-types.mjs";
 import { zoneScenario, zoneInputs as zoneInputsWithOrb, ZONE_ENV, CLOSE, NOW } from "./support/zone-types-fixture.mjs";
@@ -89,7 +89,8 @@ test("ZA-1 the switches: ZONE_PRIORITY gates all of Z2b; ZONE_AIM_OFF tokens; ZO
   assert.deepEqual(ZONE_NEED, { risk: 1, atr: 0.75 }, "the typed-TP floor is Z2's need");
   const w = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
   assert.match(w, /"ZONE_AIM_OFF": "tp,stop,factor",/, "inert at ship (orchestrator ruling 2026-11-25)");
-  assert.match(w, /"ZONE_AIM_TP": "label",/);
+  assert.doesNotMatch(w, /^\s*"ZONE_AIM_TP":/m, "left to the code default (text-binding cleanup 2026-12-12)");
+  assert.equal(zoneAimTpMode({}), "label");
   assert.match(w, /"ZONE_PRIORITY": "on"/);
   assert.deepEqual([...KEY_TARGET_AGENTS], [DEFAULT_AGENT, "sweep_reversal", "breakout_retest"]);
   assert.ok(KEY_TARGET_AGENTS.every((id) => AGENT_IDS.includes(id)));
@@ -445,9 +446,10 @@ const MAIN_6135237_INERT = Object.freeze({"z0_buy": {"messages": "5cfd5a308ae6db
 
 test("ZA-18 shipped inert: under the live wrangler.jsonc vars (ZONE_PRIORITY on, ZONE_AIM_OFF tp,stop,factor) the council's messages, the plans, the trade, strategy_plans, the record, the EA signal, managementFields and MS2's rows are main 6135237's byte for byte", async () => {
   assert.equal(LIVE_VARS.ZONE_PRIORITY, "on");
-  assert.equal(LIVE_VARS.ZONE_AHEAD_MODE, "trend");
+  assert.equal(LIVE_VARS.ZONE_AHEAD_MODE, undefined, "left to the code default (text-binding cleanup 2026-12-12)");
+  assert.equal(zoneAheadMode({ ...LIVE_VARS }), "trend");
   assert.equal(LIVE_VARS.ZONE_AIM_OFF, "tp,stop,factor");
-  assert.equal(LIVE_VARS.ZONE_AIM_TP, "label");
+  assert.equal(zoneAimTpMode(LIVE_VARS), "label");
   assert.equal(zoneAimMode(LIVE_VARS), null, "every rule off: Z2b is inert");
   const fx = { zoneInputs, CLOSE, NOW, capture: CAPTURE_2026_11_20_22 };
   const got = await inertOutputs({ se, de, ea, gunzipJson }, fx, { ...LIVE_VARS });

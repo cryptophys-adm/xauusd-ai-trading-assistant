@@ -71,7 +71,8 @@ test("Z0-1 the constants: the Key Level Agent's timeframe weights, the strategy'
   assert.deepEqual({ ...ZONE_RULES }, { dominance: 2, medium: 1, strong: 2, touch_band_atr: 0.15, touch_bars: 40, touch_gap: 3, touch_cap: 3, around: 12 });
   assert.deepEqual({ ...ZONE_SOURCE_WEIGHT }, { whale_active: 0.9, whale_mitigation: 0.7, prophet_best: 0.7, rbs: 1, sbr: 1, qm_buy: 0.9, qm_sell: 0.9, gmi_flag: 0.7 });
   assert.deepEqual([keyLevelZoneTypesMode({}), keyLevelZoneTypesMode(null), keyLevelZoneTypesMode({ KEY_LEVEL_ZONE_TYPES: " OFF " }), keyLevelZoneTypesMode({ KEY_LEVEL_ZONE_TYPES: "x" })], ["on", "on", "off", "on"]);
-  assert.match(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"), /"KEY_LEVEL_ZONE_TYPES": "on"/);
+  assert.doesNotMatch(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"), /^\s*"KEY_LEVEL_ZONE_TYPES":/m, "left to the code default (text-binding cleanup 2026-12-12)");
+  assert.equal(keyLevelZoneTypesMode({}), "on");
 });
 
 test("Z0-2 typing: a 1H support whale is demand/medium; a mitigated support whale (the producer flips it to resistance) is supply", () => {

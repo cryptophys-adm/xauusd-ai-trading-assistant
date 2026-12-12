@@ -447,9 +447,9 @@ test("ZR-11 a hold acts as its own switch off for the run only: ZONE_AHEAD_MODE 
   // 'all' (owner-set) is held to 'record' too; a hold never moves 'trend' to 'all' or a token on.
   assert.equal(applyZoneHolds({ ZONE_PRIORITY: "on", ZONE_AHEAD_MODE: "all" }, { zone_ahead: { by: ["block"] } }).env.ZONE_AHEAD_MODE, "record");
   assert.equal(applyZoneHolds({ ZONE_PRIORITY: "on", ZONE_AIM_OFF: "" }, { tp: { by: ["rule:tp_typed"] } }).env.ZONE_AIM_OFF, "tp");
-  // The registry: ZONE_READINGS in the zones group, on by default and in the config, no mode-evidence restart, not an emergency stop.
+  // The registry: ZONE_READINGS in the zones group, on by default (not set in wrangler since the 2026-12-12 text-binding cleanup, so config null), no mode-evidence restart, not an emergency stop.
   const e = switchByKey("ZONE_READINGS");
-  assert.deepEqual([e.group, e.worker, e.default_value, e.config_value, e.restarts_mode_evidence, e.emergency_stop, e.era_switch], ["zones", "ai", "on", "on", false, false, false]);
+  assert.deepEqual([e.group, e.worker, e.default_value, e.config_value, e.restarts_mode_evidence, e.emergency_stop, e.era_switch], ["zones", "ai", "on", null, false, false, false]);
 });
 
 // ---------------------------------------------------------------- the Decision Engine: byte-identical, zone_rules_held
