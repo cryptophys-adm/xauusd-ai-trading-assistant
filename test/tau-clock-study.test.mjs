@@ -53,3 +53,22 @@ test("TAU-4 coarser rows (v2): the same walk in 15m rows is still found, with th
   assert.equal(s.verdict.tau_better, true);
   assert.ok(s.scales[60].clock_rate.pairs > 100 && s.scales[240].unequal.tau_bar_minutes.p50 > 0);
 });
+
+test("TAU-5 the MT5 bar export: server time becomes UTC from the daily break, across the daylight-saving change", async () => {
+  const { parseMt5Csv } = await import("../scripts/studies/tau-clock/mt5-csv.mjs");
+  // a server on New York-close time (UTC+3 in EDT, UTC+2 in EST): two weeks around 2026-11-01
+  const lines = ["<DATE>\t<TIME>\t<OPEN>\t<HIGH>\t<LOW>\t<CLOSE>\t<TICKVOL>\t<VOL>\t<SPREAD>"], utc = [];
+  const p2 = (n) => String(n).padStart(2, "0");
+  for (let ms = Date.UTC(2026, 9, 26); ms < Date.UTC(2026, 10, 7); ms += 60_000) {
+    const edt = ms < Date.UTC(2026, 10, 1, 6), brk = edt ? 21 : 22, d = new Date(ms), day = d.getUTCDay(), h = d.getUTCHours();
+    if (h === brk || day === 6 || (day === 0 && h < brk + 1) || (day === 5 && h >= brk)) continue;
+    const s = new Date(ms + (edt ? 3 : 2) * 3_600_000);
+    lines.push(`${s.getUTCFullYear()}.${p2(s.getUTCMonth() + 1)}.${p2(s.getUTCDate())}\t${p2(s.getUTCHours())}:${p2(s.getUTCMinutes())}:00\t4000\t4001\t3999\t4000.5\t${100 + (ms / 60_000) % 7}\t0\t20`);
+    utc.push(ms / 60_000);
+  }
+  const out = parseMt5Csv(lines.join("\r\n"));
+  assert.equal(out.rows.length, utc.length);
+  assert.deepEqual(out.rows.map((r) => r[0]), utc);
+  assert.ok(out.weeks.every((w) => w.break_hour === 0));
+  assert.equal(out.rows[0][2], 100 + utc[0] % 7);
+});

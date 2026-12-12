@@ -4,21 +4,28 @@
 //
 //   node scripts/studies/tau-clock/tau-clock-study.mjs --data <dir> [--out scripts/studies/tau-clock]
 //     <dir>/sets.json = [{ name, rows: [[minute, close, tick_volume], ...] }], the primary venue first;
+//   node scripts/studies/tau-clock/tau-clock-study.mjs --mt5-csv <file> --tag v3 [--name "..."]
+//     the MT5 terminal's own M1 export (Symbols, Bars, Export Bars); the file stays out of the repository;
 //   node scripts/studies/tau-clock/tau-clock-study.mjs --result <tau-clock-study.json>
 //     writes the report again from a stored result (the run of 2026-12-12 computed the result beside the SELECT, with
 //     this same tau-core.mjs, so no bar left the database).
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { analyzeTau } from "./tau-core.mjs";
+import { parseMt5Csv } from "./mt5-csv.mjs";
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
-const OUT = arg("--out", "scripts/studies/tau-clock"), DATA = arg("--data"), RESULT = arg("--result");
+const OUT = arg("--out", "scripts/studies/tau-clock"), DATA = arg("--data"), RESULT = arg("--result"), CSV = arg("--mt5-csv"), TAG = arg("--tag", "");
 const coreHash = createHash("sha256").update(readFileSync(new URL("./tau-core.mjs", import.meta.url))).digest("hex");
 
 let result;
 if (RESULT) result = JSON.parse(readFileSync(RESULT, "utf8"));
 else if (DATA) result = { ...analyzeTau(JSON.parse(readFileSync(`${DATA}/sets.json`, "utf8"))), core_sha256: coreHash };
-else { console.error("give --data <dir> or --result <file>"); process.exit(2); }
+else if (CSV) {
+  const text = readFileSync(CSV, "utf8"), parsed = parseMt5Csv(text);
+  console.error(`mt5 csv: ${parsed.bars} bars, ${parsed.rows.length} used; break hour per week: ${parsed.weeks.map((w) => w.break_hour ?? "?").join(" ")}`);
+  result = { ...analyzeTau([{ name: arg("--name", "MT5 terminal export, M1"), rows: parsed.rows }]), core_sha256: coreHash, run: `MT5 export (sha256 ${createHash("sha256").update(text).digest("hex").slice(0, 16)}), server time read from the daily break per week` };
+} else { console.error("give --data <dir>, --mt5-csv <file> or --result <file>"); process.exit(2); }
 
 const f = (x, d = 2) => (x === null || x === undefined ? "n/a" : Number(x).toFixed(d));
 const ci = (c) => `${f(c.diff)} [${f(c.lo)}, ${f(c.hi)}]`;
@@ -26,7 +33,7 @@ const iso = (m) => new Date(m * 60_000).toISOString().slice(0, 16) + "Z";
 const L = [];
 L.push(`# Tau clock study (${result.study})`, "");
 L.push("Is activity time tau (cumulative MT5 tick volume) a better clock for XAUUSD than clock time? Method and verdict rules: `tau-core.mjs` (written before the results were read). Price-free: counts, ratios and exponents only.", "");
-const SFX = RESULT?.match(/(-v\d+)\.json$/)?.[1] ?? "";
+const SFX = RESULT?.match(/(-v\d+)\.json$/)?.[1] ?? (TAG ? `-${TAG}` : "");
 L.push(Array.isArray(result.options.scales) ? `Options: scales ${result.options.scales.join(", ")} minutes; segments end at a gap above ${result.options.max_gap_minutes} minutes; ${result.options.boot} day-block bootstrap resamples (seed ${result.options.seed}).` : `Options: scales and gap per set (below); ${result.options.boot} day-block bootstrap resamples (seed ${result.options.seed}).`, "");
 for (const s of result.sets) {
   L.push(`## ${s.name}`, "");
@@ -54,6 +61,6 @@ if (result.run) L.push(`Run: ${result.run}.`, "");
 if (RESULT && existsSync(new URL(`./reading${SFX}.md`, import.meta.url))) L.push(readFileSync(new URL(`./reading${SFX}.md`, import.meta.url), "utf8")); // the stored run's reading
 
 mkdirSync(OUT, { recursive: true });
-if (!RESULT) writeFileSync(`${OUT}/tau-clock-study.json`, JSON.stringify(result, null, 1) + "\n");
+if (!RESULT) writeFileSync(`${OUT}/tau-clock-study${SFX}.json`, JSON.stringify(result, null, 1) + "\n");
 writeFileSync(`${OUT}/report${SFX}.md`, L.join("\n"));
 console.log(L.join("\n"));
