@@ -163,7 +163,7 @@ export function AmbientToggleView({ pref, onToggle }: { pref: AmbientPref; onTog
   const on = pref === "on";
   return (
     <button type="button" aria-pressed={on} title={AMBIENT_HINT} onClick={onToggle} data-ambient-toggle={pref}
-      className={clsx("inline-flex items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 hover:text-cyan-200", on ? "text-cyan-300/80" : "text-muted")}>
+      className={clsx("inline-flex items-center gap-1 whitespace-nowrap hover:text-cyan-200", on ? "text-cyan-300/80" : "text-muted")}>
       <Sparkles className="h-3 w-3" aria-hidden="true" />Ambient<span className="sr-only">{on ? ": on" : ": off"}</span>
     </button>
   );
