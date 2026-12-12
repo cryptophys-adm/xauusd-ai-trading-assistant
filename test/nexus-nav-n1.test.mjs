@@ -38,7 +38,7 @@ const MENU = [
   ["Technical", [["Analysis", "/#/technical-analysis", "technical-analysis"], ["Algo Labs", "/#/algo-labs", "algo-labs"], ["Market Structure", "/#/structure", "structure"], ["Supply & Demand", "/#/zones", "zones"], ["Liquidity", "/#/liquidity", "liquidity"], ["AMD Cycle", "/#/amd", "amd"], ["Chart Patterns", "/#/patterns", "patterns"], ["Harmonics", "/#/harmonics", "harmonics"], ["Opening Range (ORB)", "/#/orb", "orb"]]],
   ["Fundamental", [["Economic Calendar", "/#/calendar", "calendar"], ["News", "/#/news", "news"], ["Analysis", "/#/fundamental-analysis", "fundamental-analysis"], ["Macro Room", "/#/correlations", "correlations"]]],
   ["Analytics", [["Performance", "/#/performance", "performance"], ["Signal Scorecards", "/#/scorecards", "scorecards"], ["Shadow Testing", "/#/shadow", "shadow"]]],
-  ["Intelligence", [["Aether", "/#/aether", "aether"], ["Strategy Agents", "/#/strategy", "strategy"], ["Model Lab", "/#/model", "model"], ["Neuron Budget", "/#/neurons", "neurons"]]],
+  ["Intelligence", [["Aether", "/#/aether", "aether"], ["Strategy Agents", "/#/strategy", "strategy"], ["Activity Clock", "/#/tau-clock", "tau-clock"], ["Model Lab", "/#/model", "model"], ["Neuron Budget", "/#/neurons", "neurons"]]],
   ["System", [["System Health", "/#/status", "status"], ["Master Switch", "/#/switches", "switches"], ["Alerts", "/#/alerts", "alerts"], ["Data Feeds", "/#/feeds", "feeds"]]]
 ];
 // Every route and key before N1 (the 25 items of the seven flat groups): none may change (bookmarks, Telegram links).
@@ -48,8 +48,8 @@ test("N1-1 the menu: seven groups in order, the canonical labels, every route an
   const u = await ui();
   assert.deepEqual(u.NAV_GROUPS.map((g) => [g.title, g.items.map((i) => [i.label, i.href, i.key])]), MENU);
   assert.deepEqual(u.NAV_GROUPS.filter((g) => g.defaultOpen === true).map((g) => g.title), ["Command", "Execution"]);
-  assert.equal(u.NAV.length, 29, "N2 adds Fundamental › News; N3 the two Analysis pages; PR-AL1 adds Technical › Algo Labs");
-  assert.deepEqual(u.NAV.map((i) => i.key).sort(), [...OLD_ROUTES, "news", "fundamental-analysis", "technical-analysis", "algo-labs"].sort(), "the same 25 routes as before N1, plus N2's news, N3's two Analysis pages, and PR-AL1's algo-labs");
+  assert.equal(u.NAV.length, 30, "N2 adds Fundamental › News; N3 the two Analysis pages; PR-AL1 adds Technical › Algo Labs; Intelligence › Activity Clock (owner 2026-12-12)");
+  assert.deepEqual(u.NAV.map((i) => i.key).sort(), [...OLD_ROUTES, "news", "fundamental-analysis", "technical-analysis", "algo-labs", "tau-clock"].sort(), "the same 25 routes as before N1, plus N2's news, N3's two Analysis pages, PR-AL1's algo-labs and the Activity Clock's tau-clock");
   for (const i of u.NAV) assert.equal(i.href, i.key ? `/#/${i.key}` : "/#/");
   // PAGES still routes each key (App.tsx is untouched by N1; N2 adds news).
   const app = src("App.tsx");
@@ -91,7 +91,7 @@ test("N1-3 the rendered sidebar: each header a button with aria-expanded, closed
   for (const t of MENU.map(([t]) => t)) assert.ok(war.includes(t), t);
   assert.equal((war.match(/aria-expanded="true" aria-controls="nav-d-/g) ?? []).length, 2, "Command and Execution open on the desktop sidebar");
   assert.equal((war.match(/aria-expanded="false" aria-controls="nav-d-/g) ?? []).length, 5);
-  for (const t of ["Fundamental · 4", "Technical · 9", "Intelligence · 4", "Analytics · 3", "System · 4"]) assert.ok(war.includes(`<span>${t}</span>`), t);
+  for (const t of ["Fundamental · 4", "Technical · 9", "Intelligence · 5", "Analytics · 3", "System · 4"]) assert.ok(war.includes(`<span>${t}</span>`), t);
   for (const l of ["War Room", "Councils", "Decision Journal", "Omega", "Risk Gates"]) assert.ok(war.includes(`>${l}</a>`), l);
   assert.ok(!war.includes(">Market Structure</a>"), "a closed group lists no item");
   const zones = html("zones");

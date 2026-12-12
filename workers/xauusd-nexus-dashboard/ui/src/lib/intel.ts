@@ -124,6 +124,15 @@ export const HARMONICS_READS = {
 export type HarmonicsRead = keyof typeof HARMONICS_READS;
 
 /**
+ * Intelligence › Activity Clock (owner 2026-12-12): the page's one read (GET only), /api/tau-clock (120 s; the trading
+ * day's clock rate, the last 24 h of tau bars, the ledger tail and the study's evidence). Off answers mode "off" with the
+ * setup and the evidence only.
+ */
+export const TAU_CLOCK_READS = {
+  tauClock: { path: "/api/tau-clock", everyMs: 120_000, chart: false }
+} as const;
+
+/**
  * Issue 780 PR-SMC3: the Market structure page's read (GET only): /api/smc-structure (120 s; the newest 160 closed feed
  * bars per chart and their SMC structure). Off reads nothing on the AI Worker and answers mode "off".
  */
