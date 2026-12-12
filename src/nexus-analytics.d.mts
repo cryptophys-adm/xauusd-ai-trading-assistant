@@ -1,6 +1,7 @@
 export const NEXUS_ANALYTICS_VERSION: string;
 
 export function computeDisparityMetrics(options?: { bridge?: unknown; intents?: any[]; ledger?: any[] }): Record<string, any>;
+export function agentScores(cards?: any[]): Array<{ subject: string; accuracy: number | null; brier: number | null }>;
 export function computeScorecardsMetrics(options?: { cards?: any[]; stuck?: any[]; compliance?: unknown }): Record<string, any>;
 export function computeShadowMetrics(options?: { shadow?: unknown; knowledge?: unknown }): Record<string, any>;
 export function computeRegimeMetrics(options?: { regime?: unknown }): Record<string, any>;
