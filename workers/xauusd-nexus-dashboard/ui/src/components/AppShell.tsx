@@ -5,6 +5,7 @@ import { StatusRow, StatusStrip } from "./HeaderStatus";
 import { AccountMenu } from "./AccountMenu";
 import { TvQuote } from "./TvQuote";
 import StatusMarquee from "./StatusMarquee";
+import { AmbientToggle } from "./SpacetimeAmbient";
 import { ownerView, useRole, type Role } from "../lib/access";
 import { omegaCell, roomCell } from "../lib/headerStatus";
 import { useWarRoom } from "../lib/warroom";
@@ -221,6 +222,7 @@ export default function AppShell({ current, children }: { current: string; child
 
       <footer className="sticky bottom-0 z-20 border-t border-white/10 bg-obsidian-foot/95 backdrop-blur-sm">
         <div className="mx-auto flex max-w-[1680px] items-center gap-4 overflow-x-auto px-3 py-3 text-[11px] font-medium text-muted sm:px-6">
+          <AmbientToggle />
           <a href="https://nexus.cryptophys.work/console/" target="_blank" rel="noopener noreferrer" className="ml-auto inline-flex items-center gap-1 whitespace-nowrap text-cyan-300/80 hover:text-cyan-200">Console <ExternalLink className="h-3 w-3" /></a>
         </div>
       </footer>
