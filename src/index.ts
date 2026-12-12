@@ -119,7 +119,6 @@ export interface Env {
   DEPLOY_COMMIT?: string;
   DEPLOYED_AT?: string;
   MULTI_AGENT_BUS_ENABLED?: string;
-  MULTI_AGENT_MAX_CALLS_PER_HOUR?: string;
   MULTI_AGENT_MODEL?: string;
   MULTI_AGENT_FALLBACK_MODEL?: string;
   ROOM_AGENT_MODEL?: string;
@@ -127,7 +126,6 @@ export interface Env {
   MODERATOR_MODEL?: string;
   MODERATOR_FALLBACK_MODEL?: string;
   LIVE_ROOM_ENABLED?: string;
-  LIVE_ROOM_MAX_CALLS_PER_HOUR?: string;
   WAR_ROOM_ENABLED?: string;
   WAR_ROOM_MAX_REBUTTALS?: string;
   WAR_ROOM_MAX_CALLS_PER_HOUR?: string;

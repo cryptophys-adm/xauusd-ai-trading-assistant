@@ -85,7 +85,7 @@
     // PR-RFC2a (xauusd#798, src/amd-guard.mjs): RFC1 Cell C and the AMD corroboration, recording only (no behaviour
     // change). Only the owner moves either to "on" (Nexus Feature switches).
     "AMD_MANIPULATION_GUARD_MODE": "record",
-    "AMD_GUARD_SCOPE": "all",
+    // AMD_GUARD_SCOPE: not set (was "all"; the code default is the same value; text-binding cleanup 2026-12-12).
     "AMD_CORROBORATION_MODE": "record",
     // Gating order (src/pre-council-gates.mjs): the EA signal's gates knowable at the close, read before the council.
     // record stamps decision.pre_gates only (no behaviour change); only the owner moves it to "on" (Feature switches).
@@ -149,8 +149,8 @@
     // any agent back without a PR: Settings › Feature switches, "Live strategy agents" (FS1).
     "STRATEGY_AGENTS_LIVE": "sweep_reversal,breakout_retest,pattern_peaks,pattern_lines,pattern_pole,pattern_gaps,pattern_legs,pattern_event",
     // AG1 (src/agent-policy.mjs): the strategy agent policy computes and stores its statuses beside today's; the owner flips it to on.
-    "AGENT_POLICY_MODE": "record",
-    "STRATEGY_EXECUTION": "on",
+    // AGENT_POLICY_MODE: not set (was "record"; the code default is the same value; text-binding cleanup 2026-12-12).
+    // STRATEGY_EXECUTION: not set (was "on"; the code default is the same value; text-binding cleanup 2026-12-12).
     // Model migration (owner decision 2026-11-07): glm-5.3-flash and nemotron-3-120b-a12b stop
     // answering on 2026-11-20. The news chain and the H1 Reasoner run on gpt-oss-120b.
     "AI_MODEL_ANALYST": "@cf/openai/gpt-oss-120b",
@@ -167,12 +167,12 @@
     // setting it to "on" restores them.
     // TradingView cleanup (2026-11-27): the hourly CoinMarketCap USDT sampler, shadow only (src/cmc-usdt-shadow.mjs);
     // dormant without the CMC_API_KEY secret, "off" stops it.
-    "CMC_USDT_SHADOW": "on",
+    // CMC_USDT_SHADOW: not set (was "on"; the code default is the same value; text-binding cleanup 2026-12-12).
     // Range shadow (2026-11-27, src/range-shadow.mjs): both sides' range plans while the 1H regime ranges (plan_setups
     // source 'range_both', 150 a day, the mode selector's range evidence only) and the intraday range episodes. "off": none.
     "RANGE_SHADOW_MODE": "on",
     // K1 (cost brief 2026-11-27): the EA signal reads the 48-bar tail of the gold 5m series ("shadow" compares, "off" as before).
-    "EA_SIGNAL_TAIL": "on",
+    // EA_SIGNAL_TAIL: not set (was "on"; the code default is the same value; text-binding cleanup 2026-12-12).
     // Omega broker engine (owner decision 2026-11-09): enabled on the server; controlled live by the
     // "Engine enabled" toggle on the Omega page (and "Arm live" for real accounts).
     "OMEGA_ENGINE_ENABLED": "true",
@@ -187,7 +187,7 @@
     "CORPUS_ORACLE_MODE": "shadow",
     "INGEST_URL": "https://news.cryptophys.work",
     // The news thread is removed (AU1 item 8, owner 2026-11-28); NEWS_THREADS_ENABLED went with it.
-    "MULTI_AGENT_MAX_CALLS_PER_HOUR": "20",
+    // MULTI_AGENT_MAX_CALLS_PER_HOUR: not set (was "20"; no code reader; text-binding cleanup 2026-12-12).
     // Per-role models (owner decision 2026-11-07): room agents on gemma-4 (thinking off),
     // moderators and the News Daily TLDR on gpt-oss-120b; each role with its own fallback.
     "ROOM_AGENT_MODEL": "@cf/google/gemma-4-26b-a4b-it",
@@ -195,7 +195,7 @@
     "MODERATOR_MODEL": "@cf/openai/gpt-oss-120b",
     "MODERATOR_FALLBACK_MODEL": "@cf/google/gemma-4-26b-a4b-it",
     "LIVE_ROOM_ENABLED": "true",
-    "LIVE_ROOM_MAX_CALLS_PER_HOUR": "48",
+    // LIVE_ROOM_MAX_CALLS_PER_HOUR: not set (was "48"; no code reader; text-binding cleanup 2026-12-12).
     // Live War Room 15m (owner decision 2026-11-05): every agent opens on the bus, debates for at
     // most 3 minutes, and the moderator concludes for the main panel. It replaces the legacy live
     // room and the per-H1 HUD agents. About 30 calls per 15m close since 2026-11-07 (three more
@@ -215,15 +215,15 @@
     // all agents, one per closed bar (about 29 calls each since 2026-11-07; at most three rooms in
     // one hour).
     "TF_THREADS_ENABLED": "true",
-    "TF_THREADS_MAX_CALLS_PER_HOUR": "140",
+    // TF_THREADS_MAX_CALLS_PER_HOUR: not set (was "140"; the code default is the same value; text-binding cleanup 2026-12-12).
     // The Calendar Agent's contrarian pre-release drift (owner 2026-11-12: "ya buatkan opsi kontrarian untuk
     // survei"): a kind whose gold drifted against the consensus significantly leans the other way. "off" holds it at 0.
     "CALENDAR_CONTRARIAN": "on",
     // TV-exit #5 (owner 2026-11-28 "lanjutkan migrasi semua, lepas dari tradingview"): the released values come from the
     // broker terminal's MQL5 calendar (src/econ-releases.mjs calendarSource), no TradingView call. "tradingview" restores it.
-    "CALENDAR_SOURCE": "mt5",
+    // CALENDAR_SOURCE: not set (was "mt5"; no code reader; text-binding cleanup 2026-12-12).
     // The Projection Agent's chart patterns (src/chart-patterns.mjs, owner 2026-11-12): "on" | "off".
-    "CHART_PATTERNS_MODE": "on",
+    // CHART_PATTERNS_MODE: not set (was "on"; the code default is the same value; text-binding cleanup 2026-12-12).
     // The XABCD harmonic patterns, display only (src/harmonic-patterns.mjs harmonicPatternsMode; GET /api/harmonics and
     // the harmonic_patterns section of GET /api/chart-patterns; never the Decision Engine or Omega): "on" | "record" |
     // "off" (the code default, computes nothing). Owner 2026-12-02: "nyalakan harmonic pattern mode". An FS1 switch.
@@ -257,15 +257,15 @@
     // "off" (code default) disables the cron step.
     "ALGO_LABS_MODE": "paper",
     // TP1 at the nearest key zone, at least 1R (TP1-KZ, owner 2026-11-23; src/strategy-engine.mjs TP1_MIN_R): "on" | "off".
-    "TP1_KEY_ZONE_MODE": "on",
+    // TP1_KEY_ZONE_MODE: not set (was "on"; the code default is the same value; text-binding cleanup 2026-12-12).
     // The entry zone beside the plan's entry (EZ1, owner 2026-11-23; src/strategy-engine.mjs ENTRY_ZONE): "edge" |
     // "on" | "off". "on": Omega rests a limit inside it where the plan's level is through price; "edge" (EZ1b, owner
     // "setuju") also at its near edge where the plan's level is out of the placement band; "off" sends no zone.
-    "ENTRY_ZONE_MODE": "edge",
+    // ENTRY_ZONE_MODE: not set (was "edge"; the code default is the same value; text-binding cleanup 2026-12-12).
     // Z0 (2026-11-24, src/zone-types.mjs): demand/supply type, strength and freshness of the Key Level Agent's zones and
     // each plan's nearest decisive opposing zone ahead, recorded only (no behaviour change): "on" | "off". "off" removes
     // every typed field (decision key_levels words, plan zone_types and opposing_ahead, the plan_setups zone columns).
-    "KEY_LEVEL_ZONE_TYPES": "on",
+    // KEY_LEVEL_ZONE_TYPES: not set (was "on"; the code default is the same value; text-binding cleanup 2026-12-12).
     // Z2 (2026-11-24, src/zone-types.mjs zoneAheadCheck; owner 2026-11-23, "Langsung prioritaskan"): the guardrails'
     // zone_ahead check, no trade into a decisive opposing demand or supply zone inside max(1R, 0.75 ATR(1H)) against
     // the trend, and the same rule on the strategy agents' plans (outside the consensus and the quorum).
@@ -276,7 +276,7 @@
     // Prophet boxes (Z1a): need max(1R, 0.75 ATR) kept; in 'trend' 15 of 55 plans fail, all counter-trend longs.
     // Owner decision 2026-11-25 (relayed by the orchestrator): "Turn on, 'trend' mode".
     "ZONE_PRIORITY": "on",
-    "ZONE_AHEAD_MODE": "trend",
+    // ZONE_AHEAD_MODE: not set (was "trend"; the code default is the same value; text-binding cleanup 2026-12-12).
     // PR-RFC2b-SMC (2026-12-02, src/smc-zone-ahead.mjs; the 16:45Z SELL in front of a 15m swing Demand OB): the active
     // SMC order blocks (SMC_TOOLKIT, 15m/1H/4H/daily) as a zone_ahead of their own and as key-level confluence, never an
     // entry. "off" (code default) | "record" (decision.smc_zone_ahead only; key levels, stance, trade, EA signal and Omega
@@ -292,11 +292,11 @@
     // owner turns each rule on separately (remove "tp", "stop" or "factor" from the list); stop_skip and the factor wait
     // for their evidence.
     "ZONE_AIM_OFF": "tp,stop,factor",
-    "ZONE_AIM_TP": "label",
+    // ZONE_AIM_TP: not set (was "label"; the code default is the same value; text-binding cleanup 2026-12-12).
     // Z5 (src/zone-readings.mjs; docs/RFC_DEMAND_SUPPLY_ZONES.md §7): the zone readings, the counterfactual tables and the
     // decision-side zone breaker (it only holds Z2/Z2b's rules, for the run, and never writes an owner switch); GET
     // /api/zones. "on" | "off" (nothing written, the breaker idle, the route 404).
-    "ZONE_READINGS": "on",
+    // ZONE_READINGS: not set (was "on"; the code default is the same value; text-binding cleanup 2026-12-12).
     // Z6 (src/zone-types.mjs sdLevels; docs/RFC_DEMAND_SUPPLY_ZONES.md §10): the supply and demand boxes as their own key
     // levels beside the 12 clusters: "off" (unset: nothing computed or recorded) | "record" (decision.sd_levels only) |
     // "signal" (also the decisive ones in the signal's key_levels with a "/sd" token; Omega reads them only while its
@@ -305,7 +305,7 @@
     // MS2 (2026-11-23, src/mode-shadow.mjs): the shadow per-mode evidence (each mode not in force, deterministically, at
     // every 15m decision; the mode selector's evidence only): "on" | "off". "off" writes and derives no shadow row and the
     // selector reads live setups only, as before.
-    "MODE_SHADOW_EVIDENCE": "on",
+    // MODE_SHADOW_EVIDENCE: not set (was "on"; the code default is the same value; text-binding cleanup 2026-12-12).
     // MS2: the mode probation (a selector switch to a mode with fewer than 31 live setups: half the risk on Omega's new
     // orders of that mode until it passes or fails back to the baseline): "on" | "off". "off": no probation, no scale.
     // MODE_PROBATION is left to its code default "on" (src/mode-shadow.mjs) to keep a text binding free (TB-1, PR-ALI0).
@@ -314,35 +314,35 @@
     "AL_INTEGRATION": "pm_shadow=record,witness=record,guard=record,levels=record,public=record,filter=record,zone_ladder=record",
     // The pattern calibration v2 fields (src/pattern-calibration.mjs, Track A PR 4): "on" | "off"; "off" strips
     // by_tf and open from the stored calibration on read (the pooled block and the factors are unchanged).
-    "PATTERN_HORIZON_MODE": "on",
+    // PATTERN_HORIZON_MODE: not set (was "on"; the code default is the same value; text-binding cleanup 2026-12-12).
     // The public track record's managed exit (src/public-track-record.mjs, owner 2026-11-23): "v3" (the Signal Ledger's
     // own policy, no parity gate) | "v4" (the v4 replay, shown only on a passing parity check).
-    "PUBLIC_MANAGED_SOURCE": "v3",
+    // PUBLIC_MANAGED_SOURCE: not set (was "v3"; the code default is the same value; text-binding cleanup 2026-12-12).
     // The public delay in hours (src/public-projection.mjs publicDelayHours; the CTA's recaps and track record): "0"
     // realtime (owner 2026-11-25: "harus realtime", then "Semua sekarang"). "24" restores the old 24-hour delay with no
     // code change; unset, empty or invalid is also 24.
     "PUBLIC_DELAY_HOURS": "0",
     // The Nexus Intelligence views (Track B; B8 GET /api/liquidity, src/liquidity-view.mjs): "on" | "off". "off" answers
     // 404 intel_views_off. Read-only, Nexus only (behind Cloudflare Access); the prices there are labelled by scale.
-    "INTEL_VIEWS": "on",
+    // INTEL_VIEWS: not set (was "on"; the code default is the same value; text-binding cleanup 2026-12-12).
     // Lens B's LIQUIDITY card in the Decision Engine (B15, src/decision-engine.mjs liquidityCard): "on" | "off". Council
     // only: never in the quorum, the guardrails or the witness weights. "off": no card, no decision.liquidity, the
     // council's prompt as before.
-    "LIQUIDITY_WITNESS": "on",
+    // LIQUIDITY_WITNESS: not set (was "on"; the code default is the same value; text-binding cleanup 2026-12-12).
     // Lens B in the 15m and 1H rooms (B16, src/lens-steps.mjs lensRoomLine): "conditions" | "brief". "conditions": the
     // risk desk's data and the moderator's prompt also read lens B's liquidity conditions (plain words, no sweep, no
     // price) while lens B is on, above its floor and fresh, and the brief stores them. "brief": the brief's line only,
     // the prompts byte for byte as before. No model call is added either way.
-    "LENS_ROOM_LINE": "conditions",
+    // LENS_ROOM_LINE: not set (was "conditions"; the code default is the same value; text-binding cleanup 2026-12-12).
     // B19 (Track B PR 19): "on" records and scores lens B's skip and hold readings (reported only, never in the floor);
     // "off" stops both. No trading behaviour changes either way.
-    "LENS_LEVEL_READINGS": "on",
+    // LENS_LEVEL_READINGS: not set (was "on"; the code default is the same value; text-binding cleanup 2026-12-12).
     "MACRO_ROOM_ENABLED": "true",
     // AU1 (c) macro cadence (src/macro-room.mjs): the owner's AU1 item 7, routine quiet sessions every 4 hours
     // (00Z/04Z/08Z/...), market reopen and every High-impact USD event trigger still immediate; the owner 2026-12-01
     // "sesuai rekomendasimu" (VAL1 E; #711 had shipped 3).
     "MACRO_CADENCE_HOURS": "4",
-    "MACRO_ROOM_MAX_CALLS_PER_HOUR": "30",
+    // MACRO_ROOM_MAX_CALLS_PER_HOUR: not set (was "30"; the code default is the same value; text-binding cleanup 2026-12-12).
     // News Daily (owner decision 2026-11-06): the last 24 hours, each headline tagged once.
     "NEWS_DAILY_ENABLED": "true",
     // ADR-0015 phase 2a (owner 2026-11-15): derive room run documents hourly and compare them, in shadow.
@@ -351,14 +351,14 @@
     // ADR-0015 P2b readers 2-6 (owner 2026-11-16) read the run documents; one list var instead of one flag per reader
     // keeps the Worker under Cloudflare's 128 text bindings (owner 2026-12-09). Removing a name is that reader's rollback.
     "ROOM_RUNS_READERS": "replay,compliance,allocation,cards,kernel",
-    "NEWS_DAILY_MAX_CALLS_PER_HOUR": "6",
+    // NEWS_DAILY_MAX_CALLS_PER_HOUR: not set (was "6"; the code default is the same value; text-binding cleanup 2026-12-12).
     // Room memo (owner 2026-11-11, "kurangi neuron/hari tanpa mengurangi kapabilitas"): a room step whose
     // whole request equals one answered before reuses that answer (src/room-memo.mjs). "false" = shadow:
     // the hits and the stance agreement are only counted (GET /api/ai-usage) until the owner's go.
     "ROOM_MEMO_ENABLED": "true",
     // Decision Engine Telegram heartbeat (owner 2026-11-11: "telegram bot lebih dari 1 jam tidak mengirim pesan"):
     // one "still WAIT/BUY/SELL" message after this many minutes without a message; "0" turns it off.
-    "DECISION_TELEGRAM_HEARTBEAT_MINUTES": "60",
+    // DECISION_TELEGRAM_HEARTBEAT_MINUTES: not set (was "60"; the code default is the same value; text-binding cleanup 2026-12-12).
     // Aether's learned knowledge (owner 2026-11-12: "mode production harus active semua"). The shadow arm
     // tests the items a person approved in Aether (an extra opening call per agent in its audience, after
     // the 1H room and decision, at most SHADOW_KNOWLEDGE_MAX_CALLS_PER_HOUR, default 32); it never feeds a

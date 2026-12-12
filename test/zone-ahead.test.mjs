@@ -74,7 +74,8 @@ test("Z2-1 the switches: ZONE_PRIORITY (unset reads off), ZONE_AHEAD_MODE, untyp
   assert.equal(ZONE_TREND_LEAN, se.STRATEGY_PARAMS.lean);
   const w = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
   assert.match(w, /"ZONE_PRIORITY": "on"/, "on after the live-capture replay (2026-11-25)");
-  assert.match(w, /"ZONE_AHEAD_MODE": "trend"/);
+  assert.doesNotMatch(w, /^\s*"ZONE_AHEAD_MODE":/m, "left to the code default (text-binding cleanup 2026-12-12)");
+  assert.equal(zoneAheadMode({ ZONE_PRIORITY: "on" }), "trend", "the code default");
 });
 
 // ---------------------------------------------------------------- the check

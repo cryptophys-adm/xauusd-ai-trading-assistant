@@ -121,7 +121,7 @@ export const FEATURE_SWITCHES = Object.freeze([
   entry({
     key: "ZONE_AHEAD_MODE", label: "Zone-ahead check", group: "zones", restarts_mode_evidence: true, zone_hold: "zone_ahead",
     description: "Z2: no trade into a decisive opposing zone inside max(1R, 0.75 ATR(1H)); trend exempts a with-trend plan, all exempts none (owner-set only, one warning line per decision). record and off are config-only.",
-    values: ["trend", "all"], config_only: ["record", "off"], default_value: "trend", config_value: "trend",
+    values: ["trend", "all"], config_only: ["record", "off"], default_value: "trend", config_value: null,
     read: (raw) => { const v = s(isSet(raw) ? raw : "trend"); return ["trend", "all", "record", "off"].includes(v) ? v : "trend"; }
   }),
   entry({
@@ -134,7 +134,7 @@ export const FEATURE_SWITCHES = Object.freeze([
   entry({
     key: "KEY_LEVEL_ZONE_TYPES", label: "Typed key-level zones", group: "zones", emergency_stop: true, restarts_mode_evidence: true,
     description: "Z0: demand/supply type, strength and freshness on the Key Level Agent's zones; off removes every typed field, and every zone rule then behaves as before.",
-    values: ["on", "off"], default_value: "on", config_value: "on", read: onUnlessOff
+    values: ["on", "off"], default_value: "on", config_value: null, read: onUnlessOff
   }),
   entry({
     key: "ZONE_AIM_OFF", label: "Zone aims", group: "zones", restarts_mode_evidence: true, zone_hold: "aim",
@@ -155,12 +155,12 @@ export const FEATURE_SWITCHES = Object.freeze([
   entry({
     key: "ZONE_AIM_TP", label: "Zone aim: TP1", group: "zones", restarts_mode_evidence: true,
     description: "Z2b: label keeps TP1's price (its words only); qualified moves TP1 to a nearer decisive opposing qualified zone at or beyond ZONE_NEED, owner-set only and only after the owner's TP1-KZ amendment (tp1_kz@2). Matters only while the tp aim is on.",
-    values: ["label", "qualified"], default_value: "label", config_value: "label", read: (raw) => (s(raw) === "qualified" ? "qualified" : "label")
+    values: ["label", "qualified"], default_value: "label", config_value: null, read: (raw) => (s(raw) === "qualified" ? "qualified" : "label")
   }),
   entry({
     key: "ZONE_READINGS", label: "Zone readings and breaker", group: "zones",
     description: "Z5: the zone readings, the counterfactual tables (zone_blocked_setups, zone_rule_arms) and the decision-side zone breaker, which holds Z2/Z2b's rules back by itself when their own record turns against them; off writes nothing, the breaker is idle and GET /api/zones answers 404.",
-    values: ["on", "off"], default_value: "on", config_value: "on", read: onUnlessOff
+    values: ["on", "off"], default_value: "on", config_value: null, read: onUnlessOff
   }),
   entry({
     // Z6 (owner 2026-11-26: "Langsung signal + zone_sd"; src/zone-types.mjs sdLevels): not an era switch (Omega's
@@ -174,17 +174,17 @@ export const FEATURE_SWITCHES = Object.freeze([
   entry({
     key: "ENTRY_ZONE_MODE", label: "Entry zone", group: "plans",
     description: "EZ1: the band beside the plan's entry where Omega may rest its limit; edge also uses the zone's near edge when the plan's level is out of the placement band, on is EZ1 alone, off sends no zone.",
-    values: ["edge", "on", "off"], default_value: "edge", config_value: "edge", read: (raw) => { const v = s(isSet(raw) ? raw : "edge"); return v === "off" ? "off" : v === "on" ? "on" : "edge"; }
+    values: ["edge", "on", "off"], default_value: "edge", config_value: null, read: (raw) => { const v = s(isSet(raw) ? raw : "edge"); return v === "off" ? "off" : v === "on" ? "on" : "edge"; }
   }),
   entry({
     key: "TP1_KEY_ZONE_MODE", label: "TP1 at the nearest key zone", group: "plans", restarts_mode_evidence: true,
     description: "TP1-KZ: TP1 at the nearest key zone at least 1R away; off restores the earlier targets and gates.",
-    values: ["on", "off"], default_value: "on", config_value: "on", read: onUnlessOff
+    values: ["on", "off"], default_value: "on", config_value: null, read: onUnlessOff
   }),
   entry({
     key: "CHART_PATTERNS_MODE", label: "Chart patterns", group: "plans",
     description: "The Projection Agent's chart patterns in its reading and in the strategy; off leaves them out.",
-    values: ["on", "off"], default_value: "on", config_value: "on", read: onUnlessOff
+    values: ["on", "off"], default_value: "on", config_value: null, read: onUnlessOff
   }),
   entry({
     // Owner 2026-12-02, relayed by the orchestrator: "nyalakan harmonic pattern mode". The rule is harmonicPatternsMode's
@@ -301,7 +301,7 @@ export const FEATURE_SWITCHES = Object.freeze([
     // "on" records stamp its rule version (amd_guard.rule_version) so the metrics never pool the two scopes.
     key: "AMD_GUARD_SCOPE", label: "AMD guard scope", group: "plans",
     description: "Which side the AMD manipulation guard holds back while it is on and the manipulation is active. all: both sides, as the guard has always done. trend: only the side against the trend; the side with the trend (the same trend reading and threshold the opposing-zone-ahead check uses) passes, noted only. With no readable trend both sides stay blocked. Has no effect while the guard is record or off.",
-    values: ["all", "trend"], default_value: "all", config_value: "all", read: (raw) => (s(raw) === "trend" ? "trend" : "all")
+    values: ["all", "trend"], default_value: "all", config_value: null, read: (raw) => (s(raw) === "trend" ? "trend" : "all")
   }),
   entry({
     // PR-RFC2a (src/amd-guard.mjs): the AMD analyzer's corroboration (GMI footprint, lens B's sweep) in the decision.
@@ -521,7 +521,7 @@ export const FEATURE_SWITCHES = Object.freeze([
     // record by default and in wrangler; the owner flips it to on (wave W3), never an agent.
     key: "AGENT_POLICY_MODE", label: "Strategy agent policy (Aether)", group: "agents",
     description: "Every strategy agent outside the owner's pins is moved between live and suspended by a policy Aether tunes within hard bounds: suspended by the breaker (a negative record over 30 setups since it went live), live again after its last 20 fresh setups (15 to 40, Aether's) average 0R or better; at most 3 returns per week (never more than 6); never on fewer than 15 setups. zone_pullback and the pins are never moved by it. record computes and stores the policy's statuses beside today's with no behaviour change; on makes the council and the decision read them; off computes nothing.",
-    values: ["on", "record", "off"], default_value: "record", config_value: "record", read: (raw) => { const v = s(isSet(raw) ? raw : "record"); return v === "on" || v === "off" ? v : "record"; }
+    values: ["on", "record", "off"], default_value: "record", config_value: null, read: (raw) => { const v = s(isSet(raw) ? raw : "record"); return v === "on" || v === "off" ? v : "record"; }
   }),
   entry({
     // Algo Labs cockpit (owner-approved 2026-12-10): ALGO_LABS_MODE as a switch, so the paper engine is resolved from the
@@ -563,7 +563,7 @@ export const FEATURE_SWITCHES = Object.freeze([
   entry({
     key: "MODE_SHADOW_EVIDENCE", label: "Shadow per-mode evidence", group: "modes",
     description: "MS2: each mode not in force is decided deterministically at every 15m decision, for the mode selector's evidence only; off writes no shadow row and the selector reads live setups alone.",
-    values: ["on", "off"], default_value: "on", config_value: "on", read: onUnlessOff
+    values: ["on", "off"], default_value: "on", config_value: null, read: onUnlessOff
   }),
   entry({
     // PR-ALI0 (#943): left to its code default ("on") in wrangler.jsonc to keep a text binding free (TB-1).
@@ -583,17 +583,17 @@ export const FEATURE_SWITCHES = Object.freeze([
   entry({
     key: "LIQUIDITY_WITNESS", label: "Liquidity card for the council", group: "lens",
     description: "B15: lens B's LIQUIDITY card beside the witnesses, for the council only (never the quorum, the guardrails or the weights); off: no card and the council's prompt as before.",
-    values: ["on", "off"], default_value: "on", config_value: "on", read: onUnlessOff
+    values: ["on", "off"], default_value: "on", config_value: null, read: onUnlessOff
   }),
   entry({
     key: "LENS_ROOM_LINE", label: "Liquidity conditions in the rooms", group: "lens",
     description: "B16: conditions lets the risk desk and the moderator read lens B's liquidity conditions (plain words, no price); brief keeps the brief's line only. No model call is added either way.",
-    values: ["conditions", "brief"], default_value: "conditions", config_value: "conditions", read: (raw) => (s(raw) === "brief" ? "brief" : "conditions")
+    values: ["conditions", "brief"], default_value: "conditions", config_value: null, read: (raw) => (s(raw) === "brief" ? "brief" : "conditions")
   }),
   entry({
     key: "LENS_LEVEL_READINGS", label: "Lens B skip and hold readings", group: "lens",
     description: "B19: on records and scores lens B's skip readings (a limit-council skip on liquidity_sweep_against) and hold readings (a stop moved to a lens B level); reported only, never in the automatic floor. Off stops both; no trading behaviour changes either way.",
-    values: ["on", "off"], default_value: "on", config_value: "on", read: onUnlessOff
+    values: ["on", "off"], default_value: "on", config_value: null, read: onUnlessOff
   }),
   entry({
     key: "CALENDAR_CONTRARIAN", label: "Calendar contrarian drift", group: "lens",
