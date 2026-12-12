@@ -6,10 +6,14 @@ import { Hint } from "./ui";
 import { get } from "../lib/api";
 import { CHIP } from "../lib/tokens";
 import { FS_PATH, FS_POLL_MS } from "../lib/featureSwitches";
+import { homeOf } from "../lib/switchHomes";
 import {
   CATEGORIES, HIDDEN, HINT, OFF_WORDS, TEXT_MAX, asOfText, bodyOf, canSend, emptyDraft, errorOf, gateOf, over, postCorrection, sentChips, targetKey,
   type Draft, type ErrorText, type Gate, type Rating, type Sent, type Tab, type Target
 } from "../lib/corrections";
+
+/** Where OWNER_CORRECTIONS is turned on: its page's card (lib/switchHomes.ts), Master Switch only if the mapping lost it. */
+const OC_HOME = ((h) => h?.moved ? { href: h.href, text: `${h.label} › ${h.card}` } : { href: "/#/switches", text: "System › Master Switch" })(homeOf("OWNER_CORRECTIONS"));
 
 // H3f, the owner's correction control (owner "2. yes", 2026-11-25; the owner-approved mockup "H3f Correction control
 // mockup"): one small "Rate / correct" button at the right end of a host's footer, for the owner only and only while
@@ -146,7 +150,7 @@ export function CorrectionPanel({ target, draft, phase, error = null, sheet = fa
       {phase === "off" ? (
         <div role="alert" className="rounded-[10px] border border-off-fill/30 bg-off-fill/8 p-[12px] text-[12.5px] leading-[1.55] text-fg">
           <div className="mono mb-[4px] text-[11px] text-off">409 disabled</div>
-          {OFF_WORDS} <a href="/#/switches" className="text-ok hover:underline">System › Master Switch</a>.
+          {OFF_WORDS} <a href={OC_HOME.href} className="text-ok hover:underline">{OC_HOME.text}</a>.
         </div>
       ) : (
         <div id={`${idBase}-body`} role="tabpanel" aria-labelledby={`${idBase}-tab-${draft.tab}`} className="flex flex-col gap-[12px]">

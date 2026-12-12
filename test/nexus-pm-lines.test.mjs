@@ -139,10 +139,11 @@ test("PL5 rendered: on cyan, off red, R neutral; Turn back on only for the owner
   assert.equal(count(await view(OFF, { canControl: false }), /<button/g), 0, "a viewer: no button");
   const hand = await view(HAND, { canControl: true });
   assert.equal(count(hand, /Turn back on/g), 1, "pm_fast_cut (both) keeps its button; tp2_target (the switch only) has none");
-  assert.equal(count(hand, /off by the <a href="\/#\/switches"/g), 1);
+  assert.equal(count(hand, /off by the <a href="\/#\/omega\/setup\/switches"/g), 1, "PM_LINES_OFF's home: Omega › Setup › Switches (lib/switchHomes.ts)");
+  assert.equal(count(hand, /href="\/#\/switches"/g), 0, "no link to Master Switch: the row left it");
   const refused = await view(HAND, { canControl: true, open: "pm_fast_cut", error: "off_by_PM_LINES_OFF" });
   assert.match(refused, /Refused: off_by_PM_LINES_OFF/);
-  assert.match(refused, /also off by the <a href="\/#\/switches"/);
+  assert.match(refused, /also off by the <a href="\/#\/omega\/setup\/switches"/);
   const confirm = await view(OFF, { canControl: true, open: "pm_fast_cut" });
   assert.match(confirm, /Turn <span class="mono text-slate-100">pm_fast_cut@1<\/span> back on\?/);
   assert.equal(count(confirm, /Turn back on/g), 0, "the line's button gives way to its box");
