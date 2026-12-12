@@ -3,8 +3,7 @@
 //   - the metric-format arm (src/metric-shadow.mjs),
 //   - the learned notes under test (src/shadow-knowledge.mjs: the 15m War Room, the 1H room, the council),
 //   - a benched agent's answer beside its room on every fourth bar (src/agent-allocation.mjs),
-//   - the model arena's challenger on the council and the 15m conclusion (src/model-arena.mjs), which also
-//     stops for the day at its own cap and once all shadow spend reaches 80% of this budget.
+//   (the model arena's challenger was removed on 2026-12-12, owner "Setuju semua").
 // Off, none of them calls a model; the live rooms and the decision are untouched. A benched agent then stays
 // benched and its record stops moving until the switch is on again.
 //

@@ -1,10 +1,11 @@
 // ADR-0015 phase 2a (owner 2026-11-15): run documents derived from the stored room messages give outcome scoring
-// exactly the statements it reads from the messages today; the hourly comparison records that, in shadow.
+// exactly the statements it reads from the messages today. The hourly comparison (room_runs_compare) was retired on
+// 2026-12-12 (owner: "Setuju semua"); these tests make the same comparison inline.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
-import { buildRunDoc, statementsFromDocs, deriveRoomRuns, compareRoomRuns, roomRunsStatus, resetRoomRunsSchemaCacheForTests, roomRunsEnabled, roomRunsReadEnabled, docRows, RUN_DOC_VERSION, roomRunsReaderEnabled } from "../src/room-runs.mjs";
+import { buildRunDoc, statementsFromDocs, deriveRoomRuns, roomRunsStatus, resetRoomRunsSchemaCacheForTests, roomRunsEnabled, roomRunsReadEnabled, docRows, RUN_DOC_VERSION, roomRunsReaderEnabled } from "../src/room-runs.mjs";
 import { agentStatements } from "../src/outcome-scoring.mjs";
 import { loadRooms } from "../src/weighting-replay.mjs";
 
@@ -72,22 +73,21 @@ test("the statements from the documents equal outcome scoring's statements from 
     const expected = await agentStatements(env, tf, "2026-11-12T00:00:00.000Z", { now: NOW });
     assert.deepEqual(norm(statementsFromDocs(docs.filter((d) => d.room === room))), norm(expected), tf);
   }
-  const compared = await compareRoomRuns(env, { now: NOW });
-  assert.deepEqual([compared["15"].keys, compared["15"].equal, compared["15"].mismatched, compared["15"].missing], [2, 2, 0, 0]);
-  assert.deepEqual([compared["60"].keys, compared["60"].equal], [1, 1]);
   const status = await roomRunsStatus(env);
   assert.equal(status.rooms.find((r) => r.room === "warroom").runs, 2);
-  assert.equal(status.compares.length, 2);
+  assert.equal(status.compares, undefined, "the comparison is retired (2026-12-12)");
+  assert.equal(db.raw.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'room_runs_compare'").get().n, 0, "its table is no longer created");
 });
 
-test("a document missing for a scored bar is reported, and the switch is off unless set", async () => {
+test("a document missing for a scored bar is missing from the statements, and the switch is off unless set", async () => {
   resetRoomRunsSchemaCacheForTests();
   const db = d1(); seed(db);
   const env = { DB: db, ROOM_RUNS_SHADOW: "on" };
   await deriveRoomRuns(env, { now: NOW });
   db.raw.prepare("DELETE FROM room_runs WHERE run_id = '2026-11-13T19:45:00.000Z'").run();
-  const compared = await compareRoomRuns(env, { now: NOW });
-  assert.deepEqual([compared["15"].equal, compared["15"].missing], [1, 1]);
+  const docs = db.raw.prepare("SELECT * FROM room_runs WHERE room = 'warroom'").all().map((r) => ({ ...r, body: JSON.parse(r.body_json) }));
+  const fromDocs = statementsFromDocs(docs), fromMessages = await agentStatements({ DB: db }, "15", "2026-11-12T00:00:00.000Z", { now: NOW });
+  assert.deepEqual([...fromMessages.keys()].map((k) => fromDocs.has(k)).sort(), [false, true]);
   assert.equal(roomRunsEnabled({}), false);
   assert.deepEqual(await deriveRoomRuns({ DB: db }), { status: "disabled" });
 });
@@ -116,9 +116,9 @@ test("scoring reads the run documents: the same statements, derived on demand, w
   db.raw.prepare("UPDATE room_runs SET body_json = ? WHERE room = 'warroom' AND run_id = ?").run(JSON.stringify(body), doc.run_id);
   const read = await agentStatements(env, "15", SINCE, { now: NOW });
   assert.equal(read.get("2026-11-13T20:00:00.000Z").find((s) => s.subject === "agent:moderator").stance, "SELL");
-  // The hourly comparison keeps reading the messages, so it flags that edited document.
-  const compared = await compareRoomRuns(env, { now: NOW });
-  assert.deepEqual([compared["15"].equal, compared["15"].mismatched], [1, 1]);
+  // The messages still hold the original, so the edited document is the one read.
+  const msgs = await agentStatements({ DB: db }, "15", SINCE, { now: NOW });
+  assert.notEqual(msgs.get("2026-11-13T20:00:00.000Z").find((s) => s.subject === "agent:moderator").stance, "SELL");
 });
 
 test("ROOM_RUNS_READ off is the rollback; bars before the derive window still come from the messages", async () => {

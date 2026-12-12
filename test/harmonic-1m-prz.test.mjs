@@ -274,7 +274,7 @@ test("H5-10 record only: decision.harmonic_1m and harmonic_1m_outcome are read b
   assert.deepEqual(readers, ["decision-engine.mjs", "feature-switches.mjs", "harmonic-1m-prz.mjs", "harmonic-1m-step.mjs", "index.ts"]);
   const code = read("src/decision-engine.mjs").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
   assert.doesNotMatch(code, /\.harmonic_1m\b(?!\s*=)/, "the decision engine only writes it");
-  for (const f of ["src/ea-signal.mjs", "src/omega-engine.mjs", "src/aether-push.mjs", "src/mode-shadow.mjs", "src/mode-shadow-record.mjs", "src/strategy-engine.mjs", "src/key-level-agent.mjs"]) {
+  for (const f of ["src/ea-signal.mjs", "src/omega-engine.mjs", "src/aether-push.mjs", "src/mode-shadow.mjs", "src/strategy-engine.mjs", "src/key-level-agent.mjs"]) {
     assert.doesNotMatch(read(f), /harmonic_1m/, f);
   }
   assert.match(read("AGENTS.md"), /decision\.harmonic_1m/);

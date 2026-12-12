@@ -69,7 +69,6 @@ import { learnedBlock, learnedKnowledgeEnabled } from "./learned-knowledge.mjs";
 import { effectiveLearnedPack } from "./learned-live.mjs";
 import { modelAdvice } from "./model-dataset.mjs";
 import { shadowKnowledgeEnabled, shadowItems, planShadowCalls, runShadowCalls } from "./shadow-knowledge.mjs";
-import { arenaEnabled, isArenaBar, arenaEvery, runArenaCall } from "./model-arena.mjs";
 import { claudeShadowEnabled, runClaudeShadow } from "./claude-shadow.mjs";
 import { councilShadowEnabled, stashCouncilShadow, runPendingCouncilShadow } from "./council-shadow.mjs";
 import { calibrationMode, readCalibration, calibrateFor } from "./confidence-calibration.mjs";
@@ -116,7 +115,6 @@ import { preCouncilGatesMode, preCouncilFacts, preCouncilGates, withPreGateCheck
 import { alGuardMode, readAlGuard, withAlGuardChecks, alGuardStamp, alGuardLine } from "./al-guard.mjs";
 import { alFilterMode, readAlFilterSnapshot, alFilterReading, withAlFilterChecks, alFilterStamp, alFilterLine } from "./al-filter.mjs";
 import { modeShadowEvidence, writeShadowPlans } from "./mode-shadow.mjs";
-import { shadowRecordOf, sideRecord, writeShadowRecords } from "./mode-shadow-record.mjs";
 import { readZoneHolds, applyZoneHolds, recordDecisionRule } from "./zone-readings.mjs";
 import { smcConfirmStamp } from "./smc-confirm.mjs";
 // RFC2c (src/execution-gating.mjs): SL_LIQUIDITY_BUFFER_MODE, LIMIT_FIRST_DISCIPLINE_MODE, SCALP_HORIZON_WEIGHTS_MODE.
@@ -2031,14 +2029,14 @@ export function liquidityQuorum(cards, card, { now = Date.now(), analytics = nul
  * plans are not offered, and a trade by another agent is WAIT. Returns [{ mode, stance, agent, plans, trade, reason }]
  * (`plans`: the decided side's agent plans as the record keeps them; range: the range strategies' only).
  */
-export function shadowModeDecisions({ loaded, assessment, council = null, env = null, now = Date.now(), analytics = null, witnessWeights = null, agentRecords = null, rooms = {}, full = false, preGates = null }) {
+export function shadowModeDecisions({ loaded, assessment, council = null, env = null, now = Date.now(), analytics = null, witnessWeights = null, agentRecords = null, rooms = {}, preGates = null }) {
   const live = modeThresholds(env?.TRADING_MODE, env?.COUNCIL_KNOBS).mode;
   const answer = council?.answer ?? null;
   const witnesses = { cards: assessment.cards, quorum: assessment.quorum, market: assessment.market };
   const out = [];
   for (const m of TRADING_MODES_LIST) {
     if (m === live) continue;
-    if (m === "range" && !isRanging(loaded?.regime ?? null)) { out.push({ mode: m, stance: "WAIT", agent: null, plans: null, trade: null, reason: "range_breakout", ...(full ? { record: shadowRecordOf({ mode: m, rg: 0 }) } : {}) }); continue; }
+    if (m === "range" && !isRanging(loaded?.regime ?? null)) { out.push({ mode: m, stance: "WAIT", agent: null, plans: null, trade: null, reason: "range_breakout" }); continue; }
     const envM = { ...env, TRADING_MODE: m, ...(isNum(rooms?.[m]) ? { ROOM_CORRIDOR_ATR: rooms[m] } : {}) };
     const a = assess(loaded, { now, env: envM, analytics, witnessWeights, agentRecords, witnesses });
     if (assessment.guards?.arms) a.guards.arms = assessment.guards.arms;
@@ -2049,9 +2047,6 @@ export function shadowModeDecisions({ loaded, assessment, council = null, env = 
       a.guards.long.plans = onlyRange(a.guards.long.plans); a.guards.short.plans = onlyRange(a.guards.short.plans);
       if (a.guards.consensus) a.guards.consensus = { ...a.guards.consensus, long: (a.guards.consensus.long || []).filter((x) => RANGE_GATED_AGENTS.includes(x.id)), short: (a.guards.consensus.short || []).filter((x) => RANGE_GATED_AGENTS.includes(x.id)) };
     }
-    // MS3 (src/mode-shadow-record.mjs): a council that was not asked (VAL1 C) has no answer to replay; with `full` the
-    // mode's checks are still recorded, as a WAIT (council_skipped). Never reached without `full` (MS2 skips the bar).
-    if (full && council?.skipped) { out.push({ mode: m, stance: "WAIT", agent: null, plans: null, trade: null, reason: "council_skipped", record: shadowModeRecord({ m, a, assessment, loaded, envM, answer: null, skipped: true, d: null }) }); continue; }
     let asked = null;
     if (answer) {
       let stance = answer.stance;
@@ -2073,50 +2068,10 @@ export function shadowModeDecisions({ loaded, assessment, council = null, env = 
       plans: trading ? (strategyPlansOf(a.guards)?.[side] ?? {}) : null,
       // Z0: the trade's zone words and opposing zone ahead ride along when the zones are typed, as on the live record.
       trade: trading ? { entry: d.trade.entry, stop: d.trade.stop, tp: d.trade.tp, action: d.trade.action, at_level: d.trade.at_level === true, ...(d.trade.zone_types ? { zone_types: d.trade.zone_types } : {}), ...(d.trade.opposing_ahead ? { opposing_ahead: d.trade.opposing_ahead } : {}), ...(d.trade.zone_rules ? { zone_rules: d.trade.zone_rules } : {}) } : null,
-      reason,
-      ...(full ? { record: shadowModeRecord({ m, a, assessment, loaded, envM, answer, d, skipped: false }) } : {})
+      reason
     });
   }
   return out;
-}
-
-/**
- * Pure (MS3, record only): one shadow mode's compact row (src/mode-shadow-record.mjs shadowRecordOf). Per side: the
- * mode's guardrail checks, whether the live side was open, the best R of the side's plan, the room measure, and the
- * agents' stage of decide() on that side with its guardrails taken as passed (the council's own fields, the confidence
- * floor at 0): "ok" or the failed check ids, so a replay at a loosened threshold knows what follows the checks. No price.
- */
-function shadowModeRecord(args) {
-  try { return shadowModeRecordOf(args); } catch { return null; }
-}
-function shadowModeRecordOf({ m, a, assessment, loaded, envM, answer, d, skipped }) {
-  const th = modeThresholds(m, envM?.COUNCIL_KNOBS);
-  const strategy = loaded?.strategy ?? null;
-  const room = squeezeGuardEnabled(envM) ? roomAtrOf(envM?.ROOM_CORRIDOR_ATR) : null;
-  let ra = null;
-  if (room !== null) {
-    try { const sq = squeezeOf(strategy, { corridorAtr: room }); ra = sq && isNum(sq.corridor) && isNum(strategy?.atr_h1) && strategy.atr_h1 > 0 ? sq.corridor / strategy.atr_h1 : null; } catch { ra = null; }
-  }
-  const stage = (dir) => {
-    if (skipped) return null;
-    const key = dir > 0 ? "long" : "short", want = stanceOf(dir);
-    try {
-      const guards = { ...a.guards, [key]: { ...a.guards[key], allowed: true } };
-      const x = answer
-        ? decide({ answer: { ...answer, stance: want }, guards, strategy, quorum: assessment.quorum, minConfidence: 0 })
-        : decide({ answer: null, guards, strategy: { ...strategy, decision: want }, quorum: assessment.quorum, minConfidence: 0 });
-      if (x.overruled) return x.overruled.failed.map((f) => f.check).join(",");
-      const agent = x.trade ? (x.trade.agent ?? x.trade.strategy ?? DEFAULT_AGENT) : null;
-      return m === "range" && x.trade && !RANGE_GATED_AGENTS.includes(agent) ? "range_mode_agent" : x.trade ? "ok" : "no_trade";
-    } catch { return null; }
-  };
-  const side = (dir) => sideRecord(dir > 0 ? a.guards.long : a.guards.short, { live: dir > 0 ? assessment.guards?.long : assessment.guards?.short, room: room !== null ? { ra } : null, stage: stage(dir) });
-  return shadowRecordOf({
-    mode: m, th, room, floor: minConfidenceOf(envM),
-    ask: skipped ? "skipped" : answer ? (answer.stance === "BUY" || answer.stance === "SELL" ? answer.stance : "WAIT") : null,
-    fb: !skipped && !answer ? (dirOf(strategy?.decision) ? strategy.decision : "WAIT") : null,
-    conf: d ? d.confidence : null, quorum: assessment.quorum, sides: { L: side(1), S: side(-1) }
-  });
 }
 
 /**
@@ -2549,7 +2504,7 @@ export async function askCouncil(env, evidence, { clock = () => Date.now(), dead
   const closeMs = Date.parse(evidence?.bar_close ?? "");
   const learned = Number.isFinite(closeMs) && learnedKnowledgeEnabled(env) ? learnedBlock(env, { agent: COUNCIL_AGENT, chart: "15", session: sessionOf(closeMs), pack: await effectiveLearnedPack(env) }) : null;
   const base = councilMessages(evidence, { learned });
-  // The first request's messages, for the model arena (src/model-arena.mjs): not enumerable, never stored.
+  // The first request's messages, for the shadow calls (Claude shadow): not enumerable, never stored.
   const withMessages = (r) => Object.defineProperty(r, "messages", { value: base, enumerable: false });
   let messages = base;
   let errors = [];
@@ -2879,19 +2834,17 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
     // (which stays as it is). The mode selector's evidence only. MODE_SHADOW_EVIDENCE "off": nothing is computed or written.
     // VAL1 (C): a skipped council (AU1 d, both live sides blocked) asked nothing, so there is no answer to replay in
     // another mode; its bar writes no mode_shadow_plans rows (they would read as the council's silence, not its answer).
-    // MS3 (src/mode-shadow-record.mjs, record only): the same pass with `full` also gives every shadow mode's compact row
-    // (stance, reason, checks and the numbers a replay needs), written to mode_shadow_record whether or not it trades; a
-    // skipped council's bar records the modes' checks as WAIT (council_skipped) and still writes no mode_shadow_plans row.
-    if (modeShadowEvidence(env) === "on") {
+    // MS3's full record (mode_shadow_record) was dropped on 2026-12-12 (owner: "Setuju semua"); a skipped council's bar
+    // therefore computes nothing here (it never wrote a mode_shadow_plans row).
+    if (modeShadowEvidence(env) === "on" && !council?.skipped) {
       try {
         const rooms = {};
         for (const m of TRADING_MODES_LIST) {
           if (m === env.TRADING_MODE) continue;
           try { rooms[m] = (await (await import("./room-tuning.mjs")).activeRoom(env, m, { now })).value; } catch { /* the rule's 1 */ }
         }
-        const shadows = shadowModeDecisions({ loaded: data, assessment, council, env, now, analytics: data.analytics, witnessWeights, agentRecords, rooms, full: true, preGates: shadowHolds(preMode === "on" && preGates ? bothSidesOnly(preGates) : null, alGuardOnHolds, alFilterOnHolds) });
-        if (!council?.skipped) await writeShadowPlans(ownerEnv, { record, rows: shadows, now });
-        await writeShadowRecords(ownerEnv, { record, rows: shadows, now });
+        const shadows = shadowModeDecisions({ loaded: data, assessment, council, env, now, analytics: data.analytics, witnessWeights, agentRecords, rooms, preGates: shadowHolds(preMode === "on" && preGates ? bothSidesOnly(preGates) : null, alGuardOnHolds, alFilterOnHolds) });
+        await writeShadowPlans(ownerEnv, { record, rows: shadows, now });
       } catch { /* the live decision stands */ }
     }
     let telegram = null, ledger = null;
@@ -2915,17 +2868,6 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
             toStance: (o) => decide({ answer: o, guards: assessment.guards, strategy: data.strategy ?? null, quorum: assessment.quorum }).stance
           });
       }]);
-    }
-    // AI Neuron B (owner 2026-11-14, src/model-arena.mjs): on a sample of bars the council's messages go to the
-    // challenger model once, and its answer through the same guardrails, beside the stance that was decided.
-    if (!council?.skipped && arenaEnabled(env) && isArenaBar(closeIso, arenaEvery(env))) {
-      jobs.push(["arena", () => runArenaCall(env, {
-        role: "decision_council", candleKey: key, statementClose: closeIso, clock, schema: COUNCIL_JSON_SCHEMA, schemaName: "decision_council", maxTokens: COUNCIL_MAX_TOKENS,
-        messages: council.messages ?? councilMessages(evidence),
-        validate: (o) => validateCouncil(o),
-        toStance: (o) => decide({ answer: o, guards: assessment.guards, strategy: data.strategy ?? null, quorum: assessment.quorum }).stance,
-        live: { model: council.model ?? null, status: !council.answer ? "failed" : council.retries || council.fallback_used ? "ok_after_retry" : "ok", stance: record.stance, latency_ms: councilMs }
-      })]);
     }
     // CL1 (src/claude-shadow.mjs): the council's messages go once to Claude Haiku 5.5 after the decision is stored, its
     // answer through the same guardrails, beside the stance that was decided. Off unless the owner's CLAUDE_SHADOW is on.

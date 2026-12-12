@@ -173,7 +173,7 @@ test("production config (AU1 e): the metric opening shadow, rebuttals and arena 
   assert.match(cfg, /biarkan system menilai dirinya sendiri/);
   assert.match(cfg, /"METRIC_SHADOW": "off"/);
   assert.match(cfg, /"METRIC_REBUTTAL": "off"/);
-  assert.match(cfg, /"MODEL_ARENA": "off"/);
+  assert.doesNotMatch(cfg, /^\s*"MODEL_ARENA":/m, "the model arena's code and var were removed (owner 2026-12-12)");
 });
 
 test("promotion (owner 2026-11-19): Order Blocks opens live in metric form; the answer becomes a plain room opening", async () => {
