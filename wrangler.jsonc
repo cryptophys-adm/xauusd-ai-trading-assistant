@@ -246,6 +246,8 @@
     // key_level, strategy and pm, each "off" | "record" | "on"; a consumer's own TC_*_MODE var or an FS1 override wins.
     "SW3_CONSUMERS": "conf_drop=record,key_level=record,strategy=record,pm=record",
     "RSI_MODE": "record",
+    // Activity clock (src/tau-clock.mjs): record-only stamp on each 15m decision and GET /api/tau-clock. There is no "on".
+    "TAU_CLOCK_MODE": "record",
     "RSI_META_MODE": "record",
     "RSI_BREAKER_MODE": "record",
     // PR-H5 (owner 2026-12-04; src/harmonic-1m-prz.mjs): the 1m harmonic PRZ as a council input. "record" (deployed) stamps

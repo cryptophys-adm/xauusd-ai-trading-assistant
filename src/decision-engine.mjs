@@ -42,6 +42,7 @@ import { trendContinuationMode, trendContinuationStamp } from "./trend-continuat
 import { decidePriceGateMode, decidePriceGateStamp, applyDecidePriceGate } from "./decide-price-gate.mjs";
 import { goldClosedAt, nextGoldChange, SESSIONS, nyHour } from "./market-hours.mjs";
 import { harmonicPrzCautions } from "./harmonic-prz-levels.mjs";
+import { tauClockDecisionStamp, tauClockMode } from "./tau-clock.mjs";
 import { harmonicNavMode, harmonicNavStamp, navCaution, navSide, navSupport, navTargetLevels } from "./harmonic-nav.mjs";
 import { harmonic1mPrzMode, harmonic1mStamp, h1mCaution, h1mSide, h1mSupport } from "./harmonic-1m-prz.mjs";
 import { loadStrategyInputs, buildStrategy, planForDirection, zoneLevels, riskChecks, triggerOf, squeezeOf, roomAtrOf, SQUEEZE_RULE, STRATEGY_PARAMS, atr, TP1_MIN_R, tp1MinROf, tp1KeyZoneMode, entryZoneMode, squeezeGuardEnabled } from "./strategy-engine.mjs";
@@ -2826,6 +2827,11 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
     const tcMode = trendContinuationMode(env);
     if (tcMode !== "off" && record.trade) {
       try { const tc = trendContinuationStamp(record, data.strategy?.key_levels?.zones ?? [], { mode: tcMode, maxR: limitTpMaxR(env) }); if (tc) record = { ...record, trend_continuation: tc }; } catch { /* the record as before */ }
+    }
+    // TAU_CLOCK_MODE record (src/tau-clock.mjs): the activity clock's stamp (the bar's clock rate and tau, each witness's
+    // age in minutes and in tau). Record-only and price-free; nothing reads it. "off": nothing computed, the record as before.
+    if (tauClockMode(env) === "record") {
+      try { record.tau_clock = await tauClockDecisionStamp(env, { barCloseMs: keyCloseMs(key), cards: record.witnesses, now }); } catch { /* the record as before */ }
     }
     // SMC_CONFIRM_MODE record/on (src/smc-confirm.mjs): the pending 5m confirmation, finished by the 5-minute step.
     const smcStamp = smcConfirmStamp(record, env);
