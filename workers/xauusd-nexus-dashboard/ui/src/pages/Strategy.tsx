@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Crosshair, Grid3x3, ListChecks, Puzzle, Scale, Shapes } from "lucide-react";
 import { Badge, Empty, Hint, Panel, PollError, Skeleton, phaseOf } from "../components/ui";
+import SwitchCard from "../components/SwitchCard";
 import { C } from "../components/charts";
 import { Stance } from "../components/Stance";
 import { get } from "../lib/api";
@@ -341,6 +342,8 @@ export default function Strategy() {
         <CouncilToggle arm={arm} onDone={() => setArmTick((t) => t + 1)} />
         {phaseOf(agentsPoll) === "error" ? <PollError poll={agentsPoll} /> : loading ? <Skeleton rows={4} /> : <Registry agents={agents} chosen={latest?.stance && latest.stance !== "WAIT" ? latest.chosen : null} arm={arm} reload={() => setArmTick((t) => t + 1)} />}
       </Panel>
+
+      <SwitchCard page="strategy" id="strategy-switches" title="Switches" />
 
       <Panel title="Latest decision" icon={<Crosshair className="h-3.5 w-3.5 text-cyan-300" />} hint="What each agent would trade at the latest 15m decision. Prices are on the feed's scale (OANDA)."
         right={latest ? <span className="flex items-center gap-2"><span className="mono text-[11px] text-muted">{String(latest.bar_close ?? "").slice(11, 16)} UTC</span><Stance value={latest.stance} /></span> : null}>
