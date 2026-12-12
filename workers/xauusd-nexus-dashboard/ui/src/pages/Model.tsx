@@ -1,9 +1,12 @@
+import { useEffect, useState, type ReactNode } from "react";
+import clsx from "clsx";
 import { ArrowRight, BookOpen, Brain, Database, FlaskConical, Gauge, GitBranch, Layers, Lightbulb, ShieldCheck, Trees } from "lucide-react";
 import { Badge, Empty, Hint, Kpi, Panel, PollBody, Skeleton, type BadgeTone } from "../components/ui";
 import { C, DivergingBar } from "../components/charts";
 import { get } from "../lib/api";
 import { ago, utc } from "../lib/format";
 import { usePoll } from "../lib/usePoll";
+import SwitchCard from "../components/SwitchCard";
 
 // Model & Learning (owner 2026-11-13: "pastikan semua ada visualisasi, sehingga owner/user mengetahui dan
 // memahami"): how the platform learns from its own decisions, on one page. Read-only, from the AI Worker:
@@ -287,7 +290,50 @@ export function Calibration({ c }: { c: any }) {
   );
 }
 
+// ---------------------------------------------------------------- the tabs (owner 2026-12-11: "Tab hanya untuk halaman besar")
+
+/** Models (the panels below) and Setup (the page's 9 switch rows). `#/model/setup` opens Setup; Master Switch and the
+ * router card on Status link there. */
+export type ModelTab = "models" | "setup";
+export const MODEL_SETUP_HREF = "/#/model/setup";
+export const modelTabOfHash = (hash: string): ModelTab => (/^#\/model\/setup(?:$|\/)/.test(hash) ? "setup" : "models");
+
+export function ModelTabs({ tab, onPick }: { tab: ModelTab; onPick: (t: ModelTab) => void }) {
+  return (
+    <div role="tablist" aria-label="Model Lab" className="inline-flex w-fit gap-0.5 rounded-lg border border-white/10 bg-black/30 p-0.5">
+      {(["models", "setup"] as const).map((t) => <button key={t} type="button" role="tab" id={`model-tab-${t}`} aria-selected={t === tab} onClick={() => onPick(t)}
+        className={clsx("h-11 rounded-md px-3.5 text-[12.5px] font-semibold sm:h-8", t === tab ? "bg-white/10 text-fg ring-1 ring-white/20" : "text-fg-2 hover:text-fg")}>{t === "models" ? "Models" : "Setup"}</button>)}
+    </div>
+  );
+}
+
+/** Setup: the tabs and the model switches on the shared SwitchCard (the same rows, confirm and single write as System ›
+ * Master Switch). `fs` holds a payload still (the render check). */
+export function ModelSetup({ tabs, fs }: { tabs?: ReactNode; fs?: unknown }) {
+  return (
+    <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">
+      {tabs}
+      <SwitchCard page="model" id="model-switches" title="Model switches" fs={fs} />
+    </div>
+  );
+}
+
 export default function Model() {
+  const [tab, setTab] = useState<ModelTab>(() => (typeof window === "undefined" ? "models" : modelTabOfHash(window.location.hash)));
+  useEffect(() => {
+    const on = () => setTab(modelTabOfHash(window.location.hash));
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+  // The tab writes its own hash without a hashchange, so the next link to #/model/setup opens Setup again.
+  const pick = (t: ModelTab) => { setTab(t); if (typeof window !== "undefined") window.history.replaceState(null, "", t === "setup" ? "#/model/setup" : "#/model"); };
+  const tabs = <ModelTabs tab={tab} onPick={pick} />;
+  // Setup stands on its own and reads only the switches: the model panels' six reads are not made there.
+  if (tab === "setup") return <ModelSetup tabs={tabs} />;
+  return <ModelPanels tabs={tabs} />;
+}
+
+function ModelPanels({ tabs }: { tabs: ReactNode }) {
   const dataset = usePoll(() => get("/api/model/dataset/summary"), 300_000);
   const baseline = usePoll(() => get("/api/model/baseline"), 300_000);
   const gbm = usePoll(() => get("/api/model/gbm"), 300_000);
@@ -306,6 +352,7 @@ export default function Model() {
   const labelHint = d ? `Tight: ${d.rules?.target_atr ?? 1.5} ATR target / ${d.rules?.stop_atr ?? 1} ATR stop, ${hrs(d.rules, 4)}h. Wide: ${d.wide_rules?.target_atr ?? 4.5} / ${d.wide_rules?.stop_atr ?? 3} ATR, ${hrs(d.wide_rules, 12)}h.` : undefined;
   return (
     <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">
+      {tabs}
       <Panel title="Learning pipeline" icon={<GitBranch className="h-3.5 w-3.5 text-cyan-300" />}>
         {loading ? <Skeleton rows={3} /> : <Pipeline dataset={d} baseline={b} gbm={g} live={l} failed={failedNow} />}
       </Panel>

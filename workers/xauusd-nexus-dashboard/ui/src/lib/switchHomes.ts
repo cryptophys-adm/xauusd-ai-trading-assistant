@@ -55,7 +55,7 @@ export const SWITCH_HOMES: readonly SwitchHome[] = [
   { page: "shadow", label: "Shadow Testing", href: "/#/shadow", card: "Evidence", moved: true, keys: ["MODE_SHADOW_EVIDENCE", "MODE_PROBATION"] },
   { page: "aether", label: "Aether", href: "/#/aether", card: "Knowledge", moved: true, keys: ["SHADOW_KNOWLEDGE_ENABLED", "KNOWLEDGE_VERDICT_POSTS"] },
   { page: "strategy", label: "Strategy Agents", href: "/#/strategy", card: "Agents", moved: true, keys: ["STRATEGY_AGENTS_LIVE", "AGENT_POLICY_MODE", "AGENT_VETO_RULE"] },
-  { page: "model", label: "Model Lab", href: "/#/model", card: "Models", moved: false,
+  { page: "model", label: "Model Lab", href: "/#/model/setup", card: "Models", moved: true,
     keys: ["CLAUDE_SHADOW", "COUNCIL_SHADOW_MODELS", "SHADOW_MODEL_ROUTER", "ROUTER_DECISION", "ROUTER_TEXT", "CONFIDENCE_CALIBRATION_MODE",
       "MODEL_GBM_CONNECT", "RSI_MODE", "RSI_META_MODE"] },
 ];
