@@ -96,6 +96,12 @@ test("AMB3 decoration only: no data, no fetch, behind the content, paused when h
   assert.equal(existsSync(`${UI}src/components/NeuralMeshBackground.tsx`), false, "the mesh is replaced, not stacked");
   const files = (d) => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? files(p) : [p]; });
   for (const f of files(`${UI}src`).filter((p) => /\.tsx?$/.test(p))) assert.doesNotMatch(readFileSync(f, "utf8"), /from "three"/, `${f}: three is no longer imported`);
+  // Owner 2026-12-12: three and @types/three left the UI's package.json and lock too.
+  const pkg = JSON.parse(readFileSync(`${UI}package.json`, "utf8")), lock = JSON.parse(readFileSync(`${UI}package-lock.json`, "utf8"));
+  for (const d of ["three", "@types/three"]) {
+    assert.ok(!(d in (pkg.dependencies ?? {})) && !(d in (pkg.devDependencies ?? {})), `package.json: no ${d}`);
+    assert.ok(!(`node_modules/${d}` in lock.packages), `package-lock.json: no ${d}`);
+  }
 });
 
 test("AMB4 rendered: the backdrop's markup and the footer toggle on and off", { skip: NO_UI_DEPS }, async () => {
