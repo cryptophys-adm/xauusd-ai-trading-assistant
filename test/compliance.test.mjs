@@ -125,3 +125,33 @@ test("compliance from the run documents finds the same rule breaks and counts, e
     assert.deepEqual((await runComplianceChecks(env, { now: later })).checked, 0);
   }
 });
+
+test("RD-C1 the example is the latest rule break's detail (not the lexically largest); shadow answers are listed apart from the rate", async () => {
+  resetComplianceSchemaCacheForTests();
+  const db = d1();
+  const env = { DB: db };
+  const now = Date.parse("2026-11-09T12:00:00Z");
+  await readCompliance(env, { days: 7, now }); // creates the schema
+  const chart = chartOfThread("tf:H1");
+  const add = (thread, step, agent, bar) => db.raw.prepare("INSERT INTO agent_thread_messages (thread_id, run_id, step, agent, bar_time, ts, stance, confidence, body_json, status) VALUES (?, ?, ?, ?, ?, ?, 'WAIT', 0.5, '{}', 'ok')").run(thread, bar + step, step, agent, bar, bar);
+  add("tf:H1", "open:risk", "risk", "2026-11-09T09:00:00.000Z");
+  add("tf:H1", "open:risk", "risk", "2026-11-09T10:00:00.000Z");
+  add("tf:H1", "shadow:bench", "bench", "2026-11-09T10:00:00.000Z");
+  add("tf:H1", "shadow:bench", "bench", "2026-11-09T11:00:00.000Z");
+  add("tf:H1", "shadow:risk", "risk", "2026-11-09T11:00:00.000Z");
+  const hit = (id, bar, detail) => db.raw.prepare("INSERT INTO compliance_checks (message_id, check_id, thread_id, chart, bar_time, agent, step, detail, checked_at) VALUES (?, 'calibration_talk', 'tf:H1', ?, ?, 'risk', 'open:risk', ?, ?)").run(id, chart, bar, detail, bar);
+  hit("m1", "2026-11-09T09:00:00.000Z", "zzz older detail");
+  hit("m2", "2026-11-09T10:00:00.000Z", "aaa latest detail");
+  const view = await readCompliance(env, { days: 7, now });
+  const risk = view.agents.find((a) => a.agent === "risk");
+  assert.equal(risk.by_check.calibration_talk.example, "aaa latest detail");
+  assert.equal(risk.by_check.calibration_talk.count, 2);
+  assert.equal(risk.messages, 2, "a shadow answer does not count as a room message");
+  assert.equal(risk.shadow_messages, 1);
+  assert.equal(risk.rate_per_100, 100, "the rate (which the quorum discounts read) is unchanged by shadow answers");
+  assert.equal(risk.shadow_only, false);
+  const bench = view.agents.find((a) => a.agent === "bench");
+  assert.ok(bench, "a benched agent is listed");
+  assert.deepEqual([bench.messages, bench.shadow_messages, bench.violations, bench.rate_per_100, bench.shadow_only], [0, 2, 0, null, true]);
+  assert.deepEqual([view.total.messages, view.total.shadow_messages, view.total.violations], [2, 3, 2]);
+});

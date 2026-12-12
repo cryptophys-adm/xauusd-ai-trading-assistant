@@ -175,30 +175,34 @@ export async function readCompliance(env, { days = 7, now = Date.now() } = {}) {
   let msgs = null;
   if (roomRunsReaderEnabled(env, "compliance") && await docsReady(env, { now })) {
     try {
-      msgs = (await db.prepare(`SELECT json_extract(r.body_json, '$.thread_id') AS thread_id, json_extract(s.value, '$.agent') AS agent, COUNT(*) AS n FROM room_runs r, json_each(r.body_json, '$.steps') s WHERE r.room IN ${DOC_ROOMS_SQL} AND r.bar_close >= ? AND json_extract(s.value, '$.status') = 'ok' AND json_extract(s.value, '$.bar_time') >= ? AND (json_extract(s.value, '$.step') LIKE 'open:%' OR json_extract(s.value, '$.step') LIKE 'debate:%' OR json_extract(s.value, '$.step') = 'conclusion') GROUP BY 1, 2`).bind(new Date(Date.parse(since) - 86_400_000).toISOString(), since).all()).results || [];
+      msgs = (await db.prepare(`SELECT json_extract(r.body_json, '$.thread_id') AS thread_id, json_extract(s.value, '$.agent') AS agent, CASE WHEN json_extract(s.value, '$.step') LIKE 'shadow:%' THEN 1 ELSE 0 END AS shadow, COUNT(*) AS n FROM room_runs r, json_each(r.body_json, '$.steps') s WHERE r.room IN ${DOC_ROOMS_SQL} AND r.bar_close >= ? AND json_extract(s.value, '$.status') = 'ok' AND json_extract(s.value, '$.bar_time') >= ? AND (json_extract(s.value, '$.step') LIKE 'open:%' OR json_extract(s.value, '$.step') LIKE 'debate:%' OR json_extract(s.value, '$.step') = 'conclusion' OR json_extract(s.value, '$.step') LIKE 'shadow:%') GROUP BY 1, 2, 3`).bind(new Date(Date.parse(since) - 86_400_000).toISOString(), since).all()).results || [];
     } catch { msgs = null; }
   }
-  if (!msgs) msgs = (await db.prepare("SELECT thread_id, agent, COUNT(*) AS n FROM agent_thread_messages WHERE status = 'ok' AND bar_time >= ? AND ((thread_id >= 'warroom:' AND thread_id < 'warroom;') OR (thread_id >= 'tf:' AND thread_id < 'tf;')) AND (step LIKE 'open:%' OR step LIKE 'debate:%' OR step = 'conclusion') GROUP BY thread_id, agent").bind(since).all()).results || [];
-  const hits = (await db.prepare("SELECT chart, agent, check_id, COUNT(*) AS n, MAX(detail) AS example FROM compliance_checks WHERE bar_time >= ? GROUP BY chart, agent, check_id").bind(since).all()).results || [];
+  if (!msgs) msgs = (await db.prepare("SELECT thread_id, agent, CASE WHEN step LIKE 'shadow:%' THEN 1 ELSE 0 END AS shadow, COUNT(*) AS n FROM agent_thread_messages WHERE status = 'ok' AND bar_time >= ? AND ((thread_id >= 'warroom:' AND thread_id < 'warroom;') OR (thread_id >= 'tf:' AND thread_id < 'tf;')) AND (step LIKE 'open:%' OR step LIKE 'debate:%' OR step = 'conclusion' OR step LIKE 'shadow:%') GROUP BY thread_id, agent, 3").bind(since).all()).results || [];
+  // The example is the latest rule break's detail: SQLite returns a bare column from the row that holds MAX(bar_time).
+  const hits = (await db.prepare("SELECT chart, agent, check_id, COUNT(*) AS n, detail AS example, MAX(bar_time) AS latest FROM compliance_checks WHERE bar_time >= ? GROUP BY chart, agent, check_id").bind(since).all()).results || [];
   const key = (chart, agent) => `${chart}|${agent}`;
   const rows = new Map();
   for (const m of msgs) {
     const chart = chartOfThread(m.thread_id);
     if (!chart) continue;
     const k = key(chart, m.agent);
-    const r = rows.get(k) || { chart, agent: m.agent, messages: 0, violations: 0, by_check: {} };
-    r.messages += Number(m.n) || 0;
+    const r = rows.get(k) || { chart, agent: m.agent, messages: 0, shadow_messages: 0, violations: 0, by_check: {} };
+    // A benched agent's shadow answers (step "shadow:<agent>") are listed apart: they are not swept for rule breaks and
+    // stay out of `messages` and the rate (which the quorum discounts read).
+    if (Number(m.shadow) === 1) r.shadow_messages += Number(m.n) || 0;
+    else r.messages += Number(m.n) || 0;
     rows.set(k, r);
   }
   for (const h of hits) {
     const k = key(h.chart, h.agent);
-    const r = rows.get(k) || { chart: h.chart, agent: h.agent, messages: 0, violations: 0, by_check: {} };
+    const r = rows.get(k) || { chart: h.chart, agent: h.agent, messages: 0, shadow_messages: 0, violations: 0, by_check: {} };
     r.violations += Number(h.n) || 0;
     r.by_check[h.check_id] = { count: Number(h.n) || 0, example: h.example ?? null };
     rows.set(k, r);
   }
-  const agents = [...rows.values()].map((r) => ({ ...r, rate_per_100: r.messages ? Math.round((r.violations / r.messages) * 1000) / 10 : null }))
+  const agents = [...rows.values()].map((r) => ({ ...r, shadow_only: r.messages === 0 && r.shadow_messages > 0, rate_per_100: r.messages ? Math.round((r.violations / r.messages) * 1000) / 10 : null }))
     .sort((a, b) => (b.rate_per_100 ?? 0) - (a.rate_per_100 ?? 0));
-  const total = agents.reduce((a, r) => ({ messages: a.messages + r.messages, violations: a.violations + r.violations }), { messages: 0, violations: 0 });
+  const total = agents.reduce((a, r) => ({ messages: a.messages + r.messages, shadow_messages: a.shadow_messages + r.shadow_messages, violations: a.violations + r.violations }), { messages: 0, shadow_messages: 0, violations: 0 });
   return { version: COMPLIANCE_VERSION, window_days: days, checks: CHECKS, total: { ...total, rate_per_100: total.messages ? Math.round((total.violations / total.messages) * 1000) / 10 : null }, agents };
 }
