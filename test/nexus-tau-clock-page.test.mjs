@@ -10,6 +10,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { ERROR_BODY, FILES, INTEL_OFF_BODY, NOW, SCHEMA, profileOf, seedTauClock } from "./support/nexus-tau-clock-seed.mjs";
+import { TAU_CLOCK_EVIDENCE, readTauClockView, tauClockStamp, tauSlot } from "../src/tau-clock.mjs";
 
 const UI = fileURLToPath(new URL("../workers/xauusd-nexus-dashboard/ui/", import.meta.url));
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
@@ -199,4 +200,44 @@ test("TC9 the states: off, insufficient baseline, mixed source, INTEL_VIEWS off,
   assert.ok(mr.includes("no 15m bar of its own"));
   const err = await page(ERROR);
   assert.ok(err.includes("tau_clock_unavailable"));
+});
+
+// The AI Worker's real view (src/tau-clock.mjs readTauClockView, merged in #1004), fed as test/tau-clock.test.mjs TAUC-5 feeds
+// it and wrapped as src/index.ts answers it: the fixtures keep its shape, carry its evidence, and the page draws it clean.
+const MIN = 60_000, SLOT = 15 * MIN, DAY = 86_400_000, T0 = Date.UTC(2026, 10, 2), PRICE = 4321.5;
+const base = (slot) => 300 + 200 * Math.sin((slot / 96) * 2 * Math.PI);
+const weekday = (ms) => { const d = new Date(ms).getUTCDay(); return d !== 0 && d !== 6; };
+const K15 = "market-data:v2:series:OANDA:XAUUSD|15m", K1 = "market-data:v2:series:OANDA:XAUUSD|1m";
+async function realViews() {
+  const now = T0 + 11 * DAY + 10 * 3_600_000 + 5 * MIN;
+  const candles = [];
+  for (let t = T0; t < T0 + 12 * DAY; t += SLOT) if (weekday(t)) candles.push({ time: t / 1000, open: PRICE, high: PRICE + 2, low: PRICE - 2, close: PRICE, volume: Math.round(base(tauSlot(t))), src: "mt5" });
+  const m1 = [];
+  for (let t = now - DAY; t + MIN <= now; t += MIN) if (weekday(t)) m1.push({ time: t / 1000, open: PRICE, high: PRICE, low: PRICE, close: PRICE, volume: Math.round(base(tauSlot(t)) / 15), src: "mt5" });
+  const stamp = tauClockStamp(candles, { barCloseMs: now - 5 * MIN, cards: [{ key: "H1", at: new Date(now - 65 * MIN).toISOString() }] });
+  const kv = { get: async (k) => ({ [K15]: { candles }, [K1]: { candles: m1 } })[k] ?? null };
+  const DB = { prepare: () => ({ bind: () => ({ all: async () => ({ results: [{ decision_key: "k2", bar_close: new Date(now - 5 * MIN).toISOString(), tc: JSON.stringify(stamp) }] }) }) }) };
+  const record = { status: "ok", ...(await readTauClockView({ TAU_CLOCK_MODE: "record", SIGNAL_CACHE: kv, DB }, { now })) };
+  const off = { status: "ok", ...(await readTauClockView({ TAU_CLOCK_MODE: "off" }, { now })) };
+  return { record, off };
+}
+/** The keys at every depth (an array by its first item; every scalar, null included, as one leaf). */
+const shapeOf = (x) => (Array.isArray(x) ? (x.length ? [shapeOf(x[0])] : []) : x && typeof x === "object" ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, shapeOf(x[k])])) : "v");
+
+test("TC10 the fixtures keep the real view's shape (#1004) and its evidence; the page draws the real bodies clean, price-free", { skip: NO_UI_DEPS }, async () => {
+  const real = await realViews();
+  assert.deepEqual(shapeOf(RECORD), shapeOf(real.record), "record: regenerate the seed to the view's shape");
+  assert.deepEqual(shapeOf(OFF), shapeOf(real.off), "off");
+  assert.deepEqual(RECORD.evidence, TAU_CLOCK_EVIDENCE, "the evidence is the view's own, number for number");
+  assert.deepEqual([real.off.setup.venue_ok, real.off.setup.baseline, real.off.setup.baseline_days], [OFF.setup.venue_ok, OFF.setup.baseline, OFF.setup.baseline_days]);
+  for (const tab of ["visual", "setup", "record"]) {
+    for (const d of [real.record, real.off]) {
+      const html = await page(d, { tab });
+      clean(html);
+      priceFree(html);
+      assert.ok(html.includes("Nothing reads this clock; it drives no decision."), tab);
+    }
+  }
+  const rec = await page(real.record, { tab: "record" });
+  assert.ok(rec.includes("Decision stamps") && rec.includes('data-tau-table="ledger"'));
 });
