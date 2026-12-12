@@ -10,6 +10,7 @@ import { limitRrMode, limitTpMaxR } from "../src/limit-rr.mjs";
 import { trendContinuationMode } from "../src/trend-continuation.mjs";
 import { slLiquidityBufferMode, limitFirstDisciplineMode, scalpHorizonWeightsMode } from "../src/execution-gating.mjs";
 import test from "node:test";
+import { quorumDiscountMode } from "../src/quorum-discount.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
@@ -171,7 +172,7 @@ test("FS-1 the registry: every switch's config_value is wrangler.jsonc's, read f
   // PR-G2.1: SQUEEZE_GUARD too (off adds "+squeeze_guard:off" to the rule version, test/gating-phase2.test.mjs G21-3).
   // PR-G2.5: TP1_MIN_R too (any value but 1 adds "+tp1_min_r:<value>", test/gating-phase2-tp1.test.mjs G25-2).
   // PR-G2.6: STRATEGY_VETOES_OFF too (a veto off adds "+vetoes_off:<tokens>", test/gating-phase2-vetoes.test.mjs G26-2).
-  for (const e of FEATURE_SWITCHES) assert.equal(e.restarts_mode_evidence, e.key === "TP1_KEY_ZONE_MODE" || e.key === "KEY_LEVEL_ZONE_TYPES" || e.key === "SQUEEZE_GUARD" || e.key === "TP1_MIN_R" || e.key === "MSS_WITNESS_MODE" || e.key === "TECH_CONFLUENCE_MODE" || e.key === "TC_KEY_LEVEL_MODE" || e.key === "TC_STRATEGY_MODE" || e.key === "KEY_LEVEL_SET" || e.key === "WORN_ZONE_OBSTACLE_MODE" || e.key === "STRATEGY_VETOES_OFF" || (e.key.startsWith("ZONE_") && e.key !== "ZONE_READINGS"), e.key);
+  for (const e of FEATURE_SWITCHES) assert.equal(e.restarts_mode_evidence, e.key === "TP1_KEY_ZONE_MODE" || e.key === "KEY_LEVEL_ZONE_TYPES" || e.key === "SQUEEZE_GUARD" || e.key === "TP1_MIN_R" || e.key === "MSS_WITNESS_MODE" || e.key === "QUORUM_DISCOUNT_MODE" || e.key === "TECH_CONFLUENCE_MODE" || e.key === "TC_KEY_LEVEL_MODE" || e.key === "TC_STRATEGY_MODE" || e.key === "KEY_LEVEL_SET" || e.key === "WORN_ZONE_OBSTACLE_MODE" || e.key === "STRATEGY_VETOES_OFF" || (e.key.startsWith("ZONE_") && e.key !== "ZONE_READINGS"), e.key);
   assert.deepEqual(FEATURE_SWITCHES.filter((e) => e.emergency_stop).map((e) => e.key), ["ZONE_PRIORITY", "KEY_LEVEL_ZONE_TYPES", "SQUEEZE_GUARD", "RANGE_CELL_GATE", "STRATEGY_VETOES_OFF", "SHADOW_KNOWLEDGE_ENABLED", "CLAUDE_SHADOW", "COUNCIL_SHADOW_MODELS", "ROUTER_DECISION", "ROUTER_TEXT"]);
   // Algo Labs cockpit (owner 2026-12-10): AL_INTEGRATION is writable (off | record | on per surface); "on" is "record" in
   // effect until a stage's on-path ships (test/algo-labs-switches.test.mjs ALS-2).
@@ -220,6 +221,7 @@ const ACCESSOR = {
   AMD_CORROBORATION_MODE: (env) => amdCorroborationMode(env),
   ICT_SETUP_MODE: (env) => ictSetupMode(env),
   MSS_WITNESS_MODE: (env) => mssWitnessMode(env),
+  QUORUM_DISCOUNT_MODE: (env) => quorumDiscountMode(env),
   KEY_LEVEL_SET: (env) => keyLevelSetMode(env),
   WORN_ZONE_OBSTACLE_MODE: (env) => wornZoneObstacleMode(env),
   NEWS_GEOPOLITICS_MODE: (env) => newsGeopoliticsModeOf(env),

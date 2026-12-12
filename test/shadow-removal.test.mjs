@@ -84,10 +84,12 @@ test("SR-5 the engine hashes stand: no ENGINE_CODE function changed (c4460dcd / 
   assert.equal(ENGINE_BEHAVIOUR_HASH.slice(0, 8), "88a589e8");
 });
 
-test("SR-6 bindings: MODEL_ARENA left wrangler, 86 vars (100 of 128 with 2 deploy vars and 12 secrets)", () => {
+test("SR-6 bindings: MODEL_ARENA left wrangler, 86 vars after #1008 (100 of 128 with 2 deploy vars and 12 secrets); QUORUM_DISCOUNT_MODE makes 87", () => {
   const w = read("wrangler.jsonc");
   const top = w.slice(w.indexOf('"vars"'), w.indexOf('"routes"'));
-  assert.equal((top.match(/^\s*"[A-Z0-9_]+":/gm) || []).length, 86);
+  assert.equal(/^\s*"MODEL_ARENA[A-Z0-9_]*":/m.test(top), false, "MODEL_ARENA left");
+  // QUORUM_DISCOUNT_MODE (owner 2026-12-12, record) is the one var added since: 87 (101 of 128).
+  assert.equal((top.match(/^\s*"[A-Z0-9_]+":/gm) || []).length, 87);
 });
 
 test("SR-7 the harness pins one scenario the same way it pins all", async () => {

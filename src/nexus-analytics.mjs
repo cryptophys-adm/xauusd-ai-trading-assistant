@@ -13,6 +13,7 @@ import { readShadowVersions } from "./shadow-versions.mjs";
 import { shadowCandidates } from "./aether-pack.mjs";
 import { readShadowKnowledge } from "./shadow-knowledge.mjs";
 import { loadRegimeMap, regimeAtClose } from "./market-regime.mjs";
+import { quorumDiscountFactors } from "./quorum-discount.mjs";
 
 export const NEXUS_ANALYTICS_VERSION = "cryptophys.nexus-analytics.v1";
 
@@ -247,6 +248,11 @@ export async function collectNexusAnalytics(env, { now = Date.now(), days = 30 }
     regime: regimeMetrics
   });
 
+  // QUORUM_DISCOUNT_MODE (src/quorum-discount.mjs): the discounts mapped to quorum cards (room level, share-weighted;
+  // stuck sources on STRATEGY). The decision engine reads it only under record or on.
+  let quorumDiscountInput = null;
+  try { quorumDiscountInput = quorumDiscountFactors({ compliance, stuck }); } catch { quorumDiscountInput = null; }
+
   return {
     version: NEXUS_ANALYTICS_VERSION,
     measured_at: new Date(now).toISOString(),
@@ -254,6 +260,7 @@ export async function collectNexusAnalytics(env, { now = Date.now(), days = 30 }
     scorecards: scorecardsMetrics,
     shadow: shadowMetrics,
     regime: regimeMetrics,
-    quorum_weighting_input: quorumWeightingInput
+    quorum_weighting_input: quorumWeightingInput,
+    quorum_discount_input: quorumDiscountInput
   };
 }
