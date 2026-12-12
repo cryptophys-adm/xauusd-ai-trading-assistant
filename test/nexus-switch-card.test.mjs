@@ -24,7 +24,7 @@ async function ui() {
   const { build } = req("esbuild");
   const out = await build({
     absWorkingDir: UI, bundle: true, platform: "node", format: "cjs", target: ["node20"], jsx: "automatic", write: false, logLevel: "silent",
-    stdin: { contents: 'export * from "./src/lib/switchHomes"; export { SwitchCardView } from "./src/components/SwitchCard"; export { renderToStaticMarkup } from "react-dom/server"; export { createElement } from "react";', resolveDir: UI, loader: "tsx" },
+    stdin: { contents: 'export * from "./src/lib/switchHomes"; export { SwitchCardView } from "./src/components/SwitchCard"; export { modelTabOfHash } from "./src/pages/Model"; export { renderToStaticMarkup } from "react-dom/server"; export { createElement } from "react";', resolveDir: UI, loader: "tsx" },
     alias: { "lightweight-charts": "./scripts/lw-stub.mjs" }, loader: { ".css": "empty" }, define: { "process.env.NODE_ENV": '"production"' }
   });
   const m = { exports: {} };
@@ -417,6 +417,42 @@ test("SC19 Strategy Agents: its 3 rows (a small page, so a card) under the regis
   const owner = await html({ d: FS1, keys });
   assert.match(owner, /data-switch-card="STRATEGY_AGENTS_LIVE,AGENT_POLICY_MODE,AGENT_VETO_RULE"/);
   for (const k of keys) assert.match(owner, new RegExp(`aria-label="[^"]*\\(${k}\\)`), `${k} has its control`);
+  const viewer = await html({ d: FS1_VIEWER, keys });
+  assert.ok(!viewer.includes('role="switch"') && !viewer.includes('role="group"'), "a viewer gets no control");
+});
+
+test("SC20 Model Lab: its 9 rows (a large page, so a tab) on Setup beside Models; #/model/setup opens it; the router card links there; all left Master Switch, the last", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const p = read("workers/xauusd-nexus-dashboard/ui/src/pages/Model.tsx");
+  assert.match(p, /import SwitchCard from "\.\.\/components\/SwitchCard";/);
+  assert.equal(p.match(/<SwitchCard /g).length, 1);
+  assert.match(p, /<SwitchCard page="model" id="model-switches" title="Model switches" fs=\{fs\} \/>/);
+  // The tabs and the hash reader: Setup only on #/model/setup (or below it); anything else is Models.
+  assert.match(p, /export const modelTabOfHash = \(hash: string\): ModelTab => \(\/\^#\\\/model\\\/setup\(\?:\$\|\\\/\)\/\.test\(hash\) \? "setup" : "models"\);/);
+  for (const [h, t] of [["#/model/setup", "setup"], ["#/model/setup/x", "setup"], ["#/model", "models"], ["#/model/setupx", "models"], ["", "models"]]) assert.equal(u.modelTabOfHash(h), t, h);
+  assert.match(p, /window\.history\.replaceState\(null, "", t === "setup" \? "#\/model\/setup" : "#\/model"\)/);
+  // Setup stands alone (no model read is made there); Models carries the tabs above its panels.
+  assert.match(p, /if \(tab === "setup"\) return <ModelSetup tabs=\{tabs\} \/>;\n  return <ModelPanels tabs=\{tabs\} \/>;/);
+  assert.match(p, /\{tabs\}\n      <Panel title="Learning pipeline"/);
+  const setup = p.slice(p.indexOf("export function ModelSetup("), p.indexOf("export default function Model("));
+  assert.ok(!/usePoll|get\(/.test(setup), "Setup reads only the switches");
+  // The router card on Status: read only, its link goes to Setup, not to Master Switch.
+  const rc = read("workers/xauusd-nexus-dashboard/ui/src/components/ModelRouterCard.tsx");
+  assert.doesNotMatch(rc, /href="\/#\/switches"/);
+  assert.match(rc, /<a href="\/#\/model\/setup"[^>]*>Model Lab › Setup /);
+  assert.match(rc, /Read-only here\. Change them on Model Lab's Setup tab\./);
+  const keys = ["CLAUDE_SHADOW", "COUNCIL_SHADOW_MODELS", "SHADOW_MODEL_ROUTER", "ROUTER_DECISION", "ROUTER_TEXT", "CONFIDENCE_CALIBRATION_MODE", "MODEL_GBM_CONNECT", "RSI_MODE", "RSI_META_MODE"];
+  assert.deepEqual(u.homeKeys("model"), keys);
+  assert.ok(keys.length >= 8, "a tab: 8 rows or more");
+  assert.equal(u.homeOf("ROUTER_DECISION").href, "/#/model/setup");
+  for (const k of keys) {
+    assert.equal(u.onMaster(k), false, k);
+    assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === k), k);
+  }
+  // The last page: only the master rows stay on Master Switch.
+  assert.deepEqual(u.masterPayload(FS1).switches.map((r) => r.key).sort(), ["ALGO_LABS_MODE", "RSI_BREAKER_MODE"]);
+  const owner = await html({ d: FS1, keys });
+  assert.match(owner, new RegExp(`data-switch-card="${keys.join(",")}"`));
   const viewer = await html({ d: FS1_VIEWER, keys });
   assert.ok(!viewer.includes('role="switch"') && !viewer.includes('role="group"'), "a viewer gets no control");
 });

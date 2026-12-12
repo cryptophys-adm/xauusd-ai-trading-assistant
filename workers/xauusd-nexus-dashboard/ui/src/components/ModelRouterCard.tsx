@@ -22,7 +22,7 @@ const titleHint = (v: RouterView | null) => `Each routed call tries Beam first, 
 const groupsHint = (v: RouterView) => `The ${v.window} (GET /api/model-router). Share: who answered each routed call; Workers AI is the remainder (it has no row of its own). Calls: routed calls. Validity: Beam's and Haiku's answers that passed the role's checks. Fallbacks: calls Beam did not answer. USD: Haiku spend. Seats and rebuttals are not routed.`;
 const spendHint = (v: RouterView) => `Today (UTC). Haiku in USD against its daily cap (amber from 80%, red at the cap); Beam in tokens against xauusd's share a day. At a cap the router skips that step until the reset. Rate limits: ${v.spend.limits}.`;
 const STANCE_HINT = "The council's BUY / SELL / WAIT mix today, beside the 7 days before ROUTER_DECISION last turned on. A shift here is a reason to look, not a verdict.";
-const SWITCHES_HINT = "Read-only here. Change them in Master Switch.";
+const SWITCHES_HINT = "Read-only here. Change them on Model Lab's Setup tab.";
 const PROVIDERS_HINT = "Per role and provider: calls asked, share of the routed calls, validity, fallbacks (asked calls passed to the next step), timeouts, p50 / p95, USD and output tokens per call. Workers AI is the remainder: it has no row of its own.";
 const BREAKER_HINT = "Claude's breaker (shared with the Haiku shadow): a billing or auth error holds Haiku until the next UTC day, a rate limit for an hour. While it is open every role skips Haiku.";
 const rolesHint = (v: RouterView) => `Auto-rollback, per role and provider: takes that provider out of the role on ${ruleWords(v.rule)}; it re-arms only when the owner turns the group switch off and on again. Since: when the provider was rolled back (or when the decision group last turned on). Telegram: when the notice was sent. Claude's breaker is one for every role.`;
@@ -44,7 +44,7 @@ function Swatch({ k, className }: { k: ProviderKey; className?: string }) {
 }
 
 const SWITCHES_LINK = (
-  <a href="/#/switches" className="inline-flex min-h-11 items-center gap-1 text-[12px] text-cyan-300 hover:text-cyan-200 sm:min-h-0">Master Switch <ArrowUpRight className="h-3 w-3" aria-hidden="true" /></a>
+  <a href="/#/model/setup" className="inline-flex min-h-11 items-center gap-1 text-[12px] text-cyan-300 hover:text-cyan-200 sm:min-h-0">Model Lab › Setup <ArrowUpRight className="h-3 w-3" aria-hidden="true" /></a>
 );
 
 /** A bar of segments, drawn as SVG rects (attributes, never a style string: the CSP). */
