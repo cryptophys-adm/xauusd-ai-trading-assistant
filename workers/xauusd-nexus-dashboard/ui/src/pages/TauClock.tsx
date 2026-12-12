@@ -3,6 +3,7 @@ import clsx from "clsx";
 import { Activity, BookOpen, Clock3, FlaskConical, ListOrdered, Settings2, Timer } from "lucide-react";
 import { Badge, Empty, Hint, Kpi, Panel, PollBody } from "../components/ui";
 import SwitchCard from "../components/SwitchCard";
+import { homeKeys } from "../lib/switchHomes";
 import { TAU_CLOCK_READS, intelGet, num, obj, str } from "../lib/intel";
 import { T, rgba } from "../lib/tokens";
 import { usePoll, type Poll } from "../lib/usePoll";
@@ -222,7 +223,7 @@ export function WitnessAgesPanel({ d }: { d: any }) {
             <span className="flex items-center gap-1.5"><span className="inline-block h-2 w-2" style={{ background: T.okFill }} />tau minutes</span>
           </div>
         </div>
-      ) : <OffLine d={d} what="stamped decision" />}
+      ) : at ? <Empty when="Only witness cards that carry a time are stamped.">No witness with a time at this decision</Empty> : <OffLine d={d} what="stamped decision" />}
     </Panel>
   );
 }
@@ -349,7 +350,8 @@ export function TauFacts({ d }: { d: any }) {
   const sizes = Array.isArray(s.tau_bar_sizes) ? s.tau_bar_sizes.filter(num) : [];
   return (
     <Panel title="Clock facts" icon={<Settings2 className={ICON} />} hint="Read from the view; none of these is a switch.">
-      <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-6" data-tau-facts>
+      <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-7" data-tau-facts>
+        <Fact k="Mode" hint="TAU_CLOCK_MODE as the AI Worker reads it: off or record (there is no on). Set in the AI Worker's configuration for now; it becomes a switch on this tab in a follow-up.">{str(s.mode) ?? "—"}</Fact>
         <Fact k="Venue" hint="The bars the clock counts: the EA feed's 1-minute tick volume. Read-only.">{TAU_VENUE_TEXT}</Fact>
         <Fact k="Latest bar from the venue">{s.venue_ok === false ? "no (mixed source)" : s.venue_ok === true ? "yes" : "—"}</Fact>
         <Fact k="Slot">{num(s.slot_minutes) ? `${s.slot_minutes} min` : "—"}</Fact>
@@ -506,7 +508,9 @@ export default function TauClock() {
   // The tab writes its own hash without a hashchange, so the next link to #/tau-clock/setup opens Setup again.
   const pick = (t: TauTab) => { setTab(t); if (typeof window !== "undefined") window.history.replaceState(null, "", TAU_HREF[t]); };
   const poll = usePoll(() => intelGet(TAU_CLOCK_READS, "tauClock"), TAU_CLOCK_READS.tauClock.everyMs);
-  const switches = <SwitchCard page="tau-clock" id="tau-clock-switches" title="Clock switch" />;
+  // The switch card shows once TAU_CLOCK_MODE is a switch row with this page as its home (the tau session's follow-up
+  // to PR #1004); until then Setup is read-only.
+  const switches = homeKeys("tau-clock").length ? <SwitchCard page="tau-clock" id="tau-clock-switches" title="Clock switch" /> : null;
   if (poll.data == null) return <TauClockUnread poll={poll} tab={tab} onPick={pick} switches={switches} />;
   return <TauClockView d={poll.data} tab={tab} poll={poll} switches={switches} onPick={pick} />;
 }

@@ -9,15 +9,15 @@
     "switch": "TAU_CLOCK_MODE",
     "mode": "off",
     "venue": "mt5",
-    "venue_ok": true,
+    "venue_ok": null,
     "slot_minutes": 15,
     "day_roll_utc": "22:00",
     "tau_bar_sizes": [
       15,
       60
     ],
-    "baseline": "sufficient",
-    "baseline_days": 18,
+    "baseline": null,
+    "baseline_days": null,
     "baseline_days_min": 5,
     "baseline_days_max": 20
   },

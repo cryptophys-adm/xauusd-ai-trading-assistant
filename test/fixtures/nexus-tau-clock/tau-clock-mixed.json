@@ -1113,27 +1113,11 @@
         "slot": 55,
         "rate": null,
         "tau_min": null,
-        "cum_tau_min": 873.7,
+        "cum_tau_min": null,
         "baseline": "sufficient",
         "baseline_days": 18,
-        "reason": "mixed_source",
-        "witnesses": [
-          {
-            "key": "H1",
-            "age_min": 15,
-            "age_tau_min": 0
-          },
-          {
-            "key": "H4",
-            "age_min": 60,
-            "age_tau_min": 0
-          },
-          {
-            "key": "D1",
-            "age_min": 300,
-            "age_tau_min": 254.5
-          }
-        ]
+        "reason": "no_bar",
+        "witnesses": []
       },
       {
         "decision_key": "d15:1796995800000",

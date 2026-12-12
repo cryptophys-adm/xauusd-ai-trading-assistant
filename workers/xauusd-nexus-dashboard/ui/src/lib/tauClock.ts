@@ -39,7 +39,8 @@ export const tauModeOf = (d: any): "off" | "record" => (str(obj(d)?.mode) === "r
 export const REASON_TEXT: Record<string, string> = {
   mixed_source: "mixed source: the bar is not from the feed venue",
   no_volume: "no volume in the bar",
-  no_baseline: "no seasonal baseline yet"
+  no_baseline: "no seasonal baseline yet",
+  no_bar: "no 15m bar of its own"
 };
 export const reasonText = (r: unknown): string => (str(r) ? REASON_TEXT[r as string] ?? String(r) : "");
 

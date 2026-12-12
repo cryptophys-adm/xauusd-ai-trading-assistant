@@ -6,10 +6,12 @@
 //                                22:00 UTC roll to 14:00 UTC (64 closed 15m bars, one without volume), the last 24 h of
 //                                15- and 60-minute tau bars with their spread, a 24-row ledger (the oldest witness of
 //                                the oldest rows older than the series) and the study's evidence;
-//   tau-clock-off.json           "off": setup and evidence only (day, tau_bars and unequal null, no ledger row);
+//   tau-clock-off.json           "off": setup and evidence only (day, tau_bars and unequal null, no ledger row; the
+//                                setup's venue_ok, baseline and baseline_days null: off reads nothing);
 //   tau-clock-baseline.json      "record" with 3 baseline days (insufficient): rates null, reason no_baseline;
 //   tau-clock-mixed.json         "record" with the latest closed bar not from the feed venue: venue_ok false, the
-//                                newest bars' rates null, reason mixed_source;
+//                                newest bars' rates null, reason mixed_source; the newest stamp has no bar of its own
+//                                (reason no_bar) and no witness;
 //   tau-clock-intel-off.json, tau-clock-error.json  the contract's 404 (INTEL_VIEWS off) and 500 bodies.
 // test/nexus-tau-clock-page.test.mjs checks each file against this seed, byte for byte. Regenerate them with
 //   node test/support/nexus-tau-clock-seed.mjs --write
@@ -156,7 +158,8 @@ export function seedTauClock() {
   const tauBars = { "15": tauBarsOf(15, tr), "60": tauBarsOf(60, tr) };
   const record = { ...head("record", recordSetup), day, tau_bars: tauBars, unequal: { "15": unequalOf(tauBars["15"]), "60": unequalOf(tauBars["60"]) }, ledger: ledgerOf(day, 24, recordSetup), evidence: EVIDENCE };
 
-  const offSetup = SETUP("off");
+  // PR #1004: off reads nothing, so venue_ok, baseline and baseline_days are null.
+  const offSetup = SETUP("off", { venue_ok: null, baseline: null, baseline_days: null });
   const off = { ...head("off", offSetup), day: null, tau_bars: null, unequal: null, ledger: { limit: 96, rows: [] }, evidence: EVIDENCE };
 
   const thinSetup = SETUP("record", { baseline: "insufficient", baseline_days: 3 });
@@ -167,6 +170,8 @@ export function seedTauClock() {
   const mixedDay = dayOf(profile, (i) => (i >= 60 ? [null, "mixed_source"] : rates[i]));
   const mixed = { ...head("record", mixedSetup), day: mixedDay, tau_bars: tauBars, unequal: record.unequal, ledger: ledgerOf(mixedDay, 8, mixedSetup), evidence: EVIDENCE };
 
+  // PR #1004: a decision with no 15m bar of its own (reason no_bar) and no witness card carrying a time.
+  mixed.ledger.rows[0] = { ...mixed.ledger.rows[0], rate: null, tau_min: null, cum_tau_min: null, reason: "no_bar", witnesses: [] };
   return { record, off, baseline, mixed, intelOff: INTEL_OFF_BODY, error: ERROR_BODY };
 }
 

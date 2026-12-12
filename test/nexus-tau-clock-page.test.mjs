@@ -73,9 +73,11 @@ test("TC1 the fixtures are the seed's bodies, byte for byte, and keep to the con
   assert.equal(RECORD.day.bars[0].slot, 88, "the day opens at the 22:00 UTC roll");
   assert.deepEqual([OFF.mode, OFF.day, OFF.tau_bars, OFF.unequal, OFF.ledger.rows], ["off", null, null, null, []], "off keeps setup and evidence only");
   assert.ok(OFF.evidence && OFF.setup);
+  assert.deepEqual([OFF.setup.venue_ok, OFF.setup.baseline, OFF.setup.baseline_days], [null, null, null], "PR #1004: off reads nothing");
   assert.ok(BASELINE.day.bars.every((b) => b.rate === null && b.reason === "no_baseline"));
   assert.equal(MIXED.setup.venue_ok, false);
   assert.equal(MIXED.day.bars.at(-1).reason, "mixed_source");
+  assert.deepEqual([MIXED.ledger.rows[0].reason, MIXED.ledger.rows[0].witnesses], ["no_bar", []], "PR #1004: a stamp without its bar or a witness");
 });
 
 test("TC2 NAV and PAGES: Activity Clock after Strategy Agents at /#/tau-clock, key tau-clock, icon Timer; one GET read; no write but the switch card's", { skip: NO_UI_DEPS }, async () => {
@@ -157,6 +159,13 @@ test("TC7 Setup: the switch card and the clock's read-only facts; the venue name
   priceFree(html);
   for (const s of ["Clock facts", "EA feed · M1 tick volume", "22:00 UTC · 05:00 GMT+7", "18 days · sufficient (5–20)"]) assert.ok(html.includes(s), s);
   assert.ok(!html.includes("Clock rate today"), "Setup draws no chart");
+  assert.ok(html.includes(">Mode<") && html.includes(">record<"), "the mode, read-only");
+  // TAU_CLOCK_MODE is not a switch row yet (PR #1004): the page passes its switch card only once lib/switchHomes.ts gives the
+  // page a home, so Setup is read-only until the tau session's follow-up adds the row and its home.
+  assert.match(src("pages/TauClock.tsx"), /const switches = homeKeys\("tau-clock"\)\.length \? <SwitchCard page="tau-clock"[^;]*: null;/);
+  const off = await page(OFF, { tab: "setup" });
+  clean(off);
+  assert.ok(off.includes(">off<") && !off.includes("sufficient"), "off: the venue check and the baseline unread, shown as —");
 });
 
 test("TC8 Record: the day's bars and the decision stamps, newest first, 24 at a time; ages older than the series say so", { skip: NO_UI_DEPS }, async () => {
@@ -183,6 +192,11 @@ test("TC9 the states: off, insufficient baseline, mixed source, INTEL_VIEWS off,
   assert.ok(mixed.includes("Mixed source: the latest closed bar is not from the feed venue"));
   const io = await page(INTEL_OFF);
   assert.ok(io.includes("intel_views_off") && io.includes("TAU_CLOCK_MODE · not read"));
+  const mv = await page(MIXED);
+  clean(mv);
+  assert.ok(mv.includes("No witness with a time at this decision"), "a stamp without witnesses says so");
+  const mr = await page(MIXED, { tab: "record" });
+  assert.ok(mr.includes("no 15m bar of its own"));
   const err = await page(ERROR);
   assert.ok(err.includes("tau_clock_unavailable"));
 });
