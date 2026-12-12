@@ -610,7 +610,7 @@ export const H3F_VIEWS: Entry[] = [
         <Post key={i} m={m} text={m?.claim ?? m?.argument} correction={<CorrectionControl target={roomMessageTarget(m, d?.room)} />} />))}</GateOverride.Provider>), fixture: h3fWar,
       shows: ["lower high under the session open", ...(shown ? ['aria-label="Rate / correct"'] : [])], hides: shown ? [] : ["Rate / correct"] },
     { name: `H3fVerdict${k}`, View: ({ d }: { d: any }) => <GateOverride.Provider value={gateOf(gate)}><VerdictLine v={d?.verdicts?.zone_pullback} id="zone_pullback" /></GateOverride.Provider>, fixture: h3fVerdicts,
-      shows: ["walk-forward pass", ...(shown ? ['aria-label="Rate / correct"'] : [])], hides: shown ? [] : ["Rate / correct"] }
+      shows: ["WF pass", ...(shown ? ['aria-label="Rate / correct"'] : [])], hides: shown ? [] : ["Rate / correct"] }
   ]),
   { name: "H3fRoomH1Conclusion", View: ({ d }) => <GateOverride.Provider value={gateOf(h3fOn)}><ConclusionHero c={d?.thread?.conclusion} title="1H War Room" waiting="No conclusion this round."
     correction={<CorrectionControl target={roomConclusionTarget(d?.thread, "H1")} className={`mt-[12px] ${ROW}`} />} /></GateOverride.Provider>, fixture: h3fH1, shows: ['aria-label="Rate / correct"'] }

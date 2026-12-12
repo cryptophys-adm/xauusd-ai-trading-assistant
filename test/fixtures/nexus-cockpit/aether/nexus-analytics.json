@@ -1,0 +1,49 @@
+{
+  "status": "ok",
+  "version": "cryptophys.nexus-analytics.v1",
+  "measured_at": "2026-12-11T14:00:00.000Z",
+  "disparity": {
+    "execution_fidelity_score": 0.92,
+    "avg_slippage_points": 0.8,
+    "max_slippage_points": 2.5,
+    "avg_latency_ms": 287,
+    "live_spread_points": 18,
+    "rollover_swap_drag": -1,
+    "sl_plus_protection_active": true,
+    "friction_surcharge": 0
+  },
+  "scorecards": {
+    "agent_count": 0,
+    "avg_accuracy": 0.5,
+    "avg_brier": 0.22,
+    "open_stuck_states": 0,
+    "disqualified_agents": [],
+    "agent_weight_discounts": {},
+    "compliance_violation_rate": 1.8
+  },
+  "shadow": {
+    "candidate_arms": 2,
+    "promotion_ready": 0,
+    "aa_noise_baseline_rate": 0.08,
+    "statistical_guard_active": true
+  },
+  "regime": {
+    "regime": "normal",
+    "is_high_volatility": false,
+    "volatility_surcharge": 0
+  },
+  "quorum_weighting_input": {
+    "base_quorum_share": 0.5,
+    "friction_surcharge": 0,
+    "volatility_surcharge": 0,
+    "recommended_quorum_min": 0.5,
+    "agent_weight_discounts": {},
+    "disqualified_agents": [],
+    "execution_fidelity_score": 0.92,
+    "compliance_discount_active": false
+  },
+  "quorum_discount_input": {
+    "cards": {},
+    "unmapped": []
+  }
+}

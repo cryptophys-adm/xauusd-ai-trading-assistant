@@ -1,0 +1,77 @@
+{
+  "status": "ok",
+  "version": "council-shadow-v1",
+  "mode": "both",
+  "key_configured": true,
+  "days": 14,
+  "note": "Shadow only, never executed: the live council's evidence and prompt, after it; nothing reads these answers but this comparison and the pre-registered evaluation.",
+  "breaker": null,
+  "models": [
+    {
+      "name": "sonnet",
+      "id": "claude-sonnet-5-5",
+      "named": true,
+      "today": {
+        "day": "2026-12-11",
+        "usd": 1.852,
+        "cap_usd": 5,
+        "calls": 55,
+        "capped": false,
+        "meter_error": null
+      },
+      "answers": 660,
+      "ok": 634,
+      "invalid": 23,
+      "refusals": 1,
+      "timeouts": 0,
+      "failed": 2,
+      "validity_rate": 0.961,
+      "stances": {
+        "buy": 48,
+        "sell": 151,
+        "wait": 435
+      },
+      "compared": 634,
+      "agreement_rate": 0.833,
+      "input_tokens": 1709918,
+      "output_tokens": 1411944,
+      "cache_read_tokens": 5987800,
+      "usd": 21.891806,
+      "usd_per_answer": 0.033169,
+      "avg_latency_ms": 27936
+    },
+    {
+      "name": "opus",
+      "id": "claude-opus-5-5",
+      "named": true,
+      "today": {
+        "day": "2026-12-11",
+        "usd": 4.4243,
+        "cap_usd": 10,
+        "calls": 55,
+        "capped": false,
+        "meter_error": null
+      },
+      "answers": 516,
+      "ok": 479,
+      "invalid": 31,
+      "refusals": 1,
+      "timeouts": 0,
+      "failed": 5,
+      "validity_rate": 0.928,
+      "stances": {
+        "buy": 52,
+        "sell": 92,
+        "wait": 335
+      },
+      "compared": 479,
+      "agreement_rate": 0.908,
+      "input_tokens": 1329320,
+      "output_tokens": 1460243,
+      "cache_read_tokens": 4650100,
+      "usd": 41.18516,
+      "usd_per_answer": 0.079816,
+      "avg_latency_ms": 45068
+    }
+  ]
+}

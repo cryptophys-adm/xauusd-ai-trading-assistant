@@ -1,0 +1,932 @@
+{
+  "status": "ok",
+  "enabled": true,
+  "decisions": [
+    {
+      "version": "cryptophys.decision-engine.v1",
+      "decision_key": "XAUUSD:15:1796995800000",
+      "symbol": "XAUUSD",
+      "timeframe": "15",
+      "bar_close": "2026-12-11T13:45:00.000Z",
+      "decided_at": "2026-12-11T13:51:00.000Z",
+      "latency_seconds": 360,
+      "stance": "WAIT",
+      "bias": "BULLISH",
+      "confidence": 0.46,
+      "source": "council",
+      "selection": null,
+      "armed": null,
+      "confidence_prompt": "v2",
+      "model": "council-model",
+      "fallback_model_used": false,
+      "council_note": null,
+      "council_errors": [],
+      "fallback_reason": null,
+      "summary": "Decision WAIT, bias bullish: the daily room leans up while the intraday rooms are flat.",
+      "reasons": [
+        "The 1H and 15m rooms are flat.",
+        "No setup sits at a key level."
+      ],
+      "risks": [
+        "A US data release this afternoon."
+      ],
+      "weighed": [],
+      "overruled": null,
+      "trade": null,
+      "strategy_execution": true,
+      "agent_confidence": {
+        "zone_pullback": {
+          "long": 0.53,
+          "short": 0.47
+        },
+        "sweep_reversal": {
+          "long": 0.53,
+          "short": 0.47
+        },
+        "breakout_retest": {
+          "long": 0.53,
+          "short": 0.47
+        },
+        "pattern_peaks": {
+          "long": 0.53,
+          "short": 0.47
+        },
+        "pattern_lines": {
+          "long": 0.53,
+          "short": 0.47
+        },
+        "pattern_pole": {
+          "long": 0.53,
+          "short": 0.47
+        },
+        "pattern_gaps": {
+          "long": 0.53,
+          "short": 0.47
+        },
+        "pattern_legs": {
+          "long": 0.53,
+          "short": 0.47
+        },
+        "pattern_event": {
+          "long": 0.53,
+          "short": 0.47
+        }
+      },
+      "agent_confidence_prev": null,
+      "quorum": {
+        "score": 0.16,
+        "bias": "BULLISH",
+        "long_share": 1,
+        "short_share": 0,
+        "neutral_share": 0.54,
+        "witnesses": 6,
+        "weight": 0.61,
+        "share_needed_above": 0.5
+      },
+      "witnesses": [
+        {
+          "key": "D1",
+          "label": "D1",
+          "role": "D1",
+          "weight": 0.1407,
+          "available": true,
+          "stale": false,
+          "lean": 0.42,
+          "side": "BULLISH",
+          "decision": "BUY",
+          "confidence": 0.64,
+          "summary": "D1 reads its own chart.",
+          "at": "2026-12-11T13:45:00.000Z"
+        },
+        {
+          "key": "H4",
+          "label": "H4",
+          "role": "H4",
+          "weight": 0.1406,
+          "available": true,
+          "stale": false,
+          "lean": 0.18,
+          "side": "BULLISH",
+          "decision": "WAIT",
+          "confidence": 0.55,
+          "summary": "H4 reads its own chart.",
+          "at": "2026-12-11T13:45:00.000Z"
+        },
+        {
+          "key": "H1",
+          "label": "H1",
+          "role": "H1",
+          "weight": 0.1406,
+          "available": true,
+          "stale": false,
+          "lean": 0.06,
+          "side": "NEUTRAL",
+          "decision": "WAIT",
+          "confidence": 0.52,
+          "summary": "H1 reads its own chart.",
+          "at": "2026-12-11T13:45:00.000Z"
+        },
+        {
+          "key": "M15",
+          "label": "M15",
+          "role": "M15",
+          "weight": 0.1055,
+          "available": true,
+          "stale": false,
+          "lean": -0.04,
+          "side": "NEUTRAL",
+          "decision": "WAIT",
+          "confidence": 0.5,
+          "summary": "M15 reads its own chart.",
+          "at": "2026-12-11T13:45:00.000Z"
+        },
+        {
+          "key": "MACRO",
+          "label": "Macro",
+          "role": "the fundamental voice: dollar and yields, the economic calendar, the news",
+          "weight": 0.0621,
+          "available": true,
+          "stale": false,
+          "lean": 0.12,
+          "side": "NEUTRAL",
+          "counts": true,
+          "decision": null,
+          "confidence": null,
+          "summary": "news +0.12",
+          "at": "2026-12-11T13:45:00.000Z",
+          "parts": {
+            "drivers": {
+              "lean": null,
+              "side": "NEUTRAL",
+              "weight": 0,
+              "share": 0,
+              "status": "absent",
+              "counts": false,
+              "at": null,
+              "reason": "no dollar or yield print",
+              "tf": [
+                "4H",
+                "1D"
+              ],
+              "refs": [],
+              "key": "MACRO_DRIVERS"
+            },
+            "calendar": {
+              "lean": null,
+              "side": "NEUTRAL",
+              "weight": 0,
+              "share": 0,
+              "status": "absent",
+              "counts": false,
+              "at": null,
+              "reason": "no calendar read",
+              "tf": [],
+              "refs": [],
+              "key": "MACRO_CALENDAR"
+            },
+            "news": {
+              "lean": 0.12,
+              "side": "NEUTRAL",
+              "weight": 0.0621,
+              "share": 1,
+              "status": "fresh",
+              "counts": true,
+              "at": "2026-12-11T13:45:00.000Z",
+              "reason": "NEWS reads its own chart.",
+              "tf": [],
+              "refs": [],
+              "key": "NEWS"
+            },
+            "room": {
+              "lean": 0.08,
+              "side": "NEUTRAL",
+              "weight": 0,
+              "share": 0,
+              "status": "context",
+              "counts": false,
+              "at": "2026-12-11T13:45:00.000Z",
+              "reason": "MACRO reads its own chart.",
+              "tf": [
+                "4H",
+                "1D"
+              ],
+              "refs": [],
+              "key": "MACRO",
+              "confidence": 0.48,
+              "stored_weight": 0
+            }
+          }
+        },
+        {
+          "key": "STRATEGY",
+          "label": "Strategy",
+          "role": "multi-timeframe confluence",
+          "weight": 0.0621,
+          "available": true,
+          "stale": false,
+          "lean": 0,
+          "side": "NEUTRAL",
+          "decision": "WAIT",
+          "state": "NO_SETUP",
+          "confidence": 0.32,
+          "summary": "No setup at a key level yet.",
+          "at": null,
+          "counts": false,
+          "quorum": false
+        },
+        {
+          "key": "STRATEGY_AGENTS",
+          "label": "Strategy agents",
+          "role": "the agents' setups on the chart",
+          "weight": 0.2018,
+          "available": false,
+          "stale": false,
+          "lean": null,
+          "side": "NEUTRAL",
+          "decision": null,
+          "confidence": null,
+          "summary": "None of the 9 live strategy agents sees its setup on the chart now.",
+          "at": null,
+          "voices": {
+            "long": [],
+            "short": [],
+            "live": 9
+          }
+        },
+        {
+          "key": "TECHNICAL",
+          "label": "Technical",
+          "role": "the rule-based chart-reading voice: trend, zones and key levels, regime, session, structure, liquidity, AMD, patterns, harmonics",
+          "weight": 0.0276,
+          "available": true,
+          "stale": false,
+          "lean": 0,
+          "side": "NEUTRAL",
+          "counts": true,
+          "decision": null,
+          "confidence": null,
+          "summary": "structure 0, amd 0, harmonics 0",
+          "at": "2026-12-11T13:51:00.000Z",
+          "parts": {
+            "trend_tf": {
+              "lean": null,
+              "side": "NEUTRAL",
+              "weight": 0,
+              "share": 0,
+              "status": "absent",
+              "counts": false,
+              "at": "2026-12-11T13:51:00.000Z",
+              "reason": "no reading",
+              "tf": [
+                "1H",
+                "4H",
+                "1D"
+              ],
+              "refs": [],
+              "key": "TREND_TF"
+            },
+            "zones": {
+              "lean": null,
+              "side": "NEUTRAL",
+              "weight": 0,
+              "share": 0,
+              "status": "absent",
+              "counts": false,
+              "at": "2026-12-11T13:51:00.000Z",
+              "reason": "no reading",
+              "tf": [
+                "15m",
+                "1H"
+              ],
+              "refs": [],
+              "key": "KEY_LEVELS"
+            },
+            "regime": {
+              "lean": null,
+              "side": "NEUTRAL",
+              "weight": 0,
+              "share": 0,
+              "status": "absent",
+              "counts": false,
+              "at": "2026-12-11T13:51:00.000Z",
+              "reason": "no reading",
+              "tf": [
+                "1H"
+              ],
+              "refs": [],
+              "key": "REGIME"
+            },
+            "session": {
+              "lean": null,
+              "side": "NEUTRAL",
+              "weight": 0,
+              "share": 0,
+              "status": "absent",
+              "counts": false,
+              "at": null,
+              "reason": "outside the London and New York sessions",
+              "tf": [],
+              "refs": [],
+              "key": "SESSION"
+            },
+            "structure": {
+              "lean": 0,
+              "side": "NEUTRAL",
+              "weight": 0.0092,
+              "share": 0.3333333333333333,
+              "status": "fresh",
+              "counts": true,
+              "at": "2026-12-11T13:51:00.000Z",
+              "reason": "No confirmed structure break on 15m or 1H.",
+              "tf": [
+                "15m",
+                "1H"
+              ],
+              "tf_leans": {},
+              "refs": [],
+              "key": "TECH_STRUCTURE"
+            },
+            "liquidity": {
+              "lean": null,
+              "side": "NEUTRAL",
+              "weight": 0,
+              "share": 0,
+              "status": "absent",
+              "counts": false,
+              "at": null,
+              "reason": "no reading",
+              "tf": [],
+              "refs": [],
+              "key": "TECH_LIQUIDITY"
+            },
+            "amd": {
+              "lean": 0,
+              "side": "NEUTRAL",
+              "weight": 0.0092,
+              "share": 0.3333333333333333,
+              "status": "fresh",
+              "counts": true,
+              "at": "2026-12-11T13:51:00.000Z",
+              "reason": "AMD insufficient_data: no side yet.",
+              "tf": [
+                "15m"
+              ],
+              "refs": [
+                {
+                  "view": "amd",
+                  "phase": "INSUFFICIENT_DATA",
+                  "bar_time": "2026-12-11T13:45:00.000Z",
+                  "lean": 0
+                }
+              ],
+              "key": "TECH_AMD"
+            },
+            "patterns": {
+              "lean": null,
+              "side": "NEUTRAL",
+              "weight": 0,
+              "share": 0,
+              "status": "absent",
+              "counts": false,
+              "at": null,
+              "reason": "no reading",
+              "tf": [],
+              "refs": [],
+              "key": "TECH_PATTERNS"
+            },
+            "harmonics": {
+              "lean": 0,
+              "side": "NEUTRAL",
+              "weight": 0.0092,
+              "share": 0.3333333333333333,
+              "status": "fresh",
+              "counts": true,
+              "at": "2026-12-11T13:51:00.000Z",
+              "reason": "No harmonic pattern on the charts read.",
+              "tf": [],
+              "tf_leans": {},
+              "refs": [],
+              "key": "TECH_HARMONICS"
+            }
+          },
+          "confluence": {
+            "version": "cryptophys.technical-confluence.v1",
+            "mode": "record",
+            "status": "no_atr",
+            "in_play": null,
+            "clusters_n": 0,
+            "multiplier": 1,
+            "lean_linear": 0,
+            "lean_confluence": 0,
+            "applied": false
+          }
+        }
+      ],
+      "witness_rule": "sw2",
+      "technical_confluence": {
+        "version": "cryptophys.technical-confluence.v1",
+        "mode": "record",
+        "status": "no_atr",
+        "in_play": null,
+        "clusters_n": 0,
+        "multiplier": 1,
+        "lean_linear": 0,
+        "lean_confluence": 0,
+        "applied": false
+      },
+      "key_levels_confluence": {
+        "version": "cryptophys.tc-key-level.v1",
+        "mode": "record",
+        "status": "no_cluster",
+        "zones": [],
+        "first": [],
+        "added": []
+      },
+      "tc_pm_mode": "record",
+      "confluence_levels": [],
+      "tc_conf_drop": {
+        "mode": "record",
+        "dir": 0,
+        "n": 0,
+        "m": 0,
+        "k": 0
+      },
+      "guardrails": {
+        "long": {
+          "allowed": false,
+          "checks": [
+            {
+              "id": "market_open",
+              "pass": true,
+              "detail": "Friday 2026-12-11 13:51 UTC: the market is open"
+            },
+            {
+              "id": "fresh",
+              "pass": true,
+              "detail": "the 15m and 1H rooms are current"
+            },
+            {
+              "id": "quorum",
+              "pass": true,
+              "detail": "100% of the witnesses' weight leans bullish (more than 50% needed)"
+            },
+            {
+              "id": "no_veto",
+              "pass": true,
+              "detail": "no veto"
+            },
+            {
+              "id": "levels",
+              "pass": false,
+              "detail": "no key-level plan (price, 1H range or zones missing)"
+            },
+            {
+              "id": "reward",
+              "pass": false,
+              "detail": "no plan"
+            },
+            {
+              "id": "zone_ahead",
+              "pass": true,
+              "detail": "no plan to check"
+            },
+            {
+              "id": "room",
+              "pass": true,
+              "detail": "no price or 1H range to measure the room with"
+            }
+          ],
+          "entry_trigger": {
+            "fired": false,
+            "source": null,
+            "note": "waiting for a verified 5m (or 15m) Prophet buy confirmation",
+            "rooms_agree": []
+          }
+        },
+        "short": {
+          "allowed": false,
+          "checks": [
+            {
+              "id": "market_open",
+              "pass": true,
+              "detail": "Friday 2026-12-11 13:51 UTC: the market is open"
+            },
+            {
+              "id": "fresh",
+              "pass": true,
+              "detail": "the 15m and 1H rooms are current"
+            },
+            {
+              "id": "quorum",
+              "pass": false,
+              "detail": "0% of the witnesses' weight leans bearish (more than 50% needed)"
+            },
+            {
+              "id": "no_veto",
+              "pass": true,
+              "detail": "no veto"
+            },
+            {
+              "id": "levels",
+              "pass": false,
+              "detail": "no key-level plan (price, 1H range or zones missing)"
+            },
+            {
+              "id": "reward",
+              "pass": false,
+              "detail": "no plan"
+            },
+            {
+              "id": "zone_ahead",
+              "pass": true,
+              "detail": "no plan to check"
+            },
+            {
+              "id": "room",
+              "pass": true,
+              "detail": "no price or 1H range to measure the room with"
+            }
+          ],
+          "entry_trigger": {
+            "fired": false,
+            "source": null,
+            "note": "waiting for a verified 5m (or 15m) Prophet sell confirmation",
+            "rooms_agree": []
+          }
+        }
+      },
+      "cautions": [],
+      "vetoes": {
+        "long": [],
+        "short": []
+      },
+      "supports": {
+        "long": [],
+        "short": []
+      },
+      "context": {
+        "m5_trigger": null,
+        "events": {
+          "active": [],
+          "next": []
+        },
+        "regime_1h": "normal-ranging",
+        "cross_assets": [],
+        "market": {
+          "sentiment": {
+            "weighted_lean": 0.16,
+            "bias": "BULLISH",
+            "composite": 0.12,
+            "headlines": {
+              "bullish": 0,
+              "bearish": 0,
+              "neutral": 0
+            },
+            "news_tldr": null
+          },
+          "calendar": null,
+          "regime": {
+            "m15": {
+              "label": null,
+              "character": null,
+              "chaos": false,
+              "stretch_z": null,
+              "sensors": {}
+            },
+            "h1": {
+              "label": "normal-ranging",
+              "character": null,
+              "chaos": false,
+              "stretch_z": null,
+              "sensors": {}
+            }
+          },
+          "macro_drivers": {
+            "change_24h_percent": {
+              "gold": null,
+              "dollar": null,
+              "oil": null,
+              "usdt_dominance": null
+            },
+            "dollar_stale": false,
+            "dollar_as_of": null,
+            "gold_dollar_link": null,
+            "lean": null,
+            "cross_assets": []
+          },
+          "session": {
+            "day": "Friday",
+            "date": "2026-12-11",
+            "time_utc": "13:51",
+            "new_york_hour": 8,
+            "market_open": true,
+            "active": [
+              "London",
+              "New York"
+            ],
+            "overlap": true,
+            "liquidity": "high",
+            "next_change": {
+              "to": "closed",
+              "at": "2026-12-11T22:00:00.000Z",
+              "minutes": 489
+            }
+          }
+        },
+        "h1_decision": null,
+        "previous_decision": null
+      },
+      "strategy": {
+        "decision": "WAIT",
+        "state": "NO_SETUP",
+        "direction": null,
+        "confidence": 0.32,
+        "headline": "No setup at a key level yet."
+      },
+      "key_levels": [],
+      "squeeze": null,
+      "room_atr": 1,
+      "strategy_plans": null,
+      "amd": {
+        "schema": "cryptophys.amd-phase.v1",
+        "state": "INSUFFICIENT_DATA",
+        "direction": 0,
+        "direction_label": "NEUTRAL",
+        "score": 0,
+        "range_width_atr": null,
+        "compression_er": null,
+        "sweep_depth_atr": null,
+        "reclaimed": false,
+        "mss_confirmed": false,
+        "displacement_atr": null,
+        "fvg_height_atr": null,
+        "pillars": {
+          "accumulation": 0,
+          "manipulation": 0,
+          "displacement_fvg": 0,
+          "mss": 0,
+          "htf_corroboration": 0
+        }
+      },
+      "amd_guard": {
+        "version": "cryptophys.amd-guard.v1",
+        "mode": "record",
+        "rule": "C",
+        "reason": "amd_manipulation_active",
+        "state": "INSUFFICIENT_DATA",
+        "direction": 0,
+        "reclaimed": null,
+        "active": false,
+        "analyzed": true,
+        "would_block": false,
+        "applied": false,
+        "side": null
+      },
+      "mss_witness": {
+        "version": "cryptophys.mss-witness.v1",
+        "mode": "record",
+        "rule": "mss_witness@1",
+        "weight": 0,
+        "available": false,
+        "counted": false,
+        "applied": false,
+        "lean": null,
+        "fresh": 0,
+        "htf": null,
+        "trigger_5m": null,
+        "tf_weights": {
+          "5m": 0,
+          "15m": 0,
+          "1H": 0.3,
+          "4H": 0,
+          "1D": 0.7
+        },
+        "charts": [
+          {
+            "tf": "5m",
+            "side": null,
+            "kind": null,
+            "tier": null,
+            "bars_ago": null,
+            "fresh": false,
+            "with_trend": null,
+            "weight": 0
+          },
+          {
+            "tf": "15m",
+            "side": null,
+            "kind": null,
+            "tier": null,
+            "bars_ago": null,
+            "fresh": false,
+            "with_trend": null,
+            "weight": 0
+          },
+          {
+            "tf": "1H",
+            "side": null,
+            "kind": null,
+            "tier": null,
+            "bars_ago": null,
+            "fresh": false,
+            "with_trend": null,
+            "weight": 0.3
+          },
+          {
+            "tf": "4H",
+            "side": null,
+            "kind": null,
+            "tier": null,
+            "bars_ago": null,
+            "fresh": false,
+            "with_trend": null,
+            "weight": 0
+          },
+          {
+            "tf": "1D",
+            "side": null,
+            "kind": null,
+            "tier": null,
+            "bars_ago": null,
+            "fresh": false,
+            "with_trend": null,
+            "weight": 0.7
+          }
+        ],
+        "stance": "WAIT",
+        "quorum_without": {
+          "score": 0.16,
+          "long_share": 1,
+          "short_share": 0
+        },
+        "quorum_with": {
+          "score": 0.16,
+          "long_share": 1,
+          "short_share": 0
+        },
+        "replay_without": "WAIT",
+        "replay_with": "WAIT",
+        "allowed_without": {
+          "long": false,
+          "short": false
+        },
+        "allowed_with": {
+          "long": false,
+          "short": false
+        },
+        "would_change": false,
+        "to": null
+      },
+      "al_witness": {
+        "schema": "cryptophys.al-witness.v1",
+        "mode": "record",
+        "rule": "al_witness@1",
+        "available": false,
+        "counted": false,
+        "applied": false,
+        "snapshot_bar_close": null,
+        "age_s": null,
+        "weight": 0,
+        "share": 0,
+        "weight_cap": 0.1,
+        "others_factor": 1,
+        "weight_in_effect": 0,
+        "basis": null,
+        "why": "no_snapshot",
+        "lean": null,
+        "side": "NEUTRAL",
+        "confidence": null,
+        "held_by": [],
+        "decision": null,
+        "summary": "No Algo Labs 5m reading at or before this close.",
+        "inputs": null,
+        "quorum_without": {
+          "score": 0.16,
+          "bias": "BULLISH",
+          "long_share": 1,
+          "short_share": 0,
+          "witnesses": 6,
+          "weight": 0.61
+        },
+        "quorum_with": null
+      },
+      "amd_corroboration": {
+        "version": "cryptophys.amd-guard.v1",
+        "mode": "record",
+        "footprint_status": null,
+        "gmi_absorption": 0,
+        "lens_b_sweep": 0,
+        "long": {
+          "corroborated": false,
+          "sources": [],
+          "counter_absorption": false
+        },
+        "short": {
+          "corroborated": false,
+          "sources": [],
+          "counter_absorption": false
+        },
+        "side": null,
+        "corroborated": null,
+        "counter_absorption": null,
+        "cautions": [],
+        "would_block": false,
+        "distribution_15r": {
+          "long": null,
+          "short": null
+        }
+      },
+      "ict_setup": {
+        "version": "cryptophys.ict-setup.v1",
+        "mode": "record",
+        "state": "none",
+        "reason": "insufficient_bars",
+        "side": null,
+        "with_trend": null,
+        "htf_bias": null,
+        "kill_zone": {
+          "now": null,
+          "at_sweep": null
+        },
+        "sweep": null,
+        "displacement": null,
+        "mss": null,
+        "fvg": null,
+        "ote": null,
+        "zone_entered": null,
+        "invalidation": null,
+        "target": null,
+        "ped": null,
+        "amd_phase": "INSUFFICIENT_DATA",
+        "trigger": null,
+        "atr_from_close": null,
+        "stance": "WAIT",
+        "agreement": "none"
+      },
+      "chart_patterns": [],
+      "structure": {
+        "h4": null,
+        "h1": null,
+        "m15": null
+      },
+      "feed": "tradingview",
+      "trading_mode": "intraday",
+      "weighted": true,
+      "weights": {
+        "D1": 0.1241,
+        "H4": 0.124,
+        "H1": 0.124,
+        "M15": 0.0931,
+        "NEWS": 0.0621,
+        "STRATEGY": 0.0621,
+        "KEY_LEVELS": 0.0323,
+        "REGIME": 0.0231,
+        "TREND_TF": 0.0231,
+        "MACRO_DRIVERS": 0.0543,
+        "SESSION": 0.0116,
+        "STRATEGY_AGENTS": 0.2018,
+        "MACRO_CALENDAR": 0.0184,
+        "TECH_STRUCTURE": 0.0092,
+        "TECH_LIQUIDITY": 0.0092,
+        "TECH_AMD": 0.0092,
+        "TECH_PATTERNS": 0.0092,
+        "TECH_HARMONICS": 0.0092
+      },
+      "witness_weights_source": "auto_tuned",
+      "witness_weights_id": "ww:947b51d3",
+      "rules": {
+        "quorum_min": 0.5,
+        "min_rrr": 1.5,
+        "min_confidence": 0.4,
+        "lean": 0.15,
+        "quorum_lean_band": 0.15
+      },
+      "advisory": "The server places no order and gives no position size; the EA sizes each trade from the owner's risk input.",
+      "worker_version": null
+    }
+  ],
+  "outcome_summary": {
+    "scoring_version": "cryptophys.outcome-scoring.v3",
+    "subject": "engine:15",
+    "timeframe": "15",
+    "windows": {
+      "7d": {
+        "n_directional": 107,
+        "hit": 62,
+        "miss": 36,
+        "hit_rate": 0.633,
+        "wait_n": 366,
+        "wait_accuracy": 0.686
+      },
+      "30d": {
+        "n_directional": 438,
+        "hit": 259,
+        "miss": 138,
+        "hit_rate": 0.652,
+        "wait_n": 1654,
+        "wait_accuracy": 0.716
+      }
+    },
+    "as_of": "2026-12-11T14:00:00.000Z"
+  }
+}

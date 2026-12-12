@@ -1,0 +1,4266 @@
+{
+  "service": "cryptophys-aether",
+  "phase": "A6",
+  "generated_at": "2026-12-11T14:00:00.000Z",
+  "canon": {
+    "version": "aether.canon.v1",
+    "content_sha256": "88edb924a77172731a8a3eabbc42f5e7a96bec823d0da5cd3803a3668bdb021d",
+    "files": 4,
+    "kb_version": 4,
+    "kb_content_sha256": "991a5ab9f6b553eeac179c25f4c881d9a8d3e1117938ef5d9614d3836788b353",
+    "file_list": [
+      {
+        "path": "canon/doctrine.json",
+        "sha256": "df139ba7021047872ec30ce12e88808fd235f6f5831a3e0709c25524ee02d964"
+      },
+      {
+        "path": "canon/roles.json",
+        "sha256": "17c63ede0e513b4666677ab4f317113f8a0926f0bbb7237dd9b1910d19121345"
+      },
+      {
+        "path": "canon/definitions.json",
+        "sha256": "81d81bdb9dd07d03f07d89ecb5ff51ec5d7e27c4e3ec2a04a6273bfab23eea61"
+      },
+      {
+        "path": "canon/indicator/kb-v4.json",
+        "sha256": "fbf09afcf4b8978ef3c8fcd775eaa4526c93ffbad2c5b65f8c11d0b538a09b1a"
+      }
+    ],
+    "kb": {
+      "version": 4,
+      "status": "derived_from_pine_ssot",
+      "sections": [
+        "input_lanes",
+        "field_dictionary",
+        "decision_policy",
+        "analysis_requirements",
+        "limitations",
+        "news_policy",
+        "provenance"
+      ],
+      "input_lanes": [
+        "tradingview_webhook",
+        "local_computation",
+        "local_engines",
+        "naming_rule",
+        "fundamental_news",
+        "lane_rules"
+      ]
+    },
+    "roles": [
+      {
+        "id": "prophet_r38",
+        "name": "Prophet R38",
+        "kind": "engine",
+        "family": "structure"
+      },
+      {
+        "id": "prophet_r37",
+        "name": "Prophet R37 (GMI shared core)",
+        "kind": "engine",
+        "family": "structure"
+      },
+      {
+        "id": "gmi_v12_70",
+        "name": "GMI v12.70",
+        "kind": "engine",
+        "family": "trend"
+      },
+      {
+        "id": "mizan",
+        "name": "CryptophysMizanLib",
+        "kind": "library",
+        "family": "library"
+      },
+      {
+        "id": "r37_funnel",
+        "name": "R37 Funnel",
+        "kind": "hud",
+        "family": "structure"
+      },
+      {
+        "id": "prophet",
+        "name": "Prophet",
+        "kind": "hud",
+        "family": "structure"
+      },
+      {
+        "id": "trade_management",
+        "name": "Trade Management",
+        "kind": "hud",
+        "family": "execution"
+      },
+      {
+        "id": "interstellar_eyes",
+        "name": "The Interstellar Eyes",
+        "kind": "hud",
+        "family": "levels"
+      },
+      {
+        "id": "kinetic_engine",
+        "name": "Kinetic Engine (TVA)",
+        "kind": "hud",
+        "family": "trend"
+      },
+      {
+        "id": "fabio_amt",
+        "name": "Fabio AMT Sensors",
+        "kind": "hud",
+        "family": "volume"
+      },
+      {
+        "id": "chronos_matrix",
+        "name": "Chronos Matrix",
+        "kind": "hud",
+        "family": "levels"
+      },
+      {
+        "id": "aegis_footprint",
+        "name": "Aegis Footprint Matrix",
+        "kind": "hud",
+        "family": "order flow"
+      },
+      {
+        "id": "tactical_muscles",
+        "name": "Tactical Muscles",
+        "kind": "hud",
+        "family": "momentum"
+      },
+      {
+        "id": "macro_aether",
+        "name": "Macro & Aether Sensors",
+        "kind": "hud",
+        "family": "macro"
+      },
+      {
+        "id": "gabfx_price_action",
+        "name": "GABFX Price Action",
+        "kind": "hud",
+        "family": "price action"
+      },
+      {
+        "id": "playbook_execution",
+        "name": "Playbook Execution",
+        "kind": "hud",
+        "family": "execution"
+      },
+      {
+        "id": "decision_matrix",
+        "name": "Decision Matrix",
+        "kind": "hud",
+        "family": "trend"
+      },
+      {
+        "id": "grid_bot_protocol",
+        "name": "Grid Bot Protocol",
+        "kind": "hud",
+        "family": "execution"
+      },
+      {
+        "id": "supertrend",
+        "name": "Supertrend",
+        "kind": "indicator",
+        "family": "trend"
+      },
+      {
+        "id": "order_blocks",
+        "name": "Order Blocks",
+        "kind": "indicator",
+        "family": "order flow"
+      },
+      {
+        "id": "m15",
+        "name": "15m Desk",
+        "kind": "desk",
+        "family": "timeframe desk"
+      },
+      {
+        "id": "h1",
+        "name": "1H Desk",
+        "kind": "desk",
+        "family": "timeframe desk"
+      },
+      {
+        "id": "h4",
+        "name": "4H Desk",
+        "kind": "desk",
+        "family": "timeframe desk"
+      },
+      {
+        "id": "d1",
+        "name": "D1 Desk",
+        "kind": "desk",
+        "family": "timeframe desk"
+      },
+      {
+        "id": "htf",
+        "name": "Higher-Timeframe Desk",
+        "kind": "desk",
+        "family": "higher timeframe"
+      },
+      {
+        "id": "news",
+        "name": "News Analyst",
+        "kind": "desk",
+        "family": "fundamentals"
+      },
+      {
+        "id": "technical",
+        "name": "Technical Analyst",
+        "kind": "desk",
+        "family": "price action"
+      },
+      {
+        "id": "risk",
+        "name": "Risk Manager",
+        "kind": "desk",
+        "family": "risk"
+      },
+      {
+        "id": "moderator",
+        "name": "Moderator",
+        "kind": "moderator",
+        "family": "moderator"
+      }
+    ],
+    "definitions": [
+      "outcome_scoring",
+      "stuck_states",
+      "reputation",
+      "shadow_promotion",
+      "parity",
+      "compliance_checks",
+      "decision_card"
+    ],
+    "doctrine": [
+      {
+        "id": "execution_boundary",
+        "class": "constitutional",
+        "rule": "No Worker places an order or reads a broker credential. Trades run only on the owner's own MetaTrader 5 terminal, at most 2% of equity per trade; a real account needs the typed LIVE arm.",
+        "since": "2026-10",
+        "updated": "2026-11-11",
+        "amended": null
+      },
+      {
+        "id": "no_levels_to_kernel",
+        "class": "constitutional",
+        "rule": "Reports to the kernel and decision cards to Aether never carry a price level, a size or order wording.",
+        "since": "2026-11-05",
+        "updated": "2026-11-11",
+        "amended": null
+      },
+      {
+        "id": "kernel_rules",
+        "class": "constitutional",
+        "rule": "Kernel calls use RPC Service Bindings without shared secrets; reports are info or warning, never critical; a denial is final.",
+        "since": "2026-11",
+        "updated": null,
+        "amended": null
+      },
+      {
+        "id": "parity_trust_only",
+        "class": "constitutional",
+        "rule": "Local engine trust comes only from the parity registry: 24 consecutive candles that match TradingView. Nothing is marked verified by hand.",
+        "since": "2026-10",
+        "updated": "2026-11-11",
+        "amended": null
+      },
+      {
+        "id": "fail_closed_wait",
+        "class": "constitutional",
+        "rule": "Missing evidence means WAIT, never a guess. A failed guardrail or a closed market is always WAIT.",
+        "since": "2026-10",
+        "updated": "2026-11-11",
+        "amended": null
+      },
+      {
+        "id": "learned_is_not_canon",
+        "class": "constitutional",
+        "rule": "Learned knowledge is labelled as learned, cites its evidence and never redefines a canon field or rule.",
+        "since": "2026-11-07",
+        "updated": "2026-11-11",
+        "amended": null
+      },
+      {
+        "id": "promotion_by_owner",
+        "class": "constitutional",
+        "rule": "No engine parameter, prompt or knowledge item is promoted automatically: candidates run in shadow and the owner approves a promotion PR.",
+        "since": "2026-11-05",
+        "updated": "2026-11-11",
+        "amended": null
+      },
+      {
+        "id": "doctrine_protocol",
+        "class": "constitutional",
+        "rule": "The Knowledge Council checks every anchored fact against the running system daily; a drift measured twice goes to Cerebrum, which votes and executes.",
+        "since": "2026-11-11",
+        "updated": null,
+        "amended": null
+      },
+      {
+        "id": "decision_engine_ssot",
+        "class": "operational",
+        "rule": "The Decision Engine is the single decision: at every 15m close one council weighs the witnesses inside guardrails it cannot break. No card weighs more than 0.28.",
+        "since": "2026-11-09",
+        "updated": "2026-11-13",
+        "amended": null
+      },
+      {
+        "id": "engine_thresholds",
+        "class": "operational",
+        "rule": "A BUY or SELL needs more than the mode's quorum of witness weight (intraday 50%), a plan paying at least 1.5R, room to move and a confidence of at least 0.4.",
+        "since": "2026-11-11",
+        "updated": "2026-11-19",
+        "amended": null
+      },
+      {
+        "id": "confirmation_required",
+        "class": "operational",
+        "rule": "The rooms and the Decision Engine decide without a confirmation gate; the confirmation candle is the trigger for market orders.",
+        "since": "2026-11-11",
+        "updated": "2026-11-12",
+        "amended": null
+      },
+      {
+        "id": "h1_quorum",
+        "class": "operational",
+        "rule": "The H1 decision is the 1H room's quorum: BUY or SELL only when the moderator concluded it and more than the quorum share (default 50%) agrees.",
+        "since": "2026-11-09",
+        "updated": "2026-11-11",
+        "amended": null
+      },
+      {
+        "id": "independent_rooms",
+        "class": "operational",
+        "rule": "Each timeframe's room reads only its own data; only the Decision Engine's council reads across timeframes.",
+        "since": "2026-11-09",
+        "updated": null,
+        "amended": null
+      },
+      {
+        "id": "bias_beside_action",
+        "class": "operational",
+        "rule": "Every opening states its action and its bias, even when the action is WAIT.",
+        "since": "2026-11-06",
+        "updated": null,
+        "amended": null
+      },
+      {
+        "id": "support_rules",
+        "class": "operational",
+        "rule": "A BUY or SELL conclusion needs at least one agent holding that stance.",
+        "since": "2026-11-06",
+        "updated": null,
+        "amended": null
+      },
+      {
+        "id": "calibration_status_once",
+        "class": "operational",
+        "rule": "Agents never mention calibration in their text; readers see each agent's status once. Unverified 15m agents speak at confidence 0.4 or lower.",
+        "since": "2026-11-05",
+        "updated": "2026-11-11",
+        "amended": null
+      },
+      {
+        "id": "own_data_only",
+        "class": "operational",
+        "rule": "Each HUD or indicator agent analyses only its own HUD's or indicator's data.",
+        "since": "2026-11-05",
+        "updated": null,
+        "amended": null
+      },
+      {
+        "id": "weighting_auto",
+        "class": "operational",
+        "rule": "Each room's quorum weighting is tuned per timeframe: at most one activation every 7 days, rolled back after 100 rooms when worse.",
+        "since": "2026-11-09",
+        "updated": "2026-11-11",
+        "amended": null
+      },
+      {
+        "id": "event_caution",
+        "class": "operational",
+        "rule": "A high-impact USD event is a caution from 120 minutes before to 30 minutes after, never a forced WAIT; no new entry in that window.",
+        "since": "2026-11-08",
+        "updated": "2026-11-11",
+        "amended": null
+      },
+      {
+        "id": "omega_execution_gates",
+        "class": "operational",
+        "rule": "Omega opens at most once per signal, within 10 minutes, outside the rollover quarantine, at a spread of at most 60 points, risking 0.5% of equity.",
+        "since": "2026-11-09",
+        "updated": "2026-11-11",
+        "amended": null
+      }
+    ]
+  },
+  "cards": {
+    "15": {
+      "cards": 2351,
+      "latest_bar": "2026-12-11T12:45:00.000Z"
+    },
+    "60": {
+      "cards": 596,
+      "latest_bar": "2026-12-11T12:00:00.000Z"
+    },
+    "240": {
+      "cards": 155,
+      "latest_bar": "2026-12-11T08:00:00.000Z"
+    },
+    "1D": {
+      "cards": 32,
+      "latest_bar": "2026-12-10T00:00:00.000Z"
+    }
+  },
+  "ingest": {
+    "last_24h": {
+      "accepted": 251,
+      "rejected": 2,
+      "calls": 24
+    },
+    "recent": [
+      {
+        "received_at": "2026-12-11T13:07:04.000Z",
+        "accepted": 10,
+        "rejected": 0
+      },
+      {
+        "received_at": "2026-12-11T12:07:04.000Z",
+        "accepted": 12,
+        "rejected": 0
+      },
+      {
+        "received_at": "2026-12-11T11:07:04.000Z",
+        "accepted": 9,
+        "rejected": 1
+      },
+      {
+        "received_at": "2026-12-11T10:07:04.000Z",
+        "accepted": 9,
+        "rejected": 1
+      },
+      {
+        "received_at": "2026-12-11T09:07:04.000Z",
+        "accepted": 10,
+        "rejected": 0
+      },
+      {
+        "received_at": "2026-12-11T08:07:04.000Z",
+        "accepted": 12,
+        "rejected": 0
+      },
+      {
+        "received_at": "2026-12-11T07:07:04.000Z",
+        "accepted": 10,
+        "rejected": 0
+      },
+      {
+        "received_at": "2026-12-11T06:07:04.000Z",
+        "accepted": 10,
+        "rejected": 0
+      },
+      {
+        "received_at": "2026-12-11T05:07:04.000Z",
+        "accepted": 10,
+        "rejected": 0
+      },
+      {
+        "received_at": "2026-12-11T04:07:04.000Z",
+        "accepted": 12,
+        "rejected": 0
+      },
+      {
+        "received_at": "2026-12-11T03:07:04.000Z",
+        "accepted": 10,
+        "rejected": 0
+      },
+      {
+        "received_at": "2026-12-11T02:07:04.000Z",
+        "accepted": 10,
+        "rejected": 0
+      },
+      {
+        "received_at": "2026-12-11T01:07:04.000Z",
+        "accepted": 10,
+        "rejected": 0
+      },
+      {
+        "received_at": "2026-12-11T00:07:04.000Z",
+        "accepted": 13,
+        "rejected": 0
+      },
+      {
+        "received_at": "2026-12-10T23:07:04.000Z",
+        "accepted": 10,
+        "rejected": 0
+      },
+      {
+        "received_at": "2026-12-10T22:07:04.000Z",
+        "accepted": 10,
+        "rejected": 0
+      },
+      {
+        "received_at": "2026-12-10T21:07:04.000Z",
+        "accepted": 10,
+        "rejected": 0
+      },
+      {
+        "received_at": "2026-12-10T20:07:04.000Z",
+        "accepted": 12,
+        "rejected": 0
+      },
+      {
+        "received_at": "2026-12-10T19:07:04.000Z",
+        "accepted": 10,
+        "rejected": 0
+      },
+      {
+        "received_at": "2026-12-10T18:07:04.000Z",
+        "accepted": 10,
+        "rejected": 0
+      },
+      {
+        "received_at": "2026-12-10T17:07:04.000Z",
+        "accepted": 10,
+        "rejected": 0
+      },
+      {
+        "received_at": "2026-12-10T16:07:04.000Z",
+        "accepted": 12,
+        "rejected": 0
+      },
+      {
+        "received_at": "2026-12-10T15:07:04.000Z",
+        "accepted": 10,
+        "rejected": 0
+      },
+      {
+        "received_at": "2026-12-10T14:07:04.000Z",
+        "accepted": 10,
+        "rejected": 0
+      }
+    ]
+  },
+  "indexes": {
+    "canon": {
+      "indexed": true,
+      "vectors": 212
+    },
+    "market": {
+      "pending_cards": 0
+    }
+  },
+  "ai": {
+    "used_today": 46,
+    "daily_limit": null
+  },
+  "knowledge": {
+    "counts": {
+      "approved": 3,
+      "pending": 2,
+      "rejected": 1,
+      "expired": 1
+    },
+    "items": [
+      {
+        "item_id": "k-caution-chronos-matrix-60-new-york",
+        "version": 1,
+        "kind": "caution",
+        "agent": "chronos_matrix",
+        "status": "pending",
+        "text": "On the hourly chart in the New York session, the chronos matrix agent was wrong in 58% of its decisive calls over 30 days, against 41% in its other situations.",
+        "situation": {
+          "chart": "60",
+          "session": "new_york"
+        },
+        "params": null,
+        "evidence": {
+          "agent": "chronos_matrix",
+          "chart": "60",
+          "session": "new_york",
+          "window_days": 30,
+          "decisive": 36,
+          "wrong": 21,
+          "wrong_pct": 58,
+          "baseline_wrong_pct": 41,
+          "baseline_decisive": 118,
+          "p_value": 0.034
+        },
+        "detail": null,
+        "created_at": "2026-12-11T02:52:44.000Z",
+        "updated_at": "2026-12-11T02:52:44.000Z"
+      },
+      {
+        "item_id": "k-role-macro-aether-data-scope",
+        "version": 1,
+        "kind": "role_reminder",
+        "agent": "macro_aether",
+        "status": "pending",
+        "text": "In the last 7 days the macro aether agent named another agent's indicator in 7% of the rooms it spoke in. Its role and the owner rules forbid this.",
+        "situation": {
+          "check": "data_scope"
+        },
+        "params": null,
+        "evidence": {
+          "agent": "macro_aether",
+          "check": "data_scope",
+          "window_days": 7,
+          "rooms_with_break": 11,
+          "rooms": 151,
+          "rate_pct": 7
+        },
+        "detail": null,
+        "created_at": "2026-12-10T02:52:37.000Z",
+        "updated_at": "2026-12-10T02:52:37.000Z"
+      },
+      {
+        "item_id": "k-param-prophet-r37-statemaxage-16",
+        "version": 1,
+        "kind": "param_candidate",
+        "agent": "moderator",
+        "status": "approved",
+        "text": "The Prophet structure stayed stuck in 4 separate episodes over 30 days, the longest for 31 hourly candles. Test in shadow a latch that expires after 16 hourly candles instead of 50.",
+        "situation": {
+          "family": "prophet_r37",
+          "stuck": "structure latch"
+        },
+        "params": {
+          "family": "prophet_r37",
+          "grid": "TUNING_GRID.prophet_r37.stateMaxAge",
+          "values": {
+            "stateMaxAge": 16
+          },
+          "hypothesis": "fewer and shorter stuck structure episodes without a worse decisive accuracy",
+          "metric": "paired sign test on decisive pairs, one-sided, alpha 0.05 (Holm-adjusted)"
+        },
+        "evidence": {
+          "family": "prophet_r37",
+          "window_days": 30,
+          "episodes": 4,
+          "longest_candles": 31,
+          "proposed_value": 16,
+          "default_value": 50,
+          "tested_values": [
+            8,
+            12
+          ]
+        },
+        "detail": null,
+        "created_at": "2026-12-07T02:52:40.000Z",
+        "updated_at": "2026-12-09T10:14:00.000Z"
+      },
+      {
+        "item_id": "k-caution-kinetic-engine-15-asia",
+        "version": 1,
+        "kind": "caution",
+        "agent": "kinetic_engine",
+        "status": "approved",
+        "text": "On the quarter-hour chart in the Asia session, the kinetic engine agent was wrong in 61% of its decisive calls over 30 days, against 44% in its other situations.",
+        "situation": {
+          "chart": "15",
+          "session": "asia"
+        },
+        "params": null,
+        "evidence": {
+          "agent": "kinetic_engine",
+          "chart": "15",
+          "session": "asia",
+          "window_days": 30,
+          "decisive": 41,
+          "wrong": 25,
+          "wrong_pct": 61,
+          "baseline_wrong_pct": 44,
+          "baseline_decisive": 212,
+          "p_value": 0.021
+        },
+        "detail": null,
+        "created_at": "2026-12-04T02:52:31.000Z",
+        "updated_at": "2026-12-05T08:40:00.000Z"
+      },
+      {
+        "item_id": "k-role-fabio-amt-natural-language",
+        "version": 1,
+        "kind": "role_reminder",
+        "agent": "fabio_amt",
+        "status": "approved",
+        "text": "In the last 7 days the fabio amt agent used field names instead of plain words in 9% of the rooms it spoke in. Its role and the owner rules forbid this.",
+        "situation": {
+          "check": "natural_language"
+        },
+        "params": null,
+        "evidence": {
+          "agent": "fabio_amt",
+          "check": "natural_language",
+          "window_days": 7,
+          "rooms_with_break": 14,
+          "rooms": 156,
+          "rate_pct": 9
+        },
+        "detail": null,
+        "created_at": "2026-12-01T02:52:18.000Z",
+        "updated_at": "2026-12-02T09:05:00.000Z"
+      },
+      {
+        "item_id": "k-caution-tactical-muscles-240-late",
+        "version": 1,
+        "kind": "caution",
+        "agent": "tactical_muscles",
+        "status": "rejected",
+        "text": "On the four-hour chart in the late session, the tactical muscles agent was wrong in 64% of its decisive calls over 30 days, against 45% in its other situations.",
+        "situation": {
+          "chart": "240",
+          "session": "late"
+        },
+        "params": null,
+        "evidence": {
+          "agent": "tactical_muscles",
+          "chart": "240",
+          "session": "late",
+          "window_days": 30,
+          "decisive": 14,
+          "wrong": 9,
+          "wrong_pct": 64,
+          "baseline_wrong_pct": 45,
+          "baseline_decisive": 61,
+          "p_value": 0.047
+        },
+        "detail": null,
+        "created_at": "2026-11-28T02:52:29.000Z",
+        "updated_at": "2026-11-30T16:22:00.000Z"
+      },
+      {
+        "item_id": "k-param-gmi-v12-70-statemaxage-16",
+        "version": 1,
+        "kind": "param_candidate",
+        "agent": "moderator",
+        "status": "expired",
+        "text": "The GMI structure stayed stuck in 3 separate episodes over 30 days, the longest for 22 hourly candles. Test in shadow a latch that expires after 16 hourly candles instead of 50.",
+        "situation": {
+          "family": "gmi_v12_70",
+          "stuck": "structure latch"
+        },
+        "params": {
+          "family": "gmi_v12_70",
+          "grid": "TUNING_GRID.gmi_v12_70.stateMaxAge",
+          "values": {
+            "stateMaxAge": 16
+          },
+          "hypothesis": "fewer and shorter stuck structure episodes without a worse decisive accuracy",
+          "metric": "paired sign test on decisive pairs, one-sided, alpha 0.05 (Holm-adjusted)"
+        },
+        "evidence": {
+          "family": "gmi_v12_70",
+          "window_days": 30,
+          "episodes": 3,
+          "longest_candles": 22,
+          "proposed_value": 16,
+          "default_value": 50,
+          "tested_values": [
+            8,
+            12
+          ]
+        },
+        "detail": null,
+        "created_at": "2026-11-20T02:52:12.000Z",
+        "updated_at": "2026-11-27T02:52:12.000Z"
+      }
+    ]
+  },
+  "guardian": {
+    "window_hours": 24,
+    "cards": 119,
+    "threshold_per_100": 20,
+    "findings": [
+      {
+        "agent": "news",
+        "check": "calibration_talk",
+        "breaks": 1,
+        "messages": 31,
+        "per_100": 3.2
+      },
+      {
+        "agent": "fabio_amt",
+        "check": "natural_language",
+        "breaks": 3,
+        "messages": 96,
+        "per_100": 3.1
+      },
+      {
+        "agent": "macro_aether",
+        "check": "data_scope",
+        "breaks": 2,
+        "messages": 96,
+        "per_100": 2.1
+      },
+      {
+        "agent": "kinetic_engine",
+        "check": "stance_bias_conflict",
+        "breaks": 2,
+        "messages": 112,
+        "per_100": 1.8
+      },
+      {
+        "agent": "technical",
+        "check": "natural_language",
+        "breaks": 1,
+        "messages": 119,
+        "per_100": 0.8
+      }
+    ]
+  },
+  "weighting": [
+    {
+      "timeframe": "15",
+      "received_at": "2026-12-11T13:05:00.000Z",
+      "generated_at": "2026-12-11T13:04:57.000Z",
+      "mode": "auto",
+      "equation": "cryptophys.weighting.v3",
+      "rooms": 765,
+      "window_days": 10,
+      "regimes": {
+        "normal-trending": 171,
+        "low-trending": 191,
+        "high-ranging": 53,
+        "normal-ranging": 60,
+        "high-trending": 212,
+        "low-ranging": 78
+      },
+      "active": {
+        "id": "weighting@p20-r0.25_2-d30-h0-b0-q0.5-g0-v0",
+        "params": {
+          "prior": 20,
+          "weight_range": [
+            0.25,
+            2
+          ],
+          "days": 30,
+          "half_life_days": null,
+          "calibration_beta": 0,
+          "quorum_share": 0.5,
+          "regime_prior": null,
+          "high_vol_quorum_bonus": 0
+        },
+        "source": null,
+        "activated_at": "2026-12-05T11:07:00.000Z",
+        "change": "a reputation needs 20 decisive calls of sample before it moves (prior 20)"
+      },
+      "agents": [
+        {
+          "agent": "chronos_matrix",
+          "weight": 1.116,
+          "accuracy": 0.558,
+          "calibration": -0.15,
+          "decisive": 1639
+        },
+        {
+          "agent": "supertrend",
+          "weight": 1.097,
+          "accuracy": 0.548,
+          "calibration": -0.171,
+          "decisive": 1610
+        },
+        {
+          "agent": "prophet",
+          "weight": 1.042,
+          "accuracy": 0.521,
+          "calibration": -0.201,
+          "decisive": 1609
+        },
+        {
+          "agent": "fabio_amt",
+          "weight": 1.034,
+          "accuracy": 0.517,
+          "calibration": -0.206,
+          "decisive": 1574
+        },
+        {
+          "agent": "aegis_footprint",
+          "weight": 1.002,
+          "accuracy": 0.501,
+          "calibration": -0.216,
+          "decisive": 1561
+        },
+        {
+          "agent": "gabfx_price_action",
+          "weight": 0.993,
+          "accuracy": 0.497,
+          "calibration": -0.242,
+          "decisive": 1555
+        },
+        {
+          "agent": "tactical_muscles",
+          "weight": 0.858,
+          "accuracy": 0.429,
+          "calibration": -0.305,
+          "decisive": 1531
+        },
+        {
+          "agent": "order_blocks",
+          "weight": 0.857,
+          "accuracy": 0.429,
+          "calibration": -0.285,
+          "decisive": 1520
+        },
+        {
+          "agent": "kinetic_engine",
+          "weight": 0.791,
+          "accuracy": 0.396,
+          "calibration": -0.345,
+          "decisive": 1524
+        }
+      ],
+      "candidates": [
+        {
+          "id": "weighting@p20-r0.25_2-d30-h0-b1-q0.5-g0-v0",
+          "changed": "calibration_beta",
+          "change": "confidence calibration (Brier) moves the weight with strength 1",
+          "verdict": "not_better",
+          "discovery": {
+            "bars": 661,
+            "accuracy": 0.47,
+            "control_accuracy": 0.462,
+            "p_holm": 0.3744
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.453,
+            "control_accuracy": 0.421
+          }
+        },
+        {
+          "id": "weighting@p5-r0.25_2-d30-h0-b0-q0.5-g0-v0",
+          "changed": "prior",
+          "change": "a reputation needs 5 decisive calls of sample before it moves (prior 5)",
+          "verdict": "not_better",
+          "discovery": {
+            "bars": 661,
+            "accuracy": 0.462,
+            "control_accuracy": 0.462,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.421,
+            "control_accuracy": 0.421
+          }
+        },
+        {
+          "id": "weighting@p10-r0.25_2-d30-h0-b0-q0.5-g0-v0",
+          "changed": "prior",
+          "change": "a reputation needs 10 decisive calls of sample before it moves (prior 10)",
+          "verdict": "not_better",
+          "discovery": {
+            "bars": 661,
+            "accuracy": 0.462,
+            "control_accuracy": 0.462,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.421,
+            "control_accuracy": 0.421
+          }
+        },
+        {
+          "id": "weighting@p20-r0.5_1.5-d30-h0-b0-q0.5-g0-v0",
+          "changed": "weight_range",
+          "change": "weights kept within 0.5 to 1.5",
+          "verdict": "not_better",
+          "discovery": {
+            "bars": 661,
+            "accuracy": 0.462,
+            "control_accuracy": 0.462,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.421,
+            "control_accuracy": 0.421
+          }
+        },
+        {
+          "id": "weighting@p20-r0.1_3-d30-h0-b0-q0.5-g0-v0",
+          "changed": "weight_range",
+          "change": "weights kept within 0.1 to 3",
+          "verdict": "not_better",
+          "discovery": {
+            "bars": 661,
+            "accuracy": 0.462,
+            "control_accuracy": 0.462,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.421,
+            "control_accuracy": 0.421
+          }
+        },
+        {
+          "id": "weighting@p20-r0.25_2-d14-h0-b0-q0.5-g0-v0",
+          "changed": "days",
+          "change": "the track record covers 14 days",
+          "verdict": "not_better",
+          "discovery": {
+            "bars": 661,
+            "accuracy": 0.466,
+            "control_accuracy": 0.462,
+            "p_holm": 1
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.426,
+            "control_accuracy": 0.421
+          }
+        },
+        {
+          "id": "weighting@p20-r0.25_2-d60-h0-b0-q0.5-g0-v0",
+          "changed": "days",
+          "change": "the track record covers 60 days",
+          "verdict": "not_better",
+          "discovery": {
+            "bars": 661,
+            "accuracy": 0.459,
+            "control_accuracy": 0.462,
+            "p_holm": 1
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.432,
+            "control_accuracy": 0.421
+          }
+        },
+        {
+          "id": "weighting@p20-r0.25_2-d30-h7-b0-q0.5-g0-v0",
+          "changed": "half_life_days",
+          "change": "a call counts half after 7 days (half-life)",
+          "verdict": "not_better",
+          "discovery": {
+            "bars": 661,
+            "accuracy": 0.467,
+            "control_accuracy": 0.462,
+            "p_holm": 1
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.436,
+            "control_accuracy": 0.421
+          }
+        },
+        {
+          "id": "weighting@p20-r0.25_2-d30-h14-b0-q0.5-g0-v0",
+          "changed": "half_life_days",
+          "change": "a call counts half after 14 days (half-life)",
+          "verdict": "not_better",
+          "discovery": {
+            "bars": 661,
+            "accuracy": 0.466,
+            "control_accuracy": 0.462,
+            "p_holm": 1
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.426,
+            "control_accuracy": 0.421
+          }
+        },
+        {
+          "id": "weighting@p20-r0.25_2-d30-h0-b0.5-q0.5-g0-v0",
+          "changed": "calibration_beta",
+          "change": "confidence calibration (Brier) moves the weight with strength 0.5",
+          "verdict": "not_better",
+          "discovery": {
+            "bars": 661,
+            "accuracy": 0.464,
+            "control_accuracy": 0.462,
+            "p_holm": 1
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.442,
+            "control_accuracy": 0.421
+          }
+        },
+        {
+          "id": "weighting@p20-r0.25_2-d30-h0-b0-q0.55-g0-v0",
+          "changed": "quorum_share",
+          "change": "BUY or SELL needs more than 55% of the weight",
+          "verdict": "not_better",
+          "discovery": {
+            "bars": 661,
+            "accuracy": 0.412,
+            "control_accuracy": 0.462,
+            "p_holm": 1
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.4,
+            "control_accuracy": 0.421
+          }
+        },
+        {
+          "id": "weighting@p20-r0.25_2-d30-h0-b0-q0.6-g0-v0",
+          "changed": "quorum_share",
+          "change": "BUY or SELL needs more than 60% of the weight",
+          "verdict": "not_better",
+          "discovery": {
+            "bars": 661,
+            "accuracy": 0.364,
+            "control_accuracy": 0.462,
+            "p_holm": 1
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.375,
+            "control_accuracy": 0.421
+          }
+        },
+        {
+          "id": "weighting@p20-r0.25_2-d30-h0-b0-q0.5-g10-v0",
+          "changed": "regime_prior",
+          "change": "the weight follows the agent's record in the current volatility and trend regime (shrinkage 10)",
+          "verdict": "not_better",
+          "discovery": {
+            "bars": 661,
+            "accuracy": 0.47,
+            "control_accuracy": 0.462,
+            "p_holm": 1
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.457,
+            "control_accuracy": 0.421
+          }
+        },
+        {
+          "id": "weighting@p20-r0.25_2-d30-h0-b0-q0.5-g30-v0",
+          "changed": "regime_prior",
+          "change": "the weight follows the agent's record in the current volatility and trend regime (shrinkage 30)",
+          "verdict": "not_better",
+          "discovery": {
+            "bars": 661,
+            "accuracy": 0.467,
+            "control_accuracy": 0.462,
+            "p_holm": 1
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.463,
+            "control_accuracy": 0.421
+          }
+        },
+        {
+          "id": "weighting@p20-r0.25_2-d30-h0-b0-q0.5-g0-v0.05",
+          "changed": "high_vol_quorum_bonus",
+          "change": "in high volatility the quorum needs 5 points more",
+          "verdict": "not_better",
+          "discovery": {
+            "bars": 661,
+            "accuracy": 0.449,
+            "control_accuracy": 0.462,
+            "p_holm": 1
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.421,
+            "control_accuracy": 0.421
+          }
+        },
+        {
+          "id": "weighting@p20-r0.25_2-d30-h0-b0-q0.5-g0-v0.1",
+          "changed": "high_vol_quorum_bonus",
+          "change": "in high volatility the quorum needs 10 points more",
+          "verdict": "not_better",
+          "discovery": {
+            "bars": 661,
+            "accuracy": 0.434,
+            "control_accuracy": 0.462,
+            "p_holm": 1
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.411,
+            "control_accuracy": 0.421
+          }
+        }
+      ],
+      "reverse": {
+        "previous_id": "weighting@p10-r0.25_2-d30-h0-b0-q0.5-g0-v0",
+        "since": "2026-12-05T11:07:00.000Z",
+        "rooms": 440,
+        "p_value": null,
+        "previous_accuracy": 0.455,
+        "active_accuracy": 0.455
+      },
+      "history": [
+        {
+          "kind": "activated",
+          "from": "weighting@p10-r0.25_2-d30-h0-b0-q0.5-g0-v0",
+          "reason": "a reputation needs 20 decisive calls of sample before it moves (prior 20)",
+          "evidence": {
+            "p_holm": 0.018,
+            "accuracy": 0.566,
+            "control_accuracy": 0.541,
+            "holdout_accuracy": 0.552
+          },
+          "at": "2026-12-05T11:07:00.000Z",
+          "id": "weighting@p20-r0.25_2-d30-h0-b0-q0.5-g0-v0"
+        },
+        {
+          "kind": "rolled_back",
+          "from": "weighting@p10-r0.25_2-d30-h7-b0-q0.5-g0-v0",
+          "reason": "the previous weighting was right 38 times where the active one was wrong, against 21 (p 0.0182)",
+          "at": "2026-11-27T15:07:00.000Z",
+          "id": "weighting@p10-r0.25_2-d30-h0-b0-q0.5-g0-v0"
+        },
+        {
+          "kind": "activated",
+          "from": "weighting@p10-r0.25_2-d30-h0-b0-q0.5-g0-v0",
+          "reason": "a call counts half after 7 days (half-life)",
+          "evidence": {
+            "p_holm": 0.031,
+            "accuracy": 0.571,
+            "control_accuracy": 0.548,
+            "holdout_accuracy": 0.56
+          },
+          "at": "2026-11-20T09:07:00.000Z",
+          "id": "weighting@p10-r0.25_2-d30-h7-b0-q0.5-g0-v0"
+        }
+      ]
+    },
+    {
+      "timeframe": "1D",
+      "received_at": "2026-12-10T22:10:00.000Z",
+      "generated_at": "2026-12-10T22:09:57.000Z",
+      "mode": "auto",
+      "equation": "cryptophys.weighting.v3",
+      "rooms": 38,
+      "window_days": 365,
+      "regimes": {
+        "low-trending": 12,
+        "high-trending": 7,
+        "low-ranging": 9,
+        "normal-trending": 7,
+        "normal-ranging": 3
+      },
+      "active": {
+        "id": "weighting@p10-r0.25_2-d30-h0-b0-q0.5-g0-v0",
+        "params": {
+          "prior": 10,
+          "weight_range": [
+            0.25,
+            2
+          ],
+          "days": 30,
+          "half_life_days": null,
+          "calibration_beta": 0,
+          "quorum_share": 0.5,
+          "regime_prior": null,
+          "high_vol_quorum_bonus": 0
+        },
+        "source": null,
+        "activated_at": null,
+        "change": "none: the active weighting"
+      },
+      "agents": [
+        {
+          "agent": "macro_aether",
+          "weight": 1.182,
+          "accuracy": 0.591,
+          "calibration": 0.085,
+          "decisive": 12
+        },
+        {
+          "agent": "decision_matrix",
+          "weight": 1.167,
+          "accuracy": 0.583,
+          "calibration": -0.001,
+          "decisive": 14
+        },
+        {
+          "agent": "order_blocks",
+          "weight": 1.12,
+          "accuracy": 0.56,
+          "calibration": -0.096,
+          "decisive": 15
+        },
+        {
+          "agent": "gabfx_price_action",
+          "weight": 1.043,
+          "accuracy": 0.522,
+          "calibration": -0.07,
+          "decisive": 13
+        },
+        {
+          "agent": "prophet",
+          "weight": 1,
+          "accuracy": 0.5,
+          "calibration": -0.25,
+          "decisive": 10
+        },
+        {
+          "agent": "interstellar_eyes",
+          "weight": 1,
+          "accuracy": 0.5,
+          "calibration": -0.158,
+          "decisive": 14
+        },
+        {
+          "agent": "supertrend",
+          "weight": 0.909,
+          "accuracy": 0.455,
+          "calibration": -0.236,
+          "decisive": 12
+        }
+      ],
+      "candidates": [
+        {
+          "id": "weighting@p5-r0.25_2-d30-h0-b0-q0.5-g0-v0",
+          "changed": "prior",
+          "change": "a reputation needs 5 decisive calls of sample before it moves (prior 5)",
+          "verdict": "collecting",
+          "discovery": {
+            "bars": 0,
+            "accuracy": null,
+            "control_accuracy": null,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 34,
+            "required_bars": 100,
+            "complete": false,
+            "accuracy": 0.469,
+            "control_accuracy": 0.469
+          }
+        },
+        {
+          "id": "weighting@p20-r0.25_2-d30-h0-b0-q0.5-g0-v0",
+          "changed": "prior",
+          "change": "a reputation needs 20 decisive calls of sample before it moves (prior 20)",
+          "verdict": "collecting",
+          "discovery": {
+            "bars": 0,
+            "accuracy": null,
+            "control_accuracy": null,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 34,
+            "required_bars": 100,
+            "complete": false,
+            "accuracy": 0.469,
+            "control_accuracy": 0.469
+          }
+        },
+        {
+          "id": "weighting@p10-r0.5_1.5-d30-h0-b0-q0.5-g0-v0",
+          "changed": "weight_range",
+          "change": "weights kept within 0.5 to 1.5",
+          "verdict": "collecting",
+          "discovery": {
+            "bars": 0,
+            "accuracy": null,
+            "control_accuracy": null,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 34,
+            "required_bars": 100,
+            "complete": false,
+            "accuracy": 0.469,
+            "control_accuracy": 0.469
+          }
+        },
+        {
+          "id": "weighting@p10-r0.1_3-d30-h0-b0-q0.5-g0-v0",
+          "changed": "weight_range",
+          "change": "weights kept within 0.1 to 3",
+          "verdict": "collecting",
+          "discovery": {
+            "bars": 0,
+            "accuracy": null,
+            "control_accuracy": null,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 34,
+            "required_bars": 100,
+            "complete": false,
+            "accuracy": 0.469,
+            "control_accuracy": 0.469
+          }
+        },
+        {
+          "id": "weighting@p10-r0.25_2-d14-h0-b0-q0.5-g0-v0",
+          "changed": "days",
+          "change": "the track record covers 14 days",
+          "verdict": "collecting",
+          "discovery": {
+            "bars": 0,
+            "accuracy": null,
+            "control_accuracy": null,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 34,
+            "required_bars": 100,
+            "complete": false,
+            "accuracy": 0.438,
+            "control_accuracy": 0.469
+          }
+        },
+        {
+          "id": "weighting@p10-r0.25_2-d60-h0-b0-q0.5-g0-v0",
+          "changed": "days",
+          "change": "the track record covers 60 days",
+          "verdict": "collecting",
+          "discovery": {
+            "bars": 0,
+            "accuracy": null,
+            "control_accuracy": null,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 34,
+            "required_bars": 100,
+            "complete": false,
+            "accuracy": 0.469,
+            "control_accuracy": 0.469
+          }
+        },
+        {
+          "id": "weighting@p10-r0.25_2-d30-h7-b0-q0.5-g0-v0",
+          "changed": "half_life_days",
+          "change": "a call counts half after 7 days (half-life)",
+          "verdict": "collecting",
+          "discovery": {
+            "bars": 0,
+            "accuracy": null,
+            "control_accuracy": null,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 34,
+            "required_bars": 100,
+            "complete": false,
+            "accuracy": 0.469,
+            "control_accuracy": 0.469
+          }
+        },
+        {
+          "id": "weighting@p10-r0.25_2-d30-h14-b0-q0.5-g0-v0",
+          "changed": "half_life_days",
+          "change": "a call counts half after 14 days (half-life)",
+          "verdict": "collecting",
+          "discovery": {
+            "bars": 0,
+            "accuracy": null,
+            "control_accuracy": null,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 34,
+            "required_bars": 100,
+            "complete": false,
+            "accuracy": 0.469,
+            "control_accuracy": 0.469
+          }
+        },
+        {
+          "id": "weighting@p10-r0.25_2-d30-h0-b0.5-q0.5-g0-v0",
+          "changed": "calibration_beta",
+          "change": "confidence calibration (Brier) moves the weight with strength 0.5",
+          "verdict": "collecting",
+          "discovery": {
+            "bars": 0,
+            "accuracy": null,
+            "control_accuracy": null,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 34,
+            "required_bars": 100,
+            "complete": false,
+            "accuracy": 0.469,
+            "control_accuracy": 0.469
+          }
+        },
+        {
+          "id": "weighting@p10-r0.25_2-d30-h0-b1-q0.5-g0-v0",
+          "changed": "calibration_beta",
+          "change": "confidence calibration (Brier) moves the weight with strength 1",
+          "verdict": "collecting",
+          "discovery": {
+            "bars": 0,
+            "accuracy": null,
+            "control_accuracy": null,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 34,
+            "required_bars": 100,
+            "complete": false,
+            "accuracy": 0.452,
+            "control_accuracy": 0.469
+          }
+        },
+        {
+          "id": "weighting@p10-r0.25_2-d30-h0-b0-q0.55-g0-v0",
+          "changed": "quorum_share",
+          "change": "BUY or SELL needs more than 55% of the weight",
+          "verdict": "collecting",
+          "discovery": {
+            "bars": 0,
+            "accuracy": null,
+            "control_accuracy": null,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 34,
+            "required_bars": 100,
+            "complete": false,
+            "accuracy": 0.406,
+            "control_accuracy": 0.469
+          }
+        },
+        {
+          "id": "weighting@p10-r0.25_2-d30-h0-b0-q0.6-g0-v0",
+          "changed": "quorum_share",
+          "change": "BUY or SELL needs more than 60% of the weight",
+          "verdict": "collecting",
+          "discovery": {
+            "bars": 0,
+            "accuracy": null,
+            "control_accuracy": null,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 34,
+            "required_bars": 100,
+            "complete": false,
+            "accuracy": 0.364,
+            "control_accuracy": 0.469
+          }
+        },
+        {
+          "id": "weighting@p10-r0.25_2-d30-h0-b0-q0.5-g10-v0",
+          "changed": "regime_prior",
+          "change": "the weight follows the agent's record in the current volatility and trend regime (shrinkage 10)",
+          "verdict": "collecting",
+          "discovery": {
+            "bars": 0,
+            "accuracy": null,
+            "control_accuracy": null,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 34,
+            "required_bars": 100,
+            "complete": false,
+            "accuracy": 0.469,
+            "control_accuracy": 0.469
+          }
+        },
+        {
+          "id": "weighting@p10-r0.25_2-d30-h0-b0-q0.5-g30-v0",
+          "changed": "regime_prior",
+          "change": "the weight follows the agent's record in the current volatility and trend regime (shrinkage 30)",
+          "verdict": "collecting",
+          "discovery": {
+            "bars": 0,
+            "accuracy": null,
+            "control_accuracy": null,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 34,
+            "required_bars": 100,
+            "complete": false,
+            "accuracy": 0.469,
+            "control_accuracy": 0.469
+          }
+        },
+        {
+          "id": "weighting@p10-r0.25_2-d30-h0-b0-q0.5-g0-v0.05",
+          "changed": "high_vol_quorum_bonus",
+          "change": "in high volatility the quorum needs 5 points more",
+          "verdict": "collecting",
+          "discovery": {
+            "bars": 0,
+            "accuracy": null,
+            "control_accuracy": null,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 34,
+            "required_bars": 100,
+            "complete": false,
+            "accuracy": 0.469,
+            "control_accuracy": 0.469
+          }
+        },
+        {
+          "id": "weighting@p10-r0.25_2-d30-h0-b0-q0.5-g0-v0.1",
+          "changed": "high_vol_quorum_bonus",
+          "change": "in high volatility the quorum needs 10 points more",
+          "verdict": "collecting",
+          "discovery": {
+            "bars": 0,
+            "accuracy": null,
+            "control_accuracy": null,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 34,
+            "required_bars": 100,
+            "complete": false,
+            "accuracy": 0.438,
+            "control_accuracy": 0.469
+          }
+        }
+      ],
+      "reverse": null,
+      "history": []
+    },
+    {
+      "timeframe": "240",
+      "received_at": "2026-12-11T12:05:00.000Z",
+      "generated_at": "2026-12-11T12:04:57.000Z",
+      "mode": "auto",
+      "equation": "cryptophys.weighting.v3",
+      "rooms": 231,
+      "window_days": 90,
+      "regimes": {
+        "normal-ranging": 59,
+        "normal-trending": 37,
+        "high-ranging": 45,
+        "high-trending": 32,
+        "low-ranging": 21,
+        "low-trending": 37
+      },
+      "active": {
+        "id": "weighting@p10-r0.25_2-d30-h0-b0-q0.5-g0-v0",
+        "params": {
+          "prior": 10,
+          "weight_range": [
+            0.25,
+            2
+          ],
+          "days": 30,
+          "half_life_days": null,
+          "calibration_beta": 0,
+          "quorum_share": 0.5,
+          "regime_prior": null,
+          "high_vol_quorum_bonus": 0
+        },
+        "source": null,
+        "activated_at": null,
+        "change": "none: the active weighting"
+      },
+      "agents": [
+        {
+          "agent": "gabfx_price_action",
+          "weight": 1.345,
+          "accuracy": 0.673,
+          "calibration": 0.066,
+          "decisive": 103
+        },
+        {
+          "agent": "interstellar_eyes",
+          "weight": 1.243,
+          "accuracy": 0.621,
+          "calibration": -0.091,
+          "decisive": 93
+        },
+        {
+          "agent": "kinetic_engine",
+          "weight": 1.19,
+          "accuracy": 0.595,
+          "calibration": -0.088,
+          "decisive": 106
+        },
+        {
+          "agent": "macro_aether",
+          "weight": 1.113,
+          "accuracy": 0.557,
+          "calibration": -0.141,
+          "decisive": 96
+        },
+        {
+          "agent": "supertrend",
+          "weight": 1.075,
+          "accuracy": 0.538,
+          "calibration": -0.19,
+          "decisive": 96
+        },
+        {
+          "agent": "decision_matrix",
+          "weight": 0.972,
+          "accuracy": 0.486,
+          "calibration": -0.205,
+          "decisive": 99
+        },
+        {
+          "agent": "prophet",
+          "weight": 0.883,
+          "accuracy": 0.441,
+          "calibration": -0.27,
+          "decisive": 101
+        },
+        {
+          "agent": "order_blocks",
+          "weight": 0.8,
+          "accuracy": 0.4,
+          "calibration": -0.389,
+          "decisive": 90
+        }
+      ],
+      "candidates": [
+        {
+          "id": "weighting@p5-r0.25_2-d30-h0-b0-q0.5-g0-v0",
+          "changed": "prior",
+          "change": "a reputation needs 5 decisive calls of sample before it moves (prior 5)",
+          "verdict": "collecting",
+          "discovery": {
+            "bars": 127,
+            "accuracy": 0.534,
+            "control_accuracy": 0.534,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.642,
+            "control_accuracy": 0.642
+          }
+        },
+        {
+          "id": "weighting@p20-r0.25_2-d30-h0-b0-q0.5-g0-v0",
+          "changed": "prior",
+          "change": "a reputation needs 20 decisive calls of sample before it moves (prior 20)",
+          "verdict": "collecting",
+          "discovery": {
+            "bars": 127,
+            "accuracy": 0.534,
+            "control_accuracy": 0.534,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.638,
+            "control_accuracy": 0.642
+          }
+        },
+        {
+          "id": "weighting@p10-r0.5_1.5-d30-h0-b0-q0.5-g0-v0",
+          "changed": "weight_range",
+          "change": "weights kept within 0.5 to 1.5",
+          "verdict": "collecting",
+          "discovery": {
+            "bars": 127,
+            "accuracy": 0.534,
+            "control_accuracy": 0.534,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.642,
+            "control_accuracy": 0.642
+          }
+        },
+        {
+          "id": "weighting@p10-r0.1_3-d30-h0-b0-q0.5-g0-v0",
+          "changed": "weight_range",
+          "change": "weights kept within 0.1 to 3",
+          "verdict": "collecting",
+          "discovery": {
+            "bars": 127,
+            "accuracy": 0.534,
+            "control_accuracy": 0.534,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.642,
+            "control_accuracy": 0.642
+          }
+        },
+        {
+          "id": "weighting@p10-r0.25_2-d14-h0-b0-q0.5-g0-v0",
+          "changed": "days",
+          "change": "the track record covers 14 days",
+          "verdict": "collecting",
+          "discovery": {
+            "bars": 127,
+            "accuracy": 0.551,
+            "control_accuracy": 0.534,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.638,
+            "control_accuracy": 0.642
+          }
+        },
+        {
+          "id": "weighting@p10-r0.25_2-d60-h0-b0-q0.5-g0-v0",
+          "changed": "days",
+          "change": "the track record covers 60 days",
+          "verdict": "collecting",
+          "discovery": {
+            "bars": 127,
+            "accuracy": 0.534,
+            "control_accuracy": 0.534,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.653,
+            "control_accuracy": 0.642
+          }
+        },
+        {
+          "id": "weighting@p10-r0.25_2-d30-h7-b0-q0.5-g0-v0",
+          "changed": "half_life_days",
+          "change": "a call counts half after 7 days (half-life)",
+          "verdict": "collecting",
+          "discovery": {
+            "bars": 127,
+            "accuracy": 0.542,
+            "control_accuracy": 0.534,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.624,
+            "control_accuracy": 0.642
+          }
+        },
+        {
+          "id": "weighting@p10-r0.25_2-d30-h14-b0-q0.5-g0-v0",
+          "changed": "half_life_days",
+          "change": "a call counts half after 14 days (half-life)",
+          "verdict": "collecting",
+          "discovery": {
+            "bars": 127,
+            "accuracy": 0.546,
+            "control_accuracy": 0.534,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.638,
+            "control_accuracy": 0.642
+          }
+        },
+        {
+          "id": "weighting@p10-r0.25_2-d30-h0-b0.5-q0.5-g0-v0",
+          "changed": "calibration_beta",
+          "change": "confidence calibration (Brier) moves the weight with strength 0.5",
+          "verdict": "collecting",
+          "discovery": {
+            "bars": 127,
+            "accuracy": 0.542,
+            "control_accuracy": 0.534,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.66,
+            "control_accuracy": 0.642
+          }
+        },
+        {
+          "id": "weighting@p10-r0.25_2-d30-h0-b1-q0.5-g0-v0",
+          "changed": "calibration_beta",
+          "change": "confidence calibration (Brier) moves the weight with strength 1",
+          "verdict": "collecting",
+          "discovery": {
+            "bars": 127,
+            "accuracy": 0.542,
+            "control_accuracy": 0.534,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.656,
+            "control_accuracy": 0.642
+          }
+        },
+        {
+          "id": "weighting@p10-r0.25_2-d30-h0-b0-q0.55-g0-v0",
+          "changed": "quorum_share",
+          "change": "BUY or SELL needs more than 55% of the weight",
+          "verdict": "collecting",
+          "discovery": {
+            "bars": 127,
+            "accuracy": 0.483,
+            "control_accuracy": 0.534,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.557,
+            "control_accuracy": 0.642
+          }
+        },
+        {
+          "id": "weighting@p10-r0.25_2-d30-h0-b0-q0.6-g0-v0",
+          "changed": "quorum_share",
+          "change": "BUY or SELL needs more than 60% of the weight",
+          "verdict": "collecting",
+          "discovery": {
+            "bars": 127,
+            "accuracy": 0.418,
+            "control_accuracy": 0.534,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.465,
+            "control_accuracy": 0.642
+          }
+        },
+        {
+          "id": "weighting@p10-r0.25_2-d30-h0-b0-q0.5-g10-v0",
+          "changed": "regime_prior",
+          "change": "the weight follows the agent's record in the current volatility and trend regime (shrinkage 10)",
+          "verdict": "collecting",
+          "discovery": {
+            "bars": 127,
+            "accuracy": 0.526,
+            "control_accuracy": 0.534,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.634,
+            "control_accuracy": 0.642
+          }
+        },
+        {
+          "id": "weighting@p10-r0.25_2-d30-h0-b0-q0.5-g30-v0",
+          "changed": "regime_prior",
+          "change": "the weight follows the agent's record in the current volatility and trend regime (shrinkage 30)",
+          "verdict": "collecting",
+          "discovery": {
+            "bars": 127,
+            "accuracy": 0.538,
+            "control_accuracy": 0.534,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.634,
+            "control_accuracy": 0.642
+          }
+        },
+        {
+          "id": "weighting@p10-r0.25_2-d30-h0-b0-q0.5-g0-v0.05",
+          "changed": "high_vol_quorum_bonus",
+          "change": "in high volatility the quorum needs 5 points more",
+          "verdict": "collecting",
+          "discovery": {
+            "bars": 127,
+            "accuracy": 0.513,
+            "control_accuracy": 0.534,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.611,
+            "control_accuracy": 0.642
+          }
+        },
+        {
+          "id": "weighting@p10-r0.25_2-d30-h0-b0-q0.5-g0-v0.1",
+          "changed": "high_vol_quorum_bonus",
+          "change": "in high volatility the quorum needs 10 points more",
+          "verdict": "collecting",
+          "discovery": {
+            "bars": 127,
+            "accuracy": 0.496,
+            "control_accuracy": 0.534,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.583,
+            "control_accuracy": 0.642
+          }
+        }
+      ],
+      "reverse": null,
+      "history": []
+    },
+    {
+      "timeframe": "60",
+      "received_at": "2026-12-11T13:05:00.000Z",
+      "generated_at": "2026-12-11T13:04:57.000Z",
+      "mode": "auto",
+      "equation": "cryptophys.weighting.v3",
+      "rooms": 525,
+      "window_days": 30,
+      "regimes": {
+        "normal-trending": 100,
+        "low-trending": 81,
+        "high-ranging": 45,
+        "low-ranging": 89,
+        "normal-ranging": 117,
+        "high-trending": 93
+      },
+      "active": {
+        "id": "weighting@p10-r0.25_2-d30-h0-b0.5-q0.5-g0-v0",
+        "params": {
+          "prior": 10,
+          "weight_range": [
+            0.25,
+            2
+          ],
+          "days": 30,
+          "half_life_days": null,
+          "calibration_beta": 0.5,
+          "quorum_share": 0.5,
+          "regime_prior": null,
+          "high_vol_quorum_bonus": 0
+        },
+        "source": null,
+        "activated_at": "2026-12-06T10:07:00.000Z",
+        "change": "confidence calibration (Brier) moves the weight with strength 0.5"
+      },
+      "agents": [
+        {
+          "agent": "chronos_matrix",
+          "weight": 1.159,
+          "accuracy": 0.599,
+          "calibration": -0.065,
+          "decisive": 409
+        },
+        {
+          "agent": "macro_aether",
+          "weight": 1.123,
+          "accuracy": 0.601,
+          "calibration": -0.132,
+          "decisive": 401
+        },
+        {
+          "agent": "order_blocks",
+          "weight": 1.033,
+          "accuracy": 0.568,
+          "calibration": -0.18,
+          "decisive": 397
+        },
+        {
+          "agent": "prophet",
+          "weight": 1.032,
+          "accuracy": 0.559,
+          "calibration": -0.154,
+          "decisive": 389
+        },
+        {
+          "agent": "fabio_amt",
+          "weight": 1.022,
+          "accuracy": 0.56,
+          "calibration": -0.175,
+          "decisive": 383
+        },
+        {
+          "agent": "aegis_footprint",
+          "weight": 0.979,
+          "accuracy": 0.534,
+          "calibration": -0.168,
+          "decisive": 398
+        },
+        {
+          "agent": "supertrend",
+          "weight": 0.897,
+          "accuracy": 0.507,
+          "calibration": -0.229,
+          "decisive": 369
+        },
+        {
+          "agent": "interstellar_eyes",
+          "weight": 0.877,
+          "accuracy": 0.504,
+          "calibration": -0.259,
+          "decisive": 393
+        },
+        {
+          "agent": "tactical_muscles",
+          "weight": 0.839,
+          "accuracy": 0.476,
+          "calibration": -0.239,
+          "decisive": 393
+        },
+        {
+          "agent": "decision_matrix",
+          "weight": 0.72,
+          "accuracy": 0.427,
+          "calibration": -0.313,
+          "decisive": 374
+        },
+        {
+          "agent": "kinetic_engine",
+          "weight": 0.696,
+          "accuracy": 0.423,
+          "calibration": -0.354,
+          "decisive": 371
+        }
+      ],
+      "candidates": [
+        {
+          "id": "weighting@p5-r0.25_2-d30-h0-b0.5-q0.5-g0-v0",
+          "changed": "prior",
+          "change": "a reputation needs 5 decisive calls of sample before it moves (prior 5)",
+          "verdict": "not_better",
+          "discovery": {
+            "bars": 421,
+            "accuracy": 0.53,
+            "control_accuracy": 0.53,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.567,
+            "control_accuracy": 0.567
+          }
+        },
+        {
+          "id": "weighting@p20-r0.25_2-d30-h0-b0.5-q0.5-g0-v0",
+          "changed": "prior",
+          "change": "a reputation needs 20 decisive calls of sample before it moves (prior 20)",
+          "verdict": "not_better",
+          "discovery": {
+            "bars": 421,
+            "accuracy": 0.53,
+            "control_accuracy": 0.53,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.557,
+            "control_accuracy": 0.567
+          }
+        },
+        {
+          "id": "weighting@p10-r0.5_1.5-d30-h0-b0.5-q0.5-g0-v0",
+          "changed": "weight_range",
+          "change": "weights kept within 0.5 to 1.5",
+          "verdict": "not_better",
+          "discovery": {
+            "bars": 421,
+            "accuracy": 0.53,
+            "control_accuracy": 0.53,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.567,
+            "control_accuracy": 0.567
+          }
+        },
+        {
+          "id": "weighting@p10-r0.1_3-d30-h0-b0.5-q0.5-g0-v0",
+          "changed": "weight_range",
+          "change": "weights kept within 0.1 to 3",
+          "verdict": "not_better",
+          "discovery": {
+            "bars": 421,
+            "accuracy": 0.53,
+            "control_accuracy": 0.53,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.567,
+            "control_accuracy": 0.567
+          }
+        },
+        {
+          "id": "weighting@p10-r0.25_2-d14-h0-b0.5-q0.5-g0-v0",
+          "changed": "days",
+          "change": "the track record covers 14 days",
+          "verdict": "not_better",
+          "discovery": {
+            "bars": 421,
+            "accuracy": 0.52,
+            "control_accuracy": 0.53,
+            "p_holm": 1
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.567,
+            "control_accuracy": 0.567
+          }
+        },
+        {
+          "id": "weighting@p10-r0.25_2-d60-h0-b0.5-q0.5-g0-v0",
+          "changed": "days",
+          "change": "the track record covers 60 days",
+          "verdict": "not_better",
+          "discovery": {
+            "bars": 421,
+            "accuracy": 0.528,
+            "control_accuracy": 0.53,
+            "p_holm": 1
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.557,
+            "control_accuracy": 0.567
+          }
+        },
+        {
+          "id": "weighting@p10-r0.25_2-d30-h7-b0.5-q0.5-g0-v0",
+          "changed": "half_life_days",
+          "change": "a call counts half after 7 days (half-life)",
+          "verdict": "not_better",
+          "discovery": {
+            "bars": 421,
+            "accuracy": 0.518,
+            "control_accuracy": 0.53,
+            "p_holm": 1
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.567,
+            "control_accuracy": 0.567
+          }
+        },
+        {
+          "id": "weighting@p10-r0.25_2-d30-h14-b0.5-q0.5-g0-v0",
+          "changed": "half_life_days",
+          "change": "a call counts half after 14 days (half-life)",
+          "verdict": "not_better",
+          "discovery": {
+            "bars": 421,
+            "accuracy": 0.525,
+            "control_accuracy": 0.53,
+            "p_holm": 1
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.567,
+            "control_accuracy": 0.567
+          }
+        },
+        {
+          "id": "weighting@p10-r0.25_2-d30-h0-b0-q0.5-g0-v0",
+          "changed": "calibration_beta",
+          "change": "confidence calibration does not move the weight",
+          "verdict": "not_better",
+          "discovery": {
+            "bars": 421,
+            "accuracy": 0.532,
+            "control_accuracy": 0.53,
+            "p_holm": 1
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.557,
+            "control_accuracy": 0.567
+          }
+        },
+        {
+          "id": "weighting@p10-r0.25_2-d30-h0-b1-q0.5-g0-v0",
+          "changed": "calibration_beta",
+          "change": "confidence calibration (Brier) moves the weight with strength 1",
+          "verdict": "not_better",
+          "discovery": {
+            "bars": 421,
+            "accuracy": 0.527,
+            "control_accuracy": 0.53,
+            "p_holm": 1
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.567,
+            "control_accuracy": 0.567
+          }
+        },
+        {
+          "id": "weighting@p10-r0.25_2-d30-h0-b0.5-q0.55-g0-v0",
+          "changed": "quorum_share",
+          "change": "BUY or SELL needs more than 55% of the weight",
+          "verdict": "not_better",
+          "discovery": {
+            "bars": 421,
+            "accuracy": 0.486,
+            "control_accuracy": 0.53,
+            "p_holm": 1
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.485,
+            "control_accuracy": 0.567
+          }
+        },
+        {
+          "id": "weighting@p10-r0.25_2-d30-h0-b0.5-q0.6-g0-v0",
+          "changed": "quorum_share",
+          "change": "BUY or SELL needs more than 60% of the weight",
+          "verdict": "not_better",
+          "discovery": {
+            "bars": 421,
+            "accuracy": 0.435,
+            "control_accuracy": 0.53,
+            "p_holm": 1
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.394,
+            "control_accuracy": 0.567
+          }
+        },
+        {
+          "id": "weighting@p10-r0.25_2-d30-h0-b0.5-q0.5-g10-v0",
+          "changed": "regime_prior",
+          "change": "the weight follows the agent's record in the current volatility and trend regime (shrinkage 10)",
+          "verdict": "not_better",
+          "discovery": {
+            "bars": 421,
+            "accuracy": 0.533,
+            "control_accuracy": 0.53,
+            "p_holm": 1
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.592,
+            "control_accuracy": 0.567
+          }
+        },
+        {
+          "id": "weighting@p10-r0.25_2-d30-h0-b0.5-q0.5-g30-v0",
+          "changed": "regime_prior",
+          "change": "the weight follows the agent's record in the current volatility and trend regime (shrinkage 30)",
+          "verdict": "not_better",
+          "discovery": {
+            "bars": 421,
+            "accuracy": 0.537,
+            "control_accuracy": 0.53,
+            "p_holm": 1
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.582,
+            "control_accuracy": 0.567
+          }
+        },
+        {
+          "id": "weighting@p10-r0.25_2-d30-h0-b0.5-q0.5-g0-v0.05",
+          "changed": "high_vol_quorum_bonus",
+          "change": "in high volatility the quorum needs 5 points more",
+          "verdict": "not_better",
+          "discovery": {
+            "bars": 421,
+            "accuracy": 0.521,
+            "control_accuracy": 0.53,
+            "p_holm": 1
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.546,
+            "control_accuracy": 0.567
+          }
+        },
+        {
+          "id": "weighting@p10-r0.25_2-d30-h0-b0.5-q0.5-g0-v0.1",
+          "changed": "high_vol_quorum_bonus",
+          "change": "in high volatility the quorum needs 10 points more",
+          "verdict": "not_better",
+          "discovery": {
+            "bars": 421,
+            "accuracy": 0.511,
+            "control_accuracy": 0.53,
+            "p_holm": 1
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.526,
+            "control_accuracy": 0.567
+          }
+        }
+      ],
+      "reverse": {
+        "previous_id": "weighting@p10-r0.25_2-d30-h0-b0-q0.5-g0-v0",
+        "since": "2026-12-06T10:07:00.000Z",
+        "rooms": 107,
+        "p_value": 1,
+        "previous_accuracy": 0.544,
+        "active_accuracy": 0.553
+      },
+      "history": [
+        {
+          "kind": "activated",
+          "from": "weighting@p10-r0.25_2-d30-h0-b0-q0.5-g0-v0",
+          "reason": "confidence calibration (Brier) moves the weight with strength 0.5",
+          "evidence": {
+            "p_holm": 0.024,
+            "accuracy": 0.583,
+            "control_accuracy": 0.551,
+            "holdout_accuracy": 0.574
+          },
+          "at": "2026-12-06T10:07:00.000Z",
+          "id": "weighting@p10-r0.25_2-d30-h0-b0.5-q0.5-g0-v0"
+        }
+      ]
+    },
+    {
+      "timeframe": "engine",
+      "received_at": "2026-12-11T13:06:00.000Z",
+      "generated_at": "2026-12-11T13:05:57.000Z",
+      "mode": "auto",
+      "equation": "cryptophys.witness-tuning.v1",
+      "rooms": 1427,
+      "window_days": 21,
+      "regimes": null,
+      "active": {
+        "id": "ww:947b51d3",
+        "params": {
+          "D1": 0.1241,
+          "H4": 0.124,
+          "H1": 0.124,
+          "M15": 0.0931,
+          "NEWS": 0.0621,
+          "STRATEGY": 0.0621,
+          "KEY_LEVELS": 0.0323,
+          "REGIME": 0.0231,
+          "TREND_TF": 0.0231,
+          "MACRO_DRIVERS": 0.0543,
+          "SESSION": 0.0116,
+          "STRATEGY_AGENTS": 0.2018,
+          "MACRO_CALENDAR": 0.0184,
+          "TECH_STRUCTURE": 0.0092,
+          "TECH_LIQUIDITY": 0.0092,
+          "TECH_AMD": 0.0092,
+          "TECH_PATTERNS": 0.0092,
+          "TECH_HARMONICS": 0.0092
+        },
+        "source": "auto_tuned",
+        "activated_at": "2026-12-05T15:06:00.000Z",
+        "change": "strategy agents up from 13.5% to 20.2%, 4-hour room down from 13.5% to 12.4%, 1-hour room down from 13.5% to 12.4%, and 15 more rescaled"
+      },
+      "kind": "witness_weights",
+      "replay_fidelity": {
+        "checks": 2854,
+        "matched": 2807,
+        "share": 0.984
+      },
+      "control": {
+        "scored_rooms": 1424,
+        "accuracy": 0.535,
+        "entries_taken": 599
+      },
+      "agents": [],
+      "candidates": [
+        {
+          "id": "ww:b073b07f",
+          "changed": "D1",
+          "change": "daily room up from 12.4% to 18.6%",
+          "verdict": "not_better",
+          "params": {
+            "D1": 0.1862,
+            "H4": 0.1152,
+            "H1": 0.1152,
+            "M15": 0.0865,
+            "NEWS": 0.0577,
+            "STRATEGY": 0.0577,
+            "KEY_LEVELS": 0.03,
+            "REGIME": 0.0215,
+            "TREND_TF": 0.0215,
+            "MACRO_DRIVERS": 0.0505,
+            "SESSION": 0.0108,
+            "STRATEGY_AGENTS": 0.1876,
+            "MACRO_CALENDAR": 0.0171,
+            "TECH_STRUCTURE": 0.0085,
+            "TECH_LIQUIDITY": 0.0085,
+            "TECH_AMD": 0.0085,
+            "TECH_PATTERNS": 0.0085,
+            "TECH_HARMONICS": 0.0085
+          },
+          "same_rooms": 1424,
+          "differing_decisions": 33,
+          "discovery": {
+            "bars": 1324,
+            "accuracy": 0.529,
+            "control_accuracy": 0.528,
+            "p_holm": 1
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.62,
+            "control_accuracy": 0.62
+          }
+        },
+        {
+          "id": "ww:6c7e235c",
+          "changed": "D1",
+          "change": "daily room down from 12.4% to 8.3%",
+          "verdict": "not_better",
+          "params": {
+            "D1": 0.0827,
+            "H4": 0.1299,
+            "H1": 0.1299,
+            "M15": 0.0975,
+            "NEWS": 0.065,
+            "STRATEGY": 0.065,
+            "KEY_LEVELS": 0.0338,
+            "REGIME": 0.0242,
+            "TREND_TF": 0.0242,
+            "MACRO_DRIVERS": 0.0569,
+            "SESSION": 0.0121,
+            "STRATEGY_AGENTS": 0.2115,
+            "MACRO_CALENDAR": 0.0193,
+            "TECH_STRUCTURE": 0.0096,
+            "TECH_LIQUIDITY": 0.0096,
+            "TECH_AMD": 0.0096,
+            "TECH_PATTERNS": 0.0096,
+            "TECH_HARMONICS": 0.0096
+          },
+          "same_rooms": 1424,
+          "differing_decisions": 17,
+          "discovery": {
+            "bars": 1324,
+            "accuracy": 0.531,
+            "control_accuracy": 0.528,
+            "p_holm": 1
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.62,
+            "control_accuracy": 0.62
+          }
+        },
+        {
+          "id": "ww:2d155cd3",
+          "changed": "H4",
+          "change": "4-hour room up from 12.4% to 18.6%",
+          "verdict": "not_better",
+          "params": {
+            "D1": 0.1153,
+            "H4": 0.186,
+            "H1": 0.1152,
+            "M15": 0.0865,
+            "NEWS": 0.0577,
+            "STRATEGY": 0.0577,
+            "KEY_LEVELS": 0.03,
+            "REGIME": 0.0215,
+            "TREND_TF": 0.0215,
+            "MACRO_DRIVERS": 0.0505,
+            "SESSION": 0.0108,
+            "STRATEGY_AGENTS": 0.1877,
+            "MACRO_CALENDAR": 0.0171,
+            "TECH_STRUCTURE": 0.0085,
+            "TECH_LIQUIDITY": 0.0085,
+            "TECH_AMD": 0.0085,
+            "TECH_PATTERNS": 0.0085,
+            "TECH_HARMONICS": 0.0085
+          },
+          "same_rooms": 1424,
+          "differing_decisions": 21,
+          "discovery": {
+            "bars": 1324,
+            "accuracy": 0.53,
+            "control_accuracy": 0.528,
+            "p_holm": 1
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.615,
+            "control_accuracy": 0.62
+          }
+        },
+        {
+          "id": "ww:972301a0",
+          "changed": "H4",
+          "change": "4-hour room down from 12.4% to 8.3%",
+          "verdict": "not_better",
+          "params": {
+            "D1": 0.13,
+            "H4": 0.0827,
+            "H1": 0.1299,
+            "M15": 0.0975,
+            "NEWS": 0.065,
+            "STRATEGY": 0.065,
+            "KEY_LEVELS": 0.0338,
+            "REGIME": 0.0242,
+            "TREND_TF": 0.0242,
+            "MACRO_DRIVERS": 0.0569,
+            "SESSION": 0.0121,
+            "STRATEGY_AGENTS": 0.2114,
+            "MACRO_CALENDAR": 0.0193,
+            "TECH_STRUCTURE": 0.0096,
+            "TECH_LIQUIDITY": 0.0096,
+            "TECH_AMD": 0.0096,
+            "TECH_PATTERNS": 0.0096,
+            "TECH_HARMONICS": 0.0096
+          },
+          "same_rooms": 1424,
+          "differing_decisions": 22,
+          "discovery": {
+            "bars": 1324,
+            "accuracy": 0.528,
+            "control_accuracy": 0.528,
+            "p_holm": 1
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.62,
+            "control_accuracy": 0.62
+          }
+        },
+        {
+          "id": "ww:e9698093",
+          "changed": "H1",
+          "change": "1-hour room up from 12.4% to 18.6%",
+          "verdict": "not_better",
+          "params": {
+            "D1": 0.1153,
+            "H4": 0.1152,
+            "H1": 0.186,
+            "M15": 0.0865,
+            "NEWS": 0.0577,
+            "STRATEGY": 0.0577,
+            "KEY_LEVELS": 0.03,
+            "REGIME": 0.0215,
+            "TREND_TF": 0.0215,
+            "MACRO_DRIVERS": 0.0505,
+            "SESSION": 0.0108,
+            "STRATEGY_AGENTS": 0.1877,
+            "MACRO_CALENDAR": 0.0171,
+            "TECH_STRUCTURE": 0.0085,
+            "TECH_LIQUIDITY": 0.0085,
+            "TECH_AMD": 0.0085,
+            "TECH_PATTERNS": 0.0085,
+            "TECH_HARMONICS": 0.0085
+          },
+          "same_rooms": 1424,
+          "differing_decisions": 30,
+          "discovery": {
+            "bars": 1324,
+            "accuracy": 0.529,
+            "control_accuracy": 0.528,
+            "p_holm": 1
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.633,
+            "control_accuracy": 0.62
+          }
+        },
+        {
+          "id": "ww:0ca9d486",
+          "changed": "H1",
+          "change": "1-hour room down from 12.4% to 8.3%",
+          "verdict": "not_better",
+          "params": {
+            "D1": 0.13,
+            "H4": 0.1299,
+            "H1": 0.0827,
+            "M15": 0.0975,
+            "NEWS": 0.065,
+            "STRATEGY": 0.065,
+            "KEY_LEVELS": 0.0338,
+            "REGIME": 0.0242,
+            "TREND_TF": 0.0242,
+            "MACRO_DRIVERS": 0.0569,
+            "SESSION": 0.0121,
+            "STRATEGY_AGENTS": 0.2114,
+            "MACRO_CALENDAR": 0.0193,
+            "TECH_STRUCTURE": 0.0096,
+            "TECH_LIQUIDITY": 0.0096,
+            "TECH_AMD": 0.0096,
+            "TECH_PATTERNS": 0.0096,
+            "TECH_HARMONICS": 0.0096
+          },
+          "same_rooms": 1424,
+          "differing_decisions": 21,
+          "discovery": {
+            "bars": 1324,
+            "accuracy": 0.531,
+            "control_accuracy": 0.528,
+            "p_holm": 1
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.615,
+            "control_accuracy": 0.62
+          }
+        },
+        {
+          "id": "ww:2d6354df",
+          "changed": "M15",
+          "change": "15-minute room up from 9.3% to 14%",
+          "verdict": "not_better",
+          "params": {
+            "D1": 0.1177,
+            "H4": 0.1176,
+            "H1": 0.1176,
+            "M15": 0.1397,
+            "NEWS": 0.0589,
+            "STRATEGY": 0.0589,
+            "KEY_LEVELS": 0.0306,
+            "REGIME": 0.0219,
+            "TREND_TF": 0.0219,
+            "MACRO_DRIVERS": 0.0515,
+            "SESSION": 0.011,
+            "STRATEGY_AGENTS": 0.1917,
+            "MACRO_CALENDAR": 0.0175,
+            "TECH_STRUCTURE": 0.0087,
+            "TECH_LIQUIDITY": 0.0087,
+            "TECH_AMD": 0.0087,
+            "TECH_PATTERNS": 0.0087,
+            "TECH_HARMONICS": 0.0087
+          },
+          "same_rooms": 1424,
+          "differing_decisions": 22,
+          "discovery": {
+            "bars": 1324,
+            "accuracy": 0.532,
+            "control_accuracy": 0.528,
+            "p_holm": 1
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.62,
+            "control_accuracy": 0.62
+          }
+        },
+        {
+          "id": "ww:47cd56b1",
+          "changed": "M15",
+          "change": "15-minute room down from 9.3% to 6.2%",
+          "verdict": "not_better",
+          "params": {
+            "D1": 0.1283,
+            "H4": 0.1282,
+            "H1": 0.1282,
+            "M15": 0.0621,
+            "NEWS": 0.0642,
+            "STRATEGY": 0.0642,
+            "KEY_LEVELS": 0.0334,
+            "REGIME": 0.0239,
+            "TREND_TF": 0.0239,
+            "MACRO_DRIVERS": 0.0562,
+            "SESSION": 0.012,
+            "STRATEGY_AGENTS": 0.2089,
+            "MACRO_CALENDAR": 0.019,
+            "TECH_STRUCTURE": 0.0095,
+            "TECH_LIQUIDITY": 0.0095,
+            "TECH_AMD": 0.0095,
+            "TECH_PATTERNS": 0.0095,
+            "TECH_HARMONICS": 0.0095
+          },
+          "same_rooms": 1424,
+          "differing_decisions": 22,
+          "discovery": {
+            "bars": 1324,
+            "accuracy": 0.528,
+            "control_accuracy": 0.528,
+            "p_holm": 1
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.615,
+            "control_accuracy": 0.62
+          }
+        },
+        {
+          "id": "ww:51e05755",
+          "changed": "NEWS",
+          "change": "News Daily up from 6.2% to 9.3%",
+          "verdict": "not_better",
+          "params": {
+            "D1": 0.12,
+            "H4": 0.1199,
+            "H1": 0.1199,
+            "M15": 0.09,
+            "NEWS": 0.0932,
+            "STRATEGY": 0.06,
+            "KEY_LEVELS": 0.0312,
+            "REGIME": 0.0223,
+            "TREND_TF": 0.0223,
+            "MACRO_DRIVERS": 0.0525,
+            "SESSION": 0.0112,
+            "STRATEGY_AGENTS": 0.1952,
+            "MACRO_CALENDAR": 0.0178,
+            "TECH_STRUCTURE": 0.0089,
+            "TECH_LIQUIDITY": 0.0089,
+            "TECH_AMD": 0.0089,
+            "TECH_PATTERNS": 0.0089,
+            "TECH_HARMONICS": 0.0089
+          },
+          "same_rooms": 1424,
+          "differing_decisions": 17,
+          "discovery": {
+            "bars": 1324,
+            "accuracy": 0.532,
+            "control_accuracy": 0.528,
+            "p_holm": 1
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.62,
+            "control_accuracy": 0.62
+          }
+        },
+        {
+          "id": "ww:ad5bec6e",
+          "changed": "NEWS",
+          "change": "News Daily down from 6.2% to 4.1%",
+          "verdict": "not_better",
+          "params": {
+            "D1": 0.1268,
+            "H4": 0.1267,
+            "H1": 0.1267,
+            "M15": 0.0952,
+            "NEWS": 0.0414,
+            "STRATEGY": 0.0635,
+            "KEY_LEVELS": 0.033,
+            "REGIME": 0.0236,
+            "TREND_TF": 0.0236,
+            "MACRO_DRIVERS": 0.0555,
+            "SESSION": 0.0119,
+            "STRATEGY_AGENTS": 0.2063,
+            "MACRO_CALENDAR": 0.0188,
+            "TECH_STRUCTURE": 0.0094,
+            "TECH_LIQUIDITY": 0.0094,
+            "TECH_AMD": 0.0094,
+            "TECH_PATTERNS": 0.0094,
+            "TECH_HARMONICS": 0.0094
+          },
+          "same_rooms": 1424,
+          "differing_decisions": 10,
+          "discovery": {
+            "bars": 1324,
+            "accuracy": 0.526,
+            "control_accuracy": 0.528,
+            "p_holm": 1
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.625,
+            "control_accuracy": 0.62
+          }
+        },
+        {
+          "id": "ww:bb78e5e9",
+          "changed": "STRATEGY",
+          "change": "strategy engine up from 6.2% to 9.3%",
+          "verdict": "not_better",
+          "params": {
+            "D1": 0.12,
+            "H4": 0.1199,
+            "H1": 0.1199,
+            "M15": 0.09,
+            "NEWS": 0.06,
+            "STRATEGY": 0.0932,
+            "KEY_LEVELS": 0.0312,
+            "REGIME": 0.0223,
+            "TREND_TF": 0.0223,
+            "MACRO_DRIVERS": 0.0525,
+            "SESSION": 0.0112,
+            "STRATEGY_AGENTS": 0.1952,
+            "MACRO_CALENDAR": 0.0178,
+            "TECH_STRUCTURE": 0.0089,
+            "TECH_LIQUIDITY": 0.0089,
+            "TECH_AMD": 0.0089,
+            "TECH_PATTERNS": 0.0089,
+            "TECH_HARMONICS": 0.0089
+          },
+          "same_rooms": 1424,
+          "differing_decisions": 3,
+          "discovery": {
+            "bars": 1324,
+            "accuracy": 0.528,
+            "control_accuracy": 0.528,
+            "p_holm": 1
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.62,
+            "control_accuracy": 0.62
+          }
+        },
+        {
+          "id": "ww:d4e68c96",
+          "changed": "STRATEGY",
+          "change": "strategy engine down from 6.2% to 4.1%",
+          "verdict": "not_better",
+          "params": {
+            "D1": 0.1268,
+            "H4": 0.1267,
+            "H1": 0.1267,
+            "M15": 0.0952,
+            "NEWS": 0.0635,
+            "STRATEGY": 0.0414,
+            "KEY_LEVELS": 0.033,
+            "REGIME": 0.0236,
+            "TREND_TF": 0.0236,
+            "MACRO_DRIVERS": 0.0555,
+            "SESSION": 0.0119,
+            "STRATEGY_AGENTS": 0.2063,
+            "MACRO_CALENDAR": 0.0188,
+            "TECH_STRUCTURE": 0.0094,
+            "TECH_LIQUIDITY": 0.0094,
+            "TECH_AMD": 0.0094,
+            "TECH_PATTERNS": 0.0094,
+            "TECH_HARMONICS": 0.0094
+          },
+          "same_rooms": 1424,
+          "differing_decisions": 5,
+          "discovery": {
+            "bars": 1324,
+            "accuracy": 0.53,
+            "control_accuracy": 0.528,
+            "p_holm": 1
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.62,
+            "control_accuracy": 0.62
+          }
+        },
+        {
+          "id": "ww:a1552936",
+          "changed": "KEY_LEVELS",
+          "change": "key levels up from 3.2% to 4.9%",
+          "verdict": "not_better",
+          "params": {
+            "D1": 0.122,
+            "H4": 0.1219,
+            "H1": 0.1219,
+            "M15": 0.0915,
+            "NEWS": 0.0611,
+            "STRATEGY": 0.0611,
+            "KEY_LEVELS": 0.0485,
+            "REGIME": 0.0227,
+            "TREND_TF": 0.0227,
+            "MACRO_DRIVERS": 0.0534,
+            "SESSION": 0.0114,
+            "STRATEGY_AGENTS": 0.1987,
+            "MACRO_CALENDAR": 0.0181,
+            "TECH_STRUCTURE": 0.009,
+            "TECH_LIQUIDITY": 0.009,
+            "TECH_AMD": 0.009,
+            "TECH_PATTERNS": 0.009,
+            "TECH_HARMONICS": 0.009
+          },
+          "same_rooms": 1424,
+          "differing_decisions": 5,
+          "discovery": {
+            "bars": 1324,
+            "accuracy": 0.529,
+            "control_accuracy": 0.528,
+            "p_holm": 1
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.62,
+            "control_accuracy": 0.62
+          }
+        },
+        {
+          "id": "ww:5c541a96",
+          "changed": "KEY_LEVELS",
+          "change": "key levels down from 3.2% to 2.2%",
+          "verdict": "not_better",
+          "params": {
+            "D1": 0.1255,
+            "H4": 0.1254,
+            "H1": 0.1254,
+            "M15": 0.0941,
+            "NEWS": 0.0628,
+            "STRATEGY": 0.0628,
+            "KEY_LEVELS": 0.0215,
+            "REGIME": 0.0234,
+            "TREND_TF": 0.0234,
+            "MACRO_DRIVERS": 0.0549,
+            "SESSION": 0.0117,
+            "STRATEGY_AGENTS": 0.204,
+            "MACRO_CALENDAR": 0.0186,
+            "TECH_STRUCTURE": 0.0093,
+            "TECH_LIQUIDITY": 0.0093,
+            "TECH_AMD": 0.0093,
+            "TECH_PATTERNS": 0.0093,
+            "TECH_HARMONICS": 0.0093
+          },
+          "same_rooms": 1424,
+          "differing_decisions": 7,
+          "discovery": {
+            "bars": 1324,
+            "accuracy": 0.529,
+            "control_accuracy": 0.528,
+            "p_holm": 1
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.62,
+            "control_accuracy": 0.62
+          }
+        },
+        {
+          "id": "ww:a27672fb",
+          "changed": "REGIME",
+          "change": "regime up from 2.3% to 3.5%",
+          "verdict": "not_better",
+          "params": {
+            "D1": 0.1226,
+            "H4": 0.1225,
+            "H1": 0.1225,
+            "M15": 0.092,
+            "NEWS": 0.0614,
+            "STRATEGY": 0.0614,
+            "KEY_LEVELS": 0.0319,
+            "REGIME": 0.0347,
+            "TREND_TF": 0.0228,
+            "MACRO_DRIVERS": 0.0537,
+            "SESSION": 0.0115,
+            "STRATEGY_AGENTS": 0.1993,
+            "MACRO_CALENDAR": 0.0182,
+            "TECH_STRUCTURE": 0.0091,
+            "TECH_LIQUIDITY": 0.0091,
+            "TECH_AMD": 0.0091,
+            "TECH_PATTERNS": 0.0091,
+            "TECH_HARMONICS": 0.0091
+          },
+          "same_rooms": 1424,
+          "differing_decisions": 8,
+          "discovery": {
+            "bars": 1324,
+            "accuracy": 0.529,
+            "control_accuracy": 0.528,
+            "p_holm": 1
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.62,
+            "control_accuracy": 0.62
+          }
+        },
+        {
+          "id": "ww:77131297",
+          "changed": "REGIME",
+          "change": "regime down from 2.3% to 1.5%",
+          "verdict": "not_better",
+          "params": {
+            "D1": 0.1251,
+            "H4": 0.125,
+            "H1": 0.125,
+            "M15": 0.0938,
+            "NEWS": 0.0626,
+            "STRATEGY": 0.0626,
+            "KEY_LEVELS": 0.0326,
+            "REGIME": 0.0154,
+            "TREND_TF": 0.0233,
+            "MACRO_DRIVERS": 0.0547,
+            "SESSION": 0.0117,
+            "STRATEGY_AGENTS": 0.2032,
+            "MACRO_CALENDAR": 0.0185,
+            "TECH_STRUCTURE": 0.0093,
+            "TECH_LIQUIDITY": 0.0093,
+            "TECH_AMD": 0.0093,
+            "TECH_PATTERNS": 0.0093,
+            "TECH_HARMONICS": 0.0093
+          },
+          "same_rooms": 1424,
+          "differing_decisions": 2,
+          "discovery": {
+            "bars": 1324,
+            "accuracy": 0.527,
+            "control_accuracy": 0.528,
+            "p_holm": 1
+          },
+          "holdout": {
+            "bars": 100,
+            "required_bars": 100,
+            "complete": true,
+            "accuracy": 0.62,
+            "control_accuracy": 0.62
+          }
+        }
+      ],
+      "reverse": {
+        "previous_id": "ww:9bdce175",
+        "since": "2026-12-05T15:06:00.000Z",
+        "rooms": 440,
+        "p_value": 0.5,
+        "previous_accuracy": 0.537,
+        "active_accuracy": 0.538
+      },
+      "history": [
+        {
+          "kind": "activated",
+          "from": "ww:9bdce175",
+          "reason": "strategy agents up from 13.5% to 20.2%",
+          "evidence": {
+            "p_holm": 0.022,
+            "accuracy": 0.561,
+            "control_accuracy": 0.537,
+            "holdout_accuracy": 0.556
+          },
+          "at": "2026-12-05T15:06:00.000Z",
+          "id": "ww:947b51d3"
+        },
+        {
+          "kind": "rolled_back",
+          "from": "ww:aebe4206",
+          "reason": "the previous weights were right 31 times where the active ones were wrong, against 14 (p 0.008)",
+          "at": "2026-11-28T16:06:00.000Z",
+          "id": "ww:9bdce175"
+        },
+        {
+          "kind": "activated",
+          "from": "ww:9bdce175",
+          "reason": "1-hour room down from 13.5% to 9%",
+          "evidence": {
+            "p_holm": 0.036,
+            "accuracy": 0.552,
+            "control_accuracy": 0.531,
+            "holdout_accuracy": 0.547
+          },
+          "at": "2026-11-21T13:06:00.000Z",
+          "id": "ww:aebe4206"
+        }
+      ]
+    }
+  ],
+  "execution": null,
+  "model": null,
+  "doctrine": {
+    "version": "aether.canon.doctrine.v2",
+    "audited": "2026-11-11",
+    "rules": [
+      {
+        "id": "execution_boundary",
+        "class": "constitutional",
+        "rule": "No Worker places an order or reads a broker credential. Trades run only on the owner's own MetaTrader 5 terminal, at most 2% of equity per trade; a real account needs the typed LIVE arm.",
+        "canon_rule": "No Worker places an order or reads a broker credential. Trades run only on the owner's own MetaTrader 5 terminal, at most 2% of equity per trade; a real account needs the typed LIVE arm.",
+        "anchors": [
+          {
+            "fact": "omega.risk_pct_max",
+            "format": "num",
+            "value": 2,
+            "canon_value": 2
+          },
+          {
+            "fact": "omega.live_arm_required",
+            "format": "bool",
+            "value": true,
+            "canon_value": true
+          }
+        ],
+        "source": "xauusd AGENTS.md rule 8; docs/SSOT.md",
+        "since": "2026-10",
+        "updated": "2026-11-11",
+        "amended": null
+      },
+      {
+        "id": "no_levels_to_kernel",
+        "class": "constitutional",
+        "rule": "Reports to the kernel and decision cards to Aether never carry a price level, a size or order wording.",
+        "canon_rule": "Reports to the kernel and decision cards to Aether never carry a price level, a size or order wording.",
+        "anchors": [],
+        "source": "xauusd docs/SSOT.md §2",
+        "since": "2026-11-05",
+        "updated": "2026-11-11",
+        "amended": null
+      },
+      {
+        "id": "kernel_rules",
+        "class": "constitutional",
+        "rule": "Kernel calls use RPC Service Bindings without shared secrets; reports are info or warning, never critical; a denial is final.",
+        "canon_rule": "Kernel calls use RPC Service Bindings without shared secrets; reports are info or warning, never critical; a denial is final.",
+        "anchors": [],
+        "source": "xauusd AGENTS.md rule 7",
+        "since": "2026-11",
+        "updated": null,
+        "amended": null
+      },
+      {
+        "id": "parity_trust_only",
+        "class": "constitutional",
+        "rule": "Local engine trust comes only from the parity registry: 24 consecutive candles that match TradingView. Nothing is marked verified by hand.",
+        "canon_rule": "Local engine trust comes only from the parity registry: 24 consecutive candles that match TradingView. Nothing is marked verified by hand.",
+        "anchors": [
+          {
+            "fact": "parity.approval_candles",
+            "format": "num",
+            "value": 24,
+            "canon_value": 24
+          },
+          {
+            "fact": "lanes.indicator_source",
+            "format": "text",
+            "value": "local",
+            "canon_value": "local"
+          }
+        ],
+        "source": "xauusd AGENTS.md rule 6",
+        "since": "2026-10",
+        "updated": "2026-11-11",
+        "amended": null
+      },
+      {
+        "id": "fail_closed_wait",
+        "class": "constitutional",
+        "rule": "Missing evidence means WAIT, never a guess. A failed guardrail or a closed market is always WAIT.",
+        "canon_rule": "Missing evidence means WAIT, never a guess. A failed guardrail or a closed market is always WAIT.",
+        "anchors": [],
+        "source": "xauusd docs/SSOT.md, Decision Engine",
+        "since": "2026-10",
+        "updated": "2026-11-11",
+        "amended": null
+      },
+      {
+        "id": "learned_is_not_canon",
+        "class": "constitutional",
+        "rule": "Learned knowledge is labelled as learned, cites its evidence and never redefines a canon field or rule.",
+        "canon_rule": "Learned knowledge is labelled as learned, cites its evidence and never redefines a canon field or rule.",
+        "anchors": [],
+        "source": "RFC_AETHER_KNOWLEDGE_GUARDIAN §0.4",
+        "since": "2026-11-07",
+        "updated": "2026-11-11",
+        "amended": null
+      },
+      {
+        "id": "promotion_by_owner",
+        "class": "constitutional",
+        "rule": "No engine parameter, prompt or knowledge item is promoted automatically: candidates run in shadow and the owner approves a promotion PR.",
+        "canon_rule": "No engine parameter, prompt or knowledge item is promoted automatically: candidates run in shadow and the owner approves a promotion PR.",
+        "anchors": [],
+        "source": "RFC_AETHER_KNOWLEDGE_GUARDIAN §9",
+        "since": "2026-11-05",
+        "updated": "2026-11-11",
+        "amended": null
+      },
+      {
+        "id": "doctrine_protocol",
+        "class": "constitutional",
+        "rule": "The Knowledge Council checks every anchored fact against the running system daily; a drift measured twice goes to Cerebrum, which votes and executes.",
+        "canon_rule": "The Knowledge Council checks every anchored fact against the running system daily; a drift measured twice goes to Cerebrum, which votes and executes.",
+        "anchors": [],
+        "source": "owner decision 2026-11-11",
+        "since": "2026-11-11",
+        "updated": null,
+        "amended": null
+      },
+      {
+        "id": "decision_engine_ssot",
+        "class": "operational",
+        "rule": "The Decision Engine is the single decision: at every 15m close one council weighs the witnesses inside guardrails it cannot break. No card weighs more than 0.28.",
+        "canon_rule": "The Decision Engine is the single decision: at every 15m close one council weighs the witnesses inside guardrails it cannot break. No card weighs more than 0.28.",
+        "anchors": [
+          {
+            "fact": "decision.engine_enabled",
+            "format": "bool",
+            "value": true,
+            "canon_value": true
+          },
+          {
+            "fact": "decision.cadence",
+            "format": "text",
+            "value": "15m",
+            "canon_value": "15m"
+          },
+          {
+            "fact": "decision.guardrails",
+            "format": "list",
+            "value": [
+              "market_open",
+              "fresh",
+              "quorum",
+              "no_veto",
+              "levels",
+              "reward",
+              "room",
+              "confidence"
+            ],
+            "canon_value": [
+              "market_open",
+              "fresh",
+              "quorum",
+              "no_veto",
+              "levels",
+              "reward",
+              "room",
+              "confidence"
+            ]
+          }
+        ],
+        "source": "xauusd src/decision-engine.mjs",
+        "since": "2026-11-09",
+        "updated": "2026-11-13",
+        "amended": null
+      },
+      {
+        "id": "engine_thresholds",
+        "class": "operational",
+        "rule": "A BUY or SELL needs more than the mode's quorum of witness weight (intraday 50%), a plan paying at least 1.5R, room to move and a confidence of at least 0.4.",
+        "canon_rule": "A BUY or SELL needs more than the mode's quorum of witness weight (intraday 50%), a plan paying at least 1.5R, room to move and a confidence of at least 0.4.",
+        "anchors": [
+          {
+            "fact": "decision.quorum_min_scalp",
+            "format": "pct",
+            "value": 0.45,
+            "canon_value": 0.45
+          },
+          {
+            "fact": "decision.quorum_min_intraday",
+            "format": "pct",
+            "value": 0.5,
+            "canon_value": 0.5
+          },
+          {
+            "fact": "decision.quorum_min_swing",
+            "format": "pct",
+            "value": 0.6,
+            "canon_value": 0.6
+          },
+          {
+            "fact": "decision.quorum_min_range",
+            "format": "pct",
+            "value": 0.5,
+            "canon_value": 0.5
+          },
+          {
+            "fact": "decision.min_rrr_intraday",
+            "format": "num",
+            "value": 1.5,
+            "canon_value": 1.5
+          },
+          {
+            "fact": "decision.min_confidence",
+            "format": "num",
+            "value": 0.4,
+            "canon_value": 0.4
+          }
+        ],
+        "source": "xauusd src/decision-engine.mjs guardrailsFor",
+        "since": "2026-11-11",
+        "updated": "2026-11-19",
+        "amended": null
+      },
+      {
+        "id": "confirmation_required",
+        "class": "operational",
+        "rule": "The rooms and the Decision Engine decide without a confirmation gate; the confirmation candle is the trigger for market orders.",
+        "canon_rule": "The rooms and the Decision Engine decide without a confirmation gate; the confirmation candle is the trigger for market orders.",
+        "anchors": [
+          {
+            "fact": "decision.confirmation_required",
+            "format": "bool",
+            "value": false,
+            "canon_value": false
+          },
+          {
+            "fact": "decision.execution_trigger",
+            "format": "text",
+            "value": "prophet_candle_for_market_orders_broker_5m",
+            "canon_value": "prophet_candle_for_market_orders_broker_5m"
+          }
+        ],
+        "source": "xauusd src/ea-signal.mjs entryTriggerFor",
+        "since": "2026-11-11",
+        "updated": "2026-11-12",
+        "amended": null
+      },
+      {
+        "id": "h1_quorum",
+        "class": "operational",
+        "rule": "The H1 decision is the 1H room's quorum: BUY or SELL only when the moderator concluded it and more than the quorum share (default 50%) agrees.",
+        "canon_rule": "The H1 decision is the 1H room's quorum: BUY or SELL only when the moderator concluded it and more than the quorum share (default 50%) agrees.",
+        "anchors": [
+          {
+            "fact": "rooms.quorum_share_default",
+            "format": "pct",
+            "value": 0.5,
+            "canon_value": 0.5
+          }
+        ],
+        "source": "xauusd docs/SSOT.md, The H1 decision",
+        "since": "2026-11-09",
+        "updated": "2026-11-11",
+        "amended": null
+      },
+      {
+        "id": "independent_rooms",
+        "class": "operational",
+        "rule": "Each timeframe's room reads only its own data; only the Decision Engine's council reads across timeframes.",
+        "canon_rule": "Each timeframe's room reads only its own data; only the Decision Engine's council reads across timeframes.",
+        "anchors": [],
+        "source": "xauusd docs/SSOT.md, Independent rooms",
+        "since": "2026-11-09",
+        "updated": null,
+        "amended": null
+      },
+      {
+        "id": "bias_beside_action",
+        "class": "operational",
+        "rule": "Every opening states its action and its bias, even when the action is WAIT.",
+        "canon_rule": "Every opening states its action and its bias, even when the action is WAIT.",
+        "anchors": [],
+        "source": "xauusd docs/SSOT.md",
+        "since": "2026-11-06",
+        "updated": null,
+        "amended": null
+      },
+      {
+        "id": "support_rules",
+        "class": "operational",
+        "rule": "A BUY or SELL conclusion needs at least one agent holding that stance.",
+        "canon_rule": "A BUY or SELL conclusion needs at least one agent holding that stance.",
+        "anchors": [],
+        "source": "xauusd docs/SSOT.md, Conclusion",
+        "since": "2026-11-06",
+        "updated": null,
+        "amended": null
+      },
+      {
+        "id": "calibration_status_once",
+        "class": "operational",
+        "rule": "Agents never mention calibration in their text; readers see each agent's status once. Unverified 15m agents speak at confidence 0.4 or lower.",
+        "canon_rule": "Agents never mention calibration in their text; readers see each agent's status once. Unverified 15m agents speak at confidence 0.4 or lower.",
+        "anchors": [
+          {
+            "fact": "room.m15_unverified_confidence_cap",
+            "format": "num",
+            "value": 0.4,
+            "canon_value": 0.4
+          }
+        ],
+        "source": "xauusd docs/SSOT.md",
+        "since": "2026-11-05",
+        "updated": "2026-11-11",
+        "amended": null
+      },
+      {
+        "id": "own_data_only",
+        "class": "operational",
+        "rule": "Each HUD or indicator agent analyses only its own HUD's or indicator's data.",
+        "canon_rule": "Each HUD or indicator agent analyses only its own HUD's or indicator's data.",
+        "anchors": [],
+        "source": "xauusd docs/SSOT.md; RFC_HUD_AGENTS",
+        "since": "2026-11-05",
+        "updated": null,
+        "amended": null
+      },
+      {
+        "id": "weighting_auto",
+        "class": "operational",
+        "rule": "Each room's quorum weighting is tuned per timeframe: at most one activation every 7 days, rolled back after 100 rooms when worse.",
+        "canon_rule": "Each room's quorum weighting is tuned per timeframe: at most one activation every 7 days, rolled back after 100 rooms when worse.",
+        "anchors": [
+          {
+            "fact": "weighting.mode",
+            "format": "text",
+            "value": "auto",
+            "canon_value": "auto"
+          },
+          {
+            "fact": "weighting.activation_min_days",
+            "format": "num",
+            "value": 7,
+            "canon_value": 7
+          },
+          {
+            "fact": "weighting.rollback_min_rooms",
+            "format": "num",
+            "value": 100,
+            "canon_value": 100
+          }
+        ],
+        "source": "xauusd docs/SSOT.md, Room quorum weighting",
+        "since": "2026-11-09",
+        "updated": "2026-11-11",
+        "amended": null
+      },
+      {
+        "id": "event_caution",
+        "class": "operational",
+        "rule": "A high-impact USD event is a caution from 120 minutes before to 30 minutes after, never a forced WAIT; no new entry in that window.",
+        "canon_rule": "A high-impact USD event is a caution from 120 minutes before to 30 minutes after, never a forced WAIT; no new entry in that window.",
+        "anchors": [
+          {
+            "fact": "calendar.blackout_before_min",
+            "format": "num",
+            "value": 120,
+            "canon_value": 120
+          },
+          {
+            "fact": "calendar.blackout_after_min",
+            "format": "num",
+            "value": 30,
+            "canon_value": 30
+          }
+        ],
+        "source": "xauusd src/econ-calendar.mjs",
+        "since": "2026-11-08",
+        "updated": "2026-11-11",
+        "amended": null
+      },
+      {
+        "id": "omega_execution_gates",
+        "class": "operational",
+        "rule": "Omega opens at most once per signal, within 10 minutes, outside the rollover quarantine, at a spread of at most 60 points, risking 0.5% of equity.",
+        "canon_rule": "Omega opens at most once per signal, within 10 minutes, outside the rollover quarantine, at a spread of at most 60 points, risking 0.5% of equity.",
+        "anchors": [
+          {
+            "fact": "omega.max_signal_age_min",
+            "format": "num",
+            "value": 10,
+            "canon_value": 10
+          },
+          {
+            "fact": "omega.rollover_quarantine_utc",
+            "format": "text",
+            "value": "21:55-22:15",
+            "canon_value": "21:55-22:15"
+          },
+          {
+            "fact": "omega.max_spread_points",
+            "format": "num",
+            "value": 60,
+            "canon_value": 60
+          },
+          {
+            "fact": "omega.max_positions",
+            "format": "num",
+            "value": 1,
+            "canon_value": 1
+          },
+          {
+            "fact": "omega.max_daily_loss_pct",
+            "format": "num",
+            "value": 2,
+            "canon_value": 2
+          },
+          {
+            "fact": "omega.risk_pct",
+            "format": "num",
+            "value": 0.5,
+            "canon_value": 0.5
+          }
+        ],
+        "source": "xauusd src/omega-engine.mjs",
+        "since": "2026-11-09",
+        "updated": "2026-11-11",
+        "amended": null
+      }
+    ],
+    "retired": [
+      {
+        "id": "advisory_only",
+        "retired": "2026-11-11",
+        "superseded_by": "execution_boundary",
+        "reason": "Omega plans and sizes trades since 2026-11-09."
+      },
+      {
+        "id": "no_confirmation_no_entry",
+        "retired": "2026-11-11",
+        "superseded_by": "confirmation_required",
+        "reason": "The Decision Engine requires a confirmation trigger since 2026-11-09."
+      }
+    ],
+    "applied": [
+      {
+        "amendment_id": "cns_3f8d1w",
+        "rule": "engine_thresholds",
+        "action": "amend_doctrine",
+        "values": {
+          "decision.min_confidence": 0.4
+        },
+        "previous": {
+          "decision.min_confidence": 0.45
+        },
+        "canon": "4be1d07c93fa",
+        "session": "kc_20261126-0352",
+        "executed_by": "cerebrum",
+        "executed_at": "2026-11-26T05:02:00.000Z",
+        "applied_at": "2026-11-26T05:02:04.000Z"
+      },
+      {
+        "amendment_id": "cns_7k2m9q",
+        "rule": "omega_execution_gates",
+        "action": "amend_doctrine",
+        "values": {
+          "omega.max_signal_age_min": 10
+        },
+        "previous": {
+          "omega.max_signal_age_min": 15
+        },
+        "canon": "4be1d07c93fa",
+        "session": "kc_20261118-0352",
+        "executed_by": "cerebrum",
+        "executed_at": "2026-11-18T04:20:00.000Z",
+        "applied_at": "2026-11-18T04:20:06.000Z"
+      }
+    ],
+    "council": {
+      "agent": "knowledge-council",
+      "schedule_utc": "daily 03:52",
+      "mode": "propose",
+      "last_session": {
+        "session_id": "kc_20261211-0352",
+        "held_at": "2026-12-11T03:52:00.000Z",
+        "mode": "propose",
+        "facts_at": "2026-12-11T03:09:00.000Z",
+        "review": [
+          {
+            "rule": "execution_boundary",
+            "class": "constitutional",
+            "status": "in_sync",
+            "action": null,
+            "drifts": [],
+            "seats": null,
+            "reasons": [],
+            "unreported": []
+          },
+          {
+            "rule": "no_levels_to_kernel",
+            "class": "constitutional",
+            "status": "in_sync",
+            "action": null,
+            "drifts": [],
+            "seats": null,
+            "reasons": [],
+            "unreported": []
+          },
+          {
+            "rule": "kernel_rules",
+            "class": "constitutional",
+            "status": "in_sync",
+            "action": null,
+            "drifts": [],
+            "seats": null,
+            "reasons": [],
+            "unreported": []
+          },
+          {
+            "rule": "parity_trust_only",
+            "class": "constitutional",
+            "status": "in_sync",
+            "action": null,
+            "drifts": [],
+            "seats": null,
+            "reasons": [],
+            "unreported": []
+          },
+          {
+            "rule": "fail_closed_wait",
+            "class": "constitutional",
+            "status": "in_sync",
+            "action": null,
+            "drifts": [],
+            "seats": null,
+            "reasons": [],
+            "unreported": []
+          },
+          {
+            "rule": "learned_is_not_canon",
+            "class": "constitutional",
+            "status": "in_sync",
+            "action": null,
+            "drifts": [],
+            "seats": null,
+            "reasons": [],
+            "unreported": []
+          },
+          {
+            "rule": "promotion_by_owner",
+            "class": "constitutional",
+            "status": "in_sync",
+            "action": null,
+            "drifts": [],
+            "seats": null,
+            "reasons": [],
+            "unreported": []
+          },
+          {
+            "rule": "doctrine_protocol",
+            "class": "constitutional",
+            "status": "in_sync",
+            "action": null,
+            "drifts": [],
+            "seats": null,
+            "reasons": [],
+            "unreported": []
+          },
+          {
+            "rule": "decision_engine_ssot",
+            "class": "operational",
+            "status": "in_sync",
+            "action": null,
+            "drifts": [],
+            "seats": null,
+            "reasons": [],
+            "unreported": []
+          },
+          {
+            "rule": "engine_thresholds",
+            "class": "operational",
+            "status": "in_sync",
+            "action": null,
+            "drifts": [],
+            "seats": null,
+            "reasons": [],
+            "unreported": []
+          },
+          {
+            "rule": "confirmation_required",
+            "class": "operational",
+            "status": "in_sync",
+            "action": null,
+            "drifts": [],
+            "seats": null,
+            "reasons": [],
+            "unreported": []
+          },
+          {
+            "rule": "h1_quorum",
+            "class": "operational",
+            "status": "in_sync",
+            "action": null,
+            "drifts": [],
+            "seats": null,
+            "reasons": [],
+            "unreported": []
+          },
+          {
+            "rule": "independent_rooms",
+            "class": "operational",
+            "status": "in_sync",
+            "action": null,
+            "drifts": [],
+            "seats": null,
+            "reasons": [],
+            "unreported": []
+          },
+          {
+            "rule": "bias_beside_action",
+            "class": "operational",
+            "status": "in_sync",
+            "action": null,
+            "drifts": [],
+            "seats": null,
+            "reasons": [],
+            "unreported": []
+          },
+          {
+            "rule": "support_rules",
+            "class": "operational",
+            "status": "in_sync",
+            "action": null,
+            "drifts": [],
+            "seats": null,
+            "reasons": [],
+            "unreported": []
+          },
+          {
+            "rule": "calibration_status_once",
+            "class": "operational",
+            "status": "in_sync",
+            "action": null,
+            "drifts": [],
+            "seats": null,
+            "reasons": [],
+            "unreported": []
+          },
+          {
+            "rule": "own_data_only",
+            "class": "operational",
+            "status": "in_sync",
+            "action": null,
+            "drifts": [],
+            "seats": null,
+            "reasons": [],
+            "unreported": []
+          },
+          {
+            "rule": "weighting_auto",
+            "class": "operational",
+            "status": "in_sync",
+            "action": null,
+            "drifts": [],
+            "seats": null,
+            "reasons": [],
+            "unreported": []
+          },
+          {
+            "rule": "event_caution",
+            "class": "operational",
+            "status": "in_sync",
+            "action": null,
+            "drifts": [],
+            "seats": null,
+            "reasons": [],
+            "unreported": []
+          },
+          {
+            "rule": "omega_execution_gates",
+            "class": "operational",
+            "status": "in_sync",
+            "action": null,
+            "drifts": [],
+            "seats": null,
+            "reasons": [],
+            "unreported": []
+          }
+        ],
+        "proposals": []
+      },
+      "proposals": [
+        {
+          "session_id": "kc_20261126-0352",
+          "rule_id": "engine_thresholds",
+          "action": "amend_doctrine",
+          "proposal_id": "cns_3f8d1w",
+          "status": "executed",
+          "detail": null,
+          "created_at": "2026-11-26T03:52:20.000Z",
+          "values": {
+            "decision.min_confidence": 0.4
+          }
+        },
+        {
+          "session_id": "kc_20261118-0352",
+          "rule_id": "omega_execution_gates",
+          "action": "amend_doctrine",
+          "proposal_id": "cns_7k2m9q",
+          "status": "executed",
+          "detail": null,
+          "created_at": "2026-11-18T03:52:16.000Z",
+          "values": {
+            "omega.max_signal_age_min": 10
+          }
+        }
+      ]
+    },
+    "facts": {
+      "received_at": "2026-12-11T13:09:00.000Z",
+      "measured_at": "2026-12-11T13:08:41.000Z",
+      "seats": {
+        "nexus": {
+          "version_id": "a41c9e07-b2d5-4f61-9c3e-5d2a8f10b7e4",
+          "facts": 31
+        },
+        "omega": {
+          "version_id": "7d03f2be-96a1-4c08-8e55-1b9f4a6c2d30",
+          "facts": 12
+        }
+      }
+    }
+  },
+  "progress": {
+    "curation": {
+      "version": "cryptophys.aether-curation-progress.v1",
+      "schedule_utc": "daily 02:52",
+      "cards": 2765,
+      "role_drift": {
+        "window_days": 7,
+        "cards": 621,
+        "span_days": 6.9,
+        "need": {
+          "span_days": 6,
+          "rooms": 20,
+          "rooms_with_break": 10,
+          "rate_pct_above": 5
+        },
+        "ready": 1,
+        "agents": [
+          {
+            "agent": "fabio_amt",
+            "rooms": 156,
+            "check": "natural_language",
+            "rooms_with_break": 14,
+            "rate_pct": 9,
+            "ready": true
+          },
+          {
+            "agent": "macro_aether",
+            "rooms": 151,
+            "check": "data_scope",
+            "rooms_with_break": 11,
+            "rate_pct": 7,
+            "ready": false
+          },
+          {
+            "agent": "kinetic_engine",
+            "rooms": 162,
+            "check": "stance_bias_conflict",
+            "rooms_with_break": 6,
+            "rate_pct": 4,
+            "ready": false
+          }
+        ]
+      },
+      "caution": {
+        "window_days": 30,
+        "decisive_outcomes": 2184,
+        "need": {
+          "decisive": 12,
+          "baseline_decisive": 12,
+          "alpha": 0.05
+        },
+        "ready": 1,
+        "situations": [
+          {
+            "agent": "chronos_matrix",
+            "chart": "60",
+            "session": "new_york",
+            "decisive": 36,
+            "wrong_pct": 58,
+            "baseline_decisive": 118,
+            "baseline_wrong_pct": 41,
+            "ready": true
+          },
+          {
+            "agent": "kinetic_engine",
+            "chart": "15",
+            "session": "asia",
+            "decisive": 41,
+            "wrong_pct": 61,
+            "baseline_decisive": 212,
+            "baseline_wrong_pct": 44,
+            "ready": false
+          }
+        ]
+      },
+      "engine": {
+        "window_days": 30,
+        "need": {
+          "episodes": 3,
+          "cards": 10
+        },
+        "ready": 0,
+        "families": [
+          {
+            "family": "prophet_r37",
+            "name": "Prophet",
+            "episodes": 2,
+            "cards": 9,
+            "longest_candles": 14,
+            "next_value": 16,
+            "ready": false
+          },
+          {
+            "family": "gmi_v12_70",
+            "name": "GMI",
+            "episodes": 1,
+            "cards": 4,
+            "longest_candles": 9,
+            "next_value": 16,
+            "ready": false
+          }
+        ]
+      }
+    },
+    "weighting": [
+      {
+        "timeframe": "15",
+        "received_at": "2026-12-11T13:05:00.000Z",
+        "mode": "auto",
+        "rooms": 765,
+        "window_days": 10,
+        "active": "weighting@p20-r0.25_2-d30-h0-b0-q0.5-g0-v0",
+        "candidates": 16,
+        "verdicts": {
+          "not_better": 16
+        },
+        "discovery": {
+          "have": 661,
+          "need": 200
+        },
+        "holdout": {
+          "have": 100,
+          "need": 100,
+          "complete": true
+        },
+        "reverse": {
+          "rooms": 440,
+          "need": 100
+        }
+      },
+      {
+        "timeframe": "1D",
+        "received_at": "2026-12-10T22:10:00.000Z",
+        "mode": "auto",
+        "rooms": 38,
+        "window_days": 365,
+        "active": "weighting@p10-r0.25_2-d30-h0-b0-q0.5-g0-v0",
+        "candidates": 16,
+        "verdicts": {
+          "collecting": 16
+        },
+        "discovery": {
+          "have": 0,
+          "need": 200
+        },
+        "holdout": {
+          "have": 34,
+          "need": 100,
+          "complete": false
+        },
+        "reverse": null
+      },
+      {
+        "timeframe": "240",
+        "received_at": "2026-12-11T12:05:00.000Z",
+        "mode": "auto",
+        "rooms": 231,
+        "window_days": 90,
+        "active": "weighting@p10-r0.25_2-d30-h0-b0-q0.5-g0-v0",
+        "candidates": 16,
+        "verdicts": {
+          "collecting": 16
+        },
+        "discovery": {
+          "have": 127,
+          "need": 200
+        },
+        "holdout": {
+          "have": 100,
+          "need": 100,
+          "complete": true
+        },
+        "reverse": null
+      },
+      {
+        "timeframe": "60",
+        "received_at": "2026-12-11T13:05:00.000Z",
+        "mode": "auto",
+        "rooms": 525,
+        "window_days": 30,
+        "active": "weighting@p10-r0.25_2-d30-h0-b0.5-q0.5-g0-v0",
+        "candidates": 16,
+        "verdicts": {
+          "not_better": 16
+        },
+        "discovery": {
+          "have": 421,
+          "need": 200
+        },
+        "holdout": {
+          "have": 100,
+          "need": 100,
+          "complete": true
+        },
+        "reverse": {
+          "rooms": 107,
+          "need": 100
+        }
+      },
+      {
+        "timeframe": "engine",
+        "received_at": "2026-12-11T13:06:00.000Z",
+        "mode": "auto",
+        "rooms": 1427,
+        "window_days": 21,
+        "active": "ww:947b51d3",
+        "candidates": 35,
+        "verdicts": {
+          "not_better": 35
+        },
+        "discovery": {
+          "have": 1324,
+          "need": 200
+        },
+        "holdout": {
+          "have": 100,
+          "need": 100,
+          "complete": true
+        },
+        "reverse": {
+          "rooms": 440,
+          "need": 100
+        }
+      }
+    ]
+  },
+  "sync": {
+    "version": "cryptophys.aether-sync.v1",
+    "overall": "ok",
+    "market_open": true,
+    "kb_content_sha256": "991a5ab9f6b553eeac179c25f4c881d9a8d3e1117938ef5d9614d3836788b353",
+    "canon_sha256": "88edb924a77172731a8a3eabbc42f5e7a96bec823d0da5cd3803a3668bdb021d",
+    "checks": {
+      "ingest": {
+        "status": "ok",
+        "age_minutes": 53,
+        "limit_minutes": 120,
+        "last_at": "2026-12-11T13:07:04.000Z"
+      },
+      "canon_index": {
+        "status": "ok",
+        "indexed": true,
+        "canon": "88edb924a771",
+        "indexed_canon": "88edb924a771"
+      },
+      "embed_backlog": {
+        "status": "ok",
+        "pending": 0,
+        "oldest_minutes": 0
+      },
+      "weighting_15": {
+        "status": "ok",
+        "age_minutes": 55,
+        "limit_minutes": 180,
+        "last_at": "2026-12-11T13:05:00.000Z"
+      },
+      "weighting_1D": {
+        "status": "ok",
+        "age_minutes": 950,
+        "limit_minutes": 3000,
+        "last_at": "2026-12-10T22:10:00.000Z"
+      },
+      "weighting_240": {
+        "status": "ok",
+        "age_minutes": 115,
+        "limit_minutes": 540,
+        "last_at": "2026-12-11T12:05:00.000Z"
+      },
+      "weighting_60": {
+        "status": "ok",
+        "age_minutes": 55,
+        "limit_minutes": 180,
+        "last_at": "2026-12-11T13:05:00.000Z"
+      },
+      "weighting_engine": {
+        "status": "ok",
+        "age_minutes": 54,
+        "limit_minutes": 180,
+        "last_at": "2026-12-11T13:06:00.000Z"
+      },
+      "ai_usage": {
+        "status": "ok",
+        "used_today": 46,
+        "limit": null
+      }
+    }
+  }
+}
