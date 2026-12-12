@@ -46,6 +46,7 @@ import { orderImbalance } from "./producer/m5-orderbook.mjs";
 import { orbLevelsMode, orbLevelsModes } from "./opening-range.mjs";
 import { smcZoneAheadMode, smcObInputs, smcObLevels, smcObReading } from "./smc-zone-ahead.mjs";
 import { readAlLevels, alRawLevels, closeAtOrBefore } from "./al-levels.mjs";
+import { readKlsAl, klsAlPlan, klsAlCarry } from "./kls-algo-labs.mjs";
 import { keyLevelZoneTypesMode, zoneWords, typedZones, withZoneAhead, zoneSourcesList, zoneSourcesOffMode, zoneSourcesModes, sdLevelsMode, sdLevelsModes, sdModeOf } from "./zone-types.mjs";
 
 export const STRATEGY_VERSION = "cryptophys.strategy-engine.v1";
@@ -328,7 +329,11 @@ export function planForDirection(strategy, dir, { scalp = false, keyZone = false
   const out = withZoneAhead(plan, strategy, dir, skip ? { skip } : {});
   // RFC2c (SL_LIQUIDITY_BUFFER_MODE "on" only; src/execution-gating.mjs): the stop moved beyond an open liquidity pool it
   // sits just inside, the RRR recomputed. `slBuffer` ({ pools, atrH1 }) is passed only under "on": otherwise the plan as before.
-  return slBuffer ? slLiquidityBuffered(out, dir, slBuffer) : out;
+  const final = slBuffer ? slLiquidityBuffered(out, dir, slBuffer) : out;
+  // KEY_LEVEL_SET algo_labs (src/kls-algo-labs.mjs): the zones, entry and stop as above; TP1 at the nearest Algo Labs target
+  // in [TP1_MIN_R, 3R] of this plan's own risk, else this plan's TP1 (stamped as a fall-back). Any other mode: as before.
+  const kal = strategy.key_level_set?.mode === "algo_labs" ? strategy.key_level_set.algo_labs : null;
+  return kal ? klsAlPlan(final, dir, kal, { tp1MinR: kal.tp1_min_r ?? tp1MinR, atrH1: strategy.atr_h1 }).plan : final;
 }
 
 /**
@@ -522,7 +527,7 @@ export function keyLevelChartsOf({ env = null, h1Snapshot = null, m15Snapshot = 
  * Pure: the strategy from the four War Rooms (every agent's bias), News Daily, the 1H and 15m HUD
  * snapshots, the latest confirmations and the closed 1H and 15m bars.
  */
-export function buildStrategy({ rooms = {}, news = null, macro = null, macroScore = null, mode = null, tradingMode = null, env = null, h1Snapshot = null, m15Snapshot = null, h4Snapshot = null, d1Snapshot = null, w1Snapshot = null, confirmations = null, h1Bars = [], m15Bars = [], h4Bars = [], d1Bars = [], w1Bars = [], h1Chain = null, calendar = null, releases = [], m5Price = null, patternCalibration = null, modes = null, brokerLiquidity = null, harmonicPrz = null, smcOb = null, harmonicNav = null, harmonic1m = null, alLevels = null, klsBars = null, sink = null, now = Date.now() } = {}, params = STRATEGY_PARAMS) {
+export function buildStrategy({ rooms = {}, news = null, macro = null, macroScore = null, mode = null, tradingMode = null, env = null, h1Snapshot = null, m15Snapshot = null, h4Snapshot = null, d1Snapshot = null, w1Snapshot = null, confirmations = null, h1Bars = [], m15Bars = [], h4Bars = [], d1Bars = [], w1Bars = [], h1Chain = null, calendar = null, releases = [], m5Price = null, patternCalibration = null, modes = null, brokerLiquidity = null, harmonicPrz = null, smcOb = null, harmonicNav = null, harmonic1m = null, alLevels = null, klsBars = null, klsAl = null, sink = null, now = Date.now() } = {}, params = STRATEGY_PARAMS) {
   const P = params === STRATEGY_PARAMS ? params : { ...STRATEGY_PARAMS, ...params };
   const LEAN = P.lean, MIN_RRR = P.min_rrr, MIN_CONFIDENCE = P.min_confidence;
   const layers = Object.fromEntries(["D1", "H4", "H1", "M15"].map((k) => [k, roomLayer(k, rooms[k], now)]));
@@ -574,7 +579,8 @@ export function buildStrategy({ rooms = {}, news = null, macro = null, macroScor
   // env): "on" makes a worn zone no obstacle (zone_ahead, smc_zone_ahead, room, D2's TP1); "record" only marks the OBs.
   const wzMode = WORN_ZONE_OBSTACLE_MODES.includes(modes?.wornZoneObstacle) ? modes.wornZoneObstacle : wornZoneObstacleMode(env);
   const wzOn = wzMode === "on";
-  const klSet = klMode !== "all" ? smcIctSet({ bars: klBars, price, atrH1, sdLevels: keyLevelReading.sd_levels, now }) : null;
+  // algo_labs keeps today's set (the reading in force is keyLevelReading), so it builds no SMC/ICT set.
+  const klSet = klMode !== "all" && klMode !== "algo_labs" ? smcIctSet({ bars: klBars, price, atrH1, sdLevels: keyLevelReading.sd_levels, now }) : null;
   const allReading = keyLevelReading;
   // SM1 (src/structure-map.mjs): readStrategyWithCharts alone passes a `sink` for the public structure map, which reads
   // the full reading and the set beside whatever is in force; nothing is added to the strategy, which stays as before.
@@ -602,8 +608,14 @@ export function buildStrategy({ rooms = {}, news = null, macro = null, macroScor
   const keyZone = !klsInForce(klMode) && modes?.tp1KeyZone !== "off" && tp1KeyZoneMode(env) === "on";
   const kz = keyZone && base ? tradeLevels({ dir, price, levels, atrH1, inZone: inZone || setup.type !== "none", zoneNote: setupNote, nearAtr: P.near_atr, keyZone: true, tp1MinR: tp1MinROf(env), ...ez }) : null;
   // Z0 (recorded only): the plan's nearest decisive opposing zone ahead, from the recorded set, on its final entry and stop.
-  const plan = withZoneAhead(keyZone && kz ? kz : base, { key_levels: reading, price: r2(price), atr_h1: r2(atrH1), trend: r2(trend), ...(wzOn ? { worn_zone_obstacle: { mode: "on" } } : {}) }, dir);
-  const tp1Short = keyZone && base && !kz;
+  const plan0 = withZoneAhead(keyZone && kz ? kz : base, { key_levels: reading, price: r2(price), atr_h1: r2(atrH1), trend: r2(trend), ...(wzOn ? { worn_zone_obstacle: { mode: "on" } } : {}) }, dir);
+  // KEY_LEVEL_SET algo_labs (src/kls-algo-labs.mjs): the plan above (zones, entry and stop as "all", TP1 by TP1-KZ as
+  // today) with TP1 at the nearest Algo Labs target in [TP1_MIN_R, 3R], else unchanged and stamped as a fall-back. The
+  // carry (klsAlCarry) rides on the strategy so planForDirection and the agents take the same pick. Other modes: as before.
+  const klsAlC = klMode === "algo_labs" || klMode === "record" ? klsAlCarry(klsAl, { tp1MinR: tp1MinROf(env) }) : null;
+  const plan = klMode === "algo_labs" && plan0 ? klsAlPlan(plan0, dir, klsAlC, { tp1MinR: klsAlC.tp1_min_r, atrH1: r2(atrH1) }).plan : plan0;
+  // An Algo Labs TP1 pays at least TP1_MIN_R, so TP1-KZ's short first target no longer holds the plan back.
+  const tp1Short = keyZone && base && !kz && !(plan?.kls_al?.applied === true);
   // KEY_LEVEL_SET record: the plan the filtered set would give (D2), for the shadow arm; nothing reads it otherwise.
   let recordPlan = null, confluencePlan = null;
   const recordConfluence = klMode === "record" && klSet ? confluenceReading(allReading, klSet, atrH1) : null;
@@ -657,7 +669,11 @@ export function buildStrategy({ rooms = {}, news = null, macro = null, macroScor
     ...(klMode === "smc_ict_confluence" && klSet ? { key_level_set: { mode: "smc_ict_confluence", summary: keyLevelSetSummary(klSet), confluence_zones: reading.zones.length } } : {}),
     ...(klMode === "record" && klSet ? { key_level_set: { mode: "record", summary: keyLevelSetSummary(klSet), reading: filteredReading(allReading, klSet), plan: recordPlan,
       // The second shadow arm (smc_ict_confluence): its reading and plan, for decision.key_level_set.confluence.
-      confluence: { reading: recordConfluence, plan: confluencePlan, zones: recordConfluence.zones.length } } } : {}),
+      confluence: { reading: recordConfluence, plan: confluencePlan, zones: recordConfluence.zones.length },
+      // The Algo Labs TP1's inputs (src/kls-algo-labs.mjs), for decision.key_level_set.algo_labs only; no plan reads it here.
+      algo_labs: klsAlC } } : {}),
+    // algo_labs: today's set in force, the Algo Labs TP1's inputs for planForDirection and the agents (src/kls-algo-labs.mjs).
+    ...(klMode === "algo_labs" ? { key_level_set: { mode: "algo_labs", algo_labs: klsAlC } } : {}),
     layers: layerList, trigger, vetoes, cautions, supports,
     h1_chain: h1Chain ? { decision: h1Chain.decision ?? null, confidence: h1Chain.confidence ?? null, candle_key: h1Chain.candle_key ?? null } : null,
     advisory: "Advisory only: no orders are placed and no position size is given.",
@@ -725,6 +741,9 @@ export async function loadStrategyInputs(env, { now = Date.now(), m5Context = nu
   // AL_INTEGRATION levels (src/al-levels.mjs): the newest Algo Labs snapshot whose 5m bar closed at or before this 15m
   // close (at most two 5m bars older; none: unavailable). One KV read; null while the surface is "off" (nothing read).
   const alLevels = await safe(() => readAlLevels(env, { closeMs: Number.isFinite(closeMs) ? closeMs : closeAtOrBefore(now) }));
+  // KEY_LEVEL_SET record / algo_labs (src/kls-algo-labs.mjs): the same snapshot ring, its targets and zones for the Algo
+  // Labs TP1 at this close, by the same age rule; null under any other value (nothing read).
+  const klsAl = await safe(() => readKlsAl(env, { closeMs: Number.isFinite(closeMs) ? closeMs : closeAtOrBefore(now) }));
   const live = await safe(() => liveM5Inputs(env, { now, context: m5Context }));
   // The 5m series, read once and only for the ICT trigger or the MSS witness (neither reads it while off).
   const m5Bars = ictSetupMode(env) !== "off" || mssWitnessMode(env) !== "off" ? await seriesCandles(env, "5m") : [];
@@ -760,7 +779,7 @@ export async function loadStrategyInputs(env, { now = Date.now(), m5Context = nu
     technicalBars,
     // KEY_LEVEL_SET record / smc_ict (src/key-level-set.mjs): the SMC/ICT set reads the full feed series, as the SMC OBs do
     // (never in slimInputs, so the stored inputs are unchanged); "all" reads nothing more.
-    ...(keyLevelSetMode(env) !== "all" ? { klsBars: { m15: m15Bars.slice(-KEY_LEVEL_SET_RULES.bars), h1: h1Bars.slice(-KEY_LEVEL_SET_RULES.bars), h4: h4Bars.slice(-KEY_LEVEL_SET_RULES.bars), d1: d1Bars.slice(-KEY_LEVEL_SET_RULES.bars), w1: w1Bars.slice(-3) } } : {}),
+    ...(["record", "smc_ict", "smc_ict_confluence"].includes(keyLevelSetMode(env)) ? { klsBars: { m15: m15Bars.slice(-KEY_LEVEL_SET_RULES.bars), h1: h1Bars.slice(-KEY_LEVEL_SET_RULES.bars), h4: h4Bars.slice(-KEY_LEVEL_SET_RULES.bars), d1: d1Bars.slice(-KEY_LEVEL_SET_RULES.bars), w1: w1Bars.slice(-3) } } : {}),
     // #707 PR 3: 120 closed M15 bars (~30h Asia-London-NY cycle) for AMD phase analysis without changing m15Bars.
     amdBars: m15Bars.slice(-120),
     // ICT_SETUP_MODE (src/ict-setup.mjs): the closed 5m bars of the ICT trigger, read only while the switch is not off
@@ -792,6 +811,9 @@ export async function loadStrategyInputs(env, { now = Date.now(), m5Context = nu
     // AL_INTEGRATION levels record / on: Algo Labs' levels at this close (buildStrategy reads them under "on" only);
     // absent while the surface is "off", the inputs as before.
     ...(alLevels ? { alLevels } : {}),
+    // KEY_LEVEL_SET record / algo_labs: the Algo Labs TP1's inputs at this close; absent otherwise, the inputs as before.
+    // The owner's TP1 floor (TP1_MIN_R) rides with it: the pure build reads no env for it.
+    ...(klsAl ? { klsAl: { ...klsAl, tp1_min_r: tp1MinROf(env) } } : {}),
     now
   };
 }

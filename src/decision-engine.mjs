@@ -42,6 +42,7 @@ import { trendContinuationMode, trendContinuationStamp } from "./trend-continuat
 import { decidePriceGateMode, decidePriceGateStamp, applyDecidePriceGate } from "./decide-price-gate.mjs";
 import { goldClosedAt, nextGoldChange, SESSIONS, nyHour } from "./market-hours.mjs";
 import { harmonicPrzCautions } from "./harmonic-prz-levels.mjs";
+import { tauClockDecisionStamp, tauClockMode } from "./tau-clock.mjs";
 import { harmonicNavMode, harmonicNavStamp, navCaution, navSide, navSupport, navTargetLevels } from "./harmonic-nav.mjs";
 import { harmonic1mPrzMode, harmonic1mStamp, h1mCaution, h1mSide, h1mSupport } from "./harmonic-1m-prz.mjs";
 import { loadStrategyInputs, buildStrategy, planForDirection, zoneLevels, riskChecks, triggerOf, squeezeOf, roomAtrOf, SQUEEZE_RULE, STRATEGY_PARAMS, atr, TP1_MIN_R, tp1MinROf, tp1KeyZoneMode, entryZoneMode, squeezeGuardEnabled } from "./strategy-engine.mjs";
@@ -93,6 +94,7 @@ import { tcPmMode, confluenceLevels } from "./tc-pm.mjs";
 import { tcStrategyMode, TC_STRATEGY_CTX, TC_STRATEGY_VERSION, candidateConfluence, strategyConfluenceRecord } from "./tc-strategy.mjs";
 import { planSourceRefs, speakingSourceRefs, exclusionsOf, singleExclusion, excludeWhole, zoneId } from "./technical-exclusions.mjs";
 import { keyLevelSetRecord, klsInForce } from "./key-level-set.mjs";
+import { klsAlPlan, klsAlRecord } from "./kls-algo-labs.mjs";
 import { wornZoneObstacleRecord, isWornZone, withQuorum, zoneSkip, trendExempt } from "./worn-zone-obstacle.mjs";
 import { ictSetupMode, analyzeIctSetup, ictConflictCaution, ictConfluenceNote, ictSetupRecord } from "./ict-setup.mjs";
 import {
@@ -815,8 +817,9 @@ export function guardrailsFor(dir, { cards, quorum, strategy, inputs = {}, macro
   // quorum and the agents' consensus are already made (assess); a copy that fails the reward gate keeps the base.
   const aim = zoneAimMode(env, inputs.modes ?? null);
   const basePlan = planForDirection(strategy, dir, { scalp: nearest, slBuffer: slBufferArgs(env, { strategy, inputs }) });
-  // KEY_LEVEL_SET smc_ict (the strategy's set in force): TP1 is D2's, so the zone aim never applies TP1-KZ.
-  const plan = aim ? zoneAimHeld(basePlan, ...zoneAimArgs(strategy, dir, aim, tp1KeyZoneMode(env) === "on" && !klsInForce(strategy?.key_level_set?.mode), DEFAULT_AGENT), (p) => agentPlanPasses(p, { target_rule: nearest ? "nearest" : "rrr", min_rrr: MIN_RRR })) : basePlan;
+  // KEY_LEVEL_SET smc_ict (the strategy's set in force): TP1 is D2's, so the zone aim never applies TP1-KZ. algo_labs
+  // likewise: TP1 is the Algo Labs pick (planForDirection), so the zone aim's TP1-KZ rule (tp_typed) does not move it.
+  const plan = aim ? zoneAimHeld(basePlan, ...zoneAimArgs(strategy, dir, aim, tp1KeyZoneMode(env) === "on" && !klsInForce(strategy?.key_level_set?.mode) && strategy?.key_level_set?.mode !== "algo_labs", DEFAULT_AGENT), (p) => agentPlanPasses(p, { target_rule: nearest ? "nearest" : "rrr", min_rrr: MIN_RRR })) : basePlan;
   add("levels", Boolean(plan), plan ? `entry ${plan.entry_note}, stop ${plan.stop_note}` : "no key-level plan (price, 1H range or zones missing)");
   if (nearest) {
     // Scalp: the target is the nearest key level ahead (the plan's first target), whatever it pays.
@@ -1778,6 +1781,18 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
       try { klsShadowC = armOf({ ...strategy, key_levels: c.reading, plan: c.plan ?? null, key_level_set: { mode: "smc_ict_confluence" } }); } catch { klsShadowC = null; }
     }
   }
+  // KEY_LEVEL_SET record / algo_labs (src/kls-algo-labs.mjs): each side's guardrail plan's Algo Labs TP1, R and ATR only.
+  // algo_labs: the pick the plan carries (planForDirection made it); record: the pick computed on today's plan, which stays
+  // as it is. For decision.key_level_set.algo_labs only; MS2's shadow pass computes none.
+  let klsAlStamp = null;
+  const klsMode = strategy?.key_level_set?.mode;
+  if (!witnesses?.cards && (klsMode === "record" || klsMode === "algo_labs") && strategy.key_level_set.algo_labs) {
+    try {
+      const carry = strategy.key_level_set.algo_labs;
+      const side = (dir, g) => (g?.plan ? klsAlPlan(g.plan, dir, carry, { tp1MinR: carry.tp1_min_r, atrH1: strategy.atr_h1 }).stamp : null);
+      klsAlStamp = klsAlRecord({ mode: klsMode, carry, sides: { long: side(1, guards.long), short: side(-1, guards.short) } });
+    } catch { klsAlStamp = null; }
+  }
   // WORN_ZONE_OBSTACLE_MODE record (src/worn-zone-obstacle.mjs): each side's guardrails as "on" would decide them (a worn
   // zone no obstacle), for decision.worn_zone_obstacle's flips only; nothing else reads them. Absent under "off" and "on".
   // Two arms: "on" in full (with the trend exemption) and the worn rule alone, so each flip carries its reason.
@@ -1888,7 +1903,8 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
     // KEY_LEVEL_SET record and smc_ict: what buildDecisionRecord stamps (decision.key_level_set); absent under "all".
     ...(strategy?.key_level_set ? { key_level_set: { mode: strategy.key_level_set.mode, summary: strategy.key_level_set.summary ?? null, plan: strategy.key_level_set.plan ?? null, shadow: klsShadow,
       ...(strategy.key_level_set.confluence ? { confluence: { zones: strategy.key_level_set.confluence.zones ?? null, plan: strategy.key_level_set.confluence.plan ?? null, shadow: klsShadowC } } : {}),
-      ...(strategy.key_level_set.mode === "smc_ict_confluence" ? { confluence: { zones: strategy.key_level_set.confluence_zones ?? null } } : {}) } } : {}),
+      ...(strategy.key_level_set.mode === "smc_ict_confluence" ? { confluence: { zones: strategy.key_level_set.confluence_zones ?? null } } : {}),
+      ...(klsAlStamp ? { algo_labs: klsAlStamp } : {}) } } : {}),
     // WORN_ZONE_OBSTACLE_MODE record and on: the worn counts and, under record, the shadow guardrails (buildDecisionRecord).
     ...(strategy?.worn_zone_obstacle ? { worn_zone_obstacle: { mode: strategy.worn_zone_obstacle.mode, counts: wornCounts(strategy), shadow: wzShadow, trend_exempt: strategyG?.worn_zone_obstacle?.trend_exempt ?? wzShadow?.trend_exempt ?? null } } : {}),
     // MSS_WITNESS_MODE record and on: what buildDecisionRecord stamps (decision.mss_witness); absent while off.
@@ -2334,6 +2350,8 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     checks: { long: (guards.long?.checks || []).map((c) => ({ id: c.id, pass: c.pass })), short: (guards.short?.checks || []).map((c) => ({ id: c.id, pass: c.pass })) },
     shadowChecks: assessed.key_level_set.shadow ? { long: (assessed.key_level_set.shadow.long?.checks || []).map((c) => ({ id: c.id, pass: c.pass })), short: (assessed.key_level_set.shadow.short?.checks || []).map((c) => ({ id: c.id, pass: c.pass })) } : null,
     thresholds: { quorum_min: MODE_QUORUM_MIN, lean: MODE_LEAN },
+    // KEY_LEVEL_SET record / algo_labs: the Algo Labs TP1 per side (price-free; src/kls-algo-labs.mjs klsAlRecord).
+    ...(assessed.key_level_set.algo_labs ? { algoLabs: assessed.key_level_set.algo_labs } : {}),
     ...(assessed.key_level_set.confluence ? { confluence: { zones: assessed.key_level_set.confluence.zones ?? null, plan: assessed.key_level_set.confluence.plan ?? null,
       shadowChecks: assessed.key_level_set.confluence.shadow ? { long: (assessed.key_level_set.confluence.shadow.long?.checks || []).map((c) => ({ id: c.id, pass: c.pass })), short: (assessed.key_level_set.confluence.shadow.short?.checks || []).map((c) => ({ id: c.id, pass: c.pass })) } : null } } : {})
   }) : null;
@@ -2809,6 +2827,11 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
     const tcMode = trendContinuationMode(env);
     if (tcMode !== "off" && record.trade) {
       try { const tc = trendContinuationStamp(record, data.strategy?.key_levels?.zones ?? [], { mode: tcMode, maxR: limitTpMaxR(env) }); if (tc) record = { ...record, trend_continuation: tc }; } catch { /* the record as before */ }
+    }
+    // TAU_CLOCK_MODE record (src/tau-clock.mjs): the activity clock's stamp (the bar's clock rate and tau, each witness's
+    // age in minutes and in tau). Record-only and price-free; nothing reads it. "off": nothing computed, the record as before.
+    if (tauClockMode(env) === "record") {
+      try { record.tau_clock = await tauClockDecisionStamp(env, { barCloseMs: keyCloseMs(key), cards: record.witnesses, now }); } catch { /* the record as before */ }
     }
     // SMC_CONFIRM_MODE record/on (src/smc-confirm.mjs): the pending 5m confirmation, finished by the 5-minute step.
     const smcStamp = smcConfirmStamp(record, env);

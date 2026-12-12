@@ -29,6 +29,7 @@
 // "record" (default) stores the policy's statuses beside today's; "on" makes agentStatuses read them.
 
 import { d2Target, klsInForce } from "./key-level-set.mjs";
+import { klsAlPlan } from "./kls-algo-labs.mjs";
 import { wornSkipped, isWornZone, zoneSkip } from "./worn-zone-obstacle.mjs";
 import { planForDirection, zoneLevels, SCALP_TARGET, TP1_MIN_R, tp1KeyZoneOf, entryZoneOf } from "./strategy-engine.mjs";
 import { patternInfo, PATTERN_CATALOG } from "./chart-patterns.mjs";
@@ -759,6 +760,9 @@ export function agentContext({ strategy = null, bars = [], regime = null, scalp 
     strategy, scalp: scalp === true, regime: typeof regime === "string" ? regime : null, basePlan,
     // KEY_LEVEL_SET smc_ict: TP1 by D2 for every agent (the strategy carries the set in force and its liquidity targets).
     ...(klsInForce(strategy?.key_level_set?.mode) ? { keyZone: "d2", liquidityTargets: Array.isArray(strategy?.key_levels?.liquidity_targets) ? strategy.key_levels.liquidity_targets : [] } : keyZone === true ? { keyZone: true } : {}), ...(entryZone === true ? { entryZone: true } : {}),
+    // KEY_LEVEL_SET algo_labs (src/kls-algo-labs.mjs): every agent's plan takes the Algo Labs TP1 (agentPlans), its own
+    // entry and stop kept; TP1-KZ stays as above for the baseline. Absent under every other value (the context as before).
+    ...(strategy?.key_level_set?.mode === "algo_labs" && strategy.key_level_set.algo_labs ? { klsAl: strategy.key_level_set.algo_labs } : {}),
     // PR-G2.5: the owner's TP1 floor, only when it is not the code's 1R (the context as before otherwise).
     ...(Number.isFinite(tp1MinR) && tp1MinR !== TP1_MIN_R ? { tp1MinR } : {}),
     // The Projection Agent's reading (owner 2026-11-13: "libatkan Projection Agent karena dia yang punya
@@ -787,6 +791,9 @@ export function agentPlans(dir, ctx, statuses) {
     if (status === "off") continue;
     let plan = null;
     try { plan = agent.plan(dir, ctx); } catch { plan = null; }
+    // KEY_LEVEL_SET algo_labs: TP1 at the nearest Algo Labs target in [TP1_MIN_R, 3R] of the plan's own risk (one pick per
+    // plan: the default agent's base plan already carries it from planForDirection).
+    if (plan && ctx.klsAl) { try { plan = klsAlPlan(plan, dir, ctx.klsAl, { tp1MinR: ctx.klsAl.tp1_min_r, atrH1: ctx.atr }).plan; } catch { /* the plan as it is */ } }
     if (plan) out[agent.id] = { status, plan };
   }
   return out;

@@ -46,7 +46,7 @@ function bullishBos({ start = Date.parse("2026-11-30T00:00:00Z"), base = 2650, n
 }
 
 test("KLS-1 the switch: all (code default) | record (wrangler) | smc_ict (the owner's flip); FS1 plans row; smc_ict alone restarts the mode evidence; not an era switch", () => {
-  assert.deepEqual([...KEY_LEVEL_SET_MODES], ["all", "record", "smc_ict", "smc_ict_confluence"]);
+  assert.deepEqual([...KEY_LEVEL_SET_MODES], ["all", "record", "smc_ict", "smc_ict_confluence", "algo_labs"]);
   assert.equal(keyLevelSetMode({}), "all");
   assert.equal(keyLevelSetMode({ KEY_LEVEL_SET: " SMC_ICT " }), "smc_ict");
   assert.equal(keyLevelSetMode({ KEY_LEVEL_SET: "bogus" }), "all");
@@ -298,7 +298,7 @@ test("KCE-2 the switch: a fourth value, smc_ict_confluence, with its own rule to
   assert.equal(keyLevelSetMode({ KEY_LEVEL_SET: "SMC_ICT_CONFLUENCE" }), "smc_ict_confluence");
   assert.equal(keyLevelSetRuleToken({ KEY_LEVEL_SET: "smc_ict_confluence" }), KEY_LEVEL_SET_CONFLUENCE_RULE_TOKEN);
   assert.deepEqual(["all", "record", "smc_ict", "smc_ict_confluence"].map(klsInForce), [false, false, true, true]);
-  assert.deepEqual(switchByKey("KEY_LEVEL_SET").values, ["smc_ict_confluence", "smc_ict", "record", "all"]);
+  assert.deepEqual(switchByKey("KEY_LEVEL_SET").values, ["algo_labs", "smc_ict_confluence", "smc_ict", "record", "all"]);
   assert.match(switchByKey("KEY_LEVEL_SET").description, /menjadi zona bagi decision\/signal\/omega\/position/);
   assert.equal(slimInputs({ ...SLIM, modes: { ...(SLIM.modes || {}), keyLevelSet: "smc_ict_confluence" } }).modes.keyLevelSet, "smc_ict_confluence");
 });

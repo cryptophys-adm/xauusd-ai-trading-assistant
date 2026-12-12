@@ -74,7 +74,8 @@ const frame = (extra = {}) => ({
 test("ALL-2 the snapshot builder: OBs, breakers and S&D-confirmed zones (an FVG only when confirmed), the nearest four a side; structure per frame; PDH/PDL", () => {
   const at = Date.UTC(2026, 11, 11, 10, 15);
   const snap = alLevelsSnapshotFrom({ frame5m: frame(), frame15m: frame({ trend: { last_event: { kind: "BOS", price: 107 } } }), frame1h: { available: false }, pdh: 112, pdl: 88, barCloseMs: at, now: at + 8_000 });
-  assert.equal(snap.schema, al.AL_LEVELS_SCHEMA);
+  // v2 (KEY_LEVEL_SET algo_labs, 2026-12-12): the snapshot adds `targets`; the record stamp keeps AL_LEVELS_SCHEMA.
+  assert.equal(snap.schema, al.AL_LEVELS_SNAPSHOT_SCHEMA);
   assert.deepEqual([snap.bar_close_ms, snap.at_ms], [at, at + 8_000]);
   const z = snap.zones;
   assert.equal(z.filter((x) => x.side === "demand").length, al.AL_LEVELS_ZONES_PER_SIDE, "the nearest four demand zones");
