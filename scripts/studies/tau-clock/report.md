@@ -37,7 +37,7 @@ Mean squared return by UTC hour, highest / lowest (scale 5): clock 9.4, seasonal
 
 Scaling (scale 5 bars, sums of 1 to 32): clock H 0.516, gap -0.023; seasonal H 0.517, gap -0.009; tau H 0.497, gap -0.018.
 
-How unequal an hour is: the volume of a 60-minute bar is 0.55x to 1.90x the median (p5 to p95; max 2.5x). One hour of average activity takes 28 to 101 minutes (p5 to p95; median 54, min 24, max 137).
+How unequal an hour is: the volume of a 60-minute bar is 0.55x to 1.90x the median (p5 to p95; max 2.5x). 60 minutes of average activity take 28 to 101 minutes (p5 to p95; median 54, min 24, max 137).
 
 Clock rate of a 15-minute bar (volume / seasonal expectation) against the next bar's realised variance, Spearman over 922 pairs: 0.380; the bar's own realised variance: 0.639; partial for the clock rate given the own variance: 0.093.
 
@@ -48,7 +48,7 @@ Clock rate of a 15-minute bar (volume / seasonal expectation) against the next b
 | 0.20% | 398 | 1.23 | 0.99 | 0.86 |
 | 0.40% | 142 | 1.01 | 1.04 | 0.90 |
 
-Count exponent 1.36 (a synthetic random walk on 1m closes gives about 1.75 in this method, not the continuous 2).
+Count exponent 1.36 (a synthetic random walk on 1m closes gives about 1.75 in this method, not the continuous 2; coarser rows give less).
 
 ## fxpro live (broker_bars_1m)
 
@@ -83,7 +83,7 @@ Mean squared return by UTC hour, highest / lowest (scale 5): clock 5.7, seasonal
 
 Scaling (scale 5 bars, sums of 1 to 32): clock H 0.508, gap -0.007; seasonal H 0.490, gap -0.015; tau H 0.506, gap -0.002.
 
-How unequal an hour is: the volume of a 60-minute bar is 0.80x to 1.08x the median (p5 to p95; max 1.1x). One hour of average activity takes 53 to 69 minutes (p5 to p95; median 57, min 53, max 92).
+How unequal an hour is: the volume of a 60-minute bar is 0.80x to 1.08x the median (p5 to p95; max 1.1x). 60 minutes of average activity take 53 to 69 minutes (p5 to p95; median 57, min 53, max 92).
 
 Clock rate of a 15-minute bar (volume / seasonal expectation) against the next bar's realised variance, Spearman over 561 pairs: 0.338; the bar's own realised variance: 0.705; partial for the clock rate given the own variance: 0.084.
 
@@ -94,7 +94,7 @@ Clock rate of a 15-minute bar (volume / seasonal expectation) against the next b
 | 0.20% | 354 | 1.13 | 1.05 | 1.02 |
 | 0.40% | 107 | 1.08 | 1.09 | 1.04 |
 
-Count exponent 1.28 (a synthetic random walk on 1m closes gives about 1.75 in this method, not the continuous 2).
+Count exponent 1.28 (a synthetic random walk on 1m closes gives about 1.75 in this method, not the continuous 2; coarser rows give less).
 
 ## fxpro demo (corpus_bars)
 
@@ -129,7 +129,7 @@ Mean squared return by UTC hour, highest / lowest (scale 5): clock 14.2, seasona
 
 Scaling (scale 5 bars, sums of 1 to 32): clock H 0.515, gap -0.007; seasonal H 0.487, gap -0.030; tau H 0.535, gap -0.025.
 
-How unequal an hour is: the volume of a 60-minute bar is 0.92x to 1.04x the median (p5 to p95; max 1.0x). One hour of average activity takes 56 to 64 minutes (p5 to p95; median 59, min 56, max 82).
+How unequal an hour is: the volume of a 60-minute bar is 0.92x to 1.04x the median (p5 to p95; max 1.0x). 60 minutes of average activity take 56 to 64 minutes (p5 to p95; median 59, min 56, max 82).
 
 Clock rate of a 15-minute bar (volume / seasonal expectation) against the next bar's realised variance, Spearman over 303 pairs: 0.412; the bar's own realised variance: 0.641; partial for the clock rate given the own variance: 0.151.
 
@@ -140,13 +140,13 @@ Clock rate of a 15-minute bar (volume / seasonal expectation) against the next b
 | 0.20% | 142 | 1.36 | 1.00 | 0.98 |
 | 0.40% | 54 | 1.07 | 1.22 | 1.20 |
 
-Count exponent 1.29 (a synthetic random walk on 1m closes gives about 1.75 in this method, not the continuous 2).
+Count exponent 1.29 (a synthetic random walk on 1m closes gives about 1.75 in this method, not the continuous 2; coarser rows give less).
 
 ## Cross venue
 
 - oanda (the feed, corpus_bars) against fxpro demo (corpus_bars): Spearman 0.836 of the 15-minute tick volume over 305 common slots.
 
-Run: 2026-12-12, computed beside the read-only SELECT; analyzeTau fingerprint (fnv of the function text) f972b1b7, 12450 characters, the same as tau-core.mjs at this commit.
+Run: 2026-12-12, computed beside the read-only SELECT; analyzeTau fingerprint (fnv of the function text) f972b1b7, 12450 characters, the same as tau-core.mjs at commit cb389d1 (v1).
 
 ## Reading (written after the results; the tables above are the evidence)
 

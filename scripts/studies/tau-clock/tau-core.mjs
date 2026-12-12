@@ -37,11 +37,18 @@
 //   "live_info"    the same test for tau - seasonal: tau carries more than the time of day;
 //   else "not_shown". A second venue replicates when its point differences have the same sign at >= 2 of 3 scales.
 
-export const TAU_STUDY_ID = "tau-clock-study-v1";
+// v2 (owner 2026-12-12: "extend data history, kita sudah punya trading data 40hari"; written before the longer series
+// were analysed): the same method on coarser rows, because only the feed's 5m, 15m and 1h series reach back further
+// (19, 22 and 44 trading days). The caller gives the scales, a gap of two rows (maxGap), the seasonal slot, the scale
+// of the clock-rate and unequal blocks and wider DC thresholds; the defaults are v1's, so a 1m run is unchanged.
+// The feed's volume changed its source on 2026-11-30 (to MT5 tick volume): each source is a set of its own, never
+// mixed; the verdict rule is the same ("2 of 3" scales, or all of them when fewer than 3 are given).
+
+export const TAU_STUDY_ID = "tau-clock-study-v2";
 
 export function analyzeTau(sets, opts = {}) {
   const MAX_GAP = opts.maxGap ?? 5, SCALES = opts.scales ?? [5, 15, 60], BOOT = opts.boot ?? 1000, SEED = opts.seed ?? 20261212;
-  const DC = opts.dc ?? [0.0005, 0.001, 0.002, 0.004], DAY0 = 22 * 60, SLOT = 15;
+  const DC = opts.dc ?? [0.0005, 0.001, 0.002, 0.004], DAY0 = 22 * 60, SLOT = opts.slot ?? 15, RATE = opts.rateScale ?? 15, UNEQ = opts.unequalScale ?? 60;
   const r4 = (x) => (Number.isFinite(x) ? Math.round(x * 1e4) / 1e4 : null);
   const mean = (a) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : NaN);
   const quant = (a, p) => { if (!a.length) return NaN; const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.max(0, Math.round(p * (s.length - 1))))]; };
@@ -129,11 +136,11 @@ export function analyzeTau(sets, opts = {}) {
           const H = slope(lk, lv) / 2, z1 = slope(lk, la); out.scaling[name] = { H: r4(H), zeta1: r4(z1), multifractal_gap: r4(H - z1), points: lk.length };
         }
       }
-      if (s === 60) {
+      if (s === UNEQ) {
         const cv = byClock.clock.map((b) => b.v), med = quant(cv, 0.5), tm = byClock.tau.map((b) => b.n);
         out.unequal = { clock_bar_volume_over_median: { p5: r4(quant(cv, 0.05) / med), p95: r4(quant(cv, 0.95) / med), max: r4(Math.max(...cv) / med) }, tau_bar_minutes: { min: Math.min(...tm), p5: quant(tm, 0.05), p50: quant(tm, 0.5), p95: quant(tm, 0.95), max: Math.max(...tm) } };
       }
-      if (s === 15) { // clock rate rho against the next bar's realised variance
+      if (s === RATE) { // clock rate rho against the next bar's realised variance
         const b = byClock.clock, rho = [], own = [], next = [];
         for (let i = 1; i < b.length; i++) if (b[i].seg === b[i - 1].seg && b[i - 1].rv > 0 && b[i].rv > 0 && b[i - 1].w > 0) { rho.push(b[i - 1].v / b[i - 1].w); own.push(b[i - 1].rv); next.push(b[i].rv); }
         const a = spearman(rho, next), o = spearman(own, next), ro = spearman(rho, own);
@@ -177,7 +184,7 @@ export function analyzeTau(sets, opts = {}) {
     };
   }
 
-  const out = { study: TAU_STUDY_ID, options: { max_gap_minutes: MAX_GAP, scales: SCALES, boot: BOOT, seed: SEED, dc_thresholds: DC }, sets: sets.map(one), cross_venue: [] };
+  const out = { study: TAU_STUDY_ID, options: { max_gap_minutes: MAX_GAP, scales: SCALES, boot: BOOT, seed: SEED, dc_thresholds: DC, slot: SLOT, rate_scale: RATE, unequal_scale: UNEQ }, sets: sets.map(one), cross_venue: [] };
   for (let i = 0; i < sets.length; i++) for (let j = i + 1; j < sets.length; j++) {
     const slot = (rows) => { const m = new Map(); for (const [t, , v] of rows) if (v > 0) { const k = Math.floor(t / 15); const e = m.get(k) ?? [0, 0]; e[0] += v; e[1]++; m.set(k, e); } return m; };
     const a = slot(sets[i].rows), b = slot(sets[j].rows), x = [], y = [];

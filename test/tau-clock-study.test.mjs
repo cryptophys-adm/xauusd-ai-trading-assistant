@@ -45,3 +45,11 @@ test("TAU-3 nothing is measured across a gap, and the output carries no price", 
   assert.ok(!/"(price|close|open|high|low)"/.test(JSON.stringify(out)));
   assert.ok(out.sets[0].directional_change["0.001"].events > 20);
 });
+
+test("TAU-4 coarser rows (v2): the same walk in 15m rows is still found, with the caller's scales", () => {
+  const m1 = series(7, true), rows = [];
+  for (let i = 0; i + 15 <= m1.length; i += 15) { const part = m1.slice(i, i + 15); if (part[14][0] - part[0][0] === 14) rows.push([part[0][0], part[14][1], part.reduce((s, r) => s + r[2], 0)]); }
+  const s = analyzeTau([{ name: "m15", rows }], { boot: 200, scales: [30, 60, 240], maxGap: 30, rateScale: 60, unequalScale: 240, dc: [0.002, 0.004, 0.008] }).sets[0];
+  assert.equal(s.verdict.tau_better, true);
+  assert.ok(s.scales[60].clock_rate.pairs > 100 && s.scales[240].unequal.tau_bar_minutes.p50 > 0);
+});

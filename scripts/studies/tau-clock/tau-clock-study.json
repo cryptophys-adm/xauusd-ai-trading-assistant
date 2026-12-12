@@ -1,4 +1,4 @@
-{"study":"tau-clock-study-v1","run":"2026-12-12, computed beside the read-only SELECT; analyzeTau fingerprint (fnv of the function text) f972b1b7, 12450 characters, the same as tau-core.mjs at this commit",
+{"study":"tau-clock-study-v1","run":"2026-12-12, computed beside the read-only SELECT; analyzeTau fingerprint (fnv of the function text) f972b1b7, 12450 characters, the same as tau-core.mjs at commit cb389d1 (v1)",
 "options":{"max_gap_minutes":5,"scales":[5,15,60],"boot":1000,"seed":20261212,"dc_thresholds":[0.0005,0.001,0.002,0.004]},
 "sets":[
 {"name":"oanda (the feed, corpus_bars)","rows":14137,"increments":14124,"segments":13,"trading_days":11,"first_minute":29929255,"last_minute":29950437,"data_fnv":"e718a6c0","mean_volume_per_minute":411.9658,
