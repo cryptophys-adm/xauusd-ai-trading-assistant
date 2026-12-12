@@ -237,7 +237,9 @@ test("PC7 Performance.tsx draws the pure model at the measured width: no stretch
   assert.match(p, /\{m\.xTicks\.map\(\(\{ t, x, label \}\) => \(/, "the guarded ticks label the axis");
   assert.match(p, /<text x=\{x\} y=\{ddAxisY\} textAnchor="middle" \{\.\.\.axisText\}>\{label\}<\/text>/, "labels centred on their tick, as the guard assumes");
   // The wiring around the model: the window, the cleanups, which card shows where.
-  assert.match(p, /startMs=\{\(ledgerPoll\.lastOk \?\? Date\.now\(\)\) - days \* 86_400_000\}\n\s*endMs=\{ledgerPoll\.lastOk \?\? Date\.now\(\)\}/, "the window: the page's days up to the last good read");
+  // Cockpit (2026-12-12): the window is computed once for the trace and the Equity drawer's chart.
+  assert.match(p, /const endMs = ledgerPoll\.lastOk \?\? Date\.now\(\), startMs = endMs - days \* 86_400_000;/, "the window: the page's days up to the last good read");
+  assert.match(p, /<EquityDrawdownCharts points=\{perf\?\.equity \?\? \[\]\} startMs=\{startMs\} endMs=\{endMs\}/, "the chart takes that window");
   assert.match(p, /ro\.observe\(el\);\n\s*return \(\) => ro\.disconnect\(\);/, "the ResizeObserver is let go");
   assert.match(p, /document\.addEventListener\("pointerdown", away\);\n\s*return \(\) => document\.removeEventListener\("pointerdown", away\);/, "the tap-away listener is removed");
   assert.match(p, /\{row && !narrow && \(\n\s*<div ref=\{cardRef\} role="presentation"/, "the floating card on a desktop only");
@@ -413,7 +415,7 @@ test("PC12 forced colours, the drawdown label's halo, and the smaller review fix
   assert.match(chart, /stroke=\{T\.panel\} strokeWidth=\{3\} strokeLinejoin="round" paintOrder="stroke" className="chart-text chart-halo">\{m\.ddMark\.text\}/);
   assert.match(chart, /Point at or tap the chart to see a trade\./, "a mouse layout points");
   assert.doesNotMatch(p, /"Tap the chart/);
-  assert.match(p, /<Panel\n\s*title="Equity curve"/, "sentence case");
+  assert.match(p, /<Panel\s+title="Equity curve"/, "sentence case (in the Equity drawer since the cockpit)");
   assert.doesNotMatch(p, /title="Equity Curve"/);
   assert.match(chart, /<Badge tone="plain">\{policyLabel\}<\/Badge>/, "a policy name is no status");
   assert.doesNotMatch(chart, /<Badge tone="cyan">/);

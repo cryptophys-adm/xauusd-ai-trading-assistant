@@ -358,10 +358,10 @@ test("SC17 Shadow Testing: its 2 rows (a small page, so a card) under the header
   const p = read("workers/xauusd-nexus-dashboard/ui/src/pages/Shadow.tsx");
   assert.match(p, /import SwitchCard from "\.\.\/components\/SwitchCard";/);
   assert.equal(p.match(/<SwitchCard /g).length, 1);
-  // In the page root, right after the header panel and before the KPI cards, outside the loading, error and empty
-  // branches: the card shows whatever the shadow read did.
-  assert.match(p, /title="Shadow testing"[^]*?\{null\}\n      <\/Panel>\n\n      <SwitchCard page="shadow" id="shadow-switches" title="Switches" \/>\n\n      \{\/\* KPI Overview Cards \*\/\}/);
-  assert.ok(p.indexOf("<SwitchCard ") < p.indexOf('phase === "error"'), "above the state branches");
+  // In the page root, after the cockpit and outside the loading, error and cockpit branches (cockpit, 2026-12-12):
+  // the card shows whatever the shadow read did.
+  assert.match(p, /\{phase === "error" \? <Panel><PollError poll=\{poll\} \/><\/Panel> : phase === "loading" \? <Panel><Skeleton rows=\{6\} \/><\/Panel> : \(/);
+  assert.match(p, /        <\/Cockpit>\n      \)\}\n      <SwitchCard page="shadow" id="shadow-switches" title="Switches" \/>\n    <\/div>\n  \);/, "outside the state branches");
   const keys = ["MODE_SHADOW_EVIDENCE", "MODE_PROBATION"];
   assert.deepEqual(u.homeKeys("shadow"), keys);
   assert.ok(keys.length < 8, "a card: under 8 rows and one card");

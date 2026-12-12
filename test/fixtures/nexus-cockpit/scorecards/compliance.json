@@ -1,0 +1,776 @@
+{
+  "status": "ok",
+  "compliance": {
+    "version": "cryptophys.compliance.v1",
+    "window_days": 7,
+    "checks": [
+      "order_wording",
+      "stance_bias_conflict",
+      "calibration_talk",
+      "natural_language",
+      "data_scope"
+    ],
+    "total": {
+      "messages": 12242,
+      "shadow_messages": 136,
+      "violations": 26,
+      "rate_per_100": 0.2
+    },
+    "agents": [
+      {
+        "chart": "15",
+        "agent": "aegis_footprint",
+        "messages": 5,
+        "shadow_messages": 0,
+        "violations": 2,
+        "by_check": {
+          "data_scope": {
+            "count": 2,
+            "example": "named Kinetic Engine"
+          }
+        },
+        "shadow_only": false,
+        "rate_per_100": 40
+      },
+      {
+        "chart": "240",
+        "agent": "risk",
+        "messages": 37,
+        "shadow_messages": 0,
+        "violations": 2,
+        "by_check": {
+          "calibration_talk": {
+            "count": 2,
+            "example": "unverified"
+          }
+        },
+        "shadow_only": false,
+        "rate_per_100": 5.4
+      },
+      {
+        "chart": "60",
+        "agent": "moderator",
+        "messages": 114,
+        "shadow_messages": 0,
+        "violations": 3,
+        "by_check": {
+          "stance_bias_conflict": {
+            "count": 3,
+            "example": "BUY with a bearish bias"
+          }
+        },
+        "shadow_only": false,
+        "rate_per_100": 2.6
+      },
+      {
+        "chart": "15",
+        "agent": "news",
+        "messages": 94,
+        "shadow_messages": 92,
+        "violations": 2,
+        "by_check": {
+          "calibration_talk": {
+            "count": 1,
+            "example": "unverified"
+          },
+          "order_wording": {
+            "count": 1,
+            "example": "go long at"
+          }
+        },
+        "shadow_only": false,
+        "rate_per_100": 2.1
+      },
+      {
+        "chart": "60",
+        "agent": "kinetic_engine",
+        "messages": 143,
+        "shadow_messages": 0,
+        "violations": 2,
+        "by_check": {
+          "data_scope": {
+            "count": 2,
+            "example": "named Supertrend"
+          }
+        },
+        "shadow_only": false,
+        "rate_per_100": 1.4
+      },
+      {
+        "chart": "15",
+        "agent": "supertrend",
+        "messages": 607,
+        "shadow_messages": 0,
+        "violations": 7,
+        "by_check": {
+          "data_scope": {
+            "count": 7,
+            "example": "named Decision Matrix"
+          }
+        },
+        "shadow_only": false,
+        "rate_per_100": 1.2
+      },
+      {
+        "chart": "15",
+        "agent": "risk",
+        "messages": 629,
+        "shadow_messages": 0,
+        "violations": 5,
+        "by_check": {
+          "order_wording": {
+            "count": 5,
+            "example": "lot size"
+          }
+        },
+        "shadow_only": false,
+        "rate_per_100": 0.8
+      },
+      {
+        "chart": "15",
+        "agent": "technical",
+        "messages": 608,
+        "shadow_messages": 0,
+        "violations": 3,
+        "by_check": {
+          "natural_language": {
+            "count": 3,
+            "example": "not_natural_language:field_name"
+          }
+        },
+        "shadow_only": false,
+        "rate_per_100": 0.5
+      },
+      {
+        "chart": "1D",
+        "agent": "chronos_matrix",
+        "messages": 6,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "1D",
+        "agent": "d1",
+        "messages": 8,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "1D",
+        "agent": "decision_matrix",
+        "messages": 5,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "1D",
+        "agent": "fabio_amt",
+        "messages": 9,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "1D",
+        "agent": "interstellar_eyes",
+        "messages": 9,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "1D",
+        "agent": "kinetic_engine",
+        "messages": 7,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "1D",
+        "agent": "macro_aether",
+        "messages": 5,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "1D",
+        "agent": "moderator",
+        "messages": 5,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "1D",
+        "agent": "news",
+        "messages": 7,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "1D",
+        "agent": "order_blocks",
+        "messages": 1,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "1D",
+        "agent": "projection",
+        "messages": 6,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "1D",
+        "agent": "prophet",
+        "messages": 8,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "1D",
+        "agent": "risk",
+        "messages": 8,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "1D",
+        "agent": "supertrend",
+        "messages": 7,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "1D",
+        "agent": "tactical_muscles",
+        "messages": 9,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "1D",
+        "agent": "technical",
+        "messages": 6,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "1D",
+        "agent": "trade_management",
+        "messages": 4,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "60",
+        "agent": "aegis_footprint",
+        "messages": 8,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "60",
+        "agent": "chronos_matrix",
+        "messages": 159,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "60",
+        "agent": "decision_matrix",
+        "messages": 155,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "60",
+        "agent": "fabio_amt",
+        "messages": 154,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "60",
+        "agent": "h1",
+        "messages": 152,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "60",
+        "agent": "interstellar_eyes",
+        "messages": 155,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "60",
+        "agent": "macro_aether",
+        "messages": 160,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "60",
+        "agent": "news",
+        "messages": 0,
+        "shadow_messages": 28,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": true,
+        "rate_per_100": null
+      },
+      {
+        "chart": "60",
+        "agent": "order_blocks",
+        "messages": 33,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "60",
+        "agent": "projection",
+        "messages": 160,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "60",
+        "agent": "prophet",
+        "messages": 156,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "60",
+        "agent": "risk",
+        "messages": 162,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "60",
+        "agent": "supertrend",
+        "messages": 153,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "60",
+        "agent": "tactical_muscles",
+        "messages": 164,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "60",
+        "agent": "technical",
+        "messages": 158,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "60",
+        "agent": "trade_management",
+        "messages": 171,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "240",
+        "agent": "aegis_footprint",
+        "messages": 1,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "240",
+        "agent": "chronos_matrix",
+        "messages": 40,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "240",
+        "agent": "decision_matrix",
+        "messages": 36,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "240",
+        "agent": "fabio_amt",
+        "messages": 38,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "240",
+        "agent": "h4",
+        "messages": 26,
+        "shadow_messages": 3,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "240",
+        "agent": "interstellar_eyes",
+        "messages": 38,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "240",
+        "agent": "kinetic_engine",
+        "messages": 41,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "240",
+        "agent": "macro_aether",
+        "messages": 35,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "240",
+        "agent": "moderator",
+        "messages": 28,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "240",
+        "agent": "news",
+        "messages": 4,
+        "shadow_messages": 6,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "240",
+        "agent": "order_blocks",
+        "messages": 6,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "240",
+        "agent": "projection",
+        "messages": 0,
+        "shadow_messages": 7,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": true,
+        "rate_per_100": null
+      },
+      {
+        "chart": "240",
+        "agent": "prophet",
+        "messages": 39,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "240",
+        "agent": "supertrend",
+        "messages": 37,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "240",
+        "agent": "tactical_muscles",
+        "messages": 45,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "240",
+        "agent": "technical",
+        "messages": 42,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "240",
+        "agent": "trade_management",
+        "messages": 42,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "15",
+        "agent": "chronos_matrix",
+        "messages": 611,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "15",
+        "agent": "decision_matrix",
+        "messages": 622,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "15",
+        "agent": "fabio_amt",
+        "messages": 624,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "15",
+        "agent": "interstellar_eyes",
+        "messages": 612,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "15",
+        "agent": "kinetic_engine",
+        "messages": 622,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "15",
+        "agent": "m15",
+        "messages": 625,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "15",
+        "agent": "macro_aether",
+        "messages": 630,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "15",
+        "agent": "moderator",
+        "messages": 455,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "15",
+        "agent": "projection",
+        "messages": 588,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "15",
+        "agent": "prophet",
+        "messages": 625,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "15",
+        "agent": "tactical_muscles",
+        "messages": 617,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "15",
+        "agent": "trade_management",
+        "messages": 628,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      },
+      {
+        "chart": "15",
+        "agent": "order_blocks",
+        "messages": 38,
+        "shadow_messages": 0,
+        "violations": 0,
+        "by_check": {},
+        "shadow_only": false,
+        "rate_per_100": 0
+      }
+    ]
+  }
+}

@@ -9,9 +9,10 @@ import type { BeatInput } from "../lib/heartbeat";
 // Intelligence and Analytics page builds its instruments from. Faces carry numbers and short codes; words live in
 // tooltips (ⓘ, title). Tables open from chips into drawers. Canvas 2D only, still under reduced motion, paused off-screen.
 
-export type Tone = "ok" | "late" | "fault" | "off" | "shadow";
-const TONE_TEXT: Record<Tone, string> = { ok: "text-ok", late: "text-late", fault: "text-fault", off: "text-off", shadow: "text-ghost" };
-const TONE_FILL: Record<Tone, string> = { ok: T.okFill, late: T.lateFill, fault: T.faultFill, off: T.offFill, shadow: T.shadowFill };
+// Status tones (ok, late, fault, off, shadow) and, for results in R only, direction tones (bull green, bear red).
+export type Tone = "ok" | "late" | "fault" | "off" | "shadow" | "bull" | "bear";
+const TONE_TEXT: Record<Tone, string> = { ok: "text-ok", late: "text-late", fault: "text-fault", off: "text-off", shadow: "text-ghost", bull: "text-bull", bear: "text-bear" };
+const TONE_FILL: Record<Tone, string> = { ok: T.okFill, late: T.lateFill, fault: T.faultFill, off: T.offFill, shadow: T.shadowFill, bull: T.bullFill, bear: T.bearFill };
 export const toneFill = (t: Tone): string => TONE_FILL[t];
 
 /** A state as a short code and its reason (the reason is the code's tooltip). */

@@ -174,9 +174,12 @@ test("NF10 sentence-case labels without letter spacing, in the label grey; acron
   // N1: the group heading is a button (aria-expanded) in the same label grey; its words from groupHeader.
   assert.match(shell, /<button type="button" onClick=\{\(\) => onToggle\(g\)\} aria-expanded=\{shown\}[^>]*text-\[11px\] font-medium text-muted[^>]*>/);
   assert.match(shell, /<span>\{groupHeader\(g, shown\)\}<\/span>/);
-  for (const f of ["pages/Scorecards.tsx", "pages/Shadow.tsx"]) {
-    assert.equal((src(f).match(/<div className="flex items-center gap-1\.5 text-\[11px\] font-medium text-muted">/g) ?? []).length, 4, `${f}: the four KPI labels`);
+  // Cockpit (2026-12-12): the KPIs are the kit's readouts, short mono codes (capitals kept, as codes) with the words in
+  // their tooltips; the pages add no capitals or letter spacing of their own (the loop above).
+  for (const [f, codes] of [["pages/Scorecards.tsx", ["AVG ACC", "TOP WEIGHT", "BEST BRIER", "CALLS"]], ["pages/Shadow.tsx", ["CAND", "READY", "COLLECT", "BARS"]]]) {
+    for (const k of codes) assert.match(src(f), new RegExp(`<Readout (big )?k="${k}" `), `${f}: ${k}`);
   }
+  assert.match(src("components/Cockpit.tsx"), /export function Readout[\s\S]*?className=\{clsx\("mono inline-flex cursor-help/, "a readout is mono: its code keeps its capitals");
   assert.match(src("components/KeyLevels.tsx"), /<div className="text-\[11px\] font-medium text-muted">\{name\}<\/div>/);
   assert.match(src("components/OrganismCard.tsx"), /<div className="text-\[11px\] font-medium text-muted">Omega control<\/div>/);
   const omega = src("pages/Omega.tsx");
@@ -186,7 +189,10 @@ test("NF10 sentence-case labels without letter spacing, in the label grey; acron
 test("NF11 Title Case labels and panel titles outside #518's lines are sentence case; names and acronyms kept", () => {
   const perf = src("pages/Performance.tsx").replace(/\{\/\*[\s\S]*?\*\/\}/g, ""); // shown text only, not comments
   for (const t of ["Omega Execution", "Avg Slippage", "Fill Quality", "Order Route", "Volatility & Sizing", "Signal vs Fill", "Closed Trades", "Win Rate", "Max Drawdown", "By Trading Mode", "Parity with Live", "Equity Curve", "Open Positions", "Recent Intents", "Held Back"]) assert.ok(!perf.includes(t), `Performance: ${t}`);
-  for (const t of ["title=\"Omega execution\"", "label=\"Avg slippage\"", "label=\"Fill quality\"", "title=\"Order route\"", "title=\"Volatility & sizing\"", "title=\"Signal vs fill\"", "label=\"Closed trades\"", "label=\"Win rate\"", "label=\"Max drawdown\"", "title=\"By trading mode\"", "title=\"Omega v4 parity with live\"", "title=\"Equity curve\"", "title={`Open positions", "title={`Recent intents (", "title={`Held back ("]) assert.ok(perf.includes(t), `Performance: ${t}`);
+  for (const t of ["title=\"Omega execution\"", "label=\"Avg slippage\"", "label=\"Fill quality\"", "title=\"Order route\"", "title=\"Volatility & sizing\"", "title=\"Signal vs fill\"", "title=\"By trading mode\"", "title=\"Omega v4 parity with live\"", "title=\"Equity curve\"", "title={`Open positions", "title={`Recent intents (", "title={`Held back ("]) assert.ok(perf.includes(t), `Performance: ${t}`);
+  // Cockpit (2026-12-12): closed trades, win rate and max drawdown are the rail's readouts, their words sentence case.
+  for (const k of ["TRADES", "WIN", "MDD"]) assert.ok(perf.includes(`<Readout k="${k}"`), `Performance: ${k}`);
+  assert.ok(perf.includes("why={`Max drawdown · fill rate"), "Performance: Max drawdown, sentence case");
   assert.ok(perf.includes("Signal Ledger"), "a proper name stays");
   const omega = src("pages/Omega.tsx");
   for (const t of ["Digits / point", "Tick size / val", "Volume min / max", "Volume step", "Stops level", "Profit ccy / contract", "Leverage / margin", "Freeze / trade mode", "Day start:", "Bid / ask"]) assert.ok(omega.includes(`>${t}<`), `Omega: ${t}`);

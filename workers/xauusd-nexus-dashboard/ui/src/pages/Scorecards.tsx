@@ -1,16 +1,16 @@
-import { useState } from "react";
-import { Trophy, TrendingUp, ShieldAlert, Award, Activity, BarChart2, CheckCircle2 } from "lucide-react";
-import { Badge, Empty, Panel, PollError, Skeleton, phaseOf } from "../components/ui";
+import { Trophy, ShieldAlert } from "lucide-react";
+import { Badge, Empty, Hint, Panel, PollError, PollStrip, Skeleton, phaseOf } from "../components/ui";
+import { Bezel, Cockpit, DrawerChip, Rail, Readout } from "../components/Cockpit";
+import { AccuracyStrip, HitCluster } from "../components/ScoreInstruments";
+import { dialsOf, pc, scoreStatusOf, subjectDialsOf, summaryOf } from "../lib/scorecardCockpit";
 import { get } from "../lib/api";
 import { usePoll } from "../lib/usePoll";
 
-const p = (x?: number | null) => (x == null ? "n/a" : `${Math.round(x * 1000) / 10}%`);
 const CHECK: Record<string, string> = { order_wording: "order or size wording", stance_bias_conflict: "stance against its bias", calibration_talk: "talks about calibration", natural_language: "field names in text", data_scope: "outside its own HUD" };
 const CHART: Record<string, string> = { "15": "15m", "60": "1H", "240": "4H", "1D": "D1" };
 
 /** Agent compliance (RFC_AETHER_KNOWLEDGE_GUARDIAN A1): deterministic rule breaks per 100 room messages. */
-function Compliance() {
-  const { data } = usePoll(() => get("/api/compliance?days=7"), 300_000);
+function Compliance({ data }: { data: unknown }) {
   const c = (data as any)?.compliance;
   if (!c) return null;
   const rows = (c.agents as any[]).filter((a) => a.violations > 0).slice(0, 20);
@@ -83,52 +83,6 @@ const accuracyFill = (v: number) => (v >= 0.55 ? "bg-ok-fill" : v < 0.45 ? "bg-f
 /** An agent's crowd weight: raised (over x1.1) ok, cut (under x0.9) fault, about x1 plain. */
 const weightToneOf = (w: number | null) => (w == null ? "plain" : w > 1.1 ? "ok" : w < 0.9 ? "fault" : "plain") as "plain" | "ok" | "fault";
 
-/** Visual SVG Leaderboard Bar Chart comparing agents' accuracy and crowd weights */
-function LeaderboardGraph({ rows, title }: { rows: any[]; title: string }) {
-  if (!rows || !rows.length) return null;
-  const topRows = rows.slice(0, 10);
-  return (
-    <div className="glass-inner mb-4 p-4">
-      <div className="mb-3 flex items-center justify-between">
-        <div className="flex items-center gap-2 text-[12px] font-semibold text-slate-200">
-          <BarChart2 className="h-3.5 w-3.5 text-cyan-400" />
-          <span>{title}</span>
-        </div>
-        <div className="flex items-center gap-4 text-[11px] text-slate-400">
-          <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-ok-fill" /> &ge; 55%</span>
-          <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-off-fill" /> 45–55%</span>
-          <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-fault-fill" /> &lt; 45%</span>
-          <span className="flex items-center gap-1.5 text-cyan-300 font-mono">| 50%</span>
-        </div>
-      </div>
-      <div className="space-y-2.5">
-        {topRows.map((r) => {
-          // Not yet scored: no bar and "—" (never a neutral 50 % that was not measured).
-          const acc: number | null = typeof r.accuracy === "number" ? r.accuracy : null;
-          const pct = acc == null ? 0 : Math.max(0, Math.min(100, Math.round(acc * 100)));
-          const weight: number | null = typeof r.weight === "number" ? r.weight : null;
-          const barColor = acc == null ? "bg-slate-600" : accuracyFill(acc);
-          const weightTone = weightToneOf(weight);
-          return (
-            <div key={r.id} className="grid grid-cols-[130px_1fr_70px_70px] items-center gap-3 text-[11px]">
-              <div className="truncate font-mono font-medium text-slate-300" title={r.name}>{r.name}</div>
-              <div className="relative flex h-4 w-full items-center rounded-md bg-white/4 px-1">
-                {/* 50% Baseline Marker */}
-                <div className="absolute left-1/2 top-0 bottom-0 w-px bg-cyan-400/40 z-10" title="50% baseline" />
-                <div className={`h-2.5 rounded-sm transition-all duration-500 ${barColor}`} style={{ width: `${pct}%` }} />
-              </div>
-              <div className="text-right mono font-bold text-slate-200">{p(r.accuracy)}</div>
-              <div className="text-right">
-                <Badge tone={weightTone}>{weight != null ? `x${weight}` : "—"}</Badge>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
 function AgentTable({ rows }: { rows: any[] }) {
   if (!rows.length) return <Empty>No scored calls yet.</Empty>;
   return (
@@ -180,199 +134,101 @@ function AgentTable({ rows }: { rows: any[] }) {
  */
 export default function Scorecards() {
   const poll = usePoll(() => get("/api/scorecards?days=30"), 300_000);
+  const compliance = usePoll(() => get("/api/compliance?days=7"), 300_000);
   const { data } = poll;
   const phase = phaseOf(poll);
-  const [activeTab, setActiveTab] = useState<"all" | "1H" | "15m" | "indicators">("all");
   const d = data as any;
   const rooms = d?.reputation?.rooms ?? {};
   const others = ((d?.subjects ?? []) as any[]).filter((s) => SUBJECT[s.subject]);
-
   const h1Agents = rooms["1H"] ?? [];
   const m15Agents = rooms["15m"] ?? [];
-  const allAgents = [...h1Agents, ...m15Agents];
-
-  // Aggregated system metrics
-  const scoredAgents = allAgents.filter((a) => typeof a.accuracy === "number");
-  const avgAccuracy = scoredAgents.length ? Math.round((scoredAgents.reduce((s, a) => s + a.accuracy, 0) / scoredAgents.length) * 1000) / 10 : null;
-  const topAgent = [...scoredAgents].sort((a, b) => (b.weight ?? 0) - (a.weight ?? 0))[0];
-  const bestBrier = [...scoredAgents].filter((a) => a.brier != null).sort((a, b) => a.brier - b.brier)[0];
-  const totalCalls = allAgents.reduce((s, a) => s + (a.decisive || 0), 0);
-
+  const h1 = dialsOf(h1Agents), m15 = dialsOf(m15Agents), subj = subjectDialsOf(others);
+  const sum = summaryOf([...h1, ...m15]);
+  const stuck = (d?.stuck_states ?? []).length;
+  const status = scoreStatusOf([...h1, ...m15], stuck);
+  const wr: [number, number] = Array.isArray(d?.reputation?.weight_range) ? [Number(d.reputation.weight_range[0]), Number(d.reputation.weight_range[1])] : [0.5, 1.5];
+  const ct = (compliance.data as any)?.compliance?.total;
   return (
     <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">
-      {/* Header Panel */}
-      <Panel
-        title="Agent scorecards"
-        icon={<Trophy className="h-4 w-4 text-amber-300" />}
-        poll={poll} live
-        hint={`30-day window. Each call is scored on the next ${d?.scoring?.horizon ?? 4} closed bars; accuracy sets the crowd weight${d?.reputation?.weight_range ? ` (x${d.reputation.weight_range[0]}–x${d.reputation.weight_range[1]})` : ""}.`}
-      >
-        {null}
-      </Panel>
-
-      {/* KPI Overview Cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="glass p-3 sm:p-4">
-          <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted">
-            <TrendingUp className="h-3.5 w-3.5 text-cyan-400" />
-            <span>Avg accuracy</span>
-          </div>
-          <div className="mono mt-2 text-[22px] font-extrabold text-fg sm:text-[26px]">
-            {avgAccuracy != null ? `${avgAccuracy}%` : "n/a"}
-          </div>
-          <div className="mt-1 text-[11px] text-slate-500">{scoredAgents.length} agents scored</div>
-        </div>
-
-        <div className="glass p-3 sm:p-4">
-          <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted">
-            <Award className="h-3.5 w-3.5 text-ok" />
-            <span>Top weight</span>
-          </div>
-          <div className="mono mt-2 truncate text-[22px] font-extrabold text-fg sm:text-[26px]">
-            {topAgent ? topAgent.name : "n/a"}
-          </div>
-          <div className="mt-1 text-[11px] text-slate-500">{topAgent ? `x${topAgent.weight} · ${p(topAgent.accuracy)}` : "—"}</div>
-        </div>
-
-        <div className="glass p-3 sm:p-4">
-          <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted">
-            <CheckCircle2 className="h-3.5 w-3.5 text-violet-400" />
-            <span>Best calibration</span>
-          </div>
-          <div className="mono mt-2 truncate text-[22px] font-extrabold text-fg sm:text-[26px]">
-            {bestBrier ? bestBrier.name : "n/a"}
-          </div>
-          <div className="mt-1 text-[11px] text-slate-500">{bestBrier ? `Brier ${bestBrier.brier}` : "—"}</div>
-        </div>
-
-        <div className="glass p-3 sm:p-4">
-          <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted">
-            <Activity className="h-3.5 w-3.5 text-amber-400" />
-            <span>Scored calls</span>
-          </div>
-          <div className="mono mt-2 text-[22px] font-extrabold text-fg sm:text-[26px]">
-            {totalCalls}
-          </div>
-          <div className="mt-1 text-[11px] text-slate-500">Last 30 days</div>
-        </div>
+      <div className="flex flex-wrap items-center gap-2.5">
+        <h1 className="flex items-center gap-2.5 text-[20px] font-semibold text-fg"><Trophy className="h-[18px] w-[18px] text-amber-300" />Agent scorecards</h1>
+        <Hint text={`30-day window. Each call is scored on the next ${d?.scoring?.horizon ?? 4} closed bars; accuracy sets the crowd weight${d?.reputation?.weight_range ? ` (x${d.reputation.weight_range[0]}–x${d.reputation.weight_range[1]})` : ""}. Scores come from prices only, never from model text.`} />
       </div>
-
-      {phase === "error" ? (
-        <Panel><PollError poll={poll} /></Panel>
-      ) : phase === "loading" ? (
-        <Panel><Skeleton rows={6} /></Panel>
-      ) : (
-        <>
-          {/* Visual Graph: Leaderboard Bar Charts */}
-          {h1Agents.length || m15Agents.length ? (
-            <Panel title="Leaderboard" icon={<BarChart2 className="h-3.5 w-3.5 text-cyan-400" />}>
-              <LeaderboardGraph rows={h1Agents} title="1H room" />
-              <LeaderboardGraph rows={m15Agents} title="15m room" />
-            </Panel>
-          ) : null}
-
-          {/* Tab Navigation for Tabular Data */}
-          <div className="flex items-center gap-2 border-b border-white/5 pb-2">
-            <button
-              onClick={() => setActiveTab("all")}
-              className={`rounded-lg px-3 py-1.5 text-[12px] font-semibold transition ${activeTab === "all" ? "bg-cyan-500/20 text-cyan-200 border border-cyan-400/30" : "text-slate-400 hover:text-slate-200"}`}
-            >
-              All ({allAgents.length + others.length})
-            </button>
-            <button
-              onClick={() => setActiveTab("1H")}
-              className={`rounded-lg px-3 py-1.5 text-[12px] font-semibold transition ${activeTab === "1H" ? "bg-cyan-500/20 text-cyan-200 border border-cyan-400/30" : "text-slate-400 hover:text-slate-200"}`}
-            >
-              1H room ({h1Agents.length})
-            </button>
-            <button
-              onClick={() => setActiveTab("15m")}
-              className={`rounded-lg px-3 py-1.5 text-[12px] font-semibold transition ${activeTab === "15m" ? "bg-cyan-500/20 text-cyan-200 border border-cyan-400/30" : "text-slate-400 hover:text-slate-200"}`}
-            >
-              15m room ({m15Agents.length})
-            </button>
-            <button
-              onClick={() => setActiveTab("indicators")}
-              className={`rounded-lg px-3 py-1.5 text-[12px] font-semibold transition ${activeTab === "indicators" ? "bg-cyan-500/20 text-cyan-200 border border-cyan-400/30" : "text-slate-400 hover:text-slate-200"}`}
-            >
-              Reasoner & indicators ({others.length})
-            </button>
-          </div>
-
-          {/* Tabular Panels */}
-          {(activeTab === "all" || activeTab === "1H") && (
-            <Panel title="1H room agents" right={<Badge tone="cyan">{h1Agents.length} agents</Badge>}>
-              <AgentTable rows={h1Agents} />
-            </Panel>
-          )}
-
-          {(activeTab === "all" || activeTab === "15m") && (
-            <Panel title="15m room agents" right={<Badge tone="purple">{m15Agents.length} agents</Badge>}>
-              <AgentTable rows={m15Agents} />
-            </Panel>
-          )}
-
-          {(activeTab === "all" || activeTab === "indicators") && (
-            <Panel title="Reasoner & indicators" right={<Badge tone="slate">{others.length} subjects</Badge>}>
-              {!others.length ? <Empty>No scored calls yet.</Empty> : (
-                <div className="table-wrap">
-                  <table className="tbl">
-                    <thead>
-                      <tr>
-                        <th>Subject</th>
-                        <th>Sample</th>
-                        <th>Hit rate</th>
-                        <th>WAIT acc.</th>
-                        <th>Brier</th>
-                      </tr>
-                    </thead>
-                    <tbody>{others.map((s) => (
-                      <tr key={s.subject + s.timeframe}>
-                        <td className="font-semibold text-slate-200">{SUBJECT[s.subject] ?? s.subject}</td>
-                        <td className="mono text-slate-300">{s.n} bars</td>
-                        <td><RateBar value={s.directional?.hit_rate} toneClass="bg-cyan-400" /></td>
-                        <td><RateBar value={s.wait?.accuracy} toneClass="bg-violet-400" /></td>
-                        <td className="mono font-bold text-slate-200">{s.brier ?? "n/a"}</td>
-                      </tr>
-                    ))}</tbody>
-                  </table>
-                </div>
-              )}
-            </Panel>
-          )}
-
-          {/* Compliance & Safety Table */}
-          <Compliance />
-
-          {/* Stuck States Alert */}
-          {!!d?.stuck_states?.length && (
-            <Panel title="Stuck indicator states" icon={<ShieldAlert className="h-4 w-4 text-amber-400" />} hint="A stuck field disables the affected agent's vote." right={<Badge tone="late">{d.stuck_states.length} open</Badge>}>
-              <div className="table-wrap">
-                <table className="tbl">
-                  <thead>
-                    <tr>
-                      <th>Field</th>
-                      <th>Duration</th>
-                      <th>ATR moved</th>
-                      <th>Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {d.stuck_states.map((s: any, i: number) => (
-                      <tr key={i}>
-                        <td className="mono text-amber-200">{s.field}</td>
-                        <td className="mono">{s.candles} candles</td>
-                        <td className="mono">{s.atr ? Math.round((s.price_range / s.atr) * 10) / 10 : "?"} x ATR</td>
-                        <td><Badge tone="fault">Vote disabled</Badge></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+      {phase === "error" ? <Panel><PollError poll={poll} /></Panel> : phase === "loading" ? <Panel><Skeleton rows={6} /></Panel> : (
+        <Cockpit id="scorecards" beat={[poll, compliance]} beatLabel="Scorecard flow">
+          <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_280px]">
+            <HitCluster status={status} weightRange={wr} banks={[{ key: "1H", title: "1H room", dials: h1 }, { key: "15m", title: "15m room", dials: m15 }, { key: "subjects", title: "Reasoner · indicators", dials: subj }]} />
+            <Bezel label="Crowd" className="flex flex-col gap-4 p-4 pt-12">
+              <div>
+                <Readout big k="AVG ACC" v={pc(sum.avg)} tone={sum.avg == null ? undefined : sum.avg >= 0.55 ? "ok" : sum.avg < 0.45 ? "fault" : undefined} why={`Mean 30-day accuracy of ${sum.scored} scored agents.`} />
+                <AccuracyStrip dials={[...h1, ...m15]} />
               </div>
-            </Panel>
-          )}
-        </>
+              <Readout big k="TOP WEIGHT" v={sum.top ? `x${sum.top.weight}` : "—"} tone="ok" why={sum.top ? `${sum.top.label}: crowd weight x${sum.top.weight} at ${pc(sum.top.acc)} accuracy.` : "No scored agent yet."} />
+              <div className="mono -mt-3 truncate text-[11px] text-slate-400">{sum.top?.label ?? "—"}</div>
+              <Readout big k="BEST BRIER" v={sum.best?.brier != null ? String(sum.best.brier) : "—"} why={sum.best ? `Best calibrated: ${sum.best.label} (Brier ${sum.best.brier}; lower is better).` : "No Brier score yet."} />
+              <div className="mono -mt-3 truncate text-[11px] text-slate-400">{sum.best?.label ?? "—"}</div>
+              <Readout big k="CALLS" v={String(sum.calls)} why="Decisive calls scored in the last 30 days." />
+            </Bezel>
+          </div>
+          <Rail chips={<>
+            <DrawerChip label={`1H room · ${h1Agents.length}`} group="scorecards"><Panel title="1H room agents"><AgentTable rows={h1Agents} /></Panel></DrawerChip>
+            <DrawerChip label={`15m room · ${m15Agents.length}`} group="scorecards"><Panel title="15m room agents"><AgentTable rows={m15Agents} /></Panel></DrawerChip>
+            <DrawerChip label={`Reasoner · ${others.length}`} group="scorecards"><Subjects others={others} /></DrawerChip>
+            <DrawerChip label="Compliance" group="scorecards" icon={<ShieldAlert className="h-3 w-3" />}>{compliance.data ? <Compliance data={compliance.data} /> : <Panel title="Rule compliance, 7d"><PollError poll={compliance} /></Panel>}</DrawerChip>
+            {stuck ? <DrawerChip label={`Stuck · ${stuck}`} group="scorecards"><Stuck rows={d.stuck_states} /></DrawerChip> : null}
+          </>}>
+            <Readout k="RULES" v={ct ? `${ct.rate_per_100 ?? 0}/100` : "—"} tone={ct?.violations ? "late" : ct ? "ok" : undefined} why={ct ? `Rule breaks per 100 room messages over 7 days: ${ct.violations ?? 0} in ${ct.messages ?? 0}.` : "Compliance not read yet."} />
+            <Readout k="STUCK" v={String(stuck)} tone={stuck ? "late" : undefined} why="Stuck indicator fields: each disables the affected agent's vote." />
+            <Readout k="HORIZON" v={`${d?.scoring?.horizon ?? 4} bars`} why="Each call is scored on the next closed bars." />
+            <PollStrip poll={poll} live className="mb-0" />
+          </Rail>
+        </Cockpit>
       )}
     </div>
+  );
+}
+
+function Subjects({ others }: { others: any[] }) {
+  return (
+    <Panel title="Reasoner & indicators" right={<Badge tone="slate">{others.length} subjects</Badge>}>
+      {!others.length ? <Empty>No scored calls yet.</Empty> : (
+        <div className="table-wrap">
+          <table className="tbl">
+            <thead><tr><th>Subject</th><th>Sample</th><th>Hit rate</th><th>WAIT acc.</th><th>Brier</th></tr></thead>
+            <tbody>{others.map((s) => (
+              <tr key={s.subject + s.timeframe}>
+                <td className="font-semibold text-slate-200">{SUBJECT[s.subject] ?? s.subject}</td>
+                <td className="mono text-slate-300">{s.n} bars</td>
+                <td><RateBar value={s.directional?.hit_rate} toneClass="bg-cyan-400" /></td>
+                <td><RateBar value={s.wait?.accuracy} toneClass="bg-violet-400" /></td>
+                <td className="mono font-bold text-slate-200">{s.brier ?? "n/a"}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+function Stuck({ rows }: { rows: any[] }) {
+  return (
+    <Panel title="Stuck indicator states" icon={<ShieldAlert className="h-4 w-4 text-amber-400" />} hint="A stuck field disables the affected agent's vote." right={<Badge tone="late">{rows.length} open</Badge>}>
+      <div className="table-wrap">
+        <table className="tbl">
+          <thead><tr><th>Field</th><th>Duration</th><th>ATR moved</th><th>Action</th></tr></thead>
+          <tbody>
+            {rows.map((s: any, i: number) => (
+              <tr key={i}>
+                <td className="mono text-amber-200">{s.field}</td>
+                <td className="mono">{s.candles} candles</td>
+                <td className="mono">{s.atr ? Math.round((s.price_range / s.atr) * 10) / 10 : "?"} x ATR</td>
+                <td><Badge tone="fault">Vote disabled</Badge></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Panel>
   );
 }

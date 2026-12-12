@@ -1,0 +1,3272 @@
+{
+  "status": "ok",
+  "version": "cryptophys.outcome-scoring.v3",
+  "scoring": {
+    "horizon": 4,
+    "atrPeriod": 14,
+    "thresholdAtr": 0.5,
+    "waitTargetAtr": 1,
+    "stuckCandles": 8,
+    "stuckRangeAtr": 3
+  },
+  "window_days": 30,
+  "subjects": [
+    {
+      "subject": "agent:aegis_footprint",
+      "source": "room",
+      "timeframe": "15",
+      "n": 19,
+      "directional": {
+        "n": 12,
+        "hit": 3,
+        "miss": 5,
+        "neutral": 4,
+        "hit_rate": 0.375
+      },
+      "wait": {
+        "n": 7,
+        "hit": 3,
+        "missed_opportunity": 4,
+        "accuracy": 0.429
+      },
+      "by_session": {
+        "new_york": {
+          "n": 7,
+          "hit": 2
+        },
+        "london": {
+          "n": 8,
+          "hit": 2
+        },
+        "asia": {
+          "n": 2,
+          "hit": 2
+        },
+        "late": {
+          "n": 2,
+          "hit": 0
+        }
+      },
+      "brier": 0.278
+    },
+    {
+      "subject": "agent:aegis_footprint",
+      "source": "room",
+      "timeframe": "1D",
+      "n": 2,
+      "directional": {
+        "n": 0,
+        "hit": 0,
+        "miss": 0,
+        "neutral": 0,
+        "hit_rate": null
+      },
+      "wait": {
+        "n": 2,
+        "hit": 2,
+        "missed_opportunity": 0,
+        "accuracy": 1
+      },
+      "by_session": {
+        "late": {
+          "n": 2,
+          "hit": 2
+        }
+      },
+      "brier": 0.169
+    },
+    {
+      "subject": "agent:aegis_footprint",
+      "source": "room",
+      "timeframe": "240",
+      "n": 10,
+      "directional": {
+        "n": 4,
+        "hit": 2,
+        "miss": 2,
+        "neutral": 0,
+        "hit_rate": 0.5
+      },
+      "wait": {
+        "n": 6,
+        "hit": 4,
+        "missed_opportunity": 2,
+        "accuracy": 0.667
+      },
+      "by_session": {
+        "london": {
+          "n": 4,
+          "hit": 3
+        },
+        "asia": {
+          "n": 2,
+          "hit": 2
+        },
+        "new_york": {
+          "n": 4,
+          "hit": 1
+        }
+      },
+      "brier": 0.211
+    },
+    {
+      "subject": "agent:aegis_footprint",
+      "source": "room",
+      "timeframe": "60",
+      "n": 18,
+      "directional": {
+        "n": 13,
+        "hit": 5,
+        "miss": 7,
+        "neutral": 1,
+        "hit_rate": 0.417
+      },
+      "wait": {
+        "n": 5,
+        "hit": 2,
+        "missed_opportunity": 3,
+        "accuracy": 0.4
+      },
+      "by_session": {
+        "late": {
+          "n": 2,
+          "hit": 1
+        },
+        "london": {
+          "n": 4,
+          "hit": 1
+        },
+        "new_york": {
+          "n": 7,
+          "hit": 3
+        },
+        "asia": {
+          "n": 5,
+          "hit": 2
+        }
+      },
+      "brier": 0.227
+    },
+    {
+      "subject": "agent:chronos_matrix",
+      "source": "room",
+      "timeframe": "15",
+      "n": 1927,
+      "directional": {
+        "n": 1151,
+        "hit": 443,
+        "miss": 577,
+        "neutral": 131,
+        "hit_rate": 0.434
+      },
+      "wait": {
+        "n": 776,
+        "hit": 403,
+        "missed_opportunity": 373,
+        "accuracy": 0.519
+      },
+      "by_session": {
+        "new_york": {
+          "n": 667,
+          "hit": 285
+        },
+        "late": {
+          "n": 164,
+          "hit": 72
+        },
+        "asia": {
+          "n": 590,
+          "hit": 261
+        },
+        "london": {
+          "n": 506,
+          "hit": 228
+        }
+      },
+      "brier": 0.288
+    },
+    {
+      "subject": "agent:chronos_matrix",
+      "source": "room",
+      "timeframe": "1D",
+      "n": 18,
+      "directional": {
+        "n": 9,
+        "hit": 3,
+        "miss": 4,
+        "neutral": 2,
+        "hit_rate": 0.429
+      },
+      "wait": {
+        "n": 9,
+        "hit": 6,
+        "missed_opportunity": 3,
+        "accuracy": 0.667
+      },
+      "by_session": {
+        "late": {
+          "n": 18,
+          "hit": 9
+        }
+      },
+      "brier": 0.236
+    },
+    {
+      "subject": "agent:chronos_matrix",
+      "source": "room",
+      "timeframe": "240",
+      "n": 106,
+      "directional": {
+        "n": 56,
+        "hit": 20,
+        "miss": 31,
+        "neutral": 5,
+        "hit_rate": 0.392
+      },
+      "wait": {
+        "n": 50,
+        "hit": 28,
+        "missed_opportunity": 22,
+        "accuracy": 0.56
+      },
+      "by_session": {
+        "new_york": {
+          "n": 33,
+          "hit": 13
+        },
+        "late": {
+          "n": 17,
+          "hit": 10
+        },
+        "asia": {
+          "n": 40,
+          "hit": 17
+        },
+        "london": {
+          "n": 16,
+          "hit": 8
+        }
+      },
+      "brier": 0.286
+    },
+    {
+      "subject": "agent:chronos_matrix",
+      "source": "room",
+      "timeframe": "60",
+      "n": 464,
+      "directional": {
+        "n": 268,
+        "hit": 92,
+        "miss": 146,
+        "neutral": 30,
+        "hit_rate": 0.387
+      },
+      "wait": {
+        "n": 196,
+        "hit": 98,
+        "missed_opportunity": 98,
+        "accuracy": 0.5
+      },
+      "by_session": {
+        "new_york": {
+          "n": 158,
+          "hit": 70
+        },
+        "late": {
+          "n": 38,
+          "hit": 14
+        },
+        "asia": {
+          "n": 146,
+          "hit": 63
+        },
+        "london": {
+          "n": 122,
+          "hit": 43
+        }
+      },
+      "brier": 0.285
+    },
+    {
+      "subject": "agent:d1",
+      "source": "room",
+      "timeframe": "1D",
+      "n": 18,
+      "directional": {
+        "n": 10,
+        "hit": 7,
+        "miss": 3,
+        "neutral": 0,
+        "hit_rate": 0.7
+      },
+      "wait": {
+        "n": 8,
+        "hit": 5,
+        "missed_opportunity": 3,
+        "accuracy": 0.625
+      },
+      "by_session": {
+        "late": {
+          "n": 18,
+          "hit": 12
+        }
+      },
+      "brier": 0.117
+    },
+    {
+      "subject": "agent:decision_matrix",
+      "source": "room",
+      "timeframe": "15",
+      "n": 1938,
+      "directional": {
+        "n": 1141,
+        "hit": 555,
+        "miss": 450,
+        "neutral": 136,
+        "hit_rate": 0.552
+      },
+      "wait": {
+        "n": 797,
+        "hit": 530,
+        "missed_opportunity": 267,
+        "accuracy": 0.665
+      },
+      "by_session": {
+        "new_york": {
+          "n": 670,
+          "hit": 375
+        },
+        "late": {
+          "n": 165,
+          "hit": 96
+        },
+        "asia": {
+          "n": 592,
+          "hit": 317
+        },
+        "london": {
+          "n": 511,
+          "hit": 297
+        }
+      },
+      "brier": 0.174
+    },
+    {
+      "subject": "agent:decision_matrix",
+      "source": "room",
+      "timeframe": "1D",
+      "n": 17,
+      "directional": {
+        "n": 6,
+        "hit": 3,
+        "miss": 2,
+        "neutral": 1,
+        "hit_rate": 0.6
+      },
+      "wait": {
+        "n": 11,
+        "hit": 7,
+        "missed_opportunity": 4,
+        "accuracy": 0.636
+      },
+      "by_session": {
+        "late": {
+          "n": 17,
+          "hit": 10
+        }
+      },
+      "brier": 0.175
+    },
+    {
+      "subject": "agent:decision_matrix",
+      "source": "room",
+      "timeframe": "240",
+      "n": 104,
+      "directional": {
+        "n": 61,
+        "hit": 30,
+        "miss": 23,
+        "neutral": 8,
+        "hit_rate": 0.566
+      },
+      "wait": {
+        "n": 43,
+        "hit": 27,
+        "missed_opportunity": 16,
+        "accuracy": 0.628
+      },
+      "by_session": {
+        "new_york": {
+          "n": 33,
+          "hit": 17
+        },
+        "late": {
+          "n": 17,
+          "hit": 9
+        },
+        "asia": {
+          "n": 38,
+          "hit": 21
+        },
+        "london": {
+          "n": 16,
+          "hit": 10
+        }
+      },
+      "brier": 0.173
+    },
+    {
+      "subject": "agent:decision_matrix",
+      "source": "room",
+      "timeframe": "60",
+      "n": 465,
+      "directional": {
+        "n": 263,
+        "hit": 138,
+        "miss": 98,
+        "neutral": 27,
+        "hit_rate": 0.585
+      },
+      "wait": {
+        "n": 202,
+        "hit": 139,
+        "missed_opportunity": 63,
+        "accuracy": 0.688
+      },
+      "by_session": {
+        "new_york": {
+          "n": 156,
+          "hit": 88
+        },
+        "late": {
+          "n": 38,
+          "hit": 22
+        },
+        "asia": {
+          "n": 148,
+          "hit": 92
+        },
+        "london": {
+          "n": 123,
+          "hit": 75
+        }
+      },
+      "brier": 0.17
+    },
+    {
+      "subject": "agent:fabio_amt",
+      "source": "room",
+      "timeframe": "15",
+      "n": 1934,
+      "directional": {
+        "n": 1181,
+        "hit": 447,
+        "miss": 583,
+        "neutral": 151,
+        "hit_rate": 0.434
+      },
+      "wait": {
+        "n": 753,
+        "hit": 401,
+        "missed_opportunity": 352,
+        "accuracy": 0.533
+      },
+      "by_session": {
+        "new_york": {
+          "n": 670,
+          "hit": 285
+        },
+        "late": {
+          "n": 163,
+          "hit": 72
+        },
+        "asia": {
+          "n": 595,
+          "hit": 250
+        },
+        "london": {
+          "n": 506,
+          "hit": 241
+        }
+      },
+      "brier": 0.21
+    },
+    {
+      "subject": "agent:fabio_amt",
+      "source": "room",
+      "timeframe": "1D",
+      "n": 17,
+      "directional": {
+        "n": 8,
+        "hit": 3,
+        "miss": 4,
+        "neutral": 1,
+        "hit_rate": 0.429
+      },
+      "wait": {
+        "n": 9,
+        "hit": 3,
+        "missed_opportunity": 6,
+        "accuracy": 0.333
+      },
+      "by_session": {
+        "late": {
+          "n": 17,
+          "hit": 6
+        }
+      },
+      "brier": 0.223
+    },
+    {
+      "subject": "agent:fabio_amt",
+      "source": "room",
+      "timeframe": "240",
+      "n": 109,
+      "directional": {
+        "n": 70,
+        "hit": 26,
+        "miss": 39,
+        "neutral": 5,
+        "hit_rate": 0.4
+      },
+      "wait": {
+        "n": 39,
+        "hit": 19,
+        "missed_opportunity": 20,
+        "accuracy": 0.487
+      },
+      "by_session": {
+        "new_york": {
+          "n": 35,
+          "hit": 14
+        },
+        "late": {
+          "n": 16,
+          "hit": 6
+        },
+        "asia": {
+          "n": 41,
+          "hit": 15
+        },
+        "london": {
+          "n": 17,
+          "hit": 10
+        }
+      },
+      "brier": 0.2
+    },
+    {
+      "subject": "agent:fabio_amt",
+      "source": "room",
+      "timeframe": "60",
+      "n": 470,
+      "directional": {
+        "n": 283,
+        "hit": 96,
+        "miss": 137,
+        "neutral": 50,
+        "hit_rate": 0.412
+      },
+      "wait": {
+        "n": 187,
+        "hit": 86,
+        "missed_opportunity": 101,
+        "accuracy": 0.46
+      },
+      "by_session": {
+        "new_york": {
+          "n": 158,
+          "hit": 67
+        },
+        "late": {
+          "n": 39,
+          "hit": 11
+        },
+        "asia": {
+          "n": 150,
+          "hit": 58
+        },
+        "london": {
+          "n": 123,
+          "hit": 46
+        }
+      },
+      "brier": 0.207
+    },
+    {
+      "subject": "agent:h1",
+      "source": "room",
+      "timeframe": "60",
+      "n": 465,
+      "directional": {
+        "n": 266,
+        "hit": 145,
+        "miss": 87,
+        "neutral": 34,
+        "hit_rate": 0.625
+      },
+      "wait": {
+        "n": 199,
+        "hit": 127,
+        "missed_opportunity": 72,
+        "accuracy": 0.638
+      },
+      "by_session": {
+        "new_york": {
+          "n": 159,
+          "hit": 90
+        },
+        "late": {
+          "n": 38,
+          "hit": 23
+        },
+        "asia": {
+          "n": 144,
+          "hit": 83
+        },
+        "london": {
+          "n": 124,
+          "hit": 76
+        }
+      },
+      "brier": 0.143
+    },
+    {
+      "subject": "agent:h4",
+      "source": "room",
+      "timeframe": "240",
+      "n": 102,
+      "directional": {
+        "n": 50,
+        "hit": 18,
+        "miss": 26,
+        "neutral": 6,
+        "hit_rate": 0.409
+      },
+      "wait": {
+        "n": 52,
+        "hit": 17,
+        "missed_opportunity": 35,
+        "accuracy": 0.327
+      },
+      "by_session": {
+        "new_york": {
+          "n": 31,
+          "hit": 11
+        },
+        "late": {
+          "n": 16,
+          "hit": 6
+        },
+        "asia": {
+          "n": 39,
+          "hit": 11
+        },
+        "london": {
+          "n": 16,
+          "hit": 7
+        }
+      },
+      "brier": 0.275
+    },
+    {
+      "subject": "agent:interstellar_eyes",
+      "source": "room",
+      "timeframe": "15",
+      "n": 1932,
+      "directional": {
+        "n": 1158,
+        "hit": 510,
+        "miss": 503,
+        "neutral": 145,
+        "hit_rate": 0.503
+      },
+      "wait": {
+        "n": 774,
+        "hit": 480,
+        "missed_opportunity": 294,
+        "accuracy": 0.62
+      },
+      "by_session": {
+        "new_york": {
+          "n": 668,
+          "hit": 347
+        },
+        "late": {
+          "n": 166,
+          "hit": 80
+        },
+        "asia": {
+          "n": 588,
+          "hit": 301
+        },
+        "london": {
+          "n": 510,
+          "hit": 262
+        }
+      },
+      "brier": 0.211
+    },
+    {
+      "subject": "agent:interstellar_eyes",
+      "source": "room",
+      "timeframe": "1D",
+      "n": 18,
+      "directional": {
+        "n": 13,
+        "hit": 6,
+        "miss": 3,
+        "neutral": 4,
+        "hit_rate": 0.667
+      },
+      "wait": {
+        "n": 5,
+        "hit": 4,
+        "missed_opportunity": 1,
+        "accuracy": 0.8
+      },
+      "by_session": {
+        "late": {
+          "n": 18,
+          "hit": 10
+        }
+      },
+      "brier": 0.2
+    },
+    {
+      "subject": "agent:interstellar_eyes",
+      "source": "room",
+      "timeframe": "240",
+      "n": 109,
+      "directional": {
+        "n": 66,
+        "hit": 31,
+        "miss": 28,
+        "neutral": 7,
+        "hit_rate": 0.525
+      },
+      "wait": {
+        "n": 43,
+        "hit": 21,
+        "missed_opportunity": 22,
+        "accuracy": 0.488
+      },
+      "by_session": {
+        "new_york": {
+          "n": 34,
+          "hit": 18
+        },
+        "late": {
+          "n": 17,
+          "hit": 9
+        },
+        "asia": {
+          "n": 41,
+          "hit": 14
+        },
+        "london": {
+          "n": 17,
+          "hit": 11
+        }
+      },
+      "brier": 0.202
+    },
+    {
+      "subject": "agent:interstellar_eyes",
+      "source": "room",
+      "timeframe": "60",
+      "n": 471,
+      "directional": {
+        "n": 293,
+        "hit": 125,
+        "miss": 131,
+        "neutral": 37,
+        "hit_rate": 0.488
+      },
+      "wait": {
+        "n": 178,
+        "hit": 104,
+        "missed_opportunity": 74,
+        "accuracy": 0.584
+      },
+      "by_session": {
+        "new_york": {
+          "n": 159,
+          "hit": 81
+        },
+        "late": {
+          "n": 38,
+          "hit": 14
+        },
+        "asia": {
+          "n": 152,
+          "hit": 81
+        },
+        "london": {
+          "n": 122,
+          "hit": 53
+        }
+      },
+      "brier": 0.211
+    },
+    {
+      "subject": "agent:kinetic_engine",
+      "source": "room",
+      "timeframe": "15",
+      "n": 1935,
+      "directional": {
+        "n": 1187,
+        "hit": 595,
+        "miss": 464,
+        "neutral": 128,
+        "hit_rate": 0.562
+      },
+      "wait": {
+        "n": 748,
+        "hit": 441,
+        "missed_opportunity": 307,
+        "accuracy": 0.59
+      },
+      "by_session": {
+        "new_york": {
+          "n": 667,
+          "hit": 371
+        },
+        "late": {
+          "n": 163,
+          "hit": 89
+        },
+        "asia": {
+          "n": 602,
+          "hit": 322
+        },
+        "london": {
+          "n": 503,
+          "hit": 254
+        }
+      },
+      "brier": 0.213
+    },
+    {
+      "subject": "agent:kinetic_engine",
+      "source": "room",
+      "timeframe": "1D",
+      "n": 18,
+      "directional": {
+        "n": 9,
+        "hit": 5,
+        "miss": 3,
+        "neutral": 1,
+        "hit_rate": 0.625
+      },
+      "wait": {
+        "n": 9,
+        "hit": 5,
+        "missed_opportunity": 4,
+        "accuracy": 0.556
+      },
+      "by_session": {
+        "late": {
+          "n": 18,
+          "hit": 10
+        }
+      },
+      "brier": 0.23
+    },
+    {
+      "subject": "agent:kinetic_engine",
+      "source": "room",
+      "timeframe": "240",
+      "n": 110,
+      "directional": {
+        "n": 67,
+        "hit": 26,
+        "miss": 30,
+        "neutral": 11,
+        "hit_rate": 0.464
+      },
+      "wait": {
+        "n": 43,
+        "hit": 29,
+        "missed_opportunity": 14,
+        "accuracy": 0.674
+      },
+      "by_session": {
+        "new_york": {
+          "n": 36,
+          "hit": 15
+        },
+        "late": {
+          "n": 17,
+          "hit": 8
+        },
+        "asia": {
+          "n": 40,
+          "hit": 20
+        },
+        "london": {
+          "n": 17,
+          "hit": 12
+        }
+      },
+      "brier": 0.209
+    },
+    {
+      "subject": "agent:kinetic_engine",
+      "source": "room",
+      "timeframe": "60",
+      "n": 460,
+      "directional": {
+        "n": 287,
+        "hit": 135,
+        "miss": 109,
+        "neutral": 43,
+        "hit_rate": 0.553
+      },
+      "wait": {
+        "n": 173,
+        "hit": 97,
+        "missed_opportunity": 76,
+        "accuracy": 0.561
+      },
+      "by_session": {
+        "new_york": {
+          "n": 158,
+          "hit": 75
+        },
+        "late": {
+          "n": 35,
+          "hit": 17
+        },
+        "asia": {
+          "n": 147,
+          "hit": 83
+        },
+        "london": {
+          "n": 120,
+          "hit": 57
+        }
+      },
+      "brier": 0.21
+    },
+    {
+      "subject": "agent:m15",
+      "source": "room",
+      "timeframe": "15",
+      "n": 1938,
+      "directional": {
+        "n": 1063,
+        "hit": 552,
+        "miss": 393,
+        "neutral": 118,
+        "hit_rate": 0.584
+      },
+      "wait": {
+        "n": 875,
+        "hit": 575,
+        "missed_opportunity": 300,
+        "accuracy": 0.657
+      },
+      "by_session": {
+        "new_york": {
+          "n": 670,
+          "hit": 395
+        },
+        "late": {
+          "n": 167,
+          "hit": 84
+        },
+        "asia": {
+          "n": 594,
+          "hit": 359
+        },
+        "london": {
+          "n": 507,
+          "hit": 289
+        }
+      },
+      "brier": 0.135
+    },
+    {
+      "subject": "agent:macro_aether",
+      "source": "room",
+      "timeframe": "15",
+      "n": 1927,
+      "directional": {
+        "n": 1121,
+        "hit": 490,
+        "miss": 503,
+        "neutral": 128,
+        "hit_rate": 0.493
+      },
+      "wait": {
+        "n": 806,
+        "hit": 456,
+        "missed_opportunity": 350,
+        "accuracy": 0.566
+      },
+      "by_session": {
+        "new_york": {
+          "n": 668,
+          "hit": 337
+        },
+        "late": {
+          "n": 163,
+          "hit": 75
+        },
+        "asia": {
+          "n": 591,
+          "hit": 269
+        },
+        "london": {
+          "n": 505,
+          "hit": 265
+        }
+      },
+      "brier": 0.209
+    },
+    {
+      "subject": "agent:macro_aether",
+      "source": "room",
+      "timeframe": "1D",
+      "n": 18,
+      "directional": {
+        "n": 14,
+        "hit": 2,
+        "miss": 9,
+        "neutral": 3,
+        "hit_rate": 0.182
+      },
+      "wait": {
+        "n": 4,
+        "hit": 0,
+        "missed_opportunity": 4,
+        "accuracy": 0
+      },
+      "by_session": {
+        "late": {
+          "n": 18,
+          "hit": 2
+        }
+      },
+      "brier": 0.242
+    },
+    {
+      "subject": "agent:macro_aether",
+      "source": "room",
+      "timeframe": "240",
+      "n": 111,
+      "directional": {
+        "n": 67,
+        "hit": 31,
+        "miss": 31,
+        "neutral": 5,
+        "hit_rate": 0.5
+      },
+      "wait": {
+        "n": 44,
+        "hit": 29,
+        "missed_opportunity": 15,
+        "accuracy": 0.659
+      },
+      "by_session": {
+        "new_york": {
+          "n": 36,
+          "hit": 21
+        },
+        "late": {
+          "n": 17,
+          "hit": 12
+        },
+        "asia": {
+          "n": 41,
+          "hit": 19
+        },
+        "london": {
+          "n": 17,
+          "hit": 8
+        }
+      },
+      "brier": 0.209
+    },
+    {
+      "subject": "agent:macro_aether",
+      "source": "room",
+      "timeframe": "60",
+      "n": 469,
+      "directional": {
+        "n": 253,
+        "hit": 127,
+        "miss": 94,
+        "neutral": 32,
+        "hit_rate": 0.575
+      },
+      "wait": {
+        "n": 216,
+        "hit": 121,
+        "missed_opportunity": 95,
+        "accuracy": 0.56
+      },
+      "by_session": {
+        "new_york": {
+          "n": 159,
+          "hit": 89
+        },
+        "late": {
+          "n": 38,
+          "hit": 20
+        },
+        "asia": {
+          "n": 151,
+          "hit": 74
+        },
+        "london": {
+          "n": 121,
+          "hit": 65
+        }
+      },
+      "brier": 0.207
+    },
+    {
+      "subject": "agent:moderator",
+      "source": "room",
+      "timeframe": "15",
+      "n": 1979,
+      "directional": {
+        "n": 768,
+        "hit": 387,
+        "miss": 308,
+        "neutral": 73,
+        "hit_rate": 0.557
+      },
+      "wait": {
+        "n": 1211,
+        "hit": 743,
+        "missed_opportunity": 468,
+        "accuracy": 0.614
+      },
+      "by_session": {
+        "new_york": {
+          "n": 682,
+          "hit": 387
+        },
+        "late": {
+          "n": 168,
+          "hit": 92
+        },
+        "asia": {
+          "n": 607,
+          "hit": 336
+        },
+        "london": {
+          "n": 522,
+          "hit": 315
+        }
+      },
+      "brier": 0.194
+    },
+    {
+      "subject": "agent:moderator",
+      "source": "room",
+      "timeframe": "1D",
+      "n": 18,
+      "directional": {
+        "n": 9,
+        "hit": 3,
+        "miss": 5,
+        "neutral": 1,
+        "hit_rate": 0.375
+      },
+      "wait": {
+        "n": 9,
+        "hit": 3,
+        "missed_opportunity": 6,
+        "accuracy": 0.333
+      },
+      "by_session": {
+        "late": {
+          "n": 18,
+          "hit": 6
+        }
+      },
+      "brier": 0.253
+    },
+    {
+      "subject": "agent:moderator",
+      "source": "room",
+      "timeframe": "240",
+      "n": 111,
+      "directional": {
+        "n": 44,
+        "hit": 24,
+        "miss": 18,
+        "neutral": 2,
+        "hit_rate": 0.571
+      },
+      "wait": {
+        "n": 67,
+        "hit": 46,
+        "missed_opportunity": 21,
+        "accuracy": 0.687
+      },
+      "by_session": {
+        "new_york": {
+          "n": 36,
+          "hit": 23
+        },
+        "late": {
+          "n": 17,
+          "hit": 12
+        },
+        "asia": {
+          "n": 41,
+          "hit": 28
+        },
+        "london": {
+          "n": 17,
+          "hit": 7
+        }
+      },
+      "brier": 0.174
+    },
+    {
+      "subject": "agent:moderator",
+      "source": "room",
+      "timeframe": "60",
+      "n": 479,
+      "directional": {
+        "n": 176,
+        "hit": 78,
+        "miss": 72,
+        "neutral": 26,
+        "hit_rate": 0.52
+      },
+      "wait": {
+        "n": 303,
+        "hit": 182,
+        "missed_opportunity": 121,
+        "accuracy": 0.601
+      },
+      "by_session": {
+        "new_york": {
+          "n": 162,
+          "hit": 86
+        },
+        "late": {
+          "n": 39,
+          "hit": 24
+        },
+        "asia": {
+          "n": 152,
+          "hit": 84
+        },
+        "london": {
+          "n": 126,
+          "hit": 66
+        }
+      },
+      "brier": 0.202
+    },
+    {
+      "subject": "agent:news",
+      "source": "room",
+      "timeframe": "15",
+      "n": 1650,
+      "directional": {
+        "n": 750,
+        "hit": 264,
+        "miss": 410,
+        "neutral": 76,
+        "hit_rate": 0.392
+      },
+      "wait": {
+        "n": 900,
+        "hit": 411,
+        "missed_opportunity": 489,
+        "accuracy": 0.457
+      },
+      "by_session": {
+        "new_york": {
+          "n": 568,
+          "hit": 221
+        },
+        "late": {
+          "n": 142,
+          "hit": 67
+        },
+        "asia": {
+          "n": 514,
+          "hit": 205
+        },
+        "london": {
+          "n": 426,
+          "hit": 182
+        }
+      },
+      "brier": 0.266
+    },
+    {
+      "subject": "agent:news",
+      "source": "room",
+      "timeframe": "1D",
+      "n": 18,
+      "directional": {
+        "n": 10,
+        "hit": 1,
+        "miss": 7,
+        "neutral": 2,
+        "hit_rate": 0.125
+      },
+      "wait": {
+        "n": 8,
+        "hit": 3,
+        "missed_opportunity": 5,
+        "accuracy": 0.375
+      },
+      "by_session": {
+        "late": {
+          "n": 18,
+          "hit": 4
+        }
+      },
+      "brier": 0.34
+    },
+    {
+      "subject": "agent:news",
+      "source": "room",
+      "timeframe": "240",
+      "n": 93,
+      "directional": {
+        "n": 50,
+        "hit": 19,
+        "miss": 25,
+        "neutral": 6,
+        "hit_rate": 0.432
+      },
+      "wait": {
+        "n": 43,
+        "hit": 24,
+        "missed_opportunity": 19,
+        "accuracy": 0.558
+      },
+      "by_session": {
+        "new_york": {
+          "n": 29,
+          "hit": 15
+        },
+        "late": {
+          "n": 16,
+          "hit": 8
+        },
+        "asia": {
+          "n": 35,
+          "hit": 17
+        },
+        "london": {
+          "n": 13,
+          "hit": 3
+        }
+      },
+      "brier": 0.277
+    },
+    {
+      "subject": "agent:news",
+      "source": "room",
+      "timeframe": "60",
+      "n": 387,
+      "directional": {
+        "n": 171,
+        "hit": 62,
+        "miss": 93,
+        "neutral": 16,
+        "hit_rate": 0.4
+      },
+      "wait": {
+        "n": 216,
+        "hit": 102,
+        "missed_opportunity": 114,
+        "accuracy": 0.472
+      },
+      "by_session": {
+        "new_york": {
+          "n": 132,
+          "hit": 51
+        },
+        "late": {
+          "n": 33,
+          "hit": 14
+        },
+        "asia": {
+          "n": 118,
+          "hit": 57
+        },
+        "london": {
+          "n": 104,
+          "hit": 42
+        }
+      },
+      "brier": 0.265
+    },
+    {
+      "subject": "agent:order_blocks",
+      "source": "room",
+      "timeframe": "15",
+      "n": 28,
+      "directional": {
+        "n": 20,
+        "hit": 9,
+        "miss": 6,
+        "neutral": 5,
+        "hit_rate": 0.6
+      },
+      "wait": {
+        "n": 8,
+        "hit": 6,
+        "missed_opportunity": 2,
+        "accuracy": 0.75
+      },
+      "by_session": {
+        "asia": {
+          "n": 4,
+          "hit": 2
+        },
+        "london": {
+          "n": 24,
+          "hit": 13
+        }
+      },
+      "brier": 0.209
+    },
+    {
+      "subject": "agent:order_blocks",
+      "source": "room",
+      "timeframe": "240",
+      "n": 2,
+      "directional": {
+        "n": 2,
+        "hit": 1,
+        "miss": 1,
+        "neutral": 0,
+        "hit_rate": 0.5
+      },
+      "wait": {
+        "n": 0,
+        "hit": 0,
+        "missed_opportunity": 0,
+        "accuracy": null
+      },
+      "by_session": {
+        "new_york": {
+          "n": 2,
+          "hit": 1
+        }
+      },
+      "brier": 0.26
+    },
+    {
+      "subject": "agent:order_blocks",
+      "source": "room",
+      "timeframe": "60",
+      "n": 21,
+      "directional": {
+        "n": 9,
+        "hit": 5,
+        "miss": 3,
+        "neutral": 1,
+        "hit_rate": 0.625
+      },
+      "wait": {
+        "n": 12,
+        "hit": 8,
+        "missed_opportunity": 4,
+        "accuracy": 0.667
+      },
+      "by_session": {
+        "london": {
+          "n": 4,
+          "hit": 3
+        },
+        "new_york": {
+          "n": 8,
+          "hit": 4
+        },
+        "late": {
+          "n": 2,
+          "hit": 1
+        },
+        "asia": {
+          "n": 7,
+          "hit": 5
+        }
+      },
+      "brier": 0.199
+    },
+    {
+      "subject": "agent:projection",
+      "source": "room",
+      "timeframe": "15",
+      "n": 1812,
+      "directional": {
+        "n": 1086,
+        "hit": 441,
+        "miss": 503,
+        "neutral": 142,
+        "hit_rate": 0.467
+      },
+      "wait": {
+        "n": 726,
+        "hit": 389,
+        "missed_opportunity": 337,
+        "accuracy": 0.536
+      },
+      "by_session": {
+        "new_york": {
+          "n": 623,
+          "hit": 288
+        },
+        "late": {
+          "n": 156,
+          "hit": 69
+        },
+        "asia": {
+          "n": 550,
+          "hit": 257
+        },
+        "london": {
+          "n": 483,
+          "hit": 216
+        }
+      },
+      "brier": 0.211
+    },
+    {
+      "subject": "agent:projection",
+      "source": "room",
+      "timeframe": "1D",
+      "n": 18,
+      "directional": {
+        "n": 12,
+        "hit": 5,
+        "miss": 7,
+        "neutral": 0,
+        "hit_rate": 0.417
+      },
+      "wait": {
+        "n": 6,
+        "hit": 4,
+        "missed_opportunity": 2,
+        "accuracy": 0.667
+      },
+      "by_session": {
+        "late": {
+          "n": 18,
+          "hit": 9
+        }
+      },
+      "brier": 0.191
+    },
+    {
+      "subject": "agent:projection",
+      "source": "room",
+      "timeframe": "240",
+      "n": 76,
+      "directional": {
+        "n": 43,
+        "hit": 21,
+        "miss": 17,
+        "neutral": 5,
+        "hit_rate": 0.553
+      },
+      "wait": {
+        "n": 33,
+        "hit": 17,
+        "missed_opportunity": 16,
+        "accuracy": 0.515
+      },
+      "by_session": {
+        "new_york": {
+          "n": 23,
+          "hit": 9
+        },
+        "late": {
+          "n": 14,
+          "hit": 9
+        },
+        "asia": {
+          "n": 29,
+          "hit": 16
+        },
+        "london": {
+          "n": 10,
+          "hit": 4
+        }
+      },
+      "brier": 0.218
+    },
+    {
+      "subject": "agent:projection",
+      "source": "room",
+      "timeframe": "60",
+      "n": 383,
+      "directional": {
+        "n": 240,
+        "hit": 90,
+        "miss": 114,
+        "neutral": 36,
+        "hit_rate": 0.441
+      },
+      "wait": {
+        "n": 143,
+        "hit": 78,
+        "missed_opportunity": 65,
+        "accuracy": 0.545
+      },
+      "by_session": {
+        "new_york": {
+          "n": 130,
+          "hit": 56
+        },
+        "late": {
+          "n": 32,
+          "hit": 14
+        },
+        "asia": {
+          "n": 121,
+          "hit": 56
+        },
+        "london": {
+          "n": 100,
+          "hit": 42
+        }
+      },
+      "brier": 0.219
+    },
+    {
+      "subject": "agent:prophet",
+      "source": "room",
+      "timeframe": "15",
+      "n": 1934,
+      "directional": {
+        "n": 1154,
+        "hit": 539,
+        "miss": 477,
+        "neutral": 138,
+        "hit_rate": 0.531
+      },
+      "wait": {
+        "n": 780,
+        "hit": 466,
+        "missed_opportunity": 314,
+        "accuracy": 0.597
+      },
+      "by_session": {
+        "new_york": {
+          "n": 661,
+          "hit": 361
+        },
+        "late": {
+          "n": 164,
+          "hit": 86
+        },
+        "asia": {
+          "n": 598,
+          "hit": 299
+        },
+        "london": {
+          "n": 511,
+          "hit": 259
+        }
+      },
+      "brier": 0.211
+    },
+    {
+      "subject": "agent:prophet",
+      "source": "room",
+      "timeframe": "1D",
+      "n": 17,
+      "directional": {
+        "n": 11,
+        "hit": 9,
+        "miss": 2,
+        "neutral": 0,
+        "hit_rate": 0.818
+      },
+      "wait": {
+        "n": 6,
+        "hit": 4,
+        "missed_opportunity": 2,
+        "accuracy": 0.667
+      },
+      "by_session": {
+        "late": {
+          "n": 17,
+          "hit": 13
+        }
+      },
+      "brier": 0.173
+    },
+    {
+      "subject": "agent:prophet",
+      "source": "room",
+      "timeframe": "240",
+      "n": 109,
+      "directional": {
+        "n": 66,
+        "hit": 28,
+        "miss": 27,
+        "neutral": 11,
+        "hit_rate": 0.509
+      },
+      "wait": {
+        "n": 43,
+        "hit": 25,
+        "missed_opportunity": 18,
+        "accuracy": 0.581
+      },
+      "by_session": {
+        "new_york": {
+          "n": 36,
+          "hit": 18
+        },
+        "late": {
+          "n": 16,
+          "hit": 9
+        },
+        "asia": {
+          "n": 40,
+          "hit": 19
+        },
+        "london": {
+          "n": 17,
+          "hit": 7
+        }
+      },
+      "brier": 0.216
+    },
+    {
+      "subject": "agent:prophet",
+      "source": "room",
+      "timeframe": "60",
+      "n": 463,
+      "directional": {
+        "n": 275,
+        "hit": 133,
+        "miss": 107,
+        "neutral": 35,
+        "hit_rate": 0.554
+      },
+      "wait": {
+        "n": 188,
+        "hit": 121,
+        "missed_opportunity": 67,
+        "accuracy": 0.644
+      },
+      "by_session": {
+        "new_york": {
+          "n": 158,
+          "hit": 78
+        },
+        "late": {
+          "n": 37,
+          "hit": 23
+        },
+        "asia": {
+          "n": 146,
+          "hit": 81
+        },
+        "london": {
+          "n": 122,
+          "hit": 72
+        }
+      },
+      "brier": 0.209
+    },
+    {
+      "subject": "agent:risk",
+      "source": "room",
+      "timeframe": "15",
+      "n": 1924,
+      "directional": {
+        "n": 742,
+        "hit": 314,
+        "miss": 323,
+        "neutral": 105,
+        "hit_rate": 0.493
+      },
+      "wait": {
+        "n": 1182,
+        "hit": 721,
+        "missed_opportunity": 461,
+        "accuracy": 0.61
+      },
+      "by_session": {
+        "new_york": {
+          "n": 654,
+          "hit": 334
+        },
+        "late": {
+          "n": 166,
+          "hit": 86
+        },
+        "asia": {
+          "n": 596,
+          "hit": 325
+        },
+        "london": {
+          "n": 508,
+          "hit": 290
+        }
+      },
+      "brier": 0.205
+    },
+    {
+      "subject": "agent:risk",
+      "source": "room",
+      "timeframe": "1D",
+      "n": 18,
+      "directional": {
+        "n": 7,
+        "hit": 1,
+        "miss": 5,
+        "neutral": 1,
+        "hit_rate": 0.167
+      },
+      "wait": {
+        "n": 11,
+        "hit": 3,
+        "missed_opportunity": 8,
+        "accuracy": 0.273
+      },
+      "by_session": {
+        "late": {
+          "n": 18,
+          "hit": 4
+        }
+      },
+      "brier": 0.225
+    },
+    {
+      "subject": "agent:risk",
+      "source": "room",
+      "timeframe": "240",
+      "n": 110,
+      "directional": {
+        "n": 48,
+        "hit": 28,
+        "miss": 14,
+        "neutral": 6,
+        "hit_rate": 0.667
+      },
+      "wait": {
+        "n": 62,
+        "hit": 40,
+        "missed_opportunity": 22,
+        "accuracy": 0.645
+      },
+      "by_session": {
+        "new_york": {
+          "n": 36,
+          "hit": 21
+        },
+        "late": {
+          "n": 17,
+          "hit": 7
+        },
+        "asia": {
+          "n": 41,
+          "hit": 28
+        },
+        "london": {
+          "n": 16,
+          "hit": 12
+        }
+      },
+      "brier": 0.194
+    },
+    {
+      "subject": "agent:risk",
+      "source": "room",
+      "timeframe": "60",
+      "n": 472,
+      "directional": {
+        "n": 174,
+        "hit": 73,
+        "miss": 87,
+        "neutral": 14,
+        "hit_rate": 0.456
+      },
+      "wait": {
+        "n": 298,
+        "hit": 177,
+        "missed_opportunity": 121,
+        "accuracy": 0.594
+      },
+      "by_session": {
+        "new_york": {
+          "n": 162,
+          "hit": 86
+        },
+        "late": {
+          "n": 38,
+          "hit": 21
+        },
+        "asia": {
+          "n": 151,
+          "hit": 74
+        },
+        "london": {
+          "n": 121,
+          "hit": 69
+        }
+      },
+      "brier": 0.207
+    },
+    {
+      "subject": "agent:supertrend",
+      "source": "room",
+      "timeframe": "15",
+      "n": 1927,
+      "directional": {
+        "n": 1608,
+        "hit": 764,
+        "miss": 648,
+        "neutral": 196,
+        "hit_rate": 0.541
+      },
+      "wait": {
+        "n": 319,
+        "hit": 193,
+        "missed_opportunity": 126,
+        "accuracy": 0.605
+      },
+      "by_session": {
+        "new_york": {
+          "n": 668,
+          "hit": 321
+        },
+        "late": {
+          "n": 162,
+          "hit": 78
+        },
+        "asia": {
+          "n": 593,
+          "hit": 304
+        },
+        "london": {
+          "n": 504,
+          "hit": 254
+        }
+      },
+      "brier": 0.214
+    },
+    {
+      "subject": "agent:supertrend",
+      "source": "room",
+      "timeframe": "1D",
+      "n": 18,
+      "directional": {
+        "n": 13,
+        "hit": 8,
+        "miss": 3,
+        "neutral": 2,
+        "hit_rate": 0.727
+      },
+      "wait": {
+        "n": 5,
+        "hit": 2,
+        "missed_opportunity": 3,
+        "accuracy": 0.4
+      },
+      "by_session": {
+        "late": {
+          "n": 18,
+          "hit": 10
+        }
+      },
+      "brier": 0.198
+    },
+    {
+      "subject": "agent:supertrend",
+      "source": "room",
+      "timeframe": "240",
+      "n": 105,
+      "directional": {
+        "n": 84,
+        "hit": 45,
+        "miss": 33,
+        "neutral": 6,
+        "hit_rate": 0.577
+      },
+      "wait": {
+        "n": 21,
+        "hit": 10,
+        "missed_opportunity": 11,
+        "accuracy": 0.476
+      },
+      "by_session": {
+        "new_york": {
+          "n": 34,
+          "hit": 19
+        },
+        "late": {
+          "n": 17,
+          "hit": 8
+        },
+        "asia": {
+          "n": 37,
+          "hit": 18
+        },
+        "london": {
+          "n": 17,
+          "hit": 10
+        }
+      },
+      "brier": 0.21
+    },
+    {
+      "subject": "agent:supertrend",
+      "source": "room",
+      "timeframe": "60",
+      "n": 470,
+      "directional": {
+        "n": 398,
+        "hit": 199,
+        "miss": 151,
+        "neutral": 48,
+        "hit_rate": 0.569
+      },
+      "wait": {
+        "n": 72,
+        "hit": 37,
+        "missed_opportunity": 35,
+        "accuracy": 0.514
+      },
+      "by_session": {
+        "new_york": {
+          "n": 160,
+          "hit": 80
+        },
+        "late": {
+          "n": 39,
+          "hit": 24
+        },
+        "asia": {
+          "n": 149,
+          "hit": 78
+        },
+        "london": {
+          "n": 122,
+          "hit": 54
+        }
+      },
+      "brier": 0.216
+    },
+    {
+      "subject": "agent:tactical_muscles",
+      "source": "room",
+      "timeframe": "15",
+      "n": 1920,
+      "directional": {
+        "n": 1153,
+        "hit": 398,
+        "miss": 635,
+        "neutral": 120,
+        "hit_rate": 0.385
+      },
+      "wait": {
+        "n": 767,
+        "hit": 393,
+        "missed_opportunity": 374,
+        "accuracy": 0.512
+      },
+      "by_session": {
+        "new_york": {
+          "n": 660,
+          "hit": 276
+        },
+        "late": {
+          "n": 166,
+          "hit": 71
+        },
+        "asia": {
+          "n": 590,
+          "hit": 241
+        },
+        "london": {
+          "n": 504,
+          "hit": 203
+        }
+      },
+      "brier": 0.311
+    },
+    {
+      "subject": "agent:tactical_muscles",
+      "source": "room",
+      "timeframe": "1D",
+      "n": 18,
+      "directional": {
+        "n": 9,
+        "hit": 4,
+        "miss": 3,
+        "neutral": 2,
+        "hit_rate": 0.571
+      },
+      "wait": {
+        "n": 9,
+        "hit": 5,
+        "missed_opportunity": 4,
+        "accuracy": 0.556
+      },
+      "by_session": {
+        "late": {
+          "n": 18,
+          "hit": 9
+        }
+      },
+      "brier": 0.319
+    },
+    {
+      "subject": "agent:tactical_muscles",
+      "source": "room",
+      "timeframe": "240",
+      "n": 110,
+      "directional": {
+        "n": 64,
+        "hit": 31,
+        "miss": 28,
+        "neutral": 5,
+        "hit_rate": 0.525
+      },
+      "wait": {
+        "n": 46,
+        "hit": 24,
+        "missed_opportunity": 22,
+        "accuracy": 0.522
+      },
+      "by_session": {
+        "new_york": {
+          "n": 35,
+          "hit": 14
+        },
+        "late": {
+          "n": 17,
+          "hit": 8
+        },
+        "asia": {
+          "n": 41,
+          "hit": 22
+        },
+        "london": {
+          "n": 17,
+          "hit": 11
+        }
+      },
+      "brier": 0.298
+    },
+    {
+      "subject": "agent:tactical_muscles",
+      "source": "room",
+      "timeframe": "60",
+      "n": 472,
+      "directional": {
+        "n": 291,
+        "hit": 113,
+        "miss": 144,
+        "neutral": 34,
+        "hit_rate": 0.44
+      },
+      "wait": {
+        "n": 181,
+        "hit": 85,
+        "missed_opportunity": 96,
+        "accuracy": 0.47
+      },
+      "by_session": {
+        "new_york": {
+          "n": 162,
+          "hit": 55
+        },
+        "late": {
+          "n": 39,
+          "hit": 21
+        },
+        "asia": {
+          "n": 149,
+          "hit": 67
+        },
+        "london": {
+          "n": 122,
+          "hit": 55
+        }
+      },
+      "brier": 0.328
+    },
+    {
+      "subject": "agent:technical",
+      "source": "room",
+      "timeframe": "15",
+      "n": 1929,
+      "directional": {
+        "n": 1270,
+        "hit": 640,
+        "miss": 472,
+        "neutral": 158,
+        "hit_rate": 0.576
+      },
+      "wait": {
+        "n": 659,
+        "hit": 418,
+        "missed_opportunity": 241,
+        "accuracy": 0.634
+      },
+      "by_session": {
+        "new_york": {
+          "n": 668,
+          "hit": 382
+        },
+        "late": {
+          "n": 164,
+          "hit": 92
+        },
+        "asia": {
+          "n": 589,
+          "hit": 311
+        },
+        "london": {
+          "n": 508,
+          "hit": 273
+        }
+      },
+      "brier": 0.169
+    },
+    {
+      "subject": "agent:technical",
+      "source": "room",
+      "timeframe": "1D",
+      "n": 18,
+      "directional": {
+        "n": 10,
+        "hit": 4,
+        "miss": 5,
+        "neutral": 1,
+        "hit_rate": 0.444
+      },
+      "wait": {
+        "n": 8,
+        "hit": 4,
+        "missed_opportunity": 4,
+        "accuracy": 0.5
+      },
+      "by_session": {
+        "late": {
+          "n": 18,
+          "hit": 8
+        }
+      },
+      "brier": 0.172
+    },
+    {
+      "subject": "agent:technical",
+      "source": "room",
+      "timeframe": "240",
+      "n": 109,
+      "directional": {
+        "n": 75,
+        "hit": 36,
+        "miss": 28,
+        "neutral": 11,
+        "hit_rate": 0.563
+      },
+      "wait": {
+        "n": 34,
+        "hit": 22,
+        "missed_opportunity": 12,
+        "accuracy": 0.647
+      },
+      "by_session": {
+        "new_york": {
+          "n": 36,
+          "hit": 19
+        },
+        "late": {
+          "n": 16,
+          "hit": 8
+        },
+        "asia": {
+          "n": 40,
+          "hit": 24
+        },
+        "london": {
+          "n": 17,
+          "hit": 7
+        }
+      },
+      "brier": 0.178
+    },
+    {
+      "subject": "agent:technical",
+      "source": "room",
+      "timeframe": "60",
+      "n": 473,
+      "directional": {
+        "n": 290,
+        "hit": 146,
+        "miss": 108,
+        "neutral": 36,
+        "hit_rate": 0.575
+      },
+      "wait": {
+        "n": 183,
+        "hit": 114,
+        "missed_opportunity": 69,
+        "accuracy": 0.623
+      },
+      "by_session": {
+        "new_york": {
+          "n": 159,
+          "hit": 76
+        },
+        "late": {
+          "n": 39,
+          "hit": 22
+        },
+        "asia": {
+          "n": 150,
+          "hit": 95
+        },
+        "london": {
+          "n": 125,
+          "hit": 67
+        }
+      },
+      "brier": 0.168
+    },
+    {
+      "subject": "agent:trade_management",
+      "source": "room",
+      "timeframe": "15",
+      "n": 1925,
+      "directional": {
+        "n": 832,
+        "hit": 365,
+        "miss": 371,
+        "neutral": 96,
+        "hit_rate": 0.496
+      },
+      "wait": {
+        "n": 1093,
+        "hit": 623,
+        "missed_opportunity": 470,
+        "accuracy": 0.57
+      },
+      "by_session": {
+        "new_york": {
+          "n": 666,
+          "hit": 360
+        },
+        "late": {
+          "n": 166,
+          "hit": 88
+        },
+        "asia": {
+          "n": 590,
+          "hit": 293
+        },
+        "london": {
+          "n": 503,
+          "hit": 247
+        }
+      },
+      "brier": 0.207
+    },
+    {
+      "subject": "agent:trade_management",
+      "source": "room",
+      "timeframe": "1D",
+      "n": 16,
+      "directional": {
+        "n": 9,
+        "hit": 4,
+        "miss": 5,
+        "neutral": 0,
+        "hit_rate": 0.444
+      },
+      "wait": {
+        "n": 7,
+        "hit": 4,
+        "missed_opportunity": 3,
+        "accuracy": 0.571
+      },
+      "by_session": {
+        "late": {
+          "n": 16,
+          "hit": 8
+        }
+      },
+      "brier": 0.211
+    },
+    {
+      "subject": "agent:trade_management",
+      "source": "room",
+      "timeframe": "240",
+      "n": 110,
+      "directional": {
+        "n": 47,
+        "hit": 25,
+        "miss": 18,
+        "neutral": 4,
+        "hit_rate": 0.581
+      },
+      "wait": {
+        "n": 63,
+        "hit": 40,
+        "missed_opportunity": 23,
+        "accuracy": 0.635
+      },
+      "by_session": {
+        "new_york": {
+          "n": 35,
+          "hit": 21
+        },
+        "late": {
+          "n": 17,
+          "hit": 12
+        },
+        "asia": {
+          "n": 41,
+          "hit": 22
+        },
+        "london": {
+          "n": 17,
+          "hit": 10
+        }
+      },
+      "brier": 0.203
+    },
+    {
+      "subject": "agent:trade_management",
+      "source": "room",
+      "timeframe": "60",
+      "n": 472,
+      "directional": {
+        "n": 211,
+        "hit": 85,
+        "miss": 105,
+        "neutral": 21,
+        "hit_rate": 0.447
+      },
+      "wait": {
+        "n": 261,
+        "hit": 146,
+        "missed_opportunity": 115,
+        "accuracy": 0.559
+      },
+      "by_session": {
+        "new_york": {
+          "n": 157,
+          "hit": 80
+        },
+        "late": {
+          "n": 39,
+          "hit": 22
+        },
+        "asia": {
+          "n": 151,
+          "hit": 70
+        },
+        "london": {
+          "n": 125,
+          "hit": 59
+        }
+      },
+      "brier": 0.205
+    },
+    {
+      "subject": "chain:h1",
+      "source": "chain",
+      "timeframe": "60",
+      "n": 479,
+      "directional": {
+        "n": 213,
+        "hit": 108,
+        "miss": 81,
+        "neutral": 24,
+        "hit_rate": 0.571
+      },
+      "wait": {
+        "n": 266,
+        "hit": 149,
+        "missed_opportunity": 117,
+        "accuracy": 0.56
+      },
+      "by_session": {
+        "new_york": {
+          "n": 162,
+          "hit": 88
+        },
+        "late": {
+          "n": 39,
+          "hit": 24
+        },
+        "asia": {
+          "n": 152,
+          "hit": 76
+        },
+        "london": {
+          "n": 126,
+          "hit": 69
+        }
+      },
+      "brier": 0.208
+    },
+    {
+      "subject": "engine:15",
+      "source": "engine",
+      "timeframe": "15",
+      "n": 1979,
+      "directional": {
+        "n": 976,
+        "hit": 434,
+        "miss": 423,
+        "neutral": 119,
+        "hit_rate": 0.506
+      },
+      "wait": {
+        "n": 1003,
+        "hit": 610,
+        "missed_opportunity": 393,
+        "accuracy": 0.608
+      },
+      "by_session": {
+        "new_york": {
+          "n": 682,
+          "hit": 352
+        },
+        "late": {
+          "n": 168,
+          "hit": 89
+        },
+        "asia": {
+          "n": 607,
+          "hit": 329
+        },
+        "london": {
+          "n": 522,
+          "hit": 274
+        }
+      },
+      "brier": 0.198
+    },
+    {
+      "subject": "engine:15:key_level_set",
+      "source": "shadow",
+      "timeframe": "15",
+      "n": 1226,
+      "directional": {
+        "n": 544,
+        "hit": 227,
+        "miss": 261,
+        "neutral": 56,
+        "hit_rate": 0.465
+      },
+      "wait": {
+        "n": 682,
+        "hit": 389,
+        "missed_opportunity": 293,
+        "accuracy": 0.57
+      },
+      "by_session": {
+        "asia": {
+          "n": 386,
+          "hit": 204
+        },
+        "london": {
+          "n": 332,
+          "hit": 168
+        },
+        "new_york": {
+          "n": 407,
+          "hit": 192
+        },
+        "late": {
+          "n": 101,
+          "hit": 52
+        }
+      },
+      "brier": null
+    },
+    {
+      "subject": "engine:15:key_level_set_confluence",
+      "source": "shadow",
+      "timeframe": "15",
+      "n": 775,
+      "directional": {
+        "n": 295,
+        "hit": 123,
+        "miss": 133,
+        "neutral": 39,
+        "hit_rate": 0.48
+      },
+      "wait": {
+        "n": 480,
+        "hit": 278,
+        "missed_opportunity": 202,
+        "accuracy": 0.579
+      },
+      "by_session": {
+        "asia": {
+          "n": 248,
+          "hit": 118
+        },
+        "london": {
+          "n": 213,
+          "hit": 113
+        },
+        "new_york": {
+          "n": 251,
+          "hit": 135
+        },
+        "late": {
+          "n": 63,
+          "hit": 35
+        }
+      },
+      "brier": null
+    },
+    {
+      "subject": "indicator:gmi_v12_70",
+      "source": "indicator",
+      "timeframe": "60",
+      "n": 479,
+      "directional": {
+        "n": 312,
+        "hit": 128,
+        "miss": 148,
+        "neutral": 36,
+        "hit_rate": 0.464
+      },
+      "wait": {
+        "n": 167,
+        "hit": 91,
+        "missed_opportunity": 76,
+        "accuracy": 0.545
+      },
+      "by_session": {
+        "new_york": {
+          "n": 162,
+          "hit": 71
+        },
+        "late": {
+          "n": 39,
+          "hit": 17
+        },
+        "asia": {
+          "n": 152,
+          "hit": 70
+        },
+        "london": {
+          "n": 126,
+          "hit": 61
+        }
+      },
+      "brier": null
+    },
+    {
+      "subject": "indicator:prophet_r37",
+      "source": "indicator",
+      "timeframe": "60",
+      "n": 479,
+      "directional": {
+        "n": 317,
+        "hit": 151,
+        "miss": 133,
+        "neutral": 33,
+        "hit_rate": 0.532
+      },
+      "wait": {
+        "n": 162,
+        "hit": 96,
+        "missed_opportunity": 66,
+        "accuracy": 0.593
+      },
+      "by_session": {
+        "new_york": {
+          "n": 162,
+          "hit": 84
+        },
+        "late": {
+          "n": 39,
+          "hit": 26
+        },
+        "asia": {
+          "n": 152,
+          "hit": 67
+        },
+        "london": {
+          "n": 126,
+          "hit": 70
+        }
+      },
+      "brier": null
+    },
+    {
+      "subject": "indicator:prophet_r38",
+      "source": "indicator",
+      "timeframe": "60",
+      "n": 479,
+      "directional": {
+        "n": 366,
+        "hit": 158,
+        "miss": 157,
+        "neutral": 51,
+        "hit_rate": 0.502
+      },
+      "wait": {
+        "n": 113,
+        "hit": 69,
+        "missed_opportunity": 44,
+        "accuracy": 0.611
+      },
+      "by_session": {
+        "new_york": {
+          "n": 162,
+          "hit": 77
+        },
+        "late": {
+          "n": 39,
+          "hit": 16
+        },
+        "asia": {
+          "n": 152,
+          "hit": 80
+        },
+        "london": {
+          "n": 126,
+          "hit": 54
+        }
+      },
+      "brier": null
+    },
+    {
+      "subject": "indicator:supertrend",
+      "source": "indicator",
+      "timeframe": "60",
+      "n": 479,
+      "directional": {
+        "n": 479,
+        "hit": 217,
+        "miss": 202,
+        "neutral": 60,
+        "hit_rate": 0.518
+      },
+      "wait": {
+        "n": 0,
+        "hit": 0,
+        "missed_opportunity": 0,
+        "accuracy": null
+      },
+      "by_session": {
+        "new_york": {
+          "n": 162,
+          "hit": 71
+        },
+        "late": {
+          "n": 39,
+          "hit": 20
+        },
+        "asia": {
+          "n": 152,
+          "hit": 68
+        },
+        "london": {
+          "n": 126,
+          "hit": 58
+        }
+      },
+      "brier": null
+    }
+  ],
+  "reputation": {
+    "version": "cryptophys.reputation.v1",
+    "prior": 10,
+    "weight_range": [
+      0.25,
+      2
+    ],
+    "rooms": {
+      "15m": [
+        {
+          "id": "m15",
+          "name": "15m Desk",
+          "family": "timeframe desk",
+          "n": 1938,
+          "decisive": 1820,
+          "accuracy": 0.619,
+          "shrunk": 0.619,
+          "weight": 1.237,
+          "hit_rate": 0.584,
+          "wait_accuracy": 0.657,
+          "brier": 0.135
+        },
+        {
+          "id": "order_blocks",
+          "name": "Order Blocks",
+          "family": "order flow",
+          "n": 28,
+          "decisive": 23,
+          "accuracy": 0.652,
+          "shrunk": 0.606,
+          "weight": 1.212,
+          "hit_rate": 0.6,
+          "wait_accuracy": 0.75,
+          "brier": 0.209
+        },
+        {
+          "id": "decision_matrix",
+          "name": "Decision Matrix",
+          "family": "trend",
+          "n": 1938,
+          "decisive": 1802,
+          "accuracy": 0.602,
+          "shrunk": 0.602,
+          "weight": 1.203,
+          "hit_rate": 0.552,
+          "wait_accuracy": 0.665,
+          "brier": 0.174
+        },
+        {
+          "id": "technical",
+          "name": "Technical Analyst",
+          "family": "price action",
+          "n": 1929,
+          "decisive": 1771,
+          "accuracy": 0.597,
+          "shrunk": 0.597,
+          "weight": 1.194,
+          "hit_rate": 0.576,
+          "wait_accuracy": 0.634,
+          "brier": 0.169
+        },
+        {
+          "id": "moderator",
+          "name": "Moderator",
+          "family": "moderator",
+          "n": 1979,
+          "decisive": 1906,
+          "accuracy": 0.593,
+          "shrunk": 0.592,
+          "weight": 1.185,
+          "hit_rate": 0.557,
+          "wait_accuracy": 0.614,
+          "brier": 0.194
+        },
+        {
+          "id": "kinetic_engine",
+          "name": "Kinetic Engine (TVA)",
+          "family": "trend",
+          "n": 1935,
+          "decisive": 1807,
+          "accuracy": 0.573,
+          "shrunk": 0.573,
+          "weight": 1.146,
+          "hit_rate": 0.562,
+          "wait_accuracy": 0.59,
+          "brier": 0.213
+        },
+        {
+          "id": "risk",
+          "name": "Risk Manager",
+          "family": "risk",
+          "n": 1924,
+          "decisive": 1819,
+          "accuracy": 0.569,
+          "shrunk": 0.569,
+          "weight": 1.137,
+          "hit_rate": 0.493,
+          "wait_accuracy": 0.61,
+          "brier": 0.205
+        },
+        {
+          "id": "prophet",
+          "name": "Prophet",
+          "family": "structure",
+          "n": 1934,
+          "decisive": 1796,
+          "accuracy": 0.56,
+          "shrunk": 0.559,
+          "weight": 1.118,
+          "hit_rate": 0.531,
+          "wait_accuracy": 0.597,
+          "brier": 0.211
+        },
+        {
+          "id": "interstellar_eyes",
+          "name": "The Interstellar Eyes",
+          "family": "levels",
+          "n": 1932,
+          "decisive": 1787,
+          "accuracy": 0.554,
+          "shrunk": 0.554,
+          "weight": 1.107,
+          "hit_rate": 0.503,
+          "wait_accuracy": 0.62,
+          "brier": 0.211
+        },
+        {
+          "id": "supertrend",
+          "name": "Supertrend",
+          "family": "trend",
+          "n": 1927,
+          "decisive": 1731,
+          "accuracy": 0.553,
+          "shrunk": 0.553,
+          "weight": 1.105,
+          "hit_rate": 0.541,
+          "wait_accuracy": 0.605,
+          "brier": 0.214
+        },
+        {
+          "id": "trade_management",
+          "name": "Trade Management",
+          "family": "execution",
+          "n": 1925,
+          "decisive": 1829,
+          "accuracy": 0.54,
+          "shrunk": 0.54,
+          "weight": 1.08,
+          "hit_rate": 0.496,
+          "wait_accuracy": 0.57,
+          "brier": 0.207
+        },
+        {
+          "id": "macro_aether",
+          "name": "Macro & Aether Sensors",
+          "family": "macro",
+          "n": 1927,
+          "decisive": 1799,
+          "accuracy": 0.526,
+          "shrunk": 0.526,
+          "weight": 1.051,
+          "hit_rate": 0.493,
+          "wait_accuracy": 0.566,
+          "brier": 0.209
+        },
+        {
+          "id": "projection",
+          "name": "Projection Agent",
+          "family": "projection",
+          "n": 1812,
+          "decisive": 1670,
+          "accuracy": 0.497,
+          "shrunk": 0.497,
+          "weight": 0.994,
+          "hit_rate": 0.467,
+          "wait_accuracy": 0.536,
+          "brier": 0.211
+        },
+        {
+          "id": "fabio_amt",
+          "name": "Fabio AMT Sensors",
+          "family": "volume",
+          "n": 1934,
+          "decisive": 1783,
+          "accuracy": 0.476,
+          "shrunk": 0.476,
+          "weight": 0.951,
+          "hit_rate": 0.434,
+          "wait_accuracy": 0.533,
+          "brier": 0.21
+        },
+        {
+          "id": "chronos_matrix",
+          "name": "Chronos Matrix",
+          "family": "levels",
+          "n": 1927,
+          "decisive": 1796,
+          "accuracy": 0.471,
+          "shrunk": 0.471,
+          "weight": 0.942,
+          "hit_rate": 0.434,
+          "wait_accuracy": 0.519,
+          "brier": 0.288
+        },
+        {
+          "id": "tactical_muscles",
+          "name": "Tactical Muscles",
+          "family": "momentum",
+          "n": 1920,
+          "decisive": 1800,
+          "accuracy": 0.439,
+          "shrunk": 0.44,
+          "weight": 0.88,
+          "hit_rate": 0.385,
+          "wait_accuracy": 0.512,
+          "brier": 0.311
+        },
+        {
+          "id": "aegis_footprint",
+          "name": "Aegis Footprint Matrix",
+          "family": "order flow",
+          "n": 19,
+          "decisive": 15,
+          "accuracy": 0.4,
+          "shrunk": 0.44,
+          "weight": 0.88,
+          "hit_rate": 0.375,
+          "wait_accuracy": 0.429,
+          "brier": 0.278
+        },
+        {
+          "id": "news",
+          "name": "News Analyst",
+          "family": "fundamentals",
+          "n": 1650,
+          "decisive": 1574,
+          "accuracy": 0.429,
+          "shrunk": 0.429,
+          "weight": 0.859,
+          "hit_rate": 0.392,
+          "wait_accuracy": 0.457,
+          "brier": 0.266
+        }
+      ],
+      "1H": [
+        {
+          "id": "decision_matrix",
+          "name": "Decision Matrix",
+          "family": "trend",
+          "n": 465,
+          "decisive": 438,
+          "accuracy": 0.632,
+          "shrunk": 0.629,
+          "weight": 1.259,
+          "hit_rate": 0.585,
+          "wait_accuracy": 0.688,
+          "brier": 0.17
+        },
+        {
+          "id": "h1",
+          "name": "1H Desk",
+          "family": "timeframe desk",
+          "n": 465,
+          "decisive": 431,
+          "accuracy": 0.631,
+          "shrunk": 0.628,
+          "weight": 1.256,
+          "hit_rate": 0.625,
+          "wait_accuracy": 0.638,
+          "brier": 0.143
+        },
+        {
+          "id": "order_blocks",
+          "name": "Order Blocks",
+          "family": "order flow",
+          "n": 21,
+          "decisive": 20,
+          "accuracy": 0.65,
+          "shrunk": 0.6,
+          "weight": 1.2,
+          "hit_rate": 0.625,
+          "wait_accuracy": 0.667,
+          "brier": 0.199
+        },
+        {
+          "id": "technical",
+          "name": "Technical Analyst",
+          "family": "price action",
+          "n": 473,
+          "decisive": 437,
+          "accuracy": 0.595,
+          "shrunk": 0.593,
+          "weight": 1.186,
+          "hit_rate": 0.575,
+          "wait_accuracy": 0.623,
+          "brier": 0.168
+        },
+        {
+          "id": "prophet",
+          "name": "Prophet",
+          "family": "structure",
+          "n": 463,
+          "decisive": 428,
+          "accuracy": 0.593,
+          "shrunk": 0.591,
+          "weight": 1.183,
+          "hit_rate": 0.554,
+          "wait_accuracy": 0.644,
+          "brier": 0.209
+        },
+        {
+          "id": "moderator",
+          "name": "Moderator",
+          "family": "moderator",
+          "n": 479,
+          "decisive": 453,
+          "accuracy": 0.574,
+          "shrunk": 0.572,
+          "weight": 1.145,
+          "hit_rate": 0.52,
+          "wait_accuracy": 0.601,
+          "brier": 0.202
+        },
+        {
+          "id": "macro_aether",
+          "name": "Macro & Aether Sensors",
+          "family": "macro",
+          "n": 469,
+          "decisive": 437,
+          "accuracy": 0.568,
+          "shrunk": 0.566,
+          "weight": 1.132,
+          "hit_rate": 0.575,
+          "wait_accuracy": 0.56,
+          "brier": 0.207
+        },
+        {
+          "id": "supertrend",
+          "name": "Supertrend",
+          "family": "trend",
+          "n": 470,
+          "decisive": 422,
+          "accuracy": 0.559,
+          "shrunk": 0.558,
+          "weight": 1.116,
+          "hit_rate": 0.569,
+          "wait_accuracy": 0.514,
+          "brier": 0.216
+        },
+        {
+          "id": "kinetic_engine",
+          "name": "Kinetic Engine (TVA)",
+          "family": "trend",
+          "n": 460,
+          "decisive": 417,
+          "accuracy": 0.556,
+          "shrunk": 0.555,
+          "weight": 1.11,
+          "hit_rate": 0.553,
+          "wait_accuracy": 0.561,
+          "brier": 0.21
+        },
+        {
+          "id": "risk",
+          "name": "Risk Manager",
+          "family": "risk",
+          "n": 472,
+          "decisive": 458,
+          "accuracy": 0.546,
+          "shrunk": 0.545,
+          "weight": 1.09,
+          "hit_rate": 0.456,
+          "wait_accuracy": 0.594,
+          "brier": 0.207
+        },
+        {
+          "id": "interstellar_eyes",
+          "name": "The Interstellar Eyes",
+          "family": "levels",
+          "n": 471,
+          "decisive": 434,
+          "accuracy": 0.528,
+          "shrunk": 0.527,
+          "weight": 1.054,
+          "hit_rate": 0.488,
+          "wait_accuracy": 0.584,
+          "brier": 0.211
+        },
+        {
+          "id": "trade_management",
+          "name": "Trade Management",
+          "family": "execution",
+          "n": 472,
+          "decisive": 451,
+          "accuracy": 0.512,
+          "shrunk": 0.512,
+          "weight": 1.024,
+          "hit_rate": 0.447,
+          "wait_accuracy": 0.559,
+          "brier": 0.205
+        },
+        {
+          "id": "projection",
+          "name": "Projection Agent",
+          "family": "projection",
+          "n": 383,
+          "decisive": 347,
+          "accuracy": 0.484,
+          "shrunk": 0.485,
+          "weight": 0.969,
+          "hit_rate": 0.441,
+          "wait_accuracy": 0.545,
+          "brier": 0.219
+        },
+        {
+          "id": "tactical_muscles",
+          "name": "Tactical Muscles",
+          "family": "momentum",
+          "n": 472,
+          "decisive": 438,
+          "accuracy": 0.452,
+          "shrunk": 0.453,
+          "weight": 0.906,
+          "hit_rate": 0.44,
+          "wait_accuracy": 0.47,
+          "brier": 0.328
+        },
+        {
+          "id": "aegis_footprint",
+          "name": "Aegis Footprint Matrix",
+          "family": "order flow",
+          "n": 18,
+          "decisive": 17,
+          "accuracy": 0.412,
+          "shrunk": 0.444,
+          "weight": 0.889,
+          "hit_rate": 0.417,
+          "wait_accuracy": 0.4,
+          "brier": 0.227
+        },
+        {
+          "id": "news",
+          "name": "News Analyst",
+          "family": "fundamentals",
+          "n": 387,
+          "decisive": 371,
+          "accuracy": 0.442,
+          "shrunk": 0.444,
+          "weight": 0.887,
+          "hit_rate": 0.4,
+          "wait_accuracy": 0.472,
+          "brier": 0.265
+        },
+        {
+          "id": "chronos_matrix",
+          "name": "Chronos Matrix",
+          "family": "levels",
+          "n": 464,
+          "decisive": 434,
+          "accuracy": 0.438,
+          "shrunk": 0.439,
+          "weight": 0.878,
+          "hit_rate": 0.387,
+          "wait_accuracy": 0.5,
+          "brier": 0.285
+        },
+        {
+          "id": "fabio_amt",
+          "name": "Fabio AMT Sensors",
+          "family": "volume",
+          "n": 470,
+          "decisive": 420,
+          "accuracy": 0.433,
+          "shrunk": 0.435,
+          "weight": 0.87,
+          "hit_rate": 0.412,
+          "wait_accuracy": 0.46,
+          "brier": 0.207
+        }
+      ]
+    }
+  },
+  "stuck_states": []
+}

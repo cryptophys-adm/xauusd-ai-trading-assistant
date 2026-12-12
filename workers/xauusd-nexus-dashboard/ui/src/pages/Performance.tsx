@@ -3,7 +3,6 @@ import {
   Activity,
   BarChart3,
   BrainCircuit,
-  Calendar,
   Compass,
   Cpu,
   Crosshair,
@@ -19,7 +18,11 @@ import {
   TrendingUp,
   Zap,
 } from "lucide-react";
-import { Badge, Dot, Empty, Hint, Kpi, Panel, PollError, Skeleton, phaseOf } from "../components/ui";
+import { Badge, Dot, Empty, Hint, Kpi, Panel, PollError, PollStrip, Skeleton, phaseOf } from "../components/ui";
+import { Cockpit, DrawerChip, Rail, Readout, type Tone } from "../components/Cockpit";
+import { EquityTrace, RParticles } from "../components/PerfInstruments";
+import { dotsOf, perfStatusOf, traceOf } from "../lib/perfCockpit";
+import { idLabel } from "../lib/format";
 import { ExitConfirmModal, type ExitTargetPosition } from "../components/ExitConfirmModal";
 import { C } from "../components/charts";
 import { T } from "../lib/tokens";
@@ -836,7 +839,7 @@ function OmegaExecutionPanel({ omega }: { omega: any }) {
                   return (
                     <tr key={it.id || idx}>
                       <td className="mono text-slate-400">{it.created_ms ? when(new Date(it.created_ms).toISOString()) : "—"}</td>
-                      <td className="mono text-cyan-300">{String(it.id || it.intent_id || "intent").slice(0, 18)}</td>
+                      <td className="mono text-cyan-300">{idLabel(it.id || it.intent_id || "intent").slice(0, 18)}</td>
                       <td className="mono font-bold" style={{ color: it.side === "BUY" ? C.bull : C.bear }}>{it.side}</td>
                       <td className="mono">{it.volume ?? 0.01}</td>
                       <td className="mono">{px(it.price || it.entry)}</td>
@@ -1332,140 +1335,34 @@ export default function Performance() {
     (x: any) => x.source === "decision" || !x.source
   );
 
-  const toggle = (on: boolean) =>
-    `rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-      on
-        ? "border-cyan-400/40 bg-cyan-400/10 text-white shadow-xs"
-        : "border-white/10 text-slate-400 hover:text-white hover:bg-white/4"
-    }`;
+  const seg = (on: boolean) => `mono h-11 rounded-md px-2.5 text-[11px] font-semibold transition-colors sm:h-7 ${on ? "bg-white/10 text-fg ring-1 ring-white/20" : "text-fg-2 hover:text-fg"}`;
+  const endMs = ledgerPoll.lastOk ?? Date.now(), startMs = endMs - days * 86_400_000;
+  const trace = traceOf(perf?.equity);
+  const { dots, counts } = dotsOf(items, policy);
+  const status = perfStatusOf(perf);
+  const hint = `Decision Engine signals tracked on closed bars (${l?.rules?.bars ?? "1m, else 15m"}): fill within ${l?.rules?.fill_window_hours ?? 8}h, then target, stop (−1R) or exit after ${l?.rules?.hold_max_hours ?? 72}h. Results in R.`;
+  const policies: Policy[] = ["tp1", "tp2", "omega", "omega4"];
+  const POLICY_TITLE: Record<Policy, string> = { tp1: "Exit at TP1", tp2: "Exit at TP2", omega: "Omega rules: market entry, daily gates, SL+ and trailing TP", omega4: "Omega v4: the live engine replayed (planIntents, the Position Manager, the TP ladder, the re-entry cooldown, the profile's caps)" };
+  const rTone = (x?: number | null): Tone | undefined => (x == null || x === 0 ? undefined : x > 0 ? "bull" : "bear");
 
   return (
     <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">
-      {/* Top Header Panel */}
-      <Panel
-        title="Performance"
-        icon={<LineChart className="h-4 w-4 text-cyan-300" />}
-        hint={`Decision Engine signals tracked on closed bars (${l?.rules?.bars ?? "1m, else 15m"}): fill within ${l?.rules?.fill_window_hours ?? 8}h, then target, stop (−1R) or exit after ${l?.rules?.hold_max_hours ?? 72}h. Results in R.`}
-        poll={ledgerPoll}
-        live
-        pollRetry={false}
-        right={
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void refresh()}
-              className="flex h-11 items-center gap-1 rounded-sm border border-white/10 px-2 py-1 text-[10px] text-slate-400 hover:text-white sm:h-auto"
-              title="Refresh"
-            >
-              <RefreshCw className="h-3 w-3" /> Refresh
-            </button>
-          </div>
-        }
-      >
-        {/* View Mode & Time Window Tabs */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          {/* Distinct Panels: Signal, Omega, Disparity */}
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              className={toggle(viewMode === "signal_ledger")}
-              onClick={() => setViewMode("signal_ledger")}
-            >
-              Signal Ledger
-            </button>
-            <button
-              type="button"
-              className={toggle(viewMode === "omega_broker")}
-              onClick={() => setViewMode("omega_broker")}
-            >
-              Omega execution
-            </button>
-            <button
-              type="button"
-              className={toggle(viewMode === "disparity_knowledge")}
-              onClick={() => setViewMode("disparity_knowledge")}
-            >
-              Signal vs fill
-            </button>
-          </div>
-
-          {/* Time range selector */}
-          <div className="flex items-center gap-1.5">
-            <Calendar className="h-3.5 w-3.5 text-slate-400" />
-            <span className="text-[11px] text-slate-400">Window:</span>
-            {[7, 14, 30, 90].map((d) => (
-              <button
-                key={d}
-                type="button"
-                className={toggle(days === d)}
-                onClick={() => setDays(d)}
-              >
-                {d}D
-              </button>
-            ))}
-          </div>
+      <div className="flex flex-wrap items-center gap-2.5">
+        <h1 className="flex items-center gap-2.5 text-[20px] font-semibold text-fg"><LineChart className="h-[18px] w-[18px] text-cyan-300" />Performance</h1>
+        <Hint text={hint} />
+        <div role="tablist" aria-label="Performance view" className="inline-flex gap-0.5 rounded-lg border border-white/10 bg-black/30 p-0.5">
+          {([["signal_ledger", "Signal Ledger"], ["omega_broker", "Omega execution"], ["disparity_knowledge", "Signal vs fill"]] as [ViewMode, string][]).map(([k, t]) => (
+            <button key={k} type="button" role="tab" aria-selected={viewMode === k} className={seg(viewMode === k)} onClick={() => setViewMode(k)}>{t}</button>
+          ))}
         </div>
+        <div className="ml-auto flex items-center gap-1.5">
+          <span className="inline-flex gap-0.5 rounded-lg border border-white/10 bg-black/30 p-0.5" aria-label="Window">
+            {[7, 14, 30, 90].map((d) => <button key={d} type="button" className={seg(days === d)} aria-pressed={days === d} onClick={() => setDays(d)}>{d}D</button>)}
+          </span>
+          <button type="button" onClick={() => void refresh()} className="flex h-11 items-center gap-1 rounded-md border border-white/10 px-2 text-[10px] text-slate-400 hover:text-white sm:h-7" title="Refresh"><RefreshCw className="h-3 w-3" /> Refresh</button>
+        </div>
+      </div>
 
-        {/* Target Policy Selector (for Signal Ledger) */}
-        {viewMode === "signal_ledger" && (
-          <div className="mt-2.5 flex flex-wrap items-center gap-2">
-            <span className="text-[11px] text-slate-400 font-medium">Exit policy:</span>
-            <button
-              type="button"
-              className={toggle(policy === "tp1")}
-              onClick={() => setPolicy("tp1")}
-            >
-              Exit at TP1
-            </button>
-            <button
-              type="button"
-              className={toggle(policy === "tp2")}
-              onClick={() => setPolicy("tp2")}
-            >
-              Exit at TP2
-            </button>
-            <button
-              type="button"
-              className={toggle(policy === "omega")}
-              onClick={() => setPolicy("omega")}
-              title="Omega rules: market entry, daily gates, SL+ and trailing TP"
-            >
-              Omega policy (v3)
-            </button>
-            <button
-              type="button"
-              className={toggle(policy === "omega4")}
-              onClick={() => setPolicy("omega4")}
-              title="Omega v4: the live engine replayed (planIntents, the Position Manager, the TP ladder, the re-entry cooldown, the profile's caps)"
-            >
-              Omega v4 (live engine)
-            </button>
-          </div>
-        )}
-        {viewMode === "signal_ledger" && l?.rules?.omega4 ? (
-          <details className="mt-2 rounded-md border border-white/10 bg-white/2 px-2.5 py-1.5 text-[11px] text-slate-400">
-            <summary className="cursor-pointer text-slate-300">Omega v4: how it replays live, and why a trade may differ from live</summary>
-            <p className="mt-1.5">{l.rules.omega4.engine}. {l.rules.omega4.granularity}. {l.rules.omega4.unit}.</p>
-            <p className="mt-1 text-slate-300">Approximations</p>
-            <ul className="ml-4 list-disc">
-              {(l.rules.omega4.approximations ?? []).map((a: string) => (
-                <li key={a}>{a}</li>
-              ))}
-            </ul>
-            <p className="mt-1 text-slate-300">Not reconstructable from history</p>
-            <ul className="ml-4 list-disc">
-              {Object.entries(l.rules.omega4.not_reconstructable ?? {}).map(([k, v]) => (
-                <li key={k}>
-                  <span className="text-slate-300">{k.replace(/_/g, " ")}</span>: {String(v)}
-                </li>
-              ))}
-            </ul>
-            <p className="mt-1">{l.rules.omega4.parity}</p>
-          </details>
-        ) : null}
-      </Panel>
-
-      {/* Main Content Area */}
       {phase === "error" ? (
         <Panel>
           <PollError poll={ledgerPoll} />
@@ -1476,276 +1373,100 @@ export default function Performance() {
         </Panel>
       ) : (
         <>
-          {/* TAB 1: SIGNAL LEDGER (TEORITIS) */}
           {viewMode === "signal_ledger" && block && (
-            <>
-              {/* KPI Cards */}
-              <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-                <Kpi
-                  label="Closed trades"
-                  value={String(perf?.trades ?? 0)}
-                  sub={policy === "omega4" ? `${block.omega4?.decisions ?? 0} decisions · ${block.omega4?.open ?? 0} open · ${block.omega4?.pending ?? 0} pending` : `${block.signals} signals · ${block.open} open · ${block.pending} pending`}
-                  icon={<Activity className="h-3.5 w-3.5 text-cyan-400" />}
-                />
-                <Kpi
-                  label="Win rate"
-                  value={pct(perf?.win_rate)}
-                  sub={`${perf?.wins ?? 0} wins / ${perf?.losses ?? 0} losses`}
-                  color={(perf?.win_rate ?? 0) >= 0.5 ? C.bull : C.wait}
-                  icon={<Scale className="h-3.5 w-3.5 text-ok" />}
-                />
-                <Kpi
-                  label="Expectancy"
-                  value={r(perf?.expectancy_r)}
-                  sub="per trade"
-                  color={
-                    (perf?.expectancy_r ?? 0) > 0
-                      ? C.bull
-                      : (perf?.expectancy_r ?? 0) < 0
-                      ? C.bear
-                      : C.muted
-                  }
-                  icon={<TrendingUp className="h-3.5 w-3.5 text-ok" />}
-                />
-                <Kpi
-                  label="Net R"
-                  value={r(perf?.total_r)}
-                  sub={`avg win ${r(perf?.avg_win_r)} · avg loss ${r(perf?.avg_loss_r, false)}`}
-                  color={(perf?.total_r ?? 0) >= 0 ? C.bull : C.bear}
-                  icon={<LineChart className="h-3.5 w-3.5 text-cyan-400" />}
-                />
-                <Kpi
-                  label="Profit factor"
-                  value={perf?.profit_factor == null ? "n/a" : String(perf.profit_factor)}
-                  icon={<BarChart3 className="h-3.5 w-3.5 text-violet-400" />}
-                />
-                <Kpi
-                  label="Max drawdown"
-                  value={perf?.max_drawdown_r ? `−${perf.max_drawdown_r}R` : "0.00R"}
-                  sub={`fill rate ${pct(block.fill_rate)}`}
-                  color={C.bear}
-                  icon={<TrendingDown className="h-3.5 w-3.5 text-bear" />}
-                />
+            <Cockpit id="performance" beat={[ledgerPoll]} beatLabel="Ledger flow">
+              <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_380px]">
+                <EquityTrace pts={trace} startMs={startMs} endMs={endMs} status={status} right={
+                  <span className="inline-flex gap-0.5 rounded-md border border-white/10 bg-black/50 p-0.5" aria-label="Exit policy">
+                    {policies.map((k) => <button key={k} type="button" title={POLICY_TITLE[k]} aria-pressed={policy === k} className={seg(policy === k)} onClick={() => setPolicy(k)}>{POLICY_SHORT[k]}</button>)}
+                  </span>
+                } />
+                <RParticles dots={dots} counts={counts} unit={policy === "omega" ? "sized R" : "R"} />
               </div>
-
-              {/* The plan's targets and the Omega policy per trading mode */}
-              <Panel
-                title="By trading mode"
-                icon={<Layers className="h-3.5 w-3.5 text-cyan-400" />}
-                hint={`Omega: ${l?.rules?.omega?.entry ?? "market entry on the bar after the decision"}; ${l?.rules?.omega?.management ?? "key-level management"}; gates: ${l?.rules?.omega?.gates ?? "the day's loss limit"}. Approximations: ${l?.rules?.omega?.approximations ?? "feed bars"}.`}
-              >
-                <ModePolicyTable byMode={l?.by_mode} />
-              </Panel>
-
-              {/* v4 against the live account (src/ledger-omega4.mjs omegaParity) */}
-              <Panel
-                title="Omega v4 parity with live"
-                icon={<Scale className="h-3.5 w-3.5 text-cyan-400" />}
-                hint={l?.rules?.omega4?.parity ?? "v4 against the live account's real Omega trades"}
-              >
-                <OmegaParityPanel parity={l?.parity} />
-              </Panel>
-
-              {/* The limit entry against v4's market entry on the same signals (RFC_OMEGA_LIMIT_ENTRY stage 2, measurement only) */}
-              <Panel
-                title="Maker vs taker"
-                icon={<Split className="h-3.5 w-3.5 text-cyan-400" />}
-                hint={l?.rules?.limit ? `${l.rules.limit.placement}. Missed: ${l.rules.limit.missed}. ${l.rules.limit.pairing}. Measurement only: live entries stay at market.` : "The limit entry at the decision's level against v4's market entry, per mode"}
-              >
-                <MakerTakerPanel byMode={l?.by_mode} />
-              </Panel>
-
-              {/* Interactive Equity Curve & Underwater Chart */}
-              <Panel
-                title="Equity curve"
-                icon={<TrendingUp className="h-3.5 w-3.5" style={{ color: (perf?.total_r ?? 0) >= 0 ? T.bullFill : T.bearFill }} />}
-              >
-                {(perf?.equity?.length ?? 0) < 2 ? (
-                  // Empty (mockup "Nexus data states"): what is missing, and when it fills.
-                  <Empty when="Draws from the 2nd closed trade. The ledger runs every 5m.">
-                    {perf?.trades ?? 0} closed trade{(perf?.trades ?? 0) === 1 ? "" : "s"} · {days}D · {POLICY_SHORT[policy]}
-                  </Empty>
-                ) : (
-                  // Part B: x by close time over the window the page asked for, ending at the last good read.
-                  <EquityDrawdownCharts
-                    points={perf?.equity ?? []}
-                    startMs={(ledgerPoll.lastOk ?? Date.now()) - days * 86_400_000}
-                    endMs={ledgerPoll.lastOk ?? Date.now()}
-                    days={days}
-                    policyLabel={POLICY_SHORT[policy]}
-                  />
-                )}
-                <p className="mt-2 text-[11px] text-fg-2">
-                  Unfilled:{" "}
-                  {Object.entries(block.cancelled ?? {})
-                    .map(([k, v]) => `${k.replace(/_/g, " ")} (${v})`)
-                    .join(" · ") || "none"}
-                  {" · "}
-                  Ambiguous: {block.ambiguous} · SL+: {block.sl_plus ?? 0}
-                </p>
-              </Panel>
-
-              {/* Statistical Distribution & Excursion Analysis */}
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                <Panel
-                  title="R Distribution"
-                  icon={<BarChart3 className="h-3.5 w-3.5 text-cyan-400" />}
-                  right={<Badge tone="purple">{perf?.trades ?? 0} Trades</Badge>}
-                >
-                  <OutcomeDistributionHistogram items={items} policy={policy} />
-                </Panel>
-
-                <Panel
-                  title="MFE / MAE"
-                  icon={<Crosshair className="h-3.5 w-3.5 text-ok" />}
-                >
-                  <ExcursionMatrix items={items} />
-                </Panel>
-              </div>
-
-              {/* The decisions the no-stacking rule held back (owner 2026-11-13: "pastikan semua ada visualisasi") */}
-              <Panel
-                title={`Held back (${l?.held?.count ?? 0})`}
-                icon={<Layers className="h-3.5 w-3.5 text-amber-300" />}
-                hint="No stacking: a same-side signal waits while an earlier one is unfilled or unprotected. Not counted in results."
-              >
-                {!(l?.held?.items ?? []).length ? (
-                  <Empty>None held back.</Empty>
-                ) : (
-                  <div className="table-wrap max-h-[240px] overflow-y-auto">
-                    <table className="tbl">
-                      <thead><tr><th>Time (UTC)</th><th>Side</th><th>Reason</th><th>Blocked by</th></tr></thead>
-                      <tbody>
-                        {(l.held.items as any[]).map((h) => (
-                          <tr key={h.decision_key}>
-                            <td className="mono text-[11px]">{String(h.held_at).replace("T", " ").slice(0, 16)}</td>
-                            <td className={`mono font-semibold ${h.side === "BUY" ? "text-bull" : "text-bear"}`}>{h.side}</td>
-                            <td className="text-[11px] text-slate-300">{h.reason}</td>
-                            <td className="mono text-[10.5px] text-slate-500">{String(h.blocking_id ?? "").replace("decision:", "")}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </Panel>
-
-              {/* Signal Ledger Detail Table with Real SL+ Price Points */}
-              <Panel
-                title={`Signals (${items.length})`}
-                icon={<Layers className="h-3.5 w-3.5 text-cyan-400" />}
-              >
-                {!items.length ? (
-                  <Empty>No signals in this window.</Empty>
-                ) : (
-                  <div className="table-wrap">
-                    <table className="tbl">
-                      <thead>
-                        <tr>
-                          <th>Opened (UTC)</th>
-                          <th>Side</th>
-                          <th>Entry</th>
-                          <th>SL</th>
-                          <th>SL+</th>
-                          <th>TP1</th>
-                          <th>TP2</th>
-                          <th>Mode</th>
-                          <th>Status</th>
-                          <th>R</th>
-                          <th title="Omega v3 in sized R: R × Omega's size for the day, as the KPIs">Omega (sized R)</th>
-                          <th>Omega v4</th>
-                          <th>MFE / MAE</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {items.map((x) => {
-                          const rVal = policy === "tp2" ? x.r_tp2 : x.r_tp1;
-                          const om = x.omega_status;
-                          const o4 = x.omega4_status;
-                          return (
-                            <tr key={x.id}>
-                              <td className="mono">{when(x.opened_at)}</td>
-                              <td
-                                className="mono font-bold"
-                                style={{ color: x.side === "BUY" ? C.bull : C.bear }}
-                              >
-                                {x.side}
-                              </td>
-                              <td className="mono">{px(x.entry)}</td>
-                              <td className="mono text-bear">{px(x.stop)}</td>
-                              <td className="mono">
-                                <SlPlusPricePoint item={x} />
-                              </td>
-                              <td className="mono text-bull">{px(x.tp1)}</td>
-                              <td className="mono text-bull">{px(x.tp2)}</td>
-                              <td className="text-slate-300 capitalize">{x.trading_mode ?? "—"}</td>
-                              <td>
-                                <Badge tone={STATUS_TONE[x.status] ?? "plain"}>{x.status}</Badge>
-                                {x.ambiguous ? (
-                                  <span className="ml-1 text-[10px] text-amber-200">ambiguous</span>
-                                ) : null}
-                              </td>
-                              <td
-                                className="mono font-bold"
-                                style={{
-                                  color:
-                                    (rVal ?? 0) > 0
-                                      ? C.bull
-                                      : (rVal ?? 0) < 0
-                                      ? C.bear
-                                      : undefined,
-                                }}
-                              >
-                                {rVal == null ? (
-                                  x.status === "open" ? (
-                                    <span className="text-cyan-300">open {r(x.open_r)}</span>
-                                  ) : (
-                                    "—"
-                                  )
-                                ) : (
-                                  r(rVal)
-                                )}
-                              </td>
-                              <td className="mono">
-                                {om === "closed" ? (
-                                  <span style={{ color: (omegaR(x) ?? 0) > 0 ? C.bull : (omegaR(x) ?? 0) < 0 ? C.bear : undefined }} title="Sized R: R × Omega's size for the day">
-                                    {r(omegaR(x))}{" "}
-                                    <span className="text-[10px] text-slate-400">{OMEGA_EXIT[x.omega_exit] ?? x.omega_exit}</span>
-                                  </span>
-                                ) : om === "skipped" ? (
-                                  <span className="text-[10px] text-amber-200">{String(x.omega_gate ?? "skipped").replace(/_/g, " ")}</span>
-                                ) : om ? (
-                                  <span className="text-cyan-300">{om}</span>
-                                ) : (
-                                  "—"
-                                )}
-                              </td>
-                              <td className="mono">
-                                {o4 === "closed" ? (
-                                  <span style={{ color: (x.r_omega4 ?? 0) > 0 ? C.bull : (x.r_omega4 ?? 0) < 0 ? C.bear : undefined }}>
-                                    {r(x.r_omega4)}{" "}
-                                    <span className="text-[10px] text-slate-400">{exitText(x.omega4_exit)}</span>
-                                  </span>
-                                ) : o4 ? (
-                                  <span className={o4 === "skipped" ? "text-[10px] text-amber-200" : "text-cyan-300"}>{o4}</span>
-                                ) : (
-                                  "—"
-                                )}
-                              </td>
-                              <td className="mono text-slate-400">
-                                {x.mfe_r != null
-                                  ? `${r(x.mfe_r)} / ${r(x.mae_r, false)}`
-                                  : "—"}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </Panel>
-            </>
+              <Rail chips={<>
+                <DrawerChip label="Equity" group="performance" icon={<TrendingUp className="h-3 w-3" />}>
+                  <Panel title="Equity curve">
+                    {(perf?.equity?.length ?? 0) < 2 ? (
+                      <Empty when="Draws from the 2nd closed trade. The ledger runs every 5m.">
+                        {perf?.trades ?? 0} closed trade{(perf?.trades ?? 0) === 1 ? "" : "s"} · {days}D · {POLICY_SHORT[policy]}
+                      </Empty>
+                    ) : (
+                      <EquityDrawdownCharts points={perf?.equity ?? []} startMs={startMs} endMs={endMs} days={days} policyLabel={POLICY_SHORT[policy]} />
+                    )}
+                    <div className="mt-2 text-[11px] text-fg-2">
+                      Unfilled: {Object.entries(block.cancelled ?? {}).map(([k, v]) => `${k.replace(/_/g, " ")} (${v})`).join(" · ") || "none"} · Ambiguous: {block.ambiguous} · SL+: {block.sl_plus ?? 0}
+                    </div>
+                  </Panel>
+                </DrawerChip>
+                <DrawerChip label="Modes" group="performance" icon={<Layers className="h-3 w-3" />}>
+                  <Panel title="By trading mode" hint={`Omega: ${l?.rules?.omega?.entry ?? "market entry on the bar after the decision"}; ${l?.rules?.omega?.management ?? "key-level management"}; gates: ${l?.rules?.omega?.gates ?? "the day's loss limit"}. Approximations: ${l?.rules?.omega?.approximations ?? "feed bars"}.`}>
+                    <ModePolicyTable byMode={l?.by_mode} />
+                  </Panel>
+                </DrawerChip>
+                <DrawerChip label="v4 parity" group="performance" icon={<Scale className="h-3 w-3" />}>
+                  <Panel title="Omega v4 parity with live" hint={l?.rules?.omega4?.parity ?? "v4 against the live account's real Omega trades"}>
+                    <OmegaParityPanel parity={l?.parity} />
+                  </Panel>
+                </DrawerChip>
+                <DrawerChip label="Maker vs taker" group="performance" icon={<Split className="h-3 w-3" />}>
+                  <Panel title="Maker vs taker" hint={l?.rules?.limit ? `${l.rules.limit.placement}. Missed: ${l.rules.limit.missed}. ${l.rules.limit.pairing}. Measurement only: live entries stay at market.` : "The limit entry at the decision's level against v4's market entry, per mode"}>
+                    <MakerTakerPanel byMode={l?.by_mode} />
+                  </Panel>
+                </DrawerChip>
+                <DrawerChip label="R buckets" group="performance" icon={<BarChart3 className="h-3 w-3" />}>
+                  <Panel title="R Distribution" right={<Badge tone="purple">{perf?.trades ?? 0} Trades</Badge>}><OutcomeDistributionHistogram items={items} policy={policy} /></Panel>
+                </DrawerChip>
+                <DrawerChip label="MFE / MAE" group="performance" icon={<Crosshair className="h-3 w-3" />}>
+                  <Panel title="MFE / MAE"><ExcursionMatrix items={items} /></Panel>
+                </DrawerChip>
+                <DrawerChip label={`Held · ${l?.held?.count ?? 0}`} group="performance">
+                  <Panel title={`Held back (${l?.held?.count ?? 0})`} hint="No stacking: a same-side signal waits while an earlier one is unfilled or unprotected. Not counted in results.">
+                    {!(l?.held?.items ?? []).length ? <Empty>None held back.</Empty> : (
+                      <div className="table-wrap max-h-[240px] overflow-y-auto">
+                        <table className="tbl">
+                          <thead><tr><th>Time (UTC)</th><th>Side</th><th>Reason</th><th>Blocked by</th></tr></thead>
+                          <tbody>
+                            {(l.held.items as any[]).map((h) => (
+                              <tr key={h.decision_key}>
+                                <td className="mono text-[11px]">{String(h.held_at).replace("T", " ").slice(0, 16)}</td>
+                                <td className={`mono font-semibold ${h.side === "BUY" ? "text-bull" : "text-bear"}`}>{h.side}</td>
+                                <td className="text-[11px] text-slate-300">{h.reason}</td>
+                                <td className="mono text-[10.5px] text-slate-500">{idLabel(h.blocking_id)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </Panel>
+                </DrawerChip>
+                <DrawerChip label={`Signals · ${items.length}`} group="performance">
+                  <SignalsTable items={items} policy={policy} />
+                </DrawerChip>
+                {l?.rules?.omega4 ? (
+                  <DrawerChip label="v4 replay" group="performance">
+                    <Panel title="Omega v4: how it replays live, and why a trade may differ from live">
+                      <div className="space-y-1.5 text-[11px] text-slate-400">
+                        <div>{l.rules.omega4.engine}. {l.rules.omega4.granularity}. {l.rules.omega4.unit}.</div>
+                        <div className="text-slate-300">Approximations</div>
+                        <ul className="ml-4 list-disc">{(l.rules.omega4.approximations ?? []).map((a: string) => <li key={a}>{a}</li>)}</ul>
+                        <div className="text-slate-300">Not reconstructable from history</div>
+                        <ul className="ml-4 list-disc">{Object.entries(l.rules.omega4.not_reconstructable ?? {}).map(([k, v]) => <li key={k}><span className="text-slate-300">{k.replace(/_/g, " ")}</span>: {String(v)}</li>)}</ul>
+                        <div>{l.rules.omega4.parity}</div>
+                      </div>
+                    </Panel>
+                  </DrawerChip>
+                ) : null}
+              </>}>
+                <Readout k="TRADES" v={String(perf?.trades ?? 0)} why={policy === "omega4" ? `${block.omega4?.decisions ?? 0} decisions · ${block.omega4?.open ?? 0} open · ${block.omega4?.pending ?? 0} pending` : `${block.signals} signals · ${block.open} open · ${block.pending} pending`} />
+                <Readout k="WIN" v={pct(perf?.win_rate)} tone={(perf?.win_rate ?? 0) >= 0.5 ? "bull" : undefined} why={`${perf?.wins ?? 0} wins / ${perf?.losses ?? 0} losses`} />
+                <Readout k="EXP" v={r(perf?.expectancy_r)} tone={rTone(perf?.expectancy_r)} why="Expectancy per trade." />
+                <Readout k="NET" v={r(perf?.total_r)} tone={rTone(perf?.total_r)} why={`Net R · avg win ${r(perf?.avg_win_r)} · avg loss ${r(perf?.avg_loss_r, false)}`} />
+                <Readout k="PF" v={perf?.profit_factor == null ? "—" : String(perf.profit_factor)} why="Profit factor: gross wins over gross losses in R." />
+                <Readout k="MDD" v={perf?.max_drawdown_r ? `−${perf.max_drawdown_r}R` : "0R"} tone={perf?.max_drawdown_r ? "bear" : undefined} why={`Max drawdown · fill rate ${pct(block.fill_rate)}`} />
+                <PollStrip poll={ledgerPoll} live className="mb-0" />
+              </Rail>
+            </Cockpit>
           )}
 
           {/* TAB 2: OMEGA EXECUTION (REAL TRADING) */}
@@ -1758,5 +1479,125 @@ export default function Performance() {
         </>
       )}
     </div>
+  );
+}
+
+/** Every signal of the window with its levels (Performance shows prices today), one row each. */
+function SignalsTable({ items, policy }: { items: any[]; policy: Policy }) {
+  return (
+    <Panel
+      title={`Signals (${items.length})`}
+      icon={<Layers className="h-3.5 w-3.5 text-cyan-400" />}
+    >
+      {!items.length ? (
+        <Empty>No signals in this window.</Empty>
+      ) : (
+        <div className="table-wrap">
+          <table className="tbl">
+            <thead>
+              <tr>
+                <th>Opened (UTC)</th>
+                <th>Side</th>
+                <th>Entry</th>
+                <th>SL</th>
+                <th>SL+</th>
+                <th>TP1</th>
+                <th>TP2</th>
+                <th>Mode</th>
+                <th>Status</th>
+                <th>R</th>
+                <th title="Omega v3 in sized R: R × Omega's size for the day, as the KPIs">Omega (sized R)</th>
+                <th>Omega v4</th>
+                <th>MFE / MAE</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((x) => {
+                const rVal = policy === "tp2" ? x.r_tp2 : x.r_tp1;
+                const om = x.omega_status;
+                const o4 = x.omega4_status;
+                return (
+                  <tr key={x.id}>
+                    <td className="mono">{when(x.opened_at)}</td>
+                    <td
+                      className="mono font-bold"
+                      style={{ color: x.side === "BUY" ? C.bull : C.bear }}
+                    >
+                      {x.side}
+                    </td>
+                    <td className="mono">{px(x.entry)}</td>
+                    <td className="mono text-bear">{px(x.stop)}</td>
+                    <td className="mono">
+                      <SlPlusPricePoint item={x} />
+                    </td>
+                    <td className="mono text-bull">{px(x.tp1)}</td>
+                    <td className="mono text-bull">{px(x.tp2)}</td>
+                    <td className="text-slate-300 capitalize">{x.trading_mode ?? "—"}</td>
+                    <td>
+                      <Badge tone={STATUS_TONE[x.status] ?? "plain"}>{x.status}</Badge>
+                      {x.ambiguous ? (
+                        <span className="ml-1 text-[10px] text-amber-200">ambiguous</span>
+                      ) : null}
+                    </td>
+                    <td
+                      className="mono font-bold"
+                      style={{
+                        color:
+                          (rVal ?? 0) > 0
+                            ? C.bull
+                            : (rVal ?? 0) < 0
+                            ? C.bear
+                            : undefined,
+                      }}
+                    >
+                      {rVal == null ? (
+                        x.status === "open" ? (
+                          <span className="text-cyan-300">open {r(x.open_r)}</span>
+                        ) : (
+                          "—"
+                        )
+                      ) : (
+                        r(rVal)
+                      )}
+                    </td>
+                    <td className="mono">
+                      {om === "closed" ? (
+                        <span style={{ color: (omegaR(x) ?? 0) > 0 ? C.bull : (omegaR(x) ?? 0) < 0 ? C.bear : undefined }} title="Sized R: R × Omega's size for the day">
+                          {r(omegaR(x))}{" "}
+                          <span className="text-[10px] text-slate-400">{OMEGA_EXIT[x.omega_exit] ?? x.omega_exit}</span>
+                        </span>
+                      ) : om === "skipped" ? (
+                        <span className="text-[10px] text-amber-200">{String(x.omega_gate ?? "skipped").replace(/_/g, " ")}</span>
+                      ) : om ? (
+                        <span className="text-cyan-300">{om}</span>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    <td className="mono">
+                      {o4 === "closed" ? (
+                        <span style={{ color: (x.r_omega4 ?? 0) > 0 ? C.bull : (x.r_omega4 ?? 0) < 0 ? C.bear : undefined }}>
+                          {r(x.r_omega4)}{" "}
+                          <span className="text-[10px] text-slate-400">{exitText(x.omega4_exit)}</span>
+                        </span>
+                      ) : o4 ? (
+                        <span className={o4 === "skipped" ? "text-[10px] text-amber-200" : "text-cyan-300"}>{o4}</span>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    <td className="mono text-slate-400">
+                      {x.mfe_r != null
+                        ? `${r(x.mfe_r)} / ${r(x.mae_r, false)}`
+                        : "—"}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Panel>
   );
 }
