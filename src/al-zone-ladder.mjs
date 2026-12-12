@@ -38,10 +38,14 @@
 // a basket target is not taken in a bar where a rung filled. Fill-bar SL: the share of fills whose own bar hit the stop
 // (the evidence: 7 of 21 paper trades hit the stop in the fill bar), single against the ladders.
 // Exhaustion ladder (`exhaustion`): entries from no zone, when the 15m dealing range's pd_pct is >= 90 (SELL) or <= 10
-// (BUY). The session volume profile half of the trigger (price in the low-volume tail beyond VAH/VAL from 1m tick volume)
-// needs a 1m series and the release calendar the paper run does not read, so it is not checked: every exhaustion row is
-// stamped `vp: "unavailable"` (P/E/D-only trigger). Rungs: the signal close and 0.5 and 1.0 ATR beyond it; R unit: the
-// first rung's risk; TP1 +1.0R (plus the cost allowance, as the plan's) and TP2 +2.0R from the first rung.
+// (BUY). The session volume profile half of the trigger (price in the low-volume tail beyond VAH for a SELL, below VAL
+// for a BUY, from the feed's 1m tick volume since the last high-impact USD release in the session, else the session open;
+// the filter's profile, src/al-filter-snapshot.mjs) is stamped on each row, not used to create it: rows still open on
+// P/E/D alone, so the P/E/D-only evidence stays comparable, and `vp.state` is "tail" (the owner's full trigger),
+// "not_tail" or "unavailable" (with `why`: no 1m series or volume, no session, or not read). The summary splits the
+// exhaustion arm by it (`by_vp`). Rows written before the reading carry the string "unavailable". Rungs: the signal close
+// and 0.5 and 1.0 ATR beyond it; R unit: the first rung's risk; TP1 +1.0R (plus the cost allowance, as the plan's) and
+// TP2 +2.0R from the first rung.
 //
 // Storage: one row per signal; while pending, its context in ATR offsets from the signal bar's close (no price; the close
 // is re-read from the same closed 5m series at resolution); at resolution (the paper trade closed or expired and the
@@ -405,8 +409,35 @@ export function zoneLadderContext({ evalRes, frame5m, signalClose, atr }) {
   };
 }
 
-/** Pure: the pending context of an exhaustion signal (no zone), in ATR offsets from the signal close, or null. */
-export function exhaustionLadderContext({ pdPct, frame5m, signalClose, atr, rules = AL_ZONE_LADDER_RULES }) {
+/**
+ * Pure: the session volume profile half of the exhaustion trigger for a side, price-free. `profile`: the session profile
+ * in price ({ poc, vah, val, anchor }) or { why } when it could not be read; `unit`: the 1H ATR it is measured in.
+ * "tail": the close beyond VAH for a SELL (dir -1) or below VAL for a BUY (dir +1); else "not_tail". Distances: the close
+ * minus POC, VAH and VAL in 1H ATR. Without a reading: { state: "unavailable", why }.
+ */
+export function exhaustionVpOf(dir, signalClose, profile, unit) {
+  if (dir !== 1 && dir !== -1) return { state: "unavailable", why: "no_side" };
+  if (!profile) return { state: "unavailable", why: "vp_not_read" };
+  if (profile.why) return { state: "unavailable", why: String(profile.why) };
+  if (!finite(signalClose) || !(unit > 0) || !finite(profile.poc) || !finite(profile.vah) || !finite(profile.val)) return { state: "unavailable", why: "vp_no_unit" };
+  const tail = dir === -1 ? signalClose > profile.vah : signalClose < profile.val;
+  return {
+    state: tail ? "tail" : "not_tail",
+    poc: r2((signalClose - profile.poc) / unit),
+    vah: r2((signalClose - profile.vah) / unit),
+    val: r2((signalClose - profile.val) / unit),
+    anchor: profile.anchor ?? null,
+  };
+}
+
+/** The stamped VP state of a context or result: "tail" | "not_tail" | "unavailable" (older rows: the string). */
+const vpStateOf = (vp) => (vp && typeof vp === "object" && (vp.state === "tail" || vp.state === "not_tail") ? vp.state : "unavailable");
+
+/**
+ * Pure: the pending context of an exhaustion signal (no zone), in ATR offsets from the signal close, or null. `vp`: the
+ * session profile reading for exhaustionVpOf ({ profile, unit }), stamped on the row; it never decides whether one opens.
+ */
+export function exhaustionLadderContext({ pdPct, frame5m, signalClose, atr, vp = null, rules = AL_ZONE_LADDER_RULES }) {
   const dir = exhaustionDir(pdPct, rules);
   if (!dir || !finite(signalClose) || !(atr > 0)) return null;
   const deepest = -dir * rules.exh_step_atr * (rules.exh_rungs - 1);
@@ -418,7 +449,7 @@ export function exhaustionLadderContext({ pdPct, frame5m, signalClose, atr, rule
     dir,
     atr,
     pd_pct: r2(pdPct),
-    vp: "unavailable",
+    vp: exhaustionVpOf(dir, signalClose, vp?.profile ?? null, vp?.unit ?? null),
     order_type: "LIMIT",
     entry: 0,
     stop: r6(stop),
@@ -536,8 +567,8 @@ export function summarizeZoneLadder(rows = []) {
     }
     if (res?.v === AL_ZONE_LADDER_VERSION) results.push({ res, paper_r: row?.paper_r ?? null });
   }
-  const bySource = (src, variantNames) => {
-    const rs = results.filter((x) => x.res.src === src);
+  const bySource = (src, variantNames, keep = () => true) => {
+    const rs = results.filter((x) => x.res.src === src && keep(x.res));
     const variants = {};
     for (const vName of variantNames) {
       const vs = rs.map((x) => x.res.variants?.[vName]).filter(Boolean);
@@ -553,15 +584,19 @@ export function summarizeZoneLadder(rows = []) {
     return {
       signals: rs.length,
       zone_to_zone: wilsonCi(rs.filter((x) => x.res.zone_to_zone).length, rs.length),
-      ...(src === "zone" ? { paper: meanCi(rs.map((x) => (finite(Number(x.paper_r)) && x.paper_r !== null ? Number(x.paper_r) : null))) } : { vp: "unavailable" }),
+      ...(src === "zone" ? { paper: meanCi(rs.map((x) => (finite(Number(x.paper_r)) && x.paper_r !== null ? Number(x.paper_r) : null))) } : {}),
       variants,
     };
   };
+  // The exhaustion arm split by the volume-profile half of the trigger: "tail" is the owner's full trigger (P/E/D and the
+  // close in the side's low-volume tail); "not_tail" P/E/D alone; "unavailable" not read (rows before the reading too).
+  const exhaustion = bySource("exhaustion", AL_ZONE_LADDER_EXH_VARIANTS);
+  exhaustion.by_vp = Object.fromEntries(["tail", "not_tail", "unavailable"].map((st) => [st, bySource("exhaustion", AL_ZONE_LADDER_EXH_VARIANTS, (res) => vpStateOf(res.vp) === st)]));
   return {
     schema: AL_ZONE_LADDER_VERSION,
     applied: false,
     zone: bySource("zone", AL_ZONE_LADDER_VARIANTS),
-    exhaustion: bySource("exhaustion", AL_ZONE_LADDER_EXH_VARIANTS),
+    exhaustion,
   };
 }
 
@@ -572,9 +607,10 @@ const barCloseAt = (bars, ms) => (Array.isArray(bars) ? bars : []).find((b) => b
 /**
  * The record step, called after the Algo Labs paper step at each 5m bar close with that run's context and the step's
  * result. Off: returns at once (nothing read, computed or written). Never throws; never touches the paper trade's row.
- * ctx: { evalRes, frame5m, frame15m, closed5m, closed15m, atrH1 }.
+ * ctx: { evalRes, frame5m, frame15m, closed5m, closed15m, atrH1 }. vp: the session volume profile at this close for the
+ * exhaustion row's stamp ({ profile, unit }, src/al-filter-snapshot.mjs algoEntryContextFrom), or null when not read.
  */
-export async function runZoneLadder(env, { now = Date.now(), ctx = null, step = null } = {}) {
+export async function runZoneLadder(env, { now = Date.now(), ctx = null, step = null, vp = null } = {}) {
   if (zoneLadderMode(env) === "off") return { status: "off" };
   const db = env?.DB;
   if (!db?.prepare) return { status: "no_db" };
@@ -597,9 +633,10 @@ export async function runZoneLadder(env, { now = Date.now(), ctx = null, step = 
         const c = zoneLadderContext({ evalRes: ctx.evalRes, frame5m: ctx.frame5m, signalClose: last.close, atr });
         if (c) await insert(`zone:${step.opened}`, "zone", step.opened, c);
       }
-      // 2. The exhaustion trigger (P/E/D only; vp unavailable): one per 15m close, none while one of its side is pending.
+      // 2. The exhaustion trigger (opened on P/E/D; the session VP reading stamped, never gating): one per 15m close, none
+      // while one of its side is pending.
       const pd = ctx?.frame15m?.available ? ctx.frame15m.dealing_range?.pd_pct : null;
-      const c = exhaustionLadderContext({ pdPct: pd, frame5m: ctx?.frame5m, signalClose: last.close, atr });
+      const c = exhaustionLadderContext({ pdPct: pd, frame5m: ctx?.frame5m, signalClose: last.close, atr, vp });
       if (c) {
         const side = c.dir === 1 ? "BUY" : "SELL";
         const busy = await db.prepare("SELECT 1 AS x FROM al_zone_ladder WHERE source = 'exhaustion' AND status = 'pending' AND side = ? LIMIT 1").bind(side).first();
