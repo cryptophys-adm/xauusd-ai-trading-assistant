@@ -268,6 +268,7 @@ import { readOrbView } from "./orb-view.mjs";
 import { AMD_TF_KEYS, amdTfOf, readAmdView } from "./amd-view.mjs";
 import { readHarmonicsView } from "./harmonics-view.mjs";
 import { readSmcStructureView } from "./smc-structure-view.mjs";
+import { readTauClockView } from "./tau-clock.mjs";
 import { readAlgoLabsView, extractAlgoTick, runAlgoLabsPaperCron, runAlgoLabsTickCheck } from "./algo-labs-view.mjs";
 import { pruneAlgoLabsPaperTrades } from "./algo-labs-paper.mjs";
 import { pruneAlPmShadow } from "./al-pm-shadow.mjs";
@@ -2235,7 +2236,7 @@ const LOCAL_LANE_FRESH_MS = 2 * 60 * 60 * 1000;
  * The Nexus Intelligence views (Track B) behind INTEL_VIEWS: B8 GET /api/liquidity, B9 GET /api/chart-patterns; the Gating
  * page's read (GET /api/gating, src/gating-view.mjs, owner 2026-12-02) beside them.
  */
-const INTEL_VIEW_PATHS: readonly string[] = ["/api/liquidity", "/api/chart-patterns", "/api/orb", "/api/amd", "/api/harmonics", "/api/smc-structure", "/api/algo-labs", "/api/gating"];
+const INTEL_VIEW_PATHS: readonly string[] = ["/api/liquidity", "/api/chart-patterns", "/api/orb", "/api/amd", "/api/harmonics", "/api/smc-structure", "/api/algo-labs", "/api/tau-clock", "/api/gating"];
 
 /**
  * Read-only API for the Nexus dashboard (nexus.cryptophys.work proxies /api/*).
@@ -2975,6 +2976,12 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
       // xauusd#903 PR-AL1 (src/algo-labs-view.mjs): read-only Technical › Algo Labs 5m OB volume & target confluence view.
       try { return dashboardJson({ status: "ok", ...(await readAlgoLabsView(env)) }); }
       catch (error) { console.error("algo_labs_view_failed", error instanceof Error ? error.message : String(error)); return dashboardJson({ status: "error", error: "algo_labs_unavailable" }, 500); }
+    }
+    if (url.pathname === "/api/tau-clock") {
+      // Activity clock (src/tau-clock.mjs, owner 2026-12-12): the feed's tick-volume clock, its setup and the record-only
+      // stamps on the 15m decisions. Price-free; read by no decision path. TAU_CLOCK_MODE "off" reads no KV or D1.
+      try { return dashboardJson({ status: "ok", ...(await readTauClockView(env)) }); }
+      catch (error) { console.error("tau_clock_view_failed", error instanceof Error ? error.message : String(error)); return dashboardJson({ status: "error", error: "tau_clock_unavailable" }, 500); }
     }
     const strategy = await readStrategyMemo(env);
     if (url.pathname === "/api/liquidity") {
