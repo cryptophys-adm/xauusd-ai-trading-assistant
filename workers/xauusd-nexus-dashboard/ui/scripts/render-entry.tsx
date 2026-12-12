@@ -103,6 +103,7 @@ import algoLabsFew from "../../../../test/fixtures/nexus-algo-labs/algo-labs-few
 import algoLabsEmpty from "../../../../test/fixtures/nexus-algo-labs/algo-labs-empty.json";
 import cockpitFs from "../../../../test/fixtures/nexus-algo-cockpit/feature-switches.json";
 import wrcBuy from "../../../../test/fixtures/nexus-warroom-cockpit/conclusion-buy.json";
+import wrcBuyAl from "../../../../test/fixtures/nexus-warroom-cockpit/conclusion-buy-al.json";
 import wrcFs from "../../../../test/fixtures/nexus-warroom-cockpit/feature-switches.json";
 import wrcLevels from "../../../../test/fixtures/nexus-warroom-cockpit/hud-levels.json";
 import wrcMode from "../../../../test/fixtures/nexus-warroom-cockpit/trading-mode.json";
@@ -1624,7 +1625,7 @@ const wrcCockpit = (role: "owner" | "viewer" | "checking") => ({ d }: { d: any }
   <WarRoomCockpitView e={d?.conclusion?.engine ?? null} s={d?.conclusion?.global?.strategy ?? null} cal={d?.cal ?? null} levels={d?.levels ?? null}
     fs={d?.fs ?? null} tm={wrcTm(d?.mode)} role={role} now={WR_NOW} chart={WRC_CHART} />
 );
-const WRC_INSTS = ['data-inst="decision"', 'data-inst="quorum"', 'data-inst="guardrails"', 'data-inst="event"', 'data-inst="witnesses"', 'data-inst="rooms"', 'data-inst="plan"', 'data-inst="controls"', 'data-inst="session"', 'data-inst="sentiment"'];
+const WRC_INSTS = ['data-inst="decision"', 'data-inst="quorum"', 'data-inst="guardrails"', 'data-inst="event"', 'data-inst="witnesses"', 'data-inst="rooms"', 'data-inst="plan"', 'data-inst="controls"', 'data-inst="session"', 'data-inst="sentiment"', 'data-inst="algo-labs"'];
 export const WARROOM_COCKPIT_VIEWS: Entry[] = [
   { name: "WrCockpitWait", View: wrcCockpit("owner"), fixture: wrcRead(wr2After, (wrcFs as any).live),
     shows: [...WRC_INSTS, "data-wr-rail", "data-chart-slot", "◆ WAIT", 'data-lamp="plan-none"', "Long setup forming at the 4H demand.", "Non-Farm Employment Change", "in 1h 27m", "14:00 UTC · 21:00 GMT+7", "intraday · auto",
@@ -1632,7 +1633,12 @@ export const WARROOM_COCKPIT_VIEWS: Entry[] = [
       'data-switch="TREND_CONTINUATION_MODE" data-switch-live="yes"', 'aria-label="LIMIT_TP_MAX_R up"', 'data-switch="TRADING_MODE" data-switch-live="yes"', "data-mode-veto", "Veto · swing", "data-regime", 'data-guard="confirmation" data-pass="no"', "data-lean-band"],
     hides: ["data-plan-tape", "Signal → Omega", "KeyLevels", "Camarilla", "data-switches-link"] },
   { name: "WrCockpitBuy", View: wrcCockpit("owner"), fixture: wrcRead(wrcBuy, (wrcFs as any).live),
-    shows: ["▲ BUY", 'data-plan="BUY"', "data-plan-tape", "+1.49R", "+2.76R", "−0.16R … +0.16R", "+0.27R", "buy confirmed", 'data-guard="confirmation" data-pass="yes"', "engine"], hides: ['data-lamp="plan-none"'] },
+    shows: ["▲ BUY", 'data-plan="BUY"', "data-plan-tape", "+1.49R", "+2.76R", "−0.16R … +0.16R", "+0.27R", "buy confirmed", 'data-guard="confirmation" data-pass="yes"', "engine",
+      'data-al="guard" data-al-mode="none"', 'data-al="levels" data-al-mode="none"', 'data-al="witness" data-al-mode="none"', 'data-al="filter" data-al-mode="none"', "5m bar —"], hides: ['data-lamp="plan-none"', "not read"] },
+  // Algo Labs (owner 2026-12-12): the four record stamps, made by the server's own builders, read only; no price.
+  { name: "WrCockpitAlStamps", View: wrcCockpit("owner"), fixture: wrcRead(wrcBuyAl, (wrcFs as any).live),
+    shows: ['data-al="guard" data-al-mode="record"', 'data-al="levels" data-al-mode="record"', 'data-al="witness" data-al-mode="record"', 'data-al="filter" data-al-mode="record"',
+      "5m bar 13:55 UTC · 20:55 GMT+7", 'data-al-cell="would hold"', "▼ SELL", 'data-al-cell="zones"', "▲ bullish", "fails zone, targets", "fails MTF, veto and blocks, validators, macro"], hides: ["not read", "data-al-cell=\"joined\""] },
   { name: "WrCockpitViewer", View: wrcCockpit("viewer"), fixture: wrcRead(wr2After, (wrcFs as any).live),
     shows: ['data-switch="ENTRY_ZONE_MODE" data-switch-live="no"', 'data-switch="LIMIT_SIGNAL_MODE" data-switch-live="no"', 'data-switch="TRADING_MODE" data-switch-live="no"', "owner only"], hides: ['data-switch-live="yes"', "data-mode-veto", "data-mode-auto"] },
   { name: "WrCockpitReadOnly", View: wrcCockpit("owner"), fixture: wrcRead(wr2After, (wrcFs as any).readonly),

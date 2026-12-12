@@ -258,3 +258,75 @@ export function warRoomRackOf(fs: unknown, e: any, role: Role): { read: boolean;
   });
   return { read, canControl: sw.canControl, rows };
 }
+
+// ── Algo Labs stamps (owner 2026-12-12) ────────────────────────────────────────────────────────────────────────────
+
+/** The Algo Labs filter's checklist items (src/al-filter.mjs AL_FILTER_ITEMS), in words. */
+export const AL_FILTER_NAMES: Readonly<Record<string, string>> = Object.freeze({
+  a: "MTF", b: "veto and blocks", c: "validators", d: "zone", e: "targets", f: "patterns",
+  g: "news", h: "macro", i: "ORB", j: "exhaustion", k: "volume profile", l: "pattern target",
+});
+export type AlCell = { k: string; v: string; tone: LampTone | "bull" | "bear" | "neutral" | "plain"; title?: string };
+export type AlStampRow = { key: "guard" | "levels" | "witness" | "filter"; label: string; mode: string | null; cells: AlCell[]; title: string };
+export type AlStamps = { rows: AlStampRow[]; barMs: number | null; ageS: number | null; any: boolean };
+
+const AL_SIDE = (s: unknown): "BUY" | "SELL" | null => (s === "BUY" || s === "long" ? "BUY" : s === "SELL" || s === "short" ? "SELL" : null);
+const yes = (b: boolean): AlCell["v"] => (b ? "yes" : "no");
+const sideCell = (k: string, s: "BUY" | "SELL" | null, title?: string): AlCell =>
+  ({ k, v: s ? `${s === "BUY" ? "▲" : "▼"} ${s}` : "none", tone: s === "BUY" ? "bull" : s === "SELL" ? "bear" : "off", title });
+const leanCell = (side: unknown, conf: unknown): AlCell => side === "BULLISH" ? { k: "lean", v: "▲ bullish", tone: "bull", title: num(conf) ? `Confidence ${Math.round(conf * 100)}%` : undefined }
+  : side === "BEARISH" ? { k: "lean", v: "▼ bearish", tone: "bear", title: num(conf) ? `Confidence ${Math.round(conf * 100)}%` : undefined }
+  : { k: "lean", v: side === "NEUTRAL" ? "◆ neutral" : "—", tone: side === "NEUTRAL" ? "neutral" : "off" };
+const AL_DASH = (k: string): AlCell[] => [{ k, v: "—", tone: "off" }];
+const AL_UNREAD: AlCell[] = [{ k: "snapshot", v: "not read", tone: "off", title: "No Algo Labs 5m snapshot at or before this bar; nothing was read." }];
+const alNames = (ids: unknown): string[] => arr(ids).map((x) => AL_FILTER_NAMES[String(x)] ?? String(x));
+
+/**
+ * The record stamps of the latest decision's Algo Labs surfaces (decision.al_guard, al_levels, al_witness, al_filter), for
+ * reading only: none of them is acted on here, and no price is drawn (levels are counts). A surface whose stamp is not on
+ * the decision (its AL_INTEGRATION mode is off, or the decision was made before it was stamped) reads "—".
+ */
+export function alStampsOf(e: any): AlStamps {
+  const g = obj(e?.al_guard), lv = obj(e?.al_levels), w = obj(e?.al_witness), f = obj(e?.al_filter);
+  const stance = AL_SIDE(e?.stance);
+  const off = (what: string) => `Not on this decision: the ${what} surface of AL_INTEGRATION is off, or this decision was made before it was stamped.`;
+  const guard: AlStampRow = { key: "guard", label: "Guard", mode: str(g?.mode), title: g ? "The Algo Labs veto side and hard blocks at the last closed 5m bar; under on, that side is held before the council (veto only)." : off("guard"),
+    cells: !g ? AL_DASH("would hold") : !g.available ? AL_UNREAD : [
+      { k: "would hold", v: yes(arr(g.would_hold).length > 0), tone: arr(g.would_hold).length ? "late" : "ok",
+        title: arr(g.would_hold).length ? `The ${stance ?? "decided"} side is on the guard's list: ${arr(g.would_hold).join(", ")}.` : "The decided side is not on the guard's list." },
+      sideCell("veto side", AL_SIDE(g.veto_side)),
+      ...(g.mode === "on" ? [{ k: "applied", v: yes(g.applied === true), tone: g.applied === true ? "late" : "ok" } as AlCell] : []),
+    ] };
+  const c = obj(lv?.counts);
+  const n = (...ks: string[]) => ks.reduce((t, k) => t + (num(c?.[k]) ? c![k] : 0), 0);
+  const levels: AlStampRow = { key: "levels", label: "Levels", mode: str(lv?.mode), title: lv ? "Algo Labs order blocks, breakers and fair-value gaps (zones), S&D-confirmed zones and swing and BOS/CHoCH levels from the last closed 5m bar; under on they join the key levels." : off("levels"),
+    cells: !lv ? AL_DASH("zones") : !lv.available ? AL_UNREAD : [
+      { k: "zones", v: String(n("order_block", "breaker", "fvg")), tone: "plain", title: `${n("order_block")} order blocks, ${n("breaker")} breakers, ${n("fvg")} fair-value gaps` },
+      { k: "S&D", v: String(n("sd_confirmed")), tone: "plain", title: "Zones the supply and demand read confirms" },
+      { k: "structure", v: String(n("swing", "bos", "choch")), tone: "plain", title: `${n("swing")} swings, ${n("bos")} BOS, ${n("choch")} CHoCH` },
+      ...(lv.mode === "on" ? [{ k: "joined", v: num(lv.joined) ? String(lv.joined) : "—", tone: "plain", title: "Key levels an Algo Labs level is part of" } as AlCell] : []),
+    ] };
+  const replay = obj(w?.replay);
+  const witness: AlStampRow = { key: "witness", label: "Witness", mode: str(w?.mode), title: w ? "Algo Labs' 5m evaluation as one more witness card: under record it is stored with its would-be weight and changes nothing; under on it counts in the quorum." : off("witness"),
+    cells: !w ? AL_DASH("available") : [
+      { k: "available", v: yes(w.available === true), tone: w.available === true ? "ok" : "off", title: str(w.why) ?? undefined },
+      { k: "applied", v: yes(w.applied === true), tone: w.applied === true ? "ok" : "off", title: w.mode === "on" ? "Counted in the quorum" : "Record only: never counted" },
+      leanCell(w.side, w.confidence),
+      ...(replay && typeof w.would_change === "boolean" ? [{ k: "would change", v: yes(w.would_change), tone: w.would_change ? "late" : "ok",
+        title: `Replayed stance without it ${replay.without ?? "—"}, with it ${replay.with ?? "—"}` } as AlCell] : []),
+    ] };
+  const ap = obj(f?.all_pass), items = obj(f?.items);
+  const failing = (s: "BUY" | "SELL"): string[] => { const it = obj(items?.[s]); return it ? Object.keys(AL_FILTER_NAMES).filter((x) => x in it && it[x] !== true) : []; };
+  const sideOf = (s: "BUY" | "SELL"): AlCell => {
+    const p = ap?.[s];
+    if (typeof p !== "boolean") return { k: s, v: "—", tone: "off" };
+    const fl = alNames(failing(s));
+    return { k: `${s === "BUY" ? "▲" : "▼"} ${s}`, v: p ? "all pass" : fl.length ? `fails ${fl.join(", ")}` : "fails", tone: p ? "ok" : "late",
+      title: p ? `Every ${s} item passes.` : `The ${s} checklist fails: ${fl.join(", ") || "unread items"}${num(obj(f?.nulls)?.[s]) && f!.nulls[s] ? ` (${f!.nulls[s]} unread)` : ""}.` };
+  };
+  const filter: AlStampRow = { key: "filter", label: "Filter", mode: str(f?.mode), title: f ? "The owner's all-agree checklist per side (Algo Labs MTF, veto and blocks, validators, zone, targets, patterns, news, macro, ORB, exhaustion, volume profile, pattern target); under on a side that is not all-pass is held (veto only)." : off("filter"),
+    cells: !f ? AL_DASH("all pass") : !f.available ? AL_UNREAD : [sideOf("BUY"), sideOf("SELL")] };
+  const stamps = [g, lv, w, f].filter(Boolean) as Record<string, any>[];
+  const first = stamps.find((s) => MS(s.snapshot_bar_close) != null) ?? null;
+  return { rows: [guard, levels, witness, filter], barMs: first ? MS(first.snapshot_bar_close) : null, ageS: first && num(first.age_s) ? first.age_s : null, any: stamps.length > 0 };
+}
