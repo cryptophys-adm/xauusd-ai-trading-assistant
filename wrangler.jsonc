@@ -390,7 +390,7 @@
     // stopping it saves ~4,034 calls (~38k neurons) per 7d with zero live impact. Remove or set "on" to restore.
     "METRIC_SHADOW": "off",
     "METRIC_REBUTTAL": "off",
-    "MODEL_ARENA": "off",
+    // MODEL_ARENA: removed with the model arena's code (owner 2026-12-12, "Setuju semua"; it was "off").
     "LEARNED_KNOWLEDGE_ENABLED": "true"
   },
   "routes": [

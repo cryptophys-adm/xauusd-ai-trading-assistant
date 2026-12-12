@@ -113,7 +113,7 @@ export async function writeShadowPlans(env, { record, rows, now = Date.now() }) 
 /**
  * The retention (orchestrator ruling 4, MS2): shadow rows older than MODE_SHADOW_KEEP_DAYS (90) by their bar close are
  * dropped, at most MODE_SHADOW_PRUNE_MAX a run (about 300 rows a day are written, so one run keeps up). A sweep step of
- * the cron's retention line (src/index.ts, beside pruneShadowKnowledge and pruneModelArena). The plan learner reads only
+ * the cron's retention line (src/index.ts, beside pruneShadowKnowledge). The plan learner reads only
  * the rows of its window (plan-learning.mjs loadShadowDecisions: 2 days, 30 at its first run), so a pruned row was
  * derived long before. The shadow setups in plan_setups stay: no sweep prunes plan_setups by age (a follow-up, not a
  * new policy here). Never throws.
