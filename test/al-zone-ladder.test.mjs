@@ -12,6 +12,7 @@ import {
   beyondRungs,
   exhaustionDir,
   exhaustionLadderContext,
+  exhaustionVpOf,
   ladderRungs,
   meanCi,
   nextOpposingZoneEdge,
@@ -186,16 +187,16 @@ test("ZL-7 the beyond variant and the zone variants' stop from zoneLadderResult 
   assert.doesNotMatch(JSON.stringify(res), PRICE_LIKE);
 });
 
-test("ZL-8 the exhaustion trigger: P/E/D >= 90 sells, <= 10 buys; no zone; vp unavailable", () => {
+test("ZL-8 the exhaustion trigger: P/E/D >= 90 sells, <= 10 buys; no zone; vp unavailable when not read", () => {
   assert.deepEqual([exhaustionDir(92), exhaustionDir(90), exhaustionDir(10), exhaustionDir(8), exhaustionDir(50), exhaustionDir(null)], [-1, -1, 1, 1, 0, 0]);
   assert.equal(exhaustionLadderContext({ pdPct: 55, frame5m: {}, signalClose: 2650, atr: 4 }), null);
   const c = exhaustionLadderContext({ pdPct: 95, frame5m: { ob_volume_zones: [{ side: "demand", low: 2640, high: 2642 }] }, signalClose: 2650, atr: 4 });
-  assert.deepEqual([c.src, c.dir, c.vp, c.entry, c.near, c.far, c.stop], ["exhaustion", -1, "unavailable", 0, 0, 1, 1.15]);
+  assert.deepEqual([c.src, c.dir, c.vp, c.entry, c.near, c.far, c.stop], ["exhaustion", -1, { state: "unavailable", why: "vp_not_read" }, 0, 0, 1, 1.15]);
   assert.equal(c.z, -2, "the demand zone's near edge below");
   // Rungs at the close and 0.5 / 1.0 ATR above it (a SELL); R unit = the first rung's risk (1.15 ATR).
   const bars = bars5([[2650.5, 2649.5, 2650], [2652.2, 2650, 2652], [2654.2, 2651, 2653.5], [2653, 2645, 2646], [2643, 2638, 2639], ...Array.from({ length: 40 }, () => [2639.5, 2638.5, 2639])]);
   const res = zoneLadderResult(c, { signalClose: 2650, signalMs: T0, bars });
-  assert.deepEqual([res.src, res.side, res.vp, res.pd_pct], ["exhaustion", "SELL", "unavailable", 95]);
+  assert.deepEqual([res.src, res.side, res.vp, res.pd_pct], ["exhaustion", "SELL", { state: "unavailable", why: "vp_not_read" }, 95]);
   assert.deepEqual(Object.keys(res.variants), ["single", "n3"]);
   assert.deepEqual(res.variants.n3.rungs.map((x) => x.e), [0, -0.43, -0.87]);
   assert.equal(res.variants.n3.fills, 3);
@@ -231,7 +232,8 @@ test("ZL-9 the summary: n, mean R, win %, a 95% CI of the mean; Wilson for rates
   assert.deepEqual([s.zone.variants.n3.signals, s.zone.variants.n3.fill_rate.k, s.zone.variants.n3.exits.tp1.n, s.zone.variants.n3.exits.tp1.mean_r], [3, 2, 2, 0.15]);
   assert.deepEqual([s.zone.variants.single.fill_bar_sl.k, s.zone.variants.single.fill_bar_sl.n], [2, 3]);
   assert.equal(s.zone.zone_to_zone.k, 1);
-  assert.equal(s.exhaustion.vp, "unavailable");
+  assert.equal(s.exhaustion.signals, 0);
+  assert.deepEqual(Object.keys(s.exhaustion.by_vp), ["tail", "not_tail", "unavailable"]);
 });
 
 // ------------------------------------------------------------------------------------------------ record vs off
@@ -347,7 +349,7 @@ test("ZL-10 off writes nothing; record writes the arm; the paper trade's own row
   assert.deepEqual([offSum.mode, offSum.zone.signals, offSum.pending], ["off", 0, 0]);
 });
 
-test("ZL-11 the exhaustion trigger records once per 15m close and side, stamped vp unavailable", async () => {
+test("ZL-11 the exhaustion trigger records once per 15m close and side, stamped vp unavailable when not read", async () => {
   const { raw, DB } = memDb();
   const env = { AL_INTEGRATION: "zone_ladder=record", DB };
   const frame15m = { available: true, last_close_ms: T0, dealing_range: { pd_pct: 96 } };
@@ -358,7 +360,7 @@ test("ZL-11 the exhaustion trigger records once per 15m close and side, stamped 
   const rows = raw.prepare("SELECT source, side, status FROM al_zone_ladder").all();
   assert.deepEqual(rows.map((r) => ({ ...r })), [{ source: "exhaustion", side: "SELL", status: "pending" }], "one pending per side");
   const ctx = JSON.parse(raw.prepare("SELECT ctx_json FROM al_zone_ladder").get().ctx_json);
-  assert.equal(ctx.vp, "unavailable");
+  assert.deepEqual(ctx.vp, { state: "unavailable", why: "vp_not_read" });
 });
 
 test("ZL-12 record only: no order path, ENGINE hashes unchanged, no new binding, the cron hosts it after the paper step", () => {
@@ -379,4 +381,63 @@ test("ZL-12 record only: no order path, ENGINE hashes unchanged, no new binding,
   assert.doesNotMatch(w, /"ZONE_LADDER[A-Z_]*":/, "no new text binding: the surface rides AL_INTEGRATION");
   const idx = readFileSync(new URL("../src/index.ts", import.meta.url), "utf8");
   assert.match(idx, /await pruneAlZoneLadder\(env\);/, "the retention line");
+});
+
+test("ZL-13 the exhaustion trigger's volume-profile half: the side's low-volume tail, price-free, stamped not gating", async () => {
+  const prof = { poc: 2640, vah: 2646, val: 2634, anchor: "release" };
+  // SELL (dir -1): the close above VAH is the tail; inside the value area or below VAL is not.
+  assert.deepEqual(exhaustionVpOf(-1, 2650, prof, 8), { state: "tail", poc: 1.25, vah: 0.5, val: 2, anchor: "release" });
+  assert.equal(exhaustionVpOf(-1, 2645, prof, 8).state, "not_tail");
+  assert.equal(exhaustionVpOf(-1, 2630, prof, 8).state, "not_tail", "below VAL is a BUY's tail, not a SELL's");
+  // BUY (dir +1): the close below VAL is the tail.
+  assert.equal(exhaustionVpOf(1, 2630, prof, 8).state, "tail");
+  assert.equal(exhaustionVpOf(1, 2650, prof, 8).state, "not_tail");
+  // No reading: unavailable with why.
+  assert.deepEqual(exhaustionVpOf(-1, 2650, null, 8), { state: "unavailable", why: "vp_not_read" });
+  assert.deepEqual(exhaustionVpOf(-1, 2650, { why: "vp_few_1m_bars" }, 8), { state: "unavailable", why: "vp_few_1m_bars" });
+  assert.deepEqual(exhaustionVpOf(-1, 2650, prof, null), { state: "unavailable", why: "vp_no_unit" });
+  assert.deepEqual(exhaustionVpOf(0, 2650, prof, 8), { state: "unavailable", why: "no_side" });
+  assert.doesNotMatch(JSON.stringify(exhaustionVpOf(-1, 2650, prof, 8)), PRICE_LIKE);
+  // The context carries the reading; the same P/E/D opens a row whatever the VP says (the stamp never gates).
+  const base = { pdPct: 95, frame5m: {}, signalClose: 2650, atr: 4 };
+  const tail = exhaustionLadderContext({ ...base, vp: { profile: prof, unit: 8 } });
+  const inside = exhaustionLadderContext({ ...base, vp: { profile: { ...prof, vah: 2655 }, unit: 8 } });
+  assert.equal(tail.vp.state, "tail");
+  assert.equal(inside.vp.state, "not_tail");
+  const strip = (c) => { const { vp, ...rest } = c; return rest; };
+  assert.deepEqual(strip(tail), strip(inside), "geometry identical: the VP is a stamp only");
+  // runZoneLadder passes it through to the stored row.
+  const { raw, DB } = memDb();
+  const env = { AL_INTEGRATION: "zone_ladder=record", DB };
+  const frame15m = { available: true, last_close_ms: T0, dealing_range: { pd_pct: 96 } };
+  await runZoneLadder(env, { now: PATH[0].close_ms, step: { opened: null }, ctx: { evalRes: WAIT, frame5m: FRAME5, frame15m, closed5m: PATH.slice(0, 1), closed15m: [], atrH1: null }, vp: { profile: { poc: PATH[0].close - 10, vah: PATH[0].close - 1, val: PATH[0].close - 20, anchor: "session_open" }, unit: 8 } });
+  const row = raw.prepare("SELECT ctx_json FROM al_zone_ladder").get();
+  const stored = JSON.parse(row.ctx_json);
+  assert.equal(stored.vp.state, "tail");
+  assert.equal(stored.vp.anchor, "session_open");
+  assert.doesNotMatch(row.ctx_json, PRICE_LIKE);
+});
+
+test("ZL-14 the summary splits the exhaustion arm by the VP state; older string rows count as unavailable", () => {
+  const mk = (vp, tp1) => ({ result_json: JSON.stringify({ v: AL_ZONE_LADDER_VERSION, src: "exhaustion", zone_to_zone: false, vp, variants: {
+    single: { fills: 1, fill_bar_sl: 0, total: { tp1 }, avg: { tp1 } },
+    n3: { fills: 1, fill_bar_sl: 0, total: { tp1 }, avg: { tp1 } },
+  } }) });
+  const s = summarizeZoneLadder([mk({ state: "tail" }, 1), mk({ state: "tail" }, -1), mk({ state: "not_tail" }, 1), mk("unavailable", -1), mk({ state: "unavailable", why: "vp_not_read" }, -1)]);
+  assert.equal(s.exhaustion.signals, 5);
+  assert.deepEqual([s.exhaustion.by_vp.tail.signals, s.exhaustion.by_vp.not_tail.signals, s.exhaustion.by_vp.unavailable.signals], [2, 1, 2]);
+  assert.equal(s.exhaustion.by_vp.tail.variants.single.exits.tp1.mean_r, 0);
+  assert.equal(s.exhaustion.by_vp.not_tail.variants.single.exits.tp1.mean_r, 1);
+  assert.equal(s.applied, false);
+});
+
+test("ZL-15 the 5m run reads the 1m series for the VP stamp only when zone_ladder is on and P/E/D is in the band", () => {
+  const view = readFileSync(new URL("../src/algo-labs-view.mjs", import.meta.url), "utf8");
+  const cron = view.slice(view.indexOf("export async function runAlgoLabsPaperCron"), view.indexOf("export async function runAlgoLabsTickCheck"));
+  assert.match(cron, /const exhVp = zoneLadderMode\(env\) !== "off" && exhaustionDir\(/, "gated on the surface and the band");
+  assert.match(cron, /if \(filterOn \|\| setup \|\| exhVp\) \{/, "the same two KV reads, one more reason");
+  assert.match(cron, /runZoneLadder\(env, \{ now, step, ctx, vp: ladderVp \}\)/);
+  // The paper step's entry context still depends on `setup` alone (its row is unchanged by the ladder's read).
+  assert.match(cron, /entryContext: setup \? algoEntryContextFrom\(/);
+  assert.ok(cron.indexOf("algoLabsPaperStep(") < cron.indexOf("const ec = algoEntryContextFrom("), "the VP stamp is read after the paper step");
 });

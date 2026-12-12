@@ -15,11 +15,12 @@ export function nextOpposingZoneEdge(zones: unknown[], dir: number, from: number
 export function orbHeldBreakouts(bars15?: unknown[], options?: { dir?: number; atrH1?: number | null; bands?: unknown }): Array<{ breakout_ms: number; close_ms: number; price: number }>;
 export function simulateLadderVariant(spec: Record<string, unknown>, bars?: unknown[]): Record<string, unknown>;
 export function zoneLadderContext(input: { evalRes: unknown; frame5m: unknown; signalClose: number; atr: number | null }): Record<string, unknown> | null;
-export function exhaustionLadderContext(input: { pdPct: unknown; frame5m: unknown; signalClose: number; atr: number | null; rules?: unknown }): Record<string, unknown> | null;
+export function exhaustionVpOf(dir: number, signalClose: number, profile: unknown, unit: number | null): { state: "tail" | "not_tail" | "unavailable"; why?: string; poc?: number | null; vah?: number | null; val?: number | null; anchor?: string | null };
+export function exhaustionLadderContext(input: { pdPct: unknown; frame5m: unknown; signalClose: number; atr: number | null; vp?: { profile: unknown; unit: number | null } | null; rules?: unknown }): Record<string, unknown> | null;
 export function zoneLadderResult(ctx: Record<string, unknown>, input?: { signalClose?: number; signalMs?: number; bars?: unknown[]; orb?: unknown[] }, rules?: unknown): Record<string, unknown> | null;
 export function wilsonCi(k: number, n: number, z?: number): { k: number; n: number; rate: number | null; ci95: [number, number] | null };
 export function meanCi(values?: unknown[], z?: number): { n: number; mean_r: number | null; win_pct: number | null; ci95: [number, number] | null };
 export function summarizeZoneLadder(rows?: unknown[]): Record<string, unknown>;
-export function runZoneLadder(env: unknown, options?: { now?: number; ctx?: unknown; step?: unknown }): Promise<Record<string, unknown>>;
+export function runZoneLadder(env: unknown, options?: { now?: number; ctx?: unknown; step?: unknown; vp?: { profile: unknown; unit: number | null } | null }): Promise<Record<string, unknown>>;
 export function readZoneLadderSummary(env: unknown, options?: { now?: number }): Promise<Record<string, unknown>>;
 export function pruneAlZoneLadder(env: unknown, options?: { now?: number }): Promise<Record<string, unknown>>;
