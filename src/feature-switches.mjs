@@ -318,12 +318,12 @@ export const FEATURE_SWITCHES = Object.freeze([
     values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return ["on", "record", "off"].includes(v) ? v : "off"; }
   }),
   entry({
-    // QUORUM_DISCOUNT_MODE (src/quorum-discount.mjs; owner 2026-12-12 "diskon bobot pakai switch record"): the compliance and
-    // stuck-state discounts mapped to quorum cards (room level, share-weighted; stuck sources on STRATEGY). Not an era switch
+    // QUORUM_DISCOUNT_MODE (src/quorum-discount.mjs; owner 2026-12-12 "diskon bobot pakai switch record", "diskon dari
+    // stance_bias_conflict dan stuck saja"): the stance-bias conflict and stuck-state discounts mapped to quorum cards (room level, share-weighted; stuck sources on STRATEGY). Not an era switch
     // (no ENGINE_CODE module reads it); "on" changes the quorum every mode's pass shares, so it restarts the mode evidence
     // (src/mode-shadow.mjs ruleVersionOf "+quorum_discount@1").
     key: "QUORUM_DISCOUNT_MODE", label: "Quorum discounts (compliance, stuck states)", group: "plans", restarts_mode_evidence: true,
-    description: "The room agents' rule breaks (above 15 per 100 messages: 1 - rate/100, at least 0.25) scale their room card (M15, H1, H4, D1) by each agent's share of the room's messages; an open stuck state of prophet_r37, prophet_r38 or gmi_v12_70 sets STRATEGY to 0 (context only since SW1, so stamped, no quorum effect). record stores decision.quorum_discount (each card's weight today and under on, the quorum and the replayed stance with the discounts, would_flip) and changes no decision; on applies the weights to the quorum. Price-free.",
+    description: "The room agents' stance-bias conflicts (a stance against the agent's own bias; above 15 per 100 of the agent's messages: 1 - rate/100, at least 0.25; the other compliance checks never weigh) scale their room card (M15, H1, H4, D1) by each agent's share of the room's messages; an open stuck state of prophet_r37, prophet_r38 or gmi_v12_70 sets STRATEGY to 0 (context only since SW1, so stamped, no quorum effect). record stores decision.quorum_discount (each card's weight today and under on, the quorum and the replayed stance with the discounts, would_flip) and changes no decision; on applies the weights to the quorum. Price-free.",
     values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return ["on", "record", "off"].includes(v) ? v : "off"; }
   }),
   entry({

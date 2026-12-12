@@ -33,21 +33,27 @@ test("QD-1 the switch and the explicit map: code default off; charts to room car
   assert.equal(ENGINE_BEHAVIOUR_HASH, "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4");
 });
 
-test("QD-2 the factors: share-weighted per room, only agents above 15 per 100 discount; an open mapped stuck source zeroes STRATEGY; the rest is listed unmapped", () => {
+test("QD-2 the factors: share-weighted per room, only agents above 15 stance-bias conflicts per 100 discount (the other checks never weigh); an open mapped stuck source zeroes STRATEGY; the rest is listed unmapped", () => {
   const compliance = { agents: [
-    { chart: "15", agent: "chronos_matrix", messages: 20, rate_per_100: 25 },   // 20 of 100 at 0.75 -> 1 - 0.2 x 0.25
-    { chart: "15", agent: "prophet", messages: 30, rate_per_100: 10 },          // under the rule: no discount
-    { chart: "15", agent: "risk", messages: 50, rate_per_100: 0 },
-    { chart: "60", agent: "aegis_footprint", messages: 10, rate_per_100: 60 },  // 10 of 40 at 0.4 -> 1 - 0.25 x 0.6
-    { chart: "60", agent: "kinetic_engine", messages: 30, rate_per_100: null },
-    { chart: "news", agent: "news", messages: 5, rate_per_100: 80 },            // no room card
-    { chart: "240", agent: "bench", messages: 0, shadow_messages: 4, rate_per_100: null }
+    // 5 conflicts in 20 messages = 25 per 100 -> 0.75; 20 of the room's 100 messages -> 1 - 0.2 x 0.25
+    { chart: "15", agent: "chronos_matrix", messages: 20, rate_per_100: 30, by_check: { stance_bias_conflict: { count: 5 }, calibration_talk: { count: 1 } } },
+    // 90 per 100 on the other checks, 10 per 100 conflicts: under the rule, no discount (only the conflict rate weighs)
+    { chart: "15", agent: "prophet", messages: 30, rate_per_100: 100, by_check: { stance_bias_conflict: { count: 3 }, order_wording: { count: 27 } } },
+    { chart: "15", agent: "risk", messages: 50, rate_per_100: 0, by_check: {} },
+    // 6 conflicts in 10 = 60 per 100 -> 0.4; 10 of 40 -> 1 - 0.25 x 0.6
+    { chart: "60", agent: "aegis_footprint", messages: 10, rate_per_100: 60, by_check: { stance_bias_conflict: { count: 6 } } },
+    { chart: "60", agent: "kinetic_engine", messages: 30, rate_per_100: null, by_check: {} },
+    { chart: "news", agent: "news", messages: 5, rate_per_100: 80, by_check: { stance_bias_conflict: { count: 4 } } }, // no room card
+    { chart: "240", agent: "bench", messages: 0, shadow_messages: 4, rate_per_100: null, by_check: {} }
   ] };
   const stuck = [{ field: "prophet_r37.signal", status: "open" }, { field: "gmi_v12_70.trend", status: "cleared" }, { field: "mystery.x", status: "open" }];
   const f = qd.quorumDiscountFactors({ compliance, stuck });
   assert.deepEqual(Object.keys(f.cards).sort(), ["H1", "M15", "STRATEGY"]);
   assert.equal(f.cards.M15.factor, 0.95);
-  assert.deepEqual(f.cards.M15.agents, [{ agent: "chronos_matrix", share: 0.2, rate_per_100: 25, discount: 0.75 }]);
+  assert.deepEqual(f.cards.M15.agents, [{ agent: "chronos_matrix", share: 0.2, conflict_rate_per_100: 25, discount: 0.75 }]);
+  assert.deepEqual(f.cards.M15.source, ["stance_bias_conflict"]);
+  assert.equal(qd.conflictRate({ messages: 30, by_check: { stance_bias_conflict: { count: 3 }, order_wording: { count: 27 } } }), 10, "the other checks never weigh");
+  assert.equal(qd.conflictRate({ messages: 0, by_check: { stance_bias_conflict: { count: 3 } } }), null);
   assert.equal(f.cards.H1.factor, 0.85);
   assert.deepEqual([f.cards.STRATEGY.factor, f.cards.STRATEGY.stuck, f.cards.STRATEGY.source], [0, ["prophet_r37"], ["stuck", "disqualified"]]);
   assert.deepEqual(f.unmapped, [{ kind: "compliance", name: "news", chart: "news", reason: "no room card for this chart" }, { kind: "stuck", name: "mystery", reason: "no card for this stuck source" }]);
@@ -58,7 +64,7 @@ test("QD-2 the factors: share-weighted per room, only agents above 15 per 100 di
 });
 
 test("QD-3 the stamp: weights today and under on, the counts flag, and would_flip from the replayed stances", () => {
-  const factors = { cards: { M15: { factor: 0.5, source: ["compliance"], agents: [], stuck: [] }, STRATEGY: { factor: 0, source: ["stuck", "disqualified"], agents: [], stuck: ["prophet_r37"] } }, unmapped: [] };
+  const factors = { cards: { M15: { factor: 0.5, source: ["stance_bias_conflict"], agents: [], stuck: [] }, STRATEGY: { factor: 0, source: ["stuck", "disqualified"], agents: [], stuck: ["prophet_r37"] } }, unmapped: [] };
   const cards = [{ key: "M15", weight: 0.3 }, { key: "STRATEGY", weight: 0.2, quorum: false }];
   const today = { score: -0.3, bias: "BEARISH", long_share: 0.2, short_share: 0.55 }, on = { score: -0.1, bias: "NEUTRAL", long_share: 0.3, short_share: 0.45 };
   const checks = { long: [{ id: "quorum", pass: false }], short: [{ id: "quorum", pass: true }, { id: "rrr", pass: true }] };
@@ -101,8 +107,8 @@ async function captureRun(analytics) {
 
 // A discount on the bearish M15 and H1 rooms, and STRATEGY disqualified (context only since SW1).
 const ANALYTICS = { quorum_discount_input: { cards: {
-  M15: { factor: 0.3, source: ["compliance"], agents: [{ agent: "chronos_matrix", share: 0.7, rate_per_100: 100, discount: 0 }], stuck: [] },
-  H1: { factor: 0.5, source: ["compliance"], agents: [{ agent: "aegis_footprint", share: 0.5, rate_per_100: 100, discount: 0 }], stuck: [] },
+  M15: { factor: 0.3, source: ["stance_bias_conflict"], agents: [{ agent: "chronos_matrix", share: 0.7, conflict_rate_per_100: 100, discount: 0.25 }], stuck: [] },
+  H1: { factor: 0.5, source: ["stance_bias_conflict"], agents: [{ agent: "aegis_footprint", share: 0.5, conflict_rate_per_100: 100, discount: 0.25 }], stuck: [] },
   STRATEGY: { factor: 0, source: ["stuck", "disqualified"], agents: [], stuck: ["prophet_r37"] } }, unmapped: [{ kind: "stuck", name: "mystery", reason: "no card for this stuck source" }] } };
 
 test("QD-4 the real capture: off and unset add nothing; record is off byte for byte (decision, council prompt, EA signal, Omega, message) but its own quorum_discount", async () => {

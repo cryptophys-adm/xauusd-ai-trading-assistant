@@ -1,13 +1,16 @@
-// QUORUM_DISCOUNT_MODE (owner 2026-12-12 via the orchestrator: "diskon bobot pakai switch record"; the owner chose the
-// room-level, share-weighted map and the stuck sources on STRATEGY): the compliance and stuck-state discounts that Nexus
-// Analytics has computed since #1006's predecessors, keyed by names no quorum card carries, so they never applied.
+// QUORUM_DISCOUNT_MODE (owner 2026-12-12: "diskon bobot pakai switch record"; the room-level, share-weighted map and the
+// stuck sources on STRATEGY; "setuju, diskon dari stance_bias_conflict dan stuck saja"): weight discounts from the room
+// agents' stance-bias conflicts and from open stuck states. Nexus Analytics' own discounts were keyed by names no quorum
+// card carries, so they never applied (that lookup is left as it was).
 //
 // The map (explicit; nothing is guessed):
 //   - compliance: a (chart, agent) row of src/compliance.mjs readCompliance is an agent speaking in a timeframe room, and
 //     the room is the quorum card: chart "15" (the 15m room and the War Room) -> M15, "60" -> H1, "240" -> H4, "1D" -> D1.
-//     A room card's factor is 1 - sum over its agents of share x (1 - discount): share = the agent's room messages over
-//     the room's messages (shadow answers excluded), discount = max(0.25, 1 - rate/100) above 15 rule breaks per 100
-//     messages (the rule src/nexus-analytics.mjs computeScorecardsMetrics already states), else 1.
+//     A room card's factor is the sum over its agents of share x discount (= 1 - sum of share x (1 - discount)): share = the
+//     agent's room messages over the room's messages (shadow answers excluded); discount from the agent's CONFLICT RATE only,
+//     its stance_bias_conflict count per 100 of its own room messages (BUY with a bearish bias or SELL with a bullish one):
+//     above 15, max(0.25, 1 - rate/100), else 1 (today's trigger and curve, src/nexus-analytics.mjs computeScorecardsMetrics).
+//     The other four checks (order_wording, calibration_talk, natural_language, data_scope) stay recorded and never weigh.
 //   - stuck states: an open stuck state's source (the field before its first ".") is an indicator, not an agent. The owner
 //     put the three that exist on STRATEGY (prophet_r37, prophet_r38, gmi_v12_70); an open one disqualifies: factor 0.
 //     Since SW1 the STRATEGY card is context only (quorum: false), so this factor is stamped but moves no quorum.
@@ -29,8 +32,16 @@ export const QUORUM_DISCOUNT_RULE_TOKEN = "quorum_discount@1";
 export const QD_ROOM_OF_CHART = Object.freeze({ "15": "M15", "60": "H1", "240": "H4", "1D": "D1" });
 /** The stuck-state source -> its card (owner 2026-12-12: STRATEGY). */
 export const QD_STUCK_CARD = Object.freeze({ prophet_r37: "STRATEGY", prophet_r38: "STRATEGY", gmi_v12_70: "STRATEGY" });
-/** The compliance rule (src/nexus-analytics.mjs computeScorecardsMetrics): above `rate_over` per 100, 1 - rate/100, at least `floor`. */
-export const QD_RULE = Object.freeze({ rate_over: 15, floor: 0.25 });
+/** The compliance rule (src/nexus-analytics.mjs computeScorecardsMetrics), on the conflict rate only: above `rate_over` per 100, 1 - rate/100, at least `floor`. */
+export const QD_RULE = Object.freeze({ check: "stance_bias_conflict", rate_over: 15, floor: 0.25 });
+
+/** Pure: an agent's stance-bias conflicts per 100 of its own room messages (null without messages). */
+export function conflictRate(row) {
+  const n = Number(row?.messages) || 0;
+  if (!(n > 0)) return null;
+  const c = Number(row?.by_check?.[QD_RULE.check]?.count) || 0;
+  return Math.round((c / n) * 1000) / 10;
+}
 
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
 const r4 = (v) => (isNum(v) ? Math.round(v * 10000) / 10000 : null);
@@ -52,8 +63,8 @@ export function complianceDiscount(rate) {
 export const stuckSource = (field) => String(field ?? "").split(".")[0];
 
 /**
- * Pure: the factors from readCompliance's view and the stuck states (listStuckStates rows):
- * { cards: { <key>: { factor, source: [...], agents: [{ agent, share, rate_per_100, discount }], stuck: [source] } },
+ * Pure: the factors from readCompliance's view (its by_check counts) and the stuck states (listStuckStates rows):
+ * { cards: { <key>: { factor, source: [...], agents: [{ agent, share, conflict_rate_per_100, discount }], stuck: [source] } },
  *   unmapped: [{ kind, name, chart?, reason }] }. Only cards with a factor below 1 are listed.
  */
 export function quorumDiscountFactors({ compliance = null, stuck = [] } = {}) {
@@ -66,7 +77,7 @@ export function quorumDiscountFactors({ compliance = null, stuck = [] } = {}) {
     if (key) roomTotal[key] = (roomTotal[key] || 0) + (Number(r.messages) || 0);
   }
   for (const r of rows) {
-    const d = complianceDiscount(r?.rate_per_100);
+    const rate = conflictRate(r), d = complianceDiscount(rate);
     if (d >= 1) continue;
     const key = QD_ROOM_OF_CHART[String(r?.chart)];
     if (!key) { unmapped.push({ kind: "compliance", name: String(r?.agent ?? ""), chart: r?.chart ?? null, reason: "no room card for this chart" }); continue; }
@@ -74,8 +85,8 @@ export function quorumDiscountFactors({ compliance = null, stuck = [] } = {}) {
     if (!(share > 0)) continue;
     const c = card(key);
     c.factor = c.factor - share * (1 - d);
-    c.agents.push({ agent: String(r.agent), share: r4(share), rate_per_100: Number(r.rate_per_100), discount: d });
-    if (!c.source.includes("compliance")) c.source.push("compliance");
+    c.agents.push({ agent: String(r.agent), share: r4(share), conflict_rate_per_100: rate, discount: d });
+    if (!c.source.includes("stance_bias_conflict")) c.source.push("stance_bias_conflict");
   }
   for (const s of Array.isArray(stuck) ? stuck : []) {
     if (!(s?.status === "open" || !s?.status)) continue;
