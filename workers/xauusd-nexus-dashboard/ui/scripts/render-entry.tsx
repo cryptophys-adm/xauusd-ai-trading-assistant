@@ -120,8 +120,7 @@ import { MacroWitnessView } from "../src/components/MacroWitness";
 import n2Daily from "../../../../test/fixtures/nexus-n2/daily.json";
 import n2Hourly from "../../../../test/fixtures/nexus-n2/hourly.json";
 import n2Analysis from "../../../../test/fixtures/nexus-n2/analysis.json";
-import n2Shadow from "../../../../test/fixtures/nexus-n2/shadow.json";
-import { HeadlinesView, HourlyView, NewsTabs, NewsTodayView, ShadowView } from "../src/pages/News";
+import { HeadlinesView, HourlyView, NewsTabs, NewsTodayView } from "../src/pages/News";
 import { Post } from "../src/components/Post";
 import { VerdictLine } from "../src/pages/Strategy";
 import { CorrectionControl, CorrectionFooter, CorrectionPanel, GateOverride, ROW, type Phase } from "../src/components/Correction";
@@ -837,7 +836,7 @@ export const CF2_VIEWS: Entry[] = [
   { name: "SwitchCardCouncilsViewer", View: ({ d }) => <SwitchCardView d={d} keys={["CFC_MODE"]} title="Switch" />, fixture: fs1Viewer,
     shows: ['data-switch-card="CFC_MODE"', "CFC_MODE", "read only"], hides: ["aria-pressed", "Reset to"] },
   { name: "SwitchCardJournalOwner", View: ({ d }) => <SwitchCard page="audit" id="journal-switches" title="Switches" fs={d} />, fixture: fs1Owner,
-    shows: ['data-switch-card="OWNER_CORRECTIONS,METRIC_REBUTTAL"', "OWNER_CORRECTIONS", "METRIC_REBUTTAL"], hides: ["switches not read", "not a switch yet"] },
+    shows: ['data-switch-card="OWNER_CORRECTIONS"', "OWNER_CORRECTIONS"], hides: ["switches not read", "not a switch yet", "METRIC_REBUTTAL"] },
   { name: "SwitchCardOmegaEntry", View: ({ d }) => <SwitchCard page="omega" card="Entry orders" id="omega-entry-switches" title="Entry orders" fs={d} />, fixture: fs1Owner,
     shows: ['data-switch-card="limit_first,limit_first_conf,limit_supersede,LIMIT_FIRST_DISCIPLINE_MODE"', "Entry orders", ">limit_first<", ">LIMIT_FIRST_DISCIPLINE_MODE<"], hides: ["switches not read", "not a switch yet", ">change_thresholds<"] },
   { name: "SwitchCardOmegaPm", View: ({ d }) => <SwitchCard page="omega" card="Position Manager" id="omega-pm-switches" title="Position Manager" fs={d} />, fixture: fs1Owner,
@@ -1482,7 +1481,7 @@ const N1_VIEWS: Entry[] = [
 
 // N2, Fundamental › News: the five tabs' pure views over synthetic bodies of the AI Worker's news reads.
 const N2_VIEWS: Entry[] = [
-  { name: "N2Tabs", View: () => <NewsTabs tab="headlines" />, fixture: {}, shows: ['aria-label="News"', 'href="/#/news"', 'href="/#/news/headlines"', 'href="/#/news/hourly"', 'href="/#/news/shadow"', 'href="/#/news/sources"', 'aria-current="page"', ">Headlines</a>"] },
+  { name: "N2Tabs", View: () => <NewsTabs tab="headlines" />, fixture: {}, shows: ['aria-label="News"', 'href="/#/news"', 'href="/#/news/headlines"', 'href="/#/news/hourly"', 'href="/#/news/sources"', 'aria-current="page"', ">Headlines</a>"], hides: ['href="/#/news/shadow"'] },
   { name: "N2Today", View: ({ d }) => <NewsTodayView d={d?.daily} />, fixture: n2Daily, shows: ['data-news-tab="today"', "Today&#x27;s news", "Gold leans bullish", "Central bank buying stays firm", "Gold ▲ +0.8%", "DXY ▼ -0.3%", "WTI · 0%", "USDT mcap —", "6 headlines", "1 geopolitical", "never an order", 'href="/#/calendar"'], hides: ["CorrectionControl", "ev:"] },
   { name: "N2TodayNone", View: () => <NewsTodayView d={null} />, fixture: {}, shows: ["No news analysis yet."] },
   { name: "N2HeadlinesAll", View: ({ d }) => <HeadlinesView d={d?.daily} />, fixture: n2Daily, shows: ['data-news-tab="headlines"', 'aria-pressed="true"', "Fed officials signal patience", "A slower path for real yields supports gold.", "Markets await US jobs report", "untagged", 'rel="noopener noreferrer"', "Oil flat as OPEC+ holds output"], hides: ["javascript:"] },
@@ -1493,9 +1492,7 @@ const N2_VIEWS: Entry[] = [
   { name: "N2Hourly", View: ({ d }) => <HourlyView list={d} />, fixture: n2Hourly, shows: ['data-news-tab="hourly"', "12-04 13:00 UTC", "none (ingest only)", ">7<", 'aria-expanded="false"'], hides: ["data-news-detail"] },
   { name: "N2HourlyOpen", View: ({ d }) => <HourlyView list={n2Hourly} open="news:2026-12-04T13" detail={d} />, fixture: n2Analysis, shows: ['data-news-detail="news:2026-12-04T13"', ">Hide<", "stores its headlines only", "rss:fed-watch · 2", "gdelt · 1", "Gold holds gains in Asia"], hides: ["Analyst ·"] },
   { name: "N2HourlyModel", View: ({ d }) => <HourlyView list={n2Hourly} open="news:2026-12-04T13" detail={{ ...d, analyst_model: "analyst-model", analyst_output: "Gold bid on softer yields." }} />, fixture: n2Analysis, shows: ["Analyst · analyst-model", "Gold bid on softer yields."], hides: ["stores its headlines only", "Counselor"] },
-  { name: "N2HourlyNone", View: () => <HourlyView list={{ items: [] }} />, fixture: {}, shows: ["No hourly news ingest yet."] },
-  { name: "N2Shadow", View: ({ d }) => <ShadowView s={d} />, fixture: n2Shadow, shows: ['data-news-tab="shadow"', "1 day compared", "gold <b", ">100%<", ">50%<", "no live TradingView headlines (the news no longer reads them: RSS and GDELT)", "compared", "Fed patience · CB buying", "2026-11-20"] },
-  { name: "N2ShadowNone", View: () => <ShadowView s={null} />, fixture: {}, shows: ["not compared yet", "No comparison yet."] }
+  { name: "N2HourlyNone", View: () => <HourlyView list={{ items: [] }} />, fixture: {}, shows: ["No hourly news ingest yet."] }
 ];
 
 // N2a (owner 2026-12-06: "tab news juga harus tetap ada seperti sebelumnya ... History news sekarang malah hilang"): the War
@@ -1747,7 +1744,7 @@ export const VIEWS: Entry[] = [
   { name: "MasterSwitchOwner", View: ({ d }) => <MasterSwitchView d={d} tiles={MS_TILES_OWNER} />, fixture: fs1Owner,
     shows: ["Master Switch", ">Master <", "RSI_BREAKER_MODE", "ALGO_LABS_MODE", "data-engine-tiles", 'data-engine="omega" data-tone="ok"', ">active<",
       'data-engine="shadow" data-tone="ok"', 'data-engine="feed" data-tone="ok"', 'href="/#/neurons"', 'href="/#/feeds"', "On their cards", 'data-moved-home="/#/"', 'data-moved-home="/#/councils"', 'data-moved-home="/#/audit"', 'data-moved-home="/#/omega/setup/switches"', 'data-moved-home="/#/gating/setup"', 'data-moved-home="/#/technical-analysis"', 'data-moved-home="/#/algo-labs"', 'data-moved-home="/#/structure"', 'data-moved-home="/#/zones/setup"', 'data-moved-home="/#/liquidity"', 'data-moved-home="/#/amd"', 'data-moved-home="/#/patterns"', 'data-moved-home="/#/harmonics"', 'data-moved-home="/#/orb"', 'data-moved-home="/#/calendar"', 'data-moved-home="/#/news"', 'data-moved-home="/#/shadow"', 'data-moved-home="/#/aether"', 'data-moved-home="/#/strategy"', 'data-moved-home="/#/model/setup"'],
-    hides: ["CFC_MODE", "OWNER_CORRECTIONS", "METRIC_REBUTTAL", ">PRE_COUNCIL_GATES_MODE<", ">COUNCIL_CONF_RETRY<", ">GRID_ADAPT_MODE<", ">STRATEGY_VETOES_OFF<", ">TECH_CONFLUENCE_MODE<", ">TC_PM_MODE<", ">MSS_WITNESS_MODE<", ">SMC_STRUCTURE_MODE<", ">ICT_SETUP_MODE<", ">ZONE_PRIORITY<", ">ZONE_READINGS<", ">WORN_ZONE_OBSTACLE_MODE<", ">LIQUIDITY_WITNESS<", ">LENS_ROOM_LINE<", ">LENS_LEVEL_READINGS<", ">SL_LIQUIDITY_BUFFER_MODE<", ">AMD_MODE<", ">AMD_MANIPULATION_GUARD_MODE<", ">AMD_GUARD_SCOPE<", ">AMD_CORROBORATION_MODE<", ">CHART_PATTERNS_MODE<", ">HARMONIC_PATTERNS_MODE<", ">HARMONIC_PRZ_LEVEL_MODE<", ">HARMONIC_NAV_MODE<", ">HARMONIC_1M_PRZ_MODE<", ">ORB_REGIME_ROUTER_MODE<", ">CALENDAR_CONTRARIAN<", ">BLACKOUT_BEFORE_MINUTES<", ">BLACKOUT_AFTER_MINUTES<", ">EVENT_TRIGGER_MODE<", ">NEWS_GEOPOLITICS_MODE<", 'aria-label="Liquidity lens and calendar"', ">MODE_SHADOW_EVIDENCE<", ">MODE_PROBATION<", 'aria-label="Trading-mode evidence"', ">SHADOW_KNOWLEDGE_ENABLED<", ">KNOWLEDGE_VERDICT_POSTS<", ">STRATEGY_AGENTS_LIVE<", ">AGENT_POLICY_MODE<", ">AGENT_VETO_RULE<", 'aria-label="Strategy agents and councils"', ">SHADOW_MODEL_ROUTER<", ">ROUTER_DECISION<", ">ROUTER_TEXT<", ">CONFIDENCE_CALIBRATION_MODE<", ">MODEL_GBM_CONNECT<", ">RSI_MODE<", ">RSI_META_MODE<", 'aria-label="Knowledge and shadow arms"', ">limit_first<", ">change_thresholds<", ">PM_LINES_OFF<", ">PM_REFUSAL_THROTTLE_MODE<", "ENTRY_ZONE_MODE", "LIMIT_SIGNAL_MODE", "LIMIT_RR_MODE", "LIMIT_TP_MAX_R", "TREND_CONTINUATION_MODE", "AL_INTEGRATION", "ALGO_LABS_SELF_DEFENSE_ENFORCE"] },
+    hides: ["CFC_MODE", "OWNER_CORRECTIONS", "METRIC_REBUTTAL", ">PRE_COUNCIL_GATES_MODE<", ">COUNCIL_CONF_RETRY<", ">GRID_ADAPT_MODE<", ">STRATEGY_VETOES_OFF<", ">TECH_CONFLUENCE_MODE<", ">TC_PM_MODE<", ">MSS_WITNESS_MODE<", ">SMC_STRUCTURE_MODE<", ">ICT_SETUP_MODE<", ">ZONE_PRIORITY<", ">ZONE_READINGS<", ">WORN_ZONE_OBSTACLE_MODE<", ">LIQUIDITY_WITNESS<", ">LENS_ROOM_LINE<", ">LENS_LEVEL_READINGS<", ">SL_LIQUIDITY_BUFFER_MODE<", ">AMD_MODE<", ">AMD_MANIPULATION_GUARD_MODE<", ">AMD_GUARD_SCOPE<", ">AMD_CORROBORATION_MODE<", ">CHART_PATTERNS_MODE<", ">HARMONIC_PATTERNS_MODE<", ">HARMONIC_PRZ_LEVEL_MODE<", ">HARMONIC_NAV_MODE<", ">HARMONIC_1M_PRZ_MODE<", ">ORB_REGIME_ROUTER_MODE<", ">CALENDAR_CONTRARIAN<", ">BLACKOUT_BEFORE_MINUTES<", ">BLACKOUT_AFTER_MINUTES<", ">EVENT_TRIGGER_MODE<", ">NEWS_GEOPOLITICS_MODE<", 'aria-label="Liquidity lens and calendar"', ">MODE_SHADOW_EVIDENCE<", ">MODE_PROBATION<", 'aria-label="Trading-mode evidence"', ">SHADOW_KNOWLEDGE_ENABLED<", ">KNOWLEDGE_VERDICT_POSTS<", ">STRATEGY_AGENTS_LIVE<", ">AGENT_POLICY_MODE<", ">AGENT_VETO_RULE<", 'aria-label="Strategy agents and councils"', ">ROUTER_DECISION<", ">ROUTER_TEXT<", ">CONFIDENCE_CALIBRATION_MODE<", ">MODEL_GBM_CONNECT<", ">RSI_MODE<", ">RSI_META_MODE<", 'aria-label="Knowledge and shadow arms"', ">limit_first<", ">change_thresholds<", ">PM_LINES_OFF<", ">PM_REFUSAL_THROTTLE_MODE<", "ENTRY_ZONE_MODE", "LIMIT_SIGNAL_MODE", "LIMIT_RR_MODE", "LIMIT_TP_MAX_R", "TREND_CONTINUATION_MODE", "AL_INTEGRATION", "ALGO_LABS_SELF_DEFENSE_ENFORCE"] },
   // News' switch card (owner 2026-12-11: 1 row, so a card), drawn by the page under its heading above the tab bar.
   { name: "NewsSwitchCard", View: ({ d }) => <SwitchCard page="news" id="news-switches" title="Switches" fs={d} />, fixture: fs1Owner,
     shows: ['id="news-switches-title"', 'data-switch-card="NEWS_GEOPOLITICS_MODE"', ">NEWS_GEOPOLITICS_MODE<"], hides: ["switches not read", "not a switch yet", "read only"] },
@@ -1770,10 +1767,10 @@ export const VIEWS: Entry[] = [
     shows: ['id="strategy-switches-title"', ">STRATEGY_AGENTS_LIVE<", ">AGENT_POLICY_MODE<", ">AGENT_VETO_RULE<", "read only"], hides: ['role="switch"', 'role="group"'] },
   // Model Lab's Setup tab (owner 2026-12-11: a tab of its own on a large page; 9 rows): the model switches on the shared card.
   { name: "ModelSetupOwner", View: ({ d }) => <ModelSetup fs={d} tabs={<ModelTabs tab="setup" onPick={() => {}} />} />, fixture: fs1Owner,
-    shows: ['id="model-tab-setup" aria-selected="true"', 'id="model-tab-models" aria-selected="false"', 'aria-label="Model Lab"', "Model switches", 'data-switch-card="SHADOW_MODEL_ROUTER,ROUTER_DECISION,ROUTER_TEXT,CONFIDENCE_CALIBRATION_MODE,MODEL_GBM_CONNECT,RSI_MODE,RSI_META_MODE"', ">SHADOW_MODEL_ROUTER<", ">ROUTER_DECISION<", ">ROUTER_TEXT<", ">CONFIDENCE_CALIBRATION_MODE<", ">MODEL_GBM_CONNECT<", ">RSI_MODE<", ">RSI_META_MODE<"],
+    shows: ['id="model-tab-setup" aria-selected="true"', 'id="model-tab-models" aria-selected="false"', 'aria-label="Model Lab"', "Model switches", 'data-switch-card="ROUTER_DECISION,ROUTER_TEXT,CONFIDENCE_CALIBRATION_MODE,MODEL_GBM_CONNECT,RSI_MODE,RSI_META_MODE"', ">ROUTER_DECISION<", ">ROUTER_TEXT<", ">CONFIDENCE_CALIBRATION_MODE<", ">MODEL_GBM_CONNECT<", ">RSI_MODE<", ">RSI_META_MODE<"],
     hides: ["Learning pipeline", "switches not read", "not a switch yet", "read only"] },
   { name: "ModelSetupViewer", View: ({ d }) => <ModelSetup fs={d} tabs={<ModelTabs tab="setup" onPick={() => {}} />} />, fixture: fs1Viewer,
-    shows: ["Model switches", "read only", ">SHADOW_MODEL_ROUTER<", ">RSI_META_MODE<"], hides: ['role="switch"', 'role="group"', "Learning pipeline"] },
+    shows: ["Model switches", "read only", ">ROUTER_DECISION<", ">RSI_META_MODE<"], hides: ['role="switch"', 'role="group"', "Learning pipeline"] },
   { name: "MasterSwitchViewer", View: ({ d }) => <MasterSwitchView d={d} tiles={MS_TILES_VIEWER} />, fixture: fs1Viewer,
     shows: ["Master Switch", "System · viewer", "read only", 'data-engine="omega" data-tone="fault"', ">killed<", "owner only", 'data-engine="shadow" data-tone="off"'],
     hides: ["ENTRY_ZONE_MODE", 'role="switch"'] },
@@ -1816,7 +1813,9 @@ export const VIEWS: Entry[] = [
   { name: "FS1RowOwner", View: FS1_ROW_VIEW(true), fixture: FS1_ROW("ENTRY_ZONE_MODE"), shows: ["Entry zone", "Reset to config: ENTRY_ZONE_MODE"] },
   { name: "FS1RowTokens", View: FS1_ROW_VIEW(true, true), fixture: FS1_ROW("ZONE_SOURCES_OFF"), shows: ["Zone typing sources", "prophet_zone", "aria-expanded=\"true\""] },
   { name: "FS1RowOmega", View: FS1_ROW_VIEW(true, true), fixture: FS1_ROW("change_thresholds"), shows: ["Change thresholds", "Reset to default: change_thresholds", "2026-11-24 14:30 UTC · 21:30 GMT+7", "An Omega setting"] },
-  { name: "FS1RowReadOnly", View: FS1_ROW_VIEW(true, true), fixture: FS1_ROW("METRIC_REBUTTAL"), shows: ["Metric rebuttals", "Read only: shown for information"], hides: ["role=\"switch\""] },
+  // No registry row is read-only since METRIC_REBUTTAL left with the metric shadow arm (owner 2026-12-13); the row's
+  // read-only path stays, so a row marked read_only is rendered here.
+  { name: "FS1RowReadOnly", View: FS1_ROW_VIEW(true, true), fixture: { ...FS1_ROW("OWNER_CORRECTIONS"), read_only: true }, shows: ["Owner corrections to the platform (H3f)", "Read only: shown for information"], hides: ["role=\"switch\""] },
   { name: "FS1RowVeto", View: FS1_ROW_VIEW(false, true), fixture: FS1_ROW("AGENT_VETO_RULE", fs1Revert), shows: ["Strategy-agent veto rule", "Automatic revert to classic"] },
 
   { name: "EZ1DecisionEngineOn", View: DecisionPlanView, fixture: ez1Global, shows: EZ1_ZONE_SHOWS, hides: ["stale"] },

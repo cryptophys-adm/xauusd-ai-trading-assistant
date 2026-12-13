@@ -52,7 +52,8 @@ test("every DNA engine has its logic, and only those", () => {
     assert.ok(l.source && l.inputs && l.output && l.validation && l.consumers?.length, task);
     assert.ok(l.room ? ROOMS[l.room] : l.trigger, `${task}: a room or its own trigger`);
   }
-  assert.deepEqual(meterLabels("metric_opening"), ["metric_opening", "shadow:metric_opening", "shadow:arena:metric_opening"]);
+  assert.deepEqual(meterLabels("war_room_rebuttal"), ["war_room_rebuttal", "shadow:war_room_rebuttal"]);
+  for (const gone of ["metric_opening", "metric_rebuttal", "news_reading"]) assert.equal(ENGINE_LOGIC[gone], undefined, `${gone}: its shadow arm left on 2026-12-13`);
 });
 
 test("the inventory reads each agent's last message; the matrix sums live and shadow labels and gives a verdict", async () => {
@@ -84,14 +85,15 @@ test("the inventory reads each agent's last message; the matrix sums live and sh
   const ins = db.raw.prepare("INSERT INTO ai_usage_daily (day, source, model, calls, failed, timeouts) VALUES (?, ?, 'm', ?, 0, ?)");
   ins.run("2026-11-13", "war_room_opening", 100, 1);
   ins.run("2026-11-13", "shadow:war_room_opening", 7, 0);
-  ins.run("2026-11-16", "shadow:metric_opening", 3, 0);
+  ins.run("2026-11-16", "shadow:war_room_rebuttal", 3, 0);
+  ins.run("2026-11-16", "shadow:arena:war_room_rebuttal", 5, 0);
   const logic = await aiLogic(env, { now: Date.parse("2026-11-16T12:00:00Z") });
   assert.equal(logic.schema, AI_LOGIC_SCHEMA);
   assert.equal(logic.count, ai.engines.length);
   const e = Object.fromEntries(logic.engines.map((x) => [x.engine, x]));
   assert.deepEqual([e.war_room_opening.usage.calls, e.war_room_opening.usage.live, e.war_room_opening.usage.shadow, e.war_room_opening.usage.timeouts, e.war_room_opening.verdict], [107, 100, 7, 1, "active"]);
-  assert.deepEqual([e.metric_opening.usage.shadow, e.metric_opening.verdict], [3, "active"], "metric shadow is metered under shadow:metric_opening");
-  assert.equal(e.metric_rebuttal.verdict, "declared_only");
+  assert.deepEqual([e.war_room_rebuttal.usage.shadow, e.war_room_rebuttal.usage.live, e.war_room_rebuttal.verdict], [3, 0, "active"], "a shadow call is metered under shadow:<engine>; the arena label is no longer read");
+  assert.equal(e.mode_council.verdict, "declared_only");
   assert.equal((await aiLogic({ DB: db }, { now })).engines.find((x) => x.engine === "macro_room_opening").verdict, "dormant_flagged");
 });
 

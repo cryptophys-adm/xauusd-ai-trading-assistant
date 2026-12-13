@@ -2140,28 +2140,6 @@
       "write": "feature-switch"
     },
     {
-      "key": "METRIC_REBUTTAL",
-      "label": "Metric rebuttals",
-      "description": "The metric rebuttal shadow arm: anything but off counts as on, and it also needs METRIC_SHADOW. Retired by the owner on 2026-11-19 (every arm stopped), so shown here for information only.",
-      "group": "knowledge",
-      "worker": "ai",
-      "values": [
-        "on",
-        "off"
-      ],
-      "value": "off",
-      "source": "config",
-      "config_value": "off",
-      "default_value": "on",
-      "set_by": null,
-      "set_at": null,
-      "era_switch": false,
-      "restarts_mode_evidence": false,
-      "emergency_stop": false,
-      "read_only": true,
-      "write": "feature-switch"
-    },
-    {
       "key": "OWNER_CORRECTIONS",
       "label": "Owner corrections to the platform (H3f)",
       "description": "HAIC H3f: the owner's ratings and corrections of Nexus outputs (POST /omega/api/correction) stored here with prices masked and sent to the platform as nexus-teacher; off records and sends nothing. Never changes a parameter, a weight or a gate.",
@@ -2247,28 +2225,6 @@
       "era_switch": false,
       "restarts_mode_evidence": false,
       "emergency_stop": true,
-      "read_only": false,
-      "write": "feature-switch"
-    },
-    {
-      "key": "SHADOW_MODEL_ROUTER",
-      "label": "Shadow model router: news comparison on Beam (SB1)",
-      "description": "SB1: the news shadow comparison's two daily readings asked of Reflection's Beam (free Beta, its own caps: 100k input and 20k output tokens, 20 requests a day, 2 a minute) instead of the Workers AI agent model; no other call routes. Any limit, error, timeout, paid sign, missing retention terms, invalid answer or a platform router status other than on falls back to Workers AI for that call. off: as before.",
-      "group": "knowledge",
-      "worker": "ai",
-      "values": [
-        "on",
-        "off"
-      ],
-      "value": "off",
-      "source": "default",
-      "config_value": null,
-      "default_value": "off",
-      "set_by": null,
-      "set_at": null,
-      "era_switch": false,
-      "restarts_mode_evidence": false,
-      "emergency_stop": false,
       "read_only": false,
       "write": "feature-switch"
     },

@@ -13,8 +13,8 @@
     "2026-12-10",
     "2026-12-11"
   ],
-  "total_neurons": 303174,
-  "neurons_per_day": 43311,
+  "total_neurons": 302176,
+  "neurons_per_day": 43168,
   "agents": [
     {
       "agent": "moderator",
@@ -33,7 +33,7 @@
       "tokens": 3400997,
       "neurons": 132207,
       "neurons_per_day": 18887,
-      "share": 0.436,
+      "share": 0.438,
       "unpriced_tokens": 0,
       "hit_rate": 0.552,
       "hits": 201,
@@ -90,9 +90,9 @@
       ],
       "calls": 1218,
       "tokens": 3776558,
-      "neurons": 44322,
-      "neurons_per_day": 6332,
-      "share": 0.146,
+      "neurons": 43946,
+      "neurons_per_day": 6278,
+      "share": 0.145,
       "unpriced_tokens": 0,
       "hit_rate": 0.485,
       "hits": 162,
@@ -120,16 +120,16 @@
           "hit_rate": 0.474
         }
       },
-      "neurons_per_hit": 1173,
-      "grounding_rate": 0.747,
+      "neurons_per_hit": 1163,
+      "grounding_rate": null,
       "trend": [
-        1780,
-        2276,
-        8707,
-        8683,
-        8908,
-        8624,
-        5344
+        1765,
+        2257,
+        8629,
+        8608,
+        8829,
+        8545,
+        5313
       ]
     },
     {
@@ -147,9 +147,9 @@
       ],
       "calls": 1256,
       "tokens": 3276060,
-      "neurons": 38448,
-      "neurons_per_day": 5493,
-      "share": 0.127,
+      "neurons": 38122,
+      "neurons_per_day": 5446,
+      "share": 0.126,
       "unpriced_tokens": 0,
       "hit_rate": 0.603,
       "hits": 220,
@@ -177,16 +177,16 @@
           "hit_rate": 0.619
         }
       },
-      "neurons_per_hit": 749,
-      "grounding_rate": 0.868,
+      "neurons_per_hit": 743,
+      "grounding_rate": null,
       "trend": [
-        1396,
-        1952,
-        7822,
-        7967,
-        7283,
-        7574,
-        4453
+        1385,
+        1935,
+        7752,
+        7898,
+        7219,
+        7505,
+        4428
       ]
     },
     {
@@ -204,9 +204,9 @@
       ],
       "calls": 1255,
       "tokens": 2971658,
-      "neurons": 34876,
-      "neurons_per_day": 4982,
-      "share": 0.115,
+      "neurons": 34580,
+      "neurons_per_day": 4940,
+      "share": 0.114,
       "unpriced_tokens": 0,
       "hit_rate": 0.511,
       "hits": 178,
@@ -234,16 +234,16 @@
           "hit_rate": 0.5
         }
       },
-      "neurons_per_hit": 840,
-      "grounding_rate": 0.802,
+      "neurons_per_hit": 833,
+      "grounding_rate": null,
       "trend": [
-        1404,
-        1590,
-        6892,
-        6329,
-        6705,
-        7658,
-        4297
+        1393,
+        1576,
+        6830,
+        6275,
+        6646,
+        7588,
+        4272
       ]
     },
     {
@@ -260,7 +260,7 @@
       "tokens": 1580371,
       "neurons": 30745,
       "neurons_per_day": 4392,
-      "share": 0.101,
+      "share": 0.102,
       "unpriced_tokens": 0,
       "hit_rate": 0.62,
       "hits": 124,
@@ -274,7 +274,7 @@
         }
       },
       "neurons_per_hit": 1063,
-      "grounding_rate": 0.913,
+      "grounding_rate": null,
       "trend": [
         1060,
         1676,
@@ -368,7 +368,7 @@
         }
       },
       "neurons_per_hit": 215,
-      "grounding_rate": 0.684,
+      "grounding_rate": null,
       "trend": [
         681,
         734,
@@ -476,12 +476,12 @@
     {
       "day": "2026-12-05",
       "room": "H1",
-      "neurons": 2308,
+      "neurons": 2302,
       "by_agent": {
         "moderator": 1020,
-        "technical": 281,
-        "risk": 240,
-        "projection": 279,
+        "technical": 279,
+        "risk": 238,
+        "projection": 276,
         "news": 44,
         "h1": 445
       }
@@ -489,11 +489,11 @@
     {
       "day": "2026-12-05",
       "room": "H4",
-      "neurons": 719,
+      "neurons": 717,
       "by_agent": {
         "moderator": 327,
         "technical": 58,
-        "risk": 90,
+        "risk": 89,
         "projection": 37,
         "news": 68,
         "h4": 138
@@ -502,12 +502,12 @@
     {
       "day": "2026-12-05",
       "room": "M15",
-      "neurons": 8923,
+      "neurons": 8894,
       "by_agent": {
         "moderator": 3791,
-        "technical": 1027,
-        "risk": 1047,
-        "projection": 1429,
+        "technical": 1018,
+        "risk": 1038,
+        "projection": 1418,
         "news": 569,
         "m15": 1060
       }
@@ -515,11 +515,11 @@
     {
       "day": "2026-12-06",
       "room": "D1",
-      "neurons": 345,
+      "neurons": 344,
       "by_agent": {
         "moderator": 169,
         "technical": 32,
-        "risk": 28,
+        "risk": 27,
         "projection": 37,
         "d1": 79
       }
@@ -527,12 +527,12 @@
     {
       "day": "2026-12-06",
       "room": "H1",
-      "neurons": 2941,
+      "neurons": 2931,
       "by_agent": {
         "moderator": 1159,
-        "technical": 329,
-        "risk": 304,
-        "projection": 416,
+        "technical": 327,
+        "risk": 301,
+        "projection": 413,
         "news": 67,
         "h1": 665
       }
@@ -540,11 +540,11 @@
     {
       "day": "2026-12-06",
       "room": "H4",
-      "neurons": 838,
+      "neurons": 835,
       "by_agent": {
         "moderator": 304,
-        "technical": 124,
-        "risk": 119,
+        "technical": 123,
+        "risk": 118,
         "projection": 37,
         "news": 22,
         "h4": 232
@@ -553,12 +553,12 @@
     {
       "day": "2026-12-06",
       "room": "M15",
-      "neurons": 11514,
+      "neurons": 11477,
       "by_agent": {
         "moderator": 4801,
-        "technical": 1467,
-        "risk": 1139,
-        "projection": 1786,
+        "technical": 1454,
+        "risk": 1129,
+        "projection": 1770,
         "news": 645,
         "m15": 1676
       }
@@ -566,24 +566,24 @@
     {
       "day": "2026-12-07",
       "room": "D1",
-      "neurons": 848,
+      "neurons": 845,
       "by_agent": {
         "moderator": 312,
-        "technical": 85,
-        "risk": 82,
-        "projection": 116,
+        "technical": 84,
+        "risk": 81,
+        "projection": 114,
         "d1": 252
       }
     },
     {
       "day": "2026-12-07",
       "room": "H1",
-      "neurons": 13407,
+      "neurons": 13367,
       "by_agent": {
         "moderator": 5857,
-        "technical": 1300,
-        "risk": 1473,
-        "projection": 1724,
+        "technical": 1288,
+        "risk": 1460,
+        "projection": 1708,
         "news": 293,
         "h1": 2761
       }
@@ -591,11 +591,11 @@
     {
       "day": "2026-12-07",
       "room": "H4",
-      "neurons": 3332,
+      "neurons": 3323,
       "by_agent": {
         "moderator": 1511,
-        "technical": 402,
-        "risk": 423,
+        "technical": 399,
+        "risk": 419,
         "projection": 102,
         "news": 67,
         "h4": 826
@@ -604,12 +604,12 @@
     {
       "day": "2026-12-07",
       "room": "M15",
-      "neurons": 44286,
+      "neurons": 44126,
       "by_agent": {
         "moderator": 19515,
-        "technical": 6035,
-        "risk": 4914,
-        "projection": 6765,
+        "technical": 5981,
+        "risk": 4869,
+        "projection": 6704,
         "news": 693,
         "m15": 6364
       }
@@ -617,24 +617,24 @@
     {
       "day": "2026-12-08",
       "room": "D1",
-      "neurons": 872,
+      "neurons": 870,
       "by_agent": {
         "moderator": 337,
-        "technical": 94,
-        "risk": 90,
-        "projection": 114,
+        "technical": 93,
+        "risk": 89,
+        "projection": 113,
         "d1": 237
       }
     },
     {
       "day": "2026-12-08",
       "room": "H1",
-      "neurons": 12450,
+      "neurons": 12412,
       "by_agent": {
         "moderator": 5582,
-        "technical": 1360,
-        "risk": 1210,
-        "projection": 1773,
+        "technical": 1348,
+        "risk": 1199,
+        "projection": 1758,
         "news": 255,
         "h1": 2270
       }
@@ -642,12 +642,12 @@
     {
       "day": "2026-12-08",
       "room": "H4",
-      "neurons": 3320,
+      "neurons": 3312,
       "by_agent": {
         "moderator": 1480,
-        "technical": 426,
-        "risk": 382,
-        "projection": 112,
+        "technical": 423,
+        "risk": 379,
+        "projection": 111,
         "news": 69,
         "h4": 850
       }
@@ -655,12 +655,12 @@
     {
       "day": "2026-12-08",
       "room": "M15",
-      "neurons": 39722,
+      "neurons": 39572,
       "by_agent": {
         "moderator": 15267,
-        "technical": 6088,
-        "risk": 4647,
-        "projection": 6683,
+        "technical": 6035,
+        "risk": 4607,
+        "projection": 6625,
         "news": 706,
         "m15": 6330
       }
@@ -668,24 +668,24 @@
     {
       "day": "2026-12-09",
       "room": "D1",
-      "neurons": 847,
+      "neurons": 845,
       "by_agent": {
         "moderator": 335,
-        "technical": 97,
+        "technical": 96,
         "risk": 80,
-        "projection": 102,
+        "projection": 101,
         "d1": 233
       }
     },
     {
       "day": "2026-12-09",
       "room": "H1",
-      "neurons": 12596,
+      "neurons": 12558,
       "by_agent": {
         "moderator": 5757,
-        "technical": 1425,
-        "risk": 1169,
-        "projection": 1772,
+        "technical": 1412,
+        "risk": 1159,
+        "projection": 1757,
         "news": 271,
         "h1": 2201
       }
@@ -693,12 +693,12 @@
     {
       "day": "2026-12-09",
       "room": "H4",
-      "neurons": 2664,
+      "neurons": 2656,
       "by_agent": {
         "moderator": 1378,
-        "technical": 409,
-        "risk": 412,
-        "projection": 145,
+        "technical": 405,
+        "risk": 409,
+        "projection": 144,
         "news": 92,
         "h4": 228
       }
@@ -706,12 +706,12 @@
     {
       "day": "2026-12-09",
       "room": "M15",
-      "neurons": 40232,
+      "neurons": 40081,
       "by_agent": {
         "moderator": 16633,
-        "technical": 5352,
-        "risk": 5044,
-        "projection": 6888,
+        "technical": 5305,
+        "risk": 4999,
+        "projection": 6828,
         "news": 784,
         "m15": 5531
       }
@@ -719,24 +719,24 @@
     {
       "day": "2026-12-10",
       "room": "D1",
-      "neurons": 878,
+      "neurons": 876,
       "by_agent": {
         "moderator": 334,
-        "technical": 96,
-        "risk": 85,
-        "projection": 109,
+        "technical": 95,
+        "risk": 84,
+        "projection": 108,
         "d1": 254
       }
     },
     {
       "day": "2026-12-10",
       "room": "H1",
-      "neurons": 13152,
+      "neurons": 13108,
       "by_agent": {
         "moderator": 5678,
-        "technical": 1638,
-        "risk": 1414,
-        "projection": 1683,
+        "technical": 1623,
+        "risk": 1401,
+        "projection": 1667,
         "news": 268,
         "h1": 2470
       }
@@ -744,12 +744,12 @@
     {
       "day": "2026-12-10",
       "room": "H4",
-      "neurons": 2738,
+      "neurons": 2728,
       "by_agent": {
         "moderator": 1384,
-        "technical": 478,
-        "risk": 434,
-        "projection": 139,
+        "technical": 474,
+        "risk": 430,
+        "projection": 138,
         "news": 81,
         "h4": 221
       }
@@ -757,12 +757,12 @@
     {
       "day": "2026-12-10",
       "room": "M15",
-      "neurons": 46879,
+      "neurons": 46716,
       "by_agent": {
         "moderator": 22343,
-        "technical": 5362,
-        "risk": 5725,
-        "projection": 6693,
+        "technical": 5313,
+        "risk": 5673,
+        "projection": 6632,
         "news": 709,
         "m15": 6046
       }
@@ -770,7 +770,7 @@
     {
       "day": "2026-12-11",
       "room": "D1",
-      "neurons": 506,
+      "neurons": 505,
       "by_agent": {
         "moderator": 155,
         "technical": 58,
@@ -782,12 +782,12 @@
     {
       "day": "2026-12-11",
       "room": "H1",
-      "neurons": 7290,
+      "neurons": 7275,
       "by_agent": {
         "moderator": 3103,
-        "technical": 883,
-        "risk": 770,
-        "projection": 973,
+        "technical": 878,
+        "risk": 765,
+        "projection": 967,
         "news": 164,
         "h1": 1398
       }
@@ -795,11 +795,11 @@
     {
       "day": "2026-12-11",
       "room": "H4",
-      "neurons": 1602,
+      "neurons": 1599,
       "by_agent": {
         "moderator": 838,
-        "technical": 261,
-        "risk": 232,
+        "technical": 260,
+        "risk": 230,
         "projection": 76,
         "news": 44,
         "h4": 152
@@ -808,12 +808,12 @@
     {
       "day": "2026-12-11",
       "room": "M15",
-      "neurons": 27632,
+      "neurons": 27571,
       "by_agent": {
         "moderator": 12680,
-        "technical": 3251,
-        "risk": 3237,
-        "projection": 4220,
+        "technical": 3233,
+        "risk": 3219,
+        "projection": 4196,
         "news": 505,
         "m15": 3738
       }
@@ -901,84 +901,6 @@
       "reason": "30-day record 44% of 61 decided calls, below 45%"
     }
   ],
-  "metric_shadow": {
-    "version": "cryptophys.metric-shadow.v1",
-    "enabled": true,
-    "rebuttals_enabled": false,
-    "room": "M15",
-    "days": 7,
-    "max_calls_per_hour": 48,
-    "agents": [
-      {
-        "agent": "m15",
-        "calls": 252,
-        "validity": 0.972,
-        "grounding_rate": 0.913,
-        "stance_agreement": 0.776,
-        "hit_rate": 0.551,
-        "decided": 196,
-        "control_hit_rate": 0.606,
-        "control_decided": 203,
-        "tokens_per_call": 3349,
-        "latency_ms": 5981
-      },
-      {
-        "agent": "news",
-        "calls": 239,
-        "validity": 0.962,
-        "grounding_rate": 0.684,
-        "stance_agreement": 0.822,
-        "hit_rate": 0.569,
-        "decided": 188,
-        "control_hit_rate": 0.477,
-        "control_decided": 195,
-        "tokens_per_call": 3325,
-        "latency_ms": 5802
-      },
-      {
-        "agent": "projection",
-        "calls": 253,
-        "validity": 0.988,
-        "grounding_rate": 0.747,
-        "stance_agreement": 0.82,
-        "hit_rate": 0.594,
-        "decided": 192,
-        "control_hit_rate": 0.576,
-        "control_decided": 205,
-        "tokens_per_call": 3362,
-        "latency_ms": 5920
-      },
-      {
-        "agent": "risk",
-        "calls": 241,
-        "validity": 0.963,
-        "grounding_rate": 0.802,
-        "stance_agreement": 0.784,
-        "hit_rate": 0.58,
-        "decided": 193,
-        "control_hit_rate": 0.505,
-        "control_decided": 196,
-        "tokens_per_call": 3342,
-        "latency_ms": 5841
-      },
-      {
-        "agent": "technical",
-        "calls": 256,
-        "validity": 0.969,
-        "grounding_rate": 0.868,
-        "stance_agreement": 0.778,
-        "hit_rate": 0.604,
-        "decided": 202,
-        "control_hit_rate": 0.517,
-        "control_decided": 201,
-        "tokens_per_call": 3371,
-        "latency_ms": 6063
-      }
-    ],
-    "rebuttals": [],
-    "rebuttal_every": 4,
-    "rebuttal_max_calls_per_hour": 12
-  },
   "memo": [
     {
       "schema": "war_room_opening",
@@ -1002,8 +924,8 @@
     }
   ],
   "prompt_cache": {
-    "prompt_tokens": 18657547,
-    "cached_tokens": 7734211,
-    "share": 0.415
+    "prompt_tokens": 15453122,
+    "cached_tokens": 6451228,
+    "share": 0.417
   }
 }

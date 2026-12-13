@@ -26,7 +26,7 @@ export const SWITCH_HOMES: readonly SwitchHome[] = [
   { page: "", label: "War Room", href: "/#/", card: "Controls", moved: true,
     keys: ["ENTRY_ZONE_MODE", "LIMIT_SIGNAL_MODE", "LIMIT_RR_MODE", "LIMIT_TP_MAX_R", "TREND_CONTINUATION_MODE"] },
   { page: "councils", label: "Councils", href: "/#/councils", card: "Councils", moved: true, keys: ["CFC_MODE"] },
-  { page: "audit", label: "Decision Journal", href: "/#/audit", card: "Corrections", moved: true, keys: ["OWNER_CORRECTIONS", "METRIC_REBUTTAL"] },
+  { page: "audit", label: "Decision Journal", href: "/#/audit", card: "Corrections", moved: true, keys: ["OWNER_CORRECTIONS"] },
   { page: "omega", label: "Omega", href: "/#/omega/setup/switches", card: "Entry orders", moved: true,
     keys: ["limit_first", "limit_first_conf", "limit_supersede", "LIMIT_FIRST_DISCIPLINE_MODE"] },
   { page: "omega", label: "Omega", href: "/#/omega/setup/switches", card: "Position Manager", moved: true,
@@ -56,7 +56,7 @@ export const SWITCH_HOMES: readonly SwitchHome[] = [
   { page: "aether", label: "Aether", href: "/#/aether", card: "Knowledge", moved: true, keys: ["SHADOW_KNOWLEDGE_ENABLED", "KNOWLEDGE_VERDICT_POSTS"] },
   { page: "strategy", label: "Strategy Agents", href: "/#/strategy", card: "Agents", moved: true, keys: ["STRATEGY_AGENTS_LIVE", "AGENT_POLICY_MODE", "AGENT_VETO_RULE"] },
   { page: "model", label: "Model Lab", href: "/#/model/setup", card: "Models", moved: true,
-    keys: ["SHADOW_MODEL_ROUTER", "ROUTER_DECISION", "ROUTER_TEXT", "CONFIDENCE_CALIBRATION_MODE", "MODEL_GBM_CONNECT", "RSI_MODE", "RSI_META_MODE"] },
+    keys: ["ROUTER_DECISION", "ROUTER_TEXT", "CONFIDENCE_CALIBRATION_MODE", "MODEL_GBM_CONNECT", "RSI_MODE", "RSI_META_MODE"] },
   { page: "tau-clock", label: "Activity Clock", href: "/#/tau-clock/setup", card: "Setup", moved: true, keys: ["TAU_CLOCK_MODE"] },
 ];
 

@@ -1,6 +1,8 @@
 // N2, Fundamental › News (#/news; the doc "Nexus navigation: canonical menu, groups and tabs", section "New page:
-// Fundamental › News"): five tabs over the AI Worker's existing news reads (no new feed, cron or model call). The War
-// Room's News tab and System Health's News sources panel moved here; the blackout stays on Economic Calendar.
+// Fundamental › News"): four tabs over the AI Worker's existing news reads (no new feed, cron or model call). The War
+// Room's News tab and System Health's News sources panel moved here; the blackout stays on Economic Calendar. The Shadow
+// tab (/api/news/shadow-compare) left with the news shadow comparison (owner 2026-12-13: "yg diterminate semua shadow
+// yang menggunakan Ai Worker").
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
@@ -21,7 +23,7 @@ async function ui() {
   const { build } = req("esbuild");
   const out = await build({
     absWorkingDir: UI, bundle: true, platform: "node", format: "cjs", target: ["node20"], jsx: "automatic", write: false, logLevel: "silent",
-    stdin: { contents: 'export * from "./src/lib/news"; export { TABS } from "./src/lib/tab"; export { NewsTab } from "./src/components/ThreadsPanel"; export { NewsTodayView, HeadlinesView, HourlyView, ShadowView, NewsTabs } from "./src/pages/News"; export { createElement } from "react"; export { renderToStaticMarkup } from "react-dom/server";', resolveDir: UI, loader: "tsx" },
+    stdin: { contents: 'export * from "./src/lib/news"; export { TABS } from "./src/lib/tab"; export { NewsTab } from "./src/components/ThreadsPanel"; export { NewsTodayView, HeadlinesView, HourlyView, NewsTabs } from "./src/pages/News"; export { createElement } from "react"; export { renderToStaticMarkup } from "react-dom/server";', resolveDir: UI, loader: "tsx" },
     alias: { "lightweight-charts": "./scripts/lw-stub.mjs" }, loader: { ".css": "empty" }, define: { "process.env.NODE_ENV": '"production"' }
   });
   const m = { exports: {} };
@@ -33,22 +35,23 @@ const html = (u, View, props) => u.renderToStaticMarkup(u.createElement(View, pr
 
 test("N2-1 the tabs and their routes: #/news is Today, #/news/<tab> each tab, anything else Today", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
-  assert.deepEqual(u.NEWS_TABS.map(([k]) => k), ["today", "headlines", "hourly", "shadow", "sources"]);
+  assert.deepEqual(u.NEWS_TABS.map(([k]) => k), ["today", "headlines", "hourly", "sources"]);
   assert.equal(u.newsTabOf("#/news"), "today");
   assert.equal(u.newsTabOf("#/news/headlines"), "headlines");
   assert.equal(u.newsTabOf("#news/sources"), "sources");
-  for (const h of ["", "#/", "#/news/nope", "#/calendar/headlines", null, undefined]) assert.equal(u.newsTabOf(h), "today", String(h));
+  for (const h of ["", "#/", "#/news/nope", "#/news/shadow", "#/calendar/headlines", null, undefined]) assert.equal(u.newsTabOf(h), "today", String(h));
   assert.equal(u.newsHref("today"), "/#/news");
-  assert.equal(u.newsHref("shadow"), "/#/news/shadow");
+  assert.equal(u.newsHref("sources"), "/#/news/sources");
 });
 
 test("N2-2 the reads are the AI Worker's existing news routes only (no new feed, cron or model call)", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
   assert.deepEqual({ ...u.NEWS_READS, analysis: u.NEWS_READS.analysis("news:2026-12-04T13") }, {
-    daily: "/api/news/daily", hourly: "/api/news?limit=24", analysis: "/api/news/news%3A2026-12-04T13", shadow: "/api/news/shadow-compare?days=14"
+    daily: "/api/news/daily", hourly: "/api/news?limit=24", analysis: "/api/news/news%3A2026-12-04T13"
   });
   const page = src("pages/News.tsx");
-  assert.deepEqual([...page.matchAll(/get\(([^)]+)\)/g)].map((m) => m[1]).sort(), ["NEWS_READS.analysis(open", "NEWS_READS.daily", "NEWS_READS.daily", "NEWS_READS.hourly", "NEWS_READS.shadow"].sort());
+  assert.deepEqual([...page.matchAll(/get\(([^)]+)\)/g)].map((m) => m[1]).sort(), ["NEWS_READS.analysis(open", "NEWS_READS.daily", "NEWS_READS.daily", "NEWS_READS.hourly"].sort());
+  assert.doesNotMatch(page + src("lib/news.ts"), /ShadowView|SHADOW_STATUS|NEWS_READS\.shadow/, "the Shadow tab is gone");
   assert.doesNotMatch(page, /\bpost\(|method: "POST"|fetch\(/, "read-only");
 });
 
@@ -74,7 +77,7 @@ test("N2-3 the pure helpers: bias filter, articles by source, model output, perc
   assert.deepEqual([u.pct(0.666), u.pct(1), u.pct(null), u.pct(NaN), u.pct("0.5")], ["67%", "100%", "—", "—", "—"]);
 });
 
-test("N2-4 the views: Today's TLDR without a correction control, headlines filtered, the hourly detail, the shadow rows", { skip: NO_UI_DEPS }, async () => {
+test("N2-4 the views: Today's TLDR without a correction control, headlines filtered, the hourly detail", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
   const d = fx("daily").daily;
   const today = html(u, u.NewsTodayView, { d });
@@ -93,9 +96,6 @@ test("N2-4 the views: Today's TLDR without a correction control, headlines filte
   assert.ok(!all.includes("javascript:"), "a non-http link is plain text");
   const open = html(u, u.HourlyView, { list: fx("hourly"), open: "news:2026-12-04T13", detail: fx("analysis") });
   for (const t of ["none (ingest only)", "stores its headlines only", "rss:fed-watch · 2", "gdelt · 1"]) assert.ok(open.includes(t), t);
-  const sh = html(u, u.ShadowView, { s: fx("shadow") });
-  for (const t of ["1 day compared", "no live TradingView headlines (the news no longer reads them: RSS and GDELT)", ">100%<", ">50%<"]) assert.ok(sh.includes(t), t);
-  assert.ok(html(u, u.ShadowView, { s: null }).includes("No comparison yet."));
 });
 
 test("N2-5 the moves: the route, the menu, System Health's sources link; the War Room keeps its News tab first (owner 2026-12-06)", { skip: NO_UI_DEPS }, async () => {
@@ -125,7 +125,8 @@ test("N2-5 the moves: the route, the menu, System Health's sources link; the War
   assert.match(st, /export function NewsSourcesView\(/, "the panel view stays, rendered by News › Sources");
 });
 
-test("N2-6 the AI Worker answers /api/news/shadow-compare as its own route, not as a /api/news/{key} id", () => {
+test("N2-6 the AI Worker's /api/news/{key} route excludes only /api/news/daily; /api/news/shadow-compare left with its comparison", () => {
   const idx = read("src/index.ts");
-  assert.match(idx, /url\.pathname\.startsWith\("\/api\/news\/"\) && url\.pathname !== "\/api\/news\/daily" && url\.pathname !== "\/api\/news\/shadow-compare"/);
+  assert.match(idx, /url\.pathname\.startsWith\("\/api\/news\/"\) && url\.pathname !== "\/api\/news\/daily"\) \{/);
+  assert.doesNotMatch(idx, /"\/api\/news\/shadow-compare"/);
 });

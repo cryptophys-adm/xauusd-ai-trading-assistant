@@ -9,10 +9,11 @@ import SwitchCard from "../components/SwitchCard";
 import { usePoll } from "../lib/usePoll";
 import { ago } from "../lib/format";
 import { useSystemHealth } from "../lib/health";
-import { BIAS_FILTERS, NEWS_READS, isGeopolitical, NEWS_TABS, SHADOW_STATUS, bySource, filterHeadlines, hasModelOutput, newsHref, newsTabOf, pct, type BiasFilter, type NewsTab } from "../lib/news";
+import { BIAS_FILTERS, NEWS_READS, isGeopolitical, NEWS_TABS, bySource, filterHeadlines, hasModelOutput, newsHref, newsTabOf, pct, type BiasFilter, type NewsTab } from "../lib/news";
 import { NewsSourcesView } from "./Status";
 
-// N2, Fundamental › News (#/news, the doc's section "New page: Fundamental › News"): five tabs over the AI Worker's
+// N2, Fundamental › News (#/news, the doc's section "New page: Fundamental › News"): four tabs (the Shadow tab left with the
+// news shadow comparison, owner 2026-12-13) over the AI Worker's
 // existing news reads (lib/news.ts). The War Room's News tab and System Health's News sources panel moved here.
 // Each tab is linkable (#/news/headlines …). The news blackout stays on Economic Calendar. Advisory only.
 
@@ -111,41 +112,6 @@ export function HourlyView({ list, open, detail, detailError = null, onOpen = ()
   );
 }
 
-/** Pure: Shadow, the daily comparison of the older TradingView headlines with the free sources (RSS and GDELT). */
-export function ShadowView({ s }: { s: any }) {
-  const rows: any[] = Array.isArray(s?.rows) ? s.rows.filter((r: any) => r && typeof r === "object") : [];
-  const rate = s?.agreement_rate ?? {};
-  const bias = (x: any, k: string) => (x?.[k] ? <Stance value={x[k]} /> : <span className="text-slate-500">—</span>);
-  return (
-    <div className="space-y-3" data-news-tab="shadow">
-      <div className="flex flex-wrap items-center gap-2 text-[12px]">
-        <Badge tone="slate">{typeof s?.compared === "number" ? `${s.compared} ${s.compared === 1 ? "day" : "days"} compared` : "not compared yet"}</Badge>
-        <span className="text-slate-400">agreement: gold <b className="mono text-slate-200">{pct(rate.gold)}</b> · dollar <b className="mono text-slate-200">{pct(rate.dollar)}</b> · impact <b className="mono text-slate-200">{pct(rate.impact)}</b></span>
-      </div>
-      {s?.error ? <p className="text-[12px] text-fault">{String(s.error)}</p> : null}
-      {!rows.length ? <Empty>No comparison yet.</Empty> : (
-        <div className="table-wrap">
-          <table className="tbl">
-            <thead><tr><th>Day</th><th>Status</th><th>Gold TV / free</th><th>Dollar TV / free</th><th>Impact TV / free</th><th>Catalysts (free)</th></tr></thead>
-            <tbody>
-              {rows.map((r, k) => (
-                <tr key={`${r.day}${k}`}>
-                  <td className="mono whitespace-nowrap">{r.day ?? "—"}</td>
-                  <td className="text-[11.5px]">{SHADOW_STATUS[r.status] ?? r.status ?? "—"}</td>
-                  <td>{bias(r.tv, "gold_bias")} / {bias(r.shadow, "gold_bias")}</td>
-                  <td>{bias(r.tv, "dollar_bias")} / {bias(r.shadow, "dollar_bias")}</td>
-                  <td className="mono text-[11.5px]">{r.tv?.impact ?? "—"} / {r.shadow?.impact ?? "—"}</td>
-                  <td className="text-[11.5px] text-slate-400">{Array.isArray(r.shadow?.catalysts) && r.shadow.catalysts.length ? r.shadow.catalysts.join(" · ") : "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
-  );
-}
-
 function Today() {
   const poll = usePoll(() => get(NEWS_READS.daily), 60_000);
   const ph = phaseOf(poll);
@@ -172,18 +138,13 @@ function Hourly() {
   const ph = phaseOf(poll);
   return ph === "error" && !poll.data ? <PollError poll={poll} /> : ph === "loading" ? <Skeleton rows={5} /> : <HourlyView list={poll.data} open={open} detail={detail} detailError={err} onOpen={(k) => setOpen((o) => (o === k ? null : k))} />;
 }
-function Shadow() {
-  const poll = usePoll(() => get(NEWS_READS.shadow), 600_000);
-  const ph = phaseOf(poll);
-  return ph === "error" && !poll.data ? <PollError poll={poll} /> : ph === "loading" ? <Skeleton rows={4} /> : <ShadowView s={poll.data} />;
-}
 function Sources() {
   const { status, poll } = useSystemHealth();
   const shadow = status?.ingestion_worker?.news_shadow ?? null;
   return shadow?.last ? <NewsSourcesView shadow={shadow} poll={poll} /> : phaseOf(poll) === "loading" ? <Skeleton rows={4} /> : <Empty>No source run recorded yet.</Empty>;
 }
 
-const BODY: Record<NewsTab, () => JSX.Element> = { today: Today, headlines: Headlines, hourly: Hourly, shadow: Shadow, sources: Sources };
+const BODY: Record<NewsTab, () => JSX.Element> = { today: Today, headlines: Headlines, hourly: Hourly, sources: Sources };
 
 /** Pure: the tab bar (each tab a link, #/news/<tab>). */
 export function NewsTabs({ tab, onPick }: { tab: NewsTab; onPick?: (e: MouseEvent<HTMLAnchorElement>, t: NewsTab) => void }) {

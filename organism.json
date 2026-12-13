@@ -226,12 +226,6 @@
           "task": "macro_room_conclusion"
         },
         {
-          "task": "metric_opening"
-        },
-        {
-          "task": "news_reading"
-        },
-        {
           "task": "position_council"
         },
         {
@@ -251,9 +245,6 @@
         },
         {
           "task": "cfc_synthesis"
-        },
-        {
-          "task": "metric_rebuttal"
         },
         {
           "task": "macro_room_opening"

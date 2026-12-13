@@ -2,16 +2,16 @@
 // preview-e2e runs were ~1.05M Workers AI neurons per 30 days (metered in the preview D1), ~0.7M of them gpt-oss-120b on
 // the moderator role (the decision council and the room conclusions) and ~85k the metric shadow arm, which production
 // already had off. The preview now runs the moderator role on gemma-4 and every model-calling shadow off; production is
-// untouched. This pins both, so a later PR cannot silently restore the spend.
+// untouched. This pins both, so a later PR cannot silently restore the spend. The metric arm, the news comparison and
+// the shadow model router were terminated on 2026-12-13 (owner: "yg diterminate semua shadow yang menggunakan Ai
+// Worker"), so their vars are gone from both configs.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { roleModels, MODERATOR_DEFAULT_MODEL } from "../src/model-call.mjs";
 import { MODELS } from "../src/model-text.mjs";
-import { metricShadowEnabled, metricRebuttalEnabled } from "../src/metric-shadow.mjs";
 import { shadowKnowledgeEnabled } from "../src/shadow-knowledge.mjs";
 import { knowledgeVerdictPostsEnabled } from "../src/knowledge-verdicts.mjs";
-import { shadowModelRouterMode } from "../src/model-router.mjs";
 import { routerMode } from "../src/provider-router.mjs";
 import { shadowAllowed, gateShadowTurns } from "../src/shadow-switch.mjs";
 
@@ -33,14 +33,16 @@ test("PAC-1 preview: the moderator role (council, conclusions, TLDR) and its fal
 });
 
 test("PAC-2 preview: every shadow that calls a model is off, explicitly", async () => {
-  for (const [k, v] of Object.entries({ SHADOW_MODE: "off", METRIC_SHADOW: "off", METRIC_REBUTTAL: "off", SHADOW_KNOWLEDGE_ENABLED: "false", NEWS_SHADOW_COMPARE: "off", SHADOW_MODEL_ROUTER: "off", ROUTER_DECISION: "off", ROUTER_TEXT: "off" })) {
+  for (const [k, v] of Object.entries({ SHADOW_MODE: "off", SHADOW_KNOWLEDGE_ENABLED: "false", ROUTER_DECISION: "off", ROUTER_TEXT: "off" })) {
     assert.equal(PV[k], v, k);
   }
-  assert.equal(metricShadowEnabled(PV), false);
-  assert.equal(metricRebuttalEnabled(PV), false);
+  // The terminated arms (2026-12-13) have no reader, so no var: not in the preview, not in production.
+  for (const k of ["METRIC_SHADOW", "METRIC_REBUTTAL", "NEWS_SHADOW_COMPARE", "SHADOW_MODEL_ROUTER"]) {
+    assert.equal(k in PV, false, `${k}: its arm is gone (preview)`);
+    assert.equal(k in prod.vars, false, `${k}: its arm is gone (production)`);
+  }
   assert.equal(shadowKnowledgeEnabled(PV), false);
   assert.equal(knowledgeVerdictPostsEnabled(PV), false);
-  assert.equal(shadowModelRouterMode(PV), "off");
   // CLAUDE_SHADOW and COUNCIL_SHADOW_MODELS have no reader since Anthropic's removal (2026-12-14): not in the preview either.
   assert.equal("CLAUDE_SHADOW" in PV || "COUNCIL_SHADOW_MODELS" in PV, false);
   assert.equal(routerMode(PV, "decision"), "off");
@@ -57,7 +59,7 @@ test("PAC-3 production is untouched: the moderator stays on gpt-oss-120b; the sh
   assert.equal(MODERATOR_DEFAULT_MODEL, MODELS.GPT_OSS_120B);
   assert.equal(V.MODERATOR_MODEL, MODELS.GPT_OSS_120B);
   for (const k of ["SHADOW_MODE", "NEWS_SHADOW_COMPARE", "SHADOW_MODEL_ROUTER", "ROUTER_DECISION", "ROUTER_TEXT"]) assert.equal(k in V, false, `${k} is not added to production`);
-  assert.deepEqual([V.METRIC_SHADOW, V.METRIC_REBUTTAL, V.SHADOW_KNOWLEDGE_ENABLED, V.KNOWLEDGE_VERDICT_POSTS], ["off", "off", "true", "on"]);
+  assert.deepEqual([V.SHADOW_KNOWLEDGE_ENABLED, V.KNOWLEDGE_VERDICT_POSTS], ["true", "on"]);
 });
 
 test("PAC-4 the Reasoner probe (preview only) is metered", () => {
