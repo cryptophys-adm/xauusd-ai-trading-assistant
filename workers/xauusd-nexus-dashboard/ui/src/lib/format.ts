@@ -35,6 +35,28 @@ export function candleWhen(key?: string | null): string {
   return Number.isFinite(ms) && ms > 0 ? utc(new Date(ms).toISOString()) : String(key ?? "—");
 }
 
+const TF_WORD: Record<string, string> = { "1": "1m", "5": "5m", "15": "15m", "60": "1H", "240": "4H", "1D": "D1", D: "D1", "1440": "D1" };
+const two = (n: number) => String(n).padStart(2, "0");
+
+/**
+ * An id as the page shows it, never with the feed or venue it was keyed by (owner rule: no broker name on screen).
+ * A decision or bar key ("decision:<FEED>:<SYMBOL>:15:<open ms>", "<FEED>:<SYMBOL>:60:<open ms>") is its chart and its
+ * bar's time: "15m · 12-11 14:00 UTC · 21:00 GMT+7". Any other id loses a feed-and-symbol prefix.
+ */
+export function idLabel(id?: string | null): string {
+  const parts = String(id ?? "").split(":").filter(Boolean);
+  if (parts[0] === "decision") parts.shift();
+  if (!parts.length) return "—";
+  const ms = Number(parts[parts.length - 1]);
+  if (parts.length >= 2 && Number.isFinite(ms) && ms > 1e11) {
+    const tf = parts[parts.length - 2], d = new Date(ms), g = new Date(ms + 7 * 3_600_000);
+    return `${TF_WORD[tf] ?? tf} · ${two(d.getUTCMonth() + 1)}-${two(d.getUTCDate())} ${two(d.getUTCHours())}:${two(d.getUTCMinutes())} UTC · ${two(g.getUTCHours())}:${two(g.getUTCMinutes())} GMT+7`;
+  }
+  // Any other id: drop a "<FEED>:<SYMBOL>:" prefix (the symbol a six-letter pair), keep the rest as it is.
+  const sym = parts.findIndex((p) => /^[A-Z]{6}$/.test(p));
+  return (sym >= 0 ? parts.slice(sym + 1) : parts).join(":") || "—";
+}
+
 /** Trading and system acronyms that stay in capitals in a label made from a key (codes as written). */
 const ACRONYMS = new Set(["atr", "mfe", "mae", "sl", "tp", "tv", "ev", "r", "pf", "dd", "ema", "vwap", "poc", "vah", "val", "kww", "utc", "ea", "id"]);
 

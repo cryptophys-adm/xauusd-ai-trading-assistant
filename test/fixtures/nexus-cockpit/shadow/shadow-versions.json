@@ -1,0 +1,851 @@
+{
+  "status": "ok",
+  "window_days": 30,
+  "scoring_version": "cryptophys.outcome-scoring.v3",
+  "warmup_bars": 300,
+  "min_sample": 200,
+  "holdout_bars": 100,
+  "holm_month": "2026-12",
+  "families": [
+    {
+      "family": "prophet_r37",
+      "name": "Prophet R37 (GMI shared core)",
+      "active_subject": "indicator:prophet_r37",
+      "control": {
+        "id": "prophet_r37@active",
+        "change": "none: the active, parity-approved engine code with its default parameters",
+        "outputs": 506,
+        "scored": {
+          "n": 506,
+          "directional": {
+            "n": 406,
+            "hit": 251,
+            "miss": 111,
+            "neutral": 44,
+            "hit_rate": 0.693
+          },
+          "wait": {
+            "n": 100,
+            "hit": 88,
+            "missed_opportunity": 12,
+            "accuracy": 0.88
+          },
+          "accuracy": 0.734
+        },
+        "stuck": {
+          "d_enc": {
+            "episodes": 13,
+            "stuck_candles": 166
+          },
+          "b_enc": {
+            "episodes": 13,
+            "stuck_candles": 166
+          },
+          "subtype": {
+            "episodes": 15,
+            "stuck_candles": 206
+          }
+        },
+        "matches_approved_local_records": {
+          "compared": 24,
+          "agree": 23
+        },
+        "latest": [
+          {
+            "close_time": "2026-12-11T09:00:00.000Z",
+            "stance": "SELL",
+            "d_enc": -1,
+            "b_enc": 2,
+            "subtype": 0
+          },
+          {
+            "close_time": "2026-12-11T10:00:00.000Z",
+            "stance": "WAIT",
+            "d_enc": -1,
+            "b_enc": 2,
+            "subtype": 0
+          },
+          {
+            "close_time": "2026-12-11T11:00:00.000Z",
+            "stance": "SELL",
+            "d_enc": 0,
+            "b_enc": 1,
+            "subtype": 0
+          },
+          {
+            "close_time": "2026-12-11T12:00:00.000Z",
+            "stance": "SELL",
+            "d_enc": 0,
+            "b_enc": 1,
+            "subtype": 0
+          },
+          {
+            "close_time": "2026-12-11T13:00:00.000Z",
+            "stance": "SELL",
+            "d_enc": 0,
+            "b_enc": 1,
+            "subtype": 0
+          },
+          {
+            "close_time": "2026-12-11T14:00:00.000Z",
+            "stance": "SELL",
+            "d_enc": 0,
+            "b_enc": 1,
+            "subtype": 0
+          }
+        ]
+      },
+      "candidates": [
+        {
+          "id": "prophet_r37@latch8",
+          "change": "the ±3 structure latch expires after 8 closed H1 bars instead of 50",
+          "params": {
+            "stateMaxAge": 8
+          },
+          "reference": "none",
+          "lifecycle": "candidate (shadow)",
+          "origin": null,
+          "same_bars": 506,
+          "differing_stances": 43,
+          "paired": {
+            "candidate_better": 25,
+            "control_better": 18,
+            "p_value": 0.1802,
+            "significance": 0.05
+          },
+          "discovery": {
+            "bars": 406,
+            "candidate_better": 20,
+            "control_better": 15,
+            "p_value": 0.2498,
+            "accuracy": 0.751,
+            "control_accuracy": 0.732,
+            "p_holm": 0.2498
+          },
+          "holdout": {
+            "bars": 100,
+            "candidate_better": 5,
+            "control_better": 3,
+            "p_value": 0.3633,
+            "accuracy": 0.761,
+            "control_accuracy": 0.739,
+            "required_bars": 100,
+            "complete": true
+          },
+          "scored": {
+            "n": 506,
+            "directional": {
+              "n": 389,
+              "hit": 247,
+              "miss": 97,
+              "neutral": 45,
+              "hit_rate": 0.718
+            },
+            "wait": {
+              "n": 117,
+              "hit": 100,
+              "missed_opportunity": 17,
+              "accuracy": 0.855
+            },
+            "accuracy": 0.753
+          },
+          "control_on_same_bars": {
+            "n": 506,
+            "directional": {
+              "n": 406,
+              "hit": 251,
+              "miss": 111,
+              "neutral": 44,
+              "hit_rate": 0.693
+            },
+            "wait": {
+              "n": 100,
+              "hit": 88,
+              "missed_opportunity": 12,
+              "accuracy": 0.88
+            },
+            "accuracy": 0.734
+          },
+          "stuck": {
+            "d_enc": {
+              "episodes": 19,
+              "stuck_candles": 87
+            },
+            "b_enc": {
+              "episodes": 19,
+              "stuck_candles": 87
+            },
+            "subtype": {
+              "episodes": 22,
+              "stuck_candles": 136
+            }
+          },
+          "criteria": {
+            "higher_outcome_score": false,
+            "no_worse_calibration": "not_applicable: indicator directions carry no confidence (Brier needs one)",
+            "no_new_stuck_states": true,
+            "reference_parity": "not_applicable: local-only version (option b); owner decision 1 decides whether promotion needs a Pine candidate",
+            "minimum_sample": true,
+            "holdout_no_worse": true
+          },
+          "verdict": "not_better",
+          "review": {
+            "by": "2026-12-07",
+            "rule": "stop unless significantly better once it has 30 decisive pairs or on this date",
+            "decisive_pairs": 43,
+            "min_decisive_pairs": 30,
+            "due": true
+          },
+          "latest": [
+            {
+              "close_time": "2026-12-11T09:00:00.000Z",
+              "stance": "SELL",
+              "d_enc": -1,
+              "b_enc": 2,
+              "subtype": 0
+            },
+            {
+              "close_time": "2026-12-11T10:00:00.000Z",
+              "stance": "WAIT",
+              "d_enc": -1,
+              "b_enc": 2,
+              "subtype": 0
+            },
+            {
+              "close_time": "2026-12-11T11:00:00.000Z",
+              "stance": "SELL",
+              "d_enc": 0,
+              "b_enc": 1,
+              "subtype": 0
+            },
+            {
+              "close_time": "2026-12-11T12:00:00.000Z",
+              "stance": "SELL",
+              "d_enc": 0,
+              "b_enc": 1,
+              "subtype": 0
+            },
+            {
+              "close_time": "2026-12-11T13:00:00.000Z",
+              "stance": "SELL",
+              "d_enc": 0,
+              "b_enc": 1,
+              "subtype": 0
+            },
+            {
+              "close_time": "2026-12-11T14:00:00.000Z",
+              "stance": "SELL",
+              "d_enc": 0,
+              "b_enc": 1,
+              "subtype": 0
+            }
+          ]
+        },
+        {
+          "id": "prophet_r37@latch16",
+          "change": "the ±3 structure latch expires after 16 closed H1 bars instead of 50",
+          "params": {
+            "stateMaxAge": 16
+          },
+          "reference": "none",
+          "lifecycle": "candidate (shadow)",
+          "origin": {
+            "source": "aether",
+            "item_id": "aether.latch16.prophet",
+            "version": 1,
+            "proposal_id": "prop-0141",
+            "content_sha256": null,
+            "hypothesis": "a 16-bar latch removes most of the stuck time with fewer flips than 8",
+            "metric": "paired sign test on H1 outcomes"
+          },
+          "same_bars": 234,
+          "differing_stances": 9,
+          "paired": {
+            "candidate_better": 3,
+            "control_better": 6,
+            "p_value": 0.9102,
+            "significance": 0.05
+          },
+          "discovery": {
+            "bars": 134,
+            "candidate_better": 2,
+            "control_better": 3,
+            "p_value": 0.8125,
+            "accuracy": 0.744,
+            "control_accuracy": 0.752,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 100,
+            "candidate_better": 1,
+            "control_better": 3,
+            "p_value": 0.9375,
+            "accuracy": 0.717,
+            "control_accuracy": 0.739,
+            "required_bars": 100,
+            "complete": true
+          },
+          "scored": {
+            "n": 234,
+            "directional": {
+              "n": 184,
+              "hit": 119,
+              "miss": 48,
+              "neutral": 17,
+              "hit_rate": 0.713
+            },
+            "wait": {
+              "n": 50,
+              "hit": 40,
+              "missed_opportunity": 10,
+              "accuracy": 0.8
+            },
+            "accuracy": 0.733
+          },
+          "control_on_same_bars": {
+            "n": 234,
+            "directional": {
+              "n": 189,
+              "hit": 123,
+              "miss": 49,
+              "neutral": 17,
+              "hit_rate": 0.715
+            },
+            "wait": {
+              "n": 45,
+              "hit": 39,
+              "missed_opportunity": 6,
+              "accuracy": 0.867
+            },
+            "accuracy": 0.747
+          },
+          "stuck": {
+            "d_enc": {
+              "episodes": 7,
+              "stuck_candles": 42
+            },
+            "b_enc": {
+              "episodes": 7,
+              "stuck_candles": 42
+            },
+            "subtype": {
+              "episodes": 8,
+              "stuck_candles": 62
+            }
+          },
+          "criteria": {
+            "higher_outcome_score": null,
+            "no_worse_calibration": "not_applicable: indicator directions carry no confidence (Brier needs one)",
+            "no_new_stuck_states": true,
+            "reference_parity": "not_applicable: local-only version (option b); owner decision 1 decides whether promotion needs a Pine candidate",
+            "minimum_sample": false,
+            "holdout_no_worse": null
+          },
+          "verdict": "collecting",
+          "review": {
+            "by": "2026-12-27",
+            "rule": "approved in Aether for shadow testing; review once the 200-bar sample or 30 decisive pairs are reached",
+            "decisive_pairs": 9,
+            "min_decisive_pairs": 30,
+            "due": false
+          },
+          "latest": [
+            {
+              "close_time": "2026-12-11T09:00:00.000Z",
+              "stance": "SELL",
+              "d_enc": -1,
+              "b_enc": 2,
+              "subtype": 0
+            },
+            {
+              "close_time": "2026-12-11T10:00:00.000Z",
+              "stance": "WAIT",
+              "d_enc": -1,
+              "b_enc": 2,
+              "subtype": 0
+            },
+            {
+              "close_time": "2026-12-11T11:00:00.000Z",
+              "stance": "SELL",
+              "d_enc": 0,
+              "b_enc": 1,
+              "subtype": 0
+            },
+            {
+              "close_time": "2026-12-11T12:00:00.000Z",
+              "stance": "SELL",
+              "d_enc": 0,
+              "b_enc": 1,
+              "subtype": 0
+            },
+            {
+              "close_time": "2026-12-11T13:00:00.000Z",
+              "stance": "SELL",
+              "d_enc": 0,
+              "b_enc": 1,
+              "subtype": 0
+            },
+            {
+              "close_time": "2026-12-11T14:00:00.000Z",
+              "stance": "SELL",
+              "d_enc": 0,
+              "b_enc": 1,
+              "subtype": 0
+            }
+          ]
+        }
+      ],
+      "holm": {
+        "month": "2026-12",
+        "alpha": 0.05,
+        "tests": 1,
+        "live": [
+          "prophet_r37@latch8"
+        ],
+        "stopped_this_month": []
+      },
+      "retired": [
+        {
+          "id": "prophet_r37@latch12",
+          "family": "prophet_r37",
+          "retired_on": "2026-11-07",
+          "change": "the ±3 structure latch expires after 12 closed H1 bars instead of 50",
+          "reason": "the smallest effect of the latch candidates, and less stuck time removed than latch8",
+          "result": {
+            "same_bars": 492,
+            "differing_stances": 14,
+            "candidate_better": 4,
+            "control_better": 3,
+            "p_value": 0.5,
+            "accuracy": 0.426,
+            "control_accuracy": 0.424
+          }
+        }
+      ]
+    },
+    {
+      "family": "prophet_r38",
+      "name": "Prophet R38",
+      "active_subject": "indicator:prophet_r38",
+      "control": {
+        "id": "prophet_r38@active",
+        "change": "none: the active, parity-approved engine code with its default parameters",
+        "outputs": 506,
+        "scored": {
+          "n": 506,
+          "directional": {
+            "n": 76,
+            "hit": 59,
+            "miss": 8,
+            "neutral": 9,
+            "hit_rate": 0.881
+          },
+          "wait": {
+            "n": 430,
+            "hit": 382,
+            "missed_opportunity": 48,
+            "accuracy": 0.888
+          },
+          "accuracy": 0.887
+        },
+        "stuck": {
+          "d_enc": {
+            "episodes": 13,
+            "stuck_candles": 166
+          },
+          "b_enc": {
+            "episodes": 13,
+            "stuck_candles": 166
+          },
+          "subtype": {
+            "episodes": 15,
+            "stuck_candles": 206
+          }
+        },
+        "matches_approved_local_records": {
+          "compared": 24,
+          "agree": 24
+        },
+        "latest": [
+          {
+            "close_time": "2026-12-11T09:00:00.000Z",
+            "stance": "WAIT",
+            "d_enc": -1,
+            "b_enc": 2,
+            "subtype": 0
+          },
+          {
+            "close_time": "2026-12-11T10:00:00.000Z",
+            "stance": "WAIT",
+            "d_enc": -1,
+            "b_enc": 2,
+            "subtype": 0
+          },
+          {
+            "close_time": "2026-12-11T11:00:00.000Z",
+            "stance": "WAIT",
+            "d_enc": 0,
+            "b_enc": 1,
+            "subtype": 0
+          },
+          {
+            "close_time": "2026-12-11T12:00:00.000Z",
+            "stance": "WAIT",
+            "d_enc": 0,
+            "b_enc": 1,
+            "subtype": 0
+          },
+          {
+            "close_time": "2026-12-11T13:00:00.000Z",
+            "stance": "WAIT",
+            "d_enc": 0,
+            "b_enc": 1,
+            "subtype": 0
+          },
+          {
+            "close_time": "2026-12-11T14:00:00.000Z",
+            "stance": "WAIT",
+            "d_enc": 0,
+            "b_enc": 1,
+            "subtype": 0
+          }
+        ]
+      },
+      "candidates": [],
+      "holm": {
+        "month": "2026-12",
+        "alpha": 0.05,
+        "tests": 0,
+        "live": [],
+        "stopped_this_month": []
+      },
+      "retired": [
+        {
+          "id": "prophet_r38@latch8",
+          "family": "prophet_r38",
+          "retired_on": "2026-11-07",
+          "change": "the ±3 structure latch expires after 8 closed H1 bars instead of 50",
+          "reason": "R38 takes a side only on a confirmed signal (WAIT on 489 of 492 bars), so the latch never changed its stance: nothing to test",
+          "result": {
+            "same_bars": 492,
+            "differing_stances": 0,
+            "candidate_better": 0,
+            "control_better": 0,
+            "p_value": null,
+            "accuracy": 0.457,
+            "control_accuracy": 0.457
+          }
+        }
+      ]
+    },
+    {
+      "family": "gmi_v12_70",
+      "name": "GMI v12.70 (Prophet risk hold)",
+      "active_subject": "indicator:gmi_v12_70",
+      "control": {
+        "id": "gmi_v12_70@active",
+        "change": "none: the active, parity-approved engine code with its default parameters",
+        "outputs": 506,
+        "scored": {
+          "n": 506,
+          "directional": {
+            "n": 185,
+            "hit": 141,
+            "miss": 30,
+            "neutral": 14,
+            "hit_rate": 0.825
+          },
+          "wait": {
+            "n": 321,
+            "hit": 288,
+            "missed_opportunity": 33,
+            "accuracy": 0.897
+          },
+          "accuracy": 0.872
+        },
+        "stuck": {
+          "d_enc": {
+            "episodes": 13,
+            "stuck_candles": 166
+          },
+          "b_enc": {
+            "episodes": 13,
+            "stuck_candles": 166
+          },
+          "subtype": {
+            "episodes": 15,
+            "stuck_candles": 206
+          }
+        },
+        "matches_approved_local_records": {
+          "compared": 21,
+          "agree": 21
+        },
+        "latest": [
+          {
+            "close_time": "2026-12-11T09:00:00.000Z",
+            "stance": "WAIT",
+            "d_enc": -1,
+            "b_enc": 2,
+            "subtype": 0,
+            "verdict": 0,
+            "gate": -1
+          },
+          {
+            "close_time": "2026-12-11T10:00:00.000Z",
+            "stance": "WAIT",
+            "d_enc": -1,
+            "b_enc": 2,
+            "subtype": 0,
+            "verdict": 0,
+            "gate": 1
+          },
+          {
+            "close_time": "2026-12-11T11:00:00.000Z",
+            "stance": "WAIT",
+            "d_enc": 0,
+            "b_enc": 1,
+            "subtype": 0,
+            "verdict": 0,
+            "gate": -1
+          },
+          {
+            "close_time": "2026-12-11T12:00:00.000Z",
+            "stance": "WAIT",
+            "d_enc": 0,
+            "b_enc": 1,
+            "subtype": 0,
+            "verdict": 0,
+            "gate": 1
+          },
+          {
+            "close_time": "2026-12-11T13:00:00.000Z",
+            "stance": "WAIT",
+            "d_enc": 0,
+            "b_enc": 1,
+            "subtype": 0,
+            "verdict": 0,
+            "gate": 1
+          },
+          {
+            "close_time": "2026-12-11T14:00:00.000Z",
+            "stance": "SELL",
+            "d_enc": 0,
+            "b_enc": 1,
+            "subtype": 0,
+            "verdict": -3,
+            "gate": 2
+          }
+        ]
+      },
+      "candidates": [
+        {
+          "id": "gmi_v12_70@latch16",
+          "change": "the ±3 structure latch expires after 16 closed H1 bars instead of 50",
+          "params": {
+            "stateMaxAge": 16
+          },
+          "reference": "none",
+          "lifecycle": "candidate (shadow)",
+          "origin": {
+            "source": "aether",
+            "item_id": "aether.latch16.gmi",
+            "version": 1,
+            "proposal_id": null,
+            "content_sha256": null,
+            "hypothesis": "the risk hold clears sooner after a failed breakdown",
+            "metric": "paired sign test on H1 outcomes"
+          },
+          "same_bars": 234,
+          "differing_stances": 15,
+          "paired": {
+            "candidate_better": 3,
+            "control_better": 12,
+            "p_value": 0.9963,
+            "significance": 0.05
+          },
+          "discovery": {
+            "bars": 134,
+            "candidate_better": 1,
+            "control_better": 6,
+            "p_value": 0.9922,
+            "accuracy": 0.84,
+            "control_accuracy": 0.878,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 100,
+            "candidate_better": 2,
+            "control_better": 6,
+            "p_value": 0.9648,
+            "accuracy": 0.818,
+            "control_accuracy": 0.859,
+            "required_bars": 100,
+            "complete": true
+          },
+          "scored": {
+            "n": 234,
+            "directional": {
+              "n": 76,
+              "hit": 48,
+              "miss": 24,
+              "neutral": 4,
+              "hit_rate": 0.667
+            },
+            "wait": {
+              "n": 158,
+              "hit": 143,
+              "missed_opportunity": 15,
+              "accuracy": 0.905
+            },
+            "accuracy": 0.83
+          },
+          "control_on_same_bars": {
+            "n": 234,
+            "directional": {
+              "n": 73,
+              "hit": 51,
+              "miss": 18,
+              "neutral": 4,
+              "hit_rate": 0.739
+            },
+            "wait": {
+              "n": 161,
+              "hit": 149,
+              "missed_opportunity": 12,
+              "accuracy": 0.925
+            },
+            "accuracy": 0.87
+          },
+          "stuck": {
+            "d_enc": {
+              "episodes": 7,
+              "stuck_candles": 42
+            },
+            "b_enc": {
+              "episodes": 7,
+              "stuck_candles": 42
+            },
+            "subtype": {
+              "episodes": 8,
+              "stuck_candles": 62
+            }
+          },
+          "criteria": {
+            "higher_outcome_score": null,
+            "no_worse_calibration": "not_applicable: indicator directions carry no confidence (Brier needs one)",
+            "no_new_stuck_states": true,
+            "reference_parity": "not_applicable: local-only version (option b); owner decision 1 decides whether promotion needs a Pine candidate",
+            "minimum_sample": false,
+            "holdout_no_worse": null
+          },
+          "verdict": "collecting",
+          "review": {
+            "by": "2026-12-27",
+            "rule": "approved in Aether for shadow testing; review once the 200-bar sample or 30 decisive pairs are reached",
+            "decisive_pairs": 15,
+            "min_decisive_pairs": 30,
+            "due": false
+          },
+          "latest": [
+            {
+              "close_time": "2026-12-11T09:00:00.000Z",
+              "stance": "WAIT",
+              "d_enc": -1,
+              "b_enc": 2,
+              "subtype": 0,
+              "verdict": 0,
+              "gate": -1
+            },
+            {
+              "close_time": "2026-12-11T10:00:00.000Z",
+              "stance": "WAIT",
+              "d_enc": -1,
+              "b_enc": 2,
+              "subtype": 0,
+              "verdict": 0,
+              "gate": 1
+            },
+            {
+              "close_time": "2026-12-11T11:00:00.000Z",
+              "stance": "WAIT",
+              "d_enc": 0,
+              "b_enc": 1,
+              "subtype": 0,
+              "verdict": 0,
+              "gate": 1
+            },
+            {
+              "close_time": "2026-12-11T12:00:00.000Z",
+              "stance": "WAIT",
+              "d_enc": 0,
+              "b_enc": 1,
+              "subtype": 0,
+              "verdict": 0,
+              "gate": -1
+            },
+            {
+              "close_time": "2026-12-11T13:00:00.000Z",
+              "stance": "WAIT",
+              "d_enc": 0,
+              "b_enc": 1,
+              "subtype": 0,
+              "verdict": 0,
+              "gate": -1
+            },
+            {
+              "close_time": "2026-12-11T14:00:00.000Z",
+              "stance": "SELL",
+              "d_enc": 0,
+              "b_enc": 1,
+              "subtype": 0,
+              "verdict": -3,
+              "gate": 2
+            }
+          ]
+        }
+      ],
+      "holm": {
+        "month": "2026-12",
+        "alpha": 0.05,
+        "tests": 0,
+        "live": [],
+        "stopped_this_month": []
+      },
+      "retired": [
+        {
+          "id": "gmi_v12_70@latch8",
+          "family": "gmi_v12_70",
+          "retired_on": "2026-11-14",
+          "change": "the Prophet structure GMI reads expires its ±3 latch after 8 closed H1 bars instead of 50",
+          "reason": "the latch changed the Prophet risk hold on 16 of 124 bars but never GMI's stance: nothing to test",
+          "result": {
+            "same_bars": 116,
+            "differing_stances": 0,
+            "candidate_better": 0,
+            "control_better": 0,
+            "p_value": null,
+            "accuracy": 0.44,
+            "control_accuracy": 0.44
+          }
+        },
+        {
+          "id": "gmi_v12_70@latch12",
+          "family": "gmi_v12_70",
+          "retired_on": "2026-11-14",
+          "change": "the Prophet structure GMI reads expires its ±3 latch after 12 closed H1 bars instead of 50",
+          "reason": "the latch changed the Prophet risk hold on 8 of 124 bars but never GMI's stance: nothing to test",
+          "result": {
+            "same_bars": 116,
+            "differing_stances": 0,
+            "candidate_better": 0,
+            "control_better": 0,
+            "p_value": null,
+            "accuracy": 0.44,
+            "control_accuracy": 0.44
+          }
+        }
+      ]
+    }
+  ]
+}
