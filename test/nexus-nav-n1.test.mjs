@@ -117,13 +117,13 @@ test("N1-3 the rendered sidebar: each header a button with aria-expanded, closed
 });
 
 test("N1-4 page titles follow the menu; the group words in subtitles and links; no old menu label left in the built UI", () => {
-  const h1 = { "pages/Structure.tsx": "Market Structure", "pages/Amd.tsx": "AMD Cycle", "pages/Gating.tsx": "Risk Gates", "pages/Patterns.tsx": "Chart Patterns", "pages/Orb.tsx": "Opening Range (ORB)", "pages/Councils.tsx": "Councils", "pages/Switches.tsx": "Master Switch", "pages/Zones.tsx": "Supply &amp; Demand", "pages/Liquidity.tsx": "Liquidity", "pages/Harmonics.tsx": "Harmonics" };
+  const h1 = { "pages/Structure.tsx": "Market Structure", "pages/Amd.tsx": "AMD Cycle", "pages/Gating.tsx": "Risk Gates", "pages/Patterns.tsx": "Chart Patterns", "pages/Orb.tsx": "Opening Range (ORB)", "pages/Councils.tsx": "Councils", "pages/Switches.tsx": "Master Switch", "pages/Zones.tsx": "Supply &amp; Demand", "pages/Liquidity.tsx": "Liquidity", "pages/Harmonics.tsx": "Harmonics", "pages/Strategy.tsx": "Strategy Agents" };
   for (const [f, t] of Object.entries(h1)) {
     const s = src(f);
     const at = s.indexOf("<h1");
     assert.ok(at > 0 && s.slice(at, s.indexOf("</h1>", at)).includes(t), `${f}: h1 ${t}`);
   }
-  const panelTitle = { "pages/Audit.tsx": "Decision Journal", "pages/Calendar.tsx": "Economic Calendar", "pages/Correlations.tsx": "Macro Room", "pages/Feeds.tsx": "Data Feeds", "pages/Strategy.tsx": "Strategy Agents" };
+  const panelTitle = { "pages/Audit.tsx": "Decision Journal", "pages/Calendar.tsx": "Economic Calendar", "pages/Correlations.tsx": "Macro Room", "pages/Feeds.tsx": "Data Feeds" };
   for (const [f, t] of Object.entries(panelTitle)) assert.ok(src(f).includes(`<Panel title="${t}"`), `${f}: ${t}`);
   assert.ok(src("pages/Gating.tsx").includes("Execution › Risk Gates"));
   for (const f of ["pages/Structure.tsx", "pages/Amd.tsx", "pages/Harmonics.tsx", "pages/Liquidity.tsx", "pages/Patterns.tsx", "pages/Orb.tsx", "pages/Zones.tsx"]) {

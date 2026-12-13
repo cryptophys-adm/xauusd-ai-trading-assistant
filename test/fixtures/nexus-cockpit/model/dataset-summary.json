@@ -1,0 +1,92 @@
+{
+  "status": "ok",
+  "dataset": {
+    "version": "cryptophys.model-dataset.v1",
+    "rules": {
+      "stop_atr": 1,
+      "target_atr": 1.5,
+      "horizon_ms": 14400000,
+      "atr_period": 14
+    },
+    "wide_rules": {
+      "stop_atr": 3,
+      "target_atr": 4.5,
+      "horizon_ms": 43200000,
+      "atr_period": 14
+    },
+    "by_status": [
+      {
+        "label_status": "labeled",
+        "n": 1843,
+        "first": "2026-11-13T07:00:00.000Z",
+        "last": "2026-12-11T10:00:00.000Z"
+      },
+      {
+        "label_status": "pending",
+        "n": 16,
+        "first": "2026-12-11T10:15:00.000Z",
+        "last": "2026-12-11T14:00:00.000Z"
+      },
+      {
+        "label_status": "unavailable",
+        "n": 10,
+        "first": "2026-11-13T21:00:00.000Z",
+        "last": "2026-12-04T21:00:00.000Z"
+      }
+    ],
+    "outcomes": [
+      {
+        "side": "long",
+        "outcome": "expired",
+        "n": 53,
+        "mean_r": 0.35
+      },
+      {
+        "side": "long",
+        "outcome": "stop",
+        "n": 1134,
+        "mean_r": -1
+      },
+      {
+        "side": "long",
+        "outcome": "target",
+        "n": 656,
+        "mean_r": 1.5
+      },
+      {
+        "side": "short",
+        "outcome": "expired",
+        "n": 61,
+        "mean_r": 0.184
+      },
+      {
+        "side": "short",
+        "outcome": "stop",
+        "n": 989,
+        "mean_r": -1
+      },
+      {
+        "side": "short",
+        "outcome": "target",
+        "n": 793,
+        "mean_r": 1.5
+      }
+    ],
+    "wide_by_status": [
+      {
+        "status": "labeled",
+        "n": 1811
+      },
+      {
+        "status": "pending",
+        "n": 48
+      },
+      {
+        "status": "unavailable",
+        "n": 10
+      }
+    ],
+    "shadow_predictions": 1616,
+    "latest_feature_count": 133
+  }
+}
