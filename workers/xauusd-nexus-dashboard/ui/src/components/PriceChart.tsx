@@ -9,6 +9,10 @@ import { PLAN_TICK_MS, localNow, markKey, planMark } from "../lib/pollState";
 import { useTab } from "../lib/tab";
 import { LAST_BAR_ANCHOR, anchoredRange } from "../lib/chartViewport";
 import { ZonesPrimitive, type ChartZone } from "../lib/zones-primitive";
+import { LinesPrimitive } from "../lib/lines-primitive";
+import { SMC_READS, intelGet } from "../lib/intel";
+import { warRoomStructure } from "../lib/smc";
+import { usePoll } from "../lib/usePoll";
 import { bandSeries, type Bar } from "../lib/indicators";
 import { CHART_FEED_LABEL, chartFeedCaption } from "../lib/chartFeed";
 import { CANDLE, KWW, T, rgba, tagText, volumeColor } from "../lib/tokens";
@@ -29,9 +33,12 @@ const PLANE_LABEL: Record<string, string> = { "15": "15m", "60": "1H", "240": "4
 /** The strategy states in which the Fibonacci layer shows by itself (owner decision 2026-11-08). */
 const SETUP_STATES = new Set(["SETUP_FORMING", "SETUP_READY", "TRIGGERED", "LOW_REWARD", "LOW_CONFIDENCE"]);
 
-type Layers = { bands: boolean; volume: boolean; vwap: boolean; liquidity: boolean; session: boolean; fib: "auto" | "on" | "off" };
-/** Defaults (owner decision 2026-11-08): zones and plan, KWW band, EMA 114 and the session volume profile; Fibonacci on a setup. */
-const DEFAULT_LAYERS: Layers = { bands: true, volume: true, vwap: false, liquidity: false, session: false, fib: "auto" };
+type Layers = { bands: boolean; volume: boolean; vwap: boolean; liquidity: boolean; session: boolean; structure: boolean; fib: "auto" | "on" | "off" };
+/**
+ * Defaults (owner decision 2026-11-08): zones and plan, KWW band, EMA 114 and the session volume profile; Fibonacci on a
+ * setup. Structure (owner 2026-12-13) is off by default, like Liquidity and Session.
+ */
+const DEFAULT_LAYERS: Layers = { bands: true, volume: true, vwap: false, liquidity: false, session: false, structure: false, fib: "auto" };
 const readLayers = (): Layers => { try { return { ...DEFAULT_LAYERS, ...JSON.parse(localStorage.getItem("nexus.chartLayers") || "{}") }; } catch { return DEFAULT_LAYERS; } };
 
 type LineKey = "kwwMean" | "kwwUp1" | "kwwDn1" | "kwwUp1618" | "kwwDn1618" | "ema114" | "vwap";
@@ -53,7 +60,8 @@ const LINE_STYLE: Record<LineKey, { color: string; width: 1 | 2; style: LineStyl
  * plan's entry, stop and targets as price lines ("Zones", owner request 2026-11-06), and the GMI
  * chart layers (owner decision 2026-11-08): Bands (Z-KWW and EMA 114), Volume (the session POC,
  * VAH and VAL), Fib (the OTE band and the extensions; by itself while a setup forms), VWAP,
- * Liquidity (whale zones, FVG targets, QM and RBS/SBR) and Session (the true opens). The moving
+ * Liquidity (whale zones, FVG targets, QM and RBS/SBR) and Session (the true opens), and Structure (owner 2026-12-13:
+ * the Market structure page's BOS / CHoCH breaks of the chart's own timeframe, from GET /api/smc-structure). The moving
  * lines are computed from these bars; the levels come from the HUD snapshot's chart plane.
  */
 export default function PriceChart() {
@@ -69,6 +77,8 @@ export default function PriceChart() {
   // EZ1: the decision's entry zone (feed scale) as its own band, its label next to it above the candles.
   const entryRef = useRef<ZonesPrimitive | null>(null);
   const layerZonesRef = useRef<ZonesPrimitive | null>(null);
+  // Structure (owner 2026-12-13): the BOS / CHoCH lines, pivot to break, on the shared lines primitive.
+  const structureRef = useRef<LinesPrimitive | null>(null);
   const planLines = useRef<IPriceLine[]>([]);
   const layerLines = useRef<IPriceLine[]>([]);
   const lastLine = useRef<IPriceLine | null>(null);
@@ -89,11 +99,19 @@ export default function PriceChart() {
   const mark = planMark(planFacts, localNow());
   // Fifth review: the mark follows the decision card's 1 s clock (PLAN_TICK_MS), so after a wake or a forward step the
   // plan dims within a second of the card's stale tag; the chart renders only when the mark changes (markKey).
-  const markNow = useRef({ facts: planFacts, key: markKey(mark) });
-  markNow.current = { facts: planFacts, key: markKey(mark) };
+  // Structure (owner 2026-12-13): the Market structure page's own read (SMC_READS, 120 s; GET only), aged as the plan is:
+  // dimmed while stale, dropped past PLAN_HIDE_MS.
+  const smcPoll = usePoll(() => intelGet(SMC_READS, "smc"), SMC_READS.smc.everyMs);
+  const smcFacts = { hasData: smcPoll.data != null, error: smcPoll.error, lastOk: smcPoll.lastOk, intervalMs: smcPoll.intervalMs };
+  const smcMark = planMark(smcFacts, localNow());
+  const markNow = useRef({ facts: planFacts, key: markKey(mark), smcFacts, smcKey: markKey(smcMark) });
+  markNow.current = { facts: planFacts, key: markKey(mark), smcFacts, smcKey: markKey(smcMark) };
   const [, setClock] = useState(0);
   useEffect(() => {
-    const t = window.setInterval(() => { if (markKey(planMark(markNow.current.facts, localNow())) !== markNow.current.key) setClock((n) => n + 1); }, PLAN_TICK_MS);
+    const t = window.setInterval(() => {
+      const m = markNow.current, now = localNow();
+      if (markKey(planMark(m.facts, now)) !== m.key || markKey(planMark(m.smcFacts, now)) !== m.smcKey) setClock((n) => n + 1);
+    }, PLAN_TICK_MS);
     return () => window.clearInterval(t);
   }, []);
   const [head, setHead] = useState<{ last?: number; change?: number; pct?: number; basis?: string; closed?: string; error?: string }>({});
@@ -131,7 +149,7 @@ export default function PriceChart() {
     if (name === "clean") {
       setShowZones(false);
       setShowPlan(true);
-      const next: Layers = { bands: false, volume: false, vwap: false, liquidity: false, session: false, fib: "off" };
+      const next: Layers = { bands: false, volume: false, vwap: false, liquidity: false, session: false, structure: false, fib: "off" };
       setLayers(next);
       try {
         localStorage.setItem("nexus.chartZones", "off");
@@ -141,7 +159,7 @@ export default function PriceChart() {
     } else if (name === "structure") {
       setShowZones(true);
       setShowPlan(true);
-      const next: Layers = { bands: true, volume: true, vwap: false, liquidity: false, session: false, fib: "auto" };
+      const next: Layers = { bands: true, volume: true, vwap: false, liquidity: false, session: false, structure: false, fib: "auto" };
       setLayers(next);
       try {
         localStorage.setItem("nexus.chartZones", "on");
@@ -151,7 +169,7 @@ export default function PriceChart() {
     } else if (name === "full") {
       setShowZones(true);
       setShowPlan(true);
-      const next: Layers = { bands: true, volume: true, vwap: true, liquidity: true, session: true, fib: "on" };
+      const next: Layers = { bands: true, volume: true, vwap: true, liquidity: true, session: true, structure: true, fib: "on" };
       setLayers(next);
       try {
         localStorage.setItem("nexus.chartZones", "on");
@@ -201,13 +219,15 @@ export default function PriceChart() {
     candles.current.attachPrimitive(entryRef.current);
     layerZonesRef.current = new ZonesPrimitive();
     candles.current.attachPrimitive(layerZonesRef.current);
+    structureRef.current = new LinesPrimitive((x: number) => x.toFixed(2));
+    candles.current.attachPrimitive(structureRef.current);
     for (const [key, s] of Object.entries(LINE_STYLE) as [LineKey, (typeof LINE_STYLE)[LineKey]][]) {
       lines.current[key] = c.addLineSeries({ color: s.color, lineWidth: s.width, lineStyle: s.style, title: s.title, priceLineVisible: false, lastValueVisible: Boolean(s.title), crosshairMarkerVisible: false });
     }
     volume.current = c.addHistogramSeries({ priceFormat: { type: "volume" }, priceScaleId: "vol" });
     c.priceScale("vol").applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
     chart.current = c;
-    return () => { c.remove(); chart.current = null; zonesRef.current = null; entryRef.current = null; layerZonesRef.current = null; planLines.current = []; layerLines.current = []; lastLine.current = null; lines.current = {}; };
+    return () => { c.remove(); chart.current = null; zonesRef.current = null; entryRef.current = null; layerZonesRef.current = null; structureRef.current = null; planLines.current = []; layerLines.current = []; lastLine.current = null; lines.current = {}; };
   }, []);
 
   // The zones and the plan follow the Global Conclusion (refreshed every 60 s).
@@ -367,6 +387,15 @@ export default function PriceChart() {
     layerZonesRef.current?.setZones(zones);
   }, [plane, planeTf, layers.volume, layers.liquidity, layers.session, fibShown]);
 
+  // Structure: the view's BOS / CHoCH of this chart's timeframe (lib/smc.ts warRoomStructure), on the feed's own bars and
+  // prices (the view reads the same stored series as /api/ohlcv: same open times, same scale); dimmed while stale.
+  const structure = warRoomStructure(smcPoll.data, tf, bars, smcPoll.error);
+  const structureUsable = structure.state === "ok" || structure.state === "empty";
+  useEffect(() => {
+    const shown = layers.structure && structure.state === "ok" && smcMark.show;
+    structureRef.current?.setLines(shown ? structure.lines.map((l) => (smcMark.dim ? { ...l, alpha: (l.alpha ?? 0.95) * 0.5 } : l)) : []);
+  }, [smcPoll.data, smcPoll.error, tf, bars, layers.structure, smcMark.show, smcMark.dim]);
+
   // The note only when something was dropped: a clear decision's plan, or the zones.
   const planHidden = !mark.show && ((showPlan && !!chartPlan(strategy, engine)) || (showZones && (strategy?.key_levels?.candidates?.length ?? 0) > 0));
   const hiddenWhy = decisionPoll.replayed && decisionPoll.replayAt == null ? "the decision is a hub replay of unknown age (no read has answered yet)" : mark.note === "plan hidden: decision stale" ? "the decision's age is unknown or ahead of this clock" : "the decision's plan and zones are older than 2h";
@@ -374,16 +403,16 @@ export default function PriceChart() {
   const up = (head.change ?? 0) >= 0;
   const chip = (on: boolean) => clsx("rounded-md border px-2 py-1 text-[11px] font-semibold transition shrink-0", on ? "border-violet-400/40 bg-violet-400/10 text-violet-100" : "border-white/10 text-slate-500 hover:text-white");
   const fibNext: Record<Layers["fib"], Layers["fib"]> = { auto: "on", on: "off", off: "auto" };
-  const activePreset = (!showZones && !layers.bands && !layers.volume && !layers.vwap && !layers.liquidity && !layers.session && layers.fib === "off")
+  const activePreset = (!showZones && !layers.bands && !layers.volume && !layers.vwap && !layers.liquidity && !layers.session && !layers.structure && layers.fib === "off")
     ? "clean"
-    : (showZones && layers.bands && layers.volume && !layers.vwap && !layers.liquidity && !layers.session && layers.fib === "auto")
+    : (showZones && layers.bands && layers.volume && !layers.vwap && !layers.liquidity && !layers.session && !layers.structure && layers.fib === "auto")
     ? "structure"
-    : (showZones && layers.bands && layers.volume && layers.vwap && layers.liquidity && layers.session && layers.fib === "on")
+    : (showZones && layers.bands && layers.volume && layers.vwap && layers.liquidity && layers.session && layers.structure && layers.fib === "on")
     ? "full"
     : null;
   return (
     <Panel
-      title={<span className="flex items-baseline gap-3 normal-case tracking-normal"><span className="text-[13px] font-semibold text-slate-100">XAUUSD · OANDA</span>
+      title={<span className="flex items-baseline gap-3 normal-case tracking-normal"><span className="text-[13px] font-semibold text-slate-100">XAUUSD</span>
         {head.last != null && <span className="mono text-[20px] font-bold text-white">{head.last.toFixed(2)}</span>}
         {head.change != null && <span className={clsx("mono text-[12px]", up ? "text-bull" : "text-bear")}>{up ? "▲ +" : "▼ "}{head.change.toFixed(2)} ({up ? "+" : ""}{head.pct?.toFixed(2)}%)</span>}</span>}
       icon={<CandlestickChart className="h-4 w-4 text-amber-300" />}
@@ -410,7 +439,7 @@ export default function PriceChart() {
           <span className="text-[11px] font-medium text-muted">Preset</span>
           <button type="button" onClick={() => applyPreset("clean")} title="Candlesticks only: clear all indicator overlays" className={clsx("rounded-sm px-1.5 py-0.5 text-[10px] font-medium transition", activePreset === "clean" ? "border border-cyan-400/40 bg-cyan-400/20 text-cyan-200" : "text-slate-400 hover:bg-white/5 hover:text-white")}>Clean</button>
           <button type="button" onClick={() => applyPreset("structure")} title="Standard confluence: Zones, Bands, Volume" className={clsx("rounded-sm px-1.5 py-0.5 text-[10px] font-medium transition", activePreset === "structure" ? "border border-cyan-400/40 bg-cyan-400/20 text-cyan-200" : "text-slate-400 hover:bg-white/5 hover:text-white")}>Structure</button>
-          <button type="button" onClick={() => applyPreset("full")} title="Full confluence: Zones, Bands, Volume, Fib, VWAP, Liquidity, Session" className={clsx("rounded-sm px-1.5 py-0.5 text-[10px] font-medium transition", activePreset === "full" ? "border border-cyan-400/40 bg-cyan-400/20 text-cyan-200" : "text-slate-400 hover:bg-white/5 hover:text-white")}>Full</button>
+          <button type="button" onClick={() => applyPreset("full")} title="Full confluence: Zones, Bands, Volume, Fib, VWAP, Liquidity, Session, Structure" className={clsx("rounded-sm px-1.5 py-0.5 text-[10px] font-medium transition", activePreset === "full" ? "border border-cyan-400/40 bg-cyan-400/20 text-cyan-200" : "text-slate-400 hover:bg-white/5 hover:text-white")}>Full</button>
         </div>
         <button type="button" aria-pressed={showZones} title="Key Level Agent zones and the strategy plan" className={chip(showZones)}
           onClick={() => setShowZones((v) => { try { localStorage.setItem("nexus.chartZones", v ? "off" : "on"); } catch { /* per-viewer convenience only */ } return !v; })}>Zones</button>
@@ -420,6 +449,9 @@ export default function PriceChart() {
         <button type="button" aria-pressed={layers.vwap} disabled={!vwapAllowed} title={vwapAllowed ? "Session VWAP" : "VWAP is for the 5m to 1H charts"} className={clsx(chip(layers.vwap && vwapAllowed), !vwapAllowed && "opacity-40")} onClick={() => setLayer("vwap", !layers.vwap)}>VWAP</button>
         <button type="button" aria-pressed={layers.liquidity} title="Whale zones, FVG targets, QM and RBS/SBR" className={chip(layers.liquidity)} onClick={() => setLayer("liquidity", !layers.liquidity)}>Liquidity</button>
         <button type="button" aria-pressed={layers.session} title="True day, week and month opens" className={chip(layers.session)} onClick={() => setLayer("session", !layers.session)}>Session</button>
+        <button type="button" aria-pressed={layers.structure} disabled={!structureUsable} data-layer="structure" data-structure={structure.state}
+          title={smcMark.dim && structureUsable ? `${structure.title}${smcMark.suffix}` : structure.title}
+          className={clsx(chip(layers.structure && structureUsable), !structureUsable && "opacity-40")} onClick={() => setLayer("structure", !layers.structure)}>Structure</button>
       </div>
       <div className="relative pt-4">
         {/* Every price on this chart is the feed's (the broker feed's MT5 bars under the series id OANDA:XAUUSD), its times GMT+7 (the EZ1 mockup). */}

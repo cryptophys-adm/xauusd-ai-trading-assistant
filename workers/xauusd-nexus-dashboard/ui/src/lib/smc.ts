@@ -7,7 +7,7 @@ import type { IntelBar, IntelMarker } from "../components/IntelChart";
 import type { ChartLine } from "./lines-primitive";
 import type { ChartZone, ZoneVol } from "./zones-primitive";
 import { T } from "./tokens";
-import { arr, num, obj, price, priceRange, str, type ChartTf } from "./intel";
+import { CHART_TF_LABEL, arr, num, obj, price, priceRange, str, type ChartTf } from "./intel";
 
 export const SMC_SCHEMA = "cryptophys.smc-structure-view.v1";
 
@@ -371,4 +371,37 @@ export function readingFacts(r: any): { k: string; v: string }[] {
     { k: "Intact EQH / EQL", v: `${num(r?.active_eqh_count) ? r.active_eqh_count : 0} / ${num(r?.active_eql_count) ? r.active_eql_count : 0}` },
     { k: "Nearest OB / FVG", v: `${num(r?.nearest_ob_atr) ? `${r.nearest_ob_atr.toFixed(2)} ATR` : "—"} / ${num(r?.nearest_fvg_atr) ? `${r.nearest_fvg_atr.toFixed(2)} ATR` : "—"}` }
   ];
+}
+
+/**
+ * The War Room chart's timeframes (components/PriceChart.tsx) and the view's chart each one reads (owner 2026-12-13): the
+ * chart's own timeframe, never another one's.
+ */
+export const WAR_ROOM_SMC_TF: Readonly<Record<string, ChartTf>> = { M5: "5", M15: "15", H1: "60", H4: "240", D1: "D" };
+
+/**
+ * The War Room chart's Structure layer: `state` "ok" or "empty" leaves the chip usable; "unread", "off", "missing" and
+ * "error" disable it, with `title` saying why. `lines` are what the chart draws (none unless "ok").
+ */
+export type WarStructure = { state: "unread" | "off" | "missing" | "error" | "empty" | "ok"; title: string; lines: ChartLine[] };
+
+/**
+ * Pure: the War Room chart's Structure layer (owner 2026-12-13: "Tambahkan market structure di war room chart") over the
+ * Market structure page's read: only the view's structure layer, i.e. the newest BOS / CHoCH breaks from pivot to break
+ * as that page draws them (buildSmcOverlays), of the chart's own timeframe. Never OB, FVG, EQH/EQL, P/E/D or sweeps (the
+ * Liquidity layer covers that ground). Null-safe: no read yet, a failed read, intel views off, no view, an error answer
+ * and SMC off each draw nothing.
+ */
+export function warRoomStructure(d: any, chartTf: string, bars: IntelBar[], error?: string | null): WarStructure {
+  const none = (state: WarStructure["state"], title: string): WarStructure => ({ state, title, lines: [] });
+  if (d == null) return error ? none("error", `Structure: the read failed (${error})`) : none("unread", "Structure: not read yet");
+  if (smcIntelOff(d)) return none("off", "Structure: intel views are off");
+  if (d?.status === "not_found") return none("missing", "Structure: no structure view yet");
+  if (!smcReady(d)) return none("error", "Structure: the structure view answered an error");
+  if (smcMode(d) === "off") return none("off", "Structure: market structure is off");
+  const tf = WAR_ROOM_SMC_TF[chartTf];
+  const label = tf ? CHART_TF_LABEL[tf] : chartTf;
+  const ch = tf ? obj(d?.charts)?.[tf] : null;
+  const lines = ch ? buildSmcOverlays(ch, ["structure"], bars).lines : [];
+  return lines.length ? { state: "ok", title: `Structure: the newest BOS / CHoCH breaks of the ${label} chart, pivot to break`, lines } : none("empty", `Structure: no BOS / CHoCH on the ${label} chart`);
 }
