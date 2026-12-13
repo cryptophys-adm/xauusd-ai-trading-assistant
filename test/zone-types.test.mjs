@@ -62,6 +62,11 @@ const touchBars = (backs, { low = 3990, high = 3992, end = Date.parse(CLOSE) } =
   return { open_time: new Date(end - (41 - i) * M15).toISOString(), open: inside ? low + 0.5 : 4010, high: inside ? high - 0.5 : 4011, low: inside ? low + 0.5 : 4009, close: inside ? low + 0.5 : 4010 };
 });
 
+// Council doctrine dedup + Step A (owner 2026-12-13, "bangun opsi a"): re-pinned. The council's evidence no longer repeats
+// context.doctrine (the system message keeps it, byte for byte) and the record gains decision.council_prompt; nothing else moved
+// (test/council-prompt.test.mjs CP-2 proves the two differences are the only ones).
+const Z0_9_PIN = "ddc82d9aaeca4668a79ccf8bbeaca452d36a4f3e95a3cf76645da96f22264a64";
+
 test("Z0-1 the constants: the Key Level Agent's timeframe weights, the strategy's trend lean, ZONE_NEED and the switch", () => {
   assert.deepEqual(ZONE_TF_WEIGHT, TF_WEIGHT);
   assert.equal(ZONE_TREND_LEAN, se.STRATEGY_PARAMS.lean);
@@ -172,7 +177,7 @@ test("Z0-9 KEY_LEVEL_ZONE_TYPES off: the strategy, guardrails, decision record, 
   // SW1b (2026-12-06, owner: "kompromikan sebagai witness dan evidencenya di fundamental"): re-pinned again. MACRO is the macro room and the dollar and yields in one witness at both weights: the record holds one MACRO card with its parts instead of two cards, and where the dollar and yields do not count the room carries 0.0552, which moves the quorum and what reads it; and every record carries `witness_rule` "sw1b" with the mode evidence's rule version ending +witness_rule@sw1b (the owner: "Restart"); see test/macro-witness.test.mjs.
   // SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
   // quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
-  assert.equal(sha(rest), "2f41fbb3e30e9e6e38270065aecebeb7994cb65b7d64a7d0308da5afa1255af8");
+  assert.equal(sha(rest), Z0_9_PIN);
   assert.deepEqual(z0Keys(rest), [], "off removes every typed field");
   const cols = run.DB.raw.prepare("SELECT entry_zone_type, stop_zone_type, tp1_zone_type, opposing_room_atr FROM plan_setups").all();
   assert.ok(cols.length >= 1 && cols.every((c) => Object.values(c).every((v) => v === null)), "the zone columns stay NULL");
@@ -490,7 +495,7 @@ test("Z1a-6 KEY_LEVEL_ZONE_TYPES off with Prophet zones in the planes: main's ou
   // SW1b (2026-12-06, owner: "kompromikan sebagai witness dan evidencenya di fundamental"): re-pinned again. MACRO is the macro room and the dollar and yields in one witness at both weights: the record holds one MACRO card with its parts instead of two cards, and where the dollar and yields do not count the room carries 0.0552, which moves the quorum and what reads it; and every record carries `witness_rule` "sw1b" with the mode evidence's rule version ending +witness_rule@sw1b (the owner: "Restart"); see test/macro-witness.test.mjs.
   // SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
   // quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
-  assert.equal(sha(rest), "2f41fbb3e30e9e6e38270065aecebeb7994cb65b7d64a7d0308da5afa1255af8");
+  assert.equal(sha(rest), Z0_9_PIN);
   assert.deepEqual(z0Keys(rest), []);
 });
 
@@ -687,7 +692,7 @@ test("Z1b-6 the scenario: gmi_ob off is Z1a's record and everything downstream; 
   // SW1b (2026-12-06, owner: "kompromikan sebagai witness dan evidencenya di fundamental"): re-pinned again. MACRO is the macro room and the dollar and yields in one witness at both weights: the record holds one MACRO card with its parts instead of two cards, and where the dollar and yields do not count the room carries 0.0552, which moves the quorum and what reads it; and every record carries `witness_rule` "sw1b" with the mode evidence's rule version ending +witness_rule@sw1b (the owner: "Restart"); see test/macro-witness.test.mjs.
   // SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
   // quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
-  assert.equal(sha(rest), "2f41fbb3e30e9e6e38270065aecebeb7994cb65b7d64a7d0308da5afa1255af8", "KEY_LEVEL_ZONE_TYPES off: main's output");
+  assert.equal(sha(rest), Z0_9_PIN, "KEY_LEVEL_ZONE_TYPES off: main's output");
   const on = await zoneScenario(mods, { db: d1, kv, aegis: true });
   assert.deepEqual(strip(on.record), typesOff.record);
   for (const side of ["long", "short"]) assert.equal(JSON.stringify(on.guards[side].checks), JSON.stringify(typesOff.guards[side].checks), `${side} checks`);

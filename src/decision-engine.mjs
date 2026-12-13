@@ -1149,8 +1149,64 @@ export function councilMessages(evidence, { learned = null } = {}) {
   ].join(" ") + doctrineSnippet;
   return [
     { role: "system", content: system },
-    { role: "user", content: `EVIDENCE:\n${JSON.stringify(evidence)}` }
+    { role: "user", content: `EVIDENCE:\n${JSON.stringify(councilEvidenceForPrompt(evidence))}` }
   ];
+}
+
+/**
+ * Pure (owner 2026-12-13, "bangun opsi a"): the evidence as the council's user message carries it, without
+ * context.doctrine. The doctrine is already in the system message, word for word (councilMessages appends it), so the
+ * evidence no longer sends it a second time (about 1.5k tokens a call). Every other key, and the key order, as before.
+ */
+export function councilEvidenceForPrompt(evidence) {
+  if (!evidence?.context || typeof evidence.context !== "object" || !("doctrine" in evidence.context)) return evidence;
+  const { doctrine: _doctrine, ...context } = evidence.context;
+  return { ...evidence, context };
+}
+
+/** The council prompt accounting's version (decision.council_prompt). */
+export const COUNCIL_PROMPT_ACCOUNTING_VERSION = "council-prompt.v1";
+const fnv1a32 = (text) => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(16).padStart(8, "0");
+};
+// Characters per token, measured with the o200k tokenizer on the council's own prompt (2026-12-13): prose about 4.5,
+// the evidence JSON about 3.2. Estimates only; the model's own counts per call are in `attempts`.
+const PROSE_CHARS_PER_TOKEN = 4.5, JSON_CHARS_PER_TOKEN = 3.2;
+const estProse = (n) => Math.round(n / PROSE_CHARS_PER_TOKEN), estJson = (n) => Math.round(n / JSON_CHARS_PER_TOKEN);
+
+/**
+ * Pure (Step A, record only; owner 2026-12-13): the council prompt's size per block, for decision.council_prompt. Chars
+ * and estimated tokens for the system message (its static instructions, the doctrine, the learned notes) and each
+ * top-level evidence block, and a hash of the evidence message. Price-free (lengths and a hash only); nothing reads it
+ * for a decision.
+ */
+export function councilPromptAccounting(evidence, messages, { learned = null } = {}) {
+  const system = String(messages?.[0]?.content ?? ""), user = String(messages?.[1]?.content ?? "");
+  const doctrine = evidence?.context?.doctrine ? String(evidence.context.doctrine) : "";
+  const learnedText = learned ? String(learned) : "";
+  const staticChars = Math.max(0, system.length - (doctrine ? doctrine.length + 2 : 0) - (learnedText ? learnedText.length + 2 : 0));
+  const ev = councilEvidenceForPrompt(evidence) ?? {};
+  const blocks = {};
+  for (const [k, v] of Object.entries(ev)) {
+    if (v === undefined) continue;
+    const chars = JSON.stringify(v).length;
+    blocks[k] = { chars, est_tokens: estJson(chars) };
+  }
+  return {
+    version: COUNCIL_PROMPT_ACCOUNTING_VERSION,
+    evidence_hash: fnv1a32(user),
+    system: {
+      chars: system.length, est_tokens: estProse(system.length),
+      static: { chars: staticChars, est_tokens: estProse(staticChars) },
+      doctrine: { chars: doctrine.length, est_tokens: estProse(doctrine.length) },
+      learned: { chars: learnedText.length, est_tokens: estProse(learnedText.length) }
+    },
+    evidence: { chars: user.length, est_tokens: estJson(user.length), blocks },
+    est_tokens: estProse(system.length) + estJson(user.length),
+    attempts: []
+  };
 }
 
 /**
@@ -2389,6 +2445,8 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     ...(summaryPlanNote(text.summary, d.trade) ? { summary_plan_note: summaryPlanNote(text.summary, d.trade) } : {}),
     // CR1 (src/council-conf-retry.mjs): only when the council was re-asked for a missing-confidence WAIT ({ first, second }).
     ...(council?.conf_retry ? { conf_retry: council.conf_retry } : {}),
+    // Step A (owner 2026-12-13, record only): the council prompt's size per block and each attempt's metered tokens.
+    ...(council?.prompt_accounting ? { council_prompt: council.prompt_accounting } : {}),
     // SV1b: only a BUY or SELL that trades because A6 or A7 lifted a classic veto ({ rule, old_detail }, words only).
     ...(d.veto_softened ? { veto_softened: d.veto_softened } : {}),
     // RM1b: only a BUY or SELL that trades on a side whose room check was waived ({ corridor, broke_at, trend }; ATR, words).
@@ -2504,8 +2562,13 @@ export async function askCouncil(env, evidence, { clock = () => Date.now(), dead
   const closeMs = Date.parse(evidence?.bar_close ?? "");
   const learned = Number.isFinite(closeMs) && learnedKnowledgeEnabled(env) ? learnedBlock(env, { agent: COUNCIL_AGENT, chart: "15", session: sessionOf(closeMs), pack: await effectiveLearnedPack(env) }) : null;
   const base = councilMessages(evidence, { learned });
+  // Step A (record only): the prompt's size per block and each attempt's metered tokens (decision.council_prompt).
+  let accounting = null;
+  try { accounting = councilPromptAccounting(evidence, base, { learned }); } catch { accounting = null; }
+  const logAttempt = (kind, r) => { if (accounting) accounting.attempts.push({ kind, status: r?.status ?? null, usage_tokens: r?.usage_tokens ?? null, calls: r?.calls ?? null }); };
   // The first request's messages, for the shadow calls (Claude shadow): not enumerable, never stored.
-  const withMessages = (r) => Object.defineProperty(r, "messages", { value: base, enumerable: false });
+  const withMessages = (r) => Object.defineProperty(accounting ? { ...r, prompt_accounting: accounting } : r, "messages", { value: base, enumerable: false });
+  let kind = "first";
   let messages = base;
   let errors = [];
   let maxTokens = COUNCIL_MAX_TOKENS;
@@ -2514,6 +2577,7 @@ export async function askCouncil(env, evidence, { clock = () => Date.now(), dead
   let last = null;
   for (let attempt = 0; attempt < 4; attempt++) {
     const r = await callBusModel(env, { messages, schemaName: "decision_council", schema: COUNCIL_JSON_SCHEMA, maxTokens, effort: "low", deadline, clock, runState, role: "moderator", skipPrimary });
+    logAttempt(kind, r);
     if (r.status !== "answered") return withMessages({ answer: null, reason: r.status === "budget_exhausted" ? "out of time" : `model failed: ${clip(r.error, 120)}`, errors, model: r.model ?? null });
     last = r;
     const obj = r.obj && typeof r.obj === "object" ? { ...r.obj } : null;
@@ -2526,6 +2590,7 @@ export async function askCouncil(env, evidence, { clock = () => Date.now(), dead
         let second = null, r2nd = null;
         try {
           r2nd = await callBusModel(env, { messages: again, schemaName: "decision_council", schema: COUNCIL_JSON_SCHEMA, maxTokens, effort: "low", deadline, clock, runState, role: "moderator", skipPrimary });
+          logAttempt("conf_retry", r2nd);
           const o2 = r2nd?.status === "answered" && r2nd.obj && typeof r2nd.obj === "object" ? { ...r2nd.obj } : null;
           if (o2 && !r2nd.truncated && validateCouncil(o2).valid) second = o2;
         } catch { second = null; }
@@ -2538,17 +2603,17 @@ export async function askCouncil(env, evidence, { clock = () => Date.now(), dead
     errors = v.errors;
     const timeLeft = deadline - clock() > COUNCIL_RETRY_MIN_MS;
     if (r.truncated && !briefed && timeLeft) {
-      briefed = true; maxTokens = COUNCIL_MAX_TOKENS * 2;
+      briefed = true; maxTokens = COUNCIL_MAX_TOKENS * 2; kind = "brief";
       messages = [...base.slice(0, -1), { ...base.at(-1), content: `${base.at(-1)?.content ?? ""}\n\n${COUNCIL_BRIEF_NOTE}` }];
       continue;
     }
     if (!r.truncated && !corrected && onlyNaturalLanguageErrors(v.errors)) {
-      corrected = true;
+      corrected = true; kind = "correction";
       messages = [...messages, { role: "assistant", content: clip(r.text, 4000) }, { role: "user", content: NATURAL_LANGUAGE_CORRECTION }];
       continue;
     }
     if (!fellBack && !r.fallback_used && timeLeft) {
-      fellBack = true; skipPrimary = `${r.truncated ? "answer cut off" : `invalid_output (${v.errors.slice(0, 4).join(", ")})`}`;
+      fellBack = true; kind = "fallback"; skipPrimary = `${r.truncated ? "answer cut off" : `invalid_output (${v.errors.slice(0, 4).join(", ")})`}`;
       messages = base; maxTokens = COUNCIL_MAX_TOKENS;
       continue;
     }

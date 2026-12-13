@@ -2,7 +2,7 @@
   "scenarios": {
     "buy": {
       "result": "0b814994d54be2c93edcb06479a26751c29edbea18be6abfc22b237c18c43e1d",
-      "decisions": "4324295b27425abd10ed41e486478ab7216304238929c74b1fbe63ba4b874c4a",
+      "decisions": "bf94894e9be5788f170606d8eec818f921b631f1a23ea6d6a6a2fe38f934818a",
       "plans": "d458986393164672adf17ff094b7ddb1e09be68e423ff9b07cda2ac75161c836",
       "plan_rows": 2,
       "learn": "ddab50a84c45c10157d483c04d378c6ae6e9e097ac37dc39ed0201e3b2f96a99",
@@ -14,7 +14,7 @@
     },
     "buy-arena-off": {
       "result": "0b814994d54be2c93edcb06479a26751c29edbea18be6abfc22b237c18c43e1d",
-      "decisions": "4324295b27425abd10ed41e486478ab7216304238929c74b1fbe63ba4b874c4a",
+      "decisions": "bf94894e9be5788f170606d8eec818f921b631f1a23ea6d6a6a2fe38f934818a",
       "plans": "d458986393164672adf17ff094b7ddb1e09be68e423ff9b07cda2ac75161c836",
       "plan_rows": 2,
       "learn": "ddab50a84c45c10157d483c04d378c6ae6e9e097ac37dc39ed0201e3b2f96a99",
@@ -26,7 +26,7 @@
     },
     "wait": {
       "result": "4af26c29b857d9036f9e155552e3437675cc29d0116be9a8160c388f56ee41b8",
-      "decisions": "0a4b8bf4e99767d1d4c4c051c25d4b6db00033634edac43d58e32f8138b72526",
+      "decisions": "6af65eb8468800c9fc401122ac8c0ddca7dae1833078c1c13016325d5eac3664",
       "plans": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "plan_rows": 0,
       "learn": "3010217fe724ed621cb6fa5bbcabd4005acfd66d0bddd8f08f29c38c08ff1b3e",
@@ -48,7 +48,7 @@
     },
     "asked": {
       "result": "3ef9ffc4fa4e0c951efc1b56de7c60afc5f847850c6f4da551b25c111e1c1085",
-      "decisions": "879dc7ac09cb70385bcb68b16fa016e87834e1d93feff46b300ab7378181a5b9",
+      "decisions": "03fea2abd417574080616720366ca38ae733f8eb90cf3eeed7ceb7188de8b963",
       "plans": "72ea5533f0232a536120b223f9b66d1007f1dfa8b2af88700897d1d8ee82da44",
       "plan_rows": 3,
       "learn": "552e07f5ac4a1903f939f50c405599342877c8fdb8c6299c044e3fda66b24eed",
@@ -60,7 +60,7 @@
     },
     "scalp": {
       "result": "0b814994d54be2c93edcb06479a26751c29edbea18be6abfc22b237c18c43e1d",
-      "decisions": "0e0b64a503fc75871f4fbf5bc2f812397ae2380636f6f0f78353c6ba18c10bb3",
+      "decisions": "0622804ea79db5512c2c234f4a04f861d1e7635365ec4151772bdbb6d394eefb",
       "plans": "d05a8fd5b673640bbf2ddfe1c234ce3ffa05fe7a31b1f4e283395c98518a86a5",
       "plan_rows": 2,
       "learn": "ddab50a84c45c10157d483c04d378c6ae6e9e097ac37dc39ed0201e3b2f96a99",
@@ -72,7 +72,7 @@
     },
     "trend": {
       "result": "0b814994d54be2c93edcb06479a26751c29edbea18be6abfc22b237c18c43e1d",
-      "decisions": "839e292792c9da46dfe5c20f29faca8231ea2139b06694e67b9c33fbaf99ae5f",
+      "decisions": "54c62e58ab03a1a60c39ca76a2d36cf53a58ea9cbcd86a7c18a86a3cad21d4cd",
       "plans": "d20e74365085b06572bf035d273b4b6771be70749a6e9b65a5d848083d2a36f7",
       "plan_rows": 1,
       "learn": "788ea6beeaa900f00dd7946ed47ed41cbe6c26d5566979be0881262963baf412",
@@ -84,7 +84,7 @@
     },
     "shadow-off": {
       "result": "0b814994d54be2c93edcb06479a26751c29edbea18be6abfc22b237c18c43e1d",
-      "decisions": "4324295b27425abd10ed41e486478ab7216304238929c74b1fbe63ba4b874c4a",
+      "decisions": "bf94894e9be5788f170606d8eec818f921b631f1a23ea6d6a6a2fe38f934818a",
       "plans": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "plan_rows": 0,
       "learn": "8c845ace73a3a94b465acc69f5933b33d3203bd2d7ce5d3422bc4d07c25b6987",
