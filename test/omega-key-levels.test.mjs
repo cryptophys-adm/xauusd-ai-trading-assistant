@@ -42,7 +42,8 @@ test("K3. the Omega chart draws each zone as a transparent block, never a line, 
   assert.match(omega, /\$\{num\(z\.low, digits\)\}–\$\{num\(z\.high, digits\)\}/, "the label carries the zone's price range");
   assert.doesNotMatch(omega, /addLine\(z\.(high|low)/, "no zone is a price line");
   assert.doesNotMatch(omega, /LargeDashed/);
-  assert.match(omega, /on feed prices \(OANDA\); broker prices may differ/);
+  assert.match(omega, /on feed prices; broker prices may differ/);
+  assert.doesNotMatch(omega, /\(OANDA\)/, "no venue named (owner rule)");
   assert.match(omega, /keyZones, showKeyLevels, digits\]\);/, "the blocks redraw when the zones, the toggle or the digits change");
 });
 
