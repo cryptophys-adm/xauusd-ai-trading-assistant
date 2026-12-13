@@ -154,3 +154,20 @@ test("QD-5 on: the mapped room cards' weights scaled, the rest unchanged, the qu
   const off0 = await bare({ ans, sw: "off" }), on0 = await bare({ ans, sw: "on" });
   assert.deepEqual([on0.stored, on0.signal, on0.intents, on0.prompts], [off0.stored, off0.signal, off0.intents, off0.prompts]);
 });
+
+test("QD-6 only stance_bias_conflict weighs: high order_wording / calibration_talk with 0 conflicts gives factor 1 (no card); stuck on STRATEGY is context only", () => {
+  const compliance = { agents: [
+    { chart: "15", agent: "loud", messages: 10, violations: 18, rate_per_100: 180, by_check: { order_wording: { count: 9 }, calibration_talk: { count: 6 }, natural_language: { count: 2 }, data_scope: { count: 1 } } },
+    { chart: "15", agent: "quiet", messages: 10, rate_per_100: 0, by_check: {} },
+    { chart: "60", agent: "loud", messages: 5, rate_per_100: 100, by_check: { order_wording: { count: 5 }, stance_bias_conflict: { count: 0 } } }
+  ] };
+  assert.equal(qd.conflictRate(compliance.agents[0]), 0);
+  const f = qd.quorumDiscountFactors({ compliance });
+  assert.deepEqual(f.cards, {}, "no room card is discounted: every factor stays 1");
+  assert.deepEqual(f.unmapped, []);
+  // The owner ("stuck tetap STRATEGY saja"): an open stuck source zeroes STRATEGY in the stamp, which counts: false (SW1).
+  const g = qd.quorumDiscountFactors({ compliance, stuck: [{ field: "gmi_v12_70.trend", status: "open" }] });
+  assert.deepEqual(Object.keys(g.cards), ["STRATEGY"]);
+  const stamp = qd.quorumDiscountStamp({ mode: "record", factors: g, cards: [{ key: "STRATEGY", weight: 0.07, quorum: false }, { key: "M15", weight: 0.11 }] });
+  assert.deepEqual(stamp.cards.map((c) => [c.key, c.factor, c.counts]), [["STRATEGY", 0, false]]);
+});
