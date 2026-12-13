@@ -175,7 +175,7 @@ test("AMDTFUI-7 the render check registers the tab views, each rendered from its
   assert.match(entry, /const amdTfView = \(tf0: "5" \| "15" \| "60" \| "240" \| "D"\) => \(\{ d \}: \{ d: any \}\) => <AmdView d=\{d\} agents=\{orbAgents\} tf0=\{tf0\} \/>;/);
 });
 
-test("AMDTFUI-8 house rules: no hex colour, no palette green/red, no issue-hash in lib/intel.ts comments (LQ11); Zones.tsx untouched; no AMD or SMC card on a room page", () => {
+test("AMDTFUI-8 house rules: no hex colour, no palette green/red, no issue-hash in lib/intel.ts comments (LQ11); Zones.tsx untouched; no AMD or SMC card on a room page (the War Room chart's Structure layer the one SMC read)", () => {
   for (const f of ["pages/Amd.tsx", "components/TfTabs.tsx", "lib/intel.ts"]) {
     const s = src(f);
     // Amd.tsx's older comments cite issues as "#755"; a colour is a quoted hex.
@@ -184,11 +184,21 @@ test("AMDTFUI-8 house rules: no hex colour, no palette green/red, no issue-hash 
   }
   assert.doesNotMatch(src("lib/intel.ts"), /#[0-9a-fA-F]{3,6}\b/, "LQ11");
   for (const f of ["pages/Amd.tsx", "components/TfTabs.tsx"]) assert.doesNotMatch(src(f), /pages\/Zones|from "\.\/Zones"/);
-  // The rooms (War Room and its panels) read no AMD or SMC view: the tabs live on the two Intelligence pages only.
+  // The rooms (War Room and its panels) read no AMD view, and no SMC view but one: the tabs live on the two Intelligence pages.
+  // The owner's War Room Structure layer (13 Dec) is the one exception: the chart reads the SMC view through SMC_READS
+  // for its BOS / CHoCH lines only, pinned in nexus-war-room-structure.test.mjs (WS4).
   const pages = readdirSync(new URL("../workers/xauusd-nexus-dashboard/ui/src/pages/", import.meta.url)).filter((f) => f.endsWith(".tsx"));
   const comps = readdirSync(new URL("../workers/xauusd-nexus-dashboard/ui/src/components/", import.meta.url)).filter((f) => f.endsWith(".tsx"));
-  const readers = [...pages.map((f) => `pages/${f}`), ...comps.map((f) => `components/${f}`)].filter((f) => /AMD_READS|SMC_READS|\/api\/amd|\/api\/smc-structure/.test(src(f)));
-  assert.deepEqual(readers.sort(), ["pages/Amd.tsx", "pages/Structure.tsx"]);
+  const files = [...pages.map((f) => `pages/${f}`), ...comps.map((f) => `components/${f}`)];
+  const readers = files.filter((f) => /AMD_READS|SMC_READS|\/api\/amd|\/api\/smc-structure/.test(src(f)));
+  assert.deepEqual(readers.sort(), ["components/PriceChart.tsx", "pages/Amd.tsx", "pages/Structure.tsx"]);
+  const amdReaders = files.filter((f) => /AMD_READS|\/api\/amd/.test(src(f)));
+  assert.deepEqual(amdReaders.sort(), ["pages/Amd.tsx"], "no room reads the AMD view");
+  const chart = src("components/PriceChart.tsx");
+  const chartCode = chart.replace(/\/\*[\s\S]*?\*\//g, "").split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n");
+  assert.doesNotMatch(chartCode, /\/api\/smc-structure|AMD_READS/, "the chart reads the SMC view only through SMC_READS");
+  assert.match(chartCode, /const smcPoll = usePoll\(\(\) => intelGet\(SMC_READS, "smc"\), SMC_READS\.smc\.everyMs\);/);
+  assert.equal((chartCode.match(/SMC_READS/g) ?? []).length, 3, "the import and one usePoll(intelGet(SMC_READS, \"smc\"), SMC_READS.smc.everyMs)");
 });
 
 test("AMDTFUI-9 P/E/D on every chart, 5m included: three labelled display bands from the server (high, mid, low, each ±5% of the range), from the swing range's first bar; the chip on by default; 15m stays the default tab", { skip: NO_UI_DEPS }, async () => {
