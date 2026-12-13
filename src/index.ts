@@ -3591,7 +3591,9 @@ export default {
             "Set prices to null without exact price evidence. Never imply automatic execution."
           ]),
           maxTokens: MAX_TOKENS.reasoner,
-          effort: "medium"
+          effort: "medium",
+          // Metered like every other call (the preview D1's ai_usage_daily), so the preview's spend is complete.
+          meter: env.DB ? { db: env.DB, source: "preview_reasoner_probe" } : null
         });
         const text = extractText(result);
         return json({ status: "ok", model: env.AI_MODEL_REASONER, request_form: variant, latency_ms: Date.now() - t0, decision: parseDecision(text), text: text.slice(0, 600) });

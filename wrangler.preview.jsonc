@@ -51,12 +51,26 @@
     // news calls, 10 live-room calls and 3 HUD calls: the caps allow ~15 runs an hour and still
     // fail closed on a runaway. Production keeps its own, lower caps in wrangler.jsonc.
     "MULTI_AGENT_MAX_CALLS_PER_HOUR": "150",
-    // Per-role models (owner decision 2026-11-07): room agents on gemma-4 (thinking off),
-    // moderators and the News Daily TLDR on gpt-oss-120b; each role with its own fallback.
+    // Per-role models (owner decision 2026-11-07): room agents on gemma-4 (thinking off); each role with its own fallback.
+    // Preview AI cost (owner 2026-12-13 via the orchestrator, option E): the moderator role (the decision council, the
+    // room conclusions, the News Daily TLDR) runs on gemma-4 here, not gpt-oss-120b. preview-e2e still exercises the
+    // real path on a real model; production keeps gpt-oss-120b (wrangler.jsonc and the code default). The preview's
+    // gpt-oss-120b calls were ~0.7M neurons per 30 days (test/preview-ai-cost.test.mjs pins this).
     "ROOM_AGENT_MODEL": "@cf/google/gemma-4-26b-a4b-it",
     "ROOM_AGENT_FALLBACK_MODEL": "@cf/openai/gpt-oss-20b",
-    "MODERATOR_MODEL": "@cf/openai/gpt-oss-120b",
-    "MODERATOR_FALLBACK_MODEL": "@cf/google/gemma-4-26b-a4b-it",
+    "MODERATOR_MODEL": "@cf/google/gemma-4-26b-a4b-it",
+    "MODERATOR_FALLBACK_MODEL": "@cf/openai/gpt-oss-20b",
+    // Every shadow that calls a model is off in the preview, explicitly (matching production or stricter): the shadow
+    // kill switch, the metric arm, the learned-note arm, the news comparison, the shadow model router and the provider
+    // router (the Claude shadows were removed with Anthropic on 2026-12-14). preview-e2e asserts none of them.
+    "SHADOW_MODE": "off",
+    "METRIC_SHADOW": "off",
+    "METRIC_REBUTTAL": "off",
+    "SHADOW_KNOWLEDGE_ENABLED": "false",
+    "NEWS_SHADOW_COMPARE": "off",
+    "SHADOW_MODEL_ROUTER": "off",
+    "ROUTER_DECISION": "off",
+    "ROUTER_TEXT": "off",
     "LIVE_ROOM_ENABLED": "true",
     "LIVE_ROOM_MAX_CALLS_PER_HOUR": "150",
     // Live War Room 15m (owner decision 2026-11-05): every agent opens on the bus, debates for at

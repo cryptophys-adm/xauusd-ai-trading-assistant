@@ -32,7 +32,10 @@ export function tradeFor(side: string, plan: any, choice?: { entryType?: string;
 export const MODE_THRESHOLDS: Readonly<Record<string, { quorum_min: number; min_rrr: number; lean: number }>>;
 export function modeThresholds(mode: unknown): { mode: string; quorum_min: number; min_rrr: number; lean: number };
 export function councilEvidence(input: { barClose: string; cards: any[]; quorum: any; guards: any; context?: any }): Record<string, any>;
-export function councilMessages(evidence: unknown): { role: string; content: string }[];
+export function councilMessages(evidence: unknown, options?: { learned?: string | null }): { role: string; content: string }[];
+export function councilEvidenceForPrompt<T>(evidence: T): T;
+export const COUNCIL_PROMPT_ACCOUNTING_VERSION: string;
+export function councilPromptAccounting(evidence: unknown, messages: { role: string; content: string }[], options?: { learned?: string | null }): Record<string, any>;
 // Z2: the council's sentence on the owner's demand and supply priority, and the record's zone_blocked.
 export const ZONE_PRIORITY_PROMPT: string;
 // Z2b: a side's agent plans as execution copies aimed by zone type (src/zone-types.mjs zoneAimHeld), or the plans themselves while inert.
