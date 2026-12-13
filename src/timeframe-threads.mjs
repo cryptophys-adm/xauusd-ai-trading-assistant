@@ -54,7 +54,6 @@ import { gateShadowTurns } from "./shadow-switch.mjs";
 import { metricMenu } from "./metric-shadow.mjs";
 import { roomWeighting } from "./weighting.mjs";
 import { shadowKnowledgeEnabled, shadowItems, planShadowCalls, runShadowCalls } from "./shadow-knowledge.mjs";
-import { claudeShadowEnabled, runClaudeShadow, runClaudeOpeningShadows, claudeLiveOf } from "./claude-shadow.mjs";
 import { learnedBlock, learnedPackInfo, learnedKnowledgeEnabled } from "./learned-knowledge.mjs";
 import { effectiveLearnedPack } from "./learned-live.mjs";
 import { sessionOf } from "./outcome-scoring.mjs";
@@ -544,22 +543,6 @@ export async function runTimeframeThread(env, { chart, candleKey }, { clock = ()
         validate: (o, agent) => validateOpening(normalizeTfNames(o, [agent]), agent)
       });
     }]);
-  }
-  // CL1 PR3 (src/claude-shadow.mjs): the conclusion's messages go once to Claude Haiku 5.5 after the live conclusion,
-  // checked by the room's own validation, beside it; and the seats' openings on a sample of bars, capped per run. The
-  // Workers AI shadow seats ("shadow:<agent>") are not part of it. Off unless the owner's CLAUDE_SHADOW is on.
-  if (claudeShadowEnabled(env)) {
-    jobs.push(["claude", () => runClaudeShadow(env, {
-      role: "tf_room_conclusion", candleKey, statementClose: ev.bar_close, clock,
-      messages: concludeOpts.messages, schema: CONCLUSION_SCHEMA, validate: concludeOpts.validate, live: claudeLiveOf(concluded)
-    })]);
-    const seats = answered.map((m) => ({
-      agent: m.agent, live: claudeLiveOf(m),
-      prepare: () => { const o = openingOpts(m.agent); return { messages: o.messages, schema: OPENING_SCHEMA, validate: o.validate }; }
-    }));
-    jobs.push(["claude_openings", () => runClaudeOpeningShadows(env, {
-      role: "tf_room_opening", candleKey, statementClose: ev.bar_close, closeMs: Date.parse(ev.bar_close), periodMs: spec.minutes * 60_000, seats, clock
-    })]);
   }
   if (jobs.length) {
     Object.defineProperty(result, "shadow_job", {

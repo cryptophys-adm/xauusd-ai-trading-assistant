@@ -143,7 +143,7 @@ test("CC-6 Nexus Model page: the Confidence calibration panel shows n, ECE and s
   const m = { exports: {} };
   new Function("module", "exports", "require", out.outputFiles[0].text)(m, m.exports, req);
   const u = m.exports;
-  const cal = fitCalibrations([...overconfident(300).map((x) => ({ ...x, model: "@cf/openai/gpt-oss-120b" })), ...overconfident(30, { seed: 5 }).map((x) => ({ ...x, model: "anthropic:claude-haiku-5-5" }))]);
+  const cal = fitCalibrations([...overconfident(300).map((x) => ({ ...x, model: "@cf/openai/gpt-oss-120b" })), ...overconfident(30, { seed: 5 }).map((x) => ({ ...x, model: "@cf/openai/gpt-oss-20b" }))]);
   const html = u.render(({ d }) => u.Calibration({ c: d }), { mode: "record", rules: CALIBRATION_RULES, fitted_at: cal.fitted_at, models: cal.models });
   assert.match(html, /CONFIDENCE_CALIBRATION_MODE · record/);
   assert.match(html, /gpt-oss-120b/);

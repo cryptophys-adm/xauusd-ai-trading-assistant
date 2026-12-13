@@ -49,7 +49,7 @@ export async function ensureAiUsageSchema(db) {
   for (const sql of AI_USAGE_SCHEMA_SQL) await db.prepare(sql).run();
   // A5 (2026-11-14): cached input tokens, added to a table made before them (production applies no migration).
   try { await db.prepare("ALTER TABLE ai_usage_daily ADD COLUMN cached_tokens INTEGER NOT NULL DEFAULT 0").run(); } catch { /* already there */ }
-  // CL1 (2026-11-28): a paid API's own spend (src/claude-shadow.mjs, micro-dollars) and its cache-write tokens, beside the
+  // CL1 (2026-11-28): a paid API's own spend (micro-dollars; Anthropic until its removal on 2026-12-14, so its past rows still price) and its cache-write tokens, beside the
   // neuron estimate; additive, zero for every Workers AI row.
   try { await db.prepare("ALTER TABLE ai_usage_daily ADD COLUMN usd_micros INTEGER NOT NULL DEFAULT 0").run(); } catch { /* already there */ }
   try { await db.prepare("ALTER TABLE ai_usage_daily ADD COLUMN cache_write_tokens INTEGER NOT NULL DEFAULT 0").run(); } catch { /* already there */ }

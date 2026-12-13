@@ -58,7 +58,8 @@ test("CA1 the fixtures are the seeds' answers from the real readers, byte for by
 const PAGES = [
   { file: "pages/Aether.tsx", id: "aether", reads: 5, beat: "[overviewPoll, statusPoll, analyticsPoll, tuningPoll, latestPoll]" },
   { file: "pages/Strategy.tsx", id: "strategy", reads: 3, beat: "[agentsPoll, armPoll, learnPoll]" },
-  { file: "pages/Model.tsx", id: "model", reads: 6, beat: "[dataset, baseline, gbm, tuning, shadow, calibration]" },
+  // Model Lab: the shadow council's poll (GET /api/council-shadow) left with Anthropic (2026-12-14): five reads.
+  { file: "pages/Model.tsx", id: "model", reads: 5, beat: "[dataset, baseline, gbm, tuning, calibration]" },
   { file: "pages/Neurons.tsx", id: "neurons", reads: 1, beat: "[poll]" },
 ];
 

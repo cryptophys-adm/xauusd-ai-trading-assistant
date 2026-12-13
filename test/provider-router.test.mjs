@@ -1,19 +1,18 @@
 // CL1 PR2 (owner 2026-11-28, relayed verbatim: "Langsung aja 100%", "Beam → Haiku → WAI (Recommended)"): the live provider
-// chain in src/provider-router.mjs. No network: an in-memory SQLite D1, a KV stub, a kernel stub, an injected fetch for
-// Beam and the real Anthropic SDK client over an injected fetch. Key values are built at runtime.
+// chain in src/provider-router.mjs. The Claude Haiku step was removed on 2026-12-14 (owner 2026-12-13: "anthropic akan
+// dicancel"): the chain is Beam → Workers AI. No network: an in-memory SQLite D1, a KV stub, a kernel stub and an injected
+// fetch for Beam. Key values are built at runtime.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import Anthropic from "@anthropic-ai/sdk";
 import {
   ROUTER_GROUPS, ROUTER_SWITCHES, ROUTER_OUTPUT_CAP, ROUTER_ROLLBACK, ROUTER_ROLLBACK_KEY, ROUTER_KEEP_MS, BEAM_LIVE_LIMITS, BEAM_METER_PREFIX,
-  CLAUDE_LIVE_CAP_USD, WORKERS_AI_RESERVE_MS, routerGroupOf, routerDecisionMode, routerTextMode, claudeLiveCap, schemaErrors, acceptAnswer,
+  ROUTER_PROVIDERS, WORKERS_AI_RESERVE_MS, routerGroupOf, routerDecisionMode, routerTextMode, schemaErrors, acceptAnswer,
   outboundBlock, outputCap, rollbackVerdicts, rollbackStands, routeLiveCall, evaluateRouterRollback, readModelRouter,
   resetProviderRouterForTests
 } from "../src/provider-router.mjs";
 import { MODEL_ROUTER_DEFAULTS, MODEL_ROUTER_CAPABILITIES, MODEL_ROUTER_RATE_KEY, MODEL_ROUTER_PAID_KEY, resetModelRouterForTests } from "../src/model-router.mjs";
-import { CLAUDE_MODEL, CLAUDE_METER_MODEL, CLAUDE_BREAKER_KEY, resetClaudeShadowSchemaForTests } from "../src/claude-shadow.mjs";
 import { resetAiUsageSchemaCacheForTests, recordAiUsage, readAiUsage } from "../src/ai-usage.mjs";
 import { callBusModel, MODERATOR_DEFAULT_MODEL, MODERATOR_DEFAULT_FALLBACK_MODEL, BUS_DEFAULT_MODEL } from "../src/model-call.mjs";
 import { modelRequests } from "../src/model-text.mjs";
@@ -24,7 +23,7 @@ const NOW = Date.parse("2026-11-30T10:15:00Z");
 const BEAM = MODEL_ROUTER_DEFAULTS.model;
 const BEAM_METER = `${BEAM_METER_PREFIX}${BEAM}`;
 const KEY_A = ["fake", "beam", "value", "x1"].join("-");
-const KEY_B = ["fake", "claude", "value", "x2"].join("-");
+const KEY_B = ["fake", "other", "value", "x2"].join("-");
 const SCHEMA = { type: "object", additionalProperties: false, required: ["stance", "confidence", "summary"], properties: { stance: { type: "string", enum: ["BUY", "SELL", "WAIT"] }, confidence: { type: ["number", "null"], minimum: 0, maximum: 1 }, summary: { type: "string", maxLength: 400 } } };
 const ANSWER = { stance: "WAIT", confidence: 0.4, summary: "Decision WAIT, bias neutral: the quorum is short." };
 const MESSAGES = [{ role: "system", content: "You are the council. Answer in JSON." }, { role: "user", content: "Evidence: the bar closed at 4004.4." }];
@@ -57,8 +56,8 @@ function kernel(answer = () => statusOn) {
   return { calls, async syscall(agent, capability, payload) { calls.push({ agent, capability, payload }); return capability === MODEL_ROUTER_CAPABILITIES.status ? answer() : { outcome: "succeeded", result: { changed: true } }; } };
 }
 function env(over = {}) {
-  resetProviderRouterForTests(); resetModelRouterForTests(); resetClaudeShadowSchemaForTests(); resetAiUsageSchemaCacheForTests();
-  return { DB: d1(), SIGNAL_CACHE: kv(), AGENTS: kernel(), ROUTER_DECISION: "on", ROUTER_TEXT: "on", REFLECTION_API_KEY: KEY_A, ANTHROPIC_API_KEY: KEY_B, ...over };
+  resetProviderRouterForTests(); resetModelRouterForTests(); resetAiUsageSchemaCacheForTests();
+  return { DB: d1(), SIGNAL_CACHE: kv(), AGENTS: kernel(), ROUTER_DECISION: "on", ROUTER_TEXT: "on", REFLECTION_API_KEY: KEY_A, ...over };
 }
 const beamBody = (content = JSON.stringify(ANSWER), { finish = "stop", usage = { prompt_tokens: 1200, completion_tokens: 300 } } = {}) => ({ choices: [{ message: { content }, finish_reason: finish }], usage });
 const beamResponse = (body = beamBody(), { status = 200, retention = "none", headers = {} } = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...(retention == null ? {} : { "reflection-data-retention": retention }), ...headers } });
@@ -68,20 +67,6 @@ function beam(respond = () => beamResponse()) {
   f.calls = calls;
   return f;
 }
-const claudeOk = (text = JSON.stringify(ANSWER), { stop = "end_turn", usage = { input_tokens: 900, output_tokens: 200, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } } = {}) => ({
-  status: 200, body: { id: "msg_test", type: "message", role: "assistant", model: CLAUDE_MODEL, stop_reason: stop, stop_sequence: null, content: [{ type: "thinking", thinking: "", signature: "sig" }, { type: "text", text }], usage }
-});
-function claude(reply = () => claudeOk()) {
-  const seen = [];
-  const fetch = async (url, init) => {
-    seen.push({ url: String(url), body: JSON.parse(init.body) });
-    const r = reply(seen.length);
-    return new Response(JSON.stringify(r.body), { status: r.status ?? 200, headers: { "content-type": "application/json", ...(r.headers || {}) } });
-  };
-  const client = new Anthropic({ apiKey: KEY_B, fetch, maxRetries: 0 });
-  client.seen = seen;
-  return client;
-}
 const rows = (e, sql, ...a) => e.DB.raw.prepare(sql).all(...a).map((r) => ({ ...r }));
 const routerRows = (e) => rows(e, "SELECT role, provider, asked, outcome, reason, tokens_in, tokens_out, usd_micros FROM router_calls ORDER BY id");
 async function quiet(fn) {
@@ -90,6 +75,7 @@ async function quiet(fn) {
   for (const k of Object.keys(keep)) console[k] = (...a) => lines.push(a.map(String).join(" "));
   try { return { value: await fn(), lines }; } finally { Object.assign(console, keep); }
 }
+const lastReason = (e) => routerRows(e).at(-1)?.reason ?? null;
 const call = (e, over = {}) => quiet(() => routeLiveCall(e, { source: "decision_council", messages: MESSAGES, schema: SCHEMA, maxTokens: 6144, deadline: NOW + 90_000, clock: () => NOW, ...over })).then((r) => r.value);
 
 // ---------------------------------------------------------------- 1. scope, switches, caps
@@ -109,8 +95,8 @@ test("PR2-1 one constant for the routed roles; the FS1 switches are off by defau
   for (const raw of ["", "off", "true", "yes", "shadow"]) assert.equal(routerDecisionMode({ ROUTER_DECISION: raw }), "off", raw);
   assert.equal(routerTextMode({ ROUTER_TEXT: " ON " }), "on");
   assert.doesNotMatch(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"), /ROUTER_DECISION|ROUTER_TEXT/, "off until the owner turns it on in FS1");
-  assert.deepEqual([claudeLiveCap({}), claudeLiveCap({ ROUTER_CLAUDE_USD_PER_DAY: "0.5" }), claudeLiveCap({ ROUTER_CLAUDE_USD_PER_DAY: "x" })], [CLAUDE_LIVE_CAP_USD, 0.5, 1]);
-  assert.deepEqual([outputCap("decision_council", 6144, "beam"), outputCap("decision_council", 6144, "claude"), outputCap("plain_decision", 1000, "beam"), outputCap("news_daily_tldr", 4096, "beam")], [6144, 8000, 1000, 2048]);
+  assert.deepEqual([...ROUTER_PROVIDERS], ["beam"], "the Claude step is gone (2026-12-14)");
+  assert.deepEqual([outputCap("decision_council", 6144), outputCap("plain_decision", 1000), outputCap("news_daily_tldr", 4096)], [6144, 1000, 2048]);
 });
 
 // ---------------------------------------------------------------- 2. off means unchanged
@@ -150,7 +136,7 @@ test("PR2-2 off means unchanged: callBusModel sends today's Workers AI request f
 test("PR2-3 on: Beam answers first; the same messages, the role's cap, low effort; metered as reflection:<model> and recorded without text", async () => {
   const e = env();
   const fetcher = beam();
-  const r = await call(e, { fetcher, claudeClient: claude(() => { throw new Error("claude must not be asked"); }) });
+  const r = await call(e, { fetcher });
   assert.deepEqual([r.provider, r.model, r.obj, r.usage], ["beam", BEAM_METER, ANSWER, { prompt: 1200, completion: 300 }]);
   assert.equal(fetcher.calls.length, 1);
   const c = fetcher.calls[0];
@@ -174,7 +160,7 @@ test("PR2-3b a routed answer the caller rejects: its retry (skipPrimary) asks Wo
   const keep = globalThis.fetch;
   globalThis.fetch = async (url) => { if (String(url).includes("reflection")) return beamResponse(); throw new Error("no network in tests"); };
   try {
-    const e = env({ ANTHROPIC_API_KEY: "", AI: { run: async (model) => { runs.push(model); return { response: JSON.stringify(ANSWER) }; } } });
+    const e = env({ AI: { run: async (model) => { runs.push(model); return { response: JSON.stringify(ANSWER) }; } } });
     const runState = {};
     const args = { messages: MESSAGES, schemaName: "decision_council", schema: SCHEMA, maxTokens: 6144, effort: "low", deadline: Date.now() + 90_000, clock: () => Date.now(), runState, role: "moderator" };
     const first = await quiet(() => callBusModel(e, args));
@@ -188,9 +174,9 @@ test("PR2-3b a routed answer the caller rejects: its retry (skipPrimary) asks Wo
   } finally { globalThis.fetch = keep; }
 });
 
-// ---------------------------------------------------------------- 4. each Beam failure falls through to Claude
+// ---------------------------------------------------------------- 4. each Beam failure falls through to Workers AI
 
-test("PR2-4 every Beam failure goes on to Claude Haiku: timeout, 429 (held by Retry-After), 5xx, retention missing or contributor, invalid JSON or schema, cut-off, a paid sign", async () => {
+test("PR2-4 every Beam failure goes on to Workers AI: timeout, 429 (held by Retry-After), 5xx, retention missing or contributor, invalid JSON or schema, cut-off, a paid sign", async () => {
   const cases = [
     ["timeout", () => Object.assign(new Error("t"), { name: "TimeoutError" })],
     ["rate_limited", () => beamResponse({ error: { message: "slow down" } }, { status: 429, headers: { "retry-after": "120" } })],
@@ -205,13 +191,10 @@ test("PR2-4 every Beam failure goes on to Claude Haiku: timeout, 429 (held by Re
   ];
   for (const [reason, respond] of cases) {
     const e = env();
-    const cl = claude();
-    const r = await call(e, { fetcher: beam(respond), claudeClient: cl });
-    assert.equal(r?.provider, "claude", reason);
-    assert.deepEqual(r.tried, [reason], reason);
-    assert.equal(cl.seen.length, 1, reason);
-    const beamRow = routerRows(e).find((x) => x.provider === "beam");
-    assert.equal(beamRow.reason, reason);
+    const q = await quiet(() => routeLiveCall(e, { source: "decision_council", messages: MESSAGES, schema: SCHEMA, maxTokens: 6144, deadline: NOW + 90_000, clock: () => NOW, fetcher: beam(respond) }));
+    assert.equal(q.value, null, `${reason}: the caller's Workers AI path answers`);
+    assert.ok(q.lines.some((l) => l.includes("router_fell_through") && l.includes(JSON.stringify([reason]))), reason);
+    assert.deepEqual(routerRows(e).map((x) => [x.provider, x.reason]), [["beam", reason]], `${reason}: Beam only, no other provider`);
     assert.ok(rows(e, "SELECT 1 FROM ai_usage_daily WHERE model = ?", BEAM_METER).length === 1, `${reason}: the Beam attempt is metered`);
     if (reason === "rate_limited") assert.equal(JSON.parse(e.SIGNAL_CACHE.m.get(MODEL_ROUTER_RATE_KEY)).until, NOW + 120_000, "Retry-After");
     if (reason === "paid_402") assert.ok(e.SIGNAL_CACHE.m.has(MODEL_ROUTER_PAID_KEY), "the paid sign is held");
@@ -220,104 +203,54 @@ test("PR2-4 every Beam failure goes on to Claude Haiku: timeout, 429 (held by Re
   const e = env();
   await e.SIGNAL_CACHE.put(MODEL_ROUTER_RATE_KEY, JSON.stringify({ until: NOW + 60_000 }));
   const f = beam();
-  const r = await call(e, { fetcher: f, claudeClient: claude() });
-  assert.deepEqual([r.provider, r.tried, f.calls.length], ["claude", ["rate_limit_hold"], 0]);
+  assert.equal(await call(e, { fetcher: f }), null);
+  assert.deepEqual([lastReason(e), f.calls.length], ["rate_limit_hold", 0]);
   // The kernel's status other than on skips Beam.
   const off = env({ AGENTS: kernel(() => ({ outcome: "succeeded", result: { schema: "model_router.status.v1", state: { state: "off_owner", mode: "free_only" } } })) });
   const f2 = beam();
-  assert.deepEqual((await call(off, { fetcher: f2, claudeClient: claude() })).tried, ["kernel_off"]);
-  assert.equal(f2.calls.length, 0);
+  assert.equal(await call(off, { fetcher: f2 }), null);
+  assert.deepEqual([lastReason(off), f2.calls.length], ["kernel_off", 0]);
 });
 
-// ---------------------------------------------------------------- 5. Claude's request and its failures
+// ---------------------------------------------------------------- 5. no Claude step
 
-test("PR2-5 Claude Haiku: adaptive thinking at effort low with structured output for the decision roles, thinking off for the text roles; the system block cached", async () => {
-  const noBeam = { REFLECTION_API_KEY: "" };
-  const e = env(noBeam);
-  const cl = claude();
-  const r = await call(e, { claudeClient: cl });
-  assert.deepEqual([r.provider, r.model, r.obj], ["claude", CLAUDE_METER_MODEL, ANSWER]);
-  const body = cl.seen[0].body;
-  assert.deepEqual([body.model, body.max_tokens, body.thinking, body.output_config.effort, body.output_config.format.type], [CLAUDE_MODEL, 8000, { type: "adaptive" }, "low", "json_schema"]);
-  assert.equal(body.output_config.format.schema.additionalProperties, false);
-  assert.equal(body.output_config.format.schema.properties.summary.maxLength, undefined, "unsupported constraints dropped");
-  assert.deepEqual(body.system, [{ type: "text", text: MESSAGES[0].content, cache_control: { type: "ephemeral" } }], "the system prompt unchanged, cached");
-  assert.deepEqual(body.messages, [{ role: "user", content: MESSAGES[1].content }]);
-  const meter = rows(e, "SELECT source, model, usd_micros FROM ai_usage_daily WHERE model = ?", CLAUDE_METER_MODEL);
-  assert.deepEqual(meter.map((x) => x.source), ["decision_council"], "metered under the role, not claude:<role> (the shadow's)");
-  assert.ok(meter[0].usd_micros > 0);
-  // A text role: thinking disabled, no effort; its schema as structured output when it has one.
-  const t = env(noBeam);
-  const cl2 = claude(() => claudeOk("The text in plain prose."));
-  const r2 = await quiet(() => routeLiveCall(t, { source: "news_daily_tldr", messages: MESSAGES, maxTokens: 4096, clock: () => NOW, claudeClient: cl2 }));
-  assert.equal(r2.value.text, "The text in plain prose.");
-  assert.deepEqual([cl2.seen[0].body.thinking, cl2.seen[0].body.output_config, cl2.seen[0].body.max_tokens], [{ type: "disabled" }, undefined, 2048]);
-  const t2 = env(noBeam);
-  const cl3 = claude();
-  await quiet(() => routeLiveCall(t2, { source: "plain_decision", messages: MESSAGES, schema: SCHEMA, maxTokens: 2048, clock: () => NOW, claudeClient: cl3 }));
-  assert.deepEqual([cl3.seen[0].body.thinking, cl3.seen[0].body.output_config.effort, cl3.seen[0].body.output_config.format.type], [{ type: "disabled" }, undefined, "json_schema"]);
-  // A caller's check (any role) turns a schema-valid answer away: it goes to Workers AI.
-  const t3 = env(noBeam);
-  const bad = await quiet(() => routeLiveCall(t3, { source: "plain_decision", messages: MESSAGES, schema: SCHEMA, check: (o) => (o.stance === "WAIT" ? "no_wait" : null), clock: () => NOW, claudeClient: claude() }));
-  assert.equal(bad.value, null);
-});
-
-test("PR2-6 Claude falls through to Workers AI on refusal, max_tokens, 429 and billing; a billing error stops Claude until the next UTC day; the $1 live cap counts live rows only", async () => {
-  const noBeam = { REFLECTION_API_KEY: "" };
-  for (const [why, reply] of [
-    ["refusal", () => claudeOk("", { stop: "refusal" })],
-    ["cut_off", () => claudeOk(JSON.stringify(ANSWER), { stop: "max_tokens" })],
-    ["rate_limited", () => ({ status: 429, body: { type: "error", error: { type: "rate_limit_error", message: "x" } } })],
-    ["billing", () => ({ status: 402, body: { type: "error", error: { type: "billing_error", message: "x" } } })]
-  ]) {
-    const e = env(noBeam);
-    const r = await call(e, { claudeClient: claude(reply) });
-    assert.equal(r, null, why);
-    assert.equal(routerRows(e).find((x) => x.provider === "claude").reason, why);
-    assert.equal(rows(e, "SELECT 1 FROM ai_usage_daily WHERE model = ?", CLAUDE_METER_MODEL).length, 1, `${why}: metered`);
-    if (why === "billing") {
-      const b = JSON.parse(e.SIGNAL_CACHE.m.get(CLAUDE_BREAKER_KEY));
-      assert.deepEqual([b.reason, b.until_ms], ["billing", Date.parse("2026-12-01T00:00:00Z")]);
-      const cl = claude();
-      const again = await call(e, { claudeClient: cl });
-      assert.equal(again, null);
-      assert.equal(cl.seen.length, 0, "the breaker stops every Claude call");
-      assert.equal(routerRows(e).at(-1).reason, "breaker_billing");
+test("PR2-5 no Claude step (2026-12-14): with Beam unavailable the call goes straight to Workers AI; no Anthropic fetch, no claude row, no key read", async () => {
+  const keep = globalThis.fetch;
+  const hits = [];
+  globalThis.fetch = async (url) => { hits.push(String(url)); throw new Error("no network in tests"); };
+  try {
+    for (const source of [...ROUTER_GROUPS.decision, ...ROUTER_GROUPS.text]) {
+      const e = env({ REFLECTION_API_KEY: "", ANTHROPIC_API_KEY: KEY_B });
+      const q = await quiet(() => routeLiveCall(e, { source, messages: MESSAGES, schema: SCHEMA, clock: () => NOW }));
+      assert.equal(q.value, null, source);
+      assert.deepEqual(routerRows(e).map((x) => [x.provider, x.reason]), [["beam", "no_key"]], source);
     }
-  }
-  // The cap: $1.00 of live spend today stops Claude; the shadow's claude:<role> rows do not count.
-  const e = env(noBeam);
-  await recordAiUsage(e.DB, { source: "claude:decision_council", model: CLAUDE_METER_MODEL, outcome: "ok", usdMicros: 5_000_000, now: NOW });
-  const cl = claude();
-  assert.equal((await call(e, { claudeClient: cl }))?.provider, "claude", "shadow spend is the shadow's own cap");
-  await recordAiUsage(e.DB, { source: "war_room_conclusion", model: CLAUDE_METER_MODEL, outcome: "ok", usdMicros: 1_000_000, now: NOW });
-  const cl2 = claude();
-  assert.equal(await call(e, { claudeClient: cl2 }), null);
-  assert.deepEqual([cl2.seen.length, routerRows(e).at(-1).reason], [0, "cap_reached"]);
+  } finally { globalThis.fetch = keep; }
+  assert.deepEqual(hits, [], "no fetch at all");
+  const src = readFileSync(new URL("../src/provider-router.mjs", import.meta.url), "utf8");
+  assert.doesNotMatch(src, /@anthropic-ai|ANTHROPIC_API_KEY|claudeAttempt|claude-shadow|new Anthropic/);
 });
 
-test("PR2-7 limits: Beam's daily token share and 30 a minute; Claude's calls a minute per role; a call too close to its deadline skips both", async () => {
+test("PR2-7 limits: Beam's daily token share and 30 a minute; a call too close to its deadline skips Beam", async () => {
   const e = env();
   e.DB.raw.exec("CREATE TABLE IF NOT EXISTS router_calls (id INTEGER PRIMARY KEY AUTOINCREMENT, at_ms INTEGER NOT NULL, day TEXT NOT NULL, role TEXT NOT NULL, grp TEXT NOT NULL, provider TEXT NOT NULL, model TEXT, asked INTEGER NOT NULL DEFAULT 0, outcome TEXT NOT NULL, reason TEXT, latency_ms INTEGER, tokens_in INTEGER NOT NULL DEFAULT 0, tokens_out INTEGER NOT NULL DEFAULT 0, usd_micros INTEGER NOT NULL DEFAULT 0)");
   const ins = e.DB.raw.prepare("INSERT INTO router_calls (at_ms, day, role, grp, provider, asked, outcome, tokens_in, tokens_out) VALUES (?, '2026-11-30', 'decision_council', 'decision', ?, 1, 'ok', ?, ?)");
   ins.run(NOW - 3_600_000, "beam", BEAM_LIVE_LIMITS.tokens_in_day, 0);
   const f = beam();
-  assert.deepEqual((await call(e, { fetcher: f, claudeClient: claude() })).tried, ["limit_tokens_in"]);
-  assert.equal(f.calls.length, 0);
+  assert.equal(await call(e, { fetcher: f }), null);
+  assert.deepEqual([lastReason(e), f.calls.length], ["limit_tokens_in", 0]);
   const e2 = env();
   e2.DB.raw.exec(rows(e, "SELECT sql FROM sqlite_master WHERE name = 'router_calls'")[0].sql);
   const ins2 = e2.DB.raw.prepare("INSERT INTO router_calls (at_ms, day, role, grp, provider, asked, outcome) VALUES (?, '2026-11-30', ?, 'decision', ?, 1, 'ok')");
   for (let i = 0; i < BEAM_LIVE_LIMITS.rpm; i++) ins2.run(NOW - 10_000, "war_room_conclusion", "beam");
-  for (let i = 0; i < 4; i++) ins2.run(NOW - 10_000, "decision_council", "claude");
   const f2 = beam();
-  const cl = claude();
-  assert.equal(await call(e2, { fetcher: f2, claudeClient: cl }), null);
-  assert.deepEqual([f2.calls.length, cl.seen.length, routerRows(e2).slice(-2).map((x) => x.reason)], [0, 0, ["limit_rpm", "limit_rpm"]]);
+  assert.equal(await call(e2, { fetcher: f2 }), null);
+  assert.deepEqual([f2.calls.length, lastReason(e2)], [0, "limit_rpm"]);
   // The deadline: the Workers AI step keeps its reserve.
   const e3 = env();
   const f3 = beam();
-  assert.equal(await call(e3, { fetcher: f3, claudeClient: claude(), deadline: NOW + WORKERS_AI_RESERVE_MS + 4_000 }), null);
-  assert.deepEqual([f3.calls.length, routerRows(e3).map((x) => x.reason)], [0, ["no_time", "no_time"]]);
+  assert.equal(await call(e3, { fetcher: f3, deadline: NOW + WORKERS_AI_RESERVE_MS + 4_000 }), null);
+  assert.deepEqual([f3.calls.length, routerRows(e3).map((x) => x.reason)], [0, ["no_time"]]);
 });
 
 // ---------------------------------------------------------------- 6. what leaves the account
@@ -330,18 +263,18 @@ test("PR2-8 nothing account-bound leaves: a forbidden key or a secret's value bl
   assert.equal(outboundBlock({ MODEL_ID: "Beam-1.0-501B-A23B" }, [{ role: "user", content: "Beam-1.0-501B-A23B" }]), null, "a non-secret var is fine");
   const e = env();
   const f = beam();
-  const r = await call(e, { messages: [{ role: "user", content: `{"account_ref":"acct_x"}` }], fetcher: f, claudeClient: claude() });
+  const r = await call(e, { messages: [{ role: "user", content: `{"account_ref":"acct_x"}` }], fetcher: f });
   assert.equal(r, null);
   assert.deepEqual([f.calls.length, routerRows(e)[0].reason], [0, "forbidden_key:account_ref"]);
   // The council's real prompt (market evidence, prices, plans) carries none of them.
   const evidence = { bar_close: "2026-11-30T10:15:00Z", witnesses: [{ key: "M15", name: "15m room", weight: 0.2, lean: 0.4, summary: "bullish" }], quorum: { bullish_share: 0.6, bearish_share: 0.2, neutral_share: 0.2, share_needed_above: 0.5 }, long: { allowed: true, checks: [], plan: { entry: 4004.4, stop: 3999, tp1: 4012 } }, short: { allowed: false, checks: [] }, context: { regime: { m15: "trend" } } };
-  assert.equal(outboundBlock({ REFLECTION_API_KEY: KEY_A, ANTHROPIC_API_KEY: KEY_B }, councilMessages(evidence)), null);
+  assert.equal(outboundBlock({ REFLECTION_API_KEY: KEY_A, OTHER_API_KEY: KEY_B }, councilMessages(evidence)), null);
 });
 
 // ---------------------------------------------------------------- 7. rollback
 
 async function seedCalls(e, n, { role = "decision_council", provider = "beam", bad = 0, timeouts = 0, at = NOW - 3_600_000 } = {}) {
-  await quiet(() => routeLiveCall(e, { source: "plain_decision", messages: MESSAGES, clock: () => NOW, fetcher: beam(() => beamResponse(beamBody("x"))), claudeClient: claude(() => claudeOk("x")) }));
+  await quiet(() => routeLiveCall(e, { source: "plain_decision", messages: MESSAGES, clock: () => NOW, fetcher: beam(() => beamResponse(beamBody("x"))) }));
   const ins = e.DB.raw.prepare("INSERT INTO router_calls (at_ms, day, role, grp, provider, asked, outcome) VALUES (?, '2026-11-30', ?, ?, ?, 1, ?)");
   for (let i = 0; i < n; i++) ins.run(at + i, role, routerGroupOf(role), provider, i < bad ? "invalid" : i < bad + timeouts ? "timeout" : "ok");
 }
@@ -366,9 +299,9 @@ test("PR2-9 rollback: validity under 95% or timeouts over 2% (20 calls or more) 
   assert.deepEqual([again.status, sent.length], ["ok", 1], "one notice per rollback event");
   // While it stands, Beam is skipped for that role only.
   const f = beam();
-  assert.deepEqual((await call(e, { fetcher: f, claudeClient: claude() })).tried, ["rolled_back"]);
-  assert.equal(f.calls.length, 0);
-  assert.equal((await call(e, { source: "war_room_conclusion", fetcher: beam(), claudeClient: claude() })).provider, "beam");
+  assert.equal(await call(e, { fetcher: f }), null);
+  assert.deepEqual([lastReason(e), f.calls.length], ["rolled_back", 0]);
+  assert.equal((await call(e, { source: "war_room_conclusion", fetcher: beam() })).provider, "beam");
   // A failed send is told at the next check, once.
   const e2 = env();
   await seedCalls(e2, 40, { bad: 4 });
@@ -387,14 +320,16 @@ test("PR2-10 re-arm: only the owner's FS1 flip to on written after rolled_back_a
   await evaluateRouterRollback(e, { now: NOW, send: async () => {} });
   const state = JSON.parse(e.SIGNAL_CACHE.m.get(ROUTER_ROLLBACK_KEY))["decision_council|beam"];
   assert.equal(rollbackStands(state, NOW - 7_200_000), true, "the flip before the rollback does not re-arm");
-  assert.deepEqual((await call(e, { fetcher: beam(), claudeClient: claude() })).tried, ["rolled_back"]);
+  assert.equal(await call(e, { fetcher: beam() }), null);
+  assert.equal(lastReason(e), "rolled_back");
   // Another actor's row or another key's never re-arms.
   e.DB.raw.prepare("INSERT INTO omega_events (ms, actor, action, detail) VALUES (?, 'agent:x', 'feature_switch', ?)").run(NOW + 60_000, JSON.stringify({ key: "ROUTER_DECISION", to: "on" }));
   flip(e, "ROUTER_TEXT", NOW + 60_000);
-  assert.deepEqual((await call(e, { fetcher: beam(), claudeClient: claude() })).tried, ["rolled_back"]);
+  assert.equal(await call(e, { fetcher: beam() }), null);
+  assert.equal(lastReason(e), "rolled_back");
   // The owner's flip after it re-arms; the bad calls before it are not counted again.
   flip(e, "ROUTER_DECISION", NOW + 120_000);
-  assert.equal((await call(e, { fetcher: beam(), claudeClient: claude() })).provider, "beam");
+  assert.equal((await call(e, { fetcher: beam() })).provider, "beam");
   const r = await evaluateRouterRollback(e, { now: NOW + 3_600_000, send: async () => {} });
   assert.equal(r.status, "ok", "no re-trip from the calls before the re-arm");
   // New bad calls after the re-arm trip it again: a new event, a new notice.
@@ -418,25 +353,25 @@ test("PR2-11 router_calls is pruned after 30 days by the hourly check; off, the 
 
 // ---------------------------------------------------------------- 8. the read route
 
-test("PR2-12 GET /api/model-router: per role and provider (share, validity, fallbacks, p50/p95, USD, Beam output per call), spend against caps, breaker, rollbacks, council mix", async () => {
+test("PR2-12 GET /api/model-router: per role and provider (share, validity, fallbacks, p50/p95, USD, Beam output per call), Beam's share, rollbacks, council mix; claude_usd_per_day 0 for the deploy smoke check", async () => {
   const e = env();
-  for (let i = 0; i < 3; i++) await call(e, { fetcher: beam(), claudeClient: claude() });
-  await call(e, { fetcher: beam(() => beamResponse(beamBody("x"))), claudeClient: claude() });
+  for (let i = 0; i < 3; i++) await call(e, { fetcher: beam() });
+  await call(e, { fetcher: beam(() => beamResponse(beamBody("x"))) });
   e.DB.raw.prepare("INSERT INTO engine_decisions (decision_key, bar_close, stance) VALUES ('a', '2026-11-30T09:00:00.000Z', 'BUY'), ('b', '2026-11-30T09:15:00.000Z', 'WAIT'), ('c', '2026-11-25T09:15:00.000Z', 'SELL')").run();
   flip(e, "ROUTER_DECISION", Date.parse("2026-11-30T00:00:00Z"));
   const out = await readModelRouter(e, { now: NOW, days: 7 });
   assert.deepEqual(out.switches, { ROUTER_DECISION: "on", ROUTER_TEXT: "on" });
-  assert.deepEqual(out.chain, ["beam", "claude", "workers_ai"]);
+  assert.deepEqual(out.chain, ["beam", "workers_ai"]);
+  assert.equal(out.limits.claude_usd_per_day, 0, "kept as a number: .github/workflows/deploy-nexus-dashboard.yml reads it");
   const b = out.by_role.find((x) => x.role === "decision_council" && x.provider === "beam");
   assert.deepEqual([b.calls, b.ok, b.invalid, b.fallbacks, b.validity_rate, b.output_per_call], [4, 3, 1, 1, 0.75, 300]);
   assert.ok("p50_latency_ms" in b && "p95_latency_ms" in b);
-  const c = out.by_role.find((x) => x.role === "decision_council" && x.provider === "claude");
-  assert.deepEqual([c.calls, c.ok], [1, 1]);
-  assert.equal(b.share_of_routed, 0.75);
+  assert.equal(out.by_role.some((x) => x.provider === "claude"), false);
+  assert.equal(b.share_of_routed, 1);
   assert.equal(out.today.resets_at, "2026-12-01T00:00:00.000Z");
-  assert.deepEqual([out.today.claude.cap_usd, out.today.beam.limit_in, out.today.beam.tokens_in], [1, BEAM_LIVE_LIMITS.tokens_in_day, 4800]);
-  assert.ok(out.today.claude.usd > 0);
-  assert.equal(out.breaker, null);
+  assert.deepEqual([out.today.beam.limit_in, out.today.beam.tokens_in], [BEAM_LIVE_LIMITS.tokens_in_day, 4800]);
+  assert.equal("claude" in out.today, false);
+  assert.equal("breaker" in out, false);
   assert.deepEqual(out.council.today, { BUY: 1, SELL: 0, WAIT: 1 });
   assert.deepEqual(out.council.before_switch_7d, { BUY: 0, SELL: 1, WAIT: 0 });
   assert.equal(out.council.switch_on_at, "2026-11-30T00:00:00.000Z");

@@ -1,4 +1,4 @@
-// Nexus › Model Lab (workers/xauusd-nexus-dashboard/ui/src/pages/Model.tsx): the page's six fixtures
+// Nexus › Model Lab (workers/xauusd-nexus-dashboard/ui/src/pages/Model.tsx): the page's five fixtures
 // (test/fixtures/nexus-cockpit/model/*.json) are the bodies the AI Worker's routes return, produced by the routes' REAL
 // readers (and, upstream of them, the real writers) over a seeded, in-memory D1 (node:sqlite with the repository's
 // schema and migrations) and a KV stub. Four weeks of the pipeline are replayed on a fixed clock:
@@ -17,22 +17,19 @@
 //   tuning.json                  GET /api/tuning                 tuningView(readShadowVersions, crowd/strategy/knowledge
 //                                replays) + strategyInputsStatus + readLearnedLive, over seeded H1 shadow scores, an Aether
 //                                pack stored by pullLearnedPack (two approved grid points) and three learned_live rows;
-//   council-shadow.json          GET /api/council-shadow         readCouncilShadow after runCouncilShadowModel answered the
-//                                decisions since 2026-12-02 through the real Anthropic SDK with an injected fetch (canned,
-//                                seeded answers and usage: no network);
 //   confidence-calibration.json  GET /api/confidence-calibration readCalibrationView after refreshCalibration fitted the
 //                                council's closed Signal Ledger outcomes (three models: one applies, one above target,
 //                                one refused).
 // Deterministic: a fixed clock (NOW, 2026-12-11T14:00Z), seeded generators, no Math.random, no Date.now in any reader
 // call (each takes `now`), so running it twice gives identical bytes. Regenerate the files with
 //   node test/support/nexus-cockpit-model-seed.mjs --write
-// No price in any body: labels are in R, features are named, the spend is the AI models' USD. The synthetic bars behind
+// (The shadow council's body and route were removed on 2026-12-14.)
+// No price in any body: labels are in R, features are named. The synthetic bars behind
 // the labels (an arbitrary scale) stay inside the in-memory D1.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import Anthropic from "@anthropic-ai/sdk";
 import { DECISION_SCHEMA_SQL } from "../../src/decision-engine.mjs";
 import { atrAt } from "../../src/signal-ledger.mjs";
 import { runModelDataset, readModelDataset, readModelDatasetSummary, loadLabeledRows, resetModelDatasetSchemaForTests } from "../../src/model-dataset.mjs";
@@ -47,7 +44,6 @@ import { strategyInputsStatus, resetStrategyInputsSchemaCacheForTests } from "..
 import { readStrategyReplay, resetStrategyReplaySchemaCacheForTests, resetStrategyReplayCacheForTests } from "../../src/strategy-replay.mjs";
 import { readShadowKnowledge, resetShadowKnowledgeSchemaCacheForTests } from "../../src/shadow-knowledge.mjs";
 import { readLearnedLive, resetLearnedLiveForTests } from "../../src/learned-live.mjs";
-import { runCouncilShadowModel, readCouncilShadow, COUNCIL_SHADOW_MODELS, resetCouncilShadowSchemaForTests } from "../../src/council-shadow.mjs";
 import { resetAiUsageSchemaCacheForTests } from "../../src/ai-usage.mjs";
 import { refreshCalibration, readCalibrationView } from "../../src/confidence-calibration.mjs";
 
@@ -58,7 +54,6 @@ export const FILES = Object.freeze({
   "baseline.json": "baseline",
   "gbm.json": "gbm",
   "tuning.json": "tuning",
-  "council-shadow.json": "councilShadow",
   "confidence-calibration.json": "calibration"
 });
 
@@ -66,12 +61,9 @@ const M15 = 15 * 60_000, HOUR = 3_600_000, DAY = 86_400_000;
 const BARS_FROM = Date.parse("2026-11-09T00:00:00Z");        // history for the bar features (96 bars back)
 const DECISIONS_FROM = Date.parse("2026-11-13T07:00:00Z");   // the dataset's first decision (RFC step 1)
 const GAP = [Date.parse("2026-11-25T09:00:00Z"), Date.parse("2026-11-25T10:30:00Z")]; // a feed gap: no 15m bars cached
-const HAIKU_FROM = Date.parse("2026-11-30T00:00:00Z");       // the live council moved to Claude Haiku
+const SWITCH_FROM = Date.parse("2026-11-30T00:00:00Z");      // the live council moved to gpt-oss-20b
 const GBM_FROM = Date.parse("2026-11-26T00:00:00Z");         // the daily training workflow's first run
-const SHADOW_FROM = Date.parse("2026-12-02T10:00:00Z");      // COUNCIL_SHADOW_MODELS "sonnet"
-const OPUS_FROM = Date.parse("2026-12-04T00:00:00Z");        // ... then "both"
-const MODELS = Object.freeze({ gptoss: "@cf/openai/gpt-oss-120b", haiku: "anthropic:claude-haiku-5-5", gemma: "@cf/google/gemma-4-26b-a4b-it" });
-const FAKE_KEY = ["seed", "only", "not", "a", "key"].join("-");
+const MODELS = Object.freeze({ gptoss: "@cf/openai/gpt-oss-120b", gptoss20: "@cf/openai/gpt-oss-20b", gemma: "@cf/google/gemma-4-26b-a4b-it" });
 const iso = (ms) => new Date(ms).toISOString();
 const r4 = (x) => Math.round(x * 10_000) / 10_000;
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
@@ -115,7 +107,7 @@ function resetModuleState() {
   resetModelDatasetSchemaForTests(); resetGbmCacheForTests(); resetShadowSchemaCacheForTests(); resetShadowReadCacheForTests();
   resetOutcomeSchemaCacheForTests(); resetAetherPackSchemaCacheForTests(); resetCrowdReplayCacheForTests(); resetStrategyInputsSchemaCacheForTests();
   resetStrategyReplaySchemaCacheForTests(); resetStrategyReplayCacheForTests(); resetShadowKnowledgeSchemaCacheForTests(); resetLearnedLiveForTests();
-  resetCouncilShadowSchemaForTests(); resetAiUsageSchemaCacheForTests();
+  resetAiUsageSchemaCacheForTests();
 }
 
 // ---------------------------------------------------------------- the market: seeded 15m bars and a persistent drift
@@ -156,7 +148,7 @@ const WITNESSES = Object.freeze([
   ["STRATEGY_AGENTS", 0.05, 0.5, ["AGREE", "SPLIT"]]
 ]);
 const keyOf = (closeMs) => `XAUUSD:15:${closeMs - M15}`;
-const councilModel = (closeMs, r) => (r() < 0.04 ? MODELS.gemma : closeMs < HAIKU_FROM ? MODELS.gptoss : MODELS.haiku);
+const councilModel = (closeMs, r) => (r() < 0.04 ? MODELS.gemma : closeMs < SWITCH_FROM ? MODELS.gptoss : MODELS.gptoss20);
 
 /** One decision as engine_decisions stores it (decision_json), point in time, from the drift it can see. */
 function decisionAt(closeMs, s, atr, r) {
@@ -356,25 +348,11 @@ function trainGbm(rows, now, r) {
   };
 }
 
-// ---------------------------------------------------------------- the shadow council's canned API
-
-/** The real SDK client with an injected fetch: each request answered from `reply(body)` ({ status, body }). */
-function sdkClient(reply) {
-  const fetch = async (_url, init) => { const r = reply(JSON.parse(init.body)); return new Response(JSON.stringify(r.body), { status: r.status ?? 200, headers: { "content-type": "application/json" } }); };
-  return new Anthropic({ apiKey: FAKE_KEY, fetch, maxRetries: 0 });
-}
-const message = (model, text, usage, stop = "end_turn") => ({ status: 200, body: {
-  id: "msg_seed", type: "message", role: "assistant", model, stop_reason: stop, stop_sequence: null,
-  content: [{ type: "thinking", thinking: "", signature: "sig" }, ...(text == null ? [] : [{ type: "text", text }])], usage
-} });
-const COUNCIL_SCHEMA = { type: "object", additionalProperties: false, properties: { stance: { type: "string", enum: ["BUY", "SELL", "WAIT"] }, bias: { type: "string" }, confidence: { type: "number" }, strategy: { type: "string" }, target: { type: "string", enum: ["tp1", "tp2"] }, entry_type: { type: "string" } }, required: ["stance", "bias", "confidence"] };
-const validateAnswer = (o) => (o && ["BUY", "SELL", "WAIT"].includes(o.stance) && Number.isFinite(o.confidence) ? { valid: true } : { valid: false, errors: ["bad_stance"] });
-
 // ---------------------------------------------------------------- the seed
 
 export async function seedModel() {
   resetModuleState();
-  const env = { DB: d1(), SIGNAL_CACHE: kv(), WEBHOOK_BUFFER: kv(), ANTHROPIC_API_KEY: FAKE_KEY, COUNCIL_SHADOW_MODELS: "off", CONFIDENCE_CALIBRATION_MODE: "record" };
+  const env = { DB: d1(), SIGNAL_CACHE: kv(), WEBHOOK_BUFFER: kv(), CONFIDENCE_CALIBRATION_MODE: "record" };
   const raw = env.DB.raw;
   const { bars, drift } = marketSeries();
   const series = { bars, m15: bars };
@@ -420,7 +398,7 @@ export async function seedModel() {
   }
 
   // 3. The council's trades in the Signal Ledger, closed with their R (the calibration's outcomes). Each model wins as it
-  //    did: gpt-oss-120b close to its word, Haiku over-confident and worse in December, the fallback rarely used.
+  //    did: gpt-oss-120b close to its word, gpt-oss-20b over-confident and worse in December, the fallback rarely used.
   const lr = rng(31);
   let gptossTrades = 0;
   const insertTrade = raw.prepare("INSERT INTO signal_ledger (id, source, candle_key, opened_at, side, entry, stop, tp1, tp2, confidence, status, filled_at, closed_at, exit_reason, r_tp1, updated_at) VALUES (?, 'decision', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
@@ -428,7 +406,7 @@ export async function seedModel() {
     if (x.d.stance === "WAIT" || x.k == null) continue;
     const c = x.d.confidence, model = x.d.model;
     const p = model === MODELS.gptoss ? clamp(c - 0.03, 0.05, 0.95)
-      : model === MODELS.haiku ? clamp(0.3 - 0.012 * ((x.closeMs - HAIKU_FROM) / DAY) + 0.35 * (c - 0.55), 0.03, 0.9)
+      : model === MODELS.gptoss20 ? clamp(0.3 - 0.012 * ((x.closeMs - SWITCH_FROM) / DAY) + 0.35 * (c - 0.55), 0.03, 0.9)
       : clamp(c - 0.12, 0.05, 0.9);
     // gpt-oss-120b's wins on a low-discrepancy stream (its record is as close to its word as 475 trades allow).
     const win = model === MODELS.gptoss ? ((gptossTrades++ * 0.6180339887 + 0.137) % 1) < p : lr() < p;
@@ -440,43 +418,7 @@ export async function seedModel() {
   }
   await refreshCalibration(env, { now: NOW - 25 * 60_000 });
 
-  // 4. The shadow council: every decision since 2026-12-02 10:00, answered by each named model a few minutes after it.
-  const sr = rng(41);
-  const answerOf = (live, model) => {
-    const agreeP = model.name === "opus" ? 0.71 : 0.63;
-    const stance = sr() < agreeP ? live : sr.pick(["BUY", "SELL", "WAIT"].filter((s) => s !== live));
-    return { stance, bias: stance === "BUY" ? "BULLISH" : stance === "SELL" ? "BEARISH" : "NEUTRAL", confidence: r4(clamp(0.5 + 0.18 * sr.normal(), 0.2, 0.95)),
-      strategy: sr.pick(["breakout_retest", "trend_pullback", "range_fade", "liquidity_sweep"]), target: sr() < 0.7 ? "tp1" : "tp2", entry_type: sr() < 0.75 ? "limit" : "market", summary: "s", reasons: ["r"], risks: ["k"], weighed: ["H1"] };
-  };
-  for (const x of decisions) {
-    if (x.closeMs < SHADOW_FROM) continue;
-    env.COUNCIL_SHADOW_MODELS = x.closeMs >= OPUS_FROM ? "both" : "sonnet";
-    for (const model of Object.values(COUNCIL_SHADOW_MODELS)) {
-      const start = x.closeMs + 41_000 + Math.round((60 + 180 * sr()) * 1000);
-      const latency = Math.round((model.name === "opus" ? 38_000 : 21_000) + 14_000 * sr());
-      if (start + latency > NOW) continue;
-      const roll = sr();
-      const usage = { input_tokens: Math.round(2300 + 600 * sr()), output_tokens: Math.round((model.name === "opus" ? 2400 : 1700) + 900 * sr()), cache_read_input_tokens: 9100, cache_creation_input_tokens: new Date(start).getUTCMinutes() < 15 ? 9100 : 0 };
-      const answer = answerOf(x.d.stance, model);
-      const reply = () => (roll < 0.006 ? { status: 529, body: { type: "error", error: { type: "overloaded_error", message: "Overloaded" } } }
-        : roll < 0.009 ? message(model.id, null, usage, "refusal")
-          : roll < 0.035 ? message(model.id, '{"stance": "BUY", "bias": "BULL', usage, "max_tokens")
-            : roll < 0.05 ? message(model.id, JSON.stringify({ ...answer, stance: "HOLD" }), usage)
-              : message(model.id, JSON.stringify(answer), usage));
-      let calls = 0;
-      const clock = () => (calls++ < 2 ? start : start + latency);
-      await runCouncilShadowModel(env, model, {
-        candleKey: x.key, statementClose: iso(x.closeMs), decidedAt: iso(x.closeMs + 41_000),
-        messages: [{ role: "system", content: "You are the council. Answer in JSON." }, { role: "user", content: "Evidence." }], schema: COUNCIL_SCHEMA, validate: validateAnswer,
-        // decide(): the live guardrails turn the answer into the decided stance (a blocked side is a WAIT).
-        decideFor: (o) => { const g = x.d.guardrails[o.stance === "BUY" ? "long" : "short"]; return o.stance === "WAIT" || g.allowed ? { stance: o.stance, trade: o.stance === "WAIT" ? null : { side: o.stance }, overruled: null } : { stance: "WAIT", trade: null, overruled: { by: "guardrail" } }; },
-        live: { model: x.d.model, stance: x.d.stance }, clock, client: sdkClient(reply), log: () => {}
-      });
-    }
-  }
-  env.COUNCIL_SHADOW_MODELS = "both";
-
-  // 5. Tuning: the Aether pack (two approved grid points) through pullLearnedPack, H1 shadow scores of every version over
+  // 4. Tuning: the Aether pack (two approved grid points) through pullLearnedPack, H1 shadow scores of every version over
   //    the window, and the learned notes that went live by themselves (and one retired).
   const pack = { version: "cryptophys.learned-pack.v1", sha256: createHash("sha256").update("nexus-model-seed-pack").digest("hex"), items: [
     { item_id: "aether.latch16.prophet", version: 1, label: "learned", kind: "param_candidate", audience: { agents: ["council"] }, proposal_id: "prop-0141",
@@ -526,7 +468,7 @@ export async function seedModel() {
   insertLive.run("council.post-release-wait", 1, "live", JSON.stringify(note("council.post-release-wait", 1, ["council"], "15", "In the first 15 minutes after a high-impact release the first bar often reverses; let one bar close before reading the quorum.")), verdict(0.0318), "2026-12-03T14:00:00.000Z", null, null);
   insertLive.run("chronos_matrix.asia-range", 1, "retired", JSON.stringify(note("chronos_matrix.asia-range", 1, ["chronos_matrix"], "60", "The Asian range rarely holds into London; weigh a London break of it above the range itself.")), verdict(0.0402), "2026-11-18T08:00:00.000Z", "2026-12-08T11:00:00.000Z", "worse live than its own control in the test (p 0.031, 44 decided calls)");
 
-  // 6. The routes' bodies, as src/index.ts composes them, through JSON as dashboardJson sends them.
+  // 5. The routes' bodies, as src/index.ts composes them, through JSON as dashboardJson sends them.
   const body = (x) => JSON.parse(JSON.stringify(x));
   resetGbmCacheForTests();
   const dataset = body({ status: "ok", dataset: await readModelDatasetSummary(env) });
@@ -541,9 +483,8 @@ export async function seedModel() {
   const knowledge = await readShadowKnowledge(env, { now: NOW });
   const learnedLive = await readLearnedLive(env);
   const tuning = body({ status: "ok", ...tuningView(shadow, { crowd, strategy, knowledge }), strategy_inputs: strategyInputs, learned_live: learnedLive });
-  const councilShadow = body({ status: "ok", ...(await readCouncilShadow(env, { days: 14, now: NOW })) });
   const calibration = body({ status: "ok", ...(await readCalibrationView(env)) });
-  return { dataset, baseline, gbm, tuning, councilShadow, calibration };
+  return { dataset, baseline, gbm, tuning, calibration };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1] && process.argv.includes("--write")) {

@@ -12,23 +12,22 @@ import {
 
 /**
  * MR1, the Model router card on System status (owner-approved mockup, 2026-11-28): the chain each routed call walks
- * (Beam, then Claude Haiku 5.5, then Workers AI), the decision and text role groups, today's spend against the caps,
- * Claude's breaker and the auto-rollback per role and provider (a role row expands in place), the decision council's
+ * (Beam, then Workers AI; the paid step left the chain on 2026-12-14), the decision and text role groups, Beam's quota
+ * today against its caps, the auto-rollback per role and provider (a role row expands in place), the decision council's
  * stance beside the 7 days before the switch, and the switches, read-only. One read, GET /api/model-router?days=1
  * (CL1 PR2, #687: before it deploys the AI Worker's 404 is "no data yet"); every field comes through lib/modelRouter.ts.
  */
 
-const titleHint = (v: RouterView | null) => `Each routed call tries Beam first, then Claude Haiku 5.5, then Workers AI. A step that fails, times out, is invalid or is out of quota falls through to the next; Workers AI is today's path.${v ? ` Timeouts: ${v.timeouts}.` : ""}`;
-const groupsHint = (v: RouterView) => `The ${v.window} (GET /api/model-router). Share: who answered each routed call; Workers AI is the remainder (it has no row of its own). Calls: routed calls. Validity: Beam's and Haiku's answers that passed the role's checks. Fallbacks: calls Beam did not answer. USD: Haiku spend. Seats and rebuttals are not routed.`;
-const spendHint = (v: RouterView) => `Today (UTC). Haiku in USD against its daily cap (amber from 80%, red at the cap); Beam in tokens against xauusd's share a day. At a cap the router skips that step until the reset. Rate limits: ${v.spend.limits}.`;
+const titleHint = (v: RouterView | null) => `Each routed call tries Beam first, then Workers AI. A Beam call that fails, times out, is invalid or is out of quota falls through to Workers AI, today's path.${v ? ` Timeouts: ${v.timeouts}.` : ""}`;
+const groupsHint = (v: RouterView) => `The ${v.window} (GET /api/model-router). Share: who answered each routed call; Workers AI is the remainder (it has no row of its own). Calls: routed calls. Validity: Beam's answers that passed the role's checks. Fallbacks: calls Beam did not answer. Seats and rebuttals are not routed.`;
+const spendHint = (v: RouterView) => `Today (UTC). Beam in tokens against xauusd's share a day (amber from 80%, red at the cap). At a cap the router skips Beam until the reset. Rate limit: ${v.spend.limits}.`;
 const STANCE_HINT = "The council's BUY / SELL / WAIT mix today, beside the 7 days before ROUTER_DECISION last turned on. A shift here is a reason to look, not a verdict.";
 const SWITCHES_HINT = "Read-only here. Change them on Model Lab's Setup tab.";
-const PROVIDERS_HINT = "Per role and provider: calls asked, share of the routed calls, validity, fallbacks (asked calls passed to the next step), timeouts, p50 / p95, USD and output tokens per call. Workers AI is the remainder: it has no row of its own.";
-const BREAKER_HINT = "Claude's breaker (shared with the Haiku shadow): a billing or auth error holds Haiku until the next UTC day, a rate limit for an hour. While it is open every role skips Haiku.";
-const rolesHint = (v: RouterView) => `Auto-rollback, per role and provider: takes that provider out of the role on ${ruleWords(v.rule)}; it re-arms only when the owner turns the group switch off and on again. Since: when the provider was rolled back (or when the decision group last turned on). Telegram: when the notice was sent. Claude's breaker is one for every role.`;
+const PROVIDERS_HINT = "Per role and provider: calls asked, share of the routed calls, validity, fallbacks (asked calls passed to the next step), timeouts, p50 / p95 and output tokens per call. Workers AI is the remainder: it has no row of its own.";
+const rolesHint = (v: RouterView) => `Auto-rollback, per role and provider: takes that provider out of the role on ${ruleWords(v.rule)}; it re-arms only when the owner turns the group switch off and on again. Since: when the provider was rolled back (or when the decision group last turned on). Telegram: when the notice was sent.`;
 
 /** SVG fills, written out whole so Tailwind finds each class in the source. */
-const PROVIDER_SVG: Record<ProviderKey, string> = { beam: "fill-[#8f9ce0]", claude: "fill-[#c7ad84]", workers_ai: "fill-[#6d8aa0]" };
+const PROVIDER_SVG: Record<ProviderKey, string> = { beam: "fill-[#8f9ce0]", workers_ai: "fill-[#6d8aa0]" };
 const TONE_SVG: Record<Tone, string> = { ok: "fill-ok-fill", late: "fill-late-fill", fault: "fill-fault-fill", off: "fill-off-fill", plain: "fill-fg-2", bull: "fill-bull-fill", bear: "fill-bear-fill", neutral: "fill-neutral-fill", shadow: "fill-ghost-fill" };
 
 /** A number's text in its tone: the text colour when ok or unknown, else the tone's own. */
@@ -95,7 +94,7 @@ function Chain({ steps }: { steps: ChainStep[] }) {
   const state = (s: ChainStep) => <span className={clsx("mono inline-flex items-center gap-1.5 whitespace-nowrap text-[11px]", TEXT[s.state.tone])}><Dot tone={s.state.tone} />{s.state.text}</span>;
   return (
     <>
-      <div className="glass-inner hidden items-center gap-3.5 px-3.5 py-2.5 md:flex" aria-label="Route order: Beam, then Claude Haiku 5.5, then Workers AI">
+      <div className="glass-inner hidden items-center gap-3.5 px-3.5 py-2.5 md:flex" aria-label="Route order: Beam, then Workers AI">
         {steps.map((s, i) => (
           <Fragment key={s.key}>
             <div className="flex min-w-0 flex-1 items-center gap-2.5">
@@ -108,7 +107,7 @@ function Chain({ steps }: { steps: ChainStep[] }) {
           </Fragment>
         ))}
       </div>
-      <div className="glass-inner overflow-hidden md:hidden" aria-label="Route order: Beam, then Claude Haiku 5.5, then Workers AI">
+      <div className="glass-inner overflow-hidden md:hidden" aria-label="Route order: Beam, then Workers AI">
         {steps.map((s, i) => (
           <div key={s.key} className={clsx("flex items-center gap-2.5 px-3 py-2", i > 0 && "border-t border-white/5")}>
             <span className="mono w-2.5 text-[11px] text-muted">{s.n}</span><Swatch k={s.key} />
@@ -130,7 +129,6 @@ function StatsCells({ s }: { s: Stats }) {
       <td className={clsx("mono", toneText(s.validity.tone))}>{s.validity.text}</td>
       <td className="mono">{s.fallbacks}</td>
       <td className={clsx("mono", toneText(s.timeouts.tone))}>{s.timeouts.text}</td>
-      <td className="mono">{s.usd}</td>
     </>
   );
 }
@@ -153,7 +151,7 @@ function Groups({ v, off, openGroup, toggleGroup }: { v: RouterView; off: boolea
       <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 pb-1.5 pt-3"><H3 hint={groupsHint(v)}>Role groups · {v.window}</H3><Legend /></div>
       <div className="table-wrap hidden md:block">
         <table className="tbl">
-          <thead><tr><th>Group</th><th>Answered by</th><th>Calls</th><th>Validity</th><th>Fallbacks</th><th>Timeouts</th><th>USD</th></tr></thead>
+          <thead><tr><th>Group</th><th>Answered by</th><th>Calls</th><th>Validity</th><th>Fallbacks</th><th>Timeouts</th></tr></thead>
           <tbody>
             {v.groups.map((g) => (
               <Fragment key={g.key}>
@@ -186,7 +184,7 @@ function Groups({ v, off, openGroup, toggleGroup }: { v: RouterView; off: boolea
             <div><ShareBar shares={g.shares} off={off} /><ShareNums shares={g.shares} off={off} /></div>
             <div className="grid grid-cols-3 gap-x-2.5 gap-y-2">
               <Stat label="Calls" value={callsText(g.calls)} /><Stat label="Validity" value={g.validity.text} tone={g.validity.tone} /><Stat label="Fallbacks" value={g.fallbacks} />
-              <Stat label="Timeouts" value={g.timeouts.text} tone={g.timeouts.tone} /><Stat label="USD" value={g.usd} />
+              <Stat label="Timeouts" value={g.timeouts.text} tone={g.timeouts.tone} />
             </div>
             {openGroup === g.key ? (
               <div className="flex flex-col gap-1.5 border-t border-white/5 pt-2">
@@ -218,17 +216,15 @@ function Spend({ v }: { v: RouterView }) {
   const s = v.spend;
   return (
     <div className="glass-inner flex flex-col gap-3.5 px-3.5 py-3">
-      <H3 hint={spendHint(v)}>Spend today</H3>
-      <MeterRow m={s.haiku} />
-      <div className="border-t border-white/5" />
+      <H3 hint={spendHint(v)}>Beam quota today</H3>
       <MeterRow m={s.beamIn} />
       <MeterRow m={s.beamOut} />
-      <div className="flex items-baseline justify-between gap-2 text-[12px]"><span className="shrink-0 text-slate-300">Rate limits</span><span className="mono text-right text-[11px] text-fg-2">{s.limits}</span></div>
+      <div className="flex items-baseline justify-between gap-2 text-[12px]"><span className="shrink-0 text-slate-300">Rate limit</span><span className="mono text-right text-[11px] text-fg-2">{s.limits}</span></div>
     </div>
   );
 }
 
-// ------------------------------------------------------------------ the breaker and the rollbacks
+// ------------------------------------------------------------------ the rollbacks
 
 function Telegram({ t }: { t: string | null }) {
   if (!t) return <span className="mono text-muted">—</span>;
@@ -248,7 +244,7 @@ function ProviderTable({ r }: { r: RoleView }) {
   return (
     <div className="table-wrap">
       <table className="tbl text-[11.5px] [&_td]:px-2 [&_th]:px-2">
-        <thead><tr><th>Provider</th><th>Calls</th><th>Share</th><th>Validity</th><th>Fallbacks</th><th>Timeouts</th><th>p50 / p95</th><th>USD</th><th>Output / call</th></tr></thead>
+        <thead><tr><th>Provider</th><th>Calls</th><th>Share</th><th>Validity</th><th>Fallbacks</th><th>Timeouts</th><th>p50 / p95</th><th>Output / call</th></tr></thead>
         <tbody>
           {r.providers.map((p) => (
             <tr key={p.key}>
@@ -256,7 +252,7 @@ function ProviderTable({ r }: { r: RoleView }) {
               <td className="mono">{callsText(p.calls)}</td><td className="mono">{p.share}</td>
               <td className={clsx("mono", toneText(p.validity.tone))}>{p.validity.text}</td><td className="mono">{p.fallbacks}</td>
               <td className={clsx("mono", toneText(p.timeouts.tone))}>{p.timeouts.text}</td><td className="mono whitespace-nowrap">{p.latency}</td>
-              <td className="mono">{p.usd}</td><td className="mono">{p.outPerCall}</td>
+              <td className="mono">{p.outPerCall}</td>
             </tr>
           ))}
         </tbody>
@@ -318,14 +314,6 @@ function RoleDetail({ r, v }: { r: RoleView; v: RouterView }) {
   );
 }
 
-function Breaker({ v }: { v: RouterView }) {
-  return (
-    <div className={clsx("flex flex-wrap items-center gap-2 border-b border-white/5 px-3.5 py-2 text-[11.5px]", v.breaker.chip.tone === "fault" && "bg-fault-fill/5")}>
-      <Chip c={v.breaker.chip} dot /><span className={v.breaker.chip.tone === "fault" ? "text-slate-200" : "text-fg-2"}>{v.breaker.text}</span><Hint text={BREAKER_HINT} />
-    </div>
-  );
-}
-
 function Roles({ v, open, toggle }: { v: RouterView; open: string | null; toggle: (role: string) => void }) {
   const button = (r: RoleView) => (
     <button type="button" onClick={() => toggle(r.role)} aria-expanded={open === r.role} aria-label={`${open === r.role ? "Hide" : "Show"} ${r.role} detail`}
@@ -335,8 +323,7 @@ function Roles({ v, open, toggle }: { v: RouterView; open: string | null; toggle
   );
   return (
     <div className="glass-inner overflow-hidden">
-      <div className="flex items-center justify-between px-3.5 pb-1.5 pt-3"><H3 hint={rolesHint(v)}>Breaker and rollback, per role</H3><span className="text-[11px] font-medium text-muted md:hidden">rollback</span></div>
-      <Breaker v={v} />
+      <div className="flex items-center justify-between px-3.5 pb-1.5 pt-3"><H3 hint={rolesHint(v)}>Rollback, per role</H3><span className="text-[11px] font-medium text-muted md:hidden">rollback</span></div>
       {!v.roles.length ? <p className="px-3.5 py-3 text-[12px] text-muted">No routed role in the {v.window}.</p> : null}
       {v.roles.length ? (
         <div className="table-wrap hidden md:block">

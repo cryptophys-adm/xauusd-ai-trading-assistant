@@ -1,5 +1,5 @@
 // Intelligence › Model Lab, the cockpit (owner 2026-12-12): the pure helpers of its learning loop and gate dial over the
-// page's six reads (dataset summary, baseline, gbm, tuning, council shadow, confidence calibration). The loop's four
+// page's five reads (dataset summary, baseline, gbm, tuning, confidence calibration). The loop's four
 // stations (REC, LEARN, VALID, APPLY) carry the same states the pipeline cards carried; the gate dial is the baseline's
 // four label sets, each ring its live decisions against the gate's minimum. No React, no request, no price.
 
@@ -72,16 +72,7 @@ export function modelStatusOf(stations: Station[], b: any): Status {
   return { code: "SHADOW", tone: "shadow", why: b?.promotion?.reason ?? "Shadow only until the baseline passes its gate." };
 }
 
-/** Shadow council and calibration as two short readouts. */
-export function councilOf(c: any): { v: string; why: string } {
-  const models: any[] = Array.isArray(c?.models) ? c.models : [];
-  const named = models.filter((m) => m.named !== false);
-  const ans = named.reduce((s, m) => s + (m.answers ?? 0), 0);
-  const agree = named.map((m) => m.agreement_rate).filter(num);
-  const mode = c?.mode ?? "off";
-  return { v: mode === "off" ? "OFF" : `${ans}`, why: `COUNCIL_SHADOW_MODELS ${mode}: ${ans} answers recorded, never executed${agree.length ? `; agreement with live ${agree.map((a) => `${Math.round(a * 100)}%`).join(" · ")}` : ""}.` };
-}
-
+/** Calibration as a short readout. */
 export function calibrationOf(c: any): { v: string; tone: Tone; why: string } {
   const models: any[] = c?.models && typeof c.models === "object" ? Object.values(c.models) : [];
   const applies = models.filter((m) => m?.applies).length, eligible = models.filter((m) => m?.eligible).length;

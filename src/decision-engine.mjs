@@ -69,8 +69,6 @@ import { learnedBlock, learnedKnowledgeEnabled } from "./learned-knowledge.mjs";
 import { effectiveLearnedPack } from "./learned-live.mjs";
 import { modelAdvice } from "./model-dataset.mjs";
 import { shadowKnowledgeEnabled, shadowItems, planShadowCalls, runShadowCalls } from "./shadow-knowledge.mjs";
-import { claudeShadowEnabled, runClaudeShadow } from "./claude-shadow.mjs";
-import { councilShadowEnabled, stashCouncilShadow, runPendingCouncilShadow } from "./council-shadow.mjs";
 import { calibrationMode, readCalibration, calibrateFor } from "./confidence-calibration.mjs";
 import { sessionOf } from "./outcome-scoring.mjs";
 import { agentVetoRuleOf, resolveAgentVetoRule, A6_MIN_ONE_SIDED } from "./agent-veto.mjs";
@@ -2504,7 +2502,7 @@ export async function askCouncil(env, evidence, { clock = () => Date.now(), dead
   const closeMs = Date.parse(evidence?.bar_close ?? "");
   const learned = Number.isFinite(closeMs) && learnedKnowledgeEnabled(env) ? learnedBlock(env, { agent: COUNCIL_AGENT, chart: "15", session: sessionOf(closeMs), pack: await effectiveLearnedPack(env) }) : null;
   const base = councilMessages(evidence, { learned });
-  // The first request's messages, for the shadow calls (Claude shadow): not enumerable, never stored.
+  // The first request's messages, on the answer for a caller that re-asks with them: not enumerable, never stored.
   const withMessages = (r) => Object.defineProperty(r, "messages", { value: base, enumerable: false });
   let messages = base;
   let errors = [];
@@ -2869,29 +2867,6 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
           });
       }]);
     }
-    // CL1 (src/claude-shadow.mjs): the council's messages go once to Claude Haiku 5.5 after the decision is stored, its
-    // answer through the same guardrails, beside the stance that was decided. Off unless the owner's CLAUDE_SHADOW is on.
-    if (!council?.skipped && claudeShadowEnabled(env)) {
-      jobs.push(["claude", () => runClaudeShadow(env, {
-        role: "decision_council", candleKey: key, statementClose: closeIso, clock, schema: COUNCIL_JSON_SCHEMA,
-        messages: council.messages ?? councilMessages(evidence),
-        validate: (o) => validateCouncil(o),
-        toStance: (o) => decide({ answer: o, guards: assessment.guards, strategy: data.strategy ?? null, quorum: assessment.quorum }).stance,
-        live: { model: council.model ?? null, status: !council.answer ? "failed" : council.retries || council.fallback_used ? "ok_after_retry" : "ok", stance: record.stance, latency_ms: councilMs }
-      })]);
-    }
-    // The shadow council (src/council-shadow.mjs, owner 2026-12-02): the council's messages go once to Claude Sonnet 5.5
-    // and/or Opus 5.5 after the decision is stored, each answer through the same guardrails (decide), beside the stance that
-    // was decided. Never executed. Off unless the owner's COUNCIL_SHADOW_MODELS names a model. Here it is only stashed
-    // (KV, no call): the 5-minute cron runs it (runCouncilShadowSweep), so a slow model never holds the queue.
-    if (!council?.skipped && councilShadowEnabled(env)) {
-      jobs.push(["council_shadow", () => stashCouncilShadow(env, {
-        candleKey: key, statementClose: closeIso, decidedAt: record.decided_at ?? null,
-        messages: council.messages ?? councilMessages(evidence),
-        decide: { guards: assessment.guards, strategy: data.strategy ?? null, quorum: assessment.quorum },
-        live: { model: council.model ?? null, stance: record.stance }
-      })]);
-    }
     if (jobs.length) {
       Object.defineProperty(out, "shadow_job", {
         enumerable: false,
@@ -2908,13 +2883,6 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
   }
 }
 
-/**
- * The 5-minute cron's side of the shadow council (src/council-shadow.mjs): the bars the queue stashed, through this
- * engine's own decide() and council check. Off: nothing read. Never throws.
- */
-export function runCouncilShadowSweep(env, opts = {}) {
-  return runPendingCouncilShadow(env, { decideWith: (args) => decide(args), validate: (o) => validateCouncil(o), schema: COUNCIL_JSON_SCHEMA, ...opts });
-}
 
 /** XAUUSD trades from Sunday 18:00 to Friday 17:00 New York time (23:00/22:00 UTC in US standard time, 22:00/21:00 in daylight time). */
 export function marketOpenAt(ms) {

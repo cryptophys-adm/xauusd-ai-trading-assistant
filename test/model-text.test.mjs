@@ -100,7 +100,9 @@ test("models per role: the role's variable, then MULTI_AGENT_MODEL, then the def
   assert.deepEqual([BUS_DEFAULT_MODEL, BUS_DEFAULT_FALLBACK_MODEL, MODERATOR_DEFAULT_MODEL], [MODELS.GEMMA_4, MODELS.GPT_OSS_20B, MODELS.GPT_OSS_120B]);
   assert.deepEqual(roleModels({ MULTI_AGENT_MODEL: "m", MULTI_AGENT_FALLBACK_MODEL: "" }, "moderator"), { primary: "m", fallback: "" }, "the legacy variables override every role");
   assert.deepEqual(roleModels({ MULTI_AGENT_MODEL: "m", MODERATOR_MODEL: "mod", MODERATOR_FALLBACK_MODEL: "f" }, "moderator"), { primary: "mod", fallback: "f" });
-  assert.deepEqual(["conclusion", "moderator", "tldr", "open:risk", "debate:risk", "tag:1", "technical"].map(stepRole), ["moderator", "moderator", "moderator", "agent", "agent", "agent", "agent"]);
+  // The News Daily TLDR speaks on the text role (gemma-4) since the Claude router step's removal (owner 2026-12-13).
+  assert.deepEqual(["conclusion", "moderator", "tldr", "open:risk", "debate:risk", "tag:1", "technical"].map(stepRole), ["moderator", "moderator", "text", "agent", "agent", "agent", "agent"]);
+  assert.deepEqual(roleModels({}, "text"), { primary: MODELS.GEMMA_4, fallback: MODELS.GPT_OSS_20B });
 });
 
 test("no model retired on 2026-11-20 is a default or configured in either wrangler config (owner 2026-11-11)", () => {
