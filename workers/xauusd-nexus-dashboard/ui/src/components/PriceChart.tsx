@@ -146,7 +146,7 @@ export default function PriceChart() {
     });
   };
 
-  const applyPreset = (name: "clean" | "structure" | "full") => {
+  const applyPreset = (name: "clean" | "standard" | "full") => {
     if (name === "clean") {
       setShowZones(false);
       setShowPlan(true);
@@ -157,7 +157,7 @@ export default function PriceChart() {
         localStorage.setItem("nexus.chartPlan", "on");
         localStorage.setItem("nexus.chartLayers", JSON.stringify(next));
       } catch { /* ignore */ }
-    } else if (name === "structure") {
+    } else if (name === "standard") {
       setShowZones(true);
       setShowPlan(true);
       const next: Layers = { bands: true, volume: true, vwap: false, liquidity: false, session: false, structure: false, fib: "auto" };
@@ -409,10 +409,13 @@ export default function PriceChart() {
   const up = (head.change ?? 0) >= 0;
   const chip = (on: boolean) => clsx("rounded-md border px-2 py-1 text-[11px] font-semibold transition shrink-0", on ? "border-violet-400/40 bg-violet-400/10 text-violet-100" : "border-white/10 text-slate-500 hover:text-white");
   const fibNext: Record<Layers["fib"], Layers["fib"]> = { auto: "on", on: "off", off: "auto" };
+  // The preset in force is read back from the stored layers (nexus.chartLayers, nexus.chartZones), never stored itself:
+  // a choice saved before "Structure" was renamed "Standard" (owner 2026-12-13, beside the Structure layer chip), or
+  // before the Structure layer existed (the key merges in as off), still shows as Standard.
   const activePreset = (!showZones && !layers.bands && !layers.volume && !layers.vwap && !layers.liquidity && !layers.session && !layers.structure && layers.fib === "off")
     ? "clean"
     : (showZones && layers.bands && layers.volume && !layers.vwap && !layers.liquidity && !layers.session && !layers.structure && layers.fib === "auto")
-    ? "structure"
+    ? "standard"
     : (showZones && layers.bands && layers.volume && layers.vwap && layers.liquidity && layers.session && layers.structure && layers.fib === "on")
     ? "full"
     : null;
@@ -444,7 +447,7 @@ export default function PriceChart() {
         <div className="mr-1 flex shrink-0 items-center gap-1 border-r border-white/10 pr-2">
           <span className="text-[11px] font-medium text-muted">Preset</span>
           <button type="button" onClick={() => applyPreset("clean")} title="Candlesticks only: clear all indicator overlays" className={clsx("rounded-sm px-1.5 py-0.5 text-[10px] font-medium transition", activePreset === "clean" ? "border border-cyan-400/40 bg-cyan-400/20 text-cyan-200" : "text-slate-400 hover:bg-white/5 hover:text-white")}>Clean</button>
-          <button type="button" onClick={() => applyPreset("structure")} title="Standard confluence: Zones, Bands, Volume" className={clsx("rounded-sm px-1.5 py-0.5 text-[10px] font-medium transition", activePreset === "structure" ? "border border-cyan-400/40 bg-cyan-400/20 text-cyan-200" : "text-slate-400 hover:bg-white/5 hover:text-white")}>Structure</button>
+          <button type="button" onClick={() => applyPreset("standard")} title="Standard confluence: Zones, Bands, Volume" className={clsx("rounded-sm px-1.5 py-0.5 text-[10px] font-medium transition", activePreset === "standard" ? "border border-cyan-400/40 bg-cyan-400/20 text-cyan-200" : "text-slate-400 hover:bg-white/5 hover:text-white")}>Standard</button>
           <button type="button" onClick={() => applyPreset("full")} title="Full confluence: Zones, Bands, Volume, Fib, VWAP, Liquidity, Session, Structure" className={clsx("rounded-sm px-1.5 py-0.5 text-[10px] font-medium transition", activePreset === "full" ? "border border-cyan-400/40 bg-cyan-400/20 text-cyan-200" : "text-slate-400 hover:bg-white/5 hover:text-white")}>Full</button>
         </div>
         <button type="button" aria-pressed={showZones} title="Key Level Agent zones and the strategy plan" className={chip(showZones)}

@@ -133,10 +133,10 @@ test("WS4 PriceChart: one more GET (the page's /api/smc-structure), no write; of
   assert.match(c, /const smcPoll = usePoll\(\(\) => intelGet\(SMC_READS, "smc"\), SMC_READS\.smc\.everyMs\);/);
   assert.match(src("lib/intel.ts"), /smc: \{ path: "\/api\/smc-structure", everyMs: 120_000, chart: false \}/);
   assert.doesNotMatch(c, /\bfetch\(|method:|"POST"|postSwitch|readDated|getDated/, "no write, no other read path");
-  // Off by default, like Liquidity and Session; kept in nexus.chartLayers; Clean and the Structure preset clear it, Full sets it.
+  // Off by default, like Liquidity and Session; kept in nexus.chartLayers; Clean and the Standard preset clear it, Full sets it.
   assert.match(c, /const DEFAULT_LAYERS: Layers = \{ bands: true, volume: true, vwap: false, liquidity: false, session: false, structure: false, fib: "auto" \};/);
   assert.match(c, /const next: Layers = \{ bands: false, volume: false, vwap: false, liquidity: false, session: false, structure: false, fib: "off" \};/, "Clean");
-  assert.match(c, /const next: Layers = \{ bands: true, volume: true, vwap: false, liquidity: false, session: false, structure: false, fib: "auto" \};/, "the Structure preset");
+  assert.match(c, /const next: Layers = \{ bands: true, volume: true, vwap: false, liquidity: false, session: false, structure: false, fib: "auto" \};/, "the Standard preset");
   assert.match(c, /const next: Layers = \{ bands: true, volume: true, vwap: true, liquidity: true, session: true, structure: true, fib: "on" \};/, "Full");
   assert.match(c, /onClick=\{\(\) => setLayer\("structure", !layers\.structure\)\}>Structure<\/button>/);
   assert.match(c, /localStorage\.setItem\("nexus\.chartLayers", JSON\.stringify\(next\)\)/);
@@ -165,4 +165,28 @@ test("WS5 the chart renders the Structure chip: off, and disabled with its reaso
   assert.match(chip, /data-structure="unread"/);
   assert.match(chip, /title="Structure: not read yet"/);
   assert.doesNotMatch(html, /OANDA/, "no feed or venue name rendered");
+});
+
+test("WS6 the Zones + Bands + Volume preset is \"Standard\" (no clash with the Structure chip); a saved choice from before still shows as it", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const c = code(src("components/PriceChart.tsx"));
+  assert.match(c, /onClick=\{\(\) => applyPreset\("standard"\)\} title="Standard confluence: Zones, Bands, Volume"[^>]*>Standard<\/button>/);
+  assert.doesNotMatch(c, /applyPreset\("structure"\)|>Structure<\/button>[\s\S]*>Structure<\/button>/, "one control named Structure: the layer chip");
+  // The preset is never stored; it is read back from the stored layers. Render with a viewer's saved choices.
+  const render = (store) => {
+    const prev = globalThis.localStorage;
+    globalThis.localStorage = { getItem: (k) => (k in store ? store[k] : null), setItem() {}, removeItem() {} };
+    try { return u.renderToStaticMarkup(u.createElement(u.PriceChart)); } finally { if (prev === undefined) delete globalThis.localStorage; else globalThis.localStorage = prev; }
+  };
+  const presetOn = (html, label) => new RegExp(`<button[^>]*class="[^"]*bg-cyan-400/20[^"]*"[^>]*>${label}</button>`).test(html);
+  // Saved before the Structure layer existed (no structure key), with the old Structure preset's layers: shows as Standard.
+  const legacy = render({ "nexus.chartLayers": JSON.stringify({ bands: true, volume: true, vwap: false, liquidity: false, session: false, fib: "auto" }), "nexus.chartZones": "on" });
+  assert.ok(presetOn(legacy, "Standard"), "a legacy saved Standard choice");
+  assert.match(legacy.match(/<button[^>]*data-layer="structure"[^>]*>/)[0], /aria-pressed="false"/, "the Structure layer off for it");
+  // Defaults (nothing saved): Standard. Clean and Full saved: those.
+  assert.ok(presetOn(render({}), "Standard"), "the default is Standard");
+  assert.ok(presetOn(render({ "nexus.chartLayers": JSON.stringify({ bands: false, volume: false, vwap: false, liquidity: false, session: false, fib: "off" }), "nexus.chartZones": "off" }), "Clean"), "a legacy Clean");
+  const full = render({ "nexus.chartLayers": JSON.stringify({ bands: true, volume: true, vwap: true, liquidity: true, session: true, structure: true, fib: "on" }), "nexus.chartZones": "on" });
+  assert.ok(presetOn(full, "Full") && !presetOn(full, "Standard"), "Full");
+  assert.ok(!presetOn(render({ "nexus.chartLayers": JSON.stringify({ structure: true }) }), "Standard"), "Standard plus the Structure layer is no preset");
 });
