@@ -57,7 +57,7 @@ export const SWITCH_HOMES: readonly SwitchHome[] = [
   { page: "strategy", label: "Strategy Agents", href: "/#/strategy", card: "Agents", moved: true, keys: ["STRATEGY_AGENTS_LIVE", "AGENT_POLICY_MODE", "AGENT_VETO_RULE"] },
   { page: "model", label: "Model Lab", href: "/#/model/setup", card: "Models", moved: true,
     keys: ["CLAUDE_SHADOW", "COUNCIL_SHADOW_MODELS", "SHADOW_MODEL_ROUTER", "ROUTER_DECISION", "ROUTER_TEXT", "CONFIDENCE_CALIBRATION_MODE",
-      "MODEL_GBM_CONNECT", "RSI_MODE", "RSI_META_MODE"] },
+      "MODEL_GBM_CONNECT", "RSI_MODE", "RSI_META_MODE", "OUTCOME_SCORING_V4_MODE"] },
   { page: "tau-clock", label: "Activity Clock", href: "/#/tau-clock/setup", card: "Setup", moved: true, keys: ["TAU_CLOCK_MODE"] },
 ];
 
