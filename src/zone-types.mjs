@@ -275,7 +275,9 @@ export function aroundSet(zones, price, n = ZONE_RULES.around) {
     low: r2(z.low), high: r2(z.high),
     ...(z.ds ? { zone_type: z.ds.type, zone_strength: z.ds.strength, zone_freshness: z.ds.freshness, zone_rank: z.candidate ? "candidate" : "qualified" } : {}),
     // Z1b: the sources behind the type, for Z5's readings by source (zone_readings.ds_sources); absent when none.
-    ...(z.ds && dsSourceLabels(z.ds) ? { ds_sources: dsSourceLabels(z.ds) } : {})
+    ...(z.ds && dsSourceLabels(z.ds) ? { ds_sources: dsSourceLabels(z.ds) } : {}),
+    // AL_INTEGRATION levels "on" (src/al-levels.mjs): the zone's Algo Labs members (source "algo_labs"); absent when none.
+    ...(Number.isInteger(z.al_levels) && z.al_levels > 0 ? { al_levels: z.al_levels } : {})
   })).sort((a, b) => a.low - b.low);
 }
 

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { CandlestickChart, Cpu, Info, LineChart, Puzzle, Shapes } from "lucide-react";
 import clsx from "clsx";
 import { Badge, Empty, Panel, PollBody } from "../components/ui";
+import SwitchCard from "../components/SwitchCard";
 import IntelChart, { type IntelBar, type IntelMarker } from "../components/IntelChart";
 import type { ChartZone } from "../lib/zones-primitive";
 import type { ChartLine } from "../lib/lines-primitive";
@@ -719,8 +720,8 @@ function AgentsPanel({ d, agents, poll }: { d: any; agents: any; poll?: Poll }) 
 
 export type Polls = { patterns?: Poll; agents?: Poll; seat?: Poll };
 
-function Page({ heading, children }: { heading: ReactNode; children: ReactNode }) {
-  return <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">{heading}{children}</div>;
+function Page({ heading, switches, children }: { heading: ReactNode; switches?: ReactNode; children: ReactNode }) {
+  return <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">{heading}{switches}{children}</div>;
 }
 
 function MarketClosed({ now }: { now: number }) {
@@ -742,12 +743,12 @@ function MarketClosed({ now }: { now: number }) {
  * (the page render check). `now` is the wall clock; `mark` is the view read's planMark (stale: the lines dimmed, their
  * labels kept readable with " · stale 7m"; past 2 hours hidden); `tf` the chart shown (default: the plan's chart).
  */
-export function PatternsView({ d, agents = null, alloc = null, now = Date.now(), mark = LIVE, polls = {}, tf, onTab }: {
-  d: any; agents?: any; alloc?: any; now?: number; mark?: Mark; polls?: Polls; tf?: TfKey | null; onTab?: (tf: TfKey) => void;
+export function PatternsView({ d, agents = null, alloc = null, now = Date.now(), mark = LIVE, polls = {}, tf, onTab, switches }: {
+  d: any; agents?: any; alloc?: any; now?: number; mark?: Mark; polls?: Polls; tf?: TfKey | null; onTab?: (tf: TfKey) => void; switches?: ReactNode;
 }) {
   if (!patternsReady(d)) {
     return (
-      <Page heading={<Heading />}>
+      <Page heading={<Heading />} switches={switches}>
         <Panel title="Chart patterns" icon={<Shapes className="h-3.5 w-3.5 text-cyan-300" />}>
           {intelViewsOff(d) ? <Empty when="The Intelligence views are off on the AI Worker.">intel_views_off</Empty>
             : <Empty when="The Projection Agent's patterns are read at each 15m close.">No chart patterns view yet</Empty>}
@@ -758,7 +759,7 @@ export function PatternsView({ d, agents = null, alloc = null, now = Date.now(),
   const shown: TfKey = tf ?? defaultTab(d);
   const off = d?.mode === "off";
   return (
-    <Page heading={<Heading chips={headingChips(d, now)} />}>
+    <Page heading={<Heading chips={headingChips(d, now)} />} switches={switches}>
       {marketClosedAt(now) ? <MarketClosed now={now} /> : null}
       {off ? (
         <Panel title="Chart patterns" icon={<Shapes className="h-3.5 w-3.5 text-cyan-300" />}>
@@ -784,9 +785,9 @@ export function PatternsView({ d, agents = null, alloc = null, now = Date.now(),
  * code ("/api/chart-patterns 500 chart_patterns_unavailable", "/api/chart-patterns 404 Not found" before the route is
  * deployed), as the Liquidity page shows its own.
  */
-export function PatternsUnread({ poll }: { poll: Poll }) {
+export function PatternsUnread({ poll, switches }: { poll: Poll; switches?: ReactNode }) {
   return (
-    <Page heading={<Heading />}>
+    <Page heading={<Heading />} switches={switches}>
       <Panel title="Chart patterns" icon={<Shapes className="h-3.5 w-3.5 text-cyan-300" />} poll={poll}>
         <PollBody poll={poll} skeleton={4} empty={<Empty when="The Projection Agent's patterns are read at each 15m close.">No chart patterns view yet</Empty>}>{null}</PollBody>
       </Panel>
@@ -819,6 +820,9 @@ export default function Patterns() {
   // One mark object per state, so the chart's lines are rebuilt only when the mark changes.
   const mk = markKey(mark);
   const stableMark = useMemo(() => mark, [mk]);
-  if (patterns.data == null) return <PatternsUnread poll={patterns} />;
-  return <PatternsView d={patterns.data} agents={agents.data} alloc={seat.data} now={now} mark={stableMark} polls={{ patterns, agents, seat }} tf={tf} onTab={setTf} />;
+  // The page's switch card under the heading in every state. PatternsUnread and PatternsView have no hooks and are called
+  // as functions, so the page root stays one Page and the card is not remounted when the first answer lands.
+  const switches = <SwitchCard page="patterns" id="patterns-switches" title="Switches" />;
+  if (patterns.data == null) return PatternsUnread({ poll: patterns, switches });
+  return PatternsView({ d: patterns.data, agents: agents.data, alloc: seat.data, now, mark: stableMark, polls: { patterns, agents, seat }, tf, onTab: setTf, switches });
 }

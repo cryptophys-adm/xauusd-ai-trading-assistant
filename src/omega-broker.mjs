@@ -19,6 +19,7 @@ import { gatedEvents } from "./econ-calendar.mjs";
 import { spikeSince, recordSpikeBlock } from "./lens-steps.mjs";
 import { liveSpreadSpike } from "./liquidity-lens.mjs";
 import { pmRefusalThrottleMode, refusalHold, REFUSAL_THROTTLE_KINDS, REFUSAL_THROTTLE_RULE } from "./pm-refusal-throttle.mjs";
+import { tpPartial1rMode } from "./tp-partial-1r.mjs";
 import { OMEGA_DEFAULTS, STOP_COMMAND_MS, commandedStops, loosenRecords, planIntents, settingsFrom, omegaPendingOrders, openId, fillGapR, LIMIT_ENTRY_AVAILABLE, LIMIT_EA_MIN_VERSION, ENTRY_ORDERS, zoneMgmtOn } from "./omega-engine.mjs";
 import { requestEntryCouncil, readEntryCouncil, pendingLimitActions, markLimitActions, placeLimitRows, ensureLimitCouncilSchema } from "./limit-council.mjs";
 import { pendingPositionActions, markPositionActions, positionActionRows, expireStalePositionActions, actionIdOfIntent, actionMessage, ACTION_TTL_MS } from "./position-actions.mjs";
@@ -1036,6 +1037,18 @@ export async function withAttempt(db, it, { throttle = "off", now = Date.now() }
 }
 // RT1: the refused attempts already said (per isolate, bounded), so a held modify is logged once, not every sync.
 const throttleSaid = new Set();
+// TP_PARTIAL_1R_MODE "on": the 1R partial's outcomes already said (per isolate, bounded): fired, the break-even, stood
+// down or skipped with the reason, once per ticket and outcome. Never blocks the sync.
+const partial1rSaid = new Set();
+async function logPartial1r(db, entries, now) {
+  for (const e of entries) {
+    const key = `${e.ticket}|${e.status}|${e.reason ?? ""}|${e.break_even === true}`;
+    if (partial1rSaid.has(key)) continue;
+    partial1rSaid.add(key);
+    if (partial1rSaid.size > 500) partial1rSaid.delete(partial1rSaid.values().next().value);
+    try { await event(db, now, "engine", "tp_partial_1r", { mode: "on", ticket: Number(e.ticket) || null, status: e.status, ...(e.reason ? { reason: e.reason } : {}), ...(Number.isFinite(e.volume) ? { volume: e.volume } : {}), ...(e.break_even ? { break_even: true } : {}) }); } catch { /* the log never blocks the sync */ }
+  }
+}
 
 /**
  * Pure: what Omega makes of the executor's self-report, for the pages: `status` "ok" (current, local
@@ -1513,7 +1526,12 @@ export async function bridgeSync(env, { state, results, publicKey, kid, bridgeVe
   // CDG (owner 2026-11-25, src/cd-gate.mjs): the learned confidence-drop gate, read (KV, at most every 5 minutes per
   // isolate) only while cd_gate is "on" and a position is open; a missing gate holds every drop. "off": nothing read.
   const cdGate = hasPositions && cdGateOn(settings) ? await readCdGateLive(env, { now }) : undefined;
-  const plan = planIntents({ signal, control: planControl, settings, executor: dlg.executor, now, engineEnabled: engineEnvEnabled(env), recentIntentIds: plannerIds((recent.results ?? []).map((r) => r.id)), agents, pmActions, account, eaGate, reentry, positionMeta: allMeta, candles, stops, ...limitIn, ...(pmLoosen ? { pmLoosen } : {}), liquiditySpikeSince, ...(gates ? { gates } : {}), ...(re1 ? { reentry1m: re1 } : {}), ...(modeRisk ? { modeRisk } : {}), ...(cdGate ? { cdGate } : {}) });
+  // TP_PARTIAL_1R_MODE (src/tp-partial-1r.mjs): only "on" reaches the planner (the 1R partial and its break-even);
+  // "off" and "record" pass nothing, so the plan is today's byte for byte (record is the v4 replay's stamp).
+  const p1rOn = hasPositions && tpPartial1rMode(env) === "on";
+  const plan = planIntents({ signal, control: planControl, settings, executor: dlg.executor, now, engineEnabled: engineEnvEnabled(env), recentIntentIds: plannerIds((recent.results ?? []).map((r) => r.id)), agents, pmActions, account, eaGate, reentry, positionMeta: allMeta, candles, stops, ...limitIn, ...(pmLoosen ? { pmLoosen } : {}), liquiditySpikeSince, ...(gates ? { gates } : {}), ...(re1 ? { reentry1m: re1 } : {}), ...(modeRisk ? { modeRisk } : {}), ...(cdGate ? { cdGate } : {}), ...(p1rOn ? { tpPartial1r: "on" } : {}) });
+  // TP_PARTIAL_1R_MODE "on": what the 1R partial did, once per ticket and outcome per isolate (omega_events tp_partial_1r).
+  if (Array.isArray(plan.partial_1r) && plan.partial_1r.length) await logPartial1r(db, plan.partial_1r, now);
   // CDG: every confidence drop the gate held or let close, once per ticket and decision bar (omega_cd_holds).
   if (Array.isArray(plan.cd_gate) && plan.cd_gate.length) await recordCdEvents(db, { events: plan.cd_gate, positions: dlg.executor?.positions ?? [], meta: allMeta, now });
   // RE1: the trigger's record, applied when the plan made its open intent, else skipped with the plan's reason.

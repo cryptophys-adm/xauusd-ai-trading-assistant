@@ -1,0 +1,347 @@
+{
+  "status": "ok",
+  "baseline": {
+    "version": "cryptophys.model-baseline.v1",
+    "model_id": "baseline@2026-12-11T13:05Z",
+    "trained_at": "2026-12-11T13:05:00.000Z",
+    "rows": 1839,
+    "status": "ok",
+    "checks": {
+      "tight_long": {
+        "status": "ok",
+        "train": 1235,
+        "purged": 15,
+        "train_from": "2026-11-13T07:00:00.000Z",
+        "test_from": "2026-12-03T09:15:00.000Z",
+        "n": 536,
+        "hit_rate": 0.2985,
+        "brier": 0.2291,
+        "brier_base": 0.2184,
+        "skill": -0.0487,
+        "brier_test_base": 0.2094,
+        "skill_test_base": -0.0939,
+        "auc": 0.5631,
+        "picked": 113,
+        "picked_hit_rate": 0.3628,
+        "picked_mean_r": -0.0929,
+        "all_mean_r": -0.2537
+      },
+      "tight_short": {
+        "status": "ok",
+        "train": 1229,
+        "purged": 15,
+        "train_from": "2026-11-13T07:00:00.000Z",
+        "test_from": "2026-12-03T09:45:00.000Z",
+        "n": 534,
+        "hit_rate": 0.5019,
+        "brier": 0.2613,
+        "brier_base": 0.2565,
+        "skill": -0.0187,
+        "brier_test_base": 0.25,
+        "skill_test_base": -0.045,
+        "auc": 0.5864,
+        "picked": 233,
+        "picked_hit_rate": 0.588,
+        "picked_mean_r": 0.47,
+        "all_mean_r": 0.2547
+      },
+      "wide_long": {
+        "status": "ok",
+        "train": 999,
+        "purged": 47,
+        "train_from": "2026-11-13T07:00:00.000Z",
+        "test_from": "2026-12-03T12:00:00.000Z",
+        "n": 449,
+        "hit_rate": 0.2494,
+        "brier": 0.2008,
+        "brier_base": 0.2044,
+        "skill": 0.0174,
+        "brier_test_base": 0.1872,
+        "skill_test_base": -0.0726,
+        "auc": 0.6538,
+        "picked": 87,
+        "picked_hit_rate": 0.3908,
+        "picked_mean_r": -0.023,
+        "all_mean_r": -0.3764
+      },
+      "wide_short": {
+        "status": "ok",
+        "train": 973,
+        "purged": 43,
+        "train_from": "2026-11-13T07:00:00.000Z",
+        "test_from": "2026-12-03T04:45:00.000Z",
+        "n": 436,
+        "hit_rate": 0.5917,
+        "brier": 0.1791,
+        "brier_base": 0.2746,
+        "skill": 0.3478,
+        "brier_test_base": 0.2416,
+        "skill_test_base": 0.2588,
+        "auc": 0.8058,
+        "picked": 258,
+        "picked_hit_rate": 0.7984,
+        "picked_mean_r": 0.9961,
+        "all_mean_r": 0.4794
+      }
+    },
+    "prospective": {
+      "tight_long": {
+        "n": 1544,
+        "brier": 0.2494,
+        "brier_base": 0.2341,
+        "skill": -0.0651,
+        "p_value": 0.9954,
+        "auc": 0.5949,
+        "picked": 405,
+        "picked_mean_r": 0.1481,
+        "all_mean_r": -0.0981
+      },
+      "tight_short": {
+        "n": 1537,
+        "brier": 0.2685,
+        "brier_base": 0.2526,
+        "skill": -0.0632,
+        "p_value": 0.9942,
+        "auc": 0.596,
+        "picked": 634,
+        "picked_mean_r": 0.3328,
+        "all_mean_r": 0.137
+      },
+      "wide_long": {
+        "n": 1263,
+        "brier": 0.2016,
+        "brier_base": 0.2446,
+        "skill": 0.1759,
+        "p_value": 0,
+        "auc": 0.7365,
+        "picked": 319,
+        "picked_mean_r": 0.5517,
+        "all_mean_r": -0.1429
+      },
+      "wide_short": {
+        "n": 1203,
+        "brier": 0.1945,
+        "brier_base": 0.2752,
+        "skill": 0.2934,
+        "p_value": 0,
+        "auc": 0.7978,
+        "picked": 559,
+        "picked_mean_r": 0.8202,
+        "all_mean_r": 0.2074
+      }
+    },
+    "promotion": {
+      "status": "promoted",
+      "set": "wide",
+      "reason": "wide: both sides beat the base rate on 300+ decisions it had not seen",
+      "since": "2026-11-27T01:05:00.000Z"
+    },
+    "gate": {
+      "min_n": 300,
+      "alpha": 0.05,
+      "min_auc": 0.55
+    },
+    "top_features": {
+      "tight_long": [
+        {
+          "feature": "px_move_96",
+          "weight": 0.1629
+        },
+        {
+          "feature": "g_long_quorum",
+          "weight": -0.1482
+        },
+        {
+          "feature": "px_move_16",
+          "weight": 0.1421
+        },
+        {
+          "feature": "g_long_structure",
+          "weight": 0.1393
+        },
+        {
+          "feature": "w_regime_lean",
+          "weight": -0.1388
+        },
+        {
+          "feature": "px_move_4",
+          "weight": 0.1387
+        },
+        {
+          "feature": "px_range_pos_20",
+          "weight": -0.1252
+        },
+        {
+          "feature": "time_hour_cos",
+          "weight": 0.1182
+        },
+        {
+          "feature": "w_trend_tf_confidence",
+          "weight": -0.1172
+        },
+        {
+          "feature": "w_h4_decision",
+          "weight": 0.1147
+        },
+        {
+          "feature": "w_d1_lean",
+          "weight": 0.1128
+        },
+        {
+          "feature": "g_long_fresh",
+          "weight": 0.1056
+        }
+      ],
+      "tight_short": [
+        {
+          "feature": "px_move_4",
+          "weight": -0.132
+        },
+        {
+          "feature": "w_key_levels_decision",
+          "weight": 0.1277
+        },
+        {
+          "feature": "px_move_96",
+          "weight": -0.1227
+        },
+        {
+          "feature": "w_news_confidence",
+          "weight": 0.1188
+        },
+        {
+          "feature": "g_long_trigger_fired",
+          "weight": -0.1184
+        },
+        {
+          "feature": "session_late",
+          "weight": -0.1122
+        },
+        {
+          "feature": "w_h4_decision",
+          "weight": -0.1109
+        },
+        {
+          "feature": "w_m15_lean",
+          "weight": -0.1068
+        },
+        {
+          "feature": "w_macro_drivers_decision",
+          "weight": 0.1042
+        },
+        {
+          "feature": "x_silver_change_1d",
+          "weight": -0.1039
+        },
+        {
+          "feature": "time_hour_sin",
+          "weight": -0.1036
+        },
+        {
+          "feature": "w_strategy_decision",
+          "weight": -0.0958
+        }
+      ],
+      "wide_long": [
+        {
+          "feature": "atr_rel_96",
+          "weight": -0.336
+        },
+        {
+          "feature": "px_move_96",
+          "weight": 0.2965
+        },
+        {
+          "feature": "session_asia",
+          "weight": -0.2289
+        },
+        {
+          "feature": "w_news_confidence",
+          "weight": -0.2158
+        },
+        {
+          "feature": "w_h4_lean",
+          "weight": 0.2143
+        },
+        {
+          "feature": "px_range_pos_20",
+          "weight": -0.2021
+        },
+        {
+          "feature": "w_d1_lean",
+          "weight": 0.1955
+        },
+        {
+          "feature": "structure_h4",
+          "weight": 0.185
+        },
+        {
+          "feature": "g_long_structure",
+          "weight": 0.1784
+        },
+        {
+          "feature": "x_dollar_index_change_1d",
+          "weight": -0.1766
+        },
+        {
+          "feature": "session_new_york",
+          "weight": 0.1732
+        },
+        {
+          "feature": "quorum_score",
+          "weight": 0.1561
+        }
+      ],
+      "wide_short": [
+        {
+          "feature": "time_hour_sin",
+          "weight": 0.3957
+        },
+        {
+          "feature": "atr_rel_96",
+          "weight": 0.3768
+        },
+        {
+          "feature": "px_move_96",
+          "weight": -0.2869
+        },
+        {
+          "feature": "w_news_confidence",
+          "weight": 0.2783
+        },
+        {
+          "feature": "x_dollar_index_change_1d",
+          "weight": 0.2168
+        },
+        {
+          "feature": "w_session_lean",
+          "weight": -0.2167
+        },
+        {
+          "feature": "x_10y_yield_corr",
+          "weight": 0.1804
+        },
+        {
+          "feature": "news_composite",
+          "weight": -0.1724
+        },
+        {
+          "feature": "session_asia",
+          "weight": 0.17
+        },
+        {
+          "feature": "g_short_structure",
+          "weight": 0.1551
+        },
+        {
+          "feature": "g_long_structure",
+          "weight": -0.1543
+        },
+        {
+          "feature": "news_weighted_lean",
+          "weight": -0.1515
+        }
+      ]
+    }
+  }
+}

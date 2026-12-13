@@ -11,7 +11,14 @@ test("S3-1. the switch: off by default, on only when set", () => {
   assert.equal(webhookIngestMode({ WEBHOOK_INGEST: "OFF" }), "off");
   assert.equal(webhookIngestMode({ WEBHOOK_INGEST: "garbage" }), "off");
   assert.equal(webhookIngestMode({ WEBHOOK_INGEST: " On " }), "on");
-  for (const f of ["wrangler.jsonc", "wrangler.preview.jsonc"]) assert.match(readFileSync(new URL(`../${f}`, import.meta.url), "utf8"), /"WEBHOOK_INGEST": "off"/, f);
+  // Production leaves it unset (the code default "off"; a text binding saved for TB-1), preview says "off"; neither says "on".
+  for (const f of ["wrangler.jsonc", "wrangler.preview.jsonc"]) {
+    const src = readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
+    const set = src.match(/"WEBHOOK_INGEST": "([^"]*)"/);
+    assert.ok(!set || set[1] === "off", f);
+  }
+  assert.doesNotMatch(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"), /"WEBHOOK_INGEST":/);
+  assert.match(readFileSync(new URL("../wrangler.preview.jsonc", import.meta.url), "utf8"), /"WEBHOOK_INGEST": "off"/);
 });
 
 test("S3-2. the 410 answer: JSON, no-store, the reason, never a secret", async () => {

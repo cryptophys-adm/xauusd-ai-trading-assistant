@@ -10,6 +10,7 @@ import { limitRrMode, limitTpMaxR } from "../src/limit-rr.mjs";
 import { trendContinuationMode } from "../src/trend-continuation.mjs";
 import { slLiquidityBufferMode, limitFirstDisciplineMode, scalpHorizonWeightsMode } from "../src/execution-gating.mjs";
 import test from "node:test";
+import { quorumDiscountMode } from "../src/quorum-discount.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
@@ -21,7 +22,7 @@ import { DatabaseSync } from "node:sqlite";
 import { build } from "esbuild";
 import {
   FEATURE_SWITCHES, FEATURE_SWITCH_GROUPS, FEATURE_SWITCHES_VERSION, FEATURE_SWITCH_OVERRIDE_KEY, FEATURE_SWITCH_VETO_MIGRATION_KEY, FEATURE_SWITCH_MEMO_MS,
-  switchByKey, readSwitch, envForm, normalizeValue, overridePatch, resolveEnvSwitch, isTokens, roleWord
+  switchByKey, readSwitch, envRawOf, envForm, normalizeValue, overridePatch, resolveEnvSwitch, isTokens, roleWord
 } from "../src/feature-switches.mjs";
 import { withFeatureSwitches, featureSwitchesPayload, setFeatureSwitch, resetFeatureSwitchMemoForTests } from "../src/feature-switch-store.mjs";
 import { resolveAgentVetoRule, migrateAgentVetoOwner, runAgentVetoRevert, AGENT_VETO_OWNER_KEY, AGENT_VETO_AUTO_KEY, AGENT_VETO_RULES, agentVetoRuleOf } from "../src/agent-veto.mjs";
@@ -47,14 +48,17 @@ import { harmonicPrzLevelMode } from "../src/harmonic-prz-levels.mjs";
 import { harmonicNavMode } from "../src/harmonic-nav.mjs";
 import { harmonic1mPrzMode } from "../src/harmonic-1m-prz.mjs";
 import { rsiMode } from "../src/improvement-ledger.mjs";
+import { tauClockMode } from "../src/tau-clock.mjs";
 import { rsiMetaMode } from "../src/rsi-meta.mjs";
 import { rsiBreakerMode } from "../src/rsi-breaker.mjs";
 import { techConfluenceMode } from "../src/technical-confluence.mjs";
 import { tcConfDropMode } from "../src/tc-conf-drop.mjs";
 import { tcKeyLevelMode } from "../src/tc-key-level.mjs";
 import { tcStrategyMode } from "../src/tc-strategy.mjs";
+import { tcPmMode } from "../src/tc-pm.mjs";
 import { councilConfRetryMode } from "../src/council-conf-retry.mjs";
 import { pmRefusalThrottleMode } from "../src/pm-refusal-throttle.mjs";
+import { tpPartial1rMode } from "../src/tp-partial-1r.mjs";
 import { eventTriggerMode } from "../src/event-trigger.mjs";
 import { cfcMode, CFC_MODES } from "../src/cfc-triggers.mjs";
 import { configuredLiveAgents, agentPolicyMode } from "../src/strategy-agents.mjs";
@@ -95,6 +99,9 @@ import * as pa from "../src/public-analysis.mjs";
 import * as pl from "../src/plan-learning.mjs";
 import { zoneScenario } from "./support/zone-types-fixture.mjs";
 import { d1, kv } from "./fixtures/mode-shadow.mjs";
+import { alIntegrationMode, formatAlIntegration, AL_INTEGRATION_SURFACES } from "../src/al-integration.mjs";
+import { algoLabsMode } from "../src/algo-labs-engine.mjs";
+import { algoSelfDefenseEnforced } from "../src/algo-labs-paper.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const sha = (v) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
@@ -147,9 +154,11 @@ test("FS-1 the registry: every switch's config_value is wrangler.jsonc's, read f
       assert.deepEqual(e.default_value, readSwitch(e, OMEGA_DEFAULTS[e.key]), `${e.key}: the code default is OMEGA_DEFAULTS'`);
       continue;
     }
-    if (e.key in VARS) assert.deepEqual(e.config_value, readSwitch(e, VARS[e.key]), `${e.key}: config_value is wrangler.jsonc's ${JSON.stringify(VARS[e.key])}`);
+    // SW3 3b: a switch with a list source (SW3_CONSUMERS) reads its wrangler value from the list (envRawOf).
+    const rawV = envRawOf(e, VARS);
+    if (rawV !== undefined) assert.deepEqual(e.config_value, readSwitch(e, rawV), `${e.key}: config_value is wrangler.jsonc's ${JSON.stringify(rawV)}`);
     else assert.equal(e.config_value, null, `${e.key}: not in wrangler.jsonc, so no config value`);
-    assert.deepEqual(readSwitch(e, VARS[e.key]), e.config_value ?? e.default_value);
+    assert.deepEqual(readSwitch(e, rawV), e.config_value ?? e.default_value);
   }
   // The keys the orchestrator listed, all present; ZONE_SOURCES_OFF, three lens/calendar switches and H3f's OWNER_CORRECTIONS added.
   for (const k of ["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "KEY_LEVEL_ZONE_TYPES", "ZONE_AIM_OFF", "ZONE_AIM_TP", "AGENT_VETO_RULE", "SHADOW_KNOWLEDGE_ENABLED", "KNOWLEDGE_VERDICT_POSTS",
@@ -164,8 +173,10 @@ test("FS-1 the registry: every switch's config_value is wrangler.jsonc's, read f
   // PR-G2.1: SQUEEZE_GUARD too (off adds "+squeeze_guard:off" to the rule version, test/gating-phase2.test.mjs G21-3).
   // PR-G2.5: TP1_MIN_R too (any value but 1 adds "+tp1_min_r:<value>", test/gating-phase2-tp1.test.mjs G25-2).
   // PR-G2.6: STRATEGY_VETOES_OFF too (a veto off adds "+vetoes_off:<tokens>", test/gating-phase2-vetoes.test.mjs G26-2).
-  for (const e of FEATURE_SWITCHES) assert.equal(e.restarts_mode_evidence, e.key === "TP1_KEY_ZONE_MODE" || e.key === "KEY_LEVEL_ZONE_TYPES" || e.key === "SQUEEZE_GUARD" || e.key === "TP1_MIN_R" || e.key === "MSS_WITNESS_MODE" || e.key === "TECH_CONFLUENCE_MODE" || e.key === "TC_KEY_LEVEL_MODE" || e.key === "TC_STRATEGY_MODE" || e.key === "KEY_LEVEL_SET" || e.key === "WORN_ZONE_OBSTACLE_MODE" || e.key === "STRATEGY_VETOES_OFF" || (e.key.startsWith("ZONE_") && e.key !== "ZONE_READINGS"), e.key);
+  for (const e of FEATURE_SWITCHES) assert.equal(e.restarts_mode_evidence, e.key === "TP1_KEY_ZONE_MODE" || e.key === "KEY_LEVEL_ZONE_TYPES" || e.key === "SQUEEZE_GUARD" || e.key === "TP1_MIN_R" || e.key === "MSS_WITNESS_MODE" || e.key === "QUORUM_DISCOUNT_MODE" || e.key === "TECH_CONFLUENCE_MODE" || e.key === "TC_KEY_LEVEL_MODE" || e.key === "TC_STRATEGY_MODE" || e.key === "KEY_LEVEL_SET" || e.key === "WORN_ZONE_OBSTACLE_MODE" || e.key === "STRATEGY_VETOES_OFF" || (e.key.startsWith("ZONE_") && e.key !== "ZONE_READINGS"), e.key);
   assert.deepEqual(FEATURE_SWITCHES.filter((e) => e.emergency_stop).map((e) => e.key), ["ZONE_PRIORITY", "KEY_LEVEL_ZONE_TYPES", "SQUEEZE_GUARD", "RANGE_CELL_GATE", "STRATEGY_VETOES_OFF", "SHADOW_KNOWLEDGE_ENABLED", "CLAUDE_SHADOW", "COUNCIL_SHADOW_MODELS", "ROUTER_DECISION", "ROUTER_TEXT"]);
+  // Algo Labs cockpit (owner 2026-12-10): AL_INTEGRATION is writable (off | record | on per surface); "on" is "record" in
+  // effect until a stage's on-path ships (test/algo-labs-switches.test.mjs ALS-2).
   assert.deepEqual(FEATURE_SWITCHES.filter((e) => e.read_only).map((e) => e.key), ["METRIC_REBUTTAL"]);
   // The values the code knows: the panel's ⊆ the code's; ZONE_AHEAD_MODE's record and off are config-only.
   assert.deepEqual([...switchByKey("ZONE_AHEAD_MODE").values, ...switchByKey("ZONE_AHEAD_MODE").config_only].sort(), [...ZONE_AHEAD_MODES].sort());
@@ -186,6 +197,9 @@ test("FS-1 the registry: every switch's config_value is wrangler.jsonc's, read f
 /** Each AI row's accessor in the code, as the panel value. */
 const ACCESSOR = {
   AGENT_POLICY_MODE: (env) => agentPolicyMode(env),
+  AL_INTEGRATION: (env) => formatAlIntegration(Object.fromEntries(AL_INTEGRATION_SURFACES.map((k) => [k, alIntegrationMode(env, k)]))) || "off",
+  ALGO_LABS_MODE: (env) => algoLabsMode(env),
+  ALGO_LABS_SELF_DEFENSE_ENFORCE: (env) => (algoSelfDefenseEnforced(env) ? "on" : "off"),
   ZONE_PRIORITY: (env) => zonePriorityMode(env),
   ZONE_AHEAD_MODE: (env) => zoneAheadMode({ ZONE_PRIORITY: "on", ...env }),
   KEY_LEVEL_ZONE_TYPES: (env) => keyLevelZoneTypesMode(env),
@@ -208,6 +222,7 @@ const ACCESSOR = {
   AMD_CORROBORATION_MODE: (env) => amdCorroborationMode(env),
   ICT_SETUP_MODE: (env) => ictSetupMode(env),
   MSS_WITNESS_MODE: (env) => mssWitnessMode(env),
+  QUORUM_DISCOUNT_MODE: (env) => quorumDiscountMode(env),
   KEY_LEVEL_SET: (env) => keyLevelSetMode(env),
   WORN_ZONE_OBSTACLE_MODE: (env) => wornZoneObstacleMode(env),
   NEWS_GEOPOLITICS_MODE: (env) => newsGeopoliticsModeOf(env),
@@ -225,18 +240,21 @@ const ACCESSOR = {
   LIMIT_TP_MAX_R: (env) => String(limitTpMaxR(env)),
   TREND_CONTINUATION_MODE: (env) => trendContinuationMode(env),
   PM_REFUSAL_THROTTLE_MODE: (env) => pmRefusalThrottleMode(env),
+  TP_PARTIAL_1R_MODE: (env) => tpPartial1rMode(env),
   CELL_GATE_EVIDENCE_MODE: (env) => pl.cellEvidenceMode(env),
   HARMONIC_PATTERNS_MODE: (env) => harmonicPatternsMode(env),
   HARMONIC_PRZ_LEVEL_MODE: (env) => harmonicPrzLevelMode(env),
   HARMONIC_NAV_MODE: (env) => harmonicNavMode(env),
   HARMONIC_1M_PRZ_MODE: (env) => harmonic1mPrzMode(env),
   RSI_MODE: (env) => rsiMode(env),
+  TAU_CLOCK_MODE: (env) => tauClockMode(env),
   RSI_META_MODE: (env) => rsiMetaMode(env),
   RSI_BREAKER_MODE: (env) => rsiBreakerMode(env),
   TECH_CONFLUENCE_MODE: (env) => techConfluenceMode(env),
   TC_CONF_DROP_MODE: (env) => tcConfDropMode(env),
   TC_KEY_LEVEL_MODE: (env) => tcKeyLevelMode(env),
   TC_STRATEGY_MODE: (env) => tcStrategyMode(env),
+  TC_PM_MODE: (env) => tcPmMode(env),
   AGENT_VETO_RULE: (env) => agentVetoRuleOf(env),
   COUNCIL_CONF_RETRY: (env) => councilConfRetryMode(env),
   EVENT_TRIGGER_MODE: (env) => eventTriggerMode(env),
@@ -345,7 +363,7 @@ test("FS-4 resolution: override > config > default; the copy never writes env; i
   const c = capture();
   let out;
   try { out = await withFeatureSwitches(env, { now: T0 }); } finally { c.restore(); }
-  assert.deepEqual([out.MODE_PROBATION, out.ZONE_AHEAD_MODE, out.METRIC_REBUTTAL], ["off", "trend", "off"]);
+  assert.deepEqual([out.MODE_PROBATION, readSwitch(switchByKey("ZONE_AHEAD_MODE"), out.ZONE_AHEAD_MODE), out.METRIC_REBUTTAL], ["off", "trend", "off"], "ZONE_AHEAD_MODE runs at its code default");
   assert.equal(c.lines.filter((l) => l.includes("feature_switch_override_ignored")).length, 1);
   const c2 = capture();
   try { await withFeatureSwitches(env, { now: T0 }); await withFeatureSwitches(env, { now: T0 + FEATURE_SWITCH_MEMO_MS + 1 }); } finally { c2.restore(); }
@@ -390,7 +408,7 @@ test("FS-5 no override: decisions, council messages, the EA signal and plans byt
   await store.put(FEATURE_SWITCH_OVERRIDE_KEY, JSON.stringify({ ZONE_PRIORITY: { value: "off", actor: "owner", at: "2026-11-25T09:00:00.000Z" } }));
   assert.equal(await hashOf(strip(await withFeatureSwitches(env))), await hashOf({ ...CONFIG_ENV, ZONE_PRIORITY: "off" }));
   // The engine's hashes do not move (V13/V14 recompute them).
-  assert.equal(ENGINE_CODE_HASH.slice(0, 8), "c64e19de");
+  assert.equal(ENGINE_CODE_HASH.slice(0, 8), "c4460dcd");
   assert.equal(ENGINE_BEHAVIOUR_HASH.slice(0, 8), "88a589e8");
 });
 
@@ -414,7 +432,7 @@ test("FS-6 GET payload: the promised shape; no email, account or identity key; s
   assert.equal(p.switches.length, FEATURE_SWITCHES.length);
   for (const r of p.switches) {
     const keys = Object.keys(r);
-    assert.deepEqual(keys.filter((k) => !ROW_KEYS.includes(k)), r.key === "AGENT_VETO_RULE" || r.key === "ROOM_BREAKOUT_WAIVE" || r.key === "FRESH_PATTERN_MODE" ? ["auto_revert"] : r.key === "ZONE_AHEAD_MODE" || r.key === "ZONE_AIM_OFF" ? ["zone_hold"] : r.key === "AMD_MANIPULATION_GUARD_MODE" || r.key === "AMD_CORROBORATION_MODE" ? ["amd_metrics"] : r.number ? ["number"] : [], `${r.key}: no extra key`);
+    assert.deepEqual(keys.filter((k) => !ROW_KEYS.includes(k)), r.key === "AGENT_VETO_RULE" || r.key === "ROOM_BREAKOUT_WAIVE" || r.key === "FRESH_PATTERN_MODE" ? ["auto_revert"] : r.key === "ZONE_AHEAD_MODE" || r.key === "ZONE_AIM_OFF" ? ["zone_hold"] : r.key === "AMD_MANIPULATION_GUARD_MODE" || r.key === "AMD_CORROBORATION_MODE" ? ["amd_metrics"] : r.key === "AL_INTEGRATION" ? ["effective", "effective_surfaces"] : r.number ? ["number"] : [], `${r.key}: no extra key`);
     assert.deepEqual(ROW_KEYS.filter((k) => !keys.includes(k)), [], `${r.key}: every key`);
     assert.ok(["override", "config", "default"].includes(r.source));
     assert.ok(r.set_by === null || ["owner", "aether", "agent", "system"].includes(r.set_by), `${r.key}: set_by a role word`);
@@ -478,9 +496,9 @@ test("FS-7 POST: owner only; unknown_key, invalid_value, read_only; a change wri
   assert.deepEqual([r.ok, r.changed, r.switch.value, r.switch.source, r.switch.set_by, r.switch.set_at], [true, true, "all", "override", "owner", new Date(T0).toISOString()]);
   assert.deepEqual(JSON.parse(store.m.get(FEATURE_SWITCH_OVERRIDE_KEY)), { ZONE_AHEAD_MODE: { value: "all", actor: "owner", at: new Date(T0).toISOString() } });
   assert.deepEqual(events().map((e) => [e.actor, e.action]), [["owner", "feature_switch"]], "one audit row, the Omega event");
-  assert.deepEqual(JSON.parse(events()[0].detail), { key: "ZONE_AHEAD_MODE", from: "trend", to: "all", source_from: "config", source_to: "override", reset: false });
+  assert.deepEqual(JSON.parse(events()[0].detail), { key: "ZONE_AHEAD_MODE", from: "trend", to: "all", source_from: "default", source_to: "override", reset: false });
   assert.equal(sent.length, 1);
-  assert.equal(sent[0], "XAUUSD SYSTEM · Feature switch Zone-ahead check (ZONE_AHEAD_MODE) set by the owner: trend (config) → all (override). The mode evidence restarts with the new rule version.");
+  assert.equal(sent[0], "XAUUSD SYSTEM · Feature switch Zone-ahead check (ZONE_AHEAD_MODE) set by the owner: trend (default) → all (override). The mode evidence restarts with the new rule version.");
   assert.doesNotMatch(sent.join("\n"), EMAIL);
   assert.doesNotMatch(sent.join("\n"), /\d{4}\.\d/, "no price");
   // This isolate's runs see it at once.
@@ -489,12 +507,12 @@ test("FS-7 POST: owner only; unknown_key, invalid_value, read_only; a change wri
   const again = await post({ key: "ZONE_AHEAD_MODE", value: "all" });
   assert.deepEqual([again.ok, again.changed], [true, false]);
   assert.deepEqual([events().length, sent.length], [1, 1]);
-  // Reset: back to the config, one more row and line.
+  // Reset: back to the code default (not set in wrangler since 2026-12-12), one more row and line.
   const back = await post({ key: "ZONE_AHEAD_MODE", reset: true });
-  assert.deepEqual([back.switch.value, back.switch.source, back.switch.set_by], ["trend", "config", null]);
+  assert.deepEqual([back.switch.value, back.switch.source, back.switch.set_by], ["trend", "default", null]);
   assert.deepEqual(JSON.parse(store.m.get(FEATURE_SWITCH_OVERRIDE_KEY)), {});
   assert.deepEqual([events().length, sent.length], [2, 2]);
-  assert.match(sent[1], /reset by the owner: all \(override\) → trend \(config\)/);
+  assert.match(sent[1], /reset by the owner: all \(override\) → trend \(default\)/);
   assert.deepEqual((await post({ key: "ZONE_AHEAD_MODE", reset: true })).changed, false, "a reset with no override: nothing");
   // Token list: the on-list in, the off-list stored.
   const t = await post({ key: "ZONE_AIM_OFF", value: ["stop"] });
@@ -783,5 +801,6 @@ test("FS-13 ruling 2: every entry point of the AI Worker resolves the overrides 
   // RANGE_CELL_GATE (PR-G2.1): two readers of one rule, eaSignal's inline read (hashed: ENGINE_CODE, left untouched) and
   // rangeCellGateMode; test/gating-phase2.test.mjs G21-6 pins them equal.
   const READERS = { RANGE_CELL_GATE: 2 };
-  for (const e of AI_ROWS) assert.ok(text.match(new RegExp(`env\\??\\.${e.key}\\b`, "g"))?.length <= (READERS[e.key] ?? 1), `${e.key}: one reader`);
+  // SW3 3b: a list-sourced switch's one reader is sw3RawMode(env, "<KEY>") (src/sw3-consumers.mjs).
+  for (const e of AI_ROWS) assert.ok(text.match(new RegExp(`env\\??\\.${e.key}\\b|sw3RawMode\\(env, "${e.key}"\\)`, "g"))?.length <= (READERS[e.key] ?? 1), `${e.key}: one reader`);
 });

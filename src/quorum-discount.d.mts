@@ -1,0 +1,13 @@
+export const QUORUM_DISCOUNT_MODES: readonly string[];
+export const QUORUM_DISCOUNT_VERSION: string;
+export const QUORUM_DISCOUNT_RULE_TOKEN: string;
+export const QD_ROOM_OF_CHART: Readonly<Record<string, string>>;
+export const QD_STUCK_CARD: Readonly<Record<string, string>>;
+export const QD_RULE: Readonly<{ check: string; rate_over: number; floor: number }>;
+export function conflictRate(row: unknown): number | null;
+export function quorumDiscountMode(env: unknown): "off" | "record" | "on";
+export function complianceDiscount(rate: unknown): number;
+export function stuckSource(field: unknown): string;
+export function quorumDiscountFactors(options?: { compliance?: any; stuck?: any[] }): { cards: Record<string, any>; unmapped: any[] };
+export function withQuorumDiscount<T>(cards: T, factors: any): T;
+export function quorumDiscountStamp(options?: Record<string, any>): Record<string, any>;

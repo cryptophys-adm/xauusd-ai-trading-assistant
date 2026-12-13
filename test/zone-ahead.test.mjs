@@ -74,7 +74,8 @@ test("Z2-1 the switches: ZONE_PRIORITY (unset reads off), ZONE_AHEAD_MODE, untyp
   assert.equal(ZONE_TREND_LEAN, se.STRATEGY_PARAMS.lean);
   const w = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
   assert.match(w, /"ZONE_PRIORITY": "on"/, "on after the live-capture replay (2026-11-25)");
-  assert.match(w, /"ZONE_AHEAD_MODE": "trend"/);
+  assert.doesNotMatch(w, /^\s*"ZONE_AHEAD_MODE":/m, "left to the code default (text-binding cleanup 2026-12-12)");
+  assert.equal(zoneAheadMode({ ZONE_PRIORITY: "on" }), "trend", "the code default");
 });
 
 // ---------------------------------------------------------------- the check
@@ -364,6 +365,6 @@ const EXPECTED_2026_11_20_22 = {
 
 test("Z2-17 no hashed engine function changes: ENGINE_CODE_HASH recomputes to ddcc413f… (SMC_CONFIRM_MODE on, the SL-D3 5m trail follow-up, SL-D3, variant B, the lens rollover on the NY clock, moved it, after the DST rollover quarantine, after E1 limit-first, after K1, after Track B PR 19, Track B PR 18, Track B PR 17, Track A PR 5, the Z6 sd marker, Z6, B5 and Z3a); the behaviour hash is ecfe3f90…", async () => {
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
-  assert.equal(ENGINE_CODE_HASH, "c64e19de4efab1222ea2e42ee4613e88b278d5287b6ec6ce5b8753627ebe8f4c");
+  assert.equal(ENGINE_CODE_HASH, "c4460dcd850eb47a3aec264e7772d2e5f5b8773e9ed906ff3c66d16169582d92");
   assert.equal(ENGINE_BEHAVIOUR_HASH, "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4");
 });

@@ -539,7 +539,7 @@ test("MSH-19 the retention: a shadow row older than 90 days is dropped, a newer 
   // The sweep calls it in the cron's retention line, beside the other prunes.
   const { readFileSync } = await import("node:fs");
   const index = readFileSync(new URL("../src/index.ts", import.meta.url), "utf8");
-  assert.match(index, /await pruneShadowKnowledge\(env\); await pruneModelArena\(env\); await pruneModeShadowPlans\(env\);/);
+  assert.match(index, /await pruneShadowKnowledge\(env\); await pruneModeShadowPlans\(env\);/);
 });
 
 test("MSH-VAL1 (C) a skipped council (both live sides blocked, AU1 d) writes no mode-shadow rows; with the council asked the rows stay", async () => {

@@ -120,7 +120,7 @@ export function pboOf(isRows, oosRows) {
 }
 
 /** The waypoint candidates the module would draw from these closed bars alone: SMC_V1 pools, FVGs and order blocks. */
-function candidatesAt(history, nowMs) {
+export function candidatesAt(history, nowMs) {
   try { return smcToProjectionCandidates(analyzeSmc(history, { now: nowMs, maxBars: 160, opts: SMC_V1 })); } catch { return []; }
 }
 

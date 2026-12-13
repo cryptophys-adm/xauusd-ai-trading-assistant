@@ -119,13 +119,14 @@ test("NT7 no `uppercase tracking-` on .chip, .label, .eyebrow, table heads or pa
   }
 });
 
-test("NT8 no glowing text; the mesh background and the logo glow stay", () => {
+test("NT8 no glowing text; the ambient background and the logo glow stay", () => {
   for (const f of ["components/ui.tsx", "components/GlobalDecision.tsx", "components/ThreadsPanel.tsx", "pages/Correlations.tsx"]) {
     assert.doesNotMatch(src(f), /textShadow/, `${f}: no text glow`);
   }
   assert.doesNotMatch(src("components/charts.tsx"), /boxShadow/, "no glow on the diverging bars");
   assert.match(src("components/AppShell.tsx"), /animate=\{\{ boxShadow: \["0 0 0 rgba\(34,211,238,0\)", "0 0 22px rgba\(34,211,238,0\.35\)"/, "the logo glow");
-  assert.match(src("main.tsx"), /<NeuralMeshBackground \/>/, "the mesh background");
+  // The backdrop: the spacetime ambient (owner 2026-12-12) replaced the three.js particle mesh.
+  assert.match(src("main.tsx"), /<SpacetimeAmbient \/>/, "the ambient background");
 });
 
 test("NT9 the header components are unchanged (they set the status values the tokens follow)", () => {

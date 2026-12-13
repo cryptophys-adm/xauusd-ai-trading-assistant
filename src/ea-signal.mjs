@@ -24,6 +24,7 @@
 // it carries no account number. The control (active, paused, killed) is set by Omega
 // (omega.cryptophys.work, src/ea-execution.mjs) and kept in KV under EA_CONTROL_KEY.
 
+import { tcPmSignal } from "./tc-pm.mjs";
 import { applyCellGate, applyRangeMode, htfAt, loadHtfBars, structureAt, probationFrom, PROBATION_KEY, cellGateOf, regateCells } from "./htf-cells.mjs";
 import { readPlanLearning, gateCellsOf } from "./plan-learning.mjs";
 import { gridAdaptMode, applyGridChoice, readGridChoices } from "./grid-adapt.mjs";
@@ -255,6 +256,9 @@ export function managementFields(decision, { basis = null } = {}) {
     // SW3 3b-0 (src/tc-conf-drop.mjs): the confidence drop's confluence stamp for Omega's strategy exit, price-free, only
     // while TC_CONF_DROP_MODE is record or on (the decision carries it); the EA never reads these keys.
     ...(decision?.tc_conf_drop && (decision.tc_conf_drop.mode === "record" || decision.tc_conf_drop.mode === "on") ? { tc_conf_drop: decision.tc_conf_drop.mode, tc_dir: decision.tc_conf_drop.dir, tc_k: decision.tc_conf_drop.k } : {}),
+    // SW3 3b-3 (TC_PM_MODE, src/tc-pm.mjs): the Position Manager's confluence levels ("low:high:dir:n", the feed's scale);
+    // the EA ignores both keys.
+    ...(() => { try { return tcPmSignal(decision); } catch { return {}; } })(),
     // Limit entries (docs/RFC_OMEGA_LIMIT_ENTRY.md §4, ADR-0020 Amendment 7): the quorum's share on each side and the
     // Decision Engine's vetoes per side at this close, for the deterministic cancels of a resting Omega limit
     // (quorum_share_drop, de_veto). -1 when the decision has no quorum.
@@ -432,6 +436,39 @@ export async function carriedDecisionReader(env, key) {
   }
   const d = carriedMemo.d;
   return (k) => (d?.decision_key === k ? d : null);
+}
+
+/** Pure: Omega's kill switch and pause from the env switch and the EA control. */
+export function killPauseOf(env, control) {
+  const envKill = String(env?.EA_SIGNALS_ENABLED ?? "true").trim().toLowerCase() === "false";
+  const mode = control?.mode;
+  const kill = envKill || mode === "killed";
+  return { kill, kill_source: envKill ? "env" : mode === "killed" ? "omega" : "", paused: mode === "paused" };
+}
+
+/** The event blackout in force now (the EA's window around High-impact USD events). Never throws. */
+export async function blackoutNow(env, { now = Date.now() } = {}) {
+  try {
+    const { beforeMs, afterMs } = blackoutWindow(env);
+    const events = await gatedEvents(env, { now });
+    const active = (Array.isArray(events) ? events : []).filter((e) => {
+      const t = Date.parse(e?.time ?? e?.date ?? e?.datetime ?? e?.start ?? "");
+      if (!Number.isFinite(t)) return false;
+      return now >= t - beforeMs && now <= t + afterMs;
+    });
+    if (active.length) return { blackout: true, blackout_reason: active.map((e) => e.title ?? e.event ?? e.name ?? "high-impact USD event").join("; ").slice(0, 160) };
+  } catch { /* no blackout */ }
+  return { blackout: false, blackout_reason: null };
+}
+
+/**
+ * Omega's entry gates as the EA signal applies them (kill, pause, event blackout), for readers outside the signal
+ * (F7: Algo Labs paper opens nothing while one is on). The same reads and rules as eaSignal (which is left as is:
+ * it is part of ENGINE_CODE_HASH). Never throws.
+ */
+export async function readOmegaGates(env, { now = Date.now(), control = null, blackout = true } = {}) {
+  const c = control && CONTROL_MODES.includes(control.mode) ? control : await readControl(env);
+  return { ...killPauseOf(env, c), ...(blackout ? await blackoutNow(env, { now }) : { blackout: false, blackout_reason: null }) };
 }
 
 export async function eaSignal(env, { now = Date.now(), control: controlIn = null } = {}) {

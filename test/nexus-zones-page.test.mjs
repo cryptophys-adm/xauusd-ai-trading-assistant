@@ -46,8 +46,8 @@ const poll = (over) => ({ data: null, error: null, loading: false, refresh: () =
 test("ZN1 NAV and PAGES: Supply & Demand (N1; was Zones) at /#/zones, key zones, icon Layers, in Technical after Market Structure", () => {
   const shell = src("components/AppShell.tsx");
   // N1 (owner 2026-12-05): "Supply & Demand" in Technical, after Market Structure; the route and key unchanged.
-  const intel = shell.slice(shell.indexOf('{ title: "Technical"'), shell.indexOf('{ title: "Intelligence"'));
-  assert.deepEqual([...intel.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Analysis", "Market Structure", "Supply & Demand", "Liquidity", "AMD Cycle", "Opening Range (ORB)", "Chart Patterns", "Harmonics", "Algo Labs"] /* N3 (owner 2026-12-06): Technical › Analysis first; PR-AL1 (#903): Algo Labs */);
+  const intel = shell.slice(shell.indexOf('{ title: "Technical"'), shell.indexOf('{ title: "Fundamental"'));
+  assert.deepEqual([...intel.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Analysis", "Algo Labs", "Market Structure", "Supply & Demand", "Liquidity", "AMD Cycle", "Chart Patterns", "Harmonics", "Opening Range (ORB)"] /* NO1 (owner 2026-12-10): by importance */);
   assert.match(intel, /\{ label: "Supply & Demand", href: "\/#\/zones", key: "zones", icon: Layers \}/);
   assert.match(shell, /import \{[^}]*\bLayers\b[^}]*\} from "lucide-react";/);
   const app = src("App.tsx");
@@ -179,7 +179,7 @@ test("ZN6 the held page as the mockup: the breaker, the readings, both counterfa
   const html = await page(HELD);
   clean(html);
   for (const t of ["Zone breaker", "checked 11-24 07:22 UTC · 14:22 GMT+7", "since", "until", "12-01 07:22 UTC · 14:22 GMT+7", "rule:tp_typed", "edge +0.059", "Readings", "All readings", "30 days · prior 20",
-    "Held back", "zone_blocked", "Rule arms", "zone_rule_arms", "−0.1 · 0 · +0.4R", "Stances", "7 days · 672 decisions", "Omega attribution", "−0.009R", "03:40 UTC · 10:40 GMT+7", "href=\"/#/switches\""]) {
+    "Held back", "zone_blocked", "Rule arms", "zone_rule_arms", "−0.1 · 0 · +0.4R", "Stances", "7 days · 672 decisions", "Omega attribution", "−0.009R", "03:40 UTC · 10:40 GMT+7", "href=\"/#/zones/setup\""]) {
     assert.ok(html.includes(t), t);
   }
   assert.equal((html.match(/>held</g) ?? []).length >= 3, true);
@@ -213,7 +213,7 @@ test("ZN7 the states: clear, empty tables, 404 off, 500 with nothing on screen, 
   clean(empty);
   for (const t of ["no breaker tick yet", "0 readings · 30 days", "0 resolved · 30 days", "0 decisions · 7 days", "0 zone-attributed closes · 30 days", "no advisory"]) assert.ok(empty.includes(t), t);
   const off = await page(OFF_BODY);
-  for (const t of ["zone readings off", "ZONE_READINGS off · nothing recorded, no hold reaches a decision", "/api/zones 404 · zone_readings_off", "Feature Switches"]) assert.ok(off.includes(t), t);
+  for (const t of ["zone readings off", "ZONE_READINGS off · nothing recorded, no hold reaches a decision", "/api/zones 404 · zone_readings_off", "Setup", "href=\"/#/zones/setup\""]) assert.ok(off.includes(t), t);
   assert.doesNotMatch(off, /zone readings on|Zone breaker/);
   for (const body of [null, {}, { error: "Not found" }, { status: "not_found" }, { status: "error" }]) {
     const h = await page(body);
@@ -231,14 +231,14 @@ test("ZN7 the states: clear, empty tables, 404 off, 500 with nothing on screen, 
   assert.match(u.render(() => u.ZonesLoading(), null), /animate-pulse/);
   // The page component: an error with nothing on screen is the shared error box, never a raw HTTP text.
   const p = src("pages/Zones.tsx");
-  assert.match(p, /if \(phaseOf\(zones\) === "error"\) return <ZonesUnread poll=\{zones\} \/>;/);
+  assert.match(p, /if \(phaseOf\(zones\) === "error"\) return <ZonesUnread poll=\{zones\} tabs=\{tabs\} \/>;/);
   assert.match(p, /<PollError poll=\{poll\} \/>/);
 });
 
 test("ZN8 the render check registers a view per state, and the page is in the token, review and poll-state lists", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
   const names = u.VIEWS.map((v) => v.name).filter((n) => n.startsWith("Zones"));
-  assert.deepEqual(names, ["ZonesHeld", "ZonesHeldNoSwitches", "ZonesHeldOwnTimesNoSwitches", "ZonesHeldOwnTimes", "ZonesEffective", "ZonesClear", "ZonesEmpty", "ZonesOff", "ZonesUnread500", "ZonesUnread502", "ZonesStale", "ZonesLoading", "ZonesSortedByN", "ZonesBreaker", "ZonesSwitches"]);
+  assert.deepEqual(names, ["ZonesHeld", "ZonesHeldNoSwitches", "ZonesHeldOwnTimesNoSwitches", "ZonesHeldOwnTimes", "ZonesEffective", "ZonesClear", "ZonesEmpty", "ZonesOff", "ZonesUnread500", "ZonesUnread502", "ZonesStale", "ZonesLoading", "ZonesSortedByN", "ZonesBreaker", "ZonesSwitches", "ZonesSetupOwner", "ZonesSetupViewer", "ZonesTabsOff"]);
   assert.match(read("test/nexus-tokens.test.mjs"), /"pages\/Zones\.tsx"/);
   assert.match(read("test/nexus-tokens-review.test.mjs"), /"pages\/Zones\.tsx", "lib\/zones\.ts"/);
   assert.match(read("test/nexus-poll-states.test.mjs"), /"pages\/Zones\.tsx"/);

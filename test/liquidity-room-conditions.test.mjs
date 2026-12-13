@@ -198,7 +198,8 @@ test("RC3. roomContextLine: the conditions in the 15m and 1H lines only while le
   assert.equal(roomConditionsLine({ LENS_ROOM_LINE: "brief" }, "H1", on), null);
   assert.equal(roomConditionsLine({}, "H1", on), on.conditions);
   assert.equal(roomConditionsLine({}, "H1", { lens: "positioning", conditions: "x" }), null);
-  assert.match(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"), /"LENS_ROOM_LINE": "conditions"/);
+  assert.doesNotMatch(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"), /^\s*"LENS_ROOM_LINE":/m, "left to the code default (text-binding cleanup 2026-12-12)");
+  assert.equal(lensRoomLine({}), "conditions");
 });
 
 test("RC4. the 15m War Room: the risk desk's data, the moderator's prompt and the stored brief carry the line; no other prompt; no extra call", async () => {

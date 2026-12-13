@@ -8,6 +8,7 @@ import { humanKey, utc } from "../lib/format";
 import { usePoll, type Poll } from "../lib/usePoll";
 import { CHIP, FILL, TEXT } from "../lib/tokens";
 import { CorrectionControl, ROW, useOwnerGate } from "../components/Correction";
+import SwitchCard from "../components/SwitchCard";
 import { councilOpinionTarget, councilOptionsTarget } from "../lib/corrections";
 import {
   ACTIVE_FILTERS, ARCHIVE_PAGE, activeOf, agoText, archiveOf, archivePath, archiveStatuses, archivedOf, chainFor, decideKey, decideRequest, decideResult, decidedByText, detailOf,
@@ -26,6 +27,8 @@ import {
 // Every API field is read through lib/councilArchive.ts. The owner gate is the feature-switch read's viewer.can_control
 // (components/Correction.tsx useOwnerGate), the one the correction control already reads. The owner's writes go to POST
 // /omega/api/council (decide, switch, close, reopen, message). A session never changes trading by itself. No price.
+// The CFC_MODE switch lives on this page's switch card (components/SwitchCard.tsx, owner 2026-12-11: every switch on its
+// own card), under the header: the same row, confirm and write (postSwitch) as System › Master Switch had.
 
 const human = humanKey;
 const num = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
@@ -846,6 +849,7 @@ export default function Councils() {
     <div className="mx-auto flex w-full max-w-[1180px] flex-col gap-4 px-3.5 py-3.5 sm:px-6 sm:py-5">
       {dialog}
       <CouncilHeader mode={sug.mode ?? sessions?.mode ?? null} sessions={sessions} canControl={canControl} busy={sw.busy} error={sw.error} onSwitch={onSwitch} />
+      <SwitchCard page="councils" id="cfc-switches" title="Switch" />
       <Tabs tab={tab} open={sugPoll.data ? sug.open.length : null} running={sessions ? sessions.running.length + sessions.waiting.length : null} onTab={(t) => { setTab(t); if (t === "sessions") setOpenId(null); }} />
       {tab === "suggestions" ? body(sugPoll, () => (
         <SuggestionsView sug={sug} archive={archive} now={now} canControl={canControl} sessionsOn={sessions?.enabled !== false} cards={cards} notice={notice} pack={packPanel} poll={sugPoll}

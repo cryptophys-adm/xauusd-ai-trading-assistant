@@ -1,6 +1,9 @@
 import { useMemo, useState } from "react";
 import { Cpu } from "lucide-react";
-import { Badge, Empty, Kpi, Panel, PollError, Skeleton, phaseOf } from "../components/ui";
+import { Badge, Empty, Hint, Panel, PollError, PollStrip, Skeleton, phaseOf } from "../components/ui";
+import { Cockpit, DrawerChip, Rail, Readout, type Status } from "../components/Cockpit";
+import { BurnGauge, FuelCells } from "../components/NeuronInstruments";
+import { burnOf, cellsOf, kfmt } from "../lib/neuronCockpit";
 import { C } from "../components/charts";
 import { get } from "../lib/api";
 import { usePoll } from "../lib/usePoll";
@@ -95,19 +98,49 @@ export default function Neurons() {
   if (phase === "error") return <div className="px-4 py-4 md:px-6"><Panel><PollError poll={poll} /></Panel></div>;
   if (phase === "loading") return <Skeleton rows={6} />;
   const agents: any[] = v?.agents ?? [];
-  const scored = agents.filter((a) => a.hit_rate != null);
+  const burn = burnOf(v);
+  const cells = cellsOf(v);
+  const live = agents.filter((a) => a.status === "live").length;
+  const status: Status = !agents.length ? { code: "NO CALLS", tone: "off", why: "No AI call recorded in the window." }
+    : burn.avg != null && burn.today != null && burn.today > burn.avg ? { code: "HOT", tone: "late", why: "Today's neurons so far are above the window's daily average." }
+    : { code: "NOMINAL", tone: "ok", why: "Today's neurons so far are within the window's daily average." };
   return (
-    <div className="space-y-4 px-4 py-4 md:px-6">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Kpi label="Neurons / day" value={k(v?.neurons_per_day)} sub={`${v?.window_days ?? 7}-day average`} icon={<Cpu className="h-4 w-4" />} />
-        <Kpi label="Agents" value={String(agents.length)} sub={`${scored.length} with a 30-day record`} />
-        <Kpi label="Live / shadow" value={`${agents.filter((a) => a.status === "live").length} / ${agents.filter((a) => a.status !== "live").length}`} sub={`${agents.reduce((n, a) => n + (a.shadow_rooms?.length ?? 0), 0)} agent-room pairs in shadow`} />
-        <Kpi label="Largest share" value={agents[0] ? pc(agents[0].share) : "n/a"} sub={agents[0]?.agent ?? ""} />
+    <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">
+      <div className="flex flex-wrap items-center gap-2.5">
+        <h1 className="flex items-center gap-2.5 text-[20px] font-semibold text-fg"><Cpu className="h-[18px] w-[18px] text-cyan-300" />Neuron Budget</h1>
+        <Hint text="What each agent costs in Workers AI neurons and what it delivers (its 30-day hit rate), from GET /api/neuron-allocation over the last 7 days." />
       </div>
+      <Cockpit id="neurons" beat={[poll]} beatLabel="Neuron flow">
+        <div className="grid gap-3 lg:grid-cols-[340px_minmax(0,1fr)]">
+          <BurnGauge b={burn} status={status} />
+          <FuelCells cells={cells} />
+        </div>
+        <Rail chips={<>
+          <DrawerChip label="Agents" group="neurons"><AgentsTable agents={agents} /></DrawerChip>
+          <DrawerChip label="Cost map" group="neurons"><Quadrant agents={agents} /></DrawerChip>
+          <DrawerChip label="Rooms" group="neurons">
+            <div className="mb-2 flex flex-wrap gap-1">{rooms.map((r) => <button key={r} onClick={() => setRoom(r)} className={`rounded-sm px-2 py-0.5 text-[11px] ${r === room ? "bg-cyan-500/20 text-cyan-200" : "text-slate-400 hover:text-slate-200"}`}>{r}</button>)}</div>
+            <RoomBars rows={v?.rooms_by_day ?? []} room={rooms.includes(room) ? room : rooms[0] ?? "M15"} />
+          </DrawerChip>
+          <DrawerChip label="Shadow arms" group="neurons"><ShadowArms v={v} /></DrawerChip>
+          <DrawerChip label="Changes" group="neurons"><Changes v={v} /></DrawerChip>
+        </>}>
+          <Readout k="AVG" v={kfmt(v?.neurons_per_day)} why={`Neurons a day, ${v?.window_days ?? 7}-day average.`} />
+          <Readout k="AGENTS" v={`${live}/${agents.length}`} tone="ok" why="Live agents of all agents in the window." />
+          <Readout k="SHADOW" v={String(agents.length - live)} tone={agents.length - live ? "shadow" : undefined} why={`Agents in shadow; ${agents.reduce((n, a) => n + (a.shadow_rooms?.length ?? 0), 0)} agent-room pairs in shadow.`} />
+          <Readout k="CACHE" v={v?.prompt_cache?.share == null ? "—" : `${Math.round(v.prompt_cache.share * 100)}%`} why="Share of input tokens Workers AI served from its prompt cache." />
+          <PollStrip poll={poll} live className="mb-0" />
+        </Rail>
+      </Cockpit>
 
       <div className="max-w-xl"><ShadowSwitchCard /></div>
+    </div>
+  );
+}
 
-      <Panel title="Agents" poll={poll} live hint="Neurons from each agent's room messages, priced with its model's input/output mix of the day. Hit rate: directional calls of the last 30 days (± the number scored). Grounding: share of cited metrics found in the agent's input, measured once agents answer in metrics.">
+function AgentsTable({ agents }: { agents: any[] }) {
+  return (
+    <Panel title="Agents" hint="Neurons from each agent's room messages, priced with its model's input/output mix of the day. Hit rate: directional calls of the last 30 days (± the number scored). Grounding: share of cited metrics found in the agent's input, measured once agents answer in metrics.">
         {!agents.length ? <Empty>No AI call recorded in the window.</Empty> : (
           <div className="table-wrap">
             <table className="tbl">
@@ -130,17 +163,13 @@ export default function Neurons() {
             </table>
           </div>
         )}
-      </Panel>
+    </Panel>
+  );
+}
 
-      <div className="grid gap-4 xl:grid-cols-2">
-        <Panel title="Accuracy against cost" hint="One dot per agent: up is more accurate, left is cheaper. The dot's size grows with the number of scored calls; the dashed lines are the medians.">
-          <Quadrant agents={agents} />
-        </Panel>
-        <Panel title="Neurons per room per day" right={<span className="flex flex-wrap gap-1">{rooms.map((r) => <button key={r} onClick={() => setRoom(r)} className={`rounded-sm px-2 py-0.5 text-[11px] ${r === room ? "bg-cyan-500/20 text-cyan-200" : "text-slate-400 hover:text-slate-200"}`}>{r}</button>)}</span>}>
-          <RoomBars rows={v?.rooms_by_day ?? []} room={rooms.includes(room) ? room : rooms[0] ?? "M15"} />
-        </Panel>
-      </div>
-
+function ShadowArms({ v }: { v: any }) {
+  return (
+    <div className="flex flex-col gap-4">
       <Panel title="Metrics instead of prose (shadow, 15m room)" hint="Each agent that opened in the 15m room answers again from the same data as metric readings (metric, value, reading, implication, weight) instead of a claim. Validity: answers in the form. Grounding: cited metrics found in the agent's own data. Agreement: same stance as its live opening. Hit rate: the metric answer's stance scored on the same bar, beside the live opening's. Nothing here reaches a room or a decision; the format is used live only where it is no worse.">
         {!(v?.metric_shadow?.agents ?? []).length ? <Empty>No metric answer yet: the arm runs from the first 15m room after the market opens.</Empty> : (
           <div className="table-wrap">
@@ -181,36 +210,6 @@ export default function Neurons() {
         )}
       </Panel>
 
-      <Panel title="Model arena (shadow, heavy steps)" hint={`On every ${v?.model_arena?.every_nth_bar ?? 8}th 15m bar, the council and the 15m War Room conclusion are asked again, with the same messages, of a challenger model (${v?.model_arena?.challenger ?? "n/a"}), once, at low reasoning effort. The council's answer goes through the same guardrails as the live one. Validity: a valid answer at the first try (the live step may correct, retry or fall back; answered counts those too). Agreement: same stance as the live step on that bar. Hit rate: both stances scored on the same 15m outcome (a WAIT that let a 2:1 trade go by counts as a miss). Neurons per call: the challenger's from its own tokens, the live model's from the meter. The arena stops for the day at its own cap or once all shadow calls reach ${Math.round((v?.model_arena?.shadow_share ?? 0.8) * 100)}% of the shadow budget. Nothing here reaches a room or a decision.`}>
-        {!(v?.model_arena?.roles ?? []).some((r: any) => r.calls) ? <Empty>No arena call yet: it runs on every {v?.model_arena?.every_nth_bar ?? 8}th 15m bar after the market opens.</Empty> : (
-          <div className="table-wrap">
-            <table className="tbl">
-              <thead><tr><th>Step</th><th>Calls</th><th>Validity (challenger · live)</th><th>Agreement</th><th>Hit rate (challenger)</th><th>Hit rate (live)</th><th>Latency (challenger · live)</th><th>Tokens / call</th><th>Neurons / call (challenger · live)</th><th>Verdict</th></tr></thead>
-              <tbody>
-                {v.model_arena.roles.map((m: any) => (
-                  <tr key={m.role}>
-                    <td className="mono">{m.role === "decision_council" ? "Council" : "15m War Room conclusion"}</td><td className="mono">{m.calls}</td>
-                    <td className="mono">{pc(m.validity)} · {pc(m.live_validity)} <span className="text-slate-500">(answered {pc(m.live_answered)})</span></td>
-                    <td className="mono">{pc(m.stance_agreement)}</td>
-                    <td className="mono">{m.hit_rate == null ? "n/a" : <>{pc(m.hit_rate)} <span className="text-slate-500">± {m.decided}</span></>}</td>
-                    <td className="mono">{m.live_hit_rate == null ? "n/a" : <>{pc(m.live_hit_rate)} <span className="text-slate-500">± {m.live_decided}</span></>}</td>
-                    <td className="mono">{m.latency_ms == null ? "n/a" : `${(m.latency_ms / 1000).toFixed(1)} s`} · {m.live_latency_ms == null ? "n/a" : `${(m.live_latency_ms / 1000).toFixed(1)} s`}</td>
-                    <td className="mono">{m.tokens_per_call == null ? "n/a" : k(m.tokens_per_call)} · {m.live_tokens_per_call == null ? "n/a" : k(m.live_tokens_per_call)}</td>
-                    <td className="mono">{m.neurons_per_call == null ? "n/a" : k(m.neurons_per_call)} · {m.live_neurons_per_call == null ? "n/a" : k(m.live_neurons_per_call)}</td>
-                    <td className="mono">{m.verdict === "collecting" ? <span className="text-slate-500">collecting ({m.scored_pairs}/{v.model_arena.min_pairs})</span> : m.verdict}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {v?.model_arena?.spent_today ? (
-          <div className="mt-2 text-[11px] text-slate-400">
-            Today: <span className="mono text-slate-200">{k(v.model_arena.spent_today.arena_neurons)}</span> arena neurons of its cap <span className="mono">{k(v.model_arena.neurons_per_day_cap)}</span> · all shadow calls <span className="mono">{k(v.model_arena.spent_today.shadow_neurons)}</span> of <span className="mono">{k(v.model_arena.spent_today.shadow_budget)}</span>
-          </div>
-        ) : null}
-      </Panel>
-
       <Panel title="Memo: prompt key (live) and evidence key (shadow)" hint="The live memo reuses an answer only when an agent's whole prompt is the same as before. The evidence key (shadow, never reused) matches when the agent's evidence reads the same: its metric menu (statements with price levels masked, fields, candles as distances and ratios) and its notes. On each fresh call the prompt key missed, it counts whether the evidence key had an answer and whether the model then gave the same stance and bias. Extra neurons/day: what it would save on top of the live memo, counting only those same answers.">
         <div className="table-wrap">
           <table className="tbl">
@@ -234,7 +233,12 @@ export default function Neurons() {
           {v?.prompt_cache?.cached_tokens ? <span className="text-slate-500"> · {k(v.prompt_cache.cached_tokens)} cached of {k(v.prompt_cache.prompt_tokens)}</span> : null}
         </div>
       </Panel>
+    </div>
+  );
+}
 
+function Changes({ v }: { v: any }) {
+  return (
       <Panel title="Allocation changes" hint={`Per room, on the directional calls of the last 30 days: below ${Math.round((v?.rules?.demote_below ?? 0.45) * 100)}% over at least ${v?.rules?.min_scored ?? 60} decided calls the agent goes to shadow (it leaves the room's quorum and answers every ${v?.rules?.shadow_every ?? 4}th bar in shadow); back at ${Math.round((v?.rules?.promote_at ?? 0.5) * 100)}% it is live again. The moderator is exempt; a room keeps at least ${v?.rules?.min_live ?? 4} live agents with a record.`}>
         {!(v?.changes ?? []).length ? <Empty>No allocation change yet: every agent runs live as before.</Empty> : (
           <ul className="space-y-1 text-[12px]">
@@ -242,6 +246,5 @@ export default function Neurons() {
           </ul>
         )}
       </Panel>
-    </div>
   );
 }

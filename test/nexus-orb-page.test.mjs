@@ -53,8 +53,8 @@ const sec = (iso) => Date.parse(iso) / 1000;
 
 test("OR1 NAV and PAGES: Opening Range (ORB) at /#/orb, key orb, icon Sunrise; the Technical order (N1)", () => {
   const shell = src("components/AppShell.tsx");
-  const intel = shell.slice(shell.indexOf('{ title: "Technical"'), shell.indexOf('{ title: "Intelligence"'));
-  assert.deepEqual([...intel.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Analysis", "Market Structure", "Supply & Demand", "Liquidity", "AMD Cycle", "Opening Range (ORB)", "Chart Patterns", "Harmonics", "Algo Labs"] /* N3 (owner 2026-12-06): Technical › Analysis first; PR-AL1 (#903): Algo Labs */);
+  const intel = shell.slice(shell.indexOf('{ title: "Technical"'), shell.indexOf('{ title: "Fundamental"'));
+  assert.deepEqual([...intel.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Analysis", "Algo Labs", "Market Structure", "Supply & Demand", "Liquidity", "AMD Cycle", "Chart Patterns", "Harmonics", "Opening Range (ORB)"] /* NO1 (owner 2026-12-10): by importance */);
   assert.match(intel, /\{ label: "Opening Range \(ORB\)", href: "\/#\/orb", key: "orb", icon: Sunrise \}/);
   assert.match(shell, /import \{[^}]*\bSunrise\b[^}]*\} from "lucide-react";/);
   const app = src("App.tsx");
@@ -229,7 +229,7 @@ test("OR8 the states: mode off, market closed, intel_views_off, 500 and 404 with
     const html = u.render(e.View, e.fixture);
     assert.ok(html.includes(e.shows[0]) && html.includes("Retry now"), name);
   }
-  assert.match(src("pages/Orb.tsx"), /if \(orb\.data == null\) return <OrbUnread poll=\{orb\} \/>;/);
+  assert.match(src("pages/Orb.tsx"), /if \(orb\.data == null\) return OrbUnread\(\{ poll: orb, switches \}\);/);
   // The arm from armed.ids: armed (ok), not armed (another armed), auto (none armed), nothing without a decision.
   assert.equal(u.armOf(OV_DECISION), "armed");
   assert.equal(u.armOf(u.merged(OV_DECISION, { decision: { armed: { ids: ["zone_pullback"] } } })), "not armed");

@@ -32,15 +32,20 @@ async function ui() {
 const NOW = Date.parse("2026-12-04T14:03:00Z");
 const iso = (m) => new Date(NOW + m * 60_000).toISOString();
 
-test("WR1 the War Room: no left column; one strip above the chart (next event, session clock, sentiment); the rest as before", () => {
+test("WR1 the War Room: no left column; the cockpit (owner 2026-12-11) replaces the strip, the right panel and the mobile Decision card", () => {
   const w = src("pages/WarRoom.tsx");
   for (const gone of ["OrganismCard", "FeedFallbackCard", "ShadowSwitchCard", "PriorityQueue", "SystemIssues", "Roster", "w-[260px]"]) assert.ok(!w.includes(gone), gone);
-  const strip = w.indexOf("data-war-room-strip");
-  assert.ok(strip > 0 && strip < w.indexOf("<PriceChart />"), "the strip sits above the chart");
-  assert.match(w, /<NextEventCard \/>\n\s*<SessionClock compact \/>\n\s*<SentimentCard compact \/>/);
-  assert.match(w, /md:grid-cols-3/);
-  // Kept: the chart, the rooms below it, the Global decision and the right panel.
-  for (const kept of ["<PriceChart />", "<ThreadsPanel", "<GlobalDecision />", "<AssistantPanel className=\"lg:hidden\" hideGlobalDecision />", "w-[360px]"]) assert.ok(w.includes(kept), kept);
+  // Owner 2026-12-11 ("ok bangun, key levels cukup di chart saja", the cockpit mockup): the strip above the chart, the
+  // right assistant column and the mobile Decision card are gone; the next event, the session clock and sentiment are
+  // cockpit instruments under the chart (components/WarRoomCockpit.tsx), the lamp rail sits above it.
+  for (const gone of ["data-war-room-strip", "<NextEventCard />", "<SentimentCard compact />", "<GlobalDecision />", "<AssistantPanel", "w-[360px]"]) assert.ok(!w.includes(gone), gone);
+  const c = src("components/WarRoomCockpit.tsx");
+  assert.ok(c.indexOf("data-wr-rail") < c.indexOf("{chart}") && c.indexOf("{chart}") < c.indexOf("data-wr-instruments"), "the rail above the chart, the instruments under it");
+  assert.match(c, /<SessionClock compact \/>/);
+  assert.match(c, /<EventInst cal=\{cal\} now=\{now\} \/>/);
+  assert.match(c, /<SentimentInst e=\{e\} news=\{news\} \/>/);
+  // Kept: the chart (unchanged) and the rooms, now on the Records tab.
+  for (const kept of ["<PriceChart />", "<ThreadsPanel"]) assert.ok(w.includes(kept), kept);
   // The right panel no longer repeats the two cards that moved up.
   const a = src("components/AssistantPanel.tsx");
   assert.ok(!a.includes("<SentimentCard />") && !a.includes("<SessionClock />"));

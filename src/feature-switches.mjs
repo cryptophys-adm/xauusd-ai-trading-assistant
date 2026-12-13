@@ -18,6 +18,7 @@
 // override is copied onto env as any other, and the copy names the keys it overrode (FEATURE_SWITCH_OVERRIDDEN), so the
 // order owner override > auto-revert > env is decided from the resolved env alone.
 
+import { parseAlIntegration, formatAlIntegration, alIntegrationEffective, alIntegrationEffectiveValue, AL_INTEGRATION_SURFACES, AL_INTEGRATION_MODES } from "./al-integration.mjs";
 import { PM_LINE_IDS } from "./pm-line-breaker.mjs";
 import { STRATEGY_VETO_IDS } from "./strategy-engine.mjs";
 
@@ -84,6 +85,18 @@ const barOf = (raw, { min, max, step }, fallback) => {
   return Math.abs(k - Math.round(k)) < 1e-6 ? String(Math.round(n * 1e6) / 1e6) : fallback;
 };
 
+// AL_INTEGRATION lists no values (every combination was 3^N, about 143 KB in the payload at seven surfaces): a write is
+// checked by `accepts` (alIntegrationAccepts), so every canonical combination stays writable, and the Nexus rack offers
+// every surface × mode for a row that lists none (#989).
+/** Pure: is `v` an AL_INTEGRATION value the panel may set: "off" or a canonical list (parsed and re-formatted, unchanged)? */
+export function alIntegrationAccepts(v) {
+  if (typeof v !== "string") return false;
+  if (v === "off") return true;
+  const parts = v.split(",");
+  if (parts.some((p) => { const [k, m, ...rest] = p.split("="); return rest.length || !AL_INTEGRATION_SURFACES.includes(k) || !AL_INTEGRATION_MODES.includes(m) || m === "off"; })) return false;
+  return formatAlIntegration(parseAlIntegration(v)) === v;
+}
+
 const entry = (e) => Object.freeze({
   era_switch: false, restarts_mode_evidence: false, emergency_stop: false, read_only: false, worker: "ai", write: "feature-switch", resolve: "env", config_only: [], hold: null, hold_value: "off", zone_hold: null, amd_metrics: null, number: null,
   ...e,
@@ -108,7 +121,7 @@ export const FEATURE_SWITCHES = Object.freeze([
   entry({
     key: "ZONE_AHEAD_MODE", label: "Zone-ahead check", group: "zones", restarts_mode_evidence: true, zone_hold: "zone_ahead",
     description: "Z2: no trade into a decisive opposing zone inside max(1R, 0.75 ATR(1H)); trend exempts a with-trend plan, all exempts none (owner-set only, one warning line per decision). record and off are config-only.",
-    values: ["trend", "all"], config_only: ["record", "off"], default_value: "trend", config_value: "trend",
+    values: ["trend", "all"], config_only: ["record", "off"], default_value: "trend", config_value: null,
     read: (raw) => { const v = s(isSet(raw) ? raw : "trend"); return ["trend", "all", "record", "off"].includes(v) ? v : "trend"; }
   }),
   entry({
@@ -121,7 +134,7 @@ export const FEATURE_SWITCHES = Object.freeze([
   entry({
     key: "KEY_LEVEL_ZONE_TYPES", label: "Typed key-level zones", group: "zones", emergency_stop: true, restarts_mode_evidence: true,
     description: "Z0: demand/supply type, strength and freshness on the Key Level Agent's zones; off removes every typed field, and every zone rule then behaves as before.",
-    values: ["on", "off"], default_value: "on", config_value: "on", read: onUnlessOff
+    values: ["on", "off"], default_value: "on", config_value: null, read: onUnlessOff
   }),
   entry({
     key: "ZONE_AIM_OFF", label: "Zone aims", group: "zones", restarts_mode_evidence: true, zone_hold: "aim",
@@ -142,12 +155,12 @@ export const FEATURE_SWITCHES = Object.freeze([
   entry({
     key: "ZONE_AIM_TP", label: "Zone aim: TP1", group: "zones", restarts_mode_evidence: true,
     description: "Z2b: label keeps TP1's price (its words only); qualified moves TP1 to a nearer decisive opposing qualified zone at or beyond ZONE_NEED, owner-set only and only after the owner's TP1-KZ amendment (tp1_kz@2). Matters only while the tp aim is on.",
-    values: ["label", "qualified"], default_value: "label", config_value: "label", read: (raw) => (s(raw) === "qualified" ? "qualified" : "label")
+    values: ["label", "qualified"], default_value: "label", config_value: null, read: (raw) => (s(raw) === "qualified" ? "qualified" : "label")
   }),
   entry({
     key: "ZONE_READINGS", label: "Zone readings and breaker", group: "zones",
     description: "Z5: the zone readings, the counterfactual tables (zone_blocked_setups, zone_rule_arms) and the decision-side zone breaker, which holds Z2/Z2b's rules back by itself when their own record turns against them; off writes nothing, the breaker is idle and GET /api/zones answers 404.",
-    values: ["on", "off"], default_value: "on", config_value: "on", read: onUnlessOff
+    values: ["on", "off"], default_value: "on", config_value: null, read: onUnlessOff
   }),
   entry({
     // Z6 (owner 2026-11-26: "Langsung signal + zone_sd"; src/zone-types.mjs sdLevels): not an era switch (Omega's
@@ -161,17 +174,17 @@ export const FEATURE_SWITCHES = Object.freeze([
   entry({
     key: "ENTRY_ZONE_MODE", label: "Entry zone", group: "plans",
     description: "EZ1: the band beside the plan's entry where Omega may rest its limit; edge also uses the zone's near edge when the plan's level is out of the placement band, on is EZ1 alone, off sends no zone.",
-    values: ["edge", "on", "off"], default_value: "edge", config_value: "edge", read: (raw) => { const v = s(isSet(raw) ? raw : "edge"); return v === "off" ? "off" : v === "on" ? "on" : "edge"; }
+    values: ["edge", "on", "off"], default_value: "edge", config_value: null, read: (raw) => { const v = s(isSet(raw) ? raw : "edge"); return v === "off" ? "off" : v === "on" ? "on" : "edge"; }
   }),
   entry({
     key: "TP1_KEY_ZONE_MODE", label: "TP1 at the nearest key zone", group: "plans", restarts_mode_evidence: true,
     description: "TP1-KZ: TP1 at the nearest key zone at least 1R away; off restores the earlier targets and gates.",
-    values: ["on", "off"], default_value: "on", config_value: "on", read: onUnlessOff
+    values: ["on", "off"], default_value: "on", config_value: null, read: onUnlessOff
   }),
   entry({
     key: "CHART_PATTERNS_MODE", label: "Chart patterns", group: "plans",
     description: "The Projection Agent's chart patterns in its reading and in the strategy; off leaves them out.",
-    values: ["on", "off"], default_value: "on", config_value: "on", read: onUnlessOff
+    values: ["on", "off"], default_value: "on", config_value: null, read: onUnlessOff
   }),
   entry({
     // Owner 2026-12-02, relayed by the orchestrator: "nyalakan harmonic pattern mode". The rule is harmonicPatternsMode's
@@ -219,7 +232,7 @@ export const FEATURE_SWITCHES = Object.freeze([
   // entry council and the Position Manager read the stamp), and every decision run resolves FS1 first, so an override here
   // reaches all four consumers. Not an era switch and no mode-evidence restart: it never moves the quorum.
   entry({
-    key: "TC_CONF_DROP_MODE", label: "Confidence drop and the technical confluence", group: "plans",
+    key: "TC_CONF_DROP_MODE", list: { var: "SW3_CONSUMERS", name: "conf_drop" }, label: "Confidence drop and the technical confluence", group: "plans",
     description: "SW3 3b-0: an agent's confidence drop at a Technical confluence in play with the side (at least one independent part beyond the first) is held_by_confluence: on, it no longer acts on its own in Omega's confidence_drop exit, the entry council's skip, the Position Manager's nearer target and cut_loss; it still acts beside another measured reason (the side's quorum share falling, the 4H against, a cluster against). Against the side it is confirmed_by_confluence and acts as today. record stamps the label (decision.tc_conf_drop, the cd_gate log's tc_label and tc_k) with everything as off. off computes nothing.",
     values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
   }),
@@ -228,7 +241,7 @@ export const FEATURE_SWITCHES = Object.freeze([
   // the two equal. Not an era switch (no ENGINE_CODE module reads it); "on" changes the key zones the plans read, so it
   // restarts the mode evidence ("+tc_key_level@v1").
   entry({
-    key: "TC_KEY_LEVEL_MODE", label: "Key levels and the technical confluence", group: "plans", restarts_mode_evidence: true,
+    key: "TC_KEY_LEVEL_MODE", list: { var: "SW3_CONSUMERS", name: "key_level" }, label: "Key levels and the technical confluence", group: "plans", restarts_mode_evidence: true,
     description: "SW3 3b-1: every key zone carries the Technical confluence it sits in (the agreeing parts n, the parts against m, the side). on: the zones in a confluence of two or more agreeing parts rank first among the key levels the plans and guards read, and a confluence of two or more parts no zone covers becomes a candidate level of its own (source confluence); the SMC/ICT set is unchanged. record stamps decision.key_levels_confluence (zone ids, n, m, side; price-free) with everything as off. off computes nothing.",
     values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
   }),
@@ -237,8 +250,17 @@ export const FEATURE_SWITCHES = Object.freeze([
   // the two equal. Not an era switch (no ENGINE_CODE module reads it); "on" moves the strategy arm's pick and the traded
   // plan's SL and TP1, so it restarts the mode evidence ("+tc_strategy@v1").
   entry({
-    key: "TC_STRATEGY_MODE", label: "Strategy pick and the technical confluence", group: "plans", restarts_mode_evidence: true,
+    key: "TC_STRATEGY_MODE", list: { var: "SW3_CONSUMERS", name: "strategy" }, label: "Strategy pick and the technical confluence", group: "plans", restarts_mode_evidence: true,
     description: "SW3 3b-2: the strategy arm's pick reads the Technical confluence. on: the confluence score gets a fourth term (the plan's entry inside a confluence of two or more parts agreeing with the side), averaged with its three; an entry inside such a confluence puts the SL beyond its far edge plus 0.1 x ATR(1H) when that is at most 0.25 x ATR(1H) wider than the agent's own SL, and TP1 is capped at the near edge of the first opposing confluence of two or more parts before it; a plan that then pays too little is skipped, as today. record stamps decision.strategy_confluence (each candidate's score with and without the term, the SL and TP1 moves in R; price-free) with everything as off. off computes nothing.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
+  }),
+  // SW3 consumer 3b-3 (owner 2026-12-06: "technical juga beri inputan ke key level dan strategy, omega dan position/risk";
+  // src/tc-pm.mjs). The rule is tcPmMode's, written here so this pure registry loads nothing; test TPM-FS pins the two
+  // equal. The decision is its only env reader (the Position Manager reads the levels through the EA signal), and every
+  // decision run resolves FS1 first. Not an era switch and no mode-evidence restart: it moves no decision.
+  entry({
+    key: "TC_PM_MODE", list: { var: "SW3_CONSUMERS", name: "pm" }, label: "Position Manager and the technical confluence", group: "plans",
+    description: "SW3 3b-3: the Technical confluences of two or more agreeing parts reach the Position Manager as management levels. on, risk-reducing only and only where the fixed rules hold: the first opposing confluence ahead of a position, once the price reaches it in profit, moves the stop to break-even (the costs covered); an agreeing confluence wholly between the entry and the price trails the stop behind it; only ever a tighter stop on the right side of the price, never a wider one, never an added or opened position. record stamps what it would do in the action's lines (price-free) with every action as off. off computes nothing.",
     values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
   }),
   entry({
@@ -279,7 +301,7 @@ export const FEATURE_SWITCHES = Object.freeze([
     // "on" records stamp its rule version (amd_guard.rule_version) so the metrics never pool the two scopes.
     key: "AMD_GUARD_SCOPE", label: "AMD guard scope", group: "plans",
     description: "Which side the AMD manipulation guard holds back while it is on and the manipulation is active. all: both sides, as the guard has always done. trend: only the side against the trend; the side with the trend (the same trend reading and threshold the opposing-zone-ahead check uses) passes, noted only. With no readable trend both sides stay blocked. Has no effect while the guard is record or off.",
-    values: ["all", "trend"], default_value: "all", config_value: "all", read: (raw) => (s(raw) === "trend" ? "trend" : "all")
+    values: ["all", "trend"], default_value: "all", config_value: null, read: (raw) => (s(raw) === "trend" ? "trend" : "all")
   }),
   entry({
     // PR-RFC2a (src/amd-guard.mjs): the AMD analyzer's corroboration (GMI footprint, lens B's sweep) in the decision.
@@ -293,6 +315,15 @@ export const FEATURE_SWITCHES = Object.freeze([
     // every mode's pass shares, so it restarts the mode evidence (src/mode-shadow.mjs ruleVersionOf "+mss_witness@1").
     key: "MSS_WITNESS_MODE", label: "MSS witness (market structure)", group: "plans", restarts_mode_evidence: true,
     description: "The newest market structure shift (an internal or swing BOS, CHoCH or CHoCH+, SMC_V1) on 5m, 15m, 1H, 4H and 1D, combined into one lean by horizon weights fitted from data (scripts/studies/mss-witness: 1H 0.3, 1D 0.7; 5m, 15m and 4H 0). record stores decision.mss_witness (each timeframe's MSS, side, age, freshness and trend alignment, the lean, and the counterfactual quorum and stance with the witness, would_change) with no behaviour change; on adds the witness to the quorum at the fitted weight, outside the witness tuner (the study found no significant value, so the fitted weight is 0 and on moves no decision); a stale or missing reading drops out; off reads nothing.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return ["on", "record", "off"].includes(v) ? v : "off"; }
+  }),
+  entry({
+    // QUORUM_DISCOUNT_MODE (src/quorum-discount.mjs; owner 2026-12-12 "diskon bobot pakai switch record", "diskon dari
+    // stance_bias_conflict dan stuck saja"): the stance-bias conflict and stuck-state discounts mapped to quorum cards (room level, share-weighted; stuck sources on STRATEGY). Not an era switch
+    // (no ENGINE_CODE module reads it); "on" changes the quorum every mode's pass shares, so it restarts the mode evidence
+    // (src/mode-shadow.mjs ruleVersionOf "+quorum_discount@1").
+    key: "QUORUM_DISCOUNT_MODE", label: "Quorum discounts (compliance, stuck states)", group: "plans", restarts_mode_evidence: true,
+    description: "The room agents' stance-bias conflicts (a stance against the agent's own bias; above 15 per 100 of the agent's messages: 1 - rate/100, at least 0.25; the other compliance checks never weigh) scale their room card (M15, H1, H4, D1) by each agent's share of the room's messages; an open stuck state of prophet_r37, prophet_r38 or gmi_v12_70 sets STRATEGY to 0 (context only since SW1, so stamped, no quorum effect). record stores decision.quorum_discount (each card's weight today and under on, the quorum and the replayed stance with the discounts, would_flip) and changes no decision; on applies the weights to the quorum. Price-free.",
     values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return ["on", "record", "off"].includes(v) ? v : "off"; }
   }),
   entry({
@@ -312,11 +343,12 @@ export const FEATURE_SWITCHES = Object.freeze([
   entry({
     // KEY_LEVEL_SET (src/key-level-set.mjs; owner 2026-12-04 "Key Level terlalu noise, kita akan ubah hanya key level
     // supply/demmand yang sesuai SMC dan ICT saja ...", the design "Setuju sesuai rekomendasi dan lanjut"). smc_ict changes
-    // every mode's entries and targets: src/mode-shadow.mjs ruleVersionOf adds "+key_level_set:smc_ict". Not an era switch
+    // every mode's entries and targets: src/mode-shadow.mjs ruleVersionOf adds "+key_level_set:smc_ict" (algo_labs, owner
+    // 2026-12-12, moves every mode's TP1: "+key_level_set:algo_labs"; src/kls-algo-labs.mjs). Not an era switch
     // (no ENGINE_CODE file changes; Omega reads the set only through the signal's key_levels).
     key: "KEY_LEVEL_SET", label: "Key Level set (SMC/ICT supply and demand)", group: "plans", restarts_mode_evidence: true,
-    description: "Which key levels the system uses. all: today's set (12 families clustered: Camarilla, pivots, value area, swings, sessions, Fibonacci, bands, round numbers and the rest). smc_ict: only SMC/ICT supply and demand on 15m, 1H, 4H and 1D: active order blocks, breakers, FVGs in the displacement leg of the latest structure shift, and Prophet/GMI/whale boxes confirmed by one of those; the nearest two a side within 4 ATR(1H), each with its freshness (fresh, tested or worn). Equal highs/lows and the previous day's and week's highs and lows are liquidity targets only. TP1 is the nearest qualifying opposing zone or liquidity target at TP1_MIN_R or more (nearer zones skipped), else the nearest zone or a 2R projection with the mode's reward guard; TP1_KEY_ZONE_MODE is not read. It is what the decision, the EA signal, Omega, the Nexus Omega page and the public analysis (CTA) use. Turning smc_ict on restarts the mode evidence. smc_ict_confluence (the owner, 2026-12-04: \"key level filter baru ini menjadi zona bagi decision/signal/omega/position\"): only the key levels that meet an SMC/ICT zone, at the band where both agree, are the zones of the decision, the EA signal, Omega and the Position Manager (TP1 by D2, as smc_ict); the same set the Omega chart and the CTA posts show. Turning it on restarts the mode evidence. record: today's set stays in force; decision.key_level_set records the filtered set and a shadow arm decided with it (scored as engine:15:key_level_set).",
-    values: ["smc_ict_confluence", "smc_ict", "record", "all"], default_value: "all", config_value: "record", read: (raw) => { const v = s(raw); return ["smc_ict_confluence", "smc_ict", "record", "all"].includes(v) ? v : "all"; }
+    description: "Which key levels the system uses. all: today's set (12 families clustered: Camarilla, pivots, value area, swings, sessions, Fibonacci, bands, round numbers and the rest). smc_ict: only SMC/ICT supply and demand on 15m, 1H, 4H and 1D: active order blocks, breakers, FVGs in the displacement leg of the latest structure shift, and Prophet/GMI/whale boxes confirmed by one of those; the nearest two a side within 4 ATR(1H), each with its freshness (fresh, tested or worn). Equal highs/lows and the previous day's and week's highs and lows are liquidity targets only. TP1 is the nearest qualifying opposing zone or liquidity target at TP1_MIN_R or more (nearer zones skipped), else the nearest zone or a 2R projection with the mode's reward guard; TP1_KEY_ZONE_MODE is not read. It is what the decision, the EA signal, Omega, the Nexus Omega page and the public analysis (CTA) use. Turning smc_ict on restarts the mode evidence. smc_ict_confluence (the owner, 2026-12-04: \"key level filter baru ini menjadi zona bagi decision/signal/omega/position\"): only the key levels that meet an SMC/ICT zone, at the band where both agree, are the zones of the decision, the EA signal, Omega and the Position Manager (TP1 by D2, as smc_ict); the same set the Omega chart and the CTA posts show. Turning it on restarts the mode evidence. algo_labs (the owner, 2026-12-12: \"Bangun, langsung bisa on\"): today's set stays (the zones, the entry and the stop are exactly all's); only the first target moves, to the nearest Algo Labs target (a 5m target-confluence cluster, or the near edge of an Algo Labs order block, breaker or confirmed FVG) ahead of the entry that pays between TP1_MIN_R and 3R of the plan's own risk; with none, or when the Algo Labs 5m snapshot is missing or older than 10 minutes, TP1 stays as today (TP1-KZ) and the decision says it fell back and why. TP2 stays unless it would sit at or inside the new TP1 (then the next Algo Labs target beyond it, else a projection). It reaches the decision, the agents' plans, the EA signal, Omega and the Position Manager through the decision's trade. It needs the Algo Labs 5m run (ALGO_LABS_MODE paper); without it every plan falls back to today's TP1. Turning it on restarts the mode evidence. record: today's set stays in force; decision.key_level_set records the filtered set and a shadow arm decided with it (scored as engine:15:key_level_set), and the first target algo_labs would take on each side (in R and ATR, with the reason when it falls back; recorded only, not scored).",
+    values: ["algo_labs", "smc_ict_confluence", "smc_ict", "record", "all"], default_value: "all", config_value: "record", read: (raw) => { const v = s(raw); return ["algo_labs", "smc_ict_confluence", "smc_ict", "record", "all"].includes(v) ? v : "all"; }
   }),
   entry({
     // WORN_ZONE_OBSTACLE_MODE (src/worn-zone-obstacle.mjs; owner 2026-12-04, "Worn zone bukan penghalang"): a worn zone
@@ -397,6 +429,15 @@ export const FEATURE_SWITCHES = Object.freeze([
     // modifies. Not an era switch: it changes when a refused modify is sent again, never what is planned.
     key: "PM_REFUSAL_THROTTLE_MODE", label: "Refused modify retry throttle", group: "plans",
     description: "on: a stop or target modify the EA refused for a reason that does not clear in seconds (the EA's sl_removal_forbidden, sl_widening_forbidden, sl_wrong_side, tp_wrong_side, stops_level, freeze_level, or the broker's invalid stops) is not sent again under the same id for 5 minutes (the window in which Omega treats a commanded stop as current), where it was re-sent on every sync up to 10 times; a new plan is never held. record: nothing changes; each re-send on would have held is logged once (omega_events pm_refusal_throttle). off: nothing is computed.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
+  }),
+  entry({
+    // TP_PARTIAL_1R (owner 2026-12-12 via the orchestrator: "Partial 1R + trail", "Record + jalur on"; src/tp-partial-1r.mjs,
+    // src/omega-engine.mjs partial1rPlan). Not an Omega setting and not an ERA_SWITCHES member: "on" is the parity era's
+    // token tp_partial_1r=on (src/ledger-omega4.mjs withTpPartial1rEra), as SMC_CONFIRM_MODE's. It changes Omega's
+    // management of open positions only, never a decision or a plan, so the mode evidence does not restart.
+    key: "TP_PARTIAL_1R_MODE", label: "Partial 1R + break-even + trail", group: "plans",
+    description: "on: on each Omega position, once price is 1R past the entry (R = the stop distance at entry), Omega closes half the volume once and moves the stop to break-even after the round-trip costs; the rest runs to the original target under the existing trail. Only when the lot splits (at least 0.02 lots, half on the broker's volume step and at least its minimum); at most once per position, also after a restart. The first partial owns the position: a TP ladder partial before or at the same moment stands it down, and after it the ladder takes no more partials on that position (its stop locks go on). Turning it on starts a new Omega parity era. record: Omega and the Position Manager are unchanged; the Signal Ledger's v4 replay stamps each Omega position with whether it touched 1R, when, what the partial would have made in R beside the actual R, whether the lot could split and whether the break-even stop would have been hit (R and times only). off: nothing is computed.",
     values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return v === "on" || v === "record" ? v : "off"; }
   }),
   entry({
@@ -498,7 +539,37 @@ export const FEATURE_SWITCHES = Object.freeze([
     // record by default and in wrangler; the owner flips it to on (wave W3), never an agent.
     key: "AGENT_POLICY_MODE", label: "Strategy agent policy (Aether)", group: "agents",
     description: "Every strategy agent outside the owner's pins is moved between live and suspended by a policy Aether tunes within hard bounds: suspended by the breaker (a negative record over 30 setups since it went live), live again after its last 20 fresh setups (15 to 40, Aether's) average 0R or better; at most 3 returns per week (never more than 6); never on fewer than 15 setups. zone_pullback and the pins are never moved by it. record computes and stores the policy's statuses beside today's with no behaviour change; on makes the council and the decision read them; off computes nothing.",
-    values: ["on", "record", "off"], default_value: "record", config_value: "record", read: (raw) => { const v = s(isSet(raw) ? raw : "record"); return v === "on" || v === "off" ? v : "record"; }
+    values: ["on", "record", "off"], default_value: "record", config_value: null, read: (raw) => { const v = s(isSet(raw) ? raw : "record"); return v === "on" || v === "off" ? v : "record"; }
+  }),
+  entry({
+    // Algo Labs cockpit (owner-approved 2026-12-10): ALGO_LABS_MODE as a switch, so the paper engine is resolved from the
+    // store like every other row. The reader is src/algo-labs-engine.mjs algoLabsModeState's rule: "paper" runs; "demo"
+    // and "live" are refused there and run as "paper" (F7, #932), so they are never offered here; anything else is off.
+    key: "ALGO_LABS_MODE", label: "Algo Labs paper engine", group: "agents",
+    description: "Algo Labs on the 5m feed bars: paper runs its setups as simulated trades in its own paper ledger (no order is ever sent; Omega and the EA are never touched); off computes and records nothing. Algo Labs is paper only: demo and live are refused and run as paper (F7), so they are not offered.",
+    values: ["off", "paper"], default_value: "off", config_value: "paper",
+    read: (raw) => { const v = s(raw); return v === "paper" || v === "demo" || v === "live" ? "paper" : "off"; }
+  }),
+  entry({
+    // Algo Labs cockpit (owner-approved 2026-12-10): AL-EA-6's mute and demotion rules, enforced on the paper ledger
+    // (src/algo-labs-paper.mjs algoSelfDefenseEnforced / algoSelfDefenseBlock). Not in wrangler.jsonc (TB-1): the store only.
+    key: "ALGO_LABS_SELF_DEFENSE_ENFORCE", label: "Algo Labs self-defense (paper)", group: "agents",
+    description: "On: Algo Labs opens no new paper trade in a pattern cell or session whose last 20 closed paper trades average below 0R, and none at all while the global demotion holds (the last 30 average below 0R, or the paper drawdown is over 6R). Off: the same telemetry is shown and nothing is blocked. Paper ledger only: never Omega, the EA or any order.",
+    values: ["on", "off"], default_value: "off", config_value: null, read: offUnlessOn
+  }),
+  entry({
+    // RFC #943 PR-ALI0 (src/al-integration.mjs): one list var for every Algo Labs integration surface (TB-1). Writable
+    // since the Algo Labs cockpit (owner 2026-12-10: off | record | on per surface); "on" stays "record" in effect until a
+    // stage's on-path ships (al-integration.mjs AL_INTEGRATION_ON_BUILT: `public` since 2026-12-11), and the payload says so (`effective`).
+    key: "AL_INTEGRATION", label: "Algo Labs integration (RFC #943)", group: "agents",
+    description: "Algo Labs readings beside the live surfaces, each surface=mode (off | record | on, code default off): pm_shadow (stage A) runs Algo Labs' position-management rules as a counterfactual on open Omega positions and stores R only; signal_stamp (stage B) is not built yet; witness (stage C, owner 2026-12-11: no existing weight is replaced) adds Algo Labs' 5m evaluation, from the snapshot its 5m run stores at each bar close, as one more witness card: record stores the card on the decision (decision.al_witness, with its would-be weight and the quorum with it) and changes nothing; on counts it in the quorum at 0.10 (at most 0.10) and scales every other witness by 0.90, replacing no weight, and the council reads it; signal_stamp (stage B) is not built yet. guard (stage G) reads Algo Labs' veto side and hard blocks at the last closed 5m bar and, on, holds that side of the decision before the council (veto only: it never opens a side); levels adds Algo Labs' order blocks, breakers and S&D-confirmed zones, its swing and BOS/CHoCH levels and PDH/PDL to the key levels (from the snapshot its last closed 5m bar stored): record stores them on the decision only, on lets the plans use them for entry, stop and targets like the other sources. public (education only) adds price-free readings (order-block volume, liquidity pools, premium/discount, the opening ranges, the AMD state, swing and internal direction) to the public analysis from the last 5m run's stored snapshot (at most 15 minutes old); at record it computes and logs the fields but the public answer stays unchanged. filter stamps the owner's all-agree checklist per decision side (Algo Labs MTF, veto and hard blocks, validators, zone, targets, patterns, news, macro, ORB, exhaustion, session volume profile, pattern target) and, on, holds a side that is not all-pass (veto only). zone_ladder records, beside each Algo Labs paper trade, what a ladder of limits across the zone (and beyond it) would have made, per exit, in R only, and never creates an order (no on-path: on records like record). record never acts. Only guard, levels, witness, public and filter have an on-path; for the other surfaces on behaves exactly like record (pm_shadow never commands Omega; zone_ladder is record only by design); the row's effective field shows it. Unknown surfaces or modes are off.",
+    values: [], accepts: alIntegrationAccepts, default_value: "off", config_value: "pm_shadow=record,witness=record,guard=record,levels=record,public=record,filter=record,zone_ladder=record",
+    read: (raw) => formatAlIntegration(parseAlIntegration(raw)) || "off",
+    toEnv: (v) => (v === "off" ? "" : v),
+    // The payload's `effective`: the canonical value that runs (the Algo Labs cockpit reads it as the row's value in
+    // force); `effective_surfaces`: per surface { requested, effective, on_path_built, note }.
+    effective: (value) => alIntegrationEffectiveValue(value === "off" ? "" : value),
+    effective_surfaces: (value) => alIntegrationEffective(value === "off" ? "" : value)
   }),
   entry({
     // PR-G2.1: src/decision-engine.mjs councilSkipBlockedEnabled.
@@ -510,12 +581,13 @@ export const FEATURE_SWITCHES = Object.freeze([
   entry({
     key: "MODE_SHADOW_EVIDENCE", label: "Shadow per-mode evidence", group: "modes",
     description: "MS2: each mode not in force is decided deterministically at every 15m decision, for the mode selector's evidence only; off writes no shadow row and the selector reads live setups alone.",
-    values: ["on", "off"], default_value: "on", config_value: "on", read: onUnlessOff
+    values: ["on", "off"], default_value: "on", config_value: null, read: onUnlessOff
   }),
   entry({
+    // PR-ALI0 (#943): left to its code default ("on") in wrangler.jsonc to keep a text binding free (TB-1).
     key: "MODE_PROBATION", label: "Mode probation", group: "modes",
     description: "MS2: a switch to a mode with fewer than 31 live setups trades at half the risk on Omega's new orders of that mode until it passes or fails; off: full risk.",
-    values: ["on", "off"], default_value: "on", config_value: "on", read: onUnlessOff
+    values: ["on", "off"], default_value: "on", config_value: null, read: onUnlessOff
   }),
   // ---- Liquidity lens and calendar
   entry({
@@ -529,17 +601,17 @@ export const FEATURE_SWITCHES = Object.freeze([
   entry({
     key: "LIQUIDITY_WITNESS", label: "Liquidity card for the council", group: "lens",
     description: "B15: lens B's LIQUIDITY card beside the witnesses, for the council only (never the quorum, the guardrails or the weights); off: no card and the council's prompt as before.",
-    values: ["on", "off"], default_value: "on", config_value: "on", read: onUnlessOff
+    values: ["on", "off"], default_value: "on", config_value: null, read: onUnlessOff
   }),
   entry({
     key: "LENS_ROOM_LINE", label: "Liquidity conditions in the rooms", group: "lens",
     description: "B16: conditions lets the risk desk and the moderator read lens B's liquidity conditions (plain words, no price); brief keeps the brief's line only. No model call is added either way.",
-    values: ["conditions", "brief"], default_value: "conditions", config_value: "conditions", read: (raw) => (s(raw) === "brief" ? "brief" : "conditions")
+    values: ["conditions", "brief"], default_value: "conditions", config_value: null, read: (raw) => (s(raw) === "brief" ? "brief" : "conditions")
   }),
   entry({
     key: "LENS_LEVEL_READINGS", label: "Lens B skip and hold readings", group: "lens",
     description: "B19: on records and scores lens B's skip readings (a limit-council skip on liquidity_sweep_against) and hold readings (a stop moved to a lens B level); reported only, never in the automatic floor. Off stops both; no trading behaviour changes either way.",
-    values: ["on", "off"], default_value: "on", config_value: "on", read: onUnlessOff
+    values: ["on", "off"], default_value: "on", config_value: null, read: onUnlessOff
   }),
   entry({
     key: "CALENDAR_CONTRARIAN", label: "Calendar contrarian drift", group: "lens",
@@ -621,6 +693,13 @@ export const FEATURE_SWITCHES = Object.freeze([
   entry({
     key: "RSI_MODE", label: "Self-improvement ledger (RSI-1)", group: "knowledge",
     description: "RSI-1 P1: record writes one improvement_ledger row each time a self-improvement loop (witness weights, council knobs, room guardrail, lens weights, agent status, confidence and pattern calibration, plan learner, Omega policy, learned knowledge, breakers) applies or rolls back a change, closes each row with its realised effect once its window ends, and builds the weekly RSI report (Monday, GET /api/rsi/report). Records only: no loop, decision or timing changes. off writes nothing.",
+    values: ["record", "off"], default_value: "off", config_value: "record", read: (raw) => (s(raw) === "record" ? "record" : "off")
+  }),
+  // Activity clock (src/tau-clock.mjs, owner 2026-12-12): the rule is tauClockMode's; test FS-2 pins the two equal.
+  // Not an era switch and no mode-evidence restart: it only records. There is no "on".
+  entry({
+    key: "TAU_CLOCK_MODE", label: "Activity clock (tau)", group: "knowledge",
+    description: "record stamps each 15m decision with the feed's activity clock (the bar's clock rate against its seasonal expectation, tau since the day roll, and each witness's age in minutes and in tau) and fills GET /api/tau-clock. Price-free and record-only: no decision, guardrail, council, Omega or EA path reads it. off computes and reads nothing.",
     values: ["record", "off"], default_value: "off", config_value: "record", read: (raw) => (s(raw) === "record" ? "record" : "off")
   }),
   entry({
@@ -726,7 +805,8 @@ export function normalizeValue(e, value) {
   if (e.number && typeof value === "number" && Number.isFinite(value)) value = String(Math.round(value * 1e6) / 1e6);
   if (typeof value !== "string") return { error: "invalid_value" };
   const v = value.trim().toLowerCase();
-  return e.values.includes(v) ? { value: v } : { error: "invalid_value" };
+  // A row with its own grammar (AL_INTEGRATION: `accepts`) takes any value the grammar accepts; `values` lists its parts.
+  return (typeof e.accepts === "function" ? e.accepts(v) : e.values.includes(v)) ? { value: v } : { error: "invalid_value" };
 }
 
 /**
@@ -736,7 +816,7 @@ export function normalizeValue(e, value) {
 export function validOverride(e, o) {
   if (!e || e.read_only || e.write !== "feature-switch" || !o || typeof o !== "object" || typeof o.value !== "string") return false;
   const v = e.read(o.value);
-  const allowed = isTokens(e) ? true : e.values.includes(v);
+  const allowed = isTokens(e) ? true : typeof e.accepts === "function" ? e.accepts(v) : e.values.includes(v);
   return allowed && envForm(e, v) === o.value;
 }
 
@@ -764,9 +844,24 @@ export function overridePatch(doc) {
  * Pure: an env row's value in force: the owner's override, then the env (wrangler) value, then the code default.
  * { value, source: "override" | "config" | "default", set_by, set_at }.
  */
+/**
+ * Pure: a switch's raw value in the env: its own key when set, else (an entry with `list: { var, name }`) its pair in that
+ * comma list of name=value (SW3_CONSUMERS, src/sw3-consumers.mjs; test SW3C pins the two readings equal), else undefined.
+ */
+export function envRawOf(e, env) {
+  const own = env?.[e.key];
+  if (isSet(own) && String(own).trim() !== "") return own;
+  if (!e?.list) return own;
+  for (const pair of String(env?.[e.list.var] ?? "").split(",")) {
+    const [k, v] = pair.split("=").map((x) => String(x ?? "").trim().toLowerCase());
+    if (k === e.list.name && v) return v;
+  }
+  return own;
+}
+
 export function resolveEnvSwitch(e, { override = null, env = {} } = {}) {
   if (validOverride(e, override)) return { value: readSwitch(e, override.value), source: "override", set_by: roleWord(override.actor), set_at: isoOrNull(override.at) };
-  const raw = env?.[e.key];
+  const raw = envRawOf(e, env);
   if (isSet(raw)) return { value: readSwitch(e, raw), source: "config", set_by: null, set_at: null };
   return { value: readSwitch(e, undefined), source: "default", set_by: null, set_at: null };
 }
@@ -795,6 +890,9 @@ export function switchRow(e, { value, source, config_value = null, set_by = null
     config_value: Array.isArray(config_value) ? [...config_value] : config_value, default_value: Array.isArray(e.default_value) ? [...e.default_value] : e.default_value,
     set_by: set_by == null ? null : roleWord(set_by), set_at: set_at ?? null,
     era_switch: e.era_switch, restarts_mode_evidence: e.restarts_mode_evidence, emergency_stop: e.emergency_stop, read_only: e.read_only, write: e.write,
+    // Algo Labs cockpit: a row whose requested value can differ from what runs (AL_INTEGRATION) states both.
+    ...(typeof e.effective === "function" ? { effective: e.effective(value) } : {}),
+    ...(typeof e.effective_surfaces === "function" ? { effective_surfaces: e.effective_surfaces(value) } : {}),
     // PR-G2.1: a number row's bounds and step, for a slider (its `values` already list every step as text).
     ...(e.number ? { number: { ...e.number } } : {})
   };

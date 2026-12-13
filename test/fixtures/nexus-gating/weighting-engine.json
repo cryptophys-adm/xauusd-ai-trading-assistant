@@ -2328,7 +2328,8 @@
       "fixed": {},
       "outside": [
         "POSITIONING",
-        "MSS"
+        "MSS",
+        "ALGO_LABS"
       ],
       "part_min": 0.005,
       "groups": {

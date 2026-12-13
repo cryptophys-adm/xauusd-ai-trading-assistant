@@ -6,6 +6,7 @@ import IntelChart, { barsOf, type IntelBar, type IntelMarker } from "../componen
 import type { ChartLine } from "../lib/lines-primitive";
 import type { ChartZone } from "../lib/zones-primitive";
 import type { ChartBox } from "../lib/boxes-primitive";
+import SwitchCard from "../components/SwitchCard";
 import { usePoll, type Poll } from "../lib/usePoll";
 import { PLAN_TICK_MS, localNow, markKey, planMark } from "../lib/pollState";
 import { T, type Tone } from "../lib/tokens";
@@ -746,8 +747,8 @@ function CountedPanel({ d, agents, decision, poll }: { d: any; agents: any; deci
 
 export type Polls = { orb?: Poll; agents?: Poll; decision?: Poll; candles?: Poll };
 
-function Page({ heading, children }: { heading: ReactNode; children: ReactNode }) {
-  return <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">{heading}{children}</div>;
+function Page({ heading, switches, children }: { heading: ReactNode; switches?: ReactNode; children: ReactNode }) {
+  return <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">{heading}{switches}{children}</div>;
 }
 
 /**
@@ -755,12 +756,12 @@ function Page({ heading, children }: { heading: ReactNode; children: ReactNode }
  * (the page render check). `mark` is the view read's planMark (stale: the drawing dimmed, its labels kept readable with
  * " · stale 7m"; past 2 hours hidden).
  */
-export function OrbView({ d, agents = null, decision = null, candles = null, mark = LIVE, polls = {} }: {
-  d: any; agents?: any; decision?: any; candles?: any; mark?: Mark; polls?: Polls;
+export function OrbView({ d, agents = null, decision = null, candles = null, mark = LIVE, polls = {}, switches }: {
+  d: any; agents?: any; decision?: any; candles?: any; mark?: Mark; polls?: Polls; switches?: ReactNode;
 }) {
   if (!orbReady(d)) {
     return (
-      <Page heading={<Heading />}>
+      <Page heading={<Heading />} switches={switches}>
         <Panel title="Opening range" icon={icon(Sunrise)}>
           {intelViewsOff(d) ? <Empty when="The Intelligence views are off on the AI Worker.">intel_views_off</Empty>
             : <Empty when="The London and New York ranges are read at each 15m close.">No opening range view yet</Empty>}
@@ -770,7 +771,7 @@ export function OrbView({ d, agents = null, decision = null, candles = null, mar
   }
   const off = d?.mode === "off";
   return (
-    <Page heading={<Heading chips={headingChips(d, agents, decision)} />}>
+    <Page heading={<Heading chips={headingChips(d, agents, decision)} />} switches={switches}>
       {off ? (
         <Panel title="Opening range" icon={icon(Sunrise)} right={<Badge tone="off">ORB off</Badge>}>
           <Empty when="Switched off by the owner: no range is read and the ORB agent makes no plan.">Opening range off</Empty>
@@ -792,9 +793,9 @@ export function OrbView({ d, agents = null, decision = null, candles = null, mar
  * The page before its first good read: the skeleton while it loads, else the shared error box with the route and its
  * code ("/api/orb 500 orb_unavailable", "/api/orb 404 Not found" before the route is deployed).
  */
-export function OrbUnread({ poll }: { poll: Poll }) {
+export function OrbUnread({ poll, switches }: { poll: Poll; switches?: ReactNode }) {
   return (
-    <Page heading={<Heading />}>
+    <Page heading={<Heading />} switches={switches}>
       <Panel title="Opening range" icon={icon(Sunrise)} poll={poll}>
         <PollBody poll={poll} skeleton={4} empty={<Empty when="The London and New York ranges are read at each 15m close.">No opening range view yet</Empty>}>{null}</PollBody>
       </Panel>
@@ -825,6 +826,9 @@ export default function Orb() {
   // One mark object per state, so the chart's drawing is rebuilt only when the mark changes.
   const mk = markKey(mark);
   const stableMark = useMemo(() => mark, [mk]);
-  if (orb.data == null) return <OrbUnread poll={orb} />;
-  return <OrbView d={orb.data} agents={agents.data} decision={decision.data} candles={candles.data} mark={stableMark} polls={{ orb, agents, decision, candles }} />;
+  // The page's switch card under the heading in every state. OrbUnread and OrbView have no hooks and are called as
+  // functions, so the page root stays one Page and the card is not remounted when the first answer lands.
+  const switches = <SwitchCard page="orb" id="orb-switches" title="Switches" />;
+  if (orb.data == null) return OrbUnread({ poll: orb, switches });
+  return OrbView({ d: orb.data, agents: agents.data, decision: decision.data, candles: candles.data, mark: stableMark, polls: { orb, agents, decision, candles }, switches });
 }

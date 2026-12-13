@@ -1,0 +1,279 @@
+{
+  "_note": "Feature-switch payloads for the Algo Labs cockpit switch rack (test/nexus-algo-cockpit.test.mjs). today: AL_INTEGRATION as the registry serves it now (read only), the other two rows missing. live: the three rows writable as the server change will serve them, AL_INTEGRATION requested on with effective record. viewer: the live rows for a viewer who cannot control.",
+  "today": {
+    "schema": "cryptophys.feature-switches.v1",
+    "at": "2026-12-10T09:40:00.000Z",
+    "viewer": {
+      "can_control": true
+    },
+    "groups": [
+      {
+        "id": "agents",
+        "label": "Agents"
+      }
+    ],
+    "switches": [
+      {
+        "key": "AL_INTEGRATION",
+        "label": "Algo Labs integration (RFC #943)",
+        "description": "Algo Labs readings beside the live surfaces, each surface=mode (off | record | on, code default off): pm_shadow (stage A) runs Algo Labs' position-management rules as a counterfactual on open Omega positions and stores R only; signal_stamp (stage B) and witness (stage C) are not built yet. record never acts; nothing reads on until the owner flips a surface after its gate. Unknown surfaces or modes are off.",
+        "group": "agents",
+        "worker": "ai",
+        "values": [
+          "off",
+          "witness=record",
+          "witness=on",
+          "signal_stamp=record",
+          "signal_stamp=record,witness=record",
+          "signal_stamp=record,witness=on",
+          "signal_stamp=on",
+          "signal_stamp=on,witness=record",
+          "signal_stamp=on,witness=on",
+          "pm_shadow=record",
+          "pm_shadow=record,witness=record",
+          "pm_shadow=record,witness=on",
+          "pm_shadow=record,signal_stamp=record",
+          "pm_shadow=record,signal_stamp=record,witness=record",
+          "pm_shadow=record,signal_stamp=record,witness=on",
+          "pm_shadow=record,signal_stamp=on",
+          "pm_shadow=record,signal_stamp=on,witness=record",
+          "pm_shadow=record,signal_stamp=on,witness=on",
+          "pm_shadow=on",
+          "pm_shadow=on,witness=record",
+          "pm_shadow=on,witness=on",
+          "pm_shadow=on,signal_stamp=record",
+          "pm_shadow=on,signal_stamp=record,witness=record",
+          "pm_shadow=on,signal_stamp=record,witness=on",
+          "pm_shadow=on,signal_stamp=on",
+          "pm_shadow=on,signal_stamp=on,witness=record",
+          "pm_shadow=on,signal_stamp=on,witness=on"
+        ],
+        "value": "pm_shadow=record",
+        "source": "config",
+        "config_value": "pm_shadow=record",
+        "default_value": "off",
+        "set_by": null,
+        "set_at": null,
+        "era_switch": false,
+        "restarts_mode_evidence": false,
+        "emergency_stop": false,
+        "read_only": true,
+        "write": "feature-switch"
+      }
+    ]
+  },
+  "live": {
+    "schema": "cryptophys.feature-switches.v1",
+    "at": "2026-12-10T09:40:00.000Z",
+    "viewer": {
+      "can_control": true
+    },
+    "groups": [
+      {
+        "id": "agents",
+        "label": "Agents"
+      }
+    ],
+    "switches": [
+      {
+        "key": "ALGO_LABS_MODE",
+        "label": "Algo Labs mode",
+        "description": "Algo Labs paper engine: off or paper (demo and live are refused).",
+        "group": "agents",
+        "worker": "ai",
+        "source": "config",
+        "config_value": "paper",
+        "set_by": null,
+        "set_at": null,
+        "era_switch": false,
+        "restarts_mode_evidence": false,
+        "emergency_stop": false,
+        "read_only": false,
+        "write": "feature-switch",
+        "values": [
+          "off",
+          "paper"
+        ],
+        "value": "paper",
+        "default_value": "off"
+      },
+      {
+        "key": "AL_INTEGRATION",
+        "label": "Algo Labs integration (RFC #943)",
+        "description": "Algo Labs readings beside the live surfaces, each surface=mode (off | record | on, code default off): pm_shadow (stage A) runs Algo Labs' position-management rules as a counterfactual on open Omega positions and stores R only; signal_stamp (stage B) and witness (stage C) are not built yet. record never acts; nothing reads on until the owner flips a surface after its gate. Unknown surfaces or modes are off.",
+        "group": "agents",
+        "worker": "ai",
+        "values": [
+          "off",
+          "witness=record",
+          "witness=on",
+          "signal_stamp=record",
+          "signal_stamp=record,witness=record",
+          "signal_stamp=record,witness=on",
+          "signal_stamp=on",
+          "signal_stamp=on,witness=record",
+          "signal_stamp=on,witness=on",
+          "pm_shadow=record",
+          "pm_shadow=record,witness=record",
+          "pm_shadow=record,witness=on",
+          "pm_shadow=record,signal_stamp=record",
+          "pm_shadow=record,signal_stamp=record,witness=record",
+          "pm_shadow=record,signal_stamp=record,witness=on",
+          "pm_shadow=record,signal_stamp=on",
+          "pm_shadow=record,signal_stamp=on,witness=record",
+          "pm_shadow=record,signal_stamp=on,witness=on",
+          "pm_shadow=on",
+          "pm_shadow=on,witness=record",
+          "pm_shadow=on,witness=on",
+          "pm_shadow=on,signal_stamp=record",
+          "pm_shadow=on,signal_stamp=record,witness=record",
+          "pm_shadow=on,signal_stamp=record,witness=on",
+          "pm_shadow=on,signal_stamp=on",
+          "pm_shadow=on,signal_stamp=on,witness=record",
+          "pm_shadow=on,signal_stamp=on,witness=on"
+        ],
+        "value": "pm_shadow=on",
+        "source": "override",
+        "config_value": "pm_shadow=record",
+        "default_value": "off",
+        "set_by": "owner",
+        "set_at": "2026-12-10T09:30:00.000Z",
+        "era_switch": false,
+        "restarts_mode_evidence": false,
+        "emergency_stop": false,
+        "read_only": false,
+        "write": "feature-switch",
+        "effective": "pm_shadow=record"
+      },
+      {
+        "key": "ALGO_LABS_SELF_DEFENSE_ENFORCE",
+        "label": "Algo Labs self-defense enforcement",
+        "description": "On: the self-defense demotion mutes cells and sessions; off: computed and shown only.",
+        "group": "agents",
+        "worker": "ai",
+        "source": "config",
+        "config_value": "off",
+        "set_by": null,
+        "set_at": null,
+        "era_switch": false,
+        "restarts_mode_evidence": false,
+        "emergency_stop": false,
+        "read_only": false,
+        "write": "feature-switch",
+        "values": [
+          "on",
+          "off"
+        ],
+        "value": "off",
+        "default_value": "off"
+      }
+    ]
+  },
+  "viewer": {
+    "schema": "cryptophys.feature-switches.v1",
+    "at": "2026-12-10T09:40:00.000Z",
+    "viewer": {
+      "can_control": false
+    },
+    "groups": [
+      {
+        "id": "agents",
+        "label": "Agents"
+      }
+    ],
+    "switches": [
+      {
+        "key": "ALGO_LABS_MODE",
+        "label": "Algo Labs mode",
+        "description": "Algo Labs paper engine: off or paper (demo and live are refused).",
+        "group": "agents",
+        "worker": "ai",
+        "source": "config",
+        "config_value": "paper",
+        "set_by": null,
+        "set_at": null,
+        "era_switch": false,
+        "restarts_mode_evidence": false,
+        "emergency_stop": false,
+        "read_only": false,
+        "write": "feature-switch",
+        "values": [
+          "off",
+          "paper"
+        ],
+        "value": "paper",
+        "default_value": "off"
+      },
+      {
+        "key": "AL_INTEGRATION",
+        "label": "Algo Labs integration (RFC #943)",
+        "description": "Algo Labs readings beside the live surfaces, each surface=mode (off | record | on, code default off): pm_shadow (stage A) runs Algo Labs' position-management rules as a counterfactual on open Omega positions and stores R only; signal_stamp (stage B) and witness (stage C) are not built yet. record never acts; nothing reads on until the owner flips a surface after its gate. Unknown surfaces or modes are off.",
+        "group": "agents",
+        "worker": "ai",
+        "values": [
+          "off",
+          "witness=record",
+          "witness=on",
+          "signal_stamp=record",
+          "signal_stamp=record,witness=record",
+          "signal_stamp=record,witness=on",
+          "signal_stamp=on",
+          "signal_stamp=on,witness=record",
+          "signal_stamp=on,witness=on",
+          "pm_shadow=record",
+          "pm_shadow=record,witness=record",
+          "pm_shadow=record,witness=on",
+          "pm_shadow=record,signal_stamp=record",
+          "pm_shadow=record,signal_stamp=record,witness=record",
+          "pm_shadow=record,signal_stamp=record,witness=on",
+          "pm_shadow=record,signal_stamp=on",
+          "pm_shadow=record,signal_stamp=on,witness=record",
+          "pm_shadow=record,signal_stamp=on,witness=on",
+          "pm_shadow=on",
+          "pm_shadow=on,witness=record",
+          "pm_shadow=on,witness=on",
+          "pm_shadow=on,signal_stamp=record",
+          "pm_shadow=on,signal_stamp=record,witness=record",
+          "pm_shadow=on,signal_stamp=record,witness=on",
+          "pm_shadow=on,signal_stamp=on",
+          "pm_shadow=on,signal_stamp=on,witness=record",
+          "pm_shadow=on,signal_stamp=on,witness=on"
+        ],
+        "value": "pm_shadow=on",
+        "source": "override",
+        "config_value": "pm_shadow=record",
+        "default_value": "off",
+        "set_by": "owner",
+        "set_at": "2026-12-10T09:30:00.000Z",
+        "era_switch": false,
+        "restarts_mode_evidence": false,
+        "emergency_stop": false,
+        "read_only": false,
+        "write": "feature-switch",
+        "effective": "pm_shadow=record"
+      },
+      {
+        "key": "ALGO_LABS_SELF_DEFENSE_ENFORCE",
+        "label": "Algo Labs self-defense enforcement",
+        "description": "On: the self-defense demotion mutes cells and sessions; off: computed and shown only.",
+        "group": "agents",
+        "worker": "ai",
+        "source": "config",
+        "config_value": "off",
+        "set_by": null,
+        "set_at": null,
+        "era_switch": false,
+        "restarts_mode_evidence": false,
+        "emergency_stop": false,
+        "read_only": false,
+        "write": "feature-switch",
+        "values": [
+          "on",
+          "off"
+        ],
+        "value": "off",
+        "default_value": "off"
+      }
+    ]
+  }
+}

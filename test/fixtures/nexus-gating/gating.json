@@ -631,8 +631,8 @@
         "all"
       ],
       "value": "trend",
-      "source": "config",
-      "config_value": "trend",
+      "source": "default",
+      "config_value": null,
       "default_value": "trend",
       "set_by": null,
       "set_at": null,
@@ -677,8 +677,8 @@
         "off"
       ],
       "value": "on",
-      "source": "config",
-      "config_value": "on",
+      "source": "default",
+      "config_value": null,
       "default_value": "on",
       "set_by": null,
       "set_at": null,
@@ -872,8 +872,8 @@
         "trend"
       ],
       "value": "all",
-      "source": "config",
-      "config_value": "all",
+      "source": "default",
+      "config_value": null,
       "default_value": "all",
       "set_by": null,
       "set_at": null,

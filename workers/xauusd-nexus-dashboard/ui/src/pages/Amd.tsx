@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Activity, CandlestickChart, Layers, Scale, ShieldAlert } from "lucide-react";
 import type { Time } from "lightweight-charts";
 import { Badge, Empty, Hint, Panel, PollBody } from "../components/ui";
+import SwitchCard from "../components/SwitchCard";
 import IntelChart, { barsOf } from "../components/IntelChart";
 import TfTabs from "../components/TfTabs";
 import type { ChartBox } from "../lib/boxes-primitive";
@@ -488,8 +489,8 @@ function ShadowPlanPanel({ d, poll }: { d: any; poll?: Poll }) {
   );
 }
 
-function Page({ heading, children }: { heading: ReactNode; children: ReactNode }) {
-  return <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">{heading}{children}</div>;
+function Page({ heading, switches, children }: { heading: ReactNode; switches?: ReactNode; children: ReactNode }) {
+  return <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">{heading}{switches}{children}</div>;
 }
 
 /** The 1H, 4H or 1D tab's place of the shadow strategy panel: the agents plan on 15m only. */
@@ -512,26 +513,39 @@ function TooFewBars({ d, poll }: { d: any; poll?: Poll }) {
   );
 }
 
+type AmdPolls = { amd?: Poll; agents?: Poll; decision?: Poll; candles?: Poll };
+
 /**
  * The pure view of one /api/amd body. AMD per timeframe (owner 2026-12-02): the tabs 15m, 1H, 4H and 1D (the Market
  * structure page's TfTabs); `tf0` opens a tab other than the body's own (the render check), and `onTf` asks the page for
  * another tab's body. A tab whose body has not arrived yet shows its loading state.
  */
-export function AmdView({ d, agents = null, candles = null, mark = LIVE, polls = {}, tf0, onTf }: {
+export function AmdView({ d, agents = null, candles = null, mark = LIVE, polls = {}, tf0, onTf, switches }: {
   d: any;
   agents?: any;
   candles?: any;
   mark?: Mark;
-  polls?: { amd?: Poll; agents?: Poll; decision?: Poll; candles?: Poll };
+  polls?: AmdPolls;
   tf0?: ChartTf;
   onTf?: (k: ChartTf) => void;
+  switches?: ReactNode;
 }) {
   const [tf, setTf] = useState<ChartTf>(() => tf0 ?? amdBodyTf(d));
   const pick = (k: ChartTf) => { setTf(k); onTf?.(k); };
-  const tabs = <TfTabs active={tf} onPick={pick} />;
+  return AmdBody({ d, agents, candles, mark, polls, tf, onPick: pick, switches });
+}
+
+/**
+ * AmdView's body for a given tab, with no hooks: the page calls it as a function with its own tab, so the page root
+ * stays one Page and the switch card under the heading is not remounted when the answer lands or the tab changes.
+ */
+function AmdBody({ d, agents = null, candles = null, mark = LIVE, polls = {}, tf, onPick, switches }: {
+  d: any; agents?: any; candles?: any; mark?: Mark; polls?: AmdPolls; tf: ChartTf; onPick: (k: ChartTf) => void; switches?: ReactNode;
+}) {
+  const tabs = <TfTabs active={tf} onPick={onPick} />;
   if (!amdReady(d)) {
     return (
-      <Page heading={<Heading />}>
+      <Page heading={<Heading />} switches={switches}>
         <Panel title="AMD structure" icon={icon(ShieldAlert)}>
           {intelViewsOff(d)
             ? <Empty when="The Intelligence views are off on the AI Worker.">intel_views_off</Empty>
@@ -542,7 +556,7 @@ export function AmdView({ d, agents = null, candles = null, mark = LIVE, polls =
   }
   if (amdBodyTf(d) !== tf) {
     return (
-      <Page heading={<Heading tabs={tabs} tf={tf} />}>
+      <Page heading={<Heading tabs={tabs} tf={tf} />} switches={switches}>
         <Panel title="AMD structure" icon={icon(Activity)}>
           <Empty when={`AMD phase evaluation reads closed ${CHART_TF_LABEL[tf]} feed bars.`}>{`Loading the ${CHART_TF_LABEL[tf]} AMD view`}</Empty>
         </Panel>
@@ -553,7 +567,7 @@ export function AmdView({ d, agents = null, candles = null, mark = LIVE, polls =
   const fifteen = tf === "15";
   const few = !fifteen && str(d?.analysis?.state) === "INSUFFICIENT_DATA";
   return (
-    <Page heading={<Heading chips={headingChips(d, agents)} tabs={tabs} tf={tf} />}>
+    <Page heading={<Heading chips={headingChips(d, agents)} tabs={tabs} tf={tf} />} switches={switches}>
       {off ? (
         <Panel title="AMD structure" icon={icon(Activity)} right={<Badge tone="off">AMD off</Badge>}>
           <Empty when="Switched off by the owner: AMD_MODE is off on the AI Worker.">AMD structure off</Empty>
@@ -569,9 +583,9 @@ export function AmdView({ d, agents = null, candles = null, mark = LIVE, polls =
   );
 }
 
-export function AmdUnread({ poll, tf = "15", onTf }: { poll: Poll; tf?: ChartTf; onTf?: (k: ChartTf) => void }) {
+export function AmdUnread({ poll, tf = "15", onTf, switches }: { poll: Poll; tf?: ChartTf; onTf?: (k: ChartTf) => void; switches?: ReactNode }) {
   return (
-    <Page heading={<Heading tabs={onTf ? <TfTabs active={tf} onPick={onTf} /> : undefined} tf={tf} />}>
+    <Page heading={<Heading tabs={onTf ? <TfTabs active={tf} onPick={onTf} /> : undefined} tf={tf} />} switches={switches}>
       <Panel title="AMD structure" icon={icon(Activity)} poll={poll}>
         <PollBody poll={poll} skeleton={4} empty={<Empty when={`AMD phase evaluation reads closed ${CHART_TF_LABEL[tf]} feed bars.`}>No AMD structure view yet</Empty>}>{null}</PollBody>
       </Panel>
@@ -602,6 +616,10 @@ export default function Amd() {
   const mk = markKey(mark);
   const stableMark = useMemo(() => mark, [mk]);
 
-  if (amd.data == null) return <AmdUnread poll={amd} tf={tf} onTf={setTf} />;
-  return <AmdView key={tf} d={amd.data} agents={agents.data} candles={candles.data} mark={stableMark} polls={{ amd, agents, candles }} tf0={tf} onTf={setTf} />;
+  // The page's switch card under the heading in every state. AmdUnread and AmdBody have no hooks and are called as
+  // functions with the page's own tab, so the page root stays one Page: the card is read once, not again on each answer
+  // or tab.
+  const switches = <SwitchCard page="amd" id="amd-switches" title="Switches" />;
+  if (amd.data == null) return AmdUnread({ poll: amd, tf, onTf: setTf, switches });
+  return AmdBody({ d: amd.data, agents: agents.data, candles: candles.data, mark: stableMark, polls: { amd, agents, candles }, tf, onPick: setTf, switches });
 }

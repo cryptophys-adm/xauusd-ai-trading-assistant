@@ -46,7 +46,7 @@ function bullishBos({ start = Date.parse("2026-11-30T00:00:00Z"), base = 2650, n
 }
 
 test("KLS-1 the switch: all (code default) | record (wrangler) | smc_ict (the owner's flip); FS1 plans row; smc_ict alone restarts the mode evidence; not an era switch", () => {
-  assert.deepEqual([...KEY_LEVEL_SET_MODES], ["all", "record", "smc_ict", "smc_ict_confluence"]);
+  assert.deepEqual([...KEY_LEVEL_SET_MODES], ["all", "record", "smc_ict", "smc_ict_confluence", "algo_labs"]);
   assert.equal(keyLevelSetMode({}), "all");
   assert.equal(keyLevelSetMode({ KEY_LEVEL_SET: " SMC_ICT " }), "smc_ict");
   assert.equal(keyLevelSetMode({ KEY_LEVEL_SET: "bogus" }), "all");
@@ -247,7 +247,7 @@ test("KLS-8 the public analysis (CTA): today's shape under all and record; under
 
 test("KLS-9 hashes and readers: no ENGINE_CODE file changes, so neither engine hash moves; Omega and the EA read the set only through the signal's key_levels", async () => {
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
-  assert.equal(ENGINE_CODE_HASH, "c64e19de4efab1222ea2e42ee4613e88b278d5287b6ec6ce5b8753627ebe8f4c");
+  assert.equal(ENGINE_CODE_HASH, "c4460dcd850eb47a3aec264e7772d2e5f5b8773e9ed906ff3c66d16169582d92");
   assert.equal(ENGINE_BEHAVIOUR_HASH, "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4");
   for (const f of ["ea-signal", "omega-engine", "omega-broker", "position-manager", "limit-council"]) {
     assert.doesNotMatch(readFileSync(new URL(`../src/${f}.mjs`, import.meta.url), "utf8"), /key-level-set|KEY_LEVEL_SET/, f);
@@ -298,7 +298,7 @@ test("KCE-2 the switch: a fourth value, smc_ict_confluence, with its own rule to
   assert.equal(keyLevelSetMode({ KEY_LEVEL_SET: "SMC_ICT_CONFLUENCE" }), "smc_ict_confluence");
   assert.equal(keyLevelSetRuleToken({ KEY_LEVEL_SET: "smc_ict_confluence" }), KEY_LEVEL_SET_CONFLUENCE_RULE_TOKEN);
   assert.deepEqual(["all", "record", "smc_ict", "smc_ict_confluence"].map(klsInForce), [false, false, true, true]);
-  assert.deepEqual(switchByKey("KEY_LEVEL_SET").values, ["smc_ict_confluence", "smc_ict", "record", "all"]);
+  assert.deepEqual(switchByKey("KEY_LEVEL_SET").values, ["algo_labs", "smc_ict_confluence", "smc_ict", "record", "all"]);
   assert.match(switchByKey("KEY_LEVEL_SET").description, /menjadi zona bagi decision\/signal\/omega\/position/);
   assert.equal(slimInputs({ ...SLIM, modes: { ...(SLIM.modes || {}), keyLevelSet: "smc_ict_confluence" } }).modes.keyLevelSet, "smc_ict_confluence");
 });
@@ -370,7 +370,7 @@ test("KCE-6 the decision under smc_ict_confluence: the signal's key levels are t
 
 test("KCE-7 hashes: no ENGINE_CODE file changes, so neither hash moves under any KEY_LEVEL_SET value", async () => {
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
-  assert.equal(ENGINE_CODE_HASH, "c64e19de4efab1222ea2e42ee4613e88b278d5287b6ec6ce5b8753627ebe8f4c");
+  assert.equal(ENGINE_CODE_HASH, "c4460dcd850eb47a3aec264e7772d2e5f5b8773e9ed906ff3c66d16169582d92");
   assert.equal(ENGINE_BEHAVIOUR_HASH, "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4");
 });
 

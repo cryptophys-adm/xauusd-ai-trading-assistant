@@ -34,6 +34,7 @@ test("OL3 positions: the risk to the SL in money and % of equity, or the profit 
 test("OL4 on a phone the Market Watch column folds above the chart; Setup keeps its sub-tabs", () => {
   assert.match(ui, /id="omega-dock-toggle"/);
   assert.match(ui, /\$\{dockOpen \? "flex" : "hidden"\} flex-col [^`]*lg:flex/);
-  assert.match(ui, /\[\["engine", "Engine"\], \["profile", "Risk profile"\], \["connection", "Connection & EA"\]\]/);
+  // Setup › Switches (owner 2026-12-11): Omega's switch cards on a tab of their own, after the three.
+  assert.match(ui, /\[\["engine", "Engine"\], \["profile", "Risk profile"\], \["connection", "Connection & EA"\], \["switches", "Switches"\]\]/);
   assert.ok(/\{setupTab === "profile" \? \(\s*<Panel\s*title="Risk profile"/.test(ui), "Risk profile under Setup → Risk profile");
 });

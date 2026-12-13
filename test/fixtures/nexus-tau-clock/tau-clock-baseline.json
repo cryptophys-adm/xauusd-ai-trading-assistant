@@ -1,0 +1,1375 @@
+{
+  "status": "ok",
+  "schema": "cryptophys.tau-clock-view.v1",
+  "mode": "record",
+  "record_only": true,
+  "symbol": "OANDA:XAUUSD",
+  "generated_at": "2026-12-11T14:00:03.000Z",
+  "setup": {
+    "switch": "TAU_CLOCK_MODE",
+    "mode": "record",
+    "venue": "mt5",
+    "venue_ok": true,
+    "slot_minutes": 15,
+    "day_roll_utc": "22:00",
+    "tau_bar_sizes": [
+      15,
+      60
+    ],
+    "baseline": "insufficient",
+    "baseline_days": 3,
+    "baseline_days_min": 5,
+    "baseline_days_max": 20
+  },
+  "day": {
+    "trading_day": "2026-12-11",
+    "profile": [
+      0.006288,
+      0.006288,
+      0.006288,
+      0.006288,
+      0.006288,
+      0.006288,
+      0.006288,
+      0.006288,
+      0.006289,
+      0.006289,
+      0.00629,
+      0.006293,
+      0.006299,
+      0.006313,
+      0.006343,
+      0.006403,
+      0.006519,
+      0.006725,
+      0.00707,
+      0.007614,
+      0.008414,
+      0.009513,
+      0.010915,
+      0.012569,
+      0.014352,
+      0.016083,
+      0.017543,
+      0.018521,
+      0.018865,
+      0.018521,
+      0.017543,
+      0.016083,
+      0.014352,
+      0.012569,
+      0.010915,
+      0.009513,
+      0.008414,
+      0.007615,
+      0.007072,
+      0.006729,
+      0.006531,
+      0.006435,
+      0.006421,
+      0.006497,
+      0.00671,
+      0.00715,
+      0.007956,
+      0.009294,
+      0.011316,
+      0.014084,
+      0.017488,
+      0.021204,
+      0.024717,
+      0.02745,
+      0.028937,
+      0.028984,
+      0.027737,
+      0.025611,
+      0.023134,
+      0.02077,
+      0.0188,
+      0.017299,
+      0.016185,
+      0.015309,
+      0.014523,
+      0.013728,
+      0.01288,
+      0.011984,
+      0.011074,
+      0.01019,
+      0.009374,
+      0.008654,
+      0.008046,
+      0.007554,
+      0.007172,
+      0.006884,
+      0.006672,
+      0.006511,
+      0.006365,
+      0.006184,
+      0.0059,
+      0.005439,
+      0.004762,
+      0.003908,
+      0.003028,
+      0.002352,
+      0.002097,
+      0.002351,
+      0.003024,
+      0.0039,
+      0.004746,
+      0.00541,
+      0.005847,
+      0.006092,
+      0.006212,
+      0.006262
+    ],
+    "bars": [
+      {
+        "t": "2026-12-10T22:15:00.000Z",
+        "slot": 88,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 15,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-10T22:30:00.000Z",
+        "slot": 89,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 30,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-10T22:45:00.000Z",
+        "slot": 90,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 45,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-10T23:00:00.000Z",
+        "slot": 91,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 60,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-10T23:15:00.000Z",
+        "slot": 92,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 75,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-10T23:30:00.000Z",
+        "slot": 93,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 90,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-10T23:45:00.000Z",
+        "slot": 94,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 105,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T00:00:00.000Z",
+        "slot": 95,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 120,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T00:15:00.000Z",
+        "slot": 0,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 135,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T00:30:00.000Z",
+        "slot": 1,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 150,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T00:45:00.000Z",
+        "slot": 2,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 165,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T01:00:00.000Z",
+        "slot": 3,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 180,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T01:15:00.000Z",
+        "slot": 4,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 195,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T01:30:00.000Z",
+        "slot": 5,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 210,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T01:45:00.000Z",
+        "slot": 6,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 225,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T02:00:00.000Z",
+        "slot": 7,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 240,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T02:15:00.000Z",
+        "slot": 8,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 255,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T02:30:00.000Z",
+        "slot": 9,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 270,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T02:45:00.000Z",
+        "slot": 10,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 285,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T03:00:00.000Z",
+        "slot": 11,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 300,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T03:15:00.000Z",
+        "slot": 12,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 315,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T03:30:00.000Z",
+        "slot": 13,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 330,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T03:45:00.000Z",
+        "slot": 14,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 345,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T04:00:00.000Z",
+        "slot": 15,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 360,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T04:15:00.000Z",
+        "slot": 16,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 375,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T04:30:00.000Z",
+        "slot": 17,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 390,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T04:45:00.000Z",
+        "slot": 18,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 405,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T05:00:00.000Z",
+        "slot": 19,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 420,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T05:15:00.000Z",
+        "slot": 20,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 435,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T05:30:00.000Z",
+        "slot": 21,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 450,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T05:45:00.000Z",
+        "slot": 22,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 465,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T06:00:00.000Z",
+        "slot": 23,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 480,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T06:15:00.000Z",
+        "slot": 24,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 495,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T06:30:00.000Z",
+        "slot": 25,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 510,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T06:45:00.000Z",
+        "slot": 26,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 525,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T07:00:00.000Z",
+        "slot": 27,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 540,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T07:15:00.000Z",
+        "slot": 28,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 555,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T07:30:00.000Z",
+        "slot": 29,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 570,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T07:45:00.000Z",
+        "slot": 30,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 585,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T08:00:00.000Z",
+        "slot": 31,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 600,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T08:15:00.000Z",
+        "slot": 32,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 615,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T08:30:00.000Z",
+        "slot": 33,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 630,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T08:45:00.000Z",
+        "slot": 34,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 645,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T09:00:00.000Z",
+        "slot": 35,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 660,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T09:15:00.000Z",
+        "slot": 36,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 675,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T09:30:00.000Z",
+        "slot": 37,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 690,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T09:45:00.000Z",
+        "slot": 38,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 705,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T10:00:00.000Z",
+        "slot": 39,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 720,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T10:15:00.000Z",
+        "slot": 40,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 735,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T10:30:00.000Z",
+        "slot": 41,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 750,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T10:45:00.000Z",
+        "slot": 42,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 765,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T11:00:00.000Z",
+        "slot": 43,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 780,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T11:15:00.000Z",
+        "slot": 44,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 795,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T11:30:00.000Z",
+        "slot": 45,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 810,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T11:45:00.000Z",
+        "slot": 46,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 825,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T12:00:00.000Z",
+        "slot": 47,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 840,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T12:15:00.000Z",
+        "slot": 48,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 855,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T12:30:00.000Z",
+        "slot": 49,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 870,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T12:45:00.000Z",
+        "slot": 50,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 885,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T13:00:00.000Z",
+        "slot": 51,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 900,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T13:15:00.000Z",
+        "slot": 52,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 915,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T13:30:00.000Z",
+        "slot": 53,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 930,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T13:45:00.000Z",
+        "slot": 54,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 945,
+        "reason": "no_baseline"
+      },
+      {
+        "t": "2026-12-11T14:00:00.000Z",
+        "slot": 55,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "cum_clock_min": 960,
+        "reason": "no_baseline"
+      }
+    ]
+  },
+  "tau_bars": {
+    "15": [
+      {
+        "end": "2026-12-10T13:54:00.000Z",
+        "minutes": 14
+      },
+      {
+        "end": "2026-12-10T14:11:00.000Z",
+        "minutes": 17
+      },
+      {
+        "end": "2026-12-10T14:20:00.000Z",
+        "minutes": 9
+      },
+      {
+        "end": "2026-12-10T15:23:00.000Z",
+        "minutes": 63
+      },
+      {
+        "end": "2026-12-10T15:31:00.000Z",
+        "minutes": 8
+      },
+      {
+        "end": "2026-12-10T15:52:00.000Z",
+        "minutes": 21
+      },
+      {
+        "end": "2026-12-10T16:13:00.000Z",
+        "minutes": 21
+      },
+      {
+        "end": "2026-12-10T16:29:00.000Z",
+        "minutes": 16
+      },
+      {
+        "end": "2026-12-10T16:39:00.000Z",
+        "minutes": 10
+      },
+      {
+        "end": "2026-12-10T16:56:00.000Z",
+        "minutes": 17
+      },
+      {
+        "end": "2026-12-10T17:06:00.000Z",
+        "minutes": 10
+      },
+      {
+        "end": "2026-12-10T17:30:00.000Z",
+        "minutes": 24
+      },
+      {
+        "end": "2026-12-10T17:41:00.000Z",
+        "minutes": 11
+      },
+      {
+        "end": "2026-12-10T18:09:00.000Z",
+        "minutes": 28
+      },
+      {
+        "end": "2026-12-10T18:29:00.000Z",
+        "minutes": 20
+      },
+      {
+        "end": "2026-12-10T18:50:00.000Z",
+        "minutes": 21
+      },
+      {
+        "end": "2026-12-10T19:16:00.000Z",
+        "minutes": 26
+      },
+      {
+        "end": "2026-12-10T19:26:00.000Z",
+        "minutes": 10
+      },
+      {
+        "end": "2026-12-10T19:35:00.000Z",
+        "minutes": 9
+      },
+      {
+        "end": "2026-12-10T19:52:00.000Z",
+        "minutes": 17
+      },
+      {
+        "end": "2026-12-10T20:01:00.000Z",
+        "minutes": 9
+      },
+      {
+        "end": "2026-12-10T20:21:00.000Z",
+        "minutes": 20
+      },
+      {
+        "end": "2026-12-10T20:42:00.000Z",
+        "minutes": 21
+      },
+      {
+        "end": "2026-12-10T20:54:00.000Z",
+        "minutes": 12
+      },
+      {
+        "end": "2026-12-10T21:16:00.000Z",
+        "minutes": 22
+      },
+      {
+        "end": "2026-12-10T21:36:00.000Z",
+        "minutes": 20
+      },
+      {
+        "end": "2026-12-10T22:21:00.000Z",
+        "minutes": 45
+      },
+      {
+        "end": "2026-12-10T22:49:00.000Z",
+        "minutes": 28
+      },
+      {
+        "end": "2026-12-10T23:01:00.000Z",
+        "minutes": 12
+      },
+      {
+        "end": "2026-12-10T23:14:00.000Z",
+        "minutes": 13
+      },
+      {
+        "end": "2026-12-10T23:37:00.000Z",
+        "minutes": 23
+      },
+      {
+        "end": "2026-12-10T23:53:00.000Z",
+        "minutes": 16
+      },
+      {
+        "end": "2026-12-11T00:12:00.000Z",
+        "minutes": 19
+      },
+      {
+        "end": "2026-12-11T00:35:00.000Z",
+        "minutes": 23
+      },
+      {
+        "end": "2026-12-11T00:58:00.000Z",
+        "minutes": 23
+      },
+      {
+        "end": "2026-12-11T01:16:00.000Z",
+        "minutes": 18
+      },
+      {
+        "end": "2026-12-11T02:11:00.000Z",
+        "minutes": 55
+      },
+      {
+        "end": "2026-12-11T02:39:00.000Z",
+        "minutes": 28
+      },
+      {
+        "end": "2026-12-11T02:59:00.000Z",
+        "minutes": 20
+      },
+      {
+        "end": "2026-12-11T03:27:00.000Z",
+        "minutes": 28
+      },
+      {
+        "end": "2026-12-11T03:48:00.000Z",
+        "minutes": 21
+      },
+      {
+        "end": "2026-12-11T03:56:00.000Z",
+        "minutes": 8
+      },
+      {
+        "end": "2026-12-11T04:17:00.000Z",
+        "minutes": 21
+      },
+      {
+        "end": "2026-12-11T04:35:00.000Z",
+        "minutes": 18
+      },
+      {
+        "end": "2026-12-11T04:57:00.000Z",
+        "minutes": 22
+      },
+      {
+        "end": "2026-12-11T05:26:00.000Z",
+        "minutes": 29
+      },
+      {
+        "end": "2026-12-11T05:36:00.000Z",
+        "minutes": 10
+      },
+      {
+        "end": "2026-12-11T06:03:00.000Z",
+        "minutes": 27
+      },
+      {
+        "end": "2026-12-11T06:12:00.000Z",
+        "minutes": 9
+      },
+      {
+        "end": "2026-12-11T06:25:00.000Z",
+        "minutes": 13
+      },
+      {
+        "end": "2026-12-11T06:47:00.000Z",
+        "minutes": 22
+      },
+      {
+        "end": "2026-12-11T07:03:00.000Z",
+        "minutes": 16
+      },
+      {
+        "end": "2026-12-11T07:17:00.000Z",
+        "minutes": 14
+      },
+      {
+        "end": "2026-12-11T07:24:00.000Z",
+        "minutes": 7
+      },
+      {
+        "end": "2026-12-11T07:58:00.000Z",
+        "minutes": 34
+      },
+      {
+        "end": "2026-12-11T08:07:00.000Z",
+        "minutes": 9
+      },
+      {
+        "end": "2026-12-11T09:02:00.000Z",
+        "minutes": 55
+      },
+      {
+        "end": "2026-12-11T09:22:00.000Z",
+        "minutes": 20
+      },
+      {
+        "end": "2026-12-11T09:44:00.000Z",
+        "minutes": 22
+      },
+      {
+        "end": "2026-12-11T10:03:00.000Z",
+        "minutes": 19
+      },
+      {
+        "end": "2026-12-11T10:10:00.000Z",
+        "minutes": 7
+      },
+      {
+        "end": "2026-12-11T10:28:00.000Z",
+        "minutes": 18
+      },
+      {
+        "end": "2026-12-11T10:37:00.000Z",
+        "minutes": 9
+      },
+      {
+        "end": "2026-12-11T10:47:00.000Z",
+        "minutes": 10
+      },
+      {
+        "end": "2026-12-11T10:58:00.000Z",
+        "minutes": 11
+      },
+      {
+        "end": "2026-12-11T11:10:00.000Z",
+        "minutes": 12
+      },
+      {
+        "end": "2026-12-11T11:22:00.000Z",
+        "minutes": 12
+      },
+      {
+        "end": "2026-12-11T11:32:00.000Z",
+        "minutes": 10
+      },
+      {
+        "end": "2026-12-11T11:56:00.000Z",
+        "minutes": 24
+      },
+      {
+        "end": "2026-12-11T12:07:00.000Z",
+        "minutes": 11
+      },
+      {
+        "end": "2026-12-11T12:26:00.000Z",
+        "minutes": 19
+      },
+      {
+        "end": "2026-12-11T12:42:00.000Z",
+        "minutes": 16
+      },
+      {
+        "end": "2026-12-11T13:00:00.000Z",
+        "minutes": 18
+      },
+      {
+        "end": "2026-12-11T13:29:00.000Z",
+        "minutes": 29
+      },
+      {
+        "end": "2026-12-11T13:41:00.000Z",
+        "minutes": 12
+      }
+    ],
+    "60": [
+      {
+        "end": "2026-12-10T14:02:00.000Z",
+        "minutes": 84
+      },
+      {
+        "end": "2026-12-10T15:52:00.000Z",
+        "minutes": 110
+      },
+      {
+        "end": "2026-12-10T16:55:00.000Z",
+        "minutes": 63
+      },
+      {
+        "end": "2026-12-10T18:37:00.000Z",
+        "minutes": 102
+      },
+      {
+        "end": "2026-12-10T19:53:00.000Z",
+        "minutes": 76
+      },
+      {
+        "end": "2026-12-10T20:42:00.000Z",
+        "minutes": 49
+      },
+      {
+        "end": "2026-12-10T21:36:00.000Z",
+        "minutes": 54
+      },
+      {
+        "end": "2026-12-10T22:50:00.000Z",
+        "minutes": 74
+      },
+      {
+        "end": "2026-12-10T23:50:00.000Z",
+        "minutes": 60
+      },
+      {
+        "end": "2026-12-11T00:57:00.000Z",
+        "minutes": 67
+      },
+      {
+        "end": "2026-12-11T01:42:00.000Z",
+        "minutes": 45
+      },
+      {
+        "end": "2026-12-11T02:37:00.000Z",
+        "minutes": 55
+      },
+      {
+        "end": "2026-12-11T04:12:00.000Z",
+        "minutes": 95
+      },
+      {
+        "end": "2026-12-11T05:52:00.000Z",
+        "minutes": 100
+      },
+      {
+        "end": "2026-12-11T06:21:00.000Z",
+        "minutes": 29
+      },
+      {
+        "end": "2026-12-11T07:33:00.000Z",
+        "minutes": 72
+      },
+      {
+        "end": "2026-12-11T08:48:00.000Z",
+        "minutes": 75
+      },
+      {
+        "end": "2026-12-11T10:26:00.000Z",
+        "minutes": 98
+      },
+      {
+        "end": "2026-12-11T12:04:00.000Z",
+        "minutes": 98
+      },
+      {
+        "end": "2026-12-11T13:41:00.000Z",
+        "minutes": 97
+      }
+    ]
+  },
+  "unequal": {
+    "15": {
+      "count": 75,
+      "min": 7,
+      "p5": 9,
+      "p50": 18,
+      "p95": 34,
+      "max": 63
+    },
+    "60": {
+      "count": 20,
+      "min": 29,
+      "p5": 45,
+      "p50": 75,
+      "p95": 102,
+      "max": 110
+    }
+  },
+  "ledger": {
+    "limit": 96,
+    "rows": [
+      {
+        "decision_key": "d15:1796996700000",
+        "bar_close": "2026-12-11T14:00:00.000Z",
+        "slot": 55,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "baseline": "insufficient",
+        "baseline_days": 3,
+        "reason": "no_baseline",
+        "witnesses": [
+          {
+            "key": "H1",
+            "age_min": 15,
+            "age_tau_min": 0
+          },
+          {
+            "key": "H4",
+            "age_min": 60,
+            "age_tau_min": 0
+          },
+          {
+            "key": "D1",
+            "age_min": 300,
+            "age_tau_min": 0
+          }
+        ]
+      },
+      {
+        "decision_key": "d15:1796995800000",
+        "bar_close": "2026-12-11T13:45:00.000Z",
+        "slot": 54,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "baseline": "insufficient",
+        "baseline_days": 3,
+        "reason": "no_baseline",
+        "witnesses": [
+          {
+            "key": "H1",
+            "age_min": 22,
+            "age_tau_min": 0
+          },
+          {
+            "key": "H4",
+            "age_min": 89,
+            "age_tau_min": 0
+          },
+          {
+            "key": "D1",
+            "age_min": 315,
+            "age_tau_min": 0
+          }
+        ]
+      },
+      {
+        "decision_key": "d15:1796994900000",
+        "bar_close": "2026-12-11T13:30:00.000Z",
+        "slot": 53,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "baseline": "insufficient",
+        "baseline_days": 3,
+        "reason": "no_baseline",
+        "witnesses": [
+          {
+            "key": "H1",
+            "age_min": 29,
+            "age_tau_min": 0
+          },
+          {
+            "key": "H4",
+            "age_min": 118,
+            "age_tau_min": 0
+          },
+          {
+            "key": "D1",
+            "age_min": 330,
+            "age_tau_min": 0
+          }
+        ]
+      },
+      {
+        "decision_key": "d15:1796994000000",
+        "bar_close": "2026-12-11T13:15:00.000Z",
+        "slot": 52,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "baseline": "insufficient",
+        "baseline_days": 3,
+        "reason": "no_baseline",
+        "witnesses": [
+          {
+            "key": "H1",
+            "age_min": 36,
+            "age_tau_min": 0
+          },
+          {
+            "key": "H4",
+            "age_min": 147,
+            "age_tau_min": 0
+          },
+          {
+            "key": "D1",
+            "age_min": 345,
+            "age_tau_min": 0
+          }
+        ]
+      },
+      {
+        "decision_key": "d15:1796993100000",
+        "bar_close": "2026-12-11T13:00:00.000Z",
+        "slot": 51,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "baseline": "insufficient",
+        "baseline_days": 3,
+        "reason": "no_baseline",
+        "witnesses": [
+          {
+            "key": "H1",
+            "age_min": 43,
+            "age_tau_min": 0
+          },
+          {
+            "key": "H4",
+            "age_min": 176,
+            "age_tau_min": 0
+          },
+          {
+            "key": "D1",
+            "age_min": 360,
+            "age_tau_min": 0
+          }
+        ]
+      },
+      {
+        "decision_key": "d15:1796992200000",
+        "bar_close": "2026-12-11T12:45:00.000Z",
+        "slot": 50,
+        "rate": null,
+        "tau_min": null,
+        "cum_tau_min": 0,
+        "baseline": "insufficient",
+        "baseline_days": 3,
+        "reason": "no_baseline",
+        "witnesses": [
+          {
+            "key": "H1",
+            "age_min": 50,
+            "age_tau_min": 0
+          },
+          {
+            "key": "H4",
+            "age_min": 205,
+            "age_tau_min": 0
+          },
+          {
+            "key": "D1",
+            "age_min": 375,
+            "age_tau_min": 0
+          }
+        ]
+      }
+    ]
+  },
+  "evidence": {
+    "source": "scripts/studies/tau-clock",
+    "note": "Offline study on MT5 M1 bars of the feed venue. Record-only: no decision reads the clock.",
+    "runs": [
+      {
+        "id": "v3",
+        "label": "52 trading days",
+        "trading_days": 52,
+        "verdict": "not_shown",
+        "pre_registered": true
+      },
+      {
+        "id": "v4-before",
+        "label": "before 2026-11-30",
+        "trading_days": 42,
+        "verdict": "tau_better+live_info",
+        "pre_registered": false
+      },
+      {
+        "id": "v4-after",
+        "label": "from 2026-11-30",
+        "trading_days": 10,
+        "verdict": "not_shown",
+        "pre_registered": false
+      }
+    ],
+    "scales": [
+      {
+        "scale": 5,
+        "kurtosis": {
+          "clock": 11.06,
+          "tau": 11.21
+        },
+        "abs_r_lag1": {
+          "clock": 0.257,
+          "tau": 0.103
+        },
+        "rv_cv": {
+          "clock": 2.94,
+          "tau": 2.77
+        }
+      },
+      {
+        "scale": 15,
+        "kurtosis": {
+          "clock": 7.99,
+          "tau": 5.92
+        },
+        "abs_r_lag1": {
+          "clock": 0.253,
+          "tau": 0.135
+        },
+        "rv_cv": {
+          "clock": 2.15,
+          "tau": 1.77
+        }
+      },
+      {
+        "scale": 60,
+        "kurtosis": {
+          "clock": 4.86,
+          "tau": 2.46
+        },
+        "abs_r_lag1": {
+          "clock": 0.156,
+          "tau": 0.058
+        },
+        "rv_cv": {
+          "clock": 1.46,
+          "tau": 1.12
+        }
+      }
+    ],
+    "clock_rate_partial_spearman": {
+      "value": 0.167,
+      "pairs": 4659
+    },
+    "directional_change_length_cv": {
+      "minutes": [
+        1.04,
+        1.13
+      ],
+      "tau": [
+        0.87,
+        0.89
+      ]
+    },
+    "hour_takes_minutes": {
+      "p5": 25,
+      "p50": 53,
+      "p95": 111,
+      "min": 19,
+      "max": 176
+    }
+  }
+}

@@ -31,15 +31,15 @@ async function ui() {
   return bundled;
 }
 
-// The canonical menu (the doc's Menu table): group, label, route, key.
+// The canonical menu (the doc's Menu table, reordered by importance in NO1, owner 2026-12-10): group, label, route, key.
 const MENU = [
   ["Command", [["War Room", "/#/", ""], ["Councils", "/#/councils", "councils"], ["Decision Journal", "/#/audit", "audit"]]],
   ["Execution", [["Omega", "/#/omega", "omega"], ["Risk Gates", "/#/gating", "gating"]]],
-  ["Fundamental", [["News", "/#/news", "news"], ["Analysis", "/#/fundamental-analysis", "fundamental-analysis"], ["Economic Calendar", "/#/calendar", "calendar"], ["Macro Room", "/#/correlations", "correlations"]]],
-  ["Technical", [["Analysis", "/#/technical-analysis", "technical-analysis"], ["Market Structure", "/#/structure", "structure"], ["Supply & Demand", "/#/zones", "zones"], ["Liquidity", "/#/liquidity", "liquidity"], ["AMD Cycle", "/#/amd", "amd"], ["Opening Range (ORB)", "/#/orb", "orb"], ["Chart Patterns", "/#/patterns", "patterns"], ["Harmonics", "/#/harmonics", "harmonics"], ["Algo Labs", "/#/algo-labs", "algo-labs"]]],
-  ["Intelligence", [["Aether", "/#/aether", "aether"], ["Strategy Agents", "/#/strategy", "strategy"], ["Model Lab", "/#/model", "model"], ["Neuron Budget", "/#/neurons", "neurons"]]],
+  ["Technical", [["Analysis", "/#/technical-analysis", "technical-analysis"], ["Algo Labs", "/#/algo-labs", "algo-labs"], ["Market Structure", "/#/structure", "structure"], ["Supply & Demand", "/#/zones", "zones"], ["Liquidity", "/#/liquidity", "liquidity"], ["AMD Cycle", "/#/amd", "amd"], ["Chart Patterns", "/#/patterns", "patterns"], ["Harmonics", "/#/harmonics", "harmonics"], ["Opening Range (ORB)", "/#/orb", "orb"]]],
+  ["Fundamental", [["Economic Calendar", "/#/calendar", "calendar"], ["News", "/#/news", "news"], ["Analysis", "/#/fundamental-analysis", "fundamental-analysis"], ["Macro Room", "/#/correlations", "correlations"]]],
   ["Analytics", [["Performance", "/#/performance", "performance"], ["Signal Scorecards", "/#/scorecards", "scorecards"], ["Shadow Testing", "/#/shadow", "shadow"]]],
-  ["System", [["System Health", "/#/status", "status"], ["Data Feeds", "/#/feeds", "feeds"], ["Alerts", "/#/alerts", "alerts"], ["Feature Switches", "/#/switches", "switches"]]]
+  ["Intelligence", [["Aether", "/#/aether", "aether"], ["Strategy Agents", "/#/strategy", "strategy"], ["Activity Clock", "/#/tau-clock", "tau-clock"], ["Model Lab", "/#/model", "model"], ["Neuron Budget", "/#/neurons", "neurons"]]],
+  ["System", [["System Health", "/#/status", "status"], ["Master Switch", "/#/switches", "switches"], ["Alerts", "/#/alerts", "alerts"], ["Data Feeds", "/#/feeds", "feeds"]]]
 ];
 // Every route and key before N1 (the 25 items of the seven flat groups): none may change (bookmarks, Telegram links).
 const OLD_ROUTES = ["", "status", "feeds", "omega", "gating", "councils", "performance", "scorecards", "shadow", "calendar", "correlations", "aether", "model", "strategy", "orb", "patterns", "harmonics", "structure", "liquidity", "zones", "amd", "neurons", "audit", "alerts", "switches"];
@@ -48,8 +48,8 @@ test("N1-1 the menu: seven groups in order, the canonical labels, every route an
   const u = await ui();
   assert.deepEqual(u.NAV_GROUPS.map((g) => [g.title, g.items.map((i) => [i.label, i.href, i.key])]), MENU);
   assert.deepEqual(u.NAV_GROUPS.filter((g) => g.defaultOpen === true).map((g) => g.title), ["Command", "Execution"]);
-  assert.equal(u.NAV.length, 29, "N2 adds Fundamental › News; N3 the two Analysis pages; PR-AL1 adds Technical › Algo Labs");
-  assert.deepEqual(u.NAV.map((i) => i.key).sort(), [...OLD_ROUTES, "news", "fundamental-analysis", "technical-analysis", "algo-labs"].sort(), "the same 25 routes as before N1, plus N2's news, N3's two Analysis pages, and PR-AL1's algo-labs");
+  assert.equal(u.NAV.length, 30, "N2 adds Fundamental › News; N3 the two Analysis pages; PR-AL1 adds Technical › Algo Labs; Intelligence › Activity Clock (owner 2026-12-12)");
+  assert.deepEqual(u.NAV.map((i) => i.key).sort(), [...OLD_ROUTES, "news", "fundamental-analysis", "technical-analysis", "algo-labs", "tau-clock"].sort(), "the same 25 routes as before N1, plus N2's news, N3's two Analysis pages, PR-AL1's algo-labs and the Activity Clock's tau-clock");
   for (const i of u.NAV) assert.equal(i.href, i.key ? `/#/${i.key}` : "/#/");
   // PAGES still routes each key (App.tsx is untouched by N1; N2 adds news).
   const app = src("App.tsx");
@@ -91,7 +91,7 @@ test("N1-3 the rendered sidebar: each header a button with aria-expanded, closed
   for (const t of MENU.map(([t]) => t)) assert.ok(war.includes(t), t);
   assert.equal((war.match(/aria-expanded="true" aria-controls="nav-d-/g) ?? []).length, 2, "Command and Execution open on the desktop sidebar");
   assert.equal((war.match(/aria-expanded="false" aria-controls="nav-d-/g) ?? []).length, 5);
-  for (const t of ["Fundamental · 4", "Technical · 9", "Intelligence · 4", "Analytics · 3", "System · 4"]) assert.ok(war.includes(`<span>${t}</span>`), t);
+  for (const t of ["Fundamental · 4", "Technical · 9", "Intelligence · 5", "Analytics · 3", "System · 4"]) assert.ok(war.includes(`<span>${t}</span>`), t);
   for (const l of ["War Room", "Councils", "Decision Journal", "Omega", "Risk Gates"]) assert.ok(war.includes(`>${l}</a>`), l);
   assert.ok(!war.includes(">Market Structure</a>"), "a closed group lists no item");
   const zones = html("zones");
@@ -117,27 +117,31 @@ test("N1-3 the rendered sidebar: each header a button with aria-expanded, closed
 });
 
 test("N1-4 page titles follow the menu; the group words in subtitles and links; no old menu label left in the built UI", () => {
-  const h1 = { "pages/Structure.tsx": "Market Structure", "pages/Amd.tsx": "AMD Cycle", "pages/Gating.tsx": "Risk Gates", "pages/Patterns.tsx": "Chart Patterns", "pages/Orb.tsx": "Opening Range (ORB)", "pages/Councils.tsx": "Councils", "pages/Switches.tsx": "Feature Switches", "pages/Zones.tsx": "Supply &amp; Demand", "pages/Liquidity.tsx": "Liquidity", "pages/Harmonics.tsx": "Harmonics" };
+  const h1 = { "pages/Structure.tsx": "Market Structure", "pages/Amd.tsx": "AMD Cycle", "pages/Gating.tsx": "Risk Gates", "pages/Patterns.tsx": "Chart Patterns", "pages/Orb.tsx": "Opening Range (ORB)", "pages/Councils.tsx": "Councils", "pages/Switches.tsx": "Master Switch", "pages/Zones.tsx": "Supply &amp; Demand", "pages/Liquidity.tsx": "Liquidity", "pages/Harmonics.tsx": "Harmonics", "pages/Strategy.tsx": "Strategy Agents" };
   for (const [f, t] of Object.entries(h1)) {
     const s = src(f);
     const at = s.indexOf("<h1");
     assert.ok(at > 0 && s.slice(at, s.indexOf("</h1>", at)).includes(t), `${f}: h1 ${t}`);
   }
-  const panelTitle = { "pages/Audit.tsx": "Decision Journal", "pages/Calendar.tsx": "Economic Calendar", "pages/Correlations.tsx": "Macro Room", "pages/Feeds.tsx": "Data Feeds", "pages/Strategy.tsx": "Strategy Agents" };
+  const panelTitle = { "pages/Audit.tsx": "Decision Journal", "pages/Calendar.tsx": "Economic Calendar", "pages/Correlations.tsx": "Macro Room", "pages/Feeds.tsx": "Data Feeds" };
   for (const [f, t] of Object.entries(panelTitle)) assert.ok(src(f).includes(`<Panel title="${t}"`), `${f}: ${t}`);
   assert.ok(src("pages/Gating.tsx").includes("Execution › Risk Gates"));
   for (const f of ["pages/Structure.tsx", "pages/Amd.tsx", "pages/Harmonics.tsx", "pages/Liquidity.tsx", "pages/Patterns.tsx", "pages/Orb.tsx", "pages/Zones.tsx"]) {
     assert.match(src(f), /text-muted">Technical · /, `${f}: the Technical group`);
     assert.doesNotMatch(src(f), /text-muted">Intelligence · /, f);
   }
-  // In-app links name the new place: System › Feature Switches (no "Settings ›" anywhere outside comments).
+  // In-app links name the new place: System › Master Switch (no "Settings ›" anywhere outside comments).
   const files = ["components/Correction.tsx", "components/PmLines.tsx", "components/ModelRouterCard.tsx", "components/SystemIssues.tsx", "pages/Zones.tsx", "pages/Liquidity.tsx", "pages/Patterns.tsx", "pages/Switches.tsx", "lib/gating.ts"];
   const code = (s) => s.split("\n").filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join("\n");
   for (const f of files) {
     const s = code(src(f));
     for (const old of ["Settings ›", "Feature switches", "System status", "Neuron allocation"]) assert.ok(!s.includes(old), `${f}: ${old}`);
   }
-  assert.ok(code(src("components/Correction.tsx")).includes("System › Feature Switches"));
+  // The moved rows' links follow lib/switchHomes.ts: OWNER_CORRECTIONS to Decision Journal, PM_LINES_OFF to Omega › Setup.
+  for (const [f, key] of [["components/Correction.tsx", "OWNER_CORRECTIONS"], ["components/PmLines.tsx", "PM_LINES_OFF"]]) {
+    assert.ok(code(src(f)).includes(`homeOf("${key}")`), `${f}: the link from the mapping`);
+    assert.doesNotMatch(code(src(f)), /href="\/#\/switches"/, `${f}: no fixed link to Master Switch`);
+  }
 });
 
 // ---------------------------------------------------------------- N1-B: the owner gate and the account menu

@@ -1,0 +1,1104 @@
+{
+  "schema": "cryptophys.projection-phase0-d1.v1",
+  "end": "2026-12-09T00:00:00.000Z",
+  "synthetic": false,
+  "input": {
+    "rows": 20282,
+    "sha256": "8708f03661f2c6f9811d9ba1fba82037658ba07ea63a36431699679be287e053"
+  },
+  "gates": {
+    "cov80": [
+      0.75,
+      0.85
+    ],
+    "cov50": [
+      0.45,
+      0.55
+    ],
+    "ece_max": 0.05,
+    "min_ece_samples": 100,
+    "crps_skill_min": 0,
+    "folds_in_band_min": 4
+  },
+  "sweep_scales": [
+    0.5,
+    0.55,
+    0.6,
+    0.65,
+    0.7,
+    0.75,
+    0.8,
+    0.85,
+    0.9,
+    0.95,
+    1
+  ],
+  "selectors": {
+    "primary": "is_crps_min",
+    "secondary": "is_cov80_nearest_0.80"
+  },
+  "warmup": 80,
+  "waypoint_levels": "held at the as-built prices; only the touch probabilities are rescaled",
+  "timeframes": {
+    "15m": {
+      "window": {
+        "minutes_used": 20282,
+        "minutes_after_end": 0,
+        "duplicate_minutes": 0,
+        "conflicting_duplicates": 0,
+        "first_minute": "2026-11-17T23:04:00.000Z",
+        "last_minute": "2026-12-08T23:59:00.000Z",
+        "buckets_complete": 1342,
+        "buckets_partial_dropped": 13,
+        "first_bar_open": "2026-11-17T23:15:00.000Z",
+        "last_bar_close": "2026-12-09T00:00:00.000Z"
+      },
+      "timeframe": "15m",
+      "available": true,
+      "bars": 1342,
+      "origins": 1238,
+      "folds": {
+        "k": 5,
+        "label_bars": 24,
+        "embargo_bars": 24,
+        "used": 5
+      },
+      "consistency": {
+        "fan_mismatch": 0,
+        "touch_mismatch": 0
+      },
+      "as_built": {
+        "sigma_scale": 1,
+        "origins": 1238,
+        "horizon_observations": 8666,
+        "coverage_80": 0.917,
+        "coverage_50": 0.7316,
+        "crps_model_atr": 1.826017,
+        "crps_rw_atr": 1.410991,
+        "crps_skill_score": -0.2941,
+        "waypoint_ece": 0.1638,
+        "waypoint_touch_samples": 3166,
+        "fold_coverage_80": [
+          0.9142,
+          0.9234,
+          0.9194,
+          0.9104,
+          0.9179
+        ],
+        "folds_in_band": 0,
+        "gates": {
+          "coverage_80_ok": false,
+          "coverage_50_ok": false,
+          "crps_skill_positive": false,
+          "waypoint_ece_ok": false,
+          "folds_ok": false,
+          "all_pass": false
+        }
+      },
+      "sweep": [
+        {
+          "sigma_scale": 0.5,
+          "origins": 1238,
+          "horizon_observations": 8666,
+          "coverage_80": 0.7143,
+          "coverage_50": 0.46,
+          "crps_model_atr": 1.766701,
+          "crps_rw_atr": 1.410991,
+          "crps_skill_score": -0.2521,
+          "waypoint_ece": 0.0795,
+          "waypoint_touch_samples": 3166,
+          "fold_coverage_80": [
+            0.7206,
+            0.6866,
+            0.7811,
+            0.6669,
+            0.716
+          ],
+          "folds_in_band": 1,
+          "gates": {
+            "coverage_80_ok": false,
+            "coverage_50_ok": true,
+            "crps_skill_positive": false,
+            "waypoint_ece_ok": false,
+            "folds_ok": false,
+            "all_pass": false
+          }
+        },
+        {
+          "sigma_scale": 0.55,
+          "origins": 1238,
+          "horizon_observations": 8666,
+          "coverage_80": 0.7445,
+          "coverage_50": 0.4986,
+          "crps_model_atr": 1.755864,
+          "crps_rw_atr": 1.410991,
+          "crps_skill_score": -0.2444,
+          "waypoint_ece": 0.062,
+          "waypoint_touch_samples": 3166,
+          "fold_coverage_80": [
+            0.7454,
+            0.7218,
+            0.803,
+            0.7068,
+            0.7455
+          ],
+          "folds_in_band": 1,
+          "gates": {
+            "coverage_80_ok": false,
+            "coverage_50_ok": true,
+            "crps_skill_positive": false,
+            "waypoint_ece_ok": false,
+            "folds_ok": false,
+            "all_pass": false
+          }
+        },
+        {
+          "sigma_scale": 0.6,
+          "origins": 1238,
+          "horizon_observations": 8666,
+          "coverage_80": 0.7739,
+          "coverage_50": 0.5321,
+          "crps_model_atr": 1.749901,
+          "crps_rw_atr": 1.410991,
+          "crps_skill_score": -0.2402,
+          "waypoint_ece": 0.0542,
+          "waypoint_touch_samples": 3166,
+          "fold_coverage_80": [
+            0.769,
+            0.7598,
+            0.822,
+            0.7438,
+            0.775
+          ],
+          "folds_in_band": 4,
+          "gates": {
+            "coverage_80_ok": true,
+            "coverage_50_ok": true,
+            "crps_skill_positive": false,
+            "waypoint_ece_ok": false,
+            "folds_ok": true,
+            "all_pass": false
+          }
+        },
+        {
+          "sigma_scale": 0.65,
+          "origins": 1238,
+          "horizon_observations": 8666,
+          "coverage_80": 0.8006,
+          "coverage_50": 0.5683,
+          "crps_model_atr": 1.748285,
+          "crps_rw_atr": 1.410991,
+          "crps_skill_score": -0.239,
+          "waypoint_ece": 0.0574,
+          "waypoint_touch_samples": 3166,
+          "fold_coverage_80": [
+            0.7955,
+            0.7897,
+            0.8393,
+            0.7727,
+            0.8057
+          ],
+          "folds_in_band": 5,
+          "gates": {
+            "coverage_80_ok": true,
+            "coverage_50_ok": false,
+            "crps_skill_positive": false,
+            "waypoint_ece_ok": false,
+            "folds_ok": true,
+            "all_pass": false
+          }
+        },
+        {
+          "sigma_scale": 0.7,
+          "origins": 1238,
+          "horizon_observations": 8666,
+          "coverage_80": 0.8236,
+          "coverage_50": 0.5936,
+          "crps_model_atr": 1.750554,
+          "crps_rw_atr": 1.410991,
+          "crps_skill_score": -0.2407,
+          "waypoint_ece": 0.0706,
+          "waypoint_touch_samples": 3166,
+          "fold_coverage_80": [
+            0.8232,
+            0.8122,
+            0.8548,
+            0.7981,
+            0.8294
+          ],
+          "folds_in_band": 4,
+          "gates": {
+            "coverage_80_ok": true,
+            "coverage_50_ok": false,
+            "crps_skill_positive": false,
+            "waypoint_ece_ok": false,
+            "folds_ok": true,
+            "all_pass": false
+          }
+        },
+        {
+          "sigma_scale": 0.75,
+          "origins": 1238,
+          "horizon_observations": 8666,
+          "coverage_80": 0.8468,
+          "coverage_50": 0.6222,
+          "crps_model_atr": 1.7563,
+          "crps_rw_atr": 1.410991,
+          "crps_skill_score": -0.2447,
+          "waypoint_ece": 0.0882,
+          "waypoint_touch_samples": 3166,
+          "fold_coverage_80": [
+            0.8456,
+            0.841,
+            0.8669,
+            0.8276,
+            0.8525
+          ],
+          "folds_in_band": 3,
+          "gates": {
+            "coverage_80_ok": true,
+            "coverage_50_ok": false,
+            "crps_skill_positive": false,
+            "waypoint_ece_ok": false,
+            "folds_ok": false,
+            "all_pass": false
+          }
+        },
+        {
+          "sigma_scale": 0.8,
+          "origins": 1238,
+          "horizon_observations": 8666,
+          "coverage_80": 0.8633,
+          "coverage_50": 0.6463,
+          "crps_model_atr": 1.765165,
+          "crps_rw_atr": 1.410991,
+          "crps_skill_score": -0.251,
+          "waypoint_ece": 0.1043,
+          "waypoint_touch_samples": 3166,
+          "fold_coverage_80": [
+            0.8635,
+            0.8675,
+            0.8779,
+            0.8421,
+            0.8652
+          ],
+          "folds_in_band": 1,
+          "gates": {
+            "coverage_80_ok": false,
+            "coverage_50_ok": false,
+            "crps_skill_positive": false,
+            "waypoint_ece_ok": false,
+            "folds_ok": false,
+            "all_pass": false
+          }
+        },
+        {
+          "sigma_scale": 0.85,
+          "origins": 1238,
+          "horizon_observations": 8666,
+          "coverage_80": 0.8798,
+          "coverage_50": 0.6694,
+          "crps_model_atr": 1.776833,
+          "crps_rw_atr": 1.410991,
+          "crps_skill_score": -0.2593,
+          "waypoint_ece": 0.1221,
+          "waypoint_touch_samples": 3166,
+          "fold_coverage_80": [
+            0.8762,
+            0.8836,
+            0.8917,
+            0.8635,
+            0.8837
+          ],
+          "folds_in_band": 0,
+          "gates": {
+            "coverage_80_ok": false,
+            "coverage_50_ok": false,
+            "crps_skill_positive": false,
+            "waypoint_ece_ok": false,
+            "folds_ok": false,
+            "all_pass": false
+          }
+        },
+        {
+          "sigma_scale": 0.9,
+          "origins": 1238,
+          "horizon_observations": 8666,
+          "coverage_80": 0.8937,
+          "coverage_50": 0.6933,
+          "crps_model_atr": 1.791023,
+          "crps_rw_atr": 1.410991,
+          "crps_skill_score": -0.2693,
+          "waypoint_ece": 0.1368,
+          "waypoint_touch_samples": 3166,
+          "fold_coverage_80": [
+            0.8882,
+            0.9009,
+            0.9021,
+            0.8832,
+            0.8942
+          ],
+          "folds_in_band": 0,
+          "gates": {
+            "coverage_80_ok": false,
+            "coverage_50_ok": false,
+            "crps_skill_positive": false,
+            "waypoint_ece_ok": false,
+            "folds_ok": false,
+            "all_pass": false
+          }
+        },
+        {
+          "sigma_scale": 0.95,
+          "origins": 1238,
+          "horizon_observations": 8666,
+          "coverage_80": 0.9064,
+          "coverage_50": 0.715,
+          "crps_model_atr": 1.807491,
+          "crps_rw_atr": 1.410991,
+          "crps_skill_score": -0.281,
+          "waypoint_ece": 0.1502,
+          "waypoint_touch_samples": 3166,
+          "fold_coverage_80": [
+            0.9026,
+            0.9124,
+            0.913,
+            0.8988,
+            0.9051
+          ],
+          "folds_in_band": 0,
+          "gates": {
+            "coverage_80_ok": false,
+            "coverage_50_ok": false,
+            "crps_skill_positive": false,
+            "waypoint_ece_ok": false,
+            "folds_ok": false,
+            "all_pass": false
+          }
+        },
+        {
+          "sigma_scale": 1,
+          "origins": 1238,
+          "horizon_observations": 8666,
+          "coverage_80": 0.917,
+          "coverage_50": 0.7316,
+          "crps_model_atr": 1.826017,
+          "crps_rw_atr": 1.410991,
+          "crps_skill_score": -0.2941,
+          "waypoint_ece": 0.1638,
+          "waypoint_touch_samples": 3166,
+          "fold_coverage_80": [
+            0.9142,
+            0.9234,
+            0.9194,
+            0.9104,
+            0.9179
+          ],
+          "folds_in_band": 0,
+          "gates": {
+            "coverage_80_ok": false,
+            "coverage_50_ok": false,
+            "crps_skill_positive": false,
+            "waypoint_ece_ok": false,
+            "folds_ok": false,
+            "all_pass": false
+          }
+        }
+      ],
+      "nested_oos": {
+        "primary": {
+          "selector": "is_crps_min",
+          "folds": [
+            {
+              "chosen_scale": 0.65,
+              "train_origins": 942,
+              "test_origins": 248,
+              "coverage_80": 0.7955,
+              "coverage_50": 0.5766,
+              "crps_skill_score": -0.0536
+            },
+            {
+              "chosen_scale": 0.65,
+              "train_origins": 918,
+              "test_origins": 248,
+              "coverage_80": 0.7897,
+              "coverage_50": 0.5029,
+              "crps_skill_score": -0.2552
+            },
+            {
+              "chosen_scale": 0.65,
+              "train_origins": 918,
+              "test_origins": 248,
+              "coverage_80": 0.8393,
+              "coverage_50": 0.6578,
+              "crps_skill_score": -0.2401
+            },
+            {
+              "chosen_scale": 0.6,
+              "train_origins": 919,
+              "test_origins": 247,
+              "coverage_80": 0.7438,
+              "coverage_50": 0.4777,
+              "crps_skill_score": -0.3046
+            },
+            {
+              "chosen_scale": 0.65,
+              "train_origins": 967,
+              "test_origins": 247,
+              "coverage_80": 0.8057,
+              "coverage_50": 0.5876,
+              "crps_skill_score": -0.3527
+            }
+          ],
+          "oos": {
+            "origins": 1238,
+            "horizon_observations": 8666,
+            "coverage_80": 0.7948,
+            "coverage_50": 0.5606,
+            "crps_model_atr": 1.749944,
+            "crps_rw_atr": 1.410991,
+            "crps_skill_score": -0.2402,
+            "waypoint_ece": 0.057,
+            "waypoint_touch_samples": 3166,
+            "folds_in_band": 4
+          },
+          "gates": {
+            "coverage_80_ok": true,
+            "coverage_50_ok": false,
+            "crps_skill_positive": false,
+            "waypoint_ece_ok": false,
+            "folds_ok": true,
+            "all_pass": false
+          }
+        },
+        "secondary": {
+          "selector": "is_cov80_nearest_0.80",
+          "folds": [
+            {
+              "chosen_scale": 0.65,
+              "train_origins": 942,
+              "test_origins": 248,
+              "coverage_80": 0.7955,
+              "coverage_50": 0.5766,
+              "crps_skill_score": -0.0536
+            },
+            {
+              "chosen_scale": 0.65,
+              "train_origins": 918,
+              "test_origins": 248,
+              "coverage_80": 0.7897,
+              "coverage_50": 0.5029,
+              "crps_skill_score": -0.2552
+            },
+            {
+              "chosen_scale": 0.65,
+              "train_origins": 918,
+              "test_origins": 248,
+              "coverage_80": 0.8393,
+              "coverage_50": 0.6578,
+              "crps_skill_score": -0.2401
+            },
+            {
+              "chosen_scale": 0.6,
+              "train_origins": 919,
+              "test_origins": 247,
+              "coverage_80": 0.7438,
+              "coverage_50": 0.4777,
+              "crps_skill_score": -0.3046
+            },
+            {
+              "chosen_scale": 0.65,
+              "train_origins": 967,
+              "test_origins": 247,
+              "coverage_80": 0.8057,
+              "coverage_50": 0.5876,
+              "crps_skill_score": -0.3527
+            }
+          ],
+          "oos": {
+            "origins": 1238,
+            "horizon_observations": 8666,
+            "coverage_80": 0.7948,
+            "coverage_50": 0.5606,
+            "crps_model_atr": 1.749944,
+            "crps_rw_atr": 1.410991,
+            "crps_skill_score": -0.2402,
+            "waypoint_ece": 0.057,
+            "waypoint_touch_samples": 3166,
+            "folds_in_band": 4
+          },
+          "gates": {
+            "coverage_80_ok": true,
+            "coverage_50_ok": false,
+            "crps_skill_positive": false,
+            "waypoint_ece_ok": false,
+            "folds_ok": true,
+            "all_pass": false
+          }
+        }
+      },
+      "scales_passing_all_gates_descriptive": [],
+      "verdict": "hold",
+      "harness_as_built": {
+        "coverage_80": 0.917,
+        "coverage_50": 0.7316,
+        "crps_skill_score": -0.2941,
+        "waypoint_ece": 0.1638,
+        "waypoint_touch_samples": 3166,
+        "folds_in_band": 0,
+        "pbo_sigma_scale": 0,
+        "verdict": "hold"
+      }
+    },
+    "1H": {
+      "window": {
+        "minutes_used": 20282,
+        "minutes_after_end": 0,
+        "duplicate_minutes": 0,
+        "conflicting_duplicates": 0,
+        "first_minute": "2026-11-17T23:04:00.000Z",
+        "last_minute": "2026-12-08T23:59:00.000Z",
+        "buckets_complete": 327,
+        "buckets_partial_dropped": 14,
+        "first_bar_open": "2026-11-18T00:00:00.000Z",
+        "last_bar_close": "2026-12-09T00:00:00.000Z"
+      },
+      "timeframe": "1H",
+      "available": true,
+      "bars": 327,
+      "origins": 223,
+      "folds": {
+        "k": 5,
+        "label_bars": 24,
+        "embargo_bars": 24,
+        "used": 5
+      },
+      "consistency": {
+        "fan_mismatch": 0,
+        "touch_mismatch": 0
+      },
+      "as_built": {
+        "sigma_scale": 1,
+        "origins": 223,
+        "horizon_observations": 1561,
+        "coverage_80": 0.9366,
+        "coverage_50": 0.6912,
+        "crps_model_atr": 1.71631,
+        "crps_rw_atr": 1.283668,
+        "crps_skill_score": -0.337,
+        "waypoint_ece": 0.1735,
+        "waypoint_touch_samples": 554,
+        "fold_coverage_80": [
+          0.9048,
+          0.9651,
+          0.9937,
+          0.9026,
+          0.9156
+        ],
+        "folds_in_band": 0,
+        "gates": {
+          "coverage_80_ok": false,
+          "coverage_50_ok": false,
+          "crps_skill_positive": false,
+          "waypoint_ece_ok": false,
+          "folds_ok": false,
+          "all_pass": false
+        }
+      },
+      "sweep": [
+        {
+          "sigma_scale": 0.5,
+          "origins": 223,
+          "horizon_observations": 1561,
+          "coverage_80": 0.6611,
+          "coverage_50": 0.3985,
+          "crps_model_atr": 1.701765,
+          "crps_rw_atr": 1.283668,
+          "crps_skill_score": -0.3257,
+          "waypoint_ece": 0.168,
+          "waypoint_touch_samples": 554,
+          "fold_coverage_80": [
+            0.6413,
+            0.6889,
+            0.6921,
+            0.5779,
+            0.7045
+          ],
+          "folds_in_band": 0,
+          "gates": {
+            "coverage_80_ok": false,
+            "coverage_50_ok": false,
+            "crps_skill_positive": false,
+            "waypoint_ece_ok": false,
+            "folds_ok": false,
+            "all_pass": false
+          }
+        },
+        {
+          "sigma_scale": 0.55,
+          "origins": 223,
+          "horizon_observations": 1561,
+          "coverage_80": 0.7092,
+          "coverage_50": 0.4382,
+          "crps_model_atr": 1.681531,
+          "crps_rw_atr": 1.283668,
+          "crps_skill_score": -0.3099,
+          "waypoint_ece": 0.161,
+          "waypoint_touch_samples": 554,
+          "fold_coverage_80": [
+            0.6952,
+            0.7397,
+            0.7397,
+            0.6266,
+            0.7435
+          ],
+          "folds_in_band": 0,
+          "gates": {
+            "coverage_80_ok": false,
+            "coverage_50_ok": false,
+            "crps_skill_positive": false,
+            "waypoint_ece_ok": false,
+            "folds_ok": false,
+            "all_pass": false
+          }
+        },
+        {
+          "sigma_scale": 0.6,
+          "origins": 223,
+          "horizon_observations": 1561,
+          "coverage_80": 0.7585,
+          "coverage_50": 0.4612,
+          "crps_model_atr": 1.667588,
+          "crps_rw_atr": 1.283668,
+          "crps_skill_score": -0.2991,
+          "waypoint_ece": 0.1418,
+          "waypoint_touch_samples": 554,
+          "fold_coverage_80": [
+            0.7333,
+            0.8127,
+            0.8095,
+            0.6623,
+            0.7727
+          ],
+          "folds_in_band": 3,
+          "gates": {
+            "coverage_80_ok": true,
+            "coverage_50_ok": true,
+            "crps_skill_positive": false,
+            "waypoint_ece_ok": false,
+            "folds_ok": false,
+            "all_pass": false
+          }
+        },
+        {
+          "sigma_scale": 0.65,
+          "origins": 223,
+          "horizon_observations": 1561,
+          "coverage_80": 0.8027,
+          "coverage_50": 0.5035,
+          "crps_model_atr": 1.659288,
+          "crps_rw_atr": 1.283668,
+          "crps_skill_score": -0.2926,
+          "waypoint_ece": 0.134,
+          "waypoint_touch_samples": 554,
+          "fold_coverage_80": [
+            0.7651,
+            0.8635,
+            0.8667,
+            0.711,
+            0.8052
+          ],
+          "folds_in_band": 2,
+          "gates": {
+            "coverage_80_ok": true,
+            "coverage_50_ok": true,
+            "crps_skill_positive": false,
+            "waypoint_ece_ok": false,
+            "folds_ok": false,
+            "all_pass": false
+          }
+        },
+        {
+          "sigma_scale": 0.7,
+          "origins": 223,
+          "horizon_observations": 1561,
+          "coverage_80": 0.8405,
+          "coverage_50": 0.5336,
+          "crps_model_atr": 1.656038,
+          "crps_rw_atr": 1.283668,
+          "crps_skill_score": -0.2901,
+          "waypoint_ece": 0.1292,
+          "waypoint_touch_samples": 554,
+          "fold_coverage_80": [
+            0.8159,
+            0.9048,
+            0.9016,
+            0.75,
+            0.8279
+          ],
+          "folds_in_band": 3,
+          "gates": {
+            "coverage_80_ok": true,
+            "coverage_50_ok": true,
+            "crps_skill_positive": false,
+            "waypoint_ece_ok": false,
+            "folds_ok": false,
+            "all_pass": false
+          }
+        },
+        {
+          "sigma_scale": 0.75,
+          "origins": 223,
+          "horizon_observations": 1561,
+          "coverage_80": 0.8668,
+          "coverage_50": 0.5599,
+          "crps_model_atr": 1.657302,
+          "crps_rw_atr": 1.283668,
+          "crps_skill_score": -0.2911,
+          "waypoint_ece": 0.1429,
+          "waypoint_touch_samples": 554,
+          "fold_coverage_80": [
+            0.8381,
+            0.927,
+            0.9333,
+            0.7857,
+            0.8474
+          ],
+          "folds_in_band": 3,
+          "gates": {
+            "coverage_80_ok": false,
+            "coverage_50_ok": false,
+            "crps_skill_positive": false,
+            "waypoint_ece_ok": false,
+            "folds_ok": false,
+            "all_pass": false
+          }
+        },
+        {
+          "sigma_scale": 0.8,
+          "origins": 223,
+          "horizon_observations": 1561,
+          "coverage_80": 0.8828,
+          "coverage_50": 0.5874,
+          "crps_model_atr": 1.6626,
+          "crps_rw_atr": 1.283668,
+          "crps_skill_score": -0.2952,
+          "waypoint_ece": 0.1438,
+          "waypoint_touch_samples": 554,
+          "fold_coverage_80": [
+            0.8476,
+            0.9302,
+            0.9524,
+            0.8247,
+            0.8571
+          ],
+          "folds_in_band": 2,
+          "gates": {
+            "coverage_80_ok": false,
+            "coverage_50_ok": false,
+            "crps_skill_positive": false,
+            "waypoint_ece_ok": false,
+            "folds_ok": false,
+            "all_pass": false
+          }
+        },
+        {
+          "sigma_scale": 0.85,
+          "origins": 223,
+          "horizon_observations": 1561,
+          "coverage_80": 0.8988,
+          "coverage_50": 0.6163,
+          "crps_model_atr": 1.671506,
+          "crps_rw_atr": 1.283668,
+          "crps_skill_score": -0.3021,
+          "waypoint_ece": 0.1479,
+          "waypoint_touch_samples": 554,
+          "fold_coverage_80": [
+            0.8603,
+            0.9397,
+            0.9619,
+            0.8506,
+            0.8799
+          ],
+          "folds_in_band": 0,
+          "gates": {
+            "coverage_80_ok": false,
+            "coverage_50_ok": false,
+            "crps_skill_positive": false,
+            "waypoint_ece_ok": false,
+            "folds_ok": false,
+            "all_pass": false
+          }
+        },
+        {
+          "sigma_scale": 0.9,
+          "origins": 223,
+          "horizon_observations": 1561,
+          "coverage_80": 0.9142,
+          "coverage_50": 0.6361,
+          "crps_model_atr": 1.683642,
+          "crps_rw_atr": 1.283668,
+          "crps_skill_score": -0.3116,
+          "waypoint_ece": 0.1579,
+          "waypoint_touch_samples": 554,
+          "fold_coverage_80": [
+            0.8762,
+            0.9524,
+            0.9714,
+            0.8766,
+            0.8929
+          ],
+          "folds_in_band": 0,
+          "gates": {
+            "coverage_80_ok": false,
+            "coverage_50_ok": false,
+            "crps_skill_positive": false,
+            "waypoint_ece_ok": false,
+            "folds_ok": false,
+            "all_pass": false
+          }
+        },
+        {
+          "sigma_scale": 0.95,
+          "origins": 223,
+          "horizon_observations": 1561,
+          "coverage_80": 0.9225,
+          "coverage_50": 0.6624,
+          "crps_model_atr": 1.698675,
+          "crps_rw_atr": 1.283668,
+          "crps_skill_score": -0.3233,
+          "waypoint_ece": 0.1685,
+          "waypoint_touch_samples": 554,
+          "fold_coverage_80": [
+            0.8825,
+            0.9619,
+            0.9841,
+            0.8864,
+            0.8961
+          ],
+          "folds_in_band": 0,
+          "gates": {
+            "coverage_80_ok": false,
+            "coverage_50_ok": false,
+            "crps_skill_positive": false,
+            "waypoint_ece_ok": false,
+            "folds_ok": false,
+            "all_pass": false
+          }
+        },
+        {
+          "sigma_scale": 1,
+          "origins": 223,
+          "horizon_observations": 1561,
+          "coverage_80": 0.9366,
+          "coverage_50": 0.6912,
+          "crps_model_atr": 1.71631,
+          "crps_rw_atr": 1.283668,
+          "crps_skill_score": -0.337,
+          "waypoint_ece": 0.1735,
+          "waypoint_touch_samples": 554,
+          "fold_coverage_80": [
+            0.9048,
+            0.9651,
+            0.9937,
+            0.9026,
+            0.9156
+          ],
+          "folds_in_band": 0,
+          "gates": {
+            "coverage_80_ok": false,
+            "coverage_50_ok": false,
+            "crps_skill_positive": false,
+            "waypoint_ece_ok": false,
+            "folds_ok": false,
+            "all_pass": false
+          }
+        }
+      ],
+      "nested_oos": {
+        "primary": {
+          "selector": "is_crps_min",
+          "folds": [
+            {
+              "chosen_scale": 0.7,
+              "train_origins": 130,
+              "test_origins": 45,
+              "coverage_80": 0.8159,
+              "coverage_50": 0.527,
+              "crps_skill_score": -0.2835
+            },
+            {
+              "chosen_scale": 0.75,
+              "train_origins": 106,
+              "test_origins": 45,
+              "coverage_80": 0.927,
+              "coverage_50": 0.5746,
+              "crps_skill_score": -0.3114
+            },
+            {
+              "chosen_scale": 0.65,
+              "train_origins": 106,
+              "test_origins": 45,
+              "coverage_80": 0.8667,
+              "coverage_50": 0.5175,
+              "crps_skill_score": -0.5554
+            },
+            {
+              "chosen_scale": 0.7,
+              "train_origins": 111,
+              "test_origins": 44,
+              "coverage_80": 0.75,
+              "coverage_50": 0.4416,
+              "crps_skill_score": -0.1622
+            },
+            {
+              "chosen_scale": 0.7,
+              "train_origins": 155,
+              "test_origins": 44,
+              "coverage_80": 0.8279,
+              "coverage_50": 0.6039,
+              "crps_skill_score": -0.2234
+            }
+          ],
+          "oos": {
+            "origins": 223,
+            "horizon_observations": 1561,
+            "coverage_80": 0.8379,
+            "coverage_50": 0.533,
+            "crps_model_atr": 1.656489,
+            "crps_rw_atr": 1.283668,
+            "crps_skill_score": -0.2904,
+            "waypoint_ece": 0.1338,
+            "waypoint_touch_samples": 554,
+            "folds_in_band": 3
+          },
+          "gates": {
+            "coverage_80_ok": true,
+            "coverage_50_ok": true,
+            "crps_skill_positive": false,
+            "waypoint_ece_ok": false,
+            "folds_ok": false,
+            "all_pass": false
+          }
+        },
+        "secondary": {
+          "selector": "is_cov80_nearest_0.80",
+          "folds": [
+            {
+              "chosen_scale": 0.65,
+              "train_origins": 130,
+              "test_origins": 45,
+              "coverage_80": 0.7651,
+              "coverage_50": 0.4889,
+              "crps_skill_score": -0.2887
+            },
+            {
+              "chosen_scale": 0.7,
+              "train_origins": 106,
+              "test_origins": 45,
+              "coverage_80": 0.9048,
+              "coverage_50": 0.5556,
+              "crps_skill_score": -0.3083
+            },
+            {
+              "chosen_scale": 0.6,
+              "train_origins": 106,
+              "test_origins": 45,
+              "coverage_80": 0.8095,
+              "coverage_50": 0.473,
+              "crps_skill_score": -0.5589
+            },
+            {
+              "chosen_scale": 0.6,
+              "train_origins": 111,
+              "test_origins": 44,
+              "coverage_80": 0.6623,
+              "coverage_50": 0.3669,
+              "crps_skill_score": -0.1822
+            },
+            {
+              "chosen_scale": 0.6,
+              "train_origins": 155,
+              "test_origins": 44,
+              "coverage_80": 0.7727,
+              "coverage_50": 0.5032,
+              "crps_skill_score": -0.2231
+            }
+          ],
+          "oos": {
+            "origins": 223,
+            "horizon_observations": 1561,
+            "coverage_80": 0.7835,
+            "coverage_50": 0.4779,
+            "crps_model_atr": 1.663358,
+            "crps_rw_atr": 1.283668,
+            "crps_skill_score": -0.2958,
+            "waypoint_ece": 0.1421,
+            "waypoint_touch_samples": 554,
+            "folds_in_band": 3
+          },
+          "gates": {
+            "coverage_80_ok": true,
+            "coverage_50_ok": true,
+            "crps_skill_positive": false,
+            "waypoint_ece_ok": false,
+            "folds_ok": false,
+            "all_pass": false
+          }
+        }
+      },
+      "scales_passing_all_gates_descriptive": [],
+      "verdict": "hold",
+      "harness_as_built": {
+        "coverage_80": 0.9366,
+        "coverage_50": 0.6912,
+        "crps_skill_score": -0.337,
+        "waypoint_ece": 0.1735,
+        "waypoint_touch_samples": 554,
+        "folds_in_band": 0,
+        "pbo_sigma_scale": 0,
+        "verdict": "hold"
+      }
+    },
+    "4H": {
+      "window": {
+        "minutes_used": 20282,
+        "minutes_after_end": 0,
+        "duplicate_minutes": 0,
+        "conflicting_duplicates": 0,
+        "first_minute": "2026-11-17T23:04:00.000Z",
+        "last_minute": "2026-12-08T23:59:00.000Z",
+        "buckets_complete": 70,
+        "buckets_partial_dropped": 23,
+        "first_bar_open": "2026-11-18T00:00:00.000Z",
+        "last_bar_close": "2026-12-08T20:00:00.000Z"
+      },
+      "timeframe": "4H",
+      "available": false,
+      "reason": "insufficient",
+      "bars": 70,
+      "bars_needed": 99,
+      "harness_as_built": null
+    },
+    "1D": {
+      "window": {
+        "minutes_used": 20282,
+        "minutes_after_end": 0,
+        "duplicate_minutes": 0,
+        "conflicting_duplicates": 0,
+        "first_minute": "2026-11-17T23:04:00.000Z",
+        "last_minute": "2026-12-08T23:59:00.000Z",
+        "buckets_complete": 0,
+        "buckets_partial_dropped": 19,
+        "first_bar_open": null,
+        "last_bar_close": null
+      },
+      "timeframe": "1D",
+      "available": false,
+      "reason": "insufficient",
+      "bars": 0,
+      "bars_needed": 91,
+      "harness_as_built": null
+    }
+  }
+}

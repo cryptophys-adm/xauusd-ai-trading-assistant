@@ -201,7 +201,7 @@ test("H5-6 record vs off, byte for byte: the strategy, the guardrails, the counc
   assert.deepEqual(Object.keys(slimInputs(rec.inputs).harmonic1m), ["mode", "at", "chart", "micro"]);
   assert.equal("harmonic1m" in slimInputs(off.inputs), false);
   // the engine files are untouched
-  assert.equal(ENGINE_CODE_HASH.slice(0, 8), "c64e19de");
+  assert.equal(ENGINE_CODE_HASH.slice(0, 8), "c4460dcd");
   assert.equal(ENGINE_BEHAVIOUR_HASH.slice(0, 8), "88a589e8");
 });
 
@@ -274,7 +274,7 @@ test("H5-10 record only: decision.harmonic_1m and harmonic_1m_outcome are read b
   assert.deepEqual(readers, ["decision-engine.mjs", "feature-switches.mjs", "harmonic-1m-prz.mjs", "harmonic-1m-step.mjs", "index.ts"]);
   const code = read("src/decision-engine.mjs").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
   assert.doesNotMatch(code, /\.harmonic_1m\b(?!\s*=)/, "the decision engine only writes it");
-  for (const f of ["src/ea-signal.mjs", "src/omega-engine.mjs", "src/aether-push.mjs", "src/mode-shadow.mjs", "src/mode-shadow-record.mjs", "src/strategy-engine.mjs", "src/key-level-agent.mjs"]) {
+  for (const f of ["src/ea-signal.mjs", "src/omega-engine.mjs", "src/aether-push.mjs", "src/mode-shadow.mjs", "src/strategy-engine.mjs", "src/key-level-agent.mjs"]) {
     assert.doesNotMatch(read(f), /harmonic_1m/, f);
   }
   assert.match(read("AGENTS.md"), /decision\.harmonic_1m/);

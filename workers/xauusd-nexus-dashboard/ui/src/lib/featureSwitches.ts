@@ -410,6 +410,8 @@ const weight = (g: SwitchGroup) => 58 + 45 * g.rows.length + 34 * g.rows.filter(
 export function columnsOf(groups: SwitchGroup[]): { left: SwitchGroup[]; right: SwitchGroup[]; wide: SwitchGroup[] } {
   const wide = groups.filter((g) => g.id === WIDE_GROUP);
   const rest = groups.filter((g) => g.id !== WIDE_GROUP);
+  // One card (Master Switch once every row is on its page): the left column, not an empty left beside it.
+  if (rest.length <= 1) return { left: rest, right: [], wide };
   const total = rest.reduce((n, g) => n + weight(g), 0);
   let best = rest.length, diff = Infinity, run = 0;
   for (let k = 0; k <= rest.length; k++) {

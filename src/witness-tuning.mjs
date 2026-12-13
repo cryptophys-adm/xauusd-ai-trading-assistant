@@ -57,8 +57,12 @@ const LABEL = Object.freeze({ D1: "daily room", H4: "4-hour room", H1: "1-hour r
 const SCORED = new Set(["hit", "miss", "neutral", "missed_opportunity"]);
 /** Recorded checks that no longer gate a decision. */
 export const NON_GATING = Object.freeze(new Set(["confirmation"]));
-/** The witnesses outside the tuner, replayed at their recorded weight: lens A's POSITIONING and the MSS witness. */
-export const OUTSIDE_TUNER = Object.freeze(new Set(["POSITIONING", "MSS"]));
+/**
+ * The witnesses outside the tuner, replayed at their recorded weight: lens A's POSITIONING, the MSS witness and the Algo
+ * Labs witness (AL_INTEGRATION witness "on", src/al-witness.mjs: a fixed w of at most 0.10; the tuner never proposes or
+ * stores its key, witnessWeightsProblems refuses it as unknown, so no tuned set raises it above w or zeroes it).
+ */
+export const OUTSIDE_TUNER = Object.freeze(new Set(["POSITIONING", "MSS", "ALGO_LABS"]));
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
 const r4 = (x) => Math.round(x * 10_000) / 10_000;
 const r3 = (x) => (isNum(x) ? Math.round(x * 1000) / 1000 : null);

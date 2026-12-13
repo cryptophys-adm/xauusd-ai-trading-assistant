@@ -18,7 +18,8 @@
 //     confirmed reclaim close <= 0.25 ATR(5m) from edge; SL behind OB + SL Liquidity Buffer.
 //   - Strictly price-free `algoLabsReading()` safe for Nexus telemetry & Aether.
 //
-// ALGO_LABS_MODE defaults to "off"; completely unwired from live Decision Engine & Omega in PR-AL0.
+// ALGO_LABS_MODE defaults to "off"; completely unwired from live Decision Engine & Omega in PR-AL0. Paper only (F7):
+// "demo" and "live" are refused at read time and run as "paper" (algoLabsModeState).
 
 import { unifiedZoneAhead } from "./algo-structure-frame.mjs";
 
@@ -32,10 +33,13 @@ export const ALGO_LABS_RULES = Object.freeze({
   limit_ttl_bars_5m: 4, // 20 min (within 3-6 bars)
   sl_pad_atr: 0.15,
   sl_pool_buffer_atr: 0.50,
-  min_rrr_with_trend: 1.5,
-  min_rrr_counter_trend: 1.2,
-  max_tp1_r: 3.0, // Intraday 5m EA realism cap: never put TP1 at +14R PDH; bank 50% partial within 1.5R..3.0R
-  max_tp2_r: 6.0, // Intraday 5m runner cap: keep TP2 reachable inside 3h max hold (tp1 + 0.8R .. 6.0R)
+  // AL-TP-MFE (owner, 2026-12-10): TP sized to the measured MFE. Paper (21 closed) and backtest show the median
+  // favourable excursion before the stop near +1.1R and +1.5R reached by few trades, so TP1 sits at +1.0R net
+  // and TP2 at +2.0R; the entry floor follows TP1 (a 1.5R floor would reject every 1.0R plan).
+  min_rrr_with_trend: 1.0,
+  min_rrr_counter_trend: 1.0,
+  max_tp1_r: 1.0, // TP1 at +1.0R net of costs (was 3.0)
+  max_tp2_r: 2.0, // TP2 runner within tp1 + 0.8R .. 2.0R (was 6.0)
   counter_trend_risk_mult: 0.50,
   with_trend_risk_mult: 1.00,
   extreme_pd_high: 80,
@@ -120,14 +124,38 @@ export function evaluateEaExecutionGuard({ nowMs = null, spread = null, stopDist
   };
 }
 
-/** ALGO_LABS_MODE: "off" (default) | "paper" | "demo" | "live". */
-export function algoLabsMode(env) {
-  const v = String(env?.ALGO_LABS_MODE ?? "off").trim().toLowerCase();
-  return ALGO_LABS_MODES.includes(v) ? v : "off";
+/**
+ * F7 (#932): Algo Labs is paper only (RFC #903: "isolated in paper/Demo before Live", PR-AL3 owner-clicked Live).
+ * There is no order path and no RFC phase gate for one, so any other mode is refused at read time: "demo" or "live"
+ * runs as "paper" with a warning line, so a simulated trade is never labelled DEMO or LIVE. Unknown values are "off".
+ */
+export const ALGO_LABS_RUNNABLE_MODES = Object.freeze(["off", "paper"]);
+
+/** ALGO_LABS_MODE as read: { mode ("off" | "paper"), requested, refused, warning }. */
+export function algoLabsModeState(env) {
+  const requested = String(env?.ALGO_LABS_MODE ?? "off").trim().toLowerCase();
+  if (ALGO_LABS_RUNNABLE_MODES.includes(requested)) return { mode: requested, requested, refused: false, warning: null };
+  if (ALGO_LABS_MODES.includes(requested)) {
+    return {
+      mode: "paper",
+      requested,
+      refused: true,
+      warning: `ALGO_LABS_MODE "${requested}" refused: Algo Labs is paper only until an RFC phase gate exists; running as paper.`,
+    };
+  }
+  return { mode: "off", requested, refused: requested !== "", warning: requested ? `ALGO_LABS_MODE "${requested}" is not a mode; Algo Labs is off.` : null };
 }
 
-/** Selects the highest-priority actionable 5m OB Volume signal from a MarketStructureFrame. */
-function selectPrimary5mSignal(frame5m, rules) {
+/** ALGO_LABS_MODE: "off" (default) | "paper". "demo" and "live" are refused and read as "paper" (F7). */
+export function algoLabsMode(env) {
+  return algoLabsModeState(env).mode;
+}
+
+/**
+ * Selects the highest-priority actionable 5m OB Volume signal from a MarketStructureFrame. Exported (unchanged) so the
+ * record-only zone ladder (src/al-zone-ladder.mjs) reads the same zone the plan was built on from the same frame.
+ */
+export function selectPrimary5mSignal(frame5m, rules = ALGO_LABS_RULES) {
   const obs = frame5m?.ob_volume_zones ?? [];
   const price = frame5m?.price;
   const atr = frame5m?.atr;
@@ -159,7 +187,19 @@ function selectPrimary5mSignal(frame5m, rules) {
 }
 
 /** Evaluates MTF alignment & whether counter-trend 5m Divergence is at a valid 15m/1H extreme (AL-D5a). */
-function evaluateMtfHierarchy(dir, isDivergence, frame15m, frame1h, validators, rules) {
+/** Pure, price-free: the 15m and 1H swing direction and dealing-range position (pd_pct, 0 to 100) the MTF hierarchy reads. */
+export function htfReadingOf(frame15m, frame1h) {
+  const num = (x) => (typeof x === "number" && Number.isFinite(x) ? x : null);
+  return {
+    dir_15m: num(frame15m?.trend?.swing_dir),
+    dir_1h: num(frame1h?.trend?.swing_dir),
+    pd_15m: num(frame15m?.dealing_range?.pd_pct),
+    pd_1h: num(frame1h?.dealing_range?.pd_pct),
+  };
+}
+
+/** Exported for the AL_INTEGRATION filter's snapshot (src/al-filter-snapshot.mjs), which reads `allowed` per side. */
+export function evaluateMtfHierarchy(dir, isDivergence, frame15m, frame1h, validators, rules) {
   const d15 = frame15m?.trend?.swing_dir ?? 0;
   const d1h = frame1h?.trend?.swing_dir ?? 0;
   const htfDir = d1h !== 0 ? d1h : d15;
@@ -219,8 +259,8 @@ function evaluateMtfHierarchy(dir, isDivergence, frame15m, frame1h, validators, 
   };
 }
 
-/** Evaluates all 7 orthogonal technical validators (AL-D5b) cleanly without double-counting. */
-function evaluateSevenValidators(dir, frame5m, ctx = {}, rules = ALGO_LABS_RULES) {
+/** Evaluates all 7 orthogonal technical validators (AL-D5b) cleanly without double-counting. Exported for the AL_INTEGRATION guard (src/al-guard.mjs), which reads the hard blocks per side. */
+export function evaluateSevenValidators(dir, frame5m, ctx = {}, rules = ALGO_LABS_RULES) {
   const lens = ctx.lensB ?? {};
   const leiH4 = ctx.leiH4 ?? {};
   const amd = ctx.amd ?? {};
@@ -237,7 +277,7 @@ function evaluateSevenValidators(dir, frame5m, ctx = {}, rules = ALGO_LABS_RULES
     pass: !lensBlocked,
     hard_block: lensBlocked,
     boost: !lensBlocked && (leiAligned || (lens.reclaimed_sweep === true && (dir === 0 || lens.sweep_dir === dir))),
-    reason: lensBlocked ? "lens_b_health_block" : leiAligned ? `lei_h4_${leiH4.bias}` : "healthy",
+    reason: lensBlocked ? "lens_b_health_block" : leiAligned ? `lei_h4_${leiH4.bias}` : lens.measured === false ? "lens_b_unmeasured" : "healthy",
   };
 
   // 2. AMD Phase + GMI Absorption (directional-aware manipulation guard):
@@ -681,6 +721,10 @@ export function evaluateAlgoLabs5m(input = {}, env = {}) {
     formation_buy_pct: candidate.z.formation_buy_pct,
     retest_buy_pct: candidate.z.retest_buy_pct,
     rel_vol_ratio: candidate.z.rel_vol_ratio,
+    // Record only (the paper trade's entry_snapshot, src/algo-labs-entry-snapshot.mjs): the formation bar's volume source
+    // and the HTF swing direction and dealing-range position the MTF hierarchy read. Nothing decides on them here.
+    formation_source: candidate.z.formation_source ?? null,
+    htf: htfReadingOf(input.frame15m ?? null, input.frame1h ?? null),
     risk_multiplier: effRiskMult,
     risk_pct: riskPct,
     mtf,

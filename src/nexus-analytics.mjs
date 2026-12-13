@@ -13,6 +13,7 @@ import { readShadowVersions } from "./shadow-versions.mjs";
 import { shadowCandidates } from "./aether-pack.mjs";
 import { readShadowKnowledge } from "./shadow-knowledge.mjs";
 import { loadRegimeMap, regimeAtClose } from "./market-regime.mjs";
+import { quorumDiscountFactors } from "./quorum-discount.mjs";
 
 export const NEXUS_ANALYTICS_VERSION = "cryptophys.nexus-analytics.v1";
 
@@ -82,13 +83,33 @@ export function computeDisparityMetrics({ bridge = null, intents = [], ledger = 
 }
 
 /**
- * Pure: synthesizes agent scorecards, probability calibration, and stuck states.
+ * Pure: one entry per "agent:<id>" subject from outcome-scoring's scorecards (one card per subject and timeframe, shaped
+ * { subject, n, directional: { hit, miss, hit_rate }, brier }): accuracy = the directional hits over hits + misses across
+ * its timeframes (null without any), brier = its cards' briers weighted by their n (null without any).
+ */
+export function agentScores(cards = []) {
+  const by = new Map();
+  for (const c of cards || []) {
+    if (!String(c?.subject).startsWith("agent:")) continue;
+    const a = by.get(c.subject) || { subject: c.subject, hit: 0, miss: 0, brier_sum: 0, brier_n: 0 };
+    const hit = Number(c.directional?.hit), miss = Number(c.directional?.miss);
+    if (Number.isFinite(hit) && Number.isFinite(miss)) { a.hit += hit; a.miss += miss; }
+    const n = Number(c.n);
+    if (typeof c.brier === "number" && Number.isFinite(c.brier) && Number.isFinite(n) && n > 0) { a.brier_sum += c.brier * n; a.brier_n += n; }
+    by.set(c.subject, a);
+  }
+  return [...by.values()].map((a) => ({ subject: a.subject, accuracy: a.hit + a.miss > 0 ? a.hit / (a.hit + a.miss) : null, brier: a.brier_n > 0 ? a.brier_sum / a.brier_n : null }));
+}
+
+/**
+ * Pure: synthesizes agent scorecards, probability calibration, and stuck states. agent_count, avg_accuracy and avg_brier
+ * are display only (the Aether page); the discounts come from stuck states and compliance, not from the cards.
  */
 export function computeScorecardsMetrics({ cards = [], stuck = [], compliance = null } = {}) {
-  const scoredAgents = (cards || []).filter((c) => String(c.subject).startsWith("agent:") && typeof c.accuracy === "number");
+  const scoredAgents = agentScores(cards).filter((a) => a.accuracy != null);
   const avgAccuracy = scoredAgents.length ? r3(scoredAgents.reduce((s, a) => s + a.accuracy, 0) / scoredAgents.length) : 0.50;
 
-  const brierScores = scoredAgents.filter((a) => typeof a.brier === "number");
+  const brierScores = agentScores(cards).filter((a) => a.brier != null);
   const avgBrier = brierScores.length ? r3(brierScores.reduce((s, a) => s + a.brier, 0) / brierScores.length) : 0.22;
 
   // Stuck states disqualifications
@@ -210,7 +231,8 @@ export async function collectNexusAnalytics(env, { now = Date.now(), days = 30 }
     try { knowledge = await readShadowKnowledge(env); } catch {}
 
     try {
-      const regMap = await loadRegimeMap(env.DB, { limit: 5 });
+      // The 1h regime, as the decision engine loads it (loadRegimeMap reads env.SIGNAL_CACHE by timeframe).
+      const regMap = await loadRegimeMap(env, "60");
       regime = regimeAtClose(regMap, now) ?? "normal";
     } catch {}
   }
@@ -226,6 +248,11 @@ export async function collectNexusAnalytics(env, { now = Date.now(), days = 30 }
     regime: regimeMetrics
   });
 
+  // QUORUM_DISCOUNT_MODE (src/quorum-discount.mjs): the discounts mapped to quorum cards (room level, share-weighted;
+  // stuck sources on STRATEGY). The decision engine reads it only under record or on.
+  let quorumDiscountInput = null;
+  try { quorumDiscountInput = quorumDiscountFactors({ compliance, stuck }); } catch { quorumDiscountInput = null; }
+
   return {
     version: NEXUS_ANALYTICS_VERSION,
     measured_at: new Date(now).toISOString(),
@@ -233,6 +260,7 @@ export async function collectNexusAnalytics(env, { now = Date.now(), days = 30 }
     scorecards: scorecardsMetrics,
     shadow: shadowMetrics,
     regime: regimeMetrics,
-    quorum_weighting_input: quorumWeightingInput
+    quorum_weighting_input: quorumWeightingInput,
+    quorum_discount_input: quorumDiscountInput
   };
 }

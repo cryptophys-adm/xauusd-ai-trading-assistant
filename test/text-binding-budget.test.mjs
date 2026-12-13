@@ -45,3 +45,14 @@ test("TB-2 the room-run readers are one list var, not five flags", () => {
   assert.ok(vars.includes("ROOM_RUNS_READERS"));
   assert.deepEqual(vars.filter((k) => /^ROOM_RUNS_READ_/.test(k)), []);
 });
+
+test("TB-3 PR-ALI0 (#943): the Algo Labs surfaces are one list var, and the Worker keeps at least one text binding free", () => {
+  const text = read("wrangler.jsonc");
+  const vars = stringVars(text);
+  assert.ok(vars.includes("AL_INTEGRATION"));
+  assert.deepEqual(vars.filter((k) => /^AL_(PM_SHADOW|SIGNAL_STAMP|WITNESS)_MODE$/.test(k)), [], "no per-surface switch var");
+  assert.ok(!vars.includes("MODE_PROBATION"), "MODE_PROBATION is left to its code default (on) to keep a binding free");
+  const deploy = read(".github/workflows/deploy-worker.yml").split("\n").find((l) => /\bwrangler\s+deploy\b/.test(l) && !/--dry-run/.test(l));
+  const total = vars.length + (deploy.match(/--var\s+"/g) || []).length + AI_WORKER_SECRETS;
+  assert.ok(CLOUDFLARE_TEXT_BINDING_LIMIT - total >= 1, `${total} of ${CLOUDFLARE_TEXT_BINDING_LIMIT}: at least one free`);
+});

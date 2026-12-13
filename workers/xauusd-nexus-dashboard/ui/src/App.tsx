@@ -29,15 +29,16 @@ import Feeds from "./pages/Feeds";
 import News from "./pages/News";
 import FundamentalAnalysis from "./pages/FundamentalAnalysis";
 import TechnicalAnalysis from "./pages/TechnicalAnalysis";
+import TauClock from "./pages/TauClock";
 import { OwnerOnly } from "./components/OwnerOnly";
 import { ownerView, useRole } from "./lib/access";
+import { routeOf } from "./lib/route";
 
 /** N1-B: the owner-only pages (Execution) and their names on the Owner only page. */
 export const OWNER_PAGES: Record<string, string> = { omega: "Omega", gating: "Risk Gates" };
 
-const first = (s: string) => s.split("/").filter(Boolean)[0] ?? "";
-// A hash route (#/shadow) wins; without a hash, the path names the page (nexus.cryptophys.work/omega/ or /aether).
-const parse = (hash: string) => (hash ? first(hash.replace(/^#\/?/, "")) : first(window.location.pathname));
+// A hash route (#/shadow) wins; without one, the path names the page (lib/route.ts), so /omega#setup/profile is Omega.
+const parse = (hash: string) => routeOf(hash, window.location.pathname);
 
 export default function App() {
   const [route, setRoute] = useState(() => parse(window.location.hash));
@@ -50,7 +51,7 @@ export default function App() {
       window.removeEventListener("popstate", on);
     };
   }, []);
-  const PAGES: Record<string, () => JSX.Element> = { shadow: Shadow, scorecards: Scorecards, performance: Performance, correlations: Correlations, calendar: Calendar, alerts: Alerts, audit: Audit, status: Status, feeds: Feeds, aether: Aether, omega: Omega, gating: Gating, model: Model, amd: Amd, harmonics: Harmonics, structure: Structure, "algo-labs": AlgoLabs, strategy: Strategy, orb: Orb, patterns: Patterns, liquidity: Liquidity, zones: Zones, neurons: Neurons, councils: Councils, switches: Switches, news: News, "fundamental-analysis": FundamentalAnalysis, "technical-analysis": TechnicalAnalysis };
+  const PAGES: Record<string, () => JSX.Element> = { shadow: Shadow, scorecards: Scorecards, performance: Performance, correlations: Correlations, calendar: Calendar, alerts: Alerts, audit: Audit, status: Status, feeds: Feeds, aether: Aether, "tau-clock": TauClock, omega: Omega, gating: Gating, model: Model, amd: Amd, harmonics: Harmonics, structure: Structure, "algo-labs": AlgoLabs, strategy: Strategy, orb: Orb, patterns: Patterns, liquidity: Liquidity, zones: Zones, neurons: Neurons, councils: Councils, switches: Switches, news: News, "fundamental-analysis": FundamentalAnalysis, "technical-analysis": TechnicalAnalysis };
   const current = route in PAGES ? route : "";
   // N1-B: #/omega, /omega/ and #/gating render only for the confirmed owner (fail closed); otherwise OwnerOnly in their
   // place, so none of their reads is ever sent.

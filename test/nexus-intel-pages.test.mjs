@@ -17,7 +17,9 @@ const NO_UI_DEPS = ["esbuild", "react", "react-dom"].some((p) => !existsSync(`${
   && "the Nexus UI packages are not installed (npm ci in workers/xauusd-nexus-dashboard/ui)";
 // The check grows with each page's views (about 49,000 variants with C4; 115 s on main alone, in a full local run beside
 // the other test files): 5 minutes, so the spawn's limit is not the finding. The workflow step runs it without one.
-const run = (...args) => spawnSync(process.execPath, ["scripts/render-check.mjs", ...args], { cwd: UI, encoding: "utf8", timeout: 300_000 });
+// The whole render check runs ~630 views (about 280-300 s alone on a 4-core runner, more under the full suite's load), so
+// the spawn gets 10 minutes: a hung render still fails, a slow machine does not. IP3 sets no node:test timeout of its own.
+const run = (...args) => spawnSync(process.execPath, ["scripts/render-check.mjs", ...args], { cwd: UI, encoding: "utf8", timeout: 600_000 });
 
 test("IP1 the workflow step runs the check right after the UI build; the script is the UI's render-check", () => {
   const wf = read(".github/workflows/validate-nexus-dashboard.yml");

@@ -1,0 +1,167 @@
+{
+  "mode": "off",
+  "version": "cryptophys.al-pm-shadow.v1",
+  "units": "R",
+  "families": {
+    "veto": {
+      "gate": true,
+      "n": 0,
+      "n_acted": 0,
+      "owner_modified": 0,
+      "mean_actual_r": null,
+      "mean_cf_r": null,
+      "mean_delta_r": null,
+      "better": 0,
+      "worse": 0,
+      "sign_p": null,
+      "worst_added_dd_r": null
+    },
+    "be_1r": {
+      "gate": true,
+      "n": 0,
+      "n_acted": 0,
+      "owner_modified": 0,
+      "mean_actual_r": null,
+      "mean_cf_r": null,
+      "mean_delta_r": null,
+      "better": 0,
+      "worse": 0,
+      "sign_p": null,
+      "worst_added_dd_r": null
+    },
+    "time_36": {
+      "gate": true,
+      "n": 0,
+      "n_acted": 0,
+      "owner_modified": 0,
+      "mean_actual_r": null,
+      "mean_cf_r": null,
+      "mean_delta_r": null,
+      "better": 0,
+      "worse": 0,
+      "sign_p": null,
+      "worst_added_dd_r": null
+    },
+    "tp1_hybrid": {
+      "gate": true,
+      "n": 0,
+      "n_acted": 0,
+      "owner_modified": 0,
+      "mean_actual_r": null,
+      "mean_cf_r": null,
+      "mean_delta_r": null,
+      "better": 0,
+      "worse": 0,
+      "sign_p": null,
+      "worst_added_dd_r": null
+    },
+    "trail": {
+      "gate": true,
+      "n": 0,
+      "n_acted": 0,
+      "owner_modified": 0,
+      "mean_actual_r": null,
+      "mean_cf_r": null,
+      "mean_delta_r": null,
+      "better": 0,
+      "worse": 0,
+      "sign_p": null,
+      "worst_added_dd_r": null
+    },
+    "tp_extend": {
+      "gate": true,
+      "n": 0,
+      "n_acted": 0,
+      "owner_modified": 0,
+      "mean_actual_r": null,
+      "mean_cf_r": null,
+      "mean_delta_r": null,
+      "better": 0,
+      "worse": 0,
+      "sign_p": null,
+      "worst_added_dd_r": null
+    },
+    "combined": {
+      "gate": false,
+      "n": 0,
+      "n_acted": 0,
+      "owner_modified": 0,
+      "mean_actual_r": null,
+      "mean_cf_r": null,
+      "mean_delta_r": null,
+      "better": 0,
+      "worse": 0,
+      "sign_p": null,
+      "worst_added_dd_r": null
+    }
+  },
+  "skipped": {},
+  "window_days": 90,
+  "positions": [],
+  "last_run": null,
+  "gate": {
+    "thresholds": {
+      "min_acted": 30,
+      "mean_delta_r_gt": 0,
+      "sign_p_lt": 0.05,
+      "max_added_dd_r": 1,
+      "decided": false
+    },
+    "families": {
+      "veto": {
+        "n_acted": 0,
+        "n_required": 30,
+        "enough": false,
+        "mean_delta_r": null,
+        "sign_p": null,
+        "worst_added_dd_r": null,
+        "passes": null
+      },
+      "be_1r": {
+        "n_acted": 0,
+        "n_required": 30,
+        "enough": false,
+        "mean_delta_r": null,
+        "sign_p": null,
+        "worst_added_dd_r": null,
+        "passes": null
+      },
+      "time_36": {
+        "n_acted": 0,
+        "n_required": 30,
+        "enough": false,
+        "mean_delta_r": null,
+        "sign_p": null,
+        "worst_added_dd_r": null,
+        "passes": null
+      },
+      "tp1_hybrid": {
+        "n_acted": 0,
+        "n_required": 30,
+        "enough": false,
+        "mean_delta_r": null,
+        "sign_p": null,
+        "worst_added_dd_r": null,
+        "passes": null
+      },
+      "trail": {
+        "n_acted": 0,
+        "n_required": 30,
+        "enough": false,
+        "mean_delta_r": null,
+        "sign_p": null,
+        "worst_added_dd_r": null,
+        "passes": null
+      },
+      "tp_extend": {
+        "n_acted": 0,
+        "n_required": 30,
+        "enough": false,
+        "mean_delta_r": null,
+        "sign_p": null,
+        "worst_added_dd_r": null,
+        "passes": null
+      }
+    }
+  }
+}

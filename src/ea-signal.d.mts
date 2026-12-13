@@ -22,3 +22,9 @@ export const EA_TAIL_COMPARE_BARS: number;
 export function eaSignalTailMode(env: unknown): "on" | "shadow" | "off";
 export const tailShadowStats: { compared: number; mismatched: number };
 export function readFeedCandles(env: unknown, options?: { now?: number }): Promise<Array<Record<string, any>>>;
+export function killPauseOf(env: unknown, control: { mode?: string } | null): { kill: boolean; kill_source: string; paused: boolean };
+export function blackoutNow(env: unknown, options?: { now?: number }): Promise<{ blackout: boolean; blackout_reason: string | null }>;
+export function readOmegaGates(
+  env: unknown,
+  options?: { now?: number; control?: { mode?: string } | null; blackout?: boolean }
+): Promise<{ kill: boolean; kill_source: string; paused: boolean; blackout: boolean; blackout_reason: string | null }>;

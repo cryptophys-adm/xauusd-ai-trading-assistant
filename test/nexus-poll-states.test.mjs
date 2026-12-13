@@ -144,9 +144,11 @@ test("PS10 the listed pages print the shared error line, never the raw \"Unavail
 
 test("PS11 Performance: one poll feeds every panel, so the tag shows once, beside Refresh; the equity panel's empty line", () => {
   const p = src("pages/Performance.tsx");
-  assert.equal((p.match(/^\s+poll=\{ledgerPoll\}$/gm) ?? []).length, 1, "one tag: one Panel carries the poll");
-  const top = p.slice(p.indexOf('title="Performance"'), p.indexOf("{/* View Mode & Time Window Tabs */}"));
-  assert.ok(top.includes("poll={ledgerPoll}") && top.includes("Refresh"), "on the top panel, with Refresh");
+  // Cockpit (2026-12-12): the one tag is the rail's PollStrip; no panel carries the poll as well. Refresh is in the header.
+  assert.equal((p.match(/<PollStrip poll=\{ledgerPoll\}/g) ?? []).length, 1, "one tag");
+  assert.doesNotMatch(p, /<Panel\b[^>]*\bpoll=\{ledgerPoll\}/, "no panel carries a second tag");
+  assert.ok(p.indexOf("<PollStrip poll={ledgerPoll}") > p.indexOf('<Cockpit id="performance"'), "in the cockpit's rail");
+  assert.match(p, /onClick=\{\(\) => void refresh\(\)\}[^>]*>[\s\S]{0,200}Refresh/, "Refresh stays, in the header");
   assert.match(p, /<Empty when="Draws from the 2nd closed trade\. The ledger runs every 5m\.">/);
   assert.match(p, /\{days\}D · \{POLICY_SHORT\[policy\]\}/, "0 closed trades · 30D · TP1");
 });
@@ -275,14 +277,16 @@ test("PS18 item 4: a failed read never reads as \"nothing yet\"", () => {
   assert.match(co, /if \(!d\) return poll\.error != null \? <PollError poll=\{poll\} \/> : poll\.loading \? <Skeleton rows=\{4\} \/> : <Empty>Session not found\.<\/Empty>;/);
   assert.match(co, /const body = \(poll: Poll, view: \(\) => ReactNode\) => \(phaseOf\(poll\) === "error" \? <PollError poll=\{poll\} \/> : poll\.data == null \? <Skeleton rows=\{3\} \/> : view\(\)\);/);
   const sh = src("pages/Shadow.tsx");
-  assert.match(sh, /const kpi = \(n: number\) => \(known \? n : "—"\);/);
-  for (const k of ["totalCandidates", "promotionReadyCount", "collectingCount", "totalBarsEvaluated"]) assert.match(sh, new RegExp(`\\{kpi\\(${k}\\)\\}`), k);
-  assert.match(sh, /\{!known \? "—" : promotionReadyCount \? "p < 0\.05 \+ holdout" : "None yet"\}/);
-  const mo = src("pages/Model.tsx");
-  assert.match(mo, /failed\.baseline \? \{ state: "—", tone: "fault", error: failed\.baseline \} : \{ state: promoted \?/, "Validate: \"—\", not \"not yet\"");
-  assert.match(mo, /failed\.baseline \|\| failed\.tuning \? \{ state: "—", tone: "fault"/, "Apply: \"—\", not \"shadow only\"");
-  assert.match(mo, /\(err \? `\$\{name\} error` : model\?\.model_id \? `\$\{name\} ok` : `no \$\{name\}`\)/, "Learn: \"baseline error\", never \"baseline —\" from a failed read");
-  assert.doesNotMatch(mo, /"baseline —"/);
+  // Cockpit (2026-12-12): the rail's readouts, "—" without a good read.
+  assert.match(sh, /const kpi = \(n: number\) => \(known \? String\(n\) : "—"\);/);
+  for (const k of ["candidates", "ready", "collecting", "bars"]) assert.match(sh, new RegExp(`v=\\{kpi\\(sum\\.${k}\\)\\}`), k);
+  // Model Lab's learning loop (cockpit, lib/modelCockpit.ts stationsOf): a failed read is the station's ERR with "—", never its empty word.
+  const mo = src("lib/modelCockpit.ts");
+  assert.match(mo, /failed\.baseline\n\s+\? \{ key: "valid", code: "ERR", title: "Validate", value: "—", sub: "gate", tone: "fault"/, "Validate: \"—\", not \"not yet\"");
+  assert.match(mo, /failed\.baseline \|\| failed\.tuning\n\s+\? \{ key: "apply", code: "ERR", title: "Apply", value: "—", sub: "notes", tone: "fault"/, "Apply: \"—\", not \"shadow only\"");
+  assert.match(mo, /learnErr\n\s+\? \{ key: "learn", code: "ERR", title: "Learn", value: "—", sub: "models", tone: "fault", why: `Model read failed: \$\{learnErr\}` \}/, "Learn: an error, never \"no model\" from a failed read");
+  assert.match(mo, /failed\.dataset\n\s+\? \{ key: "rec", code: "ERR"/, "Record: an error, never an empty dataset");
+  assert.doesNotMatch(src("pages/Model.tsx"), /"baseline —"/);
 });
 
 test("PS19 item 5: the stale/live tag on Status, Shadow, Councils, Calendar and the War Room's tabs and decision", () => {

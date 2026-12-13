@@ -1,0 +1,49 @@
+{
+  "status": "ok",
+  "levels": {
+    "candle_key": "H1|2026-12-04T13:00:00.000Z",
+    "timeframe": "60",
+    "regime": {
+      "axes": [
+        {
+          "key": "trend",
+          "label": "Trend",
+          "raw": 0.62,
+          "value": 0.62
+        },
+        {
+          "key": "efficiency",
+          "label": "Efficiency",
+          "raw": 0.55,
+          "value": 0.55
+        },
+        {
+          "key": "stretch",
+          "label": "Stretch",
+          "raw": 0.8,
+          "value": 0.27
+        },
+        {
+          "key": "participation",
+          "label": "Volume",
+          "raw": 1.3,
+          "value": 0.65
+        },
+        {
+          "key": "cycle_alignment",
+          "label": "Cycles",
+          "raw": 1.1,
+          "value": 0.37
+        },
+        {
+          "key": "order",
+          "label": "Order",
+          "raw": 0.4,
+          "value": 0.6
+        }
+      ],
+      "chaos": false,
+      "z": 0.8
+    }
+  }
+}

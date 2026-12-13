@@ -11,13 +11,14 @@
 // the EA signal mirrors it as flat keys for Omega's strategy exit, the entry council and the Position Manager read it from
 // the decision. Pure.
 
+import { sw3RawMode } from "./sw3-consumers.mjs";
 export const TC_CONF_DROP_MODES = Object.freeze(["off", "record", "on"]);
 export const TC_CONF_DROP_LABELS = Object.freeze({ held: "held_by_confluence", confirmed: "confirmed_by_confluence" });
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
 
 /** TC_CONF_DROP_MODE: "off" (the code default), "record" or "on". */
 export function tcConfDropMode(env) {
-  const v = String(env?.TC_CONF_DROP_MODE ?? "off").trim().toLowerCase();
+  const v = String(sw3RawMode(env, "TC_CONF_DROP_MODE") ?? "off").trim().toLowerCase();
   return TC_CONF_DROP_MODES.includes(v) ? v : "off";
 }
 

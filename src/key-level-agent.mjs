@@ -22,6 +22,9 @@
 //                    2026-11-12): the breakout lines of the patterns of the 15m, 1H, 4H and D1 bars
 //                    0.6, a broken line 0.8 (where a throwback or pullback returns), the measured
 //                    target 0.7, the other line 0.5; they count in the projection family
+//   Algo Labs        under AL_INTEGRATION levels "on" only (src/al-levels.mjs, owner 2026-12-11): Algo Labs' 5m order
+//                    blocks, breakers and S&D-confirmed zones (edges), its frames' swing and BOS/CHoCH levels and PDH/PDL,
+//                    each in its kind's existing family and tagged source "algo_labs" (a zone counts them, al_levels)
 // A zone is a run of levels, sorted by price, whose span stays within the tolerance (0.3 x the 1H
 // ATR, at least 1 dollar). Strength: strong (score >= 6), medium (>= 3), weak.
 // Independence (owner decision 2026-11-08, after the chart plane gave 11 candidates): a source is a
@@ -125,14 +128,14 @@ export function swings(bars, { lookback = SWING_LOOKBACK, perSide = SWINGS_PER_S
  * 2026-11-06: the D1 snapshot still held the 5 November set beside the current one, and both were
  * counted as two sources). The freshest snapshot wins; "1D" is the daily set ("D").
  */
-export function rawLevels({ snapshots = {}, bars = {}, price = null, atrH1 = null, patterns = null, factorOf = () => 1, orbLevels = "on", harmonic = [], smcOb = [], navTargets = [], m1Levels = [] } = {}) {
+export function rawLevels({ snapshots = {}, bars = {}, price = null, atrH1 = null, patterns = null, factorOf = () => 1, orbLevels = "on", harmonic = [], smcOb = [], navTargets = [], m1Levels = [], alLevels = [] } = {}) {
   const out = [], seen = new Set();
-  const add = (p, kind, tf, label, weight, { unique = true, reader = null } = {}) => {
+  const add = (p, kind, tf, label, weight, { unique = true, reader = null, source = null } = {}) => {
     if (!isNum(p)) return;
     const key = unique ? `${kind}:${tf}:${label}` : `${kind}:${tf}:${label}:${r2(p)}`;
     if (seen.has(key)) return;
     seen.add(key);
-    out.push({ price: r2(p), kind, tf, label, weight: r2(weight * (TF_WEIGHT[tf] ?? 1)), ...(reader ? { reader } : {}) });
+    out.push({ price: r2(p), kind, tf, label, weight: r2(weight * (TF_WEIGHT[tf] ?? 1)), ...(reader ? { reader } : {}), ...(source ? { source } : {}) });
   };
   const ORDER = ["15", "60", "240", "1D"];
   const fresh = Object.entries(snapshots).filter(([, snap]) => snap?.huds).sort(([a, x], [b, y]) => {
@@ -230,6 +233,12 @@ export function rawLevels({ snapshots = {}, bars = {}, price = null, atrH1 = nul
   for (const l of Array.isArray(smcOb) ? smcOb : []) {
     if (TF_NAME[l?.tf]) add(l.price, "order block", l.tf, `${TF_NAME[l.tf]} ${l.label}`, l.weight, { unique: false });
   }
+  // AL_INTEGRATION levels "on" only (src/al-levels.mjs alRawLevels): Algo Labs' zones, structure levels and PDH/PDL, each
+  // in the family its kind already has (order block, liquidity for an FVG, swing, previous) and tagged source
+  // "algo_labs"; a 5m level carries its own weight (no TF_WEIGHT entry, x 1). [] leaves the levels as before.
+  for (const l of Array.isArray(alLevels) ? alLevels : []) {
+    if (typeof l?.kind === "string" && typeof l.label === "string" && isNum(l.weight)) add(l.price, l.kind, l.tf, l.label, l.weight, { unique: false, source: l.source ?? "algo_labs" });
+  }
   if (isNum(price) && isNum(atrH1)) {
     const lo = price - ROUND_RANGE_ATR * atrH1, hi = price + ROUND_RANGE_ATR * atrH1;
     for (let p = Math.ceil(lo / 25) * 25; p <= hi; p += 25) add(p, "round", "15", `round ${p}`, p % 50 === 0 ? 0.8 : 0.4, { unique: false });
@@ -257,11 +266,14 @@ export function clusterLevels(levels, tolerance, price = null) {
     const strength = score >= 6 ? "strong" : score >= 3 ? "medium" : "weak";
     const sorted = [...m].sort((a, b) => b.weight - a.weight);
     const role = !isNum(price) ? null : price >= low - tolerance / 3 && price <= high + tolerance / 3 ? "at price" : center < price ? "support" : "resistance";
+    // AL_INTEGRATION levels "on": how many of the zone's members are Algo Labs levels (absent when none).
+    const al = m.filter((x) => x.source === "algo_labs").length;
     return {
       low: r2(low), high: r2(high), price: r2(center), score: r2(score), sources: sources.length, families: sources,
       candidate: sources.length >= CANDIDATE_MIN_SOURCES && score >= CANDIDATE_MIN_SCORE, strength, role,
       label: sorted.slice(0, 3).map((x) => x.label).join(" / ") + (m.length > 3 ? ` +${m.length - 3}` : ""),
-      members: sorted.map((x) => ({ price: x.price, label: x.label, kind: x.kind, weight: x.weight, ...(x.reader ? { reader: x.reader } : {}) }))
+      members: sorted.map((x) => ({ price: x.price, label: x.label, kind: x.kind, weight: x.weight, ...(x.reader ? { reader: x.reader } : {}), ...(x.source ? { source: x.source } : {}) })),
+      ...(al ? { al_levels: al } : {})
     };
   });
 }
@@ -294,11 +306,11 @@ export function chartPatterns(bars = {}, { events = [] } = {}) {
  * Pure: the agent's tolerance (0.3 x the 1H ATR, at least 1 dollar), the chart patterns of each chart's closed bars
  * and every raw level, as buildKeyLevels and keyLevelsByChart both read them.
  */
-function keyLevelRaw({ snapshots = {}, bars = {}, price = null, atrH1 = null, patterns = "on", events = [], calibration = null, orbLevels = "on", harmonicPrz = null, smcOb = [], navTargets = [], m1Levels = [] } = {}) {
+function keyLevelRaw({ snapshots = {}, bars = {}, price = null, atrH1 = null, patterns = "on", events = [], calibration = null, orbLevels = "on", harmonicPrz = null, smcOb = [], navTargets = [], m1Levels = [], alLevels = [] } = {}) {
   const tolerance = Math.max(1, isNum(atrH1) ? 0.3 * atrH1 : 1);
   const found = patterns === "off" ? {} : chartPatterns(bars, { events });
   // The patterns' measured record on gold (src/pattern-calibration.mjs) scales their weights.
-  const args = { snapshots: levelSnapshots(snapshots), bars, price, atrH1, patterns: found, factorOf: (id) => patternFactor(calibration, id), orbLevels, smcOb, navTargets, ...(m1Levels.length ? { m1Levels } : {}) };
+  const args = { snapshots: levelSnapshots(snapshots), bars, price, atrH1, patterns: found, factorOf: (id) => patternFactor(calibration, id), orbLevels, smcOb, navTargets, ...(m1Levels.length ? { m1Levels } : {}), ...(alLevels.length ? { alLevels } : {}) };
   const raw = rawLevels(args);
   // PR-RFC2b: the harmonic PRZ plan (null while HARMONIC_PRZ_LEVEL_MODE is "off" or the inputs carry none) and the raw
   // levels with its levels added (rawWith); `raw` stays the reading's own unless the mode is "on" (harmonicRawOf).
@@ -342,11 +354,12 @@ export function buildKeyLevels(args = {}) {
  * projection family). "record": the reading is the one without them, byte for byte; the telemetry's effect is the zones
  * they would make. Either way the effect compares the zones near price without and with them.
  */
-export function buildKeyLevelsWithHarmonic({ snapshots = {}, bars = {}, price = null, atrH1 = null, patterns = "on", events = [], calibration = null, zoneTypes = "on", zoneSourcesOff = [], sdLevels = "off", orbLevels = "on", brokerLiquidity = null, familiesOff = [], harmonicPrz = null, smcOb = [], navTargets = [], m1Levels = [] } = {}) {
+export function buildKeyLevelsWithHarmonic({ snapshots = {}, bars = {}, price = null, atrH1 = null, patterns = "on", events = [], calibration = null, zoneTypes = "on", zoneSourcesOff = [], sdLevels = "off", orbLevels = "on", brokerLiquidity = null, familiesOff = [], harmonicPrz = null, smcOb = [], navTargets = [], m1Levels = [], alLevels = [] } = {}) {
+  // AL_INTEGRATION levels: `alLevels` (Algo Labs' raw levels, given only under "on", src/al-levels.mjs); [] leaves it as before.
   // PR-RFC2b-SMC: `smcOb` (the OB levels, given only under SMC_ZONE_AHEAD_MODE "on"); [] leaves the reading as before.
   // PR-H2: `navTargets` (the harmonic navigator's T1/T2, given only under HARMONIC_NAV_MODE "on"); [] leaves it as before.
   // PR-H5: `m1Levels` (the 1m harmonic PRZ and T1/T2, given only under HARMONIC_1M_PRZ_MODE "on"); [] leaves it as before.
-  const kr = keyLevelRaw({ snapshots, bars, price, atrH1, patterns, events, calibration, orbLevels, harmonicPrz, smcOb, navTargets, m1Levels });
+  const kr = keyLevelRaw({ snapshots, bars, price, atrH1, patterns, events, calibration, orbLevels, harmonicPrz, smcOb, navTargets, m1Levels, alLevels: Array.isArray(alLevels) ? alLevels : [] });
   const { tolerance, found } = kr;
   const raw = harmonicRawOf(kr);
   const near = nearZones(clusterLevels(raw, tolerance, price), price, atrH1);

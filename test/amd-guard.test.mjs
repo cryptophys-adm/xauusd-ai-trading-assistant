@@ -350,9 +350,9 @@ test("AG-10 the GET rows carry amd_metrics (null when the store is unreadable); 
 
 // ---------------------------------------------------------------- the hashes
 
-test("AG-11 hash impact: none; ENGINE_CODE_HASH c64e19de… (3b-0 moved it from 240d311c…; LF-CONF's limit_first_conf moved it from dfea2283…; CGE2's RANGE_CELL_GATE trend moved it from 21cd5981…) and ENGINE_BEHAVIOUR_HASH 88a589e8…, no ENGINE_CODE module reads the AMD switches, neither is an era switch", async () => {
+test("AG-11 hash impact: none; ENGINE_CODE_HASH c4460dcd… (TP_PARTIAL_1R moved it from e240305d…; 3b-3 moved it from c64e19de…; 3b-0 moved it from 240d311c…; LF-CONF's limit_first_conf moved it from dfea2283…; CGE2's RANGE_CELL_GATE trend moved it from 21cd5981…) and ENGINE_BEHAVIOUR_HASH 88a589e8…, no ENGINE_CODE module reads the AMD switches, neither is an era switch", async () => {
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
-  assert.equal(ENGINE_CODE_HASH, "c64e19de4efab1222ea2e42ee4613e88b278d5287b6ec6ce5b8753627ebe8f4c");
+  assert.equal(ENGINE_CODE_HASH, "c4460dcd850eb47a3aec264e7772d2e5f5b8773e9ed906ff3c66d16169582d92");
   assert.equal(ENGINE_BEHAVIOUR_HASH, "88a589e820943866a54e652970583c3415fc877a403dd4239b5977b1b7b519a4");
   assert.ok(!/amd_guard|amd-guard|AMD_MANIPULATION_GUARD_MODE|AMD_CORROBORATION_MODE|amd_corroboration/.test(engineCodeSource()));
   assert.equal("amd-guard" in ENGINE_CODE, false);
@@ -481,10 +481,11 @@ test("AG-15 AMD_GUARD_SCOPE: all | trend, code default and wrangler.jsonc all; a
   assert.deepEqual(AMD_GUARD_SCOPES, ["all", "trend"]);
   for (const [raw, want] of [[undefined, "all"], [null, "all"], ["", "all"], ["all", "all"], ["TREND", "trend"], [" trend ", "trend"], ["on", "all"]]) assert.equal(amdGuardScope({ AMD_GUARD_SCOPE: raw }), want, String(raw));
   const e = switchByKey("AMD_GUARD_SCOPE");
-  assert.deepEqual([e.group, e.default_value, e.config_value, e.era_switch, e.restarts_mode_evidence, e.write], ["plans", "all", "all", false, false, "feature-switch"]);
+  assert.deepEqual([e.group, e.default_value, e.config_value, e.era_switch, e.restarts_mode_evidence, e.write], ["plans", "all", null, false, false, "feature-switch"]);
   assert.deepEqual(e.values, ["all", "trend"]);
   assert.doesNotMatch(e.description, /[A-Z]{3,}_[A-Z]/, "plain words, no variable names");
-  assert.match(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"), /"AMD_GUARD_SCOPE": "all"/);
+  assert.doesNotMatch(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"), /^\s*"AMD_GUARD_SCOPE":/m, "left to the code default (text-binding cleanup 2026-12-12)");
+  assert.equal(amdGuardScope({}), "all");
   assert.equal(amdGuardRuleVersion("all"), "C");
   assert.equal(amdGuardRuleVersion("trend"), "C+scope:trend");
   assert.ok(GATING_FS1_CONTROLS.includes("AMD_GUARD_SCOPE"));

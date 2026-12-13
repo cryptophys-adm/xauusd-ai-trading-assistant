@@ -203,7 +203,7 @@ test("LV6. the strategy memo: read once per 60 s per isolate and binding pair, a
   assert.equal(await readStrategyMemo(env, { now: 11, read: async () => null }), null);
   assert.deepEqual(await readStrategyMemo(env, { now: 12, read }), { price: calls }, "null is never kept");
   assert.deepEqual([intelViewsOn({}), intelViewsOn(null), intelViewsOn({ INTEL_VIEWS: "on" }), intelViewsOn({ INTEL_VIEWS: " OFF " }), intelViewsOn({ INTEL_VIEWS: "x" })], [true, true, true, false, true]);
-  assert.match(readFileSync(join(root, "wrangler.jsonc"), "utf8"), /"INTEL_VIEWS": "on"/);
+  assert.doesNotMatch(readFileSync(join(root, "wrangler.jsonc"), "utf8"), /^\s*"INTEL_VIEWS":/m, "left to the code default (text-binding cleanup 2026-12-12) (on)");
 });
 
 test("LV7. feedBasis moved to src/feed-basis.mjs; src/ea-signal.mjs re-exports the same function", () => {

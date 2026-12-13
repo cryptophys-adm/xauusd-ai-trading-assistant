@@ -1,0 +1,614 @@
+{
+  "status": "ok",
+  "version": "cryptophys.tuning.v1",
+  "use": "shadow testing only; never a live prompt or decision; promotion is an owner PR",
+  "statistics": {
+    "test": "paired one-sided exact sign test on bars where exactly one arm is right",
+    "alpha": 0.05,
+    "multiple_testing": "Holm–Bonferroni per family per calendar month (live tests and candidates stopped that month)",
+    "min_discovery_bars": 200,
+    "holdout_bars": 100,
+    "holdout_rule": "the newest bars, never used by the discovery test; the candidate must be no worse there",
+    "review_min_decisive_pairs": 30
+  },
+  "holm_month": "2026-12",
+  "window_days": 30,
+  "families": [
+    {
+      "family": "prophet_r37",
+      "name": "Prophet R37 (GMI shared core)",
+      "param": "stateMaxAge",
+      "active_value": 50,
+      "holm": {
+        "month": "2026-12",
+        "alpha": 0.05,
+        "tests": 1,
+        "live": [
+          "prophet_r37@latch8"
+        ],
+        "stopped_this_month": []
+      },
+      "points": [
+        {
+          "value": 8,
+          "id": "prophet_r37@latch8",
+          "status": "running",
+          "source": "repository",
+          "verdict": "not_better",
+          "discovery": {
+            "bars": 406,
+            "candidate_better": 20,
+            "control_better": 15,
+            "p_value": 0.2498,
+            "accuracy": 0.751,
+            "control_accuracy": 0.732,
+            "p_holm": 0.2498
+          },
+          "holdout": {
+            "bars": 100,
+            "candidate_better": 5,
+            "control_better": 3,
+            "p_value": 0.3633,
+            "accuracy": 0.761,
+            "control_accuracy": 0.739,
+            "required_bars": 100,
+            "complete": true
+          },
+          "decisive_pairs": 43,
+          "review": {
+            "by": "2026-12-07",
+            "due": true
+          }
+        },
+        {
+          "value": 12,
+          "id": "prophet_r37@latch12",
+          "status": "stopped",
+          "retired_on": "2026-11-07",
+          "reason": "the smallest effect of the latch candidates, and less stuck time removed than latch8",
+          "p_value": 0.5
+        },
+        {
+          "value": 16,
+          "id": "prophet_r37@latch16",
+          "status": "running",
+          "source": "aether",
+          "verdict": "collecting",
+          "discovery": {
+            "bars": 134,
+            "candidate_better": 2,
+            "control_better": 3,
+            "p_value": 0.8125,
+            "accuracy": 0.744,
+            "control_accuracy": 0.752,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 100,
+            "candidate_better": 1,
+            "control_better": 3,
+            "p_value": 0.9375,
+            "accuracy": 0.717,
+            "control_accuracy": 0.739,
+            "required_bars": 100,
+            "complete": true
+          },
+          "decisive_pairs": 9,
+          "review": {
+            "by": "2026-12-27",
+            "due": false
+          }
+        },
+        {
+          "value": 24,
+          "id": "prophet_r37@latch24",
+          "status": "untested"
+        }
+      ],
+      "next_untested": 24
+    },
+    {
+      "family": "gmi_v12_70",
+      "name": "GMI v12.70 (Prophet risk hold)",
+      "param": "stateMaxAge",
+      "active_value": 50,
+      "holm": {
+        "month": "2026-12",
+        "alpha": 0.05,
+        "tests": 0,
+        "live": [],
+        "stopped_this_month": []
+      },
+      "points": [
+        {
+          "value": 8,
+          "id": "gmi_v12_70@latch8",
+          "status": "stopped",
+          "retired_on": "2026-11-14",
+          "reason": "the latch changed the Prophet risk hold on 16 of 124 bars but never GMI's stance: nothing to test",
+          "p_value": null
+        },
+        {
+          "value": 12,
+          "id": "gmi_v12_70@latch12",
+          "status": "stopped",
+          "retired_on": "2026-11-14",
+          "reason": "the latch changed the Prophet risk hold on 8 of 124 bars but never GMI's stance: nothing to test",
+          "p_value": null
+        },
+        {
+          "value": 16,
+          "id": "gmi_v12_70@latch16",
+          "status": "running",
+          "source": "aether",
+          "verdict": "collecting",
+          "discovery": {
+            "bars": 134,
+            "candidate_better": 1,
+            "control_better": 6,
+            "p_value": 0.9922,
+            "accuracy": 0.84,
+            "control_accuracy": 0.878,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 100,
+            "candidate_better": 2,
+            "control_better": 6,
+            "p_value": 0.9648,
+            "accuracy": 0.818,
+            "control_accuracy": 0.859,
+            "required_bars": 100,
+            "complete": true
+          },
+          "decisive_pairs": 15,
+          "review": {
+            "by": "2026-12-27",
+            "due": false
+          }
+        },
+        {
+          "value": 24,
+          "id": "gmi_v12_70@latch24",
+          "status": "untested"
+        }
+      ],
+      "next_untested": 24
+    }
+  ],
+  "replays": {
+    "crowd": {
+      "window_days": 30,
+      "version": "cryptophys.crowd-replay.v1",
+      "family": "crowd",
+      "name": "Weighted crowd line (1H room reputation)",
+      "rooms": 0,
+      "control": {
+        "id": "crowd@active",
+        "change": "none: the active reputation parameters",
+        "params": {
+          "prior": 10,
+          "weight_range": [
+            0.25,
+            2
+          ],
+          "days": 30,
+          "neutral_band": 0.1
+        },
+        "scored_rooms": 0
+      },
+      "crowd_vs_moderator": {
+        "rooms": 0,
+        "crowd_better": 0,
+        "moderator_better": 0,
+        "p_value": null,
+        "crowd_accuracy": null,
+        "moderator_accuracy": null
+      },
+      "holm": {
+        "month": "2026-12",
+        "alpha": 0.05,
+        "tests": 0,
+        "live": []
+      },
+      "candidates": [
+        {
+          "id": "crowd@prior20",
+          "change": "a reputation needs twice the sample (prior 20 instead of 10) before its weight moves",
+          "params": {
+            "prior": 20,
+            "weight_range": [
+              0.25,
+              2
+            ],
+            "days": 30,
+            "neutral_band": 0.1
+          },
+          "same_rooms": 0,
+          "differing_stances": 0,
+          "paired": {
+            "candidate_better": 0,
+            "control_better": 0,
+            "p_value": null,
+            "significance": 0.05
+          },
+          "accuracy": null,
+          "control_accuracy": null,
+          "discovery": {
+            "bars": 0,
+            "candidate_better": 0,
+            "control_better": 0,
+            "p_value": null,
+            "accuracy": null,
+            "control_accuracy": null,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 0,
+            "candidate_better": 0,
+            "control_better": 0,
+            "p_value": null,
+            "accuracy": null,
+            "control_accuracy": null,
+            "required_bars": 100,
+            "complete": false
+          },
+          "criteria": {
+            "minimum_sample": false,
+            "higher_outcome_score": null,
+            "holdout_no_worse": null
+          },
+          "verdict": "collecting"
+        },
+        {
+          "id": "crowd@weight0.5-1.5",
+          "change": "weights kept within 0.5 to 1.5 instead of 0.25 to 2",
+          "params": {
+            "prior": 10,
+            "weight_range": [
+              0.5,
+              1.5
+            ],
+            "days": 30,
+            "neutral_band": 0.1
+          },
+          "same_rooms": 0,
+          "differing_stances": 0,
+          "paired": {
+            "candidate_better": 0,
+            "control_better": 0,
+            "p_value": null,
+            "significance": 0.05
+          },
+          "accuracy": null,
+          "control_accuracy": null,
+          "discovery": {
+            "bars": 0,
+            "candidate_better": 0,
+            "control_better": 0,
+            "p_value": null,
+            "accuracy": null,
+            "control_accuracy": null,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 0,
+            "candidate_better": 0,
+            "control_better": 0,
+            "p_value": null,
+            "accuracy": null,
+            "control_accuracy": null,
+            "required_bars": 100,
+            "complete": false
+          },
+          "criteria": {
+            "minimum_sample": false,
+            "higher_outcome_score": null,
+            "holdout_no_worse": null
+          },
+          "verdict": "collecting"
+        },
+        {
+          "id": "crowd@band0.2",
+          "change": "the crowd is neutral within a weighted lean of 0.2 instead of 0.1",
+          "params": {
+            "prior": 10,
+            "weight_range": [
+              0.25,
+              2
+            ],
+            "days": 30,
+            "neutral_band": 0.2
+          },
+          "same_rooms": 0,
+          "differing_stances": 0,
+          "paired": {
+            "candidate_better": 0,
+            "control_better": 0,
+            "p_value": null,
+            "significance": 0.05
+          },
+          "accuracy": null,
+          "control_accuracy": null,
+          "discovery": {
+            "bars": 0,
+            "candidate_better": 0,
+            "control_better": 0,
+            "p_value": null,
+            "accuracy": null,
+            "control_accuracy": null,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 0,
+            "candidate_better": 0,
+            "control_better": 0,
+            "p_value": null,
+            "accuracy": null,
+            "control_accuracy": null,
+            "required_bars": 100,
+            "complete": false
+          },
+          "criteria": {
+            "minimum_sample": false,
+            "higher_outcome_score": null,
+            "holdout_no_worse": null
+          },
+          "verdict": "collecting"
+        }
+      ]
+    },
+    "strategy": {
+      "version": "cryptophys.strategy-replay.v1",
+      "family": "strategy",
+      "name": "Strategy-engine thresholds",
+      "hours": 0,
+      "control": {
+        "id": "strategy@active",
+        "change": "none: the live strategy-engine thresholds",
+        "params": {
+          "min_rrr": 1.5,
+          "min_confidence": 0.4,
+          "lean": 0.15,
+          "strong_h1": 0.3,
+          "near_atr": 0.35
+        },
+        "scored_hours": 0,
+        "trades": 0,
+        "matches_live": 0,
+        "drift": []
+      },
+      "holm": {
+        "month": "2026-12",
+        "alpha": 0.05,
+        "tests": 0,
+        "live": []
+      },
+      "candidates": [
+        {
+          "id": "strategy@rrr1.2",
+          "change": "a trade needs 1.2R to the final target instead of 1.5R",
+          "params": {
+            "min_rrr": 1.2,
+            "min_confidence": 0.4,
+            "lean": 0.15,
+            "strong_h1": 0.3,
+            "near_atr": 0.35
+          },
+          "same_hours": 0,
+          "differing_decisions": 0,
+          "trades": 0,
+          "paired": {
+            "candidate_better": 0,
+            "control_better": 0,
+            "p_value": null,
+            "significance": 0.05
+          },
+          "accuracy": null,
+          "control_accuracy": null,
+          "discovery": {
+            "bars": 0,
+            "candidate_better": 0,
+            "control_better": 0,
+            "p_value": null,
+            "accuracy": null,
+            "control_accuracy": null,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 0,
+            "candidate_better": 0,
+            "control_better": 0,
+            "p_value": null,
+            "accuracy": null,
+            "control_accuracy": null,
+            "required_bars": 100,
+            "complete": false
+          },
+          "criteria": {
+            "minimum_sample": false,
+            "higher_outcome_score": null,
+            "holdout_no_worse": null
+          },
+          "verdict": "collecting"
+        },
+        {
+          "id": "strategy@conf0.3",
+          "change": "a minimum confidence of 0.3 instead of 0.4",
+          "params": {
+            "min_rrr": 1.5,
+            "min_confidence": 0.3,
+            "lean": 0.15,
+            "strong_h1": 0.3,
+            "near_atr": 0.35
+          },
+          "same_hours": 0,
+          "differing_decisions": 0,
+          "trades": 0,
+          "paired": {
+            "candidate_better": 0,
+            "control_better": 0,
+            "p_value": null,
+            "significance": 0.05
+          },
+          "accuracy": null,
+          "control_accuracy": null,
+          "discovery": {
+            "bars": 0,
+            "candidate_better": 0,
+            "control_better": 0,
+            "p_value": null,
+            "accuracy": null,
+            "control_accuracy": null,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 0,
+            "candidate_better": 0,
+            "control_better": 0,
+            "p_value": null,
+            "accuracy": null,
+            "control_accuracy": null,
+            "required_bars": 100,
+            "complete": false
+          },
+          "criteria": {
+            "minimum_sample": false,
+            "higher_outcome_score": null,
+            "holdout_no_worse": null
+          },
+          "verdict": "collecting"
+        },
+        {
+          "id": "strategy@near0.5",
+          "change": "price counts as at a key zone within 0.5 ATR instead of 0.35",
+          "params": {
+            "min_rrr": 1.5,
+            "min_confidence": 0.4,
+            "lean": 0.15,
+            "strong_h1": 0.3,
+            "near_atr": 0.5
+          },
+          "same_hours": 0,
+          "differing_decisions": 0,
+          "trades": 0,
+          "paired": {
+            "candidate_better": 0,
+            "control_better": 0,
+            "p_value": null,
+            "significance": 0.05
+          },
+          "accuracy": null,
+          "control_accuracy": null,
+          "discovery": {
+            "bars": 0,
+            "candidate_better": 0,
+            "control_better": 0,
+            "p_value": null,
+            "accuracy": null,
+            "control_accuracy": null,
+            "p_holm": null
+          },
+          "holdout": {
+            "bars": 0,
+            "candidate_better": 0,
+            "control_better": 0,
+            "p_value": null,
+            "accuracy": null,
+            "control_accuracy": null,
+            "required_bars": 100,
+            "complete": false
+          },
+          "criteria": {
+            "minimum_sample": false,
+            "higher_outcome_score": null,
+            "holdout_no_worse": null
+          },
+          "verdict": "collecting"
+        }
+      ]
+    },
+    "knowledge": {
+      "enabled": false,
+      "max_calls_per_hour": 32,
+      "version": "cryptophys.shadow-knowledge.v1",
+      "family": "knowledge",
+      "name": "Learned notes (shadow agent calls)",
+      "aa_noise": {
+        "bars": 0,
+        "changed": 0,
+        "rate": null
+      },
+      "holm": {
+        "month": "2026-12",
+        "alpha": 0.05,
+        "tests": 0,
+        "live": []
+      },
+      "candidates": []
+    }
+  },
+  "strategy_inputs": {
+    "version": "cryptophys.strategy-inputs.v1",
+    "retention_days": 60,
+    "captured": 0,
+    "scored": 0,
+    "first": null,
+    "last": null
+  },
+  "learned_live": {
+    "version": "cryptophys.learned-live.v1",
+    "mode": "on",
+    "rules": {
+      "chart": "60",
+      "charts": [
+        "15",
+        "60"
+      ],
+      "min_decided": 40,
+      "alpha": 0.05,
+      "cache_ms": 300000
+    },
+    "items": [
+      {
+        "item_id": "council.post-release-wait",
+        "version": 1,
+        "status": "live",
+        "agents": [
+          "council"
+        ],
+        "chart": "15",
+        "text": "In the first 15 minutes after a high-impact release the first bar often reverses; let one bar close before reading the quorum.",
+        "promoted_at": "2026-12-03T14:00:00.000Z",
+        "retired_at": null,
+        "reason": null
+      },
+      {
+        "item_id": "risk.friday-late-thin",
+        "version": 2,
+        "status": "live",
+        "agents": [
+          "risk"
+        ],
+        "chart": "60",
+        "text": "Late Friday hours after the New York close are thin: treat a fresh break there as unconfirmed until the next session opens.",
+        "promoted_at": "2026-11-21T09:00:00.000Z",
+        "retired_at": null,
+        "reason": null
+      },
+      {
+        "item_id": "chronos_matrix.asia-range",
+        "version": 1,
+        "status": "retired",
+        "agents": [
+          "chronos_matrix"
+        ],
+        "chart": "60",
+        "text": "The Asian range rarely holds into London; weigh a London break of it above the range itself.",
+        "promoted_at": "2026-11-18T08:00:00.000Z",
+        "retired_at": "2026-12-08T11:00:00.000Z",
+        "reason": "worse live than its own control in the test (p 0.031, 44 decided calls)"
+      }
+    ]
+  }
+}

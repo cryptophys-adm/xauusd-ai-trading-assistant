@@ -15,21 +15,35 @@
 //
 // `--self-test` runs the same check over the registry's BROKEN views (each prints NaN, undefined or [object Object], or
 // throws) and must fail: it exits 1 when it caught every one of them, and 0, with what it missed, when it did not.
+//
+// #976: the views are checked on worker threads (node:worker_threads), the main thread bundling the registry once and
+// handing out one view at a time to whichever worker is free, so a slow view does not hold up a whole share. The
+// results are put back in the registry's order, so the output is the same as on one thread. RENDER_CHECK_WORKERS sets
+// the number of workers (1 checks on the main thread); the default is the machine's parallelism, at most 4.
 import { build } from "esbuild";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 
 const MAX_VARIANTS = 600;
 const NOT_FOUND = [{ error: "Not found" }, { status: "not_found" }, { status: "error" }, {}, null];
 const BAD = [["NaN", /\bNaN\b/], ["undefined", /\bundefined\b/], ["[object Object]", /\[object Object\]/]];
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const selfTest = process.argv.includes("--self-test");
+const selfTest = isMainThread ? process.argv.includes("--self-test") : workerData.selfTest;
+const MAX_WORKERS = 4;
 
-async function loadRegistry() {
+/** RENDER_CHECK_WORKERS when it is a positive whole number, else the machine's parallelism, at most MAX_WORKERS. */
+function workerCount(env = process.env.RENDER_CHECK_WORKERS) {
+  const n = Number(env);
+  return Number.isInteger(n) && n > 0 ? n : Math.max(1, Math.min(MAX_WORKERS, availableParallelism()));
+}
+
+/** Bundles the registry into dir/render-entry.cjs (the workers load the same file) and returns its path. */
+async function bundleRegistry(dir) {
   const out = await build({
     absWorkingDir: root,
     entryPoints: ["scripts/render-entry.tsx"],
@@ -44,15 +58,13 @@ async function loadRegistry() {
     define: { "process.env.NODE_ENV": '"production"' },
     logLevel: "warning"
   });
-  const dir = mkdtempSync(join(tmpdir(), "nexus-render-check-"));
-  try {
-    const file = join(dir, "render-entry.cjs");
-    writeFileSync(file, out.outputFiles[0].text);
-    return createRequire(import.meta.url)(file);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  const file = join(dir, "render-entry.cjs");
+  writeFileSync(file, out.outputFiles[0].text);
+  return file;
 }
+
+const loadRegistry = (file) => createRequire(import.meta.url)(file);
+const entriesOf = (registry) => (selfTest ? registry.BROKEN : registry.VIEWS);
 
 const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
 const label = (path) => path.map((k) => (typeof k === "number" ? `[${k}]` : `.${k}`)).join("").replace(/^\./, "");
@@ -107,34 +119,90 @@ function findingsOf(render, View, body) {
   return { html, found };
 }
 
-/** Checks every entry; returns { failures: [{ view, variant, finding }], counts }. */
-function check(entries, render) {
+/** Checks one entry; returns { failures: [{ view, variant, finding }], count: { view, variants, capped } }. */
+function checkEntry(entry, render) {
   const failures = [];
-  const counts = [];
-  for (const entry of entries) {
-    const { variants, capped } = variantsOf(entry);
-    for (const v of variants) {
-      const { html, found } = findingsOf(render, entry.View, v.body);
-      for (const f of found) failures.push({ view: entry.name, variant: v.name, finding: f });
-      if (v.name === "fixture" && html != null) {
-        if (!html.trim()) failures.push({ view: entry.name, variant: v.name, finding: "renders nothing" });
-        for (const t of entry.shows ?? []) if (!html.includes(t)) failures.push({ view: entry.name, variant: v.name, finding: `does not show "${t}"` });
-        for (const t of entry.hides ?? []) if (html.includes(t)) failures.push({ view: entry.name, variant: v.name, finding: `shows "${t}"` });
-      }
+  const { variants, capped } = variantsOf(entry);
+  for (const v of variants) {
+    const { html, found } = findingsOf(render, entry.View, v.body);
+    for (const f of found) failures.push({ view: entry.name, variant: v.name, finding: f });
+    if (v.name === "fixture" && html != null) {
+      if (!html.trim()) failures.push({ view: entry.name, variant: v.name, finding: "renders nothing" });
+      for (const t of entry.shows ?? []) if (!html.includes(t)) failures.push({ view: entry.name, variant: v.name, finding: `does not show "${t}"` });
+      for (const t of entry.hides ?? []) if (html.includes(t)) failures.push({ view: entry.name, variant: v.name, finding: `shows "${t}"` });
     }
-    counts.push({ view: entry.name, variants: variants.length, capped });
   }
-  return { failures, counts };
+  return { failures, count: { view: entry.name, variants: variants.length, capped } };
 }
 
+/** A worker: loads the bundle, then checks each entry index the main thread sends and answers with its result. */
+function serve() {
+  const registry = loadRegistry(workerData.file);
+  const entries = entriesOf(registry);
+  parentPort.on("message", (i) => parentPort.postMessage({ i, ...checkEntry(entries[i], registry.render) }));
+  parentPort.postMessage({ ready: true });
+}
+
+/** Checks entries 0..total-1 on `n` workers, one entry at a time to whichever is free; the results in entry order. */
+function checkOnWorkers(file, total, n) {
+  return new Promise((resolve, reject) => {
+    const results = new Array(total);
+    const workers = [];
+    let next = 0;
+    let done = 0;
+    let settled = false;
+    const finish = (err) => {
+      if (settled) return;
+      settled = true;
+      for (const w of workers) w.terminate();
+      if (err) reject(err); else resolve(results);
+    };
+    for (let k = 0; k < n; k++) {
+      const w = new Worker(new URL(import.meta.url), { workerData: { file, selfTest } });
+      workers.push(w);
+      w.on("message", (m) => {
+        if (m.ready !== true) {
+          results[m.i] = m;
+          if (++done === total) return finish();
+        }
+        if (next < total) w.postMessage(next++);
+      });
+      w.on("error", (e) => finish(e));
+      w.on("exit", (code) => { if (code !== 0 && !settled) finish(new Error(`a worker exited with ${code}`)); });
+    }
+  });
+}
+
+if (!isMainThread) {
+  serve();
+} else {
+  await main();
+}
+
+async function main() {
+const dir = mkdtempSync(join(tmpdir(), "nexus-render-check-"));
 let registry;
-try { registry = await loadRegistry(); } catch (e) {
+let file;
+try { file = await bundleRegistry(dir); registry = loadRegistry(file); } catch (e) {
+  rmSync(dir, { recursive: true, force: true });
   console.error(`render-check: the registry did not bundle: ${e instanceof Error ? e.message : String(e)}`);
   process.exit(2);
 }
 
-const entries = selfTest ? registry.BROKEN : registry.VIEWS;
-const { failures, counts } = check(entries, registry.render);
+const entries = entriesOf(registry);
+const n = Math.min(workerCount(), entries.length);
+let results;
+try {
+  results = n <= 1 ? entries.map((e) => checkEntry(e, registry.render)) : await checkOnWorkers(file, entries.length, n);
+} catch (e) {
+  console.error(`render-check: a worker failed: ${e instanceof Error ? e.message : String(e)}`);
+  process.exit(2);
+} finally {
+  rmSync(dir, { recursive: true, force: true });
+}
+const failures = results.flatMap((r) => r.failures);
+const counts = results.map((r) => r.count);
+console.log(`render-check: ${n} worker${n === 1 ? "" : "s"}`);
 for (const c of counts) console.log(`render-check: ${c.view} ${c.variants} variants${c.capped ? ` (capped from ${c.capped})` : ""}`);
 for (const f of failures.slice(0, 40)) console.error(`render-check: FAIL ${f.view} [${f.variant}] ${f.finding}`);
 if (failures.length > 40) console.error(`render-check: … and ${failures.length - 40} more`);
@@ -153,3 +221,4 @@ if (failures.length) {
   process.exit(1);
 }
 console.log(`render-check: ok, ${counts.reduce((n, c) => n + c.variants, 0)} variants over ${counts.length} views`);
+}

@@ -142,16 +142,17 @@ test("AG1: the owner's overrides win: STRATEGY_AGENTS_OFF and STRATEGY_AGENTS_MO
   assert.ok(!/stays in shadow/.test(fs1.description));
 });
 
-test("AG1: AGENT_POLICY_MODE is an FS1 switch, record by default and in wrangler", () => {
+test("AG1: AGENT_POLICY_MODE is an FS1 switch, record by default; wrangler leaves it to that default", () => {
   const sw = FEATURE_SWITCHES.find((x) => x.key === "AGENT_POLICY_MODE");
   assert.ok(sw, "registered");
   assert.equal(sw.default_value, "record");
-  assert.equal(sw.config_value, "record");
+  assert.equal(sw.config_value, null, "not set in wrangler: the code default record runs");
   assert.deepEqual(sw.values, ["on", "record", "off"]);
   assert.equal(sw.read(undefined), "record");
   assert.equal(sw.read("on"), "on");
   const wr = fs.readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
-  assert.match(wr, /"AGENT_POLICY_MODE": "record"/);
+  assert.doesNotMatch(wr, /^\s*"AGENT_POLICY_MODE":/m, "left to the code default (text-binding cleanup 2026-12-12)");
+  assert.equal(agentPolicyMode({}), "record");
 });
 
 /** A KV and a D1 double for the ledger step. */

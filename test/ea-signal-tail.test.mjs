@@ -123,5 +123,6 @@ test("K1-6: the switch defaults to on; production sets it on", () => {
   assert.equal(eaSignalTailMode({ EA_SIGNAL_TAIL: " Shadow " }), "shadow");
   assert.equal(eaSignalTailMode({ EA_SIGNAL_TAIL: "off" }), "off");
   assert.equal(eaSignalTailMode({ EA_SIGNAL_TAIL: "junk" }), "on");
-  assert.match(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"), /"EA_SIGNAL_TAIL": "on"/);
+  assert.doesNotMatch(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"), /^\s*"EA_SIGNAL_TAIL":/m, "left to the code default (text-binding cleanup 2026-12-12)");
+  assert.equal(eaSignalTailMode({}), "on");
 });

@@ -1,6 +1,10 @@
 import { useState } from "react";
 import { Crosshair, Grid3x3, ListChecks, Puzzle, Scale, Shapes } from "lucide-react";
+import { Cockpit, DrawerChip, Rail, Readout, type Status } from "../components/Cockpit";
+import { ArmGauge, Constellation } from "../components/StrategyConstellation";
+import { constellation, fmtR, registryCounts, shortName } from "../lib/strategyCockpit";
 import { Badge, Empty, Hint, Panel, PollError, Skeleton, phaseOf } from "../components/ui";
+import SwitchCard from "../components/SwitchCard";
 import { C } from "../components/charts";
 import { Stance } from "../components/Stance";
 import { get } from "../lib/api";
@@ -65,19 +69,22 @@ const RECO_TEXT: Record<string, string> = {
   breaker_suspended: "the breaker holds it back", record_negative: "its record is below 0 R", context_negative: "its record in the present condition is below 0 R",
   omega_stop_share: "too many of its Omega trades end at the stop or the locked stop", recommend_bar: "30+ setups at +0.10 R or better", collecting: "collecting setups (under 15)", below_recommend_bar: "not yet 30 setups at +0.10 R"
 };
-/** The recommendation (RFC §3, deterministic, read-only): the verdict, why, and Omega's exits and real trades. */
-function RecoLine({ card }: { card: any }) {
+/** The recommendation as one chip; why, and Omega's exits and trades, in its tooltip. */
+function RecoChip({ card }: { card: any }) {
   const r = card?.recommendation;
   if (!r) return null;
   const verdict: [string, "ok" | "fault" | "plain"] = r.verdict === "recommended" ? ["Recommended", "ok"] : r.verdict === "not_recommended" ? ["Not recommended", "fault"] : ["Neutral", "plain"];
   const ex = card.exits ?? {}, run = card.executed ?? {};
-  const rules = (r.rules ?? []).map((x: any) => `${x.holds ? "✓" : "✗"} ${x.rule}: ${x.value ?? "n/a"} (${x.threshold}) ${x.ref}`).join("\n");
-  return (
-    <div className="mt-2 space-y-1 text-[10.5px] text-slate-400" title={rules}>
-      <div className="flex items-center gap-1.5"><Badge tone={verdict[1]}>{verdict[0]}</Badge><span className="truncate">{RECO_TEXT[r.reason] ?? r.reason}</span></div>
-      <div className="mono">Omega exits: stop {pc(ex.stop_share)} · locked {pc(ex.sl_plus_share)} (n {ex.n ?? 0}) · trades {run.opened ?? 0} opened, {run.closed ?? 0} closed{run.win_share != null ? `, ${pc(run.win_share)} won` : ""}</div>
-    </div>
-  );
+  const why = [RECO_TEXT[r.reason] ?? r.reason, `Omega exits: stop ${pc(ex.stop_share)} · locked ${pc(ex.sl_plus_share)} (n ${ex.n ?? 0}) · trades ${run.opened ?? 0} opened, ${run.closed ?? 0} closed`, ...(r.rules ?? []).map((x: any) => `${x.holds ? "✓" : "✗"} ${x.rule}: ${x.value ?? "n/a"} (${x.threshold})`)].join("\n");
+  return <span title={why} className="cursor-help"><Badge tone={verdict[1]}>{verdict[0]}</Badge></span>;
+}
+/** AG1: why the agent has its status and the policy's last move, for the tooltip. */
+function policyText(a: any): string {
+  const p = a?.policy;
+  if (!p) return "";
+  const move = lastMoveText(p.last_move);
+  const differs = agentStatusText(p.status) !== agentStatusText(a.status);
+  return [differs ? `Policy (record): ${p.label ?? agentStatusText(p.status)}.` : "", p.reason ? `${p.reason}.` : "", move ? `Last policy move: ${move}.` : ""].filter(Boolean).join(" ");
 }
 
 const ownerPost = async (path: string, body: unknown) => {
@@ -95,8 +102,8 @@ export function VerdictLine({ v, id }: { v: any; id: string }) {
   const tone: "ok" | "fault" | "plain" = wf.status === "pass" ? "ok" : wf.status === "fail" ? "fault" : "plain";
   return (
     <>
-    <div className="mt-1 text-[10.5px] text-slate-400" title={`walk-forward: ${na(wf.n)} setups, mean ${na(wf.mean_r)}R, bootstrap low ${na(wf.low)}, latest ${na(wf.holdout_n)}: ${na(wf.holdout_mean_r)}R${v.live_mean_r != null ? ` · live last 10: ${v.live_mean_r}R` : ""}`}>
-      <Badge tone={tone}>walk-forward {wf.status}</Badge> <span>Council: <span className="text-slate-200">{v.proposal}</span>{v.reason ? ` · ${v.reason}` : ""}{v.applied ? ` · ${v.applied}` : ""}</span>
+    <div className="inline-flex items-center gap-1.5 text-[10.5px] text-slate-400" title={`Council: ${na(v.proposal)}${v.reason ? ` · ${v.reason}` : ""}${v.applied ? ` · ${v.applied}` : ""} · walk-forward: ${na(wf.n)} setups, mean ${na(wf.mean_r)}R, bootstrap low ${na(wf.low)}, latest ${na(wf.holdout_n)}: ${na(wf.holdout_mean_r)}R${v.live_mean_r != null ? ` · live last 10: ${v.live_mean_r}R` : ""}`}>
+      <Badge tone={tone}>WF {wf.status ?? "n/a"}</Badge>
     </div>
     {/* H3f: the owner's Rate / correct at the end of the verdict (its ev_ref, the strategy agent as the subject). */}
     <CorrectionControl target={strategyVerdictTarget(v, id)} className={`mt-[6px] ${ROW}`} />
@@ -121,12 +128,11 @@ function CouncilToggle({ arm, onDone }: { arm: ArmState; onDone: () => void }) {
   if (!c || arm?.can_arm === false) return null;
   const allowed = c.ceiling === "allowed";
   return (
-    <div className="mb-2 flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
-      <span>Council auto-arm:</span>
-      <button type="button" disabled={!allowed && !c.auto} title={allowed ? "When on, the strategy council arms and disarms by itself within its guards; your manual clicks pin a strategy" : "Waiting for the platform's approval (ADR-0020 Amendment 2)"}
+    <div className="mono flex items-center gap-1.5 text-[10.5px]" data-council-toggle>
+      <span className="tracking-wider text-muted" title="Council auto-arm: when on, the strategy council arms and disarms by itself within its guards; your manual clicks pin a strategy">COUNCIL</span>
+      <button type="button" disabled={!allowed && !c.auto} title={c.acting ? "The council arms and disarms within its guards" : allowed ? "Proposals only" : "Proposals only · waiting for the platform's approval (ADR-0020 Amendment 2)"}
         onClick={async () => { setErr(null); try { await ownerPost("/omega/api/strategy-council", { auto: !c.auto }); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { onDone(); } }}
-        className={`rounded-md px-2 py-0.5 font-semibold ring-1 ${c.auto ? "bg-ok-fill/15 text-ok ring-ok-fill/40" : "bg-slate-700/60 text-slate-200 ring-slate-500/40"} disabled:opacity-40`}>{c.auto ? "On" : "Off"}</button>
-      <span>{c.acting ? "the council arms and disarms within its guards" : allowed ? "proposals only" : "proposals only · waiting for the platform's approval"}</span>
+        className={`rounded-md px-2 py-0.5 font-semibold ring-1 ${c.auto ? "bg-ok-fill/15 text-ok ring-ok-fill/40" : "bg-slate-700/60 text-slate-200 ring-slate-500/40"} disabled:opacity-40`}>{c.auto ? "ON" : "OFF"}</button>
       {err ? <span className="text-fault">{err}</span> : null}
     </div>
   );
@@ -139,53 +145,32 @@ function Registry({ agents, chosen, arm, reload }: { agents: any[]; chosen: stri
       {agents.map((a) => {
         const rec = a.record;
         return (
-          <div key={a.id} className="glass-inner p-3">
+          <div key={a.id} className="glass-inner p-3" data-agent-tile={a.id}>
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-1.5 text-[13px] font-semibold text-slate-100">
-                <span className="truncate">{a.label}</span><Hint text={a.fits} />
+                <span className="truncate">{a.label}</span><Hint text={[a.fits, policyText(a)].filter(Boolean).join(" ")} />
               </div>
               <div className="flex shrink-0 items-center gap-1">
                 {chosen === a.id ? <Badge tone="ok">in use</Badge> : null}
                 {agentStatusText(a.status) === "suspended" ? <Badge tone="late">{agentStatusLabel(a)}</Badge> : <Badge tone={tone(a.status)}>{agentStatusText(a.status)}</Badge>}
               </div>
             </div>
-            <PolicyLine a={a} />
-            <div className="mt-1 text-[11px] text-slate-400">{a.family ? `${a.patterns?.length ?? 0} patterns of the Projection Agent` : a.patterns ? `${a.patterns.length} patterns, before they break` : String(a.fits ?? "").split(":")[0]}</div>
             {rec ? (
               <div className="mt-3 grid grid-cols-4 gap-2 text-center">
-                {[["Setups", String(rec.setups), C.muted], ["Mean", R(rec.mean_r), rColor(rec.mean_r)], ["Filled", pc(rec.fill_rate), C.muted], ["Target", pc(rec.target_rate), C.muted]].map(([k, v, color]) => (
-                  <div key={k}>
+                {[["SET", String(rec.setups), C.muted, "Setups resolved"], ["R", R(rec.mean_r), rColor(rec.mean_r), "Mean R per setup"], ["FILL", pc(rec.fill_rate), C.muted, "Share of setups filled"], ["TGT", pc(rec.target_rate), C.muted, "Share that reached the target"]].map(([k, v, color, why]) => (
+                  <div key={k} title={why}>
                     <div className="mono text-[14px] font-bold" style={{ color: color === C.muted ? undefined : color }}>{v}</div>
-                    <div className="text-[11px] text-muted">{k}</div>
+                    <div className="mono text-[9.5px] tracking-wider text-muted">{k}</div>
                   </div>
                 ))}
               </div>
-            ) : <div className="mt-3 text-[11px] text-muted">No resolved setup yet.</div>}
-            <RecoLine card={a.card} />
-            <VerdictLine v={a.verdicts} id={a.id} />
+            ) : <div className="mono mt-3 text-[10.5px] tracking-wider text-muted" title="No resolved setup yet">NO SETUP</div>}
+            <div className="mt-2 flex flex-wrap items-center gap-1.5"><RecoChip card={a.card} /><VerdictLine v={a.verdicts} id={a.id} /></div>
             <ArmButton id={a.id} arm={arm} onDone={reload} />
             <PinLine id={a.id} arm={arm} onDone={reload} />
           </div>
         );
       })}
-    </div>
-  );
-}
-
-/**
- * AG1 (src/agent-policy.mjs): why the agent has its status, and the policy's last move. In AGENT_POLICY_MODE "record" the
- * policy's status is shown beside the status in force when they differ (it changes nothing until the owner sets "on").
- */
-function PolicyLine({ a }: { a: any }) {
-  const p = a?.policy;
-  if (!p) return null;
-  const move = lastMoveText(p.last_move);
-  const differs = agentStatusText(p.status) !== agentStatusText(a.status);
-  return (
-    <div className="mt-1 text-[11px] leading-snug text-slate-400">
-      {differs ? <span className="text-amber-300/90">Policy (record): {p.label ?? agentStatusText(p.status)}. </span> : null}
-      {p.reason ? <span>{p.reason}.</span> : null}
-      {move ? <span className="block text-muted">Last policy move: {move}.</span> : null}
     </div>
   );
 }
@@ -333,74 +318,119 @@ export default function Strategy() {
   const latest = s?.latest ?? null, learning = pl?.learning ?? null, wf = learning?.walk_forward ?? null, advice = pl?.latest?.advice ?? null, plan = pl?.latest?.plan ?? null;
   const verdict = VERDICT[wf?.verdict ?? "collecting"] ?? VERDICT.collecting;
   const loading = agentsPoll.loading && !s;
+  const stars = constellation(agents);
+  const counts = registryCounts(agents);
+  const chosen = latest?.stance && latest.stance !== "WAIT" ? latest.chosen ?? null : null;
+  const armOn = !!arm && !arm.error && arm.mode !== "off";
+  const status: Status = phaseOf(agentsPoll) === "error" ? { code: "NO READ", tone: "fault", why: "The strategy agents read failed; the last good read is kept." }
+    : !s ? { code: "LOADING", tone: "off", why: "Reading the registry." }
+    : { code: s.agent_policy?.mode ? `POLICY ${String(s.agent_policy.mode).toUpperCase()}` : "LIVE", tone: "ok", why: `Agent policy ${s.agent_policy?.mode ?? "—"}: the policy Aether tunes moves agents between live and suspended (AGENT_POLICY_MODE).` };
+  const drawers = (
+    <>
+      <DrawerChip label="Latest decision" icon={<Crosshair className="h-3 w-3" />} group="strategy">
+        <Panel title="Latest decision" icon={<Crosshair className="h-3.5 w-3.5 text-cyan-300" />} hint="What each agent would trade at the latest 15m decision. Prices are on the feed's scale."
+          right={latest ? <span className="flex items-center gap-2"><span className="mono text-[11px] text-muted">{String(latest.bar_close ?? "").slice(11, 16)} UTC</span><Stance value={latest.stance} /></span> : null}>
+          {loading ? <Skeleton rows={3} /> : !latest ? <Empty>No decision yet.</Empty> : !latest.plans ? <Empty>This decision was made before the agents.</Empty> : <LatestPlans latest={latest} agents={agents} />}
+        </Panel>
+      </DrawerChip>
+      <DrawerChip label="Patterns" icon={<Shapes className="h-3 w-3" />} group="strategy">
+        <Panel title="Pattern record" icon={<Shapes className="h-3.5 w-3.5 text-cyan-300" />} hint="Each chart pattern's own trades, replayed on the bars that followed. A pattern with a negative record over 15 setups is held back while the rest of its family trades on."
+          right={s ? <Badge tone="slate">{agents.filter((a) => a.family).reduce((n, a) => n + (a.patterns?.length ?? 0), 0)} patterns in {agents.filter((a) => a.family).length} families</Badge> : null}>
+          {loading ? <Skeleton rows={3} /> : <PatternRecords agents={agents} held={(s?.suspended_patterns ?? []).map((x: any) => `${x.agent}:${x.id}`)} />}
+        </Panel>
+      </DrawerChip>
+      <DrawerChip label="Conditions" icon={<ListChecks className="h-3 w-3" />} group="strategy">
+        <Panel title="Record by market condition" icon={<ListChecks className="h-3.5 w-3.5 text-cyan-300" />} hint="Mean R per setup of each agent's own plan, replayed on the bars that followed; the small number is the setups.">
+          {loading ? <Skeleton rows={3} /> : <ByContext agents={agents} />}
+        </Panel>
+      </DrawerChip>
+      <DrawerChip label="Grid" icon={<Grid3x3 className="h-3 w-3" />} group="strategy">
+        <Panel title="Entry and stop grid" icon={<Grid3x3 className="h-3.5 w-3.5 text-cyan-300" />}
+          hint="The default agent's plans replayed with a deeper entry and a tighter or wider stop. Each cell: mean R per setup in R of the cell's own stop (a tighter stop makes 1R smaller), then the difference against the plan and how often it filled. An unfilled entry counts as 0R. Omega adopts a cell automatically only per strategy and regime, judged in R of the plan's stop on the same setups (40+ fills, bootstrap, holdout, neighbours)."
+          right={learning ? <Badge tone="slate">{learning.setups?.resolved ?? 0} setups · updated {ago(learning.generated_at)}</Badge> : null}>
+          {learnPoll.loading && !pl ? <Skeleton rows={4} /> : !learning ? <Empty>No data yet.</Empty> : <Grid learning={learning} />}
+          <GridAdapt g={pl?.grid_adapt} />
+        </Panel>
+      </DrawerChip>
+      <DrawerChip label="Learner" icon={<Scale className="h-3 w-3" />} group="strategy">
+        <Panel title="Learner against the plan" icon={<Scale className="h-3.5 w-3.5 text-cyan-300" />}
+          hint="Walk-forward: for each setup the learner picks from what had ended before it opened. Only setups that did not overlap count for the test."
+          right={wf ? <Badge tone={verdict.tone}>{verdict.text}</Badge> : null}>
+          {learnPoll.loading && !pl ? <Skeleton rows={3} /> : !wf ? <Empty>No data yet.</Empty> : <Learner wf={wf} learning={learning} plan={plan} advice={advice} />}
+        </Panel>
+      </DrawerChip>
+    </>
+  );
   return (
     <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">
-      <Panel title="Strategy Agents" icon={<Puzzle className="h-3.5 w-3.5 text-cyan-300" />} poll={agentsPoll} live
-        hint="Each agent is one way of trading price action. The council picks the side; a live agent may be chosen for the plan, a suspended agent is recorded and measured only, never voted or chosen. The owner's pins stay live unless the breaker suspends them (a negative record over 30 setups); every other agent is moved between live and suspended by the agent policy Aether tunes (AGENT_POLICY_MODE)."
-        right={s ? <span className="flex items-center gap-1.5">{arm && !arm.error && arm.mode !== "off" ? <span title={armIds.length ? `Only the armed strategies open positions: ${armIds.join(", ")}` : "No strategy armed: each entry is the one best strategy by confidence × confluence"}><Badge tone="ok">{armIds.length ? `ARMED ${armIds.length}/${arm.max ?? 3}` : "AUTO · best of all"}</Badge></span> : null}<Badge tone="slate">{agents.filter((a) => a.status === "live").length} live · {agents.filter((a) => agentStatusText(a.status) === "suspended").length} suspended{agents.some((a) => a.status === "off") ? ` · ${agents.filter((a) => a.status === "off").length} off` : ""}{s?.agent_policy?.mode ? ` · policy ${s.agent_policy.mode}` : ""}</Badge></span> : null}>
-        <CouncilToggle arm={arm} onDone={() => setArmTick((t) => t + 1)} />
-        {phaseOf(agentsPoll) === "error" ? <PollError poll={agentsPoll} /> : loading ? <Skeleton rows={4} /> : <Registry agents={agents} chosen={latest?.stance && latest.stance !== "WAIT" ? latest.chosen : null} arm={arm} reload={() => setArmTick((t) => t + 1)} />}
-      </Panel>
-
-      <Panel title="Latest decision" icon={<Crosshair className="h-3.5 w-3.5 text-cyan-300" />} hint="What each agent would trade at the latest 15m decision. Prices are on the feed's scale (OANDA)."
-        right={latest ? <span className="flex items-center gap-2"><span className="mono text-[11px] text-muted">{String(latest.bar_close ?? "").slice(11, 16)} UTC</span><Stance value={latest.stance} /></span> : null}>
-        {loading ? <Skeleton rows={3} /> : !latest ? <Empty>No decision yet.</Empty> : !latest.plans ? <Empty>This decision was made before the agents.</Empty> : <LatestPlans latest={latest} agents={agents} />}
-      </Panel>
-
-      <Panel title="Pattern record" icon={<Shapes className="h-3.5 w-3.5 text-cyan-300" />} hint="Each chart pattern's own trades, replayed on the bars that followed. A pattern with a negative record over 15 setups is held back while the rest of its family trades on."
-        right={s ? <Badge tone="slate">{agents.filter((a) => a.family).reduce((n, a) => n + (a.patterns?.length ?? 0), 0)} patterns in {agents.filter((a) => a.family).length} families</Badge> : null}>
-        {loading ? <Skeleton rows={3} /> : <PatternRecords agents={agents} held={(s?.suspended_patterns ?? []).map((x: any) => `${x.agent}:${x.id}`)} />}
-      </Panel>
-
-      <Panel title="Record by market condition" icon={<ListChecks className="h-3.5 w-3.5 text-cyan-300" />} hint="Mean R per setup of each agent's own plan, replayed on the bars that followed; the small number is the setups.">
-        {loading ? <Skeleton rows={3} /> : <ByContext agents={agents} />}
-      </Panel>
-
-      <Panel title="Entry and stop grid" icon={<Grid3x3 className="h-3.5 w-3.5 text-cyan-300" />}
-        hint="The default agent's plans replayed with a deeper entry and a tighter or wider stop. Each cell: mean R per setup in R of the cell's own stop (a tighter stop makes 1R smaller), then the difference against the plan and how often it filled. An unfilled entry counts as 0R. Omega adopts a cell automatically only per strategy and regime, judged in R of the plan's stop on the same setups (40+ fills, bootstrap, holdout, neighbours)."
-        right={learning ? <Badge tone="slate">{learning.setups?.resolved ?? 0} setups · updated {ago(learning.generated_at)}</Badge> : null}>
-        {learnPoll.loading && !pl ? <Skeleton rows={4} /> : !learning ? <Empty>No data yet.</Empty> : <Grid learning={learning} />}
-        <GridAdapt g={pl?.grid_adapt} />
-      </Panel>
-
-      <Panel title="Learner against the plan" icon={<Scale className="h-3.5 w-3.5 text-cyan-300" />}
-        hint="Walk-forward: for each setup the learner picks from what had ended before it opened. Only setups that did not overlap count for the test."
-        right={wf ? <Badge tone={verdict.tone}>{verdict.text}</Badge> : null}>
-        {learnPoll.loading && !pl ? <Skeleton rows={3} /> : !wf ? <Empty>No data yet.</Empty> : (
-          <div className="grid gap-4 lg:grid-cols-2">
-            <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-[12px] sm:grid-cols-3">
-              {[
-                ["Independent setups", `${wf.independent ?? 0} / ${wf.needs?.independent ?? "—"}`],
-                ["Pick better", String(wf.discovery?.pick_better ?? 0)],
-                ["Plan better", String(wf.discovery?.plan_better ?? 0)],
-                ["Mean difference", R(wf.discovery?.mean_diff)],
-                ["p-value", num(wf.discovery?.p_value) ? wf.discovery.p_value.toFixed(3) : "—"],
-                ["Held-out part", wf.holdout ? R(wf.holdout.mean_diff) : "—"]
-              ].map(([k, v]) => (
-                <div key={k}><div className="text-[11px] text-muted">{k}</div><div className="mono text-[14px] font-semibold text-slate-200">{v}</div></div>
-              ))}
-            </div>
-            <div>
-              <div className="eyebrow mb-2">Pick per market condition</div>
-              {(learning.learned?.contexts ?? []).length ? (
-                <div className="space-y-1">
-                  {learning.learned.contexts.map((c: any) => (
-                    <div key={c.context} className="flex items-center justify-between gap-3 text-[11.5px]">
-                      <span className="text-slate-300">{contextText(c.context)}<span className="ml-1.5 text-[10px] text-muted">{c.n}</span></span>
-                      <span className="mono text-slate-400">{armText(c.pick)}{c.gain ? <span className="ml-2" style={{ color: C.bull }}>{R(c.gain)}</span> : null}</span>
-                    </div>
-                  ))}
-                </div>
-              ) : <div className="text-[11px] text-muted">No market condition measured yet.</div>}
-              {plan && advice && !advice.keeps_plan ? (
-                <div className="glass-inner mt-3 p-2.5 text-[11.5px] text-slate-300">
-                  Latest plan: entry <span className="mono">{px(plan.entry)}</span>, stop <span className="mono">{px(plan.stop)}</span>. Learned: entry <span className="mono text-cyan-300">{px(advice.entry)}</span>, stop <span className="mono text-cyan-300">{px(advice.stop)}</span> ({advice.rrr}R). Not applied.
-                </div>
-              ) : null}
+      <div className="flex flex-wrap items-center gap-2.5">
+        <h1 className="flex items-center gap-2.5 text-[20px] font-semibold text-fg"><Puzzle className="h-[18px] w-[18px] text-cyan-300" />Strategy Agents</h1>
+        <Hint text="Each agent is one way of trading price action. The council picks the side; a live agent may be chosen for the plan, a suspended agent is recorded and measured only, never voted or chosen. The owner's pins stay live unless the breaker suspends them (a negative record over 30 setups); every other agent is moved between live and suspended by the agent policy Aether tunes (AGENT_POLICY_MODE)." />
+      </div>
+      <Cockpit id="strategy" beat={[agentsPoll, armPoll, learnPoll]} beatLabel="Strategy flow">
+        <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_260px]">
+          <Constellation stars={stars} armed={armIds} chosen={chosen} status={status} />
+          <div className="flex flex-row flex-wrap items-center justify-around gap-4 rounded-xl border border-white/8 bg-black/40 p-4 lg:flex-col lg:justify-center">
+            {armOn ? <ArmGauge armed={armIds.length} max={arm?.max ?? 3} mode={arm?.mode ?? "on"} auto={!armIds.length} /> : <ArmGauge armed={0} max={3} mode="off" auto={false} />}
+            <div className="grid grid-cols-2 gap-x-6 gap-y-4">
+              <Readout big k="LIVE" v={`${counts.live}/${counts.total}`} tone="ok" why="Live agents: may be chosen for the plan." />
+              <Readout big k="SUSP" v={String(counts.suspended + counts.shadow)} tone={counts.suspended + counts.shadow ? "late" : undefined} why="Suspended agents: recorded and measured only, never voted or chosen." />
+              <Readout big k="SETUPS" v={String(counts.setups)} why="Resolved setups across all agents." />
+              <Readout big k="BEST" v={counts.best ? fmtR(counts.best.meanR) : "—"} tone={counts.best && counts.best.meanR > 0 ? "ok" : undefined} why={counts.best ? `Best mean R per setup among agents with 30+ setups: ${counts.best.id} (${counts.best.setups} setups).` : "No agent has 30 setups yet."} />
             </div>
           </div>
-        )}
+        </div>
+        <Rail chips={drawers}>
+          <Readout k="CHOSEN" v={chosen ? shortName(chosen) : "—"} why="The agent whose plan the latest decision used." tone={chosen ? "ok" : undefined} />
+          <Readout k="STANCE" v={latest?.stance ?? "—"} why="The latest 15m decision's stance." />
+          <Readout k="HELD" v={String((s?.suspended_patterns ?? []).length)} why="Patterns held back by the breaker while their family trades on." />
+          <CouncilToggle arm={arm} onDone={() => setArmTick((t) => t + 1)} />
+        </Rail>
+      </Cockpit>
+
+      <Panel title="Registry" icon={<Puzzle className="h-3.5 w-3.5 text-cyan-300" />} poll={agentsPoll} live>
+        {phaseOf(agentsPoll) === "error" ? <PollError poll={agentsPoll} /> : loading ? <Skeleton rows={4} /> : <Registry agents={agents} chosen={chosen} arm={arm} reload={() => setArmTick((t) => t + 1)} />}
       </Panel>
+
+      <SwitchCard page="strategy" id="strategy-switches" title="Switches" />
+    </div>
+  );
+}
+
+/** The learner's walk-forward against the plan, and its pick per market condition. */
+function Learner({ wf, learning, plan, advice }: { wf: any; learning: any; plan: any; advice: any }) {
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-[12px] sm:grid-cols-3">
+        {[
+          ["Independent setups", `${wf.independent ?? 0} / ${wf.needs?.independent ?? "—"}`],
+          ["Pick better", String(wf.discovery?.pick_better ?? 0)],
+          ["Plan better", String(wf.discovery?.plan_better ?? 0)],
+          ["Mean difference", R(wf.discovery?.mean_diff)],
+          ["p-value", num(wf.discovery?.p_value) ? wf.discovery.p_value.toFixed(3) : "—"],
+          ["Held-out part", wf.holdout ? R(wf.holdout.mean_diff) : "—"]
+        ].map(([k, v]) => (
+          <div key={k}><div className="text-[11px] text-muted">{k}</div><div className="mono text-[14px] font-semibold text-slate-200">{v}</div></div>
+        ))}
+      </div>
+      <div>
+        <div className="eyebrow mb-2">Pick per market condition</div>
+        {(learning.learned?.contexts ?? []).length ? (
+          <div className="space-y-1">
+            {learning.learned.contexts.map((c: any) => (
+              <div key={c.context} className="flex items-center justify-between gap-3 text-[11.5px]">
+                <span className="text-slate-300">{contextText(c.context)}<span className="ml-1.5 text-[10px] text-muted">{c.n}</span></span>
+                <span className="mono text-slate-400">{armText(c.pick)}{c.gain ? <span className="ml-2" style={{ color: C.bull }}>{R(c.gain)}</span> : null}</span>
+              </div>
+            ))}
+          </div>
+        ) : <div className="text-[11px] text-muted">No market condition measured yet.</div>}
+        {plan && advice && !advice.keeps_plan ? (
+          <div className="glass-inner mt-3 p-2.5 text-[11.5px] text-slate-300">
+            Latest plan: entry <span className="mono">{px(plan.entry)}</span>, stop <span className="mono">{px(plan.stop)}</span>. Learned: entry <span className="mono text-cyan-300">{px(advice.entry)}</span>, stop <span className="mono text-cyan-300">{px(advice.stop)}</span> ({advice.rrr}R). Not applied.
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

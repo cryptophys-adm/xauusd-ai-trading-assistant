@@ -27,8 +27,10 @@
 // the mode's reward guard decides. TP1_KEY_ZONE_MODE itself is not read under smc_ict.
 //
 // KEY_LEVEL_SET: "all" (code default: today's set, byte for byte) | "record" (wrangler.jsonc: today's set in force, the
-// filtered set and a shadow arm recorded beside it) | "smc_ict" (the owner flips it: the filtered set everywhere).
-// smc_ict changes entries and targets in every mode: src/mode-shadow.mjs ruleVersionOf adds "+key_level_set:smc_ict".
+// filtered set and a shadow arm recorded beside it, and the Algo Labs TP1 stamped) | "smc_ict" (the owner flips it: the
+// filtered set everywhere) | "smc_ict_confluence" | "algo_labs" (today's set, TP1 at Algo Labs' targets: src/kls-algo-labs.mjs).
+// smc_ict changes entries and targets in every mode: src/mode-shadow.mjs ruleVersionOf adds "+key_level_set:smc_ict";
+// algo_labs changes TP1 in every mode and adds "+key_level_set:algo_labs".
 
 import { smcBars, analyzeBars, SMC_TOOLKIT } from "./smc-structure.mjs";
 import { replayStance } from "./mss-witness.mjs";
@@ -37,9 +39,13 @@ import { zoneTouches, freshnessOf, ZONE_RULES } from "./zone-types.mjs";
 export const KEY_LEVEL_SET_VERSION = "cryptophys.key-level-set.v1";
 // "smc_ict_confluence" (owner 2026-12-04, "key level filter baru ini menjadi zona bagi decision/signal/omega/position"):
 // the Key Level Agent's candidates that meet the SMC/ICT set, as the engine's zones (src/key-level-confluence.mjs).
-export const KEY_LEVEL_SET_MODES = Object.freeze(["all", "record", "smc_ict", "smc_ict_confluence"]);
+// "algo_labs" (owner 2026-12-12 via the orchestrator drill, "Bangun, langsung bisa on"; src/kls-algo-labs.mjs): today's set
+// in force ("all"), only TP1 taken at the nearest Algo Labs target confluence or zone edge in [TP1_MIN_R, 3R]. It is not a
+// filtered set: klsInForce stays false for it.
+export const KEY_LEVEL_SET_MODES = Object.freeze(["all", "record", "smc_ict", "smc_ict_confluence", "algo_labs"]);
 export const KEY_LEVEL_SET_RULE_TOKEN = "key_level_set:smc_ict";
 export const KEY_LEVEL_SET_CONFLUENCE_RULE_TOKEN = "key_level_set:smc_ict_confluence";
+export const KEY_LEVEL_SET_ALGO_LABS_RULE_TOKEN = "key_level_set:algo_labs";
 /** Pure: is a filtered set in force (smc_ict or smc_ict_confluence: TP1 by D2, TP1-KZ not read)? */
 export const klsInForce = (mode) => mode === "smc_ict" || mode === "smc_ict_confluence";
 export const KEY_LEVEL_SET_RULES = Object.freeze({
@@ -57,15 +63,15 @@ const BASIS_WORD = Object.freeze({ ob: "order block", breaker: "breaker", fvg: "
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
 const r2 = (v) => Math.round(v * 100) / 100;
 
-/** KEY_LEVEL_SET: "all" unless "record", "smc_ict" or "smc_ict_confluence". */
+/** KEY_LEVEL_SET: "all" unless "record", "smc_ict", "smc_ict_confluence" or "algo_labs". */
 export function keyLevelSetMode(env) {
   const v = String(env?.KEY_LEVEL_SET ?? "").trim().toLowerCase();
   return KEY_LEVEL_SET_MODES.includes(v) ? v : "all";
 }
-/** The rule version's token (src/mode-shadow.mjs): only while a filtered set is in force, one token per set. */
+/** The rule version's token (src/mode-shadow.mjs): only while a filtered set or the Algo Labs TP1 is in force, one token each. */
 export const keyLevelSetRuleToken = (env) => {
   const m = keyLevelSetMode(env);
-  return m === "smc_ict" ? KEY_LEVEL_SET_RULE_TOKEN : m === "smc_ict_confluence" ? KEY_LEVEL_SET_CONFLUENCE_RULE_TOKEN : null;
+  return m === "smc_ict" ? KEY_LEVEL_SET_RULE_TOKEN : m === "smc_ict_confluence" ? KEY_LEVEL_SET_CONFLUENCE_RULE_TOKEN : m === "algo_labs" ? KEY_LEVEL_SET_ALGO_LABS_RULE_TOKEN : null;
 };
 
 const overlapShare = (a, b) => {
@@ -280,8 +286,10 @@ export function overlayChecks(live, shadow) {
   return { long: side(live.long, shadow.long), short: side(live.short, shadow.short) };
 }
 
-export function keyLevelSetRecord({ mode, summary = null, plan = null, quorum = null, stance = "WAIT", checks = null, shadowChecks: rawShadow = null, thresholds = {}, confluence = null } = {}) {
-  const out = { version: KEY_LEVEL_SET_VERSION, mode, ...(summary ? { counts: summary.counts, by_tf_basis: summary.by_tf_basis, liquidity_kinds: summary.liquidity_kinds } : {}), ...(mode === "smc_ict_confluence" && isNum(confluence?.zones) ? { confluence_zones: confluence.zones } : {}) };
+export function keyLevelSetRecord({ mode, summary = null, plan = null, quorum = null, stance = "WAIT", checks = null, shadowChecks: rawShadow = null, thresholds = {}, confluence = null, algoLabs = null } = {}) {
+  const out = { version: KEY_LEVEL_SET_VERSION, mode, ...(summary ? { counts: summary.counts, by_tf_basis: summary.by_tf_basis, liquidity_kinds: summary.liquidity_kinds } : {}), ...(mode === "smc_ict_confluence" && isNum(confluence?.zones) ? { confluence_zones: confluence.zones } : {}),
+    // KEY_LEVEL_SET record and algo_labs (src/kls-algo-labs.mjs klsAlRecord): the Algo Labs TP1 per side, R and ATR only.
+    ...((mode === "record" || mode === "algo_labs") && algoLabs ? { algo_labs: algoLabs } : {}) };
   if (mode !== "record") return out;
   const live = checks ? replayStance(quorum, checks, thresholds) : null;
   // A shadow arm over the live checks (overlayChecks): the checks assess adds after guardrailsFor count in every arm.

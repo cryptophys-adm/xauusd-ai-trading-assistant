@@ -153,7 +153,7 @@ test("MR1-7 the 404 and empty states say \"no data yet\" with no number", { skip
   }
 });
 
-test("MR1-8 the rollback: per role and provider, the condition that fired in words, the re-arm hint with its #/switches link, a cleared one re-armed", { skip: NO_UI_DEPS }, async () => {
+test("MR1-8 the rollback: per role and provider, the condition that fired in words, the re-arm hint with its Model Lab Setup link, a cleared one re-armed", { skip: NO_UI_DEPS }, async () => {
   const html = await card(F["breaker-rollback.json"]);
   clean(html);
   const t = text(html);
@@ -161,7 +161,7 @@ test("MR1-8 the rollback: per role and provider, the condition that fired in wor
   assert.ok(t.includes("Beam rolled back for war_room_conclusion: timeouts 2.6% over 24 h, over 2%"), "timeouts fired for Beam");
   assert.ok(t.includes("Beam re-armed after its rollback at 27 Nov 21:40 UTC · 04:40 GMT+7"), "cleared: armed, not red");
   assert.ok(t.includes("Re-arms when the owner turns ROUTER_DECISION off and on again."));
-  assert.match(html, /Re-arms when the owner turns ROUTER_DECISION off and on again\.<\/span><a href="\/#\/switches"/);
+  assert.match(html, /Re-arms when the owner turns ROUTER_DECISION off and on again\.<\/span><a href="\/#\/model\/setup"/);
   assert.ok(t.includes("Claude's breaker: rate limited · since 07:52 UTC · 14:52 GMT+7, until 08:52 UTC · 15:52 GMT+7"));
   const detail = text(await card(F["breaker-rollback.json"], 200, { open: "decision_council" }));
   assert.ok(detail.includes("Validity under 95% 93.1% · fired") && detail.includes("Timeouts over 2% 0% · not fired"), "which condition fired");

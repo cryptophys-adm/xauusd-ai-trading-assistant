@@ -1,10 +1,14 @@
 import { useState } from "react";
-import { Activity, BookOpenCheck, Brain, Cpu, Database, ScrollText, ShieldAlert, Sparkles, Scale, Sliders } from "lucide-react";
-import { Badge, Empty, Hint, Kpi, Panel, Skeleton } from "../components/ui";
+import { Activity, Brain, ScrollText, ShieldAlert, Sparkles, Scale, Sliders } from "lucide-react";
+import { Badge, Empty, Hint, Panel, Skeleton } from "../components/ui";
+import { Bezel, Cockpit, DrawerChip, Rail, Readout, toneFill } from "../components/Cockpit";
+import { AetherField, BudgetRing } from "../components/AetherField";
+import { aetherStatusOf, fieldOf, syncOf } from "../lib/aetherCockpit";
+import { WITNESS_WORD } from "../lib/gating";
+import SwitchCard from "../components/SwitchCard";
 import { get } from "../lib/api";
 import { usePoll } from "../lib/usePoll";
 import { ago } from "../lib/format";
-import { T } from "../lib/tokens";
 
 /**
  * Aether, the Knowledge Guardian (owner 2026-11-09: its own page at nexus.cryptophys.work/aether,
@@ -116,7 +120,8 @@ function Weighting({ reports }: { reports: any[] }) {
 
 // The B-11 starting set is read from the AI Worker (GET /api/weighting/engine default_weights; owner 2026-11-13:
 // the page no longer keeps its own copy).
-const WITNESS_LABEL: Record<string, string> = { D1: "Daily room", H4: "4H room", H1: "1H room", M15: "15m room", NEWS: "News", MACRO: "Macro room", STRATEGY: "Strategy", KEY_LEVELS: "Key levels", REGIME: "Regime", TREND_TF: "Trend TF", MACRO_DRIVERS: "Macro drivers", SESSION: "Session", CALENDAR: "Calendar", STRATEGY_AGENTS: "Strategy agents" };
+// One witness vocabulary with Gating (lib/gating.ts), the key itself for one it does not know yet: never a blank row.
+const witnessLabel = (k: string) => WITNESS_WORD[k] ?? k;
 const SOURCE_TEXT: Record<string, string> = { auto_tuned: "Auto-tuned", default: "Default", base: "Base (weighting off)" };
 
 /**
@@ -150,7 +155,7 @@ function WitnessWeights({ reports, reference }: { reports: any[]; reference: Rec
                 const d = w == null || B11[k] == null ? null : w - B11[k];
                 return (
                   <div key={k} className="grid grid-cols-[110px_1fr_52px_60px] items-center gap-2 py-0.5 text-[11px]">
-                    <span className="truncate text-slate-400">{WITNESS_LABEL[k]}</span>
+                    <span className="truncate text-slate-400">{witnessLabel(k)}</span>
                     <div className="relative h-1.5 w-full rounded-full bg-white/5">
                       <div className="h-1.5 rounded-full bg-cyan-400/70" style={{ width: `${w == null ? 0 : Math.max(2, Math.round((w / max) * 100))}%` }} />
                       <div className="absolute -top-0.5 h-2.5 w-px bg-amber-300/80" style={{ left: `${Math.round((B11[k] / max) * 100)}%` }} title={`Default ${pct(B11[k])}`} />
@@ -571,45 +576,74 @@ function Canon({ c, doctrine }: { c: any; doctrine?: any }) {
 }
 
 export default function Aether() {
-  const { data, error, loading } = usePoll(() => get("/api/aether/overview"), 120_000);
-  const { data: status } = usePoll(() => get("/api/aether/status"), 120_000);
-  const { data: analytics } = usePoll(() => get("/api/aether/nexus-analytics"), 60_000);
-  const { data: tuning } = usePoll(() => get("/api/weighting/engine"), 300_000);
-  const { data: latest } = usePoll(() => get("/api/engine/decisions?limit=1"), 120_000);
+  const overviewPoll = usePoll(() => get("/api/aether/overview"), 120_000);
+  const statusPoll = usePoll(() => get("/api/aether/status"), 120_000);
+  const analyticsPoll = usePoll(() => get("/api/aether/nexus-analytics"), 60_000);
+  const tuningPoll = usePoll(() => get("/api/weighting/engine"), 300_000);
+  const latestPoll = usePoll(() => get("/api/engine/decisions?limit=1"), 120_000);
+  const { data, error, loading } = overviewPoll;
+  const { data: status } = statusPoll, { data: analytics } = analyticsPoll, { data: tuning } = tuningPoll, { data: latest } = latestPoll;
   const d0 = (latest as any)?.decisions?.[0] ?? null;
   const guard = d0 ? { quorum_min: d0.rules?.quorum_min ?? null, mode: d0.trading_mode ?? null } : null;
   const o = data as any;
+  // The switch card is the second child of the page root in both states, so the overview's first answer does not
+  // remount it (owner 2026-12-11: every switch on its page's card; 2 rows, so a card).
+  const switches = <SwitchCard page="aether" id="aether-switches" title="Switches" />;
   if (!o) return (
     <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">
       <Panel title="Aether" icon={<Brain className="h-3.5 w-3.5" />}>
         {loading && !error ? <Skeleton rows={4} /> : <Empty>Aether unavailable ({error ?? "no answer"}).</Empty>}
       </Panel>
+      {switches}
     </div>
   );
   const charts = Object.entries(o.cards || {}) as [string, any][];
   const totalCards = charts.reduce((s, [, v]) => s + (v?.cards ?? 0), 0);
   const ai = o.ai || {};
+  const field = fieldOf(o);
+  const sync = syncOf(o.sync, (status as any)?.aether?.sync);
+  const st = aetherStatusOf(o, sync, field);
+  const fid = (analytics as any)?.disparity?.execution_fidelity_score;
+  const pendingKnow = (o.knowledge?.counts ?? {}).pending ?? 0;
   return (
     <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">
-      <Panel title="Aether" icon={<Brain className="h-3.5 w-3.5" />} hint="Knowledge guardian: keeps the canon, stores decision cards, audits compliance and weighting. Never changes a decision."
-        right={<Badge tone="plain">updated {ago(o.generated_at)}</Badge>}>
-        {null}
-      </Panel>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Decision cards" value={String(totalCards)} sub={charts.map(([k, v]) => `${TF_LABEL[k] ?? k} ${v.cards}`).join(" · ") || "none yet"} icon={<Database className="h-3 w-3" />} />
-        <Kpi label="Ingested 24h" value={String(o.ingest?.last_24h?.accepted ?? 0)} sub={`${o.ingest?.last_24h?.rejected ?? 0} refused · ${o.ingest?.last_24h?.calls ?? 0} calls`} icon={<BookOpenCheck className="h-3 w-3" />} />
-        <Kpi label="AI budget" value={`${ai.used_today ?? 0}/${ai.daily_limit ?? 0}`} sub="today" color={ai.used_today >= ai.daily_limit ? T.fault : undefined} icon={<Cpu className="h-3 w-3" />} />
-        <Kpi label="Vector index" value={o.indexes?.canon?.indexed ? "in sync" : "pending"} sub={`${o.indexes?.canon?.vectors ?? 0} canon vectors · ${o.indexes?.market?.pending_cards ?? 0} cards to embed`} color={o.indexes?.canon?.indexed ? T.ok : T.late} icon={<Brain className="h-3 w-3" />} />
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="flex items-center gap-2.5 text-[20px] font-semibold text-fg"><Brain className="h-[18px] w-[18px] text-violet-300" />Aether</h1>
+          <Hint text="Knowledge guardian: keeps the canon, stores decision cards, audits compliance and weighting. Never changes a decision." />
+          <span className="mono ml-auto text-[11px] text-slate-500" title={`Overview generated ${o.generated_at ?? "—"}`}>{ago(o.generated_at)}</span>
+        </div>
+        <Cockpit id="aether" beat={[overviewPoll, statusPoll, analyticsPoll, tuningPoll, latestPoll]} beatLabel="Aether flow">
+          <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_260px]">
+            <AetherField f={field} status={st} />
+            <Bezel label="Budget" className="flex flex-col justify-center gap-4 p-3">
+              <BudgetRing used={ai.used_today ?? null} limit={ai.daily_limit ?? null} />
+              <div className="grid grid-cols-2 gap-3">
+                <Readout big k="CARDS" v={String(totalCards)} why={charts.map(([k, v]) => `${TF_LABEL[k] ?? k} ${v.cards}`).join(" · ") || "No decision card yet."} />
+                <Readout big k="IN 24H" v={String(o.ingest?.last_24h?.accepted ?? 0)} why={`Ingested in 24h: ${o.ingest?.last_24h?.accepted ?? 0} accepted, ${o.ingest?.last_24h?.rejected ?? 0} refused, ${o.ingest?.last_24h?.calls ?? 0} calls.`} />
+              </div>
+            </Bezel>
+          </div>
+          <Rail chips={<>
+            <DrawerChip label="Execution" group="aether" icon={<Sliders className="h-3 w-3" />}><NexusAnalyticsBridge analytics={analytics} guard={guard} /></DrawerChip>
+            <DrawerChip label="Sync" group="aether" icon={<Activity className="h-3 w-3" />}><Sync aether={o.sync} worker={(status as any)?.aether?.sync} /></DrawerChip>
+            <DrawerChip label="Weights" group="aether" icon={<Scale className="h-3 w-3" />}><div className="flex flex-col gap-4"><WitnessWeights reports={o.weighting || []} reference={(tuning as any)?.default_weights ?? null} /><Weighting reports={o.weighting || []} /></div></DrawerChip>
+            <DrawerChip label="Compliance" group="aether" icon={<ShieldAlert className="h-3 w-3" />}><Guardian g={o.guardian} /></DrawerChip>
+            <DrawerChip label="Knowledge" group="aether" icon={<Sparkles className="h-3 w-3" />}><Knowledge k={o.knowledge} /></DrawerChip>
+            <DrawerChip label="Canon" group="aether" icon={<ScrollText className="h-3 w-3" />}><Canon c={o.canon} doctrine={o.doctrine} /></DrawerChip>
+          </>}>
+            <span className="inline-flex items-center gap-1.5" data-aether-sync={sync.length} title={sync.map((x) => `${checkLabel(x.key)}: ${x.status}`).join("\n") || "No sync status yet."}>
+              <span className="mono text-[10.5px] tracking-wider text-slate-500">SYNC</span>
+              {sync.length ? sync.map((x) => <span key={x.key} className="inline-block h-2 w-2 rounded-full" style={{ background: toneFill(x.tone), boxShadow: `0 0 5px ${toneFill(x.tone)}` }} />) : <span className="mono text-[12px] text-slate-500">—</span>}
+            </span>
+            <Readout k="INDEX" v={o.indexes?.canon?.indexed ? "SYNC" : "PEND"} tone={o.indexes?.canon?.indexed ? "ok" : "late"} why={`${o.indexes?.canon?.vectors ?? 0} canon vectors · ${o.indexes?.market?.pending_cards ?? 0} cards to embed.`} />
+            <Readout k="FIDELITY" v={fid == null ? "—" : `${Math.round(fid * 100)}%`} why="Execution fidelity from the Nexus analytics bridge (measured or nothing)." />
+            <Readout k="QUORUM" v={guard?.quorum_min != null ? `>${pct(guard.quorum_min)}` : "—"} why={`The latest decision's quorum floor${guard?.mode ? ` (${guard.mode})` : ""}.`} />
+            <Readout k="PROPOSALS" v={String(pendingKnow)} tone={pendingKnow ? "late" : undefined} why="Knowledge proposals waiting for review in the Console." />
+          </Rail>
+        </Cockpit>
       </div>
-      <NexusAnalyticsBridge analytics={analytics} guard={guard} />
-      <Sync aether={o.sync} worker={(status as any)?.aether?.sync} />
-      <WitnessWeights reports={o.weighting || []} reference={(tuning as any)?.default_weights ?? null} />
-      <Weighting reports={o.weighting || []} />
-      <div className="grid gap-4 xl:grid-cols-2">
-        <Guardian g={o.guardian} />
-        <Knowledge k={o.knowledge} />
-      </div>
-      <Canon c={o.canon} doctrine={o.doctrine} />
+      {switches}
     </div>
   );
 }

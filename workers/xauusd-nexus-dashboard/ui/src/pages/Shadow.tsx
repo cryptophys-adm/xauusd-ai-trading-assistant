@@ -1,12 +1,16 @@
-import { useState } from "react";
-import { FlaskConical, GitPullRequest, Activity, BarChart2, Zap, ShieldCheck } from "lucide-react";
-import { Badge, Empty, Hint, Panel, PollError, Skeleton, phaseOf } from "../components/ui";
+import { FlaskConical, Activity, Zap, ShieldCheck } from "lucide-react";
+import { Badge, Empty, Hint, Panel, PollError, PollStrip, Skeleton, phaseOf } from "../components/ui";
+import { Cockpit, DrawerChip, Rail, Readout } from "../components/Cockpit";
+import { AccuracyPairs, PairedLanes } from "../components/ShadowInstruments";
+import { lanesOf, shadowStatusOf, shadowSummaryOf } from "../lib/shadowCockpit";
+import SwitchCard from "../components/SwitchCard";
 import { get } from "../lib/api";
 import { usePoll } from "../lib/usePoll";
 
 const p = (x?: number | null) => (x == null ? "n/a" : `${Math.round(x * 1000) / 10}%`);
 const stuck = (s: any) => ["d_enc", "b_enc", "subtype"].map((f) => `${f} ${s?.[f]?.episodes ?? "?"}`).join(", ");
-const yes = (b: unknown) => (b === true ? <span className="font-semibold text-ok">PASS</span> : b === false ? <span className="font-semibold text-fault">FAIL</span> : <span className="text-slate-500">{String(b)}</span>);
+// A criterion the reader has not decided yet (null while collecting) reads "pending", never the word "null".
+const yes = (b: unknown) => (b === true ? <span className="font-semibold text-ok">PASS</span> : b === false ? <span className="font-semibold text-fault">FAIL</span> : <span className="text-slate-500">{b == null ? "pending" : String(b)}</span>);
 
 const pointTone = (pt: any) => (
   pt.status === "stopped" ? "text-slate-500" :
@@ -211,210 +215,154 @@ export default function Shadow() {
   const poll = usePoll(() => get("/api/shadow-versions"), 300_000);
   const { data } = poll;
   const phase = phaseOf(poll);
-  const families: any[] = (data as any)?.families ?? [];
-  // Review of #520: without a good read the KPI cards show "—", never 0 or "None yet" above the error box.
+  const body = data as any;
+  const families: any[] = body?.families ?? [];
+  // Review of #520: without a good read the readouts show "—", never 0 above the error box.
   const known = data != null;
-  const kpi = (n: number) => (known ? n : "—");
-
-  // Aggregated Shadow Telemetry
-  let totalCandidates = 0;
-  let promotionReadyCount = 0;
-  let collectingCount = 0;
-  let totalBarsEvaluated = 0;
-
-  for (const f of families) {
-    totalBarsEvaluated = Math.max(totalBarsEvaluated, f.control?.outputs || 0);
-    for (const c of f.candidates || []) {
-      totalCandidates++;
-      if (c.verdict?.startsWith("better_than_active")) promotionReadyCount++;
-      else if (c.verdict === "collecting") collectingCount++;
-    }
-  }
-
+  const sum = shadowSummaryOf(families);
+  const lanes = lanesOf(families);
+  const kpi = (n: number) => (known ? String(n) : "—");
   return (
     <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">
-      {/* Header Panel */}
-      <Panel
-        title="Shadow testing"
-        icon={<FlaskConical className="h-4 w-4 text-violet-300" />}
-        hint="Candidates run beside the active version on the same closed bars. Parameters promote via PR; notes promote automatically."
-        poll={poll} live
-      >
-        {null}
-      </Panel>
+      <div className="flex flex-wrap items-center gap-2.5">
+        <h1 className="flex items-center gap-2.5 text-[20px] font-semibold text-fg"><FlaskConical className="h-[18px] w-[18px] text-violet-300" />Shadow testing</h1>
+        <Hint text="Candidates run beside the active version on the same closed bars. Parameters promote via PR; notes promote automatically." />
+      </div>
+      {phase === "error" ? <Panel><PollError poll={poll} /></Panel> : phase === "loading" ? <Panel><Skeleton rows={6} /></Panel> : (
+        <Cockpit id="shadow" beat={[poll]} beatLabel="Shadow flow">
+          <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_260px]">
+            <PairedLanes lanes={lanes} status={shadowStatusOf(sum)} />
+            <AccuracyPairs lanes={lanes} />
+          </div>
+          <Rail chips={<>
+            {families.map((f) => <DrawerChip key={f.name} label={f.name.split(" (")[0]} group="shadow"><FamilyPanel f={f} /></DrawerChip>)}
+            <DrawerChip label="Tuning grid" group="shadow" icon={<Zap className="h-3 w-3" />}><TuningGrid /></DrawerChip>
+          </>}>
+            <Readout k="CAND" v={kpi(sum.candidates)} why={`${sum.candidates} candidates in ${families.length} families.`} />
+            <Readout k="READY" v={kpi(sum.ready)} tone={sum.ready ? "ok" : undefined} why="Better than active: p < 0.05 and a holdout no worse." />
+            <Readout k="COLLECT" v={kpi(sum.collecting)} tone={sum.collecting ? "late" : undefined} why={`Still collecting: at least ${body?.min_sample ?? "—"} paired bars before a verdict.`} />
+            <Readout k="BARS" v={kpi(sum.bars)} why={`H1 closed bars evaluated over ${body?.window_days ?? "—"} days.`} />
+            <Readout k="HOLDOUT" v={body?.holdout_bars != null ? String(body.holdout_bars) : "—"} why="Bars each candidate must hold out, no worse than active, after discovery." />
+            <PollStrip poll={poll} live className="mb-0" />
+          </Rail>
+        </Cockpit>
+      )}
+      <SwitchCard page="shadow" id="shadow-switches" title="Switches" />
+    </div>
+  );
+}
 
-      {/* KPI Overview Cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="glass p-3 sm:p-4">
-          <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted">
-            <FlaskConical className="h-3.5 w-3.5 text-ghost" />
-            <span>Candidates</span>
-          </div>
-          <div className="mono mt-2 text-[22px] font-extrabold text-fg sm:text-[26px]">
-            {kpi(totalCandidates)}
-          </div>
-          <div className="mt-1 text-[11px] text-slate-500">{known ? `${families.length} families` : "—"}</div>
-        </div>
-
-        <div className="glass p-3 sm:p-4">
-          <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted">
-            <GitPullRequest className="h-3.5 w-3.5 text-ok" />
-            <span>Ready</span>
-          </div>
-          <div className="mono mt-2 text-[22px] font-extrabold text-fg sm:text-[26px]">
-            {kpi(promotionReadyCount)}
-          </div>
-          <div className="mt-1 text-[11px] text-slate-500">{!known ? "—" : promotionReadyCount ? "p < 0.05 + holdout" : "None yet"}</div>
-        </div>
-
-        <div className="glass p-3 sm:p-4">
-          <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted">
-            <Activity className="h-3.5 w-3.5 text-late" />
-            <span>Collecting</span>
-          </div>
-          <div className="mono mt-2 text-[22px] font-extrabold text-fg sm:text-[26px]">
-            {kpi(collectingCount)}
-          </div>
-          <div className="mt-1 text-[11px] text-slate-500">&ge; 50 pairs</div>
-        </div>
-
-        <div className="glass p-3 sm:p-4">
-          <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted">
-            <BarChart2 className="h-3.5 w-3.5 text-cyan-400" />
-            <span>Bars evaluated</span>
-          </div>
-          <div className="mono mt-2 text-[22px] font-extrabold text-fg sm:text-[26px]">
-            {kpi(totalBarsEvaluated)}
-          </div>
-          <div className="mt-1 text-[11px] text-slate-500">H1 closed bars</div>
-        </div>
+function FamilyPanel({ f }: { f: any }) {
+  const c = f.control;
+  return (
+    <Panel
+      key={f.name}
+      title={f.name.toUpperCase()}
+      right={<Badge tone="slate">Active: {c.id}</Badge>}
+    >
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-[12px] text-slate-400">
+        <span>
+          Control <strong className="text-slate-200">{c.id}</strong>: {c.outputs} outputs · local match{" "}
+          <strong className="text-ok">{c.matches_approved_local_records.agree}</strong>/{c.matches_approved_local_records.compared}
+        </span>
+        <span className="mono text-[11px]">Accuracy: {p(c.scored?.accuracy)} · Directional: {p(c.scored?.directional?.hit_rate)}</span>
       </div>
 
-      {/* Dynamic Parameter Tuning Grid */}
-      <TuningGrid />
-
-      {phase === "error" ? (
-        <Panel><PollError poll={poll} /></Panel>
-      ) : phase === "loading" ? (
-        <Panel><Skeleton rows={6} /></Panel>
-      ) : !families.length ? (
-        <Panel><Empty>No data yet.</Empty></Panel>
-      ) : (
-        families.map((f) => {
-          const c = f.control;
-          return (
-            <Panel
-              key={f.name}
-              title={f.name.toUpperCase()}
-              right={<Badge tone="slate">Active: {c.id}</Badge>}
-            >
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-[12px] text-slate-400">
-                <span>
-                  Control <strong className="text-slate-200">{c.id}</strong>: {c.outputs} outputs · local match{" "}
-                  <strong className="text-ok">{c.matches_approved_local_records.agree}</strong>/{c.matches_approved_local_records.compared}
-                </span>
-                <span className="mono text-[11px]">Accuracy: {p(c.scored?.accuracy)} · Directional: {p(c.scored?.directional?.hit_rate)}</span>
-              </div>
-
-              {/* Tabular Candidate Comparison */}
-              <div className="table-wrap">
-                <table className="tbl">
-                  <thead>
-                    <tr>
-                      <th>Candidate</th>
-                      <th>Bars</th>
-                      <th>Accuracy</th>
-                      <th>Head-to-head</th>
-                      <th>Holm p</th>
-                      <th>Holdout</th>
-                      <th>Stuck</th>
-                      <th>Verdict</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {/* Control Row */}
-                    <tr className="bg-white/2">
-                      <td>
-                        <div className="font-semibold text-slate-200 flex items-center gap-1.5">
-                          <span>{c.id}</span>
-                          <Badge tone="slate">ACTIVE</Badge>
-                        </div>
-                      </td>
-                      <td className="mono">{c.scored?.n ?? 0}</td>
-                      <td className="mono text-slate-300">{p(c.scored?.accuracy)}</td>
-                      <td className="text-slate-500 text-[11px]">—</td>
-                      <td className="mono text-slate-500">—</td>
-                      <td className="mono text-slate-500">—</td>
-                      <td className="mono text-[11px] text-slate-400">{c.stuck ? stuck(c.stuck) : "None"}</td>
-                      <td>{verdictBadge("control")}</td>
-                    </tr>
-
-                    {/* Candidate Rows */}
-                    {!f.candidates.length ? (
-                      <tr><td colSpan={8} className="py-4 text-center text-slate-500">No candidates.</td></tr>
-                    ) : (
-                      f.candidates.map((k: any) => (
-                        <tr key={k.id} className="border-t border-white/5">
-                          <td>
-                            <div className="font-semibold text-slate-200">{k.id}</div>
-                            <div className="text-[11px] text-slate-400 mt-0.5">{k.change}</div>
-                            {k.origin?.source === "aether" && (
-                              <div className="mt-1 text-[10px] text-violet-300 flex items-center gap-1">
-                                <Zap className="h-3 w-3" />
-                                <span>Aether: {k.origin.hypothesis ?? k.origin.item_id}</span>
-                              </div>
-                            )}
-                          </td>
-                          <td className="mono text-slate-300">
-                            <div>{k.scored?.n ?? 0} bars</div>
-                            <div className="text-[10px] text-amber-200">{k.differing_stances} diff</div>
-                          </td>
-                          <td>
-                            <div className="mono font-bold text-slate-200">{p(k.scored?.accuracy)}</div>
-                            <div className="text-[10px] text-slate-400">Dir: {p(k.scored?.directional?.hit_rate)}</div>
-                          </td>
-                          <td className="w-[200px]">
-                            <HeadToHeadGraph
-                              candidateBetter={k.paired?.candidate_better ?? 0}
-                              controlBetter={k.paired?.control_better ?? 0}
-                              candidateName={k.id}
-                              controlName={c.id}
-                            />
-                          </td>
-                          <td className="mono">
-                            <div className={k.paired?.p_value != null && k.paired.p_value < 0.05 ? "text-ok font-bold" : "text-slate-400"}>
-                              p = {k.discovery?.p_holm ?? k.paired?.p_value ?? "n/a"}
-                            </div>
-                            <div className="text-[10px] text-slate-500">Sign test {yes(k.criteria?.higher_outcome_score)}</div>
-                          </td>
-                          <td className="mono">
-                            <div>{k.holdout?.bars ?? 0}/{k.holdout?.required_bars ?? "?"} bars</div>
-                            <div className="text-[10px]">{yes(k.criteria?.holdout_no_worse)}</div>
-                          </td>
-                          <td className="mono text-[11px]">{yes(k.criteria?.no_new_stuck_states)}</td>
-                          <td>{verdictBadge(k.verdict)}</td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Retired Candidate Audit Trail */}
-              {!!f.retired?.length && (
-                <div className="mt-3 border-t border-white/5 pt-2 text-[11px] text-slate-500">
-                  <span className="font-semibold text-slate-400">Retired: </span>
-                  {f.retired.map((r: any) => (
-                    <span key={r.id} className="mr-3">
-                      <span className="mono">{r.id}</span> ({r.reason}, {r.retired_on})
-                    </span>
-                  ))}
+      {/* Tabular Candidate Comparison */}
+      <div className="table-wrap">
+        <table className="tbl">
+          <thead>
+            <tr>
+              <th>Candidate</th>
+              <th>Bars</th>
+              <th>Accuracy</th>
+              <th>Head-to-head</th>
+              <th>Holm p</th>
+              <th>Holdout</th>
+              <th>Stuck</th>
+              <th>Verdict</th>
+            </tr>
+          </thead>
+          <tbody>
+            {/* Control Row */}
+            <tr className="bg-white/2">
+              <td>
+                <div className="font-semibold text-slate-200 flex items-center gap-1.5">
+                  <span>{c.id}</span>
+                  <Badge tone="slate">ACTIVE</Badge>
                 </div>
-              )}
-            </Panel>
-          );
-        })
+              </td>
+              <td className="mono">{c.scored?.n ?? 0}</td>
+              <td className="mono text-slate-300">{p(c.scored?.accuracy)}</td>
+              <td className="text-slate-500 text-[11px]">—</td>
+              <td className="mono text-slate-500">—</td>
+              <td className="mono text-slate-500">—</td>
+              <td className="mono text-[11px] text-slate-400">{c.stuck ? stuck(c.stuck) : "None"}</td>
+              <td>{verdictBadge("control")}</td>
+            </tr>
+
+            {/* Candidate Rows */}
+            {!f.candidates.length ? (
+              <tr><td colSpan={8} className="py-4 text-center text-slate-500">No candidates.</td></tr>
+            ) : (
+              f.candidates.map((k: any) => (
+                <tr key={k.id} className="border-t border-white/5">
+                  <td>
+                    <div className="font-semibold text-slate-200">{k.id}</div>
+                    <div className="text-[11px] text-slate-400 mt-0.5">{k.change}</div>
+                    {k.origin?.source === "aether" && (
+                      <div className="mt-1 text-[10px] text-violet-300 flex items-center gap-1">
+                        <Zap className="h-3 w-3" />
+                        <span>Aether: {k.origin.hypothesis ?? k.origin.item_id}</span>
+                      </div>
+                    )}
+                  </td>
+                  <td className="mono text-slate-300">
+                    <div>{k.scored?.n ?? 0} bars</div>
+                    <div className="text-[10px] text-amber-200">{k.differing_stances} diff</div>
+                  </td>
+                  <td>
+                    <div className="mono font-bold text-slate-200">{p(k.scored?.accuracy)}</div>
+                    <div className="text-[10px] text-slate-400">Dir: {p(k.scored?.directional?.hit_rate)}</div>
+                  </td>
+                  <td className="w-[200px]">
+                    <HeadToHeadGraph
+                      candidateBetter={k.paired?.candidate_better ?? 0}
+                      controlBetter={k.paired?.control_better ?? 0}
+                      candidateName={k.id}
+                      controlName={c.id}
+                    />
+                  </td>
+                  <td className="mono">
+                    <div className={k.paired?.p_value != null && k.paired.p_value < 0.05 ? "text-ok font-bold" : "text-slate-400"}>
+                      p = {k.discovery?.p_holm ?? k.paired?.p_value ?? "n/a"}
+                    </div>
+                    <div className="text-[10px] text-slate-500">Sign test {yes(k.criteria?.higher_outcome_score)}</div>
+                  </td>
+                  <td className="mono">
+                    <div>{k.holdout?.bars ?? 0}/{k.holdout?.required_bars ?? "?"} bars</div>
+                    <div className="text-[10px]">{yes(k.criteria?.holdout_no_worse)}</div>
+                  </td>
+                  <td className="mono text-[11px]">{yes(k.criteria?.no_new_stuck_states)}</td>
+                  <td>{verdictBadge(k.verdict)}</td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Retired Candidate Audit Trail */}
+      {!!f.retired?.length && (
+        <div className="mt-3 border-t border-white/5 pt-2 text-[11px] text-slate-500">
+          <span className="font-semibold text-slate-400">Retired: </span>
+          {f.retired.map((r: any) => (
+            <span key={r.id} className="mr-3">
+              <span className="mono">{r.id}</span> ({r.reason}, {r.retired_on})
+            </span>
+          ))}
+        </div>
       )}
-    </div>
+    </Panel>
   );
 }

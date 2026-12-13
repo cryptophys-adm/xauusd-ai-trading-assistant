@@ -36,10 +36,10 @@ const SAMPLE = () => fx("nexus-n3/decision-parts-sample");
 const JOINED = () => fx("nexus-n3/decision-parts-joined");
 const VIEWS = () => ({ patterns: fx("nexus-intel/chart-patterns"), harmonics: fx("nexus-harmonics/harmonics"), orb: fx("nexus-intel/orb") });
 
-test("N3-1 the routes and the menu: Fundamental › Analysis second, Technical › Analysis first", { skip: NO_UI_DEPS }, async () => {
+test("N3-1 the routes and the menu: Fundamental › Analysis third (NO1), Technical › Analysis first", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
   const g = Object.fromEntries(u.NAV_GROUPS.map((x) => [x.title, x.items.map((i) => i.key)]));
-  assert.deepEqual(g.Fundamental, ["news", "fundamental-analysis", "calendar", "correlations"]);
+  assert.deepEqual(g.Fundamental, ["calendar", "news", "fundamental-analysis", "correlations"]); // NO1 (owner 2026-12-10)
   assert.equal(g.Technical[0], "technical-analysis");
   const app = src("App.tsx");
   assert.match(app, /"fundamental-analysis": FundamentalAnalysis, "technical-analysis": TechnicalAnalysis \}/);

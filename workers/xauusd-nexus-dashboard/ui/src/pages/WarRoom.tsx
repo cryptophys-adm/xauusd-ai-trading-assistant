@@ -1,47 +1,108 @@
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import clsx from "clsx";
 import PriceChart from "../components/PriceChart";
 import ThreadsPanel from "../components/ThreadsPanel";
-import AssistantPanel, { SentimentCard, SessionClock } from "../components/AssistantPanel";
-import GlobalDecision from "../components/GlobalDecision";
-import NextEventCard from "../components/NextEventCard";
-import { MarketProvider } from "../lib/market";
+import { useLevels } from "../components/AssistantPanel";
+import { WarRoomCockpitView, WarRoomRecordsView, useNow } from "../components/WarRoomCockpit";
+import { MarketProvider, useMarket } from "../lib/market";
 import { TabProvider } from "../lib/tab";
+import { get } from "../lib/api";
+import { usePoll } from "../lib/usePoll";
+import { useTradingMode } from "../lib/tradingMode";
+import { useRole } from "../lib/access";
 
 /**
- * Owner decision 2026-11-06, revised 2026-12-05 ("Panel kiri war room tidak perlu news desk karena sudah di pindah, system
- * status juga tidak perlu ditampilkan diganti dengan running text ... war room panel kiri dihapus pindah sebelah atas
- * chart isinya, hanya perlu ada 1 kartu event saja untuk rekomendasi owner, session clock, dan sentiment dengan ukuran
- * proporsional ... sehingga kita mendapatkan chart yang lebih luas. sisanya pertahankan dulu"):
- * - No left column. Above the chart, one strip of three compact cards: the next high-impact event (the owner's choice
- *   for the event card), the session clock and market sentiment (both moved from the right panel).
- * - The system status (Engine status, data source, Shadow mode, Priority Queue, System issues) is the header's running
- *   line (components/StatusMarquee.tsx). The MT5 fallback switch lives on System › Data Feeds, the Shadow mode kill
- *   switch on Intelligence › Neuron Budget. The News desk roster is on the News tab of the rooms below.
- * - Center: the chart, and under it the living War Rooms of every timeframe in one tabbed card (as before).
- * - Right: the trading assistant (as before, less the two cards that moved up); sticky, scrolling inside itself.
- * On narrower screens the strip stacks and the right panel moves under the center.
+ * War Room (owner 2026-12-11: "ok bangun, key levels cukup di chart saja", on the approved cockpit mockup; before it
+ * 2026-12-10: "nexus ini sedianya harus seperti cockpit pesawat ... semua record dicatat di background" and "semua
+ * catatan buatkan tab tersendiri sesudahnya"). Two tabs, as Algo Labs:
+ * - Cockpit (the default, `#/` and `#/war-room`): a lamp rail, the chart unchanged and full width, then the
+ *   instruments (components/WarRoomCockpit.tsx). The right assistant column, the strip above the chart and the mobile
+ *   Decision card are gone from this page; key levels are drawn on the chart only.
+ * - Records (`#/war-room/records`; the first segment is no page key, so the app still renders the War Room and keeps
+ *   its nav item current): the rooms' threads, then the decision's words, guardrail detail, witness notes and the market
+ *   context, all text.
  */
+export type WarTab = "cockpit" | "records";
+export const WAR_TABS: { id: WarTab; label: string }[] = [{ id: "cockpit", label: "Cockpit" }, { id: "records", label: "Records" }];
+export const RECORDS_HASH = "#/war-room/records";
+/** The tab a hash opens: #/war-room/records the records, anything else (#/, #/war-room) the cockpit. */
+export function warTabOfHash(hash: string): WarTab {
+  const [first, second] = hash.replace(/^#\/?/, "").split("/");
+  return first === "war-room" && second === "records" ? "records" : "cockpit";
+}
+
+function Tabs({ tab, onTab }: { tab: WarTab; onTab: (t: WarTab) => void }) {
+  const refs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const onKey = (e: ReactKeyboardEvent) => {
+    const i = WAR_TABS.findIndex((t) => t.id === tab);
+    const n = e.key === "ArrowRight" ? (i + 1) % WAR_TABS.length : e.key === "ArrowLeft" ? (i - 1 + WAR_TABS.length) % WAR_TABS.length : e.key === "Home" ? 0 : e.key === "End" ? WAR_TABS.length - 1 : null;
+    if (n == null) return;
+    e.preventDefault();
+    onTab(WAR_TABS[n].id);
+    refs.current[WAR_TABS[n].id]?.focus();
+  };
+  return (
+    <div role="tablist" aria-label="War Room view" className="inline-flex gap-[2px] rounded-[9px] border border-white/10 p-[2px]" onKeyDown={onKey} data-wr-tabs>
+      {WAR_TABS.map((t) => (
+        <button key={t.id} ref={(el) => { refs.current[t.id] = el; }} type="button" role="tab" id={`wr-tab-${t.id}`} aria-selected={tab === t.id} aria-controls={`wr-panel-${t.id}`}
+          tabIndex={tab === t.id ? 0 : -1} onClick={() => onTab(t.id)}
+          className={clsx("rounded-[7px] px-3 py-1 text-[12.5px]", tab === t.id ? "bg-ok-fill/12 text-ok shadow-[inset_0_0_0_1px_rgba(34,211,238,0.3)]" : "text-fg-2 hover:text-fg")}>
+          {t.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** The page's frame and its tabs; `cockpit` and `records` are the two panels (only the selected one is mounted). */
+export function WarRoomView({ initialTab = "cockpit", tab: tabProp, onTab, cockpit, records }: {
+  initialTab?: WarTab; tab?: WarTab; onTab?: (t: WarTab) => void; cockpit: ReactNode; records: ReactNode;
+}) {
+  const [tabState, setTabState] = useState<WarTab>(initialTab);
+  const tab = tabProp ?? tabState;
+  const pickTab = (t: WarTab) => { setTabState(t); onTab?.(t); };
+  return (
+    <div className="mx-auto flex max-w-[1680px] flex-col gap-3 px-3 py-3 sm:px-6 sm:py-5" data-war-room={tab}>
+      <div className="flex items-center justify-end"><Tabs tab={tab} onTab={pickTab} /></div>
+      <div role="tabpanel" id={`wr-panel-${tab}`} aria-labelledby={`wr-tab-${tab}`} className="min-w-0">
+        {tab === "cockpit" ? cockpit : records}
+      </div>
+    </div>
+  );
+}
+
+function Cockpit() {
+  const { engine: e, strategy: s, news } = useMarket();
+  const cal = usePoll(() => get("/api/calendar"), 300_000);
+  const { levels } = useLevels();
+  const tm = useTradingMode();
+  const role = useRole();
+  const now = useNow();
+  return <WarRoomCockpitView e={e} s={s} news={news} cal={cal.data} levels={levels} tm={tm} role={role} now={now} chart={<PriceChart />} />;
+}
+
+function Records() {
+  const { engine: e, strategy: s } = useMarket();
+  return <WarRoomRecordsView e={e} s={s} threads={<ThreadsPanel className="h-[78vh] min-h-[420px] max-lg:h-[500px]" />} />;
+}
+
 export default function WarRoom() {
+  // The tab follows the hash: #/ and #/war-room the cockpit, #/war-room/records the records (a tab click rewrites the
+  // hash without a new history entry; a link moves it).
+  const [tab, setTab] = useState<WarTab>(() => warTabOfHash(window.location.hash));
+  useEffect(() => {
+    const on = () => setTab(warTabOfHash(window.location.hash));
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+  const pickTab = (t: WarTab) => {
+    setTab(t);
+    window.history.replaceState(null, "", t === "records" ? RECORDS_HASH : "#/");
+  };
   return (
     <MarketProvider>
       <TabProvider>
-      <div className="mx-auto flex max-w-[1680px] gap-5 px-3 py-3 sm:px-6 sm:py-5">
-        <main className="flex min-w-0 flex-1 flex-col gap-4">
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3" data-war-room-strip="">
-            <NextEventCard />
-            <SessionClock compact />
-            <SentimentCard compact />
-          </div>
-          <PriceChart />
-          <div className="lg:hidden">
-            <GlobalDecision />
-          </div>
-          <ThreadsPanel className="h-[78vh] min-h-[420px] max-lg:h-[500px]" />
-          <AssistantPanel className="lg:hidden" hideGlobalDecision />
-        </main>
-        <aside className="hidden w-[360px] shrink-0 lg:block">
-          <AssistantPanel className="sticky top-[calc(var(--hdr,0px)+1rem)] max-h-[calc(100vh-var(--hdr,0px)-2rem)] overflow-y-auto pr-1" />
-        </aside>
-      </div>
+        <WarRoomView tab={tab} onTab={pickTab} cockpit={<Cockpit />} records={<Records />} />
       </TabProvider>
     </MarketProvider>
   );

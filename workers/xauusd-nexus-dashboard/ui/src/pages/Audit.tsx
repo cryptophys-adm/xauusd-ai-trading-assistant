@@ -7,6 +7,7 @@ import { stanceColor } from "../components/Stance";
 import SmcZoneAheadPanel from "../components/SmcZoneAhead";
 import { AMD_METRIC_ROWS, RFC1_CELL_C_REFERENCE, rText, switchesOf, type SwitchRow } from "../lib/featureSwitches";
 import HarmonicPrzPanel from "../components/HarmonicPrz";
+import SwitchCard from "../components/SwitchCard";
 
 const CHARTS: [string, string][] = [["15", "M15"], ["60", "H1"], ["240", "H4"], ["1D", "D1"]];
 const pc = (x?: number | null) => (x == null ? "" : `${Math.round(x * 100)}%`);
@@ -215,6 +216,9 @@ export default function Audit() {
           ))}
         </div>
       </Panel>
+      {/* The page's own switches (owner 2026-12-11: every switch on its page's card): OWNER_CORRECTIONS and METRIC_REBUTTAL,
+          the same row, confirm and single write as System › Master Switch had, all inside components/SwitchCard.tsx. */}
+      <SwitchCard page="audit" id="journal-switches" title="Switches" />
       {/* PR-RFC2b: the latest decision's harmonic PRZ record (lib/harmonicPrz.ts; no price). */}
       <HarmonicPrzPanel />
       {phase === "error" ? <Panel><PollError poll={poll} /></Panel> : phase === "loading" ? <Panel><Skeleton rows={6} /></Panel>

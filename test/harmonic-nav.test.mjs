@@ -166,7 +166,7 @@ test("HN5 off is today byte for byte; record is off plus nothing on the decision
   assert.deepEqual(Object.keys(slimInputs(rec.inputs).harmonicNav), ["mode", "at", "charts"]);
   assert.equal("harmonicNav" in slimInputs(off.inputs), false);
   // the engine files are untouched
-  assert.equal(ENGINE_CODE_HASH.slice(0, 8), "c64e19de");
+  assert.equal(ENGINE_CODE_HASH.slice(0, 8), "c4460dcd");
   assert.equal(ENGINE_BEHAVIOUR_HASH.slice(0, 8), "88a589e8");
 });
 
@@ -324,7 +324,7 @@ test("HN12 record only: decision.harmonic_nav and harmonic_nav_outcome are read 
   // the decision engine only writes it (after buildDecisionRecord, before the insert); it never reads it back
   const code = read("src/decision-engine.mjs").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
   assert.doesNotMatch(code, /\.harmonic_nav\b(?!\s*=)/);
-  for (const f of ["src/ea-signal.mjs", "src/omega-engine.mjs", "src/aether-push.mjs", "src/mode-shadow.mjs", "src/mode-shadow-record.mjs", "src/strategy-engine.mjs", "src/key-level-agent.mjs"]) {
+  for (const f of ["src/ea-signal.mjs", "src/omega-engine.mjs", "src/aether-push.mjs", "src/mode-shadow.mjs", "src/strategy-engine.mjs", "src/key-level-agent.mjs"]) {
     assert.doesNotMatch(read(f), /harmonic_nav/, f);
   }
   // AGENTS.md lists it among the record-only stores

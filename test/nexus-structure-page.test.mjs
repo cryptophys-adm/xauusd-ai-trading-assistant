@@ -35,12 +35,12 @@ async function ui() {
 }
 const clean = (html) => assert.doesNotMatch(html, /\bNaN\b|\bundefined\b|\[object Object\]/);
 
-test("SP-1 NAV, PAGES and the read: Market Structure at /#/structure, first in Technical (N1); one GET path", () => {
+test("SP-1 NAV, PAGES and the read: Market Structure at /#/structure, in Technical after Analysis and Algo Labs (NO1); one GET path", () => {
   const shell = src("components/AppShell.tsx");
   // N1 (owner 2026-12-05): Market Structure opens the Technical group; N3 (owner 2026-12-06) puts Technical › Analysis before it.
-  const intel = shell.slice(shell.indexOf('{ title: "Technical"'), shell.indexOf('{ title: "Intelligence"'));
+  const intel = shell.slice(shell.indexOf('{ title: "Technical"'), shell.indexOf('{ title: "Fundamental"'));
   const labels = [...intel.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(labels.slice(0, 2), ["Analysis", "Market Structure"]);
+  assert.deepEqual(labels.slice(0, 3), ["Analysis", "Algo Labs", "Market Structure"]); // NO1 (owner 2026-12-10)
   assert.match(shell, /\{ label: "Market Structure", href: "\/#\/structure", key: "structure", icon: Waypoints \}/);
   const app = src("App.tsx");
   assert.match(app, /import Structure from "\.\/pages\/Structure";/);
@@ -150,7 +150,7 @@ test("SP-8 zero-valued facts stay visible; a failed first read shows the poll er
   assert.equal(facts["Range location"], "discount · 0%");
   assert.equal(facts["Nearest OB / FVG"], "0.00 ATR / 0.00 ATR");
   const page = src("pages/Structure.tsx");
-  assert.match(page, /if \(poll\.data == null\) return <StructureUnread poll=\{poll\} \/>;/, "no data: the unread view (loading, or the error and Retry now)");
+  assert.match(page, /if \(d == null && poll\) return StructureUnread\(\{ poll, switches \}\);/, "no data: the unread view (loading, or the error and Retry now)");
   assert.doesNotMatch(page, /poll\.data \?\? poll\.error/);
   const err = u.render(() => u.StructureUnread({ poll: { data: null, error: "/api/smc-structure 500 smc_structure_unavailable", loading: false, refresh: () => {}, lastOk: null, lastFail: 1, failures: 1, stale: false, intervalMs: 120_000 } }), null);
   assert.ok(err.includes("/api/smc-structure 500 smc_structure_unavailable") && /Retry/.test(err));

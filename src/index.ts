@@ -119,7 +119,6 @@ export interface Env {
   DEPLOY_COMMIT?: string;
   DEPLOYED_AT?: string;
   MULTI_AGENT_BUS_ENABLED?: string;
-  MULTI_AGENT_MAX_CALLS_PER_HOUR?: string;
   MULTI_AGENT_MODEL?: string;
   MULTI_AGENT_FALLBACK_MODEL?: string;
   ROOM_AGENT_MODEL?: string;
@@ -127,7 +126,6 @@ export interface Env {
   MODERATOR_MODEL?: string;
   MODERATOR_FALLBACK_MODEL?: string;
   LIVE_ROOM_ENABLED?: string;
-  LIVE_ROOM_MAX_CALLS_PER_HOUR?: string;
   WAR_ROOM_ENABLED?: string;
   WAR_ROOM_MAX_REBUTTALS?: string;
   WAR_ROOM_MAX_CALLS_PER_HOUR?: string;
@@ -268,8 +266,11 @@ import { readOrbView } from "./orb-view.mjs";
 import { AMD_TF_KEYS, amdTfOf, readAmdView } from "./amd-view.mjs";
 import { readHarmonicsView } from "./harmonics-view.mjs";
 import { readSmcStructureView } from "./smc-structure-view.mjs";
+import { readTauClockView } from "./tau-clock.mjs";
 import { readAlgoLabsView, extractAlgoTick, runAlgoLabsPaperCron, runAlgoLabsTickCheck } from "./algo-labs-view.mjs";
 import { pruneAlgoLabsPaperTrades } from "./algo-labs-paper.mjs";
+import { pruneAlPmShadow } from "./al-pm-shadow.mjs";
+import { pruneAlZoneLadder } from "./al-zone-ladder.mjs";
 import { readGatingView } from "./gating-view.mjs";
 import { runCotStep } from "./positioning-lens.mjs";
 import { runCmcUsdtStep } from "./cmc-usdt-shadow.mjs";
@@ -278,20 +279,19 @@ import { loadDecisionCards } from "./decision-cards.mjs";
 import { marketIdleAt, idleHeartbeatDue } from "./market-idle.mjs";
 import { readNeuronAllocation } from "./neuron-allocation.mjs";
 import { agentInventory, aiLogic } from "./agent-inventory.mjs";
-import { deriveRoomRuns, compareRoomRuns, roomRunsStatus } from "./room-runs.mjs";
+import { deriveRoomRuns, roomRunsStatus } from "./room-runs.mjs";
 import { buildEvidencePack, parseTopicKey, topicCatalog } from "./cfc-pack.mjs";
 import { runCfcTriggers, readSuggestions } from "./cfc-triggers.mjs";
 import { archiveBusMessages } from "./bus-archive.mjs";
 import { syncAgentAllocation } from "./agent-allocation.mjs";
 import { scoreMetricShadow, readMetricShadow } from "./metric-shadow.mjs";
-import { scoreModelArena, pruneModelArena, readModelArena } from "./model-arena.mjs";
 import { pruneModeShadowPlans } from "./mode-shadow.mjs";
-import { pruneModeShadowRecords } from "./mode-shadow-record.mjs";
 import { readPublicProjection, recapsLimit } from "./public-projection.mjs";
 import { publicAnalysis } from "./public-analysis.mjs";
 import { smcIctZonesOf, keyLevelConfluenceOf } from "./key-level-confluence.mjs";
 import { readPatterns, runPatternsStep } from "./public-patterns.mjs";
 import { readHarmonics, runHarmonicsStep } from "./public-harmonics.mjs";
+import { withAlPublic } from "./al-public.mjs";
 import { closeDueImprovements, readRsiReport, runRsiReportStep } from "./rsi-report.mjs";
 import { runRsiMetaStep } from "./rsi-meta.mjs";
 import { runRsiBreakerStep } from "./rsi-breaker.mjs";
@@ -1548,8 +1548,8 @@ async function decideBar(env: Env, barClose: string | null, now = Date.now()): P
     if (decided) console.log("decision_engine", JSON.stringify(result));
     // ADR-0015: the new decision to the open pages at once.
     if (decided) await publishMarket(env, { decision: true });
-    // The council's shadow jobs, after the decision: Aether A7's notes under test (owner 2026-11-13) and the
-    // model arena (AI Neuron B, owner 2026-11-14), one result per job.
+    // The council's shadow jobs, after the decision: Aether A7's notes under test (owner 2026-11-13) and the other
+    // shadow calls, one result per job (the model arena was removed on 2026-12-12).
     const shadow = await runShadowJob(result);
     if (shadow && Object.values(shadow).some((r: any) => r?.status !== "nothing_to_do" && r?.status !== "not_an_arena_bar")) console.log("council_shadow", JSON.stringify({ chart: "council", ...shadow }));
   } catch (error) {
@@ -1725,7 +1725,10 @@ export class PublicProjection extends WorkerEntrypoint<Env> {
     const [read, latest] = await Promise.all([readStrategyWithCharts(this.env).catch(() => null), readLatestDecision(this.env).catch(() => null)]);
     // SMC/ICT confluence (owner 2026-12-04, src/key-level-confluence.mjs): the strategy's SMC/ICT zones, null under all.
     const smcZones = smcIctZonesOf((read as any)?.strategy ?? null);
-    return publicAnalysis((read as any)?.strategy?.key_levels ?? null, { structure: (read as any)?.structure ?? (latest as any)?.structure ?? null, charts: (read as any)?.charts ?? null, ...(smcZones ? { smcZones } : {}), structureMap: (read as any)?.structure_map ?? null }) as unknown as JsonObject;
+    const base = publicAnalysis((read as any)?.strategy?.key_levels ?? null, { structure: (read as any)?.structure ?? (latest as any)?.structure ?? null, charts: (read as any)?.charts ?? null, ...(smcZones ? { smcZones } : {}), structureMap: (read as any)?.structure_map ?? null }) as unknown as JsonObject;
+    // AL_INTEGRATION public (owner 2026-12-11, education only; src/al-public.mjs): off reads nothing and returns `base`
+    // itself; record reads the bar-close snapshot and stamps the log only; on adds the price-free fields from it.
+    return (await withAlPublic(this.env, base)) as JsonObject;
   }
   /**
    * PT1 (2026-11-27, for CTA's fast pass: confirmed and busted patterns on every chart within about 5 minutes): the
@@ -2229,7 +2232,7 @@ const LOCAL_LANE_FRESH_MS = 2 * 60 * 60 * 1000;
  * The Nexus Intelligence views (Track B) behind INTEL_VIEWS: B8 GET /api/liquidity, B9 GET /api/chart-patterns; the Gating
  * page's read (GET /api/gating, src/gating-view.mjs, owner 2026-12-02) beside them.
  */
-const INTEL_VIEW_PATHS: readonly string[] = ["/api/liquidity", "/api/chart-patterns", "/api/orb", "/api/amd", "/api/harmonics", "/api/smc-structure", "/api/algo-labs", "/api/gating"];
+const INTEL_VIEW_PATHS: readonly string[] = ["/api/liquidity", "/api/chart-patterns", "/api/orb", "/api/amd", "/api/harmonics", "/api/smc-structure", "/api/algo-labs", "/api/tau-clock", "/api/gating"];
 
 /**
  * Read-only API for the Nexus dashboard (nexus.cryptophys.work proxies /api/*).
@@ -2785,15 +2788,7 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
       return dashboardJson({ status: "error", error: "public_projection_unavailable" }, 500);
     }
   }
-  if (url.pathname === "/api/model-arena") {
-    // AI Neuron B: the challenger model against the live moderator model on the heavy steps, in shadow (src/model-arena.mjs); read-only.
-    try {
-      return dashboardJson({ status: "ok", ...(await readModelArena(env, { days: Math.min(90, Math.max(1, Number(url.searchParams.get("days") || "14") || 14)) })) });
-    } catch (error) {
-      console.error("model_arena_read_failed", error instanceof Error ? error.message : String(error));
-      return dashboardJson({ status: "error", error: "model_arena_unavailable" }, 500);
-    }
-  }
+
   if (url.pathname === "/api/model-router") {
     // CL1 PR2: the live provider chain (src/provider-router.mjs): switches, per role and provider, spend against the caps,
     // the breaker, the rollbacks and the council's stance mix; read-only, counts only.
@@ -2969,6 +2964,12 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
       // xauusd#903 PR-AL1 (src/algo-labs-view.mjs): read-only Technical › Algo Labs 5m OB volume & target confluence view.
       try { return dashboardJson({ status: "ok", ...(await readAlgoLabsView(env)) }); }
       catch (error) { console.error("algo_labs_view_failed", error instanceof Error ? error.message : String(error)); return dashboardJson({ status: "error", error: "algo_labs_unavailable" }, 500); }
+    }
+    if (url.pathname === "/api/tau-clock") {
+      // Activity clock (src/tau-clock.mjs, owner 2026-12-12): the feed's tick-volume clock, its setup and the record-only
+      // stamps on the 15m decisions. Price-free; read by no decision path. TAU_CLOCK_MODE "off" reads no KV or D1.
+      try { return dashboardJson({ status: "ok", ...(await readTauClockView(env)) }); }
+      catch (error) { console.error("tau_clock_view_failed", error instanceof Error ? error.message : String(error)); return dashboardJson({ status: "error", error: "tau_clock_unavailable" }, 500); }
     }
     const strategy = await readStrategyMemo(env);
     if (url.pathname === "/api/liquidity") {
@@ -3957,15 +3958,13 @@ export default {
           // Aether A7: score the shadow note answers and their controls; drop those older than 60 days.
           const shadowScored = await scoreShadowKnowledge(env);
           if (Number(shadowScored.scored)) console.log("shadow_knowledge_scored", JSON.stringify(shadowScored));
-          // AI Neuron B: the model arena's pairs, scored on the same 15m outcome; rows older than 90 days dropped.
-          const arenaScored = await scoreModelArena(env);
-          if (Number(arenaScored.scored)) console.log("model_arena_scored", JSON.stringify(arenaScored));
-          // MS2: the shadow modes' plans (mode_shadow_plans) older than 90 days dropped, bounded (src/mode-shadow.mjs); MS3:
-          // their full record (mode_shadow_record) the same way (src/mode-shadow-record.mjs).
+          // The model arena (AI Neuron B) and MS3's full record (mode_shadow_record) were removed on 2026-12-12 (owner:
+          // "Setuju semua"); their tables are left, orphaned, and no longer pruned.
+          // MS2: the shadow modes' plans (mode_shadow_plans) older than 90 days dropped, bounded (src/mode-shadow.mjs).
           // The shadow council (src/council-shadow.mjs): its answers and would-be trades older than 180 days dropped.
           // RSI-1 (src/improvement-ledger.mjs): improvement-ledger rows closed more than 400 days ago dropped; open rows kept.
           // PR-AL2 (src/algo-labs-paper.mjs): algo_labs_paper_trades closed/expired rows older than 90 days dropped; open rows kept.
-          if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() < 25) { await pruneShadowKnowledge(env); await pruneModelArena(env); await pruneModeShadowPlans(env); await pruneModeShadowRecords(env); await pruneCouncilShadow(env); await pruneImprovementLedger(env); await pruneAlgoLabsPaperTrades(env); }
+          if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() < 25) { await pruneShadowKnowledge(env); await pruneModeShadowPlans(env); await pruneCouncilShadow(env); await pruneImprovementLedger(env); await pruneAlgoLabsPaperTrades(env); await pruneAlPmShadow(env); await pruneAlZoneLadder(env); }
           if (captured.status === "captured" || Number(scoredInputs.scored) || Number(replayed.hours) || Number(replayed.failed)) console.log("strategy_inputs", JSON.stringify({ captured, scored: scoredInputs, replayed }));
         } catch (e) { console.error("strategy_inputs_failed", e instanceof Error ? e.message : String(e)); }
         // Agent compliance (RFC_AETHER_KNOWLEDGE_GUARDIAN A1): deterministic rule checks of the room
@@ -4062,12 +4061,11 @@ export default {
     ctx.waitUntil(evaluateRouterRollback(env as unknown as Record<string, unknown>, { now: event.scheduledTime || Date.now(), send: (text: string) => sendTelegram(env, text) }).then((r) => {
       if (r.status !== "off" && r.status !== "ok") console.log("router_rollback", JSON.stringify({ status: r.status, added: r.added ?? [], notified: r.notified ?? [] }));
     }).catch((e) => console.error("router_rollback_failed", e instanceof Error ? e.message : String(e))));
-    // ADR-0015 phase 2a, in shadow (owner 2026-11-15; docs/RFC_ROOM_CELLS.md): the hour's concluded room runs as
-    // run documents, then the comparison with what outcome scoring reads today. Nothing reads them yet.
-    ctx.waitUntil(deriveRoomRuns(env, { backfill: true }).then(async (derived) => {
+    // ADR-0015 (owner 2026-11-15; docs/RFC_ROOM_CELLS.md): the hour's concluded room runs as run documents, which
+    // outcome scoring and the ROOM_RUNS_READERS read. The comparison half (room_runs_compare) was retired on 2026-12-12.
+    ctx.waitUntil(deriveRoomRuns(env, { backfill: true }).then((derived) => {
       if (derived.status === "disabled") return;
-      const compared = await compareRoomRuns(env);
-      console.log("room_runs", JSON.stringify({ derived, compared }));
+      console.log("room_runs", JSON.stringify({ derived }));
     }).catch((e) => console.error("room_runs_failed", e instanceof Error ? e.message : String(e))));
     // The retired H1 bus's table (owner 2026-11-15, "setujui semua"): archived to R2, dropped only after the
     // archive reads back equal (src/bus-archive.mjs). Once it is gone, one sqlite_master read per hour.

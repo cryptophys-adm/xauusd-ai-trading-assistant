@@ -1,10 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
 import clsx from "clsx";
-import { AlertTriangle, Info, RotateCcw, ToggleRight } from "lucide-react";
+import { AlertTriangle, ChevronRight, Info, RotateCcw, ToggleRight } from "lucide-react";
 import { PollError, PollStrip, Skeleton, phaseOf } from "../components/ui";
 import { useConfirm } from "../components/ConfirmDialog";
 import { get } from "../lib/api";
 import { usePoll } from "../lib/usePoll";
+import { useEngineTiles } from "../lib/engineTiles";
+import { masterPayload, movedHomes, type EngineTile, type EngineTone } from "../lib/switchHomes";
 import { CHIP } from "../lib/tokens";
 import {
   FS_PATH, FS_POLL_MS, HELD_TITLE, amdMetricsLine, MARK_ERA, MARK_EV, MARK_STOP, PROPAGATION_NOTE, canChange, configOnlyValue, canReset, clockText, columnsOf, confirmText, controlKind, errorWords, flipped, halves,
@@ -18,6 +20,12 @@ import {
 // line, a source chip and the era / ev / emergency-stop marks; everything else in its ⓘ tooltip (owner: no cosmetic
 // text). Controls only when viewer.can_control, never on a read-only row; every change confirms, and the one write is
 // POST /omega/api/feature-switches (lib/featureSwitches.ts postSwitch), from these controls only.
+//
+// Renamed System › Master Switch (owner 2026-12-11, relayed: "pindahkan semua feature switch ke masing-masing kartu,
+// kecuali master switch tetap di setting ganti nama dari feature switch menjadi master switch"). The page shows the master
+// rows (lib/switchHomes.ts MASTER_KEYS) in their own card first, then every row whose page has no card yet; a row moved
+// to its page's card leaves this page (the links under the cards name where they went). The engine masters that are not
+// switch rows (Omega control, Shadow mode, the MT5 fallback) are status tiles linking to their own controls: no write.
 
 /** A row's save state after the owner's change. */
 export type RowStatus = { phase: "saving" } | { phase: "saved"; at: number; changed: boolean; era: boolean } | { phase: "failed"; error: string };
@@ -55,9 +63,10 @@ function Segmented({ r, busy, onChange }: { r: SwitchRow; busy: boolean; onChang
   // A config-only value in force (ZONE_AHEAD_MODE "record"): shown as text beside the settable values, none pressed.
   const fixed = configOnlyValue(r);
   return (
-    <span className="inline-flex items-center gap-2">
+    // A long value list (BLACKOUT_BEFORE_MINUTES' fifteen) wraps inside the row on a phone instead of running off its edge.
+    <span className="inline-flex min-w-0 max-w-full items-center gap-2">
       {fixed ? <span className="mono text-[11.5px] text-fg" title="Set in the config; not settable here">{fixed}</span> : null}
-      <div role="group" aria-label={`${r.label} (${r.key})`} className="inline-flex gap-0.5 rounded-lg border border-white/10 bg-black/30 p-0.5">
+      <div role="group" aria-label={`${r.label} (${r.key})`} className="inline-flex min-w-0 max-w-full flex-wrap gap-0.5 rounded-lg border border-white/10 bg-black/30 p-0.5">
         {optionsOf(r).map((v) => {
           const pressed = r.value === v;
           return (
@@ -211,7 +220,7 @@ export function SwitchesHeading({ d, right }: { d: any; right?: ReactNode }) {
     <div className="flex flex-col gap-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="flex items-center gap-2.5 text-[20px] font-semibold text-fg"><ToggleRight className="h-[18px] w-[18px] text-ok" aria-hidden="true" />Feature Switches</h1>
+          <h1 className="flex items-center gap-2.5 text-[20px] font-semibold text-fg"><ToggleRight className="h-[18px] w-[18px] text-ok" aria-hidden="true" />Master Switch</h1>
           <span className="text-[11px] text-muted">System{loaded ? ` · ${sw.canControl ? "owner" : "viewer"}` : ""}</span>
         </div>
         {right}
@@ -228,16 +237,19 @@ export function SwitchesHeading({ d, right }: { d: any; right?: ReactNode }) {
   );
 }
 
-export type ViewProps = { d: any; status?: Record<string, RowStatus>; open?: string | null; onTip?: (key: string) => void; onChange?: (r: SwitchRow, c: Change) => void; right?: ReactNode };
+export type ViewProps = { d: any; status?: Record<string, RowStatus>; open?: string | null; onTip?: (key: string) => void; onChange?: (r: SwitchRow, c: Change) => void; right?: ReactNode;
+  /** Master Switch: the engine tiles under the heading, and the links to the cards that hold moved rows under the cards. */
+  top?: ReactNode; bottom?: ReactNode };
 
 /** The page over one GET body (pure; the render check's view): the heading, the cards in two columns, the wide Omega card. */
-export function SwitchesView({ d, status = {}, open = null, onTip = noop, onChange = noop, right }: ViewProps) {
+export function SwitchesView({ d, status = {}, open = null, onTip = noop, onChange = noop, right, top, bottom }: ViewProps) {
   const sw = switchesOf(d);
   const { left, right: col2, wide } = columnsOf(sw.groups);
   const h: Handlers = { canControl: sw.canControl, open, status, onTip, onChange };
   return (
     <div className="mx-auto flex max-w-[1680px] flex-col gap-3 px-3 py-3.5 sm:gap-4 sm:px-6 sm:py-5">
       <SwitchesHeading d={d} right={right} />
+      {top}
       {sw.rows.length === 0
         ? <p className="py-3 text-[12px] text-muted">No feature switches in this answer.</p>
         : (
@@ -249,8 +261,46 @@ export function SwitchesView({ d, status = {}, open = null, onTip = noop, onChan
             {wide.map((g) => <GroupCard key={g.id} g={g} h={h} wide />)}
           </>
         )}
+      {bottom}
     </div>
   );
+}
+
+const TILE_DOT: Record<EngineTone, string> = { ok: "bg-ok", late: "bg-late", fault: "bg-fault", off: "bg-off" };
+const TILE_TEXT: Record<EngineTone, string> = { ok: "text-ok", late: "text-late", fault: "text-fault", off: "text-off" };
+
+/** The engine masters that are not switch rows: a lamp, the state and a link to the page that changes it. */
+export function EngineTiles({ tiles }: { tiles: EngineTile[] }) {
+  return (
+    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3" data-engine-tiles>
+      {tiles.map((t) => (
+        <a key={t.key} href={t.href} title={t.title} data-engine={t.key} data-tone={t.tone}
+          className={clsx("glass flex min-h-11 items-center gap-2.5 px-3.5 py-2.5 transition hover:border-white/20", FOCUS)}>
+          <span className={clsx("h-2 w-2 shrink-0 rounded-full", TILE_DOT[t.tone])} aria-hidden="true" />
+          <span className="text-[12.5px] font-medium text-fg">{t.label}</span>
+          <span className={clsx("mono ml-auto text-[12px]", TILE_TEXT[t.tone])}>{t.value}</span>
+          <ChevronRight className="h-3.5 w-3.5 text-fg-2" aria-hidden="true" />
+        </a>
+      ))}
+    </div>
+  );
+}
+
+/** Where the moved rows went: one quiet link per page. */
+export function MovedLinks({ d }: { d: any }) {
+  const moved = movedHomes(d);
+  if (!moved.length) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11.5px]" data-moved-homes>
+      <span className="text-muted">On their cards</span>
+      {moved.map((m) => <a key={m.href} href={m.href} className="text-ok hover:underline" data-moved-home={m.href}>{m.label} <span className="mono text-fg-2">{m.count}</span></a>)}
+    </div>
+  );
+}
+
+/** System › Master Switch over one GET body (pure): the master and not-yet-moved rows, the engine tiles, the moved links. */
+export function MasterSwitchView({ d, tiles, ...rest }: ViewProps & { tiles: EngineTile[] }) {
+  return <SwitchesView {...rest} d={masterPayload(d)} top={<EngineTiles tiles={tiles} />} bottom={<MovedLinks d={d} />} />;
 }
 
 /** The confirm's body: what changes, then the era, mode-evidence and emergency-stop lines. */
@@ -271,6 +321,8 @@ export function SwitchesLoading() {
 
 export default function Switches() {
   const poll = usePoll(() => get(FS_PATH), FS_POLL_MS);
+  // The engine tiles: StatusMarquee's GETs (lib/engineTiles.ts), links only.
+  const tiles = useEngineTiles();
   const [confirm, dialog] = useConfirm();
   const [status, setStatus] = useState<Record<string, RowStatus>>({});
   const [open, setOpen] = useState<string | null>(null);
@@ -307,7 +359,7 @@ export default function Switches() {
 
   return (
     <>
-      <SwitchesView d={shown} status={status} open={open} onTip={(k) => setOpen((o) => (o === k ? null : k))} onChange={change} right={<PollStrip poll={poll} className="mb-0!" />} />
+      <MasterSwitchView d={shown} tiles={tiles} status={status} open={open} onTip={(k) => setOpen((o) => (o === k ? null : k))} onChange={change} right={<PollStrip poll={poll} className="mb-0!" />} />
       {dialog}
     </>
   );

@@ -10,6 +10,7 @@
 // agents' plans (the plans read the key zones), so the exclusions, which come from those plans, could not be read anyway.
 import { zoneId } from "./technical-exclusions.mjs";
 
+import { sw3RawMode } from "./sw3-consumers.mjs";
 export const TC_KEY_LEVEL_VERSION = "cryptophys.tc-key-level.v1";
 export const TC_KEY_LEVEL_MODES = Object.freeze(["off", "record", "on"]);
 /** A cluster ranks or adds a level from this many agreeing parts. */
@@ -22,7 +23,7 @@ const r2 = (v) => Math.round(v * 100) / 100;
 
 /** TC_KEY_LEVEL_MODE: "off" (the code default), "record" or "on". */
 export function tcKeyLevelMode(env) {
-  const v = String(env?.TC_KEY_LEVEL_MODE ?? "off").trim().toLowerCase();
+  const v = String(sw3RawMode(env, "TC_KEY_LEVEL_MODE") ?? "off").trim().toLowerCase();
   return TC_KEY_LEVEL_MODES.includes(v) ? v : "off";
 }
 

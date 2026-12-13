@@ -33,7 +33,7 @@ import {
   stepActivePaperOnTick,
   summarizePaperTrades,
   formatAlgoPaperTelegram,
-  algoLabsPaperStep,
+  algoLabsPaperStep as rawPaperStep,
   readAlgoLabsPaperSummary,
   pruneAlgoLabsPaperTrades,
   resetAlgoPaperSchemaForTests,
@@ -45,11 +45,15 @@ import {
   stepAlgoPaperTrade,
 } from "../src/algo-labs-paper.mjs";
 
-test("AL0-1: algoLabsMode defaults to off and accepts off/paper/demo/live", () => {
+// F7: Omega's gates all open (no kill, pause or blackout), as readOmegaGates returns them on a quiet day.
+const OPEN_GATES = Object.freeze({ kill: false, kill_source: "", paused: false, blackout: false, blackout_reason: null });
+const algoLabsPaperStep = (env, opts = {}) => rawPaperStep(env, { omegaGates: OPEN_GATES, ...opts });
+
+test("AL0-1: algoLabsMode defaults to off, runs paper, and refuses demo/live as paper (F7)", () => {
   assert.equal(algoLabsMode({}), "off");
   assert.equal(algoLabsMode({ ALGO_LABS_MODE: "paper" }), "paper");
-  assert.equal(algoLabsMode({ ALGO_LABS_MODE: "DEMO" }), "demo");
-  assert.equal(algoLabsMode({ ALGO_LABS_MODE: "live" }), "live");
+  assert.equal(algoLabsMode({ ALGO_LABS_MODE: "DEMO" }), "paper");
+  assert.equal(algoLabsMode({ ALGO_LABS_MODE: "live" }), "paper");
   assert.equal(algoLabsMode({ ALGO_LABS_MODE: "shadow" }), "off");
 });
 
@@ -355,6 +359,10 @@ test("AL1-1: readAlgoLabsView returns view schema, 7 validators, 2x2 OB matrix, 
   const view = await readAlgoLabsView({ SIGNAL_CACHE: kv, ALGO_LABS_MODE: "paper" }, { now: Date.parse(bars5m.at(-1).close_time) + 1000 });
   assert.equal(view.schema, ALGO_LABS_VIEW_SCHEMA);
   assert.equal(view.mode, "paper");
+  assert.equal(view.paper_only, true);
+  assert.equal(view.mode_warning, null);
+  assert.deepEqual(view.entry_gate.omega, { kill: false, kill_source: null, paused: false, blackout: false, blackout_reason: null });
+  assert.equal(view.liquidity_streamline.lens_b_measured, false, "no lens state in this fixture");
   assert.equal(view.validators.length, 7);
   assert.ok(view.bars.length > 0 && view.bars.length <= 220);
   assert.ok(Array.isArray(view.ob_matrix.support_confluence));
@@ -435,6 +443,8 @@ test("AL1-5: OB origin_time_s snaps to drawn chart bars and AlgoLabs uses fullZo
   assert.ok(algoTsx.includes("fullZone: true"), "AlgoLabs enables opt-in full-zone OB volume bar");
   assert.ok(algoTsx.includes("harmonics_draw"), "AlgoLabs draws real harmonic pattern geometry");
   assert.ok(algoTsx.includes("chart_patterns_draw"), "AlgoLabs draws real chart pattern geometry");
+  // The 5m chart is back as it was (owner 2026-12-10): its OB zones carry their edge prices again.
+  assert.ok(algoTsx.includes("highText: fmtPrice(z.high)"), "AlgoLabs' chart keeps the OB edge prices");
 });
 
 test("AL1-6: readAlgoLabsView streamlines external S&D + PDH/PDL Liquidity and emits amd_draw + orb_draw", async () => {
@@ -592,6 +602,7 @@ test("AL2-3: D1 paper ledger step, summary, retention prune, and strict record-o
     closed5m: [{ close_ms: now, high: 3762, low: 3758, close: 3760 }],
     evalRes: {
       action: "BUY",
+      ea_guard: { spread_to_sl_ratio: 0.04 }, // F7: a measured spread (a fresh live tick)
       candidate_pattern: "support_confluence",
       sd_confirmed: true,
       risk_multiplier: 1.0,
@@ -769,6 +780,7 @@ test("AL2b-3: formatAlgoPaperTelegram emits English event alerts and algoLabsPap
         closed5m: [{ close_ms: now, high: 3762, low: 3758, close: 3760 }],
         evalRes: {
           action: "BUY",
+          ea_guard: { spread_to_sl_ratio: 0.04 }, // F7: a measured spread (a fresh live tick)
           candidate_pattern: "support_confluence",
           sd_confirmed: true,
           risk_multiplier: 1.0,
@@ -899,7 +911,7 @@ test("AL2b-4: TP2 runner is strictly farther in profit than TP1 for both BUY and
   assert.equal(sum.recent_trades[0].current_stop, sum.active_trade.current_stop, "recent_trades carries current_stop matching active_trade");
 });
 
-test("AL2c-1: intraday 5m TP1 (<=3.0R) and TP2 (<=6.0R) caps prevent unrealistic +14R PDH TP1", () => {
+test("AL2c-1 (AL-TP-MFE): TP1 capped at +1.0R net and TP2 at 2.0R, never the +14R PDH or a far OB", () => {
   // Reproduces live 2026-12-08 BUY setup: Entry ~3765.62, SL ~3761.52 (risk ~4.10),
   // with a far PDH target at 3823.29 (+14R) and realistic supply OB targets at 3775.5 (+2.4R) & 3787.06 (+5.2R).
   const frame5m = {
@@ -952,10 +964,12 @@ test("AL2c-1: intraday 5m TP1 (<=3.0R) and TP2 (<=6.0R) caps prevent unrealistic
   const risk = res.plan.entry - res.plan.stop;
   const tp1R = (res.plan.tp1 - res.plan.entry) / risk;
   const tp2R = (res.plan.tp2 - res.plan.entry) / risk;
-  assert.ok(tp1R <= 3.15, `TP1 R (${tp1R.toFixed(2)}R) must stay within intraday 3.0R cap (not +14R PDH)`);
-  assert.ok(tp2R <= 6.15, `TP2 R (${tp2R.toFixed(2)}R) must stay within intraday 6.0R cap`);
-  assert.equal(res.plan.tp1, 3775.5, "TP1 selects the realistic supply OB inside <=3R");
-  assert.equal(res.plan.tp2, 3787.06, "TP2 selects the realistic RES+S&D OB inside <=6R");
+  assert.ok(tp1R <= 1.15, `TP1 R (${tp1R.toFixed(2)}R) must stay within the 1.0R net cap (not +14R PDH, not the +2.4R OB)`);
+  assert.ok(tp2R <= 2.15, `TP2 R (${tp2R.toFixed(2)}R) must stay within the 2.0R cap`);
+  assert.equal(res.plan.net_rrr, 1, "TP1 at +1.0R net of costs (no structural target inside the band: the measured cap)");
+  assert.equal(res.plan.meets_min_rrr, true, "the entry floor follows TP1");
+  assert.deepEqual(res.plan.tp1_sources, ["measured_intraday_cap"]);
+  assert.ok(Math.abs(tp2R - 2) < 1e-6, "TP2 at the 2.0R fallback (the OBs at +2.4R and +5.2R are past the cap)");
 });
 
 test("AL2c-2: stepActivePaperOnTick executes intrabar TP1/BE/TP2 on live ticks immediately with zero duplicate Telegram alerts", async () => {
@@ -991,6 +1005,7 @@ test("AL2c-2: stepActivePaperOnTick executes intrabar TP1/BE/TP2 on live ticks i
         closed5m: [{ close_ms: t0, high: 3768, low: 3764, close: 3766 }],
         evalRes: {
           action: "BUY",
+          ea_guard: { spread_to_sl_ratio: 0.04 }, // F7: a measured spread (a fresh live tick)
           candidate_pattern: "support_confluence",
           sd_confirmed: true,
           risk_multiplier: 1.0,
@@ -1275,6 +1290,7 @@ test("AL3-5: D1 ledger stamps new trades with the micro-lot model and throttles 
     closed5m: [{ close_ms: now, high: 3762, low: 3758, close: 3760 }],
     evalRes: {
       action: "BUY",
+      ea_guard: { spread_to_sl_ratio: 0.04 }, // F7: a measured spread (a fresh live tick)
       candidate_pattern: "support_confluence",
       risk_multiplier: 1,
       mtf: {},

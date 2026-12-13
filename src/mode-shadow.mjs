@@ -15,7 +15,12 @@
 import { techConfluenceMode } from "./technical-confluence.mjs";
 import { tcKeyLevelMode, TC_KEY_LEVEL_RULE_TOKEN } from "./tc-key-level.mjs";
 import { tcStrategyMode, TC_STRATEGY_RULE_TOKEN } from "./tc-strategy.mjs";
+import { quorumDiscountMode, QUORUM_DISCOUNT_RULE_TOKEN } from "./quorum-discount.mjs";
 import { mssWitnessMode, MSS_RULE_TOKEN } from "./mss-witness.mjs";
+import { alGuardMode, AL_GUARD_RULE_TOKEN } from "./al-guard.mjs";
+import { alLevelsMode, AL_LEVELS_RULE_TOKEN } from "./al-levels.mjs";
+import { alWitnessMode, AL_WITNESS_RULE_TOKEN } from "./al-witness.mjs";
+import { alFilterMode, AL_FILTER_RULE_TOKEN } from "./al-filter.mjs";
 import { WITNESS_RULE_TOKEN } from "./strategy-witness.mjs";
 import { keyLevelSetRuleToken } from "./key-level-set.mjs";
 import { wornZoneObstacleRuleToken } from "./worn-zone-obstacle.mjs";
@@ -52,13 +57,22 @@ export function modeProbationMode(env) {
 // WITNESS_RULE_TOKEN) and the evidence restarts at the deploy. No switch: every version from now carries it. SW2 (the Macro
 // and Technical cards) moves it again: "+witness_rule@sw2".
 // KEY_LEVEL_SET (src/key-level-set.mjs): "smc_ict" changes every mode's entries and targets, so it adds
-// "+key_level_set:smc_ict" and the evidence restarts; "all" and "record" (no decision changes) add nothing.
+// "+key_level_set:smc_ict" and the evidence restarts; "all" and "record" (no decision changes) add nothing. "algo_labs"
+// (src/kls-algo-labs.mjs) moves every mode's TP1: "+key_level_set:algo_labs".
 // SW3 step 2 (TECH_CONFLUENCE_MODE "on"): the Technical lean moves with the confluence, unevenly across the modes, so the
 // version adds "+tech_confluence@v1" before the witness rule and the evidence restarts; off and record add nothing.
 // SW3 3b-2 (TC_STRATEGY_MODE "on"): the strategy arm's pick and plan placement move, so "+tc_strategy@v1" restarts the evidence.
 // SW3 3b-1 (TC_KEY_LEVEL_MODE "on"): the plans read the ranked key zones, so "+tc_key_level@v1" restarts the evidence.
+// RFC #943 stage G (AL_INTEGRATION guard "on", src/al-guard.mjs): the guard closes vetoed or hard-blocked sides before the
+// council, so "+al_guard@1" restarts the evidence; off and record add nothing.
+// RFC #943 (AL_INTEGRATION levels "on", src/al-levels.mjs): the plans read Algo Labs levels among the key levels, so
+// "+al_levels@1" restarts the evidence; off and record add nothing.
+// RFC #943 stage C (AL_INTEGRATION witness "on", src/al-witness.mjs): the Algo Labs card joins every mode's quorum, so
+// "+al_witness@1" restarts the evidence; off and record add nothing.
+// AL_INTEGRATION filter "on" (src/al-filter.mjs): the owner's checklist closes the sides that are not all-pass, so
+// "+al_filter@1" restarts the evidence; off and record add nothing.
 export const TECH_CONFLUENCE_RULE_TOKEN = "tech_confluence@v1";
-export const ruleVersionOf = (env) => `tp1_kz:${tp1KeyZoneMode(env)}${[zoneRuleToken(env), zoneAimRuleToken(env), squeezeGuardEnabled(env) ? null : SQUEEZE_OFF_RULE, tp1MinRRuleToken(env), mssWitnessMode(env) === "on" ? MSS_RULE_TOKEN : null, vetoesOffRuleToken(env), keyLevelSetRuleToken(env), wornZoneObstacleRuleToken(env), techConfluenceMode(env) === "on" ? TECH_CONFLUENCE_RULE_TOKEN : null, tcKeyLevelMode(env) === "on" ? TC_KEY_LEVEL_RULE_TOKEN : null, tcStrategyMode(env) === "on" ? TC_STRATEGY_RULE_TOKEN : null, WITNESS_RULE_TOKEN].filter(Boolean).map((t) => `+${t}`).join("")}`;
+export const ruleVersionOf = (env) => `tp1_kz:${tp1KeyZoneMode(env)}${[zoneRuleToken(env), zoneAimRuleToken(env), squeezeGuardEnabled(env) ? null : SQUEEZE_OFF_RULE, tp1MinRRuleToken(env), mssWitnessMode(env) === "on" ? MSS_RULE_TOKEN : null, alGuardMode(env) === "on" ? AL_GUARD_RULE_TOKEN : null, alLevelsMode(env) === "on" ? AL_LEVELS_RULE_TOKEN : null, alWitnessMode(env) === "on" ? AL_WITNESS_RULE_TOKEN : null, alFilterMode(env) === "on" ? AL_FILTER_RULE_TOKEN : null, quorumDiscountMode(env) === "on" ? QUORUM_DISCOUNT_RULE_TOKEN : null, vetoesOffRuleToken(env), keyLevelSetRuleToken(env), wornZoneObstacleRuleToken(env), techConfluenceMode(env) === "on" ? TECH_CONFLUENCE_RULE_TOKEN : null, tcKeyLevelMode(env) === "on" ? TC_KEY_LEVEL_RULE_TOKEN : null, tcStrategyMode(env) === "on" ? TC_STRATEGY_RULE_TOKEN : null, WITNESS_RULE_TOKEN].filter(Boolean).map((t) => `+${t}`).join("")}`;
 
 /** The probation (owner via the orchestrator, MS2): a switch to a mode with fewer live setups is one. */
 export const MODE_PROBATION_RULES = Object.freeze({ min_live_setups: 31, fail_setups: 15, risk_scale: 0.5 });
@@ -100,7 +114,7 @@ export async function writeShadowPlans(env, { record, rows, now = Date.now() }) 
 /**
  * The retention (orchestrator ruling 4, MS2): shadow rows older than MODE_SHADOW_KEEP_DAYS (90) by their bar close are
  * dropped, at most MODE_SHADOW_PRUNE_MAX a run (about 300 rows a day are written, so one run keeps up). A sweep step of
- * the cron's retention line (src/index.ts, beside pruneShadowKnowledge and pruneModelArena). The plan learner reads only
+ * the cron's retention line (src/index.ts, beside pruneShadowKnowledge). The plan learner reads only
  * the rows of its window (plan-learning.mjs loadShadowDecisions: 2 days, 30 at its first run), so a pruned row was
  * derived long before. The shadow setups in plan_setups stay: no sweep prunes plan_setups by age (a follow-up, not a
  * new policy here). Never throws.
