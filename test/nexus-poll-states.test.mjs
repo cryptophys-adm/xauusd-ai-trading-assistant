@@ -1106,7 +1106,8 @@ test("PS41 nit 6: the chart's plan mark runs on the card's 1 s clock and renders
   assert.notEqual(markKey(planMark(f, now + 8 * 3_600_000)), markKey(planMark(f, now)), "the wake changes the mark: one render");
   assert.equal(markKey(planMark(f, now + 1_000)), markKey(planMark(f, now)), "an ordinary second: no render");
   const pc = src("components/PriceChart.tsx");
-  assert.match(pc, /const t = window\.setInterval\(\(\) => \{ if \(markKey\(planMark\(markNow\.current\.facts, localNow\(\)\)\) !== markNow\.current\.key\) setClock\(\(n\) => n \+ 1\); \}, PLAN_TICK_MS\);/);
+  // The Structure layer's read (owner 2026-12-13) is aged on the same tick: a render only when either mark changes.
+  assert.match(pc, /const t = window\.setInterval\(\(\) => \{ if \(markKey\(planMark\(markNow\.current\.facts, localNow\(\)\)\) !== markNow\.current\.key \|\| markKey\(planMark\(markNow\.current\.smcFacts, localNow\(\)\)\) !== markNow\.current\.smcKey\) setClock\(\(n\) => n \+ 1\); \}, PLAN_TICK_MS\);/);
   assert.doesNotMatch(pc, /setClock\(\(n\) => n \+ 1\), 30_000\)/, "no 30 s tick");
   assert.match(src("components/GlobalDecision.tsx"), /setInterval\(\(\) => setNow\(Date\.now\(\)\), 1000\)/, "the card's own 1 s clock (its countdown re-renders the tag)");
 });

@@ -380,20 +380,27 @@ export function readingFacts(r: any): { k: string; v: string }[] {
 export const WAR_ROOM_SMC_TF: Readonly<Record<string, ChartTf>> = { M5: "5", M15: "15", H1: "60", H4: "240", D1: "D" };
 
 /**
- * The War Room chart's Structure layer: `state` "ok" or "empty" leaves the chip usable; "unread", "off", "missing" and
- * "error" disable it, with `title` saying why. `lines` are what the chart draws (none unless "ok").
+ * The smc layers the War Room chart's Structure layer draws (owner 2026-12-13, "Setuju, OB dan FVG juga ikut"): the
+ * BOS / CHoCH breaks, the order blocks and breakers, and the FVGs. Never EQH/EQL, P/E/D or sweeps.
  */
-export type WarStructure = { state: "unread" | "off" | "missing" | "error" | "empty" | "ok"; title: string; lines: ChartLine[] };
+export const WAR_ROOM_SMC_LAYERS: readonly SmcLayer[] = ["structure", "ob", "fvg"];
 
 /**
- * Pure: the War Room chart's Structure layer (owner 2026-12-13: "Tambahkan market structure di war room chart") over the
- * Market structure page's read: only the view's structure layer, i.e. the newest BOS / CHoCH breaks from pivot to break
- * as that page draws them (buildSmcOverlays), of the chart's own timeframe. Never OB, FVG, EQH/EQL, P/E/D or sweeps (the
- * Liquidity layer covers that ground). Null-safe: no read yet, a failed read, intel views off, no view, an error answer
- * and SMC off each draw nothing.
+ * The War Room chart's Structure layer: `state` "ok" or "empty" leaves the chip usable; "unread", "off", "missing" and
+ * "error" disable it, with `title` saying why. `lines` and `zones` are what the chart draws (none unless "ok").
+ */
+export type WarStructure = { state: "unread" | "off" | "missing" | "error" | "empty" | "ok"; title: string; lines: ChartLine[]; zones: ChartZone[] };
+
+/**
+ * Pure: the War Room chart's Structure layer (owner 2026-12-13: "Tambahkan market structure di war room chart", then "OB
+ * dan FVG juga ikut") over the Market structure page's read: the view's structure, OB & Breakers and FVG layers of the
+ * chart's own timeframe, as that page draws them (buildSmcOverlays: the newest BOS / CHoCH from pivot to break, every
+ * order block and breaker the view keeps, mitigated ones fainter, and every FVG it keeps). The boxes carry no volume:
+ * the War Room chart has no distribution column; the Market structure page keeps the numbers. Never EQH/EQL, P/E/D or
+ * sweeps. Null-safe: no read yet, a failed read, intel views off, no view, an error answer and SMC off each draw nothing.
  */
 export function warRoomStructure(d: any, chartTf: string, bars: IntelBar[], error?: string | null): WarStructure {
-  const none = (state: WarStructure["state"], title: string): WarStructure => ({ state, title, lines: [] });
+  const none = (state: WarStructure["state"], title: string): WarStructure => ({ state, title, lines: [], zones: [] });
   if (d == null) return error ? none("error", `Structure: the read failed (${error})`) : none("unread", "Structure: not read yet");
   if (smcIntelOff(d)) return none("off", "Structure: intel views are off");
   if (d?.status === "not_found") return none("missing", "Structure: no structure view yet");
@@ -402,6 +409,9 @@ export function warRoomStructure(d: any, chartTf: string, bars: IntelBar[], erro
   const tf = WAR_ROOM_SMC_TF[chartTf];
   const label = tf ? CHART_TF_LABEL[tf] : chartTf;
   const ch = tf ? obj(d?.charts)?.[tf] : null;
-  const lines = ch ? buildSmcOverlays(ch, ["structure"], bars).lines : [];
-  return lines.length ? { state: "ok", title: `Structure: the newest BOS / CHoCH breaks of the ${label} chart, pivot to break`, lines } : none("empty", `Structure: no BOS / CHoCH on the ${label} chart`);
+  const o = ch ? buildSmcOverlays(ch, WAR_ROOM_SMC_LAYERS, bars) : { lines: [], zones: [] };
+  const zones = o.zones.map(({ vol: _vol, ...z }) => z);
+  return o.lines.length || zones.length
+    ? { state: "ok", title: `Structure: BOS / CHoCH, order blocks, breakers and FVGs of the ${label} chart`, lines: o.lines, zones }
+    : none("empty", `Structure: no BOS / CHoCH, order block or FVG on the ${label} chart`);
 }

@@ -61,7 +61,8 @@ const LINE_STYLE: Record<LineKey, { color: string; width: 1 | 2; style: LineStyl
  * chart layers (owner decision 2026-11-08): Bands (Z-KWW and EMA 114), Volume (the session POC,
  * VAH and VAL), Fib (the OTE band and the extensions; by itself while a setup forms), VWAP,
  * Liquidity (whale zones, FVG targets, QM and RBS/SBR) and Session (the true opens), and Structure (owner 2026-12-13:
- * the Market structure page's BOS / CHoCH breaks of the chart's own timeframe, from GET /api/smc-structure). The moving
+ * the Market structure page's BOS / CHoCH breaks, order blocks, breakers and FVGs of the chart's own timeframe, from
+ * GET /api/smc-structure). The moving
  * lines are computed from these bars; the levels come from the HUD snapshot's chart plane.
  */
 export default function PriceChart() {
@@ -77,7 +78,10 @@ export default function PriceChart() {
   // EZ1: the decision's entry zone (feed scale) as its own band, its label next to it above the candles.
   const entryRef = useRef<ZonesPrimitive | null>(null);
   const layerZonesRef = useRef<ZonesPrimitive | null>(null);
-  // Structure (owner 2026-12-13): the BOS / CHoCH lines, pivot to break, on the shared lines primitive.
+  // Structure (owner 2026-12-13): the BOS / CHoCH lines, pivot to break, on their own lines primitive, and the order
+  // block, breaker and FVG boxes from their own bar on their own zones primitive (labels at the box, as the Market
+  // structure page places them).
+  const structureZonesRef = useRef<ZonesPrimitive | null>(null);
   const structureRef = useRef<LinesPrimitive | null>(null);
   const planLines = useRef<IPriceLine[]>([]);
   const layerLines = useRef<IPriceLine[]>([]);
@@ -108,10 +112,7 @@ export default function PriceChart() {
   markNow.current = { facts: planFacts, key: markKey(mark), smcFacts, smcKey: markKey(smcMark) };
   const [, setClock] = useState(0);
   useEffect(() => {
-    const t = window.setInterval(() => {
-      const m = markNow.current, now = localNow();
-      if (markKey(planMark(m.facts, now)) !== m.key || markKey(planMark(m.smcFacts, now)) !== m.smcKey) setClock((n) => n + 1);
-    }, PLAN_TICK_MS);
+    const t = window.setInterval(() => { if (markKey(planMark(markNow.current.facts, localNow())) !== markNow.current.key || markKey(planMark(markNow.current.smcFacts, localNow())) !== markNow.current.smcKey) setClock((n) => n + 1); }, PLAN_TICK_MS);
     return () => window.clearInterval(t);
   }, []);
   const [head, setHead] = useState<{ last?: number; change?: number; pct?: number; basis?: string; closed?: string; error?: string }>({});
@@ -219,6 +220,8 @@ export default function PriceChart() {
     candles.current.attachPrimitive(entryRef.current);
     layerZonesRef.current = new ZonesPrimitive();
     candles.current.attachPrimitive(layerZonesRef.current);
+    structureZonesRef.current = new ZonesPrimitive("anchored");
+    candles.current.attachPrimitive(structureZonesRef.current);
     structureRef.current = new LinesPrimitive((x: number) => x.toFixed(2));
     candles.current.attachPrimitive(structureRef.current);
     for (const [key, s] of Object.entries(LINE_STYLE) as [LineKey, (typeof LINE_STYLE)[LineKey]][]) {
@@ -227,7 +230,7 @@ export default function PriceChart() {
     volume.current = c.addHistogramSeries({ priceFormat: { type: "volume" }, priceScaleId: "vol" });
     c.priceScale("vol").applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
     chart.current = c;
-    return () => { c.remove(); chart.current = null; zonesRef.current = null; entryRef.current = null; layerZonesRef.current = null; structureRef.current = null; planLines.current = []; layerLines.current = []; lastLine.current = null; lines.current = {}; };
+    return () => { c.remove(); chart.current = null; zonesRef.current = null; entryRef.current = null; layerZonesRef.current = null; structureZonesRef.current = null; structureRef.current = null; planLines.current = []; layerLines.current = []; lastLine.current = null; lines.current = {}; };
   }, []);
 
   // The zones and the plan follow the Global Conclusion (refreshed every 60 s).
@@ -387,13 +390,16 @@ export default function PriceChart() {
     layerZonesRef.current?.setZones(zones);
   }, [plane, planeTf, layers.volume, layers.liquidity, layers.session, fibShown]);
 
-  // Structure: the view's BOS / CHoCH of this chart's timeframe (lib/smc.ts warRoomStructure), on the feed's own bars and
-  // prices (the view reads the same stored series as /api/ohlcv: same open times, same scale); dimmed while stale.
+  // Structure: the view's BOS / CHoCH, order blocks, breakers and FVGs of this chart's timeframe (lib/smc.ts
+  // warRoomStructure), on the feed's own bars and prices (the view reads the same stored series as /api/ohlcv: same open
+  // times, same scale); dimmed while stale. Liquidity's FVG targets are the chart plane's own (unlabelled dotted lines at
+  // one price), a different source from these boxes; both are kept.
   const structure = warRoomStructure(smcPoll.data, tf, bars, smcPoll.error);
   const structureUsable = structure.state === "ok" || structure.state === "empty";
   useEffect(() => {
     const shown = layers.structure && structure.state === "ok" && smcMark.show;
     structureRef.current?.setLines(shown ? structure.lines.map((l) => (smcMark.dim ? { ...l, alpha: (l.alpha ?? 0.95) * 0.5 } : l)) : []);
+    structureZonesRef.current?.setZones(shown ? structure.zones.map((z) => (smcMark.dim ? { ...z, alpha: z.alpha * 0.5 } : z)) : []);
   }, [smcPoll.data, smcPoll.error, tf, bars, layers.structure, smcMark.show, smcMark.dim]);
 
   // The note only when something was dropped: a clear decision's plan, or the zones.

@@ -1,6 +1,6 @@
 // War Room chart, the Structure layer (owner 2026-12-13 via the Orchestrator: "Tambahkan market structure di war room
-// chart"). UI only: a chip on PriceChart that draws the Market structure page's structure layer (the BOS / CHoCH breaks,
-// pivot to break) of the chart's own timeframe, from the page's own read GET /api/smc-structure; off by default, kept in
+// chart", then "Setuju, OB dan FVG juga ikut"). UI only: a chip on PriceChart that draws the Market structure page's
+// structure, OB & Breakers and FVG layers (the BOS / CHoCH breaks pivot to break, the boxes) of the chart's own timeframe, from the page's own read GET /api/smc-structure; off by default, kept in
 // nexus.chartLayers, cleared by Clean; disabled with a title when the view is unread, off, missing or failed; dimmed when
 // stale. The view reads the same stored feed series as /api/ohlcv (same open times, same scale), so nothing is offset.
 import test from "node:test";
@@ -24,7 +24,7 @@ async function ui() {
   const { build } = req("esbuild");
   const out = await build({
     absWorkingDir: UI, bundle: true, platform: "node", format: "cjs", target: ["node20"], jsx: "automatic", write: false, logLevel: "silent",
-    stdin: { contents: 'export { WAR_ROOM_SMC_TF, warRoomStructure, buildSmcOverlays, STRUCTURE_DRAWN } from "./src/lib/smc"; export { default as PriceChart } from "./src/components/PriceChart"; export { createElement } from "react"; export { renderToStaticMarkup } from "react-dom/server";', resolveDir: UI, loader: "tsx" },
+    stdin: { contents: 'export { WAR_ROOM_SMC_TF, WAR_ROOM_SMC_LAYERS, warRoomStructure, buildSmcOverlays, STRUCTURE_DRAWN } from "./src/lib/smc"; export { default as PriceChart } from "./src/components/PriceChart"; export { createElement } from "react"; export { renderToStaticMarkup } from "react-dom/server";', resolveDir: UI, loader: "tsx" },
     alias: { "lightweight-charts": "./scripts/lw-stub.mjs" }, loader: { ".css": "empty" }, define: { "process.env.NODE_ENV": '"production"' }
   });
   const m = { exports: {} };
@@ -50,27 +50,54 @@ test("WS1 each chart timeframe reads the view's own chart: M5 5m, M15 15m, H1 1H
     // Every line's times are bars of that timeframe's own chart, never another's.
     const own = new Set(record.charts[tf].ohlcv.map((b) => b.time));
     for (const l of s.lines) assert.ok(own.has(l.from) && own.has(l.to), `${chartTf}: ${l.from}→${l.to} on the ${tf} chart's bars`);
+    for (const z of s.zones) if (z.from != null) assert.ok(own.has(z.from), `${chartTf}: a box from ${z.from} on the ${tf} chart's bars`);
   }
   assert.notDeepEqual(u.warRoomStructure(record, "M15", barsOf("15")).lines, u.warRoomStructure(record, "H1", barsOf("60")).lines, "M15 and H1 draw their own");
 });
 
-test("WS2 structure only: the page's own structure overlay (BOS / CHoCH, pivot to break), no OB, FVG, EQH/EQL, P/E/D or sweep", { skip: NO_UI_DEPS }, async () => {
+test("WS2 structure, OB & Breakers and FVG: the page's own overlays (caps and mitigated fading as there); no EQH/EQL, P/E/D or sweep", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
+  assert.deepEqual([...u.WAR_ROOM_SMC_LAYERS], ["structure", "ob", "fvg"], "the layer filter: structure, OB & Breakers, FVG in; eq, ped, sweeps out");
+  let obs = 0, fvgs = 0;
   for (const [chartTf, tf] of Object.entries(u.WAR_ROOM_SMC_TF)) {
     const ch = record.charts[tf], bars = barsOf(tf);
     const s = u.warRoomStructure(record, chartTf, bars);
-    assert.deepEqual(s.lines, u.buildSmcOverlays(ch, ["structure"], bars).lines, `${chartTf}: buildSmcOverlays' structure layer, as the Market structure page`);
+    const page = u.buildSmcOverlays(ch, ["structure", "ob", "fvg"], bars);
+    assert.deepEqual(s.lines, page.lines, `${chartTf}: buildSmcOverlays' structure lines, as the Market structure page`);
+    assert.deepEqual(s.lines, u.buildSmcOverlays(ch, ["structure"], bars).lines, `${chartTf}: the lines are the structure layer's only`);
+    // The boxes are the page's own (same ranges, colours, alphas, labels, start bars), without the volume column.
+    assert.deepEqual(s.zones, page.zones.map(({ vol, ...z }) => z), `${chartTf}: buildSmcOverlays' OB, breaker and FVG boxes`);
+    assert.equal(s.zones.length, ch.order_blocks.length + (ch.breakers ?? []).length + ch.fvgs.length, `${chartTf}: every box the view keeps, no more`);
+    for (const z of s.zones) assert.equal(z.vol, undefined, "no volume column on the War Room chart");
     assert.ok(s.lines.length > 0 && s.lines.length <= u.STRUCTURE_DRAWN, chartTf);
     for (const l of s.lines) {
       assert.match(l.label, /^(BOS|CHoCH\+?)( · swing)?$/, `${chartTf}: a structure break's label`);
       assert.equal(l.p0, l.p1, "a level at the break's price");
       assert.ok(l.from <= l.to, "pivot before break");
     }
+    for (const z of s.zones) {
+      assert.match(z.label, /^((Demand|Supply) (OB|breaker)|FVG [▲▼])$/, `${chartTf}: ${z.label}`);
+      assert.ok(z.high > z.low);
+      if (/OB$/.test(z.label)) obs++;
+      if (/^FVG/.test(z.label)) fvgs++;
+    }
+    for (const o of ch.order_blocks) {
+      const z = s.zones.find((x) => x.low === o.bottom && x.high === o.top && /OB$/.test(x.label));
+      assert.ok(z, "the order block's box");
+      assert.equal(z.alpha, o.state === "mitigated" ? 0.08 : 0.16, "a mitigated order block fainter, as on the page");
+    }
     // The chart carries the other layers; none of them is drawn.
-    const all = u.buildSmcOverlays(ch, ["structure", "eq", "ped", "ob", "fvg", "sweeps"], bars);
-    assert.ok(all.zones.length + all.markers.length > 0 || all.lines.length > s.lines.length, `${chartTf}: the fixture has other layers to leave out`);
-    for (const l of s.lines) assert.doesNotMatch(l.label, /EQH|EQL|OB|FVG|Premium|Discount|Equilibrium|breaker/i);
+    const rest = u.buildSmcOverlays(ch, ["eq", "ped", "sweeps"], bars);
+    assert.ok(rest.zones.length + rest.lines.length + rest.markers.length > 0, `${chartTf}: the fixture has other layers to leave out`);
+    for (const x of [...s.lines, ...s.zones]) assert.doesNotMatch(x.label, /EQH|EQL|Premium|Discount|Equilibrium|sweep/i);
+    assert.equal(s.markers, undefined, "no sweep markers");
   }
+  assert.ok(obs > 0 && fvgs > 0, "the fixture draws order blocks and FVGs");
+  // A mitigated order block stays drawn, fainter (the fixture's are all active: mitigate one).
+  const ch60 = record.charts["60"], ob0 = ch60.order_blocks[0];
+  const mit = { ...record, charts: { ...record.charts, "60": { ...ch60, order_blocks: [{ ...ob0, state: "mitigated" }, ...ch60.order_blocks.slice(1)] } } };
+  const z0 = u.warRoomStructure(mit, "H1", barsOf("60")).zones.find((z) => z.low === ob0.bottom && z.high === ob0.top && /OB$/.test(z.label));
+  assert.equal(z0.alpha, 0.08, "mitigated: fainter, still drawn");
 });
 
 test("WS3 null-safe: unread, failed, intel views off, no view, an error answer, SMC off and empty charts draw nothing", { skip: NO_UI_DEPS }, async () => {
@@ -87,6 +114,7 @@ test("WS3 null-safe: unread, failed, intel views off, no view, an error answer, 
     const s = u.warRoomStructure(d, "H1", bars, err);
     assert.equal(s.state, state, JSON.stringify(d)?.slice(0, 60));
     assert.deepEqual(s.lines, [], "nothing drawn");
+    assert.deepEqual(s.zones, [], "no box drawn");
     assert.match(s.title, /^Structure: /, "a short title");
     assert.doesNotMatch(s.title, /OANDA|FX_IDC|PEPPERSTONE|ICMARKETS|EXNESS/i, "no feed or venue name");
   }
@@ -120,6 +148,8 @@ test("WS4 PriceChart: one more GET (the page's /api/smc-structure), no write; of
   assert.match(c, /const shown = layers\.structure && structure\.state === "ok" && smcMark\.show;/);
   assert.match(c, /smcMark\.dim \? \{ \.\.\.l, alpha: \(l\.alpha \?\? 0\.95\) \* 0\.5 \} : l/);
   assert.match(c, /structureRef\.current = new LinesPrimitive\(/);
+  assert.match(c, /structureZonesRef\.current = new ZonesPrimitive\("anchored"\);/);
+  assert.match(c, /structureZonesRef\.current\?\.setZones\(shown \? structure\.zones\.map\(\(z\) => \(smcMark\.dim \? \{ \.\.\.z, alpha: z\.alpha \* 0\.5 \} : z\)\) : \[\]\);/, "boxes shown and dimmed as the lines are");
   // No feed or venue name rendered on the chart (owner rule): the title is the symbol only.
   assert.doesNotMatch(c, />XAUUSD · OANDA</);
   assert.match(c, /text-slate-100">XAUUSD<\/span>/);
