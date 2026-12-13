@@ -6,6 +6,10 @@ name: Deploy and test isolated Evidence Fusion preview
 on:
   pull_request:
   workflow_dispatch:
+  # Option 3 (owner 2026-12-13, "setuju opsi 3, push diff workflow"): the full model-backed room proof also runs nightly on
+  # main, so a PR that skipped the room block (it touched no room, model or config path) is covered within a day.
+  schedule:
+    - cron: "17 3 * * *"
 
 permissions:
   contents: read
@@ -25,6 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       relevant: ${{ steps.diff.outputs.relevant }}
+      rooms: ${{ steps.diff.outputs.rooms }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,18 +40,29 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
-          if [ -z "${BASE_SHA:-}" ]; then echo "relevant=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          # No base (schedule, workflow_dispatch): the full proof, the room block included.
+          if [ -z "${BASE_SHA:-}" ]; then echo "relevant=true" >> "$GITHUB_OUTPUT"; echo "rooms=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           if git diff --name-only "$BASE_SHA" HEAD | grep -qE '^(src/|test/|migrations/|schema\.sql$|wrangler\.jsonc$|wrangler\.preview\.jsonc$|package\.json$|\.github/workflows/deploy-preview-worker\.yml$)'; then
             echo "relevant=true" >> "$GITHUB_OUTPUT"
           else
             echo "relevant=false" >> "$GITHUB_OUTPUT"
             echo "::notice::No preview-relevant path changed; preview-e2e is skipped (reports success)."
           fi
+          # Option 3: the model-backed room proof (the War Room, its HUD agents, the TLDR) only when the PR touches a room,
+          # model or config path (or this workflow); every other relevant PR runs the deterministic chain only.
+          if git diff --name-only "$BASE_SHA" HEAD | grep -qE '^(src/(war-room|agent-threads|model-call|model-text|decision-engine|timeframe-threads|macro-room|news-daily|provider-router|hud[^/]*|index)\.(mjs|ts)|wrangler\.jsonc|wrangler\.preview\.jsonc|package\.json|package-lock\.json|\.github/workflows/deploy-preview-worker\.yml)$'; then
+            echo "rooms=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "rooms=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No room, model or config path changed; preview-e2e skips the room proof (the nightly run covers it)."
+          fi
 
   preview-e2e:
     needs: changes
     if: needs.changes.outputs.relevant == 'true'
     runs-on: ubuntu-latest
+    env:
+      E2E_ROOMS: ${{ needs.changes.outputs.rooms }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -562,6 +578,11 @@ jobs:
           assert.equal(fixtureResponse.status, 202, "news fixture: " + JSON.stringify(fixture));
           assert.ok(fixture.analysis_key && !("thread_id" in fixture), "the fixture stores an analysis and starts no thread");
           const GEMMA = "@cf/google/gemma-4-26b-a4b-it", OSS120 = "@cf/openai/gpt-oss-120b", OSS20 = "@cf/openai/gpt-oss-20b";
+          // Option 3 (owner 2026-12-13): the room proof below runs unless the changes job found no room, model or config
+          // path ("false"); schedule and dispatch runs always run it. The block is not re-indented.
+          const roomsProof = process.env.E2E_ROOMS !== "false";
+          if (!roomsProof) console.log("::notice::room proof skipped: this PR touches no room, model or config path (the nightly run covers it)");
+          if (roomsProof) {
 
           // Live War Room 15m (owner decision 2026-11-05): every agent opens on the bus, the
           // minority and the Risk Manager rebut (at most 3 minutes), the moderator concludes.
@@ -756,6 +777,7 @@ jobs:
           assert.equal(tldr.status, "ok", "the right-panel TLDR endpoint answers");
           assert.ok(tldr.h1?.decision, "TLDR covers Threads 1H");
           assert.ok(tldr.news === null || tldr.news.source === "news_daily", "the TLDR's news card is News Daily's, or empty (AU1 item 8)");
+          } // roomsProof
 
           console.log(JSON.stringify({
             preview: base,
@@ -768,13 +790,13 @@ jobs:
             duplicate_queue_idempotency: "PASS",
             old_h1_bus_retired: "PASS",
             reasoner_model_probe: "PASS",
-            news_thread_real_models: "PASS",
-            war_room_real_models: "PASS",
-            h1_hud_snapshot_verified: "PASS",
-            war_room_hud_agents: "PASS",
-            crowd_line_and_scorecards: "PASS",
-            right_panel_tldr: "PASS",
-            natural_language: "PASS",
+            news_thread_real_models: roomsProof ? "PASS" : "SKIPPED_ON_PR",
+            war_room_real_models: roomsProof ? "PASS" : "SKIPPED_ON_PR",
+            h1_hud_snapshot_verified: roomsProof ? "PASS" : "SKIPPED_ON_PR",
+            war_room_hud_agents: roomsProof ? "PASS" : "SKIPPED_ON_PR",
+            crowd_line_and_scorecards: roomsProof ? "PASS" : "SKIPPED_ON_PR",
+            right_panel_tldr: roomsProof ? "PASS" : "SKIPPED_ON_PR",
+            natural_language: roomsProof ? "PASS" : "SKIPPED_ON_PR",
             complete_AI_chain: "NOT_TESTED: no real fresh news/Pine-parity evidence in this fixture"
           }, null, 2));
           NODE
