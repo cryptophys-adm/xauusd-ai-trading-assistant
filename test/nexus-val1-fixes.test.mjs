@@ -125,18 +125,18 @@ test("VAL1-3 the 10-year yield's rows follow US10Y_SOURCE: no new bars in the ro
   };
   const tv = rows(u.us10yModeOf(F.corrTradingview));
   // TV6b (#758): TV-exit #7 retired the TradingView pull, so the rollback mode writes no 10-year yield: no row says "from TradingView".
-  assert.match(tv["TVC:US10Y|4h"], /^TVC:US10Y\|4h context no new bars i /);
+  assert.match(tv["US10Y|4h"], /^US10Y\|4h context no new bars i /);
   assert.ok(!Object.values(tv).some((r) => /from TradingView/.test(r)), "no live TradingView claim");
   assert.match(tv["US10Y|1D"], /^US10Y\|1D context not updated i /);
   assert.ok(!Object.values(tv).some((r) => /FRED|Treasury/.test(r)), "no FRED / Treasury under tradingview");
   const fred = rows(u.us10yModeOf(F.corrFred));
   assert.match(fred["US10Y|1D"], /^US10Y\|1D context from FRED \/ Treasury i /);
-  assert.match(fred["TVC:US10Y|4h"], /^TVC:US10Y\|4h context history, no new bars i /);
+  assert.match(fred["US10Y|4h"], /^US10Y\|4h context history, no new bars i /);
   const none = rows(null);
   assert.match(none["US10Y|1D"], /from FRED \/ Treasury/, "the daily series is built only from FRED and the Treasury");
-  assert.match(none["TVC:US10Y|4h"], /^TVC:US10Y\|4h context each new bar /, "no mode: no source claimed");
+  assert.match(none["US10Y|4h"], /^US10Y\|4h context each new bar /, "no mode: no source claimed");
   // The hints: the rollback mode names TradingView's 4h series as history (no new bars), never FRED.
-  assert.match(u.US10Y_TV_HINT, /TVC:US10Y, kept as history/);
+  assert.match(u.US10Y_TV_HINT, /4h bars of US10Y, kept as history/);
   assert.match(u.US10Y_TV_HINT, /no new bars arrive/);
   assert.doesNotMatch(u.US10Y_TV_HINT + u.US10Y_PAUSED_HINT, /FRED|Treasury/);
   // Not hard-coded: the Status page reads the mode from /api/correlations.

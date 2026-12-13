@@ -1,3 +1,4 @@
+import { noVenue } from "../lib/format";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Activity, CandlestickChart, Layers, Scale, ShieldAlert } from "lucide-react";
 import type { Time } from "lightweight-charts";
@@ -99,7 +100,7 @@ function headingChips(d: any, agents: any) {
   const mode = str(d?.mode) ?? "off";
   const agent = amdAgent(agents);
   const agentSt = agentStatusText(str(agent?.status));
-  const scaleSym = str(d?.scale?.symbol) ?? "OANDA:XAUUSD";
+  const scaleSym = noVenue(str(d?.scale?.symbol) ?? "XAUUSD");
   const scalePrice = str(d?.scale?.prices) ?? "feed";
 
   return (

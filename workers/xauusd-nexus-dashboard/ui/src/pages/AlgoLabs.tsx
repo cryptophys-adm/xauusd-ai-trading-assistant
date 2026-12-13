@@ -741,7 +741,7 @@ function AlgoChartPanel({ data, poll, tick, bars }: { data: any; poll?: Poll; ti
           fit={overlays.fit}
           intervalS={300}
           lastClose={num(data?.last_close_s) ? data.last_close_s : null}
-          caption="feed scale · OANDA:XAUUSD · 5m"
+          caption="feed scale · XAUUSD · 5m"
           label="Algo Labs 5m chart with OB Volume, AMD Cycle, ORB, Harmonic XABCD, and Chart Pattern geometry"
           emptyTitle="No 5m closed bars yet"
           emptyWhen="Closed 5m candles load from SIGNAL_CACHE."

@@ -1,3 +1,4 @@
+import { noVenue } from "../lib/format";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CandlestickChart, Layers, ShieldAlert, Triangle } from "lucide-react";
 import type { Time } from "lightweight-charts";
@@ -465,7 +466,7 @@ function HarmonicsBody({ d, poll, s, switches }: { d: any; poll?: Poll; s: Harmo
 
   const mode = str(d?.mode) ?? "off";
   const scalePrice = str(d?.scale?.prices) ?? "feed";
-  const sym = str(d?.symbol) ?? "OANDA:XAUUSD";
+  const sym = noVenue(str(d?.symbol) ?? "XAUUSD");
   const totalCount = totalHarmonicCount(d);
 
   const chips = (

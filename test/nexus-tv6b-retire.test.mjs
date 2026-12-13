@@ -176,7 +176,7 @@ test("TV6B-7 the 10-year rows of System status make no live TradingView claim in
   const h = u.render(({ d }) => u.PullAdapterView({ lane: d, us10y: "tradingview" }), lane);
   clean(h);
   assert.doesNotMatch(text(h), /from TradingView/);
-  assert.match(text(h), /TVC:US10Y\|4h \S+ no new bars i /);
+  assert.match(text(h), / US10Y\|4h \S+ no new bars i /);
 });
 
 /**
