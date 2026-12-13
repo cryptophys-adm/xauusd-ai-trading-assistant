@@ -62,6 +62,7 @@ import { shouldNotifyH1 } from "./h1-telegram.mjs";
 import { fetchEffectiveDoctrine, formatDoctrineDirectives } from "./doctrine-consumer.mjs";
 import { activeWitnessTuning } from "./witness-tuning.mjs";
 import { collectNexusAnalytics } from "./nexus-analytics.mjs";
+import { quorumDiscountMode, withQuorumDiscount, quorumDiscountStamp } from "./quorum-discount.mjs";
 import { marketStructure } from "./market-structure.mjs";
 import { pineAtr } from "./prophet-r37-oscillator.mjs";
 import { learnedBlock, learnedKnowledgeEnabled } from "./learned-knowledge.mjs";
@@ -1730,7 +1731,14 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   // SW1 (owner 2026-12-06: "keluarkan dan distribusi ke masing masing TF", "langsung on saja tidak perlu switch";
   // src/strategy-witness.mjs): the STRATEGY card is context only (counts: false, out of the quorum) and its effective weight
   // goes to D1/H4/H1/M15 by their own weights, the last weight step. MS2's shadow pass keeps the live cards (witnesses given).
-  const cardsW = witnesses?.cards ? cardsM : withoutStrategyWitness(cardsM);
+  const cardsW0 = witnesses?.cards ? cardsM : withoutStrategyWitness(cardsM);
+  // QUORUM_DISCOUNT_MODE (src/quorum-discount.mjs; owner 2026-12-12): the compliance and stuck-state discounts mapped to
+  // their cards (room level, share-weighted; stuck sources on STRATEGY), from Nexus Analytics. "on": the mapped cards' weights
+  // are scaled before the quorum (after SW1, before the Algo Labs card's share); "record": only the counterfactual quorum
+  // (decision.quorum_discount); "off": nothing is read. MS2's shadow pass keeps the live cards (witnesses given).
+  const qdMode = witnesses?.cards ? "off" : quorumDiscountMode(env);
+  const qdFactors = qdMode !== "off" ? (analytics?.quorum_discount_input ?? null) : null;
+  const cardsW = qdMode === "on" && qdFactors ? withQuorumDiscount(cardsW0, qdFactors) : cardsW0;
   // AL_INTEGRATION witness (RFC #943 stage C, src/al-witness.mjs; owner 2026-12-11 "jangan replace semua bobot"): the Algo
   // Labs 5m card, reduced from the bar-close snapshot runDecisionEngine read into loaded.al_witness. The LAST weight step,
   // after the tuned set (activeWitnessWeights) and SW1's redistribution: "on" adds the card at a share w (at most 0.10) of the counting weight in force (al-witness.mjs withAlWitness)
@@ -1741,6 +1749,11 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   const alCard = alRead ? alWitnessCard(alRead) : null;
   const cards = alMode === "on" && alCard ? withAlWitness(cardsW, alCard) : cardsW;
   const quorum = witnesses?.quorum ?? quorumOf(cards, { now, analytics });
+  // QUORUM_DISCOUNT_MODE record and on: the quorum without and with the discounts (the decision's own is one of them).
+  const qdCards = qdFactors ? (alMode === "on" && alCard ? withAlWitness(cardsW0, alCard) : cardsW0) : null;
+  const qdQuorums = qdFactors ? (qdMode === "on"
+    ? { today: cardsW === cardsW0 ? quorum : quorumOf(qdCards, { now, analytics }), on: quorum }
+    : { today: quorum, on: quorumOf(alMode === "on" && alCard ? withAlWitness(withQuorumDiscount(cardsW0, qdFactors), alCard) : withQuorumDiscount(cards, qdFactors), { now, analytics }) }) : null;
   // The quorum without the Algo Labs card (the decision's own unless "on" added it), for the record-only counterfactuals.
   const quorumNoAl = cards === cardsW ? quorum : quorumOf(cardsW, { now, analytics });
   const alQuorums = alMode !== "off" ? (alMode === "on"
@@ -1909,6 +1922,8 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
     ...(mssQuorums ? { mss_witness: { mode: mssMode, reading: mssRead, actual: mssQuorums.actual, with: mssQuorums.with } } : {}),
     // AL_INTEGRATION witness record and on: what buildDecisionRecord stamps (decision.al_witness); absent while off.
     ...(alQuorums ? { al_witness: { mode: alMode, reading: alRead, card: alCard ? ((alMode === "on" ? cards : withAlWitness(cards, alCard)).find((c) => c.key === alCard.key) ?? alCard) : null, without: alQuorums.without, with: alQuorums.with } } : {}),
+    // QUORUM_DISCOUNT_MODE record and on: what buildDecisionRecord stamps (decision.quorum_discount); absent while off.
+    ...(qdQuorums ? { quorum_discount: { mode: qdMode, factors: qdFactors, cards: qdCards, today: qdQuorums.today, on: qdQuorums.on } } : {}),
     // ICT_SETUP_MODE record and on: what buildDecisionRecord stamps (decision.ict_setup); absent while off.
     ...(ictMode !== "off" ? { ict_setup: { mode: ictMode, analysis: ictAnalysis } } : {}),
     ...(amdSides ? { amd_corroboration: { mode: amdCorrMode, corroboration: amdCorr, footprint_status: footprintStatusOf(inputs?.m15Snapshot ?? null), distribution: amdDistribution, dropped: amdDropped } } : {}),
@@ -2292,6 +2307,15 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
   }) : null;
   // AL_INTEGRATION witness record and on (src/al-witness.mjs): the card, the weight it has or would have, the quorum with
   // and without it, and the replayed stances (the witness tuner's deterministic rule, as decision.mss_witness).
+  // QUORUM_DISCOUNT_MODE record and on (src/quorum-discount.mjs): each mapped card's weight today and under on, the quorum and
+  // the replayed stance with and without the discounts (would_flip).
+  const qd = assessed.quorum_discount;
+  const quorumDiscount = qd ? (() => {
+    const checks = { long: (guards.long?.checks || []).map((c) => ({ id: c.id, pass: c.pass })), short: (guards.short?.checks || []).map((c) => ({ id: c.id, pass: c.pass })) };
+    const th = { quorum_min: MODE_QUORUM_MIN, lean: MODE_LEAN };
+    const replay = qd.today && qd.on ? { today: replayStance(qd.today, checks, th), on: replayStance(qd.on, checks, th) } : null;
+    return quorumDiscountStamp({ mode: qd.mode, factors: qd.factors, cards: qd.cards, today: qd.today, on: qd.on, replay });
+  })() : null;
   const aw = assessed.al_witness;
   const alWitness = aw ? (() => {
     const checks = { long: (guards.long?.checks || []).map((c) => ({ id: c.id, pass: c.pass })), short: (guards.short?.checks || []).map((c) => ({ id: c.id, pass: c.pass })) };
@@ -2428,6 +2452,7 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     ...(amdCf && Object.keys(amdCf.levels).length ? { amd_counterfactual: amdCf.levels } : {}),
     ...(mssWitness ? { mss_witness: mssWitness } : {}),
     ...(alWitness ? { al_witness: alWitness } : {}),
+    ...(quorumDiscount ? { quorum_discount: quorumDiscount } : {}),
     ...(kls ? { key_level_set: kls } : {}),
     ...(wzo ? { worn_zone_obstacle: wzo } : {}),
     ...(amdCorroboration ? { amd_corroboration: amdCorroboration } : {}),
