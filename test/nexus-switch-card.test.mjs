@@ -422,7 +422,7 @@ test("SC19 Strategy Agents: its 3 rows (a small page, so a card) under the regis
   assert.ok(!viewer.includes('role="switch"') && !viewer.includes('role="group"'), "a viewer gets no control");
 });
 
-test("SC20 Model Lab: its 9 rows (a large page, so a tab) on Setup beside Models; #/model/setup opens it; the router card links there; all left Master Switch, the last", { skip: NO_UI_DEPS }, async () => {
+test("SC20 Model Lab: its 10 rows (a large page, so a tab) on Setup beside Models; #/model/setup opens it; the router card links there; all left Master Switch, the last", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
   const p = read("workers/xauusd-nexus-dashboard/ui/src/pages/Model.tsx");
   assert.match(p, /import SwitchCard from "\.\.\/components\/SwitchCard";/);
@@ -442,7 +442,7 @@ test("SC20 Model Lab: its 9 rows (a large page, so a tab) on Setup beside Models
   assert.doesNotMatch(rc, /href="\/#\/switches"/);
   assert.match(rc, /<a href="\/#\/model\/setup"[^>]*>Model Lab › Setup /);
   assert.match(rc, /Read-only here\. Change them on Model Lab's Setup tab\./);
-  const keys = ["CLAUDE_SHADOW", "COUNCIL_SHADOW_MODELS", "SHADOW_MODEL_ROUTER", "ROUTER_DECISION", "ROUTER_TEXT", "CONFIDENCE_CALIBRATION_MODE", "MODEL_GBM_CONNECT", "RSI_MODE", "RSI_META_MODE"];
+  const keys = ["CLAUDE_SHADOW", "COUNCIL_SHADOW_MODELS", "SHADOW_MODEL_ROUTER", "ROUTER_DECISION", "ROUTER_TEXT", "CONFIDENCE_CALIBRATION_MODE", "MODEL_GBM_CONNECT", "RSI_MODE", "RSI_META_MODE", "OUTCOME_SCORING_V4_MODE"];
   assert.deepEqual(u.homeKeys("model"), keys);
   assert.ok(keys.length >= 8, "a tab: 8 rows or more");
   assert.equal(u.homeOf("ROUTER_DECISION").href, "/#/model/setup");
