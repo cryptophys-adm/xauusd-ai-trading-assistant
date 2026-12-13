@@ -50,7 +50,7 @@ jobs:
           fi
           # Option 3: the model-backed room proof (the War Room, its HUD agents, the TLDR) only when the PR touches a room,
           # model or config path (or this workflow); every other relevant PR runs the deterministic chain only.
-          if git diff --name-only "$BASE_SHA" HEAD | grep -qE '^(src/(war-room|agent-threads|model-call|model-text|decision-engine|timeframe-threads|macro-room|news-daily|provider-router|hud[^/]*|index)\.(mjs|ts)|wrangler\.jsonc|wrangler\.preview\.jsonc|package\.json|package-lock\.json|\.github/workflows/deploy-preview-worker\.yml)$'; then
+          if git diff --name-only "$BASE_SHA" HEAD | grep -qE '^(src/(war-room|macro-room|timeframe-threads|agent-[a-z-]+|room-[a-z-]+|council-[a-z-]+|thread-windows|hud[^/]*|model-[a-z-]+|provider-router|decision-engine|news-daily[^/]*|ai-usage|neuron-allocation|shadow-switch|public-warroom|index)\.(mjs|ts)|wrangler\.jsonc|wrangler\.preview\.jsonc|package\.json|package-lock\.json|\.github/workflows/deploy-preview-worker\.yml)$'; then
             echo "rooms=true" >> "$GITHUB_OUTPUT"
           else
             echo "rooms=false" >> "$GITHUB_OUTPUT"
