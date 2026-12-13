@@ -4,6 +4,7 @@ import type { Time } from "lightweight-charts";
 import { Badge, Empty, Hint, Panel, PollBody } from "../components/ui";
 import SwitchCard from "../components/SwitchCard";
 import IntelChart, { barsOf } from "../components/IntelChart";
+import { pollReadOk } from "../lib/liveTick";
 import TfTabs from "../components/TfTabs";
 import type { ChartBox } from "../lib/boxes-primitive";
 import { agentStatusText } from "../lib/agentStatus";
@@ -333,6 +334,7 @@ function ChartPanel({ d, candles, mark, poll }: { d: any; candles: any; mark: Ma
           caption={`${str(d?.scale?.prices) ?? "feed"} scale · ATR (${AMD_NEXT_LABEL[tf]}) ${fmtNum(d?.atr_next)}${mark.suffix}`}
           timeVisible={tf !== "D"}
           intervalS={num(d?.interval_s) ? d.interval_s : 900}
+          readOk={pollReadOk(poll) && (str(d?.scale?.prices) ?? "feed") === "feed"}
           label={`AMD ${label} structure chart`}
           emptyTitle={`No ${label} candles yet`}
           emptyWhen={`Closed ${label} feed bars appear once the series cache has them.`}
@@ -351,6 +353,7 @@ function ChartPanel({ d, candles, mark, poll }: { d: any; candles: any; mark: Ma
         lines={lines}
         fit={fit}
         caption={caption}
+        readOk={pollReadOk(poll) && (str(d?.scale?.prices) ?? "feed") === "feed"}
         label="AMD 15m structure chart"
         emptyTitle="No 15m candles yet"
         emptyWhen="Closed 15m feed candles load every minute."

@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BarChart3, CandlestickChart, Crosshair, Info, ShieldAlert, Table2, Waypoints } from "lucide-react";
 import { Badge, Empty, Panel, PollBody } from "../components/ui";
 import IntelChart, { barsOf, closeText } from "../components/IntelChart";
+import { pollReadOk } from "../lib/liveTick";
 import TfTabs from "../components/TfTabs";
 import { usePoll, type Poll } from "../lib/usePoll";
 import { CHIP } from "../lib/tokens";
@@ -331,6 +332,7 @@ export function StructureView({ d, poll, tf0, switches }: { d: any; poll?: Poll;
             visible={() => Math.min(160, Math.max(80, bars.length))}
             timeVisible={activeTf !== "D"}
             intervalS={intervalS}
+            readOk={pollReadOk(poll)}
             lastClose={lastCloseSec(ch)}
             gutterPx={layers.includes("ob") ? gutter : 0}
             label={`Market structure chart (${CHART_TF_LABEL[activeTf]})`}

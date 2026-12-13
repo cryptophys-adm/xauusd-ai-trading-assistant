@@ -310,7 +310,9 @@ test("PS19 item 5: the stale/live tag on Status, Shadow, Councils, Calendar and 
 test("PS20 MUST 1: the hub's replay of an old snapshot never clears a live REST failure or replaces newer data", () => {
   // The push keeps the hub's `at` and its own arrival (third review: the local sequence and the steady clock).
   const p = src("lib/push.ts");
-  assert.match(p, /const arrival: PushArrival = \{ seq: nextSeq\(\), local: localNow\(\), at: pushTime\(msg\.at\), replay: isReplay\(msg\.replay, !seen\.has\(msg\.topic\)\) \};\n\s+setSnap\(\(d\) => \(\{ \.\.\.d, \[msg\.topic\]: \{ data: msg\.data, \.\.\.arrival \} \}\)\);/);
+  // Live tick (owner 2026-12-13): a sink may take a topic's snapshot (algo-tick, to lib/liveTick.ts tickStore) with the
+  // same arrival; every other topic's is stored as before.
+  assert.match(p, /const arrival: PushArrival = \{ seq: nextSeq\(\), local: localNow\(\), at: pushTime\(msg\.at\), replay: isReplay\(msg\.replay, !seen\.has\(msg\.topic\)\) \};\n\s+const s: Snapshot = \{ data: msg\.data, \.\.\.arrival \};\n\s+if \(!sink\.current\?\.\(msg\.topic, s\)\) setSnap\(\(d\) => \(\{ \.\.\.d, \[msg\.topic\]: s \}\)\);/);
   assert.match(p, /ws\.onopen = \(\) => \{\n\s+backoff\.opened\(localNow\(\)\);\n\s+seen = new Set\(\);/, "without the hub's flag, a replay is the first snapshot of a topic on each socket (fifth review: isReplay)");
   assert.equal(pushTime("2026-11-22T13:00:00.000Z"), Date.parse("2026-11-22T13:00:00Z"));
   assert.equal(pushTime(null), null);

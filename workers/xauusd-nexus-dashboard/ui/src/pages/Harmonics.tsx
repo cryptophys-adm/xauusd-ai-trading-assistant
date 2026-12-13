@@ -3,6 +3,7 @@ import { CandlestickChart, Layers, ShieldAlert, Triangle } from "lucide-react";
 import type { Time } from "lightweight-charts";
 import { Badge, Empty, Hint, Panel, PollBody } from "../components/ui";
 import IntelChart, { barsOf, type IntelBar, type IntelMarker } from "../components/IntelChart";
+import { pollReadOk } from "../lib/liveTick";
 import type { ChartLine } from "../lib/lines-primitive";
 import type { ChartZone } from "../lib/zones-primitive";
 import SwitchCard from "../components/SwitchCard";
@@ -602,6 +603,7 @@ function HarmonicsBody({ d, poll, s, switches }: { d: any; poll?: Poll; s: Harmo
             visible={() => Math.min(160, Math.max(80, bars.length))}
             timeVisible={activeTf !== "D"}
             intervalS={num(chartBlock?.interval_s) ? chartBlock.interval_s : 900}
+            readOk={pollReadOk(poll)}
             label={`Harmonic XABCD chart (${tfLabel})`}
             emptyTitle={unread ? `${tfLabel} unread` : `No ${tfLabel} candles yet`}
             emptyWhen={`Closed ${tfLabel} feed bars populate when series cache updates.`}

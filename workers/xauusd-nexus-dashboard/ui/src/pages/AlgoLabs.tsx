@@ -15,7 +15,7 @@ import { AlgoCockpit } from "../components/AlgoCockpit";
 import { AlgoPaperLedger, NoiseGlyph } from "../components/AlgoPaperLedger";
 import IntelChart, { closeText, type IntelBar, type IntelMarker } from "../components/IntelChart";
 import { usePoll, type Poll } from "../lib/usePoll";
-import { usePush } from "../lib/push";
+import { useFeedTickData } from "../lib/liveTick";
 import { CHIP, T, type Tone } from "../lib/tokens";
 import { ALGO_LABS_READS, arr, intelGet, num, obj, str } from "../lib/intel";
 import { utcClockOf } from "../lib/entryZone";
@@ -695,10 +695,6 @@ function AlgoChartPanel({ data, poll, tick, bars }: { data: any; poll?: Poll; ti
   const amdState = str(data?.amd_draw?.state) ?? "NONE";
   const sdInfo = obj(data?.sd_streamline);
   const liqInfo = obj(data?.liquidity_streamline);
-  const liveTickProp = useMemo(
-    () => (tick && num(tick.mid) && num(tick.at_ms) ? { mid: tick.mid, at_ms: tick.at_ms } : null),
-    [tick],
-  );
   return (
     <>
       {/* Row 2: Interactive 5m Algo Labs Chart */}
@@ -745,7 +741,6 @@ function AlgoChartPanel({ data, poll, tick, bars }: { data: any; poll?: Poll; ti
           fit={overlays.fit}
           intervalS={300}
           lastClose={num(data?.last_close_s) ? data.last_close_s : null}
-          liveTick={liveTickProp}
           caption="feed scale · OANDA:XAUUSD · 5m"
           label="Algo Labs 5m chart with OB Volume, AMD Cycle, ORB, Harmonic XABCD, and Chart Pattern geometry"
           emptyTitle="No 5m closed bars yet"
@@ -1070,7 +1065,9 @@ export default function AlgoLabs() {
     () => intelGet(ALGO_LABS_READS, "algo"),
     ALGO_LABS_READS.algo.everyMs,
   );
-  const push = usePush<AlgoTick>("algo-tick");
+  // Live tick (owner 2026-12-13): the algo-tick topic rides the page's one socket (lib/warroom.tsx), feed ticks only:
+  // a bridge tick is broker scale, the chart and the paper trade feed scale (lib/liveTick.ts useFeedTickData).
+  const tick = useFeedTickData<AlgoTick>();
   // The tab follows the hash: #/algo-labs the cockpit, #/algo-labs/records and #/algo-labs/pm-shadow the records (a
   // link inside the page moves the hash; a tab click rewrites it without a new history entry).
   const [tab, setTab] = useState<AlgoTab>(() => tabOfHash(window.location.hash));
@@ -1097,5 +1094,5 @@ export default function AlgoLabs() {
     });
     return () => window.cancelAnimationFrame(id);
   }, [ready, jump, tab]);
-  return <AlgoLabsView data={poll.data} poll={poll} tick={push.snap?.data ?? null} tickLive={push.live} tab={tab} onTab={pickTab} />;
+  return <AlgoLabsView data={poll.data} poll={poll} tick={tick} tickLive={tick != null} tab={tab} onTab={pickTab} />;
 }
