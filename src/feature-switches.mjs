@@ -695,6 +695,13 @@ export const FEATURE_SWITCHES = Object.freeze([
     description: "RSI-1 P1: record writes one improvement_ledger row each time a self-improvement loop (witness weights, council knobs, room guardrail, lens weights, agent status, confidence and pattern calibration, plan learner, Omega policy, learned knowledge, breakers) applies or rolls back a change, closes each row with its realised effect once its window ends, and builds the weekly RSI report (Monday, GET /api/rsi/report). Records only: no loop, decision or timing changes. off writes nothing.",
     values: ["record", "off"], default_value: "off", config_value: "record", read: (raw) => (s(raw) === "record" ? "record" : "off")
   }),
+  // Activity clock (src/tau-clock.mjs, owner 2026-12-12): the rule is tauClockMode's; test FS-2 pins the two equal.
+  // Not an era switch and no mode-evidence restart: it only records. There is no "on".
+  entry({
+    key: "TAU_CLOCK_MODE", label: "Activity clock (tau)", group: "knowledge",
+    description: "record stamps each 15m decision with the feed's activity clock (the bar's clock rate against its seasonal expectation, tau since the day roll, and each witness's age in minutes and in tau) and fills GET /api/tau-clock. Price-free and record-only: no decision, guardrail, council, Omega or EA path reads it. off computes and reads nothing.",
+    values: ["record", "off"], default_value: "off", config_value: "record", read: (raw) => (s(raw) === "record" ? "record" : "off")
+  }),
   entry({
     key: "RSI_META_MODE", label: "Meta-evaluator (RSI-1 L2)", group: "knowledge",
     description: "RSI-1 P2: record computes, for each self-improvement loop, its realised value, hit rate, regret and oscillation from the improvement ledger, the L2 actions (step size, window, freeze, order) and the holdout score, and stores them (GET /api/rsi/report). Never applied: no loop, decision or timing changes. off computes nothing.",

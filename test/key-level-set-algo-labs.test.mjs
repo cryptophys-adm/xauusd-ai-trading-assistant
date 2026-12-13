@@ -353,7 +353,9 @@ test("KLA-11 the docs: the SSOT KEY_LEVEL_SET section and the CHANGELOG name alg
   assert.match(ssot, /KEY_LEVEL_SET algo_labs/);
   assert.match(ssot, /owner 2026-12-12 via the orchestrator drill/);
   assert.match(ssot, /decision\.key_level_set\.algo_labs/);
-  const head = log.slice(0, 4000);
+  // The entry's own day (not the file's first 4000 characters: every later entry would push it out).
+  const from = log.indexOf("## 2026-12-12"), next = log.indexOf("\n## ", from + 1);
+  const head = from < 0 ? "" : log.slice(from, next < 0 ? undefined : next);
   assert.match(head, /## 2026-12-12/);
   assert.match(head, /algo_labs/);
   assert.match(head, /TP study S1–S3/);
