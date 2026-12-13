@@ -58,6 +58,7 @@ export const SWITCH_HOMES: readonly SwitchHome[] = [
   { page: "model", label: "Model Lab", href: "/#/model/setup", card: "Models", moved: true,
     keys: ["CLAUDE_SHADOW", "COUNCIL_SHADOW_MODELS", "SHADOW_MODEL_ROUTER", "ROUTER_DECISION", "ROUTER_TEXT", "CONFIDENCE_CALIBRATION_MODE",
       "MODEL_GBM_CONNECT", "RSI_MODE", "RSI_META_MODE"] },
+  { page: "tau-clock", label: "Activity Clock", href: "/#/tau-clock/setup", card: "Setup", moved: true, keys: ["TAU_CLOCK_MODE"] },
 ];
 
 const HOME_OF = new Map<string, SwitchHome>(SWITCH_HOMES.flatMap((h) => h.keys.map((k) => [k, h] as const)));
