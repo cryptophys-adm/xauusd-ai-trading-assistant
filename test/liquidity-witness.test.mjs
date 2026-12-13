@@ -202,14 +202,23 @@ test("LW6. end to end: the council reads LIQUIDITY (counts false, one prompt sen
   const env = { GLOBAL_DECISION_WEIGHTED: "true", TRADING_MODE: "intraday", LIQUIDITY_WITNESS: "off" };
   const a = assess(loadedOf({ loaded: { positioning: null } }), { now: NOW, env: { ...env, COUNCIL_KNOBS: {}, ROOM_CORRIDOR_ATR: 1 } });
   assert.equal(JSON.stringify(evOff.witnesses), JSON.stringify(councilEvidence({ barClose: CLOSE, cards: a.cards, quorum: a.quorum, guards: a.guards }).witnesses));
-  assert.equal(councilMessages({ ...evOff })[0].content, off.messages[0].content);
+  // Council doctrine dedup (owner 2026-12-13): the evidence no longer carries context.doctrine; the system message keeps it, so
+  // rebuilding the system message from the evidence needs the doctrine put back.
+  assert.equal("doctrine" in (evOff.context ?? {}), false);
+  const doctrine = off.messages[0].content.includes("ACTIVE SYSTEM DOCTRINE") ? off.messages[0].content.slice(off.messages[0].content.indexOf("ACTIVE SYSTEM DOCTRINE")) : null;
+  assert.equal(councilMessages(doctrine ? { ...evOff, context: { ...evOff.context, doctrine } } : { ...evOff })[0].content, off.messages[0].content);
   // The records: decision.witnesses are the cards (no LIQUIDITY); on carries decision.liquidity, off none; the rest equal.
   assert.ok(!on.record.witnesses.some((w) => w.key === "LIQUIDITY"));
   assert.equal(off.record.liquidity, undefined);
   assert.deepEqual(Object.keys(on.record.liquidity), ["card", "quorum_with_liquidity"]);
   assert.deepEqual([on.record.liquidity.card.lean, on.record.liquidity.card.counts], [0.6, false]);
   assert.deepEqual(on.record.weighed, ["H1", "LIQUIDITY"]);
-  assert.equal(JSON.stringify(omit(on.record, "liquidity")), JSON.stringify(off.record));
+  // Step A (owner 2026-12-13): decision.council_prompt measures each message, so on's (one more witness, one more sentence) is
+  // its own; everything else in the records is equal, and the two accountings differ only where the card and sentence are.
+  assert.equal(JSON.stringify(omit(omit(on.record, "liquidity"), "council_prompt")), JSON.stringify(omit(off.record, "council_prompt")));
+  assert.ok(on.record.council_prompt.evidence.blocks.witnesses.chars > off.record.council_prompt.evidence.blocks.witnesses.chars);
+  assert.ok(on.record.council_prompt.system.static.chars > off.record.council_prompt.system.static.chars);
+  assert.equal(on.record.council_prompt.evidence.blocks.quorum.chars, off.record.council_prompt.evidence.blocks.quorum.chars);
   // No price in what the council sees of the card.
   assert.doesNotMatch(JSON.stringify(liq), PRICE_LIKE);
 });
